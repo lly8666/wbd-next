@@ -1,0 +1,1144 @@
+{
+  "schema_version": 1,
+  "role_id": "M0",
+  "task_id": "M0-DUAL-RUST-TCP",
+  "reservation_revision": 4,
+  "assignment_epoch": 1,
+  "request_id": "outer-dual-check-base-7d48cd455ed02d047abfda363a197069b19961db",
+  "kind": "functional",
+  "source_sha": "7d48cd455ed02d047abfda363a197069b19961db",
+  "harness_sha": "7d48cd455ed02d047abfda363a197069b19961db",
+  "config": {
+    "binary_run": "",
+    "dual": [
+      "x86_64/clean",
+      "aarch64/clean",
+      "x86_64/ge20",
+      "x86_64/single"
+    ],
+    "lifecycle": [
+      "v4-only",
+      "v6-only",
+      "ipv6-addresses",
+      "ipv6-firewall",
+      "ipv6-nat66",
+      "explicit-single"
+    ],
+    "listener": "auto/selected-nic",
+    "seed": 0,
+    "stage": "dual-check"
+  },
+  "config_sha256": "9397c1d049571529a7a904acb4a8e7ed5b9f2938df8d2732062292b2886f578c",
+  "seed": 0,
+  "scenario": "native-outer-dual-check-base",
+  "workflow": ".github/workflows/m0-plan029-linux-dual-isa-native.yml",
+  "dispatch_ref": "experiment/m0-dual-rust-tcp",
+  "run_id": 49967851376,
+  "run_attempt": 1,
+  "created_at": "2026-12-17T03:28:01Z",
+  "conclusion": "failure",
+  "result": "FAIL",
+  "artifact_verified": true,
+  "jobs": [
+    {
+      "id": 154018620557,
+      "name": "native-outer / freeze",
+      "labels": [
+        "ubuntu-24.04"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 154018671469,
+      "name": "native-outer / linux-build (x86_64)",
+      "labels": [
+        "ubuntu-24.04"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 154018671512,
+      "name": "native-outer / linux-build (aarch64)",
+      "labels": [
+        "ubuntu-24.04-arm"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 154020986612,
+      "name": "native-outer / Native simultaneous IPv4+IPv6 / x86_64 / ge20",
+      "labels": [
+        "ubuntu-24.04"
+      ],
+      "result": "failure",
+      "failures": [
+        "Real simultaneous clients, single server and exact CPU owner receipts"
+      ]
+    },
+    {
+      "id": 154020986689,
+      "name": "native-outer / Native simultaneous IPv4+IPv6 / x86_64 / clean",
+      "labels": [
+        "ubuntu-24.04"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 154020986691,
+      "name": "native-outer / Native address and ingress lifecycle / ipv6-addresses",
+      "labels": [
+        "ubuntu-24.04"
+      ],
+      "result": "failure",
+      "failures": [
+        "Real selected family, DAD/renumbering or authorized fixture ingress"
+      ]
+    },
+    {
+      "id": 154020986734,
+      "name": "native-outer / Native simultaneous IPv4+IPv6 / aarch64 / clean",
+      "labels": [
+        "ubuntu-24.04-arm"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 154020986744,
+      "name": "native-outer / Native address and ingress lifecycle / explicit-single",
+      "labels": [
+        "ubuntu-24.04"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 154020986750,
+      "name": "native-outer / Native address and ingress lifecycle / ipv6-firewall",
+      "labels": [
+        "ubuntu-24.04"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 154020986761,
+      "name": "native-outer / Native address and ingress lifecycle / v6-only",
+      "labels": [
+        "ubuntu-24.04"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 154020986792,
+      "name": "native-outer / Native simultaneous IPv4+IPv6 / x86_64 / smoke / single CPU",
+      "labels": [
+        "ubuntu-24.04"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 154020986923,
+      "name": "native-outer / Native address and ingress lifecycle / v4-only",
+      "labels": [
+        "ubuntu-24.04"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 154020986944,
+      "name": "native-outer / Native address and ingress lifecycle / ipv6-nat66",
+      "labels": [
+        "ubuntu-24.04"
+      ],
+      "result": "success",
+      "failures": []
+    }
+  ],
+  "artifacts": [
+    {
+      "id": 17076773688,
+      "name": "dual-lifecycle-explicit-single",
+      "size_in_bytes": 15713,
+      "digest": "sha256:0c58ad533c9783f38572433e05a0294ba93b4358d7215f14dfc7e9ebcb79b2f0",
+      "expires_at": "2026-12-31T03:33:48Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17076957463,
+      "name": "dual-lifecycle-ipv6-addresses",
+      "size_in_bytes": 26436,
+      "digest": "sha256:1edf6e64f31a418137cb58a9cebf0a013e5f031a0a769479fd3fc7bb9dc226b0",
+      "expires_at": "2026-12-31T03:34:17Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17076923440,
+      "name": "dual-lifecycle-ipv6-firewall",
+      "size_in_bytes": 9121,
+      "digest": "sha256:196d571f3e7e07ca416e59a3040e7c402a9582acaa6c986384652282925d36ef",
+      "expires_at": "2026-12-31T03:33:44Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17077686989,
+      "name": "dual-lifecycle-ipv6-nat66",
+      "size_in_bytes": 10630,
+      "digest": "sha256:494da76aa40ec5f04cf7ab5e36b377d1f03ca52ad442144ecb12be00fc0e885a",
+      "expires_at": "2026-12-31T03:33:52Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17077511001,
+      "name": "dual-lifecycle-v4-only",
+      "size_in_bytes": 8345,
+      "digest": "sha256:3874faaa42bd8149bf8d4d8c8dbbe6226d030ce897c2dca21222ed0dc48fbd31",
+      "expires_at": "2026-12-31T03:34:06Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17076374519,
+      "name": "dual-lifecycle-v6-only",
+      "size_in_bytes": 8456,
+      "digest": "sha256:fbde461119c01c39df7c274868980e3eafca7f295124b6471b021c4a6978c9e0",
+      "expires_at": "2026-12-31T03:33:46Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17077271743,
+      "name": "dual-native-aarch64-clean",
+      "size_in_bytes": 42998,
+      "digest": "sha256:9b36ec8e985fd1766c2b2cc24eb2c38c5f731e617cb9438d5e97194591ec8ddb",
+      "expires_at": "2026-12-31T03:34:56Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17077242150,
+      "name": "dual-native-x86_64-clean",
+      "size_in_bytes": 42868,
+      "digest": "sha256:75828b832cebf1c2af74240712785a4d720a693c1ab2499f1f76171a9096592a",
+      "expires_at": "2026-12-31T03:34:49Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17077501411,
+      "name": "dual-native-x86_64-ge20",
+      "size_in_bytes": 16978,
+      "digest": "sha256:69a2c4ed61ad14888227573709919ac718fbaede52a5c52c528d3a5c62b7e81c",
+      "expires_at": "2026-12-31T03:33:46Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17078045755,
+      "name": "dual-native-x86_64-smoke-single",
+      "size_in_bytes": 17293,
+      "digest": "sha256:b32d1dd649ea05972ee9587afa69cd4dbd041f054f762f3af5d05a795dc9f0d8",
+      "expires_at": "2026-12-31T03:34:07Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17076104014,
+      "name": "outer-buildlog-aarch64",
+      "size_in_bytes": 18254,
+      "digest": "sha256:b8494f50eb13486995407b95f6626351277b08457d9e626f8ee39a448835a6e1",
+      "expires_at": "2027-03-17T03:28:03Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17077781738,
+      "name": "outer-buildlog-x86_64",
+      "size_in_bytes": 19738,
+      "digest": "sha256:506b1a3f643908f025329471593f66919e188a9720e1845ce885a1fa29ad3ffb",
+      "expires_at": "2027-03-17T03:28:03Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17077076859,
+      "name": "outer-bundle-aarch64",
+      "size_in_bytes": 13681193,
+      "digest": "sha256:c1372c99ad73527dc7491645add1b6601012e0a4837efeba3505821d648a982f",
+      "expires_at": "2027-03-17T03:28:03Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17076404357,
+      "name": "outer-bundle-x86_64",
+      "size_in_bytes": 14746328,
+      "digest": "sha256:34c3383ef11a8101943d5e8278d887ccd7d9020696f959bb1d43e72920c0f31c",
+      "expires_at": "2027-03-17T03:28:03Z",
+      "digest_verified": true
+    }
+  ],
+  "rows": [
+    {
+      "artifact": "dual-lifecycle-explicit-single",
+      "sha256": "sha256:0c58ad533c9783f38572433e05a0294ba93b4358d7215f14dfc7e9ebcb79b2f0",
+      "scenario": "explicit-single",
+      "native_hashes": {
+        "wbd-v4-client": "6c3b9428ef0c6056a70decbc549768d8e36f70aa675c1a91eea10c0232126d68",
+        "wbd-v4-server": "cc22ca9f611d87ac63cb05998af48acc7f974b171a76808bab33ad568cc05fed",
+        "libwbd_engine.so": "76fb2f52227f93405f067851359729ce577d7a5e9b725e9724c70b985bffebaa"
+      },
+      "listener_events": [],
+      "apps": {
+        "4": {
+          "request": {
+            "bytes": 65573,
+            "sha256": "ac5ed810bf43011b260b3b807aff7e337b4ed36b14c347c63e21872294ea5675"
+          },
+          "reply": {
+            "bytes": 131101,
+            "sha256": "6bae4d06072435a68eae0e09bc9191a9be3cd91dd4294766a9ac1cd2a86e6c41"
+          },
+          "udp_datagrams": 4,
+          "udp_bytes": 2907
+        },
+        "6": {
+          "request": {
+            "bytes": 65573,
+            "sha256": "8b67c24d0e16722e4f8d77eb964536d8f49adf2e7da7b90e25edccf0299c0e60"
+          },
+          "reply": {
+            "bytes": 131101,
+            "sha256": "efc0d85edb3a337c14d7157f6b6621fc5d51c9752a3aeba37cac25ff80984010"
+          },
+          "udp_datagrams": 4,
+          "udp_bytes": 2887
+        }
+      },
+      "stops": {
+        "4-client": {
+          "exit": 0,
+          "rust_generations": {
+            "1": 1
+          },
+          "owned_tun_absent": true
+        },
+        "4-server": {
+          "exit": 0,
+          "rust_generations": {
+            "1": 1
+          },
+          "owned_tun_absent": true
+        },
+        "6-client": {
+          "exit": 0,
+          "rust_generations": {
+            "1": 1
+          },
+          "owned_tun_absent": true
+        },
+        "6-server": {
+          "exit": 0,
+          "rust_generations": {
+            "1": 1
+          },
+          "owned_tun_absent": true
+        }
+      },
+      "opposite_ipv4": {
+        "family": 6,
+        "icmp_reachable": true,
+        "arrived_syn_packets": 2,
+        "outbound_synack_packets": 0,
+        "authenticated": false
+      },
+      "opposite_ipv6": {
+        "family": 4,
+        "icmp_reachable": true,
+        "arrived_syn_packets": 1,
+        "outbound_synack_packets": 0,
+        "authenticated": false
+      }
+    },
+    {
+      "artifact": "dual-lifecycle-ipv6-firewall",
+      "sha256": "sha256:196d571f3e7e07ca416e59a3040e7c402a9582acaa6c986384652282925d36ef",
+      "scenario": "ipv6-firewall",
+      "native_hashes": {
+        "wbd-v4-client": "6c3b9428ef0c6056a70decbc549768d8e36f70aa675c1a91eea10c0232126d68",
+        "wbd-v4-server": "cc22ca9f611d87ac63cb05998af48acc7f974b171a76808bab33ad568cc05fed",
+        "libwbd_engine.so": "76fb2f52227f93405f067851359729ce577d7a5e9b725e9724c70b985bffebaa"
+      },
+      "listener_events": [
+        "2026/12/17 03:33:43 V4_PUBLIC_SERVER_OUTER_LISTENER_READY family=6 interface=wan0 local_ip=fd42:b0d:92::2 port=443",
+        "2026/12/17 03:33:44 V4_PUBLIC_SERVER_OUTER_LISTENER_STOP family=6 interface=wan0 local_ip=fd42:b0d:92::2 port=443 result=PASS"
+      ],
+      "apps": {
+        "authorized": {
+          "request": {
+            "bytes": 65573,
+            "sha256": "48129dee03303cc4a060c7244d3ab4821196a961eea80269d5136f5dd84dfc27"
+          },
+          "reply": {
+            "bytes": 131101,
+            "sha256": "0a57924c5177702f35429da707ca10fb62c5c541a1175b8acafb5699089ba387"
+          },
+          "udp_datagrams": 4,
+          "udp_bytes": 2887
+        }
+      },
+      "stops": {
+        "server": {
+          "exit": 0,
+          "rust_generations": {
+            "1": 1
+          },
+          "owned_tun_absent": true
+        },
+        "authorized": {
+          "exit": 0,
+          "rust_generations": {
+            "1": 1
+          },
+          "owned_tun_absent": true
+        }
+      },
+      "unauthorized_source": {
+        "source": "fd42:b0d:94::2",
+        "destination": "fd42:b0d:92::2",
+        "port": 443,
+        "route": [
+          {
+            "dst": "fd42:b0d:92::2",
+            "from": "::",
+            "gateway": "fd42:b0d:94::1",
+            "dev": "wan0",
+            "prefsrc": "fd42:b0d:94::2",
+            "metric": 1024,
+            "flags": [],
+            "pref": "medium"
+          }
+        ],
+        "denied_packets": 1,
+        "authenticated": false
+      },
+      "forwarding": {
+        "client_target": "fd42:b0d:92::2",
+        "server_listener": "fd42:b0d:92::2",
+        "original_packets": 134,
+        "reverse_packets": 139,
+        "conntrack_same_original_destination": "fd42:b0d:92::2"
+      }
+    },
+    {
+      "artifact": "dual-lifecycle-ipv6-nat66",
+      "sha256": "sha256:494da76aa40ec5f04cf7ab5e36b377d1f03ca52ad442144ecb12be00fc0e885a",
+      "scenario": "ipv6-nat66",
+      "native_hashes": {
+        "wbd-v4-client": "6c3b9428ef0c6056a70decbc549768d8e36f70aa675c1a91eea10c0232126d68",
+        "wbd-v4-server": "cc22ca9f611d87ac63cb05998af48acc7f974b171a76808bab33ad568cc05fed",
+        "libwbd_engine.so": "76fb2f52227f93405f067851359729ce577d7a5e9b725e9724c70b985bffebaa"
+      },
+      "listener_events": [
+        "2026/12/17 03:33:47 V4_PUBLIC_SERVER_OUTER_LISTENER_READY family=6 interface=wan0 local_ip=fd42:b0d:92::2 port=443",
+        "2026/12/17 03:33:51 V4_PUBLIC_SERVER_OUTER_LISTENER_STOP family=6 interface=wan0 local_ip=fd42:b0d:92::2 port=443 result=PASS"
+      ],
+      "apps": {
+        "authorized": {
+          "request": {
+            "bytes": 65573,
+            "sha256": "b9374c7f1c7f2a9f2872fdfe418afad5e23bde1a941719be81d8b0ac5f192e82"
+          },
+          "reply": {
+            "bytes": 131101,
+            "sha256": "578d31c17a7decae017ff916aa6a6989d32da8d0f8ad747d12e9c41bfa9088e1"
+          },
+          "udp_datagrams": 4,
+          "udp_bytes": 2887
+        }
+      },
+      "stops": {
+        "server": {
+          "exit": 0,
+          "rust_generations": {
+            "1": 1
+          },
+          "owned_tun_absent": true
+        },
+        "authorized": {
+          "exit": 0,
+          "rust_generations": {
+            "1": 1
+          },
+          "owned_tun_absent": true
+        }
+      },
+      "nptv6": "NOT_RUN",
+      "unauthorized_source": {
+        "source": "fd42:b0d:94::2",
+        "destination": "fd42:b0d:95::2",
+        "port": 443,
+        "route": [
+          {
+            "dst": "fd42:b0d:95::2",
+            "from": "::",
+            "gateway": "fd42:b0d:94::1",
+            "dev": "wan0",
+            "prefsrc": "fd42:b0d:94::2",
+            "metric": 1024,
+            "flags": [],
+            "pref": "medium"
+          }
+        ],
+        "denied_packets": 1,
+        "authenticated": false
+      },
+      "unforwarded_port": {
+        "source": "fd42:b0d:91::2",
+        "destination": "fd42:b0d:95::2",
+        "port": 444,
+        "route": [
+          {
+            "dst": "fd42:b0d:95::2",
+            "from": "::",
+            "gateway": "fd42:b0d:91::1",
+            "dev": "wan0",
+            "prefsrc": "fd42:b0d:91::2",
+            "metric": 1024,
+            "flags": [],
+            "pref": "medium"
+          }
+        ],
+        "denied_packets": 1,
+        "authenticated": false
+      },
+      "not_direct_path": {
+        "source": "fd42:b0d:91::2",
+        "destination": "fd42:b0d:92::2",
+        "port": 443,
+        "route": [
+          {
+            "dst": "fd42:b0d:92::2",
+            "from": "::",
+            "gateway": "fd42:b0d:91::1",
+            "dev": "wan0",
+            "prefsrc": "fd42:b0d:91::2",
+            "metric": 1024,
+            "flags": [],
+            "pref": "medium"
+          }
+        ],
+        "denied_packets": 1,
+        "authenticated": false
+      },
+      "forwarding": {
+        "client_target": "fd42:b0d:95::2",
+        "server_listener": "fd42:b0d:92::2",
+        "original_packets": 135,
+        "reverse_packets": 142,
+        "conntrack_same_original_destination": "fd42:b0d:95::2",
+        "authorized_dnat_conntracks": 1
+      }
+    },
+    {
+      "artifact": "dual-lifecycle-v4-only",
+      "sha256": "sha256:3874faaa42bd8149bf8d4d8c8dbbe6226d030ce897c2dca21222ed0dc48fbd31",
+      "scenario": "v4-only",
+      "native_hashes": {
+        "wbd-v4-client": "6c3b9428ef0c6056a70decbc549768d8e36f70aa675c1a91eea10c0232126d68",
+        "wbd-v4-server": "cc22ca9f611d87ac63cb05998af48acc7f974b171a76808bab33ad568cc05fed",
+        "libwbd_engine.so": "76fb2f52227f93405f067851359729ce577d7a5e9b725e9724c70b985bffebaa"
+      },
+      "listener_events": [
+        "2026/12/17 03:34:05 V4_PUBLIC_SERVER_OUTER_LISTENER_READY family=4 interface=wan0 local_ip=10.248.92.2 port=443",
+        "2026/12/17 03:34:06 V4_PUBLIC_SERVER_OUTER_LISTENER_STOP family=4 interface=wan0 local_ip=10.248.92.2 port=443 result=PASS"
+      ],
+      "apps": {
+        "single": {
+          "request": {
+            "bytes": 65573,
+            "sha256": "fc2e6c8753712b8bdb01462fa911878a3533b4662ffcde191a2e853936cf8fa9"
+          },
+          "reply": {
+            "bytes": 131101,
+            "sha256": "2b1016b187fefe836b10b3777cd894a50b6c82e2b10bb392c3adfe5ba6a2c9d7"
+          },
+          "udp_datagrams": 4,
+          "udp_bytes": 2887
+        }
+      },
+      "stops": {
+        "server": {
+          "exit": 0,
+          "rust_generations": {
+            "1": 1
+          },
+          "owned_tun_absent": true
+        },
+        "client": {
+          "exit": 0,
+          "rust_generations": {
+            "1": 1
+          },
+          "owned_tun_absent": true
+        }
+      },
+      "dns": [
+        {
+          "transport": 4,
+          "source": "10.248.91.2",
+          "type": "A",
+          "answer": "10.248.92.2"
+        }
+      ]
+    },
+    {
+      "artifact": "dual-lifecycle-v6-only",
+      "sha256": "sha256:fbde461119c01c39df7c274868980e3eafca7f295124b6471b021c4a6978c9e0",
+      "scenario": "v6-only",
+      "native_hashes": {
+        "wbd-v4-client": "6c3b9428ef0c6056a70decbc549768d8e36f70aa675c1a91eea10c0232126d68",
+        "wbd-v4-server": "cc22ca9f611d87ac63cb05998af48acc7f974b171a76808bab33ad568cc05fed",
+        "libwbd_engine.so": "76fb2f52227f93405f067851359729ce577d7a5e9b725e9724c70b985bffebaa"
+      },
+      "listener_events": [
+        "2026/12/17 03:33:44 V4_PUBLIC_SERVER_OUTER_LISTENER_READY family=6 interface=wan0 local_ip=fd42:b0d:92::2 port=443",
+        "2026/12/17 03:33:45 V4_PUBLIC_SERVER_OUTER_LISTENER_STOP family=6 interface=wan0 local_ip=fd42:b0d:92::2 port=443 result=PASS"
+      ],
+      "apps": {
+        "single": {
+          "request": {
+            "bytes": 65573,
+            "sha256": "c1cf7a94b9d32e5c20a24c0ebea728a148b0318ca2e1d19b0e6dce26b8b744d7"
+          },
+          "reply": {
+            "bytes": 131101,
+            "sha256": "6ead153e653511b1aa32dd1e3f27a5e520485252c728ac555a1def58b70e3894"
+          },
+          "udp_datagrams": 4,
+          "udp_bytes": 2887
+        }
+      },
+      "stops": {
+        "server": {
+          "exit": 0,
+          "rust_generations": {
+            "1": 1
+          },
+          "owned_tun_absent": true
+        },
+        "client": {
+          "exit": 0,
+          "rust_generations": {
+            "1": 1
+          },
+          "owned_tun_absent": true
+        }
+      },
+      "dns": [
+        {
+          "transport": 6,
+          "source": "fd42:b0d:91::2",
+          "type": "A",
+          "answer": "10.248.92.2"
+        },
+        {
+          "transport": 6,
+          "source": "fd42:b0d:91::2",
+          "type": "AAAA",
+          "answer": "fd42:b0d:92::2"
+        }
+      ]
+    },
+    {
+      "artifact": "dual-native-aarch64-clean",
+      "sha256": "sha256:9b36ec8e985fd1766c2b2cc24eb2c38c5f731e617cb9438d5e97194591ec8ddb",
+      "isa": "aarch64",
+      "scenario": "clean",
+      "native_hashes": {
+        "wbd-v4-client": "e2769beb50fa4487b0ea32d132afaa499bcb04f519b8de9a6a408862eb2724df",
+        "wbd-v4-server": "40b52867756e308f6dd3ff69e1bb4bcb10d996e6c25ef9b0afdbaa6849487c98",
+        "libwbd_engine.so": "57672cf47a38bffa7b9b9880e06d153b36e57256fcd13a14129c1925114df581"
+      },
+      "listeners": [
+        "2026/12/17 03:33:45 V4_PUBLIC_SERVER_OUTER_LISTENER_READY family=4 interface=wan0 local_ip=10.248.82.2 port=443",
+        "2026/12/17 03:33:45 V4_PUBLIC_SERVER_OUTER_LISTENER_READY family=6 interface=wan0 local_ip=fd42:b0d:82::2 port=443"
+      ],
+      "shared_tun": {
+        "name": "wbds0",
+        "ip": "10.66.0.1",
+        "prefix": 24,
+        "mtu": 1369
+      },
+      "client_mtu": {
+        "4": 1389,
+        "6": 1369
+      },
+      "cpu_status": "DISTINCT_LOGICAL_CPUS_VERIFIED",
+      "cpu": {
+        "10.66.0.170": {
+          "tid": 3327,
+          "actual_cpu": 0,
+          "generation": 1,
+          "carrier": "normal"
+        },
+        "10.66.0.244": {
+          "tid": 3344,
+          "actual_cpu": 1,
+          "generation": 2,
+          "carrier": "normal"
+        }
+      },
+      "owned_stop": {
+        "ipv4": {
+          "exit": 0,
+          "owners": [
+            "1"
+          ],
+          "reader_joined": "1",
+          "afxdp": [
+            [
+              "468707",
+              "468707",
+              "0"
+            ]
+          ]
+        },
+        "ipv6": {
+          "exit": 0,
+          "owners": [
+            "1"
+          ],
+          "reader_joined": "1",
+          "afxdp": [
+            [
+              "242825",
+              "242825",
+              "0"
+            ]
+          ]
+        },
+        "server": {
+          "exit": 0,
+          "owners": [
+            "1",
+            "2"
+          ],
+          "reader_joined": "1",
+          "afxdp": [
+            [
+              "505684",
+              "505684",
+              "0"
+            ]
+          ]
+        }
+      },
+      "apps": {
+        "4": {
+          "request": {
+            "bytes": 65573,
+            "sha256": "1719d6bc3e9d5134d56143431f97bcea089d9b41d416d5eb16cd1c05773cda6e"
+          },
+          "reply": {
+            "bytes": 131101,
+            "sha256": "2a76f37a94a82d472c76f39042a256e453668b1988cbeb7cdc09819bc3edee13"
+          },
+          "udp_datagrams": 4,
+          "udp_bytes": 2887
+        },
+        "6": {
+          "request": {
+            "bytes": 65573,
+            "sha256": "b7dbadbd85cdc659e70b8a2f5c57419e5e60c80289080c3e5bf476a3aab3ae95"
+          },
+          "reply": {
+            "bytes": 131101,
+            "sha256": "deeffbc7b74176e38618369cfc04cd7f170fbef7a3b61ec1f6f13962c860dfdc"
+          },
+          "udp_datagrams": 4,
+          "udp_bytes": 2887
+        }
+      },
+      "survivor": {
+        "request": {
+          "bytes": 65573,
+          "sha256": "001c4929009f5b6f9a22e89933dab5d1984027f914bdc4918faa9803f06479ee"
+        },
+        "reply": {
+          "bytes": 131101,
+          "sha256": "6ac0599e19602532b503d195a76e68e695145e3e8c41935744d90aaee597963a"
+        },
+        "udp_datagrams": 4,
+        "udp_bytes": 2887
+      },
+      "pressure_overlap_s": 59.99997305870056,
+      "pressure": {
+        "4": {
+          "direction": "up",
+          "profile": "clean",
+          "mode": "normal",
+          "status": "MEASURED",
+          "business_mbps": 80.0063488,
+          "zero_receive_seconds": 0,
+          "max_gap_s": 0.008659069000032105,
+          "delivered_bytes": 600047616,
+          "udp_p99_ms": 1.166,
+          "udp_replies": 6000,
+          "udp_offer": 6000
+        },
+        "6": {
+          "direction": "down",
+          "profile": "clean",
+          "mode": "normal",
+          "status": "MEASURED",
+          "business_mbps": 80.0063488,
+          "zero_receive_seconds": 0,
+          "max_gap_s": 0.009076041000014357,
+          "delivered_bytes": 600047616,
+          "udp_p99_ms": 1.023,
+          "udp_replies": 6000,
+          "udp_offer": 6000
+        }
+      }
+    },
+    {
+      "artifact": "dual-native-x86_64-clean",
+      "sha256": "sha256:75828b832cebf1c2af74240712785a4d720a693c1ab2499f1f76171a9096592a",
+      "isa": "x86_64",
+      "scenario": "clean",
+      "native_hashes": {
+        "wbd-v4-client": "6c3b9428ef0c6056a70decbc549768d8e36f70aa675c1a91eea10c0232126d68",
+        "wbd-v4-server": "cc22ca9f611d87ac63cb05998af48acc7f974b171a76808bab33ad568cc05fed",
+        "libwbd_engine.so": "76fb2f52227f93405f067851359729ce577d7a5e9b725e9724c70b985bffebaa"
+      },
+      "listeners": [
+        "2026/12/17 03:33:38 V4_PUBLIC_SERVER_OUTER_LISTENER_READY family=4 interface=wan0 local_ip=10.248.82.2 port=443",
+        "2026/12/17 03:33:38 V4_PUBLIC_SERVER_OUTER_LISTENER_READY family=6 interface=wan0 local_ip=fd42:b0d:82::2 port=443"
+      ],
+      "shared_tun": {
+        "name": "wbds0",
+        "ip": "10.66.0.1",
+        "prefix": 24,
+        "mtu": 1369
+      },
+      "client_mtu": {
+        "4": 1389,
+        "6": 1369
+      },
+      "cpu_status": "DISTINCT_LOGICAL_CPUS_VERIFIED",
+      "cpu": {
+        "10.66.0.134": {
+          "tid": 2905,
+          "actual_cpu": 0,
+          "generation": 1,
+          "carrier": "normal"
+        },
+        "10.66.0.199": {
+          "tid": 2923,
+          "actual_cpu": 1,
+          "generation": 2,
+          "carrier": "normal"
+        }
+      },
+      "owned_stop": {
+        "ipv4": {
+          "exit": 0,
+          "owners": [
+            "1"
+          ],
+          "reader_joined": "1",
+          "afxdp": [
+            [
+              "468748",
+              "468748",
+              "0"
+            ]
+          ]
+        },
+        "ipv6": {
+          "exit": 0,
+          "owners": [
+            "1"
+          ],
+          "reader_joined": "1",
+          "afxdp": [
+            [
+              "246223",
+              "246223",
+              "0"
+            ]
+          ]
+        },
+        "server": {
+          "exit": 0,
+          "owners": [
+            "1",
+            "2"
+          ],
+          "reader_joined": "1",
+          "afxdp": [
+            [
+              "507873",
+              "507873",
+              "0"
+            ]
+          ]
+        }
+      },
+      "apps": {
+        "4": {
+          "request": {
+            "bytes": 65573,
+            "sha256": "a26fc3b1e184d2e7a230b5cc3e6d5f4ab32e65ed10e720794f98bd6d8c852717"
+          },
+          "reply": {
+            "bytes": 131101,
+            "sha256": "006f267c28ffb557a5a8599fb57896b487a37a5b097accaa641a722644a74a02"
+          },
+          "udp_datagrams": 4,
+          "udp_bytes": 2887
+        },
+        "6": {
+          "request": {
+            "bytes": 65573,
+            "sha256": "12dda57e30a3c2f6fb6f8a76b75ecff30f9b6f2bcaf7b1f73aef0c20863c16b9"
+          },
+          "reply": {
+            "bytes": 131101,
+            "sha256": "d054d61eb2633793e845f234fb3a404656405915dc29012d96582b60b18ac62a"
+          },
+          "udp_datagrams": 4,
+          "udp_bytes": 2887
+        }
+      },
+      "survivor": {
+        "request": {
+          "bytes": 65573,
+          "sha256": "96c329d5ec853c49519ff7c09f1c5234fa2578fc82ce5d82281498b6f1fef677"
+        },
+        "reply": {
+          "bytes": 131101,
+          "sha256": "f4bd71e19bda7a16e43b585c2ffa955fd5bc923cd0608747afd73e2581960505"
+        },
+        "udp_datagrams": 4,
+        "udp_bytes": 2887
+      },
+      "pressure_overlap_s": 59.99999451637268,
+      "pressure": {
+        "4": {
+          "direction": "up",
+          "profile": "clean",
+          "mode": "normal",
+          "status": "MEASURED",
+          "business_mbps": 80.0063488,
+          "zero_receive_seconds": 0,
+          "max_gap_s": 0.008770640999983925,
+          "delivered_bytes": 600047616,
+          "udp_p99_ms": 0.84,
+          "udp_replies": 6000,
+          "udp_offer": 6000
+        },
+        "6": {
+          "direction": "down",
+          "profile": "clean",
+          "mode": "normal",
+          "status": "MEASURED",
+          "business_mbps": 80.0063488,
+          "zero_receive_seconds": 0,
+          "max_gap_s": 0.008821071999989272,
+          "delivered_bytes": 600047616,
+          "udp_p99_ms": 0.746,
+          "udp_replies": 6000,
+          "udp_offer": 6000
+        }
+      }
+    },
+    {
+      "artifact": "dual-native-x86_64-smoke-single",
+      "sha256": "sha256:b32d1dd649ea05972ee9587afa69cd4dbd041f054f762f3af5d05a795dc9f0d8",
+      "isa": "x86_64",
+      "scenario": "smoke",
+      "native_hashes": {
+        "wbd-v4-client": "6c3b9428ef0c6056a70decbc549768d8e36f70aa675c1a91eea10c0232126d68",
+        "wbd-v4-server": "cc22ca9f611d87ac63cb05998af48acc7f974b171a76808bab33ad568cc05fed",
+        "libwbd_engine.so": "76fb2f52227f93405f067851359729ce577d7a5e9b725e9724c70b985bffebaa"
+      },
+      "listeners": [
+        "2026/12/17 03:34:05 V4_PUBLIC_SERVER_OUTER_LISTENER_READY family=4 interface=wan0 local_ip=10.248.82.2 port=443",
+        "2026/12/17 03:34:05 V4_PUBLIC_SERVER_OUTER_LISTENER_READY family=6 interface=wan0 local_ip=fd42:b0d:82::2 port=443"
+      ],
+      "shared_tun": {
+        "name": "wbds0",
+        "ip": "10.66.0.1",
+        "prefix": 24,
+        "mtu": 1369
+      },
+      "client_mtu": {
+        "4": 1389,
+        "6": 1369
+      },
+      "cpu_status": "SINGLE_CPU_FALLBACK_VERIFIED",
+      "cpu": {
+        "10.66.0.219": {
+          "tid": 2947,
+          "actual_cpu": 0,
+          "generation": 1,
+          "carrier": "normal"
+        },
+        "10.66.0.156": {
+          "tid": 2963,
+          "actual_cpu": 0,
+          "generation": 2,
+          "carrier": "normal"
+        }
+      },
+      "owned_stop": {
+        "ipv4": {
+          "exit": 0,
+          "owners": [
+            "1"
+          ],
+          "reader_joined": "1",
+          "afxdp": [
+            [
+              "127",
+              "127",
+              "0"
+            ]
+          ]
+        },
+        "ipv6": {
+          "exit": 0,
+          "owners": [
+            "1"
+          ],
+          "reader_joined": "1",
+          "afxdp": [
+            [
+              "251",
+              "251",
+              "0"
+            ]
+          ]
+        },
+        "server": {
+          "exit": 0,
+          "owners": [
+            "1",
+            "2"
+          ],
+          "reader_joined": "1",
+          "afxdp": [
+            [
+              "405",
+              "405",
+              "0"
+            ]
+          ]
+        }
+      },
+      "apps": {
+        "4": {
+          "request": {
+            "bytes": 65573,
+            "sha256": "2831eac2ad62e0a4284e898451a3a79038774ab968ee602609504f03383ef603"
+          },
+          "reply": {
+            "bytes": 131101,
+            "sha256": "3cb97df19a5e752a686baf199a0ace814bc9d66533d6701d343b344da98ff605"
+          },
+          "udp_datagrams": 4,
+          "udp_bytes": 2887
+        },
+        "6": {
+          "request": {
+            "bytes": 65573,
+            "sha256": "2af5035a91b00aaf4b171f9248a8e7caa336e6324d19ab4ce331199c656019aa"
+          },
+          "reply": {
+            "bytes": 131101,
+            "sha256": "f0a6a8e5a2fd777f79377cb7998cd1213d5daedfb29ff322bfe1c33dd7f9674d"
+          },
+          "udp_datagrams": 4,
+          "udp_bytes": 2887
+        }
+      },
+      "survivor": {
+        "request": {
+          "bytes": 65573,
+          "sha256": "2aeb39c149848897bb2a5409aff1e1e62bec16e71b1f23d2effc101a3331aa2e"
+        },
+        "reply": {
+          "bytes": 131101,
+          "sha256": "16344dded48042e9b8c4c86854beb63cae7b2dafc71620bb5ea9beb1cea86f55"
+        },
+        "udp_datagrams": 4,
+        "udp_bytes": 2887
+      }
+    }
+  ],
+  "failed": [
+    {
+      "case": "dual-lifecycle-ipv6-addresses",
+      "status": "INCOMPLETE",
+      "artifact_id": 17076957463,
+      "artifact_sha256": "sha256:1edf6e64f31a418137cb58a9cebf0a013e5f031a0a769479fd3fc7bb9dc226b0",
+      "error": "(PosixPath('/home/runner/work/wbd-next/wbd-next/outer-lifecycle/server.log'), 1, Counter({'1': 1, '2': 1, '3': 1, '4': 1}), Counter({'2': 1, '1': 1, '4': 1, '3': 1}))",
+      "classification": "normal process cancellation also reported closed network connection at clean-up",
+      "server_exit": 1,
+      "verified_ipv4_survivor": {
+        "pid": 3079,
+        "lease": "10.66.0.151",
+        "worker": {
+          "1": 1
+        },
+        "after_removed": {
+          "request": {
+            "bytes": 65573,
+            "sha256": "8a4739abd02c453a6b17caea0989d7bea18fdfdce15c091b0bfa7b8ca7b6dbf8"
+          },
+          "reply": {
+            "bytes": 131101,
+            "sha256": "c16cd92eb7428cc830a3fbd42196e717f788bb9309e1da3d1dea03cb27b9feae"
+          },
+          "udp_datagrams": 4,
+          "udp_bytes": 2887
+        }
+      }
+    },
+    {
+      "case": "dual-native-x86_64-ge20",
+      "status": "FAIL",
+      "artifact_id": 17077501411,
+      "artifact_sha256": "sha256:69a2c4ed61ad14888227573709919ac718fbaede52a5c52c528d3a5c62b7e81c",
+      "error": "AssertionError(('start', [{'phase': 'start', 'lease': '10.66.0.217', 'generation': 1, 'carrier': 'normal', 'tid': 3090, 'allowed': 4, 'chosen_cpu': 0, 'actual_cpu': 0, 'status': 'pinned', 'errno': 0}]))",
+      "classification": "fixture startup reporter interleaved with Go log before load",
+      "pressure": "NOT_RUN",
+      "exact_short_apps": {
+        "4": {
+          "request": {
+            "bytes": 65573,
+            "sha256": "917964c59b6178b5e2d9b2e3f6a2ed16cb13c26d6467f7c79fd0bed16a456b6f"
+          },
+          "reply": {
+            "bytes": 131101,
+            "sha256": "d5aa9458813a3130da887c9c545d9c1a3e5b54dc743a0f83b88be2a8fcc2aca2"
+          },
+          "udp_datagrams": 4,
+          "udp_bytes": 2887
+        },
+        "6": {
+          "request": {
+            "bytes": 65573,
+            "sha256": "075571a0131b26f6a6663a18c224db2b5839917dd64604c8d4601bf7be4d4a0a"
+          },
+          "reply": {
+            "bytes": 131101,
+            "sha256": "ae89178504531e5944fe72006cbbb67fa527d0f862d5dcf1c5bda188dde22b50"
+          },
+          "udp_datagrams": 4,
+          "udp_bytes": 2873
+        }
+      }
+    }
+  ]
+}

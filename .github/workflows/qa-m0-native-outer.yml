@@ -99,7 +99,7 @@ jobs:
             config=$(jq -cS 'del(.cases)+{dual:["x86_64/smoke","aarch64/smoke"],listener:"auto/selected-nic"}' <<< "$config")
           fi
           if [[ "$STAGE" = dual-check ]]; then
-            config=$(jq -cS 'del(.cases)+{dual:["x86_64/clean","aarch64/clean","x86_64/ge20","x86_64/single"],lifecycle:["v4-only","v6-only","ipv6-addresses","ipv6-firewall","ipv6-nat66","explicit-single"],listener:"auto/selected-nic"}' <<< "$config")
+            config=$(jq -cS 'del(.cases)+{dual:["x86_64/clean","aarch64/clean","x86_64/ge20","x86_64/single"],lifecycle:["v4-only","v6-only","ipv6-addresses","ipv6-firewall","ipv6-nat66","explicit-single","managed-default"],listener:"auto/selected-nic"}' <<< "$config")
           fi
           digest=$(printf %s "$config" | sha256sum | cut -d' ' -f1)
           echo "M0_NATIVE_OUTER role_id=M0 task_id=M0-DUAL-RUST-TCP request_id=$request kind=functional source_sha=$product harness_sha=$GITHUB_SHA run_id=$GITHUB_RUN_ID run_attempt=$GITHUB_RUN_ATTEMPT"
@@ -602,7 +602,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scenario: [v4-only, v6-only, ipv6-addresses, ipv6-firewall, ipv6-nat66, explicit-single]
+        scenario: [v4-only, v6-only, ipv6-addresses, ipv6-firewall, ipv6-nat66, explicit-single, managed-default]
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     env:

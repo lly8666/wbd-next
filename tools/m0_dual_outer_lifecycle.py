@@ -21,7 +21,7 @@ import time
 
 from m0_dual_tcp_lane_smoke import O, ROOT, ns, run, save, spawn, stop, until
 from m0_outer_business import exchange
-from m0_outer_listen_linux import NAME as TLS_NAME, keys
+from m0_outer_listen_linux import NAME as TLS_NAME, keys, private_file
 
 
 C, U, R, S, T = ("m0-ol-client", "m0-ol-second", "m0-ol-router",
@@ -40,7 +40,8 @@ SUBNET, SERVER_TUN, CLIENT_TUN = "10.66.0.128/25", "wbds0", "wbdc0"
 PORT = "443"
 START, DRAIN, END = (f"V4_PUBLIC_SERVER_OUTER_LISTENER_{x}" for x in ("READY", "DRAIN", "STOP"))
 READY = "V4_ORIGINAL_GO_CLIENT_NATIVE_READY role=client"
-CASES = ("v4-only", "v6-only", "ipv6-addresses", "ipv6-firewall", "ipv6-nat66", "explicit-single")
+DUAL_CASES = ("explicit-single", "managed-default")
+CASES = ("v4-only", "v6-only", "ipv6-addresses", "ipv6-firewall", "ipv6-nat66", *DUAL_CASES)
 
 
 def cmd(n, *args):
@@ -101,12 +102,12 @@ def isolated(case, cleanup):
             ns(owner, "ethtool", "-K", dev, "gro", "off", "gso", "off", "tso", "off")
     ns(S, "ip", "-4", "addr", "add", ORIGIN_PEER+"/24", "dev", "exit0")
     ns(T, "ip", "-4", "addr", "add", ORIGIN+"/24", "dev", "app0")
-    ns(S, "sysctl", "-qw", "net.ipv4.ip_forward=1")
+    ns(S, "sysctl", "-qw", f"net.ipv4.ip_forward={int(case != 'managed-default')}")
     ns(S, "iptables", "-t", "nat", "-A", "POSTROUTING", "-s", "10.66.0.0/24",
        "-o", "exit0", "-m", "comment", "--comment", "m0-lifecycle-origin", "-j", "MASQUERADE")
     nodes = [(n, "wan0", n) for n in (C, U, S) if case != "ipv6-addresses" or n != S]
     nodes += [(R, dev, dev) for dev in ("rc0", "ru0", "rs0")]
-    for family in (4, 6) if case == "explicit-single" else ((4,) if v4 else (6,)):
+    for family in (4, 6) if case in DUAL_CASES else ((4,) if v4 else (6,)):
         ip = V4 if family == 4 else V6
         for n, dev, label in nodes:
             if family == 4:
@@ -558,6 +559,52 @@ def explicit_single(private, result):
         assert snapshot() == before, "fixture did not restore explicit scoped RST rule"
 
 
+def managed_default(private, password, result):
+    config, control = private/"server.json", private/"clients.sock"
+    # Only the real foreground management entry. No default paths,
+    # service installation, systemd or machine-level notifications.
+    private_file(config, json.dumps({
+        "raw-interface": "wan0", "server-name": TLS_NAME, "tun-name": SERVER_TUN, "lease-pool": SUBNET,
+        "route-key-hex-file": str(private/"route-key.hex"),
+        "tls-cert": str(private/"cert.pem"), "tls-key": str(private/"key.pem"),
+        "users": [{"username": "bench", "password": password}],
+    }))
+    command = ["env", "-u", "NOTIFY_SOCKET", "TMPDIR="+str(private), "LD_LIBRARY_PATH="+str(ROOT),
+               ROOT/"wbd-v4-server", "--manage"]
+    def ip_forward():
+        return ns(S, "sysctl", "-n", "net.ipv4.ip_forward").strip()
+
+    assert ip_forward() == "0"
+    with ExitStack() as arm:
+        server = spawn(S, O/"managed-server.log", *command, "serve", "--config", config, "--socket", control)
+        arm.callback(stop, server)
+        until(server, lambda: control.is_socket() and all(event(log(server), START, d) for d in (V4[S], V6[S])))
+        assert ip_forward() == "1"
+        families = [(4, V4, C, 44404), (6, V6, U, 44406)]
+        clients = [start_client(arm, private, n, f"managed-v{family}", ip[S], port)
+                   for family, ip, n, port in families]
+        for client, (_, ip, n, port) in zip(clients, families):
+            client_ready(client, server, ip[n], ip[S], port)
+
+        managed = json.loads(ns(S, *command, "clients", "--json", "--socket", control))
+        endpoints = [f"{V4[S]}:{PORT}", f"[{V6[S]}]:{PORT}"]
+        assert managed["state"] == "ready" and managed["listen"] == endpoints[0]
+        assert managed["listen_endpoints"] == endpoints and managed["config_revision"] == hashlib.sha256(config.read_bytes()).hexdigest()
+        assert sorted(row["remote_ip"] for row in managed["clients"]) == sorted([V4[C], V6[U]])
+        result["managed_readback"] = managed
+        result["application"] = {str(family): app(f"managed-v{family}", n, family)
+                                 for family, _, n, _ in families}
+        assert len({row["lease"] for row in result["application"].values()}) == 2
+        result["client_stop"] = {str(family): exact_stop(client, n, CLIENT_TUN)
+                                 for client, (family, _, n, _) in zip(clients, families)}
+        result["server_stop"] = exact_stop(server, S, SERVER_TUN, server=True)
+        result["listener_events"] = [line for line in log(server).splitlines() if START in line or END in line]
+        assert all(any("result=PASS" in line for line in known_marker(log(server), END, d)) for d in (V4[S], V6[S]))
+        assert not control.exists() and not list(private.glob("wbd-next-roster-*"))
+        assert ip_forward() == "0"
+        result["managed_cleanup"] = {"socket_removed": True, "roster_removed": True, "ipv4_forward_restored": True}
+
+
 def main(case):
     assert case in CASES, case
     product = os.environ["WBD_PRODUCT_SOURCE"]
@@ -574,16 +621,18 @@ def main(case):
         with ExitStack() as lifecycle:
             observed = isolated(case, lifecycle)
             result["wan_before"] = observed
-            if case == "explicit-single":
+            if case in DUAL_CASES:
                 for rows in observed.values():
                     assert {item["family"] for item in rows if item["scope"] == "global"} == {"inet", "inet6"}
             else:
                 outer_family_inventory(observed, family, case == "ipv6-addresses")
             before = snapshot()
             private = Path(lifecycle.enter_context(tempfile.TemporaryDirectory()))
-            keys(private)
+            password = keys(private)
             if case == "explicit-single":
                 explicit_single(private, result)
+            elif case == "managed-default":
+                managed_default(private, password, result)
             else:
                 srv = start_server(lifecycle, private)
                 actions = {

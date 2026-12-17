@@ -866,7 +866,7 @@ func runGameMultiServer(
         for{
             seg,_,e:=raw.ReadSegment()
             if e!=nil{
-                if runCtx.Err()==nil{
+                if runCtx.Err()==nil&&!originalServerColdReadCanceled(ctx,raw,e){
                     select{case failed<-e:default:}
                 }
                 return

@@ -1,6 +1,7 @@
 //! Placement for the already existing Linux server TX/inner TCP owner.
 //! Shared TUN dispatch, carrier RX and client scheduling are unchanged.
 use std::collections::HashMap;
+use std::io::Write;
 use std::net::Ipv4Addr;
 use std::sync::{Arc, Mutex, Weak};
 use wbd_platform::linux_cpu_affinity::{self, CpuSet};
@@ -112,12 +113,15 @@ pub(crate) struct WorkerCpu {
 
 impl WorkerCpu {
     fn report(&self, phase: &'static str) {
-        eprintln!(
-            "WBD_LINUX_SERVER_CPU phase={} lease={}/32 generation={} carrier={} worker=tx tid={} allowed={} chosen_cpu={} actual_cpu={} status={} errno={}",
+        // Go and Rust share the diagnostics FD. Format first, so a single
+        // short write cannot be torn by a concurrent FEC/admission log.
+        let line = format!(
+            "WBD_LINUX_SERVER_CPU phase={} lease={}/32 generation={} carrier={} worker=tx tid={} allowed={} chosen_cpu={} actual_cpu={} status={} errno={}\n",
             phase, Ipv4Addr::from(self.owner.lease), self.generation, self.carrier,
             self.tid, self.owner.allowed, self.owner.cpu.map_or(-1, |cpu| cpu as i32),
             linux_cpu_affinity::current_cpu(), self.status, self.errno,
         );
+        let _ = std::io::stderr().lock().write_all(line.as_bytes());
     }
 
     /// One sample at the first real copied batch, not a per-packet clock,

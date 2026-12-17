@@ -294,6 +294,16 @@ func (m *originalServerColdMux) readScope(s *originalServerColdScope) {
 	}
 }
 
+// The mux and admission loop derive sibling contexts from the signal
+// context. The mux may wake its reader before the sibling is canceled.
+func originalServerColdReadCanceled(parent context.Context, raw faketcp.ColdRawEndpoint, err error) bool {
+	if err != net.ErrClosed || parent.Err() == nil {
+		return false
+	}
+	_, ownedMux := raw.(*originalServerColdMux)
+	return ownedMux
+}
+
 func (m *originalServerColdMux) ReadSegment() (faketcp.Segment, []byte, error) {
 	for {
 		select {

@@ -2249,7 +2249,7 @@ func runSharedMultiServer(
         for {
             seg,_,readErr:=raw.ReadSegment()
             if readErr!=nil{
-                if runCtx.Err()!=nil{return}
+                if runCtx.Err()!=nil||originalServerColdReadCanceled(ctx,raw,readErr){return}
                 select{case transportErr<-readErr:default:}
                 return
             }

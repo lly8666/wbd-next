@@ -344,3 +344,28 @@ func TestNativeOuterHandoffSeparatesRetiredAddressFromBadTuple(t *testing.T) {
 		t.Fatal("retired address changed the live sibling filter")
 	}
 }
+
+func TestNativeOuterMuxSIGTERMDoesNotPublishClosedReader(t *testing.T) {
+	parent, stop := context.WithCancel(context.Background())
+	defer stop()
+	muxCtx, closeMux := context.WithCancel(parent)
+	mux := &originalServerColdMux{ctx: muxCtx}
+	// Simulate the mux waking before its admission-loop sibling sees Stop.
+	closeMux()
+	_, _, err := mux.ReadSegment()
+	if err != net.ErrClosed || originalServerColdReadCanceled(parent, mux, err) {
+		t.Fatalf("unrequested close classified as orderly Stop: %v", err)
+	}
+	stop()
+	if !originalServerColdReadCanceled(parent, mux, err) {
+		t.Fatal("owned reader wake on signal was classified as a transport error")
+	}
+	for _, unexpected := range []error{syscall.EIO, errors.Join(err, syscall.EIO)} {
+		if originalServerColdReadCanceled(parent, mux, unexpected) {
+			t.Fatalf("real transport error masked during Stop: %v", unexpected)
+		}
+	}
+	if originalServerColdReadCanceled(parent, nil, err) {
+		t.Fatal("non-mux endpoint was classified as an owned mux wake")
+	}
+}
