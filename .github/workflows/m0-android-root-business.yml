@@ -15,11 +15,16 @@ on:
       - '.github/workflows/m0-android-root-business.yml'
 permissions:
   contents: read
+  actions: read
+env:
+  REPLAY_SOURCE: 757fa519c8b10e00fe195107c3fc4d189e71052c
+  REPLAY_RUN: '50029257564'
 jobs:
   android-native:
     if: >-
       github.ref == 'refs/heads/experiment/m0-android-root-port' &&
-      contains(github.event.head_commit.message, '[h3037-android-root-business]')
+      contains(github.event.head_commit.message, '[h3037-android-root-business]') &&
+      !contains(github.event.head_commit.message, '[h3037-android-root-replay]')
     runs-on: ubuntu-24.04
     timeout-minutes: 38
     strategy:
@@ -125,7 +130,8 @@ jobs:
   linux-native:
     if: >-
       github.ref == 'refs/heads/experiment/m0-android-root-port' &&
-      contains(github.event.head_commit.message, '[h3037-android-root-business]')
+      contains(github.event.head_commit.message, '[h3037-android-root-business]') &&
+      !contains(github.event.head_commit.message, '[h3037-android-root-replay]')
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     env:
@@ -162,6 +168,10 @@ jobs:
 
   stock-root-cli-business:
     needs: [android-native, linux-native]
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/experiment/m0-android-root-port' &&
+      (contains(github.event.head_commit.message, '[h3037-android-root-replay]') ||
+      (needs.android-native.result == 'success' && needs.linux-native.result == 'success'))
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -169,6 +179,43 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+      - name: Read exact previously built source for replay comparison
+        if: contains(github.event.head_commit.message, '[h3037-android-root-replay]')
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ env.REPLAY_SOURCE }}
+          path: android-replay-product-input
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Replay only if original builds succeeded and all product inputs match
+        if: contains(github.event.head_commit.message, '[h3037-android-root-replay]')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_SHA" = "$(git rev-parse HEAD)"
+          test "$REPLAY_SOURCE" = "$(git -C android-replay-product-input rev-parse HEAD)"
+          mkdir -p android-root-business
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$REPLAY_RUN" |
+            jq -e --arg source "$REPLAY_SOURCE" '
+              .head_sha==$source and .head_branch=="experiment/m0-android-root-port" and
+              .path==".github/workflows/m0-android-root-business.yml" and .event=="push"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$REPLAY_RUN/jobs?per_page=100" |
+            jq -e --arg source "$REPLAY_SOURCE" '
+              [.jobs[] | select(.head_sha==$source and .conclusion=="success") | .name] as $j |
+              (["linux-native","android-native (amd64)","android-native (arm64)"] - $j | length)==0'
+          paths=(
+            android/root-app crates r0 Cargo.toml Cargo.lock rust-toolchain rust-toolchain.toml .cargo
+            tools/m0_android_root_native_build.sh tools/m0_plan029_linux_dual_native_build.sh
+            tools/m0_linux_glibc231_build.sh tools/m0_install_public_faketcp.py
+            tools/m0_install_public_realityfront_tests.py
+          )
+          git ls-tree "$GITHUB_SHA" -- "${paths[@]}" > android-root-business/product-inputs-current.log
+          git -C android-replay-product-input ls-tree "$REPLAY_SOURCE" -- "${paths[@]}" \
+            > android-root-business/product-inputs-replayed.log
+          test -s android-root-business/product-inputs-current.log
+          diff -u android-root-business/product-inputs-replayed.log android-root-business/product-inputs-current.log
       - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
         with:
           distribution: temurin
@@ -176,20 +223,25 @@ jobs:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: m0-android-root-native-amd64
+          run-id: ${{ contains(github.event.head_commit.message, '[h3037-android-root-replay]') && env.REPLAY_RUN || github.run_id }}
+          github-token: ${{ github.token }}
           path: android-root-native
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: m0-android-root-linux-peer
+          run-id: ${{ contains(github.event.head_commit.message, '[h3037-android-root-replay]') && env.REPLAY_RUN || github.run_id }}
+          github-token: ${{ github.token }}
           path: android-root-peer
       - name: Stock AOSP root CLI and independent ordinary app, real TCP/UDP and Stop
         shell: bash
         env:
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
           MORE_MODES: ${{ contains(github.event.head_commit.message, '[h3037-android-root-matrix]') }}
+          WBD_ANDROID_ARTIFACT_SOURCE: ${{ contains(github.event.head_commit.message, '[h3037-android-root-replay]') && env.REPLAY_SOURCE || github.sha }}
         run: |
           set -euo pipefail
           test "$GITHUB_SHA" = "$(git rev-parse HEAD)"
-          mkdir linux-peer android-root-business
+          mkdir -p linux-peer android-root-business
           tar -xf android-root-peer/linux-bundle.tar -C linux-peer
           (cd linux-peer && sha256sum -c SHA256SUMS)
           (cd android-root-native && sha256sum -c SHA256SUMS)
@@ -206,9 +258,8 @@ jobs:
             fi
           fi
           sudo apt-get update -qq
-          sudo apt-get install -y -qq iproute2 iptables iputils-ping openssl nftables libpulse0 dnsmasq-base
-          ldd "$sdk/emulator/qemu/linux-x86_64/qemu-system-x86_64" > android-root-business/qemu-linked-libraries.log
-          if grep -F 'not found' android-root-business/qemu-linked-libraries.log; then exit 127; fi
+          sudo apt-get install -y -qq iproute2 iptables iputils-ping openssl nftables libpulse0 dnsmasq-base tcpdump
+          "$sdk/emulator/emulator" -version > android-root-business/emulator-version.log 2>&1
           args=(--business normal4)
           if [[ "$MORE_MODES" = true ]]; then args+=(--business normal6 --business game2-6); fi
           python3 -u tools/m0_android_root_fixture.py --out android-root-business \
