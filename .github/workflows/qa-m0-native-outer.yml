@@ -30,7 +30,7 @@ jobs:
           set -euo pipefail
           test "$GITHUB_REF" = refs/heads/experiment/m0-dual-rust-tcp
           test "$GITHUB_SHA" = "$EXPECTED"
-          case "$STAGE" in build|linux|windows|smoke|windows-auto|padding|characterize|padding-fix|win-pressure|padding-control|dual-smoke|dual-check|qos-smoke|qos-matrix|qos-recheck|qos-win-recheck|qos-starvation-rank|qos-starvation-flow|qos-starvation-win|full-cone|full-cone-deep|full-cone-fallback|full-cone-perf) ;; *) exit 1 ;; esac
+          case "$STAGE" in build|linux|windows|smoke|windows-auto|padding|characterize|padding-fix|win-pressure|padding-control|dual-smoke|dual-check|qos-smoke|qos-matrix|qos-recheck|qos-win-recheck|qos-starvation-rank|qos-starvation-flow|qos-starvation-win|full-cone|full-cone-deep|full-cone-fallback|full-cone-perf|full-cone-netlink) ;; *) exit 1 ;; esac
           product=$GITHUB_SHA
           if [[ "$STAGE" = windows-auto || "$STAGE" = padding || "$STAGE" = characterize ]]; then
             # Focused checks against the already-qualified H3003 artifacts.
@@ -64,7 +64,9 @@ jobs:
                 ($built|index("native-outer / linux-build (x86_64)"))!=null and
                 ($built|index("native-outer / windows-build"))!=null' >/dev/null
           fi
-          if [[ "$STAGE" = full-cone-perf ]]; then
+          if [[ "$STAGE" = full-cone-netlink ]]; then
+            [[ -z "$REUSE" && "$ALL_MODES" = false ]]
+          elif [[ "$STAGE" = full-cone-perf ]]; then
             [[ "$REUSE" = 50009909059 && "$ALL_MODES" = false ]]
             product=4504949b3d98637e4d0a82bd9eb8434469201912
             base=ebd90708c2755c20505720980863220870b423f0
@@ -200,6 +202,9 @@ jobs:
           if [[ "$STAGE" = full-cone-perf ]]; then
             config=$(jq -cS 'del(.cases)+{family:4,mode:"normal-off-fec",product_carrier:"L4 AF_XDP COPY",fixture_nat:false,workloads:["mixed","udp-rate"],same_runner_within_workload:true,order:["off","nftables-on","iptables-nft-on","iptables-nft-on","nftables-on","off"],off_baseline:"iptables-nft MASQUERADE"}' <<< "$config")
           fi
+          if [[ "$STAGE" = full-cone-netlink ]]; then
+            config=$(jq -cS 'del(.cases)+{family:4,fixture_nat:false,ordinary_native_carrier:true,direct_without_nft:["ubuntu-24.04/x86_64/deep","ubuntu-24.04/aarch64/deep","ubuntu-22.04/x86_64/shallow"],actual_fallbacks:["nft-cli","iptables-nft","iptables-legacy"],fallback_arch:["x86_64","aarch64"],fixture_selective_socket_denial:true,shared_nfqueue_missing_negative:true,ipv6_only_control:true}' <<< "$config")
+          fi
           digest=$(printf %s "$config" | sha256sum | cut -d' ' -f1)
           kind=functional
           if [[ "$STAGE" = full-cone-perf ]]; then kind=performance; fi
@@ -209,11 +214,13 @@ jobs:
   linux-build:
     needs: freeze
     if: inputs.binary_run == ''
+    name: linux-build (${{ matrix.arch }}${{ matrix.variant && format(', {0}', matrix.variant) || '' }})
     strategy:
       fail-fast: false
       matrix:
-        arch: ${{ fromJSON((inputs.stage == 'windows' || inputs.stage == 'full-cone') && '["x86_64"]' || '["x86_64","aarch64"]') }}
-    runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+        include: ${{ fromJSON(inputs.stage == 'full-cone-netlink' && '[{"arch":"x86_64"},{"arch":"aarch64"},{"arch":"x86_64","variant":"ubuntu22"}]' || ((inputs.stage == 'windows' || inputs.stage == 'full-cone') && '[{"arch":"x86_64"}]' || '[{"arch":"x86_64"},{"arch":"aarch64"}]')) }}
+    runs-on: ${{ matrix.variant == 'ubuntu22' && 'ubuntu-22.04' || matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    continue-on-error: ${{ matrix.variant == 'ubuntu22' }}
     timeout-minutes: 40
     env:
       WBD_PLAN029_LINUX_EXPECTED_ARCH: ${{ matrix.arch }}
@@ -255,13 +262,13 @@ jobs:
           tar -C linux-plan029-public-bundle -cf bundle.tar .
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: outer-bundle-${{ matrix.arch }}
+          name: outer-bundle-${{ matrix.arch }}${{ matrix.variant && format('-{0}', matrix.variant) || '' }}
           path: bundle.tar
           if-no-files-found: error
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: outer-buildlog-${{ matrix.arch }}
+          name: outer-buildlog-${{ matrix.arch }}${{ matrix.variant && format('-{0}', matrix.variant) || '' }}
           path: outer-build.log
           if-no-files-found: ignore
   windows-build:
@@ -806,12 +813,13 @@ jobs:
     if: >-
       !cancelled() && startsWith(inputs.stage, 'full-cone') && inputs.stage != 'full-cone-perf' &&
       needs.freeze.result == 'success' && (needs.linux-build.result == 'success' || inputs.binary_run != '')
-    name: Original managed Linux IPv4 UDP NAT / ${{ inputs.stage }} / ${{ matrix.arch }}${{ matrix.backend && format(' / {0}', matrix.backend) || '' }}
+    name: Original managed Linux IPv4 UDP NAT / ${{ inputs.stage }} / ${{ matrix.arch }}${{ matrix.backend && format(' / {0}', matrix.backend) || '' }}${{ matrix.variant && format(' / {0}', matrix.variant) || '' }}
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(inputs.stage == 'full-cone-fallback' && '[{"arch":"x86_64","backend":"nft-preferred"},{"arch":"x86_64","backend":"iptables-nft","deep":true},{"arch":"x86_64","backend":"iptables-legacy","deep":true},{"arch":"aarch64","backend":"iptables-nft"},{"arch":"aarch64","backend":"iptables-legacy"}]' || inputs.stage == 'full-cone-deep' && '[{"arch":"x86_64","deep":true},{"arch":"aarch64"}]' || '[{"arch":"x86_64"}]') }}
-    runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+        include: ${{ fromJSON(inputs.stage == 'full-cone-netlink' && '[{"arch":"x86_64","backend":"nft-netlink","deep":true},{"arch":"aarch64","backend":"nft-netlink","deep":true},{"arch":"x86_64","backend":"nft-netlink","variant":"ubuntu22"},{"arch":"x86_64","backend":"nft-cli-fallback"},{"arch":"aarch64","backend":"nft-cli-fallback"},{"arch":"x86_64","backend":"iptables-nft-fallback"},{"arch":"aarch64","backend":"iptables-nft-fallback"},{"arch":"x86_64","backend":"iptables-legacy-fallback"},{"arch":"aarch64","backend":"iptables-legacy-fallback"}]' || inputs.stage == 'full-cone-fallback' && '[{"arch":"x86_64","backend":"nft-preferred"},{"arch":"x86_64","backend":"iptables-nft","deep":true},{"arch":"x86_64","backend":"iptables-legacy","deep":true},{"arch":"aarch64","backend":"iptables-nft"},{"arch":"aarch64","backend":"iptables-legacy"}]' || inputs.stage == 'full-cone-deep' && '[{"arch":"x86_64","deep":true},{"arch":"aarch64"}]' || '[{"arch":"x86_64"}]') }}
+    runs-on: ${{ matrix.variant == 'ubuntu22' && 'ubuntu-22.04' || matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    continue-on-error: ${{ matrix.variant == 'ubuntu22' }}
     timeout-minutes: 12
     env:
       STAGE: ${{ inputs.stage }}
@@ -824,7 +832,7 @@ jobs:
         with: {persist-credentials: false}
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          name: outer-bundle-${{ matrix.arch }}
+          name: outer-bundle-${{ matrix.arch }}${{ matrix.variant && format('-{0}', matrix.variant) || '' }}
           path: current
           run-id: ${{ inputs.binary_run || github.run_id }}
           github-token: ${{ github.token }}
@@ -840,6 +848,8 @@ jobs:
           jq -e --arg p "$WBD_PRODUCT_SOURCE" '.source_sha==$p' linux-plan029-public-bundle/manifest.json >/dev/null
           sudo apt-get update -qq
           sudo apt-get install -y -qq iproute2 iptables ethtool openssl tcpdump conntrack nftables
+          mkdir -p full-cone-runner
+          { uname -a; cat /etc/os-release; iptables --version; nft --version; } >full-cone-runner/environment.log
           args=()
           if [[ "$DEEP" = true ]]; then args+=(--deep); fi
           if [[ -n "$BACKEND" ]]; then args+=(--backend "$BACKEND"); fi
@@ -847,7 +857,7 @@ jobs:
             RUNNER_ENVIRONMENT="${{ runner.environment }}" WBD_PRODUCT_SOURCE="$WBD_PRODUCT_SOURCE" DUAL_TCP_OUT=full-cone-result \
             python3 -u tools/m0_full_cone_lifecycle.py "${args[@]}"
       - name: IPv6-only listener and real application, IPv4 UDP NAT not applicable
-        if: inputs.stage == 'full-cone-deep' && matrix.arch == 'x86_64'
+        if: matrix.arch == 'x86_64' && (inputs.stage == 'full-cone-deep' || (inputs.stage == 'full-cone-netlink' && matrix.backend == 'nft-netlink' && !matrix.variant))
         shell: bash
         run: |
           set -euo pipefail
@@ -859,13 +869,14 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: owned-ipv4-udp-nat-${{ inputs.stage }}${{ matrix.arch == 'aarch64' && '-aarch64' || '' }}${{ matrix.backend && format('-{0}', matrix.backend) || '' }}
+          name: owned-ipv4-udp-nat-${{ inputs.stage }}${{ matrix.arch == 'aarch64' && '-aarch64' || '' }}${{ matrix.backend && format('-{0}', matrix.backend) || '' }}${{ matrix.variant && format('-{0}', matrix.variant) || '' }}
           path: |
             linux-plan029-public-bundle/manifest.json
             full-cone-result/**/*.json
             full-cone-result/**/*.log
             full-cone-v6-only/**/*.json
             full-cone-v6-only/**/*.log
+            full-cone-runner/**/*.log
           if-no-files-found: warn
           retention-days: 14
 

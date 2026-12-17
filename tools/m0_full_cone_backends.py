@@ -132,6 +132,10 @@ class Backend:
         self.netlink_arm = selected in NETLINK_ARMS
         self.expected,self.has_nft,self.fault = NETLINK_ARMS.get(selected,(selected,False,None))
         self.xt = self.expected in XT_BACKENDS
+        # Preserve the historical explicit iptables fixtures on newer
+        # products without changing their original pinned builds.
+        if not self.netlink_arm and self.xt:
+            self.fault = "direct"
         self.iptables = tool(self.expected if self.xt else "iptables-nft" if self.netlink_arm else "iptables")
 
     def launch(self, executable, deny_queue=False):
@@ -309,7 +313,7 @@ class Backend:
         if self.xt or self.netlink_arm:
             assert fields.get("backend")==self.expected,line
         elif self.selected == "nft-preferred":
-            assert fields.get("backend") in ("nft","nftables"),line
+            assert fields.get("backend") in ("nft","nftables","nft-netlink"),line
         return fields
 
 

@@ -17,7 +17,7 @@
   },
   "usage": {
     "cli": "wbd-next help；install/config/status/clients/start/stop/restart/logs/uninstall/serve；双ISA普通CLI真实验收通过。 On the M0 experiment, config offers on/off/default/keep, and serve --full-cone=false overrides disk for that invocation.",
-    "config": "listen/server-name/users，route-key-hex-file；可选 raw-interface、tun-name、tun-ipv4、lease-pool、decoy、public-address；仍由现有shared服务器parse校验。；高级可选 manual-client-leases（复用028固定账号/32）、peer-persona；On experiment/m0-dual-rust-tcp, IPv4 UDP Full Cone is on when omitted; explicit \"full-cone\": false is retained. Startup logs the selected nftables or iptables+NFQUEUE backend; config check does not probe the kernel. This is not the main-branch policy.",
+    "config": "listen/server-name/users，route-key-hex-file；可选 raw-interface、tun-name、tun-ipv4、lease-pool、decoy、public-address；仍由现有shared服务器parse校验。；高级可选 manual-client-leases（复用028固定账号/32）、peer-persona；On experiment/m0-dual-rust-tcp, IPv4 UDP Full Cone is on when omitted; explicit \"full-cone\": false is retained. Startup probes actual nf_tables capability rather than a kernel version or the nft executable, logs the selected kernel or iptables+NFQUEUE backend, and surfaces unsupported/unsafe startup states; config check does not probe the kernel. This is not the main-branch policy.",
     "gui": "服务端仅终端菜单，不新建Web或桌面GUI。"
   },
   "code_refs": [
