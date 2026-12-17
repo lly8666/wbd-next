@@ -16,7 +16,8 @@ ROLES={
     "physical":("10.248.79.4","192.0.2.41"),
     "tunnel":("198.19.79.53","192.0.2.42"),
 }
-CASES={"cn":"CN","global":"GLOBAL","missing":"NXDOMAIN","truncated":"TRUNCATED"}
+CASES={"cn":"CN","global":"GLOBAL","missing":"NXDOMAIN","truncated":"TRUNCATED",
+       "tc-cn":"TCP_CN","tc-global":"TCP_GLOBAL","stream-cn":"STREAM_CN","stream-global":"STREAM_GLOBAL"}
 MAX_DNS=4096
 
 
@@ -47,19 +48,21 @@ def answer(query,role,nonce,tcp=False):
             raise ValueError("bounded uncompressed query")
         labels.append(query[end:end+n].decode("ascii").lower())
         end+=n
-    if end+4>len(query) or len(labels)!=4 or labels[1:]!=[nonce,"m0","test"] or labels[0] not in CASES:
+    nonces={nonce} if isinstance(nonce,str) else nonce
+    if (end+4>len(query) or len(labels)!=4 or labels[2:]!=["m0","test"] or
+            labels[1] not in nonces or labels[0] not in CASES):
         raise ValueError("not an owned case name")
     kind,dnsclass=struct.unpack_from("!HH",query,end)
     if dnsclass!=1 or kind not in (1,28):
         raise ValueError("only owned A/AAAA tests")
-    trunc=labels[0]=="truncated" and not tcp
+    trunc=labels[0] in ("truncated","tc-cn","tc-global") and not tcp
     missing=labels[0]=="missing"
     has_a=not trunc and not missing and kind==1
     status=0x8400|(flags&0x0100)|(0x0200 if trunc else 0)|(3 if missing else 0)
     response=struct.pack("!6H",txid,status,1,int(has_a),0,0)+query[12:end+4]
     if has_a:
         response+=struct.pack("!HHHLH",0xc00c,1,1,0,4)+socket.inet_aton(ROLES[role][1])
-    return response,{"authority":role.upper(),"case":CASES[labels[0]],"qtype":"A" if kind==1 else "AAAA",
+    return response,{"authority":role.upper(),"fixture_nonce":labels[1],"case":CASES[labels[0]],"qtype":"A" if kind==1 else "AAAA",
                      "transport":"TCP" if tcp else "UDP","outcome":"TC" if trunc else "NXDOMAIN" if missing else "A" if has_a else "NODATA"}
 
 
@@ -102,11 +105,11 @@ def serve(role,nonce):
 def main():
     cli=argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--role",choices=tuple(ROLES),required=True)
-    cli.add_argument("--nonce",required=True)
+    cli.add_argument("--nonce",required=True,action="append")
     p=cli.parse_args()
-    if not re.fullmatch(r"[0-9a-f]{16}",p.nonce):
-        cli.error("use one fresh 16-hex fixture nonce")
-    serve(p.role,p.nonce)
+    if not 1<=len(p.nonce)<=4 or not all(re.fullmatch(r"[0-9a-f]{16}",n) for n in p.nonce):
+        cli.error("use up to four fresh 16-hex fixture nonces")
+    serve(p.role,frozenset(p.nonce))
 
 
 if __name__=="__main__":

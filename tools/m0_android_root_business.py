@@ -273,7 +273,7 @@ def stop_counts(text):
 
 
 def qualified_service(out,linux,android_client,android_library,dev,profile,net,route_case=None,bootstrap=None,
-                      *,outer_mtu=None,connected_dns=None):
+                      *,outer_mtu=None,connected_dns=None,managed_dns=None):
     family,mode,fec,flags=detach_flags(profile)
     server_flags=flags
     if outer_mtu is not None:
@@ -287,11 +287,14 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net,r
         elif mode=="fec-fixed":
             fec="fixed1"
             flags=["--mode",mode,"--fec-profile","1"]
-        if connected_dns is None:
+        if connected_dns is None and managed_dns is None:
             flags += ["--outer-mtu",str(outer_mtu)]
         # The follow-up case intentionally exercises the Android CLI 1350
         # default (read back below) rather than setting it for the process.
         flags += ["--outer-repair","off"]
+    if managed_dns is not None:
+        assert profile=="normal4" and connected_dns is None and bootstrap is None and route_case is None
+        assert net["network_transport"]=="WIFI"
     if bootstrap is not None:
         assert route_case is None and (profile=="normal4" or (profile=="normal-fixed4" and connected_dns is not None))
     if connected_dns is not None:
@@ -309,6 +312,7 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net,r
     connected={}
     dns_rules={}
     non_dns_tcp=None
+    managed=None
     foreground=os.environ.get("WBD_ANDROID_FIXTURE_FOREGROUND")=="1"
     if diagnose:
         route_snapshot(out,"before",net["uid"])
@@ -324,6 +328,8 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net,r
         if connected_dns:
             dns_rules["before"]=connected_dns.rule_snapshot(out,"before")
             connected["before"]=connected_dns.exchange(out,profile,"before",net["uid"])
+    if managed_dns:
+        managed_dns.before(out,net)
     with tempfile.TemporaryDirectory() as td, ExitStack() as owners:
         private=Path(td)
         keys(private)
@@ -334,6 +340,9 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net,r
                            (private/"route-key.hex","route-key.hex"),(private/"password","password"),
                            (private/"cert.pem","cert.pem")):
             adb("push",local,f"{guest_dir}/{name}",timeout=35)
+        if managed_dns:
+            managed_dns.prepare(private,guest_dir)
+            flags+=managed_dns.flags(guest_dir)
         guest("chmod","700",guest_dir+"/wbd-v4-client")
         guest("chmod","600",*[guest_dir+"/"+n for n in ("route-key.hex","password","cert.pem")])
         with rst(family), (out/"linux-server.log").open("w") as lf, (out/"android-root-client.log").open("w") as af:
@@ -405,6 +414,8 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net,r
                     dns_rules["connected"]=connected_dns.rule_snapshot(out,"connected")
                     connected["connected"]=connected_dns.exchange(out,profile,"connected",net["uid"],lease=lease)
                     non_dns_tcp=connected_dns.non_dns_tcp(out,net["uid"],lease)
+                if managed_dns:
+                    managed=managed_dns.active(out,net,lease)
             except Exception as err:
                 failure=err
             finally:
@@ -427,6 +438,8 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net,r
                 raise failure
             cls=(out/"android-root-client.log").read_text()
             sls=(out/"linux-server.log").read_text()
+            if managed_dns:
+                managed_dns.after(out,cls)
             assert client.returncode==server.returncode==0,(client.returncode,server.returncode,cls[-1000:],sls[-1000:])
             assert TUN not in guest("ip","-o","link","show") and SERVER_TUN not in ns(SERVER,"ip","-o","link","show")
             marker=f"carrier={mode if game else 'normal'} backend="
@@ -495,6 +508,7 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net,r
             dns_receipt=bootstrap.verify(out,net) if bootstrap else None
             return {"bootstrap_dns":dns_receipt,"connected_system_dns":connected if connected_dns else None,
                     "selected_network_dns_verified":bool(connected_dns),
+                    "managed_app_dns":managed,
                     "same_resolver_non_dns_tcp":non_dns_tcp,
                     "owned_dns_rule_lifecycle":connected_dns.rule_lifecycle(dns_rules,cls) if connected_dns else None,
                     "profile":profile,"family":family,"mode":mode,"lanes":lanes,"outer_mtu":outer_mtu,

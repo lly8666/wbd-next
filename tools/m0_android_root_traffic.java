@@ -15,6 +15,8 @@ import android.os.Process;
 import android.os.SystemClock;
 import android.widget.TextView;
 import java.io.ByteArrayOutputStream;
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
 import java.net.DatagramPacket;
 import java.net.DatagramSocket;
 import java.net.InetAddress;
@@ -220,6 +222,124 @@ public final class m0_android_root_traffic extends Instrumentation {
         }
     }
 
+    private static String managedFixtureName(String role,String nonce) {
+        if (!role.matches("cn|global|missing|tc-cn|tc-global|stream-cn|stream-global") ||
+                nonce==null || !nonce.matches("[0-9a-f]{16}")) {
+            throw new IllegalArgumentException("only owned managed DNS fixture labels");
+        }
+        return role+"."+nonce+".m0.test.";
+    }
+
+    private static byte[] fixtureQuery(String name,int id) throws Exception {
+        ByteArrayOutputStream raw=new ByteArrayOutputStream();
+        DataOutputStream q=new DataOutputStream(raw);
+        q.writeShort(id);q.writeShort(0x0100);q.writeShort(1);
+        q.writeShort(0);q.writeShort(0);q.writeShort(0);
+        for (String part:name.split("\\.")) {
+            byte[] label=part.getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+            if (label.length<1 || label.length>63) throw new IllegalArgumentException("invalid DNS test label");
+            q.writeByte(label.length);q.write(label);
+        }
+        q.writeByte(0);q.writeShort(1);q.writeShort(1);q.flush();
+        return raw.toByteArray();
+    }
+
+    private static boolean fixtureDnsReply(byte[] response,int id,boolean tcp,String expected) throws Exception {
+        if (response.length<12 || (response[0]&255)!=(id>>>8) || (response[1]&255)!=(id&255) ||
+                (response[2]&128)==0 || (response[3]&15)!=0) {
+            throw new IllegalStateException("wrong owned UDP/TCP DNS response");
+        }
+        boolean truncated=(response[2]&2)!=0;
+        if (truncated) {
+            if (tcp) throw new IllegalStateException("owned TCP DNS still truncated");
+            return true;
+        }
+        if ((response[6]&255)!=0 || (response[7]&255)!=1 || response.length<16 ||
+                !expected.equals(InetAddress.getByAddress(Arrays.copyOfRange(response,response.length-4,response.length))
+                                             .getHostAddress())) {
+            throw new IllegalStateException("wrong owned authoritative A answer");
+        }
+        return false;
+    }
+
+    private static void explicitDns(Network wifi,String role,String nonce,String expected) throws Exception {
+        String name=managedFixtureName(role,nonce);
+        InetAddress resolver=InetAddress.getByAddress(new byte[]{10,(byte)248,79,4});
+        int id=0x43a1;
+        byte[] q=fixtureQuery(name,id);
+        try (DatagramSocket sock=new DatagramSocket(null)) {
+            wifi.bindSocket(sock);
+            sock.connect(resolver,53);
+            sock.setSoTimeout(6500);
+            sock.send(new DatagramPacket(q,q.length));
+            DatagramPacket reply=new DatagramPacket(new byte[4096],4096);
+            sock.receive(reply);
+            // Native relay consumes authoritative TC, dials the same
+            // upstream using TCP, and gives the app the complete A answer.
+            if (fixtureDnsReply(Arrays.copyOf(reply.getData(),reply.getLength()),id,false,expected))
+                throw new IllegalStateException("managed UDP DNS did not complete TC-to-TCP upstream");
+        }
+        // A different QNAME ensures this explicit App-side TCP connection
+        // cannot be satisfied by the preceding UDP exchange or a DNS cache.
+        id++;
+        q=fixtureQuery(managedFixtureName("stream-"+role.substring(3),nonce),id);
+        try (Socket sock=new Socket()) {
+            wifi.bindSocket(sock);
+            sock.connect(new InetSocketAddress(resolver,53),6500);
+            sock.setSoTimeout(6500);
+            DataOutputStream tx=new DataOutputStream(sock.getOutputStream());
+            tx.writeShort(q.length);tx.write(q);tx.flush();
+            DataInputStream rx=new DataInputStream(sock.getInputStream());
+            int len=rx.readUnsignedShort();
+            if (len<12 || len>4096) throw new IllegalStateException("unbounded DNS TCP frame");
+            byte[] response=new byte[len];rx.readFully(response);
+            fixtureDnsReply(response,id,true,expected);
+        }
+    }
+
+    private void verifyManagedDns(Bundle out) throws Exception {
+        String nonce=args.getString("dns_nonce"), role=args.getString("dns_role");
+        boolean selected="selected".equals(role);
+        if (!selected && !"excluded".equals(role)) throw new IllegalArgumentException("owned ordinary UID DNS role");
+        out.putString("managed_dns_phase","ordinary-system");
+        String physical="192.0.2.41", tunnel=selected?"192.0.2.42":physical;
+        for (String name : new String[]{"cn","global"}) {
+            InetAddress[] answer=InetAddress.getAllByName(managedFixtureName(name,nonce));
+            String expected="cn".equals(name)?physical:tunnel;
+            if (answer.length!=1 || !expected.equals(answer[0].getHostAddress())) {
+                throw new IllegalStateException("owned resolver answered from an unexpected authority");
+            }
+        }
+        try {
+            InetAddress.getAllByName(managedFixtureName("missing",nonce));
+            throw new IllegalStateException("owned negative DNS query resolved");
+        } catch (UnknownHostException expected) {
+            out.putString("dns_nxdomain","true");
+        }
+        out.putString("dns_system_answers","true");
+        if (selected) {
+            out.putString("managed_dns_phase","explicit-selected-network");
+            ConnectivityManager cm=(ConnectivityManager)getTargetContext().getSystemService(Context.CONNECTIVITY_SERVICE);
+            long handle=Long.parseLong(args.getString("dns_handle"));
+            Network wifi=null;
+            for (Network n : cm.getAllNetworks()) {
+                NetworkCapabilities cap=cm.getNetworkCapabilities(n);
+                LinkProperties lp=cm.getLinkProperties(n);
+                if (n.getNetworkHandle()==handle && cap!=null && cap.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) &&
+                        lp!=null && lp.getDnsServers().contains(InetAddress.getByAddress(new byte[]{10,(byte)248,79,4}))) {
+                    wifi=n;
+                    break;
+                }
+            }
+            if (wifi==null) throw new IllegalStateException("exact owned selected Wi-Fi Network not witnessed");
+            explicitDns(wifi,"tc-cn",nonce,physical);
+            explicitDns(wifi,"tc-global",nonce,tunnel);
+            out.putString("dns_explicit_udp_tc_tcp","true");
+            out.putString("dns_selected_wifi_handle","true");
+        }
+        out.putString("dns_role",role);
+    }
+
     @Override public void onStart() {
         Bundle out = new Bundle();
         String stage = "uid";
@@ -242,6 +362,17 @@ public final class m0_android_root_traffic extends Instrumentation {
                 enterForeground(out);
                 stage="non-dns-tcp-business";
                 verifyNonDnsTcp(out);
+                out.putString("result","PASS");
+                finishTraffic(Activity.RESULT_OK,out);
+                return;
+            }
+            if ("managed-dns".equals(phase)) {
+                stage="managed-dns-foreground";
+                enterForeground(out);
+                stage="managed-dns-business";
+                verifyManagedDns(out);
+                if (!windowFocused() || importance()!=ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND)
+                    throw new IllegalStateException("ordinary managed DNS app lost focus");
                 out.putString("result","PASS");
                 finishTraffic(Activity.RESULT_OK,out);
                 return;

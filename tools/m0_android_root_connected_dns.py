@@ -69,15 +69,17 @@ class ConnectedDNS:
             result["status"]="PASS"
         return result
 
-    def non_dns_tcp(self,out,uid,lease):
+    def non_dns_tcp(self,out,uid,lease,*,origin_namespace=SERVER,expected_origin=ORIGIN_SOURCE):
         from m0_android_root_business import TRAFFIC_CLASS, instrumentation_fields
+        assert expected_origin in (ORIGIN_SOURCE,"SERVER_EGRESS")
         result={"status":"FAIL","source_path":"UNVERIFIED","origin_source":"UNVERIFIED","stage":"ORIGIN_BIND"}
         app_log=out/"dns-alias-app-non-dns-tcp.log"
         origin_log=out/"dns-alias-origin-non-dns-tcp.log"
         salt=secrets.randbelow(192)
         with origin_log.open("w") as log:
-            proc=subprocess.Popen(["sudo","-n","ip","netns","exec",SERVER,sys.executable,"-u",
-                                  str(Path(__file__).resolve()),lease,str(salt)],stdout=log,stderr=subprocess.STDOUT)
+            proc=subprocess.Popen(["sudo","-n","ip","netns","exec",origin_namespace,sys.executable,"-u",
+                                  str(Path(__file__).resolve()),lease,str(salt),expected_origin],
+                                  stdout=log,stderr=subprocess.STDOUT)
             try:
                 wait_for(lambda:"OWNED_DNS_ALIAS_TCP_LISTENING" in origin_log.read_text(),
                          8,"owned DNS alias non-DNS TCP did not bind")
@@ -100,7 +102,7 @@ class ConnectedDNS:
                 result["stage"]="CROSSCHECK"
                 assert "INSTRUMENTATION_CODE: -1" in trace and app["uid"]==uid and app["app_window_focused"]=="true"
                 assert app["socket_path"]=="default-unbound" and app["tcp_source"]==lease
-                assert peer["source"]==ORIGIN_SOURCE
+                assert peer["source"]==expected_origin
                 assert all(app[k]==peer[k] for k in ("tcp_up","tcp_down","tcp_eof"))
                 assert app["tcp_eof"]=="true" and peer["tcp_bytes"]==[773,1021]
                 return dict(result,status="PASS",stage="COMPLETE",tcp_bytes=[773,1021],hash_and_eof=True)
@@ -139,7 +141,7 @@ class ConnectedDNS:
         return {"kernel_apply_readback":applied,"kernel_stop_readback":removed,
                 "active_owned_dns_rule":active,"owned_dns_rule_removed":active and after==before}
 
-def non_dns_origin(lease,salt):
+def non_dns_origin(lease,salt,expected_origin=ORIGIN_SOURCE):
     from m0_android_root_business import data, sha
     with socket.socket() as listener:
         listener.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)
@@ -153,7 +155,7 @@ def non_dns_origin(lease,salt):
             # and its unbound Linux egress to this local socket uses the
             # alias itself as peer, not the Android lease or physical source.
             source=source_class(peer[0],lease)
-            assert source==ORIGIN_SOURCE,"same-address TCP took a direct or unknown path"
+            assert source==expected_origin,"same-address TCP took a direct or unknown path"
             conn.settimeout(7)
             incoming=bytearray()
             while chunk:=conn.recv(1024):
@@ -221,6 +223,8 @@ def connected_system_dns(out,profiles):
 
 
 if __name__=="__main__":
-    lease,salt=sys.argv[1:]
+    lease,salt,*witness=sys.argv[1:]
     assert re.fullmatch(r"10\.66\.0\.[0-9]{3}",lease)
-    non_dns_origin(lease,int(salt))
+    expected_origin=witness[0] if witness else ORIGIN_SOURCE
+    assert len(witness)<=1 and expected_origin in (ORIGIN_SOURCE,"SERVER_EGRESS")
+    non_dns_origin(lease,int(salt),expected_origin)
