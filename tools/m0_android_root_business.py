@@ -275,9 +275,19 @@ def stop_counts(text):
 def qualified_service(out,linux,android_client,android_library,dev,profile,net,route_case=None,bootstrap=None,
                       *,outer_mtu=None):
     family,mode,fec,flags=detach_flags(profile)
+    server_flags=flags
     if outer_mtu is not None:
         assert outer_mtu==1350
-        flags += ["--outer-mtu",str(outer_mtu)]
+        # Match the actual Android app defaults, not the older maximum-
+        # strength experimental CLI. The server remains shared/default MTU.
+        server_flags=["--mode","shared"]
+        if mode.startswith("game") and fec!="off":
+            fec="fixed1"
+            flags=["--mode",mode,"--game-fec",fec]
+        elif mode=="fec-fixed":
+            fec="fixed1"
+            flags=["--mode",mode,"--fec-profile","1"]
+        flags += ["--outer-mtu",str(outer_mtu),"--outer-repair","off"]
     if bootstrap is not None: assert profile=="normal4" and route_case is None
     game=mode.startswith("game")
     lanes=int(mode.removeprefix("game")) if game else 1
@@ -316,11 +326,13 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net,r
                 "--raw-interface","wan0","--local-ip",dst,"--local-port",str(PORT),
                 "--tun-name",SERVER_TUN,"--tun-ipv4","10.66.0.1/24","--lease-pool",LEASES,
                 "--route-key-hex-file",str(private/"route-key.hex"),"--users-file",str(private/"users.json"),
-                "--tls-cert",str(private/"cert.pem"),"--tls-key",str(private/"key.pem"),*common,*flags],
+                "--tls-cert",str(private/"cert.pem"),"--tls-key",str(private/"key.pem"),*common,*server_flags],
                 stdout=lf,stderr=subprocess.STDOUT)
             owners.callback(terminate,server)
             listening=(f"V4_PUBLIC_GAME_MULTI_SERVER_READY role=server port={PORT} lanes_per_group={lanes} "
                        if game else "V4_PUBLIC_MULTI_SERVER_READY")
+            if outer_mtu is not None:
+                listening=f"V4_PUBLIC_MIXED_MULTI_SERVER_READY role=server port={PORT} policy=protected_normal_game2_game4 "
             wait_for(lambda:listening in (out/"linux-server.log").read_text(),18,"native Linux server never ready")
             command=["env",f"LD_LIBRARY_PATH={guest_dir}",f"{guest_dir}/wbd-v4-client",
                 "--raw-interface",dev,"--local-ip",src,"--local-port","44100",*(bootstrap.client_peer_args if bootstrap else ("--peer-ip",dst)),"--peer-port",str(PORT),
@@ -355,7 +367,7 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net,r
             inner=min(client_mtu,slink["mtu"])
             running=(out/"android-root-client.log").read_text()
             if outer_mtu is not None:
-                assert 576<=client_mtu<=outer_mtu-40 and 576<=slink["mtu"]<=outer_mtu-40
+                assert 576<=client_mtu<=outer_mtu-40 and 576<=slink["mtu"]<=1460-40
                 # Configured outer budget and actual live kernel TUN MTU are
                 # distinct values. The near-MTU application datagram below
                 # uses the smaller of the two independently read devices.
@@ -407,8 +419,16 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net,r
             if profile=="normal6":
                 assert re.search(r"V4_PUBLIC_CLIENT_QOS_AUTHENTICATED role=server[^\n]+priority=2 scheduler=1 carrier=normal",sls)
             fec_receipt=None
+            outer_repair=None
+            if outer_mtu is not None:
+                marker=(rf"V4_PUBLIC_GAME_OUTER role=client lanes={lanes} repair_enabled=0 outer_data_retransmitted=0\b"
+                        if game else r"V4_PUBLIC_M2_OUTER role=client [^\n]+\brepair_enabled=0\b")
+                assert re.search(marker,cls),"native Android outer-repair off did not read back"
+                outer_repair="off"
+                if not game:
+                    assert re.search(r"V4_PUBLIC_MIXED_NORMAL_STOP_DRAINED reason=\S+ remaining_flows=0",sls)
             if game:
-                strength="mode=fixed profile=6" if fec=="fixed6" else "mode=off profile=0"
+                strength="mode=fixed profile="+fec[-1] if fec.startswith("fixed") else "mode=off profile=0"
                 child=f"V4_PUBLIC_GAME_FEC_APPLIED role=client lanes={lanes} {strength}"
                 server_note=f"V4_PUBLIC_GAME_FEC_APPLIED role=server lanes={lanes} {strength}"
                 assert child in cls and server_note in sls,(child,server_note)
@@ -419,6 +439,21 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net,r
                 assert f"V4_PUBLIC_GAME_NATIVE_STOP_DRAINED role=client lanes={lanes}" in cls
                 assert re.search(r"V4_PUBLIC_GAME_GROUP_STOP_DRAINED reason=\S+ remaining_flows=0",sls)
                 fec_receipt={"android":child,"linux":server_note}
+            elif fec!="off" and outer_mtu is not None:
+                cm=re.search(r"V4_PUBLIC_FEC2_READBACK role=client mode=(fixed|auto) requested=(\d+) applied=(\d+) profile=([0-6]) pending=(true|false)",cls)
+                sm=re.search(r"V4_PUBLIC_MIXED_NORMAL_FEC_EFFECTIVE mode=(fixed|auto) profile=([0-6]) requested=(\d+) applied=(\d+)",sls)
+                assert cm and sm,"native negotiated Android/shared Linux FEC states missing"
+                fec_receipt={"android":{"mode":cm[1],"requested":int(cm[2]),"applied":int(cm[3]),
+                                        "profile":int(cm[4]),"pending":cm[5]=="true"},
+                             "linux":{"mode":sm[1],"requested":int(sm[3]),"applied":int(sm[4]),"profile":int(sm[2]),
+                                      "pending":sm[3]!=sm[4]}}
+                want="fixed" if fec=="fixed1" else "auto"
+                assert cm[1]==sm[1]==want
+                for state in fec_receipt.values():
+                    assert 0<state["applied"]<=state["requested"]
+                    assert state["pending"]==(state["applied"]!=state["requested"])
+                    if want=="fixed":
+                        assert state["profile"]==1 and not state["pending"]
             elif fec!="off":
                 want="fixed profile=6" if fec=="fixed6" else "auto profile="
                 fec_receipt=next(line for line in sls.splitlines()
@@ -426,7 +461,9 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net,r
             dns_receipt=bootstrap.verify(out,net) if bootstrap else None
             return {"bootstrap_dns":dns_receipt,"profile":profile,"family":family,"mode":mode,"lanes":lanes,"outer_mtu":outer_mtu,
                     "live_tun_mtu":{"android":client_mtu,"linux":slink["mtu"]},
-                    "configured_fec":fec,"observed_fec":fec_receipt,"android_lease":lease,"inner_mtu":inner,
+                    "configured_fec":fec,"observed_fec":fec_receipt,"android_outer_repair":outer_repair,
+                    "linux_server_mode":"shared" if outer_mtu is not None else mode,
+                    "android_lease":lease,"inner_mtu":inner,
                     "carriers":{"android":android_applied,"linux":linux_applied},"qos_flags":qos,
                     "origin_fixture_nat":False,"tcp_udp":outcome,"direct_wlan_controls":controls,
                     "stock_android_network":net,"production_selected_app_route":owned_route,

@@ -14,12 +14,12 @@ GROUPS = {
 }
 PROFILES = {
     "normal4": ("normal", "off", 1),
-    "normal-fixed4": ("fec-fixed", "fixed6", 1),
+    "normal-fixed4": ("fec-fixed", "fixed1", 1),
     "normal-auto4": ("fec-auto", "auto", 1),
     "game2-off4": ("game2", "off", 2),
-    "game2-fixed4": ("game2", "fixed6", 2),
+    "game2-fixed4": ("game2", "fixed1", 2),
     "game4-off4": ("game4", "off", 4),
-    "game4-fixed4": ("game4", "fixed6", 4),
+    "game4-fixed4": ("game4", "fixed1", 4),
 }
 
 
@@ -63,19 +63,29 @@ def check_mode(item, profile, witness):
     check(item["carriers"]["android"] == "raw" and
           item["carriers"]["linux"] == "l4" and
           item["origin_fixture_nat"] is False, "NATIVE_CARRIER_UNVERIFIED")
+    check(item["linux_server_mode"] == "shared" and item["android_outer_repair"] == "off",
+          "GUI_DEFAULT_OUTER_POLICY_UNVERIFIED")
     check(item["outer_mtu"] == 1350 and 576 <= item["inner_mtu"] <= 1310 and
           item["inner_mtu"] == min(item["live_tun_mtu"].values()), "MTU_UNVERIFIED")
     check(witness["native_ready"] and witness["uid_route_installed"] and witness["cold_rx_retirements"] == lanes,
           "ANDROID_IPV4_COLD_RX_UNVERIFIED")
     if lanes > 1:
-        strength = "mode=fixed profile=6" if fec == "fixed6" else "mode=off profile=0"
+        strength = "mode=fixed profile=1" if fec == "fixed1" else "mode=off profile=0"
         for side, role in (("android","client"),("linux","server")):
             check(item["observed_fec"][side] == f"V4_PUBLIC_GAME_FEC_APPLIED role={role} lanes={lanes} {strength}",
                   "GAME_FEC_UNVERIFIED")
     elif fec != "off":
-        mode_text = "fixed profile=6" if fec == "fixed6" else "auto profile="
-        check(f"V4_PUBLIC_MULTI_NATIVE_FEC_EFFECTIVE role=server mode={mode_text}" in item["observed_fec"],
-              "NORMAL_FEC_UNVERIFIED")
+        target = "fixed" if fec == "fixed1" else "auto"
+        for side in ("android","linux"):
+            state = item["observed_fec"][side]
+            check(state["mode"] == target and 0 <= state["profile"] <= 6 and
+                  0 < state["applied"] <= state["requested"] and
+                  state["pending"] is (state["requested"] != state["applied"]),
+                  "NORMAL_FEC_UNVERIFIED")
+            if target == "fixed":
+                check(state["profile"] == 1 and not state["pending"], "FIXED_PROFILE_UNVERIFIED")
+        witness["native_fec"]={side:{k:item["observed_fec"][side][k]
+                                  for k in ("profile","requested","applied","pending")} for side in ("android","linux")}
     business = check_exchange(item["tcp_udp"], item["android_lease"], "business")
     check(business["udp_bytes_each"] == 47 + 512 + 987 + item["inner_mtu"] - 28, "NEAR_MTU_UDP_UNVERIFIED")
     stop = item["stop"]
@@ -83,7 +93,8 @@ def check_mode(item, profile, witness):
           stop["linux"]["joined_reader"] is True and
           "V4_PUBLIC_ANDROID_UID_ROUTE_REMOVED" in item["production_route_stop"], "OWNED_STOP_UNVERIFIED")
     witness.update(status="PASS", fec=fec, lane_count=lanes, business=business,
-                   outer_mtu=1350, inner_mtu=item["inner_mtu"], owned_stop=True)
+                   outer_mtu=1350, inner_mtu=item["inner_mtu"], android_outer_repair="off",
+                   linux_server_mode="shared", owned_stop=True)
 
 
 def main():
