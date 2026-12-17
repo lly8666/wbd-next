@@ -1,0 +1,19 @@
+{
+  "scope": "stock Android menu and configuration only, no root grant or WBD tunnel",
+  "source": "e56a554da65bc2d5799fa9c3c67ba0c957e3096e",
+  "platform": "Android 15 API35 x86_64 official AOSP emu64x userdebug / KVM",
+  "build_fingerprint": "Android/sdk_phone64_x86_64/emu64x:15/AE3A.240806.019/12368160:userdebug/test-keys",
+  "qualification_apk_sha256": "b0b7dd205baed6b95d4bd7420df08a9725715effd86f3a704459a26066e3787f",
+  "apk_package": "org.wbdnext.rootclient.uitest",
+  "apk_signature": "verified v3 test signer",
+  "adb_uid": 2000,
+  "validated_entry": "RootClientActivity normal launcher",
+  "menu": ["连接", "服务器", "应用", "设置"],
+  "actual_android_network_readback": true,
+  "synthetic_ipv6_profile": "2001:db8::71",
+  "actual_save_relaunch_and_readback": true,
+  "connect_attempted": false,
+  "root_manager_grant_attempted": false,
+  "native_business_acceptance": "NOT_RUN",
+  "physical_device": "NOT_RUN"
+}

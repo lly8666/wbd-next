@@ -14,7 +14,8 @@
     "outer_mtu": 1460,
     "qos_priority": "normal",
     "packet_scheduler": "flow-fair",
-    "bootstrap_dns": "selected Android Network unless explicit dns.direct"
+    "bootstrap_dns": "selected Android Network unless explicit dns.direct",
+    "application_dns": "Android system DNS; native system DNS interception not wired"
   },
   "usage": {
     "cli": "Android root-only original client, using the supported device manager grant, retains an exact bounded owner lifecycle.",
@@ -33,6 +34,13 @@
     "docs/devlog/M0/20261217-M0-H3037-ANDROID-ROOT-PORT.md"
   ],
   "verification": [
+    {
+      "platform": "Stock Android 15 x86_64 local emulator",
+      "scope": "Actual menu, profile Save and relaunch IPv6 readback, no root or native WBD",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "e56a554da65bc2d5799fa9c3c67ba0c957e3096e",
+      "evidence": "docs/evidence/M0/20261217-H3037-ANDROID-ROOT-LOCAL-UI.json"
+    },
     {
       "platform": "Stock AOSP emulator x86_64",
       "scope": "Debug APK actual launcher and isolated rooted physical test link",

@@ -12,7 +12,7 @@ physical Network/UID selection, and exact owner-generation Stop model where
 supported. The UI addresses the current M0 server using a bare IPv4/IPv6
 address or hostname and an independent official TLS identity. The new
 `dns.direct` is a single optional numeric resolver for server hostname
-bootstrap, not the old Android app/system DNS interception. QoS settings are
+bootstrap, not the old Android app/system DNS interception. New profiles explicitly keep Android system DNS; the app does not promise to tunnel OS DNS. Existing profiles with an old intercepted DNS mode require the user to pick a supported mode, rather than silently changing DNS policy. QoS settings are
 `client-priority` (normal/low/high) and `packet-scheduler`
 (flow-fair/small-strict); those must negotiate with the existing M0 server.
 Linux Full Cone is not a switch in this app.

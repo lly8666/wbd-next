@@ -140,7 +140,7 @@ public final class RootClientActivity extends Activity {
             directCIDRsField.getText().toString(),ipv6DirectCIDRsField.getText().toString());
     }
     private void chooseFullRoute(){
-        cnIPDirect.setChecked(false);dnsModes.check(tunnelDNS.getId());autoConnectedDirect.setChecked(false);
+        cnIPDirect.setChecked(false);dnsModes.check(systemDefaultDNS.getId());autoConnectedDirect.setChecked(false);
         directCIDRsField.setText("");ipv6DirectCIDRsField.setText("");refreshHome();
     }
     private void chooseSplitRoute(){
@@ -220,7 +220,7 @@ public final class RootClientActivity extends Activity {
     private final Map<String,Integer> restoredBypass=new TreeMap<>();
     private EditText serverAddress,serverName,user,password,routeKey,caPEM,serverPort,outerMTUField,directCIDRsField,physicalDNSUpstreamField,ipv6GatewayField,ipv6DirectCIDRsField,tunnelDNSUpstreamField;
     private Spinner networks,recordCiphers,tunQueueSizes,startupPaddingModes,fecModes,fecProfiles,nativeHealthIntervals,profileSlots,coldRotationMinutes,game4CopySchedules;
-    private RadioButton tunnelDNS,physicalDNS,cnSplitDNS;
+    private RadioButton systemDefaultDNS,tunnelDNS,physicalDNS,cnSplitDNS;
     private RadioGroup dnsModes;
     private CheckBox allAppsDefault,tlsVerifyServer,cnIPDirect,outerRepair,physicalDNSFollowNetwork,autoConnectedDirect,autoNetworkRecovery,backgroundNetworkRecovery,appTcpDNS,tetherSharing,systemDNS,systemDNS6;
     private Spinner tetherChoices;
@@ -864,13 +864,14 @@ public final class RootClientActivity extends Activity {
         selectSpinner(fecModes,s.mode);
         selectSpinner(fecProfiles,Integer.toString(s.profile));
         tlsVerifyServer.setChecked(s.verifyTLS);
-        dnsModes.check(s.cnSplitDNS?cnSplitDNS.getId():s.physicalDNS?physicalDNS.getId():tunnelDNS.getId());
+        dnsModes.check(s.cnSplitDNS?cnSplitDNS.getId():s.physicalDNS?physicalDNS.getId():
+            s.tunnelDNS?tunnelDNS.getId():systemDefaultDNS.getId());
         cnIPDirect.setChecked(s.cnIPDirect);
         outerRepair.setChecked(s.outerRepair);
-        appTcpDNS.setChecked(true);
+        appTcpDNS.setChecked(s.appTcpDNS);
         tetherSharing.setChecked(s.tetherSharing);
-        systemDNS.setChecked(true);
-        systemDNS6.setChecked(false);
+        systemDNS.setChecked(s.systemDNS);
+        systemDNS6.setChecked(s.systemDNS6);
         ipv6GatewayField.setText(s.ipv6Gateway);
         ipv6DirectCIDRsField.setText(s.ipv6DirectCIDRs);
         allAppsDefault.setChecked(s.allApps);
@@ -1464,11 +1465,14 @@ public final class RootClientActivity extends Activity {
         policyPanel.addView(policyRow);
         pane=section(pages[2],"DNS 解析","应用与共享使用同一 DNS 策略。");
         dnsModes=new RadioGroup(this);
-        tunnelDNS=new RadioButton(this);tunnelDNS.setId(View.generateViewId());tunnelDNS.setText("全部隧道 DNS（推荐全量隧道）");
-        physicalDNS=new RadioButton(this);physicalDNS.setId(View.generateViewId());physicalDNS.setText("全部直连 DNS");
-        cnSplitDNS=new RadioButton(this);cnSplitDNS.setId(View.generateViewId());cnSplitDNS.setText("CN 分流 DNS（国内域名直连，其他走隧道）");
+        systemDefaultDNS=new RadioButton(this);systemDefaultDNS.setId(View.generateViewId());
+        systemDefaultDNS.setText("跟随 Android 系统 DNS（当前 M0 不接管系统解析）");
+        dnsModes.addView(systemDefaultDNS);
+        tunnelDNS=new RadioButton(this);tunnelDNS.setId(View.generateViewId());tunnelDNS.setText("全部隧道 DNS（旧版能力待接）");
+        physicalDNS=new RadioButton(this);physicalDNS.setId(View.generateViewId());physicalDNS.setText("全部直连 DNS（旧版能力待接）");
+        cnSplitDNS=new RadioButton(this);cnSplitDNS.setId(View.generateViewId());cnSplitDNS.setText("CN 分流 DNS（旧版能力待接）");
         dnsModes.addView(tunnelDNS);dnsModes.addView(cnSplitDNS);dnsModes.addView(physicalDNS);
-        tunnelDNS.setChecked(true);pane.addView(dnsModes);
+        systemDefaultDNS.setChecked(true);pane.addView(dnsModes);
         physicalDNSUpstreamField=input(pane,"直连 DNS IPv4（默认223.5.5.5）",InputType.TYPE_CLASS_TEXT);
         physicalDNSUpstreamField.setText(RootPhysicalDNSUpstream.DEFAULT);
         physicalDNSFollowNetwork=new CheckBox(this);physicalDNSFollowNetwork.setText("直连 DNS 跟随当前所选网络");
@@ -1509,8 +1513,8 @@ public final class RootClientActivity extends Activity {
         pane.addView(outerRepair);
         pane=routingPane;
         // Preserve profile codec; managed DNS ingress is now automatic.
-        appTcpDNS=new CheckBox(this);appTcpDNS.setChecked(true);
-        systemDNS=new CheckBox(this);systemDNS.setChecked(true);
+        appTcpDNS=new CheckBox(this);appTcpDNS.setChecked(false);
+        systemDNS=new CheckBox(this);systemDNS.setChecked(false);
         systemDNS6=new CheckBox(this);systemDNS6.setChecked(false);
         LinearLayout legacyIPv6=section(pages[3],"IPv6 高级兼容","仅用于已有 IPv6 承载服务端。");
         pane=legacyIPv6;
