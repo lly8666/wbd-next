@@ -30,19 +30,28 @@ final class PhysicalNetwork {
     final boolean clat;
     final boolean hasInternetCapability;
     final boolean validatedByAndroid;
+    final boolean wifi,cellular,nativeIPv4,nativeIPv6;
     private PhysicalNetwork(long handle,String name,int index,int mtu,String addr,
-                            boolean internetCapability,boolean validated){
-        this(handle,name,index,mtu,addr,internetCapability,validated,name,"");
+                            boolean internetCapability,boolean validated,NetworkCapabilities caps,boolean ipv6){
+        this(handle,name,index,mtu,addr,internetCapability,validated,name,"",caps,ipv6);
     }
     private PhysicalNetwork(long handle,String name,int index,int mtu,String addr,
                             boolean internetCapability,boolean validated,
-                            String parent,String nat64Prefix){
+                            String parent,String nat64Prefix,NetworkCapabilities caps,boolean ipv6){
         this.handle=handle;this.interfaceName=name;
         this.ifindex=index;this.mtu=mtu;this.address=addr;
         this.parentInterface=parent;this.nat64Prefix=nat64Prefix;
         this.clat=!name.equals(parent);
         this.hasInternetCapability=internetCapability;
         this.validatedByAndroid=validated;
+        this.wifi=caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI);
+        this.cellular=caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR);
+        this.nativeIPv4=!clat&&ServerAddress.isIPv4Literal(addr);
+        this.nativeIPv6=!clat&&ipv6;
+    }
+    int defaultRank(String peer){
+        return PhysicalUnderlayPolicy.defaultRank(wifi,cellular,nativeIPv4,nativeIPv6,
+            ServerAddress.isIPv4Literal(peer),ServerAddress.isIPv6Literal(peer));
     }
     String title(){
         return interfaceName+"  "+address+"  MTU "+mtu+
@@ -110,15 +119,16 @@ final class PhysicalNetwork {
                 }
                 long handle=network.getNetworkHandle();
                 if(handle==0)continue;
+                String ipv6=ownedIPv6(link,iface);
                 if(addr==null){
                     PhysicalNetwork translated=existingClat(handle,link,caps);
                     if(translated!=null)out.add(translated);
-                    addr=ownedIPv6(link,iface);
+                    addr=ipv6;
                     if(addr==null)continue;
                 }
                 out.add(new PhysicalNetwork(handle,name,iface.getIndex(),mtu,addr,
                     caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET),
-                    caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)));
+                    caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED),caps,ipv6!=null));
             }catch(Exception ignored){
                 // A disappearing Network is never a candidate.
             }
@@ -164,7 +174,7 @@ final class PhysicalNetwork {
             if(chosen==null)return null;
             return new PhysicalNetwork(handle,name,translated.getIndex(),translated.getMTU(),chosen,
                 caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET),
-                caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED),parent,prefix.toString());
+                caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED),parent,prefix.toString(),caps,false);
         }catch(Exception ignored){return null;}
     }
     private boolean matchesClat(LinkProperties link){
@@ -243,7 +253,7 @@ final class PhysicalNetwork {
         throw new IllegalArgumentException("所选Network已断开");
     }
     static String coldPeer(Context context,PhysicalNetwork selected,
-                               String peer)throws UnknownHostException{
+                               String peer,boolean ipv4Only)throws UnknownHostException{
         if(selected==null||!ServerAddress.valid(peer))
             throw new UnknownHostException("invalid original peer identity");
         if(ServerAddress.isIPv4Literal(peer)||ServerAddress.isIPv6Literal(peer))return peer;
@@ -256,7 +266,7 @@ final class PhysicalNetwork {
             java.net.InetAddress[] answers=network.getAllByName(peer);
             String ip=ServerAddress.isIPv4Literal(selected.address)
                 ?PhysicalPeerIPv4Choice.select(answers):null;
-            if(ip==null&&!selected.clat){
+            if(ip==null&&!selected.clat&&!ipv4Only){
                 for(java.net.InetAddress a:answers){
                     String value=withoutZone(a);
                     if(ServerAddress.isIPv6Literal(value)){ip=value;break;}

@@ -18,7 +18,7 @@ final class RootM0PreferenceFields {
 
     RootM0PreferenceFields(Context context, LinearLayout parent) {
         bootstrap = new EditText(context);
-        final String dnsLabel = "直连解析器 IPv4 / IPv6（服务器域名，可选）";
+        final String dnsLabel = "服务器域名启动 DNS（IPv4 / IPv6；留空用所选网络，不影响连接后应用）";
         bootstrap.setId(android.view.View.generateViewId());
         bootstrap.setHint(dnsLabel);
         bootstrap.setContentDescription("M0_BOOTSTRAP_DNS");

@@ -88,7 +88,7 @@ final class OriginalGoCommandArgs {
         return build(iface,handle,localIPv4,peer,peerPort,localPort,
             sni,user,passwordFile,routeKeyFile,installationFile,cnFile,
             targetUids,allApps,excludedAppIDs,tlsCaFile,verifyTLS,
-            tunnelDNS,physicalDNS,cnSplitDNS,1460);
+            tunnelDNS,physicalDNS,cnSplitDNS,RootM0ConnectionOptions.DEFAULT_OUTER_MTU);
     }
     // Original Go MTU budget; no Java packet processing.
     static List<String> build(String iface,long handle,String localIPv4,

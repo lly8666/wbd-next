@@ -356,7 +356,7 @@ public final class RootClientService extends Service {
                !"flows".equals(paddingMode))
                 throw new IllegalArgumentException("unsupported original Normal startup padding");
             int port=intent.getIntExtra("port",0);
-            int requestedOuterMTU=intent.getIntExtra("outer_mtu",1460);
+            int requestedOuterMTU=intent.getIntExtra("outer_mtu",RootM0ConnectionOptions.DEFAULT_OUTER_MTU);
             int requestedTunQueue=intent.getIntExtra("tun_txqlen",500);
             boolean allApps=intent.getBooleanExtra("all_apps",false);
             int[] targetUids=intent.getIntArrayExtra("target_uids");
@@ -440,10 +440,11 @@ public final class RootClientService extends Service {
             backgroundRecoveryActive=recover;
             trace(RootDiagnosticReceipt.Event.ROOT_STAGE_REQUESTED);
             status="AUTHORIZING_ROOT — native credentials not yet verified";
+            final boolean automaticUnderlay=intent.getBooleanExtra("auto_underlay",false);
             Thread owner=new Thread(()->runRoot(chosen,peer,sni,user,
                 port,requestedOuterMTU,recordCipher,requestedTunQueue,paddingMode,fecMode,fecProfile,targetUids,targetPackages,allApps,excludedAppIDs,
                 managerPackages,bypassPackages,bypassUIDs,
-                hasCA,verifyTLS,tunnelDNS,physicalDNS,cnSplitDNS,directCIDRs,physicalDnsIPv4,nativeHealthSeconds,appTcpDNS,tether,systemDNS,systemDNS6,ipv6Gateway,ipv6DirectCIDRs,ipv6AutoDirect,tunnelDnsIPv4,game4CopySchedule,cnIPDirect,outerRepair,priority,scheduler,directDns),"wbd-native-root-owner");
+                hasCA,verifyTLS,tunnelDNS,physicalDNS,cnSplitDNS,directCIDRs,physicalDnsIPv4,nativeHealthSeconds,appTcpDNS,tether,systemDNS,systemDNS6,ipv6Gateway,ipv6DirectCIDRs,ipv6AutoDirect,tunnelDnsIPv4,game4CopySchedule,cnIPDirect,outerRepair,priority,scheduler,directDns,automaticUnderlay),"wbd-native-root-owner");
             owner.start();
         }catch(Exception e){
             cancelRotation();
@@ -561,7 +562,7 @@ public final class RootClientService extends Service {
                          int port,int requestedOuterMTU,String recordCipher,int requestedTunQueue,String paddingMode,String fecMode,int fecProfile,int[] targetUids,String[] targetPackages,
                          boolean allApps,int[] excludedAppIDs,String[] managerPackages,
                          String[] bypassPackages,int[] bypassUIDs,
-                         boolean hasCA,boolean verifyTLS,boolean tunnelDNS,boolean physicalDNS,boolean cnSplitDNS,String directCIDRs,String physicalDnsIPv4,int nativeHealthSeconds,boolean appTcpDNS,RootTetherScope tether,boolean systemDNS,boolean systemDNS6,String ipv6Gateway,String ipv6DirectCIDRs,boolean ipv6AutoDirect,String tunnelDnsIPv4,String game4CopySchedule,boolean cnIPDirect,boolean outerRepair,String priority,String scheduler,String directDns){
+                         boolean hasCA,boolean verifyTLS,boolean tunnelDNS,boolean physicalDNS,boolean cnSplitDNS,String directCIDRs,String physicalDnsIPv4,int nativeHealthSeconds,boolean appTcpDNS,RootTetherScope tether,boolean systemDNS,boolean systemDNS6,String ipv6Gateway,String ipv6DirectCIDRs,boolean ipv6AutoDirect,String tunnelDnsIPv4,String game4CopySchedule,boolean cnIPDirect,boolean outerRepair,String priority,String scheduler,String directDns,boolean automaticUnderlay){
         boolean nativeReady=false,uidReady=false,readyRecorded=false;
         boolean nativeStopSeen=false,routeStopSeen=false,gameStopSeen=false;
         boolean nativePhysicalLossDrained=false;
@@ -597,14 +598,15 @@ public final class RootClientService extends Service {
             // Network (public or LAN), off UI before Root; never change SNI.
             // The original Go FakeTCP/TLS gets a literal --peer-ip;
             // its protected SessionID SNI, credentials, M3/PN unchanged.
-            // A configured physical DNS server belongs to this selected Network.
-            // Let original Go resolve the hostname on its already-bound
-            // UDP/TCP53 socket rather than first consulting Android netd.
+            // Only the explicit bootstrap resolver overrides the selected
+            // Android Network's resolver. Connected-app DNS settings are
+            // independent and cannot affect this cold lookup.
             final boolean hostname=!ServerAddress.isIPv4Literal(peer)&&!ServerAddress.isIPv6Literal(peer);
-            final String bootstrapDns=!directDns.isEmpty()?directDns:
-                hostname&&!RootPhysicalDNSUpstream.DEFAULT.equals(physicalDnsIPv4)?physicalDnsIPv4:"";
-            final String peerForGo=hostname&&!bootstrapDns.isEmpty()?peer:PhysicalNetwork.coldPeer(this,net,peer);
-            final String localSource=PhysicalNetwork.selectedSource(this,net,peerForGo);
+            final String bootstrapDns=hostname?directDns:"";
+            final boolean ipv4Only=automaticUnderlay&&net.cellular&&!net.wifi&&net.nativeIPv4;
+            final String peerForGo=hostname&&!bootstrapDns.isEmpty()?peer:
+                PhysicalNetwork.coldPeer(this,net,peer,ipv4Only);
+            final String localSource=hostname&&ipv4Only?net.address:PhysicalNetwork.selectedSource(this,net,peerForGo);
             if(!ServerAddress.isIPv4Literal(peer)&&ServerAddress.isIPv4Literal(peerForGo))
                 trace(RootDiagnosticReceipt.Event.SERVER_BOOTSTRAP_SELECTED_NETWORK_IPV4);
             status="ROOT_STARTING — exact native SOURCE "+code.source.substring(0,12);

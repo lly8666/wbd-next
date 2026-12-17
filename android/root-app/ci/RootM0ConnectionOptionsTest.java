@@ -29,8 +29,15 @@ public final class RootM0ConnectionOptionsTest {
         Properties old = profile("test.example");
         old.setProperty("physical_dns_upstream", "223.5.5.5");
         RootM0ConnectionOptions legacy = RootM0ConnectionOptions.from(old);
-        check(legacy.port == 443 && legacy.outerMtu == 1460 && legacy.admissionPriority() == 0
+        check(legacy.port == 443 && legacy.outerMtu == 1350 && legacy.admissionPriority() == 0
             && legacy.admissionScheduler() == 0 && legacy.bootstrapDns.isEmpty(), "old profile defaults");
+        old.setProperty("outer_mtu","1460");
+        check(RootM0ConnectionOptions.from(old).outerMtu==1460,"selected previous MTU remains");
+        check(PhysicalUnderlayPolicy.defaultRank(true,false,true,false,true,false)==0,"Wi-Fi first");
+        check(PhysicalUnderlayPolicy.defaultRank(true,false,false,true,true,false)==2,"IPv6 Wi-Fi cannot serve IPv4 literal");
+        check(PhysicalUnderlayPolicy.defaultRank(false,true,true,true,false,false)==1,"native IPv4 cellular fallback");
+        check(PhysicalUnderlayPolicy.defaultRank(false,true,false,true,false,false)==2,"no IPv6-only cellular fallback");
+        check(PhysicalUnderlayPolicy.defaultRank(false,true,true,true,false,true)==2,"no cellular IPv4 for a v6 literal");
         Properties p = profile("[2001:db8::2]");
         p.setProperty("outer_mtu", "1279");
         expectBad(() -> RootM0ConnectionOptions.from(p));

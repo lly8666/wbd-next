@@ -596,7 +596,7 @@ public final class RootClientActivity extends Activity {
             RootClientService.status="一键冷切网中止：旧原生Stop未完整确认或目标Network已变化；请检查后手动START";
             return;
         }
-        networks.setSelection(matched);
+        networks.setSelection(matched+1);
         if(slot!=0&&!loadNamedProfile(slot)){
             RootClientService.status="旧Go/Rust已完整停止，但目标配置不可读取；未启动新会话";
             return;
@@ -635,7 +635,7 @@ public final class RootClientActivity extends Activity {
             RootClientService.status="自动冷重连未执行：旧Go/Rust Stop未确认或没有唯一可用的实体Network；请手动选择并START";
             return;
         }
-        networks.setSelection(matched);
+        networks.setSelection(matched+1);
         start(); // original Go FakeTCP/TLS/lease, Rust M4 and UID route
     }
     private EditText input(LinearLayout view,String label,int kind){
@@ -655,26 +655,39 @@ public final class RootClientActivity extends Activity {
         // refreshes, never replay a saved handle from a previous session.
         PhysicalNetwork previouslySelected=null;
         if(networks!=null){
-            int previous=networks.getSelectedItemPosition();
+            int previous=networks.getSelectedItemPosition()-1;
             if(previous>=0&&previous<physical.size())
                 previouslySelected=physical.get(previous);
         }
         physical.clear();
         physical.addAll(PhysicalNetwork.available(this));
+        final String peerForSelection=serverAddress==null?"":serverAddress.getText().toString().trim();
+        physical.sort(java.util.Comparator.comparingInt(n->n.defaultRank(peerForSelection)));
         ArrayList<String> labels=new ArrayList<>();
+        labels.add("自动：先 Wi-Fi，否则蜂窝 IPv4");
         for(PhysicalNetwork n:physical)labels.add(n.title());
-        if(labels.isEmpty())labels.add("NO Wi-Fi/cellular/Ethernet IPv4 Network");
         ArrayAdapter<String> adapter=new ArrayAdapter<>(this,
             android.R.layout.simple_spinner_dropdown_item,labels);
         networks.setAdapter(adapter);
         if(previouslySelected!=null){
             for(int i=0;i<physical.size();i++){
                 if(physical.get(i).same(previouslySelected)){
-                    networks.setSelection(i);
+                    networks.setSelection(i+1);
                     break;
                 }
             }
         }
+    }
+    private int selectedPhysicalIndex(){
+        int pos=networks.getSelectedItemPosition();
+        if(pos!=0)return pos-1;
+        String peer=serverAddress==null?"":serverAddress.getText().toString().trim();
+        int best=-1,rank=2;
+        for(int i=0;i<physical.size();i++){
+            int next=physical.get(i).defaultRank(peer);
+            if(next<rank){best=i;rank=next;}
+        }
+        return best;
     }
     private void chooseInstalledApplications(){
         // Keep only exact package+UID matches from the previous snapshot.
@@ -910,7 +923,7 @@ public final class RootClientActivity extends Activity {
             profileResult.setText("当前已有原Root START在派发，请等完成后再切换");
             return;
         }
-        final int pos=networks.getSelectedItemPosition();
+        final int pos=selectedPhysicalIndex();
         if(pos<0||pos>=physical.size()){
             profileResult.setText("请选择当前真实Wi-Fi/移动/有线Network");
             return;
@@ -1058,8 +1071,9 @@ public final class RootClientActivity extends Activity {
                 throw new IllegalStateException(
                     "旧原生会话或START仍在执行。先STOP并等待结束，再手动START");
             claimedStart=true;
+            if(networks.getSelectedItemPosition()==0)chooseNetworks();
             if(physical.isEmpty())throw new IllegalArgumentException("No real physical Android Network");
-            int pos=networks.getSelectedItemPosition();
+            int pos=selectedPhysicalIndex();
             if(pos<0||pos>=physical.size())throw new IllegalArgumentException("No selected Network");
             PhysicalNetwork scope=physical.get(pos);
             if(PhysicalNetwork.exact(this,scope.handle,scope.interfaceName,
@@ -1172,6 +1186,7 @@ public final class RootClientActivity extends Activity {
             request.putExtra("mtu",scope.mtu);
             request.putExtra("local",scope.address);
             request.putExtra("peer",peer);
+            request.putExtra("auto_underlay",networks.getSelectedItemPosition()==0);
             request.putExtra(RootM0ConnectionOptions.BOOTSTRAP_DNS,m0Options.getProperty(RootM0ConnectionOptions.BOOTSTRAP_DNS,""));
             request.putExtra(RootM0ConnectionOptions.PRIORITY,m0Options.getProperty(RootM0ConnectionOptions.PRIORITY));
             request.putExtra(RootM0ConnectionOptions.SCHEDULER,m0Options.getProperty(RootM0ConnectionOptions.SCHEDULER));
@@ -1317,9 +1332,9 @@ public final class RootClientActivity extends Activity {
         serverPort=input(pane,"端口",InputType.TYPE_CLASS_NUMBER);
         serverPort.setText("443");
         pane=section(pages[3],"传输参数","下次连接生效。");
-        outerMTUField=input(pane,"外层 MTU（576–1500，默认1460）",
+        outerMTUField=input(pane,"外层 MTU（576–1500，默认1350）",
             InputType.TYPE_CLASS_NUMBER);
-        outerMTUField.setText("1460");
+        outerMTUField.setText(Integer.toString(RootM0ConnectionOptions.DEFAULT_OUTER_MTU));
         pane=section(pages[2],"直连例外","分流模式可以按 CN 地址与自定义网段直接连接。");
         directCIDRsField=input(pane,
             "自定义 IPv4 直连网段（最多16条）",
@@ -1463,14 +1478,14 @@ public final class RootClientActivity extends Activity {
         LinearLayout.LayoutParams splitLp=new LinearLayout.LayoutParams(0,dp(48),1);
         splitLp.leftMargin=dp(4);policyRow.addView(routeSplitButton,splitLp);
         policyPanel.addView(policyRow);
-        pane=section(pages[2],"DNS 解析","应用与共享使用同一 DNS 策略。");
+        pane=section(pages[2],"连接后应用 DNS","启动解析在服务器设置中单独配置。");
         dnsModes=new RadioGroup(this);
         systemDefaultDNS=new RadioButton(this);systemDefaultDNS.setId(View.generateViewId());
-        systemDefaultDNS.setText("跟随 Android 系统 DNS（当前 M0 不接管系统解析）");
+        systemDefaultDNS.setText("跟随 Android 解析设置（不修改私人 DNS）");
         dnsModes.addView(systemDefaultDNS);
-        tunnelDNS=new RadioButton(this);tunnelDNS.setId(View.generateViewId());tunnelDNS.setText("全部隧道 DNS（旧版能力待接）");
-        physicalDNS=new RadioButton(this);physicalDNS.setId(View.generateViewId());physicalDNS.setText("全部直连 DNS（旧版能力待接）");
-        cnSplitDNS=new RadioButton(this);cnSplitDNS.setId(View.generateViewId());cnSplitDNS.setText("CN 分流 DNS（旧版能力待接）");
+        tunnelDNS=new RadioButton(this);tunnelDNS.setId(View.generateViewId());tunnelDNS.setText("全部隧道 DNS（当前版本不支持）");
+        physicalDNS=new RadioButton(this);physicalDNS.setId(View.generateViewId());physicalDNS.setText("全部直连 DNS（当前版本不支持）");
+        cnSplitDNS=new RadioButton(this);cnSplitDNS.setId(View.generateViewId());cnSplitDNS.setText("CN 分流 DNS（当前版本不支持）");
         dnsModes.addView(tunnelDNS);dnsModes.addView(cnSplitDNS);dnsModes.addView(physicalDNS);
         systemDefaultDNS.setChecked(true);pane.addView(dnsModes);
         physicalDNSUpstreamField=input(pane,"直连 DNS IPv4（默认223.5.5.5）",InputType.TYPE_CLASS_TEXT);
@@ -1679,7 +1694,7 @@ public final class RootClientActivity extends Activity {
                 status.setText("没有可切换的活跃会话；请选择Network后手动START");
                 return;
             }
-            int pos=networks.getSelectedItemPosition();
+            int pos=selectedPhysicalIndex();
             if(pos<0||pos>=physical.size()){
                 status.setText("请先选择目标Network");
                 return;

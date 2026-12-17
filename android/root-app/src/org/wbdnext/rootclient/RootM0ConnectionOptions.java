@@ -4,6 +4,7 @@ import java.util.Properties;
 
 /** Cold, local settings only. No Android permission, process, or network operation. */
 final class RootM0ConnectionOptions {
+    static final int DEFAULT_OUTER_MTU = 1350;
     static final String BOOTSTRAP_DNS = "dns.direct";
     static final String PRIORITY = "client-priority";
     static final String SCHEDULER = "packet-scheduler";
@@ -22,7 +23,7 @@ final class RootM0ConnectionOptions {
         }
         port = number(p.getProperty("port", "443"), 1, 65535, "服务器端口");
         int minMtu = ServerAddress.isIPv6Literal(peer) ? 1280 : 576;
-        outerMtu = number(p.getProperty("outer_mtu", "1460"), minMtu, 1500, "外层 IP MTU");
+        outerMtu = number(p.getProperty("outer_mtu", Integer.toString(DEFAULT_OUTER_MTU)), minMtu, 1500, "外层 IP MTU");
         mode = choice(p.getProperty("fec_mode", "normal"), "传输模式",
             "normal", "fec-fixed", "fec-auto", "game2", "game4", "game2-fixed", "game4-fixed");
         fecProfile = number(p.getProperty("fec_profile", "1"), 0, 6, "固定 FEC 档位");
