@@ -1,5 +1,7 @@
 """Test-only command selection and real kernel evidence for IPv4 Full Cone."""
 from pathlib import Path
+from ipaddress import ip_interface, ip_network
+import json
 import re
 import shutil
 import subprocess
@@ -166,8 +168,15 @@ class Backend:
                 assert expired is None or int(expired[1]) not in ports,(expired,queue_lines)
             else:
                 assert len(queue_lines)==1,(self.selected,table_name,chain,lines)
+                # The lease pool is a subset of the actual WBD TUN prefix.
+                # Existing nft and iptables NAT are both scoped to the TUN's
+                # kernel network, not to the pool's narrower lease mask.
+                links = json.loads(ns(S,"ip","-j","-4","addr","show","dev",SERVER_TUN))
+                addr, = (addr for link in links for addr in link["addr_info"] if addr["family"]=="inet")
+                tun_network = ip_interface(f"{addr['local']}/{addr['prefixlen']}").network
+                assert ip_network(SUBNET).subnet_of(tun_network),(SUBNET,tun_network)
                 scoped = hooked+" "+queue_lines[0]
-                for term in (f"-i {SERVER_TUN} ", "-o wan0 ", "-p udp ", f"-s {SUBNET} "):
+                for term in (f"-i {SERVER_TUN} ", "-o wan0 ", "-p udp ", f"-s {tun_network} "):
                     assert term in scoped,(term,scoped)
             evidence[table_name]={"chain":chain,"hook":hooked,"queue_rules":queue_lines,
                                   "owned_rules":[r for r in lines if r.startswith("-A "+chain+" ")]}
@@ -180,7 +189,7 @@ class Backend:
 
     def receipt(self, lines):
         line, = lines
-        fields = dict(re.findall(r"([a-z_]+)=([a-zA-Z0-9_-]+)",line))
+        fields = dict(re.findall(r"([a-z_]+)=([^\s]+)",line))
         if self.xt:
             assert fields.get("backend")==self.selected,line
         elif self.selected == "nft-preferred":

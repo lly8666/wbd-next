@@ -67,12 +67,12 @@ jobs:
           if [[ "$STAGE" = full-cone* ]]; then
             [[ "$ALL_MODES" = false ]]
             if [[ -n "$REUSE" ]]; then
-              # The first H3034 run produced both native artifacts; only the
-              # fixture's missing-plugin diagnostic assertion needed correction.
+              # The first H3034 run produced both native artifacts. Replay
+              # only test assertions changed in the explicitly allowed files.
               if [[ "$STAGE" = full-cone-fallback && "$REUSE" = 50009909059 ]]; then
                 product=4504949b3d98637e4d0a82bd9eb8434469201912
                 gh api "repos/$GITHUB_REPOSITORY/compare/$product...$GITHUB_SHA" |
-                  jq -e '.status=="ahead" and .ahead_by==1 and (.files|map(.filename)|sort)==[".github/workflows/qa-m0-native-outer.yml","tools/m0_full_cone_backends.py"]' >/dev/null
+                  jq -e '.status=="ahead" and (.files|map(.filename)|sort)==[".github/workflows/qa-m0-native-outer.yml","tools/m0_full_cone_backends.py"]' >/dev/null
               fi
               # Do not admit an older opt-in build. Require exact source and
               # completed native build jobs on both requested ISAs.
