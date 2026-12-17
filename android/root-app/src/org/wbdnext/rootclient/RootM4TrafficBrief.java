@@ -21,7 +21,7 @@ final class RootM4TrafficBrief {
         String latest=null;
         // Select only kind=m4, not kind=rx (the latter has numeric IP/ports).
         int start=report.indexOf("native_m4_numeric_debug_samples:\n");
-        if(start<0)return "尚未观察到原生M4收发";
+        if(start<0)return "暂无流量记录";
         String[] lines=report.substring(start).split("\n");
         for(String line:lines){
             int i=line.indexOf(MARKER);
@@ -32,7 +32,7 @@ final class RootM4TrafficBrief {
                 "V4_PUBLIC_ANDROID_M4_DIAG role=client "+payload))continue;
             latest=payload;
         }
-        if(latest==null)return "尚未观察到原生M4收发";
+        if(latest==null)return "暂无流量记录";
         String[] tokens=latest.split(" ");
         String tun=counter(tokens,"tun");
         String tcp=counter(tokens,"tcp");
@@ -42,12 +42,10 @@ final class RootM4TrafficBrief {
         String reverse=counter(tokens,"rtun");
         if(tun==null||tcp==null||udp==null||raw==null||
            authenticated==null||reverse==null)
-            return "原生M4收据不完整";
-        return "最近一次真实 Rust M4 内核收据：\n"+
-            "TUN入站="+tun+"（TCP="+tcp+"，UDP="+udp+"）\n"+
-            "原 RAW 已复制="+raw+"\n"+
-            "M3 认证记录="+authenticated+"\n"+
-            "反向 TUN 已写入="+reverse+"\n"+
-            "可能来自刚结束的会话；不是应用端到端送达、FEC生效或性能证明";
+            return "暂无完整的流量记录";
+        return "发送包："+tun+"（TCP "+tcp+" / UDP "+udp+"）\n"+
+            "外层发送："+raw+"\n"+
+            "通过认证的接收记录："+authenticated+"\n"+
+            "写回应用通道："+reverse;
     }
 }

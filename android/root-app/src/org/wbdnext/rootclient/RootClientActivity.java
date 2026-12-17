@@ -55,15 +55,17 @@ public final class RootClientActivity extends Activity {
     private int currentPage=0;
     private String lastServiceStatus="";
     private boolean cnUpdateRunning=false;
-    private static final int BG=0xfff4f6f8, SURFACE=0xffffffff, INK=0xff152b3a,
-        MUTED=0xff526675, ACCENT=0xff146e68, LINE=0xffdbe4e8;
+    private static final int BG=0xfff2f5f1, SURFACE=0xfffdfefa, INK=0xff19382f,
+        MUTED=0xff536861, ACCENT=0xff206450, LINE=0xffdbe5dd, SAGE=0xffe6eee7,
+        HERO=0xff183e33, IVORY=0xfff6faf3, HERO_MUTED=0xffc1d8c8;
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
     private GradientDrawable rounded(int color,int radius){
         GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;
     }
     private TextView text(String value,int sp,int color,boolean bold){
         TextView t=new TextView(this);t.setText(value);t.setTextSize(sp);t.setTextColor(color);
-        if(bold)t.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+        t.setTypeface(Typeface.create(bold?"sans-serif-medium":"sans-serif",Typeface.NORMAL));
+        t.setLineSpacing(dp(2),1.04f);
         return t;
     }
     private LinearLayout vertical(){
@@ -71,7 +73,8 @@ public final class RootClientActivity extends Activity {
     }
     private LinearLayout section(LinearLayout page,String title,String hint){
         LinearLayout l=vertical();l.setPadding(dp(16),dp(14),dp(16),dp(14));
-        l.setBackground(rounded(SURFACE,16));
+        GradientDrawable card=rounded(SURFACE,20);card.setStroke(dp(1),LINE);
+        l.setBackground(card);
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);
         lp.bottomMargin=dp(12);page.addView(l,lp);
         TextView heading=text(title,17,INK,true);heading.setTag("section-heading");l.addView(heading);
@@ -100,7 +103,7 @@ public final class RootClientActivity extends Activity {
         for(int i=0;i<pages.length;i++){
             pages[i].setVisibility(i==page?View.VISIBLE:View.GONE);
             tabs[i].setTextColor(i==page?SURFACE:MUTED);
-            tabs[i].setBackground(rounded(i==page?ACCENT:SURFACE,12));
+            tabs[i].setBackground(rounded(i==page?ACCENT:SAGE,12));
             tabs[i].setSelected(i==page);
         }
         pageScroll.scrollTo(0,0);
@@ -171,11 +174,11 @@ public final class RootClientActivity extends Activity {
         boolean pending=RootClientService.startDispatchPending.get()||coldSwitch.pending();
         boolean ready=active&&RootClientService.sessionUiReady;
         setTextIfChanged(homeTitle,pending?"正在切换 / 连接":ready?"已连接":active?"正在连接 / 恢复":"未连接");
-        if(homeTitle.getCurrentTextColor()!=(ready&&!pending?ACCENT:INK))
-            homeTitle.setTextColor(ready&&!pending?ACCENT:INK);
+        if(homeTitle.getCurrentTextColor()!=(ready&&!pending?0xffd2efda:IVORY))
+            homeTitle.setTextColor(ready&&!pending?0xffd2efda:IVORY);
         setTextIfChanged(homeSummary,(ready?"当前服务器 · "+RootClientService.activeUiServer+"\n":"")+"下次连接 · "+(serverAddress.getText().toString().trim().isEmpty()?"尚未选择服务器":serverAddress.getText().toString().trim())+
             "\n"+(allAppsDefault.isChecked()?"全局普通应用":"仅选定应用")+" · "+(splitSelected()?"分流":"全量隧道")+
-            " · "+fecModes.getSelectedItem().toString());
+            " · "+RootReleaseCopy.transport(fecModes.getSelectedItem().toString()));
         if(routeSummary!=null)setTextIfChanged(routeSummary,"当前设置："+(allAppsDefault.isChecked()?"全局普通应用":"仅选定应用")+" / "+(splitSelected()?"按目标分流":"全量隧道")+"（下次连接生效）");
         if(routeFullButton!=null&&routeSplitButton!=null){
             boolean split=splitSelected();
@@ -193,7 +196,8 @@ public final class RootClientActivity extends Activity {
         homeStop.setEnabled(active||pending);
         homeStop.setAlpha(active||pending?1f:.45f);
         // The home status is summarized above; full native detail lives in diagnostics.
-        if(serviceDetail!=null)setTextIfChanged(serviceDetail,RootClientService.status);
+        if(serviceDetail!=null)setTextIfChanged(serviceDetail,RootReleaseCopy.status(
+            RootClientService.status,RootClientService.sessionUiReady,active,pending));
     }
     private void quickChooseServer(){
         refreshNamedProfileChoices();
@@ -575,17 +579,18 @@ public final class RootClientActivity extends Activity {
                 if(!RootClientService.sessionOwnerActive&&!RootClientService.startDispatchPending.get()){
                     finishAndRemoveTask();return;
                 }
-                if(status!=null)setTextIfChanged(status,"正在断开并退出 · "+RootClientService.status);
+                if(status!=null)setTextIfChanged(status,"正在断开并退出");
                 ui.postDelayed(this,1000);return;
             }
             completeUserColdSwitchIfReady();
             completeAutomaticColdSwitchIfReady();
             if(status!=null&&!RootClientService.status.equals(lastServiceStatus)){
                 lastServiceStatus=RootClientService.status;
-                status.setText(RootClientService.sessionUiReady?"已连接":lastServiceStatus);
+                status.setText(RootReleaseCopy.status(lastServiceStatus,RootClientService.sessionUiReady,
+                    RootClientService.sessionOwnerActive,RootClientService.startDispatchPending.get()));
             }
             refreshHome();
-            if(fecStatusText!=null)fecStatusText.setText(RootClientService.fecStatus);
+            if(fecStatusText!=null)setTextIfChanged(fecStatusText,RootReleaseCopy.fec(RootClientService.fecStatus));
             ui.postDelayed(this,1000);
         }
     };
@@ -681,7 +686,8 @@ public final class RootClientActivity extends Activity {
         physical.sort(java.util.Comparator.comparingInt(n->n.defaultRank(peerForSelection)));
         ArrayList<String> labels=new ArrayList<>();
         labels.add("自动：先 Wi-Fi，否则蜂窝 IPv4");
-        for(PhysicalNetwork n:physical)labels.add(n.title());
+        for(PhysicalNetwork n:physical)labels.add((n.wifi?"Wi-Fi":n.cellular?"蜂窝":"有线")+
+            " · "+n.interfaceName+" · "+n.address);
         ArrayAdapter<String> adapter=new ArrayAdapter<>(this,
             android.R.layout.simple_spinner_dropdown_item,labels);
         networks.setAdapter(adapter);
@@ -1275,7 +1281,8 @@ public final class RootClientActivity extends Activity {
             RootClientService.status=(verifyTLS
                 ?"Root start — strict TLS server certificate validation ON"
                 :"Root start — TLS certificate validation OFF (main default)")+notice;
-            status.setText(RootClientService.status);
+            status.setText(RootReleaseCopy.status(RootClientService.status,RootClientService.sessionUiReady,
+                RootClientService.sessionOwnerActive,RootClientService.startDispatchPending.get()));
             // Preserve on-screen values for another Start in this Activity.
             // The keystore-backed snapshot also restores them after restart.
         }catch(Exception e){
@@ -1288,7 +1295,8 @@ public final class RootClientActivity extends Activity {
             if(detail==null||detail.length()>200)detail="查看设置后重试";
             RootClientService.status="UI START REJECTED: "+detail+
                 "；可导出安全 TXT 查看固定失败阶段";
-            status.setText(RootClientService.status);
+            status.setText(RootReleaseCopy.status(RootClientService.status,RootClientService.sessionUiReady,
+                RootClientService.sessionOwnerActive,RootClientService.startDispatchPending.get()));
         }
     }
     @Override public void onCreate(Bundle state){
@@ -1308,32 +1316,52 @@ public final class RootClientActivity extends Activity {
                 return insets;
             });
         }
-        TextView brand=text("WBD",28,INK,true);
-        brand.setPadding(dp(4),dp(6),0,dp(8));shell.addView(brand);
+        LinearLayout masthead=new LinearLayout(this);
+        masthead.setGravity(Gravity.CENTER_VERTICAL);
+        masthead.setPadding(dp(5),dp(8),dp(5),dp(11));
+        TextView brand=text("WBD",28,INK,true);brand.setLetterSpacing(.055f);
+        masthead.addView(brand,new LinearLayout.LayoutParams(0,-2,1));
+        TextView edition=text("ROOT",12,ACCENT,true);edition.setLetterSpacing(.16f);
+        edition.setPadding(dp(12),dp(5),dp(10),dp(5));edition.setBackground(rounded(SAGE,20));
+        masthead.addView(edition);shell.addView(masthead);
         LinearLayout navigation=new LinearLayout(this);
+        navigation.setPadding(dp(3),dp(2),dp(3),dp(2));
+        navigation.setBackground(rounded(SAGE,16));
         String[] nav={"连接","服务器","应用","设置"};
         for(int i=0;i<nav.length;i++){
             final int page=i;tabs[i]=action(nav[i],false,()->showPage(page));
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(48),1);
-            lp.setMargins(dp(2),0,dp(2),dp(8));navigation.addView(tabs[i],lp);
+            lp.setMargins(dp(2),dp(2),dp(2),dp(2));navigation.addView(tabs[i],lp);
+            tabs[i].setContentDescription(new String[]{"M0_NAV_CONNECT","M0_NAV_SERVERS","M0_NAV_APPS","M0_NAV_SETTINGS"}[i]);
         }
-        shell.addView(navigation);
+        LinearLayout.LayoutParams navLayout=new LinearLayout.LayoutParams(-1,-2);
+        navLayout.bottomMargin=dp(12);shell.addView(navigation,navLayout);
         pageScroll=new ScrollView(this);pageScroll.setFillViewport(true);
         pageScroll.setFocusableInTouchMode(true);
         pageScroll.setDescendantFocusability(ViewGroup.FOCUS_BEFORE_DESCENDANTS);
         pageHost=vertical();pageScroll.addView(pageHost);
         shell.addView(pageScroll,new LinearLayout.LayoutParams(-1,0,1));
         for(int i=0;i<pages.length;i++){pages[i]=vertical();pageHost.addView(pages[i]);}
-        LinearLayout pane=section(pages[0],"连接状态","");
-        homeTitle=text("未连接",25,INK,true);pane.addView(homeTitle);
-        homeSummary=text("",14,MUTED,false);pane.addView(homeSummary);
+        LinearLayout pane=section(pages[0],"","");
+        pane.getChildAt(0).setVisibility(View.GONE);
+        pane.setPadding(dp(20),dp(18),dp(20),dp(17));
+        pane.setBackground(rounded(HERO,24));
+        TextView connectionKicker=text("连接状态",13,HERO_MUTED,true);
+        connectionKicker.setTag("section-heading");pane.addView(connectionKicker);
+        homeTitle=text("未连接",31,IVORY,true);pane.addView(homeTitle);
+        homeSummary=text("",14,HERO_MUTED,false);
+        homeSummary.setPadding(0,dp(6),0,dp(15));pane.addView(homeSummary);
         homeConnect=action("连接",true,()->{coldSwitch.cancel();start();refreshHome();});
-        pane.addView(homeConnect,new LinearLayout.LayoutParams(-1,dp(56)));
+        homeConnect.setBackground(rounded(IVORY,14));homeConnect.setTextColor(HERO);
+        homeConnect.setContentDescription("M0_CONNECT");
+        pane.addView(homeConnect,new LinearLayout.LayoutParams(-1,dp(52)));
         LinearLayout homeActions=new LinearLayout(this);
         homeStop=action("断开",false,()->requestStop());
-        homeActions.addView(homeStop,new LinearLayout.LayoutParams(0,dp(48),1));
+        homeStop.setContentDescription("M0_DISCONNECT");
+        LinearLayout.LayoutParams stopLp=new LinearLayout.LayoutParams(0,dp(48),1);
+        stopLp.topMargin=dp(5);homeActions.addView(homeStop,stopLp);
         Button exit=action("关闭程序",false,()->requestExit());
-        LinearLayout.LayoutParams exitLp=new LinearLayout.LayoutParams(0,dp(48),1);exitLp.leftMargin=dp(8);
+        LinearLayout.LayoutParams exitLp=new LinearLayout.LayoutParams(0,dp(48),1);exitLp.leftMargin=dp(8);exitLp.topMargin=dp(5);
         homeActions.addView(exit,exitLp);pane.addView(homeActions);
         pane.addView(action("选择 / 切换服务器",false,()->quickChooseServer()));
         serviceDetail=text("",12,MUTED,false);
@@ -1375,20 +1403,32 @@ public final class RootClientActivity extends Activity {
         LinearLayout advancedTransport=section(pages[3],"高级传输","");
         pane=advancedTransport;
         recordCiphers=new Spinner(this);
+        recordCiphers.setContentDescription("M0_RECORD_CIPHER");
         recordCiphers.setAdapter(new ArrayAdapter<>(this,
             android.R.layout.simple_spinner_dropdown_item,
             new String[]{"chacha20-poly1305","aes-128-gcm","aes-256-gcm"}));
         pane.addView(text("加密算法",14,MUTED,false));
         pane.addView(recordCiphers);
-        pane=section(pages[0],"传输模式","Normal · FEC · Game");
+        pane=section(pages[0],"传输模式","选择传输方式，下次连接生效。");
         TextView modeHint=new TextView(this);
         modeHint.setText("选择连接模式；Fixed / Game Fixed 可选 FEC 档位。");
         pane.addView(modeHint);
         fecModes=new Spinner(this);
         fecModes.setContentDescription("M0_TRANSPORT_MODE");
-        fecModes.setAdapter(new ArrayAdapter<>(this,
-            android.R.layout.simple_spinner_dropdown_item,
-            new String[]{"normal","fec-fixed","fec-auto","game2","game4","game2-fixed","game4-fixed"}));
+        ArrayAdapter<String> transportAdapter=new ArrayAdapter<String>(this,
+            android.R.layout.simple_spinner_item,
+            new String[]{"normal","fec-fixed","fec-auto","game2","game4","game2-fixed","game4-fixed"}){
+            @Override public View getView(int position,View convert,ViewGroup parent){
+                TextView row=(TextView)super.getView(position,convert,parent);
+                row.setText(RootReleaseCopy.transport(getItem(position)));row.setTextColor(INK);return row;
+            }
+            @Override public View getDropDownView(int position,View convert,ViewGroup parent){
+                TextView row=(TextView)super.getDropDownView(position,convert,parent);
+                row.setText(RootReleaseCopy.transport(getItem(position)));row.setTextColor(INK);return row;
+            }
+        };
+        transportAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        fecModes.setAdapter(transportAdapter);
         pane.addView(fecModes);
         TextView profileHint=new TextView(this);
         profileHint.setText("FEC 修复包比例：0–6\n12.5% · 25% · 37.5% · 50% · 75% · 100% · 125%");
@@ -1402,7 +1442,7 @@ public final class RootClientActivity extends Activity {
         fecProfiles.setSelection(1);
         fecProfiles.setVisibility(View.GONE);
         pane.addView(fecProfiles);
-        pane=section(pages[3],"连接维持","低频 Health 与定时冷轮换。");
+        pane=section(pages[3],"连接维持","管理断线后的重连与定时更新连接。");
         nativeHealthIntervals=new Spinner(this);
         nativeHealthIntervals.setAdapter(new ArrayAdapter<>(this,
             android.R.layout.simple_spinner_dropdown_item,new String[]{"15","30"}));
@@ -1637,7 +1677,7 @@ public final class RootClientActivity extends Activity {
         pane.addView(refreshApps);
         // B50: ten named daily connection profiles, all using the
         // existing B22 settings serializer and selected app UID recheck.
-        pane=section(pages[1],"客户端连接选项","只影响下次连接；优先级与调度由服务端认证。");
+        pane=section(pages[1],"客户端连接选项","下次连接时，由服务器应用所选优先级和调度策略。");
         m0Fields=new RootM0PreferenceFields(this,pane);
         m0Fields.bindPeer(serverAddress);
         pane=section(pages[1],"已保存服务器","选择、编辑或连接服务器。");
@@ -1752,7 +1792,10 @@ public final class RootClientActivity extends Activity {
         pane.addView(restore);
         LinearLayout more=section(pages[3],"更多设置","");
         LinearLayout advancedControls=vertical();advancedControls.setVisibility(View.GONE);
-        more.addView(action("高级传输",false,()->advancedControls.setVisibility(advancedControls.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE)));
+        Button advancedToggle=action("高级传输",false,()->advancedControls.setVisibility(
+            advancedControls.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE));
+        advancedToggle.setContentDescription("M0_ADVANCED_TRANSPORT_TOGGLE");
+        more.addView(advancedToggle);
         more.addView(advancedControls);
         ((ViewGroup)advancedTransport.getParent()).removeView(advancedTransport);
         advancedControls.addView(advancedTransport);
@@ -1771,7 +1814,7 @@ public final class RootClientActivity extends Activity {
         inspectDNS.setOnClickListener(v->{
             String report=RootDiagnosticReport.build(
                 getFilesDir(),signedSource(),Build.VERSION.SDK_INT);
-            dnsStatusBrief.setText(RootDNSStatusBrief.fromReport(report));
+            dnsStatusBrief.setText(RootReleaseCopy.dns(report));
         });
         pane.addView(inspectDNS);
         dnsStatusBrief=new TextView(this);
@@ -1793,7 +1836,7 @@ public final class RootClientActivity extends Activity {
         m4TrafficBrief.setTextIsSelectable(true);
         pane.addView(m4TrafficBrief);
         fecStatusText=new TextView(this);
-        fecStatusText.setText(RootClientService.fecStatus);
+        fecStatusText.setText(RootReleaseCopy.fec(RootClientService.fecStatus));
         fecStatusText.setTextIsSelectable(true);
         // Actual authenticated original Rust revision, not an E2E claim.
         pane.addView(fecStatusText);
@@ -1867,7 +1910,8 @@ public final class RootClientActivity extends Activity {
         }catch(Exception failure){
             traceUi(RootDiagnosticReceipt.Event.UI_CREDENTIAL_LOAD_FAILED);
             RootClientService.status="加密凭据不可读取，请手动输入后重新保存；仍可以尝试连接";
-            status.setText(RootClientService.status);
+            status.setText(RootReleaseCopy.status(RootClientService.status,RootClientService.sessionUiReady,
+                RootClientService.sessionOwnerActive,RootClientService.startDispatchPending.get()));
         }
         showPage(state==null?0:Math.max(0,Math.min(3,state.getInt("wbd_page",0))));
     }
