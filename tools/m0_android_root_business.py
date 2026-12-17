@@ -296,6 +296,8 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net,r
         assert route_case is None and (profile=="normal4" or (profile=="normal-fixed4" and connected_dns is not None))
     if connected_dns is not None:
         assert profile in ("normal4","normal-fixed4") and route_case is None and net["network_transport"]=="WIFI"
+        assert net.get("network_dns_ipv4")==connected_dns.address,"actual selected Network DHCP DNS did not match owned resolver"
+        flags+=["--android-system-local-dns",net["network_dns_ipv4"]]
     game=mode.startswith("game")
     lanes=int(mode.removeprefix("game")) if game else 1
     qos=["--client-priority","high","--packet-scheduler","small-strict"] if profile=="normal6" else []
@@ -303,6 +305,8 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net,r
     diagnose=route_case is None and profile=="normal4" and net["network_transport"]=="WIFI"
     controls={}
     connected={}
+    dns_rules={}
+    non_dns_tcp=None
     foreground=os.environ.get("WBD_ANDROID_FIXTURE_FOREGROUND")=="1"
     if diagnose:
         route_snapshot(out,"before",net["uid"])
@@ -316,6 +320,7 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net,r
                 (out/"direct-wlan-background-before/error.log").write_text(repr(err))
         controls["before"]=wifi_control(out,"before",net,foreground=foreground)
         if connected_dns:
+            dns_rules["before"]=connected_dns.rule_snapshot(out,"before")
             connected["before"]=connected_dns.exchange(out,profile,"before",net["uid"])
     with tempfile.TemporaryDirectory() as td, ExitStack() as owners:
         private=Path(td)
@@ -395,7 +400,9 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net,r
             try:
                 outcome=route_case.exchange(out,lease,inner-28) if route_case else app_exchange(out,lease,inner-28,net,foreground=foreground)
                 if connected_dns:
+                    dns_rules["connected"]=connected_dns.rule_snapshot(out,"connected")
                     connected["connected"]=connected_dns.exchange(out,profile,"connected",net["uid"],lease=lease)
+                    non_dns_tcp=connected_dns.non_dns_tcp(out,net["uid"],lease)
             except Exception as err:
                 failure=err
             finally:
@@ -408,6 +415,7 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net,r
                 try:
                     controls["after"]=wifi_control(out,"after",net,foreground=foreground)
                     if connected_dns:
+                        dns_rules["after"]=connected_dns.rule_snapshot(out,"after")
                         connected["after"]=connected_dns.exchange(out,profile,"after",net["uid"])
                 except Exception as err:
                     if failure is None:
@@ -484,6 +492,9 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net,r
                                  if f"V4_PUBLIC_MULTI_NATIVE_FEC_EFFECTIVE role=server mode={want}" in line)
             dns_receipt=bootstrap.verify(out,net) if bootstrap else None
             return {"bootstrap_dns":dns_receipt,"connected_system_dns":connected if connected_dns else None,
+                    "selected_network_dns_verified":bool(connected_dns),
+                    "same_resolver_non_dns_tcp":non_dns_tcp,
+                    "owned_dns_rule_lifecycle":connected_dns.rule_lifecycle(dns_rules,cls) if connected_dns else None,
                     "profile":profile,"family":family,"mode":mode,"lanes":lanes,"outer_mtu":outer_mtu,
                     "live_tun_mtu":{"android":client_mtu,"linux":slink["mtu"]},
                     "configured_fec":fec,"observed_fec":fec_receipt,"android_outer_repair":outer_repair,

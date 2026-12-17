@@ -4,13 +4,16 @@ import json
 from pathlib import Path
 import re
 import secrets
+import socket
 import subprocess
+import sys
 
-from m0_android_root_fixture import CLIENT4, ORIGIN4, SERVER, SERVER4, adb, hosted, ns, wait_for
+from m0_android_root_fixture import CLIENT4, ORIGIN4, SERVER, SERVER4, adb, guest, hosted, ns, wait_for
 
 # Deliberately not the protected peer: the product has an exact peer throw
 # route which would hide differences between ordinary DNS and bootstrap.
 ADDRESS = "10.248.79.4"
+NON_DNS_PORT = 45915
 PHASES = ("before", "connected", "after")
 
 
@@ -59,6 +62,91 @@ class ConnectedDNS:
         if all(result[k] for k in ("system_resolver_unbound","answer_matches","authoritative_nxdomain")):
             result["status"]="PASS"
         return result
+
+    def non_dns_tcp(self,out,uid,lease):
+        from m0_android_root_business import TRAFFIC_CLASS, instrumentation_fields
+        result={"status":"FAIL","source_path":"UNVERIFIED"}
+        app_log=out/"dns-alias-app-non-dns-tcp.log"
+        origin_log=out/"dns-alias-origin-non-dns-tcp.log"
+        salt=secrets.randbelow(192)
+        with origin_log.open("w") as log:
+            proc=subprocess.Popen(["sudo","-n","ip","netns","exec",SERVER,sys.executable,"-u",
+                                  str(Path(__file__).resolve()),lease,str(salt)],stdout=log,stderr=subprocess.STDOUT)
+            try:
+                wait_for(lambda:"OWNED_DNS_ALIAS_TCP_LISTENING" in origin_log.read_text(),
+                         8,"owned DNS alias non-DNS TCP did not bind")
+                trace=adb("shell","am","instrument","-w","-r","-e","phase","non-dns-tcp",
+                          "-e","lease",lease,"-e","salt",str(salt),TRAFFIC_CLASS,timeout=23)
+                app_log.write_text(trace)
+                app=instrumentation_fields(trace)
+                if app.get("tcp_source")==CLIENT4:
+                    result["source_path"]="PHYSICAL_WIFI"
+                if proc.wait(timeout=8)!=0 or app.get("result")!="PASS":
+                    return result
+                peer=json.loads(origin_log.read_text().splitlines()[-1])
+                assert "INSTRUMENTATION_CODE: -1" in trace and app["uid"]==uid and app["app_window_focused"]=="true"
+                assert app["socket_path"]=="default-unbound" and app["tcp_source"]==peer["source"]==lease
+                assert all(app[k]==peer[k] for k in ("tcp_up","tcp_down","tcp_eof"))
+                assert app["tcp_eof"]=="true" and peer["tcp_bytes"]==[773,1021]
+                return {"status":"PASS","source_path":"AUTHENTICATED_TUN_LEASE",
+                        "tcp_bytes":[773,1021],"hash_and_eof":True}
+            except (AssertionError,RuntimeError,TimeoutError,subprocess.TimeoutExpired,ValueError,KeyError):
+                return result
+            finally:
+                if proc.poll() is None:
+                    proc.terminate()
+                    try:
+                        proc.wait(4)
+                    except subprocess.TimeoutExpired:
+                        proc.kill()
+                        proc.wait(4)
+
+    def rule_snapshot(self,out,phase):
+        try:
+            rules=guest("ip","-4","-o","rule","show",timeout=6)
+            (out/f"system-dns-{phase}-owned-rules.log").write_text(rules)
+            # Android's ip may omit protocol/port attributes. Restrict
+            # snapshots to the exact product-owned preference + resolver and
+            # the single-UID terminal NOP, but corroborate via native netlink.
+            return tuple(sorted(line.strip() for line in rules.splitlines()
+                if (re.match(r"^9599:\s",line) and re.search(r"\bto\s+"+re.escape(ADDRESS)+r"(?:/32)?(?:\s|$)",line))
+                or re.match(r"^9601:.*\bnop\b",line)))
+        except (RuntimeError,subprocess.TimeoutExpired):
+            return None
+
+    def rule_lifecycle(self,phases,logs):
+        before,live,after=(phases.get(k) for k in PHASES)
+        applied=bool(re.search(r"V4_PUBLIC_ANDROID_LOCAL_DNS_ROUTE_APPLIED family=ipv4 resolvers=1 uid_ranges=1 udp_rules=1 tcp_rules=1 kernel_readback=1(?:\s|$)",logs))
+        removed=bool(re.search(r"V4_PUBLIC_ANDROID_LOCAL_DNS_ROUTE_REMOVED(?:\s|$)",logs))
+        if any(x is None for x in (before,live,after)):
+            return {"kernel_apply_readback":applied,"kernel_stop_readback":removed,
+                    "active_owned_dns_rule":False,"owned_dns_rule_removed":False}
+        active=(len(live)>len(before) and any(line.startswith("9599:") for line in live))
+        return {"kernel_apply_readback":applied,"kernel_stop_readback":removed,
+                "active_owned_dns_rule":active,"owned_dns_rule_removed":active and after==before}
+
+def non_dns_origin(lease,salt):
+    from m0_android_root_business import data, sha
+    with socket.socket() as listener:
+        listener.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)
+        listener.bind((ADDRESS,NON_DNS_PORT))
+        listener.listen(1)
+        listener.settimeout(12)
+        print("OWNED_DNS_ALIAS_TCP_LISTENING",flush=True)
+        conn,peer=listener.accept()
+        with conn:
+            assert peer[0]==lease,"same-address non-DNS TCP took a direct path"
+            conn.settimeout(7)
+            incoming=bytearray()
+            while chunk:=conn.recv(1024):
+                incoming.extend(chunk)
+                assert len(incoming)<=773
+            assert incoming==data(773,salt)
+            answer=data(1021,salt+1)
+            conn.sendall(answer)
+            conn.shutdown(socket.SHUT_WR)
+    print(json.dumps({"source":peer[0],"tcp_up":sha(incoming),"tcp_down":sha(answer),
+                      "tcp_eof":"true","tcp_bytes":[773,1021]}),flush=True)
 
 
 def verify_log(seen,yes,no,lease):
@@ -112,3 +200,9 @@ def connected_system_dns(out,profiles):
                 except subprocess.TimeoutExpired:
                     proc.kill()
                     proc.wait(5)
+
+
+if __name__=="__main__":
+    lease,salt=sys.argv[1:]
+    assert re.fullmatch(r"10\.66\.0\.[0-9]{3}",lease)
+    non_dns_origin(lease,int(salt))

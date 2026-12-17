@@ -163,6 +163,19 @@ def main():
                 check_mode(item,p,witness)
                 if opts.require_system_dns:
                     witness["android_system_dns"]=check_dns(item)
+                    witness["selected_network_dns_readback"]=item.get("selected_network_dns_verified") is True
+                    negative=item.get("same_resolver_non_dns_tcp") or {}
+                    path=negative.get("source_path")
+                    if path not in ("PHYSICAL_WIFI","AUTHENTICATED_TUN_LEASE"):
+                        path="UNVERIFIED"
+                    intact=(negative.get("status")=="PASS" and path=="AUTHENTICATED_TUN_LEASE" and
+                            negative.get("tcp_bytes")==[773,1021] and negative.get("hash_and_eof") is True)
+                    witness["same_resolver_non_dns_tcp"]={"status":"PASS" if intact else "FAIL","query_path":path}
+                    if intact:
+                        witness["same_resolver_non_dns_tcp"].update(tcp_bytes=[773,1021],hash_and_eof=True)
+                    lifecycle=item.get("owned_dns_rule_lifecycle") or {}
+                    witness["dns_owner"]={key:lifecycle.get(key) is True for key in
+                        ("active_owned_dns_rule","kernel_apply_readback","kernel_stop_readback","owned_dns_rule_removed")}
                     if opts.group=="normal-dns" and p=="normal-fixed4":
                         witness["peer_bootstrap_dns"]="PASS" if check_bootstrap(item) else "FAIL"
             except Rejected as err:
@@ -198,6 +211,11 @@ def main():
                     gui.update(cold_defaults=prefs["cold_defaults"],reopened_settings=prefs["reopened_settings"])
                 check(all(all(row["status"]=="PASS" for row in w["android_system_dns"].values())
                           for w in cases.values()),"CONNECTED_ANDROID_LAN_DNS_PATH_UNVERIFIED")
+                check(all(w["selected_network_dns_readback"] for w in cases.values()),
+                      "DHCP_DNS_STOCK_NETWORK_READBACK_UNVERIFIED")
+                check(all(w["same_resolver_non_dns_tcp"]["status"]=="PASS" for w in cases.values()),
+                      "NON_DNS_TCP_OWNED_TUN_UNVERIFIED")
+                check(all(all(w["dns_owner"].values()) for w in cases.values()),"DNS_RULE_INSTALL_STOP_UNVERIFIED")
                 if opts.group=="normal-dns":
                     check(cases["normal-fixed4"]["peer_bootstrap_dns"]=="PASS","PROTECTED_PEER_BOOTSTRAP_DNS_UNVERIFIED")
                 check(valid_prefs,"REAL_APK_DEFAULTS_OR_PERSISTENCE_UNVERIFIED")

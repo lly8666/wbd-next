@@ -18,6 +18,7 @@ import java.io.ByteArrayOutputStream;
 import java.net.DatagramPacket;
 import java.net.DatagramSocket;
 import java.net.InetAddress;
+import java.net.Inet4Address;
 import java.net.InetSocketAddress;
 import java.io.IOException;
 import java.net.Socket;
@@ -25,6 +26,7 @@ import java.net.UnknownHostException;
 import java.security.MessageDigest;
 import java.util.Arrays;
 import java.util.Locale;
+import java.util.TreeSet;
 
 /** Ordinary UID sockets: this test package never invokes a root service. */
 public final class m0_android_root_traffic extends Instrumentation {
@@ -124,6 +126,11 @@ public final class m0_android_root_traffic extends Instrumentation {
                     out.putString("network_transport",transport);
                     out.putString("network_ifname",ifname);
                     out.putString("network_ipv4",addr);
+                    TreeSet<String> systemDns4=new TreeSet<>();
+                    for (InetAddress dns : lp.getDnsServers()) {
+                        if (dns instanceof Inet4Address) systemDns4.add(dns.getHostAddress());
+                    }
+                    if (!systemDns4.isEmpty()) out.putString("network_dns_ipv4",String.join(",",systemDns4));
                     out.putString("network_cap_internet",Boolean.toString(nc.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)));
                     out.putString("network_cap_validated",Boolean.toString(nc.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)));
                     out.putString("network_is_active",Boolean.toString(net.equals(cm.getActiveNetwork())));
@@ -180,6 +187,39 @@ public final class m0_android_root_traffic extends Instrumentation {
         out.putString("socket_path","android-system-resolver-unbound");
     }
 
+    private void verifyNonDnsTcp(Bundle out) throws Exception {
+        String lease=args.getString("lease");
+        if (lease==null || !lease.matches("10\\.66\\.0\\.[0-9]{3}")) {
+            throw new IllegalArgumentException("only the exact owned fixture lease is allowed");
+        }
+        InetAddress resolver=InetAddress.getByAddress(new byte[]{10,(byte)248,79,4});
+        int salt=Integer.parseInt(args.getString("salt"));
+        try (Socket tcp=new Socket()) {
+            tcp.connect(new InetSocketAddress(resolver,45915),5000);
+            out.putString("socket_path","default-unbound");
+            out.putString("tcp_source",tcp.getLocalAddress().getHostAddress());
+            if (!lease.equals(out.getString("tcp_source"))) {
+                throw new IllegalStateException("non-DNS traffic did not keep the authenticated route");
+            }
+            tcp.setSoTimeout(5000);
+            byte[] request=data(773,salt);
+            tcp.getOutputStream().write(request);
+            tcp.shutdownOutput();
+            ByteArrayOutputStream reply=new ByteArrayOutputStream();
+            byte[] buf=new byte[1024];
+            for (int n; (n=tcp.getInputStream().read(buf))!=-1;) {
+                reply.write(buf,0,n);
+                if (reply.size()>1021) throw new IllegalStateException("non-DNS TCP wrong size");
+            }
+            if (!Arrays.equals(reply.toByteArray(),data(1021,salt+1))) {
+                throw new IllegalStateException("non-DNS TCP wrong response");
+            }
+            out.putString("tcp_up",sha(request));
+            out.putString("tcp_down",sha(reply.toByteArray()));
+            out.putString("tcp_eof","true");
+        }
+    }
+
     @Override public void onStart() {
         Bundle out = new Bundle();
         String stage = "uid";
@@ -195,6 +235,15 @@ public final class m0_android_root_traffic extends Instrumentation {
                 findPhysicalNetwork(out);
                 out.putString("result", "PASS");
                 finish(Activity.RESULT_OK, out);
+                return;
+            }
+            if ("non-dns-tcp".equals(phase)) {
+                stage="non-dns-tcp-foreground";
+                enterForeground(out);
+                stage="non-dns-tcp-business";
+                verifyNonDnsTcp(out);
+                out.putString("result","PASS");
+                finishTraffic(Activity.RESULT_OK,out);
                 return;
             }
             if ("system-dns".equals(phase)) {
