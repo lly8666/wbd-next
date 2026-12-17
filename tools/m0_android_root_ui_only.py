@@ -24,7 +24,10 @@ def main():
     p.add_argument("--serial",required=True)
     p.add_argument("--adb-port",required=True,type=int)
     p.add_argument("--receipt",required=True,type=Path)
-    p.add_argument("--full",action="store_true",help="Also verify ordinary profile Save/reopen and DNS/routing UI")
+    check=p.add_mutually_exclusive_group()
+    check.add_argument("--full",action="store_true",help="Also verify ordinary profile Save/reopen and H3044 DNS/routing UI")
+    check.add_argument("--managed-dns-menu",choices=("capable","unavailable"),
+                      help="Verify current per-mode DNS controls only; require an independently selected APK capability")
     opts=p.parse_args()
     # Standalone mode accepts only a locally isolated, exclusively owned
     # emulator inventory. Never send these operations to a connected phone.
@@ -73,8 +76,11 @@ def main():
             assert profile["saved"] is True and profile["reopened"] is True
             receipt["profile_save_reopen"]=True
         stage="UI_CONTROLS"
-        from m0_android_root_clean_ui import qualify_clean_ui,qualify_transport_ui
-        readback=qualify_clean_ui() if opts.full else qualify_transport_ui()
+        from m0_android_root_clean_ui import qualify_clean_ui,qualify_managed_dns_ui,qualify_transport_ui
+        if opts.managed_dns_menu:
+            readback=qualify_managed_dns_ui(opts.managed_dns_menu=="capable")
+        else:
+            readback=qualify_clean_ui() if opts.full else qualify_transport_ui()
         receipt["ui"]=readback
         stage="ORDINARY_STATE_AFTER_UI"
         assert fixture.guest("id","-u")=="2000" and fixture.guest("getenforce")=="Enforcing"

@@ -184,3 +184,71 @@ def qualify_clean_ui():
         # hierarchy, profile fields, exact endpoints, or exception strings.
         pass
     return stages
+
+
+DNS_MODE_IDS={
+    "system":"M0_SYSTEM_DNS",
+    "tunnel":"M0_APP_DNS_TUNNEL",
+    "direct":"M0_APP_DNS_DIRECT",
+    "domain":"M0_APP_DNS_DOMAIN",
+}
+DNS_OPTION_IDS={
+    "tunnel_ip":"M0_APP_DNS_TUNNEL_IP",
+    "direct_ip":"M0_APP_DNS_DIRECT_IP",
+    "follow_network":"M0_APP_DNS_FOLLOW_NETWORK",
+    "official_rules":"M0_APP_DNS_OFFICIAL_RULES",
+    "import_rules":"M0_APP_DNS_IMPORT_RULES",
+}
+
+
+def qualify_managed_dns_ui(expect_capable):
+    # UI-only: don't import/download rules, mutate Android Private DNS,
+    # request root or connect. Capability is supplied independently of what
+    # the XML happens to show, so a missing product feature isn't a pass.
+    result={"status":"FAIL","stage":"CAPABILITY_VISIBILITY","expected_capability":expect_capable,"modes":{}}
+    try:
+        apps=page_nodes("应用")
+        chooser=control(apps,"M0_APP_DNS_MODE")
+        assert bool(chooser)==expect_capable
+        if not expect_capable:
+            info=control(apps,DNS_MODE_IDS["system"])
+            assert info and all(n.get("class")=="android.widget.TextView" and n.get("clickable")=="false" for n in info)
+            assert not any(control(apps,i) for i in tuple(DNS_MODE_IDS.values())[1:]+tuple(DNS_OPTION_IDS.values()))
+            result.update(status="PASS",stage="COMPLETE",read_only_system_policy=True)
+            return result
+        expectations={"system":set(),"tunnel":{"tunnel_ip"},"direct":{"direct_ip","follow_network"},
+                      "domain":set(DNS_OPTION_IDS)}
+        click_tab("应用")
+        system=role_view(control_role(DNS_MODE_IDS["system"],"android.widget.RadioButton"),scroll=True)
+        assert system.get("checked")=="true"
+        for mode,expected in expectations.items():
+            result.update(mode=mode,stage="POLICY_SELECTION")
+            click_tab("应用")
+            radio=control_role(DNS_MODE_IDS[mode],"android.widget.RadioButton")
+            chosen=role_view(radio,scroll=True)
+            if chosen.get("checked")!="true":
+                click(chosen)
+            assert role_view(radio,scroll=True).get("checked")=="true"
+            result["stage"]="POLICY_FIELDS"
+            if mode in ("direct","domain"):
+                follow=control_role(DNS_OPTION_IDS["follow_network"],"android.widget.CheckBox")
+                if role_view(follow,scroll=True).get("checked")=="true":
+                    click(role_view(follow,scroll=True))
+            pane=page_nodes("应用")
+            assert control(pane,"M0_APP_DNS_MODE")
+            shown={name for name,ident in DNS_OPTION_IDS.items() if control(pane,ident)}
+            assert shown==expected
+            result["modes"][mode]={"visible_fields":sorted(shown)}
+            if mode in ("direct","domain"):
+                result["stage"]="FOLLOW_NETWORK_FIELDS"
+                click(role_view(follow,scroll=True))
+                assert role_view(follow,scroll=True).get("checked")=="true"
+                pane=page_nodes("应用")
+                shown={name for name,ident in DNS_OPTION_IDS.items() if control(pane,ident)}
+                assert shown==expected-{"direct_ip"}
+                result["modes"][mode]["follow_network_hides_manual_ip"]=True
+                click(role_view(follow,scroll=True))
+        result.update(status="PASS",stage="COMPLETE")
+    except (AssertionError,RuntimeError,TimeoutError,ValueError):
+        pass
+    return result
