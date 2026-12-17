@@ -740,8 +740,10 @@ func linuxMasqueradeRule(c config,tag string)([]string,error){
        c.rawInterface==""||c.rawInterface==c.tunName{
         return nil,fmt.Errorf("invalid server TUN/underlay MASQUERADE scope")
     }
-    return []string{"-s",prefix.Masked().String(),"-o",c.rawInterface,
-        "-m","comment","--comment",tag,"-j","MASQUERADE"},nil
+    rule:=[]string{"-s",prefix.Masked().String(),"-o",c.rawInterface,
+        "-m","comment","--comment",tag}
+    if c.fullCone{rule=append(rule,"!","-p","udp")}
+    return append(rule,"-j","MASQUERADE"),nil
 }
 func linuxMasqueradeCommand(args ...string)([]byte,error){
     return exec.Command("iptables",append([]string{"-w","3"},args...)...).CombinedOutput()
@@ -1068,6 +1070,11 @@ func runManagedProduct(role string,args []string,management *serverManagement)(r
         nat,e:=installOwnedServerMasquerade(cfg,linuxMasqueradeCommand)
         if e!=nil{return e}
         defer func(){retErr=errors.Join(retErr,nat.Close())}()
+        if cfg.fullCone{
+            full,e:=installOwnedServerFullCone(cfg,linuxFullConeNft)
+            if e!=nil{return e}
+            defer func(){retErr=errors.Join(retErr,full.Close())}()
+        }
     }
     if err=setOwnedTunTxQueue(tun.name,cfg.tunTxQLenPackets);err!=nil{return err}
     log.Printf("V4_PUBLIC_TUN_TXQLEN role=%s interface=%s packets=%d readback=REAL_ORIGINAL_LINUX_TUN",cfg.role,tun.name,cfg.tunTxQLenPackets)

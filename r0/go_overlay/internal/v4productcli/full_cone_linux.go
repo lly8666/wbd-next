@@ -1,0 +1,320 @@
+//go:build linux && cgo && wbd_v4_embedded_go
+
+package v4productcli
+
+import (
+	"crypto/rand"
+	"encoding/binary"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log"
+	"net"
+	"net/netip"
+	"os/exec"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+)
+
+const (
+	fullConeIdle     = 120 * time.Second
+	fullConeCapacity = 4096
+)
+
+type fullConeNft func(script string, args ...string) ([]byte, error)
+
+func linuxFullConeNft(script string, args ...string) ([]byte, error) {
+	cmd := exec.Command("nft", args...)
+	if script != "" {
+		cmd.Stdin = strings.NewReader(script)
+	}
+	b, err := cmd.CombinedOutput()
+	if err != nil {
+		return b, fmt.Errorf("nft: %w: %s", err, strings.TrimSpace(string(b)))
+	}
+	return b, nil
+}
+
+type fullConeMapping struct {
+	socket   *net.UDPConn
+	external uint16
+	created  time.Time
+}
+
+type ownedServerFullCone struct {
+	table     string
+	inside    netip.Prefix
+	outside   netip.Addr
+	nft       fullConeNft
+	queue     *fullConeQueue
+	mu        sync.Mutex
+	entries   map[netip.AddrPort]fullConeMapping
+	closing   bool
+	halt      chan struct{}
+	gcDone    chan struct{}
+	queueDone chan struct{}
+	queueErr  error
+}
+
+func fullConeRules(table, tun, underlay string, subnet netip.Prefix, outside netip.Addr, queue uint16) string {
+	match := fmt.Sprintf("iifname %q oifname %q ip saddr %s ip protocol udp", tun, underlay, subnet)
+	// Keep the normal Linux FORWARD and its conntrack classification:
+	// inbound destination rewrite precedes conntrack; outbound source rewrite
+	// follows normal firewall hooks. No ACCEPT rule overrides host filtering.
+	// Queue reinjection resumes at the following base hook, hence two chains.
+	return fmt.Sprintf(
+		"table ip %s {\n"+
+			" set known { type ipv4_addr . inet_service; }\n"+
+			" map external { type ipv4_addr . inet_service : inet_service; }\n"+
+			" set external_ports { type inet_service; }\n"+
+			" map inside_addr { type inet_service : ipv4_addr; }\n"+
+			" map inside_port { type inet_service : inet_service; }\n"+
+			" set active { type ipv4_addr . inet_service; flags dynamic,timeout; timeout %ds; size %d; }\n"+
+			" chain allocate {\n  type filter hook forward priority 90; policy accept;\n"+
+			"  %s ip saddr . udp sport != @known queue num %d\n }\n"+
+			" chain outbound {\n  type filter hook forward priority 91; policy accept;\n"+
+			"  %s ip saddr . udp sport @known update @active { ip saddr . udp sport } udp sport set ip saddr . udp sport map @external ip saddr set %s\n }\n"+
+			" chain inbound {\n  type filter hook prerouting priority -310; policy accept;\n"+
+			"  iifname %q ip daddr %s udp dport @external_ports ip daddr set udp dport map @inside_addr udp dport set udp dport map @inside_port ip daddr . udp dport != @active drop\n }\n"+
+			"}\n",
+		table, int(fullConeIdle/time.Second), fullConeCapacity, match, queue, match, outside, underlay, outside)
+}
+
+func fullConeElementScript(table string, source netip.AddrPort, external uint16, add bool) string {
+	base := " ip " + table + " "
+	key := fmt.Sprintf("%s . %d", source.Addr(), source.Port())
+	port := strconv.Itoa(int(external))
+	if add {
+		return "add element" + base + "known { " + key + " }\n" +
+			"add element" + base + "external { " + key + " : " + port + " }\n" +
+			"add element" + base + "external_ports { " + port + " }\n" +
+			"add element" + base + "inside_addr { " + port + " : " + source.Addr().String() + " }\n" +
+			"add element" + base + "inside_port { " + port + " : " + strconv.Itoa(int(source.Port())) + " }\n"
+	}
+	// The dynamic active entry already expired; do not delete it (ENOENT).
+	return "delete element" + base + "known { " + key + " }\n" +
+		"delete element" + base + "external { " + key + " }\n" +
+		"delete element" + base + "external_ports { " + port + " }\n" +
+		"delete element" + base + "inside_addr { " + port + " }\n" +
+		"delete element" + base + "inside_port { " + port + " }\n"
+}
+
+func fullConeActive(raw []byte) (map[netip.AddrPort]bool, error) {
+	var data struct {
+		Nftables []struct {
+			Set *struct {
+				Name string
+				Elem []json.RawMessage
+			}
+		}
+	}
+	if err := json.Unmarshal(raw, &data); err != nil {
+		return nil, err
+	}
+	result := make(map[netip.AddrPort]bool)
+	seen := false
+	for _, obj := range data.Nftables {
+		if obj.Set == nil || obj.Set.Name != "active" {
+			continue
+		}
+		seen = true
+		for _, el := range obj.Set.Elem {
+			// Timeout elements are either a concat value or a timed
+			// {"elem":{"val":{"concat":["IPv4",port]},...}} wrapper.
+			var entry struct {
+				Concat []json.RawMessage
+				Elem   *struct {
+					Val struct{ Concat []json.RawMessage }
+				}
+			}
+			if err := json.Unmarshal(el, &entry); err != nil {
+				return nil, err
+			}
+			if entry.Elem != nil {
+				entry.Concat = entry.Elem.Val.Concat
+			}
+			if len(entry.Concat) != 2 {
+				return nil, fmt.Errorf("invalid active IPv4 UDP tuple")
+			}
+			var host string
+			var port uint16
+			if err := json.Unmarshal(entry.Concat[0], &host); err != nil {
+				return nil, err
+			}
+			if err := json.Unmarshal(entry.Concat[1], &port); err != nil {
+				return nil, err
+			}
+			ip, err := netip.ParseAddr(host)
+			if err != nil || !ip.Is4() || port == 0 {
+				return nil, fmt.Errorf("invalid active IPv4 UDP tuple")
+			}
+			result[netip.AddrPortFrom(ip, port)] = true
+		}
+	}
+	if !seen {
+		return nil, fmt.Errorf("Full Cone active set missing")
+	}
+	return result, nil
+}
+
+func (n *ownedServerFullCone) learn(source netip.AddrPort) bool {
+	if !n.inside.Contains(source.Addr()) || source.Port() == 0 {
+		return false
+	}
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if n.closing {
+		return false
+	}
+	if _, ok := n.entries[source]; ok {
+		return true
+	}
+	if len(n.entries) >= fullConeCapacity {
+		return false
+	}
+	// Reserve a distinct public port with the actual kernel socket allocator.
+	// This socket never handles payloads: only registered mappings are decoded
+	// in the nft fast path; any traffic during installation is not forwarded.
+	s, err := net.ListenUDP("udp4", net.UDPAddrFromAddrPort(netip.AddrPortFrom(n.outside, 0)))
+	if err != nil {
+		return false
+	}
+	ext := s.LocalAddr().(*net.UDPAddr).AddrPort().Port()
+	if _, err = n.nft(fullConeElementScript(n.table, source, ext, true), "-f", "-"); err != nil {
+		_ = s.Close()
+		log.Printf("V4_PUBLIC_SERVER_FULL_CONE_MAPPING_ERROR table=%s err=%v", n.table, err)
+		return false
+	}
+	n.entries[source] = fullConeMapping{s, ext, time.Now()}
+	return true
+}
+
+func (n *ownedServerFullCone) reap(now time.Time) error {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if n.closing {
+		return nil
+	}
+	var eligible []netip.AddrPort
+	for source, entry := range n.entries {
+		if now.Sub(entry.created) >= fullConeIdle {
+			eligible = append(eligible, source)
+		}
+	}
+	if len(eligible) == 0 {
+		return nil
+	}
+	b, err := n.nft("", "-j", "list", "set", "ip", n.table, "active")
+	if err != nil {
+		return err
+	}
+	active, err := fullConeActive(b)
+	if err != nil {
+		return err
+	}
+	for _, source := range eligible {
+		if active[source] {
+			continue
+		}
+		entry := n.entries[source]
+		if _, err = n.nft(fullConeElementScript(n.table, source, entry.external, false), "-f", "-"); err != nil {
+			return err
+		}
+		_ = entry.socket.Close()
+		delete(n.entries, source)
+	}
+	return nil
+}
+
+func installOwnedServerFullCone(c config, nft fullConeNft) (*ownedServerFullCone, error) {
+	prefix, err := netip.ParsePrefix(c.tunCIDR)
+	if c.role != "server" || nft == nil || err != nil || !prefix.Addr().Is4() || c.rawInterface == "" || c.rawInterface == c.tunName {
+		return nil, fmt.Errorf("invalid server Full Cone UDP scope")
+	}
+	link, err := net.InterfaceByName(c.rawInterface)
+	if err != nil {
+		return nil, err
+	}
+	addresses, err := link.Addrs()
+	if err != nil {
+		return nil, err
+	}
+	hint := netip.IPv4Unspecified()
+	if c.localIP.Is4() && !c.localIP.IsUnspecified() {
+		hint = c.localIP
+	}
+	outside, err := chooseUnderlayAddress(addresses, hint)
+	if err != nil || !outside.Is4() {
+		return nil, fmt.Errorf("Full Cone UDP requires an IPv4 address on %s", c.rawInterface)
+	}
+	var id [8]byte
+	if _, err = rand.Read(id[:]); err != nil {
+		return nil, err
+	}
+	table := "wbd_fc_" + hex.EncodeToString(id[:])
+	num := uint16(32768) + (binary.BigEndian.Uint16(id[:2]) % 32768)
+	q, err := openFullConeQueue(num)
+	if err != nil {
+		return nil, fmt.Errorf("Full Cone UDP requires Linux nfnetlink_queue: %w", err)
+	}
+	n := &ownedServerFullCone{table: table, inside: prefix.Masked(), outside: outside, nft: nft, queue: q,
+		entries: make(map[netip.AddrPort]fullConeMapping), halt: make(chan struct{}),
+		gcDone: make(chan struct{}), queueDone: make(chan struct{})}
+	if _, err = nft(fullConeRules(table, c.tunName, c.rawInterface, n.inside, outside, num), "-f", "-"); err != nil {
+		return nil, errors.Join(fmt.Errorf("install Full Cone UDP kernel table: %w", err), q.Close())
+	}
+	if _, err = nft("", "list", "table", "ip", table); err != nil {
+		_, remove := nft("delete table ip "+table+"\n", "-f", "-")
+		return nil, errors.Join(fmt.Errorf("Full Cone UDP kernel readback: %w", err), remove, q.Close())
+	}
+	go func() {
+		defer close(n.queueDone)
+		n.queueErr = q.Run(n.learn)
+		if n.queueErr != nil {
+			log.Printf("V4_PUBLIC_SERVER_FULL_CONE_QUEUE_FAILED table=%s err=%v", table, n.queueErr)
+		}
+	}()
+	go func() {
+		defer close(n.gcDone)
+		ticker := time.NewTicker(2 * time.Second)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-n.halt:
+				return
+			case now := <-ticker.C:
+				if err := n.reap(now); err != nil {
+					log.Printf("V4_PUBLIC_SERVER_FULL_CONE_GC_ERROR table=%s err=%v", table, err)
+				}
+			}
+		}
+	}()
+	log.Printf("V4_PUBLIC_SERVER_FULL_CONE_APPLIED table=%s tun_subnet=%s underlay=%s outside=%s idle_seconds=%d kernel_readback=1", table, n.inside, c.rawInterface, outside, int(fullConeIdle/time.Second))
+	return n, nil
+}
+
+func (n *ownedServerFullCone) Close() error {
+	n.mu.Lock()
+	if n.closing {
+		n.mu.Unlock()
+		return nil
+	}
+	n.closing = true
+	close(n.halt)
+	n.mu.Unlock()
+	<-n.gcDone
+	// Make all translations unreachable before returning ports to the OS.
+	_, remove := n.nft("delete table ip "+n.table+"\n", "-f", "-")
+	queueErr := n.queue.Close()
+	<-n.queueDone
+	for _, entry := range n.entries {
+		_ = entry.socket.Close()
+	}
+	if remove == nil {
+		log.Printf("V4_PUBLIC_SERVER_FULL_CONE_STOP_DRAINED owned_table_deleted=1")
+	}
+	return errors.Join(remove, queueErr, n.queueErr)
+}

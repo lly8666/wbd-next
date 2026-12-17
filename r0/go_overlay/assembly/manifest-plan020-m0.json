@@ -1949,7 +1949,7 @@
       "kind": "create",
       "path": "internal/v4productcli/linux.go",
       "overlay_path": "r0/go_overlay/internal/v4productcli/linux.go",
-      "result_blob": "93168e920b7b0ac654b0f82028842b6f7878a899"
+      "result_blob": "3e57454e7901f14db4a9573f9a200306344bf0ad"
     },
     {
       "kind": "replace",
@@ -2226,6 +2226,30 @@
     },
     {
       "kind": "create",
+      "path": "internal/v4productcli/full_cone_linux.go",
+      "overlay_path": "r0/go_overlay/internal/v4productcli/full_cone_linux.go",
+      "result_blob": "2854a99a691f5ad06175dc213f6f3bff6532b52f"
+    },
+    {
+      "kind": "create",
+      "path": "internal/v4productcli/full_cone_linux_test.go",
+      "overlay_path": "r0/go_overlay/internal/v4productcli/full_cone_linux_test.go",
+      "result_blob": "19bab98f724355437eeb77d91212d9edf9919e86"
+    },
+    {
+      "kind": "create",
+      "path": "internal/v4productcli/full_cone_queue_linux.go",
+      "overlay_path": "r0/go_overlay/internal/v4productcli/full_cone_queue_linux.go",
+      "result_blob": "c2f6669273df1852108ba864938599cda58eef31"
+    },
+    {
+      "kind": "create",
+      "path": "internal/v4productcli/full_cone_queue_linux_test.go",
+      "overlay_path": "r0/go_overlay/internal/v4productcli/full_cone_queue_linux_test.go",
+      "result_blob": "10ecfe19df030da8cdb9aab9aa437c5dcec90f9e"
+    },
+    {
+      "kind": "create",
       "path": "cmd/wbd-client/m0_plan029_cn_domains_windows.go",
       "overlay_path": "r0/go_overlay/cmd/wbd-client/m0_plan029_cn_domains_windows.go",
       "result_blob": "1d086536a8d0dcfecdc2a92e09f79a7e3c7730b0"
@@ -2240,7 +2264,7 @@
       "kind": "create",
       "path": "internal/v4productcli/management_linux.go",
       "overlay_path": "r0/go_overlay/internal/v4productcli/management_linux.go",
-      "result_blob": "9e1207133147672db20503ced8b002367193d6af"
+      "result_blob": "51fd32facfdf45a63ed5437a242f1f6a5a284bbf"
     },
     {
       "kind": "create",
@@ -2252,7 +2276,7 @@
       "kind": "create",
       "path": "internal/v4productcli/management_linux_test.go",
       "overlay_path": "r0/go_overlay/internal/v4productcli/management_linux_test.go",
-      "result_blob": "50ad0db22548c39ca13698740e618f45178a9104"
+      "result_blob": "e58417d42b1b7fd9f0f3c92358b3febad39de924"
     },
     {
       "kind": "create",
