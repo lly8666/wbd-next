@@ -1,8 +1,12 @@
 {
+  "schema_version": 1,
+  "role_id": "M0",
+  "task_id": "M0-DUAL-RUST-TCP",
+  "kind": "functional",
+  "source_sha": "793761c4f4144cbf9630b872c268560eb0becd83",
   "result": "PARTIAL",
   "artifact_verified": true,
   "scope": "exact Bionic build and signature-only APK qualification, stock guest x86_64 help, no product networking",
-  "source": "793761c4f4144cbf9630b872c268560eb0becd83",
   "android_ndk": "27.2.12479018",
   "android_native_api": 26,
   "go": "1.23.12",
