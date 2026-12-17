@@ -213,6 +213,11 @@ def session(out, name, workload, row):
         keys(secret)
         for user in USERS:
             private_file(secret/user,os.urandom(24).hex())
+        # Materialize the same stock xtables-nft compatibility tables in all
+        # arms before taking the clean baseline. A detached capability probe
+        # removes its own rule and chain; it leaves only the distro's empty
+        # base tables. Do not relax the exact post-Stop rule/queue comparison.
+        row["ambient_netfilter_capability"]=backend.capability()
         before=state(backend)
         server,prefix,revision,control,_,receipt=spawn_service(
             owners,out,secret,"owned",False if name=="a" else None,None,backend)
