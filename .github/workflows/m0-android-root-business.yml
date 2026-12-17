@@ -651,7 +651,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        phase: ${{ fromJSON(contains(github.event.head_commit.message, '[h3045-normal-fec-only]') && '["normal-fec"]' || '["normal-fec","cn-ipv4"]') }}
+        phase: ${{ fromJSON(contains(github.event.head_commit.message, '[h3045-normal-isolate]') && '["normal-auto","normal-fixed-reprobe"]' || contains(github.event.head_commit.message, '[h3045-normal-fec-only]') && '["normal-fec"]' || '["normal-fec","cn-ipv4"]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 22
     env:
@@ -754,14 +754,14 @@ jobs:
               --out android-recheck --apk android-root-arm64/wbd-root-debug.apk --apnic-sha256 "$apnic" \
               --h3045-replay-inputs "$state" \
               >"$RUNNER_TEMP/h3045-cn-ipv4-runner-only.log" 2>&1
-          elif [[ "$PHASE" = normal-fec ]]; then
+          elif [[ "$PHASE" = normal-fec || "$PHASE" = normal-auto || "$PHASE" = normal-fixed-reprobe ]]; then
             status=0
             python3 -u tools/m0_android_root_fixture.py --out "$state" \
               --android-native android-root-native --linux-native linux-peer \
-              --qualification-group normal-fec --h3045-normal-fec-replay --medium wifi --classic-wifi \
+              --qualification-group "$PHASE" --h3045-normal-fec-replay --medium wifi --classic-wifi \
               >"$RUNNER_TEMP/h3045-normal-fec-runner-only.log" 2>&1 || status=1
             python3 tools/m0_android_root_modes_check.py --business-dir "$RUNNER_TEMP/h3045-normal-fec-private" \
-              --group normal-fec --source "$WBD_ANDROID_ARTIFACT_SOURCE" --harness-source "$GITHUB_SHA" \
+              --group "$PHASE" --source "$WBD_ANDROID_ARTIFACT_SOURCE" --harness-source "$GITHUB_SHA" \
               --receipt android-recheck/h3044-modes-receipt.json || status=1
             exit "$status"
           else

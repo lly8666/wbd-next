@@ -563,7 +563,7 @@ def main():
     business=cli.add_mutually_exclusive_group()
     business.add_argument("--business",action="append",choices=tuple(PROFILES))
     business.add_argument("--business-group",choices=tuple(MATRIX_GROUPS))
-    business.add_argument("--qualification-group",choices=("normal4", "normal-fec", "game2", "game4", "normal-dns"))
+    business.add_argument("--qualification-group",choices=("normal4", "normal-fec", "normal-auto", "normal-fixed-reprobe", "game2", "game4", "normal-dns"))
     cli.add_argument("--medium",choices=("ethernet","wifi"),default="ethernet")
     cli.add_argument("--classic-wifi",action="store_true")
     cli.add_argument("--route-qualification",action="store_true")
@@ -584,6 +584,8 @@ def main():
             opts.business=("normal4",)
         elif opts.qualification_group=="normal-dns":
             opts.business=("normal4","normal-fixed4")
+        elif opts.qualification_group in ("normal-auto","normal-fixed-reprobe"):
+            opts.business=("normal-auto4" if opts.qualification_group=="normal-auto" else "normal-fixed4",)
         else:
             opts.business=MATRIX_GROUPS[opts.qualification_group]
     assert bool(opts.business)==bool(opts.android_native)==bool(opts.linux_native)
@@ -601,7 +603,7 @@ def main():
     product=os.environ.get("WBD_ANDROID_ARTIFACT_SOURCE",harness)
     h3045_replay=opts.h3045_normal_fec_replay
     if h3045_replay:
-        assert product==H3045_FROZEN_PRODUCT and opts.qualification_group=="normal-fec"
+        assert product==H3045_FROZEN_PRODUCT and opts.qualification_group in ("normal-fec","normal-auto","normal-fixed-reprobe")
     else:
         assert product in (harness,REPLAY_SOURCE)
         if opts.qualification_group:

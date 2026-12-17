@@ -274,6 +274,10 @@ def stop_counts(text):
 
 def qualified_service(out,linux,android_client,android_library,dev,profile,net,route_case=None,bootstrap=None,
                       *,outer_mtu=None,connected_dns=None,managed_dns=None):
+    def phase(name):
+        if profile in ("normal-fixed4","normal-auto4"):
+            (out/"h3045-native-phase.txt").write_text(name,encoding="ascii")
+    phase("INPUT")
     family,mode,fec,flags=detach_flags(profile)
     server_flags=flags
     if outer_mtu is not None:
@@ -330,6 +334,7 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net,r
             connected["before"]=connected_dns.exchange(out,profile,"before",net["uid"])
     if managed_dns:
         managed_dns.before(out,net)
+    phase("PREPARE_PRIVATE_SESSION")
     with tempfile.TemporaryDirectory() as td, ExitStack() as owners:
         private=Path(td)
         keys(private)
@@ -347,6 +352,7 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net,r
         guest("chmod","600",*[guest_dir+"/"+n for n in ("route-key.hex","password","cert.pem")])
         with rst(family), (out/"linux-server.log").open("w") as lf, (out/"android-root-client.log").open("w") as af:
             common=["--server-name",TLS_NAME]
+            phase("WAIT_ORIGINAL_SERVER")
             server=subprocess.Popen(["sudo","-n","ip","netns","exec",SERVER,
                 "env","LD_LIBRARY_PATH="+str(linux),str(linux/"wbd-v4-server"),
                 "--raw-interface","wan0","--local-ip",dst,"--local-port",str(PORT),
@@ -360,6 +366,7 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net,r
             if outer_mtu is not None:
                 listening=f"V4_PUBLIC_MIXED_MULTI_SERVER_READY role=server port={PORT} policy=protected_normal_game2_game4 "
             wait_for(lambda:listening in (out/"linux-server.log").read_text(),18,"native Linux server never ready")
+            phase("SPAWN_ORIGINAL_CLIENT")
             command=["env",f"LD_LIBRARY_PATH={guest_dir}",f"{guest_dir}/wbd-v4-client",
                 "--raw-interface",dev,"--local-ip",src,"--local-port","44100",*(bootstrap.client_peer_args if bootstrap else ("--peer-ip",dst)),"--peer-port",str(PORT),
                 "--tun-name",TUN,"--auto-ip","--username","bench","--password-file",guest_dir+"/password",
@@ -381,7 +388,9 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net,r
             owners.callback(stop_client)
             ready=(f"V4_ORIGINAL_GO_GAME_NATIVE_READY role=client lanes={lanes} original_tls=1 rust_m4=1"
                    if game else "V4_ORIGINAL_GO_CLIENT_NATIVE_READY role=client Rust_owner=active real_raw_tun=1")
+            phase("WAIT_ANDROID_NATIVE_READY")
             wait_for(lambda:ready in (out/"android-root-client.log").read_text(),25,"Android protected original client not ready")
+            phase("OWNED_ROUTE_AND_MTU")
             attach=f"peer_ip={dst} peer_port={PORT}"
             assert attach in (out/"android-root-client.log").read_text(),"real peer tuple not observed"
             alink=guest("ip","-o","link","show","dev",TUN)
@@ -409,6 +418,7 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net,r
                 owned_table=match[1]
                 route_snapshot(out,"owner-live",net["uid"],owned_table)
             try:
+                phase("ORDINARY_APPLICATION_EXCHANGE")
                 outcome=route_case.exchange(out,lease,inner-28) if route_case else app_exchange(out,lease,inner-28,net,foreground=foreground)
                 if connected_dns:
                     dns_rules["connected"]=connected_dns.rule_snapshot(out,"connected")
@@ -421,6 +431,7 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net,r
             finally:
                 if diagnose:
                     route_snapshot(out,"after-app-attempt",net["uid"],owned_table)
+            phase("OWNED_STOP")
             stop_client()
             terminate(server)
             if diagnose:

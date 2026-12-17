@@ -10,6 +10,8 @@ GROUPS = {
     "normal4": ("normal4",),
     "normal-dns": ("normal4","normal-fixed4"),
     "normal-fec": ("normal-fixed4", "normal-auto4"),
+    "normal-auto": ("normal-auto4",),
+    "normal-fixed-reprobe": ("normal-fixed4",),
     "game2": ("game2-off4", "game2-fixed4"),
     "game4": ("game4-off4", "game4-fixed4"),
 }
@@ -36,8 +38,19 @@ def progress(directory, profile):
     retired = sum(bool(re.fullmatch(r"(?:[0-9]{4}/[0-9]{2}/[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2} )?"
                                    r"V4_PUBLIC_ANDROID_IPV4_COLD_RX_RETIRED role=client", line))
                   for line in raw.splitlines())
+    marker=directory/profile/"h3045-native-phase.txt"
+    result={}
+    if marker.is_file():
+        phase=read_bounded(marker,100,"PHASE_RECEIPT_UNAVAILABLE").decode("ascii")
+        stages=("INPUT","PREPARE_PRIVATE_SESSION","WAIT_ORIGINAL_SERVER","SPAWN_ORIGINAL_CLIENT",
+                "WAIT_ANDROID_NATIVE_READY","OWNED_ROUTE_AND_MTU","ORDINARY_APPLICATION_EXCHANGE","OWNED_STOP")
+        result={"native_fixture_phase":phase if phase in stages else "UNVERIFIED",
+                "client_log_nonempty":bool(raw),"go_entry_observed":"V4_PUBLIC_ANDROID_GO_ENTRY role=client" in raw,
+                "arguments_accepted":"V4_PUBLIC_ANDROID_GO_ARGS_ACCEPTED role=client" in raw,
+                "underlay_selected":"V4_PUBLIC_UNDERLAY_SELECTED" in raw,
+                "tls_verified":"V4_PUBLIC_ANDROID_TLS_HANDSHAKE_VERIFIED role=client" in raw}
     return {"cold_rx_retirements": min(retired, 99), "native_ready": ready in raw,
-            "uid_route_installed": "V4_PUBLIC_ANDROID_UID_ROUTE_INSTALLED " in raw}
+            "uid_route_installed": "V4_PUBLIC_ANDROID_UID_ROUTE_INSTALLED " in raw, **result}
 
 
 def check_exchange(exchange, lease, phase):
