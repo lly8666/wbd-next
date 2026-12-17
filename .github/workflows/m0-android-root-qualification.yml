@@ -42,6 +42,8 @@ jobs:
           "$cmd/sdkmanager" --install 'platforms;android-35' 'build-tools;35.0.0' \
             'platform-tools' 'emulator' 'system-images;android-35;default;x86_64'
           "$cmd/sdkmanager" --list_installed > android-root-result/sdk-installed.txt
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libpulse0
           "$sdk/emulator/emulator" -version > android-root-result/emulator-version.txt 2>&1
           WBD_ANDROID_BUILD_TOOLS="$sdk/build-tools/35.0.0" EXPECTED_SOURCE="$GITHUB_SHA" WBD_ANDROID_APK_MODE=ui-only \
             bash android/root-app/ci/build-m0-root-apk.sh "$GITHUB_WORKSPACE/android-root-result/ui.apk"
@@ -65,7 +67,7 @@ jobs:
             fi
           fi
           "$sdk/emulator/emulator" -accel-check > android-root-result/avd-acceleration.txt
-          python3 -u tools/m0_android_root_fixture.py --apk android-root-result/ui.apk --out android-root-result
+          python3 -u tools/m0_android_root_fixture.py --apk android-root-result/ui.apk --out android-root-result --check-profile
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:

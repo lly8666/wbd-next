@@ -188,6 +188,8 @@ jobs:
           sdk="${ANDROID_HOME:?official hosted Android SDK required}"
           "$sdk/cmdline-tools/latest/bin/sdkmanager" --install 'platforms;android-35' 'build-tools;35.0.0' \
             'platform-tools' 'emulator' 'system-images;android-35;default;x86_64'
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libpulse0
           export PATH="$sdk/platform-tools:$PATH"
           test -c /dev/kvm || { echo "CAPABILITY_UNAVAILABLE: /dev/kvm absent" >&2; exit 1; }
           if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then

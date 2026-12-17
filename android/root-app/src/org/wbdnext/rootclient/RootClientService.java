@@ -1425,7 +1425,7 @@ public final class RootClientService extends Service {
                         trace(RootDiagnosticReceipt.Event.ROOT_RESTORE_ROUTE_CLEARED);
                     }
                     if(OriginalGoMilestones.matches(line,
-                        "V4_PUBLIC_ANDROID_RESTORE_RST_CLEARED role=client")){
+                        "V4_PUBLIC_ANDROID_RESTORE_NATIVE_KERNEL_CLEARED role=client")){
                         rst=true;
                         trace(RootDiagnosticReceipt.Event.ROOT_RESTORE_RST_CLEARED);
                     }
