@@ -114,5 +114,15 @@
     "inner IPv6 business",
     "QoS reordering, competition or throughput",
     "other modes not measured at this source"
-  ]
+  ],
+  "native_sha256": {
+    "android": {
+      "wbd-v4-client": "2a8dec38aafb6501bd58b4b535f5981c06b782c7b0233d6e50cfee0cb7e0e4fc",
+      "libwbd_engine.so": "786ca97cdc92829c3e7739bd020c6e024bd5df25a3c3b89e1c3fadee962d6562"
+    },
+    "linux": {
+      "wbd-v4-server": "d4a927a8acb40ac96c81c18b5c94ce98b6cd6b66105e8d98734fac37e2a610cb",
+      "libwbd_engine.so": "e8c964cb904feb27efb42d9c9842cfcb4ecc38f680c05a70ce562a174560eb06"
+    }
+  }
 }
