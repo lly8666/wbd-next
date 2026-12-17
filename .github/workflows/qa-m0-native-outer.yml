@@ -66,6 +66,19 @@ jobs:
           fi
           if [[ "$STAGE" = full-cone || "$STAGE" = full-cone-deep ]]; then
             [[ "$ALL_MODES" = false ]]
+            if [[ -n "$REUSE" ]]; then
+              # H3029 compiled the real x64 product; the default-arm app
+              # fixture alone needs a replay. Require the actual green build,
+              # that exact artifact, and no product changes at the harness ref.
+              [[ "$REUSE" = 50000886583 ]]
+              product=cdd5c9905e67afdd306d00bcc1bd9df86938f3b0
+              gh api "repos/$GITHUB_REPOSITORY/actions/jobs/154126713467" |
+                jq -e --arg p "$product" '.conclusion=="success" and .head_sha==$p and .name=="native-outer / linux-build (x86_64)"' >/dev/null
+              gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17091761108" |
+                jq -e --arg p "$product" '.workflow_run.head_sha==$p and .name=="outer-bundle-x86_64" and .expired==false and .digest=="sha256:08ba7b0cad660cfd1484402356fe9bab60cb6c664b585825205251996926c460"' >/dev/null
+              gh api "repos/$GITHUB_REPOSITORY/compare/$product...$GITHUB_SHA" |
+                jq -e --arg p "$product" '.merge_base_commit.sha==$p and .behind_by==0 and (.files|length)<300 and all(.files[]; .filename=="tools/m0_full_cone_lifecycle.py" or .filename==".github/workflows/qa-m0-native-outer.yml")' >/dev/null
+            fi
           fi
           echo "product=$product" >> "$GITHUB_OUTPUT"
           if [[ -n "$REUSE" ]]; then
@@ -792,10 +805,10 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$WBD_PRODUCT_SOURCE" = "$GITHUB_SHA"
           mkdir linux-plan029-public-bundle
           tar -xf current/bundle.tar -C linux-plan029-public-bundle
           (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS)
+          jq -e --arg p "$WBD_PRODUCT_SOURCE" '.source_sha==$p' linux-plan029-public-bundle/manifest.json >/dev/null
           sudo apt-get update -qq
           sudo apt-get install -y -qq iproute2 iptables ethtool openssl tcpdump conntrack nftables
           args=()

@@ -330,8 +330,16 @@ def session(out,secret,label,active,row,old_mapping=None,deep=False):
         app=out/(label+"-tcp-regression")
         app.mkdir()
         n,ip,_=PEERS[0]
+        client_tun,server_tun=tunnel(C,CLIENT_TUN),tunnel(S,SERVER_TUN)
+        assert client_tun["ip"]==a and server_tun["ip"] not in (a,b),(client_tun,server_tun)
+        # The default managed server may reserve both family budgets
+        # despite there being only one present IPv4 listener. Measure both
+        # actual kernel TUN limits before choosing a bidirectional datagram.
+        inner=min(client_tun["mtu"],server_tun["mtu"])
+        row["tcp_udp_regression_budget"]={"client":client_tun,"server":server_tun,
+                                          "near_mtu_ipv4_udp_payload":inner-28}
         row["tcp_udp_regression"]=exchange(app,lambda *a:cmd(n,*a),lambda *a:cmd(C,*a),
-                                          str,a,ip,PUBLIC,1389)
+                                          str,a,ip,PUBLIC,inner)
         row["stop"]={"clients":[exact_stop(proc,n,CLIENT_TUN) for proc,n in ((p1,C),(p2,U))],
                      "server":exact_stop(server,S,SERVER_TUN)}
         assert any("result=PASS" in l for l in log(server).splitlines() if END in l and PUBLIC in l)
@@ -348,7 +356,7 @@ def session(out,secret,label,active,row,old_mapping=None,deep=False):
 def main(deep=False):
     hosted()
     product=os.environ["WBD_PRODUCT_SOURCE"]
-    assert product==os.environ["GITHUB_SHA"]==run("git","rev-parse","HEAD").strip()
+    assert os.environ["GITHUB_SHA"]==run("git","rev-parse","HEAD").strip()
     manifest=json.loads((ROOT/"manifest.json").read_text())
     assert manifest["source_sha"]==product and manifest["architecture"]==platform.machine()=="x86_64"
     for name in ("wbd-v4-client","wbd-v4-server","libwbd_engine.so"):
