@@ -1,0 +1,85 @@
+{
+  "schema_version": 1,
+  "role_id": "M0",
+  "task_id": "M0-DUAL-RUST-TCP",
+  "kind": "functional",
+  "source_sha": "885c078a71269f4c0ec4044da215096f4fc3c02a",
+  "harness_sha": "175d553183cef1d572656baf606db77de3bfd871",
+  "run_id": "50036645434",
+  "job_id": "154247882979",
+  "artifact_id": "17105739993",
+  "artifact_zip_sha256": "66623a5ee787e46fa80f43ea69788c30652615be46a0b756938764310b0adf19",
+  "artifact_verified": true,
+  "result": "PASS",
+  "classification": "PASS_SCOPED_STOCK_X86_64_ROOTED_CLI_NORMAL4",
+  "observed": {
+    "stock_system": {
+      "ro.build.type": "userdebug",
+      "ro.debuggable": "1",
+      "ro.build.fingerprint": "Android/sdk_phone64_x86_64/emu64x:15/AE3A.240806.019/12368160:userdebug/test-keys",
+      "ro.product.cpu.abi": "x86_64",
+      "ro.build.version.sdk": "35",
+      "ro.kernel.qemu": "1",
+      "ro.boot.qemu": "1",
+      "ro.boot.verifiedbootstate": ""
+    },
+    "wlan_network": {
+      "network_cap_internet": "true",
+      "network_cap_validated": "false",
+      "network_handle": "437197393933",
+      "network_ifname": "wlan0",
+      "network_ipv4": "10.248.79.3",
+      "network_is_active": "true",
+      "network_transport": "WIFI",
+      "result": "PASS",
+      "uid": "10148"
+    },
+    "ordinary_app_uid": 10148,
+    "unbound_app_tun_lease": "10.66.0.137",
+    "inner_mtu": 1389,
+    "carriers": {
+      "android": "raw",
+      "linux": "l4"
+    },
+    "tcp_bytes": [
+      65573,
+      131101
+    ],
+    "tcp_eof": true,
+    "udp_datagrams": 4,
+    "udp_each_direction": 2907,
+    "digests": {
+      "tcp_up": "4bdb73a1be644c2126ace6f8ffec7a330a3ac4391d1b09e12b95313aa089d21f",
+      "tcp_down": "b824a04eda3c7472be99c321fbf1428eafb96145251813b2b558e74a61b1e1b8",
+      "udp_up": "e1face443c6c25754ff9ddaaf6d61e8eef40bd026565de2dbe4d447ca58d43ed",
+      "udp_down": "1744e8039317c999f9abe29edeec5a42cbf97d77d8a5c3177b8fbdb0b6cfb20c"
+    },
+    "l4_stop": {
+      "published": 146,
+      "completed": 146,
+      "pending": 0
+    },
+    "stop": {
+      "android": {
+        "generations": [
+          "1"
+        ],
+        "joined_reader": true
+      },
+      "linux": {
+        "generations": [
+          "1"
+        ],
+        "joined_reader": true
+      },
+      "owned_tuns_removed": true
+    },
+    "route_removed": true,
+    "direct_wifi_before_after_and_no_foreground_before": "PASS",
+    "adbd_uid_after": 2000,
+    "selinux": "Enforcing",
+    "physical_phone": "NOT_RUN",
+    "other_modes": "NOT_RUN"
+  },
+  "cause_limit": "This run also passed the pre-product direct Wi-Fi no-foreground control. It does not establish focus as the sole previous EPERM cause."
+}

@@ -50,3 +50,15 @@ route defect. The historical ordinary traffic fixture actually displayed an
 Activity while exercising the normal sockets, which differs from this
 test. Reuse that Activity lifecycle as a controlled ordinary app case;
 no netd, firewall or SELinux policy edits.
+
+[Run 50036645434](https://github.com/lly8666/wbd-next/actions/runs/50036645434)
+reused the same native source. Stock Android Normal IPv4 is now
+scope-qualified: authenticated lease /32; the ordinary unbound UID
+selected that lease, sent/received exact TCP 65,573/131,101 bytes with
+EOF and four UDP echoes (2,907 bytes per direction). Private Wi-Fi
+TCP/UDP before and after Stop uses the WLAN address. Both native readers
+join, both owned TUNs disappear, Linux L4 146/146 pending0 and the Android
+route is removed; adbd returns to UID 2000, Enforcing stays on.
+The no-foreground direct control also passed in this run, so focus is
+not proved the sole cause of the earlier EPERM. This is not physical
+ARM64, APK root-manager launch, or other modes/historic feature evidence.

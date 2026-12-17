@@ -51,6 +51,13 @@
       "evidence": "docs/evidence/M0/20261217-H3038-ANDROID-ROOT-AUTH-STOP-APP-EPERM.json"
     },
     {
+      "platform": "Stock Android 15 x86_64 private Wi-Fi / original Linux L4",
+      "scope": "Authorized root CLI Normal IPv4: real ordinary unbound App TCP/UDP, authenticated /32, source, private WLAN before/after and same-run no-foreground control, owned Stop. Not APK manager/physical phone or other modes.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "885c078a71269f4c0ec4044da215096f4fc3c02a",
+      "evidence": "docs/evidence/M0/20261217-H3038-ANDROID-ROOT-NORMAL4-BUSINESS-PASS.json"
+    },
+    {
       "platform": "Android ARM64 actual device",
       "scope": "Manager authorization, current M0 original auth, business routes/modes and Stop",
       "status": "NOT_RUN",
