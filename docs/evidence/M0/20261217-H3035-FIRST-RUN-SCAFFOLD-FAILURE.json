@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "role_id": "M0",
+  "task_id": "M0-DUAL-RUST-TCP",
+  "kind": "performance",
+  "source_sha": "4504949b3d98637e4d0a82bd9eb8434469201912",
+  "harness_sha": "4627097413d8f0fc09a9abe6c6b54ffe021d73f2",
+  "run_id": "50013667484",
+  "result": "FAIL",
+  "failure_stage": "Post-measurement fixture comparison of initially absent xtables-nft raw/security scaffolds",
+  "actual": "The two workloads each measured all six arms. Native nftables and disabled MASQUERADE passed all checks. The iptables-nft arms completed measurements, logged real NFQUEUE throughput and drained both product TUN and L4 owners, but the fixture expected only generic nat/filter tables to be materialized on first use, not empty raw/security base tables. Their live rule and queue readbacks remain in the original artifacts. This run is not silently promoted to a full acceptance verdict.",
+  "artifact_digests": {
+    "mixed": {
+      "id": "17095828774",
+      "sha256": "c92a597cb3bbe5b2da34fac5ba6f85da31357918603344b9b7128edf27f57d2c",
+      "job_id": "154169414662"
+    },
+    "udp-rate": {
+      "id": "17096907342",
+      "sha256": "2e3fe4460a47ad32005c49a8ff227fbd4a734579fb821c44642dd66916b7ff80",
+      "job_id": "154169414985"
+    }
+  },
+  "fixture_only_fix": "9452db8f3931e0ae853ad2c72b1918b492701844",
+  "fix_scope": "Run the same unreferenced xtables-nft capability probe in all three arms before capturing the clean baseline. Delete the probe's own chain and target immediately; exact rule and queued-socket verdict after Stop is unchanged.",
+  "rerun": "50014604097"
+}

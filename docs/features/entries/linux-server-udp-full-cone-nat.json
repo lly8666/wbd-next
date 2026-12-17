@@ -35,7 +35,8 @@
     "docs/devlog/M0/20261217-M0-H3033-FULL-CONE-DEFAULT.md",
     "docs/devlog/M0/20261217-M0-H3033-FULL-CONE-DEFAULT-ACCEPTANCE.md",
     "docs/devlog/M0/20261217-M0-H3034-FULL-CONE-IPTABLES.md",
-    "docs/devlog/M0/20261217-M0-H3034-FULL-CONE-IPTABLES-ACCEPTANCE.md"
+    "docs/devlog/M0/20261217-M0-H3034-FULL-CONE-IPTABLES-ACCEPTANCE.md",
+    "docs/devlog/M0/20261217-M0-H3035-FULL-CONE-PERFORMANCE-ACCEPTANCE.md"
   ],
   "verification": [
     {
@@ -58,6 +59,13 @@
       "status": "FUNCTIONAL_PASS",
       "source_sha": "4504949b3d98637e4d0a82bd9eb8434469201912",
       "evidence": "docs/evidence/M0/20261217-H3034-FULL-CONE-IPTABLES-QUALIFICATION.json"
+    },
+    {
+      "platform": "Linux x86_64 hosted, L4 AF_XDP COPY, same runner within each workload",
+      "scope": "Qualified paired measurement only: OFF vs nftables ON vs iptables-nft ON at mixed TCP 20 + UDP 25 Mb/s and UDP 120 Mb/s / 256 B. All required application load delivered with zero bulk loss; fallback server CPU/GiB was +45.6% and +83.6% versus nftables. Not maximum, physical, downlink bulk, or iptables-legacy qualification.",
+      "status": "PERFORMANCE_PASS",
+      "source_sha": "4504949b3d98637e4d0a82bd9eb8434469201912",
+      "evidence": "docs/evidence/M0/20261217-H3035-FULL-CONE-PERFORMANCE.json"
     }
   ],
   "limitations": [
