@@ -124,7 +124,7 @@ jobs:
           if [[ "$H3044_MODES_APK" = true ]]; then
             apk_mode=modes-native
             apk_package=org.wbdnext.rootclient.modes
-            apk_label="WBD Root Modes"
+            apk_label="WBD Root"
           fi
           WBD_ANDROID_BUILD_TOOLS="$sdk/build-tools/35.0.0" EXPECTED_SOURCE="$GITHUB_SHA" WBD_ANDROID_APK_MODE="$apk_mode" \
             WBD_ANDROID_NATIVE_ASSETS="$package_assets" bash android/root-app/ci/build-m0-root-apk.sh \

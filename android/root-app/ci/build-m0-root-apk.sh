@@ -41,9 +41,9 @@ elif [[ "$mode" == native || "$mode" == diagnostic-native || "$mode" == handoff-
             version_name=0.3043-handoff
         elif [[ "$mode" == modes-native ]]; then
             package=org.wbdnext.rootclient.modes
-            label='WBD Root Modes'
+            label='WBD Root'
             version_code=3044
-            version_name=0.3044-modes
+            version_name=0.3044
         fi
         sed "s/package=\"org.wbdnext.rootclient\"/package=\"$package\"/; s/android:label=\"WBD\"/android:label=\"$label\"/; s/android:name=\"\.RootClient/android:name=\"org.wbdnext.rootclient.RootClient/g" \
             "$manifest" >"$work/candidate-manifest.xml"
