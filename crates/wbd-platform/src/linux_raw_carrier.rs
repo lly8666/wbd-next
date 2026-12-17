@@ -7,7 +7,7 @@
 #![cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
 use std::ffi::{c_int,c_void,CString};
 use std::io;
-use std::net::Ipv4Addr;
+use std::net::{IpAddr,Ipv4Addr,Ipv6Addr};
 use std::os::fd::{FromRawFd,AsRawFd,OwnedFd};
 use std::sync::{Arc,Mutex,OnceLock,Weak,atomic::{AtomicBool,Ordering}};
 use std::os::unix::fs::MetadataExt;
@@ -20,6 +20,7 @@ use crate::linux_rx_batch::{self,RxEntry,RxStatus};
 use crate::linux_packet_preflight::{interface_index,observe_interface_mtu};
 use crate::linux_mtu_scope::{ScopedRouteBudget,BudgetError};
 use crate::ipv4_tcp::{self,Ipv4Tuple,Presentation,PacketPersona};
+use crate::ipv6_tcp::{self,Ipv6Tuple};
 use crate::rx_ipv4_tcp::{parse_data_packet_fast,parse_ack_packet,TrustedRx,RxError};
 use wbd_types::buffer_contract::FrozenRecordHandle;
 
@@ -27,6 +28,7 @@ const AF_INET:c_int=2;
 const AF_PACKET:c_int=17;
 const SOCK_DGRAM:c_int=2;
 const ETH_P_IP:u16=0x0800;
+const ETH_P_IPV6:u16=0x86dd;
 const SOCK_RAW:c_int=3;
 const SOCK_NONBLOCK:c_int=0x800;
 const SOCK_CLOEXEC:c_int=0x80000;
@@ -397,12 +399,12 @@ fn parse_ethernet_mac(s:&str)->Result<[u8;6],RawTxError>{
     if parts.next().is_some(){return Err(RawTxError::InvalidInterface)}
     Ok(out)
 }
-fn ethernet_header(ifname:&str,next_hop:&str)->Result<[u8;14],RawTxError>{
+fn ethernet_header(ifname:&str,next_hop:&str,ethertype:u16)->Result<[u8;14],RawTxError>{
     let dst=parse_ethernet_mac(next_hop)?;
     let src=parse_ethernet_mac(&std::fs::read_to_string(format!("/sys/class/net/{}/address",ifname))
         .map_err(|_|RawTxError::InvalidInterface)?)?;
     let mut eth=[0u8;14];eth[..6].copy_from_slice(&dst);eth[6..12].copy_from_slice(&src);
-    eth[12..].copy_from_slice(&ETH_P_IP.to_be_bytes());Ok(eth)
+    eth[12..].copy_from_slice(&ethertype.to_be_bytes());Ok(eth)
 }
 fn word_after<'a>(words:&[&'a str],key:&str)->Option<&'a str>{
     words.windows(2).find(|pair|pair[0]==key).map(|pair|pair[1])
@@ -410,52 +412,57 @@ fn word_after<'a>(words:&[&'a str],key:&str)->Option<&'a str>{
 // Use the kernel's actual source-specific route and its existing neighbor
 // entry, not a process-global peer, a guessed gateway or new ARP generator.
 // iproute2 is already the native Linux product's cold OS route tool.
-fn routed_ethernet_header(ifname:&str,source:Ipv4Addr,peer:Ipv4Addr)->Result<[u8;14],RawTxError>{
+fn routed_ethernet_header(ifname:&str,source:IpAddr,peer:IpAddr)->Result<[u8;14],RawTxError>{
     fn ip(args:&[&str])->Result<String,RawTxError>{
         let result=std::process::Command::new("ip").args(args).output()
             .map_err(|_|RawTxError::RouteUnavailable)?;
         if !result.status.success(){return Err(RawTxError::RouteUnavailable)}
         String::from_utf8(result.stdout).map_err(|_|RawTxError::RouteUnavailable)
     }
+    let (family,ethertype)=match (source,peer){
+        (IpAddr::V4(_),IpAddr::V4(_))=>("-4",ETH_P_IP),
+        (IpAddr::V6(_),IpAddr::V6(_))=>("-6",ETH_P_IPV6),
+        _=>return Err(RawTxError::InvalidScope),
+    };
     let src=source.to_string();let dst=peer.to_string();
-    let route=ip(&["-4","-o","route","get",&dst,"from",&src,"oif",ifname])?;
+    let route=ip(&[family,"-o","route","get",&dst,"from",&src,"oif",ifname])?;
     let fields:Vec<_>=route.split_whitespace().collect();
     if word_after(&fields,"dev")!=Some(ifname){return Err(RawTxError::RouteUnavailable)}
     let hop=word_after(&fields,"via").unwrap_or(&dst);
-    let neighbor=ip(&["-4","-o","neigh","show","to",hop,"dev",ifname])?;
+    let neighbor=ip(&[family,"-o","neigh","show","to",hop,"dev",ifname])?;
     let fields:Vec<_>=neighbor.split_whitespace().collect();
     // AF_XDP bypasses ordinary kernel IP TX neighbor discovery. Request
     // resolution from the kernel when the next hop disappears; no static
     // MAC, extra timer, or alternate DATA carrier. Netlink reports progress.
     if let Some(mac)=word_after(&fields,"lladdr").filter(|_|!fields.contains(&"FAILED")&&!fields.contains(&"INCOMPLETE")){
-        return ethernet_header(ifname,mac)
+        return ethernet_header(ifname,mac,ethertype)
     }
     if !fields.contains(&"INCOMPLETE"){
-        let _=ip(&["-4","neigh","replace",hop,"dev",ifname,"nud","none","use"]);
+        let _=ip(&[family,"neigh","replace",hop,"dev",ifname,"nud","none","use"]);
     }
     Err(RawTxError::RouteUnavailable)
 }
 struct RoutedXskBinding{
-    ifname:String,source:Ipv4Addr,events:Arc<crate::linux_route_events::RouteEvents>,
+    ifname:String,source:IpAddr,events:Arc<crate::linux_route_events::RouteEvents>,
     revision:u64,valid:bool,
 }
 struct XskEndpoint{
-    ring:XskRing,eth:[u8;14],peer:Ipv4Addr,routed:RoutedXskBinding,
+    ring:XskRing,eth:[u8;14],peer:IpAddr,routed:RoutedXskBinding,
 }
 impl XskEndpoint{
-    fn routed(ifname:&str,ifindex:u32,source:Ipv4Addr,peer:Ipv4Addr)->Result<Self,RawTxError>{
+    fn routed(ifname:&str,ifindex:u32,source:IpAddr,peer:IpAddr)->Result<Self,RawTxError>{
         let events=crate::linux_route_events::subscribe();
-        let revision=events.ethernet_revision();
+        let revision=if peer.is_ipv6(){events.ethernet_revision_ipv6()}else{events.ethernet_revision()};
         let eth=routed_ethernet_header(ifname,source,peer)?;
         let ring=shared_xsk_ring(ifindex)?;
         let (count,zerocopy)={let r=ring.lock().unwrap();(r.count,r.zerocopy)};
         eprintln!("WBD_M0_ARCH_L4 active=1 tx_only=1 actual_zerocopy={} slots={} ifindex={} peer={} routed=1",u8::from(zerocopy),count,ifindex,peer);
         Ok(Self{ring,eth,peer,routed:RoutedXskBinding{ifname:ifname.into(),source,events,revision,valid:true}})
     }
-    fn refresh(&mut self,dest:Ipv4Addr)->Result<(),RawTxError>{
+    fn refresh(&mut self,dest:IpAddr)->Result<(),RawTxError>{
         if dest!=self.peer{return Err(RawTxError::InvalidScope)}
         let route=&mut self.routed;
-        let revision=route.events.ethernet_revision();
+        let revision=if dest.is_ipv6(){route.events.ethernet_revision_ipv6()}else{route.events.ethernet_revision()};
         if revision!=route.revision{
             route.revision=revision;
             let next=routed_ethernet_header(&route.ifname,route.source,self.peer);
@@ -465,11 +472,11 @@ impl XskEndpoint{
         if !route.valid{return Err(RawTxError::RouteUnavailable)}
         Ok(())
     }
-    fn submit<H:FrozenRecordHandle>(&mut self,headers:&[[u8;80]],sizes:&[usize],records:&[H],dest:Ipv4Addr)->KernelSendReport{
+    fn submit<H:FrozenRecordHandle>(&mut self,headers:&[[u8;80]],sizes:&[usize],records:&[H],dest:IpAddr)->KernelSendReport{
         if let Err(e)=self.refresh(dest){return raw_batch_failure(0,e)}
         self.ring.lock().unwrap().submit(headers,sizes,records,&self.eth)
     }
-    fn submit_packet(&mut self,dest:Ipv4Addr,packet:&[u8])->Result<usize,RawTxError>{
+    fn submit_packet(&mut self,dest:IpAddr,packet:&[u8])->Result<usize,RawTxError>{
         self.refresh(dest)?;
         self.ring.lock().unwrap().submit_packet(&self.eth,packet)
     }
@@ -510,7 +517,7 @@ impl ScopedRawIpv4Tx {
         ->Result<Self,RawTxError>{
         Self::open_selected(ifname,expected_ifindex,generation,None)
     }
-    fn open_selected(ifname:&str,expected_ifindex:u32,generation:u32,route:Option<(Ipv4Addr,Ipv4Addr)>)
+    fn open_selected(ifname:&str,expected_ifindex:u32,generation:u32,route:Option<(IpAddr,IpAddr)>)
         ->Result<Self,RawTxError>{
         if generation==0 || ifname.is_empty() || ifname.len()>15 ||
             !ifname.bytes().all(|b|b.is_ascii_alphanumeric()||b==b'_'||b==b'-'){
@@ -542,7 +549,9 @@ impl ScopedRawIpv4Tx {
         if rc!=0{return Err(RawTxError::Kernel(errno()))}
         (Some(fd),None)
         };
-        let budget=ScopedRouteBudget::open(ifname,actual,generation,observed.kernel_mtu)
+        let budget=if route.is_some_and(|(_,peer)|peer.is_ipv6()){
+            ScopedRouteBudget::open_ipv6(ifname,actual,generation,observed.kernel_mtu)
+        }else{ScopedRouteBudget::open(ifname,actual,generation,observed.kernel_mtu)}
             .map_err(|_|RawTxError::InvalidInterface)?;
         Ok(Self{
             fd,ifindex:actual,ifname:ifname.to_owned(),generation,
@@ -553,14 +562,23 @@ impl ScopedRawIpv4Tx {
     /// Actual per-owner L4 egress; no process-level MAC/peer configuration.
     pub fn open_l4(ifname:&str,ifindex:u32,generation:u32,source:Ipv4Addr,peer:Ipv4Addr)
         ->Result<Self,RawTxError>{
-        Self::open_selected(ifname,ifindex,generation,Some((source,peer)))
+        Self::open_selected(ifname,ifindex,generation,Some((source.into(),peer.into())))
+    }
+    pub fn open_l4_ipv6(ifname:&str,ifindex:u32,generation:u32,source:Ipv6Addr,peer:Ipv6Addr)->Result<Self,RawTxError>{
+        Self::open_selected(ifname,ifindex,generation,Some((source.into(),peer.into())))
     }
     fn raw_fd(&self)->i32{self.fd.as_ref().expect("RAW probe owner").as_raw_fd()}
     pub fn uses_l4(&self)->bool{self.xsk_tx.is_some()}
     pub fn l4_route_matches(&self,source:Ipv4Addr,peer:Ipv4Addr)->bool{
         self.xsk_tx.as_ref().is_some_and(|endpoint|{
             let endpoint=endpoint.lock().unwrap();
-            endpoint.peer==peer&&endpoint.routed.source==source
+            endpoint.peer==IpAddr::V4(peer)&&endpoint.routed.source==IpAddr::V4(source)
+        })
+    }
+    pub fn l4_route_matches_ipv6(&self,source:Ipv6Addr,peer:Ipv6Addr)->bool{
+        self.xsk_tx.as_ref().is_some_and(|endpoint|{
+            let endpoint=endpoint.lock().unwrap();
+            endpoint.peer==IpAddr::V6(peer)&&endpoint.routed.source==IpAddr::V6(source)
         })
     }
     /// Cold explicit EDT candidate on the original owned RAW socket.
@@ -676,7 +694,7 @@ impl ScopedRawIpv4Tx {
             packet[16..20]!=tuple.dst_ip[..]{
             return Err(RawTxError::InvalidPacket)
         }
-        if let Some(xsk)=&self.xsk_tx{return xsk.lock().unwrap().submit_packet(dest_ip,packet)}
+        if let Some(xsk)=&self.xsk_tx{return xsk.lock().unwrap().submit_packet(dest_ip.into(),packet)}
         let dest=[tuple.dst_ip[0],tuple.dst_ip[1],tuple.dst_ip[2],tuple.dst_ip[3]];
         let addr=SockAddrIn{
             family:AF_INET as u16,port:0,
@@ -730,6 +748,26 @@ fn exact_tcp_rx_filter(tuple:Ipv4Tuple<'_>)->Result<[SockFilter;13],RawTxError>{
         load(0x06,0),              // reject unmatched packets in kernel
     ])
 }
+fn exact_tcp6_rx_filter(tuple:Ipv6Tuple<'_>)->Result<[SockFilter;24],RawTxError>{
+    ipv6_tcp::check_tuple(tuple).map_err(|_|RawTxError::InvalidPacket)?;
+    let load=|code,k|SockFilter{code,jt:0,jf:0,k};
+    let mut f=[load(0x06,0);24];
+    let mut i=0;
+    // ETH_P_IPV6 AF_PACKET delivers the complete fixed IPv6 header.
+    // Match next header, all 256 address bits and both ports before copy.
+    let mut check=|code,offset,value|{
+        f[i]=load(code,offset);i+=1;
+        f[i]=SockFilter{code:0x15,jt:0,jf:(23-i-1) as u8,k:value};i+=1;
+    };
+    check(0x30,6,6);
+    for (base,ip) in [(8,tuple.src_ip),(24,tuple.dst_ip)]{
+        for j in 0..4{check(0x20,base+4*j,u32::from_be_bytes(ip[(4*j) as usize..(4*j+4) as usize].try_into().unwrap()));}
+    }
+    check(0x28,40,u32::from(tuple.src_port));
+    check(0x28,42,u32::from(tuple.dst_port));
+    f[22]=load(0x06,u32::MAX);
+    Ok(f)
+}
 pub struct ScopedRawIpv4Rx {
     fd:OwnedFd,
     ifindex:u32,
@@ -756,6 +794,13 @@ impl ScopedRawIpv4Rx {
     pub fn open_exact_tuple(ifname:&str,expected_ifindex:u32,generation:u32,
         tuple:Ipv4Tuple<'_>)->Result<Self,RawTxError>{
         let instructions=exact_tcp_rx_filter(tuple)?;
+        Self::open_packet_tuple(ifname,expected_ifindex,generation,ETH_P_IP,&instructions)
+    }
+    pub fn open_exact_ipv6_tuple(ifname:&str,expected_ifindex:u32,generation:u32,tuple:Ipv6Tuple<'_>)->Result<Self,RawTxError>{
+        let instructions=exact_tcp6_rx_filter(tuple)?;
+        Self::open_packet_tuple(ifname,expected_ifindex,generation,ETH_P_IPV6,&instructions)
+    }
+    fn open_packet_tuple(ifname:&str,expected_ifindex:u32,generation:u32,ethertype:u16,instructions:&[SockFilter])->Result<Self,RawTxError>{
         if generation==0||ifname.is_empty()||ifname.len()>15||
             !ifname.bytes().all(|b|b.is_ascii_alphanumeric()||b==b'_'||b==b'-'){
             return Err(RawTxError::InvalidInterface)
@@ -767,7 +812,7 @@ impl ScopedRawIpv4Rx {
             .map_err(|_|RawTxError::InvalidInterface)?;
         // AF_PACKET protocol and sockaddr_ll.protocol are in network order.
         // SOCK_DGRAM strips only the link header (not IPv4/TCP or checksum).
-        let proto=ETH_P_IP.to_be();
+        let proto=ethertype.to_be();
         let descriptor=unsafe{socket(AF_PACKET,
             SOCK_DGRAM|SOCK_NONBLOCK|SOCK_CLOEXEC,c_int::from(proto))};
         if descriptor<0{return Err(RawTxError::Kernel(errno()))}
@@ -795,7 +840,8 @@ impl ScopedRawIpv4Rx {
         eprintln!("WBD_LINUX_RAW_RX_RCVBUF requested_bytes={} effective_bytes={} kernel_capped={} scope=OWNED_PACKET_RX_SOCKET_L3",
             RAW_RX_RCVBUF_REQUEST_BYTES,effective,
             effective<RAW_RX_RCVBUF_EFFECTIVE_CEILING_BYTES);
-        let budget=ScopedRouteBudget::open(ifname,actual,generation,observed.kernel_mtu)
+        let budget=if ethertype==ETH_P_IPV6{ScopedRouteBudget::open_ipv6(ifname,actual,generation,observed.kernel_mtu)}
+            else{ScopedRouteBudget::open(ifname,actual,generation,observed.kernel_mtu)}
             .map_err(|_|RawTxError::InvalidInterface)?;
         Ok(Self{fd,ifindex:actual,ifname:ifname.to_owned(),generation,
             mtu:observed.kernel_mtu as usize,budget,stopped:AtomicBool::new(false),
@@ -1397,7 +1443,7 @@ impl ScopedRawIpv4Tx {
         }
         let result=if let Some(xsk)=&self.xsk_tx{
             if txtimes.is_some(){return raw_batch_failure(0,RawTxError::UnsupportedOptions)}
-            xsk.lock().unwrap().submit(&headers,&sizes,records,dest)
+            xsk.lock().unwrap().submit(&headers,&sizes,records,dest.into())
         }else{
             linux_batch::submit_scatter_fd(self.raw_fd(),std::net::SocketAddrV4::new(dest,0),
                 &headers,&sizes,records,txtimes)
@@ -1439,7 +1485,7 @@ impl ScopedRawIpv4Tx {
         let packet=ipv4_tcp::build_presentation_ack_sack(
             tuple,seq32,ack32,43,PacketPersona::Legacy,mtu,sacks,&mut wire
         ).map_err(|_|RawTxError::PacketExceedsBudget)?;
-        if let Some(xsk)=&self.xsk_tx{return xsk.lock().unwrap().submit_packet(dest,packet)}
+        if let Some(xsk)=&self.xsk_tx{return xsk.lock().unwrap().submit_packet(dest.into(),packet)}
         let addr=SockAddrIn{family:AF_INET as u16,port:0,
             ip_be:u32::from_ne_bytes(tuple.dst_ip.try_into()
                 .map_err(|_|RawTxError::InvalidPacket)?),zero:[0;8]};
@@ -1583,4 +1629,95 @@ mod leased_multimsg_contract_tests{
         assert_eq!(RawReadyBatch::new(33).attempted,32);
         assert_eq!(RawReadyBatch::new(33).entry(32),None);
     }
+}
+
+// Native IPv6 uses the same L4 ring and exact ownership fence as IPv4.
+// No alternate socket DATA path and no packet-time address resolution.
+impl ScopedRawIpv4Tx {
+    pub fn send_kernel_multimsg_ipv6<H:FrozenRecordHandle>(&self,generation:u32,records:&[H],
+        tuple:Ipv6Tuple<'_>,presentations:&[Presentation])->KernelSendReport{
+        if generation!=self.generation{return raw_batch_failure(0,RawTxError::InvalidScope)}
+        if self.is_stopping(){return raw_batch_failure(0,RawTxError::Stopped)}
+        let limit=records.len().min(MAX_READY_RAW);
+        if presentations.len()<limit{return raw_batch_failure(0,RawTxError::InvalidPacket)}
+        let _loan=match self.borrow.try_enter_ready(){Ok(g)=>g,Err(BorrowError::Stopping)=>return raw_batch_failure(0,RawTxError::Stopped),Err(BorrowError::TooManyLoans)=>return raw_batch_failure(0,RawTxError::NoCapacity)};
+        let _lock=match self.serialize.lock(){Ok(g)=>g,Err(_)=>return raw_batch_failure(0,RawTxError::InvalidInterface)};
+        if limit==0{return KernelSendReport{outcome:TxBatchOutcome::copied_all(0),signal:KernelSendSignal::None}}
+        let dest=Ipv6Addr::from(*tuple.dst_ip);
+        if !self.l4_route_matches_ipv6(Ipv6Addr::from(*tuple.src_ip),dest){return raw_batch_failure(0,RawTxError::InvalidScope)}
+        let mtu=match self.budget.send_budget_ipv6(dest){Ok(m)=>m,Err(BudgetError::Unavailable)=>return raw_batch_failure(0,RawTxError::RouteUnavailable),Err(_)=>return raw_batch_failure(0,RawTxError::RouteStale)};
+        let mut headers=[[0u8;80];MAX_READY_RAW];let mut sizes=[0usize;MAX_READY_RAW];
+        for i in 0..limit{
+            sizes[i]=match ipv6_tcp::build_scatter_header(tuple,presentations[i],&records[i],None,mtu,&mut headers[i]){
+                Ok(n)=>n,Err(ipv6_tcp::PacketError::MtuExceeded{..})=>return raw_batch_failure(0,RawTxError::PacketExceedsBudget),Err(_)=>return raw_batch_failure(0,RawTxError::InvalidPacket),
+            };
+        }
+        let result=self.xsk_tx.as_ref().unwrap().lock().unwrap().submit(&headers,&sizes,records,dest.into());
+        if result.signal.invalidates_path(){
+            if result.signal==KernelSendSignal::RouteUnavailable{self.budget.require_same_scope_reobservation()}else{self.budget.invalidate()}
+        }
+        result
+    }
+    pub fn send_presentation_ack_sack_ipv6(&self,generation:u32,tuple:Ipv6Tuple<'_>,seq32:u32,ack32:u32,
+        sacks:&[ipv4_tcp::SackRange32])->Result<usize,RawTxError>{
+        if generation!=self.generation{return Err(RawTxError::InvalidScope)}
+        if self.is_stopping(){return Err(RawTxError::Stopped)}
+        let _loan=self.borrow.try_enter_ready().map_err(|e|match e{BorrowError::Stopping=>RawTxError::Stopped,BorrowError::TooManyLoans=>RawTxError::NoCapacity})?;
+        let _lock=self.serialize.lock().map_err(|_|RawTxError::InvalidInterface)?;
+        let dest=Ipv6Addr::from(*tuple.dst_ip);
+        if !self.l4_route_matches_ipv6(Ipv6Addr::from(*tuple.src_ip),dest){return Err(RawTxError::InvalidScope)}
+        let mtu=self.budget.send_budget_ipv6(dest).map_err(|e|match e{BudgetError::Unavailable=>RawTxError::RouteUnavailable,_=>RawTxError::RouteStale})?;
+        let mut wire=[0u8;ipv6_tcp::MAX_HEADER_LEN];
+        let packet=ipv6_tcp::build_presentation_ack_sack(tuple,seq32,ack32,PacketPersona::Legacy,mtu,sacks,&mut wire).map_err(|_|RawTxError::PacketExceedsBudget)?;
+        self.xsk_tx.as_ref().unwrap().lock().unwrap().submit_packet(dest.into(),packet)
+    }
+}
+impl ScopedRawIpv4Rx {
+    pub fn receive_kernel_multimsg_ipv6(&self,generation:u32,buffers:&mut [&mut [u8]],tuple:Ipv6Tuple<'_>,sack_negotiated:bool)->Result<RawReadyBatch,RawTxError>{
+        if generation!=self.generation{return Err(RawTxError::InvalidScope)}
+        if self.is_stopping(){return Err(RawTxError::Stopped)}
+        ipv6_tcp::check_tuple(tuple).map_err(|_|RawTxError::InvalidPacket)?;
+        let mut out=RawReadyBatch::new(buffers.len());
+        if out.attempted==0{return Ok(out)}
+        if buffers[..out.attempted].iter().any(|b|b.len()<ipv6_tcp::BASE_OVERHEAD){return Err(RawTxError::InvalidPacket)}
+        let _loan=self.borrow.try_enter_ready().map_err(|e|match e{BorrowError::Stopping=>RawTxError::Stopped,BorrowError::TooManyLoans=>RawTxError::NoCapacity})?;
+        let _lock=self.serialize.lock().map_err(|_|RawTxError::InvalidInterface)?;
+        let mtu=self.budget.receive_budget().map_err(|e|match e{BudgetError::Unavailable=>RawTxError::RouteUnavailable,_=>RawTxError::RouteStale})?;
+        let native=linux_rx_batch::receive_fd(self.fd.as_raw_fd(),buffers,&self.borrow);
+        out.observed=native.received;
+        out.status=match native.status{
+            RxStatus::Empty=>RawReadyStatus::Empty,RxStatus::Ready=>RawReadyStatus::Ready,RxStatus::AtCap=>RawReadyStatus::AtCap,
+            RxStatus::WouldBlock=>RawReadyStatus::WouldBlock,RxStatus::Interrupted=>RawReadyStatus::Interrupted,
+            RxStatus::Stopping=>return Err(RawTxError::Stopped),RxStatus::InvalidBuffers=>return Err(RawTxError::InvalidPacket),RxStatus::IoUncertain=>RawReadyStatus::IoUncertain,
+        };
+        let trusted=ipv6_tcp::TrustedRx{tuple,mtu,authenticated_options:None};
+        for i in 0..native.received{
+            out.entries[i]=match native.entry(i){
+                Some(RxEntry::Truncated{wire_len,capacity})=>RawReadyEntry::Truncated{wire_len,capacity},
+                Some(RxEntry::Complete{len})=>{
+                    let slot=&mut buffers[i];
+                    if let Ok(p)=ipv6_tcp::parse_data_packet_fast(&slot[..len],trusted){
+                        let n=p.ciphertext.len();let seq32=p.seq32;let ack32=p.presentation_ack32;
+                        slot.copy_within(len-n..len,0);RawReadyEntry::Unauthenticated{cipher_len:n,seq32,ack32}
+                    }else if len>=60&&slot[53]==0x10{
+                        match ipv6_tcp::parse_ack_packet(&slot[..len],trusted,sack_negotiated){
+                            Ok(ack) if ack.sacks().is_empty()=>RawReadyEntry::PureAck{ack32:ack.ack32},
+                            Ok(ack)=>{let mut sacks=[ipv4_tcp::SackRange32{start:0,end:0};4];let count=ack.sacks().len() as u8;sacks[..usize::from(count)].copy_from_slice(ack.sacks());RawReadyEntry::PureAckSack{ack32:ack.ack32,sacks,count}},
+                            Err(_)=>RawReadyEntry::Rejected,
+                        }
+                    }else{RawReadyEntry::Rejected}
+                },_=>RawReadyEntry::Unused,
+            };
+        }
+        Ok(out)
+    }
+}
+#[cfg(test)]
+#[test]
+fn ipv6_exact_filter_checks_each_address_word_and_both_ports(){
+    let src=Ipv6Addr::new(0x2001,0xdb8,1,2,3,4,5,6).octets();let dst=Ipv6Addr::new(0x2001,0xdb8,7,8,9,10,11,12).octets();
+    let f=exact_tcp6_rx_filter(Ipv6Tuple{src_ip:&src,dst_ip:&dst,src_port:1234,dst_port:443}).unwrap();
+    assert_eq!(f[0].k,6);assert_eq!(f[1].k,6);
+    for i in (1..22).step_by(2){assert_eq!(i+1+usize::from(f[i].jf),23);}
+    assert_eq!(f[18].k,40);assert_eq!(f[19].k,1234);assert_eq!(f[20].k,42);assert_eq!(f[21].k,443);assert_eq!(f[22].k,u32::MAX);assert_eq!(f[23].k,0);
 }

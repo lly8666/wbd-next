@@ -17,6 +17,7 @@ const SOCK_CLOEXEC:c_int=0x80000;
 const NETLINK_ROUTE:c_int=0;
 const RTMGRP_LINK:u32=1;
 const RTMGRP_IPV4_ROUTE:u32=0x40;
+const RTMGRP_IPV6_ROUTE:u32=0x400;
 const RTMGRP_NEIGH:u32=4;
 const POLLIN:i16=1;
 const EINTR:i32=4;
@@ -40,7 +41,7 @@ fn errno()->i32{io::Error::last_os_error().raw_os_error().unwrap_or(5)}
 /// No packet path syscall and no per-lane listener. Weak ownership causes the
 /// sole watcher to release its FD shortly after the last session stops.
 static WATCH:OnceLock<Mutex<Weak<RouteEvents>>>=OnceLock::new();
-pub struct RouteEvents {revision:AtomicU64,ethernet_revision:AtomicU64,healthy:AtomicBool}
+pub struct RouteEvents {revision:AtomicU64,ethernet_revision:AtomicU64,revision6:AtomicU64,ethernet_revision6:AtomicU64,healthy:AtomicBool}
 #[derive(Clone,Copy,Debug)]
 pub struct RouteEventSnapshot {pub revision:u64,pub healthy:bool}
 impl RouteEvents {
@@ -51,11 +52,15 @@ impl RouteEvents {
         }
     }
     pub fn ethernet_revision(&self)->u64{self.ethernet_revision.load(Ordering::Acquire)}
+    pub fn snapshot_ipv6(&self)->RouteEventSnapshot{RouteEventSnapshot{revision:self.revision6.load(Ordering::Acquire),healthy:self.healthy.load(Ordering::Acquire)}}
+    pub fn ethernet_revision_ipv6(&self)->u64{self.ethernet_revision6.load(Ordering::Acquire)}
+    fn neighbor_changed_ipv6(&self){self.ethernet_revision6.fetch_add(1,Ordering::AcqRel);}
+    fn changed_ipv6(&self){self.revision6.fetch_add(1,Ordering::AcqRel);self.neighbor_changed_ipv6();}
     fn neighbor_changed(&self){self.ethernet_revision.fetch_add(1,Ordering::AcqRel);}
     fn changed(&self){self.revision.fetch_add(1,Ordering::AcqRel);self.neighbor_changed();}
     fn failed(&self){
         self.healthy.store(false,Ordering::Release);
-        self.changed();
+        self.changed();self.changed_ipv6();
     }
 }
 fn open_listener()->io::Result<OwnedFd>{
@@ -63,7 +68,7 @@ fn open_listener()->io::Result<OwnedFd>{
     if fd<0{return Err(io::Error::last_os_error())}
     let owned=unsafe{OwnedFd::from_raw_fd(fd)};
     let addr=SockAddrNl{
-        family:AF_NETLINK as u16,groups:RTMGRP_LINK|RTMGRP_IPV4_ROUTE|RTMGRP_NEIGH,
+        family:AF_NETLINK as u16,groups:RTMGRP_LINK|RTMGRP_IPV4_ROUTE|RTMGRP_IPV6_ROUTE|RTMGRP_NEIGH,
         ..SockAddrNl::default()
     };
     let rc=unsafe{bind(owned.as_raw_fd(),&addr as *const _ as *const c_void,
@@ -77,7 +82,7 @@ pub fn subscribe()->Arc<RouteEvents>{
     let mut previous=mutex.lock().expect("route watcher registry poisoned");
     if let Some(existing)=previous.upgrade(){return existing}
     let new=Arc::new(RouteEvents{
-        revision:AtomicU64::new(1),ethernet_revision:AtomicU64::new(1),healthy:AtomicBool::new(false)
+        revision:AtomicU64::new(1),ethernet_revision:AtomicU64::new(1),revision6:AtomicU64::new(1),ethernet_revision6:AtomicU64::new(1),healthy:AtomicBool::new(false)
     });
     match open_listener(){
         Ok(fd)=>{
@@ -99,6 +104,8 @@ fn watch(fd:OwnedFd, weak:Weak<RouteEvents>){
     let mut last_bump:Option<Instant>=None;
     let mut pending=false;
     let mut neighbor_pending=false;
+    let mut pending6=false;
+    let mut neighbor_pending6=false;
     let mut buf=[0u8;8192]; // never heap-allocate per netlink event
     loop{
         let Some(state)=weak.upgrade() else {break};
@@ -120,7 +127,7 @@ fn watch(fd:OwnedFd, weak:Weak<RouteEvents>){
                     match errno(){
                         EINTR=>continue,
                         EAGAIN=>break,
-                        ENOBUFS=>{pending=true;break}, // lost notification => invalidate
+                        ENOBUFS=>{pending=true;pending6=true;break}, // lost notification => invalidate
                         _=>{state.failed();return}
                     }
                 }
@@ -130,17 +137,26 @@ fn watch(fd:OwnedFd, weak:Weak<RouteEvents>){
                     let mut offset=0usize;let bytes=received as usize;
                     while offset+16<=bytes{
                         let len=u32::from_ne_bytes(buf[offset..offset+4].try_into().unwrap()) as usize;
-                        if len<16||offset+len>bytes{pending=true;break}
+                        if len<16||offset+len>bytes{pending=true;pending6=true;break}
                         let kind=u16::from_ne_bytes(buf[offset+4..offset+6].try_into().unwrap());
-                        if matches!(kind,28|29){neighbor_pending=true}else{pending=true}
+                        if matches!(kind,28|29){
+                            // Preserve the original neighbor notification semantics for IPv4.
+                            neighbor_pending=true;
+                            if len<17||buf[offset+16]==10{neighbor_pending6=true}
+                        }else if matches!(kind,24|25){
+                            if len<17{pending=true;pending6=true}
+                            else if buf[offset+16]==10{pending6=true}
+                            else{pending=true}
+                        }else{pending=true;pending6=true}
                         offset+=(len+3)&!3;
                     }
                 }
             }
         }
-        if (pending||neighbor_pending) && last_bump.is_none_or(|t|t.elapsed()>=REFRESH_COALESCE){
+        if (pending||neighbor_pending||pending6||neighbor_pending6) && last_bump.is_none_or(|t|t.elapsed()>=REFRESH_COALESCE){
             if pending{state.changed()}else{state.neighbor_changed()}
-            pending=false;neighbor_pending=false;
+            if pending6{state.changed_ipv6()}else if neighbor_pending6{state.neighbor_changed_ipv6()}
+            pending=false;neighbor_pending=false;pending6=false;neighbor_pending6=false;
             last_bump=Some(Instant::now());
         }
     }

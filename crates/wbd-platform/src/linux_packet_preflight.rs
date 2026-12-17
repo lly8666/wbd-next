@@ -12,7 +12,7 @@
 use crate::r1::{BorrowError, BorrowFence, ReadyBatchGuard, StopResult};
 use std::ffi::{c_char, c_int, c_long, c_uint, CString};
 use std::io;
-use std::net::{Ipv4Addr,UdpSocket};
+use std::net::{Ipv4Addr,Ipv6Addr,SocketAddrV6,UdpSocket};
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::path::Path;
 use std::time::Instant;
@@ -261,6 +261,72 @@ pub fn observe_ipv4_route_mtu(ifname:&str,expected_ifindex:u32,
         })
     }
     Ok(RouteMtuObservation{ifindex:fresh.ifindex,
+        interface_mtu:fresh.kernel_mtu,route_mtu:route,
+        destination})
+}
+
+/// IPv6 route observation through the same interface-scoped kernel lookup.
+/// UDP connect only resolves the route; no datagram is transmitted.
+#[derive(Clone,Copy,Debug,Eq,PartialEq)]
+pub struct Ipv6RouteMtuObservation {
+    pub ifindex:u32,
+    pub interface_mtu:u32,
+    pub route_mtu:u32,
+    pub destination:Ipv6Addr,
+}
+pub fn observe_ipv6_route_mtu(ifname:&str,expected_ifindex:u32,
+    destination:Ipv6Addr,
+)->Result<Ipv6RouteMtuObservation,PreflightError>{
+    // Only a concrete unicast destination is supported; never use this
+    // command as a generic route scanner / multicast or broadcast sender.
+    if destination.is_unspecified() || destination.is_multicast()
+        || destination.to_ipv4_mapped().is_some() {
+        return Err(PreflightError::InvalidRouteDestination)
+    }
+    let initial=observe_interface_mtu(ifname,expected_ifindex)?;
+    let socket=UdpSocket::bind((Ipv6Addr::UNSPECIFIED,0))
+        .map_err(|e|PreflightError::KernelSocket{
+            errno:e.raw_os_error().unwrap_or(5)})?;
+    let name=CString::new(ifname)
+        .map_err(|_|PreflightError::InvalidInterfaceName)?;
+    // SAFETY: valid owned socket; CString is live and NUL-terminated.
+    // Restrict route lookup to requested interface before connect().
+    let rc=unsafe{setsockopt(socket.as_raw_fd(),SOL_SOCKET,SO_BINDTODEVICE,
+        name.as_ptr().cast(),u32::try_from(name.as_bytes_with_nul().len())
+            .map_err(|_|PreflightError::InvalidInterfaceName)?)};
+    if rc!=0 {
+        let e=errno();
+        return Err(if e==EPERM {PreflightError::PermissionDenied{errno:e}}
+            else{PreflightError::KernelSocket{errno:e}})
+    }
+    // UDP connect performs a kernel route lookup; NO packet is sent.
+    socket.connect(SocketAddrV6::new(destination,9,0,
+        if destination.is_unicast_link_local(){expected_ifindex}else{0}))
+        .map_err(|e|PreflightError::KernelSocket{
+            errno:e.raw_os_error().unwrap_or(5)})?;
+    let mut mtu:c_int=0;
+    let mut len:u32=std::mem::size_of::<c_int>() as u32;
+    // SAFETY: owned socket, live properly aligned c_int and length.
+    let rc=unsafe{getsockopt(socket.as_raw_fd(),41,24, // IPPROTO_IPV6, IPV6_MTU
+        
+        (&mut mtu as *mut c_int).cast(),&mut len)};
+    if rc!=0 {
+        return Err(PreflightError::KernelSocket{errno:errno()})
+    }
+    if len!=std::mem::size_of::<c_int>() as u32 || mtu<1280{
+        return Err(PreflightError::InvalidRouteMtu)
+    }
+    let route=mtu as u32;
+    let fresh=observe_interface_mtu(ifname,expected_ifindex)?;
+    if fresh!=initial {
+        return Err(PreflightError::InvalidMtu)
+    }
+    if route>fresh.kernel_mtu {
+        return Err(PreflightError::RouteExceedsInterface{
+            route,interface:fresh.kernel_mtu
+        })
+    }
+    Ok(Ipv6RouteMtuObservation{ifindex:fresh.ifindex,
         interface_mtu:fresh.kernel_mtu,route_mtu:route,
         destination})
 }

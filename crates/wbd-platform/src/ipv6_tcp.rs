@@ -33,7 +33,7 @@ fn native_unicast(ip: &[u8; 16]) -> bool {
     !ip.is_unspecified() && !ip.is_multicast() && ip.to_ipv4_mapped().is_none()
 }
 
-fn check_tuple(t: Ipv6Tuple<'_>) -> Result<(), PacketError> {
+pub(crate) fn check_tuple(t: Ipv6Tuple<'_>) -> Result<(), PacketError> {
     if !native_unicast(t.src_ip) || !native_unicast(t.dst_ip) {
         return Err(PacketError::InvalidTuple);
     }

@@ -7,10 +7,10 @@
 //! refuses further send until trusted owner rotates. The original kernel
 //! IP_HDRINCL/DF enforcement remains authoritative on an actual send.
 use crate::linux_packet_preflight::{
-    observe_interface_mtu, observe_ipv4_route_mtu, PreflightError,
+    observe_interface_mtu, observe_ipv4_route_mtu, observe_ipv6_route_mtu, PreflightError,
 };
 use crate::linux_route_events::{self,RouteEvents};
-use std::net::Ipv4Addr;
+use std::net::{IpAddr,Ipv4Addr,Ipv6Addr};
 use std::sync::{Arc,Mutex};
 use std::time::{Duration,Instant};
 
@@ -26,7 +26,7 @@ pub enum BudgetError {
 struct Snapshot{
     revision:u64,
     checked_at:Instant,
-    dest:Option<Ipv4Addr>,
+    dest:Option<IpAddr>,
     route_mtu:u32,
     permanently_invalid:bool,
     reobserve_after:Option<Instant>,
@@ -39,30 +39,37 @@ pub struct ScopedRouteBudget{
     ifindex:u32,
     initial_link_mtu:u32,
     generation:u32,
+    ipv6:bool,
     state:Mutex<Snapshot>,
 }
 impl ScopedRouteBudget{
     pub fn open(ifname:&str,ifindex:u32,generation:u32,
                 initial_link_mtu:u32)->Result<Self,BudgetError>{
-        if generation==0||ifindex==0||initial_link_mtu<68 {
+        Self::open_family(ifname,ifindex,generation,initial_link_mtu,false)
+    }
+    pub fn open_ipv6(ifname:&str,ifindex:u32,generation:u32,initial_link_mtu:u32)->Result<Self,BudgetError>{
+        Self::open_family(ifname,ifindex,generation,initial_link_mtu,true)
+    }
+    fn open_family(ifname:&str,ifindex:u32,generation:u32,initial_link_mtu:u32,ipv6:bool)->Result<Self,BudgetError>{
+        if generation==0||ifindex==0||initial_link_mtu<(if ipv6{1280}else{68}) {
             return Err(BudgetError::Unavailable)
         }
         // Subscription before the initial sample prevents an unaccounted
         // change between the first MTU read and a new watcher registration.
         let watcher=linux_route_events::subscribe();
-        let before=watcher.snapshot();
+        let before=if ipv6{watcher.snapshot_ipv6()}else{watcher.snapshot()};
         if !before.healthy{return Err(BudgetError::Unavailable)}
         let got=observe_interface_mtu(ifname,ifindex)
             .map_err(|_|BudgetError::Unavailable)?;
         if got.kernel_mtu!=initial_link_mtu {
             return Err(BudgetError::ChangedOrInvalid)
         }
-        let after=watcher.snapshot();
+        let after=if ipv6{watcher.snapshot_ipv6()}else{watcher.snapshot()};
         if !after.healthy||after.revision!=before.revision{
             return Err(BudgetError::ChangedOrInvalid)
         }
         Ok(Self{watcher,ifname:ifname.to_owned(),ifindex,
-            initial_link_mtu,generation,
+            initial_link_mtu,generation,ipv6,
             state:Mutex::new(Snapshot{revision:after.revision,
                 checked_at:Instant::now(),dest:None,
                 route_mtu:initial_link_mtu,permanently_invalid:false,reobserve_after:None})})
@@ -85,7 +92,7 @@ impl ScopedRouteBudget{
         self.state.lock().unwrap_or_else(|e|e.into_inner()).permanently_invalid
     }
     fn needs_refresh(state:Snapshot,current_rev:u64,now:Instant,
-                     dest:Option<Ipv4Addr>)->Result<bool,BudgetError>{
+                     dest:Option<IpAddr>)->Result<bool,BudgetError>{
         if state.permanently_invalid{return Err(BudgetError::ChangedOrInvalid)}
         if current_rev!=state.revision &&
             now.duration_since(state.checked_at)<COALESCE{
@@ -98,15 +105,18 @@ impl ScopedRouteBudget{
             now.duration_since(state.checked_at)>=MAX_CACHE_AGE||
             state.dest!=dest)
     }
-    fn check(&self,dest:Option<Ipv4Addr>)->Result<usize,BudgetError>{
+    fn snapshot(&self)->linux_route_events::RouteEventSnapshot{
+        if self.ipv6{self.watcher.snapshot_ipv6()}else{self.watcher.snapshot()}
+    }
+    fn check(&self,dest:Option<IpAddr>)->Result<usize,BudgetError>{
         let now=Instant::now();
-        let before=self.watcher.snapshot();
+        let before=self.snapshot();
         if !before.healthy{return Err(BudgetError::Unavailable)}
         let mut state=self.state.lock().unwrap_or_else(|e|e.into_inner());
         if !Self::needs_refresh(*state,before.revision,now,dest)?{
             // Recheck *after* acquiring the owner mutex: do not return a
             // cached budget if the watcher changed while waiting for lock.
-            let after=self.watcher.snapshot();
+            let after=self.snapshot();
             if !after.healthy || after.revision!=before.revision {
                 return Err(BudgetError::ChangedOrInvalid)
             }
@@ -116,13 +126,16 @@ impl ScopedRouteBudget{
         // failed reobservation. No per-packet probe on an unavailable path.
         if state.reobserve_after.is_some(){state.reobserve_after=Some(now+COALESCE);}
         let new_budget=if let Some(ip)=dest{
-            let observation=observe_ipv4_route_mtu(&self.ifname,self.ifindex,ip)
-                .map_err(|_:PreflightError|BudgetError::Unavailable)?;
-            if observation.interface_mtu!=self.initial_link_mtu {
+            let (interface_mtu,route_mtu)=match ip{
+                IpAddr::V4(ip) if !self.ipv6=>observe_ipv4_route_mtu(&self.ifname,self.ifindex,ip).map(|o|(o.interface_mtu,o.route_mtu)),
+                IpAddr::V6(ip) if self.ipv6=>observe_ipv6_route_mtu(&self.ifname,self.ifindex,ip).map(|o|(o.interface_mtu,o.route_mtu)),
+                _=>return Err(BudgetError::Unavailable),
+            }.map_err(|_:PreflightError|BudgetError::Unavailable)?;
+            if interface_mtu!=self.initial_link_mtu {
                 state.permanently_invalid=true;
                 return Err(BudgetError::ChangedOrInvalid)
             }
-            observation.route_mtu
+            route_mtu
         }else{
             let observation=observe_interface_mtu(&self.ifname,self.ifindex)
                 .map_err(|_:PreflightError|BudgetError::Unavailable)?;
@@ -132,7 +145,7 @@ impl ScopedRouteBudget{
             }
             observation.kernel_mtu
         };
-        let after=self.watcher.snapshot();
+        let after=self.snapshot();
         if !after.healthy||after.revision!=before.revision{
             // A change concurrent with refreshing must never stamp a stale
             // budget as current. Next send reobserves after debounce.
@@ -147,7 +160,10 @@ impl ScopedRouteBudget{
     }
     /// TX route lookup is to the configured IPv4 packet destination.
     pub fn send_budget(&self,destination:Ipv4Addr)->Result<usize,BudgetError>{
-        self.check(Some(destination))
+        self.check(Some(destination.into()))
+    }
+    pub fn send_budget_ipv6(&self,destination:Ipv6Addr)->Result<usize,BudgetError>{
+        self.check(Some(destination.into()))
     }
     /// RX bound is local link MTU, never a new route to the remote address.
     pub fn receive_budget(&self)->Result<usize,BudgetError>{
@@ -161,18 +177,18 @@ mod tests{
     fn r1_m4_pack_cache_revision_storm_ttl_route_switch_and_poison(){
         let now=Instant::now();
         let initial=Snapshot{revision:9,checked_at:now,
-            dest:Some(Ipv4Addr::LOCALHOST),route_mtu:1500,
+            dest:Some(Ipv4Addr::LOCALHOST.into()),route_mtu:1500,
             permanently_invalid:false,reobserve_after:None};
         assert_eq!(ScopedRouteBudget::needs_refresh(initial,9,now,
-            Some(Ipv4Addr::LOCALHOST)),Ok(false));
+            Some(Ipv4Addr::LOCALHOST.into())),Ok(false));
         assert_eq!(ScopedRouteBudget::needs_refresh(initial,10,now,
-            Some(Ipv4Addr::LOCALHOST)),Err(BudgetError::Deferred));
+            Some(Ipv4Addr::LOCALHOST.into())),Err(BudgetError::Deferred));
         assert_eq!(ScopedRouteBudget::needs_refresh(initial,10,
-            now+COALESCE,Some(Ipv4Addr::LOCALHOST)),Ok(true));
+            now+COALESCE,Some(Ipv4Addr::LOCALHOST.into())),Ok(true));
         assert_eq!(ScopedRouteBudget::needs_refresh(initial,9,
-            now+MAX_CACHE_AGE,Some(Ipv4Addr::LOCALHOST)),Ok(true));
+            now+MAX_CACHE_AGE,Some(Ipv4Addr::LOCALHOST.into())),Ok(true));
         assert_eq!(ScopedRouteBudget::needs_refresh(initial,9,now,
-            Some(Ipv4Addr::new(127,0,0,2))),Ok(true));
+            Some(Ipv4Addr::new(127,0,0,2).into())),Ok(true));
         assert_eq!(ScopedRouteBudget::needs_refresh(Snapshot{
             permanently_invalid:true,..initial},9,now,None),
             Err(BudgetError::ChangedOrInvalid));
@@ -182,7 +198,7 @@ mod tests{
     fn r1_m4_012_route_storm_ifindex_mtu_down_up_and_fail_closed(){
         let now=Instant::now();
         let baseline=Snapshot{revision:41,checked_at:now,
-            dest:Some(Ipv4Addr::new(127,0,0,1)),route_mtu:1500,
+            dest:Some(Ipv4Addr::new(127,0,0,1).into()),route_mtu:1500,
             permanently_invalid:false,reobserve_after:None};
         // Before debounce no cached MTU is emitted during a storm.
         for revision in 42..202{
@@ -197,7 +213,7 @@ mod tests{
         for destination in [Ipv4Addr::new(127,0,0,2),
                             Ipv4Addr::new(127,0,0,3)] {
             assert_eq!(ScopedRouteBudget::needs_refresh(baseline,41,now,
-                Some(destination)),Ok(true));
+                Some(destination.into())),Ok(true));
         }
         let invalid=Snapshot{permanently_invalid:true,..baseline};
         for r in [41,42,1000]{
@@ -217,7 +233,7 @@ mod tests{
     #[test]
     fn game_same_scope_reobservation_requires_fresh_route_never_revives_invalid(){
         let now=Instant::now();
-        let dest=Some(Ipv4Addr::LOCALHOST);
+        let dest=Some(Ipv4Addr::LOCALHOST.into());
         let s=Snapshot{revision:9,checked_at:now,dest,route_mtu:1500,
             permanently_invalid:false,reobserve_after:Some(now)};
         assert_eq!(ScopedRouteBudget::needs_refresh(s,9,now,dest),Ok(true));
