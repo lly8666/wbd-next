@@ -4,25 +4,25 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 3035,
-  "checkpoint_sha": "b08f4aa64dd3d12c43bd027c5f134566b7f5c0bd",
+  "sequence": 3036,
+  "checkpoint_sha": "54b5d4a29cd8da8833866f83a687628e8c843cf1",
   "progress": "partial",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "Full Cone backend cost measured in two matched native Linux profiles",
-  "why_now": "User requested measured nftables and iptables Full Cone on versus off on typical traffic.",
-  "done_when": "Hold product, runner within each profile and workload constant; validate original managed L4, all arm data, CPU/goodput/P99 and exact Stop for the shared MASQUERADE baseline and both enabled backends.",
-  "next_action": "Performance comparison complete; prefer the nftables kernel path. Direct nf_tables control is a separate unimplemented option if the user requests it.",
+  "current_task": "Direct nf_tables Full Cone capability and compatibility accepted",
+  "why_now": "User authorized applying the proven kernel fast path without requiring the nft executable and requested broad real kernel and distro tests.",
+  "done_when": "Prefer direct Netlink after verified real feature probe; retain real CLI/iptables fallback, default/off and owned lifetime. Verify exact same-source x64/ARM64 hosted and distinct distro/kernel environments without overclaiming.",
+  "next_action": "Scoped compatibility accepted. No deployment, hardware saturation or additional testing pending.",
   "unverified": false,
-  "last_tested_source": "4504949b3d98637e4d0a82bd9eb8434469201912",
+  "last_tested_source": "1c8412816a11a4c8cc3f17b47195f175c0bbc136",
   "evidence_refs": [
-    "docs/evidence/M0/20261217-H3035-FULL-CONE-PERFORMANCE.json",
-    "docs/evidence/M0/20261217-H3035-FIRST-RUN-SCAFFOLD-FAILURE.json",
-    "docs/evidence/M0/20261217-H3034-FULL-CONE-IPTABLES-QUALIFICATION.json"
+    "docs/evidence/M0/20261217-H3036-FULL-CONE-NETLINK-QUALIFICATION.json",
+    "docs/evidence/M0/20261217-H3036-FULL-CONE-NETLINK-LOCAL.json",
+    "docs/evidence/M0/20261217-H3035-FULL-CONE-PERFORMANCE.json"
   ],
   "context_refs": [
-    "docs/devlog/M0/20261217-M0-H3035-FULL-CONE-PERFORMANCE-ACCEPTANCE.md",
-    "docs/devlog/M0/20261217-M0-H3035-FULL-CONE-PERFORMANCE.md"
+    "docs/devlog/M0/20261217-M0-H3036-FULL-CONE-NETLINK-ACCEPTANCE.md",
+    "docs/devlog/M0/20261217-M0-H3036-FULL-CONE-NETLINK.md"
   ],
   "open_requests": [],
-  "partial_summary": "Both same-runner profiles and all 12 arms workflow 50014604097 passed, zero bulk loss, iptables-nft costs 45.6% mixed and 83.6% high-rate more server CPU/GiB than nftables. No runtime product change, physical/legacy/downlink maximum not measured."
+  "partial_summary": "Nine exact hosted groups passed in 50020723855: Ubuntu 24.04.5 Linux 7.0 on x64/ARM64 plus Ubuntu 22.04.5 Linux 6.8 x64. WSL Linux 6.6 and real KVM Ubuntu RT Linux 5.15 capability and rollback verified separately. Physical and distro-wide compatibility are not claimed."
 }
