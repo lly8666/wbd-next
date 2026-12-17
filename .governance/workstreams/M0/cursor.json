@@ -4,30 +4,27 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 3028,
-  "checkpoint_sha": "0a152353dff5aeed08889966df2d1c2a35e5b62b",
+  "sequence": 3032,
+  "checkpoint_sha": "bb7088a27454f390f964d123829c7570a757feda",
   "progress": "partial",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "Record measured client and packet QoS starvation boundaries",
-  "why_now": "H3028 audits exact c4f7990 across rank 49990393112, Linux size 49990607037 and Windows W1Q 49990814627. RAW low TCP starvation-like 24–45s gaps with observed real RTO; L4 had continuous low progress but high UDP loss; no observed large-flow starvation in measured Linux/W1Q windows. Windows fair sender pressure limit retained. Diagnostic harness and evidence only.",
-  "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。 W1Q/L4全模式统一，旧稳态架构退役。",
-  "next_action": "No product policy change. Keep RAW saturated low TCP concern separate from L4 and small-flow tests. If requested, compare a bounded serviceable prefix only after a concrete pending-tail witness; physical/weak and fully saturated WinXDP remain untested.",
+  "current_task": "Optional IPv4 UDP Full Cone NAT accepted in hosted Linux x86_64",
+  "why_now": "The requested explicit NAT mode has real managed-entry default, enabled, expiry and restart receipts after repairing fixture-only failures.",
+  "done_when": "Two authenticated IPv4 UDP leases use actual WAN NAT and preserve default, active third-source filtering, isolation, natural expiry, Stop and TCP/UDP without a fixture NAT.",
+  "next_action": "No more H3032 runs needed in the measured scope; keep native ARM64, physical/public and performance qualification separate.",
   "unverified": false,
-  "last_tested_source": "c4f7990c429b475e98ee18b0cc2570fdafa8ff4b",
+  "last_tested_source": "cdd5c9905e67afdd306d00bcc1bd9df86938f3b0",
   "evidence_refs": [
-    "docs/evidence/M0/20261217-H3028-QOS-STARVATION-FINDINGS.json",
-    "docs/evidence/M0/20261217-H3025-QOS-RANK-PROGRESS.json",
-    "docs/evidence/M0/20261217-H3026-QOS-LINUX-SIZE-PROGRESS.json",
-    "docs/evidence/M0/20261217-H3027-QOS-WINDOWS-SIZE-PROGRESS.json"
+    "docs/evidence/M0/20261217-H3032-IPV4-UDP-FULL-CONE-QUALIFICATION.json",
+    "docs/evidence/M0/20261217-H3031-IPV4-UDP-FULL-CONE-FIXTURE-PREFLIGHT.json",
+    "docs/evidence/M0/20261217-H3030-IPV4-UDP-FULL-CONE-DEFAULT-REPLAY.json",
+    "docs/evidence/M0/20261217-H3029-IPV4-UDP-FULL-CONE-FIRST-RUN.json"
   ],
   "context_refs": [
-    "docs/devlog/M0/20261217-M0-H3028-QOS-STARVATION-FINDINGS.md",
-    "docs/devlog/M0/20261217-M0-H3027-QOS-WINDOWS-SIZE-PROGRESS.md",
-    "docs/devlog/M0/20261217-M0-H3026-QOS-LINUX-SIZE-PROGRESS.md",
-    "docs/devlog/M0/20261217-M0-H3025-QOS-RANK-PROGRESS.md",
-    "docs/devlog/M0/20261217-M0-H3024-QOS-HOSTED-ACCEPTANCE.md",
-    "docs/devlog/M0/20261217-M0-H3023-QOS-WINDOWS-HOSTED-RECHECK.md"
+    "docs/devlog/M0/20261217-M0-H3032-IPV4-UDP-FULL-CONE-ACCEPTANCE.md",
+    "docs/devlog/M0/20261217-M0-H3029-IPV4-UDP-FULL-CONE.md",
+    "docs/devlog/M0/20261217-M0-H3028-QOS-STARVATION-FINDINGS.md"
   ],
   "open_requests": [],
-  "partial_summary": "H3028 audits exact c4f7990 across rank 49990393112, Linux size 49990607037 and Windows W1Q 49990814627. RAW low TCP starvation-like 24–45s gaps with observed real RTO; L4 had continuous low progress but high UDP loss; no observed large-flow starvation in measured Linux/W1Q windows. Windows fair sender pressure limit retained. Diagnostic harness and evidence only."
+  "partial_summary": "Experimental opt-in only; unchanged default. Native x86_64 hosted L4/IPv4 only, no physical, public, ARM64 or weak-network qualification. Android remains paused."
 }
