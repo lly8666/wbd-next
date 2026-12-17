@@ -4,26 +4,25 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 3034,
-  "checkpoint_sha": "ada25148b7cd9ed15712adc0fd8e359cdf3677c2",
+  "sequence": 3035,
+  "checkpoint_sha": "b08f4aa64dd3d12c43bd027c5f134566b7f5c0bd",
   "progress": "partial",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "Full Cone iptables fallback and default policy accepted on hosted Linux",
-  "why_now": "User requested compatibility when the nft command or nft fast path is unavailable; both system-selected iptables variants now have exact original managed product evidence.",
-  "done_when": "Use nftables preferentially; absent capability use only installed, verified system iptables plus NFQUEUE. Preserve default and opt-out, active-only endpoint-independent UDP, forwarding policy, lifecycle and diagnostics.",
-  "next_action": "Compatibility acceptance complete in the hosted scope; no deployment or additional tests pending. Prefer nftables for high throughput.",
+  "current_task": "Full Cone backend cost measured in two matched native Linux profiles",
+  "why_now": "User requested measured nftables and iptables Full Cone on versus off on typical traffic.",
+  "done_when": "Hold product, runner within each profile and workload constant; validate original managed L4, all arm data, CPU/goodput/P99 and exact Stop for the shared MASQUERADE baseline and both enabled backends.",
+  "next_action": "Performance comparison complete; prefer the nftables kernel path. Direct nf_tables control is a separate unimplemented option if the user requests it.",
   "unverified": false,
   "last_tested_source": "4504949b3d98637e4d0a82bd9eb8434469201912",
   "evidence_refs": [
-    "docs/evidence/M0/20261217-H3034-FULL-CONE-IPTABLES-QUALIFICATION.json",
-    "docs/evidence/M0/20261217-H3034-FULL-CONE-IPTABLES-LOCAL.json",
-    "docs/evidence/M0/20261217-H3033-FULL-CONE-DEFAULT-QUALIFICATION.json"
+    "docs/evidence/M0/20261217-H3035-FULL-CONE-PERFORMANCE.json",
+    "docs/evidence/M0/20261217-H3035-FIRST-RUN-SCAFFOLD-FAILURE.json",
+    "docs/evidence/M0/20261217-H3034-FULL-CONE-IPTABLES-QUALIFICATION.json"
   ],
   "context_refs": [
-    "docs/devlog/M0/20261217-M0-H3034-FULL-CONE-IPTABLES-ACCEPTANCE.md",
-    "docs/devlog/M0/20261217-M0-H3034-FULL-CONE-IPTABLES.md",
-    "docs/devlog/M0/20261217-M0-H3033-FULL-CONE-DEFAULT-ACCEPTANCE.md"
+    "docs/devlog/M0/20261217-M0-H3035-FULL-CONE-PERFORMANCE-ACCEPTANCE.md",
+    "docs/devlog/M0/20261217-M0-H3035-FULL-CONE-PERFORMANCE.md"
   ],
   "open_requests": [],
-  "partial_summary": "Five hosted groups PASS on run 50011399093. nft preferred; both iptables backends actual x86_64+ARM64; both x64 natural expiry/restart. Full Cone explicit off and capability error retained. Physical, public and fallback throughput unqualified."
+  "partial_summary": "Both same-runner profiles and all 12 arms workflow 50014604097 passed, zero bulk loss, iptables-nft costs 45.6% mixed and 83.6% high-rate more server CPU/GiB than nftables. No runtime product change, physical/legacy/downlink maximum not measured."
 }
