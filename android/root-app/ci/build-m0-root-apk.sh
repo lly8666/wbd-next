@@ -99,6 +99,12 @@ for body, meta, digest, addendum in (
             raise ValueError(f"conflicting APK policy asset: {name}")
         shutil.copyfile(policy / name, dest)
 PY
+        if [[ "${WBD_ANDROID_ENABLE_MANAGED_DNS:-0}" == 1 ]]; then
+            for prefix in "$work/assets"/native-*; do
+                printf '%s
+' ipv4-owned-dns-v1 > "$prefix/managed-dns-policy-v1"
+            done
+        fi
     fi
 else
     echo "invalid WBD_ANDROID_APK_MODE" >&2

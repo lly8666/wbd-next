@@ -66,6 +66,9 @@ func androidRootRecover() error {
 	if os.Geteuid() != 0 {
 		return fmt.Errorf("Android route recovery requires an already authorized root session")
 	}
+	if err := rootjournal.RecoverManagedDNS(androidOwnedIP, androidOwnedDNSFirewall, androidOwnedRouteJournal); err != nil {
+		return err
+	}
 	recovered, err := rootjournal.RecoverOwned(androidOwnedIP, androidOwnedRouteJournal, androidOwnedIPBatch)
 	if err == nil {
 		log.Printf("V4_PUBLIC_ANDROID_RESTORE_ROUTE_CLEARED role=client")
@@ -79,11 +82,12 @@ func androidRootRecover() error {
 }
 
 type androidOwnedRoute struct {
-	mu       sync.Mutex
-	identity string
-	stop     func() error
-	hasDNS   bool
-	hasCN    bool
+	mu            sync.Mutex
+	identity      string
+	stop          func() error
+	hasDNS        bool
+	hasManagedDNS bool
+	hasCN         bool
 }
 
 func (r *androidOwnedRoute) close() error {
@@ -104,6 +108,10 @@ func (r *androidOwnedRoute) closeLocked() error {
 	if r.hasDNS {
 		log.Printf("V4_PUBLIC_ANDROID_LOCAL_DNS_ROUTE_REMOVED")
 		r.hasDNS = false
+	}
+	if r.hasManagedDNS {
+		log.Printf("V4_PUBLIC_ANDROID_MANAGED_DNS_REMOVED")
+		r.hasManagedDNS = false
 	}
 	if r.hasCN {
 		log.Printf("V4_PUBLIC_ANDROID_CN_IPV4_DIRECT_REMOVED")
@@ -158,7 +166,7 @@ func activateAndroidRootRoute(c config, tun *ownedTun, index uint32) (retErr err
 		return err
 	}
 	localDNS, dnsErr := selectedAndroidLocalDNS(c, link, addrs, tun.name)
-	identity := fmt.Sprintf("%d/%d/%s/%s/%s/%v/%s", o.handle, index, c.localIP, c.peerIP, actual, localDNS, countryID)
+	identity := fmt.Sprintf("%d/%d/%s/%s/%s/%v/%s/%v", o.handle, index, c.localIP, c.peerIP, actual, localDNS, countryID, o.managedDNS)
 	route := &tun.androidRoute
 	route.mu.Lock()
 	defer route.mu.Unlock()
@@ -166,6 +174,9 @@ func activateAndroidRootRoute(c config, tun *ownedTun, index uint32) (retErr err
 		return nil
 	}
 	if err := route.closeLocked(); err != nil {
+		return err
+	}
+	if err := rootjournal.RecoverManagedDNS(androidOwnedIP, androidOwnedDNSFirewall, androidOwnedRouteJournal); err != nil {
 		return err
 	}
 	peer4, peer6 := "", ""
@@ -179,6 +190,7 @@ func activateAndroidRootRoute(c config, tun *ownedTun, index uint32) (retErr err
 	end(nil)
 	end = trace.Begin("UID_APPLY")
 	var stop func() error
+	var managedScope func(int) (rootjournal.ManagedDNSScope, error)
 	var mode string
 	var dnsScopes int
 	var dnsActive bool
@@ -195,7 +207,7 @@ func activateAndroidRootRoute(c config, tun *ownedTun, index uint32) (retErr err
 		if e != nil {
 			return e
 		}
-		stop = session.Stop
+		stop, managedScope = session.Stop, session.ManagedDNSScope
 		dnsActive = session.LocalDNSApplied()
 		mode = "all_apps"
 	case len(o.group) > 0:
@@ -206,7 +218,7 @@ func activateAndroidRootRoute(c config, tun *ownedTun, index uint32) (retErr err
 		if e != nil {
 			return e
 		}
-		stop = session.Stop
+		stop, managedScope = session.Stop, session.ManagedDNSScope
 		dnsActive = session.LocalDNSApplied()
 		mode = "group"
 		dnsScopes = len(o.group)
@@ -218,12 +230,30 @@ func activateAndroidRootRoute(c config, tun *ownedTun, index uint32) (retErr err
 		if e != nil {
 			return e
 		}
-		stop = session.Stop
+		stop, managedScope = session.Stop, session.ManagedDNSScope
 		dnsActive = session.LocalDNSApplied()
 		mode = "single"
 		dnsScopes = 1
 	}
-	route.identity, route.stop, route.hasDNS, route.hasCN = identity, stop, dnsActive, countryID != ""
+	if o.managedDNS.active() {
+		scope, e := managedScope(o.managedDNS.user)
+		if e != nil {
+			return errors.Join(e, stop())
+		}
+		stopManaged, e := startAndroidManagedDNS(c, tun, actual, scope)
+		if e != nil {
+			return errors.Join(e, stop())
+		}
+		stopUID := stop
+		stop = func() error {
+			if e := stopManaged(); e != nil {
+				return e
+			}
+			return stopUID()
+		}
+		log.Printf("V4_PUBLIC_ANDROID_MANAGED_DNS_READY family=ipv4 mode=%s", o.managedDNS.mode)
+	}
+	route.identity, route.stop, route.hasDNS, route.hasManagedDNS, route.hasCN = identity, stop, dnsActive, o.managedDNS.active(), countryID != ""
 	if route.hasCN {
 		log.Printf("V4_PUBLIC_ANDROID_CN_IPV4_DIRECT_APPLIED family=ipv4 direct_prefixes=%d kernel_readback=1", len(direct))
 	}

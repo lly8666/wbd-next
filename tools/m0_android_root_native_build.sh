@@ -60,7 +60,7 @@ for f in r0/go_overlay/internal/realityfront/*.go; do
     esac
     cp "$f" "$legacy/internal/realityfront/$name"
 done
-for subdir in internal/v4productcli internal/v4productcli/rootjournal internal/v4productcli/rstguard; do
+for subdir in internal/v4productcli internal/v4productcli/rootjournal internal/v4productcli/rstguard internal/v4productcli/dnsnative; do
     [[ -d "r0/go_overlay/$subdir" ]] || continue
     mkdir -p "$legacy/$subdir"
     for f in r0/go_overlay/"$subdir"/*.go; do

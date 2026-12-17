@@ -27,6 +27,7 @@ type androidRootOptions struct {
 	countryIPv4File                       string
 	systemLocalDNSText                    string
 	systemLocalDNS                        []netip.Addr
+	managedDNS                            androidManagedDNSOptions
 }
 
 func (a *androidRootOptions) register(flags *flag.FlagSet, role string) {
@@ -41,6 +42,7 @@ func (a *androidRootOptions) register(flags *flag.FlagSet, role string) {
 	flags.StringVar(&a.directText, "android-direct-cidrs", "", "Android: comma-separated IPv4 prefixes outside the owned app route")
 	flags.StringVar(&a.countryIPv4File, "android-cn-ipv4-file", "", "Android: opt-in packaged APNIC CN IPv4 snapshot for owned application direct routes")
 	flags.StringVar(&a.systemLocalDNSText, "android-system-local-dns", "", "Android launcher: selected Network on-link IPv4 resolver snapshot, not a DNS override")
+	a.managedDNS.register(flags)
 }
 
 func parseAndroidRootIDs(raw string, min, max, count int) ([]int, error) {
@@ -106,7 +108,7 @@ func (a *androidRootOptions) validate() error {
 	if !a.enabled() && len(a.direct) != 0 {
 		return fmt.Errorf("Android direct prefixes require an app routing scope")
 	}
-	return nil
+	return a.managedDNS.validate(a)
 }
 
 func (a androidRootOptions) enabled() bool { return a.uid != 0 || len(a.group) != 0 || a.all }

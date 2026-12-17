@@ -35,6 +35,10 @@ final class NativePayload {
     static boolean hasPackagedCNGeosite(Context ctx){
         return hasPackedPair(ctx,"wbd-cn-geosite.txt","cn-geosite-provenance.json");
     }
+    static boolean hasManagedDNS(Context ctx){
+        return hasPackagedCNGeosite(ctx)&&
+            hasPackedPair(ctx,"managed-dns-policy-v1","manifest.json");
+    }
     private static boolean hasPackedPair(Context ctx,String data,String provenance){
         for(String path:new String[]{"native-arm64/","native-amd64/"}){
             if(hasAsset(ctx,path+"manifest.json")&&hasAsset(ctx,path+data)&&hasAsset(ctx,path+provenance))return true;
