@@ -1,0 +1,88 @@
+{
+  "schema_version": 1,
+  "role_id": "M0",
+  "task_id": "M0-DUAL-RUST-TCP",
+  "kind": "functional",
+  "classification": "LOCAL_ISOLATED_PRODUCT_AND_KERNEL_SMOKE",
+  "source_sha": "1c8412816a11a4c8cc3f17b47195f175c0bbc136",
+  "wsl": {
+    "distribution": "Ubuntu 22.04.5 LTS",
+    "kernel": "6.6.87.2-microsoft-standard-WSL2",
+    "architecture": "x86_64",
+    "managed_real_server_sha256": "896594a7a391ad702c338d324b35de3f134b185674da89997cc0f75149a94cd7",
+    "source_manifest_sha256": "8351fbe005232e244417b4b4c517b44bbc25344c656c2507960d562e1a35c631",
+    "verified_reused_unchanged_rust_library_sha256": "082a8adba037e32c291c4cea50168f4d03693196c1dea53476f91271ed68d6da",
+    "final_runtime_byte_comparison_and_direct_mapping_go_tests": true,
+    "managed_start_stop": {
+      "nft-netlink": {
+        "service_nft_cli": false,
+        "direct_socket_allowed": true,
+        "receipt_sha256": "9b18f7f22958afebe3daa418457b896f11209380d007c5120b22bf9cc1b16587"
+      },
+      "nftables": {
+        "service_nft_cli": true,
+        "direct_socket_allowed": false,
+        "receipt_sha256": "5ac66e1d200f78a2f337dec5dc5936dd30483946fd38ea2b0c7f05c5b813245d"
+      },
+      "iptables-nft": {
+        "service_nft_cli": false,
+        "direct_socket_allowed": false,
+        "receipt_sha256": "497965d06448184b1a2ce9de5a29e3db78839bb23fb5bb9721742c7f78ebfecf"
+      },
+      "iptables-legacy": {
+        "service_nft_cli": false,
+        "direct_socket_allowed": false,
+        "receipt_sha256": "87e513d545a134855510c69d897a19d45255133c60c1710c5d3f97e7f322f6ac"
+      },
+      "nft-netlink-with-iptables-legacy-ambient-nat": {
+        "service_nft_cli": false,
+        "direct_socket_allowed": true,
+        "non_udp_masquerade": "actual iptables 1.8.7 legacy readback",
+        "receipt_sha256": "805b5f8c222cc3fa873965423cffa234529922af1c7c6f79bae333b62c3481f3"
+      }
+    },
+    "managed_scope": "Original managed serve with omitted Full Cone config. Distinct private mount/network namespaces, real ready/startup, backend and kernel rule readback; clean SIGTERM exit and exact owned Stop. The managed local cases are not a two-client traffic test.",
+    "direct_datagram_scope": "Independent scratch interface config with the real H3036 Full Cone functions in a private network. Empty process PATH, no nft or iptables for Full Cone. Exact 1401-byte UDP payloads to A/B reused one external port; uncontacted C delivered; one cold allocation packet, zero warm learning and zero drops. Checked actual active entry, exact owned table handle and Stop.",
+    "direct_expiration": {
+      "idle_seconds": 128,
+      "old_conntrack_seconds_at_negative": 171,
+      "old_public_port": 36674,
+      "new_public_port": 47538,
+      "old_mapping_absent_and_packet_not_delivered": true,
+      "new_mapping_relearned_and_packet_delivered": true,
+      "actual_udp_smoke_sha256": "ca6f342c0c63b620f208be5caf384f07b852c961733d59ecddcdb7f15d72ecbf",
+      "expiration_smoke_sha256": "f40cc68d6b18a6f89273c23c8980a4282f209283e33b76fe6c460122c557ec88",
+      "scratch_go_binary_sha256": "23cd4b2d1dce79edb08c464d429b41885f9f90e58ea3e573ee3117b119026e9d"
+    }
+  },
+  "kvm_older_kernel": {
+    "distribution_kernel": "Ubuntu 5.15.0-1032.35-realtime (upstream v5.15.78)",
+    "architecture": "x86_64",
+    "actual_guest_kernel_not_container": true,
+    "kernel_sha256": "a08db238fb201f2ad2596c4afaf44917bd06a9cd5d29b3cfab1f1f61decb17a6",
+    "guest_serial_sha256": "d47700ae288869a7b93612ec344a5a73cfabdf268e2f047953f62123bfc2c32f",
+    "exact_code_scratch_witness_sha256": "21f090fb7a469b251da0a5aaf39d345a124b272ac75df2f3a3eaa8656b66904c",
+    "nft_or_iptables_executables_present": false,
+    "network_adapters": false,
+    "verified": [
+      "Direct Netlink installed the matching dormant and real rule program",
+      "NFQUEUE opened and empty set dump accepted",
+      "All five mapping elements added and exact values read back",
+      "Conflicting external port returned EEXIST with no partial new keys and old mapping intact",
+      "Five element deletes and idempotent delete passed",
+      "Wrong handle rejected and actual owned Stop deleted the table"
+    ],
+    "scope": "Real older kernel capability; minimal no-NIC guest, not a routed app or distribution-wide qualification."
+  },
+  "kvm_older_kernel_real_missing_nf_tables": {
+    "distribution_kernel": "Same Ubuntu 5.15.0-1032.35-realtime kernel; separate no-NIC guest initramfs without nf_tables or nft_queue modules",
+    "nfnetlink_and_nfnetlink_queue_retained": true,
+    "actual_kernel_response": "EOPNOTSUPP on batch begin",
+    "typed_confirmed_rejection_safe_to_consider_fallback": true,
+    "nft_or_iptables_executables_present": false,
+    "external_fallback_actually_started": false,
+    "result": "Diagnosed fail-closed after both previous path checks; no owned receipt or reported startup, no possible nf_tables object.",
+    "guest_serial_sha256": "b3dfb4f9c3352858aa31cd2345ebe71b037a4c7a069cf8213b32de4e29249610",
+    "scratch_witness_sha256": "800e4edad7821894bb2a65d24c1b80dbb0d2f5b5491280a8426f314b727c99b0"
+  }
+}

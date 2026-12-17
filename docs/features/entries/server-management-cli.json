@@ -32,7 +32,8 @@
     "docs/features/entries/linux-server-udp-full-cone-nat.json",
     "docs/devlog/M0/20261217-M0-H3033-FULL-CONE-DEFAULT.md",
     "docs/devlog/M0/20261217-M0-H3033-FULL-CONE-DEFAULT-ACCEPTANCE.md",
-    "docs/devlog/M0/20261217-M0-H3034-FULL-CONE-IPTABLES-ACCEPTANCE.md"
+    "docs/devlog/M0/20261217-M0-H3034-FULL-CONE-IPTABLES-ACCEPTANCE.md",
+    "docs/devlog/M0/20261217-M0-H3036-FULL-CONE-NETLINK-ACCEPTANCE.md"
   ],
   "verification": [
     {
@@ -132,6 +133,13 @@
       "status": "FUNCTIONAL_PASS",
       "source_sha": "4504949b3d98637e4d0a82bd9eb8434469201912",
       "evidence": "docs/evidence/M0/20261217-H3034-FULL-CONE-IPTABLES-QUALIFICATION.json"
+    },
+    {
+      "platform": "Ubuntu 24.04 x86_64/ARM64 and Ubuntu 22.04 x86_64, actual hosted managed CLI",
+      "scope": "Managed Full Cone default automatically prefers the real kernel Netlink backend without an nft executable, retains JSON/CLI opt-out and diagnostic/rollback semantics; all three fallback paths on both main ISAs and clean Stop.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "1c8412816a11a4c8cc3f17b47195f175c0bbc136",
+      "evidence": "docs/evidence/M0/20261217-H3036-FULL-CONE-NETLINK-QUALIFICATION.json"
     }
   ],
   "limitations": [

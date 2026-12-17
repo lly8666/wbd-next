@@ -1,0 +1,1736 @@
+{
+  "schema_version": 1,
+  "role_id": "M0",
+  "task_id": "M0-DUAL-RUST-TCP",
+  "reservation_revision": 4,
+  "assignment_epoch": 1,
+  "kind": "functional",
+  "source_sha": "1c8412816a11a4c8cc3f17b47195f175c0bbc136",
+  "harness_sha": "1c8412816a11a4c8cc3f17b47195f175c0bbc136",
+  "run_id": "50020723855",
+  "result": "PASS",
+  "build_sha256": {
+    "x86_64/ubuntu24": {
+      "wbd-v4-client": "e67f74021c48ce03036c0d76577086301f30d65666e13ccd8173e73fa023bc1a",
+      "wbd-v4-server": "88c01d060eb8f92f5fdc4c3ad8bf3a6e0767af385ecbc0e5f9a3d3ef403d0215",
+      "libwbd_engine.so": "082a8adba037e32c291c4cea50168f4d03693196c1dea53476f91271ed68d6da"
+    },
+    "aarch64/ubuntu24": {
+      "wbd-v4-client": "8d18719c30c4cc15690faf56d70c7179c8aadb95802524806d42c755aef2f189",
+      "wbd-v4-server": "391cd959a67e48c4ec735ad1e0ebfc6d051ff999b85e25a451752bdf19ea32be",
+      "libwbd_engine.so": "0c0246b9e0c0ba4d58f7c471e567bdeec9933d1e756cf720184a2a132fb33d22"
+    },
+    "x86_64/ubuntu22": {
+      "wbd-v4-client": "e67f74021c48ce03036c0d76577086301f30d65666e13ccd8173e73fa023bc1a",
+      "wbd-v4-server": "88c01d060eb8f92f5fdc4c3ad8bf3a6e0767af385ecbc0e5f9a3d3ef403d0215",
+      "libwbd_engine.so": "082a8adba037e32c291c4cea50168f4d03693196c1dea53476f91271ed68d6da"
+    }
+  },
+  "qualification": {
+    "x86_64/iptables-legacy-fallback/ubuntu24": {
+      "job_id": "154196686002",
+      "artifact_id": "17101355571",
+      "sha256": "129c0f9bdb4e957957ec0d11181bdeea8925b466befbb84f50a1155df4a67a42",
+      "archive_crc_checked": true,
+      "runner": "Ubuntu 24.04.5 LTS",
+      "kernel": "Linux runnervmdxvd2 7.0.0-1020-azure #21~24.04.2-Ubuntu SMP PREEMPT Tue Nov 10 01:36:36 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux",
+      "native_build_job_id": "154193316631",
+      "ipv6_only_not_applicable_regression": false,
+      "arms": {
+        "missing-nfqueue": {
+          "no_ready_claim": true,
+          "explicit_optout_diagnostic": true,
+          "owned_state_restored": true,
+          "observed_probe": {
+            "rc": 2,
+            "stderr": "iptables v1.8.10 (legacy): unknown option \"--queue-num\"\nTry `iptables -h' or 'iptables --help' for more information.\n"
+          }
+        },
+        "json-disabled": {
+          "policy": {
+            "json_full_cone": false,
+            "serve_full_cone": null,
+            "json_key_present": true,
+            "expected_full_cone": false
+          },
+          "actual_endpoints": [
+            [
+              "10.248.92.2",
+              46300
+            ],
+            [
+              "10.248.92.2",
+              46300
+            ],
+            [
+              "10.248.92.2",
+              32050
+            ]
+          ],
+          "two_leases_isolated": true,
+          "received_uncontacted_third_source": false,
+          "actual_l4_leases": 2,
+          "tcp_two_way_bytes_exact_sha256_eof": [
+            65573,
+            131101
+          ],
+          "near_mtu_udp_datagrams_and_bytes_each_way": [
+            4,
+            2887
+          ],
+          "clean_owned_stop": true,
+          "kernel_scope_restored": true,
+          "service_path_has_nft": false,
+          "exact_process_socket_profile": {
+            "profile": "direct",
+            "errno_by_socket_signature": {
+              "direct_nf_tables": 93,
+              "nfqueue": 0,
+              "real_cli_netfilter": 0,
+              "route_netlink": 0,
+              "ordinary_udp": 0
+            }
+          }
+        },
+        "serve-false-over-json-true": {
+          "policy": {
+            "json_full_cone": true,
+            "serve_full_cone": false,
+            "json_key_present": true,
+            "expected_full_cone": false
+          },
+          "actual_endpoints": [
+            [
+              "10.248.92.2",
+              46300
+            ],
+            [
+              "10.248.92.2",
+              46300
+            ],
+            [
+              "10.248.92.2",
+              2026
+            ]
+          ],
+          "two_leases_isolated": true,
+          "received_uncontacted_third_source": false,
+          "actual_l4_leases": 2,
+          "tcp_two_way_bytes_exact_sha256_eof": [
+            65573,
+            131101
+          ],
+          "near_mtu_udp_datagrams_and_bytes_each_way": [
+            4,
+            2887
+          ],
+          "clean_owned_stop": true,
+          "kernel_scope_restored": true,
+          "service_path_has_nft": false,
+          "exact_process_socket_profile": {
+            "profile": "direct",
+            "errno_by_socket_signature": {
+              "direct_nf_tables": 93,
+              "nfqueue": 0,
+              "real_cli_netfilter": 0,
+              "route_netlink": 0,
+              "ordinary_udp": 0
+            }
+          }
+        },
+        "default-enabled": {
+          "policy": {
+            "json_full_cone": null,
+            "serve_full_cone": null,
+            "json_key_present": false,
+            "expected_full_cone": true
+          },
+          "actual_endpoints": [
+            [
+              "10.248.92.2",
+              55013
+            ],
+            [
+              "10.248.92.2",
+              55013
+            ],
+            [
+              "10.248.92.2",
+              51027
+            ]
+          ],
+          "two_leases_isolated": true,
+          "received_uncontacted_third_source": true,
+          "actual_l4_leases": 2,
+          "tcp_two_way_bytes_exact_sha256_eof": [
+            65573,
+            131101
+          ],
+          "near_mtu_udp_datagrams_and_bytes_each_way": [
+            4,
+            2887
+          ],
+          "clean_owned_stop": true,
+          "kernel_scope_restored": true,
+          "service_path_has_nft": false,
+          "exact_process_socket_profile": {
+            "profile": "direct",
+            "errno_by_socket_signature": {
+              "direct_nf_tables": 93,
+              "nfqueue": 0,
+              "real_cli_netfilter": 0,
+              "route_netlink": 0,
+              "ordinary_udp": 0
+            }
+          },
+          "original_forward_drop_counter_delta": 1,
+          "backend": {
+            "table": "wbd_fc_c1d565f3ce380169",
+            "backend": "iptables-legacy",
+            "tun_subnet": "10.66.0.0/24",
+            "underlay": "wan0",
+            "outside": "10.248.92.2",
+            "idle_seconds": "120",
+            "dataplane": "nfqueue_userspace",
+            "kernel_readback": "1"
+          }
+        }
+      }
+    },
+    "aarch64/iptables-legacy-fallback/ubuntu24": {
+      "job_id": "154196685951",
+      "artifact_id": "17101245341",
+      "sha256": "166fe7ae75bd42893b93128e42cfdac136c756a7910edba5b57a45e4f8bba7ad",
+      "archive_crc_checked": true,
+      "runner": "Ubuntu 24.04.5 LTS",
+      "kernel": "Linux runnervmhf5zu 7.0.0-1020-azure #21~24.04.2-Ubuntu SMP PREEMPT Tue Nov 10 01:19:17 UTC 2026 aarch64 aarch64 aarch64 GNU/Linux",
+      "native_build_job_id": "154193316550",
+      "ipv6_only_not_applicable_regression": false,
+      "arms": {
+        "missing-nfqueue": {
+          "no_ready_claim": true,
+          "explicit_optout_diagnostic": true,
+          "owned_state_restored": true,
+          "observed_probe": {
+            "rc": 2,
+            "stderr": "iptables v1.8.10 (legacy): unknown option \"--queue-num\"\nTry `iptables -h' or 'iptables --help' for more information.\n"
+          }
+        },
+        "json-disabled": {
+          "policy": {
+            "json_full_cone": false,
+            "serve_full_cone": null,
+            "json_key_present": true,
+            "expected_full_cone": false
+          },
+          "actual_endpoints": [
+            [
+              "10.248.92.2",
+              46300
+            ],
+            [
+              "10.248.92.2",
+              46300
+            ],
+            [
+              "10.248.92.2",
+              6216
+            ]
+          ],
+          "two_leases_isolated": true,
+          "received_uncontacted_third_source": false,
+          "actual_l4_leases": 2,
+          "tcp_two_way_bytes_exact_sha256_eof": [
+            65573,
+            131101
+          ],
+          "near_mtu_udp_datagrams_and_bytes_each_way": [
+            4,
+            2887
+          ],
+          "clean_owned_stop": true,
+          "kernel_scope_restored": true,
+          "service_path_has_nft": false,
+          "exact_process_socket_profile": {
+            "profile": "direct",
+            "errno_by_socket_signature": {
+              "direct_nf_tables": 93,
+              "nfqueue": 0,
+              "real_cli_netfilter": 0,
+              "route_netlink": 0,
+              "ordinary_udp": 0
+            }
+          }
+        },
+        "serve-false-over-json-true": {
+          "policy": {
+            "json_full_cone": true,
+            "serve_full_cone": false,
+            "json_key_present": true,
+            "expected_full_cone": false
+          },
+          "actual_endpoints": [
+            [
+              "10.248.92.2",
+              46300
+            ],
+            [
+              "10.248.92.2",
+              46300
+            ],
+            [
+              "10.248.92.2",
+              46478
+            ]
+          ],
+          "two_leases_isolated": true,
+          "received_uncontacted_third_source": false,
+          "actual_l4_leases": 2,
+          "tcp_two_way_bytes_exact_sha256_eof": [
+            65573,
+            131101
+          ],
+          "near_mtu_udp_datagrams_and_bytes_each_way": [
+            4,
+            2887
+          ],
+          "clean_owned_stop": true,
+          "kernel_scope_restored": true,
+          "service_path_has_nft": false,
+          "exact_process_socket_profile": {
+            "profile": "direct",
+            "errno_by_socket_signature": {
+              "direct_nf_tables": 93,
+              "nfqueue": 0,
+              "real_cli_netfilter": 0,
+              "route_netlink": 0,
+              "ordinary_udp": 0
+            }
+          }
+        },
+        "default-enabled": {
+          "policy": {
+            "json_full_cone": null,
+            "serve_full_cone": null,
+            "json_key_present": false,
+            "expected_full_cone": true
+          },
+          "actual_endpoints": [
+            [
+              "10.248.92.2",
+              49196
+            ],
+            [
+              "10.248.92.2",
+              49196
+            ],
+            [
+              "10.248.92.2",
+              53002
+            ]
+          ],
+          "two_leases_isolated": true,
+          "received_uncontacted_third_source": true,
+          "actual_l4_leases": 2,
+          "tcp_two_way_bytes_exact_sha256_eof": [
+            65573,
+            131101
+          ],
+          "near_mtu_udp_datagrams_and_bytes_each_way": [
+            4,
+            2887
+          ],
+          "clean_owned_stop": true,
+          "kernel_scope_restored": true,
+          "service_path_has_nft": false,
+          "exact_process_socket_profile": {
+            "profile": "direct",
+            "errno_by_socket_signature": {
+              "direct_nf_tables": 93,
+              "nfqueue": 0,
+              "real_cli_netfilter": 0,
+              "route_netlink": 0,
+              "ordinary_udp": 0
+            }
+          },
+          "original_forward_drop_counter_delta": 1,
+          "backend": {
+            "table": "wbd_fc_581e2c69961b8b5c",
+            "backend": "iptables-legacy",
+            "tun_subnet": "10.66.0.0/24",
+            "underlay": "wan0",
+            "outside": "10.248.92.2",
+            "idle_seconds": "120",
+            "dataplane": "nfqueue_userspace",
+            "kernel_readback": "1"
+          }
+        }
+      }
+    },
+    "aarch64/iptables-nft-fallback/ubuntu24": {
+      "job_id": "154196685821",
+      "artifact_id": "17100756701",
+      "sha256": "5c1116ad484212f6428aa826b1efb58ba4e417b99fe7cd35aa9ee2c07c687e64",
+      "archive_crc_checked": true,
+      "runner": "Ubuntu 24.04.5 LTS",
+      "kernel": "Linux runnervmhf5zu 7.0.0-1020-azure #21~24.04.2-Ubuntu SMP PREEMPT Tue Nov 10 01:19:17 UTC 2026 aarch64 aarch64 aarch64 GNU/Linux",
+      "native_build_job_id": "154193316550",
+      "ipv6_only_not_applicable_regression": false,
+      "arms": {
+        "missing-nfqueue": {
+          "no_ready_claim": true,
+          "explicit_optout_diagnostic": true,
+          "owned_state_restored": true,
+          "observed_probe": {
+            "rc": 2,
+            "stderr": "iptables v1.8.10 (nf_tables): unknown option \"--queue-num\"\nTry `iptables -h' or 'iptables --help' for more information.\n"
+          }
+        },
+        "json-disabled": {
+          "policy": {
+            "json_full_cone": false,
+            "serve_full_cone": null,
+            "json_key_present": true,
+            "expected_full_cone": false
+          },
+          "actual_endpoints": [
+            [
+              "10.248.92.2",
+              46300
+            ],
+            [
+              "10.248.92.2",
+              46300
+            ],
+            [
+              "10.248.92.2",
+              49829
+            ]
+          ],
+          "two_leases_isolated": true,
+          "received_uncontacted_third_source": false,
+          "actual_l4_leases": 2,
+          "tcp_two_way_bytes_exact_sha256_eof": [
+            65573,
+            131101
+          ],
+          "near_mtu_udp_datagrams_and_bytes_each_way": [
+            4,
+            2887
+          ],
+          "clean_owned_stop": true,
+          "kernel_scope_restored": true,
+          "service_path_has_nft": false,
+          "exact_process_socket_profile": {
+            "profile": "direct",
+            "errno_by_socket_signature": {
+              "direct_nf_tables": 93,
+              "nfqueue": 0,
+              "real_cli_netfilter": 0,
+              "route_netlink": 0,
+              "ordinary_udp": 0
+            }
+          }
+        },
+        "serve-false-over-json-true": {
+          "policy": {
+            "json_full_cone": true,
+            "serve_full_cone": false,
+            "json_key_present": true,
+            "expected_full_cone": false
+          },
+          "actual_endpoints": [
+            [
+              "10.248.92.2",
+              46300
+            ],
+            [
+              "10.248.92.2",
+              46300
+            ],
+            [
+              "10.248.92.2",
+              1391
+            ]
+          ],
+          "two_leases_isolated": true,
+          "received_uncontacted_third_source": false,
+          "actual_l4_leases": 2,
+          "tcp_two_way_bytes_exact_sha256_eof": [
+            65573,
+            131101
+          ],
+          "near_mtu_udp_datagrams_and_bytes_each_way": [
+            4,
+            2887
+          ],
+          "clean_owned_stop": true,
+          "kernel_scope_restored": true,
+          "service_path_has_nft": false,
+          "exact_process_socket_profile": {
+            "profile": "direct",
+            "errno_by_socket_signature": {
+              "direct_nf_tables": 93,
+              "nfqueue": 0,
+              "real_cli_netfilter": 0,
+              "route_netlink": 0,
+              "ordinary_udp": 0
+            }
+          }
+        },
+        "default-enabled": {
+          "policy": {
+            "json_full_cone": null,
+            "serve_full_cone": null,
+            "json_key_present": false,
+            "expected_full_cone": true
+          },
+          "actual_endpoints": [
+            [
+              "10.248.92.2",
+              45765
+            ],
+            [
+              "10.248.92.2",
+              45765
+            ],
+            [
+              "10.248.92.2",
+              51524
+            ]
+          ],
+          "two_leases_isolated": true,
+          "received_uncontacted_third_source": true,
+          "actual_l4_leases": 2,
+          "tcp_two_way_bytes_exact_sha256_eof": [
+            65573,
+            131101
+          ],
+          "near_mtu_udp_datagrams_and_bytes_each_way": [
+            4,
+            2887
+          ],
+          "clean_owned_stop": true,
+          "kernel_scope_restored": true,
+          "service_path_has_nft": false,
+          "exact_process_socket_profile": {
+            "profile": "direct",
+            "errno_by_socket_signature": {
+              "direct_nf_tables": 93,
+              "nfqueue": 0,
+              "real_cli_netfilter": 0,
+              "route_netlink": 0,
+              "ordinary_udp": 0
+            }
+          },
+          "original_forward_drop_counter_delta": 1,
+          "backend": {
+            "table": "wbd_fc_3bcfc4009d4afa3c",
+            "backend": "iptables-nft",
+            "tun_subnet": "10.66.0.0/24",
+            "underlay": "wan0",
+            "outside": "10.248.92.2",
+            "idle_seconds": "120",
+            "dataplane": "nfqueue_userspace",
+            "kernel_readback": "1"
+          }
+        }
+      }
+    },
+    "aarch64/nft-cli-fallback/ubuntu24": {
+      "job_id": "154196685917",
+      "artifact_id": "17100591803",
+      "sha256": "0232e0fb069d8d33526adc6efaf1dcf559435a1d96e7a14b93ddbd5610899e89",
+      "archive_crc_checked": true,
+      "runner": "Ubuntu 24.04.5 LTS",
+      "kernel": "Linux runnervmhf5zu 7.0.0-1020-azure #21~24.04.2-Ubuntu SMP PREEMPT Tue Nov 10 01:19:17 UTC 2026 aarch64 aarch64 aarch64 GNU/Linux",
+      "native_build_job_id": "154193316550",
+      "ipv6_only_not_applicable_regression": false,
+      "arms": {
+        "json-disabled": {
+          "policy": {
+            "json_full_cone": false,
+            "serve_full_cone": null,
+            "json_key_present": true,
+            "expected_full_cone": false
+          },
+          "actual_endpoints": [
+            [
+              "10.248.92.2",
+              46300
+            ],
+            [
+              "10.248.92.2",
+              46300
+            ],
+            [
+              "10.248.92.2",
+              30038
+            ]
+          ],
+          "two_leases_isolated": true,
+          "received_uncontacted_third_source": false,
+          "actual_l4_leases": 2,
+          "tcp_two_way_bytes_exact_sha256_eof": [
+            65573,
+            131101
+          ],
+          "near_mtu_udp_datagrams_and_bytes_each_way": [
+            4,
+            2887
+          ],
+          "clean_owned_stop": true,
+          "kernel_scope_restored": true,
+          "service_path_has_nft": true,
+          "exact_process_socket_profile": {
+            "profile": "direct",
+            "errno_by_socket_signature": {
+              "direct_nf_tables": 93,
+              "nfqueue": 0,
+              "real_cli_netfilter": 0,
+              "route_netlink": 0,
+              "ordinary_udp": 0
+            }
+          }
+        },
+        "serve-false-over-json-true": {
+          "policy": {
+            "json_full_cone": true,
+            "serve_full_cone": false,
+            "json_key_present": true,
+            "expected_full_cone": false
+          },
+          "actual_endpoints": [
+            [
+              "10.248.92.2",
+              46300
+            ],
+            [
+              "10.248.92.2",
+              46300
+            ],
+            [
+              "10.248.92.2",
+              16341
+            ]
+          ],
+          "two_leases_isolated": true,
+          "received_uncontacted_third_source": false,
+          "actual_l4_leases": 2,
+          "tcp_two_way_bytes_exact_sha256_eof": [
+            65573,
+            131101
+          ],
+          "near_mtu_udp_datagrams_and_bytes_each_way": [
+            4,
+            2887
+          ],
+          "clean_owned_stop": true,
+          "kernel_scope_restored": true,
+          "service_path_has_nft": true,
+          "exact_process_socket_profile": {
+            "profile": "direct",
+            "errno_by_socket_signature": {
+              "direct_nf_tables": 93,
+              "nfqueue": 0,
+              "real_cli_netfilter": 0,
+              "route_netlink": 0,
+              "ordinary_udp": 0
+            }
+          }
+        },
+        "default-enabled": {
+          "policy": {
+            "json_full_cone": null,
+            "serve_full_cone": null,
+            "json_key_present": false,
+            "expected_full_cone": true
+          },
+          "actual_endpoints": [
+            [
+              "10.248.92.2",
+              34534
+            ],
+            [
+              "10.248.92.2",
+              34534
+            ],
+            [
+              "10.248.92.2",
+              56012
+            ]
+          ],
+          "two_leases_isolated": true,
+          "received_uncontacted_third_source": true,
+          "actual_l4_leases": 2,
+          "tcp_two_way_bytes_exact_sha256_eof": [
+            65573,
+            131101
+          ],
+          "near_mtu_udp_datagrams_and_bytes_each_way": [
+            4,
+            2887
+          ],
+          "clean_owned_stop": true,
+          "kernel_scope_restored": true,
+          "service_path_has_nft": true,
+          "exact_process_socket_profile": {
+            "profile": "direct",
+            "errno_by_socket_signature": {
+              "direct_nf_tables": 93,
+              "nfqueue": 0,
+              "real_cli_netfilter": 0,
+              "route_netlink": 0,
+              "ordinary_udp": 0
+            }
+          },
+          "original_forward_drop_counter_delta": 1,
+          "backend": {
+            "table": "wbd_fc_8f6e9d27936e49e2",
+            "backend": "nftables",
+            "tun_subnet": "10.66.0.0/24",
+            "underlay": "wan0",
+            "outside": "10.248.92.2",
+            "idle_seconds": "120",
+            "dataplane": "kernel",
+            "kernel_readback": "1"
+          },
+          "nfqueue_first_reuse_second_lease_inbound_increments": [
+            1,
+            0,
+            1,
+            0
+          ],
+          "nfqueue_copy_range": 68
+        }
+      }
+    },
+    "aarch64/nft-netlink/ubuntu24": {
+      "job_id": "154196685882",
+      "artifact_id": "17100512722",
+      "sha256": "b5f00145b73b0aee36052733100e68fe835eee50fa8c7d7ec10b856fc29f1973",
+      "archive_crc_checked": true,
+      "runner": "Ubuntu 24.04.5 LTS",
+      "kernel": "Linux runnervm0bzw9 7.0.0-1020-azure #21~24.04.2-Ubuntu SMP PREEMPT Tue Nov 10 01:19:17 UTC 2026 aarch64 aarch64 aarch64 GNU/Linux",
+      "native_build_job_id": "154193316550",
+      "ipv6_only_not_applicable_regression": false,
+      "arms": {
+        "missing-nfqueue": {
+          "no_ready_claim": true,
+          "explicit_optout_diagnostic": true,
+          "owned_state_restored": true,
+          "observed_probe": {
+            "profile": "nfqueue",
+            "errno_by_socket_signature": {
+              "direct_nf_tables": 0,
+              "nfqueue": 93,
+              "real_cli_netfilter": 0,
+              "route_netlink": 0,
+              "ordinary_udp": 0
+            }
+          }
+        },
+        "json-disabled": {
+          "policy": {
+            "json_full_cone": false,
+            "serve_full_cone": null,
+            "json_key_present": true,
+            "expected_full_cone": false
+          },
+          "actual_endpoints": [
+            [
+              "10.248.92.2",
+              46300
+            ],
+            [
+              "10.248.92.2",
+              46300
+            ],
+            [
+              "10.248.92.2",
+              7114
+            ]
+          ],
+          "two_leases_isolated": true,
+          "received_uncontacted_third_source": false,
+          "actual_l4_leases": 2,
+          "tcp_two_way_bytes_exact_sha256_eof": [
+            65573,
+            131101
+          ],
+          "near_mtu_udp_datagrams_and_bytes_each_way": [
+            4,
+            2887
+          ],
+          "clean_owned_stop": true,
+          "kernel_scope_restored": true,
+          "service_path_has_nft": false,
+          "exact_process_socket_profile": {
+            "profile": null,
+            "errno_by_socket_signature": {
+              "direct_nf_tables": 0,
+              "nfqueue": 0,
+              "real_cli_netfilter": 0,
+              "route_netlink": 0,
+              "ordinary_udp": 0
+            }
+          }
+        },
+        "serve-false-over-json-true": {
+          "policy": {
+            "json_full_cone": true,
+            "serve_full_cone": false,
+            "json_key_present": true,
+            "expected_full_cone": false
+          },
+          "actual_endpoints": [
+            [
+              "10.248.92.2",
+              46300
+            ],
+            [
+              "10.248.92.2",
+              46300
+            ],
+            [
+              "10.248.92.2",
+              1461
+            ]
+          ],
+          "two_leases_isolated": true,
+          "received_uncontacted_third_source": false,
+          "actual_l4_leases": 2,
+          "tcp_two_way_bytes_exact_sha256_eof": [
+            65573,
+            131101
+          ],
+          "near_mtu_udp_datagrams_and_bytes_each_way": [
+            4,
+            2887
+          ],
+          "clean_owned_stop": true,
+          "kernel_scope_restored": true,
+          "service_path_has_nft": false,
+          "exact_process_socket_profile": {
+            "profile": null,
+            "errno_by_socket_signature": {
+              "direct_nf_tables": 0,
+              "nfqueue": 0,
+              "real_cli_netfilter": 0,
+              "route_netlink": 0,
+              "ordinary_udp": 0
+            }
+          }
+        },
+        "default-enabled": {
+          "policy": {
+            "json_full_cone": null,
+            "serve_full_cone": null,
+            "json_key_present": false,
+            "expected_full_cone": true
+          },
+          "actual_endpoints": [
+            [
+              "10.248.92.2",
+              36077
+            ],
+            [
+              "10.248.92.2",
+              36077
+            ],
+            [
+              "10.248.92.2",
+              38429
+            ]
+          ],
+          "two_leases_isolated": true,
+          "received_uncontacted_third_source": true,
+          "actual_l4_leases": 2,
+          "tcp_two_way_bytes_exact_sha256_eof": [
+            65573,
+            131101
+          ],
+          "near_mtu_udp_datagrams_and_bytes_each_way": [
+            4,
+            2887
+          ],
+          "clean_owned_stop": true,
+          "kernel_scope_restored": true,
+          "service_path_has_nft": false,
+          "exact_process_socket_profile": {
+            "profile": null,
+            "errno_by_socket_signature": {
+              "direct_nf_tables": 0,
+              "nfqueue": 0,
+              "real_cli_netfilter": 0,
+              "route_netlink": 0,
+              "ordinary_udp": 0
+            }
+          },
+          "original_forward_drop_counter_delta": 1,
+          "backend": {
+            "table": "wbd_fc_e9334788903d1e56",
+            "backend": "nft-netlink",
+            "tun_subnet": "10.66.0.0/24",
+            "underlay": "wan0",
+            "outside": "10.248.92.2",
+            "idle_seconds": "120",
+            "dataplane": "kernel",
+            "kernel_readback": "1"
+          },
+          "nfqueue_first_reuse_second_lease_inbound_increments": [
+            1,
+            0,
+            1,
+            0
+          ],
+          "nfqueue_copy_range": 68,
+          "natural_idle_seconds": 130.000080212,
+          "expired_mapping_rejected": true
+        },
+        "default-enabled-restart": {
+          "policy": {
+            "json_full_cone": null,
+            "serve_full_cone": null,
+            "json_key_present": false,
+            "expected_full_cone": true
+          },
+          "actual_endpoints": [
+            [
+              "10.248.92.2",
+              53693
+            ],
+            [
+              "10.248.92.2",
+              53693
+            ],
+            [
+              "10.248.92.2",
+              49976
+            ]
+          ],
+          "two_leases_isolated": true,
+          "received_uncontacted_third_source": true,
+          "actual_l4_leases": 2,
+          "tcp_two_way_bytes_exact_sha256_eof": [
+            65573,
+            131101
+          ],
+          "near_mtu_udp_datagrams_and_bytes_each_way": [
+            4,
+            2887
+          ],
+          "clean_owned_stop": true,
+          "kernel_scope_restored": true,
+          "service_path_has_nft": false,
+          "exact_process_socket_profile": {
+            "profile": null,
+            "errno_by_socket_signature": {
+              "direct_nf_tables": 0,
+              "nfqueue": 0,
+              "real_cli_netfilter": 0,
+              "route_netlink": 0,
+              "ordinary_udp": 0
+            }
+          },
+          "original_forward_drop_counter_delta": 1,
+          "backend": {
+            "table": "wbd_fc_3ba56a5c226524c6",
+            "backend": "nft-netlink",
+            "tun_subnet": "10.66.0.0/24",
+            "underlay": "wan0",
+            "outside": "10.248.92.2",
+            "idle_seconds": "120",
+            "dataplane": "kernel",
+            "kernel_readback": "1"
+          },
+          "nfqueue_first_reuse_second_lease_inbound_increments": [
+            1,
+            0,
+            1,
+            0
+          ],
+          "nfqueue_copy_range": 68,
+          "restart_rejected_old_mapping_before_remap": true
+        }
+      }
+    },
+    "x86_64/nft-cli-fallback/ubuntu24": {
+      "job_id": "154196686016",
+      "artifact_id": "17100506868",
+      "sha256": "541e6a2fead11df0fa3f102cb94f05ca1dddd215fd3584729f3430a83d9ba533",
+      "archive_crc_checked": true,
+      "runner": "Ubuntu 24.04.5 LTS",
+      "kernel": "Linux runnervmdxvd2 7.0.0-1020-azure #21~24.04.2-Ubuntu SMP PREEMPT Tue Nov 10 01:36:36 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux",
+      "native_build_job_id": "154193316631",
+      "ipv6_only_not_applicable_regression": false,
+      "arms": {
+        "json-disabled": {
+          "policy": {
+            "json_full_cone": false,
+            "serve_full_cone": null,
+            "json_key_present": true,
+            "expected_full_cone": false
+          },
+          "actual_endpoints": [
+            [
+              "10.248.92.2",
+              46300
+            ],
+            [
+              "10.248.92.2",
+              46300
+            ],
+            [
+              "10.248.92.2",
+              3862
+            ]
+          ],
+          "two_leases_isolated": true,
+          "received_uncontacted_third_source": false,
+          "actual_l4_leases": 2,
+          "tcp_two_way_bytes_exact_sha256_eof": [
+            65573,
+            131101
+          ],
+          "near_mtu_udp_datagrams_and_bytes_each_way": [
+            4,
+            2887
+          ],
+          "clean_owned_stop": true,
+          "kernel_scope_restored": true,
+          "service_path_has_nft": true,
+          "exact_process_socket_profile": {
+            "profile": "direct",
+            "errno_by_socket_signature": {
+              "direct_nf_tables": 93,
+              "nfqueue": 0,
+              "real_cli_netfilter": 0,
+              "route_netlink": 0,
+              "ordinary_udp": 0
+            }
+          }
+        },
+        "serve-false-over-json-true": {
+          "policy": {
+            "json_full_cone": true,
+            "serve_full_cone": false,
+            "json_key_present": true,
+            "expected_full_cone": false
+          },
+          "actual_endpoints": [
+            [
+              "10.248.92.2",
+              46300
+            ],
+            [
+              "10.248.92.2",
+              46300
+            ],
+            [
+              "10.248.92.2",
+              52837
+            ]
+          ],
+          "two_leases_isolated": true,
+          "received_uncontacted_third_source": false,
+          "actual_l4_leases": 2,
+          "tcp_two_way_bytes_exact_sha256_eof": [
+            65573,
+            131101
+          ],
+          "near_mtu_udp_datagrams_and_bytes_each_way": [
+            4,
+            2887
+          ],
+          "clean_owned_stop": true,
+          "kernel_scope_restored": true,
+          "service_path_has_nft": true,
+          "exact_process_socket_profile": {
+            "profile": "direct",
+            "errno_by_socket_signature": {
+              "direct_nf_tables": 93,
+              "nfqueue": 0,
+              "real_cli_netfilter": 0,
+              "route_netlink": 0,
+              "ordinary_udp": 0
+            }
+          }
+        },
+        "default-enabled": {
+          "policy": {
+            "json_full_cone": null,
+            "serve_full_cone": null,
+            "json_key_present": false,
+            "expected_full_cone": true
+          },
+          "actual_endpoints": [
+            [
+              "10.248.92.2",
+              51416
+            ],
+            [
+              "10.248.92.2",
+              51416
+            ],
+            [
+              "10.248.92.2",
+              49803
+            ]
+          ],
+          "two_leases_isolated": true,
+          "received_uncontacted_third_source": true,
+          "actual_l4_leases": 2,
+          "tcp_two_way_bytes_exact_sha256_eof": [
+            65573,
+            131101
+          ],
+          "near_mtu_udp_datagrams_and_bytes_each_way": [
+            4,
+            2887
+          ],
+          "clean_owned_stop": true,
+          "kernel_scope_restored": true,
+          "service_path_has_nft": true,
+          "exact_process_socket_profile": {
+            "profile": "direct",
+            "errno_by_socket_signature": {
+              "direct_nf_tables": 93,
+              "nfqueue": 0,
+              "real_cli_netfilter": 0,
+              "route_netlink": 0,
+              "ordinary_udp": 0
+            }
+          },
+          "original_forward_drop_counter_delta": 1,
+          "backend": {
+            "table": "wbd_fc_098d31e1549e114b",
+            "backend": "nftables",
+            "tun_subnet": "10.66.0.0/24",
+            "underlay": "wan0",
+            "outside": "10.248.92.2",
+            "idle_seconds": "120",
+            "dataplane": "kernel",
+            "kernel_readback": "1"
+          },
+          "nfqueue_first_reuse_second_lease_inbound_increments": [
+            1,
+            0,
+            1,
+            0
+          ],
+          "nfqueue_copy_range": 68
+        }
+      }
+    },
+    "x86_64/iptables-nft-fallback/ubuntu24": {
+      "job_id": "154196685945",
+      "artifact_id": "17100435890",
+      "sha256": "954ea2f08ec36fe2accba44c36328dfe606b559ca17211be3110e5e87c8b2782",
+      "archive_crc_checked": true,
+      "runner": "Ubuntu 24.04.5 LTS",
+      "kernel": "Linux runnervmdxvd2 7.0.0-1020-azure #21~24.04.2-Ubuntu SMP PREEMPT Tue Nov 10 01:36:36 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux",
+      "native_build_job_id": "154193316631",
+      "ipv6_only_not_applicable_regression": false,
+      "arms": {
+        "missing-nfqueue": {
+          "no_ready_claim": true,
+          "explicit_optout_diagnostic": true,
+          "owned_state_restored": true,
+          "observed_probe": {
+            "rc": 2,
+            "stderr": "iptables v1.8.10 (nf_tables): unknown option \"--queue-num\"\nTry `iptables -h' or 'iptables --help' for more information.\n"
+          }
+        },
+        "json-disabled": {
+          "policy": {
+            "json_full_cone": false,
+            "serve_full_cone": null,
+            "json_key_present": true,
+            "expected_full_cone": false
+          },
+          "actual_endpoints": [
+            [
+              "10.248.92.2",
+              46300
+            ],
+            [
+              "10.248.92.2",
+              46300
+            ],
+            [
+              "10.248.92.2",
+              41687
+            ]
+          ],
+          "two_leases_isolated": true,
+          "received_uncontacted_third_source": false,
+          "actual_l4_leases": 2,
+          "tcp_two_way_bytes_exact_sha256_eof": [
+            65573,
+            131101
+          ],
+          "near_mtu_udp_datagrams_and_bytes_each_way": [
+            4,
+            2887
+          ],
+          "clean_owned_stop": true,
+          "kernel_scope_restored": true,
+          "service_path_has_nft": false,
+          "exact_process_socket_profile": {
+            "profile": "direct",
+            "errno_by_socket_signature": {
+              "direct_nf_tables": 93,
+              "nfqueue": 0,
+              "real_cli_netfilter": 0,
+              "route_netlink": 0,
+              "ordinary_udp": 0
+            }
+          }
+        },
+        "serve-false-over-json-true": {
+          "policy": {
+            "json_full_cone": true,
+            "serve_full_cone": false,
+            "json_key_present": true,
+            "expected_full_cone": false
+          },
+          "actual_endpoints": [
+            [
+              "10.248.92.2",
+              46300
+            ],
+            [
+              "10.248.92.2",
+              46300
+            ],
+            [
+              "10.248.92.2",
+              62827
+            ]
+          ],
+          "two_leases_isolated": true,
+          "received_uncontacted_third_source": false,
+          "actual_l4_leases": 2,
+          "tcp_two_way_bytes_exact_sha256_eof": [
+            65573,
+            131101
+          ],
+          "near_mtu_udp_datagrams_and_bytes_each_way": [
+            4,
+            2887
+          ],
+          "clean_owned_stop": true,
+          "kernel_scope_restored": true,
+          "service_path_has_nft": false,
+          "exact_process_socket_profile": {
+            "profile": "direct",
+            "errno_by_socket_signature": {
+              "direct_nf_tables": 93,
+              "nfqueue": 0,
+              "real_cli_netfilter": 0,
+              "route_netlink": 0,
+              "ordinary_udp": 0
+            }
+          }
+        },
+        "default-enabled": {
+          "policy": {
+            "json_full_cone": null,
+            "serve_full_cone": null,
+            "json_key_present": false,
+            "expected_full_cone": true
+          },
+          "actual_endpoints": [
+            [
+              "10.248.92.2",
+              38795
+            ],
+            [
+              "10.248.92.2",
+              38795
+            ],
+            [
+              "10.248.92.2",
+              53157
+            ]
+          ],
+          "two_leases_isolated": true,
+          "received_uncontacted_third_source": true,
+          "actual_l4_leases": 2,
+          "tcp_two_way_bytes_exact_sha256_eof": [
+            65573,
+            131101
+          ],
+          "near_mtu_udp_datagrams_and_bytes_each_way": [
+            4,
+            2887
+          ],
+          "clean_owned_stop": true,
+          "kernel_scope_restored": true,
+          "service_path_has_nft": false,
+          "exact_process_socket_profile": {
+            "profile": "direct",
+            "errno_by_socket_signature": {
+              "direct_nf_tables": 93,
+              "nfqueue": 0,
+              "real_cli_netfilter": 0,
+              "route_netlink": 0,
+              "ordinary_udp": 0
+            }
+          },
+          "original_forward_drop_counter_delta": 1,
+          "backend": {
+            "table": "wbd_fc_ef013e83ce5e3259",
+            "backend": "iptables-nft",
+            "tun_subnet": "10.66.0.0/24",
+            "underlay": "wan0",
+            "outside": "10.248.92.2",
+            "idle_seconds": "120",
+            "dataplane": "nfqueue_userspace",
+            "kernel_readback": "1"
+          }
+        }
+      }
+    },
+    "x86_64/nft-netlink/ubuntu24": {
+      "job_id": "154196685862",
+      "artifact_id": "17100278373",
+      "sha256": "c9bec016590ecf984863b3f6b4b6801cc7878e644feb73d78c677508e8ad1f0d",
+      "archive_crc_checked": true,
+      "runner": "Ubuntu 24.04.5 LTS",
+      "kernel": "Linux runnervmdxvd2 7.0.0-1020-azure #21~24.04.2-Ubuntu SMP PREEMPT Tue Nov 10 01:36:36 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux",
+      "native_build_job_id": "154193316631",
+      "ipv6_only_not_applicable_regression": true,
+      "arms": {
+        "missing-nfqueue": {
+          "no_ready_claim": true,
+          "explicit_optout_diagnostic": true,
+          "owned_state_restored": true,
+          "observed_probe": {
+            "profile": "nfqueue",
+            "errno_by_socket_signature": {
+              "direct_nf_tables": 0,
+              "nfqueue": 93,
+              "real_cli_netfilter": 0,
+              "route_netlink": 0,
+              "ordinary_udp": 0
+            }
+          }
+        },
+        "json-disabled": {
+          "policy": {
+            "json_full_cone": false,
+            "serve_full_cone": null,
+            "json_key_present": true,
+            "expected_full_cone": false
+          },
+          "actual_endpoints": [
+            [
+              "10.248.92.2",
+              46300
+            ],
+            [
+              "10.248.92.2",
+              46300
+            ],
+            [
+              "10.248.92.2",
+              41311
+            ]
+          ],
+          "two_leases_isolated": true,
+          "received_uncontacted_third_source": false,
+          "actual_l4_leases": 2,
+          "tcp_two_way_bytes_exact_sha256_eof": [
+            65573,
+            131101
+          ],
+          "near_mtu_udp_datagrams_and_bytes_each_way": [
+            4,
+            2887
+          ],
+          "clean_owned_stop": true,
+          "kernel_scope_restored": true,
+          "service_path_has_nft": false,
+          "exact_process_socket_profile": {
+            "profile": null,
+            "errno_by_socket_signature": {
+              "direct_nf_tables": 0,
+              "nfqueue": 0,
+              "real_cli_netfilter": 0,
+              "route_netlink": 0,
+              "ordinary_udp": 0
+            }
+          }
+        },
+        "serve-false-over-json-true": {
+          "policy": {
+            "json_full_cone": true,
+            "serve_full_cone": false,
+            "json_key_present": true,
+            "expected_full_cone": false
+          },
+          "actual_endpoints": [
+            [
+              "10.248.92.2",
+              46300
+            ],
+            [
+              "10.248.92.2",
+              46300
+            ],
+            [
+              "10.248.92.2",
+              7905
+            ]
+          ],
+          "two_leases_isolated": true,
+          "received_uncontacted_third_source": false,
+          "actual_l4_leases": 2,
+          "tcp_two_way_bytes_exact_sha256_eof": [
+            65573,
+            131101
+          ],
+          "near_mtu_udp_datagrams_and_bytes_each_way": [
+            4,
+            2887
+          ],
+          "clean_owned_stop": true,
+          "kernel_scope_restored": true,
+          "service_path_has_nft": false,
+          "exact_process_socket_profile": {
+            "profile": null,
+            "errno_by_socket_signature": {
+              "direct_nf_tables": 0,
+              "nfqueue": 0,
+              "real_cli_netfilter": 0,
+              "route_netlink": 0,
+              "ordinary_udp": 0
+            }
+          }
+        },
+        "default-enabled": {
+          "policy": {
+            "json_full_cone": null,
+            "serve_full_cone": null,
+            "json_key_present": false,
+            "expected_full_cone": true
+          },
+          "actual_endpoints": [
+            [
+              "10.248.92.2",
+              35447
+            ],
+            [
+              "10.248.92.2",
+              35447
+            ],
+            [
+              "10.248.92.2",
+              57294
+            ]
+          ],
+          "two_leases_isolated": true,
+          "received_uncontacted_third_source": true,
+          "actual_l4_leases": 2,
+          "tcp_two_way_bytes_exact_sha256_eof": [
+            65573,
+            131101
+          ],
+          "near_mtu_udp_datagrams_and_bytes_each_way": [
+            4,
+            2887
+          ],
+          "clean_owned_stop": true,
+          "kernel_scope_restored": true,
+          "service_path_has_nft": false,
+          "exact_process_socket_profile": {
+            "profile": null,
+            "errno_by_socket_signature": {
+              "direct_nf_tables": 0,
+              "nfqueue": 0,
+              "real_cli_netfilter": 0,
+              "route_netlink": 0,
+              "ordinary_udp": 0
+            }
+          },
+          "original_forward_drop_counter_delta": 1,
+          "backend": {
+            "table": "wbd_fc_849fcd224c40483e",
+            "backend": "nft-netlink",
+            "tun_subnet": "10.66.0.0/24",
+            "underlay": "wan0",
+            "outside": "10.248.92.2",
+            "idle_seconds": "120",
+            "dataplane": "kernel",
+            "kernel_readback": "1"
+          },
+          "nfqueue_first_reuse_second_lease_inbound_increments": [
+            1,
+            0,
+            1,
+            0
+          ],
+          "nfqueue_copy_range": 68,
+          "natural_idle_seconds": 130.000085627,
+          "expired_mapping_rejected": true
+        },
+        "default-enabled-restart": {
+          "policy": {
+            "json_full_cone": null,
+            "serve_full_cone": null,
+            "json_key_present": false,
+            "expected_full_cone": true
+          },
+          "actual_endpoints": [
+            [
+              "10.248.92.2",
+              41096
+            ],
+            [
+              "10.248.92.2",
+              41096
+            ],
+            [
+              "10.248.92.2",
+              52986
+            ]
+          ],
+          "two_leases_isolated": true,
+          "received_uncontacted_third_source": true,
+          "actual_l4_leases": 2,
+          "tcp_two_way_bytes_exact_sha256_eof": [
+            65573,
+            131101
+          ],
+          "near_mtu_udp_datagrams_and_bytes_each_way": [
+            4,
+            2887
+          ],
+          "clean_owned_stop": true,
+          "kernel_scope_restored": true,
+          "service_path_has_nft": false,
+          "exact_process_socket_profile": {
+            "profile": null,
+            "errno_by_socket_signature": {
+              "direct_nf_tables": 0,
+              "nfqueue": 0,
+              "real_cli_netfilter": 0,
+              "route_netlink": 0,
+              "ordinary_udp": 0
+            }
+          },
+          "original_forward_drop_counter_delta": 1,
+          "backend": {
+            "table": "wbd_fc_539edca7150e55d6",
+            "backend": "nft-netlink",
+            "tun_subnet": "10.66.0.0/24",
+            "underlay": "wan0",
+            "outside": "10.248.92.2",
+            "idle_seconds": "120",
+            "dataplane": "kernel",
+            "kernel_readback": "1"
+          },
+          "nfqueue_first_reuse_second_lease_inbound_increments": [
+            1,
+            0,
+            1,
+            0
+          ],
+          "nfqueue_copy_range": 68,
+          "restart_rejected_old_mapping_before_remap": true
+        }
+      }
+    },
+    "x86_64/nft-netlink/ubuntu22": {
+      "job_id": "154196685850",
+      "artifact_id": "17100098604",
+      "sha256": "0a6d665787886a01a2c2d742cce176b446d55c04edaa26134cc7b17ededce848",
+      "archive_crc_checked": true,
+      "runner": "Ubuntu 22.04.5 LTS",
+      "kernel": "Linux runnervm6a5jo 6.8.0-1073-azure #82~22.04.1-Ubuntu SMP Tue Oct 27 22:13:07 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux",
+      "native_build_job_id": "154193316507",
+      "ipv6_only_not_applicable_regression": false,
+      "arms": {
+        "missing-nfqueue": {
+          "no_ready_claim": true,
+          "explicit_optout_diagnostic": true,
+          "owned_state_restored": true,
+          "observed_probe": {
+            "profile": "nfqueue",
+            "errno_by_socket_signature": {
+              "direct_nf_tables": 0,
+              "nfqueue": 93,
+              "real_cli_netfilter": 0,
+              "route_netlink": 0,
+              "ordinary_udp": 0
+            }
+          }
+        },
+        "json-disabled": {
+          "policy": {
+            "json_full_cone": false,
+            "serve_full_cone": null,
+            "json_key_present": true,
+            "expected_full_cone": false
+          },
+          "actual_endpoints": [
+            [
+              "10.248.92.2",
+              46300
+            ],
+            [
+              "10.248.92.2",
+              46300
+            ],
+            [
+              "10.248.92.2",
+              57044
+            ]
+          ],
+          "two_leases_isolated": true,
+          "received_uncontacted_third_source": false,
+          "actual_l4_leases": 2,
+          "tcp_two_way_bytes_exact_sha256_eof": [
+            65573,
+            131101
+          ],
+          "near_mtu_udp_datagrams_and_bytes_each_way": [
+            4,
+            2887
+          ],
+          "clean_owned_stop": true,
+          "kernel_scope_restored": true,
+          "service_path_has_nft": false,
+          "exact_process_socket_profile": {
+            "profile": null,
+            "errno_by_socket_signature": {
+              "direct_nf_tables": 0,
+              "nfqueue": 0,
+              "real_cli_netfilter": 0,
+              "route_netlink": 0,
+              "ordinary_udp": 0
+            }
+          }
+        },
+        "serve-false-over-json-true": {
+          "policy": {
+            "json_full_cone": true,
+            "serve_full_cone": false,
+            "json_key_present": true,
+            "expected_full_cone": false
+          },
+          "actual_endpoints": [
+            [
+              "10.248.92.2",
+              46300
+            ],
+            [
+              "10.248.92.2",
+              46300
+            ],
+            [
+              "10.248.92.2",
+              44126
+            ]
+          ],
+          "two_leases_isolated": true,
+          "received_uncontacted_third_source": false,
+          "actual_l4_leases": 2,
+          "tcp_two_way_bytes_exact_sha256_eof": [
+            65573,
+            131101
+          ],
+          "near_mtu_udp_datagrams_and_bytes_each_way": [
+            4,
+            2887
+          ],
+          "clean_owned_stop": true,
+          "kernel_scope_restored": true,
+          "service_path_has_nft": false,
+          "exact_process_socket_profile": {
+            "profile": null,
+            "errno_by_socket_signature": {
+              "direct_nf_tables": 0,
+              "nfqueue": 0,
+              "real_cli_netfilter": 0,
+              "route_netlink": 0,
+              "ordinary_udp": 0
+            }
+          }
+        },
+        "default-enabled": {
+          "policy": {
+            "json_full_cone": null,
+            "serve_full_cone": null,
+            "json_key_present": false,
+            "expected_full_cone": true
+          },
+          "actual_endpoints": [
+            [
+              "10.248.92.2",
+              47381
+            ],
+            [
+              "10.248.92.2",
+              47381
+            ],
+            [
+              "10.248.92.2",
+              47306
+            ]
+          ],
+          "two_leases_isolated": true,
+          "received_uncontacted_third_source": true,
+          "actual_l4_leases": 2,
+          "tcp_two_way_bytes_exact_sha256_eof": [
+            65573,
+            131101
+          ],
+          "near_mtu_udp_datagrams_and_bytes_each_way": [
+            4,
+            2887
+          ],
+          "clean_owned_stop": true,
+          "kernel_scope_restored": true,
+          "service_path_has_nft": false,
+          "exact_process_socket_profile": {
+            "profile": null,
+            "errno_by_socket_signature": {
+              "direct_nf_tables": 0,
+              "nfqueue": 0,
+              "real_cli_netfilter": 0,
+              "route_netlink": 0,
+              "ordinary_udp": 0
+            }
+          },
+          "original_forward_drop_counter_delta": 1,
+          "backend": {
+            "table": "wbd_fc_0649b9be72754211",
+            "backend": "nft-netlink",
+            "tun_subnet": "10.66.0.0/24",
+            "underlay": "wan0",
+            "outside": "10.248.92.2",
+            "idle_seconds": "120",
+            "dataplane": "kernel",
+            "kernel_readback": "1"
+          },
+          "nfqueue_first_reuse_second_lease_inbound_increments": [
+            1,
+            0,
+            1,
+            0
+          ],
+          "nfqueue_copy_range": 68
+        }
+      }
+    }
+  },
+  "companion_local_evidence": "docs/evidence/M0/20261217-H3036-FULL-CONE-NETLINK-LOCAL.json",
+  "bounds": [
+    "Fallbacks and no NFQUEUE were induced by a narrow process-only fault on hosted runners. Do not infer they lack the capabilities in their stock kernels.",
+    "Actual two-lease business and near-MTU TCP/UDP are shown on controlled hosted L4. Numeric kernel claims are limited to the versions recorded here and in local evidence.",
+    "No deployment, hardware or public test, no blanket distribution/performance claim."
+  ]
+}

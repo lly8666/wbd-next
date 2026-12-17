@@ -39,7 +39,8 @@
     "docs/devlog/M0/20261217-M0-H3034-FULL-CONE-IPTABLES.md",
     "docs/devlog/M0/20261217-M0-H3034-FULL-CONE-IPTABLES-ACCEPTANCE.md",
     "docs/devlog/M0/20261217-M0-H3035-FULL-CONE-PERFORMANCE-ACCEPTANCE.md",
-    "docs/devlog/M0/20261217-M0-H3036-FULL-CONE-NETLINK.md"
+    "docs/devlog/M0/20261217-M0-H3036-FULL-CONE-NETLINK.md",
+    "docs/devlog/M0/20261217-M0-H3036-FULL-CONE-NETLINK-ACCEPTANCE.md"
   ],
   "verification": [
     {
@@ -69,6 +70,13 @@
       "status": "PERFORMANCE_PASS",
       "source_sha": "4504949b3d98637e4d0a82bd9eb8434469201912",
       "evidence": "docs/evidence/M0/20261217-H3035-FULL-CONE-PERFORMANCE.json"
+    },
+    {
+      "platform": "Ubuntu 24.04.5 x86_64/ARM64 Linux 7.0, Ubuntu 22.04.5 x86_64 Linux 6.8; local WSL 6.6 and KVM 5.15 RT",
+      "scope": "Nine hosted actual managed L4 groups: nft-less direct Netlink, real CLI/nft/legacy fallback, negative capability, default/off, independent two-lease/third-source UDP and host filter preservation. Both main ISAs passed 130-second expiry/restart; x64 IPv6-only checked. Local 5.15 is kernel-only, not distribution-wide.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "1c8412816a11a4c8cc3f17b47195f175c0bbc136",
+      "evidence": "docs/evidence/M0/20261217-H3036-FULL-CONE-NETLINK-QUALIFICATION.json"
     }
   ],
   "limitations": [
