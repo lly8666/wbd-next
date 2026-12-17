@@ -39,3 +39,11 @@ retain private direct WLAN connectivity on the physical address. Every
 mode stops both native owners and the exact kernel policy returns to
 pre-session state. The real APK was installed only to read its true
 ordinary app ID on that isolated emulator, not launch its Root Manager.
+
+The separate [private explicit hostname run 50038927352](https://github.com/lly8666/wbd-next/actions/runs/50038927352)
+observed the Android WLAN address query the fixed local resolver for a
+disposable .test record and receive the exact Linux peer address.
+The CLI kept the independent configured TLS identity; original
+authenticated lease, ordinary TCP/UDP and both Stops qualified.
+This does not test the GUI's default Android resolver, broader app/system
+DNS interception, TCP53 truncation recovery or a physical device.

@@ -1,0 +1,49 @@
+{
+  "schema_version": 1,
+  "role_id": "M0",
+  "task_id": "M0-DUAL-RUST-TCP",
+  "kind": "functional",
+  "source_sha": "885c078a71269f4c0ec4044da215096f4fc3c02a",
+  "harness_sha": "4f8d427efa1bf056a6614b5705f1af4181c34b82",
+  "run_id": "50038927352",
+  "artifact_id": "17107208653",
+  "artifact_zip_sha256": "732068fe43db0e21d3e0098a50b7a0ca72ebfbc6f008dca007923509356b45c8",
+  "artifact_verified": true,
+  "result": "PASS",
+  "classification": "PASS_SCOPED_ANDROID_ROOT_CLI_EXPLICIT_PHYSICAL_DNS_BOOTSTRAP",
+  "observed": {
+    "dns": {
+      "scope": "owned WLAN/TAP; original Go explicit bootstrap only",
+      "name": "wbd-8849184ccded.m0.test",
+      "resolver_ipv4": "10.248.79.2",
+      "guest_query_ipv4": "10.248.79.3",
+      "answer_ipv4": "10.248.79.2",
+      "a_requests_observed": 1,
+      "a_responses_observed": 1,
+      "android_network_handle": 437197393933,
+      "gui_platform_default_dns": "NOT_RUN"
+    },
+    "original_TLS_and_lease": true,
+    "tcp_bytes": [
+      65573,
+      131101
+    ],
+    "udp_datagrams": 4,
+    "owned_stop": {
+      "android": {
+        "generations": [
+          "1"
+        ],
+        "joined_reader": true
+      },
+      "linux": {
+        "generations": [
+          "1"
+        ],
+        "joined_reader": true
+      },
+      "owned_tuns_removed": true
+    }
+  },
+  "scope_limit": "This is outbound peer hostname bootstrap via explicit Android CLI resolver, not GUI Android default resolver, intercepted app/system DNS, or physical Android."
+}
