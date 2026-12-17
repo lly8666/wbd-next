@@ -62,7 +62,7 @@ pub enum PacketError {
 /// EOL/padding, and negotiated timestamp option (kind=8, size=10) are accepted;
 /// SYN-only options, SACK/ACK-control options, malformed lengths and duplicate
 /// timestamps fail closed.
-fn check_options(opts: &[u8]) -> Result<(), PacketError> {
+pub(crate) fn check_options(opts: &[u8]) -> Result<(), PacketError> {
     if opts.len() > MAX_TCP_OPTIONS || opts.len() % 4 != 0 {
         return Err(PacketError::UnsupportedOptions);
     }
@@ -121,7 +121,7 @@ fn check_tuple(tuple: Ipv4Tuple<'_>) -> Result<(), PacketError> {
     Ok(())
 }
 
-fn sum_words(bytes: &[u8]) -> u64 {
+pub(crate) fn sum_words(bytes: &[u8]) -> u64 {
     let mut sum = 0u64;
     let mut chunks = bytes.chunks_exact(2);
     for word in &mut chunks {
@@ -132,7 +132,7 @@ fn sum_words(bytes: &[u8]) -> u64 {
     }
     sum
 }
-fn finish_checksum(mut sum: u64) -> u16 {
+pub(crate) fn finish_checksum(mut sum: u64) -> u16 {
     while sum >> 16 != 0 { sum = (sum & 0xffff) + (sum >> 16); }
     !(sum as u16)
 }

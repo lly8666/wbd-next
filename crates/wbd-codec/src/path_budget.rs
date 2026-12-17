@@ -9,6 +9,8 @@ use crate::record_frame::{FIXED_WIRE_OVERHEAD, MAX_WIRE_LEN};
 pub const MIN_CONNECTION_MTU: usize = 576;
 pub const MAX_CONNECTION_MTU: usize = 9000;
 pub const DEFAULT_IPV4_PEER_MSS: usize = 536;
+pub const DEFAULT_IPV6_PEER_MSS: usize = 1220;
+pub const MIN_IPV6_CONNECTION_MTU: usize = 1280;
 pub const GAME_OVERHEAD: usize = 16;
 /// Game FEC2 typed source/repair selector, OUTSIDE the FEC2 14-byte reservation.
 pub const GAME_FEC_TYPE_OVERHEAD: usize = 1;
@@ -102,8 +104,17 @@ impl FrameBudget {
             .ok_or(BudgetError::ConnectionMtu)
     }
     pub fn derive(i: FrameBudgetInput) -> Result<Self, BudgetError> {
-        if !(MIN_CONNECTION_MTU..=MAX_CONNECTION_MTU).contains(&i.connection_mtu) ||
-            (i.local_packet_mtu != 0 && i.local_packet_mtu < MIN_CONNECTION_MTU) {
+        Self::derive_family(i, 20, DEFAULT_IPV4_PEER_MSS, MIN_CONNECTION_MTU)
+    }
+    /// IPv6 outer transport only; IPv4 inner and record/FEC budgets unchanged.
+    /// The existing field is the complete IP header size, exactly 40 here.
+    pub fn derive_ipv6(i: FrameBudgetInput) -> Result<Self, BudgetError> {
+        if i.ipv4_header_len != 40 { return Err(BudgetError::InvalidHeader); }
+        Self::derive_family(i, 40, DEFAULT_IPV6_PEER_MSS, MIN_IPV6_CONNECTION_MTU)
+    }
+    fn derive_family(i: FrameBudgetInput, ip_base: usize, default_mss: usize, min_outer: usize) -> Result<Self, BudgetError> {
+        if !(min_outer..=MAX_CONNECTION_MTU).contains(&i.connection_mtu) ||
+            (i.local_packet_mtu != 0 && i.local_packet_mtu < min_outer) {
             return Err(BudgetError::ConnectionMtu);
         }
         if !valid_header(i.ipv4_header_len) || !valid_header(i.tcp_header_len) {
@@ -119,14 +130,14 @@ impl FrameBudget {
         if effective <= header_len { return Err(BudgetError::ConnectionMtu); }
         let packet_payload = effective-header_len;
         let (mss, advertised) = match i.peer_mss {
-            None => (DEFAULT_IPV4_PEER_MSS,false),
+            None => (default_mss,false),
             Some(0) => return Err(BudgetError::InvalidMss),
             Some(n) => (usize::from(n),true),
         };
         // RFC 6691: peer SYN MSS is measured with *minimum* headers. Only
         // actual DATA options reduce its usable payload, not a SYN-only
         // option or an already option-adjusted capacity masquerading as MSS.
-        let options = (i.ipv4_header_len - 20) + (i.tcp_header_len - 20);
+        let options = (i.ipv4_header_len - ip_base) + (i.tcp_header_len - 20);
         let adjusted_mss = mss.checked_sub(options).ok_or(BudgetError::InvalidMss)?;
         let carrier_payload = packet_payload.min(adjusted_mss);
         if carrier_payload < FIXED_WIRE_OVERHEAD { return Err(BudgetError::ConnectionMtu); }
@@ -175,3 +186,32 @@ impl FrameBudget {
     }
 }
 
+
+#[cfg(test)]
+mod ipv6_tests {
+    use super::*;
+    #[test]
+    fn ipv6_outer_budget_has_one_real_extra_20_bytes_and_default_mss() {
+        for (fec,game,inner) in [
+            (FecReservation::FixedOff,false,1369),
+            (FecReservation::V3Fec2Adaptive,false,1355),
+            (FecReservation::FixedOff,true,1353),
+            (FecReservation::V3Fec2Adaptive,true,1338),
+        ] {
+            let mut i=FrameBudgetInput{connection_mtu:1460,local_packet_mtu:1500,
+                ipv4_header_len:40,tcp_header_len:20,peer_mss:Some(1400),
+                record_wire_limit:MAX_WIRE_LEN,fec,game};
+            let b=FrameBudget::derive_ipv6(i).unwrap();
+            assert_eq!((b.record_wire_mtu,b.single_business_payload_mtu),(1400,inner));
+            assert_eq!(b.outer_packet_len_for_record(1400),Some(1460));
+            i.tcp_header_len=32;
+            assert_eq!(FrameBudget::derive_ipv6(i).unwrap().record_wire_mtu,1388);
+            i.tcp_header_len=20;i.peer_mss=None;
+            assert_eq!(FrameBudget::derive_ipv6(i).unwrap().record_wire_mtu,1220);
+            i.local_packet_mtu=1279;
+            assert_eq!(FrameBudget::derive_ipv6(i),Err(BudgetError::ConnectionMtu));
+            i.local_packet_mtu=1280;i.peer_mss=Some(1400);
+            assert_eq!(FrameBudget::derive_ipv6(i).unwrap().record_wire_mtu,1220);
+        }
+    }
+}

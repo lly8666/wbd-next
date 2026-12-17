@@ -106,7 +106,7 @@ fn plausible_unicast(ip: &[u8]) -> bool {
     ip.len() == 4 && ip != [0, 0, 0, 0] && ip != [255, 255, 255, 255]
         && ip[0] != 0 && ip[0] < 224
 }
-fn valid_options(opts: &[u8]) -> bool {
+pub(crate) fn valid_options(opts: &[u8]) -> bool {
     if opts.len() > 40 || opts.len() % 4 != 0 { return false; }
     let mut i = 0;
     let mut timestamp = false;
@@ -123,19 +123,19 @@ fn valid_options(opts: &[u8]) -> bool {
     }
     true
 }
-fn be16(b: &[u8]) -> u16 { u16::from_be_bytes([b[0], b[1]]) }
-fn be32(b: &[u8]) -> u32 { u32::from_be_bytes([b[0], b[1], b[2], b[3]]) }
+pub(crate) fn be16(b: &[u8]) -> u16 { u16::from_be_bytes([b[0], b[1]]) }
+pub(crate) fn be32(b: &[u8]) -> u32 { u32::from_be_bytes([b[0], b[1], b[2], b[3]]) }
 
 /// Independent receive-side Internet checksum implementation: byte-wise
 /// carry-folding, rather than reusing the outbound word-chunk checksum.
 /// A complete checksum-covered byte slice must fold to 0.
-fn add_bytes(mut acc: u64, data: &[u8]) -> u64 {
+pub(crate) fn add_bytes(mut acc: u64, data: &[u8]) -> u64 {
     for (index, &byte) in data.iter().enumerate() {
         acc += u64::from(byte) << if index & 1 == 0 { 8 } else { 0 };
     }
     acc
 }
-fn checksum_is_valid(mut acc: u64) -> bool {
+pub(crate) fn checksum_is_valid(mut acc: u64) -> bool {
     while acc >> 16 != 0 { acc = (acc & 0xffff) + (acc >> 16); }
     acc == 0xffff
 }
@@ -249,8 +249,8 @@ fn parse_data_packet_checked<'a>(
 pub struct UnauthenticatedAck {
     pub seq32:u32,
     pub ack32:u32,
-    sacks:[crate::ipv4_tcp::SackRange32;4],
-    sack_count:u8,
+    pub(crate) sacks:[crate::ipv4_tcp::SackRange32;4],
+    pub(crate) sack_count:u8,
 }
 impl UnauthenticatedAck {
     pub fn sacks(&self)->&[crate::ipv4_tcp::SackRange32]{
