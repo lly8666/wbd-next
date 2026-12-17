@@ -1,0 +1,13 @@
+# H3033 — accept default-on IPv4 UDP Full Cone and explicit CLI/JSON opt-out
+
+Exact SOURCE and harness `0bece8c1dd7eb033926ccf10f01c8684c2c31674`; [hosted Actions 50004885204](https://github.com/lly8666/wbd-next/actions/runs/50004885204) success. Fresh native builds and real managed L4 tests on x86_64 and ARM64. Checked both ZIP digests/CRC, original source and binary manifest. Application proof: [x86_64 result](https://github.com/lly8666/wbd-next/actions/runs/50004885204/artifacts/17093326920), [ARM64 result](https://github.com/lly8666/wbd-next/actions/runs/50004885204/artifacts/17091814977), [summary](../../evidence/M0/20261217-H3033-FULL-CONE-DEFAULT-QUALIFICATION.json).
+
+On each ISA, actual omitted JSON adds no flag and enables the policy, then admits previously uncontacted C to the existing endpoint-independent UDP mapping. Explicit JSON false and `serve --full-cone=false` over JSON true both preserve old peer filtering through actual WAN, with no on-disk rewrite. Separate contemporaneous authenticated leases using the same local port do not share an external mapping. Unmapped packets reach the selected NIC, not a tunnel client. All seven IPv4 arms (three ARM64, four x86_64) pass TCP exact hashes/EOF and 4 UDP datagrams each way, then Stop removes owned rules/TUN/socket and restores IPv4 forwarding. x86_64 additionally proves expired mapping rejects after a natural 130-second wait, re-open and same-topology restart, and separate actual IPv6-only TCP/UDP with NOT_APPLICABLE (no IPv4 Full Cone on that NIC, no IPv6 NAT change).
+
+[Independent local CLI](../../evidence/M0/20261217-H3033-FULL-CONE-DEFAULT-LOCAL-CLI.json): real PTY menu sees default on, saves off, reloads/keeps off and restores inheritance. Original server/managed help shows opt-out. Exact Go rebuild with source-identical verified Rust passed 10 Full Cone tests. Private namespace missing-nft simulation clearly failed default startup and cleaned ownership; same environment with explicit --full-cone=false reached native IPv4 readiness, never attempted nft and stopped cleanly. nftables + kernel NFQUEUE required for applicable default, no silent masquerade fallback.
+
+The feature remains staged on the M0 experiment, not physical/public tested, cross-network benchmarked, merged or released. Prior H3032 evidence is valid for its old, opt-in default only. Existing running installations are not changed by a branch commit.
+
+```feature-impact
+{"kind":"updated","ids":["linux-server-udp-full-cone-nat","server-management-cli"],"reason":"Record exact native x86/ARM managed default/override and Linux CLI proof, timeout, restart and IPv6-only not-applicable acceptance."}
+```

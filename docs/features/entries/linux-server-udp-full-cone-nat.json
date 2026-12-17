@@ -31,7 +31,8 @@
     "docs/decisions/M0-PLAN030-SERVER-CLI-DELIVERY-20261102.md",
     "docs/devlog/M0/20261217-M0-H3029-IPV4-UDP-FULL-CONE.md",
     "docs/devlog/M0/20261217-M0-H3032-IPV4-UDP-FULL-CONE-ACCEPTANCE.md",
-    "docs/devlog/M0/20261217-M0-H3033-FULL-CONE-DEFAULT.md"
+    "docs/devlog/M0/20261217-M0-H3033-FULL-CONE-DEFAULT.md",
+    "docs/devlog/M0/20261217-M0-H3033-FULL-CONE-DEFAULT-ACCEPTANCE.md"
   ],
   "verification": [
     {
@@ -42,18 +43,11 @@
       "evidence": "docs/evidence/M0/20261217-H3032-IPV4-UDP-FULL-CONE-QUALIFICATION.json"
     },
     {
-      "platform": "Linux ARM64 / physical or public networks",
-      "scope": "No native Full Cone or physical acceptance attributed to the hosted x86_64 test.",
-      "status": "NOT_RUN",
-      "source_sha": null,
-      "evidence": null
-    },
-    {
-      "platform": "Linux hosted current-source default policy",
-      "scope": "Default omitted managed keyword, explicit JSON false/true and CLI disable/override, NAT mapping and ownership lifecycle. The older result tested a different default.",
-      "status": "NOT_RUN",
-      "source_sha": null,
-      "evidence": null
+      "platform": "Linux x86_64 + ARM64 hosted real L4, plus local x64 PTY",
+      "scope": "Current default-on when omitted, JSON false and foreground CLI false precedence, actual scoped TCP/UDP/Stop on both ISA. x64 deep expiry/restart and IPv6-only not applicable; local menu and unavailable-backend handling.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "0bece8c1dd7eb033926ccf10f01c8684c2c31674",
+      "evidence": "docs/evidence/M0/20261217-H3033-FULL-CONE-DEFAULT-QUALIFICATION.json"
     }
   ],
   "limitations": [

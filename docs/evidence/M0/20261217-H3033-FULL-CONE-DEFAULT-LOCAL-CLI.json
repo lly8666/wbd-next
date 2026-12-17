@@ -1,0 +1,49 @@
+{
+  "schema_version": 1,
+  "role_id": "M0",
+  "task_id": "M0-DUAL-RUST-TCP",
+  "reservation_revision": 4,
+  "assignment_epoch": 1,
+  "kind": "functional",
+  "source_sha": "0bece8c1dd7eb033926ccf10f01c8684c2c31674",
+  "result": "PASS",
+  "result_definition": "Local independently rebuilt current Go source linked to earlier, manifest-verified x64 Rust with identical Rust/ABI source. Real help and PTY config menu inside isolated mount/network namespaces; not a hosted real traffic or deployment claim.",
+  "go_original_source": "a7a82db31fe736ffedee330795a3234d358f1984",
+  "local_x64_binary_sha256": "de9f623f45c76f087536575cbb6e339628779ae650464fc452e184769139335b",
+  "rust_library_sha256": "082a8adba037e32c291c4cea50168f4d03693196c1dea53476f91271ed68d6da",
+  "rust_library_reference_artifact": "17091761108",
+  "go_tests": {
+    "full_cone_tests": 10,
+    "result": "PASS"
+  },
+  "actual_managed_pty": {
+    "inherited_default_on_shown": true,
+    "explicit_off_persisted_as_false": true,
+    "reopen_shows_off_and_keep_preserves_false": true,
+    "return_to_default_omits_key": true,
+    "file_mode_0600_preserved": true,
+    "unrelated_config_kept": true
+  },
+  "help": {
+    "managed_serve_help_default_on_explicit_false": true,
+    "original_server_help_default_on_explicit_false": true,
+    "original_server_help_exit": 1,
+    "original_server_help_exit_reason": "existing flag.ErrHelp command convention"
+  },
+  "isolation": {
+    "new_mount_and_net_namespaces": true,
+    "host_etc_unchanged": true,
+    "no_service_or_network_started": true
+  },
+  "backend_failure_simulation": {
+    "scope": "The rebuilt server in a distinct temporary mount/network namespace. A local PATH-only nft failure stub did not change the installed package or kernel configuration.",
+    "default_started_native_tun_then_failed_as_expected": true,
+    "actionable_disable_option": true,
+    "false_applied_readback": false,
+    "owned_rules_tun_and_socket_absent_at_exit": true,
+    "explicit_foreground_false_reached_ipv4_ready_under_same_stub": true,
+    "explicit_false_did_not_invoke_stub": true,
+    "explicit_false_clean_stop": true,
+    "host_settings_unchanged": true
+  }
+}

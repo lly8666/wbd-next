@@ -1,0 +1,348 @@
+{
+  "schema_version": 1,
+  "role_id": "M0",
+  "task_id": "M0-DUAL-RUST-TCP",
+  "reservation_revision": 4,
+  "assignment_epoch": 1,
+  "kind": "functional",
+  "source_sha": "0bece8c1dd7eb033926ccf10f01c8684c2c31674",
+  "harness_sha": "0bece8c1dd7eb033926ccf10f01c8684c2c31674",
+  "run_id": "50004885204",
+  "result": "PASS",
+  "result_definition": "Exact hosted native x86_64 and ARM64 real managed-entry Full Cone default and explicit opt-out; x86 also expiry/restart and IPv6-only not-applicable. Not physical or public deployment.",
+  "architecture_results": {
+    "x86_64": {
+      "artifact_id": "17093326920",
+      "artifact_sha256": "45250a9c15cb1a74c310984497d467f8f551312ccd4256e1cb2a6ed6082e37b9",
+      "artifact_verified": true,
+      "job_id": "154142188441",
+      "binary_sha256": {
+        "wbd-v4-client": "42d5dbceec4c0f9ead2937086db28ee54d705f31a7e49961da3430ffaade9ed0",
+        "wbd-v4-server": "d7823d7d8c781d9cc3bcc5e7f8245df31693f942dc8953af86da18304736e136",
+        "libwbd_engine.so": "082a8adba037e32c291c4cea50168f4d03693196c1dea53476f91271ed68d6da"
+      },
+      "actual_server_L4": true,
+      "managed_policy_arms": {
+        "json-disabled": {
+          "policy": {
+            "json_full_cone": false,
+            "serve_full_cone": null,
+            "json_key_present": true,
+            "expected_full_cone": false
+          },
+          "mapped_a": [
+            "10.248.92.2",
+            46300
+          ],
+          "mapped_b": [
+            "10.248.92.2",
+            46300
+          ],
+          "second_lease_mapping": [
+            "10.248.92.2",
+            8684
+          ],
+          "third_source_delivered": false,
+          "unmapped_negative_and_isolation": true,
+          "tcp_upload_bytes": 65573,
+          "tcp_download_bytes": 131101,
+          "tcp_hashes_eof": true,
+          "udp_datagrams_each_way": 4,
+          "udp_bytes_each_way": 2887,
+          "owned_stop_cleanup": true
+        },
+        "serve-false-over-json-true": {
+          "policy": {
+            "json_full_cone": true,
+            "serve_full_cone": false,
+            "json_key_present": true,
+            "expected_full_cone": false
+          },
+          "mapped_a": [
+            "10.248.92.2",
+            46300
+          ],
+          "mapped_b": [
+            "10.248.92.2",
+            46300
+          ],
+          "second_lease_mapping": [
+            "10.248.92.2",
+            16948
+          ],
+          "third_source_delivered": false,
+          "unmapped_negative_and_isolation": true,
+          "tcp_upload_bytes": 65573,
+          "tcp_download_bytes": 131101,
+          "tcp_hashes_eof": true,
+          "udp_datagrams_each_way": 4,
+          "udp_bytes_each_way": 2887,
+          "owned_stop_cleanup": true
+        },
+        "default-enabled": {
+          "policy": {
+            "json_full_cone": null,
+            "serve_full_cone": null,
+            "json_key_present": false,
+            "expected_full_cone": true
+          },
+          "mapped_a": [
+            "10.248.92.2",
+            52164
+          ],
+          "mapped_b": [
+            "10.248.92.2",
+            52164
+          ],
+          "second_lease_mapping": [
+            "10.248.92.2",
+            60502
+          ],
+          "third_source_delivered": true,
+          "unmapped_negative_and_isolation": true,
+          "tcp_upload_bytes": 65573,
+          "tcp_download_bytes": 131101,
+          "tcp_hashes_eof": true,
+          "udp_datagrams_each_way": 4,
+          "udp_bytes_each_way": 2887,
+          "owned_stop_cleanup": true,
+          "idle_seconds": 130.00007168800005,
+          "expired_map_rejected": true,
+          "remap_from_third_peer_delivered": true
+        },
+        "default-enabled-restart": {
+          "policy": {
+            "json_full_cone": null,
+            "serve_full_cone": null,
+            "json_key_present": false,
+            "expected_full_cone": true
+          },
+          "mapped_a": [
+            "10.248.92.2",
+            33497
+          ],
+          "mapped_b": [
+            "10.248.92.2",
+            33497
+          ],
+          "second_lease_mapping": [
+            "10.248.92.2",
+            59454
+          ],
+          "third_source_delivered": true,
+          "unmapped_negative_and_isolation": true,
+          "tcp_upload_bytes": 65573,
+          "tcp_download_bytes": 131101,
+          "tcp_hashes_eof": true,
+          "udp_datagrams_each_way": 4,
+          "udp_bytes_each_way": 2887,
+          "owned_stop_cleanup": true,
+          "old_map_rejected_before_new_outbound": true
+        }
+      },
+      "ipv6_only": {
+        "status": "PASS",
+        "mode": "IPv6-only outer",
+        "application": {
+          "lease": "10.66.0.223",
+          "inner_mtu": 1369,
+          "traffic": {
+            "client": {
+              "role": "client",
+              "local": "10.66.0.223",
+              "udp": {
+                "peer": [
+                  "198.18.77.2",
+                  45911
+                ],
+                "datagrams": 4,
+                "tx": {
+                  "bytes": 2887,
+                  "sha256": "a819a892f13e83d4396b52b1513af2e5dbecfab977b4a92e1cef378e4e925b22"
+                },
+                "rx": {
+                  "bytes": 2887,
+                  "sha256": "1a4be3e3fe8b3a4cc01ad264557d42ac76121c277e6d96ecc672f8ac580a0480"
+                },
+                "first_rx_ms": 0.478
+              },
+              "tcp": {
+                "tx": {
+                  "bytes": 65573,
+                  "sha256": "1e73228405cb3a9d5c0e114b19d599dc260ee85aa9404cb45b7fec7d8eb1f860"
+                },
+                "rx": {
+                  "bytes": 131101,
+                  "sha256": "a3794b03df727aed7a308bba02440e30955a18daf10fb0423c78457f10599f54"
+                },
+                "eof": true,
+                "first_rx_ms": 1.19,
+                "peer": [
+                  "198.18.77.2",
+                  45912
+                ]
+              }
+            },
+            "server": {
+              "role": "server",
+              "local": "198.18.77.2",
+              "udp": {
+                "peer": [
+                  "198.18.77.1",
+                  45911
+                ],
+                "datagrams": 4,
+                "tx": {
+                  "bytes": 2887,
+                  "sha256": "1a4be3e3fe8b3a4cc01ad264557d42ac76121c277e6d96ecc672f8ac580a0480"
+                },
+                "rx": {
+                  "bytes": 2887,
+                  "sha256": "a819a892f13e83d4396b52b1513af2e5dbecfab977b4a92e1cef378e4e925b22"
+                },
+                "first_rx_ms": 51.467
+              },
+              "tcp": {
+                "tx": {
+                  "bytes": 131101,
+                  "sha256": "a3794b03df727aed7a308bba02440e30955a18daf10fb0423c78457f10599f54"
+                },
+                "rx": {
+                  "bytes": 65573,
+                  "sha256": "1e73228405cb3a9d5c0e114b19d599dc260ee85aa9404cb45b7fec7d8eb1f860"
+                },
+                "eof": true,
+                "first_rx_ms": 0.101,
+                "peer": [
+                  "198.18.77.1",
+                  41474
+                ]
+              }
+            }
+          }
+        },
+        "client_stop": {
+          "exit": 0,
+          "rust_generations": {
+            "1": 1
+          },
+          "owned_tun_absent": true
+        },
+        "server_stop": {
+          "exit": 0,
+          "rust_generations": {
+            "1": 1
+          },
+          "owned_tun_absent": true
+        },
+        "IPv4_UDP_Full_Cone": "NOT_APPLICABLE",
+        "native_IPv6_NAT_change": false
+      }
+    },
+    "aarch64": {
+      "artifact_id": "17091814977",
+      "artifact_sha256": "1f3aa7ec5d8eb1c0a8f83a159b7c9f85719c469ab61f3dd3f032e8b7381bf74b",
+      "artifact_verified": true,
+      "job_id": "154142188454",
+      "binary_sha256": {
+        "wbd-v4-client": "624b921ade801141379a91bb31d5536edf8cc9378aae023bb0cb277538240c08",
+        "wbd-v4-server": "ad4b05b4112457b96f7549b201a0386e736696530a65d70d24b8064ed4902c6e",
+        "libwbd_engine.so": "0c0246b9e0c0ba4d58f7c471e567bdeec9933d1e756cf720184a2a132fb33d22"
+      },
+      "actual_server_L4": true,
+      "managed_policy_arms": {
+        "json-disabled": {
+          "policy": {
+            "json_full_cone": false,
+            "serve_full_cone": null,
+            "json_key_present": true,
+            "expected_full_cone": false
+          },
+          "mapped_a": [
+            "10.248.92.2",
+            46300
+          ],
+          "mapped_b": [
+            "10.248.92.2",
+            46300
+          ],
+          "second_lease_mapping": [
+            "10.248.92.2",
+            43117
+          ],
+          "third_source_delivered": false,
+          "unmapped_negative_and_isolation": true,
+          "tcp_upload_bytes": 65573,
+          "tcp_download_bytes": 131101,
+          "tcp_hashes_eof": true,
+          "udp_datagrams_each_way": 4,
+          "udp_bytes_each_way": 2887,
+          "owned_stop_cleanup": true
+        },
+        "serve-false-over-json-true": {
+          "policy": {
+            "json_full_cone": true,
+            "serve_full_cone": false,
+            "json_key_present": true,
+            "expected_full_cone": false
+          },
+          "mapped_a": [
+            "10.248.92.2",
+            46300
+          ],
+          "mapped_b": [
+            "10.248.92.2",
+            46300
+          ],
+          "second_lease_mapping": [
+            "10.248.92.2",
+            39434
+          ],
+          "third_source_delivered": false,
+          "unmapped_negative_and_isolation": true,
+          "tcp_upload_bytes": 65573,
+          "tcp_download_bytes": 131101,
+          "tcp_hashes_eof": true,
+          "udp_datagrams_each_way": 4,
+          "udp_bytes_each_way": 2887,
+          "owned_stop_cleanup": true
+        },
+        "default-enabled": {
+          "policy": {
+            "json_full_cone": null,
+            "serve_full_cone": null,
+            "json_key_present": false,
+            "expected_full_cone": true
+          },
+          "mapped_a": [
+            "10.248.92.2",
+            37338
+          ],
+          "mapped_b": [
+            "10.248.92.2",
+            37338
+          ],
+          "second_lease_mapping": [
+            "10.248.92.2",
+            45374
+          ],
+          "third_source_delivered": true,
+          "unmapped_negative_and_isolation": true,
+          "tcp_upload_bytes": 65573,
+          "tcp_download_bytes": 131101,
+          "tcp_hashes_eof": true,
+          "udp_datagrams_each_way": 4,
+          "udp_bytes_each_way": 2887,
+          "owned_stop_cleanup": true
+        }
+      }
+    }
+  },
+  "not_run": [
+    "physical/public networks",
+    "cross-ISP NAT behavior",
+    "heavy-load performance",
+    "exhaustive modes/architectures outside the default transition"
+  ],
+  "independent_cli_and_unsupported_backend": "docs/evidence/M0/20261217-H3033-FULL-CONE-DEFAULT-LOCAL-CLI.json"
+}

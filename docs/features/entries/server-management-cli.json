@@ -30,7 +30,8 @@
     "docs/decisions/M0-LEGACY-ROLLOUT-20261102.md",
     "docs/architecture/MTU_CONTRACT.md",
     "docs/features/entries/linux-server-udp-full-cone-nat.json",
-    "docs/devlog/M0/20261217-M0-H3033-FULL-CONE-DEFAULT.md"
+    "docs/devlog/M0/20261217-M0-H3033-FULL-CONE-DEFAULT.md",
+    "docs/devlog/M0/20261217-M0-H3033-FULL-CONE-DEFAULT-ACCEPTANCE.md"
   ],
   "verification": [
     {
@@ -116,6 +117,13 @@
       "status": "FUNCTIONAL_PASS",
       "source_sha": "153a2fed9c7af6b491f5e5528c8d9e5a5ca78229",
       "evidence": "docs/evidence/M0/20261124-H2396-PLAN030-SCOPED-ACCEPTANCE.json"
+    },
+    {
+      "platform": "Linux x86_64 + ARM64 hosted real L4, plus local x64 PTY",
+      "scope": "Current default-on when omitted, JSON false and foreground CLI false precedence, actual scoped TCP/UDP/Stop on both ISA. x64 deep expiry/restart and IPv6-only not applicable; local menu and unavailable-backend handling.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "0bece8c1dd7eb033926ccf10f01c8684c2c31674",
+      "evidence": "docs/evidence/M0/20261217-H3033-FULL-CONE-DEFAULT-QUALIFICATION.json"
     }
   ],
   "limitations": [
