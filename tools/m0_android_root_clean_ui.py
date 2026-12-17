@@ -66,7 +66,9 @@ def qualify_clean_ui():
         # Game4 copy policy belongs to the Settings advanced card. Open
         # it via the normal control before asserting mode-dependent visibility.
         click_tab("设置")
-        click(find_view("高级选项",scroll=True))
+        toggle=find_view("高级传输",scroll=True)
+        assert toggle.get("class")=="android.widget.Button"
+        click(toggle)
         stages["transport"]={mode:visible_controls(mode,fec,copy)
             for mode,fec,copy in (("normal",False,False),("fec-fixed",True,False),
                                   ("game4",False,True),("game4-fixed",True,True))}
