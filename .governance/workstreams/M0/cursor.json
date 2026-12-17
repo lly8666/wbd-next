@@ -5,19 +5,17 @@
   "reservation_revision": 4,
   "assignment_epoch": 1,
   "sequence": 3043,
-  "checkpoint_sha": "2ee768c99fe055acd4a04daeac3ddb3c018feb02",
+  "checkpoint_sha": "72ac2b30fc0e899a491bc12d56166813a413e0b4",
   "progress": "partial",
   "task_id": "M0-DUAL-RUST-TCP",
   "current_task": "H3043: restore Android dedicated IPv4 Normal receive ownership handoff",
   "why_now": "The exact H3042 device report reaches the native loop and fails at DATA_HANDOFF. The historical Android path was lost in the port.",
   "done_when": "Qualify retired cold receiver in a host kernel and stock Normal4 business, then obtain physical confirmation from the separately signed candidate.",
-  "next_action": "Run only exact H3043 stock Normal4 and source-bound builds; verify the release candidate and keep real-device root manager/business unverified until the physical witness.",
+  "next_action": "Await the authorized Android 16 retry with the separate exact H3043 candidate; validate actual app TCP/UDP and normal Stop or localize any new native stage failure. No server change or broader testing necessary now.",
   "unverified": true,
-  "last_tested_source": "821477e9fc7737c064d664849f2206a417420bc6",
+  "last_tested_source": "7d17adecd82ce113fe62437836c5b2d394dc1b03",
   "evidence_refs": [
-    "docs/evidence/M0/20261217-H3042-ANDROID-DIAGNOSTIC-BUILD-GUI.json",
-    "docs/evidence/M0/20261217-H3042-ANDROID-POSTAUTH-STOCK-DEFAULT-PASS.json",
-    "docs/evidence/M0/20261217-H3042-ANDROID-POSTAUTH-STOCK-IPV6-HIGH-BUSINESS-FAIL.json"
+    "docs/evidence/M0/20261217-H3043-ANDROID-IPV4-COLD-RX-HANDOFF-PASS.json"
   ],
   "context_refs": [
     "docs/devlog/M0/20261217-M0-H3043-ANDROID-IPV4-COLD-RX-HANDOFF.md",
@@ -28,5 +26,5 @@
     "docs/evidence/M0/20261217-H3039-ANDROID-ROOT-STOCK-UID-ROUTES-PASS.json"
   ],
   "open_requests": [],
-  "partial_summary": "Local compatibility correction staged. H3042 exact controls stay tested; H3043 runtime and device pending."
+  "partial_summary": "Official 4/4 including ordinary-UID host kernel and stock Normal IPv4 native retire witness, actual TCP/UDP and owned Stop. Signed deliverable separately verified; physical retry and exact handset cause remain open."
 }
