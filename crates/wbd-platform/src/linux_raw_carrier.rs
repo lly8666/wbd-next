@@ -25,6 +25,7 @@ use crate::rx_ipv4_tcp::{parse_data_packet_fast,parse_ack_packet,TrustedRx,RxErr
 use wbd_types::buffer_contract::FrozenRecordHandle;
 
 const AF_INET:c_int=2;
+const AF_INET6:c_int=10;
 const AF_PACKET:c_int=17;
 const SOCK_DGRAM:c_int=2;
 const ETH_P_IP:u16=0x0800;
@@ -40,7 +41,9 @@ const POLLERR:i16=8;
 #[repr(C)]
 struct PollFd{fd:c_int,events:i16,revents:i16}
 const IPPROTO_IP:c_int=0;
+const IPPROTO_IPV6:c_int=41;
 const IP_HDRINCL:c_int=3;
+const IPV6_HDRINCL:c_int=36;
 const SOL_SOCKET:c_int=1;
 const SO_BINDTODEVICE:c_int=25;
 const SO_ATTACH_FILTER:c_int=26;
@@ -69,6 +72,16 @@ const MSG_DONTWAIT:c_int=0x40;
 #[repr(C)]
 struct SockAddrIn {
     family:u16, port:u16, ip_be:u32, zero:[u8;8],
+}
+#[repr(C)]
+struct SockAddrIn6{
+    family:u16,port:u16,flowinfo:u32,ip:[u8;16],scope:u32,
+}
+impl SockAddrIn6{
+    fn raw(ip:Ipv6Addr,index:u32)->Self{
+        Self{family:AF_INET6 as u16,port:0,flowinfo:0,ip:ip.octets(),
+            scope:if ip.is_unicast_link_local(){index}else{0}}
+    }
 }
 // Linux sockaddr_ll (20B), bound to the exact underlay device and IPv4 ethertype.
 // AF_PACKET/SOCK_DGRAM presents L3 directly, with no Ethernet header copy.
@@ -687,6 +700,7 @@ pub struct ScopedRawIpv4Tx {
     txtime_submitted:AtomicBool,
     game_fault_reported:AtomicBool,
     xsk_tx:Option<Mutex<XskEndpoint>>,
+    raw_ipv6_route:Option<(Ipv6Addr,Ipv6Addr)>,
 }
 impl ScopedRawIpv4Tx {
     /// Open only after authenticated Go V4 Detach/Commit in the SAME
@@ -694,9 +708,19 @@ impl ScopedRawIpv4Tx {
     /// No unprivileged UDP fallback on ENOPERM/CAP_NET_RAW failure.
     pub fn open(ifname:&str,expected_ifindex:u32,generation:u32)
         ->Result<Self,RawTxError>{
-        Self::open_selected(ifname,expected_ifindex,generation,None)
+        Self::open_selected(ifname,expected_ifindex,generation,None,None)
     }
-    fn open_selected(ifname:&str,expected_ifindex:u32,generation:u32,route:Option<(IpAddr,IpAddr)>)
+    // Ordinary Android devices need not support AF_XDP. Use the same
+    // IPPROTO_RAW/IPV6_HDRINCL family as the owned original Go cold FD.
+    #[cfg(any(target_os="android",test))]
+    pub fn open_android_raw_ipv6(ifname:&str,ifindex:u32,generation:u32,src:Ipv6Addr,dst:Ipv6Addr)
+        ->Result<Self,RawTxError>{
+        let usable=|ip:Ipv6Addr|!ip.is_unspecified()&&!ip.is_multicast()&&ip.to_ipv4_mapped().is_none();
+        if !usable(src)||!usable(dst)||src==dst{return Err(RawTxError::InvalidScope)}
+        Self::open_selected(ifname,ifindex,generation,None,Some((src,dst)))
+    }
+    fn open_selected(ifname:&str,expected_ifindex:u32,generation:u32,
+        route:Option<(IpAddr,IpAddr)>,raw_ipv6_route:Option<(Ipv6Addr,Ipv6Addr)>)
         ->Result<Self,RawTxError>{
         if generation==0 || ifname.is_empty() || ifname.len()>15 ||
             !ifname.bytes().all(|b|b.is_ascii_alphanumeric()||b==b'_'||b==b'-'){
@@ -712,7 +736,9 @@ impl ScopedRawIpv4Tx {
             (None,Some(Mutex::new(XskEndpoint::routed(ifname,actual,source,peer)?)))
         }else{
         // SAFETY: Linux raw fd ownership is transferred into OwnedFd once.
-        let descriptor=unsafe{socket(AF_INET,SOCK_RAW|SOCK_NONBLOCK|SOCK_CLOEXEC,
+        let (family,level,header_option)=if raw_ipv6_route.is_some(){(AF_INET6,IPPROTO_IPV6,IPV6_HDRINCL)}
+            else{(AF_INET,IPPROTO_IP,IP_HDRINCL)};
+        let descriptor=unsafe{socket(family,SOCK_RAW|SOCK_NONBLOCK|SOCK_CLOEXEC,
             IPPROTO_RAW)};
         if descriptor<0{return Err(RawTxError::Kernel(errno()))}
         let fd=unsafe{OwnedFd::from_raw_fd(descriptor)};
@@ -722,32 +748,42 @@ impl ScopedRawIpv4Tx {
             name.as_ptr().cast(),name.as_bytes_with_nul().len() as u32)};
         if rc!=0{return Err(RawTxError::Kernel(errno()))}
         let on:c_int=1;
-        // SAFETY: live aligned c_int and fd, explicit userspace IPv4 header.
-        let rc=unsafe{setsockopt(fd.as_raw_fd(),IPPROTO_IP,IP_HDRINCL,
+        // SAFETY: live aligned c_int and fd, explicit userspace IP header.
+        let rc=unsafe{setsockopt(fd.as_raw_fd(),level,header_option,
             (&on as *const c_int).cast(),std::mem::size_of::<c_int>() as u32)};
         if rc!=0{return Err(RawTxError::Kernel(errno()))}
+        if let Some((source,_))=raw_ipv6_route{
+            let addr=SockAddrIn6::raw(source,actual);
+            let rc=unsafe{bind(fd.as_raw_fd(),(&addr as *const SockAddrIn6).cast(),
+                std::mem::size_of::<SockAddrIn6>() as u32)};
+            if rc!=0{return Err(RawTxError::Kernel(errno()))}
+        }
         (Some(fd),None)
         };
-        let budget=if route.is_some_and(|(_,peer)|peer.is_ipv6()){
+        let budget=if raw_ipv6_route.is_some()||route.is_some_and(|(_,peer)|peer.is_ipv6()){
             ScopedRouteBudget::open_ipv6(ifname,actual,generation,observed.kernel_mtu)
         }else{ScopedRouteBudget::open(ifname,actual,generation,observed.kernel_mtu)}
             .map_err(|_|RawTxError::InvalidInterface)?;
         Ok(Self{
             fd,ifindex:actual,ifname:ifname.to_owned(),generation,
             mtu:observed.kernel_mtu as usize,budget,stopped:AtomicBool::new(false),
-            borrow:BorrowFence::default(),serialize:Mutex::new(()),txtime_submitted:AtomicBool::new(false),game_fault_reported:AtomicBool::new(false),xsk_tx
+            borrow:BorrowFence::default(),serialize:Mutex::new(()),txtime_submitted:AtomicBool::new(false),game_fault_reported:AtomicBool::new(false),xsk_tx,raw_ipv6_route
         })
     }
     /// Actual per-owner L4 egress; no process-level MAC/peer configuration.
     pub fn open_l4(ifname:&str,ifindex:u32,generation:u32,source:Ipv4Addr,peer:Ipv4Addr)
         ->Result<Self,RawTxError>{
-        Self::open_selected(ifname,ifindex,generation,Some((source.into(),peer.into())))
+        Self::open_selected(ifname,ifindex,generation,Some((source.into(),peer.into())),None)
     }
     pub fn open_l4_ipv6(ifname:&str,ifindex:u32,generation:u32,source:Ipv6Addr,peer:Ipv6Addr)->Result<Self,RawTxError>{
-        Self::open_selected(ifname,ifindex,generation,Some((source.into(),peer.into())))
+        Self::open_selected(ifname,ifindex,generation,Some((source.into(),peer.into())),None)
     }
     fn raw_fd(&self)->i32{self.fd.as_ref().expect("RAW probe owner").as_raw_fd()}
     pub fn uses_l4(&self)->bool{self.xsk_tx.is_some()}
+    pub fn uses_raw_ipv4(&self)->bool{self.fd.is_some()&&self.raw_ipv6_route.is_none()}
+    pub fn ipv6_route_matches(&self,source:Ipv6Addr,peer:Ipv6Addr)->bool{
+        self.raw_ipv6_route==Some((source,peer))||self.l4_route_matches_ipv6(source,peer)
+    }
     /// Install this already authenticated server owner's immutable egress
     /// rank. With L4 its actual shared ring owns class credit; RAW uses skb
     /// priority for the interface's existing qdisc (not on-wire bits).
@@ -1889,7 +1925,7 @@ impl ScopedRawIpv4Tx {
         let _lock=match self.serialize.lock(){Ok(g)=>g,Err(_)=>return raw_batch_failure(0,RawTxError::InvalidInterface)};
         if limit==0{return KernelSendReport{outcome:TxBatchOutcome::copied_all(0),signal:KernelSendSignal::None}}
         let dest=Ipv6Addr::from(*tuple.dst_ip);
-        if !self.l4_route_matches_ipv6(Ipv6Addr::from(*tuple.src_ip),dest){return raw_batch_failure(0,RawTxError::InvalidScope)}
+        if !self.ipv6_route_matches(Ipv6Addr::from(*tuple.src_ip),dest){return raw_batch_failure(0,RawTxError::InvalidScope)}
         let mtu=match self.budget.send_budget_ipv6(dest){Ok(m)=>m,Err(BudgetError::Unavailable)=>return raw_batch_failure(0,RawTxError::RouteUnavailable),Err(_)=>return raw_batch_failure(0,RawTxError::RouteStale)};
         let mut headers=[[0u8;80];MAX_READY_RAW];let mut sizes=[0usize;MAX_READY_RAW];
         for i in 0..limit{
@@ -1897,7 +1933,12 @@ impl ScopedRawIpv4Tx {
                 Ok(n)=>n,Err(ipv6_tcp::PacketError::MtuExceeded{..})=>return raw_batch_failure(0,RawTxError::PacketExceedsBudget),Err(_)=>return raw_batch_failure(0,RawTxError::InvalidPacket),
             };
         }
-        let result=self.xsk_tx.as_ref().unwrap().lock().unwrap().submit(&headers,&sizes,records,dest.into());
+        let result=if let Some(xsk)=&self.xsk_tx{
+            xsk.lock().unwrap().submit(&headers,&sizes,records,dest.into())
+        }else{
+            let target=std::net::SocketAddrV6::new(dest,0,0,SockAddrIn6::raw(dest,self.ifindex).scope);
+            linux_batch::submit_scatter_fd(self.raw_fd(),target,&headers,&sizes,records,None)
+        };
         if result.signal.invalidates_path(){
             if result.signal==KernelSendSignal::RouteUnavailable{self.budget.require_same_scope_reobservation()}else{self.budget.invalidate()}
         }
@@ -1910,11 +1951,24 @@ impl ScopedRawIpv4Tx {
         let _loan=self.borrow.try_enter_ready().map_err(|e|match e{BorrowError::Stopping=>RawTxError::Stopped,BorrowError::TooManyLoans=>RawTxError::NoCapacity})?;
         let _lock=self.serialize.lock().map_err(|_|RawTxError::InvalidInterface)?;
         let dest=Ipv6Addr::from(*tuple.dst_ip);
-        if !self.l4_route_matches_ipv6(Ipv6Addr::from(*tuple.src_ip),dest){return Err(RawTxError::InvalidScope)}
+        if !self.ipv6_route_matches(Ipv6Addr::from(*tuple.src_ip),dest){return Err(RawTxError::InvalidScope)}
         let mtu=self.budget.send_budget_ipv6(dest).map_err(|e|match e{BudgetError::Unavailable=>RawTxError::RouteUnavailable,_=>RawTxError::RouteStale})?;
         let mut wire=[0u8;ipv6_tcp::MAX_HEADER_LEN];
         let packet=ipv6_tcp::build_presentation_ack_sack(tuple,seq32,ack32,PacketPersona::Legacy,mtu,sacks,&mut wire).map_err(|_|RawTxError::PacketExceedsBudget)?;
-        self.xsk_tx.as_ref().unwrap().lock().unwrap().submit_packet(dest.into(),packet)
+        if let Some(xsk)=&self.xsk_tx{
+            return xsk.lock().unwrap().submit_packet(dest.into(),packet)
+        }
+        let target=SockAddrIn6::raw(dest,self.ifindex);
+        let n=unsafe{sendto(self.raw_fd(),packet.as_ptr().cast(),packet.len(),MSG_DONTWAIT,
+            (&target as *const SockAddrIn6).cast(),std::mem::size_of::<SockAddrIn6>() as u32)};
+        if n<0{
+            let e=errno();
+            if matches!(e,100|101|113){self.budget.require_same_scope_reobservation()}
+            else if matches!(e,90|19){self.budget.invalidate()}
+            return Err(RawTxError::Kernel(e))
+        }
+        if n as usize!=packet.len(){self.budget.invalidate();return Err(RawTxError::ShortSend)}
+        Ok(n as usize)
     }
 }
 impl ScopedRawIpv4Rx {

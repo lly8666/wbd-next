@@ -78,10 +78,12 @@ mod native_linux {
             ->Result<ScopedRawIpv4Tx,RawTxError>{
             #[cfg(target_os="android")]
             {
-                let _=server;
-                if self.is_ipv6(){return Err(RawTxError::UnsupportedOptions)}
-                // The Android port uses the existing scoped IPv4 RAW carrier;
-                // do not presume a device exposes the developer's Linux XSK.
+                if self.is_ipv6(){
+                    let t=self.ipv6_tuple(server);
+                    return ScopedRawIpv4Tx::open_android_raw_ipv6(
+                        ifname,index,generation,(*t.src_ip).into(),(*t.dst_ip).into())
+                }
+                // Android does not presume a device exposes Linux XSK.
                 return ScopedRawIpv4Tx::open(ifname,index,generation)
             }
             #[cfg(not(target_os="android"))]
@@ -97,11 +99,11 @@ mod native_linux {
             }
         }
         pub(crate) fn tx_matches(&self,tx:&ScopedRawIpv4Tx,server:bool)->bool{
-            if !tx.uses_l4(){return !self.is_ipv6()}
             if self.is_ipv6(){
                 let t=self.ipv6_tuple(server);
-                tx.l4_route_matches_ipv6((*t.src_ip).into(),(*t.dst_ip).into())
-            }else{
+                tx.ipv6_route_matches((*t.src_ip).into(),(*t.dst_ip).into())
+            }else if !tx.uses_l4(){tx.uses_raw_ipv4()}
+            else{
                 let (local,remote)=if server{(self.server_ip,self.client_ip)}else{(self.client_ip,self.server_ip)};
                 tx.l4_route_matches(local.into(),remote.into())
             }

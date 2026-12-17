@@ -266,7 +266,7 @@ fn classify_report(sent: c_int, errno: Option<i32>, submitted: usize,
 /// This function borrows the EXACT frozen ciphertext for iovec[1] and does
 /// one Linux sendmmsg syscall. Positive kernel result is NOT peer ACK.
 pub(crate) fn submit_scatter_fd<H:FrozenRecordHandle>(
-    fd:RawFd,destination:std::net::SocketAddrV4,
+    fd:RawFd,destination:impl Into<std::net::SocketAddr>,
     headers:&[[u8;80];MAX_READY_TX],header_lens:&[usize;MAX_READY_TX],
     records:&[H],
     // Absolute CLOCK_MONOTONIC nanoseconds from the existing pacing owner.
@@ -290,11 +290,27 @@ pub(crate) fn submit_scatter_fd<H:FrozenRecordHandle>(
     let mut iovecs=[[CIovec::empty();2];MAX_READY_TX];
     let mut messages=[CMmsghdr::empty();MAX_READY_TX];
     let mut expected=[0usize;MAX_READY_TX];
-    // socket address has native x86_64 GNU sockaddr_in C layout.
+    // Both native C socket address layouts stay live during the syscall.
     #[repr(C)]
     struct SockAddrIn{family:u16,port_be:u16,ip_be:u32,zero:[u8;8]}
-    let target=SockAddrIn{family:2,port_be:destination.port().to_be(),
-        ip_be:u32::from_ne_bytes(destination.ip().octets()),zero:[0;8]};
+    #[repr(C)]
+    struct SockAddrIn6{family:u16,port_be:u16,flowinfo_be:u32,ip:[u8;16],scope:u32}
+    let target_v4;
+    let target_v6;
+    let (target,target_len):(*mut c_void,u32)=match destination.into(){
+        std::net::SocketAddr::V4(addr)=>{
+            target_v4=SockAddrIn{family:2,port_be:addr.port().to_be(),
+                ip_be:u32::from_ne_bytes(addr.ip().octets()),zero:[0;8]};
+            ((&target_v4 as *const SockAddrIn).cast_mut().cast(),
+             std::mem::size_of::<SockAddrIn>() as u32)
+        }
+        std::net::SocketAddr::V6(addr)=>{
+            target_v6=SockAddrIn6{family:10,port_be:addr.port().to_be(),
+                flowinfo_be:addr.flowinfo().to_be(),ip:addr.ip().octets(),scope:addr.scope_id()};
+            ((&target_v6 as *const SockAddrIn6).cast_mut().cast(),
+             std::mem::size_of::<SockAddrIn6>() as u32)
+        }
+    };
     for (i,r) in records[..submitted].iter().enumerate(){
         let payload=driver_read(r);
         let len=header_lens[i];
@@ -308,9 +324,8 @@ pub(crate) fn submit_scatter_fd<H:FrozenRecordHandle>(
             iov_len:len};
         iovecs[i][1]=CIovec{iov_base:payload.wire.as_ptr().cast_mut().cast(),
             iov_len:payload.wire.len()};
-        messages[i].msg_hdr.msg_name=(&target as *const SockAddrIn)
-            .cast_mut().cast();
-        messages[i].msg_hdr.msg_namelen=std::mem::size_of::<SockAddrIn>() as u32;
+        messages[i].msg_hdr.msg_name=target;
+        messages[i].msg_hdr.msg_namelen=target_len;
         messages[i].msg_hdr.msg_iov=std::ptr::addr_of_mut!(iovecs[i][0]);
         messages[i].msg_hdr.msg_iovlen=2;
         if let Some(times)=txtimes{
@@ -614,6 +629,31 @@ mod tests {
         let short=classify_report(2,None,2,2,&[3,1],&lengths);
         assert_eq!(short.outcome,uncertain(1));
         assert_eq!(short.signal,KernelSendSignal::AmbiguousCompletion);
+    }
+
+    #[test]
+    fn android_ipv6_scatter_sockaddr_copies_the_exact_vectors(){
+        // This exercises the actual sockaddr_in6 + sendmmsg ABI on an owned
+        // loopback socket without requiring raw privileges. Device RAW
+        // transport is covered separately by the stock Android fixture.
+        let rx=UdpSocket::bind("[::1]:0").unwrap();
+        rx.set_read_timeout(Some(Duration::from_millis(150))).unwrap();
+        let tx=UdpSocket::bind("[::1]:0").unwrap();
+        let std::net::SocketAddr::V6(addr)=rx.local_addr().unwrap() else{unreachable!()};
+        let records=[frame(b"first",1),frame(b"second",2)];
+        let mut headers=[[0u8;80];MAX_READY_TX];
+        let mut sizes=[0usize;MAX_READY_TX];
+        headers[0][..2].copy_from_slice(b"A:");
+        headers[1][..2].copy_from_slice(b"B:");
+        sizes[..2].fill(2);
+        let actual=submit_scatter_fd(tx.as_raw_fd(),addr,&headers,&sizes,&records,None);
+        assert_eq!(actual.outcome,TxBatchOutcome::copied_all(2));
+        assert_eq!(actual.signal,KernelSendSignal::None);
+        for expected in [&b"A:first"[..],&b"B:second"[..]]{
+            let mut bytes=[0u8;32];
+            let n=rx.recv(&mut bytes).unwrap();
+            assert_eq!(&bytes[..n],expected);
+        }
     }
 
     #[test]
