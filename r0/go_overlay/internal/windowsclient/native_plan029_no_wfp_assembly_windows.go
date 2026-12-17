@@ -41,7 +41,7 @@ func n4AssembleWindowsNoWFPNativeTxn(
  var tcpPeer netip.Addr
  if len(tcpSynthetic4)>1{return nil,ErrNetworkPlan}
  if len(tcpSynthetic4)==1{tcpPeer=tcpSynthetic4[0]}
- keys,err:=N4BuildCompactNativeRouteKeys(plan,id.WintunIndex)
+ keys,err:=n4NoWFPCompactRouteKeys(plan,id.WintunIndex)
  if err!=nil{return nil,err}
  if _,err:=n4NoWFPWithSyntheticTCPKey(keys,plan,tcpPeer);err!=nil{return nil,err}
  if _,err:=n4StageLeaseIntent(id.WintunIndex,plan.Lease4);err!=nil{return nil,err}

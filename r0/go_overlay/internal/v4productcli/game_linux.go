@@ -156,7 +156,7 @@ func runGameClient(
     policy,err:=realityfront.PolicyForClientWithInitialAndCipher(
         int(c.gameLanes),"fixed",4,4,20,c.recordCipher)
     if err!=nil{return err}
-    raws:=make([]*faketcp.RawIPv4Endpoint,0,n)
+    raws:=make([]faketcp.ColdRawEndpoint,0,n)
     assocs:=make([]*faketcp.ClientAssociation,0,n)
     // One original client cold RTO driver per independently authenticated
     // TLS/FakeTCP lane. All stop before M4 DATA or candidate teardown.
@@ -176,7 +176,7 @@ func runGameClient(
     var lingerWG sync.WaitGroup
     defer func(){lingerCancel();lingerWG.Wait()}()
     retiredRX:=make([]chan struct{},0,n)
-    startRX:=func(a *faketcp.ClientAssociation,r *faketcp.RawIPv4Endpoint,
+    startRX:=func(a *faketcp.ClientAssociation,r faketcp.ColdRawEndpoint,
         f faketcp.ClientFlow,retired <-chan struct{}){
         go func(){
             for{
@@ -194,6 +194,8 @@ func runGameClient(
                     return
                 }
                 if !f.MatchesInbound(seg){continue}
+                if seg.IsIPv6()&&seg.Flags&(faketcp.FlagSYN|faketcp.FlagACK)==(faketcp.FlagSYN|faketcp.FlagACK)&&
+                   !validOriginalPeerMSS(seg){continue}
                 if a.State()!=faketcp.ClientAssociationDetached{
                     e:=a.HandleSegment(seg,time.Now())
                     if !errors.Is(e,faketcp.ErrClientDetached){
@@ -213,16 +215,11 @@ func runGameClient(
         if err!=nil{return err}
         // Multiple independent client source ports still use ONE real
         // server destination port. Rust authenticates each exact 5-tuple.
-        remote:=c.peerPort
-        raw,e:=faketcp.OpenRawIPv4EndpointWithOptions(
-            c.rawInterface,c.localIP.As4(),faketcp.PacketPersonaLegacy,
-            faketcp.RawIPv4EndpointOptions{ReceivePort:local},
-        )
+        raw,e:=faketcp.OpenColdRawEndpoint(c.rawInterface,c.localIP,faketcp.PacketPersonaLegacy,local)
         if e!=nil{return e}
         raws=append(raws,raw)
         emit:=func(seg faketcp.Segment)error{_,e:=raw.WriteSegment(seg);return e}
-        flow:=faketcp.ClientFlow{LocalIP:c.localIP.As4(),PeerIP:c.peerIP.As4(),
-            LocalPort:local,PeerPort:remote}
+        flow:=c.originalClientFlow(local)
         flows=append(flows,flow)
         isn,e:=originalRandomISN()
         if e!=nil{return e}
@@ -307,7 +304,7 @@ func runGameClient(
             _=native.Close()
             return fmt.Errorf("Game client lane %d not detached at M4 handoff",i+1)
         }
-        if e:=r.ExcludeDetachedData(flows[i].PeerIP,flows[i].PeerPort);e!=nil{
+        if e:=r.ExcludeDetachedDataSet([]faketcp.DetachedPeer{flows[i].PeerEndpoint()});e!=nil{
             _=native.Close()
             return fmt.Errorf("Game client lane %d kernel RX handoff: %w",i+1,e)
         }
@@ -375,10 +372,7 @@ func runGameClient(
         if e!=nil{return lane,0,e}
         oldFlow:=flows[slot]
         if local==oldFlow.LocalPort{return lane,0,fmt.Errorf("Game hot lane source port reused")}
-        newRaw,e:=faketcp.OpenRawIPv4EndpointWithOptions(
-            c.rawInterface,c.localIP.As4(),faketcp.PacketPersonaLegacy,
-            faketcp.RawIPv4EndpointOptions{ReceivePort:local},
-        )
+        newRaw,e:=faketcp.OpenColdRawEndpoint(c.rawInterface,c.localIP,faketcp.PacketPersonaLegacy,local)
         if e!=nil{return lane,0,errors.Join(errOriginalGameLaneColdCandidate,e)}
         var committed bool
         var newAssoc *faketcp.ClientAssociation
@@ -390,10 +384,7 @@ func runGameClient(
                 newRaw.Close()
             }
         }()
-        nextFlow:=faketcp.ClientFlow{
-            LocalIP:c.localIP.As4(),PeerIP:c.peerIP.As4(),
-            LocalPort:local,PeerPort:c.peerPort,
-        }
+        nextFlow:=c.originalClientFlow(local)
         isn,e:=originalRandomISN()
         if e!=nil{return lane,0,e}
         emit:=func(seg faketcp.Segment)error{
@@ -436,7 +427,7 @@ func runGameClient(
         if newAssoc.State()!=faketcp.ClientAssociationDetached{
             return lane,0,fmt.Errorf("new Game4 lane not detached after real M4 hot replace")
         }
-        if e=newRaw.ExcludeDetachedData(nextFlow.PeerIP,nextFlow.PeerPort);e!=nil{
+        if e=newRaw.ExcludeDetachedDataSet([]faketcp.DetachedPeer{nextFlow.PeerEndpoint()});e!=nil{
             return lane,0,e
         }
         oldRaw:=raws[slot]
@@ -679,10 +670,7 @@ func runGameMultiServer(
         rawPersona=faketcp.PacketPersonaWindows11
     }
     // One real AF_PACKET listener per server port for the shared authenticated groups.
-    raw,err:=faketcp.OpenRawIPv4EndpointWithOptions(
-        c.rawInterface,c.localIP.As4(),rawPersona,
-        faketcp.RawIPv4EndpointOptions{ReceivePort:c.localPort},
-    )
+    raw,err:=faketcp.OpenColdRawEndpoint(c.rawInterface,c.localIP,rawPersona,c.localPort)
     if err!=nil{return err}
     defer raw.Close()
     emit:=func(seg faketcp.Segment)error{_,e:=raw.WriteSegment(seg);return e}
@@ -898,7 +886,7 @@ func runGameMultiServer(
             }
             if seg.DstPort!=c.localPort{continue}
             if faketcp.IsInitialSYN(seg){
-                if !seg.MSSSet||seg.MSS<536||seg.MSS>1460{continue}
+                if !validOriginalPeerMSS(seg){continue}
                 isn,e:=originalRandomISN()
                 if e!=nil{select{case failed<-e:default:};return}
                 a,e:=table.AddSYN(seg,isn,time.Second)
@@ -969,7 +957,7 @@ func runGameMultiServer(
         case request:=<-managedRequests(c.management):
             rows:=make([]managedClient,0,len(activeNormal)+len(active))
             for key,rec:=range activeNormal {
-                row:=managedClientFor(key,rec.peer.IP,rec.lease,rec.managedAt)
+                row:=managedClientFor(key,rec.peer.Addr(),rec.lease,rec.managedAt)
                 row.RemotePort=rec.peer.Port
                 if originalMixedRouteExists(rec.lease,normalPending,gameProofPending){row.State="rebuilding"}
                 if info,e:=rec.product.ManagementIdentity();e==nil {row.applyIdentity(info)}
@@ -979,7 +967,7 @@ func runGameMultiServer(
                 rows=append(rows,row)
             }
             for key,rec:=range active {
-                row:=managedClientFor(key,rec.peers[0].IP,rec.lease,rec.managedAt)
+                row:=managedClientFor(key,rec.peers[0].Addr(),rec.lease,rec.managedAt)
                 row.RemotePort=rec.peers[0].Port
                 if originalMixedRouteExists(rec.lease,normalPending,gameProofPending){row.State="rebuilding"}
                 if info,e:=rec.product.ManagementIdentity();e==nil {row.applyIdentity(info)}
@@ -1093,23 +1081,18 @@ func runGameMultiServer(
                     // had no native substage or client port, masking an
                     // entire 73s source-locked healthy-TC outage. Do not
                     // log credentials or arbitrary error strings here.
-                    port:=uint16(0)
-                    peerIP:=[4]byte{}
-                    if result.assoc!=nil{
-                        flow:=result.assoc.Flow()
-                        port=flow.ClientPort
-                        peerIP=flow.ClientIP
-                    }
-                    log.Printf("V4_PUBLIC_MIXED_ADMISSION_REJECT stage=normal_rust_owner m4_stage=%s native_rc=%d class=%s client_ipv4=%d.%d.%d.%d client_port=%d",
+                    var remote faketcp.DetachedPeer
+                    if result.assoc!=nil{remote=result.assoc.Flow().ClientEndpoint()}
+                    log.Printf("V4_PUBLIC_MIXED_ADMISSION_REJECT stage=normal_rust_owner m4_stage=%s native_rc=%d class=%s %s client_port=%d",
                         realityfront.V4NormalM4FailureStage(e),
                         realityfront.V4NormalM4NativeCode(e),
                         nativeColdFailureClass(e),
-                        peerIP[0],peerIP[1],peerIP[2],peerIP[3],port)
+                        originalClientIPLog(remote.Addr()),remote.Port)
                     continue
                 }
                 confirmedLease,e:=session.AuthenticatedLeaseIPv4()
                 peer,peerErr:=lane.DetachedPeer()
-                if e!=nil||peerErr!=nil||confirmedLease!=lease{
+                if e!=nil||peerErr!=nil||confirmedLease!=lease||!c.ownsServerEndpoint(lane.Association().Flow()){
                     _=product.Close()
                     return realityfront.ErrAdmissionParams
                 }
@@ -1146,8 +1129,8 @@ func runGameMultiServer(
                 }
                 activeNormal[key]=rec
                 *connected=true
-                log.Printf("V4_PUBLIC_MIXED_NORMAL_READY role=server port=%d client_ipv4=%d.%d.%d.%d client_port=%d active_normal=%d active_game_groups=%d detached_flows=%d protected_TLS=1 Rust_M4=1",
-                    c.localPort,peer.IP[0],peer.IP[1],peer.IP[2],peer.IP[3],peer.Port,len(activeNormal),len(active),len(detached))
+                log.Printf("V4_PUBLIC_MIXED_NORMAL_READY role=server port=%d %s client_port=%d active_normal=%d active_game_groups=%d detached_flows=%d protected_TLS=1 Rust_M4=1",
+                    c.localPort,originalClientIPLog(peer.Addr()),peer.Port,len(activeNormal),len(active),len(detached))
                 continue
             }
             // The existing protected Go TLS admission can return exactly
@@ -1201,8 +1184,7 @@ func runGameMultiServer(
                     continue
                 }
                 newPeer,e:=lane.DetachedPeer()
-                if e!=nil||newFlow.ServerIP!=c.localIP.As4()||
-                    newFlow.ServerPort!=c.localPort{
+                if e!=nil||!c.ownsServerEndpoint(newFlow){
                     rejectLane(lane)
                     continue
                 }
@@ -1349,8 +1331,7 @@ func runGameMultiServer(
             for _,member:=range complete{
                 peer,e:=member.DetachedPeer()
                 flow:=member.Association().Flow()
-                if e!=nil||flow.ServerIP!=c.localIP.As4()||
-                    flow.ServerPort!=c.localPort{
+                if e!=nil||!c.ownsServerEndpoint(flow){
                     _=product.Close()
                     return realityfront.ErrAdmissionUnsupported
                 }

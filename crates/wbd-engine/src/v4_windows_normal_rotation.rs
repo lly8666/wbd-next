@@ -14,7 +14,7 @@ const ABORT_TX:u32=7;
 
 #[derive(Clone)]
 pub(super) struct NormalPath{
-    pub(super) cfg:WbdWinNativeAttachV1,
+    pub(super) cfg:NormalConfig,
     pub(super) lane:Arc<Mutex<Entry>>,
     pub(super) counters:Arc<Counters>,
     pub(super) sack:bool,
@@ -43,7 +43,7 @@ pub(super) struct NormalRotation{
 impl NormalRotation{
     pub(super) fn new(initial:NormalPath,fixed:bool,auto_policy:Option<bool>)->Self{
         let id=initial.cfg.owner;
-        Self{transport:NativeColdPort::new(initial.cfg.rx_capture,[initial.cfg.local_port,0,0,0]),
+        Self{transport:NativeColdPort::new(initial.cfg.rx_capture,[initial.cfg.local_port,0,0,0],initial.cfg.flow),
             fixed,auto_policy,phase:AtomicU32::new(IDLE),root:Arc::clone(&initial.counters),
             paths:Mutex::new(Paths{current:initial,candidate:None,retiring:None,
                 grace:Duration::ZERO,deadline:None}),current_id:AtomicU64::new(id),
@@ -74,14 +74,17 @@ impl NormalRotation{
         let mut e=entry.lock().map_err(|_|BAD_STAGE)?;
         if e.role_server||e.feature7!=self.fixed||e.game_group.is_some()||
             !v3_ready(&e,cfg.epoch,cfg.luid,cfg.ifindex)||
+            !carrier::same_path(&old.flow,&e.flow)||e.flow.client_port!=port||
             e.path_mtu!=old.path_mtu||e.path_mtu_is_outer!=old.path_mtu_is_outer||
             e.record_wire_limit!=old.record_wire_limit||e.peer_mss<old.peer_mss||
             e.m2.is_none(){return Err(INVALID)}
         #[cfg(feature="fec2_product_record")]
         if self.fixed&&e.fec2_tx.is_none(){return Err(BAD_STAGE)}
         configure_native_auto(&mut e,self.auto_policy)?;
-        cfg.owner=owner;
-        cfg.local_port=port;cfg.initial_tx_seq=tx_seq;cfg.initial_rx_seq=rx_seq;
+        cfg.flow=e.flow;
+        cfg.attach.owner=owner;
+        cfg.attach.local_port=port;
+        cfg.attach.initial_tx_seq=tx_seq;cfg.attach.initial_rx_seq=rx_seq;
         // RX is live, but do not send B Health while A still owns fresh TX.
         // The original Linux server sends its cold Commit independently.
         drop(e);drop(old);
@@ -239,10 +242,8 @@ impl RxPath{
     fn receive(&mut self,packet:&[u8],tun:&mut WintunTx,plain:&mut [u8;MAX_IPV4],
         wake:&WakeEvent,fixed:bool,dns:Option<&Arc<Mutex<TunnelDnsMap>>>,tcp_rx:&mut TcpRx)->Result<(),i32>{
         let cfg=&self.path.cfg;
-        let trusted=TrustedRx{tuple:Ipv4Tuple{src_ip:&cfg.peer_ip,dst_ip:&cfg.local_ip,
-            src_port:cfg.peer_port,dst_port:cfg.local_port},
-            persona:PacketPersona::Legacy,mtu:cfg.path_mtu as usize,authenticated_options:None};
-        let Ok(data)=parse_data_packet_fast(packet,trusted)else{return Ok(())};
+        let trusted=carrier::Rx::new(&cfg.flow,cfg.path_mtu as usize,PacketPersona::Legacy);
+        let Ok(data)=trusted.data(packet)else{return Ok(())};
         if open_and_deliver(cfg,&self.path.lane,tun,&self.path.counters,&mut self.ack,
             data.seq32,data.ciphertext,plain,fixed,dns,tcp_rx)?{
             flush_tx_wake(wake,&self.path.counters);
@@ -253,7 +254,7 @@ impl RxPath{
 #[derive(Default)]
 pub(super) struct RotationRx{candidate:Option<RxPath>,retiring:Option<RxPath>}
 impl RotationRx{
-    pub(super) fn turn(&mut self,r:&NormalRotation,cfg:&mut WbdWinNativeAttachV1,
+    pub(super) fn turn(&mut self,r:&NormalRotation,cfg:&mut NormalConfig,
         lane:&mut Arc<Mutex<Entry>>,counters:&mut Arc<Counters>,ack:&mut PresentationAck,
         sack:&mut bool,tun:&mut WintunTx,plain:&mut [u8;MAX_IPV4],wake:&WakeEvent,
         dns:Option<&Arc<Mutex<TunnelDnsMap>>>,tcp_rx:&mut TcpRx)->Result<bool,i32>{
@@ -272,7 +273,7 @@ impl RotationRx{
                 for _ in 0..32{
                     let frame=r.transport.rx.lock().map_err(|_|BAD_STAGE)?.pop_front();
                     let Some(frame)=frame else{break};
-                    if let Some(ipv4)=io::ethernet_ipv4(&frame){p.receive(ipv4,tun,plain,wake,r.fixed,dns,tcp_rx)?;}
+                    if let Some(ip)=carrier::ethernet(&p.path.cfg.flow,&frame){p.receive(ip,tun,plain,wake,r.fixed,dns,tcp_rx)?;}
                 }
             }
         }
@@ -291,10 +292,7 @@ impl RotationRx{
     pub(super) fn other(&mut self,r:&NormalRotation,active:u16,packet:&[u8],frame:&[u8],
         tun:&mut WintunTx,plain:&mut [u8;MAX_IPV4],wake:&WakeEvent,
         dns:Option<&Arc<Mutex<TunnelDnsMap>>>,tcp_rx:&mut TcpRx)->Result<bool,i32>{
-        if packet.len()<20||packet[9]!=6{return Ok(false)}
-        let off=usize::from(packet[0]&15)*4;
-        let Some(p)=packet.get(off+2..off+4)else{return Ok(false)};
-        let port=u16::from_be_bytes([p[0],p[1]]);
+        let Some(port)=carrier::destination_port(packet)else{return Ok(false)};
         if port==active{return Ok(false)}
         for path in self.candidate.iter_mut().chain(self.retiring.iter_mut()){
             if path.path.cfg.local_port==port{

@@ -79,12 +79,7 @@ func V4WindowsEstablishOriginalGameClientGroup(
  fail:=func(cause error)(*V4WindowsAuthenticatedGameGroup,error){
   cleanup,cancel:=context.WithTimeout(context.Background(),15*time.Second)
   defer cancel()
-  for i:=len(g.members)-1;i>=0;i--{
-   if o:=g.members[i];o!=nil{
-    cause=errors.Join(cause,o.StopScopedOwner(cleanup))
-   }
-  }
-  return nil,cause
+  return nil,errors.Join(cause,g.AbortUnjoined(cleanup))
  }
  for i,assoc:=range associations{
   if assoc==nil||assoc.BootstrapConn()==nil{return fail(ErrAdmissionParams)}
@@ -367,6 +362,20 @@ func(g *V4WindowsAuthenticatedGameGroup) CompleteGameOff(
  return winOwnerCall(g.offFinishProc,uintptr(g.joined),uintptr(lane),
   uintptr(copied))
 }
+// A rejected post-TLS geometry has not yet transferred these lanes to
+// the driver group. The joined owner remains exclusively Stop's responsibility.
+func(g *V4WindowsAuthenticatedGameGroup) AbortUnjoined(ctx context.Context)error{
+ if g==nil||ctx==nil{return errV4WindowsOwner}
+ g.mu.Lock();defer g.mu.Unlock()
+ if g.closed{return nil};if g.joined!=0{return errV4WindowsOwner}
+ var err error
+ for i:=len(g.members)-1;i>=0;i--{
+  if o:=g.members[i];o!=nil{err=errors.Join(err,o.StopScopedOwner(ctx))}
+ }
+ if err==nil{g.closed=true}
+ return err
+}
+
 // The caller MUST join all M4 native socket and kernel packet workers BEFORE
 // this crypto-only Stop. This cannot certify WFP, OS routes or GUI Disconnect.
 func(g *V4WindowsAuthenticatedGameGroup) StopCryptoAfterDriverDrain(

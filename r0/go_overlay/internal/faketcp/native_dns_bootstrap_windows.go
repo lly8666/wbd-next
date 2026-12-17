@@ -156,7 +156,7 @@ func physicalDNSAddressAnswerPayload(wire []byte,id uint16,name dnsmessage.Name,
   case dnsmessage.TypeAAAA:
    body,ok:=a.Body.(*dnsmessage.AAAAResource);if !ok{continue}
    addr=netip.AddrFrom16(body.AAAA)
-   if addr.Is4In6(){continue}
+   if addr.Is4In6()||!addr.IsGlobalUnicast(){continue}
   }
   if addr.IsUnspecified()||addr.IsMulticast()||addr.IsLoopback(){continue}
   duplicate:=false

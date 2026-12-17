@@ -18,8 +18,8 @@ import (
 )
 
 // PLAN028 cold network authority. These are physical ROUTE readbacks, never
-// settings copied from a GUI or from the VPN's own TUN device. Only the
-// concrete numeric remote endpoint is resolved here; DNS remains PLAN029.
+// settings copied from a GUI or from the VPN's own TUN device. A name is pinned
+// to one numeric remote before starting this family-specific watcher.
 type originalLinuxUnderlay struct{
     iface string
     ifindex uint32
@@ -51,6 +51,7 @@ type originalRouteJSON struct{
     Gateway string `json:"gateway"`
     Type string `json:"type"`
     MTU int `json:"mtu"` // ip -j route get may expose a per-destination ceiling
+    Metrics []struct{ MTU int `json:"mtu"` } `json:"metrics"`
 }
 func parseOriginalRouteJSON(raw []byte,peer netip.Addr,tunName string,
     getInterface func(string)(*net.Interface,error),
@@ -86,11 +87,16 @@ func parseOriginalRouteJSON(raw []byte,peer netip.Addr,tunName string,
     // using only iface.MTU would admit oversized M1 records after a route
     // change and silently create an inner-TCP black hole.
     effectiveMTU:=iface.MTU
-    if r.MTU!=0{
-        if r.MTU<minMTU||r.MTU>65535{
-            return p,fmt.Errorf("invalid physical route MTU %d",r.MTU)
+    // iproute2 encodes RTAX_MTU in the metrics array. Also retain
+    // support for the top-level PMTU field on cached route lookups.
+    for i:=-1;i<len(r.Metrics);i++{
+        mtu:=r.MTU
+        if i>=0{mtu=r.Metrics[i].MTU}
+        if mtu==0{continue}
+        if mtu<minMTU||mtu>65535{
+            return p,fmt.Errorf("invalid physical route MTU %d",mtu)
         }
-        if r.MTU<effectiveMTU{effectiveMTU=r.MTU}
+        if mtu<effectiveMTU{effectiveMTU=mtu}
     }
     p=originalLinuxUnderlay{
         iface:iface.Name,ifindex:uint32(iface.Index),src:src,
@@ -127,8 +133,8 @@ func readOriginalLinuxUnderlay(peer netip.Addr,tunName string)(originalLinuxUnde
     return zero,fmt.Errorf("physical route source not installed on selected interface")
 }
 
-// Native IPv4 OS notifications wake cold readback. A change in the actual
-// selected interface, source IPv4 OR effective kernel path MTU requires a
+// Native OS notifications wake cold readback. A change in the actual
+// selected interface, source address OR effective kernel path MTU requires a
 // new protected TLS/Rust M4 generation, even with the SAME NIC/IP. H1293
 // real ARM64 veth 1500->1280 held a 73.31s app black hole because this
 // notifier deliberately discarded MTU-only RTM_NEWLINK until a later

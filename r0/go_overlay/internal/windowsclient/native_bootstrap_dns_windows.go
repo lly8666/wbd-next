@@ -4,7 +4,7 @@ package windowsclient
 
 // PLAN029 cold-only physical DNS bootstrap. The single configured direct
 // resolver is also the physical route-selection target; no NIC DNS list,
-// static probe IP, extra resolver or tunnel/system DNS fallback. Actual A
+// static probe IP, extra resolver or tunnel/system DNS fallback. Actual A/AAAA
 // queries are bounded physical NPF packets, not Winsock/TUN.
 import (
  "context"
@@ -22,8 +22,8 @@ import (
 var ErrServerBootstrapDNS=errors.New("windowsclient: physical server DNS bootstrap unavailable")
 
 type PhysicalServerResolution struct{
- Selected4 netip.Addr
- Candidate4 []netip.Addr
+ Selected netip.Addr
+ Candidates []netip.Addr
  Resolver4 netip.Addr
  PhysicalSource4 netip.Addr
  PhysicalIfIndex uint32
@@ -85,7 +85,7 @@ func physicalBootstrapExactGuestNextHop(c faketcp.PhysicalDNSConfig,
 // Query only the configured SERVER address, using exactly its direct DNS
 // endpoint to discover the original physical interface and next-hop. It never
 // queries the system/NIC DNS list or another route-probe address.
-func ResolveServerAFromOriginalPhysical(ctx context.Context,host,alias string,
+func ResolveServerFromOriginalPhysical(ctx context.Context,host,alias string,
  resolver netip.Addr)(PhysicalServerResolution,error){
  if ctx==nil||ctx.Err()!=nil||host==""||alias==""||
   !resolver.Is4()||!resolver.IsGlobalUnicast()||
@@ -111,12 +111,27 @@ func ResolveServerAFromOriginalPhysical(ctx context.Context,host,alias string,
   Resolver4:resolver,InterfaceIndex:physical.InterfaceIndex}
  cfg,e=physicalBootstrapExactGuestNextHop(cfg,physical.NextHop4)
  if e!=nil{return PhysicalServerResolution{},e}
- ips,e:=faketcp.LookupPhysicalServerA(ctx,cfg,host)
+ // One shared deadline across both RR types. Close the A lookup's
+ // WinXDP owner before opening AAAA on the same verified endpoint.
+ lookup,cancel:=context.WithTimeout(ctx,5*time.Second)
+ defer cancel()
+ ips,e:=physicalServerCandidates(lookup,cfg,host,faketcp.LookupPhysicalServerA,faketcp.LookupPhysicalServerAAAA)
  if e!=nil{return PhysicalServerResolution{},fmt.Errorf("%w: %s via single dns.direct %s: %v",ErrServerBootstrapDNS,host,resolver,e)}
- if len(ips)==0{return PhysicalServerResolution{},fmt.Errorf("%w: %s via dns.direct %s returned no usable A",ErrServerBootstrapDNS,host,resolver)}
  return PhysicalServerResolution{
-  Selected4:ips[0],Candidate4:ips,Resolver4:resolver,
+  Selected:ips[0],Candidates:ips,Resolver4:resolver,
   PhysicalSource4:physical.Source4,PhysicalIfIndex:physical.InterfaceIndex,
   QueriedAt:time.Now(),
  },nil
+}
+
+type physicalServerLookup func(context.Context,faketcp.PhysicalDNSConfig,string)([]netip.Addr,error)
+
+func physicalServerCandidates(ctx context.Context,cfg faketcp.PhysicalDNSConfig,host string,
+ a,aaaa physicalServerLookup)([]netip.Addr,error){
+ ips,err4:=a(ctx,cfg,host)
+ if err4==nil&&len(ips)>0{return ips,nil}
+ if err:=ctx.Err();err!=nil{return nil,err}
+ ips,err6:=aaaa(ctx,cfg,host)
+ if err6==nil&&len(ips)>0{return ips,nil}
+ return nil,errors.Join(ErrServerBootstrapDNS,err4,err6)
 }

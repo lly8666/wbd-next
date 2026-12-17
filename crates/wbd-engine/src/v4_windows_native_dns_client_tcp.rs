@@ -29,7 +29,6 @@ impl NativeTcpDnsEndpoints{
     pub fn valid(self)->bool{
         self.physical_ifindex!=0&&self.wintun_ifindex!=0&&
         self.physical!=self.lease&&!self.lease.is_unspecified()&&
-        !self.physical.is_unspecified()&&
         !self.direct.is_unspecified()&&!self.tunnel.is_unspecified()
     }
 }
@@ -124,7 +123,11 @@ impl ClientDnsTcp{
                 }
                 let (source,ifindex,target)=if lane==DnsEgress::Tunnel{
                     (ep.lease,ep.wintun_ifindex,ep.tunnel)
-                }else{(ep.physical,ep.physical_ifindex,ep.direct)};
+                }else{
+                    // No wildcard IPv4 bind on an IPv6-only underlay.
+                    if ep.physical.is_unspecified(){return Err(())}
+                    (ep.physical,ep.physical_ifindex,ep.direct)
+                };
                 match TcpDnsFallback::start(source,ifindex,target,&q.wire){
                     Ok(tcp)=>{
                         if lane==DnsEgress::Tunnel{

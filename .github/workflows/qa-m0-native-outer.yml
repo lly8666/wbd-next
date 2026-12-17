@@ -5,30 +5,49 @@ on:
     inputs:
       stage: {type: string, required: true}
       expected_source: {type: string, required: true}
-permissions: {contents: read}
+      binary_run: {type: string, required: false, default: ''}
+      all_modes: {type: boolean, default: false}
+permissions: {contents: read, actions: read}
 jobs:
   freeze:
     runs-on: ubuntu-24.04
     timeout-minutes: 2
+    outputs:
+      cases: ${{ steps.verify.outputs.cases }}
     steps:
       - name: Require exact source and authorized experiment branch
+        id: verify
         shell: bash
         env:
           EXPECTED: ${{ inputs.expected_source }}
           STAGE: ${{ inputs.stage }}
+          REUSE: ${{ inputs.binary_run }}
+          ALL_MODES: ${{ inputs.all_modes }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           test "$GITHUB_REF" = refs/heads/experiment/m0-dual-rust-tcp
           test "$GITHUB_SHA" = "$EXPECTED"
-          test "$STAGE" = build
+          case "$STAGE" in build|linux|windows|smoke) ;; *) exit 1 ;; esac
+          if [[ -n "$REUSE" ]]; then
+            [[ "$REUSE" =~ ^[1-9][0-9]*$ && "$STAGE" != build ]]
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$REUSE" |
+              jq -e --arg sha "$GITHUB_SHA" '.head_sha==$sha and .event=="workflow_dispatch" and .path==".github/workflows/m0-plan029-linux-dual-isa-native.yml"'
+          fi
+          cases='[{"mode":"normal","family":6},{"mode":"normal","family":4},{"mode":"game2-fec","family":6}]'
+          if [[ "$ALL_MODES" = true ]]; then
+            cases=$(jq -c '. + [{"mode":"fixed","family":6},{"mode":"auto","family":6},{"mode":"game2","family":6},{"mode":"game4","family":6},{"mode":"game4-fec","family":6}]' <<< "$cases")
+          fi
+          echo "cases=$cases" >> "$GITHUB_OUTPUT"
           echo "M0_NATIVE_OUTER stage=$STAGE source=$GITHUB_SHA run=$GITHUB_RUN_ID"
 
   linux-build:
     needs: freeze
+    if: inputs.binary_run == ''
     strategy:
       fail-fast: false
       matrix:
-        arch: [x86_64, aarch64]
+        arch: ${{ fromJSON(inputs.stage == 'windows' && '["x86_64"]' || '["x86_64","aarch64"]') }}
     runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 40
     env:
@@ -76,6 +95,7 @@ jobs:
           if-no-files-found: ignore
   windows-build:
     needs: freeze
+    if: inputs.stage != 'linux' && inputs.binary_run == ''
     runs-on: windows-2025
     timeout-minutes: 30
     steps:
@@ -98,7 +118,7 @@ jobs:
           New-Item -ItemType Directory -Force xdp-build | Out-Null
           Push-Location legacy
           try{
-            go test -v -count=1 -tags wbd_v4_embedded_go -run 'IPv6|AAAA|TestM0WindowsNativeRotationBounds' ./internal/faketcp ./cmd/wbd-client
+            go test -v -count=1 -tags wbd_v4_embedded_go -run 'IPv6|AAAA|TestM0WindowsNativeRotationBounds' ./internal/faketcp ./internal/windowsclient ./internal/realityfront ./cmd/wbd-client
             if($LASTEXITCODE -ne 0){throw 'original Windows cold association, DNS or client unit failed'}
             go build -trimpath -tags wbd_v4_embedded_go -o ../xdp-build/wbd-client-embedded.exe ./cmd/wbd-client
             if($LASTEXITCODE -ne 0){throw 'original Go client build failed'}
@@ -158,3 +178,220 @@ jobs:
           [ordered]@{source_sha=(git rev-parse HEAD).Trim();lab=$false;features=$features;dll=(Get-FileHash xdp-build/wbd_engine.dll).Hash.ToLowerInvariant()} | ConvertTo-Json | Set-Content xdp-build/current-dll-manifest.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with: {name: outer-windows-build, path: 'xdp-build/', if-no-files-found: error, retention-days: 30}
+
+  linux-business:
+    needs: [freeze, linux-build]
+    if: >-
+      !cancelled() && needs.freeze.result == 'success' && (inputs.stage == 'smoke' || inputs.stage == 'linux') &&
+      (needs.linux-build.result == 'success' || inputs.binary_run != '')
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86_64, aarch64]
+        scenario: ${{ fromJSON(needs.freeze.outputs.cases) }}
+    name: Linux ${{ matrix.arch }} / IPv${{ matrix.scenario.family }} / ${{ matrix.scenario.mode }}
+    runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: outer-bundle-${{ matrix.arch }}
+          path: current
+          run-id: ${{ inputs.binary_run || github.run_id }}
+          github-token: ${{ github.token }}
+      - name: Original Linux endpoints and isolated IPv4 application
+        shell: bash
+        env:
+          MODE: ${{ matrix.scenario.mode }}
+          IP_FAMILY: ${{ matrix.scenario.family }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir linux-plan029-public-bundle
+          tar -xf current/bundle.tar -C linux-plan029-public-bundle
+          (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS)
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq iproute2 iptables iputils-ping ethtool openssl kmod tcpdump
+          sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" GITHUB_ACTIONS="$GITHUB_ACTIONS" \
+            RUNNER_ENVIRONMENT="${{ runner.environment }}" DUAL_TCP_MODE_SMOKE="$MODE" DUAL_TCP_OUT=outer-result \
+            python3 -u tools/m0_outer_linux.py "$MODE" "$IP_FAMILY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: outer-linux-${{ matrix.arch }}-v${{ matrix.scenario.family }}-${{ matrix.scenario.mode }}
+          path: |
+            linux-plan029-public-bundle/manifest.json
+            outer-result/*.json
+            outer-result/*.log
+          if-no-files-found: warn
+          retention-days: 14
+
+  windows-business:
+    needs: [freeze, linux-build, windows-build]
+    if: >-
+      !cancelled() && needs.freeze.result == 'success' && (inputs.stage == 'smoke' || inputs.stage == 'windows') &&
+      ((needs.linux-build.result == 'success' && needs.windows-build.result == 'success') || inputs.binary_run != '')
+    name: Windows WSL2 / IPv${{ matrix.scenario.family }} / ${{ matrix.scenario.mode }}
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: ${{ fromJSON(needs.freeze.outputs.cases) }}
+    runs-on: windows-2025
+    timeout-minutes: 35
+    env:
+      PYTHONUTF8: '1'
+      WBD_WL_PUBLIC_MODE: ${{ matrix.scenario.mode }}
+      WBD_WL_NATIVE_OUTER_FAMILY: ${{ matrix.scenario.family }}
+      WBD_WL_NATIVE_OUTER_MTU_REQUEST: default1460
+      WBD_WL_TUN_MTU: '1460'
+      WBD_PLAN029_NATIVE_V3_TRIAL: '0'
+      LINUX_BINARY_SRC: ${{ github.sha }}
+      WIN_PRODUCT_SOURCE: ${{ github.sha }}
+      WBD_WL_BINARY_SOURCE: ${{ github.sha }}
+      WBD_H2881_UNIFIED_SHARED: '1'
+      WBD_H2929_DEFAULT_RECOVERY: '1'
+      H2882_WIN_SOURCE: ${{ github.sha }}
+      H2882_LINUX_SOURCE: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false, fetch-depth: 0}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: h2841-driver-fixture, path: xdp-build, run-id: '49112378640', github-token: "${{ github.token }}"}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: outer-windows-build
+          path: current-win
+          run-id: ${{ inputs.binary_run || github.run_id }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: outer-bundle-x86_64
+          path: current-linux
+          run-id: ${{ inputs.binary_run || github.run_id }}
+          github-token: ${{ github.token }}
+      - name: Verify exact candidate Linux artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir -p linux-product
+          tar -xf current-linux/bundle.tar -C linux-product
+          (cd linux-product && sha256sum -c SHA256SUMS)
+          python -c 'import json,os; m=json.load(open("linux-product/manifest.json")); assert m["source_sha"]==os.environ["LINUX_BINARY_SRC"] and m["architecture"]=="x86_64"'
+      - name: WSL stage 1 - bounded distro inventory
+        id: wsl_inventory
+        shell: pwsh
+        timeout-minutes: 2
+        run: |
+          $ErrorActionPreference='Stop'
+          New-Item -ItemType Directory -Force result,h2442-out | Out-Null
+          Write-Output 'H2476_WSL_INVENTORY_START'
+          $known=((& python tools/m0_wl_windows_bounded_cmd.py 30 wsl.exe --list --quiet 2>&1 | Out-String) -replace '[\x00]','')
+          $rc=$LASTEXITCODE
+          $known | Set-Content result/h2476-distro-list.txt
+          if($rc -ne 0){throw 'real WSL2 distro query unavailable'}
+          $need=($known -notmatch '(?im)^\s*Ubuntu\s*$')
+          "needs_import=$($need.ToString().ToLowerInvariant())" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          Write-Output "H2476_WSL_INVENTORY_DONE needs_import=$need"
+      - name: WSL stage 2 - official pinned image download
+        if: ${{ steps.wsl_inventory.outputs.needs_import == 'true' }}
+        shell: pwsh
+        timeout-minutes: 4
+        run: |
+          $ErrorActionPreference='Stop'
+          $img=Join-Path $env:RUNNER_TEMP 'ubuntu-24.04.5-wsl-amd64.tar'
+          Write-Output 'H2476_WSL_DOWNLOAD_START'
+          & python tools/m0_wl_windows_bounded_cmd.py 190 curl.exe --fail --location --connect-timeout 20 --max-time 180 --output $img 'https://releases.ubuntu.com/noble/ubuntu-24.04.5-wsl-amd64.wsl'
+          if($LASTEXITCODE -ne 0){throw 'Ubuntu pinned download failed'}
+          if((Get-FileHash $img -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'bb415d824822c4b878125729af451a5d18fb13d1cf5cbed9a7393ad64ac6039e'){throw 'Ubuntu real image checksum mismatch'}
+          Write-Output 'H2476_WSL_DOWNLOAD_HASH_PASS'
+      - name: WSL stage 3 - file-backed import with one owned retry
+        if: ${{ steps.wsl_inventory.outputs.needs_import == 'true' }}
+        shell: pwsh
+        timeout-minutes: 6
+        run: |
+          $ErrorActionPreference='Stop'
+          python -u tools/m0_h2476_import_wsl.py
+          if($LASTEXITCODE -ne 0){throw 'real Ubuntu WSL2 import failed'}
+      - name: WSL stage 4 - bounded guest network startup
+        shell: pwsh
+        timeout-minutes: 2
+        run: |
+          $ErrorActionPreference='Stop'
+          Write-Output 'H2476_WSL_BOOT_START'
+          $lines=(& python tools/m0_wl_windows_bounded_cmd.py 35 wsl.exe -d Ubuntu -u root --exec ip -4 -o addr show dev eth0 2>&1 | Out-String)
+          $rc=$LASTEXITCODE
+          $lines | Set-Content result/h2476-guest-network.txt
+          if($rc -ne 0){throw 'real independent Linux eth0 unavailable'}
+          $m=[regex]::Match($lines,'\binet\s+(\d{1,3}(?:\.\d{1,3}){3})/')
+          if(-not $m.Success){throw 'real Linux guest does not have its own IPv4'}
+          $ip=$m.Groups[1].Value
+          if($ip -match '^(127\.|0\.)'){throw 'guest source is not a networked Linux kernel'}
+          $ip | Set-Content -Encoding ascii result/h1706-ubuntu-guest-ip.txt
+          Write-Output "H2476_WSL_BOOT_DONE ip=$ip"
+      - name: Prepare real WSL kernel tools
+        shell: pwsh
+        timeout-minutes: 5
+        run: |
+          & python tools/m0_wl_windows_bounded_cmd.py 210 wsl.exe -d Ubuntu -u root --exec sh -c 'command -v iptables && command -v openssl && command -v python3 && command -v tc && command -v modprobe && command -v sudo || (apt-get update -qq && apt-get install -y -qq iproute2 iptables openssl python3 kmod sudo)'
+          if($LASTEXITCODE -ne 0){throw 'WSL prerequisites unavailable'}
+          & python tools/m0_wl_windows_bounded_cmd.py 120 wsl.exe -d Ubuntu -u root --exec sh -c 'command -v tcpdump && command -v ethtool && command -v ping && command -v ip6tables || (apt-get update -qq && apt-get install -y -qq tcpdump ethtool iputils-ping iptables)'
+          if($LASTEXITCODE -ne 0){throw 'H2480 ethtool/tcpdump prerequisites unavailable'}
+      - name: Extract final portable package and run the real bundled installer
+        shell: pwsh
+        timeout-minutes: 10
+        run: |
+          $ErrorActionPreference='Stop'
+          if(Get-Service npcap -ErrorAction SilentlyContinue){throw 'runner already has Npcap; no clean XDP-only proof'}
+          $dir=Join-Path $PWD 'result/wl-public'
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          Expand-Archive xdp-build/WBD-Windows-amd64-WinXDP.zip $dir -Force
+          $m=Get-Content "$dir/package-manifest.json" -Raw | ConvertFrom-Json -AsHashtable
+          if($m.source_sha -ne 'f6f84a873ec97eb70c9122acb99f6b379c030879'){throw 'driver fixture source mismatch'}
+          foreach($key in $m.files.Keys){
+            if((Get-FileHash (Join-Path $dir $key)).Hash.ToLowerInvariant() -ne $m.files[$key]){throw "package bytes mismatch: $key"}
+          }
+          $p=Start-Process "$dir/WBD.exe" -ArgumentList '--install-drivers' -WorkingDirectory $dir -WindowStyle Hidden -Wait -PassThru
+          Get-Content "$dir/driver-install-result.txt"
+          if($p.ExitCode -ne 0){throw 'bundled GUI driver setup failed'}
+          Copy-Item "$dir/driver-install-result.txt" result/driver-first-install.txt
+          $p=Start-Process "$dir/WBD.exe" -ArgumentList '--install-drivers' -WorkingDirectory $dir -WindowStyle Hidden -Wait -PassThru
+          Get-Content "$dir/driver-install-result.txt"
+          if($p.ExitCode -ne 0){throw 'bundled driver repeat setup failed'}
+          Copy-Item "$dir/driver-install-result.txt" result/driver-repeat-install.txt
+          # The frozen package installs drivers only; replace executable and DLL with exact current pair.
+          $c=Get-Content current-win/current-dll-manifest.json -Raw | ConvertFrom-Json
+          $cg=Get-Content current-win/timer-go-manifest.json -Raw | ConvertFrom-Json
+          if($c.source_sha -ne $env:WIN_PRODUCT_SOURCE -or $cg.source_sha -ne $env:WIN_PRODUCT_SOURCE -or $c.lab -ne $false){throw 'current source mismatch'}
+          if((Get-FileHash current-win/wbd_engine.dll).Hash.ToLowerInvariant() -ne $c.dll -or (Get-FileHash current-win/wbd-client-embedded.exe).Hash.ToLowerInvariant() -ne $cg.exe){throw 'current binary mismatch'}
+          Copy-Item current-win/wbd_engine.dll "$dir/wbd_engine.dll" -Force
+          Copy-Item current-win/wbd-client-embedded.exe "$dir/wbd-client-embedded.exe" -Force
+          Copy-Item current-win/wbd-client-embedded.exe "$dir/wbd-client.exe" -Force
+          Copy-Item current-win/current-dll-manifest.json "$dir/current-dll-manifest.json"
+          Copy-Item current-win/timer-go-manifest.json "$dir/timer-go-manifest.json"
+          if(Get-Service npcap -ErrorAction SilentlyContinue){throw 'unexpected Npcap dependency'}
+
+      - name: Native WinXDP client and real routed WSL2 Linux server
+        shell: pwsh
+        timeout-minutes: 7
+        run: ./tools/m0_outer_windows.ps1
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: outer-windows-v${{ matrix.scenario.family }}-${{ matrix.scenario.mode }}
+          path: |
+            linux-product/manifest.json
+            result/wl-public/current-dll-manifest.json
+            result/wl-public/timer-go-manifest.json
+            result/wl-public/mode-results/
+            result/wl-public/outer-*.log
+            result/wl-public/outer-*.json
+            result/wl-public/*-report.json
+            result/wl-public/report.json
+            result/outer-route.json
+            result/driver-*-install.txt
+            result/h2476-*.txt
+          if-no-files-found: warn
+          retention-days: 14

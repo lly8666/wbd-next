@@ -353,6 +353,7 @@ mod tests {
     fn ipv6_tcp_scatter_and_in_place_match_frozen_bytes() {
         use wbd_types::{BufferKey,LaneKey,RecordPn,SeqOffset,TunnelKey};
         use wbd_types::buffer_contract::{BufferOrigin,FrozenMetadata};
+        #[derive(Clone)]
         struct Frozen(Vec<u8>);
         impl FrozenRecordHandle for Frozen {
             fn origin(&self)->BufferOrigin{BufferOrigin{owner_arena:7,key:BufferKey{slot:1,generation:1}}}

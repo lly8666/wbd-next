@@ -1,0 +1,63 @@
+# One GitHub-hosted runner, one WSL guest and one mode. Only the test-owned
+# vEthernet underlay, exact test ports and ActiveStore routes are touched.
+$ErrorActionPreference = 'Stop'
+if ($env:GITHUB_ACTIONS -ne 'true' -or $env:GITHUB_REF -ne 'refs/heads/experiment/m0-dual-rust-tcp') {
+    throw 'native outer smoke is scoped to the experiment runner'
+}
+$version = $env:WBD_WL_NATIVE_OUTER_FAMILY
+if ($version -notin @('4','6')) { throw 'unrecognized outer address family' }
+$guestText = (& python tools/m0_wl_windows_bounded_cmd.py 25 wsl.exe -d Ubuntu -u root -- ip -4 -o addr show dev eth0 | Out-String)
+$guestIP = [regex]::Match($guestText,'\binet\s+(\d{1,3}(?:\.\d{1,3}){3})/').Groups[1].Value
+if (!$guestIP) { throw 'WSL guest address absent' }
+$nic = @(Get-NetAdapter -IncludeHidden | Where-Object { $_.Name -match '^vEthernet \(WSL' -and $_.Status -eq 'Up' })
+if ($nic.Count -ne 1) { throw 'WSL adapter ambiguous' }
+$index = $nic[0].InterfaceIndex
+$host4 = @(Get-NetIPAddress -AddressFamily IPv4 -InterfaceIndex $index | Where-Object { $_.IPAddress -notmatch '^169\.254\.' })
+$creator = @(Get-NetFirewallHyperVVMCreator | Where-Object { $_.FriendlyName -eq 'WSL' })
+if ($host4.Count -ne 1 -or $creator.Count -ne 1) { throw 'WSL test endpoints ambiguous' }
+$env:WBD_OUTER_GUEST4 = $guestIP
+$env:WBD_OUTER_HOST4 = [string]$host4[0].IPAddress
+$env:WBD_WL_PUBLIC_MODES = $env:WBD_WL_PUBLIC_MODE
+$name = 'WBD-outer-' + $env:GITHUB_RUN_ID
+$hostIP = $env:WBD_OUTER_HOST4
+$serverIP = '10.248.82.2'
+$gateway = $guestIP
+$prefix = $serverIP + '/32'
+$ownedAddr = $false
+$ownedRoute = $false
+$ownedDns = $false
+try {
+    if ($version -eq '6') {
+        $hostIP = 'fd42:b0d:81::1'
+        $gateway = 'fd42:b0d:81::2'
+        $serverIP = 'fd42:b0d:82::2'
+        $prefix = $serverIP + '/128'
+        New-NetIPAddress -AddressFamily IPv6 -InterfaceIndex $index -IPAddress $hostIP -PrefixLength 64 -PolicyStore ActiveStore | Out-Null
+        $ownedAddr = $true
+        for ($i = 0; $i -lt 40; $i++) {
+            $addr = Get-NetIPAddress -InterfaceIndex $index -IPAddress $hostIP -PolicyStore ActiveStore
+            if ($addr.AddressState -eq 'Preferred') { break }
+            Start-Sleep -Milliseconds 250
+        }
+        if ($addr.AddressState -ne 'Preferred') { throw 'WSL vEthernet IPv6 did not become preferred' }
+    }
+    New-NetRoute -DestinationPrefix $prefix -InterfaceIndex $index -NextHop $gateway -PolicyStore ActiveStore | Out-Null
+    $ownedRoute = $true
+    $ports = @(41031..41158 | ForEach-Object { [string]$_ })
+    New-NetFirewallHyperVRule -Name $name -DisplayName $name -Direction Inbound -Action Allow -Enabled True -Profiles Any -VMCreatorId $creator[0].VMCreatorId -Protocol TCP -LocalAddresses $serverIP -RemoteAddresses $hostIP -LocalPorts @('443') -RemotePorts $ports | Out-Null
+    if ($env:WBD_WL_PUBLIC_MODE -eq 'auto') {
+        New-NetFirewallHyperVRule -Name ($name+'-dns') -DisplayName ($name+'-dns') -Direction Inbound -Action Allow -Enabled True -Profiles Any -VMCreatorId $creator[0].VMCreatorId -Protocol UDP -LocalAddresses $guestIP -RemoteAddresses $env:WBD_OUTER_HOST4 -LocalPorts @('53') | Out-Null
+        $ownedDns = $true
+    }
+    New-NetFirewallRule -Name ($name+'-tcp') -DisplayName ($name+'-tcp') -Direction Inbound -Action Allow -Protocol TCP -LocalAddress 10.66.0.2 -RemoteAddress 10.66.0.1 -LocalPort @('45902','45912') | Out-Null
+    New-NetFirewallRule -Name ($name+'-udp') -DisplayName ($name+'-udp') -Direction Inbound -Action Allow -Protocol UDP -LocalAddress 10.66.0.2 -RemoteAddress 10.66.0.1 -LocalPort @('45901','45911') | Out-Null
+    Get-NetRoute -DestinationPrefix $prefix -InterfaceIndex $index -PolicyStore ActiveStore | Select-Object InterfaceIndex,DestinationPrefix,NextHop | ConvertTo-Json | Set-Content result/outer-route.json
+    python -u tools/m0_outer_windows.py
+    if ($LASTEXITCODE -ne 0) { throw 'original Windows / WSL native outer exchange failed' }
+} finally {
+    if ($ownedRoute) { Remove-NetRoute -DestinationPrefix $prefix -InterfaceIndex $index -NextHop $gateway -PolicyStore ActiveStore -Confirm:$false }
+    if ($ownedAddr) { Remove-NetIPAddress -IPAddress $hostIP -InterfaceIndex $index -PolicyStore ActiveStore -Confirm:$false }
+    if ($ownedDns) { Remove-NetFirewallHyperVRule -Name ($name+'-dns') -ErrorAction SilentlyContinue }
+    Remove-NetFirewallHyperVRule -Name $name -ErrorAction SilentlyContinue
+    Remove-NetFirewallRule -Name ($name+'-tcp'),($name+'-udp') -ErrorAction SilentlyContinue
+}

@@ -121,7 +121,7 @@ func m0WindowsInitialTransportRetryAllowed(
 // sample in THIS cold watcher when virtual NICs omit MTU-only callbacks.
 // No packet callback, second controller, TLS/wire or Rust owner change.
 // An OS event or sample is not authentication:
-// compare selected physical NIC/source4/real interface IPv4 MTU after 200ms
+// compare selected physical NIC, source, IPv6 next hop and real IP MTU after 200ms
 // quiet / 500ms max; gateway noise and our Wintun's MTU do not rotate TLS.
 var errM0WindowsPhysicalPathChanged=errors.New("original Windows physical path changed; exact owned Stop then new TLS")
 
@@ -158,6 +158,7 @@ func m0WindowsTimedRotationDue()error{
 type m0WindowsPhysicalPath struct{
  ifindex uint32
  source4 netip.Addr
+ route6 windowsclient.IPv6PhysicalRoute
  physicalMTU uint32 // OS-selected underlay NIC, never inner Wintun
 }
 // The first signed WSL source is an initial trust receipt, not a permanent
@@ -237,7 +238,13 @@ type m0WindowsIPInterfaceRow struct{
  DisableDefaultRoutes uint8
 }
 func m0WindowsPhysicalIPv4NLMTU(ifindex uint32)(uint32,error){
- row:=m0WindowsIPInterfaceRow{Family:uint16(syscall.AF_INET),InterfaceIndex:ifindex}
+ return m0WindowsPhysicalNLMTU(ifindex,false)
+}
+func m0WindowsPhysicalNLMTU(ifindex uint32,ipv6 bool)(uint32,error){
+ family:=uint16(syscall.AF_INET)
+ if ipv6{family=syscall.AF_INET6}
+ minOuter,_,_,_:=m0WindowsOuterBudgetLayout(ipv6)
+ row:=m0WindowsIPInterfaceRow{Family:family,InterfaceIndex:ifindex}
  if ifindex==0||unsafe.Sizeof(row)!=176||
   unsafe.Offsetof(row.InterfaceIndex)!=16||
   unsafe.Offsetof(row.NlMtu)!=152{
@@ -247,14 +254,24 @@ func m0WindowsPhysicalIPv4NLMTU(ifindex uint32)(uint32,error){
  if err:=proc.Find();err!=nil{return 0,err}
  status,_,_:=proc.Call(uintptr(unsafe.Pointer(&row)))
  if status!=0{return 0,syscall.Errno(status)}
- if row.Family!=uint16(syscall.AF_INET)||
-  row.InterfaceIndex!=ifindex||row.NlMtu<576||row.NlMtu>65535{
+ if row.Family!=family||
+  row.InterfaceIndex!=ifindex||row.NlMtu<minOuter||row.NlMtu>65535{
   return 0,windowsclient.ErrN4NativeGuard
  }
  return row.NlMtu,nil
 }
 func m0WindowsSelectedPhysicalPath(peer netip.Addr,tunAlias string)(m0WindowsPhysicalPath,error){
  var zero m0WindowsPhysicalPath
+ if peer.Is6(){
+  route,err:=windowsclient.SelectIPv6PhysicalRoute(peer)
+  if err!=nil{return zero,err}
+  iface,err:=net.InterfaceByIndex(int(route.InterfaceIndex))
+  if err!=nil{return zero,err}
+  if strings.EqualFold(iface.Name,tunAlias)||iface.Flags&net.FlagUp==0||len(iface.HardwareAddr)!=6{return zero,windowsclient.ErrN4NativeGuard}
+  mtu,err:=m0WindowsPhysicalNLMTU(route.InterfaceIndex,true)
+  if err!=nil{return zero,err}
+  return m0WindowsPhysicalPath{ifindex:route.InterfaceIndex,route6:route,physicalMTU:mtu},nil
+ }
  underlay,err:=windowsclient.DiscoverPhysicalUnderlay(peer,0)
  if err!=nil{return zero,err}
  iface,err:=net.InterfaceByIndex(int(underlay.InterfaceIndex))
@@ -348,6 +365,10 @@ func m0WindowsReserveColdTupleOrdinals(statePath string,count uint64)(uint64,err
  return current,nil
 }
 func m0WindowsPhysicalPathLivenessChanged(current,next m0WindowsPhysicalPath,err error)bool{
+ if current.route6.Peer.Is6(){
+  return err==nil&&next.ifindex!=0&&next.route6.Peer==current.route6.Peer&&
+   next.route6.Source.Is6()&&next.physicalMTU>=1280&&next!=current
+ }
  return err==nil&&next.ifindex!=0&&next.source4.Is4()&&
   next.physicalMTU>=576&&next!=current
 }
@@ -374,17 +395,21 @@ func watchM0WindowsOriginalPhysicalPath(
   return 0
  })
  var routeHandle,addressHandle,interfaceHandle uintptr
- // AF_INET (IPv4); FALSE: do not fake an initial OS path-change event.
- if status,_,_:=routeProc.Call(uintptr(syscall.AF_INET),cb,0,0,
+ // Subscribe to exactly the transport family; FALSE means no initial event.
+ family:=uintptr(syscall.AF_INET)
+ if peer.Is6(){family=syscall.AF_INET6}
+ ipVersion:=4
+ if peer.Is6(){ipVersion=6}
+ if status,_,_:=routeProc.Call(family,cb,0,0,
   uintptr(unsafe.Pointer(&routeHandle)));status!=0{
   return nil,nil,syscall.Errno(status)
  }
- if status,_,_:=addressProc.Call(uintptr(syscall.AF_INET),cb,0,0,
+ if status,_,_:=addressProc.Call(family,cb,0,0,
   uintptr(unsafe.Pointer(&addressHandle)));status!=0{
   cancelProc.Call(routeHandle)
   return nil,nil,syscall.Errno(status)
  }
- if status,_,_:=interfaceProc.Call(uintptr(syscall.AF_INET),cb,0,0,
+ if status,_,_:=interfaceProc.Call(family,cb,0,0,
   uintptr(unsafe.Pointer(&interfaceHandle)));status!=0{
   cancelProc.Call(addressHandle)
   cancelProc.Call(routeHandle)
@@ -423,7 +448,7 @@ func watchM0WindowsOriginalPhysicalPath(
    case <-liveness.C:
     // Same goroutine, cold path only: no second watcher or new callback.
     next,e:=m0WindowsSelectedPhysicalPath(peer,tunAlias)
-    if os.Getenv("WBD_PLAN028_WSL_OWNED_MTU_ONLY")=="1"&&
+    if peer.Is4()&&os.Getenv("WBD_PLAN028_WSL_OWNED_MTU_ONLY")=="1"&&
      os.Getenv("GITHUB_ACTIONS")=="true"{
      fmt.Printf("WBD_WINDOWS_NATIVE_IPV4_NLMTU_LIVENESS_SAMPLE ifindex=%d current_mtu=%d observed_mtu=%d observed_source4=%s error=%t source=GetIpInterfaceEntry_1Hz\n",
       current.ifindex,current.physicalMTU,next.physicalMTU,next.source4,e!=nil)
@@ -432,8 +457,8 @@ func watchM0WindowsOriginalPhysicalPath(
      // A sampled MTU delta does not authorize a path: arm the SAME
      // bounded coalescer and re-read the complete selected OS path.
      pending.push(time.Now())
-     fmt.Printf("WBD_WINDOWS_NATIVE_IPV4_NLMTU_LIVENESS_CHANGED ifindex=%d old_mtu=%d observed_mtu=%d source=one_existing_cold_watcher\n",
-      current.ifindex,current.physicalMTU,next.physicalMTU)
+     fmt.Printf("WBD_WINDOWS_NATIVE_IPV%d_NLMTU_LIVENESS_CHANGED ifindex=%d old_mtu=%d observed_mtu=%d source=one_existing_cold_watcher\n",
+      ipVersion,current.ifindex,current.physicalMTU,next.physicalMTU)
     }
    case <-fire:
     fired=true
@@ -442,7 +467,7 @@ func watchM0WindowsOriginalPhysicalPath(
    if !fired{continue}
    pending.clear()
    next,e:=m0WindowsSelectedPhysicalPath(peer,tunAlias)
-   if os.Getenv("WBD_PLAN028_WSL_OWNED_MTU_ONLY")=="1"&&
+   if peer.Is4()&&os.Getenv("WBD_PLAN028_WSL_OWNED_MTU_ONLY")=="1"&&
     os.Getenv("GITHUB_ACTIONS")=="true"{
     fmt.Printf("WBD_WINDOWS_NATIVE_IPV4_NLMTU_EVENT_RECHECK ifindex=%d old_mtu=%d new_mtu=%d error=%t source=GetIpInterfaceEntry\n",
      current.ifindex,current.physicalMTU,next.physicalMTU,e!=nil)
@@ -450,8 +475,10 @@ func watchM0WindowsOriginalPhysicalPath(
    if e!=nil||next==current{continue}
    current=next
    select{case changed<-struct{}{}:default:}
-   fmt.Printf("WBD_WINDOWS_NATIVE_PATH_EFFECTIVE_CHANGED ifindex=%d source4=%s physical_mtu=%d source=os_native_ipv4_notification_or_cold_liveness coalesce_quiet_ms=200 max_ms=500 observed_unix_ns=%d\n",
-    next.ifindex,next.source4,next.physicalMTU,time.Now().UnixNano())
+   source:=next.source4
+   if peer.Is6(){source=next.route6.Source}
+   fmt.Printf("WBD_WINDOWS_NATIVE_PATH_EFFECTIVE_CHANGED ifindex=%d source%d=%s physical_mtu=%d source=os_native_ipv%d_notification_or_cold_liveness coalesce_quiet_ms=200 max_ms=500 observed_unix_ns=%d\n",
+    next.ifindex,ipVersion,source,next.physicalMTU,ipVersion,time.Now().UnixNano())
   }
  }()
  stop:=func(){cancel();<-done}
@@ -551,7 +578,7 @@ func runM0NativeV4Windows(o m0NativeV4Options)error{
  // FakeTCP, signed Wintun or host-global mutations. Game MUST have its
  // own 2/4-lane original TLS socket group; do not run Normal by mistake.
  if err:=m0CheckWindowsV4NativeMode(o.Mode,filepath.Join(windowsExecutableDir(),"wbd_engine.dll"));err!=nil{return err}
- if (o.ServerHost==""&&!o.ServerIP.Is4())||o.ServerPort==0||o.SourcePort==0||
+ if (o.ServerHost==""&&!o.ServerIP.IsValid())||o.ServerPort==0||o.SourcePort==0||
   o.ServerName==""||len(o.RouteKey)!=32||o.Username==""||o.Password==""||
   o.TunnelID==([16]byte{})||o.Installation==([16]byte{})||
   !o.Lease4.IsValid()||!o.Lease4.Addr().Is4()||o.Lease4.Bits()!=32||
@@ -573,7 +600,7 @@ func runM0NativeV4Windows(o m0NativeV4Options)error{
  slot,err:=m0Plan028WindowsNativeClientSlot(o)
  if err!=nil{return err}
  defer windows.CloseHandle(slot)
- // Numeric IPv4 preserves its old original watcher. DNS hostname re-resolves
+ // A numeric peer keeps its original watcher. A hostname re-resolves
  // after the previous WAL Stop has joined, before each NEW cold TLS epoch.
  var pathChanged <-chan struct{}
  var stopPathWatch func()
@@ -587,11 +614,13 @@ func runM0NativeV4Windows(o m0NativeV4Options)error{
   if stopPathWatch==nil||o.ServerHost!=""{
    if stopPathWatch!=nil{stopPathWatch();stopPathWatch=nil}
    if o.ServerHost!=""{
-    resolved,e:=windowsclient.ResolveServerAFromOriginalPhysical(ctx,o.ServerHost,o.AdapterAlias,o.DirectDNS4)
+    resolved,e:=windowsclient.ResolveServerFromOriginalPhysical(ctx,o.ServerHost,o.AdapterAlias,o.DirectDNS4)
     if e!=nil{return fmt.Errorf("PLAN029 physical DNS server address: %w",e)}
-    o.ServerIP=resolved.Selected4
-    fmt.Printf("WBD_PLAN029_BOOTSTRAP_DNS_SELECTED generation=%d host=%s selected4=%s physical_source4=%s physical_ifindex=%d resolver4=%s candidates=%d source=physical_WinXDP_dns_A\n",
-     generation,o.ServerHost,o.ServerIP,resolved.PhysicalSource4,resolved.PhysicalIfIndex,resolved.Resolver4,len(resolved.Candidate4))
+    o.ServerIP=resolved.Selected
+    version,qtype:=4,"A"
+    if o.ServerIP.Is6(){version,qtype=6,"AAAA"}
+    fmt.Printf("WBD_PLAN029_BOOTSTRAP_DNS_SELECTED generation=%d host=%s selected%d=%s physical_source4=%s physical_ifindex=%d resolver4=%s candidates=%d source=physical_WinXDP_dns_%s\n",
+     generation,o.ServerHost,version,o.ServerIP,resolved.PhysicalSource4,resolved.PhysicalIfIndex,resolved.Resolver4,len(resolved.Candidates),qtype)
    }
    var e error
    pathChanged,stopPathWatch,e=watchM0WindowsOriginalPhysicalPath(ctx,o.ServerIP,o.AdapterAlias)
@@ -622,7 +651,8 @@ func runM0NativeV4Windows(o m0NativeV4Options)error{
    rotationAuthorized=false
    coldRetries=0
    generation++
-   fmt.Printf("WBD_WINDOWS_NATIVE_PATH_REAUTHORIZE generation=%d previous_native_joined=1 source=native_ipv4_notification_200_500\n",generation)
+   version:=4;if o.ServerIP.Is6(){version=6}
+   fmt.Printf("WBD_WINDOWS_NATIVE_PATH_REAUTHORIZE generation=%d previous_native_joined=1 source=native_ipv%d_notification_200_500\n",generation,version)
    continue
   }
   // After genuine dead90, a new FakeTCP SYN can precede recovery of a
@@ -635,7 +665,7 @@ func runM0NativeV4Windows(o m0NativeV4Options)error{
   if ctx.Err()==nil&&(initialRetry||recoveryRetry){
    coldRetries++
    authority:="authenticated_health90"
-   if pathRecoveryAuthorized{authority="native_physical_ipv4_path"}
+   if pathRecoveryAuthorized{authority="native_physical_ipv4_path";if o.ServerIP.Is6(){authority="native_physical_ipv6_path"}}
    if rotationAuthorized{authority="scheduled_generation_renewal"}
    if initialRetry&&!reauthAuthorized&&!pathRecoveryAuthorized&&!rotationAuthorized{
     authority="initial_original_tls_transport_only"
@@ -671,28 +701,42 @@ func runM0NativeV4WindowsGeneration(ctx context.Context,o m0NativeV4Options,
  generation uint64,autoOperatorRequests <-chan realityfront.FecV2Profile,applied *bool,
  pathChanged <-chan struct{},
 )error{
- underlay,err:=windowsclient.DiscoverPhysicalUnderlay(o.ServerIP,0)
- if err!=nil{return err}
- // The actual OS physical egress path, not the inner Wintun interface.
- // This pure Rust budget is installed BEFORE any original SYN and is
- // renewed only after the previous authenticated generation has stopped.
+ // The selected outer family is fixed for this generation, including
+ // same-interface lane renewal. Only exact Stop allows DNS to reselect.
+ ipv6:=o.ServerIP.Is6()
  selected,err:=m0WindowsSelectedPhysicalPath(o.ServerIP,o.AdapterAlias)
  if err!=nil{return err}
- if selected.ifindex!=underlay.InterfaceIndex||selected.source4!=underlay.Source4{
-  return windowsclient.ErrN4NativeGuard
+ physical:=selected.physicalMTU
+ var underlay windowsclient.PhysicalUnderlay
+ directSource,directIndex:=selected.source4,selected.ifindex
+ if ipv6{
+  fmt.Printf("WBD_WINDOWS_COLD_PHYSICAL_IPV6_NLMTU_READBACK generation=%d ifindex=%d source6=%s physical_mtu=%d next_hop6=%s source=Win32_GetIpInterfaceEntry\n",
+   generation,selected.ifindex,selected.route6.Source,physical,selected.route6.NextHop)
+  // No made-up IPv4 peer, route or Direct source on IPv6-only networks.
+  directSource=netip.IPv4Unspecified()
+  if m0WindowsEffectiveRouteMode(o)!="all"{
+   directSource,directIndex,err=windowsclient.SelectDirectIPv4Source(o.DirectDNS4,o.AdapterAlias)
+   if err!=nil{return err}
+  }
+ }else{
+  underlay,err=windowsclient.DiscoverPhysicalUnderlay(o.ServerIP,0)
+  if err!=nil{return err}
+  if selected.ifindex!=underlay.InterfaceIndex||selected.source4!=underlay.Source4{
+   return windowsclient.ErrN4NativeGuard
+  }
+  fmt.Printf("WBD_WINDOWS_COLD_PHYSICAL_IPV4_NLMTU_READBACK generation=%d ifindex=%d source4=%s physical_mtu=%d source=Win32_GetIpInterfaceEntry\n",
+   generation,selected.ifindex,selected.source4,physical)
  }
- physical:=selected.physicalMTU // EXACT IPv4 NlMtu also used by native path watcher
- fmt.Printf("WBD_WINDOWS_COLD_PHYSICAL_IPV4_NLMTU_READBACK generation=%d ifindex=%d source4=%s physical_mtu=%d source=Win32_GetIpInterfaceEntry\n",
-  generation,selected.ifindex,selected.source4,physical)
  gameFEC:=(o.Mode==m0WinModeGame2||o.Mode==m0WinModeGame4)&&o.FEC2Mode=="fixed"
- cold,err:=m0WindowsV4LocalSYNBudget(
+ cold,err:=m0WindowsOuterLocalSYNBudget(
   filepath.Join(windowsExecutableDir(),"wbd_engine.dll"),
-  o.ConnectionMTU,physical,o.Mode,gameFEC)
+  o.ConnectionMTU,physical,o.Mode,gameFEC,ipv6)
  if err!=nil{return err}
- if err=faketcp.SetPublicV4AdvertisedMSS(uint16(cold.AdvertisedSynMSS));err!=nil{return err}
+ setMSS:=faketcp.SetPublicV4AdvertisedMSS
+ if ipv6{setMSS=faketcp.SetPublicIPv6AdvertisedMSS}
+ if err=setMSS(uint16(cold.AdvertisedSynMSS));err!=nil{return err}
  if cold.InnerIPCap<o.TunnelMTU{o.TunnelMTU=cold.InnerIPCap}
- reason:="configured_outer_ipv4"
- if physical<o.ConnectionMTU{reason="physical_interface_ipv4"}
+ reason:=m0WindowsBudgetReason(o,physical)
  fmt.Printf("WBD_WINDOWS_COLD_MSS_BUDGET_V1 side=client generation=%d mode=%v configured_outer_mtu=%d physical_outer_mtu=%d effective_outer_mtu=%d local_advertised_mss=%d inner_mtu_planned=%d limiting_reason=%s source=RUST_V1_REAL_OS\n",
   generation,o.Mode,o.ConnectionMTU,physical,cold.EffectiveOuterIPMTU,
   cold.AdvertisedSynMSS,o.TunnelMTU,reason)
@@ -711,7 +755,12 @@ func runM0NativeV4WindowsGeneration(ctx context.Context,o m0NativeV4Options,
   ordinal,o.SourcePort)
  fmt.Printf("WBD_WINDOWS_COLD_TLS_CLIENT_PORT generation=%d configured_port=%d source_port=%d original_peer_port=%d same_ip_reauth_safe_tuple=%t lanes=%d\n",
   generation,o.SourcePort,coldSourcePort,o.ServerPort,coldSourcePort!=o.SourcePort,gameLanes)
- ncfg,err:=underlay.NpcapConfig(coldSourcePort,o.ServerPort,1,faketcp.PacketPersonaWindows11)
+ var ncfg faketcp.NpcapConfig
+ if ipv6{
+  ncfg,err=selected.route6.NpcapConfig(coldSourcePort,o.ServerPort)
+ }else{
+  ncfg,err=underlay.NpcapConfig(coldSourcePort,o.ServerPort,1,faketcp.PacketPersonaWindows11)
+ }
  if err!=nil{return err}
  // PLAN024 original public Windows↔WSL2 real-NPF correction. Genuine
  // SendARP returned the WINDOWS vEthernet source MAC for a real WSL2
@@ -719,7 +768,8 @@ func runM0NativeV4WindowsGeneration(ctx context.Context,o m0NativeV4Options,
  // Only the single CI-owned, OS-readback-verified guest MAC may override
  // that self resolution, and only when peer/interface/source all match.
  // Original production discovery remains the default outside that scope.
- guestMAC := os.Getenv("WBD_PLAN024_NATIVE_VERIFIED_GUEST_MAC")
+ guestMAC:=""
+ if !ipv6{guestMAC=os.Getenv("WBD_PLAN024_NATIVE_VERIFIED_GUEST_MAC")}
  ownedGuestOnLink:=false
  if guestMAC!=""{
   idx,parseErr:=strconv.ParseUint(os.Getenv("WBD_PLAN024_NATIVE_VERIFIED_IFINDEX"),10,32)
@@ -791,17 +841,18 @@ func runM0NativeV4WindowsGeneration(ctx context.Context,o m0NativeV4Options,
   ncfg.NextHopMAC=actual
   fmt.Printf("WBD_PLAN024_NATIVE_ORIGINAL_NPCAP_NEXT_HOP_BOUND ifindex=%d guest_ip=%s mac=%s source=verified_WSL2_eth0\\n",idx,guestIP,guestMAC)
  }
- if o.Mode==m0WinModeGame2||o.Mode==m0WinModeGame4{
-  configure:=func(local,remote uint16)(faketcp.NpcapConfig,error){
-   config,e:=underlay.NpcapConfig(local,remote,1,faketcp.PacketPersonaWindows11)
-   if e!=nil{return faketcp.NpcapConfig{},e}
-   config.NextHopMAC=ncfg.NextHopMAC
-   return config,nil
+ physicalPath:=windowsclient.PhysicalPath{InterfaceIndex:selected.ifindex}
+ if !ipv6{
+  physicalPath,err=underlay.PhysicalPath()
+  if err!=nil{return err}
+  // Only a verified guest can correct the host-self next hop for /32.
+  if guestMAC!=""&&(physicalPath.NextHop4==underlay.Source4||ownedGuestOnLink){
+   physicalPath.NextHop4=o.ServerIP
+   fmt.Printf("WBD_PLAN024_NATIVE_WSL_PUBLIC_OS_ROUTE_GUEST_NEXT_HOP scope=verified_guest_ethernet guest=%s ifindex=%d\n",o.ServerIP,physicalPath.InterfaceIndex)
   }
-  planForGame:=func(verifiedLease netip.Prefix)(windowsclient.NetworkPlan,error){
-   physical,e:=underlay.PhysicalPath()
-   if e!=nil{return windowsclient.NetworkPlan{},e}
-   if guestMAC!=""&&(physical.NextHop4==underlay.Source4||ownedGuestOnLink){physical.NextHop4=o.ServerIP}
+ }
+ if o.Mode==m0WinModeGame2||o.Mode==m0WinModeGame4{
+  planForGame:=func(verifiedLease netip.Prefix,inner uint32)(windowsclient.NetworkPlan,error){
    // H2139: ALL and disabled business split carry no Direct/Bypass
    // business destinations into the real Windows owned OS plan.
    // Protected TLS underlay, the one Tunnel DNS and WAL remain.
@@ -810,42 +861,33 @@ func runM0NativeV4WindowsGeneration(ctx context.Context,o m0NativeV4Options,
     businessDirect=append([]netip.Prefix(nil),o.Direct4...)
     businessBypass=append([]netip.Prefix(nil),o.Bypass4...)
    }
-   return windowsclient.BuildCompactNetworkPlan(windowsclient.Config{
-    AdapterAlias:o.AdapterAlias,TunnelMTU:o.TunnelMTU,
-    Lease4:verifiedLease,Server4:o.ServerIP,Physical:physical,
+   return windowsclient.BuildNativeOuterNetworkPlan(windowsclient.Config{
+    AdapterAlias:o.AdapterAlias,TunnelMTU:inner,
+    Lease4:verifiedLease,Physical:physicalPath,
     DNSServers4:append([]netip.Addr(nil),o.DNSServers4...),
     Direct4:businessDirect,
     Bypass4:businessBypass,
     StatePath:o.StatePath,
-   })
+   },o.ServerIP)
   }
   o.SourcePort=coldSourcePort
-  return runM0NativeV4WindowsGame(ctx,o,underlay.Source4.As4(),physical,selected.ifindex,configure,planForGame,pathChanged,applied)
+  return runM0NativeV4WindowsGame(ctx,o,ncfg,cold,physical,selected.ifindex,directSource,directIndex,planForGame,pathChanged,applied)
  }
  // The Windows product uses the XDP carrier exclusively.
  normalMBB:=o.RotateMin>0
  openEndpoint:=faketcp.OpenXdpEndpoint
  if normalMBB{openEndpoint=faketcp.OpenXdpRotatableEndpoint}
- endpoint,available,err:=openEndpoint(filepath.Join(windowsExecutableDir(),"wbd_engine.dll"),underlay.InterfaceIndex,ncfg)
+ endpoint,available,err:=openEndpoint(filepath.Join(windowsExecutableDir(),"wbd_engine.dll"),selected.ifindex,ncfg)
  if err!=nil{return err}
  if !available{return fmt.Errorf("WinXDP runtime entry missing from wbd_engine.dll")}
  defer endpoint.Close()
- flow:=faketcp.ClientFlow{
-  LocalIP:underlay.Source4.As4(),PeerIP:o.ServerIP.As4(),
-  LocalPort:coldSourcePort,PeerPort:o.ServerPort,
- }
+ flow:=faketcp.ClientFlow(ncfg.Flow)
  var seed [4]byte
  if _,err=rand.Read(seed[:]);err!=nil{return err}
  assoc,err:=faketcp.NewClientAssociation(flow,binary.BigEndian.Uint32(seed[:]),time.Second,
   func(seg faketcp.Segment)error{
    if seg.Flags&faketcp.FlagSYN!=0{
-    wire:=faketcp.MarshalSegment(seg,1,faketcp.PacketPersonaWindows11)
-    decoded,decodeErr:=faketcp.ParseIPv4TCP(wire)
-    if decodeErr!=nil||!decoded.MSSSet||decoded.MSS!=uint16(cold.AdvertisedSynMSS){
-     return windowsclient.ErrN4NativeGuard
-    }
-    fmt.Printf("WBD_WINDOWS_ACTUAL_SYN_MSS_V1 side=client generation=%d local_advertised_mss=%d tcp_option_bytes=%x\n",
-     generation,decoded.MSS,wire[40:44])
+    if e:=m0WindowsVerifyColdSYN(seg,cold,generation,0);e!=nil{return e}
    }
    _,e:=endpoint.WriteSegment(1,seg)
    return e
@@ -873,7 +915,7 @@ func runM0NativeV4WindowsGeneration(ctx context.Context,o m0NativeV4Options,
    }
    if assoc.State()!=faketcp.ClientAssociationDetached{
     if seg.Flags&(faketcp.FlagSYN|faketcp.FlagACK)==(faketcp.FlagSYN|faketcp.FlagACK){
-     if !seg.MSSSet||seg.MSS<536||seg.MSS>1460{
+     if !m0WindowsPeerMSSValid(seg){
       select{case failure<-windowsclient.ErrN4NativeGuard:default:}
       assoc.Close()
       return
@@ -937,9 +979,9 @@ func runM0NativeV4WindowsGeneration(ctx context.Context,o m0NativeV4Options,
  if err!=nil{return err}
  // This same DLL has already passed the mode-capability gate. No TLS or
  // WFP mutation occurs until this pure cold result is accepted.
- recordOffer,err:=m0WindowsV4ColdRecordOffer(
+ recordOffer,err:=m0WindowsOuterColdRecordOffer(
   filepath.Join(windowsExecutableDir(),"wbd_engine.dll"),
-  o.ConnectionMTU,physical,o.TunnelMTU,o.Mode,false,
+  o.ConnectionMTU,physical,o.TunnelMTU,o.Mode,false,ipv6,
  )
  if err!=nil{return err}
  auth:=realityfront.ClientAdmissionConfig{
@@ -1046,6 +1088,11 @@ func runM0NativeV4WindowsGeneration(ctx context.Context,o m0NativeV4Options,
  if e!=nil||snapshot.Cipher()!=o.RecordCipher{
   return fmt.Errorf("%w: protected Windows per-client record cipher mismatch: %v",windowsclient.ErrN4NativeGuard,e)
  }
+ if ipv6{
+  clientCap,serverCap:=snapshot.RecordLimits()
+  o.TunnelMTU,e=m0WindowsAuthenticatedIPv6InnerMTU(o,cold,min(clientCap,serverCap),assoc)
+  if e!=nil{return e}
+ }
  if o.AutoLease{
   assigned,parseErr:=netip.ParsePrefix(trustedLease)
   if parseErr!=nil||!assigned.IsValid()||!assigned.Addr().Is4()||
@@ -1064,19 +1111,6 @@ func runM0NativeV4WindowsGeneration(ctx context.Context,o m0NativeV4Options,
  defer tun.Close()
  // The sole typed product owns the exact Rust↔Wintun native hold,
  // instead of a separate pre-binding that could outlive OS WAL.
- physicalPath,e:=underlay.PhysicalPath()
- if e!=nil{return e}
- // Original Go GetIpForwardTable on actual WSL2 returned the host's own
- // vEthernet IPv4 as the next hop; the same scoped OS verified guest-MAC
- // handoff above has already proved real guest IP, source, ifindex and L2
- // identity. For THIS verified route only, use the real guest's IPv4
- // for the Windows persistent underlay /32 escape; never install a route
- // with Windows' own source IP as its gateway. The actual physical original
- // link already emits genuine authenticated TCP443 frames to the guest.
- if guestMAC!="" && (physicalPath.NextHop4==underlay.Source4||ownedGuestOnLink){
-  physicalPath.NextHop4=o.ServerIP
-  fmt.Printf("WBD_PLAN024_NATIVE_WSL_PUBLIC_OS_ROUTE_GUEST_NEXT_HOP scope=verified_guest_ethernet guest=%s ifindex=%d\\n",o.ServerIP,physicalPath.InterfaceIndex)
- }
  // 029B business split-off owns no new Direct/bypass destinations.
  // Keep only protected underlay/TLS and the original Tunnel/DNS/WAL.
  // Old source-pinned 029 trial remains explicitly enabled in its scenario.
@@ -1087,13 +1121,13 @@ func runM0NativeV4WindowsGeneration(ctx context.Context,o m0NativeV4Options,
   businessDirect=append([]netip.Prefix(nil),o.Direct4...)
   businessBypass=append([]netip.Prefix(nil),o.Bypass4...)
  }
- plan,e:=windowsclient.BuildCompactNetworkPlan(windowsclient.Config{
+ plan,e:=windowsclient.BuildNativeOuterNetworkPlan(windowsclient.Config{
   AdapterAlias:o.AdapterAlias,TunnelMTU:o.TunnelMTU,
-  Lease4:o.Lease4,Server4:o.ServerIP,Physical:physicalPath,
+  Lease4:o.Lease4,Physical:physicalPath,
   DNSServers4:append([]netip.Addr(nil),o.DNSServers4...),
   Direct4:businessDirect,Bypass4:businessBypass,
   StatePath:o.StatePath,
- })
+ },o.ServerIP)
  if e!=nil{return e}
  if plan.StatePath==""{return windowsclient.ErrN4NativeGuard}
  var transport m0NativeV4ProductPeer
@@ -1126,8 +1160,8 @@ func runM0NativeV4WindowsGeneration(ctx context.Context,o m0NativeV4Options,
   nativePeer.disableOuterRepair=o.DisableOuterRepair
   // PLAN029 cold source: explicit saved opt-in OR source-locked CI trial.
   // Actual signed driver/OS/owner receipt below determines Applied/Ready.
-  trial,e:=m0Plan029RealIPCold(o,underlay.Source4,
-   physicalPath.InterfaceIndex,o.Lease4.Addr(),o.TunnelMTU,session.Epoch)
+  trial,e:=m0Plan029RealIPCold(o,directSource,
+   directIndex,o.Lease4.Addr(),o.TunnelMTU,session.Epoch)
   if e!=nil{return fmt.Errorf("PLAN029 original Go cold V3 rejected: %w",e)}
   if trial!=nil{
    nativePeer.plan029Cold=trial
@@ -1143,11 +1177,11 @@ func runM0NativeV4WindowsGeneration(ctx context.Context,o m0NativeV4Options,
  if tcpSynthetic.IsValid(){
   product,e=windowsownerlease.PrepareOriginalTLSNativeProductWithSyntheticTCP(
    ctx,owner,tun,plan,o.Installation,session.Epoch,transport,
-   tcpSynthetic,o.ConnectionMTU,o.TunnelMTU)
+   tcpSynthetic,cold.EffectiveOuterIPMTU,o.TunnelMTU)
  }else{
   product,e=windowsownerlease.PrepareOriginalTLSNativeProduct(
    ctx,owner,tun,plan,o.Installation,session.Epoch,transport,
-   o.ConnectionMTU,o.TunnelMTU)
+   cold.EffectiveOuterIPMTU,o.TunnelMTU)
  }
  if e!=nil{return e}
  cleanup:=func()error{
@@ -1429,7 +1463,7 @@ func(p *m0WinRustNativePeer) rotateNormal(ctx context.Context,o m0NativeV4Option
  port,e:=m0WindowsOriginalColdClientPort(o.SourcePort,ordinal);if e!=nil{return 0,false,e}
  cfg:=p.cfg;cfg.Flow.LocalPort=port
  gen:=p.rotationGeneration+1
- reason:="configured_outer_ipv4";if physical<o.ConnectionMTU{reason="physical_interface_ipv4"}
+ reason:=m0WindowsBudgetReason(o,physical)
  fmt.Printf("WBD_WINDOWS_COLD_MSS_BUDGET_V1 side=client generation=%d mode=%v configured_outer_mtu=%d physical_outer_mtu=%d effective_outer_mtu=%d local_advertised_mss=%d inner_mtu_planned=%d limiting_reason=%s source=RUST_V1_REAL_OS\n",
   gen,o.Mode,o.ConnectionMTU,physical,cold.EffectiveOuterIPMTU,cold.AdvertisedSynMSS,o.TunnelMTU,reason)
  fmt.Printf("WBD_WINDOWS_COLD_TLS_CLIENT_PORT generation=%d configured_port=%d source_port=%d original_peer_port=%d same_ip_reauth_safe_tuple=true lanes=1\n",
@@ -1456,14 +1490,11 @@ func(p *m0WinRustNativePeer) rotateNormal(ctx context.Context,o m0NativeV4Option
  }()
  var seed [4]byte
  if _,e=rand.Read(seed[:]);e!=nil{return 0,false,e}
- flow:=faketcp.ClientFlow{LocalIP:cfg.Flow.LocalIP,PeerIP:cfg.Flow.PeerIP,LocalPort:cfg.Flow.LocalPort,PeerPort:cfg.Flow.PeerPort}
+ flow:=faketcp.ClientFlow(cfg.Flow)
  assoc,e:=faketcp.NewClientAssociation(flow,binary.BigEndian.Uint32(seed[:]),time.Second,
   func(seg faketcp.Segment)error{
    if seg.Flags&faketcp.FlagSYN!=0{
-    wire:=faketcp.MarshalSegment(seg,1,faketcp.PacketPersonaWindows11)
-    decoded,de:=faketcp.ParseIPv4TCP(wire)
-    if de!=nil||!decoded.MSSSet||decoded.MSS!=uint16(cold.AdvertisedSynMSS){return windowsclient.ErrN4NativeGuard}
-    fmt.Printf("WBD_WINDOWS_ACTUAL_SYN_MSS_V1 side=client generation=%d local_advertised_mss=%d tcp_option_bytes=%x\n",gen,decoded.MSS,wire[40:44])
+    if e:=m0WindowsVerifyColdSYN(seg,cold,gen,0);e!=nil{return e}
    }
    return transport.WriteSegment(seg)
   })
@@ -1480,7 +1511,7 @@ func(p *m0WinRustNativePeer) rotateNormal(ctx context.Context,o m0NativeV4Option
    if e!=nil{select{case <-handoff:return;default:};fail(e);return}
    if assoc.State()!=faketcp.ClientAssociationDetached{
     if seg.Flags&(faketcp.FlagSYN|faketcp.FlagACK)==(faketcp.FlagSYN|faketcp.FlagACK){
-     if !seg.MSSSet||seg.MSS<536||seg.MSS>1460{fail(windowsclient.ErrN4NativeGuard);return}
+     if !m0WindowsPeerMSSValid(seg){fail(windowsclient.ErrN4NativeGuard);return}
      fmt.Printf("WBD_WINDOWS_PEER_SYNACK_MSS_V1 side=client generation=%d peer_advertised_mss=%d local_advertised_mss=%d\n",gen,seg.MSS,cold.AdvertisedSynMSS)
     }
     e=assoc.HandleSegment(seg,time.Now())
@@ -1580,4 +1611,31 @@ func(p *m0WinRustNativePeer) retireNormal(ctx context.Context)(bool,error){
  fmt.Printf("WBD_WINDOWS_NORMAL_MBB_OLD_EXACT_STOP generation=%d os_anchor_retained=%t native_rx_joined=1 unix_ms=%d\n",
   p.rotationGeneration-1,old==p.owner,time.Now().UnixMilli())
  return true,nil
+}
+
+func m0WindowsBudgetReason(o m0NativeV4Options,physical uint32)string{
+ family:="ipv4"
+ if o.ServerIP.Is6(){family="ipv6"}
+ if physical<o.ConnectionMTU{return "physical_interface_"+family}
+ return "configured_outer_"+family
+}
+func m0WindowsPeerMSSValid(seg faketcp.Segment)bool{
+ if seg.IsIPv6(){return seg.MSSSet&&seg.MSS>=1220&&seg.MSS<=1440}
+ return seg.MSSSet&&seg.MSS>=536&&seg.MSS<=1460
+}
+// Validate the bytes actually emitted by the shared original handshake
+// codec. The option starts after 40/60 bytes, not after the Ethernet header.
+func m0WindowsVerifyColdSYN(seg faketcp.Segment,cold m0RustColdBudgetOutput,generation uint64,lane int)error{
+ wire:=faketcp.MarshalSegment(seg,1,faketcp.PacketPersonaWindows11)
+ decoded,err:=faketcp.ParseOuterTCP(wire)
+ if err!=nil||!decoded.MSSSet||decoded.MSS!=uint16(cold.AdvertisedSynMSS){
+  return windowsclient.ErrN4NativeGuard
+ }
+ at:=40;if seg.IsIPv6(){at=60}
+ if lane==0{
+  fmt.Printf("WBD_WINDOWS_ACTUAL_SYN_MSS_V1 side=client generation=%d local_advertised_mss=%d tcp_option_bytes=%x\n",generation,decoded.MSS,wire[at:at+4])
+ }else{
+  fmt.Printf("WBD_WINDOWS_GAME_ACTUAL_SYN_MSS_V1 side=client lane=%d local_advertised_mss=%d tcp_option_bytes=%x\n",lane-1,decoded.MSS,wire[at:at+4])
+ }
+ return nil
 }

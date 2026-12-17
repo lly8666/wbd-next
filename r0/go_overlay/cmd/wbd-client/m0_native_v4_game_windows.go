@@ -68,25 +68,29 @@ func m0GameBusinessSplit(o m0NativeV4Options) bool {
  return o.SplitEnable && o.RouteMode!="all"
 }
 func m0WindowsGameOriginalClientFlow(
- o m0NativeV4Options,localIP [4]byte,lane int,
+ o m0NativeV4Options,localIP netip.Addr,lane int,
 )(faketcp.ClientFlow,error){
  src:=int(o.SourcePort)+lane
- if lane<0||lane>=4||o.ServerPort==0||src<=0||src>65535||!o.ServerIP.Is4(){
+ if lane<0||lane>=4||o.ServerPort==0||src<=0||src>65535{
   return faketcp.ClientFlow{},windowsclient.ErrN4NativeGuard
  }
- return faketcp.ClientFlow{
-  LocalIP:localIP,PeerIP:o.ServerIP.As4(),
-  LocalPort:uint16(src),PeerPort:o.ServerPort,
- },nil
+ flow:=faketcp.ClientFlow{LocalPort:uint16(src),PeerPort:o.ServerPort}
+ switch{
+ case localIP.Is4()&&o.ServerIP.Is4():
+  flow.LocalIP,flow.PeerIP=localIP.As4(),o.ServerIP.As4()
+ case localIP.Is6()&&o.ServerIP.Is6():
+  flow.LocalIP6,flow.PeerIP6=localIP.As16(),o.ServerIP.As16()
+ default:return faketcp.ClientFlow{},windowsclient.ErrN4NativeGuard
+ }
+ return flow,flow.Validate()
 }
 
 func runM0NativeV4WindowsGame(
- ctx context.Context,o m0NativeV4Options,localIP [4]byte,
- physicalMTU uint32,physicalIfIndex uint32,
- configure func(uint16,uint16)(faketcp.NpcapConfig,error),
- makePlan func(netip.Prefix)(windowsclient.NetworkPlan,error),
+ ctx context.Context,o m0NativeV4Options,baseCfg faketcp.NpcapConfig,cold m0RustColdBudgetOutput,
+ physicalMTU uint32,physicalIfIndex uint32,directSource netip.Addr,directIndex uint32,
+ makePlan func(netip.Prefix,uint32)(windowsclient.NetworkPlan,error),
  pathChanged <-chan struct{},applied *bool,
-)error{
+)(result error){
  count:=2;if o.Mode==m0WinModeGame4{count=4}
  assocs:=make([]*faketcp.ClientAssociation,0,count)
  flows:=make([]faketcp.ClientFlow,0,count)
@@ -108,11 +112,13 @@ func runM0NativeV4WindowsGame(
   if shared!=nil{_ = shared.Close()}
   for _,assoc:=range assocs{assoc.Close()}
  }()
+ localIP:=netip.AddrFrom4(baseCfg.Flow.LocalIP)
+ if baseCfg.Flow.IsIPv6(){localIP=netip.AddrFrom16(baseCfg.Flow.LocalIP6)}
  for i:=0;i<count;i++{
   flow,err:=m0WindowsGameOriginalClientFlow(o,localIP,i)
   if err!=nil{return err}
-  cfg,err:=configure(flow.LocalPort,flow.PeerPort)
-  if err!=nil{return err}
+  cfg:=baseCfg
+  cfg.Flow=faketcp.NpcapFlow(flow)
   flows=append(flows,flow);cfgs=append(cfgs,cfg)
  }
  openGame:=faketcp.OpenXdpRotatableGameEndpoint
@@ -126,11 +132,7 @@ func runM0NativeV4WindowsGame(
   assoc,err:=faketcp.NewClientAssociation(flow,binary.BigEndian.Uint32(seed[:]),
    time.Second,func(seg faketcp.Segment)error{
     if seg.Flags&faketcp.FlagSYN!=0{
-     wire:=faketcp.MarshalSegment(seg,1,faketcp.PacketPersonaWindows11)
-     decoded,decodeErr:=faketcp.ParseIPv4TCP(wire)
-     if decodeErr!=nil||!decoded.MSSSet||decoded.MSS!=faketcp.PublicV4AdvertisedMSS(){return windowsclient.ErrN4NativeGuard}
-     fmt.Printf("WBD_WINDOWS_GAME_ACTUAL_SYN_MSS_V1 side=client lane=%d local_advertised_mss=%d tcp_option_bytes=%x\n",
-      i,decoded.MSS,wire[40:44])
+     if e:=m0WindowsVerifyColdSYN(seg,cold,0,i+1);e!=nil{return e}
     }
     _,e:=shared.WriteGameSegment(i,seg);return e
    })
@@ -146,6 +148,9 @@ func runM0NativeV4WindowsGame(
    if len(seg.Payload)==0||seg.Flags&(faketcp.FlagFIN|faketcp.FlagRST)!=0{return nil}
    _=offerGameColdInbound(inbound,m0GameInbound{lane:index,segment:seg})
    return nil
+  }
+  if seg.IsIPv6()&&seg.Flags&(faketcp.FlagSYN|faketcp.FlagACK)==(faketcp.FlagSYN|faketcp.FlagACK)&&!m0WindowsPeerMSSValid(seg){
+   return windowsclient.ErrN4NativeGuard
   }
   err:=a.HandleSegment(seg,time.Now())
   if errors.Is(err,faketcp.ErrClientDetached){
@@ -208,9 +213,9 @@ func runM0NativeV4WindowsGame(
  }
  policy,err:=realityfront.PolicyForClientWithInitialAndCipher(count,"fixed",4,4,20,o.RecordCipher)
  if err!=nil{return err}
- recordOffer,err:=m0WindowsV4ColdRecordOffer(
+ recordOffer,err:=m0WindowsOuterColdRecordOffer(
   filepath.Join(windowsExecutableDir(),"wbd_engine.dll"),
-  o.ConnectionMTU,physicalMTU,o.TunnelMTU,o.Mode,o.FEC2Mode=="fixed",
+  o.ConnectionMTU,physicalMTU,o.TunnelMTU,o.Mode,o.FEC2Mode=="fixed",o.ServerIP.Is6(),
  )
  if err!=nil{return err}
  cfg:=realityfront.ClientAdmissionConfig{
@@ -232,6 +237,22 @@ func runM0NativeV4WindowsGame(
  group,err:=realityfront.V4WindowsEstablishOriginalGameClientGroup(
   ctx,filepath.Join(windowsExecutableDir(),"wbd_engine.dll"),assocs,cfg,fecMode,paddingMode)
  if err!=nil{return m0WindowsTagOriginalColdTransport(err)}
+ // Before the OS product adopts this group, a cap/lease/plan rejection
+ // must retire every authenticated lane, including on an IPv6 path change.
+ adopted:=false
+ defer func(){
+  if !adopted{
+   stop,cancel:=context.WithTimeout(context.Background(),15*time.Second)
+   defer cancel()
+   if e:=group.AbortUnjoined(stop);e!=nil{result=errors.Join(result,e)}
+  }
+ }()
+ if o.ServerIP.Is6(){
+  cap,e:=group.AuthenticatedRecordCap()
+  if e!=nil{return e}
+  o.TunnelMTU,e=m0WindowsAuthenticatedIPv6InnerMTU(o,cold,cap,assocs...)
+  if e!=nil{return e}
+ }
  trustedLease,appliedCipher,selectionErr:=group.AuthenticatedNetworkSelection()
  if selectionErr!=nil||appliedCipher!=o.RecordCipher{
   return fmt.Errorf("%w: Game protected group network selection invalid: %v",windowsclient.ErrN4NativeGuard,selectionErr)
@@ -255,8 +276,8 @@ func runM0NativeV4WindowsGame(
  // No Go packet hot pump, separate Wintun, DNS fallback or Game FEC rewrite.
  // Game2/Game4 padding now uses the V5 authenticated cold selector and
  // original per-lane M1 AEAD, with the same bounded source flow policy.
- gameSplit,err:=m0Plan029RealIPCold(o,netip.AddrFrom4(localIP),
-   physicalIfIndex,o.Lease4.Addr(),o.TunnelMTU,group.Epoch())
+ gameSplit,err:=m0Plan029RealIPCold(o,directSource,
+   directIndex,o.Lease4.Addr(),o.TunnelMTU,group.Epoch())
  if err!=nil||gameSplit==nil{
   return fmt.Errorf("PLAN029B original Game%d V3 cold split: %w",
    count,errors.Join(err,windowsclient.ErrN4NativeGuard))
@@ -276,22 +297,22 @@ func runM0NativeV4WindowsGame(
   count,o.RouteMode,gameSplit.RouteMode,o.SplitEnable,gameSplit.RouteMode!=0,
   false,gameSplit.DirectDNS,gameSplit.TunnelDNS,
   len(gameSplit.CN),len(gameSplit.Domains))
+ fmt.Println("M0_GAME_COLD_STAGE PLAN_MAKE_ENTER")
+ plan,err:=makePlan(o.Lease4,o.TunnelMTU)
+ if err!=nil{return err}
+ fmt.Println("M0_GAME_COLD_STAGE PLAN_MAKE_DONE")
+ mode,err:=m0WindowsV4BudgetMode(o.Mode,o.FEC2Mode=="fixed")
+ if err!=nil{return err}
  fmt.Println("M0_GAME_COLD_STAGE WINTUN_OPEN_ENTER")
  tun,err:=windowsclient.OpenTUN(o.AdapterAlias)
  if err!=nil{return err}
  fmt.Println("M0_GAME_COLD_STAGE WINTUN_OPEN_DONE")
- // Never run TUN.Close in an unconditional defer: Rust's native Wintun
- // ring loan pins the original TUN active-call fence until full Join.
- // A failed OS WAL/Stop must return its actual error, not block in Close.
- fmt.Println("M0_GAME_COLD_STAGE PLAN_MAKE_ENTER")
- plan,err:=makePlan(o.Lease4)
- if err!=nil{return err}
- fmt.Println("M0_GAME_COLD_STAGE PLAN_MAKE_DONE")
+ // Never close the real Wintun underneath a Rust loan on a failed Join.
  packet:=&m0WinRustGamePeer{
   group:group,first:group.FirstOriginalOwner(),tun:tun,
   xdp:shared,cfgs:cfgs,flows:flows,inbound:inbound,handoff:handoff,
   stopColdReaders:stopColdReaders,readers:&readers,errorSource:failed,
-  pathMTU:o.ConnectionMTU, // NPF outer IPv4/TCP, never derived Wintun inner MTU
+  pathMTU:cold.EffectiveOuterIPMTU, // complete outer IP, never inner Wintun
   disableOuterRepair:o.DisableOuterRepair,
   plan029Cold:gameSplit,
   errors:make(chan error,1),
@@ -300,12 +321,13 @@ func runM0NativeV4WindowsGame(
  var product *windowsownerlease.OriginalTLSNativeProductSession
  if synthetic.Is4(){
   product,err=windowsownerlease.PrepareOriginalTLSNativeGameProductWithSyntheticTCP(
-   ctx,group,tun,plan,o.Installation,group.Epoch(),packet,synthetic)
+   ctx,group,tun,plan,o.Installation,group.Epoch(),packet,synthetic,cold.EffectiveOuterIPMTU,o.TunnelMTU,mode)
  }else{
   product,err=windowsownerlease.PrepareOriginalTLSNativeGameProduct(
-   ctx,group,tun,plan,o.Installation,group.Epoch(),packet)
+   ctx,group,tun,plan,o.Installation,group.Epoch(),packet,cold.EffectiveOuterIPMTU,o.TunnelMTU,mode)
  }
  if err!=nil{return err}
+ adopted=true
  fmt.Println("M0_GAME_COLD_STAGE PRODUCT_PREPARE_DONE")
  stop:=func()error{
   done,cancel:=context.WithTimeout(context.Background(),60*time.Second)
@@ -497,6 +519,9 @@ func(p *m0WinRustGamePeer) rotateGameLane(ctx context.Context,o m0NativeV4Option
    seg,e:=transport.ReadSegment()
    if e!=nil{select{case <-handoff:return;default:};fail(e);return}
    if assoc.State()!=faketcp.ClientAssociationDetached{
+    if seg.IsIPv6()&&seg.Flags&(faketcp.FlagSYN|faketcp.FlagACK)==(faketcp.FlagSYN|faketcp.FlagACK)&&!m0WindowsPeerMSSValid(seg){
+     fail(windowsclient.ErrN4NativeGuard);return
+    }
     e=assoc.HandleSegment(seg,time.Now())
     if !errors.Is(e,faketcp.ErrClientDetached){
      if e==nil||errors.Is(e,faketcp.ErrClientHandshake)&&assoc.State()==faketcp.ClientAssociationSYNSent{continue}

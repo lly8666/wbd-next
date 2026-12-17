@@ -52,7 +52,9 @@ pub(super) struct GameOuter{
     pub(super) repair_enabled:bool,
     fec_sparse:bool,fec_seen:Vec<u64>,fec_copied:u64,
     // Original NPF successful first-copy and repair wire bytes (Ethernet+
-    // IPv4+TCP+ciphertext). Read at owned Drop, never infer from candidates.
+    // IP+TCP+ciphertext). All siblings and replacements use the same
+    // authenticated address family; the frame overhead is 54 or 74 bytes.
+    record_offset:usize,
     first_record_wire_bytes:u64,copy_record_wire_bytes:u64,
 }
 impl GameOuter{
@@ -70,6 +72,7 @@ impl GameOuter{
         let repair_enabled=cfg.disable_outer_repair==0;
         let mut owner=Self{lanes:Vec::with_capacity(lanes.len()),
             epoch:cfg.first.epoch,repair_enabled,fec_sparse,
+            record_offset:carrier::record_offset(&lanes.first().ok_or(INVALID)?.flow),
             fec_seen:vec![0;lanes.len()],fec_copied:0,
             first_record_wire_bytes:0,copy_record_wire_bytes:0};
         for (index,entry) in lanes.iter().enumerate(){
@@ -114,7 +117,8 @@ impl GameOuter{
                 let now=m2_clock();
                 let mut g=m2_global().lock().map_err(|_|BAD_STAGE)?;
                 g.register(dir,RepairBudgetConfig{
-                    outer_mtu:u64::from(path_mtu).saturating_add(54),
+                    // Native Game path_mtu is already a full IP ceiling.
+                    outer_mtu:u64::from(path_mtu)+carrier::L2 as u64,
                     max_repair_bytes_per_epoch:7_000_000,
                     max_pending_reservations:256,
                     max_pending_bytes:524_288,
@@ -172,7 +176,7 @@ impl GameOuter{
         }
         let now=m2_clock();
         let sampled=win_v3_admit_shadow(pn,m.lane,now);
-        let bytes=wire.len().checked_add(54).ok_or(INVALID)? as u64;
+        let bytes=wire.len().checked_add(self.record_offset).ok_or(INVALID)? as u64;
         // ALL successful original first copies count toward F, even
         // unselected FEC samples; the shared R/F cap cannot be diluted.
         m2_global().lock().map_err(|_|BAD_STAGE)?
@@ -258,7 +262,7 @@ impl GameOuter{
                     let _=m.shadow.on_send_result(&candidate,RepairSendResult::NotSent,now);
                     continue
                 }
-                let bytes=wire.len() as u64+54;
+                let bytes=wire.len() as u64+self.record_offset as u64;
                 let mut g=m2_global().lock().map_err(|_|BAD_STAGE)?;
                 let lease=match g.grant(m.direction,bytes,40_000_000,now){
                     Ok(v)=>v,Err(_)=>{
@@ -320,7 +324,7 @@ impl GameOuter{
             // NPF's exact copied prefix is the authority; count only one
             // original ciphertext replay, never a FEC parity first-send.
             self.copy_record_wire_bytes=self.copy_record_wire_bytes
-                .saturating_add(held.candidate.frozen().bytes().len() as u64+54);
+                .saturating_add(held.candidate.frozen().bytes().len() as u64+self.record_offset as u64);
             if self.fec_sparse{
                 self.fec_copied=self.fec_copied.saturating_add(1);
             }
@@ -395,7 +399,7 @@ mod tests{
         let mut owner=GameOuter{lanes:vec![GameOuterLane{
             lane,direction:dir,route,ack,shadow,
             ready:VecDeque::new(),held:None,retry_after_ns:None,
-        }],epoch:[3;16],repair_enabled:false,
+        }],epoch:[3;16],repair_enabled:false,record_offset:54,
         fec_sparse:false,fec_seen:vec![0],fec_copied:0,
         first_record_wire_bytes:0,copy_record_wire_bytes:0};
         assert!(!owner.repair_enabled);
@@ -415,12 +419,13 @@ mod tests{
             let epoch=[3;16];
             let mut owner=GameOuter{lanes:(0..4).map(|i|
                 GameOuter::build_lane(i,gen,epoch,1460,1000+i as u32*100,repair).unwrap()).collect(),
-                epoch,repair_enabled:repair,fec_sparse:false,fec_seen:vec![0;4],
+                epoch,repair_enabled:repair,record_offset:74,fec_sparse:false,fec_seen:vec![0;4],
                 fec_copied:0,first_record_wire_bytes:0,copy_record_wire_bytes:0};
             for i in 0..4{assert_eq!(owner.on_firstsend(i,1,1000+i as u32*100,&[7;120]),Ok(()));}
             let old_lane=owner.lanes[1].lane;
             let old_sibling=owner.lanes[2].lane;
             let total=owner.first_record_wire_bytes;
+            if repair{assert_eq!(total,4*(120+74));}
             assert_eq!(owner.replace_lane(1,gen,1460,9000),Err(BAD_STAGE));
             assert_eq!(owner.replace_lane(1,gen+100,1460,9000),Ok(()));
             assert_ne!(owner.lanes[1].lane,old_lane);

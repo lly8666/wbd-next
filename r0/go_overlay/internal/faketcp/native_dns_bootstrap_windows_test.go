@@ -167,7 +167,7 @@ func TestPhysicalServerAAAAUsesExactQnameAndNativeAddresses(t *testing.T){
   Answers:[]dnsmessage.Resource{
    rr(foreign,"2001:db8::99"),
    {Header:dnsmessage.ResourceHeader{Name:name,Type:dnsmessage.TypeCNAME,Class:dnsmessage.ClassINET,TTL:30},Body:&dnsmessage.CNAMEResource{CNAME:cname}},
-   rr(cname,"2001:db8::2"),rr(cname,"::ffff:192.0.2.1"),rr(cname,"2001:db8::2"),
+   rr(cname,"2001:db8::2"),rr(cname,"::ffff:192.0.2.1"),rr(cname,"fe80::1"),rr(cname,"2001:db8::2"),
   }}
  wire,err:=msg.Pack();if err!=nil{t.Fatal(err)}
  ips,ok,tc:=physicalDNSAddressAnswerPayload(wire,99,name,dnsmessage.TypeAAAA)

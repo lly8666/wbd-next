@@ -37,10 +37,10 @@ use wbd_platform::r1::BatchResult;
 use wbd_codec::path_budget::{FrameBudgetInput,FecReservation,MAX_CONNECTION_MTU};
 #[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
 use wbd_platform::linux_packet_preflight::{
-    observe_interface_mtu,observe_ipv4_route_mtu,
+    observe_interface_mtu,observe_outer_route_mtu,
 };
 #[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
-use std::net::Ipv4Addr;
+use std::net::{IpAddr,Ipv4Addr};
 use wbd_codec::link_reassembly::{
     LinkDelivery,LinkDirection,ReassemblyScope,ReassemblyTable,
 };
@@ -623,7 +623,7 @@ pub(crate) struct ScopedLinuxBudget {
     pub(crate) observed_interface_mtu:u32,
     pub(crate) observed_route_mtu:Option<u32>,
     ifname:String,
-    route_destination:Option<Ipv4Addr>,
+    route_destination:Option<IpAddr>,
 }
 
 impl ProtectedScopedOwner {
@@ -870,32 +870,34 @@ impl ProtectedScopedOwner {
     /// M4 carrier lease / peer end-to-end PMTUD are still required.
     #[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
     pub(crate) fn observe_linux_normal_off_route_budget(
-        &self,ifname:&str,expected_ifindex:u32,destination:Ipv4Addr,
+        &self,ifname:&str,expected_ifindex:u32,destination:impl Into<IpAddr>,
     )->Result<ScopedLinuxBudget,ProtectedCryptoError>{
-        self.observe_linux_route_budget(ifname,expected_ifindex,destination,FecReservation::FixedOff)
+        self.observe_linux_route_budget(ifname,expected_ifindex,destination.into(),FecReservation::FixedOff)
     }
     #[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
     pub(crate) fn peer_mss_for_budget(&self)->u16{self.peer_mss}
     #[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
     pub(crate) fn observe_linux_route_budget(
-        &self,ifname:&str,expected_ifindex:u32,destination:Ipv4Addr,fec:FecReservation,
+        &self,ifname:&str,expected_ifindex:u32,destination:IpAddr,fec:FecReservation,
     )->Result<ScopedLinuxBudget,ProtectedCryptoError>{
         if self.state!=OwnerPhase::Active || !self.rx_tx.detached(){
             return Err(ProtectedCryptoError::Inactive)
         }
-        let route=observe_ipv4_route_mtu(ifname,expected_ifindex,destination)
+        let route=observe_outer_route_mtu(ifname,expected_ifindex,destination)
             .map_err(|_|ProtectedCryptoError::Owner)?;
         let route_mtu=usize::try_from(route.route_mtu)
             .map_err(|_|ProtectedCryptoError::Tx)?;
-        let frame=FrameBudget::derive(FrameBudgetInput{
+        let input=FrameBudgetInput{
             connection_mtu:route_mtu.min(MAX_CONNECTION_MTU),
             local_packet_mtu:usize::try_from(route.interface_mtu)
                 .map_err(|_|ProtectedCryptoError::Tx)?,
-            ipv4_header_len:20,tcp_header_len:20,
+            ipv4_header_len:if destination.is_ipv6(){40}else{20},tcp_header_len:20,
             peer_mss:if self.peer_mss_advertised{Some(self.peer_mss)}else{None},
             record_wire_limit:self.tx_wire_limit,
             fec,game:false,
-        }).map_err(|_|ProtectedCryptoError::Tx)?;
+        };
+        let frame=if destination.is_ipv6(){FrameBudget::derive_ipv6(input)}
+            else{FrameBudget::derive(input)}.map_err(|_|ProtectedCryptoError::Tx)?;
         Ok(ScopedLinuxBudget{
             frame,owner_id:self.token.owner_id(),
             generation:self.generation,epoch:self.epoch,
@@ -924,7 +926,7 @@ impl ProtectedScopedOwner {
         // Route changes or an interface replacement fail closed; caller must
         // reconstruct the carrier snapshot and its M4 driver lease.
         if let Some(destination)=scoped.route_destination {
-            let fresh=observe_ipv4_route_mtu(&scoped.ifname,
+            let fresh=observe_outer_route_mtu(&scoped.ifname,
                 scoped.observed_ifindex,destination)
                 .map_err(|_|ProtectedCryptoError::Tx)?;
             if scoped.observed_route_mtu!=Some(fresh.route_mtu)
@@ -982,7 +984,7 @@ impl ProtectedScopedOwner {
     pub(crate) fn seal_normal_off_with_worker_snapshot(
         &mut self,buffer:UniqueBuffer,payload_len:usize,
         snapshot:&ScopedLinuxBudget,expected_ifindex:u32,
-        expected_destination:Ipv4Addr,carrier_snapshot:u64,now:MonoNs,
+        expected_destination:IpAddr,carrier_snapshot:u64,now:MonoNs,
     )->Result<(u64,u32,usize),ProtectedCryptoError>{
         if self.state!=OwnerPhase::Active || !self.rx_tx.detached()
             || self.generation!=snapshot.generation
@@ -1007,7 +1009,7 @@ impl ProtectedScopedOwner {
     pub(crate) fn seal_normal_off_padded_with_worker_snapshot(
         &mut self,buffer:UniqueBuffer,payload_len:usize,
         snapshot:&ScopedLinuxBudget,expected_ifindex:u32,
-        expected_destination:Ipv4Addr,carrier_snapshot:u64,now:MonoNs,
+        expected_destination:IpAddr,carrier_snapshot:u64,now:MonoNs,
         pad:usize,
     )->Result<(u64,u32,usize),ProtectedCryptoError>{
         if pad==0{return self.seal_normal_off_with_worker_snapshot(
@@ -1035,7 +1037,7 @@ impl ProtectedScopedOwner {
     pub(crate) fn seal_fragment_with_worker_snapshot(
         &mut self,buffer:UniqueBuffer,payload_len:usize,
         snapshot:&ScopedLinuxBudget,expected_ifindex:u32,
-        expected_destination:Ipv4Addr,carrier_snapshot:u64,now:MonoNs,
+        expected_destination:IpAddr,carrier_snapshot:u64,now:MonoNs,
     )->Result<(u64,u32,usize),ProtectedCryptoError>{
         if self.state!=OwnerPhase::Active || !self.rx_tx.detached()
             || self.generation!=snapshot.generation

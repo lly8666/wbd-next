@@ -56,6 +56,10 @@ def audit(raw,server_ip=None):
         src=".".join(map(str,ip[12:16]))
         dst=".".join(map(str,ip[16:20]))
         records.append((sec,usec,src,dst,sp,dp,int.from_bytes(tcp[4:8],"big"),payload))
+    return audit_streams(records,server_ip,4)
+
+def audit_streams(records,server_ip,version):
+    """Run the same original TLS contract on decoded native outer tuples."""
     if not records:raise AssertionError("no actual TCP payload on 443")
     # Bind one genuine reverse TCP four-tuple. The WSL2 server's eth0 IP
     # changes between native jobs; 10.25.0.1 is ONLY the older Linux netns.
@@ -65,7 +69,7 @@ def audit(raw,server_ip=None):
     if not candidates:raise AssertionError("no actual client TCP payload to selected server 443")
     _,_,client_ip,observed_server_ip,port,_,_,_=candidates[0]
     if server_ip is not None and observed_server_ip!=server_ip:
-        raise AssertionError("unexpected original TLS target IPv4")
+        raise AssertionError("unexpected original TLS target IPv"+str(version))
     server_ip=observed_server_ip
     clients=[r for r in candidates if r[2]==client_ip and
              r[3]==server_ip and r[4]==port]
@@ -137,8 +141,8 @@ def audit(raw,server_ip=None):
         "extension_types":[str(x) for x in ex],
         "client_hello_sha256":hashlib.sha256(c[:cl]).hexdigest(),
         "tls_record_length_units":"TCP_reassembled",
-        "qualified_traffic":"real_kernel_ipv4_tcp_443_first_flight; NOT Finished transcript or site fingerprint",
-        "actual_tls_server_ipv4":server_ip
+        "qualified_traffic":f"real_kernel_ipv{version}_tcp_443_first_flight; NOT Finished transcript or site fingerprint",
+        f"actual_tls_server_ipv{version}":server_ip
     }
 
 if __name__=="__main__":

@@ -27,6 +27,9 @@ type XdpEndpoint struct {
 
 // The production DLL must export this WinXDP cold entry.
 func OpenXdpEndpoint(path string,index uint32,cfg NpcapConfig)(*XdpEndpoint,bool,error){
+ // The legacy single-port symbol installs an IPv4 filter. Even without
+ // timed renewal, IPv6 must use the address-scoped IPv6 port-set rule.
+ if cfg.Flow.IsIPv6(){return OpenXdpRotatableEndpoint(path,index,cfg)}
  dll,err:=syscall.LoadDLL(path)
  if err!=nil{return nil,false,err}
  open,err:=dll.FindProc("wbd_m0_win_xdp_open")
@@ -116,6 +119,8 @@ type XdpLaneCandidate = XdpGameCandidate
 // Only this single cold reader calls RX; per-lane association callbacks are
 // serialized by the existing cold TX mutex. Rust borrows after all join.
 func OpenXdpGameEndpoint(path string,index uint32,cfgs []NpcapConfig)(*XdpEndpoint,bool,error){
+ if len(cfgs)!=2&&len(cfgs)!=4{return nil,true,fmt.Errorf("Game requires two or four lanes")}
+ if cfgs[0].Flow.IsIPv6(){return OpenXdpRotatableGameEndpoint(path,index,cfgs)}
  var ports [4]uint16
  for i,cfg:=range cfgs{
   if err:=cfg.Validate();err!=nil{return nil,true,err}

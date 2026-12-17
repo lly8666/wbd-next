@@ -1,0 +1,185 @@
+//go:build windows
+
+package windowsclient
+
+// IPv6 is the physical transport only. GetBestRoute2 and address discovery
+// are read-only, so the same existing watcher can recheck them without
+// flushing the neighbor cache or issuing a solicitation on every sample.
+import (
+	"fmt"
+	"net"
+	"net/netip"
+	"syscall"
+	"unsafe"
+
+	"github.com/lly8666/wobuzhidao/internal/faketcp"
+	"golang.org/x/sys/windows"
+)
+
+type IPv6PhysicalRoute struct {
+	InterfaceIndex        uint32
+	Source, NextHop, Peer netip.Addr
+}
+
+// netioapi.h MIB_IPNET_ROW2. Reuse the same 28-byte SOCKADDR_INET union
+// and MIB_IPFORWARD_ROW2 as the original Win32 route backend.
+type n4IPv6NeighborRow struct {
+	Address                      n4SockaddrInet
+	InterfaceIndex               uint32
+	InterfaceLuid                uint64
+	PhysicalAddress              [32]byte
+	PhysicalAddressLength, State uint32
+	Flags                        uint8
+	ReachabilityTime             uint32
+}
+
+var (
+	n4BestInterfaceEx  = n4Iphlpapi.NewProc("GetBestInterfaceEx")
+	n4BestRoute2       = n4Iphlpapi.NewProc("GetBestRoute2")
+	n4GetNeighbor2     = n4Iphlpapi.NewProc("GetIpNetEntry2")
+	n4ResolveNeighbor2 = n4Iphlpapi.NewProc("ResolveIpNetEntry2")
+)
+
+func nativeIPv6Host(a netip.Addr) bool {
+	return a.Is6() && !a.Is4In6() && a.IsGlobalUnicast() && a.Zone() == ""
+}
+
+func n4IPv6Sockaddr(ip netip.Addr, ifindex uint32) n4SockaddrInet {
+	s := n4SockaddrInet{Family: windows.AF_INET6}
+	// Data[0] is sin6_flowinfo, Data[1:5] is the network-order address.
+	copy(unsafe.Slice((*byte)(unsafe.Pointer(&s.Data[1])), 16), ip.AsSlice())
+	if ip.IsLinkLocalUnicast() {
+		s.Data[5] = ifindex
+	}
+	return s
+}
+func n4IPv6Address(s n4SockaddrInet) netip.Addr {
+	if s.Family != windows.AF_INET6 {
+		return netip.Addr{}
+	}
+	var ip [16]byte
+	copy(ip[:], unsafe.Slice((*byte)(unsafe.Pointer(&s.Data[1])), 16))
+	return netip.AddrFrom16(ip)
+}
+
+func n4SelectedIPv6Route(peer netip.Addr, idx uint32, row n4ForwardRow, source n4SockaddrInet) (IPv6PhysicalRoute, error) {
+	var zero IPv6PhysicalRoute
+	local := n4IPv6Address(source)
+	if idx == 0 || row.Index != idx || row.Loopback != 0 || !nativeIPv6Host(peer) ||
+		!nativeIPv6Host(local) || local == peer {
+		return zero, ErrPhysicalUnderlay
+	}
+	// IPv6 on-link routes use the unspecified next hop. A link-local gateway
+	// is scoped to the chosen interface during neighbor discovery, not on wire.
+	next := n4IPv6Address(row.NextHop)
+	if next.IsUnspecified() {
+		next = peer
+	}
+	if !nativeIPv6Host(next) && !next.IsLinkLocalUnicast() || next == local {
+		return zero, ErrPhysicalUnderlay
+	}
+	return IPv6PhysicalRoute{InterfaceIndex: idx, Source: local, NextHop: next, Peer: peer}, nil
+}
+
+func SelectIPv6PhysicalRoute(peer netip.Addr) (IPv6PhysicalRoute, error) {
+	var zero IPv6PhysicalRoute
+	if !nativeIPv6Host(peer) {
+		return zero, ErrPhysicalUnderlay
+	}
+	dest := n4IPv6Sockaddr(peer, 0)
+	var idx uint32
+	rc, _, _ := n4BestInterfaceEx.Call(uintptr(unsafe.Pointer(&dest)), uintptr(unsafe.Pointer(&idx)))
+	if rc != 0 {
+		return zero, fmt.Errorf("GetBestInterfaceEx IPv6 %s: %w", peer, syscall.Errno(rc))
+	}
+	var row n4ForwardRow
+	var source n4SockaddrInet
+	rc, _, _ = n4BestRoute2.Call(0, uintptr(idx), 0, uintptr(unsafe.Pointer(&dest)), 0,
+		uintptr(unsafe.Pointer(&row)), uintptr(unsafe.Pointer(&source)))
+	if rc != 0 {
+		return zero, fmt.Errorf("GetBestRoute2 IPv6 %s on %d: %w", peer, idx, syscall.Errno(rc))
+	}
+	return n4SelectedIPv6Route(peer, idx, row, source)
+}
+
+func (r IPv6PhysicalRoute) neighborMAC() ([6]byte, error) {
+	var mac [6]byte
+	query := n4IPv6NeighborRow{Address: n4IPv6Sockaddr(r.NextHop, r.InterfaceIndex), InterfaceIndex: r.InterfaceIndex}
+	row := query
+	rc, _, _ := n4GetNeighbor2.Call(uintptr(unsafe.Pointer(&row)))
+	// ResolveIpNetEntry2 flushes the entry. Do not replace a reachable or
+	// administrator-pinned neighbor; ask Windows NDP only when necessary.
+	const reachable, permanent = 5, 6
+	if rc != 0 || row.State != reachable && row.State != permanent {
+		row = query
+		src := n4IPv6Sockaddr(r.Source, r.InterfaceIndex)
+		rc, _, _ = n4ResolveNeighbor2.Call(uintptr(unsafe.Pointer(&row)), uintptr(unsafe.Pointer(&src)))
+		if rc != 0 {
+			return mac, fmt.Errorf("ResolveIpNetEntry2 IPv6 %s on %d: %w", r.NextHop, r.InterfaceIndex, syscall.Errno(rc))
+		}
+	}
+	if row.InterfaceIndex != r.InterfaceIndex || n4IPv6Address(row.Address) != r.NextHop ||
+		row.PhysicalAddressLength != 6 || row.Flags&2 != 0 || row.State < 2 || row.State > permanent {
+		return mac, ErrPhysicalUnderlay
+	}
+	copy(mac[:], row.PhysicalAddress[:6])
+	if mac == ([6]byte{}) || mac[0]&1 != 0 {
+		return mac, ErrPhysicalUnderlay
+	}
+	return mac, nil
+}
+
+// Resolve just once per physical generation, never per Game lane/rotation.
+func (r IPv6PhysicalRoute) NpcapConfig(local, remote uint16) (faketcp.NpcapConfig, error) {
+	var cfg faketcp.NpcapConfig
+	iface, err := net.InterfaceByIndex(int(r.InterfaceIndex))
+	if err != nil {
+		return cfg, err
+	}
+	if len(iface.HardwareAddr) != 6 || iface.Flags&net.FlagUp == 0 || iface.Flags&net.FlagLoopback != 0 {
+		return cfg, ErrPhysicalUnderlay
+	}
+	guid, err := n4NativeInterfaceGUID(r.InterfaceIndex)
+	if err != nil {
+		return cfg, err
+	}
+	cfg.Device, err = npcapDeviceForAdapter(guid.String())
+	if err != nil {
+		return cfg, err
+	}
+	copy(cfg.SourceMAC[:], iface.HardwareAddr)
+	cfg.NextHopMAC, err = r.neighborMAC()
+	if err != nil {
+		return cfg, err
+	}
+	if cfg.NextHopMAC == cfg.SourceMAC {
+		return cfg, fmt.Errorf("%w: IPv6 next hop resolved to local Ethernet address", ErrPhysicalUnderlay)
+	}
+	cfg.Flow = faketcp.NpcapFlow{LocalIP6: r.Source.As16(), PeerIP6: r.Peer.As16(), LocalPort: local, PeerPort: remote}
+	cfg.Persona = faketcp.PacketPersonaWindows11
+	cfg.Generation = 1
+	return cfg, cfg.Validate()
+}
+
+// Direct IPv4 business is independent of the outer IPv6 route. Select a
+// real physical IPv4 interface for the configured resolver only when
+// such business is enabled; neither ARP nor a second WinXDP owner is needed.
+func SelectDirectIPv4Source(resolver netip.Addr, alias string) (netip.Addr, uint32, error) {
+	var excluded uint32
+	if iface, err := net.InterfaceByName(alias); err == nil {
+		excluded = uint32(iface.Index)
+	}
+	adapters, err := nativeIPv4Adapters()
+	if err != nil {
+		return netip.Addr{}, 0, err
+	}
+	routes, err := nativeIPv4Routes(adapters, resolver, excluded)
+	if err != nil {
+		return netip.Addr{}, 0, err
+	}
+	route, err := selectPhysicalRoute(routes)
+	if err != nil {
+		return netip.Addr{}, 0, fmt.Errorf("IPv4 Direct requires an IPv4 physical path to dns.direct %s: %w", resolver, err)
+	}
+	return route.source4, route.interfaceIndex, nil
+}

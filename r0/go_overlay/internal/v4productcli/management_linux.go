@@ -13,6 +13,7 @@ import (
  "fmt"
  "io"
  "net"
+ "net/netip"
  "os"
  "os/exec"
  "path/filepath"
@@ -40,6 +41,7 @@ type managedServerConfig struct{
  RawInterface string `json:"raw-interface,omitempty"`
  TunName string `json:"tun-name,omitempty"`
  TunIPv4 string `json:"tun-ipv4,omitempty"`
+ OuterMTU int `json:"outer-mtu,omitempty"`
  LeasePool string `json:"lease-pool,omitempty"`
  ManualClientLeases map[string]string `json:"manual-client-leases,omitempty"`
  PeerPersona string `json:"peer-persona,omitempty"`
@@ -72,10 +74,30 @@ func managedMaterial(c managedServerConfig)error{
  }
  return errors.Join(ce,ke)
 }
-func defaultUnderlay()(string,error){
- b,e:=commandOutput("ip","-j","-4","route","show","default");if e!=nil{return "",e}
+func defaultUnderlay(host string)(string,error){
+ family:="-4"
+ ip,e:=netip.ParseAddr(host)
+ if host!=""&&e!=nil{return "",fmt.Errorf("监听地址必须是本机 IPv4 或 [IPv6]:端口")}
+ if nativeOuterIPv6(ip){family="-6"}
+ // An exact bind may live on a non-default NIC. Locate it directly;
+ // wildcard aliases choose a default device, then one assigned address.
+ if ip.IsValid()&&!ip.IsUnspecified(){
+  links,err:=net.Interfaces()
+  if err!=nil{return "",err}
+  selected:=""
+  for _,link:=range links{
+   addrs,err:=link.Addrs()
+   if err!=nil{return "",err}
+   if _,err=chooseUnderlayAddress(addrs,ip);err!=nil{continue}
+   if selected!=""{return "",fmt.Errorf("多个网卡配置了该监听地址，请指定 raw-interface")}
+   selected=link.Name
+  }
+  if selected==""{return "",fmt.Errorf("本机未配置监听地址 %s",ip)}
+  return selected,nil
+ }
+ b,e:=commandOutput("ip","-j",family,"route","show","default");if e!=nil{return "",e}
  var routes []struct{Dev string `json:"dev"`}
- if e=json.Unmarshal(b,&routes);e!=nil{return "",e};if len(routes)==0||routes[0].Dev==""{return "",fmt.Errorf("无默认IPv4路由，请配置 raw-interface")}
+ if e=json.Unmarshal(b,&routes);e!=nil{return "",e};if len(routes)==0||routes[0].Dev==""{return "",fmt.Errorf("没有对应地址族的默认路由，请配置 raw-interface")}
  return routes[0].Dev,nil
 }
 // Convert the JSON management surface into the EXISTING server parser.
@@ -83,7 +105,7 @@ func defaultUnderlay()(string,error){
 func managedArgs(c managedServerConfig)([]string,func(),error){
  noop:=func(){}
  host,port,e:=net.SplitHostPort(c.Listen);if e!=nil{return nil,noop,e}
- iface:=c.RawInterface;if iface==""{iface,e=defaultUnderlay();if e!=nil{return nil,noop,e}}
+ iface:=c.RawInterface;if iface==""{iface,e=defaultUnderlay(host);if e!=nil{return nil,noop,e}}
  users:=make(map[string]string,len(c.Users))
  for _,u:=range c.Users{if _,ok:=users[u.Username];ok{return nil,noop,fmt.Errorf("重复账号: %s",u.Username)};users[u.Username]=u.Password}
  roster,e:=json.Marshal(users);if e!=nil{return nil,noop,e}
@@ -94,6 +116,7 @@ func managedArgs(c managedServerConfig)([]string,func(),error){
  args:=[]string{"--mode","shared","--raw-interface",iface,"--local-ip",host,"--local-port",port,"--server-name",c.ServerName,"--route-key-hex-file",c.RouteKeyFile,"--tls-cert",c.TLSCert,"--tls-key",c.TLSKey,"--users-file",path}
  if c.TunName!=""{args=append(args,"--tun-name",c.TunName)}
  if c.TunIPv4!=""{args=append(args,"--tun-ipv4",c.TunIPv4)}
+ if c.OuterMTU!=0{args=append(args,"--outer-mtu",strconv.Itoa(c.OuterMTU))}
  if c.LeasePool!=""{args=append(args,"--lease-pool",c.LeasePool)}
  if len(c.ManualClientLeases)>0{
   b,e:=json.Marshal(c.ManualClientLeases);if e!=nil{clean();return nil,noop,e}
@@ -140,14 +163,24 @@ func serveManaged(path,socket string)error{
  hash:=sha256.Sum256(b)
  return runManagedProduct("server",args,&serverManagement{path:socket,revision:hex.EncodeToString(hash[:])})
 }
+func managedRSTTool(ip netip.Addr)string{
+ if nativeOuterIPv6(ip){return "ip6tables"}
+ return "iptables"
+}
 // The raw carrier must suppress the local kernel's RST for its owned
 // listener. This is ordinary host integration, not a change to wire format.
 func prepareManagedNetwork(c config)(func()error,error){
  rule:=[]string{"OUTPUT","-o",c.rawInterface,"-s",c.localIP.String(),"-p","tcp","--sport",strconv.Itoa(int(c.localPort)),"--tcp-flags","RST","RST","-m","comment","--comment","wbd-next-managed","-j","DROP"}
  original,e:=os.ReadFile("/proc/sys/net/ipv4/ip_forward");if e!=nil{return nil,e}
- if _,e=linuxMasqueradeCommand(append([]string{"-I"},rule...)...);e!=nil{return nil,e}
+ // Only the outer TCP listener changes family. The owned TUN/NAT and
+ // original forwarding policy continue to serve IPv4 business packets.
+ rst:=func(op string)error{
+  _,err:=commandOutput(managedRSTTool(c.localIP),append([]string{"-w","3",op},rule...)...)
+  return err
+ }
+ if e=rst("-I");e!=nil{return nil,e}
  cleanup:=func()error{
-  _,err:=linuxMasqueradeCommand(append([]string{"-D"},rule...)...)
+  err:=rst("-D")
   if strings.TrimSpace(string(original))!="1" {
    if current,x:=os.ReadFile("/proc/sys/net/ipv4/ip_forward");x==nil&&strings.TrimSpace(string(current))=="1"{err=errors.Join(err,os.WriteFile("/proc/sys/net/ipv4/ip_forward",original,0644))}
   }
@@ -181,7 +214,7 @@ func passwordPrompt(r *bufio.Reader)(string,error){
 }
 func editManagedConfig(r *bufio.Reader)error{
  c,_,e:=loadManagedConfig(managedConfigPath);if os.IsNotExist(e){c=defaultManagedConfig()}else if e!=nil{return e}
- if c.Listen,e=prompt(r,"监听",c.Listen);e!=nil{return e}
+ if c.Listen,e=prompt(r,"监听（IPv4:端口 或 [IPv6]:端口）",c.Listen);e!=nil{return e}
  if c.ServerName,e=prompt(r,"借站域名",c.ServerName);e!=nil{return e}
  if c.PublicAddress,e=prompt(r,"客户端连接地址（公网IP或域名）",c.PublicAddress);e!=nil{return e}
  if c.RawInterface,e=prompt(r,"网卡（留空自动）",c.RawInterface);e!=nil{return e}

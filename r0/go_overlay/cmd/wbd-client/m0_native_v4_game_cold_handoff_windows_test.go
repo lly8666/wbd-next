@@ -5,6 +5,8 @@ import (
  "testing"
  "errors"
  "github.com/lly8666/wobuzhidao/internal/realityfront"
+ "github.com/lly8666/wobuzhidao/internal/faketcp"
+ "github.com/lly8666/wobuzhidao/internal/windowsclient"
 )
 // Cold buffer exhaustion is not a reason to kill a genuine TLS reader,
 // or cause a permanent Game4-FEC startup loss before native Rust handoff.
@@ -23,7 +25,7 @@ func TestM0PLAN028GameAllLanesSameServerPortDifferentSources(t *testing.T){
   o:=m0NativeV4Options{ServerIP:netip.MustParseAddr("192.0.2.19"),ServerPort:serverPort,SourcePort:41031}
   seen:=map[uint16]bool{}
   for lane:=0;lane<4;lane++{
-   flow,err:=m0WindowsGameOriginalClientFlow(o,[4]byte{192,0,2,31},lane)
+   flow,err:=m0WindowsGameOriginalClientFlow(o,netip.MustParseAddr("192.0.2.31"),lane)
    if err!=nil{t.Fatalf("lane %d: %v",lane,err)}
    if flow.PeerPort!=serverPort{t.Fatalf("Game lane %d sent to %d, only %d is served",lane,flow.PeerPort,serverPort)}
    if flow.LocalPort!=uint16(41031+lane)||seen[flow.LocalPort]{t.Fatalf("Game lane %d local source collision",lane)}
@@ -34,11 +36,11 @@ func TestM0PLAN028GameAllLanesSameServerPortDifferentSources(t *testing.T){
 }
 func TestM0PLAN028GameRejectSourcePortOverflowBeforeAnySYN(t *testing.T){
  o:=m0NativeV4Options{ServerIP:netip.MustParseAddr("192.0.2.19"),ServerPort:443,SourcePort:65535}
- if _,err:=m0WindowsGameOriginalClientFlow(o,[4]byte{192,0,2,31},1);err==nil{
+ if _,err:=m0WindowsGameOriginalClientFlow(o,netip.MustParseAddr("192.0.2.31"),1);err==nil{
   t.Fatal("Game4 source port wrap must fail before emitting first SYN")
  }
  o.SourcePort=41031;o.ServerPort=0
- if _,err:=m0WindowsGameOriginalClientFlow(o,[4]byte{192,0,2,31},0);err==nil{
+ if _,err:=m0WindowsGameOriginalClientFlow(o,netip.MustParseAddr("192.0.2.31"),0);err==nil{
   t.Fatal("missing fixed service port")
  }
 }
@@ -122,5 +124,52 @@ func TestH2223Game2Game4IdleNativeStartupDoesNotRequireApplicationReply(t *testi
   } else if code==6 && !errors.Is(err,errM0NativeV4AuthenticatedPeerDead){
    t.Fatalf("Game authenticated dead90 must retain reauth contract: %v",err)
   }
+ }
+}
+
+func TestIPv6WindowsGameLanesAndColdSYNKeepFullAddresses(t *testing.T){
+ local:=netip.MustParseAddr("fd42:11::abcd:1234")
+ o:=m0NativeV4Options{ServerIP:netip.MustParseAddr("fd42:22::abcd:1234"),ServerPort:443,SourcePort:41031}
+ cold:=m0RustColdBudgetOutput{AdvertisedSynMSS:1400}
+ for lane:=0;lane<4;lane++{
+  f,err:=m0WindowsGameOriginalClientFlow(o,local,lane)
+  if err!=nil||!f.IsIPv6()||f.LocalIP!=[4]byte{}||f.PeerIP!=[4]byte{}||
+   f.LocalIP6!=local.As16()||f.PeerIP6!=o.ServerIP.As16()||f.PeerPort!=443||f.LocalPort!=uint16(41031+lane){
+   t.Fatalf("IPv6 lane %d: %+v %v",lane,f,err)
+  }
+  cfg:=faketcp.NpcapFlow(f);cfg.LocalPort+=16
+  successor:=faketcp.ClientFlow(cfg)
+  if successor.PeerIP6!=f.PeerIP6||successor.LocalIP6!=f.LocalIP6||successor.Validate()!=nil{t.Fatal("rotation lost IPv6")}
+  syn:=faketcp.Segment{SrcIP6:f.LocalIP6,DstIP6:f.PeerIP6,SrcPort:f.LocalPort,DstPort:f.PeerPort,
+   Flags:faketcp.FlagSYN,Window:65535,MSSSet:true,MSS:1400,SACKPermitted:true,WindowScaleSet:true,WindowScale:faketcp.DefaultWindowScale}
+  if e:=m0WindowsVerifyColdSYN(syn,cold,1,lane);e!=nil{t.Fatal(e)}
+  syn.MSS=1420
+  if m0WindowsVerifyColdSYN(syn,cold,1,lane)==nil{t.Fatal("wrong family budget")}
+  syn.MSS=1460
+  if m0WindowsPeerMSSValid(syn){t.Fatal("IPv4-only peer MSS admitted")}
+ }
+ if _,err:=m0WindowsGameOriginalClientFlow(o,netip.MustParseAddr("192.0.2.2"),0);err==nil{t.Fatal("mixed outer families")}
+}
+
+func TestIPv6WindowsPhysicalWatcherAndNoDirectIPv4(t *testing.T){
+ peer:=netip.MustParseAddr("fd42::2")
+ path:=m0WindowsPhysicalPath{ifindex:17,physicalMTU:1460,route6:windowsclient.IPv6PhysicalRoute{
+  InterfaceIndex:17,Source:netip.MustParseAddr("fd42::1"),NextHop:peer,Peer:peer}}
+ next:=path;next.physicalMTU=1280
+ if !m0WindowsPhysicalPathLivenessChanged(path,next,nil){t.Fatal("real IPv6 NlMtu contraction lost")}
+ next.physicalMTU=1279
+ if m0WindowsPhysicalPathLivenessChanged(path,next,nil){t.Fatal("invalid IPv6 NlMtu")}
+ next=path;next.route6.NextHop=netip.MustParseAddr("fe80::1")
+ if !m0WindowsPhysicalPathLivenessChanged(path,next,nil){t.Fatal("IPv6 gateway change lost")}
+ t.Setenv("WBD_PLAN029_NATIVE_V3_TRIAL","")
+ o:=plan029Options("bypass-lan");o.ServerIP=peer
+ lease:=netip.MustParseAddr("10.66.0.2")
+ c,e:=m0Plan029RealIPCold(o,netip.IPv4Unspecified(),17,lease,1369,[16]byte{2})
+ if e!=nil||c==nil||c.RouteMode!=0||c.PhysicalSource!=[4]byte{}||c.PhysicalIfIndex!=17{
+  t.Fatalf("numeric IPv6 all-mode requires fake IPv4 source: %+v %v",c,e)
+ }
+ o.SplitEnable=true
+ if _,e=m0Plan029RealIPCold(o,netip.IPv4Unspecified(),17,lease,1369,[16]byte{2});e==nil{
+  t.Fatal("IPv4 Direct must require a real IPv4 outlet")
  }
 }

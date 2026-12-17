@@ -76,7 +76,7 @@ struct WorkerRouteBudget {
     scoped:ScopedLinuxBudget,
     observed_at:Instant,
     ifindex:u32,
-    destination:Ipv4Addr,
+    destination:std::net::IpAddr,
     revision:u64,
     route_event_revision:u64,
 }
@@ -3226,7 +3226,7 @@ pub extern "C" fn wbd_m0_embedded_go_normal_startup_padding_set(
         Some(TunnelStartupPadding::new(selected,seed))
     };
     e.normal_pad_wire_limit=if selected==StartupMode::Off{0}else{
-        (outer_path_mtu as usize).saturating_sub(40)
+        (outer_path_mtu as usize).saturating_sub(e.flow.overhead())
     };
     e.normal_pad_staged.clear();
     e.normal_pad_copied=(0,0);
@@ -3281,8 +3281,9 @@ pub extern "C" fn wbd_m0_embedded_go_game_group_startup_padding_set(
     let directional=crate::v4_client_startup_padding::linux_tx_padding_epoch(
         e.original_identity.logical_epoch,e.server
     );
-    adapter.set_native_startup_padding(mode,
-        directional,outer_path_mtu as usize);
+    let Some(first)=e.flows.first()else{return INVALID};
+    adapter.set_native_startup_padding_wire(mode,
+        directional,(outer_path_mtu as usize).saturating_sub(first.overhead()));
     OK
 }
 
@@ -3554,10 +3555,10 @@ pub extern "C" fn wbd_m0_embedded_go_game_group_lane_replace(
         // A server observes NAT's public client tuple, not the client's
         // selected physical NIC. The authenticated new lane may use a
         // different egress address; only an unchanged full tuple is stale.
-        (!g.server&&new_flow.client_ip!=g.flows[slot].client_ip)||
-        new_flow.server_ip!=g.flows[slot].server_ip||
+        (!g.server&&new_flow.source(false)!=g.flows[slot].source(false))||
+        new_flow.source(true)!=g.flows[slot].source(true)||
         new_flow.server_port!=g.flows[slot].server_port||
-        (new_flow.client_ip==g.flows[slot].client_ip&&
+        (new_flow.source(false)==g.flows[slot].source(false)&&
          new_flow.client_port==g.flows[slot].client_port){
         return INVALID
     }
@@ -4228,17 +4229,8 @@ fn attach_raw(handle:u64,ifindex:u32,ifname:&str)->i32{
     if e.phase!=PH_ACTIVE||e.raw_rx.is_some(){return BAD_STAGE}
     // The original Go TLS-verified and frozen owner flow scopes this raw
     // socket in kernel BPF; all AEAD/PN checks remain on the Rust receiver.
-    let f=e.flow;
-    let tuple=if e.server_side{Ipv4Tuple{
-        src_ip:&f.client_ip,dst_ip:&f.server_ip,
-        src_port:f.client_port,dst_port:f.server_port,
-    }}else{Ipv4Tuple{
-        src_ip:&f.server_ip,dst_ip:&f.client_ip,
-        src_port:f.server_port,dst_port:f.client_port,
-    }};
-    let Ok(driver)=ScopedRawIpv4Rx::open_exact_tuple(
-        ifname,ifindex,(handle>>32) as u32,tuple
-    )else{return INVALID};
+    let Ok(driver)=e.flow.open_rx(ifname,ifindex,(handle>>32) as u32,e.server_side)
+        else{return INVALID};
     e.raw_rx=Some(Arc::new(driver));
     e.raw_ifname=Some(ifname.to_owned());OK
 }
@@ -6272,26 +6264,20 @@ fn background_raw_once(
         }
     }
     if rx_pending.is_empty(){return Err(FULL)}
-    let tuple=if server_side{Ipv4Tuple{
-        src_ip:&flow.client_ip,dst_ip:&flow.server_ip,
-        src_port:flow.client_port,dst_port:flow.server_port,
-    }}else{Ipv4Tuple{
-        src_ip:&flow.server_ip,dst_ip:&flow.client_ip,
-        src_port:flow.server_port,dst_port:flow.client_port,
-    }};
     let slot_count=rx_pending.len();
     let mut slots:[&mut [u8];32]=std::array::from_fn(|_|&mut [][..]);
     for (dst,slab) in slots.iter_mut().zip(rx_pending.iter_mut()){
         *dst=slab.writable();
     }
-    #[cfg(feature="fec2_product_record")]
-    let batch=raw.receive_kernel_multimsg_with_sack(
-        generation,&mut slots[..slot_count],tuple,peer_persona,sack_negotiated
-    ).map_err(|_|INVALID)?;
     #[cfg(not(feature="fec2_product_record"))]
-    let batch=raw.receive_kernel_multimsg(
-        generation,&mut slots[..slot_count],tuple,peer_persona
-    ).map_err(|_|INVALID)?;
+    let sack_negotiated=false;
+    let batch=if flow.is_ipv6(){
+        raw.receive_kernel_multimsg_ipv6(generation,&mut slots[..slot_count],
+            flow.ipv6_tuple(!server_side),sack_negotiated)
+    }else{
+        raw.receive_kernel_multimsg_with_sack(generation,&mut slots[..slot_count],
+            flow.ipv4_tuple(!server_side),peer_persona,sack_negotiated)
+    }.map_err(|_|INVALID)?;
     drop(slots);
     *raw_batch_receipt=(batch.observed,batch.status==wbd_platform::linux_raw_carrier::RawReadyStatus::WouldBlock);
     if stop.load(Ordering::Acquire){return Err(BAD_STAGE)}
@@ -6498,16 +6484,7 @@ fn background_raw_once(
                 let seq=outer.and_then(|own|own.lock().ok().map(|o|
                     o.outer_ack.highest_sent_end() as u32));
                 if let Some(seq32)=seq{
-                    let reverse=if server_side{Ipv4Tuple{
-                        src_ip:&flow.server_ip,dst_ip:&flow.client_ip,
-                        src_port:flow.server_port,dst_port:flow.client_port,
-                    }}else{Ipv4Tuple{
-                        src_ip:&flow.client_ip,dst_ip:&flow.server_ip,
-                        src_port:flow.client_port,dst_port:flow.server_port,
-                    }};
-                    if sack_tx.send_presentation_ack_sack(
-                        generation,reverse,seq32,ack32,&sacks
-                    ).is_ok(){
+                    if flow.send_ack(sack_tx,generation,server_side,seq32,ack32,&sacks).is_ok(){
                         *last_sack_tx_ns=now;
                         *last_ack_sent32=ack32;
                     }
@@ -7135,9 +7112,9 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
     presentations.clear();
     actual_firstsend.clear();
     let started=Instant::now();
-    let observed_event=events.snapshot();
     let (generation,defer_route,read_cap)={
         let e=cell.lock().map_err(|_|BAD_STAGE)?;
+        let observed_event=e.flow.route_event(events);
         if e.phase!=PH_ACTIVE{return Err(BAD_STAGE)}
         #[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
         if e.shared_tun.as_ref().is_some_and(|shared|
@@ -7343,10 +7320,8 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
         let e:&mut Entry=&mut guard;
         if e.phase!=PH_ACTIVE||stop.load(Ordering::Acquire){return Err(BAD_STAGE)}
         let flow=e.flow;
-        let destination=Ipv4Addr::from(
-            if e.server_side{flow.client_ip}else{flow.server_ip}
-        );
-        let event=events.snapshot();
+        let destination=flow.destination(e.server_side);
+        let event=flow.route_event(events);
         if let Some(cache)=e.tx_route.as_ref(){
             if wbd_platform::linux_route_events::classify(
                 cache.route_event_revision,event.revision,cache.observed_at.elapsed()
@@ -7379,8 +7354,7 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
             );
             if must_reopen{
                 let old=e.raw_tx.as_ref().ok_or(BAD_STAGE)?;
-                let source=Ipv4Addr::from(if e.server_side{flow.server_ip}else{flow.client_ip});
-                let fresh=ScopedRawIpv4Tx::open_l4(ifname,ifindex,e.generation,source,destination).map_err(|_|INVALID)?;
+                let fresh=flow.open_tx(ifname,ifindex,e.generation,e.server_side).map_err(|_|INVALID)?;
                 // One unique active TX loop: no asynchronous kernel data
                 // loan may remain when the old FD is retired. Failure keeps
                 // the owner fail-closed, never drops a live borrowed slab.
@@ -7681,11 +7655,11 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
         // Clone only Arc handles into preallocated metadata, NEVER the
         // plaintext/ciphertext. Both vectors are recycled next turn.
         for x in ready{
-            // Original M4 uses legacy IPv4+TCP fixed 40B scatter header,
+            // The M4 scatter header is 40 bytes on IPv4 and 60 on IPv6,
             // options=None; count the complete outer bytes, not ciphertext
             // alone or an RX-derived estimate. Reuse fixed 32-slot metadata.
             actual_firstsend.push((x.record.metadata().pn,
-                (x.record.bytes().len()+wbd_platform::ipv4_tcp::BASE_OVERHEAD) as u64));
+                (x.record.bytes().len()+flow.overhead()) as u64));
             ready_records.push(x.record.clone());
             presentations.push(Presentation{
                 ack32:{
@@ -7705,18 +7679,12 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
     };
     let m4_submit_at=if native_m4_clock&&!native_clock_receipts.is_empty(){Some(Instant::now())}else{None};
     let report=if stop.load(Ordering::Acquire)||admitted==0{None}else{
-        let tuple=if server_side{Ipv4Tuple{
-            src_ip:&flow.server_ip,dst_ip:&flow.client_ip,
-            src_port:flow.server_port,dst_port:flow.client_port,
-        }}else{Ipv4Tuple{
-            src_ip:&flow.client_ip,dst_ip:&flow.server_ip,
-            src_port:flow.client_port,dst_port:flow.server_port,
-        }};
-        let times=None;
-        Some(if fec_scope{
-            raw.send_fec_multimsg_at(generation,ready_records.as_slice(),tuple,presentations.as_slice(),times)
+        Some(if flow.is_ipv6(){
+            raw.send_kernel_multimsg_ipv6(generation,ready_records.as_slice(),flow.ipv6_tuple(server_side),presentations.as_slice())
+        }else if fec_scope{
+            raw.send_fec_multimsg_at(generation,ready_records.as_slice(),flow.ipv4_tuple(server_side),presentations.as_slice(),None)
         }else{
-            raw.send_kernel_multimsg_at(generation,ready_records.as_slice(),tuple,presentations.as_slice(),times)
+            raw.send_kernel_multimsg_at(generation,ready_records.as_slice(),flow.ipv4_tuple(server_side),presentations.as_slice(),None)
         })
     };
     if let Some(at)=m4_submit_at{
@@ -7788,7 +7756,7 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
                 false
             };
             fresh_bytes=fresh_bytes.saturating_add((cipher_len+
-                wbd_platform::ipv4_tcp::BASE_OVERHEAD) as u64);
+                flow.overhead()) as u64);
             original.sent_fresh=original.sent_fresh.saturating_add(1);
             if indexed{
                 // Optional: one exact immutable snapshot after actual M4
@@ -8212,13 +8180,6 @@ fn background_original_repair_once(
         (shared,raw,e.flow,e.server_side,e.generation,mature,
          e.counters.outer_presentation_ack.load(Ordering::Acquire))
     };
-    let tuple=if server{Ipv4Tuple{
-        src_ip:&flow.server_ip,dst_ip:&flow.client_ip,
-        src_port:flow.server_port,dst_port:flow.client_port,
-    }}else{Ipv4Tuple{
-        src_ip:&flow.client_ip,dst_ip:&flow.server_ip,
-        src_port:flow.client_port,dst_port:flow.server_port,
-    }};
     let presentation=Presentation{
         ack32,advertised_window:65_535,ip_id:43,
         persona:PacketPersona::Legacy,
@@ -8244,7 +8205,7 @@ fn background_original_repair_once(
         let Some(candidate)=candidate else{break};
         examined+=1;
         let wire_bytes=(candidate.frozen().bytes().len()+
-            wbd_platform::ipv4_tcp::BASE_OVERHEAD) as u64;
+            flow.overhead()) as u64;
         let now=loop_now();
         // Lock order is uniform: this session shadow then ONE shared global
         // process budget. RX authentic receipts use exactly the same order.
@@ -8320,8 +8281,7 @@ fn background_original_repair_once(
         };
         let Some((lease,id,route))=reserved else{continue};
         // No owner, quota, or RX lock held across the genuine raw socket IO.
-        let copied=raw.send_one(generation,candidate.frozen(),tuple,presentation)
-            .ok().is_some_and(|n|n as u64==wire_bytes);
+        let copied=flow.send_one(&raw,generation,server,candidate.frozen(),presentation,false);
         let now=loop_now();
         let observation=DriverPrefixObservation::checked(
             1,usize::from(copied),if copied{None}else{Some(0)},
@@ -8403,9 +8363,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
     let tun_fd=tun.readiness_fd();
     let dual_tcp=std::env::var("WBD_M0_DUAL_RUST_TCP").ok().as_deref()==Some("1");
     if e.raw_tx.is_none(){
-        let source=Ipv4Addr::from(if e.server_side{e.flow.server_ip}else{e.flow.client_ip});
-        let peer=Ipv4Addr::from(if e.server_side{e.flow.client_ip}else{e.flow.server_ip});
-        let Ok(tx)=ScopedRawIpv4Tx::open_l4(&ifname,ifindex,(handle>>32) as u32,source,peer) else{return INVALID};
+        let Ok(tx)=e.flow.open_tx(&ifname,ifindex,(handle>>32) as u32,e.server_side) else{return INVALID};
         let Ok(observed)=wbd_platform::linux_packet_preflight::observe_interface_mtu(
             &ifname,ifindex) else{return INVALID};
         e.raw_tx_lease_mtu=observed.kernel_mtu;
@@ -8413,7 +8371,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
     }
     if e.raw_tx_lease_mtu==0{return BAD_STAGE}
     let native_tcp_logical=if dual_tcp{
-        let destination=Ipv4Addr::from(if e.server_side{e.flow.client_ip}else{e.flow.server_ip});
+        let destination=e.flow.destination(e.server_side);
         use wbd_codec::path_budget::FecReservation;
         #[cfg(feature="fec2_product_record")]
         let fec=if e.auto_low_rate_mode{FecReservation::V3Fec2Adaptive}
@@ -9285,7 +9243,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                                     {
                                         let Ok(mut e)=tx_cell.lock()else{break 'native_tx};
                                         if e.phase!=PH_ACTIVE{break 'native_tx}
-                                        let event=tx_events.snapshot();
+                                        let event=e.flow.route_event(&tx_events);
                                         let defer=e.tx_route.as_ref().is_some_and(|cache|
                                             wbd_platform::linux_route_events::classify(cache.route_event_revision,event.revision,cache.observed_at.elapsed())==
                                             wbd_platform::linux_route_events::EventRefresh::Defer);
@@ -10031,7 +9989,7 @@ pub unsafe extern "C" fn wbd_m0_embedded_go_loop_route_events(
     let Ok(cell)=session(h)else{return UNKNOWN};
     let Ok(e)=cell.lock()else{return BAD_STAGE};
     let Some(w)=e.workers.as_ref()else{return BAD_STAGE};
-    let snapshot=w.route_events.snapshot();
+    let snapshot=e.flow.route_event(&w.route_events);
     unsafe{
         out_revision.write(snapshot.revision);
         out_healthy.write(u32::from(snapshot.healthy));

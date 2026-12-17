@@ -24,7 +24,11 @@ mod auto_native;
 #[cfg(feature="fec2_product_record")]
 #[path = "v4_windows_fec2_owner.rs"]
 mod fec2;
-use crate::v4_protected_handoff::{PrivateGoV4Handoff,HANDOFF_V1_LEN};
+use crate::v4_protected_handoff::{GoFlow,PrivateGoV4Handoff,handoff_len_valid};
+#[cfg(test)]
+use crate::v4_protected_handoff::HANDOFF_V1_LEN;
+#[path = "v4_windows_carrier.rs"]
+mod carrier;
 use crate::v4_owner_crypto::ProtectedScopedOwner;
 use crate::memory::{Arena,FrozenRecord};
 use crate::runtime::early_rx::EarlyAccepted;
@@ -308,18 +312,18 @@ fn m2_global()->&'static Mutex<GlobalRepairAllocator>{
             max_pending:256,max_pending_bytes:524_288,
         },MonoNs(0)).expect("bounded M2 process allocator")))
 }
-fn m2_repair_frame_budget(path_mtu:u16,path_mtu_is_outer:bool)->RepairBudgetConfig{
-    // The repair ledger charges the actual Ethernet frame (ciphertext + 54).
-    // V5 binds an IPv4 MTU, so only the Ethernet header is added here.
+fn m2_repair_frame_budget(path_mtu:u16,path_mtu_is_outer:bool,offset:usize)->RepairBudgetConfig{
+    // The repair ledger charges the actual Ethernet frame (ciphertext + 54 or 74).
+    // V5 binds a complete IP MTU, so only the Ethernet header is added here.
     // The older v4 inner-budget API retains its existing conversion.
     RepairBudgetConfig{
-        outer_mtu:u64::from(path_mtu)+if path_mtu_is_outer{14}else{54},
+        outer_mtu:u64::from(path_mtu)+if path_mtu_is_outer{carrier::L2 as u64}else{offset as u64},
         max_repair_bytes_per_epoch:7_000_000,max_pending_reservations:256,
         max_pending_bytes:524_288,io_timeout_ns:100_000_000,
     }
 }
 fn m2_arm_entry(e:&mut Entry,epoch:[u8;16],luid:u64,ifindex:u32)->Result<(),i32>{
-    if !v3_ready(e,epoch,luid,ifindex)||e.m2.is_some() {
+    if !v3_ready(e,epoch,luid,ifindex)||e.m2.is_some()||e.game_budget.is_some() {
         return Err(BAD_STAGE)
     }
     let (lane,protected_epoch)=e.owner.normal_firstsend_identity().ok_or(BAD_STAGE)?;
@@ -355,7 +359,7 @@ fn m2_arm_entry(e:&mut Entry,epoch:[u8;16],luid:u64,ifindex:u32)->Result<(),i32>
     }).map_err(|_|INVALID)?;
     let now=m2_clock();
     let mut g=m2_global().lock().map_err(|_|BAD_STAGE)?;
-    g.register(direction,m2_repair_frame_budget(e.path_mtu,e.path_mtu_is_outer),now)
+    g.register(direction,m2_repair_frame_budget(e.path_mtu,e.path_mtu_is_outer,carrier::record_offset(&e.flow)),now)
         .map_err(|_|BAD_STAGE)?;
     if g.enable_opportunistic_v3(direction).is_err() ||
         g.bind_receipt_route(direction,route,now).is_err(){
@@ -695,7 +699,7 @@ fn m2_kernel_firstsend_entry(e:&mut Entry,epoch:[u8;16],luid:u64,
     // The caller's synchronous pcap_sendpacket success is a copied
     // kernel submission, NEVER proof of remote peer delivery.
     let now=m2_clock();
-    let bytes=wire_len.checked_add(54).ok_or(INVALID)? as u64;
+    let bytes=wire_len.checked_add(carrier::record_offset(&e.flow)).ok_or(INVALID)? as u64;
     if !m.outer_repair_enabled{return Ok(0)}
     let mut global=m2_global().lock().map_err(|_|BAD_STAGE)?;
     global.on_fresh_accepted(m.direction,bytes,now).map_err(|_|BAD_STAGE)?;
@@ -783,7 +787,7 @@ fn m2_next_repair_entry(e:&mut Entry,epoch:[u8;16],luid:u64,
             let _=m.shadow.on_send_result(&candidate,RepairSendResult::NotSent,now);
             continue
         }
-        let bytes=wire.len().checked_add(54).ok_or(INVALID)? as u64;
+        let bytes=wire.len().checked_add(carrier::record_offset(&e.flow)).ok_or(INVALID)? as u64;
         let mut g=m2_global().lock().map_err(|_|BAD_STAGE)?;
         let lease=match g.grant(m.direction,bytes,40_000_000,now){
             Ok(v)=>v,
@@ -939,6 +943,8 @@ fn m2_authenticated_kind1_entry(e:&mut Entry,reverse_pn:u64,
     Ok(0)
 }
 struct Entry {
+    // Immutable, taken only from the original post-TLS private handoff.
+    flow:GoFlow,
     generation:u32,
     phase:u32,
     role_server:bool,
@@ -965,6 +971,8 @@ struct Entry {
     // stores the pre-Apply inner Wintun MTU for legacy callers.
     path_mtu:u16,
     path_mtu_is_outer:bool,
+    // Some(fec) only for a V5 Game bind. Legacy V4 remains unchanged.
+    game_budget:Option<bool>,
     device:Option<ScopedWindowsWintunIdentity>,
     feature7:bool,
     #[cfg(feature="fec2_product_record")]
@@ -1039,7 +1047,7 @@ fn allocate(r:&mut Registry, cold:&[u8],command:&[u8],server:bool)->Result<u64,i
     }else{parsed.identity().server_limit});
     r.generation=next;
     r.entries.insert(handle,Arc::new(Mutex::new(Entry{
-        generation,phase:PH_PREPARED,role_server:server,
+        flow:handoff.flow,generation,phase:PH_PREPARED,role_server:server,
         rx_boundary:handoff.rx_boundary,
         rx_unwrapped_high:u64::from(handoff.rx_boundary),
         limit:rx_limit,count:0,bytes:0,
@@ -1048,7 +1056,7 @@ fn allocate(r:&mut Registry, cold:&[u8],command:&[u8],server:bool)->Result<u64,i
         authenticated_epoch:identity.logical_epoch,
         peer_mss:handoff.peer_mss,
         peer_mss_advertised:handoff.peer_mss_advertised,
-        record_wire_limit,path_mtu:0,path_mtu_is_outer:false,device:None,
+        record_wire_limit,path_mtu:0,path_mtu_is_outer:false,game_budget:None,device:None,
         feature7:handoff.negotiated_features==7,
         #[cfg(feature="fec2_product_record")]
         fec2_tx:None,
@@ -1144,65 +1152,39 @@ pub unsafe extern "C" fn wbd_m0_win_owner_v4_bind_real_path_mtu(
 // the true OS MTU readback remains separately required for Applied.
 fn set_outer_inner_budget(r:&mut Registry,h:u64,epoch:[u8;16],luid:u64,
     ifindex:u32,outer:u16,planned_inner:u16)->Result<u32,i32>{
+    set_outer_inner_budget_mode(r,h,epoch,luid,ifindex,outer,planned_inner,None)
+}
+fn set_outer_inner_budget_mode(r:&Registry,h:u64,epoch:[u8;16],luid:u64,
+    ifindex:u32,outer:u16,planned_inner:u16,game:Option<bool>)->Result<u32,i32>{
     if !(576..=1500).contains(&outer)||!(576..=1500).contains(&planned_inner)
         ||planned_inner>outer{return Err(INVALID)}
-    // Do not hold an immutable Registry map borrow across the legacy
-    // mutable cold bind: the lane's original Arc remains generation pinned.
-    let lane=Arc::clone(r.entries.get(&h).ok_or(UNKNOWN)?);
-    let (old_cap,cold)={
-        let e=lane.lock().map_err(|_|BAD_STAGE)?;
-        if e.path_mtu!=0||e.phase!=PH_ACTIVE||e.authenticated_epoch!=epoch||
-            !e.device.is_some_and(|d|!d.quiesced&&d.luid==luid&&d.ifindex==ifindex){
-            return Err(BAD_STAGE)
-        }
-        // The original Go TLS admission has distinct SEND (peer receiver)
-        // and RECEIVE (this Wintun) record caps. Narrow the local owner TX
-        // to the planned receiving-inner ceiling with the SAME pure Rust
-        // budget, rather than failing when the peer advertises more space.
-        // This cannot enlarge the authenticated peer record bound.
-        let cap=u32::try_from(e.record_wire_limit).map_err(|_|INVALID)?;
-        (e.record_wire_limit,crate::v4_mtu_budget_ffi::WbdV4MTUBudgetInputV1{
-            version:crate::v4_mtu_budget_ffi::MTU_BUDGET_ABI_VERSION,
-            struct_size:36,configured_outer_ip_mtu:u32::from(outer),
-            physical_outer_ip_mtu:0,
-            peer_advertised_mss:if e.peer_mss_advertised {
-                u32::from(e.peer_mss)
-            }else{0},
-            agreed_record_wire_cap:cap,ipv4_header_bytes:20,
-            tcp_data_header_bytes:20,mode:if e.feature7{1}else{0},
-        })
+    let mut e=r.entries.get(&h).ok_or(UNKNOWN)?.lock().map_err(|_|BAD_STAGE)?;
+    if e.path_mtu!=0||!v3_ready(&e,epoch,luid,ifindex){return Err(BAD_STAGE)}
+    if game.is_some()&&(!e.feature7||e.game_cold.is_none()){return Err(INVALID)}
+    // SEND (peer receiver) and RECEIVE (this Wintun) limits are distinct.
+    // Narrow only TX; use the exact family and mode before binding once.
+    let cold=crate::v4_mtu_budget_ffi::WbdV4MTUBudgetInputV1{
+        version:crate::v4_mtu_budget_ffi::MTU_BUDGET_ABI_VERSION,
+        struct_size:36,configured_outer_ip_mtu:u32::from(outer),
+        physical_outer_ip_mtu:0,
+        peer_advertised_mss:if e.peer_mss_advertised {u32::from(e.peer_mss)}else{0},
+        agreed_record_wire_cap:u32::try_from(e.record_wire_limit).map_err(|_|INVALID)?,
+        ipv4_header_bytes:carrier::ip_header(&e.flow) as u32,tcp_data_header_bytes:20,
+        mode:game.map_or(u32::from(e.feature7),|fec|2+u32::from(fec)),
     };
-    let receive=crate::v4_mtu_budget_ffi::derive_receive(
+    let receive=crate::v4_mtu_budget_ffi::derive_receive_family(
         crate::v4_mtu_budget_ffi::WbdV4MTUReceiveInputV1{
             cold,receiving_inner_ip_mtu:u32::from(planned_inner),
-        }).map_err(|_|INVALID)?;
-    if receive.single_inner_ip_cap<576||receive.record_wire_cap as usize>old_cap{
-        return Err(INVALID)
-    }
-    // Only a cold, unauthenticated-for-application owner budget field is
-    // changed. We do not touch authenticated RX record eligibility, M3 PN,
-    // outstanding ciphertext, OS/WFP Applied or existing Stop ownership.
-    {
-        let mut e=lane.lock().map_err(|_|BAD_STAGE)?;
-        e.record_wire_limit=receive.record_wire_cap as usize;
-    }
-    let business=match set_path_mtu(r,h,epoch,luid,ifindex,outer){
-        Ok(n)=>n,
-        Err(code)=>{
-            let mut e=lane.lock().map_err(|_|BAD_STAGE)?;
-            e.record_wire_limit=old_cap;
-            return Err(code)
-        },
-    };
-    let mut e=lane.lock().map_err(|_|BAD_STAGE)?;
-    if business<576||business>u32::from(planned_inner){
-        e.path_mtu=0;
-        e.path_mtu_is_outer=false;
-        e.record_wire_limit=old_cap;
-        return Err(INVALID)
-    }
+        },e.flow.is_ipv6()).map_err(|_|INVALID)?;
+    if !(576..=u32::from(planned_inner)).contains(&receive.single_inner_ip_cap)||
+        receive.record_wire_cap as usize>e.record_wire_limit{return Err(INVALID)}
+    // No intermediate legacy/inner-MTU binding. A failed calculation
+    // cannot alter RX eligibility, PN state, or leave a partial bind.
+    e.record_wire_limit=receive.record_wire_cap as usize;
+    e.path_mtu=outer;
     e.path_mtu_is_outer=true;
-    Ok(business)
+    e.game_budget=game;
+    Ok(receive.single_inner_ip_cap)
 }
 #[no_mangle]
 pub unsafe extern "C" fn wbd_m0_win_owner_v5_bind_outer_inner_budget(
@@ -1216,6 +1198,26 @@ pub unsafe extern "C" fn wbd_m0_win_owner_v5_bind_outer_inner_budget(
     let Ok(mut registry)=registry().lock()else{return BAD_STAGE};
     match set_outer_inner_budget(&mut registry,h,epoch,luid,ifindex,
         outer_ip_mtu as u16,planned_inner_ip_mtu as u16){
+        Ok(b)=>{unsafe{out.write(b)};OK},
+        Err(e)=>e,
+    }
+}
+// Separate Game entry: the original V5 Normal ABI is unchanged. This
+// reserves the 16B logical envelope and the optional typed FEC symbol
+// exactly once, on each original TLS lane and its same-epoch successor.
+#[cfg(feature="fec2_product_record")]
+#[no_mangle]
+pub unsafe extern "C" fn wbd_m0_win_owner_v5_bind_game_outer_inner_budget(
+    h:u64,epoch:*const u8,epoch_len:usize,luid:u64,ifindex:u32,
+    outer_ip_mtu:u32,planned_inner_ip_mtu:u32,mode:u32,out:*mut u32,
+)->i32{
+    if out.is_null()||outer_ip_mtu>1500||planned_inner_ip_mtu>1500||!matches!(mode,2|3){
+        return INVALID
+    }
+    let Some(epoch)=v3_epoch(epoch,epoch_len)else{return INVALID};
+    let Ok(registry)=registry().lock()else{return BAD_STAGE};
+    match set_outer_inner_budget_mode(&registry,h,epoch,luid,ifindex,
+        outer_ip_mtu as u16,planned_inner_ip_mtu as u16,Some(mode==3)){
         Ok(b)=>{unsafe{out.write(b)};OK},
         Err(e)=>e,
     }
@@ -1328,7 +1330,7 @@ pub unsafe extern "C" fn wbd_m0_win_owner_v1_prepare(
     server:u32,out:*mut u64,
 )->i32{
     if cold.is_null()||command.is_null()||out.is_null()
-        ||cold_len!=COLD_V4_LEN||command_len!=HANDOFF_V1_LEN||server>1{return INVALID}
+        ||cold_len!=COLD_V4_LEN||!handoff_len_valid(command_len)||server>1{return INVALID}
     // SAFETY: restricted developer FFI requires caller-owned contiguous
     // buffers of exactly these checked fixed lengths, valid for this call.
     let c=unsafe{std::slice::from_raw_parts(cold,cold_len)};
@@ -1482,13 +1484,15 @@ pub unsafe extern "C" fn wbd_m0_win_owner_v4_mode_capabilities(
 fn normal_off_windows_budget(e:&Entry)->Result<FrameBudget,i32>{
     if e.path_mtu<576{return Err(INVALID)}
     let mtu=usize::from(e.path_mtu);
-    FrameBudget::derive(FrameBudgetInput{
+    let input=FrameBudgetInput{
         connection_mtu:mtu,local_packet_mtu:mtu,
-        ipv4_header_len:20,tcp_header_len:20,
+        ipv4_header_len:carrier::ip_header(&e.flow),tcp_header_len:20,
         peer_mss:if e.peer_mss_advertised {Some(e.peer_mss)} else {None},
         record_wire_limit:e.record_wire_limit,
         fec:FecReservation::FixedOff,game:false,
-    }).map_err(|_|INVALID)
+    };
+    if e.flow.is_ipv6(){FrameBudget::derive_ipv6(input)}
+    else{FrameBudget::derive(input)}.map_err(|_|INVALID)
 }
 fn v3_ready(e:&Entry,epoch:[u8;16],luid:u64,ifindex:u32)->bool{
     e.phase==PH_ACTIVE && e.authenticated_epoch==epoch &&
@@ -2579,11 +2583,71 @@ mod tests {
     }
     #[cfg(feature="fec2_product_record")]
     #[test]
+    fn m0_windows_ipv6_v5_protected_normal_and_fixed_full_frames(){
+        use wbd_platform::ipv6_tcp;
+        for (generation,fixed,inner,frame_len) in
+            [(9291,false,1369u16,1474usize),(9292,true,1355,1470)]{
+            let mut r=Registry{generation,entries:BTreeMap::new(),game_groups:BTreeMap::new()};
+            let cmd=carrier::ipv6_command(41001,fixed);
+            let h=allocate(&mut r,&cold(false),&cmd,false).unwrap();
+            let epoch=[2;16];
+            assert_eq!(commit(&mut r,h,0,0,500),OK);
+            assert_eq!(bind_wintun(&mut r,h,epoch,93,21),OK);
+            assert_eq!(set_outer_inner_budget(&mut r,h,epoch,93,21,1279,1100),Err(INVALID));
+            assert_eq!(set_outer_inner_budget(&mut r,h,epoch,93,21,1460,inner),Ok(u32::from(inner)));
+            let mut plain=vec![0u8;usize::from(inner)];
+            plain[0]=0x45;plain[2..4].copy_from_slice(&inner.to_be_bytes());
+            plain[8]=64;plain[9]=17;
+            let mut wire=[0u8;2048];
+            let (flow,used,seq)={
+                let mut e=r.entries[&h].lock().unwrap();
+                assert_eq!(e.record_wire_limit,1400);
+                m2_arm_entry(&mut e,epoch,93,21).unwrap();
+                let (used,seq,pn)=if fixed{
+                    fec2::stage_fixed_source_entry(&mut e,epoch,93,21,&plain,&mut wire).unwrap()
+                }else{v3_seal_entry(&mut e,epoch,93,21,&plain,&mut wire).unwrap()};
+                assert_eq!(e.m2.as_ref().unwrap().pending[&RecordPn(pn)].bytes(),&wire[..used]);
+                m2_kernel_firstsend_entry(&mut e,epoch,93,21,pn,seq,used,1).unwrap();
+                let budget=m2_repair_frame_budget(e.path_mtu,e.path_mtu_is_outer,
+                    carrier::record_offset(&e.flow));
+                assert_eq!(budget.outer_mtu,1474);
+                (e.flow,used,seq)
+            };
+            let tx=carrier::Tx{flow:&flow,source_mac:[2;6],next_hop_mac:[4;6],mtu:1460};
+            let mut scratch=[0u8;1536];
+            let frame=tx.frame(seq,500,0,carrier::Payload::Record(&wire[..used]),&mut scratch).unwrap();
+            assert_eq!(frame.len(),frame_len);
+            let ip=carrier::ethernet(&flow,frame).unwrap();
+            let data=ipv6_tcp::parse_data_packet(ip,ipv6_tcp::TrustedRx{
+                tuple:flow.ipv6_tuple(false),mtu:1460,authenticated_options:None}).unwrap();
+            assert_eq!(data.ciphertext,&wire[..used]);
+            if !fixed{
+                let server=allocate(&mut r,&cold(true),&cmd,true).unwrap();
+                assert_eq!(commit(&mut r,server,0,0,500),OK);
+                assert_eq!(bind_wintun(&mut r,server,epoch,94,22),OK);
+                assert_eq!(set_outer_inner_budget(&mut r,server,epoch,94,22,1460,inner),
+                    Ok(u32::from(inner)));
+                let mut out=[0u8;2048];
+                let n=v3_open_one(&r,server,epoch,94,22,data.seq32,data.ciphertext,&mut out).unwrap();
+                assert_eq!(&out[..n],plain.as_slice());
+                assert_eq!(v3_open_one(&r,server,epoch,94,22,data.seq32,data.ciphertext,
+                    &mut out),Err(INVALID));
+                assert_eq!(quiesce_wintun(&mut r,server,epoch,94,22),OK);
+                assert_eq!(stop(&mut r,server),OK);
+                assert_eq!(release(&mut r,server),OK);
+            }
+            assert_eq!(quiesce_wintun(&mut r,h,epoch,93,21),OK);
+            assert_eq!(stop(&mut r,h),OK);
+            assert_eq!(release(&mut r,h),OK);
+        }
+    }
+    #[cfg(feature="fec2_product_record")]
+    #[test]
     fn m0_windows_m2_v5_ipv4_mtu_charges_full_ethernet_repair(){
         use wbd_platform::ipv4_tcp::{self,Ipv4Tuple,PacketPersona,Presentation};
         use wbd_recovery::budget::{BudgetError,RepairBudget};
 
-        assert_eq!(m2_repair_frame_budget(1460,false).outer_mtu,1514);
+        assert_eq!(m2_repair_frame_budget(1460,false,54).outer_mtu,1514);
         // Exercise both original protected M1 modes with real frozen
         // ciphertext. Only the native IO completion is simulated here.
         for (generation,fixed,inner_len,expected_ip_len) in
@@ -2622,7 +2686,7 @@ mod tests {
                 let direction=m.direction;
                 assert_eq!(frozen.bytes(),&wire[..used]);
                 m2_kernel_firstsend_entry(&mut e,epoch,93,21,pn,seq,used,1).unwrap();
-                let limit=m2_repair_frame_budget(e.path_mtu,e.path_mtu_is_outer);
+                let limit=m2_repair_frame_budget(e.path_mtu,e.path_mtu_is_outer,carrier::record_offset(&e.flow));
                 (frozen,direction,limit)
             };
             let tuple=Ipv4Tuple{

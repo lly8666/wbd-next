@@ -282,16 +282,17 @@ def mode_smoke(mode):
         save(d/"result.json",row)
         print("DUAL_TCP_MODE_SMOKE "+json.dumps(row),flush=True)
 
-try:
-    make()
-    (O/"route-key.hex").write_text(hashlib.sha256(("DUAL-TCP"+os.environ["GITHUB_RUN_ID"]).encode()).hexdigest()+"\n")
-    (O/"users.json").write_text(json.dumps({"bench":"DUAL-TCP-FIXTURE"}))
-    for name in ("route-key.hex","users.json"):(O/name).chmod(0o600)
-    run("openssl","req","-x509","-newkey","rsa:2048","-sha256","-days","1","-nodes","-keyout",str(O/"key.pem"),"-out",str(O/"cert.pem"),"-subj","/CN=wbd-h2228.example.test","-addext","subjectAltName=DNS:wbd-h2228.example.test")
-    (O/"key.pem").chmod(0o600)
-    shape(False)
-    mode_smoke(os.environ["DUAL_TCP_MODE_SMOKE"])
-finally:
-    for name in ("route-key.hex","users.json","key.pem","cert.pem"):
-        (O/name).unlink(missing_ok=True)
-    for n in reversed(N):subprocess.run(["ip","netns","del",n],check=False)
+if __name__ == '__main__':
+    try:
+        make()
+        (O/"route-key.hex").write_text(hashlib.sha256(("DUAL-TCP"+os.environ["GITHUB_RUN_ID"]).encode()).hexdigest()+"\n")
+        (O/"users.json").write_text(json.dumps({"bench":"DUAL-TCP-FIXTURE"}))
+        for name in ("route-key.hex","users.json"):(O/name).chmod(0o600)
+        run("openssl","req","-x509","-newkey","rsa:2048","-sha256","-days","1","-nodes","-keyout",str(O/"key.pem"),"-out",str(O/"cert.pem"),"-subj","/CN=wbd-h2228.example.test","-addext","subjectAltName=DNS:wbd-h2228.example.test")
+        (O/"key.pem").chmod(0o600)
+        shape(False)
+        mode_smoke(os.environ["DUAL_TCP_MODE_SMOKE"])
+    finally:
+        for name in ("route-key.hex","users.json","key.pem","cert.pem"):
+            (O/name).unlink(missing_ok=True)
+        for n in reversed(N):subprocess.run(["ip","netns","del",n],check=False)

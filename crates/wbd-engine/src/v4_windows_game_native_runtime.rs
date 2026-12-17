@@ -19,12 +19,11 @@ use wbd_platform::windows_native_io::{
     self as io,NpcapRx,NpcapTx,NpcapFns,WintunRx,WintunTx,
     WintunFns,WakeEvent,ReadResult,WaitResult,NativeIoError,
 };
-use wbd_platform::ipv4_tcp::{
-    build_bytes,build_presentation_ack_sack,Ipv4Tuple,Presentation,PacketPersona,SackRange32,
-};
-use wbd_platform::rx_ipv4_tcp::{parse_data_packet_fast,TrustedRx};
+use wbd_platform::ipv4_tcp::{PacketPersona,SackRange32};
 #[cfg(test)]
-use wbd_platform::rx_ipv4_tcp::parse_data_packet;
+use wbd_platform::ipv4_tcp::{build_bytes,Ipv4Tuple,Presentation};
+#[cfg(test)]
+use wbd_platform::rx_ipv4_tcp::{parse_data_packet,TrustedRx};
 use super::native_runtime::{RxCommand as GameRxCommand,RxStep as GameRxStep,RxOwner as GameRxOwner,WbdWinNativeAttachV1,WbdWinNativeStatsV1,rust_tcp::{NormalTcp,TcpRx,ReturnTx,ReturnRx,return_channel}};
 const FRAME_CAP:usize=2304;
 #[cfg(feature="winxdp_native_trial")]
@@ -106,7 +105,7 @@ pub struct WbdWinGameNativeAttachV5 {
 #[derive(Clone,Copy)]
 struct LaneConfig{
     owner:u64,tx_seq:u32,rx_seq:u32,
-    local_port:u16,peer_port:u16,
+    flow:GoFlow,
     rx_capture:usize,tx_capture:usize,npcap:CaptureFns,
 }
 struct GameCounters{
@@ -188,7 +187,7 @@ struct GameLaneHandoff{
 impl GameColdCandidate {
     fn new(raw_rx:usize,lanes:&[LaneConfig])->Self{
         Self{transport:super::cold_port::NativeColdPort::new(raw_rx,
-                std::array::from_fn(|i|lanes.get(i).map_or(0,|l|l.local_port))),
+                std::array::from_fn(|i|lanes.get(i).map_or(0,|l|l.flow.client_port)),lanes[0].flow),
             proof:Mutex::new(None),staged:AtomicBool::new(false),probe_needed:AtomicBool::new(false),
             promotion:AtomicU32::new(0),grace_ms:AtomicU32::new(0),switched:Mutex::new(None),
             last_promoted:AtomicU64::new(0),last_retired:AtomicU64::new(0),early:Mutex::new(VecDeque::new())}
@@ -282,7 +281,7 @@ static GAME_NATIVE:OnceLock<Mutex<BTreeMap<u64,GameSession>>>=OnceLock::new();
 fn sessions()->&'static Mutex<BTreeMap<u64,GameSession>>{
     GAME_NATIVE.get_or_init(||Mutex::new(BTreeMap::new()))
 }
-fn configs(c:&WbdWinGameNativeAttachV3)->Result<Vec<LaneConfig>,i32>{
+fn configs(c:&WbdWinGameNativeAttachV3)->Result<(Arc<Mutex<game::WinGameGroup>>,Vec<LaneConfig>),i32>{
     if c.version!=3||c.size as usize!=std::mem::size_of::<WbdWinGameNativeAttachV3>()||
         !matches!(c.lanes,2|4)||c.group==0||c.fec>1||
         c.disable_outer_repair>1||
@@ -290,28 +289,33 @@ fn configs(c:&WbdWinGameNativeAttachV3)->Result<Vec<LaneConfig>,i32>{
         c.first.size as usize!=std::mem::size_of::<WbdWinNativeAttachV1>()||
         c.first.wintun_session==0||c.first.wintun_read_event==0||
         c.first.luid==0||c.first.ifindex==0{return Err(INVALID)}
+    let extra=&c.extra[..c.lanes as usize-1];
+    let owners=std::iter::once(c.first.owner).chain(extra.iter().map(|x|x.owner)).collect::<Vec<_>>();
+    let (group,flows)=game::native_game_group(c.group,c.first.epoch,c.first.luid,
+        c.first.ifindex,c.first.path_mtu,&owners)?;
+    if flows.len()!=owners.len(){return Err(INVALID)}
+    let first=&c.first;
+    if !carrier::matches_attach(&flows[0],first.local_ip,first.peer_ip,
+        first.local_port,first.peer_port){return Err(INVALID)}
     let mut a=Vec::with_capacity(c.lanes as usize);
     a.push(LaneConfig{
-        owner:c.first.owner,tx_seq:c.first.initial_tx_seq,
-        rx_seq:c.first.initial_rx_seq,
-        local_port:c.first.local_port,peer_port:c.first.peer_port,
-        rx_capture:c.first.rx_capture,tx_capture:c.first.tx_capture,
-        npcap:c.first.npcap,
+        owner:first.owner,tx_seq:first.initial_tx_seq,rx_seq:first.initial_rx_seq,
+        flow:flows[0],rx_capture:first.rx_capture,tx_capture:first.tx_capture,npcap:first.npcap,
     });
-    for x in c.extra.iter().take(c.lanes as usize-1){
-        a.push(LaneConfig{owner:x.owner,tx_seq:x.initial_tx_seq,
-            rx_seq:x.initial_rx_seq,local_port:x.local_port,
-            peer_port:x.peer_port,rx_capture:x.rx_capture,
-            tx_capture:x.tx_capture,npcap:x.npcap})
+    for (x,&flow) in extra.iter().zip(&flows[1..]){
+        if !carrier::matches_attach(&flow,first.local_ip,first.peer_ip,x.local_port,x.peer_port){
+            return Err(INVALID)
+        }
+        a.push(LaneConfig{owner:x.owner,tx_seq:x.initial_tx_seq,rx_seq:x.initial_rx_seq,
+            flow,rx_capture:x.rx_capture,tx_capture:x.tx_capture,npcap:x.npcap})
     }
-    if a.iter().any(|x|x.owner==0||x.rx_capture==0||x.tx_capture==0||
-        x.local_port==0||x.peer_port==0){return Err(INVALID)}
+    if a.iter().any(|x|x.owner==0||x.rx_capture==0||x.tx_capture==0){return Err(INVALID)}
     if a.iter().enumerate().any(|(i,x)|
-        a.iter().skip(i+1).any(|y|x.owner==y.owner||x.local_port==y.local_port)
+        a.iter().skip(i+1).any(|y|x.owner==y.owner||x.flow.client_port==y.flow.client_port)
     ){return Err(INVALID)}
     #[cfg(feature="winxdp_native_trial")]
     if a.iter().any(|l|l.npcap!=[0;6]||l.rx_capture!=a[0].rx_capture||l.tx_capture!=a[0].tx_capture){return Err(INVALID)}
-    Ok(a)
+    Ok((group,a))
 }
 #[inline]
 fn send_lane(npf:&mut GameTx,_lane:usize,frames:&[&[u8]])->wbd_platform::TxBatchOutcome{
@@ -332,40 +336,14 @@ fn retire_tx_carrier(active:&mut [bool],lane:usize){
 fn wire_frame<'a>(cfg:&WbdWinNativeAttachV1,l:&LaneConfig,
     seq:u32,ack:u32,wire:&[u8],id:u16,out:&'a mut [u8],
 )->Result<&'a [u8],i32>{
-    let packet=build_bytes(Ipv4Tuple{
-        src_ip:&cfg.local_ip,dst_ip:&cfg.peer_ip,
-        src_port:l.local_port,dst_port:l.peer_port,
-    },Presentation{ack32:ack,advertised_window:65535,
-        ip_id:id,persona:PacketPersona::Windows11},
-        u64::from(seq),wire,None,cfg.path_mtu as usize,&mut out[14..])
-        .map_err(|e|{
+    cfg.tx(&l.flow).frame(seq,ack,id,carrier::Payload::Record(wire),out)
+        .map_err(|rc|{
             static FIRST_WIRE_ERROR:AtomicBool=AtomicBool::new(false);
             if !FIRST_WIRE_ERROR.swap(true,Ordering::AcqRel){
-                eprintln!("M0_PLAN027_GAME_DUE_FAULT stage=wire_frame_build_bytes detail={e:?} wire_len={} path_mtu={} seq={} local_port={} rc={INVALID}",wire.len(),cfg.path_mtu,seq,l.local_port);
+                eprintln!("M0_PLAN027_GAME_DUE_FAULT stage=wire_frame_build_bytes wire_len={} path_mtu={} seq={} local_port={} rc={rc}",wire.len(),cfg.path_mtu,seq,l.flow.client_port);
             }
-            INVALID
-        })?;
-    let n=14+packet.len();
-    out[..6].copy_from_slice(&cfg.next_hop_mac);
-    out[6..12].copy_from_slice(&cfg.source_mac);
-    out[12..14].copy_from_slice(&0x0800u16.to_be_bytes());
-    Ok(&out[..n])
-}
-// Presentation ACK has NO ciphertext, PN, M2 receipt, or data record.
-// The normal wire_frame -> build_bytes path rejects zero-length records
-// deliberately. Never relax that validation to send this TCP-only ACK.
-fn presentation_ack_frame<'a>(
-    tuple:Ipv4Tuple<'_>,source_mac:[u8;6],next_hop_mac:[u8;6],
-    seq:u32,ack:u32,ip_id:u16,mtu:usize,sacks:&[SackRange32],
-    out:&'a mut [u8;FRAME_CAP],
-)->Result<&'a [u8],i32>{
-    let tcp=build_presentation_ack_sack(tuple,seq,ack,ip_id,
-        PacketPersona::Windows11,mtu,sacks,&mut out[14..]).map_err(|_|INVALID)?;
-    let n=14+tcp.len();
-    out[..6].copy_from_slice(&next_hop_mac);
-    out[6..12].copy_from_slice(&source_mac);
-    out[12..14].copy_from_slice(&0x0800u16.to_be_bytes());
-    Ok(&out[..n])
+            rc
+        })
 }
 fn game_send_failure(c:&GameCounters,stage:&str,rc:i32,
     r:&game::WbdWindowsGameRecordV4,cfg:&WbdWinNativeAttachV1,
@@ -566,12 +544,8 @@ fn send_ack(cfg:&WbdWinNativeAttachV1,lanes:&[LaneConfig],
         }
         let sacks=&slot[..count];
         let mut scratch=[0u8;FRAME_CAP];
-        let frame=presentation_ack_frame(Ipv4Tuple{
-            src_ip:&cfg.local_ip,dst_ip:&cfg.peer_ip,
-            src_port:l.local_port,dst_port:l.peer_port,
-        },cfg.source_mac,cfg.next_hop_mac,
-            c.tx_seq[i].load(Ordering::Acquire),ack,*ip_id,
-            cfg.path_mtu as usize,sacks,&mut scratch)?;
+        let frame=cfg.tx(&l.flow).frame(c.tx_seq[i].load(Ordering::Acquire),ack,*ip_id,
+            carrier::Payload::Ack(sacks),&mut scratch)?;
         *ip_id=ip_id.wrapping_add(1);
         let status=send_lane(npf,i,&[frame]);
         if status.accepted_prefix==1{
@@ -1060,18 +1034,8 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
 // when its opposite Go TLS client is Windows. This persona also governs
 // post-handoff Rust raw packets, not just earlier FakeTCP Go handshake.
 // A strict frozen peer expectation: never learn persona from wire bytes.
-fn trusted_windows_game_rx<'a>(
-    peer_ip:&'a [u8;4],local_ip:&'a [u8;4],
-    peer_port:u16,local_port:u16,mtu:usize,
-)->TrustedRx<'a>{
-    TrustedRx{
-        tuple:Ipv4Tuple{
-            src_ip:peer_ip,dst_ip:local_ip,
-            src_port:peer_port,dst_port:local_port,
-        },
-        persona:PacketPersona::Windows11,
-        mtu,authenticated_options:None,
-    }
+fn trusted_windows_game_rx(flow:&GoFlow,mtu:usize)->carrier::Rx<'_>{
+    carrier::Rx::new(flow,mtu,PacketPersona::Windows11)
 }
 // A verified Game-FEC decoder candidate is NOT a Wintun delivery. Keep
 // its exact bounded batch while the shared Wintun is temporarily full;
@@ -1280,21 +1244,17 @@ fn abort_deferred_fec(group:&Arc<Mutex<game::WinGameGroup>>,
     OK
 }
 // Shared original parser, M3, ACK and settlement for both carriers.
-fn receive_game_carrier_frame(cfg:&WbdWinGameNativeAttachV3,lanes:&[LaneConfig],i:usize,ipv4:&[u8],
+fn receive_game_carrier_frame(cfg:&WbdWinGameNativeAttachV3,lanes:&[LaneConfig],i:usize,ip:&[u8],
     group:&Arc<Mutex<game::WinGameGroup>>,outer:&Arc<Mutex<outer::GameOuter>>,
     tun:&mut WintunTx,c:&GameCounters,ledgers:&mut [AckLedger],deferred:&mut [Option<DeferredFec>],
     early:&Arc<Mutex<VecDeque<(usize,u32,Vec<u8>)>>>,tx_wake:&WakeEvent,
     tunnel_dns:Option<&Arc<Mutex<TunnelDnsMap>>>,now_ms:u64,tcp_rx:&mut TcpRx,
 )->Result<bool,i32>{
                 let l=&lanes[i];
-                let trusted=trusted_windows_game_rx(
-                    &cfg.first.peer_ip,&cfg.first.local_ip,
-                    l.peer_port,l.local_port,cfg.first.path_mtu as usize,
-                );
+                let trusted=trusted_windows_game_rx(&l.flow,cfg.first.path_mtu as usize);
                 // Pure checksum/tuple-checked ACK is only an appearance
                 // hint. It never creates FEC recovery, Health or delivered.
-                if let Ok(hint)=wbd_platform::rx_ipv4_tcp::parse_ack_packet(
-                    ipv4,trusted,true){
+                if let Some(hint)=trusted.ack(ip,true){
                     let mut sack=[wbd_recovery::outer_ack::SackRange32{
                         start:0,end:0
                     };4];
@@ -1311,7 +1271,7 @@ fn receive_game_carrier_frame(cfg:&WbdWinGameNativeAttachV3,lanes:&[LaneConfig],
                     if changed{let _=tx_wake.wake();}
                     return Ok(false)
                 }
-                let Ok(p)=parse_data_packet_fast(ipv4,trusted)else{return Ok(false)};
+                let Ok(p)=trusted.data(ip)else{return Ok(false)};
                 // Shared rings must keep siblings moving during rare Wintun backpressure.
                 // Reuse the existing bounded early FIFO only for the blocked lane.
                 if deferred[i].is_some(){
@@ -1355,12 +1315,11 @@ fn deliver_opened_game(cfg:&WbdWinGameNativeAttachV3,group:&Arc<Mutex<game::WinG
     }
 }
 #[cfg(feature="winxdp_native_trial")]
-fn receive_retiring_game(cfg:&WbdWinGameNativeAttachV3,h:&mut GameLaneHandoff,ipv4:&[u8],
+fn receive_retiring_game(cfg:&WbdWinGameNativeAttachV3,h:&mut GameLaneHandoff,ip:&[u8],
     group:&Arc<Mutex<game::WinGameGroup>>,tun:&mut WintunTx,c:&GameCounters,
     deferred:&mut [Option<DeferredFec>],dns:Option<&Arc<Mutex<TunnelDnsMap>>>,now_ms:u64,tcp_rx:&mut TcpRx)->Result<(),i32>{
-    let trusted=trusted_windows_game_rx(&cfg.first.peer_ip,&cfg.first.local_ip,
-        h.old.peer_port,h.old.local_port,cfg.first.path_mtu as usize);
-    let Ok(data)=parse_data_packet_fast(ipv4,trusted)else{return Ok(())};
+    let trusted=trusted_windows_game_rx(&h.old.flow,cfg.first.path_mtu as usize);
+    let Ok(data)=trusted.data(ip)else{return Ok(())};
     let mut wire=[0u8;FRAME_CAP];let n=data.ciphertext.len();
     wire[..n].copy_from_slice(data.ciphertext);
     if let Ok(Some((id,payload)))=h.retired.opener.open(&mut wire[..n]){
@@ -1409,7 +1368,8 @@ fn make_game_rx_owner(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
     #[cfg(feature="winxdp_native_trial")]
     let mut next_slot:Option<usize>=None;
     #[cfg(feature="winxdp_native_trial")]
-    let mut contiguous=true;
+    let mut contiguous=lanes.iter().enumerate().all(|(i,l)|
+        l.flow.client_port==lanes[0].flow.client_port.wrapping_add(i as u16));
     #[cfg(feature="winxdp_native_trial")]
     let mut armed=0usize;
     #[cfg(not(feature="winxdp_native_trial"))]
@@ -1492,27 +1452,27 @@ fn make_game_rx_owner(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
                 let slot=h.slot;
                 lanes[slot]=h.next;
                 c.lane_activity.reset_at(slot,split_clock.elapsed().as_millis() as u64);
-                contiguous=lanes.iter().enumerate().all(|(i,l)|l.local_port==lanes[0].local_port.wrapping_add(i as u16));
+                contiguous=lanes.iter().enumerate().all(|(i,l)|l.flow.client_port==lanes[0].flow.client_port.wrapping_add(i as u16));
                 next_slot=Some(slot);
                 // The old ledger is no longer a TX authority. The candidate
                 // replay state and its verified ACK ledger move intact.
                 std::mem::swap(&mut ledgers[slot],&mut h.ack);
                 next_frames=match candidate.rx.lock(){Ok(mut q)=>std::mem::take(&mut *q),Err(_)=>return Err(BAD_STAGE)};
-                if let Err(e)=candidate.transport.detach(h.next.local_port){return Err(e)}
+                if let Err(e)=candidate.transport.detach(h.next.flow.client_port){return Err(e)}
                 candidate.staged.store(false,Ordering::Release);
                 parked=None;
                 candidate.last_promoted.store(h.next.owner,Ordering::Release);
                 candidate.promotion.store(4,Ordering::Release);
                 eprintln!("WBD_WINDOWS_GAME_SLOT_PROMOTED lane={} old_owner={} new_owner={} old_port={} new_port={} same_game_adapter=1 same_wintun=1",
-                    slot+1,h.old.owner,h.next.owner,h.old.local_port,h.next.local_port);
+                    slot+1,h.old.owner,h.next.owner,h.old.flow.client_port,h.next.flow.client_port);
                 retiring=Some(h);
             }
             if let Some(slot)=next_slot{
                 for _ in 0..32{
                     if deferred[slot].is_some(){break}
                     let Some(frame)=next_frames.pop_front()else{break};
-                    if let Some(ipv4)=io::ethernet_ipv4(&frame){
-                        match receive_game_carrier_frame(&cfg,&lanes,slot,ipv4,&group,&outer,&mut tun,&c,
+                    if let Some(ip)=carrier::ethernet(&lanes[slot].flow,&frame){
+                        match receive_game_carrier_frame(&cfg,&lanes,slot,ip,&group,&outer,&mut tun,&c,
                             &mut ledgers,&mut deferred,&early,&tx_wake,tunnel_dns.as_ref(),
                             split_clock.elapsed().as_millis() as u64,&mut tcp_rx){
                             Ok(_)=>{},Err(e)=>return Err(e),
@@ -1526,15 +1486,15 @@ fn make_game_rx_owner(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
                 for _ in 0..32{
                     if deferred[slot].is_some(){break}
                     let Some(frame)=old_frames.pop_front()else{break};
-                    if let Some(ipv4)=io::ethernet_ipv4(&frame){
-                        if let Err(e)=receive_retiring_game(&cfg,h,ipv4,&group,&mut tun,&c,&mut deferred,
+                    if let Some(ip)=carrier::ethernet(&h.old.flow,&frame){
+                        if let Err(e)=receive_retiring_game(&cfg,h,ip,&group,&mut tun,&c,&mut deferred,
                             tunnel_dns.as_ref(),split_clock.elapsed().as_millis() as u64,&mut tcp_rx){return Err(e)}
                     }
                 }
                 if Instant::now()>=h.deadline{
-                    if unsafe{wbd_platform::windows_xdp_rx::cold_change_port(candidate.raw_rx,h.old.local_port,false)}.is_err(){return Err(BAD_STAGE)}
+                    if unsafe{wbd_platform::windows_xdp_rx::cold_change_port(candidate.raw_rx,h.old.flow.client_port,false)}.is_err(){return Err(BAD_STAGE)}
                     eprintln!("WBD_WINDOWS_GAME_SLOT_OLD_RX_RETIRED lane={} owner={} old_port={} native_rx_joined=1",
-                        slot+1,h.retired.handle,h.old.local_port);
+                        slot+1,h.retired.handle,h.old.flow.client_port);
                     candidate.last_retired.store(h.retired.handle,Ordering::Release);
                     retiring=None;old_frames.clear();
                     if next_slot.is_none(){candidate.promotion.store(0,Ordering::Release);}
@@ -1555,10 +1515,9 @@ fn make_game_rx_owner(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
                             let n=bytes.len();wire[..n].copy_from_slice(&bytes);(seq,n)
                         }else{
                             let Some(frame)=candidate.rx.lock().ok().and_then(|mut q|q.pop_front())else{break};
-                            let Some(ipv4)=io::ethernet_ipv4(&frame)else{continue};
-                            let trusted=trusted_windows_game_rx(&cfg.first.peer_ip,&cfg.first.local_ip,
-                                p.lane.peer_port,p.lane.local_port,cfg.first.path_mtu as usize);
-                            let Ok(data)=parse_data_packet_fast(ipv4,trusted)else{continue};
+                            let Some(ip)=carrier::ethernet(&p.lane.flow,&frame)else{continue};
+                            let trusted=trusted_windows_game_rx(&p.lane.flow,cfg.first.path_mtu as usize);
+                            let Ok(data)=trusted.data(ip)else{continue};
                             let n=data.ciphertext.len();wire[..n].copy_from_slice(data.ciphertext);(data.seq32,n)
                         };
                         let opened=match p.prepared.crypto.open_peer(&mut wire[..n]){
@@ -1659,8 +1618,8 @@ fn make_game_rx_owner(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
                         let _=retire_game_rx_lane(&mut active,i);break
                     },
                 };
-                let Some(ipv4)=io::ethernet_ipv4(&frame[..n])else{continue};
-                match receive_game_carrier_frame(&cfg,&lanes,i,ipv4,&group,&outer,&mut tun,&c,
+                let Some(ip)=carrier::ethernet(&lanes[i].flow,&frame[..n])else{continue};
+                match receive_game_carrier_frame(&cfg,&lanes,i,ip,&group,&outer,&mut tun,&c,
                     &mut ledgers,&mut deferred,&early,&tx_wake,tunnel_dns.as_ref(),
                     split_clock.elapsed().as_millis() as u64,&mut tcp_rx){
                     Ok(v)=>verified|=v,Err(e)=>return Err(e),
@@ -1678,27 +1637,24 @@ fn make_game_rx_owner(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
                     full=batch.len()==GAME_XDP_RX_QUANTUM;
                     for j in 0..batch.len(){
                         if c.stop.load(Ordering::Acquire){return Ok(GameRxStep::Stop)}
-                        let Some(ipv4)=io::ethernet_ipv4(batch.frame(j))else{continue};
+                        let Some(ip)=carrier::ethernet(&lanes[0].flow,batch.frame(j))else{continue};
                         // Contiguous original Game destination ports index the
                         // lane directly; original parser still verifies its tuple.
-                        if ipv4.len()<20||ipv4[9]!=6{continue}
-                        let off=usize::from(ipv4[0]&15)*4;
-                        let Some(p)=ipv4.get(off+2..off+4)else{continue};
-                        let port=u16::from_be_bytes([p[0],p[1]]);
+                        let Some(port)=carrier::destination_port(ip)else{continue};
                         let idx=if contiguous{
-                            let i=port.wrapping_sub(lanes[0].local_port) as usize;
+                            let i=port.wrapping_sub(lanes[0].flow.client_port) as usize;
                             (i<lanes.len()).then_some(i)
-                        }else{lanes.iter().position(|l|l.local_port==port)};
+                        }else{lanes.iter().position(|l|l.flow.client_port==port)};
                         let Some(i)=idx else{
-                            if let Some(h)=retiring.as_mut().filter(|h|h.old.local_port==port){
+                            if let Some(h)=retiring.as_mut().filter(|h|h.old.flow.client_port==port){
                                 if deferred[h.slot].is_some(){if old_frames.len()<EARLY_CAP{old_frames.push_back(batch.frame(j).to_vec());}}
-                                else if let Err(e)=receive_retiring_game(&cfg,h,ipv4,&group,&mut tun,&c,&mut deferred,
+                                else if let Err(e)=receive_retiring_game(&cfg,h,ip,&group,&mut tun,&c,&mut deferred,
                                     tunnel_dns.as_ref(),split_clock.elapsed().as_millis() as u64,&mut tcp_rx){return Err(e)}
                             }else if let Some(candidate)=cold_candidate.as_ref(){candidate.offer_rx(port,batch.frame(j));}
                             continue
                         };
                         if parked==Some(i){if old_frames.len()<EARLY_CAP{old_frames.push_back(batch.frame(j).to_vec());}continue}
-                        match receive_game_carrier_frame(&cfg,&lanes,i,ipv4,&group,&outer,&mut tun,&c,
+                        match receive_game_carrier_frame(&cfg,&lanes,i,ip,&group,&outer,&mut tun,&c,
                     &mut ledgers,&mut deferred,&early,&tx_wake,tunnel_dns.as_ref(),
                     split_clock.elapsed().as_millis() as u64,&mut tcp_rx){
                     Ok(v)=>verified|=v,Err(e)=>return Err(e),
@@ -1767,17 +1723,14 @@ pub unsafe extern "C" fn wbd_m0_win_game_native_v5_start(
 }
 fn start_game_native(cfg:WbdWinGameNativeAttachV3,
     mut split:Option<NativeSplitWorker>,padding_mode:StartupMode)->i32{
-    let lanes=match configs(&cfg){Ok(v)=>v,Err(e)=>return e};
-    let group=match game::native_game_group(cfg.group,cfg.first.epoch,
-        cfg.first.luid,cfg.first.ifindex,lanes.len(),&lanes.iter().map(|x|x.owner).collect::<Vec<_>>()){
-        Ok(v)=>v,Err(e)=>return e,
-    };
+    let (group,lanes)=match configs(&cfg){Ok(v)=>v,Err(e)=>return e};
+    if split.as_ref().is_some_and(|s|!s.valid_for_outer(lanes[0].flow.is_ipv6())){return INVALID}
     {
         let mut g=match group.lock(){Ok(v)=>v,Err(_)=>return BAD_STAGE};
         if game::native_game_has_fec(&g)!=(cfg.fec==1){return INVALID}
         if let Err(rc)=game::native_game_configure_copy_schedule(&mut g){return rc}
-        game::native_game_set_padding(&mut g,padding_mode,
-            cfg.first.epoch,cfg.first.path_mtu as usize);
+        if let Err(rc)=game::native_game_set_padding(&mut g,padding_mode,
+            cfg.first.epoch,cfg.group,cfg.first.path_mtu as usize,&lanes[0].flow){return rc}
         eprintln!("WBD_PLAN029_GAME_PADDING_COLD_EFFECTIVE mode={} lanes={} fec={} original_authenticated_game_owner=1",
             game::native_game_padding_mode(&g),lanes.len(),cfg.fec);
     }
@@ -1982,8 +1935,10 @@ pub extern "C" fn wbd_m0_win_game_candidate_stage(h:u64,lane:u32,old:u64,new:u64
         candidate.port.load(Ordering::Acquire)!=u32::from(local_port){return BAD_STAGE}
     let Ok(mut p)=candidate.proof.lock()else{return BAD_STAGE};
     if p.is_some(){return BAD_STAGE}
+    let flow=prepared.flow;
+    if flow.client_port!=local_port||flow.server_port!=peer_port{return INVALID}
     *p=Some(NativeCandidateProof{prepared,lane:LaneConfig{owner:new,tx_seq,rx_seq,
-        local_port,peer_port,rx_capture:candidate.raw_rx,tx_capture:0,npcap:[0;6]},
+        flow,rx_capture:candidate.raw_rx,tx_capture:0,npcap:[0;6]},
         ack:AckLedger::new(rx_seq),probe_sent:false});
     candidate.staged.store(true,Ordering::Release);
     candidate.probe_needed.store(true,Ordering::Release);
@@ -2241,10 +2196,15 @@ mod tests{
         assert_eq!(game_wait_timeout_ms(140_000_000,Some(140_000_000)),1);
         assert_eq!(game_wait_timeout_ms(140_000_000,Some(140_000_001)),1);
     }
+    fn game_flow(client:[u8;4],server:[u8;4])->GoFlow{
+        GoFlow{client_ip:client,server_ip:server,client_ip6:[0;16],server_ip6:[0;16],
+            client_port:41031,server_port:443}
+    }
     #[test]
     fn game_native_npf_rx_accepts_original_linux_server_windows11_persona_only(){
         let server=[172,24,106,93];let client=[172,24,96,1];
-        let trusted=trusted_windows_game_rx(&server,&client,443,41031,1400);
+        let flow=game_flow(client,server);
+        let carrier::Rx::V4(trusted)=trusted_windows_game_rx(&flow,1400)else{panic!("expected IPv4")};
         assert_eq!(trusted.persona,PacketPersona::Windows11);
         let tuple=Ipv4Tuple{src_ip:&server,dst_ip:&client,
             src_port:443,dst_port:41031};
@@ -2287,8 +2247,9 @@ mod tests{
         let src_mac=[0,0x15,0x5d,0xbd,0xd7,0x55];
         let dst_mac=[0,0x15,0x5d,0xc5,0x4c,0x29];
         let mut bytes=[0u8;FRAME_CAP];
-        let packet=presentation_ack_frame(tuple,src_mac,dst_mac,
-            0x11223344,0x55667788,9,1500,&[],&mut bytes).unwrap();
+        let flow=game_flow(src,dst);
+        let tx=carrier::Tx{flow:&flow,source_mac:src_mac,next_hop_mac:dst_mac,mtu:1500};
+        let packet=tx.frame(0x11223344,0x55667788,9,carrier::Payload::Ack(&[]),&mut bytes).unwrap();
         assert_eq!(packet.len(),54); // 14 Ethernet + 20 IPv4 + 20 TCP
         assert_eq!(&packet[0..6],&dst_mac);
         assert_eq!(&packet[6..12],&src_mac);
@@ -2311,9 +2272,9 @@ mod tests{
     fn game_presentation_ack_fails_closed_for_too_small_native_mtu(){
         let src=[172,18,80,1];let dst=[172,18,95,17];
         let mut bytes=[0xa5;FRAME_CAP];
-        let result=presentation_ack_frame(Ipv4Tuple{
-            src_ip:&src,dst_ip:&dst,src_port:41031,dst_port:443,
-        },[1;6],[2;6],1,1,1,39,&[],&mut bytes);
+        let flow=game_flow(src,dst);
+        let tx=carrier::Tx{flow:&flow,source_mac:[1;6],next_hop_mac:[2;6],mtu:39};
+        let result=tx.frame(1,1,1,carrier::Payload::Ack(&[]),&mut bytes);
         assert_eq!(result,Err(INVALID));
         assert!(bytes.iter().all(|&x|x==0xa5));
     }

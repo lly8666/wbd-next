@@ -521,7 +521,7 @@ func (l *V4LinuxGameAuthenticatedLane) DetachedPeer()(faketcp.DetachedPeer,error
     state,ok:=l.assoc.TransitionState()
     if !ok||state!=faketcp.TransitionDetached{return faketcp.DetachedPeer{},ErrAdmissionUnsupported}
     flow:=l.assoc.Flow()
-    return faketcp.DetachedPeer{IP:flow.ClientIP,Port:flow.ClientPort},nil
+    return flow.ClientEndpoint(),nil
 }
 func (l *V4LinuxGameAuthenticatedLane) Association()*faketcp.ServerAssociation{
     if l==nil{return nil}

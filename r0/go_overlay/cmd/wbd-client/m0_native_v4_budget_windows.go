@@ -8,10 +8,11 @@ import (
  "runtime"
  "syscall"
  "unsafe"
+ "github.com/lly8666/wobuzhidao/internal/faketcp"
 )
 
 // Exactly matches Rust #[repr(C)] 36-byte v1 input, followed by one
-// receive-inner field. Only complete outer IPv4 IP MTU is operator-settable.
+// receive-inner field. Only complete outer IP MTU is operator-settable.
 type m0RustColdBudgetInput struct {
  Version,Size,OuterIPMTU,PhysicalIPMTU,PeerRawMSS,RecordCap,IPHeader,TCPHeader,Mode uint32
 }
@@ -129,6 +130,31 @@ func m0WindowsV4StartupInnerMTU(library string,outer,recordCap uint32,
 }
 func m0WindowsOuterStartupInnerMTU(library string,outer,recordCap uint32,
  mode m0WindowsV4Mode,gameFEC,ipv6 bool)(int,error){
+ _,ipHeader,_,_:=m0WindowsOuterBudgetLayout(ipv6)
+ return m0WindowsOuterInnerMTU(library,outer,recordCap,outer-ipHeader-20,mode,gameFEC,ipv6)
+}
+
+// Narrow a physical generation after original TLS. A single Wintun must
+// fit every authenticated Game lane, including the smallest peer MSS.
+func m0WindowsAuthenticatedIPv6InnerMTU(o m0NativeV4Options,cold m0RustColdBudgetOutput,
+ recordCap uint16,assocs ...*faketcp.ClientAssociation)(uint32,error){
+ peer:=uint32(1440)
+ for _,a:=range assocs{
+  profile:=a.PeerTCPProfile()
+  if !profile.AdvertisedMSS||profile.MSS<1220||profile.MSS>1440{
+   return 0,fmt.Errorf("IPv6 peer MSS invalid: %d",profile.MSS)
+  }
+  peer=min(peer,uint32(profile.MSS))
+ }
+ gameFEC:=(o.Mode==m0WinModeGame2||o.Mode==m0WinModeGame4)&&o.FEC2Mode=="fixed"
+ inner,err:=m0WindowsOuterInnerMTU(filepath.Join(windowsExecutableDir(),"wbd_engine.dll"),
+  cold.EffectiveOuterIPMTU,min(uint32(recordCap),cold.AdvertisedSynMSS),peer,o.Mode,gameFEC,true)
+ if err!=nil{return 0,err}
+ return min(o.TunnelMTU,uint32(inner)),nil
+}
+
+func m0WindowsOuterInnerMTU(library string,outer,recordCap,peerMSS uint32,
+ mode m0WindowsV4Mode,gameFEC,ipv6 bool)(int,error){
  minOuter,ipHeader,symbol,_:=m0WindowsOuterBudgetLayout(ipv6)
  if outer<minOuter||outer>1500||recordCap<51||recordCap>outer-ipHeader-20||
   !filepath.IsAbs(library)||filepath.Ext(library)!=".dll"{
@@ -143,7 +169,7 @@ func m0WindowsOuterStartupInnerMTU(library string,outer,recordCap uint32,
  if err!=nil{return 0,err}
  in:=m0RustColdBudgetInput{
   Version:1,Size:uint32(unsafe.Sizeof(m0RustColdBudgetInput{})),
-  OuterIPMTU:outer,PhysicalIPMTU:0,PeerRawMSS:outer-ipHeader-20,
+  OuterIPMTU:outer,PhysicalIPMTU:0,PeerRawMSS:peerMSS,
   RecordCap:recordCap,IPHeader:ipHeader,TCPHeader:20,Mode:kind,
  }
  var out m0RustColdBudgetOutput

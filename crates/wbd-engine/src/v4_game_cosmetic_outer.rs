@@ -13,7 +13,6 @@ use wbd_types::{MonoNs,LaneKey,RecordPn,SeqOffset,BufferKey};
 use wbd_types::buffer_contract::{BufferOrigin,FrozenMetadata,FrozenRecordHandle};
 
 const MAX_WIRE:usize=1536;
-const OUTER_HEADER_BYTES:u64=40; // Linux raw original IPv4+TCP, no options
 const SHADOWS_PER_LANE:usize=6144;
 const RETAIN_FLOOR_NS:u64=1_200_000_000; // same Normal Linux RTT step floor
 const REORDER_GUARD_NS:u64=20_000_000;
@@ -55,6 +54,7 @@ struct Lane{
 }
 pub(crate) struct CosmeticOuter{
     lanes:Vec<Lane>,
+    outer_header_bytes:u64,
     // All physical lanes share one real first-send F denominator and one
     // Normal local epoch/pacing budget; never multiply sparse credit by N.
     budget:RepairBudget,
@@ -84,7 +84,7 @@ fn new_lane(key:LaneKey,seq:u64,epoch:[u8;16])->Result<Lane,OuterAckError>{
         held:None,retry_after_ns:None,sent:0})
 }
 impl CosmeticOuter{
-    pub fn with_normal_feedback(keys:&[LaneKey],seqs:&[u64],epoch:[u8;16])
+    pub fn with_normal_feedback(keys:&[LaneKey],seqs:&[u64],epoch:[u8;16],outer_header_bytes:u64)
         ->Result<Self,OuterAckError>{
         if keys.is_empty()||keys.len()!=seqs.len()||keys.len()>4||
             keys.iter().any(|k|k.tunnel!=keys[0].tunnel){
@@ -102,7 +102,7 @@ impl CosmeticOuter{
             io_timeout_ns:100_000_000,
         },MonoNs(0)).map_err(|_|OuterAckError::InvalidConfig)?;
         budget.enable_opportunistic_v3();
-        Ok(Self{lanes,budget,first_record_wire_bytes:0,
+        Ok(Self{lanes,budget,outer_header_bytes,first_record_wire_bytes:0,
             copied_record_wire_bytes:0})
     }
     pub(crate) fn rekey_one_lane(
@@ -133,7 +133,7 @@ impl CosmeticOuter{
             l.ack.advance_untracked(seq,wire.len() as u32)?;
             false
         };
-        let bytes=wire.len() as u64+OUTER_HEADER_BYTES;
+        let bytes=wire.len() as u64+self.outer_header_bytes;
         self.first_record_wire_bytes=self.first_record_wire_bytes.saturating_add(bytes);
         // Matching Normal's definite-firstsend budget, not Game's lifetime
         // ratio counter. No attempt to send DATA is made in this path.
@@ -196,7 +196,7 @@ impl CosmeticOuter{
                         &candidate,RepairSendResult::NotSent,now);
                     continue
                 }
-                let wire_bytes=n as u64+OUTER_HEADER_BYTES;
+                let wire_bytes=n as u64+self.outer_header_bytes;
                 match self.budget.reserve(&candidate,wire_bytes,now){
                     Ok(reservation)=>{
                         let meta=frozen.metadata();
@@ -240,7 +240,7 @@ impl CosmeticOuter{
             l.sent=l.sent.saturating_add(1);
             self.copied_record_wire_bytes=self.copied_record_wire_bytes
                 .saturating_add(candidate.frozen().bytes().len() as u64+
-                    OUTER_HEADER_BYTES);
+                    self.outer_header_bytes);
         }
         true
     }
@@ -260,7 +260,7 @@ mod tests{
     #[test]
     fn lossless_real_cumulative_ack_does_not_emit_cosmetic_copy(){
         let k=keys(2);
-        let mut c=CosmeticOuter::with_normal_feedback(&k,&[100,100],[7;16]).unwrap();
+        let mut c=CosmeticOuter::with_normal_feedback(&k,&[100,100],[7;16],40).unwrap();
         for i in 0..64u64{
             c.on_firstsend(0,i+1,100+100*i,&[9;100],(i+1)*1_000_000).unwrap();
         }
@@ -272,7 +272,7 @@ mod tests{
     #[test]
     fn normal_v3_gap_can_repair_more_than_one_candidate_per_lane(){
         let k=keys(2);
-        let mut c=CosmeticOuter::with_normal_feedback(&k,&[100,100],[7;16]).unwrap();
+        let mut c=CosmeticOuter::with_normal_feedback(&k,&[100,100],[7;16],40).unwrap();
         let mut heads=Vec::new();
         for i in 1..=96u64{
             let seq=100+(i-1)*100;
@@ -302,7 +302,7 @@ mod tests{
     #[test]
     fn one_original_pn_is_never_repaired_twice(){
         let k=keys(2);
-        let mut c=CosmeticOuter::with_normal_feedback(&k,&[100,100],[7;16]).unwrap();
+        let mut c=CosmeticOuter::with_normal_feedback(&k,&[100,100],[7;16],40).unwrap();
         let mut target=None;
         for i in 1..=64u64{
             let seq=100+(i-1)*100;

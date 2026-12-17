@@ -1,0 +1,217 @@
+//go:build linux && cgo && wbd_v4_embedded_go
+
+package v4productcli
+
+import (
+	"context"
+	"net"
+	"net/netip"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/lly8666/wobuzhidao/internal/faketcp"
+	"github.com/lly8666/wobuzhidao/internal/realityfront"
+	"golang.org/x/net/dns/dnsmessage"
+)
+
+func TestNativeOuterIPv6OriginalCLIAndExactScope(t *testing.T) {
+	cli := func(extra ...string) (config, error) {
+		base := []string{"--raw-interface", "underlay0", "--local-port", "41031", "--peer-port", "443",
+			"--server-name", "tls.example.test", "--route-key-hex", strings.Repeat("ab", 32),
+			"--username", "test", "--password", "test-only", "--tun-ipv4", "10.66.0.2/24",
+			"--tunnel-id", "0123456789abcdef0123456789abcdef"}
+		return parse("client", append(base, extra...))
+	}
+	for _, mode := range []string{"normal", "fec-fixed", "fec-auto", "game2", "game4"} {
+		cfg, e := cli("--mode", mode, "--local-ip", "fd42:b0d:81::2", "--peer-ip", "fd42:b0d:82::2")
+		if e != nil || !configOuterIPv6(cfg) || cfg.outerMTU != 1460 || cfg.serverName != "tls.example.test" || cfg.tunCIDR != "10.66.0.2/24" {
+			t.Fatalf("%s: outer/inner family changed: %v", mode, e)
+		}
+		for i := 0; i < max(1, int(cfg.gameLanes)); i++ {
+			f := cfg.originalClientFlow(cfg.localPort + uint16(i))
+			if f.Validate() != nil || f.LocalIP6 != cfg.localIP.As16() || f.PeerIP6 != cfg.peerIP.As16() || f.LocalPort != 41031+uint16(i) || f.PeerEndpoint().Addr() != cfg.peerIP {
+				t.Fatalf("%s incomplete client tuple: %+v", mode, f)
+			}
+			server := config{role: "server", localIP: cfg.peerIP, localPort: cfg.peerPort}
+			seg := faketcp.Segment{SrcIP6: f.LocalIP6, DstIP6: f.PeerIP6, SrcPort: f.LocalPort, DstPort: f.PeerPort, MSSSet: true, MSS: 1400}
+			flow := faketcp.ServerFlowFromSegment(seg)
+			if !server.ownsServerEndpoint(flow) || flow.ClientEndpoint().Addr() != cfg.localIP || !validOriginalPeerMSS(seg) {
+				t.Fatalf("%s native scope lost", mode)
+			}
+			flow.ServerIP6[5] ^= 1
+			if server.ownsServerEndpoint(flow) {
+				t.Fatal("partial IPv6 listener match")
+			}
+			seg.MSS = 1441
+			if validOriginalPeerMSS(seg) {
+				t.Fatal("IPv4 MSS ceiling reused on IPv6")
+			}
+		}
+	}
+	c, e := cli("--peer-ip", "v6.example.test", "--dns.direct", "fd42:b0d:81::1")
+	if e != nil || c.peerIP.IsValid() || c.peerName != "v6.example.test" || c.serverName != "tls.example.test" || !nativeOuterIPv6(c.directDNS) {
+		t.Fatalf("transport name vs SNI: %v", e)
+	}
+	for _, bad := range [][]string{
+		{"--local-ip", "192.0.2.1", "--peer-ip", "2001:db8::2"},
+		{"--peer-ip", "::ffff:192.0.2.10"}, {"--peer-ip", "::"},
+		{"--peer-ip", "[2001:db8::1]"}, {"--peer-ip", "fe80::1%eth0"},
+		{"--peer-ip", "v6.example.test"}, {"--peer-ip", "v6.example.test", "--dns.direct", "resolver.test"},
+		{"--peer-ip", "2001:db8::1", "--outer-mtu", "1279"},
+	} {
+		if _, err := cli(bad...); err == nil {
+			t.Fatalf("accepted invalid endpoint %v", bad)
+		}
+	}
+}
+
+func TestNativeOuterIPv6ServerSelectionAndManagedStatus(t *testing.T) {
+	address := func(s string) net.Addr { return &net.IPNet{IP: net.ParseIP(s), Mask: net.CIDRMask(64, 128)} }
+	ip := netip.MustParseAddr("2001:db8:1::1")
+	addrs := []net.Addr{address("fe80::1"), address(ip.String()), addrForNATTest("192.0.2.33", 24)}
+	if got, e := chooseUnderlayAddress(addrs, netip.IPv6Unspecified()); e != nil || got != ip {
+		t.Fatalf("unique v6: %v %v", got, e)
+	}
+	addrs = append(addrs, address("2001:db8:2::1"))
+	if _, e := chooseUnderlayAddress(addrs, netip.IPv6Unspecified()); e == nil {
+		t.Fatal("ambiguous v6 accepted")
+	}
+	if got, e := chooseUnderlayAddress(addrs, ip); e != nil || got != ip {
+		t.Fatalf("exact v6: %v %v", got, e)
+	}
+	if _, e := chooseUnderlayAddress(addrs, netip.MustParseAddr("2001:db8:3::1")); e == nil {
+		t.Fatal("foreign v6 accepted")
+	}
+
+	cfg := defaultManagedConfig()
+	cfg.Listen = net.JoinHostPort(ip.String(), "443")
+	cfg.RawInterface = "eth0"
+	cfg.OuterMTU = 1500
+	cfg.Users = []managedUser{{"test", "test-only"}}
+	cfg.RouteKeyFile = t.TempDir() + "/key"
+	if err := initServerRouteKeyFile(cfg.RouteKeyFile); err != nil {
+		t.Fatal(err)
+	}
+	args, clean, err := managedArgs(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer clean()
+	server, err := parse("server", args)
+	if err != nil || server.localIP != ip || server.localPort != 443 || server.outerMTU != 1500 || !server.mixedModes || server.tunCIDR != "10.66.0.1/24" {
+		t.Fatalf("managed exact IPv6: %v", err)
+	}
+	if managedRSTTool(ip) != "ip6tables" || managedRSTTool(netip.MustParseAddr("192.0.2.1")) != "iptables" {
+		t.Fatal("wrong reset rule address family")
+	}
+	row := managedClientFor(realityfront.V4LinuxGameCohortID{Lanes: 1}, ip, "10.66.0.128/32", time.Time{})
+	row.FEC = "off"
+	row.ClientRecordLimit = 1400
+	row.ServerRecordLimit = 1400
+	row.applyNegotiatedBudget()
+	if row.RemoteIP != ip.String() || row.NegotiatedInnerCap == nil || *row.NegotiatedInnerCap != 1369 {
+		t.Fatalf("management address or automatic MTU lost: %+v", row)
+	}
+}
+
+func TestNativeOuterIPv6KernelRouteAndMTU(t *testing.T) {
+	peer := netip.MustParseAddr("2001:db8:2::1")
+	get := func(name string) (*net.Interface, error) {
+		return &net.Interface{Name: name, Index: 14, MTU: 1500}, nil
+	}
+	json := []byte("[{\"dst\":\"2001:db8:2::1\",\"gateway\":\"fe80::1\",\"dev\":\"eth0\",\"prefsrc\":\"2001:db8:1::2\",\"metrics\":[{\"mtu\":1280}]}]")
+	p, e := parseOriginalRouteJSON(json, peer, "wbd0", get)
+	if e != nil || !p.valid() || p.mtu != 1280 || p.src.String() != "2001:db8:1::2" || p.gateway.String() != "fe80::1" {
+		t.Fatalf("native IPv6 route: %+v %v", p, e)
+	}
+	for _, bad := range []string{
+		strings.Replace(string(json), "1280", "1279", 1),
+		strings.Replace(string(json), "2001:db8:1::2", "192.0.2.1", 1),
+		strings.Replace(string(json), "eth0", "wbd0", 1),
+	} {
+		if _, e := parseOriginalRouteJSON([]byte(bad), peer, "wbd0", get); e == nil {
+			t.Fatalf("accepted bad route %s", bad)
+		}
+	}
+}
+
+func TestOriginalPhysicalNameSelectionAThenAAAA(t *testing.T) {
+	v4 := netip.MustParseAddr("192.0.2.8")
+	v6 := netip.MustParseAddr("2001:db8:8::1")
+	route := func(peer netip.Addr, tun string) (originalLinuxUnderlay, error) {
+		src := netip.MustParseAddr("2001:db8:3::1")
+		if peer.Is4() {
+			src = netip.MustParseAddr("192.0.2.2")
+		}
+		return originalLinuxUnderlay{ifindex: 3, iface: "eth0", peer: peer, src: src, mtu: 1500}, nil
+	}
+	for _, tc := range []struct {
+		pin     netip.Addr
+		want    netip.Addr
+		hasA    bool
+		queries string
+	}{
+		{netip.Addr{}, v4, true, "4"}, {netip.Addr{}, v6, false, "46"}, {v6, v6, true, "6"},
+	} {
+		var queries string
+		lookup := func(_ context.Context, _ config, q dnsmessage.Type) ([]netip.Addr, error) {
+			if q == dnsmessage.TypeA {
+				queries += "4"
+				if tc.hasA {
+					return []netip.Addr{v4}, nil
+				}
+				return nil, nil
+			}
+			queries += "6"
+			return []netip.Addr{v6}, nil
+		}
+		cfg := config{localIP: tc.pin, peerName: "server.example.test"}
+		path, e := originalClientPath(context.Background(), cfg, lookup, route)
+		if e != nil || path.peer != tc.want || queries != tc.queries {
+			t.Fatalf("selected %v %q err=%v", path.peer, queries, e)
+		}
+	}
+	onlyNumeric, e := originalClientPath(context.Background(), config{peerIP: v6}, nil, route)
+	if e != nil || onlyNumeric.peer != v6 {
+		t.Fatalf("numeric peer: %v", e)
+	}
+}
+
+func TestOriginalPeerDNSQuestionAndCNAMEChain(t *testing.T) {
+	host := dnsmessage.MustNewName("v6.example.test.")
+	alias := dnsmessage.MustNewName("edge.example.test.")
+	other := dnsmessage.MustNewName("other.example.test.")
+	ip := netip.MustParseAddr("fd42:b0d:82::2")
+	q := dnsmessage.Question{Name: host, Class: dnsmessage.ClassINET, Type: dnsmessage.TypeAAAA}
+	answer := func(n dnsmessage.Name, addr netip.Addr) dnsmessage.Resource {
+		return dnsmessage.Resource{Header: dnsmessage.ResourceHeader{Name: n, Class: dnsmessage.ClassINET}, Body: &dnsmessage.AAAAResource{AAAA: addr.As16()}}
+	}
+	msg := dnsmessage.Message{Header: dnsmessage.Header{ID: 53, Response: true}, Questions: []dnsmessage.Question{q}, Answers: []dnsmessage.Resource{
+		answer(other, netip.MustParseAddr("2001:db8::99")),
+		answer(alias, ip), answer(alias, netip.MustParseAddr("::ffff:192.0.2.3")),
+		{Header: dnsmessage.ResourceHeader{Name: host, Class: dnsmessage.ClassINET}, Body: &dnsmessage.CNAMEResource{CNAME: alias}},
+	}}
+	pack := func() []byte {
+		wire, e := msg.Pack()
+		if e != nil {
+			t.Fatal(e)
+		}
+		return wire
+	}
+	ips, tc, e := originalPeerAnswers(pack(), 53, q)
+	if e != nil || tc || len(ips) != 1 || ips[0] != ip {
+		t.Fatalf("wrong AAAA selection %v %v %v", ips, tc, e)
+	}
+	msg.Truncated = true
+	if _, tc, e = originalPeerAnswers(pack(), 53, q); e != nil || !tc {
+		t.Fatal("matching TC lost")
+	}
+	if _, tc, e = originalPeerAnswers(pack(), 55, q); e == nil || tc {
+		t.Fatal("foreign ID triggered TCP")
+	}
+	msg.Questions[0].Name = other
+	if _, tc, e = originalPeerAnswers(pack(), 53, q); e == nil || tc {
+		t.Fatal("foreign question triggered TCP")
+	}
+}

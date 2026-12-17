@@ -28,11 +28,8 @@ use wbd_platform::windows_xdp_tx::XdpTx as NativeTx;
 use wbd_platform::windows_native_io::NpcapRx as NativeRx;
 #[cfg(feature="winxdp_native_trial")]
 use wbd_platform::windows_xdp_rx::XdpRx as NativeRx;
-use wbd_platform::ipv4_tcp::{
-     build_bytes, finish_bytes_in_place, BASE_OVERHEAD, build_presentation_ack, build_presentation_ack_sack,
-     SackRange32 as WireSack, Ipv4Tuple, PacketPersona, Presentation,
- };
- use wbd_platform::rx_ipv4_tcp::{parse_data_packet_fast,parse_ack_packet,extend_seq32,TrustedRx};
+use wbd_platform::ipv4_tcp::{SackRange32 as WireSack,PacketPersona};
+ use wbd_platform::rx_ipv4_tcp::extend_seq32;
  #[cfg(feature="winxdp_native_trial")]
  #[path="v4_windows_normal_rotation.rs"]
  mod rotation;
@@ -93,7 +90,6 @@ const DIRECT_RETURN_QUANTUM:usize=RX_WAKE_BATCH;
  }
  const MAX_IPV4:usize=2048;
  const MAX_LINK:usize=2304;
- const FRAME_RECORD_OFFSET:usize=14+BASE_OVERHEAD;
  const MAX_NPF:usize=65535+64;
  const IDLE_WAIT:u32=u32::MAX;
  // Rust HealthClock only: never coalesce authenticated dead with BAD_STAGE=3.
@@ -174,6 +170,24 @@ const DIRECT_RETURN_QUANTUM:usize=RX_WAKE_BATCH;
      #[cfg(feature="winxdp_native_trial")]
      pub npcap:[usize;6],
      pub wintun:WintunFns,
+ }
+ // The stable 192-byte Go ABI carries devices, not a second copy of
+ // IPv6 addresses. Pin the protected tuple to both native halves at attach.
+ #[derive(Clone,Copy)]
+ struct NormalConfig{
+     attach:WbdWinNativeAttachV1,
+     flow:GoFlow,
+ }
+ impl std::ops::Deref for NormalConfig{
+     type Target=WbdWinNativeAttachV1;
+     fn deref(&self)->&Self::Target{&self.attach}
+ }
+ impl WbdWinNativeAttachV1{
+     #[inline]
+     pub(super) fn tx<'a>(&self,flow:&'a GoFlow)->carrier::Tx<'a>{
+         carrier::Tx{flow,mtu:self.path_mtu as usize,
+             source_mac:self.source_mac,next_hop_mac:self.next_hop_mac}
+     }
  }
  #[cfg(feature="winxdp_native_trial")]
  impl WbdWinNativeAttachV1{
@@ -459,21 +473,10 @@ const DIRECT_RETURN_QUANTUM:usize=RX_WAKE_BATCH;
          let _=index.on_definitely_sent_untracked(full_seq,used as u32,now);
      }
  }
- fn packet_frame<'a>(cfg:&WbdWinNativeAttachV1,seq:u32,ack:u32,
+ fn packet_frame<'a>(cfg:&NormalConfig,seq:u32,ack:u32,
      wire:&[u8],ip_id:u16,frame:&'a mut [u8])
      ->Result<&'a [u8],i32>{
-     let bytes=build_bytes(Ipv4Tuple{
-             src_ip:&cfg.local_ip,dst_ip:&cfg.peer_ip,
-             src_port:cfg.local_port,dst_port:cfg.peer_port,
-         },Presentation{ack32:ack,advertised_window:65535,
-             ip_id,persona:PacketPersona::Windows11},
-         u64::from(seq),wire,None,cfg.path_mtu as usize,&mut frame[14..])
-         .map_err(|_|INVALID)?;
-     let total=14+bytes.len();
-     frame[..6].copy_from_slice(&cfg.next_hop_mac);
-     frame[6..12].copy_from_slice(&cfg.source_mac);
-     frame[12..14].copy_from_slice(&0x0800u16.to_be_bytes());
-     Ok(&frame[..total])
+     cfg.tx(&cfg.flow).frame(seq,ack,ip_id,carrier::Payload::Record(wire),frame)
  }
  // A direct-only Wintun batch still consumed real ingress slots. Keep
  // Tunnel staging separate from Direct scheduling and other L3 ingress.
@@ -507,7 +510,7 @@ type SourceFrames=[[u8;MAX_LINK];BATCH];
 #[cfg(feature="winxdp_tx_trial")]
 type SourceFrames=();
 fn stage_sources(
-     cfg:&WbdWinNativeAttachV1,
+     cfg:&NormalConfig,
      lane:&Arc<Mutex<Entry>>,tun:&mut WintunRx,npf:&mut NativeTx,
      counters:&Counters,ip_id:&mut u16,fixed:bool,
      split:&mut Option<NativeSplitWorker>,now_ms:u64,
@@ -517,6 +520,7 @@ fn stage_sources(
      // One bounded Wintun drain, ONE Entry lock to seal ALL ready sources,
      // ONE NPF ready-only queue and ONE lock to settle real driver receipts.
      // No Vec, Go call, thread pool or shared registry lookup per packet.
+     let record_offset=carrier::record_offset(&cfg.flow);
      let mut source_len=[0usize;BATCH];
      let mut source_sample=[None;BATCH];
      let mut generated:[Option<Vec<u8>>;BATCH]=std::array::from_fn(|_|None);
@@ -713,7 +717,7 @@ fn stage_sources(
              {
                  let loan=v3_drain_mixed_loan(&mut e,m2_clock(),&meta[..total],
                      |i|kinds[i]==2,|i,wire|{
-                         batch.frame(i)[FRAME_RECORD_OFFSET..FRAME_RECORD_OFFSET+wire.len()]
+                         batch.frame(i)[record_offset..record_offset+wire.len()]
                              .copy_from_slice(wire);
                      })?;
                  if pipeline{
@@ -747,7 +751,7 @@ fn stage_sources(
              // Preserve pending original ciphertext for repair when enabled.
              let loan=v3_drain_source_loan(&mut e,now,&meta[..count],keep_pending,|i,wire|{
                  if !cipher_outside_lock{
-                     batch.frame(i)[FRAME_RECORD_OFFSET..FRAME_RECORD_OFFSET+wire.len()]
+                     batch.frame(i)[record_offset..record_offset+wire.len()]
                          .copy_from_slice(wire);
                  }
              })?;
@@ -763,7 +767,7 @@ fn stage_sources(
          // this exact immutable batch while the single TX owner copies.
          for (i,row) in loan.as_slice().iter().enumerate(){
              let wire=row.record.bytes();
-             batch.frame(i)[FRAME_RECORD_OFFSET..FRAME_RECORD_OFFSET+wire.len()]
+             batch.frame(i)[record_offset..record_offset+wire.len()]
                  .copy_from_slice(wire);
          }
          counters.cipher_outside_lock.fetch_add(count as u64,Ordering::Relaxed);
@@ -773,17 +777,8 @@ fn stage_sources(
      for i in 0..total {
          let (_,seq,used)=meta[i];
          let frame=batch.frame(i);
-         let bytes=finish_bytes_in_place(Ipv4Tuple{
-             src_ip:&cfg.local_ip,dst_ip:&cfg.peer_ip,
-             src_port:cfg.local_port,dst_port:cfg.peer_port,
-         },Presentation{ack32:ack,advertised_window:65535,
-             ip_id:*ip_id,persona:PacketPersona::Windows11},
-             u64::from(seq),used,cfg.path_mtu as usize,&mut frame[14..MAX_LINK])
-             .map_err(|_|INVALID)?;
-         lens[i]=14+bytes.len();
-         frame[..6].copy_from_slice(&cfg.next_hop_mac);
-         frame[6..12].copy_from_slice(&cfg.source_mac);
-         frame[12..14].copy_from_slice(&0x0800u16.to_be_bytes());
+         lens[i]=cfg.tx(&cfg.flow).frame(seq,ack,*ip_id,
+             carrier::Payload::InPlace(used),&mut frame[..MAX_LINK])?.len();
          *ip_id=ip_id.wrapping_add(1);
      }
      let (_,last_seq,last_used)=meta[total-1];
@@ -889,7 +884,7 @@ fn stage_sources(
  // Go FEC encoder or busy-timer, and a sparse source is sent before parity.
  #[cfg(feature="fec2_product_record")]
  fn send_fixed_parity(
-     cfg:&WbdWinNativeAttachV1,lane:&Arc<Mutex<Entry>>,
+     cfg:&NormalConfig,lane:&Arc<Mutex<Entry>>,
      npf:&mut NativeTx,counters:&Counters,ip_id:&mut u16,
  )->Result<bool,i32>{
      // The original FixedStream consumes a whole <=4-row quantum when
@@ -978,7 +973,7 @@ fn stage_sources(
      Ok(true)
  }
  fn send_control(
-     cfg:&WbdWinNativeAttachV1,lane:&Arc<Mutex<Entry>>,
+     cfg:&NormalConfig,lane:&Arc<Mutex<Entry>>,
      npf:&mut NativeTx,counters:&Counters,ip_id:&mut u16,
  )->Result<bool,i32>{
      #[cfg(feature="winxdp_tx_trial")]
@@ -1033,7 +1028,7 @@ fn stage_sources(
      }
      Ok(false)
  }
- fn send_presentation_ack(cfg:&WbdWinNativeAttachV1,
+ fn send_presentation_ack(cfg:&NormalConfig,
      npf:&mut NativeTx,counters:&Counters,ip_id:&mut u16,
      sack_negotiated:bool,
  )->Result<(),i32>{
@@ -1041,34 +1036,18 @@ fn stage_sources(
      // The old path filled a separate 2304B scratch and copied 40B back.
      let mut frame=[0u8;MAX_LINK];
      let ack=counters.ack.load(Ordering::Acquire);
-     let tuple=Ipv4Tuple{
-         src_ip:&cfg.local_ip,dst_ip:&cfg.peer_ip,
-         src_port:cfg.local_port,dst_port:cfg.peer_port,
-     };
      let rev=counters.sack_rev.load(Ordering::Acquire);
      let (blocks,count)=if sack_negotiated{
          *counters.sack_frame.lock().map_err(|_|BAD_STAGE)?
      }else{([WireSack{start:0,end:0};4],0)};
-     let n=if count>0{
-         build_presentation_ack_sack(tuple,
-             counters.tx_seq.load(Ordering::Acquire),ack,*ip_id,
-             PacketPersona::Windows11,cfg.path_mtu as usize,
-             &blocks[..count],&mut frame[14..])
-     }else{
-         build_presentation_ack(tuple,
-             counters.tx_seq.load(Ordering::Acquire),ack,*ip_id,
-             PacketPersona::Windows11,cfg.path_mtu as usize,
-             &mut frame[14..])
-     }.map_err(|_|INVALID)?.len();
-     frame[..6].copy_from_slice(&cfg.next_hop_mac);
-     frame[6..12].copy_from_slice(&cfg.source_mac);
-     frame[12..14].copy_from_slice(&0x0800u16.to_be_bytes());
+     let raw=cfg.tx(&cfg.flow).frame(counters.tx_seq.load(Ordering::Acquire),
+         ack,*ip_id,carrier::Payload::Ack(&blocks[..count]),&mut frame)?;
      *ip_id=ip_id.wrapping_add(1);
-     let outcome=npf.send_batch(&[&frame[..14+n]]);
+     let outcome=npf.send_batch(&[raw]);
      if kernel_result(outcome,1,0)?!=1{return Err(BAD_STAGE)}
      counters.ack_sent.store(ack,Ordering::Release);
      counters.sack_sent_rev.store(rev,Ordering::Release);
-     counters.pure_ack_outer_bytes.fetch_add((14+n) as u64,Ordering::Relaxed);
+     counters.pure_ack_outer_bytes.fetch_add(raw.len() as u64,Ordering::Relaxed);
      if native_tx_failed(npf){return Err(BAD_STAGE)}
      Ok(())
  }
@@ -1146,7 +1125,7 @@ fn stage_sources(
      remaining.div_ceil(1_000_000).min(u64::from(u32::MAX-1)) as u32
  }
  #[cfg(feature="fec2_product_record")]
- fn native_auto_tick(cfg:&WbdWinNativeAttachV1,
+ fn native_auto_tick(cfg:&NormalConfig,
      lane:&Arc<Mutex<Entry>>,counters:&Counters
  )->Result<(),i32>{
      let now=m2_clock();
@@ -1202,7 +1181,7 @@ fn stage_sources(
              counters.startup_pad_npf_bytes.load(Ordering::Relaxed));
      }
  }
- fn tx_loop(mut cfg:WbdWinNativeAttachV1,mut lane:Arc<Mutex<Entry>>,
+ fn tx_loop(mut cfg:NormalConfig,mut lane:Arc<Mutex<Entry>>,
      mut tun:WintunRx,mut npf:NativeTx,stop:Arc<WakeEvent>,
      notify:Arc<WakeEvent>,mut counters:Arc<Counters>,fixed:bool,auto:bool,
      mut sack_negotiated:bool,mut split:Option<NativeSplitWorker>,
@@ -1735,7 +1714,7 @@ fn stage_sources(
                  Err(code)=>return Err(code),
              }
  }
- fn open_and_deliver(cfg:&WbdWinNativeAttachV1,lane:&Arc<Mutex<Entry>>,
+ fn open_and_deliver(cfg:&NormalConfig,lane:&Arc<Mutex<Entry>>,
      tun:&mut WintunTx,counters:&Counters,
      ack:&mut PresentationAck,seq:u32,wire:&[u8],
      plain:&mut [u8;MAX_IPV4],fixed:bool,
@@ -1793,7 +1772,7 @@ fn stage_sources(
  pub(super) enum RxCommand{Drive,Arm,Signaled(usize),Stop}
  pub(super) enum RxStep{Stop,Progress{worked:bool,wait_ms:u32,full:bool},Armed(usize),Signaled}
  pub(super) type RxOwner=Box<dyn FnMut(RxCommand,&mut [usize])->Result<RxStep,i32>+Send>;
- fn make_rx_owner(mut cfg:WbdWinNativeAttachV1,mut lane:Arc<Mutex<Entry>>,
+ fn make_rx_owner(mut cfg:NormalConfig,mut lane:Arc<Mutex<Entry>>,
      mut tun:WintunTx,mut npf:NativeRx,
      tx_notify:Arc<WakeEvent>,early_notify:Arc<WakeEvent>,
      early:Arc<Mutex<VecDeque<(u32,Vec<u8>)>>>,
@@ -1930,13 +1909,7 @@ fn stage_sources(
              deferred_direct_tcp.is_some(),direct_processed);
          #[cfg(feature="winxdp_native_trial")]
          let wait_ms=wait_ms.min(rotation.as_ref().map_or(u32::MAX,|r|r.rx_wait_ms()));
-     let trusted=TrustedRx{
-         tuple:Ipv4Tuple{src_ip:&cfg.peer_ip,dst_ip:&cfg.local_ip,
-             src_port:cfg.peer_port,dst_port:cfg.local_port},
-         persona:PacketPersona::Legacy,mtu:cfg.path_mtu as usize,
-         authenticated_options:None,
-     };
-
+         let trusted=carrier::Rx::new(&cfg.flow,cfg.path_mtu as usize,PacketPersona::Legacy);
          #[cfg(feature="winxdp_native_trial")]
          let batch=match npf.try_ready().map_err(|_|BAD_STAGE)?{
              Some(b)=>b,None=>return Ok(RxStep::Progress{worked:ready_work,wait_ms,full:false}),
@@ -1975,7 +1948,7 @@ fn stage_sources(
              };
              #[cfg(feature="winxdp_native_trial")]
              let frame_bytes=batch.frame(_i);
-             let Some(packet)=io::ethernet_ipv4(frame_bytes)else{continue};
+             let Some(packet)=carrier::ethernet(&cfg.flow,frame_bytes)else{continue};
              #[cfg(feature="winxdp_native_trial")]
              if let Some(r)=rotation.as_ref(){
                  match rotation_rx.other(r,cfg.local_port,packet,frame_bytes,&mut tun,&mut plain,&tx_notify,tunnel_dns.as_ref(),&mut tcp_rx){
@@ -1984,8 +1957,7 @@ fn stage_sources(
              }
              // Optional SACK only after actual original Go protected
              // FakeTCP SYN/SYN-ACK; packet checksum is NOT crypto proof.
-             if packet.len()>=40 && packet[0]==0x45 && packet[33]==0x10 {
-               if let Ok(outer)=parse_ack_packet(packet,trusted,sack_negotiated){
+             if let Some(outer)=trusted.ack(packet,sack_negotiated){
                  let mut blocks=[WireSack{start:0,end:0};4];
                  blocks[..outer.sacks().len()].copy_from_slice(outer.sacks());
                  if !outer.sacks().is_empty()||
@@ -1993,9 +1965,8 @@ fn stage_sources(
                      last_outer_ack=Some((outer.ack32,blocks,outer.sacks().len()));
                  }
                  continue
-               }
              }
-              let Ok(sealed)=parse_data_packet_fast(packet,trusted)else{
+              let Ok(sealed)=trusted.data(packet)else{
                  counters.rejected.fetch_add(1,Ordering::Relaxed);continue
              };
              let verified=match open_and_deliver(&cfg,&lane,&mut tun,
@@ -2193,7 +2164,7 @@ fn stage_sources(
          ||config.rx_capture==0||config.tx_capture==0||config.wintun_session==0
          ||config.wintun_read_event==0{return INVALID}
      let lane=match lookup(config.owner){Ok(v)=>v,Err(code)=>return code};
-     {
+     let flow={
          let mut e=match lane.lock(){Ok(v)=>v,Err(_)=>return BAD_STAGE};
          if !v3_ready(&e,config.epoch,config.luid,config.ifindex)
              ||e.path_mtu as u32!=config.path_mtu ||e.m2.is_none()
@@ -2204,8 +2175,17 @@ fn stage_sources(
          }
          #[cfg(not(feature="fec2_product_record"))]
          if fixed{return BAD_STAGE}
+         if !carrier::matches_attach(&e.flow,config.local_ip,config.peer_ip,
+             config.local_port,config.peer_port)||
+             split.as_ref().is_some_and(|s|!s.valid_for_outer(e.flow.is_ipv6())){return INVALID}
+         // The retired standalone TX-only experiment resolves a NIC from
+         // an IPv4 pair. IPv6 requires the original cold native socket.
+         #[cfg(all(feature="winxdp_tx_trial",not(feature="winxdp_native_trial")))]
+         if e.flow.is_ipv6(){return INVALID}
          if let Err(code)=configure_native_auto(&mut e,auto_policy){return code}
-     }
+         e.flow
+     };
+     let config=NormalConfig{attach:config,flow};
      let (wtx,wrx)=match unsafe{io::split_borrowed_wintun(
          config.wintun_session,config.wintun_read_event,config.wintun)}{
          Ok((rx,tx))=>(rx,tx),Err(_)=>return INVALID

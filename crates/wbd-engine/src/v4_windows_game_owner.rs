@@ -227,21 +227,27 @@ pub extern "C" fn wbd_m0_win_owner_v4_game_fec_enable(
 // at attached worker startup, never on a packet.
 #[cfg(feature="fec2_product_record")]
 pub(super) fn native_game_group(
-    h:u64,epoch:[u8;16],luid:u64,ifindex:u32,lanes:usize,owners:&[u64],
-)->Result<Arc<Mutex<WinGameGroup>>,i32>{
+    h:u64,epoch:[u8;16],luid:u64,ifindex:u32,outer_mtu:u32,owners:&[u64],
+)->Result<(Arc<Mutex<WinGameGroup>>,Vec<GoFlow>),i32>{
     let r=registry().lock().map_err(|_|BAD_STAGE)?;
     let g=r.game_groups.get(&h).cloned().ok_or(UNKNOWN)?;
+    let mut flows=Vec::with_capacity(owners.len());
     {
         let group=g.lock().map_err(|_|BAD_STAGE)?;
-        if group.role_server||group.epoch!=epoch||
-            group.handles.len()!=lanes||group.handles!=owners{return Err(INVALID)}
+        if group.role_server||group.epoch!=epoch||group.handles!=owners{return Err(INVALID)}
         for lane in &group.lanes{
             let e=lane.lock().map_err(|_|BAD_STAGE)?;
             if !v3_ready(&e,epoch,luid,ifindex)||
                 !e.feature7||e.game_group!=Some(h){return Err(BAD_STAGE)}
+            if (e.path_mtu_is_outer && u32::from(e.path_mtu)!=outer_mtu)||
+                (e.flow.is_ipv6() && e.game_budget.is_none())||
+                flows.first().is_some_and(|first|!carrier::same_path(first,&e.flow)){
+                return Err(INVALID)
+            }
+            flows.push(e.flow);
         }
     }
-    Ok(g)
+    Ok((g,flows))
 }
 // Candidate entry is prepared on the cold path, then moved to the existing
 // native workers. The group mutex is taken only at original record/command
@@ -250,6 +256,7 @@ pub(super) fn native_game_group(
 pub(super) struct PreparedWinGameLane{
     group:u64,index:usize,old_handle:u64,new_handle:u64,
     next:Arc<Mutex<Entry>>,identity:crate::cold_v4::ColdIdentity,
+    pub(super) flow:GoFlow,
     pub(super) crypto:crate::v4_game_lane::WindowsGameLaneCandidate,
 }
 #[cfg(all(feature="winxdp_native_trial",feature="fec2_product_record"))]
@@ -308,7 +315,8 @@ pub(super) fn prepare_native_lane_candidate(
         e.authenticated_epoch!=game.epoch||
         old.phase!=PH_ACTIVE||old.game_group!=Some(h)||
         old.path_mtu==0||old.path_mtu!=e.path_mtu||
-        old.path_mtu_is_outer!=e.path_mtu_is_outer||
+        old.path_mtu_is_outer!=e.path_mtu_is_outer||old.game_budget!=e.game_budget||
+        !carrier::same_path(&old.flow,&e.flow)||
         e.peer_mss<old.peer_mss||e.record_wire_limit!=old.record_wire_limit||
         !old.device.zip(e.device).is_some_and(|(a,b)|
             !a.quiesced&&!b.quiesced&&a.luid==b.luid&&a.ifindex==b.ifindex)||
@@ -322,8 +330,9 @@ pub(super) fn prepare_native_lane_candidate(
     let cold=e.game_cold.take().ok_or(BAD_STAGE)?;
     let crypto=game.adapter.prepare_windows_lane_candidate(cold,false).map_err(|_|INVALID)?;
     if crypto.slot()!=lane as usize-1{return Err(INVALID)}
+    let flow=e.flow;
     drop(e);drop(old);
-    Ok(PreparedWinGameLane{group:h,index,old_handle,new_handle,next,identity:after,crypto})
+    Ok(PreparedWinGameLane{group:h,index,old_handle,new_handle,next,identity:after,flow,crypto})
 }
 #[cfg(all(feature="winxdp_native_trial",feature="fec2_product_record"))]
 pub(super) struct RetiredWinGameLane{
@@ -425,8 +434,11 @@ pub(super) fn native_game_configure_copy_schedule(group:&mut WinGameGroup)->Resu
 #[cfg(all(feature="fec2_product_record",target_os="windows"))]
 pub(super) fn native_game_set_padding(group:&mut WinGameGroup,
     mode:crate::v4_client_startup_padding::StartupMode,
-    epoch:[u8;16],path_mtu:usize){
-    group.adapter.set_native_startup_padding(mode,epoch,path_mtu);
+    epoch:[u8;16],group_id:u64,outer_mtu:usize,flow:&GoFlow)->Result<(),i32>{
+    let cap=game_record_wire_cap(group,group_id)?.min(
+        outer_mtu.saturating_sub(carrier::record_offset(flow)-carrier::L2));
+    group.adapter.set_native_startup_padding_wire(mode,epoch,cap);
+    Ok(())
 }
 #[cfg(all(feature="fec2_product_record",target_os="windows"))]
 pub(super) fn native_game_padding_mode(group:&WinGameGroup)->&'static str{
@@ -456,29 +468,29 @@ fn game_record(lane:LaneKey,id:wbd_types::LogicalPacketId,
 // the only source of the public Game packet budget, not an arbitrary 1200B
 // temporary test fixture. Both native output and TCP MSS remain capped.
 pub(super) fn game_effective_payload_mtu(game:&WinGameGroup,h:u64)->Result<usize,i32>{
-    // Real NPF egress wraps a sealed M3 record with IPv4+TCP (40B).
-    // For FEC there is also a 1B typed symbol plus 14B FEC2 prefix
-    // BEFORE the 16B Game envelope and 31B sealed record overhead.
-    // The old "inner_mtu - 14" check omitted the 40B outer wrapper and
-    // typed byte, admitting genuine FEC due wire > installed path MTU.
-    let fec=game.adapter.has_game_fec();
-    let fec_overhead=if fec{15}else{0};
-    let frame_overhead=wbd_platform::ipv4_tcp::BASE_OVERHEAD
-        +wbd_codec::record_frame::FIXED_WIRE_OVERHEAD
-        +wbd_codec::path_budget::GAME_OVERHEAD+fec_overhead;
-    let mut cap=game.adapter.inner_mtu().min(
-        1536-wbd_codec::record_frame::FIXED_WIRE_OVERHEAD
-            -wbd_codec::path_budget::GAME_OVERHEAD);
-    if fec{cap=cap.saturating_sub(fec_overhead);}
+    let fec=if game.adapter.has_game_fec(){FecReservation::V3Fec2Fixed}
+        else{FecReservation::FixedOff};
+    // Same Rust budget used at cold bind; never deduct IP/TCP twice
+    // or forget Game's typed FEC byte when parity is due.
+    FrameBudget::single_business_from_record(game_record_wire_cap(game,h)?,fec,true)
+        .ok().filter(|n|*n>=20).ok_or(INVALID)
+}
+fn game_record_wire_cap(game:&WinGameGroup,h:u64)->Result<usize,i32>{
+    let mut cap=(game.adapter.inner_mtu()+FIXED_WIRE_OVERHEAD+
+        wbd_codec::path_budget::GAME_OVERHEAD).min(1536);
     for lane in &game.lanes{
         let e=lane.lock().map_err(|_|BAD_STAGE)?;
         if e.game_group!=Some(h)||e.phase!=PH_ACTIVE||
-            !e.device.is_some_and(|d|!d.quiesced)||e.path_mtu==0{
+            !e.device.is_some_and(|d|!d.quiesced)||e.path_mtu==0||
+            e.game_budget.is_some_and(|fec|fec!=game.adapter.has_game_fec()){
             return Err(BAD_STAGE)
         }
-        cap=cap.min(usize::from(e.path_mtu).saturating_sub(frame_overhead));
+        // V5 precomputed this immutable bound from the actual physical
+        // path, raw peer MSS, TLS limit and planned Wintun geometry.
+        // Older V4 callers still need the existing path conversion.
+        cap=cap.min(if e.game_budget.is_some(){e.record_wire_limit}
+            else{normal_off_windows_budget(&e)?.record_wire_mtu});
     }
-    if cap<20{return Err(INVALID)}
     Ok(cap)
 }
 fn offer_group(
@@ -1319,6 +1331,68 @@ mod tests{
         for h in &clients{
             assert_eq!(stop(&mut r,*h),OK);
             assert_eq!(release(&mut r,*h),OK);
+        }
+    }
+
+    #[test]
+    fn m0_windows_game_ipv6_minimum_mtu_protected_source_and_due(){
+        for (n,fec) in [(2usize,false),(4,false),(2,true),(4,true)]{
+            let epoch=[2;16];
+            let mut r=Registry{generation:9299,entries:BTreeMap::new(),game_groups:BTreeMap::new()};
+            let mut hs=Vec::new();
+            let inner=if fec{1158u16}else{1173u16};
+            for lane in 1..=n{
+                let command=carrier::ipv6_command(41000+lane as u16,true);
+                let mut prepared=cold(false,lane as u8);
+                prepared[60..62].copy_from_slice(&1220u16.to_be_bytes());
+                prepared[62..64].copy_from_slice(&1220u16.to_be_bytes());
+                let h=allocate(&mut r,&prepared,&command,false).unwrap();
+                assert_eq!(commit(&mut r,h,0,0,500),OK);
+                assert_eq!(bind_wintun(&mut r,h,epoch,93,21),OK);
+                assert_eq!(set_outer_inner_budget_mode(&r,h,epoch,93,21,1280,inner,Some(fec)),
+                    Ok(u32::from(inner)));
+                hs.push(h);
+            }
+            let h=join(&mut r,&hs,false).unwrap();
+            if fec{assert_eq!(enable_fec(&r,h,6),OK)}
+            let group=r.game_groups[&h].clone();
+            let cap=game_effective_payload_mtu(&group.lock().unwrap(),h).unwrap();
+            assert_eq!(cap,usize::from(inner));
+            let mut packet=vec![0u8;cap+1];
+            packet[0]=0x45;packet[8]=64;packet[9]=17;
+            packet[2..4].copy_from_slice(&(inner+1).to_be_bytes());
+            assert!(matches!(offer_records(&r,h,&packet,n),Err(INVALID)));
+            packet[2..4].copy_from_slice(&inner.to_be_bytes());
+            let rows=offer_records(&r,h,&packet[..cap],n).unwrap();
+            let settle=|game:&mut WinGameGroup,rows:&[WbdWindowsGameRecordV4]|{
+                assert!(!rows.is_empty());
+                for row in rows{
+                    let flow=r.entries[&hs[row.lane as usize-1]].lock().unwrap().flow;
+                    let tx=carrier::Tx{flow:&flow,source_mac:[2;6],next_hop_mac:[4;6],mtu:1280};
+                    let mut out=[0u8;1536];
+                    let frame=tx.frame(500,500,0,carrier::Payload::Record(
+                        &row.wire[..row.length as usize]),&mut out).unwrap();
+                    assert!(frame.len()<=1294);
+                    if !fec{assert_eq!(frame.len(),1294)}
+                    assert!(carrier::candidate_frame(&flow,flow.client_port,frame,true));
+                    assert_eq!(game_m4_result_group(game,h,row.lane,row.logical_id,row.pn,true),OK);
+                }
+            };
+            {
+                let mut g=group.lock().unwrap();
+                settle(&mut g,&rows);
+                if fec{
+                    g.started-=std::time::Duration::from_millis(12);
+                    let due=game_fec_poll_group(&mut g,h,16).unwrap();
+                    settle(&mut g,&due);
+                }
+            }
+            for lane in &hs{assert_eq!(quiesce_wintun(&mut r,*lane,epoch,93,21),OK)}
+            assert_eq!(stopped_group(&mut r,h),OK);
+            for lane in hs{
+                assert_eq!(stop(&mut r,lane),OK);
+                assert_eq!(release(&mut r,lane),OK);
+            }
         }
     }
 

@@ -143,10 +143,11 @@ func PrepareOriginalTLSNativeGameProduct(
  ctx context.Context,game *realityfront.V4WindowsAuthenticatedGameGroup,
  tun *windowsclient.TUN,plan windowsclient.NetworkPlan,
  install,epoch [16]byte,packet N4NativeAuthenticatedPeerTraffic,
+ geometry ...uint32,
 )(*OriginalTLSNativeProductSession,error){
  if game==nil{return nil,ErrNativeDeviceNotOwned}
  return prepareOriginalTLSNativeProduct(ctx,game.FirstOriginalOwner(),
-  game,tun,plan,install,epoch,packet)
+  game,tun,plan,install,epoch,packet,geometry...)
 }
 // Game4 CN reuses the original one OS/WAL transaction and binds only
 // one extra generation-scoped synthetic /32 for the physical TCP leg.
@@ -154,13 +155,13 @@ func PrepareOriginalTLSNativeGameProductWithSyntheticTCP(
  ctx context.Context,game *realityfront.V4WindowsAuthenticatedGameGroup,
  tun *windowsclient.TUN,plan windowsclient.NetworkPlan,
  install,epoch [16]byte,packet N4NativeAuthenticatedPeerTraffic,
- synthetic netip.Addr,
+ synthetic netip.Addr,geometry ...uint32,
 )(*OriginalTLSNativeProductSession,error){
  if game==nil||!synthetic.Is4()||synthetic.IsUnspecified(){
   return nil,ErrNativeDeviceNotOwned
  }
  return prepareOriginalTLSNativeProductWithSynthetic(ctx,game.FirstOriginalOwner(),
-  game,tun,plan,install,epoch,packet,synthetic)
+  game,tun,plan,install,epoch,packet,synthetic,geometry...)
 }
 func prepareOriginalTLSNativeProduct(
  ctx context.Context,client *realityfront.V4WindowsAuthenticatedClientOwner,

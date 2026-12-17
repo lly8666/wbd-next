@@ -11,11 +11,15 @@ on:
       ipv6:
         type: string
         default: ''
-        description: "Experiment only: build. Leave empty for the original PLAN029 suite."
+        description: "Experiment only: build, linux, windows or smoke. Leave empty for the original PLAN029 suite."
       expected_source:
         type: string
         default: ''
         description: "Required full commit SHA for the IPv6 experiment"
+      binary_run:
+        type: string
+        default: ''
+        description: "Optional native outer build run from this exact commit"
       all_modes:
         type: boolean
         default: false
@@ -31,6 +35,7 @@ on:
       - 'tests/test_m0_plan029_linux_dual_native_scope.py'
 permissions:
   contents: read
+  actions: read
 jobs:
   native-outer:
     if: github.event_name == 'workflow_dispatch' && inputs.ipv6 != ''
@@ -38,6 +43,8 @@ jobs:
     with:
       stage: ${{ inputs.ipv6 }}
       expected_source: ${{ inputs.expected_source }}
+      binary_run: ${{ inputs.binary_run }}
+      all_modes: ${{ inputs.all_modes }}
   native-linux-two-endpoints:
     # An unrelated test-only push must not launch real namespace/driver tests.
     if: (github.event_name == 'workflow_dispatch' && inputs.ipv6 == '') || contains(github.event.head_commit.message, '[plan029-linux-dual-native]')

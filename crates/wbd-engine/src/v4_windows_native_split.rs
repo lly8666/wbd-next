@@ -141,7 +141,9 @@ impl NativeSplitWorker {
         // Preserve the existing real-IP product's reserved address interval.
         let start=u32::from_be_bytes([198,18,0,1]);
         let end=u32::from_be_bytes([198,18,255,254]);
-        if underlay.is_unspecified()||underlay.is_loopback()||
+        // An IPv6-only NIC has no physical IPv4 for Direct. Only
+        // tunnel-all can omit it; authenticated attach checks the family.
+        if (underlay.is_unspecified()&&mode!=Mode::All)||underlay.is_loopback()||
            underlay.is_multicast()||underlay.is_broadcast()||
            lease.is_unspecified()||lease.is_loopback()||
            lease==underlay||direct_dns.is_unspecified()||
@@ -251,7 +253,11 @@ impl NativeSplitWorker {
         self.dns_tcp_endpoints.wintun_ifindex=ifindex;
         Ok(())
     }
+    pub(crate) fn valid_for_outer(&self,ipv6:bool)->bool{
+        !self.dns_tcp_endpoints.physical.is_unspecified()||(ipv6&&self.udp.is_none())
+    }
     pub(crate) fn real_direct_tcp(&self,packet:&[u8])->bool{
+        if self.udp.is_none(){return false}
         if packet.get(9)!=Some(&6){return false}
         if self.tcp_plan.is_some_and(|plan|packet.get(16..20)==Some(plan.synthetic.octets().as_slice())){return false}
         self.ingress.real_direct_tcp(packet)
@@ -416,7 +422,7 @@ impl NativeSplitWorker {
                 }
                 match egress{
                     crate::v4_client_split::DnsEgress::Direct=>{
-                        if self.dns.submit(packet,name,qtype,id,now_ms){
+                        if self.udp.is_some()&&self.dns.submit(packet,name,qtype,id,now_ms){
                             NativeDecision::DirectHandled
                         }else{NativeDecision::LocalDrop}
                     },
@@ -617,6 +623,29 @@ mod tests{
         assert!(owned.len()>=40);
         assert!(!s.has_udp_flows());
         s.tick(1001);
+    }
+    #[test]
+    fn ipv6_only_outer_all_tunnels_ipv4_dns_and_never_allows_direct(){
+        let mut cfg=config(&[],&[],b"");
+        cfg.physical_source=[0;4];cfg.tcp_synthetic4=[198,19,10,3];
+        for mode in [1,2]{
+            cfg.route_mode=mode;
+            assert!(unsafe{NativeSplitWorker::new(&cfg)}.is_err());
+        }
+        cfg.route_mode=0;
+        let mut owner=unsafe{NativeSplitWorker::new(&cfg)}.unwrap();
+        owner.set_wintun_ifindex(29).unwrap();
+        assert!(owner.valid_for_outer(true));
+        assert!(!owner.valid_for_outer(false));
+        assert!(owner.dns_tcp_endpoints.valid());
+        assert!(owner.udp.is_none());
+        assert_eq!(owner.on_packet(&packet([10,0,0,1],443,b"p"),1),NativeDecision::Tunnel);
+        let mut dns=vec![0u8;12];
+        dns[2..4].copy_from_slice(&0x0100u16.to_be_bytes());
+        dns[4..6].copy_from_slice(&1u16.to_be_bytes());
+        dns.extend_from_slice(b"\x02cn\x07example\x00\x00\x01\x00\x01");
+        assert_eq!(owner.on_packet(&packet([8,8,8,8],53,&dns),2),NativeDecision::TunnelDns);
+        assert_eq!(owner.dns.counts(),(0,0,0));
     }
     #[test]
     fn plan029_ready_dns_drain_never_repolls_one_pending_socket_per_packet(){

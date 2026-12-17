@@ -129,10 +129,7 @@ func startOriginalClientGeneration(
         }()
         return a,nil
     }
-    raw,err:=faketcp.OpenRawIPv4EndpointWithOptions(
-        c.rawInterface,c.localIP.As4(),faketcp.PacketPersonaLegacy,
-        faketcp.RawIPv4EndpointOptions{ReceivePort:c.localPort},
-    )
+    raw,err:=faketcp.OpenColdRawEndpoint(c.rawInterface,c.localIP,faketcp.PacketPersonaLegacy,c.localPort)
     if err!=nil{return nil,err}
     emit:=func(seg faketcp.Segment)error{
         _,e:=raw.WriteSegment(seg)
@@ -213,12 +210,14 @@ func waitOriginalGenerationStop(a *originalClientGeneration)error{
 // an explicit bounded rotation timer, or after the previous owner terminates. Path events alone never mark
 // a candidate ready or release an old authenticated owner.
 func runOriginalLinuxClientPaths(
-    ctx context.Context,c config,tun *ownedTun,
+    ctx context.Context,c config,tun *ownedTun,initial originalLinuxUnderlay,
 )(retErr error){
-    initial,err:=readOriginalLinuxUnderlay(c.peerIP,c.tunName)
-    if err!=nil{return err}
-    events,err:=watchOriginalLinuxUnderlay(ctx,c.peerIP,c.tunName,initial)
-    if err!=nil{return err}
+    watchCtx,stopWatch:=context.WithCancel(ctx)
+    events,err:=watchOriginalLinuxUnderlay(watchCtx,c.peerIP,c.tunName,initial)
+    if err!=nil{stopWatch();return err}
+    // Join the sole family-specific notifier on exit and before reselection.
+    joinWatch:=func(){if events!=nil{stopWatch();for range events{};events=nil}}
+    defer joinWatch()
     var current,candidate,retiring *originalClientGeneration
     desired:=initial
     var seq uint64
@@ -301,6 +300,21 @@ func runOriginalLinuxClientPaths(
     launch:=func()error{
         if candidate!=nil||retiring!=nil{return nil}
         if !originalGenerationNeedsReplacement(current,desired,timerDue){return nil}
+        // Re-resolve only after the last owner's exact Stop. A live
+        // overlap or single-lane rotation always keeps the original peer.
+        if c.peerName!=""&&seq!=0&&current==nil{
+            next,e:=originalClientPath(ctx,c,lookupOriginalPeer,readOriginalLinuxUnderlay)
+            if e!=nil{return e}
+            if next.peer!=c.peerIP||events==nil{
+                joinWatch()
+                nextCtx,cancel:=context.WithCancel(ctx)
+                nextEvents,e:=watchOriginalLinuxUnderlay(nextCtx,next.peer,c.tunName,next)
+                if e!=nil{cancel();return e}
+                events,stopWatch=nextEvents,cancel
+                c.peerIP=next.peer
+            }
+            desired=next
+        }
         // Game and Normal now share one process-owned Rust TUN reader.
         // Do NOT retire healthy A yet: start the new original-TLS/M4
         // candidate, and retire A only in NEW_GENERATION_READY below.
@@ -380,8 +394,8 @@ func runOriginalLinuxClientPaths(
             retry=0
             stopTimer()
             armRotation()
-            log.Printf("V4_PUBLIC_PATH_NEW_GENERATION_READY role=client generation=%d old_generation=%t source=real_original_TLS_Rust_M4 os_path_authority=1 client_ipv4=%s client_port=%d",
-                a.seq,previous!=nil,a.path.src.String(),a.localPort)
+            log.Printf("V4_PUBLIC_PATH_NEW_GENERATION_READY role=client generation=%d old_generation=%t source=real_original_TLS_Rust_M4 os_path_authority=1 %s client_port=%d",
+                a.seq,previous!=nil,originalClientIPLog(a.path.src),a.localPort)
             if previous!=nil{
                 if c.gameLanes!=0{
                     log.Printf("V4_PUBLIC_PATH_GAME_OVERLAP_COMMIT role=client new_generation=%d old_generation=%d shared_tun_single_reader=1 new_tls_m4_before_old_stop=1",

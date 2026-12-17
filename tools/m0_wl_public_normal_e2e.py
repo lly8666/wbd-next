@@ -28,6 +28,11 @@ def game_outer_repair_off_receipt(windows,linux,lanes):
 root=pathlib.Path.cwd();out=root/"result"/"wl-public";out.mkdir(parents=True,exist_ok=True)
 mode=os.environ.get("WBD_WL_PUBLIC_MODE","normal")
 unified_shared=os.environ.get("WBD_H2881_UNIFIED_SHARED")=="1"
+outer_smoke=os.environ.get("WBD_WL_NATIVE_OUTER_FAMILY","")
+if outer_smoke and (not unified_shared or outer_smoke not in ("4","6") or
+    not os.environ.get("GITHUB_SHA") or
+    any(os.environ.get(k)!=os.environ["GITHUB_SHA"] for k in ("WIN_PRODUCT_SOURCE","LINUX_BINARY_SRC"))):
+ raise RuntimeError("native outer smoke requires both products from this exact source")
 if unified_shared and (os.environ.get("GITHUB_ACTIONS")!="true" or os.environ.get("WIN_PRODUCT_SOURCE")!=os.environ.get("H2882_WIN_SOURCE","97716f71c9e973c53cbac2bd5834c28668fdb85e") or os.environ.get("LINUX_BINARY_SRC")!=os.environ.get("H2882_LINUX_SOURCE","97716f71c9e973c53cbac2bd5834c28668fdb85e")):
  raise RuntimeError("H2881/H2882 requires exact declared product pair")
 # The signed 4×5 Game matrix validates its FEC suffix before booting WSL2;
@@ -605,7 +610,15 @@ try:
   raise RuntimeError("exclusive routed Game4 Fixed6 GE20 TCP uplink required")
  if paired_ge20 and (routed_off or routed_game2==routed_game4):
   raise RuntimeError("one member of the routed Fixed6 Game2/Game4 pair required")
- if h2975_audit:
+ if outer_smoke:
+  # The dedicated guest holds the real routed WAN and records Ethernet on
+  # the opposite veth, outside the Linux endpoint's XSK transmit path.
+  routed_topology=json.loads((out/"outer-topology.json").read_text())
+  peer="fd42:b0d:82::2" if outer_smoke=="6" else "10.248.82.2"
+  if routed_topology["endpoint"]!=peer or routed_topology["namespace"]!="h228node":
+   raise RuntimeError("native outer held topology mismatch")
+  report["outer_topology"]=routed_topology
+ elif h2975_audit:
   router_log=out/"h2975-router.log"
   routelog=router_log.open("w");logs.append(routelog)
   routed_owner=subprocess.Popen([*wsl_base,"python3","-u",unix(root/"tools"/"m0_w3_wsl_l4_path.py"),
@@ -995,6 +1008,10 @@ try:
     "python3","-u",unix(root/"tools"/"m0_plan029_h2063_ttl_real_guest.py"),
     peer,host4],stdout=ttl_log,stderr=subprocess.STDOUT)
   ready(out/"plan029-h2063-ttl-guest.log","PLAN029_H2063_TTL_GUEST_READY",p029_ttl_guest,12)
+ if outer_smoke=="6" and mode=="auto":
+  from m0_outer_dns import NAME
+  args[args.index("--server-ip")+1]=NAME
+  args.extend(["--dns.direct",os.environ["WBD_OUTER_GUEST4"]])
  if native_outer=="default1460":
   # Prove both real defaults by OMITTING their explicit user MTU flags.
   index=args.index("--mtu");del args[index:index+2]
@@ -1625,7 +1642,7 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
  report["linux_ready"]="PASS_REAL_AFTER_ORIGINAL_TLS"
  winlog=(out/"client.log").read_text(errors="replace")
  if "WBD_WINDOWS_OS_APPLIED" not in winlog:raise RuntimeError("Windows public READY lacks native OS Applied")
- report["windows_ready"]="PASS_TRUE_TLS_RUST_WINTUN_NPCAP_OS_WAL"
+ report["windows_ready"]="PASS_TRUE_TLS_RUST_WINTUN_WINXDP_OS_WAL" if outer_smoke else "PASS_TRUE_TLS_RUST_WINTUN_NPCAP_OS_WAL"
  if iid_active:report["game_iid"]["owner_clock"]["ready"]=time.monotonic()
  if native_outer!="legacy1400":
   # Independently validate the numeric receipt emitted by the REAL
@@ -1659,7 +1676,7 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
    if timed_rotation or unified_shared:
     # Manual shared Normal has no singleton decoded-peer-SYN log.
     # Audit initial generation here and all three at joined Stop.
-    budget_and_wire=verified_plan028_shared_manual_two_generation_v4_mss(winlog,linux_log,configured_mtu,expected_sessions=(1,))[-1]
+    budget_and_wire=verified_plan028_shared_manual_two_generation_v4_mss(winlog,linux_log,configured_mtu,expected_sessions=(1,),outer_family=int(outer_smoke or 4))[-1]
    elif plan028_owned_mtu_only:
     # The same authenticated Linux shared-server TUN stays unchanged.
     # The Windows client alone must narrow its true NEW TCP SYN budget;
@@ -1805,7 +1822,7 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
    linuxlog=(out/"server.log").read_text(errors="replace")
    winlog=(out/"client.log").read_text(errors="replace")
    proof=verified_plan028_shared_manual_two_generation_v4_mss(
-       winlog,linuxlog,configured_mtu,expected_sessions=(1,),expected_mode="fec-fixed")[0]
+       winlog,linuxlog,configured_mtu,expected_sessions=(1,),expected_mode="fec-fixed",outer_family=int(outer_smoke or 4))[0]
    if windows_inner!=proof["windows_inner_planned"] or inner!=proof["linux_initial_tun_planned"]:
     raise RuntimeError("FIXED_TIMER_REAL_SHARED_OS_MTU_MISMATCH")
    if linuxlog.count("V4_PUBLIC_PER_CLIENT_NORMAL_FEC_READY mode=fixed profile=6")!=1:
@@ -3708,6 +3725,14 @@ print(json.dumps(result),flush=True)
   else:
    from m0_h2947_wl_mixed import run_mode
    report["work_credit_mixed"]=run_mode(root,out,server_cmd,unix,ready,w,s,linux_app4)
+ if outer_smoke:
+  from m0_outer_wire import inner_mtu
+  from m0_outer_business import exchange
+  expected=inner_mtu(mode,int(outer_smoke),configured_mtu)
+  if not expected==inner==windows_inner:
+   raise RuntimeError(f"outer smoke OS MTU mismatch: expected={expected} Linux={inner} Windows={windows_inner}")
+  report["outer_app"]=exchange(out,server_cmd,lambda *a:list(a),unix,
+                               "10.66.0.2","10.66.0.1","10.66.0.2",expected)
  if game_tcp_owned_routes:
   from m0_winxdp_game_download import restore_routes
   restore_routes(game_tcp_owned_routes);game_tcp_owned_routes.clear()

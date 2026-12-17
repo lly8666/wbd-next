@@ -41,7 +41,7 @@ type m0NativeV4Options struct {
  StartupPaddingMode string // canonical off/tls/flows; original Normal/Game per-lane M1
  Direct4,Bypass4 []netip.Prefix
  TunnelMTU uint32 // derived inner Wintun IPv4 MTU
- ConnectionMTU uint32 // exact original --mtu outer NPF IPv4/TCP MTU
+ ConnectionMTU uint32 // exact original --mtu outer IP/TCP MTU
  ControlStdin bool
  // Existing persisted CLI rotate-min/max: zero/zero disables. The
  // Windows native owner currently renews the whole generation.
@@ -105,7 +105,7 @@ func m0LoadWindowsV4ServerRoots(path string)(*x509.CertPool,error){
 // PLAN029: --check-config validates names WITHOUT DNS. The real bootstrap
 // happens at each cold Windows generation only.
 func m0CanonicalWindowsServerHost(host string)(string,error){
- if host==""||len(host)>253{return "",errors.New("server-ip: IPv4 or dotted domain required")}
+ if host==""||len(host)>253{return "",errors.New("server-ip: IPv4, native IPv6 or dotted domain required")}
  host=strings.TrimSuffix(host,".")
  ascii,err:=idna.Lookup.ToASCII(host)
  if err!=nil||len(ascii)==0||len(ascii)>253{return "",errors.New("server-ip: invalid domain")}
@@ -126,4 +126,19 @@ func m0CanonicalWindowsServerHost(host string)(string,error){
  }
  if numeric{return "",errors.New("server-ip: not an IPv4 address")}
  return ascii,nil
+}
+
+
+// Numeric native IPv6 is unscoped, without brackets: the port and TLS
+// server-name are distinct settings. A scope-dependent link-local server
+// cannot be selected by a route-only address; link-local gateways are fine.
+func m0WindowsServerEndpoint(text string,native bool)(netip.Addr,string,error){
+ if ip,e:=netip.ParseAddr(text);e==nil{
+  if ip.Is4()||native&&ip.Is6()&&!ip.Is4In6()&&ip.Zone()==""&&ip.IsGlobalUnicast(){
+   return ip,"",nil
+  }
+  return netip.Addr{},"",errors.New("server-ip: use an unscoped native unicast IPv6 address")
+ }
+ name,err:=m0CanonicalWindowsServerHost(text)
+ return netip.Addr{},name,err
 }

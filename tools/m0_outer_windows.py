@@ -1,0 +1,158 @@
+"""Host and WSL halves of one same-runner Windows native outer smoke."""
+from contextlib import ExitStack
+from ipaddress import ip_address
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import time
+
+from m0_outer_dns import authority
+from m0_outer_wire import capture, inner_mtu
+
+HOST6, GUEST6 = "fd42:b0d:81::1", "fd42:b0d:81::2"
+GW6, SERVER6 = "fd42:b0d:82::1", "fd42:b0d:82::2"
+
+
+def ipv6_path(stack, h, router):
+    """The hosted guest is an L3 router, never an alias for the server."""
+    dev, wan = router.VETH, router.WAN
+    for key, value in (("net.ipv6.conf.eth0.disable_ipv6", "0"),
+                       ("net.ipv6.conf.all.forwarding", "1")):
+        before = h.root("sysctl", "-n", key).stdout.strip()
+        if before != value:
+            h.root("sysctl", "-qw", f"{key}={value}")
+            stack.callback(h.root, "sysctl", "-qw", f"{key}={before}")
+    h.root("ip", "-6", "addr", "add", GUEST6+"/64", "dev", "eth0", "nodad")
+    stack.callback(h.root, "ip", "-6", "addr", "del", GUEST6+"/64", "dev", "eth0")
+    h.root("ip", "netns", "add", h.NODE)
+    stack.callback(h.root, "ip", "netns", "del", h.NODE)
+    h.root("ip", "link", "add", dev, "type", "veth", "peer", "name", wan, "netns", h.NODE)
+    h.root("sysctl", "-qw", f"net.ipv6.conf.{dev}.disable_ipv6=0")
+    h.root("ip", "link", "set", dev, "up")
+    h.root("ip", "-6", "addr", "add", GW6+"/64", "dev", dev, "nodad")
+
+    def run(*args):
+        return h.ns(h.NODE, *args).stdout
+
+    run("sysctl", "-qw", f"net.ipv6.conf.{wan}.disable_ipv6=0")
+    run("ip", "link", "set", "lo", "up")
+    run("ip", "link", "set", wan, "up")
+    run("ip", "-6", "addr", "add", SERVER6+"/64", "dev", wan, "nodad")
+    run("ip", "-6", "route", "add", HOST6+"/128", "via", GW6, "dev", wan)
+    run("ip6tables", "-A", "OUTPUT", "-o", wan, "-p", "tcp", "-s", SERVER6, "-d", HOST6,
+        "--sport", "443", "--tcp-flags", "RST", "RST", "-j", "DROP")
+    run("ping", "-6", "-c", "1", "-W", "3", GW6)
+    nh, = json.loads(run("ip", "-j", "-6", "neigh", "show", "to", GW6, "dev", wan))
+    route, = json.loads(run("ip", "-j", "-6", "route", "get", HOST6))
+    to_server, = json.loads(h.root("ip", "-j", "-6", "route", "get", SERVER6).stdout)
+    to_host, = json.loads(h.root("ip", "-j", "-6", "route", "get", HOST6).stdout)
+    assert nh["lladdr"] and route["gateway"] == GW6 and route["dev"] == wan
+    assert to_server["dev"] == dev and to_host["dev"] == "eth0"
+    return {"host": HOST6, "endpoint": SERVER6, "server_gateway": nh, "server_route": route,
+            "router_to_server": to_server, "router_to_windows": to_host}
+
+
+def guest(path, family, mode, host4, guest4):
+    import m0_h2228_three_runner_relay as h
+    import m0_w3_wsl_l4_path as router
+    out = Path(path)
+    with ExitStack() as owned:
+        if family == "6":
+            topology = ipv6_path(owned, h, router)
+        else:
+            assert family == "4" and mode == "normal"
+            owned.callback(router.teardown, devices=())
+            topology = router.configure(host4)
+        h.root("ethtool", "-K", router.VETH, "gro", "off", "gso", "off", "tso", "off")
+        topology.update(namespace=h.NODE, server_interface=router.WAN)
+        lanes = int(mode[4]) if mode.startswith("game") else 1
+        if mode == "auto":
+            owned.enter_context(authority(out, [], guest4, host4, topology["endpoint"]))
+        owned.enter_context(capture(out, [], router.VETH, topology["host"], topology["endpoint"], lanes))
+        (out/"outer-topology.json").write_text(json.dumps(topology, indent=2)+"\n")
+        print("OUTER_WSL_ROUTE_READY", json.dumps(topology), flush=True)
+        sys.stdin.buffer.read(1)
+    print("OUTER_WSL_ROUTE_REMOVED", flush=True)
+
+
+def verify(out, mode, family):
+    source = os.environ["GITHUB_SHA"]
+    report = json.loads((out/(mode+"-report.json")).read_text())
+    wire = json.loads((out/"outer-wire.json").read_text())
+    client = (out/"client.log").read_text(errors="replace")
+    server = (out/"server.log").read_text(errors="replace")
+    assert report["source"] == report["product_binary_source"] == report["linux_binary_source"] == source
+    assert report["mode_public"] == "PASS_ACTUAL_WINDOWS_LINUX_NATIVE_"+mode
+    assert report["windows_ready"] == "PASS_TRUE_TLS_RUST_WINTUN_WINXDP_OS_WAL"
+    assert report["stop"] == "PASS_BOTH_OWNED" and "outer_app" in report
+    assert report["app_duplex"] == "PASS_ACTUAL_TWO_OS_KERNEL_UDP"
+    assert report["tcp_duplex"] == "PASS_REAL_WINDOWS_TO_LINUX_NATIVE_ORIGIN_TCP"
+    assert wire["version"] == family
+    mtu = inner_mtu(mode, family)
+    assert report["plan027a_windows_os_inner_mtu_verified"] == report["plan027a_linux_actual_inner_os_mtu"] == mtu
+    for role, text in (("Windows", client), ("Linux", server)):
+        start = re.findall(r"WBD_DUAL_RUST_TCP_OWNER_START generation=(\d+)", text)
+        stopped = re.findall(r"WBD_DUAL_RUST_TCP_OWNER_STOP generation=(\d+)", text)
+        assert start == stopped and len(start) == 1, (role, start, stopped)
+    for marker in ("WBD_XDP_RX_READY", "WBD_XDP_TX_READY", "WBD_XDP_RX_STOP", "WBD_XDP_TX_STOP",
+                   "wal_restored=1 rust_stopped=1"):
+        assert marker in client, marker
+    for suffix in (".n4-owned-wal", ".n4-owned-wal.routes"):
+        assert not (out/("owned-wal.json"+suffix)).exists()
+    if family == 6:
+        route = re.search(r"WBD_WINDOWS_COLD_PHYSICAL_IPV6_NLMTU_READBACK [^\r\n]*source6=(\S+) physical_mtu=(\d+) next_hop6=(\S+)", client)
+        assert route and ip_address(route[1]) == ip_address(HOST6) and int(route[2]) >= 1460 and ip_address(route[3]) == ip_address(GUEST6)
+        if mode == "auto":
+            assert "selected6="+SERVER6 in client and "source=physical_WinXDP_dns_AAAA" in client
+    if "WBD_M0_ARCH_L4 active=1" in server:
+        rings = re.findall(r"WBD_M0_ARCH_L4_STOP published=(\d+) completed=(\d+) full=\d+ kicks=\d+ pending=(\d+)", server)
+        assert rings and all(int(p) and p == c and pending == "0" for p, c, pending in rings), rings
+    print("NATIVE_OUTER_WINDOWS_PASS", json.dumps({"source": source, "family": family, "mode": mode,
+          "wire": wire, "os_mtu": mtu, "app": report["outer_app"], "stop": report["stop"]}), flush=True)
+
+
+def host():
+    assert os.environ.get("GITHUB_ACTIONS") == "true" and os.name == "nt"
+    mode, family = os.environ["WBD_WL_PUBLIC_MODE"], os.environ["WBD_WL_NATIVE_OUTER_FAMILY"]
+    out = Path("result/wl-public").resolve()
+
+    def unix(path):
+        p = Path(path).resolve()
+        return "/mnt/"+p.drive[0].lower()+"/"+p.relative_to(p.anchor).as_posix()
+
+    router_log = out/"outer-router.log"
+    with router_log.open("w") as log:
+        owner = subprocess.Popen(["wsl.exe", "-d", "Ubuntu", "-u", "root", "--", "python3", "-u",
+                                  unix(__file__), "guest", unix(out), family, mode,
+                                  os.environ["WBD_OUTER_HOST4"], os.environ["WBD_OUTER_GUEST4"]],
+                                  stdin=subprocess.PIPE, stdout=log, stderr=subprocess.STDOUT)
+        try:
+            for _ in range(240):
+                if owner.poll() is not None:
+                    raise RuntimeError("WSL setup: "+router_log.read_text(errors="replace")[-1200:])
+                if "OUTER_WSL_ROUTE_READY" in router_log.read_text(errors="replace"):
+                    break
+                time.sleep(.1)
+            else:
+                raise TimeoutError("WSL route or capture readiness")
+            subprocess.run([sys.executable, "-u", "tools/m0_wl_public_modes_e2e.py"], timeout=240, check=True)
+        finally:
+            owner.stdin.close()
+            try:
+                owner.wait(timeout=20)
+            except subprocess.TimeoutExpired:
+                owner.terminate()
+                raise
+    if owner.returncode != 0 or "OUTER_WSL_ROUTE_REMOVED" not in router_log.read_text():
+        raise RuntimeError("WSL wire or cleanup failed: "+router_log.read_text(errors="replace")[-1200:])
+    verify(out, mode, int(family))
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] and sys.argv[1] == "guest":
+        guest(*sys.argv[2:])
+    else:
+        host()

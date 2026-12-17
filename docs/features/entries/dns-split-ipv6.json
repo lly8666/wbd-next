@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "dns-split-ipv6",
   "name": "中国IP＋域名分流、单DNS和IPv6接线",
-  "summary": "H2953 real-IP CN split; domain direct DNS implies China IPv4 split; no FakeIP or foreign-address direct by domain alone. H2960 GUI hints now match.",
+  "summary": "H3002：服务器外层地址可选原生 IPv6；隧道内业务保持 IPv4，原分流及 IPv6 skip 不变。",
   "owner": "M0 takeover/历史M4",
   "stage": "experimental",
   "development_branch": "main",
@@ -11,14 +11,15 @@
     "experiment/m0-dual-rust-tcp"
   ],
   "defaults": {
-    "linux": "IPv4-only",
+    "linux": "内层 IPv4；外层服务端默认 IPv4，显式 --local-ip 可绑定原生 IPv6。",
     "windows": "真实IPv4分流；中国域名直连DNS，中国IP直连；其他IPv4走隧道。",
-    "plan029_design": "Off/all no business Direct. CN domain selects Direct DNS and CN IPv4 split; real DNS answers, existing AAAA NODATA; IPv6 unchanged. No live FakeIP publication in this branch."
+    "plan029_design": "Off/all no business Direct. CN domain selects Direct DNS and CN IPv4 split; real DNS answers, existing AAAA NODATA; IPv6 unchanged. No live FakeIP publication in this branch.",
+    "outer_resolution": "仅冷启动时物理 DNS 选端点：默认 A 优先、AAAA 次之；指定本地地址时选对应族。TLS 名称独立。"
   },
   "usage": {
-    "cli": "无独立DNS/IPv6设置",
+    "cli": "Linux --peer-ip 裸 IP 或主机名（主机名指定 --dns.direct 数字地址）；Windows --server-ip 裸 IPv4/IPv6 或主机名。服务端 --local-ip 确定外层绑定。",
     "config": "H2378 CN内置/手动更新候选待验。",
-    "gui": "H2960 GUI网络页真实IP分流与DNS配置；原Go check-config实测。"
+    "gui": "服务器地址可填不含方括号的 IPv6，TLS 服务器名独立。原 DNS/分流设置只作用于原有内层策略。"
   },
   "code_refs": [
     "r0/go_overlay/internal/v4productcli/linux.go",
@@ -37,7 +38,10 @@
     "r0/go_overlay/internal/windowsclient/native_plan029_defender_com_windows.go",
     "r0/go_overlay/internal/windowsclient/native_plan029_defender_lease_windows.go",
     "crates/wbd-engine/src/v4_client_dns_tcp_ingress.rs",
-    "crates/wbd-engine/src/v4_windows_native_runtime.rs"
+    "crates/wbd-engine/src/v4_windows_native_runtime.rs",
+    "r0/go_overlay/internal/v4productcli/peer_linux.go",
+    "r0/go_overlay/internal/windowsclient/native_ipv6_underlay_windows.go",
+    "r0/go_overlay/internal/faketcp/native_dns_bootstrap_windows.go"
   ],
   "doc_refs": [
     "docs/devlog/M0/20261216-H2961-FEATURE-CARDS-ARCHIVE-B.json",
@@ -47,7 +51,8 @@
     "docs/devlog/M0/20261206-M0-H2770-REAL-IP-COLD-ABI.md",
     "docs/evidence/M0/20261206-H2770-COLD-ABI-BUILD-RESULT.json",
     "docs/devlog/M0/20261206-M0-H2772-COLD-ABI-GAME-CALLERS.md",
-    "docs/evidence/M0/20261216-H2960-DELIVERY-RESULT.json"
+    "docs/evidence/M0/20261216-H2960-DELIVERY-RESULT.json",
+    "docs/devlog/M0/20261217-M0-H3002-IPV6-NATIVE-INTEGRATION.md"
   ],
   "verification": [
     {
@@ -74,7 +79,8 @@
   ],
   "limitations": [
     "旧记录、精确源及限制完整归档：docs/devlog/M0/20261216-H2961-FEATURE-CARDS-ARCHIVE-B.json。",
-    "H2960 GUI实际编译及配置自检不等于所有选项真实网络/物理验证。"
+    "H2960 GUI实际编译及配置自检不等于所有选项真实网络/物理验证。",
+    "H3002 IPv6 experimental integration, native Linux/Windows business and Stop verification pending. Not a physical-NIC or release claim."
   ],
   "promotion": null,
   "legacy_branch_reason": "历史分支登记"

@@ -204,11 +204,11 @@ pub fn observe_interface_mtu(ifname:&str,expected_ifindex:u32)
 /// Linux IP_MTU getsockopt is the route's current cached PMTU, not a
 /// separately authenticated network measurement or a TCP carrier lease.
 #[derive(Clone,Copy,Debug,Eq,PartialEq)]
-pub struct RouteMtuObservation {
+pub struct RouteMtuObservation<A=Ipv4Addr> {
     pub ifindex:u32,
     pub interface_mtu:u32,
     pub route_mtu:u32,
-    pub destination:Ipv4Addr,
+    pub destination:A,
 }
 pub fn observe_ipv4_route_mtu(ifname:&str,expected_ifindex:u32,
     destination:Ipv4Addr,
@@ -267,12 +267,21 @@ pub fn observe_ipv4_route_mtu(ifname:&str,expected_ifindex:u32,
 
 /// IPv6 route observation through the same interface-scoped kernel lookup.
 /// UDP connect only resolves the route; no datagram is transmitted.
-#[derive(Clone,Copy,Debug,Eq,PartialEq)]
-pub struct Ipv6RouteMtuObservation {
-    pub ifindex:u32,
-    pub interface_mtu:u32,
-    pub route_mtu:u32,
-    pub destination:Ipv6Addr,
+pub type Ipv6RouteMtuObservation=RouteMtuObservation<Ipv6Addr>;
+
+/// Preserve the selected address family, including all bits of the destination,
+/// in the original cold route observation and generation-bound snapshots.
+pub fn observe_outer_route_mtu(ifname:&str,ifindex:u32,destination:std::net::IpAddr)
+    ->Result<RouteMtuObservation<std::net::IpAddr>,PreflightError>{
+    use std::net::IpAddr;
+    fn widen<A:Into<IpAddr>>(o:RouteMtuObservation<A>)->RouteMtuObservation<IpAddr>{
+        RouteMtuObservation{ifindex:o.ifindex,interface_mtu:o.interface_mtu,
+            route_mtu:o.route_mtu,destination:o.destination.into()}
+    }
+    match destination{
+        IpAddr::V4(peer)=>observe_ipv4_route_mtu(ifname,ifindex,peer).map(widen),
+        IpAddr::V6(peer)=>observe_ipv6_route_mtu(ifname,ifindex,peer).map(widen),
+    }
 }
 pub fn observe_ipv6_route_mtu(ifname:&str,expected_ifindex:u32,
     destination:Ipv6Addr,

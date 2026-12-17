@@ -28,7 +28,10 @@ func m0Plan029ColdSource(o m0NativeV4Options,physical netip.Addr,
  physicalIndex uint32,lease netip.Addr,innerMTU uint32,domainRules []byte,
 )(realityfront.V4WindowsColdSplitConfig,error){
  var empty realityfront.V4WindowsColdSplitConfig
- if !physical.Is4()||physical.IsUnspecified()||physical.IsLoopback()||
+ // A native IPv6-only outlet has no IPv4 Direct source. Allow it only
+ // when all business (including DNS) is routed over the tunnel.
+ tunnelOnly6:=o.ServerIP.Is6()&&o.RouteMode=="all"
+ if !physical.Is4()||physical.IsUnspecified()&&!tunnelOnly6||physical.IsLoopback()||
   physicalIndex==0||!lease.Is4()||lease.IsUnspecified()||
   innerMTU<576||innerMTU>1500||len(o.DNSServers4)!=1||
   !o.DirectDNS4.Is4()||!o.DNSServers4[0].Is4()||
@@ -106,10 +109,7 @@ func m0Plan029RealIPCold(o m0NativeV4Options,physical netip.Addr,
  ifindex uint32,lease netip.Addr,innerMTU uint32,epoch [16]byte,
 )(*realityfront.V4WindowsColdSplitConfig,error){
  effective:=o
- if effective.CNDomainDirect{effective.SplitEnable=true;effective.RouteMode="bypass-lan-cn"}
- if !effective.SplitEnable && !(os.Getenv("GITHUB_ACTIONS")=="true"&&os.Getenv("WBD_PLAN029_NATIVE_V3_TRIAL")=="1"){
-  effective.RouteMode="all"
- }
+ effective.RouteMode=m0WindowsEffectiveRouteMode(o)
  var domains []byte
  if effective.CNDomainDirect{
   file:=effective.CNRulesFile
@@ -131,4 +131,10 @@ func m0Plan029RealIPCold(o m0NativeV4Options,physical netip.Addr,
  c.TCPSynthetic4,e=m0Plan029SyntheticForGeneration(o.Installation,epoch)
  if e!=nil{return nil,e}
  return &c,nil
+}
+
+func m0WindowsEffectiveRouteMode(o m0NativeV4Options)string{
+ if o.CNDomainDirect{return "bypass-lan-cn"}
+ if !o.SplitEnable&&!(os.Getenv("GITHUB_ACTIONS")=="true"&&os.Getenv("WBD_PLAN029_NATIVE_V3_TRIAL")=="1"){return "all"}
+ return o.RouteMode
 }

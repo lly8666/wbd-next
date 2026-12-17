@@ -17,15 +17,17 @@ pub(super) struct NativeColdPort{
     pub(super) tx_pending:AtomicBool,
     pub(super) raw_rx:usize,
     initial_ports:[u16;4],
+    flow:GoFlow,
 }
 impl NativeColdPort{
-    pub(super) fn new(raw_rx:usize,initial_ports:[u16;4])->Self{
+    pub(super) fn new(raw_rx:usize,initial_ports:[u16;4],flow:GoFlow)->Self{
         Self{port:AtomicU32::new(0),rx:Mutex::new(VecDeque::new()),
             changed:std::sync::Condvar::new(),tx:Mutex::new(None),
-            tx_pending:AtomicBool::new(false),raw_rx,initial_ports}
+            tx_pending:AtomicBool::new(false),raw_rx,initial_ports,flow}
     }
     pub(super) fn offer_rx(&self,port:u16,frame:&[u8]){
-        if self.port.load(Ordering::Acquire)!=u32::from(port)||frame.len()>FRAME_CAP{return}
+        if self.port.load(Ordering::Acquire)!=u32::from(port)||frame.len()>FRAME_CAP||
+            !carrier::candidate_frame(&self.flow,port,frame,false){return}
         if let Ok(mut q)=self.rx.lock(){
             // Recheck after lock: an aborted cold attempt can no longer
             // receive anything from the old port, including queued frames.
@@ -91,11 +93,7 @@ impl NativeColdPort{
     // Same original FakeTCP frame and exact accepted driver prefix.
     // Only this cold call waits; the live TX owner never waits on Go.
     pub(super) fn write(&self,port:u16,bytes:&[u8],wake:&WakeEvent)->i32{
-        if bytes.len()<54||bytes.len()>FRAME_CAP{return -1}
-        let off=14+usize::from(bytes[14]&15)*4;
-        if bytes[12..14]!=[8,0]||bytes[14]>>4!=4||bytes[23]!=6||
-            off<34||off+20>bytes.len()||
-            u16::from_be_bytes([bytes[off],bytes[off+1]])!=port{return -1}
+        if bytes.len()>FRAME_CAP||!carrier::candidate_frame(&self.flow,port,bytes,true){return -1}
         let (reply,rx)=sync_channel(1);
         {
             let Ok(mut tx)=self.tx.lock()else{return -1};

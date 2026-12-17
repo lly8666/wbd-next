@@ -17,7 +17,7 @@ const GAME4_FEC_SHARED_TUN_MAX_SOURCES_PER_TURN:usize=8;
 use crate::v4_embedded_go::{OriginalTunIngress,NativeM4Clock,NativeTcpRun,SharedTunSession};
 use crate::v4_ingress_fair::{ServiceTurn,WorkClass,WorkMeta,mailbox::{WorkTx,WorkRx}};
 use wbd_codec::path_budget::{FrameBudget,FrameBudgetInput,FecReservation,MAX_CONNECTION_MTU};
-use wbd_platform::linux_packet_preflight::observe_ipv4_route_mtu;
+use wbd_platform::linux_packet_preflight::observe_outer_route_mtu;
 use crate::v4_rust_tcp::{linux_owner::{Owner as NativeTcpOwner,Wake as NativeTcpWake},ClientOutput as NativeTcpOutput};
 use std::time::{Instant,Duration};
 use crate::v4_game_lane::{GameAdapter,GameLaneOpener,OriginalGameLaneRekey,Error as GameAdapterError};
@@ -32,7 +32,7 @@ use wbd_types::buffer_contract::{FrozenMetadata,UniqueSealable,FrozenRecordHandl
 use wbd_platform::linux_raw_carrier::{ScopedRawIpv4Tx,ScopedRawIpv4Rx};
 use wbd_platform::linux_batch::KernelSendSignal;
 use wbd_platform::linux_tun_sink::ScopedTunSink;
-use wbd_platform::ipv4_tcp::{Ipv4Tuple,PacketPersona,Presentation,SackRange32};
+use wbd_platform::ipv4_tcp::{PacketPersona,Presentation,SackRange32};
 fn pack_game_sack(sack:Option<SackRange32>)->u64{
     sack.map_or(0,|v|(u64::from(v.start)<<32)|u64::from(v.end))
 }
@@ -204,33 +204,22 @@ impl GameKernelOwner{
         let mut carrier_wire_mtu=usize::MAX;
         for i in 0..n{
             let f=flows[i];
-            let source=std::net::Ipv4Addr::from(if server{f.server_ip}else{f.client_ip});
-            let peer=std::net::Ipv4Addr::from(if server{f.client_ip}else{f.server_ip});
-            // Each authenticated lane owns its actual route; all lanes on the
-            // interface publish to the existing shared physical COPY ring.
-            tx.push(Arc::new(ScopedRawIpv4Tx::open_l4(ifname,ifindex,generation,source,peer).map_err(|_|())?));
-            // One cold route observation per original lane; no per-record
-            // budget probe and no independent TCP MSS calculation.
-            let destination=std::net::Ipv4Addr::from(if server{f.client_ip}else{f.server_ip});
-            let route=observe_ipv4_route_mtu(ifname,ifindex,destination).map_err(|_|())?;
-            let frame=FrameBudget::derive(FrameBudgetInput{
+            if f.is_ipv6()!=flows[0].is_ipv6(){return Err(())}
+            // Each authenticated lane owns its actual route, sharing the
+            // existing per-interface COPY ring and per-generation checks.
+            tx.push(Arc::new(f.open_tx(ifname,ifindex,generation,server).map_err(|_|())?));
+            let route=observe_outer_route_mtu(ifname,ifindex,f.destination(server)).map_err(|_|())?;
+            let input=FrameBudgetInput{
                 connection_mtu:(route.route_mtu as usize).min(MAX_CONNECTION_MTU),
                 local_packet_mtu:route.interface_mtu as usize,
-                ipv4_header_len:20,tcp_header_len:20,peer_mss:Some(peer_mss),
+                ipv4_header_len:if f.is_ipv6(){40}else{20},tcp_header_len:20,peer_mss:Some(peer_mss),
                 record_wire_limit:wbd_codec::record_frame::MAX_WIRE_LEN,
                 fec:FecReservation::FixedOff,game:false,
-            }).map_err(|_|())?;
+            };
+            let frame=if f.is_ipv6(){FrameBudget::derive_ipv6(input)}
+                else{FrameBudget::derive(input)}.map_err(|_|())?;
             carrier_wire_mtu=carrier_wire_mtu.min(frame.record_wire_mtu);
-            let (src,dst,sp,dp)=if server{
-                (f.client_ip,f.server_ip,f.client_port,f.server_port)
-            }else{
-                (f.server_ip,f.client_ip,f.server_port,f.client_port)
-            };
-            let exact_rx=Ipv4Tuple{
-                src_ip:&src,dst_ip:&dst,src_port:sp,dst_port:dp
-            };
-            rx.push(Arc::new(ScopedRawIpv4Rx::open_exact_tuple(
-                ifname,ifindex,generation,exact_rx).map_err(|_|())?));
+            rx.push(Arc::new(f.open_rx(ifname,ifindex,generation,server).map_err(|_|())?));
         }
         let stop=Arc::new(AtomicBool::new(false));
         let copied=Arc::new(AtomicU64::new(0));
@@ -300,9 +289,10 @@ impl GameKernelOwner{
         let tx_future=Arc::clone(&authenticated_future);
         let mut feedback_epoch=[0u8;16];
         feedback_epoch[..4].copy_from_slice(&generation.to_be_bytes());
+        let outer_header_bytes=flows[0].overhead() as u64;
         let scoped_cosmetic=CosmeticOuter::with_normal_feedback(
             &lanes.iter().map(|l|l.key).collect::<Vec<_>>(),
-            &seqs,feedback_epoch).map_err(|_|())?;
+            &seqs,feedback_epoch,outer_header_bytes).map_err(|_|())?;
         let (tx_lane_switch,tx_lane_commands)=mpsc::sync_channel::<TxLaneSwitch>(1);
         let tx_adapter=Arc::clone(&adapter);
         let tx_stop=Arc::clone(&stop);
@@ -653,17 +643,16 @@ impl GameKernelOwner{
                             let presentations=&mut ready_presentations[index];
                             if records.is_empty(){continue}
                             let f=item.flow;
-                            let (src,dst,sp,dp)=if server{
-                                (f.server_ip,f.client_ip,f.server_port,f.client_port)
-                            }else{
-                                (f.client_ip,f.server_ip,f.client_port,f.server_port)
-                            };
-                            let tuple=Ipv4Tuple{src_ip:&src,dst_ip:&dst,src_port:sp,dst_port:dp};
                             // Same ready lane batches, no fill wait. Only the
                             // chosen carrier's definite prefix earns credit.
                             let submit_at=Instant::now();
-                            let report=item.raw.send_game_multimsg(generation,
-                                records.as_slice(),tuple,presentations.as_slice());
+                            let report=if f.is_ipv6(){
+                                item.raw.send_kernel_multimsg_ipv6(generation,records.as_slice(),
+                                    f.ipv6_tuple(server),presentations.as_slice())
+                            }else{
+                                item.raw.send_game_multimsg(generation,records.as_slice(),
+                                    f.ipv4_tuple(server),presentations.as_slice())
+                            };
                             let copied=report.outcome.accepted_prefix.min(records.len());
                             if tx_sample_enabled&&copied>0{
                                 let ns=submit_at.duration_since(start).as_nanos() as u64;
@@ -683,7 +672,7 @@ impl GameKernelOwner{
                             for (frozen,&(id,pad)) in records.iter().zip(ids.iter()).take(copied){
                                 let meta=frozen.metadata();
                                 let wire=frozen.bytes();
-                                tx_outer_first_bytes.fetch_add(wire.len() as u64+40,Ordering::Relaxed);
+                                tx_outer_first_bytes.fetch_add(wire.len() as u64+outer_header_bytes,Ordering::Relaxed);
                                 if pad>0{
                                     tx_pad_records.fetch_add(1,Ordering::Relaxed);
                                     tx_pad_bytes.fetch_add(pad as u64,Ordering::Relaxed);
@@ -807,22 +796,13 @@ impl GameKernelOwner{
                                                 pn:RecordPn(pn),carrier_snapshot:1,
                                             }){
                                                 let f=lane.flow;
-                                                let (src,dst,sp,dp)=if server{
-                                                    (f.server_ip,f.client_ip,f.server_port,f.client_port)
-                                                }else{
-                                                    (f.client_ip,f.server_ip,f.client_port,f.server_port)
-                                                };
-                                                let tuple=Ipv4Tuple{
-                                                    src_ip:&src,dst_ip:&dst,
-                                                    src_port:sp,dst_port:dp,
-                                                };
                                                 let presentation=Presentation{
                                                     ack32:tx_ack[health_slot].load(Ordering::Acquire),advertised_window:65_535,
                                                     ip_id:(pn as u16).wrapping_add(75),
                                                     persona:peer_persona,
                                                 };
-                                                accepted=lane.raw.send_game_one(generation,&frozen,
-                                                    tuple,presentation).is_ok();
+                                                accepted=f.send_one(&lane.raw,generation,server,
+                                                    &frozen,presentation,true);
                                                 if accepted{
                                                     if outer_repair_enabled &&
                                                         cosmetic.on_health_copy(health_slot,lane.seq,n).is_err(){
@@ -891,25 +871,17 @@ impl GameKernelOwner{
                         if let Some(copy)=cosmetic.take_due(clock_ns,&[]){
                             let copied=if let Some(item)=lanes.get(copy.lane){
                                 let f=item.flow;
-                                let (src,dst,sp,dp)=if server{
-                                    (f.server_ip,f.client_ip,f.server_port,f.client_port)
-                                }else{
-                                    (f.client_ip,f.server_ip,f.client_port,f.server_port)
-                                };
-                                let tuple=Ipv4Tuple{
-                                    src_ip:&src,dst_ip:&dst,src_port:sp,dst_port:dp
-                                };
                                 let view=copy.frozen(item.key);
-                                item.raw.send_game_one(generation,&view,tuple,Presentation{
+                                f.send_one(&item.raw,generation,server,&view,Presentation{
                                     ack32:tx_ack[copy.lane].load(Ordering::Acquire),advertised_window:65_535,
                                     ip_id:(copy.pn as u16).wrapping_add(76),
                                     persona:peer_persona
-                                }).is_ok()
+                                },true)
                             }else{false};
                             if copied{
                                 outer_repeated.fetch_add(1,Ordering::Relaxed);
                                 tx_outer_repair_bytes.fetch_add(
-                                    copy.wire.len() as u64+40,Ordering::Relaxed);
+                                    copy.wire.len() as u64+outer_header_bytes,Ordering::Relaxed);
                             }
                             let _=cosmetic.complete(copy.lane,copy.pn,copied,
                                 clock_ns);
@@ -925,13 +897,6 @@ impl GameKernelOwner{
                         if !presentation_game_ack_due(clock_ns,ack_last_ns[index],
                             current,ack_sent[index],future!=observed_future[index]){continue}
                         let f=item.flow;
-                        let (src,dst,sp,dp)=if server{
-                            (f.server_ip,f.client_ip,f.server_port,f.client_port)
-                        }else{
-                            (f.client_ip,f.server_ip,f.client_port,f.server_port)
-                        };
-                        let tuple=Ipv4Tuple{src_ip:&src,dst_ip:&dst,
-                            src_port:sp,dst_port:dp};
                         let mut slot=[SackRange32{start:0,end:0};4];
                         let mut total=0;
                         for field in &tx_outbound_sacks[index]{
@@ -942,7 +907,7 @@ impl GameKernelOwner{
                             }
                         }
                         let sacks=&slot[..total];
-                        if item.raw.send_presentation_ack_sack(generation,tuple,
+                        if f.send_ack(&item.raw,generation,server,
                             item.seq as u32,current,sacks).is_ok(){
                             ack_sent[index]=current;
                             ack_last_ns[index]=clock_ns;
@@ -1050,15 +1015,14 @@ impl GameKernelOwner{
                         rx_ack[i].store(change.rx_seq,Ordering::Release);
                         let _=change.ready.send(old);
                     }
-                    let (src,dst,sp,dp)=if server{
-                        (flow.client_ip,flow.server_ip,flow.client_port,flow.server_port)
+                    let incoming=if flow.is_ipv6(){
+                        raw.recv_one_ipv6_with_ack_control_into(generation,&mut wire,
+                            flow.ipv6_tuple(!server),outer_repair_enabled)
                     }else{
-                        (flow.server_ip,flow.client_ip,flow.server_port,flow.client_port)
+                        raw.recv_one_with_ack_control_into(generation,&mut wire,
+                            flow.ipv4_tuple(!server),peer_persona,outer_repair_enabled)
                     };
-                    let tuple=Ipv4Tuple{src_ip:&src,dst_ip:&dst,src_port:sp,dst_port:dp};
-                    let (len,seq32,ack32,peer_sack,peer_sack_count)=match raw.recv_one_with_ack_control_into(
-                        generation,&mut wire,tuple,peer_persona,outer_repair_enabled
-                    ){
+                    let (len,seq32,ack32,peer_sack,peer_sack_count)=match incoming{
                         Ok(data)=>data,
                         Err(wbd_platform::linux_raw_carrier::RawTxError::Kernel(110))=>{
                             rx_err_timeout.fetch_add(1,Ordering::Relaxed);
@@ -1351,25 +1315,14 @@ impl GameKernelOwner{
         if self.stop.load(Ordering::Acquire)||slot>=self.rx.len()||
             slot>=self.rx_lane_switch.len()||seq==0||
             prepared.slot!=slot{return Err(())}
-        let (src,dst,sp,dp)=if self.server{
-            (flow.client_ip,flow.server_ip,flow.client_port,flow.server_port)
-        }else{
-            (flow.server_ip,flow.client_ip,flow.server_port,flow.client_port)
-        };
-        let tuple=Ipv4Tuple{src_ip:&src,dst_ip:&dst,src_port:sp,dst_port:dp};
-        let new_raw=Arc::new(ScopedRawIpv4Rx::open_exact_tuple(
-            &self.physical_ifname,self.physical_ifindex,
-            self.physical_generation,tuple).map_err(|_|())?);
+        let new_raw=Arc::new(flow.open_rx(&self.physical_ifname,self.physical_ifindex,
+            self.physical_generation,self.server).map_err(|_|())?);
         // A port-only rekey retains the existing physical TX endpoint.
-        // If an authenticated lane changes IP, prepare its new route before
-        // the existing TX owner commits the crypto/tuple switch.
-        let source=std::net::Ipv4Addr::from(dst);
-        let peer=std::net::Ipv4Addr::from(src);
-        let new_tx=if self.tx[slot].l4_route_matches(source,peer){
+        let new_tx=if flow.tx_matches(&self.tx[slot],self.server){
             Arc::clone(&self.tx[slot])
         }else{
-            Arc::new(ScopedRawIpv4Tx::open_l4(&self.physical_ifname,self.physical_ifindex,
-                self.physical_generation,source,peer).map_err(|_|())?)
+            Arc::new(flow.open_tx(&self.physical_ifname,self.physical_ifindex,
+                self.physical_generation,self.server).map_err(|_|())?)
         };
         let (tx_ack,tx_done)=mpsc::sync_channel(1);
         self.tx_lane_switch.try_send(TxLaneSwitch{

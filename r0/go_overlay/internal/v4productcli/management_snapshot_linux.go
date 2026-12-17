@@ -55,10 +55,10 @@ type managedClient struct {
  GameCopiedPerSecond *float64 `json:"game_copied_per_second,omitempty"`
  GameDeliveredPerSecond *float64 `json:"game_delivered_per_second,omitempty"`
 }
-func managedClientFor(key realityfront.V4LinuxGameCohortID,ip [4]byte,lease string,at time.Time)managedClient{
+func managedClientFor(key realityfront.V4LinuxGameCohortID,ip netip.Addr,lease string,at time.Time)managedClient{
  mode:="normal";if key.Lanes>1{mode=fmt.Sprintf("game%d",key.Lanes)}
  sec:=int64(0);if !at.IsZero(){sec=int64(time.Since(at)/time.Second)}
- return managedClient{Account:key.Principal,Device:hex.EncodeToString(key.TunnelID[:8]),Session:hex.EncodeToString(key.Epoch[:8]),TunnelIP:lease,RemoteIP:netip.AddrFrom4(ip).String(),State:"online",Mode:mode,Lanes:key.Lanes,ConnectedSeconds:sec,FEC:"",Cipher:"unknown"}
+ return managedClient{Account:key.Principal,Device:hex.EncodeToString(key.TunnelID[:8]),Session:hex.EncodeToString(key.Epoch[:8]),TunnelIP:lease,RemoteIP:ip.String(),State:"online",Mode:mode,Lanes:key.Lanes,ConnectedSeconds:sec,FEC:"",Cipher:"unknown"}
 }
 func(r *managedClient)applyIdentity(i realityfront.ManagementSessionIdentity){
  r.Account=i.Principal;r.TunnelIP=i.Lease;r.Session=hex.EncodeToString(i.Epoch[:8]);if r.Lanes==1{r.Session=hex.EncodeToString(i.Incarnation[:8])};r.ClientRecordLimit=i.ClientRecordLimit;r.ServerRecordLimit=i.ServerRecordLimit
@@ -75,8 +75,12 @@ func(r *managedClient) applyNegotiatedBudget(){
  mode:=uint32(0)
  if r.Lanes>1{mode=2}
  if r.FEC!="off"{mode++}
- if b,e:=realityfront.V4DeriveColdMTUBudget(realityfront.V4ColdMTUBudgetInput{
-  ConfiguredOuterIPMTU:1500,PeerAdvertisedMSS:1460,
+ peer,_:=netip.ParseAddr(r.RemoteIP)
+ ipv6:=nativeOuterIPv6(peer)
+ maxMSS:=uint32(1460)
+ if ipv6{maxMSS=1440}
+ if b,e:=deriveOriginalColdBudget(ipv6,realityfront.V4ColdMTUBudgetInput{
+  ConfiguredOuterIPMTU:1500,PeerAdvertisedMSS:maxMSS,
   AgreedRecordWireCap:uint32(min(r.ClientRecordLimit,r.ServerRecordLimit)),
   IPv4HeaderBytes:20,TCPDataHeaderBytes:20,Mode:mode,
  });e==nil{r.NegotiatedInnerCap=&b.SingleInnerIPCap}

@@ -34,7 +34,7 @@
       "kind": "replace",
       "path": "cmd/wbd-client/main_windows.go",
       "original_blob": "57f0e5a2d9d3187f36edfa77ec5da8031e9e5cbc",
-      "result_blob": "5651df0bcee88d176a54f31a589fa6a58931c7fc",
+      "result_blob": "bb672a6e2cf27a6ef7a5dc4088f89ecbefffde81",
       "patches": [
         {
           "find": "\tflag.Parse()",
@@ -355,6 +355,34 @@
         {
           "find": "single physical bootstrap DNS IPv4, port 53, no fallback",
           "replace": "single physical bootstrap and enabled CN-domain DNS IPv4, port 53, no fallback"
+        },
+        {
+          "find": "server IPv4 or DNS hostname; independent of TLS server-name",
+          "replace": "server IPv4, native IPv6 or DNS hostname (A preferred, then AAAA); independent of TLS server-name"
+        },
+        {
+          "find": "outer complete IPv4 IP packet ceiling (default 1460, no L2); inner auto-derived",
+          "replace": "outer complete IP packet ceiling (default 1460, IPv6 min 1280, no L2); inner auto-derived"
+        },
+        {
+          "find": "\t// Native V4: an IPv4 literal needs no DNS; a domain is validated here\n\t// without network I/O. Resolution happens at EACH cold OS generation.\n\tvar serverIP netip.Addr\n\tserverHost := \"\"\n\tif parsed,parseErr:=netip.ParseAddr(*serverIPText);parseErr==nil {\n\t\tif !parsed.Is4(){return errors.New(\"server-ip: outer IPv6 is not supported\")}\n\t\tserverIP=parsed\n\t} else {\n\t\tvar hostErr error\n\t\tserverHost,hostErr=m0CanonicalWindowsServerHost(*serverIPText)\n\t\tif hostErr!=nil{return hostErr}\n\t}\n",
+          "replace": ""
+        },
+        {
+          "find": "\t// A zero record cap is auto: the largest steady-state TLS-like record\n\t// that fits the operator's outer IPv4 MTU. A nonzero cap remains an upper\n\t// bound and is still clamped by this outer packet ceiling.\n\teffectiveRecordLimit, err := pathmtu.ResolveConfiguredRecordWireLimit(*mtu, 20, 20, int(*clientLimit))",
+          "replace": "\t// Config inspection never performs DNS. For a hostname the IPv4\n\t// ceiling is provisional; the selected cold family narrows it before SYN.\n\tserverIP,serverHost,err:=m0WindowsServerEndpoint(*serverIPText,*nativeV4Product)\n\tif err!=nil{return err}\n\touterHeader:=20\n\tif serverIP.Is6(){outerHeader=40}\n\teffectiveRecordLimit, err := pathmtu.ResolveConfiguredRecordWireLimit(*mtu, outerHeader, 20, int(*clientLimit))"
+        },
+        {
+          "find": "tunMTU,err=m0WindowsV4StartupInnerMTU(",
+          "replace": "tunMTU,err=m0WindowsOuterStartupInnerMTU("
+        },
+        {
+          "find": "uint32(*mtu),uint32(*clientLimit),mode,gameFEC)",
+          "replace": "uint32(*mtu),uint32(*clientLimit),mode,gameFEC,serverIP.Is6())"
+        },
+        {
+          "find": "out[\"dns.direct\"]=directDNS.String()",
+          "replace": "if serverHost!=\"\"{out[\"outer-family\"]=\"A-preferred/AAAA-pending\"}else if serverIP.Is6(){out[\"outer-family\"]=\"IPv6\"}else{out[\"outer-family\"]=\"IPv4\"}\n\t\tout[\"dns.direct\"]=directDNS.String()"
         }
       ]
     },
@@ -390,7 +418,7 @@
       "kind": "replace",
       "path": "windows/gui/fields.json",
       "original_blob": "eab96b7a72a2ee46175c27e0b846b9f787768a38",
-      "result_blob": "e9a6f76f587f64763ab89cf918658b232cecaef8",
+      "result_blob": "6d89c5cffe3ffa2e5b580fdb29845b3c0269f73c",
       "patches": [
         {
           "find": "  \"fec-mode\": [",
@@ -551,6 +579,18 @@
         {
           "find": "留空使用内置 geolocation-cn；可手动更新或导入本地规则文件，重连生效；不识别加密DNS/SNI",
           "replace": "中国域名分流开启时使用；留空为内置 geolocation-cn，可手动更新或导入，重连生效"
+        },
+        {
+          "find": "服务器地址（IPv4 / 域名）",
+          "replace": "服务器地址（IPv4 / IPv6 / 域名）"
+        },
+        {
+          "find": "IPv4 直接使用；域名由原物理出口 DNS 解析，TLS 借站名称需另外填写",
+          "replace": "IP 地址直接使用，IPv6 无需方括号。域名经物理出口解析，优先 IPv4，其次 IPv6。TLS 名称独立填写"
+        },
+        {
+          "find": "默认固定 1460B（含外层 IPv4/IP-TCP 和封装、不含 L2）；1500B 仅显式设置，内层自动计算并只读",
+          "replace": "默认 1460B，含外层 IP、TCP 和封装，不含链路层。IPv6 至少 1280B，最大 1500B；内层自动计算"
         }
       ]
     },
@@ -558,7 +598,7 @@
       "kind": "replace",
       "path": "windows/gui/MainForm.cs",
       "original_blob": "6cbb0d782122afe1a0bcb0bb3855fff7fcf7d182",
-      "result_blob": "834e9cfff1e5d63f64eb8a98e466ec4c9504a308",
+      "result_blob": "7495b8ec93c31428eeffced7db1f754681f3fdb2",
       "patches": [
         {
           "find": "f.Key == \"fec-mode\" ||",
@@ -819,6 +859,14 @@
         {
           "find": "            PortableStore.NormalizeNativeCarrier(editing.Values);\n            store.Save();",
           "replace": "            PortableStore.NormalizeNativeCarrier(editing.Values);\n            PortableStore.NormalizeRealIPSplit(editing.Values);\n            SetEditor(\"split-enable\", editing.Values[\"split-enable\"]);\n            SetEditor(\"route-mode\", editing.Values[\"route-mode\"]);\n            store.Save();"
+        },
+        {
+          "find": "IPv6 默认捕获后丢弃，不提供 IPv6 传输。",
+          "replace": "外层支持 IPv4 和 IPv6；隧道只传输 IPv4 业务。"
+        },
+        {
+          "find": "                string value=Plan029Field(line,\"selected4\");\n                if (IPAddress.TryParse(value,out selected) &&\n                    selected.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork)",
+          "replace": "                string value=Plan029Field(line,\"selected4\");\n                if (string.IsNullOrEmpty(value)) value=Plan029Field(line,\"selected6\");\n                if (IPAddress.TryParse(value,out selected) &&\n                    (selected.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork ||\n                     selected.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6))"
         }
       ]
     },
@@ -1026,7 +1074,7 @@
       "kind": "replace",
       "path": "docs/PARAMETERS.json",
       "original_blob": "49bac68aaa1b5bbce001d009db2ded16b7f09192",
-      "result_blob": "2160b1eb98f6599e46ee2f50d21daa9512e7216c",
+      "result_blob": "77748432ddd91fcd1a6c49fe769153e8a6512bb1",
       "patches": [
         {
           "find": "      \"fec-parity\": {",
@@ -1105,6 +1153,14 @@
         {
           "find": "explicit PLAN029 native Rust CN IP+domain split; default off; next connect; Game2/4 CN split scoped native PASS with FEC off/fixed; Game startup padding off/tls/flows uses authenticated Rust V5 cold attach",
           "replace": "real destination IPv4 split; CN-domain DNS option implies China IPv4 split; default off; next connect"
+        },
+        {
+          "find": "\"help\": \"server public IPv4\",\n        \"source\": \"cmd/wbd-client/main_windows.go\"",
+          "replace": "\"help\": \"server IPv4, native IPv6 or DNS hostname (A preferred, then AAAA); independent of TLS server-name\",\n        \"source\": \"cmd/wbd-client/main_windows.go\""
+        },
+        {
+          "find": "\"help\": \"connection MTU\",\n        \"source\": \"cmd/wbd-client/main_windows.go\"",
+          "replace": "\"help\": \"outer complete IP packet ceiling (default 1460, IPv6 min 1280, no L2); inner auto-derived\",\n        \"source\": \"cmd/wbd-client/main_windows.go\""
         }
       ]
     },
@@ -1499,7 +1555,7 @@
       "kind": "create",
       "path": "internal/windowsownerlease/original_tls_native_product_windows.go",
       "overlay_path": "r0/go_overlay/internal/windowsownerlease/original_tls_native_product_windows.go",
-      "result_blob": "c4a64d7872cc74768cbbe9ce5b843a91b5de1625"
+      "result_blob": "60bb9cf41efbbbbe39fbc25ca1ad59b5ea3cf8ba"
     },
     {
       "kind": "create",
@@ -1511,19 +1567,19 @@
       "kind": "create",
       "path": "cmd/wbd-client/m0_native_v4_dispatch_windows.go",
       "overlay_path": "r0/go_overlay/cmd/wbd-client/m0_native_v4_dispatch_windows.go",
-      "result_blob": "461e4131e9398980a08568905e64220f89c5f101"
+      "result_blob": "4191d316830e6a462b21a075517b7cacfce4b675"
     },
     {
       "kind": "create",
       "path": "cmd/wbd-client/m0_native_v4_unavailable_windows.go",
       "overlay_path": "r0/go_overlay/cmd/wbd-client/m0_native_v4_unavailable_windows.go",
-      "result_blob": "95d5aee4342b6482f71ceb1e53bc248a3a608c44"
+      "result_blob": "ae5d049fc1d884318c402f73ab095572e5225209"
     },
     {
       "kind": "create",
       "path": "cmd/wbd-client/m0_native_v4_windows.go",
       "overlay_path": "r0/go_overlay/cmd/wbd-client/m0_native_v4_windows.go",
-      "result_blob": "9a094a9fa62edd222caa8592b7d2ff1290754893"
+      "result_blob": "7385ef1214f85324f67238d8af7194e08ceee170"
     },
     {
       "kind": "create",
@@ -1601,7 +1657,7 @@
       "kind": "create",
       "path": "cmd/wbd-client/m0_native_v4_game_windows.go",
       "overlay_path": "r0/go_overlay/cmd/wbd-client/m0_native_v4_game_windows.go",
-      "result_blob": "e86f72c2bb35606d8ec080cac808d13b793c3724"
+      "result_blob": "9baf9cf1f83a4272941cd5c5fd0fc2d6d349e879"
     },
     {
       "kind": "create",
@@ -1733,7 +1789,7 @@
       "kind": "create",
       "path": "cmd/wbd-client/m0_native_v4_game_cold_handoff_windows_test.go",
       "overlay_path": "r0/go_overlay/cmd/wbd-client/m0_native_v4_game_cold_handoff_windows_test.go",
-      "result_blob": "c3314090274b58bab704b937f00b9349d29487ad"
+      "result_blob": "9086d4dba7738cd360c08e57963fcc6830ed7cd5"
     },
     {
       "kind": "create",
@@ -1763,7 +1819,7 @@
       "kind": "create",
       "path": "cmd/wbd-client/m0_native_v4_budget_windows.go",
       "overlay_path": "r0/go_overlay/cmd/wbd-client/m0_native_v4_budget_windows.go",
-      "result_blob": "dfda8ff7dfcabb837863ac3bde679a8813f22094"
+      "result_blob": "955fb7f11bb6066bb8db899569eee7e2a086f2f6"
     },
     {
       "kind": "replace",
@@ -1861,7 +1917,7 @@
       "kind": "create",
       "path": "internal/v4productcli/linux.go",
       "overlay_path": "r0/go_overlay/internal/v4productcli/linux.go",
-      "result_blob": "37912b287b4e9a2e4a3567e3a97fd3a3389ee733"
+      "result_blob": "25ab3e4f5b00c364ae46a94c5b5b106603a44bb6"
     },
     {
       "kind": "replace",
@@ -1942,7 +1998,7 @@
       "kind": "create",
       "path": "internal/v4productcli/game_linux.go",
       "overlay_path": "r0/go_overlay/internal/v4productcli/game_linux.go",
-      "result_blob": "8522b7ea7143ada7f74820e48e4690b30e610975"
+      "result_blob": "4331f2238dd003f6e286f9d6a03d022d71e14592"
     },
     {
       "kind": "create",
@@ -1960,31 +2016,31 @@
       "kind": "create",
       "path": "internal/faketcp/native_dns_bootstrap_windows.go",
       "overlay_path": "r0/go_overlay/internal/faketcp/native_dns_bootstrap_windows.go",
-      "result_blob": "994138b0d6243d960ec824629964b11c9b43ba5c"
+      "result_blob": "aed8cfb19ea864db88a61d229e31e168bc5fa96e"
     },
     {
       "kind": "create",
       "path": "internal/faketcp/native_dns_bootstrap_windows_test.go",
       "overlay_path": "r0/go_overlay/internal/faketcp/native_dns_bootstrap_windows_test.go",
-      "result_blob": "d4a7136f72361ba76371d888f03505d7d93c185c"
+      "result_blob": "fff32ede35d5c6a82a1dc46a05309830290fb281"
     },
     {
       "kind": "create",
       "path": "internal/windowsclient/native_bootstrap_dns_windows.go",
       "overlay_path": "r0/go_overlay/internal/windowsclient/native_bootstrap_dns_windows.go",
-      "result_blob": "10b1487f523d3560952487338771fdfd0718c372"
+      "result_blob": "10ed129b951a4ddb2518f164b2ec279f36f86d8c"
     },
     {
       "kind": "create",
       "path": "internal/windowsclient/native_bootstrap_dns_windows_test.go",
       "overlay_path": "r0/go_overlay/internal/windowsclient/native_bootstrap_dns_windows_test.go",
-      "result_blob": "ed831814daa3b5a880f57e08ec219ba7c819a96a"
+      "result_blob": "583a4bc5969a880f7ff2119e542df8a64b0350e3"
     },
     {
       "kind": "create",
       "path": "cmd/wbd-client/m0_plan029_server_name_windows_test.go",
       "overlay_path": "r0/go_overlay/cmd/wbd-client/m0_plan029_server_name_windows_test.go",
-      "result_blob": "4ae202983ed61d98ccfdff35a8f5b09f3541f3ff"
+      "result_blob": "4c75afca64f1d86733c8bd4345073ba01fac5ae4"
     },
     {
       "kind": "create",
@@ -2032,13 +2088,13 @@
       "kind": "create",
       "path": "internal/windowsclient/native_plan029_no_wfp_routes_windows.go",
       "overlay_path": "r0/go_overlay/internal/windowsclient/native_plan029_no_wfp_routes_windows.go",
-      "result_blob": "0bb2ea832657b7effc50f86067e1d1803b497189"
+      "result_blob": "aaea5fd71f4682f4300b43f4f611d101b054c081"
     },
     {
       "kind": "create",
       "path": "internal/windowsclient/native_plan029_no_wfp_assembly_windows.go",
       "overlay_path": "r0/go_overlay/internal/windowsclient/native_plan029_no_wfp_assembly_windows.go",
-      "result_blob": "d4c6c1fe51bcead11aab4ef3391f9205cda42325"
+      "result_blob": "df8809d035aa4687dca18ea1a496e260b2bcb395"
     },
     {
       "kind": "create",
@@ -2050,7 +2106,7 @@
       "kind": "create",
       "path": "cmd/wbd-client/m0_plan029_cold_split_windows.go",
       "overlay_path": "r0/go_overlay/cmd/wbd-client/m0_plan029_cold_split_windows.go",
-      "result_blob": "73a214a70a2a545b2c5c056a3ace01721432310d"
+      "result_blob": "0ef2ec4bf24c21b94394149f6b4d9234750d282e"
     },
     {
       "kind": "create",
@@ -2152,13 +2208,13 @@
       "kind": "create",
       "path": "internal/v4productcli/management_linux.go",
       "overlay_path": "r0/go_overlay/internal/v4productcli/management_linux.go",
-      "result_blob": "5049b169e6a4733f1f06c56d50275b23c71cb96e"
+      "result_blob": "7a005a516bb7559041bad1fcab5a93050965684c"
     },
     {
       "kind": "create",
       "path": "internal/v4productcli/management_snapshot_linux.go",
       "overlay_path": "r0/go_overlay/internal/v4productcli/management_snapshot_linux.go",
-      "result_blob": "a960008eb132075d9e64f233771d86939ee1b025"
+      "result_blob": "f42d8352bb9f1df797eb9e434f3df474274c9f6e"
     },
     {
       "kind": "create",
@@ -2210,7 +2266,37 @@
       "kind": "create",
       "path": "internal/faketcp/xdp_native_windows.go",
       "overlay_path": "r0/go_overlay/internal/faketcp/xdp_native_windows.go",
-      "result_blob": "b1c5f1904e183fcedd5b36f7e25fbd24984f6074"
+      "result_blob": "a855ffd5e6209b09d4d2da4a38e7db25fd7ee685"
+    },
+    {
+      "kind": "create",
+      "path": "internal/windowsclient/native_ipv6_outer_plan_windows.go",
+      "overlay_path": "r0/go_overlay/internal/windowsclient/native_ipv6_outer_plan_windows.go",
+      "result_blob": "5fa00906e2ab4bc496c5c9c86267ef379b832993"
+    },
+    {
+      "kind": "create",
+      "path": "internal/windowsclient/native_ipv6_underlay_windows.go",
+      "overlay_path": "r0/go_overlay/internal/windowsclient/native_ipv6_underlay_windows.go",
+      "result_blob": "50ef213f8ee7173b02bda6828534f100f14119d7"
+    },
+    {
+      "kind": "create",
+      "path": "internal/windowsclient/native_ipv6_underlay_windows_test.go",
+      "overlay_path": "r0/go_overlay/internal/windowsclient/native_ipv6_underlay_windows_test.go",
+      "result_blob": "8fbd5493f927f7417fdc50dfc2d88a82e36e1feb"
+    },
+    {
+      "kind": "create",
+      "path": "internal/v4productcli/peer_linux.go",
+      "overlay_path": "r0/go_overlay/internal/v4productcli/peer_linux.go",
+      "result_blob": "9de18400076d251219b0fb54ede92ca05771fd92"
+    },
+    {
+      "kind": "create",
+      "path": "internal/v4productcli/peer_linux_test.go",
+      "overlay_path": "r0/go_overlay/internal/v4productcli/peer_linux_test.go",
+      "result_blob": "e2a5362ab381d98e8dd7858599985fe5827e1a58"
     }
   ],
   "windows_donor_source": "6ec6b5836c2b70a85f2ef89c2f5ea4525c6ed340"

@@ -779,6 +779,12 @@ pub struct ScopedRawIpv4Rx {
     borrow:BorrowFence,
     serialize:Mutex<()>,
 }
+#[derive(Clone,Copy)]
+enum GameReceiveTuple<'a> {
+    V4(Ipv4Tuple<'a>,PacketPersona),
+    V6(Ipv6Tuple<'a>),
+}
+
 impl ScopedRawIpv4Rx {
     /// Original Go FakeTCP receives on AF_PACKET even if Linux netfilter
     /// drops TCP/443 in PREROUTING/INPUT to suppress the kernel TCP stack.
@@ -927,6 +933,16 @@ impl ScopedRawIpv4Rx {
     pub fn recv_one_with_ack_control_into(&self,generation:u32,buffer:&mut [u8],
         tuple:Ipv4Tuple<'_>,persona:PacketPersona,allow_pure_ack:bool)
         ->Result<(usize,u32,u32,[crate::ipv4_tcp::SackRange32;4],usize),RawTxError>{
+        self.recv_one_control(generation,buffer,GameReceiveTuple::V4(tuple,persona),allow_pure_ack)
+    }
+    pub fn recv_one_ipv6_with_ack_control_into(&self,generation:u32,buffer:&mut [u8],
+        tuple:Ipv6Tuple<'_>,allow_pure_ack:bool)
+        ->Result<(usize,u32,u32,[ipv4_tcp::SackRange32;4],usize),RawTxError>{
+        self.recv_one_control(generation,buffer,GameReceiveTuple::V6(tuple),allow_pure_ack)
+    }
+    fn recv_one_control(&self,generation:u32,buffer:&mut [u8],
+        scope:GameReceiveTuple<'_>,allow_pure_ack:bool)
+        ->Result<(usize,u32,u32,[ipv4_tcp::SackRange32;4],usize),RawTxError>{
         if generation!=self.generation{return Err(RawTxError::InvalidScope)}
         if self.is_stopping(){return Err(RawTxError::Stopped)}
         if buffer.len()<64{return Err(RawTxError::InvalidPacket)}
@@ -962,32 +978,42 @@ impl ScopedRawIpv4Rx {
                 return Err(RawTxError::Kernel(e))
             }
             let n=n as usize;
-            if n<40 {continue}
-            let parsed=match parse_data_packet_fast(&buffer[..n],TrustedRx{
-                tuple,persona,mtu:self.mtu,authenticated_options:None,
-            }){
+            let parsed=match scope{
+                GameReceiveTuple::V4(tuple,persona)=>{
+                    let trusted=TrustedRx{tuple,persona,mtu:self.mtu,authenticated_options:None};
+                    if n<40{continue}
+                    if allow_pure_ack && buffer[0]==0x45 && buffer[33]==0x10{
+                        if let Ok(ack)=parse_ack_packet(&buffer[..n],trusted,true){
+                            let mut slots=[ipv4_tcp::SackRange32{start:0,end:0};4];
+                            let count=ack.sacks().len();
+                            slots[..count].copy_from_slice(ack.sacks());
+                            return Ok((0,0,ack.ack32,slots,count))
+                        }
+                        continue
+                    }
+                    parse_data_packet_fast(&buffer[..n],trusted)
+                }
+                GameReceiveTuple::V6(tuple)=>{
+                    if n<ipv6_tcp::BASE_OVERHEAD{continue}
+                    let trusted=ipv6_tcp::TrustedRx{tuple,mtu:self.mtu,authenticated_options:None};
+                    if allow_pure_ack && buffer[53]==0x10{
+                        if let Ok(ack)=ipv6_tcp::parse_ack_packet(&buffer[..n],trusted,true){
+                            let mut slots=[ipv4_tcp::SackRange32{start:0,end:0};4];
+                            let count=ack.sacks().len();
+                            slots[..count].copy_from_slice(ack.sacks());
+                            return Ok((0,0,ack.ack32,slots,count))
+                        }
+                        continue
+                    }
+                    ipv6_tcp::parse_data_packet_fast(&buffer[..n],trusted)
+                }
+            };
+            let parsed=match parsed{
                 Ok(p)=>p,
                 Err(RxError::WrongTuple|RxError::WrongProtocol|
                     RxError::InvalidDataFlags|RxError::EmptyData|
                     RxError::WrongPersona|RxError::FragmentedOrUnexpectedFlags|
-                    RxError::WrongVersionOrIhl) => {
-                    if allow_pure_ack && buffer[0]==0x45 && buffer[33]==0x10 {
-                        if let Ok(ack)=parse_ack_packet(&buffer[..n],TrustedRx{
-                            tuple,persona,mtu:self.mtu,authenticated_options:None,
-                        },true){
-                            // Original cold Go SYN/SYN-ACK enables SACK; mirror
-                            // Normal's up-to-four checksum/tuple-checked positive
-                            // intervals without heap or extra RX path.
-                            let mut slots=[crate::ipv4_tcp::SackRange32{
-                                start:0,end:0
-                            };4];
-                            let count=ack.sacks().len().min(slots.len());
-                            slots[..count].copy_from_slice(&ack.sacks()[..count]);
-                            return Ok((0,0,ack.ack32,slots,count))
-                        }
-                    }
-                    continue
-                },
+                    RxError::WrongVersionOrIhl)=>continue,
                 Err(_)=>return Err(RawTxError::InvalidPacket),
             };
             let start=n-parsed.ciphertext.len();

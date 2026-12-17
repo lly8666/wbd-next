@@ -17,7 +17,7 @@ import (
 
 // PLAN029 no-old-WFP route stage. Uses the original bounded Win32
 // N4WindowsRouteBackend and the existing N4NativeUnifiedTxn v2 WAL:
-// server /32 physical escape then precisely two /1 captures, plus only
+// IPv4-only server /32 escape then precisely two IPv4 /1 captures, plus
 // configured DNS /32. Never emits CN/LAN prefix routes or WFP filters.
 // An interrupted multi-route write has a dedicated per-entry durable
 // receipt; only confirmed owned entries may be deleted by exact CAS.
@@ -60,7 +60,7 @@ func n4NoWFPWithSyntheticTCPKey(
  out:=append(append([]NativeRouteKey(nil),original...),
   NativeRouteKey{Prefix:netip.PrefixFrom(synthetic,32),
    Interface:original[1].Interface,NextHop:netip.IPv4Unspecified(),Metric:5})
- if err:=n4ValidateRouteBatch(out);err!=nil{return nil,err}
+ if err:=n4NoWFPValidateRouteBatch(out,original[1].Interface);err!=nil{return nil,err}
  return out,nil
 }
 func(s n4WindowsNoWFPRouteStage) Name()string{return "routes"}
@@ -71,7 +71,7 @@ func(s n4WindowsNoWFPRouteStage) expected(ctx context.Context,id N4UnifiedIdenti
  pnp,err:=n4ProbeOriginalWintunPnP(ctx,id)
  if err!=nil{return nil,err}
  if pnp.InstanceSHA256!=id.PnPInstanceSHA256{return nil,ErrN4ForeignRoute}
- base,err:=N4BuildCompactNativeRouteKeys(s.Plan,id.WintunIndex)
+ base,err:=n4NoWFPCompactRouteKeys(s.Plan,id.WintunIndex)
  if err!=nil{return nil,err}
  return n4NoWFPWithSyntheticTCPKey(base,s.Plan,s.SyntheticTCP4)
 }
@@ -155,7 +155,7 @@ type n4NoWFPRouteEnvelope struct{
 }
 func n4NoWFPValidateRouteSidecar(j n4NoWFPRouteSidecar,id N4UnifiedIdentity,
  keys []NativeRouteKey)error{
- if !id.valid()||n4ValidateRouteBatch(keys)!=nil||
+ if !id.valid()||n4NoWFPValidateRouteBatch(keys,id.WintunIndex)!=nil||
   j.Schema!=n4NoWFPRouteSidecarSchema||j.Identity!=id||
   (j.Phase!="applying"&&j.Phase!="active"&&j.Phase!="cleaning")||
   len(j.Entries)>len(keys){return ErrN4JournalConflict}
@@ -219,7 +219,7 @@ func n4NoWFPReadRouteSidecar(path string,id N4UnifiedIdentity,
 
 func n4NoWFPApplyRoutes(ctx context.Context,sidecar string,id N4UnifiedIdentity,
  keys []NativeRouteKey,backend NativeRouteBackend)error{
- if sidecar==""||backend==nil||!id.valid()||n4ValidateRouteBatch(keys)!=nil{
+ if sidecar==""||backend==nil||!id.valid()||n4NoWFPValidateRouteBatch(keys,id.WintunIndex)!=nil{
   return ErrN4JournalConflict
  }
  // This create-exclusion receipt is committed AFTER the parent durable
@@ -245,7 +245,7 @@ func n4NoWFPApplyRoutes(ctx context.Context,sidecar string,id N4UnifiedIdentity,
 }
 func n4NoWFPRecoverRoutes(ctx context.Context,sidecar string,id N4UnifiedIdentity,
  keys []NativeRouteKey,backend NativeRouteBackend)error{
- if sidecar==""||backend==nil||!id.valid()||n4ValidateRouteBatch(keys)!=nil{
+ if sidecar==""||backend==nil||!id.valid()||n4NoWFPValidateRouteBatch(keys,id.WintunIndex)!=nil{
   return ErrN4JournalConflict
  }
  j,err:=n4NoWFPReadRouteSidecar(sidecar,id,keys)

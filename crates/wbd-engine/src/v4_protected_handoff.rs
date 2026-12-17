@@ -46,12 +46,73 @@ impl GoFlow {
     }
     pub(crate) fn destination(&self,from_server:bool)->std::net::IpAddr{
         if self.is_ipv6(){(*self.ipv6_tuple(from_server).dst_ip).into()}
-        else{(*self.ipv4_tuple(from_server).dst_ip).into()}
+        else if from_server{self.client_ip.into()}else{self.server_ip.into()}
     }
     pub(crate) fn source(&self,from_server:bool)->std::net::IpAddr{
         self.destination(!from_server)
     }
     pub(crate) fn overhead(&self)->usize{if self.is_ipv6(){60}else{40}}
+}
+
+// Both Linux owner families select the authorized address pair once per
+// attach/batch. The raw driver, XSK ring, generation and loan fences are shared.
+#[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+mod native_linux {
+    use super::GoFlow;
+    use wbd_platform::linux_raw_carrier::{ScopedRawIpv4Rx,ScopedRawIpv4Tx,RawTxError};
+    use wbd_platform::linux_route_events::{RouteEvents,RouteEventSnapshot};
+    use wbd_platform::ipv4_tcp::{Presentation,SackRange32};
+    use wbd_types::buffer_contract::FrozenRecordHandle;
+    impl GoFlow {
+        pub(crate) fn route_event(&self,events:&RouteEvents)->RouteEventSnapshot{
+            if self.is_ipv6(){events.snapshot_ipv6()}else{events.snapshot()}
+        }
+        pub(crate) fn open_rx(&self,ifname:&str,index:u32,generation:u32,server:bool)
+            ->Result<ScopedRawIpv4Rx,RawTxError>{
+            if self.is_ipv6(){ScopedRawIpv4Rx::open_exact_ipv6_tuple(
+                ifname,index,generation,self.ipv6_tuple(!server))}
+            else{ScopedRawIpv4Rx::open_exact_tuple(
+                ifname,index,generation,self.ipv4_tuple(!server))}
+        }
+        pub(crate) fn open_tx(&self,ifname:&str,index:u32,generation:u32,server:bool)
+            ->Result<ScopedRawIpv4Tx,RawTxError>{
+            if self.is_ipv6(){
+                let t=self.ipv6_tuple(server);
+                ScopedRawIpv4Tx::open_l4_ipv6(ifname,index,generation,(*t.src_ip).into(),(*t.dst_ip).into())
+            }else{
+                let (local,remote)=if server{(self.server_ip,self.client_ip)}else{(self.client_ip,self.server_ip)};
+                ScopedRawIpv4Tx::open_l4(ifname,index,generation,local.into(),remote.into())
+            }
+        }
+        pub(crate) fn tx_matches(&self,tx:&ScopedRawIpv4Tx,server:bool)->bool{
+            if self.is_ipv6(){
+                let t=self.ipv6_tuple(server);
+                tx.l4_route_matches_ipv6((*t.src_ip).into(),(*t.dst_ip).into())
+            }else{
+                let (local,remote)=if server{(self.server_ip,self.client_ip)}else{(self.client_ip,self.server_ip)};
+                tx.l4_route_matches(local.into(),remote.into())
+            }
+        }
+        pub(crate) fn send_one<H:FrozenRecordHandle>(&self,tx:&ScopedRawIpv4Tx,generation:u32,
+            server:bool,record:&H,p:Presentation,game:bool)->bool{
+            if self.is_ipv6(){
+                tx.send_kernel_multimsg_ipv6(generation,std::slice::from_ref(record),
+                    self.ipv6_tuple(server),std::slice::from_ref(&p)).outcome.accepted_prefix==1
+            }else{
+                let tuple=self.ipv4_tuple(server);
+                let sent=if game{tx.send_game_one(generation,record,tuple,p)}
+                    else{tx.send_one(generation,record,tuple,p)};
+                sent.is_ok_and(|n|n==self.overhead()+record.bytes().len())
+            }
+        }
+        pub(crate) fn send_ack(&self,tx:&ScopedRawIpv4Tx,generation:u32,server:bool,
+            seq:u32,ack:u32,sacks:&[SackRange32])->Result<usize,RawTxError>{
+            if self.is_ipv6(){tx.send_presentation_ack_sack_ipv6(
+                generation,self.ipv6_tuple(server),seq,ack,sacks)}
+            else{tx.send_presentation_ack_sack(
+                generation,self.ipv4_tuple(server),seq,ack,sacks)}
+        }
+    }
 }
 
 #[derive(Clone,Copy,Debug,Eq,PartialEq)]
