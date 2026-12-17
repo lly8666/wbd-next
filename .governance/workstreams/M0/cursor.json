@@ -4,27 +4,27 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 3007,
-  "checkpoint_sha": "569eb9dae4e9e7115cce418ebb76c4c694744e52",
+  "sequence": 3008,
+  "checkpoint_sha": "91c030c45963edb0d75ff49143f81e8f51aad8cb",
   "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "Representative native pressure and real default server listener checks",
-  "why_now": "User requested typical multi-endpoint loads and actual server default. Reuse the exact H3005 Linux/Windows products.",
+  "current_task": "Restore existing startup padding on Windows Fixed/Auto and Linux defaults",
+  "why_now": "H3006 real off versus flows exposed an old post-authentication Windows rejection in both families; Linux had distinct owned readback and mixed-MTU issues.",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。 W1Q/L4全模式统一，旧稳态架构退役。",
-  "next_action": "Collect 49960059023 in parallel with H3006 49959755749; validate application, shaping/STOP separately. Then run product/WinForms confirmation of the targeted startup-padding fix.",
+  "next_action": "Collect exact candidate run 49960422316 and H3007 characterization 49960059023. Review original WinForms Connect/Stop and enabled/disabled real data plus wire, rerun only identified failures.",
   "unverified": true,
   "last_tested_source": "b3c3b3eee003a7d19da0d28352d2bc088e6a0284",
   "evidence_refs": [
-    "docs/evidence/M0/20261217-H3005-IPV6-SCOPED-ACCEPTANCE.json"
+    "docs/evidence/M0/20261217-H3006-IPV6-PADDING-BASELINE.json"
   ],
   "context_refs": [
+    "docs/devlog/M0/20261217-M0-H3008-IPV6-PADDING-OWNER-AND-GUI.md",
     "docs/devlog/M0/20261217-M0-H3007-IPV6-TYPICAL-APPLICATION-LOAD.md",
     "docs/devlog/M0/20261217-M0-H3006-IPV6-PADDING-BASELINE.md",
     "docs/devlog/M0/20261217-M0-H3005-IPV6-ACCEPTANCE.md",
     "docs/devlog/M0/20261217-M0-H3004-IPV6-AUTO-AND-GUI.md",
-    "docs/devlog/M0/20261217-M0-H3003-IPV6-NATIVE-QUALIFICATION.md",
-    "docs/devlog/M0/20261217-M0-H3002-IPV6-NATIVE-INTEGRATION.md"
+    "docs/devlog/M0/20261217-M0-H3003-IPV6-NATIVE-QUALIFICATION.md"
   ],
   "open_requests": [],
-  "partial_summary": "H3007 fixture-only, exact product b3c3b3eee. Windows Fixed6+flows on both outer families reproduced original owner refusal; Linux Normal app succeeds but missing server accepted-pad receipt, investigating separately."
+  "partial_summary": "H3008 product 91c030c45, only existing source-padding mode and Linux owner config/receipt changed. H3006 original 6 red preserved; 2 real Windows startup rejects and 4 incomplete Normal server receipts. H3007 benchmarks remain separate exact H3003 version."
 }
