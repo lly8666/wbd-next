@@ -153,8 +153,8 @@ def shape(carrier, profile, server_space):
 def child(role, kind, local, remote, gate, token, carrier, profile):
     tcp_mbps, udp_bps, probe_bytes = offered(profile, carrier)
     if kind == "mix":
-        work.SECONDS, work.RATE_MBPS, work.UDP_BYTES = SECONDS, tcp_mbps, probe_bytes
-        work.endpoint(role, "down", local, remote, APP_GATEWAY, gate, token)
+        work.SECONDS, work.RATE_MBPS = SECONDS, tcp_mbps
+        work.endpoint(role, "down", local, remote, APP_GATEWAY, gate, token, str(probe_bytes))
         return
     assert kind == "load"
     # A separate socket/process gives the UDP bulk generator and small
@@ -171,7 +171,7 @@ def child(role, kind, local, remote, gate, token, carrier, profile):
 def run_apps(out, carrier, leases, before, row, profile="contention", clients=tuple(zip(C, APP)), origin=T, server_space=S):
     assert len(leases) == len(clients) == len(row["ranks"])
     tcp_mbps, udp_bps, udp_probe_bytes = offered(profile, carrier)
-    work.SECONDS, work.RATE_MBPS, work.UDP_BYTES = SECONDS, tcp_mbps, udp_probe_bytes
+    work.SECONDS, work.RATE_MBPS = SECONDS, tcp_mbps
     row["offer"] = {"profile": profile, "seconds": SECONDS, "tcp_mbps_each": tcp_mbps, "udp_bulk_mbps_each": udp_bps/1e6,
                     "ipv4_udp_probe_bytes_including_headers": 20+8+udp_probe_bytes,
                     "ipv4_udp_bulk_bytes_including_headers": 20+8+bulk.SIZE}
@@ -429,8 +429,10 @@ def main(carrier):
              "carrier":carrier,"offered_tcp_mbps_each":TCP_OFFER_MBPS,
              "offered_udp_bulk_mbps_each":offered("contention",carrier)[1]/1e6,"offer_seconds":SECONDS,
              "same_runner_paired":True,"status":"INCOMPLETE","arms":[]}
-    concepts = [(r, "contention") for r in RANKS]
+    only_control = os.environ.get("WBD_LIVE_QOS_CONTROL_ONLY") == "1"
+    concepts = [] if only_control else [(r, "contention") for r in RANKS]
     control = os.environ.get("WBD_LIVE_QOS_NO_CONTEST") == "1"
+    assert not only_control or control
     if control:
         concepts.append((("high", "low"), "no-contest"))
     try:
@@ -458,8 +460,12 @@ def main(carrier):
                     row["command_output"]=str(e.stdout)[-1000:]
             finally:
                 save(d/"arm.json",row)
-        assert all(r["status"]=="MEASURED" for r in summary["arms"][:3]), "one or more incomplete native contention arms"
-        summary["status"]=qualify(summary)
+        if only_control:
+            assert summary["arms"][0]["status"]=="MEASURED", "incomplete native no-contention control"
+            summary["status"]=summary["no_contest"]
+        else:
+            assert all(r["status"]=="MEASURED" for r in summary["arms"][:3]), "one or more incomplete native contention arms"
+            summary["status"]=qualify(summary)
         if control and summary["arms"][-1]["status"] != "MEASURED":
             summary["no_contest"] = "CONTROL_FAILURE"
         for i,row in enumerate(summary["arms"]):

@@ -37,7 +37,7 @@ def windows_qos_request(env):
     return priority,scheduler
 
 
-def windows_qos_receipt(client,server,lanes,qos,gui):
+def windows_qos_receipt(client,server,lanes,qos,gui,mixed=None):
     priority,scheduler=qos
     windows_carrier="normal" if lanes==1 else "game"
     linux_carrier="normal" if lanes==1 else f"game{lanes}"
@@ -49,12 +49,38 @@ def windows_qos_receipt(client,server,lanes,qos,gui):
                      "true" if scheduler=="small-strict" else "false", linux_carrier)
     if not actual_windows or any(x!=(windows_carrier,scheduler) for x in actual_windows):
         raise RuntimeError("Windows native owner packet scheduler differs from the actual CLI/GUI selection")
-    if not actual_server or any(x[:3]!=expected_server for x in actual_server):
-        raise RuntimeError("Linux native owner priority/scheduler differs from protected Windows settings")
+    mixed_peers=None
+    if mixed is None:
+        if not actual_server or any(x[:3]!=expected_server for x in actual_server):
+            raise RuntimeError("Linux native owner priority/scheduler differs from protected Windows settings")
+    else:
+        # The already-exercised Linux peer has the opposite rank and
+        # flow-fair on THIS server. Require the exact two settings and
+        # bind each pair to its protected lease, not just a rank found
+        # somewhere in the combined Rust log.
+        windows_rank=int(expected_server[0])
+        linux_rank={1:2,2:1}[windows_rank]
+        expected_native=sorted((expected_server,(str(linux_rank),"false","normal")))
+        if (lanes!=1 or mixed["status"]!="PASS" or mixed["concurrent_native_owners"]!=2 or
+            (mixed["windows_rank"],mixed["linux_rank"])!=(windows_rank,linux_rank) or
+            sorted(x[:3] for x in actual_server)!=expected_native or any(x[3]!="l4" for x in actual_server)):
+            raise RuntimeError("mixed Windows/Linux native owners did not apply both exact QoS selections")
+        protected=re.findall(r"\bV4_PUBLIC_CLIENT_QOS_AUTHENTICATED role=server lease=(\S+) client_ip=(\S+) "
+                             r"client_port=(\d+) priority=(\d+) scheduler=(\d+) carrier=normal\b",server)
+        expected_protected=sorted((
+            (mixed["windows_tls_lease"]+"/32",str(windows_rank),"1" if scheduler=="small-strict" else "0"),
+            (mixed["linux_tls_lease"]+"/32",str(linux_rank),"0")))
+        if (sorted((row[0],row[3],row[4]) for row in protected)!=expected_protected or
+            len({row[1] for row in protected})!=2):
+            raise RuntimeError("mixed Windows/Linux protected QoS did not match the two distinct native leases")
+        mixed_peers=[{"lease":lease,"client_ip":ip,"port":int(port),"rank":int(rank),"scheduler":int(schedule)}
+                     for lease,ip,port,rank,schedule in protected]
     applied={"client_priority":priority,"packet_scheduler":scheduler,
              "entry":"WINFORMS_PROFILE" if gui else "ORIGINAL_CLI_ARGV",
              "windows_native_owners":len(actual_windows),"server_native_owners":len(actual_server),
              "server_native_backends":[x[3] for x in actual_server]}
+    if mixed_peers is not None:
+        applied["protected_mixed_peers"]=mixed_peers
     if gui:
         detail=f" client_priority={priority} packet_scheduler={scheduler}"
         for suffix in ("PROFILE_RELOADED","CHECK_CONFIG_PASS","ACTIVE_CONFIG_MATCH"):
@@ -84,6 +110,9 @@ if ((outer_smoke=="6" and mode=="auto") or (outer_smoke and (outer_padding or os
 if outer_smoke=="6" and (os.environ.get("WBD_OUTER_STRESS") or
     mode=="fixed" and outer_padding=="off") and os.environ.get("WIN_PRODUCT_SOURCE")=="91c030c45963edb0d75ff49143f81e8f51aad8cb":
  outer_source="91c030c45963edb0d75ff49143f81e8f51aad8cb"
+if (outer_mixed_qos and os.environ.get("WBD_OUTER_QOS_REPLAY")=="49978898011"
+    and os.environ.get("WIN_PRODUCT_SOURCE")=="c4f7990c429b475e98ee18b0cc2570fdafa8ff4b"):
+ outer_source=os.environ["WIN_PRODUCT_SOURCE"]
 if outer_smoke and (not unified_shared or outer_smoke not in ("4","6") or
     not os.environ.get("GITHUB_SHA") or
     any(os.environ.get(k)!=outer_source for k in ("WIN_PRODUCT_SOURCE","LINUX_BINARY_SRC","WBD_WL_BINARY_SOURCE"))):
@@ -3887,7 +3916,8 @@ print(json.dumps(result),flush=True)
  report["stop"]="PASS_BOTH_OWNED"
  if windows_qos:
   report["windows_client_qos"]=windows_qos_receipt(
-   (out/"client.log").read_text(errors="replace"),server_stop_text,lanes,windows_qos,outer_gui)
+   (out/"client.log").read_text(errors="replace"),server_stop_text,lanes,windows_qos,outer_gui,
+   report.get("outer_mixed_qos"))
  if h2962_gui:
   live=json.loads((gui_root/"data/h2962-gui-live.json").read_text())
   assert live["result"]=="PASS" and live["original_buttons"] and live["owned_stop"]

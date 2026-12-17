@@ -1,0 +1,9 @@
+# H3021 Recheck mixed-owner, small-packet and idle CPU fixture oracles
+
+No product source, protected Admission V3, CLI/GUI, ready owner, ABI, W1Q, L4, authentication, listener or FEC change. This checkpoint repairs actual acceptance-logic errors discovered by independent review of H3020 exact c4f7990c429b475e98ee18b0cc2570fdafa8ff4b / Actions 49978898011. The Linux 128-byte probe was accidentally relying on a 256-byte Python default after changing a module constant; reproduced old-red before socket/network startup, and explicit serialization of 128 fixes the deterministic check. This is not a data path regression. The mixed Windows/Linux fixture was incorrectly treating both admitted native owners as if they used the same rank and scheduler. It now requires exactly the two intended distinct authenticated lease receipts and both actual L4 owner settings. Wait for both owner publications, and install the specific inner IPv4 app route in the Linux client's freshly owned TUN just as the ordinary short application fixture does. The owned Stop deletes the namespace and route. The new source diff is fixture only; unchanged H3020 matrix jobs stay valid as evidence of the exact product.
+
+The `qos-recheck` request independently pins the original H3020 Actions run 49978898011, the c4f7990c4 product and completed successful Windows+Linux x86_64 build stages. It verifies product ancestry and byte-identified const build outputs, checks out the original WinForms assembly at product SHA, keeps the current harness SHA separate, and runs only the missing mixed WinForms/WSL2 normal scene, no-contest RAW and L4 controls, and the single-runner normal small-packet AB. Avoid re-compiling or rerunning the other modes. Record product and harness SHA separately. Business and performance results remain NOT_RUN at freeze.
+
+```feature-impact
+{"kind":"updated","ids":["linux-client-qos"],"reason":"H3021 Recheck mixed-owner, small-packet and idle CPU fixture oracles"}
+```

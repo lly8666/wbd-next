@@ -30,7 +30,7 @@ jobs:
           set -euo pipefail
           test "$GITHUB_REF" = refs/heads/experiment/m0-dual-rust-tcp
           test "$GITHUB_SHA" = "$EXPECTED"
-          case "$STAGE" in build|linux|windows|smoke|windows-auto|padding|characterize|padding-fix|win-pressure|padding-control|dual-smoke|dual-check|qos-smoke|qos-matrix) ;; *) exit 1 ;; esac
+          case "$STAGE" in build|linux|windows|smoke|windows-auto|padding|characterize|padding-fix|win-pressure|padding-control|dual-smoke|dual-check|qos-smoke|qos-matrix|qos-recheck) ;; *) exit 1 ;; esac
           product=$GITHUB_SHA
           if [[ "$STAGE" = windows-auto || "$STAGE" = padding || "$STAGE" = characterize ]]; then
             # Focused checks against the already-qualified H3003 artifacts.
@@ -54,6 +54,15 @@ jobs:
                 jq -er 'select(.head_branch=="experiment/m0-dual-rust-tcp" and .event=="workflow_dispatch" and .path==".github/workflows/m0-plan029-linux-dual-isa-native.yml" and .conclusion=="success").head_sha')
               [[ "$product" =~ ^[0-9a-f]{40}$ ]]
             fi
+          fi
+          if [[ "$STAGE" = qos-recheck ]]; then
+            [[ "$REUSE" = 49978898011 && "$ALL_MODES" = false ]]
+            product=c4f7990c429b475e98ee18b0cc2570fdafa8ff4b
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$REUSE/jobs?per_page=100" |
+              jq -e --arg sha "$product" '
+                [.jobs[] | select(.head_sha==$sha and .conclusion=="success") | .name] as $built |
+                ($built|index("native-outer / linux-build (x86_64)"))!=null and
+                ($built|index("native-outer / windows-build"))!=null' >/dev/null
           fi
           echo "product=$product" >> "$GITHUB_OUTPUT"
           if [[ -n "$REUSE" ]]; then
@@ -95,6 +104,10 @@ jobs:
             linux_cases='[{"family":6,"mode":"normal","priority":"normal","scheduler":"flow-fair"},{"family":6,"mode":"fixed","priority":"low","scheduler":"small-strict"},{"family":6,"mode":"auto","priority":"high","scheduler":"small-strict"},{"family":6,"mode":"game2","priority":"low","scheduler":"flow-fair"},{"family":6,"mode":"game2-fec","priority":"high","scheduler":"small-strict"},{"family":6,"mode":"game4","priority":"low","scheduler":"flow-fair"},{"family":6,"mode":"game4-fec","priority":"high","scheduler":"small-strict"}]'
             win_cases='[{"family":6,"mode":"normal","gui":true,"mixed_qos":true,"priority":"high","scheduler":"small-strict"},{"family":6,"mode":"normal","priority":"high","scheduler":"small-strict","stress":"clean","direction":"up","qos_udp_bytes":128},{"family":6,"mode":"fixed","priority":"low","scheduler":"flow-fair"},{"family":6,"mode":"auto","priority":"normal","scheduler":"small-strict"},{"family":6,"mode":"game2","priority":"high","scheduler":"flow-fair"},{"family":6,"mode":"game2-fec","priority":"low","scheduler":"small-strict"},{"family":6,"mode":"game4","priority":"normal","scheduler":"flow-fair"},{"family":6,"mode":"game4-fec","priority":"high","scheduler":"small-strict","gui":true,"stress":"clean","direction":"up","qos_udp_bytes":128}]'
           fi
+          if [[ "$STAGE" = qos-recheck ]]; then
+            linux_cases='[]'
+            win_cases='[{"family":6,"mode":"normal","gui":true,"mixed_qos":true,"priority":"high","scheduler":"small-strict"}]'
+          fi
           echo "linux_cases=$linux_cases" >> "$GITHUB_OUTPUT"
           echo "win_cases=$win_cases" >> "$GITHUB_OUTPUT"
           scope=base; if [[ "$ALL_MODES" = true ]]; then scope=full; fi
@@ -105,6 +118,9 @@ jobs:
           fi
           if [[ "$STAGE" = qos-matrix ]]; then
             config=$(jq -cS --argjson l "$linux_cases" --argjson w "$win_cases" 'del(.cases)+{linux_cases:$l,win_cases:$w,admission_version:3,linux_contention:{no_contest:true,l4_offered_mbps_each:620,raw_offered_mbps_each:80},linux_scheduler_ab:"normal/ipv6"}' <<< "$config")
+          fi
+          if [[ "$STAGE" = qos-recheck ]]; then
+            config=$(jq -cS --argjson w "$win_cases" 'del(.cases)+{win_cases:$w,admission_version:3,linux_control_only:["l4","raw"],linux_scheduler_ab:"normal/ipv6"}' <<< "$config")
           fi
           if [[ "$STAGE" = qos-smoke ]]; then
             config=$(jq -cS --argjson w "$win_cases" 'del(.cases)+{win_cases:$w,dual:["x86_64/smoke","aarch64/smoke"],linux_contention:["raw","l4"],admission_version:3}' <<< "$config")
@@ -331,7 +347,7 @@ jobs:
   windows-business:
     needs: [freeze, linux-build, windows-build]
     if: >-
-      !cancelled() && needs.freeze.result == 'success' && (inputs.stage == 'smoke' || inputs.stage == 'windows' || inputs.stage == 'windows-auto' || inputs.stage == 'padding' || inputs.stage == 'characterize' || inputs.stage == 'padding-fix' || inputs.stage == 'win-pressure' || inputs.stage == 'padding-control' || inputs.stage == 'qos-smoke' || inputs.stage == 'qos-matrix') &&
+      !cancelled() && needs.freeze.result == 'success' && (inputs.stage == 'smoke' || inputs.stage == 'windows' || inputs.stage == 'windows-auto' || inputs.stage == 'padding' || inputs.stage == 'characterize' || inputs.stage == 'padding-fix' || inputs.stage == 'win-pressure' || inputs.stage == 'padding-control' || inputs.stage == 'qos-smoke' || inputs.stage == 'qos-matrix' || inputs.stage == 'qos-recheck') &&
       ((needs.linux-build.result == 'success' && needs.windows-build.result == 'success') || inputs.binary_run != '')
     name: Windows WSL2 / IPv${{ matrix.scenario.family }} / ${{ matrix.scenario.mode }}${{ matrix.scenario.pad && format(' / {0}', matrix.scenario.pad) || '' }}${{ matrix.scenario.stress && format(' / {0} / {1}', matrix.scenario.stress, matrix.scenario.direction) || '' }}${{ matrix.scenario.default_server && ' / default server' || '' }}
     strategy:
@@ -354,6 +370,8 @@ jobs:
       WBD_PACKET_SCHEDULER: ${{ matrix.scenario.scheduler }}
       WBD_OUTER_STRESS_QOS_UDP_BYTES: ${{ matrix.scenario.qos_udp_bytes }}
       WBD_OUTER_MIXED_QOS: ${{ matrix.scenario.mixed_qos && '1' || '0' }}
+      WBD_OUTER_QOS_REPLAY: ${{ inputs.stage == 'qos-recheck' && '49978898011' || '' }}
+      WBD_M0_OUTER_GUI_SOURCE_ROOT: ${{ inputs.stage == 'qos-recheck' && 'product-gui' || '' }}
       WBD_WL_TUN_MTU: '1460'
       WBD_PLAN029_NATIVE_V3_TRIAL: '0'
       LINUX_BINARY_SRC: ${{ needs.freeze.outputs.product }}
@@ -485,19 +503,38 @@ jobs:
           if(Get-Service npcap -ErrorAction SilentlyContinue){throw 'unexpected Npcap dependency'}
 
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        if: matrix.scenario.gui && inputs.stage == 'qos-recheck'
+        with:
+          ref: ${{ needs.freeze.outputs.product }}
+          path: product-gui
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         if: matrix.scenario.gui
         with:
           repository: lly8666/wobuzhidao
           ref: a7a82db31fe736ffedee330795a3234d358f1984
-          path: legacy
+          path: ${{ inputs.stage == 'qos-recheck' && 'product-gui/legacy' || 'legacy' }}
           persist-credentials: false
       - name: Assemble original WinForms from the exact current native candidate
         if: matrix.scenario.gui
         shell: pwsh
         run: |
-          if($env:WIN_PRODUCT_SOURCE -ne $env:GITHUB_SHA){throw 'GUI product and assembly source mismatch'}
-          python tools/prepare_windows_wiring.py
-          if($LASTEXITCODE -ne 0){throw 'original GUI assembly'}
+          if($env:WBD_OUTER_QOS_REPLAY -eq '49978898011'){
+            Push-Location product-gui
+            $harness=$env:GITHUB_SHA
+            try{
+              $env:GITHUB_SHA=$env:WIN_PRODUCT_SOURCE
+              python tools/prepare_windows_wiring.py
+              if($LASTEXITCODE -ne 0){throw 'pinned original GUI assembly'}
+            }finally{
+              $env:GITHUB_SHA=$harness
+              Pop-Location
+            }
+          }else{
+            if($env:WIN_PRODUCT_SOURCE -ne $env:GITHUB_SHA){throw 'GUI product and assembly source mismatch'}
+            python tools/prepare_windows_wiring.py
+            if($LASTEXITCODE -ne 0){throw 'original GUI assembly'}
+          }
       - name: Native WinXDP client and real routed WSL2 Linux server
         shell: pwsh
         timeout-minutes: 7
@@ -513,6 +550,7 @@ jobs:
             result/wl-public/mode-results/
             result/wl-public/outer-*.log
             result/wl-public/outer-*.json
+            result/wl-public/outer-mixed-qos/result.json
             result/wl-public/*-report.json
             result/wl-public/report.json
             result/outer-route.json
@@ -619,12 +657,16 @@ jobs:
 
   linux-qos-business:
     needs: [freeze, linux-build]
-    if: (inputs.stage == 'qos-smoke' || inputs.stage == 'qos-matrix') && needs.freeze.result == 'success' && needs.linux-build.result == 'success'
+    if: >-
+      !cancelled() && (inputs.stage == 'qos-smoke' || inputs.stage == 'qos-matrix' || inputs.stage == 'qos-recheck') &&
+      needs.freeze.result == 'success' && (needs.linux-build.result == 'success' || inputs.stage == 'qos-recheck')
     uses: ./.github/workflows/qa-m0-linux-live-qos.yml
     with:
       expected_source: ${{ inputs.expected_source }}
-      binary_run: ${{ github.run_id }}
-      no_contest: ${{ inputs.stage == 'qos-matrix' }}
+      product_source: ${{ needs.freeze.outputs.product }}
+      binary_run: ${{ inputs.binary_run || github.run_id }}
+      no_contest: ${{ inputs.stage == 'qos-matrix' || inputs.stage == 'qos-recheck' }}
+      control_only: ${{ inputs.stage == 'qos-recheck' }}
 
   dual-lifecycle:
     needs: [freeze, linux-build]

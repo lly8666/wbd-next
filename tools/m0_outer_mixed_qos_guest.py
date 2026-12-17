@@ -61,14 +61,18 @@ def main(out, bundle, route, password, priority):
                        "--tls-ca-pem", out/"cert.pem", "--tls-verify-server")
         cleanup.callback(stop, client)
         until(client, lambda: "V4_ORIGINAL_GO_CLIENT_NATIVE_READY role=client" in client.fixture_log.read_text())
-        text = trace.read_text(errors="replace")
-        for address, lease, rank in ((WIN, "10.66.0.2", win_rank), (PEER, LEASE, linux_rank)):
-            assert re.search(re.escape(f"V4_PUBLIC_CLIENT_QOS_AUTHENTICATED role=server lease={lease}/32 client_ip={address}")
-                             + rf" client_port=\d+ priority={rank} scheduler=[01] carrier=normal", text), (address, lease, rank)
-        assert "V4_PUBLIC_MULTI_SESSION_READY role=server one_port=443 active_detached_flows=2" in text
-        assert "WBD_DUAL_RUST_TCP_OWNER_STOP" not in text
+        peers = ((WIN, "10.66.0.2", win_rank), (PEER, LEASE, linux_rank))
+        def server_ready():
+            text = trace.read_text(errors="replace")
+            return ("V4_PUBLIC_MULTI_SESSION_READY role=server one_port=443 active_detached_flows=2" in text
+                    and all(re.search(re.escape(f"V4_PUBLIC_CLIENT_QOS_AUTHENTICATED role=server lease={lease}/32 client_ip={address}")
+                                       + rf" client_port=\d+ priority={rank} scheduler=[01] carrier=normal", text)
+                            for address, lease, rank in peers)
+                    and "WBD_DUAL_RUST_TCP_OWNER_STOP" not in text)
+        until(client, server_ready)
         link, = json.loads(ns(NODE, "ip", "-j", "addr", "show", "dev", "wbdqos0"))
         assert link["mtu"] == 1369 and any(a["local"] == LEASE for a in link["addr_info"])
+        ns(NODE, "ip", "-4", "route", "add", "10.66.0.1/32", "dev", "wbdqos0")
         def prefix(node):
             return lambda *a: ["ip", "netns", "exec", node, *a]
         apps = exchange(own, prefix(SERVER), prefix(NODE), str, LEASE, "10.66.0.1", LEASE, link["mtu"])

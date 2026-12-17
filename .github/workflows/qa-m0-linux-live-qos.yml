@@ -6,6 +6,8 @@ on:
       expected_source: {type: string, required: true}
       binary_run: {type: string, required: false, default: ''}
       no_contest: {type: boolean, required: false, default: false}
+      control_only: {type: boolean, required: false, default: false}
+      product_source: {type: string, required: false, default: ''}
 permissions: {contents: read, actions: read}
 jobs:
   freeze:
@@ -17,17 +19,19 @@ jobs:
         env:
           EXPECTED: ${{ inputs.expected_source }}
           FROM_RUN: ${{ inputs.binary_run }}
+          PRODUCT: ${{ inputs.product_source }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           test "$GITHUB_REF" = refs/heads/experiment/m0-dual-rust-tcp
           test "$GITHUB_SHA" = "$EXPECTED"
+          PRODUCT=${PRODUCT:-$GITHUB_SHA}
           if [[ -n "$FROM_RUN" ]]; then
             [[ "$FROM_RUN" =~ ^[1-9][0-9]*$ ]]
             gh api "repos/$GITHUB_REPOSITORY/actions/runs/$FROM_RUN" |
-              jq -e --arg sha "$GITHUB_SHA" '.head_sha==$sha and .head_branch=="experiment/m0-dual-rust-tcp" and .event=="workflow_dispatch"'
+              jq -e --arg sha "$PRODUCT" '.head_sha==$sha and .head_branch=="experiment/m0-dual-rust-tcp" and .event=="workflow_dispatch"'
           fi
-          echo "M0_LINUX_QOS role_id=M0 task_id=M0-DUAL-RUST-TCP source_sha=$GITHUB_SHA harness_sha=$GITHUB_SHA run_id=$GITHUB_RUN_ID run_attempt=$GITHUB_RUN_ATTEMPT"
+          echo "M0_LINUX_QOS role_id=M0 task_id=M0-DUAL-RUST-TCP source_sha=$PRODUCT harness_sha=$GITHUB_SHA run_id=$GITHUB_RUN_ID run_attempt=$GITHUB_RUN_ATTEMPT"
 
   build:
     needs: freeze
@@ -74,7 +78,7 @@ jobs:
     timeout-minutes: 14
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with: {persist-credentials: false}
+        with: {persist-credentials: false, fetch-depth: 0}
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: outer-bundle-x86_64
@@ -87,24 +91,31 @@ jobs:
           CARRIER: ${{ matrix.carrier }}
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
           WBD_LIVE_QOS_NO_CONTEST: ${{ inputs.no_contest && '1' || '0' }}
+          WBD_LIVE_QOS_CONTROL_ONLY: ${{ inputs.control_only && '1' || '0' }}
+          WBD_PRODUCT_SOURCE: ${{ inputs.product_source || github.sha }}
           WBD_LIVE_QOS_L4_OFFER_MBPS: ${{ inputs.no_contest && '620' || '360' }}
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          if [[ "$WBD_PRODUCT_SOURCE" != "$GITHUB_SHA" ]]; then
+            [[ "$WBD_PRODUCT_SOURCE" = c4f7990c429b475e98ee18b0cc2570fdafa8ff4b && "$WBD_LIVE_QOS_CONTROL_ONLY" = 1 ]]
+            git merge-base --is-ancestor "$WBD_PRODUCT_SOURCE" "$GITHUB_SHA"
+            git diff --quiet "$WBD_PRODUCT_SOURCE" "$GITHUB_SHA" -- crates r0 Cargo.toml Cargo.lock tools/m0_plan029_linux_dual_native_build.sh
+          fi
           mkdir linux-plan029-public-bundle
           tar -xf current/bundle.tar -C linux-plan029-public-bundle
           (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS)
           sudo apt-get update -qq
-          sudo apt-get install -y -qq iproute2 iptables ethtool iputils-ping openssl
+          sudo apt-get install -y -qq iproute2 iptables ethtool iputils-ping openssl kmod tcpdump
           if [[ "$CARRIER" == scheduler ]]; then
             sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_REF="$GITHUB_REF" GITHUB_RUN_ID="$GITHUB_RUN_ID" \
-              GITHUB_ACTIONS="$GITHUB_ACTIONS" RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" WBD_PRODUCT_SOURCE="$GITHUB_SHA" \
+              GITHUB_ACTIONS="$GITHUB_ACTIONS" RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" WBD_PRODUCT_SOURCE="$WBD_PRODUCT_SOURCE" \
               WBD_QOS_AB_OUT=qos-result python3 -u tools/m0_outer_qos_ab.py
             exit
           fi
           sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_REF="$GITHUB_REF" GITHUB_RUN_ID="$GITHUB_RUN_ID" \
-            GITHUB_ACTIONS="$GITHUB_ACTIONS" RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" WBD_PRODUCT_SOURCE="$GITHUB_SHA" \
-            WBD_LIVE_QOS_NO_CONTEST="$WBD_LIVE_QOS_NO_CONTEST" WBD_LIVE_QOS_L4_OFFER_MBPS="$WBD_LIVE_QOS_L4_OFFER_MBPS" DUAL_TCP_OUT=qos-result WBD_LIVE_QOS_OUT=qos-result python3 -u tools/m0_linux_live_qos.py "$CARRIER"
+            GITHUB_ACTIONS="$GITHUB_ACTIONS" RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" WBD_PRODUCT_SOURCE="$WBD_PRODUCT_SOURCE" \
+            WBD_LIVE_QOS_NO_CONTEST="$WBD_LIVE_QOS_NO_CONTEST" WBD_LIVE_QOS_CONTROL_ONLY="$WBD_LIVE_QOS_CONTROL_ONLY" WBD_LIVE_QOS_L4_OFFER_MBPS="$WBD_LIVE_QOS_L4_OFFER_MBPS" DUAL_TCP_OUT=qos-result WBD_LIVE_QOS_OUT=qos-result python3 -u tools/m0_linux_live_qos.py "$CARRIER"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
