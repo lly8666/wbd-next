@@ -120,9 +120,10 @@ def udp_exchange(sock, client, nonce, udp_bytes=UDP_BYTES):
             "rtt_us": [round((seen[i]-sent[i])/1000) for i in sorted(seen.keys() & sent.keys())] if client else []}
 
 
-def endpoint(role, direction, local, remote, udp_peer, path, token, datagram_bytes=str(UDP_BYTES)):
-    datagram_bytes = int(datagram_bytes)
-    assert datagram_bytes in (128, UDP_BYTES)
+def endpoint(role, direction, local, remote, udp_peer, path, token, datagram_bytes=str(UDP_BYTES),
+             tcp_rate=str(RATE_MBPS)):
+    datagram_bytes, tcp_rate = int(datagram_bytes), int(tcp_rate)
+    assert datagram_bytes in (128, UDP_BYTES) and tcp_rate in (0, RATE_MBPS)
     client = role == "client"
     nonce = bytes.fromhex(token)
     sending = (direction == "up") == client
@@ -160,7 +161,7 @@ def endpoint(role, direction, local, remote, udp_peer, path, token, datagram_byt
         with ThreadPoolExecutor(max_workers=1) as pool:
             result = pool.submit(udp_exchange, udp, client, nonce, datagram_bytes)
             os.environ["WBD_W3_WEAK_MATRIX"] = "1"  # application-only receive-time traces
-            t = exchange(tcp, SECONDS, RATE_MBPS, sending, not sending, os.name == "nt",
+            t = exchange(tcp, SECONDS, tcp_rate, sending, not sending, os.name == "nt",
                          app_pacing=True, on_window_start=lambda _: None)
             u = result.result(timeout=UDP_TAIL_S+10)
         measure_clock = time.get_clock_info("monotonic")
@@ -256,7 +257,7 @@ def summarize(row, client, server):
              and t["rx_end"] == r["rx_end"] == "eof" and not t["errors"] and not r["errors"])
     bins = r["mixed_tcp_rx_window_bins"]
     assert len(bins) == SECONDS and sum(bins)+r["rx_after_business_bytes"] == r["received"]
-    row["tcp"] = {"exact_hash_and_eof": exact, "source_target_mbps": RATE_MBPS,
+    row["tcp"] = {"exact_hash_and_eof": exact, "source_target_mbps": row.get("tcp_rate_mbps", RATE_MBPS) or None,
                   "accepted_bytes": t["sent"], "delivered_bytes": r["received"], "sha256": r["rx_sha256"],
                   "source_accepted_mbps_over_offer_window": 8*t["sent"]/SECONDS/1e6,
                   "business_mbps": 8*sum(bins)/SECONDS/1e6, "post_window_bytes": r["rx_after_business_bytes"],
@@ -287,7 +288,7 @@ def summarize(row, client, server):
                      "MEASURED" if row["udp"]["offer_qualified"] else "MEASURED_GENERATOR_LIMITED")
 
 
-def run_case(out, server_cmd, client_cmd, guest_path, lease, origin, origin_peer, mode, shape):
+def run_case(out, server_cmd, client_cmd, guest_path, lease, origin, origin_peer, mode, shape, *, process_cpu=None):
     """Return a separate stress verdict; the parent always reaches owned Stop."""
     profile, direction = (os.environ[k] for k in ("WBD_OUTER_STRESS", "WBD_OUTER_STRESS_DIRECTION"))
     assert os.environ.get("GITHUB_ACTIONS") == "true" and direction in ("up", "down")
@@ -298,6 +299,8 @@ def run_case(out, server_cmd, client_cmd, guest_path, lease, origin, origin_peer
     assert not qos_receive or os.environ.get("WBD_PACKET_SCHEDULER")=="small-strict"
     assert (profile == "clean" and (mode == "normal" or qos_receive and mode == "game4-fec") or
             profile == "ge20" and mode in ("fixed", "game2-fec"))
+    tcp_rate = int(os.environ.get("WBD_OUTER_STRESS_TCP_MBPS", str(RATE_MBPS)))
+    assert tcp_rate == RATE_MBPS or (tcp_rate == 0 and profile == "clean" and mode == "normal" and process_cpu)
     token = secrets.token_hex(16)
     gate = out / "outer-stress-go"
     paths = {role: out / f"outer-stress-{role}.log" for role in ("server", "client")}
@@ -306,11 +309,13 @@ def run_case(out, server_cmd, client_cmd, guest_path, lease, origin, origin_peer
            "harness": os.environ["GITHUB_SHA"], "source": os.environ["WBD_OUTER_PRODUCT_SOURCE"],
            "run": os.environ["GITHUB_RUN_ID"], "seconds": SECONDS, "udp_pps": PPS,
            "udp_datagram_bytes": datagram_bytes}
+    if process_cpu:
+        row["tcp_rate_mbps"] = tcp_rate
 
     def start(role, command, executable, path, local, remote, gate_path):
         with paths[role].open("w") as log:
             return subprocess.Popen(command(executable, "-u", path, "endpoint", role, direction,
-                                    local, remote, origin_peer, gate_path, token, str(datagram_bytes)),
+                                    local, remote, origin_peer, gate_path, token, str(datagram_bytes), str(tcp_rate)),
                                     stdout=log, stderr=subprocess.STDOUT)
 
     procs = []
@@ -323,12 +328,16 @@ def run_case(out, server_cmd, client_cmd, guest_path, lease, origin, origin_peer
             ready(proc, path, "OUTER_STRESS_GATED")
         with shape() as damage:
             row["impairment"] = damage
+            if process_cpu:
+                cpu_started, cpu_before = time.monotonic(), process_cpu()
             temporary = gate.with_suffix(".pending")
             temporary.write_text(str(time.time_ns() + 750_000_000))
             temporary.replace(gate)
             deadline = time.monotonic() + WINDOW_TIMEOUT
             for p in procs:
                 p.wait(timeout=max(1, deadline-time.monotonic()))
+            if process_cpu:
+                cpu_after, cpu_stopped = process_cpu(), time.monotonic()
         assert all(p.returncode == 0 for p in procs), {p.pid: p.returncode for p in procs}
         c, s = (json.loads(paths[role].read_text().splitlines()[-1]) for role in ("client", "server"))
         assert c["gate"]["epoch_ns"] == s["gate"]["epoch_ns"]
@@ -336,6 +345,20 @@ def run_case(out, server_cmd, client_cmd, guest_path, lease, origin, origin_peer
         assert c["udp_datagram_bytes"]==s["udp_datagram_bytes"]==datagram_bytes
         row["gate"] = {p["role"]: p["gate"] for p in (c, s)}
         summarize(row, c, s)
+        if process_cpu:
+            hz = os.sysconf("SC_CLK_TCK")
+            cpu_s = {}
+            for role, start in cpu_before.items():
+                end = cpu_after[role]
+                assert (end["pid"], end["start_ticks"]) == (start["pid"], start["start_ticks"])
+                cpu_s[role] = (end["cpu_ticks"]-start["cpu_ticks"])/hz
+                assert cpu_s[role] >= 0
+            delivered = row["tcp"]["delivered_bytes"]
+            both = sum(cpu_s.values())
+            row["process_cpu"] = {"before": cpu_before, "after": cpu_after, "clock_ticks_per_s": hz,
+                                  "wall_s_including_drain": cpu_stopped-cpu_started,
+                                  "cpu_s": cpu_s, "both_cpu_s": both, "delivered_tcp_bytes": delivered,
+                                  "both_cpu_s_per_delivered_tcp_gib": both*2**30/delivered if delivered else None}
     except Exception as exc:
         row["error"] = str(exc)[-1000:] if str(exc) else type(exc).__name__
         if isinstance(exc, subprocess.CalledProcessError) and exc.stdout:

@@ -1,0 +1,77 @@
+name: M0 single-client QoS product before-after
+on:
+  push:
+    branches: [experiment/m0-qos-ab-h3020]
+permissions: {contents: read, actions: read}
+env:
+  SOURCE_A: f401867d9b9d4049716e239f0afd6c264b4bc181
+  SOURCE_B: c4f7990c429b475e98ee18b0cc2570fdafa8ff4b
+jobs:
+  linux-l4:
+    name: Linux L4 ABBA / ${{ matrix.case.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 13
+    strategy:
+      fail-fast: false
+      matrix:
+        case:
+          - {name: normal-clean-up-uncapped, mode: normal, damage: clean, direction: up, rate: 0}
+          - {name: normal-clean-down-80, mode: normal, damage: clean, direction: down, rate: 80}
+          - {name: fixed6-ge20-down-80, mode: fixed, damage: ge20, direction: down, rate: 80}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: outer-bundle-x86_64
+          path: bundle-A
+          run-id: '49969054300'
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: outer-bundle-x86_64
+          path: bundle-B
+          run-id: '49978898011'
+          github-token: ${{ github.token }}
+      - name: Single original client, paired same-host business and owned Stop
+        shell: bash
+        env:
+          MODE: ${{ matrix.case.mode }}
+          PROFILE: ${{ matrix.case.damage }}
+          DIRECTION: ${{ matrix.case.direction }}
+          RATE: ${{ matrix.case.rate }}
+          ENVIRONMENT: ${{ runner.environment }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/experiment/m0-qos-ab-h3020
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq iproute2 iptables iputils-ping ethtool openssl kmod tcpdump
+          mkdir -p results
+          { uname -a; lscpu; } >results/runner.txt
+          for arm in A B; do
+            mkdir "native-$arm"
+            tar -xf "bundle-$arm/bundle.tar" -C "native-$arm"
+            (cd "native-$arm"; sha256sum -c SHA256SUMS)
+          done
+          step=0
+          for arm in A B B A; do
+            step=$((step+1))
+            source_var="SOURCE_$arm"
+            ln -sfn "native-$arm" linux-plan029-public-bundle
+            sudo env GITHUB_ACTIONS="$GITHUB_ACTIONS" GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" \
+              RUNNER_ENVIRONMENT="$ENVIRONMENT" WBD_PRODUCT_SOURCE="${!source_var}" WBD_OUTER_PRODUCT_SOURCE="${!source_var}" \
+              WBD_QOS_VERSION_AB_ARM="$arm" WBD_OUTER_STRESS="$PROFILE" \
+              WBD_OUTER_STRESS_TCP_MBPS="$RATE" WBD_OUTER_STRESS_DIRECTION="$DIRECTION" DUAL_TCP_MODE_SMOKE="$MODE" \
+              DUAL_TCP_OUT="$PWD/results/${step}-${arm}" python3 -u tools/m0_outer_linux.py "$MODE" 6
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: qos-product-abba-${{ matrix.case.name }}
+          path: |
+            results/**/*.json
+            results/**/*.log
+            results/runner.txt
+          if-no-files-found: warn
+          retention-days: 14

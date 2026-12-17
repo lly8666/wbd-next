@@ -108,6 +108,9 @@ def session(out, keydir, mode, version, row):
     common = ["--raw-interface", "wan0", "--server-name", ident, "--route-key-hex-file", keydir/"route-key.hex"]
     row["server_mode_argument"] = None if default_server else selected
     qos, qos_flags = qos_request()
+    ab = os.environ.get("WBD_QOS_VERSION_AB_ARM")
+    if ab:
+        assert ab in ("A", "B") and qos is None and not default_server and pad is None and stress
     qos_pair = os.environ.get("WBD_OUTER_QOS_WORKLOAD") == "1"
     if qos_pair:
         assert qos is not None and mode == "normal" and version == 6 and not stress
@@ -159,9 +162,13 @@ def session(out, keydir, mode, version, row):
             # Only the brief functional window yields a private capture.
             wire_capture.close()
             from m0_outer_stress import run_case, impairment
+            def product_cpu():
+                from m0_linux_live_qos import cpu_sample
+                return {"client": cpu_sample(cli), "server": cpu_sample(srv)}
             row["stress"] = run_case(out, lambda *a: namespace(T,*a), lambda *a: namespace(C,*a),
                 str, lease, "198.18.77.2", "198.18.77.1", mode,
-                lambda: impairment(out, namespace(R), "rs0", "rc0", client, server))
+                lambda: impairment(out, namespace(R), "rs0", "rc0", client, server),
+                process_cpu=product_cpu if ab else None)
         if qos_pair:
             wire_capture.close()
             from m0_linux_live_qos import cpu_sample, run_apps
@@ -172,6 +179,8 @@ def session(out, keydir, mode, version, row):
                      profile="scheduler", clients=((C, "198.18.77.2"),), origin=T, server_space=S)
             row["qos_workload"] = load
         row["stop"] = {"client": owned_stop("client", cli, mode), "server": owned_stop("server", srv, mode, default_server)}
+        if ab:
+            row["version_ab"] = single_client_receipt(out, ab, row)
         if qos is not None:
             row["qos"] = verify_qos(qos, mode, lease, client, cli, srv, row["stop"])
         if pad is not None:
@@ -183,6 +192,35 @@ def session(out, keydir, mode, version, row):
             assert f"V4_PUBLIC_GAME_FEC_APPLIED role=server lanes={lanes} mode=fixed profile=6" in srv.fixture_log.read_text()
         if mode == "fixed":
             assert "V4_PUBLIC_MULTI_NATIVE_FEC_EFFECTIVE role=server mode=fixed profile=6 requested=1 applied=1 pending=false" in srv.fixture_log.read_text()
+
+
+def single_client_receipt(out, arm, row):
+    assert row["stress"]["status"] == "MEASURED", row["stress"]
+    assert row["stress"]["process_cpu"]["both_cpu_s"] > 0
+    result = {"arm": arm, "protected_admission": "V2" if arm == "A" else "V3",
+              "configured_qos_flags": [], "authenticated_server_sessions": 1, "endpoints": {}}
+    for role in ("client", "server"):
+        log = (out / (role + ".log")).read_text(errors="replace")
+        copied = [l for l in log.splitlines() if "WBD_M0_ARCH_L4 active=1 " in l]
+        stops = re.findall(r"WBD_M0_ARCH_L4_STOP published=(\d+) completed=(\d+) full=(\d+) kicks=(\d+) pending=(\d+)", log)
+        assert len(copied) == len(stops) == 1 and "tx_only=1 actual_zerocopy=0 slots=256" in copied[0], (role, copied, stops)
+        published, completed, full, _, pending = map(int, stops[0])
+        assert published == completed > 0 and pending == 0 and row["stop"][role]["joined_reader"]
+        applied = [l for l in log.splitlines() if "WBD_CLIENT_QOS_APPLIED " in l]
+        if arm == "A":
+            assert not applied, (role, applied)
+        else:
+            expected = f"WBD_CLIENT_QOS_APPLIED server={str(role == 'server').lower()} priority=0 small=false carrier=normal backend=l4"
+            assert len(applied) == 1 and expected in applied[0], (role, applied)
+        session = [l for l in log.splitlines() if "V4_PUBLIC_MULTI_SESSION_READY role=server" in l]
+        assert len(session) == (1 if role == "server" else 0), (role, session)
+        credit = [l for l in log.splitlines() if "WBD_M0_L4_QOS_STOP " in l]
+        if credit:
+            assert len(credit) == 1 and re.search(r"\bcontended_ready_decisions=0\b", credit[0]), credit
+        result["endpoints"][role] = {"copy": copied[0], "published": published, "completed": completed,
+                                      "full": full, "pending": pending, "qos_applied": applied,
+                                      "qos_credit_stop": credit, "authenticated_session": session}
+    return result
 
 
 def main(mode, version):
