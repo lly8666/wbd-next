@@ -238,6 +238,7 @@ jobs:
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
           MORE_MODES: ${{ contains(github.event.head_commit.message, '[h3037-android-root-matrix]') }}
           STOCK_WIFI: ${{ contains(github.event.head_commit.message, '[h3037-android-root-wifi]') }}
+          CLASSIC_WIFI: ${{ contains(github.event.head_commit.message, '[h3037-android-root-classic-wifi]') }}
           WBD_ANDROID_ARTIFACT_SOURCE: ${{ contains(github.event.head_commit.message, '[h3037-android-root-replay]') && env.REPLAY_SOURCE || github.sha }}
         run: |
           set -euo pipefail
@@ -262,7 +263,8 @@ jobs:
           sudo apt-get install -y -qq iproute2 iptables iputils-ping openssl nftables libpulse0 dnsmasq-base tcpdump
           "$sdk/emulator/emulator" -version > android-root-business/emulator-version.log 2>&1
           args=(--business normal4)
-          if [[ "$STOCK_WIFI" = true ]]; then args+=(--medium wifi); fi
+          if [[ "$STOCK_WIFI" = true || "$CLASSIC_WIFI" = true ]]; then args+=(--medium wifi); fi
+          if [[ "$CLASSIC_WIFI" = true ]]; then args+=(--classic-wifi); fi
           if [[ "$MORE_MODES" = true ]]; then args+=(--business normal6 --business game2-6); fi
           python3 -u tools/m0_android_root_fixture.py --out android-root-business \
             --android-native android-root-native --linux-native linux-peer "${args[@]}"

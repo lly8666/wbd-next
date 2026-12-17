@@ -164,7 +164,7 @@ def owned_dhcp(out):
 
 
 @contextmanager
-def emulator(out,medium="ethernet"):
+def emulator(out,medium="ethernet",classic_wifi=False):
     sdk=Path(os.environ["ANDROID_HOME"])
     binary=sdk/"emulator/emulator"
     assert Path("/dev/kvm").is_char_device() and os.access("/dev/kvm",os.R_OK|os.W_OK), "CAPABILITY_UNAVAILABLE: hosted KVM"
@@ -177,6 +177,10 @@ def emulator(out,medium="ethernet"):
         help_result=call([binary,"-help-wifi-tap"])
         assert "-wifi-tap" in help_result.stdout+help_result.stderr,"CAPABILITY_UNAVAILABLE: stock emulator has no Wi-Fi TAP option"
         argv=["-net-tap",ISOLATED_WIRED_TAP,"-wifi-tap",TAP]
+        if classic_wifi:
+            # Host emulator networking model only. No guest security policy
+            # switches; a real DHCP lease + public Network is still required.
+            argv += ["-feature","VirtioWifi,-WiFiPacketStream","-verbose"]
     with tempfile.TemporaryDirectory(prefix="wbd-owned-avd-") as tmp:
         registry=Path(tmp)/"avd"
         registry.mkdir()
@@ -462,6 +466,7 @@ def main():
     cli.add_argument("--linux-native",type=Path)
     cli.add_argument("--business",action="append",choices=("normal4","normal6","game2-6"))
     cli.add_argument("--medium",choices=("ethernet","wifi"),default="ethernet")
+    cli.add_argument("--classic-wifi",action="store_true")
     cli.add_argument("--out",type=Path,required=True)
     opts=cli.parse_args()
     hosted()
@@ -469,6 +474,7 @@ def main():
     assert not opts.check_profile or opts.apk
     assert not opts.business or len(opts.business)==len(set(opts.business))
     assert opts.medium!="wifi" or opts.business
+    assert not opts.classic_wifi or opts.medium=="wifi"
     opts.out.mkdir(exist_ok=True,parents=True)
     harness=os.environ["GITHUB_SHA"]
     product=os.environ.get("WBD_ANDROID_ARTIFACT_SOURCE",harness)
@@ -480,13 +486,14 @@ def main():
         prior=opts.out/"product-inputs-replayed.log"
         assert opts.business and current.stat().st_size and current.read_bytes()==prior.read_bytes()
     record={"source_sha":product,"harness_sha":harness,"medium":opts.medium,"status":"INCOMPLETE",
+            "emulator_wifi_profile":"VirtioWifi,-WiFiPacketStream" if opts.classic_wifi else "stock-default",
             "business_qualification":"NOT_RUN","physical_phone":"NOT_RUN"}
     try:
         with ExitStack() as owned:
             owned.enter_context(wire(opts.medium))
             owned.enter_context(tap_capture(opts.out))
             lease_file=owned.enter_context(owned_dhcp(opts.out)) if opts.business else None
-            owned.enter_context(emulator(opts.out,opts.medium))
+            owned.enter_context(emulator(opts.out,opts.medium,opts.classic_wifi))
             record["stock_system"]=build_identity()
             if opts.apk:
                 record["app_menu"]=menu_readback(opts.apk,opts.check_profile)
@@ -516,6 +523,9 @@ def main():
         record["error"]=repr(e)[-3000:]
         raise
     finally:
+        if opts.medium=="wifi" and (emlog:=opts.out/"emulator.log").is_file():
+            lines=re.findall(r".*(?:WiFiPacketStream|virtio-wifi|wifi-tap|Netsim WiFi|netsim WiFi).*",emlog.read_text())
+            record["emulator_wifi_backend_log"]=lines[:32]
         (opts.out/"result.json").write_text(json.dumps(record,ensure_ascii=False,indent=2)+"\n")
 
 
