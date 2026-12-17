@@ -31,8 +31,10 @@ const (
 	fcqBind       = 1
 	fcqCopyPacket = 2
 	fcqCopyLength = 60 + 8 // IPv4 with maximum options plus UDP header.
+	fcqCopyFull   = 65531  // Maximum Linux netlink payload attribute (u16 length minus header).
 	fcqDrop       = 0
 	fcqAccept     = 1
+	fcqRepeat     = 4
 )
 
 // The socket owns exactly one queue in the current network namespace. Closing
@@ -40,6 +42,7 @@ const (
 type fullConeQueue struct {
 	fd, wake int
 	number   uint16
+	copyLen  uint32
 
 	mu        sync.Mutex
 	done      chan struct{}
@@ -51,6 +54,10 @@ type fullConeQueue struct {
 // Bind and set packet copy parameters in a single acknowledged transaction.
 // The caller can install the owned queue rule only after this succeeds.
 func openFullConeQueue(number uint16) (*fullConeQueue, error) {
+	return openFullConeQueueRange(number, fcqCopyLength)
+}
+
+func openFullConeQueueRange(number uint16, copyLen uint32) (*fullConeQueue, error) {
 	fd, err := unix.Socket(unix.AF_NETLINK, unix.SOCK_RAW|unix.SOCK_CLOEXEC|unix.SOCK_NONBLOCK, unix.NETLINK_NETFILTER)
 	if err != nil {
 		return nil, fmt.Errorf("open NFQUEUE: %w", err)
@@ -60,7 +67,14 @@ func openFullConeQueue(number uint16) (*fullConeQueue, error) {
 		unix.Close(fd)
 		return nil, fmt.Errorf("open NFQUEUE Stop event: %w", err)
 	}
-	q := &fullConeQueue{fd: fd, wake: wake, number: number}
+	q := &fullConeQueue{fd: fd, wake: wake, number: number, copyLen: copyLen}
+	if copyLen == fcqCopyFull {
+		// The iptables fallback receives data, not just cold tuple headers.
+		if err := unix.SetsockoptInt(fd, unix.SOL_SOCKET, unix.SO_RCVBUF, 1024*1024); err != nil {
+			q.Close()
+			return nil, fmt.Errorf("set NFQUEUE receive buffer: %w", err)
+		}
+	}
 	if err := unix.Bind(fd, &unix.SockaddrNetlink{Family: unix.AF_NETLINK}); err != nil {
 		q.Close()
 		return nil, fmt.Errorf("bind NFQUEUE netlink socket: %w", err)
@@ -93,24 +107,36 @@ func fcqAppendAttr(b []byte, typ uint16, data []byte) []byte {
 }
 
 func fcqConfigRequest(number uint16, seq uint32) []byte {
+	return fcqConfigRequestRange(number, seq, fcqCopyLength)
+}
+
+func fcqConfigRequestRange(number uint16, seq, copyLen uint32) []byte {
 	b := fcqMessage(fcqConfig, unix.NLM_F_REQUEST|unix.NLM_F_ACK, seq, number)
 	b = fcqAppendAttr(b, fcqConfigCommand, []byte{fcqBind, 0, 0, 0})
 	var params [5]byte
-	binary.BigEndian.PutUint32(params[:], fcqCopyLength)
+	binary.BigEndian.PutUint32(params[:], copyLen)
 	params[4] = fcqCopyPacket
 	return fcqFinish(fcqAppendAttr(b, fcqConfigParams, params[:]))
 }
 
 func fcqVerdictRequest(number uint16, id uint32, accept bool) []byte {
-	b := fcqMessage(fcqVerdict, unix.NLM_F_REQUEST, 0, number)
-	var verdict [8]byte
 	action := uint32(fcqDrop)
 	if accept {
 		action = fcqAccept
 	}
+	return fcqVerdictPayloadRequest(number, id, action, nil)
+}
+
+func fcqVerdictPayloadRequest(number uint16, id, action uint32, payload []byte) []byte {
+	b := fcqMessage(fcqVerdict, unix.NLM_F_REQUEST, 0, number)
+	var verdict [8]byte
 	binary.BigEndian.PutUint32(verdict[:4], action)
 	binary.BigEndian.PutUint32(verdict[4:], id)
-	return fcqFinish(fcqAppendAttr(b, fcqVerdictHeader, verdict[:]))
+	b = fcqAppendAttr(b, fcqVerdictHeader, verdict[:])
+	if len(payload) != 0 {
+		b = fcqAppendAttr(b, fcqPayload, payload)
+	}
+	return fcqFinish(b)
 }
 
 func fcqFinish(b []byte) []byte {
@@ -175,7 +201,7 @@ func fcqAck(data []byte) error {
 
 func (q *fullConeQueue) configure() error {
 	const seq = 1
-	if err := q.send(fcqConfigRequest(q.number, seq)); err != nil {
+	if err := q.send(fcqConfigRequestRange(q.number, seq, q.copyLen)); err != nil {
 		return err
 	}
 	deadline := time.Now().Add(3 * time.Second)
@@ -219,6 +245,16 @@ func (q *fullConeQueue) Run(allow func(netip.AddrPort) bool) error {
 	if allow == nil {
 		return errors.New("NFQUEUE requires a verdict callback")
 	}
+	return q.run(func(p fcqQueuedPacket) (uint32, []byte) {
+		src := p.source()
+		if src.IsValid() && allow(src) {
+			return fcqAccept, nil
+		}
+		return fcqDrop, nil
+	})
+}
+
+func (q *fullConeQueue) run(verdict func(fcqQueuedPacket) (uint32, []byte)) error {
 	q.mu.Lock()
 	if q.closed {
 		q.mu.Unlock()
@@ -234,7 +270,11 @@ func (q *fullConeQueue) Run(allow func(netip.AddrPort) bool) error {
 	defer close(done)
 
 	poll := []unix.PollFd{{Fd: int32(q.fd), Events: unix.POLLIN}, {Fd: int32(q.wake), Events: unix.POLLIN}}
-	var buf [4096]byte
+	bufferSize := 4096
+	if q.copyLen == fcqCopyFull {
+		bufferSize += fcqCopyFull
+	}
+	buf := make([]byte, bufferSize)
 	for {
 		_, err := unix.Poll(poll, -1)
 		if err == unix.EINTR {
@@ -249,8 +289,13 @@ func (q *fullConeQueue) Run(allow func(netip.AddrPort) bool) error {
 		if poll[0].Revents&(unix.POLLHUP|unix.POLLNVAL) != 0 {
 			return fmt.Errorf("NFQUEUE %d socket closed", q.number)
 		}
-		msg, err := q.receive(buf[:])
+		msg, err := q.receive(buf)
 		if err == unix.EINTR || err == unix.EAGAIN {
+			continue
+		}
+		if err == unix.ENOBUFS && q.copyLen == fcqCopyFull {
+			// The kernel already dropped the overflowing datagrams. Keep
+			// subsequent packets running rather than stopping the owner.
 			continue
 		}
 		if err != nil {
@@ -258,11 +303,12 @@ func (q *fullConeQueue) Run(allow func(netip.AddrPort) bool) error {
 		}
 		switch msg.Header.Type {
 		case fcqPacket:
-			id, src, err := fcqReadPacket(msg.Data, q.number)
+			packet, err := fcqDecodePacket(msg.Data, q.number)
 			if err != nil {
 				return fmt.Errorf("decode NFQUEUE %d: %w", q.number, err)
 			}
-			if err := q.send(fcqVerdictRequest(q.number, id, src.IsValid() && allow(src))); err != nil {
+			action, payload := verdict(packet)
+			if err := q.send(fcqVerdictPayloadRequest(q.number, packet.id, action, payload)); err != nil {
 				return fmt.Errorf("send NFQUEUE %d verdict: %w", q.number, err)
 			}
 		case unix.NLMSG_ERROR:
@@ -306,20 +352,36 @@ func (q *fullConeQueue) Close() error {
 // Invalid UDP packets still return their known packet ID for an explicit
 // NF_DROP. Corrupt message framing or an unknown ID stops the queue owner.
 func fcqReadPacket(data []byte, number uint16) (uint32, netip.AddrPort, error) {
-	var bad netip.AddrPort
+	p, err := fcqDecodePacket(data, number)
+	return p.id, p.source(), err
+}
+
+type fcqQueuedPacket struct {
+	id      uint32
+	hook    byte
+	size    uint32
+	payload []byte
+}
+
+func (p fcqQueuedPacket) source() netip.AddrPort {
+	return fcqUDPSource(p.payload, p.size)
+}
+
+func fcqDecodePacket(data []byte, number uint16) (fcqQueuedPacket, error) {
+	var bad fcqQueuedPacket
 	if len(data) < 4 || data[1] != 0 || binary.BigEndian.Uint16(data[2:]) != number {
-		return 0, bad, errors.New("invalid nfgenmsg")
+		return bad, errors.New("invalid nfgenmsg")
 	}
 	family := data[0]
 	var header, payload, caplen []byte
 	for attrs := data[4:]; len(attrs) > 0; {
 		if len(attrs) < 4 {
-			return 0, bad, errors.New("short NFQUEUE attribute header")
+			return bad, errors.New("short NFQUEUE attribute header")
 		}
 		n := int(binary.NativeEndian.Uint16(attrs))
 		step := (n + 3) &^ 3
 		if n < 4 || n > len(attrs) || (step > len(attrs) && n != len(attrs)) {
-			return 0, bad, errors.New("invalid NFQUEUE attribute length")
+			return bad, errors.New("invalid NFQUEUE attribute length")
 		}
 		if n == len(attrs) {
 			step = n
@@ -328,37 +390,38 @@ func fcqReadPacket(data []byte, number uint16) (uint32, netip.AddrPort, error) {
 		switch binary.NativeEndian.Uint16(attrs[2:4]) & 0x3fff {
 		case fcqPacketHeader:
 			if header != nil || len(value) != 7 {
-				return 0, bad, errors.New("invalid NFQUEUE packet header")
+				return bad, errors.New("invalid NFQUEUE packet header")
 			}
 			header = value
 		case fcqPayload:
 			if payload != nil {
-				return 0, bad, errors.New("duplicate NFQUEUE payload")
+				return bad, errors.New("duplicate NFQUEUE payload")
 			}
 			payload = value
 		case fcqCaptureLength:
 			if caplen != nil || len(value) != 4 {
-				return 0, bad, errors.New("invalid NFQUEUE capture length")
+				return bad, errors.New("invalid NFQUEUE capture length")
 			}
 			caplen = value
 		}
 		attrs = attrs[step:]
 	}
 	if header == nil {
-		return 0, bad, errors.New("missing NFQUEUE packet ID")
+		return bad, errors.New("missing NFQUEUE packet ID")
 	}
-	id := binary.BigEndian.Uint32(header)
+	packet := fcqQueuedPacket{id: binary.BigEndian.Uint32(header), hook: header[6]}
 	if family != unix.AF_INET {
-		return id, bad, nil
+		return packet, nil
 	}
 	size := uint32(len(payload))
 	if caplen != nil {
 		size = binary.BigEndian.Uint32(caplen)
 		if size < uint32(len(payload)) {
-			return id, bad, nil
+			return packet, nil
 		}
 	}
-	return id, fcqUDPSource(payload, size), nil
+	packet.size, packet.payload = size, payload
+	return packet, nil
 }
 
 func fcqUDPSource(p []byte, size uint32) netip.AddrPort {

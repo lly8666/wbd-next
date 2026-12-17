@@ -13,7 +13,7 @@
     "full-cone": true
   },
   "usage": {
-    "cli": "Linux wbd-v4-server enables Full Cone by default; --full-cone=true enables explicitly and --full-cone=false restores historical IPv4 NAT. wbd-next serve --full-cone=false (or true) overrides JSON for this invocation. No client option.",
+    "cli": "Linux wbd-v4-server enables Full Cone by default; --full-cone=true enables explicitly and --full-cone=false restores historical IPv4 NAT. wbd-next serve --full-cone=false (or true) overrides JSON for this invocation. An applied log identifies nftables, iptables-nft or iptables-legacy. No client option.",
     "config": "Linux server.json: omitted full-cone inherits on, false disables, true explicitly enables. The managed config menu saves the switch; config check validates settings, not live kernel availability.",
     "gui": "没有服务端图形配置入口；WinForms 和 Linux 客户端都不包含此选项。"
   },
@@ -23,6 +23,7 @@
     "r0/go_overlay/internal/v4productcli/management_linux_test.go",
     "r0/go_overlay/cmd/wbd-v4-server/main.go",
     "r0/go_overlay/internal/v4productcli/full_cone_linux.go",
+    "r0/go_overlay/internal/v4productcli/full_cone_iptables_linux.go",
     "r0/go_overlay/internal/v4productcli/full_cone_queue_linux.go",
     "tools/m0_full_cone_lifecycle.py"
   ],
@@ -32,7 +33,8 @@
     "docs/devlog/M0/20261217-M0-H3029-IPV4-UDP-FULL-CONE.md",
     "docs/devlog/M0/20261217-M0-H3032-IPV4-UDP-FULL-CONE-ACCEPTANCE.md",
     "docs/devlog/M0/20261217-M0-H3033-FULL-CONE-DEFAULT.md",
-    "docs/devlog/M0/20261217-M0-H3033-FULL-CONE-DEFAULT-ACCEPTANCE.md"
+    "docs/devlog/M0/20261217-M0-H3033-FULL-CONE-DEFAULT-ACCEPTANCE.md",
+    "docs/devlog/M0/20261217-M0-H3034-FULL-CONE-IPTABLES.md"
   ],
   "verification": [
     {
@@ -51,11 +53,13 @@
     }
   ],
   "limitations": [
-    "限定选定网卡稳定 IPv4 出口上的已认证隧道 IPv4 UDP；要求 Linux nftables/NFQUEUE。不改外层 IPv4/IPv6 监听、TLS/Admission、客户端或 TCP NAT。",
+    "限定选定网卡稳定 IPv4 出口上的已认证隧道 IPv4 UDP。不改外层 IPv4/IPv6 监听、TLS/Admission、客户端或 TCP NAT。",
     "启用后，不同远端可向已建立的 UDP 映射发包，仍受宿主 FORWARD 规则约束。不会为尚未建立映射的端口开启入口，也不能替代上游 NAT 或防火墙配置。",
     "不宣称 NAT66、IPv4 出口变更、物理公网或各发行版的兼容性已验收。",
     "On a selected NIC without usable IPv4, the inherited default is not applicable and does not block IPv6 listening. An explicit request to enable reports the missing IPv4 requirement.",
-    "On IPv4 egress, missing nftables or kernel nfnetlink_queue support is a startup error with the explicit opt-out command. The server does not silently fall back and claim Full Cone is active."
+    "Both backends need Linux nfnetlink_queue. Prefer the nftables kernel dataplane; if its non-committing probe is unavailable, the system-selected iptables-nft or iptables-legacy must offer the NFQUEUE target plus raw/security tables. Do not mix iptables variants. The existing non-UDP MASQUERADE still uses system iptables.",
+    "The iptables compatibility backend copies/reinjects only scoped IPv4 UDP via NFQUEUE; it is not the nftables fast path. Prefer nftables for high throughput. Maximum copied IPv4 datagram is 65,531 bytes; truncated datagrams are not translated.",
+    "With usable IPv4 but neither usable Full Cone backend, startup reports the missing requirement and the explicit opt-out. A failed stateful installation does not switch to a second backend or report Full Cone active."
   ],
   "promotion": null
 }

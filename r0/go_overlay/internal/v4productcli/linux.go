@@ -192,7 +192,7 @@ func parse(role string,args []string)(config,error){
     if role!="client"&&role!="server"{return c,fmt.Errorf("unknown role")}
     flags:=flag.NewFlagSet("wbd-v4-"+role,flag.ContinueOnError)
     if role=="server"{
-        flags.BoolVar(&c.fullCone,"full-cone",true,"Full Cone NAT for tunneled IPv4 UDP with stable IPv4 egress; use --full-cone=false to disable")
+        flags.BoolVar(&c.fullCone,"full-cone",true,"Full Cone NAT for tunneled IPv4 UDP (nftables or iptables with kernel NFQUEUE); use --full-cone=false to disable")
     }
     iface:=flags.String("raw-interface","","real Linux underlay device")
     ip:=flags.String("local-ip","","native IPv4/IPv6; server omission selects both usable families on raw-interface; explicit 0.0.0.0 or :: selects one address of that family; client omission selects physical source")
@@ -1081,8 +1081,8 @@ func runManagedProduct(role string,args []string,management *serverManagement)(r
         if e!=nil{return e}
         defer func(){retErr=errors.Join(retErr,nat.Close())}()
         if cfg.fullCone{
-            full,e:=installOwnedServerFullCone(cfg,fullConeEgress,linuxFullConeNft)
-            if e!=nil{return fmt.Errorf("Full Cone UDP is enabled: %w; install nftables and enable kernel nfnetlink_queue, or use --full-cone=false (server.json: full-cone=false)",e)}
+            full,e:=installServerFullCone(cfg,fullConeEgress)
+            if e!=nil{return fmt.Errorf("Full Cone UDP is enabled: %w; enable kernel nfnetlink_queue and install nftables or iptables with the NFQUEUE target and raw/security tables, or use --full-cone=false (server.json: full-cone=false)",e)}
             defer func(){retErr=errors.Join(retErr,full.Close())}()
         }
     }

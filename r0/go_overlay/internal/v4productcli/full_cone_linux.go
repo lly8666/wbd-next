@@ -267,9 +267,11 @@ func configureServerFullCone(c *config, addresses []net.Addr) (netip.Addr, error
 	return netip.Addr{}, nil
 }
 
-func installOwnedServerFullCone(c config, outside netip.Addr, nft fullConeNft) (*ownedServerFullCone, error) {
+type serverFullConeOwner interface{ Close() error }
+
+func installServerFullCone(c config, outside netip.Addr) (serverFullConeOwner, error) {
 	prefix, err := netip.ParsePrefix(c.tunCIDR)
-	if c.role != "server" || nft == nil || err != nil || !prefix.Addr().Is4() || !outside.Is4() || c.rawInterface == "" || c.rawInterface == c.tunName {
+	if c.role != "server" || err != nil || !prefix.Addr().Is4() || !outside.Is4() || c.rawInterface == "" || c.tunName == "" || c.rawInterface == c.tunName {
 		return nil, fmt.Errorf("invalid server Full Cone UDP scope")
 	}
 	var id [8]byte
@@ -277,15 +279,31 @@ func installOwnedServerFullCone(c config, outside netip.Addr, nft fullConeNft) (
 		return nil, err
 	}
 	table := "wbd_fc_" + hex.EncodeToString(id[:])
-	num := uint16(32768) + (binary.BigEndian.Uint16(id[:2]) % 32768)
+	num := uint16(32768) + (binary.BigEndian.Uint16(id[:2]) % 32767)
+	inside := prefix.Masked()
+	program := fullConeRules(table, c.tunName, c.rawInterface, inside, outside, num)
+	// Select only before publishing rules. A committed installation error (even
+	// if its cleanup seems to succeed) must not lead to a second live backend.
+	if _, err = linuxFullConeNft(program, "--check", "-f", "-"); err == nil {
+		return installOwnedServerFullCone(c, inside, outside, linuxFullConeNft, table, num, program)
+	}
+	log.Printf("V4_PUBLIC_SERVER_FULL_CONE_NFT_UNAVAILABLE checking=iptables err=%q", err)
+	fallback, fallbackErr := installIPTablesFullCone(c, inside, outside, table, num)
+	if fallbackErr != nil {
+		return nil, errors.Join(fmt.Errorf("nftables preflight: %w", err), fallbackErr)
+	}
+	return fallback, nil
+}
+
+func installOwnedServerFullCone(c config, inside netip.Prefix, outside netip.Addr, nft fullConeNft, table string, num uint16, program string) (*ownedServerFullCone, error) {
 	q, err := openFullConeQueue(num)
 	if err != nil {
 		return nil, fmt.Errorf("Full Cone UDP requires Linux nfnetlink_queue: %w", err)
 	}
-	n := &ownedServerFullCone{table: table, inside: prefix.Masked(), outside: outside, nft: nft, queue: q,
+	n := &ownedServerFullCone{table: table, inside: inside, outside: outside, nft: nft, queue: q,
 		entries: make(map[netip.AddrPort]fullConeMapping), halt: make(chan struct{}),
 		gcDone: make(chan struct{}), queueDone: make(chan struct{})}
-	if _, err = nft(fullConeRules(table, c.tunName, c.rawInterface, n.inside, outside, num), "-f", "-"); err != nil {
+	if _, err = nft(program, "-f", "-"); err != nil {
 		return nil, errors.Join(fmt.Errorf("install Full Cone UDP kernel table: %w", err), q.Close())
 	}
 	if _, err = nft("", "list", "table", "ip", table); err != nil {
@@ -314,7 +332,7 @@ func installOwnedServerFullCone(c config, outside netip.Addr, nft fullConeNft) (
 			}
 		}
 	}()
-	log.Printf("V4_PUBLIC_SERVER_FULL_CONE_APPLIED table=%s tun_subnet=%s underlay=%s outside=%s idle_seconds=%d kernel_readback=1", table, n.inside, c.rawInterface, outside, int(fullConeIdle/time.Second))
+	log.Printf("V4_PUBLIC_SERVER_FULL_CONE_APPLIED table=%s backend=nftables tun_subnet=%s underlay=%s outside=%s idle_seconds=%d dataplane=kernel kernel_readback=1", table, n.inside, c.rawInterface, outside, int(fullConeIdle/time.Second))
 	return n, nil
 }
 
@@ -336,7 +354,7 @@ func (n *ownedServerFullCone) Close() error {
 		_ = entry.socket.Close()
 	}
 	if remove == nil {
-		log.Printf("V4_PUBLIC_SERVER_FULL_CONE_STOP_DRAINED owned_table_deleted=1")
+		log.Printf("V4_PUBLIC_SERVER_FULL_CONE_STOP_DRAINED owned_table_deleted=1 backend=nftables")
 	}
 	return errors.Join(remove, queueErr, n.queueErr)
 }
