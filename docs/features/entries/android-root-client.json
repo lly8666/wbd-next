@@ -21,7 +21,7 @@
   "usage": {
     "cli": "Android root-only original client, using the supported device manager grant, retains an exact bounded owner lifecycle.",
     "config": "Current M0 server IPv4/IPv6/hostname plus SNI, Normal/Game/FEC and QoS; explicit dns.direct is only for peer hostname bootstrap.",
-    "gui": "Historical Android root-app UI. Optional WBD Root Diagnostic candidate has a separate identity. Its safe export includes bounded stage/timing observations, not a business pass. WBD Root Handoff is a separately installed candidate for the Android Normal IPv4 handoff. A new/default Android profile uses outer MTU 1350; an explicit existing value remains. Server Bootstrap DNS and app DNS have separate settings/behavior."
+    "gui": "WBD Root: enter a server and choose a transport. The bootstrap resolver control is shown only for hostnames; connected apps follow Android Private DNS settings. Use either all tunnel or the supported IPv4 CIDR/local-network exceptions, independently of choosing which apps to manage. FEC strength is presented for fixed profiles, Game4 copy settings for Game4, and Normal padding for Normal only. New/default outer MTU is 1350; an explicit saved value is preserved."
   },
   "code_refs": [
     "android/root-app/AndroidManifest.xml",

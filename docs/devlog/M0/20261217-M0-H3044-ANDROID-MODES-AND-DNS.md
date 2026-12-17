@@ -93,3 +93,24 @@ TCP on the same resolver address through authenticated TUN, and normal
 ownership cleanup in addition to the ordinary seven-mode gate. Actual
 physical cellular, Android 16 Root Manager consent and Private DNS strict
 server traffic require separate evidence.
+
+## One settings model
+
+WBD Root shows only controls that take effect. Server bootstrap settings
+apply to a hostname, not a numeric address. The app DNS pane describes
+Android's existing resolver policy rather than advertising unsupported
+choices. Transport-specific fields are hidden and not emitted in other
+modes. Any profile that carries an unsupported route/DNS option requires
+explicit review and saving; existing supported CIDR data is preserved.
+The prior CN split button enabled a rejected CN DNS and route combination;
+both are removed from the settings path. Current split route mode edits
+only supported IPv4 CIDR and local-network exceptions and is independent
+of selected-app vs all-ordinary-app scope.
+
+The first native DNS-source build `f03858312` compiled both APK ABIs but
+failed the Linux peer assembly before business: a shared parameter parser
+imported an Android-only nested package absent from that assembly. The
+parser is now std-only; any rootjournal host unit compilation explicitly
+copies that exact source in the test step after Linux assembly, not into
+the Linux product build. No DNS or FEC conclusion is drawn from the
+failed build.
