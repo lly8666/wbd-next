@@ -621,8 +621,9 @@ jobs:
             python3 -u tools/m0_android_root_cn_ipv4_check.py --android android-root-native --linux linux-peer \
               --out android-policy-receipts --apk android-root-arm64/wbd-root-debug.apk --apnic-sha256 "$apnic" >"$RUNNER_TEMP/h3045-cn-route.log" 2>&1
           elif [[ "$PHASE" = managed-dns ]]; then
-            python3 -u tools/m0_android_root_managed_dns_check.py --android android-root-native --linux linux-peer \
-              --out android-policy-receipts >"$RUNNER_TEMP/h3045-managed-dns.log" 2>&1
+            python3 -u tools/m0_android_root_managed_dns_check.py --android-native android-root-native --linux-native linux-peer \
+              --out "$RUNNER_TEMP/android-managed-dns-private" --receipt android-policy-receipts/h3045-managed-dns-receipt.json \
+              >"$RUNNER_TEMP/h3045-managed-dns.log" 2>&1
           else
             exit 2
           fi
@@ -635,6 +636,6 @@ jobs:
             android-policy-receipts/app-dns-menu.json
             android-policy-receipts/transport-menu.json
             android-policy-receipts/android-cn-ipv4-qualification.json
-            android-policy-receipts/android-managed-dns-check.json
+            android-policy-receipts/h3045-managed-dns-receipt.json
           if-no-files-found: warn
           retention-days: 14
