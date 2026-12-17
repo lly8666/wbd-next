@@ -247,14 +247,18 @@ def main():
         assert re.fullmatch(r"[0-9a-f]{64}", args.apnic_sha256) and 1 <= args.apnic_prefixes <= 8192
     out, android, linux = args.out.resolve(), args.android.resolve(), args.linux.resolve()
     out.mkdir(parents=True, exist_ok=True)
-    source = os.environ["GITHUB_SHA"]
-    state = {"source_sha": source, "status": "INCOMPLETE", "scenes": {}, "public_ip_probes": 0,
+    harness = os.environ["GITHUB_SHA"]
+    source = os.environ.get("WBD_ANDROID_ARTIFACT_SOURCE",harness)
+    assert re.fullmatch(r"[0-9a-f]{40}",source)
+    state = {"source_sha": source, "harness_sha": harness, "fixture_stage": "NATIVE_PROVENANCE",
+             "status": "INCOMPLETE", "scenes": {}, "public_ip_probes": 0,
              "physical_phone": "NOT_RUN", "apk_gui": "NOT_RUN"}
     try:
         state["native_sha256"] = native_products(android, linux, source)
         apnic = apk_apnic(args.apk, args.apnic_sha256, args.apnic_prefixes, source) if args.apk else None
         if apnic:
             state["apk_apnic"] = apnic[2]
+        state["fixture_stage"] = "OWNED_WIFI_AND_STOCK_ADB"
         with ExitStack() as stack, tempfile.TemporaryDirectory() as tmp:
             stack.enter_context(wire("wifi"))
             for octet in OCTETS:
@@ -275,6 +279,7 @@ def main():
                       ("synthetic-country-on", (str(CIDR)+"\n").encode(), (str(CIDR),), True)]
             if apnic:
                 assets.append(("apk-apnic-load-only", apnic[0], apnic[1], False))
+            state["fixture_stage"] = "ACTUAL_COUNTRY_ROUTE_AND_STOP"
             for name, raw, prefixes, synthetic in assets:
                 case = out/name
                 case.mkdir()
@@ -297,7 +302,9 @@ def main():
                     route.after(case)
                 state["scenes"][name]["ordinary_wifi_after_stop"] = exchange(
                     case/"post-stop-wifi", net, OCTETS[0], CLIENT4, 1228)
+            state["fixture_stage"] = "OWNED_FIXTURE_CLEANUP"
         state["status"] = "PASS"
+        state["fixture_stage"] = "COMPLETE"
     finally:
         (out/RECEIPT).write_text(json.dumps(state, indent=2) + "\n")
 

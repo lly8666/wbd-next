@@ -57,6 +57,46 @@ CN DNS and separate direct/tunnel DNS. It does not make claims about
 physical Android ARM64 Root Manager, real cellular, inner IPv6, hotspot
 forwarding, capacity QoS, or current handover/timed reconnection.
 
+## Exact candidate and scoped fixture recheck
+
+Product candidate a1b26c5d4756eb08c4e94d60cb119ce514f7f142 built both APK ABIs
+and the original Linux L4 peer in [50099586687](https://github.com/lly8666/wbd-next/actions/runs/50099586687).
+After four Game business modes, both IPv6 peer/QoS cases, and all three
+managed-DNS modes passed, two fixed gates required narrow rechecking.
+The original Normal FEC job ended at STOCK_ADB_ROOT with both profiles
+NOT_RUN and no product process ready. The first China IPv4 run from this
+exact source wrote all three business cases, full route Stop and returned
+ordinary Wi-Fi, but did not complete the enclosing secondary fixture.
+Its earlier same-core APK checks passed on 60922fb1d and 12e7dd420.
+Keep both original red receipts. The resumed gate consumes the original
+frozen A1 package/native/peer artifact IDs and checks their trusted
+digests instead of rebuilding or replacing the original artifacts.
+The harness waits for the actual intended official stock adbd UID
+during its restart, without accepting a changed SELinux state.
+
+The original Normal Off and Fixed system-DNS business receipts passed
+within the combined job, while its independent profile check returned
+unverified. The separate exact signed launcher test must attest DNS
+Save/reopen; do not infer it from CLI or from pre-H3045 interface results.
+
+## Feature-card disposition
+
+| Card(s) | Android Root disposition | Evidence required |
+|---|---|---|
+| android-root-client | Original lawful Android entry; real profile/launcher; new restrained styling, stable source identity; no new privilege route | Signed two ABI package, real stock GUI, app vs native/physical separately |
+| client-domain-bootstrap | Retained server host field and independent literal IPv4 resolver override; literal peer hides the override | Private-hostname normal/FEC bootstrap and unrelated connected app DNS; source-locked GUI control separately |
+| dns-split-ipv6 | Adapted China destination IPv4, optional grouped direct CIDRs/LAN, ordinary-app managed IPv4 DNS, and separate IPv6 peer; no false claim of tunneled IPv6 or whole-device DNS | Synthetic positive/near miss/excluded, signed APNIC readback, two independent DNS wires, UDP/TCP, unrelated TCP and Stop |
+| normal-off / fec-fixed / fec-auto | Retained three ordinary modes; numerical choice only in Fixed; auto route remains default valid | Real TCP/UDP and Stop plus applied fixed/auto and accepted FEC readbacks |
+| game-lanes / game-fixed-fec / game4-copy-stagger | Retained Game 2/4 off/fixed; strength only in Fixed; copy order only in Game 4 | Real L4 peer, every supported Game mode, authenticated lanes, parity data, Stop; alternate copy schedules not treated as stress-qualified |
+| linux-client-qos / gui-config-feedback | Shared rank and packet policy exposed in Android own profile; no WinForms dependency | Native authenticated high/small and final default comparison, not weighted sustained load; durable profile Save/reopen |
+| path-mtu-budget / generation-stop | MTU 1350 default, explicit bound saved value preserved; original Stop | Real effective TUN MTU, near-MTU UDP, profile readback, matched release of exact rules and interfaces |
+| first-arrival-dedup / link-fragment-reassembly / dual-rust-tcp | Shared runtime mechanisms retained; no Android tuning added | Modes/data/near-MTU integrity exercise current built paths, not new standalone reorder/loss/stall qualification |
+| tls-auth-multiclient / record-crypto / native-crypto-backends | Shared original auth and cipher selection retained; current Android Bionic/ABI validation only | Functional authenticated connections and default cipher; hardware and alternate ciphers separately measured before claiming |
+| idle-rotation-keepalive / original-lane-rotation-jitter | Retain normal reconnect and optional app-owned periodic reconnect entry; no new rotation or net-policy logic | Handover/rotation need their own actual consecutive session proof plus Wi-Fi/cellular physical test; a saved setting is not acceptance |
+| startup-flow-padding / outer-opportunistic-repair | No H3045 adaptation to traffic appearance or outer loss mechanism | Standard business at existing configured defaults, no new validation claim |
+| android-vpn-shell | Separate app and privilege model; not part of this Root request | Not applicable |
+| arm64-targets / linux-raw-tun / linux-server-udp-full-cone-nat / linux-tcp-splice-proxy / openwrt-package / server-management-cli / windows-native-transport / windows-network-wal / windows-portable | No phone setting or port for platform/peer-side feature cards | Linux server fixture is a peer, not Android NAT/driver/service or Linux RAW qualification |
+
 ```feature-impact
 {"kind":"updated","ids":["android-root-client"],"reason":"Refresh Android presentation and scoped DNS, restore China IPv4 and domain/direct/tunnel DNS along the owned product path, and verify compatible profile migration without changing Android Private DNS."}
 ```

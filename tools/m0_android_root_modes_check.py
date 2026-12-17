@@ -170,6 +170,7 @@ def main():
     cli.add_argument("--business-dir",type=Path,required=True)
     cli.add_argument("--group",choices=tuple(GROUPS),required=True)
     cli.add_argument("--source",required=True)
+    cli.add_argument("--harness-source",help="explicit source for a pinned-product replay; defaults to --source")
     cli.add_argument("--receipt",type=Path,required=True)
     cli.add_argument("--require-system-dns",action="store_true")
     cli.add_argument("--require-clean-ui",action="store_true")
@@ -182,7 +183,11 @@ def main():
     try:
         check(source!="UNVERIFIED","SOURCE_ID_INVALID")
         data=json.loads(read_bounded(opts.business_dir/"result.json",512*1024,"FIXTURE_RECEIPT_UNAVAILABLE"))
-        check(data["source_sha"]==data["harness_sha"]==source,"EXACT_SOURCE_UNVERIFIED")
+        harness=opts.harness_source or source
+        check(SHA1.fullmatch(harness) and data["source_sha"]==source and
+              data["harness_sha"]==harness,"EXACT_SOURCE_UNVERIFIED")
+        if opts.harness_source:
+            receipt["harness_sha"]=harness
         stages=("OWNED_WIRE","BOOTSTRAP_AUTHORITY","SYSTEM_DNS_AUTHORITY","DHCP","STOCK_AVD","GUI",
                 "STOCK_ADB_ROOT","OWNED_LINK","NATIVE_PROVENANCE","ANDROID_NETWORK_READBACK",
                 "NATIVE_BUSINESS","OWNED_CLEANUP","COMPLETE")

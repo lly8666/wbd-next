@@ -403,22 +403,33 @@ def menu_readback(apk,check_profile=False,qualified_native=False,check_defaults=
     return {"activity":ACTIVITY,"navigation":sorted(expected),"adb_uid":2000,"profile_readback":profile,
             "clean_ui":clean_ui,"third_party_root_manager_consent":"NOT_RUN","app_root_launch":"NOT_RUN"}
 
+def wait_for_owned_adbd(expected_uid, enforcing):
+    # "wait-for-device" can become ready on the pre-restart adbd transport.
+    # Wait for the intended official test-guest UID without relaxing SELinux.
+    def readback():
+        try:
+            uid=guest("id","-u",timeout=5)
+            if uid != expected_uid:
+                return False
+            assert guest("getenforce",timeout=5)==enforcing
+            return True
+        except (RuntimeError,subprocess.TimeoutExpired):
+            return False
+    wait_for(readback,30,"owned stock guest did not establish the intended adb UID")
+
 @contextmanager
 def root_guest():
     # Explicit Android-supported adb root, only on the just-attested official
     # emulator image. Never provision a root manager or change security state.
     before=guest("getenforce")
     assert before=="Enforcing","official hosted AOSP must use its stock enforcing SELinux"
-    root=adb("root")
+    adb("root")
     try:
-        adb("wait-for-device",timeout=30)
-        assert guest("id","-u")=="0",root
-        assert guest("getenforce")==before
+        wait_for_owned_adbd("0",before)
         yield before
     finally:
         adb("unroot")
-        adb("wait-for-device",timeout=30)
-        assert guest("id","-u")=="2000" and guest("getenforce")==before
+        wait_for_owned_adbd("2000",before)
 
 
 def witness_links(diagnostic,dhcp=None,require_ipv6=True,medium="ethernet"):
