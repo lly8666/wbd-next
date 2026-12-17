@@ -62,7 +62,11 @@ def serve(octet, source, salt, mtu):
             down.extend(r)
         conn, peer = tcp.accept()
         with conn:
-            assert peer[0] == source, (addr, peer)
+            # The original Linux Rust inner TCP terminates and connects to
+            # this local alias; only tunneled UDP retains the Android lease.
+            # Android separately asserts its own TCP source is that lease.
+            tcp_source = CLIENT4 if source == CLIENT4 else addr
+            assert peer[0] == tcp_source, (addr, peer, tcp_source)
             conn.settimeout(10)
             got = bytearray()
             while chunk := conn.recv(32768):
@@ -73,7 +77,8 @@ def serve(octet, source, salt, mtu):
             conn.sendall(reply)
             conn.shutdown(socket.SHUT_WR)
         print(json.dumps({
-            "target": addr, "source": source, "udp_up": sha(up), "udp_down": sha(down),
+            "target": addr, "app_source": source, "udp_origin_source": source,
+            "tcp_origin_source": tcp_source, "udp_up": sha(up), "udp_down": sha(down),
             "udp_bytes_each": len(up), "udp_datagrams": 4, "tcp_up": sha(got),
             "tcp_down": sha(reply), "tcp_eof": "true", "tcp_bytes": [len(got), len(reply)],
         }), flush=True)
