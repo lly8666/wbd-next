@@ -95,7 +95,7 @@ def choose_transport_mode(mode,result):
     assert any(n.get("text") in labels for n in node.iter("node"))
 
 
-def qualify_transport_ui():
+def qualify_transport_ui(all_modes=False):
     # No Connect, no authentication, no credential I/O. Publish the exact
     # smallest named stage along with already completed mode observations.
     result={"status":"FAIL","stage":"ADVANCED_DISCOVERY","mode":"NONE","transport":{}}
@@ -110,7 +110,8 @@ def qualify_transport_ui():
             click(button)
             result["stage"]="ADVANCED_OPEN_READBACK"
             assert advanced_anchor(page_nodes("设置"))
-        for mode,fec,copy in TRANSPORT_CONTRACT:
+        extra=(("fec-auto",False,False),("game2",False,False),("game2-fixed",True,False))
+        for mode,fec,copy in TRANSPORT_CONTRACT+(extra if all_modes else ()):
             choose_transport_mode(mode,result)
             result["stage"]="CONNECTION_PAGE_READBACK"
             connect=page_nodes("连接")
@@ -248,6 +249,19 @@ def qualify_managed_dns_ui(expect_capable):
                 assert shown==expected-{"direct_ip"}
                 result["modes"][mode]["follow_network_hides_manual_ip"]=True
                 click(role_view(follow,scroll=True))
+        result["stage"]="DOMAIN_PROFILE_SAVE_REOPEN"
+        from m0_android_root_fixture import ui_profile_roundtrip
+        click_tab("应用")
+        edit(DNS_OPTION_IDS["tunnel_ip"],"198.19.79.53")
+        edit(DNS_OPTION_IDS["direct_ip"],"192.0.2.53")
+        profile=ui_profile_roundtrip()
+        assert profile["saved"] and profile["reopened"]
+        click_tab("应用")
+        domain=role_view(control_role(DNS_MODE_IDS["domain"],"android.widget.RadioButton"),scroll=True)
+        assert domain.get("checked")=="true"
+        assert role_view(control_role(DNS_OPTION_IDS["tunnel_ip"],"android.widget.EditText"),scroll=True).get("text")=="198.19.79.53"
+        assert role_view(control_role(DNS_OPTION_IDS["direct_ip"],"android.widget.EditText"),scroll=True).get("text")=="192.0.2.53"
+        result["domain_profile_save_reopen"]=True
         result.update(status="PASS",stage="COMPLETE")
     except (AssertionError,RuntimeError,TimeoutError,ValueError):
         pass

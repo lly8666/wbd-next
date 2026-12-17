@@ -1,0 +1,63 @@
+{
+  "schema_version": 1,
+  "role_id": "M0",
+  "task_id": "M0-DUAL-RUST-TCP",
+  "kind": "functional",
+  "source_sha": "60922fb1df687008ef470467ee52216a8a2ca897",
+  "harness_sha": "60922fb1df687008ef470467ee52216a8a2ca897",
+  "run_id": "50096853766",
+  "job_id": "154460581884",
+  "attempt": 1,
+  "artifact_id": "17137171249",
+  "artifact_zip_sha256": "696f4a74f7c5de3ced098577100b732d2957c3197349e985a7f6d7257c6a938b",
+  "artifact_verified": true,
+  "result": "PASS",
+  "classification": "ANDROID_ROOT_STOCK_CHINA_IPV4_SPLIT",
+  "platform": "Stock Android API35 x86_64; authorized native CLI plus distinct ordinary App; native Linux L4 over isolated Wi-Fi",
+  "scenes": {
+    "country-default-off": {
+      "exact_kernel_country_routes": true,
+      "country_route_count": 0,
+      "applied_marker": false,
+      "application_tcp_udp_hash_eof": true,
+      "full_owned_stop_and_wifi_return": true,
+      "same_target_paths": {
+        "8": "AUTHENTICATED_TUN_LEASE",
+        "9": "AUTHENTICATED_TUN_LEASE",
+        "10": "AUTHENTICATED_TUN_LEASE"
+      }
+    },
+    "synthetic-country-on": {
+      "exact_kernel_country_routes": true,
+      "country_route_count": 1,
+      "applied_marker": true,
+      "application_tcp_udp_hash_eof": true,
+      "full_owned_stop_and_wifi_return": true,
+      "same_target_paths": {
+        "8": "PHYSICAL_WIFI",
+        "9": "PHYSICAL_WIFI",
+        "10": "AUTHENTICATED_TUN_LEASE"
+      }
+    },
+    "apk-apnic-load-only": {
+      "exact_kernel_country_routes": true,
+      "country_route_count": 5500,
+      "applied_marker": true,
+      "application_tcp_udp_hash_eof": true,
+      "full_owned_stop_and_wifi_return": true
+    }
+  },
+  "actual_packaged_apnic": {
+    "prefix_count": 5500,
+    "data_sha256": "3c2f048e0d70bda194f4b0b066ba4a82ba42cb4b2415ad1e7ef85060a0a7413b",
+    "signed_arm64_apk_sha256": "baba0b99bfe5c594e35d817ca8973b33def5f93b9137fb2b2bf7fbcfe8cb8422",
+    "public_address_probes": 0
+  },
+  "app_gui_root_manager": "NOT_RUN",
+  "physical_phone": "NOT_RUN",
+  "parallel_ui_job": {
+    "job_id": "154460581661",
+    "result": "FAIL",
+    "classification": "OWNED_ADB_DAEMON_DID_NOT_START; APK not exercised in this job"
+  }
+}

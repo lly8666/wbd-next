@@ -80,7 +80,7 @@ def main():
         if opts.managed_dns_menu:
             readback=qualify_managed_dns_ui(opts.managed_dns_menu=="capable")
         else:
-            readback=qualify_clean_ui() if opts.full else qualify_transport_ui()
+            readback=qualify_clean_ui() if opts.full else qualify_transport_ui(all_modes=True)
         receipt["ui"]=readback
         stage="ORDINARY_STATE_AFTER_UI"
         assert fixture.guest("id","-u")=="2000" and fixture.guest("getenforce")=="Enforcing"

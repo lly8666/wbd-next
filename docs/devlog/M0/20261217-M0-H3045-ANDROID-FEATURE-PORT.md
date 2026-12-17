@@ -15,26 +15,48 @@ is not called available just because it appeared in the prior form.
 | Separate qualifications | Existing per-platform maintenance/rotation, downstream sharing, IPv6 inner routing/relay | Require actual ordinary-owner instrumentation and private device topology; do not infer from Linux/Windows ports |
 | Outside Android app adaptation | WinXDP/Wintun/WAL, Linux L4/splice/server NAT/management, OpenWrt packages, traffic appearance controls | No new exposure or claim; keep original execution paths unchanged |
 
-The first H3045 checkpoint refreshes the release UI and restores the original
-CN IPv4 input into the existing private application FIB. The option is separate
-from DNS and only shown in split routing when the signed APK has the asset.
-Default full tunnel, original Android system resolution and existing outer
-protocol remain unchanged. Source-locked offline snapshots are derived from
-[APNIC's allocation archive](https://ftp.apnic.net/stats/apnic/2026/)
-and the [pinned Domain List Community release](https://github.com/v2fly/domain-list-community/releases/tag/20261216140025).
-APNIC is allocation data, not authoritative endpoint geolocation.
-The domain snapshot is packaged for later managed DNS work; it is not enabled
-by this checkpoint.
+The new interface groups connection, servers, applications, and settings.
+Application scope, IPv4 routing, runtime App DNS, and server bootstrap are
+independent choices. Connection shows one primary Connect/Disconnect control.
+Options that belong to a mode stay with that mode. New DNS status differentiates
+the edited configuration from this connection's verified native policy;
+the APK exports fixed mode/status labels only.
 
-The Linux owned route probe verified actual TCP/UDP paths for a synthetic
-CN prefix and a manual prefix, plus unmatched/excluded baselines and exact
-Stop cleanup. It is not a claim about a real Android ABI, physical phone or
-public destination. The new UI-only APK was launched on isolated stock API35,
-SELinux enforcing and shell UID2000, and renders the new home; its separate
-launcher receipt does not claim full native Connect or persistence. Android
-native ABI builds, signed asset parity and the targeted use-path fixtures
-are pending. H3044 remains the last scoped Android business qualification.
+- Initial signed ARM64 and AMD64 package build:
+  [50094749859](https://github.com/lly8666/wbd-next/actions/runs/50094749859).
+  The exact early signed x64 APK rendered/operated the China IPv4 option in
+  a stock API35 AVD without root. The asset is APNIC allocation space rather
+  than endpoint geolocation. The domain snapshot comes from the
+  [source-locked Domain List Community release](https://github.com/v2fly/domain-list-community/releases/tag/20261216140025).
+- The first combined AVD run [50095881356](https://github.com/lly8666/wbd-next/actions/runs/50095881356)
+  failed initialization on an upload-action pin typo, not product runtime.
+- [50096853766](https://github.com/lly8666/wbd-next/actions/runs/50096853766)
+  proved China IPv4 off/on in real private stock Wi-Fi and L4 business:
+  two matches moved to direct and neighboring traffic remained in the
+  authenticated tunnel, with exact TCP/UDP payloads and full Stop. Also
+  loaded and removed the authentic signed APK's 5,500-prefix dataset
+  without contacting any public IP. The parallel UI job failed before
+  installing the app, because a remote-socket selector cannot start adb.
+  The corrected local adb port was independently proved in a private namespace.
+- [50097104264](https://github.com/lly8666/wbd-next/actions/runs/50097104264)
+  proved optional by-domain DNS through the actual resolver of a
+  selected ordinary App against two independent authorities. China names
+  used Wi-Fi; other names, including NXDOMAIN, used the authenticated tunnel.
+  Both UDP truncated responses retried on the intended TCP path, no query
+  crossed, the excluded App stayed physical, non-DNS TCP to the same
+  destination stayed routed normally, and both policies/owners were
+  removed. Original TLS, inner data transport and Linux L4 are unchanged.
+
+The signable Android interface preserves the explicit choice and resolver
+values from a compatible prior IPv4 profile without re-enabling legacy
+switches; ambiguous profiles remain editable before Save. The final scoped
+CI matrix retests one exact build: both package ABIs; actual signed launcher,
+seven transport menu choices and DNS Save/reopen; seven IPv4 transport modes
+and system DNS; IPv6 peer plain/default QoS and High/small; China IPv4;
+CN DNS and separate direct/tunnel DNS. It does not make claims about
+physical Android ARM64 Root Manager, real cellular, inner IPv6, hotspot
+forwarding, capacity QoS, or current handover/timed reconnection.
 
 ```feature-impact
-{"kind":"updated","ids":["android-root-client"],"reason":"Refresh the Android launcher, introduce native owned China IPv4 destination routing and signed offline source assets; keep default/system DNS and explicit qualification boundaries."}
+{"kind":"updated","ids":["android-root-client"],"reason":"Refresh Android presentation and scoped DNS, restore China IPv4 and domain/direct/tunnel DNS along the owned product path, and verify compatible profile migration without changing Android Private DNS."}
 ```

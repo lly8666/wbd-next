@@ -1,0 +1,81 @@
+{
+  "schema_version": 1,
+  "role_id": "M0",
+  "task_id": "M0-DUAL-RUST-TCP",
+  "kind": "functional",
+  "source_sha": "91fe3a886edf8e9ce285e6c322cc67034bd2e652",
+  "harness_sha": "91fe3a886edf8e9ce285e6c322cc67034bd2e652",
+  "run_id": "50097104264",
+  "job_id": "154461534233",
+  "attempt": 1,
+  "artifact_id": "17137073166",
+  "artifact_zip_sha256": "2a58909469e1ad815deca2e21fef329b5454fc5ccbfee573767484cbe064b5c9",
+  "artifact_verified": true,
+  "result": "PASS",
+  "classification": "ANDROID_ROOT_STOCK_MANAGED_DOMAIN_SPLIT",
+  "typed_receipt": {
+    "schema": "M0_ANDROID_MANAGED_DNS_CROSS_AUTHORITY_V1",
+    "source": "91fe3a886edf8e9ce285e6c322cc67034bd2e652",
+    "scope": "STOCK_API35_X64_WIFI_SELECTED_ORDINARY_UID_AND_UNMANAGED_UID",
+    "app_root_connect": "NOT_RUN",
+    "physical_phone": "NOT_RUN",
+    "mode": "cn",
+    "status": "PASS",
+    "business": {
+      "tcp_bytes": [
+        65573,
+        131101
+      ],
+      "udp_datagrams": 4,
+      "hash_eof": true,
+      "owned_stop": true,
+      "server_l4": true
+    },
+    "managed_dns": {
+      "selected_network_dhcp_dns": true,
+      "distinct_ordinary_uids": true,
+      "status": "PASS",
+      "stage": "COMPLETE",
+      "native_scope_readback": {
+        "selected_marked_uid_rules": 2,
+        "tunnel_upstream_rules": 2,
+        "owned_dns_links": 1,
+        "udp_tcp53_redirects": 2,
+        "listener_guards": 4
+      },
+      "selected_ordinary_resolver": true,
+      "excluded_ordinary_resolver": true,
+      "wire": {
+        "cross_authority_queries": 0,
+        "selected_cn": "PHYSICAL_WIFI",
+        "selected_global": "AUTHENTICATED_TUNNEL",
+        "selected_nxdomain": "AUTHENTICATED_TUNNEL",
+        "selected_udp_tc_tcp_both_authorities": true,
+        "excluded_uid_all": "PHYSICAL_WIFI",
+        "tunnel_origin_sources": [
+          "AUTHENTICATED_LEASE",
+          "LINUX_PEER_EGRESS"
+        ]
+      },
+      "non_dns_tcp": {
+        "status": "PASS",
+        "source_path": "AUTHENTICATED_TUN_LEASE",
+        "origin_source": "SERVER_EGRESS",
+        "stage": "COMPLETE",
+        "tcp_bytes": [
+          773,
+          1021
+        ],
+        "hash_and_eof": true
+      },
+      "native_dns_ready": true,
+      "owned_stop": {
+        "native_managed_dns_removed": true,
+        "uid_route_removed": true,
+        "owned_rules_firewall_and_dummy_gone": true
+      }
+    },
+    "adb_uid_after": 2000,
+    "stage": "COMPLETE"
+  }
+}

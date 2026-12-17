@@ -93,6 +93,10 @@ final class RootDiagnosticReceipt {
         // credential text, path, mode value, uid, PID or SELinux label.
         APP_PRIVATE_CREDENTIALS_0600_VERIFIED,
         APP_PRIVATE_CREDENTIALS_UNSAFE,
+        MANAGED_DNS_TUNNEL_READY,
+        MANAGED_DNS_DIRECT_READY,
+        MANAGED_DNS_DOMAIN_READY,
+        MANAGED_DNS_REMOVED,
         LOCAL_DNS_ROUTE_APPLIED,
         LOCAL_DNS_ROUTE_REMOVED,
         LOCAL_DNS_ROUTE_UNAVAILABLE,

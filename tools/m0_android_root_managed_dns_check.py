@@ -23,6 +23,13 @@ TUNNEL_SERVER_LINK="198.19.80.1"
 TUNNEL_DNS_LINK="198.19.80.2"
 EXCLUDED_PACKAGE=TRAFFIC_PKG+".b"
 HERE=Path(__file__).resolve().parent
+POLICY_MODES=("cn","physical","tunnel")
+PATH_LABELS={"physical":"PHYSICAL_WIFI","tunnel":"AUTHENTICATED_TUNNEL"}
+
+
+def intended_role(policy, kind):
+    assert policy in POLICY_MODES
+    return policy if policy!="cn" else "physical" if kind.endswith("_CN") or kind=="CN" else "tunnel"
 
 
 def check(condition):
@@ -82,8 +89,10 @@ def traffic_class(package):
 
 
 class ManagedZone:
-    def __init__(self,out):
+    def __init__(self,out,policy):
+        assert policy in POLICY_MODES
         self.out=out
+        self.policy=policy
         self.excluded=None
         self.selected_nonce=secrets.token_hex(8)
         self.excluded_nonce=secrets.token_hex(8)
@@ -105,6 +114,8 @@ class ManagedZone:
             yield self
 
     def prepare(self,private,guest_dir):
+        if self.policy!="cn":
+            return
         # Test-only exact domain rows, no third-party rules or asset install.
         self.rules=private/"managed-dns-cn.txt"
         self.rules.write_text("".join(f"={kind}.{self.selected_nonce}.m0.test\n" for kind in ("cn","tc-cn","stream-cn")),
@@ -113,10 +124,15 @@ class ManagedZone:
         guest("chmod","600",guest_dir+"/managed-dns-cn.txt")
 
     def flags(self,guest_dir):
-        check(self.rules is not None)
-        return ["--android-app-dns-mode","cn","--android-app-dns-user","0",
-                "--android-app-dns-physical",LOCAL_DNS,"--android-app-dns-tunnel",TUNNEL_DNS,
-                "--android-app-dns-cn-rules",guest_dir+"/managed-dns-cn.txt"]
+        flags=["--android-app-dns-mode",self.policy,"--android-app-dns-user","0"]
+        if self.policy in ("physical","cn"):
+            flags+=["--android-app-dns-physical",LOCAL_DNS]
+        if self.policy in ("tunnel","cn"):
+            flags+=["--android-app-dns-tunnel",TUNNEL_DNS]
+        if self.policy=="cn":
+            check(self.rules is not None)
+            flags+=["--android-app-dns-cn-rules",guest_dir+"/managed-dns-cn.txt"]
+        return flags
 
     def kernel_snapshot(self,out,phase):
         rules=guest("ip","-4","-o","rule","show",timeout=8)
@@ -144,12 +160,13 @@ class ManagedZone:
     def instrument(self,out,net,role,nonce):
         package=TRAFFIC_PKG if role=="selected" else EXCLUDED_PACKAGE
         report=adb("shell","am","instrument","-w","-r","-e","phase","managed-dns","-e","dns_role",role,
-                   "-e","dns_nonce",nonce,"-e","dns_handle",net["network_handle"],traffic_class(package),timeout=70)
+                   "-e","dns_nonce",nonce,"-e","dns_handle",net["network_handle"],
+                   "-e","dns_policy",self.policy,traffic_class(package),timeout=70)
         (out/(role+"-managed-dns-app.log")).write_text(report,encoding="utf-8")
         r=instrumentation_fields(report)
         check("INSTRUMENTATION_CODE: -1" in report and r["result"]=="PASS" and r["dns_role"]==role and
               r["uid"]==net["uid"] and r["app_window_focused"]=="true" and
-              r["dns_system_answers"]=="true" and r["dns_nxdomain"]=="true")
+              r["dns_system_answers"]=="true" and r["dns_nxdomain"]=="true" and r["dns_policy"]==self.policy)
         if role=="selected":
             check(r["dns_explicit_udp_tc_tcp"]=="true" and r["dns_selected_wifi_handle"]=="true")
         return True
@@ -166,18 +183,14 @@ class ManagedZone:
                 row=json.loads(line)
                 check(row["authority"]==role.upper())
                 rows.append((role,row))
-        expected={
-            (self.selected_nonce,"CN"):("physical","UDP","A"),
-            (self.selected_nonce,"GLOBAL"):("tunnel","UDP","A"),
-            (self.selected_nonce,"NXDOMAIN"):("tunnel","UDP","NXDOMAIN"),
-            (self.selected_nonce,"TCP_CN"):("physical","TCP","A"),
-            (self.selected_nonce,"TCP_GLOBAL"):("tunnel","TCP","A"),
-            (self.selected_nonce,"STREAM_CN"):("physical","TCP","A"),
-            (self.selected_nonce,"STREAM_GLOBAL"):("tunnel","TCP","A"),
-            (self.excluded_nonce,"CN"):("physical","UDP","A"),
-            (self.excluded_nonce,"GLOBAL"):("physical","UDP","A"),
-            (self.excluded_nonce,"NXDOMAIN"):("physical","UDP","NXDOMAIN"),
+        selected_cases={
+            kind:(intended_role(self.policy,kind),proto,outcome)
+            for kind,proto,outcome in (("CN","UDP","A"),("GLOBAL","UDP","A"),("NXDOMAIN","UDP","NXDOMAIN"),
+                ("TCP_CN","TCP","A"),("TCP_GLOBAL","TCP","A"),("STREAM_CN","TCP","A"),("STREAM_GLOBAL","TCP","A"))
         }
+        expected={(self.selected_nonce,kind):details for kind,details in selected_cases.items()}
+        for kind in ("CN","GLOBAL","NXDOMAIN"):
+            expected[(self.excluded_nonce,kind)]=("physical","UDP","NXDOMAIN" if kind=="NXDOMAIN" else "A")
         counts={key:0 for key in expected}
         tc=set()
         seen_tunnel_source=set()
@@ -197,10 +210,18 @@ class ManagedZone:
             if key[0]==self.selected_nonce and row["case"] in ("TCP_CN","TCP_GLOBAL") and row["transport"]=="UDP" and row["outcome"]=="TC":
                 tc.add(row["case"])
         check(all(counts.values()) and tc=={"TCP_CN","TCP_GLOBAL"})
-        return {"cross_authority_queries":0,"selected_cn":"PHYSICAL_WIFI",
-                "selected_global":"AUTHENTICATED_TUNNEL","selected_nxdomain":"AUTHENTICATED_TUNNEL",
-                "selected_udp_tc_tcp_both_authorities":True,"excluded_uid_all":"PHYSICAL_WIFI",
-                "tunnel_origin_sources":sorted(seen_tunnel_source)}
+        selected_roles={v[0] for v in selected_cases.values()}
+        result={"cross_authority_queries":0,"selected_cn":PATH_LABELS[selected_cases["CN"][0]],
+                "selected_global":PATH_LABELS[selected_cases["GLOBAL"][0]],
+                "selected_nxdomain":PATH_LABELS[selected_cases["NXDOMAIN"][0]],
+                "excluded_uid_all":"PHYSICAL_WIFI","tunnel_origin_sources":sorted(seen_tunnel_source)}
+        if self.policy=="cn":
+            result["selected_udp_tc_tcp_both_authorities"]=True
+        else:
+            check(selected_roles=={self.policy})
+            result.update(selected_udp_tc_upstream_tcp=True,selected_app_side_tcp=True,
+                          selected_unused_authority_queries=0)
+        return result
 
     def active(self,out,net,lease):
         self.witness.update(status="FAIL",stage="OWNED_DNS_CAPTURE_READBACK")
@@ -210,9 +231,10 @@ class ManagedZone:
             exact=f"uidrange {uid}-{uid}"
             ownership=[x for x in active["rules"] if re.match(r"^910[01]:\s",x)]
             check(len(ownership)==2 and all(exact in x and "fwmark" in x for x in ownership))
-            check(len([x for x in active["rules"] if x.startswith("9598:")])==2)
+            tunnel_rules=len([x for x in active["rules"] if x.startswith("9598:")])
+            check(tunnel_rules==(0 if self.policy=="physical" else 2))
             check(len(active["links"])==1 and len(active["redirects"])==2 and len(active["guards"])==4)
-            self.witness["native_scope_readback"]={"selected_marked_uid_rules":2,"tunnel_upstream_rules":2,
+            self.witness["native_scope_readback"]={"selected_marked_uid_rules":2,"tunnel_upstream_rules":tunnel_rules,
                 "owned_dns_links":1,"udp_tcp53_redirects":2,"listener_guards":4}
             self.witness["stage"]="SELECTED_ORDINARY_SYSTEM_AND_EXPLICIT_DNS"
             self.instrument(out,net,"selected",self.selected_nonce)
@@ -235,7 +257,8 @@ class ManagedZone:
 
     def after(self,out,native_log):
         # Independently read both owned firewall and route objects after Stop.
-        typed=bool(re.search(r"V4_PUBLIC_ANDROID_MANAGED_DNS_READY family=ipv4 mode=cn(?:\s|$)",native_log))
+        typed=bool(re.search(r"V4_PUBLIC_ANDROID_MANAGED_DNS_READY family=ipv4 mode="+self.policy+r"(?:\s|$)",
+                             native_log))
         dns_removed=bool(re.search(r"V4_PUBLIC_ANDROID_MANAGED_DNS_REMOVED(?:\s|$)",native_log))
         uid_removed=bool(re.search(r"V4_PUBLIC_ANDROID_UID_ROUTE_REMOVED(?:\s|$)",native_log))
         try:
@@ -270,27 +293,41 @@ def main():
     cli=argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--android-native",required=True,type=Path)
     cli.add_argument("--linux-native",required=True,type=Path)
+    cli.add_argument("--policy",action="append",choices=POLICY_MODES,
+                     help="defaults to cn; repeat physical and tunnel to reuse one stock AVD")
     cli.add_argument("--out",required=True,type=Path,help="runner-private diagnostics")
     cli.add_argument("--receipt",required=True,type=Path,help="only this typed file is safe to upload")
     opts=cli.parse_args()
+    policies=opts.policy or ["cn"]
+    if len(policies)>1 and (len(policies)!=2 or set(policies)!={"physical","tunnel"}):
+        cli.error("only physical and tunnel can be paired in one stock AVD")
     hosted()
     source=os.environ["GITHUB_SHA"]
     check(re.fullmatch(r"[0-9a-f]{40}",source))
     check(os.environ.get("WBD_ANDROID_ARTIFACT_SOURCE",source)==source)
     check(opts.out.resolve()!=opts.receipt.resolve() and not opts.receipt.exists())
     opts.out.mkdir(exist_ok=True,parents=True)
-    zone=ManagedZone(opts.out)
-    receipt={"schema":"M0_ANDROID_MANAGED_DNS_CROSS_AUTHORITY_V1","source":source,
-             "scope":"STOCK_API35_X64_WIFI_SELECTED_ORDINARY_UID_AND_UNMANAGED_UID",
-             "app_root_connect":"NOT_RUN","physical_phone":"NOT_RUN","mode":"cn","status":"FAIL"}
+    paired=len(policies)==2
+    zones=[ManagedZone((opts.out/policy) if paired else opts.out,policy) for policy in policies]
+    for zone in zones:
+        zone.out.mkdir(exist_ok=True)
+    receipt={"schema":"M0_ANDROID_MANAGED_DNS_POLICIES_V1" if paired else "M0_ANDROID_MANAGED_DNS_CROSS_AUTHORITY_V1",
+             "source":source,"scope":"STOCK_API35_X64_WIFI_SELECTED_ORDINARY_UID_AND_UNMANAGED_UID",
+             "app_root_connect":"NOT_RUN","physical_phone":"NOT_RUN","status":"FAIL"}
+    if paired:
+        receipt.update(policies=policies,scenes={})
+    else:
+        receipt["mode"]=policies[0]
     stage="NATIVE_PROVENANCE"
+    zone=zones[0]
+    arm_result=receipt
     try:
         android,linux=opts.android_native.resolve(),opts.linux_native.resolve()
         native_products(android,linux,source)
         stage="SEPARATE_OWNED_WIRE"
-        with managed_wire(),ExitStack() as owned:
+        with managed_wire(),ExitStack() as owned,ExitStack() as authorities:
             stage="TWO_OWNED_AUTHORITIES"
-            owned.enter_context(zone.authorities())
+            authorities.enter_context(zone.authorities())
             stage="OWNED_DHCP"
             lease_file=owned.enter_context(owned_dhcp(opts.out,dns=LOCAL_DNS))
             stage="OFFICIAL_STOCK_AVD"
@@ -313,18 +350,36 @@ def main():
                     primary.mkdir()
                     secondary.mkdir()
                     selected=android_network(primary_dir,primary,tap["guest_iface"],"wifi")
-                    zone.excluded=android_network(other_dir,secondary,tap["guest_iface"],"wifi",EXCLUDED_PACKAGE)
-                stage="ACTUAL_PROTECTED_CLIENT_AND_APPLICATIONS"
-                case=opts.out/"normal4"
-                case.mkdir()
-                item=qualified_service(case,linux,android/"wbd-v4-client",android/"libwbd_engine.so",
-                                       tap["guest_iface"],"normal4",selected,outer_mtu=1350,managed_dns=zone)
-                receipt["business"]=business_summary(item)
-                receipt["managed_dns"]=zone.witness
+                    excluded=android_network(other_dir,secondary,tap["guest_iface"],"wifi",EXCLUDED_PACKAGE)
+                for i,zone in enumerate(zones):
+                    if paired:
+                        arm_result={"mode":zone.policy,"status":"FAIL"}
+                        receipt["scenes"][zone.policy]=arm_result
+                    if i:
+                        stage="TWO_OWNED_AUTHORITIES"
+                        authorities.enter_context(zone.authorities())
+                    zone.excluded=excluded
+                    stage="ACTUAL_PROTECTED_CLIENT_AND_APPLICATIONS"
+                    case=zone.out/"normal4"
+                    case.mkdir()
+                    item=qualified_service(case,linux,android/"wbd-v4-client",android/"libwbd_engine.so",
+                        tap["guest_iface"],"normal4",selected,outer_mtu=1350,managed_dns=zone)
+                    arm_result["business"]=business_summary(item)
+                    arm_result["managed_dns"]=zone.witness
+                    if paired:
+                        arm_result["status"]=zone.witness["status"]
+                    # Don't start a fresh service if the previous service
+                    # cannot independently prove removal of its DNS ownership.
+                    if i+1<len(zones):
+                        stage="BETWEEN_POLICY_OWNED_STOP"
+                        check(all(zone.witness["owned_stop"].values()))
+                    authorities.close()
             check(guest("id","-u")=="2000" and guest("getenforce")=="Enforcing")
         receipt["adb_uid_after"]=2000
+        if paired:
+            receipt["one_stock_avd"]=True
         stage="MANAGED_DNS_AND_STOP_RECEIPT"
-        check(zone.witness["status"]=="PASS" and zone.witness["stage"]=="COMPLETE")
+        check(all(z.witness["status"]=="PASS" and z.witness["stage"]=="COMPLETE" for z in zones))
         receipt["status"]="PASS"
         stage="COMPLETE"
     except (AssertionError,KeyError,RuntimeError,TimeoutError,ValueError,subprocess.TimeoutExpired) as err:
@@ -332,7 +387,7 @@ def main():
         (opts.out/"managed-runner-only-failure.log").write_text(repr(err),encoding="utf-8")
     finally:
         if zone.witness:
-            receipt["managed_dns"]=zone.witness
+            arm_result["managed_dns"]=zone.witness
         receipt["stage"]=stage
         opts.receipt.write_text(json.dumps(receipt,indent=2)+"\n",encoding="utf-8")
     print("M0_ANDROID_MANAGED_DNS",receipt["status"],stage)

@@ -26,7 +26,7 @@ jobs:
   android-native:
     if: >-
       github.ref == 'refs/heads/experiment/m0-android-root-port' &&
-      (contains(github.event.head_commit.message, '[h3045-android-candidate]') || (contains(github.event.head_commit.message, '[h3045-android-policy]') || contains(github.event.head_commit.message, '[h3045-android-dns]')) || contains(github.event.head_commit.message, '[h3037-android-root-business]') || (contains(github.event.head_commit.message, '[h3042-android-postauth]') || contains(github.event.head_commit.message, '[h3043-android-handoff]')) || (contains(github.event.head_commit.message, '[h3044-android-modes]') || (contains(github.event.head_commit.message, '[h3044-android-system-dns]') || contains(github.event.head_commit.message, '[h3044-android-fixed-dns-bootstrap]')))) &&
+      (contains(github.event.head_commit.message, '[h3045-android-candidate]') || (contains(github.event.head_commit.message, '[h3045-android-policy]') || contains(github.event.head_commit.message, '[h3045-android-dns]') || contains(github.event.head_commit.message, '[h3045-android-final]')) || contains(github.event.head_commit.message, '[h3037-android-root-business]') || (contains(github.event.head_commit.message, '[h3042-android-postauth]') || contains(github.event.head_commit.message, '[h3043-android-handoff]')) || (contains(github.event.head_commit.message, '[h3044-android-modes]') || (contains(github.event.head_commit.message, '[h3044-android-system-dns]') || contains(github.event.head_commit.message, '[h3044-android-fixed-dns-bootstrap]')))) &&
       !(contains(github.event.head_commit.message, '[h3037-android-root-replay]') || contains(github.event.head_commit.message, '[h3038-android-root-matrix]'))
     runs-on: ubuntu-24.04
     timeout-minutes: 38
@@ -82,8 +82,8 @@ jobs:
         env:
           DIAGNOSTIC_APK: ${{ contains(github.event.head_commit.message, '[h3042-android-postauth]') }}
           HANDOFF_APK: ${{ contains(github.event.head_commit.message, '[h3043-android-handoff]') }}
-          H3045_MANAGED_DNS: ${{ (contains(github.event.head_commit.message, '[h3045-android-policy]') || contains(github.event.head_commit.message, '[h3045-android-dns]')) }}
-          H3045_POLICY_APK: ${{ contains(github.event.head_commit.message, '[h3045-android-candidate]') || (contains(github.event.head_commit.message, '[h3045-android-policy]') || contains(github.event.head_commit.message, '[h3045-android-dns]')) }}
+          H3045_MANAGED_DNS: ${{ (contains(github.event.head_commit.message, '[h3045-android-policy]') || contains(github.event.head_commit.message, '[h3045-android-dns]') || contains(github.event.head_commit.message, '[h3045-android-final]')) }}
+          H3045_POLICY_APK: ${{ contains(github.event.head_commit.message, '[h3045-android-candidate]') || (contains(github.event.head_commit.message, '[h3045-android-policy]') || contains(github.event.head_commit.message, '[h3045-android-dns]') || contains(github.event.head_commit.message, '[h3045-android-final]')) }}
           H3044_MODES_APK: ${{ (contains(github.event.head_commit.message, '[h3044-android-modes]') || (contains(github.event.head_commit.message, '[h3044-android-system-dns]') || contains(github.event.head_commit.message, '[h3044-android-fixed-dns-bootstrap]'))) }}
         run: |
           set -euo pipefail
@@ -176,7 +176,7 @@ jobs:
   linux-native:
     if: >-
       github.ref == 'refs/heads/experiment/m0-android-root-port' &&
-      ((contains(github.event.head_commit.message, '[h3045-android-policy]') || contains(github.event.head_commit.message, '[h3045-android-dns]')) || contains(github.event.head_commit.message, '[h3037-android-root-business]') || (contains(github.event.head_commit.message, '[h3042-android-postauth]') || contains(github.event.head_commit.message, '[h3043-android-handoff]')) || (contains(github.event.head_commit.message, '[h3044-android-modes]') || (contains(github.event.head_commit.message, '[h3044-android-system-dns]') || contains(github.event.head_commit.message, '[h3044-android-fixed-dns-bootstrap]')))) &&
+      ((contains(github.event.head_commit.message, '[h3045-android-policy]') || contains(github.event.head_commit.message, '[h3045-android-dns]') || contains(github.event.head_commit.message, '[h3045-android-final]')) || contains(github.event.head_commit.message, '[h3037-android-root-business]') || (contains(github.event.head_commit.message, '[h3042-android-postauth]') || contains(github.event.head_commit.message, '[h3043-android-handoff]')) || (contains(github.event.head_commit.message, '[h3044-android-modes]') || (contains(github.event.head_commit.message, '[h3044-android-system-dns]') || contains(github.event.head_commit.message, '[h3044-android-fixed-dns-bootstrap]')))) &&
       !(contains(github.event.head_commit.message, '[h3037-android-root-replay]') || contains(github.event.head_commit.message, '[h3038-android-root-matrix]'))
     runs-on: ubuntu-24.04
     timeout-minutes: 40
@@ -266,7 +266,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: ${{ fromJSON((contains(github.event.head_commit.message, '[h3044-android-modes]') && contains(github.event.head_commit.message, '[h3044-android-fixed-dns-bootstrap]')) && '["normal-dns","normal-fec","game2","game4"]' || contains(github.event.head_commit.message, '[h3044-android-modes]') && '["normal4","normal-fec","game2","game4"]' || contains(github.event.head_commit.message, '[h3044-android-fixed-dns-bootstrap]') && '["normal-dns"]' || contains(github.event.head_commit.message, '[h3044-android-system-dns]') && '["normal4"]' || contains(github.event.head_commit.message, '[h3038-android-root-matrix]') && '["normal-fec","game2","game4","ipv6-qos"]' || (contains(github.event.head_commit.message, '[h3040-android-ipv6-tx]') || contains(github.event.head_commit.message, '[h3042-android-postauth]')) && '["normal4","ipv6-default-new","ipv6-qos-new"]' || '["normal4"]') }}
+        group: ${{ fromJSON(contains(github.event.head_commit.message, '[h3045-android-final]') && '["normal-dns","normal-fec","game2","game4","ipv6-default-new","ipv6-qos-new"]' || (contains(github.event.head_commit.message, '[h3044-android-modes]') && contains(github.event.head_commit.message, '[h3044-android-fixed-dns-bootstrap]')) && '["normal-dns","normal-fec","game2","game4"]' || contains(github.event.head_commit.message, '[h3044-android-modes]') && '["normal4","normal-fec","game2","game4"]' || contains(github.event.head_commit.message, '[h3044-android-fixed-dns-bootstrap]') && '["normal-dns"]' || contains(github.event.head_commit.message, '[h3044-android-system-dns]') && '["normal4"]' || contains(github.event.head_commit.message, '[h3038-android-root-matrix]') && '["normal-fec","game2","game4","ipv6-qos"]' || (contains(github.event.head_commit.message, '[h3040-android-ipv6-tx]') || contains(github.event.head_commit.message, '[h3042-android-postauth]')) && '["normal4","ipv6-default-new","ipv6-qos-new"]' || '["normal4"]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 32
     steps:
@@ -394,13 +394,13 @@ jobs:
         env:
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
           PROFILE_GROUP: ${{ matrix.group }}
-          POSTAUTH_DIAGNOSTICS: ${{ (contains(github.event.head_commit.message, '[h3042-android-postauth]') || contains(github.event.head_commit.message, '[h3043-android-handoff]')) }}
-          H3044_MODES: ${{ (contains(github.event.head_commit.message, '[h3044-android-modes]') || (contains(github.event.head_commit.message, '[h3044-android-system-dns]') || contains(github.event.head_commit.message, '[h3044-android-fixed-dns-bootstrap]'))) }}
-          H3044_CONNECTED_DNS: ${{ (contains(github.event.head_commit.message, '[h3044-android-system-dns]') || contains(github.event.head_commit.message, '[h3044-android-fixed-dns-bootstrap]')) }}
+          POSTAUTH_DIAGNOSTICS: ${{ (contains(github.event.head_commit.message, '[h3042-android-postauth]') || contains(github.event.head_commit.message, '[h3043-android-handoff]')) || (contains(github.event.head_commit.message, '[h3045-android-final]') && startsWith(matrix.group, 'ipv6-')) }}
+          H3044_MODES: ${{ (contains(github.event.head_commit.message, '[h3044-android-modes]') || (contains(github.event.head_commit.message, '[h3044-android-system-dns]') || contains(github.event.head_commit.message, '[h3044-android-fixed-dns-bootstrap]'))) || (contains(github.event.head_commit.message, '[h3045-android-final]') && !startsWith(matrix.group, 'ipv6-')) }}
+          H3044_CONNECTED_DNS: ${{ (contains(github.event.head_commit.message, '[h3044-android-system-dns]') || contains(github.event.head_commit.message, '[h3044-android-fixed-dns-bootstrap]')) || contains(github.event.head_commit.message, '[h3045-android-final]') }}
           H3044_CLEAN_UI: ${{ contains(github.event.head_commit.message, '[h3044-android-ui-clean]') }}
           STOCK_WIFI: ${{ contains(github.event.head_commit.message, '[h3037-android-root-wifi]') }}
-          CLASSIC_WIFI: ${{ (contains(github.event.head_commit.message, '[h3042-android-postauth]') || contains(github.event.head_commit.message, '[h3043-android-handoff]')) || contains(github.event.head_commit.message, '[h3038-android-root-matrix]') || contains(github.event.head_commit.message, '[h3037-android-root-classic-wifi]') }}
-          WBD_ANDROID_FIXTURE_FOREGROUND: ${{ ((contains(github.event.head_commit.message, '[h3042-android-postauth]') || contains(github.event.head_commit.message, '[h3043-android-handoff]')) || contains(github.event.head_commit.message, '[h3038-android-root-matrix]') || contains(github.event.head_commit.message, '[h3038-android-root-foreground]') || contains(github.event.head_commit.message, '[h3038-android-root-route-qualification]') || contains(github.event.head_commit.message, '[h3039-android-root-private-dns]')) && '1' || '0' }}
+          CLASSIC_WIFI: ${{ contains(github.event.head_commit.message, '[h3045-android-final]') || (contains(github.event.head_commit.message, '[h3042-android-postauth]') || contains(github.event.head_commit.message, '[h3043-android-handoff]')) || contains(github.event.head_commit.message, '[h3038-android-root-matrix]') || contains(github.event.head_commit.message, '[h3037-android-root-classic-wifi]') }}
+          WBD_ANDROID_FIXTURE_FOREGROUND: ${{ (contains(github.event.head_commit.message, '[h3045-android-final]') || (contains(github.event.head_commit.message, '[h3042-android-postauth]') || contains(github.event.head_commit.message, '[h3043-android-handoff]')) || contains(github.event.head_commit.message, '[h3038-android-root-matrix]') || contains(github.event.head_commit.message, '[h3038-android-root-foreground]') || contains(github.event.head_commit.message, '[h3038-android-root-route-qualification]') || contains(github.event.head_commit.message, '[h3039-android-root-private-dns]')) && '1' || '0' }}
           WBD_ANDROID_ARTIFACT_SOURCE: ${{ (contains(github.event.head_commit.message, '[h3037-android-root-replay]') || contains(github.event.head_commit.message, '[h3038-android-root-matrix]')) && env.REPLAY_SOURCE || github.sha }}
           HOSTNAME_BOOTSTRAP: ${{ contains(github.event.head_commit.message, '[h3039-android-root-private-dns]') }}
           ROUTE_SCOPE: ${{ contains(github.event.head_commit.message, '[h3038-android-root-route-qualification]') }}
@@ -486,7 +486,7 @@ jobs:
             "${fixture[@]}"
           fi
       - name: Require typed post-auth proof from the actual Normal runtime
-        if: "!cancelled() && (contains(github.event.head_commit.message, '[h3042-android-postauth]') || contains(github.event.head_commit.message, '[h3043-android-handoff]'))"
+        if: "!cancelled() && ((contains(github.event.head_commit.message, '[h3042-android-postauth]') || contains(github.event.head_commit.message, '[h3043-android-handoff]')) || (contains(github.event.head_commit.message, '[h3045-android-final]') && startsWith(matrix.group, 'ipv6-')))"
         shell: bash
         env:
           PROFILE_GROUP: ${{ matrix.group }}
@@ -502,7 +502,7 @@ jobs:
             --business-dir android-root-business --group "$PROFILE_GROUP" \
             --source "$GITHUB_SHA" --receipt h3042-postauth-receipt.json
       - name: Upload only the fixed post-auth receipt
-        if: "!cancelled() && (contains(github.event.head_commit.message, '[h3042-android-postauth]') || contains(github.event.head_commit.message, '[h3043-android-handoff]'))"
+        if: "!cancelled() && ((contains(github.event.head_commit.message, '[h3042-android-postauth]') || contains(github.event.head_commit.message, '[h3043-android-handoff]')) || (contains(github.event.head_commit.message, '[h3045-android-final]') && startsWith(matrix.group, 'ipv6-')))"
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: m0-android-root-postauth-${{ github.sha }}-${{ matrix.group }}
@@ -510,11 +510,11 @@ jobs:
           if-no-files-found: error
           retention-days: 14
       - name: Verify and publish only typed modes and optional DNS evidence
-        if: "!cancelled() && (contains(github.event.head_commit.message, '[h3044-android-modes]') || (contains(github.event.head_commit.message, '[h3044-android-system-dns]') || contains(github.event.head_commit.message, '[h3044-android-fixed-dns-bootstrap]')))"
+        if: "!cancelled() && ((contains(github.event.head_commit.message, '[h3044-android-modes]') || (contains(github.event.head_commit.message, '[h3044-android-system-dns]') || contains(github.event.head_commit.message, '[h3044-android-fixed-dns-bootstrap]'))) || (contains(github.event.head_commit.message, '[h3045-android-final]') && !startsWith(matrix.group, 'ipv6-')))"
         shell: bash
         env:
           PROFILE_GROUP: ${{ matrix.group }}
-          H3044_CONNECTED_DNS: ${{ (contains(github.event.head_commit.message, '[h3044-android-system-dns]') || contains(github.event.head_commit.message, '[h3044-android-fixed-dns-bootstrap]')) }}
+          H3044_CONNECTED_DNS: ${{ (contains(github.event.head_commit.message, '[h3044-android-system-dns]') || contains(github.event.head_commit.message, '[h3044-android-fixed-dns-bootstrap]')) || contains(github.event.head_commit.message, '[h3045-android-final]') }}
           H3044_CLEAN_UI: ${{ contains(github.event.head_commit.message, '[h3044-android-ui-clean]') }}
         run: |
           dns=()
@@ -526,7 +526,7 @@ jobs:
             --business-dir android-root-business --group "$PROFILE_GROUP" \
             --source "$GITHUB_SHA" --receipt h3044-modes-receipt.json
       - name: Upload only the fixed H3044 receipt
-        if: "!cancelled() && (contains(github.event.head_commit.message, '[h3044-android-modes]') || (contains(github.event.head_commit.message, '[h3044-android-system-dns]') || contains(github.event.head_commit.message, '[h3044-android-fixed-dns-bootstrap]')))"
+        if: "!cancelled() && ((contains(github.event.head_commit.message, '[h3044-android-modes]') || (contains(github.event.head_commit.message, '[h3044-android-system-dns]') || contains(github.event.head_commit.message, '[h3044-android-fixed-dns-bootstrap]'))) || (contains(github.event.head_commit.message, '[h3045-android-final]') && !startsWith(matrix.group, 'ipv6-')))"
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: m0-android-root-h3044-${{ github.sha }}-${{ matrix.group }}
@@ -534,7 +534,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: always() && !(contains(github.event.head_commit.message, '[h3042-android-postauth]') || contains(github.event.head_commit.message, '[h3043-android-handoff]') || (contains(github.event.head_commit.message, '[h3044-android-modes]') || (contains(github.event.head_commit.message, '[h3044-android-system-dns]') || contains(github.event.head_commit.message, '[h3044-android-fixed-dns-bootstrap]'))))
+        if: always() && !(contains(github.event.head_commit.message, '[h3045-android-final]') || contains(github.event.head_commit.message, '[h3042-android-postauth]') || contains(github.event.head_commit.message, '[h3043-android-handoff]') || (contains(github.event.head_commit.message, '[h3044-android-modes]') || (contains(github.event.head_commit.message, '[h3044-android-system-dns]') || contains(github.event.head_commit.message, '[h3044-android-fixed-dns-bootstrap]'))))
         with:
           name: m0-android-root-cli-business-${{ github.sha }}${{ matrix.group != 'normal4' && format('-{0}', matrix.group) || '' }}
           path: |
@@ -550,13 +550,13 @@ jobs:
     if: >-
       !cancelled() && github.ref == 'refs/heads/experiment/m0-android-root-port' &&
       (contains(github.event.head_commit.message, '[h3045-android-policy]') ||
-       contains(github.event.head_commit.message, '[h3045-android-dns]')) &&
+       contains(github.event.head_commit.message, '[h3045-android-dns]') || contains(github.event.head_commit.message, '[h3045-android-final]')) &&
       needs.android-native.result == 'success' && needs.linux-native.result == 'success'
     name: Android policy qualification (${{ matrix.phase }})
     strategy:
       fail-fast: false
       matrix:
-        phase: ${{ fromJSON(contains(github.event.head_commit.message, '[h3045-android-dns]') && '["managed-dns"]' || '["cn-ipv4","ui"]') }}
+        phase: ${{ fromJSON(contains(github.event.head_commit.message, '[h3045-android-final]') && '["ui","cn-ipv4","managed-dns","pure-dns"]' || contains(github.event.head_commit.message, '[h3045-android-dns]') && '["managed-dns"]' || '["cn-ipv4","ui"]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 28
     steps:
@@ -620,9 +620,11 @@ jobs:
             "$sdk/build-tools/35.0.0/apksigner" verify android-root-arm64/wbd-root-debug.apk
             python3 -u tools/m0_android_root_cn_ipv4_check.py --android android-root-native --linux linux-peer \
               --out android-policy-receipts --apk android-root-arm64/wbd-root-debug.apk --apnic-sha256 "$apnic" >"$RUNNER_TEMP/h3045-cn-route.log" 2>&1
-          elif [[ "$PHASE" = managed-dns ]]; then
+          elif [[ "$PHASE" = managed-dns || "$PHASE" = pure-dns ]]; then
+            policy=()
+            if [[ "$PHASE" = pure-dns ]]; then policy=(--policy physical --policy tunnel); fi
             python3 -u tools/m0_android_root_managed_dns_check.py --android-native android-root-native --linux-native linux-peer \
-              --out "$RUNNER_TEMP/android-managed-dns-private" --receipt android-policy-receipts/h3045-managed-dns-receipt.json \
+              --out "$RUNNER_TEMP/android-managed-dns-private" --receipt android-policy-receipts/h3045-managed-dns-receipt.json "${policy[@]}" \
               >"$RUNNER_TEMP/h3045-managed-dns.log" 2>&1
           else
             exit 2

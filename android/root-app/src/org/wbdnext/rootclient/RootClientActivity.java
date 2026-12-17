@@ -238,7 +238,7 @@ public final class RootClientActivity extends Activity {
     private void requestStop(){
         coldSwitch.cancel();autoHandover.cancel();
         Intent i=new Intent(this,RootClientService.class);i.setAction(RootClientService.STOP);
-        startService(i);status.setText("已请求断开，等待原生会话退出");
+        startService(i);status.setText("正在断开连接…");
     }
 
     private final List<PhysicalNetwork> physical=new ArrayList<>();
@@ -506,7 +506,7 @@ public final class RootClientActivity extends Activity {
     private void updateOfficialCN(){
         if(cnUpdateRunning)return;
         new AlertDialog.Builder(this).setTitle("更新中国域名库")
-            .setMessage("从 v2fly 官方发布下载规则，校验发布校验值并提取 geolocation-cn。成功后下次连接生效，当前会话不变。")
+            .setMessage("从 V2Fly 下载最新中国域名规则，下次连接生效。")
             .setNegativeButton("取消",null)
             .setPositiveButton("更新",(dialog,which)->{
                 if(cnUpdateRunning)return;
@@ -551,8 +551,8 @@ public final class RootClientActivity extends Activity {
                 if(total==0)throw new java.io.IOException("规则文件为空");
             }
             java.nio.file.Files.move(tmp.toPath(),target.toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-            status.setText("已保存自定义CN域名规则；下次连接时由原Go/Rust冷加载");
-        }catch(Exception e){status.setText("导入CN域名规则失败："+e.getMessage());}
+            status.setText("已导入域名规则，下次连接生效。");
+        }catch(Exception e){status.setText("未能导入域名规则，请检查文件格式后重试。");}
         finally{if(tmp!=null)tmp.delete();}
     }
     @Override protected void onActivityResult(int requestCode,int resultCode,Intent data){
@@ -1411,7 +1411,7 @@ public final class RootClientActivity extends Activity {
             InputType.TYPE_CLASS_NUMBER);
         outerMTUField.setText(Integer.toString(RootM0ConnectionOptions.DEFAULT_OUTER_MTU));
         outerMTUField.setContentDescription("M0_OUTER_MTU");
-        pane=section(pages[2],"直连例外","分流模式可以按 CN 地址与自定义网段直接连接。");
+        pane=section(pages[2],"直连例外","这些 IPv4 目标沿原网络连接，不经过隧道。");
         splitOptions=pane;
         splitOptions.setVisibility(View.GONE);
         directCIDRsField=input(pane,
@@ -1440,10 +1440,7 @@ public final class RootClientActivity extends Activity {
             new String[]{"chacha20-poly1305","aes-128-gcm","aes-256-gcm"}));
         pane.addView(text("加密算法",14,MUTED,false));
         pane.addView(recordCiphers);
-        pane=section(pages[0],"传输模式","选择传输方式，下次连接生效。");
-        TextView modeHint=new TextView(this);
-        modeHint.setText("选择连接模式；Fixed / Game Fixed 可选 FEC 档位。");
-        pane.addView(modeHint);
+        pane=section(pages[0],"传输模式","选择固定 FEC 时可调整档位。更改将在下次连接生效。");
         fecModes=new Spinner(this);
         fecModes.setContentDescription("M0_TRANSPORT_MODE");
         ArrayAdapter<String> transportAdapter=new ArrayAdapter<String>(this,
@@ -1556,7 +1553,7 @@ public final class RootClientActivity extends Activity {
                 v.getParent().requestDisallowInterceptTouchEvent(false);
             return false;
         });
-        pane=section(pages[2],"应用范围","默认全局普通应用。关闭全局后勾选要接管的应用。");
+        pane=section(pages[2],"应用范围","可选择全部普通应用，或只连接指定应用。");
         TextView targetHelp=new TextView(this);
         targetHelp.setText("系统、WBD 与 Root 管理器保持直连。");
         pane.addView(targetHelp);
@@ -1565,7 +1562,7 @@ public final class RootClientActivity extends Activity {
         allAppsDefault.setChecked(true);
         allAppsDefault.setContentDescription("M0_ALL_APPS");
         pane.addView(allAppsDefault);
-        LinearLayout policyPanel=section(pages[2],"路由策略","对接管范围统一应用；未选中的应用保持原系统网络。");
+        LinearLayout policyPanel=section(pages[2],"路由策略","选择目标流量如何连接。未纳入范围的应用沿用原网络。");
         routeSummary=text("",14,INK,true);policyPanel.addView(routeSummary);
         routeFullButton=action("全量隧道",false,()->chooseFullRoute());
         routeSplitButton=action("按 IPv4 目标分流",false,()->chooseSplitRoute());
@@ -1739,7 +1736,7 @@ public final class RootClientActivity extends Activity {
         pane.addView(refreshApps);
         // B50: ten named daily connection profiles, all using the
         // existing B22 settings serializer and selected app UID recheck.
-        pane=section(pages[1],"客户端连接选项","下次连接时，由服务器应用所选优先级和调度策略。");
+        pane=section(pages[1],"客户端连接选项","优先级在客户端竞争时生效。调度策略决定本客户端数据包的发送次序。");
         m0Fields=new RootM0PreferenceFields(this,pane);
         m0Fields.bindPeer(serverAddress);
         pane=section(pages[1],"已保存服务器","选择、编辑或连接服务器。");
@@ -1787,19 +1784,19 @@ public final class RootClientActivity extends Activity {
             autoHandover.cancel();
             if(!RootClientService.sessionOwnerActive||
                RootClientService.startDispatchPending.get()){
-                status.setText("没有可切换的活跃会话；请选择Network后手动START");
+                status.setText("请先选择网络，再连接。");
                 return;
             }
             int pos=selectedPhysicalIndex();
             if(pos<0||pos>=physical.size()){
-                status.setText("请先选择目标Network");
+                status.setText("请选择要切换的网络。");
                 return;
             }
             PhysicalNetwork target=physical.get(pos);
             if(PhysicalNetwork.exact(this,target.handle,target.interfaceName,
                 target.ifindex,target.mtu,target.address)==null){
                 chooseNetworks();
-                status.setText("目标Network发生变化，请重新选择");
+                status.setText("所选网络已变化，请重新选择。");
                 return;
             }
             coldSwitch.arm(target.handle,target.interfaceName,target.ifindex,
@@ -1808,10 +1805,10 @@ public final class RootClientActivity extends Activity {
             stopOld.setAction(RootClientService.STOP);
             try{
                 startService(stopOld);
-                status.setText("已请求原Go/Rust owned Stop；确认全部归还后启动所选Network一次");
+                status.setText("正在断开当前连接，随后会连接所选网络。");
             }catch(Exception failure){
                 coldSwitch.cancel();
-                status.setText("旧会话Stop请求未派发；没有启动新Root会话");
+                status.setText("暂未切换网络，请重试。");
             }
         });
         // Network selection and the explicit switch belong together on Home.
@@ -1841,14 +1838,14 @@ public final class RootClientActivity extends Activity {
         restore.setOnClickListener(v->{
             autoHandover.cancel();
             new AlertDialog.Builder(this)
-            .setTitle("恢复 WBD 临时Root网络")
+            .setTitle("恢复网络设置")
             .setMessage("断开连接并恢复 WBD 修改的网络设置。")
             .setNegativeButton("取消",null)
             .setPositiveButton("停止并恢复",(dialog,which)->{
                 Intent i=new Intent(this,RootClientService.class);
                 i.setAction(RootClientService.RESTORE);
                 startForegroundService(i);
-                status.setText("已请求恢复；等待原Go精确内核读回");
+                status.setText("正在恢复网络设置…");
             }).show();
         });
         pane.addView(restore);
@@ -1875,11 +1872,12 @@ public final class RootClientActivity extends Activity {
         diagnosticsPanel.addView(restore);
         pane=diagnosticsPanel;
         Button inspectDNS=new Button(this);
-        inspectDNS.setText("DNS 状态");
+        inspectDNS.setText("查看 DNS");
         inspectDNS.setOnClickListener(v->{
             String report=RootDiagnosticReport.build(
                 getFilesDir(),signedSource(),Build.VERSION.SDK_INT);
-            dnsStatusBrief.setText(RootReleaseCopy.dns(report));
+            String mode=cnSplitDNS.isChecked()?"cn":physicalDNS.isChecked()?"physical":tunnelDNS.isChecked()?"tunnel":"system";
+            dnsStatusBrief.setText(RootReleaseCopy.dns(report,mode,RootClientService.sessionUiReady));
         });
         pane.addView(inspectDNS);
         dnsStatusBrief=new TextView(this);
@@ -1961,7 +1959,7 @@ public final class RootClientActivity extends Activity {
         // installed App UIDs from Android, never reuse an old route handle.
         try{restoreConnectionSettings(RootConnectionSettingsStore.load(this));}
         catch(Exception unavailable){
-            status.setText("本机普通连接设置未恢复，请重新填写（不影响手动START）");
+            status.setText("未能载入上次设置，请检查后重新保存。");
         }
         chooseNetworks();
         chooseInstalledApplications();

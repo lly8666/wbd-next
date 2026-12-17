@@ -15,8 +15,9 @@ public final class RootReleaseCopyTest {
         require(!RootReleaseCopy.status("NOT_RUNNING (actual device NOT_QUALIFIED)",false,false,false).contains("NOT_"));
         require(!RootReleaseCopy.status("ROOT_OR_NATIVE_FAILURE: sensitive-info",false,false,false).contains("sensitive"));
         require(!RootReleaseCopy.status("AUTHORIZING_ROOT",false,true,true).equals(RootReleaseCopy.status("",true,true,false)));
-        require(!RootReleaseCopy.dns("selected_local_dns_route=APPLIED_SELECTED_LOCAL_RULE_ONLY\n").equals(
-            RootReleaseCopy.dns("selected_local_dns_route=UNAVAILABLE\n")));
-        require(!RootReleaseCopy.dns("selected_local_dns_route=secret\n").contains("secret"));
+        require(RootReleaseCopy.dns("\nselected_local_dns_route=APPLIED_SELECTED_LOCAL_RULE_ONLY\n","system",true).contains("局域网"));
+        require(RootReleaseCopy.dns("managed_app_dns=DOMAIN\n","physical",true).equals("当前配置：直连解析\n本次连接：按域名分流"));
+        require(RootReleaseCopy.dns("managed_app_dns=TUNNEL\n","cn",false).equals("当前配置：按域名分流"));
+        require(!RootReleaseCopy.dns("managed_app_dns=secret\n","invalid",true).contains("secret"));
     }
 }

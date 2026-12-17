@@ -671,6 +671,14 @@ public final class RootClientService extends Service {
                 boolean recoveredTunSeen=false,gameRecoveredCandidateSeen=false;
                 while((line=lines.readLine())!=null){
                     if(diagnostics!=null)diagnostics.recordPostauthStage(line);
+                    if(OriginalGoMilestones.matches(line,"V4_PUBLIC_ANDROID_MANAGED_DNS_READY family=ipv4 mode=tunnel"))
+                        trace(RootDiagnosticReceipt.Event.MANAGED_DNS_TUNNEL_READY);
+                    else if(OriginalGoMilestones.matches(line,"V4_PUBLIC_ANDROID_MANAGED_DNS_READY family=ipv4 mode=physical"))
+                        trace(RootDiagnosticReceipt.Event.MANAGED_DNS_DIRECT_READY);
+                    else if(OriginalGoMilestones.matches(line,"V4_PUBLIC_ANDROID_MANAGED_DNS_READY family=ipv4 mode=cn"))
+                        trace(RootDiagnosticReceipt.Event.MANAGED_DNS_DOMAIN_READY);
+                    else if(OriginalGoMilestones.matches(line,"V4_PUBLIC_ANDROID_MANAGED_DNS_REMOVED"))
+                        trace(RootDiagnosticReceipt.Event.MANAGED_DNS_REMOVED);
                     if(OriginalGoMilestones.matches(line,"V4_PUBLIC_ANDROID_LOCAL_DNS_ROUTE_APPLIED"))
                         trace(RootDiagnosticReceipt.Event.LOCAL_DNS_ROUTE_APPLIED);
                     else if(OriginalGoMilestones.matches(line,"V4_PUBLIC_ANDROID_LOCAL_DNS_ROUTE_REMOVED"))

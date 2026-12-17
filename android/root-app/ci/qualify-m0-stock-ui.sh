@@ -54,5 +54,7 @@ sha="$(sha256sum "$apk" | cut -d ' ' -f1)"
 args=(--source "$source" --apk "$apk" --apk-sha256 "$sha" --build-tools "$sdk/build-tools/35.0.0"
       --serial "$serial" --adb-port 5065)
 cd "$repo"
-python3 tools/m0_android_root_ui_only.py "${args[@]}" --receipt "$out/app-dns-menu.json" --managed-dns-menu capable
-python3 tools/m0_android_root_ui_only.py "${args[@]}" --receipt "$out/transport-menu.json"
+status=0
+python3 tools/m0_android_root_ui_only.py "${args[@]}" --receipt "$out/app-dns-menu.json" --managed-dns-menu capable || status=1
+python3 tools/m0_android_root_ui_only.py "${args[@]}" --receipt "$out/transport-menu.json" || status=1
+exit "$status"

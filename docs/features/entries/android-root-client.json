@@ -15,13 +15,14 @@
     "qos_priority": "normal",
     "packet_scheduler": "flow-fair",
     "bootstrap_dns": "selected Android Network unless explicit dns.direct",
-    "application_dns": "use Android system and Private DNS settings; no whole-device resolver modification",
-    "underlay": "compatible Wi-Fi first, otherwise native cellular IPv4; manual choice available"
+    "application_dns": "follow Android system and Private DNS; managed IPv4 plain DNS modes are opt-in",
+    "underlay": "compatible Wi-Fi first, otherwise native cellular IPv4; manual choice available",
+    "destination_routing": "tunnel by default; optional local, manual CIDR, and bundled China IPv4 direct destinations"
   },
   "usage": {
     "cli": "Android root-only original client, using the supported device manager grant, retains an exact bounded owner lifecycle.",
-    "config": "Current M0 server IPv4/IPv6/hostname plus SNI, Normal/Game/FEC and QoS; explicit dns.direct is only for peer hostname bootstrap.",
-    "gui": "WBD Root: enter a server and choose a transport. The bootstrap resolver control is shown only for hostnames; connected apps follow Android Private DNS settings. Use either all tunnel or the supported IPv4 CIDR/local-network exceptions, independently of choosing which apps to manage. FEC strength is presented for fixed profiles, Game4 copy settings for Game4, and Normal padding for Normal only. New/default outer MTU is 1350; an explicit saved value is preserved."
+    "config": "Current M0 server IPv4/IPv6/hostname plus TLS identity, support for Normal/Game/FEC and QoS; dns.direct is only for peer hostname bootstrap. Product application DNS is a separate IPv4 UDP/TCP port-53 policy.",
+    "gui": "WBD Root separates connection, server profiles, app scope and transport settings. Choose All tunnel / IPv4 split and optional local, manual and China IPv4 destinations independently of app scope. App DNS offers Follow system, Through tunnel, Direct, or By domain; only the fields used by that mode appear. The bootstrap resolver is shown only for server hostnames; Android Private DNS stays unchanged. FEC strength is presented only for fixed profiles, Game4 copy settings for Game4, and Normal padding for Normal. Default outer MTU 1350; saved explicit values are preserved."
   },
   "code_refs": [
     "android/root-app/AndroidManifest.xml",
@@ -30,7 +31,9 @@
     "android/root-app/src/org/wbdnext/rootclient/OriginalGoCommandArgs.java",
     "android/root-app/ci/build-m0-root-apk.sh",
     "r0/go_overlay/internal/v4productcli/android_platform_network_android.go",
-    "android/root-app/src/org/wbdnext/rootclient/RootDiagnosticReport.java"
+    "android/root-app/src/org/wbdnext/rootclient/RootDiagnosticReport.java",
+    "android/root-app/policy/cn-ipv4-provenance.json",
+    "android/root-app/policy/cn-geosite-provenance.json"
   ],
   "doc_refs": [
     "android/root-app/README.md",
@@ -41,7 +44,8 @@
     "docs/devlog/M0/20261217-M0-H3041-ANDROID-16K-APK.md",
     "docs/devlog/M0/20261217-M0-H3042-ANDROID-POSTAUTH-STAGES.md",
     "docs/devlog/M0/20261217-M0-H3043-ANDROID-IPV4-COLD-RX-HANDOFF.md",
-    "docs/devlog/M0/20261217-M0-H3044-ANDROID-MODES-AND-DNS.md"
+    "docs/devlog/M0/20261217-M0-H3044-ANDROID-MODES-AND-DNS.md",
+    "docs/devlog/M0/20261217-M0-H3045-ANDROID-FEATURE-PORT.md"
   ],
   "verification": [
     {
@@ -178,6 +182,20 @@
       "evidence": "docs/evidence/M0/20261217-H3044-ANDROID-DNS-UI-SEVEN-MODES-PASS.json"
     },
     {
+      "platform": "Stock Android 15 x86_64 original rooted CLI, ordinary Android App on private Wi-Fi / Linux L4",
+      "scope": "China IPv4 default-off, matched/nearby misses before/after, real TCP/UDP hash and EOF, exact Stop, authentic ARM64 5,500-prefix asset load from signed APK with no public probes. The separate APK GUI test had no ADB daemon and did not measure product UI.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "60922fb1df687008ef470467ee52216a8a2ca897",
+      "evidence": "docs/evidence/M0/20261217-H3045-ANDROID-STOCK-CHINA-IPV4-PASS.json"
+    },
+    {
+      "platform": "Stock Android 15 x86_64 two ordinary App UIDs on private Wi-Fi / Linux L4",
+      "scope": "Managed domain split: selected app uses the correct independent direct/tunnel authority for actual system resolver, UDP and TCP53; no crossover; unrelated TCP is unchanged, excluded app stays physical, TCP/UDP hash/EOF and owned Stop pass. APK Root Manager and physical phone not run.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "91fe3a886edf8e9ce285e6c322cc67034bd2e652",
+      "evidence": "docs/evidence/M0/20261217-H3045-ANDROID-STOCK-MANAGED-DOMAIN-DNS-PASS.json"
+    },
+    {
       "platform": "Android ARM64 actual device",
       "scope": "Manager authorization, current M0 original auth, business routes/modes and Stop",
       "status": "NOT_RUN",
@@ -191,7 +209,8 @@
     "UI-only APK does not contain a native product. Legacy scope and new live business acceptance are tracked separately.",
     "H3040 gives scoped actual normal Android IPv6 underlay and original IPv4 business at the classroom Wi-Fi fixture; it does not qualify physical device manager, IPv6 inner data, QoS competition or H3041 package page size.",
     "H3041 restores real verified 16 KiB PT_LOAD/RWX layout and RELRO of both APK payloads. Daily device/root manager and 16 KiB runtime still require real handset; confidence is packaging evidence.",
-    "H3042 stage observations are separate from authenticated lease, routing or business claims. No physical cause or remedy is inferred until its exact device case has evidence."
+    "H3042 stage observations are separate from authenticated lease, routing or business claims. No physical cause or remedy is inferred until its exact device case has evidence.",
+    "Android app traffic and managed DNS are inner IPv4. IPv6 server addresses are supported independently from inner IPv6; Android Private DNS and application-encrypted DNS are not altered. Real cellular, authorized physical manager and hotspot forwarding are separate qualifications."
   ],
   "promotion": null
 }

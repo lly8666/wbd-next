@@ -395,6 +395,14 @@ final class RootDiagnosticReport {
             else if(event.endsWith("|LOCAL_DNS_ROUTE_UNAVAILABLE"))localDnsRoute="UNAVAILABLE";
         }
         out.append("selected_local_dns_route=").append(localDnsRoute).append('\n');
+        String managedDNS="NOT_OBSERVED";
+        for(String event:session){
+            if(event.endsWith("|MANAGED_DNS_TUNNEL_READY"))managedDNS="TUNNEL";
+            else if(event.endsWith("|MANAGED_DNS_DIRECT_READY"))managedDNS="DIRECT";
+            else if(event.endsWith("|MANAGED_DNS_DOMAIN_READY"))managedDNS="DOMAIN";
+            else if(event.endsWith("|MANAGED_DNS_REMOVED"))managedDNS="REMOVED";
+        }
+        out.append("managed_app_dns=").append(managedDNS).append('\n');
         out.append("system_netd_dns_capture=NOT_CLAIMED_NOT_CONNECTED\n");
         out.append("device_real_business_tcp_udp=NOT_PROVEN_BY_THIS_REPORT\n");
         out.append("android_netd_physical_bypass=NOT_PROVEN_BY_THIS_REPORT\n");

@@ -13,28 +13,33 @@ supported. The UI addresses the current M0 server using a bare IPv4/IPv6
 address or hostname and an independent official TLS identity. The new
 `dns.direct` is an optional numeric resolver used only when opening a server
 hostname. The control is hidden for literal IPv4 and IPv6 endpoints.
-Connected apps follow Android system and Private DNS settings. For plain DNS
-to a directly connected resolver advertised by the selected Android Network,
-the app can keep only that address and destination port 53 on the selected
-link when its own IPv4 routing would otherwise divert the query. It does not
-change global resolvers, Private DNS, or other ports. Split routing exposes
-IPv4 CIDRs and the local-network option only in Split mode and is independent
-of choosing all apps or selected apps. Old unsupported settings require
-review and an explicit Save rather than changing DNS or routing silently.
+### Applications and DNS
+
+- **Applications** chooses which apps the connection manages. **Destination routing**
+  independently chooses all tunnel or IPv4 exceptions. Split routing can keep the
+  local network, manual IPv4/CIDR entries or the bundled China IPv4 ranges direct.
+- **App DNS** defaults to Android DNS. **Through tunnel** uses the selected IPv4
+  resolver through the authenticated connection. **Direct** uses the selected
+  network's DNS or an explicit IPv4 resolver. **By domain** sends rules matched
+  by the built-in or imported list to the direct resolver; other names use the
+  tunnel resolver. Only the fields relevant to the chosen mode appear.
+- App DNS is for ordinary IPv4 DNS (UDP/TCP 53) in the selected apps. Android
+  Private DNS, app-encrypted DNS, and unrelated traffic keep their existing
+  behavior. Server hostname resolution is independent.
+- A prior managed-DNS profile keeps its mode and resolvers when its original
+  paired IPv4 settings have the same meaning. Review any other old options
+  in Applications before saving the profile.
+
 New/default outer MTU is 1350; explicit saved budgets are unchanged. Auto
 prefers an eligible Wi-Fi link, otherwise cellular with valid IPv4. QoS settings are
 `client-priority` (normal/low/high) and `packet-scheduler`
-(flow-fair/small-strict); those must negotiate with the existing M0 server.
-Linux Full Cone is not a switch in this app.
+(flow-fair/small-strict); those negotiate with the existing M0 server.
 
-Scope at this checkpoint is development: a saved profile is not a connected
-mode. Normal/Fixed/Auto/Game2/Game4, each implemented route mode, native
-IPv4/IPv6 outer paths and Android process Stop must be qualified separately.
-Legacy DNS interception, hotspot forwarding, in-tunnel IPv6 and any hook
-requiring unsupported platform policy are not quietly enabled; an existing
-profile selecting an unported part is rejected before starting native.
-An independently tested previous APK does not establish that this branch
-passes the same cases.
+This APK is an experimental Root build. IPv6 server connections are distinct
+from inner IPv6 app traffic. Tethered devices are not part of its application
+scope. Full Cone and Linux L4 service management are server features.
+The functional receipts in the Android feature card distinguish stock
+controlled tests, package verification and physical-device coverage.
 
 ## Test build
 

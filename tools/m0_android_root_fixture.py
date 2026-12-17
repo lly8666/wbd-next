@@ -336,7 +336,9 @@ def gui_defaults(saved=False):
     previous=(policy.get("checked")=="true" and policy.get("text")=="跟随 Android 解析设置（不修改私人 DNS）")
     current=(policy.get("class")=="android.widget.TextView" and policy.get("clickable")=="false"
              and policy.get("text","").startswith("跟随 Android 解析设置；私人 DNS 不变。"))
-    assert previous or current
+    active=(policy.get("class")=="android.widget.RadioButton" and policy.get("checked")=="true"
+            and policy.get("text")=="跟随系统")
+    assert previous or current or active
     return {"outer_mtu":1350,"network_policy":"WIFI_THEN_IPV4_CELLULAR",
             "dns_policy":"ANDROID_SYSTEM_PRIVATE_DNS_UNCHANGED","mode":"fec-fixed" if saved else "normal",
             "fixed_profile":1 if saved else None}

@@ -47,15 +47,21 @@ final class RootReleaseCopy {
         if(s.contains("auto")||s.contains("自动"))return "FEC：自动";
         return "FEC：待连接";
     }
-    static String dns(String safeReport){
-        String summary="解析方式：跟随 Android\n私人 DNS：保持系统设置\n";
-        if(safeReport==null)return summary;
+    static String dnsPolicy(String mode){
+        if("tunnel".equals(mode))return "隧道解析";
+        if("physical".equals(mode))return "直连解析";
+        if("cn".equals(mode))return "按域名分流";
+        return "跟随系统";
+    }
+    static String dns(String safeReport,String configured,boolean connected){
+        String summary="当前配置："+dnsPolicy(configured);
+        if(!connected||safeReport==null)return summary;
         for(String line:safeReport.split("\n")){
-            if(line.equals("selected_local_dns_route=APPLIED_SELECTED_LOCAL_RULE_ONLY"))
-                return summary+"局域网 DNS：继续使用原网络";
-            if(line.equals("selected_local_dns_route=UNAVAILABLE"))
-                return summary+"局域网 DNS：本次无可用的直连路径";
+            if(line.equals("managed_app_dns=TUNNEL"))return summary+"\n本次连接：隧道解析";
+            if(line.equals("managed_app_dns=DIRECT"))return summary+"\n本次连接：直连解析";
+            if(line.equals("managed_app_dns=DOMAIN"))return summary+"\n本次连接：按域名分流";
         }
-        return summary+"局域网 DNS：由系统选择";
+        return safeReport.contains("\nselected_local_dns_route=APPLIED_SELECTED_LOCAL_RULE_ONLY\n")?
+            summary+"\n本次连接：局域网 DNS 沿用原网络":summary;
     }
 }

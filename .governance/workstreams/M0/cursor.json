@@ -11,11 +11,11 @@
   "current_task": "H3045: Android Root feature adaptation and release interface",
   "why_now": "H3044 restores business and scoped system DNS, but the old Root product's CN IPv4 and managed application DNS capabilities were not ported.",
   "done_when": "Map suitable Android cards to exact implementation and independent actual GUI/network evidence; report physical and unsupported platform paths separately.",
-  "next_action": "Qualify signed ABI builds with offline CN rules and actual stock GUI; verify the targeted Android route path, then enable optional managed service DNS only after exact owner tests.",
+  "next_action": "Complete same-source Android APK, IPv4/IPv6 transport, China IPv4, native App DNS and profile Save/reopen matrix; then publish exact scoped qualification and separately carry physical gaps.",
   "unverified": true,
-  "last_tested_source": "327ba039d99d102d9feeacd6bc2bad1ae742e8e3",
+  "last_tested_source": "91fe3a886edf8e9ce285e6c322cc67034bd2e652",
   "evidence_refs": [
-    "docs/evidence/M0/20261217-H3044-ANDROID-DNS-UI-SEVEN-MODES-PASS.json"
+    "docs/evidence/M0/20261217-H3045-ANDROID-STOCK-MANAGED-DOMAIN-DNS-PASS.json"
   ],
   "context_refs": [
     "docs/devlog/M0/20261217-M0-H3045-ANDROID-FEATURE-PORT.md",
@@ -25,8 +25,8 @@
     "docs/devlog/M0/20261217-M0-H3041-ANDROID-16K-APK.md",
     "docs/devlog/M0/20261217-M0-H3040-ANDROID-IPV6-NATIVE-TX.md",
     "docs/devlog/M0/20261217-M0-H3039-ANDROID-ROOT-MODES-ROUTES.md",
-    "docs/evidence/M0/20261217-H3039-ANDROID-ROOT-STOCK-UID-ROUTES-PASS.json"
+    "docs/evidence/M0/20261217-H3045-ANDROID-STOCK-CHINA-IPV4-PASS.json"
   ],
   "open_requests": [],
-  "partial_summary": "H3044 precise business and GUI remain the last tested Android source. H3045 UI and CN IPv4 input are staged with host receipts; Android real use of the new changes and managed DNS remain pending."
+  "partial_summary": "H3045 stock China IPv4 routes and managed domain DNS actually pass. Earlier split, system-DNS and seven-mode baseline remains in context. Final exact signed UI and representative matrix still in progress."
 }

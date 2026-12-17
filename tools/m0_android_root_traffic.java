@@ -301,11 +301,17 @@ public final class m0_android_root_traffic extends Instrumentation {
         String nonce=args.getString("dns_nonce"), role=args.getString("dns_role");
         boolean selected="selected".equals(role);
         if (!selected && !"excluded".equals(role)) throw new IllegalArgumentException("owned ordinary UID DNS role");
+        String policy=args.getString("dns_policy","cn");
+        if (!("cn".equals(policy) || "physical".equals(policy) || "tunnel".equals(policy)))
+            throw new IllegalArgumentException("owned managed DNS policy");
+        out.putString("dns_policy",policy);
         out.putString("managed_dns_phase","ordinary-system");
-        String physical="192.0.2.41", tunnel=selected?"192.0.2.42":physical;
+        String physical="192.0.2.41", tunnel="192.0.2.42";
+        String cnAnswer=selected && "tunnel".equals(policy)?tunnel:physical;
+        String globalAnswer=selected && !"physical".equals(policy)?tunnel:physical;
         for (String name : new String[]{"cn","global"}) {
             InetAddress[] answer=InetAddress.getAllByName(managedFixtureName(name,nonce));
-            String expected="cn".equals(name)?physical:tunnel;
+            String expected="cn".equals(name)?cnAnswer:globalAnswer;
             if (answer.length!=1 || !expected.equals(answer[0].getHostAddress())) {
                 throw new IllegalStateException("owned resolver answered from an unexpected authority");
             }
@@ -332,8 +338,8 @@ public final class m0_android_root_traffic extends Instrumentation {
                 }
             }
             if (wifi==null) throw new IllegalStateException("exact owned selected Wi-Fi Network not witnessed");
-            explicitDns(wifi,"tc-cn",nonce,physical);
-            explicitDns(wifi,"tc-global",nonce,tunnel);
+            explicitDns(wifi,"tc-cn",nonce,cnAnswer);
+            explicitDns(wifi,"tc-global",nonce,globalAnswer);
             out.putString("dns_explicit_udp_tc_tcp","true");
             out.putString("dns_selected_wifi_handle","true");
         }
