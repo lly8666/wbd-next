@@ -376,6 +376,11 @@ public final class RootClientService extends Service {
             boolean cnSplitDNS=intent.getBooleanExtra("cn_dns_split",false);
             final boolean cnIPDirect=intent.getBooleanExtra("cn_ip_direct",false);
             final boolean outerRepair=intent.getBooleanExtra("outer_repair",false);
+            final String priority=pick(intent.getStringExtra("client-priority"),"normal","low","high");
+            final String scheduler=pick(intent.getStringExtra("packet-scheduler"),"flow-fair","small-strict");
+            final String directDns=intent.getStringExtra("dns.direct")==null?"":intent.getStringExtra("dns.direct");
+            if(!directDns.isEmpty()&&!ServerAddress.isIPv4Literal(directDns)&&!ServerAddress.isIPv6Literal(directDns))
+                throw new IllegalArgumentException("直连 DNS 需要单个 IPv4 或 IPv6 地址");
             final boolean appTcpDNS=intent.getBooleanExtra("app_tcp_dns",false);
             final boolean systemDNS=intent.getBooleanExtra("system_dns",false);
             final boolean systemDNS6=intent.getBooleanExtra("system_dns6",false);
@@ -390,6 +395,10 @@ public final class RootClientService extends Service {
                 !tether.subnet.equals(intent.getStringExtra("tether_subnet"))))
                 throw new IllegalArgumentException("热点下游已变化");
             if(hasCA&&!verifyTLS)throw new IllegalArgumentException("CA requires strict TLS verification");
+            if(nativeHealthSeconds!=15||physicalDNS||cnSplitDNS||tunnelDNS||cnIPDirect||appTcpDNS||systemDNS||systemDNS6||tether!=null||!ipv6Gateway.isEmpty())
+                throw new IllegalArgumentException("当前 M0 尚未接通所选的旧版 DNS/热点/内层 IPv6/健康检测配置；请按基础业务配置测试");
+            if(ServerAddress.isIPv6Literal(peer)&&requestedOuterMTU<1280)
+                throw new IllegalArgumentException("IPv6 外层 MTU 需要 1280–1500");
             boolean validatedScope=allApps
                 ? targetUids==null&&targetPackages==null&&
                   AllAppRouteScope.same(this,excludedAppIDs,managerPackages,
@@ -434,7 +443,7 @@ public final class RootClientService extends Service {
             Thread owner=new Thread(()->runRoot(chosen,peer,sni,user,
                 port,requestedOuterMTU,recordCipher,requestedTunQueue,paddingMode,fecMode,fecProfile,targetUids,targetPackages,allApps,excludedAppIDs,
                 managerPackages,bypassPackages,bypassUIDs,
-                hasCA,verifyTLS,tunnelDNS,physicalDNS,cnSplitDNS,directCIDRs,physicalDnsIPv4,nativeHealthSeconds,appTcpDNS,tether,systemDNS,systemDNS6,ipv6Gateway,ipv6DirectCIDRs,ipv6AutoDirect,tunnelDnsIPv4,game4CopySchedule,cnIPDirect,outerRepair),"wbd-native-root-owner");
+                hasCA,verifyTLS,tunnelDNS,physicalDNS,cnSplitDNS,directCIDRs,physicalDnsIPv4,nativeHealthSeconds,appTcpDNS,tether,systemDNS,systemDNS6,ipv6Gateway,ipv6DirectCIDRs,ipv6AutoDirect,tunnelDnsIPv4,game4CopySchedule,cnIPDirect,outerRepair,priority,scheduler,directDns),"wbd-native-root-owner");
             owner.start();
         }catch(Exception e){
             cancelRotation();
@@ -453,15 +462,20 @@ public final class RootClientService extends Service {
         }
         return START_NOT_STICKY;
     }
+    private static String pick(String value,String first,String... rest){
+        if(value==null||first.equals(value))return first;
+        for(String option:rest)if(option.equals(value))return value;
+        throw new IllegalArgumentException("无效的 M0 QoS 配置");
+    }
     private String launchCommand(NativePayload nativeCode,
                                  PhysicalNetwork net,String peer,String sni,
                                  String user,int peerPort,int requestedOuterMTU,String recordCipher,int requestedTunQueue,String paddingMode,String fecMode,int fecProfile,int[] targetUids,
                                  boolean allApps,int[] excludedAppIDs,
-                                 boolean hasCA,boolean verifyTLS,boolean tunnelDNS,boolean physicalDNS,boolean cnSplitDNS,String token,String directCIDRs,String physicalDnsIPv4,int nativeHealthSeconds,boolean appTcpDNS,RootTetherScope tether,boolean systemDNS,boolean systemDNS6,String ipv6Gateway,String ipv6DirectCIDRs,boolean ipv6AutoDirect,String tunnelDnsIPv4,String game4CopySchedule,boolean cnIPDirect,boolean outerRepair){
+                                 boolean hasCA,boolean verifyTLS,boolean tunnelDNS,boolean physicalDNS,boolean cnSplitDNS,String token,String directCIDRs,String physicalDnsIPv4,int nativeHealthSeconds,boolean appTcpDNS,RootTetherScope tether,boolean systemDNS,boolean systemDNS6,String ipv6Gateway,String ipv6DirectCIDRs,boolean ipv6AutoDirect,String tunnelDnsIPv4,String game4CopySchedule,boolean cnIPDirect,boolean outerRepair,String priority,String scheduler,String directDns,String localSource){
         // The host-tested argv is also the exact argv passed to original Go.
         // Secret *values* never appear here, only app-private file paths.
         List<String> args=OriginalGoCommandArgs.build(
-            net.interfaceName,net.handle,net.address,peer,peerPort,
+            net.interfaceName,net.handle,localSource,peer,peerPort,
             40000+new SecureRandom().nextInt(20000),sni,user,
             new File(getFilesDir(),"wbd-pass.secret").getAbsolutePath(),
             new File(getFilesDir(),"wbd-route.secret").getAbsolutePath(),
@@ -472,12 +486,11 @@ public final class RootClientService extends Service {
             verifyTLS,tunnelDNS,physicalDNS,cnSplitDNS,requestedOuterMTU,recordCipher,requestedTunQueue,paddingMode,fecMode,fecProfile,directCIDRs,physicalDnsIPv4,nativeHealthSeconds,outerRepair);
         List<String> quotedArgs=new ArrayList<>();
         for(String a:args)quotedArgs.add(q(a));
+        quotedArgs.add(q("--client-priority="+priority));
+        quotedArgs.add(q("--packet-scheduler="+scheduler));
+        if(!directDns.isEmpty())quotedArgs.add(q("--dns.direct="+directDns));
         if("game4".equals(fecMode)||"game4-fixed".equals(fecMode))quotedArgs.add(q("--game4-copy-schedule="+game4CopySchedule));
         if(cnIPDirect)quotedArgs.add(q("--android-cn-ipv4-file="+nativeCode.cnIPv4.getAbsolutePath()));
-        if(net.clat){
-            quotedArgs.add(q("--android-clat-parent="+net.parentInterface));
-            quotedArgs.add(q("--android-clat-prefix="+net.nat64Prefix));
-        }
         if(appTcpDNS)quotedArgs.add(q("--android-app-tcp-dns"));
         if(systemDNS)quotedArgs.add(q("--android-system-dns"));
         if(systemDNS6&&!ipv6Gateway.isEmpty())quotedArgs.add(q("--android-system-dns6"));
@@ -548,7 +561,7 @@ public final class RootClientService extends Service {
                          int port,int requestedOuterMTU,String recordCipher,int requestedTunQueue,String paddingMode,String fecMode,int fecProfile,int[] targetUids,String[] targetPackages,
                          boolean allApps,int[] excludedAppIDs,String[] managerPackages,
                          String[] bypassPackages,int[] bypassUIDs,
-                         boolean hasCA,boolean verifyTLS,boolean tunnelDNS,boolean physicalDNS,boolean cnSplitDNS,String directCIDRs,String physicalDnsIPv4,int nativeHealthSeconds,boolean appTcpDNS,RootTetherScope tether,boolean systemDNS,boolean systemDNS6,String ipv6Gateway,String ipv6DirectCIDRs,boolean ipv6AutoDirect,String tunnelDnsIPv4,String game4CopySchedule,boolean cnIPDirect,boolean outerRepair){
+                         boolean hasCA,boolean verifyTLS,boolean tunnelDNS,boolean physicalDNS,boolean cnSplitDNS,String directCIDRs,String physicalDnsIPv4,int nativeHealthSeconds,boolean appTcpDNS,RootTetherScope tether,boolean systemDNS,boolean systemDNS6,String ipv6Gateway,String ipv6DirectCIDRs,boolean ipv6AutoDirect,String tunnelDnsIPv4,String game4CopySchedule,boolean cnIPDirect,boolean outerRepair,String priority,String scheduler,String directDns){
         boolean nativeReady=false,uidReady=false,readyRecorded=false;
         boolean nativeStopSeen=false,routeStopSeen=false,gameStopSeen=false;
         boolean nativePhysicalLossDrained=false;
@@ -587,9 +600,11 @@ public final class RootClientService extends Service {
             // A configured physical DNS server belongs to this selected Network.
             // Let original Go resolve the hostname on its already-bound
             // UDP/TCP53 socket rather than first consulting Android netd.
-            final String peerForGo=!RootPhysicalDNSUpstream.DEFAULT.equals(physicalDnsIPv4)
-                &&!ServerAddress.isIPv4Literal(peer)
-                ?peer:PhysicalNetwork.coldPeerIPv4(this,net,peer);
+            final boolean hostname=!ServerAddress.isIPv4Literal(peer)&&!ServerAddress.isIPv6Literal(peer);
+            final String bootstrapDns=!directDns.isEmpty()?directDns:
+                hostname&&!RootPhysicalDNSUpstream.DEFAULT.equals(physicalDnsIPv4)?physicalDnsIPv4:"";
+            final String peerForGo=hostname&&!bootstrapDns.isEmpty()?peer:PhysicalNetwork.coldPeer(this,net,peer);
+            final String localSource=PhysicalNetwork.selectedSource(this,net,peerForGo);
             if(!ServerAddress.isIPv4Literal(peer)&&ServerAddress.isIPv4Literal(peerForGo))
                 trace(RootDiagnosticReceipt.Event.SERVER_BOOTSTRAP_SELECTED_NETWORK_IPV4);
             status="ROOT_STARTING — exact native SOURCE "+code.source.substring(0,12);
@@ -604,7 +619,7 @@ public final class RootClientService extends Service {
                     throw new IllegalStateException("Verified Android UID scope changed before Root grant");
                 final String command;
                 try{
-                    command=launchCommand(code,net,peerForGo,sni,user,port,requestedOuterMTU,recordCipher,requestedTunQueue,paddingMode,fecMode,fecProfile,targetUids,allApps,excludedAppIDs,hasCA,verifyTLS,tunnelDNS,physicalDNS,cnSplitDNS,ownerToken,directCIDRs,physicalDnsIPv4,nativeHealthSeconds,appTcpDNS,tether,systemDNS,systemDNS6,ipv6Gateway,ipv6DirectCIDRs,ipv6AutoDirect,tunnelDnsIPv4,game4CopySchedule,cnIPDirect,outerRepair);
+                    command=launchCommand(code,net,peerForGo,sni,user,port,requestedOuterMTU,recordCipher,requestedTunQueue,paddingMode,fecMode,fecProfile,targetUids,allApps,excludedAppIDs,hasCA,verifyTLS,tunnelDNS,physicalDNS,cnSplitDNS,ownerToken,directCIDRs,physicalDnsIPv4,nativeHealthSeconds,appTcpDNS,tether,systemDNS,systemDNS6,ipv6Gateway,ipv6DirectCIDRs,ipv6AutoDirect,tunnelDnsIPv4,game4CopySchedule,cnIPDirect,outerRepair,priority,scheduler,bootstrapDns,localSource);
                 }catch(RuntimeException badArgv){
                     launchFailure="ROOT_ARGV_BUILD_FAILED";
                     trace(RootDiagnosticReceipt.Event.ROOT_ARGV_BUILD_FAILED);
@@ -1205,7 +1220,7 @@ public final class RootClientService extends Service {
             if(launchFailure!=null){
                 status=launchFailure.equals("ROOT_ARGV_BUILD_FAILED")
                     ?"原Go启动参数构造失败（未执行su）"
-                    :launchFailure+" — 请在KernelSU管理器确认本应用Root授权；尚未启动Go";
+                    :launchFailure+" — 请在设备已有的 Root 管理器确认本应用授权；尚未启动Go";
             }else if(e instanceof java.net.UnknownHostException){
                 status="LAN_SELECTED_NETWORK_CHANGED — 请检查同链路可达"+
                     "的服务器IPv4，并单独设置TLS SNI；未发起Root/TLS";

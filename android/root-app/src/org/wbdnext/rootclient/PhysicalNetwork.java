@@ -113,7 +113,8 @@ final class PhysicalNetwork {
                 if(addr==null){
                     PhysicalNetwork translated=existingClat(handle,link,caps);
                     if(translated!=null)out.add(translated);
-                    continue;
+                    addr=ownedIPv6(link,iface);
+                    if(addr==null)continue;
                 }
                 out.add(new PhysicalNetwork(handle,name,iface.getIndex(),mtu,addr,
                     caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET),
@@ -216,7 +217,7 @@ final class PhysicalNetwork {
                 throw new IllegalArgumentException("实体Network子网已改变");
             // A CLAT /32 represents the translator itself, not an on-link
             // IPv4 LAN. Do not synthesize a direct route for 192.0.0.x.
-            if(chosen.clat)return "";
+            if(chosen.clat||!ServerAddress.isIPv4Literal(chosen.address))return "";
             for(LinkAddress address:link.getLinkAddresses()){
                 if(address.getAddress() instanceof Inet4Address&&
                    chosen.address.equals(address.getAddress().getHostAddress()))
@@ -241,29 +242,31 @@ final class PhysicalNetwork {
         }
         throw new IllegalArgumentException("所选Network已断开");
     }
-    static String coldPeerIPv4(Context context,PhysicalNetwork selected,
+    static String coldPeer(Context context,PhysicalNetwork selected,
                                String peer)throws UnknownHostException{
         if(selected==null||!ServerAddress.valid(peer))
             throw new UnknownHostException("invalid original peer identity");
-        if(ServerAddress.isIPv4Literal(peer))return peer;
+        if(ServerAddress.isIPv4Literal(peer)||ServerAddress.isIPv6Literal(peer))return peer;
         ConnectivityManager cm=(ConnectivityManager)context.getSystemService(
             Context.CONNECTIVITY_SERVICE);
         if(cm==null)throw new UnknownHostException("Android ConnectivityManager unavailable");
         for(Network network:cm.getAllNetworks()){
             if(network.getNetworkHandle()!=selected.handle)continue;
-            // Resolve public or LAN hostnames on the chosen Network; use its A
-            // record exactly as manual IPv4 input. Preserve the original
-            // Go physical DNS fallback when no A record is returned.
-            String ip=null;
-            try{
-                ip=PhysicalPeerIPv4Choice.select(network.getAllByName(peer));
-            }catch(UnknownHostException unresolved){
-                // Original Go still owns its existing public DNS fallback.
+            // Resolve only on the user's selected Network; SNI is not changed.
+            java.net.InetAddress[] answers=network.getAllByName(peer);
+            String ip=ServerAddress.isIPv4Literal(selected.address)
+                ?PhysicalPeerIPv4Choice.select(answers):null;
+            if(ip==null&&!selected.clat){
+                for(java.net.InetAddress a:answers){
+                    String value=withoutZone(a);
+                    if(ServerAddress.isIPv6Literal(value)){ip=value;break;}
+                }
             }
             if(exact(context,selected.handle,selected.interfaceName,
                      selected.ifindex,selected.mtu,selected.address)==null)
                 throw new UnknownHostException("physical LAN Network changed during DNS bootstrap");
-            return ip==null?peer:ip;
+            if(ip==null)throw new UnknownHostException("Selected Android Network has no usable server address");
+            return ip;
         }
         throw new UnknownHostException("selected LAN Network no longer exists");
     }
@@ -278,19 +281,52 @@ final class PhysicalNetwork {
                 iface.getMTU()!=mtu)return false;
             boolean linkAddress=false,kernelAddress=false;
             for(LinkAddress a:link.getLinkAddresses()){
-                if(a.getAddress() instanceof Inet4Address &&
-                    address.equals(a.getAddress().getHostAddress())){
+                if(address.equals(withoutZone(a.getAddress()))){
                     linkAddress=true;break;
                 }
             }
             java.util.Enumeration<java.net.InetAddress> addrs=iface.getInetAddresses();
             while(addrs.hasMoreElements()){
-                if(address.equals(addrs.nextElement().getHostAddress())){
+                if(address.equals(withoutZone(addrs.nextElement()))){
                     kernelAddress=true;break;
                 }
             }
             return linkAddress&&kernelAddress;
         }catch(Exception ignored){return false;}
+    }
+    private static String withoutZone(java.net.InetAddress address){
+        String value=address.getHostAddress();
+        int zone=value.indexOf('%');
+        return zone<0?value:value.substring(0,zone);
+    }
+    private static String ownedIPv6(LinkProperties link,NetworkInterface nic){
+        for(LinkAddress a:link.getLinkAddresses()){
+            java.net.InetAddress ip=a.getAddress();
+            String value=withoutZone(ip);
+            if(!ServerAddress.isIPv6Literal(value))continue;
+            java.util.Enumeration<java.net.InetAddress> local=nic.getInetAddresses();
+            while(local.hasMoreElements())if(ip.equals(local.nextElement()))return value;
+        }
+        return null;
+    }
+    static String selectedSource(Context context,PhysicalNetwork chosen,String peer)throws Exception{
+        if(ServerAddress.isIPv4Literal(peer)){
+            if(!ServerAddress.isIPv4Literal(chosen.address))
+                throw new UnknownHostException("Selected Android Network has no usable IPv4 source");
+            return chosen.address;
+        }
+        if(!ServerAddress.isIPv6Literal(peer)) return ""; // Go owns explicit A/AAAA lookup.
+        if(chosen.clat)throw new UnknownHostException("Select the native IPv6 Network instead of CLAT for IPv6");
+        ConnectivityManager cm=context.getSystemService(ConnectivityManager.class);
+        for(Network n:cm.getAllNetworks()){
+            if(n.getNetworkHandle()!=chosen.handle)continue;
+            LinkProperties link=cm.getLinkProperties(n);
+            if(!chosen.matchesLinkProperties(link))break;
+            NetworkInterface nic=NetworkInterface.getByName(chosen.interfaceName);
+            String source=nic==null?null:ownedIPv6(link,nic);
+            if(source!=null)return source;
+        }
+        throw new UnknownHostException("Selected Android Network has no usable IPv6 source");
     }
     // B62 cold choice after prior original owner Stop; outside callbacks.
     static PhysicalNetwork recoveryTarget(Context context,long excluded){

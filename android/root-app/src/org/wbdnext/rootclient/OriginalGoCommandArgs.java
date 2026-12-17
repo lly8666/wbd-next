@@ -252,7 +252,8 @@ final class OriginalGoCommandArgs {
         if(requestedOuterMTU<576||requestedOuterMTU>1500)
             throw new IllegalArgumentException("outer IPv4 IP MTU must be 576..1500");
         if(iface==null||!iface.matches("[A-Za-z0-9_.-]{1,32}")||
-           handle==0||!ServerAddress.isIPv4Literal(localIPv4)||
+           handle==0||localIPv4==null||(!localIPv4.isEmpty()&&
+           !ServerAddress.isIPv4Literal(localIPv4)&&!ServerAddress.isIPv6Literal(localIPv4))||
            !ServerAddress.valid(peer)||peerPort<1||peerPort>65535||
            localPort<1||localPort>65535||
            sni==null||sni.isEmpty()||sni.length()>253||
@@ -277,8 +278,8 @@ final class OriginalGoCommandArgs {
         args.add("--auto-ip");
         pair(args,"--raw-interface",iface);
         pair(args,"--android-network-handle",Long.toUnsignedString(handle));
-        pair(args,"--local-ip",localIPv4);
-        pair(args,ServerAddress.isIPv4Literal(peer)?"--peer-ip":"--peer-host",peer);
+        if(!localIPv4.isEmpty())pair(args,"--local-ip",localIPv4);
+        pair(args,"--peer-ip",peer);
         pair(args,"--peer-port",Integer.toString(peerPort));
         pair(args,"--local-port",Integer.toString(localPort));
         pair(args,"--tun-name","wbdv40");
@@ -292,21 +293,14 @@ final class OriginalGoCommandArgs {
         pair(args,"--startup-padding",paddingMode);
         pair(args,"--tun-fq-maxrate-mbps","0");
         pair(args,"--tun-txqlen-packets",Integer.toString(requestedTunQueue));
-        pair(args,"--android-native-health-seconds",Integer.toString(nativeHealthSeconds));
         pair(args,"--outer-repair",outerRepair?"on":"off");
-        pair(args,"--android-cn-geosite-file",cnFile);
         // Same original Go cold rootjournal UID/FIB path; empty means
         // all normal App IPv4 traffic stays on the original WBD tunnel.
         String direct=RootDirectIPv4.canonicalCSV(directCIDRs);
         if(!direct.isEmpty())pair(args,"--android-direct-cidrs",direct);
         String physicalIP=RootPhysicalDNSUpstream.canonical(physicalDnsUpstream);
-        if(physicalDNS||cnSplitDNS||
-            (!RootPhysicalDNSUpstream.DEFAULT.equals(physicalIP)&&
-             !ServerAddress.isIPv4Literal(peer)))
-            pair(args,"--android-physical-dns-upstream-ipv4",physicalIP);
-        if(cnSplitDNS)args.add("--android-cn-dns-split");
-        else if(physicalDNS)args.add("--android-physical-dns");
-        else if(tunnelDNS)args.add("--android-tunnel-dns");
+        if(cnSplitDNS||physicalDNS||tunnelDNS)
+            throw new IllegalArgumentException("Selected legacy DNS interception is not connected to current M0");
         if(allApps){
             if(targetUids!=null)
                 throw new IllegalArgumentException("all-app cannot also target selected UIDs");

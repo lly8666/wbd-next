@@ -21,8 +21,8 @@ final class RootGameSessionStatus {
     static boolean gameReady(String selectedMode,String logLine){
         int lanes=expectedLanes(selectedMode);
         if(lanes==0||logLine==null)return false;
-        String marker="V4_ORIGINAL_ANDROID_GAME_NATIVE_READY role=client lanes="+
-            lanes+" original_go_tls=1 original_rust_m4=1 uid_route_after_m4=1";
+        String marker="V4_ORIGINAL_GO_GAME_NATIVE_READY role=client lanes="+
+            lanes+" original_tls=1 rust_m4=1";
         // OriginalGoMilestones accepts ONLY line start or Go's exact
         // timestamp prefix. endsWith excludes appended native fields.
         return logLine.endsWith(marker)&&OriginalGoMilestones.matches(logLine,marker);
@@ -45,17 +45,13 @@ final class RootGameSessionStatus {
     }
 
     static boolean uidRouteWithdrawn(String logLine){
-        return logLine!=null&&
-            logLine.endsWith("V4_PUBLIC_ANDROID_UID_ROUTE_STOP_DRAINED role=client")&&
-            OriginalGoMilestones.matches(logLine,
-                "V4_PUBLIC_ANDROID_UID_ROUTE_STOP_DRAINED role=client");
+        return logLine!=null&&OriginalGoMilestones.matches(logLine,"V4_PUBLIC_ANDROID_UID_ROUTE_REMOVED");
     }
 
     static boolean gameGroupStopped(String selectedMode,String logLine){
         int lanes=expectedLanes(selectedMode);
         if(lanes==0||logLine==null)return false;
-        String marker="V4_PUBLIC_ANDROID_GAME_STOP_JOINED role=client lanes="+
-            lanes+" rust_m4=joined uid_route=settled rst_guard=cleared";
+        String marker="V4_PUBLIC_GAME_NATIVE_STOP_DRAINED role=client lanes="+lanes;
         return logLine.endsWith(marker)&&OriginalGoMilestones.matches(logLine,marker);
     }
 
@@ -65,7 +61,7 @@ final class RootGameSessionStatus {
         // Product claims a clean cold restart ONLY when the previous
         // original process terminated and every owned UID route was
         // read back as withdrawn. Game never gets special fake credit.
-        return successExit&&nativeStop&&(!hadUIDRoute||routeStop)&&
-            (expectedLanes(selectedMode)==0||groupStopped);
+        return successExit&&(!hadUIDRoute||routeStop)&&
+            (expectedLanes(selectedMode)==0?nativeStop:groupStopped);
     }
 }
