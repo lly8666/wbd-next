@@ -4,29 +4,27 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 3005,
-  "checkpoint_sha": "d529e750f6bd4ca970a5883c4ab371354125b8cd",
-  "progress": "partial",
+  "sequence": 3006,
+  "checkpoint_sha": "2640ee95cb852a69740e00dbdbbbdf7a6081d09e",
+  "progress": "verifying",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "IPv6 outer: same-product functional CI and WinForms profile verification complete",
-  "why_now": "User requested original IPv6 outer service on Linux/Windows while retaining IPv4 inner and automatic MTU. The exact H3003 product now has the 23+1 case set and H3004 GUI result.",
+  "current_task": "Reproduce original startup padding, inspect default listener and plan native pressure",
+  "why_now": "User renewed scope: actual Windows WinForms/IPv6, server bind defaults, startup padding connectivity and cross-platform representative load. H3005 verified functional source stays immutable.",
   "done_when": "Linux两原生ISA双端完整业务、受影响模式和Stop、同机性能对照达相当水平后删除旧Linux业务splice；Windows共用Rust端点、真实IP分流及旧FakeIP/中转退役，下载ACK/TX CPU与交付同机对照；配置/GUI/功能卡/证据一致，未测不晋级。按计划阶段集成，旧失败与物理资格独立。 W1Q/L4全模式统一，旧稳态架构退役。",
-  "next_action": "Keep H3003 as the exact scoped functional baseline. Follow the separate M0 integration plan only with current authorization; do not repeat the completed matrix or assume physical qualification.",
-  "unverified": false,
+  "next_action": "Collect baseline 49959755749. Keep Windows Fixed/Auto startup-padding errors and Linux observations. Freeze native component fix and separate GUI/default listener/stress runs once routed fixture is ready.",
+  "unverified": true,
   "last_tested_source": "b3c3b3eee003a7d19da0d28352d2bc088e6a0284",
   "evidence_refs": [
-    "docs/evidence/M0/20261217-H3005-IPV6-SCOPED-ACCEPTANCE.json",
-    "docs/evidence/M0/20261217-H3004-IPV6-AUTO.json",
-    "docs/evidence/M0/20261217-H3004-IPV6-WINFORMS.json"
+    "docs/evidence/M0/20261217-H3005-IPV6-SCOPED-ACCEPTANCE.json"
   ],
   "context_refs": [
+    "docs/devlog/M0/20261217-M0-H3006-IPV6-PADDING-BASELINE.md",
     "docs/devlog/M0/20261217-M0-H3005-IPV6-ACCEPTANCE.md",
     "docs/devlog/M0/20261217-M0-H3004-IPV6-AUTO-AND-GUI.md",
     "docs/devlog/M0/20261217-M0-H3003-IPV6-NATIVE-QUALIFICATION.md",
     "docs/devlog/M0/20261217-M0-H3002-IPV6-NATIVE-INTEGRATION.md",
-    "docs/devlog/M0/20261217-M0-H3001-IPV6-PROTECTED-HANDOFF.md",
-    "docs/devlog/M0/20261217-M0-H3000-IPV6-WINXDP-COLD-CARRIER.md"
+    "docs/devlog/M0/20261217-M0-H3001-IPV6-PROTECTED-HANDOFF.md"
   ],
   "open_requests": [],
-  "partial_summary": "H3005 scoped acceptance, not full M0 release. Source b3c3b3eee: 49956554776 failed one DNS case; 23 original passes + 49957943015 Windows Auto on identical binaries, 24/24 applications including IPv4 and Stop. 49957948247 WinForms save/reopen + native config. No physical, performance, GUI live Connect, deployment or merge qualification."
+  "partial_summary": "Source audit confirms the old Windows V3 Fixed/Auto guard. No product change in H3006. Held H3005 product is b3c3b3eee; harness 2640ee95c. New requests still unverified."
 }
