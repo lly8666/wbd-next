@@ -17,7 +17,7 @@ REF = "refs/heads/experiment/m0-android-root-port"
 REPLAY_SOURCE = "757fa519c8b10e00fe195107c3fc4d189e71052c"
 AVD = "wbd-h3037-root-api35"
 SERIAL = "emulator-5554"
-BRIDGE, TAP = "m0droidbr0", "m0droidtap0"
+BRIDGE, TAP, ISOLATED_WIRED_TAP = "m0droidbr0", "m0droidtap0", "m0droidnull0"
 SERVER, ORIGIN = "wbd-droid-s", "wbd-droid-app"
 PACKAGE = "org.wbdnext.rootclient.uitest"
 ACTIVITY = PACKAGE + "/org.wbdnext.rootclient.RootClientActivity"
@@ -74,12 +74,13 @@ def no_previous(name):
 
 
 @contextmanager
-def wire():
+def wire(medium="ethernet"):
     # Only ephemeral runner-owned bridge/TAP and two netns. No system routes,
     # default gateway, forwarding tunables, physical interface, or NAT here.
     names={line.split()[0] for line in host("ip","netns","list").splitlines() if line}
     assert not names.intersection({SERVER,ORIGIN}),names
-    assert all(no_previous(n) for n in (BRIDGE,TAP,"m0droids0","m0droido0"))
+    links=(BRIDGE,TAP,ISOLATED_WIRED_TAP,"m0droids0","m0droido0")
+    assert all(no_previous(n) for n in links)
     with ExitStack() as cleanup:
         for n in (SERVER,ORIGIN):
             host("ip","netns","add",n)
@@ -91,6 +92,12 @@ def wire():
         host("ip","tuntap","add","dev",TAP,"mode","tap","user",str(os.getuid()))
         cleanup.callback(host,"ip","link","del",TAP)
         host("ip","link","set",TAP,"master",BRIDGE,"up")
+        if medium=="wifi":
+            # Stock emulator otherwise gives its *other* NIC userspace NAT.
+            # An unused TAP with no bridge, IP, or uplink confines Ethernet.
+            host("ip","tuntap","add","dev",ISOLATED_WIRED_TAP,"mode","tap","user",str(os.getuid()))
+            cleanup.callback(host,"ip","link","del",ISOLATED_WIRED_TAP)
+            host("ip","link","set",ISOLATED_WIRED_TAP,"up")
         for n,peer in ((SERVER,"m0droids0"),(ORIGIN,"m0droido0")):
             host("ip","link","add",peer,"type","veth","peer","name","wan0","netns",n)
             cleanup.callback(host,"ip","link","del",peer)
@@ -157,14 +164,19 @@ def owned_dhcp(out):
 
 
 @contextmanager
-def emulator(out):
+def emulator(out,medium="ethernet"):
     sdk=Path(os.environ["ANDROID_HOME"])
     binary=sdk/"emulator/emulator"
     assert Path("/dev/kvm").is_char_device() and os.access("/dev/kvm",os.R_OK|os.W_OK), "CAPABILITY_UNAVAILABLE: hosted KVM"
     assert Path("/dev/net/tun").is_char_device(),"CAPABILITY_UNAVAILABLE: hosted TAP"
     assert not [l for l in run("adb","devices").splitlines()[1:] if l.strip()], "refuse a nonempty adb inventory"
     help_result=call([binary,"-help-net-tap"])
-    assert "-net-tap" in help_result.stdout+help_result.stderr, "CAPABILITY_UNAVAILABLE: stock emulator has no identified TAP option"
+    assert "-net-tap" in help_result.stdout+help_result.stderr, "CAPABILITY_UNAVAILABLE: stock emulator has no wired TAP option"
+    argv=["-net-tap",TAP]
+    if medium=="wifi":
+        help_result=call([binary,"-help-wifi-tap"])
+        assert "-wifi-tap" in help_result.stdout+help_result.stderr,"CAPABILITY_UNAVAILABLE: stock emulator has no Wi-Fi TAP option"
+        argv=["-net-tap",ISOLATED_WIRED_TAP,"-wifi-tap",TAP]
     with tempfile.TemporaryDirectory(prefix="wbd-owned-avd-") as tmp:
         registry=Path(tmp)/"avd"
         registry.mkdir()
@@ -181,7 +193,7 @@ def emulator(out):
         with (out/"emulator.log").open("w") as log:
             with subprocess.Popen([binary,"-avd",AVD,"-port","5554","-accel","on","-no-window","-no-audio",
                                    "-no-boot-anim","-no-snapshot","-wipe-data","-gpu","swiftshader_indirect",
-                                   "-net-tap",TAP],stdout=log,stderr=subprocess.STDOUT,env=env) as proc:
+                                   *argv],stdout=log,stderr=subprocess.STDOUT,env=env) as proc:
                 def alive():
                     if proc.poll() is not None:
                         raise RuntimeError(f"stock AVD exited {proc.returncode}: "+(out/"emulator.log").read_text()[-2500:])
@@ -331,29 +343,47 @@ def root_guest():
         assert guest("id","-u")=="2000" and guest("getenforce")==before
 
 
-def witness_links(diagnostic,dhcp=None,require_ipv6=True):
+def witness_links(diagnostic,dhcp=None,require_ipv6=True,medium="ethernet"):
     links=guest("ip","-o","link","show")
     diagnostic["guest_links"]=links.splitlines()
-    choices=re.findall(r"(?m)^\d+: (eth\d+)(?:[@:]|\s)",links)
-    assert len(choices)==1, f"CAPABILITY_UNAVAILABLE: stock TAP did not expose one identifiable guest Ethernet: {links}"
+    prefix="wlan" if medium=="wifi" else "eth"
+    choices=re.findall(r"(?m)^\d+: ("+prefix+r"\d+)(?:[@:]|\s)",links)
+    assert len(choices)==1, f"CAPABILITY_UNAVAILABLE: stock TAP did not expose one identifiable guest {medium}: {links}"
     dev,=choices
-    mac=guest("cat",f"/sys/class/net/{dev}/address")
-    assert re.fullmatch(r"(?:[0-9a-f]{2}:){5}[0-9a-f]{2}",mac),mac
-    diagnostic["guest_eth"]=dev
-    diagnostic["guest_mac"]=mac
+    def devmac():
+        mac=guest("cat",f"/sys/class/net/{dev}/address")
+        assert re.fullmatch(r"(?:[0-9a-f]{2}:){5}[0-9a-f]{2}",mac),mac
+        return mac
+    mac=devmac()
+    diagnostic.update(guest_iface=dev,guest_mac=mac,medium=medium)
     diagnostic["host_bridge_ports"]=json.loads(host("ip","-j","link","show","master",BRIDGE))
     interface,=json.loads(ns(SERVER,"ip","-j","link","show","dev","wan0"))
     hostmac=interface["address"]
     diagnostic["host_wan_mac"]=hostmac
-    guest("ip","link","set",dev,"up")
+    def wifi_state():
+        proc=call(["adb","-s",SERIAL,"shell","cmd wifi status"],timeout=12,check=False)
+        return {"exit":proc.returncode,"out":proc.stdout.splitlines(),"err":proc.stderr.splitlines()}
+    if medium=="ethernet":
+        guest("ip","link","set",dev,"up")
+    else:
+        # Leave the stock system Wi-Fi connection manager in control. Its
+        # association/Network is not synthesized using root ip configuration.
+        diagnostic["wifi_at_boot"]=wifi_state()
+        assert dhcp,"Wi-Fi qualification requires an observed framework DHCP lease"
     if dhcp:
         def leased():
             observed=guest("ip","-4","-o","addr","show","dev",dev)
             leases=dhcp.read_text().splitlines() if dhcp.exists() else []
             diagnostic["candidate_guest_ipv4"]=observed.splitlines()
             diagnostic["dhcp_observed"]=leases
-            return CLIENT4+"/24" in observed and any(line.split()[1:3]==[mac,CLIENT4] for line in leases)
-        wait_for(leased,38,"stock Android Ethernet never acquired its owned DHCP IPv4 lease")
+            current=devmac()
+            diagnostic["guest_mac"]=current
+            return current if (CLIENT4+"/24" in observed and any(line.split()[1:3]==[current,CLIENT4] for line in leases)) else None
+        try:
+            mac=wait_for(leased,45,f"stock Android {medium} never acquired its owned DHCP IPv4 lease")
+        finally:
+            if medium=="wifi":
+                diagnostic["wifi_after_dhcp"]=wifi_state()
     else:
         guest("ip","-4","addr","add",CLIENT4+"/24","dev",dev)
     guest("ip","-6","addr","add",CLIENT6+"/64","dev",dev)
@@ -387,8 +417,8 @@ def witness_links(diagnostic,dhcp=None,require_ipv6=True):
     assert all(mac_witness[4].values()),"stock TAP IPv4 ARP did not prove both link-layer neighbors; see link_preflight"
     if require_ipv6:
         assert all(mac_witness[6].values()),"stock TAP IPv6 NDP did not prove both link-layer neighbors; see link_preflight"
-    return {"guest_ethernet":dev,"guest_mac":mac,"server_observed_neighbor_mac":mac,
-            "link":"official stock Android emulator TAP -> fixture-private bridge -> Linux netns wan0",
+    return {"guest_iface":dev,"medium":medium,"guest_mac":mac,"server_observed_neighbor_mac":mac,
+            "link":f"official stock Android emulator {medium} TAP -> fixture-private bridge -> Linux netns wan0",
             "ipv4_arp":all(mac_witness[4].values()),"ipv6_ndp":all(mac_witness[6].values()),
             "icmpv4_from_host":host_status[4]["exit"]==0,"icmpv4_from_guest":guest_status[4]["exit"]==0,
             "icmpv6_from_host":host_status[6]["exit"]==0,"icmpv6_from_guest":guest_status[6]["exit"]==0,
@@ -431,12 +461,14 @@ def main():
     cli.add_argument("--android-native",type=Path)
     cli.add_argument("--linux-native",type=Path)
     cli.add_argument("--business",action="append",choices=("normal4","normal6","game2-6"))
+    cli.add_argument("--medium",choices=("ethernet","wifi"),default="ethernet")
     cli.add_argument("--out",type=Path,required=True)
     opts=cli.parse_args()
     hosted()
     assert bool(opts.business)==bool(opts.android_native)==bool(opts.linux_native)
     assert not opts.check_profile or opts.apk
     assert not opts.business or len(opts.business)==len(set(opts.business))
+    assert opts.medium!="wifi" or opts.business
     opts.out.mkdir(exist_ok=True,parents=True)
     harness=os.environ["GITHUB_SHA"]
     product=os.environ.get("WBD_ANDROID_ARTIFACT_SOURCE",harness)
@@ -447,14 +479,14 @@ def main():
         current=opts.out/"product-inputs-current.log"
         prior=opts.out/"product-inputs-replayed.log"
         assert opts.business and current.stat().st_size and current.read_bytes()==prior.read_bytes()
-    record={"source_sha":product,"harness_sha":harness,"status":"INCOMPLETE",
+    record={"source_sha":product,"harness_sha":harness,"medium":opts.medium,"status":"INCOMPLETE",
             "business_qualification":"NOT_RUN","physical_phone":"NOT_RUN"}
     try:
         with ExitStack() as owned:
-            owned.enter_context(wire())
+            owned.enter_context(wire(opts.medium))
             owned.enter_context(tap_capture(opts.out))
             lease_file=owned.enter_context(owned_dhcp(opts.out)) if opts.business else None
-            owned.enter_context(emulator(opts.out))
+            owned.enter_context(emulator(opts.out,opts.medium))
             record["stock_system"]=build_identity()
             if opts.apk:
                 record["app_menu"]=menu_readback(opts.apk,opts.check_profile)
@@ -462,14 +494,14 @@ def main():
                 record["stock_selinux"]=enforce
                 record["link_preflight"]={}
                 needs_ipv6=not opts.business or any(m!="normal4" for m in opts.business)
-                record["tap"]=witness_links(record["link_preflight"],lease_file,needs_ipv6)
+                record["tap"]=witness_links(record["link_preflight"],lease_file,needs_ipv6,opts.medium)
                 if opts.business:
                     from m0_android_root_business import android_network, qualified_service
                     android,linux=opts.android_native.resolve(),opts.linux_native.resolve()
                     record["native_sha256"]=native_products(android,linux,product)
-                    device=record["tap"]["guest_ethernet"]
+                    device=record["tap"]["guest_iface"]
                     with tempfile.TemporaryDirectory() as tmp:
-                        record["ordinary_app_network"]=android_network(opts.out,Path(tmp),device)
+                        record["ordinary_app_network"]=android_network(opts.out,Path(tmp),device,opts.medium)
                     record["direct_cli_business"]={}
                     for profile in opts.business:
                         case=opts.out/profile
@@ -479,7 +511,7 @@ def main():
                             device,profile,record["ordinary_app_network"])
                     record["business_qualification"]="PASS_SCOPED_STOCK_ROOTED_CLI"
             record.update(adbd_uid_after=2000,status="PASS_SCOPED" if opts.business else "PASS_LINK_ONLY")
-        assert all(no_previous(n) for n in (BRIDGE,TAP,"m0droids0","m0droido0"))
+        assert all(no_previous(n) for n in (BRIDGE,TAP,ISOLATED_WIRED_TAP,"m0droids0","m0droido0"))
     except Exception as e:
         record["error"]=repr(e)[-3000:]
         raise

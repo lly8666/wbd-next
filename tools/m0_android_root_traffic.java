@@ -44,25 +44,28 @@ public final class m0_android_root_traffic extends Instrumentation {
         return s.toString();
     }
 
-    private void findEthernet(Bundle out) {
-        String ifname=args.getString("iface"), addr=args.getString("ipv4");
-        if (ifname==null || !ifname.matches("eth[0-9]+") || !"10.248.79.3".equals(addr)) {
-            throw new IllegalArgumentException("invalid owned Ethernet lookup parameters");
+    private void findPhysicalNetwork(Bundle out) {
+        String ifname=args.getString("iface"), addr=args.getString("ipv4"), transport=args.getString("transport");
+        boolean wifi="WIFI".equals(transport);
+        if ((!wifi && !"ETHERNET".equals(transport)) || ifname==null ||
+            !ifname.matches(wifi?"wlan[0-9]+":"eth[0-9]+") || !"10.248.79.3".equals(addr)) {
+            throw new IllegalArgumentException("invalid owned physical Network lookup parameters");
         }
+        int capability=wifi?NetworkCapabilities.TRANSPORT_WIFI:NetworkCapabilities.TRANSPORT_ETHERNET;
         ConnectivityManager cm=(ConnectivityManager)getTargetContext().getSystemService(Context.CONNECTIVITY_SERVICE);
         long limit=SystemClock.elapsedRealtime()+18000;
         do {
             for (Network net : cm.getAllNetworks()) {
                 NetworkCapabilities nc=cm.getNetworkCapabilities(net);
                 LinkProperties lp=cm.getLinkProperties(net);
-                if (nc==null || !nc.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) ||
+                if (nc==null || !nc.hasTransport(capability) ||
                     lp==null || !ifname.equals(lp.getInterfaceName())) continue;
                 for (LinkAddress ip : lp.getLinkAddresses()) {
                     if (!addr.equals(ip.getAddress().getHostAddress()) || ip.getPrefixLength()!=24) continue;
                     long handle=net.getNetworkHandle();
                     if (handle<=0) throw new IllegalStateException("invalid platform Network handle");
                     out.putString("network_handle",Long.toString(handle));
-                    out.putString("network_transport","ETHERNET");
+                    out.putString("network_transport",transport);
                     out.putString("network_ifname",ifname);
                     out.putString("network_ipv4",addr);
                     return;
@@ -70,7 +73,7 @@ public final class m0_android_root_traffic extends Instrumentation {
             }
             SystemClock.sleep(250);
         } while (SystemClock.elapsedRealtime()<limit);
-        throw new IllegalStateException("stock AOSP exposes no Android Ethernet Network for owned DHCP interface/address");
+        throw new IllegalStateException("stock AOSP exposes no "+transport+" Network for owned DHCP interface/address");
     }
 
     @Override public void onStart() {
@@ -82,7 +85,7 @@ public final class m0_android_root_traffic extends Instrumentation {
             }
             out.putInt("uid", uid);
             if ("network".equals(args.getString("phase"))) {
-                findEthernet(out);
+                findPhysicalNetwork(out);
                 out.putString("result", "PASS");
                 finish(Activity.RESULT_OK, out);
                 return;

@@ -106,19 +106,20 @@ def origin_endpoint(salt,mtu):
                           "tcp_eof":"true","tcp_bytes":[len(received),len(reply)],"tcp_peer":peer}),flush=True)
 
 
-def android_network(out,tmp,guest_iface):
+def android_network(out,tmp,guest_iface,medium):
     apk=build_traffic_apk(tmp)
     adb("install","-r",apk,timeout=70)
     txt=guest("cmd","package","list","packages","-U",TRAFFIC_PKG)
     known=re.fullmatch(r"package:"+re.escape(TRAFFIC_PKG)+r" uid:(\d+)",txt)
     assert known and int(known[1])>=10000,txt
+    transport={"ethernet":"ETHERNET","wifi":"WIFI"}[medium]
     trace=adb("shell","am","instrument","-w","-r","-e","phase","network",
-              "-e","iface",guest_iface,"-e","ipv4",CLIENT4,TRAFFIC_CLASS,timeout=27)
-    (out/"android-ethernet-network.log").write_text(trace)
+              "-e","iface",guest_iface,"-e","ipv4",CLIENT4,"-e","transport",transport,TRAFFIC_CLASS,timeout=27)
+    (out/"android-physical-network.log").write_text(trace)
     found=dict(re.findall(r"(?m)^INSTRUMENTATION_RESULT: ([a-z_]+)=(.+)\r?$",trace))
     assert "INSTRUMENTATION_CODE: -1" in trace and found.get("result")=="PASS",trace
     assert found["uid"]==known[1] and found["network_ifname"]==guest_iface and found["network_ipv4"]==CLIENT4,found
-    assert found["network_transport"]=="ETHERNET" and int(found["network_handle"])>0,found
+    assert found["network_transport"]==transport and int(found["network_handle"])>0,found
     return found
 
 
