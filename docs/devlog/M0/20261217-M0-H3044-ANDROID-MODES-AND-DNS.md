@@ -65,3 +65,31 @@ resolver path for plain UDP/TCP 53, if a private owned UID route would
 otherwise supersede it. Do not change Android network selection, user
 Private DNS/DoT, encrypted DNS traffic, other ports, or foreign rules.
 Bootstrap server hostname/DNS remains a separate cold path.
+
+## Exact DNS correction and qualification boundaries
+
+The preliminary dual DNS run 50081416649 (`f24ee8795`) had three successful
+builds but never reached either product arm. Preserve it as a fixture-side
+incomplete attempt; the safe result cannot prove why. Later scoped
+binding verification used two exact independent addresses in an isolated
+host namespace, which is not a WBD result.
+
+The selected `LinkProperties` snapshot provides only up to four direct,
+selected-link, system-advertised IPv4 DNS addresses while plain DNS is
+permitted by the unchanged system/Private DNS configuration. Native
+readback revalidates the on-link route and Network mark via the selected
+Android Network, adds typed UDP/TCP destination-53 exceptions only around
+own WBD rules, and persists exactly those rules in the existing owner
+journal. All unrelated applications/destinations/ports and normal Android
+rules are preserved. Preflight refusal or read-back-proven rollback
+retains the ordinary IPv4 app route without claiming DNS preservation;
+Stop requires exact cleanup. The safe APK only records the rule lifecycle
+and requested transport mode, not DNS replies or raw identifiers.
+
+The exact combined qualification run 50082960993 (`f03858312`) is separate
+from all preliminary measurements. It requires cold peer bootstrap over
+its independent private authority, post-connect App DNS through Wi-Fi,
+TCP on the same resolver address through authenticated TUN, and normal
+ownership cleanup in addition to the ordinary seven-mode gate. Actual
+physical cellular, Android 16 Root Manager consent and Private DNS strict
+server traffic require separate evidence.

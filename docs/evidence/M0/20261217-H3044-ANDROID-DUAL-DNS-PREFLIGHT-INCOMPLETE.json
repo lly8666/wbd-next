@@ -1,0 +1,40 @@
+{
+  "schema_version": 1,
+  "role_id": "M0",
+  "task_id": "M0-DUAL-RUST-TCP",
+  "kind": "functional",
+  "source_sha": "f24ee879592b8de8f246717146ea619c3629cc1f",
+  "harness_sha": "f24ee879592b8de8f246717146ea619c3629cc1f",
+  "run_id": "50081416649",
+  "job_id": "154405991256",
+  "artifact_id": "17130610909",
+  "artifact_zip_sha256": "daa41100d020e92b464cee6f9d0e7a23f0a4ab7bdc7d708dcbf671bb80382b8b",
+  "artifact_verified": true,
+  "result": "FAIL",
+  "classification": "DUAL_DNS_TEST_PREBUSINESS_PHASE_NOT_OBSERVED",
+  "typed_receipt": {
+    "schema": "H3044_ANDROID_MODE_V1",
+    "source": "f24ee879592b8de8f246717146ea619c3629cc1f",
+    "group": "normal-dns",
+    "cases": {
+      "normal4": {
+        "status": "NOT_RUN",
+        "cold_rx_retirements": 0,
+        "native_ready": false,
+        "uid_route_installed": false
+      },
+      "normal-fixed4": {
+        "status": "NOT_RUN",
+        "cold_rx_retirements": 0,
+        "native_ready": false,
+        "uid_route_installed": false
+      }
+    },
+    "scope": "STOCK_API35_X64_WIFI_ROOT_CLI",
+    "physical_phone": "NOT_RUN",
+    "third_party_app_root_manager": "NOT_RUN",
+    "status": "FAIL",
+    "reason": "BUSINESS_NOT_PASSED"
+  },
+  "scope": "Two private DNS authority qualification attempt never reached either product arm; neither positive nor negative Android runtime inferred. Binder co-existence independently checked later on an isolated owned host, not a confirmed cause for this failed runner."
+}
