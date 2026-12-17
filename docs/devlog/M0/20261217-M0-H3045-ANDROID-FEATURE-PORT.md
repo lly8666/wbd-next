@@ -74,6 +74,14 @@ digests instead of rebuilding or replacing the original artifacts.
 The harness waits for the actual intended official stock adbd UID
 during its restart, without accepting a changed SELinux state.
 
+The first pinned Normal-FEC repeat in
+[50102228596](https://github.com/lly8666/wbd-next/actions/runs/50102228596)
+never entered the fixture: historical fresh-qualification input guards
+refused the distinct test-only harness SHA. The next repeat limits the replay
+exception to this frozen H3045 product and Normal-FEC only, using separate
+exact checkout trees to compare all native build and APK product inputs
+before running; the typed result discloses both identities.
+
 The original Normal Off and Fixed system-DNS business receipts passed
 within the combined job, while its independent profile check returned
 unverified. The separate exact signed launcher test must attest DNS

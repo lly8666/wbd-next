@@ -15,6 +15,7 @@ import xml.etree.ElementTree as ET
 
 REF = "refs/heads/experiment/m0-android-root-port"
 REPLAY_SOURCE = "885c078a71269f4c0ec4044da215096f4fc3c02a"
+H3045_FROZEN_PRODUCT = "a1b26c5d4756eb08c4e94d60cb119ce514f7f142"
 AVD = "wbd-h3037-root-api35"
 SERIAL = "emulator-5554"
 BRIDGE, TAP, ISOLATED_WIRED_TAP = "m0droidbr0", "m0droidtap0", "m0droidnull0"
@@ -548,6 +549,8 @@ def main():
     cli=argparse.ArgumentParser()
     cli.add_argument("--apk",type=Path)
     cli.add_argument("--check-profile",action="store_true")
+    cli.add_argument("--h3045-normal-fec-replay",action="store_true",
+                     help="recheck only the verified immutable H3045 Normal Fixed and Auto product")
     cli.add_argument("--check-clean-ui",action="store_true")
     cli.add_argument("--android-native",type=Path)
     cli.add_argument("--linux-native",type=Path)
@@ -590,9 +593,13 @@ def main():
     opts.out.mkdir(exist_ok=True,parents=True)
     harness=os.environ["GITHUB_SHA"]
     product=os.environ.get("WBD_ANDROID_ARTIFACT_SOURCE",harness)
-    assert product in (harness,REPLAY_SOURCE)
-    if opts.qualification_group:
-        assert product==harness, "H3044 accepts only fresh same-source artifact inputs"
+    h3045_replay=opts.h3045_normal_fec_replay
+    if h3045_replay:
+        assert product==H3045_FROZEN_PRODUCT and opts.qualification_group=="normal-fec"
+    else:
+        assert product in (harness,REPLAY_SOURCE)
+        if opts.qualification_group:
+            assert product==harness, "fresh qualification requires same-source artifact inputs"
     if opts.business_group:
         gate=json.loads((opts.out/"h3038-matrix-entry-gate.json").read_text())
         assert product==REPLAY_SOURCE and gate["source"]==product and gate["profile"]=="normal4",gate
