@@ -4,14 +4,14 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 3041,
-  "checkpoint_sha": "ff15ca5d9f2e00da28865e1ec91e8dcedb4dfa76",
+  "sequence": 3042,
+  "checkpoint_sha": "be76e08e63926672a8472327d593b245faa14cc8",
   "progress": "partial",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "Android root edition H3041: exact stock Android business and 16 KiB APK qualification; physical handoff pending",
-  "why_now": "User requested the previously working root-app only, using an existing authorized Root Manager on the latest M0.",
-  "done_when": "Verify exact Android root app/config, current M0 auth and TCP/UDP real routes, owned Stop, and distinguish all unported or unmeasured historic features/physical devices.",
-  "next_action": "Owner-authorized ARM64 handset: verified APK, existing Root Manager, original app Connect/Stop, selected app traffic and cleanup. Do not infer 16 KiB runtime, Manager integration, old DNS/hotspot or new cross-build eligibility from hosted results.",
+  "current_task": "H3042: Android post-authentication startup isolation via a side-by-side diagnostic candidate",
+  "why_now": "A physical Android client was reported to reach an authenticated lease but had no effective business connection.",
+  "done_when": "Validate diagnostic-only behavior from immutable sources in the private stock fixture, then obtain the first separate real-device stage witness before assigning a functional root cause.",
+  "next_action": "Run exact native Android IPv4/IPv6 and Java safe receipt tests; qualify the separate debug APK without replacing any signer or granting device privileges.",
   "unverified": true,
   "last_tested_source": "3a2f69b31ba1a3367ed5942eba028213cb64b33d",
   "evidence_refs": [
@@ -20,12 +20,12 @@
     "docs/evidence/M0/20261217-H3041-ANDROID-16K-NATIVE-IPV4-REPEAT-PASS.json"
   ],
   "context_refs": [
+    "docs/devlog/M0/20261217-M0-H3042-ANDROID-POSTAUTH-STAGES.md",
     "docs/devlog/M0/20261217-M0-H3041-ANDROID-16K-APK.md",
     "docs/devlog/M0/20261217-M0-H3040-ANDROID-IPV6-NATIVE-TX.md",
     "docs/devlog/M0/20261217-M0-H3039-ANDROID-ROOT-MODES-ROUTES.md",
-    "docs/evidence/M0/20261217-H3039-ANDROID-ROOT-STOCK-UID-ROUTES-PASS.json",
-    "docs/evidence/M0/20261217-H3039-ANDROID-ROOT-PRIVATE-DNS-BOOTSTRAP-PASS.json"
+    "docs/evidence/M0/20261217-H3039-ANDROID-ROOT-STOCK-UID-ROUTES-PASS.json"
   ],
   "open_requests": [],
-  "partial_summary": "16 KiB ELF for both debug APK ABIs and original x86_64 launcher; exact source real stock x86_64 L4 Normal4, IPv6 default and IPv6 high/small TCP/UDP/Stop all pass after isolated WLAN fixture rerun. Historical modes, app-scope and bootstrap DNS are on earlier receipts; ARM64 runtime and listed legacy edges are NOT_RUN."
+  "partial_summary": "Go boundaries and bounded APK-safe report implemented; physical cause unknown. H3041 last-tested evidence remains valid at its source. H3042 exact candidate and real business control pending."
 }

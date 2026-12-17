@@ -20,7 +20,7 @@
   "usage": {
     "cli": "Android root-only original client, using the supported device manager grant, retains an exact bounded owner lifecycle.",
     "config": "Current M0 server IPv4/IPv6/hostname plus SNI, Normal/Game/FEC and QoS; explicit dns.direct is only for peer hostname bootstrap.",
-    "gui": "Historical Android root-app UI. Configuration and device traffic receipts are independent."
+    "gui": "Historical Android root-app UI. Optional WBD Root Diagnostic candidate has a separate identity. Its safe export includes bounded stage/timing observations, not a business pass."
   },
   "code_refs": [
     "android/root-app/AndroidManifest.xml",
@@ -28,7 +28,8 @@
     "android/root-app/src/org/wbdnext/rootclient/RootClientService.java",
     "android/root-app/src/org/wbdnext/rootclient/OriginalGoCommandArgs.java",
     "android/root-app/ci/build-m0-root-apk.sh",
-    "r0/go_overlay/internal/v4productcli/android_platform_network_android.go"
+    "r0/go_overlay/internal/v4productcli/android_platform_network_android.go",
+    "android/root-app/src/org/wbdnext/rootclient/RootDiagnosticReport.java"
   ],
   "doc_refs": [
     "android/root-app/README.md",
@@ -36,7 +37,8 @@
     "docs/devlog/M0/20261217-M0-H3038-ANDROID-STOCK-IP-ROUTE.md",
     "docs/devlog/M0/20261217-M0-H3039-ANDROID-ROOT-MODES-ROUTES.md",
     "docs/devlog/M0/20261217-M0-H3040-ANDROID-IPV6-NATIVE-TX.md",
-    "docs/devlog/M0/20261217-M0-H3041-ANDROID-16K-APK.md"
+    "docs/devlog/M0/20261217-M0-H3041-ANDROID-16K-APK.md",
+    "docs/devlog/M0/20261217-M0-H3042-ANDROID-POSTAUTH-STAGES.md"
   ],
   "verification": [
     {
@@ -136,7 +138,8 @@
     "Historical B113/B114/B124d are old product evidence, not this M0 source.",
     "UI-only APK does not contain a native product. Legacy scope and new live business acceptance are tracked separately.",
     "H3040 gives scoped actual normal Android IPv6 underlay and original IPv4 business at the classroom Wi-Fi fixture; it does not qualify physical device manager, IPv6 inner data, QoS competition or H3041 package page size.",
-    "H3041 restores real verified 16 KiB PT_LOAD/RWX layout and RELRO of both APK payloads. Daily device/root manager and 16 KiB runtime still require real handset; confidence is packaging evidence."
+    "H3041 restores real verified 16 KiB PT_LOAD/RWX layout and RELRO of both APK payloads. Daily device/root manager and 16 KiB runtime still require real handset; confidence is packaging evidence.",
+    "H3042 stage observations are separate from authenticated lease, routing or business claims. No physical cause or remedy is inferred until its exact device case has evidence."
   ],
   "promotion": null
 }

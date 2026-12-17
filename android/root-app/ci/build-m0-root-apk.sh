@@ -16,6 +16,8 @@ work="$(mktemp -d "${TMPDIR:-/tmp}/wbd-m0-root-apk.XXXXXXXX")"
 trap 'rm -rf -- "$work"' EXIT
 mkdir -p "$work/classes" "$work/dex" "$work/assets"
 package=org.wbdnext.rootclient
+version_code=3037
+version_name=0.3037-dev
 manifest="$repo/android/root-app/AndroidManifest.xml"
 mode="${WBD_ANDROID_APK_MODE:-native}"
 if [[ "$mode" == ui-only ]]; then
@@ -24,7 +26,16 @@ if [[ "$mode" == ui-only ]]; then
         "$manifest" >"$work/ui-manifest.xml"
     manifest="$work/ui-manifest.xml"
     package=org.wbdnext.rootclient.uitest
-elif [[ "$mode" == native ]]; then
+elif [[ "$mode" == native || "$mode" == diagnostic-native ]]; then
+    if [[ "$mode" == diagnostic-native ]]; then
+        # Separate app identity: no upgrade, data migration, or prior root grant.
+        sed 's/package="org.wbdnext.rootclient"/package="org.wbdnext.rootclient.diagnostic"/; s/android:label="WBD"/android:label="WBD Root Diagnostic"/; s/android:name="\.RootClient/android:name="org.wbdnext.rootclient.RootClient/g' \
+            "$manifest" >"$work/diagnostic-manifest.xml"
+        manifest="$work/diagnostic-manifest.xml"
+        package=org.wbdnext.rootclient.diagnostic
+        version_code=3042
+        version_name=0.3042-diagnostic
+    fi
     assets="${WBD_ANDROID_NATIVE_ASSETS:?source-locked native asset directory required}"
     python3 - "$assets" "$source_sha" <<'PY'
 import hashlib, json, pathlib, sys
@@ -62,7 +73,7 @@ javac -encoding UTF-8 --release 8 -classpath "$android_jar" -d "$work/classes" @
 jar cf "$work/classes.jar" -C "$work/classes" .
 "$bt/d8" --lib "$android_jar" --min-api 28 --output "$work/dex" "$work/classes.jar"
 "$bt/aapt2" link -I "$android_jar" --manifest "$manifest" --min-sdk-version 28 --target-sdk-version 35 \
-    --version-code 3037 --version-name '0.3037-dev' -A "$work/assets" -o "$work/base.apk"
+    --version-code "$version_code" --version-name "$version_name" -A "$work/assets" -o "$work/base.apk"
 (cd "$work/dex" && zip -q "$work/base.apk" classes*.dex)
 "$bt/zipalign" -f 4 "$work/base.apk" "$work/aligned.apk"
 # Qualification key only; do not replace any product signer or existing device package.

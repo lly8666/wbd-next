@@ -1,0 +1,40 @@
+# H3042: Android Root post-authentication stage evidence
+
+A reported Android stop after the verified lease could not be localized using
+the H3041 safe export. A working authenticated lease is not proof of a Rust
+worker, UID route, or application connectivity. Normal startup can still be
+binding the authenticated /32/shared TUN, setting the MTU, attaching raw RX
+and TUN, configuring existing options, starting the native owner, draining
+the original cold timer, or completing the existing receive handoff. Game
+may have later cold lanes to open before the group commits. Both reach the
+same scoped UID route installer afterward. The historical Java failure and
+peer-exception strings no longer had matching current-Go producers.
+
+H3042 observes those existing transitions without changing their behavior or
+configuration. A fixed, Android-only emitter reports begin, ok or fail and
+an elapsed-millisecond count capped at ten minutes. UID_APPLY includes the
+existing transaction's own readback; no second check is added. The parser
+accepts only enumerated stage records with no auxiliary fields and exports
+at most 32 stage records for the most recent attempt. Legacy endpoint debug
+blocks are excluded. No addresses, ports, keys, credentials, UIDs, app
+names, certificate or packet contents, or raw native errors are added. A
+missing ok after a begin is a boundary, not an assigned cause.
+
+No change to TLS authentication, transport, QoS/FEC, Android permission
+checks, root acquisition, routing, or Stop/cleanup policy. The qualification
+candidate is WBD Root Diagnostic (org.wbdnext.rootclient.diagnostic):
+separate app files and qualification signature, no upgrade or grant
+migration. Stop the older app normally before using the candidate on any
+authorized test handset. Its existing Root Manager requires the user's
+own approval for the new app. Use the same authenticated experimental
+server profile; the diagnostic markers are local, not protocol fields.
+
+Run same-source product bytes through ordinary stock Android private Wi-Fi
+CLI to Linux L4, including exact TCP hash/EOF, UDP and owned Stop, and
+verify the stage records through strict host parser/export checks. Stock
+test shell access does not certify physical Root Manager or the reported
+cause. Do not store user diagnostics in the repository.
+
+```feature-impact
+{"kind":"updated","ids":["android-root-client"],"reason":"Instrument existing Android post-authentication owner and policy boundaries and package a separate diagnostic app, without changing product protocol or exporting raw diagnostics."}
+```
