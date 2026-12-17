@@ -30,7 +30,7 @@ jobs:
           set -euo pipefail
           test "$GITHUB_REF" = refs/heads/experiment/m0-dual-rust-tcp
           test "$GITHUB_SHA" = "$EXPECTED"
-          case "$STAGE" in build|linux|windows|smoke|windows-auto|padding|characterize|padding-fix|win-pressure|padding-control) ;; *) exit 1 ;; esac
+          case "$STAGE" in build|linux|windows|smoke|windows-auto|padding|characterize|padding-fix|win-pressure|padding-control|dual-smoke|dual-check) ;; *) exit 1 ;; esac
           product=$GITHUB_SHA
           if [[ "$STAGE" = windows-auto || "$STAGE" = padding || "$STAGE" = characterize ]]; then
             # Focused checks against the already-qualified H3003 artifacts.
@@ -42,6 +42,15 @@ jobs:
             # candidate rather than relaxing a legitimate source lock.
             [[ "$REUSE" = 49960422316 && "$ALL_MODES" = false ]]
             product=91c030c45963edb0d75ff49143f81e8f51aad8cb
+          fi
+          if [[ "$STAGE" = dual-smoke ]]; then
+            [[ -z "$REUSE" && "$ALL_MODES" = false ]]
+          fi
+          if [[ "$STAGE" = dual-check ]]; then
+            [[ "$REUSE" =~ ^[1-9][0-9]*$ && "$ALL_MODES" = false ]]
+            product=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$REUSE" |
+              jq -er 'select(.head_branch=="experiment/m0-dual-rust-tcp" and .event=="workflow_dispatch" and .path==".github/workflows/m0-plan029-linux-dual-isa-native.yml").head_sha')
+            [[ "$product" =~ ^[0-9a-f]{40}$ ]]
           fi
           echo "product=$product" >> "$GITHUB_OUTPUT"
           if [[ -n "$REUSE" ]]; then
@@ -83,6 +92,12 @@ jobs:
           if [[ "$STAGE" = padding || "$STAGE" = characterize || "$STAGE" = padding-fix || "$STAGE" = win-pressure || "$STAGE" = padding-control ]]; then
             config=$(jq -cS --argjson l "$linux_cases" --argjson w "$win_cases" 'del(.cases)+{linux_cases:$l,win_cases:$w}' <<< "$config")
           fi
+          if [[ "$STAGE" = dual-smoke ]]; then
+            config=$(jq -cS 'del(.cases)+{dual:["x86_64/smoke","aarch64/smoke"],listener:"auto/selected-nic"}' <<< "$config")
+          fi
+          if [[ "$STAGE" = dual-check ]]; then
+            config=$(jq -cS 'del(.cases)+{dual:["x86_64/clean","aarch64/clean","x86_64/ge20"],lifecycle:["v4-only","v6-only","ipv6-addresses","ipv6-firewall","ipv6-nat66"],listener:"auto/selected-nic"}' <<< "$config")
+          fi
           digest=$(printf %s "$config" | sha256sum | cut -d' ' -f1)
           echo "M0_NATIVE_OUTER role_id=M0 task_id=M0-DUAL-RUST-TCP request_id=$request kind=functional source_sha=$product harness_sha=$GITHUB_SHA run_id=$GITHUB_RUN_ID run_attempt=$GITHUB_RUN_ATTEMPT"
           echo "M0_NATIVE_CONFIG config_sha256=$digest config=$config"
@@ -117,6 +132,9 @@ jobs:
           test "$(uname -m)" = "$WBD_PLAN029_LINUX_EXPECTED_ARCH"
           rustup toolchain install 1.85.1 --profile minimal
           cargo +1.85.1 test --locked -p wbd-codec -p wbd-platform -p wbd-engine --lib --features wbd-engine/m0_v4_embedded_go,wbd-engine/fec2_product_record ipv6
+          if [[ "${{ inputs.stage }}" == dual-smoke ]]; then
+            cargo +1.85.1 test --locked -p wbd-platform -p wbd-engine --lib --features wbd-engine/m0_v4_embedded_go,wbd-engine/fec2_product_record linux_server_cpu_affinity
+          fi
       - name: Build original native product
         shell: bash
         run: |
@@ -141,7 +159,7 @@ jobs:
           if-no-files-found: ignore
   windows-build:
     needs: freeze
-    if: inputs.stage != 'linux' && inputs.binary_run == ''
+    if: inputs.stage != 'linux' && inputs.stage != 'dual-smoke' && inputs.stage != 'dual-check' && inputs.binary_run == ''
     runs-on: windows-2025
     timeout-minutes: 30
     steps:
@@ -513,5 +531,111 @@ jobs:
             linux-plan029-public-bundle/manifest.json
             outer-listen-result/result.json
             outer-listen-result/*.log
+          if-no-files-found: warn
+          retention-days: 14
+
+  dual-native:
+    needs: [freeze, linux-build]
+    if: >-
+      !cancelled() && needs.freeze.result == 'success' &&
+      ((inputs.stage == 'dual-smoke' && needs.linux-build.result == 'success') ||
+       (inputs.stage == 'dual-check' && inputs.binary_run != ''))
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: ${{ fromJSON(inputs.stage == 'dual-smoke' && '[{"arch":"x86_64","mode":"smoke"},{"arch":"aarch64","mode":"smoke"}]' || '[{"arch":"x86_64","mode":"clean"},{"arch":"aarch64","mode":"clean"},{"arch":"x86_64","mode":"ge20"}]') }}
+    name: Native simultaneous IPv4+IPv6 / ${{ matrix.scenario.arch }} / ${{ matrix.scenario.mode }}
+    runs-on: ${{ matrix.scenario.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 12
+    env:
+      CASE: ${{ matrix.scenario.mode }}
+      WBD_PRODUCT_SOURCE: ${{ needs.freeze.outputs.product }}
+      WBD_EXPECT_ARCH: ${{ matrix.scenario.arch }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false, fetch-depth: 0}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: outer-bundle-${{ matrix.scenario.arch }}
+          path: current
+          run-id: ${{ inputs.binary_run || github.run_id }}
+          github-token: ${{ github.token }}
+      - name: Real simultaneous clients, single server and exact CPU owner receipts
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD)" = "$GITHUB_SHA" && "$(uname -m)" = "$WBD_EXPECT_ARCH" ]]
+          git merge-base --is-ancestor "$WBD_PRODUCT_SOURCE" "$GITHUB_SHA"
+          git diff --quiet "$WBD_PRODUCT_SOURCE" "$GITHUB_SHA" -- crates r0 Cargo.toml Cargo.lock tools/m0_plan029_linux_dual_native_build.sh
+          mkdir linux-plan029-public-bundle
+          tar -xf current/bundle.tar -C linux-plan029-public-bundle
+          (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS)
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq iproute2 iptables iputils-ping ethtool openssl tcpdump
+          cpu=split
+          if [[ "$(python3 -c 'import os;print(len(os.sched_getaffinity(0)))')" -lt 2 ]]; then
+            echo "CPU_CAPACITY_LIMITED runner has only one allowed CPU; still check dual-family applications"
+            cpu=
+          fi
+          sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_REF="$GITHUB_REF" GITHUB_RUN_ID="$GITHUB_RUN_ID" GITHUB_ACTIONS="$GITHUB_ACTIONS" \
+            RUNNER_ENVIRONMENT="${{ runner.environment }}" WBD_PRODUCT_SOURCE="$WBD_PRODUCT_SOURCE" \
+            WBD_DUAL_EXPECT_CPU="$cpu" WBD_DUAL_NATIVE_OUT=outer-result \
+            python3 -u tools/m0_dual_outer_matrix.py "$CASE"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: dual-native-${{ matrix.scenario.arch }}-${{ matrix.scenario.mode }}
+          path: |
+            linux-plan029-public-bundle/manifest.json
+            outer-result/**/*.json
+            outer-result/**/*.log
+          if-no-files-found: warn
+          retention-days: 14
+
+  dual-lifecycle:
+    needs: freeze
+    if: inputs.stage == 'dual-check'
+    name: Native address and ingress lifecycle / ${{ matrix.scenario }}
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [v4-only, v6-only, ipv6-addresses, ipv6-firewall, ipv6-nat66]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      CASE: ${{ matrix.scenario }}
+      WBD_PRODUCT_SOURCE: ${{ needs.freeze.outputs.product }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false, fetch-depth: 0}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: outer-bundle-x86_64
+          path: current
+          run-id: ${{ inputs.binary_run }}
+          github-token: ${{ github.token }}
+      - name: Real selected family, DAD/renumbering or authorized fixture ingress
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git merge-base --is-ancestor "$WBD_PRODUCT_SOURCE" "$GITHUB_SHA"
+          git diff --quiet "$WBD_PRODUCT_SOURCE" "$GITHUB_SHA" -- crates r0 Cargo.toml Cargo.lock tools/m0_plan029_linux_dual_native_build.sh
+          mkdir linux-plan029-public-bundle
+          tar -xf current/bundle.tar -C linux-plan029-public-bundle
+          (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS)
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq iproute2 iptables iputils-ping openssl ethtool tcpdump conntrack
+          sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_REF="$GITHUB_REF" GITHUB_RUN_ID="$GITHUB_RUN_ID" GITHUB_ACTIONS="$GITHUB_ACTIONS" \
+            RUNNER_ENVIRONMENT="${{ runner.environment }}" WBD_PRODUCT_SOURCE="$WBD_PRODUCT_SOURCE" DUAL_TCP_OUT=outer-lifecycle \
+            python3 -u tools/m0_dual_outer_lifecycle.py "$CASE"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: dual-lifecycle-${{ matrix.scenario }}
+          path: |
+            linux-plan029-public-bundle/manifest.json
+            outer-lifecycle/**/*.json
+            outer-lifecycle/**/*.log
           if-no-files-found: warn
           retention-days: 14

@@ -89,16 +89,23 @@ type managementSnapshot struct {
  State string `json:"state"`
  ConfigRevision string `json:"config_revision"`
  Listen string `json:"listen"`
+ ListenEndpoints []string `json:"listen_endpoints"`
  ServerName string `json:"server_name"`
  ServerOuterLimit int `json:"server_outer_limit"`
  TunOSMTU int `json:"tun_os_mtu"`
  Clients []managedClient `json:"clients"`
 }
-func managedSnapshot(c config,tun string,rows []managedClient)managementSnapshot{
+func managedSnapshot(c config,tun string,rows []managedClient,listenerAddresses ...netip.Addr)managementSnapshot{
  for i:=range rows{rows[i].applyNegotiatedBudget()}
  sort.Slice(rows,func(i,j int)bool{if rows[i].Account==rows[j].Account{return rows[i].Device<rows[j].Device};return rows[i].Account<rows[j].Account})
  mtu:=0;if nic,e:=net.InterfaceByName(tun);e==nil{mtu=nic.MTU}
- return managementSnapshot{"ready",c.management.revision,net.JoinHostPort(c.localIP.String(),fmt.Sprint(c.localPort)),c.serverName,c.outerMTU,mtu,rows}
+ endpoints:=make([]string,0,max(1,len(listenerAddresses)))
+ if !c.serverAuto&&c.localIP.IsValid(){listenerAddresses=[]netip.Addr{c.localIP}}
+ for _,addr:=range listenerAddresses{endpoints=append(endpoints,net.JoinHostPort(addr.String(),fmt.Sprint(c.localPort)))}
+ sort.Strings(endpoints) // deterministic, IPv4 before bracketed IPv6
+ state,listen:="waiting","";if len(endpoints)>0{state,listen="ready",endpoints[0]}
+ return managementSnapshot{State:state,ConfigRevision:c.management.revision,Listen:listen,ListenEndpoints:endpoints,
+  ServerName:c.serverName,ServerOuterLimit:c.outerMTU,TunOSMTU:mtu,Clients:rows}
 }
 type serverManagement struct{
  path,revision string

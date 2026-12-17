@@ -3,6 +3,7 @@ package v4productcli
 import(
  "context"
  "encoding/json"
+ "net/netip"
  "os"
  "path/filepath"
  "strings"
@@ -29,9 +30,32 @@ func TestPLAN030ConfigReusesServerParser(t *testing.T){
  args,clean,e:=managedArgs(c);if e!=nil{t.Fatal(e)};defer clean()
  if strings.Contains(strings.Join(args," "),"password"){t.Fatal("password in argv")}
  cfg,e:=parse("server",args);if e!=nil{t.Fatal(e)}
- if !cfg.mixedModes||cfg.outerMTU!=1460||cfg.users["one"]!="password"||!cfg.leasePool.IsValid(){t.Fatal("original parser semantics lost")}
+ if !cfg.mixedModes||!cfg.serverAuto||cfg.localIP.IsValid()||cfg.outerMTU!=1460||cfg.users["one"]!="password"||!cfg.leasePool.IsValid(){t.Fatal("original parser semantics or default auto listen lost")}
+ stored,configured,e:=loadManagedConfig(path)
+ if e!=nil||stored.Listen!=""||strings.Contains(string(configured),"\"listen\""){t.Fatal("omitted listen was silently made explicit",e)}
  c.Listen="0.0.0.0:99999";if e=saveManagedConfig(path,c);e==nil{t.Fatal("invalid port accepted")}
- stored,_,e:=loadManagedConfig(path);if e!=nil||stored.Listen!="0.0.0.0:443"{t.Fatal("invalid config replaced valid file",e)}
+ stored,unchanged,e:=loadManagedConfig(path);if e!=nil||stored.Listen!=""||string(unchanged)!=string(configured){t.Fatal("invalid config replaced valid file",e)}
+}
+func TestPLAN030IPv6ManagedListenMigrationAndExactReadback(t *testing.T){
+ path:=filepath.Join(t.TempDir(),"server.json")
+ for _,tc:=range []struct{key,host,port string}{
+  {"","","443"},
+  {`"listen":"0.0.0.0:443"`,"0.0.0.0","443"},
+  {`"listen":":7443"`,"0.0.0.0","7443"},
+  {`"listen":"[::]:7443"`,"::","7443"},
+  {`"listen":"[2001:db8::5]:443"`,"2001:db8::5","443"},
+ }{
+  if e:=os.WriteFile(path,[]byte("{"+tc.key+"}"),0600);e!=nil{t.Fatal(e)}
+  c,_,e:=loadManagedConfig(path);if e!=nil{t.Fatal(e)}
+  host,port,e:=managedListen(c.Listen)
+  if e!=nil||host!=tc.host||port!=tc.port{t.Fatalf("saved %s -> %s:%s %v",tc.key,host,port,e)}
+ }
+ c:=config{serverAuto:true,localPort:443,management:&serverManagement{revision:"rev"}}
+ noListeners:=managedSnapshot(c,"",nil)
+ if noListeners.State!="waiting"||noListeners.Listen!=""||len(noListeners.ListenEndpoints)!=0{t.Fatal(noListeners)}
+ addrs:=[]netip.Addr{netip.MustParseAddr("2001:db8::2"),netip.MustParseAddr("192.0.2.2")}
+ s:=managedSnapshot(c,"",nil,addrs...)
+ if s.State!="ready"||s.Listen!="192.0.2.2:443"||strings.Join(s.ListenEndpoints,",")!="192.0.2.2:443,[2001:db8::2]:443"{t.Fatal(s)}
 }
 func TestPLAN030OnDemandSnapshotSocket(t *testing.T){
  ctx,cancel:=context.WithCancel(context.Background())

@@ -80,6 +80,10 @@ pub mod linux_route_events;
 /// Owner-local bounded MTU/PMTU revision cache using the same route watcher.
 #[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
 pub mod linux_mtu_scope;
+/// Current-thread Linux CPU allowance, placement and kernel readback.
+#[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[allow(unsafe_code)]
+pub mod linux_cpu_affinity;
 
 use std::sync::{Arc, Condvar, Mutex};
 use wbd_types::{LaneKey, MonoNs, RecordPn, SeqOffset};

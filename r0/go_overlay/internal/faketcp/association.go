@@ -650,6 +650,18 @@ func (t *ServerAssociationTable) Remove(flow ServerFlow) bool {
 	return ok
 }
 
+// RemoveWhere closes only original Go cold associations scoped by an
+// owning server. The caller first stops any installed Rust owners on them.
+func (t *ServerAssociationTable) RemoveWhere(match func(ServerFlow) bool) {
+    t.mu.Lock()
+    var closing []*ServerAssociation
+    for flow,a:=range t.m {
+        if match(flow){delete(t.m,flow);closing=append(closing,a)}
+    }
+    t.mu.Unlock()
+    for _,a:=range closing{a.Close()}
+}
+
 // Sweep releases closed/expired half-open associations without touching other
 // flows. It is safe for a periodic owner timer to call with no network traffic.
 func (t *ServerAssociationTable) Sweep(now time.Time) int {

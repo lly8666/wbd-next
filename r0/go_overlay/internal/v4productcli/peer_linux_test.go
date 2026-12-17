@@ -4,15 +4,18 @@ package v4productcli
 
 import (
 	"context"
+	"encoding/binary"
 	"net"
 	"net/netip"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
 	"github.com/lly8666/wobuzhidao/internal/faketcp"
 	"github.com/lly8666/wobuzhidao/internal/realityfront"
 	"golang.org/x/net/dns/dnsmessage"
+	"golang.org/x/sys/unix"
 )
 
 func TestNativeOuterIPv6OriginalCLIAndExactScope(t *testing.T) {
@@ -213,5 +216,87 @@ func TestOriginalPeerDNSQuestionAndCNAMEChain(t *testing.T) {
 	msg.Questions[0].Name = other
 	if _, tc, e = originalPeerAnswers(pack(), 53, q); e == nil || tc {
 		t.Fatal("foreign question triggered TCP")
+	}
+}
+
+func TestNativeOuterIPv6AutoServerBudgets(t *testing.T) {
+	defer faketcp.SetPublicV4AdvertisedMSS(faketcp.DefaultMSS)
+	defer faketcp.SetPublicIPv6AdvertisedMSS(1400)
+	c := config{role: "server", serverAuto: true, outerMTU: 1460, localPort: 443, fecMode: realityfront.FecV2Off}
+	if _, err := prepareOriginalOuterMTU(&c, 1500); err != nil {
+		t.Fatal(err)
+	}
+	if c.innerMTU != 1369 || c.recordLimit != 0 || c.localIP.IsValid() {
+		t.Fatalf("shared TUN or unscoped record offer: %+v", c)
+	}
+	for _, tc := range []struct {
+		address string
+		mss     uint16
+		inner   int
+	}{{"192.0.2.2", 1420, 1389}, {"2001:db8::2", 1400, 1369}} {
+		addr := netip.MustParseAddr(tc.address)
+		ep, ok := c.outerEndpointForAddress(addr)
+		scoped := c.withServerEndpoint(ep)
+		if !ok || ep.addr != addr || ep.mss != tc.mss || ep.recordLimit != tc.mss ||
+			ep.innerMTU != tc.inner || scoped.localIP != addr || scoped.recordLimit != tc.mss || scoped.innerMTU != c.innerMTU {
+			t.Fatalf("wrong budget for %s: %+v", addr, ep)
+		}
+	}
+	c.outerMTU = 1279
+	if _, err := prepareOriginalOuterMTU(&c, 1500); err != nil {
+		t.Fatalf("IPv6 rejected the independently viable IPv4: %v", err)
+	}
+	if _, ok := c.outerEndpointForAddress(netip.MustParseAddr("2001:db8::2")); ok {
+		t.Fatal("IPv6 accepted below its MTU minimum")
+	}
+	if _, ok := c.outerEndpointForAddress(netip.MustParseAddr("192.0.2.2")); !ok {
+		t.Fatal("IPv4 lost its independent MTU budget")
+	}
+}
+
+func TestNativeOuterIPv6AutoServerRtnetlinkAddressFlags(t *testing.T) {
+	const ifindex = 11
+	for _, tc := range []struct {
+		addr, local     string
+		flags           uint32
+		index           uint32
+		want, preferred bool
+	}{
+		{"2001:db8::2", "", 0, ifindex, true, true},
+		{"2001:db8::2", "", unix.IFA_F_DEPRECATED, ifindex, true, false},
+		{"2001:db8::2", "", unix.IFA_F_TENTATIVE, ifindex, false, false},
+		{"2001:db8::2", "", unix.IFA_F_DADFAILED, ifindex, false, false},
+		{"2001:db8::2", "", unix.IFA_F_TEMPORARY, ifindex, false, false},
+		{"fe80::2", "", 0, ifindex, false, false},
+		{"2001:db8::2", "", 0, ifindex + 1, false, false},
+		{"192.0.2.44", "192.0.2.2", unix.IFA_F_SECONDARY, ifindex, true, true},
+	} {
+		addr := netip.MustParseAddr(tc.addr)
+		data := make([]byte, syscall.SizeofIfAddrmsg)
+		data[0] = unix.AF_INET6
+		if addr.Is4() {
+			data[0] = unix.AF_INET
+		}
+		binary.NativeEndian.PutUint32(data[4:8], tc.index)
+		addAttr := func(kind uint16, value []byte) {
+			a := make([]byte, syscall.SizeofRtAttr+len(value))
+			binary.NativeEndian.PutUint16(a[0:2], uint16(len(a)))
+			binary.NativeEndian.PutUint16(a[2:4], kind)
+			copy(a[4:], value)
+			data = append(data, a...)
+		}
+		var flags [4]byte
+		binary.NativeEndian.PutUint32(flags[:], tc.flags)
+		addAttr(unix.IFA_FLAGS, flags[:])
+		addAttr(unix.IFA_ADDRESS, addr.AsSlice())
+		if tc.local != "" {
+			addr = netip.MustParseAddr(tc.local)
+			addAttr(unix.IFA_LOCAL, addr.AsSlice())
+		}
+		msg := syscall.NetlinkMessage{Header: syscall.NlMsghdr{Type: unix.RTM_NEWADDR, Len: uint32(syscall.NLMSG_HDRLEN + len(data))}, Data: data}
+		got, ok, err := parseOriginalServerAddress(&msg, ifindex)
+		if err != nil || ok != tc.want || ok && (got.addr != addr || got.preferred != tc.preferred) {
+			t.Fatalf("netlink %s flags=%x iface=%d -> %+v (%t %v)", tc.addr, tc.flags, tc.index, got, ok, err)
+		}
 	}
 }

@@ -50,14 +50,16 @@ func TestH2206ServerNATCLIUnspecifiedIsDeferredOnlyForServer(t *testing.T){
  base:=[]string{"--raw-interface","eth0","--server-name","wbd.test",
   "--route-key-hex",key,"--username","alice","--password","test-secret",
   "--lease-pool","10.66.1.0/24", "--tun-ipv4","10.66.0.1/16", "--tls-cert","server.crt", "--tls-key","server.key"}
- for _,raw:=range []string{"","0.0.0.0","192.168.50.15"}{
+ for _,raw:=range []string{"","0.0.0.0","::","192.168.50.15","2001:db8::5"}{
   args:=append([]string(nil),base...)
   if raw!=""{args=append(args,"--local-ip",raw)}
   cfg,err:=parse("server",args)
   if err!=nil{t.Fatalf("server raw=%q rejected: %v",raw,err)}
-  if raw==""||raw=="0.0.0.0"{
-   if !cfg.localIP.IsUnspecified(){t.Fatalf("server raw=%q must defer exact interface IP, got %v",raw,cfg.localIP)}
-  }else if cfg.localIP.String()!=raw{t.Fatalf("server explicit private changed to %v",cfg.localIP)}
+  if raw==""{
+   if !cfg.serverAuto||cfg.localIP.IsValid(){t.Fatalf("server omitted address must select auto, got %v",cfg.localIP)}
+  }else if cfg.serverAuto||cfg.localIP.String()!=raw{
+   t.Fatalf("server explicit address/alias %q changed to %v",raw,cfg.localIP)
+  }
  }
  clientArgs:=[]string{"--raw-interface","eth0","--local-ip","0.0.0.0","--server-name","wbd.test", "--route-key-hex",key,"--username","alice","--password","test-secret","--local-port","45000","--peer-ip","192.168.50.1","--peer-port","443","--tun-ipv4","10.66.0.4/16","--tunnel-id","00112233445566778899aabbccddeeff"}
  cfg,err:=parse("client",clientArgs)

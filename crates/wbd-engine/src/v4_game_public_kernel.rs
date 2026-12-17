@@ -331,8 +331,10 @@ impl GameKernelOwner{
         let epoch_clock=Instant::now();
         let lane_activity=Arc::new(GameLaneActivity::new(n,epoch_clock));
         let tx_health_rx=Arc::clone(&health_rx);
+        let tx_cpu=shared.tx_cpu.clone();
         let tx_worker=thread::Builder::new().name("wbd-v4-game-tx".into())
             .spawn(move||{
+                let mut cpu=tx_cpu.map(|a|a.pin(generation,"game"));
                 let Ok(mut arena)=Arena::new(generation^0x4000_0000,64,2048,64,1_000_000)
                     else{return};
                 let start=epoch_clock;
@@ -654,6 +656,9 @@ impl GameKernelOwner{
                                     f.ipv4_tuple(server),presentations.as_slice())
                             };
                             let copied=report.outcome.accepted_prefix.min(records.len());
+                            if copied!=0{
+                                if let Some(worker)=cpu.as_mut(){worker.copied();}
+                            }
                             if tx_sample_enabled&&copied>0{
                                 let ns=submit_at.duration_since(start).as_nanos() as u64;
                                 if lane_copied[index]==0{lane_first_ns[index]=ns;}

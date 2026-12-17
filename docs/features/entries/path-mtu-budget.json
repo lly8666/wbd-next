@@ -62,7 +62,8 @@
     "docs/devlog/M0/20261129-M0-NATIVE-TCP-DEFAULTS-H2590.md",
     "docs/evidence/M0/20261216-H2960-DELIVERY-RESULT.json",
     "docs/devlog/M0/20261217-M0-H3002-IPV6-NATIVE-INTEGRATION.md",
-    "docs/devlog/M0/20261217-M0-H3005-IPV6-ACCEPTANCE.md"
+    "docs/devlog/M0/20261217-M0-H3005-IPV6-ACCEPTANCE.md",
+    "docs/devlog/M0/20261217-M0-H3014-IPV6-DEFAULT-DUAL-OUTER.md"
   ],
   "verification": [
     {
@@ -111,7 +112,8 @@
   "limitations": [
     "旧记录、精确源及限制完整归档：docs/devlog/M0/20261216-H2961-FEATURE-CARDS-ARCHIVE-B.json。",
     "H2960 GUI实际编译及配置自检不等于所有选项真实网络/物理验证。",
-    "H3005 仅受控功能 23+1；外层原生 IPv6、内层 IPv4。非物理网卡、在线切换或性能证明。"
+    "H3005 仅受控功能 23+1；外层原生 IPv6、内层 IPv4。非物理网卡、在线切换或性能证明。",
+    "H3014 auto dual candidate derives distinct v4/v6 MSS and native record budgets on one shared Linux TUN MTU; acceptance pending."
   ],
   "promotion": null
 }

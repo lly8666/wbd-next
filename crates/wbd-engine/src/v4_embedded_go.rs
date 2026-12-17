@@ -6,6 +6,9 @@
 //! Never distribute the feature-enabled shared library as a public installer.
 //! Default production ABI features stay zero; M4 driver-held stop NOT_RUN.
 #![allow(clippy::missing_safety_doc)]
+#[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[path="v4_linux_server_cpu.rs"]
+pub(crate) mod server_cpu;
 use std::collections::{BTreeMap,VecDeque};
 #[cfg(target_os="linux")]
 use std::collections::HashMap;
@@ -2982,7 +2985,7 @@ fn stop(handle:u64)->i32{
         e.fec2_receipt_sender.take();
     }
     #[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
-    if let Some(sh)=e.shared_tun.as_mut(){sh.native_tcp.take();}
+    if let Some(sh)=e.shared_tun.as_mut(){sh.native_tcp.take();sh.tx_cpu.take();}
     e.phase=PH_STOPPED;OK
 }
 // A native Game group consumes only already COMMITTED original-Go credential
@@ -3450,7 +3453,8 @@ pub extern "C" fn wbd_m0_embedded_go_game_group_shared_tun_bind(
     g.shared_tun=Some(SharedTunSession{
         router:router_handle,generation,ip,
         alive:Arc::new(AtomicBool::new(true)),sender,
-        receiver:Some(receiver),native_tcp:None,publish_pending:false,
+        receiver:Some(receiver),native_tcp:None,
+        tx_cpu:g.server.then(||router.cpu_pool.reserve(lease)),publish_pending:false,
     });
     OK
 }
@@ -3490,7 +3494,7 @@ pub extern "C" fn wbd_m0_embedded_go_game_group_stop(group:u64)->i32{
     let Ok(mut r)=registry().lock()else{return BAD_STAGE};
     let Some(e)=r.game_groups.get_mut(&group)else{return UNKNOWN};
     #[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
-    if let Some(sh)=e.shared_tun.as_mut(){sh.native_tcp.take();}
+    if let Some(sh)=e.shared_tun.as_mut(){sh.native_tcp.take();sh.tx_cpu.take();}
     e.stopped=true;e.stopping=false;OK
 }
 // A fully authenticated ORIGINAL Go-TLS per-lane M1 commit may replace
@@ -4548,6 +4552,9 @@ impl SharedTunRoute{
 struct SharedTunReader{
     generation:u32,
     tun:Arc<ScopedTunSink>,
+    // Reserve only on original authenticated server bind. The ONE
+    // physical TUN reader is not pinned and never calls the CPU pool.
+    cpu_pool:server_cpu::ServerCpuPool,
     routes:Mutex<HashMap<[u8;4],SharedTunRoute>>,
     stop:Arc<AtomicBool>,
     worker:Mutex<Option<JoinHandle<()>>>,
@@ -4563,6 +4570,7 @@ pub(crate) struct SharedTunSession{
     sender:WorkTx<OriginalTunIngress>,
     receiver:Option<WorkRx<OriginalTunIngress>>,
     native_tcp:Option<Arc<NativeTcpLogical>>,
+    pub(crate) tx_cpu:Option<Arc<server_cpu::ServerCpu>>,
     // Replacement B on EITHER side keeps authenticated A's per-IP route
     // until B's genuine remote M4 readiness proof. Initial generations
     // publish directly; only exact owner Stop revokes an alive generation.
@@ -5810,6 +5818,7 @@ pub unsafe extern "C" fn wbd_m0_embedded_go_shared_tun_open(
     let (recycle_send,recycle_recv)=mpsc::sync_channel::<Vec<u8>>(128);
     let router=Arc::new(SharedTunReader{
         generation:gen,tun:Arc::new(tun),
+        cpu_pool:server_cpu::ServerCpuPool::current(),
         routes:Mutex::new(HashMap::with_capacity(32)),
         stop:Arc::new(AtomicBool::new(false)),
         worker:Mutex::new(None),
@@ -5921,7 +5930,8 @@ pub extern "C" fn wbd_m0_embedded_go_shared_tun_bind(
     e.shared_tun=Some(SharedTunSession{
         router:router_handle,generation:e.generation,ip,
         alive:Arc::new(AtomicBool::new(true)),
-        sender,receiver:Some(receiver),native_tcp:None,publish_pending:false,
+        sender,receiver:Some(receiver),native_tcp:None,
+        tx_cpu:e.server_side.then(||router.cpu_pool.reserve(lease)),publish_pending:false,
     });
     // Cold bind itself is not active authority. The exact native loop's
     // successful startup publishes this mapping atomically. Server uses
@@ -8822,8 +8832,10 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
     let diag_ifname=ifname.clone();
     let tx_ifname=ifname;
     let tx_server_side=e.server_side;
+    let tx_cpu=e.shared_tun.as_ref().and_then(|sh|sh.tx_cpu.clone());
     let Ok(tx)=thread::Builder::new().name("wbd-original-m4-tx".into())
         .spawn(move||{
+            let mut cpu=tx_cpu.map(|a|a.pin(generation,"normal"));
             let cpu_origin=owner_thread_cpu_ns();
             let mut last_cpu_sample=Instant::now();
             #[cfg(feature="fec2_product_record")]
@@ -9611,6 +9623,9 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                             diag_turn_err[0]=diag_turn_err[0].saturating_add(1);
                         }
                         stats.tx.fetch_add(u64::from(done.copied),Ordering::Relaxed);
+                        if done.copied!=0{
+                            if let Some(worker)=cpu.as_mut(){worker.copied();}
+                        }
                         stats.tx_dropped.fetch_add(u64::from(done.definitely_unsent),Ordering::Relaxed);
                         stats.tx_uncertain.fetch_add(u64::from(done.uncertain),Ordering::Relaxed);
                         if done.backpressure{

@@ -77,6 +77,8 @@ type config struct{
     management *serverManagement
     rawInterface string
     localIP netip.Addr
+    serverAuto bool // omitted local-ip: one NIC, exact addresses per usable family
+    serverEndpoints []originalServerEndpoint // immutable per-family cold budgets, not active listeners
     peerIP netip.Addr // numeric peer pinned to the active cold generation
     peerName string   // configured transport hostname, separate from TLS SNI
     directDNS netip.Addr
@@ -186,7 +188,7 @@ func parse(role string,args []string)(config,error){
     if role!="client"&&role!="server"{return c,fmt.Errorf("unknown role")}
     flags:=flag.NewFlagSet("wbd-v4-"+role,flag.ContinueOnError)
     iface:=flags.String("raw-interface","","real Linux underlay device")
-    ip:=flags.String("local-ip","","native IPv4/IPv6; client may omit for physical route selection; server 0.0.0.0 (default) or :: selects one interface address of that family")
+    ip:=flags.String("local-ip","","native IPv4/IPv6; server omission selects both usable families on raw-interface; explicit 0.0.0.0 or :: selects one address of that family; client omission selects physical source")
     peer:=flags.String("peer-ip","","client: bare IPv4, IPv6 or hostname; separate from TLS server-name")
     directDNS:=flags.String("dns.direct","","client: single physical DNS server IP for peer-ip hostname (no system resolver fallback)")
     defaultPort:=uint(0)
@@ -395,9 +397,13 @@ func parse(role string,args []string)(config,error){
        *port==0||*port>65535||(len(*route)>0&&len(*route)<32){
         return c,fmt.Errorf("missing/invalid real original V4 TLS/raw/TUN settings")
     }
-    // Wildcards select ONE exact server address before TUN or firewall
-    // setup. The client never installs a wildcard raw receive gate.
-    if role=="server"&&*ip=="" {*ip="0.0.0.0"}
+    // Only omission selects auto dual-stack. Explicit aliases remain
+    // requests for one exact address of the indicated family.
+    if role=="server"{
+        c.serverAuto=true
+        flags.Visit(func(f *flag.Flag){if f.Name=="local-ip"{c.serverAuto=false}})
+        if !c.serverAuto&&*ip==""{*ip="0.0.0.0"}
+    }
     var err error
     if *ip!="" {
         c.localIP,err=netip.ParseAddr(*ip)
@@ -905,7 +911,7 @@ func (c config) originalClientFlow(localPort uint16)faketcp.ClientFlow{
     return f
 }
 func (c config) ownsServerEndpoint(f faketcp.ServerFlow)bool{
-    if f.ServerPort!=c.localPort{return false}
+    if f.ServerPort!=c.localPort||!c.localIP.IsValid(){return false}
     if nativeOuterIPv6(c.localIP){return f.ServerIP==[4]byte{}&&f.ServerIP6==c.localIP.As16()}
     return f.ServerIP6==[16]byte{}&&f.ServerIP==c.localIP.As4()
 }
@@ -940,19 +946,14 @@ func runManagedProduct(role string,args []string,management *serverManagement)(r
     var initial originalLinuxUnderlay
     deviceMTU:=iface.MTU
     if role=="server"{
-        addresses,e:=iface.Addrs()
-        if e!=nil{return fmt.Errorf("inspect server raw-interface: %w",e)}
-        automatic:=cfg.localIP.IsUnspecified()
-        cfg.localIP,e=chooseUnderlayAddress(addresses,cfg.localIP)
-        if e!=nil{return e}
-        if automatic{
-            family:=4
-            if configOuterIPv6(cfg){family=6}
-            log.Printf("V4_PUBLIC_SERVER_UNDERLAY_BIND interface=%s local_ip=%s mode=auto_interface_ipv%d port=%d nat_port_forward_required_if_behind_gateway",
-                       cfg.rawInterface,cfg.localIP,family,cfg.localPort)
-        }
-        if host,port,e:=net.SplitHostPort(cfg.decoyTarget);e==nil{
-            if addr,e:=netip.ParseAddr(host);e==nil&&addr==cfg.localIP&&port==strconv.Itoa(int(cfg.localPort)){
+        if !cfg.serverAuto{
+            addresses,e:=iface.Addrs()
+            if e!=nil{return fmt.Errorf("inspect server raw-interface: %w",e)}
+            alias:=cfg.localIP.IsUnspecified()
+            cfg.localIP,e=chooseUnderlayAddress(addresses,cfg.localIP)
+            if e!=nil{return e}
+            if alias{cfg.logServerUnderlayBind(cfg.localIP)}
+            if cfg.decoyTargetsServerAddress(cfg.localIP){
                 return fmt.Errorf("decoy cannot target own raw listener")
             }
         }
@@ -975,7 +976,11 @@ func runManagedProduct(role string,args []string,management *serverManagement)(r
     // outer/device units as the authenticated data record budget.
     publicMSS,err:=prepareOriginalOuterMTU(&cfg,deviceMTU)
     if err!=nil{return err}
-    log.Printf("V4_PUBLIC_MTU_PREPARE role=%s mtu_budget_version=3 outer_config=%d interface=%d advertised_mss=%d record_offer=%d tun_planned=%d",cfg.role,cfg.outerMTU,deviceMTU,publicMSS,cfg.recordLimit,cfg.innerMTU)
+    if cfg.serverAuto{
+        log.Printf("V4_PUBLIC_MTU_PREPARE role=server mtu_budget_version=3 outer_config=%d interface=%d family_budgets=%d tun_planned=%d",cfg.outerMTU,deviceMTU,len(cfg.serverEndpoints),cfg.innerMTU)
+    }else{
+        log.Printf("V4_PUBLIC_MTU_PREPARE role=%s mtu_budget_version=3 outer_config=%d interface=%d advertised_mss=%d record_offer=%d tun_planned=%d",cfg.role,cfg.outerMTU,deviceMTU,publicMSS,cfg.recordLimit,cfg.innerMTU)
+    }
     localGSO:=role=="client"&&os.Getenv("WBD_M0_LINUX_PARITY")!="0"&&os.Getenv("WBD_M0_LOCAL_TUN_GSO")!="0"
     tun,err:=openTun(cfg.tunName,cfg.tunCIDR,cfg.innerMTU,localGSO)
     if err!=nil{return err}
@@ -1053,7 +1058,12 @@ func runManagedProduct(role string,args []string,management *serverManagement)(r
     coldRetries:=0
     for attempt:=uint64(1);;attempt++{
         if ctx.Err()!=nil{return nil}
-        raw,err:=faketcp.OpenColdRawEndpoint(cfg.rawInterface,cfg.localIP,faketcp.PacketPersonaLegacy,cfg.localPort)
+        var raw faketcp.ColdRawEndpoint
+        if role=="server"{
+            raw,err=openOriginalServerCold(ctx,cfg,uint32(iface.Index),faketcp.PacketPersonaLegacy)
+        }else{
+            raw,err=faketcp.OpenColdRawEndpoint(cfg.rawInterface,cfg.localIP,faketcp.PacketPersonaLegacy,cfg.localPort)
+        }
         if err!=nil{return err}
         // Real AF_PACKET endpoint is now bound to the configured local
         // port. The netns harness must not equate an earlier TUN file
@@ -1063,7 +1073,13 @@ func runManagedProduct(role string,args []string,management *serverManagement)(r
             if seg.Flags&faketcp.FlagSYN!=0{
                 wire:=faketcp.MarshalSegment(seg,1,faketcp.PacketPersonaLegacy)
                 parsed,e:=faketcp.ParseOuterTCP(wire)
-                if e!=nil||!parsed.MSSSet||parsed.MSS!=publicMSS{
+                expected:=publicMSS
+                if cfg.serverAuto {
+                    ep,ok:=cfg.outerEndpointForAddress(originalServerSegmentSource(seg))
+                    if !ok{return errOriginalColdAddressGone}
+                    expected=ep.mss
+                }
+                if e!=nil||!parsed.MSSSet||parsed.MSS!=expected{
                     return fmt.Errorf("original current V4 SYN MSS actual bytes inconsistent")
                 }
                 kind:="SYN";if seg.Flags&faketcp.FlagACK!=0{kind="SYNACK"}
@@ -1242,17 +1258,49 @@ func deriveOriginalColdBudget(ipv6 bool,i realityfront.V4ColdMTUBudgetInput)(rea
 // One cold plan for initial TUN and every selected physical generation.
 // Rust determines SYN MSS, record cap, and the automatic inner IP MTU.
 func prepareOriginalOuterMTU(c *config,device int)(uint16,error){
- ipv6:=configOuterIPv6(*c)
+ if c.serverAuto{
+  var firstMSS uint16
+  var budgetErr error
+  c.serverEndpoints=nil
+  c.innerMTU=0
+  c.recordLimit=0 // auto admissions must use the exact address family's offer
+  for _,family:=range []netip.Addr{netip.IPv4Unspecified(),netip.IPv6Unspecified()}{
+   ep,e:=prepareOriginalEndpointBudget(*c,device,nativeOuterIPv6(family))
+   if e!=nil{
+    budgetErr=errors.Join(budgetErr,e)
+    log.Printf("V4_PUBLIC_SERVER_FAMILY_UNAVAILABLE family=%s stage=mtu error=%v",family,e)
+    continue
+   }
+   ep.addr=family // only the family budget; never pass an unspecified address to the carrier
+   c.serverEndpoints=append(c.serverEndpoints,ep)
+   log.Printf("V4_PUBLIC_SERVER_FAMILY_BUDGET family=%s mss=%d record_offer=%d inner=%d",family,ep.mss,ep.recordLimit,ep.innerMTU)
+   if firstMSS==0{firstMSS=ep.mss}
+   if c.innerMTU==0||ep.innerMTU<c.innerMTU{c.innerMTU=ep.innerMTU}
+  }
+  if firstMSS==0{return 0,budgetErr}
+  return firstMSS,nil
+ }
+ ep,err:=prepareOriginalEndpointBudget(*c,device,configOuterIPv6(*c))
+ c.recordLimit,c.innerMTU=ep.recordLimit,ep.innerMTU
+ if err==nil&&c.role=="server"{
+  ep.addr=c.localIP
+  c.serverEndpoints=[]originalServerEndpoint{ep}
+ }
+ return ep.mss,err
+}
+
+func prepareOriginalEndpointBudget(c config,device int,ipv6 bool)(originalServerEndpoint,error){
+ var ep originalServerEndpoint
  cold,err:=deriveOriginalColdBudget(ipv6,realityfront.V4ColdMTUBudgetInput{
   ConfiguredOuterIPMTU:uint32(c.outerMTU),PhysicalOuterIPMTU:uint32(device),
   IPv4HeaderBytes:20,TCPDataHeaderBytes:20,Mode:0,
  })
- if err!=nil{return 0,err}
- mss:=uint16(cold.LocalSYNAdvertisedMSS)
- if ipv6{err=faketcp.SetPublicIPv6AdvertisedMSS(mss)}else{err=faketcp.SetPublicV4AdvertisedMSS(mss)}
- if err!=nil{return 0,err}
- c.recordLimit,c.innerMTU,err=deriveOuterMTUBudget(c.outerMTU,device,mss,0,c.fecMode,c.gameLanes!=0,ipv6,c.gameFecEnabled)
- return mss,err
+ if err!=nil{return ep,err}
+ ep.mss=uint16(cold.LocalSYNAdvertisedMSS)
+ ep.recordLimit,ep.innerMTU,err=deriveOuterMTUBudget(c.outerMTU,device,ep.mss,0,c.fecMode,c.gameLanes!=0,ipv6,c.gameFecEnabled)
+ if err!=nil{return ep,err}
+ if ipv6{err=faketcp.SetPublicIPv6AdvertisedMSS(ep.mss)}else{err=faketcp.SetPublicV4AdvertisedMSS(ep.mss)}
+ return ep,err
 }
 // The authenticated-MTU callback must use the SAME cold kernel path budget
 // as the SYN/record offer. Reading only iface.MTU would discard a stricter
@@ -1982,11 +2030,6 @@ func runSharedMultiServer(
             return nil
         },
     }
-    peersLocked:=func()[]faketcp.DetachedPeer{
-        peers:=make([]faketcp.DetachedPeer,0,len(detached))
-        for _,p:=range detached{peers=append(peers,p)}
-        return peers
-    }
     retire:=func(rec *originalV4MultiRecord,reason string)error{
         if rec==nil||rec.product==nil||!rec.ready{return nil}
         // Read the genuine per-owner Rust M2 effective state BEFORE Stop;
@@ -2009,18 +2052,15 @@ func runSharedMultiServer(
         mu.Lock()
         delete(detached,rec.assoc)
         delete(records,rec.assoc)
-        peers:=peersLocked()
-        var filterErr error
-        // A recycled exact tuple needs ClientHello payload as well as SYN
-        // after the last Rust owner has stopped.
-        if len(peers)>0{filterErr=raw.ExcludeDetachedDataSet(peers)
-        }else{filterErr=raw.RestoreOriginalBootstrapPortFilter()}
+        remaining:=len(detached)
+        // A recycled exact tuple needs ClientHello payload after Stop.
+        filterErr:=updateOriginalServerDetached(raw,detached)
         mu.Unlock()
         table.Remove(rec.assoc.Flow())
         if filterErr!=nil{return filterErr}
         logAuthenticOuter("server",outer,outerErr)
         log.Printf("V4_PUBLIC_MULTI_NATIVE_STOP_DRAINED reason=%s remaining=%d",
-            reason,len(peers))
+            reason,remaining)
         if outerErr!=nil{
             return fmt.Errorf("PLAN028 authenticated per-session Rust outer-repair readback %s: %w",reason,outerErr)
         }
@@ -2066,6 +2106,10 @@ func runSharedMultiServer(
         // clients simultaneously. Keep the original wire persona on this
         // single cold association, never reuse a process-wide persona for
         // every Rust RX owner. Unknown SYN remains the explicit CLI default.
+        scoped,ok:=originalServerScopedConfig(c,raw,rec.assoc.Flow())
+        if !ok{return}
+        scopedReply:=reply
+        scopedReply.ServerLimit=scoped.recordLimit
         nativePersona,personaKnown:=originalV4ColdAssocPeerPersona(rec.assoc,c.peerPersona)
         cfg:=realityfront.V4LinuxServerProductConfig{
             Fallback:originalV4ServerDecoy(c),FallbackSlots:decoySlots,
@@ -2093,7 +2137,7 @@ func runSharedMultiServer(
             return
         }
         mu.Lock();rec.product=p;mu.Unlock()
-        sess,err:=p.AcceptAuthenticatedPeer(runCtx,rec.assoc,reply)
+        sess,err:=p.AcceptAuthenticatedPeer(runCtx,rec.assoc,scopedReply)
         if errors.Is(err,realityfront.ErrV4FallbackHandled){return}
         if err!=nil{
             log.Printf("V4_PUBLIC_MULTI_ADMISSION_REJECT stage=original_tls_or_owner")
@@ -2109,7 +2153,7 @@ func runSharedMultiServer(
         state,exists:=rec.assoc.TransitionState()
         flow:=rec.assoc.Flow()
         if !exists||state!=faketcp.TransitionDetached||
-           !c.ownsServerEndpoint(flow){
+           !originalServerFlowOwned(c,raw,flow){
             _=p.Close()
             log.Printf("V4_PUBLIC_MULTI_ADMISSION_REJECT stage=detached_scope")
             return
@@ -2122,7 +2166,7 @@ func runSharedMultiServer(
             return
         }
         detached[rec.assoc]=peer
-        if err=raw.ExcludeDetachedDataSet(peersLocked());err!=nil{
+        if err=updateOriginalServerDetached(raw,detached);err!=nil{
             delete(detached,rec.assoc)
             mu.Unlock()
             _=p.Close()
@@ -2146,9 +2190,7 @@ func runSharedMultiServer(
                 if closeErr==nil{
                     mu.Lock()
                     delete(detached,rec.assoc)
-                    peers:=peersLocked()
-                    if len(peers)>0{restoreErr=raw.ExcludeDetachedDataSet(peers)
-                    }else{restoreErr=raw.RestoreOriginalBootstrapPortFilter()}
+                    restoreErr=updateOriginalServerDetached(raw,detached)
                     mu.Unlock()
                 }
                 log.Printf("V4_PUBLIC_MULTI_SERVER_B_CLIENT_UNPROVEN port=%d old_route_preserved=1 reason=%v",
@@ -2162,12 +2204,17 @@ func runSharedMultiServer(
                 flow.ClientPort)
         }
         mu.Lock()
-        if stopping||runCtx.Err()!=nil{
-            delete(detached,rec.assoc)
-            peers:=peersLocked()
-            if len(peers)>0{_ = raw.ExcludeDetachedDataSet(peers)}
+        if stopping||runCtx.Err()!=nil||!originalServerFlowCurrent(raw,flow){
+            // Join the exact owner before handing its tuple back to cold.
             mu.Unlock()
-            _=p.Close()
+            closeErr:=p.Close()
+            mu.Lock()
+            delete(detached,rec.assoc)
+            restoreErr:=updateOriginalServerDetached(raw,detached)
+            mu.Unlock()
+            if closeErr!=nil||restoreErr!=nil{
+                select{case transportErr<-errors.Join(closeErr,restoreErr):default:}
+            }
             return
         }
         rec.lease=lease
@@ -2224,6 +2271,7 @@ func runSharedMultiServer(
                 synack,e:=assoc.SYNACKSegment()
                 if e==nil{e=emit(synack)}
                 if e!=nil{
+                    if errors.Is(e,errOriginalColdAddressGone){table.Remove(assoc.Flow());continue}
                     select{case transportErr<-e:default:}
                     return
                 }
@@ -2246,6 +2294,7 @@ func runSharedMultiServer(
             }
             if outcome.AckNeeded{
                 if e=emit(assoc.ACKSegment(outcome.Ack));e!=nil{
+                    if errors.Is(e,errOriginalColdAddressGone){table.Remove(assoc.Flow());continue}
                     select{case transportErr<-e:default:}
                     return
                 }
@@ -2273,8 +2322,23 @@ func runSharedMultiServer(
             return e
         case <-ticker.C:
             now:=time.Now()
+            if gone:=originalServerRetiredAddresses(raw);len(gone)>0{
+                mu.Lock()
+                var lost []*originalV4MultiRecord
+                for a,rec:=range records{
+                    if rec.ready&&gone[originalServerLocalFromFlow(a.Flow())]{
+                        rec.stopping=true
+                        lost=append(lost,rec)
+                    }
+                }
+                mu.Unlock()
+                for _,rec:=range lost{
+                    if e:=retire(rec,"outer-local-address-retired");e!=nil{return e}
+                }
+                releaseOriginalServerRetired(raw,table,gone)
+            }
             table.Sweep(now)
-            if e:=table.EmitRetransmitDue(now);e!=nil{
+            if e:=table.EmitRetransmitDue(now);e!=nil&&!errors.Is(e,errOriginalColdAddressGone){
                 return e
             }
             mu.Lock()

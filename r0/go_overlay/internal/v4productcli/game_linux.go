@@ -670,9 +670,9 @@ func runGameMultiServer(
         rawPersona=faketcp.PacketPersonaWindows11
     }
     // One real AF_PACKET listener per server port for the shared authenticated groups.
-    raw,err:=faketcp.OpenColdRawEndpoint(c.rawInterface,c.localIP,rawPersona,c.localPort)
+    raw,err:=openOriginalServerCold(ctx,c,ifindex,rawPersona)
     if err!=nil{return err}
-    defer raw.Close()
+    defer func(){retErr=errors.Join(retErr,raw.Close())}()
     emit:=func(seg faketcp.Segment)error{_,e:=raw.WriteSegment(seg);return e}
     table,err:=faketcp.NewServerAssociationTable(originalV4ColdAssociationSlots,emit)
     if err!=nil{return err}
@@ -750,11 +750,6 @@ func runGameMultiServer(
     var tlsWG sync.WaitGroup
     var goPostHandoffDataCopies atomic.Uint64
     var stopping atomic.Bool
-    peers:=func(extra []faketcp.DetachedPeer)[]faketcp.DetachedPeer{
-        out:=make([]faketcp.DetachedPeer,0,len(detached)+len(extra))
-        for _,p:=range detached{out=append(out,p)}
-        return append(out,extra...)
-    }
     forget:=func(a *faketcp.ServerAssociation){
         if a==nil{return}
         mu.Lock();delete(seen,a);mu.Unlock()
@@ -782,15 +777,7 @@ func runGameMultiServer(
             delete(detached,l.Association())
             forget(l.Association())
         }
-        if remaining:=peers(nil);len(remaining)>0{
-            if err:=raw.ExcludeDetachedDataSet(remaining);err!=nil{return err}
-        }else{
-            // The LAST authenticated native Game group is fully stopped:
-            // restore the original listener port filter, not the stale
-            // detached tuple filter. A NAT may reuse the same TCP 4-tuple
-            // for a completely fresh genuine TLS bootstrap.
-            if err:=raw.RestoreOriginalBootstrapPortFilter();err!=nil{return err}
-        }
+        if err:=updateOriginalServerDetached(raw,detached);err!=nil{return err}
         log.Printf("V4_PUBLIC_GAME_GROUP_STOP_DRAINED reason=%s remaining_flows=%d",
             reason,len(detached))
         return padErr
@@ -809,9 +796,7 @@ func runGameMultiServer(
         rec.stopping=true
         delete(detached,rec.assoc)
         forget(rec.assoc)
-        if len(detached)>0{
-            if e:=raw.ExcludeDetachedDataSet(peers(nil));e!=nil{return e}
-        }else if e:=raw.RestoreOriginalBootstrapPortFilter();e!=nil{return e}
+        if e:=updateOriginalServerDetached(raw,detached);e!=nil{return e}
         log.Printf("V4_PUBLIC_MIXED_NORMAL_STOP_DRAINED reason=%s remaining_flows=%d",
             reason,len(detached))
         return nil
@@ -896,7 +881,10 @@ func runGameMultiServer(
                 if e!=nil{continue} // cold table full, never evict live native
                 synack,e:=a.SYNACKSegment()
                 if e==nil{e=emit(synack)}
-                if e!=nil{select{case failed<-e:default:};return}
+                if e!=nil{
+                    if errors.Is(e,errOriginalColdAddressGone){forget(a);continue}
+                    select{case failed<-e:default:};return
+                }
                 continue
             }
             a,ok:=table.GetSegment(seg)
@@ -927,6 +915,7 @@ func runGameMultiServer(
             }
             if outcome.AckNeeded{
                 if e=emit(a.ACKSegment(outcome.Ack));e!=nil{
+                    if errors.Is(e,errOriginalColdAddressGone){forget(a);continue}
                     select{case failed<-e:default:};return
                 }
             }
@@ -942,7 +931,14 @@ func runGameMultiServer(
     if c.management!=nil {
         if e:=c.management.listen(runCtx);e!=nil{return e}
         defer func(){cancel();c.management.close()}()
-        if e:=notifyManagedReady();e!=nil{return e}
+        if m,ok:=raw.(*originalServerColdMux);ok{
+            tlsWG.Add(1)
+            go func(){
+                defer tlsWG.Done()
+                select{case <-runCtx.Done():return;case <-m.firstReady:}
+                if e:=notifyManagedReady();e!=nil{select{case failed<-e:case <-runCtx.Done():}}
+            }()
+        }else if e:=notifyManagedReady();e!=nil{return e}
     }
     if c.mixedModes{
         log.Printf("V4_PUBLIC_MIXED_MULTI_SERVER_READY role=server port=%d policy=protected_normal_game2_game4 cold_slots=%d rust_native_slots=%d shared_rust_tun=1 decoy_max_splices=%d",c.localPort,originalV4ColdAssociationSlots,originalV4NativeLaneSlots,cap(cfg.FallbackSlots))
@@ -977,9 +973,13 @@ func runGameMultiServer(
                 if p,e:=rec.product.KernelCounters();e==nil {row.GameCopied=&p.Copied;row.GameDelivered=&p.Delivered}
                 rows=append(rows,row)
             }
-            request<-managedSnapshot(c,tun.name,rows)
+            request<-managedSnapshot(c,tun.name,rows,originalServerListenerAddresses(raw)...)
         case a:=<-established:
             if a==nil{continue}
+            scoped,ok:=originalServerScopedConfig(c,raw,a.Flow())
+            if !ok{forget(a);continue}
+            admission:=base
+            admission.ServerLimit=scoped.recordLimit
             tlsWG.Add(1)
             go func(a *faketcp.ServerAssociation){
                 defer tlsWG.Done()
@@ -987,10 +987,10 @@ func runGameMultiServer(
                 var e error
                 if c.mixedModes{
                     lane,e=realityfront.V4AuthenticateLinuxMixedServerLane(
-                        runCtx,a,base,cfg)
+                        runCtx,a,admission,cfg)
                 }else{
                     lane,e=realityfront.V4AuthenticateLinuxGameServerLane(
-                        runCtx,a,base,cfg,n)
+                        runCtx,a,admission,cfg,n)
                 }
                 select{
                 case authenticated<-authResult{assoc:a,lane:lane,err:e}:
@@ -1036,6 +1036,7 @@ func runGameMultiServer(
                 continue
             }
             lane:=result.lane
+            if !originalServerFlowCurrent(raw,lane.Association().Flow()){rejectLane(lane);continue}
             normal,_,gameFec,modeErr:=lane.ProtectedMode()
             if modeErr!=nil{
                 rejectLane(lane)
@@ -1095,13 +1096,14 @@ func runGameMultiServer(
                 }
                 confirmedLease,e:=session.AuthenticatedLeaseIPv4()
                 peer,peerErr:=lane.DetachedPeer()
-                if e!=nil||peerErr!=nil||confirmedLease!=lease||!c.ownsServerEndpoint(lane.Association().Flow()){
+                if e!=nil||peerErr!=nil||confirmedLease!=lease||!originalServerFlowOwned(c,raw,lane.Association().Flow()){
                     _=product.Close()
                     return realityfront.ErrAdmissionParams
                 }
-                if e=raw.ExcludeDetachedDataSet(peers([]faketcp.DetachedPeer{peer}));e!=nil{
-                    _=product.Close()
-                    return fmt.Errorf("mixed Normal same-port kernel handoff: %w",e)
+                if e=updateOriginalServerDetached(raw,detached,lane.Association().Flow());e!=nil{
+                    stopErr:=product.Close()
+                    if errors.Is(e,errOriginalColdAddressGone)&&stopErr==nil{rejectLane(lane);continue}
+                    return errors.Join(fmt.Errorf("mixed Normal same-port kernel handoff: %w",e),stopErr)
                 }
                 rec:=&originalV4MultiRecord{
                     assoc:result.assoc,product:product,lease:lease,
@@ -1175,6 +1177,10 @@ func runGameMultiServer(
                 // may choose a different public IP as well as a new port.
                 // It must not turn a single replacement into a four-lane wait.
                 newFlow:=lane.Association().Flow()
+                if originalServerLocalFromFlow(newFlow)!=originalServerLocalFromFlow(previous.Association().Flow()){
+                    rejectLane(lane)
+                    continue // local renumbering uses a fresh protected group, not lane takeover
+                }
                 oldCL,oldSL,eOld:=previous.AuthenticatedRecordLimits()
                 newCL,newSL,eNew:=lane.AuthenticatedRecordLimits()
                 if eOld!=nil||eNew!=nil||newCL!=oldCL||newSL!=oldSL{
@@ -1187,12 +1193,13 @@ func runGameMultiServer(
                     continue
                 }
                 newPeer,e:=lane.DetachedPeer()
-                if e!=nil||!c.ownsServerEndpoint(newFlow){
+                if e!=nil||!originalServerFlowOwned(c,raw,newFlow){
                     rejectLane(lane)
                     continue
                 }
-                if e=raw.ExcludeDetachedDataSet(peers([]faketcp.DetachedPeer{newPeer}));e!=nil{
+                if e=updateOriginalServerDetached(raw,detached,newFlow);e!=nil{
                     rejectLane(lane)
+                    if errors.Is(e,errOriginalColdAddressGone){continue}
                     return fmt.Errorf("Game4 fresh one-lane TLS raw filter: %w",e)
                 }
                 if e=group.product.ReplaceServerGameLane(lane,laneID);e!=nil{
@@ -1215,7 +1222,7 @@ func runGameMultiServer(
                 group.members[idx]=lane
                 group.peers[idx]=newPeer
                 group.laneRotations[idx]++
-                if e=raw.ExcludeDetachedDataSet(peers(nil));e!=nil{return e}
+                if e=updateOriginalServerDetached(raw,detached);e!=nil{return e}
                 log.Printf("V4_PUBLIC_GAME_SINGLE_LANE_READY role=server lane=%d rotation=%d client_port=%d server_port=%d same_game_adapter=1 sibling_lane_restarts=0 original_TLS=1 Rust_M4=1",
                     laneID,group.laneRotations[idx],newFlow.ClientPort,newFlow.ServerPort)
                 continue
@@ -1235,6 +1242,16 @@ func runGameMultiServer(
                 continue
             }
             if len(complete)==0{continue}
+            local:=originalServerLocalFromFlow(complete[0].Association().Flow())
+            sameScope:=true
+            for _,l:=range complete{
+                f:=l.Association().Flow()
+                if originalServerLocalFromFlow(f)!=local||!originalServerFlowOwned(c,raw,f){sameScope=false;break}
+            }
+            if !sameScope{
+                for _,l:=range complete{rejectLane(l)}
+                continue
+            }
             gameCfg:=cfg
             if c.mixedModes {
                 // A Game cohort is one authenticated logical device, but
@@ -1330,19 +1347,25 @@ func runGameMultiServer(
                 log.Printf("V4_PUBLIC_GAME_FEC_APPLIED role=server lanes=%d mode=off profile=0 auth_original_tls=1 original_M4=1",
                     key.Lanes)
             }
-            newPeers:=make([]faketcp.DetachedPeer,0,n)
+            newPeers:=make([]faketcp.DetachedPeer,0,len(complete))
+            newFlows:=make([]faketcp.ServerFlow,0,len(complete))
             for _,member:=range complete{
                 peer,e:=member.DetachedPeer()
                 flow:=member.Association().Flow()
-                if e!=nil||!c.ownsServerEndpoint(flow){
+                if e!=nil||!originalServerFlowOwned(c,raw,flow){
                     _=product.Close()
                     return realityfront.ErrAdmissionUnsupported
                 }
                 newPeers=append(newPeers,peer)
+                newFlows=append(newFlows,flow)
             }
-            if e=raw.ExcludeDetachedDataSet(peers(newPeers));e!=nil{
-                _=product.Close()
-                return fmt.Errorf("Game multi-group shared-port DATA filter: %w",e)
+            if e=updateOriginalServerDetached(raw,detached,newFlows...);e!=nil{
+                stopErr:=product.Close()
+                if errors.Is(e,errOriginalColdAddressGone)&&stopErr==nil{
+                    for _,l:=range complete{rejectLane(l)}
+                    continue
+                }
+                return errors.Join(fmt.Errorf("Game multi-group shared-port DATA filter: %w",e),stopErr)
             }
             rec:=&originalGameCohortLive{
                 key:key,attempt:attempt,product:product,members:complete,peers:newPeers,
@@ -1437,6 +1460,55 @@ func runGameMultiServer(
                 rec.peer.Port,len(activeNormal))
         case <-ticker.C:
             now:=time.Now()
+            if gone:=originalServerRetiredAddresses(raw);len(gone)>0{
+                normalGone:=func(r *originalV4MultiRecord)bool{
+                    return gone[originalServerLocalFromFlow(r.assoc.Flow())]
+                }
+                gameGone:=func(r *originalGameCohortLive)bool{
+                    for _,l:=range r.members{
+                        if l!=nil&&gone[originalServerLocalFromFlow(l.Association().Flow())]{return true}
+                    }
+                    return false
+                }
+                for _,set:=range []map[realityfront.V4LinuxGameCohortID]*originalV4MultiRecord{activeNormal,normalPending}{
+                    for k,r:=range set{if normalGone(r){
+                        if e:=retireNormal(r,"outer-local-address-retired");e!=nil{return e}
+                        delete(set,k)
+                    }}
+                }
+                for _,set:=range []map[realityfront.V4LinuxGameCohortID]*originalGameCohortLive{active,gameProofPending}{
+                    for k,r:=range set{if gameGone(r){
+                        if e:=retire(r,"outer-local-address-retired");e!=nil{return e}
+                        delete(set,k)
+                    }}
+                }
+                for i:=0;i<len(normalRetiring);{
+                    if !normalGone(normalRetiring[i].rec){i++;continue}
+                    if e:=retireNormal(normalRetiring[i].rec,"outer-local-address-retired");e!=nil{return e}
+                    normalRetiring=append(normalRetiring[:i],normalRetiring[i+1:]...)
+                }
+                for i:=0;i<len(gameRetiring);{
+                    if !gameGone(gameRetiring[i].group){i++;continue}
+                    if e:=retire(gameRetiring[i].group,"outer-local-address-retired");e!=nil{return e}
+                    gameRetiring=append(gameRetiring[:i],gameRetiring[i+1:]...)
+                }
+                for k,r:=range pending{
+                    remove:=false
+                    for _,l:=range r.lanes{
+                        if l!=nil&&gone[originalServerLocalFromFlow(l.Association().Flow())]{remove=true;break}
+                    }
+                    if remove{delete(pending,k);for _,l:=range r.lanes{rejectLane(l)}}
+                }
+                for old:=range hotRetiring{
+                    if gone[originalServerLocalFromFlow(old.Flow())]{
+                        delete(hotRetiring,old);delete(detached,old);forget(old)
+                    }
+                }
+                mu.Lock()
+                for old:=range seen{if gone[originalServerLocalFromFlow(old.Flow())]{delete(seen,old);preDetachFaultSeen.Delete(old)}}
+                mu.Unlock()
+                releaseOriginalServerRetired(raw,table,gone)
+            }
             for i:=0;i<len(gameRetiring);{
                 old:=gameRetiring[i]
                 if now.Before(old.due){i++;continue}
@@ -1450,7 +1522,7 @@ func runGameMultiServer(
                 normalRetiring=append(normalRetiring[:i],normalRetiring[i+1:]...)
             }
             table.Sweep(now)
-            if e:=table.EmitRetransmitDue(now);e!=nil{return e}
+            if e:=table.EmitRetransmitDue(now);e!=nil&&!errors.Is(e,errOriginalColdAddressGone){return e}
             removedOld:=false
             for old,until:=range hotRetiring{
                 if now.Before(until){continue}
@@ -1460,9 +1532,7 @@ func runGameMultiServer(
                 removedOld=true
             }
             if removedOld{
-                if len(detached)>0{
-                    if e:=raw.ExcludeDetachedDataSet(peers(nil));e!=nil{return e}
-                }else if e:=raw.RestoreOriginalBootstrapPortFilter();e!=nil{return e}
+                if e:=updateOriginalServerDetached(raw,detached);e!=nil{return e}
             }
             for key,group:=range pending{
                 if now.Sub(group.created)<cohortTimeout{continue}

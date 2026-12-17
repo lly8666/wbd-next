@@ -25,7 +25,8 @@
     "FEC P2": "H2963 default depth2 for Fixed/Auto and Game Fixed; FEC OFF unchanged; existing WBD_FEC_MAX_PIPELINE lab override retained (Game 0/1 single flight).",
     "middle-nodelay": "H2989 selected branch default: NODELAY both Middle endpoints only; local Linux-parity Nagle unchanged. H2988 A/B and H2989 committed-source B/A scoped HTTP passed; no main/physical promotion.",
     "game-pn-window": "4096 for Game initial and rekey (shared Windows/Linux Rust); age150ms unchanged; H2992 20/20 actual crossover qualified, exact candidate source; committed default new source runtime not yet qualified.",
-    "outer_family": "H3005 scoped functional: native IPv4 and IPv6 use the same authenticated Rust owners and inner IPv4 endpoint; no additional outer stream."
+    "outer_family": "H3005 scoped functional: native IPv4 and IPv6 use the same authenticated Rust owners and inner IPv4 endpoint; no additional outer stream.",
+    "linux_server_tx_cpu": "H3014 candidate: actual authenticated per-lease owner TX affinity within allowed Linux cpuset; RX/shared TUN unchanged. Concurrency evidence pending."
   },
   "usage": {
     "cli": "Linux client auto-IP, server verified lease routing. Native Rust TCP is the only public business TCP path in all modes. No tcp-proxy-cc/port; --dual-rust-tcp=false retired.",
@@ -77,7 +78,8 @@
     "docs/devlog/M0/20261217-M0-H3007-IPV6-TYPICAL-APPLICATION-LOAD.md",
     "docs/devlog/M0/20261217-M0-H3009-IPV6-WINDOWS-PRESSURE-CLOCK.md",
     "docs/devlog/M0/20261217-M0-H3010-IPV6-CURRENT-WINDOWS-LOAD.md",
-    "docs/devlog/M0/20261217-M0-H3013-IPV6-USER-ACCEPTANCE.md"
+    "docs/devlog/M0/20261217-M0-H3013-IPV6-USER-ACCEPTANCE.md",
+    "docs/devlog/M0/20261217-M0-H3014-IPV6-DEFAULT-DUAL-OUTER.md"
   ],
   "verification": [
     {

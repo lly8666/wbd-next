@@ -32,7 +32,7 @@ const managedUnit="/etc/systemd/system/wbd-next.service"
 
 type managedUser struct{Username string `json:"username"`;Password string `json:"password"`}
 type managedServerConfig struct{
- Listen string `json:"listen"`
+ Listen string `json:"listen,omitempty"`
  ServerName string `json:"server-name"`
  RouteKeyFile string `json:"route-key-hex-file"`
  TLSCert string `json:"tls-cert,omitempty"`
@@ -49,7 +49,7 @@ type managedServerConfig struct{
  PublicAddress string `json:"public-address,omitempty"`
 }
 func defaultManagedConfig()managedServerConfig{
- return managedServerConfig{Listen:"0.0.0.0:443",ServerName:"www.cisco.com",RouteKeyFile:managedState+"/route-key.hex",TLSCert:managedState+"/server.crt",TLSKey:managedState+"/server.key"}
+ return managedServerConfig{ServerName:"www.cisco.com",RouteKeyFile:managedState+"/route-key.hex",TLSCert:managedState+"/server.crt",TLSKey:managedState+"/server.key"}
 }
 func loadManagedConfig(path string)(managedServerConfig,[]byte,error){
  c:=defaultManagedConfig();b,e:=os.ReadFile(path);if e!=nil{return c,nil,e}
@@ -95,16 +95,32 @@ func defaultUnderlay(host string)(string,error){
   if selected==""{return "",fmt.Errorf("本机未配置监听地址 %s",ip)}
   return selected,nil
  }
+ iface,err:=defaultUnderlayRoute(family)
+ if err==nil||host!=""{return iface,err}
+ // Default auto binds both families on ONE NIC. Keep the old IPv4
+ // default device when present; on a v6-only host choose its default.
+ iface,v6Err:=defaultUnderlayRoute("-6")
+ if v6Err==nil{return iface,nil}
+ return "",errors.Join(err,v6Err)
+}
+func defaultUnderlayRoute(family string)(string,error){
  b,e:=commandOutput("ip","-j",family,"route","show","default");if e!=nil{return "",e}
  var routes []struct{Dev string `json:"dev"`}
- if e=json.Unmarshal(b,&routes);e!=nil{return "",e};if len(routes)==0||routes[0].Dev==""{return "",fmt.Errorf("没有对应地址族的默认路由，请配置 raw-interface")}
+ if e=json.Unmarshal(b,&routes);e!=nil{return "",e}
+ if len(routes)==0||routes[0].Dev==""{return "",fmt.Errorf("没有 %s 默认路由，请配置 raw-interface",family)}
  return routes[0].Dev,nil
+}
+func managedListen(listen string)(host,port string,err error){
+ if listen==""{return "","443",nil} // missing setting uses auto, not an IPv4 wildcard
+ host,port,err=net.SplitHostPort(listen)
+ if host==""{host="0.0.0.0"} // retain old explicit :port interpretation
+ return
 }
 // Convert the JSON management surface into the EXISTING server parser.
 // Roster lives only in a private temporary file, never in process argv.
 func managedArgs(c managedServerConfig)([]string,func(),error){
  noop:=func(){}
- host,port,e:=net.SplitHostPort(c.Listen);if e!=nil{return nil,noop,e}
+ host,port,e:=managedListen(c.Listen);if e!=nil{return nil,noop,e}
  iface:=c.RawInterface;if iface==""{iface,e=defaultUnderlay(host);if e!=nil{return nil,noop,e}}
  users:=make(map[string]string,len(c.Users))
  for _,u:=range c.Users{if _,ok:=users[u.Username];ok{return nil,noop,fmt.Errorf("重复账号: %s",u.Username)};users[u.Username]=u.Password}
@@ -113,7 +129,8 @@ func managedArgs(c managedServerConfig)([]string,func(),error){
  clean:=func(){_ = os.RemoveAll(tmp)}
  path:=filepath.Join(tmp,"users.json")
  if e=os.WriteFile(path,roster,0600);e!=nil{clean();return nil,noop,e}
- args:=[]string{"--mode","shared","--raw-interface",iface,"--local-ip",host,"--local-port",port,"--server-name",c.ServerName,"--route-key-hex-file",c.RouteKeyFile,"--tls-cert",c.TLSCert,"--tls-key",c.TLSKey,"--users-file",path}
+ args:=[]string{"--mode","shared","--raw-interface",iface,"--local-port",port,"--server-name",c.ServerName,"--route-key-hex-file",c.RouteKeyFile,"--tls-cert",c.TLSCert,"--tls-key",c.TLSKey,"--users-file",path}
+ if host!=""{args=append(args,"--local-ip",host)}
  if c.TunName!=""{args=append(args,"--tun-name",c.TunName)}
  if c.TunIPv4!=""{args=append(args,"--tun-ipv4",c.TunIPv4)}
  if c.OuterMTU!=0{args=append(args,"--outer-mtu",strconv.Itoa(c.OuterMTU))}
@@ -167,27 +184,38 @@ func managedRSTTool(ip netip.Addr)string{
  if nativeOuterIPv6(ip){return "ip6tables"}
  return "iptables"
 }
-// The raw carrier must suppress the local kernel's RST for its owned
-// listener. This is ordinary host integration, not a change to wire format.
-func prepareManagedNetwork(c config)(func()error,error){
- rule:=[]string{"OUTPUT","-o",c.rawInterface,"-s",c.localIP.String(),"-p","tcp","--sport",strconv.Itoa(int(c.localPort)),"--tcp-flags","RST","RST","-m","comment","--comment","wbd-next-managed","-j","DROP"}
- original,e:=os.ReadFile("/proc/sys/net/ipv4/ip_forward");if e!=nil{return nil,e}
- // Only the outer TCP listener changes family. The owned TUN/NAT and
- // original forwarding policy continue to serve IPv4 business packets.
+// Only an exact local address+device+port suppresses this kernel's RST.
+// Auto owns the rule beside each selected raw socket, including CLI starts;
+// the explicit unmanaged CLI retains the preexisting firewall convention.
+func prepareManagedRST(c config,addr netip.Addr)(func()error,error){
+ if !usableOuterAddr(addr){return nil,fmt.Errorf("RST rule requires a concrete original listener address")}
+ tag:="wbd-next-managed"
+ if c.serverAuto{tag="wbd-next-auto-"+strconv.Itoa(os.Getpid())}
+ rule:=[]string{"OUTPUT","-o",c.rawInterface,"-s",addr.String(),"-p","tcp","--sport",strconv.Itoa(int(c.localPort)),"--tcp-flags","RST","RST","-m","comment","--comment",tag,"-j","DROP"}
  rst:=func(op string)error{
-  _,err:=commandOutput(managedRSTTool(c.localIP),append([]string{"-w","3",op},rule...)...)
+  _,err:=commandOutput(managedRSTTool(addr),append([]string{"-w","3",op},rule...)...)
   return err
  }
- if e=rst("-I");e!=nil{return nil,e}
- cleanup:=func()error{
-  err:=rst("-D")
-  if strings.TrimSpace(string(original))!="1" {
-   if current,x:=os.ReadFile("/proc/sys/net/ipv4/ip_forward");x==nil&&strings.TrimSpace(string(current))=="1"{err=errors.Join(err,os.WriteFile("/proc/sys/net/ipv4/ip_forward",original,0644))}
-  }
-  return err
- }
- if strings.TrimSpace(string(original))!="1"{if e=os.WriteFile("/proc/sys/net/ipv4/ip_forward",[]byte("1\n"),0644);e!=nil{return nil,errors.Join(e,cleanup())}}
- return cleanup,nil
+ if err:=rst("-I");err!=nil{return nil,err}
+ return func()error{return rst("-D")},nil
+}
+func prepareManagedIPv4Forwarding()(func()error,error){
+ // Forwarding/NAT continue to serve only inner IPv4, regardless of the
+ // number or family of outer raw endpoints.
+ original,e:=os.ReadFile("/proc/sys/net/ipv4/ip_forward");if e!=nil{return nil,e}
+ if strings.TrimSpace(string(original))=="1"{return func()error{return nil},nil}
+ if e=os.WriteFile("/proc/sys/net/ipv4/ip_forward",[]byte("1\n"),0644);e!=nil{return nil,e}
+ return func()error{
+  current,err:=os.ReadFile("/proc/sys/net/ipv4/ip_forward");if err!=nil{return err}
+  if strings.TrimSpace(string(current))!="1"{return nil}
+  return os.WriteFile("/proc/sys/net/ipv4/ip_forward",original,0644)
+ },nil
+}
+func prepareManagedNetwork(c config)(func()error,error){
+ if c.serverAuto{return prepareManagedIPv4Forwarding()}
+ drop,err:=prepareManagedRST(c,c.localIP);if err!=nil{return nil,err}
+ forwarding,err:=prepareManagedIPv4Forwarding();if err!=nil{return nil,errors.Join(err,drop())}
+ return func()error{return errors.Join(drop(),forwarding())},nil
 }
 const managedHelp=`WBD Next 服务端管理
   wbd-next                   中文菜单（终端）
@@ -214,7 +242,8 @@ func passwordPrompt(r *bufio.Reader)(string,error){
 }
 func editManagedConfig(r *bufio.Reader)error{
  c,_,e:=loadManagedConfig(managedConfigPath);if os.IsNotExist(e){c=defaultManagedConfig()}else if e!=nil{return e}
- if c.Listen,e=prompt(r,"监听（IPv4:端口 或 [IPv6]:端口）",c.Listen);e!=nil{return e}
+ if c.Listen,e=prompt(r,"监听（auto 自动双栈，或 IPv4:端口/[IPv6]:端口）",c.Listen);e!=nil{return e}
+ if c.Listen=="auto"{c.Listen=""}
  if c.ServerName,e=prompt(r,"借站域名",c.ServerName);e!=nil{return e}
  if c.PublicAddress,e=prompt(r,"客户端连接地址（公网IP或域名）",c.PublicAddress);e!=nil{return e}
  if c.RawInterface,e=prompt(r,"网卡（留空自动）",c.RawInterface);e!=nil{return e}
@@ -248,11 +277,17 @@ func showManagedStatus(asJSON bool)error{
  unit:=getUnitState();c,b,e:=loadManagedConfig(managedConfigPath)
  enabled,_:=exec.Command("systemctl","is-enabled","wbd-next.service").Output()
  v:=map[string]any{"service":unit,"installed":!os.IsNotExist(e),"autostart":strings.TrimSpace(string(enabled)),"source_sha":managedVersion(),"dormant_devices":nil}
+ listen:=c.Listen
+ if listen==""{listen="自动（端口 443）"}
  if e==nil{sum:=sha256.Sum256(b);v["listen"]=c.Listen;v["server_name"]=c.ServerName;v["disk_revision"]=hex.EncodeToString(sum[:])}
- if s,e:=readManagedSnapshot(managedSocket);e==nil{v["running_revision"]=s.ConfigRevision;v["online_devices"]=len(s.Clients);v["native_ready"]=true}else{v["native_ready"]=false}
+ if s,e:=readManagedSnapshot(managedSocket);e==nil{
+  v["running_revision"]=s.ConfigRevision;v["online_devices"]=len(s.Clients);v["native_ready"]=s.State=="ready"
+  v["listen_endpoints"]=s.ListenEndpoints
+  if len(s.ListenEndpoints)>0{listen=strings.Join(s.ListenEndpoints,", ")}else if s.State=="waiting"{listen="等待可用地址"}
+ }else{v["native_ready"]=false}
  if asJSON{return json.NewEncoder(os.Stdout).Encode(v)}
  label:=map[string]string{"active":"运行中","inactive":"已停止","failed":"启动失败","activating":"启动中"}[unit];if label==""{label="未安装"}
- fmt.Printf("WBD Next 服务端：%s；监听 %s；借站域名 %s；自启 %s\n",label,c.Listen,c.ServerName,strings.TrimSpace(string(enabled)))
+ fmt.Printf("WBD Next 服务端：%s；监听 %s；借站域名 %s；自启 %s\n",label,listen,c.ServerName,strings.TrimSpace(string(enabled)))
  fmt.Printf("版本/SOURCE：%s\n",v["source_sha"])
  if n,ok:=v["online_devices"];ok{fmt.Printf("在线设备：%v；休眠设备：未知（当前owner未提供休眠租约快照）\n",n)}
  if v["disk_revision"]!=nil&&v["running_revision"]!=nil&&v["disk_revision"]!=v["running_revision"]{fmt.Println("磁盘配置已变化，需重启服务。")}
@@ -296,7 +331,7 @@ func exportManagedClient(args []string)error{
  if c.PublicAddress==""{return fmt.Errorf("请配置 public-address")}
  var u managedUser;for _,v:=range c.Users{if v.Username==args[0]{u=v;break}}
  if u.Username==""{return fmt.Errorf("账号不存在")}
- _,port,e:=net.SplitHostPort(c.Listen);if e!=nil{return e}
+ _,port,e:=managedListen(c.Listen);if e!=nil{return e}
  key,e:=readPrivateArgFile(c.RouteKeyFile);if e!=nil{return e}
  pem,e:=os.ReadFile(c.TLSCert);if e!=nil{return e}
  data:=map[string]any{"address":c.PublicAddress,"port":port,"server-name":c.ServerName,"route-key-hex":key,"username":u.Username,"password":u.Password,"tls-verify-server":true,"tls-ca-pem-content":string(pem)}
