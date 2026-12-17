@@ -1,0 +1,306 @@
+{
+  "schema_version": 1,
+  "role_id": "M0",
+  "task_id": "M0-DUAL-RUST-TCP",
+  "kind": "functional",
+  "result": "PASS",
+  "artifact_verified": true,
+  "source_sha": "b3c3b3eee003a7d19da0d28352d2bc088e6a0284",
+  "scope": "H3005: 24/24 original application scenarios on one native product (23 first run + one fixture-corrected Auto). Three platforms, seven IPv6 modes, IPv4 Normal regression per platform; real OS TUN MTU, TLS first flights, bidirectional TCP hashes/EOF, UDP and Stop. Separate WinForms validation.",
+  "qualification": "SCOPED_FUNCTIONAL_CI_PASS",
+  "coverage": {
+    "native_linux_x86_64": 8,
+    "native_linux_arm64": 8,
+    "windows_x64_wsl2_x86_64": 8,
+    "ipv6_outer": 21,
+    "ipv4_outer": 3,
+    "application_inner": "IPv4",
+    "tcp_tx_rx_bytes_per_case": [
+      65573,
+      131101
+    ],
+    "udp_pairs_per_case": 4,
+    "first_flight_count": 48,
+    "aaaa_only": "All three Auto runs: physical A with no record followed by AAAA fd42:b0d:82::2"
+  },
+  "receipts": [
+    {
+      "path": "docs/evidence/M0/20261217-H3003-IPV6-FUNCTIONAL.json",
+      "sha256": "e4ec07985efe54999bebae769df181ca23fa75247ff4d5a6cb3c8770e821cbde",
+      "run_id": 49956554776,
+      "run_attempt": 1,
+      "harness_sha": "b3c3b3eee003a7d19da0d28352d2bc088e6a0284",
+      "result": "FAIL",
+      "selected": "23 completed business cases; one Windows Auto DNS timeout preserved"
+    },
+    {
+      "path": "docs/evidence/M0/20261217-H3004-IPV6-AUTO.json",
+      "sha256": "b072467415ebf04edd65f24ee8c70b56343344d430a457504e89e504c8f808f2",
+      "run_id": 49957943015,
+      "run_attempt": 1,
+      "harness_sha": "58207b57b6589c29ad5910c50546a6d4eb7fa8a5",
+      "result": "PASS",
+      "selected": "one Windows Auto case only"
+    },
+    {
+      "path": "docs/evidence/M0/20261217-H3004-IPV6-WINFORMS.json",
+      "sha256": "480c7e171fb23b2309655a0f9576ec47952cf860ac126643bdd6b14f5f92e71e",
+      "run_id": 49957948247,
+      "run_attempt": 1,
+      "harness_sha": "58207b57b6589c29ad5910c50546a6d4eb7fa8a5",
+      "result": "PASS",
+      "selected": "original WinForms profile and current Go/Rust check-config only"
+    }
+  ],
+  "binary_sha256": {
+    "aarch64": {
+      "wbd-v4-client": "3a9b73cae5e040deac50966b8822a384cca26b88c58d508ef11654c2e2ae40a8",
+      "wbd-v4-server": "034bba03ae1af7bd4690480daebbf4a8e8c8ff71cc0f3ff895350338a289ba1a",
+      "libwbd_engine.so": "ca3b51c57601383e5fd69f9317cb2d2e1beab17c79055033f494b159739164cd"
+    },
+    "x86_64": {
+      "wbd-v4-client": "8de50ebc15b55ec14950480d225e687e7dcc32627f6c7907eeaf8758ec35e199",
+      "wbd-v4-server": "c33987aacb6abce9900b5445a889bf094e7005598fec0b41bc1173ff3b4a284f",
+      "libwbd_engine.so": "d3df0a385848bda1ba8bc6e74bd5ed83fb6109d5dbf29591b2abc50214b6854b"
+    },
+    "windows": {
+      "wbd_engine.dll": "b4e48514884b80bc32fc3555449cf086f9595e3a919e225e8c6ac41268f02261",
+      "wbd-client-embedded.exe": "a67caa3a1b6e8e8e1eb189193a5ff58f2ea634fad156882ee71df3fab3a03093"
+    }
+  },
+  "limitations": [
+    "Not a single all-green matrix. The H3003 Auto failure is not erased.",
+    "No native inner IPv6 service. Existing inner IPv4 and IPv6 skip retained.",
+    "No throughput, physical NIC, online path-switch or GUI live Connect claim. No merge, release or physical installation."
+  ],
+  "performance": "NOT_RUN",
+  "physical": "NOT_RUN",
+  "main": "NOT_MERGED",
+  "matrix_columns": [
+    "scenario",
+    "run_id",
+    "artifact_id",
+    "outer_ip_bytes",
+    "syn_and_synack_mss",
+    "os_inner_bytes",
+    "tls_lanes"
+  ],
+  "matrix": [
+    [
+      "outer-linux-aarch64-v4-normal",
+      49956554776,
+      17071548743,
+      1460,
+      1420,
+      1389,
+      1
+    ],
+    [
+      "outer-linux-aarch64-v6-auto",
+      49956554776,
+      17071698273,
+      1460,
+      1400,
+      1355,
+      1
+    ],
+    [
+      "outer-linux-aarch64-v6-fixed",
+      49956554776,
+      17072129020,
+      1280,
+      1220,
+      1175,
+      1
+    ],
+    [
+      "outer-linux-aarch64-v6-game2",
+      49956554776,
+      17071663363,
+      1460,
+      1400,
+      1353,
+      2
+    ],
+    [
+      "outer-linux-aarch64-v6-game2-fec",
+      49956554776,
+      17072631077,
+      1460,
+      1400,
+      1338,
+      2
+    ],
+    [
+      "outer-linux-aarch64-v6-game4",
+      49956554776,
+      17072790855,
+      1460,
+      1400,
+      1353,
+      4
+    ],
+    [
+      "outer-linux-aarch64-v6-game4-fec",
+      49956554776,
+      17071533673,
+      1460,
+      1400,
+      1338,
+      4
+    ],
+    [
+      "outer-linux-aarch64-v6-normal",
+      49956554776,
+      17071543822,
+      1460,
+      1400,
+      1369,
+      1
+    ],
+    [
+      "outer-linux-x86_64-v4-normal",
+      49956554776,
+      17070764163,
+      1460,
+      1420,
+      1389,
+      1
+    ],
+    [
+      "outer-linux-x86_64-v6-auto",
+      49956554776,
+      17072626153,
+      1460,
+      1400,
+      1355,
+      1
+    ],
+    [
+      "outer-linux-x86_64-v6-fixed",
+      49956554776,
+      17072024400,
+      1280,
+      1220,
+      1175,
+      1
+    ],
+    [
+      "outer-linux-x86_64-v6-game2",
+      49956554776,
+      17071976871,
+      1460,
+      1400,
+      1353,
+      2
+    ],
+    [
+      "outer-linux-x86_64-v6-game2-fec",
+      49956554776,
+      17072009242,
+      1460,
+      1400,
+      1338,
+      2
+    ],
+    [
+      "outer-linux-x86_64-v6-game4",
+      49956554776,
+      17071713267,
+      1460,
+      1400,
+      1353,
+      4
+    ],
+    [
+      "outer-linux-x86_64-v6-game4-fec",
+      49956554776,
+      17070939056,
+      1460,
+      1400,
+      1338,
+      4
+    ],
+    [
+      "outer-linux-x86_64-v6-normal",
+      49956554776,
+      17071939355,
+      1460,
+      1400,
+      1369,
+      1
+    ],
+    [
+      "outer-windows-v4-normal",
+      49956554776,
+      17072951781,
+      1460,
+      1420,
+      1389,
+      1
+    ],
+    [
+      "outer-windows-v6-auto",
+      49957943015,
+      17071514863,
+      1460,
+      1400,
+      1355,
+      1
+    ],
+    [
+      "outer-windows-v6-fixed",
+      49956554776,
+      17071544110,
+      1460,
+      1400,
+      1355,
+      1
+    ],
+    [
+      "outer-windows-v6-game2",
+      49956554776,
+      17072970738,
+      1460,
+      1400,
+      1353,
+      2
+    ],
+    [
+      "outer-windows-v6-game2-fec",
+      49956554776,
+      17071967197,
+      1460,
+      1400,
+      1338,
+      2
+    ],
+    [
+      "outer-windows-v6-game4",
+      49956554776,
+      17071203898,
+      1460,
+      1400,
+      1353,
+      4
+    ],
+    [
+      "outer-windows-v6-game4-fec",
+      49956554776,
+      17071368630,
+      1460,
+      1400,
+      1338,
+      4
+    ],
+    [
+      "outer-windows-v6-normal",
+      49956554776,
+      17072457789,
+      1460,
+      1400,
+      1369,
+      1
+    ]
+  ]
+}

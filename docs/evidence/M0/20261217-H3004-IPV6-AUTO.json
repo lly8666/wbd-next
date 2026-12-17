@@ -1,0 +1,138 @@
+{
+  "schema_version": 1,
+  "role_id": "M0",
+  "task_id": "M0-DUAL-RUST-TCP",
+  "reservation_revision": 4,
+  "assignment_epoch": 1,
+  "request_id": "outer-windows-auto-base-58207b57b6589c29ad5910c50546a6d4eb7fa8a5",
+  "kind": "functional",
+  "source_sha": "b3c3b3eee003a7d19da0d28352d2bc088e6a0284",
+  "harness_sha": "58207b57b6589c29ad5910c50546a6d4eb7fa8a5",
+  "config": {
+    "stage": "windows-auto",
+    "binary_run": "49956554776",
+    "cases": [
+      {
+        "mode": "auto",
+        "family": 6
+      }
+    ],
+    "seed": 0
+  },
+  "config_sha256": "50f1012eadd0f39481ea7935ac788a292e163f6dfe8c491262ac28a9b1f730df",
+  "seed": 0,
+  "scenario": "native-outer-windows-auto-base",
+  "workflow": ".github/workflows/m0-plan029-linux-dual-isa-native.yml",
+  "dispatch_ref": "experiment/m0-dual-rust-tcp",
+  "run_id": 49957943015,
+  "run_attempt": 1,
+  "created_at": "2026-12-17T02:17:02Z",
+  "conclusion": "success",
+  "result": "PASS",
+  "artifact_verified": true,
+  "jobs": [
+    {
+      "id": 153985749839,
+      "name": "native-outer / freeze",
+      "labels": [
+        "ubuntu-24.04"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 153985796034,
+      "name": "native-outer / Windows WSL2 / IPv6 / auto",
+      "labels": [
+        "windows-2025"
+      ],
+      "result": "success",
+      "failures": []
+    }
+  ],
+  "artifacts": [
+    {
+      "id": 17071514863,
+      "name": "outer-windows-v6-auto",
+      "size_in_bytes": 30320,
+      "digest": "sha256:ed271027496383acf1febccf5123dd9d7e7646b4b6a9df28ea2bc80644a77887",
+      "expires_at": "2026-12-31T02:18:52Z",
+      "digest_verified": true
+    }
+  ],
+  "binary_sha256": {
+    "aarch64": {
+      "wbd-v4-client": "3a9b73cae5e040deac50966b8822a384cca26b88c58d508ef11654c2e2ae40a8",
+      "wbd-v4-server": "034bba03ae1af7bd4690480daebbf4a8e8c8ff71cc0f3ff895350338a289ba1a",
+      "libwbd_engine.so": "ca3b51c57601383e5fd69f9317cb2d2e1beab17c79055033f494b159739164cd"
+    },
+    "x86_64": {
+      "wbd-v4-client": "8de50ebc15b55ec14950480d225e687e7dcc32627f6c7907eeaf8758ec35e199",
+      "wbd-v4-server": "c33987aacb6abce9900b5445a889bf094e7005598fec0b41bc1173ff3b4a284f",
+      "libwbd_engine.so": "d3df0a385848bda1ba8bc6e74bd5ed83fb6109d5dbf29591b2abc50214b6854b"
+    },
+    "windows": {
+      "wbd_engine.dll": "b4e48514884b80bc32fc3555449cf086f9595e3a919e225e8c6ac41268f02261",
+      "wbd-client-embedded.exe": "a67caa3a1b6e8e8e1eb189193a5ff58f2ea634fad156882ee71df3fab3a03093"
+    }
+  },
+  "reviewed": {
+    "outer-windows-v6-auto": {
+      "mss": 1400,
+      "outer": 1460,
+      "wire_peaks": [
+        1460,
+        1460
+      ],
+      "inner": 1355,
+      "tls_lanes": 1,
+      "app_sha256": "7dce3441de18b43200aaa2f519a140064520596cd3d9120bae806c0710aaba86",
+      "tcp_bytes": [
+        65573,
+        131101
+      ],
+      "tcp_sha256": [
+        "a5b9aedabc786c9c91be3d11aa82e56c6dbc33a24803656e95738e430c68fe3f",
+        "26645e9ae168a51edf754e44dce57f5dbb0346f23b99525eae5c10933c004758"
+      ],
+      "udp_pairs": 4,
+      "udp_bytes": [
+        2873,
+        2873
+      ],
+      "tcp_first_ms": [
+        0.172,
+        0.0
+      ],
+      "udp_first_ms": [
+        84.084,
+        0.0
+      ],
+      "stop": "PASS_BOTH_OWNED",
+      "route": {
+        "InterfaceIndex": 22,
+        "DestinationPrefix": "fd42:b0d:82::2/128",
+        "NextHop": "fd42:b0d:81::2"
+      },
+      "dns": {
+        "qtypes": [
+          1,
+          28
+        ],
+        "address": "fd42:b0d:82::2"
+      }
+    }
+  },
+  "scope": "H3004 Windows Auto, exact H3003 binaries: physical DNS A empty then AAAA, routed IPv6 Normal Auto, genuine two-way TCP/UDP, OS 1355, wire and Stop.",
+  "business": "PASS",
+  "physical": "NOT_RUN",
+  "performance": "NOT_RUN",
+  "supersedes_request": "outer-smoke-full-b3c3b3eee003a7d19da0d28352d2bc088e6a0284",
+  "supersedes_scope": "Only the failed Windows IPv6 Auto arm. No other jobs repeated.",
+  "review_note": "Checked artifact 17071514863 ZIP digest and CRC, exact Go/DLL/Linux hashes, real DNS questions, application hashes and EOF, both owner generations and route cleanup. Windows physical NDP unchanged; only the WSL DNS identity supplied from the test NIC.",
+  "capture": {
+    "written": 772,
+    "filtered": 772,
+    "kernel_drops": 0
+  }
+}

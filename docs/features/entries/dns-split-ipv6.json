@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "dns-split-ipv6",
   "name": "中国IP＋域名分流、单DNS和IPv6接线",
-  "summary": "H3002：服务器外层地址可选原生 IPv6；隧道内业务保持 IPv4，原分流及 IPv6 skip 不变。",
+  "summary": "H3005：服务器外层地址可选原生 IPv6；隧道内业务保持 IPv4，原分流及 IPv6 skip 不变。",
   "owner": "M0 takeover/历史M4",
   "stage": "experimental",
   "development_branch": "main",
@@ -52,7 +52,8 @@
     "docs/evidence/M0/20261206-H2770-COLD-ABI-BUILD-RESULT.json",
     "docs/devlog/M0/20261206-M0-H2772-COLD-ABI-GAME-CALLERS.md",
     "docs/evidence/M0/20261216-H2960-DELIVERY-RESULT.json",
-    "docs/devlog/M0/20261217-M0-H3002-IPV6-NATIVE-INTEGRATION.md"
+    "docs/devlog/M0/20261217-M0-H3002-IPV6-NATIVE-INTEGRATION.md",
+    "docs/devlog/M0/20261217-M0-H3005-IPV6-ACCEPTANCE.md"
   ],
   "verification": [
     {
@@ -89,12 +90,19 @@
       "status": "FAIL",
       "source_sha": "b3c3b3eee003a7d19da0d28352d2bc088e6a0284",
       "evidence": "docs/evidence/M0/20261217-H3003-IPV6-FUNCTIONAL.json"
+    },
+    {
+      "platform": "Linux x86_64/arm64 and Windows x64",
+      "scope": "H3005: 24/24 original application scenarios on one native product (23 first run + one fixture-corrected Auto). Three platforms, seven IPv6 modes, IPv4 Normal regression per platform; real OS TUN MTU, TLS first flights, bidirectional TCP hashes/EOF, UDP and Stop. Separate WinForms validation.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "b3c3b3eee003a7d19da0d28352d2bc088e6a0284",
+      "evidence": "docs/evidence/M0/20261217-H3005-IPV6-SCOPED-ACCEPTANCE.json"
     }
   ],
   "limitations": [
     "旧记录、精确源及限制完整归档：docs/devlog/M0/20261216-H2961-FEATURE-CARDS-ARCHIVE-B.json。",
     "H2960 GUI实际编译及配置自检不等于所有选项真实网络/物理验证。",
-    "H3002 IPv6 experimental integration, native Linux/Windows business and Stop verification pending. Not a physical-NIC or release claim."
+    "H3005 仅受控功能 23+1；外层原生 IPv6、内层 IPv4。非物理网卡、在线切换或性能证明。"
   ],
   "promotion": null,
   "legacy_branch_reason": "历史分支登记"

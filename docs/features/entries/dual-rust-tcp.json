@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "dual-rust-tcp",
   "name": "Dual native Rust TCP",
-  "summary": "H2953 selected unified aggressive Middle TCP recovery, H2949 common fairness, Windows sustained-pressure gate. H2958 scoped clean pairs passed, Linux and Windows native qualification as recorded; no main/physical promotion.",
+  "summary": "H2953 selected unified aggressive Middle TCP recovery, H2949 common fairness, Windows sustained-pressure gate. H2958 scoped clean pairs passed, Linux and Windows native qualification as recorded; no main/physical promotion. H3005 native IPv6 outer accepted in scoped functional CI, 23+1.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-dual-rust-tcp",
@@ -25,7 +25,7 @@
     "FEC P2": "H2963 default depth2 for Fixed/Auto and Game Fixed; FEC OFF unchanged; existing WBD_FEC_MAX_PIPELINE lab override retained (Game 0/1 single flight).",
     "middle-nodelay": "H2989 selected branch default: NODELAY both Middle endpoints only; local Linux-parity Nagle unchanged. H2988 A/B and H2989 committed-source B/A scoped HTTP passed; no main/physical promotion.",
     "game-pn-window": "4096 for Game initial and rekey (shared Windows/Linux Rust); age150ms unchanged; H2992 20/20 actual crossover qualified, exact candidate source; committed default new source runtime not yet qualified.",
-    "outer_family": "H3002 experimental: native IPv4 and IPv6 use the same authenticated Rust owners and inner IPv4 endpoint; no additional outer stream."
+    "outer_family": "H3005 scoped functional: native IPv4 and IPv6 use the same authenticated Rust owners and inner IPv4 endpoint; no additional outer stream."
   },
   "usage": {
     "cli": "Linux client auto-IP, server verified lease routing. Native Rust TCP is the only public business TCP path in all modes. No tcp-proxy-cc/port; --dual-rust-tcp=false retired.",
@@ -72,7 +72,8 @@
     "docs/devlog/M0/20261217-M0-H2991-HTTP-NODELAY-ACCEPTANCE.md",
     "docs/evidence/M0/20261217-H2992-GAME-PN-CROSSOVER-FINAL-RESULT.json",
     "docs/devlog/M0/20261217-M0-H2995-GAME-PN4096-DEFAULT.md",
-    "docs/devlog/M0/20261217-M0-H3002-IPV6-NATIVE-INTEGRATION.md"
+    "docs/devlog/M0/20261217-M0-H3002-IPV6-NATIVE-INTEGRATION.md",
+    "docs/devlog/M0/20261217-M0-H3005-IPV6-ACCEPTANCE.md"
   ],
   "verification": [
     {
@@ -137,6 +138,13 @@
       "status": "FAIL",
       "source_sha": "b3c3b3eee003a7d19da0d28352d2bc088e6a0284",
       "evidence": "docs/evidence/M0/20261217-H3003-IPV6-FUNCTIONAL.json"
+    },
+    {
+      "platform": "Linux x86_64/arm64 and Windows x64",
+      "scope": "H3005: 24/24 original application scenarios on one native product (23 first run + one fixture-corrected Auto). Three platforms, seven IPv6 modes, IPv4 Normal regression per platform; real OS TUN MTU, TLS first flights, bidirectional TCP hashes/EOF, UDP and Stop. Separate WinForms validation.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "b3c3b3eee003a7d19da0d28352d2bc088e6a0284",
+      "evidence": "docs/evidence/M0/20261217-H3005-IPV6-SCOPED-ACCEPTANCE.json"
     }
   ],
   "limitations": [
@@ -146,7 +154,7 @@
     "完整旧卡与历史验证见 docs/devlog/M0/20261216-H2960-CORE-FEATURE-CARDS-ARCHIVE.json；当前完整 GUI 资格须单独验收。",
     "H2963 new defaults and Game two-flight candidate NOT_RUN at commit; actual native modes, P2 copied rows and Linux XDP_OPTIONS require new-source evidence. Physical zero-copy unverified. docs/devlog/M0/20261216-M0-H2963-P2-ZEROCOPY-DEFAULT.md",
     "H2989 exact committed source native builds and reverse HTTP A/B NOT_RUN at freeze; no physical Speedtest or sustained weak-network/CPU qualification.",
-    "H3002 IPv6 experimental integration, native Linux/Windows business and Stop verification pending. Not a physical-NIC or release claim."
+    "H3005 仅受控功能 23+1；外层原生 IPv6、内层 IPv4。非物理网卡、在线切换或性能证明。"
   ],
   "promotion": null
 }

@@ -55,7 +55,8 @@
     "docs/devlog/M0/20261216-M0-H2960-PACKAGE-GUI-AUDIT.md",
     "docs/evidence/M0/20261216-H2960-DELIVERY-RESULT.json",
     "docs/devlog/M0/20261216-M0-H2961-DELIVERY-CARD-AUDIT.md",
-    "docs/devlog/M0/20261217-M0-H3004-IPV6-AUTO-AND-GUI.md"
+    "docs/devlog/M0/20261217-M0-H3004-IPV6-AUTO-AND-GUI.md",
+    "docs/devlog/M0/20261217-M0-H3005-IPV6-ACCEPTANCE.md"
   ],
   "verification": [
     {
@@ -92,6 +93,13 @@
       "status": "FUNCTIONAL_PASS",
       "source_sha": "a4188e070ec0d61dc3a6fc178c73bd868d390b6a",
       "evidence": "docs/evidence/M0/20261216-H2960-DELIVERY-RESULT.json"
+    },
+    {
+      "platform": "Windows x64 original WinForms",
+      "scope": "Current original WinForms save / reopen and real native Go + Rust check-config. IPv6 1460 -> 1369 and 1280 -> 1189; 1279 rejected. IPv4 1460 -> 1389. Hostname correctly pending selection. No driver or live GUI network claim.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "b3c3b3eee003a7d19da0d28352d2bc088e6a0284",
+      "evidence": "docs/evidence/M0/20261217-H3004-IPV6-WINFORMS.json"
     }
   ],
   "limitations": [
@@ -99,7 +107,7 @@
     "b3c74eb 安装发行版真实测试9/9通过，实体NIC Native、已有系统驱动升级/卸载、历史 NPF 源码裁剪及治理验收不在本次通过范围。",
     "H2618 restores optional built-in/manual CN-domain direct DNS only, implies real-IP China split, FakeIP never activated; actual Windows DNS/lifecycle/GUI verification pending.",
     "完整旧卡与历史验证见 docs/devlog/M0/20261216-H2960-CORE-FEATURE-CARDS-ARCHIVE.json；当前完整 GUI 资格须单独验收。",
-    "H3004 IPv6 profile and current Go/Rust check-config validation pending; driver/network tests are distinct."
+    "H3005 仅核对 IPv6 保存、重开与原产品校验配置。实际网络由同版本 CLI 另测，不是 GUI 实连或打包验收。"
   ],
   "promotion": null,
   "legacy_branch_reason": "对2026-10-27之前已存在/集成的历史能力首次登记，保留研发/集成分支来源；此历史例外不是新增代码实验的授权。"

@@ -1,0 +1,97 @@
+{
+  "schema_version": 1,
+  "role_id": "M0",
+  "task_id": "M0-DUAL-RUST-TCP",
+  "reservation_revision": 4,
+  "assignment_epoch": 1,
+  "request_id": "outer-gui-58207b57b6589c29ad5910c50546a6d4eb7fa8a5",
+  "kind": "functional",
+  "source_sha": "b3c3b3eee003a7d19da0d28352d2bc088e6a0284",
+  "harness_sha": "58207b57b6589c29ad5910c50546a6d4eb7fa8a5",
+  "config": {
+    "native_run": "49956554776",
+    "native_source": "b3c3b3eee003a7d19da0d28352d2bc088e6a0284",
+    "mode": "winforms-check-config"
+  },
+  "config_sha256": "361c84f9039afb93abc3d615d5dbeafed22a2e698ca645d1285b160b8f60d5cb",
+  "seed": 0,
+  "scenario": "native-outer-gui-base",
+  "workflow": ".github/workflows/m0-plan029-h1663-gui-domain-mtu-vm.yml",
+  "dispatch_ref": "experiment/m0-dual-rust-tcp",
+  "run_id": 49957948247,
+  "run_attempt": 1,
+  "created_at": "2026-12-17T02:17:05Z",
+  "conclusion": "success",
+  "result": "PASS",
+  "artifact_verified": true,
+  "jobs": [
+    {
+      "id": 153985765711,
+      "name": "native-outer-gui",
+      "labels": [
+        "windows-2025"
+      ],
+      "result": "success",
+      "failures": []
+    }
+  ],
+  "artifacts": [
+    {
+      "id": 17072452434,
+      "name": "outer-gui",
+      "size_in_bytes": 797,
+      "digest": "sha256:92d6ffa04565f38385986897795494a0ac43d66a779e1e00405798d2e4af0ba9",
+      "expires_at": "2026-12-31T02:18:20Z",
+      "digest_verified": true
+    }
+  ],
+  "reviewed": {
+    "result": "PASS",
+    "source_sha": "b3c3b3eee003a7d19da0d28352d2bc088e6a0284",
+    "harness_sha": "58207b57b6589c29ad5910c50546a6d4eb7fa8a5",
+    "original_go": "a7a82db31fe736ffedee330795a3234d358f1984",
+    "go_sha256": "a67caa3a1b6e8e8e1eb189193a5ff58f2ea634fad156882ee71df3fab3a03093",
+    "rust_sha256": "b4e48514884b80bc32fc3555449cf086f9595e3a919e225e8c6ac41268f02261",
+    "winforms_sha256": "ca6a26809289701b707f3a98a2690843ab06f4865391694dd0c64feaec494d4c",
+    "scope": "REAL_CURRENT_WINFORMS_PROFILE_AND_NATIVE_GO_RUST_CHECK_CONFIG_ONLY",
+    "driver_install": "NOT_RUN",
+    "network": "NOT_RUN",
+    "os_applied": "NOT_RUN",
+    "cases": {
+      "ipv6_default": {
+        "address": "2001:db8:81::7",
+        "outer_family": "IPv6",
+        "outer_mtu": 1460,
+        "record_cap": 1400,
+        "auto_inner_ipv4_mtu": 1369
+      },
+      "ipv6_min": {
+        "address": "2001:db8:81::7",
+        "outer_family": "IPv6",
+        "outer_mtu": 1280,
+        "record_cap": 1220,
+        "auto_inner_ipv4_mtu": 1189
+      },
+      "ipv4_default": {
+        "address": "198.51.100.7",
+        "outer_family": "IPv4",
+        "outer_mtu": 1460,
+        "record_cap": 1420,
+        "auto_inner_ipv4_mtu": 1389
+      },
+      "host_pending": {
+        "address": "outer.example.invalid",
+        "outer_family": "A-preferred/AAAA-pending",
+        "outer_mtu": 1460,
+        "record_cap": 1420,
+        "auto_inner_ipv4_mtu": 1389
+      }
+    },
+    "ipv6_below_1280_rejected": true,
+    "ipv6_profile_reopened": true
+  },
+  "scope": "Current original WinForms save / reopen and real native Go + Rust check-config. IPv6 1460 -> 1369 and 1280 -> 1189; 1279 rejected. IPv4 1460 -> 1389. Hostname correctly pending selection. No driver or live GUI network claim.",
+  "business": "NOT_RUN",
+  "physical": "NOT_RUN",
+  "performance": "NOT_RUN"
+}
