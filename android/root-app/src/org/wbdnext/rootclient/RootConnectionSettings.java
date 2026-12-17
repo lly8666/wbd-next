@@ -15,6 +15,19 @@ import java.util.TreeSet;
  * only after its package AND current installed UID still match.
  */
 final class RootConnectionSettings {
+    private final Properties m0Options = new Properties();
+    RootConnectionSettings withM0Options(Properties options) {
+        RootM0ConnectionOptions.writeAdvanced(m0Options,
+            options.getProperty(RootM0ConnectionOptions.BOOTSTRAP_DNS),
+            options.getProperty(RootM0ConnectionOptions.PRIORITY, RootM0ConnectionOptions.DEFAULT_PRIORITY),
+            options.getProperty(RootM0ConnectionOptions.SCHEDULER, RootM0ConnectionOptions.DEFAULT_SCHEDULER));
+        return this;
+    }
+    Properties m0Options() {
+        Properties copy = new Properties();
+        copy.putAll(m0Options);
+        return copy;
+    }
     final String peer,sni,account,cipher,padding,mode,directCIDRs,physicalDNSUpstream,ipv6Gateway,ipv6DirectCIDRs,tunnelDNSUpstream,game4CopySchedule;
     final boolean cnIPDirect,outerRepair;
     final int port,outerMTU,tunQueue,profile,nativeHealthSeconds,recoveryMode,rotationMinutes;
@@ -258,6 +271,7 @@ final class RootConnectionSettings {
         if(!ServerAddress.valid(peer)||sni==null||sni.isEmpty()||sni.length()>253||
            account==null||account.isEmpty()||account.length()>128||
            port<1||port>65535||outerMTU<576||outerMTU>1500||
+           (ServerAddress.isIPv6Literal(peer)&&outerMTU<1280)||
            (tunQueue!=500&&tunQueue!=2048)||profile<0||profile>6||
             (nativeHealthSeconds!=15&&nativeHealthSeconds!=30)||
            recoveryMode<0||recoveryMode>2||
@@ -345,6 +359,7 @@ final class RootConnectionSettings {
             p.setProperty("selected_"+i+"_uid",Integer.toString(x.getValue()));
             i++;
         }
+        p.putAll(m0Options);
         p.store(out,"WBD Root connection UI only; no secrets");
     }
     private static boolean flag(Properties p,String key){
@@ -375,7 +390,7 @@ final class RootConnectionSettings {
                 if(bypass.put(pkg,uid)!=null)return null;
             }
             return new RootConnectionSettings(
-                p.getProperty("peer",""),p.getProperty("sni",""),
+                ServerAddress.canonical(p.getProperty("peer","")),p.getProperty("sni",""),
                 p.getProperty("account",""),
                 Integer.parseInt(p.getProperty("port","-1")),
                 Integer.parseInt(p.getProperty("outer_mtu","-1")),
@@ -396,7 +411,7 @@ final class RootConnectionSettings {
                 p.containsKey("app_tcp_dns")&&flag(p,"app_tcp_dns"),
                 p.containsKey("tether_sharing")&&flag(p,"tether_sharing"),
                 p.containsKey("system_dns")&&flag(p,"system_dns"),
-                p.containsKey("system_dns6")&&flag(p,"system_dns6"),p.getProperty("ipv6_gateway",""),p.getProperty("ipv6_direct_cidrs",""),p.getProperty("tunnel_dns_upstream",RootPhysicalDNSUpstream.TUNNEL_DEFAULT),p.getProperty("game4_copy_schedule","stagger-4-50-140"),p.containsKey("cn_ip_direct")&&flag(p,"cn_ip_direct"),p.containsKey("outer_repair")&&flag(p,"outer_repair"));
+                p.containsKey("system_dns6")&&flag(p,"system_dns6"),p.getProperty("ipv6_gateway",""),p.getProperty("ipv6_direct_cidrs",""),p.getProperty("tunnel_dns_upstream",RootPhysicalDNSUpstream.TUNNEL_DEFAULT),p.getProperty("game4_copy_schedule","stagger-4-50-140"),p.containsKey("cn_ip_direct")&&flag(p,"cn_ip_direct"),p.containsKey("outer_repair")&&flag(p,"outer_repair")).withM0Options(p);
         }catch(IllegalArgumentException invalid){
             return null;
         }

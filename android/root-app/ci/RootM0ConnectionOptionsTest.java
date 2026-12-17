@@ -1,0 +1,69 @@
+package org.wbdnext.rootclient;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.util.Properties;
+
+public final class RootM0ConnectionOptionsTest {
+    private static void check(boolean yes, String what) {
+        if (!yes) throw new AssertionError(what);
+    }
+    private static void expectBad(Runnable r) {
+        try { r.run(); } catch (IllegalArgumentException expected) { return; }
+        throw new AssertionError("invalid configuration accepted");
+    }
+    private static Properties profile(String peer) {
+        Properties p = new Properties();
+        p.setProperty("peer", peer);
+        p.setProperty("sni", "server.example.test");
+        return p;
+    }
+    public static void main(String[] argv) throws Exception {
+        check(ServerAddress.valid("192.0.2.2") && ServerAddress.valid("test.example")
+            && ServerAddress.valid("2001:db8::1") && ServerAddress.valid("2001:db8::192.0.2.2"), "IPv4/domain/IPv6");
+        check(ServerAddress.canonical("[2001:DB8::1]").equals("2001:DB8::1"), "editor strips IPv6 brackets");
+        for (String bad : new String[]{"::ffff:192.0.2.3","::ffff:c000:203","2001:::1","fe80::1%wlan0",
+            "2001:db8::1%4","1:2:3:4:5:6:7:8:9","1:2:3:4:5:6:7","192.0.02.3","https://example.com"}) {
+            expectBad(() -> ServerAddress.canonical(bad));
+        }
+        Properties old = profile("test.example");
+        old.setProperty("physical_dns_upstream", "223.5.5.5");
+        RootM0ConnectionOptions legacy = RootM0ConnectionOptions.from(old);
+        check(legacy.port == 443 && legacy.outerMtu == 1460 && legacy.admissionPriority() == 0
+            && legacy.admissionScheduler() == 0 && legacy.bootstrapDns.isEmpty(), "old profile defaults");
+        Properties p = profile("[2001:db8::2]");
+        p.setProperty("outer_mtu", "1279");
+        expectBad(() -> RootM0ConnectionOptions.from(p));
+        p.setProperty("outer_mtu", "1280");
+        p.setProperty("fec_mode", "game4-fixed");
+        p.setProperty("fec_profile", "6");
+        p.setProperty("physical_dns_upstream", "223.5.5.5");
+        RootM0ConnectionOptions.writeAdvanced(p, "[2606:4700:4700::1111]", "high", "small-strict");
+        RootM0ConnectionOptions first = RootM0ConnectionOptions.from(p);
+        first.writeTo(p);
+        ByteArrayOutputStream io = new ByteArrayOutputStream();
+        p.store(io, null);
+        Properties reloaded = new Properties();
+        reloaded.load(new ByteArrayInputStream(io.toByteArray()));
+        RootM0ConnectionOptions second = RootM0ConnectionOptions.from(reloaded);
+        check(second.peer.equals("2001:db8::2") && second.sni.equals("server.example.test")
+            && second.lanes() == 4 && second.nativeMode().equals("game4")
+            && second.nativeGameFec().equals("fixed6") && second.fecProfile == 6 && second.outerMtu == 1280, "payload geometry and FEC");
+        check(second.admissionPriority() == 2 && second.admissionScheduler() == 1
+            && second.bootstrapDns.equals("2606:4700:4700::1111"), "explicit options survive persisted reload");
+        check(reloaded.getProperty("physical_dns_upstream").equals("223.5.5.5")
+            && reloaded.getProperty("full-cone") == null, "leave legacy forwarding DNS and server policy independent");
+        expectBad(() -> RootM0ConnectionOptions.writeAdvanced(reloaded,"dns.example","low","flow-fair"));
+        expectBad(() -> RootM0ConnectionOptions.writeAdvanced(reloaded,"1.1.1.1","bad","flow-fair"));
+        expectBad(() -> RootM0ConnectionOptions.writeAdvanced(reloaded,"1.1.1.1","low","bad"));
+        check(RootM0ConnectionOptions.from(reloaded).admissionPriority() == 2, "no partial update on invalid input");
+        for (String mode : new String[]{"normal","fec-fixed","fec-auto","game2","game4","game2-fixed","game4-fixed"}) {
+            reloaded.setProperty("fec_mode", mode);
+            RootM0ConnectionOptions.writeAdvanced(reloaded, "", "low", "flow-fair");
+            RootM0ConnectionOptions o = RootM0ConnectionOptions.from(reloaded);
+            check(o.admissionPriority() == 1 && o.admissionScheduler() == 0 && o.bootstrapDns.isEmpty(),
+                "mode-independent QoS and clear DNS");
+        }
+        System.out.println("ROOT_M0_PROFILE_IPV6_FEC_QOS_ROUNDTRIP_PASS");
+    }
+}

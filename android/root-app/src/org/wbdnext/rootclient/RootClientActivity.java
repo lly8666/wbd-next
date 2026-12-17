@@ -256,6 +256,7 @@ public final class RootClientActivity extends Activity {
     private EditText profileLabel;
     private RootConnectionProfileBundle.Entry[] pendingBundleExport;
     private Button saveAllButton;
+    private RootM0PreferenceFields m0Fields;
     private LinearLayout diagnosticsPanel;
     private static final String ACTIVE_SLOT="active-server-slot";
     private TextView status,diagnosticExportResult,dnsStatusBrief,fecStatusText,m4TrafficBrief;
@@ -807,8 +808,9 @@ public final class RootClientActivity extends Activity {
                     selected.put(app.packageName,app.uid);
             }
         }
+        java.util.Properties advanced = readM0Options();
         return new RootConnectionSettings(
-            serverAddress.getText().toString().trim(),
+            ServerAddress.canonical(serverAddress.getText().toString()),
             serverName.getText().toString().trim(),
             user.getText().toString().trim(),
             Integer.parseInt(serverPort.getText().toString().trim()),
@@ -828,7 +830,12 @@ public final class RootClientActivity extends Activity {
             autoConnectedDirect.isChecked(),
             backgroundNetworkRecovery.isChecked()?2:autoNetworkRecovery.isChecked()?1:0,
             Integer.parseInt(coldRotationMinutes.getSelectedItem().toString()),
-            appTcpDNS.isChecked(),tetherSharing.isChecked(),systemDNS.isChecked(),systemDNS6.isChecked(),RootConnectionSettings.ipv6Gateway(ipv6GatewayField.getText().toString()),RootConnectionSettings.ipv6DirectCIDRs(ipv6DirectCIDRsField.getText().toString()),RootPhysicalDNSUpstream.tunnel(tunnelDNSUpstreamField.getText().toString()),game4CopySchedules.getSelectedItem().toString(),cnIPDirect.isChecked(),outerRepair.isChecked());
+            appTcpDNS.isChecked(),tetherSharing.isChecked(),systemDNS.isChecked(),systemDNS6.isChecked(),RootConnectionSettings.ipv6Gateway(ipv6GatewayField.getText().toString()),RootConnectionSettings.ipv6DirectCIDRs(ipv6DirectCIDRsField.getText().toString()),RootPhysicalDNSUpstream.tunnel(tunnelDNSUpstreamField.getText().toString()),game4CopySchedules.getSelectedItem().toString(),cnIPDirect.isChecked(),outerRepair.isChecked()).withM0Options(advanced);
+    }
+    private java.util.Properties readM0Options() {
+        java.util.Properties out = new java.util.Properties();
+        m0Fields.storeInto(out);
+        return out;
     }
     private void saveConnectionSettings()throws Exception{
         RootConnectionSettingsStore.save(this,connectionSettingsFromUi());
@@ -836,6 +843,7 @@ public final class RootClientActivity extends Activity {
     private void restoreConnectionSettings(RootConnectionSettings s){
         if(s==null)return;
         serverAddress.setText(s.peer);
+        m0Fields.load(s.m0Options());
         serverName.setText(s.sni);
         user.setText(s.account);
         serverPort.setText(Integer.toString(s.port));
@@ -1058,7 +1066,8 @@ public final class RootClientActivity extends Activity {
                 throw new IllegalArgumentException("Selected Network changed; refresh before Start");
             }
             RootTetherScope tether=tetherSharing.isChecked()?selectedTether(scope):null;
-            String peer=serverAddress.getText().toString().trim();
+            String peer=ServerAddress.canonical(serverAddress.getText().toString());
+            java.util.Properties m0Options = readM0Options();
             String sni=serverName.getText().toString().trim();
             String account=user.getText().toString().trim();
             String directCIDRs=RootDirectIPv4.canonicalCSV(
@@ -1122,10 +1131,9 @@ public final class RootClientActivity extends Activity {
             }
             int port=Integer.parseInt(serverPort.getText().toString().trim());
             int requestedOuterMTU=Integer.parseInt(outerMTUField.getText().toString().trim());
-            if(requestedOuterMTU<576||requestedOuterMTU>1500)
-                throw new IllegalArgumentException("外层IPv4 IP MTU须为576..1500字节");
-            if(!ServerAddress.valid(peer))
-                throw new IllegalArgumentException("Invalid real WBD server IPv4/DNS name; use One-Tap Self-Test if no server");
+            int minOuterMTU=ServerAddress.isIPv6Literal(peer)?1280:576;
+            if(requestedOuterMTU<minOuterMTU||requestedOuterMTU>1500)
+                throw new IllegalArgumentException("外层 IP MTU 须为 "+minOuterMTU+"–1500 字节");
             if(sni.isEmpty()||sni.length()>253)
                 throw new IllegalArgumentException("Invalid TLS server name / SNI");
             if(account.isEmpty()||account.length()>128)
@@ -1163,6 +1171,9 @@ public final class RootClientActivity extends Activity {
             request.putExtra("mtu",scope.mtu);
             request.putExtra("local",scope.address);
             request.putExtra("peer",peer);
+            request.putExtra(RootM0ConnectionOptions.BOOTSTRAP_DNS,m0Options.getProperty(RootM0ConnectionOptions.BOOTSTRAP_DNS,""));
+            request.putExtra(RootM0ConnectionOptions.PRIORITY,m0Options.getProperty(RootM0ConnectionOptions.PRIORITY));
+            request.putExtra(RootM0ConnectionOptions.SCHEDULER,m0Options.getProperty(RootM0ConnectionOptions.SCHEDULER));
             request.putExtra("port",port);
             request.putExtra("outer_mtu",requestedOuterMTU);
             request.putExtra("record_cipher",recordCipher);
@@ -1298,8 +1309,10 @@ public final class RootClientActivity extends Activity {
         pane.addView(refresh);
         pane.addView(text("选择当前可用网络。",13,MUTED,false));
         pane=section(pages[1],"服务器设置","");
-        serverAddress=input(pane,"服务器地址（IPv4 / 域名）",InputType.TYPE_CLASS_TEXT);
+        serverAddress=input(pane,"服务器地址（IPv4 / IPv6 / 域名）",InputType.TYPE_CLASS_TEXT);
+        serverAddress.setContentDescription("M0_SERVER_ADDRESS");
         serverName=input(pane,"TLS 服务器名称（SNI）",InputType.TYPE_CLASS_TEXT);
+        serverName.setContentDescription("M0_SERVER_SNI");
         serverPort=input(pane,"端口",InputType.TYPE_CLASS_NUMBER);
         serverPort.setText("443");
         pane=section(pages[3],"传输参数","下次连接生效。");
@@ -1390,10 +1403,13 @@ public final class RootClientActivity extends Activity {
         pane.addView(game4CopySchedules);
         pane=section(pages[1],"账户与密钥","");
         user=input(pane,"用户名",InputType.TYPE_CLASS_TEXT);
+        user.setContentDescription("M0_USERNAME");
         password=input(pane,"密码",
             InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        password.setContentDescription("M0_PASSWORD");
         routeKey=input(pane,"Route Key（8–32 位字母数字 / 64 位 Hex）",
             InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        routeKey.setContentDescription("M0_ROUTE_KEY");
         pane=section(pages[1],"TLS 证书","");
         tlsVerifyServer=new CheckBox(this);
         tlsVerifyServer.setText("验证服务器证书");
@@ -1609,6 +1625,8 @@ public final class RootClientActivity extends Activity {
         pane.addView(refreshApps);
         // B50: ten named daily connection profiles, all using the
         // existing B22 settings serializer and selected app UID recheck.
+        pane=section(pages[1],"客户端连接选项","只影响下次连接；优先级与调度由服务端认证。");
+        m0Fields=new RootM0PreferenceFields(this,pane);
         pane=section(pages[1],"已保存服务器","选择、编辑或连接服务器。");
         profileSlots=new Spinner(this);
         String[] initialSlots=new String[RootConnectionProfile.SLOTS];
@@ -1618,8 +1636,10 @@ public final class RootClientActivity extends Activity {
         pane.addView(profileSlots);
         profileLabel=input(pane,"服务器名称",InputType.TYPE_CLASS_TEXT);
         profileLabel.setText("常用连接");
+        profileLabel.setContentDescription("M0_PROFILE_NAME");
         Button loadProfile=new Button(this);
         loadProfile.setText("载入并编辑");
+        loadProfile.setContentDescription("M0_PROFILE_RELOAD");
         loadProfile.setOnClickListener(v->loadNamedProfile());
         pane.addView(loadProfile);
         Button connectProfile=new Button(this);
@@ -1798,6 +1818,7 @@ public final class RootClientActivity extends Activity {
         ((ViewGroup)appListCard.getParent()).removeView(appListCard);
         pages[2].addView(appListCard,2);
         saveAllButton=action("保存全部设置",true,()->saveNamedProfile());
+        saveAllButton.setContentDescription("M0_PROFILE_SAVE");
         shell.addView(saveAllButton,new LinearLayout.LayoutParams(-1,dp(48)));
         profileSlots.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){
             @Override public void onItemSelected(android.widget.AdapterView<?> parent,View view,int pos,long id){
