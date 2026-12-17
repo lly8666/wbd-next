@@ -26,7 +26,7 @@ if [[ "$mode" == ui-only ]]; then
         "$manifest" >"$work/ui-manifest.xml"
     manifest="$work/ui-manifest.xml"
     package=org.wbdnext.rootclient.uitest
-elif [[ "$mode" == native || "$mode" == diagnostic-native || "$mode" == handoff-native ]]; then
+elif [[ "$mode" == native || "$mode" == diagnostic-native || "$mode" == handoff-native || "$mode" == modes-native ]]; then
     if [[ "$mode" != native ]]; then
         # Separate app identity: never overwrite another debug-signed app,
         # migrate its data, or inherit its root grant.
@@ -39,6 +39,11 @@ elif [[ "$mode" == native || "$mode" == diagnostic-native || "$mode" == handoff-
             label='WBD Root Handoff'
             version_code=3043
             version_name=0.3043-handoff
+        elif [[ "$mode" == modes-native ]]; then
+            package=org.wbdnext.rootclient.modes
+            label='WBD Root Modes'
+            version_code=3044
+            version_name=0.3044-modes
         fi
         sed "s/package=\"org.wbdnext.rootclient\"/package=\"$package\"/; s/android:label=\"WBD\"/android:label=\"$label\"/; s/android:name=\"\.RootClient/android:name=\"org.wbdnext.rootclient.RootClient/g" \
             "$manifest" >"$work/candidate-manifest.xml"

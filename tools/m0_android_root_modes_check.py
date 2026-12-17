@@ -1,0 +1,149 @@
+"""Publish only fixed H3044 stock Android runtime observations, not source logs."""
+import argparse
+import json
+from pathlib import Path
+import re
+
+from m0_android_root_postauth_check import SHA1, SHA256, Rejected, check, read_bounded
+
+GROUPS = {
+    "normal4": ("normal4",),
+    "normal-fec": ("normal-fixed4", "normal-auto4"),
+    "game2": ("game2-off4", "game2-fixed4"),
+    "game4": ("game4-off4", "game4-fixed4"),
+}
+PROFILES = {
+    "normal4": ("normal", "off", 1),
+    "normal-fixed4": ("fec-fixed", "fixed6", 1),
+    "normal-auto4": ("fec-auto", "auto", 1),
+    "game2-off4": ("game2", "off", 2),
+    "game2-fixed4": ("game2", "fixed6", 2),
+    "game4-off4": ("game4", "off", 4),
+    "game4-fixed4": ("game4", "fixed6", 4),
+}
+
+
+def progress(directory, profile):
+    try:
+        raw = read_bounded(directory / profile / "android-root-client.log", 2 * 1024 * 1024,
+                           "NATIVE_LOG_UNAVAILABLE").decode("utf-8", errors="replace")
+    except Rejected:
+        raw = ""
+    mode, _, lanes = PROFILES[profile]
+    ready = ("V4_ORIGINAL_GO_CLIENT_NATIVE_READY role=client Rust_owner=active real_raw_tun=1"
+             if lanes == 1 else f"V4_ORIGINAL_GO_GAME_NATIVE_READY role=client lanes={lanes} original_tls=1 rust_m4=1")
+    retired = sum(bool(re.fullmatch(r"(?:[0-9]{4}/[0-9]{2}/[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2} )?"
+                                   r"V4_PUBLIC_ANDROID_IPV4_COLD_RX_RETIRED role=client", line))
+                  for line in raw.splitlines())
+    return {"cold_rx_retirements": min(retired, 99), "native_ready": ready in raw,
+            "uid_route_installed": "V4_PUBLIC_ANDROID_UID_ROUTE_INSTALLED " in raw}
+
+
+def check_exchange(exchange, lease, phase):
+    app, peer = exchange["android"], exchange["origin"]
+    check(app["result"] == "PASS" and app["socket_path"] == "default-unbound" and
+          app["traffic_phase"] == phase and
+          app["app_foreground_requested"] == app["app_window_focused"] ==
+          app["app_window_focused_after"] == "true" and
+          app["udp_source"] == app["tcp_source"] == lease and
+          int(app["uid"]) == exchange["ordinary_android_uid"] >= 10000, "ORDINARY_UID_PATH_UNVERIFIED")
+    check(peer["tcp_bytes"] == [65573, 131101] and
+          app["tcp_eof"] == peer["tcp_eof"] == "true" and
+          app["udp_datagrams"] == peer["udp_datagrams"] == "4" and
+          all(app[k] == peer[k] and SHA256.fullmatch(app[k])
+              for k in ("tcp_up", "tcp_down", "udp_up", "udp_down")), "BUSINESS_BYTES_UNVERIFIED")
+    return {"tcp_bytes": [65573, 131101], "udp_datagrams": 4,
+            "udp_bytes_each": peer["udp_bytes_each"], "matching_sha256": True, "tcp_eof": True}
+
+
+def check_mode(item, profile, witness):
+    mode, fec, lanes = PROFILES[profile]
+    check((item["profile"], item["family"], item["mode"], item["configured_fec"], item["lanes"]) ==
+          (profile, 4, mode, fec, lanes), "MODE_MISMATCH")
+    check(item["carriers"]["android"] == "raw" and
+          item["carriers"]["linux"] == "l4" and
+          item["origin_fixture_nat"] is False, "NATIVE_CARRIER_UNVERIFIED")
+    check(item["outer_mtu"] == 1350 and 576 <= item["inner_mtu"] <= 1310 and
+          item["inner_mtu"] == min(item["live_tun_mtu"].values()), "MTU_UNVERIFIED")
+    check(witness["native_ready"] and witness["uid_route_installed"] and witness["cold_rx_retirements"] == lanes,
+          "ANDROID_IPV4_COLD_RX_UNVERIFIED")
+    if lanes > 1:
+        strength = "mode=fixed profile=6" if fec == "fixed6" else "mode=off profile=0"
+        for side, role in (("android","client"),("linux","server")):
+            check(item["observed_fec"][side] == f"V4_PUBLIC_GAME_FEC_APPLIED role={role} lanes={lanes} {strength}",
+                  "GAME_FEC_UNVERIFIED")
+    elif fec != "off":
+        mode_text = "fixed profile=6" if fec == "fixed6" else "auto profile="
+        check(f"V4_PUBLIC_MULTI_NATIVE_FEC_EFFECTIVE role=server mode={mode_text}" in item["observed_fec"],
+              "NORMAL_FEC_UNVERIFIED")
+    business = check_exchange(item["tcp_udp"], item["android_lease"], "business")
+    check(business["udp_bytes_each"] == 47 + 512 + 987 + item["inner_mtu"] - 28, "NEAR_MTU_UDP_UNVERIFIED")
+    stop = item["stop"]
+    check(stop["owned_tuns_removed"] is True and stop["android"]["joined_reader"] is True and
+          stop["linux"]["joined_reader"] is True and
+          "V4_PUBLIC_ANDROID_UID_ROUTE_REMOVED" in item["production_route_stop"], "OWNED_STOP_UNVERIFIED")
+    witness.update(status="PASS", fec=fec, lane_count=lanes, business=business,
+                   outer_mtu=1350, inner_mtu=item["inner_mtu"], owned_stop=True)
+
+
+def main():
+    cli=argparse.ArgumentParser()
+    cli.add_argument("--business-dir",type=Path,required=True)
+    cli.add_argument("--group",choices=tuple(GROUPS),required=True)
+    cli.add_argument("--source",required=True)
+    cli.add_argument("--receipt",type=Path,required=True)
+    opts=cli.parse_args()
+    source=opts.source if SHA1.fullmatch(opts.source) else "UNVERIFIED"
+    cases={p:{"status":"NOT_RUN"} for p in GROUPS[opts.group]}
+    receipt={"schema":"H3044_ANDROID_MODE_V1","source":source,"group":opts.group,"cases":cases,
+             "scope":"STOCK_API35_X64_WIFI_ROOT_CLI","physical_phone":"NOT_RUN",
+             "third_party_app_root_manager":"NOT_RUN","status":"FAIL"}
+    try:
+        check(source!="UNVERIFIED","SOURCE_ID_INVALID")
+        data=json.loads(read_bounded(opts.business_dir/"result.json",512*1024,"FIXTURE_RECEIPT_UNAVAILABLE"))
+        check(data["source_sha"]==data["harness_sha"]==source,"EXACT_SOURCE_UNVERIFIED")
+        check(data["business_group"]==opts.group and data["expected_business_profiles"]==list(cases),
+              "FIXTURE_PROFILE_SET_MISMATCH")
+        for p, witness in cases.items():
+            witness.update(progress(opts.business_dir,p))
+            item=data.get("direct_cli_business",{}).get(p)
+            if item is None:
+                if (opts.business_dir/p).is_dir():
+                    witness.update(status="FAIL",reason="NATIVE_TRIAL_NOT_PASSED")
+                continue
+            try:
+                check_mode(item,p,witness)
+            except Rejected as err:
+                witness.update(status="FAIL",reason=str(err))
+            except (KeyError,TypeError,ValueError):
+                witness.update(status="FAIL",reason="MODE_RECEIPT_INVALID")
+        check(data["status"]=="PASS_SCOPED" and data["business_qualification"]=="PASS_SCOPED_STOCK_ROOTED_CLI"
+              and all(c["status"]=="PASS" for c in cases.values()),"BUSINESS_NOT_PASSED")
+        check(data["stock_selinux"]=="Enforcing" and data["adbd_uid_after"]==2000 and
+              data["stock_system"]["ro.build.version.sdk"]=="35" and
+              data["stock_system"]["ro.product.cpu.abi"]=="x86_64" and
+              data["ordinary_app_network"]["network_transport"]=="WIFI" and
+              data["emulator_wifi_profile"]=="VirtioWifi,-WiFiPacketStream", "STOCK_SCOPE_UNVERIFIED")
+        if opts.group=="normal4":
+            menu=data["app_menu"]
+            check(menu["adb_uid"]==2000 and menu["profile_readback"]["saved"] is True and
+                  menu["profile_readback"]["reopened"] is True and menu["app_root_launch"]=="NOT_RUN",
+                  "REAL_APK_SAVE_REOPEN_UNVERIFIED")
+            receipt["gui"]={"save_reopen":True,"app_root_connect":"NOT_RUN"}
+            controls=data["direct_cli_business"]["normal4"]["direct_wlan_controls"]
+            # Before/after prove the same ordinary UID had real direct WLAN traffic.
+            for phase in ("before","after"):
+                check_exchange(controls[phase],"10.248.79.3","wifi-control")
+            receipt["direct_wifi_bookends"]=True
+        receipt["status"]="PASS"
+    except Rejected as err:
+        receipt["reason"]=str(err)
+    except (KeyError,TypeError,ValueError):
+        receipt["reason"]="FIXTURE_RECEIPT_INVALID"
+    opts.receipt.write_text(json.dumps(receipt,indent=2)+"\n",encoding="utf-8")
+    print("H3044_MODES",opts.group,receipt["status"],receipt.get("reason",""))
+    return 0 if receipt["status"]=="PASS" else 1
+
+
+if __name__=="__main__":
+    raise SystemExit(main())

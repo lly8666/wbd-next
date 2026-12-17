@@ -317,7 +317,17 @@ def ui_profile_roundtrip():
             "root_connection_attempted":False}
 
 
-def menu_readback(apk,check_profile=False):
+def menu_readback(apk,check_profile=False,qualified_native=False):
+    global PACKAGE, ACTIVITY
+    if qualified_native:
+        assert guest("id","-u")=="2000"
+        sdk=Path(os.environ["ANDROID_HOME"])
+        badging=run(sdk/"build-tools/35.0.0/aapt2","dump","badging",apk,timeout=30)
+        package=re.search(r"(?m)^package: name='([^']+)'",badging)
+        assert package and package[1]=="org.wbdnext.rootclient.modes"
+        assert "launchable-activity: name='org.wbdnext.rootclient.RootClientActivity'" in badging
+        PACKAGE=package[1]
+        ACTIVITY=PACKAGE+"/org.wbdnext.rootclient.RootClientActivity"
     adb("install",apk,timeout=80)
     adb("shell","input","keyevent","KEYCODE_WAKEUP")
     launch_menu()
@@ -468,6 +478,7 @@ def main():
     business=cli.add_mutually_exclusive_group()
     business.add_argument("--business",action="append",choices=tuple(PROFILES))
     business.add_argument("--business-group",choices=tuple(MATRIX_GROUPS))
+    business.add_argument("--qualification-group",choices=("normal4", "normal-fec", "game2", "game4"))
     cli.add_argument("--medium",choices=("ethernet","wifi"),default="ethernet")
     cli.add_argument("--classic-wifi",action="store_true")
     cli.add_argument("--route-qualification",action="store_true")
@@ -479,6 +490,11 @@ def main():
         assert opts.medium=="wifi" and opts.classic_wifi
         assert os.environ.get("WBD_ANDROID_FIXTURE_FOREGROUND")=="1"
         opts.business=MATRIX_GROUPS[opts.business_group]
+    if opts.qualification_group:
+        assert opts.medium=="wifi" and opts.classic_wifi and not opts.route_qualification and not opts.hostname_bootstrap
+        assert os.environ.get("WBD_ANDROID_FIXTURE_FOREGROUND")=="1"
+        assert bool(opts.apk)==opts.check_profile==(opts.qualification_group=="normal4")
+        opts.business=("normal4",) if opts.qualification_group=="normal4" else MATRIX_GROUPS[opts.qualification_group]
     assert bool(opts.business)==bool(opts.android_native)==bool(opts.linux_native)
     assert not opts.check_profile or opts.apk
     assert not opts.business or len(opts.business)==len(set(opts.business))
@@ -490,6 +506,8 @@ def main():
     harness=os.environ["GITHUB_SHA"]
     product=os.environ.get("WBD_ANDROID_ARTIFACT_SOURCE",harness)
     assert product in (harness,REPLAY_SOURCE)
+    if opts.qualification_group:
+        assert product==harness, "H3044 accepts only fresh same-source artifact inputs"
     if opts.business_group:
         gate=json.loads((opts.out/"h3038-matrix-entry-gate.json").read_text())
         assert product==REPLAY_SOURCE and gate["source"]==product and gate["profile"]=="normal4",gate
@@ -503,7 +521,7 @@ def main():
     record={"source_sha":product,"harness_sha":harness,"medium":opts.medium,"status":"INCOMPLETE",
             "emulator_wifi_profile":"VirtioWifi,-WiFiPacketStream" if opts.classic_wifi else "stock-default",
             "business_qualification":"NOT_RUN","physical_phone":"NOT_RUN",
-            "business_group":opts.business_group,
+            "business_group":opts.business_group or opts.qualification_group,
             "expected_business_profiles":list(opts.business or []),"active_business_profile":None}
     try:
         with ExitStack() as owned:
@@ -524,7 +542,7 @@ def main():
                 record["route_exclusion_owner"]={"package":OWNER_PACKAGE,"uid":stock_identity(OWNER_PACKAGE),
                                                  "apk_purpose":"ordinary_appid_only","gui_and_root_consent":"NOT_RUN"}
             elif opts.apk:
-                record["app_menu"]=menu_readback(opts.apk,opts.check_profile)
+                record["app_menu"]=menu_readback(opts.apk,opts.check_profile,qualified_native=bool(opts.qualification_group))
             with root_guest() as enforce:
                 record["stock_selinux"]=enforce
                 record["link_preflight"]={}
@@ -550,7 +568,8 @@ def main():
                             case.mkdir()
                             record["direct_cli_business"][profile]=qualified_service(
                                 case,linux,android/"wbd-v4-client",android/"libwbd_engine.so",
-                                device,profile,record["ordinary_app_network"],bootstrap=bootstrap)
+                                device,profile,record["ordinary_app_network"],bootstrap=bootstrap,
+                                outer_mtu=1350 if opts.qualification_group else None)
                         record["active_business_profile"]=None
                     record["business_qualification"]="PASS_SCOPED_STOCK_ROOTED_CLI"
             record.update(adbd_uid_after=2000,status="PASS_SCOPED" if opts.business else "PASS_LINK_ONLY")

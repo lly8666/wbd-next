@@ -26,7 +26,7 @@ jobs:
   android-native:
     if: >-
       github.ref == 'refs/heads/experiment/m0-android-root-port' &&
-      (contains(github.event.head_commit.message, '[h3037-android-root-business]') || (contains(github.event.head_commit.message, '[h3042-android-postauth]') || contains(github.event.head_commit.message, '[h3043-android-handoff]'))) &&
+      (contains(github.event.head_commit.message, '[h3037-android-root-business]') || (contains(github.event.head_commit.message, '[h3042-android-postauth]') || contains(github.event.head_commit.message, '[h3043-android-handoff]')) || contains(github.event.head_commit.message, '[h3044-android-modes]')) &&
       !(contains(github.event.head_commit.message, '[h3037-android-root-replay]') || contains(github.event.head_commit.message, '[h3038-android-root-matrix]'))
     runs-on: ubuntu-24.04
     timeout-minutes: 38
@@ -82,6 +82,7 @@ jobs:
         env:
           DIAGNOSTIC_APK: ${{ contains(github.event.head_commit.message, '[h3042-android-postauth]') }}
           HANDOFF_APK: ${{ contains(github.event.head_commit.message, '[h3043-android-handoff]') }}
+          H3044_MODES_APK: ${{ contains(github.event.head_commit.message, '[h3044-android-modes]') }}
         run: |
           set -euo pipefail
           sdk="${ANDROID_HOME:?}"
@@ -120,6 +121,11 @@ jobs:
             apk_package=org.wbdnext.rootclient.handoff
             apk_label="WBD Root Handoff"
           fi
+          if [[ "$H3044_MODES_APK" = true ]]; then
+            apk_mode=modes-native
+            apk_package=org.wbdnext.rootclient.modes
+            apk_label="WBD Root Modes"
+          fi
           WBD_ANDROID_BUILD_TOOLS="$sdk/build-tools/35.0.0" EXPECTED_SOURCE="$GITHUB_SHA" WBD_ANDROID_APK_MODE="$apk_mode" \
             WBD_ANDROID_NATIVE_ASSETS="$package_assets" bash android/root-app/ci/build-m0-root-apk.sh \
               "$GITHUB_WORKSPACE/android-root-native/wbd-root-debug.apk"
@@ -128,8 +134,11 @@ jobs:
           "$sdk/build-tools/35.0.0/aapt2" dump badging android-root-native/wbd-root-debug.apk \
             > android-root-native/apk-badging.txt
           grep -F "package: name='$apk_package'" android-root-native/apk-badging.txt
-          if [[ "$DIAGNOSTIC_APK" = true || "$HANDOFF_APK" = true ]]; then
+          if [[ "$DIAGNOSTIC_APK" = true || "$HANDOFF_APK" = true || "$H3044_MODES_APK" = true ]]; then
             grep -E "^application: label='$apk_label'([[:space:]]|$)" android-root-native/apk-badging.txt
+          fi
+          if [[ "$H3044_MODES_APK" = true ]]; then
+            grep -F "package: name='$apk_package' versionCode='3044'" android-root-native/apk-badging.txt
           fi
           python3 - <<'PY'
           import hashlib, json, os, pathlib, zipfile
@@ -152,7 +161,7 @@ jobs:
   linux-native:
     if: >-
       github.ref == 'refs/heads/experiment/m0-android-root-port' &&
-      (contains(github.event.head_commit.message, '[h3037-android-root-business]') || (contains(github.event.head_commit.message, '[h3042-android-postauth]') || contains(github.event.head_commit.message, '[h3043-android-handoff]'))) &&
+      (contains(github.event.head_commit.message, '[h3037-android-root-business]') || (contains(github.event.head_commit.message, '[h3042-android-postauth]') || contains(github.event.head_commit.message, '[h3043-android-handoff]')) || contains(github.event.head_commit.message, '[h3044-android-modes]')) &&
       !(contains(github.event.head_commit.message, '[h3037-android-root-replay]') || contains(github.event.head_commit.message, '[h3038-android-root-matrix]'))
     runs-on: ubuntu-24.04
     timeout-minutes: 40
@@ -230,7 +239,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: ${{ fromJSON(contains(github.event.head_commit.message, '[h3038-android-root-matrix]') && '["normal-fec","game2","game4","ipv6-qos"]' || (contains(github.event.head_commit.message, '[h3040-android-ipv6-tx]') || contains(github.event.head_commit.message, '[h3042-android-postauth]')) && '["normal4","ipv6-default-new","ipv6-qos-new"]' || '["normal4"]') }}
+        group: ${{ fromJSON(contains(github.event.head_commit.message, '[h3044-android-modes]') && '["normal4","normal-fec","game2","game4"]' || contains(github.event.head_commit.message, '[h3038-android-root-matrix]') && '["normal-fec","game2","game4","ipv6-qos"]' || (contains(github.event.head_commit.message, '[h3040-android-ipv6-tx]') || contains(github.event.head_commit.message, '[h3042-android-postauth]')) && '["normal4","ipv6-default-new","ipv6-qos-new"]' || '["normal4"]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 32
     steps:
@@ -359,6 +368,7 @@ jobs:
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
           PROFILE_GROUP: ${{ matrix.group }}
           POSTAUTH_DIAGNOSTICS: ${{ (contains(github.event.head_commit.message, '[h3042-android-postauth]') || contains(github.event.head_commit.message, '[h3043-android-handoff]')) }}
+          H3044_MODES: ${{ contains(github.event.head_commit.message, '[h3044-android-modes]') }}
           STOCK_WIFI: ${{ contains(github.event.head_commit.message, '[h3037-android-root-wifi]') }}
           CLASSIC_WIFI: ${{ (contains(github.event.head_commit.message, '[h3042-android-postauth]') || contains(github.event.head_commit.message, '[h3043-android-handoff]')) || contains(github.event.head_commit.message, '[h3038-android-root-matrix]') || contains(github.event.head_commit.message, '[h3037-android-root-classic-wifi]') }}
           WBD_ANDROID_FIXTURE_FOREGROUND: ${{ ((contains(github.event.head_commit.message, '[h3042-android-postauth]') || contains(github.event.head_commit.message, '[h3043-android-handoff]')) || contains(github.event.head_commit.message, '[h3038-android-root-matrix]') || contains(github.event.head_commit.message, '[h3038-android-root-foreground]') || contains(github.event.head_commit.message, '[h3038-android-root-route-qualification]') || contains(github.event.head_commit.message, '[h3039-android-root-private-dns]')) && '1' || '0' }}
@@ -413,9 +423,26 @@ jobs:
             test "$ROUTE_SCOPE" = false
             args+=(--hostname-bootstrap)
           fi
+          if [[ "$H3044_MODES" = true ]]; then
+            test "$WBD_ANDROID_ARTIFACT_SOURCE" = "$GITHUB_SHA"
+            test "$HOSTNAME_BOOTSTRAP" = false
+            test "$ROUTE_SCOPE" = false
+            export WBD_ANDROID_FIXTURE_FOREGROUND=1
+            args=(--qualification-group "$PROFILE_GROUP" --medium wifi --classic-wifi)
+            if [[ "$PROFILE_GROUP" = normal4 ]]; then
+              (cd android-root-native && sha256sum -c APK_SHA256)
+              "$sdk/build-tools/35.0.0/apksigner" verify android-root-native/wbd-root-debug.apk
+              args+=(--apk android-root-native/wbd-root-debug.apk --check-profile)
+            fi
+          fi
           fixture=(python3 -u tools/m0_android_root_fixture.py --out android-root-business
             --android-native android-root-native --linux-native linux-peer "${args[@]}")
-          if [[ "$POSTAUTH_DIAGNOSTICS" = true ]]; then
+          if [[ "$H3044_MODES" = true ]]; then
+            if ! "${fixture[@]}" >android-root-business/h3044-hosted-runner-only.log 2>&1; then
+              echo 'H3044 controlled business did not pass; see the fixed qualification receipt.'
+              exit 1
+            fi
+          elif [[ "$POSTAUTH_DIAGNOSTICS" = true ]]; then
             # No cross-run inputs or unrelated route/DNS scope for this gate.
             test "$WBD_ANDROID_ARTIFACT_SOURCE" = "$GITHUB_SHA"
             test "$ROUTE_SCOPE" = false
@@ -451,8 +478,25 @@ jobs:
           path: h3042-postauth-receipt.json
           if-no-files-found: error
           retention-days: 14
+      - name: Verify and publish only typed modes evidence
+        if: "!cancelled() && contains(github.event.head_commit.message, '[h3044-android-modes]')"
+        shell: bash
+        env:
+          PROFILE_GROUP: ${{ matrix.group }}
+        run: |
+          python3 tools/m0_android_root_modes_check.py \
+            --business-dir android-root-business --group "$PROFILE_GROUP" \
+            --source "$GITHUB_SHA" --receipt h3044-modes-receipt.json
+      - name: Upload only the fixed H3044 receipt
+        if: "!cancelled() && contains(github.event.head_commit.message, '[h3044-android-modes]')"
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: m0-android-root-h3044-${{ github.sha }}-${{ matrix.group }}
+          path: h3044-modes-receipt.json
+          if-no-files-found: error
+          retention-days: 14
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: always() && !(contains(github.event.head_commit.message, '[h3042-android-postauth]') || contains(github.event.head_commit.message, '[h3043-android-handoff]'))
+        if: always() && !(contains(github.event.head_commit.message, '[h3042-android-postauth]') || contains(github.event.head_commit.message, '[h3043-android-handoff]') || contains(github.event.head_commit.message, '[h3044-android-modes]'))
         with:
           name: m0-android-root-cli-business-${{ github.sha }}${{ matrix.group != 'normal4' && format('-{0}', matrix.group) || '' }}
           path: |

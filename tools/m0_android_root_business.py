@@ -272,8 +272,12 @@ def stop_counts(text):
     return {"generations":sorted(ends),"joined_reader":True}
 
 
-def qualified_service(out,linux,android_client,android_library,dev,profile,net,route_case=None,bootstrap=None):
+def qualified_service(out,linux,android_client,android_library,dev,profile,net,route_case=None,bootstrap=None,
+                      *,outer_mtu=None):
     family,mode,fec,flags=detach_flags(profile)
+    if outer_mtu is not None:
+        assert outer_mtu==1350
+        flags += ["--outer-mtu",str(outer_mtu)]
     if bootstrap is not None: assert profile=="normal4" and route_case is None
     game=mode.startswith("game")
     lanes=int(mode.removeprefix("game")) if game else 1
@@ -350,6 +354,13 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net,r
             slink,=json.loads(ns(SERVER,"ip","-j","link","show","dev",SERVER_TUN))
             inner=min(client_mtu,slink["mtu"])
             running=(out/"android-root-client.log").read_text()
+            if outer_mtu is not None:
+                assert 576<=client_mtu<=outer_mtu-40 and 576<=slink["mtu"]<=outer_mtu-40
+                # Configured outer budget and actual live kernel TUN MTU are
+                # distinct values. The near-MTU application datagram below
+                # uses the smaller of the two independently read devices.
+                assert re.search(r"V4_PUBLIC_MTU_PREPARE role=client mtu_budget_version=3 outer_config="
+                                 +str(outer_mtu)+r"\b",running)
             assert "V4_PUBLIC_ANDROID_UID_ROUTE_INSTALLED" in running,running[-3200:]
             owned_route=next(l for l in running.splitlines() if "V4_PUBLIC_ANDROID_UID_ROUTE_INSTALLED" in l)
             failure=None
@@ -413,7 +424,8 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net,r
                 fec_receipt=next(line for line in sls.splitlines()
                                  if f"V4_PUBLIC_MULTI_NATIVE_FEC_EFFECTIVE role=server mode={want}" in line)
             dns_receipt=bootstrap.verify(out,net) if bootstrap else None
-            return {"bootstrap_dns":dns_receipt,"profile":profile,"family":family,"mode":mode,"lanes":lanes,
+            return {"bootstrap_dns":dns_receipt,"profile":profile,"family":family,"mode":mode,"lanes":lanes,"outer_mtu":outer_mtu,
+                    "live_tun_mtu":{"android":client_mtu,"linux":slink["mtu"]},
                     "configured_fec":fec,"observed_fec":fec_receipt,"android_lease":lease,"inner_mtu":inner,
                     "carriers":{"android":android_applied,"linux":linux_applied},"qos_flags":qos,
                     "origin_fixture_nat":False,"tcp_udp":outcome,"direct_wlan_controls":controls,
