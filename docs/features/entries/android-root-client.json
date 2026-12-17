@@ -33,7 +33,8 @@
   "doc_refs": [
     "android/root-app/README.md",
     "docs/devlog/M0/20261217-M0-H3037-ANDROID-ROOT-PORT.md",
-    "docs/devlog/M0/20261217-M0-H3038-ANDROID-STOCK-IP-ROUTE.md"
+    "docs/devlog/M0/20261217-M0-H3038-ANDROID-STOCK-IP-ROUTE.md",
+    "docs/devlog/M0/20261217-M0-H3039-ANDROID-ROOT-MODES-ROUTES.md"
   ],
   "verification": [
     {

@@ -1,0 +1,23 @@
+# H3039: Root Android mode and UID route qualification
+
+Reuse the exact H3038 Android and Linux native binaries. The
+[Normal4 baseline](https://github.com/lly8666/wbd-next/actions/runs/50036645434)
+demonstrates ordinary unbound App traffic, authenticated lease/IPv4 source,
+private Wi-Fi controls and joined Stop. Preserve earlier red receipts; the
+same run also passed the non-foreground control.
+
+Independently exercise Normal Fixed6/Auto, Game2 Off/Fixed6,
+Game4 Off/Fixed6 and outer IPv6 Normal with QoS high/small-strict. Require
+unbound ordinary app source, exact TCP hashes/EOF, four UDP echoes,
+corresponding live FEC/Game/QoS readback and owned Stop. Do not count
+physical comparisons or configurations only.
+
+Separate route lane: two real ordinary UID packages, single/group/all
+CLI, meaningful non-delivery and private Wi-Fi direct control; no change
+to kernel protections. Physical ARM64, APK Root Manager consent, actual
+button Start/Stop and the old full feature set are distinct work.
+No protocol, authentication or product changes in matrix replay.
+
+```feature-impact
+{"kind":"updated","ids":["android-root-client"],"reason":"Stage scoped Android root modes and two ordinary UID route qualification without changing the product or Android permission policy."}
+```
