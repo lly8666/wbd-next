@@ -56,7 +56,8 @@
     "docs/evidence/M0/20261216-H2960-DELIVERY-RESULT.json",
     "docs/devlog/M0/20261216-M0-H2961-DELIVERY-CARD-AUDIT.md",
     "docs/devlog/M0/20261217-M0-H3004-IPV6-AUTO-AND-GUI.md",
-    "docs/devlog/M0/20261217-M0-H3005-IPV6-ACCEPTANCE.md"
+    "docs/devlog/M0/20261217-M0-H3005-IPV6-ACCEPTANCE.md",
+    "docs/devlog/M0/20261217-M0-H3008-IPV6-PADDING-OWNER-AND-GUI.md"
   ],
   "verification": [
     {
@@ -100,6 +101,13 @@
       "status": "FUNCTIONAL_PASS",
       "source_sha": "b3c3b3eee003a7d19da0d28352d2bc088e6a0284",
       "evidence": "docs/evidence/M0/20261217-H3004-IPV6-WINFORMS.json"
+    },
+    {
+      "platform": "Linux x86_64/arm64 and Windows x64",
+      "scope": "Frozen H3003: Windows Fixed6 flows refuses the owner for IPv4/IPv6, Fixed6 off passes. Both Windows Normal control arms completed original business and Stop; Linux Normal flows both ISAs completed business/Stop with positive client counts. Only Normal Linux server receipt missing. Both Linux Fixed6 arms and OFF controls complete.",
+      "status": "FAIL",
+      "source_sha": "b3c3b3eee003a7d19da0d28352d2bc088e6a0284",
+      "evidence": "docs/evidence/M0/20261217-H3006-IPV6-PADDING-BASELINE.json"
     }
   ],
   "limitations": [

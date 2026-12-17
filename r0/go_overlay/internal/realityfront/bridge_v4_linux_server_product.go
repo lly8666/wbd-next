@@ -376,13 +376,14 @@ func (p *V4LinuxServerProduct) OriginalFECReadback()(V4PublicFecReadback,error){
 // drained M1/M4 outstanding borrows and released the generation; THEN the
 // externally owned Go kernel/WAL/route/TUN cleanup runs, THEN the protected
 // Go logical lane epoch may be reused. Errors remain retryable.
-// Real original Go TLS owner M2 wire counters before Stop. No GUI/CLI
-// operator can forge these numbers; every metric comes from original Rust.
-func (p *V4LinuxServerProduct) OriginalNormalStartupPaddingCounters()(string,uint64,uint64,error){
-    if p==nil{return "",0,0,ErrAdmissionParams}
+// The original Rust M4 counts actual accepted padding. The FEC label is
+// the authenticated owner's configured carrier, not a parity readback gate.
+func (p *V4LinuxServerProduct) OriginalNormalStartupPaddingCounters()(string,uint64,uint64,bool,error){
+    if p==nil{return "",0,0,false,ErrAdmissionParams}
     p.mu.Lock();defer p.mu.Unlock()
-    if p.owner==nil||p.stopped{return "",0,0,ErrAdmissionUnsupported}
-    return p.owner.normalStartupPaddingCounters()
+    if p.owner==nil||p.stopped{return "",0,0,false,ErrAdmissionUnsupported}
+    mode,records,bytes,err:=p.owner.normalStartupPaddingCounters()
+    return mode,records,bytes,p.fec!=nil,err
 }
 func (p *V4LinuxServerProduct) OriginalFecTxFailures()(V4PublicFecTxFailures,error){
     if p==nil{return V4PublicFecTxFailures{},ErrAdmissionParams}

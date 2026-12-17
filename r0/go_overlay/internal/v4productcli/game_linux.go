@@ -797,6 +797,8 @@ func runGameMultiServer(
     }
     retireNormal:=func(rec *originalV4MultiRecord,reason string)error{
         if rec==nil||rec.product==nil||!rec.ready||rec.stopping{return nil}
+        mode,count,padded,fec,padErr:=rec.product.OriginalNormalStartupPaddingCounters()
+        logNormalStartupPadding("server",fec,mode,count,padded,padErr)
         if actual,e:=rec.product.OriginalFECReadback();e==nil{
             log.Printf("V4_PUBLIC_MIXED_NORMAL_FEC_EFFECTIVE mode=%s profile=%d requested=%d applied=%d",
                 actual.Mode,actual.Profile,actual.RequestedRevision,actual.AppliedRevision)
@@ -1064,6 +1066,7 @@ func runGameMultiServer(
                     SharedTun:shared,CleanupOwnedNetwork:func()error{return nil},
                     PerClientNormalFEC:true,FECMode:realityfront.FecV2Off,
                     FECProfile:c.fecProfile,DisableOuterRepair:c.disableOuterRepair,
+                    OuterIPMTU:c.outerMTU,
                     PeerPersona:actualPersona,Authenticate:originalV4CredentialCheck(c),
                 }
                 product,e:=realityfront.NewV4LinuxServerProduct(normalCfg)

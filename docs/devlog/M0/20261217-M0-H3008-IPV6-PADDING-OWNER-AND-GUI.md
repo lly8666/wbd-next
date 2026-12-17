@@ -1,0 +1,11 @@
+# H3008 — repair existing startup-padding ownership and exercise real Windows IPv6 GUI
+
+H3006 original run 49959755749: Windows legacy Fixed6 flows fails in both IPv4 and IPv6 *after* original protected admission: original-Go private Windows Rust owner refused. Off supplies real application/MTU/Stop control. Both Normal Windows arms have intact TCP/UDP/Stop and active client off (zero) vs flows (37 copied records / 8,742 bytes); their shared Linux server missing non-FEC counters was a separate readback defect. Linux both ISAs Fixed6 OFF/flows exact and Normal flows business exact; Linux mixed-default server also omitted the existing outer-MTU argument to the authenticated Normal owner. No evidence the issue was IPv6 address entry or DLL symbol absence.
+
+Use the already-shared authenticated FEC source padding handling for Windows Fixed/Auto; accept existing V3 padding bits for the normal native modes, preserving existing option limits. No change to TLS-like cold sequence, protected packet format, parity or retry/ordering. Record only definitely accepted source bytes. Linux adds the missing configured budget on default mixed adoption and reports actual counters without requiring FEC-only readback. Build and verify current WinForms controls, saved profiles, original Go, WinXDP and Rust, true connect/disconnect, AAAA state and real application/Stop.
+
+Functional batch intent M0/M0-DUAL-RUST-TCP, stage padding-fix, run `outer-padding-fix-base-<S>` supersedes H3006 scoped tests, SOURCE=harness=S, fresh Windows x64 and Linux x64/aarch64 builds once. Exact native product with actual Windows GUI Normal off, Fixed6 flows, AAAA Auto flows and Game2 Fixed6 flows, plus original Windows CLI v4 Fixed6 flows. Linux x64/ARM64 IPv6 Normal, Fixed6 and default mixed server with Normal client, flows. Captures corroborate actual bounded wire; read acceptance counters separately. No release or new network/fingerprint feature. NOT_RUN at freeze.
+
+```feature-impact
+{"kind":"updated","ids":["startup-flow-padding","gui-config-feedback"],"reason":"Restore the authorized existing startup-padding selector where the normal FEC owner incorrectly refused it; qualify actual WinForms IPv6 control, no change to protocol."}
+```

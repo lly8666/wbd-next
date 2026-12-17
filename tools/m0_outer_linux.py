@@ -48,7 +48,7 @@ def tun(namespace, dev, expected):
     return {"device": dev, "mtu": link["mtu"], "address": addr["local"]}
 
 
-def owned_stop(role, proc, mode):
+def owned_stop(role, proc, mode, mixed=False):
     stop(proc)
     text = proc.fixture_log.read_text(errors="replace")
     starts = re.findall(r"WBD_DUAL_RUST_TCP_OWNER_START generation=(\d+)", text)
@@ -58,7 +58,9 @@ def owned_stop(role, proc, mode):
     if role == "server":
         assert "V4_PUBLIC_SERVER_MASQUERADE_STOP_DRAINED owned_rule_deleted=1" in text
         marker = ("V4_PUBLIC_GAME_GROUP_STOP_DRAINED reason=server-close remaining_flows=0"
-                  if mode.startswith("game") else "V4_PUBLIC_MULTI_NATIVE_STOP_DRAINED reason=server-close remaining=0")
+                  if mode.startswith("game") else
+                  "V4_PUBLIC_MIXED_NORMAL_STOP_DRAINED reason=server-close remaining_flows=0" if mixed else
+                  "V4_PUBLIC_MULTI_NATIVE_STOP_DRAINED reason=server-close remaining=0")
         assert marker in text, marker
     rings = re.findall(r"WBD_M0_ARCH_L4_STOP published=(\d+) completed=(\d+) full=\d+ kicks=\d+ pending=(\d+)", text)
     if "WBD_M0_ARCH_L4 active=1" in text:
@@ -72,6 +74,9 @@ def session(out, keydir, mode, version, row):
                         for name, n, peer in (("client", C, server), ("server", S, client))}
     game = mode.startswith("game")
     lanes = int(mode[4]) if game else 1
+    default_server = os.environ.get("WBD_OUTER_DEFAULT_SERVER") == "true"
+    if default_server:
+        assert mode == "normal" and version == 6
     selected = mode[:5] if game else {"fixed": "fec-fixed", "auto": "fec-auto"}.get(mode, mode)
     flags = ["--mode", selected]
     if game:
@@ -99,7 +104,8 @@ def session(out, keydir, mode, version, row):
         "-keyout", keydir/"key.pem", "-out", keydir/"cert.pem", "-subj", "/CN="+ident,
         "-addext", "subjectAltName=DNS:"+ident)
     (keydir/"key.pem").chmod(0o600)
-    common = ["--raw-interface", "wan0", "--server-name", ident, "--route-key-hex-file", keydir/"route-key.hex", *flags]
+    common = ["--raw-interface", "wan0", "--server-name", ident, "--route-key-hex-file", keydir/"route-key.hex"]
+    row["server_mode_argument"] = None if default_server else selected
     cmd = ["env", "LD_LIBRARY_PATH="+str(ROOT)]
     with ExitStack() as owners:
         target = server
@@ -109,19 +115,20 @@ def session(out, keydir, mode, version, row):
             owners.enter_context(authority(out, namespace(R), resolver, client, server))
             target, dns = NAME, ["--dns.direct", resolver]
         row["peer_argument"] = target
-        srv = spawn(S, out/"server.log", *cmd, ROOT/"wbd-v4-server", *common,
+        srv = spawn(S, out/"server.log", *cmd, ROOT/"wbd-v4-server", *common, *([] if default_server else flags),
                     "--local-ip", server, "--local-port", "443", "--tun-name", "wbds0",
                     "--tun-ipv4", "10.66.0.1/24", "--lease-pool", "10.66.0.128/25",
                     "--users-file", keydir/"users.json", "--tls-cert", keydir/"cert.pem", "--tls-key", keydir/"key.pem")
         owners.callback(stop, srv)
-        listening = "V4_PUBLIC_GAME_MULTI_SERVER_READY" if game else "V4_PUBLIC_MULTI_SERVER_READY"
+        listening = ("V4_PUBLIC_MIXED_MULTI_SERVER_READY" if default_server else
+                     "V4_PUBLIC_GAME_MULTI_SERVER_READY" if game else "V4_PUBLIC_MULTI_SERVER_READY")
         until(srv, lambda: listening in srv.fixture_log.read_text())
         wire_capture = owners.enter_context(ExitStack())
         wire_capture.enter_context(capture(out, namespace(R), "rc0", client, server, lanes, outer))
         local = [] if dns else ["--local-ip", client]
         if pad is not None:
             local += ["--startup-padding", pad]
-        cli = spawn(C, out/"client.log", *cmd, ROOT/"wbd-v4-client", *common, *local,
+        cli = spawn(C, out/"client.log", *cmd, ROOT/"wbd-v4-client", *common, *flags, *local,
                     "--local-port", "44100", "--peer-ip", target, "--peer-port", "443", *dns,
                     "--tun-name", "wbdc0", "--username", "bench", "--password-file", keydir/"password", "--auto-ip",
                     "--installation-id-file", keydir/"install", "--tls-ca-pem", keydir/"cert.pem", "--tls-verify-server")
@@ -129,7 +136,7 @@ def session(out, keydir, mode, version, row):
         ready = "V4_ORIGINAL_GO_GAME_NATIVE_READY role=client" if game else "V4_ORIGINAL_GO_CLIENT_NATIVE_READY role=client"
         until(cli, lambda: ready in cli.fixture_log.read_text())
         ready = (f"V4_ORIGINAL_GO_GAME_NATIVE_READY role=server lanes={lanes} original_tls=1 rust_m4=1"
-                 if game else "V4_PUBLIC_MULTI_SESSION_READY role=server")
+                 if game else "V4_PUBLIC_MIXED_NORMAL_READY role=server" if default_server else "V4_PUBLIC_MULTI_SESSION_READY role=server")
         until(srv, lambda: ready in srv.fixture_log.read_text())
         row["tuns"] = {"client": tun(C, "wbdc0", expected), "server": tun(S, "wbds0", expected)}
         lease = row["tuns"]["client"]["address"]
@@ -147,7 +154,7 @@ def session(out, keydir, mode, version, row):
             row["stress"] = run_case(out, lambda *a: namespace(T,*a), lambda *a: namespace(C,*a),
                 str, lease, "198.18.77.2", "198.18.77.1", mode,
                 lambda: impairment(out, namespace(R), "rs0", "rc0", client, server))
-        row["stop"] = {"client": owned_stop("client", cli, mode), "server": owned_stop("server", srv, mode)}
+        row["stop"] = {"client": owned_stop("client", cli, mode), "server": owned_stop("server", srv, mode, default_server)}
         if pad is not None:
             row["padding_copied"] = {role: read_pad(p.fixture_log, role, pad, mode)
                 for role, p in (("client", cli), ("server", srv))}

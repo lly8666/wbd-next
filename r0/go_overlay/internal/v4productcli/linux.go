@@ -1824,8 +1824,8 @@ func runServer(ctx context.Context,c config,ifindex uint32,tun *ownedTun,
     *connected=handoffCommitted.Load()
     log.Printf("V4_PUBLIC_GO_RX_POST_HANDOFF role=server mode=%s go_data_full_copies=%d",c.fecMode,goPostHandoffDataCopies.Load())
     if *connected{
-        m,n,b,e:=product.OriginalNormalStartupPaddingCounters()
-        logNormalStartupPadding("server",c.fecMode!=realityfront.FecV2Off,m,n,b,e)
+        m,n,b,fec,e:=product.OriginalNormalStartupPaddingCounters()
+        logNormalStartupPadding("server",fec,m,n,b,e)
         counters,countErr:=product.OriginalOuterCounters()
         logAuthenticOuter("server",counters,countErr)
         cpu,cpuErr:=product.OriginalWorkerCPU()
@@ -1993,13 +1993,10 @@ func runSharedMultiServer(
         // the shared manual server has no singleton process-wide counters.
         // This is cold Stop only, never a packet path and never CLI intent.
         outer,outerErr:=rec.product.OriginalOuterCounters()
-        // Read original per-session M4 padding before generation Stop,
-        // not a process-wide counter or unauthenticated CLI preference.
-        if mode,count,padded,e:=rec.product.OriginalNormalStartupPaddingCounters();e==nil{
-            if effective,e:=rec.product.OriginalFECReadback();e==nil{
-                logNormalStartupPadding("server",effective.Mode!="off",mode,count,padded,nil)
-            }
-        }
+        // Read actual per-session M4 padding before Stop, including Normal
+        // owners without a FEC monitor; do not infer copies from CLI intent.
+        mode,count,padded,fec,padErr:=rec.product.OriginalNormalStartupPaddingCounters()
+        logNormalStartupPadding("server",fec,mode,count,padded,padErr)
         // Read the REAL per-session Rust FEC applied strength before
         // generation-owned Stop; not the server's global CLI default.
         if effective,e:=rec.product.OriginalFECReadback();e==nil{

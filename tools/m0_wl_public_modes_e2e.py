@@ -68,6 +68,7 @@ for mode in modes:
   350 if game_stages else 240 if (slow and mode.startswith("game"))
   else 690 if slow else 165)
  if env.get("WBD_H2962_PACKAGED_GUI")=="1":mode_seconds=300
+ if env.get("WBD_M0_OUTER_GUI_LIVE")=="1":mode_seconds=225
  if env.get("WBD_H2947_WORK_CREDIT")=="1":mode_seconds=600
  if env.get("WBD_WL_NATIVE_OUTER_FAMILY") and env.get("WBD_OUTER_STRESS"):
   mode_seconds=255  # 60s active + bounded drain + original TLS and owned Stop

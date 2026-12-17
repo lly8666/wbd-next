@@ -45,13 +45,22 @@ pub(super) fn seal_symbol_entry(e:&mut Entry,epoch:[u8;16],luid:u64,ifindex:u32,
 pub(super) fn queue_symbol_entry(e:&mut Entry,epoch:[u8;16],luid:u64,ifindex:u32,
     kind:u8,frame:&[u8],out_capacity:usize
 )->Result<(usize,u32,u64),i32>{
+    queue_symbol_entry_with_padding(e,epoch,luid,ifindex,kind,frame,out_capacity,0)
+}
+fn queue_symbol_entry_with_padding(e:&mut Entry,epoch:[u8;16],luid:u64,
+    ifindex:u32,kind:u8,frame:&[u8],out_capacity:usize,padding:usize,
+)->Result<(usize,u32,u64),i32>{
     if !v3_ready(e,epoch,luid,ifindex)||!matches!(kind,2|3)||
-       frame.len()<10||frame.len()>2048||out_capacity<frame.len()+31{
+       frame.len()<10||frame.len()>2048||padding>500||(kind!=2&&padding!=0)||
+       out_capacity<frame.len()+FIXED_WIRE_OVERHEAD+padding{
        return Err(INVALID)
     }
     if !e.feature7||e.game_group.is_some(){return Err(INVALID)}
     let budget=normal_off_windows_budget(&e)?;
-    if frame.len()>budget.record_payload_mtu{return Err(INVALID)}
+    if frame.len()>budget.record_payload_mtu||
+       frame.len()+FIXED_WIRE_OVERHEAD+padding>budget.record_wire_mtu{
+        return Err(INVALID)
+    }
     let valid=match kind {
         2=>fec_v2::parse_source(frame,budget.record_payload_mtu).is_ok(),
         3=>fec_v2::parse_repair(frame,budget.record_payload_mtu).is_ok(),
@@ -70,9 +79,13 @@ pub(super) fn queue_symbol_entry(e:&mut Entry,epoch:[u8;16],luid:u64,ifindex:u32
     // Coherently advance the shared M1 owner clock used by DATA, parity
     // and original Rust M2 control; never offer source at synthetic t=0.
     let now=m2_clock();
-    let (pn,seq,used)=e.owner.seal_fec2_product_one(
-        slab,frame.len(),kind,budget,0,epoch,now
-    ).map_err(|_|BAD_STAGE)?;
+    let (pn,seq,used)=if padding==0{
+        e.owner.seal_fec2_product_one(slab,frame.len(),kind,budget,0,epoch,now)
+    }else{
+        e.owner.seal_fec2_product_one_padded(
+            slab,frame.len(),kind,budget,0,epoch,now,padding
+        )
+    }.map_err(|_|BAD_STAGE)?;
     Ok((used,seq,pn))
 }
 pub(super) fn open_symbol(
@@ -349,12 +362,19 @@ pub(super) fn stage_fixed_source_entry(e:&mut Entry,epoch:[u8;16],luid:u64,
         seal_symbol_entry(e,epoch,luid,ifindex,2,source,out)
     })
 }
-pub(super) fn queue_fixed_source_entry(e:&mut Entry,epoch:[u8;16],luid:u64,
-    ifindex:u32,frame:&[u8],out_capacity:usize
-)->Result<(usize,u32,u64),i32>{
-    stage_fixed_source_with(e,epoch,luid,ifindex,frame,out_capacity,|e,source|{
-        queue_symbol_entry(e,epoch,luid,ifindex,2,source,out_capacity)
-    })
+pub(super) fn queue_fixed_source_entry_with_padding(
+    e:&mut Entry,epoch:[u8;16],luid:u64,ifindex:u32,frame:&[u8],out_capacity:usize,
+    mut propose:impl FnMut(usize)->usize,
+)->Result<((usize,u32,u64),usize),i32>{
+    let mut padding=0;
+    let record=stage_fixed_source_with(e,epoch,luid,ifindex,frame,out_capacity,|e,source|{
+        // FEC's immutable original source is already staged. Only the
+        // existing authenticated kind2 trailer may consume leftover room.
+        // Kind3, FEC symbols and FrozenRecord repair are never padded again.
+        padding=propose(source.len()+FIXED_WIRE_OVERHEAD).min(500);
+        queue_symbol_entry_with_padding(e,epoch,luid,ifindex,2,source,out_capacity,padding)
+    })?;
+    Ok((record,padding))
 }
 fn stage_fixed_source_with(e:&mut Entry,epoch:[u8;16],luid:u64,
     ifindex:u32,frame:&[u8],out_capacity:usize,
@@ -1263,20 +1283,45 @@ mod tests{
 
     #[test]
     fn h2739_windows_fixed_mixed_m1_loan_preserves_source_pending_and_wire_order(){
-        let mut r=Registry{generation:810,entries:BTreeMap::new(),game_groups:BTreeMap::new()};
-        let tx=setup(&mut r,false,731,73);
-        let rx=setup(&mut r,true,732,74);
+        check_fixed_mixed_padding(false,810);
+    }
+    #[test]
+    fn h3006_windows_ipv6_fixed_startup_padding_preserves_source_parity_and_order(){
+        check_fixed_mixed_padding(true,811);
+    }
+    fn check_fixed_mixed_padding(ipv6:bool,generation:u32){
+        let mut r=Registry{generation,entries:BTreeMap::new(),game_groups:BTreeMap::new()};
         let ep=[2;16];
+        let [tx,rx]=if ipv6{
+            let mut owners=[0;2];
+            for (i,server) in [false,true].into_iter().enumerate(){
+                let h=allocate(&mut r,&cold(server),&carrier::ipv6_command(41001,true),server).unwrap();
+                assert_eq!(commit(&mut r,h,0,0,500),OK);
+                assert_eq!(bind_wintun(&mut r,h,ep,731+i as u64,73+i as u32),OK);
+                assert_eq!(set_outer_inner_budget(&mut r,h,ep,731+i as u64,73+i as u32,
+                    1280,1175),Ok(1175));
+                owners[i]=h;
+            }
+            owners
+        }else{[setup(&mut r,false,731,73),setup(&mut r,true,732,74)]};
         let a=data(1);let b=data(2);let repaired=data(3);
         let mut wires=[Vec::new(),Vec::new(),Vec::new()];
         let meta={
             let mut e=r.entries[&tx].lock().unwrap();
             m2_arm_entry(&mut e,ep,731,73).unwrap();
-            let (used0,seq0,pn0)=queue_fixed_source_entry(&mut e,ep,731,73,&a,2048).unwrap();
+            let pad=if ipv6{400}else{0};
+            let ((used0,seq0,pn0),pad0)=queue_fixed_source_entry_with_padding(
+                &mut e,ep,731,73,&a,1220,|unpadded|{assert_eq!(unpadded,81);pad}).unwrap();
+            assert_eq!((used0,pad0),(81+pad,pad));
             let mut repair=[0u8;2048];
             let (n,_)=encode_repair_entry(&e,ep,731,73,999,5,0,&[repaired.as_slice()],&mut repair).unwrap();
+            assert_eq!(queue_symbol_entry_with_padding(&mut e,ep,731,73,3,
+                &repair[..n],2048,1),Err(INVALID));
             let (used1,seq1,pn1)=queue_symbol_entry(&mut e,ep,731,73,3,&repair[..n],2048).unwrap();
-            let (used2,seq2,pn2)=queue_fixed_source_entry(&mut e,ep,731,73,&b,2048).unwrap();
+            let ((used2,seq2,pn2),pad2)=queue_fixed_source_entry_with_padding(
+                &mut e,ep,731,73,&b,1220,|_|0).unwrap();
+            assert_eq!(used1,n+FIXED_WIRE_OVERHEAD);
+            assert_eq!((used2,pad2),(81,0));
             let meta=[(pn0,seq0,used0),(pn1,seq1,used1),(pn2,seq2,used2)];
             assert_eq!([pn0,pn1,pn2],[0,1,2]);
             assert_eq!(seq1,seq0+used0 as u32);

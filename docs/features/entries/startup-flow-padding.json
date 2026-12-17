@@ -2,20 +2,21 @@
   "schema_version": 1,
   "id": "startup-flow-padding",
   "name": "Tunnel TCP/UDP record随机填充",
-  "summary": "H2201 Linux x86/ARM原V4 V2客户端模式同步24/24真业务PASS_SCOPED；H2202用户令只保留强制新版V4加密控制并给失败回包变长，补Windows CLI/GUI TLS传参，当前SOURCE需重测。完整029技术OPEN。",
+  "summary": "H3008 恢复 Windows Fixed/Auto 已有随机填充选项；H3006 复现老故障。Linux 默认监听和混合模式沿现有架构，不改外层协议。实际 WinForms 与双端相同源码验证待跑。",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "main",
   "main_development_reason": "用户2026-11-02授权规划后续PLAN028–030；当前不切换PLAN027，仅预登记。",
   "available_on": [
-    "main"
+    "main",
+    "experiment/m0-dual-rust-tcp"
   ],
   "defaults": {
     "planned_mode": "off；旧TLS bool映射tls，显式flows启用新增行为",
     "planned_bounds": "随机20..30条/2..3秒（先到为止，0-room有效record也计数和开窗）；每条0..min(500B,真实MTU余量)；无累计填充字节或10%比例预算；256个有界流跟踪槽"
   },
   "usage": {
-    "cli": "--startup-padding off|tls|flows；空值继承旧 tls-startup-padding=true→tls，否则默认off；Normal及Game2/4重连生效，Fixed/Auto仍未扩展。",
+    "cli": "--startup-padding off|tls|flows；默认 off，旧 TLS bool 兼容。H3008 将现有 Windows Fixed/Auto 的 V3 开关接入已用的 FEC 源记录封装；正常接线和校验待验，未改变 parity/重传。",
     "config": "Game2/4原Go保护TLS组→native V5冷ABI off/tls/flows→原Rust GameAdapter每lane AEAD真实补零填充。FEC只按source真实IPv4分类、Parity/Health不填。H2169 off零、tls/flows真NPF成功发送后统计，Game2 0/837/7663B、Game4 fixed 0/843/16391B；同源二进制/Stop实测PASS_SCOPED。",
     "gui": "Windows WinForms/CLI原有 off/tls/flows 冷配置及保存路径，H2202已把Normal/FEC Fixed/Auto/Game2/Game4选择接入V4原Go TLS加密请求/确认与Windows Game多lane验证；当前SOURCE Windows Native GoTLS/WinForms/原RustDLL待Action确认，不能用Linux原生PASS代替Windows真实NPF/Wintun包的签名。",
     "linux_cli": "H2202 唯一TLS Admission v2；加密请求/确认/拒绝回复各CSPRNG尾部32–500B，客户端off/tls/flows驱动Linux/Windows Rust。Linux真网24/24，Win/Linux/ARM GoTLS通过；Android/OpenWrt仅构建，物理设备/DPI未验。"
@@ -57,7 +58,8 @@
     "docs/decisions/M0-LEGACY-ROLLOUT-20261102.md",
     "docs/decisions/M0-PLAN029B-OPTIONAL-SPLIT-FAKEIP-IPV6-20261116.md",
     "docs/decisions/M0-PLAN029-H2200-PROTECTED-ADMISSION-PADDING-V2-20261118.md",
-    "docs/decisions/M0-PLAN029-H2202-SINGLE-PROTECTED-CONTROL-20261118.md"
+    "docs/decisions/M0-PLAN029-H2202-SINGLE-PROTECTED-CONTROL-20261118.md",
+    "docs/devlog/M0/20261217-M0-H3008-IPV6-PADDING-OWNER-AND-GUI.md"
   ],
   "verification": [
     {
@@ -199,6 +201,13 @@
       "status": "NOT_RUN",
       "source_sha": null,
       "evidence": null
+    },
+    {
+      "platform": "Linux x86_64/arm64 and Windows x64",
+      "scope": "Frozen H3003: Windows Fixed6 flows refuses the owner for IPv4/IPv6, Fixed6 off passes. Both Windows Normal control arms completed original business and Stop; Linux Normal flows both ISAs completed business/Stop with positive client counts. Only Normal Linux server receipt missing. Both Linux Fixed6 arms and OFF controls complete.",
+      "status": "FAIL",
+      "source_sha": "b3c3b3eee003a7d19da0d28352d2bc088e6a0284",
+      "evidence": "docs/evidence/M0/20261217-H3006-IPV6-PADDING-BASELINE.json"
     }
   ],
   "limitations": [

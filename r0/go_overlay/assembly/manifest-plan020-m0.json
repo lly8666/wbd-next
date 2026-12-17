@@ -1917,7 +1917,7 @@
       "kind": "create",
       "path": "internal/v4productcli/linux.go",
       "overlay_path": "r0/go_overlay/internal/v4productcli/linux.go",
-      "result_blob": "25ab3e4f5b00c364ae46a94c5b5b106603a44bb6"
+      "result_blob": "69059c2b716d13109c4743bb3e3e7dc535eb0345"
     },
     {
       "kind": "replace",
@@ -1998,7 +1998,7 @@
       "kind": "create",
       "path": "internal/v4productcli/game_linux.go",
       "overlay_path": "r0/go_overlay/internal/v4productcli/game_linux.go",
-      "result_blob": "4331f2238dd003f6e286f9d6a03d022d71e14592"
+      "result_blob": "01bd23d50d77c07889218753a511e5e730922d20"
     },
     {
       "kind": "create",
@@ -2118,7 +2118,7 @@
       "kind": "create",
       "path": "internal/realityfront/bridge_v4_windows_native_split_probe.go",
       "overlay_path": "r0/go_overlay/internal/realityfront/bridge_v4_windows_native_split_probe.go",
-      "result_blob": "8c5252154329b37ee47e1adefb1c37c44b47fe6c"
+      "result_blob": "30d20817e62ed0cbd0cb02b07941203198932c55"
     },
     {
       "kind": "create",

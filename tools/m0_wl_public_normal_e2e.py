@@ -86,6 +86,11 @@ p029b_b4=os.environ.get("WBD_PLAN029B_B4_GUI_THREE_GEN_SCENE")=="1"
 p029b_b5=os.environ.get("WBD_PLAN029B_B5_SAMEVM_SCENE")=="1"
 p029_gui=os.environ.get("WBD_PLAN029_GUI_REAL_SCENE")=="1"
 h2962_gui=os.environ.get("WBD_H2962_PACKAGED_GUI")=="1"
+outer_gui=os.environ.get("WBD_M0_OUTER_GUI_LIVE")=="1"
+if outer_gui and not (os.name=="nt" and os.environ.get("GITHUB_ACTIONS")=="true" and
+    os.environ.get("GITHUB_REF")=="refs/heads/experiment/m0-dual-rust-tcp" and
+    outer_smoke=="6" and native_outer=="default1460" and not (p029_gui or h2962_gui)):
+ raise RuntimeError("native outer GUI is limited to the dedicated IPv6 Windows Actions fixture")
 p029_gui_padding=os.environ.get("WBD_PLAN029_GUI_PADDING_EFFECTIVE_SCENE")=="1"
 p029_gui_reconnect=os.environ.get("WBD_PLAN029_GUI_NORMAL_RECONNECT_SCENE")=="1"
 p029_boot_tc=os.environ.get("WBD_PLAN029_BOOTSTRAP_TC_SCENE")=="1"
@@ -561,7 +566,7 @@ def stop_linux():
    print("WL_REAL_LINUX_OWNED_STOP_REQUEST_TIMEOUT seconds=8",file=sys.stderr,flush=True)
 def stop_windows(p):
  if p and p.poll() is None:
-  try:p.stdin.write("stop\n");p.stdin.flush();p.wait(timeout=70 if h2962_gui else 40 if p029_gui else 15)
+  try:p.stdin.write("stop\n");p.stdin.flush();p.wait(timeout=70 if (h2962_gui or outer_gui) else 40 if p029_gui else 15)
   except Exception:
    p.terminate()
    try:p.wait(timeout=4)
@@ -1029,10 +1034,11 @@ try:
  # WinForms process argv. H1845 must check the frozen user config,
  # never mistake GUI parent process flags for the Go child flags.
  product_user_args=tuple(args)
- if h2962_gui:
+ if h2962_gui or outer_gui:
   from m0_h2962_gui_live_bridge import prepare
-  args,gui_root=prepare(root,out,cli,lib,args)
-  report["original_client_entry"]="H2962_PACKAGED_GUI_REAL_BUTTON"
+  args,gui_root=prepare(root,out,cli,lib,args,outer_gui=outer_gui)
+  report["original_client_entry"]=("OUTER_WINFORMS_REAL_BUTTON_GO_RUST" if outer_gui
+                                  else "H2962_PACKAGED_GUI_REAL_BUTTON")
  elif p029_gui:
   from m0_plan029_gui_real_bridge import prepare
   args,gui_root=prepare(root,out,cli,lib,args,rules)
@@ -1041,6 +1047,10 @@ try:
  # Original signed Windows Go passes one cold diagnostic bit to Rust only
  # for this P2 scene; ordinary users never incur socket-byte telemetry.
  client_env=os.environ.copy()
+ if outer_gui:
+  from m0_outer_wire import inner_mtu
+  client_env["WBD_M0_OUTER_GUI_INNER"]=str(inner_mtu(mode,6,configured_mtu))
+  client_env["WBD_M0_OUTER_GUI_AAAA"]=peer if mode=="auto" else ""
  if h2975_capture is not None:client_env['WBD_H2968_TRACE_DIR']=str(h2975_capture.out/'client')
  if os.environ.get("WBD_H2929_DEFAULT_RECOVERY")=="1":
   assert not any(k in client_env for k in ("WBD_M0_MIDDLE_RECOVERY_PROBE","WBD_M0_MIDDLE_HEAD_REPAIR","WBD_M0_LINUX_PARITY","WBD_M0_MIDDLE_CC"))
@@ -1088,7 +1098,7 @@ try:
  w=subprocess.Popen(args,stdin=subprocess.PIPE,stdout=log,stderr=subprocess.STDOUT,
                     text=True,env=client_env)
  game_cold_stage("COLD_CLIENT_SPAWNED")
- if not (p029_gui or h2962_gui):
+ if not (p029_gui or h2962_gui or outer_gui):
   resource_worker=threading.Thread(
    target=sample_windows_original_process,
    args=(w,out/"windows-original-go-rust-process-1hz.jsonl",resource_stop),
@@ -1242,8 +1252,8 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
  else:
   ready(out/"client.log",
        ("PLAN029_H2061_NORMAL_GUI_RECONNECT_SECOND_APPLIED"
-        if p029_gui_reconnect else "H2962_REAL_GUI_APPLIED_PASS" if h2962_gui else "WBD_WINDOWS_CLIENT_READY"),
-       w,110 if (p029_gui_reconnect or h2962_gui) else 30)
+        if p029_gui_reconnect else "H2962_REAL_GUI_APPLIED_PASS" if (h2962_gui or outer_gui) else "WBD_WINDOWS_CLIENT_READY"),
+       w,110 if (p029_gui_reconnect or h2962_gui or outer_gui) else 30)
  if h2962_gui or os.environ.get("WBD_H2947_WORK_CREDIT")=="1":
   if h2955_isolation is not None:
    h2955_isolation.after_apply()
@@ -3807,6 +3817,26 @@ print(json.dumps(result),flush=True)
   assert live["result"]=="PASS" and live["original_buttons"] and live["owned_stop"]
   report["h2962_packaged_gui"]=live
   (out/"h2962-gui-live.json").write_text(json.dumps(live,indent=2))
+ if outer_gui:
+  live=json.loads((gui_root/"data/outer-gui-live.json").read_text())
+  padding=os.environ.get("WBD_OUTER_PADDING_MODE") or "off"
+  client_text=(out/"client.log").read_text(errors="replace")
+  overlay=json.loads((gui_root/"gui-overlay-source.json").read_text(encoding="utf-8-sig"))
+  if (live["result"]!="PASS" or not live["original_buttons"] or not live["owned_stop"] or
+      any(live[key]!=padding for key in ("startup_padding_saved","startup_padding_check_config","startup_padding_active")) or
+      live["inner_mtu"]!=windows_inner or live["aaaa_displayed"]!=(mode=="auto") or
+      overlay["source_sha"]!=report["product_binary_source"]):
+   raise RuntimeError("actual WinForms profile/Go state/owned Stop proof mismatch")
+  # Existing native owner mode readback only: no packet-length tuning or claim.
+  receipt=(r"^WBD_PLAN029_GAME_PADDING_COLD_EFFECTIVE mode=([a-z]+) "
+           if is_game else r"^WBD_PLAN029_M1_STARTUP_PADDING_NPF_RECEIPT mode=([a-z]+) ")
+  accepted=re.findall(receipt,client_text,re.MULTILINE)
+  if accepted!=[padding]:
+   raise RuntimeError("WinForms startup-padding mode not confirmed by the native owner: "+repr(accepted))
+  live.update(native_owner_mode=accepted[0],product_source=overlay["source_sha"],
+              harness_source=os.environ["GITHUB_SHA"],gui_sha256=hashlib.sha256((gui_root/"WBD.exe").read_bytes()).hexdigest())
+  report["outer_gui_live"]=live
+  (out/"outer-gui-live.json").write_text(json.dumps(live,indent=2))
  if h2955_isolation is not None:
   h2955_isolation.close();report["h2955_isolation"]=h2955_isolation.receipt;h2955_isolation=None
  if timed_rotation:
@@ -4676,7 +4706,7 @@ finally:
   try:wsl("rm","-f",route_guest,timeout=10)
   except Exception:pass
  if route_local and route_local.exists():route_local.unlink()
- if (p029_gui or h2962_gui) and gui_root is not None:
+ if (p029_gui or h2962_gui or outer_gui) and gui_root is not None:
   for name in ("route-key.hex","gui-seed.json","profiles.json","active.json","pending.json","h2962-effective.json","server-ca.pem"):
    (gui_root/"data"/name).unlink(missing_ok=True)
  (out/"tls-firstflight.pcap").unlink(missing_ok=True)

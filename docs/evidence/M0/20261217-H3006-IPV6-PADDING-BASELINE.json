@@ -1,0 +1,310 @@
+{
+  "schema_version": 1,
+  "role_id": "M0",
+  "task_id": "M0-DUAL-RUST-TCP",
+  "reservation_revision": 4,
+  "assignment_epoch": 1,
+  "request_id": "outer-padding-base-2640ee95cb852a69740e00dbdbbbdf7a6081d09e",
+  "kind": "functional",
+  "source_sha": "b3c3b3eee003a7d19da0d28352d2bc088e6a0284",
+  "harness_sha": "2640ee95cb852a69740e00dbdbbbdf7a6081d09e",
+  "config": {
+    "binary_run": "49956554776",
+    "linux_cases": [
+      {
+        "family": 6,
+        "mode": "normal",
+        "pad": "flows"
+      },
+      {
+        "family": 6,
+        "mode": "fixed",
+        "pad": "off"
+      },
+      {
+        "family": 6,
+        "mode": "fixed",
+        "pad": "flows"
+      }
+    ],
+    "seed": 0,
+    "stage": "padding",
+    "win_cases": [
+      {
+        "family": 6,
+        "mode": "normal",
+        "pad": "off"
+      },
+      {
+        "family": 6,
+        "mode": "normal",
+        "pad": "flows"
+      },
+      {
+        "family": 6,
+        "mode": "fixed",
+        "pad": "off"
+      },
+      {
+        "family": 6,
+        "mode": "fixed",
+        "pad": "flows"
+      },
+      {
+        "family": 4,
+        "mode": "fixed",
+        "pad": "flows"
+      }
+    ]
+  },
+  "config_sha256": "0719b11b44db8c93070c2f9a1f97f935c7c96bfd6549ba77161c5796d7f1c73a",
+  "seed": 0,
+  "scenario": "native-outer-padding-base",
+  "workflow": ".github/workflows/m0-plan029-linux-dual-isa-native.yml",
+  "dispatch_ref": "experiment/m0-dual-rust-tcp",
+  "run_id": 49959755749,
+  "run_attempt": 1,
+  "created_at": "2026-12-17T02:29:51Z",
+  "conclusion": "failure",
+  "result": "FAIL",
+  "artifact_verified": true,
+  "jobs": [
+    {
+      "id": 153991852992,
+      "name": "native-outer / freeze",
+      "labels": [
+        "ubuntu-24.04"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 153991903422,
+      "name": "native-outer / Windows WSL2 / IPv6 / normal / flows",
+      "labels": [
+        "windows-2025"
+      ],
+      "result": "failure",
+      "failures": [
+        "Native WinXDP client and real routed WSL2 Linux server"
+      ]
+    },
+    {
+      "id": 153991903456,
+      "name": "native-outer / Linux x86_64 / IPv6 / fixed / flows",
+      "labels": [
+        "ubuntu-24.04"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 153991903474,
+      "name": "native-outer / Windows WSL2 / IPv6 / fixed / flows",
+      "labels": [
+        "windows-2025"
+      ],
+      "result": "failure",
+      "failures": [
+        "Native WinXDP client and real routed WSL2 Linux server"
+      ]
+    },
+    {
+      "id": 153991903517,
+      "name": "native-outer / Windows WSL2 / IPv4 / fixed / flows",
+      "labels": [
+        "windows-2025"
+      ],
+      "result": "failure",
+      "failures": [
+        "Native WinXDP client and real routed WSL2 Linux server"
+      ]
+    },
+    {
+      "id": 153991903537,
+      "name": "native-outer / Linux aarch64 / IPv6 / normal / flows",
+      "labels": [
+        "ubuntu-24.04-arm"
+      ],
+      "result": "failure",
+      "failures": [
+        "Original Linux endpoints and isolated IPv4 application"
+      ]
+    },
+    {
+      "id": 153991903541,
+      "name": "native-outer / Linux aarch64 / IPv6 / fixed / off",
+      "labels": [
+        "ubuntu-24.04-arm"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 153991903578,
+      "name": "native-outer / Linux x86_64 / IPv6 / normal / flows",
+      "labels": [
+        "ubuntu-24.04"
+      ],
+      "result": "failure",
+      "failures": [
+        "Original Linux endpoints and isolated IPv4 application"
+      ]
+    },
+    {
+      "id": 153991903586,
+      "name": "native-outer / Windows WSL2 / IPv6 / normal / off",
+      "labels": [
+        "windows-2025"
+      ],
+      "result": "failure",
+      "failures": [
+        "Native WinXDP client and real routed WSL2 Linux server"
+      ]
+    },
+    {
+      "id": 153991903592,
+      "name": "native-outer / Linux aarch64 / IPv6 / fixed / flows",
+      "labels": [
+        "ubuntu-24.04-arm"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 153991903642,
+      "name": "native-outer / Windows WSL2 / IPv6 / fixed / off",
+      "labels": [
+        "windows-2025"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 153991903670,
+      "name": "native-outer / Linux x86_64 / IPv6 / fixed / off",
+      "labels": [
+        "ubuntu-24.04"
+      ],
+      "result": "success",
+      "failures": []
+    }
+  ],
+  "artifacts": [
+    {
+      "id": 17072123919,
+      "name": "outer-linux-aarch64-v6-fixed-pad-flows",
+      "size_in_bytes": 11802,
+      "digest": "sha256:128db9b1772026a72641ed8a6174da82bbc4afdf41970ac212f17c1251dff6f9",
+      "expires_at": "2026-12-31T02:30:22Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17073631465,
+      "name": "outer-linux-aarch64-v6-fixed-pad-off",
+      "size_in_bytes": 11785,
+      "digest": "sha256:b47c764d72ff702803e9ce04b0738e86bb85fcfdf5ffcb18a3acdea5b2cfdf85",
+      "expires_at": "2026-12-31T02:30:22Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17073443358,
+      "name": "outer-linux-aarch64-v6-normal-pad-flows",
+      "size_in_bytes": 10437,
+      "digest": "sha256:dfebabd745e9afe182be3968fd7b35a1e1aa2f509c0e83464611afcd854aae8a",
+      "expires_at": "2026-12-31T02:30:24Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17074275260,
+      "name": "outer-linux-x86_64-v6-fixed-pad-flows",
+      "size_in_bytes": 11812,
+      "digest": "sha256:243a11eff1700814bd580c5a1951d01a23895ec93eb5ded6d3dab1620087e3ea",
+      "expires_at": "2026-12-31T02:30:25Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17073356336,
+      "name": "outer-linux-x86_64-v6-fixed-pad-off",
+      "size_in_bytes": 11790,
+      "digest": "sha256:7e60d85bc9612cc3aa0ba996fd6e9c5ea5d8deb766ea699a5f0e4a8892230a65",
+      "expires_at": "2026-12-31T02:30:25Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17072418525,
+      "name": "outer-linux-x86_64-v6-normal-pad-flows",
+      "size_in_bytes": 10391,
+      "digest": "sha256:cfca8f6cebe12072569e7b08bcceeecda4b6f66be72be8d0d0bb88a3fe646c16",
+      "expires_at": "2026-12-31T02:30:48Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17072883593,
+      "name": "outer-windows-v4-fixed-pad-flows",
+      "size_in_bytes": 16134,
+      "digest": "sha256:65e7b2294136f326ffe83a7057fbbbe26b29e7cd677e9973deefb6130c817b72",
+      "expires_at": "2026-12-31T02:31:29Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17073258999,
+      "name": "outer-windows-v6-fixed-pad-flows",
+      "size_in_bytes": 16218,
+      "digest": "sha256:1238e99b7c202eb28ea90fe419a5ec5d7d702da9a86cf52738ea5a0fa7cd90b4",
+      "expires_at": "2026-12-31T02:31:51Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17073907066,
+      "name": "outer-windows-v6-fixed-pad-off",
+      "size_in_bytes": 31413,
+      "digest": "sha256:100375313b3e4a0c88b37b9394402f248e2f9766072e9a79238d98273a47585d",
+      "expires_at": "2026-12-31T02:31:54Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17073797506,
+      "name": "outer-windows-v6-normal-pad-flows",
+      "size_in_bytes": 29992,
+      "digest": "sha256:e99253b5a8a74499fbb9bb449cc20fdc2e8ee9dd90770e1adc4bbf53d1162554",
+      "expires_at": "2026-12-31T02:32:23Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17073946991,
+      "name": "outer-windows-v6-normal-pad-off",
+      "size_in_bytes": 30161,
+      "digest": "sha256:2f32777f0aba4dcbbf5a70eca2042a4568adaea58d801b3129cccd09db51dcc7",
+      "expires_at": "2026-12-31T02:32:07Z",
+      "digest_verified": true
+    }
+  ],
+  "scope": "Frozen H3003: Windows Fixed6 flows refuses the owner for IPv4/IPv6, Fixed6 off passes. Both Windows Normal control arms completed original business and Stop; Linux Normal flows both ISAs completed business/Stop with positive client counts. Only Normal Linux server receipt missing. Both Linux Fixed6 arms and OFF controls complete.",
+  "business": "9 of 11 app and Stop; 5 of 11 comprehensive padding checks",
+  "physical": "NOT_RUN",
+  "performance": "NOT_RUN",
+  "scope_details": [
+    {
+      "platform": "Windows x64 v6 Normal",
+      "result": "Application+Stop in both arms; 0/0 off, 37 records / 8742 B flows at client; Linux Normal server receipt missing"
+    },
+    {
+      "platform": "Windows x64 v4/v6 Fixed6 flows",
+      "result": "After actual cold auth and WinXDP readiness, original-Go private Windows Rust owner refused; business NOT_RUN"
+    },
+    {
+      "platform": "Windows x64 v6 Fixed6 off",
+      "result": "PASS, 0/0"
+    },
+    {
+      "platform": "Linux native x64/ARM64 v6 Normal flows",
+      "result": "Both exact app+Stop; client 4/1525B x64 and 4/437B ARM64, server receipt missing"
+    },
+    {
+      "platform": "Linux native x64/ARM64 v6 Fixed6 off/flows",
+      "result": "4/4 PASS, off zero, flows positive on both endpoints"
+    }
+  ],
+  "review_note": "Independently downloaded and verified all 11 ZIP digests and CRC; scoped comparisons of applications, owner receipts and missing evidence, not performance."
+}

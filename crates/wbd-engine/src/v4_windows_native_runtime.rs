@@ -664,16 +664,30 @@ fn stage_sources(
      let mut copied_prefix_start=None;
      {
          let mut e=lock_owner(lane,counters,LockDirection::Tx)?;
+         let pad_enabled=split.as_ref().is_some_and(|s|s.startup_padding_enabled());
          if fixed{
              total=0;
+             #[cfg(feature="fec2_product_record")]
+             let padding_cap=if pad_enabled{
+                 normal_off_windows_budget(&e)?.record_wire_mtu.min(MAX_IPV4)
+             }else{0};
              for i in 0..count{
                  let j=order[i];
                  #[cfg(feature="fec2_product_record")]
                  {
                      source_slots[i]=total;
-                     let (used,seq,pn)=fec2::queue_fixed_source_entry(
-                         &mut e,cfg.epoch,cfg.luid,cfg.ifindex,source(j),MAX_IPV4
+                     let business=source(j);
+                     let ((used,seq,pn),pad)=fec2::queue_fixed_source_entry_with_padding(
+                         &mut e,cfg.epoch,cfg.luid,cfg.ifindex,business,MAX_IPV4,
+                         |unpadded|if pad_enabled{
+                             let room=padding_cap.saturating_sub(unpadded);
+                             split.as_mut().map(|s|s.propose_tunnel_padding(business,now_ms,room))
+                                 .unwrap_or(0)
+                         }else{0}
                      )?;
+                     // Source/parity can interleave in P2: count padding at
+                     // the actual driver slot, not the input source index.
+                     staged_pad[total]=pad;
                      meta[total]=(pn,seq,used);
                      total+=1;
                      if pipeline{
@@ -728,7 +742,6 @@ fn stage_sources(
          }else{
              if !v3_ready(&e,cfg.epoch,cfg.luid,cfg.ifindex){return Err(INVALID)}
              let budget=normal_off_windows_budget(&e)?;
-             let pad_enabled=split.as_ref().is_some_and(|s|s.startup_padding_enabled());
              let now=m2_clock();
              // Queue only the packets already captured by this turn. M1's
              // 32-entry ready queue accommodates the existing 8/16 batch.
@@ -2084,6 +2097,29 @@ fn stage_sources(
      assert_eq!(offset_of!(ColdSplitSourceV1,tcp_owned),100);
  }
  #[cfg(feature="m0_v4_probe")]
+ fn v3_startup_padding(mode:u32,reserved:u32)->Result<StartupMode,i32>{
+     if !matches!(mode,0|1|2)||reserved&!15!=0||
+        (mode!=2&&reserved&1!=0){return Err(INVALID)}
+     match reserved&12{
+         0=>Ok(StartupMode::Off),4=>Ok(StartupMode::Tls),
+         8=>Ok(StartupMode::Flows),_=>Err(INVALID),
+     }
+ }
+ #[cfg(all(test,feature="m0_v4_probe"))]
+ #[test]
+ fn ipv6_windows_v3_startup_padding_abi_for_normal_fixed_auto(){
+     for mode in [0,1,2]{
+         for (bits,pad) in [(0,StartupMode::Off),(4,StartupMode::Tls),(8,StartupMode::Flows)]{
+             let flags=bits|2|u32::from(mode==2);
+             assert_eq!(v3_startup_padding(mode,flags).unwrap(),pad);
+         }
+         assert_eq!(v3_startup_padding(mode,12),Err(INVALID));
+         assert_eq!(v3_startup_padding(mode,16),Err(INVALID));
+     }
+     assert_eq!(v3_startup_padding(1,9),Err(INVALID));
+     assert_eq!(v3_startup_padding(3,8),Err(INVALID));
+ }
+ #[cfg(feature="m0_v4_probe")]
  #[no_mangle]
  pub unsafe extern "C" fn wbd_m0_win_native_v3_start(
      cfg:*const WbdWinNativeAttachV3)->i32{
@@ -2092,18 +2128,14 @@ fn stage_sources(
      if v3.version!=3 ||
         v3.size as usize!=std::mem::size_of::<WbdWinNativeAttachV3>() ||
         v3.v2.version!=2 ||
-        v3.v2.size as usize!=std::mem::size_of::<WbdWinNativeAttachV2>() ||
-        !matches!(v3.v2.mode,0|1|2) ||
-        v3.v2.reserved>11 ||
-        v3.v2.reserved&12==12 ||
-        (v3.v2.mode!=0&&v3.v2.reserved&12!=0) ||
-        (v3.v2.mode!=2&&v3.v2.reserved&1!=0){return INVALID}
+        v3.v2.size as usize!=std::mem::size_of::<WbdWinNativeAttachV2>(){
+         return INVALID
+     }
+     let pad=match v3_startup_padding(v3.v2.mode,v3.v2.reserved){
+         Ok(mode)=>mode,Err(code)=>return code,
+     };
      let mut split=match unsafe{NativeSplitWorker::new(&v3.split)}{
          Ok(w)=>w,Err(())=>return INVALID
-     };
-     let pad=match v3.v2.reserved&12{
-         0=>StartupMode::Off,4=>StartupMode::Tls,
-         8=>StartupMode::Flows,_=>return INVALID,
      };
      split.set_startup_padding(pad,v3.v2.normal.epoch);
      #[cfg(feature="fec2_product_record")]

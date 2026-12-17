@@ -160,10 +160,8 @@ func(s *V4WindowsAuthenticatedClientOwner) StartNativeIOWithColdSplitProbe(
  switch cold.StartupPaddingMode{
  case "","off":
  case "tls":
-  if mode!=0{return errV4WindowsOwner}
   v2.Reserved|=4
  case "flows":
-  if mode!=0{return errV4WindowsOwner}
   v2.Reserved|=8
  default:return errV4WindowsOwner
  }
