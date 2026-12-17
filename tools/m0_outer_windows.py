@@ -11,6 +11,7 @@ import time
 
 from m0_outer_dns import authority
 from m0_outer_wire import capture, inner_mtu
+from m0_outer_padding import read_pad
 
 HOST6, GUEST6 = "fd42:b0d:81::1", "fd42:b0d:81::2"
 GW6, SERVER6 = "fd42:b0d:82::1", "fd42:b0d:82::2"
@@ -55,7 +56,10 @@ def ipv6_path(stack, h, router):
             "router_to_server": to_server, "router_to_windows": to_host}
 
 
-def guest(path, family, mode, host4, guest4):
+def guest(path, family, mode, host4, guest4, padding=""):
+    if padding:
+        assert padding in ("off", "tls", "flows")
+        os.environ["WBD_OUTER_PADDING_MODE"] = padding
     import m0_h2228_three_runner_relay as h
     import m0_w3_wsl_l4_path as router
     out = Path(path)
@@ -63,7 +67,7 @@ def guest(path, family, mode, host4, guest4):
         if family == "6":
             topology = ipv6_path(owned, h, router)
         else:
-            assert family == "4" and mode == "normal"
+            assert family == "4" and mode in ("normal", "fixed")
             owned.callback(router.teardown, devices=())
             topology = router.configure(host4)
         h.root("ethtool", "-K", router.VETH, "gro", "off", "gso", "off", "tso", "off")
@@ -111,6 +115,15 @@ def verify(out, mode, family):
     if "WBD_M0_ARCH_L4 active=1" in server:
         rings = re.findall(r"WBD_M0_ARCH_L4_STOP published=(\d+) completed=(\d+) full=\d+ kicks=\d+ pending=(\d+)", server)
         assert rings and all(int(p) and p == c and pending == "0" for p, c, pending in rings), rings
+    pad = os.environ.get("WBD_OUTER_PADDING_MODE") or None
+    if pad is not None:
+        row = {"harness_sha": os.environ["GITHUB_SHA"], "source_sha": source,
+               "mode": mode, "family": family, "padding": pad, "wire": wire,
+               "client": read_pad(out/"client.log", "client", pad, mode, windows=True),
+               "server": read_pad(out/"server.log", "server", pad, mode),
+               "stop": report["stop"]}
+        (out/"outer-padding.json").write_text(json.dumps(row, indent=2)+"\n")
+        print("OUTER_PADDING_PASS", json.dumps(row), flush=True)
     print("NATIVE_OUTER_WINDOWS_PASS", json.dumps({"source": source, "harness": os.environ["GITHUB_SHA"], "family": family, "mode": mode,
           "wire": wire, "os_mtu": mtu, "app": report["outer_app"], "stop": report["stop"]}), flush=True)
 
@@ -128,7 +141,9 @@ def host():
     with router_log.open("w") as log:
         owner = subprocess.Popen(["wsl.exe", "-d", "Ubuntu", "-u", "root", "--", "python3", "-u",
                                   unix(__file__), "guest", unix(out), family, mode,
-                                  os.environ["WBD_OUTER_HOST4"], os.environ["WBD_OUTER_GUEST4"]],
+                                  os.environ["WBD_OUTER_HOST4"], os.environ["WBD_OUTER_GUEST4"],
+                                  *([os.environ["WBD_OUTER_PADDING_MODE"]]
+                                    if os.environ.get("WBD_OUTER_PADDING_MODE") else [])],
                                   stdin=subprocess.PIPE, stdout=log, stderr=subprocess.STDOUT)
         try:
             for _ in range(240):

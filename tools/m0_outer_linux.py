@@ -18,6 +18,7 @@ from m0_dual_tcp_lane_smoke import C, R, S, T, N, ROOT, O, make, run, ns, save, 
 from m0_outer_business import exchange
 from m0_outer_dns import authority, NAME
 from m0_outer_wire import capture, inner_mtu
+from m0_outer_padding import read_pad
 
 
 def namespace(name, *args):
@@ -81,6 +82,10 @@ def session(out, keydir, mode, version, row):
     if outer != 1460:
         flags += ["--outer-mtu", str(outer)]
     expected = inner_mtu(mode, version, outer)
+    pad = os.environ.get("WBD_OUTER_PADDING_MODE") or None
+    if pad is not None:
+        assert pad in ("off", "flows", "tls")
+        row["padding_requested"] = pad
     row.update(configured_outer=outer, expected_inner=expected, lanes=lanes)
     ident = "wbd-native.example.test"
     password = secrets.token_hex(16)
@@ -112,6 +117,8 @@ def session(out, keydir, mode, version, row):
         until(srv, lambda: listening in srv.fixture_log.read_text())
         owners.enter_context(capture(out, namespace(R), "rc0", client, server, lanes, outer))
         local = [] if dns else ["--local-ip", client]
+        if pad is not None:
+            local += ["--startup-padding", pad]
         cli = spawn(C, out/"client.log", *cmd, ROOT/"wbd-v4-client", *common, *local,
                     "--local-port", "44100", "--peer-ip", target, "--peer-port", "443", *dns,
                     "--tun-name", "wbdc0", "--username", "bench", "--password-file", keydir/"password", "--auto-ip",
@@ -132,6 +139,9 @@ def session(out, keydir, mode, version, row):
         row["app"] = exchange(out, lambda *a: namespace(T, *a), lambda *a: namespace(C, *a),
                               str, lease, "198.18.77.2", "198.18.77.1", expected)
         row["stop"] = {"client": owned_stop("client", cli, mode), "server": owned_stop("server", srv, mode)}
+        if pad is not None:
+            row["padding_copied"] = {role: read_pad(p.fixture_log, role, pad, mode)
+                for role, p in (("client", cli), ("server", srv))}
         for n, dev in ((C, "wbdc0"), (S, "wbds0")):
             assert not any(link["ifname"] == dev for link in json.loads(ns(n, "ip", "-j", "link")))
         if mode.endswith("-fec"):
@@ -145,10 +155,11 @@ def main(mode, version):
     assert mode in ("normal", "fixed", "auto", "game2", "game2-fec", "game4", "game4-fec")
     assert version == 6 or (version == 4 and mode == "normal")
     manifest = json.loads((ROOT/"manifest.json").read_text())
-    assert manifest["source_sha"] == os.environ["GITHUB_SHA"] and manifest["architecture"] == platform.machine()
+    product = os.environ.get("WBD_PRODUCT_SOURCE", os.environ["GITHUB_SHA"])
+    assert manifest["source_sha"] == product and manifest["architecture"] == platform.machine()
     for name in ("wbd-v4-client", "wbd-v4-server", "libwbd_engine.so"):
         assert hashlib.sha256((ROOT/name).read_bytes()).hexdigest() == manifest["sha256"][name]
-    row = {"status": "INCOMPLETE", "source": os.environ["GITHUB_SHA"], "run": os.environ["GITHUB_RUN_ID"],
+    row = {"status": "INCOMPLETE", "source": product, "harness": os.environ["GITHUB_SHA"], "run": os.environ["GITHUB_RUN_ID"],
            "family": version, "mode": mode, "architecture": platform.machine(), "sha256": manifest["sha256"]}
     assert not any(line.split()[0] in N for line in run("ip", "netns", "list").splitlines())
     try:

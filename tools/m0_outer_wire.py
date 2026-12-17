@@ -3,6 +3,7 @@ from collections import defaultdict
 from contextlib import contextmanager
 from ipaddress import ip_address
 import json
+import os
 import signal
 import struct
 import subprocess
@@ -46,6 +47,7 @@ def audit(raw, client, server, lanes, outer):
     assert struct.unpack_from(endian+"I", raw, 20)[0] == 1, "Ethernet required"
     headers, streams = defaultdict(set), defaultdict(list)
     directions = {"client": [], "server": []}
+    complete_records = defaultdict(list)
     at = 24
     while at < len(raw):
         sec, sub, cap, length = struct.unpack_from(endian+"IIII", raw, at)
@@ -87,7 +89,11 @@ def audit(raw, client, server, lanes, outer):
             assert bool(tcp[13] & 16) == (side == "server")
             headers[port, side].add(syn_mss(tcp[20:hlen]))
         if len(tcp) > hlen:
-            streams[port].append((sec, sub, src, dst, sp, dp, seq, tcp[hlen:]))
+            payload = tcp[hlen:]
+            streams[port].append((sec, sub, src, dst, sp, dp, seq, payload))
+            if os.environ.get("WBD_OUTER_PADDING_MODE") and len(payload) >= 5:
+                if payload[:3] == b"\x17\x03\x03" and int.from_bytes(payload[3:5], "big")+5 == len(payload):
+                    complete_records[side].append(len(payload))
     assert len(streams) == lanes, ("TLS flow count", sorted(streams), lanes)
     result = {"version": version, "client": client, "server": server, "configured_outer": outer,
               "syn_and_synack_mss": expected_mss, "lanes": {}, "raw_capture_retained": False}
@@ -97,6 +103,13 @@ def audit(raw, client, server, lanes, outer):
     for side, lengths in directions.items():
         assert lengths and max(lengths) > 1000, side
         result[side+"_wire"] = {"captured": len(lengths), "max_ip_bytes": max(lengths)}
+        if os.environ.get("WBD_OUTER_PADDING_MODE"):
+            # Encrypted records cannot identify a padding byte by themselves.
+            # Retain only aggregate wire corroboration, not packet data.
+            records = complete_records[side]
+            assert records and max(records) <= expected_mss
+            result[side+"_wire"].update(complete_records=len(records), record_bytes=sum(records),
+                smallest_record=min(records), largest_record=max(records))
     return result
 
 

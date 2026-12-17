@@ -32,7 +32,10 @@ outer_smoke=os.environ.get("WBD_WL_NATIVE_OUTER_FAMILY","")
 # H3003's host-only Auto replay retains both original binary SHAs. Only the
 # harness changed and the workflow verifies product-tree identity before use.
 outer_source=os.environ.get("GITHUB_SHA")
-if outer_smoke=="6" and mode=="auto" and os.environ.get("WIN_PRODUCT_SOURCE")=="b3c3b3eee003a7d19da0d28352d2bc088e6a0284":
+outer_padding=os.environ.get("WBD_OUTER_PADDING_MODE") or None
+if outer_padding and (not outer_smoke or outer_padding not in ("off","tls","flows")):
+ raise RuntimeError("invalid scoped outer padding fixture")
+if ((outer_smoke=="6" and mode=="auto") or (outer_smoke and outer_padding)) and os.environ.get("WIN_PRODUCT_SOURCE")=="b3c3b3eee003a7d19da0d28352d2bc088e6a0284":
  outer_source="b3c3b3eee003a7d19da0d28352d2bc088e6a0284"
 if outer_smoke and (not unified_shared or outer_smoke not in ("4","6") or
     not os.environ.get("GITHUB_SHA") or
@@ -928,6 +931,8 @@ try:
   args[args.index("--route-mode")+1]="all"
  if timed_rotation:
   args.extend(["--rotate-min","30s","--rotate-max","35s"])
+ if outer_padding is not None:
+  args.extend(["--startup-padding",outer_padding])
  if p029b_game_padding:
   # Signed original Game V5 selector; never bypass Go saved cold config.
   args.extend(["--startup-padding",p029b_game_padding])
