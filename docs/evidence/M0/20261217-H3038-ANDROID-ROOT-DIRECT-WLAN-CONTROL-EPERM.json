@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "role_id": "M0",
+  "task_id": "M0-DUAL-RUST-TCP",
+  "kind": "functional",
+  "source_sha": "885c078a71269f4c0ec4044da215096f4fc3c02a",
+  "harness_sha": "49039bf43ca1fda30ca8fc8ae8891e2541067779",
+  "run_id": "50035951512",
+  "artifact_id": "17107630474",
+  "artifact_zip_sha256": "997308a1121426a2a8f81fef2c57b95d6cceadb93bc06b6e4207a9e8f11097f9",
+  "artifact_verified": true,
+  "result": "FAIL",
+  "classification": "FIXTURE_WLAN_POSITIVE_CONTROL_EPERM_BEFORE_ANY_M0_PROCESS",
+  "observed": {
+    "same_android_linux_artifacts_as_H3038": true,
+    "android_api_and_arch": "AOSP Android 15 x86_64, userdebug private Emulator",
+    "selinux": "Enforcing",
+    "app_uid": 10148,
+    "target": "10.248.79.2:45913",
+    "first_udp_send_error": "java.io.IOException: sendto failed: EPERM (Operation not permitted)",
+    "socket_source": "10.248.79.3",
+    "socket_mode": "ordinary IPv4 destination, default unbound Java UDP",
+    "selected_uid_unmarked_route": "10.248.79.2 dev wlan0 table wlan0 src 10.248.79.3 uid 10148",
+    "tunnel_device_or_product_uid_rule": false,
+    "android_cli_or_linux_peer_started": false,
+    "kernel_bpf_selinux_or_permission_adjustment": false,
+    "this_artifact_qualifies_M0_business": false
+  }
+}

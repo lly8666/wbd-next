@@ -39,3 +39,14 @@ packet on either side. The program was authenticated, not delivering.
 Compare ordinary unbound sockets and a private WLAN positive control before
 assigning fault to source address, fixture permission or production UID
 routing. Do not modify Android security policy to create a pass.
+
+The same native bytes on [run 50035951512](https://github.com/lly8666/wbd-next/actions/runs/50035951512)
+isolated the failure outside the product, before starting either native
+process. The newly written ordinary UID test App with no foreground Activity
+gets the same first sendto EPERM on a direct pre-product trusted private
+WLAN datagram, even with no bind, correct wlan0 source/route and a waiting
+host listener. The prior H3038 App-path refusal cannot attribute a product
+route defect. The historical ordinary traffic fixture actually displayed an
+Activity while exercising the normal sockets, which differs from this
+test. Reuse that Activity lifecycle as a controlled ordinary app case;
+no netd, firewall or SELinux policy edits.
