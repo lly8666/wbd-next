@@ -10,6 +10,8 @@ import (
     "log"
     "net"
     "net/netip"
+    "os"
+    "runtime"
     "os/exec"
     "syscall"
     "time"
@@ -58,15 +60,19 @@ func parseOriginalRouteJSON(raw []byte,peer netip.Addr,tunName string,
 )(originalLinuxUnderlay,error){
     var p originalLinuxUnderlay
     if (!peer.Is4()&&!nativeOuterIPv6(peer))||getInterface==nil{return p,fmt.Errorf("original physical route needs numeric IP endpoint")}
-    minMTU:=nativeOuterMinMTU(peer)
     var routes []originalRouteJSON
     if err:=json.Unmarshal(raw,&routes);err!=nil{return p,err}
-    if len(routes)!=1||routes[0].Dev==""||routes[0].Dev==tunName||
-       routes[0].Type=="local"||routes[0].Type=="blackhole"||
-       routes[0].Type=="unreachable"||routes[0].Type=="prohibit"{
+    if len(routes)!=1{return p,fmt.Errorf("no unique physical route for protected TLS peer")}
+    return validateOriginalRoute(routes[0],peer,tunName,getInterface)
+}
+func validateOriginalRoute(r originalRouteJSON,peer netip.Addr,tunName string,getInterface func(string)(*net.Interface,error))(originalLinuxUnderlay,error){
+    var p originalLinuxUnderlay
+    if (!peer.Is4()&&!nativeOuterIPv6(peer))||getInterface==nil{return p,fmt.Errorf("original physical route needs numeric IP endpoint")}
+    minMTU:=nativeOuterMinMTU(peer)
+    if r.Dev==""||r.Dev==tunName||r.Type=="local"||r.Type=="blackhole"||
+       r.Type=="unreachable"||r.Type=="prohibit"{
         return p,fmt.Errorf("no unique physical route for protected TLS peer")
     }
-    r:=routes[0]
     srcText:=r.Prefsrc
     if srcText==""{srcText=r.Src}
     src,err:=netip.ParseAddr(srcText)
@@ -117,12 +123,18 @@ func readOriginalLinuxUnderlayScoped(peer netip.Addr,tunName,mark string)(origin
     family:="-4";if nativeOuterIPv6(peer){family="-6"}
     ctx,cancel:=context.WithTimeout(context.Background(),2*time.Second)
     defer cancel()
-    args:=[]string{"-j",family,"route","get",peer.String()}
+    encoding:="-j"
+    if runtime.GOOS=="android"{encoding="-o"}
+    args:=[]string{encoding,family,"route","get",peer.String()}
     if mark!=""{args=append(args,"mark",mark)}
-    data,err:=exec.CommandContext(ctx,"ip",args...).Output()
-    if err!=nil{return zero,fmt.Errorf("original Linux physical route: %w",err)}
-    p,err:=parseOriginalRouteJSON(data,peer,tunName,net.InterfaceByName)
-    if err!=nil{return zero,err}
+    command:=exec.CommandContext(ctx,"ip",args...)
+    command.Env=append(os.Environ(),"LC_ALL=C")
+    data,err:=command.Output()
+    if err!=nil{return zero,fmt.Errorf("original physical route lookup: %w",err)}
+    parse:=parseOriginalRouteJSON
+    if runtime.GOOS=="android"{parse=parseAndroidRouteText}
+    p,err:=parse(data,peer,tunName,net.InterfaceByName)
+    if err!=nil{return zero,fmt.Errorf("original physical route readback: %w",err)}
     // A route's cached preferred source must still be assigned to the
     // effective interface. Prevent stale local-IP reuse after address loss.
     iface,err:=net.InterfaceByIndex(int(p.ifindex))
