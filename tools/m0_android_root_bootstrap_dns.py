@@ -52,7 +52,7 @@ class BootstrapDNS:
 
 
 @contextmanager
-def scoped_bootstrap_dns(out):
+def scoped_bootstrap_dns(out,*,exact_only=False):
     hosted()
     out = Path(out)
     assert out.is_dir()
@@ -66,11 +66,14 @@ def scoped_bootstrap_dns(out):
     assert all(r.get("dst") != "default" for r in routes)
     hostname = "wbd-" + secrets.token_hex(6) + ".m0.test"
     receipt = BootstrapDNS(hostname, out/"bootstrap-dns.log")
+    # In the combined fixture a distinct DHCP resolver uses the same L2
+    # interface. Explicit-address binding prevents capturing that alias.
+    bind_if = ["--except-interface=lo"] if exact_only else ["--interface=wan0"]
     with receipt.log.open("w") as log:
         proc = subprocess.Popen(
             ["sudo", "-n", "ip", "netns", "exec", SERVER, "dnsmasq",
              "--conf-file=/dev/null", "--keep-in-foreground", "--user=root", "--group=root",
-             "--interface=wan0", "--bind-interfaces", "--listen-address="+SERVER4,
+             *bind_if, "--bind-interfaces", "--listen-address="+SERVER4,
              "--port=53", "--no-resolv", "--no-hosts", "--no-poll",
              "--local=/m0.test/", "--local-ttl=0", "--host-record="+hostname+","+SERVER4,
              "--log-queries=extra", "--log-facility=-"],

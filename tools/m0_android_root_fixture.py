@@ -568,7 +568,8 @@ def main():
             "emulator_wifi_profile":"VirtioWifi,-WiFiPacketStream" if opts.classic_wifi else "stock-default",
             "business_qualification":"NOT_RUN","physical_phone":"NOT_RUN",
             "business_group":opts.business_group or opts.qualification_group,
-            "expected_business_profiles":list(opts.business or []),"active_business_profile":None}
+            "expected_business_profiles":list(opts.business or []),"active_business_profile":None,
+            "fixture_stage":"OWNED_WIRE"}
     try:
         with ExitStack() as owned:
             owned.enter_context(wire(opts.medium))
@@ -579,11 +580,15 @@ def main():
                 from m0_android_root_bootstrap_dns import scoped_bootstrap_dns
                 # Site-local bootstrap resolver listens only at the primary
                 # address, before the distinct DHCP system-DNS alias exists.
-                fixed_bootstrap=owned.enter_context(scoped_bootstrap_dns(opts.out))
+                record["fixture_stage"]="BOOTSTRAP_AUTHORITY"
+                fixed_bootstrap=owned.enter_context(scoped_bootstrap_dns(opts.out,exact_only=True))
             if opts.connected_system_dns:
                 from m0_android_root_connected_dns import connected_system_dns
+                record["fixture_stage"]="SYSTEM_DNS_AUTHORITY"
                 connected_dns=owned.enter_context(connected_system_dns(opts.out,opts.business))
+            record["fixture_stage"]="DHCP"
             lease_file=owned.enter_context(owned_dhcp(opts.out,dns=connected_dns.address if connected_dns else None)) if opts.business else None
+            record["fixture_stage"]="STOCK_AVD"
             owned.enter_context(emulator(opts.out,opts.medium,opts.classic_wifi))
             bootstrap=None
             if opts.hostname_bootstrap:
@@ -598,6 +603,7 @@ def main():
                 record["route_exclusion_owner"]={"package":OWNER_PACKAGE,"uid":stock_identity(OWNER_PACKAGE),
                                                  "apk_purpose":"ordinary_appid_only","gui_and_root_consent":"NOT_RUN"}
             elif opts.apk:
+                record["fixture_stage"]="GUI"
                 try:
                     record["app_menu"]=menu_readback(opts.apk,opts.check_profile,
                         qualified_native=bool(opts.qualification_group),check_defaults=opts.connected_system_dns)
@@ -611,19 +617,24 @@ def main():
                 if opts.connected_system_dns:
                     assert guest("id","-u")=="2000"
                     guest("am","force-stop","org.wbdnext.rootclient.modes")
+            record["fixture_stage"]="STOCK_ADB_ROOT"
             with root_guest() as enforce:
                 record["stock_selinux"]=enforce
                 record["link_preflight"]={}
                 needs_ipv6=not opts.business or any(PROFILES[m][0]==6 for m in opts.business)
+                record["fixture_stage"]="OWNED_LINK"
                 record["tap"]=witness_links(record["link_preflight"],lease_file,needs_ipv6,opts.medium)
                 if opts.business:
+                    record["fixture_stage"]="NATIVE_PROVENANCE"
                     android,linux=opts.android_native.resolve(),opts.linux_native.resolve()
                     record["native_sha256"]=native_products(android,linux,product)
                     if opts.business_group:
                         assert record["native_sha256"]==gate["native_sha256"],"matrix artifacts differ from successful Normal4"
                     device=record["tap"]["guest_iface"]
+                    record["fixture_stage"]="ANDROID_NETWORK_READBACK"
                     with tempfile.TemporaryDirectory() as tmp:
                         record["ordinary_app_network"]=android_network(opts.out,Path(tmp),device,opts.medium)
+                    record["fixture_stage"]="NATIVE_BUSINESS"
                     record["direct_cli_business"]={}
                     if opts.route_qualification:
                         from m0_android_root_route_qualification import qualify_routes
@@ -641,8 +652,10 @@ def main():
                                 outer_mtu=1350 if opts.qualification_group else None,connected_dns=connected_dns)
                         record["active_business_profile"]=None
                     record["business_qualification"]="PASS_SCOPED_STOCK_ROOTED_CLI"
-            record.update(adbd_uid_after=2000,status="PASS_SCOPED" if opts.business else "PASS_LINK_ONLY")
+            record.update(adbd_uid_after=2000,status="PASS_SCOPED" if opts.business else "PASS_LINK_ONLY",
+                          fixture_stage="OWNED_CLEANUP")
         assert all(no_previous(n) for n in (BRIDGE,TAP,ISOLATED_WIRED_TAP,"m0droids0","m0droido0"))
+        record["fixture_stage"]="COMPLETE"
     except Exception as e:
         record["error"]=repr(e)[-3000:]
         raise

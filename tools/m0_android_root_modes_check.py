@@ -150,6 +150,10 @@ def main():
         check(source!="UNVERIFIED","SOURCE_ID_INVALID")
         data=json.loads(read_bounded(opts.business_dir/"result.json",512*1024,"FIXTURE_RECEIPT_UNAVAILABLE"))
         check(data["source_sha"]==data["harness_sha"]==source,"EXACT_SOURCE_UNVERIFIED")
+        stages=("OWNED_WIRE","BOOTSTRAP_AUTHORITY","SYSTEM_DNS_AUTHORITY","DHCP","STOCK_AVD","GUI",
+                "STOCK_ADB_ROOT","OWNED_LINK","NATIVE_PROVENANCE","ANDROID_NETWORK_READBACK",
+                "NATIVE_BUSINESS","OWNED_CLEANUP","COMPLETE")
+        receipt["fixture_stage"]=data["fixture_stage"] if data.get("fixture_stage") in stages else "UNVERIFIED"
         check(data["business_group"]==opts.group and data["expected_business_profiles"]==list(cases),
               "FIXTURE_PROFILE_SET_MISMATCH")
         for p, witness in cases.items():
