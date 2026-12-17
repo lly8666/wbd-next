@@ -136,11 +136,12 @@ public final class RootClientActivity extends Activity {
         }
     }
     private boolean splitRouting;
+    private boolean cnIPv4Available;
     private boolean unsupportedProfile;
     private LinearLayout splitOptions,profileMigration;
     private boolean splitSelected(){return splitRouting;}
     private void chooseFullRoute(){
-        splitRouting=false;autoConnectedDirect.setChecked(false);directCIDRsField.setText("");refreshHome();
+        splitRouting=false;cnIPDirect.setChecked(false);autoConnectedDirect.setChecked(false);directCIDRsField.setText("");refreshHome();
     }
     private void chooseSplitRoute(){splitRouting=true;refreshHome();}
     private void requireSupportedProfile(){
@@ -148,7 +149,8 @@ public final class RootClientActivity extends Activity {
     }
     private void confirmSupportedProfile(){
         // Only the explicit migration action removes unsupported values.
-        dnsModes.check(systemDefaultDNS.getId());cnIPDirect.setChecked(false);
+        dnsModes.check(systemDefaultDNS.getId());
+        if(!cnIPv4Available)cnIPDirect.setChecked(false);
         physicalDNSFollowNetwork.setChecked(false);
         physicalDNSUpstreamField.setText(RootPhysicalDNSUpstream.DEFAULT);
         tunnelDNSUpstreamField.setText(RootPhysicalDNSUpstream.TUNNEL_DEFAULT);
@@ -867,7 +869,7 @@ public final class RootClientActivity extends Activity {
             autoConnectedDirect.isChecked(),
             backgroundNetworkRecovery.isChecked()?2:autoNetworkRecovery.isChecked()?1:0,
             Integer.parseInt(coldRotationMinutes.getSelectedItem().toString()),
-            appTcpDNS.isChecked(),tetherSharing.isChecked(),systemDNS.isChecked(),systemDNS6.isChecked(),RootConnectionSettings.ipv6Gateway(ipv6GatewayField.getText().toString()),RootConnectionSettings.ipv6DirectCIDRs(ipv6DirectCIDRsField.getText().toString()),RootPhysicalDNSUpstream.tunnel(tunnelDNSUpstreamField.getText().toString()),effectiveGame4Schedule(),cnIPDirect.isChecked(),outerRepair.isChecked()).withM0Options(advanced);
+            appTcpDNS.isChecked(),tetherSharing.isChecked(),systemDNS.isChecked(),systemDNS6.isChecked(),RootConnectionSettings.ipv6Gateway(ipv6GatewayField.getText().toString()),RootConnectionSettings.ipv6DirectCIDRs(ipv6DirectCIDRsField.getText().toString()),RootPhysicalDNSUpstream.tunnel(tunnelDNSUpstreamField.getText().toString()),effectiveGame4Schedule(),splitSelected()&&cnIPv4Available&&cnIPDirect.isChecked(),outerRepair.isChecked()).withM0Options(advanced);
     }
     private java.util.Properties readM0Options() {
         java.util.Properties out = new java.util.Properties();
@@ -879,8 +881,8 @@ public final class RootClientActivity extends Activity {
     }
     private void restoreConnectionSettings(RootConnectionSettings s){
         if(s==null)return;
-        splitRouting=s.splitRouteSelected();
-        unsupportedProfile=s.requiresSupportedSettingsConfirmation();
+        splitRouting=s.splitRouteSelected()||(cnIPv4Available&&s.cnIPDirect);
+        unsupportedProfile=s.requiresSupportedSettingsConfirmation(cnIPv4Available);
         serverAddress.setText(s.peer);
         m0Fields.load(s.m0Options());
         serverName.setText(s.sni);
@@ -1234,7 +1236,7 @@ public final class RootClientActivity extends Activity {
             request.putExtra("tunnel_dns",tunnelDNS.isChecked());
             request.putExtra("physical_dns",physicalDNS.isChecked());
             request.putExtra("cn_dns_split",cnSplitDNS.isChecked());
-            request.putExtra("cn_ip_direct",cnIPDirect.isChecked());
+            request.putExtra("cn_ip_direct",splitSelected()&&cnIPv4Available&&cnIPDirect.isChecked());
             request.putExtra("outer_repair",outerRepair.isChecked());
             request.putExtra("app_tcp_dns",appTcpDNS.isChecked()&&
                 (tunnelDNS.isChecked()||physicalDNS.isChecked()||cnSplitDNS.isChecked()));
@@ -1400,6 +1402,12 @@ public final class RootClientActivity extends Activity {
         autoConnectedDirect.setText("当前局域网直连");
         autoConnectedDirect.setChecked(false);
         pane.addView(autoConnectedDirect);
+        cnIPv4Available=NativePayload.hasPackagedCNIPv4(this);
+        cnIPDirect=new CheckBox(this);
+        cnIPDirect.setText("中国 IPv4 直连");
+        cnIPDirect.setContentDescription("M0_CN_IPV4_DIRECT");
+        cnIPDirect.setVisibility(cnIPv4Available?View.VISIBLE:View.GONE);
+        pane.addView(cnIPDirect);
         LinearLayout advancedTransport=section(pages[3],"高级传输","");
         pane=advancedTransport;
         recordCiphers=new Spinner(this);
@@ -1573,7 +1581,7 @@ public final class RootClientActivity extends Activity {
         physicalDNSFollowNetwork=new CheckBox(this);
         tunnelDNSUpstreamField=input(legacy,"",InputType.TYPE_CLASS_TEXT);
         tunnelDNSUpstreamField.setText(RootPhysicalDNSUpstream.TUNNEL_DEFAULT);
-        cnIPDirect=new CheckBox(this);appTcpDNS=new CheckBox(this);
+        appTcpDNS=new CheckBox(this);
         systemDNS=new CheckBox(this);systemDNS6=new CheckBox(this);
         ipv6GatewayField=input(legacy,"",InputType.TYPE_CLASS_TEXT);
         ipv6DirectCIDRsField=input(legacy,"",InputType.TYPE_CLASS_TEXT);

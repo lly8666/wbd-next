@@ -27,8 +27,9 @@ final class RootConnectionSettings {
         else m0Options.remove(ROUTE_SELECTION);
         return this;
     }
-    boolean requiresSupportedSettingsConfirmation(){
-        return tunnelDNS||physicalDNS||cnSplitDNS||cnIPDirect||appTcpDNS||systemDNS||systemDNS6||
+    boolean requiresSupportedSettingsConfirmation(){return requiresSupportedSettingsConfirmation(false);}
+    boolean requiresSupportedSettingsConfirmation(boolean cnAvailable){
+        return tunnelDNS||physicalDNS||cnSplitDNS||(cnIPDirect&&!cnAvailable)||appTcpDNS||systemDNS||systemDNS6||
             tetherSharing||nativeHealthSeconds!=15||!ipv6Gateway.isEmpty()||!ipv6DirectCIDRs.isEmpty();
     }
     boolean splitRouteSelected(){
