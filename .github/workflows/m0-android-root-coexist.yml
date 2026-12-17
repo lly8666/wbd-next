@@ -1,0 +1,126 @@
+
+name: M0 Android 0.3045 side-by-side distribution
+on:
+  push:
+    branches: [experiment/m0-android-root-port]
+    paths:
+      - '.github/workflows/m0-android-root-coexist.yml'
+      - 'tools/m0_android_root_side_by_side.sh'
+      - 'tools/m0_android_root_coexist_stock.sh'
+      - 'tools/m0_android_root_coexist_check.py'
+permissions:
+  contents: read
+  actions: read
+env:
+  FROZEN_H3045_SOURCE: a1b26c5d4756eb08c4e94d60cb119ce514f7f142
+  FROZEN_H3045_RUN: '50099586687'
+  ORIGINAL_H3044_RUN: '50087743371'
+jobs:
+  coexist-package:
+    if: contains(github.event.head_commit.message, '[h3045-android-coexist]')
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [arm64, amd64]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ env.FROZEN_H3045_SOURCE }}
+          path: original-a1
+          persist-credentials: false
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: m0-android-root-native-${{ matrix.arch }}
+          path: frozen-apk
+          run-id: ${{ env.FROZEN_H3045_RUN }}
+          github-token: ${{ github.token }}
+      - name: Create and attest an independently installable exact-body APK
+        shell: bash
+        env:
+          ARCH: ${{ matrix.arch }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$FROZEN_H3045_SOURCE" = "$(git -C original-a1 rev-parse HEAD)"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$FROZEN_H3045_RUN" |
+            jq -e --arg sha "$FROZEN_H3045_SOURCE" '.head_sha==$sha and .head_branch=="experiment/m0-android-root-port" and .event=="push"'
+          case "$ARCH" in
+            arm64) aid=17136714311; zip=3fd7c5488c2e2531875a16cdeb57d3dd9311b0a53fe67297782c0501d6f62d93;;
+            amd64) aid=17138770038; zip=b2bdd98fb3ee0b33a3c92830c9a752b482bfa7afb5fffd3a7a06cc73ddc2d91f;;
+            *) exit 2;;
+          esac
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$aid" |
+            jq -e --arg digest "sha256:$zip" --arg arch "$ARCH" --arg sha "$FROZEN_H3045_SOURCE" \
+              '.expired==false and .name==("m0-android-root-native-"+$arch) and .digest==$digest and .workflow_run.head_sha==$sha'
+          "${ANDROID_HOME:?}/cmdline-tools/latest/bin/sdkmanager" --install 'platforms;android-35' 'build-tools;35.0.0'
+          mkdir -p side-by-side
+          bash tools/m0_android_root_side_by_side.sh frozen-apk/wbd-root-debug.apk \
+            original-a1/android/root-app/AndroidManifest.xml "$ARCH" "side-by-side/WBD-Root-0.3045-Coexist-$ARCH.apk"
+          (cd side-by-side && sha256sum WBD-Root-0.3045-Coexist-*.apk > APK_SHA256)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: m0-h3045-coexist-${{ matrix.arch }}
+          path: side-by-side/
+          if-no-files-found: error
+          retention-days: 14
+
+  verify-coinstallation:
+    needs: coexist-package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: m0-android-root-native-amd64
+          path: original-3044
+          run-id: ${{ env.ORIGINAL_H3044_RUN }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: m0-h3045-coexist-amd64
+          path: side-by-side
+      - name: Install actual previous and new package, keep both launchers
+        shell: bash
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: |
+          set -euo pipefail
+          "${ANDROID_HOME:?}/cmdline-tools/latest/bin/sdkmanager" --install 'platforms;android-35' 'build-tools;35.0.0' \
+            'platform-tools' 'emulator' 'system-images;android-35;default;x86_64'
+          test -c /dev/kvm
+          if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then
+            if command -v setfacl >/dev/null; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+            else sudo chown "$(id -u):$(id -g)" /dev/kvm; fi
+          fi
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq iproute2 libpulse0
+          mkdir -p coexist-evidence
+          bash tools/m0_android_root_coexist_stock.sh original-3044/wbd-root-debug.apk \
+            side-by-side/WBD-Root-0.3045-Coexist-amd64.apk side-by-side/WBD-Root-0.3045-Coexist-amd64.json \
+            coexist-evidence/h3045-coinstall.json
+      - name: Store typed launcher evidence only
+        if: "!cancelled()"
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: m0-h3045-coinstall-proof
+          path: coexist-evidence/h3045-coinstall.json
+          if-no-files-found: error
+          retention-days: 14
