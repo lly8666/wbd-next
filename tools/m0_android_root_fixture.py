@@ -14,7 +14,7 @@ import time
 import xml.etree.ElementTree as ET
 
 REF = "refs/heads/experiment/m0-android-root-port"
-REPLAY_SOURCE = "757fa519c8b10e00fe195107c3fc4d189e71052c"
+REPLAY_SOURCE = "885c078a71269f4c0ec4044da215096f4fc3c02a"
 AVD = "wbd-h3037-root-api35"
 SERIAL = "emulator-5554"
 BRIDGE, TAP, ISOLATED_WIRED_TAP = "m0droidbr0", "m0droidtap0", "m0droidnull0"
