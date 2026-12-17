@@ -41,6 +41,10 @@ public final class RootM0ConnectionOptionsTest {
         check(legacyRoute.requiresSupportedSettingsConfirmation()&&legacyRoute.splitRouteSelected()
             &&legacyRoute.directCIDRs.equals("198.51.100.0/24"),"legacy DNS needs confirmation not loss of existing route");
         check(!savedRoute("","",false).requiresSupportedSettingsConfirmation(),"plain settings need no confirmation");
+        check(!legacyRoute.requiresSupportedSettingsConfirmation(false,true)&&legacyRoute.tunnelDNS,
+            "supported DNS profile loads without rewriting requested mode");
+        check(legacyRoute.requiresSupportedSettingsConfirmation(true,false),
+            "CN address-route capability never enables managed DNS");
         check(ServerAddress.valid("192.0.2.2") && ServerAddress.valid("test.example")
             && ServerAddress.valid("2001:db8::1") && ServerAddress.valid("2001:db8::192.0.2.2"), "IPv4/domain/IPv6");
         check(ServerAddress.canonical("[2001:DB8::1]").equals("2001:DB8::1"), "editor strips IPv6 brackets");

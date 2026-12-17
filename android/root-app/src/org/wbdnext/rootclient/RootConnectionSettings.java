@@ -29,7 +29,11 @@ final class RootConnectionSettings {
     }
     boolean requiresSupportedSettingsConfirmation(){return requiresSupportedSettingsConfirmation(false);}
     boolean requiresSupportedSettingsConfirmation(boolean cnAvailable){
-        return tunnelDNS||physicalDNS||cnSplitDNS||(cnIPDirect&&!cnAvailable)||appTcpDNS||systemDNS||systemDNS6||
+        return requiresSupportedSettingsConfirmation(cnAvailable,false);
+    }
+    boolean requiresSupportedSettingsConfirmation(boolean cnAvailable,boolean managedDnsAvailable){
+        return ((tunnelDNS||physicalDNS||cnSplitDNS)&&!managedDnsAvailable)||
+            (cnIPDirect&&!cnAvailable)||appTcpDNS||systemDNS||systemDNS6||
             tetherSharing||nativeHealthSeconds!=15||!ipv6Gateway.isEmpty()||!ipv6DirectCIDRs.isEmpty();
     }
     boolean splitRouteSelected(){
