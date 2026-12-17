@@ -30,9 +30,9 @@ jobs:
           set -euo pipefail
           test "$GITHUB_REF" = refs/heads/experiment/m0-dual-rust-tcp
           test "$GITHUB_SHA" = "$EXPECTED"
-          case "$STAGE" in build|linux|windows|smoke|windows-auto|padding) ;; *) exit 1 ;; esac
+          case "$STAGE" in build|linux|windows|smoke|windows-auto|padding|characterize) ;; *) exit 1 ;; esac
           product=$GITHUB_SHA
-          if [[ "$STAGE" = windows-auto || "$STAGE" = padding ]]; then
+          if [[ "$STAGE" = windows-auto || "$STAGE" = padding || "$STAGE" = characterize ]]; then
             # Focused checks against the already-qualified H3003 artifacts.
             [[ "$REUSE" = 49956554776 && "$ALL_MODES" = false ]]
             product=b3c3b3eee003a7d19da0d28352d2bc088e6a0284
@@ -55,12 +55,16 @@ jobs:
             linux_cases='[{"family":6,"mode":"normal","pad":"flows"},{"family":6,"mode":"fixed","pad":"off"},{"family":6,"mode":"fixed","pad":"flows"}]'
             win_cases='[{"family":6,"mode":"normal","pad":"off"},{"family":6,"mode":"normal","pad":"flows"},{"family":6,"mode":"fixed","pad":"off"},{"family":6,"mode":"fixed","pad":"flows"},{"family":4,"mode":"fixed","pad":"flows"}]'
           fi
+          if [[ "$STAGE" = characterize ]]; then
+            linux_cases='[{"family":6,"mode":"normal","stress":"clean","direction":"up"},{"family":6,"mode":"fixed","stress":"ge20","direction":"down"},{"family":4,"mode":"fixed","stress":"ge20","direction":"up","amd_only":true}]'
+            win_cases='[{"family":6,"mode":"normal","stress":"clean","direction":"up"},{"family":6,"mode":"fixed","stress":"ge20","direction":"up"},{"family":6,"mode":"fixed","stress":"ge20","direction":"down"},{"family":6,"mode":"game2-fec","stress":"ge20","direction":"down"}]'
+          fi
           echo "linux_cases=$linux_cases" >> "$GITHUB_OUTPUT"
           echo "win_cases=$win_cases" >> "$GITHUB_OUTPUT"
           scope=base; if [[ "$ALL_MODES" = true ]]; then scope=full; fi
           request="outer-$STAGE-$scope-$GITHUB_SHA"
           config=$(jq -cnS --arg stage "$STAGE" --arg reuse "$REUSE" --argjson cases "$cases" '{stage:$stage,binary_run:$reuse,cases:$cases,seed:0}')
-          if [[ "$STAGE" = padding ]]; then
+          if [[ "$STAGE" = padding || "$STAGE" = characterize ]]; then
             config=$(jq -cS --argjson l "$linux_cases" --argjson w "$win_cases" 'del(.cases)+{linux_cases:$l,win_cases:$w}' <<< "$config")
           fi
           digest=$(printf %s "$config" | sha256sum | cut -d' ' -f1)
@@ -208,14 +212,17 @@ jobs:
   linux-business:
     needs: [freeze, linux-build]
     if: >-
-      !cancelled() && needs.freeze.result == 'success' && (inputs.stage == 'smoke' || inputs.stage == 'linux' || inputs.stage == 'padding') &&
+      !cancelled() && needs.freeze.result == 'success' && (inputs.stage == 'smoke' || inputs.stage == 'linux' || inputs.stage == 'padding' || inputs.stage == 'characterize') &&
       (needs.linux-build.result == 'success' || inputs.binary_run != '')
     strategy:
       fail-fast: false
       matrix:
         arch: [x86_64, aarch64]
         scenario: ${{ fromJSON(needs.freeze.outputs.linux_cases) }}
-    name: Linux ${{ matrix.arch }} / IPv${{ matrix.scenario.family }} / ${{ matrix.scenario.mode }}${{ matrix.scenario.pad && format(' / {0}', matrix.scenario.pad) || '' }}
+        exclude:
+          - arch: aarch64
+            scenario: {family: 4, mode: fixed, stress: ge20, direction: up, amd_only: true}
+    name: Linux ${{ matrix.arch }} / IPv${{ matrix.scenario.family }} / ${{ matrix.scenario.mode }}${{ matrix.scenario.pad && format(' / {0}', matrix.scenario.pad) || '' }}${{ matrix.scenario.stress && format(' / {0} / {1}', matrix.scenario.stress, matrix.scenario.direction) || '' }}
     runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 10
     steps:
@@ -234,6 +241,8 @@ jobs:
           IP_FAMILY: ${{ matrix.scenario.family }}
           WBD_OUTER_PADDING_MODE: ${{ matrix.scenario.pad }}
           WBD_PRODUCT_SOURCE: ${{ needs.freeze.outputs.product }}
+          WBD_OUTER_STRESS: ${{ matrix.scenario.stress }}
+          WBD_OUTER_STRESS_DIRECTION: ${{ matrix.scenario.direction }}
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
@@ -244,12 +253,14 @@ jobs:
           sudo apt-get install -y -qq iproute2 iptables iputils-ping ethtool openssl kmod tcpdump
           sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" GITHUB_ACTIONS="$GITHUB_ACTIONS" \
             WBD_PRODUCT_SOURCE="$WBD_PRODUCT_SOURCE" WBD_OUTER_PADDING_MODE="$WBD_OUTER_PADDING_MODE" \
+            WBD_OUTER_STRESS="$WBD_OUTER_STRESS" WBD_OUTER_STRESS_DIRECTION="$WBD_OUTER_STRESS_DIRECTION" \
+            WBD_OUTER_PRODUCT_SOURCE="$WBD_PRODUCT_SOURCE" \
             RUNNER_ENVIRONMENT="${{ runner.environment }}" DUAL_TCP_MODE_SMOKE="$MODE" DUAL_TCP_OUT=outer-result \
             python3 -u tools/m0_outer_linux.py "$MODE" "$IP_FAMILY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: outer-linux-${{ matrix.arch }}-v${{ matrix.scenario.family }}-${{ matrix.scenario.mode }}${{ matrix.scenario.pad && format('-pad-{0}', matrix.scenario.pad) || '' }}
+          name: outer-linux-${{ matrix.arch }}-v${{ matrix.scenario.family }}-${{ matrix.scenario.mode }}${{ matrix.scenario.pad && format('-pad-{0}', matrix.scenario.pad) || '' }}${{ matrix.scenario.stress && format('-{0}-{1}', matrix.scenario.stress, matrix.scenario.direction) || '' }}
           path: |
             linux-plan029-public-bundle/manifest.json
             outer-result/*.json
@@ -260,9 +271,9 @@ jobs:
   windows-business:
     needs: [freeze, linux-build, windows-build]
     if: >-
-      !cancelled() && needs.freeze.result == 'success' && (inputs.stage == 'smoke' || inputs.stage == 'windows' || inputs.stage == 'windows-auto' || inputs.stage == 'padding') &&
+      !cancelled() && needs.freeze.result == 'success' && (inputs.stage == 'smoke' || inputs.stage == 'windows' || inputs.stage == 'windows-auto' || inputs.stage == 'padding' || inputs.stage == 'characterize') &&
       ((needs.linux-build.result == 'success' && needs.windows-build.result == 'success') || inputs.binary_run != '')
-    name: Windows WSL2 / IPv${{ matrix.scenario.family }} / ${{ matrix.scenario.mode }}${{ matrix.scenario.pad && format(' / {0}', matrix.scenario.pad) || '' }}
+    name: Windows WSL2 / IPv${{ matrix.scenario.family }} / ${{ matrix.scenario.mode }}${{ matrix.scenario.pad && format(' / {0}', matrix.scenario.pad) || '' }}${{ matrix.scenario.stress && format(' / {0} / {1}', matrix.scenario.stress, matrix.scenario.direction) || '' }}
     strategy:
       fail-fast: false
       matrix:
@@ -275,6 +286,9 @@ jobs:
       WBD_WL_NATIVE_OUTER_FAMILY: ${{ matrix.scenario.family }}
       WBD_OUTER_PADDING_MODE: ${{ matrix.scenario.pad }}
       WBD_WL_NATIVE_OUTER_MTU_REQUEST: default1460
+      WBD_OUTER_STRESS: ${{ matrix.scenario.stress }}
+      WBD_OUTER_STRESS_DIRECTION: ${{ matrix.scenario.direction }}
+      WBD_OUTER_PRODUCT_SOURCE: ${{ needs.freeze.outputs.product }}
       WBD_WL_TUN_MTU: '1460'
       WBD_PLAN029_NATIVE_V3_TRIAL: '0'
       LINUX_BINARY_SRC: ${{ needs.freeze.outputs.product }}
@@ -412,7 +426,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: outer-windows-v${{ matrix.scenario.family }}-${{ matrix.scenario.mode }}${{ matrix.scenario.pad && format('-pad-{0}', matrix.scenario.pad) || '' }}
+          name: outer-windows-v${{ matrix.scenario.family }}-${{ matrix.scenario.mode }}${{ matrix.scenario.pad && format('-pad-{0}', matrix.scenario.pad) || '' }}${{ matrix.scenario.stress && format('-{0}-{1}', matrix.scenario.stress, matrix.scenario.direction) || '' }}
           path: |
             linux-product/manifest.json
             result/wl-public/current-dll-manifest.json
@@ -425,5 +439,45 @@ jobs:
             result/outer-route.json
             result/driver-*-install.txt
             result/h2476-*.txt
+          if-no-files-found: warn
+          retention-days: 14
+  linux-listener:
+    needs: freeze
+    if: inputs.stage == 'characterize'
+    name: Original CLI and managed Linux listener address scope
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      WBD_PRODUCT_SOURCE: ${{ needs.freeze.outputs.product }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: outer-bundle-x86_64
+          path: current
+          run-id: ${{ inputs.binary_run }}
+          github-token: ${{ github.token }}
+      - name: Compare default, explicit IPv4 and explicit IPv6 on one dual-family interface
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir linux-plan029-public-bundle
+          tar -xf current/bundle.tar -C linux-plan029-public-bundle
+          (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS)
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq iproute2 iptables iputils-ping openssl
+          sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" GITHUB_ACTIONS="$GITHUB_ACTIONS" \
+            RUNNER_ENVIRONMENT="${{ runner.environment }}" WBD_PRODUCT_SOURCE="$WBD_PRODUCT_SOURCE" DUAL_TCP_OUT=outer-listen-result \
+            python3 -u tools/m0_outer_listen_linux.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: outer-linux-listener-x86_64
+          path: |
+            linux-plan029-public-bundle/manifest.json
+            outer-listen-result/result.json
+            outer-listen-result/*.log
           if-no-files-found: warn
           retention-days: 14

@@ -73,7 +73,8 @@
     "docs/evidence/M0/20261217-H2992-GAME-PN-CROSSOVER-FINAL-RESULT.json",
     "docs/devlog/M0/20261217-M0-H2995-GAME-PN4096-DEFAULT.md",
     "docs/devlog/M0/20261217-M0-H3002-IPV6-NATIVE-INTEGRATION.md",
-    "docs/devlog/M0/20261217-M0-H3005-IPV6-ACCEPTANCE.md"
+    "docs/devlog/M0/20261217-M0-H3005-IPV6-ACCEPTANCE.md",
+    "docs/devlog/M0/20261217-M0-H3007-IPV6-TYPICAL-APPLICATION-LOAD.md"
   ],
   "verification": [
     {

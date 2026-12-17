@@ -35,7 +35,7 @@ outer_source=os.environ.get("GITHUB_SHA")
 outer_padding=os.environ.get("WBD_OUTER_PADDING_MODE") or None
 if outer_padding and (not outer_smoke or outer_padding not in ("off","tls","flows")):
  raise RuntimeError("invalid scoped outer padding fixture")
-if ((outer_smoke=="6" and mode=="auto") or (outer_smoke and outer_padding)) and os.environ.get("WIN_PRODUCT_SOURCE")=="b3c3b3eee003a7d19da0d28352d2bc088e6a0284":
+if ((outer_smoke=="6" and mode=="auto") or (outer_smoke and (outer_padding or os.environ.get("WBD_OUTER_STRESS")))) and os.environ.get("WIN_PRODUCT_SOURCE")=="b3c3b3eee003a7d19da0d28352d2bc088e6a0284":
  outer_source="b3c3b3eee003a7d19da0d28352d2bc088e6a0284"
 if outer_smoke and (not unified_shared or outer_smoke not in ("4","6") or
     not os.environ.get("GITHUB_SHA") or
@@ -3743,6 +3743,17 @@ print(json.dumps(result),flush=True)
    raise RuntimeError(f"outer smoke OS MTU mismatch: expected={expected} Linux={inner} Windows={windows_inner}")
   report["outer_app"]=exchange(out,server_cmd,lambda *a:list(a),unix,
                                "10.66.0.2","10.66.0.1","10.66.0.2",expected)
+  if os.environ.get("WBD_OUTER_STRESS"):
+   (out/"outer-wire-stop").touch()
+   for _ in range(200):
+    if (out/"outer-wire.json").is_file():break
+    time.sleep(.05)
+   else:raise RuntimeError("brief wire capture did not finish before pressure window")
+   from m0_outer_stress import run_case,impairment
+   report["outer_stress"]=run_case(out,server_cmd,lambda *a:list(a),unix,
+       "10.66.0.2","10.66.0.1","10.66.0.2",mode,
+       lambda:impairment(out,wsl_base,"l4router0","eth0",
+                         routed_topology["host"],routed_topology["endpoint"]))
  if game_tcp_owned_routes:
   from m0_winxdp_game_download import restore_routes
   restore_routes(game_tcp_owned_routes);game_tcp_owned_routes.clear()

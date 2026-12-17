@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import re
+from select import select
 import subprocess
 import sys
 import time
@@ -56,8 +57,8 @@ def ipv6_path(stack, h, router):
             "router_to_server": to_server, "router_to_windows": to_host}
 
 
-def guest(path, family, mode, host4, guest4, padding=""):
-    if padding:
+def guest(path, family, mode, host4, guest4, padding="", stress=""):
+    if padding and padding != "none":
         assert padding in ("off", "tls", "flows")
         os.environ["WBD_OUTER_PADDING_MODE"] = padding
     import m0_h2228_three_runner_relay as h
@@ -75,9 +76,17 @@ def guest(path, family, mode, host4, guest4, padding=""):
         lanes = int(mode[4]) if mode.startswith("game") else 1
         if mode == "auto":
             owned.enter_context(authority(out, [], guest4, host4, topology["endpoint"]))
-        owned.enter_context(capture(out, [], router.VETH, topology["host"], topology["endpoint"], lanes))
+        wire_capture = owned.enter_context(ExitStack())
+        wire_capture.enter_context(capture(out, [], router.VETH, topology["host"], topology["endpoint"], lanes))
         (out/"outer-topology.json").write_text(json.dumps(topology, indent=2)+"\n")
         print("OUTER_WSL_ROUTE_READY", json.dumps(topology), flush=True)
+        if stress and stress != "none":
+            while True:
+                if (out/"outer-wire-stop").is_file():
+                    wire_capture.close()
+                    break
+                if select([sys.stdin.buffer], [], [], .05)[0]:
+                    return
         sys.stdin.buffer.read(1)
     print("OUTER_WSL_ROUTE_REMOVED", flush=True)
 
@@ -142,8 +151,8 @@ def host():
         owner = subprocess.Popen(["wsl.exe", "-d", "Ubuntu", "-u", "root", "--", "python3", "-u",
                                   unix(__file__), "guest", unix(out), family, mode,
                                   os.environ["WBD_OUTER_HOST4"], os.environ["WBD_OUTER_GUEST4"],
-                                  *([os.environ["WBD_OUTER_PADDING_MODE"]]
-                                    if os.environ.get("WBD_OUTER_PADDING_MODE") else [])],
+                                  os.environ.get("WBD_OUTER_PADDING_MODE") or "none",
+                                  os.environ.get("WBD_OUTER_STRESS") or "none"],
                                   stdin=subprocess.PIPE, stdout=log, stderr=subprocess.STDOUT)
         try:
             for _ in range(240):
@@ -154,7 +163,7 @@ def host():
                 time.sleep(.1)
             else:
                 raise TimeoutError("WSL route or capture readiness")
-            subprocess.run([sys.executable, "-u", "tools/m0_wl_public_modes_e2e.py"], timeout=240, check=True)
+            subprocess.run([sys.executable, "-u", "tools/m0_wl_public_modes_e2e.py"], timeout=300 if os.environ.get("WBD_OUTER_STRESS") else 240, check=True)
         finally:
             owner.stdin.close()
             try:
@@ -165,6 +174,9 @@ def host():
     if owner.returncode != 0 or "OUTER_WSL_ROUTE_REMOVED" not in router_log.read_text():
         raise RuntimeError("WSL wire or cleanup failed: "+router_log.read_text(errors="replace")[-1200:])
     verify(out, mode, int(family))
+    if os.environ.get("WBD_OUTER_STRESS"):
+        sample = json.loads((out/"outer-stress.json").read_text())
+        assert sample["status"] in ("MEASURED", "MEASURED_GENERATOR_LIMITED"), sample["status"]
 
 
 if __name__ == "__main__":

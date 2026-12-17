@@ -69,6 +69,8 @@ for mode in modes:
   else 690 if slow else 165)
  if env.get("WBD_H2962_PACKAGED_GUI")=="1":mode_seconds=300
  if env.get("WBD_H2947_WORK_CREDIT")=="1":mode_seconds=600
+ if env.get("WBD_WL_NATIVE_OUTER_FAMILY") and env.get("WBD_OUTER_STRESS"):
+  mode_seconds=255  # 60s active + bounded drain + original TLS and owned Stop
  if env.get("WBD_H2953_REAL_MIXED")=="1":mode_seconds=1000
  if env.get("WBD_XDP_WINDOWS_ROTATION")=="1":mode_seconds=330 if mode.startswith("game") else 225
  if env.get("WBD_XDP_CANDIDATE_FAILURE")=="1":mode_seconds=420

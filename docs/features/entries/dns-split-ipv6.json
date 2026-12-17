@@ -53,7 +53,8 @@
     "docs/devlog/M0/20261206-M0-H2772-COLD-ABI-GAME-CALLERS.md",
     "docs/evidence/M0/20261216-H2960-DELIVERY-RESULT.json",
     "docs/devlog/M0/20261217-M0-H3002-IPV6-NATIVE-INTEGRATION.md",
-    "docs/devlog/M0/20261217-M0-H3005-IPV6-ACCEPTANCE.md"
+    "docs/devlog/M0/20261217-M0-H3005-IPV6-ACCEPTANCE.md",
+    "docs/devlog/M0/20261217-M0-H3007-IPV6-TYPICAL-APPLICATION-LOAD.md"
   ],
   "verification": [
     {

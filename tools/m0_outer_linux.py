@@ -78,7 +78,8 @@ def session(out, keydir, mode, version, row):
         flags += ["--game-fec", "fixed6" if mode.endswith("-fec") else "off"]
     elif mode == "fixed":
         flags += ["--fec-profile", "6"]
-    outer = 1280 if mode == "fixed" else 1460
+    stress = os.environ.get("WBD_OUTER_STRESS")
+    outer = 1280 if mode == "fixed" and not stress else 1460
     if outer != 1460:
         flags += ["--outer-mtu", str(outer)]
     expected = inner_mtu(mode, version, outer)
@@ -115,7 +116,8 @@ def session(out, keydir, mode, version, row):
         owners.callback(stop, srv)
         listening = "V4_PUBLIC_GAME_MULTI_SERVER_READY" if game else "V4_PUBLIC_MULTI_SERVER_READY"
         until(srv, lambda: listening in srv.fixture_log.read_text())
-        owners.enter_context(capture(out, namespace(R), "rc0", client, server, lanes, outer))
+        wire_capture = owners.enter_context(ExitStack())
+        wire_capture.enter_context(capture(out, namespace(R), "rc0", client, server, lanes, outer))
         local = [] if dns else ["--local-ip", client]
         if pad is not None:
             local += ["--startup-padding", pad]
@@ -138,6 +140,13 @@ def session(out, keydir, mode, version, row):
         ns(C, "ip", "route", "replace", "198.18.77.2/32", "dev", "wbdc0")
         row["app"] = exchange(out, lambda *a: namespace(T, *a), lambda *a: namespace(C, *a),
                               str, lease, "198.18.77.2", "198.18.77.1", expected)
+        if stress:
+            # Only the brief functional window yields a private capture.
+            wire_capture.close()
+            from m0_outer_stress import run_case, impairment
+            row["stress"] = run_case(out, lambda *a: namespace(T,*a), lambda *a: namespace(C,*a),
+                str, lease, "198.18.77.2", "198.18.77.1", mode,
+                lambda: impairment(out, namespace(R), "rs0", "rc0", client, server))
         row["stop"] = {"client": owned_stop("client", cli, mode), "server": owned_stop("server", srv, mode)}
         if pad is not None:
             row["padding_copied"] = {role: read_pad(p.fixture_log, role, pad, mode)
@@ -153,7 +162,7 @@ def session(out, keydir, mode, version, row):
 def main(mode, version):
     assert os.environ.get("GITHUB_ACTIONS") == "true" and os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted"
     assert mode in ("normal", "fixed", "auto", "game2", "game2-fec", "game4", "game4-fec")
-    assert version == 6 or (version == 4 and mode == "normal")
+    assert version == 6 or (version == 4 and (mode == "normal" or mode == "fixed" and os.environ.get("WBD_OUTER_STRESS") == "ge20"))
     manifest = json.loads((ROOT/"manifest.json").read_text())
     product = os.environ.get("WBD_PRODUCT_SOURCE", os.environ["GITHUB_SHA"])
     assert manifest["source_sha"] == product and manifest["architecture"] == platform.machine()
@@ -164,9 +173,14 @@ def main(mode, version):
     assert not any(line.split()[0] in N for line in run("ip", "netns", "list").splitlines())
     try:
         make()
+        if os.environ.get("WBD_OUTER_STRESS"):
+            # The legacy short fixture capped origin egress at 50 Mbps.
+            ns(T, "tc", "qdisc", "replace", "dev", "app0", "root", "fq")
         with tempfile.TemporaryDirectory() as private:
             session(O, Path(private), mode, version, row)
         row["wire"] = json.loads((O/"outer-wire.json").read_text())
+        if os.environ.get("WBD_OUTER_STRESS"):
+            assert row["stress"]["status"] in ("MEASURED", "MEASURED_GENERATOR_LIMITED"), row["stress"]["status"]
         row["status"] = "PASS"
     except Exception as exc:
         row["error"] = str(exc)[-900:]
