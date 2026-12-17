@@ -42,7 +42,6 @@
         41.19459692800001,
         45.47919513800002
       ],
-      "lowest_two_last_window_lengths_censored": true,
       "matched_light_normal_worst_tcp_gap_s": 0.1172230810000201,
       "low_tcp_zero_seconds": [
         47,
@@ -105,7 +104,11 @@
         "exact_tcp_total_bytes": 10944512,
         "application_eof_s": 67.578,
         "attribution": "RTO amplification observed; does not locate initial missing DATA or ACK."
-      }
+      },
+      "window_end_censored_low_tcp_gaps_s": [
+        41.19459692800001,
+        45.47919513800002
+      ]
     }
   },
   "size_progress": {
@@ -132,7 +135,7 @@
       "strict_large_tcp_gap_s": 0.02262248799999611,
       "strict_large_udp_gap_s": 0.034166994,
       "strict_xdp_credit_limited": 0,
-      "reason_pair_not_qualified": "flow-fair sender had isolated seconds below 70% configured offered rates; no claim of fully saturated or latency improvement."
+      "reason_pair_not_qualified": "Only fair-arm second index 48 missed the sustained sender floor (small 19570 < 30800, large 4352 < 8400); all actually sent packets still arrived by the bounded tail. No sustained hardware saturation or latency improvement claim."
     }
   },
   "limitations": [
