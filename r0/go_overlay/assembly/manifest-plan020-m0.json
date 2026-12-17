@@ -2296,7 +2296,7 @@
       "kind": "create",
       "path": "internal/v4productcli/peer_linux_test.go",
       "overlay_path": "r0/go_overlay/internal/v4productcli/peer_linux_test.go",
-      "result_blob": "0c2b89f55427c35288b534764a4b76976c43f158"
+      "result_blob": "c7707c0e5a622a19ce6106a45808a7143b0a80af"
     },
     {
       "kind": "create",

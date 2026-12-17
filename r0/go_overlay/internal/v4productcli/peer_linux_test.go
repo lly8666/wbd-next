@@ -220,7 +220,7 @@ func TestOriginalPeerDNSQuestionAndCNAMEChain(t *testing.T) {
 }
 
 func TestNativeOuterIPv6AutoServerBudgets(t *testing.T) {
-	defer faketcp.SetPublicV4AdvertisedMSS(faketcp.DefaultMSS)
+	defer faketcp.SetPublicV4AdvertisedMSS(1420) // ordinary 1460-byte outer IPv4
 	defer faketcp.SetPublicIPv6AdvertisedMSS(1400)
 	c := config{role: "server", serverAuto: true, outerMTU: 1460, localPort: 443, fecMode: realityfront.FecV2Off}
 	if _, err := prepareOriginalOuterMTU(&c, 1500); err != nil {

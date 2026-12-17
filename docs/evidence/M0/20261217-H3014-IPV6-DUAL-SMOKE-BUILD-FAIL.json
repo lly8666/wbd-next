@@ -1,0 +1,94 @@
+{
+  "schema_version": 1,
+  "role_id": "M0",
+  "task_id": "M0-DUAL-RUST-TCP",
+  "reservation_revision": 4,
+  "assignment_epoch": 1,
+  "request_id": "outer-dual-smoke-base-620f9c99d68af859104b55a76a38cef3090d049a",
+  "kind": "functional",
+  "source_sha": "620f9c99d68af859104b55a76a38cef3090d049a",
+  "harness_sha": "620f9c99d68af859104b55a76a38cef3090d049a",
+  "config": {
+    "binary_run": "",
+    "dual": [
+      "x86_64/smoke",
+      "aarch64/smoke"
+    ],
+    "listener": "auto/selected-nic",
+    "seed": 0,
+    "stage": "dual-smoke"
+  },
+  "config_sha256": "284128fab9c2803187009a65bfe2fbd34d182f9967893cf60e75d74b9a230ebd",
+  "seed": 0,
+  "scenario": "native-outer-dual-smoke-base",
+  "workflow": ".github/workflows/m0-plan029-linux-dual-isa-native.yml",
+  "dispatch_ref": "experiment/m0-dual-rust-tcp",
+  "run_id": 49966169118,
+  "run_attempt": 1,
+  "created_at": "2026-12-17T03:16:03Z",
+  "conclusion": "failure",
+  "result": "FAIL",
+  "artifact_verified": true,
+  "jobs": [
+    {
+      "id": 154013005950,
+      "name": "native-outer / freeze",
+      "labels": [
+        "ubuntu-24.04"
+      ],
+      "result": "success",
+      "failures": []
+    },
+    {
+      "id": 154013053411,
+      "name": "native-outer / linux-build (x86_64)",
+      "labels": [
+        "ubuntu-24.04"
+      ],
+      "result": "failure",
+      "failures": [
+        "Build original native product"
+      ]
+    },
+    {
+      "id": 154013053468,
+      "name": "native-outer / linux-build (aarch64)",
+      "labels": [
+        "ubuntu-24.04-arm"
+      ],
+      "result": "failure",
+      "failures": [
+        "Build original native product"
+      ]
+    }
+  ],
+  "artifacts": [
+    {
+      "id": 17076174230,
+      "name": "outer-buildlog-aarch64",
+      "size_in_bytes": 18214,
+      "digest": "sha256:72a4f09d48aec8386a5b215c90a4ab94ef6e9fa828a391dddfc249d34b5b89c0",
+      "expires_at": "2027-03-17T03:16:05Z",
+      "digest_verified": true
+    },
+    {
+      "id": 17076697722,
+      "name": "outer-buildlog-x86_64",
+      "size_in_bytes": 19580,
+      "digest": "sha256:be4956dd805153937906316692037864d943858cf0d96b7f1b5d2ca95630bfe2",
+      "expires_at": "2027-03-17T03:16:05Z",
+      "digest_verified": true
+    }
+  ],
+  "measurement": "NOT_RUN",
+  "failure": {
+    "phase": "Go product unit-test compilation",
+    "file": "internal/v4productcli/peer_linux_test.go",
+    "line": 223,
+    "error": "undefined: faketcp.DefaultMSS",
+    "architectures": [
+      "x86_64",
+      "aarch64"
+    ]
+  }
+}

@@ -39,7 +39,7 @@ SUBNET, SERVER_TUN, CLIENT_TUN = "10.66.0.128/25", "wbds0", "wbdc0"
 PORT = "443"
 START, DRAIN, END = (f"V4_PUBLIC_SERVER_OUTER_LISTENER_{x}" for x in ("READY", "DRAIN", "STOP"))
 READY = "V4_ORIGINAL_GO_CLIENT_NATIVE_READY role=client"
-CASES = ("v4-only", "v6-only", "ipv6-addresses", "ipv6-firewall", "ipv6-nat66")
+CASES = ("v4-only", "v6-only", "ipv6-addresses", "ipv6-firewall", "ipv6-nat66", "explicit-single")
 
 
 def cmd(n, *args):
@@ -105,25 +105,25 @@ def isolated(case, cleanup):
        "-o", "exit0", "-m", "comment", "--comment", "m0-lifecycle-origin", "-j", "MASQUERADE")
     nodes = [(n, "wan0", n) for n in (C, U, S) if case != "ipv6-addresses" or n != S]
     nodes += [(R, dev, dev) for dev in ("rc0", "ru0", "rs0")]
-    family = "4" if v4 else "6"
-    ip = V4 if v4 else V6
-    for n, dev, label in nodes:
-        if v4:
-            ns(n, "ip", "-4", "addr", "add", ip[label]+"/24", "dev", dev)
-        else:
-            dad(n, ip[label], dev)
-    ns(R, "sysctl", "-qw", "net.ipv4.ip_forward=1" if v4 else "net.ipv6.conf.all.forwarding=1")
-    for n, gateway in ((C, "rc0"), (U, "ru0"), (S, "rs0")):
-        # The only default next hop is the isolated router, which has no default.
-        ns(n, "ip", "-"+family, "route", "add", "default", "via", ip[gateway], "dev", "wan0",
-           *(["onlink"] if case == "ipv6-addresses" and n == S else []))
-    assert not ns(R, "ip", "-"+family, "route", "show", "default").strip()
-    table = "iptables" if v4 else "ip6tables"
-    for n in (C, U):
-        # Client-side fixture only: the default server owns and must restore
-        # its own exact per-listener suppression rules.
-        ns(n, table, "-A", "OUTPUT", "-o", "wan0", "-p", "tcp", "--dport", PORT,
-           "--tcp-flags", "RST", "RST", "-j", "DROP")
+    for family in (4, 6) if case == "explicit-single" else ((4,) if v4 else (6,)):
+        ip = V4 if family == 4 else V6
+        for n, dev, label in nodes:
+            if family == 4:
+                ns(n, "ip", "-4", "addr", "add", ip[label]+"/24", "dev", dev)
+            else:
+                dad(n, ip[label], dev)
+        ns(R, "sysctl", "-qw", "net.ipv4.ip_forward=1" if family == 4 else "net.ipv6.conf.all.forwarding=1")
+        for n, gateway in ((C, "rc0"), (U, "ru0"), (S, "rs0")):
+            # The only default next hop is the isolated router, which has no default.
+            ns(n, "ip", f"-{family}", "route", "add", "default", "via", ip[gateway], "dev", "wan0",
+               *(["onlink"] if case == "ipv6-addresses" and n == S else []))
+        assert not ns(R, "ip", f"-{family}", "route", "show", "default").strip()
+        table = "iptables" if family == 4 else "ip6tables"
+        for n in (C, U):
+            # Client-side fixture only: the default server owns and must restore
+            # its own exact per-listener suppression rules.
+            ns(n, table, "-A", "OUTPUT", "-o", "wan0", "-p", "tcp", "--dport", PORT,
+               "--tcp-flags", "RST", "RST", "-j", "DROP")
     return {n: state(n) for n in (C, U, S)}
 
 
@@ -160,12 +160,13 @@ def snapshot():
             "v4_nat": ns(S, "iptables", "-t", "nat", "-S", "POSTROUTING")}
 
 
-def start_server(owners, private):
-    p = spawn(S, O/"server.log", "env", "LD_LIBRARY_PATH="+str(ROOT), ROOT/"wbd-v4-server",
+def start_server(owners, private, local_ip=None, label="server"):
+    bind = ["--local-ip", local_ip] if local_ip else []
+    p = spawn(S, O/(label+".log"), "env", "LD_LIBRARY_PATH="+str(ROOT), ROOT/"wbd-v4-server",
               "--raw-interface", "wan0", "--server-name", TLS_NAME,
               "--route-key-hex-file", private/"route-key.hex", "--users-file", private/"users.json",
               "--tls-cert", private/"cert.pem", "--tls-key", private/"key.pem",
-              "--tun-name", SERVER_TUN, "--lease-pool", SUBNET)
+              "--tun-name", SERVER_TUN, "--lease-pool", SUBNET, *bind)
     owners.callback(stop, p)
     return p
 
@@ -297,6 +298,9 @@ def addresses(private, srv, joined, result):
             old = start_client(joined, private, C, "old", ip, 44100)
             client_ready(old, srv, V6[C], ip, 44100)
             result["old_preferred"] = app("old-preferred", C, 6)
+            old_start, old_stop = owners(log(srv))
+            assert (old_start - old_stop).total() == 1, (old_start, old_stop)
+            old_live = old_start - old_stop
     ns(S, "ip", "-6", "addr", "change", first+"/64", "dev", "wan0",
        "preferred_lft", "0", "valid_lft", "forever")
     result["old_deprecated"] = wait_for(
@@ -309,10 +313,17 @@ def addresses(private, srv, joined, result):
     stable = start_client(joined, private, U, "new", NEW6, 44101)
     client_ready(stable, srv, V6[U], NEW6, 44101)
     result["new_preferred"] = app("new-preferred", U, 6)
+    before_start, before_stop = owners(log(srv))
+    assert (before_start - before_stop).total() == 2 and old_live <= before_start - before_stop
     ns(S, "ip", "-6", "addr", "del", first+"/64", "dev", "wan0")
-    until(srv, lambda: event(log(srv), END, first))
+    until(srv, lambda: event(log(srv), END, first) and
+          "V4_PUBLIC_MIXED_NORMAL_STOP_DRAINED reason=outer-local-address-retired remaining_flows=1" in log(srv))
+    after_start, after_stop = owners(log(srv))
+    assert after_start == before_start and after_stop == before_stop + old_live, (
+        "only the removed address's native owner may stop", old_live, before_stop, after_stop)
     assert address(S, first) is None and not event(log(srv), END, NEW6) and stable.poll() is None
     result["old_removed"] = {"old_stop": known_marker(log(srv), END, first),
+                             "retired_native_owner": dict(old_live),
                              "other_listener_continues": True, "addresses": state(S), "server_pid": srv.pid}
     result["unchanged_new_session"] = app("still-current", U, 6)
     result["old_client_stop"] = exact_stop(old, C, CLIENT_TUN)
@@ -323,14 +334,16 @@ def addresses(private, srv, joined, result):
                              "replacement": exact_stop(replacement, C, CLIENT_TUN)}
 
 
-def add_rule(cleanup, table, chain, tag, match, target):
+def add_rule(cleanup, table, chain, tag, match, target, namespace=R, family=6):
+    tool = "iptables" if family == 4 else "ip6tables"
     spec = [*match, "-m", "comment", "--comment", tag, "-j", *target]
-    ns(R, "ip6tables", "-t", table, "-A", chain, *spec)
-    cleanup.callback(ns, R, "ip6tables", "-t", table, "-D", chain, *spec)
+    ns(namespace, tool, "-t", table, "-A", chain, *spec)
+    cleanup.callback(ns, namespace, tool, "-t", table, "-D", chain, *spec)
 
 
-def counters(tag, chain, table="filter"):
-    row, = [line for line in ns(R, "ip6tables", "-t", table, "-xvnL", chain).splitlines()
+def counters(tag, chain, table="filter", namespace=R, family=6):
+    tool = "iptables" if family == 4 else "ip6tables"
+    row, = [line for line in ns(namespace, tool, "-t", table, "-xvnL", chain).splitlines()
             if f"/* {tag} */" in line]
     packets, size, *_ = row.split()
     return int(packets), int(size)
@@ -445,6 +458,60 @@ def firewall(private, srv, joined, result, nat):
     assert ns(R, "ip6tables", "-S") == filter_before, "fixture IPv6 filter did not restore"
 
 
+def explicit_single(private, result):
+    # Same dual-stack interface and port, two sequential explicit CLI binds.
+    for family, ip, other in ((4, V4, V6), (6, V6, V4)):
+        tag = f"explicit{family}"
+        negative_port, positive_port = 44390+family, 44400+family
+        before = snapshot()
+        row = {"local_ip": ip[S], "unselected_ip": other[S]}
+        result[tag] = row
+        with ExitStack() as arm:
+            # Explicit CLI retains the existing separate scoped RST setup.
+            add_rule(arm, "filter", "OUTPUT", tag+"-rst",
+                     ["-o","wan0","-s",ip[S],"-d",ip[C],"-p","tcp","--sport",PORT,
+                      "--tcp-flags","RST","RST"], ["DROP"], S, family)
+            with_explicit_rst = snapshot()
+            server = start_server(arm, private, ip[S], tag+"-server")
+            until(server, lambda: "V4_PUBLIC_MIXED_MULTI_SERVER_READY role=server port="+PORT+" " in log(server))
+
+            # The other IP is reachable on the real dual-stack interface.
+            # Confirm an original client SYN arrives at that endpoint, not
+            # merely that it got no response from an unavailable network.
+            opposite = 10-family
+            ns(U, "ping", f"-{opposite}", "-c", "1", "-W", "3", other[S])
+            with ExitStack() as witnesses:
+                sport = str(negative_port)
+                add_rule(witnesses, "filter", "INPUT", tag+"-syn",
+                         ["-i","wan0","-s",other[U],"-d",other[S],"-p","tcp",
+                          "--sport",sport,"--dport",PORT,"--syn"], ["ACCEPT"], S, opposite)
+                add_rule(witnesses, "filter", "OUTPUT", tag+"-synack",
+                         ["-o","wan0","-s",other[S],"-d",other[U],"-p","tcp",
+                          "--sport",PORT,"--dport",sport,"--tcp-flags","SYN,ACK","SYN,ACK"],
+                         ["ACCEPT"], S, opposite)
+                denied_client = start_client(witnesses, private, U, tag+"-opposite", other[S], negative_port)
+                wait_for(lambda: counters(tag+"-syn", "INPUT", namespace=S, family=opposite)[0],
+                         "no original SYN reached opposite-family address", 8)
+                time.sleep(1.25)
+                stop(denied_client)
+                syn, _ = counters(tag+"-syn", "INPUT", namespace=S, family=opposite)
+                synack, _ = counters(tag+"-synack", "OUTPUT", namespace=S, family=opposite)
+                assert syn > 0 and synack == 0 and READY not in log(denied_client) and not owners(log(denied_client))[0]
+                assert not owners(log(server))[0] and not event(log(server), START, other[S])
+                assert CLIENT_TUN not in {x["ifname"] for x in json.loads(ns(U, "ip", "-j", "link"))}
+                row["opposite"] = {"family": opposite, "icmp_reachable": True, "arrived_syn_packets": syn,
+                                   "outbound_synack_packets": synack, "authenticated": False}
+
+            client = start_client(arm, private, C, tag, ip[S], positive_port)
+            client_ready(client, server, ip[C], ip[S], positive_port)
+            row["application"] = app(tag, C, family)
+            row["tls_verified"] = True
+            row["stop"] = {"client": exact_stop(client, C, CLIENT_TUN),
+                           "server": exact_stop(server, S, SERVER_TUN, server=True)}
+            assert snapshot() == with_explicit_rst, "server changed namespace rules beyond owned Stop"
+        assert snapshot() == before, "fixture did not restore explicit scoped RST rule"
+
+
 def main(case):
     assert case in CASES, case
     product = os.environ["WBD_PRODUCT_SOURCE"]
@@ -455,29 +522,36 @@ def main(case):
         assert hashlib.sha256((ROOT/name).read_bytes()).hexdigest() == manifest["sha256"][name], name
     result = {"status": "INCOMPLETE", "case": case, "source": product, "harness": os.environ["GITHUB_SHA"],
               "run": os.environ["GITHUB_RUN_ID"], "architecture": platform.machine(),
-              "sha256": manifest["sha256"], "server_default_bind": True, "server_default_mode": True}
+              "sha256": manifest["sha256"], "server_default_bind": case != "explicit-single", "server_default_mode": True}
     family = 4 if case == "v4-only" else 6
     try:
         with ExitStack() as lifecycle:
             observed = isolated(case, lifecycle)
-            outer_family_inventory(observed, family, case == "ipv6-addresses")
             result["wan_before"] = observed
+            if case == "explicit-single":
+                for rows in observed.values():
+                    assert {item["family"] for item in rows if item["scope"] == "global"} == {"inet", "inet6"}
+            else:
+                outer_family_inventory(observed, family, case == "ipv6-addresses")
             before = snapshot()
             private = Path(lifecycle.enter_context(tempfile.TemporaryDirectory()))
             keys(private)
-            srv = start_server(lifecycle, private)
-            actions = {
-                "v4-only": lambda: single(4, private, srv, lifecycle, result),
-                "v6-only": lambda: single(6, private, srv, lifecycle, result),
-                "ipv6-addresses": lambda: addresses(private, srv, lifecycle, result),
-                "ipv6-firewall": lambda: firewall(private, srv, lifecycle, result, nat=False),
-                "ipv6-nat66": lambda: firewall(private, srv, lifecycle, result, nat=True),
-            }
-            actions[case]()
-            result["server_stop"] = exact_stop(srv, S, SERVER_TUN, server=True)
-            result["listener_events"] = [line for line in log(srv).splitlines()
-                                         if any(k in line for k in (START, DRAIN, END))]
-            assert snapshot() == before, "server changed namespace rules beyond owned Stop"
+            if case == "explicit-single":
+                explicit_single(private, result)
+            else:
+                srv = start_server(lifecycle, private)
+                actions = {
+                    "v4-only": lambda: single(4, private, srv, lifecycle, result),
+                    "v6-only": lambda: single(6, private, srv, lifecycle, result),
+                    "ipv6-addresses": lambda: addresses(private, srv, lifecycle, result),
+                    "ipv6-firewall": lambda: firewall(private, srv, lifecycle, result, nat=False),
+                    "ipv6-nat66": lambda: firewall(private, srv, lifecycle, result, nat=True),
+                }
+                actions[case]()
+                result["server_stop"] = exact_stop(srv, S, SERVER_TUN, server=True)
+                result["listener_events"] = [line for line in log(srv).splitlines()
+                                             if any(k in line for k in (START, DRAIN, END))]
+            assert snapshot() == before, "namespace rules not restored"
         result["netns_removed"] = not bool({x.split()[0] for x in run("ip", "netns", "list").splitlines() if x.split()} & set(SPACES))
         assert result["netns_removed"]
         result["status"] = "PASS"
