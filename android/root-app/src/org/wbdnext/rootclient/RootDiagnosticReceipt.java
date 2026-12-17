@@ -430,6 +430,34 @@ final class RootDiagnosticReceipt {
         return appendReceipt((Long.toString(System.currentTimeMillis())+
             "|NATIVE_DNS_B6_DIAG "+body+"\n").getBytes(StandardCharsets.US_ASCII),230);
     }
+    static final String POSTAUTH_TOKEN="NATIVE_POSTAUTH_STAGE ";
+    private static final String POSTAUTH_PREFIX="V4_PUBLIC_ANDROID_POSTAUTH_STAGE role=client ";
+    private static final java.util.regex.Pattern POSTAUTH_FIELDS=java.util.regex.Pattern.compile(
+        "phase=(NATIVE_LEASE_BIND|NATIVE_SHARED_TUN|NATIVE_MTU|NATIVE_RAW_RX|NATIVE_KERNEL_TUN|"+
+        "NATIVE_OPTIONS|NATIVE_LOOP|GAME_COLD_LANE|COLD_RTO_STOP|DATA_HANDOFF|REMOTE_PROOF|UID_PRECHECK|UID_APPLY|"+
+        "UID_READBACK) outcome=(begin|ok|fail) elapsed_ms=(0|[1-9][0-9]{0,5})");
+
+    static boolean safePostauthFields(String fields) {
+        if(fields==null||fields.length()>80)return false;
+        java.util.regex.Matcher m=POSTAUTH_FIELDS.matcher(fields);
+        return m.matches()&&Integer.parseInt(m.group(3))<=600000;
+    }
+
+    static String postauthFields(String line) {
+        if(line==null||line.length()>160)return null;
+        int start=OriginalGoMilestones.goTimePrefix(line)?20:0;
+        if(!line.startsWith(POSTAUTH_PREFIX,start))return null;
+        String fields=line.substring(start+POSTAUTH_PREFIX.length());
+        return safePostauthFields(fields)?fields:null;
+    }
+
+    synchronized boolean recordPostauthStage(String line) {
+        String fields=postauthFields(line);
+        if(fields==null)return false;
+        return appendReceipt((Long.toString(System.currentTimeMillis())+"|"+POSTAUTH_TOKEN+
+            fields+"\n").getBytes(StandardCharsets.US_ASCII),128);
+    }
+
     private static final int MAX_BYTES=16384;
     private final File current;
 

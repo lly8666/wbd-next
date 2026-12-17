@@ -1,0 +1,54 @@
+package org.wbdnext.rootclient;
+
+import java.io.File;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.StandardOpenOption;
+
+public final class RootPostauthStageTest {
+    private static final String PREFIX="V4_PUBLIC_ANDROID_POSTAUTH_STAGE role=client ";
+    private static final String BEGIN="phase=NATIVE_LOOP outcome=begin elapsed_ms=0";
+    private static final String OK="phase=UID_APPLY outcome=ok elapsed_ms=600000";
+    private static void check(boolean ok) {
+        if(!ok)throw new AssertionError("post-auth receipt contract");
+    }
+    private static void append(File file,String payload) throws Exception {
+        Files.write(file.toPath(),("1760000000000|"+payload+"\n").getBytes(StandardCharsets.US_ASCII),
+            StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+    }
+    public static void main(String[] args) throws Exception {
+        File dir=Files.createTempDirectory("wbd-postauth-test").toFile();
+        File file=new File(dir,"wbd-root-diagnostic.txt");
+        try {
+            append(file,RootDiagnosticReceipt.POSTAUTH_TOKEN+OK);
+            check(RootDiagnosticReport.build(dir,"",36).contains("postauth_stage_samples_current_start_only=0"));
+            append(file,"START_REQUESTED");
+            check(BEGIN.equals(RootDiagnosticReceipt.postauthFields("2026/12/17 13:00:00 "+PREFIX+BEGIN)));
+            check(OK.equals(RootDiagnosticReceipt.postauthFields(PREFIX+OK)));
+            append(file,RootDiagnosticReceipt.POSTAUTH_TOKEN+BEGIN);
+            append(file,RootDiagnosticReceipt.POSTAUTH_TOKEN+OK);
+            for(String bad:new String[]{
+                "message "+PREFIX+BEGIN, " "+PREFIX+BEGIN, PREFIX+BEGIN+" ",
+                PREFIX+BEGIN+" raw=secret", PREFIX+BEGIN+"\n"+PREFIX+OK,
+                PREFIX+BEGIN+"\r", PREFIX+BEGIN.replace("NATIVE_LOOP","UNKNOWN"),
+                PREFIX+BEGIN.replace("begin","done"), PREFIX+BEGIN.replace("=0","=-1"),
+                PREFIX+OK.replace("600000","600001"), PREFIX+OK.replace("600000","060000"),
+                PREFIX+BEGIN.replace("phase=","uid=10001 phase="),
+                PREFIX.replace("client","server")+BEGIN
+            })check(RootDiagnosticReceipt.postauthFields(bad)==null);
+            Files.write(file.toPath(),("1760000000000|NATIVE_POSTAUTH_STAGE "+BEGIN+
+                " raw=secret\n").getBytes(StandardCharsets.US_ASCII),StandardOpenOption.APPEND);
+            String report=RootDiagnosticReport.build(dir,"",36);
+            check(report.contains("postauth_stage_samples_current_start_only=2\n"+BEGIN+"\n"+OK));
+            check(!report.contains("secret"));
+            check(report.contains("device_real_business_tcp_udp=NOT_PROVEN_BY_THIS_REPORT"));
+            append(file,"START_REQUESTED");
+            check(RootDiagnosticReport.build(dir,"",36).contains("postauth_stage_samples_current_start_only=0"));
+            for(int i=0;i<33;i++)append(file,RootDiagnosticReceipt.POSTAUTH_TOKEN+OK);
+            check(RootDiagnosticReport.build(dir,"",36).contains("postauth_stage_samples_current_start_only=32"));
+        } finally {
+            Files.deleteIfExists(file.toPath());
+            Files.deleteIfExists(dir.toPath());
+        }
+    }
+}

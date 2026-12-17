@@ -8,7 +8,7 @@ package org.wbdnext.rootclient;
  */
 final class OriginalGoMilestones {
     private OriginalGoMilestones() {}
-    private static boolean goTimePrefix(String s) {
+    static boolean goTimePrefix(String s) {
         if(s.length()<20 || s.charAt(19)!=' ')return false;
         for(int i=0;i<19;i++){
             char c=s.charAt(i);

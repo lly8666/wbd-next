@@ -651,6 +651,7 @@ public final class RootClientService extends Service {
                 String line;
                 boolean recoveredTunSeen=false,gameRecoveredCandidateSeen=false;
                 while((line=lines.readLine())!=null){
+                    if(diagnostics!=null)diagnostics.recordPostauthStage(line);
                     if(line.length()>4096)line=line.substring(0,4096);
                     int forensic=line.indexOf("V4_PUBLIC_ANDROID_M4_DIAG role=client kind=");
                     if(forensic>=0&&diagnostics!=null)
