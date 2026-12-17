@@ -5,17 +5,19 @@
   "reservation_revision": 4,
   "assignment_epoch": 1,
   "sequence": 3041,
-  "checkpoint_sha": "3a2f69b31ba1a3367ed5942eba028213cb64b33d",
+  "checkpoint_sha": "ff15ca5d9f2e00da28865e1ec91e8dcedb4dfa76",
   "progress": "partial",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "Android root edition: verified native IPv6; qualify 16 KiB-compatible signed delivery",
+  "current_task": "Android root edition H3041: exact stock Android business and 16 KiB APK qualification; physical handoff pending",
   "why_now": "User requested the previously working root-app only, using an existing authorized Root Manager on the latest M0.",
   "done_when": "Verify exact Android root app/config, current M0 auth and TCP/UDP real routes, owned Stop, and distinguish all unported or unmeasured historic features/physical devices.",
-  "next_action": "Verify exact Android native 16 KiB ELF LOAD and GNU_RELRO, package/ABI/embedded hashes and x86_64 original IPv4 and IPv6 business across 50040970820. Physical authorized ARM64 Root Manager and 16 KiB runtime remain a separate device handoff.",
+  "next_action": "Owner-authorized ARM64 handset: verified APK, existing Root Manager, original app Connect/Stop, selected app traffic and cleanup. Do not infer 16 KiB runtime, Manager integration, old DNS/hotspot or new cross-build eligibility from hosted results.",
   "unverified": true,
-  "last_tested_source": "b3b684d72317d047515ef4e010b5203b3bbd88fc",
+  "last_tested_source": "3a2f69b31ba1a3367ed5942eba028213cb64b33d",
   "evidence_refs": [
-    "docs/evidence/M0/20261217-H3040-ANDROID-NATIVE-IPV6-BUSINESS-PASS.json"
+    "docs/evidence/M0/20261217-H3041-ANDROID-16K-ELF-BUILD-AND-ACTUAL-GUI.json",
+    "docs/evidence/M0/20261217-H3041-ANDROID-16K-NATIVE-IPV6-STOCK-PASS.json",
+    "docs/evidence/M0/20261217-H3041-ANDROID-16K-NATIVE-IPV4-REPEAT-PASS.json"
   ],
   "context_refs": [
     "docs/devlog/M0/20261217-M0-H3041-ANDROID-16K-APK.md",
@@ -25,5 +27,5 @@
     "docs/evidence/M0/20261217-H3039-ANDROID-ROOT-PRIVATE-DNS-BOOTSTRAP-PASS.json"
   ],
   "open_requests": [],
-  "partial_summary": "Current stock root Android IPv6 default and high plus IPv4 control real TCP/UDP and Stop all PASS on b3b684d7. Earlier exact seven IPv4 modes, scope/direct Wi-Fi, DNS bootstrap PASS. New packaged 16 KiB alignment remains in validation for final files; physical device adapter not run."
+  "partial_summary": "16 KiB ELF for both debug APK ABIs and original x86_64 launcher; exact source real stock x86_64 L4 Normal4, IPv6 default and IPv6 high/small TCP/UDP/Stop all pass after isolated WLAN fixture rerun. Historical modes, app-scope and bootstrap DNS are on earlier receipts; ARM64 runtime and listed legacy edges are NOT_RUN."
 }
