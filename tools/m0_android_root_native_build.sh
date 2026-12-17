@@ -97,7 +97,16 @@ cp r0/go_overlay/cmd/wbd-v4-client/main.go "$legacy/cmd/wbd-v4-client/"
 # Linux glibc/ISA-L artifacts or compile the older desktop probe feature.
 key=${target//-/_}
 export RUSTC="$rust" CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$stage/target}"
-export "CARGO_TARGET_${key^^}_LINKER=$cc"
+# NDK r27 needs both flags for 16 KiB Android loaders. Use a dedicated
+# Rust linker wrapper so the repository's Android target rustflags stay intact.
+export WBD_ANDROID_NATIVE_CC="$cc"
+page_flags=(-Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384)
+cat >"$stage/android-linker" <<'SH'
+#!/usr/bin/env bash
+exec "$WBD_ANDROID_NATIVE_CC" -Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384 "$@"
+SH
+chmod 0755 "$stage/android-linker"
+export "CARGO_TARGET_${key^^}_LINKER=$stage/android-linker"
 export "CC_$key=$cc" "AR_$key=$tool/llvm-ar"
 "$cargo" build --locked --target "$target" -p wbd-engine "${profile_args[@]}" \
     --features m0_v4_embedded_go,fec2_product_record
@@ -106,9 +115,9 @@ engine="$rust_dir/libwbd_engine.so"
 test -s "$engine"
 export GOOS=android GOARCH="$arch" CGO_ENABLED=1 CC="$cc"
 export CXX="$tool/${target}${api}-clang++"
-export CGO_LDFLAGS="-L$rust_dir -lwbd_engine"
+export CGO_LDFLAGS="-L$rust_dir -lwbd_engine ${page_flags[*]}"
 (cd "$legacy"; "$g" build -trimpath -buildvcs=false \
-    -tags wbd_v4_embedded_go,wbd_v4_fec2_product -o "$stage/wbd-v4-client" ./cmd/wbd-v4-client)
+    -ldflags="-linkmode=external" -tags wbd_v4_embedded_go,wbd_v4_fec2_product -o "$stage/wbd-v4-client" ./cmd/wbd-v4-client)
 "$tool/llvm-readelf" --file-header "$engine" | grep -F "$machine"
 "$tool/llvm-readelf" --file-header "$stage/wbd-v4-client" | grep -F "$machine"
 "$tool/llvm-readelf" --program-headers "$stage/wbd-v4-client" | grep -F /system/bin/linker64
@@ -117,6 +126,47 @@ symbols="$("$tool/llvm-nm" -D --defined-only "$engine")"
 for name in commit abort attach_raw_rx_on_interface attach_tun loop_start stop; do
     grep -Eq "[[:space:]]wbd_m0_embedded_go_${name}$" <<<"$symbols"
 done
+# Assets are extracted before exec/dlopen. Check the two ELFs themselves,
+# not archive-member alignment or the linker's command line.
+WBD_ANDROID_ELF_LAYOUT=$(python3 - "$tool/llvm-readelf" "$stage/wbd-v4-client" "$engine" <<'PY'
+import json
+from pathlib import Path
+import subprocess
+import sys
+
+page = 16384
+layouts = {}
+for filename in sys.argv[2:]:
+    name = Path(filename).name
+    loads, relros = [], []
+    for line in subprocess.check_output([sys.argv[1], "-Wl", filename], text=True).splitlines():
+        fields = line.split()
+        if not fields or fields[0] not in ("LOAD", "GNU_RELRO"):
+            continue
+        kind, offset, va, _, _, memsz = fields[:6]
+        off, start, size, align = [int(n, 0) for n in (offset, va, memsz, fields[-1])]
+        if kind == "LOAD":
+            if align < page or (off - start) % page:
+                raise SystemExit(f"{name}: 16 KiB-incompatible LOAD: {line.strip()}")
+            loads.append((start, start + size, align))
+        else:
+            relros.append((start, start + size))
+    if not loads:
+        raise SystemExit(f"{name}: no PT_LOAD found")
+    relro_checks = []
+    for start, end in relros:
+        if end % page == 0:
+            relro_checks.append("page_aligned_end")
+        elif any(low <= start and high == end for low, high, _ in loads):
+            relro_checks.append("fills_containing_load_tail")
+        else:
+            raise SystemExit(f"{name}: GNU_RELRO end 0x{end:x} shares a 16 KiB page with later data")
+    layouts[name] = {"load_count": len(loads), "min_load_align": min(a for _, _, a in loads),
+                     "relro": relro_checks}
+print(json.dumps(layouts))
+PY
+)
+export WBD_ANDROID_ELF_LAYOUT
 # Publish only after architecture and expected original-owner ABI checks.
 mkdir -p "$out"
 install -m 0755 "$stage/wbd-v4-client" "$out/wbd-v4-client"
@@ -144,7 +194,8 @@ manifest = {
     "go": "1.23.12",
     "rust": "1.85.1",
     "sha256": hashes,
-    "scope": "Bionic build; original scoped IPv4 RAW carrier. Runtime not inferred."
+    "elf_16k_layout": json.loads(os.environ["WBD_ANDROID_ELF_LAYOUT"]),
+    "scope": "Bionic build; original scoped Android carrier. Device page size/runtime not inferred."
 }
 (out/"manifest.json").write_text(json.dumps(manifest, indent=2)+"\n")
 (out/"SHA256SUMS").write_text("".join(f"{digest}  {name}\n" for name,digest in hashes.items()))
