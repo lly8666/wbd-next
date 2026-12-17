@@ -114,6 +114,7 @@ def main():
     cli.add_argument("--group",choices=tuple(GROUPS),required=True)
     cli.add_argument("--source",required=True)
     cli.add_argument("--receipt",type=Path,required=True)
+    cli.add_argument("--require-system-dns",action="store_true")
     opts=cli.parse_args()
     source=opts.source if SHA1.fullmatch(opts.source) else "UNVERIFIED"
     cases={p:{"status":"NOT_RUN"} for p in GROUPS[opts.group]}
@@ -157,6 +158,28 @@ def main():
             for phase in ("before","after"):
                 check_exchange(controls[phase],"10.248.79.3","wifi-control")
             receipt["direct_wifi_bookends"]=True
+            if opts.require_system_dns:
+                prefs=menu["profile_readback"]
+                expected={"outer_mtu":1350,"network_policy":"WIFI_THEN_IPV4_CELLULAR",
+                          "dns_policy":"ANDROID_SYSTEM_PRIVATE_DNS_UNCHANGED"}
+                check(prefs["cold_defaults"]==dict(expected,mode="normal",fixed_profile=None) and
+                      prefs["reopened_settings"]==dict(expected,mode="fec-fixed",fixed_profile=1),
+                      "REAL_APK_DEFAULTS_OR_PERSISTENCE_UNVERIFIED")
+                receipt["gui"].update(cold_defaults=prefs["cold_defaults"],reopened_settings=prefs["reopened_settings"],
+                                      actual_cellular_fallback="NOT_RUN")
+                observed=data["direct_cli_business"]["normal4"]["connected_system_dns"]
+                safe={}
+                receipt["android_system_dns"]=safe
+                for phase in ("before","connected","after"):
+                    row=observed[phase]
+                    path=row.get("query_path")
+                    if path not in ("PHYSICAL_WIFI","AUTHENTICATED_TUN_LEASE"):
+                        path="UNVERIFIED"
+                    passed=(row.get("status")=="PASS" and row.get("system_resolver_unbound") is True and
+                            row.get("answer_matches") is True and row.get("authoritative_nxdomain") is True and
+                            (path!="UNVERIFIED" if phase=="connected" else path=="PHYSICAL_WIFI"))
+                    safe[phase]={"status":"PASS" if passed else "FAIL","query_path":path}
+                check(all(r["status"]=="PASS" for r in safe.values()),"CONNECTED_ANDROID_SYSTEM_DNS_UNVERIFIED")
         receipt["status"]="PASS"
     except Rejected as err:
         receipt["reason"]=str(err)

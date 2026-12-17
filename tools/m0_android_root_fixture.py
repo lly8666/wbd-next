@@ -137,7 +137,7 @@ def tap_capture(out):
 
 
 @contextmanager
-def owned_dhcp(out):
+def owned_dhcp(out, dns=None):
     # Stock Android's Ethernet agent must acquire the genuine framework
     # Network. Only our isolated S/wan0 TAP bridge has DHCP; never bind host
     # uplink/loopback, publish DNS, or provide a route to the outside Internet.
@@ -147,7 +147,8 @@ def owned_dhcp(out):
             "--conf-file=/dev/null","--keep-in-foreground","--user=root","--group=root","--interface=wan0",
             "--bind-interfaces","--port=0","--dhcp-authoritative","--log-dhcp","--log-facility=-",
             "--dhcp-range="+CLIENT4+","+CLIENT4+",255.255.255.0,10m",
-            "--dhcp-option=option:router,"+SERVER4,"--dhcp-option=option:dns-server",
+            "--dhcp-option=option:router,"+SERVER4,
+            "--dhcp-option=option:dns-server"+(","+dns if dns else ""),
             "--dhcp-leasefile="+str(lease_file)],stdout=log,stderr=subprocess.STDOUT) as proc:
             try:
                 wait_for(lambda:proc.poll() is None and "DHCP, IP range" in (out/"dhcp.log").read_text(),8,
@@ -290,7 +291,43 @@ def launch_menu():
     assert "Status: ok" in started,started
 
 
-def ui_profile_roundtrip():
+def click_tab(label):
+    # The Connection page also has a lower "connect now" button with the
+    # same localized text. Only the top navigation row is eligible here.
+    nodes=[n for n in app_nodes(window()) if n.get("text")==label]
+    assert nodes,f"top-level tab not found: {label}"
+    click(min(nodes,key=lambda n:bounds(n)[1]))
+
+
+def spinner_value(label,expected):
+    node=find_view(label,scroll=True)
+    assert any(n.get("text")==expected for n in node.iter("node")),f"{label} selection not read back"
+
+
+def gui_defaults(saved=False):
+    click_tab("连接")
+    spinner_value("M0_NETWORK_PICKER","自动：先 Wi-Fi，否则蜂窝 IPv4")
+    spinner_value("M0_TRANSPORT_MODE","fec-fixed" if saved else "normal")
+    if saved:
+        spinner_value("M0_FEC_PROFILE","1")
+    click_tab("设置")
+    assert find_view("M0_OUTER_MTU",scroll=True).get("text")=="1350"
+    click_tab("应用")
+    policy=find_view("M0_SYSTEM_DNS",scroll=True)
+    assert policy.get("checked")=="true"
+    assert policy.get("text")=="跟随 Android 解析设置（不修改私人 DNS）"
+    return {"outer_mtu":1350,"network_policy":"WIFI_THEN_IPV4_CELLULAR",
+            "dns_policy":"ANDROID_SYSTEM_PRIVATE_DNS_UNCHANGED","mode":"fec-fixed" if saved else "normal",
+            "fixed_profile":1 if saved else None}
+
+
+def ui_profile_roundtrip(check_defaults=False):
+    initial=gui_defaults() if check_defaults else None
+    if check_defaults:
+        click_tab("连接")
+        click(find_view("M0_TRANSPORT_MODE",scroll=True))
+        click(find_view("fec-fixed"))
+        spinner_value("M0_FEC_PROFILE","1")
     label,peer="Owned CI IPv6","2001:db8::71"
     click(find_view("服务器"))
     for name,value in (("PROFILE_NAME",label),("SERVER_ADDRESS",peer),("SERVER_SNI","example.test"),
@@ -313,11 +350,12 @@ def ui_profile_roundtrip():
         click(find_view("M0_PROFILE_RELOAD",scroll=True))
     assert find_view("M0_SERVER_ADDRESS",scroll=True).get("text")==peer
     assert find_view("M0_PROFILE_NAME",scroll=True).get("text")==label
+    reopened=gui_defaults(saved=True) if check_defaults else None
     return {"saved":True,"reopened":True,"synthetic_ipv6":peer,"profile":label,
-            "root_connection_attempted":False}
+            "cold_defaults":initial,"reopened_settings":reopened,"root_connection_attempted":False}
 
 
-def menu_readback(apk,check_profile=False,qualified_native=False):
+def menu_readback(apk,check_profile=False,qualified_native=False,check_defaults=False):
     global PACKAGE, ACTIVITY
     if qualified_native:
         assert guest("id","-u")=="2000"
@@ -334,7 +372,7 @@ def menu_readback(apk,check_profile=False,qualified_native=False):
     labels={txt for n in app_nodes(window()) for txt in (n.get("text"),n.get("content-desc")) if txt}
     expected={"连接","服务器","应用","设置"}
     assert expected<=labels,labels
-    profile=ui_profile_roundtrip() if check_profile else "NOT_RUN"
+    profile=ui_profile_roundtrip(check_defaults=check_defaults) if check_profile else "NOT_RUN"
     assert guest("id","-u")=="2000"
     return {"activity":ACTIVITY,"navigation":sorted(expected),"adb_uid":2000,"profile_readback":profile,
             "third_party_root_manager_consent":"NOT_RUN","app_root_launch":"NOT_RUN"}
@@ -483,6 +521,7 @@ def main():
     cli.add_argument("--classic-wifi",action="store_true")
     cli.add_argument("--route-qualification",action="store_true")
     cli.add_argument("--hostname-bootstrap",action="store_true")
+    cli.add_argument("--connected-system-dns",action="store_true")
     cli.add_argument("--out",type=Path,required=True)
     opts=cli.parse_args()
     hosted()
@@ -502,6 +541,7 @@ def main():
     assert not opts.classic_wifi or opts.medium=="wifi"
     assert not opts.route_qualification or (opts.business==["normal4"] and opts.medium=="wifi" and opts.apk)
     assert not opts.hostname_bootstrap or (opts.business==["normal4"] and opts.medium=="wifi" and opts.classic_wifi and not opts.route_qualification)
+    assert not opts.connected_system_dns or opts.qualification_group=="normal4"
     opts.out.mkdir(exist_ok=True,parents=True)
     harness=os.environ["GITHUB_SHA"]
     product=os.environ.get("WBD_ANDROID_ARTIFACT_SOURCE",harness)
@@ -527,7 +567,11 @@ def main():
         with ExitStack() as owned:
             owned.enter_context(wire(opts.medium))
             owned.enter_context(tap_capture(opts.out))
-            lease_file=owned.enter_context(owned_dhcp(opts.out)) if opts.business else None
+            connected_dns=None
+            if opts.connected_system_dns:
+                from m0_android_root_connected_dns import connected_system_dns
+                connected_dns=owned.enter_context(connected_system_dns(opts.out))
+            lease_file=owned.enter_context(owned_dhcp(opts.out,dns=connected_dns.address if connected_dns else None)) if opts.business else None
             owned.enter_context(emulator(opts.out,opts.medium,opts.classic_wifi))
             bootstrap=None
             if opts.hostname_bootstrap:
@@ -542,7 +586,8 @@ def main():
                 record["route_exclusion_owner"]={"package":OWNER_PACKAGE,"uid":stock_identity(OWNER_PACKAGE),
                                                  "apk_purpose":"ordinary_appid_only","gui_and_root_consent":"NOT_RUN"}
             elif opts.apk:
-                record["app_menu"]=menu_readback(opts.apk,opts.check_profile,qualified_native=bool(opts.qualification_group))
+                record["app_menu"]=menu_readback(opts.apk,opts.check_profile,qualified_native=bool(opts.qualification_group),
+                                                 check_defaults=opts.connected_system_dns)
             with root_guest() as enforce:
                 record["stock_selinux"]=enforce
                 record["link_preflight"]={}
@@ -569,7 +614,7 @@ def main():
                             record["direct_cli_business"][profile]=qualified_service(
                                 case,linux,android/"wbd-v4-client",android/"libwbd_engine.so",
                                 device,profile,record["ordinary_app_network"],bootstrap=bootstrap,
-                                outer_mtu=1350 if opts.qualification_group else None)
+                                outer_mtu=1350 if opts.qualification_group else None,connected_dns=connected_dns)
                         record["active_business_profile"]=None
                     record["business_qualification"]="PASS_SCOPED_STOCK_ROOTED_CLI"
             record.update(adbd_uid_after=2000,status="PASS_SCOPED" if opts.business else "PASS_LINK_ONLY")

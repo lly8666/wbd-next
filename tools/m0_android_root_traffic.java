@@ -21,6 +21,7 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.io.IOException;
 import java.net.Socket;
+import java.net.UnknownHostException;
 import java.security.MessageDigest;
 import java.util.Arrays;
 import java.util.Locale;
@@ -157,6 +158,28 @@ public final class m0_android_root_traffic extends Instrumentation {
         out.putString("socket_path", "default-unbound");
     }
 
+    private void verifyPlatformDns(Bundle out) throws Exception {
+        String name=args.getString("dns_yes"), missing=args.getString("dns_no");
+        if (name==null || missing==null || !name.matches("yes-[0-9a-f]{16}\\.m0\\.test\\.")
+                || !missing.matches("no-[0-9a-f]{16}\\.m0\\.test\\.")) {
+            throw new IllegalArgumentException("only fixture-owned DNS names");
+        }
+        // Ordinary app API: no explicit Network, custom DNS socket, global
+        // resolver setting, or host lookup. The peer checks both exact names.
+        InetAddress[] answers=InetAddress.getAllByName(name);
+        if (answers.length!=1 || !"198.19.79.2".equals(answers[0].getHostAddress())) {
+            throw new IllegalStateException("incorrect owned authoritative A answer");
+        }
+        out.putString("dns_answer",answers[0].getHostAddress());
+        try {
+            InetAddress.getAllByName(missing);
+            throw new IllegalStateException("nonexistent owned DNS name resolved");
+        } catch (UnknownHostException expected) {
+            out.putString("dns_negative","UnknownHostException");
+        }
+        out.putString("socket_path","android-system-resolver-unbound");
+    }
+
     @Override public void onStart() {
         Bundle out = new Bundle();
         String stage = "uid";
@@ -172,6 +195,18 @@ public final class m0_android_root_traffic extends Instrumentation {
                 findPhysicalNetwork(out);
                 out.putString("result", "PASS");
                 finish(Activity.RESULT_OK, out);
+                return;
+            }
+            if ("system-dns".equals(phase)) {
+                stage="dns-foreground";
+                enterForeground(out);
+                stage="dns-lookup";
+                verifyPlatformDns(out);
+                if (!windowFocused() || importance()!=ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND) {
+                    throw new IllegalStateException("ordinary DNS app lost foreground focus");
+                }
+                out.putString("result","PASS");
+                finishTraffic(Activity.RESULT_OK,out);
                 return;
             }
             if ("scope-excluded".equals(phase)) {

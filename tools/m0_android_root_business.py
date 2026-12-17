@@ -273,7 +273,7 @@ def stop_counts(text):
 
 
 def qualified_service(out,linux,android_client,android_library,dev,profile,net,route_case=None,bootstrap=None,
-                      *,outer_mtu=None):
+                      *,outer_mtu=None,connected_dns=None):
     family,mode,fec,flags=detach_flags(profile)
     server_flags=flags
     if outer_mtu is not None:
@@ -287,14 +287,21 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net,r
         elif mode=="fec-fixed":
             fec="fixed1"
             flags=["--mode",mode,"--fec-profile","1"]
-        flags += ["--outer-mtu",str(outer_mtu),"--outer-repair","off"]
+        if connected_dns is None:
+            flags += ["--outer-mtu",str(outer_mtu)]
+        # The follow-up case intentionally exercises the Android CLI 1350
+        # default (read back below) rather than setting it for the process.
+        flags += ["--outer-repair","off"]
     if bootstrap is not None: assert profile=="normal4" and route_case is None
+    if connected_dns is not None:
+        assert profile=="normal4" and route_case is None and bootstrap is None and net["network_transport"]=="WIFI"
     game=mode.startswith("game")
     lanes=int(mode.removeprefix("game")) if game else 1
     qos=["--client-priority","high","--packet-scheduler","small-strict"] if profile=="normal6" else []
     src,dst=(CLIENT4,SERVER4) if family==4 else (CLIENT6,SERVER6)
     diagnose=route_case is None and profile=="normal4" and net["network_transport"]=="WIFI"
     controls={}
+    connected={}
     foreground=os.environ.get("WBD_ANDROID_FIXTURE_FOREGROUND")=="1"
     if diagnose:
         route_snapshot(out,"before",net["uid"])
@@ -307,6 +314,8 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net,r
             except Exception as err:
                 (out/"direct-wlan-background-before/error.log").write_text(repr(err))
         controls["before"]=wifi_control(out,"before",net,foreground=foreground)
+        if connected_dns:
+            connected["before"]=connected_dns.exchange(out,"before",net["uid"])
     with tempfile.TemporaryDirectory() as td, ExitStack() as owners:
         private=Path(td)
         keys(private)
@@ -384,6 +393,8 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net,r
                 route_snapshot(out,"owner-live",net["uid"],owned_table)
             try:
                 outcome=route_case.exchange(out,lease,inner-28) if route_case else app_exchange(out,lease,inner-28,net,foreground=foreground)
+                if connected_dns:
+                    connected["connected"]=connected_dns.exchange(out,"connected",net["uid"],lease=lease)
             except Exception as err:
                 failure=err
             finally:
@@ -395,6 +406,8 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net,r
                 route_snapshot(out,"after-stop",net["uid"],owned_table)
                 try:
                     controls["after"]=wifi_control(out,"after",net,foreground=foreground)
+                    if connected_dns:
+                        connected["after"]=connected_dns.exchange(out,"after",net["uid"])
                 except Exception as err:
                     if failure is None:
                         raise
@@ -469,7 +482,8 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net,r
                 fec_receipt=next(line for line in sls.splitlines()
                                  if f"V4_PUBLIC_MULTI_NATIVE_FEC_EFFECTIVE role=server mode={want}" in line)
             dns_receipt=bootstrap.verify(out,net) if bootstrap else None
-            return {"bootstrap_dns":dns_receipt,"profile":profile,"family":family,"mode":mode,"lanes":lanes,"outer_mtu":outer_mtu,
+            return {"bootstrap_dns":dns_receipt,"connected_system_dns":connected if connected_dns else None,
+                    "profile":profile,"family":family,"mode":mode,"lanes":lanes,"outer_mtu":outer_mtu,
                     "live_tun_mtu":{"android":client_mtu,"linux":slink["mtu"]},
                     "configured_fec":fec,"observed_fec":fec_receipt,"android_outer_repair":outer_repair,
                     "linux_server_mode":"shared" if outer_mtu is not None else mode,
