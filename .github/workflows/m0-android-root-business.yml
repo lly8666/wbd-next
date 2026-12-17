@@ -239,7 +239,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: ${{ fromJSON(contains(github.event.head_commit.message, '[h3044-android-modes]') && '["normal4","normal-fec","game2","game4"]' || contains(github.event.head_commit.message, '[h3044-android-fixed-dns-bootstrap]') && '["normal-dns"]' || contains(github.event.head_commit.message, '[h3044-android-system-dns]') && '["normal4"]' || contains(github.event.head_commit.message, '[h3038-android-root-matrix]') && '["normal-fec","game2","game4","ipv6-qos"]' || (contains(github.event.head_commit.message, '[h3040-android-ipv6-tx]') || contains(github.event.head_commit.message, '[h3042-android-postauth]')) && '["normal4","ipv6-default-new","ipv6-qos-new"]' || '["normal4"]') }}
+        group: ${{ fromJSON((contains(github.event.head_commit.message, '[h3044-android-modes]') && contains(github.event.head_commit.message, '[h3044-android-fixed-dns-bootstrap]')) && '["normal-dns","normal-fec","game2","game4"]' || contains(github.event.head_commit.message, '[h3044-android-modes]') && '["normal4","normal-fec","game2","game4"]' || contains(github.event.head_commit.message, '[h3044-android-fixed-dns-bootstrap]') && '["normal-dns"]' || contains(github.event.head_commit.message, '[h3044-android-system-dns]') && '["normal4"]' || contains(github.event.head_commit.message, '[h3038-android-root-matrix]') && '["normal-fec","game2","game4","ipv6-qos"]' || (contains(github.event.head_commit.message, '[h3040-android-ipv6-tx]') || contains(github.event.head_commit.message, '[h3042-android-postauth]')) && '["normal4","ipv6-default-new","ipv6-qos-new"]' || '["normal4"]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 32
     steps:
