@@ -162,6 +162,10 @@ jobs:
             linux-plan029-public-bundle/manifest.json
           # Bundle tar retains exact executable permissions, unlike ZIP uploads.
           tar -cf linux-bundle.tar -C linux-plan029-public-bundle .
+      - name: Exercise IPv6 scatter ABI on Linux
+        if: contains(github.event.head_commit.message, '[h3040-android-ipv6-tx]')
+        shell: bash
+        run: cargo +1.85.1 test -p wbd-platform --lib android_ipv6_scatter_sockaddr_copies_the_exact_vectors -- --nocapture
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: m0-android-root-linux-peer
@@ -179,7 +183,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: ${{ fromJSON(contains(github.event.head_commit.message, '[h3038-android-root-matrix]') && '["normal-fec","game2","game4","ipv6-qos"]' || '["normal4"]') }}
+        group: ${{ fromJSON(contains(github.event.head_commit.message, '[h3038-android-root-matrix]') && '["normal-fec","game2","game4","ipv6-qos"]' || contains(github.event.head_commit.message, '[h3040-android-ipv6-tx]') && '["normal4","ipv6-default-new","ipv6-qos-new"]' || '["normal4"]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 32
     steps:
@@ -336,7 +340,12 @@ jobs:
           sudo apt-get install -y -qq iproute2 iptables iputils-ping openssl nftables libpulse0 dnsmasq-base tcpdump
           "$sdk/emulator/emulator" -version > android-root-business/emulator-version.log 2>&1
           args=(--business normal4)
-          if [[ "$PROFILE_GROUP" != normal4 ]]; then args=(--business-group "$PROFILE_GROUP"); fi
+          case "$PROFILE_GROUP" in
+            normal4) ;;
+            ipv6-default-new) args=(--business normal6-default);;
+            ipv6-qos-new) args=(--business normal6);;
+            *) args=(--business-group "$PROFILE_GROUP");;
+          esac
           if [[ "$STOCK_WIFI" = true || "$CLASSIC_WIFI" = true ]]; then args+=(--medium wifi); fi
           if [[ "$CLASSIC_WIFI" = true ]]; then args+=(--classic-wifi); fi
           if [[ "$ROUTE_SCOPE" = true ]]; then

@@ -44,6 +44,7 @@ PROFILES={
     "game4-off4":(4,"game4","off"),
     "game4-fixed4":(4,"game4","fixed6"),
     "normal6":(6,"normal","off"),
+    "normal6-default":(6,"normal","off"),
     "game2-6":(6,"game2","fixed6"),
 }
 # Normal4 already passed the exact-product entry gate; run the remaining
@@ -388,6 +389,12 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net,r
             if qos:
                 assert "WBD_CLIENT_QOS_APPLIED server=false priority=2 small=true carrier=normal" in cls
                 assert "WBD_CLIENT_QOS_APPLIED server=true priority=2 small=true carrier=normal" in sls
+            if profile=="normal6-default":
+                assert "WBD_CLIENT_QOS_APPLIED server=false priority=0 small=false carrier=normal" in cls
+                assert "WBD_CLIENT_QOS_APPLIED server=true priority=0 small=false carrier=normal" in sls
+                assert re.search(r"V4_PUBLIC_CLIENT_QOS_AUTHENTICATED role=server[^\n]+priority=0 scheduler=0 carrier=normal",sls)
+            if profile=="normal6":
+                assert re.search(r"V4_PUBLIC_CLIENT_QOS_AUTHENTICATED role=server[^\n]+priority=2 scheduler=1 carrier=normal",sls)
             fec_receipt=None
             if game:
                 strength="mode=fixed profile=6" if fec=="fixed6" else "mode=off profile=0"
