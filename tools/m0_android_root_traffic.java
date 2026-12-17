@@ -1,8 +1,10 @@
 package org.wbdnext.roottraffic;
 
 import android.app.Activity;
+import android.app.ActivityManager;
 import android.app.Instrumentation;
 import android.content.Context;
+import android.content.Intent;
 import android.net.ConnectivityManager;
 import android.net.LinkAddress;
 import android.net.LinkProperties;
@@ -11,6 +13,7 @@ import android.net.NetworkCapabilities;
 import android.os.Bundle;
 import android.os.Process;
 import android.os.SystemClock;
+import android.widget.TextView;
 import java.io.ByteArrayOutputStream;
 import java.net.DatagramPacket;
 import java.net.DatagramSocket;
@@ -24,10 +27,61 @@ import java.util.Locale;
 /** Ordinary UID sockets: this test package never invokes a root service. */
 public final class m0_android_root_traffic extends Instrumentation {
     private Bundle args;
+    private Activity foreground;
     private static final int UDP = 45911;
     private static final int TCP = 45912;
 
+    // Same ordinary in-app foreground witness as the mature API35 traffic
+    // fixture. This Activity requests no additional permission and has no
+    // external entry point.
+    public static final class Foreground extends Activity {
+        @Override protected void onCreate(Bundle state) {
+            super.onCreate(state);
+            TextView label = new TextView(this);
+            label.setText("Owned ordinary Wi-Fi / tunnel traffic test");
+            setContentView(label);
+        }
+    }
+
+    private int importance() {
+        ActivityManager.RunningAppProcessInfo info = new ActivityManager.RunningAppProcessInfo();
+        ActivityManager.getMyMemoryState(info);
+        return info.importance;
+    }
+
+    private boolean windowFocused() {
+        final boolean[] focused = {false};
+        if (foreground != null) runOnMainSync(() -> focused[0] = foreground.hasWindowFocus());
+        return focused[0];
+    }
+
+    private void enterForeground(Bundle out) {
+        Intent intent = new Intent(getTargetContext(), Foreground.class);
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        foreground = startActivitySync(intent);
+        waitForIdleSync();
+        long limit = SystemClock.elapsedRealtime() + 6000;
+        do {
+            int current = importance();
+            boolean focused = windowFocused();
+            out.putInt("app_importance", current);
+            out.putString("app_window_focused", Boolean.toString(focused));
+            if (current == ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND && focused) return;
+            SystemClock.sleep(100);
+        } while (SystemClock.elapsedRealtime() < limit);
+        throw new IllegalStateException("ordinary app foreground focus not proven");
+    }
+
+    private void finishTraffic(int code, Bundle out) {
+        if (foreground != null) {
+            runOnMainSync(() -> foreground.finish());
+            foreground = null;
+        }
+        finish(code, out);
+    }
+
     @Override public void onCreate(Bundle input) {
+        super.onCreate(input);
         args = input;
         start();
     }
@@ -68,6 +122,9 @@ public final class m0_android_root_traffic extends Instrumentation {
                     out.putString("network_transport",transport);
                     out.putString("network_ifname",ifname);
                     out.putString("network_ipv4",addr);
+                    out.putString("network_cap_internet",Boolean.toString(nc.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)));
+                    out.putString("network_cap_validated",Boolean.toString(nc.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)));
+                    out.putString("network_is_active",Boolean.toString(net.equals(cm.getActiveNetwork())));
                     return;
                 }
             }
@@ -107,6 +164,13 @@ public final class m0_android_root_traffic extends Instrumentation {
             int tcpPort = direct ? TCP + 2 : TCP;
             out.putString("socket_path", "default-unbound");
             out.putString("traffic_phase", phase);
+            boolean wantForeground = "true".equals(args.getString("foreground","false"));
+            out.putString("app_foreground_requested", Boolean.toString(wantForeground));
+            out.putInt("app_importance", importance());
+            if (wantForeground) {
+                stage = "foreground";
+                enterForeground(out);
+            }
             int salt = Integer.parseInt(args.getString("salt"));
             int max = Integer.parseInt(args.getString("udp_mtu"));
             if (max < 1010 || max > 1432) throw new IllegalArgumentException("unexpected UDP MTU");
@@ -164,13 +228,21 @@ public final class m0_android_root_traffic extends Instrumentation {
                 out.putString("tcp_down", sha(rx.toByteArray()));
                 out.putString("tcp_eof", "true");
             }
+            if (wantForeground) {
+                stage = "foreground-after";
+                out.putString("app_window_focused_after", Boolean.toString(windowFocused()));
+                if (!"true".equals(out.getString("app_window_focused_after"))
+                        || importance()!=ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND) {
+                    throw new IllegalStateException("ordinary app lost foreground focus during traffic");
+                }
+            }
             out.putString("result", "PASS");
-            finish(Activity.RESULT_OK, out);
+            finishTraffic(Activity.RESULT_OK, out);
         } catch (Exception err) {
             out.putString("result", "FAIL");
             out.putString("error_stage", stage);
             out.putString("error", err.toString());
-            finish(Activity.RESULT_CANCELED, out);
+            finishTraffic(Activity.RESULT_CANCELED, out);
         }
     }
 }

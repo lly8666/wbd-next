@@ -29,7 +29,9 @@ TEST_MANIFEST=f"""<manifest xmlns:android="http://schemas.android.com/apk/res/an
 <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
 <uses-permission android:name="android.permission.INTERNET"/>
 <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
-<application android:label="Owned Android traffic test" android:allowBackup="false"/>
+<application android:label="Owned Android traffic test" android:allowBackup="false">
+    <activity android:name=".m0_android_root_traffic$Foreground" android:exported="false"/>
+</application>
 <instrumentation android:name=".m0_android_root_traffic" android:targetPackage="{TRAFFIC_PKG}"/>
 </manifest>
 """
@@ -126,10 +128,12 @@ def android_network(out,tmp,guest_iface,medium):
     assert "INSTRUMENTATION_CODE: -1" in trace and found.get("result")=="PASS",trace
     assert found["uid"]==known[1] and found["network_ifname"]==guest_iface and found["network_ipv4"]==CLIENT4,found
     assert found["network_transport"]==transport and int(found["network_handle"])>0,found
+    assert all(found.get(k) in ("true","false") for k in
+               ("network_cap_internet","network_cap_validated","network_is_active")),found
     return found
 
 
-def app_exchange(out,lease,mtu,net,*,direct=False):
+def app_exchange(out,lease,mtu,net,*,direct=False,foreground=False):
     # Only the production Android UID router provisioned this app route.
     # Do not insert a fixture route or force a Network on the app sockets.
     uid=net["uid"]
@@ -144,13 +148,17 @@ def app_exchange(out,lease,mtu,net,*,direct=False):
             wait_for(lambda:"ANDROID_OWNED_ORIGIN_BOUND" in origin_log.read_text(),8,"owned origin did not bind")
             instrument=adb("shell","am","instrument","-w","-r",
                 "-e","phase",action,"-e","lease",lease,"-e","salt",str(salt),
-                "-e","udp_mtu",str(mtu),TRAFFIC_CLASS,timeout=50)
+                "-e","foreground","true" if foreground else "false","-e","udp_mtu",str(mtu),TRAFFIC_CLASS,timeout=55)
             (out/"android-ordinary-app.log").write_text(instrument)
             # A rejected application call is the first failure, not the later
             # observer timeout. Preserve its source/errno before the cleanup.
             observed=instrumentation_fields(instrument)
             assert "INSTRUMENTATION_CODE: -1" in instrument and observed.get("result")=="PASS",instrument
             assert observed["uid"]==uid and observed["traffic_phase"]==action
+            assert observed["app_foreground_requested"]==str(foreground).lower(),observed
+            if foreground:
+                assert observed["app_importance"]=="100" and observed["app_window_focused"]=="true",observed
+                assert observed["app_window_focused_after"]=="true",observed
             assert observed["socket_path"]=="default-unbound" and observed["udp_source"]==observed["tcp_source"]==lease,observed
             assert peer.wait(timeout=12)==0,origin_log.read_text()[-2500:]
         finally:
@@ -189,10 +197,10 @@ def route_snapshot(out,phase,uid,table=None):
     (out/f"route-{phase}.json").write_text(json.dumps(snapshot,indent=2)+"\n")
 
 
-def wifi_control(out,phase,net):
+def wifi_control(out,phase,net,*,foreground=False):
     case=out/f"direct-wlan-{phase}"
     case.mkdir()
-    receipt=app_exchange(case,CLIENT4,1228,net,direct=True)
+    receipt=app_exchange(case,CLIENT4,1228,net,direct=True,foreground=foreground)
     (case/"result.json").write_text(json.dumps(receipt,indent=2)+"\n")
     return receipt
 
@@ -241,9 +249,18 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net):
     src,dst=(CLIENT4,SERVER4) if family==4 else (CLIENT6,SERVER6)
     diagnose=profile=="normal4" and net["network_transport"]=="WIFI"
     controls={}
+    foreground=os.environ.get("WBD_ANDROID_FIXTURE_FOREGROUND")=="1"
     if diagnose:
         route_snapshot(out,"before",net["uid"])
-        controls["before"]=wifi_control(out,"before",net)
+        if foreground:
+            # Same AVD/UID/origin; foreground is the only fixture difference.
+            # This contrasted control is allowed to fail, but cannot replace
+            # the required foreground before/after and actual business reads.
+            try:
+                controls["background_before"]=wifi_control(out,"background-before",net)
+            except Exception as err:
+                (out/"direct-wlan-background-before/error.log").write_text(repr(err))
+        controls["before"]=wifi_control(out,"before",net,foreground=foreground)
     with tempfile.TemporaryDirectory() as td, ExitStack() as owners:
         private=Path(td)
         keys(private)
@@ -308,7 +325,7 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net):
                 owned_table=match[1]
                 route_snapshot(out,"owner-live",net["uid"],owned_table)
             try:
-                outcome=app_exchange(out,lease,inner-28,net)
+                outcome=app_exchange(out,lease,inner-28,net,foreground=foreground)
             except Exception as err:
                 failure=err
             finally:
@@ -319,7 +336,7 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net):
             if diagnose:
                 route_snapshot(out,"after-stop",net["uid"],owned_table)
                 try:
-                    controls["after"]=wifi_control(out,"after",net)
+                    controls["after"]=wifi_control(out,"after",net,foreground=foreground)
                 except Exception as err:
                     if failure is None:
                         raise

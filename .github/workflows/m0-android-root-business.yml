@@ -239,6 +239,7 @@ jobs:
           MORE_MODES: ${{ contains(github.event.head_commit.message, '[h3037-android-root-matrix]') }}
           STOCK_WIFI: ${{ contains(github.event.head_commit.message, '[h3037-android-root-wifi]') }}
           CLASSIC_WIFI: ${{ contains(github.event.head_commit.message, '[h3037-android-root-classic-wifi]') }}
+          WBD_ANDROID_FIXTURE_FOREGROUND: ${{ contains(github.event.head_commit.message, '[h3038-android-root-foreground]') && '1' || '0' }}
           WBD_ANDROID_ARTIFACT_SOURCE: ${{ contains(github.event.head_commit.message, '[h3037-android-root-replay]') && env.REPLAY_SOURCE || github.sha }}
         run: |
           set -euo pipefail
