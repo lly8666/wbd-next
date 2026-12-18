@@ -8,3 +8,8 @@
 ```feature-impact
 {"kind":"updated","ids":["android-root-client"],"reason":"Android scoped IPv6 application egress only; peer startup and desktop products are unchanged."}
 ```
+
+## Build identity
+
+- Initial frozen source 91511466f9c2ab018998c7544da073d321d8f3ef: Actions 50216205181 compiled the native Android payload both architectures. Independent APK badge verification rejected a mis-selected H3048 identity on both; no candidate was delivered.
+- Rebuild 50216547689 at 2dd5e59ccc614d806fae37beeef389be3173ab06 changes only one packaging selector, to independently installable H3049. IPv6 protection and DNS product source are otherwise unchanged.
