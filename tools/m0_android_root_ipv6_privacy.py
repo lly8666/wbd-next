@@ -300,7 +300,7 @@ if __name__=="__main__":
     p.add_argument("--replay-inputs",type=Path,required=True)
     p.add_argument("--outer",type=int,choices=(4,6),required=True)
     p.add_argument("--ipv6-literal",action="store_true")
-    p.add_argument("--expected-owner-package",choices=(PACKAGE,"org.wbdnext.rootclient.h3050"),default=PACKAGE)
+    p.add_argument("--expected-owner-package",choices=(PACKAGE,"org.wbdnext.rootclient.h3050","org.wbdnext.rootclient.h3051"),default=PACKAGE)
     p.add_argument("--out",type=Path,required=True)
     p.add_argument("--receipt",type=Path,required=True)
     opts=p.parse_args()
