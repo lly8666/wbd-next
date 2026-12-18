@@ -14,12 +14,17 @@ env:
   WBD_ANDROID_ARTIFACT_SOURCE: 82cdbfe83d643d59a9da635aee25fdaca13391fc
 jobs:
   android-dns:
-    if: contains(github.event.head_commit.message, '[h3047-android-dns-policies]')
-    name: Android API 36 Tunnel custom DNS, Normal Off and Fixed6
+    if: contains(github.event.head_commit.message, '[h3047-android-dns-policies]') || contains(github.event.head_commit.message, '[h3047-android-dns-all]')
+    name: Android API 36 DNS ${{ matrix.policy }} / ${{ matrix.profiles }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(contains(github.event.head_commit.message, '[h3047-android-dns-all]') && '{"include":[{"policy":"system","profiles":"off"},{"policy":"physical","profiles":"off"},{"policy":"cn","profiles":"off"},{"policy":"tunnel","profiles":"auto"}]}' || '{"include":[{"policy":"tunnel","profiles":"off-and-fixed6"}]}') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 22
     env:
       WBD_ANDROID_FIXTURE_FOREGROUND: '1'
+      DNS_POLICY: ${{ matrix.policy }}
+      DNS_PROFILES: ${{ matrix.profiles }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -98,12 +103,24 @@ jobs:
           fi
           sudo apt-get update -qq
           sudo apt-get install -y -qq iproute2 iptables iputils-ping openssl libpulse0 dnsmasq-base nftables tcpdump
+          case "$DNS_PROFILES" in
+            off-and-fixed6) profiles=(--profile normal4 --profile normal-fixed4);;
+            off) profiles=(--profile normal4);;
+            auto) profiles=(--profile normal-auto4);;
+            *) exit 2;;
+          esac
+          retry=()
+          case "$DNS_POLICY" in
+            tunnel|cn) retry=(--require-same-endpoint-tcp);;
+            physical|system) ;;
+            *) exit 2;;
+          esac
           code=0
           python3 -u tools/m0_android_root_dns_policy_check.py --android-native android-root-native --linux-native linux-peer \
             --owner-apk "$apk" --expected-owner-package org.wbdnext.rootclient.h3047 \
             --expected-source "$WBD_ANDROID_ARTIFACT_SOURCE" --replay-inputs "$RUNNER_TEMP/h3047-pinned-provenance" \
-            --android-api 36 --policy tunnel --profile normal4 --profile normal-fixed4 --fixed-profile 6 \
-            --require-same-endpoint-tcp --out "$RUNNER_TEMP/h3047-private" \
+            --android-api 36 --policy "$DNS_POLICY" "${profiles[@]}" --fixed-profile 6 \
+            "${retry[@]}" --out "$RUNNER_TEMP/h3047-private" \
             --receipt h3047-evidence/dns-audit.json > "$RUNNER_TEMP/h3047-private.log" 2>&1 || code=$?
           if [[ -s h3047-evidence/dns-audit.json ]]; then
             jq '{status,stage,policy,modes,profiles}' h3047-evidence/dns-audit.json
@@ -113,7 +130,7 @@ jobs:
         if: "!cancelled()"
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: m0-h3047-api36-dns-tunnel-${{ github.sha }}
+          name: m0-h3047-api36-dns-${{ matrix.policy }}-${{ matrix.profiles }}-${{ github.sha }}
           path: h3047-evidence/dns-audit.json
           if-no-files-found: warn
           retention-days: 14

@@ -12,6 +12,7 @@ import tempfile
 import zipfile
 
 from m0_android_root_business import TRAFFIC_PKG, android_network, instrumentation_fields, qualified_service
+from m0_android_root_connected_dns import ConnectedDNS
 from m0_android_root_dns_policy_fixture import (
     CUSTOM_PHYSICAL, CUSTOM_TUNNEL, HTTP_BODY, LOCAL_DNS, ROLES,
 )
@@ -24,14 +25,16 @@ from m0_android_root_managed_dns_check import (
     cross_progress, finish, managed_wire, source_locked_owner, traffic_class,
 )
 from m0_android_root_modes_check import Rejected, check_mode
+from m0_android_root_route_qualification import capture_state, owned_ranges
 
 ROOT=Path(__file__).resolve().parent
 
 
 class AuditZone(ManagedZone):
     def __init__(self,out,policy,require_retry):
-        super().__init__(out,policy,with_bootstrap=True)
-        self.require_retry=require_retry
+        super().__init__(out,"physical" if policy=="system" else policy,with_bootstrap=True)
+        self.policy=policy
+        self.require_retry=require_retry and policy in ("tunnel","cn")
         self.logs={role:out/f"authority-{role}.log" for role in (*ROLES,"http")}
         self.apps={}
 
@@ -58,6 +61,10 @@ class AuditZone(ManagedZone):
             guest("chmod","600",guest_dir+"/managed-dns-cn.txt")
 
     def flags(self,guest_dir):
+        if self.policy=="system":
+            # Same Java contract: no managed redirect or chosen upstream,
+            # narrowly preserve only the actual on-link DHCP resolver.
+            return ["--android-app-dns-mode","system","--android-system-local-dns",LOCAL_DNS]
         flags=["--android-app-dns-mode",self.policy,"--android-app-dns-user","0"]
         if self.policy in ("physical","cn"):
             flags+=["--android-app-dns-physical",CUSTOM_PHYSICAL]
@@ -68,9 +75,72 @@ class AuditZone(ManagedZone):
             flags+=["--android-app-dns-cn-rules",guest_dir+"/managed-dns-cn.txt"]
         return flags
 
+    def before(self,out,net):
+        super().before(out,net)
+        if self.policy=="system":
+            self.before_system=self.system_rules(self.initial_routes["rules"])
+            check(not self.before_system)
+
+    @staticmethod
+    def system_rules(rows):
+        return sorted(row.strip() for row in rows if re.match(r"^9599:\s",row.strip()) and
+                      re.search(r"\bto\s+"+re.escape(LOCAL_DNS)+r"(?:/32)?(?:\s|$)",row))
+
     def active(self,out,net,lease):
         self.lease=lease
-        return super().active(out,net,lease)
+        if self.policy!="system":
+            return super().active(out,net,lease)
+        self.witness.update(status="FAIL",stage="SYSTEM_FOLLOW_READBACK")
+        try:
+            check(self.kernel_snapshot(out,"system-live")==self.initial_owner)
+            state=capture_state(out,"system-all-scope-live")
+            plan=self.app_ranges(net)
+            end=9600+len(plan)
+            nop=lambda row:bool(re.match(rf"^{end}:.*\bnop\b",row.strip()))
+            cleaned=[row for row in state["rules"] if not nop(row)]
+            check(owned_ranges("\n".join(cleaned))==plan and state["journal"]=="present")
+            physical=self.system_rules(state["rules"])
+            check(len(physical)==2*len(plan) and all("fwmark" in x and "goto" in x for x in physical))
+            self.witness.update(no_managed_redirect=True,system_only_marked_onlink_dns_rules=len(physical),
+                                all_ordinary_app_route_readback=True,stage="SYSTEM_FOLLOW_REAL_DNS_HTTP")
+            self.instrument(out,net,"selected",self.selected_nonce)
+            self.instrument(out,self.excluded,"excluded",self.excluded_nonce)
+            self.witness["wire"]=self.verify_wire(lease)
+            self.witness["stage"]="SAME_RESOLVER_NON53_TCP"
+            non53=ConnectedDNS(out/"unused-system-dns-audit.log",("normal4",)).non_dns_tcp(
+                out,net["uid"],lease,origin_namespace=PHYSICAL_NS,expected_origin="SERVER_EGRESS")
+            self.witness["non_dns_tcp"]=non53
+            check(non53["status"]=="PASS" and non53["source_path"]=="AUTHENTICATED_TUN_LEASE")
+            self.witness.update(status="PASS",stage="OWNED_STOP_PENDING")
+        except (AssertionError,KeyError,RuntimeError,TimeoutError,ValueError,subprocess.TimeoutExpired):
+            pass
+        return self.witness
+
+    def after(self,out,native_log):
+        if self.policy!="system":
+            super().after(out,native_log)
+            return
+        expected=self.witness.get("system_only_marked_onlink_dns_rules",0)//2
+        applied=bool(expected and re.search(
+            rf"V4_PUBLIC_ANDROID_LOCAL_DNS_ROUTE_APPLIED family=ipv4 resolvers=1 uid_ranges={expected} "
+            rf"udp_rules={expected} tcp_rules={expected} kernel_readback=1(?:\s|$)",native_log))
+        removed="V4_PUBLIC_ANDROID_LOCAL_DNS_ROUTE_REMOVED" in native_log
+        uid_removed="V4_PUBLIC_ANDROID_UID_ROUTE_REMOVED" in native_log
+        check_no_managed="V4_PUBLIC_ANDROID_MANAGED_DNS_READY" not in native_log
+        try:
+            end=capture_state(out,"system-all-scope-after")
+            clean=(self.kernel_snapshot(out,"system-after")==self.initial_owner and
+                   self.system_rules(end["rules"])==self.before_system and
+                   end["journal"]=="absent" and not owned_ranges("\n".join(end["rules"])) and
+                   end["guard"]==self.initial_routes["guard"])
+        except (AssertionError,RuntimeError,subprocess.TimeoutExpired):
+            clean=False
+        self.witness["native_system_dns_readback"]=applied
+        self.witness["owned_stop"]={"native_system_dns_exception_removed":removed,
+            "uid_route_removed":uid_removed,"all_owned_rules_clean":clean,"no_managed_dns_owner":check_no_managed}
+        if self.witness.get("status")=="PASS":
+            good=applied and all(self.witness["owned_stop"].values())
+            self.witness.update(status="PASS" if good else "FAIL",stage="COMPLETE" if good else "OWNED_STOP_UNVERIFIED")
 
     def instrument(self,out,net,role,nonce):
         trace=adb("shell","am","instrument","-w","-r","-e","phase","audited-dns",
@@ -125,6 +195,8 @@ class AuditZone(ManagedZone):
                 "independent_physical_bootstrap":good}
 
     def intended_role(self,label):
+        if self.policy=="system":
+            return "platform"
         if self.policy=="physical" or self.policy=="cn" and label=="cn-a":
             return "physical"
         return "tunnel"
@@ -163,13 +235,21 @@ class AuditZone(ManagedZone):
                 ("stream",1,"A",0),("fetch",1,"A",0)):
             check(any(r["qtype"]==kind and r["outcome"]==outcome and r["rcode"]==rcode and
                       r["transport"]==("TCP" if tag=="stream" else "UDP") for r in selected.get(tag,())))
+        # Each negative was sent by the App exactly once over UDP; preserve
+        # the authoritative RCODE without hidden retry even to the right peer.
+        negative_tcp=sum(r["transport"]=="TCP" for label in ("missing","refused","servfail")
+                         for r in selected.get(label,()))
+        self.witness["negative_same_authority_tcp_queries"]=negative_tcp
+        check(negative_tcp==0)
         if self.policy=="cn":
             check(all(any(r["outcome"]=="A" and r["qtype"]==1 for r in selected.get(tag,()))
                       for tag in ("cn-a","global-a")))
         tc=selected.get("tc-large",())
         tc_udp=sum(r["transport"]=="UDP" and r["outcome"]=="TC" for r in tc)
         tc_full=sum(r["transport"]=="TCP" and r["outcome"]=="LARGE" and r["dns_bytes"]>4096 for r in tc)
-        check(tc_udp>=1 and tc_full>=2)  # resolver UDP→TCP, then separate real App-side TCP retry
+        # A managed relay retries upstream TC, then the App retries the
+        # local bounded TC; System follows the native Wi-Fi on-link path.
+        check(tc_udp>=1 and tc_full>=(1 if self.policy=="system" else 2))
         http=self.rows("http")
         check(len(http)==1 and http[0]=={"status":"FETCHED","nonce":self.selected_nonce,"fixture_source":SERVER4,
               "body_bytes":len(HTTP_BODY),"body_sha256":hashlib.sha256(HTTP_BODY).hexdigest()})
@@ -199,6 +279,7 @@ class AuditZone(ManagedZone):
             "explicit_custom_tunnel_observed":self.policy in ("tunnel","cn"),
             "explicit_custom_physical_observed":self.policy in ("physical","cn"),
             "excluded_uid_platform_dns":True,"wrong_authority_or_source":0,"a_aaaa_cname":True,
+            "negative_same_authority_tcp_queries":0,
             "negative_rcodes":[3,5,2],"ordinary_hostname_http_hash_eof":True,"http_bytes":len(HTTP_BODY),
             "app_advertised_edns":4096,"observed_upstream_udp_edns":upstream_udp_edns,
             "observed_upstream_tcp_edns":sorted({r["edns"] or 0 for r in (*tc,*big,*no_tc) if r["transport"]=="TCP"}),
@@ -219,8 +300,8 @@ def main():
     pins.add_argument("--h3045-replay-inputs",type=Path,help="exact A1 frozen-product replay")
     pins.add_argument("--replay-inputs",type=Path,help="twin verified git ls-tree snapshots for the exact expected native source")
     p.add_argument("--expected-source",help="full exact native product SHA if also pinned by the caller")
-    p.add_argument("--policy",choices=("tunnel","physical","cn"),default="tunnel")
-    p.add_argument("--profile",required=True,action="append",choices=("normal4","normal-fixed4"))
+    p.add_argument("--policy",choices=("tunnel","physical","cn","system"),default="tunnel")
+    p.add_argument("--profile",required=True,action="append",choices=("normal4","normal-fixed4","normal-auto4"))
     p.add_argument("--fixed-profile",type=int,choices=(1,6),default=6)
     p.add_argument("--android-api",type=int,choices=(35,36),default=36)
     p.add_argument("--require-same-endpoint-tcp",action="store_true")
@@ -229,7 +310,7 @@ def main():
     opts=p.parse_args()
     if len(opts.profile)!=len(set(opts.profile)):
         p.error("one clean boot may cover each profile only once")
-    if opts.require_same_endpoint_tcp and opts.policy!="tunnel":
+    if opts.require_same_endpoint_tcp and opts.policy not in ("tunnel","cn"):
         p.error("no-TC fallback and the EDNS clamp are gates for the tunnel egress")
     hosted()
     check(os.environ.get("WBD_ANDROID_FIXTURE_FOREGROUND")=="1")
