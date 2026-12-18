@@ -1,0 +1,18 @@
+name: H3073 Android Keepalive settings and native timer
+on:
+  push:
+    branches: [experiment/m0-android-root-port]
+    paths: [.github/workflows/m0-android-root-h3073-keepalive.yml]
+jobs:
+  component-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Settings interval validation
+        run: |
+          mkdir -p /tmp/wbd-health-class
+          javac -d /tmp/wbd-health-class android/root-app/src/org/wbdnext/rootclient/RootKeepaliveRange.java android/root-app/ci/RootKeepaliveRangeTest.java
+          java -cp /tmp/wbd-health-class org.wbdnext.rootclient.RootKeepaliveRangeTest
+      - name: Authenticated native scheduler and FFI
+        run: cargo test -p wbd-engine --lib v4_native_health -- --nocapture
