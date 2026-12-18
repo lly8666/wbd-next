@@ -1,0 +1,1091 @@
+{
+  "schema_version": 1,
+  "role_id": "M0",
+  "task_id": "M0-DUAL-RUST-TCP",
+  "reservation_revision": 4,
+  "assignment_epoch": 1,
+  "source_sha": "79bdfda6c2d7cd39301d6db7a9185e73e7d81baa",
+  "harness_sha": "79bdfda6c2d7cd39301d6db7a9185e73e7d81baa",
+  "run_id": "50290732426",
+  "kind": "performance",
+  "result": "PASS",
+  "artifact_verified": true,
+  "product_default_fec": "unchanged H3068",
+  "interpretation": "Real download size study passed; do not confuse success with a download gain or newly accepted default MSS policy.",
+  "sampling": "Linux Middle flow snapshots have first/last approximations; Win ack attempted/copied snapshot deltas can be absent or incomplete from diagnostic caps. Intentionally keep these gaps, not inferred driver/network ACK loss.",
+  "fixed_seeds": {
+    "C": {
+      "up": 613802,
+      "down": 613803
+    },
+    "D": {
+      "up": 613804,
+      "down": 613805
+    }
+  },
+  "summary": {
+    "256": {
+      "A": {
+        "mbps": 12.715,
+        "linux_middle_send_payload_b": 1311.948,
+        "linux_middle_retransmit_percent": 0.4658,
+        "linux_middle_rtos": 4,
+        "average_max_gap_ms": 1630.25,
+        "product_cpu_s_gib": 91.81
+      },
+      "B": {
+        "mbps": 12.633,
+        "linux_middle_send_payload_b": 1312.401,
+        "linux_middle_retransmit_percent": 1.2803,
+        "linux_middle_rtos": 0,
+        "average_max_gap_ms": 1032.0,
+        "product_cpu_s_gib": 87.75
+      }
+    },
+    "1024": {
+      "A": {
+        "mbps": 42.2,
+        "linux_middle_send_payload_b": 1321.075,
+        "linux_middle_retransmit_percent": 0.3226,
+        "linux_middle_rtos": 2,
+        "average_max_gap_ms": 861.5,
+        "product_cpu_s_gib": 69.51
+      },
+      "B": {
+        "mbps": 43.62,
+        "linux_middle_send_payload_b": 1321.13,
+        "linux_middle_retransmit_percent": 0.2274,
+        "linux_middle_rtos": 2,
+        "average_max_gap_ms": 871.25,
+        "product_cpu_s_gib": 60.54
+      }
+    },
+    "4096": {
+      "A": {
+        "mbps": 61.812,
+        "linux_middle_send_payload_b": 1322.378,
+        "linux_middle_retransmit_percent": 1.4161,
+        "linux_middle_rtos": 12,
+        "average_max_gap_ms": 1117.75,
+        "product_cpu_s_gib": 68.71
+      },
+      "B": {
+        "mbps": 58.817,
+        "linux_middle_send_payload_b": 1322.31,
+        "linux_middle_retransmit_percent": 1.2472,
+        "linux_middle_rtos": 13,
+        "average_max_gap_ms": 1332.0,
+        "product_cpu_s_gib": 66.6
+      }
+    }
+  },
+  "runs": [
+    {
+      "order": "AB",
+      "job_id": 155122285523,
+      "artifact_id": 17225250980,
+      "rows": [
+        {
+          "arm": "A",
+          "profile": "delay400",
+          "draw": "B",
+          "size": 256,
+          "sequences": 125,
+          "app_bytes": 32768000,
+          "mbps": 17.07,
+          "max_read_gap_ms": 403.0,
+          "p99_request_ms": 2453.1,
+          "linux_middle": {
+            "bytes_sent": 32801114,
+            "data_segs_out": 24970,
+            "bytes_retrans": 0,
+            "total_retrans": 0,
+            "timeouts": 0
+          },
+          "matched_flow_count": 4,
+          "win_ack_delta": [
+            2621,
+            2621
+          ],
+          "loss_pct": {
+            "up": 0.0,
+            "down": 0.0
+          },
+          "product_cpu_s_gib": 71.97
+        },
+        {
+          "arm": "A",
+          "profile": "delay400",
+          "draw": "B",
+          "size": 1024,
+          "sequences": 101,
+          "app_bytes": 105906176,
+          "mbps": 54.68,
+          "max_read_gap_ms": 402.0,
+          "p99_request_ms": 3294.2,
+          "linux_middle": {
+            "bytes_sent": 103835425,
+            "data_segs_out": 78566,
+            "bytes_retrans": 0,
+            "total_retrans": 0,
+            "timeouts": 0
+          },
+          "matched_flow_count": 4,
+          "win_ack_delta": [
+            20323,
+            20323
+          ],
+          "loss_pct": {
+            "up": 0.0,
+            "down": 0.0
+          },
+          "product_cpu_s_gib": 65.85
+        },
+        {
+          "arm": "A",
+          "profile": "delay400",
+          "draw": "B",
+          "size": 4096,
+          "sequences": 52,
+          "app_bytes": 218103808,
+          "mbps": 109.99,
+          "max_read_gap_ms": 437.0,
+          "p99_request_ms": 4322.3,
+          "linux_middle": {
+            "bytes_sent": 218118505,
+            "data_segs_out": 164933,
+            "bytes_retrans": 657,
+            "total_retrans": 1,
+            "timeouts": 0
+          },
+          "matched_flow_count": 4,
+          "win_ack_delta": [
+            57756,
+            57756
+          ],
+          "loss_pct": {
+            "up": 0.0,
+            "down": 0.0
+          },
+          "product_cpu_s_gib": 81.41
+        },
+        {
+          "arm": "A",
+          "profile": "ge20",
+          "draw": "C",
+          "size": 4096,
+          "sequences": 23,
+          "app_bytes": 96468992,
+          "mbps": 49.25,
+          "max_read_gap_ms": 1170.0,
+          "p99_request_ms": 6656.6,
+          "linux_middle": {
+            "bytes_sent": 98376547,
+            "data_segs_out": 74398,
+            "bytes_retrans": 1901142,
+            "total_retrans": 1439,
+            "timeouts": 2
+          },
+          "matched_flow_count": 4,
+          "win_ack_delta": [
+            22831,
+            22831
+          ],
+          "loss_pct": {
+            "up": 20.44,
+            "down": 19.94
+          },
+          "product_cpu_s_gib": 75.43
+        },
+        {
+          "arm": "A",
+          "profile": "ge20",
+          "draw": "C",
+          "size": 1024,
+          "sequences": 65,
+          "app_bytes": 68157440,
+          "mbps": 34.09,
+          "max_read_gap_ms": 883.0,
+          "p99_request_ms": 3915.9,
+          "linux_middle": {
+            "bytes_sent": 68631560,
+            "data_segs_out": 51951,
+            "bytes_retrans": 456661,
+            "total_retrans": 348,
+            "timeouts": 0
+          },
+          "matched_flow_count": 4,
+          "win_ack_delta": [
+            19500,
+            19500
+          ],
+          "loss_pct": {
+            "up": 20.57,
+            "down": 19.79
+          },
+          "product_cpu_s_gib": 92.29
+        },
+        {
+          "arm": "A",
+          "profile": "ge20",
+          "draw": "C",
+          "size": 256,
+          "sequences": 96,
+          "app_bytes": 25165824,
+          "mbps": 13.08,
+          "max_read_gap_ms": 2186.0,
+          "p99_request_ms": 2858,
+          "linux_middle": {
+            "bytes_sent": 25000324,
+            "data_segs_out": 19058,
+            "bytes_retrans": 71390,
+            "total_retrans": 63,
+            "timeouts": 1
+          },
+          "matched_flow_count": 4,
+          "win_ack_delta": [
+            5102,
+            5102
+          ],
+          "loss_pct": {
+            "up": 19.59,
+            "down": 19.9
+          },
+          "product_cpu_s_gib": 91.15
+        },
+        {
+          "arm": "A",
+          "profile": "ge20",
+          "draw": "D",
+          "size": 256,
+          "sequences": 90,
+          "app_bytes": 23592960,
+          "mbps": 12.31,
+          "max_read_gap_ms": 1018.0,
+          "p99_request_ms": 4642.7,
+          "linux_middle": {
+            "bytes_sent": 23703069,
+            "data_segs_out": 18061,
+            "bytes_retrans": 86165,
+            "total_retrans": 70,
+            "timeouts": 1
+          },
+          "matched_flow_count": 4,
+          "win_ack_delta": [
+            5055,
+            5055
+          ],
+          "loss_pct": {
+            "up": 19.68,
+            "down": 19.82
+          },
+          "product_cpu_s_gib": 80.44
+        },
+        {
+          "arm": "A",
+          "profile": "ge20",
+          "draw": "D",
+          "size": 1024,
+          "sequences": 83,
+          "app_bytes": 87031808,
+          "mbps": 45.11,
+          "max_read_gap_ms": 842.0,
+          "p99_request_ms": 9102.7,
+          "linux_middle": {
+            "bytes_sent": 83008136,
+            "data_segs_out": 62835,
+            "bytes_retrans": 149491,
+            "total_retrans": 117,
+            "timeouts": 2
+          },
+          "matched_flow_count": 4,
+          "win_ack_delta": [
+            2454,
+            2454
+          ],
+          "loss_pct": {
+            "up": 20.1,
+            "down": 19.99
+          },
+          "product_cpu_s_gib": 62.2
+        },
+        {
+          "arm": "A",
+          "profile": "ge20",
+          "draw": "D",
+          "size": 4096,
+          "sequences": 32,
+          "app_bytes": 134217728,
+          "mbps": 68.27,
+          "max_read_gap_ms": 1119.0,
+          "p99_request_ms": 4999,
+          "linux_middle": {
+            "bytes_sent": 135610366,
+            "data_segs_out": 102553,
+            "bytes_retrans": 1383858,
+            "total_retrans": 1046,
+            "timeouts": 3
+          },
+          "matched_flow_count": 4,
+          "win_ack_delta": null,
+          "loss_pct": {
+            "up": 19.96,
+            "down": 19.96
+          },
+          "product_cpu_s_gib": 66.35
+        },
+        {
+          "arm": "B",
+          "profile": "delay400",
+          "draw": "B",
+          "size": 256,
+          "sequences": 114,
+          "app_bytes": 29884416,
+          "mbps": 15.52,
+          "max_read_gap_ms": 403.0,
+          "p99_request_ms": 2434.2,
+          "linux_middle": {
+            "bytes_sent": 29914648,
+            "data_segs_out": 22788,
+            "bytes_retrans": 0,
+            "total_retrans": 0,
+            "timeouts": 0
+          },
+          "matched_flow_count": 4,
+          "win_ack_delta": [
+            1877,
+            1877
+          ],
+          "loss_pct": {
+            "up": 0.0,
+            "down": 0.0
+          },
+          "product_cpu_s_gib": 92.77
+        },
+        {
+          "arm": "B",
+          "profile": "delay400",
+          "draw": "B",
+          "size": 1024,
+          "sequences": 96,
+          "app_bytes": 100663296,
+          "mbps": 52.48,
+          "max_read_gap_ms": 416.0,
+          "p99_request_ms": 3344,
+          "linux_middle": {
+            "bytes_sent": 100688908,
+            "data_segs_out": 76202,
+            "bytes_retrans": 0,
+            "total_retrans": 0,
+            "timeouts": 0
+          },
+          "matched_flow_count": 4,
+          "win_ack_delta": [
+            7401,
+            7401
+          ],
+          "loss_pct": {
+            "up": 0.0,
+            "down": 0.0
+          },
+          "product_cpu_s_gib": 69.47
+        },
+        {
+          "arm": "B",
+          "profile": "delay400",
+          "draw": "B",
+          "size": 4096,
+          "sequences": 38,
+          "app_bytes": 159383552,
+          "mbps": 78.49,
+          "max_read_gap_ms": 895.0,
+          "p99_request_ms": 4423.6,
+          "linux_middle": {
+            "bytes_sent": 159584014,
+            "data_segs_out": 120679,
+            "bytes_retrans": 190104,
+            "total_retrans": 144,
+            "timeouts": 0
+          },
+          "matched_flow_count": 5,
+          "win_ack_delta": [
+            41514,
+            41514
+          ],
+          "loss_pct": {
+            "up": 0.0,
+            "down": 0.0
+          },
+          "product_cpu_s_gib": 91.52
+        },
+        {
+          "arm": "B",
+          "profile": "ge20",
+          "draw": "C",
+          "size": 4096,
+          "sequences": 31,
+          "app_bytes": 130023424,
+          "mbps": 64.99,
+          "max_read_gap_ms": 1059.0,
+          "p99_request_ms": 4620.1,
+          "linux_middle": {
+            "bytes_sent": 132132306,
+            "data_segs_out": 99938,
+            "bytes_retrans": 2100365,
+            "total_retrans": 1593,
+            "timeouts": 3
+          },
+          "matched_flow_count": 5,
+          "win_ack_delta": [
+            23049,
+            23049
+          ],
+          "loss_pct": {
+            "up": 20.39,
+            "down": 20.11
+          },
+          "product_cpu_s_gib": 64.92
+        },
+        {
+          "arm": "B",
+          "profile": "ge20",
+          "draw": "C",
+          "size": 1024,
+          "sequences": 78,
+          "app_bytes": 81788928,
+          "mbps": 40.54,
+          "max_read_gap_ms": 845.0,
+          "p99_request_ms": 5876,
+          "linux_middle": {
+            "bytes_sent": 82071744,
+            "data_segs_out": 62132,
+            "bytes_retrans": 261938,
+            "total_retrans": 206,
+            "timeouts": 1
+          },
+          "matched_flow_count": 4,
+          "win_ack_delta": [
+            18110,
+            18110
+          ],
+          "loss_pct": {
+            "up": 20.45,
+            "down": 19.98
+          },
+          "product_cpu_s_gib": 61.49
+        },
+        {
+          "arm": "B",
+          "profile": "ge20",
+          "draw": "C",
+          "size": 256,
+          "sequences": 95,
+          "app_bytes": 24903680,
+          "mbps": 12.93,
+          "max_read_gap_ms": 1138.0,
+          "p99_request_ms": 2902.9,
+          "linux_middle": {
+            "bytes_sent": 25044225,
+            "data_segs_out": 19080,
+            "bytes_retrans": 115291,
+            "total_retrans": 88,
+            "timeouts": 0
+          },
+          "matched_flow_count": 4,
+          "win_ack_delta": [
+            5605,
+            5605
+          ],
+          "loss_pct": {
+            "up": 19.61,
+            "down": 19.82
+          },
+          "product_cpu_s_gib": 91.24
+        },
+        {
+          "arm": "B",
+          "profile": "ge20",
+          "draw": "D",
+          "size": 256,
+          "sequences": 96,
+          "app_bytes": 25165824,
+          "mbps": 12.54,
+          "max_read_gap_ms": 828.0,
+          "p99_request_ms": 2877.4,
+          "linux_middle": {
+            "bytes_sent": 26011240,
+            "data_segs_out": 19821,
+            "bytes_retrans": 819900,
+            "total_retrans": 627,
+            "timeouts": 0
+          },
+          "matched_flow_count": 4,
+          "win_ack_delta": [
+            6088,
+            6088
+          ],
+          "loss_pct": {
+            "up": 20.05,
+            "down": 19.81
+          },
+          "product_cpu_s_gib": 92.43
+        },
+        {
+          "arm": "B",
+          "profile": "ge20",
+          "draw": "D",
+          "size": 1024,
+          "sequences": 81,
+          "app_bytes": 84934656,
+          "mbps": 44.05,
+          "max_read_gap_ms": 902.0,
+          "p99_request_ms": 5506,
+          "linux_middle": {
+            "bytes_sent": 85168792,
+            "data_segs_out": 64458,
+            "bytes_retrans": 212469,
+            "total_retrans": 163,
+            "timeouts": 1
+          },
+          "matched_flow_count": 4,
+          "win_ack_delta": null,
+          "loss_pct": {
+            "up": 20.0,
+            "down": 20.03
+          },
+          "product_cpu_s_gib": 61.61
+        },
+        {
+          "arm": "B",
+          "profile": "ge20",
+          "draw": "D",
+          "size": 4096,
+          "sequences": 36,
+          "app_bytes": 150994944,
+          "mbps": 61.98,
+          "max_read_gap_ms": 1848.0,
+          "p99_request_ms": 4873.1,
+          "linux_middle": {
+            "bytes_sent": 152196693,
+            "data_segs_out": 115099,
+            "bytes_retrans": 1191917,
+            "total_retrans": 904,
+            "timeouts": 4
+          },
+          "matched_flow_count": 4,
+          "win_ack_delta": null,
+          "loss_pct": {
+            "up": 20.22,
+            "down": 19.96
+          },
+          "product_cpu_s_gib": 67.84
+        }
+      ]
+    },
+    {
+      "order": "BA",
+      "job_id": 155122285553,
+      "artifact_id": 17225415490,
+      "rows": [
+        {
+          "arm": "A",
+          "profile": "delay400",
+          "draw": "B",
+          "size": 256,
+          "sequences": 125,
+          "app_bytes": 32768000,
+          "mbps": 17.21,
+          "max_read_gap_ms": 408.0,
+          "p99_request_ms": 2437.6,
+          "linux_middle": {
+            "bytes_sent": 31751490,
+            "data_segs_out": 24171,
+            "bytes_retrans": 0,
+            "total_retrans": 0,
+            "timeouts": 0
+          },
+          "matched_flow_count": 4,
+          "win_ack_delta": [
+            2433,
+            2433
+          ],
+          "loss_pct": {
+            "up": 0.0,
+            "down": 0.0
+          },
+          "product_cpu_s_gib": 60.74
+        },
+        {
+          "arm": "A",
+          "profile": "delay400",
+          "draw": "B",
+          "size": 1024,
+          "sequences": 101,
+          "app_bytes": 105906176,
+          "mbps": 55.13,
+          "max_read_gap_ms": 421.0,
+          "p99_request_ms": 3308.4,
+          "linux_middle": {
+            "bytes_sent": 103835425,
+            "data_segs_out": 78572,
+            "bytes_retrans": 0,
+            "total_retrans": 0,
+            "timeouts": 0
+          },
+          "matched_flow_count": 4,
+          "win_ack_delta": [
+            17663,
+            17663
+          ],
+          "loss_pct": {
+            "up": 0.0,
+            "down": 0.0
+          },
+          "product_cpu_s_gib": 62.39
+        },
+        {
+          "arm": "A",
+          "profile": "delay400",
+          "draw": "B",
+          "size": 4096,
+          "sequences": 51,
+          "app_bytes": 213909504,
+          "mbps": 106.78,
+          "max_read_gap_ms": 410.0,
+          "p99_request_ms": 4326.4,
+          "linux_middle": {
+            "bytes_sent": 213120886,
+            "data_segs_out": 161141,
+            "bytes_retrans": 0,
+            "total_retrans": 0,
+            "timeouts": 0
+          },
+          "matched_flow_count": 4,
+          "win_ack_delta": [
+            56040,
+            56040
+          ],
+          "loss_pct": {
+            "up": 0.0,
+            "down": 0.0
+          },
+          "product_cpu_s_gib": 85.1
+        },
+        {
+          "arm": "A",
+          "profile": "ge20",
+          "draw": "C",
+          "size": 4096,
+          "sequences": 35,
+          "app_bytes": 146800640,
+          "mbps": 70.88,
+          "max_read_gap_ms": 1065.0,
+          "p99_request_ms": 5102.6,
+          "linux_middle": {
+            "bytes_sent": 148402633,
+            "data_segs_out": 112222,
+            "bytes_retrans": 1592424,
+            "total_retrans": 1206,
+            "timeouts": 3
+          },
+          "matched_flow_count": 4,
+          "win_ack_delta": [
+            26988,
+            26988
+          ],
+          "loss_pct": {
+            "up": 20.45,
+            "down": 20.1
+          },
+          "product_cpu_s_gib": 60.17
+        },
+        {
+          "arm": "A",
+          "profile": "ge20",
+          "draw": "C",
+          "size": 1024,
+          "sequences": 87,
+          "app_bytes": 91226112,
+          "mbps": 46.98,
+          "max_read_gap_ms": 862.0,
+          "p99_request_ms": 4054.5,
+          "linux_middle": {
+            "bytes_sent": 91462878,
+            "data_segs_out": 69236,
+            "bytes_retrans": 213521,
+            "total_retrans": 167,
+            "timeouts": 0
+          },
+          "matched_flow_count": 4,
+          "win_ack_delta": [
+            21109,
+            21109
+          ],
+          "loss_pct": {
+            "up": 20.43,
+            "down": 19.98
+          },
+          "product_cpu_s_gib": 60.55
+        },
+        {
+          "arm": "A",
+          "profile": "ge20",
+          "draw": "C",
+          "size": 256,
+          "sequences": 103,
+          "app_bytes": 27000832,
+          "mbps": 12.43,
+          "max_read_gap_ms": 2246.0,
+          "p99_request_ms": 2866.4,
+          "linux_middle": {
+            "bytes_sent": 27312909,
+            "data_segs_out": 20820,
+            "bytes_retrans": 284727,
+            "total_retrans": 225,
+            "timeouts": 2
+          },
+          "matched_flow_count": 4,
+          "win_ack_delta": [
+            5874,
+            5874
+          ],
+          "loss_pct": {
+            "up": 19.45,
+            "down": 20.0
+          },
+          "product_cpu_s_gib": 97.88
+        },
+        {
+          "arm": "A",
+          "profile": "ge20",
+          "draw": "D",
+          "size": 256,
+          "sequences": 102,
+          "app_bytes": 26738688,
+          "mbps": 13.04,
+          "max_read_gap_ms": 1071.0,
+          "p99_request_ms": 2445.2,
+          "linux_middle": {
+            "bytes_sent": 26802375,
+            "data_segs_out": 20432,
+            "bytes_retrans": 36599,
+            "total_retrans": 38,
+            "timeouts": 0
+          },
+          "matched_flow_count": 4,
+          "win_ack_delta": [
+            5887,
+            5887
+          ],
+          "loss_pct": {
+            "up": 19.83,
+            "down": 19.88
+          },
+          "product_cpu_s_gib": 97.76
+        },
+        {
+          "arm": "A",
+          "profile": "ge20",
+          "draw": "D",
+          "size": 1024,
+          "sequences": 78,
+          "app_bytes": 81788928,
+          "mbps": 42.62,
+          "max_read_gap_ms": 859.0,
+          "p99_request_ms": 4144.9,
+          "linux_middle": {
+            "bytes_sent": 82039174,
+            "data_segs_out": 62097,
+            "bytes_retrans": 229368,
+            "total_retrans": 177,
+            "timeouts": 0
+          },
+          "matched_flow_count": 5,
+          "win_ack_delta": [
+            18,
+            18
+          ],
+          "loss_pct": {
+            "up": 20.09,
+            "down": 20.01
+          },
+          "product_cpu_s_gib": 63.01
+        },
+        {
+          "arm": "A",
+          "profile": "ge20",
+          "draw": "D",
+          "size": 4096,
+          "sequences": 29,
+          "app_bytes": 121634816,
+          "mbps": 58.85,
+          "max_read_gap_ms": 1117.0,
+          "p99_request_ms": 4951.7,
+          "linux_middle": {
+            "bytes_sent": 123935681,
+            "data_segs_out": 93717,
+            "bytes_retrans": 2292874,
+            "total_retrans": 1736,
+            "timeouts": 4
+          },
+          "matched_flow_count": 5,
+          "win_ack_delta": null,
+          "loss_pct": {
+            "up": 20.08,
+            "down": 20.05
+          },
+          "product_cpu_s_gib": 72.89
+        },
+        {
+          "arm": "B",
+          "profile": "delay400",
+          "draw": "B",
+          "size": 256,
+          "sequences": 121,
+          "app_bytes": 31719424,
+          "mbps": 16.28,
+          "max_read_gap_ms": 406.0,
+          "p99_request_ms": 2445.1,
+          "linux_middle": {
+            "bytes_sent": 31751490,
+            "data_segs_out": 24172,
+            "bytes_retrans": 0,
+            "total_retrans": 0,
+            "timeouts": 0
+          },
+          "matched_flow_count": 4,
+          "win_ack_delta": [
+            2337,
+            2337
+          ],
+          "loss_pct": {
+            "up": 0.0,
+            "down": 0.0
+          },
+          "product_cpu_s_gib": 75.45
+        },
+        {
+          "arm": "B",
+          "profile": "delay400",
+          "draw": "B",
+          "size": 1024,
+          "sequences": 99,
+          "app_bytes": 103809024,
+          "mbps": 53.88,
+          "max_read_gap_ms": 416.0,
+          "p99_request_ms": 3312.4,
+          "linux_middle": {
+            "bytes_sent": 103835425,
+            "data_segs_out": 78557,
+            "bytes_retrans": 0,
+            "total_retrans": 0,
+            "timeouts": 0
+          },
+          "matched_flow_count": 4,
+          "win_ack_delta": [
+            27215,
+            27215
+          ],
+          "loss_pct": {
+            "up": 0.0,
+            "down": 0.0
+          },
+          "product_cpu_s_gib": 65.23
+        },
+        {
+          "arm": "B",
+          "profile": "delay400",
+          "draw": "B",
+          "size": 4096,
+          "sequences": 54,
+          "app_bytes": 226492416,
+          "mbps": 114.35,
+          "max_read_gap_ms": 500.0,
+          "p99_request_ms": 4344.9,
+          "linux_middle": {
+            "bytes_sent": 226507639,
+            "data_segs_out": 171268,
+            "bytes_retrans": 657,
+            "total_retrans": 1,
+            "timeouts": 0
+          },
+          "matched_flow_count": 4,
+          "win_ack_delta": [
+            57142,
+            57142
+          ],
+          "loss_pct": {
+            "up": 0.0,
+            "down": 0.0
+          },
+          "product_cpu_s_gib": 81.83
+        },
+        {
+          "arm": "B",
+          "profile": "ge20",
+          "draw": "C",
+          "size": 4096,
+          "sequences": 26,
+          "app_bytes": 109051904,
+          "mbps": 47.17,
+          "max_read_gap_ms": 1199.0,
+          "p99_request_ms": 9459.9,
+          "linux_middle": {
+            "bytes_sent": 110262370,
+            "data_segs_out": 83380,
+            "bytes_retrans": 1203264,
+            "total_retrans": 911,
+            "timeouts": 2
+          },
+          "matched_flow_count": 4,
+          "win_ack_delta": [
+            22598,
+            22598
+          ],
+          "loss_pct": {
+            "up": 20.46,
+            "down": 20.0
+          },
+          "product_cpu_s_gib": 72.73
+        },
+        {
+          "arm": "B",
+          "profile": "ge20",
+          "draw": "C",
+          "size": 1024,
+          "sequences": 85,
+          "app_bytes": 89128960,
+          "mbps": 45.24,
+          "max_read_gap_ms": 871.0,
+          "p99_request_ms": 3310.3,
+          "linux_middle": {
+            "bytes_sent": 89268050,
+            "data_segs_out": 67576,
+            "bytes_retrans": 116371,
+            "total_retrans": 94,
+            "timeouts": 0
+          },
+          "matched_flow_count": 4,
+          "win_ack_delta": [
+            19839,
+            19839
+          ],
+          "loss_pct": {
+            "up": 20.55,
+            "down": 20.01
+          },
+          "product_cpu_s_gib": 57.95
+        },
+        {
+          "arm": "B",
+          "profile": "ge20",
+          "draw": "C",
+          "size": 256,
+          "sequences": 100,
+          "app_bytes": 26214400,
+          "mbps": 13.23,
+          "max_read_gap_ms": 1142.0,
+          "p99_request_ms": 2494.5,
+          "linux_middle": {
+            "bytes_sent": 26296347,
+            "data_segs_out": 20041,
+            "bytes_retrans": 55383,
+            "total_retrans": 54,
+            "timeouts": 0
+          },
+          "matched_flow_count": 4,
+          "win_ack_delta": [
+            5474,
+            5474
+          ],
+          "loss_pct": {
+            "up": 19.49,
+            "down": 19.91
+          },
+          "product_cpu_s_gib": 84.99
+        },
+        {
+          "arm": "B",
+          "profile": "ge20",
+          "draw": "D",
+          "size": 256,
+          "sequences": 89,
+          "app_bytes": 23330816,
+          "mbps": 11.83,
+          "max_read_gap_ms": 1020.0,
+          "p99_request_ms": 4399,
+          "linux_middle": {
+            "bytes_sent": 23657105,
+            "data_segs_out": 18023,
+            "bytes_retrans": 302607,
+            "total_retrans": 235,
+            "timeouts": 0
+          },
+          "matched_flow_count": 4,
+          "win_ack_delta": [
+            5237,
+            5237
+          ],
+          "loss_pct": {
+            "up": 19.78,
+            "down": 19.84
+          },
+          "product_cpu_s_gib": 82.32
+        },
+        {
+          "arm": "B",
+          "profile": "ge20",
+          "draw": "D",
+          "size": 1024,
+          "sequences": 82,
+          "app_bytes": 85983232,
+          "mbps": 44.65,
+          "max_read_gap_ms": 867,
+          "p99_request_ms": 3690.5,
+          "linux_middle": {
+            "bytes_sent": 86193817,
+            "data_segs_out": 65235,
+            "bytes_retrans": 188655,
+            "total_retrans": 145,
+            "timeouts": 0
+          },
+          "matched_flow_count": 4,
+          "win_ack_delta": [
+            508,
+            508
+          ],
+          "loss_pct": {
+            "up": 19.94,
+            "down": 20.02
+          },
+          "product_cpu_s_gib": 61.11
+        },
+        {
+          "arm": "B",
+          "profile": "ge20",
+          "draw": "D",
+          "size": 4096,
+          "sequences": 33,
+          "app_bytes": 138412032,
+          "mbps": 61.13,
+          "max_read_gap_ms": 1222.0,
+          "p99_request_ms": 5650.4,
+          "linux_middle": {
+            "bytes_sent": 140600574,
+            "data_segs_out": 106323,
+            "bytes_retrans": 2179499,
+            "total_retrans": 1653,
+            "timeouts": 4
+          },
+          "matched_flow_count": 4,
+          "win_ack_delta": null,
+          "loss_pct": {
+            "up": 20.3,
+            "down": 19.95
+          },
+          "product_cpu_s_gib": 60.9
+        }
+      ]
+    }
+  ]
+}

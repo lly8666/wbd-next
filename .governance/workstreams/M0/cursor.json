@@ -5,17 +5,17 @@
   "reservation_revision": 4,
   "assignment_epoch": 1,
   "sequence": 3069,
-  "checkpoint_sha": "6aab0764cb02d6e5737566c9b8d3b925f7e84510",
+  "checkpoint_sha": "79bdfda6c2d7cd39301d6db7a9185e73e7d81baa",
   "progress": "partial",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "Windows seeded GET segmentation/feedback follow-up",
+  "current_task": "Windows seeded GET segmentation/feedback qualification complete",
   "why_now": "User supplied independent analysis; experiments confirmed idle FEC expiry and Windows micro-fragmentation in weak-browser uploads.",
-  "done_when": "Compare all three fixed download sizes and read-back GE seeds on matched Windows crossover using official current signatures. Default Windows FEC already independently qualified.",
-  "next_action": "Collect H3069 seed, per-size application and Middle TCP/ACK evidence. Do not change the accepted Windows FEC default or enable local MSS globally.",
-  "unverified": true,
-  "last_tested_source": "dc62c65d07ddbf42c21ff3d1bc2446ca0c2fab31",
+  "done_when": "Both exact same-binary Win seeded GET crossover jobs with explicit 256 KiB/1 MiB/4 MiB, real process costs, transmitted data segmentation and available ACK evidence; separate FEC qualification stays intact.",
+  "next_action": "No further investigation required for the requested sizing experiment. Keep the default FEC fix; MSS remains opt-in without Linux changes and no public-site or release claim.",
+  "unverified": false,
+  "last_tested_source": "79bdfda6c2d7cd39301d6db7a9185e73e7d81baa",
   "evidence_refs": [
-    "docs/evidence/M0/H3068-WINDOWS-DEFAULT-FEC-QUALIFICATION.json"
+    "docs/evidence/M0/H3069-WINDOWS-SEEDED-GET-RESULT.json"
   ],
   "context_refs": [
     "docs/devlog/M0/H3069-WINDOWS-SEEDED-GET-SIZES.md",
@@ -23,5 +23,5 @@
     "docs/devlog/M0/H3067-WINDOWS-LOCAL-SYN-MSS-ALIGNMENT.md"
   ],
   "open_requests": [],
-  "partial_summary": "H3068 Windows default sparse idle FEC accepted on controlled Fixed6 AB/BA, Normal Off IPv4 and Auto IPv6 true product paths. H3069 optional MSS investigation remains unverified."
+  "partial_summary": "Scoped controlled H3069 passed: no consistent same-seeded GET throughput regression, no meaningful server Middle segment-length difference and no proved ACK starvation. Retain Windows MSS as a measured upload option, not a generic Linux fix. Independent H3068 default sparse FEC remains accepted."
 }
