@@ -4883,9 +4883,13 @@ impl Conn {
             // Don't rearm the final RTO merely because this early timer
             // fired. One real retransmission per tail, under the existing
             // owner credit; the unchanged RTO still bounds lost probes.
-            if self.native_credit!=0 && self.rto_deadline.is_some_and(|deadline|self.now<deadline)
+            let fallback=self.rto_deadline;
+            if self.native_credit!=0 && fallback.is_some_and(|deadline|self.now<deadline)
                 && self.now>=due && self.recovery_extra_resend(seq,len)
             {
+                // Ordinary head retransmissions restart RTO in resend().
+                // The optional early tail probe must not move that timer.
+                self.rto_deadline=fallback;
                 self.tlp_end=Some(seq.wrapping_add(len));
                 self.tlp_retrans=true;
             }
