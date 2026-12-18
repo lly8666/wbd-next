@@ -27,7 +27,11 @@ class VpnConsentActivity : Activity() {
 
     private fun connectIfAuthorized() {
         if (VpnService.prepare(this) == null) {
-            startForegroundService(Intent(this, WbdVpnService::class.java).setAction(WbdVpnService.ACTION_CONNECT))
+            val session = intent.getStringExtra(WbdVpnService.EXTRA_SESSION)
+            if (session != null && VpnTunFdSender.sessionPattern.matches(session)) {
+                startForegroundService(Intent(this, WbdVpnService::class.java)
+                    .setAction(WbdVpnService.ACTION_CONNECT).putExtra(WbdVpnService.EXTRA_SESSION, session))
+            }
         }
         finish()
     }
