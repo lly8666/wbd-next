@@ -16,6 +16,10 @@ jobs:
   private-normal:
     runs-on: ubuntu-24.04
     timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        outer: [4, 6]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -74,6 +78,7 @@ jobs:
       - name: Run the authenticated Normal core and real Android VpnService data path
         env:
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
+          WBD_SYSTEM_VPN_OUTER: ${{ matrix.outer }}
         run: |
           set -euo pipefail
           mkdir -p linux-peer
@@ -86,7 +91,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: "!cancelled()"
         with:
-          name: h3073-system-vpn-normal-business-receipt
+          name: h3073-system-vpn-normal-business-receipt-ip${{ matrix.outer }}
           path: system-vpn-business.json
           if-no-files-found: warn
           retention-days: 14

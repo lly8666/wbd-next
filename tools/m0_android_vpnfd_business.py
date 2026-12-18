@@ -78,6 +78,8 @@ def product_status(text):
 
 def main():
     hosted()
+    outer = int(os.environ.get("WBD_SYSTEM_VPN_OUTER", "4"))
+    assert outer in (4, 6)
     output = Path(os.environ["RUNNER_TEMP"])/"wbd-system-vpn-business"
     output.mkdir()
     android, linux = (Path(os.environ[k]).resolve(strict=True) for k in ("ANDROID_NATIVE_PATH","LINUX_NATIVE_PATH"))
@@ -93,7 +95,7 @@ def main():
                 guest("wm","dismiss-keyguard")
                 uid = int(re.search(r"\buid:(\d+)\b",guest("pm","list","packages","-U",PACKAGE))[1])
                 with witnessed_stock_root(result):
-                    link = witness_links({},dhcp,require_ipv6=False,medium="wifi")
+                    link = witness_links({},dhcp,require_ipv6=outer==6,medium="wifi")
                     temp /= "traffic"
                     temp.mkdir()
                     network=android_network(output,temp,link["guest_iface"],"wifi")
@@ -104,8 +106,8 @@ def main():
                     exits={}
                     try:
                         business=qualified_service(out,linux,android/"wbd-v4-client",android/"libwbd_engine.so",
-                                                   link["guest_iface"],"normal4",network,
-                                                   route_case=net,outer_mtu=1350,fixture_exit=exits)
+                                                   link["guest_iface"],"normal6-default" if outer==6 else "normal4",network,
+                                                   route_case=net,outer_mtu=1350,fixture_exit=exits,unpinned_ipv6_literal=outer==6)
                     finally:
                         result["root_process"]=exits
                         app=guest("logcat","-d","-s","WBDVPNFD:I","*:S")
@@ -135,7 +137,9 @@ def main():
                         result["post_auth_stages"] = [dict(phase=phase,outcome=outcome) for phase,outcome in re.findall(
                             r"V4_PUBLIC_ANDROID_POSTAUTH_STAGE role=client phase=([A-Z_]+) outcome=(begin|ok|fail)",text)][-24:]
                         result["native_attach_error"] = (re.findall(r"bind real TUN=(-?[0-9]{1,10})",text) or ["UNOBSERVED"])[-1]
+                    assert business["family"]==outer
                     result["native_stop"]=business["stop"]
+                    result["verified_outer_family"]=business["family"]
                     result["system_vpn_route"]=business["production_selected_app_route"]
                     result["ordinary_tcp_udp"]=business["tcp_udp"]
                     result["tuns_removed"]=business["stop"]["owned_tuns_removed"]
