@@ -14,7 +14,7 @@
   "classification": "STOCK_ANDROID_MANAGED_DNS_FUNCTIONAL_SCOPE",
   "physical": "NOT_RUN",
   "schema": "M0_H3047_ANDROID_MANAGED_DNS_QUALIFICATION_V1",
-  "qualification": "FUNCTIONAL_PASS_STOCK_DNS_PARTIAL_PHYSICAL",
+  "qualification": "PASS_STOCK_FUNCTIONAL_DNS_AND_SIGNED_GUI_PHYSICAL_NOT_RUN",
   "product": "82cdbfe83d643d59a9da635aee25fdaca13391fc",
   "baseline": "a1b26c5d4756eb08c4e94d60cb119ce514f7f142",
   "builds": {
@@ -76,9 +76,8 @@
     "stop_owned_dns_rules_and_tuns_removed": true
   },
   "candidate_followups": {
-    "operating_scope": "All six stock DNS trials verified. No physical results.",
-    "gui_and_coinstall_run": 50209745579,
-    "remaining": "Exact APK user interface Save/Restore and on-site symptom followup."
+    "operating_scope": "All six stock DNS trials and separate signed GUI verified. No physical-device data.",
+    "remaining": "If the handset symptom persists, independently classify DNS response vs connection error without recording user names or addresses."
   },
   "boundaries": {
     "physical_android_arm64": "NOT_RUN",
@@ -329,5 +328,41 @@
       }
     ]
   },
-  "settings_boundary": "Manual upstreams retained across mode changes by product code. The dormant follow-selected-network checkbox is not independently retained."
+  "settings_boundary": "Manual upstreams retained across mode changes by product code. The dormant follow-selected-network checkbox is not independently retained.",
+  "checked_gui": {
+    "run": 50209745579,
+    "job": 154851039813,
+    "artifact": 17187788866,
+    "artifact_zip_sha256": "1fbeafc8090dd4c7bab12e95217022eb3cd22d516e4168847d8dc7c7dc3d9cc4",
+    "harness": "d2050f23ea96831aeecf95e5e9475a1907b838b0",
+    "receipt": {
+      "schema": "M0_ANDROID_STANDALONE_UI_V1",
+      "source": "82cdbfe83d643d59a9da635aee25fdaca13391fc",
+      "apk_sha256": "0d2b9037ae094fa1e7ea0221b90cad19682b9c2ccb930b40a52b2d06590b9429",
+      "scope": "STOCK_API35_X64_UNPRIVILEGED_MENU_ONLY",
+      "root_manager": "NOT_RUN",
+      "app_root_connect": "NOT_RUN",
+      "business": "NOT_RUN",
+      "status": "PASS",
+      "owned_stock_guest": true,
+      "ui": {
+        "status": "PASS",
+        "stage": "COMPLETE",
+        "root_connection_attempted": false,
+        "domain_custom_fields_reopened": true,
+        "system_hides_inactive_fields": true,
+        "tunnel_value_survived_system": true,
+        "direct_value_survived_system_and_tunnel": true,
+        "startup_resolver_independent": true
+      },
+      "adb_uid_after": 2000,
+      "stage": "COMPLETE",
+      "coinstall": {
+        "status": "PASS",
+        "separate_uids": true,
+        "both_launchers": true,
+        "services_started": false
+      }
+    }
+  }
 }

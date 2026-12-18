@@ -8,10 +8,10 @@
   "checkpoint_sha": "82cdbfe83d643d59a9da635aee25fdaca13391fc",
   "progress": "partial",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H3047: Android managed DNS stock network scope qualified",
+  "current_task": "H3047: Android managed DNS and signed stock GUI qualified; physical unverified",
   "why_now": "Phone report established ordinary-app managed Tunnel DNS readiness but had no verified resolver query/answer. Selected domains reportedly fail with a hand-entered tunnel DNS server; H3046 used bounded answer fixtures.",
   "done_when": "Test ordinary DNS policy and selected custom authority over real Android/L4, address-family answers, bootstrap, same-path fallback, data connection and Stop; fix only demonstrated product gaps and keep physical scope distinct.",
-  "next_action": "Check exact APK Save/reopen and separate-install receipts; for any remaining handset problem distinguish the query response from later connection failure without accessing user domains or changing Android Private DNS.",
+  "next_action": "Handoff exact ARM64 coexist APK. If a physical issue persists, classify system/resolver response separately from later connection failure; no additional automated access to user hosts or Private DNS changes.",
   "unverified": true,
   "last_tested_source": "82cdbfe83d643d59a9da635aee25fdaca13391fc",
   "evidence_refs": [
@@ -28,5 +28,5 @@
     "docs/devlog/M0/20261217-M0-H3040-ANDROID-IPV6-NATIVE-TX.md"
   ],
   "open_requests": [],
-  "partial_summary": "Six same-product stock Android 36/Linux L4 trials verified all four DNS paths, separate bootstrap, selected and excluded UIDs, MTU-sized answers, real HTTP/TCP/UDP and Stop. Physical device and original site symptom remain unverified."
+  "partial_summary": "Six same-product Android 36/L4 DNS cases across all four policies passed; Android 35 exact launcher Save/reopen, active settings and 0.3045 co-install passed. Physical device, real Root Manager and specific destination failures remain unverified."
 }

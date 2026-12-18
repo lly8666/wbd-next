@@ -53,6 +53,12 @@ ordinary UID used their selected physical DNS. Domain split hit both
 approved egresses; wrong-authority count was zero. HTTP after resolution,
 numeric TCP/UDP, and owned Stop were verified.
 
+Independent exact signed x86_64 GUI 50209745579 verified the actual
+launcher, switching all DNS modes, both manual addresses across Save
+and process restart, separate server bootstrap field, and 0.3045
+co-install with two AppIDs. No root approval or connection was invoked
+by that GUI test; the separate data runs own those observations.
+
 The same-source, signed ARM64 candidate has an independent AppID, not a
 replacement for existing installs. Handset manager approval remains
 with its user. The user's report distinguishes a subset of destinations
