@@ -34,7 +34,7 @@ jobs:
         env:
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
         run: python3 -u tools/m0_android_vpnfd_probe.py
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b468c90dbdf5c8093
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: "!cancelled()"
         with:
           name: h3073-stock-android-vpnfd-receipt
