@@ -1,0 +1,26 @@
+name: WinXDP RSS fallback behavior
+on:
+  push:
+    branches: [experiment/winxdp-rss-fallback-test]
+permissions:
+  contents: read
+jobs:
+  mock-ndis:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: microsoft/xdp-for-windows
+          ref: d372b52577a724e04fa4c06acb90bbfa4719fc25
+          path: upstream
+          persist-credentials: false
+      - name: Compile and exercise exact patched RSS initialization with NDIS mocks
+        run: |
+          git -C upstream apply --check ../tools/winxdp-optional-rss-oid.patch
+          git -C upstream apply ../tools/winxdp-optional-rss-oid.patch
+          mkdir -p build-rss
+          python -c 'from pathlib import Path; s=Path("upstream/src/xdplwf/rss.c").read_text(); a=s.index("static BOOLEAN\nXdpGenericRssQueryUnsupported("); b=s.index("\nstatic\nVOID\nXdpGenericRssCleanupQueues",a); Path("build-rss/rss_impl.inc").write_text(s[a:b])'
+          cc -O1 -g -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined -I build-rss tools/winxdp-rss-fallback-test.c -o build-rss/rss-test
+          build-rss/rss-test
+
