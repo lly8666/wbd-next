@@ -13,6 +13,7 @@
     "--dual-rust-tcp": "always enabled; explicit true remains accepted, false rejected as retired",
     "middle-cc": "BBR1; initial 600Mbps model seed; 500Mbps native pacing ceiling per Middle flow",
     "local-cc": "CUBIC",
+    "windows-local-plain-SYN-MSS": "H3070 browser-upload experiment: align app-side SYN-ACK MSS with Middle timestamp payload budget for a local SYN lacking timestamps; enabled on Windows Normal and Game native owners, no UI switch. Linux and timestamp peers unchanged. Candidate business qualification pending.",
     "linux-parity": "on; bounded pacing quantum32; 64MiB maximum buffers; 128KiB adjacent relay credit; native feedback mode0 both Middle endpoints (existing service lab override); both Linux endpoints bounded ingress-first",
     "middle-ack": "Linux ACK2, SACK compression, SACK preflush/no-reregister; Middle old SACK exception; H2661 experimental old DATA in-current-window exception bounded by existing RTO age and 1s, no TS.Recent or old window update",
     "native-M4": "H2890 candidate: Normal/Fixed/Auto and Game routed L4; no steady RAW or EDT choice. Game same-turn logical-ID first copied attempt.",
@@ -56,6 +57,7 @@
     "crates/wbd-platform/src/ipv6_tcp.rs"
   ],
   "doc_refs": [
+    "docs/devlog/M0/H3070-WINDOWS-DEFAULT-MSS-AND-GAME-FEC.md",
     "docs/devlog/M0/H3064-BROWSER-RECOVERY-RESOURCE-ACCOUNTING.md",
     "docs/devlog/M0/H3068-WINDOWS-DEFAULT-FEC-ADAPTIVE-BROWSER.md",
     "docs/devlog/M0/H3067-WINDOWS-LOCAL-SYN-MSS-ALIGNMENT.md",
