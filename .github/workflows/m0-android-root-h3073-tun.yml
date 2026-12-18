@@ -20,3 +20,10 @@ jobs:
       - name: Test FD lifetime and TUN input validation without privileges
         working-directory: r0/go_overlay/internal/v4productcli
         run: go test -tags wbd_v4_embedded_go -count=1 -v system_tun_fd_linux.go system_tun_fd_linux_test.go
+
+      - name: Test an actual kernel TUN inside a disposable network namespace
+        working-directory: r0/go_overlay/internal/v4productcli
+        run: |
+          set -euo pipefail
+          go test -tags wbd_v4_embedded_go -c -o "$RUNNER_TEMP/wbd-tun-fd.test" system_tun_fd_linux.go system_tun_fd_linux_test.go
+          sudo --non-interactive unshare --net env WBD_TEST_PRIVATE_TUN_NS=1 "$RUNNER_TEMP/wbd-tun-fd.test" -test.v -test.run '^TestSystemTunActualKernelDescriptor$'
