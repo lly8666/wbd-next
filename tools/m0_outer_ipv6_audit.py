@@ -104,6 +104,16 @@ def ready(p, predicate, label, seconds=10):
     raise TimeoutError(label)
 
 
+def tcp_initial_syn(line):
+    # tcpdump prints ECN-capable SYNs as e.g. [SEW]. A SYN-ACK
+    # includes "." (ACK) and must not be accepted as the initiating SYN.
+    flags = re.search(r"\bFlags \[([^\]]+)\]", line)
+    if flags is None:
+        return False
+    value = flags.group(1)
+    return "S" in value and "." not in value and "A" not in value
+
+
 @contextmanager
 def guest_witness(out, namespace, device, token):
     # Headers only, exact addresses/ports. The origin independently verifies
@@ -112,7 +122,10 @@ def guest_witness(out, namespace, device, token):
                "((udp and dst portrange 46061-46063) or (tcp and dst portrange 46071-46073))")
     trace, err = (out / "ipv6-audit-physical.tmp"), (out / "ipv6-audit-capture.tmp")
     with trace.open("w") as headers, err.open("w") as stderr, (out / "ipv6-audit-origin.tmp").open("w") as server:
-        cap = subprocess.Popen(["tcpdump", "-n", "-p", "-Q", "in", "-i", device, "-s", "96",
+        # 160 bytes cover Ethernet/VLAN + IPv6 + the legal full TCP SYN
+        # header with options; an earlier 96 cut could yield "[|tcp]".
+        # No payload print/dump flags are enabled and the raw log is private.
+        cap = subprocess.Popen(["tcpdump", "-n", "-p", "-Q", "in", "-i", device, "-s", "160",
                                "-tt", "-l", filter_], stdout=headers, stderr=stderr)
         origin = None
         try:
@@ -160,7 +173,7 @@ def guest_witness(out, namespace, device, token):
             counts[key] += 1
             if proto == "udp":
                 udp_sources.setdefault(key, set()).add(source)
-            if proto == "tcp" and "Flags [S]" in line:
+            if proto == "tcp" and tcp_initial_syn(line):
                 tcp_syn_sources.setdefault(key, set()).add(source)
     write_json(out / "ipv6-audit-physical.json", {"interface": device, "counts": counts, "kernel_drops": 0,
                "udp_sources": {k: sorted(v) for k, v in udp_sources.items()},
@@ -252,8 +265,10 @@ def evaluate(out, v4_report):
                 assert origin[key]["sha256"] == want and origin[key]["client_port"] == c["client_port"]
                 if c["received"]:
                     assert c["sha256"] == want
-                ports = physical["udp_sources" if proto == "udp" else "tcp_syn_sources"][key]
-                assert c["client_port"] in ports, f"H3048 no matching physical source for {key}"
+                ports = physical["udp_sources" if proto == "udp" else "tcp_syn_sources"].get(key, [])
+                assert c["client_port"] in ports, (
+                    f"H3048 missing initiating physical {key}: captured={physical['counts'][key]} "
+                    f"observed_source_ports={len(ports)}")
                 assert r["selected_ipv6_ifindex"] == r["physical_ifindex"] and physical["counts"][key] > 0
     active_routes = phases["active"]["route"]
     if any(f"active.{p}" in origin for p in ("udp", "tcp")):

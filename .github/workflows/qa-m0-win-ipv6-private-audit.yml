@@ -3,7 +3,12 @@ name: M0 Windows private IPv6 egress audit
 on:
   push:
     branches: [experiment/m0-win-ipv6-audit-0553189d]
-    paths: ['.github/workflows/qa-m0-win-ipv6-private-audit.yml']
+    paths:
+      - '.github/workflows/qa-m0-win-ipv6-private-audit.yml'
+      - 'tools/m0_outer_ipv6_audit.py'
+      - 'tools/m0_outer_windows.ps1'
+      - 'tools/m0_outer_windows.py'
+      - 'tools/m0_wl_public_normal_e2e.py'
 permissions: {contents: read, actions: read}
 jobs:
   normal-private-ipv6:
@@ -26,7 +31,7 @@ jobs:
       WBD_H2929_DEFAULT_RECOVERY: '1'
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with: {persist-credentials: false, fetch-depth: 2}
+        with: {persist-credentials: false, fetch-depth: 3}
       - name: Verify the exact harness-only delta and all three pinned artifacts
         shell: bash
         timeout-minutes: 4
@@ -36,7 +41,10 @@ jobs:
           set -euo pipefail
           test "$GITHUB_REPOSITORY" = lly8666/wbd-next
           test "$GITHUB_REF" = refs/heads/experiment/m0-win-ipv6-audit-0553189d
-          test "$(git rev-list --parents -n 1 HEAD)" = "$GITHUB_SHA $WIN_PRODUCT_SOURCE"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git merge-base --is-ancestor "$WIN_PRODUCT_SOURCE" HEAD
+          test "$(git rev-list --count "$WIN_PRODUCT_SOURCE"..HEAD)" = 2
+          test "$(git rev-parse HEAD^)" = 4b69a466d99e3e1f2bcc6ef1cfe75a89a047d8e7
           test "$(git diff --name-only "$WIN_PRODUCT_SOURCE" HEAD)" = "$(printf '%s\n' '.github/workflows/qa-m0-win-ipv6-private-audit.yml' 'tools/m0_outer_ipv6_audit.py' 'tools/m0_outer_windows.ps1' 'tools/m0_outer_windows.py' 'tools/m0_wl_public_normal_e2e.py')"
           git diff --quiet "$WIN_PRODUCT_SOURCE" HEAD -- crates r0 Cargo.toml Cargo.lock android
           mkdir -p result/h3048-pins xdp-build current-win current-linux linux-product
