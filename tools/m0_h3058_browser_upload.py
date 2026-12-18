@@ -170,6 +170,11 @@ def windows_resource_sample(client_pid):
     k.CloseHandle.argtypes=(wintypes.HANDLE,)
     k.GetProcessTimes.argtypes=(wintypes.HANDLE,)+(ctypes.POINTER(wintypes.FILETIME),)*4
     k.GetSystemTimes.argtypes=(ctypes.POINTER(wintypes.FILETIME),)*3
+    class ProcessMemoryCounters(ctypes.Structure):
+        _fields_=[("cb",wintypes.DWORD),("faults",wintypes.DWORD)]+[(name,ctypes.c_size_t)
+          for name in ("peak_ws","ws","quota_peak_paged","quota_paged","quota_peak_nonpaged",
+            "quota_nonpaged","pagefile","peak_pagefile")]
+    k.K32GetProcessMemoryInfo.argtypes=(wintypes.HANDLE,ctypes.POINTER(ProcessMemoryCounters),wintypes.DWORD)
     h=k.OpenProcess(0x1000,False,client_pid)
     if not h: raise ctypes.WinError(ctypes.get_last_error())
     ft=wintypes.FILETIME
@@ -178,14 +183,15 @@ def windows_resource_sample(client_pid):
         created,exited,kernel,user=[ft() for _ in range(4)]
         if not k.GetProcessTimes(h,*map(ctypes.byref,(created,exited,kernel,user))):
             raise ctypes.WinError(ctypes.get_last_error())
-        counters=json.loads(subprocess.check_output(["powershell","-NoProfile","-Command",
-            f"Get-Process -Id {int(client_pid)} | Select-Object PeakWorkingSet64 | ConvertTo-Json -Compress"],
-            text=True,timeout=10))
+        counters=ProcessMemoryCounters()
+        counters.cb=ctypes.sizeof(counters)
+        if not k.K32GetProcessMemoryInfo(h,ctypes.byref(counters),counters.cb):
+            raise ctypes.WinError(ctypes.get_last_error())
         idle,host_kernel,host_user=[ft() for _ in range(3)]
         if not k.GetSystemTimes(*map(ctypes.byref,(idle,host_kernel,host_user))):
             raise ctypes.WinError(ctypes.get_last_error())
         total=cv(host_kernel)+cv(host_user)
-        return {"processes":[{"cpu_s":cv(kernel)+cv(user),"peak_rss_kib":counters["PeakWorkingSet64"]//1024}],
+        return {"processes":[{"cpu_s":cv(kernel)+cv(user),"peak_rss_kib":counters.peak_ws//1024}],
                 "total_s":total,"busy_s":total-cv(idle)}
     finally:
         k.CloseHandle(h)
@@ -228,16 +234,23 @@ def measure(out, server_cmd, client_cmd, unix, source, host, shape, browser, sam
                 for profile,arm in (("clean","A"),("delay400","B"),("ge20","C"),("ge20","D")):
                     directions=(("up","down") if arm in ("A","C") else ("down","up")) if bilateral else ("up",)
                     for direction in directions:
+                        def resources_at_boundary():
+                            if sample_resources is None:return None
+                            try:return sample_resources()
+                            except (OSError,subprocess.SubprocessError) as exc:
+                                print("H3064_BROWSER_RESOURCES_UNAVAILABLE "+json.dumps({"profile":profile,
+                                      "dir":direction,"error_class":type(exc).__name__}),flush=True)
+                                return None
                         os.environ["WBD_OUTER_STRESS"]=profile
                         with shape() as loss:
-                            resource_before=sample_resources() if sample_resources else None
+                            resource_before=resources_at_boundary()
                             wall_start=time.time_ns()
                             data=json.loads(subprocess.check_output(client_cmd(sys.executable,"-u",str(script),"client",host,source,arm,browser,
                                                  direction,"1" if bilateral and profile=="ge20" else "0"),text=True,timeout=200))
                             wall_done=time.time_ns()
-                            resource_after=sample_resources() if sample_resources else None
+                            resource_after=resources_at_boundary()
                         data.update(profile=profile,arm=arm,host_start_ns=wall_start,host_done_ns=wall_done,impairment=loss)
-                        if resource_before is not None:
+                        if resource_before is not None and resource_after is not None:
                             data["runner_resources"]=resource_delta(resource_before,resource_after,data)
                             print("H3064_BROWSER_RESOURCES "+json.dumps({"profile":profile,"dir":direction,**data["runner_resources"]}),flush=True)
                         rows.append(data)
