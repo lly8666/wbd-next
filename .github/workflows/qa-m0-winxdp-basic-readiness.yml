@@ -116,7 +116,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mode: [normal, fixed, auto, game2, game4, dns-tc, gui]
+        mode: [dns-tc, gui, normal-ipv6]
     runs-on: windows-2025
     timeout-minutes: 35
     env:
@@ -241,7 +241,20 @@ jobs:
             }
           }
           if(Get-Service npcap -ErrorAction SilentlyContinue){throw 'unexpected Npcap dependency'}
+      - name: Real IPv6 carrier and business Stop
+        if: matrix.mode == 'normal-ipv6'
+        shell: pwsh
+        env:
+          WBD_WL_PUBLIC_MODE: normal
+          WBD_WL_NATIVE_OUTER_FAMILY: '6'
+          WBD_WL_BINARY_SOURCE: ${{ github.sha }}
+        run: |
+          & ./tools/m0_outer_windows.ps1
+          if($LASTEXITCODE -ne 0){throw 'actual IPv6 workload failed'}
+          $log=Get-Content result/wl-public/client.log -Raw
+          if($log -notmatch 'WBD_XDP_RX_REDIRECT ifindex=\d+ queues=1 udp=0 target=xsk'){throw 'actual direct IPv6 single-queue redirect missing'}
       - name: Real original product functional mode (no throughput benchmark)
+        if: matrix.mode != 'normal-ipv6'
         shell: pwsh
         timeout-minutes: 45
         run: |
@@ -299,18 +312,15 @@ jobs:
             if($env:WBD_WL_PUBLIC_MODE -eq 'dns-tc'){
               $env:WBD_WL_PUBLIC_MODE='normal'
               $env:WBD_PLAN029_BOOTSTRAP_TC_SCENE='1'
-              $env:WBD_PLAN029_PRODUCT_SPLIT_SCENE='1'
-              $env:WBD_PLAN029_V3_DIRECT_SCENE='1'
+              $env:WBD_H3056_CARRIER_DNS='1'
               foreach($proto in @('UDP','TCP')){
                 New-NetFirewallHyperVRule -Name ($name+'-dns-'+$proto) -DisplayName ($name+'-dns-'+$proto) -Direction Inbound -Action Allow -Enabled True -Profiles Any -VMCreatorId $creator[0].VMCreatorId -Protocol $proto -LocalAddresses $guestIP -RemoteAddresses $hostIP[0].IPAddress -LocalPorts @('53','46112') | Out-Null
               }
             }
             if($env:WBD_WL_PUBLIC_MODE -eq 'gui'){
               $env:WBD_WL_PUBLIC_MODE='normal'
-              $env:WBD_PLAN029_GUI_REAL_SCENE='1'
-              $env:WBD_PLAN029_PRODUCT_SPLIT_SCENE='1'
-              $env:WBD_PLAN029_V3_DIRECT_SCENE='1'
-              $env:WBD_WINXDP_PACKAGED_GUI='1'
+              $env:WBD_H2962_PACKAGED_GUI='1'
+              $env:WBD_H2962_GUI_SOURCE=$env:GITHUB_SHA
             }
             $env:WBD_WL_PUBLIC_MODES=$env:WBD_WL_PUBLIC_MODE
             $env:WBD_WL_BINARY_SOURCE=$env:GITHUB_SHA

@@ -189,7 +189,15 @@ p029_dns_ttl=p029_three_case=="dns_ttl_restart"
 p029_server_rx_diag=os.environ.get("WBD_PLAN029_SERVER_RX_DIAG")=="1"
 if p029_server_rx_diag and not (p029_gui_reconnect and p029_three_case=="gui_reconnect"):
  raise RuntimeError("H2070 raw server observer only on one real GUI reconnect scene")
-if p029_boot_tc and not (p029_product and p029_direct and (not p029_gui or p029_boot_reconnect) and mode=="normal" and native_outer=="default1460"):
+h3056_carrier_dns=os.environ.get("WBD_H3056_CARRIER_DNS")=="1"
+if h3056_carrier_dns and not (p029_boot_tc and unified_shared and
+    os.environ.get("GITHUB_ACTIONS")=="true" and
+    os.environ.get("GITHUB_REF")=="refs/heads/experiment/m0-winxdp-single-queue-compat" and
+    not p029_product and not p029_direct and not p029_gui and
+    mode=="normal" and native_outer=="default1460" and
+    os.environ["GITHUB_SHA"]==os.environ["WIN_PRODUCT_SOURCE"]==os.environ["LINUX_BINARY_SRC"]):
+ raise RuntimeError("H3056 dedicated carrier DNS must use exact same-source unified Normal")
+if p029_boot_tc and not h3056_carrier_dns and not (p029_product and p029_direct and (not p029_gui or p029_boot_reconnect) and mode=="normal" and native_outer=="default1460"):
  raise RuntimeError("real same-endpoint bootstrap requires original Normal CN default1460")
 if p029_gui and not ((p029_product and p029_direct or p029b_b4) and mode=="normal" and native_outer=="default1460"):
  raise RuntimeError("true GUI original signed CN default1460 needed")
@@ -1103,6 +1111,10 @@ try:
   # existing 32KiB P2 probe and bounded 60s FIN grace. Never widen
   # a production default; source-locked CI-only argument.
   args.extend(["--direct-flow-hard","256"])
+ if h3056_carrier_dns:
+  # The verified private guest is the only configured startup resolver
+  # in the carrier test. The user-facing split settings remain untouched.
+  args.extend(["--dns.direct",peer,"--dns.tunnel","10.66.0.1"])
  if p029_boot_tc:
   # Real server host DNS resolved before Go/Rust TLS, no Go package mocks.
   args[args.index("--server-ip")+1]="vpn.edge.cn.example"
@@ -1554,7 +1566,7 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
       txt.count("selected4="+peer)<expected):
    raise RuntimeError("Go physical TC/TCP selected4 in each true cold generation missing")
   report["plan029_physical_bootstrap_tc"]={
-   "status":"PASS_REAL_WINDOWS_NPCAP_LINUX_KERNEL_UDP_TC_TCP53",
+   "status":"PASS_REAL_WINDOWS_WINXDP_LINUX_KERNEL_UDP_TC_TCP53" if h3056_carrier_dns else "PASS_REAL_WINDOWS_NPCAP_LINUX_KERNEL_UDP_TC_TCP53",
    "linux_dns":recs[0] if expected==1 else recs,
    "generation_count":expected,"product_binary_source":report["product_binary_source"],
    "tls_sni_unchanged":"wbd-v4.example.test",

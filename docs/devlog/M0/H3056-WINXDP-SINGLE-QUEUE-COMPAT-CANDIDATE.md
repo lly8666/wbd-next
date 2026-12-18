@@ -6,6 +6,8 @@ In WinXDP v1.4 program.c, ALL_QUEUES uses max(1, NumberOfReceiveQueues), while x
 
 USB tether RSS_GET_BEFORE evidence is separate from AX200's earlier Generic TX_BIND / driver RSS INVALID_OID. No claim about a physical device, its actual queue count, or any repair to driver admission. H3055 run 50253614109 proved physical Bootstrap UDP returned to queue 3 of 16 on WSL vEthernet under XSKMAP, and Normal direct XSK opened successfully, but old fixture omitted the current Linux service's required lease flags, preventing handshake/business. Use the verified unified shared-TUN fixture contract for the next run; no change to product admission.
 
+Run 50255000352 completed real Normal Off/Fixed/Auto, Game2/Game4 including business and owned Stop (5/7). Stand-alone GUI self-test 452 checks and real private DNS UDP-TC/TCP53 same endpoint passed as sub-stages; their workers subsequently failed a legacy unrelated split-policy receipt. Dedicated follow-up selects the already existing packaged GUI Connect/Stop and DNS resolver facility without coupling to split policy, and runs the stock IPv6 full tunnel fixture. No passing claim for these workers until the new run.
+
 ```feature-impact
 {"kind":"updated","ids":["gui-config-feedback"],"reason":"Qualify the GUI-launched WinXDP carrier on direct single-queue and scoped steering paths without altering ownership or the wire."}
 ```
