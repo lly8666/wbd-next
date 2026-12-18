@@ -4,6 +4,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>
     <application android:label="WBD Next (development)" android:usesCleartextTraffic="false">
+        <activity android:name=".VpnConsentActivity" android:exported="false"/>
         <service android:name=".WbdVpnService"
                  android:permission="android.permission.BIND_VPN_SERVICE"
                  android:exported="true"
