@@ -1,0 +1,14 @@
+name: H3073 scoped sharing and Stop qualification
+on:
+  push:
+    branches: [experiment/m0-android-root-port]
+    paths: [.github/workflows/m0-android-root-h3073-sharing.yml]
+jobs:
+  linux-isolated-sharing:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Test software forwarding in owned namespaces
+        working-directory: r0/go_overlay/internal/v4productcli/rootjournal
+        run: sudo env "PATH=$PATH" GO111MODULE=off go test -count=1 -v -run 'Tether|B104' .
