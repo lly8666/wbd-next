@@ -119,7 +119,7 @@ final class RootDiagnosticReport {
                 "ORIGINAL_TETHER_FAILED_KERNEL_RULES",
                 "ORIGINAL_TETHER_FAILED_POSTAUTH_ROUTE"
             })if(has(session,tetherFailure))return tetherFailure;
-            for(String coldFailure:new String[]{"NETWORK","MODE","CLAT","PHYSICAL_DNS","BOOTSTRAP_DNS","CLAT_ROUTE","MTU"}){
+            for(String coldFailure:OriginalGoMilestones.STARTUP_FAILURES){
                 String event="ORIGINAL_GO_PRE_TUN_FAILED_"+coldFailure;
                 if(has(session,event))return event;
             }
@@ -147,6 +147,8 @@ final class RootDiagnosticReport {
                 return "ORIGINAL_GO_ARGUMENT_PARSE_REJECTED_REQUIRED_COLD_SETTINGS";
             if(has(session,"ORIGINAL_GO_PARSE_POLICY"))
                 return "ORIGINAL_GO_ARGUMENT_PARSE_REJECTED_POLICY";
+            if(has(session,"ORIGINAL_GO_PARSE_MTU"))
+                return "ORIGINAL_GO_ARGUMENT_PARSE_REJECTED_MTU";
             if(has(session,"ORIGINAL_GO_PARSE_OTHER"))
                 return "ORIGINAL_GO_ARGUMENT_PARSE_REJECTED_OTHER";
             if(has(session,"ORIGINAL_GO_ARGS_REJECTED"))
@@ -266,6 +268,10 @@ final class RootDiagnosticReport {
                 return "ORIGINAL_GO_TUN_OPEN_FAILED_OR_UNCONFIRMED";
             if(has(session,"ORIGINAL_GO_INTERFACE_FOUND"))
                 return "ORIGINAL_GO_INTERFACE_FOUND_PRE_BUDGET_OR_DNS";
+            if(has(session,"ORIGINAL_GO_MTU_READY"))
+                return "ORIGINAL_GO_MTU_READY_PRE_TUN";
+            if(has(session,"ORIGINAL_GO_MARKED_ROUTE_VERIFIED"))
+                return "ORIGINAL_GO_MARKED_ROUTE_VERIFIED_PRE_MTU";
             if(has(session,"ORIGINAL_GO_ARGS_ACCEPTED"))
                 return "ORIGINAL_GO_ARGS_ACCEPTED_PRE_INTERFACE";
             if(has(session,"ORIGINAL_GO_ENTRY"))
@@ -337,6 +343,19 @@ final class RootDiagnosticReport {
         out.append("dns6_capture=").append(dns6State).append('\n');
         out.append("tether_ipv6_ra=").append(has(session,"ORIGINAL_GO_TETHER_RA_SUPPRESSED")?"OUTPUT_SUPPRESSION_INSTALLED":"NOT_OBSERVED").append('\n');
         out.append("ipv6_entry_drop=").append(has(session,"ORIGINAL_GO_POSTAUTH_IPV6_DROP_READY")?"INSTALLED":"NOT_OBSERVED").append('\n');
+        out.append("cold_server_input=").append(
+            has(session,"SERVER_COLD_INPUT_HOSTNAME")?"HOSTNAME":
+            has(session,"SERVER_COLD_INPUT_IPV6_LITERAL")?"IPV6_LITERAL":
+            has(session,"SERVER_COLD_INPUT_IPV4_LITERAL")?"IPV4_LITERAL":"NOT_OBSERVED").append('\n');
+        out.append("cold_network_scope=").append(
+            has(session,"SERVER_COLD_NETWORK_CLAT")?"CLAT":
+            has(session,"SERVER_COLD_NETWORK_WIFI")?"WIFI":
+            has(session,"SERVER_COLD_NETWORK_CELLULAR")?"CELLULAR":
+            has(session,"SERVER_COLD_NETWORK_ETHERNET")?"ETHERNET":"NOT_OBSERVED").append('\n');
+        out.append("cold_server_peer=").append(
+            has(session,"SERVER_COLD_PEER_IPV6")?"IPV6":
+            has(session,"SERVER_COLD_PEER_IPV4")?"IPV4":
+            has(session,"SERVER_COLD_PEER_NATIVE_DNS_PENDING")?"NATIVE_DNS_PENDING":"NOT_OBSERVED").append('\n');
         // Real Go logs TUNNEL_DNS_ENABLED only after original Rust cold
         // effective readback returned 1; this is not system netd capture or
         // observed successful DNS request/answer delivery.

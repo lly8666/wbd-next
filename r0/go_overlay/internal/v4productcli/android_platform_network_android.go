@@ -42,30 +42,33 @@ func readAndroidOriginalUnderlay(c config, peer netip.Addr, tunName string) (ori
 	}
 	fd, err := unix.Socket(family, unix.SOCK_DGRAM|unix.SOCK_CLOEXEC, 0)
 	if err != nil {
-		return zero, err
+		return zero, startupFault("SCOPE_SOCKET", err)
 	}
 	defer unix.Close(fd)
 	// Read the mark that the official Android API installed on our socket.
 	// Do not manufacture a netd mark from a presumed NetworkHandle layout.
 	if err := bindOriginalAndroidNetwork(fd, handle); err != nil {
-		return zero, err
+		return zero, startupFault("SCOPE_BIND", err)
 	}
 	mark, err := unix.GetsockoptInt(fd, unix.SOL_SOCKET, unix.SO_MARK)
 	if err != nil {
-		return zero, err
+		return zero, startupFault("SCOPE_MARK", err)
 	}
 	if mark == 0 {
-		return zero, fmt.Errorf("Android selected Network socket lacks an OS route mark")
+		return zero, startupFault("SCOPE_MARK",fmt.Errorf("Android selected Network socket lacks an OS route mark"))
 	}
 	path, err := readOriginalLinuxUnderlayScoped(peer, tunName, fmt.Sprintf("0x%x", uint32(mark)))
 	if err != nil {
 		return zero, err
 	}
 	if nativeOuterIPv6(peer) && peer.IsGlobalUnicast() && !path.src.IsGlobalUnicast() {
-		return zero, fmt.Errorf("Android selected Network has no usable routable IPv6 source")
+		return zero, startupFault("MARKED_ROUTE_SOURCE",fmt.Errorf("Android selected Network has no usable routable IPv6 source"))
 	}
-	if path.iface != c.rawInterface || c.localIP.IsValid() && path.src != c.localIP {
-		return zero, fmt.Errorf("Android selected Network path does not match requested physical interface/source")
+	if path.iface != c.rawInterface {
+		return zero, startupFault("MARKED_ROUTE_INTERFACE",fmt.Errorf("Android selected Network path does not match requested physical interface"))
+	}
+	if c.localIP.IsValid() && path.src != c.localIP {
+		return zero, startupFault("MARKED_ROUTE_SOURCE",fmt.Errorf("Android selected Network path does not match requested physical source"))
 	}
 	return path, nil
 }

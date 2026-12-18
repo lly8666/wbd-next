@@ -17,6 +17,12 @@ public final class RootPostauthStageTest {
             StandardOpenOption.CREATE, StandardOpenOption.APPEND);
     }
     public static void main(String[] args) throws Exception {
+        String marked="V4_PUBLIC_ANDROID_PRE_TUN_FAILED role=client class=MARKED_ROUTE_QUERY";
+        check("MARKED_ROUTE_QUERY".equals(OriginalGoMilestones.startupFailure(
+            "2026/12/17 13:00:00 "+marked)));
+        for(String bad:new String[]{marked+" addr=2001:db8::77","root output: "+marked,
+                marked.replace("client","server"),marked+"_"+marked,marked+"\n"+marked})
+            check(OriginalGoMilestones.startupFailure(bad).isEmpty());
         File dir=Files.createTempDirectory("wbd-postauth-test").toFile();
         File file=new File(dir,"wbd-root-diagnostic.txt");
         try {
@@ -56,6 +62,10 @@ public final class RootPostauthStageTest {
             check(RootDiagnosticReport.build(dir,"",36).contains("selected_local_dns_route=UNAVAILABLE"));
             append(file,"START_REQUESTED");
             check(RootDiagnosticReport.build(dir,"",36).contains("postauth_stage_samples_current_start_only=0"));
+            append(file,"START_DIAGNOSTIC_STAGES_V2");
+            append(file,"ROOT_PROCESS_EXIT_NONZERO");
+            append(file,"ORIGINAL_GO_PRE_TUN_FAILED_MARKED_ROUTE_QUERY");
+            check(RootDiagnosticReport.build(dir,"",36).contains("ORIGINAL_GO_PRE_TUN_FAILED_MARKED_ROUTE_QUERY"));
             for(int i=0;i<33;i++)append(file,RootDiagnosticReceipt.POSTAUTH_TOKEN+OK);
             check(RootDiagnosticReport.build(dir,"",36).contains("postauth_stage_samples_current_start_only=32"));
         } finally {

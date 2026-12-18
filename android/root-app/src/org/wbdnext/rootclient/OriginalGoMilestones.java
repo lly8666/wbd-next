@@ -19,6 +19,23 @@ final class OriginalGoMilestones {
         }
         return true;
     }
+    static final String[] STARTUP_FAILURES={
+        "NETWORK","MODE","CLAT","PHYSICAL_DNS","BOOTSTRAP_DNS","CLAT_ROUTE","ROOT_UID",
+        "NETWORK_INTERFACE","SCOPE_SOCKET","SCOPE_BIND","SCOPE_MARK","MARKED_ROUTE_QUERY",
+        "MARKED_ROUTE_READBACK","MARKED_ROUTE_INTERFACE","MARKED_ROUTE_SOURCE",
+        "MTU","TUN_OPEN","TUN_POLICY","TUN_SHARED"
+    };
+    static boolean exact(String line,String marker){
+        if(!matches(line,marker))return false;
+        String body=line.trim();
+        if(goTimePrefix(body))body=body.substring(20);
+        return body.equals(marker);
+    }
+    static String startupFailure(String line){
+        for(String stage:STARTUP_FAILURES)
+            if(exact(line,"V4_PUBLIC_ANDROID_PRE_TUN_FAILED role=client class="+stage))return stage;
+        return "";
+    }
     static boolean matches(String line,String marker) {
         if(line==null||marker==null||marker.length()==0||
            line.length()>4096||line.indexOf('\n')>=0||

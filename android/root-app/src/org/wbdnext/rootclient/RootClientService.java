@@ -617,6 +617,13 @@ public final class RootClientService extends Service {
             // Android Network's resolver. Connected-app DNS settings are
             // independent and cannot affect this cold lookup.
             final boolean hostname=!ServerAddress.isIPv4Literal(peer)&&!ServerAddress.isIPv6Literal(peer);
+            trace(hostname?RootDiagnosticReceipt.Event.SERVER_COLD_INPUT_HOSTNAME:
+                ServerAddress.isIPv6Literal(peer)?RootDiagnosticReceipt.Event.SERVER_COLD_INPUT_IPV6_LITERAL:
+                    RootDiagnosticReceipt.Event.SERVER_COLD_INPUT_IPV4_LITERAL);
+            trace(net.clat?RootDiagnosticReceipt.Event.SERVER_COLD_NETWORK_CLAT:
+                net.wifi?RootDiagnosticReceipt.Event.SERVER_COLD_NETWORK_WIFI:
+                    net.cellular?RootDiagnosticReceipt.Event.SERVER_COLD_NETWORK_CELLULAR:
+                        RootDiagnosticReceipt.Event.SERVER_COLD_NETWORK_ETHERNET);
             final String bootstrapDns=hostname?directDns:"";
             // Wi-Fi first; native cellular preserves A-first for dual-stack
             // names, but an AAAA-only name can use an eligible native source.
@@ -781,15 +788,21 @@ public final class RootClientService extends Service {
                         trace(RootDiagnosticReceipt.Event.ORIGINAL_GO_PARSE_POLICY);
                     if(OriginalGoMilestones.matches(line,"V4_PUBLIC_ANDROID_GO_ARGS_REJECTED role=client class=OTHER"))
                         trace(RootDiagnosticReceipt.Event.ORIGINAL_GO_PARSE_OTHER);
+                    if(OriginalGoMilestones.exact(line,"V4_PUBLIC_ANDROID_GO_ARGS_REJECTED role=client class=MTU"))
+                        trace(RootDiagnosticReceipt.Event.ORIGINAL_GO_PARSE_MTU);
                     if(OriginalGoMilestones.matches(line,"V4_PUBLIC_ANDROID_GO_ARGS_ACCEPTED role=client"))
                         trace(RootDiagnosticReceipt.Event.ORIGINAL_GO_ARGS_ACCEPTED);
                     if(OriginalGoMilestones.matches(line,modeReadback)&&line.endsWith(modeReadback))
                         trace(RootDiagnosticReceipt.Event.ORIGINAL_GO_MODE_READBACK_MATCHED);
                     if(OriginalGoMilestones.matches(line,"V4_PUBLIC_ANDROID_GO_INTERFACE_FOUND role=client"))
                         trace(RootDiagnosticReceipt.Event.ORIGINAL_GO_INTERFACE_FOUND);
-                    if(line.contains("V4_PUBLIC_ANDROID_PRE_TUN_FAILED role=client class="))
-                    for(String stage:new String[]{"NETWORK","MODE","CLAT","PHYSICAL_DNS","BOOTSTRAP_DNS","CLAT_ROUTE","MTU"}){
-                        if(OriginalGoMilestones.matches(line,"V4_PUBLIC_ANDROID_PRE_TUN_FAILED role=client class="+stage)){
+                    if(OriginalGoMilestones.exact(line,"V4_PUBLIC_ANDROID_GO_MARKED_ROUTE_VERIFIED role=client"))
+                        trace(RootDiagnosticReceipt.Event.ORIGINAL_GO_MARKED_ROUTE_VERIFIED);
+                    if(OriginalGoMilestones.exact(line,"V4_PUBLIC_ANDROID_GO_MTU_READY role=client"))
+                        trace(RootDiagnosticReceipt.Event.ORIGINAL_GO_MTU_READY);
+                    if(line.contains("V4_PUBLIC_ANDROID_PRE_TUN_FAILED role=client class=")){
+                        String stage=OriginalGoMilestones.startupFailure(line);
+                        if(!stage.isEmpty()){
                             coldFailure=stage;
                             trace(RootDiagnosticReceipt.Event.valueOf("ORIGINAL_GO_PRE_TUN_FAILED_"+stage));
                         }

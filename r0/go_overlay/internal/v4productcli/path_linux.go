@@ -129,25 +129,29 @@ func readOriginalLinuxUnderlayScoped(peer netip.Addr,tunName,mark string)(origin
     if mark!=""{args=append(args,"mark",mark)}
     command:=exec.CommandContext(ctx,"ip",args...)
     command.Env=append(os.Environ(),"LC_ALL=C")
+    fail:=func(kind string,err error)error{
+        if runtime.GOOS=="android"&&mark!=""{return startupFault(kind,err)}
+        return err
+    }
     data,err:=command.Output()
-    if err!=nil{return zero,fmt.Errorf("original physical route lookup: %w",err)}
+    if err!=nil{return zero,fail("MARKED_ROUTE_QUERY",fmt.Errorf("original physical route lookup: %w",err))}
     parse:=parseOriginalRouteJSON
     if runtime.GOOS=="android"{parse=parseAndroidRouteText}
     p,err:=parse(data,peer,tunName,net.InterfaceByName)
-    if err!=nil{return zero,fmt.Errorf("original physical route readback: %w",err)}
+    if err!=nil{return zero,fail("MARKED_ROUTE_READBACK",fmt.Errorf("original physical route readback: %w",err))}
     // A route's cached preferred source must still be assigned to the
     // effective interface. Prevent stale local-IP reuse after address loss.
     iface,err:=net.InterfaceByIndex(int(p.ifindex))
-    if err!=nil{return zero,err}
+    if err!=nil{return zero,fail("MARKED_ROUTE_INTERFACE",err)}
     addrs,err:=iface.Addrs()
-    if err!=nil{return zero,err}
+    if err!=nil{return zero,fail("MARKED_ROUTE_SOURCE",err)}
     for _,a:=range addrs{
         ipnet,ok:=a.(*net.IPNet)
         if !ok{continue}
         addr,ok:=netip.AddrFromSlice(ipnet.IP)
         if ok&&addr.Unmap()==p.src{return p,nil}
     }
-    return zero,fmt.Errorf("physical route source not installed on selected interface")
+    return zero,fail("MARKED_ROUTE_SOURCE",fmt.Errorf("physical route source not installed on selected interface"))
 }
 
 // Native OS notifications wake cold readback. A change in the actual

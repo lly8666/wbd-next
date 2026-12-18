@@ -251,8 +251,8 @@ func parse(role string,args []string)(config,error){
     dualTCP:=flags.Bool("dual-rust-tcp",true,"native Rust TCP (always enabled)")
     tunFqRate:=flags.Int("tun-fq-maxrate-mbps",0,"owned Linux TUN per-flow fq maxrate Mbps: default 0 (H2586); 600 historical comparison")
     tunTxQLen:=flags.Int("tun-txqlen-packets",2048,"owned original Linux TUN TX queue: 2048 bounded default, 500 explicit rollback")
-    if err:=flags.Parse(args);err!=nil{return c,err}
-    if err:=c.androidRoot.validate();err!=nil{return c,err}
+    if err:=flags.Parse(args);err!=nil{return c,startupFault("FLAG_SYNTAX",err)}
+    if err:=c.androidRoot.validate();err!=nil{return c,startupFault("ANDROID_NETWORK_SCOPE",err)}
     if !*dualTCP{return c,fmt.Errorf("legacy TCP path retired; native Rust TCP is required")}
     modeGiven,autoGiven,qosGiven:=false,false,false
     flags.Visit(func(f *flag.Flag){
@@ -1009,26 +1009,40 @@ func originalClientIPLog(ip netip.Addr)string{
     return "client_ipv4="+ip.String()
 }
 
-func Run(role string,args []string)error{return runManagedProduct(role,args,nil)}
+func Run(role string,args []string)error{
+    if !(len(args)==1&&args[0]=="--android-recover-owned-root"){
+        androidStartupLog(role,"GO_ENTRY","")
+    }
+    return runManagedProduct(role,args,nil)
+}
 func runManagedProduct(role string,args []string,management *serverManagement)(retErr error){
  if runtime.GOOS=="android"&&role=="client"&&len(args)==1&&args[0]=="--android-recover-owned-root"{return androidRootRecover()}
  if role=="server"&&len(args)==2&&args[0]=="--init-route-key-file"{
    return initServerRouteKeyFile(args[1])
  }
  cfg,err:=parse(role,args)
-    if err!=nil{return err}
+    if err!=nil{
+        androidStartupLog(role,"GO_ARGS_REJECTED",androidArgumentClass(err))
+        return err
+    }
+    androidStartupLog(role,"GO_ARGS_ACCEPTED","")
     cfg.management=management
-    if runtime.GOOS=="android"&&role=="client"&&os.Geteuid()!=0{return fmt.Errorf("Android root client needs an already authorized root session")}
+    if runtime.GOOS=="android"&&role=="client"&&os.Geteuid()!=0{
+        androidStartupLog(role,"PRE_TUN_FAILED","ROOT_UID")
+        return fmt.Errorf("Android root client needs an already authorized root session")
+    }
     // Native owner already requires the original authenticated shared /32.
     // Validate the selected actual launch topology, not unrelated parse-only tests.
     if (role=="client"&&!cfg.autoIP) ||
         (role=="server"&&!cfg.leasePool.IsValid()&&!cfg.manualClientLease4.IsValid()&&len(cfg.manualClientLeases4)==0){
+        androidStartupLog(role,"PRE_TUN_FAILED","MODE")
         return fmt.Errorf("Rust TCP requires client auto-IP and server verified lease routing")
     }
-    if err=os.Setenv("WBD_M0_DUAL_RUST_TCP","1");err!=nil{return err}
+    if err=os.Setenv("WBD_M0_DUAL_RUST_TCP","1");err!=nil{androidStartupLog(role,"PRE_TUN_FAILED","MODE");return err}
     log.Printf("WBD_DUAL_RUST_TCP_SELECTED role=%s paired=1",role)
     iface,err:=net.InterfaceByName(cfg.rawInterface)
-    if err!=nil{return err}
+    if err!=nil{androidStartupLog(role,"PRE_TUN_FAILED","NETWORK_INTERFACE");return err}
+    androidStartupLog(role,"GO_INTERFACE_FOUND","")
     var initial originalLinuxUnderlay
     deviceMTU:=iface.MTU
     if role=="server"{
@@ -1045,7 +1059,13 @@ func runManagedProduct(role string,args []string,management *serverManagement)(r
         }
     }else{
         initial,err=originalClientPath(context.Background(),cfg,lookupOriginalPeer,cfg.readOriginalUnderlay)
-        if err!=nil{return err}
+        if err!=nil{
+            stage:="NETWORK"
+            if cfg.peerName!=""{stage="BOOTSTRAP_DNS"}
+            androidStartupLog(role,"PRE_TUN_FAILED",startupClass(err,stage))
+            return err
+        }
+        if cfg.androidRoot.handle!=0{androidStartupLog(role,"GO_MARKED_ROUTE_VERIFIED","")}
         cfg.peerIP=initial.peer
         deviceMTU=initial.mtu
         log.Printf("V4_PUBLIC_UNDERLAY_SELECTED role=client interface=%s local_ip=%s peer_ip=%s peer_port=%d hostname=%t",
@@ -1074,15 +1094,18 @@ func runManagedProduct(role string,args []string,management *serverManagement)(r
     // Pure Rust pre-TLS derives the advertised SYN ceiling from the same
     // outer/device units as the authenticated data record budget.
     publicMSS,err:=prepareOriginalOuterMTU(&cfg,deviceMTU)
-    if err!=nil{return err}
+    if err!=nil{androidStartupLog(role,"PRE_TUN_FAILED","MTU");return err}
+    androidStartupLog(role,"GO_MTU_READY","")
     if cfg.serverAuto{
         log.Printf("V4_PUBLIC_MTU_PREPARE role=server mtu_budget_version=3 outer_config=%d interface=%d family_budgets=%d tun_planned=%d",cfg.outerMTU,deviceMTU,len(cfg.serverEndpoints),cfg.innerMTU)
     }else{
         log.Printf("V4_PUBLIC_MTU_PREPARE role=%s mtu_budget_version=3 outer_config=%d interface=%d advertised_mss=%d record_offer=%d tun_planned=%d",cfg.role,cfg.outerMTU,deviceMTU,publicMSS,cfg.recordLimit,cfg.innerMTU)
     }
     localGSO:=runtime.GOOS!="android"&&role=="client"&&os.Getenv("WBD_M0_LINUX_PARITY")!="0"&&os.Getenv("WBD_M0_LOCAL_TUN_GSO")!="0"
+    androidStartupLog(role,"GO_TUN_OPEN_ATTEMPTED","")
     tun,err:=openTun(cfg.tunName,cfg.tunCIDR,cfg.innerMTU,localGSO)
-    if err!=nil{return err}
+    if err!=nil{androidStartupLog(role,"PRE_TUN_FAILED","TUN_OPEN");return err}
+    androidStartupLog(role,"GO_TUN_OPENED","")
     // The Go cold lifetime owns TUN; each Rust generation Stop joins and
     // releases kernel loans before the FINAL Go close or a fresh TLS generation.
     connected:=false
@@ -1102,9 +1125,9 @@ func runManagedProduct(role string,args []string,management *serverManagement)(r
             defer func(){retErr=errors.Join(retErr,full.Close())}()
         }
     }
-    if err=setOwnedTunTxQueue(tun.name,cfg.tunTxQLenPackets);err!=nil{return err}
+    if err=setOwnedTunTxQueue(tun.name,cfg.tunTxQLenPackets);err!=nil{androidStartupLog(role,"PRE_TUN_FAILED","TUN_POLICY");return err}
     log.Printf("V4_PUBLIC_TUN_TXQLEN role=%s interface=%s packets=%d readback=REAL_ORIGINAL_LINUX_TUN",cfg.role,tun.name,cfg.tunTxQLenPackets)
-    if err=setOwnedTunFq(tun.name,cfg.tunFqMaxrateMbps);err!=nil{return err}
+    if err=setOwnedTunFq(tun.name,cfg.tunFqMaxrateMbps);err!=nil{androidStartupLog(role,"PRE_TUN_FAILED","TUN_POLICY");return err}
     if cfg.tunFqMaxrateMbps!=0 {
         log.Printf("V4_PUBLIC_TUN_FQ role=%s interface=%s maxrate_mbps=600 flow_limit_packets=256 readback=kernel_fq_600Mbit",cfg.role,tun.name)
     } else {
@@ -1131,7 +1154,7 @@ func runManagedProduct(role string,args []string,management *serverManagement)(r
     // Game/Normal M4 drivers. No additional TUN fd or Go packet pump.
     if role=="client"&&cfg.autoIP{
         shared,e:=realityfront.NewV4LinuxSharedTun(tun.f,cfg.tunName)
-        if e!=nil{return e}
+        if e!=nil{androidStartupLog(role,"PRE_TUN_FAILED","TUN_SHARED");return e}
         cfg.sharedTun=shared
         defer func(){
             if e:=shared.Close();e!=nil{
