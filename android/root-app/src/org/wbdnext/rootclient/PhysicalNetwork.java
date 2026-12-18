@@ -329,31 +329,79 @@ final class PhysicalNetwork {
         for(Network network:cm.getAllNetworks()){
             if(network.getNetworkHandle()!=selected.handle)continue;
             java.net.InetAddress[] answers;
+            boolean lookupFailed=false;
             try{answers=network.getAllByName(peer);}
             catch(UnknownHostException e){
-                if(exact(context,selected.handle,selected.interfaceName,selected.ifindex,
-                         selected.mtu,selected.address)==null)
-                    throw new ColdException(ColdFailure.NETWORK_CHANGED);
-                throw new ColdException(ColdFailure.DNS_RESOLUTION_FAILED);
+                answers=new java.net.InetAddress[0];
+                lookupFailed=true;
             }
             PhysicalNetwork live=exact(context,selected.handle,selected.interfaceName,
                                        selected.ifindex,selected.mtu,selected.address);
             if(live==null)throw new ColdException(ColdFailure.NETWORK_CHANGED);
             String ip=ServerAddress.isIPv4Literal(live.address)
                 ?PhysicalPeerIPv4Choice.select(answers):null;
-            if(ip==null&&!live.clat&&!ipv4Only){
+            if(ip!=null)return ip;
+            if(!live.clat&&!ipv4Only){
                 LinkProperties link=cm.getLinkProperties(network);
-                for(java.net.InetAddress a:answers)
-                    if(eligibleNativeIPv6(a)){
-                        if(!live.nativeIPv6)throw new ColdException(ColdFailure.IPV6_SOURCE_UNAVAILABLE);
-                        if(!translatedIPv6(a,link)){ip=withoutZone(a);break;}
+                if(!live.nativeIPv6){
+                    if(nativeIPv6Peer(java.util.Arrays.asList(answers),link)!=null)
+                        throw new ColdException(ColdFailure.IPV6_SOURCE_UNAVAILABLE);
+                }else{
+                    ip=nativeIPv6Peer(java.util.Arrays.asList(answers),link);
+                    if(ip==null&&Build.VERSION.SDK_INT>=29){
+                        // getaddrinfo can omit AAAA on a private native IPv6
+                        // link despite the selected network owning its source.
+                        // Reuse netd on that same Network; don't change the
+                        // resolver, Private DNS, or the preferred IPv4 path.
+                        List<java.net.InetAddress> aaaa=PlatformAAAA.query(network,peer);
+                        live=exact(context,selected.handle,selected.interfaceName,
+                                   selected.ifindex,selected.mtu,selected.address);
+                        if(live==null)throw new ColdException(ColdFailure.NETWORK_CHANGED);
+                        if(live.nativeIPv6&&!live.clat)
+                            ip=nativeIPv6Peer(aaaa,cm.getLinkProperties(network));
                     }
+                }
             }
-            if(ip==null)throw new ColdException(live.clat?ColdFailure.IPV6_CLAT_ONLY:
-                ColdFailure.NO_COMPATIBLE_PEER);
+            if(ip==null)throw new ColdException(lookupFailed?ColdFailure.DNS_RESOLUTION_FAILED:
+                live.clat?ColdFailure.IPV6_CLAT_ONLY:ColdFailure.NO_COMPATIBLE_PEER);
             return ip;
         }
         throw new ColdException(ColdFailure.NETWORK_CHANGED);
+    }
+    static String nativeIPv6Peer(List<java.net.InetAddress> answers,LinkProperties link){
+        for(java.net.InetAddress a:answers)
+            if(eligibleNativeIPv6(a)&&!translatedIPv6(a,link))return withoutZone(a);
+        return null;
+    }
+    @android.annotation.TargetApi(29)
+    private static final class PlatformAAAA {
+        static List<java.net.InetAddress> query(Network network,String peer){
+            android.os.CancellationSignal cancel=new android.os.CancellationSignal();
+            java.util.concurrent.CountDownLatch completion=new java.util.concurrent.CountDownLatch(1);
+            java.util.concurrent.atomic.AtomicReference<List<java.net.InetAddress>> result=
+                new java.util.concurrent.atomic.AtomicReference<>(Collections.emptyList());
+            try{
+                android.net.DnsResolver.getInstance().query(network,peer,android.net.DnsResolver.TYPE_AAAA,
+                    android.net.DnsResolver.FLAG_EMPTY,Runnable::run,cancel,
+                    new android.net.DnsResolver.Callback<List<java.net.InetAddress>>(){
+                        public void onAnswer(List<java.net.InetAddress> answer,int rcode){
+                            if(rcode==0)result.set(answer);
+                            completion.countDown();
+                        }
+                        public void onError(android.net.DnsResolver.DnsException error){
+                            completion.countDown();
+                        }
+                    });
+                // This method runs on the existing cold owner thread, not UI.
+                return completion.await(3,java.util.concurrent.TimeUnit.SECONDS)
+                    ?result.get():Collections.emptyList();
+            }catch(InterruptedException e){
+                Thread.currentThread().interrupt();
+                return Collections.emptyList();
+            }catch(SecurityException|IllegalArgumentException e){
+                return Collections.emptyList();
+            }finally{cancel.cancel();}
+        }
     }
     // Consume the callback's own LinkProperties, never synchronously
     // requery ConnectivityManager inside its asynchronous callback.

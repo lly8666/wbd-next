@@ -21,6 +21,16 @@ public final class RootColdAddressPolicyTest {
             "explicit DNS original Go path remains unpinned");
         check(PhysicalNetwork.nativeLocalSource("192.0.2.3","test.example").equals("192.0.2.3"),
             "selected IPv4-only cellular retains family");
+        check(PhysicalNetwork.nativeIPv6Peer(java.util.Arrays.asList(
+            InetAddress.getByName("192.0.2.3"),InetAddress.getByName("fe80::1"),
+            InetAddress.getByName("64:ff9b::c000:0203"),
+            InetAddress.getByName("64:ff9b:1::c000:0203")),null)==null,
+            "typed DNS result cannot supply IPv4/link-local/synthesized IPv6");
+        check(InetAddress.getByName(PhysicalNetwork.nativeIPv6Peer(java.util.Arrays.asList(
+            InetAddress.getByName("fe80::1"),InetAddress.getByName("fd00:7::1")),null))
+            .equals(InetAddress.getByName("fd00:7::1")),"first eligible typed AAAA");
+        check(PhysicalNetwork.nativeIPv6Peer(java.util.Collections.emptyList(),null)==null,
+            "empty/error response is not a peer");
         String failure="SERVER_COLD_IPV6_SOURCE_UNAVAILABLE|"+
             PhysicalNetwork.ColdFailure.IPV6_SOURCE_UNAVAILABLE.notice;
         java.util.Locale prior=java.util.Locale.getDefault();
