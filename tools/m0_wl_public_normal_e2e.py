@@ -738,15 +738,22 @@ try:
   h2975_capture=Capture(out,unix,routed_topology)
   h2975_capture.start(ready)
  elif routed_game:
+  h3070=(os.environ.get("WBD_H3070_GAME_DEFAULT")=="1" and
+         os.environ.get("GITHUB_ACTIONS")=="true" and
+         os.environ.get("GITHUB_REF")=="refs/heads/experiment/m0-browser-upload-h3058" and
+         mode in ("game2-fec","game4-fec") and (routed_game2_up or routed_game4_up) and
+         routed_game_loss_pct==20 and not (paired_ge20 or iid_active or mixed_routed or udp_routed_ge20))
   expected_win=("7294a749d090bf31ef9207d3ff59b10c25adc5e5" if routed_game4_off else
                 "d1bd7c4d747e269799c928a08ec558b6290a25fa" if routed_game2_off else "3a015f9133b80641c13d46c15152012f4b2cfc4c")
+  if h3070:
+   expected_win=os.environ["GITHUB_SHA"]
   if routed_game4:
    scope=(not routed_game2 and mode==("game4" if routed_game4_off else "game4-fec") and game4_native_origin_tcp and
           os.environ.get("WBD_M0_ARCH_WIN_GAME")==("w1q-game4-off" if routed_game4_off else "w1q-game4") and
           os.environ.get("WBD_WL_GAME4_LINUX_COPY")=="1" and
           (os.environ.get("WBD_WL_GAME4_L4_BULK_DIR","")=="" and os.environ.get("WBD_WL_GAME2_L4_BULK_DIR","")=="" if (iid_active or udp_game4_ge20 or udp_down_ge20)
            else os.environ.get("WBD_WL_GAME4_L4_BULK_DIR")==("up" if (routed_game4_up or routed_game4_off_up) else "down")) and
-          os.environ["LINUX_BINARY_SRC"]=="40984f4e7817dea685754cd7d50b6f23fe27f1b8")
+          os.environ["LINUX_BINARY_SRC"]==(expected_win if h3070 else "40984f4e7817dea685754cd7d50b6f23fe27f1b8"))
   else:
    expected_linux="40984f4e7817dea685754cd7d50b6f23fe27f1b8" if paired_ge20 else "9bab9a8d7e3eee782014d96f795569f03f836235"
    scope=(mode==("game2" if routed_game2_off else "game2-fec") and game2_native_origin_tcp and
@@ -755,7 +762,7 @@ try:
           (not routed_game2_off_up or os.environ.get("WBD_M0_ARCH_WIN_GAME")=="w1q-off") and
           (os.environ.get("WBD_WL_GAME2_L4_BULK_DIR","")=="" and os.environ.get("WBD_WL_GAME4_L4_BULK_DIR","")=="" if (iid_active or udp_game2_ge20 or udp_game2_down_ge20)
            else os.environ.get("WBD_WL_GAME2_L4_BULK_DIR")==("up" if (routed_game2_up or routed_game2_off_up) else "down")) and
-          os.environ["LINUX_BINARY_SRC"]==expected_linux)
+          os.environ["LINUX_BINARY_SRC"]==(expected_win if h3070 else expected_linux))
   if not (scope and not timed_rotation and os.environ.get("WBD_WL_V2_SCENARIO","")=="" and
           os.environ.get("WIN_PRODUCT_SOURCE")==expected_win and
           not os.environ.get("WBD_PLAN024_NATIVE_VERIFIED_GUEST_MAC")):

@@ -806,8 +806,10 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
                     _=>unreachable!(),
                 }
         }
-        // Same Game4 scheduler/FEC parity owner as original Linux.
-        // One bounded due pass, no Go per-packet polling.
+        // Game parity already runs early: after the bounded source turn,
+        // poll closed inner FEC groups at the current time with real credit.
+        // Do not gate it on late expiry or pending staggered sibling copies.
+        // Sparse groups retain their existing encoder close deadline.
         #[cfg(feature="winxdp_native_trial")]
         let due_credit=match npf.credit(32){Ok(n)=>n,Err(_)=>return BAD_STAGE};
         #[cfg(not(feature="winxdp_native_trial"))]

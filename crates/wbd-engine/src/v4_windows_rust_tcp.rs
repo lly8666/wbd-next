@@ -152,16 +152,18 @@ impl NormalTcp{
         let timer=DeadlineTimer::new()?;
         eprintln!("WBD_DUAL_RUST_TCP_OWNER_START generation={} server=false mtu={} carrier={}",generation,mtu,carrier);
         let mut owner=ClientOwner::new(mtu,mtu);
-        let probe=if cfg!(feature="m0_v4_probe") && carrier!="windows-game" {
-            std::env::var("WBD_H3067_ALIGN_LOCAL_MSS").ok()
-        } else {None};
-        let mss_probe=probe.as_ref().and_then(|_|std::env::var("WBD_M0_ACK_PROBE_PORT").ok())
-            .and_then(|port|port.parse::<u16>().ok()).map(|port|(port,[0;4],0));
-        if let Some(policy)=probe {
-            let align=policy=="1";
-            owner.align_plain_local_syn(align);
-            eprintln!("WBD_H3067_LOCAL_MSS_POLICY aligned={}",align);
-        }
+        // Both Windows native owners deliver app-side SYN-ACKs through
+        // Wintun. Plain SYN peers need the local MSS aligned to the Middle
+        // TCP timestamp budget; timestamp peers already account for it.
+        // The old A/B switch is intentionally probe-build only.
+        let align=!cfg!(feature="m0_v4_probe") ||
+            std::env::var("WBD_H3067_ALIGN_LOCAL_MSS").ok().as_deref()!=Some("0");
+        owner.align_plain_local_syn(align);
+        let mss_probe=if cfg!(feature="m0_v4_probe"){
+            std::env::var("WBD_M0_ACK_PROBE_PORT").ok()
+                .and_then(|port|port.parse::<u16>().ok()).map(|port|(port,[0;4],0))
+        }else{None};
+        eprintln!("WBD_H3067_LOCAL_MSS_POLICY aligned={} carrier={}",align,carrier);
         Ok((Self{owner,direct:None,mtu,inbox:Arc::clone(&inbox),
             middle_ready:VecDeque::new(),local_ready:VecDeque::new(),tunnel_ready:VecDeque::new(),source_turn:ServiceTurn::default(),pressure_deferred:None,pressure_udp_drops:0,pressure_scans:0,
             pressure_rounds:crate::v4_ingress_fair::PressureRounds::default(),pressure_deferrals:0,pressure_qualified_turns:0,

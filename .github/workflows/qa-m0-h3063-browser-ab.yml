@@ -3,13 +3,14 @@ name: M0 H3069 seeded Windows GET payload A/B
 on:
   push:
     branches: [experiment/m0-browser-upload-h3058]
-    paths: [.github/workflows/qa-m0-h3063-browser-ab.yml, tools/m0_h3069_prepare_seeded_tc.sh, tools/m0_outer_stress.py, tools/m0_wl_public_normal_e2e.py, crates/wbd-engine/src/v4_rust_tcp/flow.rs, crates/wbd-engine/src/v4_windows_rust_tcp.rs]
+    paths: [.github/workflows/qa-m0-h3063-browser-ab.yml, tools/m0_h3069_prepare_seeded_tc.sh]
 permissions: {contents: read, actions: read}
 concurrency:
   group: h3069-seeded-get-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   build:
+    if: ${{ !contains(github.event.head_commit.message, 'H3070') }}
     runs-on: windows-2025
     timeout-minutes: 30
     steps:
@@ -93,6 +94,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with: {name: winxdp-release, path: 'xdp-build/WBD-Windows-amd64-WinXDP.zip', if-no-files-found: error, retention-days: 14}
   build-linux:
+    if: ${{ !contains(github.event.head_commit.message, 'H3070') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
