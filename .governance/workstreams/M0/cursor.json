@@ -4,29 +4,29 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 3048,
-  "checkpoint_sha": "1f5e42d0c5f33cb538ebc3d360845e289b561db8",
+  "sequence": 3049,
+  "checkpoint_sha": "3009942800ef72466bbc1c9b9c37e1685bd8a770",
   "progress": "partial",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H3048: Android managed DNS and owned Linux/Windows IPv6 egress acceptance recorded",
-  "why_now": "The current handset uses H3047; particular browser failures persist after an authenticated managed-DNS startup, without a recorded app response. The historical IPv4-only managed scope suppressed application AAAA.",
-  "done_when": "Compare same-owned IPv4, IPv6 and HTTPS outcomes; qualify Android app AAAA versus independent peer IPv6 bootstrap; distinguish Windows and Linux client policy from outer IPv6 tests.",
-  "next_action": "Handoff exact Android ARM64 candidate and the confirmed desktop scope. Real handset site behavior and any desktop product policy changes are separate user decisions.",
+  "current_task": "H3049: Android protected app application IPv6 egress privacy",
+  "why_now": "On-device report shows physical IPv6 with tunnel IPv4; prior managed DNS did not provide a data-plane barrier.",
+  "done_when": "Stock authorized App IPv6 literal TCP/UDP pre / active / Stop and excluded-app controls; both outer families continue authenticated IPv4 business and DNS; hardware remains separate.",
+  "next_action": "Freeze exact product source, build and run private Wi-Fi fixture for IPv6 and IPv4 outer. Do not infer public website reset or certificate causes.",
   "unverified": true,
   "last_tested_source": "1f5e42d0c5f33cb538ebc3d360845e289b561db8",
   "evidence_refs": [
     "docs/evidence/M0/20261218-H3048-ANDROID-AAAA-BOOTSTRAP-AND-DESKTOP-IPV6.json"
   ],
   "context_refs": [
+    "docs/devlog/M0/20261218-M0-H3049-ANDROID-SCOPED-IPV6-EGRESS.md",
     "docs/devlog/M0/20261218-M0-H3048-ANDROID-IPV6-DNS-BOUNDARY.md",
     "docs/devlog/M0/20261218-M0-H3047-ANDROID-MANAGED-DNS-UPSTREAM.md",
     "docs/devlog/M0/20261218-M0-H3046-ANDROID-NORMAL-FEC-DATA.md",
     "docs/devlog/M0/20261217-M0-H3045-ANDROID-FEATURE-PORT.md",
     "docs/devlog/M0/20261217-M0-H3044-ANDROID-MODES-AND-DNS.md",
     "docs/devlog/M0/20261217-M0-H3043-ANDROID-IPV4-COLD-RX-HANDOFF.md",
-    "docs/devlog/M0/20261217-M0-H3042-ANDROID-POSTAUTH-STAGES.md",
-    "docs/devlog/M0/20261217-M0-H3041-ANDROID-16K-APK.md"
+    "docs/devlog/M0/20261217-M0-H3042-ANDROID-POSTAUTH-STAGES.md"
   ],
   "open_requests": [],
-  "partial_summary": "Android four DNS policies plus independent actual IPv6 hostname bootstrap validated. Linux and Windows exact desktop releases showed ordinary IPv6 direct egress before/active/Stop while protected IPv4 remained valid. No handset, general DNS leak, public site or desktop product changes."
+  "partial_summary": "Implementation and acceptance in progress; the recorded last-tested source is the previous Android product."
 }
