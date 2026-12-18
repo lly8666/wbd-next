@@ -53,7 +53,9 @@ def finish(proc):
 
 
 @contextmanager
-def managed_wire():
+def managed_wire(*,tunnel_dns=TUNNEL_DNS,physical_extra=None):
+    check(tunnel_dns in (TUNNEL_DNS,"198.19.79.54"))
+    check(physical_extra in (None,"10.248.79.5"))
     # wire() owns the existing Android WLAN and Linux/ordinary business host.
     # Add a separate physical resolver NS and a distinct routed veth behind
     # the actual Linux L4 endpoint; neither authority is on the server alias.
@@ -67,6 +69,8 @@ def managed_wire():
         cleanup.callback(host,"ip","link","del","m0mdnsp0")
         host("ip","link","set","m0mdnsp0","master",BRIDGE,"up")
         ns(PHYSICAL_NS,"ip","-4","addr","add",LOCAL_DNS+"/24","dev","lan0")
+        if physical_extra is not None:
+            ns(PHYSICAL_NS,"ip","-4","addr","add",physical_extra+"/32","dev","lan0")
         ns(PHYSICAL_NS,"ip","link","set","lan0","up")
         host("ip","link","add","m0mdnss0","type","veth","peer","name","m0mdnst0")
         host("ip","link","set","m0mdnss0","netns",SERVER)
@@ -76,13 +80,13 @@ def managed_wire():
         ns(ORIGIN,"ip","-4","addr","add",TUNNEL_DNS_LINK+"/30","dev","m0mdnst0")
         ns(SERVER,"ip","link","set","m0mdnss0","up")
         ns(ORIGIN,"ip","link","set","m0mdnst0","up")
-        ns(ORIGIN,"ip","-4","addr","add",TUNNEL_DNS+"/32","dev","m0mdnst0")
-        ns(SERVER,"ip","-4","route","add",TUNNEL_DNS+"/32","via",TUNNEL_DNS_LINK,"dev","m0mdnss0")
+        ns(ORIGIN,"ip","-4","addr","add",tunnel_dns+"/32","dev","m0mdnst0")
+        ns(SERVER,"ip","-4","route","add",tunnel_dns+"/32","via",TUNNEL_DNS_LINK,"dev","m0mdnss0")
         ns(ORIGIN,"ip","-4","route","add","10.66.0.128/25","via",TUNNEL_SERVER_LINK,"dev","m0mdnst0")
         # Don't admit a fallback RF path from the raw guest across the
         # fixture's own router to the tunneled authority. The product's
         # authenticated TUN or Linux-owned egress does not match this rule.
-        row=["FORWARD","-i","wan0","-s",CLIENT4+"/32","-d",TUNNEL_DNS+"/32","-j","REJECT"]
+        row=["FORWARD","-i","wan0","-s",CLIENT4+"/32","-d",tunnel_dns+"/32","-j","REJECT"]
         ns(SERVER,"iptables","-I",*row)
         cleanup.callback(ns,SERVER,"iptables","-D",*row)
         yield
@@ -361,13 +365,17 @@ def business_summary(item):
     return {"tcp_bytes":[65573,131101],"udp_datagrams":4,"hash_eof":True,"owned_stop":True,"server_l4":True}
 
 
-def source_locked_owner(path,source,native):
+def source_locked_owner(path,source,native,expected_package=None):
+    accepted=("org.wbdnext.rootclient.modes","org.wbdnext.rootclient.h3045")
+    if expected_package is not None:
+        check(expected_package in (*accepted,"org.wbdnext.rootclient.h3047"))
+        accepted=(expected_package,)
     sdk=Path(os.environ["ANDROID_HOME"])
     bt=sdk/"build-tools/35.0.0"
     run(bt/"apksigner","verify",path,timeout=25)
-    package=re.search(r"(?m)^package: name='(org\.wbdnext\.rootclient\.(?:modes|h3045))' ",
+    package=re.search(r"(?m)^package: name='([^'\r\n]+)' ",
                       run(bt/"aapt2","dump","badging",path,timeout=25))
-    check(package is not None)
+    check(package is not None and package[1] in accepted)
     with zipfile.ZipFile(path) as z:
         prefix="assets/native-amd64/"
         check(z.getinfo(prefix+"SOURCE").file_size<=128)

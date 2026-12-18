@@ -372,6 +372,17 @@ public final class m0_android_root_traffic extends Instrumentation {
                 finishTraffic(Activity.RESULT_OK,out);
                 return;
             }
+            if ("audited-dns".equals(phase)) {
+                stage="audited-dns-foreground";
+                enterForeground(out);
+                stage="audited-dns-business";
+                DnsAudit.run(getTargetContext(),args,out);
+                if (!windowFocused() || importance()!=ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND)
+                    throw new IllegalStateException("ordinary DNS audit app lost focus");
+                out.putString("result","PASS");
+                finishTraffic(Activity.RESULT_OK,out);
+                return;
+            }
             if ("managed-dns".equals(phase)) {
                 stage="managed-dns-foreground";
                 enterForeground(out);

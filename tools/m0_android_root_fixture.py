@@ -518,14 +518,24 @@ def witness_links(diagnostic,dhcp=None,require_ipv6=True,medium="ethernet"):
             "host_fixture_nat":False,"guest_ipv4_source":"isolated_dhcp_readback" if dhcp else "manual_link_qualification_only"}
 
 
-def native_products(android, linux, source, *, h3045_replay_inputs=None):
-    if h3045_replay_inputs is None:
+def native_products(android, linux, source, *, h3045_replay_inputs=None, replay_inputs=None):
+    assert h3045_replay_inputs is None or replay_inputs is None
+    inputs=h3045_replay_inputs or replay_inputs
+    if inputs is None:
         assert source in (os.environ["GITHUB_SHA"],REPLAY_SOURCE)
     else:
-        assert source==H3045_FROZEN_PRODUCT
-        current=(h3045_replay_inputs/"product-inputs-current.log").read_bytes()
-        previous=(h3045_replay_inputs/"product-inputs-replayed.log").read_bytes()
-        assert current and current==previous, "frozen H3045 product input mismatch"
+        if h3045_replay_inputs is not None:
+            assert source==H3045_FROZEN_PRODUCT
+        else:
+            assert re.fullmatch(r"[0-9a-f]{40}",source) and source==os.environ["WBD_ANDROID_ARTIFACT_SOURCE"]
+        current=(inputs/"product-inputs-current.log").read_bytes()
+        previous=(inputs/"product-inputs-replayed.log").read_bytes()
+        assert 0<len(current)<=512*1024 and current==previous, "frozen product input mismatch"
+        if replay_inputs is not None:
+            paths={line.partition(b"\t")[2] for line in current.splitlines()}
+            required={b"android/root-app",b"crates",b"r0",b"Cargo.toml",b"Cargo.lock",
+                      b"tools/m0_android_root_native_build.sh",b"tools/m0_plan029_linux_dual_native_build.sh"}
+            assert required<=paths, "incomplete trusted replay product input set"
     result={}
     for label,base,files in (
         ("android",android,("wbd-v4-client","libwbd_engine.so")),

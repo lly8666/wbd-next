@@ -80,7 +80,8 @@ def build_traffic_apk(tmp,package=TRAFFIC_PKG):
     man.write_text(manifest)
     classes.mkdir()
     dex.mkdir()
-    run("javac","--release","8","-cp",android,"-d",classes,HERE/"m0_android_root_traffic.java")
+    run("javac","--release","8","-cp",android,"-d",classes,
+        HERE/"m0_android_root_traffic.java",HERE/"m0_android_root_dns_audit.java")
     run(bt/"d8","--min-api","26","--lib",android,"--output",dex,*classes.rglob("*.class"))
     z,aligned,signed=(tmp/n for n in ("raw.apk","aligned.apk","root-traffic.apk"))
     run(bt/"aapt2","link","-I",android,"--manifest",man,"-o",z)
@@ -273,7 +274,8 @@ def stop_counts(text):
 
 
 def qualified_service(out,linux,android_client,android_library,dev,profile,net,route_case=None,bootstrap=None,
-                      *,outer_mtu=None,connected_dns=None,managed_dns=None):
+                      *,outer_mtu=None,connected_dns=None,managed_dns=None,fixed_profile=None):
+    assert fixed_profile is None or (profile=="normal-fixed4" and fixed_profile in (1,6) and outer_mtu is not None)
     def phase(name):
         if managed_dns or profile in ("normal-fixed4","normal-auto4"):
             (out/"h3045-native-phase.txt").write_text(name,encoding="ascii")
@@ -289,8 +291,9 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net,r
             fec="fixed1"
             flags=["--mode",mode,"--game-fec",fec]
         elif mode=="fec-fixed":
-            fec="fixed1"
-            flags=["--mode",mode,"--fec-profile","1"]
+            strength=str(fixed_profile or 1)
+            fec="fixed"+strength
+            flags=["--mode",mode,"--fec-profile",strength]
         if connected_dns is None and managed_dns is None:
             flags += ["--outer-mtu",str(outer_mtu)]
         # The follow-up case intentionally exercises the Android CLI 1350
@@ -513,13 +516,13 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net,r
                                         "profile":int(cm[4]),"pending":cm[5]=="true"},
                              "linux":{"mode":sm[1],"requested":int(sm[3]),"applied":int(sm[4]),"profile":int(sm[2]),
                                       "pending":sm[3]!=sm[4]}}
-                want="fixed" if fec=="fixed1" else "auto"
+                want="fixed" if fec.startswith("fixed") else "auto"
                 assert cm[1]==sm[1]==want
                 for state in fec_receipt.values():
                     assert 0<=state["applied"]<=state["requested"] and state["requested"]>0
                     assert state["pending"]==(state["applied"]!=state["requested"])
                     if want=="fixed":
-                        assert state["profile"]==1 and state["applied"]>0 and not state["pending"]
+                        assert state["profile"]==int(fec[-1]) and state["applied"]>0 and not state["pending"]
                 rx=re.search(r"V4_PUBLIC_FEC2_RX_PROOF role=client source_seen=(\d+) source_accepted=(\d+) parity_seen=(\d+) parity_accepted=(\d+) systematic_candidate=(\d+) recovered_candidate=(\d+) systematic_tun=(\d+) recovered_tun=(\d+) tun_failed=0",cls)
                 assert rx and 0<int(rx[2])<=int(rx[1]) and 0<int(rx[4])<=int(rx[3])
                 fec_receipt["android_rx"]={"source_accepted":int(rx[2]),"parity_accepted":int(rx[4]),

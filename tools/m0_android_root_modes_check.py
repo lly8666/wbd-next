@@ -70,8 +70,11 @@ def check_exchange(exchange, lease, phase):
             "udp_bytes_each": peer["udp_bytes_each"], "matching_sha256": True, "tcp_eof": True}
 
 
-def check_mode(item, profile, witness):
+def check_mode(item, profile, witness, *, fixed_profile=None):
     mode, fec, lanes = PROFILES[profile]
+    if fixed_profile is not None:
+        check(profile=="normal-fixed4" and fixed_profile in (1,6), "FIXED_PROFILE_UNVERIFIED")
+        fec=f"fixed{fixed_profile}"
     check((item["profile"], item["family"], item["mode"], item["configured_fec"], item["lanes"]) ==
           (profile, 4, mode, fec, lanes), "MODE_MISMATCH")
     check(item["carriers"]["android"] == "raw" and
@@ -96,7 +99,7 @@ def check_mode(item, profile, witness):
                 counts[side]={k:value[k] for k in ("source_offered","parity_copied","recovered_candidate")}
             witness["native_fec"]=counts
     elif fec != "off":
-        target = "fixed" if fec == "fixed1" else "auto"
+        target = "fixed" if fec.startswith("fixed") else "auto"
         for side in ("android","linux"):
             state = item["observed_fec"][side]
             check(state["mode"] == target and 0 <= state["profile"] <= 6 and
@@ -104,7 +107,8 @@ def check_mode(item, profile, witness):
                   state["pending"] is (state["requested"] != state["applied"]),
                   "NORMAL_FEC_UNVERIFIED")
             if target == "fixed":
-                check(state["profile"] == 1 and state["applied"] > 0 and not state["pending"], "FIXED_PROFILE_UNVERIFIED")
+                check(state["profile"] == int(fec[-1]) and state["applied"] > 0 and not state["pending"],
+                      "FIXED_PROFILE_UNVERIFIED")
         witness["native_fec"]={side:{k:item["observed_fec"][side][k]
                                   for k in ("profile","requested","applied","pending")} for side in ("android","linux")}
         rx=item["observed_fec"]["android_rx"]
