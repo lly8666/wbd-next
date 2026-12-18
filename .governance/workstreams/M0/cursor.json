@@ -8,15 +8,15 @@
   "checkpoint_sha": "98d218939b8551631504777bf8966bc7ad86d361",
   "progress": "partial",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "Full Windows native IPv6 mode verification and paired overhead benchmark",
+  "current_task": "Windows IPv6 capture seven-mode and focused matched performance complete",
   "why_now": "Android leaked application IPv6 before connected-only policy; Windows needs equivalent compliant route capture.",
   "done_when": "Windows/WSL native original IPv6 literal and AAAA bootstrap/outer traffic, before/during/after IPv6 app and IPv4 regression/Stop on exact SOURCE.",
-  "next_action": "Reuse frozen H3071 artifacts for full mode matrix and focused same-runner CPU/throughput/latency comparison.",
-  "unverified": true,
+  "next_action": "No further tuning justified by scoped results. Real hardware, idle and line-rate not verified.",
+  "unverified": false,
   "last_tested_source": "98d218939b8551631504777bf8966bc7ad86d361",
   "evidence_refs": [
     "docs/evidence/M0/H3072-WINDOWS-IPV6-SEVEN-MODE-RESULT.json",
-    "docs/evidence/M0/H3071-WINDOWS-IPV6-CAPTURE-RESULT.json"
+    "docs/evidence/M0/H3072-WINDOWS-IPV6-MATCHED-PERFORMANCE.json"
   ],
   "context_refs": [
     "docs/devlog/M0/H3072-WINDOWS-IPV6-MODE-MATRIX-PERFORMANCE.md",
@@ -26,8 +26,6 @@
     "docs/devlog/M0/H3068-WINDOWS-DEFAULT-FEC-ADAPTIVE-BROWSER.md",
     "docs/devlog/M0/H3067-WINDOWS-LOCAL-SYN-MSS-ALIGNMENT.md"
   ],
-  "open_requests": [
-    "docs/devlog/M0/H3072-WINDOWS-IPV6-MODE-MATRIX-PERFORMANCE.md"
-  ],
-  "partial_summary": "H3072 Windows/WSL exact outer IPv6 all seven passed with before/during/after ordinary IPv6 TCP+UDP and owned Stop; focused matched performance still pending."
+  "open_requests": [],
+  "partial_summary": "H3072 actual full seven IPv6 modes pass. Four matched-overhead jobs finish; two clean equal and one GE20 equal volume, GE20 AB unequal. No stable material throughput or UDP P99 regression; no zero CPU cost promise."
 }
