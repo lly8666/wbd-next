@@ -466,7 +466,7 @@ def main():
     pins.add_argument("--replay-inputs",type=Path,help="twin verified git ls-tree snapshots for the exact expected native source")
     p.add_argument("--expected-source",help="full exact native product SHA if also pinned by the caller")
     p.add_argument("--policy",choices=("tunnel","physical","cn","system"),default="tunnel")
-    p.add_argument("--profile",required=True,action="append",choices=("normal4","normal-fixed4","normal-auto4"))
+    p.add_argument("--profile",required=True,action="append",choices=("normal4","normal-fixed4","normal-auto4","normal6-default"))
     p.add_argument("--fixed-profile",type=int,choices=(1,6),default=6)
     p.add_argument("--android-api",type=int,choices=(35,36),default=36)
     p.add_argument("--require-same-endpoint-tcp",action="store_true")
@@ -526,7 +526,7 @@ def main():
             with witnessed_stock_root(result) as enforce:
                 check(enforce=="Enforcing")
                 stage="OWNED_WIFI_DHCP"
-                tap=witness_links({},lease_file,require_ipv6=False,medium="wifi")
+                tap=witness_links({},lease_file,require_ipv6="normal6-default" in opts.profile,medium="wifi")
                 stage="TWO_ORDINARY_UIDS_SAME_ANDROID_NETWORK"
                 with tempfile.TemporaryDirectory() as td:
                     nets=[]
@@ -549,15 +549,18 @@ def main():
                     result["trials"][profile]=arm
                     active=(arm,zone,case,profile,nets[0])
                     stage="PROTECTED_NATIVE_NUMERIC_AND_DNS_HTTP"
+                    ipv6_literal = profile=="normal6-default"
                     item=qualified_service(case,linux,android/"wbd-v4-client",android/"libwbd_engine.so",
-                        tap["guest_iface"],profile,nets[0],outer_mtu=1350,managed_dns=zone,bootstrap=zone.bootstrap,
+                        tap["guest_iface"],profile,nets[0],outer_mtu=1350,managed_dns=zone,
+                        bootstrap=None if ipv6_literal else zone.bootstrap,unpinned_ipv6_literal=ipv6_literal,
                         fixed_profile=strength)
+                    arm["actual_outer_family"]=item["family"]
                     witness=cross_progress(case,profile)
                     arm["numeric_native"]=witness
                     check_mode(item,profile,witness,fixed_profile=strength)
-                    arm["bootstrap"]=zone.bootstrap_witness(nets[0])
+                    arm["bootstrap"]={"status":"NOT_REQUESTED_IPV6_LITERAL"} if ipv6_literal else zone.bootstrap_witness(nets[0])
                     arm["dns"]=zone.witness
-                    check(arm["bootstrap"]["status"]=="PASS" and zone.witness["stage"]=="COMPLETE" and
+                    check((ipv6_literal or arm["bootstrap"]["status"]=="PASS") and zone.witness["stage"]=="COMPLETE" and
                           all(zone.witness["owned_stop"].values()))
                     arm["status"]="PASS"
                     authorities.close()
@@ -577,7 +580,7 @@ def main():
                 arm["numeric_native"]=cross_progress(case,profile)
             if zone.witness:
                 arm["dns"]=zone.witness
-            if "bootstrap" not in arm:
+            if "bootstrap" not in arm and profile!="normal6-default":
                 try:
                     arm["bootstrap"]=zone.bootstrap_witness(net)
                 except (AssertionError,KeyError,ValueError,OSError):

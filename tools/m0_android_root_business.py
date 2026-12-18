@@ -309,7 +309,7 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net,r
         # default (read back below) rather than setting it for the process.
         flags += ["--outer-repair","off"]
     if managed_dns is not None:
-        assert profile in ("normal4","normal-fixed4","normal-auto4") and connected_dns is None and route_case is None
+        assert profile in ("normal4","normal-fixed4","normal-auto4","normal6-default") and connected_dns is None and route_case is None
         assert net["network_transport"]=="WIFI"
     ipv6_bootstrap=bootstrap is not None and profile=="normal6-default"
     if bootstrap is not None:

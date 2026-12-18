@@ -33,7 +33,7 @@ def progress(directory, profile):
                            "NATIVE_LOG_UNAVAILABLE").decode("utf-8", errors="replace")
     except Rejected:
         raw = ""
-    mode, _, lanes = PROFILES[profile]
+    mode, _, lanes = ("normal", "off", 1) if profile=="normal6-default" else PROFILES[profile]
     ready = ("V4_ORIGINAL_GO_CLIENT_NATIVE_READY role=client Rust_owner=active real_raw_tun=1"
              if lanes == 1 else f"V4_ORIGINAL_GO_GAME_NATIVE_READY role=client lanes={lanes} original_tls=1 rust_m4=1")
     retired = sum(bool(re.fullmatch(r"(?:[0-9]{4}/[0-9]{2}/[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2} )?"
@@ -72,12 +72,12 @@ def check_exchange(exchange, lease, phase):
 
 
 def check_mode(item, profile, witness, *, fixed_profile=None):
-    mode, fec, lanes = PROFILES[profile]
+    mode, fec, lanes = ("normal", "off", 1) if profile=="normal6-default" else PROFILES[profile]
     if fixed_profile is not None:
         check(profile=="normal-fixed4" and fixed_profile in (1,6), "FIXED_PROFILE_UNVERIFIED")
         fec=f"fixed{fixed_profile}"
     check((item["profile"], item["family"], item["mode"], item["configured_fec"], item["lanes"]) ==
-          (profile, 4, mode, fec, lanes), "MODE_MISMATCH")
+          (profile, 6 if profile=="normal6-default" else 4, mode, fec, lanes), "MODE_MISMATCH")
     check(item["carriers"]["android"] == "raw" and
           item["carriers"]["linux"] == "l4" and
           item["origin_fixture_nat"] is False, "NATIVE_CARRIER_UNVERIFIED")

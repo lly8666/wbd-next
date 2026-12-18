@@ -1,0 +1,134 @@
+name: M0 H3073 same-Wi-Fi IPv4 and IPv6 application isolation
+on:
+  push:
+    branches: [experiment/m0-android-root-port]
+    paths:
+      - '.github/workflows/m0-android-root-h3073-application-family-ab.yml'
+      - 'tools/m0_android_root_*'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+env:
+  WBD_ANDROID_ARTIFACT_SOURCE: 'c1afe13ccd00db8f6c41ab818d98a854dad81686'
+  # Replay the sealed H3053 candidate against private application endpoints.
+  H3073_BUILD_RUN: '50223692350'
+  WBD_ANDROID_FIXTURE_FOREGROUND: '1'
+jobs:
+  privacy:
+    if: >-
+      github.ref == 'refs/heads/experiment/m0-android-root-port' &&
+      (github.event_name == 'workflow_dispatch' ||
+      contains(github.event.head_commit.message, '[h3073-app-family-ab]'))
+    name: Android API36 ${{ matrix.case }}
+    strategy:
+      fail-fast: false
+      matrix:
+        case: [same-wifi-ip4-ip6]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ env.WBD_ANDROID_ARTIFACT_SOURCE }}
+          path: h3073-frozen-input
+          persist-credentials: false
+      - name: Verify original Android and Linux product source and exact artifacts
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_SHA" = "$(git rev-parse HEAD)"
+          test "$WBD_ANDROID_ARTIFACT_SOURCE" = "$(git -C h3073-frozen-input rev-parse HEAD)"
+          p="$RUNNER_TEMP/h3073-provenance"
+          mkdir -p "$p"
+          paths=(android/root-app crates r0 Cargo.toml Cargo.lock rust-toolchain rust-toolchain.toml .cargo
+            tools/m0_android_root_native_build.sh tools/m0_plan029_linux_dual_native_build.sh
+            tools/m0_linux_glibc231_build.sh tools/m0_install_public_faketcp.py
+            tools/m0_install_public_realityfront_tests.py)
+          # Compare archived product bytes across the two runs. Current
+          # branch code is not built and is not used for this application A/B.
+          git -C h3073-frozen-input ls-tree "$WBD_ANDROID_ARTIFACT_SOURCE" -- "${paths[@]}" > "$p/product-inputs-replayed.log"
+          cp "$p/product-inputs-replayed.log" "$p/product-inputs-current.log"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$H3073_BUILD_RUN" |
+            jq -e --arg s "$WBD_ANDROID_ARTIFACT_SOURCE" '
+              .head_sha==$s and .head_branch=="experiment/m0-android-root-port" and
+              .path==".github/workflows/m0-android-root-business.yml" and .conclusion=="success"'
+          for name in m0-android-root-native-amd64 m0-android-root-linux-peer; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$H3073_BUILD_RUN/artifacts?name=$name" |
+              jq -e --arg n "$name" --arg r "$H3073_BUILD_RUN" --arg s "$WBD_ANDROID_ARTIFACT_SOURCE" '
+                [.artifacts[]|select(.name==$n and .expired==false and
+                (.digest|test("^sha256:[a-f0-9]{64}$")) and (.workflow_run.id|tostring)==$r
+                and .workflow_run.head_sha==$s)] | if length==1 then .[0] |
+                {id,name,digest,head_sha:.workflow_run.head_sha} else error("artifact identity is not unique") end'
+          done
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: m0-android-root-native-amd64
+          path: android-root-native
+          run-id: ${{ env.H3073_BUILD_RUN }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: m0-android-root-linux-peer
+          path: android-root-peer
+          run-id: ${{ env.H3073_BUILD_RUN }}
+          github-token: ${{ github.token }}
+      - name: Exercise scoped application IPv6 and protected IPv4 on stock Wi-Fi
+        shell: bash
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+          H3073_CASE: ${{ matrix.case }}
+        run: |
+          set -euo pipefail
+          mkdir -p linux-peer h3073-evidence
+          tar -xf android-root-peer/linux-bundle.tar -C linux-peer
+          (cd linux-peer && sha256sum -c SHA256SUMS)
+          (cd android-root-native && sha256sum -c SHA256SUMS && sha256sum -c APK_SHA256)
+          sdk="${ANDROID_HOME:?official SDK needed}"
+          "$sdk/cmdline-tools/latest/bin/sdkmanager" --install 'platforms;android-35' 'build-tools;35.0.0' \
+            'platform-tools' 'emulator' 'system-images;android-36;default;x86_64'
+          "$sdk/build-tools/35.0.0/apksigner" verify android-root-native/wbd-root-debug.apk
+          export PATH="$sdk/platform-tools:$PATH"
+          test -c /dev/kvm
+          if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then
+            if command -v setfacl >/dev/null; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+            else sudo chown "$(id -u):$(id -g)" /dev/kvm; fi
+          fi
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq iproute2 iptables iputils-ping openssl libpulse0 dnsmasq-base nftables tcpdump
+          common=(--android-native android-root-native --linux-native linux-peer
+            --owner-apk android-root-native/wbd-root-debug.apk --expected-source "$WBD_ANDROID_ARTIFACT_SOURCE"
+            --replay-inputs "$RUNNER_TEMP/h3073-provenance" --out "$RUNNER_TEMP/h3073-private"
+            --receipt h3073-evidence/qualification.json)
+          code=0
+          case "$H3073_CASE" in
+            same-wifi-ip4-ip6)
+              python3 -u tools/m0_android_root_dns_policy_check.py "${common[@]}" --android-api 36 \
+                --expected-owner-package org.wbdnext.rootclient.h3053 --policy tunnel --profile normal4 --profile normal6-default \
+                --expect-empty-aaaa --owned-https --require-same-endpoint-tcp \
+                > "$RUNNER_TEMP/h3073-runner-only.log" 2>&1 || code=$?
+              ;;
+            *) exit 2 ;;
+          esac
+          if [[ -s h3073-evidence/qualification.json ]]; then
+            jq '{status,stage,outer_requested,policy}' h3073-evidence/qualification.json
+          fi
+          exit "$code"
+      - name: Publish fixed typed counters only
+        if: "!cancelled()"
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: m0-h3073-api36-${{ matrix.case }}-${{ github.sha }}
+          path: h3073-evidence/qualification.json
+          if-no-files-found: warn
+          retention-days: 14
