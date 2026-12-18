@@ -323,6 +323,7 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net,r
     managed=None
     foreground=os.environ.get("WBD_ANDROID_FIXTURE_FOREGROUND")=="1"
     if diagnose:
+        phase("BEFORE_PHYSICAL_WIFI_CONTROL")
         route_snapshot(out,"before",net["uid"])
         if foreground:
             # Same AVD/UID/origin; foreground is the only fixture difference.
@@ -337,6 +338,7 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net,r
             dns_rules["before"]=connected_dns.rule_snapshot(out,"before")
             connected["before"]=connected_dns.exchange(out,profile,"before",net["uid"])
     if managed_dns:
+        phase("BEFORE_MANAGED_DNS_SCOPE")
         managed_dns.before(out,net)
     phase("PREPARE_PRIVATE_SESSION")
     with tempfile.TemporaryDirectory() as td, ExitStack() as owners:

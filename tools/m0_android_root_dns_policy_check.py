@@ -18,7 +18,7 @@ from m0_android_root_dns_policy_fixture import (
 )
 from m0_android_root_fixture import (
     CLIENT4, ORIGIN, SERVER4, adb, build_identity, emulator, guest, hosted,
-    native_products, owned_dhcp, root_guest, wait_for, witness_links,
+    native_products, owned_dhcp, wait_for, wait_for_owned_adbd, witness_links,
 )
 from m0_android_root_managed_dns_check import (
     EXCLUDED_PACKAGE, PHYSICAL_NS, TUNNEL_SERVER_LINK, ManagedZone, check,
@@ -29,6 +29,50 @@ from m0_android_root_route_qualification import capture_state, owned_ranges
 
 ROOT=Path(__file__).resolve().parent
 
+
+# Use only the stock AOSP test guest already matched by this private fixture.
+@contextmanager
+def witnessed_stock_root(receipt):
+    before=guest("getenforce")
+    check(before=="Enforcing")
+    check(guest("id","-u")=="2000")
+    state=receipt.setdefault("stock_adb",{})
+
+    def issue(command):
+        try:
+            adb(command,timeout=25)
+        except subprocess.TimeoutExpired:
+            # ADB can disconnect after the guest accepted the requested
+            # stock adbd restart. The independently observed UID is decisive.
+            state[command+"_request"]="WAITING_AFTER_TIMEOUT"
+        except RuntimeError as exc:
+            if not re.search(r"(device offline|device not found|closed|connection reset)",str(exc),re.I):
+                state[command+"_request"]="FAILED"
+                raise
+            state[command+"_request"]="WAITING_AFTER_TRANSPORT_RESTART"
+        else:
+            state[command+"_request"]="ACKNOWLEDGED"
+
+    def confirm(uid,key):
+        try:
+            wait_for_owned_adbd(uid,before)
+        except TimeoutError:
+            state[key]="TIMEOUT"
+            raise
+        except AssertionError:
+            state[key]="SELINUX_CHANGED"
+            raise
+        state[key]="PASS"
+
+    try:
+        issue("root")
+        confirm("0","uid0_and_enforcing")
+        yield before
+    finally:
+        # Re-attest the ordinary UID even when the first request was
+        # interrupted rather than assuming it had no effect.
+        issue("unroot")
+        confirm("2000","uid2000_and_enforcing")
 
 class AuditZone(ManagedZone):
     def __init__(self,out,policy,require_retry):
@@ -352,7 +396,7 @@ def main():
             owner=source_locked_owner(opts.owner_apk.resolve(strict=True),source,hashes,opts.expected_owner_package)
             result["signed_exact_owner_appid"]=True
             stage="STOCK_ADB_ROOT"
-            with root_guest() as enforce:
+            with witnessed_stock_root(result) as enforce:
                 check(enforce=="Enforcing")
                 stage="OWNED_WIFI_DHCP"
                 tap=witness_links({},lease_file,require_ipv6=False,medium="wifi")
