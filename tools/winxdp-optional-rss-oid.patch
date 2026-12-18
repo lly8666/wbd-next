@@ -1,0 +1,51 @@
+diff --git a/src/xdplwf/rss.c b/src/xdplwf/rss.c
+--- a/src/xdplwf/rss.c
++++ b/src/xdplwf/rss.c
+@@ -353,6 +353,18 @@ Exit:
+     return XdpConvertNtStatusToNdisStatus(Status);
+ }
+ 
++// Some miniports report INVALID_OID instead of NOT_SUPPORTED for
++// optional RSS queries. This is only for these RSS initialization queries.
++static BOOLEAN
++XdpGenericRssQueryUnsupported(
++    _In_ NTSTATUS Status
++    )
++{
++    return Status == STATUS_NOT_SUPPORTED ||
++        Status == (NTSTATUS)NDIS_STATUS_INVALID_OID ||
++        Status == STATUS_NDIS_INVALID_OID;
++}
++
+ NTSTATUS
+ XdpGenericRssInitialize(
+     _In_ XDP_LWF_GENERIC *Generic
+@@ -374,7 +386,7 @@ XdpGenericRssInitialize(
+             Generic->NdisFilterHandle, XDP_OID_REQUEST_INTERFACE_REGULAR,
+             NdisRequestQueryInformation, OID_GEN_RECEIVE_SCALE_CAPABILITIES, &RssCaps,
+             sizeof(RssCaps), 0, 0, &BytesReturned);
+-    if (!NT_SUCCESS(Status) && Status != STATUS_NOT_SUPPORTED) {
++    if (!NT_SUCCESS(Status) && !XdpGenericRssQueryUnsupported(Status)) {
+         goto Exit;
+     }
+ 
+@@ -459,7 +471,7 @@ XdpGenericRssInitialize(
+             NdisRequestQueryInformation, OID_GEN_RECEIVE_SCALE_PARAMETERS, RssParams, 0, 0, 0,
+             &BytesReturned);
+     if (Status != STATUS_BUFFER_TOO_SMALL || BytesReturned == 0) {
+-        if (Status == STATUS_NOT_SUPPORTED) {
++        if (XdpGenericRssQueryUnsupported(Status)) {
+             // Fall back to the implicit single RSS queue.
+             Status = STATUS_SUCCESS;
+         }
+@@ -479,6 +491,10 @@ XdpGenericRssInitialize(
+             NdisRequestQueryInformation, OID_GEN_RECEIVE_SCALE_PARAMETERS, RssParams, BytesReturned,
+             0, 0, &BytesReturned);
+     if (!NT_SUCCESS(Status)) {
++        if (XdpGenericRssQueryUnsupported(Status)) {
++            // Keep the already initialized default queue and indirection.
++            Status = STATUS_SUCCESS;
++        }
+         goto Exit;
+     }
+ 

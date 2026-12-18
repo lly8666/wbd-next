@@ -1,0 +1,45 @@
+name: WinXDP optional RSS OID compatibility
+on:
+  push:
+    branches: [experiment/winxdp-optional-rss-oid]
+permissions:
+  contents: read
+jobs:
+  windows-build:
+    runs-on: windows-2022
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: microsoft/xdp-for-windows
+          ref: d372b52577a724e04fa4c06acb90bbfa4719fc25
+          submodules: recursive
+          path: upstream
+          persist-credentials: false
+      - name: Apply exact source patch
+        shell: pwsh
+        run: |
+          git -C upstream apply --check ../tools/winxdp-optional-rss-oid.patch
+          if ($LASTEXITCODE) { throw 'patch preflight' }
+          git -C upstream apply ../tools/winxdp-optional-rss-oid.patch
+          if ($LASTEXITCODE) { throw 'patch apply' }
+          if ((git -C upstream diff --name-only) -ne 'src/xdplwf/rss.c') { throw 'unexpected changed path' }
+          python tools/test-winxdp-rss-oid.py upstream/src/xdplwf/rss.c
+          if ($LASTEXITCODE) { throw 'RSS compatibility cases' }
+      - uses: microsoft/setup-msbuild@30375c66a4eea26614e0d39710365f22f8b0af57
+        with:
+          msbuild-architecture: x64
+      - name: Compile upstream x64 Release with the candidate patch
+        working-directory: upstream
+        shell: powershell
+        run: |
+          tools/prepare-machine.ps1 -ForBuild -Platform x64
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          msbuild.exe xdp.sln /t:restore /p:RestoreConfigFile=tools/nuget.config /p:Configuration=Release /p:Platform=x64
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          tools/prepare-machine.ps1 -ForEbpfBuild -Platform x64
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          msbuild.exe xdp.sln /m /p:Configuration=Release /p:Platform=x64 /p:SignMode=TestSign /p:IsAdmin=true /nodeReuse:false
+          exit $LASTEXITCODE
+
