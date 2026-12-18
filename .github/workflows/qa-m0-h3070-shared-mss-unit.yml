@@ -1,0 +1,23 @@
+name: M0 H3070 exact shared MSS unit
+on:
+  push:
+    branches: [experiment/m0-browser-upload-h3058]
+    paths: [.github/workflows/qa-m0-h3070-shared-mss-unit.yml]
+permissions: {contents: read}
+jobs:
+  linux-shared-mss:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      FROZEN_SOURCE: ea3ec716a3e4d1fa88220af363a9ae5468a71359
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false, ref: ea3ec716a3e4d1fa88220af363a9ae5468a71359}
+      - name: Require actual shared-stack MSS unit execution
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$FROZEN_SOURCE"
+          rustup toolchain install 1.85.1 --profile minimal
+          cargo +1.85.1 test --locked -p wbd-engine --features m0_v4_embedded_go,fec2_product_record h3067_plain_local_syn_is_aligned_without_changing_middle_or_timestamp_peers -- --nocapture | tee mss-unit.log
+          grep -F 'test v4_rust_tcp::flow::tests::h3067_plain_local_syn_is_aligned_without_changing_middle_or_timestamp_peers ... ok' mss-unit.log
