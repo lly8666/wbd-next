@@ -23,6 +23,10 @@ from m0_android_root_fixture import (
     ORIGIN, adb, build_identity, emulator, guest, hosted, native_products, ns, owned_dhcp, wait_for, wire, witness_links,
 )
 from m0_android_root_ipv6_privacy_origin import ORIGIN6, PORT
+from m0_android_root_ipv6_routed_fixture import (
+    LAN_LL, ROUTED_PEER, capture_path, echo_control, mark_command, matches, ndp_witness,
+    phase_witness, route_output, routed_wire, selected_routed_prefix,
+)
 from m0_android_root_managed_dns_check import (
     EXCLUDED_PACKAGE, business_summary, cross_progress, finish, source_locked_owner, traffic_class,
 )
@@ -115,8 +119,9 @@ def exact_guard_ranges(all_rules,owned):
 
 
 class PrivacyCase:
-    def __init__(self,nets,owner,path,receipt):
+    def __init__(self,nets,owner,path,receipt,live_route=None):
         self.a,self.b=nets
+        self.live_route=live_route
         a,b=int(self.a["uid"]),int(self.b["uid"])
         assert 10000<=a<20000 and 10000<=b<20000 and len({a,b,owner})==3
         assert self.a["network_handle"]==self.b["network_handle"]
@@ -167,6 +172,8 @@ class PrivacyCase:
         self.probe(out,"selected_before",self.a)
 
     def exchange(self,out,lease,mtu):
+        if self.live_route:
+            self.live_route("ACTIVE")
         live=capture_state(out,"ipv6-privacy-active")
         assert live["journal"]=="present" and owned_ranges("\n".join(live["rules"]))==self.ranges
         all_rules,owned=guard_rows()
@@ -220,6 +227,8 @@ def execute(opts):
         hashes=native_products(android,linux,source,replay_inputs=opts.replay_inputs)
         with wire("wifi"),ExitStack() as hold:
             stage="OWNED_WIRE_BOOTSTRAP_DHCP"
+            if opts.routed_ipv6_probe:
+                hold.enter_context(routed_wire())
             # Enter the existing AAAA fixture before the Linux native runtime
             # attaches its TUN; the fixture refuses any external routes.
             boot=hold.enter_context(scoped_bootstrap_dns(opts.out,family=6) if opts.outer==6 and not opts.ipv6_literal else nullcontext())
@@ -233,7 +242,7 @@ def execute(opts):
             owner=source_locked_owner(opts.owner_apk.resolve(strict=True),source,hashes,opts.expected_owner_package)
             report["signed_source_locked_owner"]=True
             stage="OFFICIAL_STOCK_USERDEBUG_TRANSITION"
-            with witnessed_stock_root(report):
+            with witnessed_stock_root(report),ExitStack() as guest_owned:
                 stage="OWNED_IPV6_DAD_AND_NDP"
                 tap=witness_links({},leases,require_ipv6=True,medium="wifi")
                 assert tap["ipv6_ndp"]
@@ -248,13 +257,43 @@ def execute(opts):
                         nets.append(android_network(p,temp,tap["guest_iface"],"wifi",pkg))
                 case=opts.out/profile
                 case.mkdir()
-                privacy=PrivacyCase(nets,owner,endpoint,report)
+                path=None
+                read_route=None
+                if opts.routed_ipv6_probe:
+                    stage="OWNED_ROUTER_ACTUAL_NETWORK_MARK_AND_NDP"
+                    path=report.setdefault("routed_ipv6",{"readbacks":{},"outer_headers":{},"product_exit":{}})
+                    device=tap["guest_iface"]
+                    helper="/data/local/tmp/m0-h3052-owned-route-"+secrets.token_hex(5)
+                    guest_owned.callback(guest,"rm","-f",helper)
+                    adb("push",opts.routed_ipv6_probe.resolve(strict=True),helper,timeout=20)
+                    guest("chmod","700",helper)
+                    handle=nets[0]["network_handle"]
+                    mark=mark_command(helper,handle)
+                    path["official_bionic_socket_mark_nonzero"]=True
+                    unmarked=route_output(ROUTED_PEER)
+                    path["unmarked_precondition"]=unmarked["kind"]
+                    guest_owned.enter_context(selected_routed_prefix(device,mark,path))
+                    def read_route(moment):
+                        actual=route_output(ROUTED_PEER,mark)
+                        selected=matches(actual,device,LAN_LL)
+                        path["readbacks"][moment]={"actual_wlan_source_and_gateway":selected,
+                                                  "link_local_next_hop":selected}
+                        assert selected,"actual selected Bionic mark no longer used the owned IPv6 next hop"
+                    read_route("BEFORE")
+                    path["actual_bidirectional_udp_over_gateway"]=echo_control(helper,handle,ROUTED_PEER,mark,case)
+                    path["ndp"]=ndp_witness(device,tap["guest_mac"],True)
+                    assert all(path["ndp"].values()),"routed fixture is not proved on both NDP sides"
+                privacy=PrivacyCase(nets,owner,endpoint,report,live_route=read_route)
                 stage="SELECTED_PRECONNECT_IPV6_TCP_AND_UDP"
                 privacy.before(case)
                 stage="NATIVE_PROTECTED_IPV4_AND_SCOPED_IPV6_PRIVACY"
                 try:
-                    item=qualified_service(case,linux,android/"wbd-v4-client",android/"libwbd_engine.so",
-                        tap["guest_iface"],profile,nets[0],route_case=privacy,bootstrap=boot,unpinned_ipv6_literal=opts.ipv6_literal)
+                    observe=capture_path(case,ROUTED_PEER,True,path["outer_headers"]) if path is not None else nullcontext()
+                    with observe:
+                        item=qualified_service(case,linux,android/"wbd-v4-client",android/"libwbd_engine.so",
+                            tap["guest_iface"],profile,nets[0],route_case=privacy,bootstrap=boot,
+                            unpinned_ipv6_literal=opts.ipv6_literal,fixture_routed_ipv6=path is not None,
+                            fixture_exit=path["product_exit"] if path is not None else None)
                     assert item["family"]==opts.outer
                     report["protected_ipv4_business"]=business_summary(item)
                     report["native_outer_family"]=item["family"]
@@ -268,7 +307,18 @@ def execute(opts):
                         assert item["bootstrap_dns"] is None
                         report["outer_ipv6_literal"]=True
                 finally:
+                    if path is not None:
+                        path["native_phase"]=phase_witness(case)
                     privacy.after(case)
+                if path is not None:
+                    stage="ROUTED_PROTECTED_TRANSPORT_AND_STOP"
+                    read_route("AFTER_STOP")
+                    marks=path["native_phase"]["markers"]
+                    assert marks["android_marked_route_verified"] and marks["raw_ready"] and marks["tls_verified"]
+                    assert path["product_exit"]["client_exit_code"]==path["product_exit"]["server_exit_code"]==0
+                    assert set(path["outer_headers"])=={"router_lan","router_wan"} and all(
+                        head["syn"]>0 and head["syn_ack"]>0 and head["kernel_drops"]==0
+                        for head in path["outer_headers"].values()),"outer TCP did not have independent routed header evidence"
                 stage="PRODUCT_GUARD_LIFECYCLE"
                 log=(case/"android-root-client.log").read_text(encoding="utf-8")
                 ready=bool(re.search(r"(?m)^.*V4_PUBLIC_ANDROID_IPV6_EGRESS_GUARD_READY scope=all_apps kernel_readback=1(?:\s|$)",log))
@@ -312,10 +362,13 @@ if __name__=="__main__":
     p.add_argument("--outer",type=int,choices=(4,6),required=True)
     p.add_argument("--ipv6-literal",action="store_true")
     p.add_argument("--require-native-startup-stages",action="store_true")
+    p.add_argument("--routed-ipv6-probe",type=Path,help="official NDK-built fixture mark and owned UDP control")
     p.add_argument("--expected-owner-package",choices=(PACKAGE,"org.wbdnext.rootclient.h3050","org.wbdnext.rootclient.h3051","org.wbdnext.rootclient.h3052"),default=PACKAGE)
     p.add_argument("--out",type=Path,required=True)
     p.add_argument("--receipt",type=Path,required=True)
     opts=p.parse_args()
     if opts.ipv6_literal and opts.outer!=6:
         p.error("--ipv6-literal requires --outer=6")
+    if opts.routed_ipv6_probe and not opts.ipv6_literal:
+        p.error("--routed-ipv6-probe requires --outer=6 --ipv6-literal")
     raise SystemExit(execute(opts))

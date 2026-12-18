@@ -236,13 +236,16 @@ def wifi_control(out,phase,net,*,foreground=False):
 
 
 @contextmanager
-def rst(family):
+def rst(family,*,server_address=None,server_interface="wan0"):
     # Exact fixture-owned collision guard for the two controlled TCP endpoints.
     tool="iptables" if family==4 else "ip6tables"
     server,client=(SERVER4,CLIENT4) if family==4 else (SERVER6,CLIENT6)
+    if server_address is not None:
+        assert family==6 and server_address=="fd42:b0d:80::2" and server_interface=="r6wan"
+        server=server_address
     # Explicit host-only listener uses the fixture's scoped rule; the
     # Android product owns its own exact tuple. No competing guest mutation.
-    cfg=["OUTPUT","-o","wan0","-s",server,"-d",client,"-p","tcp","--sport",str(PORT),
+    cfg=["OUTPUT","-o",server_interface,"-s",server,"-d",client,"-p","tcp","--sport",str(PORT),
          "--tcp-flags","RST","RST","-j","DROP"]
     ns(SERVER,tool,"-I",*cfg)
     try:
@@ -276,8 +279,10 @@ def stop_counts(text):
 
 
 def qualified_service(out,linux,android_client,android_library,dev,profile,net,route_case=None,bootstrap=None,
-                      *,outer_mtu=None,connected_dns=None,managed_dns=None,fixed_profile=None,unpinned_ipv6_literal=False):
+                      *,outer_mtu=None,connected_dns=None,managed_dns=None,fixed_profile=None,
+                      unpinned_ipv6_literal=False,fixture_routed_ipv6=False,fixture_exit=None):
     assert not unpinned_ipv6_literal or (profile=="normal6-default" and bootstrap is None)
+    assert not fixture_routed_ipv6 or unpinned_ipv6_literal
     assert fixed_profile is None or (profile=="normal-fixed4" and fixed_profile in (1,6) and outer_mtu is not None)
     def phase(name):
         if route_case or managed_dns or profile in ("normal-fixed4","normal-auto4"):
@@ -319,6 +324,9 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net,r
     lanes=int(mode.removeprefix("game")) if game else 1
     qos=["--client-priority","high","--packet-scheduler","small-strict"] if profile=="normal6" else []
     src,dst=(CLIENT4,SERVER4) if family==4 else (CLIENT6,SERVER6)
+    server_dev="r6wan" if fixture_routed_ipv6 else "wan0"
+    if fixture_routed_ipv6:
+        dst="fd42:b0d:80::2"
     # Both controlled DNS arms need genuinely fresh pre/post controls.
     diagnose=(route_case is None and net["network_transport"]=="WIFI" and
               (profile=="normal4" or connected_dns is not None))
@@ -362,12 +370,13 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net,r
             flags+=managed_dns.flags(guest_dir)
         guest("chmod","700",guest_dir+"/wbd-v4-client")
         guest("chmod","600",*[guest_dir+"/"+n for n in ("route-key.hex","password","cert.pem")])
-        with rst(family), (out/"linux-server.log").open("w") as lf, (out/"android-root-client.log").open("w") as af:
+        with rst(family,server_address=dst if fixture_routed_ipv6 else None,server_interface=server_dev), \
+                (out/"linux-server.log").open("w") as lf, (out/"android-root-client.log").open("w") as af:
             common=["--server-name",TLS_NAME]
             phase("WAIT_ORIGINAL_SERVER")
             server=subprocess.Popen(["sudo","-n","ip","netns","exec",SERVER,
                 "env","LD_LIBRARY_PATH="+str(linux),str(linux/"wbd-v4-server"),
-                "--raw-interface","wan0","--local-ip",dst,"--local-port",str(PORT),
+                "--raw-interface",server_dev,"--local-ip",dst,"--local-port",str(PORT),
                 "--tun-name",SERVER_TUN,"--tun-ipv4","10.66.0.1/24","--lease-pool",LEASES,
                 "--route-key-hex-file",str(private/"route-key.hex"),"--users-file",str(private/"users.json"),
                 "--tls-cert",str(private/"cert.pem"),"--tls-key",str(private/"key.pem"),*common,*server_flags],
@@ -399,11 +408,24 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net,r
                     assert pid.isdecimal(),pid
                     guest("kill","-TERM",pid)
                     client.wait(timeout=20)
+            if fixture_exit is not None:
+                def record_exit():
+                    fixture_exit["client_exit_code"]=client.poll()
+                    terminate(server)
+                    fixture_exit["server_exit_code"]=server.poll()
+                owners.callback(record_exit)
             owners.callback(stop_client)
             ready=(f"V4_ORIGINAL_GO_GAME_NATIVE_READY role=client lanes={lanes} original_tls=1 rust_m4=1"
                    if game else "V4_ORIGINAL_GO_CLIENT_NATIVE_READY role=client Rust_owner=active real_raw_tun=1")
             phase("WAIT_ANDROID_NATIVE_READY")
-            wait_for(lambda:ready in (out/"android-root-client.log").read_text(),25,"Android protected original client not ready")
+            def ready_or_exit():
+                if fixture_exit is not None and client.poll() is not None:
+                    fixture_exit["early_client_exit"]=client.returncode
+                    raise RuntimeError("Android original client exited before native readiness")
+                return ready in (out/"android-root-client.log").read_text()
+            wait_for(ready_or_exit,25,"Android protected original client not ready")
+            if fixture_exit is not None:
+                fixture_exit["native_ready_before_stop"]=True
             phase("OWNED_ROUTE_AND_MTU")
             attach=f"peer_ip={dst} peer_port={PORT}"
             assert attach in (out/"android-root-client.log").read_text(),"real peer tuple not observed"
