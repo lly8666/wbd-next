@@ -1,0 +1,45 @@
+name: WinXDP candidate kernel trust admission
+on:
+  push:
+    branches: [experiment/winxdp-rss-kernel-admission]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  windows-kernel-admission:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: WinXDP-RSS-TEST-SIGNED-ISOLATED-DEV-ONLY-x64
+          run-id: '50247112181'
+          github-token: ${{ github.token }}
+          path: candidate
+      - shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $PSNativeCommandUseErrorActionPreference=$false
+          $officialHash='d614cbca24c58f5ffb5770050f4f7c1da1f5b58a27084d1bde4be4741bc33dad'
+          $candidateHash='abe6b2df66be0acaeb10119a3f3e00085782ca80e49a1fe15ed207cb07f053ee'
+          if((Get-FileHash 'candidate/xdp.sys').Hash -ne $candidateHash){throw 'candidate identity'}
+          if((Get-FileHash 'candidate/xdp.cat').Hash -ne '2a2ab3a3cc7a7327576b903b31a12cb03ed6a08e33d785db4573cb84d0189160'){throw 'candidate catalog identity'}
+          nuget install Microsoft.XDP-for-Windows.Runtime.x64 -Version 1.4.0 -OutputDirectory stock -NonInteractive
+          if($LASTEXITCODE){throw 'stock download'}
+          $stock=(Get-ChildItem stock -Filter xdp.sys -Recurse | Select-Object -First 1).Directory.FullName
+          if((Get-FileHash "$stock/xdp.sys").Hash -ne $officialHash){throw 'stock identity'}
+          $kits="${env:ProgramFiles(x86)}\Windows Kits\10\bin"
+          $signtool=(Get-ChildItem -LiteralPath $kits -Filter signtool.exe -Recurse | Where-Object DirectoryName -Like '*\x64' | Sort-Object FullName -Descending | Select-Object -First 1).FullName
+          if(!$signtool){throw 'missing Windows SDK SignTool'}
+          "HOST_BUILD=$((Get-CimInstance Win32_OperatingSystem).BuildNumber)"
+          foreach ($tuple in @(@('stock',$stock),@('candidate',(Resolve-Path candidate).Path))) {
+            $label=$tuple[0];$d=$tuple[1]
+            $embedded=Get-AuthenticodeSignature -LiteralPath "$d/xdp.sys"
+            & $signtool verify /kp /c "$d/xdp.cat" "$d/xdp.sys"
+            $rc=$LASTEXITCODE
+            'KERNEL_TRUST label={0} signtool_rc={1} authenticode={2} subject={3}' -f $label,$rc,$embedded.Status,$embedded.SignerCertificate.Subject
+            if($label -eq 'stock' -and $rc){throw 'Microsoft signed stock failed positive kernel-policy control'}
+            if($label -eq 'candidate' -and $rc){'CANDIDATE_LOAD_BLOCKED_BY_SIGNATURE_POLICY; NO_DRIVER_LOADED'; exit 0}
+          }
+          'CANDIDATE_ADMISSION_PASSED_STATIC_CHECK_ONLY; NO_DRIVER_LOADED; requires authorized qualified isolated fixture'
+
