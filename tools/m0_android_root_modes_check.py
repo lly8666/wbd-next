@@ -17,6 +17,7 @@ GROUPS = {
 }
 PROFILES = {
     "normal4": ("normal", "off", 1),
+    "normal6-default": ("normal", "off", 1),
     "normal-fixed4": ("fec-fixed", "fixed1", 1),
     "normal-auto4": ("fec-auto", "auto", 1),
     "game2-off4": ("game2", "off", 2),

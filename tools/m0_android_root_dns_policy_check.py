@@ -459,8 +459,8 @@ def main():
     p.add_argument("--android-native",required=True,type=Path)
     p.add_argument("--linux-native",required=True,type=Path)
     p.add_argument("--owner-apk",type=Path,required=True)
-    p.add_argument("--expected-owner-package",choices=("org.wbdnext.rootclient.h3045","org.wbdnext.rootclient.h3047","org.wbdnext.rootclient.h3048"),
-                   required=True)
+    p.add_argument("--expected-owner-package",choices=("org.wbdnext.rootclient.h3045","org.wbdnext.rootclient.h3047",
+                   "org.wbdnext.rootclient.h3048","org.wbdnext.rootclient.h3049"),required=True)
     pins=p.add_mutually_exclusive_group()
     pins.add_argument("--h3045-replay-inputs",type=Path,help="exact A1 frozen-product replay")
     pins.add_argument("--replay-inputs",type=Path,help="twin verified git ls-tree snapshots for the exact expected native source")

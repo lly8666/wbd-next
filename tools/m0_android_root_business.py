@@ -82,7 +82,8 @@ def build_traffic_apk(tmp,package=TRAFFIC_PKG):
     dex.mkdir()
     run("javac","--release","8","-cp",android,"-d",classes,
         HERE/"m0_android_root_traffic.java",HERE/"m0_android_root_dns_audit.java",
-        HERE/"m0_android_root_owned_https.java", HERE/"m0_android_root_dns_v6.java")
+        HERE/"m0_android_root_owned_https.java", HERE/"m0_android_root_dns_v6.java",
+        HERE/"m0_android_root_ipv6_privacy.java")
     run(bt/"d8","--min-api","26","--lib",android,"--output",dex,*classes.rglob("*.class"))
     z,aligned,signed=(tmp/n for n in ("raw.apk","aligned.apk","root-traffic.apk"))
     run(bt/"aapt2","link","-I",android,"--manifest",man,"-o",z)
@@ -278,7 +279,7 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net,r
                       *,outer_mtu=None,connected_dns=None,managed_dns=None,fixed_profile=None):
     assert fixed_profile is None or (profile=="normal-fixed4" and fixed_profile in (1,6) and outer_mtu is not None)
     def phase(name):
-        if managed_dns or profile in ("normal-fixed4","normal-auto4"):
+        if route_case or managed_dns or profile in ("normal-fixed4","normal-auto4"):
             (out/"h3045-native-phase.txt").write_text(name,encoding="ascii")
     phase("INPUT")
     family,mode,fec,flags=detach_flags(profile)
@@ -305,7 +306,7 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net,r
         assert net["network_transport"]=="WIFI"
     ipv6_bootstrap=bootstrap is not None and profile=="normal6-default"
     if bootstrap is not None:
-        assert route_case is None and (managed_dns is not None or profile=="normal4" or
+        assert (route_case is None or ipv6_bootstrap) and (managed_dns is not None or profile=="normal4" or
                                        (profile=="normal-fixed4" and connected_dns is not None) or ipv6_bootstrap)
         if ipv6_bootstrap:
             assert net["network_transport"]=="WIFI" and bootstrap.family==6

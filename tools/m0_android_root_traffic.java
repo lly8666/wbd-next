@@ -363,6 +363,18 @@ public final class m0_android_root_traffic extends Instrumentation {
                 finish(Activity.RESULT_OK, out);
                 return;
             }
+            if ("ipv6-privacy".equals(phase)) {
+                stage="ipv6-privacy-foreground";
+                enterForeground(out);
+                stage="ipv6-privacy-literal-io";
+                IPv6Privacy.run(args,out);
+                out.putString("app_window_focused_after",Boolean.toString(windowFocused()));
+                if (!windowFocused() || importance()!=ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND)
+                    throw new IllegalStateException("ordinary IPv6 privacy app lost focus");
+                out.putString("result","PASS");
+                finishTraffic(Activity.RESULT_OK,out);
+                return;
+            }
             if ("non-dns-tcp".equals(phase)) {
                 stage="non-dns-tcp-foreground";
                 enterForeground(out);
