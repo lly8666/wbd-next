@@ -20,6 +20,7 @@ import (
 )
 
 const androidOwnedRouteJournal = "/data/local/tmp/wbd-next-root/route-journal.json"
+const androidOwnedTetherJournal = "/data/local/tmp/wbd-next-root/tether-journal.json"
 
 func androidOwnedIP(args ...string) (string, error) {
 	if len(args) == 1 && args[0] == rootjournal.IPv6GuardList {
@@ -88,6 +89,9 @@ func androidRootRecover() error {
 	if err := rootjournal.RecoverManagedDNS(androidOwnedIP, androidOwnedDNSFirewall, androidOwnedRouteJournal); err != nil {
 		return err
 	}
+    if err := rootjournal.RecoverTether(androidOwnedIP, androidOwnedDNSFirewall, androidOwnedTetherJournal, androidOwnedIPBatch); err != nil {
+        return err
+    }
 	recovered, err := rootjournal.RecoverOwned(androidOwnedIP, androidOwnedRouteJournal, androidOwnedIPBatch)
 	if err == nil {
 		log.Printf("V4_PUBLIC_ANDROID_RESTORE_ROUTE_CLEARED role=client")
@@ -273,6 +277,17 @@ func activateAndroidRootRoute(c config, tun *ownedTun, index uint32) (retErr err
 		}
 		log.Printf("V4_PUBLIC_ANDROID_MANAGED_DNS_READY family=ipv4 mode=%s", o.managedDNS.mode)
 	}
+    if c.tetherInterface != "" {
+        owner, e := startAndroidOwnedTether(c, tun.name, actual, direct)
+        if e != nil { return errors.Join(e, stop()) }
+        stopPrevious := stop
+        stop = func() error {
+            e := owner.Stop()
+            if e != nil { return errors.Join(e, stopPrevious()) }
+            return stopPrevious()
+        }
+        log.Printf("V4_PUBLIC_ANDROID_TETHER_READY family=ipv4 kernel_readback=1")
+    }
 	route.identity, route.stop, route.hasDNS, route.hasManagedDNS, route.hasCN = identity, stop, dnsActive, o.managedDNS.active(), countryID != ""
 	if route.hasCN {
 		log.Printf("V4_PUBLIC_ANDROID_CN_IPV4_DIRECT_APPLIED family=ipv4 direct_prefixes=%d kernel_readback=1", len(direct))

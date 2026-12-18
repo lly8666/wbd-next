@@ -415,7 +415,9 @@ public final class RootClientService extends Service {
             int appDnsChoices=(physicalDNS?1:0)+(tunnelDNS?1:0)+(cnSplitDNS?1:0);
             if(appDnsChoices>1||(appDnsChoices==1&&!NativePayload.hasManagedDNS(this)))
                 throw new IllegalArgumentException("请选择当前安装包支持的一种应用 DNS 方式。");
-            if(nativeHealthSeconds!=15||appTcpDNS||systemDNS||systemDNS6||tether!=null||!ipv6Gateway.isEmpty())
+            if(tether!=null&&(!allApps||fecMode.startsWith("game")))
+                throw new IllegalArgumentException("Sharing requires Normal mode with all apps selected.");
+            if(nativeHealthSeconds!=15||appTcpDNS||systemDNS||systemDNS6||!ipv6Gateway.isEmpty())
                 throw new IllegalArgumentException("所选设置不适用于当前连接，请核对应用和网络设置。");
             if(cnIPDirect&&!NativePayload.hasPackagedCNIPv4(this))
                 throw new IllegalArgumentException("当前安装包没有中国 IPv4 地址库。");
