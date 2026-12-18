@@ -21,7 +21,7 @@
 #define V4_ORIGIN "198.19.79.2"
 #define V6_ECHO 38197
 #define V4_STREAM 38198
-#define V4_DGRAM 38199
+#define V4_DGRAM 443
 #define MAX_FRAME 2048
 
 static int fail(const char *step) {
