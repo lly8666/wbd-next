@@ -18,7 +18,8 @@ from m0_android_vpnfd_probe import PACKAGE, agree_visible_system_dialog, product
 class SystemVPNCase:
     system_vpn = True
 
-    def __init__(self, uid, network):
+    def __init__(self, uid, network, receipt):
+        self.receipt = receipt
         self.network = network
         self.session = "wbd-vpnfd-" + secrets.token_hex(12)
         self.flags = ["--dev-android-vpn-session", self.session, "--dev-android-vpn-app-uid", str(uid)]
@@ -28,12 +29,17 @@ class SystemVPNCase:
             if client.poll() is not None:
                 raise RuntimeError("root carrier exited before declaring private VPN peer ready")
             return "WBD_ANDROID_SYSTEM_VPN_PEER_READY" in (out/"android-root-client.log").read_text()
+        self.receipt["phase"]="ROOT_PEER_READY"
         wait_for(ready, 10, "root carrier did not declare private VPN peer ready")
+        self.receipt["phase"]="LAUNCH_TEST_CONSENT_ACTIVITY"
         guest("am", "start", "-n", PACKAGE+"/.VpnFdProbe",
               "--es", "session", self.session, "--ez", "business", "true")
+        self.receipt["phase"]="WAIT_SYSTEM_CONSENT_DIALOG"
         wait_for(agree_visible_system_dialog, 15, "stock user VPN consent dialog missing")
+        self.receipt["phase"]="WAIT_NATIVE_READY"
 
     def tun_name(self, _out):
+        self.receipt["phase"]="READ_BACK_OS_OWNED_TUN"
         app = guest("logcat","-d","-s","WBDVPNFD:I","*:S")
         assert all(marker in app for marker in ("CONSENT_GRANTED","OS_TUN_ESTABLISHED","ROOT_ACKED_OS_TUN"))
         interfaces = [(dev,ip) for dev,ip in re.findall(r"^[0-9]+:\s+(\S+)\s+inet\s+(\d+(?:[.]\d+){3})/32",guest("ip","-4","-o","addr","show"),re.M)
@@ -42,11 +48,33 @@ class SystemVPNCase:
         return interfaces[0][0]
 
     def exchange(self, out, lease, mtu):
+        self.receipt["phase"]="ORDINARY_TCP_UDP"
         return app_exchange(out, lease, mtu, self.network, foreground=True)
 
     def stop(self):
         guest("am","force-stop",PACKAGE)
 
+
+
+def product_status(text):
+    known = (
+        ("the selected Android network", "UNDERLAY"),
+        ("cold receive done", "RECEIVE"),
+        ("unexpected system TUN sender", "APP_UID"),
+        ("invalid authenticated system VPN lease", "LEASE"),
+        ("system VPN TUN address differs", "SYSTEM_TUN_ADDRESS"),
+        ("system VPN TUN MTU differs", "SYSTEM_TUN_MTU"),
+        ("system TUN handoff requires", "SYSTEM_TUN_FD"),
+        ("i/o timeout", "TIMEOUT"),
+        ("connection reset by peer", "PEER_HANGUP"),
+        ("permission denied", "PERMISSION_DENIED"),
+        ("invalid argument", "INVALID_ARGUMENT"),
+    )
+    for line in reversed(text.splitlines()):
+        for phrase,label in known:
+            if phrase.lower() in line.lower():
+                return label
+    return "UNCLASSIFIED"
 
 def main():
     hosted()
@@ -69,14 +97,24 @@ def main():
                     temp /= "traffic"
                     temp.mkdir()
                     network=android_network(output,temp,link["guest_iface"],"wifi")
-                    net=SystemVPNCase(uid,network)
+                    net=SystemVPNCase(uid,network,result)
                     result["stage"]="AUTHENTICATED_VPN_AND_ORDINARY_TCP_UDP"
                     out=output/"normal-vpn"
                     out.mkdir()
                     exits={}
-                    business=qualified_service(out,linux,android/"wbd-v4-client",android/"libwbd_engine.so",
-                                               link["guest_iface"],"normal4",network,
-                                               route_case=net,outer_mtu=1350,fixture_exit=exits)
+                    try:
+                        business=qualified_service(out,linux,android/"wbd-v4-client",android/"libwbd_engine.so",
+                                                   link["guest_iface"],"normal4",network,
+                                                   route_case=net,outer_mtu=1350,fixture_exit=exits)
+                    finally:
+                        result["root_process"]=exits
+                        app=guest("logcat","-d","-s","WBDVPNFD:I","*:S")
+                        result["app_stages"]={marker: marker in app for marker in (
+                            "CONSENT_REQUESTED","CONSENT_GRANTED","OS_TUN_ESTABLISHED","ROOT_ACKED_OS_TUN","ORDINARY_ORIGINAL_CLOSED")}
+                        result["app_failure_category"]=(re.findall(r"FIXTURE_FAILED=([A-Za-z]+)",app) or ["NONE"])[0]
+                        log=(out/"android-root-client.log")
+                        text=log.read_text(errors="replace") if log.exists() else ""
+                        result["first_product_failure"] = product_status(text)
                     result["native_stop"]=business["stop"]
                     result["system_vpn_route"]=business["production_selected_app_route"]
                     result["ordinary_tcp_udp"]=business["tcp_udp"]
@@ -90,13 +128,6 @@ def main():
         log = product.read_text(errors="replace") if product.exists() else ""
         result["root_listening"] = "WBD_ANDROID_SYSTEM_VPN_PEER_READY" in log
         result["normal_native_ready"] = "V4_ORIGINAL_GO_CLIENT_NATIVE_READY" in log
-        try:
-            app=guest("logcat","-d","-s","WBDVPNFD:I","*:S")
-            result["app_stages"]={marker: marker in app for marker in (
-                "CONSENT_GRANTED","OS_TUN_ESTABLISHED","ROOT_ACKED_OS_TUN","ORDINARY_ORIGINAL_CLOSED")}
-            result["app_failure_category"]=(re.findall(r"FIXTURE_FAILED=([A-Za-z]+)",app) or ["NONE"])[0]
-        except (RuntimeError,subprocess.TimeoutExpired):
-            pass
     finally:
         Path("system-vpn-business.json").write_text(json.dumps(result,indent=2)+"\n")
     return result["status"]!="PASS"
