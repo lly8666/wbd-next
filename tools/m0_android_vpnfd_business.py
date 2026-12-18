@@ -115,6 +115,23 @@ def main():
                         log=(out/"android-root-client.log")
                         text=log.read_text(errors="replace") if log.exists() else ""
                         result["first_product_failure"] = product_status(text)
+                        # Closed CI fixture only: keep fixed stage words and error
+                        # types, not any endpoint, configuration or packet payload.
+                        result["cold_stages"] = {
+                            "physical_selected": "UNDERLAY_SELECTED" in text,
+                            "private_peer_ready": "WBD_ANDROID_SYSTEM_VPN_PEER_READY" in text,
+                            "synack_mss": "V4_PUBLIC_ACTUAL_PEER_SYNACK_MSS_V1" in text,
+                            "native_started": "V4_ORIGINAL_GO_CLIENT_NATIVE_READY" in text,
+                        }
+                        result["terminal_error_tags"] = [
+                            tag for tag, keyword in {
+                                "ABORT": "aborted", "EOF": "EOF", "TIMEOUT": "timeout",
+                                "CERTIFICATE": "certificate", "HANDSHAKE": "handshake",
+                                "CANCELED": "context canceled", "BAD_NATIVE_STAGE": "bad stage",
+                                "RAW_ATTACH": "attach", "ADMISSION": "admission",
+                                "PEER_UID": "unexpected system TUN sender",
+                            }.items() if keyword.lower() in "\n".join(text.splitlines()[-4:]).lower()
+                        ]
                         result["post_auth_stages"] = [dict(phase=phase,outcome=outcome) for phase,outcome in re.findall(
                             r"V4_PUBLIC_ANDROID_POSTAUTH_STAGE role=client phase=([A-Z_]+) outcome=(begin|ok|fail)",text)][-24:]
                         result["native_attach_error"] = (re.findall(r"bind real TUN=(-?[0-9]{1,10})",text) or ["UNOBSERVED"])[-1]
