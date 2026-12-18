@@ -42,6 +42,49 @@ JS="""async ({requests,size,parallel,prefix,direction,milliseconds}) => {
   return {rows,elapsed_ms:performance.now()-begin};
 }"""
 
+# A separate adaptive benchmark, not a substitute for the matched short
+# request series. Throughput and exact body integrity include all jobs that
+# were started in the fixed scheduling window, including bounded drain.
+ADAPTIVE_POST_JS="""async ({prefix,workers,windowMs}) => {
+  const sizes=[256*1024,1024*1024,4*1024*1024];
+  const bodies=sizes.map(size=>{
+    const bytes=new Uint8Array(size);
+    for(let pos=0;pos<size;pos++)bytes[pos]=pos&255;
+    return bytes;
+  });
+  const rows=[];
+  const begin=performance.now(); let next=0;
+  async function worker() {
+    let block=0;
+    while(performance.now()-begin<windowMs) {
+      const id=next++, start=performance.now(), size=sizes[block];
+      const response=await fetch('/upload/'+prefix+'-'+id,{
+        method:'POST',cache:'no-store',headers:{'Content-Type':'application/octet-stream'},
+        body:bodies[block],signal:AbortSignal.timeout(45000)});
+      if(!response.ok)throw new Error('status '+response.status);
+      const receipt=await response.json();
+      const elapsed=performance.now()-start;
+      rows.push({slot:id,requested:size,request_ms:elapsed,...receipt});
+      if(elapsed<=1500)block=Math.min(2,block+1);
+      else if(elapsed>=5500)block=Math.max(0,block-1);
+    }
+  }
+  await Promise.all(Array.from({length:workers},worker));
+  return {rows,elapsed_ms:performance.now()-begin};
+}"""
+
+def summarize_adaptive(receipt):
+    rows=receipt["rows"]; seconds=receipt["elapsed_ms"]/1000
+    assert len(rows)>=4 and seconds>=30 and {r["slot"] for r in rows}==set(range(len(rows)))
+    expected={size:hashlib.sha256(bytes(range(256))*(size//256)).hexdigest()
+              for size in (256*1024,1024*1024,4*1024*1024)}
+    assert all(r["bytes"]==r["requested"] and r["sha256"]==expected[r["requested"]] for r in rows)
+    delivered=sum(r["bytes"] for r in rows)
+    return {"bytes":delivered,"elapsed_ms":receipt["elapsed_ms"],"requests":len(rows),
+            "upload_mbps":delivered*8/1e6/seconds,"hashes":"PASS",
+            "request_size_histogram":{size:sum(r["requested"]==size for r in rows) for size in expected},
+            "max_origin_read_gap_ms":max(r["max_read_gap_ms"] for r in rows),"rows":rows}
+
 class PageOrigin(Origin):
     def do_GET(self):
         if self.path.startswith("/download/"):
@@ -119,6 +162,9 @@ def client(ip, source, arm, browser_kind, direction='up', sustained='0'):
             count=len(receipt["rows"])
             assert count>=4 and {r["slot"] for r in receipt["rows"]}==set(range(count))
             data["sustained4"]=summarize(receipt["rows"],receipt["elapsed_ms"],size,count)
+        if direction=="up" and arm in ("C","D") and os.environ.get("WBD_H3068_ADAPTIVE_UPLOAD")=="1":
+            data["adaptive4"]=summarize_adaptive(page.evaluate(ADAPTIVE_POST_JS,
+                {"prefix":arm+"-adaptive","workers":4,"windowMs":30000}))
         browser.close()
     conn=http.client.HTTPConnection(ip,PORT,timeout=45,source_address=(source,0))
     try:

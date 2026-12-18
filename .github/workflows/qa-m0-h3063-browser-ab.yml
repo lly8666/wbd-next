@@ -1,12 +1,12 @@
-# H3067 Windows local payload alignment, same product bytes and legacy FEC in both Windows arms.
-name: M0 H3067 Windows local MSS alignment A/B
+# H3068 verify the new default Windows idle FEC; isolate the incremental MSS policy on the same bits.
+name: M0 H3068 default FEC and adaptive browser qualification
 on:
   push:
     branches: [experiment/m0-browser-upload-h3058]
     paths: [.github/workflows/qa-m0-h3063-browser-ab.yml, crates/wbd-engine/src/v4_rust_tcp/flow.rs, crates/wbd-engine/src/v4_windows_rust_tcp.rs]
 permissions: {contents: read, actions: read}
 concurrency:
-  group: h3067-browser-resource-${{ github.ref }}
+  group: h3068-browser-resource-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   build:
@@ -311,7 +311,8 @@ jobs:
           if($LASTEXITCODE -ne 0){throw 'candidate Linux extract'}
           $base=$env:WIN_PRODUCT_SOURCE
           $workspace=(Resolve-Path -LiteralPath '.').Path+[IO.Path]::DirectorySeparatorChar
-          foreach($arm in $env:ARM_ORDER.ToCharArray()){
+          $order=$env:ARM_ORDER+$(if($env:ARM_ORDER -eq 'AB'){'NU'}else{''})
+          foreach($arm in $order.ToCharArray()){
             foreach($target in @($out,'linux-product')){
               if(Test-Path -LiteralPath $target){
                 $absolute=(Resolve-Path -LiteralPath $target).Path
@@ -325,8 +326,16 @@ jobs:
             Copy-Item candidate-win/payload/wbd-client.exe "$out/wbd-client.exe" -Force
             Copy-Item candidate-win/payload/wbd_engine.dll "$out/wbd_engine.dll" -Force
             $env:WIN_PRODUCT_SOURCE=$env:GITHUB_SHA
-            $env:WBD_H3066_FEC_IDLE_EARLY='0'
+            Remove-Item Env:WBD_H3066_FEC_IDLE_EARLY -ErrorAction SilentlyContinue
+            $env:WBD_H3068_ADAPTIVE_UPLOAD='1'
             $env:WBD_H3067_ALIGN_LOCAL_MSS=if($arm -eq 'B'){'1'}else{'0'}
+            if($arm -in @('N','U')){
+              $env:WBD_WL_PUBLIC_MODE=if($arm -eq 'N'){'normal'}else{'auto'}
+              $env:WBD_WL_PUBLIC_MODES=$env:WBD_WL_PUBLIC_MODE
+              foreach($key in @('WBD_H3058_BROWSER_UPLOAD','WBD_H3062_BIDIRECTIONAL','WBD_H3068_ADAPTIVE_UPLOAD','WBD_OUTER_STRESS')){
+                Remove-Item "Env:$key" -ErrorAction SilentlyContinue
+              }
+            }
             foreach($key in @('LINUX_BINARY_SRC','WBD_WL_BINARY_SOURCE','H2882_WIN_SOURCE','H2882_LINUX_SOURCE')){
               Set-Item "Env:$key" $env:WIN_PRODUCT_SOURCE
             }

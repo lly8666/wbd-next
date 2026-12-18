@@ -57,6 +57,7 @@
   ],
   "doc_refs": [
     "docs/devlog/M0/H3064-BROWSER-RECOVERY-RESOURCE-ACCOUNTING.md",
+    "docs/devlog/M0/H3068-WINDOWS-DEFAULT-FEC-ADAPTIVE-BROWSER.md",
     "docs/devlog/M0/H3067-WINDOWS-LOCAL-SYN-MSS-ALIGNMENT.md",
     "docs/devlog/M0/H3066-WINDOWS-FIXED-FEC-IDLE-DRAIN.md",
     "docs/devlog/M0/H3065-SINGLE-BLOCKING-HEAD-RECOVERY.md",

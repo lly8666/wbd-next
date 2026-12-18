@@ -1276,10 +1276,10 @@ fn stage_sources(
      // Cache Auto next check in the worker. A full packet batch never
      // takes an extra owner mutex for a 2-second policy decision.
      #[cfg(feature="fec2_product_record")]
-     let early_idle_parity=cfg!(all(feature="m0_v4_probe",feature="winxdp_tx_trial"))
-         &&std::env::var("WBD_H3066_FEC_IDLE_EARLY").ok().as_deref()==Some("1");
+     let early_idle_parity=cfg!(feature="winxdp_tx_trial") &&
+         (!cfg!(feature="m0_v4_probe") || std::env::var("WBD_H3066_FEC_IDLE_EARLY").ok().as_deref()!=Some("0"));
      #[cfg(feature="fec2_product_record")]
-     if cfg!(feature="m0_v4_probe") && std::env::var_os("WBD_H3066_FEC_IDLE_EARLY").is_some() {
+     if cfg!(feature="m0_v4_probe") && std::env::var_os("WBD_M0_ACK_PROBE").is_some() {
          eprintln!("WBD_H3066_FIXED_IDLE_POLICY early={}",early_idle_parity);
      }
      let mut next_auto_check=m2_clock().0.saturating_add(2_000_000_000);
