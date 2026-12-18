@@ -9,3 +9,5 @@ Exact Windows same binary both arms with default FEC and no override; only local
 ```feature-impact
 {"kind":"updated","ids":["dual-rust-tcp","fec-fixed"],"reason":"Validate default Windows source-drained FEC and isolated incremental local MSS alignment with private adaptive browser measurements and unaffected mode smoke."}
 ```
+
+First BA run [155087919313](https://github.com/lly8666/wbd-next/actions/runs/50280571410/job/155087919313) failed before browser: the existing independent UDP setup reached Linux receive count 27 then the Linux generator stopped; Windows stopped seeing additional sequences at 10, less than the required 12. Both endpoints had reached authentic READY, all 808/228 planned FEC rows were copied, and no TCP payload had started, so it provides no browser/MSS conclusion. Use the repository's existing paired, post-READY, epoch-scoped two-kernel UDP proof with the same >=12 target and 35s time budget in the supplementary BA, without bypassing this product check or changing any product byte.

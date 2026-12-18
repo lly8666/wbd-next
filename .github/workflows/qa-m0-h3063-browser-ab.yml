@@ -1,12 +1,12 @@
 # H3068 verify the new default Windows idle FEC; isolate the incremental MSS policy on the same bits.
-name: M0 H3068 default FEC and adaptive browser qualification
+name: M0 H3068 default FEC adaptive browser paired-ready BA
 on:
   push:
     branches: [experiment/m0-browser-upload-h3058]
     paths: [.github/workflows/qa-m0-h3063-browser-ab.yml, crates/wbd-engine/src/v4_rust_tcp/flow.rs, crates/wbd-engine/src/v4_windows_rust_tcp.rs]
 permissions: {contents: read, actions: read}
 concurrency:
-  group: h3068-browser-resource-${{ github.ref }}
+  group: h3068-browser-paired-ready-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   build:
@@ -113,7 +113,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        order: [AB, BA]
+        order: [BA]
     runs-on: windows-2025
     timeout-minutes: 51
     env:
