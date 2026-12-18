@@ -473,6 +473,7 @@ def main():
     p.add_argument("--owned-ipv6",action="store_true")
     p.add_argument("--route-mark-witness",action="store_true")
     p.add_argument("--expect-empty-aaaa",action="store_true")
+    p.add_argument("--wifi-reconnect-control",action="store_true",help="same AVD: start, same-link restart, then Wi-Fi reassociation")
     p.add_argument("--owned-https",action="store_true",help="also qualify private HTTPS and post-connect reset")
     p.add_argument("--out",required=True,type=Path,help="private runner files; never upload")
     p.add_argument("--receipt",required=True,type=Path,help="only typed fixed-field receipt to publish")
@@ -483,6 +484,11 @@ def main():
         p.error("no-TC fallback and the EDNS clamp are gates for the tunnel egress")
     if opts.policy=="system" and opts.expect_empty_aaaa:
         p.error("system mode does not have managed app DNS")
+    if opts.wifi_reconnect_control and (len(opts.profile)!=1 or opts.profile[0]=="normal6-default" or not opts.owned_https):
+        p.error("reconnect control requires one IPv4 profile and --owned-https")
+    planned=[(name,name) for name in opts.profile]
+    if opts.wifi_reconnect_control:
+        planned=[(label,opts.profile[0]) for label in ("first","same_link_restart","after_wifi_reassociation")]
     hosted()
     check(os.environ.get("WBD_ANDROID_FIXTURE_FOREGROUND")=="1")
     harness=os.environ["GITHUB_SHA"]
@@ -507,8 +513,8 @@ def main():
                                replay_inputs=opts.replay_inputs)
         with managed_wire(tunnel_dns=CUSTOM_TUNNEL,physical_extra=CUSTOM_PHYSICAL),ExitStack() as owned,ExitStack() as authorities:
             zones=[]
-            for profile in opts.profile:
-                path=opts.out/profile
+            for label,_profile in planned:
+                path=opts.out/label
                 path.mkdir()
                 zones.append(AuditZone(path,opts.policy,opts.require_same_endpoint_tcp,opts.owned_https,opts.owned_ipv6,opts.route_mark_witness,opts.expect_empty_aaaa))
             stage="THREE_LOCAL_DNS_ENDPOINTS_AND_HTTP"
@@ -536,7 +542,35 @@ def main():
                         pdir=Path(td)/label
                         pdir.mkdir()
                         nets.append(android_network(app,pdir,tap["guest_iface"],"wifi",package))
-                for i,(profile,zone) in enumerate(zip(opts.profile,zones)):
+                initial_uids=[net["uid"] for net in nets]
+                initial_handles=[net["network_handle"] for net in nets]
+                for i,((label,profile),zone) in enumerate(zip(planned,zones)):
+                    if opts.wifi_reconnect_control and i==2:
+                        stage="STOCK_WIFI_REASSOCIATION"
+                        iface=tap["guest_iface"]
+                        def on_link():
+                            return CLIENT4+"/24" in guest("ip","-4","-o","addr","show","dev",iface)
+                        guest("svc","wifi","disable")
+                        try:
+                            wait_for(lambda:not on_link(),30,"owned AVD Wi-Fi did not lose the IPv4 assignment")
+                        finally:
+                            guest("svc","wifi","enable")
+                        wait_for(on_link,60,"owned AVD Wi-Fi did not regain its IPv4 assignment")
+                        with tempfile.TemporaryDirectory() as temp:
+                            nets=[]
+                            for name,package in (("selected",TRAFFIC_PKG),("excluded",EXCLUDED_PACKAGE)):
+                                app=opts.out/("reassociated-"+name)
+                                app.mkdir()
+                                build=Path(temp)/name
+                                build.mkdir()
+                                nets.append(android_network(app,build,iface,"wifi",package))
+                        result["wifi_reassociation"]={
+                            "lost_then_regained_owned_wifi_ipv4":True,
+                            "same_app_uids": [net["uid"] for net in nets]==initial_uids,
+                            "new_network_handle":nets[0]["network_handle"]!=initial_handles[0],
+                            "cellular":"NOT_RUN",
+                        }
+                        check(result["wifi_reassociation"]["same_app_uids"])
                     if i:
                         stage="THREE_LOCAL_DNS_ENDPOINTS_AND_HTTP"
                         authorities.enter_context(zone.authorities())
@@ -546,7 +580,7 @@ def main():
                     case.mkdir()
                     strength=opts.fixed_profile if profile=="normal-fixed4" else None
                     arm={"status":"FAIL","configured_fixed_profile":strength}
-                    result["trials"][profile]=arm
+                    result["trials"][label]=arm
                     active=(arm,zone,case,profile,nets[0])
                     stage="PROTECTED_NATIVE_NUMERIC_AND_DNS_HTTP"
                     ipv6_literal = profile=="normal6-default"
