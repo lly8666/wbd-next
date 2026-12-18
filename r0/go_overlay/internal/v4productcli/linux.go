@@ -1715,6 +1715,7 @@ func runClient(ctx context.Context,c config,ifindex uint32,tun *ownedTun,
         }
     }
     stage:=c.androidRoot.postAuthTrace()
+    if c.systemVPN.enabled(){stage=emitAndroidProductPostAuth}
     nativeConfig:=realityfront.V4LinuxClientProductConfig{
         PostAuthTrace:stage,QoS:c.qos,
         NetworkInterface:c.rawInterface,NetworkIfIndex:ifindex,

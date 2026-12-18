@@ -115,6 +115,9 @@ def main():
                         log=(out/"android-root-client.log")
                         text=log.read_text(errors="replace") if log.exists() else ""
                         result["first_product_failure"] = product_status(text)
+                        result["post_auth_stages"] = [dict(phase=phase,outcome=outcome) for phase,outcome in re.findall(
+                            r"V4_PUBLIC_ANDROID_POSTAUTH_STAGE role=client phase=([A-Z_]+) outcome=(begin|ok|fail)",text)][-24:]
+                        result["native_attach_error"] = (re.findall(r"bind real TUN=(-?[0-9]{1,10})",text) or ["UNOBSERVED"])[-1]
                     result["native_stop"]=business["stop"]
                     result["system_vpn_route"]=business["production_selected_app_route"]
                     result["ordinary_tcp_udp"]=business["tcp_udp"]

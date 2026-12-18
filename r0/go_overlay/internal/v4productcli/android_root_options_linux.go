@@ -116,7 +116,7 @@ func (a androidRootOptions) enabled() bool { return a.uid != 0 || len(a.group) !
 // Fixed stage evidence for the user-exported safe report, not an OS probe.
 func androidPostAuthLine(phase, outcome string, elapsed time.Duration) (string, bool) {
 	switch phase {
-	case "NATIVE_LEASE_BIND", "NATIVE_SHARED_TUN", "NATIVE_MTU", "NATIVE_RAW_RX",
+	case "NATIVE_LEASE_BIND", "NATIVE_SHARED_TUN", "NATIVE_SYSTEM_TUN", "NATIVE_MTU", "NATIVE_RAW_RX",
 		"NATIVE_KERNEL_TUN", "NATIVE_OPTIONS", "NATIVE_LOOP", "GAME_COLD_LANE",
 		"COLD_RTO_STOP", "DATA_HANDOFF", "REMOTE_PROOF", "UID_PRECHECK", "UID_APPLY":
 	default:
@@ -138,9 +138,11 @@ func (a androidRootOptions) postAuthTrace() realityfront.V4ClientPostAuthTrace {
 	if runtime.GOOS != "android" || !a.enabled() {
 		return nil
 	}
-	return func(phase, outcome string, elapsed time.Duration) {
-		if line, ok := androidPostAuthLine(phase, outcome, elapsed); ok {
-			log.Print(line)
-		}
+	return emitAndroidProductPostAuth
+}
+
+func emitAndroidProductPostAuth(phase, outcome string, elapsed time.Duration) {
+	if line, ok := androidPostAuthLine(phase, outcome, elapsed); ok {
+		log.Print(line)
 	}
 }
