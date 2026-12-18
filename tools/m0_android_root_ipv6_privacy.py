@@ -222,7 +222,7 @@ def execute(opts):
             stage="OWNED_WIRE_BOOTSTRAP_DHCP"
             # Enter the existing AAAA fixture before the Linux native runtime
             # attaches its TUN; the fixture refuses any external routes.
-            boot=hold.enter_context(scoped_bootstrap_dns(opts.out,family=6) if opts.outer==6 else nullcontext())
+            boot=hold.enter_context(scoped_bootstrap_dns(opts.out,family=6) if opts.outer==6 and not opts.ipv6_literal else nullcontext())
             leases=hold.enter_context(owned_dhcp(opts.out))
             endpoint=hold.enter_context(owned_origin(opts.out))
             stage="OWNED_STOCK_AOSP_API36"
@@ -230,7 +230,7 @@ def execute(opts):
             identity=build_identity(api=36)
             assert identity["ro.build.version.sdk"]=="36" and guest("getenforce")=="Enforcing"
             stage="SAME_SOURCE_SIGNED_OWNER_PACKAGE"
-            owner=source_locked_owner(opts.owner_apk.resolve(strict=True),source,hashes,PACKAGE)
+            owner=source_locked_owner(opts.owner_apk.resolve(strict=True),source,hashes,opts.expected_owner_package)
             report["signed_source_locked_owner"]=True
             stage="OFFICIAL_STOCK_USERDEBUG_TRANSITION"
             with witnessed_stock_root(report):
@@ -254,16 +254,19 @@ def execute(opts):
                 stage="NATIVE_PROTECTED_IPV4_AND_SCOPED_IPV6_PRIVACY"
                 try:
                     item=qualified_service(case,linux,android/"wbd-v4-client",android/"libwbd_engine.so",
-                        tap["guest_iface"],profile,nets[0],route_case=privacy,bootstrap=boot)
+                        tap["guest_iface"],profile,nets[0],route_case=privacy,bootstrap=boot,unpinned_ipv6_literal=opts.ipv6_literal)
                     assert item["family"]==opts.outer
                     report["protected_ipv4_business"]=business_summary(item)
                     report["native_outer_family"]=item["family"]
-                    if opts.outer==6:
+                    if opts.outer==6 and not opts.ipv6_literal:
                         b=item["bootstrap_dns"]
                         assert b["resolver_family"]==b["outer_peer_family"]=="IPv6"
                         assert b["exact_guest_resolver_source"] and b["exact_aaaa_server_answer"]
                         report["outer_ipv6_bootstrap"]={"exact_owned_aaaa":True,"queries_and_answers_observed":True,
                             "unforced_family_selected":b["pinned_client_ip"] is False}
+                    elif opts.outer==6:
+                        assert item["bootstrap_dns"] is None
+                        report["outer_ipv6_literal"]=True
                 finally:
                     privacy.after(case)
                 stage="PRODUCT_GUARD_LIFECYCLE"
@@ -296,6 +299,11 @@ if __name__=="__main__":
     p.add_argument("--expected-source",required=True)
     p.add_argument("--replay-inputs",type=Path,required=True)
     p.add_argument("--outer",type=int,choices=(4,6),required=True)
+    p.add_argument("--ipv6-literal",action="store_true")
+    p.add_argument("--expected-owner-package",choices=(PACKAGE,"org.wbdnext.rootclient.h3050"),default=PACKAGE)
     p.add_argument("--out",type=Path,required=True)
     p.add_argument("--receipt",type=Path,required=True)
-    raise SystemExit(execute(p.parse_args()))
+    opts=p.parse_args()
+    if opts.ipv6_literal and opts.outer!=6:
+        p.error("--ipv6-literal requires --outer=6")
+    raise SystemExit(execute(opts))

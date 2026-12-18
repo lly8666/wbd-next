@@ -276,7 +276,8 @@ def stop_counts(text):
 
 
 def qualified_service(out,linux,android_client,android_library,dev,profile,net,route_case=None,bootstrap=None,
-                      *,outer_mtu=None,connected_dns=None,managed_dns=None,fixed_profile=None):
+                      *,outer_mtu=None,connected_dns=None,managed_dns=None,fixed_profile=None,unpinned_ipv6_literal=False):
+    assert not unpinned_ipv6_literal or (profile=="normal6-default" and bootstrap is None)
     assert fixed_profile is None or (profile=="normal-fixed4" and fixed_profile in (1,6) and outer_mtu is not None)
     def phase(name):
         if route_case or managed_dns or profile in ("normal-fixed4","normal-auto4"):
@@ -378,7 +379,7 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net,r
                 listening=f"V4_PUBLIC_MIXED_MULTI_SERVER_READY role=server port={PORT} policy=protected_normal_game2_game4 "
             wait_for(lambda:listening in (out/"linux-server.log").read_text(),18,"native Linux server never ready")
             phase("SPAWN_ORIGINAL_CLIENT")
-            source_args=[] if ipv6_bootstrap else ["--local-ip",src]
+            source_args=[] if ipv6_bootstrap or unpinned_ipv6_literal else ["--local-ip",src]
             command=["env",f"LD_LIBRARY_PATH={guest_dir}",f"{guest_dir}/wbd-v4-client",
                 "--raw-interface",dev,*source_args,"--local-port","44100",*(bootstrap.client_peer_args if bootstrap else ("--peer-ip",dst)),"--peer-port",str(PORT),
                 "--tun-name",TUN,"--auto-ip","--username","bench","--password-file",guest_dir+"/password",
