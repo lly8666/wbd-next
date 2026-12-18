@@ -92,6 +92,12 @@ const TLP_MAX_ACK_DELAY: Duration = Duration::from_millis(200);
 /// of the ACK path and the timer's own wake-up, and a probe would go out
 /// before ACKs already on their way.
 const TLP_MIN_SLACK: Duration = Duration::from_millis(2);
+#[cfg(feature="m0_v4_probe")]
+fn h3063_probe_enabled() -> bool {
+    static ENABLED:std::sync::OnceLock<bool>=std::sync::OnceLock::new();
+    *ENABLED.get_or_init(||std::env::var_os("WBD_M0_ACK_PROBE").is_some())
+}
+
 /// How long an ACK may be delayed: Linux's `TCP_DELACK_MIN`, which is also
 /// where its adaptive delay sits for anything but a slow trickle. RFC 9293
 /// §3.8.6.3 allows up to 500 ms, and RFC 5681 §4.2 asks for less.
@@ -4893,7 +4899,10 @@ impl Conn {
                 self.rto_deadline=fallback;
                 self.tlp_end=Some(seq.wrapping_add(len));
                 self.tlp_retrans=true;
-                crate::v4_rust_tcp::probe_record!("WBD_M0_TERMINAL_TAIL_REPAIR src={} dst={} bytes={}",v0=self.cfg.local_port,v1=self.cfg.remote_port,v2=len);
+                #[cfg(feature="m0_v4_probe")]
+                if h3063_probe_enabled() {
+                    crate::v4_rust_tcp::probe_record!("WBD_M0_TERMINAL_TAIL_REPAIR src={} dst={} bytes={}",v0=self.cfg.local_port,v1=self.cfg.remote_port,v2=len);
+                }
             }
             return;
         }
@@ -5888,7 +5897,10 @@ impl Conn {
         if !p.short_head_only {
             self.recovery_region_wave(p.len);
         } else {
-            crate::v4_rust_tcp::probe_record!("WBD_M0_SHORT_HEAD_REPAIR src={} dst={} bytes={}",v0=self.cfg.local_port,v1=self.cfg.remote_port,v2=p.len);
+            #[cfg(feature="m0_v4_probe")]
+            if h3063_probe_enabled() {
+                crate::v4_rust_tcp::probe_record!("WBD_M0_SHORT_HEAD_REPAIR src={} dst={} bytes={}",v0=self.cfg.local_port,v1=self.cfg.remote_port,v2=p.len);
+            }
         }
         self.rto_deadline=fallback;
         self.recovery_counts[6]+=1;

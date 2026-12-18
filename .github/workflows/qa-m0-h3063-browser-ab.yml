@@ -5,6 +5,9 @@ on:
     branches: [experiment/m0-browser-upload-h3058]
     paths: [.github/workflows/qa-m0-h3063-browser-ab.yml, crates/wbd-engine/src/v4_rust_tcp/pktkit/vtcp/conn.rs]
 permissions: {contents: read, actions: read}
+concurrency:
+  group: h3063-browser-ab-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   build:
     runs-on: windows-2025
