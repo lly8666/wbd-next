@@ -1,0 +1,260 @@
+{
+  "schema_version": 1,
+  "role_id": "M0",
+  "task_id": "M0-DUAL-RUST-TCP",
+  "kind": "functional",
+  "source_sha": "a1b26c5d4756eb08c4e94d60cb119ce514f7f142",
+  "harness_sha": "f6db67b9ca03b5f68d39522e6b0f4fd2d1d4e531",
+  "run_id": "50196054066",
+  "attempt": 1,
+  "artifact_id": "17181936770",
+  "artifact_zip_sha256": "b00d06aff1e9f1dea75dd085d5df720199f58547e366e0b70a1699569f88a01b",
+  "artifact_verified": true,
+  "result": "PASS",
+  "classification": "ANDROID_NORMAL_FEC_MANAGED_DNS_AND_NUMERIC_IPV4_CONTROLLED",
+  "physical_report": "NOT_REPRODUCED_IN_THIS_STOCK_X86_64_FIXTURE",
+  "product_fix": false,
+  "native_frozen": true,
+  "linux_carrier": "L4",
+  "android_root_manager": "NOT_RUN",
+  "abi": "x86_64",
+  "fixture": "Stock Android AOSP SDK AVD, isolated Wi-Fi, existing userdebug adb privilege; enforcing and ADB shell UID2000 restored.",
+  "arms": [
+    {
+      "api": 35,
+      "profile": "normal4",
+      "scope": "ALL_ORDINARY_APPS",
+      "page_size_bytes": 4096,
+      "status": "PASS",
+      "job_id": "154805245170",
+      "artifact_id": "17181901718",
+      "artifact_zip_sha256": "4e6f45e13592d205a4a4fd95fc388f70dbd41be93b33ceb236cc7de2af17012d",
+      "inner_mtu": 1279,
+      "tcp_hash_eof": true,
+      "tcp_exact_bytes": [
+        65573,
+        131101
+      ],
+      "udp_payload_sizes": [
+        47,
+        512,
+        987,
+        1251
+      ],
+      "dns_udp_and_tcp": true,
+      "excluded_uid_physical_wifi": true,
+      "owned_stop": true
+    },
+    {
+      "api": 35,
+      "profile": "normal-fixed4",
+      "scope": "ALL_ORDINARY_APPS",
+      "page_size_bytes": 4096,
+      "status": "PASS",
+      "job_id": "154805245070",
+      "artifact_id": "17182735276",
+      "artifact_zip_sha256": "68f86a541ab9d1db4f31272bf10a341bb1194d9afcd95ea5cf6e2071e118995a",
+      "inner_mtu": 1265,
+      "tcp_hash_eof": true,
+      "tcp_exact_bytes": [
+        65573,
+        131101
+      ],
+      "udp_payload_sizes": [
+        47,
+        512,
+        987,
+        1237
+      ],
+      "dns_udp_and_tcp": true,
+      "excluded_uid_physical_wifi": true,
+      "owned_stop": true,
+      "measured_fec": {
+        "android": {
+          "profile": 1,
+          "requested": 1,
+          "applied": 1,
+          "pending": false
+        },
+        "linux": {
+          "profile": 1,
+          "requested": 1,
+          "applied": 1,
+          "pending": false
+        },
+        "android_rx": {
+          "source_accepted": 167,
+          "parity_accepted": 69,
+          "systematic_tun": 9,
+          "recovered_tun": 0
+        }
+      }
+    },
+    {
+      "api": 35,
+      "profile": "normal-auto4",
+      "scope": "ALL_ORDINARY_APPS",
+      "page_size_bytes": 4096,
+      "status": "PASS",
+      "job_id": "154805245124",
+      "artifact_id": "17182551491",
+      "artifact_zip_sha256": "cdc54945a5f1c54fb3337287b510c22e1fd8acda2e84580904090dbf0618d8ce",
+      "inner_mtu": 1265,
+      "tcp_hash_eof": true,
+      "tcp_exact_bytes": [
+        65573,
+        131101
+      ],
+      "udp_payload_sizes": [
+        47,
+        512,
+        987,
+        1237
+      ],
+      "dns_udp_and_tcp": true,
+      "excluded_uid_physical_wifi": true,
+      "owned_stop": true,
+      "measured_fec": {
+        "android": {
+          "profile": 5,
+          "requested": 1,
+          "applied": 1,
+          "pending": false
+        },
+        "linux": {
+          "profile": 5,
+          "requested": 1,
+          "applied": 1,
+          "pending": false
+        },
+        "android_rx": {
+          "source_accepted": 168,
+          "parity_accepted": 164,
+          "systematic_tun": 9,
+          "recovered_tun": 0
+        }
+      }
+    },
+    {
+      "api": 36,
+      "profile": "normal4",
+      "scope": "ALL_ORDINARY_APPS",
+      "page_size_bytes": 4096,
+      "status": "PASS",
+      "job_id": "154805244671",
+      "artifact_id": "17182561609",
+      "artifact_zip_sha256": "c022fadbba9da011784b67707e8887bd906ce16886778df378f4f13a488baa30",
+      "inner_mtu": 1279,
+      "tcp_hash_eof": true,
+      "tcp_exact_bytes": [
+        65573,
+        131101
+      ],
+      "udp_payload_sizes": [
+        47,
+        512,
+        987,
+        1251
+      ],
+      "dns_udp_and_tcp": true,
+      "excluded_uid_physical_wifi": true,
+      "owned_stop": true
+    },
+    {
+      "api": 36,
+      "profile": "normal-fixed4",
+      "scope": "ALL_ORDINARY_APPS",
+      "page_size_bytes": 4096,
+      "status": "PASS",
+      "job_id": "154805245116",
+      "artifact_id": "17182086436",
+      "artifact_zip_sha256": "3be3c543f00dae9a2fd131feda1e70937e81b27b4c0aefe8c49eb8919f98a938",
+      "inner_mtu": 1265,
+      "tcp_hash_eof": true,
+      "tcp_exact_bytes": [
+        65573,
+        131101
+      ],
+      "udp_payload_sizes": [
+        47,
+        512,
+        987,
+        1237
+      ],
+      "dns_udp_and_tcp": true,
+      "excluded_uid_physical_wifi": true,
+      "owned_stop": true,
+      "measured_fec": {
+        "android": {
+          "profile": 1,
+          "requested": 1,
+          "applied": 1,
+          "pending": false
+        },
+        "linux": {
+          "profile": 1,
+          "requested": 1,
+          "applied": 1,
+          "pending": false
+        },
+        "android_rx": {
+          "source_accepted": 168,
+          "parity_accepted": 64,
+          "systematic_tun": 9,
+          "recovered_tun": 0
+        }
+      }
+    },
+    {
+      "api": 36,
+      "profile": "normal-auto4",
+      "scope": "ALL_ORDINARY_APPS",
+      "page_size_bytes": 4096,
+      "status": "PASS",
+      "job_id": "154805245123",
+      "artifact_id": "17181936770",
+      "artifact_zip_sha256": "b00d06aff1e9f1dea75dd085d5df720199f58547e366e0b70a1699569f88a01b",
+      "inner_mtu": 1265,
+      "tcp_hash_eof": true,
+      "tcp_exact_bytes": [
+        65573,
+        131101
+      ],
+      "udp_payload_sizes": [
+        47,
+        512,
+        987,
+        1237
+      ],
+      "dns_udp_and_tcp": true,
+      "excluded_uid_physical_wifi": true,
+      "owned_stop": true,
+      "measured_fec": {
+        "android": {
+          "profile": 5,
+          "requested": 1,
+          "applied": 1,
+          "pending": false
+        },
+        "linux": {
+          "profile": 5,
+          "requested": 1,
+          "applied": 1,
+          "pending": false
+        },
+        "android_rx": {
+          "source_accepted": 169,
+          "parity_accepted": 166,
+          "systematic_tun": 9,
+          "recovered_tun": 0
+        }
+      }
+    }
+  ],
+  "limitations": [
+    "Original APK native binaries exercise the same service/UDP/TCP/DNS engine; the handset's Root Manager and Android ARM64 runtime were not exercised by these jobs.",
+    "Same all-app managed tunnel DNS and local controlled hostnames/peers only, no user address, external route, strict private DNS, real cellular or 16 KiB runtime.",
+    "Android/Linux linked source was frozen A1; handset's currently running peer digest is unknown.",
+    "The empty first workflow attempt 50195898798 was a validation error and is not part of the six functional passes."
+  ]
+}

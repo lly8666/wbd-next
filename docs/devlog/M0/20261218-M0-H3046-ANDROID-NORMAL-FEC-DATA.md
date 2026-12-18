@@ -40,3 +40,34 @@ exceeded its 16 KiB bound; the scope text is shorter, evidence is retained.
 ```feature-impact
 {"kind":"updated","ids":["android-root-client"],"reason":"Document H3046 and compact duplicate scope text under the catalog bound; no executable behavior, CLI, security or default change."}
 ```
+
+## Controlled counterexample
+
+[50196054066](https://github.com/lly8666/wbd-next/actions/runs/50196054066)
+passed all six API35/API36 x86_64 Off/Fixed1/Auto arms under all-ordinary-app
+scope and managed Tunnel DNS, including independent ordinary UID IPv4
+TCP hash/EOF, four UDP payload sizes through the actual TUN budget,
+DNS UDP/TCP and excluded-UID controls, and owned Stop. Android 16 read
+TUN MTU 1279 in Off and 1265 in Fixed1/Auto (configured outer 1350);
+Fixed/Auto applied FEC on both ends and actively received source/parity
+with no TUN injection failure. This does not adjudicate what failed on
+the handset or whether its deployed service matches A1. It supports no
+production behavior change.
+
+An independently installable diagnostic label requests no new permission
+and requires its own existing Root Manager grant. It retains exact
+signed-body native and policy payload bytes; only diagnostic Java is
+rebuilt. Its sanitized report distinguishes observed outer/inner MTU,
+profile requested/applied, native IPv4 intake and FEC decoder/injection
+counts; it does not dump addresses, credentials, traffic or raw logs.
+[50197010608](https://github.com/lly8666/wbd-next/actions/runs/50197010608)
+passed both exact-native APK package jobs and stock API35 x86_64
+coinstall/dual-launch with 0.3045 (separate UID, unchanged old profile,
+no Root Manager prompt). ARM64 signature and original manifest permission
+declarations were independently verified. A matching handset run is still
+needed. The separate feature catalog job for the diagnostics commit awaited
+this feature impact declaration; its failure is not a business result.
+
+```feature-impact
+{"kind":"updated","ids":["android-root-client"],"reason":"H3046 controlled Native Normal Off/Fixed1/Auto qualification and additional sanitized diagnostic readback; network, defaults and authorization unchanged."}
+```

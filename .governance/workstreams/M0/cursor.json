@@ -5,16 +5,18 @@
   "reservation_revision": 4,
   "assignment_epoch": 1,
   "sequence": 3046,
-  "checkpoint_sha": "dde9e90ee23acda4294613e30595bd9bb97ae96c",
+  "checkpoint_sha": "2eb06b44b82894104986b608bbcf1d95352c39d1",
   "progress": "partial",
   "task_id": "M0-DUAL-RUST-TCP",
   "current_task": "H3046: Android Root Normal Fixed and Auto business after native readiness",
   "why_now": "The Android 16 user reported no ordinary app network in Normal Fixed/Auto despite a proven local handoff, while Off works. The existing AVD business and managed DNS gates did not exercise this overlap.",
   "done_when": "Classify and reproduce the first failed owned data layer using both numeric/app DNS paths and matched Off; repair and verify when reproduced. Keep physical/runtime limitations explicit.",
-  "next_action": "Run exact-source Off/Fixed1/Auto with identical managed tunnel DNS, separate actual small TCP/UDP, near-MTU, app DNS and owned Stop at API35/API36; use further evidence only as needed.",
+  "next_action": "Await the owned Android ARM64 Off versus Fixed/Auto report from the isolated diagnostic package, with the same known numeric IPv4 and domain probes on the same deployment settings. Use typed MTU, profile, intake and delivery to isolate the failed layer; no behavior fix claimed.",
   "unverified": true,
   "last_tested_source": "a1b26c5d4756eb08c4e94d60cb119ce514f7f142",
   "evidence_refs": [
+    "docs/evidence/M0/20261218-H3046-ANDROID-NORMAL-FEC-MANAGED-DNS-ALL-APP-PASS.json",
+    "docs/evidence/M0/20261218-H3046-ANDROID-DIAGNOSTIC-COINSTALL-PASS.json",
     "docs/evidence/M0/20261217-H3045-ANDROID-FEATURE-MATRIX-SCOPED-PASS.json",
     "docs/evidence/M0/20261217-H3045-ANDROID-SEPARATE-PACKAGE-COINSTALL-PASS.json"
   ],
@@ -29,5 +31,5 @@
     "docs/devlog/M0/20261217-M0-H3039-ANDROID-ROOT-MODES-ROUTES.md"
   ],
   "open_requests": [],
-  "partial_summary": "Host-side H3045 scope was qualified. Physical A1 Fixed and Auto reported no application network after native/UID/DNS owner ready. Actual numeric IPv4, managed resolver query/reply, and peer FEC/MTU are unproven."
+  "partial_summary": "Frozen A1: stock API35/36 exact Off/Fixed1/Auto all-app + managed DNS, IPv4 TCP/UDP near MTU and owned Stop pass 6/6. H3046 diagnostic packaging/stock coexistence pass 3/3; native assets remain exact A1. Physical report not reproduced and remains open."
 }
