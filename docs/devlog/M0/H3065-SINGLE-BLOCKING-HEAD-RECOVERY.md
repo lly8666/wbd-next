@@ -9,3 +9,11 @@ Required first falsifier: deterministic 84-segment flight at 400 ms, a matching 
 ```feature-impact
 {"kind":"updated","ids":["dual-rust-tcp"],"reason":"Compare a drained-flight proven single-head cadence against the released recovery after rejecting the previous short-flight candidate, with original RTO and resource controls."}
 ```
+
+## Qualification (not selected)
+
+The corrected deterministic unit passed and both tested product builds passed on [50275395568](https://github.com/lly8666/wbd-next/actions/runs/50275395568). Old run 50274441128 is not product evidence for Windows. Corrected Windows BA started a candidate but the measurement-only PowerShell process timed out before the browser arm; no BA business comparison. Windows AB actual product and Linux product ran complete traffic, hash/EOF/Stop. Candidate uses exact product code captured at b8b2a7be504cb0356d048b801a1f7d2f0b25076a; later resource-only sampler removes that process startup.
+
+- Windows AB actual artifact 17216774793: candidate 7 client and 12 server first-hole repairs, compared to baseline none. GE20 shortest serial repeated uploads 0.336 -> 0.659 Mbit/s, maximum 4.147 -> 1.800 s. Sustained four-stream upload 5.879 -> 6.499, but four-concurrent short-upload mean 2.132 -> 1.795, >1s sustained-request read gaps 14/178 -> 19/193. Downlink sustained 14.704 -> 14.037 Mbit/s. This is credible benefit on one symptom but not a reliable directional/business-wide improvement.
+- Linux artifact 17216813396: actual candidate 17 client and 55 server first-hole emissions. GE20 sustained upload 14.55 -> 14.32, >1s sustained read gaps 7/422 -> 4/427, maximum 1.58 -> 1.03 s; download >1s 6/390 -> 11/409 and sustained maximum 1.38 -> 1.59 s.
+- Windows AB and Linux build/runtime success are not performance promotion. H3066 restores the frozen release TCP recovery before independently measuring the prior FEC timing hypothesis. H3067 separately isolates Windows local SYN payload sizing.
