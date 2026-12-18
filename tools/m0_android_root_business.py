@@ -275,7 +275,7 @@ def stop_counts(text):
 def qualified_service(out,linux,android_client,android_library,dev,profile,net,route_case=None,bootstrap=None,
                       *,outer_mtu=None,connected_dns=None,managed_dns=None):
     def phase(name):
-        if profile in ("normal-fixed4","normal-auto4"):
+        if managed_dns or profile in ("normal-fixed4","normal-auto4"):
             (out/"h3045-native-phase.txt").write_text(name,encoding="ascii")
     phase("INPUT")
     family,mode,fec,flags=detach_flags(profile)
@@ -297,10 +297,11 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net,r
         # default (read back below) rather than setting it for the process.
         flags += ["--outer-repair","off"]
     if managed_dns is not None:
-        assert profile=="normal4" and connected_dns is None and bootstrap is None and route_case is None
+        assert profile in ("normal4","normal-fixed4","normal-auto4") and connected_dns is None and route_case is None
         assert net["network_transport"]=="WIFI"
     if bootstrap is not None:
-        assert route_case is None and (profile=="normal4" or (profile=="normal-fixed4" and connected_dns is not None))
+        assert route_case is None and (managed_dns is not None or profile=="normal4" or
+                                       (profile=="normal-fixed4" and connected_dns is not None))
     if connected_dns is not None:
         assert profile in ("normal4","normal-fixed4") and route_case is None and net["network_transport"]=="WIFI"
         assert net.get("network_dns_ipv4")==connected_dns.address,"actual selected Network DHCP DNS did not match owned resolver"
@@ -373,7 +374,8 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net,r
                 "--route-key-hex-file",guest_dir+"/route-key.hex","--installation-id-file",guest_dir+"/install",
                 "--tls-verify-server","--tls-ca-pem",guest_dir+"/cert.pem",
                 "--android-network-handle",net["network_handle"],
-                *(route_case.flags if route_case else ("--android-route-uid",net["uid"])),
+                *(route_case.flags if route_case else managed_dns.route_flags(net) if managed_dns
+                  else ("--android-route-uid",net["uid"])),
                 *common,*flags,*qos]
             # Write the guest PID from the shell that execs the one product
             # process, then use guest TERM and the real returned exit status.
@@ -424,13 +426,18 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net,r
                     dns_rules["connected"]=connected_dns.rule_snapshot(out,"connected")
                     connected["connected"]=connected_dns.exchange(out,profile,"connected",net["uid"],lease=lease)
                     non_dns_tcp=connected_dns.non_dns_tcp(out,net["uid"],lease)
-                if managed_dns:
-                    managed=managed_dns.active(out,net,lease)
             except Exception as err:
                 failure=err
-            finally:
-                if diagnose:
-                    route_snapshot(out,"after-app-attempt",net["uid"],owned_table)
+            # An ordinary IP exchange that stalls must not hide whether the
+            # independent app resolver works over that still-live native path.
+            if managed_dns:
+                try:
+                    managed=managed_dns.active(out,net,lease)
+                except Exception as err:
+                    if failure is None:
+                        failure=err
+            if diagnose:
+                route_snapshot(out,"after-app-attempt",net["uid"],owned_table)
             phase("OWNED_STOP")
             stop_client()
             terminate(server)
@@ -445,7 +452,7 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net,r
                     if failure is None:
                         raise
                     (out/"direct-wlan-after/error.log").write_text(repr(err))
-            if failure is not None:
+            if failure is not None and managed_dns is None:
                 raise failure
             cls=(out/"android-root-client.log").read_text()
             sls=(out/"linux-server.log").read_text()
@@ -453,6 +460,11 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net,r
                 managed_dns.after(out,cls)
             assert client.returncode==server.returncode==0,(client.returncode,server.returncode,cls[-1000:],sls[-1000:])
             assert TUN not in guest("ip","-o","link","show") and SERVER_TUN not in ns(SERVER,"ip","-o","link","show")
+            if managed_dns:
+                managed_dns.witness["native_business_stop"]={"android_joined":stop_counts(cls)["joined_reader"],
+                    "linux_joined":stop_counts(sls)["joined_reader"],"owned_tuns_removed":True}
+            if failure is not None:
+                raise failure
             marker=f"carrier={mode if game else 'normal'} backend="
             android_applied,=re.findall(r"WBD_CLIENT_QOS_APPLIED server=false [^\n]*"+marker+r"(raw|l4)",cls)
             linux_applied,=re.findall(r"WBD_CLIENT_QOS_APPLIED server=true [^\n]*"+marker+r"(raw|l4)",sls)

@@ -1,0 +1,142 @@
+
+name: M0 H3046 Android normal mode and tunnel DNS cross-check
+on:
+  push:
+    branches: [experiment/m0-android-root-port]
+    paths:
+      - '.github/workflows/m0-android-root-mode-dns-cross.yml'
+      - 'tools/m0_android_root_*'
+permissions:
+  contents: read
+  actions: read
+env:
+  H3046_PRODUCT: a1b26c5d4756eb08c4e94d60cb119ce514f7f142
+  H3046_NATIVE_RUN: '50099586687'
+  H3046_APK_RUN: '50104223923'
+jobs:
+  android-mode-and-dns:
+    if: contains(github.event.head_commit.message, '[h3046-android-mode-dns]')
+    name: Android API ${{ matrix.api }} ${{ matrix.profile }} Tunnel DNS
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [35, 36]
+        profile: [normal4, normal-fixed4, normal-auto4]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 24
+    env:
+      WBD_ANDROID_ARTIFACT_SOURCE: a1b26c5d4756eb08c4e94d60cb119ce514f7f142
+      WBD_ANDROID_FIXTURE_FOREGROUND: '1'
+      RUNNER_ENVIRONMENT: ${{ runner.environment }}
+      ANDROID_TEST_API: ${{ matrix.api }}
+      NORMAL_PROFILE: ${{ matrix.profile }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ env.H3046_PRODUCT }}
+          path: h3046-frozen-input
+          persist-credentials: false
+      - name: Verify original input trees and immutable product receipts
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$H3046_PRODUCT" = "$WBD_ANDROID_ARTIFACT_SOURCE"
+          test "$GITHUB_SHA" = "$(git rev-parse HEAD)"
+          test "$H3046_PRODUCT" = "$(git -C h3046-frozen-input rev-parse HEAD)"
+          state="$RUNNER_TEMP/h3046-pinned-provenance"
+          mkdir -p "$state"
+          paths=(
+            android/root-app crates r0 Cargo.toml Cargo.lock rust-toolchain rust-toolchain.toml .cargo
+            tools/m0_android_root_native_build.sh tools/m0_plan029_linux_dual_native_build.sh
+            tools/m0_linux_glibc231_build.sh tools/m0_install_public_faketcp.py
+            tools/m0_install_public_realityfront_tests.py
+          )
+          git ls-tree "$GITHUB_SHA" -- "${paths[@]}" > "$state/product-inputs-current.log"
+          git -C h3046-frozen-input ls-tree "$H3046_PRODUCT" -- "${paths[@]}" > "$state/product-inputs-replayed.log"
+          test -s "$state/product-inputs-current.log"
+          cmp "$state/product-inputs-current.log" "$state/product-inputs-replayed.log"
+          check_artifact() {
+            local id="$1" name="$2" digest="$3" run="$4" sha="$5"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" |
+              jq -e --arg n "$name" --arg d "sha256:$digest" --arg r "$run" --arg s "$sha" \
+                '.expired==false and .name==$n and .digest==$d and (.workflow_run.id|tostring)==$r and .workflow_run.head_sha==$s'
+          }
+          check_artifact 17138770038 m0-android-root-native-amd64 \
+            b2bdd98fb3ee0b33a3c92830c9a752b482bfa7afb5fffd3a7a06cc73ddc2d91f "$H3046_NATIVE_RUN" "$H3046_PRODUCT"
+          check_artifact 17138870344 m0-android-root-linux-peer \
+            e136145b768124ff46467a9f4f1354b5e3bc5e57aaca069d563faf15f53bcaf1 "$H3046_NATIVE_RUN" "$H3046_PRODUCT"
+          check_artifact 17139172477 m0-h3045-coexist-amd64 \
+            8f1d3150335536ee5f5f50f0f77942481101ecda1e5091f06bd039d7403ee12e "$H3046_APK_RUN" f7addecf139ead26feebb4fd80d79bb79f9b2a8c
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: m0-android-root-native-amd64
+          path: android-root-native
+          run-id: ${{ env.H3046_NATIVE_RUN }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: m0-android-root-linux-peer
+          path: android-root-peer
+          run-id: ${{ env.H3046_NATIVE_RUN }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: m0-h3045-coexist-amd64
+          path: original-coexist
+          run-id: ${{ env.H3046_APK_RUN }}
+          github-token: ${{ github.token }}
+      - name: Protected IPv4 literal traffic, selected app DNS, and held owner cleanup
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk=original-coexist/WBD-Root-0.3045-Coexist-amd64.apk
+          case "$ANDROID_TEST_API:$NORMAL_PROFILE" in
+            35:normal4|35:normal-fixed4|35:normal-auto4|36:normal4|36:normal-fixed4|36:normal-auto4) ;;
+            *) exit 2 ;;
+          esac
+          mkdir -p linux-peer h3046-evidence
+          tar -xf android-root-peer/linux-bundle.tar -C linux-peer
+          (cd linux-peer && sha256sum -c SHA256SUMS)
+          (cd android-root-native && sha256sum -c SHA256SUMS)
+          (cd original-coexist && sha256sum -c APK_SHA256)
+          test "$(sha256sum "$apk" | cut -d ' ' -f 1)" = ee05c84a5e4889ff4d803a7ddcbbe38f9afee0c556c3818c04171b640b30a1a0
+          sdk="${ANDROID_HOME:?official SDK needed}"
+          "$sdk/cmdline-tools/latest/bin/sdkmanager" --install 'platforms;android-35' 'build-tools;35.0.0' \
+            'platform-tools' 'emulator' "system-images;android-$ANDROID_TEST_API;default;x86_64"
+          "$sdk/build-tools/35.0.0/apksigner" verify "$apk"
+          export PATH="$sdk/platform-tools:$PATH"
+          test -c /dev/kvm || { echo 'KVM capability unavailable'; exit 1; }
+          if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then
+            if command -v setfacl >/dev/null; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+            else sudo chown "$(id -u):$(id -g)" /dev/kvm; fi
+          fi
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq iproute2 iptables iputils-ping openssl libpulse0 dnsmasq-base nftables tcpdump
+          code=0
+          python3 -u tools/m0_android_root_managed_dns_check.py --android-native android-root-native --linux-native linux-peer \
+            --policy tunnel --fec-profile "$NORMAL_PROFILE" --android-api "$ANDROID_TEST_API" --owner-apk "$apk" \
+            --h3045-replay-inputs "$RUNNER_TEMP/h3046-pinned-provenance" \
+            --out "$RUNNER_TEMP/h3046-runner-private" --receipt h3046-evidence/android-mode-and-dns.json \
+            > "$RUNNER_TEMP/h3046-runner-private.log" 2>&1 || code=$?
+          if [[ -s h3046-evidence/android-mode-and-dns.json ]]; then
+            jq '{status,stage,profile,mode}' h3046-evidence/android-mode-and-dns.json
+          fi
+          exit "$code"
+      - name: Publish typed business record only
+        if: "!cancelled()"
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: m0-h3046-api${{ matrix.api }}-${{ matrix.profile }}-${{ github.sha }}
+          path: h3046-evidence/android-mode-and-dns.json
+          if-no-files-found: warn
+          retention-days: 14

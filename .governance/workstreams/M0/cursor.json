@@ -4,14 +4,14 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 3045,
-  "checkpoint_sha": "528a579a487a4b9aaf74be71f32c2d973427ac68",
+  "sequence": 3046,
+  "checkpoint_sha": "dde9e90ee23acda4294613e30595bd9bb97ae96c",
   "progress": "partial",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H3045: Android Root feature adaptation and release interface",
-  "why_now": "H3044 restores business and scoped system DNS, but the old Root product's CN IPv4 and managed application DNS capabilities were not ported.",
-  "done_when": "Map suitable Android cards to exact implementation and independent actual GUI/network evidence; report physical and unsupported platform paths separately.",
-  "next_action": "Controlled H3045 complete. Only if a physical Android trial is authorized, install the independent H3045 APK alongside the existing release with the old tunnel disconnected; validate Root Manager, two representative App DNS paths, Normal/Game traffic, and Wi-Fi/cellular lifecycle.",
+  "current_task": "H3046: Android Root Normal Fixed and Auto business after native readiness",
+  "why_now": "The Android 16 user reported no ordinary app network in Normal Fixed/Auto despite a proven local handoff, while Off works. The existing AVD business and managed DNS gates did not exercise this overlap.",
+  "done_when": "Classify and reproduce the first failed owned data layer using both numeric/app DNS paths and matched Off; repair and verify when reproduced. Keep physical/runtime limitations explicit.",
+  "next_action": "Run exact-source Off/Fixed1/Auto with identical managed tunnel DNS, separate actual small TCP/UDP, near-MTU, app DNS and owned Stop at API35/API36; use further evidence only as needed.",
   "unverified": true,
   "last_tested_source": "a1b26c5d4756eb08c4e94d60cb119ce514f7f142",
   "evidence_refs": [
@@ -19,15 +19,15 @@
     "docs/evidence/M0/20261217-H3045-ANDROID-SEPARATE-PACKAGE-COINSTALL-PASS.json"
   ],
   "context_refs": [
+    "docs/devlog/M0/20261218-M0-H3046-ANDROID-NORMAL-FEC-DATA.md",
     "docs/devlog/M0/20261217-M0-H3045-ANDROID-FEATURE-PORT.md",
     "docs/devlog/M0/20261217-M0-H3044-ANDROID-MODES-AND-DNS.md",
     "docs/devlog/M0/20261217-M0-H3043-ANDROID-IPV4-COLD-RX-HANDOFF.md",
     "docs/devlog/M0/20261217-M0-H3042-ANDROID-POSTAUTH-STAGES.md",
     "docs/devlog/M0/20261217-M0-H3041-ANDROID-16K-APK.md",
     "docs/devlog/M0/20261217-M0-H3040-ANDROID-IPV6-NATIVE-TX.md",
-    "docs/devlog/M0/20261217-M0-H3039-ANDROID-ROOT-MODES-ROUTES.md",
-    "docs/evidence/M0/20261217-H3045-ANDROID-STOCK-CHINA-IPV4-PASS.json"
+    "docs/devlog/M0/20261217-M0-H3039-ANDROID-ROOT-MODES-ROUTES.md"
   ],
   "open_requests": [],
-  "partial_summary": "H3045 controlled scope accepted: seven IPv4 Native transport modes, two IPv6 peer/QoS cases, four App DNS policies, China IPv4 routing, new actual launcher and profile Save/reopen. Exact immutable retries retained alongside failed first checks. The independent ARM64 APK was verified and earlier 0.3044 plus later package both launched on official stock x86_64; real handset Root Manager, cellular and hotspot/inner IPv6 remain unqualified."
+  "partial_summary": "Host-side H3045 scope was qualified. Physical A1 Fixed and Auto reported no application network after native/UID/DNS owner ready. Actual numeric IPv4, managed resolver query/reply, and peer FEC/MTU are unproven."
 }

@@ -463,6 +463,7 @@ public final class m0_android_root_traffic extends Instrumentation {
                     if (!Arrays.equals(data(n, salt + 32 + index), recv)) throw new IllegalStateException("UDP hash/bytes");
                     udpDown.write(recv);
                     index++;
+                    out.putInt("udp_echoes_completed",index);
                 }
                 out.putString("udp_up", sha(udpUp.toByteArray()));
                 out.putString("udp_down", sha(udpDown.toByteArray()));

@@ -166,7 +166,8 @@ def owned_dhcp(out, dns=None):
 
 
 @contextmanager
-def emulator(out,medium="ethernet",classic_wifi=False):
+def emulator(out,medium="ethernet",classic_wifi=False,*,api=35):
+    assert api in (35,36)
     sdk=Path(os.environ["ANDROID_HOME"])
     binary=sdk/"emulator/emulator"
     assert Path("/dev/kvm").is_char_device() and os.access("/dev/kvm",os.R_OK|os.W_OK), "CAPABILITY_UNAVAILABLE: hosted KVM"
@@ -189,7 +190,7 @@ def emulator(out,medium="ethernet",classic_wifi=False):
         env=dict(os.environ,ANDROID_HOME=str(sdk),ANDROID_SDK_ROOT=str(sdk),
                  ANDROID_AVD_HOME=str(registry))
         create=call([sdk/"cmdline-tools/latest/bin/avdmanager","create","avd","--name",AVD,
-            "--path",registry/(AVD+".avd"),"--package","system-images;android-35;default;x86_64",
+            "--path",registry/(AVD+".avd"),"--package",f"system-images;android-{api};default;x86_64",
             "--device","pixel","--force"],input="no\n",env=env)
         (out/"avd-create.log").write_text(create.stdout+create.stderr)
         listed=call([binary,"-list-avds"],env=env)
@@ -232,12 +233,13 @@ def emulator(out,medium="ethernet",classic_wifi=False):
                             proc.wait(5)
 
 
-def build_identity():
+def build_identity(*,api=35):
+    assert api in (35,36)
     fields={key:guest("getprop",key) for key in (
         "ro.build.type","ro.debuggable","ro.build.fingerprint","ro.product.cpu.abi",
         "ro.build.version.sdk","ro.kernel.qemu","ro.boot.qemu","ro.boot.verifiedbootstate")}
     assert fields["ro.build.type"] in ("eng","userdebug") and fields["ro.debuggable"]=="1",fields
-    assert fields["ro.product.cpu.abi"]=="x86_64" and fields["ro.build.version.sdk"]=="35",fields
+    assert fields["ro.product.cpu.abi"]=="x86_64" and fields["ro.build.version.sdk"]==str(api),fields
     assert "1" in (fields["ro.kernel.qemu"],fields["ro.boot.qemu"]),fields
     assert guest("id","-u")=="2000","regular app smoke must precede any adb-root CLI business"
     return fields
