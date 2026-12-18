@@ -15,6 +15,7 @@
   "unverified": true,
   "last_tested_source": "98d218939b8551631504777bf8966bc7ad86d361",
   "evidence_refs": [
+    "docs/evidence/M0/H3072-WINDOWS-IPV6-SEVEN-MODE-RESULT.json",
     "docs/evidence/M0/H3071-WINDOWS-IPV6-CAPTURE-RESULT.json"
   ],
   "context_refs": [
@@ -28,5 +29,5 @@
   "open_requests": [
     "docs/devlog/M0/H3072-WINDOWS-IPV6-MODE-MATRIX-PERFORMANCE.md"
   ],
-  "partial_summary": "H3071 all three Windows/WSL jobs passed with actual IPv6 Normal literal + Auto AAAA, before/during/after ordinary IPv6 TCP+UDP two-run capture, owned Stop and IPv4 Normal regression."
+  "partial_summary": "H3072 Windows/WSL exact outer IPv6 all seven passed with before/during/after ordinary IPv6 TCP+UDP and owned Stop; focused matched performance still pending."
 }

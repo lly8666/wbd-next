@@ -1,0 +1,215 @@
+{
+  "schema_version": 1,
+  "role_id": "M0",
+  "task_id": "M0-DUAL-RUST-TCP",
+  "reservation_revision": 4,
+  "assignment_epoch": 1,
+  "source_sha": "98d218939b8551631504777bf8966bc7ad86d361",
+  "harness_sha": "2a40238792b1768940971f299a21843310e6d071",
+  "run_id": "50319606981",
+  "kind": "functional",
+  "result": "PASS",
+  "artifact_verified": true,
+  "scope": "Seven hosted Windows WinXDP/WSL L4 native modes with original IPv6 outside, ordinary application IPv6 defaults captured, IPv4 inner TCP+UDP and owned Stop.",
+  "explicit_bound_and_more_specific_routes": "out of scope",
+  "real_hardware": "NOT_RUN",
+  "prior_exact_ipv4_normal": "50314989258/job/155206318073",
+  "modes": {
+    "normal": {
+      "job_id": 155218771667,
+      "artifact_id": 17237391180,
+      "zip_sha256": "sha256:0abe3819b5a74080a8b1f73b3a9bb5bda23835d00c450a3001ad61832ed1a698",
+      "true_outer_family": 6,
+      "receipt_outer_mss": 1400,
+      "inner_tcp": "PASS_REAL_WINDOWS_TO_LINUX_NATIVE_ORIGIN_TCP",
+      "inner_udp": "PASS_ACTUAL_TWO_OS_KERNEL_UDP",
+      "phase_peer_echoes": {
+        "before": {
+          "tcp": 1,
+          "udp": 1
+        },
+        "during": {
+          "tcp": 0,
+          "udp": 0
+        },
+        "after": {
+          "tcp": 1,
+          "udp": 1
+        }
+      },
+      "during_route_prefixes": [
+        "8000::/1",
+        "::/1"
+      ],
+      "stop": "PASS_BOTH_OWNED"
+    },
+    "game4": {
+      "job_id": 155218771603,
+      "artifact_id": 17237365787,
+      "zip_sha256": "sha256:1d498dbb25a76169bb578640cb302c2fae89746c97aa09eea082228425916d9f",
+      "true_outer_family": 6,
+      "receipt_outer_mss": 1400,
+      "inner_tcp": "PASS_REAL_WINDOWS_TO_LINUX_NATIVE_ORIGIN_TCP",
+      "inner_udp": "PASS_ACTUAL_TWO_OS_KERNEL_UDP",
+      "phase_peer_echoes": {
+        "before": {
+          "tcp": 1,
+          "udp": 1
+        },
+        "during": {
+          "tcp": 0,
+          "udp": 0
+        },
+        "after": {
+          "tcp": 1,
+          "udp": 1
+        }
+      },
+      "during_route_prefixes": [
+        "8000::/1",
+        "::/1"
+      ],
+      "stop": "PASS_BOTH_OWNED"
+    },
+    "fixed": {
+      "job_id": 155218772048,
+      "artifact_id": 17237261085,
+      "zip_sha256": "sha256:cb061cb152905bd0e3a46389a05a5b140ad95dc1ad893e0b88ba005c43413998",
+      "true_outer_family": 6,
+      "receipt_outer_mss": 1400,
+      "inner_tcp": "PASS_REAL_WINDOWS_TO_LINUX_NATIVE_ORIGIN_TCP",
+      "inner_udp": "PASS_ACTUAL_TWO_OS_KERNEL_UDP",
+      "phase_peer_echoes": {
+        "before": {
+          "tcp": 1,
+          "udp": 1
+        },
+        "during": {
+          "tcp": 0,
+          "udp": 0
+        },
+        "after": {
+          "tcp": 1,
+          "udp": 1
+        }
+      },
+      "during_route_prefixes": [
+        "8000::/1",
+        "::/1"
+      ],
+      "stop": "PASS_BOTH_OWNED"
+    },
+    "auto": {
+      "job_id": 155218771644,
+      "artifact_id": 17236519450,
+      "zip_sha256": "sha256:ff543b463fc6783e5289cac30c5f68af3893e1b7a8006d7f8a04a364f125635d",
+      "true_outer_family": 6,
+      "receipt_outer_mss": 1400,
+      "inner_tcp": "PASS_REAL_WINDOWS_TO_LINUX_NATIVE_ORIGIN_TCP",
+      "inner_udp": "PASS_ACTUAL_TWO_OS_KERNEL_UDP",
+      "phase_peer_echoes": {
+        "before": {
+          "tcp": 1,
+          "udp": 1
+        },
+        "during": {
+          "tcp": 0,
+          "udp": 0
+        },
+        "after": {
+          "tcp": 1,
+          "udp": 1
+        }
+      },
+      "during_route_prefixes": [
+        "8000::/1",
+        "::/1"
+      ],
+      "stop": "PASS_BOTH_OWNED"
+    },
+    "game2": {
+      "job_id": 155218771568,
+      "artifact_id": 17236519418,
+      "zip_sha256": "sha256:dc9446c022ff454aeeeea30db9605d12a01402d203d4fbd79198c4b5cbc04412",
+      "true_outer_family": 6,
+      "receipt_outer_mss": 1400,
+      "inner_tcp": "PASS_REAL_WINDOWS_TO_LINUX_NATIVE_ORIGIN_TCP",
+      "inner_udp": "PASS_ACTUAL_TWO_OS_KERNEL_UDP",
+      "phase_peer_echoes": {
+        "before": {
+          "tcp": 1,
+          "udp": 1
+        },
+        "during": {
+          "tcp": 0,
+          "udp": 0
+        },
+        "after": {
+          "tcp": 1,
+          "udp": 1
+        }
+      },
+      "during_route_prefixes": [
+        "8000::/1",
+        "::/1"
+      ],
+      "stop": "PASS_BOTH_OWNED"
+    },
+    "game2-fec": {
+      "job_id": 155218771554,
+      "artifact_id": 17235743115,
+      "zip_sha256": "sha256:a5df9dd4372dd46c9037352534a584838296e08263d54de2f7e6c121b0580ef3",
+      "true_outer_family": 6,
+      "receipt_outer_mss": 1400,
+      "inner_tcp": "PASS_REAL_WINDOWS_TO_LINUX_NATIVE_ORIGIN_TCP",
+      "inner_udp": "PASS_ACTUAL_TWO_OS_KERNEL_UDP",
+      "phase_peer_echoes": {
+        "before": {
+          "tcp": 1,
+          "udp": 1
+        },
+        "during": {
+          "tcp": 0,
+          "udp": 0
+        },
+        "after": {
+          "tcp": 1,
+          "udp": 1
+        }
+      },
+      "during_route_prefixes": [
+        "8000::/1",
+        "::/1"
+      ],
+      "stop": "PASS_BOTH_OWNED"
+    },
+    "game4-fec": {
+      "job_id": 155218771562,
+      "artifact_id": 17235129894,
+      "zip_sha256": "sha256:318accd0a54fd2168fa503ef77cbab2f09492a0c107c7d22918615c7820a0c62",
+      "true_outer_family": 6,
+      "receipt_outer_mss": 1400,
+      "inner_tcp": "PASS_REAL_WINDOWS_TO_LINUX_NATIVE_ORIGIN_TCP",
+      "inner_udp": "PASS_ACTUAL_TWO_OS_KERNEL_UDP",
+      "phase_peer_echoes": {
+        "before": {
+          "tcp": 1,
+          "udp": 1
+        },
+        "during": {
+          "tcp": 0,
+          "udp": 0
+        },
+        "after": {
+          "tcp": 1,
+          "udp": 1
+        }
+      },
+      "during_route_prefixes": [
+        "8000::/1",
+        "::/1"
+      ],
+      "stop": "PASS_BOTH_OWNED"
+    }
+  }
+}
