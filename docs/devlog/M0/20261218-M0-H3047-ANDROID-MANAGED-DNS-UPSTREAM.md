@@ -34,6 +34,33 @@ H3047 package must coexist with previously delivered 0.3045 and
 authorized root interface. No outer transport, authentication or
 server deployment changes.
 
+## Owned acceptance
+
+Product 82cdbfe83d643d59a9da635aee25fdaca13391fc built Android x86_64,
+Android ARM64 and the matching Linux x86_64 peer. The older Ethernet
+job on the same build remained blocked at the stock guest's DHCP lease, before
+the product launched; this is distinct from the scoped stock Wi-Fi tests.
+
+Six stock Android 36/Linux L4 tests passed across three original workflows:
+50208667851 (Tunnel Off and Fixed6), 50209059499 (manual Direct),
+50209627873 (System, Domain Split and Tunnel Auto). Earlier pending or
+failed fixture states are kept separately. On Tunnel, App EDNS4096
+was announced as 1232 to the actual chosen IPv4 UDP upstream in the
+authenticated TUN. The synthetic no-response cases used same-endpoint
+TCP; valid negative replies were returned unchanged. Physical-only
+and System did not gain this silent-UDP retry. Bootstrap and excluded
+ordinary UID used their selected physical DNS. Domain split hit both
+approved egresses; wrong-authority count was zero. HTTP after resolution,
+numeric TCP/UDP, and owned Stop were verified.
+
+The same-source, signed ARM64 candidate has an independent AppID, not a
+replacement for existing installs. Handset manager approval remains
+with its user. The user's report distinguishes a subset of destinations
+from blanket DNS outage, but includes neither records nor DNS error
+classes. No public domain or actual user upstream was contacted.
+A dormant direct-mode follow-selected-network checkbox is a separate UI
+persistence limitation; manual address values were the change here.
+
 ```feature-impact
 {"kind":"updated","ids":["android-root-client"],"reason":"Preserve dormant custom DNS settings and make managed IPv4 tunneled DNS use a bounded UDP offer and a same-resolver TCP retry, with independent stock and physical qualifications."}
 ```

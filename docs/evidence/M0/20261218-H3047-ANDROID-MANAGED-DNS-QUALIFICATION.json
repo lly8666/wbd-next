@@ -1,0 +1,333 @@
+{
+  "schema_version": 1,
+  "role_id": "M0",
+  "task_id": "M0-DUAL-RUST-TCP",
+  "kind": "functional",
+  "source_sha": "82cdbfe83d643d59a9da635aee25fdaca13391fc",
+  "harness_sha": "ac19196c4d72346e80da502d2aa8bee0a5d29aea",
+  "run_id": "50209627873",
+  "attempt": 1,
+  "artifact_id": "17188442112",
+  "artifact_zip_sha256": "ed79ff75934c1c277a2fcc0c5a32aebf963990b5221dca7ac340f8df070c1ec1",
+  "artifact_verified": true,
+  "result": "PASS",
+  "classification": "STOCK_ANDROID_MANAGED_DNS_FUNCTIONAL_SCOPE",
+  "physical": "NOT_RUN",
+  "schema": "M0_H3047_ANDROID_MANAGED_DNS_QUALIFICATION_V1",
+  "qualification": "FUNCTIONAL_PASS_STOCK_DNS_PARTIAL_PHYSICAL",
+  "product": "82cdbfe83d643d59a9da635aee25fdaca13391fc",
+  "baseline": "a1b26c5d4756eb08c4e94d60cb119ce514f7f142",
+  "builds": {
+    "run": 50208164306,
+    "linux_x64": "PASS",
+    "android_amd64": "PASS",
+    "android_arm64": "PASS",
+    "ethernet_legacy_default_job": "BLOCKED_BEFORE_PRODUCT_START_NO_DHCP_LEASE"
+  },
+  "arm64": {
+    "artifact": 17187861374,
+    "package": "org.wbdnext.rootclient.h3047",
+    "version": "0.3047",
+    "filename": "WBD-Root-0.3047-Coexist-arm64.apk",
+    "size_bytes": 8647932,
+    "sha256": "86e2e20fab0a5e1fae9ca88fa56290859dec1506d96d59c08fadf49c0c414927",
+    "official_archive_sha256": "8b924ab80552bda647b1070c58a21a4a38b14c6fc95afb4322ce30819212b18e",
+    "elf": "AARCH64",
+    "load_alignment_bytes": 16384,
+    "apk_signature": "V3",
+    "signer_sha256": "8b55b1a5c676969896983a794d406619bbc7fa0ade622b54f4dfe08c76417aa6",
+    "physical_install": "NOT_RUN"
+  },
+  "checked_tunnel": {
+    "run": 50208667851,
+    "job": 154847417555,
+    "artifact": 17188165708,
+    "archive_sha256": "9a0890038db32c61c09ca4c4a55e2fd94fbae7c402f1a0ece0b29ff86c4839a8",
+    "android_api": 36,
+    "guest": "STOCK_X86_64_AOSP_ISOLATED_WIFI",
+    "peer": "LINUX_L4_IPV4",
+    "scope": "ALL_ORDINARY_APPS_AND_A_REAL_EXCLUDED_UID",
+    "statuses": {
+      "normal_off": "PASS",
+      "normal_fixed6": "PASS"
+    },
+    "actual_fixed6_both_sides": true,
+    "tun_mtu_bytes": {
+      "normal_off": 1279,
+      "normal_fixed6": 1265
+    },
+    "app_edns_bytes": 4096,
+    "upstream_udp_edns_bytes": 1232,
+    "full_dns_answer_on_app_udp_bytes": 2007,
+    "full_dns_answer_on_app_tcp_bytes": 4679,
+    "ipv4_udp_tc_and_same_endpoint_tcp": true,
+    "no_udp_answer_and_same_endpoint_tcp": true,
+    "fixed_application_literal_tcp_udp_hash_eof": true,
+    "ordinary_hostname_http_hash_eof_bytes": 4099,
+    "exact_rcodes": [
+      "NXDOMAIN",
+      "REFUSED",
+      "SERVFAIL"
+    ],
+    "a_aaaa_cname": true,
+    "wrong_authority_or_source": 0,
+    "excluded_uid_kept_selected_network_dns": true,
+    "independent_cold_bootstrap_on_physical_selected_dns": true,
+    "stop_owned_dns_rules_and_tuns_removed": true
+  },
+  "candidate_followups": {
+    "operating_scope": "All six stock DNS trials verified. No physical results.",
+    "gui_and_coinstall_run": 50209745579,
+    "remaining": "Exact APK user interface Save/Restore and on-site symptom followup."
+  },
+  "boundaries": {
+    "physical_android_arm64": "NOT_RUN",
+    "app_root_manager": "NOT_RUN",
+    "public_names_or_user_upstream": "NOT_RUN",
+    "native_app_encrypted_dns_and_ipv6_dns_transport": "NOT_IN_SCOPE",
+    "site_reachability": "NOT_INFERRED_FROM_DNS"
+  },
+  "checked_direct": {
+    "run": 50209059499,
+    "job": 154848742242,
+    "artifact": 17188091645,
+    "status": "PASS",
+    "api": 36,
+    "carrier": "PHYSICAL_WIFI",
+    "ordinary_app_dns_upstream": "EXPLICIT_DIRECT",
+    "excluded_app_kept_system_dns": true,
+    "wrong_authority_or_source": 0,
+    "a_aaaa_cname": true,
+    "negative_same_authority_tcp_queries": 0,
+    "negative_rcodes": [
+      "NXDOMAIN",
+      "REFUSED",
+      "SERVFAIL"
+    ],
+    "ordinary_http_hash_eof_bytes": 4099,
+    "full_udp_reply_bytes": 2007,
+    "upstream_udp_edns_bytes": 4096,
+    "tc_same_endpoint_tcp": true,
+    "silent_udp_expanded_tcp_retry": "NOT_APPLICABLE_TO_DIRECT",
+    "same_resolver_non_dns_tcp": "TUNNEL",
+    "stop_complete": true
+  },
+  "first_policy_matrix": {
+    "run": 50209059499,
+    "system": "NO_OWNER_BEFORE_DNS",
+    "tunnel_auto": "NO_STOCK_ADB_ROOT_READBACK",
+    "domain_split": "NO_STOCK_ADB_ROOT_READBACK",
+    "direct": "PASS"
+  },
+  "first_ui": {
+    "run": 50208883806,
+    "status": "INVALID_OLD_CHECKER_ARGUMENT"
+  },
+  "second_ui": {
+    "run": 50209249453,
+    "artifact": 17187334073,
+    "status": "STOCK_LAUNCHER_ONLY_SETTINGS_PREPARE_NOT_COMPLETED"
+  },
+  "checked_policy_replay": {
+    "run": 50209627873,
+    "harness": "ac19196c4d72346e80da502d2aa8bee0a5d29aea",
+    "api": 36,
+    "passed": 3,
+    "failed": 0,
+    "profiles": [
+      {
+        "id": "17188442112",
+        "policy": "cn",
+        "profiles": [
+          "normal4"
+        ],
+        "status": "PASS",
+        "stage": "COMPLETE",
+        "stock": {
+          "root_request": "ACKNOWLEDGED",
+          "uid0_and_enforcing": "PASS",
+          "unroot_request": "ACKNOWLEDGED",
+          "uid2000_and_enforcing": "PASS"
+        },
+        "trials": {
+          "normal4": {
+            "status": "PASS",
+            "route": [
+              "AUTHENTICATED_LEASE",
+              "LINUX_PEER_EGRESS",
+              "PHYSICAL_WIFI"
+            ],
+            "chosen": true,
+            "chosenT": true,
+            "readback": {
+              "selected_marked_uid_rules": 6,
+              "tunnel_upstream_rules": 2,
+              "owned_dns_links": 1,
+              "udp_tcp53_redirects": 2,
+              "listener_guards": 4
+            },
+            "scope": "cn",
+            "physicalBoot": "PASS",
+            "edns": [
+              1232
+            ],
+            "retry": {
+              "ordinary_app_did_not_retry": true,
+              "upstream_udp_no_reply": 1,
+              "same_selected_upstream_tcp_answer": 1,
+              "app_outcome": "A",
+              "status": "PASS"
+            },
+            "payload": 4099,
+            "rc": [
+              3,
+              5,
+              2
+            ],
+            "rctcp": 0,
+            "stop": {
+              "native_managed_dns_removed": true,
+              "uid_route_removed": true,
+              "owned_rules_firewall_and_dummy_gone": true
+            },
+            "wrong": 0
+          }
+        }
+      },
+      {
+        "id": "17188178491",
+        "policy": "system",
+        "profiles": [
+          "normal4"
+        ],
+        "status": "PASS",
+        "stage": "COMPLETE",
+        "stock": {
+          "root_request": "ACKNOWLEDGED",
+          "uid0_and_enforcing": "PASS",
+          "unroot_request": "WAITING_AFTER_TRANSPORT_RESTART",
+          "uid2000_and_enforcing": "PASS"
+        },
+        "trials": {
+          "normal4": {
+            "status": "PASS",
+            "route": [
+              "PHYSICAL_WIFI"
+            ],
+            "chosen": false,
+            "chosenT": false,
+            "scope": "system",
+            "sysRules": 120,
+            "sysNoOwner": true,
+            "physicalBoot": "PASS",
+            "edns": [
+              4096
+            ],
+            "retry": {
+              "ordinary_app_did_not_retry": true,
+              "upstream_udp_no_reply": 1,
+              "same_selected_upstream_tcp_answer": 0,
+              "app_outcome": "TIMEOUT",
+              "status": "NO_SUCCESSFUL_FALLBACK"
+            },
+            "payload": 4099,
+            "rc": [
+              3,
+              5,
+              2
+            ],
+            "rctcp": 0,
+            "stop": {
+              "native_system_dns_exception_removed": true,
+              "uid_route_removed": true,
+              "all_owned_rules_clean": true,
+              "no_managed_dns_owner": true
+            },
+            "wrong": 0
+          }
+        }
+      },
+      {
+        "id": "17187173644",
+        "policy": "tunnel",
+        "profiles": [
+          "normal-auto4"
+        ],
+        "status": "PASS",
+        "stage": "COMPLETE",
+        "stock": {
+          "root_request": "ACKNOWLEDGED",
+          "uid0_and_enforcing": "PASS",
+          "unroot_request": "ACKNOWLEDGED",
+          "uid2000_and_enforcing": "PASS"
+        },
+        "trials": {
+          "normal-auto4": {
+            "status": "PASS",
+            "route": [
+              "AUTHENTICATED_LEASE",
+              "LINUX_PEER_EGRESS"
+            ],
+            "chosen": false,
+            "chosenT": true,
+            "readback": {
+              "selected_marked_uid_rules": 6,
+              "tunnel_upstream_rules": 2,
+              "owned_dns_links": 1,
+              "udp_tcp53_redirects": 2,
+              "listener_guards": 4
+            },
+            "scope": "tunnel",
+            "physicalBoot": "PASS",
+            "edns": [
+              1232
+            ],
+            "retry": {
+              "ordinary_app_did_not_retry": true,
+              "upstream_udp_no_reply": 1,
+              "same_selected_upstream_tcp_answer": 1,
+              "app_outcome": "A",
+              "status": "PASS"
+            },
+            "payload": 4099,
+            "rc": [
+              3,
+              5,
+              2
+            ],
+            "rctcp": 0,
+            "stop": {
+              "native_managed_dns_removed": true,
+              "uid_route_removed": true,
+              "owned_rules_firewall_and_dummy_gone": true
+            },
+            "mode": {
+              "android": {
+                "mode": "auto",
+                "requested": 1,
+                "applied": 1,
+                "profile": 5,
+                "pending": false
+              },
+              "android_rx": {
+                "source_accepted": 191,
+                "parity_accepted": 153,
+                "systematic_tun": 13,
+                "recovered_tun": 0,
+                "tun_failed": 0
+              },
+              "linux": {
+                "mode": "auto",
+                "requested": 1,
+                "applied": 1,
+                "profile": 5
+              }
+            },
+            "wrong": 0
+          }
+        }
+      }
+    ]
+  },
+  "settings_boundary": "Manual upstreams retained across mode changes by product code. The dormant follow-selected-network checkbox is not independently retained."
+}

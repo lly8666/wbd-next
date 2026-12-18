@@ -18,12 +18,13 @@
     "application_dns": "follow Android system and Private DNS; opt-in managed plain DNS is current-profile IPv4 UDP/TCP53 only",
     "underlay": "compatible Wi-Fi first, otherwise native cellular IPv4; manual choice available",
     "destination_routing": "tunnel by default; optional local, manual CIDR, and bundled China IPv4 direct destinations",
-    "h3045_test_package": "org.wbdnext.rootclient.h3045"
+    "h3045_test_package": "org.wbdnext.rootclient.h3045",
+    "comparison_package": "org.wbdnext.rootclient.h3047"
   },
   "usage": {
     "cli": "Android root-only original client, using the supported device manager grant, retains an exact bounded owner lifecycle.",
     "config": "Current M0 server IPv4/IPv6/hostname plus TLS identity, support for Normal/Game/FEC and QoS; dns.direct is only for peer hostname bootstrap. Product application DNS is a separate IPv4 UDP/TCP port-53 policy.",
-    "gui": "Separate connection, server, app-scope and transport pages. IPv4 split routes support local/CIDR/China exceptions. App DNS: system, tunnel, direct or domains; custom servers persist across mode changes; startup DNS and Android Private DNS are separate. Fixed shows FEC strength; Game4 shows copy schedule; Normal shows padding. Default MTU 1350; saved values persist."
+    "gui": "Connection, servers, app scope and transport pages. App DNS: Android system, tunnel, direct or domain split. Manual resolvers persist; startup DNS and Android Private DNS are separate. Mode-specific FEC, Game4 schedule and Normal padding. MTU 1350, with optional local/CIDR/China IPv4 exceptions."
   },
   "code_refs": [
     "android/root-app/AndroidManifest.xml",
@@ -137,7 +138,7 @@
     },
     {
       "platform": "Android ARM64/x86_64 distinct signed diagnostic APK + stock private GUI",
-      "scope": "Verified 16 KiB embedded ELF, distinct app and debug signature, actual x86 launcher and user-facing export button/document save. No physical root manager.",
+      "scope": "Verified 16 KiB native, separate signed APK and stock export UI. No handset manager.",
       "status": "BUILD_PASS",
       "source_sha": "821477e9fc7737c064d664849f2206a417420bc6",
       "evidence": "docs/evidence/M0/20261217-H3042-ANDROID-DIAGNOSTIC-BUILD-GUI.json"
@@ -172,14 +173,14 @@
     },
     {
       "platform": "Stock Android 15 x86_64 ordinary system DNS on authorized Wi-Fi",
-      "scope": "Exact prefills, Fixed1 save/reopen and ordinary literal payload pass; DHCP local DNS resolves in co-located fixture but wrong connected TUN source, physical before/after. Not direct resolver coverage.",
+      "scope": "Fixed1 and numeric traffic succeeded; connected DHCP DNS used the wrong TUN path despite answers, unlike before/after.",
       "status": "FAIL",
       "source_sha": "f299219297df1a52821e6b809bf1c5f738bcf053",
       "evidence": "docs/evidence/M0/20261217-H3044-ANDROID-LOCAL-RESOLVER-MISROUTE.json"
     },
     {
       "platform": "Stock Android 15 x86_64 and ARM64 native build",
-      "scope": "Seven IPv4 modes and Stop; independent Fixed1 bootstrap and system DNS, unrelated TCP control. Save/reopen and independent exact GUI pass. Hosted mode-control and handset not verified.",
+      "scope": "Seven IPv4 modes/Stop, Fixed1 bootstrap/system DNS and unrelated TCP; GUI Save/reopen. No handset.",
       "status": "FUNCTIONAL_PASS",
       "source_sha": "327ba039d99d102d9feeacd6bc2bad1ae742e8e3",
       "evidence": "docs/evidence/M0/20261217-H3044-ANDROID-DNS-UI-SEVEN-MODES-PASS.json"
@@ -200,14 +201,14 @@
     },
     {
       "platform": "Stock Android 15 x86_64 official independent signed packages; ARM64 exact embedded body verified",
-      "scope": "Old 0.3044 and new 0.3045 install and launch with separate UIDs. ARM64 preserves A1 DEX, native and policy bytes; no handset or Root Manager grant tested.",
+      "scope": "0.3044/0.3045 separate stock UIDs/launchers. ARM64 preserves A1 payload. No handset manager.",
       "status": "FUNCTIONAL_PASS",
       "source_sha": "a1b26c5d4756eb08c4e94d60cb119ce514f7f142",
       "evidence": "docs/evidence/M0/20261217-H3045-ANDROID-SEPARATE-PACKAGE-COINSTALL-PASS.json"
     },
     {
       "platform": "Exact Android H3045 x86_64 stock API35 on private Wi-Fi / original Linux L4; signed ARM64 and x86_64 APKs",
-      "scope": "Stock: seven IPv4 modes, two IPv6 peer/QoS arms, four DNS paths, China IPv4, TCP/UDP integrity and Stop. Exact GUI defaults, mode controls and DNS Save/reopen. First failures and exact-product repeats retained.",
+      "scope": "Seven IPv4 modes, two IPv6/QoS cases, four DNS policies, China IPv4 and Stop. Exact GUI mode and DNS Save/reopen; early failures retained.",
       "status": "FUNCTIONAL_PASS",
       "source_sha": "a1b26c5d4756eb08c4e94d60cb119ce514f7f142",
       "evidence": "docs/evidence/M0/20261217-H3045-ANDROID-FEATURE-MATRIX-SCOPED-PASS.json"
@@ -218,6 +219,13 @@
       "status": "FUNCTIONAL_PASS",
       "source_sha": "a1b26c5d4756eb08c4e94d60cb119ce514f7f142",
       "evidence": "docs/evidence/M0/20261218-H3046-ANDROID-NORMAL-FEC-MANAGED-DNS-ALL-APP-PASS.json"
+    },
+    {
+      "platform": "Stock Android 16 x86_64 / exact Linux L4",
+      "scope": "H3047 System, Direct, domain split and custom Tunnel Off/Fixed6/Auto. A/AAAA/CNAME, tunnel size/timeout retry, hostname HTTP, TCP/UDP and Stop.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "82cdbfe83d643d59a9da635aee25fdaca13391fc",
+      "evidence": "docs/evidence/M0/20261218-H3047-ANDROID-MANAGED-DNS-QUALIFICATION.json"
     },
     {
       "platform": "Android ARM64 actual device",
