@@ -4,25 +4,23 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 3036,
-  "checkpoint_sha": "54b5d4a29cd8da8833866f83a687628e8c843cf1",
+  "sequence": 3064,
+  "checkpoint_sha": "9bd7ab6a38cc9f176fdcad070d53205c90c09976",
   "progress": "partial",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "Direct nf_tables Full Cone capability and compatibility accepted",
-  "why_now": "User authorized applying the proven kernel fast path without requiring the nft executable and requested broad real kernel and distro tests.",
-  "done_when": "Prefer direct Netlink after verified real feature probe; retain real CLI/iptables fallback, default/off and owned lifetime. Verify exact same-source x64/ARM64 hosted and distinct distro/kernel environments without overclaiming.",
-  "next_action": "Scoped compatibility accepted. No deployment, hardware saturation or additional testing pending.",
-  "unverified": false,
-  "last_tested_source": "1c8412816a11a4c8cc3f17b47195f175c0bbc136",
+  "current_task": "Browser short-upload weak-link recovery and resource assessment",
+  "why_now": "User reported weak-network Windows browser uploads still slow and asked for both direction recovery history and measured resource costs.",
+  "done_when": "Demonstrate effective recovery on the short repeated Win browser workload, with independently paired equivalent Linux and download controls and product process cost.",
+  "next_action": "Use the already captured genuine Windows short requests to choose and verify one direction-specific recovery experiment. Do not promote the measured H3063 candidate.",
+  "unverified": true,
+  "last_tested_source": "9bd7ab6a38cc9f176fdcad070d53205c90c09976",
   "evidence_refs": [
-    "docs/evidence/M0/20261217-H3036-FULL-CONE-NETLINK-QUALIFICATION.json",
-    "docs/evidence/M0/20261217-H3036-FULL-CONE-NETLINK-LOCAL.json",
-    "docs/evidence/M0/20261217-H3035-FULL-CONE-PERFORMANCE.json"
+    "docs/evidence/M0/H3064-BROWSER-RECOVERY-RESOURCE-ASSESSMENT.json"
   ],
   "context_refs": [
-    "docs/devlog/M0/20261217-M0-H3036-FULL-CONE-NETLINK-ACCEPTANCE.md",
-    "docs/devlog/M0/20261217-M0-H3036-FULL-CONE-NETLINK.md"
+    "docs/devlog/M0/H3064-BROWSER-RECOVERY-RESOURCE-ACCOUNTING.md",
+    "docs/devlog/M0/H3063-BROWSER-SHORT-WRITE-RECOVERY-CANDIDATE.md"
   ],
   "open_requests": [],
-  "partial_summary": "Nine exact hosted groups passed in 50020723855: Ubuntu 24.04.5 Linux 7.0 on x64/ARM64 plus Ubuntu 22.04.5 Linux 6.8 x64. WSL Linux 6.6 and real KVM Ubuntu RT Linux 5.15 capability and rollback verified separately. Physical and distro-wide compatibility are not claimed."
+  "partial_summary": "H3063 and H3064 complete; poor Win browser upload reproduced and candidate acceptance explicitly failed despite green functional and resource jobs. No transport or release promotion; retained fixture only."
 }
