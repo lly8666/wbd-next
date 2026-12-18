@@ -3,7 +3,7 @@ name: M0 H3069 seeded Windows GET payload A/B
 on:
   push:
     branches: [experiment/m0-browser-upload-h3058]
-    paths: [.github/workflows/qa-m0-h3063-browser-ab.yml, tools/m0_h3069_prepare_seeded_tc.sh, tools/m0_wl_public_normal_e2e.py, crates/wbd-engine/src/v4_rust_tcp/flow.rs, crates/wbd-engine/src/v4_windows_rust_tcp.rs]
+    paths: [.github/workflows/qa-m0-h3063-browser-ab.yml, tools/m0_h3069_prepare_seeded_tc.sh, tools/m0_outer_stress.py, tools/m0_wl_public_normal_e2e.py, crates/wbd-engine/src/v4_rust_tcp/flow.rs, crates/wbd-engine/src/v4_windows_rust_tcp.rs]
 permissions: {contents: read, actions: read}
 concurrency:
   group: h3069-seeded-get-${{ github.ref }}
