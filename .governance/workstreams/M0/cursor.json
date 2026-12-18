@@ -5,17 +5,17 @@
   "reservation_revision": 4,
   "assignment_epoch": 1,
   "sequence": 3049,
-  "checkpoint_sha": "3009942800ef72466bbc1c9b9c37e1685bd8a770",
+  "checkpoint_sha": "2dd5e59ccc614d806fae37beeef389be3173ab06",
   "progress": "partial",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H3049: Android protected app application IPv6 egress privacy",
+  "current_task": "H3049: scoped Android IPv6 app egress and independent A/HTTPS acceptance recorded",
   "why_now": "On-device report shows physical IPv6 with tunnel IPv4; prior managed DNS did not provide a data-plane barrier.",
   "done_when": "Stock authorized App IPv6 literal TCP/UDP pre / active / Stop and excluded-app controls; both outer families continue authenticated IPv4 business and DNS; hardware remains separate.",
-  "next_action": "Freeze exact product source, build and run private Wi-Fi fixture for IPv6 and IPv4 outer. Do not infer public website reset or certificate causes.",
+  "next_action": "Offer the exact co-installable ARM64 package for ordinary userspace application retest; separate any specific handset resolver failure from data-plane IPv6 behavior.",
   "unverified": true,
-  "last_tested_source": "1f5e42d0c5f33cb538ebc3d360845e289b561db8",
+  "last_tested_source": "2dd5e59ccc614d806fae37beeef389be3173ab06",
   "evidence_refs": [
-    "docs/evidence/M0/20261218-H3048-ANDROID-AAAA-BOOTSTRAP-AND-DESKTOP-IPV6.json"
+    "docs/evidence/M0/20261218-H3049-ANDROID-SCOPED-IPV6-EGRESS.json"
   ],
   "context_refs": [
     "docs/devlog/M0/20261218-M0-H3049-ANDROID-SCOPED-IPV6-EGRESS.md",
@@ -28,5 +28,5 @@
     "docs/devlog/M0/20261217-M0-H3042-ANDROID-POSTAUTH-STAGES.md"
   ],
   "open_requests": [],
-  "partial_summary": "Implementation and acceptance in progress; the recorded last-tested source is the previous Android product."
+  "partial_summary": "Stock Android API36 controlled paths passed two outer address families and dedicated A/HTTPS, with verified guard removal. Physical Android and actual site-specific DNS or TLS reports remain unverified."
 }

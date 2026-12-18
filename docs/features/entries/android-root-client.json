@@ -231,11 +231,11 @@
       "evidence": "docs/evidence/M0/20261218-H3047-ANDROID-MANAGED-DNS-QUALIFICATION.json"
     },
     {
-      "platform": "Stock Android 36 / exact Linux L4",
-      "scope": "H3048 managed AAAA empty; System/excluded unchanged, A and data/Stop intact. Explicit AAAA server startup authenticates IPv6 outer.",
+      "platform": "Stock Android API36 / exact Linux L4",
+      "scope": "H3049 selected IPv6 TCP/UDP blocked; excluded/Stop preserved, outer 4/6 and real A/HTTPS pass.",
       "status": "FUNCTIONAL_PASS",
-      "source_sha": "1f5e42d0c5f33cb538ebc3d360845e289b561db8",
-      "evidence": "docs/evidence/M0/20261218-H3048-ANDROID-AAAA-BOOTSTRAP-AND-DESKTOP-IPV6.json"
+      "source_sha": "2dd5e59ccc614d806fae37beeef389be3173ab06",
+      "evidence": "docs/evidence/M0/20261218-H3049-ANDROID-SCOPED-IPV6-EGRESS.json"
     },
     {
       "platform": "Android ARM64 actual device",
