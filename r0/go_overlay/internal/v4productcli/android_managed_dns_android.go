@@ -124,7 +124,7 @@ func startAndroidManagedDNS(c config, tun *ownedTun, lease netip.Prefix,
 	if err != nil {
 		return nil, err
 	}
-	var options dnsnative.Config
+	options := dnsnative.Config{IPv4Only: true}
 	if cfg.physical.IsValid() {
 		options.Physical = netip.AddrPortFrom(cfg.physical, 53)
 	}

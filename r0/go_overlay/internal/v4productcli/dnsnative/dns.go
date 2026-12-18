@@ -61,6 +61,9 @@ type Config struct {
 	// TunnelUDPMax is the active tunnel IPv4 UDP payload budget (TUN MTU
 	// minus 28). Zero uses the conservative default. Physical DNS is unchanged.
 	TunnelUDPMax int
+	// IPv4Only is for the Android managed app resolver on its IPv4-only path.
+	// Ordinary AAAA queries receive a local NOERROR/NODATA response.
+	IPv4Only bool
 }
 
 // Resolver owns only per-generation wire handling, cache and upstream sockets.
@@ -213,6 +216,23 @@ func parseQuery(packet []byte) (question, error) {
 	q.cacheable = additional == 0 && flags&0x0010 == 0 && flags&0x0020 == 0
 	return q, nil
 }
+func ipv4OnlyAnswer(query []byte, q question) []byte {
+	// QR and RA; echo RD/CD, but the local policy answer is neither AA nor AD.
+	out := questionReply(query, q, 0x8080|(binary.BigEndian.Uint16(query[2:4])&0x0110))
+	if binary.BigEndian.Uint16(query[10:12]) != 0 {
+		var opt [11]byte
+		binary.BigEndian.PutUint16(opt[1:3], 41)
+		binary.BigEndian.PutUint16(opt[3:5], MaxQuery)
+		if query[q.end+6] != 0 {
+			opt[5] = 1 // BADVERS for an unsupported EDNS version; reply speaks EDNS(0).
+		}
+		opt[7] = query[q.end+7] & 0x80 // copy DO only, not arbitrary EDNS flags/options
+		binary.BigEndian.PutUint16(out[10:12], 1)
+		out = append(out, opt[:]...)
+	}
+	return out
+}
+
 func validateReply(query, reply []byte, q question) (bool, error) {
 	if len(reply) < 12 || len(reply) > MaxReply || len(query) < 12 {
 		return false, ErrInvalid
@@ -515,6 +535,9 @@ func (r *Resolver) resolve(ctx context.Context, query []byte, tcp bool) ([]byte,
 	}
 	if err = ctx.Err(); err != nil {
 		return nil, err
+	}
+	if r.cfg.IPv4Only && q.typ == 28 {
+		return ipv4OnlyAnswer(query, q), nil
 	}
 	path, addr := r.decide(q.name)
 	// Original case, flags and question stay in the key. ID alone changes.

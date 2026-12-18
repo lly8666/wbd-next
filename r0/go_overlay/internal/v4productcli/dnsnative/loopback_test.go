@@ -510,3 +510,74 @@ func TestTunnelBudgetAndDNSRcodes(t *testing.T) {
 		})
 	}
 }
+
+func TestIPv4OnlyManagedDNSOnUDPAndTCP(t *testing.T) {
+	physical := mockUpstream(t, func(_ string, p []byte) []byte { return answerWire(p, 11) })
+	tunnel := mockUpstream(t, func(_ string, p []byte) []byte { return answerWire(p, 22) })
+	for _, tt := range []struct {
+		name     string
+		policy   Policy
+		ipv4Only bool
+	}{
+		{"Tunnel", PolicyTunnel, true},
+		{"Direct", PolicyPhysical, true},
+		{"Split", PolicyCNSplit, true},
+		{"NotManaged", PolicyTunnel, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			calls := make(chan call, 8)
+			r := makeRelay(t, Config{
+				Policy: tt.policy, Physical: physical, Tunnel: tunnel, Dial: dialObserved(calls),
+				Match: func(name string) bool { return name == "direct.test" }, IPv4Only: tt.ipv4Only,
+			})
+			for _, proto := range []string{"udp", "tcp"} {
+				for i, name := range []string{"Direct.Test", "Tunnel.Test"} {
+					p := questionWire(name, byte(i+17))
+					a := queryRelay(t, r, proto, p)
+					path, ep, tag := Tunnel, tunnel, byte(22)
+					if tt.policy == PolicyPhysical || (tt.policy == PolicyCNSplit && i == 0) {
+						path, ep, tag = Physical, physical, 11
+					}
+					expectCall(t, calls, call{path, proto, ep.String()})
+					if !bytes.Equal(a, answerWire(p, tag)) {
+						t.Fatalf("%s %s: A not returned from selected path: %x", proto, name, a)
+					}
+
+					p[0], p[3], p[len(p)-3] = 0xb3, 0x30, 28 // CD + incoming AD must not result in outgoing AD
+					q, err := parseQuery(p)
+					if err != nil {
+						t.Fatal(err)
+					}
+					for _, edns := range []bool{false, true} {
+						w := append([]byte(nil), p...)
+						if edns {
+							w[11] = 1
+							w = append(w, 0, 0, 41, 4, 208, 0, 0, 0x80, 0, 0, 4, 0, 12, 0, 0)
+						}
+						got := queryRelay(t, r, proto, w)
+						if !tt.ipv4Only {
+							expectCall(t, calls, call{path, proto, ep.String()})
+							if !bytes.Equal(got, answerWire(w, tag)) {
+								t.Fatalf("flag not enabled: response changed: %x", got)
+							}
+							continue
+						}
+						want := questionReply(p, q, 0x8190)
+						if edns {
+							want[11] = 1
+							want = append(want, 0, 0, 41, byte(MaxQuery>>8), byte(MaxQuery&255), 0, 0, 0x80, 0, 0, 0)
+						}
+						if !bytes.Equal(got, want) {
+							t.Fatalf("%s %s edns=%v: got %x, want %x", proto, name, edns, got, want)
+						}
+						select {
+						case c := <-calls:
+							t.Fatalf("managed AAAA reached upstream: %+v", c)
+						default:
+						}
+					}
+				}
+			}
+		})
+	}
+}

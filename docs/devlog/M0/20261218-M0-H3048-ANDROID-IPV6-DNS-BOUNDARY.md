@@ -27,3 +27,13 @@ Only owned private authorities and TLS fixtures are used. A correct DNS
 answer does not imply an HTTP/TLS connection, and an origin TCP reset
 must not be conflated with what the App itself sees. No external
 destination or real-device connectivity is inferred from the fixture.
+
+The Android-specific DNS resolver opts in to local, empty NOERROR
+answers for ordinary AAAA queries in the three managed policies.
+A requests still go to the selected real upstream without rewriting.
+Peer startup DNS remains separate as does system-follow mode.
+This is an application DNS policy, not device-wide IPv6 egress control.
+
+```feature-impact
+{"kind":"updated","ids":["android-root-client"],"reason":"Restore IPv4-only ordinary app address filtering in managed DNS, without changing bootstrap or route ownership."}
+```

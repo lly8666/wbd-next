@@ -19,12 +19,12 @@
     "underlay": "compatible Wi-Fi first, otherwise native cellular IPv4; manual choice available",
     "destination_routing": "tunnel by default; optional local, manual CIDR, and bundled China IPv4 direct destinations",
     "h3045_test_package": "org.wbdnext.rootclient.h3045",
-    "comparison_package": "org.wbdnext.rootclient.h3047"
+    "comparison_package": "org.wbdnext.rootclient.h3048"
   },
   "usage": {
     "cli": "Android root-only original client, using the supported device manager grant, retains an exact bounded owner lifecycle.",
     "config": "Current M0 server IPv4/IPv6/hostname plus TLS identity, support for Normal/Game/FEC and QoS; dns.direct is only for peer hostname bootstrap. Product application DNS is a separate IPv4 UDP/TCP port-53 policy.",
-    "gui": "Connection, servers, app scope and transport pages. App DNS: Android system, tunnel, direct or domain split. Manual resolvers persist; startup DNS and Android Private DNS are separate. Mode-specific FEC, Game4 schedule and Normal padding. MTU 1350, with optional local/CIDR/China IPv4 exceptions."
+    "gui": "Connection, servers, app scope and transport pages. App DNS: Android system, tunnel, direct or domain split. Manual resolvers persist; startup DNS and Android Private DNS are separate. Managed app DNS leaves AAAA empty on the IPv4-only product path. Mode-specific FEC, Game4 schedule and Normal padding. MTU 1350, with optional local/CIDR/China IPv4 exceptions."
   },
   "code_refs": [
     "android/root-app/AndroidManifest.xml",
@@ -49,7 +49,8 @@
     "docs/devlog/M0/20261217-M0-H3044-ANDROID-MODES-AND-DNS.md",
     "docs/devlog/M0/20261217-M0-H3045-ANDROID-FEATURE-PORT.md",
     "docs/devlog/M0/20261218-M0-H3046-ANDROID-NORMAL-FEC-DATA.md",
-    "docs/devlog/M0/20261218-M0-H3047-ANDROID-MANAGED-DNS-UPSTREAM.md"
+    "docs/devlog/M0/20261218-M0-H3047-ANDROID-MANAGED-DNS-UPSTREAM.md",
+    "docs/devlog/M0/20261218-M0-H3048-ANDROID-IPV6-DNS-BOUNDARY.md"
   ],
   "verification": [
     {

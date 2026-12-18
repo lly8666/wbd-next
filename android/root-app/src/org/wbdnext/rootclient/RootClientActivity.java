@@ -1586,7 +1586,7 @@ public final class RootClientActivity extends Activity {
         profileMigration.addView(text("请重新确认这份配置的应用、分流和解析方式，再保存。",14,MUTED,false));
         profileMigration.addView(action("确认更新配置",false,this::confirmSupportedProfile));
         policyPanel.addView(profileMigration);
-        pane=section(pages[2],"应用 DNS","适用于当前 Android 用户中所选应用的 IPv4 DNS（TCP/UDP 53）。私人 DNS 和应用自带的加密 DNS 保持原设置。");
+        pane=section(pages[2],"应用 DNS","适用于当前 Android 用户中所选应用的 IPv4 DNS（TCP/UDP 53）。托管模式下不返回应用的 AAAA 记录；服务器启动 DNS 独立。私人 DNS 和应用自带的加密 DNS 保持原设置。");
         managedDnsAvailable=NativePayload.hasManagedDNS(this);
         TextView androidDNS=text("跟随 Android 解析设置；私人 DNS 不变。局域网 DNS 在适用时沿原网络访问。",14,MUTED,false);
         androidDNS.setContentDescription("M0_SYSTEM_DNS");

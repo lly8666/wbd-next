@@ -26,7 +26,7 @@ jobs:
   android-native:
     if: >-
       github.ref == 'refs/heads/experiment/m0-android-root-port' &&
-      (contains(github.event.head_commit.message, '[h3047-android-dns-build]') || contains(github.event.head_commit.message, '[h3045-android-candidate]') || (contains(github.event.head_commit.message, '[h3045-android-policy]') || contains(github.event.head_commit.message, '[h3045-android-dns]') || contains(github.event.head_commit.message, '[h3045-android-final]')) || contains(github.event.head_commit.message, '[h3037-android-root-business]') || (contains(github.event.head_commit.message, '[h3042-android-postauth]') || contains(github.event.head_commit.message, '[h3043-android-handoff]')) || (contains(github.event.head_commit.message, '[h3044-android-modes]') || (contains(github.event.head_commit.message, '[h3044-android-system-dns]') || contains(github.event.head_commit.message, '[h3044-android-fixed-dns-bootstrap]')))) &&
+      (contains(github.event.head_commit.message, '[h3048-android-dns-build]') || contains(github.event.head_commit.message, '[h3047-android-dns-build]') || contains(github.event.head_commit.message, '[h3045-android-candidate]') || (contains(github.event.head_commit.message, '[h3045-android-policy]') || contains(github.event.head_commit.message, '[h3045-android-dns]') || contains(github.event.head_commit.message, '[h3045-android-final]')) || contains(github.event.head_commit.message, '[h3037-android-root-business]') || (contains(github.event.head_commit.message, '[h3042-android-postauth]') || contains(github.event.head_commit.message, '[h3043-android-handoff]')) || (contains(github.event.head_commit.message, '[h3044-android-modes]') || (contains(github.event.head_commit.message, '[h3044-android-system-dns]') || contains(github.event.head_commit.message, '[h3044-android-fixed-dns-bootstrap]')))) &&
       !(contains(github.event.head_commit.message, '[h3037-android-root-replay]') || contains(github.event.head_commit.message, '[h3038-android-root-matrix]'))
     runs-on: ubuntu-24.04
     timeout-minutes: 38
@@ -83,6 +83,7 @@ jobs:
           DIAGNOSTIC_APK: ${{ contains(github.event.head_commit.message, '[h3042-android-postauth]') }}
           HANDOFF_APK: ${{ contains(github.event.head_commit.message, '[h3043-android-handoff]') }}
           H3047_DNS_APK: ${{ contains(github.event.head_commit.message, '[h3047-android-dns-build]') }}
+          H3048_DNS_APK: ${{ contains(github.event.head_commit.message, '[h3048-android-dns-build]') }}
           H3045_MANAGED_DNS: ${{ (contains(github.event.head_commit.message, '[h3045-android-policy]') || contains(github.event.head_commit.message, '[h3045-android-dns]') || contains(github.event.head_commit.message, '[h3045-android-final]')) }}
           H3045_POLICY_APK: ${{ contains(github.event.head_commit.message, '[h3045-android-candidate]') || (contains(github.event.head_commit.message, '[h3045-android-policy]') || contains(github.event.head_commit.message, '[h3045-android-dns]') || contains(github.event.head_commit.message, '[h3045-android-final]')) }}
           H3044_MODES_APK: ${{ (contains(github.event.head_commit.message, '[h3044-android-modes]') || (contains(github.event.head_commit.message, '[h3044-android-system-dns]') || contains(github.event.head_commit.message, '[h3044-android-fixed-dns-bootstrap]'))) }}
@@ -139,7 +140,12 @@ jobs:
             apk_package=org.wbdnext.rootclient.h3047
             apk_label="WBD Root 0.3047"
           fi
-          if [[ "$H3045_MANAGED_DNS" = true || "$H3047_DNS_APK" = true ]]; then export WBD_ANDROID_ENABLE_MANAGED_DNS=1; fi
+          if [[ "$H3048_DNS_APK" = true ]]; then
+            apk_mode=dns-ipv4-native
+            apk_package=org.wbdnext.rootclient.h3048
+            apk_label="WBD Root 0.3048"
+          fi
+          if [[ "$H3045_MANAGED_DNS" = true || "$H3047_DNS_APK" = true || "$H3048_DNS_APK" = true ]]; then export WBD_ANDROID_ENABLE_MANAGED_DNS=1; fi
           WBD_ANDROID_BUILD_TOOLS="$sdk/build-tools/35.0.0" EXPECTED_SOURCE="$GITHUB_SHA" WBD_ANDROID_APK_MODE="$apk_mode" \
             WBD_ANDROID_NATIVE_ASSETS="$package_assets" bash android/root-app/ci/build-m0-root-apk.sh \
               "$GITHUB_WORKSPACE/android-root-native/wbd-root-debug.apk"
@@ -148,7 +154,7 @@ jobs:
           "$sdk/build-tools/35.0.0/aapt2" dump badging android-root-native/wbd-root-debug.apk \
             > android-root-native/apk-badging.txt
           grep -F "package: name='$apk_package'" android-root-native/apk-badging.txt
-          if [[ "$DIAGNOSTIC_APK" = true || "$HANDOFF_APK" = true || "$H3044_MODES_APK" = true || "$H3045_POLICY_APK" = true || "$H3047_DNS_APK" = true ]]; then
+          if [[ "$DIAGNOSTIC_APK" = true || "$HANDOFF_APK" = true || "$H3044_MODES_APK" = true || "$H3045_POLICY_APK" = true || "$H3047_DNS_APK" = true || "$H3048_DNS_APK" = true ]]; then
             grep -E "^application: label='$apk_label'([[:space:]]|$)" android-root-native/apk-badging.txt
           fi
           if [[ "$H3044_MODES_APK" = true ]]; then
@@ -160,6 +166,9 @@ jobs:
           if [[ "$H3047_DNS_APK" = true ]]; then
             grep -F "package: name='$apk_package' versionCode='3047'" android-root-native/apk-badging.txt
           fi
+          if [[ "$H3048_DNS_APK" = true ]]; then
+            grep -F "package: name='$apk_package' versionCode='3048'" android-root-native/apk-badging.txt
+          fi
           python3 - <<'PY'
           import hashlib, json, os, pathlib, zipfile
           out=pathlib.Path("android-root-native")
@@ -169,7 +178,7 @@ jobs:
               assert apk.read(prefix+"SOURCE").decode().strip()==os.environ["GITHUB_SHA"]
               for old,name in (("wbd-v4-client","wbd-v4-client-"+arch),("libwbd_engine.so","libwbd_engine-"+arch+".so")):
                   assert hashlib.sha256(apk.read(prefix+name)).hexdigest()==m["sha256"][old],name
-              if os.environ["H3045_POLICY_APK"] == "true" or os.environ["H3047_DNS_APK"] == "true":
+              if os.environ["H3045_POLICY_APK"] == "true" or os.environ["H3047_DNS_APK"] == "true" or os.environ["H3048_DNS_APK"] == "true":
                   for body, meta, key in (("wbd-cn-ipv4.txt", "cn-ipv4-provenance.json", "cidr_sha256"),
                                           ("wbd-cn-geosite.txt", "cn-geosite-provenance.json", "text_sha256")):
                       assert hashlib.sha256(apk.read(prefix+body)).hexdigest() == json.loads(apk.read(prefix+meta))[key]
@@ -185,7 +194,7 @@ jobs:
   linux-native:
     if: >-
       github.ref == 'refs/heads/experiment/m0-android-root-port' &&
-      (contains(github.event.head_commit.message, '[h3047-android-dns-build]') || (contains(github.event.head_commit.message, '[h3045-android-policy]') || contains(github.event.head_commit.message, '[h3045-android-dns]') || contains(github.event.head_commit.message, '[h3045-android-final]')) || contains(github.event.head_commit.message, '[h3037-android-root-business]') || (contains(github.event.head_commit.message, '[h3042-android-postauth]') || contains(github.event.head_commit.message, '[h3043-android-handoff]')) || (contains(github.event.head_commit.message, '[h3044-android-modes]') || (contains(github.event.head_commit.message, '[h3044-android-system-dns]') || contains(github.event.head_commit.message, '[h3044-android-fixed-dns-bootstrap]')))) &&
+      (contains(github.event.head_commit.message, '[h3048-android-dns-build]') || contains(github.event.head_commit.message, '[h3047-android-dns-build]') || (contains(github.event.head_commit.message, '[h3045-android-policy]') || contains(github.event.head_commit.message, '[h3045-android-dns]') || contains(github.event.head_commit.message, '[h3045-android-final]')) || contains(github.event.head_commit.message, '[h3037-android-root-business]') || (contains(github.event.head_commit.message, '[h3042-android-postauth]') || contains(github.event.head_commit.message, '[h3043-android-handoff]')) || (contains(github.event.head_commit.message, '[h3044-android-modes]') || (contains(github.event.head_commit.message, '[h3044-android-system-dns]') || contains(github.event.head_commit.message, '[h3044-android-fixed-dns-bootstrap]')))) &&
       !(contains(github.event.head_commit.message, '[h3037-android-root-replay]') || contains(github.event.head_commit.message, '[h3038-android-root-matrix]'))
     runs-on: ubuntu-24.04
     timeout-minutes: 40
@@ -221,7 +230,7 @@ jobs:
             android/root-app/ci/RootPostauthStageTest.java
           java -cp "$classes" org.wbdnext.rootclient.RootPostauthStageTest
       - name: Owned local resolver tests without network credentials or external DNS
-        if: contains(github.event.head_commit.message, '[h3047-android-dns-build]')
+        if: contains(github.event.head_commit.message, '[h3047-android-dns-build]') || contains(github.event.head_commit.message, '[h3048-android-dns-build]')
         shell: bash
         working-directory: r0/go_overlay/internal/v4productcli/dnsnative
         run: GO111MODULE=off go test -count=1 -v .
@@ -273,7 +282,7 @@ jobs:
     needs: [android-native, linux-native]
     if: >-
       !cancelled() && github.ref == 'refs/heads/experiment/m0-android-root-port' &&
-      !(contains(github.event.head_commit.message, '[h3045-android-policy]') || contains(github.event.head_commit.message, '[h3045-android-dns]')) &&
+      !(contains(github.event.head_commit.message, '[h3048-android-dns-build]') || contains(github.event.head_commit.message, '[h3045-android-policy]') || contains(github.event.head_commit.message, '[h3045-android-dns]')) &&
       ((contains(github.event.head_commit.message, '[h3037-android-root-replay]') || contains(github.event.head_commit.message, '[h3038-android-root-matrix]')) ||
       (needs.android-native.result == 'success' && needs.linux-native.result == 'success'))
     name: ${{ matrix.group == 'normal4' && 'stock-root-cli-business' || format('stock-root-cli-business ({0})', matrix.group) }}
