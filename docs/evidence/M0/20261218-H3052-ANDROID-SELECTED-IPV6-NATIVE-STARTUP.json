@@ -1,0 +1,465 @@
+{
+  "schema_version": 1,
+  "role_id": "M0",
+  "task_id": "M0-DUAL-RUST-TCP",
+  "kind": "functional",
+  "source_sha": "0c6afaf0592f46d73fdfde558fbb2c93405c6dc7",
+  "harness_sha": "b0c5aa49b0040921340677287bd347f50ef2950a",
+  "run_id": "50222913678",
+  "attempt": 1,
+  "artifact_id": "17194787396",
+  "artifact_zip_sha256": "a6b2a8b378b6d6017f04426f3e39c83b7380f24156288e23666f0c104018925e",
+  "artifact_verified": true,
+  "result": "PASS",
+  "classification": "STOCK_WIFI_NATIVE_STARTUP_RECEIPTS_DIRECT_AND_SCOPED_IPV6",
+  "build": {
+    "run": 50222464670,
+    "arm64_artifact": 17193891473,
+    "apk_size": 8672508,
+    "apk_sha256": "fd8ee0550b4e1f3c3eda26ed39c863fa7da86faced813d1d6f3b2753436959b6",
+    "v3_signature": true
+  },
+  "direct": {
+    "run": 50222913678,
+    "evidence": [
+      {
+        "Id": 17194787396,
+        "Name": "m0-h3052-api36-literal6-b0c5aa49b0040921340677287bd347f50ef2950a",
+        "SHA256": "a6b2a8b378b6d6017f04426f3e39c83b7380f24156288e23666f0c104018925e",
+        "Receipt": {
+          "schema": "M0_ANDROID_IPV6_EGRESS_PRIVACY_V1",
+          "source": "0c6afaf0592f46d73fdfde558fbb2c93405c6dc7",
+          "harness": "b0c5aa49b0040921340677287bd347f50ef2950a",
+          "status": "PASS",
+          "android_api": 36,
+          "outer_requested": 6,
+          "ipv6_literal": {
+            "selected_before": {
+              "app": {
+                "tcp": "PASS",
+                "udp": "PASS"
+              },
+              "actual_ordinary_uid_and_default_unbound_socket": true,
+              "wire": {
+                "tcp_to_origin": 6,
+                "udp_to_origin": 1,
+                "kernel_filter_receipts": 7,
+                "kernel_capture_drops": 0
+              },
+              "exact_origin_payloads": 2
+            },
+            "selected_active": {
+              "app": {
+                "tcp": "DENIED",
+                "udp": "DENIED"
+              },
+              "actual_ordinary_uid_and_default_unbound_socket": true,
+              "wire": {
+                "tcp_to_origin": 0,
+                "udp_to_origin": 0,
+                "kernel_filter_receipts": 0,
+                "kernel_capture_drops": 0
+              },
+              "exact_origin_payloads": 0
+            },
+            "excluded_active": {
+              "app": {
+                "tcp": "PASS",
+                "udp": "PASS"
+              },
+              "actual_ordinary_uid_and_default_unbound_socket": true,
+              "wire": {
+                "tcp_to_origin": 6,
+                "udp_to_origin": 1,
+                "kernel_filter_receipts": 7,
+                "kernel_capture_drops": 0
+              },
+              "exact_origin_payloads": 2
+            },
+            "selected_after_stop": {
+              "app": {
+                "tcp": "PASS",
+                "udp": "PASS"
+              },
+              "actual_ordinary_uid_and_default_unbound_socket": true,
+              "wire": {
+                "tcp_to_origin": 6,
+                "udp_to_origin": 1,
+                "kernel_filter_receipts": 7,
+                "kernel_capture_drops": 0
+              },
+              "exact_origin_payloads": 2
+            }
+          },
+          "scope": "ALL_ORDINARY_APPS_ONE_EXCLUDED",
+          "physical_phone_and_root_manager": "NOT_RUN",
+          "signed_source_locked_owner": true,
+          "stock_adb": {
+            "root_request": "ACKNOWLEDGED",
+            "uid0_and_enforcing": "PASS",
+            "unroot_request": "ACKNOWLEDGED",
+            "uid2000_and_enforcing": "PASS"
+          },
+          "live_guard": {
+            "installed_uid_ranges": 60,
+            "expected_uid_ranges": 60,
+            "exact_scoped_output_head_reject": true
+          },
+          "protected_ipv4_before_ipv6_probe": {
+            "tcp_bytes": [
+              65573,
+              131101
+            ],
+            "udp_datagrams": 4,
+            "udp_bytes_each": 2777,
+            "matching_sha256": true,
+            "tcp_eof": true
+          },
+          "protected_ipv4_business": {
+            "tcp_bytes": [
+              65573,
+              131101
+            ],
+            "udp_datagrams": 4,
+            "hash_eof": true,
+            "owned_stop": true,
+            "server_l4": true
+          },
+          "native_outer_family": 6,
+          "outer_ipv6_literal": true,
+          "kernel_after_stop_clean": true,
+          "native_guard_lifecycle": {
+            "ready": true,
+            "removed": true
+          },
+          "native_startup_receipt": {
+            "known_fixed_stages": {
+              "GO_ENTRY": true,
+              "GO_ARGS_ACCEPTED": true,
+              "GO_INTERFACE_FOUND": true,
+              "GO_MARKED_ROUTE_VERIFIED": true,
+              "GO_MTU_READY": true,
+              "GO_TUN_OPEN_ATTEMPTED": true,
+              "GO_TUN_OPENED": true
+            },
+            "ordered": true,
+            "pre_tun_failure_emitted": false
+          },
+          "adb_uid_after": 2000,
+          "native_progress": {
+            "cold_rx_retirements": 0,
+            "native_ready": true,
+            "uid_route_installed": true,
+            "native_fixture_phase": "OWNED_STOP",
+            "client_log_nonempty": true,
+            "go_entry_observed": true,
+            "arguments_accepted": true,
+            "underlay_selected": true,
+            "tls_verified": false,
+            "observed_outer_mtu": 1350,
+            "numeric_app_progress": "COMPLETE",
+            "ordinary_ipv4_udp_echoes_completed": 4,
+            "ordinary_ipv4_tcp_eof_observed": true
+          },
+          "stage": "COMPLETE"
+        }
+      },
+      {
+        "Id": 17193652407,
+        "Name": "m0-h3052-api36-outer4-b0c5aa49b0040921340677287bd347f50ef2950a",
+        "SHA256": "dc4d9f6692fca698059b9c214c70eb121d1a4d0eefd5bf8909fc5d145d9ff2a8",
+        "Receipt": {
+          "schema": "M0_ANDROID_IPV6_EGRESS_PRIVACY_V1",
+          "source": "0c6afaf0592f46d73fdfde558fbb2c93405c6dc7",
+          "harness": "b0c5aa49b0040921340677287bd347f50ef2950a",
+          "status": "PASS",
+          "android_api": 36,
+          "outer_requested": 4,
+          "ipv6_literal": {
+            "selected_before": {
+              "app": {
+                "tcp": "PASS",
+                "udp": "PASS"
+              },
+              "actual_ordinary_uid_and_default_unbound_socket": true,
+              "wire": {
+                "tcp_to_origin": 6,
+                "udp_to_origin": 1,
+                "kernel_filter_receipts": 7,
+                "kernel_capture_drops": 0
+              },
+              "exact_origin_payloads": 2
+            },
+            "selected_active": {
+              "app": {
+                "tcp": "DENIED",
+                "udp": "DENIED"
+              },
+              "actual_ordinary_uid_and_default_unbound_socket": true,
+              "wire": {
+                "tcp_to_origin": 0,
+                "udp_to_origin": 0,
+                "kernel_filter_receipts": 0,
+                "kernel_capture_drops": 0
+              },
+              "exact_origin_payloads": 0
+            },
+            "excluded_active": {
+              "app": {
+                "tcp": "PASS",
+                "udp": "PASS"
+              },
+              "actual_ordinary_uid_and_default_unbound_socket": true,
+              "wire": {
+                "tcp_to_origin": 6,
+                "udp_to_origin": 1,
+                "kernel_filter_receipts": 7,
+                "kernel_capture_drops": 0
+              },
+              "exact_origin_payloads": 2
+            },
+            "selected_after_stop": {
+              "app": {
+                "tcp": "PASS",
+                "udp": "PASS"
+              },
+              "actual_ordinary_uid_and_default_unbound_socket": true,
+              "wire": {
+                "tcp_to_origin": 6,
+                "udp_to_origin": 1,
+                "kernel_filter_receipts": 7,
+                "kernel_capture_drops": 0
+              },
+              "exact_origin_payloads": 2
+            }
+          },
+          "scope": "ALL_ORDINARY_APPS_ONE_EXCLUDED",
+          "physical_phone_and_root_manager": "NOT_RUN",
+          "signed_source_locked_owner": true,
+          "stock_adb": {
+            "root_request": "ACKNOWLEDGED",
+            "uid0_and_enforcing": "PASS",
+            "unroot_request": "ACKNOWLEDGED",
+            "uid2000_and_enforcing": "PASS"
+          },
+          "live_guard": {
+            "installed_uid_ranges": 60,
+            "expected_uid_ranges": 60,
+            "exact_scoped_output_head_reject": true
+          },
+          "protected_ipv4_before_ipv6_probe": {
+            "tcp_bytes": [
+              65573,
+              131101
+            ],
+            "udp_datagrams": 4,
+            "udp_bytes_each": 2797,
+            "matching_sha256": true,
+            "tcp_eof": true
+          },
+          "protected_ipv4_business": {
+            "tcp_bytes": [
+              65573,
+              131101
+            ],
+            "udp_datagrams": 4,
+            "hash_eof": true,
+            "owned_stop": true,
+            "server_l4": true
+          },
+          "native_outer_family": 4,
+          "kernel_after_stop_clean": true,
+          "native_guard_lifecycle": {
+            "ready": true,
+            "removed": true
+          },
+          "native_startup_receipt": {
+            "known_fixed_stages": {
+              "GO_ENTRY": true,
+              "GO_ARGS_ACCEPTED": true,
+              "GO_INTERFACE_FOUND": true,
+              "GO_MARKED_ROUTE_VERIFIED": true,
+              "GO_MTU_READY": true,
+              "GO_TUN_OPEN_ATTEMPTED": true,
+              "GO_TUN_OPENED": true
+            },
+            "ordered": true,
+            "pre_tun_failure_emitted": false
+          },
+          "adb_uid_after": 2000,
+          "native_progress": {
+            "cold_rx_retirements": 1,
+            "native_ready": true,
+            "uid_route_installed": true,
+            "native_fixture_phase": "OWNED_STOP",
+            "client_log_nonempty": true,
+            "go_entry_observed": true,
+            "arguments_accepted": true,
+            "underlay_selected": true,
+            "tls_verified": false,
+            "observed_outer_mtu": 1350,
+            "numeric_app_progress": "COMPLETE",
+            "ordinary_ipv4_udp_echoes_completed": 4,
+            "ordinary_ipv4_tcp_eof_observed": true
+          },
+          "stage": "COMPLETE"
+        }
+      }
+    ]
+  },
+  "routed": {
+    "run": 50222960620,
+    "evidence": {
+      "Id": 17194631548,
+      "Name": "m0-h3052-api36-routed-1ca83ffcd0fbf55f201979a936fac06a5efd9d64",
+      "SHA256": "a2e17a55f4bf83598a636212a5b32aa8937df4f703461a81e40e7771db6d3b5d",
+      "Receipt": {
+        "schema": "M0_ANDROID_IPV6_EGRESS_PRIVACY_V1",
+        "source": "0c6afaf0592f46d73fdfde558fbb2c93405c6dc7",
+        "harness": "1ca83ffcd0fbf55f201979a936fac06a5efd9d64",
+        "status": "FAIL",
+        "android_api": 36,
+        "outer_requested": 6,
+        "ipv6_literal": {
+          "selected_before": {
+            "app": {
+              "tcp": "PASS",
+              "udp": "PASS"
+            },
+            "actual_ordinary_uid_and_default_unbound_socket": true,
+            "wire": {
+              "tcp_to_origin": 6,
+              "udp_to_origin": 1,
+              "kernel_filter_receipts": 7,
+              "kernel_capture_drops": 0
+            },
+            "exact_origin_payloads": 2
+          },
+          "selected_after_stop": {
+            "app": {
+              "tcp": "PASS",
+              "udp": "PASS"
+            },
+            "actual_ordinary_uid_and_default_unbound_socket": true,
+            "wire": {
+              "tcp_to_origin": 6,
+              "udp_to_origin": 1,
+              "kernel_filter_receipts": 7,
+              "kernel_capture_drops": 0
+            },
+            "exact_origin_payloads": 2
+          }
+        },
+        "scope": "ALL_ORDINARY_APPS_ONE_EXCLUDED",
+        "physical_phone_and_root_manager": "NOT_RUN",
+        "signed_source_locked_owner": true,
+        "stock_adb": {
+          "root_request": "ACKNOWLEDGED",
+          "uid0_and_enforcing": "PASS",
+          "unroot_request": "ACKNOWLEDGED",
+          "uid2000_and_enforcing": "PASS"
+        },
+        "routed_ipv6": {
+          "readbacks": {
+            "BEFORE": {
+              "actual_wlan_source_and_gateway": true,
+              "link_local_next_hop": true
+            },
+            "ACTIVE": {
+              "actual_wlan_source_and_gateway": true,
+              "link_local_next_hop": true
+            }
+          },
+          "outer_headers": {
+            "router_lan": {
+              "syn": 1,
+              "syn_ack": 1,
+              "reset": 0,
+              "headers": 46,
+              "kernel_drops": 0
+            },
+            "router_wan": {
+              "syn": 1,
+              "syn_ack": 1,
+              "reset": 0,
+              "headers": 46,
+              "kernel_drops": 0
+            }
+          },
+          "product_exit": {
+            "native_ready_before_stop": true,
+            "client_exit_code": 0,
+            "server_exit_code": 0
+          },
+          "official_bionic_socket_mark_nonzero": true,
+          "unmarked_precondition": "NO_ROUTE",
+          "fixture_prefix_route": "INSTALLED_FOR_EXACT_SELECTED_TABLE",
+          "actual_bidirectional_udp_over_gateway": true,
+          "ndp": {
+            "guest_router_linklocal_ndp": true,
+            "router_guest_ndp": true,
+            "router_server_ndp": true,
+            "server_router_linklocal_ndp": true,
+            "server_return_path_uses_gateway": true
+          },
+          "native_phase": {
+            "last_marker": "uid_rules_applied",
+            "markers": {
+              "cli_go_entry": 1,
+              "cli_args_accepted": 1,
+              "original_mode_selected": 1,
+              "interface_found": 1,
+              "android_marked_route_verified": 1,
+              "marked_underlay_selected": 1,
+              "go_mtu_ready": 1,
+              "mtu_prepared": 1,
+              "tun_open_attempted": 1,
+              "tun_opened": 1,
+              "raw_ready": 0,
+              "tls_verified": 0,
+              "native_ready": 1,
+              "uid_rules_applied": 1
+            },
+            "error_category": "UNCLASSIFIED_OR_NONE",
+            "startup_fault_classes": []
+          },
+          "fixture_prefix_route_removed": true
+        },
+        "live_guard": {
+          "installed_uid_ranges": 60,
+          "expected_uid_ranges": 60
+        },
+        "kernel_after_stop_clean": true,
+        "native_progress": {
+          "cold_rx_retirements": 0,
+          "native_ready": true,
+          "uid_route_installed": true,
+          "native_fixture_phase": "OWNED_STOP",
+          "client_log_nonempty": true,
+          "go_entry_observed": true,
+          "arguments_accepted": true,
+          "underlay_selected": true,
+          "tls_verified": false,
+          "observed_outer_mtu": 1350,
+          "numeric_app_progress": "udp-recv-0",
+          "ordinary_ipv4_tcp_eof_observed": false
+        },
+        "stage": "NATIVE_PROTECTED_IPV4_AND_SCOPED_IPV6_PRIVACY"
+      }
+    },
+    "scope": "Actual marked IPv6 route and two-link cold/ready/stop observed; overall native IPv4 application UDP exchange failed, exact stage retained."
+  },
+  "handset_boundary": {
+    "source": "0c6afaf0592f46d73fdfde558fbb2c93405c6dc7",
+    "input": "HOSTNAME",
+    "selected_family": "IPv6",
+    "network": "CELLULAR",
+    "first_missing_boundary": "AFTER_NATIVE_KERNEL_TUN_CONFIGURATION_BEFORE_ANY_REPORTED_RAW_OR_SYN",
+    "handset_link_framing": "NOT_RECORDED",
+    "server_reachability": "NOT_TESTED"
+  },
+  "limitations": [
+    "No third-party/user endpoint probe; controlled Ethernet does not attest modem or no-MAC links.",
+    "Raw diagnostic strings were not published. Only fixed receipts, not handset logs."
+  ]
+}
