@@ -1,0 +1,88 @@
+name: M0 H3048 Linux native IPv6 application egress
+on:
+  push:
+    branches: [experiment/m0-linux-ipv6-audit-0553189d]
+    paths:
+      - '.github/workflows/m0-h3048-linux-app-ipv6.yml'
+      - 'tools/m0_linux_ipv6_egress.py'
+permissions:
+  contents: read
+  actions: read
+env:
+  WBD_PRODUCT_SOURCE: 0553189ddd90cdbaa3247df671a9f75bf8879e06
+jobs:
+  scoped-ordinary-ipv6:
+    if: contains(github.event.head_commit.message, '[h3048-linux-ipv6-audit]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ env.WBD_PRODUCT_SOURCE }}
+          path: immutable-product
+          persist-credentials: false
+      - name: Verify exact frozen native product and unchanged source trees
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          paths=(r0 crates Cargo.lock Cargo.toml .cargo rust-toolchain rust-toolchain.toml
+            tools/m0_install_public_faketcp.py tools/m0_install_public_realityfront_tests.py
+            tools/m0_plan029_linux_dual_native_build.sh tools/m0_linux_glibc231_build.sh)
+          git ls-tree "$GITHUB_SHA" -- "${paths[@]}" > "$RUNNER_TEMP/source-test"
+          git -C immutable-product ls-tree "$WBD_PRODUCT_SOURCE" -- "${paths[@]}" > "$RUNNER_TEMP/source-prod"
+          test -s "$RUNNER_TEMP/source-prod"
+          cmp "$RUNNER_TEMP/source-test" "$RUNNER_TEMP/source-prod"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17119064849" |
+            jq -e --arg s "$WBD_PRODUCT_SOURCE" '.expired==false and .name=="outer-bundle-x86_64" and
+              .digest=="sha256:9a0e7e4cc45e673834907768da5b704998762dc19264ee5391a88a9a710b1540" and
+              .workflow_run.id==50060929670 and .workflow_run.head_sha==$s'
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: outer-bundle-x86_64
+          path: current
+          run-id: '50060929670'
+          github-token: ${{ github.token }}
+      - name: Observe before, connected with authenticated IPv4 data, and after Stop
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq iproute2 iptables ethtool openssl nftables iputils-ping
+          test -f current/bundle.tar
+          mkdir -p linux-plan029-public-bundle scoped-evidence
+          tar -xf current/bundle.tar -C linux-plan029-public-bundle
+          (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS)
+          code=0
+          out="$RUNNER_TEMP/linux-ipv6-egress"
+          sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_REF="$GITHUB_REF" GITHUB_RUN_ID="$GITHUB_RUN_ID" \
+            GITHUB_ACTIONS="$GITHUB_ACTIONS" RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" \
+            WBD_PRODUCT_SOURCE="$WBD_PRODUCT_SOURCE" DUAL_TCP_OUT="$out" \
+            python3 -u tools/m0_linux_ipv6_egress.py > "$RUNNER_TEMP/linux-ipv6-egress-runner.log" 2>&1 || code=$?
+          if [[ -s "$out/result.json" ]]; then
+            jq '{status,source,harness,run,ipv6_application_protection,owned_namespaces_removed,
+              authenticated_ipv6_outer:(.authenticated_ipv6_outer|if . then {tls_verified} else null end),
+              protected_ipv4:(.protected_ipv4|if . then {route_device:.route.dev} else null end),
+              owned_tun_ipv6,
+              phases:(.phases|with_entries(.value|={route_device:.route.dev,wan0,
+                application_hashes_equal:(.client.tcp.tx==.origin.tcp.rx and .client.udp.tx==.origin.udp.rx),
+                actual_peer_source_verified:true})),
+              client_stop_present:(.client_stop!=null),server_stop_present:(.server_stop!=null),
+              first_failure:(if .error then (.error|split("\n")[0]|.[0:180]) else null end)}' \
+              "$out/result.json" | tee scoped-evidence/result.json
+          else
+            printf '{"status":"NO_TYPED_RESULT","scope":"OWNED_GITHUB_FIXTURE"}\n' | tee scoped-evidence/result.json
+          fi
+          exit "$code"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: "!cancelled()"
+        with:
+          name: m0-h3048-linux-app-ipv6-${{ github.sha }}
+          path: scoped-evidence/result.json
+          if-no-files-found: warn
+          retention-days: 14
