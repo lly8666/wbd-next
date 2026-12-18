@@ -164,8 +164,15 @@ func (p *V4LinuxClientProduct) ConnectAuthenticatedPeer(
             if e!=nil{return e}
             if file==nil||len(name)==0||len(name)>15{return ErrAdmissionParams}
             if _,e=file.Stat();e!=nil{return e}
-            p.cfg.Tun,p.cfg.TunName=file,name
-            return nil
+            // Dual Rust TCP always consumes its authenticated shared TUN,
+            // including Android's separate one-session system-owned device.
+            shared,e:=NewV4LinuxSharedTun(file,name)
+            if e!=nil{return e}
+            p.cfg.Tun,p.cfg.TunName,p.cfg.SharedTun=file,name,shared
+            cleanup:=p.cfg.CleanupOwnedNetwork
+            p.cfg.CleanupOwnedNetwork=func()error{return errors.Join(shared.Close(),cleanup())}
+            if e=bridge.bindAuthenticatedClientIPv4(lease);e!=nil{return e}
+            return bridge.bindAuthenticatedSharedTun(shared)
         });err!=nil{return nil,errors.Join(err,p.closeLocked())}
     }else if cfg.AutoLease {
         lease,leaseErr:=session.AuthenticatedLeaseIPv4()
