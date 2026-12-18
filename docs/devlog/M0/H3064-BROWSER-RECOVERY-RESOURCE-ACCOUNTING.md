@@ -6,3 +6,9 @@
 - Peak memory is for product processes, not browser; host busy includes browser, runner tooling and virtualization. Very short arms are susceptible to startup/snapshot overhead; focus on paired weak sustained arms and report unequal delivered rates.
 - H2925/H2927 had already reproduced and improved long stalls in both directions; historical Windows uplink Fixed6 400ms GE20 221.336 -> 257.311 Mbit/s with CPU 67.356 -> 64.846 s/GiB. That workload is not the present browser experiment.
 - Qualification pending until both actual resource and business receipts complete.
+ 
+The H3063 follow-up commit 88ca779d1 added only gating for owned diagnostics; its separate feature-catalog workflow flagged that the follow-up diff did not include a changed devlog. The H3063 product qualification run is not governance or a release decision. H3064 changes fixture accounting only and keeps its record here.
+
+```feature-impact
+{"kind":"updated","ids":["dual-rust-tcp"],"reason":"Record follow-up diagnostics gating and add same-runner resource accounting to the real browser recovery candidate qualification; no promotion."}
+```
