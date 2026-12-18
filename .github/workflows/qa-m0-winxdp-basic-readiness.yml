@@ -95,8 +95,24 @@ jobs:
           if($LASTEXITCODE -ne 0){throw 'portable assembly failed'}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with: {name: winxdp-release, path: 'xdp-build/WBD-Windows-amd64-WinXDP.zip', if-no-files-found: error, retention-days: 14}
+  build-linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      WBD_PLAN029_LINUX_EXPECTED_ARCH: x86_64
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with: {go-version: '1.23.12', cache: false}
+      - run: |
+          set -euo pipefail
+          bash tools/m0_plan029_linux_dual_native_build.sh > compatible-build.log 2>&1 || { tail -100 compatible-build.log; exit 1; }
+          tar -czf linux-product.tgz -C linux-plan029-public-bundle .
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with: {name: matching-linux-product, path: linux-product.tgz, if-no-files-found: error}
   functional:
-    needs: build
+    needs: [build, build-linux]
     strategy:
       fail-fast: false
       matrix:
@@ -110,24 +126,22 @@ jobs:
       WBD_WL_NATIVE_OUTER_MTU_REQUEST: default1460
       WBD_WL_TUN_MTU: '1460'
       WBD_PLAN029_NATIVE_V3_TRIAL: '0'
-      LINUX_BINARY_SRC: 5e1b68331a4b666287ee28219f30a6b7c70df0dd
+      LINUX_BINARY_SRC: ${{ github.sha }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with: {persist-credentials: false, fetch-depth: 0}
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c80933
         with: {name: winxdp-release, path: xdp-build}
-      - name: Fetch exact frozen Linux x86_64 product for local WSL server
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c80933
+        with: {name: matching-linux-product, path: linux-build}
+      - name: Verify same-commit Linux fixture and restore build receipt
         shell: bash
-        env:
-          WBD_PLAN029_LINUX_EXPECTED_ARCH: x86_64
         run: |
-          # All product differences from the verified H2480 base are the
-          # Windows carrier + Game dispatch budget plumbing (Linux still 32).
-          # Check exact build identity
-          # above, then use the original frozen-server verifier at its base SHA.
-          git diff --exit-code 26b11e2da236e909b73f461964c52d5a86d42dca "$GITHUB_SHA" -- crates r0 Cargo.toml Cargo.lock tools/m0_plan029_linux_dual_native_build.sh tools/m0_linux_glibc231_build.sh ':!crates/wbd-engine/src/v4_windows_native_runtime.rs' ':!crates/wbd-engine/Cargo.toml' ':!crates/wbd-platform/Cargo.toml' ':!crates/wbd-platform/src/lib.rs' ':!crates/wbd-platform/build.rs' ':!crates/wbd-platform/native/winxdp_tx.cpp' ':!crates/wbd-platform/src/windows_xdp_tx.rs' ':!crates/wbd-platform/src/windows_xdp_rx.rs' ':!crates/wbd-engine/src/v4_windows_game_native_runtime.rs' ':!crates/wbd-engine/src/v4_game_lane.rs' ':!crates/wbd-engine/src/v4_windows_game_owner.rs' ':!r0/go_overlay/cmd/wbd-client/m0_native_v4_windows.go' ':!r0/go_overlay/cmd/wbd-client/m0_native_v4_rust_peer_windows.go' ':!r0/go_overlay/internal/faketcp/xdp_native_windows.go' ':!r0/go_overlay/assembly/manifest-plan020-m0.json' ':!r0/go_overlay/cmd/wbd-client/m0_native_v4_game_windows.go' ':!r0/go_overlay/cmd/wbd-client/m0_native_v4_game_rust_peer_windows.go' ':!r0/go_overlay/internal/faketcp/native_dns_bootstrap_windows.go'
-          GITHUB_SHA=26b11e2da236e909b73f461964c52d5a86d42dca bash tools/m0_h2476_fetch_frozen_linux.sh
-          cp -a linux-plan029-public-bundle linux-product
+          set -euo pipefail
+          mkdir -p linux-product h2439-out
+          tar -xzf linux-build/linux-product.tgz -C linux-product
+          (cd linux-product && sha256sum -c SHA256SUMS)
+          python -c 'import json,os,pathlib; m=json.loads(pathlib.Path("linux-product/manifest.json").read_text()); assert m["source_sha"]==os.environ["GITHUB_SHA"] and m["architecture"]=="x86_64"; pathlib.Path("h2439-out/build-identity.json").write_text(json.dumps({"manifest":m,"run":int(os.environ["GITHUB_RUN_ID"])}))'
       - name: WSL stage 1 - bounded distro inventory
         id: wsl_inventory
         shell: pwsh
