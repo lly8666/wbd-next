@@ -79,7 +79,15 @@ func originalGenerationGamePort(base uint16,seq uint64,lanes uint8)(uint16,error
 func openOriginalClientColdEndpoint(c config,port uint16)(faketcp.ColdRawEndpoint,error){
     raw,err:=faketcp.OpenColdRawEndpoint(c.rawInterface,c.localIP,faketcp.PacketPersonaLegacy,port)
     if err!=nil{return nil,err}
-    if err:=bindAndroidColdSender(raw,c);err!=nil{return nil,errors.Join(err,raw.Close())}
+    if err:=bindAndroidColdSender(raw,c);err!=nil{
+        if runtime.GOOS=="android"&&nativeOuterIPv6(c.localIP){
+            log.Printf("V4_PUBLIC_ANDROID_COLD_IPV6_OPEN_FAILED role=client class=TX_NETWORK")
+        }
+        return nil,errors.Join(err,raw.Close())
+    }
+    if runtime.GOOS=="android"&&nativeOuterIPv6(c.localIP){
+        log.Printf("V4_PUBLIC_ANDROID_COLD_IPV6_OPEN_READY role=client")
+    }
     return raw,nil
 }
 // The caller has detached the authenticated original TLS association and

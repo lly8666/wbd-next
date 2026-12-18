@@ -300,6 +300,10 @@ func TestPLAN028DetachedLastProtectedTLSAckUnblocksOriginalSender(t *testing.T){
 // A long set catches the classic BPF 8-bit conditional jump limit; every
 // word matters, including a changed prefix with an identical low IPv4 tail.
 func TestDetachedDataKernelFilterPreservesHandshakeAndControlIPv6(t *testing.T) {
+    t.Run("ethernet",func(t *testing.T){exerciseColdIPv6Filter(t,14)})
+    t.Run("native_l3",func(t *testing.T){exerciseColdIPv6Filter(t,0)})
+}
+func exerciseColdIPv6Filter(t *testing.T, ipOffset int) {
 	local := [16]byte{0x20, 1, 0xd, 0xb8, 0, 1, 0, 2, 0, 3, 0, 4, 0, 5, 0, 1}
 	peer := local
 	peer[15] = 2
@@ -309,7 +313,7 @@ func TestDetachedDataKernelFilterPreservesHandshakeAndControlIPv6(t *testing.T) 
 	}
 	build := func(set []DetachedPeer) *bpf.VM {
 		t.Helper()
-		program, err := coldIPv6KernelFilter(local, 443, set)
+		program, err := coldIPv6KernelFilterAt(local, 443, set, ipOffset)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -343,7 +347,7 @@ func TestDetachedDataKernelFilterPreservesHandshakeAndControlIPv6(t *testing.T) 
 	}
 	check := func(vm *bpf.VM, wire []byte, want bool) {
 		t.Helper()
-		n, e := vm.Run(wire)
+		n, e := vm.Run(wire[14-ipOffset:])
 		if e != nil || (n != 0) != want {
 			t.Fatalf("IPv6 frame %x accepted=%d want=%t err=%v", wire, n, want, e)
 		}
@@ -369,8 +373,16 @@ func TestDetachedDataKernelFilterPreservesHandshakeAndControlIPv6(t *testing.T) 
 	check(bootstrap, frame(peer, local, 51000, 444, 0x18, 20, 1), false)
 	for _, off := range []int{12, 14, 20} {
 		b := frame(peer, local, 51000, 443, 0x18, 20, 1)
+		if off==12&&ipOffset==0 {continue}
 		b[off] = 0
 		check(bootstrap, b, false)
+	}
+	wire:=frame(peer,local,51000,443,0x18,20,1)[14-ipOffset:]
+	if got:=coldIPv6Packet(append(wire,0,0),ipOffset);len(got)!=61{
+		t.Fatalf("exact IPv6 boundary, not link padding: len=%d",len(got))
+	}
+	if coldIPv6Packet(wire[:len(wire)-1],ipOffset)!=nil{
+		t.Fatal("truncated IPv6 packet reached parser")
 	}
 	for _, bad := range [][]DetachedPeer{
 		append(peers, DetachedPeer{IP6: peer, Port: 61000}),
@@ -379,7 +391,7 @@ func TestDetachedDataKernelFilterPreservesHandshakeAndControlIPv6(t *testing.T) 
 		{{IP: [4]byte{192, 0, 2, 1}, IP6: peer, Port: 100}},
 		{{IP: [4]byte{192, 0, 2, 1}, Port: 100}},
 	} {
-		if _, err := coldIPv6KernelFilter(local, 443, bad); err == nil {
+		if _, err := coldIPv6KernelFilterAt(local, 443, bad, ipOffset); err == nil {
 			t.Fatalf("invalid IPv6 set accepted: %v", bad)
 		}
 	}

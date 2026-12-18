@@ -5,8 +5,10 @@ package faketcp
 import (
 	"encoding/binary"
 	"errors"
+	"log"
 	"net"
 	"net/netip"
+	"runtime"
 
 	"golang.org/x/sys/unix"
 )
@@ -268,8 +270,44 @@ func (f ClientFlow) PeerEndpoint() DetachedPeer {
 // are shared. IPv6 has its own complete L3 header and AF_INET6 submission.
 // Do not expose the original IPv4 WriteSegments method on the IPv6 socket.
 type rawIPv6Endpoint struct {
-	io    RawIPv4Endpoint
-	local [16]byte
+	io       RawIPv4Endpoint
+	local    [16]byte
+	ipOffset int
+}
+
+// AF_PACKET sock-dgram strips link framing for actual native L3 devices.
+// A missing MAC alone is not a device type. On Android confirm the live
+// selected interface's hardware type with the kernel before admitting L3.
+func coldIPv6FramePath(android bool, macLen int, loopback bool, hwType uint16) (int, int, error) {
+	if macLen == 6 || loopback {
+		return 14, unix.SOCK_RAW, nil
+	}
+	if android && macLen == 0 && (hwType == unix.ARPHRD_NONE || hwType == unix.ARPHRD_RAWIP) {
+		return 0, unix.SOCK_DGRAM, nil
+	}
+	return 0, 0, errors.New("faketcp: unsupported IPv6 cold link framing")
+}
+
+func coldIPv6HardwareType(nic *net.Interface) (uint16, error) {
+	req, err := unix.NewIfreq(nic.Name)
+	if err != nil {
+		return 0, err
+	}
+	fd, err := unix.Socket(unix.AF_INET6, unix.SOCK_DGRAM|unix.SOCK_CLOEXEC, 0)
+	if err != nil {
+		return 0, err
+	}
+	defer unix.Close(fd)
+	if err := unix.IoctlIfreq(fd, unix.SIOCGIFHWADDR, req); err != nil {
+		return 0, err
+	}
+	return req.Uint16(), nil
+}
+
+func coldIPv6FramingLog(class string) {
+	if runtime.GOOS == "android" {
+		log.Printf("V4_PUBLIC_ANDROID_COLD_IPV6_LINK role=client class=%s", class)
+	}
 }
 
 func OpenColdRawEndpoint(device string, local netip.Addr, persona PacketPersona, port uint16) (ColdRawEndpoint, error) {
@@ -282,19 +320,41 @@ func OpenColdRawEndpoint(device string, local netip.Addr, persona PacketPersona,
 	if local.Zone() != "" || !local.Is6() || !nativeIPv6Unicast(local.As16()) {
 		return nil, errors.New("faketcp: invalid native IPv6 raw endpoint")
 	}
-	nic, err := net.InterfaceByName(device)
-	if err != nil {
+	fail := func(class string, err error) (ColdRawEndpoint, error) {
+		if runtime.GOOS == "android" {
+			log.Printf("V4_PUBLIC_ANDROID_COLD_IPV6_OPEN_FAILED role=client class=%s", class)
+		}
 		return nil, err
 	}
-	if len(nic.HardwareAddr) != 6 && nic.Flags&net.FlagLoopback == 0 {
-		return nil, errors.New("faketcp: IPv6 cold listener requires Ethernet framing")
+	nic, err := net.InterfaceByName(device)
+	if err != nil {
+		return fail("INTERFACE", err)
+	}
+	loopback := nic.Flags&net.FlagLoopback != 0
+	var hwType uint16
+	if runtime.GOOS == "android" && len(nic.HardwareAddr) == 0 && !loopback {
+		hwType, err = coldIPv6HardwareType(nic)
+		if err != nil {
+			coldIPv6FramingLog("UNSUPPORTED")
+			return fail("LINK_TYPE", err)
+		}
+	}
+	ipOffset, recvType, err := coldIPv6FramePath(runtime.GOOS == "android", len(nic.HardwareAddr), loopback, hwType)
+	if err != nil {
+		coldIPv6FramingLog("UNSUPPORTED")
+		return fail("LINK_TYPE", err)
+	}
+	if ipOffset == 0 {
+		coldIPv6FramingLog("NATIVE_L3")
+	} else {
+		coldIPv6FramingLog("ETHERNET")
 	}
 	addr := local.As16()
 	// Protocol 0 prevents traffic entering before the filter and interface
 	// are both installed. Bind below enables only IPv6 on the selected NIC.
-	recv, err := unix.Socket(unix.AF_PACKET, unix.SOCK_RAW|unix.SOCK_CLOEXEC, 0)
+	recv, err := unix.Socket(unix.AF_PACKET, recvType|unix.SOCK_CLOEXEC, 0)
 	if err != nil {
-		return nil, err
+		return fail("RX_SOCKET", err)
 	}
 	send := -1
 	owned := false
@@ -308,33 +368,33 @@ func OpenColdRawEndpoint(device string, local netip.Addr, persona PacketPersona,
 	}()
 	buffer, err := configureRawReceiveBuffer(recv, 0)
 	if err != nil {
-		return nil, err
+		return fail("RX_OPTIONS", err)
 	}
 	if err = unix.SetsockoptTimeval(recv, unix.SOL_SOCKET, unix.SO_RCVTIMEO, &unix.Timeval{Usec: 200000}); err != nil {
-		return nil, err
+		return fail("RX_OPTIONS", err)
 	}
 	_ = unix.SetsockoptInt(recv, unix.SOL_PACKET, unix.PACKET_IGNORE_OUTGOING, 1)
-	if err = attachColdIPv6Filter(recv, addr, port, nil); err != nil {
-		return nil, err
+	if err = attachColdIPv6Filter(recv, addr, port, nil, ipOffset); err != nil {
+		return fail("RX_FILTER", err)
 	}
 	if err = unix.Bind(recv, &unix.SockaddrLinklayer{Ifindex: nic.Index, Protocol: rawHTONS(unix.ETH_P_IPV6)}); err != nil {
-		return nil, err
+		return fail("RX_BIND", err)
 	}
 	send, err = unix.Socket(unix.AF_INET6, unix.SOCK_RAW|unix.SOCK_CLOEXEC, unix.IPPROTO_RAW)
 	if err != nil {
-		return nil, err
+		return fail("TX_SOCKET", err)
 	}
 	if err = unix.BindToDevice(send, device); err != nil {
-		return nil, err
+		return fail("TX_DEVICE", err)
 	}
 	if err = unix.SetsockoptInt(send, unix.IPPROTO_IPV6, unix.IPV6_HDRINCL, 1); err != nil {
-		return nil, err
+		return fail("TX_HDRINCL", err)
 	}
 	if err = unix.Bind(send, &unix.SockaddrInet6{Addr: addr}); err != nil {
-		return nil, err
+		return fail("TX_SOURCE", err)
 	}
 	owned = true
-	return &rawIPv6Endpoint{local: addr, io: RawIPv4Endpoint{
+	return &rawIPv6Endpoint{local: addr, ipOffset: ipOffset, io: RawIPv4Endpoint{
 		recvFD: recv, sendFD: send, persona: persona, receivePort: port, kernelPortFilter: true,
 		receiveBuffer: buffer, recvBuf: make([]byte, 65536+64),
 	}}, nil
@@ -408,14 +468,13 @@ func (e *rawIPv6Endpoint) ReadSegment() (Segment, []byte, error) {
 		if err != nil {
 			return Segment{}, nil, err
 		}
-		if outgoing || len(frame) < 14+60 || binary.BigEndian.Uint16(frame[12:14]) != unix.ETH_P_IPV6 {
+		if outgoing {
 			continue
 		}
-		n := 40 + int(binary.BigEndian.Uint16(frame[18:20]))
-		if n > len(frame)-14 {
+		ip := coldIPv6Packet(frame, e.ipOffset)
+		if ip == nil {
 			continue
 		}
-		ip := frame[14 : 14+n]
 		seg, err := ParseIPv6TCP(ip)
 		if err != nil || seg.DstIP6 != e.local || seg.DstPort != s.receivePort {
 			continue
@@ -423,9 +482,21 @@ func (e *rawIPv6Endpoint) ReadSegment() (Segment, []byte, error) {
 		// The next recvmmsg reuses frame. Only the accepted bootstrap
 		// packet crosses this ownership boundary, never Ethernet padding.
 		owned := append([]byte(nil), ip...)
-		seg.Payload = owned[n-len(seg.Payload):]
+		seg.Payload = owned[len(owned)-len(seg.Payload):]
 		return seg, owned, nil
 	}
+}
+
+func coldIPv6Packet(frame []byte, ipOffset int) []byte {
+	if len(frame) < ipOffset+60 || (ipOffset == 14 && binary.BigEndian.Uint16(frame[12:14]) != unix.ETH_P_IPV6) {
+		return nil
+	}
+	ip := frame[ipOffset:]
+	n := 40 + int(binary.BigEndian.Uint16(ip[4:6]))
+	if ip[0]>>4 != 6 || n < 60 || n > len(ip) {
+		return nil
+	}
+	return ip[:n]
 }
 
 func (e *rawIPv6Endpoint) Close() error {
@@ -456,22 +527,26 @@ func (e *rawIPv6Endpoint) installFilter(peers []DetachedPeer) error {
 	if s.closed {
 		return net.ErrClosed
 	}
-	return attachColdIPv6Filter(s.recvFD, e.local, s.receivePort, peers)
+	return attachColdIPv6Filter(s.recvFD, e.local, s.receivePort, peers, e.ipOffset)
 }
-func attachColdIPv6Filter(fd int, local [16]byte, port uint16, peers []DetachedPeer) error {
-	ins, err := coldIPv6KernelFilter(local, port, peers)
+func attachColdIPv6Filter(fd int, local [16]byte, port uint16, peers []DetachedPeer, ipOffset int) error {
+	ins, err := coldIPv6KernelFilterAt(local, port, peers, ipOffset)
 	if err != nil {
 		return err
 	}
 	return unix.SetsockoptSockFprog(fd, unix.SOL_SOCKET, unix.SO_ATTACH_FILTER, &unix.SockFprog{Len: uint16(len(ins)), Filter: &ins[0]})
 }
 
-// One exact AF_PACKET Ethernet/IPv6/TCP listener. Before handoff (nil
+// One exact AF_PACKET IPv6/TCP listener. Before handoff (nil
 // peers) all bootstrap payload is admitted. After handoff, drop only DATA
 // matching a complete peer tuple. All conditional jumps stay within their
 // local block even with 32 peers (classic BPF Jt/Jf are only eight bits).
 func coldIPv6KernelFilter(local [16]byte, port uint16, peers []DetachedPeer) ([]unix.SockFilter, error) {
-	if !nativeIPv6Unicast(local) || port == 0 || len(peers) > 32 {
+	return coldIPv6KernelFilterAt(local, port, peers, 14)
+}
+
+func coldIPv6KernelFilterAt(local [16]byte, port uint16, peers []DetachedPeer, ipOffset int) ([]unix.SockFilter, error) {
+	if !nativeIPv6Unicast(local) || port == 0 || len(peers) > 32 || ipOffset != 0 && ipOffset != 14 {
 		return nil, errors.New("faketcp: invalid IPv6 listener scope")
 	}
 	drop := unix.SockFilter{Code: unix.BPF_RET | unix.BPF_K}
@@ -483,30 +558,35 @@ func coldIPv6KernelFilter(local [16]byte, port uint16, peers []DetachedPeer) ([]
 	require := func(value uint32) {
 		ins = append(ins, unix.SockFilter{Code: unix.BPF_JMP | unix.BPF_JEQ | unix.BPF_K, K: value, Jt: 1}, drop)
 	}
-	load(unix.BPF_H, 12)
-	require(unix.ETH_P_IPV6)
-	load(unix.BPF_B, 14)
+	if ipOffset == 14 {
+		load(unix.BPF_H, 12)
+		require(unix.ETH_P_IPV6)
+	}
+	ip := func(width uint16, offset uint32) {
+		load(width, uint32(ipOffset)+offset)
+	}
+	ip(unix.BPF_B, 0)
 	ins = append(ins, unix.SockFilter{Code: unix.BPF_ALU | unix.BPF_AND | unix.BPF_K, K: 0xf0})
 	require(0x60)
-	load(unix.BPF_B, 20)
+	ip(unix.BPF_B, 6)
 	require(unix.IPPROTO_TCP)
 	for i := 0; i < 16; i += 4 {
-		load(unix.BPF_W, uint32(38+i))
+		ip(unix.BPF_W, uint32(24+i))
 		require(binary.BigEndian.Uint32(local[i:]))
 	}
-	load(unix.BPF_H, 56)
+	ip(unix.BPF_H, 42)
 	require(uint32(port))
 	if len(peers) == 0 {
 		return append(ins, accept), nil
 	}
-	load(unix.BPF_B, 67) // FIN, SYN or RST: keep control visible.
+	ip(unix.BPF_B, 53) // FIN, SYN or RST: keep control visible.
 	ins = append(ins, unix.SockFilter{Code: unix.BPF_JMP | unix.BPF_JSET | unix.BPF_K, K: 7, Jf: 1}, accept)
-	load(unix.BPF_B, 66)
+	ip(unix.BPF_B, 52)
 	ins = append(ins,
 		unix.SockFilter{Code: unix.BPF_ALU | unix.BPF_AND | unix.BPF_K, K: 0xf0},
 		unix.SockFilter{Code: unix.BPF_ALU | unix.BPF_RSH | unix.BPF_K, K: 2},
 		unix.SockFilter{Code: unix.BPF_MISC | unix.BPF_TAX})
-	load(unix.BPF_H, 18) // IPv6 payload length > TCP header length, including options.
+	ip(unix.BPF_H, 4) // IPv6 payload length > TCP header length, including options.
 	ins = append(ins, unix.SockFilter{Code: unix.BPF_JMP | unix.BPF_JGT | unix.BPF_X, Jt: 1}, accept)
 	seen := make(map[DetachedPeer]bool, len(peers))
 	for _, peer := range peers {
@@ -515,10 +595,10 @@ func coldIPv6KernelFilter(local [16]byte, port uint16, peers []DetachedPeer) ([]
 		}
 		seen[peer] = true
 		// Match source port first (Game lanes commonly share one IP).
-		load(unix.BPF_H, 54)
+		ip(unix.BPF_H, 40)
 		ins = append(ins, unix.SockFilter{Code: unix.BPF_JMP | unix.BPF_JEQ | unix.BPF_K, K: uint32(peer.Port), Jf: 9})
 		for word := 0; word < 4; word++ {
-			load(unix.BPF_W, uint32(22+4*word))
+			ip(unix.BPF_W, uint32(8+4*word))
 			ins = append(ins, unix.SockFilter{Code: unix.BPF_JMP | unix.BPF_JEQ | unix.BPF_K, K: binary.BigEndian.Uint32(peer.IP6[4*word:]), Jf: uint8(7 - 2*word)})
 		}
 		ins = append(ins, drop)
