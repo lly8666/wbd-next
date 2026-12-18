@@ -3,7 +3,7 @@ name: M0 H3058 browser upload RTT-only and two loss arms
 on:
   push:
     branches: [experiment/m0-browser-upload-h3058]
-    paths: [.github/workflows/qa-m0-h3058-browser-upload.yml]
+    paths: [.github/workflows/qa-m0-h3058-browser-upload.yml, tools/m0_outer_stress.py, tools/m0_h3058_browser_upload.py]
 permissions: {contents: read, actions: read}
 jobs:
   windows-browser-upload:

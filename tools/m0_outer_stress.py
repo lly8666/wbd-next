@@ -234,10 +234,14 @@ def impairment(out, prefix, up, down, client, server):
             assert all(f in filters[side] for f in ("41:2", "ip_proto tcp", port+" 443")), filters[side]
             before[side] = netem(dev)
             spec = before[side]["options"]
-            assert spec["delay"] == {"delay": .2, "jitter": .02, "correlation": .5}, spec
-            assert spec["limit"] == 262144 and all(
-                math.isclose(spec["loss-gemodel"][k], val, abs_tol=1e-6)
-                for k, val in {"p": transition/100, "r": .25, "1-h": .9, "1-k": .001}.items()), spec
+            if profile == "delay400":
+                assert spec["delay"] == {"delay": .2, "jitter": 0, "correlation": 0}, spec
+                assert spec["limit"]==262144 and not any(k.startswith("loss") for k in spec), spec
+            else:
+                assert spec["delay"] == {"delay": .2, "jitter": .02, "correlation": .5}, spec
+                assert spec["limit"] == 262144 and all(
+                    math.isclose(spec["loss-gemodel"][k], val, abs_tol=1e-6)
+                    for k, val in {"p": transition/100, "r": .25, "1-h": .9, "1-k": .001}.items()), spec
         row.update(before=before, filters=filters)
         try:
             yield row
