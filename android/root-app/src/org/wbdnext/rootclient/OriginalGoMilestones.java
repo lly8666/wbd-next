@@ -31,6 +31,13 @@ final class OriginalGoMilestones {
         if(goTimePrefix(body))body=body.substring(20);
         return body.equals(marker);
     }
+    static final String[] COLD_IPV6_LINKS={"ETHERNET","NATIVE_L3","UNSUPPORTED"};
+    static final String[] COLD_IPV6_FAILURES={"INTERFACE","LINK_TYPE","RX_SOCKET","RX_OPTIONS",
+        "RX_FILTER","RX_BIND","TX_SOCKET","TX_DEVICE","TX_HDRINCL","TX_SOURCE","TX_NETWORK"};
+    static String coldIPv6Class(String line,String marker,String[] allow){
+        for(String value:allow)if(exact(line,"V4_PUBLIC_ANDROID_"+marker+" role=client class="+value))return value;
+        return "";
+    }
     static String startupFailure(String line){
         for(String stage:STARTUP_FAILURES)
             if(exact(line,"V4_PUBLIC_ANDROID_PRE_TUN_FAILED role=client class="+stage))return stage;

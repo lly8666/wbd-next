@@ -807,6 +807,16 @@ public final class RootClientService extends Service {
                             trace(RootDiagnosticReceipt.Event.valueOf("ORIGINAL_GO_PRE_TUN_FAILED_"+stage));
                         }
                     }
+                    if(line.contains("V4_PUBLIC_ANDROID_COLD_IPV6_")){
+                        String familyLink=OriginalGoMilestones.coldIPv6Class(line,"COLD_IPV6_LINK",
+                            OriginalGoMilestones.COLD_IPV6_LINKS);
+                        if(!familyLink.isEmpty())trace(RootDiagnosticReceipt.Event.valueOf("ORIGINAL_GO_COLD_IPV6_LINK_"+familyLink));
+                        String outcome=OriginalGoMilestones.coldIPv6Class(line,"COLD_IPV6_OPEN_FAILED",
+                            OriginalGoMilestones.COLD_IPV6_FAILURES);
+                        if(!outcome.isEmpty())trace(RootDiagnosticReceipt.Event.valueOf("ORIGINAL_GO_COLD_IPV6_OPEN_FAILED_"+outcome));
+                        if(OriginalGoMilestones.exact(line,"V4_PUBLIC_ANDROID_COLD_IPV6_OPEN_READY role=client"))
+                            trace(RootDiagnosticReceipt.Event.ORIGINAL_GO_COLD_IPV6_OPEN_READY);
+                    }
                     if(OriginalGoMilestones.matches(line,"V4_PUBLIC_ANDROID_GO_TUN_OPEN_ATTEMPTED role=client"))
                         trace(RootDiagnosticReceipt.Event.ORIGINAL_GO_TUN_OPEN_ATTEMPTED);
                     if(OriginalGoMilestones.matches(line,"V4_PUBLIC_ANDROID_GO_TUN_OPENED role=client"))

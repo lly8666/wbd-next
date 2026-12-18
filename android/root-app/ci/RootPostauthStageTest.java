@@ -17,6 +17,15 @@ public final class RootPostauthStageTest {
             StandardOpenOption.CREATE, StandardOpenOption.APPEND);
     }
     public static void main(String[] args) throws Exception {
+        String cold="V4_PUBLIC_ANDROID_COLD_IPV6_LINK role=client class=NATIVE_L3";
+        if(!"NATIVE_L3".equals(OriginalGoMilestones.coldIPv6Class(cold,"COLD_IPV6_LINK",
+                OriginalGoMilestones.COLD_IPV6_LINKS)) ||
+                !OriginalGoMilestones.coldIPv6Class(cold+" detail=fd11::1","COLD_IPV6_LINK",
+                    OriginalGoMilestones.COLD_IPV6_LINKS).isEmpty() ||
+                !OriginalGoMilestones.coldIPv6Class(cold.replace("NATIVE_L3","UNKNOWN_19"),"COLD_IPV6_LINK",
+                    OriginalGoMilestones.COLD_IPV6_LINKS).isEmpty())
+            throw new AssertionError("cold IPv6 receipt must use precise fixed events");
+
         String marked="V4_PUBLIC_ANDROID_PRE_TUN_FAILED role=client class=MARKED_ROUTE_QUERY";
         check("MARKED_ROUTE_QUERY".equals(OriginalGoMilestones.startupFailure(
             "2026/12/17 13:00:00 "+marked)));

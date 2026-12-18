@@ -101,6 +101,10 @@ final class RootDiagnosticReport {
         }
         if(has(session,"START_DIAGNOSTIC_STAGES_V2")&&
            has(session,"ROOT_PROCESS_EXIT_NONZERO")){
+            for(String coldFailure:OriginalGoMilestones.COLD_IPV6_FAILURES){
+                String event="ORIGINAL_GO_COLD_IPV6_OPEN_FAILED_"+coldFailure;
+                if(has(session,event))return event;
+            }
             for(String routeFailure:new String[]{"SCOPE","RECOVER_IPV6","RECOVER_TETHER","RECOVER_DNS6","RECOVER_DNS4","RECOVER_DNS_RELAY","UID_IPV4","DNS_RELAY","DNS_RELAY_ROUTE","DNS4","DNS6","TETHER","IPV6"}){
                 String event="ORIGINAL_GO_POSTAUTH_ROUTE_FAILED_"+routeFailure;
                 if(has(session,event))return event;
@@ -332,6 +336,15 @@ final class RootDiagnosticReport {
         out.append("WBD_ANDROID_ROOT_SAFE_DIAGNOSTIC_V1\n");
         out.append("source=").append(validSource(source)?source:"UNAVAILABLE").append('\n');
         out.append("android_api=").append(sdk>=28&&sdk<=200?sdk:"UNAVAILABLE").append('\n');
+        String linkReceipt="NOT_OBSERVED",openReceipt="NOT_OBSERVED";
+        for(String value:OriginalGoMilestones.COLD_IPV6_LINKS)
+            if(has(session,"ORIGINAL_GO_COLD_IPV6_LINK_"+value))linkReceipt=value;
+        for(String value:OriginalGoMilestones.COLD_IPV6_FAILURES)
+            if(has(session,"ORIGINAL_GO_COLD_IPV6_OPEN_FAILED_"+value))openReceipt=value;
+        if(has(session,"ORIGINAL_GO_COLD_IPV6_OPEN_READY"))openReceipt="READY";
+        out.append("ipv6_cold_link=").append(linkReceipt).append('\n');
+        out.append("ipv6_cold_open=").append(openReceipt).append('\n');
+
         out.append("proxy_scope=ORDINARY_APP_IPV4_UID_ONLY_NOT_SYSTEM_IPV6_OR_SYSTEM_DNS\n");
         out.append("server_ip_exclusion=PRIVATE_TABLE_THROW32_REQUIRED_ALL_APPS\n");
         out.append("server_ip_exclusion_readback=").append(peer?"OBSERVED_PRIVATE_FIB_ONLY":"NOT_OBSERVED").append('\n');
