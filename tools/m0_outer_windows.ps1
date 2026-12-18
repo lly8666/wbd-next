@@ -1,7 +1,12 @@
 # One GitHub-hosted runner, one WSL guest and one mode. Only the test-owned
 # vEthernet underlay, exact test ports and ActiveStore routes are touched.
 $ErrorActionPreference = 'Stop'
-if ($env:GITHUB_ACTIONS -ne 'true' -or $env:GITHUB_REF -ne 'refs/heads/experiment/m0-dual-rust-tcp') {
+$carrierIpv6 = ($env:GITHUB_REF -eq 'refs/heads/experiment/m0-winxdp-single-queue-compat' -and
+    $env:GITHUB_WORKFLOW_REF -eq 'lly8666/wbd-next/.github/workflows/qa-m0-winxdp-basic-readiness.yml@refs/heads/experiment/m0-winxdp-single-queue-compat' -and
+    $env:WBD_WL_NATIVE_OUTER_FAMILY -eq '6' -and $env:WBD_WL_PUBLIC_MODE -eq 'normal' -and
+    $env:GITHUB_SHA -and $env:WIN_PRODUCT_SOURCE -eq $env:GITHUB_SHA -and
+    $env:LINUX_BINARY_SRC -eq $env:GITHUB_SHA -and $env:WBD_WL_BINARY_SOURCE -eq $env:GITHUB_SHA)
+if ($env:GITHUB_ACTIONS -ne 'true' -or ($env:GITHUB_REF -ne 'refs/heads/experiment/m0-dual-rust-tcp' -and -not $carrierIpv6)) {
     throw 'native outer smoke is scoped to the experiment runner'
 }
 $version = $env:WBD_WL_NATIVE_OUTER_FAMILY

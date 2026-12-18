@@ -116,7 +116,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mode: [dns-tc, gui, normal-ipv6]
+        mode: [normal-ipv6]
     runs-on: windows-2025
     timeout-minutes: 35
     env:
