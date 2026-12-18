@@ -4,29 +4,29 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 3049,
-  "checkpoint_sha": "2dd5e59ccc614d806fae37beeef389be3173ab06",
+  "sequence": 3050,
+  "checkpoint_sha": "01bf895daa89eedb4d2cba5c8abfcf3eca8c2b3d",
   "progress": "partial",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H3049: scoped Android IPv6 app egress and independent A/HTTPS acceptance recorded",
-  "why_now": "On-device report shows physical IPv6 with tunnel IPv4; prior managed DNS did not provide a data-plane barrier.",
-  "done_when": "Stock authorized App IPv6 literal TCP/UDP pre / active / Stop and excluded-app controls; both outer families continue authenticated IPv4 business and DNS; hardware remains separate.",
-  "next_action": "Offer the exact co-installable ARM64 package for ordinary userspace application retest; separate any specific handset resolver failure from data-plane IPv6 behavior.",
+  "current_task": "H3050: Android selected-network Java IPv6 startup",
+  "why_now": "Exact H3049 handset IPv6 attempts stopped before Root or original transport; previous IPv4 owner and guard stopped normally.",
+  "done_when": "Reach authenticated IPv6 ordinary business by literal and private AAAA without loss of IPv4 app/DNS or selected IPv6 egress barrier; stock and handset evidence independently scoped.",
+  "next_action": "Check application pre-root branch and native exact build in controlled Android API36.",
   "unverified": true,
   "last_tested_source": "2dd5e59ccc614d806fae37beeef389be3173ab06",
   "evidence_refs": [
     "docs/evidence/M0/20261218-H3049-ANDROID-SCOPED-IPV6-EGRESS.json"
   ],
   "context_refs": [
+    "docs/devlog/M0/20261218-M0-H3050-ANDROID-IPV6-JAVA-STARTUP.md",
     "docs/devlog/M0/20261218-M0-H3049-ANDROID-SCOPED-IPV6-EGRESS.md",
     "docs/devlog/M0/20261218-M0-H3048-ANDROID-IPV6-DNS-BOUNDARY.md",
     "docs/devlog/M0/20261218-M0-H3047-ANDROID-MANAGED-DNS-UPSTREAM.md",
     "docs/devlog/M0/20261218-M0-H3046-ANDROID-NORMAL-FEC-DATA.md",
     "docs/devlog/M0/20261217-M0-H3045-ANDROID-FEATURE-PORT.md",
     "docs/devlog/M0/20261217-M0-H3044-ANDROID-MODES-AND-DNS.md",
-    "docs/devlog/M0/20261217-M0-H3043-ANDROID-IPV4-COLD-RX-HANDOFF.md",
-    "docs/devlog/M0/20261217-M0-H3042-ANDROID-POSTAUTH-STAGES.md"
+    "docs/devlog/M0/20261217-M0-H3043-ANDROID-IPV4-COLD-RX-HANDOFF.md"
   ],
   "open_requests": [],
-  "partial_summary": "Stock Android API36 controlled paths passed two outer address families and dedicated A/HTTPS, with verified guard removal. Physical Android and actual site-specific DNS or TLS reports remain unverified."
+  "partial_summary": "Handset launch failure independently localized before Root/native; exact IPv6 interface and subtype remain unobserved."
 }
