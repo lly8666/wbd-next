@@ -53,7 +53,7 @@ elif [[ "$mode" == native || "$mode" == diagnostic-native || "$mode" == handoff-
             label='WBD Root 0.3047'
             version_code=3047
             version_name=0.3047
-        elif [[ "$mode" == dns-ipv4-native || "$mode" == ipv6-privacy-native ]]; then
+        elif [[ "$mode" == dns-ipv4-native ]]; then
             package=org.wbdnext.rootclient.h3048
             label='WBD Root 0.3048'
             version_code=3048
