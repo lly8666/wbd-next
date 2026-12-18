@@ -34,7 +34,11 @@ class PageOrigin(Origin):
     def do_POST(self):
         if not self.path.startswith("/upload/") or not 0<int(self.headers.get("Content-Length",0))<=BULK:
             self.send_error(400); return
+        print("H3058_ORIGIN_REQUEST "+json.dumps({"path":self.path,"start_wall_ns":time.time_ns(),
+             "connection_port":self.client_address[1]}),flush=True)
         super().do_POST()
+        print("H3058_ORIGIN_DONE "+json.dumps({"path":self.path,"end_wall_ns":time.time_ns(),
+             "connection_port":self.client_address[1]}),flush=True)
 
 def summarize(rows,elapsed_ms,n,expected):
     assert len(rows)==expected
@@ -59,7 +63,7 @@ def client(ip, source, arm, browser_kind):
         assert response and response.status==200 and page.title()=="Private upload benchmark"
         data={"browser":browser.version,"user_agent":page.evaluate("navigator.userAgent")}
         scenarios=(("serial",12,BLOCK,1),("parallel4",16,BLOCK,4),("browser_bulk",1,BULK,1))
-        if arm=="B":
+        if arm in ("B","C"):
             scenarios=tuple(reversed(scenarios))
         for name,count,size,parallel in scenarios:
             receipt=page.evaluate(JS,{"requests":count,"size":size,"parallel":parallel,"prefix":arm+"-"+name})
@@ -97,12 +101,13 @@ def measure(out, server_cmd, client_cmd, unix, source, host, shape, browser):
             # Same tunnel/runner, actual routing and same private web origin; change only the router qdisc.
             previous=os.environ["WBD_OUTER_STRESS"]
             try:
-                for profile,arm in (("clean","A"),("ge20","B")):
+                for profile,arm in (("clean","A"),("delay400","B"),("ge20","C"),("ge20","D")):
                     os.environ["WBD_OUTER_STRESS"]=profile
                     with shape() as loss:
+                        wall_start=time.time_ns()
                         data=json.loads(subprocess.check_output(client_cmd(sys.executable,"-u",str(script),"client",host,source,arm,browser),
                                           text=True,timeout=150))
-                    data.update(profile=profile,impairment=loss)
+                    data.update(profile=profile,arm=arm,host_start_ns=wall_start,host_done_ns=time.time_ns(),impairment=loss)
                     rows.append(data)
                     (out/"h3058-browser-upload.json").write_text(json.dumps(rows,indent=2)+"\n")
                     print("H3058_BROWSER_UPLOAD "+json.dumps({"profile":profile,**{k:v["upload_mbps"] for k,v in data.items() if isinstance(v,dict) and "upload_mbps" in v}}),flush=True)

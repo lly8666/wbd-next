@@ -193,7 +193,7 @@ def host():
                 time.sleep(.1)
             else:
                 raise TimeoutError("WSL route or capture readiness")
-            subprocess.run([sys.executable, "-u", "tools/m0_wl_public_modes_e2e.py"], timeout=420 if os.environ.get("WBD_H3058_BROWSER_UPLOAD") else 300 if os.environ.get("WBD_OUTER_STRESS") else 240, check=True)
+            subprocess.run([sys.executable, "-u", "tools/m0_wl_public_modes_e2e.py"], timeout=620 if os.environ.get("WBD_H3058_BROWSER_UPLOAD") else 300 if os.environ.get("WBD_OUTER_STRESS") else 240, check=True)
         finally:
             owner.stdin.close()
             try:

@@ -199,17 +199,24 @@ def impairment(out, prefix, up, down, client, server):
 
     profile = os.environ["WBD_OUTER_STRESS"]
     row = {"profile": profile, "family": family, "scope": "independent_router_outer_tcp443",
-           "nominal_added_rtt_ms": 400 if profile == "ge20" else 0,
+           "nominal_added_rtt_ms": 400 if profile in ("delay400","ge20") else 0,
            "root_before": {d: sorted(roots(d)) for d, *_ in sides.values()}}
     if profile == "clean":
         assert all(not any(q["kind"] == "netem" for q in qdisc(dev)) for dev, *_ in sides.values())
         yield row
         return
-    assert profile == "ge20"
-    ge = ge_params(20.)
-    transition = ge["transition_good_bad_pct"]
-    row.update(ge=ge, nominal_one_way_delay_ms=200, jitter_ms=20, jitter_correlation_pct=50,
-               distribution="paretonormal", random_draw="one native draw per arm; no seed selection")
+    assert profile in ("ge20","delay400")
+    if profile == "delay400":
+        assert os.environ.get("WBD_H3058_BROWSER_UPLOAD")=="1"
+        args=("delay","200ms")
+        row.update(nominal_one_way_delay_ms=200,jitter_ms=0,configured_loss_pct=0)
+    else:
+        ge = ge_params(20.)
+        transition = ge["transition_good_bad_pct"]
+        row.update(ge=ge, nominal_one_way_delay_ms=200, jitter_ms=20, jitter_correlation_pct=50,
+                   distribution="paretonormal", random_draw="one native draw per arm; no seed selection")
+        args=("delay","200ms","20ms","50%","distribution","paretonormal",
+              "loss","gemodel",f"{transition:.6f}%","25%","90%","0.1%")
     with ExitStack() as qdiscs:
         before, filters = {}, {}
         for side, (dev, src, dst, port) in sides.items():
@@ -219,8 +226,7 @@ def impairment(out, prefix, up, down, client, server):
                "priomap", *(["0"]*16))
             qdiscs.callback(clear, dev, previous)
             tc("qdisc", "add", "dev", dev, "parent", "41:2", "handle", "42:", "netem",
-               "delay", "200ms", "20ms", "50%", "distribution", "paretonormal",
-               "loss", "gemodel", f"{transition:.6f}%", "25%", "90%", "0.1%", "limit", "262144")
+               *args, "limit", "262144")
             tc("filter", "add", "dev", dev, "parent", "41:", "protocol", proto, "pref", "5",
                "flower", "skip_hw", "ip_proto", "tcp", "src_ip", f"{src}/{bits}", "dst_ip",
                f"{dst}/{bits}", port, "443", "classid", "41:2")
