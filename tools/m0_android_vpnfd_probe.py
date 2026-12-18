@@ -108,6 +108,9 @@ def main():
             summary.update(status="PASS",stage="COMPLETE")
     except (AssertionError, TypeError, OSError, RuntimeError, ValueError, subprocess.TimeoutExpired) as exc:
         summary["failure_category"] = type(exc).__name__
+        if summary["stage"] == "BUILD":
+            # Build subprocesses contain only public fixture sources and SDK paths.
+            print("FIXTURE_BUILD_FAILURE", str(exc)[-1500:])
         (private/"runner-only-error.txt").write_text(repr(exc))
     finally:
         Path("vpnfd-receipt.json").write_text(json.dumps(summary, indent=2)+"\n")
