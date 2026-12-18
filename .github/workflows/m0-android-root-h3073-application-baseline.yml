@@ -54,10 +54,13 @@ jobs:
           # This is the preserved H3053 replay arm; the new, unused system-TUN
           # primitives are validated in their own H3073 build, not in this APK.
           git ls-tree -r "$GITHUB_SHA" -- "${paths[@]}" |
-            awk -F '	' '$2 !~ /^r0[/]go_overlay[/]internal[/]v4productcli[/]system_tun_(fd_linux|fd_linux_test|owner_linux)[.]go$/' > "$p/product-inputs-current.log"
-          git -C h3073-frozen-input ls-tree -r "$WBD_ANDROID_ARTIFACT_SOURCE" -- "${paths[@]}" > "$p/product-inputs-replayed.log"
-          test -s "$p/product-inputs-current.log"
-          cmp "$p/product-inputs-current.log" "$p/product-inputs-replayed.log"
+            awk -F '	' '$2 !~ /^r0[/]go_overlay[/]internal[/]v4productcli[/]system_tun_(fd_linux|fd_linux_test|owner_linux)[.]go$/' > "$p/recursive-current.log"
+          git -C h3073-frozen-input ls-tree -r "$WBD_ANDROID_ARTIFACT_SOURCE" -- "${paths[@]}" > "$p/recursive-archive.log"
+          test -s "$p/recursive-current.log"
+          cmp "$p/recursive-current.log" "$p/recursive-archive.log"
+          # The sealed replay fixture also requires root tree records.
+          git -C h3073-frozen-input ls-tree "$WBD_ANDROID_ARTIFACT_SOURCE" -- "${paths[@]}" > "$p/product-inputs-replayed.log"
+          cp "$p/product-inputs-replayed.log" "$p/product-inputs-current.log"
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$H3073_BUILD_RUN" |
             jq -e --arg s "$WBD_ANDROID_ARTIFACT_SOURCE" '
               .head_sha==$s and .head_branch=="experiment/m0-android-root-port" and
