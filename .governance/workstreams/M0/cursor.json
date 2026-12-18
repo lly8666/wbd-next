@@ -4,29 +4,29 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 3050,
-  "checkpoint_sha": "01bf895daa89eedb4d2cba5c8abfcf3eca8c2b3d",
+  "sequence": 3051,
+  "checkpoint_sha": "c5691a9caaf95270d19d18a3e9e5ac709167a79b",
   "progress": "partial",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H3050: Android selected-network Java IPv6 startup",
-  "why_now": "Exact H3049 handset IPv6 attempts stopped before Root or original transport; previous IPv4 owner and guard stopped normally.",
-  "done_when": "Reach authenticated IPv6 ordinary business by literal and private AAAA without loss of IPv4 app/DNS or selected IPv6 egress barrier; stock and handset evidence independently scoped.",
-  "next_action": "Check application pre-root branch and native exact build in controlled Android API36.",
+  "current_task": "H3051: qualify same-network Android platform AAAA-only server startup",
+  "why_now": "Exact stock Android standard lookup sent no AAAA with a real IPv6 source and no platform IPv6 default; exact typed platform AAAA on the same network returned the target.",
+  "done_when": "Exact stock Java hostname AAAA goes through same resolver, literal/IPv4 remain correct; exact build and protected IPv6 egress follow established controls.",
+  "next_action": "Build and qualify H3051 co-installable candidate; physical handset startup cause selected by typed receipt only.",
   "unverified": true,
   "last_tested_source": "2dd5e59ccc614d806fae37beeef389be3173ab06",
   "evidence_refs": [
     "docs/evidence/M0/20261218-H3049-ANDROID-SCOPED-IPV6-EGRESS.json"
   ],
   "context_refs": [
+    "docs/devlog/M0/20261218-M0-H3051-ANDROID-SELECTED-NETWORK-AAAA.md",
     "docs/devlog/M0/20261218-M0-H3050-ANDROID-IPV6-JAVA-STARTUP.md",
     "docs/devlog/M0/20261218-M0-H3049-ANDROID-SCOPED-IPV6-EGRESS.md",
     "docs/devlog/M0/20261218-M0-H3048-ANDROID-IPV6-DNS-BOUNDARY.md",
     "docs/devlog/M0/20261218-M0-H3047-ANDROID-MANAGED-DNS-UPSTREAM.md",
     "docs/devlog/M0/20261218-M0-H3046-ANDROID-NORMAL-FEC-DATA.md",
     "docs/devlog/M0/20261217-M0-H3045-ANDROID-FEATURE-PORT.md",
-    "docs/devlog/M0/20261217-M0-H3044-ANDROID-MODES-AND-DNS.md",
-    "docs/devlog/M0/20261217-M0-H3043-ANDROID-IPV4-COLD-RX-HANDOFF.md"
+    "docs/devlog/M0/20261217-M0-H3044-ANDROID-MODES-AND-DNS.md"
   ],
   "open_requests": [],
-  "partial_summary": "Handset launch failure independently localized before Root/native; exact IPv6 interface and subtype remain unobserved."
+  "partial_summary": "H3050 native startup/control verified in stock. Java server default AAAA had a reproducible known branch-level gap; same-platform typed fallback prepared."
 }

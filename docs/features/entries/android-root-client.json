@@ -19,7 +19,7 @@
     "underlay": "compatible Wi-Fi first, otherwise native cellular IPv4; manual choice available",
     "destination_routing": "tunnel by default; optional local, manual CIDR, and bundled China IPv4 direct destinations",
     "h3045_test_package": "org.wbdnext.rootclient.h3045",
-    "comparison_package": "org.wbdnext.rootclient.h3050",
+    "comparison_package": "org.wbdnext.rootclient.h3051",
     "protected_ipv6_egress": "selected app UIDs: block direct IPv6 while connected; IPv6 server unaffected"
   },
   "usage": {
@@ -53,7 +53,7 @@
     "docs/devlog/M0/20261218-M0-H3047-ANDROID-MANAGED-DNS-UPSTREAM.md",
     "docs/devlog/M0/20261218-M0-H3048-ANDROID-IPV6-DNS-BOUNDARY.md",
     "docs/devlog/M0/20261218-M0-H3049-ANDROID-SCOPED-IPV6-EGRESS.md",
-    "docs/devlog/M0/20261218-M0-H3050-ANDROID-IPV6-JAVA-STARTUP.md"
+    "docs/devlog/M0/20261218-M0-H3051-ANDROID-SELECTED-NETWORK-AAAA.md"
   ],
   "verification": [
     {
