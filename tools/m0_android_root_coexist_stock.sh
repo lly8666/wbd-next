@@ -12,10 +12,10 @@ if [[ "${1:-}" != --inside ]]; then
   new="$(realpath "$2")"
   proof="$(realpath "$3")"
   out="$(realpath -m "$4")"
-  exec sudo -n unshare -n bash "$repo/$0" --inside "$repo" "$state" "${ANDROID_HOME:?}" "${JAVA_HOME:?}" "$old" "$new" "$proof" "$out"
+  exec sudo -n unshare -n bash "$repo/$0" --inside "$repo" "$state" "${ANDROID_HOME:?}" "${JAVA_HOME:?}" "$old" "$new" "$proof" "$out" "${5:-coinstall}"
 fi
 shift
-repo=$1; state=$2; sdk=$3; export JAVA_HOME=$4; old=$5; new=$6; proof=$7; out=$8
+repo=$1; state=$2; sdk=$3; export JAVA_HOME=$4; old=$5; new=$6; proof=$7; out=$8; mode=$9
 test "$(ip -o link show | wc -l)" -eq 1
 ip link set dev lo up
 mkdir -p "$state/home" "$state/avd"
@@ -47,4 +47,4 @@ for ((i=0; i<80; i++)); do
 done
 test "$(adb -s "$serial" shell getprop sys.boot_completed | tr -d '\r')" = 1
 adb -s "$serial" shell wm dismiss-keyguard
-python3 "$repo/tools/m0_android_root_coexist_check.py" "$old" "$new" "$proof" "$out" "$serial"
+python3 "$repo/tools/m0_android_root_coexist_check.py" "$old" "$new" "$proof" "$out" "${5:-coinstall}" "$serial"

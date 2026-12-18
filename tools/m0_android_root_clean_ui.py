@@ -266,3 +266,101 @@ def qualify_managed_dns_ui(expect_capable):
     except (AssertionError,RuntimeError,TimeoutError,ValueError):
         pass
     return result
+
+
+def qualify_managed_dns_persistence():
+    """Isolated H3047 launcher, exact synthetic form and actual named-slot reload."""
+    import m0_android_root_fixture as f
+    apps="应用"
+    servers="服务器"
+    peer="owned-fixture.m0.test"
+    label="H3047-DNS-Persistence"
+    startup="192.0.2.54"
+    direct="192.0.2.53"
+    tunnel="198.51.100.53"
+    result={"status":"FAIL","stage":"PREPARE_SERVER","root_connection_attempted":False}
+
+    def select(mode):
+        click_tab(apps)
+        test=control_role(DNS_MODE_IDS[mode],"android.widget.RadioButton")
+        node=role_view(test,scroll=True)
+        if node.get("checked")!="true":
+            click(node)
+        assert role_view(test,scroll=True).get("checked")=="true"
+
+    def verify_mode(mode,expected):
+        nodes=page_nodes(apps)
+        assert {n for n,key in DNS_OPTION_IDS.items() if control(nodes,key)}==set(expected)
+        assert any(r.get("checked")=="true" for r in control(nodes,DNS_MODE_IDS[mode]))
+
+    def verify_field(key,value):
+        assert role_view(control_role(key,"android.widget.EditText"),scroll=True).get("text")==value
+
+    def save_and_reopen():
+        click(find_view("M0_PROFILE_SAVE",scroll=True))
+        f.wait_for(lambda:any("已保存槽位1："+label in n.get("text","")
+                             for n in app_nodes(window())),8,"original Save did not finish")
+        guest("am","force-stop",f.PACKAGE)
+        f.launch_menu()
+        click_tab(servers)
+        click(find_view("M0_PROFILE_RELOAD",scroll=True))
+        assert find_view("M0_PROFILE_NAME",scroll=True).get("text")==label
+        click_tab(servers)
+        verify_field("M0_BOOTSTRAP_DNS",startup)
+
+    try:
+        click_tab(servers)
+        for key,value in (("PROFILE_NAME",label),("SERVER_ADDRESS",peer),("SERVER_SNI","owned-fixture.m0.test"),
+                          ("USERNAME","bench"),("PASSWORD","fixture-only-pass"),("ROUTE_KEY","Abc12345")):
+            if key in ("PASSWORD","ROUTE_KEY"):
+                # Password widgets mask text. Populate by ordinary input and
+                # use subsequent successful Save as the validation.
+                click(find_view("M0_"+key,scroll=True))
+                guest("input","keycombination","KEYCODE_CTRL_LEFT","KEYCODE_A")
+                guest("input","text",value)
+                if "mInputShown=true" in guest("dumpsys","input_method",timeout=12):
+                    guest("input","keyevent","KEYCODE_BACK")
+            else:
+                edit("M0_"+key,value)
+        edit("M0_BOOTSTRAP_DNS",startup)
+        result["stage"]="DOMAIN_CONFIG"
+        select("domain")
+        follow=role_view(control_role(DNS_OPTION_IDS["follow_network"],"android.widget.CheckBox"),scroll=True)
+        if follow.get("checked")=="true":
+            click(follow)
+        click_tab(apps)
+        edit(DNS_OPTION_IDS["tunnel_ip"],tunnel)
+        edit(DNS_OPTION_IDS["direct_ip"],direct)
+        result["stage"]="DOMAIN_SAVE_REOPEN"
+        save_and_reopen()
+        verify_mode("domain",DNS_OPTION_IDS)
+        click_tab(apps)
+        verify_field(DNS_OPTION_IDS["tunnel_ip"],tunnel)
+        verify_field(DNS_OPTION_IDS["direct_ip"],direct)
+        result["domain_custom_fields_reopened"]=True
+
+        result["stage"]="SYSTEM_SAVE_REOPEN"
+        select("system")
+        save_and_reopen()
+        verify_mode("system",())
+        result["system_hides_inactive_fields"]=True
+        result["stage"]="TUNNEL_RESTORE_AND_SAVE"
+        select("tunnel")
+        verify_mode("tunnel",("tunnel_ip",))
+        click_tab(apps)
+        verify_field(DNS_OPTION_IDS["tunnel_ip"],tunnel)
+        save_and_reopen()
+        verify_mode("tunnel",("tunnel_ip",))
+        result["tunnel_value_survived_system"]=True
+
+        result["stage"]="DIRECT_RESTORE"
+        select("direct")
+        verify_mode("direct",("direct_ip","follow_network"))
+        click_tab(apps)
+        verify_field(DNS_OPTION_IDS["direct_ip"],direct)
+        result["direct_value_survived_system_and_tunnel"]=True
+        result["startup_resolver_independent"]=True
+        result.update(status="PASS",stage="COMPLETE")
+    except (AssertionError,RuntimeError,TimeoutError,ValueError):
+        pass
+    return result

@@ -28,7 +28,10 @@ def main():
     check.add_argument("--full",action="store_true",help="Also verify ordinary profile Save/reopen and H3044 DNS/routing UI")
     check.add_argument("--managed-dns-menu",choices=("capable","unavailable"),
                       help="Verify current per-mode DNS controls only; require an independently selected APK capability")
+    check.add_argument("--managed-dns-persistence",action="store_true",
+                       help="Verify H3047 exact APK dormant DNS fields through real Save/reopen")
     opts=p.parse_args()
+    package="org.wbdnext.rootclient.h3047" if opts.managed_dns_persistence else PACKAGE
     # Standalone mode accepts only a locally isolated, exclusively owned
     # emulator inventory. Never send these operations to a connected phone.
     assert re.fullmatch(r"emulator-55[0-9]{2}",opts.serial)
@@ -48,7 +51,7 @@ def main():
             assert z.read("assets/native-amd64/SOURCE").decode("ascii").strip()==opts.source
         fixture.run(opts.build_tools/"apksigner","verify",apk,timeout=35)
         actual=fixture.run(opts.build_tools/"aapt2","dump","badging",apk,timeout=18)
-        assert "package: name='"+PACKAGE+"'" in actual
+        assert "package: name='"+package+"'" in actual
         assert "launchable-activity: name='org.wbdnext.rootclient.RootClientActivity'" in actual
         stage="OWNED_STOCK_AVD"
         links=json.loads(fixture.run("ip","-j","link","show"))
@@ -58,8 +61,8 @@ def main():
         inventory=fixture.run("adb","devices").splitlines()
         assert [x.strip() for x in inventory[1:] if x.strip()]==[opts.serial+"\tdevice"]
         fixture.SERIAL=opts.serial
-        fixture.PACKAGE=PACKAGE
-        fixture.ACTIVITY=ACTIVITY
+        fixture.PACKAGE=package
+        fixture.ACTIVITY=package+"/org.wbdnext.rootclient.RootClientActivity"
         assert fixture.guest("id","-u")=="2000" and fixture.guest("getenforce")=="Enforcing"
         assert fixture.guest("getprop","ro.kernel.qemu")=="1"
         build=fixture.build_identity()
@@ -76,8 +79,12 @@ def main():
             assert profile["saved"] is True and profile["reopened"] is True
             receipt["profile_save_reopen"]=True
         stage="UI_CONTROLS"
-        from m0_android_root_clean_ui import qualify_clean_ui,qualify_managed_dns_ui,qualify_transport_ui
-        if opts.managed_dns_menu:
+        from m0_android_root_clean_ui import (
+            qualify_clean_ui,qualify_managed_dns_ui,qualify_managed_dns_persistence,qualify_transport_ui,
+        )
+        if opts.managed_dns_persistence:
+            readback=qualify_managed_dns_persistence()
+        elif opts.managed_dns_menu:
             readback=qualify_managed_dns_ui(opts.managed_dns_menu=="capable")
         else:
             readback=qualify_clean_ui() if opts.full else qualify_transport_ui(all_modes=True)
