@@ -13,7 +13,7 @@
     "--dual-rust-tcp": "always enabled; explicit true remains accepted, false rejected as retired",
     "middle-cc": "BBR1; initial 600Mbps model seed; 500Mbps native pacing ceiling per Middle flow",
     "local-cc": "CUBIC",
-    "windows-local-plain-SYN-MSS": "H3070 browser-upload experiment: align app-side SYN-ACK MSS with Middle timestamp payload budget for a local SYN lacking timestamps; enabled on Windows Normal and Game native owners, no UI switch. Linux and timestamp peers unchanged. Candidate business qualification pending.",
+    "windows-local-plain-SYN-MSS": "H3070 browser-upload experiment: align app-side SYN-ACK MSS with Middle timestamp payload budget for a local SYN lacking timestamps; enabled on Windows Normal and Game native owners, no UI switch. Linux and timestamp peers unchanged. Scoped actual H3070 Windows Normal Fixed6 / Game2 Fixed6 / Game4 Fixed6 validated on frozen ea3ec716a with Linux L4; archived independently. Off/Auto not re-run at that source; physical not run.",
     "linux-parity": "on; bounded pacing quantum32; 64MiB maximum buffers; 128KiB adjacent relay credit; native feedback mode0 both Middle endpoints (existing service lab override); both Linux endpoints bounded ingress-first",
     "middle-ack": "Linux ACK2, SACK compression, SACK preflush/no-reregister; Middle old SACK exception; H2661 experimental old DATA in-current-window exception bounded by existing RTO age and 1s, no TS.Recent or old window update",
     "native-M4": "H2890 candidate: Normal/Fixed/Auto and Game routed L4; no steady RAW or EDT choice. Game same-turn logical-ID first copied attempt.",

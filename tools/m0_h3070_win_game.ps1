@@ -51,7 +51,7 @@ try {
   $log=Get-Content result/wl-public/client.log -Raw
   $fec=[regex]::Match($log,"WBD_GAME_FEC_PIPELINE_STOP depth=\d+ lanes=$n peak_flights=\d+ source_offered=\d+ repair_copied=([1-9]\d*)")
   $serverLog=Get-Content result/wl-public/server.log -Raw
-  $l4=[regex]::Match($serverLog,'WBD_M0_ARCH_L4_STOP published=([1-9]\d*) completed=(\d+) full=\d+ kicks=\d+ pending=0')
+  $l4=[regex]::Match($serverLog,'WBD_M0_ARCH_L4_STOP published=([1-9]\d*) completed=(\d+) full=\d+ kicks=\d+ pending=0\b')
   if($r.product_binary_source -ne $source -or $r.linux_binary_source -ne $source -or
      !$l4.Success -or $l4.Groups[1].Value -ne $l4.Groups[2].Value -or
      $r.mode_public -ne "PASS_ACTUAL_WINDOWS_LINUX_NATIVE_$mode" -or $r.stop -ne 'PASS_BOTH_OWNED' -or

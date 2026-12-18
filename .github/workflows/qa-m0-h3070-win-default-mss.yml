@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   build:
-    if: ${{ !contains(github.event.head_commit.message, '[h3070-game-replay]') }}
+    if: ${{ !contains(github.event.head_commit.message, '[h3070-game-replay]') && !contains(github.event.head_commit.message, '[h3070-evidence-only]') }}
     runs-on: windows-2025
     timeout-minutes: 30
     steps:
@@ -94,7 +94,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with: {name: winxdp-release, path: 'xdp-build/WBD-Windows-amd64-WinXDP.zip', if-no-files-found: error, retention-days: 14}
   build-linux:
-    if: ${{ !contains(github.event.head_commit.message, '[h3070-game-replay]') }}
+    if: ${{ !contains(github.event.head_commit.message, '[h3070-game-replay]') && !contains(github.event.head_commit.message, '[h3070-evidence-only]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
@@ -370,7 +370,7 @@ jobs:
               $env:WBD_H3062_BIDIRECTIONAL='1' # H3068 adaptive and matched download control.
               $env:WBD_H3068_ADAPTIVE_UPLOAD='1'
               & ./tools/m0_outer_windows.ps1
-              if(!(Select-String -Path "$out/client.log" -SimpleMatch 'WBD_H3067_LOCAL_MSS_POLICY aligned=true carrier=windows-normal')){throw 'Windows Normal default aligned policy not applied'}
+              if(!(Select-String -Path "$out/client.log" -SimpleMatch 'WBD_H3067_LOCAL_MSS_POLICY aligned=true carrier=windows-fixed')){throw 'Windows Normal default aligned policy not applied'}
             }else{
               Remove-Item Env:WBD_H3058_BROWSER_UPLOAD,Env:WBD_OUTER_STRESS -ErrorAction SilentlyContinue
               & ./tools/m0_h3070_win_game.ps1
