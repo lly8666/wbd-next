@@ -22,6 +22,13 @@ final class RootReleaseCopy {
     }
     static String status(String source,boolean ready,boolean active,boolean pending){
         String s=source==null?"":source;
+        if(s.startsWith("SERVER_COLD_")){
+            int label=s.indexOf('|'), english=s.indexOf(" / ",label+1);
+            if(label>0&&english>label){
+                return "zh".equals(java.util.Locale.getDefault().getLanguage())
+                    ?s.substring(label+1,english):s.substring(english+3);
+            }
+        }
         if(s.startsWith("STOP_NOT_CONFIRMED"))return "无法断开，可在设置中恢复网络。";
         if(s.startsWith("STOP_REQUESTED"))return "正在断开";
         if(s.startsWith("RESTORE VERIFIED"))return "已恢复网络";

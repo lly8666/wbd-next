@@ -90,6 +90,11 @@ final class RootDiagnosticReport {
         if(has(session,"ROOT_RESTORE_REQUESTED"))return "ROOT_RESTORE_REQUESTED_NOT_VERIFIED";
         // This is a last-proven-boundary classification, not an assumed
         // errno or a promise of physical network/TLS success.
+        for(String familyFailure:new String[]{"NETWORK_CHANGED","DNS_RESOLUTION_FAILED","NO_COMPATIBLE_PEER",
+                "IPV4_SOURCE_UNAVAILABLE","IPV6_SOURCE_UNAVAILABLE","IPV6_CLAT_ONLY","IPV6_DESTINATION_UNSUPPORTED"}){
+            String event="SERVER_COLD_"+familyFailure;
+            if(has(session,event))return event;
+        }
         for(String launchFailure:new String[]{"ROOT_ARGV_BUILD_FAILED","ROOT_SU_EXEC_PERMISSION_DENIED",
                 "ROOT_SU_EXEC_NOT_FOUND","ROOT_SU_EXEC_IO_FAILED"}){
             if(has(session,launchFailure))return launchFailure;

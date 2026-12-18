@@ -607,7 +607,7 @@ public final class RootClientService extends Service {
             trace(RootDiagnosticReceipt.Event.NATIVE_SOURCE_VERIFIED);
             if(PhysicalNetwork.exact(this,net.handle,net.interfaceName,net.ifindex,
                   net.mtu,net.address)==null){
-                throw new IllegalStateException("physical Android Network changed during staging");
+                throw new PhysicalNetwork.ColdException(PhysicalNetwork.ColdFailure.NETWORK_CHANGED);
             }
             // Resolve a default-DNS hostname on the SELECTED physical
             // Network (public or LAN), off UI before Root; never change SNI.
@@ -618,10 +618,18 @@ public final class RootClientService extends Service {
             // independent and cannot affect this cold lookup.
             final boolean hostname=!ServerAddress.isIPv4Literal(peer)&&!ServerAddress.isIPv6Literal(peer);
             final String bootstrapDns=hostname?directDns:"";
-            final boolean ipv4Only=automaticUnderlay&&net.cellular&&!net.wifi&&net.nativeIPv4;
+            // Wi-Fi first; native cellular preserves A-first for dual-stack
+            // names, but an AAAA-only name can use an eligible native source.
+            final boolean ipv4Only=automaticUnderlay&&net.cellular&&!net.wifi&&net.nativeIPv4&&!net.nativeIPv6;
             final String peerForGo=hostname&&!bootstrapDns.isEmpty()?peer:
                 PhysicalNetwork.coldPeer(this,net,peer,ipv4Only);
-            final String localSource=hostname&&ipv4Only?net.address:PhysicalNetwork.selectedSource(this,net,peerForGo);
+            final String preflight=hostname&&ipv4Only?net.address:PhysicalNetwork.selectedSource(this,net,peerForGo);
+            final String localSource=PhysicalNetwork.nativeLocalSource(preflight,peerForGo);
+            trace(ServerAddress.isIPv6Literal(peerForGo)
+                ?RootDiagnosticReceipt.Event.SERVER_COLD_PEER_IPV6
+                :ServerAddress.isIPv4Literal(peerForGo)
+                    ?RootDiagnosticReceipt.Event.SERVER_COLD_PEER_IPV4
+                    :RootDiagnosticReceipt.Event.SERVER_COLD_PEER_NATIVE_DNS_PENDING);
             if(!ServerAddress.isIPv4Literal(peer)&&ServerAddress.isIPv4Literal(peerForGo))
                 trace(RootDiagnosticReceipt.Event.SERVER_BOOTSTRAP_SELECTED_NETWORK_IPV4);
             status="ROOT_STARTING — exact native SOURCE "+code.source.substring(0,12);
@@ -1252,7 +1260,11 @@ public final class RootClientService extends Service {
             }
         }catch(Exception e){
             trace(RootDiagnosticReceipt.Event.ROOT_LAUNCH_FAILED);
-            if(launchFailure!=null){
+            if(e instanceof PhysicalNetwork.ColdException){
+                PhysicalNetwork.ColdFailure failure=((PhysicalNetwork.ColdException)e).reason;
+                trace(RootDiagnosticReceipt.Event.valueOf("SERVER_COLD_"+failure.name()));
+                status="SERVER_COLD_"+failure.name()+"|"+failure.notice;
+            }else if(launchFailure!=null){
                 status=launchFailure.equals("ROOT_ARGV_BUILD_FAILED")
                     ?"原Go启动参数构造失败（未执行su）"
                     :launchFailure+" — 请在设备已有的 Root 管理器确认本应用授权；尚未启动Go";
