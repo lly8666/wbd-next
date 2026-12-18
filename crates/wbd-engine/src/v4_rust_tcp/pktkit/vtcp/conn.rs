@@ -92,12 +92,6 @@ const TLP_MAX_ACK_DELAY: Duration = Duration::from_millis(200);
 /// of the ACK path and the timer's own wake-up, and a probe would go out
 /// before ACKs already on their way.
 const TLP_MIN_SLACK: Duration = Duration::from_millis(2);
-#[cfg(feature="m0_v4_probe")]
-fn h3063_probe_enabled() -> bool {
-    static ENABLED:std::sync::OnceLock<bool>=std::sync::OnceLock::new();
-    *ENABLED.get_or_init(||std::env::var_os("WBD_M0_ACK_PROBE").is_some())
-}
-
 /// How long an ACK may be delayed: Linux's `TCP_DELACK_MIN`, which is also
 /// where its adaptive delay sits for anything but a slow trickle. RFC 9293
 /// §3.8.6.3 allows up to 500 ms, and RFC 5681 §4.2 asks for less.
@@ -216,6 +210,12 @@ enum Frto {
     },
 }
 
+#[cfg(feature="m0_v4_probe")]
+fn h3065_probe_enabled()->bool {
+    static PROBE:std::sync::OnceLock<bool>=std::sync::OnceLock::new();
+    *PROBE.get_or_init(||std::env::var("WBD_M0_ACK_PROBE").ok().as_deref()==Some("2"))
+}
+
 /// Unbacked head-only opportunities inside the original backed-off interval.
 /// The clock starts on the matching owner attempt, never on generation.
 #[derive(Clone, Copy, Debug)]
@@ -225,7 +225,6 @@ struct RecoveryProbe {
     issued: Instant,
     due: Option<Instant>,
     remaining: u8,
-    short_head_only: bool,
 }
 
 /// A loss response, kept so it can be undone if it turns out spurious
@@ -4822,36 +4821,8 @@ impl Conn {
     /// Arm the loss probe timeout (RFC 8985 §7.2), or disarm it where a
     /// probe has no place: without SACK, during recovery, once anything is
     /// SACKed (the reordering timer's business), or with nothing out.
-    fn middle_recovery_tail(&self) -> Option<(u32, u32, Instant)> {
-        let sb = self.send_buf.as_ref()?;
-        // End of a request/body still in Recovery: generic TLP is off here.
-        // Only one final DATA segment, no pending data, no older hole or
-        // unsent owner reservation. A SACKed tail must never be re-sent.
-        if !self.cfg.middle_recovery || !self.sack_ok || self.ca != LossState::Recovery
-            || self.tlp_end.is_some() || self.frto != Frto::Off || !self.state.is_synchronized()
-            || sb.pending()!=0 || sb.unacked()==0 || sb.unacked()>self.send_mss() as usize
-            || self.score.native_pending()!=0 || self.score.head_sacked()
-            || self.score.sacked_segs()!=0 || self.recovery_probe.is_some() || self.rto.srtt().is_zero()
-        {
-            return None;
-        }
-        let Some((seq, len, false)) = self.score.head(self.send_mss() as u32) else { return None };
-        if seq != sb.una() || len as usize != sb.unacked() || len > self.snd_wnd {
-            return None;
-        }
-        let srtt = self.rto.srtt();
-        let delay = srtt + (srtt/2).max(TLP_MAX_ACK_DELAY);
-        Some((seq, len, self.score.head_send_at()? + delay))
-    }
-
     fn schedule_loss_probe(&mut self) {
         self.pto_deadline = None;
-        if let Some((_,_,due)) = self.middle_recovery_tail() {
-            if self.rto_deadline.is_some_and(|deadline|due<deadline) {
-                self.pto_deadline=Some(due.max(self.now));
-                return;
-            }
-        }
         let Some(sb) = self.send_buf.as_ref() else {
             return;
         };
@@ -4886,26 +4857,6 @@ impl Conn {
     /// that lets RACK see a tail loss, rather than wait for the RTO.
     fn on_loss_probe(&mut self) {
         self.pto_deadline = None;
-        if let Some((seq,len,due))=self.middle_recovery_tail() {
-            // Don't rearm the final RTO merely because this early timer
-            // fired. One real retransmission per tail, under the existing
-            // owner credit; the unchanged RTO still bounds lost probes.
-            let fallback=self.rto_deadline;
-            if self.native_credit!=0 && fallback.is_some_and(|deadline|self.now<deadline)
-                && self.now>=due && self.recovery_extra_resend(seq,len)
-            {
-                // Ordinary head retransmissions restart RTO in resend().
-                // The optional early tail probe must not move that timer.
-                self.rto_deadline=fallback;
-                self.tlp_end=Some(seq.wrapping_add(len));
-                self.tlp_retrans=true;
-                #[cfg(feature="m0_v4_probe")]
-                if h3063_probe_enabled() {
-                    crate::v4_rust_tcp::probe_record!("WBD_M0_TERMINAL_TAIL_REPAIR src={} dst={} bytes={}",v0=self.cfg.local_port,v1=self.cfg.remote_port,v2=len);
-                }
-            }
-            return;
-        }
         if self.score.native_pending()!=0{return;}
         let Some(sb) = self.send_buf.as_ref() else {
             return;
@@ -5166,7 +5117,12 @@ impl Conn {
         if self.recovery_probe.is_some_and(|p|p.due.is_none() && (seq,len)==(p.seq,p.len) && send_at>=p.issued) {
                 // This is the old retry, not new-data admission. Refresh
                 // the owner alarm without changing the real RTO or RTT.
-                let interval = self.recovery_wave_interval();
+                let attempts_left=self.recovery_probe.unwrap().remaining;
+                let interval = if attempts_left>=7 && self.recovery_single_blocking_head() {
+                    // Keep the first two retry opportunities in separate
+                    // owner turns and ahead of a second exponential RTO.
+                    (self.rto.srtt()/4).max(CLOCK_TICK)
+                } else {self.recovery_wave_interval()};
                 self.recovery_probe.as_mut().unwrap().due = Some(send_at + interval);
                 self.recovery_last_attempt=Some((seq,send_at));
                 self.recovery_counts[4] += 1;
@@ -5723,27 +5679,15 @@ impl Conn {
     fn arm_early_region(&mut self) {
         if !self.cfg.middle_recovery || self.recovery_probe.is_some()
             || self.ca==LossState::Open || self.frto!=Frto::Off
-            || !self.state.is_synchronized() || !self.score.recovery_head_evidence() {return}
-        let sacked=self.score.sacked_bytes();
-        let normal_region=sacked>=u32::from(self.mss)*8;
-        // A short sender that has handed off the entire request can have
-        // clear RACK loss evidence yet never accumulate an 8-MSS SACK
-        // tail. Permit one early head repair without widening bulk waves.
-        let short_flight=!normal_region && sacked!=0 && self.native_source_dry
-            && self.send_buf.as_ref().is_some_and(|sb|sb.pending()==0 && sb.unacked()<=16*self.send_mss() as usize);
-        if !normal_region && !short_flight {return}
+            || !self.state.is_synchronized() || !self.score.recovery_head_evidence()
+            || self.score.sacked_bytes()<u32::from(self.mss)*8 {return}
         let Some((seq,len,false))=self.score.head(self.send_mss() as u32) else{return};
         if self.recovery_early_head==Some(seq) || self.snd_wnd<len || !self.recovery_budget_allows(len) {return}
-        let due=if short_flight {
-            // Evidence of loss is not evidence that its current repair
-            // failed. Allow the matching head attempt a feedback window.
-            let Some(sent)=self.score.head_send_at() else{return};
-            let rtt=self.rto.srtt();
-            (sent+rtt+(rtt/2).max(CLOCK_TICK)).max(self.now+CLOCK_TICK)
-        } else {self.now+self.recovery_head_delay()};
+        let delay=self.recovery_head_delay();
+        let due=self.now+delay;
         if !self.rto_deadline.is_some_and(|d|d>due){return}
         self.recovery_early_head=Some(seq);
-        self.recovery_probe=Some(RecoveryProbe{seq,len,issued:self.now,due:Some(due),remaining:if short_flight{1}else{8},short_head_only:short_flight});
+        self.recovery_probe=Some(RecoveryProbe{seq,len,issued:self.now,due:Some(due),remaining:8});
         self.recovery_early_armed+=1;
         self.recovery_counts[3]+=1;
     }
@@ -5768,6 +5712,23 @@ impl Conn {
             && self.score.sacked_bytes()>=u32::from(self.mss)*64
             && u64::from(self.score.sacked_bytes())*4>=u64::from(self.snd_wnd)*3
     }
+    // The peer has positively acknowledged everything after the one
+    // missing segment. Compare with the actual flight, not its advertised
+    // window (which can be an order of magnitude larger for a short write).
+    fn recovery_single_blocking_head(&self)->bool {
+        if !self.cfg.middle_recovery || !self.cfg.native_owner_turn || !self.sack_ok
+            || !matches!(self.ca,LossState::Recovery|LossState::Loss) || self.frto!=Frto::Off
+            || !self.native_source_dry || !self.score.recovery_head_evidence()
+            || self.rto.srtt().is_zero() {return false}
+        let Some(sb)=self.send_buf.as_ref() else{return false};
+        let Some((seq,len,false))=self.score.head(self.send_mss() as u32) else{return false};
+        let sacked=self.score.sacked_bytes() as usize;
+        let mss=self.send_mss() as usize;
+        sb.pending()==0 && seq==sb.una() && len<=self.snd_wnd
+            && sacked>=8*mss && sb.unacked()>=sacked
+            && sb.unacked()-sacked==len as usize
+    }
+
     fn recovery_wave_interval(&self)->Duration {
         if self.recovery_window_pressure(){(self.rto.srtt()/16).max(CLOCK_TICK)}
         else{((self.rto.srtt()+(self.rto.rttvar()*4).max(super::rto::MIN_RTO))/2).max(CLOCK_TICK)}
@@ -5829,7 +5790,7 @@ impl Conn {
         self.recovery_region_wave(len);
         self.recovery_sack_progress=None;
         self.recovery_early_head=Some(seq);
-        self.recovery_probe=Some(RecoveryProbe{seq,len,issued:self.now,due:None,remaining:8,short_head_only:false});
+        self.recovery_probe=Some(RecoveryProbe{seq,len,issued:self.now,due:None,remaining:8});
         self.recovery_counts[3]+=1;
         self.recovery_progress_counts[1]+=1;
         // The actual owner callback anchors the next repair wave. If no
@@ -5892,14 +5853,15 @@ impl Conn {
             self.recovery_probe=Some(RecoveryProbe{due:Some(self.now+interval.min(Duration::from_millis(20))),..p});return
         }
         let pressure=self.recovery_window_pressure();
+        let head_only=p.remaining>=7 && self.recovery_single_blocking_head();
         if !self.recovery_extra_resend(p.seq,p.len){return}
         if pressure{self.recovery_pressure_counts[1]+=1;self.recovery_pressure_counts[2]+=u64::from(p.len);}
-        if !p.short_head_only {
+        if !head_only {
             self.recovery_region_wave(p.len);
         } else {
             #[cfg(feature="m0_v4_probe")]
-            if h3063_probe_enabled() {
-                crate::v4_rust_tcp::probe_record!("WBD_M0_SHORT_HEAD_REPAIR src={} dst={} bytes={}",v0=self.cfg.local_port,v1=self.cfg.remote_port,v2=p.len);
+            if h3065_probe_enabled() {
+                crate::v4_rust_tcp::probe_record!("WBD_M0_SINGLE_BLOCKING_HEAD_REPAIR src={} dst={} bytes={}",v0=self.cfg.local_port,v1=self.cfg.remote_port,v2=p.len);
             }
         }
         self.rto_deadline=fallback;
@@ -6084,7 +6046,7 @@ impl Conn {
                                 self.recovery_early_head=Some(seq);
                                 self.recovery_region_wave(len);
                             }
-                            self.recovery_probe = Some(RecoveryProbe { seq, len, issued: self.now, due: None, remaining: 8, short_head_only: false });
+                            self.recovery_probe = Some(RecoveryProbe { seq, len, issued: self.now, due: None, remaining: 8 });
                             self.recovery_counts[3] += 1;
                         }
                     }
@@ -7104,6 +7066,50 @@ mod tests {
     }
 
     #[test]
+    fn h3065_one_unsacked_head_gets_two_early_owned_turns_before_fallback() {
+        let (mut c,_)=rtt_pair(big,40735,Duration::from_millis(400));
+        let now=c.now; let mss=c.send_mss() as u32;
+        let sb=c.send_buf.as_mut().unwrap(); let una=sb.una();
+        let flight=84*mss;
+        assert_eq!(sb.write(&vec![42;flight as usize]),flight as usize);
+        sb.advance_sent(flight as usize);
+        c.cfg.middle_recovery=true; c.cfg.native_owner_turn=true;
+        c.native_source_dry=true; c.sack_ok=true; c.snd_wnd=800*mss;
+        c.ca=LossState::Loss; c.retries=1; c.native_credit=16;
+        c.recovery_first_bytes=u64::from(flight);
+        c.score=Scoreboard::new(una,now);
+        for i in 0..84 { c.score.on_send(una.wrapping_add(i*mss),mss,false,now,0); }
+        c.score.begin_ack();
+        c.score.sack(&[SackBlock{left:una.wrapping_add(mss),right:una.wrapping_add(flight)}],now,None);
+        assert!(!c.recovery_single_blocking_head(),"reordering alone must not qualify");
+        assert!(c.score.mark_head_lost());
+        assert!(c.recovery_single_blocking_head());
+        c.native_source_dry=false;
+        assert!(!c.recovery_single_blocking_head(),"streaming sender remains on the old schedule");
+        c.native_source_dry=true;
+        let fallback=Some(now+Duration::from_millis(1800));
+        c.rto_deadline=fallback; c.recovery_early_head=Some(una);
+        c.recovery_probe=Some(RecoveryProbe{seq:una,len:mss,issued:now,due:None,remaining:8});
+        let spacing=(c.rto.srtt()/4).max(CLOCK_TICK);
+        let base=c.recovery_wave_interval();
+        assert!(spacing<base);
+        assert!(c.native_admit(una,mss,now));
+        for attempt in 1..=2 {
+            let due=c.recovery_probe.unwrap().due.unwrap();
+            assert_eq!(due,now+spacing*attempt);
+            c.now=due;
+            c.on_recovery_probe();
+            // First wire copy and first retry are presumed lost by omitting ACKs.
+            assert_eq!(seqs(&c.take_outgoing()),vec![una]);
+            assert_eq!(c.rto_deadline,fallback);
+            assert!(c.native_admit(una,mss,due));
+        }
+        assert_eq!(c.recovery_probe.unwrap().due,Some(now+spacing*2+base));
+        assert_eq!(c.recovery_extra_bytes,2*u64::from(mss));
+        assert_eq!(c.stats.timeouts,0);
+    }
+
+    #[test]
     fn window_pressure_shortens_only_live_attempt_alarm(){
         let (mut c,_)=established(40495);
         let now=c.now;let una=c.send_buf.as_ref().unwrap().una();let mss=c.mss as u32;
@@ -7114,7 +7120,7 @@ mod tests {
         c.score.begin_ack();c.score.sack(&[SackBlock{left:una.wrapping_add(mss),right:una.wrapping_add(300*mss)}],now,None);
         assert!(!c.recovery_window_pressure());
         let normal=c.recovery_wave_interval();
-        c.recovery_probe=Some(RecoveryProbe{seq:una,len:mss,issued:now,due:None,remaining:4,short_head_only:false});
+        c.recovery_probe=Some(RecoveryProbe{seq:una,len:mss,issued:now,due:None,remaining:4});
         c.rto_deadline=Some(now+normal*3);
         let fallback=c.rto_deadline;
         assert!(c.native_admit_at(una,mss,now,None));
@@ -8575,73 +8581,6 @@ mod tests {
 
     /// A probe for a flight of one segment also allows for a delayed ACK
     /// (RFC 8985 §7.2); and none is scheduled without SACK.
-    #[test]
-    fn h3063_middle_recovery_retries_one_terminal_body_segment_before_unchanged_rto() {
-        let rtt=Duration::from_millis(400);
-        let (mut client, mut server)=rtt_pair(big, 40706, rtt);
-        client.cfg.middle_recovery=true;
-        let body=vec![7;392];
-        let (_, emitted)=client.write(&body);
-        assert_eq!(emitted.len(),1);
-        // Test the exact state reached after a bulk flight was already in
-        // Recovery and its earlier bytes have now been acknowledged.
-        client.ca=LossState::Recovery;
-        client.recovery_first_bytes=32*1024;
-        client.rto_deadline=Some(test_now()+Duration::from_millis(1400));
-        let fallback=client.rto_deadline;
-        client.schedule_loss_probe();
-        let due=client.pto_deadline.expect("terminal recovery probe");
-        assert!(due<fallback.unwrap());
-        advance(due.saturating_duration_since(test_now()));
-        let probe=tick_due(&mut client);
-        assert_eq!(seqs(&probe),seqs(&emitted));
-        assert_eq!(client.rto_deadline,fallback,"a tail retry must not postpone RTO");
-        client.schedule_loss_probe();
-        assert!(client.pto_deadline.is_none(),"at most one extra retry for the same tail");
-        advance(rtt/2);
-        let mut acks=deliver(&mut server,&probe);
-        acks.extend(delack_expired(&mut server));
-        advance(rtt/2);
-        deliver(&mut client,&acks);
-        assert_eq!(read_all(&mut server),body);
-        assert_eq!(client.stats.timeouts,0);
-    }
-
-    #[test]
-    fn h3063_closed_short_write_retries_only_proven_head_and_preserves_fallback() {
-        let rtt=Duration::from_millis(400);
-        let (mut c,_)=rtt_pair(big, 40724, rtt);
-        let mss=c.send_mss() as usize;
-        let (_,packets)=c.write(&vec![5;4*mss]);
-        assert_eq!(packets.len(),4);
-        let una=parse(&packets[0]).seq;
-        let next=parse(&packets[1]).seq;
-        let later=parse(&packets[2]).seq;
-        c.cfg.middle_recovery=true;
-        c.ca=LossState::Recovery;
-        c.native_source_dry=true;
-        c.recovery_first_bytes=20*mss as u64;
-        c.pto_deadline=None;
-        c.rto_deadline=Some(test_now()+Duration::from_millis(1500));
-        c.score.begin_ack();
-        c.score.sack(&[SackBlock{left:next,right:later}],c.now,None);
-        c.arm_early_region();
-        assert!(c.recovery_probe.is_none(),"reordering alone is not proof of loss");
-        assert!(c.score.mark_head_lost());
-        let fallback=c.rto_deadline;
-        c.arm_early_region();
-        let p=c.recovery_probe.unwrap();
-        assert!(p.short_head_only && p.remaining==1);
-        let due=p.due.unwrap();
-        assert!(due<fallback.unwrap());
-        advance(due.saturating_duration_since(test_now()));
-        assert_eq!(seqs(&tick_due(&mut c)),vec![una]);
-        assert_eq!(c.rto_deadline,fallback);
-        assert!(c.recovery_probe.is_none());
-        c.arm_early_region();
-        assert!(c.recovery_probe.is_none(),"only one repair for the unchanged head");
-    }
-
     #[test]
     fn loss_probe_timing() {
         let rtt = Duration::from_millis(50);
