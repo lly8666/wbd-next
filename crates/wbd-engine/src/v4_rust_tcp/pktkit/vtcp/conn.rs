@@ -5708,15 +5708,22 @@ impl Conn {
     fn arm_early_region(&mut self) {
         if !self.cfg.middle_recovery || self.recovery_probe.is_some()
             || self.ca==LossState::Open || self.frto!=Frto::Off
-            || !self.state.is_synchronized() || !self.score.recovery_head_evidence()
-            || self.score.sacked_bytes()<u32::from(self.mss)*8 {return}
+            || !self.state.is_synchronized() || !self.score.recovery_head_evidence() {return}
+        let sacked=self.score.sacked_bytes();
+        let normal_region=sacked>=u32::from(self.mss)*8;
+        // A short sender that has handed off the entire request can have
+        // clear RACK loss evidence yet never accumulate an 8-MSS SACK
+        // tail. Permit one early head repair without widening bulk waves.
+        let short_flight=!normal_region && sacked!=0 && self.native_source_dry
+            && self.send_buf.as_ref().is_some_and(|sb|sb.pending()==0 && sb.unacked()<=16*self.send_mss() as usize);
+        if !normal_region && !short_flight {return}
         let Some((seq,len,false))=self.score.head(self.send_mss() as u32) else{return};
         if self.recovery_early_head==Some(seq) || self.snd_wnd<len || !self.recovery_budget_allows(len) {return}
         let delay=self.recovery_head_delay();
         let due=self.now+delay;
         if !self.rto_deadline.is_some_and(|d|d>due){return}
         self.recovery_early_head=Some(seq);
-        self.recovery_probe=Some(RecoveryProbe{seq,len,issued:self.now,due:Some(due),remaining:8});
+        self.recovery_probe=Some(RecoveryProbe{seq,len,issued:self.now,due:Some(due),remaining:if short_flight{1}else{8}});
         self.recovery_early_armed+=1;
         self.recovery_counts[3]+=1;
     }

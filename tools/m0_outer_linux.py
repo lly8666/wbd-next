@@ -162,7 +162,7 @@ def session(out, keydir, mode, version, row):
             wire_capture.close()
             from m0_outer_stress import run_case, impairment
             if os.environ.get("WBD_H3058_BROWSER_UPLOAD")=="1":
-                assert os.environ["GITHUB_REF"] in ("refs/heads/experiment/m0-browser-upload-h3058","refs/heads/experiment/m0-browser-upload-tail-h3059")
+                assert os.environ["GITHUB_REF"] in ("refs/heads/experiment/m0-browser-upload-h3058","refs/heads/experiment/m0-browser-upload-shortflight-h3060")
                 from m0_h3058_browser_upload import measure
                 row["stress"]=measure(out,lambda *a:namespace(T,*a),lambda *a:namespace(C,*a),
                     str,lease,"198.18.77.2",lambda:impairment(out,namespace(R),"rs0","rc0",client,server),"chromium")

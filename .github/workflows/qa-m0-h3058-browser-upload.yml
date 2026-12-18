@@ -1,8 +1,8 @@
 # H3048 measurement only. No product build, deployment or release.
-name: M0 H3059 bounded Middle terminal upload repair A/B
+name: M0 H3060 short-flight and tail recovery sustained browser A/B
 on:
   push:
-    branches: [experiment/m0-browser-upload-tail-h3059]
+    branches: [experiment/m0-browser-upload-shortflight-h3060]
     paths: [.github/workflows/qa-m0-h3058-browser-upload.yml, tools/m0_outer_stress.py, tools/m0_h3058_browser_upload.py]
 permissions: {contents: read, actions: read}
 jobs:
@@ -120,6 +120,7 @@ jobs:
       WBD_OUTER_STRESS: ge20
       WBD_H3058_BROWSER_UPLOAD: '1'
       WBD_H3059_TAIL_AB: '1'
+      WBD_H3060_SHORTFLIGHT: '1'
       WBD_M0_ACK_PROBE_PORT: '46039'
       WBD_WL_NATIVE_OUTER_MTU_REQUEST: default1460
       WBD_WL_TUN_MTU: '1460'
@@ -142,7 +143,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$GITHUB_REPOSITORY" = lly8666/wbd-next
-          test "$GITHUB_REF" = refs/heads/experiment/m0-browser-upload-tail-h3059
+          test "$GITHUB_REF" = refs/heads/experiment/m0-browser-upload-shortflight-h3060
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           git merge-base --is-ancestor "$WIN_PRODUCT_SOURCE" HEAD
           expected=$(printf '%s\n' crates/wbd-engine/src/v4_rust_tcp/pktkit/vtcp/conn.rs r0/go_overlay/assembly/manifest-plan020-m0.json)
@@ -356,6 +357,7 @@ jobs:
     env:
       WBD_H3058_BROWSER_UPLOAD: '1'
       WBD_H3059_TAIL_AB: '1'
+      WBD_H3060_SHORTFLIGHT: '1'
       WBD_M0_ACK_PROBE: '2'
       WBD_M0_ACK_PROBE_PORT: '46039'
       WBD_OUTER_STRESS: ge20
@@ -400,7 +402,7 @@ jobs:
               export WBD_PRODUCT_SOURCE="$GITHUB_SHA"
             fi
             export DUAL_TCP_OUT="dual-tcp-out/$arm"
-            sudo --preserve-env=DUAL_TCP_OUT,WBD_H3059_TAIL_AB,GITHUB_ACTIONS,GITHUB_REF,GITHUB_SHA,GITHUB_RUN_ID,RUNNER_ENVIRONMENT,WBD_H3058_BROWSER_UPLOAD,WBD_OUTER_STRESS,WBD_PRODUCT_SOURCE,PLAYWRIGHT_BROWSERS_PATH,WBD_M0_ACK_PROBE,WBD_M0_ACK_PROBE_PORT "$RUNNER_TEMP/h3058-py/bin/python" -u tools/m0_outer_linux.py fixed 4
+            sudo --preserve-env=DUAL_TCP_OUT,WBD_H3059_TAIL_AB,WBD_H3060_SHORTFLIGHT,GITHUB_ACTIONS,GITHUB_REF,GITHUB_SHA,GITHUB_RUN_ID,RUNNER_ENVIRONMENT,WBD_H3058_BROWSER_UPLOAD,WBD_OUTER_STRESS,WBD_PRODUCT_SOURCE,PLAYWRIGHT_BROWSERS_PATH,WBD_M0_ACK_PROBE,WBD_M0_ACK_PROBE_PORT "$RUNNER_TEMP/h3058-py/bin/python" -u tools/m0_outer_linux.py fixed 4
             unlink linux-plan029-public-bundle
           done
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

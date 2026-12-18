@@ -5,11 +5,11 @@ PORT=46039
 BLOCK=130000
 BULK=4*1024*1024
 PAGE=b"""<!doctype html><meta charset=utf-8><title>Private upload benchmark</title><main>Private runner fixture</main>"""
-JS="""async ({requests,size,parallel,prefix}) => {
+JS="""async ({requests,size,parallel,prefix,milliseconds}) => {
   const body=new Uint8Array(size); for (let i=0;i<size;i++) body[i]=i&255;
   const rows=[]; let next=0; const begin=performance.now();
   async function worker() {
-    while(next<requests) {
+    while(next<requests && (!milliseconds || performance.now()-begin < milliseconds)) {
       const slot=next++, start=performance.now();
       const r=await fetch('/upload/'+prefix+'-'+slot, {method:'POST',cache:'no-store',
         headers:{'Content-Type':'application/octet-stream'},body,
@@ -69,6 +69,12 @@ def client(ip, source, arm, browser_kind):
             receipt=page.evaluate(JS,{"requests":count,"size":size,"parallel":parallel,"prefix":arm+"-"+name})
             assert {r["slot"] for r in receipt["rows"]}==set(range(count))
             data[name]=summarize(receipt["rows"],receipt["elapsed_ms"],size,count)
+        if os.environ.get("WBD_H3060_SHORTFLIGHT")=="1" and arm in ("C","D"):
+            size=256*1024
+            receipt=page.evaluate(JS,{"requests":15000,"size":size,"parallel":4,"prefix":arm+"-sustained4","milliseconds":30000})
+            count=len(receipt["rows"])
+            assert count>=4 and {r["slot"] for r in receipt["rows"]}==set(range(count))
+            data["sustained4"]=summarize(receipt["rows"],receipt["elapsed_ms"],size,count)
         browser.close()
     conn=http.client.HTTPConnection(ip,PORT,timeout=45,source_address=(source,0))
     try:
@@ -109,7 +115,7 @@ def measure(out, server_cmd, client_cmd, unix, source, host, shape, browser):
                     with shape() as loss:
                         wall_start=time.time_ns()
                         data=json.loads(subprocess.check_output(client_cmd(sys.executable,"-u",str(script),"client",host,source,arm,browser),
-                                          text=True,timeout=150))
+                                          text=True,timeout=210))
                     data.update(profile=profile,arm=arm,host_start_ns=wall_start,host_done_ns=time.time_ns(),impairment=loss)
                     rows.append(data)
                     (out/"h3058-browser-upload.json").write_text(json.dumps(rows,indent=2)+"\n")

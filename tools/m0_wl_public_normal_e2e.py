@@ -108,7 +108,7 @@ if outer_mixed_qos and (outer_smoke!="6" or mode!="normal" or not unified_shared
 outer_source=os.environ.get("GITHUB_SHA")
 h3058_browser=os.environ.get("WBD_H3058_BROWSER_UPLOAD")=="1"
 if h3058_browser:
- assert os.environ["GITHUB_ACTIONS"]=="true" and os.environ["GITHUB_REF"] in ("refs/heads/experiment/m0-browser-upload-h3058","refs/heads/experiment/m0-browser-upload-tail-h3059")
+ assert os.environ["GITHUB_ACTIONS"]=="true" and os.environ["GITHUB_REF"] in ("refs/heads/experiment/m0-browser-upload-h3058","refs/heads/experiment/m0-browser-upload-shortflight-h3060")
  assert mode=="fixed" and outer_smoke=="4"
  outer_source=os.environ["WIN_PRODUCT_SOURCE"]
  assert outer_source in ("0553189ddd90cdbaa3247df671a9f75bf8879e06",os.environ["GITHUB_SHA"])
