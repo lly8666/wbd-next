@@ -140,6 +140,7 @@ pub(crate) struct NormalTcp{
     local_peak:usize,tunnel_peak:usize,
     middle_ack_attempts:u64,middle_ack_copied:u64,middle_batch_count:u64,middle_batch_packets:u64,middle_batch_max:usize,
     probe_next:Option<Instant>,
+    mss_probe:Option<(u16,[u64;4],u64)>,
 }
 impl NormalTcp{
     #[cfg(test)]
@@ -150,12 +151,23 @@ impl NormalTcp{
         let inbox=Arc::new(Mutex::new(Inbox::default()));
         let timer=DeadlineTimer::new()?;
         eprintln!("WBD_DUAL_RUST_TCP_OWNER_START generation={} server=false mtu={} carrier={}",generation,mtu,carrier);
-        Ok((Self{owner:ClientOwner::new(mtu,mtu),direct:None,mtu,inbox:Arc::clone(&inbox),
+        let mut owner=ClientOwner::new(mtu,mtu);
+        let probe=if cfg!(feature="m0_v4_probe") && carrier!="windows-game" {
+            std::env::var("WBD_H3067_ALIGN_LOCAL_MSS").ok()
+        } else {None};
+        let mss_probe=probe.as_ref().and_then(|_|std::env::var("WBD_M0_ACK_PROBE_PORT").ok())
+            .and_then(|port|port.parse::<u16>().ok()).map(|port|(port,[0;4],0));
+        if let Some(policy)=probe {
+            let align=policy=="1";
+            owner.align_plain_local_syn(align);
+            eprintln!("WBD_H3067_LOCAL_MSS_POLICY aligned={}",align);
+        }
+        Ok((Self{owner,direct:None,mtu,inbox:Arc::clone(&inbox),
             middle_ready:VecDeque::new(),local_ready:VecDeque::new(),tunnel_ready:VecDeque::new(),source_turn:ServiceTurn::default(),pressure_deferred:None,pressure_udp_drops:0,pressure_scans:0,
             pressure_rounds:crate::v4_ingress_fair::PressureRounds::default(),pressure_deferrals:0,pressure_qualified_turns:0,
             timer,generation,carrier,local_attempts:0,middle_attempts:0,middle_copied:0,parse_errors:0,
             local_peak:0,tunnel_peak:0,middle_ack_attempts:0,middle_ack_copied:0,middle_batch_count:0,middle_batch_packets:0,middle_batch_max:0,
-            probe_next:std::env::var_os("WBD_M0_ACK_PROBE").map(|_|Instant::now())},TcpRx{inbox:Some(inbox),middle:Vec::new(),local:Vec::new(),trace_udp:std::env::var_os("WBD_M0_ARCH_UDP_TRACE").as_deref()==Some(std::ffi::OsStr::new("1"))}))
+            probe_next:std::env::var_os("WBD_M0_ACK_PROBE").map(|_|Instant::now()),mss_probe},TcpRx{inbox:Some(inbox),middle:Vec::new(),local:Vec::new(),trace_udp:std::env::var_os("WBD_M0_ARCH_UDP_TRACE").as_deref()==Some(std::ffi::OsStr::new("1"))}))
     }
     fn output(&mut self,out:ClientOutput){
         self.local_ready.extend(out.local);self.tunnel_ready.extend(out.tunnel);
@@ -257,6 +269,13 @@ impl NormalTcp{
         }
         if let Some(a)=attempt(ip,at){
             self.middle_attempts+=1;self.middle_copied+=u64::from(copied);
+            if let Some((port,buckets,bytes))=self.mss_probe.as_mut() {
+                if copied&&u16::from_be_bytes([ip[22],ip[23]])==*port{
+                    let payload=ip.len()-20-usize::from(ip[32]>>4)*4;
+                    let bucket=match payload {1..=16=>0,17..=32=>1,33..=511=>2,_=>3};
+                    buckets[bucket]+=1; *bytes+=payload as u64;
+                }
+            }
             self.owner.admit_header(false,&a.header,a.len,a.at).map_err(|_|BAD_STAGE)?;
         }
         Ok(())
@@ -330,6 +349,10 @@ impl Drop for NormalTcp{
         eprintln!("WBD_M0_WORK_SOURCE_STOP carrier={} work={:?} pressure_scans={} udp_drops={} deferred={} pressure_deferrals={} pressure_qualified_turns={}",self.carrier,self.source_turn.work(),self.pressure_scans,self.pressure_udp_drops,u8::from(self.pressure_deferred.is_some()),self.pressure_deferrals,self.pressure_qualified_turns);
         eprintln!("WBD_WIN_TCP_SERVICE_STOP ack_attempts={} ack_copied={} batches={} packets={} batch_max={}",
             self.middle_ack_attempts,self.middle_ack_copied,self.middle_batch_count,self.middle_batch_packets,self.middle_batch_max);
+        if let Some((_,b,bytes))=self.mss_probe {
+            eprintln!("WBD_H3067_MIDDLE_PAYLOAD_STOP bytes={} size_1_16={} size_17_32={} size_33_511={} size_512_plus={}",
+                bytes,b[0],b[1],b[2],b[3]);
+        }
         eprintln!("WBD_DUAL_RUST_TCP_OWNER_STOP generation={} flows_and_sockets_dropped=1 carrier={}",self.generation,self.carrier);
     }
 }

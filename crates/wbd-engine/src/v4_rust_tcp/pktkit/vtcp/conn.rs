@@ -349,6 +349,8 @@ pub struct ConnConfig {
     /// The largest segment we accept, advertised in our SYN, and the cap
     /// on what we send. 1460 by default.
     pub mss: u16,
+    /// Optional local-only SYN advertisement; not a send or route MTU change.
+    pub syn_advertised_mss: Option<u16>,
     /// Do not offer window scaling (RFC 7323), which is offered by default.
     pub no_window_scaling: bool,
     /// Offer timestamps (RFC 7323); used only if the peer offers them too.
@@ -555,6 +557,7 @@ impl Default for ConnConfig {
             local_port: 0,
             remote_port: 0,
             mss: DEFAULT_MSS,
+            syn_advertised_mss: None,
             no_window_scaling: false,
             enable_timestamps: true,
             enable_sack: true,
@@ -2068,7 +2071,7 @@ impl Conn {
         let synack = self.state != State::SynSent;
         let mut opts = Vec::with_capacity(4);
         // What we can receive, not the MSS we send with.
-        opts.push(mss_option(self.cfg.mss.max(1)));
+        opts.push(mss_option(self.cfg.syn_advertised_mss.unwrap_or(self.cfg.mss).min(self.cfg.mss).max(1)));
         // A SYN offers wscale unless configured not to; shift=0 still
         // means "I support it" (RFC 7323 §2.2).
         if !self.cfg.no_window_scaling && (!synack || self.wscale_ok) {

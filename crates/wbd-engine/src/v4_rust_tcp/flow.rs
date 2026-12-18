@@ -17,6 +17,9 @@ struct Endpoint {
 }
 impl Endpoint {
     fn new(tuple: Tuple, mtu: u16, cc: CongestionKind, middle: bool) -> io::Result<Self> {
+        Self::with_syn_mss(tuple,mtu,cc,middle,None)
+    }
+    fn with_syn_mss(tuple:Tuple,mtu:u16,cc:CongestionKind,middle:bool,syn_advertised_mss:Option<u16>)->io::Result<Self>{
         // IPv4/TCP options are subtracted from the MSS by pktkit itself.
         let mss = mtu.checked_sub(40).filter(|&v| v >= 64)
             .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "inner TCP MTU"))?;
@@ -43,6 +46,7 @@ impl Endpoint {
             local_port: tuple.src.port(),
             remote_port: tuple.dst.port(),
             mss,
+            syn_advertised_mss,
             congestion: cc,
             nodelay: middle || !parity,
             linux_parity: parity,
@@ -163,14 +167,25 @@ pub(crate) struct ClientFlow {
     drive_due: Option<Instant>,
 }
 impl ClientFlow {
-    pub(crate) fn open(syn: &Packet, local_mtu: u16, middle_mtu: u16)
-        -> io::Result<(Self, ClientOutput)>
+    #[cfg(test)]
+    pub(crate) fn open(syn:&Packet,local_mtu:u16,middle_mtu:u16)->io::Result<(Self,ClientOutput)>{
+        Self::open_with_local_mss_alignment(syn,local_mtu,middle_mtu,false)
+    }
+    pub(crate) fn open_with_local_mss_alignment(syn:&Packet,local_mtu:u16,middle_mtu:u16,
+        align_plain_syn:bool)->io::Result<(Self,ClientOutput)>
     {
         if !syn.initial_syn() {
             return Err(io::Error::new(io::ErrorKind::InvalidInput, "TCP open requires SYN"));
         }
+        // The middle normally offers the 12-byte padded timestamp.
+        // Only a local peer that did NOT offer timestamps lacks that
+        // deduction already. Change its advertised payload, not either MTU.
+        let cap=if align_plain_syn&&super::pktkit::vtcp::options::get_timestamp(&syn.segment.options).is_none() {
+            middle_mtu.checked_sub(40+12)
+                .filter(|mss|*mss>=super::pktkit::vtcp::options::MIN_MSS)
+        } else {None};
         let mut flow = Self {
-            local: Endpoint::new(syn.tuple.reverse(), local_mtu, CongestionKind::Cubic, false)?,
+            local: Endpoint::with_syn_mss(syn.tuple.reverse(),local_mtu,CongestionKind::Cubic,false,cap)?,
             middle: Endpoint::new(syn.tuple, middle_mtu, CongestionKind::Bbr, true)?,
             local_fin_forwarded: false,
             middle_fin_forwarded: false,
@@ -501,6 +516,24 @@ mod tests {
             if q.is_empty(){return}
         }
         panic!("test wire did not quiesce");
+    }
+    #[test]
+    fn h3067_plain_local_syn_is_aligned_without_changing_middle_or_timestamp_peers(){
+        use super::super::pktkit::vtcp::options::peer_mss;
+        let tuple=Tuple{src:"10.66.0.2:40736".parse().unwrap(),dst:"10.66.0.1:46039".parse().unwrap()};
+        let mut app=Endpoint::new(tuple,1375,CongestionKind::Cubic,false).unwrap();
+        let mut syn=Vec::new(); app.open(&mut syn).unwrap();
+        let timestamps=parse(&syn[0]);
+        let advertised=|wire:&[u8]|peer_mss(&parse(wire).segment.options,false);
+        let (_,ts)=ClientFlow::open_with_local_mss_alignment(&timestamps,1375,1375,true).unwrap();
+        assert_eq!(advertised(&ts.local[0]),1335);
+        let mut plain=timestamps;
+        plain.segment.options.retain(|o|o.kind!=super::super::pktkit::vtcp::kind::Timestamp);
+        let (_,base)=ClientFlow::open_with_local_mss_alignment(&plain,1375,1375,false).unwrap();
+        let (_,b)=ClientFlow::open_with_local_mss_alignment(&plain,1375,1375,true).unwrap();
+        assert_eq!(advertised(&base.local[0]),1335);
+        assert_eq!(advertised(&b.local[0]),1323);
+        assert_eq!(advertised(&b.tunnel[0]),1335);
     }
     #[test]
     fn dual_leg_wire_and_real_nonblocking_origin_bidirectional() {

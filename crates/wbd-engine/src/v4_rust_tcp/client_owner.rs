@@ -31,17 +31,19 @@ pub(crate) struct ClientOwner{
     keys:HashMap<Tuple,u64>,flows:HashMap<u64,Entry>,
     deadlines:BTreeSet<(Instant,u64)>,parse_scratch:Segment,
     local_in:TcpWireCount,local_out:TcpWireCount,middle_in:TcpWireCount,middle_out:TcpWireCount,
-    probe_next:Option<Instant>,probe_port:Option<u16>,parity:bool,
+    probe_next:Option<Instant>,probe_port:Option<u16>,parity:bool,align_plain_syn:bool,
 }
 impl ClientOwner{
     pub(crate) fn new(local_mtu:u16,middle_mtu:u16)->Self{
-        Self{local_mtu,middle_mtu,next_id:1,keys:HashMap::new(),flows:HashMap::new(),
+        Self{local_mtu,middle_mtu,next_id:1,align_plain_syn:false,keys:HashMap::new(),flows:HashMap::new(),
             deadlines:BTreeSet::new(),parse_scratch:Segment::default(),
             local_in:Default::default(),local_out:Default::default(),middle_in:Default::default(),middle_out:Default::default(),
             probe_next:std::env::var_os("WBD_M0_ACK_PROBE").map(|_|Instant::now()),
             probe_port:std::env::var("WBD_M0_ACK_PROBE_PORT").ok().and_then(|s|s.parse().ok()),
             parity:std::env::var_os("WBD_M0_LINUX_PARITY").as_deref()!=Some(std::ffi::OsStr::new("0"))}
     }
+    #[cfg(target_os="windows")]
+    pub(crate) fn align_plain_local_syn(&mut self,enable:bool){self.align_plain_syn=enable;}
     fn insert(&mut self,tuple:Tuple,flow:ClientFlow)->io::Result<()>{
         let id=self.next_id;self.next_id+=1;
         self.keys.insert(tuple,id);
@@ -76,7 +78,7 @@ impl ClientOwner{
             let f=&mut self.flows.get_mut(&id).unwrap().flow;
             out=f.on_local(&p)?;self.refresh(id)?;
         }else if p.initial_syn(){
-            let (f,o)=ClientFlow::open(&p,self.local_mtu,self.middle_mtu)?;
+            let (f,o)=ClientFlow::open_with_local_mss_alignment(&p,self.local_mtu,self.middle_mtu,self.align_plain_syn)?;
             self.insert(p.tuple,f)?;out=o;
         }else if !p.segment.has_flag(flags::RST){
             if self.parity{crate::v4_rust_tcp::probe_record!("WBD_M0_TCP_RESET_NO_FLOW leg=local tuple={:?} flags={} seq={} ack={}",v0=p.tuple,v1=p.segment.flags,v2=p.segment.seq,v3=p.segment.ack);}
