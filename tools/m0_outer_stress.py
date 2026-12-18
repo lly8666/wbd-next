@@ -199,7 +199,7 @@ def impairment(out, prefix, up, down, client, server):
 
     profile = os.environ["WBD_OUTER_STRESS"]
     row = {"profile": profile, "family": family, "scope": "independent_router_outer_tcp443",
-           "nominal_added_rtt_ms": 400 if profile in ("delay400","ge20") else 0,
+           "nominal_added_rtt_ms": 400 if profile in ("delay400","ge20","ge20_up","ge20_down") else 0,
            "root_before": {d: sorted(roots(d)) for d, *_ in sides.values()}}
     if profile == "clean":
         assert all(not any(q["kind"] == "netem" for q in qdisc(dev)) for dev, *_ in sides.values())
@@ -217,6 +217,9 @@ def impairment(out, prefix, up, down, client, server):
                    distribution="paretonormal", random_draw="one native draw per arm; no seed selection")
         args=("delay","200ms","20ms","50%","distribution","paretonormal",
               "loss","gemodel",f"{transition:.6f}%","25%","90%","0.1%")
+        if profile!="ge20":
+            assert os.environ.get("WBD_H3061_DIRECTION")=="1"
+            row["configured_loss_direction"]=profile.split("_")[1]
     with ExitStack() as qdiscs:
         before, filters = {}, {}
         for side, (dev, src, dst, port) in sides.items():
@@ -225,8 +228,10 @@ def impairment(out, prefix, up, down, client, server):
             tc("qdisc", "replace", "dev", dev, "root", "handle", "41:", "prio", "bands", "2",
                "priomap", *(["0"]*16))
             qdiscs.callback(clear, dev, previous)
+            loss_here=profile=="ge20" or profile=="ge20_"+side
+            side_args=args if loss_here or profile=="delay400" else args[:6]
             tc("qdisc", "add", "dev", dev, "parent", "41:2", "handle", "42:", "netem",
-               *args, "limit", "262144")
+               *side_args, "limit", "262144")
             tc("filter", "add", "dev", dev, "parent", "41:", "protocol", proto, "pref", "5",
                "flower", "skip_hw", "ip_proto", "tcp", "src_ip", f"{src}/{bits}", "dst_ip",
                f"{dst}/{bits}", port, "443", "classid", "41:2")
@@ -239,9 +244,12 @@ def impairment(out, prefix, up, down, client, server):
                 assert spec["limit"]==262144 and not any(k.startswith("loss") for k in spec), spec
             else:
                 assert spec["delay"] == {"delay": .2, "jitter": .02, "correlation": .5}, spec
-                assert spec["limit"] == 262144 and all(
-                    math.isclose(spec["loss-gemodel"][k], val, abs_tol=1e-6)
-                    for k, val in {"p": transition/100, "r": .25, "1-h": .9, "1-k": .001}.items()), spec
+                assert spec["limit"]==262144, spec
+                if loss_here:
+                    assert all(math.isclose(spec["loss-gemodel"][k], val, abs_tol=1e-6)
+                        for k, val in {"p": transition/100, "r": .25, "1-h": .9, "1-k": .001}.items()), spec
+                else:
+                    assert not any(k.startswith("loss") for k in spec), spec
         row.update(before=before, filters=filters)
         try:
             yield row
