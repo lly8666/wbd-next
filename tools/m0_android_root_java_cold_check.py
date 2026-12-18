@@ -92,7 +92,7 @@ def owned_network(out,nonce):
         assert not ns(SERVER,"ip",family,"route","show","default").strip()
     path=out/"authority-runner-only.log"
     lease=out/"dhcp-runner-only.leases"
-    names={name:f"{name}.{nonce}.m0.test" for name in ("a","aaaa","v4scope","explicit")}
+    names={name:f"{name}.{nonce}.m0.test" for name in ("a","aaaa","v4scope","explicit","typeaaaa")}
     params=["--host-record="+names[k]+","+(SERVER4 if k=="a" else SERVER6) for k in names]
     with path.open("w",encoding="utf-8") as log:
         proc=subprocess.Popen(["sudo","-n","ip","netns","exec",SERVER,"dnsmasq",
@@ -123,18 +123,27 @@ def wire_readback(path,lease,names,app):
         assert address in ULA and address!=ip_address(SERVER6)
         allowed.add(address)
     result={"real_owned_dhcp":any(CLIENT4 in row.split() for row in lease.read_text().splitlines())}
-    for key in ("a","aaaa","v4scope"):
+    observed={}
+    for key in ("a","aaaa","v4scope","typeaaaa"):
         host=re.escape(names[key])
         kind="A" if key=="a" else "AAAA"
-        hits=re.findall(rf"\bquery\[{kind}\]\s+{host}\s+from\s+([0-9a-fA-F:.]+)(?:\s|$)",log)
+        def queries(t):
+            return re.findall(rf"\bquery\[{t}\]\s+{host}\s+from\s+([0-9a-fA-F:.]+)(?:\s|$)",log)
+        a,aaaa=queries("A"),queries("AAAA")
         answers=re.findall(rf"\bconfig\s+{host}\s+is\s+([0-9a-fA-F:.]+)(?:\s|$)",log)
         peer=ip_address(SERVER4 if key=="a" else SERVER6)
-        result[key+"_selected_wifi_query_answer"]=(bool(hits) and all(ip_address(h) in allowed for h in hits) and
-                                                 any(ip_address(a)==peer for a in answers))
+        hits=a if kind=="A" else aaaa
+        exact=sum(ip_address(value)==peer for value in answers)
+        observed[key]={"a_queries":len(a),"aaaa_queries":len(aaaa),"exact_config_answers":exact,
+            "all_query_sources_owned":bool(a or aaaa) and all(ip_address(h) in allowed for h in a+aaaa),
+            "nodata_answers":len(re.findall(rf"\bconfig\s+{host}\s+is\s+NODATA\b",log))}
+        if key!="typeaaaa":
+            result[key+"_selected_wifi_query_answer"]=(bool(hits) and exact>0 and
+                                                       observed[key]["all_query_sources_owned"])
     result["no_java_explicit_bootstrap_query"]=not re.search(r"\bquery\[\w+\]\s+"+re.escape(names["explicit"]),log)
     result["no_reverse_literal_resolution"]=all(p.reverse_pointer not in log.lower()
                                                    for p in (ip_address(SERVER4),ip_address(SERVER6)))
-    return result
+    return result,observed
 
 
 def exercise(opts):
@@ -172,8 +181,13 @@ def exercise(opts):
             reason=app.get("cold_java_reason")
             if reason in REASONS:
                 report["java"]["reason"]=reason
+            diagnostic=app.get("cold_java_public_resolver_aaaa_after_failure","NOT_NEEDED")
+            report["java"]["selected_wifi_ipv6_default_route"]=app.get("cold_java_actual_ipv6_default_route")=="true"
+            report["java"]["typed_public_resolver_aaaa_diagnostic"]=(diagnostic if diagnostic in
+                ("NOT_NEEDED","EXACT_AAAA","NO_EXACT_AAAA","AUTHORITY_RCODE","API_ERROR","TIMEOUT","SELECTED_NETWORK_LOST")
+                else "UNVERIFIED")
             stage="OWNED_AUTHORITATIVE_WIRE_READBACK"
-            report["dns"]=wire_readback(path,lease,names,app)
+            report["dns"],report["dns_wire_counts"]=wire_readback(path,lease,names,app)
             assert guest("id","-u")=="2000" and guest("getenforce")=="Enforcing"
             report.update(adb_uid_before_and_after=2000,selinux="Enforcing",root_requested=False,
                           pre_root_helper_completed=report["java"]["literal4"] and report["java"]["literal6"])

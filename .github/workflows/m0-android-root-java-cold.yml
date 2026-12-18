@@ -56,7 +56,7 @@ jobs:
             --product-tree h3050-product-tree --out "$RUNNER_TEMP/h3050-private" \
             --receipt h3050-evidence/java-cold.json > "$RUNNER_TEMP/h3050-runner-only.log" 2>&1 || code=$?
           if [[ -s h3050-evidence/java-cold.json ]]; then
-            jq '{status,stage,java,dns}' h3050-evidence/java-cold.json
+            jq '{status,stage,java,dns,dns_wire_counts}' h3050-evidence/java-cold.json
           fi
           exit "$code"
       - name: Publish fixed Java/DNS test facts only

@@ -3,11 +3,14 @@ package org.wbdnext.rootclient;
 import android.app.Activity;
 import android.app.Instrumentation;
 import android.net.ConnectivityManager;
+import android.net.DnsResolver;
 import android.net.LinkAddress;
 import android.net.LinkProperties;
 import android.net.Network;
 import android.net.NetworkCapabilities;
+import android.net.RouteInfo;
 import android.os.Bundle;
+import android.os.CancellationSignal;
 import android.os.Process;
 import android.os.SystemClock;
 import java.net.Inet6Address;
@@ -17,6 +20,10 @@ import java.net.UnknownHostException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 /** Compiled beside the actual product PhysicalNetwork class in an ordinary test APK. */
 public final class m0_android_root_java_cold extends Instrumentation {
@@ -64,6 +71,12 @@ public final class m0_android_root_java_cold extends Instrumentation {
                         !candidate.interfaceName.equals(lp.getInterfaceName())||
                         !lp.getDnsServers().contains(InetAddress.getByName(PEER4)))continue;
                     out.putString("cold_java_owned_wifi_dhcp","true");
+                    boolean default6=false;
+                    for(RouteInfo route:lp.getRoutes()){
+                        if(route.isDefaultRoute()&&route.getDestination().getAddress() instanceof Inet6Address&&
+                            route.hasGateway()&&candidate.interfaceName.equals(route.getInterface()))default6=true;
+                    }
+                    out.putString("cold_java_actual_ipv6_default_route",Boolean.toString(default6));
                     ArrayList<String> sources=new ArrayList<>();
                     for(LinkAddress la:lp.getLinkAddresses()) {
                         InetAddress v=la.getAddress();
@@ -102,6 +115,43 @@ public final class m0_android_root_java_cold extends Instrumentation {
         return false;
     }
 
+    // Run only after the product's pre-Root hostname lookup has failed.
+    // A fresh question avoids warming that lookup or substituting another Network.
+    private static String diagnoseAAAANetwork(ConnectivityManager cm,PhysicalNetwork picked,String ownedHost) {
+        Network selected=null;
+        for(Network n:cm.getAllNetworks())if(n.getNetworkHandle()==picked.handle){selected=n;break;}
+        if(selected==null)return "SELECTED_NETWORK_LOST";
+        CountDownLatch done=new CountDownLatch(1);
+        AtomicReference<String> outcome=new AtomicReference<>("UNVERIFIED");
+        CancellationSignal cancel=new CancellationSignal();
+        try{
+            DnsResolver.getInstance().query(selected,ownedHost,DnsResolver.TYPE_AAAA,0,Runnable::run,cancel,
+                new DnsResolver.Callback<List<InetAddress>>(){
+                    @Override public void onAnswer(List<InetAddress> answers,int rcode){
+                        boolean exact=false;
+                        if(rcode==0){
+                            for(InetAddress a:answers){
+                                try{exact|=a instanceof Inet6Address && equalLiteral(a.getHostAddress(),PEER6);}
+                                catch(Exception|AssertionError ignored){}
+                            }
+                        }
+                        outcome.set(exact?"EXACT_AAAA":rcode==0?"NO_EXACT_AAAA":"AUTHORITY_RCODE");
+                        done.countDown();
+                    }
+                    @Override public void onError(DnsResolver.DnsException e){
+                        outcome.set("API_ERROR");
+                        done.countDown();
+                    }
+                });
+            return done.await(6,TimeUnit.SECONDS)?outcome.get():"TIMEOUT";
+        }catch(RuntimeException|InterruptedException e){
+            if(e instanceof InterruptedException)Thread.currentThread().interrupt();
+            return "API_ERROR";
+        }finally{
+            cancel.cancel();
+        }
+    }
+
     @Override public void onStart() {
         Bundle out=new Bundle();
         String stage="ORDINARY_UID";
@@ -134,23 +184,40 @@ public final class m0_android_root_java_cold extends Instrumentation {
                 PhysicalNetwork.selectedSource(getTargetContext(),picked,resolved4)));
             out.putString("cold_java_hostname4","PASS");
             stage="OWNED_HOSTNAME_AAAA";
-            String resolved6=PhysicalNetwork.coldPeer(getTargetContext(),picked,"aaaa"+suffix,false);
-            need(equalLiteral(resolved6,PEER6));
-            String hostnameSource6=PhysicalNetwork.selectedSource(getTargetContext(),picked,resolved6);
-            need(actualOwnedSource(cm,picked,hostnameSource6)&&PhysicalNetwork.nativeLocalSource(hostnameSource6,resolved6).isEmpty());
-            out.putString("cold_java_hostname6","PASS");
+            Exception aaaaFailure=null;
+            try{
+                String resolved6=PhysicalNetwork.coldPeer(getTargetContext(),picked,"aaaa"+suffix,false);
+                need(equalLiteral(resolved6,PEER6));
+                String hostnameSource6=PhysicalNetwork.selectedSource(getTargetContext(),picked,resolved6);
+                need(actualOwnedSource(cm,picked,hostnameSource6)&&PhysicalNetwork.nativeLocalSource(hostnameSource6,resolved6).isEmpty());
+                out.putString("cold_java_hostname6","PASS");
+            }catch(Exception failure){
+                aaaaFailure=failure;
+                out.putString("cold_java_public_resolver_aaaa_after_failure",diagnoseAAAANetwork(cm,picked,"typeaaaa"+suffix));
+            }
             stage="EXPLICIT_BOOTSTRAP_DEFERS_HOSTNAME";
             String explicit="explicit"+suffix;
             String deferred=PhysicalNetwork.selectedSource(getTargetContext(),picked,explicit);
             need(deferred.isEmpty()&&PhysicalNetwork.nativeLocalSource(deferred,explicit).isEmpty());
             out.putString("cold_java_explicit_go_dns_unpinned","PASS");
             stage="IPV4_ONLY_REJECTS_AAAA";
+            // Verify the compatibility mode independently, even after an
+            // earlier failure, but never promote that prior failure into PASS.
             try {
                 PhysicalNetwork.coldPeer(getTargetContext(),picked,"v4scope"+suffix,true);
                 throw new AssertionError("IPv4-only unexpectedly admitted AAAA");
             } catch(PhysicalNetwork.ColdException expected) {
-                need(expected.reason==PhysicalNetwork.ColdFailure.NO_COMPATIBLE_PEER);
-                out.putString("cold_java_ipv4_only_aaaa","REJECTED");
+                if(expected.reason==PhysicalNetwork.ColdFailure.NO_COMPATIBLE_PEER){
+                    out.putString("cold_java_ipv4_only_aaaa","REJECTED");
+                }else if(aaaaFailure==null){
+                    throw expected;
+                }else{
+                    out.putString("cold_java_ipv4_only_aaaa","UNVERIFIED");
+                }
+            }
+            if(aaaaFailure!=null){
+                stage="OWNED_HOSTNAME_AAAA";
+                throw aaaaFailure;
             }
             stage="COMPLETE";
             out.putString("cold_java_stage",stage);
