@@ -1,0 +1,38 @@
+name: WinXDP local stage diagnostic build
+on:
+  push:
+    branches: [experiment/winxdp-stage-diagnostic-0553189d]
+permissions:
+  contents: read
+jobs:
+  compile:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - shell: pwsh
+        run: |
+          nuget install Microsoft.XDP-for-Windows.Sdk -Version 1.4.0 -OutputDirectory xdp-packages -NonInteractive
+          if ($LASTEXITCODE) { throw 'NuGet SDK' }
+          $inc = (Get-ChildItem xdp-packages -Recurse -Filter xdpapi.h | Where-Object {$_.Directory.Name -eq 'include'} | Select-Object -First 1).Directory.FullName
+          if (!$inc) { throw 'SDK include path' }
+          $vs = & "${env:ProgramFiles(x86)}/Microsoft Visual Studio/Installer/vswhere.exe" -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          New-Item -ItemType Directory -Force dist | Out-Null
+          $cmd = 'call "'+$vs+'\VC\Auxiliary\Build\vcvars64.bat" && cl /nologo /std:c++17 /EHsc /MT /O2 /I"'+$inc+'" tools\winxdp-stage-diagnostic.cpp /Fe:dist\WinXdpStageDiagnostic.exe /link Ws2_32.lib Iphlpapi.lib ntdll.lib'
+          cmd.exe /d /s /c $cmd
+          if ($LASTEXITCODE) { throw 'MSVC diagnostic compile' }
+          & .\dist\WinXdpStageDiagnostic.exe
+          if ($LASTEXITCODE -ne 64) { throw 'Missing argument was not rejected' }
+          & .\dist\WinXdpStageDiagnostic.exe 127.0.0.1
+          if ($LASTEXITCODE -ne 64) { throw 'Address argument was not rejected' }
+          & .\dist\WinXdpStageDiagnostic.exe 4294967295
+          if ($LASTEXITCODE -notin @(1, 2)) { throw 'Invalid interface unexpectedly succeeded' }
+          Copy-Item tools/winxdp-stage-diagnostic.cpp dist/
+          Get-FileHash -Algorithm SHA256 dist/* | ForEach-Object { '{0}  {1}' -f $_.Hash.ToLowerInvariant(), (Split-Path $_.Path -Leaf) } | Set-Content dist/SHA256SUMS.txt
+          exit 0
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: WinXdpStageDiagnostic-unsigned
+          path: dist/
+          if-no-files-found: error
+
