@@ -4,29 +4,29 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 3047,
-  "checkpoint_sha": "82cdbfe83d643d59a9da635aee25fdaca13391fc",
+  "sequence": 3048,
+  "checkpoint_sha": "9a5cc87563753464e48411d258da58f31e2cae39",
   "progress": "partial",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H3047: Android managed DNS and signed stock GUI qualified; physical unverified",
-  "why_now": "Phone report established ordinary-app managed Tunnel DNS readiness but had no verified resolver query/answer. Selected domains reportedly fail with a hand-entered tunnel DNS server; H3046 used bounded answer fixtures.",
-  "done_when": "Test ordinary DNS policy and selected custom authority over real Android/L4, address-family answers, bootstrap, same-path fallback, data connection and Stop; fix only demonstrated product gaps and keep physical scope distinct.",
-  "next_action": "Handoff exact ARM64 coexist APK. If a physical issue persists, classify system/resolver response separately from later connection failure; no additional automated access to user hosts or Private DNS changes.",
+  "current_task": "H3048: separate managed Android app DNS, IPv6 bootstrap and HTTPS outcome",
+  "why_now": "The current handset uses H3047; particular browser failures persist after an authenticated managed-DNS startup, without a recorded app response. The historical IPv4-only managed scope suppressed application AAAA.",
+  "done_when": "Compare same-owned IPv4, IPv6 and HTTPS outcomes; qualify Android app AAAA versus independent peer IPv6 bootstrap; distinguish Windows and Linux client policy from outer IPv6 tests.",
+  "next_action": "Run source-locked H3047 baseline, then package and test Android-managed AAAA-only adjustment; desktop investigation is read-only.",
   "unverified": true,
   "last_tested_source": "82cdbfe83d643d59a9da635aee25fdaca13391fc",
   "evidence_refs": [
     "docs/evidence/M0/20261218-H3047-ANDROID-MANAGED-DNS-QUALIFICATION.json"
   ],
   "context_refs": [
+    "docs/devlog/M0/20261218-M0-H3048-ANDROID-IPV6-DNS-BOUNDARY.md",
     "docs/devlog/M0/20261218-M0-H3047-ANDROID-MANAGED-DNS-UPSTREAM.md",
     "docs/devlog/M0/20261218-M0-H3046-ANDROID-NORMAL-FEC-DATA.md",
     "docs/devlog/M0/20261217-M0-H3045-ANDROID-FEATURE-PORT.md",
     "docs/devlog/M0/20261217-M0-H3044-ANDROID-MODES-AND-DNS.md",
     "docs/devlog/M0/20261217-M0-H3043-ANDROID-IPV4-COLD-RX-HANDOFF.md",
     "docs/devlog/M0/20261217-M0-H3042-ANDROID-POSTAUTH-STAGES.md",
-    "docs/devlog/M0/20261217-M0-H3041-ANDROID-16K-APK.md",
-    "docs/devlog/M0/20261217-M0-H3040-ANDROID-IPV6-NATIVE-TX.md"
+    "docs/devlog/M0/20261217-M0-H3041-ANDROID-16K-APK.md"
   ],
   "open_requests": [],
-  "partial_summary": "Six same-product Android 36/L4 DNS cases across all four policies passed; Android 35 exact launcher Save/reopen, active settings and 0.3045 co-install passed. Physical device, real Root Manager and specific destination failures remain unverified."
+  "partial_summary": "Physical H3047 report proves only managed DNS startup and cleanup, not any selected hostname result. No public endpoint runs. Exact H3047 network/UI evidence remains prior tested source."
 }

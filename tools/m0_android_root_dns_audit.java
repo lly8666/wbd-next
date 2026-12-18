@@ -174,23 +174,27 @@ final class DnsAudit {
             s.connect(new InetSocketAddress(resolved[0],HTTP_PORT),5000); // no bind, no setNetwork
             require(lease.equals(s.getLocalAddress().getHostAddress()),"HTTP escaped authenticated UID route");
             s.setSoTimeout(7000);
-            s.getOutputStream().write(("GET /owned HTTP/1.1\r\nHost: "+host+":"+HTTP_PORT+
-                "\r\nConnection: close\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
-            InputStream in=s.getInputStream();
-            require("HTTP/1.0 200 OK".equals(line(in)),"actual private HTTP success");
-            boolean length=false,closed=false;
-            for(int i=0;i<12;i++){
-                String h=line(in);
-                if(h.isEmpty()){closed=true;break;}
-                if(h.equalsIgnoreCase("Content-Length: "+HTTP_BYTES))length=true;
-            }
-            require(length&&closed,"exact HTTP payload length");
-            byte[] body=new byte[HTTP_BYTES],want=new byte[HTTP_BYTES];
-            new DataInputStream(in).readFully(body);
-            for(int i=0;i<want.length;i++)want[i]=(byte)((i*17+i/251+13)&255);
-            require(MessageDigest.isEqual(MessageDigest.getInstance("SHA-256").digest(want),
-                    MessageDigest.getInstance("SHA-256").digest(body))&&in.read()==-1,"HTTP exact payload and EOF");
+            httpBody(s,host,HTTP_PORT);
         }
+    }
+
+    static void httpBody(Socket s,String host,int port) throws Exception {
+        s.getOutputStream().write(("GET /owned HTTP/1.1\r\nHost: "+host+":"+port+
+            "\r\nConnection: close\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
+        InputStream in=s.getInputStream();
+        require("HTTP/1.0 200 OK".equals(line(in)),"actual private HTTP success");
+        boolean length=false,closed=false;
+        for(int i=0;i<12;i++){
+            String h=line(in);
+            if(h.isEmpty()){closed=true;break;}
+            if(h.equalsIgnoreCase("Content-Length: "+HTTP_BYTES))length=true;
+        }
+        require(length&&closed,"exact HTTP payload length");
+        byte[] body=new byte[HTTP_BYTES],want=new byte[HTTP_BYTES];
+        new DataInputStream(in).readFully(body);
+        for(int i=0;i<want.length;i++)want[i]=(byte)((i*17+i/251+13)&255);
+        require(MessageDigest.isEqual(MessageDigest.getInstance("SHA-256").digest(want),
+                MessageDigest.getInstance("SHA-256").digest(body))&&in.read()==-1,"HTTP exact payload and EOF");
     }
 
     static void run(Context c,Bundle args,Bundle out) throws Exception {
@@ -234,6 +238,8 @@ final class DnsAudit {
         out.putString("dns_audit_stage","http-fetch");
         http("fetch"+suffix,args.getString("dns_lease"));
         out.putString("dns_audit_http","true");
+        if("1".equals(args.getString("owned_ipv6_probe")))m0_android_root_dns_v6.run("v6"+suffix,out);
+        if(args.containsKey("owned_https_ca_der"))OwnedHttps.run(args,out,suffix,HTTP_ORIGIN);
         out.putString("dns_audit_stage","edns4096-tc-tcp");
         Reply local=exchange(net,"tc-large"+suffix,16,id++,DNS_CAP,false);
         require(local.rcode==0&&local.tc&&local.answers.isEmpty(),"local app TC above EDNS4096");

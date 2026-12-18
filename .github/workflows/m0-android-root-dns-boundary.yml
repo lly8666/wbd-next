@@ -1,0 +1,123 @@
+name: M0 H3048 Android ordinary DNS and HTTPS boundary
+on:
+  push:
+    branches: [experiment/m0-android-root-port]
+    paths:
+      - '.github/workflows/m0-android-root-dns-boundary.yml'
+      - 'tools/m0_android_root_*'
+permissions:
+  contents: read
+  actions: read
+env:
+  H3048_PRODUCT: 82cdbfe83d643d59a9da635aee25fdaca13391fc
+  H3048_BUILD_RUN: '50208164306'
+  WBD_ANDROID_ARTIFACT_SOURCE: 82cdbfe83d643d59a9da635aee25fdaca13391fc
+jobs:
+  app-boundary:
+    if: contains(github.event.head_commit.message, '[h3048-android-dns-boundary]')
+    name: Android API36 DNS/HTTPS ordinary app ${{ matrix.profile }}
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [normal4, normal-fixed4]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    env:
+      WBD_ANDROID_FIXTURE_FOREGROUND: '1'
+      BOUNDARY_PROFILE: ${{ matrix.profile }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ env.H3048_PRODUCT }}
+          path: h3048-frozen-input
+          persist-credentials: false
+      - name: Verify original Android and Linux product source and exact artifacts
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$H3048_PRODUCT" = "$WBD_ANDROID_ARTIFACT_SOURCE"
+          test "$GITHUB_SHA" = "$(git rev-parse HEAD)"
+          test "$H3048_PRODUCT" = "$(git -C h3048-frozen-input rev-parse HEAD)"
+          p="$RUNNER_TEMP/h3048-provenance"
+          mkdir -p "$p"
+          paths=(android/root-app crates r0 Cargo.toml Cargo.lock rust-toolchain rust-toolchain.toml .cargo
+            tools/m0_android_root_native_build.sh tools/m0_plan029_linux_dual_native_build.sh
+            tools/m0_linux_glibc231_build.sh tools/m0_install_public_faketcp.py
+            tools/m0_install_public_realityfront_tests.py)
+          git ls-tree "$GITHUB_SHA" -- "${paths[@]}" > "$p/product-inputs-current.log"
+          git -C h3048-frozen-input ls-tree "$H3048_PRODUCT" -- "${paths[@]}" > "$p/product-inputs-replayed.log"
+          test -s "$p/product-inputs-current.log"
+          cmp "$p/product-inputs-current.log" "$p/product-inputs-replayed.log"
+          for name in m0-android-root-native-amd64 m0-android-root-linux-peer; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$H3048_BUILD_RUN/artifacts?name=$name" |
+              jq -e --arg n "$name" --arg r "$H3048_BUILD_RUN" --arg s "$H3048_PRODUCT" '
+                [.artifacts[]|select(.name==$n and .expired==false and
+                (.digest|test("^sha256:[a-f0-9]{64}$")) and (.workflow_run.id|tostring)==$r
+                and .workflow_run.head_sha==$s)] | if length==1 then .[0] |
+                {id,name,digest,head_sha:.workflow_run.head_sha} else error("artifact identity is not unique") end'
+          done
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: m0-android-root-native-amd64
+          path: android-root-native
+          run-id: ${{ env.H3048_BUILD_RUN }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: m0-android-root-linux-peer
+          path: android-root-peer
+          run-id: ${{ env.H3048_BUILD_RUN }}
+          github-token: ${{ github.token }}
+      - name: Distinguish exact owned DNS answers from HTTPS and IP family outcomes
+        shell: bash
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: |
+          set -euo pipefail
+          case "$BOUNDARY_PROFILE" in normal4|normal-fixed4) ;; *) exit 2;; esac
+          mkdir -p linux-peer h3048-evidence
+          tar -xf android-root-peer/linux-bundle.tar -C linux-peer
+          (cd linux-peer && sha256sum -c SHA256SUMS)
+          (cd android-root-native && sha256sum -c SHA256SUMS && sha256sum -c APK_SHA256)
+          sdk="${ANDROID_HOME:?official SDK needed}"
+          "$sdk/cmdline-tools/latest/bin/sdkmanager" --install 'platforms;android-35' 'build-tools;35.0.0' \
+            'platform-tools' 'emulator' 'system-images;android-36;default;x86_64'
+          "$sdk/build-tools/35.0.0/apksigner" verify android-root-native/wbd-root-debug.apk
+          export PATH="$sdk/platform-tools:$PATH"
+          test -c /dev/kvm
+          if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then
+            if command -v setfacl >/dev/null; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+            else sudo chown "$(id -u):$(id -g)" /dev/kvm; fi
+          fi
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq iproute2 iptables iputils-ping openssl libpulse0 dnsmasq-base nftables tcpdump
+          code=0
+          python3 -u tools/m0_android_root_dns_policy_check.py --android-native android-root-native --linux-native linux-peer \
+            --owner-apk android-root-native/wbd-root-debug.apk --expected-owner-package org.wbdnext.rootclient.h3047 \
+            --expected-source "$H3048_PRODUCT" --replay-inputs "$RUNNER_TEMP/h3048-provenance" \
+            --android-api 36 --policy tunnel --profile "$BOUNDARY_PROFILE" --fixed-profile 6 \
+            --require-same-endpoint-tcp --owned-https --owned-ipv6 --route-mark-witness \
+            --out "$RUNNER_TEMP/h3048-private" --receipt h3048-evidence/boundary.json \
+            > "$RUNNER_TEMP/h3048-private.log" 2>&1 || code=$?
+          if [[ -s h3048-evidence/boundary.json ]]; then
+            jq '{status,stage,policy,profiles}' h3048-evidence/boundary.json
+          fi
+          exit "$code"
+      - name: Publish typed boundary decisions only; no DNS messages or certificate keys
+        if: "!cancelled()"
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: m0-h3048-api36-${{ matrix.profile }}-${{ github.sha }}
+          path: h3048-evidence/boundary.json
+          if-no-files-found: warn
+          retention-days: 14

@@ -1,5 +1,6 @@
 """Source-locked stock Android DNS-policy audit against only owned addresses."""
 import argparse
+import base64
 from contextlib import ExitStack, contextmanager
 import hashlib
 import json
@@ -17,7 +18,7 @@ from m0_android_root_dns_policy_fixture import (
     CUSTOM_PHYSICAL, CUSTOM_TUNNEL, HTTP_BODY, LOCAL_DNS, ROLES,
 )
 from m0_android_root_fixture import (
-    CLIENT4, ORIGIN, SERVER4, adb, build_identity, emulator, guest, hosted,
+    CLIENT4, ORIGIN, SERVER, SERVER4, adb, build_identity, emulator, guest, hosted,
     native_products, owned_dhcp, wait_for, wait_for_owned_adbd, witness_links,
 )
 from m0_android_root_managed_dns_check import (
@@ -25,7 +26,10 @@ from m0_android_root_managed_dns_check import (
     cross_progress, finish, managed_wire, source_locked_owner, traffic_class,
 )
 from m0_android_root_modes_check import Rejected, check_mode
+from m0_android_root_owned_https import HTTPS_NAMES, make_certificates, owned_certificates
 from m0_android_root_route_qualification import capture_state, owned_ranges
+from m0_android_root_dns_mark_witness import probe as mark_probe
+from m0_android_root_dns_v6 import readback as ipv6_readback
 
 ROOT=Path(__file__).resolve().parent
 
@@ -75,23 +79,35 @@ def witnessed_stock_root(receipt):
         confirm("2000","uid2000_and_enforcing")
 
 class AuditZone(ManagedZone):
-    def __init__(self,out,policy,require_retry):
+    def __init__(self,out,policy,require_retry,https=False,ipv6=False,mark=False):
         super().__init__(out,"physical" if policy=="system" else policy,with_bootstrap=True)
         self.policy=policy
         self.require_retry=require_retry and policy in ("tunnel","cn")
         self.logs={role:out/f"authority-{role}.log" for role in (*ROLES,"http")}
+        self.https=https
+        self.ipv6=ipv6
+        self.mark=mark
+        if https:
+            self.logs["https"]=out/"owned-https-origin.log"
         self.apps={}
 
     @contextmanager
     def authorities(self):
         with ExitStack() as owners:
             for role,path in self.logs.items():
-                other=[] if role=="http" else ["--nonce",self.excluded_nonce]
+                if role=="https":
+                    certs=owners.enter_context(owned_certificates())
+                    self.ca=base64.b64encode(make_certificates(certs,self.selected_nonce)).decode("ascii")
+                    tool=["m0_android_root_owned_https.py","--certs",str(certs)]
+                else:
+                    tool=["m0_android_root_dns_policy_fixture.py","--role",role]
+                    if role!="http":
+                        tool+=["--nonce",self.excluded_nonce]
                 log=owners.enter_context(path.open("w",encoding="utf-8"))
                 proc=subprocess.Popen(["sudo","-n","ip","netns","exec",
                     PHYSICAL_NS if role in ("platform","physical") else ORIGIN,sys.executable,"-B","-u",
-                    str(ROOT/"m0_android_root_dns_policy_fixture.py"),"--role",role,
-                    "--nonce",self.selected_nonce,*other],stdout=log,stderr=subprocess.STDOUT)
+                    str(ROOT/tool[0]),*tool[1:],"--nonce",self.selected_nonce],
+                    stdout=log,stderr=subprocess.STDOUT)
                 owners.callback(finish,proc)
                 wait_for(lambda:proc.poll() is None and '"LISTENING"' in path.read_text(),
                          8,"owned DNS/HTTP endpoint did not bind")
@@ -186,11 +202,42 @@ class AuditZone(ManagedZone):
             good=applied and all(self.witness["owned_stop"].values())
             self.witness.update(status="PASS" if good else "FAIL",stage="COMPLETE" if good else "OWNED_STOP_UNVERIFIED")
 
+    @contextmanager
+    def ipv6_endpoint(self,enabled,nonce):
+        if not enabled:
+            yield lambda:"NOT_RUN"
+            return
+        path=self.out/"owned-ipv6-origin-private.log"
+        with path.open("w",encoding="utf-8") as log:
+            proc=subprocess.Popen(["sudo","-n","ip","netns","exec",SERVER,sys.executable,"-B","-u",
+                str(ROOT/"m0_android_root_dns_v6.py"),"--nonce",nonce,"--wait-seconds","38"],
+                stdout=log,stderr=subprocess.STDOUT)
+            try:
+                wait_for(lambda:proc.poll() is None and '"LISTENING"' in path.read_text(),
+                         8,"owned IPv6 endpoint did not bind")
+                def result():
+                    try:
+                        proc.wait(42)
+                    except subprocess.TimeoutExpired:
+                        return "UNVERIFIED"
+                    return json.loads(path.read_text().splitlines()[-1]).get("ipv6_witness","UNVERIFIED")
+                yield result
+            finally:
+                finish(proc)
+
     def instrument(self,out,net,role,nonce):
-        trace=adb("shell","am","instrument","-w","-r","-e","phase","audited-dns",
-            "-e","dns_role",role,"-e","dns_nonce",nonce,"-e","dns_policy",self.policy,
-            "-e","dns_handle",net["network_handle"],"-e","dns_lease",self.lease,
-            traffic_class(TRAFFIC_PKG if role=="selected" else EXCLUDED_PACKAGE),timeout=90)
+        tls_args=["-e","owned_https_ca_der",self.ca] if self.https and role=="selected" else []
+        ipv6=self.ipv6 and role=="selected"
+        v6_args=["-e","owned_ipv6_probe","1"] if ipv6 else []
+        if self.mark and role=="selected":
+            self.witness["kernel_dns_route_mark"]=mark_probe(net,self.excluded)
+        with self.ipv6_endpoint(ipv6,nonce) as v6_endpoint:
+            trace=adb("shell","am","instrument","-w","-r","-e","phase","audited-dns",
+                "-e","dns_role",role,"-e","dns_nonce",nonce,"-e","dns_policy",self.policy,
+                "-e","dns_handle",net["network_handle"],"-e","dns_lease",self.lease,*tls_args,*v6_args,
+                traffic_class(TRAFFIC_PKG if role=="selected" else EXCLUDED_PACKAGE),timeout=90)
+            if ipv6:
+                self.ipv6_input=(instrumentation_fields(trace),v6_endpoint())
         (out/f"dns-audit-{role}-runner-only.log").write_text(trace,encoding="utf-8")
         raw=instrumentation_fields(trace)
         stages=("platform-a","typed-aaaa-cname","negative-rcode","explicit-tcp","http-fetch","edns4096-tc-tcp",
@@ -213,6 +260,18 @@ class AuditZone(ManagedZone):
                 status[key]=int(value)
         self.apps[role]=status
         self.witness["ordinary_apps"]=self.apps
+        if tls_args:
+            allowed=("TRUSTED_HTTPS_HASH_EOF","CERTIFICATE_REJECTED","RESET","PEER_EOF","TIMEOUT",
+                     "UNEXPECTED_TLS_SUCCESS","OTHER_IO")
+            self.witness["owned_https"]={
+                "status":"UNVERIFIED",
+                "app_stage":raw.get("owned_https_stage") if raw.get("owned_https_stage")
+                    in ("valid","wrong","reset","COMPLETE") else "UNVERIFIED",
+                "app":{tag:{
+                    "dns_exact_a":raw.get(f"owned_https_{tag}_dns")=="EXACT_A",
+                    "authenticated_route":raw.get(f"owned_https_{tag}_route")=="AUTHENTICATED_TUN_LEASE",
+                    "outcome":raw.get(f"owned_https_{tag}") if raw.get(f"owned_https_{tag}") in allowed else "UNVERIFIED"
+                } for tag in ("valid","wrong","reset")}}
         check(raw.get("uid")==net["uid"] and raw.get("app_window_focused")=="true" and
               raw.get("result")=="PASS" and "INSTRUMENTATION_CODE: -1" in trace)
         check(status["ordinary_platform_a"])
@@ -319,6 +378,14 @@ class AuditZone(ManagedZone):
         check(any(r["transport"]=="UDP" for r in big))
         if self.apps["selected"].get("large_udp_app")=="UDP_FULL":
             check(sizes or any(r["transport"]=="TCP" and r["outcome"]=="LARGE" for r in big))
+        if self.https:
+            self.verify_https(selected)
+        if self.ipv6:
+            raw,endpoint=self.ipv6_input
+            self.witness["ipv6_business"]=ipv6_readback(raw,endpoint,
+                dns_wire_aaaa=any(row["qtype"]==28 and row["outcome"]=="AAAA" for row in selected.get("v6",())),
+                v4_authenticated=self.apps["selected"]["ordinary_http_hash_eof"])
+            check(self.witness["ipv6_business"]["status"] in ("DIRECT_WLAN_IPV6","UNAVAILABLE"))
         full_dns={"selected_scope":self.policy,"source_classes":sorted(source_classes),
             "explicit_custom_tunnel_observed":self.policy in ("tunnel","cn"),
             "explicit_custom_physical_observed":self.policy in ("physical","cn"),
@@ -331,6 +398,36 @@ class AuditZone(ManagedZone):
             "large_udp_reply_bytes":sorted(set(sizes)),
             "large_udp_app":self.apps["selected"].get("large_udp_app")}
         return full_dns
+
+    def verify_https(self,selected):
+        safe=self.witness["owned_https"]
+        app=safe["app"]
+        expected={
+            "tls-valid":"TLS_HTTP_FETCHED",
+            "tls-wrong":"TLS_PEER_REFUSED",
+            "tls-reset":"ABORTIVE_CLOSE_AFTER_CLIENT_HELLO",
+        }
+        origin=self.rows("https")
+        safe["origin_witness"]={tag:sum(row["case"]==tag and row["status"]==status and
+                                      row["fixture_source"]==SERVER4 for row in origin)
+                                for tag,status in expected.items()}
+        check(len(origin)==3 and all(count==1 for count in safe["origin_witness"].values()))
+        valid=next(row for row in origin if row["case"]=="tls-valid")
+        check(valid["body_bytes"]==len(HTTP_BODY) and
+              valid["body_sha256"]==hashlib.sha256(HTTP_BODY).hexdigest())
+        auth=all(any(row["outcome"]=="A" and row["qtype"]==1 for row in selected.get(tag,()))
+                 for tag in HTTPS_NAMES)
+        safe.update(origin="LINUX_PEER_EGRESS",owned_origin_valid_hostname_and_body=True,
+                    same_listener_wrong_hostname_rejected=app["wrong"]["outcome"]=="CERTIFICATE_REJECTED",
+                    owned_origin_reset_after_client_hello=True,real_selected_dns_upstream_for_all_three=auth)
+        check(auth and safe["app_stage"]=="COMPLETE" and all(x["dns_exact_a"] and x["authenticated_route"]
+              for x in app.values()))
+        check(app["valid"]["outcome"]=="TRUSTED_HTTPS_HASH_EOF" and app["wrong"]["outcome"]=="CERTIFICATE_REJECTED")
+        # Some forwarding paths expose the owned origin's RST as peer EOF.
+        # Those are separate observations; never report App RESET for EOF.
+        check(app["reset"]["outcome"] in ("RESET","PEER_EOF"))
+        safe.update(status="PASS",single_ephemeral_ca_app_context=True,
+                    stock_https_hostname_verification=True,https_body_bytes=len(HTTP_BODY))
 
 
 def main():
@@ -349,6 +446,9 @@ def main():
     p.add_argument("--fixed-profile",type=int,choices=(1,6),default=6)
     p.add_argument("--android-api",type=int,choices=(35,36),default=36)
     p.add_argument("--require-same-endpoint-tcp",action="store_true")
+    p.add_argument("--owned-ipv6",action="store_true")
+    p.add_argument("--route-mark-witness",action="store_true")
+    p.add_argument("--owned-https",action="store_true",help="also qualify private HTTPS and post-connect reset")
     p.add_argument("--out",required=True,type=Path,help="private runner files; never upload")
     p.add_argument("--receipt",required=True,type=Path,help="only typed fixed-field receipt to publish")
     opts=p.parse_args()
@@ -383,7 +483,7 @@ def main():
             for profile in opts.profile:
                 path=opts.out/profile
                 path.mkdir()
-                zones.append(AuditZone(path,opts.policy,opts.require_same_endpoint_tcp))
+                zones.append(AuditZone(path,opts.policy,opts.require_same_endpoint_tcp,opts.owned_https,opts.owned_ipv6,opts.route_mark_witness))
             stage="THREE_LOCAL_DNS_ENDPOINTS_AND_HTTP"
             authorities.enter_context(zones[0].authorities())
             lease_file=owned.enter_context(owned_dhcp(opts.out,dns=LOCAL_DNS))

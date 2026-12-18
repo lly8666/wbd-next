@@ -81,7 +81,8 @@ def build_traffic_apk(tmp,package=TRAFFIC_PKG):
     classes.mkdir()
     dex.mkdir()
     run("javac","--release","8","-cp",android,"-d",classes,
-        HERE/"m0_android_root_traffic.java",HERE/"m0_android_root_dns_audit.java")
+        HERE/"m0_android_root_traffic.java",HERE/"m0_android_root_dns_audit.java",
+        HERE/"m0_android_root_owned_https.java", HERE/"m0_android_root_dns_v6.java")
     run(bt/"d8","--min-api","26","--lib",android,"--output",dex,*classes.rglob("*.class"))
     z,aligned,signed=(tmp/n for n in ("raw.apk","aligned.apk","root-traffic.apk"))
     run(bt/"aapt2","link","-I",android,"--manifest",man,"-o",z)

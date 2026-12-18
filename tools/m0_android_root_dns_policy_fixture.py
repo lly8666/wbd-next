@@ -22,7 +22,7 @@ ROLES={
     "tunnel":(CUSTOM_TUNNEL,"192.0.2.42","2001:db8::42"),
 }
 CASES={"boot","a","aaaa","alias","missing","refused","servfail","stream","large-udp",
-       "tc-large","no-tc","fetch","cn-a","global-a"}
+       "tc-large","no-tc","fetch","cn-a","global-a","v6","tls-valid","tls-wrong","tls-reset"}
 MAX_QUERY=4096
 DEF_UDP_MAX=512
 TOKEN=re.compile(r"[0-9a-f]{16}")
@@ -108,8 +108,12 @@ def answer(packet,role,nonces,*,tcp=False):
             cname=name_bytes(f"target.{nonce}.m0.test")
             rows=[rr(5,cname),rr(1,socket.inet_aton(ROLES[role][1]),cname)]
             outcome="CNAME_A"
+        elif label=="v6":
+            if kind==28:
+                rows=[rr(28,ipaddress.IPv6Address("fd42:b0d:79::2").packed)]
+                outcome="AAAA"
         elif kind==1:
-            addr=PEER if label=="boot" else HTTP_ORIGIN if label=="fetch" else ROLES[role][1]
+            addr=PEER if label=="boot" else HTTP_ORIGIN if label=="fetch" or label.startswith("tls-") else ROLES[role][1]
             rows=[rr(1,socket.inet_aton(addr))]
             outcome="A"
         elif kind==28 and label=="aaaa":
