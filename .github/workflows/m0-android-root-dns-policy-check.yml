@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/m0-android-root-dns-policy-check.yml'
       - 'tools/m0_android_root_*'
+      - 'tools/m0_android_root_coexist_stock.sh'
 permissions:
   contents: read
   actions: read
