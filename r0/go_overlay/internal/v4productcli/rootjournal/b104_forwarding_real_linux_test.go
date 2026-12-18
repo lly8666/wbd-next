@@ -122,6 +122,8 @@ func TestB104TetherIPv4RealDownstream(t *testing.T){
  x.server(wan,"192.0.2.30","18080","192.168.44.2","unselected")
  x.server(r,"192.168.43.1","15353","192.168.43.2","dns")
  x.client(down,"192.0.2.10","18080","direct")
+ reject:=[]string{"FORWARD","-i","ap0","-o","wbdtun0","-s","192.168.43.0/24","-p","tcp","--dport","18081","-j","REJECT"}
+ x.in(r,"iptables",append([]string{"-A"},reject...)...)
  path:=filepath.Join(t.TempDir(),"owner","tether-journal.json")
  owner,e:=NewTether(x.runner(r,"ip"),x.runner(r,"iptables"),path,TetherPlan{
   Tun:"wbdtun0",Downstream:"ap0",Subnet:"192.168.43.0/24",Lease:"10.66.0.2/32",
@@ -133,11 +135,15 @@ func TestB104TetherIPv4RealDownstream(t *testing.T){
  x.client(down,"192.0.2.20","18080","direct")
  x.client(other,"192.0.2.30","18080","unselected")
  x.client(down,"192.0.2.53","53","dns")
+ x.server(tun,"192.0.2.10","18081","10.66.0.2","blocked")
+ _, blocked:=x.runner(down,"python3")("-c","import socket; socket.create_connection(('192.0.2.10',18081),2).close()")
+ if blocked==nil{t.Fatal("selected downstream bypassed existing forward rejection")}
+ x.in(r,"iptables",append([]string{"-C"},reject...)...)
  t.Log("B104_TETHER_IPV4_FORWARD_SNAT_DIRECT_DNS_PASS")
  if e=owner.Stop();e!=nil{t.Fatal(e)}
  x.absent(r,"19844","wbd-next-root-tether-v1",false)
+ x.in(r,"iptables",append([]string{"-C"},reject...)...)
  if _,e=os.Stat(path);!os.IsNotExist(e){t.Fatal("journal remains",e)}
  x.client(down,"192.0.2.10","18080","direct")
  t.Log("B104_TETHER_IPV4_STOP_RESTORED_PASS")
 }
-
