@@ -46,6 +46,10 @@ type V4LinuxClientProductConfig struct {
     NetworkIfIndex uint32
     Tun *os.File
     TunName string
+    // Android OS-managed TUN may be established only after the peer lease and
+    // both record limits are authenticated. It owns routing and TUN MTU; the
+    // supplied cleanup must release any obtained descriptor on error or Stop.
+    AcquireAuthenticatedTun func(context.Context, string, uint16, uint16, uint16)(*os.File,string,error)
     // Only original Go authenticated AUTO /32 client mode uses one shared
     // Rust physical TUN reader; future same-process generation A+B can't
     // race destructive kernel TUN reads. Normal manual mode unchanged.
@@ -76,15 +80,21 @@ type V4LinuxClientProduct struct {
     stopped bool
 }
 func NewV4LinuxClientProduct(cfg V4LinuxClientProductConfig)(*V4LinuxClientProduct,error){
-    if !cfg.QoS.valid()||cfg.Tun==nil||cfg.CleanupOwnedNetwork==nil||cfg.NetworkIfIndex==0||
-       cfg.NetworkInterface==""||len(cfg.TunName)==0||len(cfg.TunName)>15{
+    if !cfg.QoS.valid()||cfg.CleanupOwnedNetwork==nil||cfg.NetworkIfIndex==0||cfg.NetworkInterface==""{
+        return nil,ErrAdmissionParams
+    }
+    if cfg.AcquireAuthenticatedTun==nil&&(cfg.Tun==nil||len(cfg.TunName)==0||len(cfg.TunName)>15)||
+       cfg.AcquireAuthenticatedTun!=nil&&(cfg.Tun!=nil||cfg.TunName!=""||cfg.SharedTun!=nil||
+           cfg.ConfigureTunnelMTU!=nil||cfg.ConfigureLeaseIPv4!=nil){
         return nil,ErrAdmissionParams
     }
     iface,err:=net.InterfaceByName(cfg.NetworkInterface)
     if err!=nil||iface==nil||uint32(iface.Index)!=cfg.NetworkIfIndex{
         return nil,ErrAdmissionParams
     }
-    if _,err:=cfg.Tun.Stat();err!=nil{return nil,errors.Join(ErrAdmissionParams,err)}
+    if cfg.Tun!=nil {
+        if _,err:=cfg.Tun.Stat();err!=nil{return nil,errors.Join(ErrAdmissionParams,err)}
+    }
     if cfg.FECMode!=""&&cfg.FECMode!=FecV2Off&&
         !v4ProductFecEnabled(cfg.FECMode){return nil,ErrAdmissionUnsupported}
     if cfg.FECMode==FecV2Fixed&&!cfg.FECProfile.Valid(){return nil,ErrAdmissionParams}
@@ -116,7 +126,8 @@ func (p *V4LinuxClientProduct) ConnectAuthenticatedPeer(
     if mode==FecV2Fixed{wireMode=FECFixed}
     if mode==FecV2Auto{wireMode=FECAuto}
     if cfg.Policy.Transport!=TransportNormal||
-       cfg.Policy.FECMode!=wireMode||cfg.DesiredLanes!=1{
+       cfg.Policy.FECMode!=wireMode||cfg.DesiredLanes!=1||
+       p.cfg.AcquireAuthenticatedTun!=nil&&!cfg.AutoLease{
         return nil,ErrAdmissionUnsupported
     }
     normalProfile:=uint8(0)
@@ -142,7 +153,21 @@ func (p *V4LinuxClientProduct) ConnectAuthenticatedPeer(
     p.association=assoc
     // Never let Rust begin TUN business before the original authenticated
     // server-selected per-device IPv4 address has been installed/read back.
-    if cfg.AutoLease {
+    if p.cfg.AcquireAuthenticatedTun!=nil {
+        lease,leaseErr:=session.AuthenticatedLeaseIPv4()
+        if leaseErr!=nil||lease=="" {
+            return nil,errors.Join(ErrAdmissionParams,leaseErr,p.closeLocked())
+        }
+        clientLimit,serverLimit:=cold.RecordLimits()
+        if err=p.cfg.PostAuthTrace.Run("NATIVE_SYSTEM_TUN",func()error{
+            file,name,e:=p.cfg.AcquireAuthenticatedTun(ctx,lease,handoff.Peer.MSS,clientLimit,serverLimit)
+            if e!=nil{return e}
+            if file==nil||len(name)==0||len(name)>15{return ErrAdmissionParams}
+            if _,e=file.Stat();e!=nil{return e}
+            p.cfg.Tun,p.cfg.TunName=file,name
+            return nil
+        });err!=nil{return nil,errors.Join(err,p.closeLocked())}
+    }else if cfg.AutoLease {
         lease,leaseErr:=session.AuthenticatedLeaseIPv4()
         if leaseErr!=nil||lease==""||p.cfg.ConfigureLeaseIPv4==nil {
             return nil,errors.Join(ErrAdmissionParams,leaseErr,p.closeLocked())
