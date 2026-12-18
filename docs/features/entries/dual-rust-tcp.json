@@ -56,6 +56,8 @@
     "crates/wbd-platform/src/ipv6_tcp.rs"
   ],
   "doc_refs": [
+    "docs/devlog/M0/H3065-SINGLE-BLOCKING-HEAD-RECOVERY.md",
+    "docs/devlog/M0/H3064-BROWSER-RECOVERY-RESOURCE-ACCOUNTING.md",
     "docs/devlog/M0/H3063-BROWSER-SHORT-WRITE-RECOVERY-CANDIDATE.md",
     "docs/devlog/M0/H3058-WEAK-BROWSER-UPLOAD-REPRODUCTION.md",
     "docs/devlog/M0/20261216-H2960-CORE-FEATURE-CARDS-ARCHIVE.json",
