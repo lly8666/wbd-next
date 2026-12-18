@@ -308,8 +308,15 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17230224530/zip" > linux-pinned.zip
           echo '536ef23e7dbaeae40f295eeb7ef5dfde238f35d5043ec555c192adc089acf3ed  win-pinned.zip' | sha256sum -c
           echo '717a10a6a29a43015e3d870134f1ae491033a780db827edf67ff6c1cf4170cfb  linux-pinned.zip' | sha256sum -c
-          unzip win-pinned.zip WBD-Windows-amd64-WinXDP.zip -d candidate-win
-          unzip linux-pinned.zip linux-product.tgz -d candidate-linux
+          python - <<'PY'
+          from zipfile import ZipFile
+          for path, out, required in (
+              ("win-pinned.zip", "candidate-win", "WBD-Windows-amd64-WinXDP.zip"),
+              ("linux-pinned.zip", "candidate-linux", "linux-product.tgz")):
+              with ZipFile(path) as artifact:
+                  assert artifact.namelist().count(required)==1 and artifact.testzip() is None
+                  artifact.extract(required,out)
+          PY
       - name: Run exact candidate without MSS or FEC overrides
         shell: pwsh
         timeout-minutes: 20
