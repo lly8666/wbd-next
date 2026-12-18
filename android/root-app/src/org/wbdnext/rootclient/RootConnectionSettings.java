@@ -39,7 +39,7 @@ final class RootConnectionSettings {
         return ((tunnelDNS||physicalDNS||cnSplitDNS)&&!managedDnsAvailable)||
             (cnIPDirect&&!cnAvailable)||
             ((appTcpDNS||systemDNS)&&!canNormalizeManagedDnsPair(managedDnsAvailable))||systemDNS6||
-            tetherSharing||nativeHealthSeconds!=15||!ipv6Gateway.isEmpty()||!ipv6DirectCIDRs.isEmpty();
+            nativeHealthSeconds!=15||!ipv6Gateway.isEmpty()||!ipv6DirectCIDRs.isEmpty();
     }
     boolean splitRouteSelected(){
         // Existing working exceptions take precedence over a conflicting presentation value.
