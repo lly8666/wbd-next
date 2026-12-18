@@ -1109,7 +1109,13 @@ func runManagedProduct(role string,args []string,management *serverManagement)(r
     }else{
         log.Printf("V4_PUBLIC_MTU_PREPARE role=%s mtu_budget_version=3 outer_config=%d interface=%d advertised_mss=%d record_offer=%d tun_planned=%d",cfg.role,cfg.outerMTU,deviceMTU,publicMSS,cfg.recordLimit,cfg.innerMTU)
     }
-    if cfg.systemVPN.enabled(){return runSystemVPNNormal(cfg,uint32(iface.Index),publicMSS)}
+    if cfg.systemVPN.enabled(){
+        // The ordinary path supervisor copies this same selected source
+        // and route budget into each cold generation. The system VPN
+        // uses one generation and must carry identical selected inputs.
+        cfg.localIP, cfg.underlayBudgetMTU = initial.src, initial.mtu
+        return runSystemVPNNormal(cfg,uint32(iface.Index),publicMSS)
+    }
     localGSO:=runtime.GOOS!="android"&&role=="client"&&os.Getenv("WBD_M0_LINUX_PARITY")!="0"&&os.Getenv("WBD_M0_LOCAL_TUN_GSO")!="0"
     androidStartupLog(role,"GO_TUN_OPEN_ATTEMPTED","")
     tun,err:=openTun(cfg.tunName,cfg.tunCIDR,cfg.innerMTU,localGSO)
