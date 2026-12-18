@@ -72,8 +72,8 @@ jobs:
           $row=Select-String -Path $txt -Pattern '(IfIndex=4294967295|IfIndex=-1).*QueueId=0.*Status=' | Select-Object -First 1
           if (!$row) { throw 'no decoded Bind record' }
           $value=($row.Line -split 'Status=')[-1].Trim()
-          if ($value -notmatch '^(?:STATUS_[A-Z_0-9]+|0[xX][0-9A-Fa-f]+|[0-9]+)(?:\s|$)') { throw 'unexpected status format' }
-          "WINXDP_WPP_BIND {0}" -f $Matches[0].Trim() | Tee-Object -FilePath dist/WinXdpWppStatus.txt
+          if ($value -notmatch '^[A-Za-z0-9_ .,():{}!%\-]{1,140}$') { throw 'unexpected status format' }
+          'WINXDP_WPP_BIND_ROW_DECODED=true'; ('WINXDP_WPP_BIND_STATUS={0}' -f $value) | Tee-Object -FilePath dist/WinXdpWppStatus.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: WinXdpStageDiagnostic-unsigned
