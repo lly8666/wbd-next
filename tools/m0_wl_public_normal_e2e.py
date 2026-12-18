@@ -111,6 +111,9 @@ if h3058_browser:
  assert os.environ["GITHUB_ACTIONS"]=="true" and os.environ["GITHUB_REF"]=="refs/heads/experiment/m0-browser-upload-h3058"
  assert mode=="fixed" and outer_smoke=="4"
  outer_source="0553189ddd90cdbaa3247df671a9f75bf8879e06"
+ if os.environ.get("WBD_H3063_BROWSER_AB")=="1":
+  assert os.environ["WIN_PRODUCT_SOURCE"] in (outer_source,os.environ["GITHUB_SHA"])
+  outer_source=os.environ["WIN_PRODUCT_SOURCE"]
 outer_padding=os.environ.get("WBD_OUTER_PADDING_MODE") or None
 if outer_padding and (not outer_smoke or outer_padding not in ("off","tls","flows")):
  raise RuntimeError("invalid scoped outer padding fixture")
