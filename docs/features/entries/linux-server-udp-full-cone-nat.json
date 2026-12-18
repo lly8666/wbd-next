@@ -30,6 +30,7 @@
     "tools/m0_full_cone_lifecycle.py"
   ],
   "doc_refs": [
+    "docs/devlog/M0/H3057-FULL-CONE-INDEPENDENT-FILTERING-RECHECK.md",
     "docs/features/entries/server-management-cli.json",
     "docs/decisions/M0-PLAN030-SERVER-CLI-DELIVERY-20261102.md",
     "docs/devlog/M0/20261217-M0-H3029-IPV4-UDP-FULL-CONE.md",
