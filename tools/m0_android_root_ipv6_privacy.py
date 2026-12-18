@@ -335,6 +335,11 @@ def execute(opts):
                         "ordered":bool(ordered),
                         "pre_tun_failure_emitted": "V4_PUBLIC_ANDROID_PRE_TUN_FAILED role=client" in log}
                     assert ordered and not report["native_startup_receipt"]["pre_tun_failure_emitted"]
+                if opts.require_ipv6_ethernet_guard and opts.outer==6:
+                    v6_ethernet="V4_PUBLIC_ANDROID_COLD_IPV6_LINK role=client class=ETHERNET" in log
+                    v6_ready="V4_PUBLIC_ANDROID_COLD_IPV6_OPEN_READY role=client" in log
+                    report["ipv6_ethernet_cold"]={"ethernet_framing":v6_ethernet,"endpoint_opened":v6_ready}
+                    assert v6_ethernet and v6_ready
                 assert ready and removed
             assert guest("id","-u")=="2000" and guest("getenforce")=="Enforcing"
         report["adb_uid_after"]=2000
@@ -362,8 +367,9 @@ if __name__=="__main__":
     p.add_argument("--outer",type=int,choices=(4,6),required=True)
     p.add_argument("--ipv6-literal",action="store_true")
     p.add_argument("--require-native-startup-stages",action="store_true")
+    p.add_argument("--require-ipv6-ethernet-guard",action="store_true")
     p.add_argument("--routed-ipv6-probe",type=Path,help="official NDK-built fixture mark and owned UDP control")
-    p.add_argument("--expected-owner-package",choices=(PACKAGE,"org.wbdnext.rootclient.h3050","org.wbdnext.rootclient.h3051","org.wbdnext.rootclient.h3052"),default=PACKAGE)
+    p.add_argument("--expected-owner-package",choices=(PACKAGE,"org.wbdnext.rootclient.h3050","org.wbdnext.rootclient.h3051","org.wbdnext.rootclient.h3052","org.wbdnext.rootclient.h3053"),default=PACKAGE)
     p.add_argument("--out",type=Path,required=True)
     p.add_argument("--receipt",type=Path,required=True)
     opts=p.parse_args()
