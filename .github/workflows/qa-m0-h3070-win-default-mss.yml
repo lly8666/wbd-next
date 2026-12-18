@@ -337,6 +337,8 @@ jobs:
               $gm|ConvertTo-Json|Set-Content "$out/timer-go-manifest.json"
             }
             if($env:WBD_WL_PUBLIC_MODE -eq 'fixed'){
+              $env:WBD_H3063_BROWSER_AB='1' # Exact candidate source gate, not a product override.
+              $env:WBD_H3062_BIDIRECTIONAL='1' # H3068 adaptive and matched download control.
               $env:WBD_H3068_ADAPTIVE_UPLOAD='1'
               & ./tools/m0_outer_windows.ps1
               if(!(Select-String -Path "$out/client.log" -SimpleMatch 'WBD_H3067_LOCAL_MSS_POLICY aligned=true carrier=windows-normal')){throw 'Windows Normal default aligned policy not applied'}
