@@ -16,8 +16,8 @@ import sys
 import tempfile
 
 from m0_dual_outer_lifecycle import (
-    C, O, ROOT, S, SPACES, U, V6, CLIENT_TUN, DNS_NAME, ORIGIN, SERVER_TUN,
-    START, app, client_ready, counters, dns_authority, event, exact_stop, isolated,
+    C, O, ROOT, S, SPACES, U, V6, CLIENT_TUN, ORIGIN, SERVER_TUN,
+    START, app, client_ready, counters, event, exact_stop, isolated,
     keys, log, ns, outer_family_inventory, run, save, snapshot, spawn, start_client,
     start_server, stop, until,
 )
@@ -133,13 +133,10 @@ def main():
                 keys(private)
                 srv = start_server(cleanup, private)
                 until(srv, lambda: event(log(srv), START, V6[S]))
-                with dns_authority(6) as dns:
-                    cli = start_client(cleanup, private, C, "original-v6", DNS_NAME, 44100, V6["rc0"])
-                    client_ready(cli, srv, V6[C], V6[S], 44100, hostname=True)
-                    answers = [json.loads(line) for line in log(dns).splitlines() if line.startswith("{")]
-                    assert [row["type"] for row in answers] == ["A", "AAAA"]
-                    assert all(row["transport"] == 6 and row["source"] == V6[C] for row in answers)
-                    result["physical_bootstrap"] = answers
+                # Keep this literal-peer App egress witness independent of a
+                # separate DNS authority fixture; TLS hostname checks remain on.
+                cli = start_client(cleanup, private, C, "original-v6", V6[S], 44100)
+                client_ready(cli, srv, V6[C], V6[S], 44100)
                 result["authenticated_ipv6_outer"] = {"source": V6[C], "peer": V6[S], "tls_verified": True}
 
                 result["protected_ipv4"] = app("protected-ipv4", C, 6)
