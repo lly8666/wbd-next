@@ -1,7 +1,7 @@
-name: WinXDP optional RSS OID compatibility
+name: WinXDP RSS isolated test-only package
 on:
   push:
-    branches: [experiment/winxdp-optional-rss-oid]
+    branches: [experiment/winxdp-rss-isolated-dev-package]
 permissions:
   contents: read
 jobs:
@@ -42,4 +42,47 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           msbuild.exe xdp.sln /m /p:Configuration=Release /p:Platform=x64 /p:SignMode=TestSign /p:IsAdmin=true /nodeReuse:false
           exit $LASTEXITCODE
+      - name: Verify and stage isolated development driver
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $src='upstream/artifacts/bin/x64_Release/xdp'
+          $out=New-Item -ItemType Directory 'wbd-winxdp-rss-dev-x64'
+          foreach ($name in 'xdp.inf','xdp.cat','xdp.sys') {
+            $p=Join-Path $src $name
+            if (!(Test-Path -LiteralPath $p -PathType Leaf)) { throw "missing package member: $name" }
+            Copy-Item -LiteralPath $p -Destination $out
+          }
+          Copy-Item -LiteralPath 'upstream/LICENSE' -Destination (Join-Path $out 'LICENSE-upstream.txt')
+          Copy-Item -LiteralPath 'tools/winxdp-optional-rss-oid.patch' -Destination $out
+          $sys=Join-Path $out 'xdp.sys'
+          $inf=Get-Content -LiteralPath (Join-Path $out 'xdp.inf') -Raw
+          if ($inf -notmatch '(?im)^\s*CatalogFile\s*=\s*xdp\.cat\s*$' -or $inf -notmatch '(?im)ServiceBinary\s*=\s*[^\r\n]*xdp\.sys') { throw 'INF does not reference packaged CAT/SYS' }
+          $b=[IO.File]::ReadAllBytes($sys)
+          $pe=[BitConverter]::ToInt32($b,0x3c)
+          if ($pe -lt 64 -or $pe+6 -gt $b.Length -or [BitConverter]::ToUInt32($b,$pe) -ne 0x4550 -or [BitConverter]::ToUInt16($b,$pe+4) -ne 0x8664) { throw 'expected AMD64 PE driver' }
+          $sigs=@(foreach($name in 'xdp.sys','xdp.cat'){
+            $sig=Get-AuthenticodeSignature -LiteralPath (Join-Path $out $name)
+            if (!$sig.SignerCertificate -or $sig.Status -in @('NotSigned','HashMismatch')) { throw "missing signature or corrupted file: $name ($($sig.Status))" }
+            [ordered]@{file=$name; status=[string]$sig.Status; subject=$sig.SignerCertificate.Subject; issuer=$sig.SignerCertificate.Issuer; thumbprint=$sig.SignerCertificate.Thumbprint}
+          })
+          $sigs | ConvertTo-Json -Depth 6 | Set-Content (Join-Path $out 'SIGNATURES.json')
+          @(
+            'ISOLATED DEVELOPMENT ONLY; WDK SignMode=TestSign; not production signed.'
+            'No driver was loaded in CI; AX200 binding and IPv4/IPv6 traffic not verified.'
+            'Use only an existing organization-approved isolated driver development bench that already accepts this test signature. Never use on a normal or production machine.'
+            'Source: microsoft/xdp-for-windows d372b52577a724e04fa4c06acb90bbfa4719fc25.'
+            'Base patch: lly8666/wbd-next 76517539698024fe29d7c01f52194dd1d1efcec6.'
+            ('Package commit: '+$env:GITHUB_SHA)
+            ('Build run: '+$env:GITHUB_RUN_ID)
+            'Planned bench acceptance: exact matching AX200, Generic Bind, isolated bidirectional IPv4/IPv6 business traffic, stop/cleanup and baseline comparison.'
+          ) | Set-Content (Join-Path $out 'DEVELOPMENT-ONLY.txt')
+          @(Get-ChildItem -LiteralPath $out -File | Sort-Object Name | Get-FileHash -Algorithm SHA256 | ForEach-Object { '{0}  {1}' -f $_.Hash.ToLowerInvariant(), (Split-Path $_.Path -Leaf) }) | Set-Content (Join-Path $out 'SHA256SUMS.txt')
+          Get-Content (Join-Path $out 'SIGNATURES.json'),(Join-Path $out 'SHA256SUMS.txt')
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: WinXDP-RSS-TEST-SIGNED-ISOLATED-DEV-ONLY-x64
+          path: wbd-winxdp-rss-dev-x64/
+          if-no-files-found: error
+          retention-days: 7
 
