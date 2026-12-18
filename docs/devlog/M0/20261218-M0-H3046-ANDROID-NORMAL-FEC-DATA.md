@@ -31,6 +31,12 @@ No outer transport/handshake/authentication change. No counterpart on an
 external network. No fallback which silently discards configured DNS,
 loosens ownership/permissions or suppresses failures.
 
+The first dispatch stopped before any jobs because runner context was
+referenced at job level instead of at a running step. The next dispatch
+launched the actual matrix after correcting that placement and the
+private authority import. Separately, the inherited Android feature card
+exceeded its 16 KiB bound; the scope text is shorter, evidence is retained.
+
 ```feature-impact
-{"kind":"none","ids":[],"reason":"H3046 opening scope and fixed-identity controlled reproduction only; no feature, CLI, security, or default change."}
+{"kind":"updated","ids":["android-root-client"],"reason":"Document H3046 and compact duplicate scope text under the catalog bound; no executable behavior, CLI, security or default change."}
 ```
