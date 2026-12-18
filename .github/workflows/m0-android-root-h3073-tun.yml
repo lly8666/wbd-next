@@ -19,7 +19,7 @@ jobs:
         with: {go-version: '1.23.12', check-latest: false, cache: false}
       - name: Test FD lifetime and TUN input validation without privileges
         working-directory: r0/go_overlay/internal/v4productcli
-        run: go test -tags wbd_v4_embedded_go -count=1 -v system_tun_fd_linux.go system_tun_fd_linux_test.go
+        run: go test -tags wbd_v4_embedded_go -count=1 -v system_tun_fd_linux.go system_tun_fd_linux_test.go system_tun_ipc_linux.go system_tun_ipc_linux_test.go
 
       - name: Test an actual kernel TUN inside a disposable network namespace
         working-directory: r0/go_overlay/internal/v4productcli
