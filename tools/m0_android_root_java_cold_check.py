@@ -136,8 +136,12 @@ def wire_readback(path,lease,names,app):
         exact=sum(ip_address(value)==peer for value in answers)
         observed[key]={"a_queries":len(a),"aaaa_queries":len(aaaa),"exact_config_answers":exact,
             "all_query_sources_owned":bool(a or aaaa) and all(ip_address(h) in allowed for h in a+aaaa),
-            "nodata_answers":len(re.findall(rf"\bconfig\s+{host}\s+is\s+NODATA\b",log))}
-        if key!="typeaaaa":
+            "nodata_answers":len(re.findall(rf"\bconfig\s+{host}\s+is\s+NODATA\b",log)),
+            "a_nodata_answers":len(re.findall(rf"\bconfig\s+{host}\s+is\s+NODATA-IPv4\b",log))}
+        if key=="v4scope":
+            result["v4scope_owned_a_nodata"]=(bool(a) and observed[key]["a_nodata_answers"]>=len(a) and
+                                              observed[key]["all_query_sources_owned"])
+        elif key!="typeaaaa":
             result[key+"_selected_wifi_query_answer"]=(bool(hits) and exact>0 and
                                                        observed[key]["all_query_sources_owned"])
     result["no_java_explicit_bootstrap_query"]=not re.search(r"\bquery\[\w+\]\s+"+re.escape(names["explicit"]),log)
@@ -181,6 +185,9 @@ def exercise(opts):
             reason=app.get("cold_java_reason")
             if reason in REASONS:
                 report["java"]["reason"]=reason
+            compatibility=app.get("cold_java_ipv4_only_reason")
+            if compatibility in ("NO_COMPATIBLE_PEER","DNS_RESOLUTION_FAILED"):
+                report["java"]["ipv4_only_rejection_reason"]=compatibility
             diagnostic=app.get("cold_java_public_resolver_aaaa_after_failure","NOT_NEEDED")
             report["java"]["selected_wifi_ipv6_default_route"]=app.get("cold_java_actual_ipv6_default_route")=="true"
             report["java"]["typed_public_resolver_aaaa_diagnostic"]=(diagnostic if diagnostic in

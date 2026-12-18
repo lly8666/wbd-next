@@ -1,4 +1,4 @@
-name: M0 H3050 Android pre-Root Java network scope
+name: M0 H3051 Android pre-Root Java network scope
 on:
   push:
     branches: [experiment/m0-android-root-port]
@@ -10,13 +10,13 @@ on:
 permissions:
   contents: read
 env:
-  H3050_PRODUCT: 'c5691a9caaf95270d19d18a3e9e5ac709167a79b'
+  H3051_PRODUCT: '52821e23f55739202be0f49e0edf58bbc08ba690'
 jobs:
   java-cold:
     if: >-
       github.ref == 'refs/heads/experiment/m0-android-root-port' &&
       (github.event_name == 'workflow_dispatch' ||
-      contains(github.event.head_commit.message, '[h3050-android-java-cold]'))
+      contains(github.event.head_commit.message, '[h3051-android-java-aaaa]'))
     runs-on: ubuntu-24.04
     timeout-minutes: 17
     steps:
@@ -26,8 +26,8 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: ${{ env.H3050_PRODUCT }}
-          path: h3050-product-tree
+          ref: ${{ env.H3051_PRODUCT }}
+          path: h3051-product-tree
           persist-credentials: false
       - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
         with:
@@ -39,7 +39,7 @@ jobs:
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
         run: |
           set -euo pipefail
-          mkdir -p h3050-evidence
+          mkdir -p h3051-evidence
           sdk="${ANDROID_HOME:?official SDK needed}"
           "$sdk/cmdline-tools/latest/bin/sdkmanager" --install 'platforms;android-35' 'build-tools;35.0.0' \
             'platform-tools' 'emulator' 'system-images;android-36;default;x86_64'
@@ -52,18 +52,18 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq iproute2 libpulse0 dnsmasq-base
           code=0
-          python3 -u tools/m0_android_root_java_cold_check.py --expected-source "$H3050_PRODUCT" \
-            --product-tree h3050-product-tree --out "$RUNNER_TEMP/h3050-private" \
-            --receipt h3050-evidence/java-cold.json > "$RUNNER_TEMP/h3050-runner-only.log" 2>&1 || code=$?
-          if [[ -s h3050-evidence/java-cold.json ]]; then
-            jq '{status,stage,java,dns,dns_wire_counts}' h3050-evidence/java-cold.json
+          python3 -u tools/m0_android_root_java_cold_check.py --expected-source "$H3051_PRODUCT" \
+            --product-tree h3051-product-tree --out "$RUNNER_TEMP/h3051-private" \
+            --receipt h3051-evidence/java-cold.json > "$RUNNER_TEMP/h3051-runner-only.log" 2>&1 || code=$?
+          if [[ -s h3051-evidence/java-cold.json ]]; then
+            jq '{status,stage,java,dns,dns_wire_counts}' h3051-evidence/java-cold.json
           fi
           exit "$code"
       - name: Publish fixed Java/DNS test facts only
         if: "!cancelled()"
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: m0-h3050-java-cold-${{ github.sha }}
-          path: h3050-evidence/java-cold.json
+          name: m0-h3051-java-cold-${{ github.sha }}
+          path: h3051-evidence/java-cold.json
           if-no-files-found: warn
           retention-days: 14

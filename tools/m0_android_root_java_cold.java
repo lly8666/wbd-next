@@ -207,8 +207,12 @@ public final class m0_android_root_java_cold extends Instrumentation {
                 PhysicalNetwork.coldPeer(getTargetContext(),picked,"v4scope"+suffix,true);
                 throw new AssertionError("IPv4-only unexpectedly admitted AAAA");
             } catch(PhysicalNetwork.ColdException expected) {
-                if(expected.reason==PhysicalNetwork.ColdFailure.NO_COMPATIBLE_PEER){
+                if(expected.reason==PhysicalNetwork.ColdFailure.NO_COMPATIBLE_PEER||
+                   expected.reason==PhysicalNetwork.ColdFailure.DNS_RESOLUTION_FAILED){
+                    // An AF_UNSPEC system resolver on IPv4-only scope may
+                    // ask only A. Our private authority deliberately has no A.
                     out.putString("cold_java_ipv4_only_aaaa","REJECTED");
+                    out.putString("cold_java_ipv4_only_reason",expected.reason.name());
                 }else if(aaaaFailure==null){
                     throw expected;
                 }else{
