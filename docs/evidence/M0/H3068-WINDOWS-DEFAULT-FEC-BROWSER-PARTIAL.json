@@ -106,7 +106,102 @@
   },
   "separate_same_product_fixture_only_runs": {
     "paired_ba": 50281937964,
-    "clean_normal_auto": 50283847025
+    "clean_normal_auto": 50283847025,
+    "clean_normal_auto_paired": 50285328332
   },
-  "scope": "Private controlled Windows W1Q + Linux L4; no public Speedtest, no release or physical device certification."
+  "scope": "Private controlled Windows W1Q + Linux L4; no public Speedtest, no release or physical device certification.",
+  "windows_ba_retest": {
+    "run": 50281937964,
+    "job": 155093155366,
+    "artifact": 17221144343,
+    "fixture_source": "a3a40614f3b5ea5b6bfdd953ea511295d0b9fb3f",
+    "product_delta_from_ab": "none",
+    "fixed_business_hash_and_stop": "PASS",
+    "fec_idle_default": [
+      true,
+      true
+    ],
+    "local_mss_align": [
+      false,
+      true
+    ],
+    "paired_udp_post_ready_receives": {
+      "A": [
+        24,
+        24
+      ],
+      "B": [
+        14,
+        24
+      ]
+    },
+    "paired_udp_post_ready_sends_each_side": 24,
+    "adaptive_up_mbps": {
+      "A": [
+        44.091,
+        49.912
+      ],
+      "B": [
+        52.047,
+        51.927
+      ]
+    },
+    "fixed_sustained_up_mbps": {
+      "A": [
+        12.567,
+        14.617
+      ],
+      "B": [
+        15.893,
+        15.543
+      ]
+    },
+    "fixed_sustained_down_mbps": {
+      "A": [
+        15.03,
+        15.467
+      ],
+      "B": [
+        13.91,
+        13.799
+      ]
+    },
+    "windows_driver_middle_1_16_b_segments": {
+      "A": 143163,
+      "B": 1
+    },
+    "dual_endpoint_process_cpu_s_per_gib": {
+      "up": {
+        "A": [
+          145.9,
+          141.7
+        ],
+        "B": [
+          115.9,
+          119.0
+        ]
+      },
+      "down": {
+        "A": [
+          156.7,
+          142.8
+        ],
+        "B": [
+          167.5,
+          165.0
+        ]
+      }
+    },
+    "windows_driver_fec_plan_copied": {
+      "A": [
+        768823,
+        765254
+      ],
+      "B": [
+        625877,
+        623239
+      ]
+    }
+  },
+  "disposition": "Default source-drained W1Q FEC is selected for controlled Fixed6; do not enable optional MSS alignment by default because downlink product CPU cost rises in both orders and throughput decreases on BA. Linux payload and current product remain unchanged by the MSS experiment."
 }

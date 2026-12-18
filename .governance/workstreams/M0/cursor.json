@@ -11,7 +11,7 @@
   "current_task": "Qualify Windows default sparse FEC and incremental local MSS alignment",
   "why_now": "User supplied independent analysis; experiments confirmed idle FEC expiry and Windows micro-fragmentation in weak-browser uploads.",
   "done_when": "Complete default Fixed6 and adaptive upload/downlink with paired UDP smoke, Normal Off/Auto touchpoints, compare same-binary MSS incremental effects; report CPU and unmeasured physical/public boundaries.",
-  "next_action": "Review paired BA and clean-mode run receipts before selecting an MSS default. Main and releases remain untouched.",
+  "next_action": "Review clean Normal Off/Auto paired smoke 50285328332; default FEC already verified in real adaptive Fixed6 AB/BA. MSS remains experiment-only. No release or physical claims.",
   "unverified": true,
   "last_tested_source": "dc62c65d07ddbf42c21ff3d1bc2446ca0c2fab31",
   "evidence_refs": [
@@ -24,5 +24,5 @@
     "docs/devlog/M0/H3065-SINGLE-BLOCKING-HEAD-RECOVERY.md"
   ],
   "open_requests": [],
-  "partial_summary": "Default FEC with both MSS alternatives passed real browser AB/hash/Stop. First BA did not reach browser; clean smoke was refused by old branch guard. Supplementary paired BA and clean modes on same product are pending. No deployment or device/public result."
+  "partial_summary": "Both independent Windows fixed/default-FEC browser comparisons complete, including reverse paired UDP proof and real adaptive uploads. MSS alignment has upload benefit but repeatable downlink CPU cost; not default. Normal Off/Auto paired smoke still pending; no deployment."
 }
