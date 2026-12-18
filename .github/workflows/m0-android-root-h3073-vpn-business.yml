@@ -9,8 +9,8 @@ permissions:
   contents: read
   actions: read
 env:
-  WBD_ANDROID_ARTIFACT_SOURCE: 'ef8deb0f6d4b78e7c5ed48f2a72172d94521a4ad'
-  H3073_BUILD_RUN: '50331218689'
+  WBD_ANDROID_ARTIFACT_SOURCE: 'da90c174c691d1b60bad678cd6d4c196be60c6c3'
+  H3073_BUILD_RUN: '50333977625'
   WBD_ANDROID_FIXTURE_FOREGROUND: '1'
 jobs:
   private-normal:

@@ -24,3 +24,9 @@ Status: handset fault and full-device mode are unverified. Root application beha
 - Root optional Normal provider is wired by explicit private session ID, App UID, selected physical Network, verified TLS and automatic lease. Root offers the authenticated lease and negotiated MTU, verifies the returned kernel FD/name/lease/MTU and cancels when the VPN control channel closes.
 - Separate development APK waits for real system consent and verifies the Root UID before building the VPN. It retains the system descriptor and requests native adoption over the same private channel.
 - The opt-in provider and APK protocol compile/test separately. Full AVD product business, IPv6 underlay, DNS properties, and release readiness remain unverified; no permission changes or default-mode changes.
+
+## Root application cellular question and VPN stage
+
+- The stock AVD no-MAC product control proves original IPv6 outer and inner IPv4 TCP/UDP but neither a framework cellular Network nor ordinary app or DNS. The Wi-Fi v4/v6 A/B keeps the binary, ordinary app UID, AVD, private authority and HTTPS endpoints constant; it cannot prove a modem/carrier condition.
+- The native Android launcher only adds direct system DNS for eligible selected on-link IPv4 resolvers when Private DNS is not active/strict; no such exception for CLAT. This is a conditional policy difference, not a diagnosis of the user's apps.
+- System VPN business receipt [50333237528](https://github.com/lly8666/wbd-next/actions/runs/50333237528) proves system consent, live OS TUN and Root descriptor acknowledgment, then the product exits before Normal ready. Reuse the existing fixed-field post-auth stage receipt on this opt-in path, including native TUN binding, raw RX and loop startup, without recording endpoints or traffic.
