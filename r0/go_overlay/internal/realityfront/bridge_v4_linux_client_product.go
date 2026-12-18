@@ -66,6 +66,7 @@ type V4LinuxClientProductConfig struct {
     // Zero interval/dead keeps original product defaults 15s/90s.
     // Dormant 0 means no automatic sleep; nonzero policy must have real
     // authenticated FIN and independently proven peer idle before use.
+    HealthKeepaliveMinSeconds, HealthKeepaliveMaxSeconds uint32
     HealthKeepaliveSeconds uint32
     HealthDeadAfterSeconds uint32
     HealthIdleDormantSeconds uint32
@@ -216,7 +217,11 @@ func (p *V4LinuxClientProduct) ConnectAuthenticatedPeer(
                 keepalive,dead:=p.cfg.HealthKeepaliveSeconds,p.cfg.HealthDeadAfterSeconds
                 if keepalive==0{keepalive=15}
                 if dead==0{dead=90}
-                e=bridge.configureOriginalNativeHealth(keepalive,dead,p.cfg.HealthIdleDormantSeconds)
+                if p.cfg.HealthKeepaliveMaxSeconds!=0{
+                    maximum:=p.cfg.HealthKeepaliveMaxSeconds
+                    if dead<3*maximum{dead=3*maximum}
+                    e=bridge.configureOriginalNativeHealthRange(p.cfg.HealthKeepaliveMinSeconds,maximum,dead,p.cfg.HealthIdleDormantSeconds)
+                }else{e=bridge.configureOriginalNativeHealth(keepalive,dead,p.cfg.HealthIdleDormantSeconds)}
             }
             if e==nil&&mode==FecV2Auto{e=bridge.enableOriginalLowRateAuto()}
             if e==nil&&p.cfg.OuterIPMTU!=0{

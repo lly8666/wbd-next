@@ -257,6 +257,8 @@ public final class RootClientActivity extends Activity {
     private final Map<String,Integer> restoredSelection=new TreeMap<>();
     private final Map<String,Integer> restoredBypass=new TreeMap<>();
     private EditText serverAddress,serverName,user,password,routeKey,caPEM,serverPort,outerMTUField,directCIDRsField,physicalDNSUpstreamField,ipv6GatewayField,ipv6DirectCIDRsField,tunnelDNSUpstreamField;
+    private EditText keepaliveRange;
+    private TextView keepaliveRangeHint;
     private Spinner networks,recordCiphers,tunQueueSizes,startupPaddingModes,fecModes,fecProfiles,nativeHealthIntervals,profileSlots,coldRotationMinutes,game4CopySchedules;
     private RadioButton systemDefaultDNS,tunnelDNS,physicalDNS,cnSplitDNS;
     private RadioGroup dnsModes;
@@ -1260,6 +1262,13 @@ public final class RootClientActivity extends Activity {
             request.putExtra("fec_mode",fecMode);
             request.putExtra("fec_profile",fecProfile);
             request.putExtra("native_health_seconds",nativeHealthSeconds);
+            if(!fecMode.startsWith("game")){
+                String health=keepaliveRange.getText().toString().trim();
+                int[] range=RootKeepaliveRange.parse(health);
+                getPreferences(MODE_PRIVATE).edit().putString("normal_keepalive_range",health).apply();
+                request.putExtra("native_health_min_seconds",range[0]);
+                request.putExtra("native_health_max_seconds",range[1]);
+            }
             request.putExtra("cold_rotation_minutes",
                 Integer.parseInt(coldRotationMinutes.getSelectedItem().toString()));
             request.putExtra("sni",sni);
@@ -1513,6 +1522,14 @@ public final class RootClientActivity extends Activity {
         coldRotationMinutes.setAdapter(new ArrayAdapter<>(this,
             android.R.layout.simple_spinner_dropdown_item,new String[]{"0","5","15","30"}));
         pane.addView(coldRotationMinutes);
+        keepaliveRange=new EditText(this);
+        keepaliveRange.setSingleLine();
+        keepaliveRange.setHint("连接保活（Normal，秒），例如 10-20");
+        keepaliveRange.setText(getPreferences(MODE_PRIVATE).getString("normal_keepalive_range",""));
+        keepaliveRangeHint=new TextView(this);
+        keepaliveRangeHint.setText("Normal 空闲时按区间随机保活；留空使用默认值。");
+        pane.addView(keepaliveRange);
+        pane.addView(keepaliveRangeHint);
         LinearLayout keepaliveCard=pane;
         pane=advancedTransport;
         TextView cipherHint=new TextView(this);
@@ -1687,6 +1704,8 @@ public final class RootClientActivity extends Activity {
                 game4ScheduleLabel.setVisibility(game4?View.VISIBLE:View.GONE);
                 startupPaddingModes.setVisibility(gameMode()?View.GONE:View.VISIBLE);
                 padLabel.setVisibility(gameMode()?View.GONE:View.VISIBLE);
+                keepaliveRange.setVisibility(gameMode()?View.GONE:View.VISIBLE);
+                keepaliveRangeHint.setVisibility(gameMode()?View.GONE:View.VISIBLE);
             }
             @Override public void onNothingSelected(android.widget.AdapterView<?> parent){}
         });

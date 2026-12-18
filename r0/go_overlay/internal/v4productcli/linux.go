@@ -76,6 +76,7 @@ func readPrivateArgFile(path string)(string,error){
 type config struct{
     role string
     androidRoot androidRootOptions
+    keepaliveMin,keepaliveMax uint
     systemVPN systemVPNRequest
     systemVPNPeer *net.UnixConn
     systemVPNCancel context.CancelFunc
@@ -198,6 +199,8 @@ func parse(role string,args []string)(config,error){
     flags:=flag.NewFlagSet("wbd-v4-"+role,flag.ContinueOnError)
     c.androidRoot.register(flags,role)
     if runtime.GOOS=="android"&&role=="client"{
+        flags.UintVar(&c.keepaliveMin,"health.keepalive_min_seconds",0,"Normal idle keepalive minimum (requires maximum)")
+        flags.UintVar(&c.keepaliveMax,"health.keepalive_max_seconds",0,"Normal idle keepalive maximum (requires minimum)")
         flags.StringVar(&c.systemVPN.socket,"dev-android-vpn-session","","development: previously authorized private Android VPN session")
         flags.IntVar(&c.systemVPN.uid,"dev-android-vpn-app-uid",0,"development: exact Android owner UID of that VPN session")
     }
@@ -561,6 +564,11 @@ func parse(role string,args []string)(config,error){
            tunPrefix.Bits()>c.leasePool.Bits()||
            c.leasePool.Contains(tunPrefix.Addr()){
             return c,fmt.Errorf("server tun-ipv4 must route the whole client pool but reserve its own IP outside the pool")
+        }
+    }
+    if c.keepaliveMin!=0||c.keepaliveMax!=0{
+        if c.gameLanes!=0||c.keepaliveMin==0||c.keepaliveMax<c.keepaliveMin||c.keepaliveMax>3600{
+            return c,fmt.Errorf("health keepalive range requires Normal and 1 <= min <= max <= 3600 seconds")
         }
     }
     if e:=c.systemVPN.validate(c);e!=nil{return c,e}
@@ -1724,6 +1732,7 @@ func runClient(ctx context.Context,c config,ifindex uint32,tun *ownedTun,
     if c.systemVPN.enabled(){stage=emitAndroidProductPostAuth}
     nativeConfig:=realityfront.V4LinuxClientProductConfig{
         PostAuthTrace:stage,QoS:c.qos,
+        HealthKeepaliveMinSeconds:uint32(c.keepaliveMin), HealthKeepaliveMaxSeconds:uint32(c.keepaliveMax),
         NetworkInterface:c.rawInterface,NetworkIfIndex:ifindex,
         FECMode:c.fecMode,FECProfile:c.fecProfile,DisableOuterRepair:c.disableOuterRepair,
         StartupPaddingMode:c.startupPaddingMode,OuterIPMTU:c.outerMTU,

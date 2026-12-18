@@ -50,6 +50,8 @@ extern int32_t wbd_m0_embedded_go_normal_startup_padding_counters(uint64_t,uint3
 extern int32_t wbd_m0_embedded_go_arm_public_original_m2_feedback(uint64_t,const unsigned char *,size_t,uint32_t);
 extern int32_t wbd_m0_embedded_go_public_auto_low_rate_config(uint64_t,const unsigned char *,size_t,uint32_t);
 extern int32_t wbd_m0_embedded_go_public_auto_low_rate_effective(uint64_t,const unsigned char *,size_t,uint32_t *);
+extern int32_t wbd_m0_embedded_go_public_native_health_range_config(uint64_t,const unsigned char *,size_t,uint32_t,uint32_t,uint32_t,uint32_t);
+extern int32_t wbd_m0_embedded_go_public_native_health_range_effective(uint64_t,const unsigned char *,size_t,uint32_t *,size_t);
 extern int32_t wbd_m0_embedded_go_public_native_health_config(uint64_t,const unsigned char *,size_t,uint32_t,uint32_t,uint32_t);
 extern int32_t wbd_m0_embedded_go_public_native_health_effective(uint64_t,const unsigned char *,size_t,uint32_t *,size_t);
 extern int32_t wbd_m0_embedded_go_set_public_outer_repair(uint64_t,uint32_t);
@@ -583,6 +585,21 @@ func (b *v4EmbeddedNativeBridge) configureOriginalNativeHealth(
   return fmt.Errorf("%w: original native Rust Health effective requested=%v readback=%v: %v",
    errV4Embedded,[3]uint32{interval,dead,dormant},effective,err)
  }
+ return nil
+}
+func (b *v4EmbeddedNativeBridge) configureOriginalNativeHealthRange(minimum,maximum,dead,dormant uint32)error{
+ if b==nil||!b.committed||b.stopped||b.handle==0||b.protectedEpoch==[16]byte{}||
+  minimum==0||maximum<minimum||maximum>3600||dead<3*maximum||dead>86400||dormant>86400{return errV4Embedded}
+ ep:=(*C.uchar)(unsafe.Pointer(&b.protectedEpoch[0]))
+ rc:=C.wbd_m0_embedded_go_public_native_health_range_config(C.uint64_t(b.handle),ep,C.size_t(16),C.uint32_t(minimum),C.uint32_t(maximum),C.uint32_t(dead),C.uint32_t(dormant))
+ if rc!=0{return fmt.Errorf("%w: original native Rust Health range config rc=%d",errV4Embedded,int(rc))}
+ var effective [4]C.uint32_t
+ rc=C.wbd_m0_embedded_go_public_native_health_range_effective(C.uint64_t(b.handle),ep,C.size_t(16),&effective[0],C.size_t(len(effective)))
+ wanted:=[4]C.uint32_t{C.uint32_t(minimum),C.uint32_t(maximum),C.uint32_t(dead),C.uint32_t(dormant)}
+ if rc!=0||effective!=wanted{
+    return fmt.Errorf("%w: original native Rust Health range readback rc=%d values=%v",errV4Embedded,int(rc),effective)
+ }
+ fmt.Printf("WBD_NATIVE_HEALTH_RANGE_EFFECTIVE min_seconds=%d max_seconds=%d dead_seconds=%d dormant_seconds=%d\n",minimum,maximum,dead,dormant)
  return nil
 }
 func (b *v4EmbeddedNativeBridge) readOriginalNativeHealth()([3]uint32,error){
