@@ -79,7 +79,7 @@ def witnessed_stock_root(receipt):
         confirm("2000","uid2000_and_enforcing")
 
 class AuditZone(ManagedZone):
-    def __init__(self,out,policy,require_retry,https=False,ipv6=False,mark=False):
+    def __init__(self,out,policy,require_retry,https=False,ipv6=False,mark=False,empty_aaaa=False):
         super().__init__(out,"physical" if policy=="system" else policy,with_bootstrap=True)
         self.policy=policy
         self.require_retry=require_retry and policy in ("tunnel","cn")
@@ -87,6 +87,7 @@ class AuditZone(ManagedZone):
         self.https=https
         self.ipv6=ipv6
         self.mark=mark
+        self.empty_aaaa=empty_aaaa
         if https:
             self.logs["https"]=out/"owned-https-origin.log"
         self.apps={}
@@ -229,6 +230,8 @@ class AuditZone(ManagedZone):
         tls_args=["-e","owned_https_ca_der",self.ca] if self.https and role=="selected" else []
         ipv6=self.ipv6 and role=="selected"
         v6_args=["-e","owned_ipv6_probe","1"] if ipv6 else []
+        if self.empty_aaaa:
+            v6_args+=["-e","managed_empty_aaaa","1"]
         if self.mark and role=="selected":
             self.witness["kernel_dns_route_mark"]=mark_probe(net,self.excluded)
         with self.ipv6_endpoint(ipv6,nonce) as v6_endpoint:
@@ -258,6 +261,8 @@ class AuditZone(ManagedZone):
             value=raw.get(field,"")
             if re.fullmatch(r"\d{4,5}",value) and lo<=int(value)<=hi:
                 status[key]=int(value)
+        if raw.get("dns_audit_aaaa") in ("UPSTREAM_ANSWER","EXCLUDED_UPSTREAM_ANSWER","NOERROR_NODATA_UDP_AND_TCP"):
+            status["aaaa_policy"]=raw["dns_audit_aaaa"]
         self.apps[role]=status
         self.witness["ordinary_apps"]=self.apps
         if tls_args:
@@ -307,6 +312,7 @@ class AuditZone(ManagedZone):
     def verify_wire(self,lease):
         selected={}
         excluded_a=0
+        excluded_aaaa=0
         cross=0
         source_classes=set()
         for role in ROLES:
@@ -317,11 +323,13 @@ class AuditZone(ManagedZone):
                     check(role=="platform" and ip==CLIENT4)
                     continue
                 if nonce==self.excluded_nonce:
-                    check(tag=="a")
+                    check(tag=="a" or self.empty_aaaa and tag=="aaaa")
                     if role!="platform" or ip!=CLIENT4:
                         cross+=1
                     if row["qtype"]==1 and row["outcome"]=="A":
                         excluded_a+=1
+                    if row["qtype"]==28 and row["outcome"]=="AAAA":
+                        excluded_aaaa+=1
                     continue
                 check(nonce==self.selected_nonce)
                 if role!=self.intended_role(tag) or (role=="tunnel" and ip not in (lease,TUNNEL_SERVER_LINK)) or (
@@ -333,9 +341,18 @@ class AuditZone(ManagedZone):
                 selected.setdefault(tag,[]).append(row)
         self.witness["wrong_authority_or_source"]=cross
         check(cross==0 and excluded_a>0)
-        for tag,kind,outcome,rcode in (("a",1,"A",0),("aaaa",28,"AAAA",0),("alias",1,"CNAME_A",0),
-                ("missing",1,"RCODE",3),("refused",1,"RCODE",5),("servfail",1,"RCODE",2),
-                ("stream",1,"A",0),("fetch",1,"A",0)):
+        rows=(("a",1,"A",0),("alias",1,"CNAME_A",0),("missing",1,"RCODE",3),("refused",1,"RCODE",5),
+              ("servfail",1,"RCODE",2),("stream",1,"A",0),("fetch",1,"A",0))
+        if self.empty_aaaa:
+            actual_aaaa=sum(r["qtype"]==28 for group in selected.values() for r in group)
+            check(actual_aaaa==0 and excluded_aaaa>0)
+            check(self.apps["selected"]["aaaa_policy"]=="NOERROR_NODATA_UDP_AND_TCP" and
+                  self.apps["excluded"]["aaaa_policy"]=="EXCLUDED_UPSTREAM_ANSWER")
+            self.witness["managed_aaaa"]={"status":"PASS","selected_app":"NOERROR_NODATA_UDP_TCP",
+                "selected_queries_at_authority":actual_aaaa,"excluded_app_kept_aaaa":True}
+        else:
+            rows+=(("aaaa",28,"AAAA",0),)
+        for tag,kind,outcome,rcode in rows:
             check(any(r["qtype"]==kind and r["outcome"]==outcome and r["rcode"]==rcode and
                       r["transport"]==("TCP" if tag=="stream" else "UDP") for r in selected.get(tag,())))
         # Each negative was sent by the App exactly once over UDP; preserve
@@ -382,14 +399,21 @@ class AuditZone(ManagedZone):
             self.verify_https(selected)
         if self.ipv6:
             raw,endpoint=self.ipv6_input
-            self.witness["ipv6_business"]=ipv6_readback(raw,endpoint,
-                dns_wire_aaaa=any(row["qtype"]==28 and row["outcome"]=="AAAA" for row in selected.get("v6",())),
-                v4_authenticated=self.apps["selected"]["ordinary_http_hash_eof"])
-            check(self.witness["ipv6_business"]["status"] in ("DIRECT_WLAN_IPV6","UNAVAILABLE"))
+            if self.empty_aaaa:
+                got_empty=(raw.get("dns_audit_v6_app")=="PLATFORM_AAAA_UNAVAILABLE" and endpoint=="NO_CONNECTION")
+                self.witness["ipv6_business"]={"status":"NO_ADDRESS_FROM_MANAGED_DNS" if got_empty else "UNVERIFIED",
+                    "plain_app_has_aaaa":False if got_empty else None,
+                    "literal_or_cached_ipv6_barrier":"NOT_PROVIDED"}
+                check(got_empty)
+            else:
+                self.witness["ipv6_business"]=ipv6_readback(raw,endpoint,
+                    dns_wire_aaaa=any(row["qtype"]==28 and row["outcome"]=="AAAA" for row in selected.get("v6",())),
+                    v4_authenticated=self.apps["selected"]["ordinary_http_hash_eof"])
+                check(self.witness["ipv6_business"]["status"] in ("DIRECT_WLAN_IPV6","UNAVAILABLE"))
         full_dns={"selected_scope":self.policy,"source_classes":sorted(source_classes),
             "explicit_custom_tunnel_observed":self.policy in ("tunnel","cn"),
             "explicit_custom_physical_observed":self.policy in ("physical","cn"),
-            "excluded_uid_platform_dns":True,"wrong_authority_or_source":0,"a_aaaa_cname":True,
+            "excluded_uid_platform_dns":True,"wrong_authority_or_source":0,"a_aaaa_cname":not self.empty_aaaa,"a_and_cname":True,
             "negative_same_authority_tcp_queries":0,
             "negative_rcodes":[3,5,2],"ordinary_hostname_http_hash_eof":True,"http_bytes":len(HTTP_BODY),
             "app_advertised_edns":4096,"observed_upstream_udp_edns":upstream_udp_edns,
@@ -435,7 +459,7 @@ def main():
     p.add_argument("--android-native",required=True,type=Path)
     p.add_argument("--linux-native",required=True,type=Path)
     p.add_argument("--owner-apk",type=Path,required=True)
-    p.add_argument("--expected-owner-package",choices=("org.wbdnext.rootclient.h3045","org.wbdnext.rootclient.h3047"),
+    p.add_argument("--expected-owner-package",choices=("org.wbdnext.rootclient.h3045","org.wbdnext.rootclient.h3047","org.wbdnext.rootclient.h3048"),
                    required=True)
     pins=p.add_mutually_exclusive_group()
     pins.add_argument("--h3045-replay-inputs",type=Path,help="exact A1 frozen-product replay")
@@ -448,6 +472,7 @@ def main():
     p.add_argument("--require-same-endpoint-tcp",action="store_true")
     p.add_argument("--owned-ipv6",action="store_true")
     p.add_argument("--route-mark-witness",action="store_true")
+    p.add_argument("--expect-empty-aaaa",action="store_true")
     p.add_argument("--owned-https",action="store_true",help="also qualify private HTTPS and post-connect reset")
     p.add_argument("--out",required=True,type=Path,help="private runner files; never upload")
     p.add_argument("--receipt",required=True,type=Path,help="only typed fixed-field receipt to publish")
@@ -456,6 +481,8 @@ def main():
         p.error("one clean boot may cover each profile only once")
     if opts.require_same_endpoint_tcp and opts.policy not in ("tunnel","cn"):
         p.error("no-TC fallback and the EDNS clamp are gates for the tunnel egress")
+    if opts.policy=="system" and opts.expect_empty_aaaa:
+        p.error("system mode does not have managed app DNS")
     hosted()
     check(os.environ.get("WBD_ANDROID_FIXTURE_FOREGROUND")=="1")
     harness=os.environ["GITHUB_SHA"]
@@ -483,7 +510,7 @@ def main():
             for profile in opts.profile:
                 path=opts.out/profile
                 path.mkdir()
-                zones.append(AuditZone(path,opts.policy,opts.require_same_endpoint_tcp,opts.owned_https,opts.owned_ipv6,opts.route_mark_witness))
+                zones.append(AuditZone(path,opts.policy,opts.require_same_endpoint_tcp,opts.owned_https,opts.owned_ipv6,opts.route_mark_witness,opts.expect_empty_aaaa))
             stage="THREE_LOCAL_DNS_ENDPOINTS_AND_HTTP"
             authorities.enter_context(zones[0].authorities())
             lease_file=owned.enter_context(owned_dhcp(opts.out,dns=LOCAL_DNS))

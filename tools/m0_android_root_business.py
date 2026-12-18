@@ -303,9 +303,12 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net,r
     if managed_dns is not None:
         assert profile in ("normal4","normal-fixed4","normal-auto4") and connected_dns is None and route_case is None
         assert net["network_transport"]=="WIFI"
+    ipv6_bootstrap=bootstrap is not None and profile=="normal6-default"
     if bootstrap is not None:
         assert route_case is None and (managed_dns is not None or profile=="normal4" or
-                                       (profile=="normal-fixed4" and connected_dns is not None))
+                                       (profile=="normal-fixed4" and connected_dns is not None) or ipv6_bootstrap)
+        if ipv6_bootstrap:
+            assert net["network_transport"]=="WIFI" and bootstrap.family==6
     if connected_dns is not None:
         assert profile in ("normal4","normal-fixed4") and route_case is None and net["network_transport"]=="WIFI"
         assert net.get("network_dns_ipv4")==connected_dns.address,"actual selected Network DHCP DNS did not match owned resolver"
@@ -374,8 +377,9 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net,r
                 listening=f"V4_PUBLIC_MIXED_MULTI_SERVER_READY role=server port={PORT} policy=protected_normal_game2_game4 "
             wait_for(lambda:listening in (out/"linux-server.log").read_text(),18,"native Linux server never ready")
             phase("SPAWN_ORIGINAL_CLIENT")
+            source_args=[] if ipv6_bootstrap else ["--local-ip",src]
             command=["env",f"LD_LIBRARY_PATH={guest_dir}",f"{guest_dir}/wbd-v4-client",
-                "--raw-interface",dev,"--local-ip",src,"--local-port","44100",*(bootstrap.client_peer_args if bootstrap else ("--peer-ip",dst)),"--peer-port",str(PORT),
+                "--raw-interface",dev,*source_args,"--local-port","44100",*(bootstrap.client_peer_args if bootstrap else ("--peer-ip",dst)),"--peer-port",str(PORT),
                 "--tun-name",TUN,"--auto-ip","--username","bench","--password-file",guest_dir+"/password",
                 "--route-key-hex-file",guest_dir+"/route-key.hex","--installation-id-file",guest_dir+"/install",
                 "--tls-verify-server","--tls-ca-pem",guest_dir+"/cert.pem",

@@ -9,22 +9,23 @@ permissions:
   contents: read
   actions: read
 env:
-  H3048_PRODUCT: 82cdbfe83d643d59a9da635aee25fdaca13391fc
-  H3048_BUILD_RUN: '50208164306'
-  WBD_ANDROID_ARTIFACT_SOURCE: 82cdbfe83d643d59a9da635aee25fdaca13391fc
+  H3048_PRODUCT: ${{ contains(github.event.head_commit.message, '[h3048-android-dns-check]') && '1f5e42d0c5f33cb538ebc3d360845e289b561db8' || '82cdbfe83d643d59a9da635aee25fdaca13391fc' }}
+  H3048_BUILD_RUN: ${{ contains(github.event.head_commit.message, '[h3048-android-dns-check]') && '50213006176' || '50208164306' }}
+  WBD_ANDROID_ARTIFACT_SOURCE: ${{ contains(github.event.head_commit.message, '[h3048-android-dns-check]') && '1f5e42d0c5f33cb538ebc3d360845e289b561db8' || '82cdbfe83d643d59a9da635aee25fdaca13391fc' }}
 jobs:
   app-boundary:
-    if: contains(github.event.head_commit.message, '[h3048-android-dns-boundary]')
-    name: Android API36 DNS/HTTPS ordinary app ${{ matrix.profile }}
+    if: contains(github.event.head_commit.message, '[h3048-android-dns-boundary]') || contains(github.event.head_commit.message, '[h3048-android-dns-check]')
+    name: Android API36 ${{ matrix.mode }} DNS ${{ matrix.profile }}
     strategy:
       fail-fast: false
-      matrix:
-        profile: [normal4, normal-fixed4]
+      matrix: ${{ fromJSON(contains(github.event.head_commit.message, '[h3048-android-dns-check]') && '{"include":[{"mode":"managed","profile":"normal-fixed4","policy":"tunnel"},{"mode":"managed","profile":"normal4","policy":"physical"},{"mode":"managed","profile":"normal4","policy":"cn"},{"mode":"control","profile":"normal4","policy":"system"},{"mode":"bootstrap","profile":"normal6-default","policy":"bootstrap"}]}' || '{"include":[{"mode":"baseline","profile":"normal4","policy":"tunnel"},{"mode":"baseline","profile":"normal-fixed4","policy":"tunnel"}]}') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 18
     env:
       WBD_ANDROID_FIXTURE_FOREGROUND: '1'
       BOUNDARY_PROFILE: ${{ matrix.profile }}
+      BOUNDARY_MODE: ${{ matrix.mode }}
+      BOUNDARY_POLICY: ${{ matrix.policy }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -84,7 +85,7 @@ jobs:
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
         run: |
           set -euo pipefail
-          case "$BOUNDARY_PROFILE" in normal4|normal-fixed4) ;; *) exit 2;; esac
+          case "$BOUNDARY_PROFILE" in normal4|normal-fixed4|normal6-default) ;; *) exit 2;; esac
           mkdir -p linux-peer h3048-evidence
           tar -xf android-root-peer/linux-bundle.tar -C linux-peer
           (cd linux-peer && sha256sum -c SHA256SUMS)
@@ -102,11 +103,39 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq iproute2 iptables iputils-ping openssl libpulse0 dnsmasq-base nftables tcpdump
           code=0
+          if [[ "$BOUNDARY_MODE:$BOUNDARY_PROFILE" = bootstrap:normal6-default ]]; then
+            private="$RUNNER_TEMP/h3048-private"
+            mkdir -p "$private"
+            cp "$RUNNER_TEMP/h3048-provenance"/product-inputs-{current,replayed}.log "$private/"
+            python3 -u tools/m0_android_root_fixture.py --android-native android-root-native --linux-native linux-peer \
+              --medium wifi --classic-wifi --business normal6-default --hostname-bootstrap \
+              --replay-hostname-bootstrap-v6 --out "$private" > "$private/runner-only.log" 2>&1 || code=$?
+            if [[ -s "$private/result.json" ]]; then
+              jq '{source_sha, harness_sha, status, fixture_stage, adbd_uid_after, physical_phone,
+                observed: (.direct_cli_business["normal6-default"] |
+                  if .==null then null else {family, carriers, bootstrap_dns, ordinary_ipv4_data:(.tcp_udp.android |
+                    {tcp_eof, udp_datagrams, socket_path}), owned_tuns_removed:.stop.owned_tuns_removed} end)}' \
+                "$private/result.json" > h3048-evidence/boundary.json
+              jq '{status,fixture_stage,observed}' h3048-evidence/boundary.json
+            fi
+            exit "$code"
+          fi
+          args=()
+          case "$BOUNDARY_MODE:$BOUNDARY_POLICY" in
+            baseline:tunnel) args=(--require-same-endpoint-tcp --owned-https --owned-ipv6 --route-mark-witness);;
+            managed:tunnel) args=(--expect-empty-aaaa --require-same-endpoint-tcp --owned-https --owned-ipv6 --route-mark-witness);;
+            managed:cn) args=(--expect-empty-aaaa --require-same-endpoint-tcp);;
+            managed:physical) args=(--expect-empty-aaaa);;
+            control:system) ;;
+            *) exit 2 ;;
+          esac
+          owner=org.wbdnext.rootclient.h3048
+          if [[ "$BOUNDARY_MODE" = baseline ]]; then owner=org.wbdnext.rootclient.h3047; fi
           python3 -u tools/m0_android_root_dns_policy_check.py --android-native android-root-native --linux-native linux-peer \
-            --owner-apk android-root-native/wbd-root-debug.apk --expected-owner-package org.wbdnext.rootclient.h3047 \
+            --owner-apk android-root-native/wbd-root-debug.apk --expected-owner-package "$owner" \
             --expected-source "$H3048_PRODUCT" --replay-inputs "$RUNNER_TEMP/h3048-provenance" \
-            --android-api 36 --policy tunnel --profile "$BOUNDARY_PROFILE" --fixed-profile 6 \
-            --require-same-endpoint-tcp --owned-https --owned-ipv6 --route-mark-witness \
+            --android-api 36 --policy "$BOUNDARY_POLICY" --profile "$BOUNDARY_PROFILE" --fixed-profile 6 \
+            "${args[@]}" \
             --out "$RUNNER_TEMP/h3048-private" --receipt h3048-evidence/boundary.json \
             > "$RUNNER_TEMP/h3048-private.log" 2>&1 || code=$?
           if [[ -s h3048-evidence/boundary.json ]]; then
@@ -117,7 +146,7 @@ jobs:
         if: "!cancelled()"
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: m0-h3048-api36-${{ matrix.profile }}-${{ github.sha }}
+          name: m0-h3048-api36-${{ matrix.mode }}-${{ matrix.policy }}-${{ matrix.profile }}-${{ github.sha }}
           path: h3048-evidence/boundary.json
           if-no-files-found: warn
           retention-days: 14

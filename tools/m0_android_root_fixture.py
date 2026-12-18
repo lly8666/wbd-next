@@ -580,6 +580,7 @@ def main():
     cli.add_argument("--classic-wifi",action="store_true")
     cli.add_argument("--route-qualification",action="store_true")
     cli.add_argument("--hostname-bootstrap",action="store_true")
+    cli.add_argument("--replay-hostname-bootstrap-v6",action="store_true")
     cli.add_argument("--connected-system-dns",action="store_true")
     cli.add_argument("--out",type=Path,required=True)
     opts=cli.parse_args()
@@ -607,14 +608,18 @@ def main():
     assert opts.medium!="wifi" or opts.business
     assert not opts.classic_wifi or opts.medium=="wifi"
     assert not opts.route_qualification or (opts.business==["normal4"] and opts.medium=="wifi" and opts.apk)
-    assert not opts.hostname_bootstrap or (opts.business==["normal4"] and opts.medium=="wifi" and opts.classic_wifi and not opts.route_qualification)
+    assert not opts.hostname_bootstrap or (opts.business in (["normal4"],["normal6-default"])
+        and opts.medium=="wifi" and opts.classic_wifi and not opts.route_qualification)
     assert not opts.connected_system_dns or opts.qualification_group in ("normal4","normal-dns")
     assert opts.qualification_group!="normal-dns" or opts.connected_system_dns
     opts.out.mkdir(exist_ok=True,parents=True)
     harness=os.environ["GITHUB_SHA"]
     product=os.environ.get("WBD_ANDROID_ARTIFACT_SOURCE",harness)
     h3045_replay=opts.h3045_normal_fec_replay
-    if h3045_replay:
+    if opts.replay_hostname_bootstrap_v6:
+        assert not h3045_replay and opts.hostname_bootstrap and opts.business==["normal6-default"]
+        assert opts.medium=="wifi" and opts.classic_wifi and product!=harness
+    elif h3045_replay:
         assert product==H3045_FROZEN_PRODUCT and opts.qualification_group in ("normal-fec","normal-auto","normal-fixed-reprobe")
     else:
         assert product in (harness,REPLAY_SOURCE)
@@ -659,7 +664,8 @@ def main():
             bootstrap=None
             if opts.hostname_bootstrap:
                 from m0_android_root_bootstrap_dns import scoped_bootstrap_dns
-                bootstrap=owned.enter_context(scoped_bootstrap_dns(opts.out))
+                bootstrap=owned.enter_context(scoped_bootstrap_dns(
+                    opts.out,family=6 if opts.business==["normal6-default"] else 4))
             record["stock_system"]=build_identity()
             if opts.route_qualification:
                 # Install the exact replay product APK only to obtain its real
@@ -695,7 +701,8 @@ def main():
                     record["fixture_stage"]="NATIVE_PROVENANCE"
                     android,linux=opts.android_native.resolve(),opts.linux_native.resolve()
                     record["native_sha256"]=native_products(android,linux,product,
-                        h3045_replay_inputs=opts.out if h3045_replay else None)
+                        h3045_replay_inputs=opts.out if h3045_replay else None,
+                        replay_inputs=opts.out if opts.replay_hostname_bootstrap_v6 else None)
                     if opts.business_group:
                         assert record["native_sha256"]==gate["native_sha256"],"matrix artifacts differ from successful Normal4"
                     device=record["tap"]["guest_iface"]

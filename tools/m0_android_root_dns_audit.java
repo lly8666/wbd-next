@@ -212,9 +212,25 @@ final class DnsAudit {
         InetAddress[] ordinary=InetAddress.getAllByName("a"+suffix);
         require(ordinary.length==1&&ordinary[0].getHostAddress().equals("192.0.2."+digit),"ordinary platform DNS A");
         out.putString("dns_audit_platform_a","true");
-        if(!selected)return;
+        boolean emptyAAAA="1".equals(args.getString("managed_empty_aaaa"));
+        if(!selected){
+            if(emptyAAAA){
+                address(exchange(net,"aaaa"+suffix,28,id++,0,false),28,"2001:db8::"+digit);
+                out.putString("dns_audit_aaaa","EXCLUDED_UPSTREAM_ANSWER");
+            }
+            return;
+        }
         out.putString("dns_audit_stage","typed-aaaa-cname");
-        address(exchange(net,"aaaa"+suffix,28,id++,0,false),28,"2001:db8::"+digit);
+        if(emptyAAAA){
+            Reply udp=exchange(net,"aaaa"+suffix,28,id++,0,false);
+            Reply tcp=exchange(net,"aaaa"+suffix,28,id++,DNS_CAP,true);
+            require(udp.rcode==0&&!udp.tc&&udp.answers.isEmpty() &&
+                    tcp.rcode==0&&!tcp.tc&&tcp.answers.isEmpty(),"ordinary app UDP/TCP AAAA NODATA");
+            out.putString("dns_audit_aaaa","NOERROR_NODATA_UDP_AND_TCP");
+        }else{
+            address(exchange(net,"aaaa"+suffix,28,id++,0,false),28,"2001:db8::"+digit);
+            out.putString("dns_audit_aaaa","UPSTREAM_ANSWER");
+        }
         Reply alias=exchange(net,"alias"+suffix,1,id++,0,false);
         require(alias.rcode==0&&!alias.tc&&alias.answers.size()==2&&alias.answers.get(0).type==5
                 &&Arrays.equals(alias.answers.get(0).data,name("target"+suffix))&&alias.answers.get(1).type==1
