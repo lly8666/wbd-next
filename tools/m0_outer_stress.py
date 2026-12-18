@@ -174,8 +174,13 @@ def endpoint(role, direction, local, remote, udp_peer, path, token, datagram_byt
 @contextmanager
 def impairment(out, prefix, up, down, client, server):
     """Classify only the authentic outer tuple, downstream of both raw owners."""
+    seeded = os.environ.get("WBD_H3069_GET_SEEDED")=="1"
+    tc_command=os.environ["WBD_H3069_TC_PATH"] if seeded else "tc"
+    if seeded:
+        assert os.environ["GITHUB_ACTIONS"]=="true" and os.environ["GITHUB_REF"]=="refs/heads/experiment/m0-browser-upload-h3058"
+        assert tc_command=="/tmp/wbd-h3069-seeded-tc"
     def tc(*args):
-        return subprocess.check_output([*prefix, "tc", *args], stderr=subprocess.STDOUT,
+        return subprocess.check_output([*prefix, tc_command, *args], stderr=subprocess.STDOUT,
                                        text=True, timeout=12)
 
     sides = {"up": (up, client, server, "dst_port"), "down": (down, server, client, "src_port")}
@@ -217,6 +222,12 @@ def impairment(out, prefix, up, down, client, server):
                    distribution="paretonormal", random_draw="one native draw per arm; no seed selection")
         args=("delay","200ms","20ms","50%","distribution","paretonormal",
               "loss","gemodel",f"{transition:.6f}%","25%","90%","0.1%")
+        if seeded:
+            seed=int(os.environ["WBD_H3069_NETEM_SEED"])
+            assert seed in (306901,306902)
+            row.update(jitter_ms=0,jitter_correlation_pct=0,distribution="constant",random_draw="kernel_seed_readback",
+                       direction_seed={"up":seed*2,"down":seed*2+1})
+            args=("delay","200ms","loss","gemodel",f"{transition:.6f}%","25%","90%","0.1%")
     with ExitStack() as qdiscs:
         before, filters = {}, {}
         for side, (dev, src, dst, port) in sides.items():
@@ -225,8 +236,12 @@ def impairment(out, prefix, up, down, client, server):
             tc("qdisc", "replace", "dev", dev, "root", "handle", "41:", "prio", "bands", "2",
                "priomap", *(["0"]*16))
             qdiscs.callback(clear, dev, previous)
+            exact_seed=row.get("direction_seed",{}).get(side)
             tc("qdisc", "add", "dev", dev, "parent", "41:2", "handle", "42:", "netem",
-               *args, "limit", "262144")
+               *args, "limit", "262144", *(() if exact_seed is None else ("seed",str(exact_seed))))
+            if exact_seed is not None:
+                observed=netem(dev)["options"].get("seed")
+                assert observed is not None and int(str(observed),0)==exact_seed, ("seed not acknowledged/read back",side,observed,exact_seed)
             tc("filter", "add", "dev", dev, "parent", "41:", "protocol", proto, "pref", "5",
                "flower", "skip_hw", "ip_proto", "tcp", "src_ip", f"{src}/{bits}", "dst_ip",
                f"{dst}/{bits}", port, "443", "classid", "41:2")

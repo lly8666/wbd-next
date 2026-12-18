@@ -1,12 +1,12 @@
-# H3068 verify the new default Windows idle FEC; isolate the incremental MSS policy on the same bits.
-name: M0 H3068 default FEC IPv6 Auto clean smoke
+# H3069 fixed-seed GET size drill, same bits and same FEC in both arms.
+name: M0 H3069 seeded Windows GET payload A/B
 on:
   push:
     branches: [experiment/m0-browser-upload-h3058]
     paths: [.github/workflows/qa-m0-h3063-browser-ab.yml, tools/m0_wl_public_normal_e2e.py, crates/wbd-engine/src/v4_rust_tcp/flow.rs, crates/wbd-engine/src/v4_windows_rust_tcp.rs]
 permissions: {contents: read, actions: read}
 concurrency:
-  group: h3068-default-fec-auto-ipv6-smoke-${{ github.ref }}
+  group: h3069-seeded-get-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   build:
@@ -113,7 +113,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        order: [S]
+        order: [AB, BA]
     runs-on: windows-2025
     timeout-minutes: 51
     env:
@@ -290,6 +290,13 @@ jobs:
         with: {name: winxdp-release, path: candidate-win}
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c80933
         with: {name: matching-linux-product, path: candidate-linux}
+      - name: Verify netem can apply and read back an explicit seed in a private WSL namespace
+        shell: pwsh
+        run: |
+          $root=(Resolve-Path -LiteralPath '.').Path
+          $guest='/mnt/'+$root.Substring(0,1).ToLowerInvariant()+$root.Substring(2).Replace('\','/')
+          & python tools/m0_wl_windows_bounded_cmd.py 425 wsl.exe -d Ubuntu -u root -- bash "$guest/tools/m0_h3069_prepare_seeded_tc.sh"
+          if($LASTEXITCODE -ne 0){throw 'exact kernel seed support not verified; do not run an unseeded substitute'}
       - name: Matched real Windows upload before and after on the same runner
         shell: pwsh
         timeout-minutes: 34
@@ -327,7 +334,9 @@ jobs:
             Copy-Item candidate-win/payload/wbd_engine.dll "$out/wbd_engine.dll" -Force
             $env:WIN_PRODUCT_SOURCE=$env:GITHUB_SHA
             Remove-Item Env:WBD_H3066_FEC_IDLE_EARLY -ErrorAction SilentlyContinue
-            $env:WBD_H3068_ADAPTIVE_UPLOAD='1'
+            $env:WBD_H3068_ADAPTIVE_UPLOAD='1' # Retain paired UDP preflight; seeded mode exits before adaptive upload.
+            $env:WBD_H3069_GET_SEEDED='1'
+            $env:WBD_H3069_TC_PATH='/tmp/wbd-h3069-seeded-tc'
             $env:WBD_H3067_ALIGN_LOCAL_MSS=if($arm -eq 'B'){'1'}else{'0'}
             if($arm -in @('N','U')){
               $env:WBD_WL_PUBLIC_MODE=if($arm -eq 'N'){'normal'}else{'auto'}
@@ -362,7 +371,7 @@ jobs:
           name: h3059-windows-${{ matrix.order }}
           path: result/pair/
   linux-browser-upload:
-    if: false # Standalone Linux already passed; this exact repeat is the clean Windows smoke.
+    if: false # The user asked for a Windows GET causal drill. Linux is the same signed-off peer.
     needs: [build-linux]
     runs-on: ubuntu-24.04
     timeout-minutes: 37

@@ -148,6 +148,19 @@ def client(ip, source, arm, browser_kind, direction='up', sustained='0'):
                 if warmup_attempt==2: raise
         assert response and response.status==200 and page.title()=="Private upload benchmark"
         data={"browser":browser.version,"user_agent":page.evaluate("navigator.userAgent"),"business_direction":direction,"warmup_attempts":warmup_attempt}
+        if os.environ.get("WBD_H3069_GET_SEEDED")=="1":
+            assert direction=="down"
+            size=int(os.environ["WBD_H3069_GET_SIZE"])
+            assert size in (256*1024,1024*1024,BULK)
+            receipt=page.evaluate(JS,{"requests":15000,"size":size,"parallel":4,"prefix":arm+"-seeded-"+str(size),
+                "direction":"down","milliseconds":15000})
+            n=len(receipt["rows"])
+            assert n>=4 and {r["slot"] for r in receipt["rows"]}==set(range(n))
+            data["explicit_get_size"]=size
+            data["fixed4"]=summarize(receipt["rows"],receipt["elapsed_ms"],size,n)
+            browser.close()
+            print(json.dumps(data),flush=True)
+            return
         scenarios=(("serial",12,BLOCK,1),("parallel4",16,BLOCK,4),("browser_bulk",1,BULK,1))
         if arm in ("B","C"):
             scenarios=tuple(reversed(scenarios))
@@ -277,8 +290,17 @@ def measure(out, server_cmd, client_cmd, unix, source, host, shape, browser, sam
             previous=os.environ["WBD_OUTER_STRESS"]
             try:
                 bilateral=os.environ.get("WBD_H3062_BIDIRECTIONAL")=="1"
-                for profile,arm in (("clean","A"),("delay400","B"),("ge20","C"),("ge20","D")):
-                    directions=(("up","down") if arm in ("A","C") else ("down","up")) if bilateral else ("up",)
+                seeded=os.environ.get("WBD_H3069_GET_SEEDED")=="1"
+                cases=[(p,a,0) for p,a in (("clean","A"),("delay400","B"),("ge20","C"),("ge20","D"))]
+                if seeded:
+                    sizes=(256*1024,1024*1024,BULK)
+                    cases=[(profile,arm,size) for profile,arm,seq in (
+                        ("delay400","B",sizes),("ge20","C",sizes[::-1]),("ge20","D",sizes)) for size in seq]
+                for profile,arm,size in cases:
+                    if seeded:
+                        os.environ["WBD_H3069_GET_SIZE"]=str(size)
+                        os.environ["WBD_H3069_NETEM_SEED"]="306901" if arm=="C" else "306902"
+                    directions=("down",) if seeded else ((("up","down") if arm in ("A","C") else ("down","up")) if bilateral else ("up",))
                     for direction in directions:
                         def resources_at_boundary():
                             if sample_resources is None:return None
@@ -301,7 +323,13 @@ def measure(out, server_cmd, client_cmd, unix, source, host, shape, browser, sam
                             print("H3064_BROWSER_RESOURCES "+json.dumps({"profile":profile,"dir":direction,**data["runner_resources"]}),flush=True)
                         rows.append(data)
                         (out/"h3058-browser-upload.json").write_text(json.dumps(rows,indent=2)+"\n")
-                        print("H3058_BROWSER_UPLOAD "+json.dumps({"profile":profile,"dir":direction,**{k:v["upload_mbps"] for k,v in data.items() if isinstance(v,dict) and "upload_mbps" in v}}),flush=True)
+                        if seeded:
+                            print("H3069_GET_FIXED "+json.dumps({"profile":profile,"draw":arm,"size":size,
+                                "seed":loss.get("direction_seed"),"mbps":data["fixed4"]["upload_mbps"],
+                                "max_gap_ms":data["fixed4"]["max_origin_read_gap_ms"],"requests":data["fixed4"]["requests"],
+                                "product_resource":data.get("runner_resources")}),flush=True)
+                        else:
+                            print("H3058_BROWSER_UPLOAD "+json.dumps({"profile":profile,"dir":direction,**{k:v["upload_mbps"] for k,v in data.items() if isinstance(v,dict) and "upload_mbps" in v}}),flush=True)
             finally:
                 os.environ["WBD_OUTER_STRESS"]=previous
         finally:
