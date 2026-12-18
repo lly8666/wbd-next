@@ -1,0 +1,159 @@
+{
+  "schema_version": 1,
+  "role_id": "M0",
+  "task_id": "M0-DUAL-RUST-TCP",
+  "reservation_revision": 4,
+  "assignment_epoch": 1,
+  "source_sha": "98d218939b8551631504777bf8966bc7ad86d361",
+  "harness_sha": "98d218939b8551631504777bf8966bc7ad86d361",
+  "run_id": "50314989258",
+  "kind": "functional",
+  "result": "PASS",
+  "artifact_verified": true,
+  "scope": "Windows hosted WinXDP + WSL Linux L4; private IPv6 default-route application capture and real IPv4/IPv6 WBD transport. No physical or public proof.",
+  "windows_build_job": 155202676436,
+  "linux_build_job": 155202676809,
+  "cases": {
+    "IPv4 Normal": {
+      "job_id": 155206318073,
+      "artifact_id": 17235326820,
+      "zip_sha256": "c4cffde5a11bf0e8d8368a41047905ccdd7eb0004ed3a5b2328066a0b05b45b6",
+      "outer_family": 4,
+      "mode": "normal",
+      "captured_syn_and_synack_mss": 1420,
+      "ipv4_inner_udp": "PASS_ACTUAL_TWO_OS_KERNEL_UDP",
+      "ipv4_inner_tcp": "PASS_REAL_WINDOWS_TO_LINUX_NATIVE_ORIGIN_TCP",
+      "stop": "PASS_BOTH_OWNED"
+    },
+    "IPv6 literal Normal": {
+      "job_id": 155206318328,
+      "artifact_id": 17235396673,
+      "zip_sha256": "0d0568b3dd73689fa20dd405498f2cd7dad90d5ad7d7c3b1228fe2f94fb31338",
+      "outer_family": 6,
+      "mode": "normal",
+      "captured_syn_and_synack_mss": 1400,
+      "ipv4_inner_udp": "PASS_ACTUAL_TWO_OS_KERNEL_UDP",
+      "ipv4_inner_tcp": "PASS_REAL_WINDOWS_TO_LINUX_NATIVE_ORIGIN_TCP",
+      "stop": "PASS_BOTH_OWNED",
+      "ordinary_app_ipv6": [
+        {
+          "phase": "before",
+          "routes": [],
+          "socket": {
+            "tcp": "ECHO",
+            "udp": "ECHO"
+          },
+          "peer": {
+            "tcp": 1,
+            "udp": 1
+          }
+        },
+        {
+          "phase": "during",
+          "routes": [
+            {
+              "DestinationPrefix": "8000::/1",
+              "InterfaceIndex": 30,
+              "NextHop": "::",
+              "RouteMetric": 5
+            },
+            {
+              "DestinationPrefix": "::/1",
+              "InterfaceIndex": 30,
+              "NextHop": "::",
+              "RouteMetric": 5
+            }
+          ],
+          "socket": {
+            "tcp": "NO_ECHO_timeout",
+            "udp": "NO_ECHO_timeout"
+          },
+          "peer": {
+            "tcp": 0,
+            "udp": 0
+          }
+        },
+        {
+          "phase": "after",
+          "routes": [],
+          "socket": {
+            "tcp": "ECHO",
+            "udp": "ECHO"
+          },
+          "peer": {
+            "tcp": 1,
+            "udp": 1
+          }
+        }
+      ]
+    },
+    "IPv6 AAAA Auto": {
+      "job_id": 155206318120,
+      "artifact_id": 17235314506,
+      "zip_sha256": "024e0652e1a5046775a821073c9f01e638f0d9aeb1dbe59d0958dc70a7b22484",
+      "outer_family": 6,
+      "mode": "auto",
+      "captured_syn_and_synack_mss": 1400,
+      "ipv4_inner_udp": "PASS_ACTUAL_TWO_OS_KERNEL_UDP",
+      "ipv4_inner_tcp": "PASS_REAL_WINDOWS_TO_LINUX_NATIVE_ORIGIN_TCP",
+      "stop": "PASS_BOTH_OWNED",
+      "ordinary_app_ipv6": [
+        {
+          "phase": "before",
+          "routes": [],
+          "socket": {
+            "tcp": "ECHO",
+            "udp": "ECHO"
+          },
+          "peer": {
+            "tcp": 1,
+            "udp": 1
+          }
+        },
+        {
+          "phase": "during",
+          "routes": [
+            {
+              "DestinationPrefix": "8000::/1",
+              "InterfaceIndex": 30,
+              "NextHop": "::",
+              "RouteMetric": 5
+            },
+            {
+              "DestinationPrefix": "::/1",
+              "InterfaceIndex": 30,
+              "NextHop": "::",
+              "RouteMetric": 5
+            }
+          ],
+          "socket": {
+            "tcp": "NO_ECHO_timeout",
+            "udp": "NO_ECHO_timeout"
+          },
+          "peer": {
+            "tcp": 0,
+            "udp": 0
+          }
+        },
+        {
+          "phase": "after",
+          "routes": [],
+          "socket": {
+            "tcp": "ECHO",
+            "udp": "ECHO"
+          },
+          "peer": {
+            "tcp": 1,
+            "udp": 1
+          }
+        }
+      ],
+      "bootstrap": "controlled AAAA-only hostname, original physical bootstrap selected IPv6"
+    }
+  },
+  "boundaries": [
+    "More-specific LAN/static routes and apps explicitly bound to a physical interface are outside this No-WFP scope.",
+    "No physical test, no public peer, no Game-specific live regression or Windows real-machine crash injection at this source.",
+    "No DNS policy change, WFP recreation, physical IPv6 exception route or outer wire change."
+  ]
+}

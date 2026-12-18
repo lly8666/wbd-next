@@ -5,17 +5,17 @@
   "reservation_revision": 4,
   "assignment_epoch": 1,
   "sequence": 3071,
-  "checkpoint_sha": "ea3ec716a3e4d1fa88220af363a9ae5468a71359",
+  "checkpoint_sha": "98d218939b8551631504777bf8966bc7ad86d361",
   "progress": "partial",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "Windows managed IPv6 capture without affecting original outer IPv6",
+  "current_task": "Scoped connected Windows IPv6 default-route capture and real outer IPv6 qualified",
   "why_now": "Android leaked application IPv6 before connected-only policy; Windows needs equivalent compliant route capture.",
   "done_when": "Windows/WSL native original IPv6 literal and AAAA bootstrap/outer traffic, before/during/after IPv6 app and IPv4 regression/Stop on exact SOURCE.",
-  "next_action": "Measure shared H3071 Windows candidate with actual host IPv6 TCP/UDP and owned route lifecycle.",
-  "unverified": true,
-  "last_tested_source": "ea3ec716a3e4d1fa88220af363a9ae5468a71359",
+  "next_action": "No extra work for the scoped hosted result; retain LAN/interface-binding and physical limits.",
+  "unverified": false,
+  "last_tested_source": "98d218939b8551631504777bf8966bc7ad86d361",
   "evidence_refs": [
-    "docs/evidence/M0/H3070-WINDOWS-MSS-AND-GAME-BUSINESS.json"
+    "docs/evidence/M0/H3071-WINDOWS-IPV6-CAPTURE-RESULT.json"
   ],
   "context_refs": [
     "docs/devlog/M0/H3071-WINDOWS-IPV6-CAPTURE.md",
@@ -24,8 +24,6 @@
     "docs/devlog/M0/H3068-WINDOWS-DEFAULT-FEC-ADAPTIVE-BROWSER.md",
     "docs/devlog/M0/H3067-WINDOWS-LOCAL-SYN-MSS-ALIGNMENT.md"
   ],
-  "open_requests": [
-    "docs/devlog/M0/H3071-WINDOWS-IPV6-CAPTURE.md"
-  ],
-  "partial_summary": "IPv6 capture candidate uses exact Wintun routes; no physical exception or new WFP. CI pending."
+  "open_requests": [],
+  "partial_summary": "H3071 all three Windows/WSL jobs passed with actual IPv6 Normal literal + Auto AAAA, before/during/after ordinary IPv6 TCP+UDP two-run capture, owned Stop and IPv4 Normal regression."
 }
