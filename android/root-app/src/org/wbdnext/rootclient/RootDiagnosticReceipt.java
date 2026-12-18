@@ -472,6 +472,12 @@ final class RootDiagnosticReceipt {
             fields+"\n").getBytes(StandardCharsets.US_ASCII),128);
     }
 
+    synchronized boolean recordNormalNativeReadback(String line){
+        String typed=RootNormalFecBrief.fromNative(line);
+        if(typed==null)return false;
+        return appendReceipt((Long.toString(System.currentTimeMillis())+"|"+
+            RootNormalFecBrief.PREFIX+typed+"\n").getBytes(StandardCharsets.US_ASCII),300);
+    }
     private static final int MAX_BYTES=16384;
     private final File current;
 

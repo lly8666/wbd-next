@@ -12,11 +12,19 @@ import xml.etree.ElementTree as ET
 old, new, signew, out = map(Path, sys.argv[1:5])
 serial=sys.argv[5]
 assert re.fullmatch(r"emulator-55[0-9]{2}",serial)
-old_id="org.wbdnext.rootclient.modes"
-new_id="org.wbdnext.rootclient.h3045"
 activity="org.wbdnext.rootclient.RootClientActivity"
 bt=Path(os.environ.get("WBD_ANDROID_BUILD_TOOLS") or (os.environ["ANDROID_HOME"]+"/build-tools/35.0.0"))
 apkmeta=json.loads(signew.read_text(encoding="utf-8"))
+new_id=apkmeta["package"]
+if new_id=="org.wbdnext.rootclient.h3046":
+    old_id="org.wbdnext.rootclient.h3045"
+    old_sha="ee05c84a5e4889ff4d803a7ddcbbe38f9afee0c556c3818c04171b640b30a1a0"
+    old_cert="d7970801c99e556f55699119df0ae69f255b2c3c8a625555c96cb36c3dc5e1cc"
+else:
+    assert new_id=="org.wbdnext.rootclient.h3045"
+    old_id="org.wbdnext.rootclient.modes"
+    old_sha="108b428948c89feab97f7d935e6112e85af93194160e4018f42a0f8fabd18ed6"
+    old_cert="c0a492fc4f484fdb9bfd3be761ac50f0dc6fcf2f4306b1827fc1bdf0a5adf2be"
 state={"source":apkmeta["source_sha"],"previous_package":old_id,"new_package":new_id,
        "status":"FAIL","physical_phone":"NOT_RUN","root_manager":"NOT_RUN",
        "root_requests":0,"old_profile_untouched":True}
@@ -35,7 +43,7 @@ def launch(pkg):
     s=adb("shell","am","start","-W","-a","android.intent.action.MAIN",
           "-c","android.intent.category.LAUNCHER","-n",pkg+"/"+activity)
     assert "Status: ok" in s and pkg in s
-    path="/data/local/tmp/wbd-h3045-coexist.xml"
+    path="/data/local/tmp/wbd-coexist.xml"
     adb("shell","uiautomator","dump",path)
     tree=ET.fromstring(adb("shell","cat",path))
     adb("shell","rm",path)
@@ -44,11 +52,17 @@ def launch(pkg):
         assert any(n.get("package")==pkg and n.get("content-desc")=="M0_CONNECT" for n in tree.iter("node"))
 try:
     sha=lambda p:hashlib.sha256(p.read_bytes()).hexdigest()
-    assert apkmeta["package"]==new_id and apkmeta["abi"]=="amd64" and apkmeta["payload_byte_identical"] is True
+    assert apkmeta["abi"]=="amd64"
+    if new_id=="org.wbdnext.rootclient.h3046":
+        assert apkmeta["payload_byte_identical"] is False and apkmeta["native_assets_byte_identical"] is True
+        assert apkmeta["network_changes"] is False and re.fullmatch(r"[0-9a-f]{40}",apkmeta["app_source_sha"])
+        state["app_source"]=apkmeta["app_source_sha"]
+    else:
+        assert apkmeta["payload_byte_identical"] is True
     assert apkmeta["source_sha"]=="a1b26c5d4756eb08c4e94d60cb119ce514f7f142"
-    assert sha(old)=="108b428948c89feab97f7d935e6112e85af93194160e4018f42a0f8fabd18ed6" and sha(new)==apkmeta["apk_sha256"]
+    assert sha(old)==old_sha and sha(new)==apkmeta["apk_sha256"]
     c0,c1=cert(old),cert(new)
-    assert c0=="c0a492fc4f484fdb9bfd3be761ac50f0dc6fcf2f4306b1827fc1bdf0a5adf2be"
+    assert c0==old_cert
     assert c1==apkmeta["certificate_sha256"] and c0!=c1
     state.update(previous_certificate_sha256=c0,new_certificate_sha256=c1,apk_sha256=sha(new))
     stage="OWNED_STOCK_UID2000"
@@ -79,5 +93,5 @@ try:
 finally:
     state["stage"]=stage
     out.write_text(json.dumps(state,indent=2)+"\n",encoding="utf-8")
-    print("H3045_COEXIST",state["status"],stage)
+    print("WBD_ANDROID_COEXIST",new_id,state["status"],stage)
 raise SystemExit(0 if state["status"]=="PASS" else 1)

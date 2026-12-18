@@ -29,7 +29,7 @@ final class RootDiagnosticReport {
         }
         return true;
     }
-    private static void appendSafe(File f,List<String> into,List<String> postauth,boolean[] started){
+    private static void appendSafe(File f,List<String> into,List<String> postauth,boolean[] started,RootNormalFecBrief fecBrief){
         if(!f.isFile()||f.length()<0||f.length()>FILE_BOUND)return;
         try(BufferedReader input=new BufferedReader(new InputStreamReader(
                 new FileInputStream(f),StandardCharsets.US_ASCII))){
@@ -44,10 +44,14 @@ final class RootDiagnosticReport {
                 String event=line.substring(14);
                 if(stamp&&RootDiagnosticReceipt.safeEventToken(event)){
                     into.add(line);
+                    fecBrief.event(event);
                     if(event.equals("START_REQUESTED")||event.equals("UI_START_TAPPED")){
                         postauth.clear();
                         started[0]=true;
                     }
+                }
+                else if(stamp&&event.startsWith(RootNormalFecBrief.PREFIX)){
+                    fecBrief.sample(event.substring(RootNormalFecBrief.PREFIX.length()));
                 }
                 else if(stamp&&started[0]&&event.startsWith(RootDiagnosticReceipt.POSTAUTH_TOKEN)){
                     String fields=event.substring(RootDiagnosticReceipt.POSTAUTH_TOKEN.length());
@@ -303,8 +307,9 @@ final class RootDiagnosticReport {
         ArrayList<String> events=new ArrayList<>();
         ArrayList<String> postauth=new ArrayList<>();
         boolean[] started={false};
-        appendSafe(new File(appFilesDir,"wbd-root-diagnostic.txt.previous"),events,postauth,started);
-        appendSafe(new File(appFilesDir,"wbd-root-diagnostic.txt"),events,postauth,started);
+        RootNormalFecBrief fecBrief=new RootNormalFecBrief();
+        appendSafe(new File(appFilesDir,"wbd-root-diagnostic.txt.previous"),events,postauth,started,fecBrief);
+        appendSafe(new File(appFilesDir,"wbd-root-diagnostic.txt"),events,postauth,started,fecBrief);
         int start=0;
         for(int i=0;i<events.size();i++){
             if(events.get(i).endsWith("|START_REQUESTED")||
@@ -415,6 +420,7 @@ final class RootDiagnosticReport {
         out.append("native_legacy_debug_export=OMITTED_STAGE_ONLY\n");
         out.append("postauth_stage_samples_current_start_only=").append(postauth.size()).append('\n');
         for(String fields:postauth)out.append(fields).append('\n');
+        fecBrief.append(out);
         out.append("END_OF_SAFE_DIAGNOSTIC\n");
         return out.toString();
     }
