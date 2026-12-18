@@ -210,12 +210,6 @@ enum Frto {
     },
 }
 
-#[cfg(feature="m0_v4_probe")]
-fn h3065_probe_enabled()->bool {
-    static PROBE:std::sync::OnceLock<bool>=std::sync::OnceLock::new();
-    *PROBE.get_or_init(||std::env::var("WBD_M0_ACK_PROBE").ok().as_deref()==Some("2"))
-}
-
 /// Unbacked head-only opportunities inside the original backed-off interval.
 /// The clock starts on the matching owner attempt, never on generation.
 #[derive(Clone, Copy, Debug)]
@@ -5117,12 +5111,7 @@ impl Conn {
         if self.recovery_probe.is_some_and(|p|p.due.is_none() && (seq,len)==(p.seq,p.len) && send_at>=p.issued) {
                 // This is the old retry, not new-data admission. Refresh
                 // the owner alarm without changing the real RTO or RTT.
-                let attempts_left=self.recovery_probe.unwrap().remaining;
-                let interval = if attempts_left>=7 && self.recovery_single_blocking_head() {
-                    // Keep the first two retry opportunities in separate
-                    // owner turns and ahead of a second exponential RTO.
-                    (self.rto.srtt()/4).max(CLOCK_TICK)
-                } else {self.recovery_wave_interval()};
+                let interval = self.recovery_wave_interval();
                 self.recovery_probe.as_mut().unwrap().due = Some(send_at + interval);
                 self.recovery_last_attempt=Some((seq,send_at));
                 self.recovery_counts[4] += 1;
@@ -5712,23 +5701,6 @@ impl Conn {
             && self.score.sacked_bytes()>=u32::from(self.mss)*64
             && u64::from(self.score.sacked_bytes())*4>=u64::from(self.snd_wnd)*3
     }
-    // The peer has positively acknowledged everything after the one
-    // missing segment. Compare with the actual flight, not its advertised
-    // window (which can be an order of magnitude larger for a short write).
-    fn recovery_single_blocking_head(&self)->bool {
-        if !self.cfg.middle_recovery || !self.cfg.native_owner_turn || !self.sack_ok
-            || !matches!(self.ca,LossState::Recovery|LossState::Loss) || self.frto!=Frto::Off
-            || !self.native_source_dry || !self.score.recovery_head_evidence()
-            || self.rto.srtt().is_zero() {return false}
-        let Some(sb)=self.send_buf.as_ref() else{return false};
-        let Some((seq,len,false))=self.score.head(self.send_mss() as u32) else{return false};
-        let sacked=self.score.sacked_bytes() as usize;
-        let mss=self.send_mss() as usize;
-        sb.pending()==0 && seq==sb.una() && len<=self.snd_wnd
-            && sacked>=8*mss && sb.unacked()>=sacked
-            && sb.unacked()-sacked==len as usize
-    }
-
     fn recovery_wave_interval(&self)->Duration {
         if self.recovery_window_pressure(){(self.rto.srtt()/16).max(CLOCK_TICK)}
         else{((self.rto.srtt()+(self.rto.rttvar()*4).max(super::rto::MIN_RTO))/2).max(CLOCK_TICK)}
@@ -5853,17 +5825,9 @@ impl Conn {
             self.recovery_probe=Some(RecoveryProbe{due:Some(self.now+interval.min(Duration::from_millis(20))),..p});return
         }
         let pressure=self.recovery_window_pressure();
-        let head_only=p.remaining>=7 && self.recovery_single_blocking_head();
         if !self.recovery_extra_resend(p.seq,p.len){return}
         if pressure{self.recovery_pressure_counts[1]+=1;self.recovery_pressure_counts[2]+=u64::from(p.len);}
-        if !head_only {
-            self.recovery_region_wave(p.len);
-        } else {
-            #[cfg(feature="m0_v4_probe")]
-            if h3065_probe_enabled() {
-                crate::v4_rust_tcp::probe_record!("WBD_M0_SINGLE_BLOCKING_HEAD_REPAIR src={} dst={} bytes={}",v0=self.cfg.local_port,v1=self.cfg.remote_port,v2=p.len);
-            }
-        }
+        self.recovery_region_wave(p.len);
         self.rto_deadline=fallback;
         self.recovery_counts[6]+=1;
         if p.remaining>1 {
@@ -7063,54 +7027,6 @@ mod tests {
         c.recovery_first_bytes=100*u64::from(mss);
         c.arm_early_region();
         assert!(c.recovery_probe.is_none(),"SACK alone is not loss evidence");
-    }
-
-    #[test]
-    fn h3065_one_unsacked_head_gets_two_early_owned_turns_before_fallback() {
-        let (mut c,_)=rtt_pair(big,40735,Duration::from_millis(400));
-        let now=c.now; let mss=c.send_mss() as u32;
-        let una=c.send_buf.as_ref().unwrap().una();
-        let flight=84*mss;
-        // The small test config has a 64 KiB default send buffer. Allocate
-        // the entire observed flight before seeding the white-box state.
-        c.send_buf=Some(SendBuf::new(flight as usize,una));
-        let sb=c.send_buf.as_mut().unwrap();
-        assert_eq!(sb.write(&vec![42;flight as usize]),flight as usize);
-        sb.advance_sent(flight as usize);
-        c.cfg.middle_recovery=true; c.cfg.native_owner_turn=true;
-        c.native_source_dry=true; c.sack_ok=true; c.snd_wnd=800*mss;
-        c.ca=LossState::Loss; c.retries=1; c.native_credit=16;
-        c.recovery_first_bytes=u64::from(flight);
-        c.score=Scoreboard::new(una,now);
-        for i in 0..84 { c.score.on_send(una.wrapping_add(i*mss),mss,false,now,0); }
-        c.score.begin_ack();
-        c.score.sack(&[SackBlock{left:una.wrapping_add(mss),right:una.wrapping_add(flight)}],now,None);
-        assert!(!c.recovery_single_blocking_head(),"reordering alone must not qualify");
-        assert!(c.score.mark_head_lost());
-        assert!(c.recovery_single_blocking_head());
-        c.native_source_dry=false;
-        assert!(!c.recovery_single_blocking_head(),"streaming sender remains on the old schedule");
-        c.native_source_dry=true;
-        let fallback=Some(now+Duration::from_millis(1800));
-        c.rto_deadline=fallback; c.recovery_early_head=Some(una);
-        c.recovery_probe=Some(RecoveryProbe{seq:una,len:mss,issued:now,due:None,remaining:8});
-        let spacing=(c.rto.srtt()/4).max(CLOCK_TICK);
-        let base=c.recovery_wave_interval();
-        assert!(spacing<base);
-        assert!(c.native_admit(una,mss,now));
-        for attempt in 1..=2 {
-            let due=c.recovery_probe.unwrap().due.unwrap();
-            assert_eq!(due,now+spacing*attempt);
-            c.now=due;
-            c.on_recovery_probe();
-            // First wire copy and first retry are presumed lost by omitting ACKs.
-            assert_eq!(seqs(&c.take_outgoing()),vec![una]);
-            assert_eq!(c.rto_deadline,fallback);
-            assert!(c.native_admit(una,mss,due));
-        }
-        assert_eq!(c.recovery_probe.unwrap().due,Some(now+spacing*2+base));
-        assert_eq!(c.recovery_extra_bytes,2*u64::from(mss));
-        assert_eq!(c.stats.timeouts,0);
     }
 
     #[test]

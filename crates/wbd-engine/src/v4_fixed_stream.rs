@@ -41,6 +41,7 @@ struct MaxPipeline{
     depth:usize,flights:[Option<PipelineFlight>;2],cursor:usize,phase:usize,
     staged_slots:Vec<usize>,copied_sources:u64,copied_repairs:u64,
     mixed_turns:u64,kind_switches:u64,
+    generated_rows:u64,expired_flight_rows:u64,
     source_workspace:[Vec<u8>;2],
     row_workspace:[[Vec<u8>;MAX_BATCH_ROWS];2],
 }
@@ -48,7 +49,7 @@ impl MaxPipeline{
     fn new(depth:usize)->Self{
         Self{depth,flights:std::array::from_fn(|_|None),cursor:0,phase:0,
             staged_slots:Vec::with_capacity(32),copied_sources:0,copied_repairs:0,
-            mixed_turns:0,kind_switches:0,
+            mixed_turns:0,kind_switches:0,generated_rows:0,expired_flight_rows:0,
             source_workspace:std::array::from_fn(|_|Vec::new()),
             row_workspace:std::array::from_fn(|_|std::array::from_fn(|_|Vec::new()))}
     }
@@ -59,6 +60,7 @@ impl MaxPipeline{
                 (f.remaining()==0||now.is_some_and(|t|t.0>f.job.expire_at.0))){
                 let f=slot.take().unwrap();
                 let complete=f.remaining()==0;
+                if !complete{self.expired_flight_rows+=f.remaining() as u64;}
                 // Return precisely this settled slot's buffers. Neither
                 // encoded rows awaiting M4 nor another flight can borrow them.
                 self.source_workspace[i]=f.prepared.into_workspace();
@@ -400,6 +402,7 @@ impl FixedStream {
                 let (count,_)=f.prepared.next_quantum_reuse(&self.codec,self.record_payload_budget,
                     BackendChoice::default(),&mut f.rows).map_err(StreamError::Codec)?
                     .ok_or(StreamError::Invalid)?;
+                p.generated_rows+=count as u64;
                 f.next=0;f.end=count;
             }
             let row=(usize::from(f.job.r)-f.remaining()) as u8;
@@ -477,6 +480,13 @@ impl FixedStream {
         if let Some(mut p)=self.pipeline.take(){
             eprintln!("WBD_FEC_MAX_PIPELINE_STOP depth={} source_copied={} repair_copied={} mixed_turns={} kind_switches={}",
                 p.depth,p.copied_sources,p.copied_repairs,p.mixed_turns,p.kind_switches);
+            let report=self.owner.report();
+            let planned:u64=report.classes.iter().map(|s|s.r_planned).sum();
+            let expired_jobs:u64=report.classes.iter().map(|s|s.expired_jobs).sum();
+            let pressure_jobs:u64=report.classes.iter().map(|s|s.pressure_jobs).sum();
+            let stop_rows:usize=p.flights.iter().flatten().map(|f|f.remaining()).sum();
+            eprintln!("WBD_H3066_FIXED_REPAIR_STOP planned={} generated={} driver_copied={} expired_pending_jobs={} expired_flight_rows={} pressure_jobs={} stop_flight_rows={} stop_queued_jobs={}",
+                planned,p.generated_rows,p.copied_repairs,expired_jobs,p.expired_flight_rows,pressure_jobs,stop_rows,report.queued_jobs);
             for f in p.flights.iter_mut().filter_map(Option::take){
                 let mut scratch=f.prepared.into_workspace();scratch.fill(0);
                 for mut row in f.rows{row.fill(0)}
@@ -652,6 +662,25 @@ mod tests{
             assert_eq!(stream.report().classes[2].r_sent,40*depth as u64);
             stream.stop();assert_eq!(stream.report().charged_bytes,0);
         }
+    }
+    #[test]
+    fn h3066_sparse_closed_group_can_send_early_without_touching_open_group(){
+        let mut stream=FixedStream::new(6,1,1400).unwrap();
+        stream.enable_max_pipeline(1).unwrap();
+        let mut arena=Arena::new(706,8,2048,8,64*1024).unwrap();
+        let mut src=Vec::new();
+        push(&mut stream,&mut arena,&[7u8;80],0,&mut src);
+        assert_eq!(stream.poll_pipeline_rows(MonoNs(5_999_999),4,false,|_,_,_,_|panic!("open group")).unwrap(),(0,0));
+        assert_eq!(stream.poll_pipeline_rows(MonoNs(6_000_000),4,true,|_,_,_,_|panic!("deadline-only")).unwrap(),(0,0));
+        let mut rows=Vec::new();
+        assert_eq!(stream.poll_pipeline_rows(MonoNs(6_000_000),4,false,|_,id,row,_|{
+            rows.push((id,row));DriverProof::Staged
+        }).unwrap(),(2,0));
+        assert_eq!(rows,vec![(1,0),(1,1)]);
+        stream.settle_pipeline(&[DriverProof::Copied,DriverProof::NotSent]).unwrap();
+        assert_eq!(stream.report().classes[0].r_sent,1);
+        assert_eq!(stream.pipeline.as_ref().unwrap().generated_rows,2);
+        stream.stop();assert_eq!(stream.report().charged_bytes,0);
     }
     #[test]
     fn m0_max_pipeline_sparse_tail_uses_existing_deadline(){

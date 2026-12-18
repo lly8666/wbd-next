@@ -952,7 +952,7 @@ fn stage_sources(
  #[cfg(feature="fec2_product_record")]
  fn send_fixed_parity(
      cfg:&NormalConfig,lane:&Arc<Mutex<Entry>>,
-     npf:&mut NativeTx,counters:&Counters,ip_id:&mut u16,
+     npf:&mut NativeTx,counters:&Counters,ip_id:&mut u16,deadline_only:bool,
  )->Result<bool,i32>{
      // The original FixedStream consumes a whole <=4-row quantum when
      // polled. Do not consume its PN/row if carrier admission is unavailable.
@@ -961,8 +961,8 @@ fn stage_sources(
      let (batch,copied_prefix_start)={
          let mut e=lock_owner(lane,counters,LockDirection::Tx)?;
          let first=e.owner.next_original_record_seq();
-         (fec2::stage_fixed_parity_entry(
-             &mut e,cfg.epoch,cfg.luid,cfg.ifindex
+         (fec2::stage_fixed_parity_entry_with_policy(
+             &mut e,cfg.epoch,cfg.luid,cfg.ifindex,deadline_only
          )?,first)
      };
      let count=batch.count as usize;
@@ -1275,6 +1275,13 @@ fn stage_sources(
      let mut lab_pressure_turn=false;
      // Cache Auto next check in the worker. A full packet batch never
      // takes an extra owner mutex for a 2-second policy decision.
+     #[cfg(feature="fec2_product_record")]
+     let early_idle_parity=cfg!(all(feature="m0_v4_probe",feature="winxdp_tx_trial"))
+         &&std::env::var("WBD_H3066_FEC_IDLE_EARLY").ok().as_deref()==Some("1");
+     #[cfg(feature="fec2_product_record")]
+     if cfg!(feature="m0_v4_probe") && std::env::var_os("WBD_H3066_FEC_IDLE_EARLY").is_some() {
+         eprintln!("WBD_H3066_FIXED_IDLE_POLICY early={}",early_idle_parity);
+     }
      let mut next_auto_check=m2_clock().0.saturating_add(2_000_000_000);
      // WAIT_ANY's first-signaled-index bias is real even with one owner
      // and 16 fixed WinSock shard events. Rotate owner class priority.
@@ -1453,7 +1460,7 @@ fn stage_sources(
                          }
                          early_control=send_control(&cfg,&lane,&mut npf,&counters,&mut ip_id)?;
                          #[cfg(feature="fec2_product_record")]
-                         if fixed{early_parity=send_fixed_parity(&cfg,&lane,&mut npf,&counters,&mut ip_id)?;}
+                         if fixed{early_parity=send_fixed_parity(&cfg,&lane,&mut npf,&counters,&mut ip_id,true)?;}
                      }
                  }
              }
@@ -1491,13 +1498,16 @@ fn stage_sources(
              if let Some(t)=tcp.as_mut(){
                  direct_progress|=t.flush_local(direct_return.as_ref().ok_or(BAD_STAGE)?,&direct_notify)?;
              }
-             // At most 10 already-due four-row quanta (32 sources ×125%).
+             // At most 10 four-row quanta after the source turn (32 sources ×125%).
              // Each original driver prefix settles before the next quantum.
              #[cfg(feature="fec2_product_record")]
              let parity=if fixed{
                  let mut sent=early_parity;
+                 // Only a drained source turn may borrow the existing
+                 // idle opportunity. Busy turns retain the old deadline.
+                 let deadline_only=!early_idle_parity||still_ready;
                  for _ in 0..(10-usize::from(early_parity)){
-                     if !send_fixed_parity(&cfg,&lane,&mut npf,&counters,&mut ip_id)
+                     if !send_fixed_parity(&cfg,&lane,&mut npf,&counters,&mut ip_id,deadline_only)
                          .map_err(|rc|{eprintln!("WBD_WINDOWS_NATIVE_TX_FAILURE stage=parity rc={rc}");rc})?{break}
                      sent=true;
                  }
