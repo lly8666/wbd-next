@@ -4,29 +4,29 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 3052,
-  "checkpoint_sha": "5fb967828b3201c04575b61dafd6e24d8934d4d4",
+  "sequence": 3053,
+  "checkpoint_sha": "0c6afaf0592f46d73fdfde558fbb2c93405c6dc7",
   "progress": "partial",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H3052: selected IPv6 Android native startup diagnosis",
-  "why_now": "0.3051 exact handset has IPv6 peer and authorized exec but exits locally before RAW/SYN; legacy lack of Go entry marker was not probative.",
-  "done_when": "Distinguish exact native startup failure classes and exercise two private physical path modes plus unchanged guard, application DNS and native transport policy.",
-  "next_action": "Check source locked native startup markers and isolate routed vs local IPv6. Never probe user peer.",
+  "current_task": "H3053: Android IPv6 cold ingress on verified cellular L3 devices",
+  "why_now": "Fresh H3052 physical receipt passes selected IPv6 route and TUN then exits before RAW. IPv6 cold Go rejected non-Ethernet interface, unlike existing Android IPv4 and steady Rust path.",
+  "done_when": "Prove IPv6 exact cold socket/filter and unchanged steady effects on an owned true kernel no-MAC link, preserve Ethernet regression and applicable DNS/Stop controls.",
+  "next_action": "Build independently signed Android candidate; verify actual L3 ingress rather than configuration or route only.",
   "unverified": true,
   "last_tested_source": "52821e23f55739202be0f49e0edf58bbc08ba690",
   "evidence_refs": [
     "docs/evidence/M0/20261218-H3051-ANDROID-SELECTED-NETWORK-AAAA.json"
   ],
   "context_refs": [
+    "docs/devlog/M0/20261218-M0-H3053-ANDROID-CELLULAR-IPV6-L3.md",
     "docs/devlog/M0/20261218-M0-H3052-ANDROID-IPV6-NATIVE-STARTUP.md",
     "docs/devlog/M0/20261218-M0-H3051-ANDROID-SELECTED-NETWORK-AAAA.md",
     "docs/devlog/M0/20261218-M0-H3050-ANDROID-IPV6-JAVA-STARTUP.md",
     "docs/devlog/M0/20261218-M0-H3049-ANDROID-SCOPED-IPV6-EGRESS.md",
     "docs/devlog/M0/20261218-M0-H3048-ANDROID-IPV6-DNS-BOUNDARY.md",
     "docs/devlog/M0/20261218-M0-H3047-ANDROID-MANAGED-DNS-UPSTREAM.md",
-    "docs/devlog/M0/20261218-M0-H3046-ANDROID-NORMAL-FEC-DATA.md",
-    "docs/devlog/M0/20261217-M0-H3045-ANDROID-FEATURE-PORT.md"
+    "docs/devlog/M0/20261218-M0-H3046-ANDROID-NORMAL-FEC-DATA.md"
   ],
   "open_requests": [],
-  "partial_summary": "Reported handset IPv6 endpoint was selected successfully. Exact native error was not captured in current safe receipt; physical Root fixture is distinct from stock."
+  "partial_summary": "H3052 exact isolated direct and routed startup evidence retained, mapped to a candidate local-layer defect; physical link type or success not yet available."
 }
