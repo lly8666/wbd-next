@@ -6,4 +6,11 @@ Product source: H3053 `c1afe13ccd00db8f6c41ab818d98a854dad81686`. No product cha
 - [Stock Android managed DNS and HTTPS](https://github.com/lly8666/wbd-next/actions/runs/50328309352), harness `68c791ab4babc7bf7cb293f7c9b06082f75ea9cd`: private authoritative A/AAAA, same-endpoint TCP and owned HTTPS. Does not touch third-party services, Private DNS configuration or the handset.
 - Separate follow-up: consent-based VpnService integration. Present Android port has no JNI implementation for WbdVpnService NativeOwner. Existing Root transport needs its already-authorized AF_PACKET/raw sockets; the product opens and configures its own TUN today. Do not relax the Root UID boundaries in lieu of a VPN handoff.
 
-Status: tests started; production fault and full-device mode are unverified. Root mode unchanged.
+## Subsequent receipts and integration seam
+
+- UDP/443 fixture on stock API36 no-MAC L3 completed with real IPv4 TCP EOF, two UDP sizes, L4 peer and owned Stop (artifact 17240687560). No selected ordinary-app route was claimed in that arm.
+- DNS/HTTPS initial run rejected the H3053 APK identifier; run 50328787055 reached immutable native inputs, but the replay fixture required top-level tree records in addition to the recursive comparison. The corrected [replay](https://github.com/lly8666/wbd-next/actions/runs/50329230751) is still pending; neither failing run reached business.
+- Core helper `4dcd9fd8f` borrows rather than takes the caller descriptor; verifies a named no-PI TUN and hands a CLOEXEC duplicate to the known core owner without changing routes. [Unprivileged component](https://github.com/lly8666/wbd-next/actions/runs/50328641675), [real kernel TUN](https://github.com/lly8666/wbd-next/actions/runs/50328912097), and [Android arm64/amd64 compile](https://github.com/lly8666/wbd-next/actions/runs/50328641182) passed in their stated scopes.
+- Development VpnService uses a non-exported consent entry; the service rechecks consent and requires a prepared authenticated lease before Builder.establish. It retains the original descriptor, expects core to adopt a duplicate, and joins/closes on attach failure, revoke or Stop. [Lifecycle CI](https://github.com/lly8666/wbd-next/actions/runs/50329319223) pending. The independently validated boundaries are not an end-to-end JNI/Root peer bridge. Do not distribute as a usable full-device VPN.
+
+Status: handset fault and full-device mode are unverified. Root application behavior unchanged.
