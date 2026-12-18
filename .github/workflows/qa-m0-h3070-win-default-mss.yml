@@ -6,10 +6,11 @@ on:
     paths: [.github/workflows/qa-m0-h3070-win-default-mss.yml, tools/m0_h3070_win_game.ps1]
 permissions: {contents: read, actions: read}
 concurrency:
-  group: h3070-default-mss-${{ github.ref }}
+  group: h3070-default-mss-${{ github.ref }}-${{ contains(github.event.head_commit.message, '[h3070-game-replay]') && 'replay' || 'candidate' }}
   cancel-in-progress: true
 jobs:
   build:
+    if: ${{ !contains(github.event.head_commit.message, '[h3070-game-replay]') }}
     runs-on: windows-2025
     timeout-minutes: 30
     steps:
@@ -93,6 +94,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with: {name: winxdp-release, path: 'xdp-build/WBD-Windows-amd64-WinXDP.zip', if-no-files-found: error, retention-days: 14}
   build-linux:
+    if: ${{ !contains(github.event.head_commit.message, '[h3070-game-replay]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
@@ -110,10 +112,11 @@ jobs:
         with: {name: matching-linux-product, path: linux-product.tgz, if-no-files-found: error}
   windows-browser-upload:
     needs: [build, build-linux]
+    if: ${{ always() && !cancelled() && (contains(github.event.head_commit.message, '[h3070-game-replay]') || (needs.build.result == 'success' && needs.build-linux.result == 'success')) }}
     strategy:
       fail-fast: false
       matrix:
-        mode: [fixed, game2-fec, game4-fec]
+        mode: ${{ contains(github.event.head_commit.message, '[h3070-game-replay]') && fromJSON('["game2-fec","game4-fec"]') || fromJSON('["fixed","game2-fec","game4-fec"]') }}
     runs-on: windows-2025
     timeout-minutes: 51
     env:
@@ -132,6 +135,7 @@ jobs:
       H2882_WIN_SOURCE: 0553189ddd90cdbaa3247df671a9f75bf8879e06
       H2882_LINUX_SOURCE: 0553189ddd90cdbaa3247df671a9f75bf8879e06
       WBD_H2881_UNIFIED_SHARED: '1'
+      WBD_H3070_FROZEN_PRODUCT: ${{ contains(github.event.head_commit.message, '[h3070-game-replay]') && 'ea3ec716a3e4d1fa88220af363a9ae5468a71359' || '' }}
       WBD_H3070_GAME_DEFAULT: ${{ matrix.mode != 'fixed' && '1' || '0' }}
       WBD_H2929_DEFAULT_RECOVERY: '1'
     steps:
@@ -286,9 +290,26 @@ jobs:
       - name: Prepare headless Edge control
         run: python -m pip install playwright==1.51.0
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c80933
+        if: ${{ env.WBD_H3070_FROZEN_PRODUCT == '' }}
         with: {name: winxdp-release, path: candidate-win}
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c80933
+        if: ${{ env.WBD_H3070_FROZEN_PRODUCT == '' }}
         with: {name: matching-linux-product, path: candidate-linux}
+      - name: Load the exact immutable Game pair from H3070
+        if: ${{ env.WBD_H3070_FROZEN_PRODUCT != '' }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git diff --exit-code "$WBD_H3070_FROZEN_PRODUCT" HEAD -- crates r0 Cargo.toml Cargo.lock android
+          mkdir -p candidate-win candidate-linux
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17232300589/zip" > win-pinned.zip
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17230224530/zip" > linux-pinned.zip
+          echo '536ef23e7dbaeae40f295eeb7ef5dfde238f35d5043ec555c192adc089acf3ed  win-pinned.zip' | sha256sum -c
+          echo '717a10a6a29a43015e3d870134f1ae491033a780db827edf67ff6c1cf4170cfb  linux-pinned.zip' | sha256sum -c
+          unzip win-pinned.zip WBD-Windows-amd64-WinXDP.zip -d candidate-win
+          unzip linux-pinned.zip linux-product.tgz -d candidate-linux
       - name: Run exact candidate without MSS or FEC overrides
         shell: pwsh
         timeout-minutes: 20
@@ -299,7 +320,8 @@ jobs:
           Move-Item linux-product released-linux
           Expand-Archive candidate-win/WBD-Windows-amd64-WinXDP.zip candidate-win/payload
           $m=Get-Content candidate-win/payload/package-manifest.json -Raw | ConvertFrom-Json -AsHashtable
-          if($m.source_sha -ne $env:GITHUB_SHA){throw 'candidate Windows qualification source mismatch'}
+          $product=if($env:WBD_H3070_FROZEN_PRODUCT){$env:WBD_H3070_FROZEN_PRODUCT}else{$env:GITHUB_SHA}
+          if($m.source_sha -ne $product){throw 'candidate Windows qualification source mismatch'}
           foreach($key in $m.files.Keys){
             if((Get-FileHash (Join-Path candidate-win/payload $key)).Hash.ToLowerInvariant() -ne $m.files[$key]){throw 'candidate bytes mismatch'}
           }
@@ -319,7 +341,7 @@ jobs:
             Copy-Item candidate-win/payload/wbd-client.exe "$out/wbd-client-embedded.exe" -Force
             Copy-Item candidate-win/payload/wbd-client.exe "$out/wbd-client.exe" -Force
             Copy-Item candidate-win/payload/wbd_engine.dll "$out/wbd_engine.dll" -Force
-            $env:WIN_PRODUCT_SOURCE=$env:GITHUB_SHA
+            $env:WIN_PRODUCT_SOURCE=$product
             Remove-Item Env:WBD_H3066_FEC_IDLE_EARLY -ErrorAction SilentlyContinue
             Remove-Item Env:WBD_H3067_ALIGN_LOCAL_MSS -ErrorAction SilentlyContinue
             foreach($key in @('LINUX_BINARY_SRC','WBD_WL_BINARY_SOURCE','H2882_WIN_SOURCE','H2882_LINUX_SOURCE')){

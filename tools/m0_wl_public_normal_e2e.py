@@ -524,6 +524,7 @@ if mixed_routed and (routed_off or paired_ge20 or udp_routed_ge20 or mixed_game4
                      mixed_game4!=routed_game4 or mixed_game2!=routed_game2 or
                           (routed_game2_up and not mixed_game2_ge20)):
  raise RuntimeError("mixed requires the exclusive routed Fixed6 GE10 downlink arm" if (routed_game2_ge10_mixed_down or routed_game4_ge10_mixed_down) else "mixed requires the exclusive routed Game2 Fixed6 GE5 downlink arm" if routed_game2_ge5_mixed_down else "mixed requires the exclusive routed Game4 Fixed6 GE5 downlink arm" if routed_game4_ge5_mixed_down else "mixed requires one routed Fixed6 GE20 Game2 or Game4 up/down arm")
+h3070=False
 routed_owner=routed_topology=None
 h2975_capture=None
 h2975_audit=os.environ.get('WBD_H2975_WIN_AUDIT')=='1'
@@ -746,7 +747,7 @@ try:
   expected_win=("7294a749d090bf31ef9207d3ff59b10c25adc5e5" if routed_game4_off else
                 "d1bd7c4d747e269799c928a08ec558b6290a25fa" if routed_game2_off else "3a015f9133b80641c13d46c15152012f4b2cfc4c")
   if h3070:
-   expected_win=os.environ["GITHUB_SHA"]
+   expected_win=os.environ.get("WBD_H3070_FROZEN_PRODUCT") or os.environ["GITHUB_SHA"]
   if routed_game4:
    scope=(not routed_game2 and mode==("game4" if routed_game4_off else "game4-fec") and game4_native_origin_tcp and
           os.environ.get("WBD_M0_ARCH_WIN_GAME")==("w1q-game4-off" if routed_game4_off else "w1q-game4") and
@@ -2463,7 +2464,17 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
      raise RuntimeError(f"{game_mode} bulk underlay has an active impairment path")
     return {"eth0_qdisc":qdisc,"eth0_ingress":ingress}
    clean_before=clean_link() if not routed_game else None
-   if f"WBD_M0_ARCH_L4_GAME role=server lanes={lanes} owner_rings=1 tx_business_only=1" not in (out/"server.log").read_text(errors="replace"):
+   server_l4=(out/"server.log").read_text(errors="replace")
+   if routed_game and h3070:
+    # The shared L4 ring predates per-lane L4 owner logs. Require
+    # both a routed COPY ring and this admitted Game lease using it.
+    host=re.escape(routed_topology["host"])
+    actual_l4=(re.search(r"WBD_M0_ARCH_L4 active=1 tx_only=1 actual_zerocopy=0 slots=[1-9]\d* ifindex=[1-9]\d* peer="+host+r" routed=1\b",server_l4)
+               and re.search(rf"WBD_CLIENT_QOS_APPLIED server=true .* carrier={game_mode} backend=l4\b",server_l4)
+               and "WBD_M0_L4_RING_OPEN " in server_l4)
+   else:
+    actual_l4=f"WBD_M0_ARCH_L4_GAME role=server lanes={lanes} owner_rings=1 tx_business_only=1" in server_l4
+   if not actual_l4:
     raise RuntimeError(f"actual Linux {game_mode} COPY owner not active before bulk")
    bulk_case=origin_case+"-"+bulk_dir
    bulk_seconds=300 if game_tcp300 else 30

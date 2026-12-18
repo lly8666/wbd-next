@@ -1,9 +1,11 @@
 # Only an isolated Windows Actions runner with a fresh owned WSL peer.
 $ErrorActionPreference='Stop'
 $mode=$env:WBD_WL_PUBLIC_MODE
+$source=if($env:WBD_H3070_FROZEN_PRODUCT){$env:WBD_H3070_FROZEN_PRODUCT}else{$env:GITHUB_SHA}
+if($env:WBD_H3070_FROZEN_PRODUCT -and $source -ne 'ea3ec716a3e4d1fa88220af363a9ae5468a71359'){throw 'unrecognized frozen H3070 candidate'}
 if($env:GITHUB_ACTIONS -ne 'true' -or $env:GITHUB_REF -ne 'refs/heads/experiment/m0-browser-upload-h3058' -or
    $env:WBD_H3070_GAME_DEFAULT -ne '1' -or $mode -notin @('game2-fec','game4-fec') -or
-   $env:WIN_PRODUCT_SOURCE -ne $env:GITHUB_SHA -or $env:LINUX_BINARY_SRC -ne $env:GITHUB_SHA){
+   $env:WIN_PRODUCT_SOURCE -ne $source -or $env:LINUX_BINARY_SRC -ne $source){
   throw 'H3070 isolated exact-source Game scope required'
 }
 $n=if($mode -eq 'game4-fec'){4}else{2}
@@ -48,7 +50,10 @@ try {
   $stop=$r.PSObject.Properties["game${n}_router_cleanup"].Value
   $log=Get-Content result/wl-public/client.log -Raw
   $fec=[regex]::Match($log,"WBD_GAME_FEC_PIPELINE_STOP depth=\d+ lanes=$n peak_flights=\d+ source_offered=\d+ repair_copied=([1-9]\d*)")
-  if($r.product_binary_source -ne $env:GITHUB_SHA -or $r.linux_binary_source -ne $env:GITHUB_SHA -or
+  $serverLog=Get-Content result/wl-public/server.log -Raw
+  $l4=[regex]::Match($serverLog,'WBD_M0_ARCH_L4_STOP published=([1-9]\d*) completed=(\d+) full=\d+ kicks=\d+ pending=0')
+  if($r.product_binary_source -ne $source -or $r.linux_binary_source -ne $source -or
+     !$l4.Success -or $l4.Groups[1].Value -ne $l4.Groups[2].Value -or
      $r.mode_public -ne "PASS_ACTUAL_WINDOWS_LINUX_NATIVE_$mode" -or $r.stop -ne 'PASS_BOTH_OWNED' -or
      $up.status -ne 'MEASURED_EXACT' -or $up.rx_mbps -le 0 -or $up.fixture_injected_delay_ms -ne 400 -or
      $up.fixture_injected_loss_pct -ne 20 -or $stop -ne 'OWNED_REMOVED' -or !$fec.Success -or
