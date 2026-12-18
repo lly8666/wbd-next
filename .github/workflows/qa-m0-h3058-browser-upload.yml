@@ -197,13 +197,13 @@ jobs:
       WBD_H3058_BROWSER_UPLOAD: '1'
       WBD_OUTER_STRESS: ge20
       WBD_PRODUCT_SOURCE: 0553189ddd90cdbaa3247df671a9f75bf8879e06
-      PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/h3058-browser
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with: {persist-credentials: false, fetch-depth: 0}
       - name: Verify released product and install browser fixture tools
         env:
           GH_TOKEN: ${{ github.token }}
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/h3058-browser
         run: |
           set -euo pipefail
           git diff --quiet "$WBD_PRODUCT_SOURCE" HEAD -- crates r0 Cargo.toml Cargo.lock
@@ -220,6 +220,7 @@ jobs:
       - name: Real same-runner Linux browser uploads
         env:
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/h3058-browser
         run: |
           sudo --preserve-env=GITHUB_ACTIONS,GITHUB_REF,GITHUB_SHA,GITHUB_RUN_ID,RUNNER_ENVIRONMENT,WBD_H3058_BROWSER_UPLOAD,WBD_OUTER_STRESS,WBD_PRODUCT_SOURCE,PLAYWRIGHT_BROWSERS_PATH "$RUNNER_TEMP/h3058-py/bin/python" -u tools/m0_outer_linux.py fixed 4
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
