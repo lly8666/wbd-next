@@ -1,7 +1,11 @@
 # One GitHub-hosted runner, one WSL guest and one mode. Only the test-owned
 # vEthernet underlay, exact test ports and ActiveStore routes are touched.
 $ErrorActionPreference = 'Stop'
-if ($env:GITHUB_ACTIONS -ne 'true' -or $env:GITHUB_REF -ne 'refs/heads/experiment/m0-dual-rust-tcp') {
+$audit = $env:WBD_OUTER_IPV6_AUDIT -eq '1'
+$auditBranch = 'refs/heads/experiment/m0-win-ipv6-audit-0553189d'
+if ($env:GITHUB_ACTIONS -ne 'true' -or
+    ($audit -and ($env:GITHUB_REF -ne $auditBranch -or $env:WIN_PRODUCT_SOURCE -ne '0553189ddd90cdbaa3247df671a9f75bf8879e06')) -or
+    (!$audit -and $env:GITHUB_REF -ne 'refs/heads/experiment/m0-dual-rust-tcp')) {
     throw 'native outer smoke is scoped to the experiment runner'
 }
 $version = $env:WBD_WL_NATIVE_OUTER_FAMILY
@@ -28,6 +32,9 @@ $prefix = '10.248.82.0/30'
 $ownedAddr = $false
 $ownedRoute = $false
 $ownedDns = $false
+$auditAddr = 'fd42:b0d:82::3'
+$auditPrefix = $auditAddr + '/128'
+$ownedAuditRoute = $false
 try {
     if ($version -eq '6') {
         $hostIP = 'fd42:b0d:81::1'
@@ -45,6 +52,17 @@ try {
     }
     New-NetRoute -DestinationPrefix $prefix -InterfaceIndex $index -NextHop $gateway -PolicyStore ActiveStore | Out-Null
     $ownedRoute = $true
+    if ($audit) {
+        if ($version -ne '6' -or $env:WBD_WL_PUBLIC_MODE -ne 'normal') { throw 'H3048 one IPv6 Normal scene only' }
+        if (@(Get-NetRoute -DestinationPrefix $auditPrefix -PolicyStore ActiveStore -ErrorAction SilentlyContinue).Count) {
+            throw 'H3048 candidate found a foreign route'
+        }
+        $env:WBD_OUTER_AUDIT_IFINDEX = [string]$index
+        New-NetRoute -DestinationPrefix $auditPrefix -InterfaceIndex $index -NextHop $gateway -PolicyStore ActiveStore | Out-Null
+        $ownedAuditRoute = $true
+        New-NetFirewallHyperVRule -Name ($name+'-audit-udp') -DisplayName ($name+'-audit-udp') -Direction Inbound -Action Allow -Enabled True -Profiles Any -VMCreatorId $creator[0].VMCreatorId -Protocol UDP -LocalAddresses $auditAddr -RemoteAddresses $hostIP -LocalPorts @('46061','46062','46063') | Out-Null
+        New-NetFirewallHyperVRule -Name ($name+'-audit-tcp') -DisplayName ($name+'-audit-tcp') -Direction Inbound -Action Allow -Enabled True -Profiles Any -VMCreatorId $creator[0].VMCreatorId -Protocol TCP -LocalAddresses $auditAddr -RemoteAddresses $hostIP -LocalPorts @('46071','46072','46073') | Out-Null
+    }
     $ports = @(41031..41158 | ForEach-Object { [string]$_ })
     New-NetFirewallHyperVRule -Name $name -DisplayName $name -Direction Inbound -Action Allow -Enabled True -Profiles Any -VMCreatorId $creator[0].VMCreatorId -Protocol TCP -LocalAddresses $serverIP -RemoteAddresses $hostIP -LocalPorts @('443') -RemotePorts $ports | Out-Null
     if ($env:WBD_WL_PUBLIC_MODE -eq 'auto') {
@@ -73,9 +91,26 @@ try {
     python -u tools/m0_outer_windows.py
     if ($LASTEXITCODE -ne 0) { throw 'original Windows / WSL native outer exchange failed' }
 } finally {
+    if ($ownedAuditRoute) {
+        Remove-NetRoute -DestinationPrefix $auditPrefix -InterfaceIndex $index -NextHop $gateway -PolicyStore ActiveStore -Confirm:$false
+        foreach ($auditRule in @($name+'-audit-udp'; $name+'-audit-tcp')) {
+            Remove-NetFirewallHyperVRule -Name $auditRule -ErrorAction SilentlyContinue
+        }
+    }
     if ($ownedRoute) { Remove-NetRoute -DestinationPrefix $prefix -InterfaceIndex $index -NextHop $gateway -PolicyStore ActiveStore -Confirm:$false }
     if ($ownedAddr) { Remove-NetIPAddress -IPAddress $hostIP -InterfaceIndex $index -PolicyStore ActiveStore -Confirm:$false }
     if ($ownedDns) { Remove-NetFirewallHyperVRule -Name ($name+'-dns') -ErrorAction SilentlyContinue }
     Remove-NetFirewallHyperVRule -Name $name -ErrorAction SilentlyContinue
     Remove-NetFirewallRule -Name ($name+'-tcp'),($name+'-udp') -ErrorAction SilentlyContinue
+}
+
+if ($audit) {
+    if (@(Get-NetRoute -DestinationPrefix $auditPrefix -PolicyStore ActiveStore -ErrorAction SilentlyContinue).Count -or
+        @(Get-NetIPAddress -IPAddress $hostIP -InterfaceIndex $index -PolicyStore ActiveStore -ErrorAction SilentlyContinue).Count -or
+        @(Get-NetFirewallHyperVRule -Name ($name+'-audit-udp') -ErrorAction SilentlyContinue).Count -or
+        @(Get-NetFirewallHyperVRule -Name ($name+'-audit-tcp') -ErrorAction SilentlyContinue).Count) {
+        throw 'H3048 exact owned IPv6 fixture left Windows residue'
+    }
+    [ordered]@{source_sha=$env:WIN_PRODUCT_SOURCE; harness_sha=$env:GITHUB_SHA; destination=$auditPrefix; windows_route_and_address_remaining=0; hyperv_rules_remaining=0} |
+        ConvertTo-Json | Set-Content result/h3048-owned-cleanup.json
 }

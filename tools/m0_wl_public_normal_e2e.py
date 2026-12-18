@@ -106,6 +106,12 @@ if outer_mixed_qos and (outer_smoke!="6" or mode!="normal" or not unified_shared
 # H3003's host-only Auto replay retains both original binary SHAs. Only the
 # harness changed and the workflow verifies product-tree identity before use.
 outer_source=os.environ.get("GITHUB_SHA")
+h3048_ipv6_audit=os.environ.get("WBD_OUTER_IPV6_AUDIT")=="1"
+if h3048_ipv6_audit:
+ from m0_outer_ipv6_audit import SOURCE as h3048_source, scope as h3048_scope
+ if not h3048_scope() or (outer_smoke,mode)!=("6","normal"):
+  raise RuntimeError("H3048 is a source-locked Windows Normal IPv6 outer fixture")
+ outer_source=h3048_source
 outer_padding=os.environ.get("WBD_OUTER_PADDING_MODE") or None
 if outer_padding and (not outer_smoke or outer_padding not in ("off","tls","flows")):
  raise RuntimeError("invalid scoped outer padding fixture")
@@ -1026,6 +1032,8 @@ try:
  args=[str(cli),"--native-v4-product","--control-stdin","--server-ip",peer,"--server-port","443","--source-port","41031","--server-name","wbd-v4.example.test","--route-key-hex-file",str(route_local),"--tls-ca-pem",str(out/"cert.pem"),"--username",user,"--password",password,"--tunnel-id",tunnel,"--installation-id","445566778899aabbccddeeff00112233","--lease4","10.66.0.2/32","--adapter","WBDWLMAIN","--state-path",str(out/"owned-wal.json"),"--mtu",str(configured_mtu),"--lanes",str(lanes),"--fec-mode",("fixed" if fixed6 else "off"),
   "--fec-parity",("4" if fixed6 else "0"),"--fec.mode",client_fec,
   "--fec.profile",("maximum" if fixed6 or game_fixed else "strong"),"--route-mode",(game_route if p029b_game_case else "bypass-lan-cn" if p029_direct or p029_p1_cn or p029_game4_cn or p029b_b2 or p029b_b4 else "all" if p029_v3 or p029b_b5 else "bypass-lan"),"--outer-repair",outer_repair]
+ if h3048_ipv6_audit:
+  args[args.index("--route-mode")+1]="all"
  if game_download_bbr and os.environ.get("WBD_XDP_GAME_DOWNLOAD_TRANSPORT")=="tcp":
   args[args.index("--route-mode")+1]="all"
  if timed_rotation:
@@ -3852,6 +3860,14 @@ print(json.dumps(result),flush=True)
    raise RuntimeError(f"outer smoke OS MTU mismatch: expected={expected} Linux={inner} Windows={windows_inner}")
   report["outer_app"]=exchange(out,server_cmd,lambda *a:list(a),unix,
                                "10.66.0.2","10.66.0.1","10.66.0.2",expected)
+  if h3048_ipv6_audit:
+   from m0_outer_ipv6_audit import probe as ipv6_app_probe
+   assert w.poll() is None and s.poll() is None
+   active=(out/"client.log").read_text(errors="replace")
+   assert "WBD_WINDOWS_CLIENT_READY" in active and "WBD_PLAN029B_V3_COLD_EFFECTIVE route_mode=0 " in active
+   assert "WBD_WINDOWS_NATIVE_DISCONNECTED_V1" not in active
+   ipv6_app_probe("active",out)
+   assert w.poll() is None and s.poll() is None
   if outer_mixed_qos:
    assert w.poll() is None and s.poll() is None
    linux_priority="low" if os.environ["WBD_CLIENT_PRIORITY"]=="high" else "high"

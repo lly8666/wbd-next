@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import re
+import secrets
 from select import select
 import subprocess
 import sys
@@ -57,7 +58,7 @@ def ipv6_path(stack, h, router):
             "router_to_server": to_server, "router_to_windows": to_host}
 
 
-def guest(path, family, mode, host4, guest4, padding="", stress=""):
+def guest(path, family, mode, host4, guest4, padding="", stress="", audit_token=""):
     if padding and padding != "none":
         assert padding in ("off", "tls", "flows")
         os.environ["WBD_OUTER_PADDING_MODE"] = padding
@@ -73,6 +74,11 @@ def guest(path, family, mode, host4, guest4, padding="", stress=""):
             topology = router.configure(host4)
         h.root("ethtool", "-K", router.VETH, "gro", "off", "gso", "off", "tso", "off")
         topology.update(namespace=h.NODE, server_interface=router.WAN)
+        if audit_token:
+            from m0_outer_ipv6_audit import ORIGIN, guest_witness
+            assert family == "6" and mode == "normal" and re.fullmatch(r"[0-9a-f]{32}", audit_token)
+            h.ns(h.NODE, "ip", "-6", "addr", "add", ORIGIN+"/128", "dev", router.WAN, "nodad")
+            owned.enter_context(guest_witness(out, h.NODE, "eth0", audit_token))
         lanes = int(mode[4]) if mode.startswith("game") else 1
         if mode == "auto":
             owned.enter_context(authority(out, [], guest4, host4, topology["endpoint"]))
@@ -171,6 +177,14 @@ def host():
     assert os.environ.get("GITHUB_ACTIONS") == "true" and os.name == "nt"
     mode, family = os.environ["WBD_WL_PUBLIC_MODE"], os.environ["WBD_WL_NATIVE_OUTER_FAMILY"]
     out = Path("result/wl-public").resolve()
+    audit = os.environ.get("WBD_OUTER_IPV6_AUDIT") == "1"
+    token = ""
+    if audit:
+        from m0_outer_ipv6_audit import evaluate, probe, scope
+        assert scope() and (mode, family) == ("normal", "6")
+        assert not os.environ.get("WBD_OUTER_STRESS") and os.environ.get("WBD_PLAN029_NATIVE_V3_TRIAL") == "0"
+        token = secrets.token_hex(16)
+        os.environ["WBD_OUTER_IPV6_AUDIT_TOKEN"] = token
 
     def unix(path):
         p = Path(path).resolve()
@@ -182,7 +196,7 @@ def host():
                                   unix(__file__), "guest", unix(out), family, mode,
                                   os.environ["WBD_OUTER_HOST4"], os.environ["WBD_OUTER_GUEST4"],
                                   os.environ.get("WBD_OUTER_PADDING_MODE") or "none",
-                                  os.environ.get("WBD_OUTER_STRESS") or "none"],
+                                  os.environ.get("WBD_OUTER_STRESS") or "none", token],
                                   stdin=subprocess.PIPE, stdout=log, stderr=subprocess.STDOUT)
         try:
             for _ in range(240):
@@ -193,7 +207,11 @@ def host():
                 time.sleep(.1)
             else:
                 raise TimeoutError("WSL route or capture readiness")
+            if audit:
+                probe("before", out)
             subprocess.run([sys.executable, "-u", "tools/m0_wl_public_modes_e2e.py"], timeout=300 if os.environ.get("WBD_OUTER_STRESS") else 240, check=True)
+            if audit:
+                probe("after", out)
         finally:
             owner.stdin.close()
             try:
@@ -204,6 +222,8 @@ def host():
     if owner.returncode != 0 or "OUTER_WSL_ROUTE_REMOVED" not in router_log.read_text():
         raise RuntimeError("WSL wire or cleanup failed: "+router_log.read_text(errors="replace")[-1200:])
     verify(out, mode, int(family))
+    if audit:
+        evaluate(out, json.loads((out/(mode+"-report.json")).read_text()))
     if os.environ.get("WBD_OUTER_WIN_STARVATION") == "1":
         sample = json.loads((out/"outer-starvation.json").read_text())
         assert sample["status"] == "MEASURED", sample["status"]
