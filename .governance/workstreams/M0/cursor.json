@@ -5,17 +5,17 @@
   "reservation_revision": 4,
   "assignment_epoch": 1,
   "sequence": 3048,
-  "checkpoint_sha": "9a5cc87563753464e48411d258da58f31e2cae39",
+  "checkpoint_sha": "1f5e42d0c5f33cb538ebc3d360845e289b561db8",
   "progress": "partial",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H3048: separate managed Android app DNS, IPv6 bootstrap and HTTPS outcome",
+  "current_task": "H3048: qualified Android managed AAAA behavior and independent server IPv6; desktop audit",
   "why_now": "The current handset uses H3047; particular browser failures persist after an authenticated managed-DNS startup, without a recorded app response. The historical IPv4-only managed scope suppressed application AAAA.",
   "done_when": "Compare same-owned IPv4, IPv6 and HTTPS outcomes; qualify Android app AAAA versus independent peer IPv6 bootstrap; distinguish Windows and Linux client policy from outer IPv6 tests.",
-  "next_action": "Run source-locked H3047 baseline, then package and test Android-managed AAAA-only adjustment; desktop investigation is read-only.",
+  "next_action": "Track the Windows capture receipt independently; any handset site result is user-observed and must not be inferred from synthetic HTTPS tests.",
   "unverified": true,
-  "last_tested_source": "82cdbfe83d643d59a9da635aee25fdaca13391fc",
+  "last_tested_source": "1f5e42d0c5f33cb538ebc3d360845e289b561db8",
   "evidence_refs": [
-    "docs/evidence/M0/20261218-H3047-ANDROID-MANAGED-DNS-QUALIFICATION.json"
+    "docs/evidence/M0/20261218-H3048-ANDROID-AAAA-BOOTSTRAP-AND-DESKTOP-IPV6.json"
   ],
   "context_refs": [
     "docs/devlog/M0/20261218-M0-H3048-ANDROID-IPV6-DNS-BOUNDARY.md",
@@ -28,5 +28,5 @@
     "docs/devlog/M0/20261217-M0-H3041-ANDROID-16K-APK.md"
   ],
   "open_requests": [],
-  "partial_summary": "Physical H3047 report proves only managed DNS startup and cleanup, not any selected hostname result. No public endpoint runs. Exact H3047 network/UI evidence remains prior tested source."
+  "partial_summary": "Same product Android 36 verified managed NOERROR/NODATA, unchanged system/excluded AAAA, A/HTTP/native data and an independent actual IPv6 hostname bootstrap; desktop Linux confirmed direct ordinary IPv6, Windows separate packet audit in progress. No physical phone or external site assertions."
 }

@@ -69,7 +69,7 @@
     },
     {
       "platform": "Stock Android 15 x86_64 private Wi-Fi / original Linux L4",
-      "scope": "Authorized root CLI Normal IPv4: real ordinary unbound App TCP/UDP, authenticated /32, source, private WLAN before/after and same-run no-foreground control, owned Stop. Not APK manager/physical phone or other modes.",
+      "scope": "Controlled route/lease, TCP/UDP hash/EOF and Stop on ordinary Wi-Fi app; includes foreground contrast. No actual device manager.",
       "status": "FUNCTIONAL_PASS",
       "source_sha": "885c078a71269f4c0ec4044da215096f4fc3c02a",
       "evidence": "docs/evidence/M0/20261217-H3038-ANDROID-ROOT-NORMAL4-BUSINESS-PASS.json"
@@ -83,7 +83,7 @@
     },
     {
       "platform": "Stock Android 15 x86_64 two distinct ordinary UIDs / Linux L4",
-      "scope": "Root CLI single/group/all, verified positive and excluded source/target TCP/UDP, direct Wi-Fi A/B and owned Stop. Installed unlaunched APK only for true app ID; no Root Manager GUI qualification.",
+      "scope": "Single/group/all UID routing, applied/excluded TCP/UDP, Wi-Fi and Stop; installed APK solely for AppID.",
       "status": "FUNCTIONAL_PASS",
       "source_sha": "885c078a71269f4c0ec4044da215096f4fc3c02a",
       "evidence": "docs/evidence/M0/20261217-H3039-ANDROID-ROOT-STOCK-UID-ROUTES-PASS.json"
@@ -111,14 +111,14 @@
     },
     {
       "platform": "Android ARM64/x86_64 signed debug APK 16 KiB ELF layout",
-      "scope": "Both embedded native program/library p_align and virtual/file congruence, GNU_RELRO, architecture, hashes, APK signature; exact x86 ordinary launcher separately confirmed. No physical 16 KiB runtime.",
+      "scope": "16 KiB native ELF/linker layout, architecture, hashes, signed APK and ordinary x86 launcher. No physical 16 KiB kernel.",
       "status": "BUILD_PASS",
       "source_sha": "3a2f69b31ba1a3367ed5942eba028213cb64b33d",
       "evidence": "docs/evidence/M0/20261217-H3041-ANDROID-16K-ELF-BUILD-AND-ACTUAL-GUI.json"
     },
     {
       "platform": "Stock Android 15 x86_64, 16 KiB-aligned native bytes, private Wi-Fi / original Linux L4",
-      "scope": "Exact signed delivery source: actual normal external IPv6 default and authenticated high/small QoS, ordinary app inner IPv4 TCP hash/EOF and UDP, owned Stop. Not 16 KiB kernel, physical manager, or load policy.",
+      "scope": "Exact package: IPv6 outer with IPv4 App traffic, high/small authenticated QoS and Stop; no hardware or contention proof.",
       "status": "FUNCTIONAL_PASS",
       "source_sha": "3a2f69b31ba1a3367ed5942eba028213cb64b33d",
       "evidence": "docs/evidence/M0/20261217-H3041-ANDROID-16K-NATIVE-IPV6-STOCK-PASS.json"
@@ -160,7 +160,7 @@
     },
     {
       "platform": "Android Normal IPv4 stock x86_64 rooted CLI + separate ARM64/x86_64 handoff APK",
-      "scope": "H3043 exact controlled ordinary-app TCP/UDP, owned Stop, observed authenticated retirement of dedicated Go cold RX; true host test without Ethernet prefilter. Physical manager/business not run.",
+      "scope": "H3043 actual IPv4 App TCP/UDP and Stop, authenticated old Go RX retirement. No physical device.",
       "status": "FUNCTIONAL_PASS",
       "source_sha": "7d17adecd82ce113fe62437836c5b2d394dc1b03",
       "evidence": "docs/evidence/M0/20261217-H3043-ANDROID-IPV4-COLD-RX-HANDOFF-PASS.json"
@@ -227,6 +227,13 @@
       "status": "FUNCTIONAL_PASS",
       "source_sha": "82cdbfe83d643d59a9da635aee25fdaca13391fc",
       "evidence": "docs/evidence/M0/20261218-H3047-ANDROID-MANAGED-DNS-QUALIFICATION.json"
+    },
+    {
+      "platform": "Stock Android 36 / exact Linux L4",
+      "scope": "H3048 managed AAAA empty; System/excluded unchanged, A and data/Stop intact. Explicit AAAA server startup authenticates IPv6 outer.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "1f5e42d0c5f33cb538ebc3d360845e289b561db8",
+      "evidence": "docs/evidence/M0/20261218-H3048-ANDROID-AAAA-BOOTSTRAP-AND-DESKTOP-IPV6.json"
     },
     {
       "platform": "Android ARM64 actual device",

@@ -34,6 +34,34 @@ A requests still go to the selected real upstream without rewriting.
 Peer startup DNS remains separate as does system-follow mode.
 This is an application DNS policy, not device-wide IPv6 egress control.
 
+## Evidence
+
+Exact 0.3048 Android and Linux L4 source 1f5e42d0c5f33cb538ebc3d360845e289b561db8.
+Four stock Android 36 arms observed selected UDP/TCP AAAA locally empty in
+all three managed modes (zero such upstream queries), ordinary A and
+business/TLS controls intact, and genuine AAAA retained by stock System
+mode and an excluded UID. 50213689038 independently used the exact
+configured IPv6 resolver, AAAA-only private server, authenticated IPv6
+outer and ordinary IPv4 business and Stop. It is not a test of a
+handset or of blank GUI Platform DNS. First API image provisioning
+failure was before product execution.
+
+H3047 Off and Fixed6 each distinguished an exact tunnel DNS A answer
+and authentic IPv4 application route from successful HTTPS, a hostname-
+mismatched rejection, and an actual connection reset. These passed
+within a workflow whose independent stock IPv6 application witness
+reported no AOSP resolver AAAA on wire and was inconclusive.
+The original report cannot classify any real website from these results.
+
+Linux native 0553189ddd90cdbaa3247df671a9f75bf8879e06 had direct ordinary
+IPv6 TCP and UDP on the private physical WAN before, while authenticated
+outer IPv6 and authenticated inner IPv4 were serving, and after Stop,
+with matching independent payload hashes and source. The known IPv4
+TUN still did not own an IPv6 route. The Windows measurement uses the
+same product and W1Q stock Normal/all; initial proof of physical app
+egress is retained separately from the incomplete capture summary.
+No desktop product change.
+
 ```feature-impact
 {"kind":"updated","ids":["android-root-client"],"reason":"Restore IPv4-only ordinary app address filtering in managed DNS, without changing bootstrap or route ownership."}
 ```

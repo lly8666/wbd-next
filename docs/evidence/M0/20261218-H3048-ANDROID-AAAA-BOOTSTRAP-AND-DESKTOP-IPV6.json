@@ -1,0 +1,266 @@
+{
+  "schema_version": 1,
+  "role_id": "M0",
+  "task_id": "M0-DUAL-RUST-TCP",
+  "kind": "functional",
+  "source_sha": "1f5e42d0c5f33cb538ebc3d360845e289b561db8",
+  "harness_sha": "5cbe9056381baf46793f6a53b4f5960af195b73b",
+  "run_id": "50213428635",
+  "attempt": 1,
+  "artifact_id": "17190142185",
+  "artifact_zip_sha256": "bb1858de940f584a3a13886d501d94bfbf9178c5292ac696009e651672e653a3",
+  "artifact_verified": true,
+  "result": "PASS",
+  "classification": "ANDROID_IPV4_MANAGED_AAAA_POLICY_AND_ISOLATED_BOOTSTRAP",
+  "feature_scope": {
+    "managed": [
+      "tunnel",
+      "direct",
+      "cn"
+    ],
+    "answer": "NOERROR_NODATA",
+    "selected_upstream_aaaa_queries": 0,
+    "unchanged": [
+      "system-follow",
+      "excluded apps",
+      "server-hostname DNS",
+      "A/CNAME",
+      "TLS checks",
+      "all product traffic routing"
+    ],
+    "ipv6_device_firewall_or_inner_tunnel": "NOT_PROVIDED",
+    "physical_android_phone_not_run": true
+  },
+  "stock_android": {
+    "native_build_run": 50213006176,
+    "exact_android_arm64": {
+      "artifact": 17188919426,
+      "product_source": "1f5e42d0c5f33cb538ebc3d360845e289b561db8",
+      "artifact_zip_sha256": "b37dcfcbb9771f6228761c169804a11f963cb3d00d87b19e3312618594a82621",
+      "apk_name": "WBD-Root-0.3048-Coexist-arm64.apk",
+      "package_id": "org.wbdnext.rootclient.h3048",
+      "apk_sha256": "de5117fc24f1eb6cc5400bbc447730589624b017927b527edbdb2edc72a822ee",
+      "size_bytes": 8652028,
+      "elf_is_aarch64": true,
+      "apk_signature": "V3"
+    },
+    "api": 36,
+    "experiment": "STOCK_PRIVATE_WIFI_AND_LINUX_L4",
+    "data_passed": 4,
+    "tunnel_fixed6": {
+      "artifact": 17190142185,
+      "policy": {
+        "status": "PASS",
+        "selected_app": "NOERROR_NODATA_UDP_TCP",
+        "selected_queries_at_authority": 0,
+        "excluded_app_kept_aaaa": true
+      },
+      "app_v6": {
+        "status": "NO_ADDRESS_FROM_MANAGED_DNS",
+        "plain_app_has_aaaa": false,
+        "literal_or_cached_ipv6_barrier": "NOT_PROVIDED"
+      },
+      "https": {
+        "status": "PASS",
+        "app_stage": "COMPLETE",
+        "app": {
+          "valid": {
+            "dns_exact_a": true,
+            "authenticated_route": true,
+            "outcome": "TRUSTED_HTTPS_HASH_EOF"
+          },
+          "wrong": {
+            "dns_exact_a": true,
+            "authenticated_route": true,
+            "outcome": "CERTIFICATE_REJECTED"
+          },
+          "reset": {
+            "dns_exact_a": true,
+            "authenticated_route": true,
+            "outcome": "RESET"
+          }
+        },
+        "origin_witness": {
+          "tls-valid": 1,
+          "tls-wrong": 1,
+          "tls-reset": 1
+        },
+        "origin": "LINUX_PEER_EGRESS",
+        "owned_origin_valid_hostname_and_body": true,
+        "same_listener_wrong_hostname_rejected": true,
+        "owned_origin_reset_after_client_hello": true,
+        "real_selected_dns_upstream_for_all_three": true,
+        "single_ephemeral_ca_app_context": true,
+        "stock_https_hostname_verification": true,
+        "https_body_bytes": 4099
+      },
+      "stop": {
+        "native_managed_dns_removed": true,
+        "uid_route_removed": true,
+        "owned_rules_firewall_and_dummy_gone": true
+      }
+    },
+    "direct": {
+      "artifact": 17190480856,
+      "policy": {
+        "status": "PASS",
+        "selected_app": "NOERROR_NODATA_UDP_TCP",
+        "selected_queries_at_authority": 0,
+        "excluded_app_kept_aaaa": true
+      }
+    },
+    "domain_split": {
+      "artifact": 17190034572,
+      "policy": {
+        "status": "PASS",
+        "selected_app": "NOERROR_NODATA_UDP_TCP",
+        "selected_queries_at_authority": 0,
+        "excluded_app_kept_aaaa": true
+      }
+    },
+    "system": {
+      "artifact": 17189417387,
+      "policy": "UPSTREAM_ANSWER"
+    },
+    "same_product_bootstrap": {
+      "run": 50213689038,
+      "artifact": 17190705246,
+      "artifact_zip_sha256": "288efd0aa68dd5009eb89d5fb16861c44c036119277d08a6deeb90dbad14b608",
+      "receipt": {
+        "source_sha": "1f5e42d0c5f33cb538ebc3d360845e289b561db8",
+        "harness_sha": "f6b0bcc7da85442467e659d9672d397725ff1e07",
+        "status": "PASS_SCOPED",
+        "fixture_stage": "COMPLETE",
+        "adbd_uid_after": 2000,
+        "physical_phone": "NOT_RUN",
+        "observed": {
+          "family": 6,
+          "carriers": {
+            "android": "raw",
+            "linux": "l4"
+          },
+          "bootstrap_dns": {
+            "scope": "owned WLAN/TAP; original Go explicit bootstrap only",
+            "resolver_family": "IPv6",
+            "outer_peer_family": "IPv6",
+            "exact_guest_resolver_source": true,
+            "exact_aaaa_server_answer": true,
+            "a_requests_observed": 1,
+            "aaaa_requests_observed": 1,
+            "aaaa_responses_observed": 1,
+            "pinned_client_ip": false,
+            "android_network_handle_verified": true,
+            "gui_platform_default_dns": "NOT_RUN"
+          },
+          "ordinary_ipv4_data": {
+            "tcp_eof": "true",
+            "udp_datagrams": "4",
+            "socket_path": "default-unbound"
+          },
+          "owned_tuns_removed": true
+        }
+      }
+    },
+    "original_bootstrap_fixture_failed_before_start": {
+      "run": 50213428635,
+      "artifact": 17189944591,
+      "reason": "API35_FALLBACK_IMAGE_NOT_PROVISIONED"
+    }
+  },
+  "original_h3047": {
+    "original_source": "82cdbfe83d643d59a9da635aee25fdaca13391fc",
+    "run": 50212898516,
+    "normal_off_artifact": 17190456010,
+    "normal_fixed6_artifact": 17188749664,
+    "controlled_https_three_cases": "PASS_BOTH_ORDINARY_APPS_EXACT_DNS_VALID_CERT_HOSTNAME_REJECTION_REAL_RESET",
+    "ipv6_business": "NOT_PROVEN_BY_THIS_ANDROID_FIXTURE",
+    "ordinary_socket_mark": "NOT_OBSERVED"
+  },
+  "desktop_scope": "READ_ONLY_PRODUCT_AUDIT_WITH_OWNED_TEST_EGRESS",
+  "linux": {
+    "artifact": 17190248044,
+    "artifact_zip_sha256": "97fc65a4721ca442c262d2e7ebdfd7134ff40a2f17daeb58684fbf4811870226",
+    "receipt": {
+      "status": "PASS",
+      "source": "0553189ddd90cdbaa3247df671a9f75bf8879e06",
+      "harness": "6b48b4e8e87e397fd8df457f6f5222b70487eb2c",
+      "run": "50213803332",
+      "ipv6_application_protection": "DIRECT_EGRESS_CONFIRMED",
+      "owned_namespaces_removed": true,
+      "authenticated_ipv6_outer": {
+        "tls_verified": true
+      },
+      "protected_ipv4": {
+        "route_device": "wbdc0"
+      },
+      "owned_tun_ipv6": {
+        "addresses": [],
+        "routes": []
+      },
+      "phases": {
+        "before": {
+          "route_device": "wan0",
+          "wan0": {
+            "tcp": {
+              "packets": 54,
+              "bytes": 69469
+            },
+            "udp": {
+              "packets": 1,
+              "bytes": 121
+            }
+          },
+          "application_hashes_equal": true,
+          "actual_peer_source_verified": true
+        },
+        "connected": {
+          "route_device": "wan0",
+          "wan0": {
+            "tcp": {
+              "packets": 67,
+              "bytes": 70405
+            },
+            "udp": {
+              "packets": 1,
+              "bytes": 121
+            }
+          },
+          "application_hashes_equal": true,
+          "actual_peer_source_verified": true
+        },
+        "after_stop": {
+          "route_device": "wan0",
+          "wan0": {
+            "tcp": {
+              "packets": 55,
+              "bytes": 69541
+            },
+            "udp": {
+              "packets": 1,
+              "bytes": 121
+            }
+          },
+          "application_hashes_equal": true,
+          "actual_peer_source_verified": true
+        }
+      },
+      "client_stop_present": true,
+      "server_stop_present": true,
+      "first_failure": null
+    },
+    "initial_run": 50213577425,
+    "initial_status": "DNS_FIXTURE_EXIT_BEFORE_AUTHENTICATED_CONNECTION"
+  },
+  "windows": {
+    "run": 50213774408,
+    "artifact": 17189242971,
+    "artifact_zip_sha256": "637ab8d275dfa3d48638ff70649c8c64a79dbf5f2804acc057ed95be626c09d4",
+    "evidence_scope": "REAL_PRIVATE_SAME_RUNNER_NORMAL_ALL_MODE_EXACT_0553189D",
+    "real_outer_ipv6_verified": true,
+    "real_inner_ipv4_hash_eof_stop": true,
+    "preliminary_actual_application_ipv6": "PHYSICAL_INTERFACE_NONCE_MATCH_BOTH_ENDPOINTS",
+    "typed_capture_summary": "INCOMPLETE_MISSING_SYN_SOURCE_PARSER_WITNESS_RECHECK_PENDING"
+  },
+  "physical_websites": "NOT_RUN",
+  "note": "The physical H3047 report lacks a DNS reply and TLS transaction. The test distinguishes successful DNS from later certificates/RESET without contacting the user’s resolver or destinations."
+}
