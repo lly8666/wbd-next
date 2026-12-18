@@ -42,7 +42,7 @@ namespace Wbd.Gui {
             }
         }
         public static string InstallWinXdp(string root) {
-            if(WinXdpStatus(root)==0)return "WinXDP 已就绪（原生 socket / XSKMAP API）。";
+            if(WinXdpStatus(root)==0)return "WinXDP 已就绪（基础 XSK API）。";
             string dir=Path.Combine(root,"drivers","winxdp");
             string inf=Path.Combine(dir,"xdp.inf"), manifest=Path.Combine(dir,"xdppcw.man");
             if(!File.Exists(inf)||!File.Exists(manifest))throw new FileNotFoundException("随包 WinXDP 1.4 驱动文件缺失，请完整解压发行包。");
@@ -51,7 +51,7 @@ namespace Wbd.Gui {
             RunSetup("lodctr.exe","/m:\""+manifest+"\" \""+Path.Combine(Environment.SystemDirectory,"drivers")+"\"",dir);
             int status=WinXdpStatus(root);
             if(status!=0)throw new InvalidOperationException("WinXDP 安装后 API 尚不可用：0x"+unchecked((uint)status).ToString("X8")+"。请检查系统已有驱动版本或重启后重新检测。");
-            return "WinXDP "+XdpVersion+" 已安装，原生 socket / XSKMAP API 检测通过。";
+            return "WinXDP "+XdpVersion+" 已安装，基础 XSK API 检测通过。";
         }
         public static string InstallAll(string root){
             var d=Dependencies.Detect(new PortableStore(root));

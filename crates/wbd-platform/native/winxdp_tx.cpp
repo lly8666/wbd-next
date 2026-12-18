@@ -590,7 +590,12 @@ static RxOwner* open_rx(DWORD index,const UINT16* ports,UINT32 port_count,BOOL u
     }
     if(!o->queues||!o->umem){hr=E_OUTOFMEMORY;goto fail;}
     if(o->count>1){
-        hr=XdpMapCreate(&o->map,XDP_MAP_TYPE_XSKMAP);if(FAILED(hr))goto fail;
+        hr=XdpMapCreate(&o->map,XDP_MAP_TYPE_XSKMAP);
+        if(FAILED(hr)){
+            std::fprintf(stderr,"WBD_XDP_RX_XSKMAP_REQUIRED ifindex=%lu queues=%u udp=%u hr=0x%08lx\n",
+                index,o->count,unsigned(udp!=0),(unsigned long)hr);
+            goto fail;
+        }
         flags|=XDP_CREATE_PROGRAM_FLAG_ALL_QUEUES;
     }
     for(UINT32 i=0;i<o->count;++i){
@@ -628,6 +633,8 @@ static RxOwner* open_rx(DWORD index,const UINT16* ports,UINT32 port_count,BOOL u
         rule.Pattern.IpPortSet.PortSet.PortSet=reinterpret_cast<const UINT8*>(o->port_set);
     }
     hr=XdpCreateProgram(index,&hook,0,flags,rules,o->port_set?1:port_count,&o->program);if(FAILED(hr))goto fail;
+    std::fprintf(stderr,"WBD_XDP_RX_REDIRECT ifindex=%lu queues=%u udp=%u target=%s\n",
+        index,o->count,unsigned(udp!=0),o->map?"xskmap":"xsk");
     *result=S_OK;return o;
 fail:
     *result=hr;close_rx(o);return nullptr;
@@ -906,12 +913,9 @@ extern "C" int wbd_xdp_tx_cold_write(void* raw,const unsigned char* bytes,size_t
 }
 // Cold-only actual v1.4 driver API readback; no interface bind.
 extern "C" int wbd_xdp_driver_status(){
-    HANDLE xsk=nullptr,map=nullptr;
-    HRESULT hr=XskCreate(&xsk);
-    if(FAILED(hr))return hr;
-    hr=XdpMapCreate(&map,XDP_MAP_TYPE_XSKMAP);
-    if(map)CloseHandle(map);
-    CloseHandle(xsk);
+    HANDLE xsk=nullptr;
+    const HRESULT hr=XskCreate(&xsk);
+    if(xsk)CloseHandle(xsk);
     return hr;
 }
 #endif // WBD_XDP_NATIVE_TRIAL
