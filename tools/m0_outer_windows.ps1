@@ -3,7 +3,10 @@
 $ErrorActionPreference = 'Stop'
 $browser = ($env:GITHUB_REF -eq 'refs/heads/experiment/m0-browser-upload-h3058' -and
             $env:WBD_H3058_BROWSER_UPLOAD -eq '1' -and $env:WBD_WL_PUBLIC_MODE -eq 'fixed')
-if ($env:GITHUB_ACTIONS -ne 'true' -or ($env:GITHUB_REF -ne 'refs/heads/experiment/m0-dual-rust-tcp' -and -not $browser)) {
+$cleanSmoke = ($env:GITHUB_REF -eq 'refs/heads/experiment/m0-browser-upload-h3058' -and
+               $env:WBD_H3068_CLEAN_SMOKE -eq '1' -and $env:WBD_WL_PUBLIC_MODE -in @('normal','auto') -and
+               !$env:WBD_OUTER_STRESS -and !$env:WBD_H3058_BROWSER_UPLOAD)
+if ($env:GITHUB_ACTIONS -ne 'true' -or ($env:GITHUB_REF -ne 'refs/heads/experiment/m0-dual-rust-tcp' -and -not ($browser -or $cleanSmoke))) {
     throw 'native outer smoke is scoped to the experiment runner'
 }
 $version = $env:WBD_WL_NATIVE_OUTER_FAMILY

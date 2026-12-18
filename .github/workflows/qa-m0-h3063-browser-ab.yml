@@ -1,12 +1,12 @@
 # H3068 verify the new default Windows idle FEC; isolate the incremental MSS policy on the same bits.
-name: M0 H3068 default FEC adaptive browser paired-ready BA
+name: M0 H3068 default FEC Normal Off and Auto clean smoke
 on:
   push:
     branches: [experiment/m0-browser-upload-h3058]
     paths: [.github/workflows/qa-m0-h3063-browser-ab.yml, crates/wbd-engine/src/v4_rust_tcp/flow.rs, crates/wbd-engine/src/v4_windows_rust_tcp.rs]
 permissions: {contents: read, actions: read}
 concurrency:
-  group: h3068-browser-paired-ready-${{ github.ref }}
+  group: h3068-default-fec-clean-smoke-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   build:
@@ -113,7 +113,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        order: [BA]
+        order: [S]
     runs-on: windows-2025
     timeout-minutes: 51
     env:
@@ -311,7 +311,7 @@ jobs:
           if($LASTEXITCODE -ne 0){throw 'candidate Linux extract'}
           $base=$env:WIN_PRODUCT_SOURCE
           $workspace=(Resolve-Path -LiteralPath '.').Path+[IO.Path]::DirectorySeparatorChar
-          $order=$env:ARM_ORDER+$(if($env:ARM_ORDER -eq 'AB'){'NU'}else{''})
+          $order=if($env:ARM_ORDER -eq 'S'){'NU'}else{$env:ARM_ORDER}
           foreach($arm in $order.ToCharArray()){
             foreach($target in @($out,'linux-product')){
               if(Test-Path -LiteralPath $target){
@@ -332,6 +332,7 @@ jobs:
             if($arm -in @('N','U')){
               $env:WBD_WL_PUBLIC_MODE=if($arm -eq 'N'){'normal'}else{'auto'}
               $env:WBD_WL_PUBLIC_MODES=$env:WBD_WL_PUBLIC_MODE
+              $env:WBD_H3068_CLEAN_SMOKE='1'
               foreach($key in @('WBD_H3058_BROWSER_UPLOAD','WBD_H3062_BIDIRECTIONAL','WBD_H3068_ADAPTIVE_UPLOAD','WBD_OUTER_STRESS')){
                 Remove-Item "Env:$key" -ErrorAction SilentlyContinue
               }
@@ -360,6 +361,7 @@ jobs:
           name: h3059-windows-${{ matrix.order }}
           path: result/pair/
   linux-browser-upload:
+    if: false # Standalone Linux already passed; this exact repeat is the clean Windows smoke.
     needs: [build-linux]
     runs-on: ubuntu-24.04
     timeout-minutes: 37
