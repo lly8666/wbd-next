@@ -27,4 +27,3 @@ public final class RootKeepaliveRangeTest {
         bad("15-20,30");
     }
 }
-
