@@ -3,7 +3,7 @@ name: M0 H3068 default FEC Normal Off and Auto clean smoke
 on:
   push:
     branches: [experiment/m0-browser-upload-h3058]
-    paths: [.github/workflows/qa-m0-h3063-browser-ab.yml, crates/wbd-engine/src/v4_rust_tcp/flow.rs, crates/wbd-engine/src/v4_windows_rust_tcp.rs]
+    paths: [.github/workflows/qa-m0-h3063-browser-ab.yml, tools/m0_wl_public_normal_e2e.py, crates/wbd-engine/src/v4_rust_tcp/flow.rs, crates/wbd-engine/src/v4_windows_rust_tcp.rs]
 permissions: {contents: read, actions: read}
 concurrency:
   group: h3068-default-fec-clean-smoke-${{ github.ref }}

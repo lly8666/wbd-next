@@ -1327,7 +1327,10 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
  # received its own post-READY data. The old one-sided early exit starves
  # the peer after WSL carrier recovery. Same 35s deadline and stronger proof.
  paired_initial_udp=(routed_off or udp_game2_down_ge20 or game_repair_off_audit or (unified_shared and is_game)
-                     or (h3058_browser and os.environ.get("WBD_H3068_ADAPTIVE_UPLOAD")=="1"))
+                     or (h3058_browser and os.environ.get("WBD_H3068_ADAPTIVE_UPLOAD")=="1")
+                     or (os.environ.get("GITHUB_ACTIONS")=="true"
+                         and os.environ.get("GITHUB_REF")=="refs/heads/experiment/m0-browser-upload-h3058"
+                         and mode in ("normal","auto") and os.environ.get("WBD_H3068_CLEAN_SMOKE")=="1"))
  if paired_initial_udp:
   udp_pair_epoch=secrets.token_hex(12)
   app_runtime=["2",".09","0",udp_pair_epoch]
