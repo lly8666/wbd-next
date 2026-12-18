@@ -27,7 +27,6 @@ jobs:
     env:
       WBD_ANDROID_ARTIFACT_SOURCE: a1b26c5d4756eb08c4e94d60cb119ce514f7f142
       WBD_ANDROID_FIXTURE_FOREGROUND: '1'
-      RUNNER_ENVIRONMENT: ${{ runner.environment }}
       ANDROID_TEST_API: ${{ matrix.api }}
       NORMAL_PROFILE: ${{ matrix.profile }}
     steps:
@@ -97,6 +96,8 @@ jobs:
           github-token: ${{ github.token }}
       - name: Protected IPv4 literal traffic, selected app DNS, and held owner cleanup
         shell: bash
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
         run: |
           set -euo pipefail
           apk=original-coexist/WBD-Root-0.3045-Coexist-amd64.apk

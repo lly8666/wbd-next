@@ -15,7 +15,7 @@ import zipfile
 from m0_android_root_business import (TRAFFIC_PKG, android_network, instrumentation_fields, qualified_service)
 from m0_android_root_connected_dns import ConnectedDNS
 from m0_android_root_dual_dns_fixture import BOOTSTRAP_PEER, ROLES
-from m0_android_root_fixture import (BRIDGE, CLIENT4, ORIGIN, SERIAL, SERVER, adb, build_identity, emulator,
+from m0_android_root_fixture import (BRIDGE, CLIENT4, ORIGIN, SERIAL, SERVER, SERVER4, adb, build_identity, emulator,
     guest, host, hosted, native_products, ns, owned_dhcp, root_guest, run, wait_for, wire, witness_links)
 from m0_android_root_modes_check import Rejected, check_mode, progress
 from m0_android_root_route_qualification import capture_state, exact_ranges, owned_ranges, stock_identity
