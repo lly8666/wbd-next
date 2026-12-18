@@ -8,10 +8,10 @@
   "checkpoint_sha": "1f5e42d0c5f33cb538ebc3d360845e289b561db8",
   "progress": "partial",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H3048: qualified Android managed AAAA behavior and independent server IPv6; desktop audit",
+  "current_task": "H3048: Android managed DNS and owned Linux/Windows IPv6 egress acceptance recorded",
   "why_now": "The current handset uses H3047; particular browser failures persist after an authenticated managed-DNS startup, without a recorded app response. The historical IPv4-only managed scope suppressed application AAAA.",
   "done_when": "Compare same-owned IPv4, IPv6 and HTTPS outcomes; qualify Android app AAAA versus independent peer IPv6 bootstrap; distinguish Windows and Linux client policy from outer IPv6 tests.",
-  "next_action": "Track the Windows capture receipt independently; any handset site result is user-observed and must not be inferred from synthetic HTTPS tests.",
+  "next_action": "Handoff exact Android ARM64 candidate and the confirmed desktop scope. Real handset site behavior and any desktop product policy changes are separate user decisions.",
   "unverified": true,
   "last_tested_source": "1f5e42d0c5f33cb538ebc3d360845e289b561db8",
   "evidence_refs": [
@@ -28,5 +28,5 @@
     "docs/devlog/M0/20261217-M0-H3041-ANDROID-16K-APK.md"
   ],
   "open_requests": [],
-  "partial_summary": "Same product Android 36 verified managed NOERROR/NODATA, unchanged system/excluded AAAA, A/HTTP/native data and an independent actual IPv6 hostname bootstrap; desktop Linux confirmed direct ordinary IPv6, Windows separate packet audit in progress. No physical phone or external site assertions."
+  "partial_summary": "Android four DNS policies plus independent actual IPv6 hostname bootstrap validated. Linux and Windows exact desktop releases showed ordinary IPv6 direct egress before/active/Stop while protected IPv4 remained valid. No handset, general DNS leak, public site or desktop product changes."
 }

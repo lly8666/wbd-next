@@ -58,9 +58,12 @@ IPv6 TCP and UDP on the private physical WAN before, while authenticated
 outer IPv6 and authenticated inner IPv4 were serving, and after Stop,
 with matching independent payload hashes and source. The known IPv4
 TUN still did not own an IPv6 route. The Windows measurement uses the
-same product and W1Q stock Normal/all; initial proof of physical app
-egress is retained separately from the incomplete capture summary.
-No desktop product change.
+same product and W1Q stock Normal/all. A harness-only retry 50214335015
+verified IPv6 TCP SYN and UDP source ports at the independent physical
+edge, matching nonce hashes, concurrently valid protected IPv4 and
+owned Stop. Initial incomplete collector parsing remains in the evidence
+record. Neither test infers physical/public Windows or Linux DNS
+selection behavior. No desktop product change.
 
 ```feature-impact
 {"kind":"updated","ids":["android-root-client"],"reason":"Restore IPv4-only ordinary app address filtering in managed DNS, without changing bootstrap or route ownership."}

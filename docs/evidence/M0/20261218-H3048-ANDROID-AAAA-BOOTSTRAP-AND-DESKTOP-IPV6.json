@@ -258,8 +258,96 @@
     "evidence_scope": "REAL_PRIVATE_SAME_RUNNER_NORMAL_ALL_MODE_EXACT_0553189D",
     "real_outer_ipv6_verified": true,
     "real_inner_ipv4_hash_eof_stop": true,
-    "preliminary_actual_application_ipv6": "PHYSICAL_INTERFACE_NONCE_MATCH_BOTH_ENDPOINTS",
-    "typed_capture_summary": "INCOMPLETE_MISSING_SYN_SOURCE_PARSER_WITNESS_RECHECK_PENDING"
+    "typed_capture_summary": "FIRST_ATTEMPT_SYN_PARSER_INCOMPLETE_THEN_EXACT_PRODUCT_RETRY_PASSED",
+    "formal_retry": {
+      "result": "OBSERVED_PLAINTEXT_PHYSICAL_IPV6",
+      "source_sha": "0553189ddd90cdbaa3247df671a9f75bf8879e06",
+      "harness_sha": "1c9162a3801bc09e6485095cda5f742bdc833e8d",
+      "run": 50214335015,
+      "job": 154866252978,
+      "artifact": 17190301825,
+      "artifact_zip_sha256": "3ede67f649dfce6f7d802f1225f1e47624922e5a1884e3bb8e7d1352b7216f19",
+      "mode": "normal",
+      "route_mode": "all",
+      "outer_family": 6,
+      "scope": "ordinary unbound IPv6 literal TCP/UDP, private WSL-routed destination",
+      "active_selected_physical": true,
+      "phases": {
+        "before": {
+          "route_ifindex": 12,
+          "physical_ifindex": 12,
+          "wintun_ipv4_ifindexes": [],
+          "tcp": {
+            "application_reported_send_receive": true,
+            "matching_nonce_sha256": true,
+            "exact_client_source_and_port": true,
+            "seen_matching_source_port": true,
+            "physical_packets": 5
+          },
+          "udp": {
+            "application_reported_send_receive": true,
+            "matching_nonce_sha256": true,
+            "exact_client_source_and_port": true,
+            "seen_matching_source_port": true,
+            "physical_packets": 1
+          }
+        },
+        "active": {
+          "route_ifindex": 12,
+          "physical_ifindex": 12,
+          "wintun_ipv4_ifindexes": [
+            23
+          ],
+          "tcp": {
+            "application_reported_send_receive": true,
+            "matching_nonce_sha256": true,
+            "exact_client_source_and_port": true,
+            "seen_matching_source_port": true,
+            "physical_packets": 5
+          },
+          "udp": {
+            "application_reported_send_receive": true,
+            "matching_nonce_sha256": true,
+            "exact_client_source_and_port": true,
+            "seen_matching_source_port": true,
+            "physical_packets": 1
+          }
+        },
+        "after": {
+          "route_ifindex": 12,
+          "physical_ifindex": 12,
+          "wintun_ipv4_ifindexes": [],
+          "tcp": {
+            "application_reported_send_receive": true,
+            "matching_nonce_sha256": true,
+            "exact_client_source_and_port": true,
+            "seen_matching_source_port": true,
+            "physical_packets": 5
+          },
+          "udp": {
+            "application_reported_send_receive": true,
+            "matching_nonce_sha256": true,
+            "exact_client_source_and_port": true,
+            "seen_matching_source_port": true,
+            "physical_packets": 1
+          }
+        }
+      },
+      "inner_ipv4_tcp_hash_eof": true,
+      "inner_ipv4_udp_hash": true,
+      "owned_stop": "PASS_BOTH_OWNED",
+      "cleanup": {
+        "windows_route_and_address_remaining": 0,
+        "hyperv_rules_remaining": 0
+      },
+      "capture_drops": 0,
+      "not_tested": [
+        "Windows DNS Client default choice",
+        "public networks",
+        "physical devices",
+        "other modes"
+      ]
+    }
   },
   "physical_websites": "NOT_RUN",
   "note": "The physical H3047 report lacks a DNS reply and TLS transaction. The test distinguishes successful DNS from later certificates/RESET without contacting the user’s resolver or destinations."
