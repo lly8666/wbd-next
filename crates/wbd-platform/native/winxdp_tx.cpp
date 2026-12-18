@@ -450,9 +450,9 @@ static RxOwner* open_rx(DWORD index,const UINT16* ports,UINT32 port_count,BOOL u
     o->port_count=port_count;
     for(UINT32 i=0;i<MaxLivePorts;++i)o->ports[i]=INVALID_SOCKET;
     UINT32 slots=udp?DnsSlots:RxSlots;
-    // All steady TCP-shaped carriers share one actual RSS queue, including
-    // the 2/4 Game ports. Cold DNS is a separate short-lived UDP carrier.
-    bool single=!udp;
+    // Production sends and receives on one queue, including cold UDP DNS.
+    // If the OS really distributes receive traffic, steer it before binding.
+    bool single=true;
     bool inspect_mapping=single;
 #ifdef WBD_XDP_PRESSURE_LAB
     if(!udp)slots=lab_value("WBD_XDP_LAB_RX",RxSlots,4096,8192,16384);
@@ -466,7 +466,7 @@ static RxOwner* open_rx(DWORD index,const UINT16* ports,UINT32 port_count,BOOL u
         !std::strcmp(policy,"rx-single-cipher");
     // Explicit historical lab policies retain their old A/B meaning.
     // With no policy, the production default is exercised even in a lab DLL.
-    if(policy[0])single=!udp&&single_policy;
+    if(policy[0]&&!udp)single=single_policy;
     inspect_mapping=single||(!udp&&GetEnvironmentVariableA("WBD_XDP_SINGLE_RSS",nullptr,0)>0);
 #endif
     HRESULT hr=E_FAIL;
@@ -502,7 +502,15 @@ static RxOwner* open_rx(DWORD index,const UINT16* ports,UINT32 port_count,BOOL u
     // Generic assigns the single processor to queue0. Native physical
     // NIC qualification is separate; do not silently omit RSS queues
     // without the actual table change and readback.
-    if(inspect_mapping){
+    // WinXDP v1.4 ProgramAttach uses max(1, NumberOfReceiveQueues) for
+    // ALL_QUEUES: a successful report of zero means the implicit queue 0.
+    // An unsuccessful capabilities query still fails above.
+    std::fprintf(stderr,"WBD_XDP_RX_QUEUE_CAP ifindex=%lu reported=%u udp=%u\n",
+        index,unsigned(caps.NumberOfReceiveQueues),unsigned(udp!=0));
+    if(single&&o->count==1){
+        o->single=true;
+        std::fprintf(stderr,"WBD_XDP_SINGLE_RSS_EXISTING queues=1 udp=%u\n",unsigned(udp!=0));
+    }else if(inspect_mapping){
         alignas(XDP_RSS_CONFIGURATION) unsigned char buf[4096]{};
         auto* cfg=reinterpret_cast<XDP_RSS_CONFIGURATION*>(buf);
         UINT32 bytes=sizeof(buf);
@@ -562,7 +570,7 @@ static RxOwner* open_rx(DWORD index,const UINT16* ports,UINT32 port_count,BOOL u
             }
             o->rss_scope=adapter;adapter=nullptr;
             o->single=true;o->count=1;
-            std::fprintf(stderr,"WBD_XDP_SINGLE_RSS_READY processors=1 queues=1 entries=%u\n",entries);
+            std::fprintf(stderr,"WBD_XDP_SINGLE_RSS_READY processors=1 queues=1 entries=%u udp=%u\n",entries,unsigned(udp!=0));
         }
     }
     if(adapter){CloseHandle(adapter);adapter=nullptr;}

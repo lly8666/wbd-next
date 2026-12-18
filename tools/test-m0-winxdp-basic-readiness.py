@@ -12,7 +12,13 @@ assert re.search(r'if\(o->count>1\)\s*\{\s*hr=XdpMapCreate',rx)
 assert 'WBD_XDP_RX_XSKMAP_REQUIRED' in rx
 assert 'if(o->map){hr=XdpMapInsert' in rx
 assert 'o->map?XDP_REDIRECT_TARGET_TYPE_XSKMAP_BY_QUEUEID:XDP_REDIRECT_TARGET_TYPE_XSK' in rx
-assert 'bool single=!udp;' in rx and 'o->count=caps.NumberOfReceiveQueues?caps.NumberOfReceiveQueues:1;' in rx
+assert 'bool single=true;' in rx and 'o->count=caps.NumberOfReceiveQueues?caps.NumberOfReceiveQueues:1;' in rx
 assert 'o->single=true;o->count=1;' in rx
-print('Readiness only creates XSK; actual one-queue redirect is direct; multi-queue uses map; UDP inventory intact.')
+guard='if(single&&o->count==1)'
+assert guard in rx and rx.index('if(FAILED(hr)){CloseHandle(adapter)') < rx.index(guard) < rx.index('XdpRssGet(')
+fast, steer = rx.split(guard,1)[1].split('}else if(inspect_mapping){',1)
+assert 'o->single=true' in fast and 'XdpRss' not in fast
+assert steer.index('XdpRssSet(') < steer.index('WBD_XDP_RSS_GET_AFTER') < steer.index('o->single=true;o->count=1')
+assert 'if(policy[0]&&!udp)single=single_policy;' in rx
+print('Production readiness and direct RX: successful 0/1 capability avoids RSS remapping; real multiqueue is read/write/readback before direct bind; historical pressure lab retained.')
 

@@ -1,8 +1,8 @@
 name: M0 Windows WinXDP full installed product
-run-name: "M0 WinXDP capacity/credit regression + installed release | ${{ github.sha }}"
+run-name: "M0 WinXDP single-queue compatibility + installed release | ${{ github.sha }}"
 on:
   push:
-    branches: ['experiment/m0-winxdp-basic-readiness']
+    branches: ['experiment/m0-winxdp-single-queue-compat']
     paths: ['.github/workflows/qa-m0-winxdp-basic-readiness.yml']
   workflow_dispatch:
 permissions: {contents: read, actions: read}
@@ -116,7 +116,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mode: [normal, game2, game4, dns-tc, gui]
+        mode: [normal, fixed, auto, game2, game4, dns-tc, gui]
     runs-on: windows-2025
     timeout-minutes: 35
     env:
@@ -316,6 +316,9 @@ jobs:
             $log=Get-Content result/wl-public/client.log -Raw
             if($log -notmatch 'WBD_XDP_RX_READY' -or $log -notmatch 'WBD_XDP_TX_READY' -or $log -notmatch 'WBD_XDP_RX_STOP' -or $log -notmatch 'WBD_XDP_TX_STOP'){throw 'XDP carrier receipt missing'}
             if($env:WBD_PLAN029_BOOTSTRAP_TC_SCENE -eq '1' -and ($log -notmatch 'udp=1 provider=' -or $null -eq $r.plan029_physical_bootstrap_tc)){throw 'cold XDP DNS receipt missing'}
+            if($log -notmatch 'WBD_XDP_RX_REDIRECT ifindex=\d+ queues=1 udp=0 target=xsk'){throw 'actual direct TCP single-queue redirect missing'}
+            if($env:WBD_PLAN029_BOOTSTRAP_TC_SCENE -eq '1' -and $log -notmatch 'WBD_XDP_RX_REDIRECT ifindex=\d+ queues=1 udp=1 target=xsk'){throw 'actual direct DNS UDP single-queue redirect missing'}
+            ($log -split "\r?\n" | Where-Object {$_ -match 'WBD_XDP_RX_QUEUE_CAP|WBD_XDP_SINGLE_RSS_(READY|EXISTING)|WBD_XDP_RX_REDIRECT'}) | Select-Object -Unique | Write-Output
             Write-Output ('WBD_XDP_FUNCTIONAL_PASS mode='+$env:WBD_WL_PUBLIC_MODE+' no_npcap=true')
           } finally {
             if($neighbor){& netsh.exe interface ipv4 delete neighbors "interface=$($nic[0].InterfaceIndex)" "address=$guestIP" "store=active" | Out-Null}
