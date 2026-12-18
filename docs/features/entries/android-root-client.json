@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "android-root-client",
   "name": "Android Root 客户端（M0 实验）",
-  "summary": "承接历史成品 root-app 的原生 Android 客户端，复用合法授权入口与系统适配，接入当前实验线 M0。",
+  "summary": "Android Root: authorized App routing; Normal keepalive range under qualification.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-android-root-port",
