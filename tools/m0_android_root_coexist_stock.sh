@@ -56,13 +56,14 @@ if [[ "$mode" = dns-settings ]]; then
   adb -s "$serial" install "$old" >/dev/null
   IFS=' ' read -r sha filename <"$proof"
   test "$filename" = wbd-root-debug.apk
+  ui_status=0
   python3 "$repo/tools/m0_android_root_ui_only.py" --apk "$new" --apk-sha256 "$sha" --source \
     82cdbfe83d643d59a9da635aee25fdaca13391fc --build-tools "$sdk_tools" --serial "$serial" \
-    --adb-port 5065 --receipt "$out" --managed-dns-persistence
+    --adb-port 5065 --receipt "$out" --managed-dns-persistence || ui_status=$?
   read_app() {
     local app="$1"
     adb -s "$serial" shell cmd package resolve-activity --brief -a android.intent.action.MAIN \
-      -c android.intent.category.LAUNCHER "$app" | tr -d '\r' | grep -F "$app/org.wbdnext.rootclient.RootClientActivity" >/dev/null
+      -c android.intent.category.LAUNCHER "$app" | tr -d '\r' | grep -F "$app/org.wbdnext.rootclient.RootClientActivity" >/dev/null || return 1
     adb -s "$serial" shell cmd package list packages -U "$app" | tr -d '\r' | awk -v r="package:$app" '$1==r {print $2}'
   }
   uid_old="$(read_app "$old_package")"
@@ -71,6 +72,7 @@ if [[ "$mode" = dns-settings ]]; then
   test "$(adb -s "$serial" shell id -u | tr -d '\r')" = 2000
   jq '. + {coinstall: {status:"PASS",separate_uids:true,both_launchers:true,services_started:false}}' "$out" > "$out.tmp"
   mv "$out.tmp" "$out"
+  exit "$ui_status"
 else
   python3 "$repo/tools/m0_android_root_coexist_check.py" "$old" "$new" "$proof" "$out" "$serial"
 fi

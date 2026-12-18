@@ -42,7 +42,7 @@ def progress(directory, profile):
     result={}
     if marker.is_file():
         phase=read_bounded(marker,100,"PHASE_RECEIPT_UNAVAILABLE").decode("ascii")
-        stages=("INPUT","PREPARE_PRIVATE_SESSION","WAIT_ORIGINAL_SERVER","SPAWN_ORIGINAL_CLIENT",
+        stages=("INPUT","BEFORE_PHYSICAL_WIFI_CONTROL","BEFORE_MANAGED_DNS_SCOPE","PREPARE_PRIVATE_SESSION","WAIT_ORIGINAL_SERVER","SPAWN_ORIGINAL_CLIENT",
                 "WAIT_ANDROID_NATIVE_READY","OWNED_ROUTE_AND_MTU","ORDINARY_APPLICATION_EXCHANGE","OWNED_STOP")
         result={"native_fixture_phase":phase if phase in stages else "UNVERIFIED",
                 "client_log_nonempty":bool(raw),"go_entry_observed":"V4_PUBLIC_ANDROID_GO_ENTRY role=client" in raw,

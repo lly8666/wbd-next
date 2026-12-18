@@ -291,7 +291,9 @@ def qualify_managed_dns_persistence():
     def verify_mode(mode,expected):
         nodes=page_nodes(apps)
         assert {n for n,key in DNS_OPTION_IDS.items() if control(nodes,key)}==set(expected)
-        assert any(r.get("checked")=="true" for r in control(nodes,DNS_MODE_IDS[mode]))
+        role=control_role(DNS_MODE_IDS[mode],"android.widget.RadioButton")
+        chosen=role_view(role,scroll=True)
+        assert chosen.get("checked")=="true"
 
     def verify_field(key,value):
         assert role_view(control_role(key,"android.widget.EditText"),scroll=True).get("text")==value
@@ -308,29 +310,42 @@ def qualify_managed_dns_persistence():
         click_tab(servers)
         verify_field("M0_BOOTSTRAP_DNS",startup)
 
+    def set_editor(key,value,stage,masked=False):
+        locator=control_role(key,"android.widget.EditText")
+        result["stage"]=stage+"_LOCATE"
+        node=role_view(locator,scroll=True)
+        result["stage"]=stage+"_FOCUS"
+        click(node)
+        f.wait_for(lambda:any(locator(n) and n.get("focused")=="true"
+                              for n in app_nodes(window())),6,"editor did not focus")
+        result["stage"]=stage+"_INPUT"
+        guest("input","keycombination","KEYCODE_CTRL_LEFT","KEYCODE_A")
+        guest("input","text",value.replace(" ","%s"))
+        if "mInputShown=true" in guest("dumpsys","input_method",timeout=12):
+            guest("input","keyevent","KEYCODE_BACK")
+        if not masked:
+            result["stage"]=stage+"_READBACK"
+            f.wait_for(lambda:any(locator(n) and n.get("text")==value
+                                  for n in app_nodes(window())),7,"editor value did not read back")
+
     try:
+        result["stage"]="PREPARE_SERVER_TAB"
         click_tab(servers)
+        # Use the exact ordinary controls shared with ui_profile_roundtrip.
+        # Look up the input role, not a same-text heading or display label.
         for key,value in (("PROFILE_NAME",label),("SERVER_ADDRESS",peer),("SERVER_SNI","owned-fixture.m0.test"),
                           ("USERNAME","bench"),("PASSWORD","fixture-only-pass"),("ROUTE_KEY","Abc12345")):
-            if key in ("PASSWORD","ROUTE_KEY"):
-                # Password widgets mask text. Populate by ordinary input and
-                # use subsequent successful Save as the validation.
-                click(find_view("M0_"+key,scroll=True))
-                guest("input","keycombination","KEYCODE_CTRL_LEFT","KEYCODE_A")
-                guest("input","text",value)
-                if "mInputShown=true" in guest("dumpsys","input_method",timeout=12):
-                    guest("input","keyevent","KEYCODE_BACK")
-            else:
-                edit("M0_"+key,value)
-        edit("M0_BOOTSTRAP_DNS",startup)
+            set_editor("M0_"+key,value,"PREPARE_"+key,masked=key in ("PASSWORD","ROUTE_KEY"))
+        click_tab(servers)
+        set_editor("M0_BOOTSTRAP_DNS",startup,"PREPARE_BOOTSTRAP_DNS")
         result["stage"]="DOMAIN_CONFIG"
         select("domain")
         follow=role_view(control_role(DNS_OPTION_IDS["follow_network"],"android.widget.CheckBox"),scroll=True)
         if follow.get("checked")=="true":
             click(follow)
         click_tab(apps)
-        edit(DNS_OPTION_IDS["tunnel_ip"],tunnel)
-        edit(DNS_OPTION_IDS["direct_ip"],direct)
+        set_editor(DNS_OPTION_IDS["tunnel_ip"],tunnel,"DOMAIN_TUNNEL_IP")
+        set_editor(DNS_OPTION_IDS["direct_ip"],direct,"DOMAIN_DIRECT_IP")
         result["stage"]="DOMAIN_SAVE_REOPEN"
         save_and_reopen()
         verify_mode("domain",DNS_OPTION_IDS)
