@@ -9,16 +9,16 @@ permissions:
   contents: read
   actions: read
 env:
-  H3048_PRODUCT: ${{ contains(github.event.head_commit.message, '[h3048-android-dns-check]') && '1f5e42d0c5f33cb538ebc3d360845e289b561db8' || '82cdbfe83d643d59a9da635aee25fdaca13391fc' }}
-  H3048_BUILD_RUN: ${{ contains(github.event.head_commit.message, '[h3048-android-dns-check]') && '50213006176' || '50208164306' }}
-  WBD_ANDROID_ARTIFACT_SOURCE: ${{ contains(github.event.head_commit.message, '[h3048-android-dns-check]') && '1f5e42d0c5f33cb538ebc3d360845e289b561db8' || '82cdbfe83d643d59a9da635aee25fdaca13391fc' }}
+  H3048_PRODUCT: ${{ (contains(github.event.head_commit.message, '[h3048-android-dns-check]') || contains(github.event.head_commit.message, '[h3048-android-bootstrap-check]')) && '1f5e42d0c5f33cb538ebc3d360845e289b561db8' || '82cdbfe83d643d59a9da635aee25fdaca13391fc' }}
+  H3048_BUILD_RUN: ${{ (contains(github.event.head_commit.message, '[h3048-android-dns-check]') || contains(github.event.head_commit.message, '[h3048-android-bootstrap-check]')) && '50213006176' || '50208164306' }}
+  WBD_ANDROID_ARTIFACT_SOURCE: ${{ (contains(github.event.head_commit.message, '[h3048-android-dns-check]') || contains(github.event.head_commit.message, '[h3048-android-bootstrap-check]')) && '1f5e42d0c5f33cb538ebc3d360845e289b561db8' || '82cdbfe83d643d59a9da635aee25fdaca13391fc' }}
 jobs:
   app-boundary:
-    if: contains(github.event.head_commit.message, '[h3048-android-dns-boundary]') || contains(github.event.head_commit.message, '[h3048-android-dns-check]')
+    if: contains(github.event.head_commit.message, '[h3048-android-dns-boundary]') || contains(github.event.head_commit.message, '[h3048-android-dns-check]') || contains(github.event.head_commit.message, '[h3048-android-bootstrap-check]')
     name: Android API36 ${{ matrix.mode }} DNS ${{ matrix.profile }}
     strategy:
       fail-fast: false
-      matrix: ${{ fromJSON(contains(github.event.head_commit.message, '[h3048-android-dns-check]') && '{"include":[{"mode":"managed","profile":"normal-fixed4","policy":"tunnel"},{"mode":"managed","profile":"normal4","policy":"physical"},{"mode":"managed","profile":"normal4","policy":"cn"},{"mode":"control","profile":"normal4","policy":"system"},{"mode":"bootstrap","profile":"normal6-default","policy":"bootstrap"}]}' || '{"include":[{"mode":"baseline","profile":"normal4","policy":"tunnel"},{"mode":"baseline","profile":"normal-fixed4","policy":"tunnel"}]}') }}
+      matrix: ${{ fromJSON(contains(github.event.head_commit.message, '[h3048-android-dns-check]') && '{"include":[{"mode":"managed","profile":"normal-fixed4","policy":"tunnel"},{"mode":"managed","profile":"normal4","policy":"physical"},{"mode":"managed","profile":"normal4","policy":"cn"},{"mode":"control","profile":"normal4","policy":"system"},{"mode":"bootstrap","profile":"normal6-default","policy":"bootstrap"}]}' || (contains(github.event.head_commit.message, '[h3048-android-bootstrap-check]') && '{"include":[{"mode":"bootstrap","profile":"normal6-default","policy":"bootstrap"}]}' || '{"include":[{"mode":"baseline","profile":"normal4","policy":"tunnel"},{"mode":"baseline","profile":"normal-fixed4","policy":"tunnel"}]}')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 18
     env:
@@ -108,7 +108,7 @@ jobs:
             mkdir -p "$private"
             cp "$RUNNER_TEMP/h3048-provenance"/product-inputs-{current,replayed}.log "$private/"
             python3 -u tools/m0_android_root_fixture.py --android-native android-root-native --linux-native linux-peer \
-              --medium wifi --classic-wifi --business normal6-default --hostname-bootstrap \
+              --medium wifi --classic-wifi --android-api 36 --business normal6-default --hostname-bootstrap \
               --replay-hostname-bootstrap-v6 --out "$private" > "$private/runner-only.log" 2>&1 || code=$?
             if [[ -s "$private/result.json" ]]; then
               jq '{source_sha, harness_sha, status, fixture_stage, adbd_uid_after, physical_phone,

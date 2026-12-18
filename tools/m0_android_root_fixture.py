@@ -578,6 +578,7 @@ def main():
     business.add_argument("--qualification-group",choices=("normal4", "normal-fec", "normal-auto", "normal-fixed-reprobe", "game2", "game4", "normal-dns"))
     cli.add_argument("--medium",choices=("ethernet","wifi"),default="ethernet")
     cli.add_argument("--classic-wifi",action="store_true")
+    cli.add_argument("--android-api",type=int,choices=(35,36),default=35)
     cli.add_argument("--route-qualification",action="store_true")
     cli.add_argument("--hostname-bootstrap",action="store_true")
     cli.add_argument("--replay-hostname-bootstrap-v6",action="store_true")
@@ -660,13 +661,13 @@ def main():
             record["fixture_stage"]="DHCP"
             lease_file=owned.enter_context(owned_dhcp(opts.out,dns=connected_dns.address if connected_dns else None)) if opts.business else None
             record["fixture_stage"]="STOCK_AVD"
-            owned.enter_context(emulator(opts.out,opts.medium,opts.classic_wifi))
+            owned.enter_context(emulator(opts.out,opts.medium,opts.classic_wifi,api=opts.android_api))
             bootstrap=None
             if opts.hostname_bootstrap:
                 from m0_android_root_bootstrap_dns import scoped_bootstrap_dns
                 bootstrap=owned.enter_context(scoped_bootstrap_dns(
                     opts.out,family=6 if opts.business==["normal6-default"] else 4))
-            record["stock_system"]=build_identity()
+            record["stock_system"]=build_identity(api=opts.android_api)
             if opts.route_qualification:
                 # Install the exact replay product APK only to obtain its real
                 # ordinary app ID. Its activity and privileged path are not run.
