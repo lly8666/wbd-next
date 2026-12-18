@@ -7,3 +7,21 @@
 ```feature-impact
 {"kind":"updated","ids":["android-root-client"],"reason":"Typed AAAA retry for server startup on an already selected native IPv6 network; no change to ordinary application DNS, authenticated carrier or desktop."}
 ```
+
+## Acceptance
+
+- Run 50220055288 exact stock Java: absent IPv6 default route remained, exact server AAAA query and response observed, IPv4 A precedence and IPv4-only rejection preserved, both literal families passed. Ordinary UID, no Root request.
+- Native run 50220428942 private stock Android and Linux L4 exact source: four arms accepted literal IPv6, explicit AAAA, IPv4 outer, and independent ordinary A/HTTPS. Protected IPv6 TCP/UDP yielded zero private-origin packets while active; excluded and Stop controls preserved. Java and native qualification are distinct.
+- Exact co-installable ARM64 APK artifact 17192193287 was independently v3 verified; no handset root authorization was attempted.
+
+## Prior feature card row retained (H3047)
+
+```json
+{
+  "platform": "Stock Android 15/16 x86_64 / exact Linux L4",
+  "scope": "H3047 System, Direct, domain split and custom Tunnel Off/Fixed6/Auto. A/AAAA/CNAME, tunnel size/timeout retry, hostname HTTP, TCP/UDP and Stop. Signed manual-DNS Save/reopen and coexist.",
+  "status": "FUNCTIONAL_PASS",
+  "source_sha": "82cdbfe83d643d59a9da635aee25fdaca13391fc",
+  "evidence": "docs/evidence/M0/20261218-H3047-ANDROID-MANAGED-DNS-QUALIFICATION.json"
+}
+```
