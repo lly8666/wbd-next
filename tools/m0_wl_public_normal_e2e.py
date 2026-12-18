@@ -126,6 +126,11 @@ if ((outer_mixed_qos or outer_win_starvation or outer_smoke=="6" and mode in ("a
     and os.environ.get("WBD_OUTER_QOS_REPLAY")=="49978898011"
     and os.environ.get("WIN_PRODUCT_SOURCE")=="c4f7990c429b475e98ee18b0cc2570fdafa8ff4b"):
  outer_source=os.environ["WIN_PRODUCT_SOURCE"]
+if (outer_smoke=="6" and os.environ.get("WBD_H3072_IPV6_MATRIX")=="1" and
+    os.environ.get("GITHUB_ACTIONS")=="true" and
+    os.environ.get("GITHUB_REF")=="refs/heads/experiment/m0-browser-upload-h3058" and
+    os.environ.get("WIN_PRODUCT_SOURCE")=="98d218939b8551631504777bf8966bc7ad86d361"):
+ outer_source=os.environ["WIN_PRODUCT_SOURCE"]
 if outer_smoke and (not unified_shared or outer_smoke not in ("4","6") or
     not os.environ.get("GITHUB_SHA") or
     any(os.environ.get(k)!=outer_source for k in ("WIN_PRODUCT_SOURCE","LINUX_BINARY_SRC","WBD_WL_BINARY_SOURCE"))):

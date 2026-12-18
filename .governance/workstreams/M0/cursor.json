@@ -4,26 +4,29 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 3071,
+  "sequence": 3072,
   "checkpoint_sha": "98d218939b8551631504777bf8966bc7ad86d361",
   "progress": "partial",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "Scoped connected Windows IPv6 default-route capture and real outer IPv6 qualified",
+  "current_task": "Full Windows native IPv6 mode verification and paired overhead benchmark",
   "why_now": "Android leaked application IPv6 before connected-only policy; Windows needs equivalent compliant route capture.",
   "done_when": "Windows/WSL native original IPv6 literal and AAAA bootstrap/outer traffic, before/during/after IPv6 app and IPv4 regression/Stop on exact SOURCE.",
-  "next_action": "No extra work for the scoped hosted result; retain LAN/interface-binding and physical limits.",
-  "unverified": false,
+  "next_action": "Reuse frozen H3071 artifacts for full mode matrix and focused same-runner CPU/throughput/latency comparison.",
+  "unverified": true,
   "last_tested_source": "98d218939b8551631504777bf8966bc7ad86d361",
   "evidence_refs": [
     "docs/evidence/M0/H3071-WINDOWS-IPV6-CAPTURE-RESULT.json"
   ],
   "context_refs": [
+    "docs/devlog/M0/H3072-WINDOWS-IPV6-MODE-MATRIX-PERFORMANCE.md",
     "docs/devlog/M0/H3071-WINDOWS-IPV6-CAPTURE.md",
     "docs/devlog/M0/H3070-WINDOWS-DEFAULT-MSS-AND-GAME-FEC.md",
     "docs/devlog/M0/H3069-WINDOWS-SEEDED-GET-SIZES.md",
     "docs/devlog/M0/H3068-WINDOWS-DEFAULT-FEC-ADAPTIVE-BROWSER.md",
     "docs/devlog/M0/H3067-WINDOWS-LOCAL-SYN-MSS-ALIGNMENT.md"
   ],
-  "open_requests": [],
+  "open_requests": [
+    "docs/devlog/M0/H3072-WINDOWS-IPV6-MODE-MATRIX-PERFORMANCE.md"
+  ],
   "partial_summary": "H3071 all three Windows/WSL jobs passed with actual IPv6 Normal literal + Auto AAAA, before/during/after ordinary IPv6 TCP+UDP two-run capture, owned Stop and IPv4 Normal regression."
 }

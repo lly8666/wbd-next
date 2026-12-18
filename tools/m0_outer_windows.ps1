@@ -7,8 +7,11 @@ $cleanSmoke = ($env:GITHUB_REF -eq 'refs/heads/experiment/m0-browser-upload-h305
                $env:WBD_H3068_CLEAN_SMOKE -eq '1' -and $env:WBD_WL_PUBLIC_MODE -in @('normal','auto') -and
                !$env:WBD_OUTER_STRESS -and !$env:WBD_H3058_BROWSER_UPLOAD)
 $captureSmoke=($env:GITHUB_REF -eq 'refs/heads/experiment/m0-browser-upload-h3058' -and
-               $env:WBD_H3071_IPV6_CAPTURE -eq '1' -and $env:WIN_PRODUCT_SOURCE -eq $env:GITHUB_SHA -and
-               $env:WBD_WL_PUBLIC_MODE -in @('normal','auto') -and !$env:WBD_OUTER_STRESS)
+               $env:WBD_H3071_IPV6_CAPTURE -eq '1' -and !$env:WBD_OUTER_STRESS -and
+               (($env:WIN_PRODUCT_SOURCE -eq $env:GITHUB_SHA -and $env:WBD_WL_PUBLIC_MODE -in @('normal','auto')) -or
+                ($env:WBD_H3072_IPV6_MATRIX -eq '1' -and $env:WBD_WL_NATIVE_OUTER_FAMILY -eq '6' -and
+                 $env:WIN_PRODUCT_SOURCE -eq '98d218939b8551631504777bf8966bc7ad86d361' -and
+                 $env:WBD_WL_PUBLIC_MODE -in @('normal','fixed','auto','game2','game2-fec','game4','game4-fec'))))
 if ($env:GITHUB_ACTIONS -ne 'true' -or ($env:GITHUB_REF -ne 'refs/heads/experiment/m0-dual-rust-tcp' -and -not ($browser -or $cleanSmoke -or $captureSmoke))) {
     throw 'native outer smoke is scoped to the experiment runner'
 }
@@ -26,6 +29,14 @@ if ($host4.Count -ne 1 -or $creator.Count -ne 1) { throw 'WSL test endpoints amb
 $env:WBD_OUTER_GUEST4 = $guestIP
 $env:WBD_OUTER_HOST4 = [string]$host4[0].IPAddress
 $env:WBD_WL_PUBLIC_MODES = $env:WBD_WL_PUBLIC_MODE
+if($env:WBD_H3072_IPV6_MATRIX -eq '1'){
+    switch($env:WBD_WL_PUBLIC_MODE){
+        'game2' { $env:WBD_M0_ARCH_WIN_GAME='w1q-off'; $env:WBD_WL_GAME2_W1Q_OFF='1' }
+        'game2-fec' { $env:WBD_M0_ARCH_WIN_GAME='w1q'; $env:WBD_WL_GAME2_FIXED6_MANUAL_LEASE='1'; $env:WBD_WL_GAME2_FIXED6_NATIVE_ORIGIN_TCP='1' }
+        'game4' { $env:WBD_M0_ARCH_WIN_GAME='w1q-game4-off'; $env:WBD_WL_GAME4_W1Q_OFF='1' }
+        'game4-fec' { $env:WBD_M0_ARCH_WIN_GAME='w1q-game4'; $env:WBD_WL_GAME4_FIXED6_NATIVE_ORIGIN_TCP='1' }
+    }
+}
 $name = 'WBD-outer-' + $env:GITHUB_RUN_ID
 $hostIP = $env:WBD_OUTER_HOST4
 $serverIP = '10.248.82.2'
