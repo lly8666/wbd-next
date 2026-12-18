@@ -1,7 +1,7 @@
 name: WinXDP local stage diagnostic build
 on:
   push:
-    branches: [experiment/winxdp-stage-diagnostic-0553189d]
+    branches: [experiment/winxdp-wpp-symbols-ci]
 permissions:
   contents: read
 jobs:
@@ -30,6 +30,50 @@ jobs:
           Copy-Item tools/winxdp-stage-diagnostic.cpp dist/
           Get-FileHash -Algorithm SHA256 dist/* | ForEach-Object { '{0}  {1}' -f $_.Hash.ToLowerInvariant(), (Split-Path $_.Path -Leaf) } | Set-Content dist/SHA256SUMS.txt
           exit 0
+      - name: Verify exact signed XDP WPP without packet capture
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = Resolve-Path .
+          $temp = New-Item -ItemType Directory (Join-Path $env:RUNNER_TEMP 'winxdp-wpp-verify')
+          nuget install Microsoft.XDP-for-Windows.Runtime.x64 -Version 1.4.0 -OutputDirectory $temp -NonInteractive
+          if ($LASTEXITCODE) { throw 'official runtime download failed' }
+          $runtime=(Get-ChildItem $temp -Recurse -Filter xdp.sys | Select-Object -First 1).Directory.FullName
+          if ((Get-AuthenticodeSignature "$runtime/xdp.sys").Status -ne 'Valid') { throw 'SYS signature' }
+          if ((Get-AuthenticodeSignature "$runtime/xdp.cat").Status -ne 'Valid') { throw 'CAT signature' }
+          if ((Get-FileHash "$runtime/xdp.sys").Hash -ne 'd614cbca24c58f5ffb5770050f4f7c1da1f5b58a27084d1bde4be4741bc33dad') { throw 'SYS exact identity' }
+          if ((Get-FileHash "$runtime/xdp.pdb").Hash -ne '22caa27174e9b66c98b062833535f51e143e2ea41356fca0fde8fec8124b4c68') { throw 'PDB exact identity' }
+          # Microsoft's pinned upstream dependency; execute only on this disposable hosted job.
+          $decoder=Join-Path $temp tracepdb.exe
+          Invoke-WebRequest 'https://raw.githubusercontent.com/microsoft/corenet-ci/285f2f66ac3319220c663312e93da28af9e9365e/vm-setup/tracepdb.exe' -OutFile $decoder
+          if ((Get-FileHash $decoder).Hash -ne '06d3df600c4ff23c0594176f07c21009661de1f873994b01d27199d5b060b524') { throw 'decoder exact identity' }
+          $tmf=New-Item -ItemType Directory (Join-Path $temp tmf)
+          & $decoder -f "$runtime/xdp.pdb" -p $tmf -s
+          if ($LASTEXITCODE -or !(Get-ChildItem $tmf -Filter '*.tmf')) { throw 'TMF extraction' }
+          $etl=Join-Path $temp wpp.etl
+          $txt=Join-Path $temp wpp.txt
+          # Runner only; official signed driver. Never install/change user machine.
+          & "$runtime/xdp-setup.ps1" -Install xdp
+          if ((Get-FileHash "$env:windir/System32/drivers/xdp.sys").Hash -ne 'd614cbca24c58f5ffb5770050f4f7c1da1f5b58a27084d1bde4be4741bc33dad') { throw 'installed SYS differs' }
+          $session='WbdXdpWppOnly'
+          logman start $session -p "{D6143B5C-9FD6-44BA-BA02-FAD9EA0C263D}" 0x7 5 -o $etl -ets
+          if ($LASTEXITCODE) { throw 'WPP start' }
+          try {
+            # No real interface or packet capture, force a driver bind rejection.
+            & "$root/dist/WinXdpStageDiagnostic.exe" 4294967295
+            if ($LASTEXITCODE -ne 1) { throw 'invalid ifIndex should reject bind' }
+          } finally {
+            logman stop $session -ets
+            if ($LASTEXITCODE) { throw 'WPP stop' }
+          }
+          netsh trace convert "input=$etl" "output=$txt" dump=TXT report=no overwrite=yes "tmfpath=$tmf"
+          if ($LASTEXITCODE) { throw 'WPP convert' }
+          # Only fixed, redacted fields; no ETL or decoded whole trace leaves the runner.
+          $row=Select-String -Path $txt -Pattern '(IfIndex=4294967295|IfIndex=-1).*QueueId=0.*Status=' | Select-Object -First 1
+          if (!$row) { throw 'no decoded Bind record' }
+          $value=($row.Line -split 'Status=')[-1].Trim()
+          if ($value -notmatch '^(?:STATUS_[A-Z_0-9]+|0[xX][0-9A-Fa-f]+|[0-9]+)(?:\s|$)') { throw 'unexpected status format' }
+          "WINXDP_WPP_BIND {0}" -f $Matches[0].Trim() | Tee-Object -FilePath dist/WinXdpWppStatus.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: WinXdpStageDiagnostic-unsigned
