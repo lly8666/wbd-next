@@ -24,7 +24,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        case: [managed-a-https]
+        case: [normal-fixed4, normal-auto4]
     runs-on: ubuntu-24.04
     timeout-minutes: 18
     steps:
@@ -54,7 +54,7 @@ jobs:
           # This is the preserved H3053 replay arm; the new, unused system-TUN
           # primitives are validated in their own H3073 build, not in this APK.
           git ls-tree -r "$GITHUB_SHA" -- "${paths[@]}" |
-            awk -F '	' '$2 !~ /^r0[/]go_overlay[/]internal[/]v4productcli[/]system_tun_(fd_linux|fd_linux_test|owner_linux)[.]go$/' > "$p/recursive-current.log"
+            awk -F '	' '$2 !~ /^r0[/]go_overlay[/]internal[/]v4productcli[/]system_tun_(fd_linux|fd_linux_test|owner_linux|ipc_linux|ipc_linux_test)[.]go$/' > "$p/recursive-current.log"
           git -C h3073-frozen-input ls-tree -r "$WBD_ANDROID_ARTIFACT_SOURCE" -- "${paths[@]}" > "$p/recursive-archive.log"
           test -s "$p/recursive-current.log"
           cmp "$p/recursive-current.log" "$p/recursive-archive.log"
@@ -118,19 +118,9 @@ jobs:
             --receipt h3073-evidence/qualification.json)
           code=0
           case "$H3073_CASE" in
-            outer4|outer6|literal6)
-              case "$H3073_CASE" in
-                outer4) more=(--outer 4);;
-                outer6) more=(--outer 6);;
-                literal6) more=(--outer 6 --ipv6-literal);;
-              esac
-              python3 -u tools/m0_android_root_ipv6_privacy.py "${common[@]}" "${more[@]}" \
-                --expected-owner-package org.wbdnext.rootclient.h3053 \
-                > "$RUNNER_TEMP/h3073-runner-only.log" 2>&1 || code=$?
-              ;;
-            managed-a-https)
+            normal-fixed4|normal-auto4)
               python3 -u tools/m0_android_root_dns_policy_check.py "${common[@]}" --android-api 36 \
-                --expected-owner-package org.wbdnext.rootclient.h3053 --policy tunnel --profile normal4 \
+                --expected-owner-package org.wbdnext.rootclient.h3053 --policy tunnel --profile "$H3073_CASE" \
                 --expect-empty-aaaa --owned-https --require-same-endpoint-tcp \
                 > "$RUNNER_TEMP/h3073-runner-only.log" 2>&1 || code=$?
               ;;
