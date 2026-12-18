@@ -50,18 +50,8 @@ func TestSystemTunActualKernelDescriptor(t *testing.T) {
 	if os.Getenv("WBD_TEST_PRIVATE_TUN_NS") != "1" {
 		t.Skip("kernel TUN requires the private CI network namespace")
 	}
-	source, err := os.OpenFile("/dev/net/tun", os.O_RDWR, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
+	source := createPrivateTestTun(t)
 	defer source.Close()
-	ifr := [40]byte{}
-	copy(ifr[:16], "wbdfdtest")
-	binary.NativeEndian.PutUint16(ifr[16:18], 0x1001)
-	_, _, errno := syscall.Syscall(syscall.SYS_IOCTL, source.Fd(), 0x400454ca, uintptr(unsafe.Pointer(&ifr[0])))
-	if errno != 0 {
-		t.Fatal(errno)
-	}
 	clone, err := duplicateSystemTun(source, "wbdfdtest")
 	if err != nil {
 		t.Fatal(err)
@@ -73,4 +63,21 @@ func TestSystemTunActualKernelDescriptor(t *testing.T) {
 	if name, err := systemTunName(clone); err != nil || name != "wbdfdtest" {
 		t.Fatalf("system-owned TUN lost after source close: %q %v", name, err)
 	}
+}
+
+func createPrivateTestTun(t *testing.T) *os.File {
+	t.Helper()
+	source, err := os.OpenFile("/dev/net/tun", os.O_RDWR, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ifr := [40]byte{}
+	copy(ifr[:16], "wbdfdtest")
+	binary.NativeEndian.PutUint16(ifr[16:18], 0x1001)
+	_, _, errno := syscall.Syscall(syscall.SYS_IOCTL, source.Fd(), 0x400454ca, uintptr(unsafe.Pointer(&ifr[0])))
+	if errno != 0 {
+		source.Close()
+		t.Fatal(errno)
+	}
+	return source
 }

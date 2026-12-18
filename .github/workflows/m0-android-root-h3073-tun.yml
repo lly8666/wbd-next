@@ -25,5 +25,5 @@ jobs:
         working-directory: r0/go_overlay/internal/v4productcli
         run: |
           set -euo pipefail
-          go test -tags wbd_v4_embedded_go -c -o "$RUNNER_TEMP/wbd-tun-fd.test" system_tun_fd_linux.go system_tun_fd_linux_test.go
-          sudo --non-interactive unshare --net env WBD_TEST_PRIVATE_TUN_NS=1 "$RUNNER_TEMP/wbd-tun-fd.test" -test.v -test.run '^TestSystemTunActualKernelDescriptor$'
+          go test -tags wbd_v4_embedded_go -c -o "$RUNNER_TEMP/wbd-tun-fd.test" system_tun_fd_linux.go system_tun_fd_linux_test.go system_tun_ipc_linux.go system_tun_ipc_linux_test.go
+          sudo --non-interactive unshare --net env WBD_TEST_PRIVATE_TUN_NS=1 "$RUNNER_TEMP/wbd-tun-fd.test" -test.v -test.run '^TestSystemTun(ActualKernelDescriptor|OneShotProcessHandoff)$'
