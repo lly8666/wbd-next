@@ -4,10 +4,9 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.net.VpnService
-import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.content.Intent
-import java.util.concurrent.atomic.AtomicBoolean
+import java.io.IOException
 
 /**
  * Android OS boundary only. No independent TLS/AEAD implementation.
@@ -15,7 +14,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * Native must first authenticate the original Go session and attest ready.
  * JNI is not yet linked in this branch: fail CLOSED without creating a VPN.
  * The bridge MUST call protect(fd) before any underlay connect to avoid VPN
- * recursion, and MUST own/destroy the detached TUN fd only on StartSuccess.
+ * recursion, and duplicates the borrowed TUN fd before reporting attach success.
  */
 class WbdVpnService : VpnService() {
     companion object {
@@ -24,7 +23,9 @@ class WbdVpnService : VpnService() {
         private const val CHANNEL = "wbd-vpn"
         private const val NOTIFICATION_ID = 5401
     }
-    private var started = AtomicBoolean(false)
+    private val session = VpnTunSession<ParcelFileDescriptor>()
+
+    data class PreparedLease(val address: String, val prefixLength: Int, val mtu: Int)
 
     fun interface SocketProtector {
         fun protect(fd: Int): Boolean
@@ -33,9 +34,9 @@ class WbdVpnService : VpnService() {
     private object NativeOwner {
         private val available = runCatching { System.loadLibrary("wbd_android_client") }.isSuccess
         fun loaded() = available
-        external fun authenticatedReady(): Boolean
-        // Return true ONLY after ownership transfer, never for a queued attempt.
-        external fun startOwnedTun(tunFd: Int, protector: SocketProtector): Boolean
+        external fun preparedAuthenticatedLease(): PreparedLease?
+        // True means the core has adopted a duplicate; Java still owns the original.
+        external fun attachBorrowedTun(tunFd: Int, protector: SocketProtector): Boolean
         // Must join kernel IO, release loans and close owned TUN before true.
         external fun stopOwnedTun(): Boolean
     }
@@ -46,14 +47,15 @@ class WbdVpnService : VpnService() {
             stopSelf()
             return START_NOT_STICKY
         }
-        if (intent?.action != ACTION_CONNECT || VpnService.prepare(this) != null ||
-            !NativeOwner.loaded() || !runCatching { NativeOwner.authenticatedReady() }.getOrDefault(false)) {
-            // Permission must be obtained by a user-initiated Activity first.
-            // Missing bridge or missing authentication MUST NOT install a route.
+        if (intent?.action != ACTION_CONNECT || VpnService.prepare(this) != null || !NativeOwner.loaded()) {
             stopSelf(startId)
             return START_NOT_STICKY
         }
-        if (!started.compareAndSet(false, true)) return START_NOT_STICKY
+        val lease = runCatching { NativeOwner.preparedAuthenticatedLease() }.getOrNull()
+        if (lease == null) {
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
         val channel = NotificationChannel(CHANNEL, "WBD VPN", NotificationManager.IMPORTANCE_LOW)
         getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         val notification = Notification.Builder(this, CHANNEL)
@@ -62,24 +64,21 @@ class WbdVpnService : VpnService() {
             .build()
         startForeground(NOTIFICATION_ID, notification)
 
-        var detachedFd = -1
         try {
-            val tun = Builder().setSession("WBD Next")
-                .setMtu(1200)
-                .addAddress("10.188.0.2", 32)
-                .addRoute("0.0.0.0", 0)
-                .establish() ?: error("Android refused VPN interface")
-            detachedFd = tun.detachFd()
-            tun.close()
-            val accepted = NativeOwner.startOwnedTun(detachedFd, SocketProtector { fd -> protect(fd) })
-            if (!accepted) error("Authenticated native owner refused TUN")
-            detachedFd = -1 // Native now owns it and must close on Stop.
+            val attached = session.start(VpnService.prepare(this) == null, {
+                Builder().setSession("WBD Next")
+                    .setMtu(lease.mtu)
+                    .addAddress(lease.address, lease.prefixLength)
+                    .addRoute("0.0.0.0", 0)
+                    .establish()
+            }, { tun ->
+                NativeOwner.attachBorrowedTun(tun.fd, SocketProtector { fd -> protect(fd) })
+            }, { stopNative() })
+            if (!attached && !session.active()) stopSelf(startId)
         } catch (_: Exception) {
-            if (detachedFd >= 0) ParcelFileDescriptor.adoptFd(detachedFd).close()
             closeOwner()
             stopSelf(startId)
         } catch (_: LinkageError) {
-            if (detachedFd >= 0) ParcelFileDescriptor.adoptFd(detachedFd).close()
             closeOwner()
             stopSelf(startId)
         }
@@ -97,10 +96,11 @@ class WbdVpnService : VpnService() {
         super.onDestroy()
     }
 
+    private fun stopNative() {
+        if (!NativeOwner.stopOwnedTun()) throw IOException("Native owner has not joined")
+    }
+
     private fun closeOwner() {
-        if (started.getAndSet(false) && NativeOwner.loaded()) {
-            // Native stop is required to be joined; failure cannot be called Applied/clean.
-            runCatching { NativeOwner.stopOwnedTun() }
-        }
+        runCatching { session.stop { stopNative() } }
     }
 }

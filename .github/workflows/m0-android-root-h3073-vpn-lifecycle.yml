@@ -1,0 +1,29 @@
+name: M0 H3073 Android VpnService lifecycle seam
+on:
+  push:
+    branches: [experiment/m0-android-root-port]
+    paths:
+      - 'android/app/**'
+      - '.github/workflows/m0-android-root-h3073-vpn-lifecycle.yml'
+permissions:
+  contents: read
+jobs:
+  authorized-lifecycle-contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Test consent, attach, failure, revoke and stop dummy ownership
+        run: |
+          set -euo pipefail
+          javac -d "$RUNNER_TEMP/jvm-contract" android/app/src/main/java/org/wbdnext/android/VpnTunSession.java android/app/src/test/java/org/wbdnext/android/VpnTunSessionContract.java
+          java -cp "$RUNNER_TEMP/jvm-contract" org.wbdnext.android.VpnTunSessionContract
+      - name: Compile Android service
+        working-directory: android
+        run: gradle --no-daemon :app:assembleDebug
