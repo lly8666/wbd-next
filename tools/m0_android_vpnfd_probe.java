@@ -51,7 +51,7 @@ public class VpnFdProbe extends Activity {
                     Log.i(TAG, "OS_TUN_ESTABLISHED");
                     try (LocalSocket socket = new LocalSocket(LocalSocket.SOCKET_SEQPACKET)) {
                         socket.connect(new LocalSocketAddress(name, LocalSocketAddress.Namespace.ABSTRACT));
-                        if (socket.getPeerCredentials().getUid() != 0) throws new java.io.IOException("peer UID");
+                        if (socket.getPeerCredentials().getUid() != 0) throw new java.io.IOException("peer UID");
                         socket.setFileDescriptorsForSend(new java.io.FileDescriptor[]{tun.getFileDescriptor()});
                         try { socket.getOutputStream().write('T'); }
                         finally { socket.setFileDescriptorsForSend(null); }
