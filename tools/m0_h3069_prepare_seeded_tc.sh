@@ -25,7 +25,7 @@ if probe "$(command -v tc)"; then
   cp -- "$(command -v tc)" /tmp/wbd-h3069-seeded-tc
 else
   apt-get update -qq
-  DEBIAN_FRONTEND=noninteractive apt-get install -y -qq build-essential git pkg-config libmnl-dev
+  DEBIAN_FRONTEND=noninteractive apt-get install -y -qq build-essential git pkg-config libmnl-dev flex bison
   git -C "$work" init -q
   git -C "$work" -c credential.helper= fetch --depth 1 https://github.com/iproute2/iproute2.git "$source_pin"
   git -C "$work" checkout --detach FETCH_HEAD
