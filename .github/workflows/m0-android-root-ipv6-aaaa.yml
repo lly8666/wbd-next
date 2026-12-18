@@ -11,7 +11,7 @@ permissions:
   actions: read
 env:
   WBD_ANDROID_ARTIFACT_SOURCE: '52821e23f55739202be0f49e0edf58bbc08ba690'
-  # Exact candidate build completed; runtime tests consume only its sealed artifacts.
+  # Replay the sealed H3051 archived candidate after the exact Java proof.
   H3051_BUILD_RUN: '50219918779'
   WBD_ANDROID_FIXTURE_FOREGROUND: '1'
 jobs:
