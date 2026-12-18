@@ -61,6 +61,9 @@ func readAndroidOriginalUnderlay(c config, peer netip.Addr, tunName string) (ori
 	if err != nil {
 		return zero, err
 	}
+	if nativeOuterIPv6(peer) && peer.IsGlobalUnicast() && !path.src.IsGlobalUnicast() {
+		return zero, fmt.Errorf("Android selected Network has no usable routable IPv6 source")
+	}
 	if path.iface != c.rawInterface || c.localIP.IsValid() && path.src != c.localIP {
 		return zero, fmt.Errorf("Android selected Network path does not match requested physical interface/source")
 	}
