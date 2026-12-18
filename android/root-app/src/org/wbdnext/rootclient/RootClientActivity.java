@@ -559,6 +559,10 @@ public final class RootClientActivity extends Activity {
     }
     @Override protected void onActivityResult(int requestCode,int resultCode,Intent data){
         super.onActivityResult(requestCode,resultCode,data);
+        if(requestCode==DEVICE_VPN_CONSENT){
+            if(resultCode==RESULT_OK&&android.net.VpnService.prepare(this)==null)start(true);
+            return;
+        }
         if(requestCode==CN_DOMAIN_IMPORT){
             if(resultCode==RESULT_OK)acceptCNDomainRules(data);
             return;
@@ -1105,7 +1109,15 @@ public final class RootClientActivity extends Activity {
         // password, the 32B route key and optional TLS CA.
         RootPrivateCredentialFiles.write(this,file,text);
     }
-    private void start(){
+    private static final int DEVICE_VPN_CONSENT=7304;
+    private void startDeviceVpn(){
+        if(RootClientService.sessionOwnerActive||RootClientService.startDispatchPending.get())return;
+        Intent consent=android.net.VpnService.prepare(this);
+        if(consent!=null)startActivityForResult(consent,DEVICE_VPN_CONSENT);
+        else start(true);
+    }
+    private void start(){start(false);}
+    private void start(boolean deviceVpn){
         if(exitRequested)return;
         traceUi(RootDiagnosticReceipt.Event.UI_START_TAPPED);
         boolean dispatchRequested=false;
@@ -1286,6 +1298,19 @@ public final class RootClientActivity extends Activity {
             }
             request.putExtra("has_ca",verifyTLS&&!pem.isEmpty());
             request.putExtra("tls_verify_server",verifyTLS);
+            if(deviceVpn){
+                if(android.net.VpnService.prepare(this)!=null||!verifyTLS||fecMode.startsWith("game")
+                   ||tunnelDNS.isChecked()||physicalDNS.isChecked()||cnSplitDNS.isChecked()
+                   ||!directCIDRs.isEmpty()||tether!=null||cnIPDirect.isChecked()
+                   ||Integer.parseInt(coldRotationMinutes.getSelectedItem().toString())!=0
+                   ||backgroundNetworkRecovery.isChecked())
+                    throw new IllegalStateException("Device VPN preview: use Normal, verified TLS, system DNS, and no split, tether, rotation or automatic recovery");
+                byte[] nonce=new byte[12];
+                new java.security.SecureRandom().nextBytes(nonce);
+                StringBuilder id=new StringBuilder("wbd-vpnfd-");
+                for(byte v:nonce)id.append(String.format(java.util.Locale.ROOT,"%02x",v&255));
+                request.putExtra(RootDeviceVpnService.SESSION,id.toString());
+            }
             dispatchRequested=true;
             traceUi(RootDiagnosticReceipt.Event.UI_START_DISPATCH_REQUESTED);
             startForegroundService(request);
@@ -1382,6 +1407,9 @@ public final class RootClientActivity extends Activity {
         homeConnect.setBackground(rounded(IVORY,14));homeConnect.setTextColor(HERO);
         homeConnect.setContentDescription("M0_CONNECT");
         pane.addView(homeConnect,new LinearLayout.LayoutParams(-1,dp(52)));
+        Button deviceVpn=action("Device VPN (preview)",false,this::startDeviceVpn);
+        deviceVpn.setContentDescription("M0_DEVICE_VPN_CONNECT");
+        pane.addView(deviceVpn,new LinearLayout.LayoutParams(-1,dp(48)));
         homeStop=action("断开",false,this::requestStop);
         homeStop.setBackground(rounded(IVORY,14));homeStop.setTextColor(HERO);
         homeStop.setContentDescription("M0_DISCONNECT");homeStop.setVisibility(View.GONE);

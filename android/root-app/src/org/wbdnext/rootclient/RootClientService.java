@@ -276,6 +276,7 @@ public final class RootClientService extends Service {
         }
         return startOriginalOwner(intent,startId);
     }
+    private volatile String deviceVpnSession;
     private int startOriginalOwner(Intent intent,int startId){
         if(!START.equals(intent.getAction())||restoring.get()||
            !running.compareAndSet(false,true)){
@@ -297,6 +298,10 @@ public final class RootClientService extends Service {
         trace(RootDiagnosticReceipt.Event.START_DIAGNOSTIC_STAGES_V2);
         try{
             notification();
+            deviceVpnSession=intent.getStringExtra(RootDeviceVpnService.SESSION);
+            if(deviceVpnSession!=null&&(!RootDeviceVpnService.valid(deviceVpnSession)||
+                android.net.VpnService.prepare(this)!=null))
+                throw new IllegalStateException("Device VPN consent is missing");
             long handle=intent.getLongExtra("handle",0);
             String iface=intent.getStringExtra("iface");
             int index=intent.getIntExtra("index",0);
@@ -500,7 +505,20 @@ public final class RootClientService extends Service {
             hasCA?new File(getFilesDir(),"wbd-server-ca.pem").getAbsolutePath():null,
             verifyTLS,false,false,false,requestedOuterMTU,recordCipher,requestedTunQueue,paddingMode,fecMode,fecProfile,directCIDRs,physicalDnsIPv4,nativeHealthSeconds,outerRepair);
         boolean managedDns=tunnelDNS||physicalDNS||cnSplitDNS;
-        if(!managedDns)args=OriginalGoCommandArgs.withLocalSystemDNS(args,localSystemDns);
+        if(deviceVpnSession!=null){
+            if(managedDns||!verifyTLS||!directCIDRs.isEmpty()||cnIPDirect||tether!=null)
+                throw new IllegalStateException("Unsupported Device VPN preview settings");
+            args=new ArrayList<>(args);
+            for(int i=0;i<args.size();i++){
+                String arg=args.get(i);
+                if(arg.equals("--android-route-all-apps")){args.remove(i--);continue;}
+                if(arg.equals("--android-route-uid")||arg.equals("--android-route-uids")||arg.equals("--android-route-exclude-appids")){
+                    args.remove(i);args.remove(i--);
+                }
+            }
+            args.add("--dev-android-vpn-session");args.add(deviceVpnSession);
+            args.add("--dev-android-vpn-app-uid");args.add(Integer.toString(android.os.Process.myUid()));
+        }else if(!managedDns)args=OriginalGoCommandArgs.withLocalSystemDNS(args,localSystemDns);
         List<String> quotedArgs=new ArrayList<>();
         for(String a:args)quotedArgs.add(q(a));
         quotedArgs.add(q("--client-priority="+priority));
@@ -1219,6 +1237,12 @@ public final class RootClientService extends Service {
                         trace(RootDiagnosticReceipt.Event.ORIGINAL_TETHER_PREFLIGHT_READY);
                     if(OriginalGoMilestones.matches(line,"V4_PUBLIC_ANDROID_TETHER_READY role=client"))
                         trace(RootDiagnosticReceipt.Event.ORIGINAL_TETHER_READY);
+                    if(deviceVpnSession!=null&&OriginalGoMilestones.matches(line,"WBD_ANDROID_SYSTEM_VPN_PEER_READY")){
+                        startForegroundService(new Intent(this,RootDeviceVpnService.class)
+                            .putExtra(RootDeviceVpnService.SESSION,deviceVpnSession));
+                    }
+                    if(!uidReady&&deviceVpnSession!=null&&OriginalGoMilestones.matches(line,
+                         "V4_ORIGINAL_GO_CLIENT_NATIVE_READY role=client"))uidReady=true;
                     if(!uidReady&&OriginalGoMilestones.matches(line,"V4_PUBLIC_ANDROID_UID_ROUTE_INSTALLED")){
                         uidReady=true;
                         trace(RootDiagnosticReceipt.Event.UID_ROUTE_RECEIPT);
@@ -1236,7 +1260,7 @@ public final class RootClientService extends Service {
                         readyRecorded=true;
                         sessionUiReady=true;
                         trace(RootDiagnosticReceipt.Event.NATIVE_M4_AND_UID_READY);
-                        String gameBrief=RootGameSessionStatus.readyBrief(fecMode);
+                        String gameBrief=deviceVpnSession!=null?"Device VPN connected":RootGameSessionStatus.readyBrief(fecMode);
                         status=gameBrief!=null?gameBrief:
                             "NATIVE_M4_READY + VERIFIED_UID_ROUTE_READBACK; real Android traffic unverified";
                         networkEvents.post(()->scheduleRotation(generation));
@@ -1549,6 +1573,7 @@ public final class RootClientService extends Service {
         },"wbd-root-stop-signal").start();
     }
     private void requestStop(String why){
+        if(deviceVpnSession!=null)stopService(new Intent(this,RootDeviceVpnService.class));
         final boolean physical=why.startsWith("PHYSICAL_NETWORK_");
         final boolean periodic="PERIODIC_ROTATION".equals(why);
         if(!physical&&!periodic){cancelRotation();networkStopRequested=false;}
