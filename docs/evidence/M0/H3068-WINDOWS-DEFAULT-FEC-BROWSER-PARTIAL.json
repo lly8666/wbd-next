@@ -1,0 +1,112 @@
+{
+  "schema_version": 1,
+  "role_id": "M0",
+  "task_id": "M0-DUAL-RUST-TCP",
+  "reservation_revision": 4,
+  "assignment_epoch": 1,
+  "source_sha": "dc62c65d07ddbf42c21ff3d1bc2446ca0c2fab31",
+  "harness_sha": "dc62c65d07ddbf42c21ff3d1bc2446ca0c2fab31",
+  "kind": "performance",
+  "result": "PARTIAL",
+  "run_id": "50280571410",
+  "artifact_verified": true,
+  "windows_ab": {
+    "job": 155087919344,
+    "artifact": 17220423070,
+    "browser_fixed_order_ab": "PASS",
+    "later_clean_off": "NOT_RUN_FIXTURE_SCOPE",
+    "fixed_mode": "400ms GE20 Fixed6",
+    "fec_idle_default": [
+      true,
+      true
+    ],
+    "local_mss_align": [
+      false,
+      true
+    ],
+    "fixed_sustained_up_mbps": {
+      "A": [
+        13.842,
+        15.015
+      ],
+      "B": [
+        15.713,
+        16.055
+      ]
+    },
+    "adaptive_up_mbps": {
+      "A": [
+        41.377,
+        42.048
+      ],
+      "B": [
+        53.285,
+        50.655
+      ]
+    },
+    "adaptive_4mib_completed": {
+      "A": [
+        37,
+        38
+      ],
+      "B": [
+        49,
+        47
+      ]
+    },
+    "windows_driver_middle_1_16_b_segments": {
+      "A": 222558,
+      "B": 2
+    },
+    "windows_driver_middle_payload_bytes": {
+      "A": 504381490,
+      "B": 591685136
+    },
+    "dual_endpoint_process_cpu_s_per_gib": {
+      "up": {
+        "A": [
+          170.3,
+          157.8
+        ],
+        "B": [
+          114.4,
+          118.0
+        ]
+      },
+      "down": {
+        "A": [
+          148.6,
+          146.0
+        ],
+        "B": [
+          174.0,
+          163.9
+        ]
+      }
+    },
+    "windows_driver_fec_plan_copied": {
+      "A": [
+        840337,
+        832589
+      ],
+      "B": [
+        641239,
+        638438
+      ]
+    }
+  },
+  "windows_ba": {
+    "job": 155087919313,
+    "artifact": 17220995116,
+    "browser": "NOT_RUN_PREBUSINESS_UDP",
+    "window_receives": 10,
+    "linux_receives": 27,
+    "required_receive_count": 12,
+    "one_sided_stop_supported_by_logs": true
+  },
+  "separate_same_product_fixture_only_runs": {
+    "paired_ba": 50281937964,
+    "clean_normal_auto": 50283847025
+  },
+  "scope": "Private controlled Windows W1Q + Linux L4; no public Speedtest, no release or physical device certification."
+}
