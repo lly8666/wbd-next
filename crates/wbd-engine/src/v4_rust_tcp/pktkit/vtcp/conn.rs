@@ -4815,8 +4815,36 @@ impl Conn {
     /// Arm the loss probe timeout (RFC 8985 §7.2), or disarm it where a
     /// probe has no place: without SACK, during recovery, once anything is
     /// SACKed (the reordering timer's business), or with nothing out.
+    fn middle_recovery_tail(&self) -> Option<(u32, u32, Instant)> {
+        let sb = self.send_buf.as_ref()?;
+        // End of a request/body still in Recovery: generic TLP is off here.
+        // Only one final DATA segment, no pending data, no older hole or
+        // unsent owner reservation. A SACKed tail must never be re-sent.
+        if !self.cfg.middle_recovery || !self.sack_ok || self.ca != LossState::Recovery
+            || self.tlp_end.is_some() || self.frto != Frto::Off || !self.state.is_synchronized()
+            || sb.pending()!=0 || sb.unacked()==0 || sb.unacked()>self.send_mss() as usize
+            || self.score.native_pending()!=0 || self.score.head_sacked()
+            || self.score.sacked_segs()!=0 || self.recovery_probe.is_some() || self.rto.srtt().is_zero()
+        {
+            return None;
+        }
+        let Some((seq, len, false)) = self.score.head(self.send_mss() as u32) else { return None };
+        if seq != sb.una() || len as usize != sb.unacked() || len > self.snd_wnd {
+            return None;
+        }
+        let srtt = self.rto.srtt();
+        let delay = srtt + (srtt/2).max(TLP_MAX_ACK_DELAY);
+        Some((seq, len, self.score.head_send_at()? + delay))
+    }
+
     fn schedule_loss_probe(&mut self) {
         self.pto_deadline = None;
+        if let Some((_,_,due)) = self.middle_recovery_tail() {
+            if self.rto_deadline.is_some_and(|deadline|due<deadline) {
+                self.pto_deadline=Some(due.max(self.now));
+                return;
+            }
+        }
         let Some(sb) = self.send_buf.as_ref() else {
             return;
         };
@@ -4851,6 +4879,18 @@ impl Conn {
     /// that lets RACK see a tail loss, rather than wait for the RTO.
     fn on_loss_probe(&mut self) {
         self.pto_deadline = None;
+        if let Some((seq,len,due))=self.middle_recovery_tail() {
+            // Don't rearm the final RTO merely because this early timer
+            // fired. One real retransmission per tail, under the existing
+            // owner credit; the unchanged RTO still bounds lost probes.
+            if self.native_credit!=0 && self.rto_deadline.is_some_and(|deadline|self.now<deadline)
+                && self.now>=due && self.recovery_extra_resend(seq,len)
+            {
+                self.tlp_end=Some(seq.wrapping_add(len));
+                self.tlp_retrans=true;
+            }
+            return;
+        }
         if self.score.native_pending()!=0{return;}
         let Some(sb) = self.send_buf.as_ref() else {
             return;
@@ -8501,6 +8541,38 @@ mod tests {
 
     /// A probe for a flight of one segment also allows for a delayed ACK
     /// (RFC 8985 §7.2); and none is scheduled without SACK.
+    #[test]
+    fn middle_recovery_retries_one_terminal_body_segment_before_unchanged_rto() {
+        let rtt=Duration::from_millis(400);
+        let (mut client, mut server)=rtt_pair(big, 40706, rtt);
+        client.cfg.middle_recovery=true;
+        let body=vec![7;392];
+        let (_, emitted)=client.write(&body);
+        assert_eq!(emitted.len(),1);
+        // Test the exact state reached after a bulk flight was already in
+        // Recovery and its earlier bytes have now been acknowledged.
+        client.ca=LossState::Recovery;
+        client.recovery_first_bytes=32*1024;
+        client.rto_deadline=Some(test_now()+Duration::from_millis(1400));
+        let fallback=client.rto_deadline;
+        client.schedule_loss_probe();
+        let due=client.pto_deadline.expect("terminal recovery probe");
+        assert!(due<fallback.unwrap());
+        advance(due.saturating_duration_since(test_now()));
+        let probe=tick_due(&mut client);
+        assert_eq!(seqs(&probe),seqs(&emitted));
+        assert_eq!(client.rto_deadline,fallback,"a tail retry must not postpone RTO");
+        client.schedule_loss_probe();
+        assert!(client.pto_deadline.is_none(),"at most one extra retry for the same tail");
+        advance(rtt/2);
+        let mut acks=deliver(&mut server,&probe);
+        acks.extend(delack_expired(&mut server));
+        advance(rtt/2);
+        deliver(&mut client,&acks);
+        assert_eq!(read_all(&mut server),body);
+        assert_eq!(client.stats.timeouts,0);
+    }
+
     #[test]
     fn loss_probe_timing() {
         let rtt = Duration::from_millis(50);

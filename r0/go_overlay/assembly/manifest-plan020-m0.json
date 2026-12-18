@@ -1949,7 +1949,7 @@
       "kind": "create",
       "path": "internal/v4productcli/linux.go",
       "overlay_path": "r0/go_overlay/internal/v4productcli/linux.go",
-      "result_blob": "362ed776d1fdc3d777e041201f3bd49e4ea03e8a"
+      "result_blob": "afa6767aa4da83662784a41407c38ea9311521c2"
     },
     {
       "kind": "replace",
@@ -2228,7 +2228,7 @@
       "kind": "create",
       "path": "internal/v4productcli/full_cone_linux.go",
       "overlay_path": "r0/go_overlay/internal/v4productcli/full_cone_linux.go",
-      "result_blob": "1ad603d202ba879aa4f882ef63739cfa34777b8b"
+      "result_blob": "cdb9e6c6a8add6177f9e559dc99720f878eb545d"
     },
     {
       "kind": "create",
@@ -2240,7 +2240,7 @@
       "kind": "create",
       "path": "internal/v4productcli/full_cone_queue_linux.go",
       "overlay_path": "r0/go_overlay/internal/v4productcli/full_cone_queue_linux.go",
-      "result_blob": "c2f6669273df1852108ba864938599cda58eef31"
+      "result_blob": "48d464cdc8fff0723ff655b81914d486838f987f"
     },
     {
       "kind": "create",

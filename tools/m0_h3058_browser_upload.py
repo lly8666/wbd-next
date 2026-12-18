@@ -101,7 +101,10 @@ def measure(out, server_cmd, client_cmd, unix, source, host, shape, browser):
             # Same tunnel/runner, actual routing and same private web origin; change only the router qdisc.
             previous=os.environ["WBD_OUTER_STRESS"]
             try:
-                for profile,arm in (("clean","A"),("delay400","B"),("ge20","C"),("ge20","D")):
+                profiles=(("clean","A"),("delay400","B"),("ge20","C"),("ge20","D"))
+                if os.environ.get("WBD_H3059_TAIL_AB")=="1":
+                    profiles=(("clean","A"),("ge20","C"),("ge20","D"))
+                for profile,arm in profiles:
                     os.environ["WBD_OUTER_STRESS"]=profile
                     with shape() as loss:
                         wall_start=time.time_ns()
