@@ -43,6 +43,7 @@
     ".github/workflows/qa-m0-winxdp-all-modes.yml"
   ],
   "doc_refs": [
+    "docs/devlog/M0/H3056-WINXDP-SINGLE-QUEUE-COMPAT-ACCEPTANCE.md",
     "docs/devlog/M0/H3056-WINXDP-SINGLE-QUEUE-COMPAT-CANDIDATE.md",
     "docs/devlog/M0/20261216-H2960-CORE-FEATURE-CARDS-ARCHIVE.json",
     "docs/architecture/CLIENT_SPLIT_DNS_CONTRACT.md",
