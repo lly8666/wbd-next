@@ -1,0 +1,43 @@
+name: M0 Full Cone EIF policy distinction
+run-name: H3057 Full Cone actual independent filtering A/B | ${{ github.sha }}
+on:
+  push:
+    branches: [experiment/m0-full-cone-eif-recheck]
+    paths: [.github/workflows/qa-m0-full-cone-eif.yml, tools/m0_full_cone_lifecycle.py]
+permissions: {contents: read}
+jobs:
+  eif:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      WBD_PLAN029_LINUX_EXPECTED_ARCH: x86_64
+      WBD_PRODUCT_SOURCE: ${{ github.sha }}
+      RUNNER_ENVIRONMENT: ${{ runner.environment }}
+      WBD_H3057_EIF_POLICY: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false, fetch-depth: 2}
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with: {go-version: '1.23.12', cache: false}
+      - name: Verify unchanged released product and build exact same source
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = 0553189ddd90cdbaa3247df671a9f75bf8879e06
+          git diff --exit-code HEAD^ HEAD -- crates r0 Cargo.toml Cargo.lock
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq iproute2 iptables ethtool openssl tcpdump conntrack nftables
+          bash tools/m0_plan029_linux_dual_native_build.sh > compatible-build.log 2>&1 || { tail -100 compatible-build.log; exit 1; }
+          (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS)
+      - name: Real mapping, independent filtering and stateful policy A/B
+        run: |
+          set -euo pipefail
+          sudo --preserve-env=GITHUB_SHA,GITHUB_REF,GITHUB_WORKFLOW_REF,GITHUB_RUN_ID,GITHUB_ACTIONS,RUNNER_ENVIRONMENT,WBD_PRODUCT_SOURCE,WBD_H3057_EIF_POLICY python3 -u tools/m0_full_cone_lifecycle.py --backend nft-netlink --deep
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: full-cone-eif-policy-receipts
+          path: |
+            full-cone-result/**/*.json
+            full-cone-result/**/*.log
+            compatible-build.log

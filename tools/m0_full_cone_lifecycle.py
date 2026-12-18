@@ -44,7 +44,13 @@ MANAGED_CASES = (
 
 def hosted():
     assert os.environ.get("GITHUB_ACTIONS") == "true" and os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted"
-    assert os.environ.get("GITHUB_REF") == "refs/heads/experiment/m0-dual-rust-tcp"
+    ref=os.environ.get("GITHUB_REF")
+    if ref == "refs/heads/experiment/m0-full-cone-eif-recheck":
+        assert os.environ["GITHUB_WORKFLOW_REF"] == "lly8666/wbd-next/.github/workflows/qa-m0-full-cone-eif.yml@"+ref
+        assert os.environ["WBD_H3057_EIF_POLICY"] == "1"
+        assert os.environ["WBD_PRODUCT_SOURCE"] == os.environ["GITHUB_SHA"]
+    else:
+        assert ref == "refs/heads/experiment/m0-dual-rust-tcp"
 
 
 def names():
@@ -209,6 +215,30 @@ def guarded_and_local(out,apps,label,backend,clients,public_tuple,reject):
             "unrelated_local_udp":{"endpoint":local.address,"peer":direct.address,"bidirectional_hash":
                 [hashlib.sha256(bytes.fromhex(v)).hexdigest() for v in (sent,returned)]}}
 
+
+
+def stateful_filter_ab(out, apps, label, clients, peer_a, mapping, reject):
+    table="wbd_eif_fixture_stateful"
+    rule=(f'table ip {table} {{\n'
+          ' chain forward { type filter hook forward priority 0; policy accept;\n'
+          f'  iifname "wan0" oifname "{SERVER_TUN}" ip saddr {NEG_SITE_IP} '
+          f'ip daddr {clients[0].address[0]} udp dport {clients[0].address[1]} '
+          'ct state new counter drop\n }\n}\n')
+    src=Endpoint(apps,out,label+"-eif-stateful-peer",PEERS[2][0],NEG_SITE_IP,REOPEN_SITE_PORT)
+    subprocess.run(cmd(S,"nft","-f","-"),input=rule,text=True,check=True,timeout=12)
+    try:
+        reply(peer_a,clients[0],mapping,True)
+        denied=reject(src,clients,mapping)
+        guarded=json.loads(ns(S,"nft","-j","list","chain","ip",table,"forward"))["nftables"]
+        counters=[expr["counter"]["packets"] for item in guarded for expr in item.get("rule",{}).get("expr",[]) if "counter" in expr]
+        assert counters==[1],(denied,counters)
+    finally:
+        ns(S,"nft","delete","table","ip",table)
+    reply(src,clients[0],mapping,True)
+    clients[1].quiet()
+    return {"existing_peer_passed_under_policy":True,"new_peer_dropped_after_reverse_translation":denied,
+            "forward_ct_state_new_drop_hits":counters[0],"same_new_peer_passed_without_fixture_policy":True,
+            "mapping_unchanged":mapping}
 
 
 def cfg_revision(data):
@@ -443,6 +473,9 @@ def session(out,secret,label,json_full_cone,cli_full_cone,active,row,backend,old
             row["remappable_endpoint"]=p
             if active and backend.selected:
                 row.update(guarded_and_local(out,apps,label,backend,clients,p,reject))
+            if active and os.environ.get("WBD_H3057_EIF_POLICY")=="1":
+                row["stateful_policy_ab"]=stateful_filter_ab(out,apps,label,clients,peers[0],p,reject)
+                print("H3057_EIF_STATEFUL_POLICY_AB_PASS",flush=True)
             if active and backend.xt:
                 row["active_kernel_mapping"]=backend.owned_iptables(state(backend),table,PUBLIC,mapped=p)
             if deep:
