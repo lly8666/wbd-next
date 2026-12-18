@@ -74,6 +74,9 @@ jobs:
           $value=($row.Line -split 'Status=')[-1].Trim()
           if ($value -notmatch '^[A-Za-z0-9_ .,():{}!%\-]{1,140}$') { throw 'unexpected status format' }
           'WINXDP_WPP_BIND_ROW_DECODED=true'; ('WINXDP_WPP_BIND_STATUS={0}' -f $value) | Tee-Object -FilePath dist/WinXdpWppStatus.txt
+          $out=New-Item -ItemType Directory 'dist/wpp-tmf'
+          Get-ChildItem $tmf -Filter '*.tmf' | Copy-Item -Destination $out
+          @(Get-ChildItem $out -File | Sort-Object Name | Get-FileHash -Algorithm SHA256 | ForEach-Object { '{0}  {1}' -f $_.Hash.ToLowerInvariant(), (Split-Path $_.Path -Leaf) }) | Set-Content dist/TMF-SHA256SUMS.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: WinXdpStageDiagnostic-unsigned
