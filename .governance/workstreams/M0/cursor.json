@@ -4,29 +4,29 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 3051,
-  "checkpoint_sha": "52821e23f55739202be0f49e0edf58bbc08ba690",
+  "sequence": 3052,
+  "checkpoint_sha": "5fb967828b3201c04575b61dafd6e24d8934d4d4",
   "progress": "partial",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H3051: selected-network Android server AAAA and scoped privacy acceptance recorded",
-  "why_now": "Exact stock Android standard lookup sent no AAAA with a real IPv6 source and no platform IPv6 default; exact typed platform AAAA on the same network returned the target.",
-  "done_when": "Exact stock Java hostname AAAA goes through same resolver, literal/IPv4 remain correct; exact build and protected IPv6 egress follow established controls.",
-  "next_action": "Hand off exact ARM64 candidate for authorized handset startup with original server hostname or literal; identify any remaining reason from exact typed receipt without inferring actual handset stage.",
+  "current_task": "H3052: selected IPv6 Android native startup diagnosis",
+  "why_now": "0.3051 exact handset has IPv6 peer and authorized exec but exits locally before RAW/SYN; legacy lack of Go entry marker was not probative.",
+  "done_when": "Distinguish exact native startup failure classes and exercise two private physical path modes plus unchanged guard, application DNS and native transport policy.",
+  "next_action": "Check source locked native startup markers and isolate routed vs local IPv6. Never probe user peer.",
   "unverified": true,
   "last_tested_source": "52821e23f55739202be0f49e0edf58bbc08ba690",
   "evidence_refs": [
     "docs/evidence/M0/20261218-H3051-ANDROID-SELECTED-NETWORK-AAAA.json"
   ],
   "context_refs": [
+    "docs/devlog/M0/20261218-M0-H3052-ANDROID-IPV6-NATIVE-STARTUP.md",
     "docs/devlog/M0/20261218-M0-H3051-ANDROID-SELECTED-NETWORK-AAAA.md",
     "docs/devlog/M0/20261218-M0-H3050-ANDROID-IPV6-JAVA-STARTUP.md",
     "docs/devlog/M0/20261218-M0-H3049-ANDROID-SCOPED-IPV6-EGRESS.md",
     "docs/devlog/M0/20261218-M0-H3048-ANDROID-IPV6-DNS-BOUNDARY.md",
     "docs/devlog/M0/20261218-M0-H3047-ANDROID-MANAGED-DNS-UPSTREAM.md",
     "docs/devlog/M0/20261218-M0-H3046-ANDROID-NORMAL-FEC-DATA.md",
-    "docs/devlog/M0/20261217-M0-H3045-ANDROID-FEATURE-PORT.md",
-    "docs/devlog/M0/20261217-M0-H3044-ANDROID-MODES-AND-DNS.md"
+    "docs/devlog/M0/20261217-M0-H3045-ANDROID-FEATURE-PORT.md"
   ],
   "open_requests": [],
-  "partial_summary": "Stock Android API36 application Java now obtains same-network AAAA in the reproduced case, and same exact native IPv6 literals/explicit AAAA, protected IPv4, DNS, IPv6 blocking and Stop pass. Physical phone still unverified."
+  "partial_summary": "Reported handset IPv6 endpoint was selected successfully. Exact native error was not captured in current safe receipt; physical Root fixture is distinct from stock."
 }
