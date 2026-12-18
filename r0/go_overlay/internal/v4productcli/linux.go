@@ -76,6 +76,9 @@ func readPrivateArgFile(path string)(string,error){
 type config struct{
     role string
     androidRoot androidRootOptions
+    systemVPN systemVPNRequest
+    systemVPNPeer *net.UnixConn
+    systemVPNCancel context.CancelFunc
     management *serverManagement
     rawInterface string
     localIP netip.Addr
@@ -194,6 +197,10 @@ func parse(role string,args []string)(config,error){
     if role!="client"&&role!="server"{return c,fmt.Errorf("unknown role")}
     flags:=flag.NewFlagSet("wbd-v4-"+role,flag.ContinueOnError)
     c.androidRoot.register(flags,role)
+    if runtime.GOOS=="android"&&role=="client"{
+        flags.StringVar(&c.systemVPN.socket,"dev-android-vpn-session","","development: previously authorized private Android VPN session")
+        flags.IntVar(&c.systemVPN.uid,"dev-android-vpn-app-uid",0,"development: exact Android owner UID of that VPN session")
+    }
     if role=="server"{
         flags.BoolVar(&c.fullCone,"full-cone",true,"Full Cone NAT for tunneled IPv4 UDP (kernel nf_tables via Netlink, nft CLI or iptables; all use NFQUEUE); use --full-cone=false to disable")
     }
@@ -556,6 +563,7 @@ func parse(role string,args []string)(config,error){
             return c,fmt.Errorf("server tun-ipv4 must route the whole client pool but reserve its own IP outside the pool")
         }
     }
+    if e:=c.systemVPN.validate(c);e!=nil{return c,e}
     return c,nil
 }
 func runIP(args ...string)error{
@@ -1101,6 +1109,7 @@ func runManagedProduct(role string,args []string,management *serverManagement)(r
     }else{
         log.Printf("V4_PUBLIC_MTU_PREPARE role=%s mtu_budget_version=3 outer_config=%d interface=%d advertised_mss=%d record_offer=%d tun_planned=%d",cfg.role,cfg.outerMTU,deviceMTU,publicMSS,cfg.recordLimit,cfg.innerMTU)
     }
+    if cfg.systemVPN.enabled(){return runSystemVPNNormal(cfg,uint32(iface.Index),publicMSS)}
     localGSO:=runtime.GOOS!="android"&&role=="client"&&os.Getenv("WBD_M0_LINUX_PARITY")!="0"&&os.Getenv("WBD_M0_LOCAL_TUN_GSO")!="0"
     androidStartupLog(role,"GO_TUN_OPEN_ATTEMPTED","")
     tun,err:=openTun(cfg.tunName,cfg.tunCIDR,cfg.innerMTU,localGSO)
@@ -1692,7 +1701,8 @@ func runClient(ctx context.Context,c config,ifindex uint32,tun *ownedTun,
         policy,err=realityfront.PolicyForClientWithInitialAndCipher(1,"off",0,4,20,c.recordCipher)
     }
     if err!=nil{return err}
-    applyLease:=configureAuthenticatedClientIPv4(tun)
+    var applyLease func(string)error
+    if !c.systemVPN.enabled(){applyLease=configureAuthenticatedClientIPv4(tun)}
     if c.leaseMustStay{
         // New owner must retain the same verified /32 until OLD native
         // Stop; server restart that issues another address must report a
@@ -1705,17 +1715,32 @@ func runClient(ctx context.Context,c config,ifindex uint32,tun *ownedTun,
         }
     }
     stage:=c.androidRoot.postAuthTrace()
-    native,err:=realityfront.NewV4LinuxClientProduct(
-        realityfront.V4LinuxClientProductConfig{
-            PostAuthTrace:stage,QoS:c.qos,
-            NetworkInterface:c.rawInterface,NetworkIfIndex:ifindex,
-            Tun:tun.f,TunName:c.tunName,SharedTun:c.sharedTun,
-            CleanupOwnedNetwork:productNativeCleanup(c,tun),
-            ConfigureTunnelMTU:configureTunnelMTU(c,tun),
-            ConfigureLeaseIPv4:applyLease,
-            FECMode:c.fecMode,FECProfile:c.fecProfile,DisableOuterRepair:c.disableOuterRepair,
-            StartupPaddingMode:c.startupPaddingMode,OuterIPMTU:c.outerMTU,
-        })
+    nativeConfig:=realityfront.V4LinuxClientProductConfig{
+        PostAuthTrace:stage,QoS:c.qos,
+        NetworkInterface:c.rawInterface,NetworkIfIndex:ifindex,
+        FECMode:c.fecMode,FECProfile:c.fecProfile,DisableOuterRepair:c.disableOuterRepair,
+        StartupPaddingMode:c.startupPaddingMode,OuterIPMTU:c.outerMTU,
+    }
+    if c.systemVPN.enabled(){
+        nativeConfig.AcquireAuthenticatedTun=func(ctx context.Context,lease string,mss,clientLimit,serverLimit uint16)(*os.File,string,error){
+            var e error
+            tun,e=acquireSystemVPN(c,ctx,lease,mss,clientLimit,serverLimit)
+            if e!=nil{return nil,"",e}
+            return tun.f,tun.name,nil
+        }
+        nativeConfig.CleanupOwnedNetwork=func()error{
+            if tun==nil{return nil}
+            return tun.Close()
+        }
+    }else{
+        nativeConfig.Tun=tun.f
+        nativeConfig.TunName=c.tunName
+        nativeConfig.SharedTun=c.sharedTun
+        nativeConfig.CleanupOwnedNetwork=productNativeCleanup(c,tun)
+        nativeConfig.ConfigureTunnelMTU=configureTunnelMTU(c,tun)
+        nativeConfig.ConfigureLeaseIPv4=applyLease
+    }
+    native,err:=realityfront.NewV4LinuxClientProduct(nativeConfig)
     if err!=nil{return err}
     cfg:=realityfront.ClientAdmissionConfig{
         TLS:realityfront.ClientConfig{ServerName:c.serverName,RouteKey:c.routeKey,VerifyServer:c.tlsVerifyServer,RootCAs:c.tlsRoots,Timeout:tlsBudget},
@@ -1768,7 +1793,9 @@ func runClient(ctx context.Context,c config,ifindex uint32,tun *ownedTun,
         log.Printf("V4_PUBLIC_NORMAL_REMOTE_M4_PROVEN role=client generation=%d client_port=%d native_authenticated_control_or_ipv4=1 tun_route_promoted=1",
             c.rotationGeneration,c.localPort)
     }
-    if err:=activateAndroidRootRoute(c,tun,ifindex);err!=nil{return errors.Join(err,native.Close())}
+    if !c.systemVPN.enabled(){
+        if err:=activateAndroidRootRoute(c,tun,ifindex);err!=nil{return errors.Join(err,native.Close())}
+    }
     if coldReauth{log.Printf("V4_PUBLIC_COLD_STAGE role=client stage=native_ready unix_ms=%d elapsed_ms=%d",time.Now().UnixMilli(),time.Since(nativeAdmissionStart).Milliseconds())}
     log.Printf("V4_PUBLIC_GO_RX_HANDOFF role=client mode=%s filtered=1 rust_ready=1 original_send_fd_open=1",c.fecMode)
     *connected=true
