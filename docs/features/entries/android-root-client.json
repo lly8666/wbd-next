@@ -20,7 +20,8 @@
     "destination_routing": "tunnel by default; optional local, manual CIDR, and bundled China IPv4 direct destinations",
     "h3045_test_package": "org.wbdnext.rootclient.h3045",
     "comparison_package": "org.wbdnext.rootclient.h3053",
-    "protected_ipv6_egress": "selected app UIDs: block direct IPv6 while connected; IPv6 server unaffected"
+    "protected_ipv6_egress": "selected app UIDs: block direct IPv6 while connected; IPv6 server unaffected",
+    "system_vpn": "OFF; consent-based Normal development candidate, not qualified"
   },
   "usage": {
     "cli": "Android root-only original client, using the supported device manager grant, retains an exact bounded owner lifecycle.",
@@ -40,6 +41,7 @@
   ],
   "doc_refs": [
     "android/root-app/README.md",
+    "docs/devlog/M0/H3073-ANDROID-APPLICATION-BASELINE.md",
     "docs/devlog/M0/20261217-M0-H3037-ANDROID-ROOT-PORT.md",
     "docs/devlog/M0/20261217-M0-H3038-ANDROID-STOCK-IP-ROUTE.md",
     "docs/devlog/M0/20261217-M0-H3039-ANDROID-ROOT-MODES-ROUTES.md",

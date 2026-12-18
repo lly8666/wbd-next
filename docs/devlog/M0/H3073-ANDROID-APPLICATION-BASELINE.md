@@ -14,3 +14,13 @@ Product source: H3053 `c1afe13ccd00db8f6c41ab818d98a854dad81686`. No product cha
 - Development VpnService uses a non-exported consent entry; the service rechecks consent and requires a prepared authenticated lease before Builder.establish. It retains the original descriptor, expects core to adopt a duplicate, and joins/closes on attach failure, revoke or Stop. [Lifecycle CI](https://github.com/lly8666/wbd-next/actions/runs/50329319223) pending. The independently validated boundaries are not an end-to-end JNI/Root peer bridge. Do not distribute as a usable full-device VPN.
 
 Status: handset fault and full-device mode are unverified. Root application behavior unchanged.
+
+## Feature impact
+
+```feature-impact
+{"kind":"updated","ids":["android-root-client"],"reason":"Add an opt-in development-only Android VpnService session for the existing authenticated Normal Root carrier; default app-scoped Root settings remain unchanged."}
+```
+
+- Root optional Normal provider is wired by explicit private session ID, App UID, selected physical Network, verified TLS and automatic lease. Root offers the authenticated lease and negotiated MTU, verifies the returned kernel FD/name/lease/MTU and cancels when the VPN control channel closes.
+- Separate development APK waits for real system consent and verifies the Root UID before building the VPN. It retains the system descriptor and requests native adoption over the same private channel.
+- The opt-in provider and APK protocol compile/test separately. Full AVD product business, IPv6 underlay, DNS properties, and release readiness remain unverified; no permission changes or default-mode changes.
