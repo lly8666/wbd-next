@@ -31,6 +31,7 @@ const (
  AllMaxRules = allMaxUserProfiles * (AllMaxExcludedAppIDs+1)
 )
 type AllAppPlan struct {
+ BlockIPv6Egress bool `json:"block_ipv6_egress,omitempty"`
  Version int `json:"version"`
  ExcludedAppIDs []int `json:"excluded_app_ids"`
  Tun string `json:"tun"`
@@ -185,6 +186,7 @@ func (s *AllAppSession) query(p AllAppPlan)(bool,bool,[]bool,[]bool,error){
  return route,peer,direct,present,e
 }
 func (s *AllAppSession) requireEmpty(p AllAppPlan)error{
+ if e:=changeIPv6Guard(s.run,p.BlockIPv6Egress,p.Nonce,p.dnsRanges(),"empty");e!=nil{return e}
  route,peer,direct,rules,e:=s.query(p)
  if e!=nil{return e}
  if route||peer||anyDirectPresent(direct)||anyRules(rules){
@@ -193,6 +195,7 @@ func (s *AllAppSession) requireEmpty(p AllAppPlan)error{
  return nil
 }
 func (s *AllAppSession) requireReady(p AllAppPlan)error{
+ if e:=changeIPv6Guard(s.run,p.BlockIPv6Egress,p.Nonce,p.dnsRanges(),"ready");e!=nil{return e}
  route,peer,direct,rules,e:=s.query(p)
  if e!=nil{return e}
  if !route||(p.Version==allAppsVersion&&!peer)||
@@ -218,6 +221,7 @@ func (s *AllAppSession) removeExact(p AllAppPlan)error{
  if route{
   if _,e=s.run(routeDel(p.Tun)...);e!=nil{return e}
  }
+ if e=changeIPv6Guard(s.run,p.BlockIPv6Egress,p.Nonce,p.dnsRanges(),"remove");e!=nil{return e}
  if e=s.requireEmpty(p);e!=nil{return e}
  if e=os.Remove(s.journal);e!=nil{return e}
  return parentSync(s.journal)
@@ -294,6 +298,9 @@ func NewAllApps(run Runner,path string,original AllAppPlan,batches ...DirectBatc
  if e=s.requireEmpty(original);e!=nil{return nil,e}
  if e=prepareOptionalDNS(path,&original.LocalDNS,original.dnsRanges(),func()error{return writeAllAppJournal(path,original)});e!=nil{return nil,e}
  s.plan=original
+ if e=changeIPv6Guard(s.run,original.BlockIPv6Egress,original.Nonce,original.dnsRanges(),"add");e!=nil{
+  return nil,errors.Join(e,s.removeExact(original))
+ }
  if _,e=s.run(routeAdd(original.Tun)...);e!=nil{
   return nil,errors.Join(e,s.removeExact(original))
  }

@@ -34,6 +34,7 @@ const (
 type Runner func(...string)(string,error)
 
 type Plan struct {
+ BlockIPv6Egress bool `json:"block_ipv6_egress,omitempty"`
     Version int `json:"version"`
     UID int `json:"uid"`
     Tun string `json:"tun"`
@@ -308,6 +309,9 @@ func New(run Runner,path string,original Plan,batches ...DirectBatch)(session *S
     if err=s.requireEmpty();err!=nil{return nil,err}
     if err=prepareOptionalDNS(path,&original.LocalDNS,dnsUIDs(original.UID),func()error{return journalCreate(path,original)});err!=nil{return nil,err}
     s.plan=original
+ if err=changeIPv6Guard(s.run,original.BlockIPv6Egress,original.Nonce,dnsUIDs(original.UID),"add");err!=nil{
+  return nil,errors.Join(err,s.removeExact(original))
+ }
     // Durable receipt before ANY change. Failures retain the file until
     // exact route/rule cleanup proves the private table empty.
     if _,err=s.run(routeAdd(original.Tun)...);err!=nil{
@@ -357,6 +361,8 @@ func (s *Session) query(p Plan)(bool,bool,[]bool,bool,error){
     return route,peer,direct,rule,err
 }
 func (s *Session) requireEmpty()error{
+ p:=s.plan
+ if err:=changeIPv6Guard(s.run,p.BlockIPv6Egress,p.Nonce,dnsUIDs(p.UID),"empty");err!=nil{return err}
     route,peer,direct,rule,err:=s.query(s.plan)
     if err!=nil{return err}
     if route||peer||anyDirectPresent(direct)||rule{
@@ -381,6 +387,7 @@ func (s *Session) requirePeerRouteOnly(p Plan)error{
     return nil
 }
 func (s *Session) requireReady(p Plan)error{
+ if err:=changeIPv6Guard(s.run,p.BlockIPv6Egress,p.Nonce,dnsUIDs(p.UID),"ready");err!=nil{return err}
     route,peer,direct,rule,err:=s.query(p)
     if err!=nil{return err}
     if !route||(p.ServerIP!=""&&!peer)||
@@ -403,6 +410,7 @@ func (s *Session) removeExact(p Plan)error{
     if route{
         if _,err=s.run(routeDel(p.Tun)...);err!=nil{return err}
     }
+ if err=changeIPv6Guard(s.run,p.BlockIPv6Egress,p.Nonce,dnsUIDs(p.UID),"remove");err!=nil{return err}
     if err=s.requireEmpty();err!=nil{return err}
     if err=os.Remove(s.journal);err!=nil{return err}
     return parentSync(s.journal)

@@ -22,6 +22,25 @@ import (
 const androidOwnedRouteJournal = "/data/local/tmp/wbd-next-root/route-journal.json"
 
 func androidOwnedIP(args ...string) (string, error) {
+	if len(args) == 1 && args[0] == rootjournal.IPv6GuardList {
+		cmd := exec.Command("ip6tables", "-w", "2", "-t", "filter", "-S", "OUTPUT")
+		cmd.Env = append(os.Environ(), "LC_ALL=C")
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			return "", fmt.Errorf("ip6tables OUTPUT readback: %w (%s)", err, strings.TrimSpace(string(out)))
+		}
+		return string(out), nil
+	}
+	if len(args) == 2 && args[0] == rootjournal.IPv6GuardBatch {
+		cmd := exec.Command("ip6tables-restore", "-w", "2", "-n")
+		cmd.Env = append(os.Environ(), "LC_ALL=C")
+		cmd.Stdin = strings.NewReader(args[1])
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			return "", fmt.Errorf("ip6tables owned OUTPUT transaction: %w (%s)", err, strings.TrimSpace(string(out)))
+		}
+		return "", nil
+	}
 	command := exec.Command("ip", args...)
 	command.Env = append(os.Environ(), "LC_ALL=C")
 	output, err := command.CombinedOutput()
@@ -117,6 +136,7 @@ func (r *androidOwnedRoute) closeLocked() error {
 		log.Printf("V4_PUBLIC_ANDROID_CN_IPV4_DIRECT_REMOVED")
 		r.hasCN = false
 	}
+	log.Printf("V4_PUBLIC_ANDROID_IPV6_EGRESS_GUARD_REMOVED kernel_readback=1")
 	log.Printf("V4_PUBLIC_ANDROID_UID_ROUTE_REMOVED")
 	return nil
 }
@@ -198,7 +218,7 @@ func activateAndroidRootRoute(c config, tun *ownedTun, index uint32) (retErr err
 	case o.all:
 		plan := rootjournal.AllAppPlan{
 			ExcludedAppIDs: o.exclusions, Tun: tun.name, Lease: actual.String(), ServerIP: peer4, ServerIPv6: peer6,
-			DirectCIDRs: direct, Underlay: c.rawInterface, NetworkHandle: o.handle, IfIndex: link.Index, LocalDNS: localDNS,
+			DirectCIDRs: direct, Underlay: c.rawInterface, NetworkHandle: o.handle, IfIndex: link.Index, LocalDNS: localDNS, BlockIPv6Egress: true,
 		}
 		if localDNS != nil {
 			dnsScopes = plan.LocalDNSUIDRangeCount()
@@ -213,7 +233,7 @@ func activateAndroidRootRoute(c config, tun *ownedTun, index uint32) (retErr err
 	case len(o.group) > 0:
 		session, e := rootjournal.NewGroup(androidOwnedIP, androidOwnedRouteJournal, rootjournal.GroupPlan{
 			UIDs: o.group, Tun: tun.name, Lease: actual.String(), ServerIP: peer4,
-			DirectCIDRs: direct, Underlay: c.rawInterface, NetworkHandle: o.handle, IfIndex: link.Index, LocalDNS: localDNS,
+			DirectCIDRs: direct, Underlay: c.rawInterface, NetworkHandle: o.handle, IfIndex: link.Index, LocalDNS: localDNS, BlockIPv6Egress: true,
 		}, androidOwnedIPBatch)
 		if e != nil {
 			return e
@@ -225,7 +245,7 @@ func activateAndroidRootRoute(c config, tun *ownedTun, index uint32) (retErr err
 	default:
 		session, e := rootjournal.New(androidOwnedIP, androidOwnedRouteJournal, rootjournal.Plan{
 			UID: o.uid, Tun: tun.name, Lease: actual.String(), ServerIP: peer4,
-			DirectCIDRs: direct, Underlay: c.rawInterface, NetworkHandle: o.handle, IfIndex: link.Index, LocalDNS: localDNS,
+			DirectCIDRs: direct, Underlay: c.rawInterface, NetworkHandle: o.handle, IfIndex: link.Index, LocalDNS: localDNS, BlockIPv6Egress: true,
 		}, androidOwnedIPBatch)
 		if e != nil {
 			return e
@@ -269,6 +289,7 @@ func activateAndroidRootRoute(c config, tun *ownedTun, index uint32) (retErr err
 		}
 		log.Printf("V4_PUBLIC_ANDROID_LOCAL_DNS_ROUTE_UNAVAILABLE reason=%s", reason)
 	}
+	log.Printf("V4_PUBLIC_ANDROID_IPV6_EGRESS_GUARD_READY scope=%s kernel_readback=1", mode)
 	log.Printf("V4_PUBLIC_ANDROID_UID_ROUTE_INSTALLED mode=%s table=%d lease=%s physical_ifindex=%d network_handle=%d",
 		mode, rootjournal.Table, actual, link.Index, o.handle)
 	return nil
