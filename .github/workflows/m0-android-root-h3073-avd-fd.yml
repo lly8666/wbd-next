@@ -1,0 +1,43 @@
+name: M0 H3073 stock Android authorization and TUN FD
+on:
+  push:
+    branches: [experiment/m0-android-root-port]
+    paths:
+      - 'tools/m0_android_vpnfd_probe.*'
+      - '.github/workflows/m0-android-root-h3073-avd-fd.yml'
+permissions:
+  contents: read
+jobs:
+  stock-avd-authorized-fd:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 19
+    env:
+      RUNNER_ENVIRONMENT: ${{ runner.environment }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install official stock AOSP tools
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:?missing Android SDK}"
+          "$sdk/cmdline-tools/latest/bin/sdkmanager" --install 'platforms;android-35' 'build-tools;35.0.0' 'platform-tools' 'emulator' 'system-images;android-36;default;x86_64' 'ndk;27.2.12479018'
+          echo "$sdk/platform-tools" >> "$GITHUB_PATH"
+          test -c /dev/kvm
+          test -c /dev/net/tun
+          if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm; fi
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq iproute2 iptables iputils-ping libpulse0 dnsmasq-base
+      - name: Require real system consent and descriptor transfer with SELinux enforcing
+        run: python3 -u tools/m0_android_vpnfd_probe.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b468c90dbdf5c8093
+        if: "!cancelled()"
+        with:
+          name: h3073-stock-android-vpnfd-receipt
+          path: vpnfd-receipt.json
+          if-no-files-found: warn
+          retention-days: 14
