@@ -11,7 +11,7 @@ permissions:
   actions: read
 env:
   WBD_ANDROID_ARTIFACT_SOURCE: '0c6afaf0592f46d73fdfde558fbb2c93405c6dc7'
-  # Replay the sealed H3052 archived candidate after the exact Java proof.
+  # Replay exact H3052 sealed diagnostics with both supported carrier families.
   H3052_BUILD_RUN: '50222464670'
   WBD_ANDROID_FIXTURE_FOREGROUND: '1'
 jobs:
