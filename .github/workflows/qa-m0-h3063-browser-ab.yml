@@ -1,12 +1,12 @@
-# H3048 measurement only. No product build, deployment or release.
-name: M0 H3063 evidence-paced short-head browser A/B
+# H3064 adds arm-boundary resource accounting to the existing H3063 product A/B.
+name: M0 H3064 browser recovery and resource A/B
 on:
   push:
     branches: [experiment/m0-browser-upload-h3058]
     paths: [.github/workflows/qa-m0-h3063-browser-ab.yml, crates/wbd-engine/src/v4_rust_tcp/pktkit/vtcp/conn.rs]
 permissions: {contents: read, actions: read}
 concurrency:
-  group: h3063-browser-ab-${{ github.ref }}
+  group: h3064-browser-resource-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   build:

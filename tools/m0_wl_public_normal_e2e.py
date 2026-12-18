@@ -3878,9 +3878,15 @@ print(json.dumps(result),flush=True)
    clean_or_impaired=lambda:impairment(out,wsl_base,"l4router0","eth0",
                                       routed_topology["host"],routed_topology["endpoint"])
    if h3058_browser:
-    from m0_h3058_browser_upload import measure
+    from m0_h3058_browser_upload import linux_resource_sample, measure, windows_resource_sample
+    def browser_resources():
+     guest=linux_resource_sample(int((out/"linux-server.pid").read_text().strip()),command=wsl_base)
+     host=windows_resource_sample(w.pid)
+     guest["processes"]={"server":guest["processes"][0]}
+     host["processes"]={"client":host["processes"][0]}
+     return {"windows_host":host,"linux_guest":guest}
     report["outer_stress"]=measure(out,server_cmd,lambda *a:list(a),unix,
-         "10.66.0.2","10.66.0.1",clean_or_impaired,"edge")
+         "10.66.0.2","10.66.0.1",clean_or_impaired,"edge",sample_resources=browser_resources)
     (out/"outer-stress.json").write_text(json.dumps(report["outer_stress"],indent=2)+"\n")
    elif outer_win_starvation:
     from m0_outer_win_starvation import run_case as starvation_run_case

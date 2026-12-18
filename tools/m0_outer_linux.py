@@ -163,9 +163,14 @@ def session(out, keydir, mode, version, row):
             from m0_outer_stress import run_case, impairment
             if os.environ.get("WBD_H3058_BROWSER_UPLOAD")=="1":
                 assert os.environ["GITHUB_REF"]=="refs/heads/experiment/m0-browser-upload-h3058"
-                from m0_h3058_browser_upload import measure
+                from m0_h3058_browser_upload import linux_resource_sample, measure
+                def browser_resources():
+                    host=linux_resource_sample(cli.pid,srv.pid)
+                    host["processes"]=dict(zip(("client","server"),host["processes"],strict=True))
+                    return {"linux_host":host}
                 row["stress"]=measure(out,lambda *a:namespace(T,*a),lambda *a:namespace(C,*a),
-                    str,lease,"198.18.77.2",lambda:impairment(out,namespace(R),"rs0","rc0",client,server),"chromium")
+                    str,lease,"198.18.77.2",lambda:impairment(out,namespace(R),"rs0","rc0",client,server),"chromium",
+                    sample_resources=browser_resources)
             else:
                 row["stress"] = run_case(out, lambda *a: namespace(T,*a), lambda *a: namespace(C,*a),
                     str, lease, "198.18.77.2", "198.18.77.1", mode,

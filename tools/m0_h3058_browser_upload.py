@@ -143,7 +143,72 @@ def client(ip, source, arm, browser_kind, direction='up', sustained='0'):
         conn.close()
     print(json.dumps(data),flush=True)
 
-def measure(out, server_cmd, client_cmd, unix, source, host, shape, browser):
+LINUX_SAMPLE = """
+import json,os,pathlib,sys
+hz=os.sysconf("SC_CLK_TCK")
+def read(pid):
+    proc=pathlib.Path("/proc")/pid
+    fields=(proc/"stat").read_text().rsplit(")",1)[1].split()
+    status=(proc/"status").read_text().splitlines()
+    return {"cpu_s":(int(fields[11])+int(fields[12]))/hz,
+        "peak_rss_kib":int(next(x for x in status if x.startswith("VmHWM:")).split()[1])}
+cpu=[int(x) for x in pathlib.Path("/proc/stat").read_text().splitlines()[0].split()[1:9]]
+print(json.dumps({"processes":[read(pid) for pid in sys.argv[1:]],
+    "total_s":sum(cpu)/hz,"busy_s":(sum(cpu)-cpu[3]-cpu[4])/hz}))
+"""
+
+def linux_resource_sample(*pids, command=()):
+    return json.loads(subprocess.check_output([*command,"python3","-c",LINUX_SAMPLE,*map(str,pids)],
+          text=True,timeout=10))
+
+def windows_resource_sample(client_pid):
+    import ctypes
+    from ctypes import wintypes
+    k=ctypes.WinDLL("kernel32",use_last_error=True)
+    k.OpenProcess.argtypes=(wintypes.DWORD,wintypes.BOOL,wintypes.DWORD)
+    k.OpenProcess.restype=wintypes.HANDLE
+    k.CloseHandle.argtypes=(wintypes.HANDLE,)
+    k.GetProcessTimes.argtypes=(wintypes.HANDLE,)+(ctypes.POINTER(wintypes.FILETIME),)*4
+    k.GetSystemTimes.argtypes=(ctypes.POINTER(wintypes.FILETIME),)*3
+    h=k.OpenProcess(0x1000,False,client_pid)
+    if not h: raise ctypes.WinError(ctypes.get_last_error())
+    ft=wintypes.FILETIME
+    cv=lambda t: (t.dwLowDateTime + (t.dwHighDateTime << 32))/10_000_000
+    try:
+        created,exited,kernel,user=[ft() for _ in range(4)]
+        if not k.GetProcessTimes(h,*map(ctypes.byref,(created,exited,kernel,user))):
+            raise ctypes.WinError(ctypes.get_last_error())
+        counters=json.loads(subprocess.check_output(["powershell","-NoProfile","-Command",
+            f"Get-Process -Id {int(client_pid)} | Select-Object PeakWorkingSet64 | ConvertTo-Json -Compress"],
+            text=True,timeout=10))
+        idle,host_kernel,host_user=[ft() for _ in range(3)]
+        if not k.GetSystemTimes(*map(ctypes.byref,(idle,host_kernel,host_user))):
+            raise ctypes.WinError(ctypes.get_last_error())
+        total=cv(host_kernel)+cv(host_user)
+        return {"processes":[{"cpu_s":cv(kernel)+cv(user),"peak_rss_kib":counters["PeakWorkingSet64"]//1024}],
+                "total_s":total,"busy_s":total-cv(idle)}
+    finally:
+        k.CloseHandle(h)
+
+def resource_delta(before,after,data):
+    delivered=sum(v["bytes"] for v in data.values() if isinstance(v,dict) and v.get("hashes")=="PASS")
+    gib=delivered/2**30
+    assert gib>0
+    totals={}
+    for plane,v in after.items():
+        prev=before[plane]
+        cpus={}
+        for name,p in v["processes"].items():
+            delta=p["cpu_s"]-prev["processes"][name]["cpu_s"]
+            assert delta>=0,(plane,name,delta)
+            cpus[name]={"cpu_s":delta,"cpu_s_gib":delta/gib,"lifetime_peak_rss_kib":p["peak_rss_kib"]}
+        span=v["total_s"]-prev["total_s"]
+        busy=v["busy_s"]-prev["busy_s"]
+        assert span>0 and busy>=0,(plane,span,busy)
+        totals[plane]={"product_processes":cpus,"all_processes_busy_s":busy,"all_processes_busy_pct":100*busy/span}
+    return {"delivered_application_bytes":delivered,"samples":totals}
+
+def measure(out, server_cmd, client_cmd, unix, source, host, shape, browser, sample_resources=None):
     assert os.environ.get("WBD_H3058_BROWSER_UPLOAD")=="1" and os.environ["GITHUB_ACTIONS"]=="true"
     script=pathlib.Path(__file__).resolve()
     log=out/"h3058-browser-origin.log"
@@ -165,10 +230,16 @@ def measure(out, server_cmd, client_cmd, unix, source, host, shape, browser):
                     for direction in directions:
                         os.environ["WBD_OUTER_STRESS"]=profile
                         with shape() as loss:
+                            resource_before=sample_resources() if sample_resources else None
                             wall_start=time.time_ns()
                             data=json.loads(subprocess.check_output(client_cmd(sys.executable,"-u",str(script),"client",host,source,arm,browser,
                                                  direction,"1" if bilateral and profile=="ge20" else "0"),text=True,timeout=200))
-                        data.update(profile=profile,arm=arm,host_start_ns=wall_start,host_done_ns=time.time_ns(),impairment=loss)
+                            wall_done=time.time_ns()
+                            resource_after=sample_resources() if sample_resources else None
+                        data.update(profile=profile,arm=arm,host_start_ns=wall_start,host_done_ns=wall_done,impairment=loss)
+                        if resource_before is not None:
+                            data["runner_resources"]=resource_delta(resource_before,resource_after,data)
+                            print("H3064_BROWSER_RESOURCES "+json.dumps({"profile":profile,"dir":direction,**data["runner_resources"]}),flush=True)
                         rows.append(data)
                         (out/"h3058-browser-upload.json").write_text(json.dumps(rows,indent=2)+"\n")
                         print("H3058_BROWSER_UPLOAD "+json.dumps({"profile":profile,"dir":direction,**{k:v["upload_mbps"] for k,v in data.items() if isinstance(v,dict) and "upload_mbps" in v}}),flush=True)
