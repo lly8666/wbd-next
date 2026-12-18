@@ -1,7 +1,9 @@
 # One GitHub-hosted runner, one WSL guest and one mode. Only the test-owned
 # vEthernet underlay, exact test ports and ActiveStore routes are touched.
 $ErrorActionPreference = 'Stop'
-if ($env:GITHUB_ACTIONS -ne 'true' -or $env:GITHUB_REF -ne 'refs/heads/experiment/m0-dual-rust-tcp') {
+$browser = ($env:GITHUB_REF -eq 'refs/heads/experiment/m0-browser-upload-h3058' -and
+            $env:WBD_H3058_BROWSER_UPLOAD -eq '1' -and $env:WBD_WL_PUBLIC_MODE -eq 'fixed')
+if ($env:GITHUB_ACTIONS -ne 'true' -or ($env:GITHUB_REF -ne 'refs/heads/experiment/m0-dual-rust-tcp' -and -not $browser)) {
     throw 'native outer smoke is scoped to the experiment runner'
 }
 $version = $env:WBD_WL_NATIVE_OUTER_FAMILY

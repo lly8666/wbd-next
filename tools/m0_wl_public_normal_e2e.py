@@ -106,6 +106,11 @@ if outer_mixed_qos and (outer_smoke!="6" or mode!="normal" or not unified_shared
 # H3003's host-only Auto replay retains both original binary SHAs. Only the
 # harness changed and the workflow verifies product-tree identity before use.
 outer_source=os.environ.get("GITHUB_SHA")
+h3058_browser=os.environ.get("WBD_H3058_BROWSER_UPLOAD")=="1"
+if h3058_browser:
+ assert os.environ["GITHUB_ACTIONS"]=="true" and os.environ["GITHUB_REF"]=="refs/heads/experiment/m0-browser-upload-h3058"
+ assert mode=="fixed" and outer_smoke=="4"
+ outer_source="0553189ddd90cdbaa3247df671a9f75bf8879e06"
 outer_padding=os.environ.get("WBD_OUTER_PADDING_MODE") or None
 if outer_padding and (not outer_smoke or outer_padding not in ("off","tls","flows")):
  raise RuntimeError("invalid scoped outer padding fixture")
@@ -3869,7 +3874,12 @@ print(json.dumps(result),flush=True)
    from m0_outer_stress import impairment
    clean_or_impaired=lambda:impairment(out,wsl_base,"l4router0","eth0",
                                       routed_topology["host"],routed_topology["endpoint"])
-   if outer_win_starvation:
+   if h3058_browser:
+    from m0_h3058_browser_upload import measure
+    report["outer_stress"]=measure(out,server_cmd,lambda *a:list(a),unix,
+         "10.66.0.2","10.66.0.1",clean_or_impaired,"edge")
+    (out/"outer-stress.json").write_text(json.dumps(report["outer_stress"],indent=2)+"\n")
+   elif outer_win_starvation:
     from m0_outer_win_starvation import run_case as starvation_run_case
     report["outer_starvation"]=starvation_run_case(out,server_cmd,unix,
          "10.66.0.2","10.66.0.1",clean_or_impaired)

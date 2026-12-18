@@ -1,0 +1,122 @@
+"""Same private HTTP origin for headless browser block uploads and ordinary TCP control."""
+import hashlib, http.client, http.server, json, os, pathlib, statistics, subprocess, sys, time
+from m0_h2988_http_upload import Origin
+PORT=46039
+BLOCK=130000
+BULK=4*1024*1024
+PAGE=b"""<!doctype html><meta charset=utf-8><title>Private upload benchmark</title><main>Private runner fixture</main>"""
+JS="""async ({requests,size,parallel,prefix}) => {
+  const body=new Uint8Array(size); for (let i=0;i<size;i++) body[i]=i&255;
+  const rows=[]; let next=0; const begin=performance.now();
+  async function worker() {
+    while(next<requests) {
+      const slot=next++, start=performance.now();
+      const r=await fetch('/upload/'+prefix+'-'+slot, {method:'POST',cache:'no-store',
+        headers:{'Content-Type':'application/octet-stream'},body,
+        signal:AbortSignal.timeout(35000)});
+      if(!r.ok) throw new Error('status '+r.status);
+      rows.push({slot, request_ms:performance.now()-start, ...await r.json()});
+    }
+  }
+  await Promise.all(Array.from({length:parallel},worker));
+  return {rows,elapsed_ms:performance.now()-begin};
+}"""
+
+class PageOrigin(Origin):
+    def do_GET(self):
+        if self.path!="/":
+            self.send_error(404); return
+        self.send_response(200)
+        self.send_header("Content-Security-Policy","default-src 'none'; connect-src 'self'; base-uri 'none'; form-action 'none'")
+        self.send_header("Content-Type","text/html; charset=utf-8")
+        self.send_header("Content-Length",str(len(PAGE)))
+        self.end_headers(); self.wfile.write(PAGE)
+    def do_POST(self):
+        if not self.path.startswith("/upload/") or not 0<int(self.headers.get("Content-Length",0))<=BULK:
+            self.send_error(400); return
+        super().do_POST()
+
+def summarize(rows,elapsed_ms,n,expected):
+    assert len(rows)==expected
+    content=(bytes(range(256))*((n+255)//256))[:n]
+    assert all(r["bytes"]==n and r["sha256"]==hashlib.sha256(content).hexdigest() for r in rows)
+    return {"bytes":n*expected,"requests":expected,"elapsed_ms":elapsed_ms,"upload_mbps":n*expected*8/elapsed_ms/1000,
+            "median_request_ms":statistics.median(r["request_ms"] for r in rows),
+            "median_origin_final_read_gap_ms":statistics.median(r["last_read_gap_ms"] for r in rows),
+            "max_origin_read_gap_ms":max(r["max_read_gap_ms"] for r in rows),"hashes":"PASS","rows":rows}
+
+def client(ip, source, arm, browser_kind):
+    from playwright.sync_api import sync_playwright
+    url=f"http://{ip}:{PORT}/"
+    with sync_playwright() as api:
+        # No external traffic is part of this test. Route filtering is scoped to the one private origin.
+        browser=api.chromium.launch(headless=True,channel="msedge" if browser_kind=="edge" else None,
+            args=["--disable-background-networking","--no-proxy-server"])
+        context=browser.new_context(service_workers="block")
+        context.route("**/*",lambda r: r.continue_() if r.request.url.startswith(url) else r.abort())
+        page=context.new_page()
+        response=page.goto(url,timeout=25000)
+        assert response and response.status==200 and page.title()=="Private upload benchmark"
+        data={"browser":browser.version,"user_agent":page.evaluate("navigator.userAgent")}
+        scenarios=(("serial",12,BLOCK,1),("parallel4",16,BLOCK,4),("browser_bulk",1,BULK,1))
+        if arm=="B":
+            scenarios=tuple(reversed(scenarios))
+        for name,count,size,parallel in scenarios:
+            receipt=page.evaluate(JS,{"requests":count,"size":size,"parallel":parallel,"prefix":arm+"-"+name})
+            assert {r["slot"] for r in receipt["rows"]}==set(range(count))
+            data[name]=summarize(receipt["rows"],receipt["elapsed_ms"],size,count)
+        browser.close()
+    conn=http.client.HTTPConnection(ip,PORT,timeout=45,source_address=(source,0))
+    try:
+        conn.connect()
+        body=bytes(range(256))*(BULK//256)
+        start=time.monotonic_ns()
+        conn.request("POST","/upload/"+arm+"-python-bulk",body=body,headers={"Content-Type":"application/octet-stream"})
+        res=conn.getresponse()
+        d=json.loads(res.read()); assert res.status==200
+        ms=(time.monotonic_ns()-start)/1e6
+        d["request_ms"]=ms
+        data["python_bulk"]=summarize([d],ms,len(body),1)
+    finally:
+        conn.close()
+    print(json.dumps(data),flush=True)
+
+def measure(out, server_cmd, client_cmd, unix, source, host, shape, browser):
+    assert os.environ.get("WBD_H3058_BROWSER_UPLOAD")=="1" and os.environ["GITHUB_ACTIONS"]=="true"
+    script=pathlib.Path(__file__).resolve()
+    log=out/"h3058-browser-origin.log"
+    rows=[]
+    with log.open("w") as f:
+        p=subprocess.Popen(server_cmd("python3","-u",unix(script),"origin",host),stdout=f,stderr=subprocess.STDOUT)
+        try:
+            for _ in range(200):
+                if p.poll() is not None: raise RuntimeError(log.read_text(errors="replace")[-800:])
+                if "H3058_ORIGIN" in log.read_text(errors="replace"): break
+                time.sleep(.05)
+            else: raise TimeoutError("private browser origin ready")
+            # Same tunnel/runner, actual routing and same private web origin; change only the router qdisc.
+            previous=os.environ["WBD_OUTER_STRESS"]
+            try:
+                for profile,arm in (("clean","A"),("ge20","B")):
+                    os.environ["WBD_OUTER_STRESS"]=profile
+                    with shape() as loss:
+                        data=json.loads(subprocess.check_output(client_cmd(sys.executable,"-u",str(script),"client",host,source,arm,browser),
+                                          text=True,timeout=150))
+                    data.update(profile=profile,impairment=loss)
+                    rows.append(data)
+                    (out/"h3058-browser-upload.json").write_text(json.dumps(rows,indent=2)+"\n")
+                    print("H3058_BROWSER_UPLOAD "+json.dumps({"profile":profile,**{k:v["upload_mbps"] for k,v in data.items() if isinstance(v,dict) and "upload_mbps" in v}}),flush=True)
+            finally:
+                os.environ["WBD_OUTER_STRESS"]=previous
+        finally:
+            if p.poll() is None: p.terminate()
+            p.wait(timeout=10)
+    return {"status":"MEASURED","samples":rows}
+
+if __name__=="__main__":
+    if sys.argv[1]=="origin":
+        with http.server.ThreadingHTTPServer((sys.argv[2],PORT),PageOrigin) as s:
+            print("H3058_ORIGIN",flush=True); s.serve_forever()
+    else:
+        assert sys.argv[1]=="client"
+        client(*sys.argv[2:])
