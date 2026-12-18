@@ -40,9 +40,11 @@
     ".github/workflows/qa-h2204-win-gui-fast.yml",
     "tools/m0_winxdp_driver_setup.cs",
     "tools/m0_winxdp_release_package.ps1",
+    ".github/workflows/qa-m0-winxdp-basic-readiness.yml",
     ".github/workflows/qa-m0-winxdp-all-modes.yml"
   ],
   "doc_refs": [
+    "docs/devlog/M0/H3055-WINXDP-BASIC-READINESS-CANDIDATE.md",
     "docs/devlog/M0/20261216-H2960-CORE-FEATURE-CARDS-ARCHIVE.json",
     "docs/architecture/CLIENT_SPLIT_DNS_CONTRACT.md",
     "docs/decisions/M0-PLAN029B-OPTIONAL-SPLIT-FAKEIP-IPV6-20261116.md",
