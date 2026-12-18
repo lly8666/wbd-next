@@ -682,6 +682,10 @@ public final class RootClientService extends Service {
                         trace(RootDiagnosticReceipt.Event.MANAGED_DNS_DOMAIN_READY);
                     else if(OriginalGoMilestones.matches(line,"V4_PUBLIC_ANDROID_MANAGED_DNS_REMOVED"))
                         trace(RootDiagnosticReceipt.Event.MANAGED_DNS_REMOVED);
+                    if(OriginalGoMilestones.matches(line,"V4_PUBLIC_ANDROID_IPV6_EGRESS_GUARD_READY"))
+                        trace(RootDiagnosticReceipt.Event.IPV6_APP_EGRESS_GUARD_READY);
+                    if(OriginalGoMilestones.matches(line,"V4_PUBLIC_ANDROID_IPV6_EGRESS_GUARD_REMOVED"))
+                        trace(RootDiagnosticReceipt.Event.IPV6_APP_EGRESS_GUARD_REMOVED);
                     if(OriginalGoMilestones.matches(line,"V4_PUBLIC_ANDROID_LOCAL_DNS_ROUTE_APPLIED"))
                         trace(RootDiagnosticReceipt.Event.LOCAL_DNS_ROUTE_APPLIED);
                     else if(OriginalGoMilestones.matches(line,"V4_PUBLIC_ANDROID_LOCAL_DNS_ROUTE_REMOVED"))

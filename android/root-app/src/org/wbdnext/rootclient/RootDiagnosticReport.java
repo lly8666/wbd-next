@@ -393,6 +393,12 @@ final class RootDiagnosticReport {
         out.append("physical_dns_truncated_reply=").append(
             has(session,"ORIGINAL_RUST_DNS_PHYSICAL_TC_REPLY_TUN_WRITTEN")
             ?"TC1_REPLY_INSERTED_IN_APP_TUN_TCP_RETRY_NOT_PROVEN":"NOT_OBSERVED").append('\n');
+        String ipv6AppEgress="NOT_OBSERVED";
+        for(String event:session){
+            if(event.endsWith("|IPV6_APP_EGRESS_GUARD_READY"))ipv6AppEgress="ACTIVE_SELECTED_UIDS";
+            else if(event.endsWith("|IPV6_APP_EGRESS_GUARD_REMOVED"))ipv6AppEgress="REMOVED_AFTER_ACTIVE";
+        }
+        out.append("ipv6_app_egress_guard=").append(ipv6AppEgress).append('\n');
         String localDnsRoute="NOT_OBSERVED";
         for(String event:session){
             if(event.endsWith("|LOCAL_DNS_ROUTE_APPLIED"))localDnsRoute="APPLIED_SELECTED_LOCAL_RULE_ONLY";
