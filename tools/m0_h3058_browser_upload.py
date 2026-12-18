@@ -66,7 +66,8 @@ class PageOrigin(Origin):
         self.send_header("Content-Security-Policy","default-src 'none'; connect-src 'self'; base-uri 'none'; form-action 'none'")
         self.send_header("Content-Type","text/html; charset=utf-8")
         self.send_header("Content-Length",str(len(PAGE)))
-        self.end_headers(); self.wfile.write(PAGE)
+        self.end_headers(); self.wfile.write(PAGE); self.wfile.flush()
+        print("H3062_ORIGIN_PAGE",flush=True)
     def do_POST(self):
         if not self.path.startswith("/upload/") or not 0<int(self.headers.get("Content-Length",0))<=BULK:
             self.send_error(400); return
@@ -86,18 +87,24 @@ def summarize(rows,elapsed_ms,n,expected):
             "max_origin_read_gap_ms":max(r["max_read_gap_ms"] for r in rows),"hashes":"PASS","rows":rows}
 
 def client(ip, source, arm, browser_kind, direction='up', sustained='0'):
-    from playwright.sync_api import sync_playwright
+    from playwright.sync_api import TimeoutError as PlaywrightTimeout, sync_playwright
     url=f"http://{ip}:{PORT}/"
     with sync_playwright() as api:
         # No external traffic is part of this test. Route filtering is scoped to the one private origin.
         browser=api.chromium.launch(headless=True,channel="msedge" if browser_kind=="edge" else None,
             args=["--disable-background-networking","--no-proxy-server"])
-        context=browser.new_context(service_workers="block")
-        context.route("**/*",lambda r: r.continue_() if r.request.url.startswith(url) else r.abort())
-        page=context.new_page()
-        response=page.goto(url,timeout=25000)
+        for warmup_attempt in (1,2):
+            context=browser.new_context(service_workers="block")
+            context.route("**/*",lambda r: r.continue_() if r.request.url.startswith(url) else r.abort())
+            page=context.new_page()
+            try:
+                response=page.goto(url,timeout=18000,wait_until="domcontentloaded")
+                break
+            except PlaywrightTimeout:
+                context.close()
+                if warmup_attempt==2: raise
         assert response and response.status==200 and page.title()=="Private upload benchmark"
-        data={"browser":browser.version,"user_agent":page.evaluate("navigator.userAgent"),"business_direction":direction}
+        data={"browser":browser.version,"user_agent":page.evaluate("navigator.userAgent"),"business_direction":direction,"warmup_attempts":warmup_attempt}
         scenarios=(("serial",12,BLOCK,1),("parallel4",16,BLOCK,4),("browser_bulk",1,BULK,1))
         if arm in ("B","C"):
             scenarios=tuple(reversed(scenarios))
