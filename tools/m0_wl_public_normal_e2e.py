@@ -126,7 +126,7 @@ if ((outer_mixed_qos or outer_win_starvation or outer_smoke=="6" and mode in ("a
     and os.environ.get("WBD_OUTER_QOS_REPLAY")=="49978898011"
     and os.environ.get("WIN_PRODUCT_SOURCE")=="c4f7990c429b475e98ee18b0cc2570fdafa8ff4b"):
  outer_source=os.environ["WIN_PRODUCT_SOURCE"]
-if (outer_smoke=="6" and os.environ.get("WBD_H3072_IPV6_MATRIX")=="1" and
+if (outer_smoke=="6" and (os.environ.get("WBD_H3072_IPV6_MATRIX")=="1" or os.environ.get("WBD_H3072_IPV6_PERF")=="1") and
     os.environ.get("GITHUB_ACTIONS")=="true" and
     os.environ.get("GITHUB_REF")=="refs/heads/experiment/m0-browser-upload-h3058" and
     os.environ.get("WIN_PRODUCT_SOURCE")=="98d218939b8551631504777bf8966bc7ad86d361"):
@@ -1341,6 +1341,7 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
  # the peer after WSL carrier recovery. Same 35s deadline and stronger proof.
  paired_initial_udp=(routed_off or udp_game2_down_ge20 or game_repair_off_audit or (unified_shared and is_game)
                      or (h3058_browser and os.environ.get("WBD_H3068_ADAPTIVE_UPLOAD")=="1")
+                     or (outer_smoke=="6" and os.environ.get("WBD_H3072_IPV6_PERF")=="1")
                      or (os.environ.get("GITHUB_ACTIONS")=="true"
                          and os.environ.get("GITHUB_REF")=="refs/heads/experiment/m0-browser-upload-h3058"
                          and mode in ("normal","auto") and os.environ.get("WBD_H3068_CLEAN_SMOKE")=="1"))
@@ -3924,8 +3925,31 @@ print(json.dumps(result),flush=True)
          "10.66.0.2","10.66.0.1",clean_or_impaired)
    else:
     from m0_outer_stress import run_case
+    perf=os.environ.get("WBD_H3072_IPV6_PERF")=="1"
+    before=None
+    if perf:
+     from m0_h3058_browser_upload import linux_resource_sample, windows_resource_sample, resource_delta
+     def h3072_resources():
+      guest=linux_resource_sample(int((out/"linux-server.pid").read_text().strip()),command=wsl_base)
+      host=windows_resource_sample(w.pid)
+      guest["processes"]={"server":guest["processes"][0]}
+      host["processes"]={"client":host["processes"][0]}
+      return {"windows_host":host,"linux_guest":guest}
+     arm=os.environ["WBD_H3072_PERF_ARM"]
+     assert arm in ("A","B") and outer_smoke=="6" and not h3058_browser
+     capture_ps="[int](@(Get-NetRoute -PolicyStore ActiveStore -AddressFamily IPv6 | Where-Object {$_.DestinationPrefix -in @('::/1','8000::/1')}).Count)"
+     ipv6_rows=int(subprocess.check_output(["powershell.exe","-NoProfile","-Command",capture_ps],text=True,timeout=8))
+     assert ipv6_rows==(0 if arm=="A" else 2), (arm,ipv6_rows)
+     before=h3072_resources()
     report["outer_stress"]=run_case(out,server_cmd,lambda *a:list(a),unix,
          "10.66.0.2","10.66.0.1","10.66.0.2",mode,clean_or_impaired)
+    if perf and report["outer_stress"]["status"]=="MEASURED":
+     row=report["outer_stress"]
+     row["runner_resources"]=resource_delta(before,h3072_resources(),{"tcp":{"bytes":row["tcp"]["delivered_bytes"],"hashes":"PASS"}})
+     row["windows_go_source"]=os.environ["WBD_H3072_PERF_WINDOWS_SOURCE"]
+     row["arm"]=arm
+     row["ipv6_capture_rows_applied"]=ipv6_rows
+     (out/"outer-stress.json").write_text(json.dumps(row,indent=2)+"\n")
  if game_tcp_owned_routes:
   from m0_winxdp_game_download import restore_routes
   restore_routes(game_tcp_owned_routes);game_tcp_owned_routes.clear()

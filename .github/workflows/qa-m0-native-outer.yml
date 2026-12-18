@@ -28,7 +28,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          if [[ "$STAGE" = win-ipv6-capture || "$STAGE" = win-ipv6-matrix ]]; then
+          if [[ "$STAGE" = win-ipv6-capture || "$STAGE" = win-ipv6-matrix || "$STAGE" = win-ipv6-perf ]]; then
             test "$GITHUB_REF" = refs/heads/experiment/m0-browser-upload-h3058
             [[ "$ALL_MODES" = false ]]
             if [[ "$STAGE" = win-ipv6-capture ]]; then [[ -z "$REUSE" ]]; else [[ "$REUSE" = 50314989258 ]]; fi
@@ -36,9 +36,9 @@ jobs:
             test "$GITHUB_REF" = refs/heads/experiment/m0-dual-rust-tcp
           fi
           test "$GITHUB_SHA" = "$EXPECTED"
-          case "$STAGE" in build|linux|windows|smoke|windows-auto|padding|characterize|padding-fix|win-pressure|padding-control|dual-smoke|dual-check|qos-smoke|qos-matrix|qos-recheck|qos-win-recheck|qos-starvation-rank|qos-starvation-flow|qos-starvation-win|win-ipv6-capture|win-ipv6-matrix|full-cone|full-cone-deep|full-cone-fallback|full-cone-perf|full-cone-netlink) ;; *) exit 1 ;; esac
+          case "$STAGE" in build|linux|windows|smoke|windows-auto|padding|characterize|padding-fix|win-pressure|padding-control|dual-smoke|dual-check|qos-smoke|qos-matrix|qos-recheck|qos-win-recheck|qos-starvation-rank|qos-starvation-flow|qos-starvation-win|win-ipv6-capture|win-ipv6-matrix|win-ipv6-perf|full-cone|full-cone-deep|full-cone-fallback|full-cone-perf|full-cone-netlink) ;; *) exit 1 ;; esac
           product=$GITHUB_SHA
-          if [[ "$STAGE" = win-ipv6-matrix ]]; then
+          if [[ "$STAGE" = win-ipv6-matrix || "$STAGE" = win-ipv6-perf ]]; then
             product=98d218939b8551631504777bf8966bc7ad86d361
           fi
           if [[ "$STAGE" = windows-auto || "$STAGE" = padding || "$STAGE" = characterize ]]; then
@@ -106,7 +106,7 @@ jobs:
           echo "product=$product" >> "$GITHUB_OUTPUT"
           if [[ -n "$REUSE" ]]; then
             [[ "$REUSE" =~ ^[1-9][0-9]*$ && "$STAGE" != build ]]
-            if [[ "$STAGE" = win-ipv6-matrix ]]; then
+            if [[ "$STAGE" = win-ipv6-matrix || "$STAGE" = win-ipv6-perf ]]; then
               gh api "repos/$GITHUB_REPOSITORY/actions/runs/$REUSE" |
                 jq -e --arg sha "$product" '.head_sha==$sha and .conclusion=="success" and .path==".github/workflows/qa-m0-h3071-windows-ipv6-capture.yml"'
             else
@@ -127,6 +127,10 @@ jobs:
           if [[ "$STAGE" = win-ipv6-matrix ]]; then
             linux_cases='[]'
             win_cases='[{"mode":"normal","family":6},{"mode":"fixed","family":6},{"mode":"auto","family":6},{"mode":"game2","family":6},{"mode":"game2-fec","family":6},{"mode":"game4","family":6},{"mode":"game4-fec","family":6}]'
+          fi
+          if [[ "$STAGE" = win-ipv6-perf ]]; then
+            linux_cases='[]'
+            win_cases='[{"mode":"normal","family":6,"stress":"clean","direction":"up","order":"AB"},{"mode":"normal","family":6,"stress":"clean","direction":"up","order":"BA"},{"mode":"fixed","family":6,"stress":"ge20","direction":"down","order":"AB"},{"mode":"fixed","family":6,"stress":"ge20","direction":"down","order":"BA"}]'
           fi
           if [[ "$STAGE" = padding ]]; then
             # Genuine application connectivity, not a performance comparison.
@@ -394,7 +398,7 @@ jobs:
             scenario: {family: 4, mode: fixed, stress: ge20, direction: up, amd_only: true}
           - arch: aarch64
             scenario: {family: 6, mode: fixed, pad: 'off', amd_only: true}
-    name: Linux ${{ matrix.arch }} / IPv${{ matrix.scenario.family }} / ${{ matrix.scenario.mode }}${{ matrix.scenario.pad && format(' / {0}', matrix.scenario.pad) || '' }}${{ matrix.scenario.stress && format(' / {0} / {1}', matrix.scenario.stress, matrix.scenario.direction) || '' }}${{ matrix.scenario.default_server && ' / default server' || '' }}
+    name: Linux ${{ matrix.arch }} / IPv${{ matrix.scenario.family }} / ${{ matrix.scenario.mode }}${{ matrix.scenario.order && format(' / {0}', matrix.scenario.order) || '' }}${{ matrix.scenario.pad && format(' / {0}', matrix.scenario.pad) || '' }}${{ matrix.scenario.stress && format(' / {0} / {1}', matrix.scenario.stress, matrix.scenario.direction) || '' }}${{ matrix.scenario.default_server && ' / default server' || '' }}
     runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 10
     steps:
@@ -447,7 +451,7 @@ jobs:
   windows-business:
     needs: [freeze, linux-build, windows-build]
     if: >-
-      !cancelled() && needs.freeze.result == 'success' && (inputs.stage == 'smoke' || inputs.stage == 'windows' || inputs.stage == 'windows-auto' || inputs.stage == 'padding' || inputs.stage == 'characterize' || inputs.stage == 'padding-fix' || inputs.stage == 'win-pressure' || inputs.stage == 'padding-control' || inputs.stage == 'qos-smoke' || inputs.stage == 'qos-matrix' || inputs.stage == 'qos-recheck' || inputs.stage == 'qos-win-recheck' || inputs.stage == 'qos-starvation-win' || inputs.stage == 'win-ipv6-capture' || inputs.stage == 'win-ipv6-matrix') &&
+      !cancelled() && needs.freeze.result == 'success' && (inputs.stage == 'smoke' || inputs.stage == 'windows' || inputs.stage == 'windows-auto' || inputs.stage == 'padding' || inputs.stage == 'characterize' || inputs.stage == 'padding-fix' || inputs.stage == 'win-pressure' || inputs.stage == 'padding-control' || inputs.stage == 'qos-smoke' || inputs.stage == 'qos-matrix' || inputs.stage == 'qos-recheck' || inputs.stage == 'qos-win-recheck' || inputs.stage == 'qos-starvation-win' || inputs.stage == 'win-ipv6-capture' || inputs.stage == 'win-ipv6-matrix' || inputs.stage == 'win-ipv6-perf') &&
       ((needs.linux-build.result == 'success' && needs.windows-build.result == 'success') || inputs.binary_run != '')
     name: Windows WSL2 / IPv${{ matrix.scenario.family }} / ${{ matrix.scenario.mode }}${{ matrix.scenario.pad && format(' / {0}', matrix.scenario.pad) || '' }}${{ matrix.scenario.stress && format(' / {0} / {1}', matrix.scenario.stress, matrix.scenario.direction) || '' }}${{ matrix.scenario.default_server && ' / default server' || '' }}
     strategy:
@@ -461,6 +465,8 @@ jobs:
       WBD_WL_PUBLIC_MODE: ${{ matrix.scenario.mode }}
       WBD_H3071_IPV6_CAPTURE: ${{ (inputs.stage == 'win-ipv6-capture' || inputs.stage == 'win-ipv6-matrix') && '1' || '0' }}
       WBD_H3072_IPV6_MATRIX: ${{ inputs.stage == 'win-ipv6-matrix' && '1' || '0' }}
+      WBD_H3072_IPV6_PERF: ${{ inputs.stage == 'win-ipv6-perf' && '1' || '0' }}
+      WBD_H3072_PERF_ORDER: ${{ matrix.scenario.order }}
       WBD_WL_NATIVE_OUTER_FAMILY: ${{ matrix.scenario.family }}
       WBD_OUTER_PADDING_MODE: ${{ matrix.scenario.pad }}
       WBD_WL_NATIVE_OUTER_MTU_REQUEST: default1460
@@ -638,11 +644,23 @@ jobs:
             python tools/prepare_windows_wiring.py
             if($LASTEXITCODE -ne 0){throw 'original GUI assembly'}
           }
+      - name: Fetch authenticated H3070 Windows Go control
+        if: inputs.stage == 'win-ipv6-perf'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17232300589/zip" > h3070-control.zip
+          echo '536ef23e7dbaeae40f295eeb7ef5dfde238f35d5043ec555c192adc089acf3ed  h3070-control.zip' | sha256sum -c
+          python -c 'from zipfile import ZipFile; z=ZipFile("h3070-control.zip"); assert z.namelist()==["WBD-Windows-amd64-WinXDP.zip"] and z.testzip() is None; z.extract(z.namelist()[0],"h3070-control")'
       - name: Native WinXDP client and real routed WSL2 Linux server
         shell: pwsh
-        timeout-minutes: ${{ matrix.scenario.starvation && 15 || 7 }}
+        timeout-minutes: ${{ (matrix.scenario.starvation || inputs.stage == 'win-ipv6-perf') && 15 || 7 }}
         run: |
-          if($env:WBD_OUTER_WIN_STARVATION -eq '1'){
+          if($env:WBD_H3072_IPV6_PERF -eq '1'){
+            ./tools/m0_h3072_ipv6_perf.ps1
+          }elseif($env:WBD_OUTER_WIN_STARVATION -eq '1'){
             python -u tools/m0_outer_win_starvation.py paired
             if($LASTEXITCODE -ne 0){throw 'same-runner Windows QoS starvation trial failed'}
           }else{
@@ -651,7 +669,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: outer-windows-v${{ matrix.scenario.family }}-${{ matrix.scenario.mode }}${{ matrix.scenario.pad && format('-pad-{0}', matrix.scenario.pad) || '' }}${{ matrix.scenario.stress && format('-{0}-{1}', matrix.scenario.stress, matrix.scenario.direction) || '' }}${{ matrix.scenario.default_server && '-default-server' || '' }}
+          name: outer-windows-v${{ matrix.scenario.family }}-${{ matrix.scenario.mode }}${{ matrix.scenario.order && format('-{0}', matrix.scenario.order) || '' }}${{ matrix.scenario.pad && format('-pad-{0}', matrix.scenario.pad) || '' }}${{ matrix.scenario.stress && format('-{0}-{1}', matrix.scenario.stress, matrix.scenario.direction) || '' }}${{ matrix.scenario.default_server && '-default-server' || '' }}
           path: |
             linux-product/manifest.json
             result/wl-public/current-dll-manifest.json
@@ -659,6 +677,7 @@ jobs:
             result/wl-public/mode-results/
             result/wl-public/outer-*.log
             result/wl-public/outer-*.json
+            result/h3072-perf/
             result/wl-public/outer-mixed-qos/result.json
             result/outer-win-starvation/**/*.json
             result/outer-win-starvation/**/*.log
