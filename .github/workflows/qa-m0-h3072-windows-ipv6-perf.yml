@@ -11,3 +11,4 @@ jobs:
       stage: win-ipv6-perf
       expected_source: ${{ github.sha }}
       binary_run: '50314989258'
+      perf_focus: clean

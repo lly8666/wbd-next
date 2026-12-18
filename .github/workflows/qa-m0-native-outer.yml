@@ -7,6 +7,7 @@ on:
       expected_source: {type: string, required: true}
       binary_run: {type: string, required: false, default: ''}
       all_modes: {type: boolean, default: false}
+      perf_focus: {type: string, default: 'both'}
 permissions: {contents: read, actions: read}
 jobs:
   freeze:
@@ -25,6 +26,7 @@ jobs:
           STAGE: ${{ inputs.stage }}
           REUSE: ${{ inputs.binary_run }}
           ALL_MODES: ${{ inputs.all_modes }}
+          PERF_FOCUS: ${{ inputs.perf_focus }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
@@ -131,6 +133,11 @@ jobs:
           if [[ "$STAGE" = win-ipv6-perf ]]; then
             linux_cases='[]'
             win_cases='[{"mode":"normal","family":6,"stress":"clean","direction":"up","order":"AB"},{"mode":"normal","family":6,"stress":"clean","direction":"up","order":"BA"},{"mode":"fixed","family":6,"stress":"ge20","direction":"down","order":"AB"},{"mode":"fixed","family":6,"stress":"ge20","direction":"down","order":"BA"}]'
+            case "$PERF_FOCUS" in
+              both) ;;
+              clean|ge20) win_cases=$(jq -c --arg focus "$PERF_FOCUS" 'map(select(.stress==$focus))' <<< "$win_cases") ;;
+              *) exit 1 ;;
+            esac
           fi
           if [[ "$STAGE" = padding ]]; then
             # Genuine application connectivity, not a performance comparison.

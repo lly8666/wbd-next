@@ -15,8 +15,8 @@ $captureSmoke=($env:GITHUB_REF -eq 'refs/heads/experiment/m0-browser-upload-h305
 $perfSmoke=($env:GITHUB_REF -eq 'refs/heads/experiment/m0-browser-upload-h3058' -and
             $env:WBD_H3072_IPV6_PERF -eq '1' -and $env:WBD_WL_NATIVE_OUTER_FAMILY -eq '6' -and
             $env:WIN_PRODUCT_SOURCE -eq '98d218939b8551631504777bf8966bc7ad86d361' -and
-            ($env:WBD_WL_PUBLIC_MODE -eq 'normal' -and $env:WBD_OUTER_STRESS -eq 'clean' -or
-             $env:WBD_WL_PUBLIC_MODE -eq 'fixed' -and $env:WBD_OUTER_STRESS -eq 'ge20'))
+            (($env:WBD_WL_PUBLIC_MODE -eq 'normal' -and $env:WBD_OUTER_STRESS -eq 'clean') -or
+             ($env:WBD_WL_PUBLIC_MODE -eq 'fixed' -and $env:WBD_OUTER_STRESS -eq 'ge20')))
 if ($env:GITHUB_ACTIONS -ne 'true' -or ($env:GITHUB_REF -ne 'refs/heads/experiment/m0-dual-rust-tcp' -and -not ($browser -or $cleanSmoke -or $captureSmoke -or $perfSmoke))) {
     throw 'native outer smoke is scoped to the experiment runner'
 }
