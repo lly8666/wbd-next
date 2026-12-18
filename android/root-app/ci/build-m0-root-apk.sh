@@ -26,7 +26,7 @@ if [[ "$mode" == ui-only ]]; then
         "$manifest" >"$work/ui-manifest.xml"
     manifest="$work/ui-manifest.xml"
     package=org.wbdnext.rootclient.uitest
-elif [[ "$mode" == native || "$mode" == diagnostic-native || "$mode" == handoff-native || "$mode" == modes-native || "$mode" == policy-native || "$mode" == dns-policy-native || "$mode" == dns-ipv4-native || ( "$mode" == ipv6-privacy-native || "$mode" == ipv6-startup-native || "$mode" == ipv6-system-aaaa-native ) ]]; then
+elif [[ "$mode" == native || "$mode" == diagnostic-native || "$mode" == handoff-native || "$mode" == modes-native || "$mode" == policy-native || "$mode" == dns-policy-native || "$mode" == dns-ipv4-native || ( "$mode" == ipv6-privacy-native || "$mode" == ipv6-startup-native || "$mode" == ipv6-system-aaaa-native || "$mode" == ipv6-native-diagnostic ) ]]; then
     if [[ "$mode" != native ]]; then
         # Separate app identity: never overwrite another debug-signed app,
         # migrate its data, or inherit its root grant.
@@ -73,6 +73,11 @@ elif [[ "$mode" == native || "$mode" == diagnostic-native || "$mode" == handoff-
             label="WBD Root 0.3051"
             version_code=3051
             version_name=0.3051
+        elif [[ "$mode" == ipv6-native-diagnostic ]]; then
+            package=org.wbdnext.rootclient.h3052
+            label="WBD Root 0.3052"
+            version_code=3052
+            version_name=0.3052
         fi
         sed "s/package=\"org.wbdnext.rootclient\"/package=\"$package\"/; s/android:label=\"WBD\"/android:label=\"$label\"/; s/android:name=\"\.RootClient/android:name=\"org.wbdnext.rootclient.RootClient/g" \
             "$manifest" >"$work/candidate-manifest.xml"
@@ -106,7 +111,7 @@ PY
     for prefix in native-arm64 native-amd64; do
         if [[ -d "$assets/$prefix" ]]; then cp -R -- "$assets/$prefix" "$work/assets/"; fi
     done
-    if [[ "$mode" == policy-native || "$mode" == dns-policy-native || "$mode" == dns-ipv4-native || ( "$mode" == ipv6-privacy-native || "$mode" == ipv6-startup-native || "$mode" == ipv6-system-aaaa-native ) ]]; then
+    if [[ "$mode" == policy-native || "$mode" == dns-policy-native || "$mode" == dns-ipv4-native || ( "$mode" == ipv6-privacy-native || "$mode" == ipv6-startup-native || "$mode" == ipv6-system-aaaa-native || "$mode" == ipv6-native-diagnostic ) ]]; then
         python3 - "$repo/android/root-app/policy" "$work/assets" <<'PY'
 import hashlib, json, pathlib, shutil, sys
 policy, assets = map(pathlib.Path, sys.argv[1:])
