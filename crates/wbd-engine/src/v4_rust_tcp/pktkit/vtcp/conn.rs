@@ -7069,8 +7069,12 @@ mod tests {
     fn h3065_one_unsacked_head_gets_two_early_owned_turns_before_fallback() {
         let (mut c,_)=rtt_pair(big,40735,Duration::from_millis(400));
         let now=c.now; let mss=c.send_mss() as u32;
-        let sb=c.send_buf.as_mut().unwrap(); let una=sb.una();
+        let una=c.send_buf.as_ref().unwrap().una();
         let flight=84*mss;
+        // The small test config has a 64 KiB default send buffer. Allocate
+        // the entire observed flight before seeding the white-box state.
+        c.send_buf=Some(SendBuf::new(flight as usize,una));
+        let sb=c.send_buf.as_mut().unwrap();
         assert_eq!(sb.write(&vec![42;flight as usize]),flight as usize);
         sb.advance_sent(flight as usize);
         c.cfg.middle_recovery=true; c.cfg.native_owner_turn=true;
