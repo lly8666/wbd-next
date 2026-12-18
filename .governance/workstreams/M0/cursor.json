@@ -5,17 +5,17 @@
   "reservation_revision": 4,
   "assignment_epoch": 1,
   "sequence": 3053,
-  "checkpoint_sha": "0c6afaf0592f46d73fdfde558fbb2c93405c6dc7",
+  "checkpoint_sha": "c1afe13ccd00db8f6c41ab818d98a854dad81686",
   "progress": "partial",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H3053: Android IPv6 cold ingress on verified cellular L3 devices",
+  "current_task": "H3053: real Android no-MAC IPv6 carrier startup accepted",
   "why_now": "Fresh H3052 physical receipt passes selected IPv6 route and TUN then exits before RAW. IPv6 cold Go rejected non-Ethernet interface, unlike existing Android IPv4 and steady Rust path.",
   "done_when": "Prove IPv6 exact cold socket/filter and unchanged steady effects on an owned true kernel no-MAC link, preserve Ethernet regression and applicable DNS/Stop controls.",
-  "next_action": "Build independently signed Android candidate; verify actual L3 ingress rather than configuration or route only.",
+  "next_action": "Hand off exact v3 signed co-installable ARM64 candidate for authorized handset cellular startup; inspect fixed link/open if phone still fails.",
   "unverified": true,
-  "last_tested_source": "52821e23f55739202be0f49e0edf58bbc08ba690",
+  "last_tested_source": "c1afe13ccd00db8f6c41ab818d98a854dad81686",
   "evidence_refs": [
-    "docs/evidence/M0/20261218-H3051-ANDROID-SELECTED-NETWORK-AAAA.json"
+    "docs/evidence/M0/20261218-H3053-ANDROID-NATIVE-L3-IPV6.json"
   ],
   "context_refs": [
     "docs/devlog/M0/20261218-M0-H3053-ANDROID-CELLULAR-IPV6-L3.md",
@@ -28,5 +28,5 @@
     "docs/devlog/M0/20261218-M0-H3046-ANDROID-NORMAL-FEC-DATA.md"
   ],
   "open_requests": [],
-  "partial_summary": "H3052 exact isolated direct and routed startup evidence retained, mapped to a candidate local-layer defect; physical link type or success not yet available."
+  "partial_summary": "Stock Android API36 no-MAC actual L3 and authenticated IPv4 business passed; Wi-Fi IPv4 and scoped guard passed. Wi-Fi IPv6 retry passed. Phone cellular, handset Root Manager and specific remote server remain unverified."
 }
