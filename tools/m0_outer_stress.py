@@ -205,7 +205,7 @@ def impairment(out, prefix, up, down, client, server):
         assert all(not any(q["kind"] == "netem" for q in qdisc(dev)) for dev, *_ in sides.values())
         yield row
         return
-    assert profile in ("ge20","delay400")
+    assert profile in ("ge20","delay400","ge20_up","ge20_down")
     if profile == "delay400":
         assert os.environ.get("WBD_H3058_BROWSER_UPLOAD")=="1"
         args=("delay","200ms")
