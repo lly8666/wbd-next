@@ -1,0 +1,92 @@
+name: M0 H3073 Android system VPN real Normal business
+on:
+  push:
+    branches: [experiment/m0-android-root-port]
+    paths:
+      - '.github/workflows/m0-android-root-h3073-vpn-business.yml'
+      - 'tools/m0_android_vpnfd_business.py'
+permissions:
+  contents: read
+  actions: read
+env:
+  WBD_ANDROID_ARTIFACT_SOURCE: 'ef8deb0f6d4b78e7c5ed48f2a72172d94521a4ad'
+  H3073_BUILD_RUN: '50331218689'
+  WBD_ANDROID_FIXTURE_FOREGROUND: '1'
+jobs:
+  private-normal:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify immutable Normal provider build
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for attempt in {1..30}; do
+            build=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$H3073_BUILD_RUN")
+            [[ $(jq -r .status <<< "$build") == completed ]] && break
+            sleep 15
+          done
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$H3073_BUILD_RUN" |
+            jq -e --arg s "$WBD_ANDROID_ARTIFACT_SOURCE" '
+              .head_sha==$s and .head_branch=="experiment/m0-android-root-port" and
+              .path==".github/workflows/m0-android-root-business.yml" and .conclusion=="success"'
+          for name in m0-android-root-native-amd64 m0-android-root-linux-peer; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$H3073_BUILD_RUN/artifacts?name=$name" |
+              jq -e --arg n "$name" --arg r "$H3073_BUILD_RUN" --arg s "$WBD_ANDROID_ARTIFACT_SOURCE" '
+                [.artifacts[]|select(.name==$n and .expired==false and
+                (.digest|test("^sha256:[a-f0-9]{64}$")) and (.workflow_run.id|tostring)==$r
+                and .workflow_run.head_sha==$s)] | if length==1 then .[0] |
+                {id,name,digest,head_sha:.workflow_run.head_sha} else error("artifact identity is not unique") end'
+          done
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: m0-android-root-native-amd64
+          path: android-root-native
+          run-id: ${{ env.H3073_BUILD_RUN }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: m0-android-root-linux-peer
+          path: android-root-peer
+          run-id: ${{ env.H3073_BUILD_RUN }}
+          github-token: ${{ github.token }}
+      - name: Install official stock AOSP tools
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:?missing Android SDK}"
+          "$sdk/cmdline-tools/latest/bin/sdkmanager" --install 'platforms;android-35' 'build-tools;35.0.0' 'platform-tools' 'emulator' 'system-images;android-36;default;x86_64' 'ndk;27.2.12479018'
+          echo "$sdk/platform-tools" >> "$GITHUB_PATH"
+          test -c /dev/kvm
+          test -c /dev/net/tun
+          if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm; fi
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq iproute2 iptables iputils-ping libpulse0 dnsmasq-base
+      - name: Run the authenticated Normal core and real Android VpnService data path
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: |
+          set -euo pipefail
+          mkdir -p linux-peer
+          tar -xf android-root-peer/linux-bundle.tar -C linux-peer
+          (cd linux-peer && sha256sum -c SHA256SUMS)
+          (cd android-root-native && sha256sum -c SHA256SUMS)
+          export ANDROID_NATIVE_PATH="$PWD/android-root-native"
+          export LINUX_NATIVE_PATH="$PWD/linux-peer"
+          python3 -u tools/m0_android_vpnfd_business.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: "!cancelled()"
+        with:
+          name: h3073-system-vpn-normal-business-receipt
+          path: system-vpn-business.json
+          if-no-files-found: warn
+          retention-days: 14

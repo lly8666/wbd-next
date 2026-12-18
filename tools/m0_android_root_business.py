@@ -288,6 +288,7 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net,r
         if route_case or managed_dns or profile in ("normal-fixed4","normal-auto4"):
             (out/"h3045-native-phase.txt").write_text(name,encoding="ascii")
     phase("INPUT")
+    system_vpn = route_case is not None and getattr(route_case, "system_vpn", False)
     family,mode,fec,flags=detach_flags(profile)
     server_flags=flags
     if outer_mtu is not None:
@@ -418,6 +419,9 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net,r
             ready=(f"V4_ORIGINAL_GO_GAME_NATIVE_READY role=client lanes={lanes} original_tls=1 rust_m4=1"
                    if game else "V4_ORIGINAL_GO_CLIENT_NATIVE_READY role=client Rust_owner=active real_raw_tun=1")
             phase("WAIT_ANDROID_NATIVE_READY")
+            if system_vpn:
+                route_case.launch(out, client)
+                owners.callback(route_case.stop)
             def ready_or_exit():
                 if fixture_exit is not None and client.poll() is not None:
                     fixture_exit["early_client_exit"]=client.returncode
@@ -429,8 +433,9 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net,r
             phase("OWNED_ROUTE_AND_MTU")
             attach=f"peer_ip={dst} peer_port={PORT}"
             assert attach in (out/"android-root-client.log").read_text(),"real peer tuple not observed"
-            alink=guest("ip","-o","link","show","dev",TUN)
-            addr=guest("ip","-4","-o","addr","show","dev",TUN)
+            client_tun=route_case.tun_name(out) if system_vpn else TUN
+            alink=guest("ip","-o","link","show","dev",client_tun)
+            addr=guest("ip","-4","-o","addr","show","dev",client_tun)
             lease,=re.findall(r"\binet (\d+\.\d+\.\d+\.\d+)/32",addr)
             assert ip_address(lease) in ip_network(LEASES),lease
             client_mtu,=map(int,re.findall(r"\bmtu (\d+)",alink))
@@ -444,8 +449,12 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net,r
                 # uses the smaller of the two independently read devices.
                 assert re.search(r"V4_PUBLIC_MTU_PREPARE role=client mtu_budget_version=3 outer_config="
                                  +str(outer_mtu)+r"\b",running)
-            assert "V4_PUBLIC_ANDROID_UID_ROUTE_INSTALLED" in running,running[-3200:]
-            owned_route=next(l for l in running.splitlines() if "V4_PUBLIC_ANDROID_UID_ROUTE_INSTALLED" in l)
+            if system_vpn:
+                assert "V4_PUBLIC_ANDROID_UID_ROUTE_INSTALLED" not in running
+                owned_route="ANDROID_SYSTEM_VPNSERVICE"
+            else:
+                assert "V4_PUBLIC_ANDROID_UID_ROUTE_INSTALLED" in running,running[-3200:]
+                owned_route=next(l for l in running.splitlines() if "V4_PUBLIC_ANDROID_UID_ROUTE_INSTALLED" in l)
             failure=None
             owned_table=None
             if diagnose:
@@ -473,6 +482,9 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net,r
             if diagnose:
                 route_snapshot(out,"after-app-attempt",net["uid"],owned_table)
             phase("OWNED_STOP")
+            if system_vpn:
+                route_case.stop()
+                client.wait(timeout=20)
             stop_client()
             terminate(server)
             if diagnose:
@@ -493,6 +505,8 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net,r
             if managed_dns:
                 managed_dns.after(out,cls)
             assert client.returncode==server.returncode==0,(client.returncode,server.returncode,cls[-1000:],sls[-1000:])
+            if system_vpn:
+                wait_for(lambda:client_tun not in guest("ip","-o","link","show"),8,"Android platform TUN did not close")
             assert TUN not in guest("ip","-o","link","show") and SERVER_TUN not in ns(SERVER,"ip","-o","link","show")
             if managed_dns:
                 managed_dns.witness["native_business_stop"]={"android_joined":stop_counts(cls)["joined_reader"],
@@ -576,7 +590,8 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net,r
                     "carriers":{"android":android_applied,"linux":linux_applied},"qos_flags":qos,
                     "origin_fixture_nat":False,"tcp_udp":outcome,"direct_wlan_controls":controls,
                     "stock_android_network":net,"production_selected_app_route":owned_route,
-                    "production_route_stop":next(l for l in cls.splitlines() if "V4_PUBLIC_ANDROID_UID_ROUTE_REMOVED" in l),
+                    "production_route_stop":"ANDROID_SYSTEM_VPNSERVICE_CLOSED" if system_vpn else
+                            next(l for l in cls.splitlines() if "V4_PUBLIC_ANDROID_UID_ROUTE_REMOVED" in l),
                     "stop":{"android":stop_counts(cls),"linux":stop_counts(sls),"owned_tuns_removed":True}}
 
 
