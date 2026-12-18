@@ -42,6 +42,21 @@ public final class RootM0ConnectionOptionsTest {
         return RootConnectionSettings.read(new ByteArrayInputStream(output.toByteArray()));
     }
     public static void main(String[] argv) throws Exception {
+        java.util.List<String> v6=OriginalGoCommandArgs.build("wlan0", 0x1234cafed00dL, "",
+            "2001:db8::443",443,44100,"server.example.test","fixture",
+            "/data/local/tmp/wbd-test/password","/data/local/tmp/wbd-test/route-key",
+            "/data/local/tmp/wbd-test/install",null,null,true,new int[]{10123,10124},
+            "/data/local/tmp/wbd-test/cert",true,false,false,false,1350,
+            "chacha20-poly1305",500,"off","normal",1,"","192.0.2.53",15,false);
+        check(!v6.contains("--local-ip"),"IPv6 app launch must let the selected Network resolve the native source");
+        check(v6.get(v6.indexOf("--peer-ip")+1).equals("2001:db8::443") &&
+            v6.get(v6.indexOf("--android-network-handle")+1).equals(Long.toUnsignedString(0x1234cafed00dL)),
+            "exact bare literal and unsigned Network handle survive Java argv");
+        check(v6.contains("--tls-verify-server")&&v6.contains("--tls-ca-pem")&&
+            v6.get(v6.indexOf("--server-name")+1).equals("server.example.test"),
+            "the peer's address family never alters TLS identity or validation");
+        check(OriginalGoCommandArgs.shellQuote(v6.get(v6.indexOf("--peer-ip")+1)).equals("'2001:db8::443'"),
+            "literal stays a single shell argument");
         check(RootPhysicalDNSUpstream.savedValue("192.0.2.53","1.1.1.1",true,false)
             .equals("192.0.2.53"),"saving another mode preserves dormant custom tunnel IPv4");
         check(RootPhysicalDNSUpstream.savedValue("broken","192.0.2.53",true,false)
