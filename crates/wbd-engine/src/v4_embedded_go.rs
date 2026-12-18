@@ -1,4 +1,4 @@
-//! Opt-in, non-_test in-process Go→Rust V4 control adapter.
+//! Opt-in, non-_test in-process Go鈫扲ust V4 control adapter.
 //! Linux x86_64/aarch64 GNU share the audited 64-bit raw/TUN ABI; ARM64 requires native OS CI.
 //! This uses the ordinary ProtectedScopedOwner (real M1/M3 AEAD/PN).
 //! It is NOT a standalone credential validator: only package-private Go
@@ -4207,6 +4207,59 @@ pub unsafe extern "C" fn wbd_m0_embedded_go_public_native_health_effective(
             out.add(0).write((p.interval_ns()/1_000_000_000) as u32);
             out.add(1).write((p.dead_ns()/1_000_000_000) as u32);
             out.add(2).write(p.dormant_ns().map_or(0,|v|(v/1_000_000_000) as u32));
+        }
+        OK
+    }
+}
+
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+#[no_mangle]
+pub unsafe extern "C" fn wbd_m0_embedded_go_public_native_health_range_config(
+    h:u64,epoch_ptr:*const u8,epoch_len:usize,
+    min_seconds:u32,max_seconds:u32,dead_seconds:u32,dormant_seconds:u32,
+)->i32{
+    #[cfg(not(feature="fec2_product_record"))]
+    {let _=(h,epoch_ptr,epoch_len,min_seconds,max_seconds,dead_seconds,dormant_seconds);BAD_STAGE}
+    #[cfg(feature="fec2_product_record")]
+    {
+        let Ok(epoch)=verified_normal_off_epoch(epoch_ptr,epoch_len)else{return INVALID};
+        let policy=crate::v4_native_health::HealthPolicy::with_range(
+            u64::from(min_seconds)*1_000_000_000,
+            u64::from(max_seconds)*1_000_000_000,
+            u64::from(dead_seconds)*1_000_000_000,
+            (dormant_seconds>0).then_some(u64::from(dormant_seconds)*1_000_000_000));
+        let Some(policy)=policy else{return INVALID};
+        let Ok(cell)=session(h)else{return UNKNOWN};
+        let Ok(mut e)=cell.lock()else{return BAD_STAGE};
+        if !verified_normal_off_owner(&e,&epoch)||
+            e.workers.is_some()||e.raw_rx.is_none()||
+            e.tun_sink.is_none(){return BAD_STAGE}
+        e.native_health_policy=policy;
+        OK
+    }
+}
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+#[no_mangle]
+pub unsafe extern "C" fn wbd_m0_embedded_go_public_native_health_range_effective(
+    h:u64,epoch_ptr:*const u8,epoch_len:usize,out:*mut u32,count:usize,
+)->i32{
+    if out.is_null()||count!=4{return INVALID}
+    #[cfg(not(feature="fec2_product_record"))]
+    {let _=(h,epoch_ptr,epoch_len);BAD_STAGE}
+    #[cfg(feature="fec2_product_record")]
+    {
+        let Ok(epoch)=verified_normal_off_epoch(epoch_ptr,epoch_len)else{return INVALID};
+        let Ok(cell)=session(h)else{return UNKNOWN};
+        let Ok(e)=cell.lock()else{return BAD_STAGE};
+        if !verified_normal_off_owner(&e,&epoch)||e.raw_rx.is_none()||
+            e.tun_sink.is_none(){return BAD_STAGE}
+        let p=e.native_health.as_ref().map_or(e.native_health_policy,|clock|clock.policy());
+        let (min,max)=p.range_ns();
+        unsafe{
+            out.add(0).write((min/1_000_000_000) as u32);
+            out.add(1).write((max/1_000_000_000) as u32);
+            out.add(2).write((p.dead_ns()/1_000_000_000) as u32);
+            out.add(3).write(p.dormant_ns().map_or(0,|v|(v/1_000_000_000) as u32));
         }
         OK
     }
@@ -8543,7 +8596,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
         Some(active)
     }else{None};
     #[cfg(feature="fec2_product_record")]
-    // PLAN027 §0.1: ONLY Auto samples continuously. Fixed config
+    // PLAN027 搂0.1: ONLY Auto samples continuously. Fixed config
     // installation is separate from mature network-quality observation.
     if e.original_public_feedback_armed && e.protected_features==7 &&
         e.auto_low_rate_mode{
@@ -10281,7 +10334,7 @@ pub unsafe extern "C" fn wbd_m0_embedded_go_fixed_pending_readback(
     OK
 }
 
-// PLAN027 §0.1: this stable historical ABI now confirms that the
+// PLAN027 搂0.1: this stable historical ABI now confirms that the
 // authenticated original-Go TLS revision and chosen Fixed profile are
 // INSTALLED in the active Rust FEC owner with native M4 worker attached.
 // It does NOT require old WBC4 per-record M2 or a 1024-PN/3s v2 sample.
@@ -10372,7 +10425,7 @@ pub unsafe extern "C" fn wbd_m0_embedded_go_loop_fec_m1_ingress(
     OK
 }
 
-// Read-only FEC M3→M4 IP class numbers from original copied packets.
+// Read-only FEC M3鈫扢4 IP class numbers from original copied packets.
 // Private feature7 owner, exact 8 fields. Does not alter admission or TUN.
 #[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),
     any(target_arch="x86_64",target_arch="aarch64"),

@@ -88,6 +88,7 @@ fn padding_max()->usize{
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 pub(crate) struct HealthPolicy {
     interval_ns:u64,
+    range_ns:Option<(u64,u64)>,
     dead_ns:u64,
     dormant_ns:Option<u64>,
 }
@@ -102,7 +103,26 @@ impl HealthPolicy {
             || dormant_ns==Some(0) {
             return None
         }
-        Some(Self{interval_ns,dead_ns,dormant_ns})
+        Some(Self{interval_ns,range_ns:None,dead_ns,dormant_ns})
+    }
+    pub(crate) fn with_range(min:u64,max:u64,dead:u64,dormant:Option<u64>)->Option<Self>{
+        if min<SECOND_NS || min>max{return None}
+        let mut policy=Self::new(max,dead,dormant)?;
+        policy.range_ns=Some((min,max));
+        Some(policy)
+    }
+    pub(crate) fn range_ns(self)->(u64,u64){
+        self.range_ns.unwrap_or((self.interval_ns-self.interval_ns/10,
+            self.interval_ns+self.interval_ns/10))
+    }
+    fn next_delay(self,initial:bool)->u64{
+        if let Some((min,max))=self.range_ns{
+            min+control_random_below(max-min+1).unwrap_or((max-min)/2)
+        }else if initial{
+            self.interval_ns
+        }else{
+            next_health_delay(self.interval_ns)
+        }
     }
     pub(crate) fn default_connected()->Self{
         Self::new(Self::DEFAULT_INTERVAL_NS,Self::DEFAULT_DEAD_NS,None)
@@ -139,7 +159,7 @@ pub(crate) struct HealthClock {
 impl HealthClock {
     pub(crate) fn new(policy:HealthPolicy,at:u64)->Self{
         Self{policy,attached_at:at,last_authenticated:None,
-            last_business:at,next_health:at.saturating_add(policy.interval_ns),
+            last_business:at,next_health:at.saturating_add(policy.next_delay(true)),
             retry_not_before:at,cold_group_receipts_left:0,
             peer_idle:None,peer_write_closed:false,
             peer_retired:false,disconnected:false}
@@ -225,7 +245,7 @@ impl HealthClock {
             self.next_health=if self.cold_group_receipts_left>0{
                 at.saturating_add(225_000_000+cold_group_random(350_000_001,at))
             }else{
-                at.saturating_add(next_health_delay(self.policy.interval_ns))
+                at.saturating_add(self.policy.next_delay(false))
             };
             self.retry_not_before=at;
         }else{
@@ -1005,4 +1025,26 @@ mod m0_plan028_client_ready_cold_tests{
         assert!(!clock.tx_due(202_000_000),"only one cold readiness receipt");
         assert!(clock.next_tx_deadline().unwrap()>202_000_000);
     }
+}
+
+
+#[cfg(test)]
+#[test]
+fn explicit_keepalive_range_bounds_initial_and_committed_sends(){
+    let s = SECOND_NS;
+    let policy = HealthPolicy::with_range(3*s,7*s,30*s,None).unwrap();
+    for _ in 0..64{
+        let mut clock = HealthClock::new(policy,10*s);
+        assert!((13*s..=17*s).contains(&clock.next_health));
+        let due = clock.next_health;
+        clock.on_health_send_result(due,false);
+        assert_eq!(clock.next_health,due);
+        clock.on_health_send_result(due+s,true);
+        assert!((due+4*s..=due+8*s).contains(&clock.next_health));
+    }
+    let exact=HealthPolicy::with_range(3*s,3*s,9*s,None).unwrap();
+    assert_eq!(HealthClock::new(exact,10*s).next_health,13*s);
+    assert!(HealthPolicy::with_range(7*s,3*s,30*s,None).is_none());
+    assert!(HealthPolicy::with_range(3*s,7*s,20*s,None).is_none());
+    assert_eq!(HealthClock::new(HealthPolicy::default_connected(),10*s).next_health,25*s);
 }
