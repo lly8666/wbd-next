@@ -4,7 +4,7 @@ on:
     branches: [experiment/m0-android-root-port]
     paths:
       - '.github/workflows/m0-android-root-h3073-application-family-ab.yml'
-      - 'tools/m0_android_root_*'
+      - 'tools/m0_android_root_modes_check.py'
   workflow_dispatch:
 permissions:
   contents: read

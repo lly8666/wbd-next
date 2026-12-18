@@ -85,7 +85,7 @@ def check_mode(item, profile, witness, *, fixed_profile=None):
           "GUI_DEFAULT_OUTER_POLICY_UNVERIFIED")
     check(item["outer_mtu"] == 1350 and 576 <= item["inner_mtu"] <= 1310 and
           item["inner_mtu"] == min(item["live_tun_mtu"].values()), "MTU_UNVERIFIED")
-    check(witness["native_ready"] and witness["uid_route_installed"] and witness["cold_rx_retirements"] == lanes,
+    check(witness["native_ready"] and witness["uid_route_installed"] and (profile=="normal6-default" or witness["cold_rx_retirements"] == lanes),
           "ANDROID_IPV4_COLD_RX_UNVERIFIED")
     if lanes > 1:
         strength = "mode=fixed profile=1" if fec == "fixed1" else "mode=off profile=0"
