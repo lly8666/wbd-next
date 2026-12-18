@@ -1,5 +1,6 @@
 // One TX owner, no extra thread, official XDP SDK v3 header-only IOCTLs.
 // No protocol/packet encoding here. Rust writes the registered chunks.
+#define WBD_XDP_NATIVE_TRIAL 1
 #define XDP_API_VERSION 3
 #define XDP_INCLUDE_WINCOMMON
 #define NOMINMAX
