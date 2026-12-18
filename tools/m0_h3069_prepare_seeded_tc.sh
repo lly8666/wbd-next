@@ -33,8 +33,7 @@ else
   (
     cd "$work"
     ./configure >/dev/null
-    make -j2 -C lib
-    make -j2 -C tc
+    make -j2
   ) >"$work/compile.log" 2>&1 || { tail -80 "$work/compile.log"; exit 1; }
   cp -- "$work/tc/tc" /tmp/wbd-h3069-seeded-tc
 fi
