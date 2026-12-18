@@ -1,0 +1,12 @@
+name: M0 H3071 Windows IPv6 capture and outer IPv6
+on:
+  push:
+    branches: [experiment/m0-browser-upload-h3058]
+    paths: [.github/workflows/qa-m0-h3071-windows-ipv6-capture.yml, tools/m0_h3071_windows_ipv6_capture.py, r0/go_overlay/internal/windowsclient/native_ipv6_underlay_windows.go]
+permissions: {contents: read, actions: read}
+jobs:
+  win-ipv6:
+    uses: ./.github/workflows/qa-m0-native-outer.yml
+    with:
+      stage: win-ipv6-capture
+      expected_source: ${{ github.sha }}

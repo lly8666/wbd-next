@@ -11,6 +11,7 @@
     "experiment/m0-dual-rust-tcp"
   ],
   "defaults": {
+    "windows-inner-ipv6-capture": "H3071 browser-upload experiment candidate: ordinary default-routed IPv6 is captured on Wintun and not forwarded. External IPv6 transport uses real physical WinXDP, no OS host exception. Scope excludes more-specific existing LAN/static and explicit physical bindings. CI pending.",
     "linux": "内层 IPv4；服务器默认仅绑定选定网卡的具体 IPv4 地址，不是双栈。--local-ip 指定裸 IPv6；管理 listen 为 [IPv6]:port。",
     "windows": "真实IPv4分流；中国域名直连DNS，中国IP直连；其他IPv4走隧道。",
     "plan029_design": "Off/all no business Direct. CN domain selects Direct DNS and CN IPv4 split; real DNS answers, existing AAAA NODATA; IPv6 unchanged. No live FakeIP publication in this branch.",
@@ -44,6 +45,7 @@
     "r0/go_overlay/internal/faketcp/native_dns_bootstrap_windows.go"
   ],
   "doc_refs": [
+    "docs/devlog/M0/H3071-WINDOWS-IPV6-CAPTURE.md",
     "docs/devlog/M0/20261216-H2961-FEATURE-CARDS-ARCHIVE-B.json",
     "docs/devlog/M0/20261206-M0-H2768-FAKEIP-MODULE-RETIREMENT.md",
     "docs/evidence/M0/20261206-H2768-FAKEIP-MODULE-BUILD-RESULT.json",

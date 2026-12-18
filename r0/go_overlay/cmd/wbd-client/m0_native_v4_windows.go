@@ -248,6 +248,10 @@ func m0WindowsPhysicalIPv4NLMTU(ifindex uint32)(uint32,error){
  return m0WindowsPhysicalNLMTU(ifindex,false)
 }
 func m0WindowsPhysicalNLMTU(ifindex uint32,ipv6 bool)(uint32,error){
+ row,err:=m0WindowsPhysicalIPInterface(ifindex,ipv6)
+ return row.NlMtu,err
+}
+func m0WindowsPhysicalIPInterface(ifindex uint32,ipv6 bool)(m0WindowsIPInterfaceRow,error){
  family:=uint16(syscall.AF_INET)
  if ipv6{family=syscall.AF_INET6}
  minOuter,_,_,_:=m0WindowsOuterBudgetLayout(ipv6)
@@ -255,26 +259,57 @@ func m0WindowsPhysicalNLMTU(ifindex uint32,ipv6 bool)(uint32,error){
  if ifindex==0||unsafe.Sizeof(row)!=176||
   unsafe.Offsetof(row.InterfaceIndex)!=16||
   unsafe.Offsetof(row.NlMtu)!=152{
-  return 0,windowsclient.ErrN4NativeGuard
+  return m0WindowsIPInterfaceRow{},windowsclient.ErrN4NativeGuard
  }
  proc:=windows.NewLazySystemDLL("iphlpapi.dll").NewProc("GetIpInterfaceEntry")
- if err:=proc.Find();err!=nil{return 0,err}
+ if err:=proc.Find();err!=nil{return m0WindowsIPInterfaceRow{},err}
  status,_,_:=proc.Call(uintptr(unsafe.Pointer(&row)))
- if status!=0{return 0,syscall.Errno(status)}
+ if status!=0{return m0WindowsIPInterfaceRow{},syscall.Errno(status)}
  if row.Family!=family||
   row.InterfaceIndex!=ifindex||row.NlMtu<minOuter||row.NlMtu>65535{
-  return 0,windowsclient.ErrN4NativeGuard
+  return m0WindowsIPInterfaceRow{},windowsclient.ErrN4NativeGuard
  }
- return row.NlMtu,nil
+ return row,nil
 }
+// Ignore only the Wintun owned by this product. When its IPv6 routes
+// win the ordinary destination lookup, find the best real physical route
+// by longest prefix and the actual route + interface metrics.
+func m0WindowsPhysicalIPv6WithoutWintun(peer netip.Addr,tunAlias string)(m0WindowsPhysicalPath,error){
+ var best m0WindowsPhysicalPath
+ var bestPrefix uint8
+ var bestCost uint64
+ interfaces,err:=net.Interfaces()
+ if err!=nil{return best,err}
+ for _,iface:=range interfaces{
+  if iface.Index<=0||strings.EqualFold(iface.Name,tunAlias)||iface.Flags&net.FlagUp==0||
+   iface.Flags&net.FlagLoopback!=0||len(iface.HardwareAddr)!=6{continue}
+  idx:=uint32(iface.Index)
+  route,prefix,metric,err:=windowsclient.IPv6PhysicalRouteOnInterface(peer,idx)
+  if err!=nil{continue}
+  row,err:=m0WindowsPhysicalIPInterface(idx,true)
+  if err!=nil{continue}
+  cost:=uint64(metric)+uint64(row.Metric)
+  if best.ifindex!=0&&(prefix<bestPrefix||prefix==bestPrefix&&(cost>bestCost||cost==bestCost&&idx>=best.ifindex)){continue}
+  best=m0WindowsPhysicalPath{ifindex:idx,route6:route,physicalMTU:row.NlMtu}
+  bestPrefix,bestCost=prefix,cost
+ }
+ if best.ifindex==0{return best,windowsclient.ErrPhysicalUnderlay}
+ return best,nil
+}
+
 func m0WindowsSelectedPhysicalPath(peer netip.Addr,tunAlias string)(m0WindowsPhysicalPath,error){
  var zero m0WindowsPhysicalPath
  if peer.Is6(){
   route,err:=windowsclient.SelectIPv6PhysicalRoute(peer)
-  if err!=nil{return zero,err}
+  if err!=nil{
+   // With only our capture route preferred, source selection may
+   // reject the Wintun before returning its interface index.
+   return m0WindowsPhysicalIPv6WithoutWintun(peer,tunAlias)
+  }
   iface,err:=net.InterfaceByIndex(int(route.InterfaceIndex))
   if err!=nil{return zero,err}
-  if strings.EqualFold(iface.Name,tunAlias)||iface.Flags&net.FlagUp==0||len(iface.HardwareAddr)!=6{return zero,windowsclient.ErrN4NativeGuard}
+  if strings.EqualFold(iface.Name,tunAlias){return m0WindowsPhysicalIPv6WithoutWintun(peer,tunAlias)}
+  if iface.Flags&net.FlagUp==0||len(iface.HardwareAddr)!=6{return zero,windowsclient.ErrN4NativeGuard}
   mtu,err:=m0WindowsPhysicalNLMTU(route.InterfaceIndex,true)
   if err!=nil{return zero,err}
   return m0WindowsPhysicalPath{ifindex:route.InterfaceIndex,route6:route,physicalMTU:mtu},nil

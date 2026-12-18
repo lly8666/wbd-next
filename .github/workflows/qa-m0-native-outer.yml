@@ -28,9 +28,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test "$GITHUB_REF" = refs/heads/experiment/m0-dual-rust-tcp
+          if [[ "$STAGE" = win-ipv6-capture ]]; then
+            test "$GITHUB_REF" = refs/heads/experiment/m0-browser-upload-h3058
+            [[ -z "$REUSE" && "$ALL_MODES" = false ]]
+          else
+            test "$GITHUB_REF" = refs/heads/experiment/m0-dual-rust-tcp
+          fi
           test "$GITHUB_SHA" = "$EXPECTED"
-          case "$STAGE" in build|linux|windows|smoke|windows-auto|padding|characterize|padding-fix|win-pressure|padding-control|dual-smoke|dual-check|qos-smoke|qos-matrix|qos-recheck|qos-win-recheck|qos-starvation-rank|qos-starvation-flow|qos-starvation-win|full-cone|full-cone-deep|full-cone-fallback|full-cone-perf|full-cone-netlink) ;; *) exit 1 ;; esac
+          case "$STAGE" in build|linux|windows|smoke|windows-auto|padding|characterize|padding-fix|win-pressure|padding-control|dual-smoke|dual-check|qos-smoke|qos-matrix|qos-recheck|qos-win-recheck|qos-starvation-rank|qos-starvation-flow|qos-starvation-win|win-ipv6-capture|full-cone|full-cone-deep|full-cone-fallback|full-cone-perf|full-cone-netlink) ;; *) exit 1 ;; esac
           product=$GITHUB_SHA
           if [[ "$STAGE" = windows-auto || "$STAGE" = padding || "$STAGE" = characterize ]]; then
             # Focused checks against the already-qualified H3003 artifacts.
@@ -106,6 +111,10 @@ jobs:
           fi
           if [[ "$STAGE" = windows-auto ]]; then cases='[{"mode":"auto","family":6}]'; fi
           linux_cases=$cases; win_cases=$cases
+          if [[ "$STAGE" = win-ipv6-capture ]]; then
+            linux_cases='[]'
+            win_cases='[{"mode":"normal","family":4},{"mode":"normal","family":6},{"mode":"auto","family":6}]'
+          fi
           if [[ "$STAGE" = padding ]]; then
             # Genuine application connectivity, not a performance comparison.
             # The Windows control uses the same runner topology and build.
@@ -218,7 +227,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(inputs.stage == 'full-cone-netlink' && '[{"arch":"x86_64"},{"arch":"aarch64"},{"arch":"x86_64","variant":"ubuntu22"}]' || ((inputs.stage == 'windows' || inputs.stage == 'full-cone') && '[{"arch":"x86_64"}]' || '[{"arch":"x86_64"},{"arch":"aarch64"}]')) }}
+        include: ${{ fromJSON(inputs.stage == 'full-cone-netlink' && '[{"arch":"x86_64"},{"arch":"aarch64"},{"arch":"x86_64","variant":"ubuntu22"}]' || ((inputs.stage == 'windows' || inputs.stage == 'win-ipv6-capture' || inputs.stage == 'full-cone') && '[{"arch":"x86_64"}]' || '[{"arch":"x86_64"},{"arch":"aarch64"}]')) }}
     runs-on: ${{ matrix.variant == 'ubuntu22' && 'ubuntu-22.04' || matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     continue-on-error: ${{ matrix.variant == 'ubuntu22' }}
     timeout-minutes: 40
@@ -425,7 +434,7 @@ jobs:
   windows-business:
     needs: [freeze, linux-build, windows-build]
     if: >-
-      !cancelled() && needs.freeze.result == 'success' && (inputs.stage == 'smoke' || inputs.stage == 'windows' || inputs.stage == 'windows-auto' || inputs.stage == 'padding' || inputs.stage == 'characterize' || inputs.stage == 'padding-fix' || inputs.stage == 'win-pressure' || inputs.stage == 'padding-control' || inputs.stage == 'qos-smoke' || inputs.stage == 'qos-matrix' || inputs.stage == 'qos-recheck' || inputs.stage == 'qos-win-recheck' || inputs.stage == 'qos-starvation-win') &&
+      !cancelled() && needs.freeze.result == 'success' && (inputs.stage == 'smoke' || inputs.stage == 'windows' || inputs.stage == 'windows-auto' || inputs.stage == 'padding' || inputs.stage == 'characterize' || inputs.stage == 'padding-fix' || inputs.stage == 'win-pressure' || inputs.stage == 'padding-control' || inputs.stage == 'qos-smoke' || inputs.stage == 'qos-matrix' || inputs.stage == 'qos-recheck' || inputs.stage == 'qos-win-recheck' || inputs.stage == 'qos-starvation-win' || inputs.stage == 'win-ipv6-capture') &&
       ((needs.linux-build.result == 'success' && needs.windows-build.result == 'success') || inputs.binary_run != '')
     name: Windows WSL2 / IPv${{ matrix.scenario.family }} / ${{ matrix.scenario.mode }}${{ matrix.scenario.pad && format(' / {0}', matrix.scenario.pad) || '' }}${{ matrix.scenario.stress && format(' / {0} / {1}', matrix.scenario.stress, matrix.scenario.direction) || '' }}${{ matrix.scenario.default_server && ' / default server' || '' }}
     strategy:
@@ -437,6 +446,7 @@ jobs:
     env:
       PYTHONUTF8: '1'
       WBD_WL_PUBLIC_MODE: ${{ matrix.scenario.mode }}
+      WBD_H3071_IPV6_CAPTURE: ${{ inputs.stage == 'win-ipv6-capture' && '1' || '0' }}
       WBD_WL_NATIVE_OUTER_FAMILY: ${{ matrix.scenario.family }}
       WBD_OUTER_PADDING_MODE: ${{ matrix.scenario.pad }}
       WBD_WL_NATIVE_OUTER_MTU_REQUEST: default1460

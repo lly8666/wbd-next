@@ -4,25 +4,28 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 3070,
+  "sequence": 3071,
   "checkpoint_sha": "ea3ec716a3e4d1fa88220af363a9ae5468a71359",
   "progress": "partial",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H3070 scoped Windows Normal and Game default MSS verified; existing Game early parity retained",
-  "why_now": "User requested Windows Normal and Game upload MSS default and equivalent early Game parity service.",
-  "done_when": "Exact-source Normal browser and Game2/Game4 Fixed6 uplink report default MSS active; Game real parity driver copies and owned Stop plus deterministic early FEC test.",
-  "next_action": "No additional rerun needed for scoped result; preserve exact source/receipt and disclose original post-check failures.",
-  "unverified": false,
+  "current_task": "Windows managed IPv6 capture without affecting original outer IPv6",
+  "why_now": "Android leaked application IPv6 before connected-only policy; Windows needs equivalent compliant route capture.",
+  "done_when": "Windows/WSL native original IPv6 literal and AAAA bootstrap/outer traffic, before/during/after IPv6 app and IPv4 regression/Stop on exact SOURCE.",
+  "next_action": "Measure shared H3071 Windows candidate with actual host IPv6 TCP/UDP and owned route lifecycle.",
+  "unverified": true,
   "last_tested_source": "ea3ec716a3e4d1fa88220af363a9ae5468a71359",
   "evidence_refs": [
     "docs/evidence/M0/H3070-WINDOWS-MSS-AND-GAME-BUSINESS.json"
   ],
   "context_refs": [
+    "docs/devlog/M0/H3071-WINDOWS-IPV6-CAPTURE.md",
     "docs/devlog/M0/H3070-WINDOWS-DEFAULT-MSS-AND-GAME-FEC.md",
     "docs/devlog/M0/H3069-WINDOWS-SEEDED-GET-SIZES.md",
     "docs/devlog/M0/H3068-WINDOWS-DEFAULT-FEC-ADAPTIVE-BROWSER.md",
     "docs/devlog/M0/H3067-WINDOWS-LOCAL-SYN-MSS-ALIGNMENT.md"
   ],
-  "open_requests": [],
-  "partial_summary": "Frozen Windows/WSL L4 Normal Fixed6 browser plus Game2/Game4 Fixed6 real TCP/UDP, hash, EOF, owned Stop; aligned default logs on all modes, early Normal and positive real Game parity. Original workflows had only post-business analyzer failures in accepted artifacts; archived replay validates raw receipts."
+  "open_requests": [
+    "docs/devlog/M0/H3071-WINDOWS-IPV6-CAPTURE.md"
+  ],
+  "partial_summary": "IPv6 capture candidate uses exact Wintun routes; no physical exception or new WFP. CI pending."
 }

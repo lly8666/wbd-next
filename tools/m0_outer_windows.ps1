@@ -6,7 +6,10 @@ $browser = ($env:GITHUB_REF -eq 'refs/heads/experiment/m0-browser-upload-h3058' 
 $cleanSmoke = ($env:GITHUB_REF -eq 'refs/heads/experiment/m0-browser-upload-h3058' -and
                $env:WBD_H3068_CLEAN_SMOKE -eq '1' -and $env:WBD_WL_PUBLIC_MODE -in @('normal','auto') -and
                !$env:WBD_OUTER_STRESS -and !$env:WBD_H3058_BROWSER_UPLOAD)
-if ($env:GITHUB_ACTIONS -ne 'true' -or ($env:GITHUB_REF -ne 'refs/heads/experiment/m0-dual-rust-tcp' -and -not ($browser -or $cleanSmoke))) {
+$captureSmoke=($env:GITHUB_REF -eq 'refs/heads/experiment/m0-browser-upload-h3058' -and
+               $env:WBD_H3071_IPV6_CAPTURE -eq '1' -and $env:WIN_PRODUCT_SOURCE -eq $env:GITHUB_SHA -and
+               $env:WBD_WL_PUBLIC_MODE -in @('normal','auto') -and !$env:WBD_OUTER_STRESS)
+if ($env:GITHUB_ACTIONS -ne 'true' -or ($env:GITHUB_REF -ne 'refs/heads/experiment/m0-dual-rust-tcp' -and -not ($browser -or $cleanSmoke -or $captureSmoke))) {
     throw 'native outer smoke is scoped to the experiment runner'
 }
 $version = $env:WBD_WL_NATIVE_OUTER_FAMILY
@@ -39,6 +42,12 @@ try {
         $gateway = 'fd42:b0d:81::2'
         $serverIP = 'fd42:b0d:82::2'
         $prefix = $serverIP + '/128'
+        if ($captureSmoke) {
+            $prefix = '::/0'
+            if (Get-NetRoute -AddressFamily IPv6 -DestinationPrefix $prefix -PolicyStore ActiveStore -ErrorAction SilentlyContinue) {
+                throw 'isolated probe requires no existing IPv6 default route'
+            }
+        }
         New-NetIPAddress -AddressFamily IPv6 -InterfaceIndex $index -IPAddress $hostIP -PrefixLength 64 -PolicyStore ActiveStore | Out-Null
         $ownedAddr = $true
         for ($i = 0; $i -lt 40; $i++) {
@@ -52,6 +61,11 @@ try {
     $ownedRoute = $true
     $ports = @(41031..41158 | ForEach-Object { [string]$_ })
     New-NetFirewallHyperVRule -Name $name -DisplayName $name -Direction Inbound -Action Allow -Enabled True -Profiles Any -VMCreatorId $creator[0].VMCreatorId -Protocol TCP -LocalAddresses $serverIP -RemoteAddresses $hostIP -LocalPorts @('443') -RemotePorts $ports | Out-Null
+    if ($captureSmoke -and $version -eq '6') {
+        foreach ($proto in @('TCP','UDP')) {
+            New-NetFirewallHyperVRule -Name ($name+'-capture-'+$proto) -DisplayName ($name+'-capture-'+$proto) -Direction Inbound -Action Allow -Enabled True -Profiles Any -VMCreatorId $creator[0].VMCreatorId -Protocol $proto -LocalAddresses 'fd42:b0d:82::3' -RemoteAddresses $hostIP -LocalPorts @('47063') | Out-Null
+        }
+    }
     if ($env:WBD_WL_PUBLIC_MODE -eq 'auto') {
         New-NetFirewallHyperVRule -Name ($name+'-dns') -DisplayName ($name+'-dns') -Direction Inbound -Action Allow -Enabled True -Profiles Any -VMCreatorId $creator[0].VMCreatorId -Protocol UDP -LocalAddresses $guestIP -RemoteAddresses $env:WBD_OUTER_HOST4 -LocalPorts @('53') | Out-Null
         $ownedDns = $true
@@ -81,6 +95,6 @@ try {
     if ($ownedRoute) { Remove-NetRoute -DestinationPrefix $prefix -InterfaceIndex $index -NextHop $gateway -PolicyStore ActiveStore -Confirm:$false }
     if ($ownedAddr) { Remove-NetIPAddress -IPAddress $hostIP -InterfaceIndex $index -PolicyStore ActiveStore -Confirm:$false }
     if ($ownedDns) { Remove-NetFirewallHyperVRule -Name ($name+'-dns') -ErrorAction SilentlyContinue }
-    Remove-NetFirewallHyperVRule -Name $name -ErrorAction SilentlyContinue
+    foreach($rule in @($name,($name+'-capture-TCP'),($name+'-capture-UDP'))){Remove-NetFirewallHyperVRule -Name $rule -ErrorAction SilentlyContinue}
     Remove-NetFirewallRule -Name ($name+'-tcp'),($name+'-udp') -ErrorAction SilentlyContinue
 }

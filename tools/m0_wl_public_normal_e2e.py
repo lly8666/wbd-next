@@ -1782,6 +1782,9 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
  winlog=(out/"client.log").read_text(errors="replace")
  if "WBD_WINDOWS_OS_APPLIED" not in winlog:raise RuntimeError("Windows public READY lacks native OS Applied")
  report["windows_ready"]="PASS_TRUE_TLS_RUST_WINTUN_WINXDP_OS_WAL" if outer_smoke else "PASS_TRUE_TLS_RUST_WINTUN_NPCAP_OS_WAL"
+ if outer_smoke=="6" and os.environ.get("WBD_H3071_IPV6_CAPTURE")=="1":
+  from m0_h3071_windows_ipv6_capture import run as ipv6_capture_probe
+  ipv6_capture_probe(out,"during")
  if iid_active:report["game_iid"]["owner_clock"]["ready"]=time.monotonic()
  if native_outer!="legacy1400":
   # Independently validate the numeric receipt emitted by the REAL

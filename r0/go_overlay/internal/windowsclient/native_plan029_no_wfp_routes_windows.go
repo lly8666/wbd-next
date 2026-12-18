@@ -28,6 +28,7 @@ type n4WindowsNoWFPRouteStage struct {
  WALPath string
  Backend NativeRouteBackend
  SyntheticTCP4 netip.Addr // absent except independently owned TCP route
+ CaptureIPv6 bool // only the real product owns the two native Wintun capture routes
 }
 // Only 198.19/16 is reserved as this generation's local synthetic TCP
 // peer. The original app lease, outer server, physical source and the
@@ -73,7 +74,9 @@ func(s n4WindowsNoWFPRouteStage) expected(ctx context.Context,id N4UnifiedIdenti
  if pnp.InstanceSHA256!=id.PnPInstanceSHA256{return nil,ErrN4ForeignRoute}
  base,err:=n4NoWFPCompactRouteKeys(s.Plan,id.WintunIndex)
  if err!=nil{return nil,err}
- return n4NoWFPWithSyntheticTCPKey(base,s.Plan,s.SyntheticTCP4)
+ keys,err:=n4NoWFPWithSyntheticTCPKey(base,s.Plan,s.SyntheticTCP4)
+ if err!=nil||!s.CaptureIPv6{return keys,err}
+ return n4NoWFPAppendIPv6Capture(keys,id.WintunIndex)
 }
 func(s n4WindowsNoWFPRouteStage) receipt(ctx context.Context,id N4UnifiedIdentity,
  b json.RawMessage)([]NativeRouteKey,error){
