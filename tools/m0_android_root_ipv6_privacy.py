@@ -274,6 +274,17 @@ def execute(opts):
                 ready=bool(re.search(r"(?m)^.*V4_PUBLIC_ANDROID_IPV6_EGRESS_GUARD_READY scope=all_apps kernel_readback=1(?:\s|$)",log))
                 removed=bool(re.search(r"(?m)^.*V4_PUBLIC_ANDROID_IPV6_EGRESS_GUARD_REMOVED kernel_readback=1(?:\s|$)",log))
                 report["native_guard_lifecycle"]={"ready":ready,"removed":removed}
+                if opts.require_native_startup_stages:
+                    names=("GO_ENTRY","GO_ARGS_ACCEPTED","GO_INTERFACE_FOUND","GO_MARKED_ROUTE_VERIFIED",
+                           "GO_MTU_READY","GO_TUN_OPEN_ATTEMPTED","GO_TUN_OPENED")
+                    markers=[re.search(r"(?m)^.*V4_PUBLIC_ANDROID_"+name+r" role=client(?:\s|$)",log)
+                             for name in names]
+                    ordered=all(markers) and all(a.start()<b.start() for a,b in zip(markers,markers[1:]))
+                    report["native_startup_receipt"]={
+                        "known_fixed_stages":{name:bool(marker) for name,marker in zip(names,markers)},
+                        "ordered":bool(ordered),
+                        "pre_tun_failure_emitted": "V4_PUBLIC_ANDROID_PRE_TUN_FAILED role=client" in log}
+                    assert ordered and not report["native_startup_receipt"]["pre_tun_failure_emitted"]
                 assert ready and removed
             assert guest("id","-u")=="2000" and guest("getenforce")=="Enforcing"
         report["adb_uid_after"]=2000
@@ -300,7 +311,8 @@ if __name__=="__main__":
     p.add_argument("--replay-inputs",type=Path,required=True)
     p.add_argument("--outer",type=int,choices=(4,6),required=True)
     p.add_argument("--ipv6-literal",action="store_true")
-    p.add_argument("--expected-owner-package",choices=(PACKAGE,"org.wbdnext.rootclient.h3050","org.wbdnext.rootclient.h3051"),default=PACKAGE)
+    p.add_argument("--require-native-startup-stages",action="store_true")
+    p.add_argument("--expected-owner-package",choices=(PACKAGE,"org.wbdnext.rootclient.h3050","org.wbdnext.rootclient.h3051","org.wbdnext.rootclient.h3052"),default=PACKAGE)
     p.add_argument("--out",type=Path,required=True)
     p.add_argument("--receipt",type=Path,required=True)
     opts=p.parse_args()
