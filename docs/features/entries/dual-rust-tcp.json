@@ -56,6 +56,7 @@
     "crates/wbd-platform/src/ipv6_tcp.rs"
   ],
   "doc_refs": [
+    "docs/devlog/M0/H3058-WEAK-BROWSER-UPLOAD-REPRODUCTION.md",
     "docs/devlog/M0/20261216-H2960-CORE-FEATURE-CARDS-ARCHIVE.json",
     "docs/devlog/M0/20261216-M0-H2949-CONTENTION-ONLY.md",
     "docs/evidence/M0/20261216-H2949-WORK-CREDIT-RESULT.json",
