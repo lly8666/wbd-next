@@ -5,17 +5,37 @@ PORT=46039
 BLOCK=130000
 BULK=4*1024*1024
 PAGE=b"""<!doctype html><meta charset=utf-8><title>Private upload benchmark</title><main>Private runner fixture</main>"""
-JS="""async ({requests,size,parallel,prefix}) => {
+JS="""async ({requests,size,parallel,prefix,direction,milliseconds}) => {
   const body=new Uint8Array(size); for (let i=0;i<size;i++) body[i]=i&255;
   const rows=[]; let next=0; const begin=performance.now();
   async function worker() {
-    while(next<requests) {
+    while(next<requests && (!milliseconds || performance.now()-begin < milliseconds)) {
       const slot=next++, start=performance.now();
-      const r=await fetch('/upload/'+prefix+'-'+slot, {method:'POST',cache:'no-store',
-        headers:{'Content-Type':'application/octet-stream'},body,
-        signal:AbortSignal.timeout(35000)});
-      if(!r.ok) throw new Error('status '+r.status);
-      rows.push({slot, request_ms:performance.now()-start, ...await r.json()});
+      if (direction==='up') {
+        const r=await fetch('/upload/'+prefix+'-'+slot, {method:'POST',cache:'no-store',
+          headers:{'Content-Type':'application/octet-stream'},body,signal:AbortSignal.timeout(45000)});
+        if(!r.ok) throw new Error('status '+r.status);
+        rows.push({slot, request_ms:performance.now()-start, ...await r.json()});
+      } else {
+        const r=await fetch('/download/'+prefix+'-'+slot+'?size='+size,{cache:'no-store',signal:AbortSignal.timeout(45000)});
+        if(!r.ok) throw new Error('status '+r.status);
+        const reader=r.body.getReader();
+        let n=0, first=-1, previous=-1, gap=0, max=0, lastBytes=0;
+        while(true) {
+          const {value,done}=await reader.read();
+          if(done)break;
+          const at=performance.now();
+          if(first<0)first=at;
+          gap=previous<0?0:at-previous;
+          max=Math.max(gap,max); previous=at;
+          for(let i=0;i<value.length;i++) if(value[i]!==((n+i)&255)) throw new Error('download body mismatch');
+          n+=value.length; lastBytes=value.length;
+        }
+        if(n!==size)throw new Error('short download '+n);
+        rows.push({slot, request_ms:performance.now()-start, bytes:n, sha256:r.headers.get('X-Body-Sha256'),
+          body_wait_ms:previous-first,first_to_last_ms:previous-first,
+          last_read_gap_ms:gap,max_read_gap_ms:max,last_read_bytes:lastBytes});
+      }
     }
   }
   await Promise.all(Array.from({length:parallel},worker));
@@ -24,6 +44,22 @@ JS="""async ({requests,size,parallel,prefix}) => {
 
 class PageOrigin(Origin):
     def do_GET(self):
+        if self.path.startswith("/download/"):
+            name,_,size=self.path.partition("?size=")
+            if not size.isdecimal() or not 1<=int(size)<=BULK:
+                self.send_error(400); return
+            n=int(size)
+            body=(bytes(range(256))*((n+255)//256))[:n]
+            digest=hashlib.sha256(body).hexdigest()
+            self.send_response(200)
+            self.send_header("Content-Type","application/octet-stream")
+            self.send_header("Cache-Control","no-store")
+            self.send_header("X-Body-Sha256",digest)
+            self.send_header("Content-Length",str(n))
+            self.end_headers()
+            self.wfile.write(body); self.wfile.flush()
+            print("H3062_ORIGIN_DOWNLOAD "+json.dumps({"path":name,"bytes":n,"sha256":digest,"connection_port":self.client_address[1]}),flush=True)
+            return
         if self.path!="/":
             self.send_error(404); return
         self.send_response(200)
@@ -49,7 +85,7 @@ def summarize(rows,elapsed_ms,n,expected):
             "median_origin_final_read_gap_ms":statistics.median(r["last_read_gap_ms"] for r in rows),
             "max_origin_read_gap_ms":max(r["max_read_gap_ms"] for r in rows),"hashes":"PASS","rows":rows}
 
-def client(ip, source, arm, browser_kind):
+def client(ip, source, arm, browser_kind, direction='up', sustained='0'):
     from playwright.sync_api import sync_playwright
     url=f"http://{ip}:{PORT}/"
     with sync_playwright() as api:
@@ -61,23 +97,38 @@ def client(ip, source, arm, browser_kind):
         page=context.new_page()
         response=page.goto(url,timeout=25000)
         assert response and response.status==200 and page.title()=="Private upload benchmark"
-        data={"browser":browser.version,"user_agent":page.evaluate("navigator.userAgent")}
+        data={"browser":browser.version,"user_agent":page.evaluate("navigator.userAgent"),"business_direction":direction}
         scenarios=(("serial",12,BLOCK,1),("parallel4",16,BLOCK,4),("browser_bulk",1,BULK,1))
         if arm in ("B","C"):
             scenarios=tuple(reversed(scenarios))
         for name,count,size,parallel in scenarios:
-            receipt=page.evaluate(JS,{"requests":count,"size":size,"parallel":parallel,"prefix":arm+"-"+name})
+            receipt=page.evaluate(JS,{"requests":count,"size":size,"parallel":parallel,"prefix":arm+"-"+direction+"-"+name,"direction":direction})
             assert {r["slot"] for r in receipt["rows"]}==set(range(count))
             data[name]=summarize(receipt["rows"],receipt["elapsed_ms"],size,count)
+        if sustained=="1":
+            size=256*1024
+            receipt=page.evaluate(JS,{"requests":15000,"size":size,"parallel":4,"prefix":arm+"-"+direction+"-sustained4",
+                                      "direction":direction,"milliseconds":30000})
+            count=len(receipt["rows"])
+            assert count>=4 and {r["slot"] for r in receipt["rows"]}==set(range(count))
+            data["sustained4"]=summarize(receipt["rows"],receipt["elapsed_ms"],size,count)
         browser.close()
     conn=http.client.HTTPConnection(ip,PORT,timeout=45,source_address=(source,0))
     try:
         conn.connect()
         body=bytes(range(256))*(BULK//256)
         start=time.monotonic_ns()
-        conn.request("POST","/upload/"+arm+"-python-bulk",body=body,headers={"Content-Type":"application/octet-stream"})
+        if direction=="up":
+            conn.request("POST","/upload/"+arm+"-python-bulk",body=body,headers={"Content-Type":"application/octet-stream"})
+        else:
+            conn.request("GET","/download/"+arm+"-python-bulk?size="+str(BULK))
         res=conn.getresponse()
-        d=json.loads(res.read()); assert res.status==200
+        response=res.read(); assert res.status==200
+        if direction=="down":
+            assert response==body
+            d={"bytes":len(response),"sha256":hashlib.sha256(response).hexdigest(),"last_read_gap_ms":0,"max_read_gap_ms":0}
+        else:
+            d=json.loads(response)
         ms=(time.monotonic_ns()-start)/1e6
         d["request_ms"]=ms
         data["python_bulk"]=summarize([d],ms,len(body),1)
@@ -101,16 +152,19 @@ def measure(out, server_cmd, client_cmd, unix, source, host, shape, browser):
             # Same tunnel/runner, actual routing and same private web origin; change only the router qdisc.
             previous=os.environ["WBD_OUTER_STRESS"]
             try:
+                bilateral=os.environ.get("WBD_H3062_BIDIRECTIONAL")=="1"
                 for profile,arm in (("clean","A"),("delay400","B"),("ge20","C"),("ge20","D")):
-                    os.environ["WBD_OUTER_STRESS"]=profile
-                    with shape() as loss:
-                        wall_start=time.time_ns()
-                        data=json.loads(subprocess.check_output(client_cmd(sys.executable,"-u",str(script),"client",host,source,arm,browser),
-                                          text=True,timeout=150))
-                    data.update(profile=profile,arm=arm,host_start_ns=wall_start,host_done_ns=time.time_ns(),impairment=loss)
-                    rows.append(data)
-                    (out/"h3058-browser-upload.json").write_text(json.dumps(rows,indent=2)+"\n")
-                    print("H3058_BROWSER_UPLOAD "+json.dumps({"profile":profile,**{k:v["upload_mbps"] for k,v in data.items() if isinstance(v,dict) and "upload_mbps" in v}}),flush=True)
+                    directions=(("up","down") if arm in ("A","C") else ("down","up")) if bilateral else ("up",)
+                    for direction in directions:
+                        os.environ["WBD_OUTER_STRESS"]=profile
+                        with shape() as loss:
+                            wall_start=time.time_ns()
+                            data=json.loads(subprocess.check_output(client_cmd(sys.executable,"-u",str(script),"client",host,source,arm,browser,
+                                                 direction,"1" if bilateral and profile=="ge20" else "0"),text=True,timeout=200))
+                        data.update(profile=profile,arm=arm,host_start_ns=wall_start,host_done_ns=time.time_ns(),impairment=loss)
+                        rows.append(data)
+                        (out/"h3058-browser-upload.json").write_text(json.dumps(rows,indent=2)+"\n")
+                        print("H3058_BROWSER_UPLOAD "+json.dumps({"profile":profile,"dir":direction,**{k:v["upload_mbps"] for k,v in data.items() if isinstance(v,dict) and "upload_mbps" in v}}),flush=True)
             finally:
                 os.environ["WBD_OUTER_STRESS"]=previous
         finally:
