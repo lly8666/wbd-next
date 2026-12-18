@@ -42,6 +42,11 @@ public final class RootM0ConnectionOptionsTest {
         return RootConnectionSettings.read(new ByteArrayInputStream(output.toByteArray()));
     }
     public static void main(String[] argv) throws Exception {
+        check(RootPhysicalDNSUpstream.savedValue("192.0.2.53","1.1.1.1",true,false)
+            .equals("192.0.2.53"),"saving another mode preserves dormant custom tunnel IPv4");
+        check(RootPhysicalDNSUpstream.savedValue("broken","192.0.2.53",true,false)
+            .equals("192.0.2.53"),"inactive malformed edit does not prevent save or discard previous IPv4");
+        expectBad(()->RootPhysicalDNSUpstream.savedValue("broken","192.0.2.53",true,true));
         for(String mode:new String[]{"tunnel_dns","physical_dns","cn_split_dns"}){
             RootConnectionSettings prior=savedRoute("split","203.0.113.0/24",mode,true,true,false);
             check(prior.canNormalizeManagedDnsPair(true)&&!prior.requiresSupportedSettingsConfirmation(false,true),

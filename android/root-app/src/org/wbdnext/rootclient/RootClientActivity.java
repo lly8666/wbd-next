@@ -162,6 +162,8 @@ public final class RootClientActivity extends Activity {
         selectSpinner(nativeHealthIntervals,"15");
         unsupportedProfile=false;refreshHome();
     }
+    private String savedTunnelUpstream=RootPhysicalDNSUpstream.TUNNEL_DEFAULT;
+    private String savedDirectUpstream=RootPhysicalDNSUpstream.DEFAULT;
     private boolean useAppTunnelDNS(){return managedDnsAvailable&&(tunnelDNS.isChecked()||cnSplitDNS.isChecked());}
     private boolean useAppDirectDNS(){return managedDnsAvailable&&(physicalDNS.isChecked()||cnSplitDNS.isChecked());}
     private boolean followAppDirectDNS(){return useAppDirectDNS()&&physicalDNSFollowNetwork.isChecked();}
@@ -877,13 +879,14 @@ public final class RootClientActivity extends Activity {
             physicalDNS.isChecked(),cnSplitDNS.isChecked(),
             allAppsDefault.isChecked(),selected,
             RootDirectIPv4.canonicalCSV(directCIDRsField.getText().toString()),
-            bypass,useAppDirectDNS()?RootPhysicalDNSUpstream.canonical(physicalDNSUpstreamField.getText().toString()):RootPhysicalDNSUpstream.DEFAULT,
+            bypass,RootPhysicalDNSUpstream.savedValue(physicalDNSUpstreamField.getText().toString(),savedDirectUpstream,
+                false,useAppDirectDNS()&&!followAppDirectDNS()),
             followAppDirectDNS(),
             Integer.parseInt(nativeHealthIntervals.getSelectedItem().toString()),
             autoConnectedDirect.isChecked(),
             backgroundNetworkRecovery.isChecked()?2:autoNetworkRecovery.isChecked()?1:0,
             Integer.parseInt(coldRotationMinutes.getSelectedItem().toString()),
-            appTcpDNS.isChecked(),tetherSharing.isChecked(),systemDNS.isChecked(),systemDNS6.isChecked(),RootConnectionSettings.ipv6Gateway(ipv6GatewayField.getText().toString()),RootConnectionSettings.ipv6DirectCIDRs(ipv6DirectCIDRsField.getText().toString()),(useAppTunnelDNS()?RootPhysicalDNSUpstream.tunnel(tunnelDNSUpstreamField.getText().toString()):RootPhysicalDNSUpstream.TUNNEL_DEFAULT),effectiveGame4Schedule(),splitSelected()&&cnIPv4Available&&cnIPDirect.isChecked(),outerRepair.isChecked()).withM0Options(advanced);
+            appTcpDNS.isChecked(),tetherSharing.isChecked(),systemDNS.isChecked(),systemDNS6.isChecked(),RootConnectionSettings.ipv6Gateway(ipv6GatewayField.getText().toString()),RootConnectionSettings.ipv6DirectCIDRs(ipv6DirectCIDRsField.getText().toString()),RootPhysicalDNSUpstream.savedValue(tunnelDNSUpstreamField.getText().toString(),savedTunnelUpstream,true,useAppTunnelDNS()),effectiveGame4Schedule(),splitSelected()&&cnIPv4Available&&cnIPDirect.isChecked(),outerRepair.isChecked()).withM0Options(advanced);
     }
     private java.util.Properties readM0Options() {
         java.util.Properties out = new java.util.Properties();
@@ -905,8 +908,9 @@ public final class RootClientActivity extends Activity {
         outerMTUField.setText(Integer.toString(s.outerMTU));
         directCIDRsField.setText(s.directCIDRs);
         autoConnectedDirect.setChecked(s.autoConnectedDirect);
-        physicalDNSUpstreamField.setText(s.physicalDNSUpstream);
-        tunnelDNSUpstreamField.setText(s.tunnelDNSUpstream);
+        savedDirectUpstream=s.physicalDNSUpstream;savedTunnelUpstream=s.tunnelDNSUpstream;
+        physicalDNSUpstreamField.setText(savedDirectUpstream);
+        tunnelDNSUpstreamField.setText(savedTunnelUpstream);
         physicalDNSFollowNetwork.setChecked(s.physicalDNSFollowNetwork);
         selectSpinner(nativeHealthIntervals,Integer.toString(s.nativeHealthSeconds));
         selectSpinner(coldRotationMinutes,Integer.toString(s.rotationMinutes));
@@ -1582,7 +1586,7 @@ public final class RootClientActivity extends Activity {
         profileMigration.addView(text("请重新确认这份配置的应用、分流和解析方式，再保存。",14,MUTED,false));
         profileMigration.addView(action("确认更新配置",false,this::confirmSupportedProfile));
         policyPanel.addView(profileMigration);
-        pane=section(pages[2],"应用 DNS","仅适用于所选应用的普通 DNS 查询，不替换 Android 私人 DNS。");
+        pane=section(pages[2],"应用 DNS","适用于当前 Android 用户中所选应用的 IPv4 DNS（TCP/UDP 53）。私人 DNS 和应用自带的加密 DNS 保持原设置。");
         managedDnsAvailable=NativePayload.hasManagedDNS(this);
         TextView androidDNS=text("跟随 Android 解析设置；私人 DNS 不变。局域网 DNS 在适用时沿原网络访问。",14,MUTED,false);
         androidDNS.setContentDescription("M0_SYSTEM_DNS");

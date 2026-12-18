@@ -34,11 +34,13 @@ const (
 )
 
 const (
-	MaxQuery     = 4096
-	MaxReply     = 16384
-	maxCache     = 256
-	maxFlight    = 64
-	queryTimeout = 3 * time.Second
+	MaxQuery            = 4096
+	MaxReply            = 16384
+	maxCache            = 256
+	maxFlight           = 64
+	queryTimeout        = 3 * time.Second
+	maxTunnelUDPPayload = 1232
+	minDNSUDPPayload    = 512
 )
 
 var (
@@ -56,6 +58,9 @@ type Config struct {
 	Tunnel   netip.AddrPort
 	Match    CNMatch
 	Dial     DialFunc
+	// TunnelUDPMax is the active tunnel IPv4 UDP payload budget (TUN MTU
+	// minus 28). Zero uses the conservative default. Physical DNS is unchanged.
+	TunnelUDPMax int
 }
 
 // Resolver owns only per-generation wire handling, cache and upstream sockets.
@@ -86,6 +91,12 @@ func allowedEndpoint(ep netip.AddrPort) bool {
 func New(cfg Config) (*Resolver, error) {
 	if cfg.Dial == nil {
 		return nil, ErrUnbound
+	}
+	if cfg.TunnelUDPMax < 0 {
+		return nil, ErrInvalid
+	}
+	if cfg.TunnelUDPMax == 0 || cfg.TunnelUDPMax > maxTunnelUDPPayload {
+		cfg.TunnelUDPMax = maxTunnelUDPPayload
 	}
 	switch cfg.Policy {
 	case PolicyTunnel:
@@ -417,34 +428,62 @@ func (r *Resolver) exchangeWire(ctx context.Context, path Path, network, address
 	}
 	return readFrame(c, MaxReply)
 }
+
+// boundTunnelEDNS changes only the OPT UDP payload size, never the client's
+// original bytes, EDNS options, flags, question or transaction ID.
+func boundTunnelEDNS(query []byte, q question, budget int) []byte {
+	if binary.BigEndian.Uint16(query[10:12]) != 1 ||
+		int(binary.BigEndian.Uint16(query[q.end+3:q.end+5])) <= budget {
+		return query
+	}
+	bounded := append([]byte(nil), query...)
+	binary.BigEndian.PutUint16(bounded[q.end+3:q.end+5], uint16(budget))
+	return bounded
+}
+
 func (r *Resolver) exchange(ctx context.Context, query []byte, q question,
 	path Path, address string, tcp bool) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, queryTimeout)
 	defer cancel()
-	network := "udp"
-	if tcp {
-		network = "tcp"
+	// RFC 6891 treats advertised sizes below 512 as 512. If the actual
+	// tunnel allows less than that, don't ask the peer for UDP at all.
+	if !tcp && !(path == Tunnel && (r.cfg.TunnelUDPMax < minDNSUDPPayload || len(query) > r.cfg.TunnelUDPMax)) {
+		udpQuery := query
+		udpCtx, stopUDP := ctx, func() {}
+		if path == Tunnel {
+			udpQuery = boundTunnelEDNS(query, q, r.cfg.TunnelUDPMax)
+			deadline, _ := ctx.Deadline()
+			// Leave one third of the original budget for same-path TCP.
+			udpCtx, stopUDP = context.WithTimeout(ctx, time.Until(deadline)*2/3)
+		}
+		reply, err := r.exchangeWire(udpCtx, path, "udp", address, udpQuery)
+		stopUDP()
+		if err == nil {
+			truncated, err := validateReply(query, reply, q)
+			if err != nil {
+				return nil, err
+			}
+			if !truncated {
+				// A valid response, including NXDOMAIN or SERVFAIL, is
+				// not a network failure and must not trigger fallback.
+				return reply, nil
+			}
+		} else {
+			var timeout net.Error
+			if path != Tunnel || ctx.Err() != nil ||
+				(!errors.Is(err, context.DeadlineExceeded) &&
+					(!errors.As(err, &timeout) || !timeout.Timeout())) {
+				return nil, err
+			}
+		}
 	}
-	reply, err := r.exchangeWire(ctx, path, network, address, query)
+	// TC or silent UDP loss: retry only on the exact configured upstream
+	// and path, within the same owner context. TCP callers go straight here.
+	reply, err := r.exchangeWire(ctx, path, "tcp", address, query)
 	if err != nil {
 		return nil, err
 	}
 	truncated, err := validateReply(query, reply, q)
-	if err != nil {
-		return nil, err
-	}
-	if !truncated {
-		return reply, nil
-	}
-	if tcp {
-		return nil, ErrInvalid
-	}
-	// Follow verified RFC 1035 TC only to TCP on the SAME endpoint and path.
-	reply, err = r.exchangeWire(ctx, path, "tcp", address, query)
-	if err != nil {
-		return nil, err
-	}
-	truncated, err = validateReply(query, reply, q)
 	if err != nil {
 		return nil, err
 	}
@@ -454,7 +493,7 @@ func (r *Resolver) exchange(ctx context.Context, query []byte, q question,
 	return reply, nil
 }
 
-// Resolve sends one ordinary UDP question, retrying via TCP only on TC.
+// Resolve sends one ordinary UDP question, retrying same-path TCP on TC or tunneled UDP timeout.
 func (r *Resolver) Resolve(ctx context.Context, query []byte) ([]byte, error) {
 	return r.resolve(ctx, query, false)
 }

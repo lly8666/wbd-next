@@ -24,6 +24,13 @@ final class RootPhysicalDNSUpstream {
         }
         throw new IllegalArgumentException("所选Network没有IPv4 DNS，请手动输入物理DNS上游");
     }
+    static String savedValue(String raw,String previous,boolean tunnel,boolean active){
+        try{return tunnel?tunnel(raw):canonical(raw);}
+        catch(IllegalArgumentException bad){
+            if(active)throw bad;
+            return previous;
+        }
+    }
     static String canonical(String raw){
         if(raw==null||raw.trim().isEmpty())return DEFAULT;
         String[] items=raw.trim().split("\\.",-1);

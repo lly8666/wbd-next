@@ -390,3 +390,123 @@ func TestCNRuleAndPolicyBounds(t *testing.T) {
 		t.Fatalf("split without matcher accepted: %v", e)
 	}
 }
+
+func TestTunnelEDNSClampedBeforeUDP(t *testing.T) {
+	type wrote struct {
+		proto  string
+		packet []byte
+	}
+	onWire := make(chan wrote, 3)
+	ep := mockUpstream(t, func(proto string, raw []byte) []byte {
+		q, _ := parseQuery(raw)
+		onWire <- wrote{proto, append([]byte(nil), raw...)}
+		if proto == "udp" && binary.BigEndian.Uint16(raw[q.end+3:q.end+5]) > 1232 {
+			return nil // model silent loss of a reply above the path budget
+		}
+		return answerWire(raw, 9)
+	})
+	r, e := New(Config{Policy: PolicyTunnel, Tunnel: ep, Dial: dialObserved(nil)})
+	if e != nil {
+		t.Fatal(e)
+	}
+	p := questionWire("large.example", 9)
+	p[11] = 1
+	p = append(p, 0, 0, 41, 16, 0, 0, 0, 128, 0, 0, 4, 0, 12, 0, 0) // 4096, DO, empty padding option
+	orig := append([]byte(nil), p...)
+	q, _ := parseQuery(p)
+	ctx, cancel := context.WithTimeout(context.Background(), 700*time.Millisecond)
+	defer cancel()
+	if a, err := r.Resolve(ctx, p); err != nil || !bytes.Equal(a, answerWire(p, 9)) {
+		t.Fatalf("tunnel EDNS clamp failed: %v", err)
+	}
+	w := <-onWire
+	if w.proto != "udp" || binary.BigEndian.Uint16(w.packet[q.end+3:q.end+5]) != 1232 ||
+		!bytes.Equal(w.packet[q.end+5:], orig[q.end+5:]) || !bytes.Equal(p, orig) || len(onWire) != 0 {
+		t.Fatal("clamp changed caller bytes, options, or protocol")
+	}
+}
+
+func TestUDPSilenceRetriesSameUpstreamTCP(t *testing.T) {
+	up := mockUpstream(t, func(proto string, raw []byte) []byte {
+		if proto == "udp" {
+			return nil
+		}
+		// Return an ordinary AAAA RR verbatim (including the original question).
+		q, _ := parseQuery(raw)
+		a := questionReply(raw, q, 0x8180)
+		a[7] = 1
+		return append(a, 0xc0, 0x0c, 0, 28, 0, 1, 0, 0, 0, 60, 0, 16,
+			0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1)
+	})
+	calls := make(chan call, 4)
+	r, e := New(Config{Policy: PolicyTunnel, Tunnel: up, Dial: dialObserved(calls)})
+	if e != nil {
+		t.Fatal(e)
+	}
+	p := questionWire("aaaa.example", 27)
+	p[len(p)-3] = 28
+	ctx, cancel := context.WithTimeout(context.Background(), 750*time.Millisecond)
+	defer cancel()
+	a, e := r.Resolve(ctx, p)
+	expectCall(t, calls, call{Tunnel, "udp", up.String()})
+	if e != nil || len(a) == 0 || a[len(a)-1] != 1 {
+		t.Fatalf("same upstream TCP failed after UDP silence: %v", e)
+	}
+	expectCall(t, calls, call{Tunnel, "tcp", up.String()})
+	if len(calls) != 0 {
+		t.Fatal("extraneous upstream calls")
+	}
+}
+
+func TestTunnelBudgetAndDNSRcodes(t *testing.T) {
+	for _, tt := range []struct {
+		name   string
+		policy Policy
+		budget int
+		flags  uint16
+		proto  string
+		offer  uint16
+	}{
+		{"measured_cap", PolicyTunnel, 1080, 0x8183, "udp", 1080}, // NXDOMAIN
+		{"min_udp_impossible", PolicyTunnel, 400, 0x8180, "tcp", 4096},
+		{"valid_servfail", PolicyTunnel, 1080, 0x8182, "udp", 1080},
+		{"no_edns_growth", PolicyTunnel, 1080, 0x8180, "udp", 900},
+		{"physical_unchanged", PolicyPhysical, 1080, 0x8180, "udp", 4096},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			type seen struct {
+				proto string
+				offer uint16
+			}
+			onWire := make(chan seen, 4)
+			ep := mockUpstream(t, func(proto string, p []byte) []byte {
+				q, e := parseQuery(p)
+				if e != nil {
+					return nil
+				}
+				onWire <- seen{proto, binary.BigEndian.Uint16(p[q.end+3 : q.end+5])}
+				return questionReply(p, q, tt.flags)
+			})
+			r, e := New(Config{Policy: tt.policy, Physical: ep, Tunnel: ep, TunnelUDPMax: tt.budget, Dial: dialObserved(nil)})
+			if e != nil {
+				t.Fatal(e)
+			}
+			p := questionWire("result.example", 12)
+			p[11] = 1
+			p = append(p, 0, 0, 41, 16, 0, 0, 0, 0, 0, 0, 0)
+			q, _ := parseQuery(p)
+			if tt.name == "no_edns_growth" {
+				binary.BigEndian.PutUint16(p[q.end+3:q.end+5], 900)
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 700*time.Millisecond)
+			defer cancel()
+			a, e := r.Resolve(ctx, p)
+			if e != nil || !bytes.Equal(a, questionReply(p, q, tt.flags)) {
+				t.Fatalf("RCODE/answer changed: %v", e)
+			}
+			if got := <-onWire; got != (seen{tt.proto, tt.offer}) || len(onWire) != 0 {
+				t.Fatalf("wire path/EDNS got %+v", got)
+			}
+		})
+	}
+}

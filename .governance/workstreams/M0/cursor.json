@@ -4,14 +4,14 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 3046,
-  "checkpoint_sha": "2eb06b44b82894104986b608bbcf1d95352c39d1",
+  "sequence": 3047,
+  "checkpoint_sha": "495fd06ac3ebb7ea5aebeca7e899be3118721d08",
   "progress": "partial",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H3046: Android Root Normal Fixed and Auto business after native readiness",
-  "why_now": "The Android 16 user reported no ordinary app network in Normal Fixed/Auto despite a proven local handoff, while Off works. The existing AVD business and managed DNS gates did not exercise this overlap.",
-  "done_when": "Classify and reproduce the first failed owned data layer using both numeric/app DNS paths and matched Off; repair and verify when reproduced. Keep physical/runtime limitations explicit.",
-  "next_action": "Await the owned Android ARM64 Off versus Fixed/Auto report from the isolated diagnostic package, with the same known numeric IPv4 and domain probes on the same deployment settings. Use typed MTU, profile, intake and delivery to isolate the failed layer; no behavior fix claimed.",
+  "current_task": "H3047: Android Root custom DNS upstream and all policy verification",
+  "why_now": "Phone report established ordinary-app managed Tunnel DNS readiness but had no verified resolver query/answer. Selected domains reportedly fail with a hand-entered tunnel DNS server; H3046 used bounded answer fixtures.",
+  "done_when": "Test ordinary DNS policy and selected custom authority over real Android/L4, address-family answers, bootstrap, same-path fallback, data connection and Stop; fix only demonstrated product gaps and keep physical scope distinct.",
+  "next_action": "Compile independent H3047 ARM64/AMD64 products and same-source L4 peer, then verify custom DNS in isolated stock Android API36. Document what the handset report cannot prove.",
   "unverified": true,
   "last_tested_source": "a1b26c5d4756eb08c4e94d60cb119ce514f7f142",
   "evidence_refs": [
@@ -21,6 +21,7 @@
     "docs/evidence/M0/20261217-H3045-ANDROID-SEPARATE-PACKAGE-COINSTALL-PASS.json"
   ],
   "context_refs": [
+    "docs/devlog/M0/20261218-M0-H3047-ANDROID-MANAGED-DNS-UPSTREAM.md",
     "docs/devlog/M0/20261218-M0-H3046-ANDROID-NORMAL-FEC-DATA.md",
     "docs/devlog/M0/20261217-M0-H3045-ANDROID-FEATURE-PORT.md",
     "docs/devlog/M0/20261217-M0-H3044-ANDROID-MODES-AND-DNS.md",
@@ -31,5 +32,5 @@
     "docs/devlog/M0/20261217-M0-H3039-ANDROID-ROOT-MODES-ROUTES.md"
   ],
   "open_requests": [],
-  "partial_summary": "Frozen A1: stock API35/36 exact Off/Fixed1/Auto all-app + managed DNS, IPv4 TCP/UDP near MTU and owned Stop pass 6/6. H3046 diagnostic packaging/stock coexistence pass 3/3; native assets remain exact A1. Physical report not reproduced and remains open."
+  "partial_summary": "Managed DNS acquired and removed on the latest physical report; no query result or configured resolver exposed. A1 reproduces UDP size/timeout gaps in owned local tests; product verification pending."
 }

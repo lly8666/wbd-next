@@ -130,6 +130,9 @@ func startAndroidManagedDNS(c config, tun *ownedTun, lease netip.Prefix,
 	}
 	if cfg.tunnel.IsValid() {
 		options.Tunnel = netip.AddrPortFrom(cfg.tunnel, 53)
+		// The ordinary IPv4 UDP DNS answer must fit the authenticated TUN.
+		// This is a DNS payload bound, not the configured outer IP MTU.
+		options.TunnelUDPMax = tun.mtu - 20 - 8
 	}
 	options.Dial = androidBoundDNSDialer(c, tun.name, lease, options.Physical, options.Tunnel)
 	switch cfg.mode {
