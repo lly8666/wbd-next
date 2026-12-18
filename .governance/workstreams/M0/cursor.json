@@ -4,25 +4,24 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 3068,
-  "checkpoint_sha": "dc62c65d07ddbf42c21ff3d1bc2446ca0c2fab31",
+  "sequence": 3069,
+  "checkpoint_sha": "6aab0764cb02d6e5737566c9b8d3b925f7e84510",
   "progress": "partial",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "Qualify Windows default sparse FEC and incremental local MSS alignment",
+  "current_task": "Windows seeded GET segmentation/feedback follow-up",
   "why_now": "User supplied independent analysis; experiments confirmed idle FEC expiry and Windows micro-fragmentation in weak-browser uploads.",
-  "done_when": "Complete default Fixed6 and adaptive upload/downlink with paired UDP smoke, Normal Off/Auto touchpoints, compare same-binary MSS incremental effects; report CPU and unmeasured physical/public boundaries.",
-  "next_action": "Review clean Normal Off/Auto paired smoke 50285328332; default FEC already verified in real adaptive Fixed6 AB/BA. MSS remains experiment-only. No release or physical claims.",
+  "done_when": "Compare all three fixed download sizes and read-back GE seeds on matched Windows crossover using official current signatures. Default Windows FEC already independently qualified.",
+  "next_action": "Collect H3069 seed, per-size application and Middle TCP/ACK evidence. Do not change the accepted Windows FEC default or enable local MSS globally.",
   "unverified": true,
   "last_tested_source": "dc62c65d07ddbf42c21ff3d1bc2446ca0c2fab31",
   "evidence_refs": [
-    "docs/evidence/M0/H3068-WINDOWS-DEFAULT-FEC-BROWSER-PARTIAL.json"
+    "docs/evidence/M0/H3068-WINDOWS-DEFAULT-FEC-QUALIFICATION.json"
   ],
   "context_refs": [
+    "docs/devlog/M0/H3069-WINDOWS-SEEDED-GET-SIZES.md",
     "docs/devlog/M0/H3068-WINDOWS-DEFAULT-FEC-ADAPTIVE-BROWSER.md",
-    "docs/devlog/M0/H3067-WINDOWS-LOCAL-SYN-MSS-ALIGNMENT.md",
-    "docs/devlog/M0/H3066-WINDOWS-FIXED-FEC-IDLE-DRAIN.md",
-    "docs/devlog/M0/H3065-SINGLE-BLOCKING-HEAD-RECOVERY.md"
+    "docs/devlog/M0/H3067-WINDOWS-LOCAL-SYN-MSS-ALIGNMENT.md"
   ],
   "open_requests": [],
-  "partial_summary": "Both independent Windows fixed/default-FEC browser comparisons complete, including reverse paired UDP proof and real adaptive uploads. MSS alignment has upload benefit but repeatable downlink CPU cost; not default. Normal Off/Auto paired smoke still pending; no deployment."
+  "partial_summary": "H3068 Windows default sparse idle FEC accepted on controlled Fixed6 AB/BA, Normal Off IPv4 and Auto IPv6 true product paths. H3069 optional MSS investigation remains unverified."
 }

@@ -1,0 +1,258 @@
+{
+  "schema_version": 1,
+  "role_id": "M0",
+  "task_id": "M0-DUAL-RUST-TCP",
+  "reservation_revision": 4,
+  "assignment_epoch": 1,
+  "source_sha": "dc62c65d07ddbf42c21ff3d1bc2446ca0c2fab31",
+  "harness_sha": "dc62c65d07ddbf42c21ff3d1bc2446ca0c2fab31",
+  "kind": "performance",
+  "result": "PASS",
+  "artifact_verified": true,
+  "run_id": "50281937964",
+  "scope": "Only W1Q sparse standalone FEC scheduling defaults in the M0 experiment checkout. Matching Linux L4 controlled product peer. No external Speedtest, no release, no physical verdict.",
+  "accepted_policy": "Existing closed repair jobs can be emitted immediately when Windows W1Q has finished its source-ready turn; original busy-path priorities, bounded credits, capacity and on-wire protocol still apply. No short-flight/one-hole candidate or default MSS clamp.",
+  "source_comparability": "Genealogy from dc62c65d07ddbf42c21ff3d1bc2446ca0c2fab31 to a3a40614f, a88c3385c and 65c42ec46 changed test harness/docs only with exact source lock. All release candidates preserve exact selected FEC behavior.",
+  "initial_directional_causal_evidence": {
+    "run": 50276425295,
+    "job": 155073483047,
+    "artifact": 17219365102,
+    "ge20_400_fixed6_4stream_up_mbps": {
+      "old": [
+        6.275,
+        7.311
+      ],
+      "early": [
+        15.008,
+        15.369
+      ]
+    },
+    "windows_driver_repair_copied_plan": {
+      "old": [
+        180189,
+        203569
+      ],
+      "early": [
+        356342,
+        356683
+      ]
+    },
+    "unencoded_expired_groups": [
+      478,
+      10
+    ],
+    "expired_inflight_rows": [
+      17150,
+      141
+    ],
+    "gt1s_read_pauses_after_ready": {
+      "old": [
+        18,
+        199
+      ],
+      "early": [
+        0,
+        449
+      ]
+    }
+  },
+  "default_win_fixed_adaptive_ab": {
+    "job": 155087919344,
+    "artifact": 17220423070,
+    "browser_fixed_order_ab": "PASS",
+    "later_clean_off": "NOT_RUN_FIXTURE_SCOPE",
+    "fixed_mode": "400ms GE20 Fixed6",
+    "fec_idle_default": [
+      true,
+      true
+    ],
+    "local_mss_align": [
+      false,
+      true
+    ],
+    "fixed_sustained_up_mbps": {
+      "A": [
+        13.842,
+        15.015
+      ],
+      "B": [
+        15.713,
+        16.055
+      ]
+    },
+    "adaptive_up_mbps": {
+      "A": [
+        41.377,
+        42.048
+      ],
+      "B": [
+        53.285,
+        50.655
+      ]
+    },
+    "adaptive_4mib_completed": {
+      "A": [
+        37,
+        38
+      ],
+      "B": [
+        49,
+        47
+      ]
+    },
+    "windows_driver_middle_1_16_b_segments": {
+      "A": 222558,
+      "B": 2
+    },
+    "windows_driver_middle_payload_bytes": {
+      "A": 504381490,
+      "B": 591685136
+    },
+    "dual_endpoint_process_cpu_s_per_gib": {
+      "up": {
+        "A": [
+          170.3,
+          157.8
+        ],
+        "B": [
+          114.4,
+          118.0
+        ]
+      },
+      "down": {
+        "A": [
+          148.6,
+          146.0
+        ],
+        "B": [
+          174.0,
+          163.9
+        ]
+      }
+    },
+    "windows_driver_fec_plan_copied": {
+      "A": [
+        840337,
+        832589
+      ],
+      "B": [
+        641239,
+        638438
+      ]
+    }
+  },
+  "default_win_fixed_adaptive_ba": {
+    "run": 50281937964,
+    "job": 155093155366,
+    "artifact": 17221144343,
+    "fixture_source": "a3a40614f3b5ea5b6bfdd953ea511295d0b9fb3f",
+    "product_delta_from_ab": "none",
+    "fixed_business_hash_and_stop": "PASS",
+    "fec_idle_default": [
+      true,
+      true
+    ],
+    "local_mss_align": [
+      false,
+      true
+    ],
+    "paired_udp_post_ready_receives": {
+      "A": [
+        24,
+        24
+      ],
+      "B": [
+        14,
+        24
+      ]
+    },
+    "paired_udp_post_ready_sends_each_side": 24,
+    "adaptive_up_mbps": {
+      "A": [
+        44.091,
+        49.912
+      ],
+      "B": [
+        52.047,
+        51.927
+      ]
+    },
+    "fixed_sustained_up_mbps": {
+      "A": [
+        12.567,
+        14.617
+      ],
+      "B": [
+        15.893,
+        15.543
+      ]
+    },
+    "fixed_sustained_down_mbps": {
+      "A": [
+        15.03,
+        15.467
+      ],
+      "B": [
+        13.91,
+        13.799
+      ]
+    },
+    "windows_driver_middle_1_16_b_segments": {
+      "A": 143163,
+      "B": 1
+    },
+    "dual_endpoint_process_cpu_s_per_gib": {
+      "up": {
+        "A": [
+          145.9,
+          141.7
+        ],
+        "B": [
+          115.9,
+          119.0
+        ]
+      },
+      "down": {
+        "A": [
+          156.7,
+          142.8
+        ],
+        "B": [
+          167.5,
+          165.0
+        ]
+      }
+    },
+    "windows_driver_fec_plan_copied": {
+      "A": [
+        768823,
+        765254
+      ],
+      "B": [
+        625877,
+        623239
+      ]
+    }
+  },
+  "clean_normal4_smoke": {
+    "run": 50285328332,
+    "job": 155104242572,
+    "artifact": 17220409347,
+    "case": "N",
+    "status": "PASS_REAL_TCP_UDP_MTU_TLS_STOP",
+    "note": "Later Auto fixture instruction chose IPv4 and was refused before product; no case N artifact reclassified."
+  },
+  "clean_auto6_smoke": {
+    "run": 50286620964,
+    "job": 155108462386,
+    "artifact": 17223345687,
+    "case": "U",
+    "status": "PASS_REAL_TCP_UDP_MTU_TLS_STOP"
+  },
+  "mss_scope": "No Linux default changes. Windows opt-in was not promoted; duplicate qualification for loss seeds/sizes is independent.",
+  "independent_open_experiment": {
+    "run": 50288184097,
+    "source": "6aab0764cb02d6e5737566c9b8d3b925f7e84510",
+    "kind": "seeded_win_get"
+  }
+}

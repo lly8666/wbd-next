@@ -19,3 +19,7 @@ The paired BA with default FEC passed fully on 50281937964, actual recorded UDP 
 The separate first clean Normal Off smoke 50283847025 reached real product READY but repeated the same one-sided preflight UDP result (the winning peer exited early, before completing both post-READY paths). Apply the already-positive paired preflight protocol equally to the explicit clean Normal+Auto smoke, same strict count/35s, none of the smoke change reaches production.
 
 With paired smoke on 50285328332, Normal Off full real two-OS app path qualification for inner/outer IPv4 passed (actual UDP + TCP, first TLS flight, Stop). The separate Auto invocation was refused before product by the existing outer-smoke policy requiring IPv6 for Auto; run just Auto IPv6 with that existing contract. No product source change, no replacement for already valid Normal evidence.
+
+## Independent FEC selection complete
+
+The narrow default Windows sparse-FEC repair is accepted in the experimental branch after Fixed6 real browser paired AB/BA on two Windows hosts with Linux L4 peers, Normal Off IPv4 clean proof, and [Auto IPv6 clean proof](https://github.com/lly8666/wbd-next/actions/runs/50286620964). See [qualification](../../evidence/M0/H3068-WINDOWS-DEFAULT-FEC-QUALIFICATION.json). Not promoted: the earlier generic recovery algorithm, the Windows MSS test switch, Linux MSS changes, or a real-world Speedtest claim. [H3069](H3069-WINDOWS-SEEDED-GET-SIZES.md) is an independent follow-up and has no dependency on this selection.
