@@ -11,6 +11,7 @@ permissions:
   actions: read
 env:
   WBD_ANDROID_ARTIFACT_SOURCE: 'c5691a9caaf95270d19d18a3e9e5ac709167a79b'
+  # Exact candidate build completed; runtime tests consume only its sealed artifacts.
   H3050_BUILD_RUN: '50218713166'
   WBD_ANDROID_FIXTURE_FOREGROUND: '1'
 jobs:
