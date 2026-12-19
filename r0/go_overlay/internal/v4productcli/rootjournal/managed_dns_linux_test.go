@@ -129,6 +129,7 @@ func TestManagedDNSOwnedNamespace(t *testing.T) {
 	}()
 	if e = owner.Activate(); e != nil {
 		t.Log(must(ip, "-d", "-o", "link", "show", "dev", owner.plan.Link))
+        t.Log(must(ip, "-4", "-details", "rule", "show"))
 		t.Fatal(e)
 	}
 	route := func(uid int, mark, dst, proto, port string) string {
