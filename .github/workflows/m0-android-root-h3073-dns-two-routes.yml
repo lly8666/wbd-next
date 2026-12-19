@@ -1,0 +1,23 @@
+name: H3073 managed DNS two route identities (Linux control)
+on:
+  push:
+    branches: [experiment/m0-android-root-port]
+    paths: [.github/workflows/m0-android-root-h3073-dns-two-routes.yml]
+jobs:
+  owned-two-mark:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Selected mark, alternate mark, excluded UID and Stop
+        working-directory: r0/go_overlay/internal/v4productcli/rootjournal
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d)
+          cp -r . "$work/"
+          cd "$work"
+          go mod init wbd-managed-dns-ci
+          go get golang.org/x/sys@v0.30.0
+          sudo env WBD_MANAGED_DNS_TEST_NS=1 "PATH=$PATH" "GOMODCACHE=$(go env GOMODCACHE)" unshare -n go test -count=1 -v -run '^TestManagedDNS(ProfileScope|OwnedNamespace)$' . | tee "$work/receipt"
+          grep -q -- '^--- PASS: TestManagedDNSOwnedNamespace ' "$work/receipt"
+          echo 'SCOPE=LINUX_TWO_MARK_CONTROL ANDROID_SECOND_NETWORK=NOT_RUN'
