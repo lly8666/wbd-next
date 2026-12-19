@@ -4,25 +4,22 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 3074,
-  "checkpoint_sha": "ce36b629fa3a1ff105bc691a34299a71272433de",
+  "sequence": 3075,
+  "checkpoint_sha": "6955ee381d7227ff4edfa26bd6de5a8687bb5921",
   "progress": "partial",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H3074: Android signed entry and default network handoff",
-  "why_now": "Restore reachable device VPN and scoped sharing entries and align auto underlay after real default changes; distinguish fresh-cellular App failures.",
-  "done_when": "Signed package and actual Android entry UI tested; independently qualify approved device VPN business, cold cellular App connectivity and physical hotspot/USB.",
-  "next_action": "No more packaging or UI replay without evidence; if physical qualification is available, prioritize a cold cellular IPv4/DNS/HTTPS comparison and then a genuine Wi-Fi reassociation with the same exact package.",
+  "current_task": "H3075: Android cellular managed DNS and current-session diagnostics",
+  "why_now": "0.3074 login fixed by configuration. Cellular app outcome remains open.",
+  "done_when": "Verify kernel policy, Android products and scoped traffic, then obtain separate physical cellular/Wi-Fi comparison.",
+  "next_action": "Check H3075 build and kernel controls, then replay original binaries. Do not infer real playback from a stock AVD.",
   "unverified": true,
   "last_tested_source": "ce36b629fa3a1ff105bc691a34299a71272433de",
-  "evidence_refs": [
-    "docs/evidence/M0/H3074-ANDROID-ENTRY-SCOPED-RESULT.json"
-  ],
+  "evidence_refs": [],
   "context_refs": [
+    "docs/devlog/M0/H3075-ANDROID-CELLULAR-APP.md",
     "docs/devlog/M0/H3074-ANDROID-ENTRY-AND-NETWORK-FOLLOW.md",
-    "docs/devlog/M0/H3073-ANDROID-APPLICATION-BASELINE.md",
-    "docs/devlog/M0/20261218-M0-H3053-ANDROID-CELLULAR-IPV6-L3.md",
-    "docs/evidence/M0/20261218-H3053-ANDROID-NATIVE-L3-IPV6.json"
+    "docs/devlog/M0/H3073-ANDROID-APPLICATION-BASELINE.md"
   ],
   "open_requests": [],
-  "partial_summary": "Android H3074 signed ARM64/x86_64 and host default handoff scoped tests pass. Original UI navigation failures retained; sealed signed x86 replay verified PackageManager component, sharing entry and consent denial. Live cellular target App, accepted Root Device VPN business and physical hotspot/USB are not tested."
+  "partial_summary": "New candidate. H3074 remains prior-source only. Device business outcome open."
 }

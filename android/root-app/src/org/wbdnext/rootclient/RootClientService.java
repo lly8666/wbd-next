@@ -47,6 +47,7 @@ public final class RootClientService extends Service {
     // not the Activity's draft settings or process existence.
     static volatile boolean sessionUiReady=false;
     static volatile String activeUiServer="";
+    static volatile String liveTraffic="";
     static final AtomicBoolean startDispatchPending=new AtomicBoolean(false);
     static volatile boolean previousOwnerStopConfirmed=false;
     // B60: only the original selected-Network callback may request
@@ -176,7 +177,9 @@ public final class RootClientService extends Service {
                     if(!sessionUiReady||stopping.get())return;
                     Network active=cm.getActiveNetwork();
                     if(active==null||active.getNetworkHandle()!=handle)return;
-                    PhysicalNetwork next=PhysicalNetwork.recoveryTarget(RootClientService.this,0);
+                    RotationSnapshot snapshot=rotationSnapshot;
+                    if(snapshot==null)return;
+                    PhysicalNetwork next=PhysicalNetwork.recoveryTarget(RootClientService.this,0,snapshot.request.getStringExtra("peer"));
                     if(next!=null&&next.handle==handle&&gate.newDefault(handle,active.getNetworkHandle(),next.validatedByAndroid))
                         requestStop("PHYSICAL_NETWORK_DEFAULT_CHANGED");
                 });
@@ -318,7 +321,7 @@ public final class RootClientService extends Service {
             return START_NOT_STICKY;
         }
         sessionOwnerActive=true;
-        sessionUiReady=false;activeUiServer="";
+        sessionUiReady=false;activeUiServer="";liveTraffic="";
         ownerStartId=startId;
         cancelRotation();
         // The active native owner now supersedes the Activity's short
@@ -572,6 +575,8 @@ public final class RootClientService extends Service {
         if("game4".equals(fecMode)||"game4-fixed".equals(fecMode))quotedArgs.add(q("--game4-copy-schedule="+game4CopySchedule));
         if(cnIPDirect)quotedArgs.add(q("--android-cn-ipv4-file="+nativeCode.cnIPv4.getAbsolutePath()));
         if(managedDns){
+            String dns6=PhysicalNetwork.selectedDNS6(this,net);
+            if(!dns6.isEmpty())quotedArgs.add(q("--android-app-dns-ipv6="+dns6));
             quotedArgs.add(q("--android-app-dns-mode="+(cnSplitDNS?"cn":physicalDNS?"physical":"tunnel")));
             quotedArgs.add(q("--android-app-dns-user="+(android.os.Process.myUid()/100000)));
             if(physicalDNS||cnSplitDNS)quotedArgs.add(q("--android-app-dns-physical="+physicalDnsIPv4));
@@ -751,6 +756,25 @@ public final class RootClientService extends Service {
                     if(diagnostics!=null){
                         diagnostics.recordPostauthStage(line);
                         diagnostics.recordNormalNativeReadback(line);
+                    }
+                    String live=RootM4TrafficBrief.fromNative(line);
+                    if(live!=null&&generation.equals(ownerToken)&&!stopping.get())liveTraffic=live;
+                    if(line.length()<128){
+                        String body=OriginalGoMilestones.goTimePrefix(line)?line.substring(20):line;
+                        switch(body){
+                            case "V4_PUBLIC_ANDROID_DNS6_READY":trace(RootDiagnosticReceipt.Event.DNS6_READY);break;
+                            case "V4_PUBLIC_ANDROID_DNS6_UNAVAILABLE":trace(RootDiagnosticReceipt.Event.DNS6_UNAVAILABLE);break;
+                            case "V4_PUBLIC_ANDROID_DNS4_A_REPLY":trace(RootDiagnosticReceipt.Event.DNS4_A_REPLY);break;
+                            case "V4_PUBLIC_ANDROID_DNS4_AAAA_EMPTY":trace(RootDiagnosticReceipt.Event.DNS4_AAAA_EMPTY);break;
+                            case "V4_PUBLIC_ANDROID_DNS4_ERROR_REPLY":trace(RootDiagnosticReceipt.Event.DNS4_ERROR_REPLY);break;
+                            case "V4_PUBLIC_ANDROID_DNS6_A_REPLY":trace(RootDiagnosticReceipt.Event.DNS6_A_REPLY);break;
+                            case "V4_PUBLIC_ANDROID_DNS6_AAAA_EMPTY":trace(RootDiagnosticReceipt.Event.DNS6_AAAA_EMPTY);break;
+                            case "V4_PUBLIC_ANDROID_DNS6_ERROR_REPLY":trace(RootDiagnosticReceipt.Event.DNS6_ERROR_REPLY);break;
+                            case "V4_PUBLIC_ANDROID_ADMISSION_RETURNED role=client class=timeout":trace(RootDiagnosticReceipt.Event.ADMISSION_RETURNED_TIMEOUT);break;
+                            case "V4_PUBLIC_ANDROID_ADMISSION_RETURNED role=client class=cancelled":trace(RootDiagnosticReceipt.Event.ADMISSION_RETURNED_CANCELLED);break;
+                            case "V4_PUBLIC_ANDROID_ADMISSION_RETURNED role=client class=eof":trace(RootDiagnosticReceipt.Event.ADMISSION_RETURNED_EOF);break;
+                            case "V4_PUBLIC_ANDROID_ADMISSION_RETURNED role=client class=other":trace(RootDiagnosticReceipt.Event.ADMISSION_RETURNED_OTHER);break;
+                        }
                     }
                     if(OriginalGoMilestones.matches(line,"V4_PUBLIC_ANDROID_MANAGED_DNS_READY family=ipv4 mode=tunnel"))
                         trace(RootDiagnosticReceipt.Event.MANAGED_DNS_TUNNEL_READY);
@@ -1501,7 +1525,7 @@ public final class RootClientService extends Service {
     private boolean tryResumeRecovery(){
         final RotationSnapshot snapshot=rotationSnapshot;
         if(!recoveryWaiting||snapshot==null||running.get()||restoring.get())return false;
-        PhysicalNetwork next=PhysicalNetwork.recoveryTarget(this,recoveryExcludedHandle);
+        PhysicalNetwork next=PhysicalNetwork.recoveryTarget(this,recoveryExcludedHandle,snapshot.request.getStringExtra("peer"));
         if(next==null)return false;
         if(!restartOn(snapshot,next,ownerStartId))releaseStoppedOwner();
         return true;

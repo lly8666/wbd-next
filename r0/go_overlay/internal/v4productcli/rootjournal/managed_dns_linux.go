@@ -36,6 +36,7 @@ type managedDNSRange struct{ First, Last int }
 // ManagedDNSScope is a snapshot of an existing authenticated route owner's
 // ordinary apps in one explicitly selected Android profile.
 type ManagedDNSScope struct {
+	Resolvers6 []netip.Addr
 	user   int
 	ranges []managedDNSRange
 	tun    string
@@ -96,6 +97,7 @@ func validManagedScope(user int, rs []managedDNSRange, tun, lease string) bool {
 }
 
 type managedDNSPlan struct {
+	Resolvers6 []netip.Addr `json:"resolvers6,omitempty"`
 	Version, User, Port int
 	NetID               uint16
 	Tun, Lease, Link    string
@@ -104,6 +106,14 @@ type managedDNSPlan struct {
 }
 
 func (p managedDNSPlan) valid() bool {
+	if len(p.Resolvers6) > 4 {
+		return false
+	}
+	for i, ip := range p.Resolvers6 {
+		if !ip.Is6() || ip.Is4In6() || ip.Zone() != "" || ip.IsUnspecified() || ip.IsLoopback() || ip.IsMulticast() || slices.Contains(p.Resolvers6[:i], ip) {
+			return false
+		}
+	}
 	_, nameErr := hex.DecodeString(strings.TrimPrefix(p.Link, managedDNSLinkPrefix))
 	return nameErr == nil && len(p.Link) == 15 && strings.HasPrefix(p.Link, managedDNSLinkPrefix) && p.Link != p.Tun && p.Version == 1 && p.Port >= 1024 && p.Port <= 65535 && p.NetID != 0 &&
 		validManagedScope(p.User, p.Ranges, p.Tun, p.Lease) &&
@@ -275,6 +285,7 @@ type managedDNSState struct {
 	link, route, up   bool
 	rules             map[string]bool
 	guards, redirects [][]string
+	guards6, redirects6 [][]string
 }
 type ManagedDNSOwner struct {
 	ip, fw Runner
@@ -398,9 +409,18 @@ func (s *ManagedDNSOwner) state() (managedDNSState, error) {
 		return x, e
 	}
 	x.redirects, e = s.checkFirewall("nat", "OUTPUT", p.redirects())
+	if e == nil && len(p.Resolvers6) != 0 {
+		x.guards6, e = s.checkDNS6("filter", "INPUT", p.dns6Guards())
+		if e == nil {
+			x.redirects6, e = s.checkDNS6("nat", "OUTPUT", p.dns6Redirects())
+		}
+	}
 	return x, e
 }
 func (s *ManagedDNSOwner) withdraw(x managedDNSState) error {
+	if err := s.batch6("nat", "-D", x.redirects6); err != nil {
+		return err
+	}
 	n, e := openDNSNetlink()
 	if e != nil {
 		return e
@@ -447,7 +467,7 @@ func (s *ManagedDNSOwner) Deactivate() error {
 		return e
 	}
 	x, e = s.state()
-	if e != nil || x.link || x.route || x.up || len(x.rules) != 0 || len(x.redirects) != 0 {
+	if e != nil || x.link || x.route || x.up || len(x.rules) != 0 || len(x.redirects)+len(x.redirects6) != 0 {
 		return errors.Join(e, errors.New("managed DNS withdrawal not verified"))
 	}
 	return nil
@@ -469,13 +489,16 @@ func (s *ManagedDNSOwner) stop() error {
 	if e = s.withdraw(x); e != nil {
 		return e
 	}
+	if err := s.batch6("filter", "-D", x.guards6); err != nil {
+		return err
+	}
 	for _, r := range x.guards {
 		if e = s.firewall("filter", "-D", r); e != nil {
 			return e
 		}
 	}
 	x, e = s.state()
-	if e != nil || x.link || x.route || x.up || len(x.rules)+len(x.redirects)+len(x.guards) != 0 {
+	if e != nil || x.link || x.route || x.up || len(x.rules)+len(x.redirects)+len(x.guards)+len(x.redirects6)+len(x.guards6) != 0 {
 		return errors.Join(e, errors.New("managed DNS Stop readback incomplete"))
 	}
 	if e = os.Remove(s.path); e != nil {
@@ -552,7 +575,7 @@ func PrepareManagedDNS(ip, fw Runner, routeJournalPath string, scope ManagedDNSS
 	if _, e := rand.Read(nonce[:]); e != nil {
 		return nil, e
 	}
-	p := managedDNSPlan{1, scope.user, port, netID, scope.tun, scope.lease, managedDNSLinkPrefix + hex.EncodeToString(nonce[:]), slices.Clone(scope.ranges), tunnelUpstream}
+	p := managedDNSPlan{slices.Clone(scope.Resolvers6), 1, scope.user, port, netID, scope.tun, scope.lease, managedDNSLinkPrefix + hex.EncodeToString(nonce[:]), slices.Clone(scope.ranges), tunnelUpstream}
 	if !p.valid() {
 		return nil, errors.New("invalid managed DNS scope")
 	}
@@ -566,7 +589,7 @@ func PrepareManagedDNS(ip, fw Runner, routeJournalPath string, scope ManagedDNSS
 	}
 	s.plan = p
 	x, e := s.state()
-	if e != nil || x.link || x.route || x.up || len(x.rules)+len(x.redirects)+len(x.guards) != 0 {
+	if e != nil || x.link || x.route || x.up || len(x.rules)+len(x.redirects)+len(x.guards)+len(x.redirects6)+len(x.guards6) != 0 {
 		return fail(errors.Join(e, errors.New("unowned managed DNS state")))
 	}
 	b, e := json.Marshal(p)
@@ -590,13 +613,16 @@ func PrepareManagedDNS(ip, fw Runner, routeJournalPath string, scope ManagedDNSS
 	if e = parentSync(s.path); e != nil {
 		return fail(e)
 	}
+	if e = s.batch6("filter", "-I", p.dns6Guards()); e != nil {
+		return fail(errors.Join(e, s.stop()))
+	}
 	for _, r := range p.guards() {
 		if e = s.firewall("filter", "-I", r); e != nil {
 			return fail(errors.Join(e, s.stop()))
 		}
 	}
 	x, e = s.state()
-	if e != nil || len(x.guards) != len(p.guards()) {
+	if e != nil || len(x.guards) != len(p.guards()) || len(x.guards6) != len(p.dns6Guards()) {
 		return fail(errors.Join(e, errors.New("managed DNS input guard not verified"), s.stop()))
 	}
 	return s, nil
@@ -612,7 +638,7 @@ func (s *ManagedDNSOwner) Activate() error {
 		return e
 	}
 	p := s.plan
-	if x.link || x.route || x.up || len(x.rules)+len(x.redirects) != 0 || len(x.guards) != len(p.guards()) {
+	if x.link || x.route || x.up || len(x.rules)+len(x.redirects)+len(x.redirects6) != 0 || len(x.guards) != len(p.guards()) || len(x.guards6) != len(p.dns6Guards()) {
 		return errors.New("unexpected before-start DNS owner state")
 	}
 	rollback := func(e error) error { return errors.Join(e, s.Deactivate()) }
@@ -630,6 +656,9 @@ func (s *ManagedDNSOwner) Activate() error {
 			return rollback(e)
 		}
 	}
+	if e = s.batch6("nat", "-I", p.dns6Redirects()); e != nil {
+		return rollback(e)
+	}
 	for _, r := range p.redirects() {
 		if e = s.firewall("nat", "-I", r); e != nil {
 			return rollback(e)
@@ -646,7 +675,7 @@ func (s *ManagedDNSOwner) Activate() error {
 		}
 	}
 	x, e = s.state()
-	if e != nil || !x.link || !x.route || x.up != p.Upstream.IsValid() || len(x.rules) != len(p.rules()) || len(x.redirects) != 2 || len(x.guards) != len(p.guards()) {
+	if e != nil || !x.link || !x.route || x.up != p.Upstream.IsValid() || len(x.rules) != len(p.rules()) || len(x.redirects) != 2 || len(x.redirects6) != len(p.dns6Redirects()) || len(x.guards) != len(p.guards()) || len(x.guards6) != len(p.dns6Guards()) {
 		return rollback(errors.Join(e, fmt.Errorf("managed DNS installation readback mismatch: link=%t route=%t up=%t rules=%d redirect=%d guard=%d", x.link, x.route, x.up, len(x.rules), len(x.redirects), len(x.guards))))
 	}
 	return nil

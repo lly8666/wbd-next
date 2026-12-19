@@ -668,27 +668,15 @@ public final class RootClientActivity extends Activity {
         if(!autoHandover.pending()||RootClientService.sessionOwnerActive||
            RootClientService.startDispatchPending.get())return;
         chooseNetworks();
-        ConnectivityManager cm=getSystemService(ConnectivityManager.class);
-        Network active=cm==null?null:cm.getActiveNetwork();
-        long activeHandle=active==null?0:active.getNetworkHandle();
-        int matched=-1,only=-1,count=0;
-        for(int i=0;i<physical.size();i++){
-            PhysicalNetwork n=physical.get(i);
-            if(PhysicalNetwork.exact(this,n.handle,n.interfaceName,
-                n.ifindex,n.mtu,n.address)==null)continue;
-            count++;only=i;
-            if(activeHandle!=0&&n.handle==activeHandle)matched=i;
-        }
-        // LAN-only Network may have no system activeNetwork but can be
-        // unambiguous when it is the sole real physical underlay.
-        if(matched<0&&count==1)matched=only;
+        int matched=PhysicalNetwork.automaticIndex(this,physical,
+            serverAddress.getText().toString().trim(),0);
         boolean ready=autoHandover.complete(true,
             RootClientService.previousOwnerStopConfirmed,matched>=0);
         if(!ready){
             RootClientService.status="自动冷重连未执行：旧Go/Rust Stop未确认或没有唯一可用的实体Network；请手动选择并START";
             return;
         }
-        networks.setSelection(matched+1);
+        if(networks.getSelectedItemPosition()!=0)networks.setSelection(matched+1);
         start(); // original Go FakeTCP/TLS/lease, Rust M4 and UID route
     }
     private EditText input(LinearLayout view,String label,int kind){
@@ -717,7 +705,7 @@ public final class RootClientActivity extends Activity {
         final String peerForSelection=serverAddress==null?"":serverAddress.getText().toString().trim();
         physical.sort(java.util.Comparator.comparingInt(n->n.defaultRank(peerForSelection)));
         ArrayList<String> labels=new ArrayList<>();
-        labels.add("自动：先 Wi-Fi，否则蜂窝 IPv4");
+        labels.add("自动：跟随可用的系统网络");
         for(PhysicalNetwork n:physical)labels.add((n.wifi?"Wi-Fi":n.cellular?"蜂窝":"有线")+
             " · "+n.interfaceName+" · "+n.address);
         ArrayAdapter<String> adapter=new ArrayAdapter<>(this,
@@ -736,12 +724,7 @@ public final class RootClientActivity extends Activity {
         int pos=networks.getSelectedItemPosition();
         if(pos!=0)return pos-1;
         String peer=serverAddress==null?"":serverAddress.getText().toString().trim();
-        int best=-1,rank=2;
-        for(int i=0;i<physical.size();i++){
-            int next=physical.get(i).defaultRank(peer);
-            if(next<rank){best=i;rank=next;}
-        }
-        return best;
+        return PhysicalNetwork.automaticIndex(this,physical,peer,0);
     }
     private void chooseInstalledApplications(){
         // Keep only exact package+UID matches from the previous snapshot.
@@ -1443,7 +1426,7 @@ public final class RootClientActivity extends Activity {
         pane.addView(networks);
         LinearLayout networkNoteRow=new LinearLayout(this);
         networkNoteRow.setGravity(Gravity.CENTER_VERTICAL);
-        TextView networkNote=text("自动优先 Wi-Fi，否则使用蜂窝 IPv4。",13,MUTED,false);
+        TextView networkNote=text("优先选择与服务器兼容、已验证的系统默认网络。局域网服务器可手选网络。",13,MUTED,false);
         networkNoteRow.addView(networkNote,new LinearLayout.LayoutParams(0,-2,1));
         Button refresh=action("刷新网络",false,this::chooseNetworks);
         refresh.setContentDescription("M0_REFRESH_NETWORK");
@@ -1641,7 +1624,7 @@ public final class RootClientActivity extends Activity {
         profileMigration.addView(text("请重新确认这份配置的应用、分流和解析方式，再保存。",14,MUTED,false));
         profileMigration.addView(action("确认更新配置",false,this::confirmSupportedProfile));
         policyPanel.addView(profileMigration);
-        pane=section(pages[2],"应用 DNS","适用于当前 Android 用户中所选应用的 IPv4 DNS（TCP/UDP 53）。托管模式下不返回应用的 AAAA 记录；服务器启动 DNS 独立。私人 DNS 和应用自带的加密 DNS 保持原设置。");
+        pane=section(pages[2],"应用 DNS","蜂窝网络下部分应用无法联网时，试用隧道解析。仅处理所选网络和当前用户所选应用的普通 DNS（IPv4 / IPv6，TCP/UDP 53）。托管模式下不返回应用的 AAAA 记录；服务器启动 DNS 独立。私人 DNS 和应用自带的加密 DNS 保持原设置。");
         managedDnsAvailable=NativePayload.hasManagedDNS(this);
         TextView androidDNS=text("跟随 Android 解析设置；私人 DNS 不变。局域网 DNS 在适用时沿原网络访问。",14,MUTED,false);
         androidDNS.setContentDescription("M0_SYSTEM_DNS");
@@ -1950,21 +1933,28 @@ public final class RootClientActivity extends Activity {
             String report=RootDiagnosticReport.build(
                 getFilesDir(),signedSource(),Build.VERSION.SDK_INT);
             String mode=cnSplitDNS.isChecked()?"cn":physicalDNS.isChecked()?"physical":tunnelDNS.isChecked()?"tunnel":"system";
-            dnsStatusBrief.setText(RootReleaseCopy.dns(report,mode,RootClientService.sessionUiReady));
+            String summary=RootReleaseCopy.dns(report,mode,RootClientService.sessionUiReady);
+            if(RootClientService.sessionUiReady){
+                if(report.contains("\nmanaged_dns6_transport=LOCAL_ONLY\n"))
+                    summary+="\nIPv6 DNS 请求由本机处理，应用 IPv6 外连仍关闭";
+                if(report.contains("\nmanaged_dns6_transport=UNAVAILABLE\n"))
+                    summary+="\n此设备未能启用本地 IPv6 DNS，IPv4 解析仍可用";
+            }
+            dnsStatusBrief.setText(summary);
         });
         pane.addView(inspectDNS);
         dnsStatusBrief=new TextView(this);
         dnsStatusBrief.setText("");
         dnsStatusBrief.setTextIsSelectable(true);
         pane.addView(dnsStatusBrief);
-        // B21: on-demand view of ALREADY collected original Rust M4
+        // On-demand view of current in-memory Rust M4
         // RAW/TUN receipts; never call Root, netd or native DATA here.
         Button inspectM4=new Button(this);
         inspectM4.setText("流量状态");
         inspectM4.setOnClickListener(v->{
-            String report=RootDiagnosticReport.build(
-                getFilesDir(),signedSource(),Build.VERSION.SDK_INT);
-            m4TrafficBrief.setText(RootM4TrafficBrief.fromReport(report));
+            String live=RootClientService.liveTraffic;
+            m4TrafficBrief.setText(!RootClientService.sessionUiReady?"当前未连接":
+                live.isEmpty()?"等待首次内核计数":live);
         });
         pane.addView(inspectM4);
         m4TrafficBrief=new TextView(this);

@@ -493,12 +493,21 @@ func runGameClient(
     // Read the existing Rust M4 verdict, as the shared server already
     // does. The cold Go reader is no longer an authority on live lanes.
     var repairAfter [4]time.Time
+    var androidSamples uint64
     nativeStatus:=time.NewTicker(time.Second)
     defer nativeStatus.Stop()
     for !draining{
         select{
         case <-ctx.Done():draining=true
         case <-nativeStatus.C:
+            if c.androidRoot.enabled(){
+                if androidSamples%5==0{
+                    if stats,e:=native.KernelCounters();e==nil{
+                        log.Printf("V4_PUBLIC_ANDROID_LIVE game tx=%d rx=%d",stats.Copied,stats.Delivered)
+                    }
+                }
+                androidSamples++
+            }
             live,e:=native.NativeM4Alive()
             if e!=nil{err=e;draining=true}else if !live{
                 err=fmt.Errorf("Game native M4 stopped")

@@ -15,6 +15,8 @@ import (
     "errors"
     "fmt"
     "io"
+    "log"
+    "runtime"
     "math/big"
     "net"
     "net/netip"
@@ -750,6 +752,23 @@ func v4DeriveRecordKeys(exporter keyingMaterialExporter,result AdmissionResult,e
     return tlsrecord.KeyPair{C2S:c2s,S2C:s2c},nil
 }
 
+// Fixed local stage names only. No certificate, peer, session or packet fields.
+func androidAdmissionStage(name string,err error){
+    if runtime.GOOS!="android"{return}
+    if err==nil{log.Printf("V4_PUBLIC_ANDROID_%s role=client",name);return}
+    class:="OTHER"
+    var ne net.Error
+    switch{
+    case errors.Is(err,context.Canceled):class="CANCELLED"
+    case errors.Is(err,context.DeadlineExceeded)||errors.As(err,&ne)&&ne.Timeout():class="TIMEOUT"
+    case errors.Is(err,io.EOF)||errors.Is(err,io.ErrUnexpectedEOF):class="PEER_CLOSED"
+    case errors.Is(err,ErrAdmissionAuth):class="AUTH_REJECTED"
+    case errors.Is(err,ErrAdmissionVersion):class="VERSION_REJECTED"
+    case errors.Is(err,ErrAdmissionUnsupported)||errors.Is(err,ErrAdmissionParams):class="POLICY_REJECTED"
+    }
+    log.Printf("V4_PUBLIC_ANDROID_%s role=client class=%s",name,class)
+}
+
 // EstablishClientV4 preserves exactly one protected request and reply; no
 // additional RTT. This opt-in API is fail-closed until caller proves readiness.
 func EstablishClientV4(ctx context.Context,conn net.Conn,cfg ClientAdmissionConfig,opt V4ClientOptions)(*V4ClientSession,error) {
@@ -793,12 +812,25 @@ func EstablishClientV4(ctx context.Context,conn net.Conn,cfg ClientAdmissionConf
     // This intentionally exposes an active-MITM impersonation risk when
     // VerifyServer=false; encrypted TLS is NOT server authentication.
     tlsCfg.Timeout=guard.Remaining()
+    androidAdmissionStage("TLS_HANDSHAKE_ATTEMPTED",nil)
     client,err:=handshakeClientConn(ctx,conn,tlsCfg)
-    if err!=nil{return nil,candidateError(ctx,err)}
+    if err!=nil{
+        androidAdmissionStage("TLS_HANDSHAKE_FAILED",err)
+        return nil,candidateError(ctx,err)
+    }
+    androidAdmissionStage("TLS_HANDSHAKE_VERIFIED",nil)
     if err:=guard.Rearm();err!=nil{return nil,err}
-    if err:=writeFull(client,wire);err!=nil{return nil,candidateError(ctx,err)}
+    if err:=writeFull(client,wire);err!=nil{
+        androidAdmissionStage("PROTECTED_REQUEST_WRITE_FAILED",nil)
+        return nil,candidateError(ctx,err)
+    }
+    androidAdmissionStage("PROTECTED_REQUEST_WRITE_OK",nil)
     result,extension,err:=v4ReadReply(client,req)
-    if err!=nil{return nil,candidateError(ctx,err)}
+    if err!=nil{
+        androidAdmissionStage("PROTECTED_REPLY_FAILED",err)
+        return nil,candidateError(ctx,err)
+    }
+    androidAdmissionStage("PROTECTED_REPLY_PARSED",nil)
     // No protected reply feature downgrade/upgrade is admissible.
     if extension.Features!=offeredFeatures || extension.GameFec!=opt.GameFec ||
        extension.NormalFec!=opt.NormalFec ||
@@ -815,6 +847,7 @@ func EstablishClientV4(ctx context.Context,conn net.Conn,cfg ClientAdmissionConf
     frozen,err:=v4ColdSnapshot(result,extension.Epoch,cfg.Username,false,extension.Features,extension.StartupPadding,extension.QoS)
     if err!=nil{return nil,err}
     success=true
+    androidAdmissionStage("ADMISSION_VERIFIED",nil)
     return &V4ClientSession{
         verifiedQoS:extension.QoS,
         ClientAdmissionSession:&ClientAdmissionSession{TLS:&ClientSession{Keys:keys},Negotiated:result},

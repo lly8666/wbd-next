@@ -451,6 +451,23 @@ final class RootDiagnosticReport {
             else if(event.endsWith("|MANAGED_DNS_REMOVED"))managedDNS="REMOVED";
         }
         out.append("managed_app_dns=").append(managedDNS).append('\n');
+        String dns6="NOT_OBSERVED",admission="NOT_OBSERVED";
+        for(String event:session){
+            if(event.endsWith("|DNS6_READY"))dns6="LOCAL_ONLY";
+            if(event.endsWith("|DNS6_UNAVAILABLE"))dns6="UNAVAILABLE";
+            if(event.endsWith("|MANAGED_DNS_REMOVED"))dns6="REMOVED";
+            if(event.contains("|ADMISSION_RETURNED_"))admission=event.substring(event.indexOf('|')+1);
+            if(event.endsWith("|ORIGINAL_GO_ADMISSION_VERIFIED"))admission="VERIFIED";
+        }
+        out.append("managed_dns6_transport=").append(dns6).append('\n');
+        out.append("last_admission_result=").append(admission).append('\n');
+        for(String family:new String[]{"4","6"}){
+            String prefix="DNS"+family+"_";
+            out.append("managed_dns").append(family).append("_reply_seen=")
+                .append(has(session,prefix+"A_REPLY")?"A ":"")
+                .append(has(session,prefix+"AAAA_EMPTY")?"AAAA_EMPTY ":"")
+                .append(has(session,prefix+"ERROR_REPLY")?"ERROR":"").append('\n');
+        }
         out.append("system_netd_dns_capture=NOT_CLAIMED_NOT_CONNECTED\n");
         out.append("device_real_business_tcp_udp=NOT_PROVEN_BY_THIS_REPORT\n");
         out.append("android_netd_physical_bypass=NOT_PROVEN_BY_THIS_REPORT\n");

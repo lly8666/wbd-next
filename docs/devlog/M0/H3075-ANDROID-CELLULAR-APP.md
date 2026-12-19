@@ -1,0 +1,12 @@
+# H3075 Android cellular application repair
+
+0.3074 server connection failure was a settings issue per operator. Separate open symptom: an app works over Wi-Fi but not mobile data while connected. Dual-stack interfaces alone do not identify the resolver family or transport.
+
+- Keep app IPv6 egress rejected. Native IPv6 can carry the outer connection. Auto Start and both reconnects prefer compatible verified default networks, including IPv6 cellular for a hostname.
+- Follow-system keeps its behaviour. Select 隧道解析 for the cellular test. In managed DNS, plain UDP/TCP 53 for a current-profile selected UID and NetID, addressed to an advertised IPv6 DNS server, terminates at ::1. Same IPv4 upstream policy and empty AAAA. No general IPv6 exception. Active/strict Private DNS and app-encrypted DNS remain independent. Journal exact rules, withdraw before listener close and recover on next launch. Unsupported kernels retain IPv4 after verified rollback.
+- Normal / Game counters live in memory on existing Health ticks. Fixed DNS reply and admission events omit names, addresses and credentials. No protocol or timeout changes.
+- Pending exact Actions. Verify namespace controls and cleanup, both APK architectures, then independent stock AVD traffic. Compare the same app with a cold connection each on Wi-Fi and mobile data. Check DNS mode, DNS6 local status, A reply and playback. UDP echo and UI alone cannot demonstrate QUIC or video.
+
+```feature-impact
+{"kind":"updated","ids":["android-root-client"],"reason":"Repair selected-network managed DNS, cold underlay selection, live counters and admission diagnostics. Keep app IPv6 blocked."}
+```

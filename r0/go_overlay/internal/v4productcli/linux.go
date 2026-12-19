@@ -1708,6 +1708,7 @@ func runClient(ctx context.Context,c config,ifindex uint32,tun *ownedTun,
     err=waitForOriginalColdSYN(synCtx,assoc)
     cancelSYN()
     if err!=nil{return err}
+    androidStartupLog("client","ORIGINAL_ASSOC_ESTABLISHED","")
     // SYN loss must not consume the following independent TLS deadline.
     tlsBudget:=15*time.Second
     dialBudget:=20*time.Second
@@ -1777,6 +1778,7 @@ func runClient(ctx context.Context,c config,ifindex uint32,tun *ownedTun,
     nativeAdmissionStart:=time.Now()
     stopColdRTO:=driveOriginalClientColdBootstrapRTO(dialCtx,assoc)
     _,err=native.ConnectAuthenticatedPeer(dialCtx,assoc,cfg)
+    if err!=nil{androidStartupLog("client","ADMISSION_RETURNED",nativeColdFailureClass(err))}
     endRTO:=stage.Begin("COLD_RTO_STOP")
     resent,retryErr:=stopColdRTO()
     endRTO(retryErr)
@@ -1836,9 +1838,24 @@ func runClient(ctx context.Context,c config,ifindex uint32,tun *ownedTun,
     // ALL Normal modes; neither ACK nor local driver errors may reauthorize TLS.
     var notifyPreDead chan<- struct{}
     if len(ready)>1{notifyPreDead=ready[1]}
+    pulse:=native.OriginalLoopPulse
+    if runtime.GOOS=="android"{
+        // Piggyback on Health. No extra poll, packet work, or disk sampling.
+        var samples uint64
+        pulse=func()(realityfront.V4PublicLoopPulse,error){
+            stats,e:=native.OriginalLoopPulse()
+            if e==nil{
+                if samples%5==0{
+                    log.Printf("V4_PUBLIC_ANDROID_LIVE normal tx=%d rx=%d",stats.TxRecords,stats.RxRecords)
+                }
+                samples++
+            }
+            return stats,e
+        }
+    }
     err=monitorPublicNativePeer(ctx,errs,
         func()bool{return handoffCommitted.Load()},
-        native.OriginalLoopPulse,notifyPreDead)
+        pulse,notifyPreDead)
     log.Printf("V4_PUBLIC_GO_RX_POST_HANDOFF role=client mode=%s go_data_full_copies=%d",c.fecMode,goPostHandoffDataCopies.Load())
     m,n,b,e:=native.OriginalNormalStartupPaddingCounters()
     logNormalStartupPadding("client",c.fecMode!=realityfront.FecV2Off,m,n,b,e)

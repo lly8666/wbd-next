@@ -11,12 +11,13 @@
   ],
   "defaults": {
     "package": "org.wbdnext.rootclient",
+    "h3075_test_package": "org.wbdnext.rootclient.h3075qual",
     "outer_mtu": 1350,
     "qos_priority": "normal",
     "packet_scheduler": "flow-fair",
     "bootstrap_dns": "selected Android Network unless explicit dns.direct",
-    "application_dns": "follow Android system and Private DNS; opt-in managed plain DNS is current-profile IPv4 UDP/TCP53 only",
-    "underlay": "compatible Wi-Fi first, otherwise native cellular IPv4; manual choice available",
+    "application_dns": "follow Android system and Private DNS; managed DNS uses IPv4 upstreams and supports local IPv6 only for selected network resolver addresses on ordinary UDP/TCP 53",
+    "underlay": "compatible validated Android default first (including cellular IPv6 for a hostname); manual choice available",
     "destination_routing": "tunnel by default; optional local, manual CIDR, and bundled China IPv4 direct destinations",
     "h3045_test_package": "org.wbdnext.rootclient.h3045",
     "comparison_package": "org.wbdnext.rootclient.h3053",
@@ -92,13 +93,14 @@
     {"platform":"Stock Android API36 x86_64 / exact H3074 APK","scope":"PackageManager exact service, sharing controls, system consent and denial. Host default-network gate. No Root business or physical tether/cellular.","status":"FUNCTIONAL_PASS","source_sha":"ce36b629fa3a1ff105bc691a34299a71272433de","evidence":"docs/evidence/M0/H3074-ANDROID-ENTRY-SCOPED-RESULT.json"}
   ],
   "limitations": [
+    "H3075 Android: no inner IPv6 egress. Local DNS6 requires managed mode, eligible resolver, selected UID/NetID and kernel support. Cellular app outcome remains unverified.",
     "No provisioning or acquisition of privileges; user's existing authorized device manager only.",
     "Historical B113/B114/B124d are old product evidence, not this M0 source.",
     "UI-only APK does not contain a native product. Legacy scope and new live business acceptance are tracked separately.",
     "H3040 gives scoped actual normal Android IPv6 underlay and original IPv4 business at the classroom Wi-Fi fixture; it does not qualify physical device manager, IPv6 inner data, QoS competition or H3041 package page size.",
     "H3041 restores real verified 16 KiB PT_LOAD/RWX layout and RELRO of both APK payloads. Daily device/root manager and 16 KiB runtime still require real handset; confidence is packaging evidence.",
     "H3042 stage observations are separate from authenticated lease, routing or business claims. No physical cause or remedy is inferred until its exact device case has evidence.",
-    "Android app traffic and managed DNS are inner IPv4. IPv6 server addresses are supported independently from inner IPv6; Android Private DNS and application-encrypted DNS are not altered. Real cellular, authorized physical manager and hotspot forwarding are separate qualifications."
+    "Applications use IPv4. Managed DNS can accept local queries for selected Network IPv6 DNS addresses, with IPv4 upstreams. IPv6 server addresses are supported independently from inner IPv6; Android Private DNS and application-encrypted DNS are not altered. Real cellular, authorized physical manager and hotspot forwarding are separate qualifications."
   ],
   "promotion": null
 }

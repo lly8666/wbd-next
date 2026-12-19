@@ -19,6 +19,17 @@ final class RootSystemLocalDNS {
         return unsetMode(mode)||"off".equals(mode)||"opportunistic".equals(mode);
     }
 
+    static String ipv6Resolvers(List<InetAddress> addresses){
+        LinkedHashSet<String> out=new LinkedHashSet<>();
+        for(InetAddress addr:addresses){
+            if(!(addr instanceof java.net.Inet6Address)||addr.isAnyLocalAddress()||
+                addr.isLoopbackAddress()||addr.isMulticastAddress())continue;
+            out.add(addr.getHostAddress().split("%",2)[0]);
+            if(out.size()==LIMIT)break;
+        }
+        return String.join(",",out);
+    }
+
     static String canonicalCandidates(List<InetAddress> candidates){
         LinkedHashSet<String> out=new LinkedHashSet<>();
         for(InetAddress ip:candidates){

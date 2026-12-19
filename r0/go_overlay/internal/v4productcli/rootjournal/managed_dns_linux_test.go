@@ -29,7 +29,7 @@ func TestManagedDNSProfileScope(t *testing.T) {
 			t.Fatal("foreign UID accepted", r)
 		}
 	}
-	p0 := managedDNSPlan{1, 2, 15353, 101, "tundns", "10.66.0.1/32", "wbdmd0123456789", s.ranges, netip.MustParseAddr("198.18.1.53")}
+	p0 := managedDNSPlan{nil, 1, 2, 15353, 101, "tundns", "10.66.0.1/32", "wbdmd0123456789", s.ranges, netip.MustParseAddr("198.18.1.53")}
 	for i, x := range p0.rules() {
 		attr, e := parseDNSRule(x)
 		if e != nil {
@@ -63,7 +63,22 @@ func TestManagedDNSOwnedNamespace(t *testing.T) {
 	if self == "" || self == pid1 || len(links) != 1 || links[0].Name != "lo" {
 		t.Fatal("refuse non-private test namespace")
 	}
-	ip, fw := managedTestRunner("ip"), managedTestRunner("iptables")
+	ip4, fw4 := managedTestRunner("ip"), managedTestRunner("iptables")
+	fw6 := managedTestRunner("ip6tables")
+	ip := func(args ...string) (string, error) {
+		if args[0] != IPv6GuardBatch {
+			return ip4(args...)
+		}
+		cmd := exec.Command("ip6tables-restore", "-w", "2", "-n")
+		cmd.Stdin = strings.NewReader(args[1])
+		b, err := cmd.CombinedOutput()
+		if err != nil { return "", fmt.Errorf("restore: %w %s",err,b) }
+		return "", nil
+	}
+	fw := func(args ...string) (string, error) {
+		if args[0] == DNS6Tool { return fw6(args[1:]...) }
+		return fw4(args...)
+	}
 	must := func(r Runner, args ...string) string {
 		t.Helper()
 		s, e := r(args...)
@@ -87,6 +102,16 @@ func TestManagedDNSOwnedNamespace(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
+	must(ip, "-6", "addr", "add", "fd12:abc::1/64", "dev", "otherdns", "nodad")
+	scope.Resolvers6 = []netip.Addr{netip.MustParseAddr("fd12:abc::53")}
+	// Private netns only. Give two test UIDs the same simulated Network mark.
+	for _, uid := range []string{"210001","210002","210003"} {
+		mark := "101"
+		if uid == "210003" { mark = "102" }
+		must(fw6, "-t", "mangle", "-A", "OUTPUT", "-m", "owner", "--uid-owner", uid, "-j", "MARK", "--set-mark", mark)
+		must(fw6, "-A", "OUTPUT", "!", "-o", "lo", "-m", "owner", "--uid-owner", uid, "-j", "REJECT")
+	}
+	before6 := must(fw6, "-t", "nat", "-S") + must(fw6, "-t", "filter", "-S")
 	owner, e := PrepareManagedDNS(ip, fw, path, scope, 101, 15353, netip.MustParseAddr("198.18.1.53"))
 	if e != nil {
 		t.Fatal(e)
@@ -124,6 +149,30 @@ func TestManagedDNSOwnedNamespace(t *testing.T) {
 			if e == nil {
 				_, _ = c.Write(buf)
 			}
+			c.Close()
+		}
+	}()
+	u6, err := net.ListenPacket("udp6", "[::1]:15353")
+	if err != nil { t.Fatal(err) }
+	defer u6.Close()
+	t6, err := net.Listen("tcp6", "[::1]:15353")
+	if err != nil { t.Fatal(err) }
+	defer t6.Close()
+	go func() {
+		for {
+			buf := make([]byte, 32)
+			n, a, err := u6.ReadFrom(buf)
+			if err != nil { return }
+			_, _ = u6.WriteTo(buf[:n], a)
+		}
+	}()
+	go func() {
+		for {
+			c, err := t6.Accept()
+			if err != nil { return }
+			_ = c.SetDeadline(time.Now().Add(time.Second))
+			buf := make([]byte, 5)
+			if _, err := ioReadFullManaged(c, buf); err == nil { _, _ = c.Write(buf) }
 			c.Close()
 		}
 	}()
@@ -167,12 +216,33 @@ func TestManagedDNSOwnedNamespace(t *testing.T) {
 			t.Fatal("direct relay connection allowed", proto)
 		}
 	}
+	for _, uid := range []int{210001, 210002, 210003} {
+		probe := exec.Command("python3", "-c", `
+import os,socket,sys
+os.setuid(int(sys.argv[1]))
+for proto in (socket.SOCK_DGRAM,socket.SOCK_STREAM):
+    for addr,port in (("fd12:abc::53",53),("fd12:abc::54",53),("fd12:abc::53",443),("::1",15353)):
+        with socket.socket(socket.AF_INET6,proto) as s:
+            s.settimeout(0.35)
+            try:
+                s.connect((addr,port))
+                s.sendall(b"owned")
+                got=s.recv(5)==b"owned"
+            except OSError:
+                got=False
+            assert got==(os.getuid()==210001 and addr=="fd12:abc::53" and port==53),(os.getuid(),proto,addr,port,got)
+`, fmt.Sprint(uid))
+		if out,err := probe.CombinedOutput(); err != nil { t.Fatalf("DNS6 scope: %v %s",err,out) }
+	}
+	t.Log("DNS6_LOCAL_ONLY_TCP_UDP_PASS")
 	if e = owner.Deactivate(); e != nil {
 		t.Fatal(e)
 	}
 	if got := must(fw, "-t", "filter", "-S", "INPUT"); !strings.Contains(got, managedDNSMarker) {
 		t.Fatal("guard disappeared before relay close")
 	}
+	u6.Close()
+	t6.Close()
 	udp.Close()
 	tcp.Close()
 	// Simulate loss of process ownership after successful withdrawal and
@@ -181,6 +251,9 @@ func TestManagedDNSOwnedNamespace(t *testing.T) {
 	owner.lock = nil
 	if e = RecoverManagedDNS(ip, fw, path); e != nil {
 		t.Fatal(e)
+	}
+	if after := must(fw6, "-t", "nat", "-S") + must(fw6, "-t", "filter", "-S"); after != before6 {
+		t.Fatal("IPv6 DNS Stop did not restore baseline",after)
 	}
 	if got := must(fw, "-t", "filter", "-S", "INPUT"); got != baseline {
 		t.Fatalf("foreign firewall changed: %s", got)

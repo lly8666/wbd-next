@@ -127,7 +127,7 @@ public final class RootM0ConnectionOptionsTest {
         check(PhysicalUnderlayPolicy.defaultRank(true,false,true,false,true,false)==0,"Wi-Fi first");
         check(PhysicalUnderlayPolicy.defaultRank(true,false,false,true,true,false)==2,"IPv6 Wi-Fi cannot serve IPv4 literal");
         check(PhysicalUnderlayPolicy.defaultRank(false,true,true,true,false,false)==1,"native IPv4 cellular fallback");
-        check(PhysicalUnderlayPolicy.defaultRank(false,true,false,true,false,false)==2,"no IPv6-only cellular fallback");
+        check(PhysicalUnderlayPolicy.defaultRank(false,true,false,true,false,false)==1,"native IPv6 cellular DNS candidate");
         check(PhysicalUnderlayPolicy.defaultRank(false,true,true,true,false,true)==1,"native cellular IPv6 for an explicit v6 literal");
         check(PhysicalUnderlayPolicy.defaultRank(false,true,true,false,false,true)==2,"IPv4-only cellular cannot serve a v6 literal");
         check(PhysicalUnderlayPolicy.defaultRank(false,true,false,true,false,true)==1,"IPv6-only cellular can serve a v6 literal");

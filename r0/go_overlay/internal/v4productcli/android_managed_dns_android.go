@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net"
 	"net/netip"
 	"os"
@@ -28,7 +29,11 @@ var androidDNSGeneration atomic.Uint64
 func androidOwnedDNSFirewall(args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "iptables", args...)
+	tool := "iptables"
+	if len(args) > 0 && args[0] == rootjournal.DNS6Tool {
+		tool, args = "ip6tables", args[1:]
+	}
+	cmd := exec.CommandContext(ctx, tool, args...)
 	cmd.Env = append(os.Environ(), "LC_ALL=C")
 	out, err := cmd.CombinedOutput()
 	if err != nil {
@@ -160,25 +165,47 @@ func startAndroidManagedDNS(c config, tun *ownedTun, lease netip.Prefix,
 		return nil, err
 	}
 	port := uint16(49152) + binary.BigEndian.Uint16(seed[:])%16384
+	// Keep the working IPv4 owner available on kernels lacking IPv6 NAT.
+	// Only retry after the journal has verified removal of our own rules.
+	if len(cfg.dns6) != 0 {
+		scope.Resolvers6 = cfg.dns6
+		stop, e := activateDNSListeners(scope, netID, port, cfg.tunnel, generation, resolver)
+		if e == nil {
+			log.Print("V4_PUBLIC_ANDROID_DNS6_READY")
+			return stop, nil
+		}
+		if recovery := rootjournal.RecoverManagedDNS(androidOwnedIP, androidOwnedDNSFirewall, androidOwnedRouteJournal); recovery != nil {
+			return nil, errors.Join(e, recovery)
+		}
+		log.Print("V4_PUBLIC_ANDROID_DNS6_UNAVAILABLE")
+		scope.Resolvers6 = nil
+	}
+	return activateDNSListeners(scope, netID, port, cfg.tunnel, generation, resolver)
+}
+
+func activateDNSListeners(scope rootjournal.ManagedDNSScope, netID, port uint16, upstream netip.Addr,
+	generation uint64, resolver *dnsnative.Resolver) (func() error, error) {
 	owner, err := rootjournal.PrepareManagedDNS(androidOwnedIP, androidOwnedDNSFirewall, androidOwnedRouteJournal,
-		scope, netID, int(port), cfg.tunnel)
+		scope, netID, int(port), upstream)
 	if err != nil {
 		return nil, err
 	}
-	relay, err := dnsnative.Start(context.Background(), generation, resolver, port)
+	v4, err := dnsnative.Start(context.Background(), generation, resolver, port)
 	if err != nil {
 		return nil, errors.Join(err, owner.Stop())
 	}
+	var v6 *dnsnative.Relay
+	if len(scope.Resolvers6) != 0 {
+		v6, err = dnsnative.StartIPv6(context.Background(), generation, resolver, port)
+		if err != nil {
+			return nil, errors.Join(err, v4.Close(), owner.Stop())
+		}
+	}
 	if err = owner.Activate(); err != nil {
-		return nil, errors.Join(err, relay.Close(), owner.Stop())
+		return nil, errors.Join(err, v6.Close(), v4.Close(), owner.Stop())
 	}
 	return func() error {
-		if err := owner.Deactivate(); err != nil {
-			return err
-		}
-		if err := relay.Close(); err != nil {
-			return err
-		}
-		return owner.Stop()
+		withdraw := owner.Deactivate()
+		return errors.Join(withdraw, v6.Close(), v4.Close(), owner.Stop())
 	}, nil
 }

@@ -581,3 +581,26 @@ func TestIPv4OnlyManagedDNSOnUDPAndTCP(t *testing.T) {
 		})
 	}
 }
+
+func TestSelectedIPv6DNSRelay(t *testing.T) {
+	up := mockUpstream(t, func(_ string, p []byte) []byte { return answerWire(p, 42) })
+	resolver, err := New(Config{Policy: PolicyTunnel, Tunnel: up, Dial: dialObserved(nil), IPv4Only: true})
+	if err != nil { t.Fatal(err) }
+	v4, err := Start(context.Background(), 8, resolver)
+	if err != nil { t.Fatal(err) }
+	defer v4.Close()
+	v6, err := StartIPv6(context.Background(), 8, resolver, v4.Port())
+	if err != nil { t.Fatal(err) }
+	defer v6.Close()
+	for _, proto := range []string{"udp", "tcp"} {
+		q := questionWire(proto+".fixture.example", 7)
+		if !bytes.Equal(queryRelay(t, v6, proto, q), answerWire(q, 42)) {
+			t.Fatal("IPv4 reply missing over IPv6 loopback", proto)
+		}
+		q[len(q)-3] = 28
+		reply := queryRelay(t, v6, proto, q)
+		if len(reply) < 12 || reply[3]&15 != 0 || binary.BigEndian.Uint16(reply[6:8]) != 0 {
+			t.Fatal("AAAA must remain empty", proto)
+		}
+	}
+}

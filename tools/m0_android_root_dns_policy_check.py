@@ -461,7 +461,7 @@ def main():
     p.add_argument("--uid-scope",choices=("all","single"),default="all")
     p.add_argument("--owner-apk",type=Path,required=True)
     p.add_argument("--expected-owner-package",choices=("org.wbdnext.rootclient.h3045","org.wbdnext.rootclient.h3047",
-                   "org.wbdnext.rootclient.h3048","org.wbdnext.rootclient.h3049","org.wbdnext.rootclient.h3050","org.wbdnext.rootclient.h3051","org.wbdnext.rootclient.h3053"),required=True)
+                   "org.wbdnext.rootclient.h3048","org.wbdnext.rootclient.h3049","org.wbdnext.rootclient.h3050","org.wbdnext.rootclient.h3051","org.wbdnext.rootclient.h3053","org.wbdnext.rootclient.h3075qual"),required=True)
     pins=p.add_mutually_exclusive_group()
     pins.add_argument("--h3045-replay-inputs",type=Path,help="exact A1 frozen-product replay")
     pins.add_argument("--replay-inputs",type=Path,help="twin verified git ls-tree snapshots for the exact expected native source")

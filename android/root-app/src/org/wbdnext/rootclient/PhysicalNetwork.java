@@ -52,7 +52,7 @@ final class PhysicalNetwork {
     int defaultRank(String peer){
         if(peer!=null&&peer.startsWith("[")&&peer.endsWith("]"))
             peer=peer.substring(1,peer.length()-1);
-        return PhysicalUnderlayPolicy.defaultRank(wifi,cellular,nativeIPv4,nativeIPv6,
+        return PhysicalUnderlayPolicy.defaultRank(wifi,cellular,nativeIPv4||clat,nativeIPv6,
             ServerAddress.isIPv4Literal(peer),ServerAddress.isIPv6Literal(peer));
     }
     String title(){
@@ -253,6 +253,25 @@ final class PhysicalNetwork {
             return RootPhysicalDNSUpstream.firstSelectedIPv4(link.getDnsServers());
         }
         throw new IllegalArgumentException("所选Network已断开");
+    }
+    // Only DNS addresses advertised by this physical Network. No host lookup,
+    // interface scan or socket on behalf of the app. The endpoint is local.
+    static String selectedDNS6(Context ctx,PhysicalNetwork selected){
+        ConnectivityManager cm=ctx.getSystemService(ConnectivityManager.class);
+        if(cm==null||selected==null)return "";
+        for(Network network:cm.getAllNetworks()){
+            if(network.getNetworkHandle()!=selected.handle)continue;
+            LinkProperties lp=cm.getLinkProperties(network);
+            if(lp==null||!selected.matchesLinkProperties(lp))return "";
+            try{
+                String mode=android.provider.Settings.Global.getString(ctx.getContentResolver(),"private_dns_mode");
+                if(RootSystemLocalDNS.unsetMode(mode))
+                    mode=android.provider.Settings.Global.getString(ctx.getContentResolver(),"private_dns_default_mode");
+                if(!RootSystemLocalDNS.allowsPlain(mode,lp.isPrivateDnsActive(),lp.getPrivateDnsServerName()))return "";
+            }catch(RuntimeException unavailable){return "";}
+            return RootSystemLocalDNS.ipv6Resolvers(lp.getDnsServers());
+        }
+        return "";
     }
     static String selectedSystemLocalDNS(Context context,PhysicalNetwork chosen){
         if(chosen==null||chosen.clat||!chosen.nativeIPv4||Build.VERSION.SDK_INT<28)return "";
@@ -487,20 +506,25 @@ final class PhysicalNetwork {
         }
         throw new ColdException(ColdFailure.NETWORK_CHANGED);
     }
-    // B62 cold choice after prior original owner Stop; outside callbacks.
-    static PhysicalNetwork recoveryTarget(Context context,long excluded){
-        ConnectivityManager cm=context.getSystemService(ConnectivityManager.class);
-        if(cm==null)return null;
-        Network active=cm.getActiveNetwork();
-        List<PhysicalNetwork> choices=available(context);
-        long[] handles=new long[choices.size()];
-        boolean[] validated=new boolean[choices.size()];
+    // The Network handle alone cannot distinguish a CLAT interface from its
+    // IPv6 parent. Use one peer-aware choice before Start and both reconnects.
+    static int automaticIndex(Context ctx,List<PhysicalNetwork> choices,String peer,long excluded){
+        ConnectivityManager cm=ctx.getSystemService(ConnectivityManager.class);
+        Network active=cm==null?null:cm.getActiveNetwork();
+        long current=active==null?0:active.getNetworkHandle();
+        int best=-1,score=Integer.MAX_VALUE;
         for(int i=0;i<choices.size();i++){
-            handles[i]=choices.get(i).handle;
-            validated[i]=choices.get(i).validatedByAndroid;
+            PhysicalNetwork n=choices.get(i);
+            if(n.handle==excluded)continue;
+            int rank=n.defaultRank(peer);
+            int candidate=PhysicalUnderlayPolicy.score(rank,current==n.handle,n.validatedByAndroid,n.clat);
+            if(candidate<score){best=i;score=candidate;}
         }
-        int selected=RootColdRotation.recoveryIndex(active==null?0:active.getNetworkHandle(),
-            excluded,handles,validated);
+        return best;
+    }
+    static PhysicalNetwork recoveryTarget(Context ctx,long excluded,String peer){
+        List<PhysicalNetwork> choices=available(ctx);
+        int selected=automaticIndex(ctx,choices,peer,excluded);
         return selected<0?null:choices.get(selected);
     }
     static PhysicalNetwork exact(Context ctx,long handle,String iface,

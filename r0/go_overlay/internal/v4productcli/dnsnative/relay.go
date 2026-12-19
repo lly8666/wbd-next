@@ -8,6 +8,8 @@ import (
 	"net/netip"
 	"sync"
 	"time"
+	"log"
+	"runtime"
 )
 
 const maxRelayClients = 64
@@ -32,12 +34,23 @@ type Relay struct {
 	once       sync.Once
 	done       chan struct{}
 	closeErr   error
+	observed [3]sync.Once
 }
 
 // Start binds TCP and UDP on one 127.0.0.1 port. Supply the exact nonzero
 // local port for a pre-installed UID access guard. With no port, the kernel
 // selects an ephemeral one (for isolated tests or an existing guard).
 func Start(ctx context.Context, generation uint64, resolver *Resolver, localPort ...uint16) (*Relay, error) {
+	return listen(ctx, generation, resolver, "127.0.0.1", "4", localPort...)
+}
+
+// StartIPv6 is a second loopback transport for the same IPv4-only resolver.
+// The caller protects the exact listener port before exposing either socket.
+func StartIPv6(ctx context.Context, generation uint64, resolver *Resolver, port uint16) (*Relay, error) {
+	return listen(ctx, generation, resolver, "::1", "6", port)
+}
+
+func listen(ctx context.Context, generation uint64, resolver *Resolver, host, family string, localPort ...uint16) (*Relay, error) {
 	if ctx == nil || generation == 0 || resolver == nil || resolver.cfg.Dial == nil || len(localPort) > 1 {
 		return nil, ErrInvalid
 	}
@@ -51,14 +64,14 @@ func Start(ctx context.Context, generation uint64, resolver *Resolver, localPort
 			return nil, ErrInvalid
 		}
 	}
-	addr := netip.AddrPortFrom(netip.MustParseAddr("127.0.0.1"), requested)
-	tcp, err := net.ListenTCP("tcp4", net.TCPAddrFromAddrPort(addr))
+	addr := netip.AddrPortFrom(netip.MustParseAddr(host), requested)
+	tcp, err := net.ListenTCP("tcp"+family, net.TCPAddrFromAddrPort(addr))
 	if err != nil {
 		return nil, err
 	}
 	port := tcp.Addr().(*net.TCPAddr).Port
 	addr = netip.AddrPortFrom(addr.Addr(), uint16(port))
-	udp, err := net.ListenUDP("udp4", net.UDPAddrFromAddrPort(addr))
+	udp, err := net.ListenUDP("udp"+family, net.UDPAddrFromAddrPort(addr))
 	if err != nil {
 		return nil, errors.Join(err, ignoreClosed(tcp.Close()))
 	}
@@ -118,6 +131,21 @@ func (r *Relay) acceptTCP() {
 		go r.serveTCP(c)
 	}
 }
+// At most one event per outcome per listener. No names, addresses or payloads.
+func (r *Relay) observe(q question, reply []byte) {
+	if runtime.GOOS != "android" || len(reply)<12 { return }
+	idx := 0
+	switch {
+	case reply[3]&15 != 0: idx=2
+	case q.typ==28 && binary.BigEndian.Uint16(reply[6:8])==0: idx=1
+	case q.typ!=1 || binary.BigEndian.Uint16(reply[6:8])==0: return
+	}
+	r.observed[idx].Do(func(){
+		family:="4"
+		if r.addr.Addr().Is6(){ family="6" }
+		log.Printf("V4_PUBLIC_ANDROID_DNS%s_%s",family,[3]string{"A_REPLY","AAAA_EMPTY","ERROR_REPLY"}[idx])
+	})
+}
 func (r *Relay) serveTCP(c *net.TCPConn) {
 	defer r.wg.Done()
 	defer func() {
@@ -151,6 +179,7 @@ func (r *Relay) serveTCP(c *net.TCPConn) {
 		if writeFrame(c, reply) != nil {
 			return
 		}
+		r.observe(q, reply)
 	}
 }
 func (r *Relay) serveUDP() {
@@ -190,7 +219,7 @@ func (r *Relay) serveUDP() {
 				// Do not return a partial RR. The local TCP owner handles retry.
 				reply = questionReply(query, q, binary.BigEndian.Uint16(reply[2:4])|0x0200)
 			}
-			_, _ = r.udp.WriteToUDPAddrPort(reply, peer)
+			if _, e := r.udp.WriteToUDPAddrPort(reply, peer); e == nil { r.observe(q,reply) }
 		}()
 	}
 }

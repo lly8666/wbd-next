@@ -123,6 +123,18 @@ final class RootDiagnosticReceipt {
         // credential text, path, mode value, uid, PID or SELinux label.
         APP_PRIVATE_CREDENTIALS_0600_VERIFIED,
         APP_PRIVATE_CREDENTIALS_UNSAFE,
+        DNS6_READY,
+        DNS6_UNAVAILABLE,
+        DNS4_A_REPLY,
+        DNS4_AAAA_EMPTY,
+        DNS4_ERROR_REPLY,
+        DNS6_A_REPLY,
+        DNS6_AAAA_EMPTY,
+        DNS6_ERROR_REPLY,
+        ADMISSION_RETURNED_TIMEOUT,
+        ADMISSION_RETURNED_CANCELLED,
+        ADMISSION_RETURNED_EOF,
+        ADMISSION_RETURNED_OTHER,
         MANAGED_DNS_TUNNEL_READY,
         MANAGED_DNS_DIRECT_READY,
         MANAGED_DNS_DOMAIN_READY,
@@ -496,7 +508,7 @@ final class RootDiagnosticReceipt {
     static final String POSTAUTH_TOKEN="NATIVE_POSTAUTH_STAGE ";
     private static final String POSTAUTH_PREFIX="V4_PUBLIC_ANDROID_POSTAUTH_STAGE role=client ";
     private static final java.util.regex.Pattern POSTAUTH_FIELDS=java.util.regex.Pattern.compile(
-        "phase=(NATIVE_LEASE_BIND|NATIVE_SHARED_TUN|NATIVE_MTU|NATIVE_RAW_RX|NATIVE_KERNEL_TUN|"+
+        "phase=(NATIVE_LEASE_BIND|NATIVE_SHARED_TUN|NATIVE_SYSTEM_TUN|NATIVE_MTU|NATIVE_RAW_RX|NATIVE_KERNEL_TUN|"+
         "NATIVE_OPTIONS|NATIVE_LOOP|GAME_COLD_LANE|COLD_RTO_STOP|DATA_HANDOFF|REMOTE_PROOF|UID_PRECHECK|UID_APPLY|"+
         "UID_READBACK) outcome=(begin|ok|fail) elapsed_ms=(0|[1-9][0-9]{0,5})");
 

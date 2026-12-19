@@ -328,7 +328,7 @@ def spinner_value(label,expected):
 
 def gui_defaults(saved=False):
     click_tab("连接")
-    spinner_value("M0_NETWORK_PICKER","自动：先 Wi-Fi，否则蜂窝 IPv4")
+    spinner_value("M0_NETWORK_PICKER","自动：跟随可用的系统网络")
     spinner_value("M0_TRANSPORT_MODE","fec-fixed" if saved else "normal")
     if saved:
         spinner_value("M0_FEC_PROFILE","1")
@@ -342,7 +342,7 @@ def gui_defaults(saved=False):
     active=(policy.get("class")=="android.widget.RadioButton" and policy.get("checked")=="true"
             and policy.get("text")=="跟随系统")
     assert previous or current or active
-    return {"outer_mtu":1350,"network_policy":"WIFI_THEN_IPV4_CELLULAR",
+    return {"outer_mtu":1350,"network_policy":"PEER_COMPATIBLE_ANDROID_DEFAULT",
             "dns_policy":"ANDROID_SYSTEM_PRIVATE_DNS_UNCHANGED","mode":"fec-fixed" if saved else "normal",
             "fixed_profile":1 if saved else None}
 

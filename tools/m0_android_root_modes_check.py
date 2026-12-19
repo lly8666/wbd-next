@@ -271,7 +271,7 @@ def main():
                 check_exchange(controls[phase],"10.248.79.3","wifi-control")
             receipt["direct_wifi_bookends"]=True
             if opts.require_system_dns:
-                expected={"outer_mtu":1350,"network_policy":"WIFI_THEN_IPV4_CELLULAR",
+                expected={"outer_mtu":1350,"network_policy":"PEER_COMPATIBLE_ANDROID_DEFAULT",
                         "dns_policy":"ANDROID_SYSTEM_PRIVATE_DNS_UNCHANGED"}
                 valid_prefs=(prefs.get("cold_defaults")==dict(expected,mode="normal",fixed_profile=None) and
                              prefs.get("reopened_settings")==dict(expected,mode="fec-fixed",fixed_profile=1))

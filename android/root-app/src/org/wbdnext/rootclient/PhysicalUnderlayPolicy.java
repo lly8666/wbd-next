@@ -16,8 +16,13 @@ final class PhysicalUnderlayPolicy {
                            boolean nativeIPv6, boolean wantsIPv4, boolean wantsIPv6){
         boolean compatible=wantsIPv4?nativeIPv4:wantsIPv6?nativeIPv6:nativeIPv4||nativeIPv6;
         if(wifi&&compatible)return 0;
-        if(cellular&&(wantsIPv6?nativeIPv6:nativeIPv4))return 1;
+        if(cellular&&compatible)return 1;
         return 2; // Still available for an explicit manual choice.
+    }
+    static int score(int rank,boolean current,boolean validated,boolean translated){
+        if(rank==2)return Integer.MAX_VALUE;
+        int tier=current&&validated?0:validated?1:current?2:3;
+        return 8*tier+2*rank+(translated?1:0);
     }
     // Android's RFC7335 CLAT /32 is not an ordinary directly connected LAN.
     static String clatInterface(String parent){
