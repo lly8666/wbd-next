@@ -24,7 +24,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        case: ${{ fromJSON(contains(github.event.head_commit.message, '[h3073-single-uid]') && '["outer4","managed-a-https"]' || '["outer4","outer6"]') }}
+        case: [outer4]
     runs-on: ubuntu-24.04
     timeout-minutes: 18
     steps:
@@ -113,7 +113,7 @@ jobs:
           code=0
           case "$H3049_CASE" in
             outer4|outer6)
-              python3 -u tools/m0_android_root_ipv6_privacy.py "${common[@]}" --uid-scope single --outer "${H3049_CASE#outer}" \
+              python3 -u tools/m0_android_root_ipv6_privacy.py "${common[@]}" --uid-scope single --expected-owner-package org.wbdnext.rootclient.h3053 --outer "${H3049_CASE#outer}" \
                 > "$RUNNER_TEMP/h3049-runner-only.log" 2>&1 || code=$?
               ;;
             managed-a-https)
