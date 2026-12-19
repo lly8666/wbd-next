@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "android-root-client",
   "name": "Android Root 客户端（M0 实验）",
-  "summary": "Android Root: authorized App routing; Normal keepalive range under qualification.",
+  "summary": "Android Root: ordinary App routing, separate Device VPN and Normal IPv4 sharing entry; background auto recovery can follow the actual Android default network.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-android-root-port",
@@ -21,7 +21,9 @@
     "h3045_test_package": "org.wbdnext.rootclient.h3045",
     "comparison_package": "org.wbdnext.rootclient.h3053",
     "protected_ipv6_egress": "selected app UIDs: block direct IPv6 while connected; IPv6 server unaffected",
-    "system_vpn": "OFF; separate Root preview, Normal and consent required"
+    "system_vpn": "OFF; separate Root preview, Normal and consent required",
+    "background_recovery": "OFF; automatic selection with background recovery follows a changed validated Android default network after owned Stop",
+    "sharing": "OFF; Android 16 active downstream, Normal all ordinary apps; software IPv4 only"
   },
   "usage": {
     "cli": "Android root-only original client, using the supported device manager grant, retains an exact bounded owner lifecycle.",
@@ -41,6 +43,7 @@
   ],
   "doc_refs": [
     "android/root-app/README.md",
+    "docs/devlog/M0/H3074-ANDROID-ENTRY-AND-NETWORK-FOLLOW.md",
     "docs/devlog/M0/H3073-ANDROID-APPLICATION-BASELINE.md",
     "docs/devlog/M0/20261217-M0-H3037-ANDROID-ROOT-PORT.md",
     "docs/devlog/M0/20261217-M0-H3038-ANDROID-STOCK-IP-ROUTE.md",

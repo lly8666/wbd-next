@@ -266,21 +266,29 @@ public final class RootClientActivity extends Activity {
     private Spinner tetherChoices;
     private RootTetherScope tetherWatch;
     private final java.util.List<RootTetherScope> tetherScopes=new java.util.ArrayList<>();
+    private void refreshTetherControls(){
+        boolean available=tetherWatch!=null&&allAppsDefault.isChecked()&&!gameMode();
+        tetherSharing.setEnabled(available);
+        tetherChoices.setEnabled(available&&tetherSharing.isChecked());
+    }
     private void watchTetherChoices(){
         if(tetherWatch!=null)return;
-        try{tetherWatch=RootTetherScope.watch(this,scopes->{
-            tetherSharing.setEnabled(true);
-            Object previous=tetherChoices.getSelectedItem();
-            tetherScopes.clear();tetherScopes.addAll(scopes);
-            java.util.List<String> labels=new java.util.ArrayList<>();
-            for(RootTetherScope scope:scopes)labels.add(scope.toString());
-            if(labels.isEmpty())labels.add("暂无活动的热点/USB共享");
-            tetherChoices.setAdapter(new android.widget.ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,labels));
-            if(previous!=null&&labels.contains(previous.toString()))tetherChoices.setSelection(labels.indexOf(previous.toString()));
-        });}catch(Exception e){
-            tetherSharing.setEnabled(false);
+        try{
+            tetherWatch=RootTetherScope.watch(this,scopes->{
+                Object previous=tetherChoices.getSelectedItem();
+                tetherScopes.clear();tetherScopes.addAll(scopes);
+                java.util.List<String> labels=new java.util.ArrayList<>();
+                for(RootTetherScope scope:scopes)labels.add(scope.toString());
+                if(labels.isEmpty())labels.add("暂无活动的热点/USB共享");
+                tetherChoices.setAdapter(new android.widget.ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,labels));
+                if(previous!=null&&labels.contains(previous.toString()))
+                    tetherChoices.setSelection(labels.indexOf(previous.toString()));
+            });
+            tetherSharing.setText("共享 WBD（Android 16）");
+        }catch(Exception e){
             tetherSharing.setText("热点共享不可用（需要 Android 16 公共 tethering API）");
         }
+        refreshTetherControls();
     }
     private RootTetherScope selectedTether(PhysicalNetwork upstream){
         int i=tetherChoices.getSelectedItemPosition();
@@ -1143,7 +1151,6 @@ public final class RootClientActivity extends Activity {
                 scope.ifindex,scope.mtu,scope.address)==null){
                 throw new IllegalArgumentException("Selected Network changed; refresh before Start");
             }
-            RootTetherScope tether=tetherSharing.isChecked()?selectedTether(scope):null;
             String peer=ServerAddress.canonical(serverAddress.getText().toString());
             java.util.Properties m0Options = readM0Options();
             String sni=serverName.getText().toString().trim();
@@ -1174,6 +1181,9 @@ public final class RootClientActivity extends Activity {
             // TLS/authenticated /32 and Rust M4. No pre-auth route mutation,
             // no Android system/root UID, VPN, fake-IP or system DNS.
             boolean allApps=allAppsDefault.isChecked();
+            boolean sharingRequested=allApps&&!fecMode.startsWith("game")&&tetherSharing.isChecked();
+            if(deviceVpn&&sharingRequested)throw new IllegalStateException("Device VPN 预览不支持热点 / USB 共享");
+            RootTetherScope tether=sharingRequested&&tetherWatch!=null?selectedTether(scope):null;
             SelectedAppGroup chosen=null;
             AllAppRouteScope entire=null;
             String[] bypassPackages=null;
@@ -1685,7 +1695,17 @@ public final class RootClientActivity extends Activity {
         systemDNS=new CheckBox(this);systemDNS6=new CheckBox(this);
         ipv6GatewayField=input(legacy,"",InputType.TYPE_CLASS_TEXT);
         ipv6DirectCIDRsField=input(legacy,"",InputType.TYPE_CLASS_TEXT);
-        tetherSharing=new CheckBox(this);tetherChoices=new Spinner(this);
+        pane=section(pages[2],"热点 / USB 共享","先开启系统热点或 USB 网络共享。适用于 Normal 的全部普通应用模式。");
+        tetherSharing=new CheckBox(this);
+        tetherSharing.setText("共享 WBD（Android 16）");
+        tetherSharing.setContentDescription("M0_TETHER_SHARING");
+        tetherSharing.setEnabled(false);
+        pane.addView(tetherSharing);
+        tetherChoices=new Spinner(this);
+        tetherChoices.setContentDescription("M0_TETHER_DOWNSTREAM");
+        tetherChoices.setEnabled(false);
+        pane.addView(tetherChoices,new LinearLayout.LayoutParams(-1,dp(48)));
+        tetherSharing.setOnCheckedChangeListener((button,checked)->refreshTetherControls());
         pane=advancedTransport;
         outerRepair=new CheckBox(this);
         outerRepair.setText("外层重传");
@@ -1706,6 +1726,7 @@ public final class RootClientActivity extends Activity {
                 padLabel.setVisibility(gameMode()?View.GONE:View.VISIBLE);
                 keepaliveRange.setVisibility(gameMode()?View.GONE:View.VISIBLE);
                 keepaliveRangeHint.setVisibility(gameMode()?View.GONE:View.VISIBLE);
+                refreshTetherControls();
             }
             @Override public void onNothingSelected(android.widget.AdapterView<?> parent){}
         });
@@ -1777,6 +1798,7 @@ public final class RootClientActivity extends Activity {
         bypassAppControls.addView(bypassChoices);
         bypassChoices.setVisibility(View.GONE);
         allAppsDefault.setOnCheckedChangeListener((button,checked)->{
+            refreshTetherControls();
             selectedAppControls.setVisibility(checked?View.GONE:View.VISIBLE);
             bypassAppControls.setVisibility(checked?View.VISIBLE:View.GONE);
         });
@@ -1878,7 +1900,7 @@ public final class RootClientActivity extends Activity {
         });
         pane.addView(autoNetworkRecovery);
         backgroundNetworkRecovery=new CheckBox(this);
-        backgroundNetworkRecovery.setText("后台自动重连");
+        backgroundNetworkRecovery.setText("后台自动重连（自动选网时跟随系统默认网络）");
         backgroundNetworkRecovery.setChecked(false);
         backgroundNetworkRecovery.setOnCheckedChangeListener((button,checked)->{
             if(checked){autoNetworkRecovery.setChecked(false);autoHandover.cancel();}
@@ -2045,6 +2067,7 @@ public final class RootClientActivity extends Activity {
     }
     @Override protected void onResume(){
         super.onResume();
+        watchTetherChoices();
         // UI-only snapshot refresh; Service's already-owned Network,
         // route and generation are NEVER implicitly switched.
         if(!exitRequested&&autoNetworkRecovery!=null&&autoNetworkRecovery.isChecked()&&

@@ -22,7 +22,7 @@ manifest="$repo/android/root-app/AndroidManifest.xml"
 mode="${WBD_ANDROID_APK_MODE:-native}"
 if [[ "$mode" == ui-only ]]; then
     # No payload, separate package and label. Never an install-over APK.
-    sed 's/org.wbdnext.rootclient/org.wbdnext.rootclient.uitest/; s/android:label="WBD"/android:label="WBD UI Test"/; s/android:name=".RootClient/android:name="org.wbdnext.rootclient.RootClient/g' \
+    sed 's/package="org.wbdnext.rootclient"/package="org.wbdnext.rootclient.uitest"/; s/android:label="WBD"/android:label="WBD UI Test"/' \
         "$manifest" >"$work/ui-manifest.xml"
     manifest="$work/ui-manifest.xml"
     package=org.wbdnext.rootclient.uitest
@@ -84,13 +84,13 @@ elif [[ "$mode" == native || "$mode" == diagnostic-native || "$mode" == handoff-
             version_code=3053
             version_name=0.3053
             if [[ "${WBD_ANDROID_QUALIFICATION_COEXIST:-0}" == 1 ]]; then
-                package=org.wbdnext.rootclient.h3073qual
-                label="WBD Root 0.3073 Test"
-                version_code=3073
-                version_name=0.3073
+                package=org.wbdnext.rootclient.h3074qual
+                label="WBD Root 0.3074 Test"
+                version_code=3074
+                version_name=0.3074
             fi
         fi
-        sed "s/package=\"org.wbdnext.rootclient\"/package=\"$package\"/; s/android:label=\"WBD\"/android:label=\"$label\"/; s/android:name=\"\.RootClient/android:name=\"org.wbdnext.rootclient.RootClient/g" \
+        sed "s/package=\"org.wbdnext.rootclient\"/package=\"$package\"/; s/android:label=\"WBD\"/android:label=\"$label\"/" \
             "$manifest" >"$work/candidate-manifest.xml"
         manifest="$work/candidate-manifest.xml"
     fi
@@ -168,5 +168,9 @@ mkdir -p "$(dirname "$out")"
     --out "$out" "$work/aligned.apk"
 "$bt/apksigner" verify --verbose --print-certs "$out"
 "$bt/aapt2" dump badging "$out" | grep -F "name='$package'"
+"$bt/aapt2" dump xmltree "$out" --file AndroidManifest.xml > "$work/manifest.tree"
+for component in RootClientActivity RootClientService RootDeviceVpnService; do
+    grep -F "=\"org.wbdnext.rootclient.$component\"" "$work/manifest.tree" >/dev/null
+done
 printf 'WBD_M0_ANDROID_ROOT_APK source=%s mode=%s package=%s sha256=%s\n' \
     "$source_sha" "$mode" "$package" "$(sha256sum "$out" | awk '{print $1}')"

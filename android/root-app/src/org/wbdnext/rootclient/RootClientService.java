@@ -92,7 +92,7 @@ public final class RootClientService extends Service {
     }
     private volatile String ownerExecutable="wbd-v4-client-arm64";
     private ConnectivityManager watchedManager;
-    private ConnectivityManager.NetworkCallback watchedCallback;
+    private ConnectivityManager.NetworkCallback watchedCallback,watchedDefaultCallback;
     private NetworkScopeGate watchedGate;
     private BroadcastReceiver installedPackageWatch;
     // Fixed-enum stage events plus A47 strictly typed numeric original
@@ -160,19 +160,52 @@ public final class RootClientService extends Service {
             watchedGate=gate;
         }
     }
+    // Android can move its default Network while the previously selected link
+    // is still up. For auto selection + background recovery, reuse joined
+    // Stop/Start so the new App DNS owner is attached to the new path.
+    private synchronized void watchAutomaticDefaultNetwork(){
+        final ConnectivityManager cm=watchedManager;
+        final NetworkScopeGate gate=watchedGate;
+        if(cm==null||gate==null||watchedDefaultCallback!=null)return;
+        ConnectivityManager.NetworkCallback cb=new ConnectivityManager.NetworkCallback(){
+            private void changed(Network candidate){
+                long handle=candidate.getNetworkHandle();
+                if(gate.selected(handle))return;
+                networkEvents.post(()->{
+                    if(!sessionUiReady||stopping.get())return;
+                    Network active=cm.getActiveNetwork();
+                    if(active==null||active.getNetworkHandle()!=handle)return;
+                    PhysicalNetwork next=PhysicalNetwork.recoveryTarget(RootClientService.this,0);
+                    if(next!=null&&next.handle==handle&&gate.newDefault(handle,active.getNetworkHandle(),next.validatedByAndroid))
+                        requestStop("PHYSICAL_NETWORK_DEFAULT_CHANGED");
+                });
+            }
+            @Override public void onCapabilitiesChanged(Network network,NetworkCapabilities caps){
+                if(caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)&&PhysicalNetwork.physicalUnderlay(caps))
+                    changed(network);
+            }
+            @Override public void onLinkPropertiesChanged(Network network,LinkProperties link){changed(network);}
+        };
+        try{
+            cm.registerDefaultNetworkCallback(cb,networkEvents);
+            watchedDefaultCallback=cb;
+        }catch(RuntimeException failure){
+            Log.w("WBD_ROOT","Default network observation unavailable: "+failure.getClass().getSimpleName());
+        }
+    }
     private void stopWatchingPhysicalNetwork(){
         RootTetherScope oldTether=tetherWatch;tetherWatch=null;
         if(oldTether!=null)oldTether.close();
         ConnectivityManager cm;
-        ConnectivityManager.NetworkCallback cb;
+        ConnectivityManager.NetworkCallback cb,defaultCb;
         synchronized(this){
-            cm=watchedManager;cb=watchedCallback;
+            cm=watchedManager;cb=watchedCallback;defaultCb=watchedDefaultCallback;
             if(watchedGate!=null)watchedGate.close();
-            watchedManager=null;watchedCallback=null;watchedGate=null;
+            watchedManager=null;watchedCallback=null;watchedDefaultCallback=null;watchedGate=null;
         }
-        if(cm!=null&&cb!=null){
-            try{cm.unregisterNetworkCallback(cb);}
-            catch(IllegalArgumentException ignored){/* already unregistered */ }
+        if(cm!=null){
+            if(cb!=null)try{cm.unregisterNetworkCallback(cb);}catch(IllegalArgumentException ignored){}
+            if(defaultCb!=null)try{cm.unregisterNetworkCallback(defaultCb);}catch(IllegalArgumentException ignored){}
         }
     }
     // Package removal/replacement is a protected Android system broadcast.
@@ -1382,6 +1415,8 @@ public final class RootClientService extends Service {
         if(generation==null||!generation.equals(ownerToken)||
            !running.get()||stopping.get())return;
         updateNotification("原生 M4 / UID 路由就绪");
+        if(snapshot!=null&&snapshot.recoverNetwork&&snapshot.request.getBooleanExtra("auto_underlay",false))
+            watchAutomaticDefaultNetwork();
         if(snapshot==null||snapshot.delayMillis==0)return;
         if(rotationDeadline!=null)networkEvents.removeCallbacks(rotationDeadline);
         rotationDeadline=()->{

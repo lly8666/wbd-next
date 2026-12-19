@@ -49,6 +49,15 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Check Android default-network handoff policy
+        if: matrix.goarch == 'amd64' && contains(github.event.head_commit.message, '[h3074-coexist]')
+        shell: bash
+        run: |
+          set -euo pipefail
+          output="$(mktemp -d "$RUNNER_TEMP/wbd-default-network.XXXXXXXX")"
+          javac -d "$output" android/root-app/src/org/wbdnext/rootclient/NetworkScopeGate.java android/root-app/ci/NetworkScopeGateTest.java
+          java -cp "$output" org.wbdnext.rootclient.NetworkScopeGateTest
+          echo 'H3074_DEFAULT_NETWORK_GATE_PASS'
       - name: NDK r27c same-source Android Go CLI and Rust .so
         shell: bash
         run: |
@@ -83,7 +92,7 @@ jobs:
           DIAGNOSTIC_APK: ${{ contains(github.event.head_commit.message, '[h3042-android-postauth]') }}
           HANDOFF_APK: ${{ contains(github.event.head_commit.message, '[h3043-android-handoff]') }}
           H3047_DNS_APK: ${{ contains(github.event.head_commit.message, '[h3047-android-dns-build]') }}
-          WBD_ANDROID_QUALIFICATION_COEXIST: ${{ contains(github.event.head_commit.message, '[h3073-coexist]') && '1' || '0' }}
+          WBD_ANDROID_QUALIFICATION_COEXIST: ${{ contains(github.event.head_commit.message, '[h3074-coexist]') && '1' || '0' }}
           H3053_CELL_L3_APK: ${{ contains(github.event.head_commit.message, '[h3053-android-ipv6-l3-build]') }}
           H3052_NATIVE_APK: ${{ (contains(github.event.head_commit.message, '[h3052-android-native-diagnostic-build]') || contains(github.event.head_commit.message, '[h3053-android-ipv6-l3-build]')) }}
           H3051_AAAA_APK: ${{ (contains(github.event.head_commit.message, '[h3051-android-system-aaaa-build]') || (contains(github.event.head_commit.message, '[h3052-android-native-diagnostic-build]') || contains(github.event.head_commit.message, '[h3053-android-ipv6-l3-build]'))) }}
@@ -176,8 +185,8 @@ jobs:
             apk_package=org.wbdnext.rootclient.h3053
             apk_label="WBD Root 0.3053"
             if [[ "${WBD_ANDROID_QUALIFICATION_COEXIST:-0}" == 1 ]]; then
-              apk_package=org.wbdnext.rootclient.h3073qual
-              apk_label="WBD Root 0.3073 Test"
+              apk_package=org.wbdnext.rootclient.h3074qual
+              apk_label="WBD Root 0.3074 Test"
             fi
           fi
           if [[ "$H3045_MANAGED_DNS" = true || "$H3047_DNS_APK" = true || "$H3048_DNS_APK" = true ]]; then export WBD_ANDROID_ENABLE_MANAGED_DNS=1; fi
@@ -208,7 +217,7 @@ jobs:
             [[ "$H3051_AAAA_APK" != true ]] || apk_version=3051
             [[ "$H3052_NATIVE_APK" != true ]] || apk_version=3052
             [[ "$H3053_CELL_L3_APK" != true ]] || apk_version=3053
-            [[ "$WBD_ANDROID_QUALIFICATION_COEXIST" != 1 ]] || apk_version=3073
+            [[ "$WBD_ANDROID_QUALIFICATION_COEXIST" != 1 ]] || apk_version=3074
             grep -F "package: name='$apk_package' versionCode='${apk_version}'" android-root-native/apk-badging.txt
           fi
           python3 - <<'PY'
@@ -231,6 +240,49 @@ jobs:
           name: m0-android-root-native-${{ matrix.goarch }}
           path: android-root-native/
           if-no-files-found: error
+          retention-days: 14
+
+  stock-root-ui-entry:
+    needs: android-native
+    if: contains(github.event.head_commit.message, '[h3074-coexist]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      WBD_ANDROID_FIXTURE_FOREGROUND: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: m0-android-root-native-amd64
+          path: android-root-native
+      - name: Install stock Android 16 tools
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:?missing Android SDK}"
+          "$sdk/cmdline-tools/latest/bin/sdkmanager" --install 'platform-tools' 'emulator' 'system-images;android-36;default;x86_64'
+          echo "$sdk/platform-tools" >> "$GITHUB_PATH"
+          test -c /dev/kvm
+          test -c /dev/net/tun
+          if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm; fi
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq iproute2 iptables iputils-ping libpulse0 dnsmasq-base
+      - name: Check signed APK component registration and actual entry controls
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: |
+          set -euo pipefail
+          (cd android-root-native && sha256sum -c APK_SHA256)
+          jq -e --arg s "$GITHUB_SHA" '.source_sha==$s' android-root-native/manifest.json
+          python3 -u tools/m0_android_vpnfd_root_ui.py android-root-native/wbd-root-debug.apk org.wbdnext.rootclient.h3074qual
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: "!cancelled()"
+        with:
+          name: h3074-android-entry-receipt
+          path: root-vpn-ui-receipt.json
+          if-no-files-found: warn
           retention-days: 14
 
   linux-native:

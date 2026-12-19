@@ -12,6 +12,9 @@ final class NetworkScopeGate {
         this.handle=handle;
     }
     boolean selected(long candidate){return active.get()&&candidate==handle;}
+    boolean newDefault(long candidate,long current,boolean validated){
+        return active.get()&&candidate!=0&&candidate!=handle&&candidate==current&&validated;
+    }
     boolean lost(long candidate){return selected(candidate);}
     boolean changed(long candidate,boolean valid){return selected(candidate)&&!valid;}
     boolean blocked(long candidate,boolean blocked){return selected(candidate)&&blocked;}
