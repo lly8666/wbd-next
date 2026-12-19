@@ -459,6 +459,8 @@ final class RootDiagnosticReport {
             if(event.contains("|ADMISSION_RETURNED_"))admission=event.substring(event.indexOf('|')+1);
             if(event.endsWith("|ORIGINAL_GO_ADMISSION_VERIFIED"))admission="VERIFIED";
         }
+        out.append("app_ipv6_route=").append(has(session,"APP_FAMILY_FALLBACK")?"FILTER_ONLY":
+            has(session,"APP_FAMILY_READY")?"EARLY_UNREACHABLE":"NOT_OBSERVED").append('\n');
         out.append("managed_dns6_transport=").append(dns6).append('\n');
         out.append("last_admission_result=").append(admission).append('\n');
         for(String family:new String[]{"4","6"}){

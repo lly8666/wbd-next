@@ -21,6 +21,7 @@ const GroupMaxUIDs = 16
 const groupVersion = 2
 
 type GroupPlan struct {
+ AppFamily bool `json:"app_family,omitempty"`
  BlockIPv6Egress bool `json:"block_ipv6_egress,omitempty"`
  Version int `json:"version"`
  UIDs []int `json:"uids"`
@@ -227,6 +228,7 @@ func (s *GroupSession) removeExact(p GroupPlan)error{
  if route{
   if _,err=s.run(routeDel(p.Tun)...);err!=nil{return err}
  }
+ if p.AppFamily{if cause:=appFamilyChange(p.Nonce,dnsUIDs(p.UIDs...),dnsRemove);cause!=nil{return cause}}
  if err=changeIPv6Guard(s.run,p.BlockIPv6Egress,p.Nonce,dnsUIDs(p.UIDs...),"remove");err!=nil{return err}
  if err=s.requireEmpty(p);err!=nil{return err}
  if err=os.Remove(s.journal);err!=nil{return err}
@@ -287,11 +289,13 @@ func NewGroup(run Runner,path string,original GroupPlan,batches ...DirectBatch)(
   }
  }
  if err=s.requireEmpty(original);err!=nil{return nil,err}
+ original.AppFamily=original.AppFamily && original.BlockIPv6Egress && appFamilyPreflight(original.Nonce,dnsUIDs(original.UIDs...))
  if err=prepareOptionalDNS(path,&original.LocalDNS,dnsUIDs(original.UIDs...),func()error{return groupWrite(path,original)});err!=nil{return nil,err}
  s.plan=original
  if err=changeIPv6Guard(s.run,original.BlockIPv6Egress,original.Nonce,dnsUIDs(original.UIDs...),"add");err!=nil{
   return nil,errors.Join(err,s.removeExact(original))
  }
+ if original.AppFamily{if cause:=enableAppFamily(original.Nonce,dnsUIDs(original.UIDs...));cause!=nil{return nil,errors.Join(cause,s.removeExact(original))}}
  if _,err=s.run(routeAdd(original.Tun)...);err!=nil{
   return nil,errors.Join(err,s.removeExact(original))
  }

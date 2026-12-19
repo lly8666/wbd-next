@@ -123,6 +123,8 @@ final class RootDiagnosticReceipt {
         // credential text, path, mode value, uid, PID or SELinux label.
         APP_PRIVATE_CREDENTIALS_0600_VERIFIED,
         APP_PRIVATE_CREDENTIALS_UNSAFE,
+        APP_FAMILY_READY,
+        APP_FAMILY_FALLBACK,
         DNS6_READY,
         DNS6_UNAVAILABLE,
         DNS4_A_REPLY,

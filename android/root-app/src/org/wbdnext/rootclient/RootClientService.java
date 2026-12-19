@@ -766,6 +766,8 @@ public final class RootClientService extends Service {
                     if(line.length()<128){
                         String body=OriginalGoMilestones.goTimePrefix(line)?line.substring(20):line;
                         switch(body){
+                            case "V4_PUBLIC_ANDROID_APP_FAMILY_READY":trace(RootDiagnosticReceipt.Event.APP_FAMILY_READY);break;
+                            case "V4_PUBLIC_ANDROID_APP_FAMILY_FALLBACK":trace(RootDiagnosticReceipt.Event.APP_FAMILY_FALLBACK);break;
                             case "V4_PUBLIC_ANDROID_DNS6_READY":trace(RootDiagnosticReceipt.Event.DNS6_READY);break;
                             case "V4_PUBLIC_ANDROID_DNS6_UNAVAILABLE":trace(RootDiagnosticReceipt.Event.DNS6_UNAVAILABLE);break;
                             case "V4_PUBLIC_ANDROID_DNS4_A_REPLY":trace(RootDiagnosticReceipt.Event.DNS4_A_REPLY);break;

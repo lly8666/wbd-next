@@ -1,0 +1,9 @@
+# H3080 Android Root application route selection
+
+H3079 experimentally separated UDP family selection from late OUTPUT filtering. For single, selected and all ordinary app scopes, request a per-UID IPv6 unreachable route after the mandatory guard. Preflight the priority range before journaling. Preserve local DNS interception via TCP/UDP 53 and retain OUTPUT protection. Root carrier sockets and excluded UIDs keep their existing paths. Remove exact rules in reverse order during Stop or recovery. No VPN service activation or link toggle. The resolver cache, app-private lookups and framework LinkProperties are not changed.
+
+Build and isolated Linux/Android controls pending. No claim of physical app recovery.
+
+```feature-impact
+{"kind":"updated","ids":["android-root-client"],"reason":"Earlier per-app IPv6 route rejection in Root mode with exact cleanup, fallback and diagnostics."}
+```

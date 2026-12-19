@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "android-root-client",
   "name": "Android Root 客户端（M0 实验）",
-  "summary": "Android Root: one scope selector for all Apps, selected Apps, or opt-in system VPN; existing Root sharing and Android default-network recovery.",
+  "summary": "Root app IPv4 selection with early per-UID IPv6 unreachable when supported. Independent IPv6 server transport.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-android-root-port",
@@ -99,7 +99,7 @@
     {"platform":"Stock Android API36 x86_64 / exact H3074 APK","scope":"PackageManager exact service, sharing controls, system consent and denial. Host default-network gate. No Root business or physical tether/cellular.","status":"FUNCTIONAL_PASS","source_sha":"ce36b629fa3a1ff105bc691a34299a71272433de","evidence":"docs/evidence/M0/H3074-ANDROID-ENTRY-SCOPED-RESULT.json"}
   ],
   "limitations": [
-    "H3075 Android: no inner IPv6 egress. Local DNS6 requires managed mode, eligible resolver, selected UID/NetID and kernel support. Cellular app outcome remains unverified.",
+    "H3080 early route fallback keeps the OUTPUT guard. Physical cellular playback unverified.",
     "No provisioning or acquisition of privileges; user's existing authorized device manager only.",
     "Applications use IPv4. Managed DNS can accept local queries for selected Network IPv6 DNS addresses, with IPv4 upstreams. IPv6 server addresses are supported independently from inner IPv6; Android Private DNS and application-encrypted DNS are not altered. Real cellular, authorized physical manager and hotspot forwarding are separate qualifications.",
     "Older results and UI-only replays do not qualify the current APK or real device."
