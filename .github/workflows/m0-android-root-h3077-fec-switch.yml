@@ -1,4 +1,4 @@
-name: Android 16 Normal Off and Fixed6 switch
+name: Android 16 Normal switch and Game Off cold start
 on:
   push:
     branches: [experiment/m0-android-root-port]
@@ -14,7 +14,12 @@ jobs:
     if: contains(github.event.head_commit.message, '[h3077-android-fec-switch]')
     runs-on: ubuntu-24.04
     timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        case: [normal-switch, game-off]
     env:
+      WBD_ANDROID_MODE_CASE: ${{ matrix.case }}
       WBD_ANDROID_ARTIFACT_SOURCE: 54b352fcbfaeea2bf1b28a89b3a85508b9801b7f
       NATIVE_RUN: '50495654753'
       WBD_ANDROID_OWNER_PKG: org.wbdnext.rootclient.h3080qual
@@ -80,14 +85,14 @@ jobs:
           (cd linux-peer && sha256sum -c SHA256SUMS)
           (cd android-root-native && sha256sum -c SHA256SUMS && sha256sum -c APK_SHA256)
           "$sdk/build-tools/35.0.0/apksigner" verify android-root-native/wbd-root-debug.apk
-      - name: One stock ordinary app across Off, Fixed6, and Off against the same owned peer
+      - name: Verify actual ordinary App data on the selected Android mode scenario
         env:
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
         run: python3 -u tools/m0_android_root_fec_switch.py
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: "!cancelled()"
         with:
-          name: h3077-fec-switch-receipt
+          name: h3082-mode-receipt-${{ matrix.case }}
           path: fec-switch-receipt.json
           if-no-files-found: warn
           retention-days: 14

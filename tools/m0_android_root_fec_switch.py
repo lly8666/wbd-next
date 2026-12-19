@@ -139,23 +139,27 @@ def probe_app(owners,log,net,nonce):
 
 
 @contextmanager
-def client_owner(private,guest_dir,net,owner_uid,mode,seq,summary):
+def client_owner(private,guest_dir,net,owner_uid,mode,seq,summary,installation="install"):
+    lanes={"game2":2,"game4":4}.get(mode,0)
     base=["env",f"LD_LIBRARY_PATH={guest_dir}",guest_dir+"/wbd-v4-client",
           "--raw-interface",net["network_ifname"],"--local-ip",CLIENT4,"--local-port",str(44100+seq),
           "--peer-ip",SERVER4,"--peer-port",str(PORT),"--tun-name",TUN,"--auto-ip","--username","bench",
           "--password-file",guest_dir+"/password","--route-key-hex-file",guest_dir+"/route-key.hex",
-          "--installation-id-file",guest_dir+"/install","--tls-verify-server","--tls-ca-pem",guest_dir+"/cert.pem",
+          "--installation-id-file",guest_dir+"/"+installation,"--tls-verify-server","--tls-ca-pem",guest_dir+"/cert.pem",
           "--server-name",TLS_NAME,"--android-network-handle",net["network_handle"],"--android-route-all-apps",
           "--android-route-exclude-appids",net["exclusions"],"--android-app-dns-mode","tunnel",
           "--android-app-dns-user","0","--android-app-dns-tunnel",TUNNEL_DNS,
           "--outer-repair","off","--mode",mode]
     if mode=="fec-fixed":base+=["--fec-profile","6"]
+    if lanes:base+=["--game-fec","off"]
     pid=guest_dir+"/pid"
     log=private/f"client-{seq}.log"
     with log.open("w") as stdout:
         child=subprocess.Popen(["adb","-s",SERIAL,"shell",f"echo $$ > {pid}; exec "+shlex.join(base)],stdout=stdout,stderr=subprocess.STDOUT)
         try:
-            ready(child,log,"V4_ORIGINAL_GO_CLIENT_NATIVE_READY")
+            marker=(f"V4_ORIGINAL_GO_GAME_NATIVE_READY role=client lanes={lanes} " if lanes
+                    else "V4_ORIGINAL_GO_CLIENT_NATIVE_READY")
+            ready(child,log,marker)
             mtu=re.search(r"\bmtu (\d+)\b",guest("ip","-o","link","show","dev",TUN))
             lease=re.search(r"\binet (10\.66\.0\.\d+)/32\b",guest("ip","-4","-o","addr","show","dev",TUN))
             lease_path=private/"first-lease"
@@ -185,6 +189,11 @@ def client_owner(private,guest_dir,net,owner_uid,mode,seq,summary):
             summary["admission_kind"]=re.findall(
                 r"V4_PUBLIC_NATIVE_COLD_TLS_RESULT role=client attempt=\d+ class=(timeout|cancelled|eof|other) retry=(?:true|false)",raw)
         text=log.read_text()
+        if lanes:
+            summary["off_applied"]=f"V4_PUBLIC_GAME_FEC_APPLIED role=client lanes={lanes} mode=off profile=0" in text
+            summary["lane_ids"]=sorted(set(map(int,re.findall(
+                r"V4_PUBLIC_GAME_GROUP_LANE_READY role=client group_generation=\d+ lane=(\d+) [^\n]*grouped_commit=1",text))))
+            summary["game_stop"]=f"V4_PUBLIC_GAME_NATIVE_STOP_DRAINED role=client lanes={lanes}" in text
         if mode=="fec-fixed":
             rx=re.search(r"V4_PUBLIC_FEC2_RX_PROOF role=client source_seen=(\d+) source_accepted=(\d+) parity_seen=(\d+) parity_accepted=(\d+) systematic_candidate=(\d+) recovered_candidate=(\d+) systematic_tun=(\d+) recovered_tun=(\d+) tun_failed=(\d+) decoder_rejected=(\d+)",text)
             summary["fec6_applied"]=bool(re.search(r"V4_PUBLIC_FEC2_READBACK role=client mode=fixed requested=1 applied=1 profile=6 pending=false",text))
@@ -196,8 +205,46 @@ def client_owner(private,guest_dir,net,owner_uid,mode,seq,summary):
         assert summary["stop_exit_zero"] and summary["redirect_removed"] and summary["tun_removed"],"owned Stop did not complete"
 
 
+def read_server_stages(log):
+    if log is None or not log.is_file():
+        return {}
+    text=log.read_text(errors="replace")
+    return {
+        "reject_stages":re.findall(r"V4_PUBLIC_GAME_MULTI_ADMISSION_REJECT stage=([a-z0-9_]+) class=([a-z0-9_]+) ",text)[-25:],
+        "normal_replacement_promoted":text.count("V4_PUBLIC_MIXED_NORMAL_B_CLIENT_READY "),
+        "normal_predecessors_scheduled":text.count("V4_PUBLIC_NORMAL_OLD_SERVER_RETIRE_SCHEDULED "),
+        "normal_predecessors_retired":text.count("V4_PUBLIC_MIXED_NORMAL_STOP_DRAINED reason=same-protected-normal-grace-expired "),
+        "game_off_lanes":sorted(set(map(int,re.findall(
+            r"V4_PUBLIC_GAME_FEC_APPLIED role=server lanes=([24]) mode=off profile=0",text))))
+    }
+
+
+def check_game_off(app, private, guest_dir, net, owner_uid, proof, server_log):
+    # Independent client installations under the same already-started owned
+    # service. One mode failure must not conceal the other mode's observation.
+    for mode,lanes in (("game2",2),("game4",4)):
+        stage=proof["stages"].setdefault(mode,{})
+        try:
+            assert app.dns(4)[1]=="PHYSICAL_A","fresh physical DNS control"
+            with client_owner(private,guest_dir,net,owner_uid,mode,lanes,stage,installation="install-"+mode):
+                stage["fresh_dns"]=app.dns(4)[1]
+                stage["fresh_ip"]=app.data()
+            stage["pass"]=(stage["off_applied"] and stage["game_stop"] and
+                stage["lane_ids"]==list(range(1,lanes+1)) and
+                stage["fresh_dns"]=="TUNNEL_A" and all(stage["fresh_ip"].values()))
+        except (AssertionError,RuntimeError,TimeoutError,EOFError) as e:
+            stage["pass"]=False
+            stage["fixture_error_class"]=type(e).__name__
+    proof["server"]=read_server_stages(server_log)
+    ok=all(s["pass"] for s in proof["stages"].values()) and proof["server"].get("game_off_lanes")==[2,4]
+    proof["result"]="PASS" if ok else "FAIL"
+    assert ok,"Game Off cold-start control failed; see typed receipt"
+
+
 def main():
     hosted()
+    case=os.environ.get("WBD_ANDROID_MODE_CASE","normal-switch")
+    assert case in ("normal-switch","game-off")
     android=Path("android-root-native").resolve()
     linux=Path("linux-peer").resolve()
     replay=Path(os.environ["RUNNER_TEMP"])/"fec-switch-provenance"
@@ -206,6 +253,8 @@ def main():
     private=Path(os.environ["RUNNER_TEMP"])/"fec-switch-private"
     private.mkdir(mode=0o700)
     path=Path("fec-switch-receipt.json")
+    proof["case"]=case
+    server_log=None
     step="SOURCE"
     try:
         native=native_products(android,linux,SOURCE,replay_inputs=None if SOURCE==os.environ["GITHUB_SHA"] else replay)
@@ -265,6 +314,11 @@ def main():
                 ready(origin,origin_log,"OWNED_ORIGIN_READY")
                 control=private/"foreground-app.log"
                 with probe_app(session,control,net,zone.selected_nonce) as app:
+                    if case=="game-off":
+                        step="GAME_OFF_COLD"
+                        check_game_off(app,private,guest_dir,net,owner_uid,proof,server_log)
+                        step="COMPLETE"
+                        return
                     step="INITIAL_OFF"
                     assert app.dns(4)[1]=="PHYSICAL_A","missing clean physical DNS control"
                     off=stage.setdefault("initial_off",{})
@@ -325,6 +379,7 @@ def main():
                 step="COMPLETE"
     finally:
         proof["stage"]=step
+        proof["server"]=read_server_stages(server_log)
         path.write_text(json.dumps(proof,indent=2)+"\n")
         print(json.dumps(proof),flush=True)
 
