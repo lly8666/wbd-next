@@ -164,17 +164,24 @@ def client_owner(private,guest_dir,net,owner_uid,mode,seq,summary):
             summary.update(tun_mtu=int(mtu[1]),same_lease=lease_path.read_text()==lease[1],native_ready=True)
             yield owned_port()
         finally:
-            raw=log.read_text(errors="replace")
-            summary["last_start_markers"]=[
-                "/".join(filter(None,(event,error))) for event,error in
-                re.findall(r"V4_PUBLIC_ANDROID_([A-Z_0-9]+) role=client(?: class=([a-zA-Z_0-9]+))?",raw)][-22:]
-            summary["managed_dns_ready"]="V4_PUBLIC_ANDROID_MANAGED_DNS_READY" in raw
-            summary["admission_kind"]=re.findall(r"V4_PUBLIC_NATIVE_COLD_TLS_RESULT role=client attempt=\d+ class=(timeout|cancelled|eof|other) retry=(?:true|false)",raw)
             if child.poll() is None:
                 runner_pid=guest("cat",pid)
                 assert runner_pid.isdecimal()
                 guest("kill","-TERM",runner_pid)
                 child.wait(timeout=25)
+            raw=log.read_text(errors="replace")
+            summary["last_start_markers"]=[
+                "/".join(filter(None,(event,error))) for event,error in
+                re.findall(r"V4_PUBLIC_ANDROID_([A-Z_0-9]+) role=client(?: class=([a-zA-Z_0-9]+))?",raw) if event!="POSTAUTH_STAGE"][-22:]
+            summary["postauth"]=[
+                phase+"/"+outcome for phase,outcome in re.findall(
+                    r"V4_PUBLIC_ANDROID_POSTAUTH_STAGE role=client phase=([A-Z_]+) outcome=(begin|ok|fail)",raw)][-22:]
+            summary["dns4_retired"]=[int(n) for n in re.findall(
+                r"V4_PUBLIC_ANDROID_DNS4_UDP_STOP_FLOW_RETIRED count=(\d+)",raw)]
+            summary["dns4_retirement_unavailable"]="V4_PUBLIC_ANDROID_DNS4_UDP_STOP_FLOW_UNAVAILABLE" in raw
+            summary["managed_dns_ready"]="V4_PUBLIC_ANDROID_MANAGED_DNS_READY" in raw
+            summary["admission_kind"]=re.findall(
+                r"V4_PUBLIC_NATIVE_COLD_TLS_RESULT role=client attempt=\d+ class=(timeout|cancelled|eof|other) retry=(?:true|false)",raw)
         text=log.read_text()
         if mode=="fec-fixed":
             rx=re.search(r"V4_PUBLIC_FEC2_RX_PROOF role=client source_seen=(\d+) source_accepted=(\d+) parity_seen=(\d+) parity_accepted=(\d+) systematic_candidate=(\d+) recovered_candidate=(\d+) systematic_tun=(\d+) recovered_tun=(\d+) tun_failed=(\d+) decoder_rejected=(\d+)",text)
@@ -199,7 +206,7 @@ def main():
     path=Path("fec-switch-receipt.json")
     step="SOURCE"
     try:
-        native=native_products(android,linux,SOURCE,replay_inputs=replay)
+        native=native_products(android,linux,SOURCE,replay_inputs=None if SOURCE==os.environ["GITHUB_SHA"] else replay)
         with zipfile.ZipFile(android/"wbd-root-debug.apk") as z:
             prefix="assets/native-amd64/"
             assert z.read(prefix+"SOURCE").decode().strip()==SOURCE

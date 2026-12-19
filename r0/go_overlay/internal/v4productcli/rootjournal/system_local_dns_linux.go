@@ -176,7 +176,11 @@ type dnsNetlink struct {
 }
 
 func openDNSNetlink() (*dnsNetlink, error) {
-	fd, err := unix.Socket(unix.AF_NETLINK, unix.SOCK_RAW|unix.SOCK_CLOEXEC, unix.NETLINK_ROUTE)
+	return openDNSNetlinkFamily(unix.NETLINK_ROUTE)
+}
+
+func openDNSNetlinkFamily(family int) (*dnsNetlink, error) {
+	fd, err := unix.Socket(unix.AF_NETLINK, unix.SOCK_RAW|unix.SOCK_CLOEXEC, family)
 	if err != nil {
 		return nil, err
 	}
@@ -191,6 +195,10 @@ func openDNSNetlink() (*dnsNetlink, error) {
 }
 
 func (n *dnsNetlink) request(typ, flags uint16, body []byte, visit func([]byte) error) error {
+	return n.requestNetlink(typ, flags, unix.RTM_NEWRULE, 0, body, visit)
+}
+
+func (n *dnsNetlink) requestNetlink(typ, flags, reply, requiredFlags uint16, body []byte, visit func([]byte) error) error {
 	n.seq++
 	b := make([]byte, unix.NLMSG_HDRLEN, unix.NLMSG_HDRLEN+len(body))
 	binary.NativeEndian.PutUint32(b, uint32(len(b)+len(body)))
@@ -239,8 +247,8 @@ func (n *dnsNetlink) request(typ, flags uint16, body []byte, visit func([]byte) 
 					return errors.New("invalid IPv4 rule acknowledgment")
 				}
 				return nil
-			case unix.RTM_NEWRULE:
-				if visit == nil {
+			case reply:
+				if visit == nil || msg.Header.Flags&requiredFlags != requiredFlags {
 					return errors.New("unexpected IPv4 rule data")
 				}
 				if err := visit(msg.Data); err != nil {

@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -437,6 +438,22 @@ func (s *ManagedDNSOwner) withdraw(x managedDNSState) error {
 		if e = s.firewall("nat", "-D", r); e != nil {
 			return e
 		}
+	}
+	// Removing a REDIRECT rule does not retire its established UDP NAT
+	// mappings. A client retaining the same socket can still hit the old
+	// random loopback port on the next Start. Only an actual owned UDP
+	// REDIRECT readback authorizes cleanup of that listener's mappings.
+	udpRule := managedFirewallKey(s.plan.redirects()[0])
+	for _, r := range x.redirects {
+		if managedFirewallKey(r) != udpRule {
+			continue
+		}
+		if count, err := retireManagedDNSUDP4(uint16(s.plan.Port)); err != nil {
+			log.Print("V4_PUBLIC_ANDROID_DNS4_UDP_STOP_FLOW_UNAVAILABLE")
+		} else {
+			log.Printf("V4_PUBLIC_ANDROID_DNS4_UDP_STOP_FLOW_RETIRED count=%d", count)
+		}
+		break
 	}
 	if x.up {
 		if _, e = s.ip(s.plan.route("del", true)...); e != nil {
