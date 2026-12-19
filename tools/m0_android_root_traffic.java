@@ -189,6 +189,66 @@ public final class m0_android_root_traffic extends Instrumentation {
         out.putString("socket_path","android-system-resolver-unbound");
     }
 
+    // Owned stock AVD only. Match the IPv6 DNS address actually advertised
+    // on one exact Wi-Fi Network. The two arms use the same app UID.
+    private void verifyDnsSocketOwner(Bundle out) throws Exception {
+        String kind=args.getString("dns_owner_kind"),nonce=args.getString("dns_owner_nonce");
+        if (kind==null||!kind.matches("advertised|raw|platform")||
+                nonce==null||!nonce.matches("[0-9a-f]{16}")) {
+            throw new IllegalArgumentException("only owned IPv6 DNS scope fixture");
+        }
+        long handle=Long.parseLong(args.getString("dns_handle"));
+        InetAddress resolver=InetAddress.getByName("fd42:b0d:79::2");
+        ConnectivityManager cm=getTargetContext().getSystemService(ConnectivityManager.class);
+        Network chosen=null;
+        long limit=SystemClock.elapsedRealtime()+12000;
+        do {
+            for (Network candidate:cm.getAllNetworks()) {
+                if(candidate.getNetworkHandle()!=handle)continue;
+                NetworkCapabilities caps=cm.getNetworkCapabilities(candidate);
+                LinkProperties lp=cm.getLinkProperties(candidate);
+                if(caps!=null&&caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)&&
+                        !caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)&&lp!=null&&
+                        args.getString("iface").equals(lp.getInterfaceName())){
+                    String privateName=lp.getPrivateDnsServerName();
+                    if(lp.isPrivateDnsActive()||(privateName!=null&&!privateName.isEmpty()))
+                        out.putString("dns_owner_link","PRIVATE_DNS_ACTIVE_OR_STRICT");
+                    else if(!lp.getDnsServers().contains(resolver))
+                        out.putString("dns_owner_link","OWNED_IPV6_DNS_NOT_ADVERTISED");
+                    else if(lp.getDnsServers().size()!=1)out.putString("dns_owner_link","OTHER_DNS_PRESENT");
+                    else{chosen=candidate;break;}
+                }
+            }
+            if(chosen==null)SystemClock.sleep(200);
+        } while(chosen==null&&SystemClock.elapsedRealtime()<limit);
+        if(chosen==null)throw new IllegalStateException("sole advertised plain IPv6 DNS not proved on exact Network");
+        out.putString("dns_owner_network",Long.toString(chosen.getNetworkHandle()));
+        out.putString("dns_owner_sole_advertised_ipv6","true");
+        out.putString("dns_owner_arm",kind);
+        if("advertised".equals(kind))return;
+        String question=kind+"."+nonce+".uidpair.m0.test.";
+        String expected="198.18.0.53";
+        if("platform".equals(kind)){
+            InetAddress[] answers=chosen.getAllByName(question);
+            if(answers.length!=1||!expected.equals(answers[0].getHostAddress()))
+                throw new IllegalStateException("platform resolver did not read owned A answer");
+        }else{
+            final int id=0x4736;
+            byte[] data=fixtureQuery(question,id);
+            try(DatagramSocket sock=new DatagramSocket(null)){
+                chosen.bindSocket(sock);
+                sock.connect(resolver,53);
+                sock.setSoTimeout(5000);
+                sock.send(new DatagramPacket(data,data.length));
+                DatagramPacket reply=new DatagramPacket(new byte[512],512);
+                sock.receive(reply);
+                if(fixtureDnsReply(Arrays.copyOf(reply.getData(),reply.getLength()),id,false,expected))
+                    throw new IllegalStateException("owned UDP53 A answer unexpectedly truncated");
+            }
+        }
+        out.putString("dns_owner_owned_a_answer","true");
+    }
+
     private void verifyNonDnsTcp(Bundle out) throws Exception {
         String lease=args.getString("lease");
         if (lease==null || !lease.matches("10\\.66\\.0\\.[0-9]{3}")) {
@@ -361,6 +421,17 @@ public final class m0_android_root_traffic extends Instrumentation {
                 findPhysicalNetwork(out);
                 out.putString("result", "PASS");
                 finish(Activity.RESULT_OK, out);
+                return;
+            }
+            if ("dns-socket-owner".equals(phase)) {
+                stage="dns-socket-owner-foreground";
+                enterForeground(out);
+                stage="dns-socket-owner-exact-network";
+                verifyDnsSocketOwner(out);
+                if (!windowFocused() || importance()!=ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND)
+                    throw new IllegalStateException("ordinary DNS probe lost foreground focus");
+                out.putString("result","PASS");
+                finishTraffic(Activity.RESULT_OK,out);
                 return;
             }
             if ("ipv6-privacy".equals(phase)) {
