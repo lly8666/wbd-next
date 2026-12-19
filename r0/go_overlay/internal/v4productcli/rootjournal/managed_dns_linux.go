@@ -151,6 +151,14 @@ func managedDNSRule(priority, table int, r managedDNSRange, proto byte, mark uin
 }
 func managedRuleKey(data []byte, attrs dnsRule) (string, error) {
 	c := append([]byte(nil), data...)
+	// Newer Linux dumps the implicit exact destination-port mask.
+	// Normalize only the exact full mask on the rule's single DNS port.
+	const fraDPortMask = 29
+	if mask, port := attrs[fraDPortMask], attrs[dnsAttrDPort]; len(mask) == 2 &&
+		binary.NativeEndian.Uint16(mask) == 0xffff && len(port) == 4 &&
+		binary.NativeEndian.Uint16(port[:2]) == 53 && binary.NativeEndian.Uint16(port[2:]) == 53 {
+		delete(attrs, fraDPortMask)
+	}
 	// Linux stores tables >255 in FRA_TABLE and dumps RT_TABLE_COMPAT in the header.
 	if c[4] == 252 && len(attrs[dnsAttrTable]) == 4 {
 		c[4] = 0
