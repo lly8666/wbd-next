@@ -6,12 +6,13 @@ on:
       - '.github/workflows/m0-android-root-h3076-dns-owner-control.yml'
       - 'tools/m0_android_dns_socket_owner.py'
       - 'tools/m0_android_dns_uidroute_check.py'
+      - 'tools/m0_android_dns_cache_scope.py'
       - 'tools/m0_android_root_traffic.java'
 permissions:
   contents: read
 jobs:
   one-stock-avd:
-    if: contains(github.event.head_commit.message, '[h3076-dns-owner-control]') || contains(github.event.head_commit.message, '[h3077-dns-fib-prototype]')
+    if: contains(github.event.head_commit.message, '[h3076-dns-owner-control]') || contains(github.event.head_commit.message, '[h3077-dns-fib-prototype]') || contains(github.event.head_commit.message, '[h3077-dns-cache-boundary]')
     runs-on: ubuntu-24.04
     timeout-minutes: 16
     steps:
@@ -38,8 +39,11 @@ jobs:
         env:
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
           FIB_PROTOTYPE: ${{ contains(github.event.head_commit.message, '[h3077-dns-fib-prototype]') }}
+          CACHE_BOUNDARY: ${{ contains(github.event.head_commit.message, '[h3077-dns-cache-boundary]') }}
         run: |
-          if [[ "$FIB_PROTOTYPE" == true ]]; then
+          if [[ "$CACHE_BOUNDARY" == true ]]; then
+            python3 -u tools/m0_android_dns_cache_scope.py
+          elif [[ "$FIB_PROTOTYPE" == true ]]; then
             python3 -u tools/m0_android_dns_uidroute_check.py
           else
             python3 -u tools/m0_android_dns_socket_owner.py
@@ -51,5 +55,6 @@ jobs:
           path: |
             h3076-dns-socket-owner.json
             h3077-dns-uidroute-prototype.json
+            h3077-dns-cache-scope.json
           if-no-files-found: warn
           retention-days: 14

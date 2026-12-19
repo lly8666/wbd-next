@@ -193,7 +193,7 @@ public final class m0_android_root_traffic extends Instrumentation {
     // on one exact Wi-Fi Network. The two arms use the same app UID.
     private void verifyDnsSocketOwner(Bundle out) throws Exception {
         String kind=args.getString("dns_owner_kind"),nonce=args.getString("dns_owner_nonce");
-        if (kind==null||!kind.matches("advertised|raw|platform|relay-platform")||
+        if (kind==null||!kind.matches("advertised|raw|platform|relay-platform|cache-platform|cache-wire")||
                 nonce==null||!nonce.matches("[0-9a-f]{16}")) {
             throw new IllegalArgumentException("only owned IPv6 DNS scope fixture");
         }
@@ -226,14 +226,22 @@ public final class m0_android_root_traffic extends Instrumentation {
         out.putString("dns_owner_sole_advertised_ipv6","true");
         out.putString("dns_owner_arm",kind);
         if("advertised".equals(kind))return;
-        String question=kind+"."+nonce+".uidpair.m0.test.";
-        String expected="198.18.0.53";
+        String question=(kind.startsWith("cache-")?"cache":kind)+"."+nonce+".uidpair.m0.test.";
+        String expected="cache-wire".equals(kind)?"198.18.0.54":"198.18.0.53";
         if("relay-platform".equals(kind)){
             verifyLocalDnsRelay(chosen,question,out);
-        }else if("platform".equals(kind)){
+        }else if("platform".equals(kind)||"cache-platform".equals(kind)){
             InetAddress[] answers=chosen.getAllByName(question);
-            if(answers.length!=1||!expected.equals(answers[0].getHostAddress()))
+            if(answers.length!=1)throw new IllegalStateException("platform resolver did not read one owned A answer");
+            String answer=answers[0].getHostAddress();
+            if("cache-platform".equals(kind)){
+                if(!answer.equals("198.18.0.53")&&!answer.equals("198.18.0.54"))
+                    throw new IllegalStateException("platform resolver did not read an owned cache answer");
+                out.putString("dns_cache_answer",answer);
+                out.putInt("dns_cache_pid",Process.myPid());
+            }else if(!expected.equals(answer)){
                 throw new IllegalStateException("platform resolver did not read owned A answer");
+            }
         }else{
             final int id=0x4736;
             byte[] data=fixtureQuery(question,id);

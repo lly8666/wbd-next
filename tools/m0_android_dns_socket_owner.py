@@ -15,7 +15,7 @@ from m0_android_root_dns_policy_check import witnessed_stock_root
 
 
 @contextmanager
-def own_advertised_dns(out):
+def own_advertised_dns(out, *, port=53):
     lease = (out/"dns-owner-dhcp-leases").resolve()
     log = out/"own-v6-dns.log"
     prefix = str(ip_network(f.SERVER6+"/64", strict=False).network_address)
@@ -23,7 +23,7 @@ def own_advertised_dns(out):
         cmd = ["sudo", "-n", "ip", "netns", "exec", f.SERVER, "dnsmasq",
                "--conf-file=/dev/null", "--keep-in-foreground", "--user=root", "--group=root",
                "--interface=wan0", "--bind-interfaces", "--no-resolv", "--no-hosts",
-               "--listen-address="+f.SERVER6, "--enable-ra", "--ra-param=wan0,5,60",
+               "--listen-address="+f.SERVER6, "--port="+str(port), "--enable-ra", "--ra-param=wan0,5,60",
                "--dhcp-authoritative", "--dhcp-range="+f.CLIENT4+","+f.CLIENT4+",255.255.255.0,10m",
                "--dhcp-range="+prefix+",ra-only,64,10m", "--dhcp-option=option:router,"+f.SERVER4,
                "--dhcp-option=option:dns-server", "--dhcp-option=option6:dns-server,["+f.SERVER6+"]",
