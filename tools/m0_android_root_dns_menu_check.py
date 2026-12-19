@@ -23,8 +23,8 @@ def open_apps(package,apk):
 
 
 def assert_four_radios():
-    # The setting is near the top of both scopes. A positive control need
-    # not scroll through the selected-app catalogue to prove it exists.
+    # Positives search for the exact visible radios; they do not need
+    # to enumerate unrelated controls below them.
     f.click_tab("应用")
     for name in DNS_MODE_IDS.values():
         assert radio(name) is not None
@@ -81,6 +81,14 @@ def main():
             f.click_tab("应用")
             f.click(radio("M0_SCOPE_SELECTED_APPS"))
             assert radio("M0_SCOPE_SELECTED_APPS").get("checked")=="true"
+            # In this scope the full installed-app catalogue precedes DNS.
+            # Use the product search field with a fixture-only absent app
+            # name, leaving all selected UIDs and preferences unchanged.
+            search=control_role("过滤已安装应用（仅本地）","android.widget.EditText")
+            f.click(role_view(search,scroll=True))
+            f.guest("input","text","zzwbdstockdnsfixtureabsent3078")
+            f.click_tab("应用")
+            assert role_view(search,scroll=True).get("text")=="zzwbdstockdnsfixtureabsent3078"
             assert_four_radios()
             result["root_selected_modes_visible"]=True
             f.click_tab("应用")
