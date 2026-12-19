@@ -11,4 +11,10 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Test software forwarding in owned namespaces
         working-directory: r0/go_overlay/internal/v4productcli/rootjournal
-        run: sudo env "PATH=$PATH" GO111MODULE=off go test -count=1 -v -run 'Tether|B104' .
+        run: |
+          work=$(mktemp -d)
+          cp -r . "$work/"
+          cd "$work"
+          go mod init wbd-scoped-sharing-ci
+          go get golang.org/x/sys@v0.30.0
+          sudo env "PATH=$PATH" "GOMODCACHE=$(go env GOMODCACHE)" go test -count=1 -v -run 'Tether|B104' .
