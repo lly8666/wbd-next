@@ -219,14 +219,21 @@ def read_server_stages(log):
     }
 
 
-def check_game_off(app, private, guest_dir, net, owner_uid, proof, server_log):
+def wait_for_normal_predecessor(server, server_log, count):
+    wait_for(lambda: server.poll() is None and
+             read_server_stages(server_log).get("normal_predecessors_retired",0)>=count,
+             48,"existing server predecessor did not retire")
+
+
+def check_game_off(app, private, guest_dir, net, owner_uid, proof, server_log, switching=False):
     # Independent client installations under the same already-started owned
     # service. One mode failure must not conceal the other mode's observation.
     for mode,lanes in (("game2",2),("game4",4)):
         stage=proof["stages"].setdefault(mode,{})
         try:
             assert app.dns(4)[1]=="PHYSICAL_A","fresh physical DNS control"
-            with client_owner(private,guest_dir,net,owner_uid,mode,lanes,stage,installation="install-"+mode):
+            installation="install" if switching else "install-"+mode
+            with client_owner(private,guest_dir,net,owner_uid,mode,lanes,stage,installation=installation):
                 stage["fresh_dns"]=app.dns(4)[1]
                 stage["fresh_ip"]=app.data()
             stage["pass"]=(stage["off_applied"] and stage["game_stop"] and
@@ -236,7 +243,7 @@ def check_game_off(app, private, guest_dir, net, owner_uid, proof, server_log):
             stage["pass"]=False
             stage["fixture_error_class"]=type(e).__name__
     proof["server"]=read_server_stages(server_log)
-    ok=all(s["pass"] for s in proof["stages"].values()) and proof["server"].get("game_off_lanes")==[2,4]
+    ok=all(proof["stages"][m]["pass"] for m in ("game2","game4")) and proof["server"].get("game_off_lanes")==[2,4]
     proof["result"]="PASS" if ok else "FAIL"
     assert ok,"Game Off cold-start control failed; see typed receipt"
 
@@ -244,7 +251,7 @@ def check_game_off(app, private, guest_dir, net, owner_uid, proof, server_log):
 def main():
     hosted()
     case=os.environ.get("WBD_ANDROID_MODE_CASE","normal-switch")
-    assert case in ("normal-switch","game-off")
+    assert case in ("normal-switch","normal-switch-drained","game-off","game-switch")
     android=Path("android-root-native").resolve()
     linux=Path("linux-peer").resolve()
     replay=Path(os.environ["RUNNER_TEMP"])/"fec-switch-provenance"
@@ -314,9 +321,17 @@ def main():
                 ready(origin,origin_log,"OWNED_ORIGIN_READY")
                 control=private/"foreground-app.log"
                 with probe_app(session,control,net,zone.selected_nonce) as app:
-                    if case=="game-off":
+                    if case in ("game-off","game-switch"):
                         step="GAME_OFF_COLD"
-                        check_game_off(app,private,guest_dir,net,owner_uid,proof,server_log)
+                        if case=="game-switch":
+                            step="NORMAL_BEFORE_GAME"
+                            before=stage.setdefault("warm_normal",{})
+                            with client_owner(private,guest_dir,net,owner_uid,"normal",0,before):
+                                before["fresh_dns"]=app.dns(4)[1]
+                                before["fresh_ip"]=app.data()
+                            assert before["fresh_dns"]=="TUNNEL_A" and all(before["fresh_ip"].values())
+                            step="GAME_OFF_AFTER_NORMAL_SAME_INSTALLATION"
+                        check_game_off(app,private,guest_dir,net,owner_uid,proof,server_log,switching=case=="game-switch")
                         step="COMPLETE"
                         return
                     step="INITIAL_OFF"
@@ -347,6 +362,9 @@ def main():
                         c,off2["newly_retained_dns"]=app.dns(6)
                         off2["fresh_dns"]=app.dns(4)[1]
                         off2["fresh_ip"]=app.data()
+                    if case=="normal-switch-drained":
+                        step="WAIT_FOR_ACTUAL_OLD_NORMAL_RETIREMENT"
+                        wait_for_normal_predecessor(server,server_log,1)
                     step="FIXED6_AFTER_OFF"
                     fixed=stage.setdefault("fixed6",{})
                     with client_owner(private,guest_dir,net,owner_uid,"fec-fixed",2,fixed) as fixed_port:
@@ -359,6 +377,9 @@ def main():
                         b,fixed["newly_retained_dns"]=app.dns(3)
                         fixed["fresh_dns"]=app.dns(4)[1]
                         fixed["fresh_ip"]=app.data()
+                    if case=="normal-switch-drained":
+                        step="WAIT_FOR_ACTUAL_FIXED_PREDECESSOR_RETIREMENT"
+                        wait_for_normal_predecessor(server,server_log,2)
                     step="OFF_AFTER_FIXED6"
                     again=stage.setdefault("return_off",{})
                     with client_owner(private,guest_dir,net,owner_uid,"normal",3,again) as new_port:
@@ -371,6 +392,7 @@ def main():
                         again["fresh_dns"]=app.dns(4)[1]
                         again["fresh_ip"]=app.data()
                 assert all(s["fresh_dns"]=="TUNNEL_A" for s in (off,off2,fixed,again)) and gap["fresh_dns"]=="PHYSICAL_A"
+                assert all(all(s["fresh_ip"].values()) for s in (off,off2,fixed,again)) and fixed.get("fec6_applied") is True
                 def stale(stage,expected):
                     return stage["retained_dns"]!=expected and stage["packets_seen_on_old_port"]>0
                 proof["app_socket_observation"]="OLD_NAT_ROUTE_PROVEN" if (stale(gap,"PHYSICAL_A") and

@@ -1,4 +1,4 @@
-name: Android 16 Normal switch and Game Off cold start
+name: Android 16 Normal drain and Game Off comparison
 on:
   push:
     branches: [experiment/m0-android-root-port]
@@ -11,18 +11,18 @@ permissions:
   actions: read
 jobs:
   one-stock-avd:
-    if: contains(github.event.head_commit.message, '[h3077-android-fec-switch]')
+    if: contains(github.event.head_commit.message, '[h3082-android-replay]')
     runs-on: ubuntu-24.04
     timeout-minutes: 18
     strategy:
       fail-fast: false
       matrix:
-        case: [normal-switch, game-off]
+        case: [normal-switch-drained, game-off, game-switch]
     env:
       WBD_ANDROID_MODE_CASE: ${{ matrix.case }}
-      WBD_ANDROID_ARTIFACT_SOURCE: 54b352fcbfaeea2bf1b28a89b3a85508b9801b7f
-      NATIVE_RUN: '50495654753'
-      WBD_ANDROID_OWNER_PKG: org.wbdnext.rootclient.h3080qual
+      WBD_ANDROID_ARTIFACT_SOURCE: 9a3e6df8bbdc9d63addb7857179a32600f376970
+      NATIVE_RUN: '50515470883'
+      WBD_ANDROID_OWNER_PKG: org.wbdnext.rootclient.h3082qual
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -51,11 +51,13 @@ jobs:
           git ls-tree "$GITHUB_SHA" -- "${paths[@]}" > "$p/product-inputs-current.log"
           git -C frozen-product ls-tree "$WBD_ANDROID_ARTIFACT_SOURCE" -- "${paths[@]}" > "$p/product-inputs-replayed.log"
           cmp "$p/product-inputs-current.log" "$p/product-inputs-replayed.log"
-          for artifact in 17313435499 17312489223; do
-            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact" |
-              jq -e --arg run "$NATIVE_RUN" --arg sha "$WBD_ANDROID_ARTIFACT_SOURCE" '
-                .expired==false and (.digest|test("^sha256:[a-f0-9]{64}$"))
-                and (.workflow_run.id|tostring)==$run and .workflow_run.head_sha==$sha'
+          for name in m0-android-root-native-amd64 m0-android-root-linux-peer; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$NATIVE_RUN/artifacts?name=$name" |
+              jq -e --arg n "$name" --arg run "$NATIVE_RUN" --arg sha "$WBD_ANDROID_ARTIFACT_SOURCE" '
+                [.artifacts[]|select(.name==$n and .expired==false and
+                (.digest|test("^sha256:[a-f0-9]{64}$")) and (.workflow_run.id|tostring)==$run
+                and .workflow_run.head_sha==$sha)] | if length==1 then .[0] |
+                {id,name,digest,head_sha:.workflow_run.head_sha} else error("artifact identity is not unique") end'
           done
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
