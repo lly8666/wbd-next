@@ -211,7 +211,7 @@ public final class m0_android_root_traffic extends Instrumentation {
                 android.system.OsConstants.SOCK_DGRAM,0);
             String verdict="OK";
             try{
-                android.system.Os.connect(fd,InetAddress.getByName(v6?"fd42:b0d:79::2":"10.248.79.2"),53);
+                android.system.Os.connect(fd,InetAddress.getByName(v6?"2001:db8:79::53":"10.248.79.2"),53);
             }catch(android.system.ErrnoException reject){
                 verdict=android.system.OsConstants.errnoName(reject.errno);
             }finally{android.system.Os.close(fd);}

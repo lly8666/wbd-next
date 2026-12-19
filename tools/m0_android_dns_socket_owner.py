@@ -34,7 +34,7 @@ def own_advertised_dns(out, *, port=53, dual_answers=False):
             # Retain the proven RA/RDNSS topology and also advertise the same DNS server via DHCPv4.
             cmd.append("--listen-address="+f.SERVER4)
             cmd[cmd.index("--dhcp-option=option:dns-server")]+=","+f.SERVER4
-            cmd.append("--address=/uidpair.m0.test/"+f.SERVER6)
+            cmd.append("--address=/uidpair.m0.test/2001:db8:79::53")
         with subprocess.Popen(cmd, stdout=sink, stderr=subprocess.STDOUT) as proc:
             try:
                 f.wait_for(lambda: proc.poll() is None and "DHCP, IP range" in log.read_text(),
