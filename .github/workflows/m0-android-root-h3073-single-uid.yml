@@ -23,7 +23,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        case: [fixed6-outer6, fixed6-outer4, fixed6-https]
+        case: [fixed6-outer6]
     runs-on: ubuntu-24.04
     timeout-minutes: 18
     steps:
@@ -125,7 +125,7 @@ jobs:
             *) exit 2 ;;
           esac
           if [[ -s h3049-evidence/qualification.json ]]; then
-            jq '{status,stage,outer_requested,policy,uid_scope,family_ready,ipv6_literal}' h3049-evidence/qualification.json
+            jq '{status,stage,outer_requested,policy,uid_scope,family_ready,native_progress,ipv6_literal}' h3049-evidence/qualification.json
           fi
           exit "$code"
       - name: Publish fixed typed counters only

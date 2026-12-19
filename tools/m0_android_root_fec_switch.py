@@ -170,6 +170,8 @@ def client_owner(private,guest_dir,net,owner_uid,mode,seq,summary):
                 guest("kill","-TERM",runner_pid)
                 child.wait(timeout=25)
             raw=log.read_text(errors="replace")
+            summary["family_markers"]=re.findall(r"V4_PUBLIC_ANDROID_APP_FAMILY_(READY|FALLBACK)",raw)
+            summary["route_errors"]=[kind for kind in ("IPv6 egress","managed DNS","app family","journal","permission denied","not effective","rule priority","mismatch","invalid argument","operation not permitted","already exists","no such file","address already in use") if kind.lower() in raw.lower()]
             summary["last_start_markers"]=[
                 "/".join(filter(None,(event,error))) for event,error in
                 re.findall(r"V4_PUBLIC_ANDROID_([A-Z_0-9]+) role=client(?: class=([a-zA-Z_0-9]+))?",raw) if event!="POSTAUTH_STAGE"][-22:]
@@ -230,6 +232,7 @@ def main():
                 tap=witness_links({},lease,require_ipv6=False,medium="wifi")
                 with tempfile.TemporaryDirectory() as tmp:
                     net=android_network(private,Path(tmp),tap["guest_iface"],"wifi")
+                    assert net["network_ifname"]==tap["guest_iface"]
                 lease_path=private/"keys"
                 lease_path.mkdir(mode=0o700)
                 keys(lease_path)

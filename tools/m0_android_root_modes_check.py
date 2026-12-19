@@ -18,6 +18,7 @@ GROUPS = {
 PROFILES = {
     "normal4": ("normal", "off", 1),
     "normal6-default": ("normal", "off", 1),
+    "normal-fixed6": ("fec-fixed", "fixed6", 1),
     "normal-fixed4": ("fec-fixed", "fixed1", 1),
     "normal-auto4": ("fec-auto", "auto", 1),
     "game2-off4": ("game2", "off", 2),
@@ -77,7 +78,7 @@ def check_mode(item, profile, witness, *, fixed_profile=None):
         check(profile=="normal-fixed4" and fixed_profile in (1,6), "FIXED_PROFILE_UNVERIFIED")
         fec=f"fixed{fixed_profile}"
     check((item["profile"], item["family"], item["mode"], item["configured_fec"], item["lanes"]) ==
-          (profile, 6 if profile=="normal6-default" else 4, mode, fec, lanes), "MODE_MISMATCH")
+          (profile, 6 if profile in ("normal6-default","normal-fixed6") else 4, mode, fec, lanes), "MODE_MISMATCH")
     check(item["carriers"]["android"] == "raw" and
           item["carriers"]["linux"] == "l4" and
           item["origin_fixture_nat"] is False, "NATIVE_CARRIER_UNVERIFIED")
@@ -85,7 +86,7 @@ def check_mode(item, profile, witness, *, fixed_profile=None):
           "GUI_DEFAULT_OUTER_POLICY_UNVERIFIED")
     check(item["outer_mtu"] == 1350 and 576 <= item["inner_mtu"] <= 1310 and
           item["inner_mtu"] == min(item["live_tun_mtu"].values()), "MTU_UNVERIFIED")
-    check(witness["native_ready"] and witness["uid_route_installed"] and (profile=="normal6-default" or witness["cold_rx_retirements"] == lanes),
+    check(witness["native_ready"] and witness["uid_route_installed"] and (profile in ("normal6-default","normal-fixed6") or witness["cold_rx_retirements"] == lanes),
           "ANDROID_IPV4_COLD_RX_UNVERIFIED")
     if lanes > 1:
         strength = "mode=fixed profile=1" if fec == "fixed1" else "mode=off profile=0"
