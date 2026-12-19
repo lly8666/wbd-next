@@ -34,7 +34,7 @@ const (
 type Runner func(...string)(string,error)
 
 type Plan struct {
- AppFamily bool `json:"app_family,omitempty"`
+ AppFamily *AppFamilyPlan `json:"app_family,omitempty"`
  BlockIPv6Egress bool `json:"block_ipv6_egress,omitempty"`
     Version int `json:"version"`
     UID int `json:"uid"`
@@ -308,13 +308,13 @@ func New(run Runner,path string,original Plan,batches ...DirectBatch)(session *S
         }
     }
     if err=s.requireEmpty();err!=nil{return nil,err}
- original.AppFamily=original.AppFamily && original.BlockIPv6Egress && appFamilyPreflight(original.Nonce,dnsUIDs(original.UID))
+ if original.AppFamily!=nil && (!original.BlockIPv6Egress || !original.AppFamily.available(original.Nonce,dnsUIDs(original.UID))){original.AppFamily=nil}
     if err=prepareOptionalDNS(path,&original.LocalDNS,dnsUIDs(original.UID),func()error{return journalCreate(path,original)});err!=nil{return nil,err}
     s.plan=original
  if err=changeIPv6Guard(s.run,original.BlockIPv6Egress,original.Nonce,dnsUIDs(original.UID),"add");err!=nil{
   return nil,errors.Join(err,s.removeExact(original))
  }
- if original.AppFamily{if cause:=enableAppFamily(original.Nonce,dnsUIDs(original.UID));cause!=nil{return nil,errors.Join(cause,s.removeExact(original))}}
+ if original.AppFamily!=nil{if cause:=original.AppFamily.enable(original.Nonce,dnsUIDs(original.UID));cause!=nil{return nil,errors.Join(cause,s.removeExact(original))}}
     // Durable receipt before ANY change. Failures retain the file until
     // exact route/rule cleanup proves the private table empty.
     if _,err=s.run(routeAdd(original.Tun)...);err!=nil{
@@ -413,7 +413,7 @@ func (s *Session) removeExact(p Plan)error{
     if route{
         if _,err=s.run(routeDel(p.Tun)...);err!=nil{return err}
     }
- if p.AppFamily{if cause:=appFamilyChange(p.Nonce,dnsUIDs(p.UID),dnsRemove);cause!=nil{return cause}}
+ if p.AppFamily!=nil{if cause:=p.AppFamily.change(p.Nonce,dnsUIDs(p.UID),dnsRemove);cause!=nil{return cause}}
  if err=changeIPv6Guard(s.run,p.BlockIPv6Egress,p.Nonce,dnsUIDs(p.UID),"remove");err!=nil{return err}
     if err=s.requireEmpty();err!=nil{return err}
     if err=os.Remove(s.journal);err!=nil{return err}

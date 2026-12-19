@@ -31,7 +31,7 @@ const (
  AllMaxRules = allMaxUserProfiles * (AllMaxExcludedAppIDs+1)
 )
 type AllAppPlan struct {
- AppFamily bool `json:"app_family,omitempty"`
+ AppFamily *AppFamilyPlan `json:"app_family,omitempty"`
  BlockIPv6Egress bool `json:"block_ipv6_egress,omitempty"`
  Version int `json:"version"`
  ExcludedAppIDs []int `json:"excluded_app_ids"`
@@ -222,7 +222,7 @@ func (s *AllAppSession) removeExact(p AllAppPlan)error{
  if route{
   if _,e=s.run(routeDel(p.Tun)...);e!=nil{return e}
  }
- if p.AppFamily{if cause:=appFamilyChange(p.Nonce,p.dnsRanges(),dnsRemove);cause!=nil{return cause}}
+ if p.AppFamily!=nil{if cause:=p.AppFamily.change(p.Nonce,p.dnsRanges(),dnsRemove);cause!=nil{return cause}}
  if e=changeIPv6Guard(s.run,p.BlockIPv6Egress,p.Nonce,p.dnsRanges(),"remove");e!=nil{return e}
  if e=s.requireEmpty(p);e!=nil{return e}
  if e=os.Remove(s.journal);e!=nil{return e}
@@ -298,13 +298,13 @@ func NewAllApps(run Runner,path string,original AllAppPlan,batches ...DirectBatc
   if e=s.removeExact(old);e!=nil{return nil,e}
  }
  if e=s.requireEmpty(original);e!=nil{return nil,e}
- original.AppFamily=original.AppFamily && original.BlockIPv6Egress && appFamilyPreflight(original.Nonce,original.dnsRanges())
+ if original.AppFamily!=nil && (!original.BlockIPv6Egress || !original.AppFamily.available(original.Nonce,original.dnsRanges())){original.AppFamily=nil}
  if e=prepareOptionalDNS(path,&original.LocalDNS,original.dnsRanges(),func()error{return writeAllAppJournal(path,original)});e!=nil{return nil,e}
  s.plan=original
  if e=changeIPv6Guard(s.run,original.BlockIPv6Egress,original.Nonce,original.dnsRanges(),"add");e!=nil{
   return nil,errors.Join(e,s.removeExact(original))
  }
- if original.AppFamily{if cause:=enableAppFamily(original.Nonce,original.dnsRanges());cause!=nil{return nil,errors.Join(cause,s.removeExact(original))}}
+ if original.AppFamily!=nil{if cause:=original.AppFamily.enable(original.Nonce,original.dnsRanges());cause!=nil{return nil,errors.Join(cause,s.removeExact(original))}}
  if _,e=s.run(routeAdd(original.Tun)...);e!=nil{
   return nil,errors.Join(e,s.removeExact(original))
  }

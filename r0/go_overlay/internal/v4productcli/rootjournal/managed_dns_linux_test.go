@@ -116,15 +116,18 @@ func TestManagedDNSOwnedNamespace(t *testing.T) {
 	const nonce = "0123456789abcdef0123456789abcdef"
 	ranges := []dnsUIDRange{{210001,210001},{210003,210003}}
 	if err := changeIPv6Guard(ip,true,nonce,ranges,"add"); err != nil {t.Fatal(err)}
-	lookup6 := func(uid, port string, ok bool) {
+	family := &AppFamilyPlan{DNS6:scope.Resolvers6}
+    lookup6 := func(uid, port string, ok bool) {
         t.Helper()
-        out, err := ip("-6","route","get","fd12:abc::53","ipproto","udp","dport",port,"uid",uid)
+        dst := "fd12:abc::54"
+        if port=="53" {dst="fd12:abc::53"}
+        out, err := ip("-6","route","get",dst,"ipproto","udp","dport",port,"uid",uid)
         if (err==nil)!=ok { t.Fatalf("family route %s %s: %s %v",uid,port,out,err) }
     }
     lookup6("210001","443",true)
-    if !appFamilyPreflight(nonce,ranges) { t.Fatal("family preflight") }
-    if err := appFamilyChange(nonce,ranges,dnsApply); err!=nil { t.Fatal(err) }
-    if appFamilyPreflight(nonce,ranges) { t.Fatal("claiming live priorities") }
+    if !family.available(nonce,ranges) { t.Fatal("family preflight") }
+    if err := family.change(nonce,ranges,dnsApply); err!=nil { t.Fatal(err) }
+    if family.available(nonce,ranges) { t.Fatal("claiming live priorities") }
     lookup6("210001","443",false)
     lookup6("210003","443",false)
     lookup6("210001","53",true)
@@ -278,9 +281,15 @@ for proto in (socket.SOCK_DGRAM,socket.SOCK_STREAM):
 		t.Fatal(e)
 	}
 	for i:=0;i<2;i++ {
-        if err := appFamilyChange(nonce,ranges,dnsRemove); err!=nil {t.Fatal(err)}
+        if err := family.change(nonce,ranges,dnsRemove); err!=nil {t.Fatal(err)}
     }
     lookup6("210001","443",true)
+    plain := &AppFamilyPlan{}
+    if err:=plain.change(nonce,ranges,dnsApply); err!=nil {t.Fatal(err)}
+    lookup6("210001","53",false)
+    lookup6("210002","53",true)
+    if err:=plain.change(nonce,ranges,dnsRemove); err!=nil {t.Fatal(err)}
+    lookup6("210001","53",true)
     if err := changeIPv6Guard(ip,true,nonce,ranges,"remove"); err != nil {t.Fatal(err)}
 	if after := must(fw6, "-t", "nat", "-S") + must(fw6, "-t", "filter", "-S"); after != before6 {
 		t.Fatal("IPv6 DNS Stop did not restore baseline",after)

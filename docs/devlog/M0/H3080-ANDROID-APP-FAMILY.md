@@ -7,3 +7,5 @@ Build and isolated Linux/Android controls pending. No claim of physical app reco
 ```feature-impact
 {"kind":"updated","ids":["android-root-client"],"reason":"Earlier per-app IPv6 route rejection in Root mode with exact cleanup, fallback and diagnostics."}
 ```
+
+50495485306 failed an important DNS6 control. The UID decision and port-specific lookup passed, but OUTPUT mark rerouting never reached the local redirect. Replace the port exception with exact advertised resolver /128 lookups. Only a managed, scoped port 53 redirect may reach the relay. Retest other ports and addresses against OUTPUT as well as the no-resolver path.

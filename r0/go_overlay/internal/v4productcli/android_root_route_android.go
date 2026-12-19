@@ -222,7 +222,7 @@ func activateAndroidRootRoute(c config, tun *ownedTun, index uint32) (retErr err
 	case o.all:
 		plan := rootjournal.AllAppPlan{
 			ExcludedAppIDs: o.exclusions, Tun: tun.name, Lease: actual.String(), ServerIP: peer4, ServerIPv6: peer6,
-			DirectCIDRs: direct, Underlay: c.rawInterface, NetworkHandle: o.handle, IfIndex: link.Index, LocalDNS: localDNS, BlockIPv6Egress: true, AppFamily: true,
+			DirectCIDRs: direct, Underlay: c.rawInterface, NetworkHandle: o.handle, IfIndex: link.Index, LocalDNS: localDNS, BlockIPv6Egress: true, AppFamily: &rootjournal.AppFamilyPlan{DNS6: o.managedDNS.dns6},
 		}
 		if localDNS != nil {
 			dnsScopes = plan.LocalDNSUIDRangeCount()
@@ -237,7 +237,7 @@ func activateAndroidRootRoute(c config, tun *ownedTun, index uint32) (retErr err
 	case len(o.group) > 0:
 		session, e := rootjournal.NewGroup(androidOwnedIP, androidOwnedRouteJournal, rootjournal.GroupPlan{
 			UIDs: o.group, Tun: tun.name, Lease: actual.String(), ServerIP: peer4,
-			DirectCIDRs: direct, Underlay: c.rawInterface, NetworkHandle: o.handle, IfIndex: link.Index, LocalDNS: localDNS, BlockIPv6Egress: true, AppFamily: true,
+			DirectCIDRs: direct, Underlay: c.rawInterface, NetworkHandle: o.handle, IfIndex: link.Index, LocalDNS: localDNS, BlockIPv6Egress: true, AppFamily: &rootjournal.AppFamilyPlan{DNS6: o.managedDNS.dns6},
 		}, androidOwnedIPBatch)
 		if e != nil {
 			return e
@@ -249,7 +249,7 @@ func activateAndroidRootRoute(c config, tun *ownedTun, index uint32) (retErr err
 	default:
 		session, e := rootjournal.New(androidOwnedIP, androidOwnedRouteJournal, rootjournal.Plan{
 			UID: o.uid, Tun: tun.name, Lease: actual.String(), ServerIP: peer4,
-			DirectCIDRs: direct, Underlay: c.rawInterface, NetworkHandle: o.handle, IfIndex: link.Index, LocalDNS: localDNS, BlockIPv6Egress: true, AppFamily: true,
+			DirectCIDRs: direct, Underlay: c.rawInterface, NetworkHandle: o.handle, IfIndex: link.Index, LocalDNS: localDNS, BlockIPv6Egress: true, AppFamily: &rootjournal.AppFamilyPlan{DNS6: o.managedDNS.dns6},
 		}, androidOwnedIPBatch)
 		if e != nil {
 			return e

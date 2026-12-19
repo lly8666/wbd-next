@@ -7,15 +7,21 @@ import (
     "encoding/hex"
     "errors"
     "log"
+    "net/netip"
 
     "golang.org/x/sys/unix"
 )
 
+type AppFamilyPlan struct {
+    DNS6 []netip.Addr `json:"dns6,omitempty"`
+}
+
 // The Android resolver checks family usability via a UDP connect without
 // sending a packet. OUTPUT alone cannot influence that lookup. Leave lo
-// (local table at pref 0) and port 53 reachable for local DNS interception.
+// (local table at pref 0) and advertised resolvers reachable until OUTPUT.
+// A mark change may trigger a second lookup with no transport ports.
 // The mandatory OUTPUT guard still rejects every nonlocal app IPv6 send.
-func appFamilyRules(nonce string, scope []dnsUIDRange) (uint32, [][]byte, error) {
+func (plan *AppFamilyPlan) rules(nonce string, scope []dnsUIDRange) (uint32, [][]byte, error) {
     id, err := hex.DecodeString(nonce)
     if err != nil || len(id) != 16 || len(scope)==0 || len(scope)>AllMaxRules {
         return 0,nil,errors.New("invalid app family scope")
@@ -28,14 +34,18 @@ func appFamilyRules(nonce string, scope []dnsUIDRange) (uint32, [][]byte, error)
         a[dnsAttrPriority] = dnsU32(pref)
         b := dnsRuleBody(action,0,a)
         b[0] = unix.AF_INET6
+        if a[dnsAttrDst]!=nil { b[1]=128 }
         rules = append(rules,b)
     }
-    add(base+2,dnsRuleNop,dnsRule{})
-    for _, proto := range []byte{unix.IPPROTO_TCP, unix.IPPROTO_UDP} {
-        add(base,dnsRuleGoto,dnsRule{
-            dnsAttrGoto:dnsU32(base+2), dnsAttrIPProto:{proto},
-            dnsAttrDPort:binary.NativeEndian.AppendUint16(binary.NativeEndian.AppendUint16(nil,53),53),
-        })
+    if len(plan.DNS6)>4 { return 0,nil,errors.New("invalid family DNS count") }
+    if len(plan.DNS6)>0 {
+        add(base+2,dnsRuleNop,dnsRule{})
+        for _, addr := range plan.DNS6 {
+            if !addr.Is6() || addr.Is4In6() || addr.Zone()!="" || addr.IsUnspecified() || addr.IsMulticast() || addr.IsLoopback() {
+                return 0,nil,errors.New("invalid family DNS address")
+            }
+            add(base,dnsRuleGoto,dnsRule{dnsAttrGoto:dnsU32(base+2),dnsAttrDst:addr.AsSlice()})
+        }
     }
     const unreachable = 7 // FR_ACT_UNREACHABLE
     for _, u := range scope {
@@ -47,8 +57,8 @@ func appFamilyRules(nonce string, scope []dnsUIDRange) (uint32, [][]byte, error)
     return base,rules,nil
 }
 
-func appFamilyChange(nonce string, scope []dnsUIDRange, action dnsRuleAction) error {
-    base,rules,err := appFamilyRules(nonce,scope)
+func (plan *AppFamilyPlan) change(nonce string, scope []dnsUIDRange, action dnsRuleAction) error {
+    base,rules,err := plan.rules(nonce,scope)
     if err != nil { return err }
     n,err := openDNSNetlink()
     if err != nil { return err }
@@ -64,12 +74,11 @@ func appFamilyChange(nonce string, scope []dnsUIDRange, action dnsRuleAction) er
             if e!=nil { return e }
             p:=a[dnsAttrPriority]
             if data[0]!=unix.AF_INET6 || len(p)!=4 || binary.NativeEndian.Uint32(p)-base>2 { return nil }
-            // Reuse the managed rule canonicalizer for implicit port masks
-            // and dump defaults. Our rules have no address attributes.
+            // Check AF_INET6 above, then reuse dump-default normalization.
             h:=append([]byte(nil),data[:12]...)
             h[0]=unix.AF_INET
-            k,e:=managedRuleKey(h,a)
-            if e!=nil || k=="" { state.foreign=true; return nil }
+            k,unresolved:=dnsRuleKey(h,a)
+            if unresolved || k=="" { state.foreign=true; return nil }
             key:=string([]byte{unix.AF_INET6})+k[1:]
             if !expected[key] { state.foreign=true; return nil }
             if state.found[key] { state.duplicate=true }
@@ -105,17 +114,17 @@ func appFamilyChange(nonce string, scope []dnsUIDRange, action dnsRuleAction) er
     return nil
 }
 
-func appFamilyPreflight(nonce string, scope []dnsUIDRange) bool {
-    if appFamilyChange(nonce,scope,dnsRequireEmpty)!=nil {
+func (plan *AppFamilyPlan) available(nonce string, scope []dnsUIDRange) bool {
+    if plan.change(nonce,scope,dnsRequireEmpty)!=nil {
         log.Print("V4_PUBLIC_ANDROID_APP_FAMILY_FALLBACK")
         return false
     }
     return true
 }
 
-func enableAppFamily(nonce string, scope []dnsUIDRange) error {
-    if err:=appFamilyChange(nonce,scope,dnsApply); err!=nil {
-        if undo:=appFamilyChange(nonce,scope,dnsRemove); undo!=nil { return errors.Join(err,undo) }
+func (plan *AppFamilyPlan) enable(nonce string, scope []dnsUIDRange) error {
+    if err:=plan.change(nonce,scope,dnsApply); err!=nil {
+        if undo:=plan.change(nonce,scope,dnsRemove); undo!=nil { return errors.Join(err,undo) }
         log.Print("V4_PUBLIC_ANDROID_APP_FAMILY_FALLBACK")
         return nil
     }
