@@ -87,6 +87,16 @@ final class IPv6Privacy {
             throw new IllegalArgumentException("invalid owned privacy token");
         InetSocketAddress target=new InetSocketAddress(Inet6Address.getByAddress(null,ORIGIN,-1),PORT);
         out.putString("ipv6_privacy_socket","default-unbound-ipv6-literal");
+        // No packet is sent. A late OUTPUT rejection cannot satisfy this test.
+        java.io.FileDescriptor fd=android.system.Os.socket(OsConstants.AF_INET6,OsConstants.SOCK_DGRAM,0);
+        try{
+            android.system.Os.connect(fd,target.getAddress(),target.getPort());
+            out.putString("ipv6_route_probe","OK");
+        }catch(ErrnoException err){
+            out.putString("ipv6_route_probe",err.errno==OsConstants.ENETUNREACH?"UNREACHABLE":"OTHER");
+        }finally{
+            android.system.Os.close(fd);
+        }
         out.putString("ipv6_privacy_tcp",tcp(target,("TCP-"+nonce).getBytes(StandardCharsets.US_ASCII)));
         out.putString("ipv6_privacy_udp",udp(target,("UDP-"+nonce).getBytes(StandardCharsets.US_ASCII)));
     }

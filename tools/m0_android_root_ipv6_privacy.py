@@ -157,6 +157,9 @@ class PrivacyCase:
         evidence={"app":typed,"actual_ordinary_uid_and_default_unbound_socket":ready,"wire":packets,
                   "exact_origin_payloads":len(rows)}
         self.receipt["ipv6_literal"][name]=evidence
+        evidence["route_probe"]=app.get("ipv6_route_probe")
+        if self.receipt.get("require_app_family"):
+            assert evidence["route_probe"]==("OK" if allow else "UNREACHABLE"),"early UID lookup"
         assert ready,"ordinary IPv6 literal probe did not complete"
         if allow:
             assert got=={"tcp":"PASS","udp":"PASS"}
@@ -222,6 +225,9 @@ def execute(opts):
     report={"uid_scope":opts.uid_scope,"schema":"M0_ANDROID_IPV6_EGRESS_PRIVACY_V1","source":source,"harness":harness,
             "status":"FAIL","android_api":36,"outer_requested":opts.outer,"ipv6_literal":{},
             "scope":"ALL_ORDINARY_APPS_ONE_EXCLUDED","physical_phone_and_root_manager":"NOT_RUN"}
+    report["require_app_family"]=opts.expected_owner_package=="org.wbdnext.rootclient.h3080qual"
+    if opts.uid_scope=="single":
+        report["scope"]="SINGLE_SELECTED_APP"
     stage="EXACT_PRODUCT_INPUTS"
     case=None
     try:
@@ -324,6 +330,9 @@ def execute(opts):
                         for head in path["outer_headers"].values()),"outer TCP did not have independent routed header evidence"
                 stage="PRODUCT_GUARD_LIFECYCLE"
                 log=(case/"android-root-client.log").read_text(encoding="utf-8")
+                if report["require_app_family"]:
+                    report["family_ready"]="V4_PUBLIC_ANDROID_APP_FAMILY_READY" in log
+                    assert report["family_ready"] and "V4_PUBLIC_ANDROID_APP_FAMILY_FALLBACK" not in log
                 ready=bool(re.search(r"(?m)^.*V4_PUBLIC_ANDROID_IPV6_EGRESS_GUARD_READY scope="+("single" if opts.uid_scope=="single" else "all_apps")+r" kernel_readback=1(?:\s|$)",log))
                 removed=bool(re.search(r"(?m)^.*V4_PUBLIC_ANDROID_IPV6_EGRESS_GUARD_REMOVED kernel_readback=1(?:\s|$)",log))
                 report["native_guard_lifecycle"]={"ready":ready,"removed":removed}
@@ -373,7 +382,7 @@ if __name__=="__main__":
     p.add_argument("--require-native-startup-stages",action="store_true")
     p.add_argument("--require-ipv6-ethernet-guard",action="store_true")
     p.add_argument("--routed-ipv6-probe",type=Path,help="official NDK-built fixture mark and owned UDP control")
-    p.add_argument("--expected-owner-package",choices=(PACKAGE,"org.wbdnext.rootclient.h3050","org.wbdnext.rootclient.h3051","org.wbdnext.rootclient.h3052","org.wbdnext.rootclient.h3053","org.wbdnext.rootclient.h3075qual"),default=PACKAGE)
+    p.add_argument("--expected-owner-package",choices=(PACKAGE,"org.wbdnext.rootclient.h3050","org.wbdnext.rootclient.h3051","org.wbdnext.rootclient.h3052","org.wbdnext.rootclient.h3053","org.wbdnext.rootclient.h3075qual","org.wbdnext.rootclient.h3080qual"),default=PACKAGE)
     p.add_argument("--out",type=Path,required=True)
     p.add_argument("--receipt",type=Path,required=True)
     opts=p.parse_args()
