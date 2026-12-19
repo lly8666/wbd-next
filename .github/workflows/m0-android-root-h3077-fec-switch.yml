@@ -1,0 +1,92 @@
+name: Android 16 Normal Off and Fixed6 switch
+on:
+  push:
+    branches: [experiment/m0-android-root-port]
+    paths:
+      - '.github/workflows/m0-android-root-h3077-fec-switch.yml'
+      - 'tools/m0_android_root_fec_switch.py'
+      - 'tools/m0_android_root_traffic.java'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  one-stock-avd:
+    if: contains(github.event.head_commit.message, '[h3077-android-fec-switch]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    env:
+      WBD_ANDROID_ARTIFACT_SOURCE: 74eb22af402553b49113810e1ca09e32f2995ad4
+      NATIVE_RUN: '50466943992'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ env.WBD_ANDROID_ARTIFACT_SOURCE }}
+          path: frozen-product
+          persist-credentials: false
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Verify frozen source trees and exact prior artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          p="$RUNNER_TEMP/fec-switch-provenance"
+          mkdir "$p"
+          paths=(android/root-app crates r0 Cargo.toml Cargo.lock rust-toolchain rust-toolchain.toml .cargo
+            tools/m0_android_root_native_build.sh tools/m0_plan029_linux_dual_native_build.sh
+            tools/m0_linux_glibc231_build.sh tools/m0_install_public_faketcp.py
+            tools/m0_install_public_realityfront_tests.py)
+          git ls-tree "$GITHUB_SHA" -- "${paths[@]}" > "$p/product-inputs-current.log"
+          git -C frozen-product ls-tree "$WBD_ANDROID_ARTIFACT_SOURCE" -- "${paths[@]}" > "$p/product-inputs-replayed.log"
+          cmp "$p/product-inputs-current.log" "$p/product-inputs-replayed.log"
+          for artifact in 17301621509 17300967954; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact" |
+              jq -e --arg run "$NATIVE_RUN" --arg sha "$WBD_ANDROID_ARTIFACT_SOURCE" '
+                .expired==false and (.digest|test("^sha256:[a-f0-9]{64}$"))
+                and (.workflow_run.id|tostring)==$run and .workflow_run.head_sha==$sha'
+          done
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: m0-android-root-native-amd64
+          path: android-root-native
+          run-id: ${{ env.NATIVE_RUN }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: m0-android-root-linux-peer
+          path: android-root-peer
+          run-id: ${{ env.NATIVE_RUN }}
+          github-token: ${{ github.token }}
+      - name: Official stock Android 16 and native payload verification
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:?official Android SDK}"
+          "$sdk/cmdline-tools/latest/bin/sdkmanager" --install 'platform-tools' 'emulator' 'platforms;android-35' 'build-tools;35.0.0' 'system-images;android-36;default;x86_64'
+          echo "$sdk/platform-tools" >> "$GITHUB_PATH"
+          test -c /dev/kvm
+          test -c /dev/net/tun
+          if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm; fi
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq iproute2 iptables iputils-ping openssl nftables libpulse0 dnsmasq-base
+          mkdir linux-peer
+          tar -xf android-root-peer/linux-bundle.tar -C linux-peer
+          (cd linux-peer && sha256sum -c SHA256SUMS)
+          (cd android-root-native && sha256sum -c SHA256SUMS && sha256sum -c APK_SHA256)
+          "$sdk/build-tools/35.0.0/apksigner" verify android-root-native/wbd-root-debug.apk
+      - name: One stock ordinary app across Off, Fixed6, and Off against the same owned peer
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: python3 -u tools/m0_android_root_fec_switch.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: "!cancelled()"
+        with:
+          name: h3077-fec-switch-receipt
+          path: fec-switch-receipt.json
+          if-no-files-found: warn
+          retention-days: 14

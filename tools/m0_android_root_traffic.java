@@ -459,6 +459,102 @@ public final class m0_android_root_traffic extends Instrumentation {
         out.putString("dns_role",role);
     }
 
+    // A single ordinary test process holds real UDP sockets across several
+    // independently started WBD CLI owners. The adb-forwarded control
+    // socket stays on fixture loopback and never carries the test traffic.
+    private void fecSwitchProbe(Bundle out) throws Exception {
+        String nonce=args.getString("dns_nonce");
+        String name=managedFixtureName("global",nonce);
+        long handle=Long.parseLong(args.getString("dns_handle"));
+        ConnectivityManager cm=(ConnectivityManager)getTargetContext().getSystemService(Context.CONNECTIVITY_SERVICE);
+        Network wifi=null;
+        InetAddress resolver=InetAddress.getByAddress(new byte[]{10,(byte)248,79,4});
+        InetAddress origin=InetAddress.getByAddress(new byte[]{(byte)198,19,79,2});
+        for (Network n : cm.getAllNetworks()) {
+            NetworkCapabilities caps=cm.getNetworkCapabilities(n);
+            LinkProperties lp=cm.getLinkProperties(n);
+            if(n.getNetworkHandle()==handle && caps!=null && caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+                    && lp!=null && lp.getDnsServers().contains(resolver)){wifi=n;break;}
+        }
+        if(wifi==null)throw new IllegalStateException("exact owned DNS Network missing");
+        InetAddress loop=InetAddress.getByAddress(new byte[]{127,0,0,1});
+        try (java.net.ServerSocket listener=new java.net.ServerSocket(45979,1,loop);
+             DatagramSocket retainedA=new DatagramSocket(null);
+             DatagramSocket duringStop=new DatagramSocket(null);
+             DatagramSocket retainedB=new DatagramSocket(null);
+             DatagramSocket retainedOffRepeat=new DatagramSocket(null)) {
+            for(DatagramSocket held:new DatagramSocket[]{retainedA,duringStop,retainedB,retainedOffRepeat}) {
+                wifi.bindSocket(held);
+                held.connect(resolver,53);
+                held.setSoTimeout(3000);
+            }
+            listener.setSoTimeout(18000);
+            Bundle started=new Bundle();
+            started.putString("owned_fec_control","LISTENING");
+            sendStatus(88,started);
+            try (Socket control=listener.accept()) {
+                control.setSoTimeout(45000);
+                DataInputStream input=new DataInputStream(control.getInputStream());
+                DataOutputStream result=new DataOutputStream(control.getOutputStream());
+                int ordinal=0;
+                for(int action; (action=input.readUnsignedByte())!=0; ) {
+                    if(++ordinal>50)throw new IllegalStateException("unbounded fixture");
+                    if(action==5){
+                        result.writeInt(fecBusinessProbe(origin,ordinal)); result.flush(); continue;
+                    }
+                    DatagramSocket probe=action==1?retainedA:action==2?duringStop:action==3?retainedB:
+                        action==4?new DatagramSocket(null):action==6?retainedOffRepeat:null;
+                    if(probe==null)throw new IllegalStateException("unknown fixture operation");
+                    try {
+                        if(action==4){wifi.bindSocket(probe);probe.connect(resolver,53);probe.setSoTimeout(3500);}
+                        result.writeInt(probe.getLocalPort());
+                        int id=0x6700+ordinal;
+                        byte[] q=fixtureQuery(name,id);
+                        int outcome=-3;
+                        try {
+                            probe.send(new DatagramPacket(q,q.length));
+                            DatagramPacket reply=new DatagramPacket(new byte[512],512);
+                            probe.receive(reply);
+                            byte[] body=Arrays.copyOf(reply.getData(),reply.getLength());
+                            if(body.length>=4){
+                                int kind=body[body.length-1]&255;
+                                if((kind==41||kind==42)&&!fixtureDnsReply(body,id,false,"192.0.2."+kind))outcome=kind;
+                            }
+                        } catch(java.net.SocketTimeoutException timeout){outcome=-1;}
+                          catch(java.net.PortUnreachableException closed){outcome=-2;}
+                        result.writeInt(outcome); result.flush();
+                    } finally { if(action==4)probe.close(); }
+                }
+            }
+        }
+        out.putString("owned_persistent_udp_probe","true");
+    }
+
+    private static int fecBusinessProbe(InetAddress origin,int salt) throws Exception {
+        int result=0,slot=0;
+        for(int size:new int[]{47,1200,1232}){
+            try(DatagramSocket udp=new DatagramSocket()){
+                udp.connect(origin,45923);udp.setSoTimeout(2500);
+                byte[] body=data(size,salt);
+                udp.send(new DatagramPacket(body,body.length));
+                DatagramPacket reply=new DatagramPacket(new byte[2048],2048);
+                udp.receive(reply);
+                if(Arrays.equals(body,Arrays.copyOf(reply.getData(),reply.getLength())))result|=1<<slot;
+            }catch(IOException loss){ /* Record each sized probe independently. */ }
+            slot++;
+        }
+        try(Socket tcp=new Socket()){
+            tcp.connect(new InetSocketAddress(origin,45924),2500);tcp.setSoTimeout(2500);
+            byte[] body=data(6553,salt);
+            tcp.getOutputStream().write(body);tcp.shutdownOutput();
+            byte[] reply=new byte[body.length];
+            DataInputStream read=new DataInputStream(tcp.getInputStream());
+            read.readFully(reply);
+            if(Arrays.equals(body,reply)&&read.read()==-1)result|=8;
+        }catch(IOException loss){ /* UDP results are still valid. */ }
+        return result;
+    }
+
     @Override public void onStart() {
         Bundle out = new Bundle();
         String stage = "uid";
@@ -474,6 +570,17 @@ public final class m0_android_root_traffic extends Instrumentation {
                 findPhysicalNetwork(out);
                 out.putString("result", "PASS");
                 finish(Activity.RESULT_OK, out);
+                return;
+            }
+            if ("fec-switch-probe".equals(phase)) {
+                stage="fec-switch-foreground";
+                enterForeground(out);
+                stage="fec-switch-owned-network";
+                fecSwitchProbe(out);
+                if (!windowFocused() || importance()!=ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND)
+                    throw new IllegalStateException("probe lost ordinary app foreground");
+                out.putString("result","PASS");
+                finishTraffic(Activity.RESULT_OK,out);
                 return;
             }
             if ("dns-socket-owner".equals(phase)) {
