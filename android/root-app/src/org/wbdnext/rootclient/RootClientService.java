@@ -123,7 +123,9 @@ public final class RootClientService extends Service {
     private void watchPhysicalNetwork(final PhysicalNetwork chosen){
         ConnectivityManager cm=getSystemService(ConnectivityManager.class);
         if(cm==null)throw new IllegalStateException("ConnectivityManager unavailable");
-        final NetworkScopeGate gate=new NetworkScopeGate(chosen.handle);
+        Network appDefault=cm.getActiveNetwork();
+        final NetworkScopeGate gate=new NetworkScopeGate(chosen.handle,
+            appDefault==null?0:appDefault.getNetworkHandle());
         ConnectivityManager.NetworkCallback callback=new ConnectivityManager.NetworkCallback(){
             @Override public void onLost(Network network){
                 if(gate.lost(network.getNetworkHandle()))
@@ -170,7 +172,6 @@ public final class RootClientService extends Service {
         ConnectivityManager.NetworkCallback cb=new ConnectivityManager.NetworkCallback(){
             private void changed(Network candidate){
                 long handle=candidate.getNetworkHandle();
-                if(gate.selected(handle))return;
                 networkEvents.post(()->{
                     if(!sessionUiReady||stopping.get())return;
                     Network active=cm.getActiveNetwork();

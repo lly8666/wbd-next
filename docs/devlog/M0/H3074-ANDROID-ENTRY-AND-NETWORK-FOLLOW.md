@@ -9,9 +9,11 @@ nor global offload settings are changed.
 
 For automatic selection with background recovery already enabled, a changed
 and validated Android default physical Network triggers the existing exact
-joined Stop and cold restart, including new per-Network DNS ownership. A
-second link becoming available, a stale callback, Same NetID and manual
-selection are not migrations. Device VPN preview remains outside this mode.
+joined Stop and cold restart, including new per-Network DNS ownership. The
+default seen at Start is only a baseline, even if different from the owner's
+physical Network. Another link merely becoming available, an unchanged or
+stale callback, and manual selection are not migrations. Device VPN preview
+remains outside this mode.
 No protocol, handshake, address-family, managed DNS scope or forwarding rule
 change. The 22/23 symptom (cell/Wi-Fi both outer IPv4 Ready) lacked the affected
 App's DNS or connection result. This change addresses the observed code path
