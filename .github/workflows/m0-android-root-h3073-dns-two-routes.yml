@@ -18,6 +18,6 @@ jobs:
           cd "$work"
           go mod init wbd-managed-dns-ci
           go get golang.org/x/sys@v0.30.0
-          sudo env WBD_MANAGED_DNS_TEST_NS=1 "PATH=$PATH" "GOMODCACHE=$(go env GOMODCACHE)" unshare -n go test -count=1 -v -run '^TestManagedDNS(ProfileScope|OwnedNamespace)$' . | tee "$work/receipt"
+          sudo env WBD_MANAGED_DNS_TEST_NS=1 "PATH=$PATH" "GOMODCACHE=$(go env GOMODCACHE)" unshare -n go test -count=1 -v -run '^Test(ManagedDNS(ProfileScope|OwnedNamespace)|IPv6Guard.*)$' . | tee "$work/receipt"
           grep -q -- '^--- PASS: TestManagedDNSOwnedNamespace ' "$work/receipt"
           echo 'SCOPE=LINUX_TWO_MARK_CONTROL ANDROID_SECOND_NETWORK=NOT_RUN'

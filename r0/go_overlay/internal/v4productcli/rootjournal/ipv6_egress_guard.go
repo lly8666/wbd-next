@@ -21,18 +21,21 @@ func ipv6GuardRule(scope dnsUIDRange, nonce string, numericRange bool) []string 
 	if numericRange || scope.first != scope.last {
 		uid += "-" + strconv.Itoa(scope.last)
 	}
-	return []string{"!", "-o", "lo", "-m", "owner", "--uid-owner", uid,
+	// OUTPUT can retain the original output device after REDIRECT has
+	// already set the destination to ::1. This only exempts loopback.
+	return []string{"!", "-d", "::1/128", "!", "-o", "lo", "-m", "owner", "--uid-owner", uid,
 		"-m", "comment", "--comment", ipv6GuardMark + nonce,
 		"-j", "REJECT", "--reject-with", "icmp6-adm-prohibited"}
 }
 
 type ipv6GuardState struct {
 	present map[int]bool
+	legacy map[int]bool
 	atHead  bool
 }
 
 func readIPv6Guard(run Runner, nonce string, ranges []dnsUIDRange) (ipv6GuardState, error) {
-	state := ipv6GuardState{present: map[int]bool{}, atHead: true}
+	state := ipv6GuardState{present: map[int]bool{}, legacy: map[int]bool{}, atHead: true}
 	out, err := run(IPv6GuardList)
 	if err != nil {
 		return state, fmt.Errorf("Android selected apps IPv6 rule readback: %w", err)
@@ -40,7 +43,10 @@ func readIPv6Guard(run Runner, nonce string, ranges []dnsUIDRange) (ipv6GuardSta
 	expected := map[string]int{}
 	for i, r := range ranges {
 		for _, numericRange := range []bool{false, true} {
-			expected[strings.Join(ipv6GuardRule(r, nonce, numericRange), " ")] = i
+			rule := ipv6GuardRule(r, nonce, numericRange)
+			expected[strings.Join(rule, " ")] = i
+			// Prior builds used only ! -o lo. Accept for exact recovery only.
+			expected[strings.Join(rule[3:], " ")] = i
 		}
 	}
 	foreignOrSystemRule := false
@@ -65,10 +71,18 @@ func readIPv6Guard(run Runner, nonce string, ranges []dnsUIDRange) (ipv6GuardSta
 		if !ok || state.present[i] {
 			return state, errors.New("Android IPv6 egress rule owned by another generation or unexpected selector")
 		}
+		state.legacy[i] = fields[3] == "-o"
 		state.present[i] = true
 		state.atHead = state.atHead && !foreignOrSystemRule
 	}
 	return state, nil
+}
+
+func (s ipv6GuardState) hasLegacy() bool {
+	for _, old := range s.legacy {
+		if old { return true }
+	}
+	return false
 }
 
 func changeIPv6Guard(run Runner, enabled bool, nonce string, ranges []dnsUIDRange, action string) error {
@@ -86,7 +100,7 @@ func changeIPv6Guard(run Runner, enabled bool, nonce string, ranges []dnsUIDRang
 		}
 		return nil
 	case "ready":
-		if len(state.present) != len(ranges) || !state.atHead {
+		if len(state.present) != len(ranges) || !state.atHead || state.hasLegacy() {
 			return errors.New("Android selected apps IPv6 egress guard not effective at OUTPUT head")
 		}
 		return nil
@@ -110,7 +124,9 @@ func changeIPv6Guard(run Runner, enabled bool, nonce string, ranges []dnsUIDRang
 			}
 			prefix = "-D OUTPUT "
 		}
-		restore.WriteString(prefix + strings.Join(ipv6GuardRule(r, nonce, false), " ") + "\n")
+		rule := ipv6GuardRule(r, nonce, false)
+		if state.legacy[i] { rule = rule[3:] }
+		restore.WriteString(prefix + strings.Join(rule, " ") + "\n")
 	}
 	restore.WriteString("COMMIT\n")
 	if _, err = run(IPv6GuardBatch, restore.String()); err != nil {

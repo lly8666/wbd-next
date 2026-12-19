@@ -112,3 +112,15 @@ func TestIPv6GuardExactHeadAndExclusions(t *testing.T) {
 		t.Fatalf("wrong generation not rejected: %v", err)
 	}
 }
+
+func TestIPv6GuardPriorOwner(t *testing.T) {
+	const nonce = "0123456789abcdef0123456789abcdef"
+	ranges := []dnsUIDRange{{10100, 10100}}
+	f := &guardRunner{rows: []string{"-A OUTPUT ! -o lo -m owner --uid-owner 10100 -m comment --comment wbd_android_ipv6_egress_"+nonce+" -j REJECT --reject-with icmp6-adm-prohibited"}}
+	if err := changeIPv6Guard(f.run, true, nonce, ranges, "ready"); err == nil {
+		t.Fatal("old guard counted as current")
+	}
+	if err := changeIPv6Guard(f.run, true, nonce, ranges, "remove"); err != nil || len(f.rows) != 0 {
+		t.Fatalf("legacy exact recovery: %v", err)
+	}
+}

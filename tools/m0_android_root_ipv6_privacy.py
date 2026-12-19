@@ -111,7 +111,8 @@ def exact_guard_ranges(all_rules,owned):
         assert "-j" in row and row[row.index("-j")+1]=="REJECT"
         assert "--reject-with" in row and row[row.index("--reject-with")+1]=="icmp6-adm-prohibited"
         assert "-o" in row and row[row.index("-o")-1:row.index("-o")+2]==["!","-o","lo"]
-        assert "--uid-owner" in row and "-p" not in row and "-d" not in row and "-s" not in row
+        assert "--uid-owner" in row and "-p" not in row and "-s" not in row
+        assert row.count("-d")==1 and row[row.index("-d")-1:row.index("-d")+2]==["!","-d","::1/128"]
         span=row[row.index("--uid-owner")+1].split("-")
         assert 1<=len(span)<=2 and all(value.isdecimal() for value in span)
         result.append((int(span[0]),int(span[-1])))

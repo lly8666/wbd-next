@@ -66,6 +66,7 @@ func TestManagedDNSOwnedNamespace(t *testing.T) {
 	ip4, fw4 := managedTestRunner("ip"), managedTestRunner("iptables")
 	fw6 := managedTestRunner("ip6tables")
 	ip := func(args ...string) (string, error) {
+		if args[0] == IPv6GuardList { return fw6("-t","filter","-S","OUTPUT") }
 		if args[0] != IPv6GuardBatch {
 			return ip4(args...)
 		}
@@ -109,9 +110,12 @@ func TestManagedDNSOwnedNamespace(t *testing.T) {
 		mark := "101"
 		if uid == "210003" { mark = "102" }
 		must(fw6, "-t", "mangle", "-A", "OUTPUT", "-m", "owner", "--uid-owner", uid, "-j", "MARK", "--set-mark", mark)
-		must(fw6, "-A", "OUTPUT", "!", "-o", "lo", "-m", "owner", "--uid-owner", uid, "-j", "REJECT")
+
 	}
 	before6 := must(fw6, "-t", "nat", "-S") + must(fw6, "-t", "filter", "-S")
+	const nonce = "0123456789abcdef0123456789abcdef"
+	ranges := []dnsUIDRange{{210001,210001},{210003,210003}}
+	if err := changeIPv6Guard(ip,true,nonce,ranges,"add"); err != nil {t.Fatal(err)}
 	owner, e := PrepareManagedDNS(ip, fw, path, scope, 101, 15353, netip.MustParseAddr("198.18.1.53"))
 	if e != nil {
 		t.Fatal(e)
@@ -259,6 +263,7 @@ for proto in (socket.SOCK_DGRAM,socket.SOCK_STREAM):
 	if e = RecoverManagedDNS(ip, fw, path); e != nil {
 		t.Fatal(e)
 	}
+	if err := changeIPv6Guard(ip,true,nonce,ranges,"remove"); err != nil {t.Fatal(err)}
 	if after := must(fw6, "-t", "nat", "-S") + must(fw6, "-t", "filter", "-S"); after != before6 {
 		t.Fatal("IPv6 DNS Stop did not restore baseline",after)
 	}
