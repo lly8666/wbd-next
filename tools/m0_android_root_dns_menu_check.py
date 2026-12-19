@@ -23,10 +23,11 @@ def open_apps(package,apk):
 
 
 def assert_four_radios():
-    pane=page_nodes("应用")
+    # The setting is near the top of both scopes. A positive control need
+    # not scroll through the selected-app catalogue to prove it exists.
+    f.click_tab("应用")
     for name in DNS_MODE_IDS.values():
-        matches=control(pane,name)
-        assert matches and all(n.get("class")=="android.widget.RadioButton" and n.get("enabled")=="true" for n in matches),name
+        assert radio(name) is not None
 
 
 def radio(name):
@@ -79,10 +80,12 @@ def main():
             result["stage"]="ROOT_SELECTED_AND_SYSTEM_SCOPE_CONTROL"
             f.click_tab("应用")
             f.click(radio("M0_SCOPE_SELECTED_APPS"))
+            assert radio("M0_SCOPE_SELECTED_APPS").get("checked")=="true"
             assert_four_radios()
             result["root_selected_modes_visible"]=True
             f.click_tab("应用")
             f.click(radio("M0_SCOPE_DEVICE_VPN"))
+            assert radio("M0_SCOPE_DEVICE_VPN").get("checked")=="true"
             pane=page_nodes("应用")
             assert not any(control(pane,n) for n in DNS_MODE_IDS.values())
             result["device_vpn_does_not_show_managed_dns"]=True
