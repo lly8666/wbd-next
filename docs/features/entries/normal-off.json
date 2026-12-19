@@ -79,6 +79,7 @@
     }
   ],
   "limitations": [
+    "A published shared carrier replacement applies the exact payload budget to new TCP flows.",
     "完整历史及旧限制见 docs/devlog/M0/20261216-H2961-FEATURE-CARDS-ARCHIVE-A.json。",
     "H2953/H2958只按实际测试范围定级；物理网络、main集成与所有性能条件不推断通过。"
   ],

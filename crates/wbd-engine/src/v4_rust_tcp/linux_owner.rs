@@ -86,6 +86,14 @@ impl Owner{
             probe_next:std::env::var_os("WBD_M0_ACK_PROBE").map(|_|Instant::now()),
             parity:std::env::var_os("WBD_M0_LINUX_PARITY").as_deref()!=Some(std::ffi::OsStr::new("0")),parse_scratch:Segment::default(),pending_refresh:None})
     }
+    // Refresh only when the logical owner moves to a published carrier;
+    // existing TCP sockets, their negotiated MSS, and queued data are intact.
+    pub(crate) fn set_new_flow_mtu(&mut self,mtu:u16)->Option<u16>{
+        if self.middle_mtu==mtu{return None}
+        let previous=std::mem::replace(&mut self.middle_mtu,mtu);
+        if let Some(client)=self.client.as_mut(){client.set_new_flow_mtu(mtu,mtu);}
+        Some(previous)
+    }
     fn insert(&mut self,tuple:Tuple,flow:ServerFlow)->io::Result<()>{
         let id=self.next_id;self.next_id+=1;
         self.keys.insert(tuple,id);
@@ -291,5 +299,21 @@ mod ready_refresh_tests{
         assert_eq!(owner.pending_refresh,None);
         assert_eq!(owner.flows[&1].deadline,owner.flows[&1].flow.next_deadline());
         let _=owner.service(Duration::ZERO).unwrap();
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn ownership_transfer_refreshes_new_flow_budget_without_rebuilding_owner(){
+    for server in [false,true]{
+        let wake=Wake::new().unwrap();
+        let mut owner=Owner::new(server,1279,1279,wake).unwrap();
+        let ep=owner.ep.as_raw_fd();
+        assert_eq!(owner.set_new_flow_mtu(1279),None);
+        assert_eq!(owner.set_new_flow_mtu(1265),Some(1279));
+        assert_eq!(owner.middle_mtu,1265);
+        assert_eq!(owner.set_new_flow_mtu(1279),Some(1265));
+        assert_eq!(owner.ep.as_raw_fd(),ep);
+        assert_eq!(owner.client.is_none(),server);
     }
 }

@@ -4695,11 +4695,16 @@ impl NativeTcpLogical{
         let _=self.active.compare_exchange(generation,0,Ordering::AcqRel,Ordering::Acquire);
         self.wake.signal();
     }
-    pub(crate) fn take(&self,generation:u32)->Option<NativeTcpRun>{
+    pub(crate) fn take(&self,generation:u32,mtu:u16)->Option<NativeTcpRun>{
         if !self.is_active(generation){return None}
         let mut slot=self.state.lock().unwrap();
         if !self.is_active(generation){return None}
-        let run=slot.take()?;
+        let mut run=slot.take()?;
+        // Attach may occur while A still owns the route. Only the generation
+        // that is already published can set the budget for its new TCP flows.
+        if let Some(previous)=run.owner.set_new_flow_mtu(mtu){
+            eprintln!("WBD_DUAL_RUST_TCP_NEW_FLOW_MTU generation={} from={} to={}",generation,previous,mtu);
+        }
         eprintln!("WBD_DUAL_RUST_TCP_OWNER_TAKE logical_generation={} generation={}",self.first_generation,generation);
         Some(run)
     }
@@ -8498,7 +8503,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
     let line=format!("WBD_CLIENT_QOS_APPLIED server={} priority={} small={} carrier=normal backend={}\n",
         e.server_side,e.qos_priority,e.qos_small,if qos_carrier.uses_l4(){"l4"}else{"raw"});
     let _=std::io::Write::write_all(&mut std::io::stderr().lock(),line.as_bytes());
-    let native_tcp_logical=if dual_tcp{
+    let (native_tcp_logical,native_tcp_mtu)=if dual_tcp{
         let destination=e.flow.destination(e.server_side);
         use wbd_codec::path_budget::FecReservation;
         #[cfg(feature="fec2_product_record")]
@@ -8513,9 +8518,9 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
         let Some((_,epoch))=e.owner.normal_firstsend_identity()else{return BAD_STAGE};
         let Some(sh)=e.shared_tun.as_mut()else{return BAD_STAGE};
         match sh.attach_native_tcp(server,epoch,mtu,"normal"){
-            Ok(tcp)=>Some(tcp),Err(e)=>return e,
+            Ok(tcp)=>(Some(tcp),mtu),Err(e)=>return e,
         }
-    }else{None};
+    }else{(None,0)};
     let direct_tun=if std::env::var_os("WBD_M0_ARCH_L3").as_deref()==Some(std::ffi::OsStr::new("1")){
         if !dual_tcp||e.server_side{return BAD_STAGE}
         let Some(sh)=e.shared_tun.as_ref()else{return BAD_STAGE};
@@ -9080,7 +9085,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                 if let Some(logical)=&native_tcp_logical{
                     if logical.is_active(generation){
                         if native_tcp_owner.is_none(){
-                            if let Some(run)=logical.take(generation){
+                            if let Some(run)=logical.take(generation,native_tcp_mtu){
                                 native_tcp_owner=Some(run.owner);
                                 ingress_recv=Some(run.ingress);
                                 middle_ingress=run.middle_ingress;

@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "android-root-client",
   "name": "Android Root 客户端（M0 实验）",
-  "summary": "Root UID IPv4 data with early IPv6 unreachable, spare rule priority, and independent IPv6 carrier. Game retries pin only a kernel-verified lease.",
+  "summary": "Root UID IPv4, early IPv6 refusal and IPv6 carrier. Game retries pin a verified lease; new TCP flows consume the active carrier budget.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-android-root-port",

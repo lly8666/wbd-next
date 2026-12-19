@@ -42,6 +42,11 @@ impl ClientOwner{
             probe_port:std::env::var("WBD_M0_ACK_PROBE_PORT").ok().and_then(|s|s.parse().ok()),
             parity:std::env::var_os("WBD_M0_LINUX_PARITY").as_deref()!=Some(std::ffi::OsStr::new("0"))}
     }
+    #[cfg(any(target_os="linux",target_os="android"))]
+    pub(super) fn set_new_flow_mtu(&mut self,local_mtu:u16,middle_mtu:u16){
+        self.local_mtu=local_mtu;
+        self.middle_mtu=middle_mtu;
+    }
     fn insert(&mut self,tuple:Tuple,flow:ClientFlow)->io::Result<()>{
         let id=self.next_id;self.next_id+=1;
         self.keys.insert(tuple,id);

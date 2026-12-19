@@ -103,6 +103,7 @@ rustc +"$WBD_RUST_TOOLCHAIN" -vV
 features=m0_v4_probe,m0_v4_embedded_go,m0_fec2_owner_probe,fec2_product_record,native_fec_acceleration
 cargo +"$WBD_RUST_TOOLCHAIN" build --release --locked -p wbd-engine --features "$features"
 cargo +"$WBD_RUST_TOOLCHAIN" test --locked -p wbd-engine --features "$features" --lib v4_game_lane::tests
+cargo +"$WBD_RUST_TOOLCHAIN" test --locked -p wbd-engine --features "$features" --lib ownership_transfer_refreshes_new_flow_budget_without_rebuilding_owner
 cargo +"$WBD_RUST_TOOLCHAIN" test --locked -p wbd-engine --features "$features" --lib v4_fec2_live_rx::tests
 # Shared Linux protocol/core and bounded source policy, no Windows GUI/Direct claim.
 cargo +"$WBD_RUST_TOOLCHAIN" test --locked -p wbd-engine --features "$features" --lib v4_client_startup_padding::tests

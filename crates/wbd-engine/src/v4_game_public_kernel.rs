@@ -403,7 +403,7 @@ impl GameKernelOwner{
                 while !tx_stop.load(Ordering::Acquire){
                     if logical.is_active(generation){
                         if native_tcp.is_none(){
-                            if let Some(run)=logical.take(generation){
+                            if let Some(run)=logical.take(generation,mtu){
                                 native_tcp=Some(run.owner);
                                 shared_ingress=Some(run.ingress);
                                 middle_ingress=run.middle_ingress;

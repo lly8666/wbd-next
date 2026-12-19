@@ -99,7 +99,12 @@ elif [[ "$mode" == native || "$mode" == diagnostic-native || "$mode" == handoff-
             label="WBD Root 0.3053"
             version_code=3053
             version_name=0.3053
-            if [[ "${WBD_ANDROID_FAMILY_BUILD:-0}" == 3 ]]; then
+            if [[ "${WBD_ANDROID_FAMILY_BUILD:-0}" == 4 ]]; then
+                package=org.wbdnext.rootclient.h3084qual
+                label="WBD Root 0.3084 Test"
+                version_code=3084
+                version_name=0.3084
+            elif [[ "${WBD_ANDROID_FAMILY_BUILD:-0}" == 3 ]]; then
                 package=org.wbdnext.rootclient.h3083qual
                 label="WBD Root 0.3083 Test"
                 version_code=3083
@@ -198,14 +203,14 @@ else
 fi
 find "$repo/android/root-app/src" -name '*.java' -type f | sort >"$work/source.list"
 javac -encoding UTF-8 --release 8 -classpath "$android_jar" -d "$work/classes" @"$work/source.list"
-if [[ "$version_code" == 3075 || "$version_code" == 3076 || "$version_code" == 3077 || "$version_code" == 3078 || "$version_code" == 3080 || "$version_code" == 3082 || "$version_code" == 3083 ]]; then
+if [[ "$version_code" == 3075 || "$version_code" == 3076 || "$version_code" == 3077 || "$version_code" == 3078 || "$version_code" == 3080 || "$version_code" == 3082 || "$version_code" == 3083 || "$version_code" == 3084 ]]; then
     mkdir -p "$work/host-tests"
     javac -encoding UTF-8 --release 8 -cp "$work/classes:$android_jar" -d "$work/host-tests" \
         "$repo"/android/root-app/ci/{RootCellular,RootPostauthStage,NetworkScopeGate,RootM0ConnectionOptions}Test.java
     for t in RootCellularTest RootPostauthStageTest NetworkScopeGateTest RootM0ConnectionOptionsTest; do
         java -cp "$work/classes:$work/host-tests:$android_jar" "org.wbdnext.rootclient.$t"
     done
-    if [[ "$version_code" == 3076 || "$version_code" == 3077 || "$version_code" == 3078 || "$version_code" == 3080 || "$version_code" == 3082 || "$version_code" == 3083 ]]; then
+    if [[ "$version_code" == 3076 || "$version_code" == 3077 || "$version_code" == 3078 || "$version_code" == 3080 || "$version_code" == 3082 || "$version_code" == 3083 || "$version_code" == 3084 ]]; then
         javac -encoding UTF-8 --release 8 -cp "$work/classes:$android_jar" -d "$work/host-tests" \
             "$repo/android/root-app/ci/RootRouteScopeTest.java"
         java -cp "$work/classes:$work/host-tests:$android_jar" org.wbdnext.rootclient.RootRouteScopeTest
