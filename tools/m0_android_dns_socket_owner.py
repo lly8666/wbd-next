@@ -102,11 +102,11 @@ def passive_output_counters(uid, netid):
         firewall("-X", chain)
 
 
-def probe(kind, net, nonce):
+def probe(kind, net, nonce, traffic_class=TRAFFIC_CLASS):
     trace = f.adb("shell", "am", "instrument", "-w", "-r",
                   "-e", "phase", "dns-socket-owner", "-e", "dns_owner_kind", kind,
                   "-e", "dns_owner_nonce", nonce, "-e", "dns_handle", net["network_handle"],
-                  "-e", "iface", net["network_ifname"], TRAFFIC_CLASS, timeout=35)
+                  "-e", "iface", net["network_ifname"], traffic_class, timeout=35)
     fields = instrumentation_fields(trace)
     assert fields.get("result") == "PASS" and "INSTRUMENTATION_CODE: -1" in trace, (
         fields.get("stage"), fields.get("dns_owner_link"), fields.get("failure"))

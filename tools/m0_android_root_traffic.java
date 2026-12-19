@@ -193,7 +193,7 @@ public final class m0_android_root_traffic extends Instrumentation {
     // on one exact Wi-Fi Network. The two arms use the same app UID.
     private void verifyDnsSocketOwner(Bundle out) throws Exception {
         String kind=args.getString("dns_owner_kind"),nonce=args.getString("dns_owner_nonce");
-        if (kind==null||!kind.matches("advertised|raw|platform")||
+        if (kind==null||!kind.matches("advertised|raw|platform|relay-platform")||
                 nonce==null||!nonce.matches("[0-9a-f]{16}")) {
             throw new IllegalArgumentException("only owned IPv6 DNS scope fixture");
         }
@@ -228,7 +228,9 @@ public final class m0_android_root_traffic extends Instrumentation {
         if("advertised".equals(kind))return;
         String question=kind+"."+nonce+".uidpair.m0.test.";
         String expected="198.18.0.53";
-        if("platform".equals(kind)){
+        if("relay-platform".equals(kind)){
+            verifyLocalDnsRelay(chosen,question,out);
+        }else if("platform".equals(kind)){
             InetAddress[] answers=chosen.getAllByName(question);
             if(answers.length!=1||!expected.equals(answers[0].getHostAddress()))
                 throw new IllegalStateException("platform resolver did not read owned A answer");
@@ -248,6 +250,48 @@ public final class m0_android_root_traffic extends Instrumentation {
             }
         }
         out.putString("dns_owner_owned_a_answer","true");
+    }
+
+    private static void verifyLocalDnsRelay(Network chosen,String question,Bundle out) throws Exception {
+        final java.util.concurrent.atomic.AtomicInteger heard=new java.util.concurrent.atomic.AtomicInteger();
+        try(DatagramSocket listener=new DatagramSocket(new InetSocketAddress(InetAddress.getByName("::1"),53077))){
+            listener.setSoTimeout(6500);
+            Thread relay=new Thread(()->{
+                try{
+                    while(!listener.isClosed()){
+                        DatagramPacket request=new DatagramPacket(new byte[512],512);
+                        listener.receive(request);
+                        byte[] b=request.getData();
+                        int end=12;
+                        while(end<request.getLength()&&b[end]>0&&b[end]<=63)end+=1+b[end];
+                        if(end+4>=request.getLength()||b[end]!=0)continue;
+                        int type=((b[end+1]&255)<<8)|(b[end+2]&255);
+                        if(type!=1&&type!=28)continue;
+                        boolean answer=type==1;
+                        ByteArrayOutputStream raw=new ByteArrayOutputStream();
+                        DataOutputStream response=new DataOutputStream(raw);
+                        response.write(b,0,2);response.writeShort(0x8180);response.writeShort(1);
+                        response.writeShort(answer?1:0);response.writeShort(0);response.writeShort(0);
+                        response.write(b,12,end+5-12);
+                        if(answer){
+                            response.writeShort(0xc00c);response.writeShort(1);response.writeShort(1);
+                            response.writeInt(0);response.writeShort(4);response.write(new byte[]{(byte)198,18,0,54});
+                        }
+                        response.flush();
+                        byte[] payload=raw.toByteArray();
+                        listener.send(new DatagramPacket(payload,payload.length,request.getSocketAddress()));
+                        if(answer)heard.incrementAndGet();
+                    }
+                }catch(IOException closed){ /* fixture socket closes at the end of the arm */ }
+            },"owned-loopback-dns");
+            relay.start();
+            InetAddress[] answers;
+            try{answers=chosen.getAllByName(question);}
+            finally{listener.close();relay.join(2000);}
+            if(answers.length!=1||!"198.18.0.54".equals(answers[0].getHostAddress())||heard.get()!=1)
+                throw new IllegalStateException("platform DNS did not receive the owned local A answer");
+            out.putString("dns_owner_loopback_a","true");
+        }
     }
 
     private void verifyNonDnsTcp(Bundle out) throws Exception {

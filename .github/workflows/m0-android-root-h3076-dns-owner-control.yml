@@ -5,12 +5,13 @@ on:
     paths:
       - '.github/workflows/m0-android-root-h3076-dns-owner-control.yml'
       - 'tools/m0_android_dns_socket_owner.py'
+      - 'tools/m0_android_dns_uidroute_check.py'
       - 'tools/m0_android_root_traffic.java'
 permissions:
   contents: read
 jobs:
   one-stock-avd:
-    if: contains(github.event.head_commit.message, '[h3076-dns-owner-control]')
+    if: contains(github.event.head_commit.message, '[h3076-dns-owner-control]') || contains(github.event.head_commit.message, '[h3077-dns-fib-prototype]')
     runs-on: ubuntu-24.04
     timeout-minutes: 16
     steps:
@@ -36,11 +37,19 @@ jobs:
       - name: Compare actual resolver and app-owned UDP on the isolated Network
         env:
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
-        run: python3 -u tools/m0_android_dns_socket_owner.py
+          FIB_PROTOTYPE: ${{ contains(github.event.head_commit.message, '[h3077-dns-fib-prototype]') }}
+        run: |
+          if [[ "$FIB_PROTOTYPE" == true ]]; then
+            python3 -u tools/m0_android_dns_uidroute_check.py
+          else
+            python3 -u tools/m0_android_dns_socket_owner.py
+          fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: "!cancelled()"
         with:
           name: h3076-dns-socket-owner-receipt
-          path: h3076-dns-socket-owner.json
+          path: |
+            h3076-dns-socket-owner.json
+            h3077-dns-uidroute-prototype.json
           if-no-files-found: warn
           retention-days: 14
