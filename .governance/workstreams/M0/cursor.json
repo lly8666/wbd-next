@@ -15,13 +15,13 @@
   "unverified": true,
   "last_tested_source": "ce36b629fa3a1ff105bc691a34299a71272433de",
   "evidence_refs": [
-    "docs/evidence/M0/H3074-ANDROID-ENTRY-SCOPED-RESULT.json",
-    "docs/evidence/M0/20261218-H3053-ANDROID-NATIVE-L3-IPV6.json"
+    "docs/evidence/M0/H3074-ANDROID-ENTRY-SCOPED-RESULT.json"
   ],
   "context_refs": [
     "docs/devlog/M0/H3074-ANDROID-ENTRY-AND-NETWORK-FOLLOW.md",
     "docs/devlog/M0/H3073-ANDROID-APPLICATION-BASELINE.md",
-    "docs/devlog/M0/20261218-M0-H3053-ANDROID-CELLULAR-IPV6-L3.md"
+    "docs/devlog/M0/20261218-M0-H3053-ANDROID-CELLULAR-IPV6-L3.md",
+    "docs/evidence/M0/20261218-H3053-ANDROID-NATIVE-L3-IPV6.json"
   ],
   "open_requests": [],
   "partial_summary": "Android H3074 signed ARM64/x86_64 and host default handoff scoped tests pass. Original UI navigation failures retained; sealed signed x86 replay verified PackageManager component, sharing entry and consent denial. Live cellular target App, accepted Root Device VPN business and physical hotspot/USB are not tested."
