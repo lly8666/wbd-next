@@ -1940,6 +1940,9 @@ public final class RootClientActivity extends Activity {
                 if(report.contains("\nmanaged_dns6_transport=UNAVAILABLE\n"))
                     summary+="\n此设备未能启用本地 IPv6 DNS，IPv4 解析仍可用";
             }
+            if(RootClientService.sessionUiReady&&(report.contains("\nmanaged_dns4_reply_seen=A ")||
+                report.contains("\nmanaged_dns6_reply_seen=A ")))
+                summary+="\n本次已向应用返回 IPv4 查询结果";
             dnsStatusBrief.setText(summary);
         });
         pane.addView(inspectDNS);

@@ -71,6 +71,15 @@ public final class RootPostauthStageTest {
             check(RootDiagnosticReport.build(dir,"",36).contains("selected_local_dns_route=UNAVAILABLE"));
             append(file,"START_REQUESTED");
             check(RootDiagnosticReport.build(dir,"",36).contains("postauth_stage_samples_current_start_only=0"));
+            append(file,"DNS6_READY");
+            append(file,"DNS6_A_REPLY");
+            append(file,"ADMISSION_RETURNED_TIMEOUT");
+            String active=RootDiagnosticReport.build(dir,"",36);
+            check(active.contains("managed_dns6_transport=LOCAL_ONLY"));
+            check(active.contains("managed_dns6_reply_seen=A "));
+            check(active.contains("last_admission_result=ADMISSION_RETURNED_TIMEOUT"));
+            append(file,"START_REQUESTED");
+            check(!RootDiagnosticReport.build(dir,"",36).contains("managed_dns6_reply_seen=A "));
             append(file,"START_DIAGNOSTIC_STAGES_V2");
             append(file,"ROOT_PROCESS_EXIT_NONZERO");
             append(file,"ORIGINAL_GO_PRE_TUN_FAILED_MARKED_ROUTE_QUERY");

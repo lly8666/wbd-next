@@ -43,6 +43,7 @@
     "android/root-app/policy/cn-geosite-provenance.json"
   ],
   "doc_refs": [
+    "docs/devlog/M0/H3075-ANDROID-CELLULAR-APP.md",
     "android/root-app/README.md",
     "docs/devlog/M0/H3074-ANDROID-ENTRY-AND-NETWORK-FOLLOW.md",
     "docs/devlog/M0/H3073-ANDROID-APPLICATION-BASELINE.md",

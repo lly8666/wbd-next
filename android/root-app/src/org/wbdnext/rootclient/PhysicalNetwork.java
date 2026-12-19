@@ -52,7 +52,9 @@ final class PhysicalNetwork {
     int defaultRank(String peer){
         if(peer!=null&&peer.startsWith("[")&&peer.endsWith("]"))
             peer=peer.substring(1,peer.length()-1);
-        return PhysicalUnderlayPolicy.defaultRank(wifi,cellular,nativeIPv4||clat,nativeIPv6,
+        // All candidates already passed the physical transport allowlist.
+        // Ethernet follows the same family checks as cellular.
+        return PhysicalUnderlayPolicy.defaultRank(wifi,!wifi,nativeIPv4||clat,nativeIPv6,
             ServerAddress.isIPv4Literal(peer),ServerAddress.isIPv6Literal(peer));
     }
     String title(){

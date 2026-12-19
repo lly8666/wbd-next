@@ -14,3 +14,5 @@
 First kernel run 50457603317 failed on the positive selected UDP6 probe. Add failure-only counters inside the isolated test namespace. Reduce feature card below its size limit after 50457603488.
 
 50457705892 demonstrated one matching UDP REDIRECT followed by one non-loopback interface REJECT. Account for a rewritten ::1 destination even when the filter sees the old device, keeping all remote IPv6 denied. Exercise the production guard and prior-owner exact cleanup. Catalog 50457705964 passed.
+
+50457861737 passed selected TCP/UDP to the local dual-stack DNS service, other mark, other UID, other destination, blocked external port, protected relay, and exact cleanup including the older rule shape. This is an isolated kernel control. Freeze a fresh qualified package with those rules and the Android DNS status/report assertions.

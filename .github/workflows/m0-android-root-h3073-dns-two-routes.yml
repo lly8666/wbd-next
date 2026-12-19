@@ -1,4 +1,4 @@
-name: H3073 managed DNS two route identities (Linux control)
+name: Android managed DNS dual-stack local input and IPv6 egress guard (Linux control)
 on:
   push:
     branches: [experiment/m0-android-root-port]
