@@ -1,4 +1,4 @@
-name: M0 H3073 signed Root APK separate VPN consent
+name: M0 H3074 replay the signed Root APK entries
 on:
   push:
     branches: [experiment/m0-android-root-port]
@@ -9,80 +9,64 @@ permissions:
   contents: read
   actions: read
 env:
-  WBD_ANDROID_ARTIFACT_SOURCE: 'e229d16bf94afdd8b00829e987007bac260aa361'
-  H3073_BUILD_RUN: '50356191440'
+  WBD_ANDROID_ARTIFACT_SOURCE: 'ce36b629fa3a1ff105bc691a34299a71272433de'
+  H3074_BUILD_RUN: '50446909829'
+  H3074_AMD64_ARTIFACT: '17293246587'
   WBD_ANDROID_FIXTURE_FOREGROUND: '1'
 jobs:
-  private-normal:
+  signed-ui:
+    if: contains(github.event.head_commit.message, '[h3074-entry-replay]')
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-      - name: Verify immutable Normal provider build
-        shell: bash
+      - name: Verify the exact completed native build job and sealed package
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          for attempt in {1..30}; do
-            build=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$H3073_BUILD_RUN")
-            [[ $(jq -r .status <<< "$build") == completed ]] && break
-            sleep 15
-          done
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$H3073_BUILD_RUN" |
-            jq -e --arg s "$WBD_ANDROID_ARTIFACT_SOURCE" '
-              .head_sha==$s and .head_branch=="experiment/m0-android-root-port" and
-              .path==".github/workflows/m0-android-root-business.yml" and .conclusion=="success"'
-          for name in m0-android-root-native-amd64 m0-android-root-linux-peer; do
-            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$H3073_BUILD_RUN/artifacts?name=$name" |
-              jq -e --arg n "$name" --arg r "$H3073_BUILD_RUN" --arg s "$WBD_ANDROID_ARTIFACT_SOURCE" '
-                [.artifacts[]|select(.name==$n and .expired==false and
-                (.digest|test("^sha256:[a-f0-9]{64}$")) and (.workflow_run.id|tostring)==$r
-                and .workflow_run.head_sha==$s)] | if length==1 then .[0] |
-                {id,name,digest,head_sha:.workflow_run.head_sha} else error("artifact identity is not unique") end'
-          done
-      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
-        with:
-          distribution: temurin
-          java-version: '17'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$H3074_BUILD_RUN" | jq -e --arg s "$WBD_ANDROID_ARTIFACT_SOURCE" '
+            .head_sha==$s and .head_branch=="experiment/m0-android-root-port" and
+            .path==".github/workflows/m0-android-root-business.yml"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$H3074_BUILD_RUN/jobs?per_page=100" | jq -e --arg s "$WBD_ANDROID_ARTIFACT_SOURCE" '
+            [.jobs[] | select(.name=="android-native (amd64)" and .head_sha==$s and .conclusion=="success")] | length==1'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$H3074_AMD64_ARTIFACT" | jq -e --arg s "$WBD_ANDROID_ARTIFACT_SOURCE" --arg r "$H3074_BUILD_RUN" '
+            .name=="m0-android-root-native-amd64" and .expired==false and
+            .digest=="sha256:9c1df2f42af967f0f4b52b57f9510e6b0465771ef90ca71aaa63d6764d996722" and
+            .workflow_run.head_sha==$s and (.workflow_run.id|tostring)==$r'
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: m0-android-root-native-amd64
           path: android-root-native
-          run-id: ${{ env.H3073_BUILD_RUN }}
+          run-id: ${{ env.H3074_BUILD_RUN }}
           github-token: ${{ github.token }}
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          name: m0-android-root-linux-peer
-          path: android-root-peer
-          run-id: ${{ env.H3073_BUILD_RUN }}
-          github-token: ${{ github.token }}
-      - name: Install official stock AOSP tools
+      - name: Install stock Android 16 tools
         run: |
           set -euo pipefail
           sdk="${ANDROID_HOME:?missing Android SDK}"
-          "$sdk/cmdline-tools/latest/bin/sdkmanager" --install 'platforms;android-35' 'build-tools;35.0.0' 'platform-tools' 'emulator' 'system-images;android-36;default;x86_64' 'ndk;27.2.12479018'
+          "$sdk/cmdline-tools/latest/bin/sdkmanager" --install 'platform-tools' 'emulator' 'system-images;android-36;default;x86_64'
           echo "$sdk/platform-tools" >> "$GITHUB_PATH"
           test -c /dev/kvm
           test -c /dev/net/tun
           if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm; fi
           sudo apt-get update -qq
           sudo apt-get install -y -qq iproute2 iptables iputils-ping libpulse0 dnsmasq-base
-      - name: Verify the exact signed Root APK and exercise consent denial
+      - name: Actual signed package, sharing controls and system consent denial
         env:
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
         run: |
           set -euo pipefail
           (cd android-root-native && sha256sum -c APK_SHA256)
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify android-root-native/wbd-root-debug.apk
-          python3 -u tools/m0_android_vpnfd_root_ui.py android-root-native/wbd-root-debug.apk
+          jq -e --arg s "$WBD_ANDROID_ARTIFACT_SOURCE" '.source_sha==$s' android-root-native/manifest.json
+          printf '%s  %s\n' '589894f4c214576c51c90d73705154513ada1c5e41b7745ee9fb463a31adac72' 'android-root-native/wbd-root-debug.apk' | sha256sum -c -
+          python3 -u tools/m0_android_vpnfd_root_ui.py android-root-native/wbd-root-debug.apk org.wbdnext.rootclient.h3074qual
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: "!cancelled()"
         with:
-          name: h3073-actual-root-apk-vpn-consent-receipt
+          name: h3074-android-entry-replay-receipt
           path: root-vpn-ui-receipt.json
           if-no-files-found: warn
           retention-days: 14
