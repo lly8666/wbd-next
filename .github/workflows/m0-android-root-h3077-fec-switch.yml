@@ -15,8 +15,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 18
     env:
-      WBD_ANDROID_ARTIFACT_SOURCE: 74eb22af402553b49113810e1ca09e32f2995ad4
-      NATIVE_RUN: '50466943992'
+      WBD_ANDROID_ARTIFACT_SOURCE: 54b352fcbfaeea2bf1b28a89b3a85508b9801b7f
+      NATIVE_RUN: '50495654753'
+      WBD_ANDROID_OWNER_PKG: org.wbdnext.rootclient.h3080qual
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
