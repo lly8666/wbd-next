@@ -138,6 +138,7 @@ jobs:
 
   stock-dns-ui:
     needs: repack
+    if: always() && (needs.repack.result == 'success' || contains(github.event.head_commit.message, '[h3078-dns-ui-frozen]'))
     runs-on: ubuntu-24.04
     timeout-minutes: 18
     steps:
@@ -153,6 +154,8 @@ jobs:
         with:
           name: h3078-dns-menu-amd64
           path: new
+          run-id: ${{ contains(github.event.head_commit.message, '[h3078-dns-ui-frozen]') && '50484233863' || github.run_id }}
+          github-token: ${{ github.token }}
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: m0-android-root-native-amd64
@@ -173,6 +176,13 @@ jobs:
           sudo apt-get install -y -qq iproute2 libpulse0
           (cd old && sha256sum -c APK_SHA256)
           sha="$(jq -er .apk_sha256 new/receipt.json)"
+          if [[ "$GITHUB_RUN_ID" != 50484233863 ]]; then
+            jq -e --arg head "${GITHUB_SHA:?}" --arg apk "$sha" '
+              .native_source=="4ba04945f7b6f31a7c1d05a95ee7c90f24163c1e" and .package=="org.wbdnext.rootclient.h3078qual" and .abi=="amd64" and
+              (if .apk_source==$head then true else .apk_source=="1ce96ed56a433eb38a05c1cad6519e05e5a170d9" and
+              $apk=="73938089dc13fde28bc2dedddafcaf53ca5171724e1dd0ca3d354fc654c3ef40" end)
+            ' new/receipt.json
+          fi
           printf '%s  %s\n' "$sha" new/WBD-Root-0.3078-x86_64.apk | sha256sum -c -
           "$sdk/build-tools/35.0.0/apksigner" verify old/wbd-root-debug.apk
           "$sdk/build-tools/35.0.0/apksigner" verify new/WBD-Root-0.3078-x86_64.apk

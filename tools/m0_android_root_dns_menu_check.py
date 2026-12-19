@@ -63,16 +63,17 @@ def main():
             f.click_tab("应用")
             assert radio("M0_ALL_APPS").get("checked")=="true"
             assert_four_radios()
+            result["root_all_modes_visible"]=list(DNS_MODE_IDS)
             assert radio(DNS_MODE_IDS["system"]).get("checked")=="true"
             f.click(radio(DNS_MODE_IDS["tunnel"]))
             assert radio(DNS_MODE_IDS["tunnel"]).get("checked")=="true"
-            assert role_view(control_role("M0_APP_DNS_TUNNEL_IP","android.widget.EditText"),scroll=True)
+            assert role_view(control_role("M0_APP_DNS_TUNNEL_IP","android.widget.EditText"),scroll=True) is not None
             f.click(radio(DNS_MODE_IDS["direct"]))
             assert radio(DNS_MODE_IDS["direct"]).get("checked")=="true"
-            assert role_view(control_role("M0_APP_DNS_FOLLOW_NETWORK","android.widget.CheckBox"),scroll=True)
+            assert role_view(control_role("M0_APP_DNS_FOLLOW_NETWORK","android.widget.CheckBox"),scroll=True) is not None
             f.click(radio(DNS_MODE_IDS["domain"]))
             assert radio(DNS_MODE_IDS["domain"]).get("checked")=="true"
-            assert role_view(control_role("M0_APP_DNS_OFFICIAL_RULES","android.widget.Button"),scroll=True)
+            assert role_view(control_role("M0_APP_DNS_OFFICIAL_RULES","android.widget.Button"),scroll=True) is not None
             result["root_all_modes_selectable"]=list(DNS_MODE_IDS)
 
             result["stage"]="ROOT_SELECTED_AND_SYSTEM_SCOPE_CONTROL"
