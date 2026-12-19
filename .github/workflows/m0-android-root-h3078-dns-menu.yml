@@ -1,0 +1,186 @@
+name: Android Root restore the DNS menu in the signed APK
+on:
+  push:
+    branches: [experiment/m0-android-root-port]
+    paths:
+      - '.github/workflows/m0-android-root-h3078-dns-menu.yml'
+      - 'tools/m0_android_root_dns_menu_check.py'
+      - 'android/root-app/ci/build-m0-root-apk.sh'
+permissions:
+  contents: read
+  actions: read
+env:
+  NATIVE_RUN: '50477158653'
+  NATIVE_SOURCE: 4ba04945f7b6f31a7c1d05a95ee7c90f24163c1e
+  PACKAGE_NAME: org.wbdnext.rootclient.h3078qual
+jobs:
+  repack:
+    if: contains(github.event.head_commit.message, '[h3078-android-dns-menu]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            label: ARM64
+            artifact_id: 17305626316
+            digest: sha256:32bd9d6de0f3c3f7c663fcadd6e136f70e6c3694afa5bc5f517592da7b765585
+          - arch: amd64
+            label: x86_64
+            artifact_id: 17305965631
+            digest: sha256:15111d22d0a10d43beaac8e2a56c88b9d9570337a85756cc5c543e152a7860a0
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 8
+          persist-credentials: false
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Confirm the exact prior native artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARCH: ${{ matrix.arch }}
+          ARTIFACT_ID: ${{ matrix.artifact_id }}
+          ARTIFACT_DIGEST: ${{ matrix.digest }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID" |
+            jq -e --arg arch "$ARCH" --arg run "$NATIVE_RUN" --arg src "$NATIVE_SOURCE" --arg digest "$ARTIFACT_DIGEST" '
+              .expired==false and .name==("m0-android-root-native-"+$arch) and
+              .digest==$digest and (.workflow_run.id|tostring)==$run and .workflow_run.head_sha==$src'
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: m0-android-root-native-${{ matrix.arch }}
+          path: replay
+          run-id: ${{ env.NATIVE_RUN }}
+          github-token: ${{ github.token }}
+      - name: Package and verify the existing Root DNS support
+        env:
+          ARCH: ${{ matrix.arch }}
+          ARCH_LABEL: ${{ matrix.label }}
+          WBD_ANDROID_DNS_MENU_BUILD: '1'
+          WBD_ANDROID_APK_MODE: ipv6-cellular-l3-native
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:?official Android SDK}"
+          "$sdk/cmdline-tools/latest/bin/sdkmanager" --install 'platforms;android-35' 'build-tools;35.0.0'
+          tools="$sdk/build-tools/35.0.0"
+          (cd replay && sha256sum -c SHA256SUMS && sha256sum -c APK_SHA256)
+          "$tools/apksigner" verify replay/wbd-root-debug.apk
+          export WBD_ANDROID_NATIVE_ASSETS="$RUNNER_TEMP/old-native"
+          python3 - <<'PY'
+          import hashlib,json,os,zipfile
+          from pathlib import Path
+          replay=Path("replay")
+          arch=os.environ["ARCH"]
+          source=os.environ["NATIVE_SOURCE"]
+          native=json.loads((replay/"manifest.json").read_text())
+          assert native["source_sha"]==source and native["go_arch"]==arch and native["android_api"]==26
+          assert native["target"]==("aarch64-linux-android" if arch=="arm64" else "x86_64-linux-android")
+          prefix=Path(os.environ["WBD_ANDROID_NATIVE_ASSETS"])/("native-"+arch)
+          prefix.mkdir(parents=True)
+          metadata={}
+          with zipfile.ZipFile(replay/"wbd-root-debug.apk") as z:
+              source_prefix="assets/native-"+arch+"/"
+              assert z.read(source_prefix+"SOURCE").decode().strip()==source
+              assert source_prefix+"managed-dns-policy-v1" not in z.namelist()
+              for src,dest in (("wbd-v4-client","wbd-v4-client-"+arch),("libwbd_engine.so","libwbd_engine-"+arch+".so")):
+                  b=(replay/src).read_bytes()
+                  assert b==z.read(source_prefix+dest)
+                  digest=hashlib.sha256(b).hexdigest()
+                  assert digest==native["sha256"][src]
+                  (prefix/dest).write_bytes(b)
+                  metadata[dest]={"sha256":digest,"bytes":len(b)}
+          (prefix/"SOURCE").write_text(source+"\n")
+          (prefix/"manifest.json").write_text(json.dumps({"source":source,"go_os":"android","release":False,
+              "android_abis":["arm64" if arch=="arm64" else "x86_64"],"artifacts":metadata})+"\n")
+          PY
+          mkdir qualification
+          apk="qualification/WBD-Root-0.3078-$ARCH_LABEL.apk"
+          EXPECTED_SOURCE="$GITHUB_SHA" WBD_ANDROID_REPLAY_NATIVE_SOURCE="$NATIVE_SOURCE" \
+            WBD_ANDROID_BUILD_TOOLS="$tools" bash android/root-app/ci/build-m0-root-apk.sh "$apk"
+          "$tools/aapt2" dump badging "$apk" > qualification/apk-badging.txt
+          grep -F "package: name='$PACKAGE_NAME' versionCode='3078' versionName='0.3078'" qualification/apk-badging.txt
+          "$tools/apksigner" verify --verbose --print-certs "$apk" > qualification/apk-signature.txt
+          python3 - "$apk" <<'PY'
+          import hashlib,json,os,sys,zipfile
+          from pathlib import Path
+          apk=Path(sys.argv[1])
+          source=os.environ["NATIVE_SOURCE"]
+          arch=os.environ["ARCH"]
+          a="assets/native-"+arch+"/"
+          binary_names=["wbd-v4-client-"+arch,"libwbd_engine-"+arch+".so"]
+          policy_names=["wbd-cn-geosite.txt","cn-geosite-provenance.json","wbd-cn-geosite-license.txt",
+                        "wbd-cn-ipv4.txt","cn-ipv4-provenance.json"]
+          with zipfile.ZipFile("replay/wbd-root-debug.apk") as old,zipfile.ZipFile(apk) as new:
+              assert new.read(a+"SOURCE").decode().strip()==source
+              assert json.loads(new.read(a+"manifest.json"))["source"]==source
+              assert new.read(a+"managed-dns-policy-v1")==b"ipv4-owned-dns-v1\n"
+              for name in binary_names+policy_names:
+                  assert old.read(a+name)==new.read(a+name),name
+              payload={name:hashlib.sha256(new.read(a+name)).hexdigest() for name in binary_names}
+          receipt={"package":os.environ["PACKAGE_NAME"],"version_code":3078,"version":"0.3078",
+                   "apk_source":os.environ["GITHUB_SHA"],"native_source":source,"abi":arch,
+                   "android_managed_dns_asset":True,"native_unchanged":True,"policy_bytes_unchanged":True,
+                   "payload_sha256":payload,"apk_sha256":hashlib.sha256(apk.read_bytes()).hexdigest(),"apk_bytes":apk.stat().st_size}
+          (apk.parent/"receipt.json").write_text(json.dumps(receipt,indent=2)+"\n")
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: h3078-dns-menu-${{ matrix.arch }}
+          path: qualification/
+          if-no-files-found: error
+          retention-days: 14
+
+  stock-dns-ui:
+    needs: repack
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: h3078-dns-menu-amd64
+          path: new
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: m0-android-root-native-amd64
+          path: old
+          run-id: ${{ env.NATIVE_RUN }}
+          github-token: ${{ github.token }}
+      - name: Check signed 0.3077 vs 0.3078 DNS controls on stock API36
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:?official Android SDK}"
+          "$sdk/cmdline-tools/latest/bin/sdkmanager" --install 'platform-tools' 'emulator' 'build-tools;35.0.0' 'system-images;android-36;default;x86_64'
+          export PATH="$sdk/platform-tools:$PATH"
+          test -c /dev/kvm && test -c /dev/net/tun
+          if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm; fi
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq iproute2 libpulse0
+          (cd old && sha256sum -c APK_SHA256)
+          sha="$(jq -er .apk_sha256 new/receipt.json)"
+          printf '%s  %s\n' "$sha" new/WBD-Root-0.3078-x86_64.apk | sha256sum -c -
+          "$sdk/build-tools/35.0.0/apksigner" verify old/wbd-root-debug.apk
+          "$sdk/build-tools/35.0.0/apksigner" verify new/WBD-Root-0.3078-x86_64.apk
+          python3 -u tools/m0_android_root_dns_menu_check.py old/wbd-root-debug.apk new/WBD-Root-0.3078-x86_64.apk
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: "!cancelled()"
+        with:
+          name: h3078-dns-menu-ui-receipt
+          path: h3078-ui-receipt.json
+          if-no-files-found: warn
+          retention-days: 14

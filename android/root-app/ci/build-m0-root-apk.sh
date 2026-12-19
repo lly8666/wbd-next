@@ -20,6 +20,22 @@ version_code=3037
 version_name=0.3037-dev
 manifest="$repo/android/root-app/AndroidManifest.xml"
 mode="${WBD_ANDROID_APK_MODE:-native}"
+native_source="${WBD_ANDROID_REPLAY_NATIVE_SOURCE:-$source_sha}"
+if [[ "$native_source" != "$source_sha" ]]; then
+    # An APK-only correction keeps the tested native binary and its own
+    # source identity. Refuse replay if any native build input changed.
+    [[ "$mode" == ipv6-cellular-l3-native && "${WBD_ANDROID_DNS_MENU_BUILD:-0}" == 1 ]]
+    [[ "$native_source" =~ ^[a-f0-9]{40}$ ]]
+    git -C "$repo" merge-base --is-ancestor "$native_source" "$source_sha"
+    git -C "$repo" diff --quiet "$native_source" "$source_sha" -- \
+        crates r0 Cargo.toml Cargo.lock rust-toolchain rust-toolchain.toml .cargo \
+        android/root-app/policy tools/m0_android_root_native_build.sh tools/m0_install_public_faketcp.py \
+        ':(exclude,glob)r0/**/*_test.go'
+fi
+managed_dns_required=0
+if [[ "$mode" == ipv6-cellular-l3-native || ( "${WBD_ANDROID_ENABLE_MANAGED_DNS:-0}" == 1 && "$mode" != ui-only ) ]]; then
+    managed_dns_required=1
+fi
 if [[ "$mode" == ui-only ]]; then
     # No payload, separate package and label. Never an install-over APK.
     sed 's/package="org.wbdnext.rootclient"/package="org.wbdnext.rootclient.uitest"/; s/android:label="WBD"/android:label="WBD UI Test"/' \
@@ -83,7 +99,12 @@ elif [[ "$mode" == native || "$mode" == diagnostic-native || "$mode" == handoff-
             label="WBD Root 0.3053"
             version_code=3053
             version_name=0.3053
-            if [[ "${WBD_ANDROID_DNS_RETIRE_BUILD:-0}" == 1 ]]; then
+            if [[ "${WBD_ANDROID_DNS_MENU_BUILD:-0}" == 1 ]]; then
+                package=org.wbdnext.rootclient.h3078qual
+                label="WBD Root 0.3078 Test"
+                version_code=3078
+                version_name=0.3078
+            elif [[ "${WBD_ANDROID_DNS_RETIRE_BUILD:-0}" == 1 ]]; then
                 package=org.wbdnext.rootclient.h3077qual
                 label="WBD Root 0.3077 Test"
                 version_code=3077
@@ -105,7 +126,7 @@ elif [[ "$mode" == native || "$mode" == diagnostic-native || "$mode" == handoff-
         manifest="$work/candidate-manifest.xml"
     fi
     assets="${WBD_ANDROID_NATIVE_ASSETS:?source-locked native asset directory required}"
-    python3 - "$assets" "$source_sha" <<'PY'
+    python3 - "$assets" "$native_source" <<'PY'
 import hashlib, json, pathlib, sys
 root = pathlib.Path(sys.argv[1])
 source = sys.argv[2]
@@ -150,10 +171,9 @@ for body, meta, digest, addendum in (
             raise ValueError(f"conflicting APK policy asset: {name}")
         shutil.copyfile(policy / name, dest)
 PY
-        if [[ "${WBD_ANDROID_ENABLE_MANAGED_DNS:-0}" == 1 ]]; then
+        if [[ "$managed_dns_required" == 1 ]]; then
             for prefix in "$work/assets"/native-*; do
-                printf '%s
-' ipv4-owned-dns-v1 > "$prefix/managed-dns-policy-v1"
+                printf '%s\n' ipv4-owned-dns-v1 > "$prefix/managed-dns-policy-v1"
             done
         fi
     fi
@@ -163,14 +183,14 @@ else
 fi
 find "$repo/android/root-app/src" -name '*.java' -type f | sort >"$work/source.list"
 javac -encoding UTF-8 --release 8 -classpath "$android_jar" -d "$work/classes" @"$work/source.list"
-if [[ "$version_code" == 3075 || "$version_code" == 3076 || "$version_code" == 3077 ]]; then
+if [[ "$version_code" == 3075 || "$version_code" == 3076 || "$version_code" == 3077 || "$version_code" == 3078 ]]; then
     mkdir -p "$work/host-tests"
     javac -encoding UTF-8 --release 8 -cp "$work/classes:$android_jar" -d "$work/host-tests" \
         "$repo"/android/root-app/ci/{RootCellular,RootPostauthStage,NetworkScopeGate,RootM0ConnectionOptions}Test.java
     for t in RootCellularTest RootPostauthStageTest NetworkScopeGateTest RootM0ConnectionOptionsTest; do
         java -cp "$work/classes:$work/host-tests:$android_jar" "org.wbdnext.rootclient.$t"
     done
-    if [[ "$version_code" == 3076 || "$version_code" == 3077 ]]; then
+    if [[ "$version_code" == 3076 || "$version_code" == 3077 || "$version_code" == 3078 ]]; then
         javac -encoding UTF-8 --release 8 -cp "$work/classes:$android_jar" -d "$work/host-tests" \
             "$repo/android/root-app/ci/RootRouteScopeTest.java"
         java -cp "$work/classes:$work/host-tests:$android_jar" org.wbdnext.rootclient.RootRouteScopeTest
@@ -190,10 +210,21 @@ mkdir -p "$(dirname "$out")"
 "$bt/apksigner" sign --ks "$work/test-key.p12" --ks-pass pass:android --key-pass pass:android \
     --out "$out" "$work/aligned.apk"
 "$bt/apksigner" verify --verbose --print-certs "$out"
+if [[ "$mode" == ipv6-cellular-l3-native ]]; then
+    # Verify the signed artifact's actual UI capability, not a build flag.
+    python3 - "$out" <<'PY'
+import sys, zipfile
+with zipfile.ZipFile(sys.argv[1]) as z:
+    [prefix] = [f"assets/native-{a}/" for a in ("arm64", "amd64") if f"assets/native-{a}/manifest.json" in z.namelist()]
+    assert z.read(prefix+"managed-dns-policy-v1") == b"ipv4-owned-dns-v1\n"
+    assert z.getinfo(prefix+"wbd-cn-geosite.txt").file_size > 0
+    assert z.getinfo(prefix+"cn-geosite-provenance.json").file_size > 0
+PY
+fi
 "$bt/aapt2" dump badging "$out" | grep -F "name='$package'"
 "$bt/aapt2" dump xmltree "$out" --file AndroidManifest.xml > "$work/manifest.tree"
 for component in RootClientActivity RootClientService RootDeviceVpnService; do
     grep -F "=\"org.wbdnext.rootclient.$component\"" "$work/manifest.tree" >/dev/null
 done
-printf 'WBD_M0_ANDROID_ROOT_APK source=%s mode=%s package=%s sha256=%s\n' \
-    "$source_sha" "$mode" "$package" "$(sha256sum "$out" | awk '{print $1}')"
+printf 'WBD_M0_ANDROID_ROOT_APK source=%s mode=%s package=%s sha256=%s native_source=%s\n' \
+    "$source_sha" "$mode" "$package" "$(sha256sum "$out" | awk '{print $1}')" "$native_source"

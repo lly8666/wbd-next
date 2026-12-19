@@ -12,7 +12,7 @@
   "defaults": {
     "package": "org.wbdnext.rootclient",
     "h3075_test_package": "org.wbdnext.rootclient.h3075qual",
-    "h3077_test_package": "org.wbdnext.rootclient.h3077qual",
+    "h3078_test_package": "org.wbdnext.rootclient.h3078qual",
     "outer_mtu": 1350,
     "qos_priority": "normal",
     "packet_scheduler": "flow-fair",
@@ -45,6 +45,7 @@
     "android/root-app/policy/cn-geosite-provenance.json"
   ],
   "doc_refs": [
+    "docs/devlog/M0/H3078-ANDROID-DNS-MENU.md",
     "docs/devlog/M0/H3077-ANDROID-DNS-SESSION-RETIRE.md",
     "docs/devlog/M0/H3076-ANDROID-ROUTE-SCOPE.md",
     "docs/devlog/M0/H3075-ANDROID-CELLULAR-APP.md",
