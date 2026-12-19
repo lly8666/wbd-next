@@ -45,6 +45,7 @@ PROFILES={
     "game4-fixed4":(4,"game4","fixed6"),
     "normal6":(6,"normal","off"),
     "normal6-default":(6,"normal","off"),
+    "normal-fixed6":(6,"fec-fixed","fixed6"),
     "game2-6":(6,"game2","fixed6"),
 }
 # Normal4 already passed the exact-product entry gate; run the remaining
@@ -283,7 +284,7 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net,r
                       unpinned_ipv6_literal=False,fixture_routed_ipv6=False,fixture_exit=None):
     assert not unpinned_ipv6_literal or (profile=="normal6-default" and bootstrap is None)
     assert not fixture_routed_ipv6 or unpinned_ipv6_literal
-    assert fixed_profile is None or (profile=="normal-fixed4" and fixed_profile in (1,6) and outer_mtu is not None)
+    assert fixed_profile is None or (profile in ("normal-fixed4","normal-fixed6") and fixed_profile in (1,6) and outer_mtu is not None)
     def phase(name):
         if route_case or managed_dns or profile in ("normal-fixed4","normal-auto4"):
             (out/"h3045-native-phase.txt").write_text(name,encoding="ascii")
@@ -311,7 +312,7 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net,r
     if managed_dns is not None:
         assert profile in ("normal4","normal-fixed4","normal-auto4","normal6-default") and connected_dns is None and route_case is None
         assert net["network_transport"]=="WIFI"
-    ipv6_bootstrap=bootstrap is not None and profile=="normal6-default"
+    ipv6_bootstrap=bootstrap is not None and profile in ("normal6-default","normal-fixed6")
     if bootstrap is not None:
         assert (route_case is None or ipv6_bootstrap) and (managed_dns is not None or profile=="normal4" or
                                        (profile=="normal-fixed4" and connected_dns is not None) or ipv6_bootstrap)

@@ -1,4 +1,4 @@
-name: M0 H3080 Android Root UID family, DNS and IPv6 carrier
+name: M0 H3081 Fixed6 Android Root UID family, DNS and IPv6 carrier
 on:
   push:
     branches: [experiment/m0-android-root-port]
@@ -23,7 +23,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        case: [outer6, outer4, managed-a-https]
+        case: [fixed6-outer6, fixed6-outer4, fixed6-https]
     runs-on: ubuntu-24.04
     timeout-minutes: 18
     steps:
@@ -111,15 +111,14 @@ jobs:
             --receipt h3049-evidence/qualification.json)
           code=0
           case "$H3049_CASE" in
-            outer4|outer6)
-              scope=single
-              if [[ "$H3049_CASE" == outer6 ]]; then scope=all; fi
-              python3 -u tools/m0_android_root_ipv6_privacy.py "${common[@]}" --uid-scope "$scope" --require-native-startup-stages --require-ipv6-ethernet-guard --expected-owner-package org.wbdnext.rootclient.h3080qual --outer "${H3049_CASE#outer}" \
+            fixed6-outer4|fixed6-outer6)
+              scope=all
+              python3 -u tools/m0_android_root_ipv6_privacy.py "${common[@]}" --uid-scope "$scope" --require-native-startup-stages --require-ipv6-ethernet-guard --expected-owner-package org.wbdnext.rootclient.h3080qual --fixed6 --outer "${H3049_CASE##*outer}" \
                 > "$RUNNER_TEMP/h3049-runner-only.log" 2>&1 || code=$?
               ;;
-            managed-a-https)
-              python3 -u tools/m0_android_root_dns_policy_check.py "${common[@]}" --uid-scope single --android-api 36 \
-                --expected-owner-package org.wbdnext.rootclient.h3080qual --policy tunnel --profile normal4 \
+            fixed6-https)
+              python3 -u tools/m0_android_root_dns_policy_check.py "${common[@]}" --uid-scope all --android-api 36 \
+                --expected-owner-package org.wbdnext.rootclient.h3080qual --policy tunnel --profile normal-fixed4 --fixed-profile 6 \
                 --expect-empty-aaaa --owned-https --require-same-endpoint-tcp \
                 > "$RUNNER_TEMP/h3049-runner-only.log" 2>&1 || code=$?
               ;;

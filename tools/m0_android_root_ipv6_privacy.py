@@ -221,6 +221,8 @@ def execute(opts):
     source=os.environ["WBD_ANDROID_ARTIFACT_SOURCE"]
     assert source==opts.expected_source and all(re.fullmatch(r"[0-9a-f]{40}",s) for s in (source,harness))
     profile="normal6-default" if opts.outer==6 else "normal4"
+    if opts.fixed6:
+        profile="normal-fixed"+str(opts.outer)
     opts.out.mkdir(parents=True,exist_ok=False)
     report={"uid_scope":opts.uid_scope,"schema":"M0_ANDROID_IPV6_EGRESS_PRIVACY_V1","source":source,"harness":harness,
             "status":"FAIL","android_api":36,"outer_requested":opts.outer,"ipv6_literal":{},
@@ -301,6 +303,7 @@ def execute(opts):
                     with observe:
                         item=qualified_service(case,linux,android/"wbd-v4-client",android/"libwbd_engine.so",
                             tap["guest_iface"],profile,nets[0],route_case=privacy,bootstrap=boot,
+                            outer_mtu=1350 if opts.fixed6 else None, fixed_profile=6 if opts.fixed6 else None,
                             unpinned_ipv6_literal=opts.ipv6_literal,fixture_routed_ipv6=path is not None,
                             fixture_exit=path["product_exit"] if path is not None else None)
                     assert item["family"]==opts.outer
@@ -377,6 +380,7 @@ if __name__=="__main__":
     p.add_argument("--owner-apk",type=Path,required=True)
     p.add_argument("--expected-source",required=True)
     p.add_argument("--replay-inputs",type=Path,required=True)
+    p.add_argument("--fixed6",action="store_true")
     p.add_argument("--outer",type=int,choices=(4,6),required=True)
     p.add_argument("--ipv6-literal",action="store_true")
     p.add_argument("--require-native-startup-stages",action="store_true")
