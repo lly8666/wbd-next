@@ -18,7 +18,8 @@ jobs:
     if: >-
       github.ref == 'refs/heads/experiment/m0-android-root-port' &&
       (github.event_name == 'workflow_dispatch' ||
-      contains(github.event.head_commit.message, '[h3082-android-replay]'))
+      contains(github.event.head_commit.message, '[h3082-android-replay]') ||
+      contains(github.event.head_commit.message, '[h3082-android-outer-only]'))
     name: Android API36 ${{ matrix.case }}
     strategy:
       fail-fast: false
