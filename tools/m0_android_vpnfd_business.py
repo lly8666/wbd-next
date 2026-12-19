@@ -7,6 +7,7 @@ import re
 import secrets
 import subprocess
 import tempfile
+import time
 
 from m0_android_root_business import LEASES, android_network, app_exchange, qualified_service
 from m0_android_root_fixture import adb, build_identity, emulator, guest, hosted, owned_dhcp, wait_for, witness_links
@@ -23,6 +24,9 @@ class SystemVPNCase:
         self.network = network
         self.session = "wbd-vpnfd-" + secrets.token_hex(12)
         self.flags = ["--dev-android-vpn-session", self.session, "--dev-android-vpn-app-uid", str(uid)]
+
+        if os.environ.get("H3073_HEALTH_RANGE") == "1":
+            self.flags += ["--health.keepalive_min_seconds=2", "--health.keepalive_max_seconds=4"]
 
     def launch(self, out, client):
         def ready():
@@ -49,6 +53,11 @@ class SystemVPNCase:
 
     def exchange(self, out, lease, mtu):
         self.receipt["phase"]="ORDINARY_TCP_UDP"
+        if os.environ.get("H3073_HEALTH_RANGE") == "1":
+            log = (out/"android-root-client.log").read_text()
+            assert "WBD_NATIVE_HEALTH_RANGE_EFFECTIVE min_seconds=2 max_seconds=4 " in log, "authenticated core did not read back 2-4 seconds"
+            time.sleep(17)
+            self.receipt["keepalive"] = {"authenticated_effective_range_seconds": [2, 4], "idle_seconds_before_business": 17, "per_probe_timing": "NOT_OBSERVED"}
         return app_exchange(out, lease, mtu, self.network, foreground=True)
 
     def stop(self):
