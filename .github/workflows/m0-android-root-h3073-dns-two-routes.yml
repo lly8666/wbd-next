@@ -2,7 +2,7 @@ name: H3073 managed DNS two route identities (Linux control)
 on:
   push:
     branches: [experiment/m0-android-root-port]
-    paths: [.github/workflows/m0-android-root-h3073-dns-two-routes.yml]
+    paths: [.github/workflows/m0-android-root-h3073-dns-two-routes.yml, r0/go_overlay/internal/v4productcli/rootjournal/managed_dns_linux_test.go]
 jobs:
   owned-two-mark:
     runs-on: ubuntu-24.04
