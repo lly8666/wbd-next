@@ -130,6 +130,20 @@ func TestManagedDNSOwnedNamespace(t *testing.T) {
 	if e = owner.Activate(); e != nil {
 		t.Log(must(ip, "-d", "-o", "link", "show", "dev", owner.plan.Link))
         t.Log(must(ip, "-4", "-details", "rule", "show"))
+        if nl, err := openDNSNetlink(); err == nil {
+            defer unix.Close(nl.fd)
+            for _, rule := range owner.plan.rules() {
+                t.Logf("owned test expected rule=%x", rule)
+            }
+            _ = nl.request(unix.RTM_GETRULE, unix.NLM_F_DUMP, dnsRuleBody(0, 0, nil), func(b []byte) error {
+                a, err := parseDNSRule(b)
+                if err == nil {
+                    key, err := managedRuleKey(b, a)
+                    t.Logf("namespace rule header=%x normalized=%x err=%v", b[:12], key, err)
+                }
+                return nil
+            })
+        }
 		t.Fatal(e)
 	}
 	route := func(uid int, mark, dst, proto, port string) string {
