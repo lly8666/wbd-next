@@ -10,3 +10,5 @@
 ```feature-impact
 {"kind":"updated","ids":["android-root-client"],"reason":"Repair selected-network managed DNS, cold underlay selection, live counters and admission diagnostics. Keep app IPv6 blocked."}
 ```
+
+First kernel run 50457603317 failed on the positive selected UDP6 probe. Add failure-only counters inside the isolated test namespace. Reduce feature card below its size limit after 50457603488.

@@ -163,7 +163,7 @@ func TestManagedDNSOwnedNamespace(t *testing.T) {
 			buf := make([]byte, 32)
 			n, a, err := u6.ReadFrom(buf)
 			if err != nil { return }
-			_, _ = u6.WriteTo(buf[:n], a)
+			if _, e := u6.WriteTo(buf[:n], a); e != nil { fmt.Println("fixture UDP6 write",e) } else {fmt.Println("fixture UDP6 reply sent")}
 		}
 	}()
 	go func() {
@@ -228,11 +228,18 @@ for proto in (socket.SOCK_DGRAM,socket.SOCK_STREAM):
                 s.connect((addr,port))
                 s.sendall(b"owned")
                 got=s.recv(5)==b"owned"
-            except OSError:
+            except OSError as err:
+                if os.getuid()==210001 and addr=="fd12:abc::53" and port==53: print("positive probe",err)
                 got=False
             assert got==(os.getuid()==210001 and addr=="fd12:abc::53" and port==53),(os.getuid(),proto,addr,port,got)
 `, fmt.Sprint(uid))
-		if out,err := probe.CombinedOutput(); err != nil { t.Fatalf("DNS6 scope: %v %s",err,out) }
+		if out,err := probe.CombinedOutput(); err != nil {
+			for _, table := range []string{"mangle","nat","filter"} {
+				t.Log(must(fw6, "-t", table, "-nvxL"))
+			}
+			t.Log(must(ip, "-6","route","get","fd12:abc::53","uid",fmt.Sprint(uid)))
+			t.Fatalf("DNS6 scope: %v %s",err,out)
+		}
 	}
 	t.Log("DNS6_LOCAL_ONLY_TCP_UDP_PASS")
 	if e = owner.Deactivate(); e != nil {
