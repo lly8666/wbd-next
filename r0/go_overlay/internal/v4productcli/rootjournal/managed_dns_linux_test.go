@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -125,7 +126,11 @@ func TestManagedDNSOwnedNamespace(t *testing.T) {
         if (err==nil)!=ok { t.Fatalf("family route %s %s: %s %v",uid,port,out,err) }
     }
     lookup6("210001","443",true)
-    if !family.available(nonce,ranges) { t.Fatal("family preflight") }
+    preferred,_,err := family.rules(nonce,ranges)
+    if err!=nil {t.Fatal(err)}
+    occupied := strconv.FormatUint(uint64(preferred+1),10)
+    must(ip, "-6", "rule", "add", "priority", occupied, "uidrange", "210009-210009", "lookup", "main")
+    if !family.available(nonce,ranges) || family.PriorityBase==preferred { t.Fatal("did not find a spare priority") }
     if err := family.change(nonce,ranges,dnsApply); err!=nil { t.Fatal(err) }
     if family.available(nonce,ranges) { t.Fatal("claiming live priorities") }
     lookup6("210001","443",false)
@@ -284,6 +289,8 @@ for proto in (socket.SOCK_DGRAM,socket.SOCK_STREAM):
         if err := family.change(nonce,ranges,dnsRemove); err!=nil {t.Fatal(err)}
     }
     lookup6("210001","443",true)
+    if !strings.Contains(must(ip, "-6", "rule", "show"),occupied+":") {t.Fatal("foreign priority removed")}
+    must(ip, "-6", "rule", "del", "priority", occupied, "uidrange", "210009-210009", "lookup", "main")
     plain := &AppFamilyPlan{}
     if err:=plain.change(nonce,ranges,dnsApply); err!=nil {t.Fatal(err)}
     lookup6("210001","53",false)

@@ -94,7 +94,7 @@ jobs:
           H3047_DNS_APK: ${{ contains(github.event.head_commit.message, '[h3047-android-dns-build]') }}
           WBD_ANDROID_QUALIFICATION_COEXIST: ${{ contains(github.event.head_commit.message, '[h3075-coexist]') && '1' || '0' }}
           WBD_ANDROID_DNS_RETIRE_BUILD: ${{ contains(github.event.head_commit.message, '[h3077-android-dns-retire]') && '1' || '0' }}
-          WBD_ANDROID_FAMILY_BUILD: ${{ contains(github.event.head_commit.message, '[h3080-android-family]') && '1' || '0' }}
+          WBD_ANDROID_FAMILY_BUILD: ${{ contains(github.event.head_commit.message, '[h3082-android-family]') && '2' || (contains(github.event.head_commit.message, '[h3080-android-family]') && '1' || '0') }}
           WBD_ANDROID_SCOPE_BUILD: ${{ contains(github.event.head_commit.message, '[h3076-android-scope]') && '1' || '0' }}
           H3053_CELL_L3_APK: ${{ contains(github.event.head_commit.message, '[h3053-android-ipv6-l3-build]') }}
           H3052_NATIVE_APK: ${{ (contains(github.event.head_commit.message, '[h3052-android-native-diagnostic-build]') || contains(github.event.head_commit.message, '[h3053-android-ipv6-l3-build]')) }}
@@ -187,7 +187,10 @@ jobs:
             apk_mode=ipv6-cellular-l3-native
             apk_package=org.wbdnext.rootclient.h3053
             apk_label="WBD Root 0.3053"
-            if [[ "$WBD_ANDROID_FAMILY_BUILD" == 1 ]]; then
+            if [[ "$WBD_ANDROID_FAMILY_BUILD" == 2 ]]; then
+              apk_package=org.wbdnext.rootclient.h3082qual
+              apk_label="WBD Root 0.3082 Test"
+            elif [[ "$WBD_ANDROID_FAMILY_BUILD" == 1 ]]; then
               apk_package=org.wbdnext.rootclient.h3080qual
               apk_label="WBD Root 0.3080 Test"
             elif [[ "$WBD_ANDROID_SCOPE_BUILD" == 1 ]]; then
@@ -237,6 +240,7 @@ jobs:
             [[ "$WBD_ANDROID_QUALIFICATION_COEXIST" != 1 ]] || apk_version=3075
             [[ "$WBD_ANDROID_SCOPE_BUILD" != 1 ]] || apk_version=3076
             [[ "$WBD_ANDROID_FAMILY_BUILD" != 1 ]] || apk_version=3080
+            [[ "$WBD_ANDROID_FAMILY_BUILD" != 2 ]] || apk_version=3082
             grep -F "package: name='$apk_package' versionCode='${apk_version}'" android-root-native/apk-badging.txt
           fi
           python3 - <<'PY'
