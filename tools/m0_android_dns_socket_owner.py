@@ -15,7 +15,7 @@ from m0_android_root_dns_policy_check import witnessed_stock_root
 
 
 @contextmanager
-def own_advertised_dns(out, *, port=53):
+def own_advertised_dns(out, *, port=53, dual_answers=False):
     lease = (out/"dns-owner-dhcp-leases").resolve()
     log = out/"own-v6-dns.log"
     prefix = str(ip_network(f.SERVER6+"/64", strict=False).network_address)
@@ -30,6 +30,12 @@ def own_advertised_dns(out, *, port=53):
                "--dhcp-leasefile="+str(lease), "--local=/uidpair.m0.test/",
                "--address=/uidpair.m0.test/198.18.0.53", "--log-dhcp", "--log-queries",
                "--log-facility=-"]
+        if dual_answers:
+            # Decouple IPv6 address selection from the ability to reach the resolver.
+            cmd[cmd.index("--listen-address="+f.SERVER6)]="--listen-address="+f.SERVER4
+            cmd[cmd.index("--dhcp-option=option:dns-server")]+=","+f.SERVER4
+            cmd[cmd.index("--dhcp-option=option6:dns-server,["+f.SERVER6+"]")]="--dhcp-option=option6:dns-server"
+            cmd.append("--address=/uidpair.m0.test/"+f.SERVER6)
         with subprocess.Popen(cmd, stdout=sink, stderr=subprocess.STDOUT) as proc:
             try:
                 f.wait_for(lambda: proc.poll() is None and "DHCP, IP range" in log.read_text(),

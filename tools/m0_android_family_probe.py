@@ -1,0 +1,60 @@
+"""Stock guest only. Compare a socket route decision to the Android Network view."""
+import json, os, secrets, tempfile
+from pathlib import Path
+import m0_android_root_fixture as f
+from m0_android_dns_socket_owner import own_advertised_dns
+from m0_android_root_business import TRAFFIC_PKG, android_network, instrumentation_fields
+from m0_android_root_dns_policy_check import witnessed_stock_root
+from m0_android_root_managed_dns_check import traffic_class
+
+
+def observe(net, package):
+    nonce = secrets.token_hex(8)
+    trace = f.adb("shell","am","instrument","-w","-r","-e","phase","family-route",
+                  "-e","nonce",nonce,"-e","dns_handle",net["network_handle"],traffic_class(package),timeout=35)
+    a = instrumentation_fields(trace)
+    assert a.get("result")=="PASS" and a.get("uid")==net["uid"], (a.get("stage"),a.get("failure"))
+    result = {k:a[k] for k in ("link6","is_default","route4","route6","order_default","order_bound")}
+    print("FAMILY_VIEW",result,flush=True)
+    return result
+
+
+def main():
+    f.hosted()
+    out=Path(os.environ["RUNNER_TEMP"])/"family-control"
+    out.mkdir()
+    r=dict(source=os.environ["GITHUB_SHA"],scope="API36_PRIVATE_WIFI_IPV4_DNS_DUAL_ANSWERS",product="NOT_RUN")
+    try:
+        with f.wire("wifi"),own_advertised_dns(out,dual_answers=True) as (lease,log),f.emulator(out,"wifi",True,api=36):
+            f.build_identity(api=36)
+            f.guest("wm","dismiss-keyguard")
+            with witnessed_stock_root(r):
+                link=f.witness_links({},lease,require_ipv6=True,medium="wifi")
+                with tempfile.TemporaryDirectory() as a,tempfile.TemporaryDirectory() as b:
+                    one=android_network(out,Path(a),link["guest_iface"],"wifi")
+                    two=android_network(out,Path(b),link["guest_iface"],"wifi",package=TRAFFIC_PKG+".b")
+                    uid=int(one["uid"])
+                    assert 10000<=uid<20000 and uid!=int(two["uid"]) and one["network_handle"]==two["network_handle"]
+                    r["before"]=observe(one,TRAFFIC_PKG)
+                    assert r["before"]["route6"]=="OK" and r["before"]["link6"]=="true"
+                    spec=("pref","9082","iif","lo","uidrange",f"{uid}-{uid}","unreachable")
+                    baseline=f.guest("ip","-6","rule","show")
+                    assert "9082:" not in baseline
+                    f.guest("ip","-6","rule","add",*spec)
+                    try:
+                        r["selected"]=observe(one,TRAFFIC_PKG)
+                        r["excluded"]=observe(two,TRAFFIC_PKG+".b")
+                    finally:
+                        f.guest("ip","-6","rule","del",*spec)
+                    r["clean"]="9082:" not in f.guest("ip","-6","rule","show")
+                    r["restored"]=observe(one,TRAFFIC_PKG)
+                    assert r["clean"] and r["restored"]["route6"]==r["excluded"]["route6"]=="OK"
+                    assert r["selected"]["route4"]=="OK" and r["selected"]["route6"]=="ENETUNREACH"
+                    assert "4" in r["selected"]["order_bound"]
+                    r["result"]="CONTROL_PASS"
+    finally:
+        Path("android-family-control.json").write_text(json.dumps(r,indent=2)+"\n")
+
+
+if __name__=="__main__":
+    main()

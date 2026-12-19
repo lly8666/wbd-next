@@ -191,6 +191,43 @@ public final class m0_android_root_traffic extends Instrumentation {
 
     // Owned stock AVD only. Match the IPv6 DNS address actually advertised
     // on one exact Wi-Fi Network. The two arms use the same app UID.
+    private void checkFamily(Bundle out) throws Exception {
+        String nonce=args.getString("nonce");
+        if(nonce==null||!nonce.matches("[0-9a-f]{16}"))throw new IllegalArgumentException();
+        long handle=Long.parseLong(args.getString("dns_handle"));
+        ConnectivityManager cm=getTargetContext().getSystemService(ConnectivityManager.class);
+        Network selected=null;
+        for(Network n:cm.getAllNetworks())if(n.getNetworkHandle()==handle)selected=n;
+        if(selected==null)throw new IllegalStateException("no exact network");
+        LinkProperties lp=cm.getLinkProperties(selected);
+        boolean visible=false;
+        for(LinkAddress a:lp.getLinkAddresses())if(a.getAddress() instanceof java.net.Inet6Address&&
+             !a.getAddress().isLinkLocalAddress())visible=true;
+        out.putString("link6",Boolean.toString(visible));
+        out.putString("is_default",Boolean.toString(selected.equals(cm.getActiveNetwork())));
+        for(boolean v6:new boolean[]{false,true}){
+            java.io.FileDescriptor fd=android.system.Os.socket(
+                v6?android.system.OsConstants.AF_INET6:android.system.OsConstants.AF_INET,
+                android.system.OsConstants.SOCK_DGRAM,0);
+            String verdict="OK";
+            try{
+                android.system.Os.connect(fd,InetAddress.getByName(v6?"fd42:b0d:79::2":"10.248.79.2"),53);
+            }catch(android.system.ErrnoException reject){
+                verdict=android.system.OsConstants.errnoName(reject.errno);
+            }finally{android.system.Os.close(fd);}
+            out.putString(v6?"route6":"route4",verdict);
+        }
+        for(String mode:new String[]{"bound","default"}){
+            String host=mode+"."+nonce+".uidpair.m0.test.";
+            String order="";
+            try{
+                InetAddress[] addresses=mode.equals("bound")?selected.getAllByName(host):InetAddress.getAllByName(host);
+                for(InetAddress a:addresses)order+=a instanceof Inet4Address?"4":"6";
+            }catch(UnknownHostException e){order="NO_ANSWER";}
+            out.putString("order_"+mode,order);
+        }
+    }
+
     private void verifyDnsSocketOwner(Bundle out) throws Exception {
         String kind=args.getString("dns_owner_kind"),nonce=args.getString("dns_owner_nonce");
         if (kind==null||!kind.matches("advertised|raw|platform|relay-platform|cache-platform|cache-wire")||
@@ -579,6 +616,14 @@ public final class m0_android_root_traffic extends Instrumentation {
                 fecSwitchProbe(out);
                 if (!windowFocused() || importance()!=ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND)
                     throw new IllegalStateException("probe lost ordinary app foreground");
+                out.putString("result","PASS");
+                finishTraffic(Activity.RESULT_OK,out);
+                return;
+            }
+            if ("family-route".equals(phase)) {
+                stage="family-route";
+                enterForeground(out);
+                checkFamily(out);
                 out.putString("result","PASS");
                 finishTraffic(Activity.RESULT_OK,out);
                 return;
