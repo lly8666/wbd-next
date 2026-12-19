@@ -31,10 +31,9 @@ def own_advertised_dns(out, *, port=53, dual_answers=False):
                "--address=/uidpair.m0.test/198.18.0.53", "--log-dhcp", "--log-queries",
                "--log-facility=-"]
         if dual_answers:
-            # Decouple IPv6 address selection from the ability to reach the resolver.
-            cmd[cmd.index("--listen-address="+f.SERVER6)]="--listen-address="+f.SERVER4
+            # Retain the proven RA/RDNSS topology and also advertise the same DNS server via DHCPv4.
+            cmd.append("--listen-address="+f.SERVER4)
             cmd[cmd.index("--dhcp-option=option:dns-server")]+=","+f.SERVER4
-            cmd[cmd.index("--dhcp-option=option6:dns-server,["+f.SERVER6+"]")]="--dhcp-option=option6:dns-server"
             cmd.append("--address=/uidpair.m0.test/"+f.SERVER6)
         with subprocess.Popen(cmd, stdout=sink, stderr=subprocess.STDOUT) as proc:
             try:

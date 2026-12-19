@@ -23,13 +23,17 @@ def main():
     f.hosted()
     out=Path(os.environ["RUNNER_TEMP"])/"family-control"
     out.mkdir()
-    r=dict(source=os.environ["GITHUB_SHA"],scope="API36_PRIVATE_WIFI_IPV4_DNS_DUAL_ANSWERS",product="NOT_RUN")
+    r=dict(source=os.environ["GITHUB_SHA"],scope="API36_PRIVATE_WIFI_DUAL_DNS_DUAL_ANSWERS",product="NOT_RUN")
     try:
         with f.wire("wifi"),own_advertised_dns(out,dual_answers=True) as (lease,log),f.emulator(out,"wifi",True,api=36):
             f.build_identity(api=36)
             f.guest("wm","dismiss-keyguard")
             with witnessed_stock_root(r):
-                link=f.witness_links({},lease,require_ipv6=True,medium="wifi")
+                pre={}
+                try:
+                    link=f.witness_links(pre,lease,require_ipv6=True,medium="wifi")
+                finally:
+                    print("FAMILY_NDP",pre.get("bidirectional_neighbor_mac"),flush=True)
                 with tempfile.TemporaryDirectory() as a,tempfile.TemporaryDirectory() as b:
                     one=android_network(out,Path(a),link["guest_iface"],"wifi")
                     two=android_network(out,Path(b),link["guest_iface"],"wifi",package=TRAFFIC_PKG+".b")
