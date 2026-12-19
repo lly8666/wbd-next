@@ -208,6 +208,7 @@ jobs:
             [[ "$H3051_AAAA_APK" != true ]] || apk_version=3051
             [[ "$H3052_NATIVE_APK" != true ]] || apk_version=3052
             [[ "$H3053_CELL_L3_APK" != true ]] || apk_version=3053
+            [[ "$WBD_ANDROID_QUALIFICATION_COEXIST" != 1 ]] || apk_version=3073
             grep -F "package: name='$apk_package' versionCode='${apk_version}'" android-root-native/apk-badging.txt
           fi
           python3 - <<'PY'
