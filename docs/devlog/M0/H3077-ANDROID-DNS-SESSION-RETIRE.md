@@ -23,6 +23,13 @@ behavior plus a typed local marker, with no broad fallback. Linux
 isolated and stock Android qualification are separate from actual
 Cellular/YouTube, which is not yet established.
 
+[Production code Linux namespace check](https://github.com/lly8666/wbd-next/actions/runs/50477158716/job/155751027295)
+on candidate `4ba04945f7b6f31a7c1d05a95ee7c90f24163c1e` passed exact tuple/filter tests and a real network namespace:
+one old mapping retired, the held socket reached the new listener, and
+the independent mapping remained usable. The Android qualification gate
+also checks Android availability of the kernel operation separately
+from tunnel establishment and normal business.
+
 ```feature-impact
 {"kind":"updated","ids":["android-root-client"],"reason":"Retire only the former managed IPv4 UDP DNS listener’s known REDIRECT mappings at Stop; ordinary app routing, scope and existing DNS policy remain unchanged."}
 ```

@@ -12,6 +12,7 @@
   "defaults": {
     "package": "org.wbdnext.rootclient",
     "h3075_test_package": "org.wbdnext.rootclient.h3075qual",
+    "h3077_test_package": "org.wbdnext.rootclient.h3077qual",
     "outer_mtu": 1350,
     "qos_priority": "normal",
     "packet_scheduler": "flow-fair",
@@ -38,11 +39,14 @@
     "android/root-app/src/org/wbdnext/rootclient/OriginalGoCommandArgs.java",
     "android/root-app/ci/build-m0-root-apk.sh",
     "r0/go_overlay/internal/v4productcli/android_platform_network_android.go",
+    "r0/go_overlay/internal/v4productcli/rootjournal/managed_dns_conntrack_linux.go",
     "android/root-app/src/org/wbdnext/rootclient/RootDiagnosticReport.java",
     "android/root-app/policy/cn-ipv4-provenance.json",
     "android/root-app/policy/cn-geosite-provenance.json"
   ],
   "doc_refs": [
+    "docs/devlog/M0/H3077-ANDROID-DNS-SESSION-RETIRE.md",
+    "docs/devlog/M0/H3076-ANDROID-ROUTE-SCOPE.md",
     "docs/devlog/M0/H3075-ANDROID-CELLULAR-APP.md",
     "android/root-app/README.md",
     "docs/devlog/M0/H3074-ANDROID-ENTRY-AND-NETWORK-FOLLOW.md",

@@ -138,3 +138,68 @@ jobs:
           go test -v -run '^(TestManagedDNSConntrackExactDelete|TestManagedDNSProfileScope|TestSystemLocalDNSRulesStayInsideOwnedRange)$' .
           go test -c -o rootjournal.test .
           sudo unshare -n -- env WBD_DNS_CONNTRACK_TEST_NS=1 ./rootjournal.test -test.run '^TestManagedDNSConntrackRetirementNamespace$' -test.v
+
+  stock-android-kernel-retirement:
+    if: contains(github.event.head_commit.message, '[h3077-stock-dns-kernel]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 4ba04945f7b6f31a7c1d05a95ee7c90f24163c1e
+          path: dns-retire-product
+          persist-credentials: false
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with: {go-version: '1.23.12', check-latest: false, cache: false}
+      - name: Build the exact production package's test for a disposable Android network namespace
+        run: |
+          set -euo pipefail
+          p=r0/go_overlay/internal/v4productcli/rootjournal
+          diff -qr "$p" "dns-retire-product/$p"
+          w="$RUNNER_TEMP/fec-stock-kernel-private"
+          g="$(mktemp -d "$RUNNER_TEMP/stock-kernel-build.XXXXXX")"
+          cp "$p"/*.go "$g"
+          cd "$g"
+          printf 'module wbd-rootjournal-validation\n\ngo 1.23.1\n\nrequire golang.org/x/sys v0.33.0\n' > go.mod
+          go mod download golang.org/x/sys
+          export GOOS=linux GOARCH=amd64 CGO_ENABLED=0
+          go test -c -o "$RUNNER_TEMP/wbd-stock-rootjournal-test" .
+          cat > netns.go <<'GO'
+          package main
+          import ("os"; "runtime"; "golang.org/x/sys/unix")
+          func main(){
+              runtime.LockOSThread()
+              if len(os.Args)<2 || unix.Unshare(unix.CLONE_NEWNET)!=nil {
+                  os.Stderr.WriteString("WBD_OWNED_PRIVATE_NETNS_UNAVAILABLE\n")
+                  os.Exit(90)
+              }
+              if err:=unix.Exec(os.Args[1],os.Args[1:],append(os.Environ(),"WBD_DNS_CONNTRACK_TEST_NS=1"));err!=nil{
+                  os.Exit(91)
+              }
+          }
+          GO
+          go build -o "$RUNNER_TEMP/wbd-stock-netns" netns.go
+      - name: Provision stock x86_64 Android 16 and run owned kernel case
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:?official Android SDK}"
+          "$sdk/cmdline-tools/latest/bin/sdkmanager" --install 'platform-tools' 'emulator' 'system-images;android-36;default;x86_64'
+          export PATH="$sdk/platform-tools:$PATH"
+          test -c /dev/kvm && test -c /dev/net/tun
+          if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm; fi
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq iproute2 libpulse0 dnsmasq-base
+          python3 -u tools/m0_android_root_dns_retirement_kernel.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: "!cancelled()"
+        with:
+          name: h3077-stock-kernel-retirement-receipt
+          path: fec-stock-kernel-receipt.json
+          if-no-files-found: warn
+          retention-days: 14
