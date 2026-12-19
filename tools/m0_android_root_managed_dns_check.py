@@ -369,7 +369,7 @@ def source_locked_owner(path,source,native,expected_package=None):
     accepted=("org.wbdnext.rootclient.modes","org.wbdnext.rootclient.h3045")
     if expected_package is not None:
         check(expected_package in (*accepted,"org.wbdnext.rootclient.h3047","org.wbdnext.rootclient.h3048",
-                                   "org.wbdnext.rootclient.h3049","org.wbdnext.rootclient.h3050","org.wbdnext.rootclient.h3051","org.wbdnext.rootclient.h3052","org.wbdnext.rootclient.h3053","org.wbdnext.rootclient.h3075qual","org.wbdnext.rootclient.h3080qual","org.wbdnext.rootclient.h3082qual","org.wbdnext.rootclient.h3083qual"))
+                                   "org.wbdnext.rootclient.h3049","org.wbdnext.rootclient.h3050","org.wbdnext.rootclient.h3051","org.wbdnext.rootclient.h3052","org.wbdnext.rootclient.h3053","org.wbdnext.rootclient.h3075qual","org.wbdnext.rootclient.h3080qual","org.wbdnext.rootclient.h3082qual","org.wbdnext.rootclient.h3083qual","org.wbdnext.rootclient.h3084qual"))
         accepted=(expected_package,)
     sdk=Path(os.environ["ANDROID_HOME"])
     bt=sdk/"build-tools/35.0.0"

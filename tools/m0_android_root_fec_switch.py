@@ -237,6 +237,12 @@ def read_server_stages(log):
     return {
         "reject_stages":re.findall(r"V4_PUBLIC_GAME_MULTI_ADMISSION_REJECT stage=([a-z0-9_]+) class=([a-z0-9_]+) ",text)[-25:],
         "normal_replacement_promoted":text.count("V4_PUBLIC_MIXED_NORMAL_B_CLIENT_READY "),
+        "business_tcp_owner_starts":[{"generation":int(g),"mtu":int(m),"carrier":c} for g,m,c in re.findall(
+            r"WBD_DUAL_RUST_TCP_OWNER_START generation=(\d+) server=true mtu=(\d+) carrier=(normal|game)\b",text)][-12:],
+        "business_tcp_owner_attaches":[{"logical":int(l),"generation":int(g),"mtu":int(m),"carrier":c}
+            for l,g,m,c in re.findall(r"WBD_DUAL_RUST_TCP_OWNER_ATTACH logical_generation=(\d+) generation=(\d+) server=true mtu=(\d+) carrier=(normal|game)\b",text)][-12:],
+        "new_tcp_flow_budget":[{"generation":int(g),"from":int(a),"to":int(b)} for g,a,b in re.findall(
+            r"WBD_DUAL_RUST_TCP_NEW_FLOW_MTU generation=(\d+) from=(\d+) to=(\d+)\b",text)][-12:],
         "normal_predecessors_scheduled":text.count("V4_PUBLIC_NORMAL_OLD_SERVER_RETIRE_SCHEDULED "),
         "normal_predecessors_retired":text.count("V4_PUBLIC_MIXED_NORMAL_STOP_DRAINED reason=same-protected-normal-grace-expired "),
         "game_off_lanes":sorted(set(map(int,re.findall(
@@ -423,7 +429,17 @@ def main():
                         again["fresh_dns"]=app.dns(4)[1]
                         again["fresh_ip"]=app.data()
                 assert all(s["fresh_dns"]=="TUNNEL_A" for s in (off,off2,fixed,again)) and gap["fresh_dns"]=="PHYSICAL_A"
+                step="REQUIRE_PHASE_COMPLETE_TCP_HASH_EOF"
                 assert all(all(s["fresh_ip"].values()) for s in (off,off2,fixed,again)) and fixed.get("fec6_applied") is True
+                if os.environ.get("WBD_ANDROID_REQUIRE_BUDGET_TRANSITION")=="1":
+                    step="REQUIRE_ACTUAL_SERVER_BUDGET_CHANGE"
+                    sizes=read_server_stages(server_log)
+                    by_gen={r["generation"]:r["mtu"] for r in sizes["business_tcp_owner_attaches"] if r["carrier"]=="normal"}
+                    changes=sizes["new_tcp_flow_budget"]
+                    assert any(row["from"]>row["to"]==by_gen.get(row["generation"]) for row in changes),(
+                        "no decrease observed on reuse: this run cannot validate the candidate repair")
+                    assert any(row["from"]<row["to"]==by_gen.get(row["generation"]) for row in changes),(
+                        "no return Off increase observed on reuse")
                 def stale(stage,expected):
                     return stage["retained_dns"]!=expected and stage["packets_seen_on_old_port"]>0
                 proof["app_socket_observation"]="OLD_NAT_ROUTE_PROVEN" if (stale(gap,"PHYSICAL_A") and
