@@ -90,3 +90,26 @@ jobs:
           path: fec-switch-receipt.json
           if-no-files-found: warn
           retention-days: 14
+
+  one-linux-namespace:
+    if: contains(github.event.head_commit.message, '[h3077-android-fec-switch]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Stale UDP REDIRECT and exact tuple retirement in a disposable network namespace
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq conntrack iproute2 iptables
+          sudo unshare -n -- python3 -u tools/m0_android_dns_conntrack_lifetime.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: "!cancelled()"
+        with:
+          name: h3077-dns-kernel-lifetime-receipt
+          path: fec-dns-kernel-receipt.json
+          if-no-files-found: warn
+          retention-days: 14

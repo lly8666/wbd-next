@@ -164,6 +164,12 @@ def client_owner(private,guest_dir,net,owner_uid,mode,seq,summary):
             summary.update(tun_mtu=int(mtu[1]),same_lease=lease_path.read_text()==lease[1],native_ready=True)
             yield owned_port()
         finally:
+            raw=log.read_text(errors="replace")
+            summary["last_start_markers"]=[
+                "/".join(filter(None,(event,error))) for event,error in
+                re.findall(r"V4_PUBLIC_ANDROID_([A-Z_0-9]+) role=client(?: class=([a-zA-Z_0-9]+))?",raw)][-22:]
+            summary["managed_dns_ready"]="V4_PUBLIC_ANDROID_MANAGED_DNS_READY" in raw
+            summary["admission_kind"]=re.findall(r"V4_PUBLIC_NATIVE_COLD_TLS_RESULT role=client attempt=\d+ class=(timeout|cancelled|eof|other) retry=(?:true|false)",raw)
             if child.poll() is None:
                 runner_pid=guest("cat",pid)
                 assert runner_pid.isdecimal()
