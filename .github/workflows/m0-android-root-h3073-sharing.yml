@@ -17,4 +17,4 @@ jobs:
           cd "$work"
           go mod init wbd-scoped-sharing-ci
           go get golang.org/x/sys@v0.30.0
-          sudo env "PATH=$PATH" "GOMODCACHE=$(go env GOMODCACHE)" go test -count=1 -v -run 'Tether|B104' .
+          sudo env WBD_B104_REAL_NS=1 "PATH=$PATH" "GOMODCACHE=$(go env GOMODCACHE)" go test -count=1 -v -run 'Tether|B104' .
