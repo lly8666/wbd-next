@@ -42,8 +42,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 
-// Independent ARM64 Root product front door: NOT VpnService/Vpn.Builder,
-// no Java packet pump, no Java Go/TLS/AEAD, no JNI fake-ready symbols.
+// Both Android route owners use the same original Go/Rust session owner.
+// Only the system mode asks Android VpnService to provide the inner TUN.
 public final class RootClientActivity extends Activity {
     private final Handler ui=new Handler(Looper.getMainLooper());
     private final LinearLayout[] pages=new LinearLayout[4];
@@ -136,6 +136,31 @@ public final class RootClientActivity extends Activity {
         }
     }
     private boolean splitRouting;
+    private RootRouteScope routeScope=RootRouteScope.ALL_APPS,lastAppScope=RootRouteScope.ALL_APPS;
+    private RadioGroup scopeModes;
+    private final RadioButton[] scopeButtons=new RadioButton[RootRouteScope.values().length];
+    private TextView scopeHelp;
+    private LinearLayout appPolicyCard,appDnsCard,appListCard,tetherCard;
+    private boolean deviceConsentPending;
+
+    private void selectRouteScope(RootRouteScope scope){
+        scopeModes.check(scopeButtons[scope.ordinal()].getId());
+    }
+    private void refreshScopeControls(boolean busy){
+        boolean device=routeScope.requiresVpnConsent();
+        for(RadioButton b:scopeButtons)b.setEnabled(!busy);
+        setTextIfChanged(scopeHelp,device
+            ?"由 Android VPN 接管当前用户或工作资料的 IPv4 流量，首次需系统授权，仍需 Root。仅支持 Normal、验证服务器证书；使用系统 DNS，不使用 APP 分流、名单、热点或自动重连。"
+            :"使用 Root 接管普通 APP；系统 UID、WBD 和 Root 管理器不在此模式范围内。");
+        appPolicyCard.setVisibility(device?View.GONE:View.VISIBLE);
+        appDnsCard.setVisibility(device?View.GONE:View.VISIBLE);
+        appListCard.setVisibility(device?View.GONE:View.VISIBLE);
+        tetherCard.setVisibility(routeScope==RootRouteScope.ALL_APPS?View.VISIBLE:View.GONE);
+        selectedAppControls.setVisibility(routeScope==RootRouteScope.SELECTED_APPS?View.VISIBLE:View.GONE);
+        bypassAppControls.setVisibility(routeScope==RootRouteScope.ALL_APPS?View.VISIBLE:View.GONE);
+        if(autoNetworkRecovery!=null)autoNetworkRecovery.setEnabled(!device);
+        if(backgroundNetworkRecovery!=null)backgroundNetworkRecovery.setEnabled(!device);
+    }
     private boolean cnIPv4Available,managedDnsAvailable;
     private LinearLayout appDnsTunnelOptions,appDnsDirectOptions,appDnsDomainOptions,appDnsDirectField;
     private boolean unsupportedProfile;
@@ -184,19 +209,25 @@ public final class RootClientActivity extends Activity {
         if(t!=null&&!value.contentEquals(t.getText()))t.setText(value);
     }
     private void refreshHome(){
-        if(homeTitle==null||allAppsDefault==null||cnIPDirect==null||ipv6DirectCIDRsField==null)return;
+        if(homeTitle==null||scopeModes==null||cnIPDirect==null||ipv6DirectCIDRsField==null)return;
         if(splitOptions!=null)splitOptions.setVisibility(splitSelected()?View.VISIBLE:View.GONE);
         if(profileMigration!=null)profileMigration.setVisibility(unsupportedProfile?View.VISIBLE:View.GONE);
         boolean active=RootClientService.sessionOwnerActive;
         boolean pending=RootClientService.startDispatchPending.get()||coldSwitch.pending();
         boolean ready=active&&RootClientService.sessionUiReady;
-        setTextIfChanged(homeTitle,pending?"正在切换 / 连接":ready?"已连接":active?"正在连接 / 恢复":"未连接");
+        RootRouteScope activeScope=RootClientService.activeUiScope;
+        refreshScopeControls(exitRequested||active||pending||deviceConsentPending);
+        setTextIfChanged(homeTitle,deviceConsentPending?"等待 Android VPN 授权":
+            pending?"正在切换 / 连接":ready?"已连接":active?"正在连接 / 恢复":"未连接");
         if(homeTitle.getCurrentTextColor()!=(ready&&!pending?0xffd2efda:IVORY))
             homeTitle.setTextColor(ready&&!pending?0xffd2efda:IVORY);
-        setTextIfChanged(homeSummary,(ready?"当前服务器 · "+RootClientService.activeUiServer+"\n":"")+"下次连接 · "+(serverAddress.getText().toString().trim().isEmpty()?"尚未选择服务器":serverAddress.getText().toString().trim())+
-            "\n"+(allAppsDefault.isChecked()?"全局普通应用":"仅选定应用")+" · "+(splitSelected()?"分流":"全量隧道")+
+        String effectiveRoute=routeScope.requiresVpnConsent()?"IPv4 全量隧道":splitSelected()?"分流":"全量隧道";
+        setTextIfChanged(homeSummary,(ready&&activeScope!=null?
+            "当前连接 · "+activeScope.label+" / "+RootClientService.activeUiServer+"\n":"")+
+            "下次连接 · "+(serverAddress.getText().toString().trim().isEmpty()?"尚未选择服务器":serverAddress.getText().toString().trim())+
+            "\n"+routeScope.label+" · "+effectiveRoute+
             " · "+RootReleaseCopy.transport(fecModes.getSelectedItem().toString()));
-        if(routeSummary!=null)setTextIfChanged(routeSummary,"当前设置："+(allAppsDefault.isChecked()?"全局普通应用":"仅选定应用")+" / "+(splitSelected()?"按目标分流":"全量隧道")+"（下次连接生效）");
+        if(routeSummary!=null)setTextIfChanged(routeSummary,"当前设置："+routeScope.label+" / "+effectiveRoute+"（下次连接生效）");
         if(routeFullButton!=null&&routeSplitButton!=null){
             boolean split=splitSelected();
             if(routeFullButton.isSelected()!=!split||routeSplitButton.isSelected()!=split){
@@ -210,7 +241,7 @@ public final class RootClientActivity extends Activity {
         }
         boolean showStop=RootReleaseCopy.showStopAction(active,pending);
         homeConnect.setVisibility(showStop?View.GONE:View.VISIBLE);
-        homeConnect.setEnabled(!exitRequested&&!showStop);
+        homeConnect.setEnabled(!exitRequested&&!showStop&&!deviceConsentPending);
         homeStop.setVisibility(showStop?View.VISIBLE:View.GONE);
         homeStop.setEnabled(showStop);
         // The home status is summarized above; full native detail lives in diagnostics.
@@ -262,12 +293,12 @@ public final class RootClientActivity extends Activity {
     private Spinner networks,recordCiphers,tunQueueSizes,startupPaddingModes,fecModes,fecProfiles,nativeHealthIntervals,profileSlots,coldRotationMinutes,game4CopySchedules;
     private RadioButton systemDefaultDNS,tunnelDNS,physicalDNS,cnSplitDNS;
     private RadioGroup dnsModes;
-    private CheckBox allAppsDefault,tlsVerifyServer,cnIPDirect,outerRepair,physicalDNSFollowNetwork,autoConnectedDirect,autoNetworkRecovery,backgroundNetworkRecovery,appTcpDNS,tetherSharing,systemDNS,systemDNS6;
+    private CheckBox tlsVerifyServer,cnIPDirect,outerRepair,physicalDNSFollowNetwork,autoConnectedDirect,autoNetworkRecovery,backgroundNetworkRecovery,appTcpDNS,tetherSharing,systemDNS,systemDNS6;
     private Spinner tetherChoices;
     private RootTetherScope tetherWatch;
     private final java.util.List<RootTetherScope> tetherScopes=new java.util.ArrayList<>();
     private void refreshTetherControls(){
-        boolean available=tetherWatch!=null&&allAppsDefault.isChecked()&&!gameMode();
+        boolean available=tetherWatch!=null&&routeScope==RootRouteScope.ALL_APPS&&!gameMode();
         tetherSharing.setEnabled(available);
         tetherChoices.setEnabled(available&&tetherSharing.isChecked());
     }
@@ -570,7 +601,13 @@ public final class RootClientActivity extends Activity {
     @Override protected void onActivityResult(int requestCode,int resultCode,Intent data){
         super.onActivityResult(requestCode,resultCode,data);
         if(requestCode==DEVICE_VPN_CONSENT){
-            if(resultCode==RESULT_OK&&android.net.VpnService.prepare(this)==null)start(true);
+            boolean requested=deviceConsentPending;
+            deviceConsentPending=false;
+            if(requested&&!exitRequested&&routeScope.requiresVpnConsent()){
+                if(resultCode==RESULT_OK)start(routeScope);
+                else status.setText("未授权 Android VPN，未启动连接。");
+            }
+            refreshHome();
             return;
         }
         if(requestCode==CN_DOMAIN_IMPORT){
@@ -662,7 +699,7 @@ public final class RootClientActivity extends Activity {
     // real Android physical selection -> original Activity.start().
     private void completeAutomaticColdSwitchIfReady(){
         if(coldSwitch.pending()||RootClientService.backgroundRecoveryActive||
-           autoNetworkRecovery==null||!autoNetworkRecovery.isChecked())return;
+           routeScope.requiresVpnConsent()||autoNetworkRecovery==null||!autoNetworkRecovery.isChecked())return;
         if(autoHandover.armed()&&RootClientService.networkStopRequested)
             autoHandover.onNetworkStop(true);
         if(!autoHandover.pending()||RootClientService.sessionOwnerActive||
@@ -845,14 +882,14 @@ public final class RootClientActivity extends Activity {
         requireSupportedProfile();
         Map<String,Integer> selected=new TreeMap<>();
         Map<String,Integer> bypass=new TreeMap<>();
-        if(allAppsDefault.isChecked()){
+        if(lastAppScope==RootRouteScope.ALL_APPS){
             for(InstalledAppTarget app:installedApps){
                 CheckBox check=checkedBypassApps.get(app.packageName);
                 if(check!=null&&check.isChecked())
                     bypass.put(app.packageName,app.uid);
             }
         }
-        if(!allAppsDefault.isChecked()){
+        if(lastAppScope==RootRouteScope.SELECTED_APPS){
             for(InstalledAppTarget app:installedApps){
                 CheckBox check=checkedApps.get(app.packageName);
                 if(check!=null&&check.isChecked())
@@ -861,6 +898,7 @@ public final class RootClientActivity extends Activity {
         }
         java.util.Properties advanced = readM0Options();
         advanced.setProperty(RootConnectionSettings.ROUTE_SELECTION,splitSelected()?"split":"full");
+        advanced.setProperty(RootConnectionSettings.ROUTE_SCOPE,routeScope.key);
         return new RootConnectionSettings(
             ServerAddress.canonical(serverAddress.getText().toString()),
             serverName.getText().toString().trim(),
@@ -874,7 +912,7 @@ public final class RootClientActivity extends Activity {
             effectiveFecProfile(),
             tlsVerifyServer.isChecked(),tunnelDNS.isChecked(),
             physicalDNS.isChecked(),cnSplitDNS.isChecked(),
-            allAppsDefault.isChecked(),selected,
+            lastAppScope==RootRouteScope.ALL_APPS,selected,
             RootDirectIPv4.canonicalCSV(directCIDRsField.getText().toString()),
             bypass,RootPhysicalDNSUpstream.savedValue(physicalDNSUpstreamField.getText().toString(),savedDirectUpstream,
                 false,useAppDirectDNS()&&!followAppDirectDNS()),
@@ -932,7 +970,8 @@ public final class RootClientActivity extends Activity {
         systemDNS6.setChecked(s.systemDNS6);
         ipv6GatewayField.setText(s.ipv6Gateway);
         ipv6DirectCIDRsField.setText(s.ipv6DirectCIDRs);
-        allAppsDefault.setChecked(s.allApps);
+        lastAppScope=RootRouteScope.legacyAppScope(s.allApps);
+        selectRouteScope(s.routeScope());
         // B50: replacing a preset must REPLACE checked package/UID pairs,
         // not union with the old UI selection (which changes Root routes).
         restoredSelection.clear();
@@ -964,8 +1003,8 @@ public final class RootClientActivity extends Activity {
     private void connectSelectedSavedProfile(){
         autoHandover.cancel();
         final int slot=chosenProfileSlot();
-        if(RootClientService.startDispatchPending.get()){
-            profileResult.setText("当前已有原Root START在派发，请等完成后再切换");
+        if(deviceConsentPending||RootClientService.startDispatchPending.get()){
+            profileResult.setText("正在等待授权或开始连接，请稍后再切换");
             return;
         }
         final int pos=selectedPhysicalIndex();
@@ -1103,15 +1142,46 @@ public final class RootClientActivity extends Activity {
         RootPrivateCredentialFiles.write(this,file,text);
     }
     private static final int DEVICE_VPN_CONSENT=7304;
-    private void startDeviceVpn(){
-        if(RootClientService.sessionOwnerActive||RootClientService.startDispatchPending.get())return;
-        Intent consent=android.net.VpnService.prepare(this);
-        if(consent!=null)startActivityForResult(consent,DEVICE_VPN_CONSENT);
-        else start(true);
+    private String deviceConfigIssue(){
+        return RootRouteScope.deviceConfigIssue(tlsVerifyServer.isChecked(),
+            fecModes.getSelectedItem().toString(),Integer.parseInt(coldRotationMinutes.getSelectedItem().toString()));
     }
-    private void start(){start(false);}
-    private void start(boolean deviceVpn){
-        if(exitRequested)return;
+    private void start(){
+        if(exitRequested||deviceConsentPending)return;
+        RootRouteScope scope=routeScope;
+        if(scope.requiresVpnConsent()){
+            if(RootClientService.sessionOwnerActive||RootClientService.startDispatchPending.get())return;
+            String issue=deviceConfigIssue();
+            if(!issue.isEmpty()){status.setText(issue);return;}
+            try{
+                Intent consent=android.net.VpnService.prepare(this);
+                if(consent!=null){
+                    deviceConsentPending=true;
+                    startActivityForResult(consent,DEVICE_VPN_CONSENT);
+                    return;
+                }
+            }catch(RuntimeException unavailable){
+                deviceConsentPending=false;
+                status.setText("无法打开 Android VPN 授权，请检查系统 VPN 设置。");
+                return;
+            }
+        }
+        start(scope);
+    }
+    private void start(RootRouteScope route){
+        if(exitRequested||route!=routeScope)return;
+        boolean deviceVpn=route.requiresVpnConsent();
+        if(deviceVpn){
+            String issue=deviceConfigIssue();
+            if(!issue.isEmpty()){status.setText(issue);return;}
+            try{
+                if(android.net.VpnService.prepare(this)!=null){
+                    status.setText("Android VPN 尚未授权，请重新点击连接。");return;
+                }
+            }catch(RuntimeException unavailable){
+                status.setText("无法读取 Android VPN 授权，请检查系统 VPN 设置。");return;
+            }
+        }
         traceUi(RootDiagnosticReceipt.Event.UI_START_TAPPED);
         boolean dispatchRequested=false;
         boolean claimedStart=false;
@@ -1138,14 +1208,16 @@ public final class RootClientActivity extends Activity {
             java.util.Properties m0Options = readM0Options();
             String sni=serverName.getText().toString().trim();
             String account=user.getText().toString().trim();
-            String directCIDRs=RootDirectIPv4.canonicalCSV(
+            // System VPN keeps its existing IPv4 default route and system DNS.
+            // App-only controls stay saved as a draft; they are not dispatched.
+            String directCIDRs=deviceVpn?"":RootDirectIPv4.canonicalCSV(
                 directCIDRsField.getText().toString());
             final String manualDirectCIDRs=directCIDRs;
-            if(autoConnectedDirect.isChecked()){
+            if(!deviceVpn&&autoConnectedDirect.isChecked()){
                 String subnet=PhysicalNetwork.selectedConnectedIPv4Subnet(this,scope);
                 if(!subnet.isEmpty())directCIDRs=RootDirectIPv4.withConnectedSubnet(directCIDRs,subnet);
             }
-            String physicalDnsIPv4=!useAppDirectDNS()?RootPhysicalDNSUpstream.DEFAULT:
+            String physicalDnsIPv4=deviceVpn||!useAppDirectDNS()?RootPhysicalDNSUpstream.DEFAULT:
                 followAppDirectDNS()?PhysicalNetwork.selectedDNSIPv4(this,scope):
                     RootPhysicalDNSUpstream.canonical(physicalDNSUpstreamField.getText().toString());
             String secret=password.getText().toString();
@@ -1160,12 +1232,10 @@ public final class RootClientActivity extends Activity {
             // UDP53 owner in the original Rust single-TUN M4.
             int requestedTunQueue=Integer.parseInt(tunQueueSizes.getSelectedItem().toString());
             boolean verifyTLS=tlsVerifyServer.isChecked();
-            // Default is full ordinary App UID takeover AFTER true WBD
-            // TLS/authenticated /32 and Rust M4. No pre-auth route mutation,
-            // no Android system/root UID, VPN, fake-IP or system DNS.
-            boolean allApps=allAppsDefault.isChecked();
-            boolean sharingRequested=allApps&&!fecMode.startsWith("game")&&tetherSharing.isChecked();
-            if(deviceVpn&&sharingRequested)throw new IllegalStateException("Device VPN 预览不支持热点 / USB 共享");
+            // The existing Device VPN dispatch reuses the full-app envelope
+            // without user UID exceptions; its native launch removes UID flags.
+            boolean allApps=route.usesAllAppCarrier();
+            boolean sharingRequested=route==RootRouteScope.ALL_APPS&&!fecMode.startsWith("game")&&tetherSharing.isChecked();
             RootTetherScope tether=sharingRequested&&tetherWatch!=null?selectedTether(scope):null;
             SelectedAppGroup chosen=null;
             AllAppRouteScope entire=null;
@@ -1173,7 +1243,7 @@ public final class RootClientActivity extends Activity {
             int[] bypassUIDs=null;
             if(allApps){
                 Map<String,Integer> chosenBypass=new TreeMap<>();
-                for(InstalledAppTarget app:installedApps){
+                if(!deviceVpn)for(InstalledAppTarget app:installedApps){
                     CheckBox cb=checkedBypassApps.get(app.packageName);
                     if(cb!=null&&cb.isChecked())chosenBypass.put(app.packageName,app.uid);
                 }
@@ -1267,10 +1337,10 @@ public final class RootClientActivity extends Activity {
             request.putExtra("sni",sni);
             request.putExtra("user",account);
             request.putExtra("all_apps",allApps);
-            request.putExtra("tunnel_dns",tunnelDNS.isChecked());
-            request.putExtra("physical_dns",physicalDNS.isChecked());
-            request.putExtra("cn_dns_split",cnSplitDNS.isChecked());
-            request.putExtra("cn_ip_direct",splitSelected()&&cnIPv4Available&&cnIPDirect.isChecked());
+            request.putExtra("tunnel_dns",!deviceVpn&&tunnelDNS.isChecked());
+            request.putExtra("physical_dns",!deviceVpn&&physicalDNS.isChecked());
+            request.putExtra("cn_dns_split",!deviceVpn&&cnSplitDNS.isChecked());
+            request.putExtra("cn_ip_direct",!deviceVpn&&splitSelected()&&cnIPv4Available&&cnIPDirect.isChecked());
             request.putExtra("outer_repair",outerRepair.isChecked());
 
             request.putExtra("ipv6_gateway",RootConnectionSettings.ipv6Gateway(ipv6GatewayField.getText().toString()));
@@ -1282,13 +1352,13 @@ public final class RootClientActivity extends Activity {
             }
             request.putExtra("direct_cidrs",directCIDRs);
             request.putExtra("direct_cidrs_manual",manualDirectCIDRs);
-            request.putExtra("background_network_recovery",backgroundNetworkRecovery.isChecked());
-            request.putExtra("direct_lan_auto",autoConnectedDirect.isChecked());
+            request.putExtra("background_network_recovery",!deviceVpn&&backgroundNetworkRecovery.isChecked());
+            request.putExtra("direct_lan_auto",!deviceVpn&&autoConnectedDirect.isChecked());
             request.putExtra("physical_dns_upstream",physicalDnsIPv4);
-            request.putExtra("tunnel_dns_upstream",useAppTunnelDNS()
+            request.putExtra("tunnel_dns_upstream",!deviceVpn&&useAppTunnelDNS()
                 ?RootPhysicalDNSUpstream.tunnel(tunnelDNSUpstreamField.getText().toString())
                 :RootPhysicalDNSUpstream.TUNNEL_DEFAULT);
-            request.putExtra("physical_dns_follow_network",followAppDirectDNS());
+            request.putExtra("physical_dns_follow_network",!deviceVpn&&followAppDirectDNS());
             if(allApps){
                 request.putExtra("exclude_appids",entire.excludedAppIDs);
                 request.putExtra("manager_packages",entire.managerPackages);
@@ -1301,12 +1371,6 @@ public final class RootClientActivity extends Activity {
             request.putExtra("has_ca",verifyTLS&&!pem.isEmpty());
             request.putExtra("tls_verify_server",verifyTLS);
             if(deviceVpn){
-                if(android.net.VpnService.prepare(this)!=null||!verifyTLS||fecMode.startsWith("game")
-                   ||tunnelDNS.isChecked()||physicalDNS.isChecked()||cnSplitDNS.isChecked()
-                   ||!directCIDRs.isEmpty()||tether!=null||cnIPDirect.isChecked()
-                   ||Integer.parseInt(coldRotationMinutes.getSelectedItem().toString())!=0
-                   ||backgroundNetworkRecovery.isChecked())
-                    throw new IllegalStateException("Device VPN preview: use Normal, verified TLS, system DNS, and no split, tether, rotation or automatic recovery");
                 byte[] nonce=new byte[12];
                 new java.security.SecureRandom().nextBytes(nonce);
                 StringBuilder id=new StringBuilder("wbd-vpnfd-");
@@ -1317,7 +1381,7 @@ public final class RootClientActivity extends Activity {
             traceUi(RootDiagnosticReceipt.Event.UI_START_DISPATCH_REQUESTED);
             startForegroundService(request);
             traceUi(RootDiagnosticReceipt.Event.UI_START_DISPATCHED);
-            if(autoNetworkRecovery!=null&&autoNetworkRecovery.isChecked())
+            if(!deviceVpn&&autoNetworkRecovery!=null&&autoNetworkRecovery.isChecked())
                 autoHandover.arm();
             // Save only validated non-secret UI settings. Physical Network
             // and authorized UID routing remain scoped to THIS Start.
@@ -1409,9 +1473,9 @@ public final class RootClientActivity extends Activity {
         homeConnect.setBackground(rounded(IVORY,14));homeConnect.setTextColor(HERO);
         homeConnect.setContentDescription("M0_CONNECT");
         pane.addView(homeConnect,new LinearLayout.LayoutParams(-1,dp(52)));
-        Button deviceVpn=action("Device VPN (preview)",false,this::startDeviceVpn);
-        deviceVpn.setContentDescription("M0_DEVICE_VPN_CONNECT");
-        pane.addView(deviceVpn,new LinearLayout.LayoutParams(-1,dp(48)));
+        Button scopeShortcut=action("接管范围",false,()->showPage(2));
+        scopeShortcut.setContentDescription("M0_SCOPE_SETTINGS");
+        pane.addView(scopeShortcut,new LinearLayout.LayoutParams(-1,dp(48)));
         homeStop=action("断开",false,this::requestStop);
         homeStop.setBackground(rounded(IVORY,14));homeStop.setTextColor(HERO);
         homeStop.setContentDescription("M0_DISCONNECT");homeStop.setVisibility(View.GONE);
@@ -1564,6 +1628,7 @@ public final class RootClientActivity extends Activity {
         pane=section(pages[1],"TLS 证书","");
         tlsVerifyServer=new CheckBox(this);
         tlsVerifyServer.setText("验证服务器证书");
+        tlsVerifyServer.setContentDescription("M0_TLS_VERIFY");
         tlsVerifyServer.setChecked(false);
         pane.addView(tlsVerifyServer);
         // Keep the actions above the multiline editor, even with a long PEM chain.
@@ -1595,16 +1660,23 @@ public final class RootClientActivity extends Activity {
                 v.getParent().requestDisallowInterceptTouchEvent(false);
             return false;
         });
-        pane=section(pages[2],"应用范围","可选择全部普通应用，或只连接指定应用。");
-        TextView targetHelp=new TextView(this);
-        targetHelp.setText("系统、WBD 与 Root 管理器保持直连。");
-        pane.addView(targetHelp);
-        allAppsDefault=new CheckBox(this);
-        allAppsDefault.setText("全局接管普通应用（默认）");
-        allAppsDefault.setChecked(true);
-        allAppsDefault.setContentDescription("M0_ALL_APPS");
-        pane.addView(allAppsDefault);
-        LinearLayout policyPanel=section(pages[2],"路由策略","选择目标流量如何连接。未纳入范围的应用沿用原网络。连接期间，受保护应用的 IPv6 不走物理网络；客户端仍可通过 IPv6 连接服务器。");
+        LinearLayout scopeCard=section(pages[2],"接管范围","选择后返回连接页。首次使用默认是全局 APP。");
+        scopeModes=new RadioGroup(this);
+        scopeModes.setContentDescription("M0_ROUTE_SCOPE");
+        String[] labels={"全局 APP（Root，默认）","仅选定 APP（Root）","全局系统（Android VPN，预览）"};
+        String[] roles={"M0_ALL_APPS","M0_SCOPE_SELECTED_APPS","M0_SCOPE_DEVICE_VPN"};
+        for(RootRouteScope scope:RootRouteScope.values()){
+            int i=scope.ordinal();
+            RadioButton b=new RadioButton(this);
+            b.setId(View.generateViewId());
+            b.setText(labels[i]);b.setContentDescription(roles[i]);
+            scopeButtons[i]=b;scopeModes.addView(b);
+        }
+        scopeCard.addView(scopeModes);
+        scopeHelp=text("",14,MUTED,false);
+        scopeCard.addView(scopeHelp);
+        selectRouteScope(RootRouteScope.ALL_APPS);
+        LinearLayout policyPanel=appPolicyCard=section(pages[2],"路由策略","选择目标流量如何连接。未纳入范围的应用沿用原网络。连接期间，受保护应用的 IPv6 不走物理网络；客户端仍可通过 IPv6 连接服务器。");
         routeSummary=text("",14,INK,true);policyPanel.addView(routeSummary);
         routeFullButton=action("全量隧道",false,()->chooseFullRoute());
         routeSplitButton=action("按 IPv4 目标分流",false,()->chooseSplitRoute());
@@ -1623,8 +1695,8 @@ public final class RootClientActivity extends Activity {
         profileMigration.setVisibility(View.GONE);
         profileMigration.addView(text("请重新确认这份配置的应用、分流和解析方式，再保存。",14,MUTED,false));
         profileMigration.addView(action("确认更新配置",false,this::confirmSupportedProfile));
-        policyPanel.addView(profileMigration);
-        pane=section(pages[2],"应用 DNS","蜂窝网络下部分应用无法联网时，试用隧道解析。仅处理所选网络和当前用户所选应用的普通 DNS（IPv4 / IPv6，TCP/UDP 53）。托管模式下不返回应用的 AAAA 记录；服务器启动 DNS 独立。私人 DNS 和应用自带的加密 DNS 保持原设置。");
+        scopeCard.addView(profileMigration);
+        pane=appDnsCard=section(pages[2],"应用 DNS","蜂窝网络下部分应用无法联网时，试用隧道解析。仅处理所选网络和当前用户所选应用的普通 DNS（IPv4 / IPv6，TCP/UDP 53）。托管模式下不返回应用的 AAAA 记录；服务器启动 DNS 独立。私人 DNS 和应用自带的加密 DNS 保持原设置。");
         managedDnsAvailable=NativePayload.hasManagedDNS(this);
         TextView androidDNS=text("跟随 Android 解析设置；私人 DNS 不变。局域网 DNS 在适用时沿原网络访问。",14,MUTED,false);
         androidDNS.setContentDescription("M0_SYSTEM_DNS");
@@ -1678,7 +1750,7 @@ public final class RootClientActivity extends Activity {
         systemDNS=new CheckBox(this);systemDNS6=new CheckBox(this);
         ipv6GatewayField=input(legacy,"",InputType.TYPE_CLASS_TEXT);
         ipv6DirectCIDRsField=input(legacy,"",InputType.TYPE_CLASS_TEXT);
-        pane=section(pages[2],"热点 / USB 共享","先开启系统热点或 USB 网络共享。适用于 Normal 的全部普通应用模式。");
+        pane=tetherCard=section(pages[2],"热点 / USB 共享","先开启系统热点或 USB 网络共享。适用于 Normal 的全部普通应用模式。");
         tetherSharing=new CheckBox(this);
         tetherSharing.setText("共享 WBD（Android 16）");
         tetherSharing.setContentDescription("M0_TETHER_SHARING");
@@ -1713,7 +1785,7 @@ public final class RootClientActivity extends Activity {
             }
             @Override public void onNothingSelected(android.widget.AdapterView<?> parent){}
         });
-        pane=section(pages[2],"应用名单","选择接管或绕过的实际已安装应用。");
+        pane=appListCard=section(pages[2],"应用名单","选择接管或绕过的实际已安装应用。");
         selectedAppControls=new LinearLayout(this);
         selectedAppControls.setOrientation(LinearLayout.VERTICAL);
         pane.addView(selectedAppControls);
@@ -1780,10 +1852,16 @@ public final class RootClientActivity extends Activity {
         bypassChoices.setOrientation(LinearLayout.VERTICAL);
         bypassAppControls.addView(bypassChoices);
         bypassChoices.setVisibility(View.GONE);
-        allAppsDefault.setOnCheckedChangeListener((button,checked)->{
-            refreshTetherControls();
-            selectedAppControls.setVisibility(checked?View.GONE:View.VISIBLE);
-            bypassAppControls.setVisibility(checked?View.VISIBLE:View.GONE);
+        scopeModes.setOnCheckedChangeListener((group,id)->{
+            for(RootRouteScope scope:RootRouteScope.values()){
+                if(scopeButtons[scope.ordinal()].getId()!=id)continue;
+                if(routeScope!=scope){autoHandover.cancel();coldSwitch.cancel();}
+                routeScope=scope;
+                if(!scope.requiresVpnConsent())lastAppScope=scope;
+                refreshTetherControls();
+                refreshHome();
+                break;
+            }
         });
         bypassAppControls.setVisibility(View.VISIBLE);
         Button refreshApps=new Button(this);
@@ -1843,6 +1921,9 @@ public final class RootClientActivity extends Activity {
                 status.setText("请先选择网络，再连接。");
                 return;
             }
+            if(RootClientService.activeUiScope!=routeScope){
+                status.setText("接管范围已修改，请先断开，再以新范围连接。");return;
+            }
             int pos=selectedPhysicalIndex();
             if(pos<0||pos>=physical.size()){
                 status.setText("请选择要切换的网络。");
@@ -1876,7 +1957,8 @@ public final class RootClientActivity extends Activity {
             if(!checked)autoHandover.cancel();
             else{
                 if(backgroundNetworkRecovery!=null)backgroundNetworkRecovery.setChecked(false);
-                if(RootClientService.sessionOwnerActive&&!RootClientService.backgroundRecoveryActive&&
+                if(!routeScope.requiresVpnConsent()&&RootClientService.activeUiScope==routeScope&&
+                   RootClientService.sessionOwnerActive&&!RootClientService.backgroundRecoveryActive&&
                    !RootClientService.networkStopRequested)
                     autoHandover.arm();
             }
@@ -2001,10 +2083,8 @@ public final class RootClientActivity extends Activity {
         // Scope and routing policy are the first two App cards.
         ViewGroup policyParent=(ViewGroup)policyPanel.getParent();
         policyParent.removeView(policyPanel);pages[2].addView(policyPanel,0);
-        ViewGroup scopeCard=(ViewGroup)allAppsDefault.getParent();
         ((ViewGroup)scopeCard.getParent()).removeView(scopeCard);
         pages[2].addView(scopeCard,0);
-        View appListCard=(View)selectedAppControls.getParent();
         ((ViewGroup)appListCard.getParent()).removeView(appListCard);
         pages[2].addView(appListCard,2);
         saveAllButton=action("保存全部设置",true,()->saveNamedProfile());
@@ -2049,10 +2129,19 @@ public final class RootClientActivity extends Activity {
             status.setText(RootReleaseCopy.status(RootClientService.status,RootClientService.sessionUiReady,
                 RootClientService.sessionOwnerActive,RootClientService.startDispatchPending.get()));
         }
+        if(state!=null){
+            lastAppScope=RootRouteScope.legacyAppScope(state.getBoolean("wbd_draft_all_apps",lastAppScope==RootRouteScope.ALL_APPS));
+            selectRouteScope(RootRouteScope.saved(state.getString("wbd_draft_scope",routeScope.key),
+                lastAppScope==RootRouteScope.ALL_APPS));
+            deviceConsentPending=state.getBoolean("wbd_vpn_consent_pending",false)&&routeScope.requiresVpnConsent();
+        }
         showPage(state==null?0:Math.max(0,Math.min(3,state.getInt("wbd_page",0))));
     }
     @Override protected void onSaveInstanceState(Bundle out){
         super.onSaveInstanceState(out);out.putInt("wbd_page",currentPage);
+        out.putString("wbd_draft_scope",routeScope.key);
+        out.putBoolean("wbd_draft_all_apps",lastAppScope==RootRouteScope.ALL_APPS);
+        out.putBoolean("wbd_vpn_consent_pending",deviceConsentPending);
     }
     @Override public void onBackPressed(){
         if(currentPage!=0){showPage(0);return;}
@@ -2063,8 +2152,8 @@ public final class RootClientActivity extends Activity {
         watchTetherChoices();
         // UI-only snapshot refresh; Service's already-owned Network,
         // route and generation are NEVER implicitly switched.
-        if(!exitRequested&&autoNetworkRecovery!=null&&autoNetworkRecovery.isChecked()&&
-           RootClientService.sessionOwnerActive&&
+        if(!exitRequested&&!routeScope.requiresVpnConsent()&&RootClientService.activeUiScope==routeScope&&
+           autoNetworkRecovery!=null&&autoNetworkRecovery.isChecked()&&RootClientService.sessionOwnerActive&&
            !RootClientService.networkStopRequested)
             autoHandover.arm();
         chooseNetworks();

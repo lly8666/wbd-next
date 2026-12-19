@@ -4,22 +4,23 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 3075,
-  "checkpoint_sha": "6955ee381d7227ff4edfa26bd6de5a8687bb5921",
+  "sequence": 3076,
+  "checkpoint_sha": "dc3debdc71e9cc56cc1bebdc0e48355f1614d73e",
   "progress": "partial",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H3075: Android cellular managed DNS and current-session diagnostics",
-  "why_now": "0.3074 login fixed by configuration. Cellular app outcome remains open.",
-  "done_when": "Verify kernel policy, Android products and scoped traffic, then obtain separate physical cellular/Wi-Fi comparison.",
-  "next_action": "Check H3075 build and kernel controls, then replay original binaries. Do not infer real playback from a stock AVD.",
+  "current_task": "H3076: Android route scope selection",
+  "why_now": "Owner requested a discrete system VPN and all-App selector.",
+  "done_when": "Verify exact signed APK selection, settings roundtrip, actual consent, and controlled ordinary business without changing Go/Rust.",
+  "next_action": "Check same-source signed build and owned Android VPN receipt. Keep physical cellular and the Root Manager launch separately unverified.",
   "unverified": true,
-  "last_tested_source": "ce36b629fa3a1ff105bc691a34299a71272433de",
+  "last_tested_source": "dc3debdc71e9cc56cc1bebdc0e48355f1614d73e",
   "evidence_refs": [],
   "context_refs": [
+    "docs/devlog/M0/H3076-ANDROID-ROUTE-SCOPE.md",
     "docs/devlog/M0/H3075-ANDROID-CELLULAR-APP.md",
     "docs/devlog/M0/H3074-ANDROID-ENTRY-AND-NETWORK-FOLLOW.md",
     "docs/devlog/M0/H3073-ANDROID-APPLICATION-BASELINE.md"
   ],
   "open_requests": [],
-  "partial_summary": "New candidate. H3074 remains prior-source only. Device business outcome open."
+  "partial_summary": "H3076 builds atop H3075. Exact hosted and physical business outcomes remain independent."
 }

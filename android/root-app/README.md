@@ -1,7 +1,7 @@
 # WBD Android root edition — M0 experiment
 
 This is the historical `android/root-app` entry (`org.wbdnext.rootclient`),
-not the separate VpnService shell. It requires a phone that is already
+with an opt-in Android system VPN scope. It requires a phone that is already
 managed by its owner with an authorized Root Manager. Open the app and
 authorize it in the manager only if you trust the build and intend to use it.
 The app cannot install or provision root, does not modify Android security
@@ -15,9 +15,16 @@ address or hostname and an independent official TLS identity. The new
 hostname. The control is hidden for literal IPv4 and IPv6 endpoints.
 ### Applications and DNS
 
-- **Applications** chooses which apps the connection manages. **Destination routing**
-  independently chooses all tunnel or IPv4 exceptions. Split routing can keep the
-  local network, manual IPv4/CIDR entries or the bundled China IPv4 ranges direct.
+- **接管范围** selects **全局 APP** (default ordinary App UID routing),
+  **仅选定 APP** (selected UIDs), or **全局系统（预览）** (the Android VPN for
+  the current user/profile). The same Connect button starts the selected scope.
+  Existing profiles keep their previous App choice. The system mode still requires
+  Root, prompts for Android VPN authorization, and uses Normal with verified TLS,
+  an IPv4 default route and system DNS. It leaves App DNS, split/bypass, sharing
+  and recovery settings stored for App mode rather than applying them.
+- In App mode, **Destination routing** independently chooses all tunnel or IPv4
+  exceptions. Split routing can keep the local network, manual IPv4/CIDR entries
+  or the bundled China IPv4 ranges direct.
 - **App DNS** defaults to Android DNS. **Through tunnel** uses the selected IPv4
   resolver through the authenticated connection. **Direct** uses the selected
   network's DNS or an explicit IPv4 resolver. **By domain** sends rules matched

@@ -83,7 +83,12 @@ elif [[ "$mode" == native || "$mode" == diagnostic-native || "$mode" == handoff-
             label="WBD Root 0.3053"
             version_code=3053
             version_name=0.3053
-            if [[ "${WBD_ANDROID_QUALIFICATION_COEXIST:-0}" == 1 ]]; then
+            if [[ "${WBD_ANDROID_SCOPE_BUILD:-0}" == 1 ]]; then
+                package=org.wbdnext.rootclient.h3076qual
+                label="WBD Root 0.3076 Test"
+                version_code=3076
+                version_name=0.3076
+            elif [[ "${WBD_ANDROID_QUALIFICATION_COEXIST:-0}" == 1 ]]; then
                 package=org.wbdnext.rootclient.h3075qual
                 label="WBD Root 0.3075 Test"
                 version_code=3075
@@ -153,13 +158,18 @@ else
 fi
 find "$repo/android/root-app/src" -name '*.java' -type f | sort >"$work/source.list"
 javac -encoding UTF-8 --release 8 -classpath "$android_jar" -d "$work/classes" @"$work/source.list"
-if [[ "$version_code" == 3075 ]]; then
+if [[ "$version_code" == 3075 || "$version_code" == 3076 ]]; then
     mkdir -p "$work/host-tests"
     javac -encoding UTF-8 --release 8 -cp "$work/classes:$android_jar" -d "$work/host-tests" \
         "$repo"/android/root-app/ci/{RootCellular,RootPostauthStage,NetworkScopeGate,RootM0ConnectionOptions}Test.java
     for t in RootCellularTest RootPostauthStageTest NetworkScopeGateTest RootM0ConnectionOptionsTest; do
         java -cp "$work/classes:$work/host-tests:$android_jar" "org.wbdnext.rootclient.$t"
     done
+    if [[ "$version_code" == 3076 ]]; then
+        javac -encoding UTF-8 --release 8 -cp "$work/classes:$android_jar" -d "$work/host-tests" \
+            "$repo/android/root-app/ci/RootRouteScopeTest.java"
+        java -cp "$work/classes:$work/host-tests:$android_jar" org.wbdnext.rootclient.RootRouteScopeTest
+    fi
 fi
 jar cf "$work/classes.jar" -C "$work/classes" .
 "$bt/d8" --lib "$android_jar" --min-api 28 --output "$work/dex" "$work/classes.jar"

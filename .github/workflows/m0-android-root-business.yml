@@ -93,6 +93,7 @@ jobs:
           HANDOFF_APK: ${{ contains(github.event.head_commit.message, '[h3043-android-handoff]') }}
           H3047_DNS_APK: ${{ contains(github.event.head_commit.message, '[h3047-android-dns-build]') }}
           WBD_ANDROID_QUALIFICATION_COEXIST: ${{ contains(github.event.head_commit.message, '[h3075-coexist]') && '1' || '0' }}
+          WBD_ANDROID_SCOPE_BUILD: ${{ contains(github.event.head_commit.message, '[h3076-android-scope]') && '1' || '0' }}
           H3053_CELL_L3_APK: ${{ contains(github.event.head_commit.message, '[h3053-android-ipv6-l3-build]') }}
           H3052_NATIVE_APK: ${{ (contains(github.event.head_commit.message, '[h3052-android-native-diagnostic-build]') || contains(github.event.head_commit.message, '[h3053-android-ipv6-l3-build]')) }}
           H3051_AAAA_APK: ${{ (contains(github.event.head_commit.message, '[h3051-android-system-aaaa-build]') || (contains(github.event.head_commit.message, '[h3052-android-native-diagnostic-build]') || contains(github.event.head_commit.message, '[h3053-android-ipv6-l3-build]'))) }}
@@ -184,7 +185,10 @@ jobs:
             apk_mode=ipv6-cellular-l3-native
             apk_package=org.wbdnext.rootclient.h3053
             apk_label="WBD Root 0.3053"
-            if [[ "${WBD_ANDROID_QUALIFICATION_COEXIST:-0}" == 1 ]]; then
+            if [[ "$WBD_ANDROID_SCOPE_BUILD" == 1 ]]; then
+              apk_package=org.wbdnext.rootclient.h3076qual
+              apk_label="WBD Root 0.3076 Test"
+            elif [[ "${WBD_ANDROID_QUALIFICATION_COEXIST:-0}" == 1 ]]; then
               apk_package=org.wbdnext.rootclient.h3075qual
               apk_label="WBD Root 0.3075 Test"
             fi
@@ -218,6 +222,7 @@ jobs:
             [[ "$H3052_NATIVE_APK" != true ]] || apk_version=3052
             [[ "$H3053_CELL_L3_APK" != true ]] || apk_version=3053
             [[ "$WBD_ANDROID_QUALIFICATION_COEXIST" != 1 ]] || apk_version=3075
+            [[ "$WBD_ANDROID_SCOPE_BUILD" != 1 ]] || apk_version=3076
             grep -F "package: name='$apk_package' versionCode='${apk_version}'" android-root-native/apk-badging.txt
           fi
           python3 - <<'PY'
@@ -893,4 +898,60 @@ jobs:
             android-recheck/android-cn-ipv4-qualification.json
             android-recheck/h3044-modes-receipt.json
           if-no-files-found: error
+          retention-days: 14
+
+  stock-root-route-scope:
+    needs: [android-native, linux-native]
+    if: contains(github.event.head_commit.message, '[h3076-android-scope]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      WBD_ANDROID_FIXTURE_FOREGROUND: '1'
+      WBD_ANDROID_ARTIFACT_SOURCE: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: m0-android-root-native-amd64
+          path: android-root-native
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: m0-android-root-linux-peer
+          path: android-root-peer
+      - name: Install stock AOSP tools
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:?missing Android SDK}"
+          "$sdk/cmdline-tools/latest/bin/sdkmanager" --install 'platform-tools' 'emulator' 'platforms;android-35' 'build-tools;35.0.0' 'system-images;android-36;default;x86_64'
+          echo "$sdk/platform-tools" >> "$GITHUB_PATH"
+          test -c /dev/kvm
+          test -c /dev/net/tun
+          if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm; fi
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq iproute2 iptables iputils-ping openssl nftables libpulse0 dnsmasq-base
+      - name: Verify all entry choices and real system-VPN TCP and UDP
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: |
+          set -euo pipefail
+          mkdir -p linux-peer
+          tar -xf android-root-peer/linux-bundle.tar -C linux-peer
+          (cd linux-peer && sha256sum -c SHA256SUMS)
+          (cd android-root-native && sha256sum -c SHA256SUMS && sha256sum -c APK_SHA256)
+          "${ANDROID_HOME}/build-tools/35.0.0/apksigner" verify android-root-native/wbd-root-debug.apk
+          export ANDROID_NATIVE_PATH="$PWD/android-root-native" LINUX_NATIVE_PATH="$PWD/linux-peer"
+          python3 -u tools/m0_android_root_scope_check.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: "!cancelled()"
+        with:
+          name: h3076-route-scope-receipt
+          path: h3076-vpn-scope-receipt.json
+          if-no-files-found: warn
           retention-days: 14

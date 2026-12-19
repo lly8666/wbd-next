@@ -16,6 +16,7 @@ import java.util.TreeSet;
  */
 final class RootConnectionSettings {
     static final String ROUTE_SELECTION="ui.route_selection";
+    static final String ROUTE_SCOPE="ui.route_scope";
     private final Properties m0Options = new Properties();
     RootConnectionSettings withM0Options(Properties options) {
         RootM0ConnectionOptions.writeAdvanced(m0Options,
@@ -25,6 +26,7 @@ final class RootConnectionSettings {
         String route=options.getProperty(ROUTE_SELECTION,"");
         if("full".equals(route)||"split".equals(route))m0Options.setProperty(ROUTE_SELECTION,route);
         else m0Options.remove(ROUTE_SELECTION);
+        m0Options.setProperty(ROUTE_SCOPE,RootRouteScope.saved(options.getProperty(ROUTE_SCOPE),allApps).key);
         return this;
     }
     boolean requiresSupportedSettingsConfirmation(){return requiresSupportedSettingsConfirmation(false);}
@@ -41,6 +43,7 @@ final class RootConnectionSettings {
             ((appTcpDNS||systemDNS)&&!canNormalizeManagedDnsPair(managedDnsAvailable))||systemDNS6||
             nativeHealthSeconds!=15||!ipv6Gateway.isEmpty()||!ipv6DirectCIDRs.isEmpty();
     }
+    RootRouteScope routeScope(){return RootRouteScope.saved(m0Options.getProperty(ROUTE_SCOPE),allApps);}
     boolean splitRouteSelected(){
         // Existing working exceptions take precedence over a conflicting presentation value.
         return "split".equals(m0Options.getProperty(ROUTE_SELECTION))||

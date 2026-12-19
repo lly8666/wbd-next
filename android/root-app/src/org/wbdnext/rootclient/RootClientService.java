@@ -47,6 +47,7 @@ public final class RootClientService extends Service {
     // not the Activity's draft settings or process existence.
     static volatile boolean sessionUiReady=false;
     static volatile String activeUiServer="";
+    static volatile RootRouteScope activeUiScope;
     static volatile String liveTraffic="";
     static final AtomicBoolean startDispatchPending=new AtomicBoolean(false);
     static volatile boolean previousOwnerStopConfirmed=false;
@@ -320,6 +321,8 @@ public final class RootClientService extends Service {
             if(START.equals(intent.getAction()))startDispatchPending.set(false);
             return START_NOT_STICKY;
         }
+        activeUiScope=RootRouteScope.launched(intent.getBooleanExtra("all_apps",false),
+            intent.hasExtra(RootDeviceVpnService.SESSION));
         sessionOwnerActive=true;
         sessionUiReady=false;activeUiServer="";liveTraffic="";
         ownerStartId=startId;
@@ -476,7 +479,8 @@ public final class RootClientService extends Service {
                 throw new IllegalArgumentException("Verified full-app or selected-app scope changed");
             }
             trace(RootDiagnosticReceipt.Event.APP_UID_GROUP_VERIFIED);
-            trace(allApps?RootDiagnosticReceipt.Event.ROUTE_SCOPE_ALL_ORDINARY_APPS_IPV4:
+            trace(deviceVpnSession!=null?RootDiagnosticReceipt.Event.ROUTE_SCOPE_SYSTEM_VPN_IPV4:
+                allApps?RootDiagnosticReceipt.Event.ROUTE_SCOPE_ALL_ORDINARY_APPS_IPV4:
                 RootDiagnosticReceipt.Event.ROUTE_SCOPE_SELECTED_APPS_IPV4);
             selection=chosen;
             ownerToken=newOwnerToken();
@@ -512,7 +516,7 @@ public final class RootClientService extends Service {
             trace(RootDiagnosticReceipt.Event.START_REFUSED);
             status="START_REFUSED: "+e.getMessage();
             running.set(false);
-            sessionOwnerActive=false;
+            sessionOwnerActive=false;activeUiScope=null;
             stopWatchingPhysicalNetwork();
             stopWatchingSelectedPackage();
             selection=null;
@@ -1492,7 +1496,7 @@ public final class RootClientService extends Service {
             stopSelf();
         }
         sessionUiReady=false;activeUiServer="";
-        sessionOwnerActive=false;
+        sessionOwnerActive=false;activeUiScope=null;
     }
     // Event-driven waiting, no native process or periodic network poll.
     private void watchRecoveryNetworks(){

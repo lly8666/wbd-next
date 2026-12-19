@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "android-root-client",
   "name": "Android Root 客户端（M0 实验）",
-  "summary": "Android Root: ordinary App routing, separate Device VPN and Normal IPv4 sharing entry; background auto recovery can follow the actual Android default network.",
+  "summary": "Android Root: one scope selector for all Apps, selected Apps, or opt-in system VPN; existing Root sharing and Android default-network recovery.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-android-root-port",
