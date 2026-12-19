@@ -46,7 +46,7 @@ jobs:
           git ls-tree "$GITHUB_SHA" -- "${paths[@]}" > "$p/product-inputs-current.log"
           git -C frozen-product ls-tree "$WBD_ANDROID_ARTIFACT_SOURCE" -- "${paths[@]}" > "$p/product-inputs-replayed.log"
           cmp "$p/product-inputs-current.log" "$p/product-inputs-replayed.log"
-          for artifact in 17301621509 17300967954; do
+          for artifact in 17313435499 17312489223; do
             gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact" |
               jq -e --arg run "$NATIVE_RUN" --arg sha "$WBD_ANDROID_ARTIFACT_SOURCE" '
                 .expired==false and (.digest|test("^sha256:[a-f0-9]{64}$"))

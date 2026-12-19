@@ -5,3 +5,5 @@ Replay H3080 against its matching server. Separate fresh IPv4 data from retained
 ```feature-impact
 {"kind":"none","ids":[],"reason":"Frozen product replay only."}
 ```
+
+50498562362 stopped before Android due to H3076 artifact IDs. Pin both H3080 artifacts.
