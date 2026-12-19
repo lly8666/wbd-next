@@ -1,0 +1,92 @@
+{
+  "schema_version": 1,
+  "role_id": "M0",
+  "task_id": "M0-DUAL-RUST-TCP",
+  "kind": "functional",
+  "source_sha": "ce36b629fa3a1ff105bc691a34299a71272433de",
+  "harness_sha": "ac2dd34bf29b338f6f3246ecf4bf8a220bed3c14",
+  "run_id": "50447451722",
+  "attempt": 1,
+  "job_id": "155657672742",
+  "classification": "PASS_SCOPED",
+  "result": "PASS",
+  "receipt": {
+    "artifact_id": "17293611066",
+    "artifact_zip_digest": "sha256:70434e9d076f3bde18f0801daf2b477d235ee270ccb60bbf7a48f7b5f986c4f9",
+    "source": "ac2dd34bf29b338f6f3246ecf4bf8a220bed3c14",
+    "verification": "Actions artifact identity and successful executed job; digest from exact metadata"
+  },
+  "build": {
+    "run_id": "50446909829",
+    "attempt": 1,
+    "package": "org.wbdnext.rootclient.h3074qual",
+    "version_code": 3074,
+    "version_name": "0.3074",
+    "arm64": {
+      "job_id": "155655950033",
+      "result": "PASS",
+      "artifact_id": "17293510489",
+      "artifact_zip_digest": "sha256:dca1caf831227e65585fb9397aca1c4fedc8f5c657302c14a2369e7350783dfd",
+      "apk": "wbd-root-debug.apk",
+      "bytes": 8746236,
+      "sha256": "a45980a268f60ad54d99fc1b81d5725148cfbddf776a98103d80f097638b6e6b",
+      "verified": "Signed v3; exact APK SHA and zip SHA also checked independently after retrieval"
+    },
+    "amd64": {
+      "job_id": "155655950086",
+      "result": "PASS",
+      "artifact_id": "17293246587",
+      "artifact_zip_digest": "sha256:9c1df2f42af967f0f4b52b57f9510e6b0465771ef90ca71aaa63d6764d996722",
+      "apk": "wbd-root-debug.apk",
+      "sha256": "589894f4c214576c51c90d73705154513ada1c5e41b7745ee9fb463a31adac72",
+      "verified": "Signed v3; exact signed APK SHA used by the installed replay"
+    },
+    "linux_peer_build": {
+      "job_id": "155655949797",
+      "result": "PASS",
+      "artifact_id": "17292644208",
+      "artifact_zip_digest": "sha256:b31e07e72dfc419c0c2ff17be095a34705341c6e8b86f46799973e9f861b0af2"
+    }
+  },
+  "verification": [
+    {
+      "case": "automatic default handoff policy",
+      "platform": "host Java",
+      "result": "PASS",
+      "run_id": "50446909829",
+      "job_id": "155655950086",
+      "scope": "Already-different Start baseline, same/duplicate, late callback, invalid network, true move while original remains declared, old generation and reverse direction; no physical network transition"
+    },
+    {
+      "case": "Android entry replay",
+      "platform": "stock Android API36 x86_64",
+      "result": "PASS",
+      "run_id": "50447451722",
+      "job_id": "155657672742",
+      "scope": "Installed sealed APK; PackageManager exact VPN service; separate App and VPN entries; real sharing toggle enables downstream selector; actual system consent dialog and deny leaves no service"
+    }
+  ],
+  "preserved_failures": [
+    {
+      "run_id": "50446659803",
+      "job_id": "155656088982",
+      "classification": "fixture navigation",
+      "result": "FAIL",
+      "stage": "SHARING_CONTROLS: Apps page missing"
+    },
+    {
+      "run_id": "50446909829",
+      "job_id": "155656615031",
+      "classification": "fixture navigation",
+      "result": "FAIL",
+      "stage": "SHARING_CONTROLS: Apps page missing",
+      "resolution": "Replayed the same signed x86_64 APK via the established role-or-label UI selector; no product rebuild for replay."
+    }
+  ],
+  "boundaries": [
+    "No real cellular or target-App tests; the fresh-cellular YouTube case remains unverified.",
+    "No actual Android hotspot/USB forwarding, hardware offload, physical Root Manager, or accepted Device VPN app traffic test.",
+    "Neither original/native business matrix nor packet performance ran on this source; Linux exact peer build is not a business result.",
+    "No user-device settings or deployment; original Go/Rust, cold TLS, TCP-like and TLS-like contracts unchanged."
+  ]
+}

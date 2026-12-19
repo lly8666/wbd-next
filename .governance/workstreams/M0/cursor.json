@@ -4,29 +4,25 @@
   "branch": "main",
   "reservation_revision": 4,
   "assignment_epoch": 1,
-  "sequence": 3073,
-  "checkpoint_sha": "68c791ab4babc7bf7cb293f7c9b06082f75ea9cd",
+  "sequence": 3074,
+  "checkpoint_sha": "ce36b629fa3a1ff105bc691a34299a71272433de",
   "progress": "partial",
   "task_id": "M0-DUAL-RUST-TCP",
-  "current_task": "H3073: Android application connectivity isolation",
-  "why_now": "Handset application connectivity report requires separating Android DNS, TCP and UDP behavior.",
-  "done_when": "Isolated Android baseline identifies failing layer or records scope, then separately qualify consent-based VpnService and connection lifecycle.",
-  "next_action": "Read exact owned UDP/443 and DNS/HTTPS evidence; preserve Root behavior and validate adopted TUN lifetime before enabling any VPN mode.",
+  "current_task": "H3074: Android signed entry and default network handoff",
+  "why_now": "Restore reachable device VPN and scoped sharing entries and align auto underlay after real default changes; distinguish fresh-cellular App failures.",
+  "done_when": "Signed package and actual Android entry UI tested; independently qualify approved device VPN business, cold cellular App connectivity and physical hotspot/USB.",
+  "next_action": "No more packaging or UI replay without evidence; if physical qualification is available, prioritize a cold cellular IPv4/DNS/HTTPS comparison and then a genuine Wi-Fi reassociation with the same exact package.",
   "unverified": true,
-  "last_tested_source": "c1afe13ccd00db8f6c41ab818d98a854dad81686",
+  "last_tested_source": "ce36b629fa3a1ff105bc691a34299a71272433de",
   "evidence_refs": [
+    "docs/evidence/M0/H3074-ANDROID-ENTRY-SCOPED-RESULT.json",
     "docs/evidence/M0/20261218-H3053-ANDROID-NATIVE-L3-IPV6.json"
   ],
   "context_refs": [
+    "docs/devlog/M0/H3074-ANDROID-ENTRY-AND-NETWORK-FOLLOW.md",
     "docs/devlog/M0/H3073-ANDROID-APPLICATION-BASELINE.md",
-    "docs/devlog/M0/20261218-M0-H3053-ANDROID-CELLULAR-IPV6-L3.md",
-    "docs/devlog/M0/20261218-M0-H3052-ANDROID-IPV6-NATIVE-STARTUP.md",
-    "docs/devlog/M0/20261218-M0-H3051-ANDROID-SELECTED-NETWORK-AAAA.md",
-    "docs/devlog/M0/20261218-M0-H3050-ANDROID-IPV6-JAVA-STARTUP.md",
-    "docs/devlog/M0/20261218-M0-H3049-ANDROID-SCOPED-IPV6-EGRESS.md",
-    "docs/devlog/M0/20261218-M0-H3048-ANDROID-IPV6-DNS-BOUNDARY.md",
-    "docs/devlog/M0/20261218-M0-H3047-ANDROID-MANAGED-DNS-UPSTREAM.md"
+    "docs/devlog/M0/20261218-M0-H3053-ANDROID-CELLULAR-IPV6-L3.md"
   ],
   "open_requests": [],
-  "partial_summary": "H3073 owned endpoint probes started. Handset-specific issue, QUIC, private encrypted DNS and VpnService are not verified."
+  "partial_summary": "Android H3074 signed ARM64/x86_64 and host default handoff scoped tests pass. Original UI navigation failures retained; sealed signed x86 replay verified PackageManager component, sharing entry and consent denial. Live cellular target App, accepted Root Device VPN business and physical hotspot/USB are not tested."
 }
