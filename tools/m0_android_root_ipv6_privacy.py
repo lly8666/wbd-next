@@ -119,15 +119,17 @@ def exact_guard_ranges(all_rules,owned):
 
 
 class PrivacyCase:
-    def __init__(self,nets,owner,path,receipt,live_route=None):
+    def __init__(self,nets,owner,path,receipt,live_route=None,scope="all"):
         self.a,self.b=nets
         self.live_route=live_route
         a,b=int(self.a["uid"]),int(self.b["uid"])
         assert 10000<=a<20000 and 10000<=b<20000 and len({a,b,owner})==3
         assert self.a["network_handle"]==self.b["network_handle"]
         assert self.a["network_transport"]==self.b["network_transport"]=="WIFI"
-        self.ranges=exact_ranges("all",a,b,owner)
+        self.ranges=exact_ranges(scope,a,b,owner)
         self.flags=["--android-route-all-apps","--android-route-exclude-appids",f"{min(owner,b)},{max(owner,b)}"]
+        if scope=="single":
+            self.flags=["--android-route-uid",str(a)]
         self.endpoint=path
         self.receipt=receipt
 
@@ -216,7 +218,7 @@ def execute(opts):
     assert source==opts.expected_source and all(re.fullmatch(r"[0-9a-f]{40}",s) for s in (source,harness))
     profile="normal6-default" if opts.outer==6 else "normal4"
     opts.out.mkdir(parents=True,exist_ok=False)
-    report={"schema":"M0_ANDROID_IPV6_EGRESS_PRIVACY_V1","source":source,"harness":harness,
+    report={"uid_scope":opts.uid_scope,"schema":"M0_ANDROID_IPV6_EGRESS_PRIVACY_V1","source":source,"harness":harness,
             "status":"FAIL","android_api":36,"outer_requested":opts.outer,"ipv6_literal":{},
             "scope":"ALL_ORDINARY_APPS_ONE_EXCLUDED","physical_phone_and_root_manager":"NOT_RUN"}
     stage="EXACT_PRODUCT_INPUTS"
@@ -283,7 +285,7 @@ def execute(opts):
                     path["actual_bidirectional_udp_over_gateway"]=echo_control(helper,handle,ROUTED_PEER,mark,case)
                     path["ndp"]=ndp_witness(device,tap["guest_mac"],True)
                     assert all(path["ndp"].values()),"routed fixture is not proved on both NDP sides"
-                privacy=PrivacyCase(nets,owner,endpoint,report,live_route=read_route)
+                privacy=PrivacyCase(nets,owner,endpoint,report,live_route=read_route,scope=opts.uid_scope)
                 stage="SELECTED_PRECONNECT_IPV6_TCP_AND_UDP"
                 privacy.before(case)
                 stage="NATIVE_PROTECTED_IPV4_AND_SCOPED_IPV6_PRIVACY"
@@ -321,7 +323,7 @@ def execute(opts):
                         for head in path["outer_headers"].values()),"outer TCP did not have independent routed header evidence"
                 stage="PRODUCT_GUARD_LIFECYCLE"
                 log=(case/"android-root-client.log").read_text(encoding="utf-8")
-                ready=bool(re.search(r"(?m)^.*V4_PUBLIC_ANDROID_IPV6_EGRESS_GUARD_READY scope=all_apps kernel_readback=1(?:\s|$)",log))
+                ready=bool(re.search(r"(?m)^.*V4_PUBLIC_ANDROID_IPV6_EGRESS_GUARD_READY scope="+("single" if opts.uid_scope=="single" else "all_apps")+r" kernel_readback=1(?:\s|$)",log))
                 removed=bool(re.search(r"(?m)^.*V4_PUBLIC_ANDROID_IPV6_EGRESS_GUARD_REMOVED kernel_readback=1(?:\s|$)",log))
                 report["native_guard_lifecycle"]={"ready":ready,"removed":removed}
                 if opts.require_native_startup_stages:
@@ -361,6 +363,7 @@ if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--android-native",type=Path,required=True)
     p.add_argument("--linux-native",type=Path,required=True)
+    p.add_argument("--uid-scope",choices=("all","single"),default="all")
     p.add_argument("--owner-apk",type=Path,required=True)
     p.add_argument("--expected-source",required=True)
     p.add_argument("--replay-inputs",type=Path,required=True)

@@ -458,6 +458,7 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--android-native",required=True,type=Path)
     p.add_argument("--linux-native",required=True,type=Path)
+    p.add_argument("--uid-scope",choices=("all","single"),default="all")
     p.add_argument("--owner-apk",type=Path,required=True)
     p.add_argument("--expected-owner-package",choices=("org.wbdnext.rootclient.h3045","org.wbdnext.rootclient.h3047",
                    "org.wbdnext.rootclient.h3048","org.wbdnext.rootclient.h3049","org.wbdnext.rootclient.h3050","org.wbdnext.rootclient.h3051","org.wbdnext.rootclient.h3053"),required=True)
@@ -502,7 +503,7 @@ def main():
     opts.out.mkdir(parents=True,exist_ok=True)
     result={"schema":"M0_ANDROID_DNS_POLICY_AUDIT_V1","status":"FAIL","source":source,"harness":harness,
             "policy":opts.policy,"profiles":opts.profile,"android_api":opts.android_api,
-            "ordinary_scope":"ALL_ORDINARY_APPS_WITH_REAL_EXCLUDED_UID","physical_device":"NOT_RUN",
+            "ordinary_scope":"SINGLE_SELECTED_UID_WITH_UNSELECTED_UID" if opts.uid_scope=="single" else "ALL_ORDINARY_APPS_WITH_REAL_EXCLUDED_UID","physical_device":"NOT_RUN",
             "app_gui_and_root_manager":"NOT_RUN","trials":{}}
     stage="IMMUTABLE_NATIVE_INPUTS"
     active=None
@@ -575,7 +576,7 @@ def main():
                         stage="THREE_LOCAL_DNS_ENDPOINTS_AND_HTTP"
                         authorities.enter_context(zone.authorities())
                     zone.excluded=nets[1]
-                    zone.owner_uid=owner
+                    zone.owner_uid=owner if opts.uid_scope=="all" else None
                     case=zone.out/profile
                     case.mkdir()
                     strength=opts.fixed_profile if profile=="normal-fixed4" else None
