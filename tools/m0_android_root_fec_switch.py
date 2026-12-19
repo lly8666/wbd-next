@@ -28,12 +28,15 @@ ANSWER={-3:"WRONG_REPLY",-2:"PORT_UNREACHABLE",-1:"TIMEOUT",41:"PHYSICAL_A",42:"
 
 
 def sink():
-    with selectors.DefaultSelector() as poll, socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as udp, socket.socket() as tcp:
+    with selectors.DefaultSelector() as poll, socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as udp, socket.socket() as tcp, socket.socket() as short:
         udp.bind((ORIGIN4,45923))
         tcp.bind((ORIGIN4,45924))
+        short.bind((ORIGIN4,45925))
         tcp.listen(4)
+        short.listen(4)
         poll.register(udp,selectors.EVENT_READ)
         poll.register(tcp,selectors.EVENT_READ)
+        poll.register(short,selectors.EVENT_READ)
         print("OWNED_ORIGIN_READY",flush=True)
         while True:
             for key,_ in poll.select(timeout=3):
@@ -42,16 +45,31 @@ def sink():
                     if len(data) in (47,1200,1232):
                         udp.sendto(data,peer)
                 else:
-                    conn,_=tcp.accept()
+                    short_probe=key.fileobj is short
+                    want=137 if short_probe else 6553
+                    conn,_=key.fileobj.accept()
+                    count=0
+                    status="accepted"
                     with conn:
                         conn.settimeout(3)
                         try:
                             data=bytearray()
-                            while len(data)<=6553 and (chunk:=conn.recv(8192)):data.extend(chunk)
-                            if len(data)==6553:
+                            while len(data)<=want:
+                                maximum=want-len(data) if short_probe else 8192
+                                if maximum==0:break
+                                chunk=conn.recv(maximum)
+                                if not chunk:break
+                                data.extend(chunk)
+                                count=len(data)
+                            if count==want:
+                                status="received"
                                 conn.sendall(data)
                                 conn.shutdown(socket.SHUT_WR)
-                        except OSError:pass
+                                status="echo_closed"
+                            else:status="short_upload"
+                        except TimeoutError:status="timeout_"+status
+                        except OSError:status="io_"+status
+                    print(f"OWNED_TCP want={want} received={count} status={status}",flush=True)
 
 
 def start(owners,command,log):
@@ -61,12 +79,12 @@ def start(owners,command,log):
     return child
 
 
-def ready(child,log,marker):
+def ready(child,log,marker,seconds=30):
     def entered():
         if child.poll() is not None:
             raise RuntimeError("owned process exited before expected readiness")
         return marker in log.read_text()
-    wait_for(entered,30,"owned process did not become ready")
+    wait_for(entered,seconds,"owned process did not become ready")
 
 
 def owned_port():
@@ -113,10 +131,16 @@ class Probes:
         assert 1024<port<=65535 and verdict in ANSWER
         return port,ANSWER[verdict]
 
-    def data(self):
-        self.sock.sendall(b"\x05")
-        verdict,=struct.unpack("!i",read_n(self.sock,4))
-        assert 0<=verdict<=15
+    def data(self, trace=None, *, short_tcp=False):
+        self.sock.sendall(bytes([7 if short_tcp else 5]))
+        verdict,phase,fault,received,elapsed=struct.unpack("!5i",read_n(self.sock,20))
+        assert 0<=verdict<=15 and 1<=phase<=5 and 0<=fault<=4 and 0<=received<=6553 and 0<=elapsed<=30000
+        if trace is not None:
+            trace["tcp_probe"]={"phase":("", "CONNECT", "UPLOAD", "REPLY_BODY", "REPLY_EOF", "COMPLETE")[phase],
+                "fault":("NONE","TIMEOUT","EARLY_EOF","IO","WRONG_REPLY")[fault],
+                "received_bytes":received,"tcp_ms":elapsed}
+        if short_tcp:
+            return bool(verdict&8)
         return {"udp47":bool(verdict&1),"udp1200":bool(verdict&2),"udp1232":bool(verdict&4),"tcp_hash_equivalent_eof":bool(verdict&8)}
 
 
@@ -159,7 +183,8 @@ def client_owner(private,guest_dir,net,owner_uid,mode,seq,summary,installation="
         try:
             marker=(f"V4_ORIGINAL_GO_GAME_NATIVE_READY role=client lanes={lanes} " if lanes
                     else "V4_ORIGINAL_GO_CLIENT_NATIVE_READY")
-            ready(child,log,marker)
+            warm_game=lanes and installation=="install" and os.environ.get("WBD_ANDROID_MODE_CASE")=="game-switch"
+            ready(child,log,marker,seconds=62 if warm_game else 30)
             mtu=re.search(r"\bmtu (\d+)\b",guest("ip","-o","link","show","dev",TUN))
             lease=re.search(r"\binet (10\.66\.0\.\d+)/32\b",guest("ip","-4","-o","addr","show","dev",TUN))
             lease_path=private/"first-lease"
@@ -262,6 +287,7 @@ def main():
     path=Path("fec-switch-receipt.json")
     proof["case"]=case
     server_log=None
+    origin_log=None
     step="SOURCE"
     try:
         native=native_products(android,linux,SOURCE,replay_inputs=None if SOURCE==os.environ["GITHUB_SHA"] else replay)
@@ -376,7 +402,12 @@ def main():
                             fixed["packets_seen_on_old_port"]=count()-initial
                         b,fixed["newly_retained_dns"]=app.dns(3)
                         fixed["fresh_dns"]=app.dns(4)[1]
-                        fixed["fresh_ip"]=app.data()
+                        fixed["fresh_ip"]=app.data(fixed)
+                        if not fixed["fresh_ip"]["tcp_hash_equivalent_eof"]:
+                            fixed["short_tcp"]={}
+                            fixed["short_tcp"]["ok"]=app.data(fixed["short_tcp"],short_tcp=True)
+                            fixed["fresh_retry"]={}
+                            fixed["fresh_retry"]["business"]=app.data(fixed["fresh_retry"])
                     if case=="normal-switch-drained":
                         step="WAIT_FOR_ACTUAL_FIXED_PREDECESSOR_RETIREMENT"
                         wait_for_normal_predecessor(server,server_log,2)
@@ -402,6 +433,9 @@ def main():
     finally:
         proof["stage"]=step
         proof["server"]=read_server_stages(server_log)
+        if origin_log is not None and origin_log.is_file():
+            proof["origin_tcp"]=[{"expected":int(a),"received":int(b),"status":c} for a,b,c in re.findall(
+                r"OWNED_TCP want=(\d+) received=(\d+) status=([a-z_]+)",origin_log.read_text(errors="replace"))][-20:]
         path.write_text(json.dumps(proof,indent=2)+"\n")
         print(json.dumps(proof),flush=True)
 

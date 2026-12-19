@@ -530,14 +530,15 @@ public final class m0_android_root_traffic extends Instrumentation {
             started.putString("owned_fec_control","LISTENING");
             sendStatus(88,started);
             try (Socket control=listener.accept()) {
-                control.setSoTimeout(45000);
+                control.setSoTimeout(80000);
                 DataInputStream input=new DataInputStream(control.getInputStream());
                 DataOutputStream result=new DataOutputStream(control.getOutputStream());
                 int ordinal=0;
                 for(int action; (action=input.readUnsignedByte())!=0; ) {
                     if(++ordinal>50)throw new IllegalStateException("unbounded fixture");
-                    if(action==5){
-                        result.writeInt(fecBusinessProbe(origin,ordinal)); result.flush(); continue;
+                    if(action==5||action==7){
+                        for(int field:fecBusinessProbe(origin,ordinal,action==7))result.writeInt(field);
+                        result.flush(); continue;
                     }
                     DatagramSocket probe=action==1?retainedA:action==2?duringStop:action==3?retainedB:
                         action==4?new DatagramSocket(null):action==6?retainedOffRepeat:null;
@@ -567,9 +568,9 @@ public final class m0_android_root_traffic extends Instrumentation {
         out.putString("owned_persistent_udp_probe","true");
     }
 
-    private static int fecBusinessProbe(InetAddress origin,int salt) throws Exception {
+    private static int[] fecBusinessProbe(InetAddress origin,int salt,boolean shortTCP) throws Exception {
         int result=0,slot=0;
-        for(int size:new int[]{47,1200,1232}){
+        for(int size:shortTCP?new int[0]:new int[]{47,1200,1232}){
             try(DatagramSocket udp=new DatagramSocket()){
                 udp.connect(origin,45923);udp.setSoTimeout(2500);
                 byte[] body=data(size,salt);
@@ -580,16 +581,30 @@ public final class m0_android_root_traffic extends Instrumentation {
             }catch(IOException loss){ /* Record each sized probe independently. */ }
             slot++;
         }
+        int state=1, received=0, fault=0;
+        long start=android.os.SystemClock.elapsedRealtime();
         try(Socket tcp=new Socket()){
-            tcp.connect(new InetSocketAddress(origin,45924),2500);tcp.setSoTimeout(2500);
-            byte[] body=data(6553,salt);
-            tcp.getOutputStream().write(body);tcp.shutdownOutput();
+            tcp.connect(new InetSocketAddress(origin,shortTCP?45925:45924),2500);
+            tcp.setSoTimeout(2500);
+            byte[] body=data(shortTCP?137:6553,salt);
+            state=2;
+            tcp.getOutputStream().write(body);
+            if(!shortTCP)tcp.shutdownOutput();
+            state=3;
             byte[] reply=new byte[body.length];
-            DataInputStream read=new DataInputStream(tcp.getInputStream());
-            read.readFully(reply);
-            if(Arrays.equals(body,reply)&&read.read()==-1)result|=8;
-        }catch(IOException loss){ /* UDP results are still valid. */ }
-        return result;
+            java.io.InputStream read=tcp.getInputStream();
+            while(received<reply.length){
+                int n=read.read(reply,received,reply.length-received);
+                if(n<0)throw new java.io.EOFException();
+                received+=n;
+            }
+            state=4;
+            if(Arrays.equals(body,reply)&&read.read()==-1){result|=8;state=5;}
+            else fault=4;
+        }catch(java.net.SocketTimeoutException loss){fault=1;}
+         catch(java.io.EOFException loss){fault=2;}
+         catch(IOException loss){fault=3;}
+        return new int[]{result,state,fault,received,(int)(android.os.SystemClock.elapsedRealtime()-start)};
     }
 
     @Override public void onStart() {

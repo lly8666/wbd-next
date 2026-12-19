@@ -1,4 +1,4 @@
-name: Android 16 Normal drain and Game Off comparison
+name: Android 16 Fixed6 TCP stages and Game Off retry
 on:
   push:
     branches: [experiment/m0-android-root-port]
@@ -11,7 +11,7 @@ permissions:
   actions: read
 jobs:
   one-stock-avd:
-    if: contains(github.event.head_commit.message, '[h3082-android-replay]')
+    if: contains(github.event.head_commit.message, '[h3083-android-replay]')
     runs-on: ubuntu-24.04
     timeout-minutes: 18
     strategy:
@@ -20,9 +20,9 @@ jobs:
         case: [normal-switch-drained, game-off, game-switch]
     env:
       WBD_ANDROID_MODE_CASE: ${{ matrix.case }}
-      WBD_ANDROID_ARTIFACT_SOURCE: 9a3e6df8bbdc9d63addb7857179a32600f376970
-      NATIVE_RUN: '50515470883'
-      WBD_ANDROID_OWNER_PKG: org.wbdnext.rootclient.h3082qual
+      WBD_ANDROID_ARTIFACT_SOURCE: 0844f5346fed9051ae040ac6e498153330e7081d
+      NATIVE_RUN: '50516499751'
+      WBD_ANDROID_OWNER_PKG: org.wbdnext.rootclient.h3083qual
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -94,7 +94,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: "!cancelled()"
         with:
-          name: h3082-mode-receipt-${{ matrix.case }}
+          name: h3083-mode-receipt-${{ matrix.case }}
           path: fec-switch-receipt.json
           if-no-files-found: warn
           retention-days: 14

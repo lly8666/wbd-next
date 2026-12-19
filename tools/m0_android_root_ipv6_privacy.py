@@ -233,7 +233,7 @@ def execute(opts):
     report={"uid_scope":opts.uid_scope,"schema":"M0_ANDROID_IPV6_EGRESS_PRIVACY_V1","source":source,"harness":harness,
             "status":"FAIL","android_api":36,"outer_requested":opts.outer,"ipv6_literal":{},
             "scope":"ALL_ORDINARY_APPS_ONE_EXCLUDED","physical_phone_and_root_manager":"NOT_RUN"}
-    report["require_app_family"]=opts.expected_owner_package in ("org.wbdnext.rootclient.h3080qual","org.wbdnext.rootclient.h3082qual")
+    report["require_app_family"]=opts.expected_owner_package in ("org.wbdnext.rootclient.h3080qual","org.wbdnext.rootclient.h3082qual","org.wbdnext.rootclient.h3083qual")
     if opts.uid_scope=="single":
         report["scope"]="SINGLE_SELECTED_APP"
     stage="EXACT_PRODUCT_INPUTS"
@@ -394,7 +394,7 @@ if __name__=="__main__":
     p.add_argument("--require-native-startup-stages",action="store_true")
     p.add_argument("--require-ipv6-ethernet-guard",action="store_true")
     p.add_argument("--routed-ipv6-probe",type=Path,help="official NDK-built fixture mark and owned UDP control")
-    p.add_argument("--expected-owner-package",choices=(PACKAGE,"org.wbdnext.rootclient.h3050","org.wbdnext.rootclient.h3051","org.wbdnext.rootclient.h3052","org.wbdnext.rootclient.h3053","org.wbdnext.rootclient.h3075qual","org.wbdnext.rootclient.h3080qual","org.wbdnext.rootclient.h3082qual"),default=PACKAGE)
+    p.add_argument("--expected-owner-package",choices=(PACKAGE,"org.wbdnext.rootclient.h3050","org.wbdnext.rootclient.h3051","org.wbdnext.rootclient.h3052","org.wbdnext.rootclient.h3053","org.wbdnext.rootclient.h3075qual","org.wbdnext.rootclient.h3080qual","org.wbdnext.rootclient.h3082qual","org.wbdnext.rootclient.h3083qual"),default=PACKAGE)
     p.add_argument("--out",type=Path,required=True)
     p.add_argument("--receipt",type=Path,required=True)
     opts=p.parse_args()

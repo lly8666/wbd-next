@@ -1,4 +1,4 @@
-name: M0 H3082 Fixed6 Android Root UID family, DNS and IPv6 carrier
+name: M0 H3083 Fixed6 Android Root UID family, DNS and IPv6 carrier
 on:
   push:
     branches: [experiment/m0-android-root-port]
@@ -10,16 +10,15 @@ permissions:
   contents: read
   actions: read
 env:
-  WBD_ANDROID_ARTIFACT_SOURCE: '9a3e6df8bbdc9d63addb7857179a32600f376970'
-  H3049_BUILD_RUN: '50515470883'
+  WBD_ANDROID_ARTIFACT_SOURCE: '0844f5346fed9051ae040ac6e498153330e7081d'
+  H3049_BUILD_RUN: '50516499751'
   WBD_ANDROID_FIXTURE_FOREGROUND: '1'
 jobs:
   privacy:
     if: >-
       github.ref == 'refs/heads/experiment/m0-android-root-port' &&
       (github.event_name == 'workflow_dispatch' ||
-      contains(github.event.head_commit.message, '[h3082-android-replay]') ||
-      contains(github.event.head_commit.message, '[h3082-android-outer-only]'))
+      contains(github.event.head_commit.message, '[h3083-android-replay]'))
     name: Android API36 ${{ matrix.case }}
     strategy:
       fail-fast: false
@@ -114,12 +113,12 @@ jobs:
           case "$H3049_CASE" in
             fixed6-outer4|fixed6-outer6)
               scope=all
-              python3 -u tools/m0_android_root_ipv6_privacy.py "${common[@]}" --uid-scope "$scope" --require-native-startup-stages --require-ipv6-ethernet-guard --expected-owner-package org.wbdnext.rootclient.h3082qual --fixed6 --outer "${H3049_CASE##*outer}" \
+              python3 -u tools/m0_android_root_ipv6_privacy.py "${common[@]}" --uid-scope "$scope" --require-native-startup-stages --require-ipv6-ethernet-guard --expected-owner-package org.wbdnext.rootclient.h3083qual --fixed6 --outer "${H3049_CASE##*outer}" \
                 > "$RUNNER_TEMP/h3049-runner-only.log" 2>&1 || code=$?
               ;;
             fixed6-https)
               python3 -u tools/m0_android_root_dns_policy_check.py "${common[@]}" --uid-scope all --android-api 36 \
-                --expected-owner-package org.wbdnext.rootclient.h3082qual --policy tunnel --profile normal-fixed4 --fixed-profile 6 \
+                --expected-owner-package org.wbdnext.rootclient.h3083qual --policy tunnel --profile normal-fixed4 --fixed-profile 6 \
                 --expect-empty-aaaa --owned-https --require-same-endpoint-tcp \
                 > "$RUNNER_TEMP/h3049-runner-only.log" 2>&1 || code=$?
               ;;
