@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "android-root-client",
   "name": "Android Root 客户端（M0 实验）",
-  "summary": "Root app IPv4 selection with early per-UID IPv6 unreachable, using a spare priority on collision. Independent IPv6 server transport.",
+  "summary": "Root UID IPv4 data with early IPv6 unreachable, spare rule priority, and independent IPv6 carrier. Game retries pin only a kernel-verified lease.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-android-root-port",

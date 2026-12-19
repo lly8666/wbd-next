@@ -122,9 +122,11 @@ func startOriginalClientGeneration(
         if e!=nil{return nil,e}
         c.localPort=port
     }
-    // The same installation keeps its verified /32 across an overlapping
-    // native Game cohort; Rust shared TUN publishes B only after M4 Ready.
-    c.leaseMustStay=overlap||(c.gameLanes!=0&&seq>1)
+    // A retry following a rejected cold attempt is not a live predecessor:
+    // before any authenticated /32 was installed the TUN still holds its
+    // local temporary address. Keep the exact verified lease after it has
+    // been installed, and still pin every real live overlap.
+    c.leaseMustStay=tun.authenticatedIPv4.keepForGeneration(c.gameLanes!=0,overlap)
     // New physical ceiling is read from the actual selected OS interface.
     // On overlap, do not increase an A-effective tunnel budget before A Stop:
     // keep B's cold offered record cap at least as conservative as old A.

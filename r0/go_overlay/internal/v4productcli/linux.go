@@ -716,6 +716,7 @@ type ownedTun struct{
     cidr string
     cleaned bool
     mtu int
+    authenticatedIPv4 ownedIPv4LeaseState
 }
 // Original kernel-owned /dev/net/tun FD, never a synthetic traffic adapter.
 func openTun(name,cidr string,mtu int,vnet bool)(*ownedTun,error){
@@ -1574,6 +1575,7 @@ func configureAuthenticatedClientIPv4(tun *ownedTun)func(string)error{
         if err!=nil{return err}
         if actual!=prefix{return fmt.Errorf("client authenticated IPv4 OS readback mismatch")}
         tun.cidr=desired
+        tun.authenticatedIPv4.markVerified()
         log.Printf("V4_PUBLIC_LEASE_APPLIED role=client source=original_authenticated_TLS os_readback=%s",desired)
         return nil
     }
