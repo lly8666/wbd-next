@@ -83,6 +83,12 @@ elif [[ "$mode" == native || "$mode" == diagnostic-native || "$mode" == handoff-
             label="WBD Root 0.3053"
             version_code=3053
             version_name=0.3053
+            if [[ "${WBD_ANDROID_QUALIFICATION_COEXIST:-0}" == 1 ]]; then
+                package=org.wbdnext.rootclient.h3073qual
+                label="WBD Root 0.3073 Test"
+                version_code=3073
+                version_name=0.3073
+            fi
         fi
         sed "s/package=\"org.wbdnext.rootclient\"/package=\"$package\"/; s/android:label=\"WBD\"/android:label=\"$label\"/; s/android:name=\"\.RootClient/android:name=\"org.wbdnext.rootclient.RootClient/g" \
             "$manifest" >"$work/candidate-manifest.xml"
