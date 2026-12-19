@@ -12,14 +12,8 @@ import sys
 import tempfile
 
 import m0_android_root_fixture as f
-from m0_android_dns_socket_owner import own_advertised_dns, owned_wire_log, probe
-from m0_android_root_business import TRAFFIC_PKG, android_network
-from m0_android_root_dns_policy_check import witnessed_stock_root
-
 OLD, NEW = "198.18.0.53", "198.18.0.54"
 TTL = 120
-SECOND = TRAFFIC_PKG+".b/org.wbdnext.roottraffic.m0_android_root_traffic"
-FIRST = TRAFFIC_PKG+"/org.wbdnext.roottraffic.m0_android_root_traffic"
 
 
 def authority():
@@ -57,13 +51,25 @@ def authority():
 @contextmanager
 def changing_authority(out):
     path=out/"dns-authority.log"
+    # A real IPv6 bind must wait for the isolated authority address to
+    # finish DAD. The DHCP/RA daemon can start while that address is tentative.
+    def preferred_v6():
+        rows=f.ns(f.SERVER,"ip","-6","-o","addr","show","dev","wan0")
+        return any(f.SERVER6+"/64" in row and "tentative" not in row and "dadfailed" not in row
+                   for row in rows.splitlines())
+    f.wait_for(preferred_v6,8,"owned authority IPv6 DAD did not finish")
     with path.open("w") as log:
-        args=["sudo","-n","ip","netns","exec",f.SERVER,sys.executable,
+        args=["sudo","-n","ip","netns","exec",f.SERVER,"/usr/bin/python3",
               str(Path(__file__).resolve()),"--owned-authority"]
         with subprocess.Popen(args,stdout=log,stderr=subprocess.STDOUT) as proc:
             try:
-                f.wait_for(lambda:proc.poll() is None and "LISTENING" in path.read_text(),8,
-                           "isolated changing UDP DNS authority never listened")
+                def listening():
+                    text=path.read_text(errors="replace")
+                    if proc.poll() is not None:
+                        raise RuntimeError("owned authority exited: "+text.splitlines()[-1][:140] if text.strip()
+                                           else "owned authority exited without a startup receipt")
+                    return "LISTENING" in text
+                f.wait_for(listening,8,"isolated changing UDP DNS authority never listened")
                 yield path
             finally:
                 if proc.poll() is None:
@@ -76,6 +82,7 @@ def changing_authority(out):
 
 
 def direction(first, second, first_class, second_class, authority_log, wire):
+    from m0_android_dns_socket_owner import probe
     nonce=secrets.token_hex(8)
     name="cache."+nonce+".uidpair.m0.test"
     def answers():
@@ -108,6 +115,11 @@ def direction(first, second, first_class, second_class, authority_log, wire):
 
 
 def main():
+    from m0_android_dns_socket_owner import own_advertised_dns, owned_wire_log
+    from m0_android_root_business import TRAFFIC_PKG, android_network
+    from m0_android_root_dns_policy_check import witnessed_stock_root
+    first_class=TRAFFIC_PKG+"/org.wbdnext.roottraffic.m0_android_root_traffic"
+    second_class=TRAFFIC_PKG+".b/org.wbdnext.roottraffic.m0_android_root_traffic"
     f.hosted()
     out=Path(os.environ["RUNNER_TEMP"])/"h3077-dns-cache-scope"
     out.mkdir()
@@ -127,9 +139,9 @@ def main():
                     assert first["uid"]!=second["uid"] and first["network_handle"]==second["network_handle"]
                     receipt["same_wifi_handle"]=True
                     receipt["stage"]="FIRST_APP_TO_SECOND"
-                    receipt["first_to_second"]=direction(first,second,FIRST,SECOND,log,wire)
+                    receipt["first_to_second"]=direction(first,second,first_class,second_class,log,wire)
                     receipt["stage"]="SECOND_APP_TO_FIRST"
-                    receipt["second_to_first"]=direction(second,first,SECOND,FIRST,log,wire)
+                    receipt["second_to_first"]=direction(second,first,second_class,first_class,log,wire)
         results=[receipt[k]["result"] for k in ["first_to_second","second_to_first"]]
         if all(v=="SHARED_CACHED_OLD_ANSWER_WITHOUT_A_QUERY" for v in results):
             receipt["observed"]="BIDIRECTIONAL_SHARED_NETID_CACHE"
