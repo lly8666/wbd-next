@@ -1,0 +1,13 @@
+{
+  "source_sha": "54b352fcbfaeea2bf1b28a89b3a85508b9801b7f",
+  "build_run": 50495654753,
+  "arm64_artifact": 17312369665,
+  "apk_sha256": "ef5f35bba68e1b36764503419068ed1abc7e3b9664b7d4b4ac9a3649c252e37f",
+  "linux_dns_failed_before_fix": 50495485306,
+  "linux_dns_pass": 50495654755,
+  "harness": "50d38c124eff4c661a6715824ebd4f00a2a8d865",
+  "android_api36_x86_64_pass": 50496047751,
+  "passed_artifacts": {"all_outer6":17312917915,"single_outer4":17312529468,"managed_dns_https":17312603054},
+  "udp_route_probe": {"before":"OK","protected":"ENETUNREACH","excluded":"OK","after_stop":"OK"},
+  "physical_youtube_cellular_wifi": "NOT_RUN"
+}

@@ -5,16 +5,16 @@
   "reservation_revision": 4,
   "assignment_epoch": 1,
   "sequence": 3080,
-  "checkpoint_sha": "97c706b3bc556c9b1a3e27ab900259c30c221ff0",
+  "checkpoint_sha": "50d38c124eff4c661a6715824ebd4f00a2a8d865",
   "progress": "partial",
   "task_id": "M0-DUAL-RUST-TCP",
   "current_task": "H3080 Android Root app family selection",
   "why_now": "Intermittent cold starts on dual-stack networks.",
   "done_when": "Verify scoped lookup effect, carrier, guarded DNS, cleanup and exact APK.",
-  "next_action": "Verify Linux and stock Android controls, then qualify on a physical device.",
+  "next_action": "Physical YouTube cold starts on dual-stack Wi-Fi and cellular. Check app_ipv6_route.",
   "unverified": true,
-  "last_tested_source": "74eb22af402553b49113810e1ca09e32f2995ad4",
-  "evidence_refs": [],
+  "last_tested_source": "54b352fcbfaeea2bf1b28a89b3a85508b9801b7f",
+  "evidence_refs": ["docs/evidence/M0/H3080-ANDROID-APP-FAMILY.json"],
   "context_refs": [
     "docs/devlog/M0/H3080-ANDROID-APP-FAMILY.md",
     "docs/devlog/M0/H3079-ANDROID-FAMILY-CONTROL.md",
@@ -22,5 +22,5 @@
     "docs/devlog/M0/H3075-ANDROID-CELLULAR-APP.md"
   ],
   "open_requests": [],
-  "partial_summary": "H3079 stock resolver control passed. Integrated build pending."
+  "partial_summary": "0.3080 ARM64 verified. Linux control and all three Android API36 guest cases passed. Physical device untested."
 }

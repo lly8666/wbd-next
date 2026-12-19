@@ -2,7 +2,7 @@
 
 H3079 experimentally separated UDP family selection from late OUTPUT filtering. For single, selected and all ordinary app scopes, request a per-UID IPv6 unreachable route after the mandatory guard. Preflight the priority range before journaling. Preserve local DNS interception via TCP/UDP 53 and retain OUTPUT protection. Root carrier sockets and excluded UIDs keep their existing paths. Remove exact rules in reverse order during Stop or recovery. No VPN service activation or link toggle. The resolver cache, app-private lookups and framework LinkProperties are not changed.
 
-Build and isolated Linux/Android controls pending. No claim of physical app recovery.
+[Build 50495654753](https://github.com/lly8666/wbd-next/actions/runs/50495654753) verified including ARM64 APK and native payloads. [Android 16 replay](https://github.com/lly8666/wbd-next/actions/runs/50496047751) passed 3/3. Protected apps saw immediate IPv6 unreachability, IPv4 worked and excluded apps retained IPv6. Stop restored reachability. Managed DNS and HTTPS passed separately. See [receipts](../../evidence/M0/H3080-ANDROID-APP-FAMILY.json). No claim of physical app recovery.
 
 ```feature-impact
 {"kind":"updated","ids":["android-root-client"],"reason":"Earlier per-app IPv6 route rejection in Root mode with exact cleanup, fallback and diagnostics."}
