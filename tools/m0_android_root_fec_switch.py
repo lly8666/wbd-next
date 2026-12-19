@@ -17,7 +17,7 @@ import zipfile
 from m0_android_root_business import PORT, SERVER_TUN, TRAFFIC_CLASS, TUN, android_network, rst, terminate
 from m0_android_root_fixture import (CLIENT4, ORIGIN, ORIGIN4, SERIAL, SERVER, SERVER4, adb, build_identity,
     emulator, guest, hosted, native_products, owned_dhcp, root_guest, wait_for, witness_links)
-from m0_android_root_managed_dns_check import LOCAL_DNS, TUNNEL_DNS, ManagedZone, managed_wire
+from m0_android_root_managed_dns_check import EXCLUDED_PACKAGE, LOCAL_DNS, TUNNEL_DNS, ManagedZone, managed_wire
 from m0_android_root_route_qualification import stock_identity
 from m0_outer_listen_linux import NAME as TLS_NAME, keys
 
@@ -146,7 +146,7 @@ def client_owner(private,guest_dir,net,owner_uid,mode,seq,summary):
           "--password-file",guest_dir+"/password","--route-key-hex-file",guest_dir+"/route-key.hex",
           "--installation-id-file",guest_dir+"/install","--tls-verify-server","--tls-ca-pem",guest_dir+"/cert.pem",
           "--server-name",TLS_NAME,"--android-network-handle",net["network_handle"],"--android-route-all-apps",
-          "--android-route-exclude-appids",str(owner_uid),"--android-app-dns-mode","tunnel",
+          "--android-route-exclude-appids",net["exclusions"],"--android-app-dns-mode","tunnel",
           "--android-app-dns-user","0","--android-app-dns-tunnel",TUNNEL_DNS,
           "--outer-repair","off","--mode",mode]
     if mode=="fec-fixed":base+=["--fec-profile","6"]
@@ -232,7 +232,14 @@ def main():
                 tap=witness_links({},lease,require_ipv6=False,medium="wifi")
                 with tempfile.TemporaryDirectory() as tmp:
                     net=android_network(private,Path(tmp),tap["guest_iface"],"wifi")
-                    assert net["network_ifname"]==tap["guest_iface"]
+                    # Match the two distinct exclusions required by ValidAllAppExclusions.
+                    other=private/"excluded"
+                    other.mkdir()
+                    work=Path(tmp)/"second"
+                    work.mkdir()
+                    excluded=android_network(other,work,tap["guest_iface"],"wifi",EXCLUDED_PACKAGE)
+                    assert len({int(net["uid"]),int(excluded["uid"]),owner_uid})==3
+                    net["exclusions"]=",".join(map(str,sorted((owner_uid,int(excluded["uid"])))))
                 lease_path=private/"keys"
                 lease_path.mkdir(mode=0o700)
                 keys(lease_path)

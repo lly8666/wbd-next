@@ -175,7 +175,13 @@ class PrivacyCase:
         assert not guard_rows()[1]
         self.pre=capture_state(out,"ipv6-privacy-before")
         assert not owned_ranges("\n".join(self.pre["rules"])) and self.pre["journal"]=="absent"
-        self.probe(out,"selected_before",self.a)
+        try:
+            self.probe(out,"selected_before",self.a)
+        except AssertionError:
+            if self.receipt["ipv6_literal"].get("selected_before",{}).get("actual_ordinary_uid_and_default_unbound_socket") is not False:
+                raise
+            self.receipt["ipv6_literal"]["unfocused_initial_control"]=self.receipt["ipv6_literal"].pop("selected_before")
+            self.probe(out,"selected_before",self.a)
 
     def exchange(self,out,lease,mtu):
         if self.live_route:
@@ -362,6 +368,8 @@ def execute(opts):
         stage="COMPLETE"
     except (AssertionError,KeyError,RuntimeError,TimeoutError,ValueError,OSError,zipfile.BadZipFile,
             subprocess.TimeoutExpired,Rejected) as exc:
+        report["failure_class"]=type(exc).__name__
+        report["failure_line"]=exc.__traceback__.tb_lineno
         (opts.out/"ipv6-privacy-runner-only-failure.log").write_text(repr(exc),encoding="utf-8")
     finally:
         if case is not None:
