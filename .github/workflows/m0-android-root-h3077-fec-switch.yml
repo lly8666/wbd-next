@@ -155,34 +155,24 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
         with: {go-version: '1.23.12', check-latest: false, cache: false}
-      - name: Build the exact production package's test for a disposable Android network namespace
+      - name: Build the exact package as an Android Bionic test for the offline AVD
         run: |
           set -euo pipefail
           p=r0/go_overlay/internal/v4productcli/rootjournal
-          diff -qr "$p" "dns-retire-product/$p"
-          w="$RUNNER_TEMP/fec-stock-kernel-private"
+          while IFS= read -r -d '' f; do
+            cmp "$f" "dns-retire-product/$f"
+          done < <(find "$p" -type f -name '*.go' ! -name '*_test.go' -print0)
+          sdk="${ANDROID_HOME:?official Android SDK}"
+          ndk=27.2.12479018
+          "$sdk/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$ndk"
           g="$(mktemp -d "$RUNNER_TEMP/stock-kernel-build.XXXXXX")"
           cp "$p"/*.go "$g"
           cd "$g"
           printf 'module wbd-rootjournal-validation\n\ngo 1.23.1\n\nrequire golang.org/x/sys v0.33.0\n' > go.mod
           go mod download golang.org/x/sys
-          export GOOS=linux GOARCH=amd64 CGO_ENABLED=0
-          go test -c -o "$RUNNER_TEMP/wbd-stock-rootjournal-test" .
-          cat > netns.go <<'GO'
-          package main
-          import ("os"; "runtime"; "golang.org/x/sys/unix")
-          func main(){
-              runtime.LockOSThread()
-              if len(os.Args)<2 || unix.Unshare(unix.CLONE_NEWNET)!=nil {
-                  os.Stderr.WriteString("WBD_OWNED_PRIVATE_NETNS_UNAVAILABLE\n")
-                  os.Exit(90)
-              }
-              if err:=unix.Exec(os.Args[1],os.Args[1:],append(os.Environ(),"WBD_DNS_CONNTRACK_TEST_NS=1"));err!=nil{
-                  os.Exit(91)
-              }
-          }
-          GO
-          go build -o "$RUNNER_TEMP/wbd-stock-netns" netns.go
+          export GOOS=android GOARCH=amd64 CGO_ENABLED=1
+          export CC="$sdk/ndk/$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android26-clang"
+          go test -c -ldflags=-linkmode=external -o "$RUNNER_TEMP/wbd-stock-rootjournal-test" .
       - name: Provision stock x86_64 Android 16 and run owned kernel case
         env:
           RUNNER_ENVIRONMENT: ${{ runner.environment }}

@@ -7,7 +7,9 @@ import (
 	"io"
 	"net"
 	"os"
+	"os/exec"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -61,14 +63,31 @@ func TestManagedDNSConntrackExactDelete(t *testing.T) {
 }
 
 func TestManagedDNSConntrackRetirementNamespace(t *testing.T) {
-	if os.Getenv("WBD_DNS_CONNTRACK_TEST_NS") != "1" {
-		t.Skip("requires an empty, disposable network namespace")
+	stock := os.Getenv("WBD_DNS_CONNTRACK_TEST_NS") == "stock-avd"
+	if os.Getenv("WBD_DNS_CONNTRACK_TEST_NS") != "1" && !stock {
+		t.Skip("requires an empty disposable network namespace or the dedicated stock AVD")
 	}
-	self, _ := os.Readlink("/proc/self/ns/net")
-	pid1, _ := os.Readlink("/proc/1/ns/net")
-	links, err := net.Interfaces()
-	if self == "" || self == pid1 || err != nil || len(links) != 1 || links[0].Name != "lo" {
-		t.Fatal("refuse non-private test namespace")
+	if stock {
+		// The CI harness owns the entire offline AVD. Restrict this test
+		// entry to an official stock developer test image, not a handset.
+		prop := func(k string) string {
+			out, err := exec.Command("getprop", k).Output()
+			if err != nil {
+				t.Fatal("stock Android property unavailable", k)
+			}
+			return strings.TrimSpace(string(out))
+		}
+		if os.Geteuid() != 0 || prop("ro.kernel.qemu") != "1" || prop("ro.build.type") != "userdebug" ||
+			prop("ro.build.version.sdk") != "36" || prop("ro.product.cpu.abi") != "x86_64" {
+			t.Fatal("refuse stock-only fixture outside the dedicated AVD")
+		}
+	} else {
+		self, _ := os.Readlink("/proc/self/ns/net")
+		pid1, _ := os.Readlink("/proc/1/ns/net")
+		links, err := net.Interfaces()
+		if self == "" || self == pid1 || err != nil || len(links) != 1 || links[0].Name != "lo" {
+			t.Fatal("refuse non-private test namespace")
+		}
 	}
 	const link = "wbdmd0123456789"
 	const src = "198.18.53.1/24"
@@ -81,8 +100,11 @@ func TestManagedDNSConntrackRetirementNamespace(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	must(ip, "link", "set", "lo", "up")
+	if !stock {
+		must(ip, "link", "set", "lo", "up")
+	}
 	must(ip, "link", "add", "name", link, "type", "dummy")
+	t.Cleanup(func() { _, _ = ip("link", "del", "dev", link) })
 	must(ip, "addr", "add", src, "dev", link)
 	must(ip, "link", "set", link, "up")
 	relay := func(tag byte) *net.UDPConn {
@@ -108,11 +130,17 @@ func TestManagedDNSConntrackRetirementNamespace(t *testing.T) {
 	oldPort := old.LocalAddr().(*net.UDPAddr).Port
 	nextPort := next.LocalAddr().(*net.UDPAddr).Port
 	otherPort := foreign.LocalAddr().(*net.UDPAddr).Port
-	must(fw, "-w", "3", "-t", "nat", "-A", "OUTPUT", "-o", link, "-p", "udp", "-d", other,
-		"--dport", "53", "-j", "REDIRECT", "--to-ports", strconv.Itoa(otherPort))
+	add := func(row []string) {
+		t.Helper()
+		head := []string{"-w", "3", "-t", "nat"}
+		must(fw, append(append([]string(nil), head...), append([]string{"-A"}, row...)...)...)
+		t.Cleanup(func() { _, _ = fw(append(append([]string(nil), head...), append([]string{"-D"}, row...)...)...) })
+	}
+	add([]string{"OUTPUT", "-o", link, "-p", "udp", "-d", other,
+		"--dport", "53", "-j", "REDIRECT", "--to-ports", strconv.Itoa(otherPort)})
 	p := managedDNSPlan{Link: link, Port: oldPort}
 	row := p.redirects()[0]
-	must(fw, append([]string{"-w", "3", "-t", "nat", "-A"}, row...)...)
+	add(row)
 	connect := func(dest string) *net.UDPConn {
 		t.Helper()
 		s, err := net.DialUDP("udp4", nil, &net.UDPAddr{IP: net.ParseIP(dest), Port: 53})
@@ -144,7 +172,7 @@ func TestManagedDNSConntrackRetirementNamespace(t *testing.T) {
 		t.Fatal(err)
 	}
 	p.Port = nextPort
-	must(fw, append([]string{"-w", "3", "-t", "nat", "-A"}, p.redirects()[0]...)...)
+	add(p.redirects()[0])
 	send(held, '3', 'B')
 	send(connect(target), '4', 'B')
 	send(unrelated, '5', 'C')

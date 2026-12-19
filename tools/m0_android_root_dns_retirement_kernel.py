@@ -13,8 +13,7 @@ def main():
            "harness":os.environ["GITHUB_SHA"],"result":"INCOMPLETE","business":"NOT_RUN","cellular":"NOT_RUN"}
     private=Path(os.environ["RUNNER_TEMP"])/"fec-stock-kernel-private"
     private.mkdir(mode=0o700)
-    for src,dst in (("wbd-stock-netns","netns"),("wbd-stock-rootjournal-test","rootjournal.test")):
-        (Path(os.environ["RUNNER_TEMP"])/src).rename(private/dst)
+    (Path(os.environ["RUNNER_TEMP"])/"wbd-stock-rootjournal-test").rename(private/"rootjournal.test")
     step="STOCK_BOOT"
     try:
         with wire("wifi"), ExitStack() as stack:
@@ -24,22 +23,29 @@ def main():
             assert ident["ro.build.version.sdk"]=="36" and ident["ro.product.cpu.abi"]=="x86_64"
             with root_guest() as enforcing:
                 assert enforcing=="Enforcing"
-                step="EXACT_OWNED_TEST_NETNS"
+                step="EXACT_OWNED_DUMMY_AND_LOOPBACK"
                 d="/data/local/tmp/wbd-h3077-kernel-test"
                 guest("mkdir","-m","700",d)
                 try:
-                    for name in ("netns","rootjournal.test"):
-                        adb("push",private/name,d+"/"+name,timeout=35)
-                        guest("chmod","700",d+"/"+name)
+                    adb("push",private/"rootjournal.test",d+"/rootjournal.test",timeout=35)
+                    guest("chmod","700",d+"/rootjournal.test")
                     try:
-                        out=guest(d+"/netns",d+"/rootjournal.test","-test.run","^TestManagedDNSConntrackRetirementNamespace$",
+                        out=guest("env","WBD_DNS_CONNTRACK_TEST_NS=stock-avd",d+"/rootjournal.test","-test.run","^TestManagedDNSConntrackRetirementNamespace$",
                                   "-test.v",timeout=45)
                     except (RuntimeError,subprocess.TimeoutExpired) as error:
                         detail=str(error)
-                        if "WBD_OWNED_PRIVATE_NETNS_UNAVAILABLE" in detail:
-                            proof["result"]="PRIVATE_NETNS_UNAVAILABLE"
+                        if "refuse stock-only fixture" in detail:
+                            proof["result"]="STOCK_FIXTURE_IDENTITY_UNAVAILABLE"
                         elif "V4_PUBLIC_ANDROID_DNS4_UDP_STOP_FLOW_UNAVAILABLE" in detail:
                             proof["result"]="CT_NETLINK_UNAVAILABLE"
+                        else:
+                            for cls,signal in (("FIXTURE_NAT_UNAVAILABLE","Table does not exist"),
+                                  ("FIXTURE_COMMAND_DENIED","Permission denied"),
+                                  ("FIXTURE_INTERFACE_UNAVAILABLE","Operation not supported"),
+                                  ("FIXTURE_SOCKET_FAILED","expected live relay")):
+                                if signal in detail:
+                                    proof["result"]=cls
+                                    break
                         raise RuntimeError("stock isolated kernel test did not complete") from None
                     assert "--- PASS: TestManagedDNSConntrackRetirementNamespace" in out
                     assert "V4_PUBLIC_ANDROID_DNS4_UDP_STOP_FLOW_RETIRED count=1" in out
