@@ -8,7 +8,6 @@ import re
 import secrets
 import subprocess
 import tempfile
-import time
 
 import m0_android_root_fixture as f
 from m0_android_root_business import TRAFFIC_CLASS, android_network, instrumentation_fields
@@ -47,9 +46,31 @@ def own_advertised_dns(out):
 
 
 @contextmanager
+def owned_wire_log(out):
+    log = out/"owned-v6-udp53.txt"
+    with log.open("w") as sink:
+        cmd = ["sudo", "-n", "ip", "netns", "exec", f.SERVER, "tcpdump", "-i", "wan0",
+               "-l", "-n", "-vv", "-s", "512",
+               "ip6 and dst host "+f.SERVER6+" and udp dst port 53"]
+        with subprocess.Popen(cmd, stdout=sink, stderr=subprocess.STDOUT) as proc:
+            try:
+                f.wait_for(lambda: proc.poll() is None and "listening on" in log.read_text(),
+                           8, "owned physical UDP witness did not attach")
+                yield log
+            finally:
+                if proc.poll() is None:
+                    proc.terminate()
+                    try:
+                        proc.wait(6)
+                    except subprocess.TimeoutExpired:
+                        proc.kill()
+                        proc.wait(4)
+
+
+@contextmanager
 def passive_output_counters(uid, netid):
     # Only exact owned endpoint IPv6 UDP/53, excluding loopback, as production.
-    # Neither of the first two counters has a target. The last returns to the
+    # None of the first three counters has a target. The last returns to the
     # original rule list. This does not redirect, accept or drop any packet.
     chain = "WBD_DNS_UIDPAIR"
     mark = ("-m", "mark", "--mark", f"0x{netid:x}/0xffff")
@@ -61,12 +82,14 @@ def passive_output_counters(uid, netid):
         table = firewall("-L", chain, "-x", "-v", "-n")
         counts = [int(match[1]) for line in table.splitlines()
                   if (match := re.match(r"^\s*(\d+)\s+\d+\s+", line))]
-        assert len(counts) == 3 and counts[0] <= counts[1] <= counts[2]
+        assert len(counts) == 4 and counts == sorted(counts)
         return counts
     hooked = False
     firewall("-N", chain)
     try:
-        firewall("-A", chain, *mark, "-m", "owner", "--uid-owner", str(uid))
+        owner = (*mark, "-m", "owner", "--uid-owner", str(uid))
+        firewall("-A", chain, "-p", "udp", "-m", "udp", "--sport", "40053", *owner)
+        firewall("-A", chain, *owner)
         firewall("-A", chain, *mark)
         firewall("-A", chain, "-j", "RETURN")
         firewall("-I", "OUTPUT", "1", *hook)
@@ -92,22 +115,29 @@ def probe(kind, net, nonce):
     return fields
 
 
-def trial(kind, net, nonce, log, snapshot):
-    nonce_name = f"{kind}.{nonce}.uidpair.m0.test"
-    line = re.compile(r"\bquery\[(A|AAAA)\] "+re.escape(nonce_name)+r" from ([^\s]+)")
+def trial(kind, net, nonce, authority, wire, snapshot):
+    name = re.escape(f"{kind}.{nonce}.uidpair.m0.test")
+    question = re.compile(r"\b(?:A|AAAA)\?\s+"+name+r"\.")
+    answered = re.compile(r"\bquery\[A\] "+name+r" from ([^\s]+)")
     before = snapshot()
-    time.sleep(1)
-    assert before == snapshot(), "owned DNS counter window not quiet before probe"
     fields = probe(kind, net, nonce)
     assert fields["dns_owner_owned_a_answer"] == "true"
-    wires = [m.groups() for m in line.finditer(log.read_text())]
-    assert any(q == "A" and ":" in source for q, source in wires), "owned DNS did not see A over IPv6"
-    after = snapshot()
-    exact, marked, total = [a-b for a, b in zip(after, before)]
-    assert total == len(wires) and total > 0, ("counter window mismatch", total, len(wires))
-    return dict(protocol="UDP/53", wire_owned_ipv6_queries=len(wires),
-                same_netid=marked, same_netid_app_uid=exact, same_uid_instrumentation=True)
-
+    f.wait_for(lambda: question.search(wire.read_text()) is not None, 5,
+               "owned UDP53 wire did not see nonce query")
+    wire_owned = len(question.findall(wire.read_text()))
+    assert any(":" in m for m in answered.findall(authority.read_text())), "owned IPv6 authority did not answer A"
+    raw_port, exact, marked, total = [a-b for a, b in zip(snapshot(), before)]
+    assert 0 < wire_owned <= total and 0 <= raw_port <= exact <= marked <= total
+    other = total - wire_owned
+    # The other packets may be Android link-validation or other resolver
+    # traffic. Bound the tagged nonce subset instead of assuming they
+    # belong to the comparison. A zero app-UID count is decisive.
+    return dict(wire_owned_ipv6_udp53_queries=wire_owned, aggregate_udp53_to_resolver=total,
+                other_udp53_to_resolver=other, exact_uid_raw_port=raw_port,
+                nonce_same_netid_min=max(0, marked-other), nonce_same_netid_max=min(wire_owned, marked),
+                nonce_same_netid_app_uid_min=max(0, exact-other),
+                nonce_same_netid_app_uid_max=min(wire_owned, exact),
+                same_uid_instrumentation=True)
 
 def main():
     f.hosted()
@@ -117,7 +147,7 @@ def main():
                    scope="ONE_STOCK_API36_WIFI_NETWORK_PLAIN_ADVERTISED_IPV6_DNS",
                    production_tunnel="NOT_RUN", phone_sim="NOT_RUN")
     try:
-        with f.wire("wifi"), own_advertised_dns(out) as (dhcp, log), f.emulator(out,"wifi",True,api=36):
+        with f.wire("wifi"), own_advertised_dns(out) as (dhcp, log), owned_wire_log(out) as wire, f.emulator(out,"wifi",True,api=36):
             f.build_identity(api=36)
             f.guest("wm","dismiss-keyguard")
             with witnessed_stock_root(receipt):
@@ -133,18 +163,19 @@ def main():
                     receipt["sole_advertised_plain_ipv6_resolver"]=True
                     with passive_output_counters(int(net["uid"]), handle>>32) as counters:
                         receipt["stage"] = "APP_OWNED_UDP53"
-                        raw = receipt["app_udp53"] = trial("raw", net, nonce, log, counters)
-                        assert raw["same_netid"] == raw["same_netid_app_uid"] == raw["wire_owned_ipv6_queries"]
+                        raw = receipt["app_udp53"] = trial("raw", net, nonce, log, wire, counters)
+                        assert raw["exact_uid_raw_port"] == raw["wire_owned_ipv6_udp53_queries"] == 1
                         receipt["stage"] = "PLATFORM_RESOLVER"
-                        platform = receipt["platform_resolver"] = trial("platform", net, nonce, log, counters)
-                        if platform["same_netid"] < platform["wire_owned_ipv6_queries"]:
-                            diff = "PLATFORM_MARK_DIFFERS"
-                        elif not platform["same_netid_app_uid"]:
+                        platform = receipt["platform_resolver"] = trial("platform", net, nonce, log, wire, counters)
+                        owned = platform["wire_owned_ipv6_udp53_queries"]
+                        if platform["nonce_same_netid_max"] < owned:
+                            diff = "SOME_PLATFORM_PACKETS_USE_OTHER_MARK"
+                        elif platform["nonce_same_netid_min"] == owned and not platform["nonce_same_netid_app_uid_max"]:
                             diff = "PLATFORM_UID_PREDICATE_MISSES"
-                        elif platform["same_netid_app_uid"] == platform["wire_owned_ipv6_queries"]:
+                        elif platform["nonce_same_netid_app_uid_min"] == owned:
                             diff = "BOTH_MATCH_APP_UID_AND_NETID"
                         else:
-                            diff = "PLATFORM_MIXED_UID_PREDICATE"
+                            diff = "AMBIGUOUS_BACKGROUND_OR_UID"
                         receipt["observed_difference"] = diff
             assert f.guest("id", "-u") == "2000" and f.guest("getenforce") == "Enforcing"
         receipt.update(status="PASS", stage="COMPLETE")

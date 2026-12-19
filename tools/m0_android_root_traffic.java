@@ -236,6 +236,7 @@ public final class m0_android_root_traffic extends Instrumentation {
             final int id=0x4736;
             byte[] data=fixtureQuery(question,id);
             try(DatagramSocket sock=new DatagramSocket(null)){
+                sock.bind(new InetSocketAddress(40053)); // isolated fixture port for a positive counter control
                 chosen.bindSocket(sock);
                 sock.connect(resolver,53);
                 sock.setSoTimeout(5000);
