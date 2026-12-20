@@ -161,7 +161,15 @@ def session(out, keydir, mode, version, row):
             # Only the brief functional window yields a private capture.
             wire_capture.close()
             from m0_outer_stress import run_case, impairment
-            if os.environ.get("WBD_H3087_TRACE")=="1":
+            if os.environ.get("WBD_H3087_CONTROL")=="1":
+                assert os.environ["GITHUB_REF"]=="refs/heads/experiment/m0-win-android-integration-h3085"
+                assert mode=="fixed" and version==4 and os.environ["WBD_PRODUCT_SOURCE"]=="0dcc8b0b4e0957bff367bed831cd64d398d15d7a"
+                from m0_h3087_direction_control import measure as directional
+                taps=[("server_outer",lambda *a:namespace(S,*a),"wan0","ip and tcp and host 10.248.82.2 and port 443"),
+                      ("server_origin",lambda *a:namespace(T,*a),"app0","ip and tcp and port 46069")]
+                row["stress"]=directional(out,lambda *a:namespace(T,*a),lambda *a:namespace(C,*a),
+                    str,lease,"198.18.77.2",lambda:impairment(out,namespace(R),"rs0","rc0",client,server),taps=taps)
+            elif os.environ.get("WBD_H3087_TRACE")=="1":
                 assert os.environ["GITHUB_REF"]=="refs/heads/experiment/m0-win-android-integration-h3085"
                 assert mode=="fixed" and version==4 and os.environ["WBD_PRODUCT_SOURCE"]=="0dcc8b0b4e0957bff367bed831cd64d398d15d7a"
                 from m0_h3086_speedtest import measure
@@ -228,7 +236,7 @@ def main(mode, version):
     assert not any(line.split()[0] in N for line in run("ip", "netns", "list").splitlines())
     try:
         make()
-        if os.environ.get("WBD_OUTER_QOS_WORKLOAD") in ("1", "starvation") or os.environ.get("WBD_H3087_TRACE")=="1":
+        if os.environ.get("WBD_OUTER_QOS_WORKLOAD") in ("1", "starvation") or (os.environ.get("WBD_H3087_TRACE")=="1" or os.environ.get("WBD_H3087_CONTROL")=="1"):
             # This fresh fixture owns the 50 Mbps root from make(). On
             # Linux a same-kind replacement can retain its old maxrate.
             ns(T, "tc", "qdisc", "del", "dev", "app0", "root")

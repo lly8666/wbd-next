@@ -287,6 +287,12 @@ def resource_delta(before,after,data):
 
 def measure(out, server_cmd, client_cmd, unix, source, host, shape, browser, sample_resources=None):
     assert os.environ.get("WBD_H3058_BROWSER_UPLOAD")=="1" and os.environ["GITHUB_ACTIONS"]=="true"
+    if os.environ.get("WBD_H3087_CONTROL")=="1":
+        assert browser=="edge" and os.environ.get("WBD_H3085_BROWSER_UPLOAD")=="1"
+        from m0_h3087_direction_control import measure as controlled_direction
+        taps=[("server_outer",server_cmd,"wan0","ip and tcp and host 10.248.82.2 and port 443"),
+              ("server_origin_loopback",server_cmd,"lo","ip and tcp and port 46069")]
+        return controlled_direction(out,server_cmd,client_cmd,unix,source,host,shape,taps=taps)
     if os.environ.get("WBD_H3086_SPEEDTEST_GROUP"):
         assert browser=="edge" and os.environ.get("WBD_H3085_BROWSER_UPLOAD")=="1"
         from m0_h3086_speedtest import measure as public_speedtest
