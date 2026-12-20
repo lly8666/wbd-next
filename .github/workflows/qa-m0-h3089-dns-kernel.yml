@@ -2,7 +2,7 @@ name: H3089 kernel local DNS route qualification
 on:
   push:
     branches: [experiment/m0-win-android-integration-h3085]
-    paths: [.github/workflows/qa-m0-h3089-dns-kernel.yml]
+    paths: [.github/workflows/qa-m0-h3089-dns-kernel.yml, tools/m0_android_system_dns_fib_kernel.py]
 permissions:
   contents: read
 jobs:
