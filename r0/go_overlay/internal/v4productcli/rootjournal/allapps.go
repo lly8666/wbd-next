@@ -31,6 +31,7 @@ const (
  AllMaxRules = allMaxUserProfiles * (AllMaxExcludedAppIDs+1)
 )
 type AllAppPlan struct {
+ SystemDefault bool `json:"system_default_tun,omitempty"`
  AppFamily *AppFamilyPlan `json:"app_family,omitempty"`
  BlockIPv6Egress bool `json:"block_ipv6_egress,omitempty"`
  Version int `json:"version"`
@@ -82,7 +83,8 @@ func (p AllAppPlan) valid()bool{
   p.ServerIP!=lease.Addr().String()&&
   validDirectCIDRs(p.DirectCIDRs,p.ServerIP)&&
   nameOK(p.Tun)&&nameOK(p.Underlay)&&p.Tun!=p.Underlay&&
-  p.LocalDNS.valid()&&p.NetworkHandle!=0&&p.IfIndex>0&&len(p.Nonce)==32
+  p.LocalDNS.valid()&&(!p.SystemDefault||(!isLegacy&&p.LocalDNS==nil&&p.BlockIPv6Egress))&&
+  p.NetworkHandle!=0&&p.IfIndex>0&&len(p.Nonce)==32
 }
 func peerThrowArgs(action,peer string)[]string{
  return []string{"-4","route",action,"throw",peer+"/32","table",strconv.Itoa(Table)}
@@ -183,6 +185,7 @@ func (s *AllAppSession) query(p AllAppPlan)(bool,bool,[]bool,[]bool,error){
  route,peer,direct,e:=routeWithDirect(t,p.Tun,p.ServerIP,p.DirectCIDRs)
  if e!=nil{return false,false,nil,nil,e}
  rules,e:=s.run(ruleShow()...);if e!=nil{return false,false,nil,nil,e}
+ if p.SystemDefault{present,e:=systemTunRuleState(s.run,rules);return route,peer,direct,present,e}
  present,e:=allRuleState(rules,p.ranges())
  return route,peer,direct,present,e
 }
@@ -208,10 +211,14 @@ func (s *AllAppSession) requireReady(p AllAppPlan)error{
 func (s *AllAppSession) removeExact(p AllAppPlan)error{
  route,peer,direct,rules,e:=s.query(p)
  if e!=nil{return e}
- rs:=p.ranges()
- for i:=len(rules)-1;i>=0;i--{
-  if rules[i]{
-   if _,e=s.run(allRuleArgs("del",rs[i],i)...);e!=nil{return e}
+ if p.SystemDefault{
+  if e=changeSystemTunRules(s.run,"del",rules);e!=nil{return e}
+ }else{
+  rs:=p.ranges()
+  for i:=len(rules)-1;i>=0;i--{
+   if rules[i]{
+    if _,e=s.run(allRuleArgs("del",rs[i],i)...);e!=nil{return e}
+   }
   }
  }
  if e=p.LocalDNS.change(p.dnsRanges(),dnsRemove);e!=nil{return e}
@@ -339,9 +346,13 @@ func NewAllApps(run Runner,path string,original AllAppPlan,batches ...DirectBatc
  }
  // Every add checks its own kernel exit code. Read the entire 20-profile
  // table ONCE after all adds, not N times over an ever-growing rule list.
- for i,r:=range original.ranges(){
-  if _,e=s.run(allRuleArgs("add",r,i)...);e!=nil{
-   return nil,errors.Join(e,s.removeExact(original))
+ if original.SystemDefault{
+  if e=changeSystemTunRules(s.run,"add",nil);e!=nil{return nil,errors.Join(e,s.removeExact(original))}
+ }else{
+  for i,r:=range original.ranges(){
+   if _,e=s.run(allRuleArgs("add",r,i)...);e!=nil{
+    return nil,errors.Join(e,s.removeExact(original))
+   }
   }
  }
  if e=s.requireReady(original);e!=nil{

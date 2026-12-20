@@ -193,7 +193,7 @@ func activateAndroidRootRoute(c config, tun *ownedTun, index uint32) (retErr err
 		return err
 	}
 	localDNS, dnsErr := selectedAndroidLocalDNS(c, link, addrs, tun.name)
-	identity := fmt.Sprintf("%d/%d/%s/%s/%s/%v/%s/%v", o.handle, index, c.localIP, c.peerIP, actual, localDNS, countryID, o.managedDNS)
+	identity := fmt.Sprintf("%d/%d/%s/%s/%s/%v/%s/%v/%t", o.handle, index, c.localIP, c.peerIP, actual, localDNS, countryID, o.managedDNS, o.systemDefault)
 	route := &tun.androidRoute
 	route.mu.Lock()
 	defer route.mu.Unlock()
@@ -227,7 +227,7 @@ func activateAndroidRootRoute(c config, tun *ownedTun, index uint32) (retErr err
 	switch {
 	case o.all:
 		plan := rootjournal.AllAppPlan{
-			ExcludedAppIDs: o.exclusions, Tun: tun.name, Lease: actual.String(), ServerIP: peer4, ServerIPv6: peer6,
+			SystemDefault: o.systemDefault, ExcludedAppIDs: o.exclusions, Tun: tun.name, Lease: actual.String(), ServerIP: peer4, ServerIPv6: peer6,
 			DirectCIDRs: direct, Underlay: c.rawInterface, NetworkHandle: o.handle, IfIndex: link.Index, LocalDNS: localDNS, BlockIPv6Egress: true, AppFamily: &rootjournal.AppFamilyPlan{DNS6: o.managedDNS.dns6},
 		}
 		if localDNS != nil {
@@ -319,6 +319,9 @@ func activateAndroidRootRoute(c config, tun *ownedTun, index uint32) (retErr err
 		log.Printf("V4_PUBLIC_ANDROID_LOCAL_DNS_ROUTE_UNAVAILABLE reason=%s", reason)
 	}
 	log.Printf("V4_PUBLIC_ANDROID_IPV6_EGRESS_GUARD_READY scope=%s kernel_readback=1", mode)
+	if o.systemDefault {
+		log.Print("V4_PUBLIC_ANDROID_SYSTEM_TUN_READY")
+	}
 	log.Printf("V4_PUBLIC_ANDROID_UID_ROUTE_INSTALLED mode=%s table=%d lease=%s physical_ifindex=%d network_handle=%d",
 		mode, rootjournal.Table, actual, link.Index, o.handle)
 	return nil

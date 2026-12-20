@@ -51,7 +51,7 @@ public final class RootClientActivity extends Activity {
     private ScrollView pageScroll;
     private LinearLayout pageHost;
     private TextView homeTitle,homeSummary,routeSummary,serviceDetail;
-    private Button homeConnect,homeStop,routeFullButton,routeSplitButton,updateCNButton;
+    private Button homeConnect,homeStop,homeServer,routeFullButton,routeSplitButton,updateCNButton;
     private int currentPage=0;
     private String lastServiceStatus="";
     private boolean cnUpdateRunning=false;
@@ -113,7 +113,7 @@ public final class RootClientActivity extends Activity {
     private void polish(View v){
         if(v instanceof Button && !(v instanceof android.widget.CompoundButton)){
             Button b=(Button)v;b.setAllCaps(false);b.setTextSize(14);
-            if(b!=homeConnect&&b!=homeStop&&v.getBackground()!=null){
+            if(b!=homeConnect&&b!=homeStop&&b!=homeServer&&v.getBackground()!=null){
                 b.setTextColor(ACCENT);b.setBackground(rounded(0xffe8f1f0,10));
                 b.setMinHeight(dp(44));
             }
@@ -144,17 +144,48 @@ public final class RootClientActivity extends Activity {
     private boolean deviceConsentPending;
 
     private void selectRouteScope(RootRouteScope scope){
+        if(!scope.visibleInSettings())scope=lastAppScope;
         scopeModes.check(scopeButtons[scope.ordinal()].getId());
+    }
+    private Button heroAction(String label,boolean primary,Runnable callback,String id){
+        Button b=action(label,primary,callback);
+        b.setTextColor(primary?HERO:IVORY);
+        b.setBackground(rounded(primary?IVORY:0xff355859,14));
+        b.setTextSize(15);
+        b.setPadding(dp(12),0,dp(12),0);
+        b.setMinimumHeight(dp(52));
+        b.setContentDescription(id);
+        return b;
+    }
+    private void buildScopeSettings(){
+        LinearLayout card=section(pages[3],"接管范围","下次连接生效。首次使用默认是全局 APP。");
+        scopeModes=new RadioGroup(this);
+        scopeModes.setContentDescription("M0_ROUTE_SCOPE");
+        for(RootRouteScope scope:RootRouteScope.values()){
+            if(!scope.visibleInSettings())continue;
+            RadioButton b=new RadioButton(this);
+            b.setId(View.generateViewId());
+            b.setText(scope==RootRouteScope.ALL_APPS?"全局 APP（Root，默认）":
+                scope==RootRouteScope.SELECTED_APPS?"仅选定 APP（Root）":"全系统 TUN（Root）");
+            b.setContentDescription(scope==RootRouteScope.ALL_APPS?"M0_ALL_APPS":
+                scope==RootRouteScope.SELECTED_APPS?"M0_SCOPE_SELECTED_APPS":"M0_SCOPE_ROOT_SYSTEM_TUN");
+            scopeButtons[scope.ordinal()]=b;
+            scopeModes.addView(b);
+        }
+        card.addView(scopeModes);
+        scopeHelp=text("",14,MUTED,false);
+        card.addView(scopeHelp);
+        selectRouteScope(RootRouteScope.ALL_APPS);
     }
     private void refreshScopeControls(boolean busy){
         boolean device=routeScope.requiresVpnConsent();
-        for(RadioButton b:scopeButtons)b.setEnabled(!busy);
-        setTextIfChanged(scopeHelp,device
-            ?"由 Android VPN 接管当前用户或工作资料的 IPv4 流量，首次需系统授权，仍需 Root。仅支持 Normal、验证服务器证书；使用系统 DNS，不使用 APP 分流、名单、热点或自动重连。"
+        for(RadioButton b:scopeButtons)if(b!=null)b.setEnabled(!busy);
+        setTextIfChanged(scopeHelp,routeScope.usesRootSystemTun()
+            ?"不用 Android VPN。通过现有 Root TUN 接管本机应用和系统进程的默认 IPv4 流量。显式绑定其他网络、热点流量和服务器建链保持原路径；普通应用仍不走外部 IPv6。应用名单设置会保留但不在此模式使用。"
             :"使用 Root 接管普通 APP；系统 UID、WBD 和 Root 管理器不在此模式范围内。");
         appPolicyCard.setVisibility(device?View.GONE:View.VISIBLE);
         appDnsCard.setVisibility(device?View.GONE:View.VISIBLE);
-        appListCard.setVisibility(device?View.GONE:View.VISIBLE);
+        appListCard.setVisibility(device||routeScope.usesRootSystemTun()?View.GONE:View.VISIBLE);
         tetherCard.setVisibility(routeScope==RootRouteScope.ALL_APPS?View.VISIBLE:View.GONE);
         selectedAppControls.setVisibility(routeScope==RootRouteScope.SELECTED_APPS?View.VISIBLE:View.GONE);
         bypassAppControls.setVisibility(routeScope==RootRouteScope.ALL_APPS?View.VISIBLE:View.GONE);
@@ -1349,7 +1380,7 @@ public final class RootClientActivity extends Activity {
             int[] bypassUIDs=null;
             if(allApps){
                 Map<String,Integer> chosenBypass=new TreeMap<>();
-                if(!deviceVpn)for(InstalledAppTarget app:installedApps){
+                if(route==RootRouteScope.ALL_APPS)for(InstalledAppTarget app:installedApps){
                     CheckBox cb=checkedBypassApps.get(app.packageName);
                     if(cb!=null&&cb.isChecked())chosenBypass.put(app.packageName,app.uid);
                 }
@@ -1443,6 +1474,7 @@ public final class RootClientActivity extends Activity {
             request.putExtra("sni",sni);
             request.putExtra("user",account);
             request.putExtra("all_apps",allApps);
+            request.putExtra(RootClientService.ROOT_SYSTEM_TUN,route.usesRootSystemTun());
             request.putExtra("tunnel_dns",!deviceVpn&&tunnelDNS.isChecked());
             request.putExtra("physical_dns",!deviceVpn&&physicalDNS.isChecked());
             request.putExtra("cn_dns_split",!deviceVpn&&cnSplitDNS.isChecked());
@@ -1575,20 +1607,18 @@ public final class RootClientActivity extends Activity {
         homeTitle=text("未连接",31,IVORY,true);pane.addView(homeTitle);
         homeSummary=text("",14,HERO_MUTED,false);
         homeSummary.setPadding(0,dp(6),0,dp(15));pane.addView(homeSummary);
-        homeConnect=action("连接",true,()->{coldSwitch.cancel();start();refreshHome();});
-        homeConnect.setBackground(rounded(IVORY,14));homeConnect.setTextColor(HERO);
-        homeConnect.setContentDescription("M0_CONNECT");
-        pane.addView(homeConnect,new LinearLayout.LayoutParams(-1,dp(52)));
-        Button scopeShortcut=action("接管范围",false,()->showPage(2));
-        scopeShortcut.setContentDescription("M0_SCOPE_SETTINGS");
-        pane.addView(scopeShortcut,new LinearLayout.LayoutParams(-1,dp(48)));
-        homeStop=action("断开",false,this::requestStop);
-        homeStop.setBackground(rounded(IVORY,14));homeStop.setTextColor(HERO);
-        homeStop.setContentDescription("M0_DISCONNECT");homeStop.setVisibility(View.GONE);
-        pane.addView(homeStop,new LinearLayout.LayoutParams(-1,dp(52)));
-        LinearLayout.LayoutParams chooseServerLp=new LinearLayout.LayoutParams(-1,dp(48));
-        chooseServerLp.topMargin=dp(6);
-        pane.addView(action("选择 / 切换服务器",false,()->quickChooseServer()),chooseServerLp);
+        android.widget.FrameLayout connectionAction=new android.widget.FrameLayout(this);
+        homeConnect=heroAction("连接",true,()->{coldSwitch.cancel();start();refreshHome();},"M0_CONNECT");
+        homeStop=heroAction("断开",true,this::requestStop,"M0_DISCONNECT");
+        homeStop.setVisibility(View.GONE);
+        connectionAction.addView(homeConnect,new android.widget.FrameLayout.LayoutParams(-1,-1));
+        connectionAction.addView(homeStop,new android.widget.FrameLayout.LayoutParams(-1,-1));
+        pane.addView(connectionAction,new LinearLayout.LayoutParams(-1,dp(52)));
+        homeServer=heroAction("选择 / 切换服务器",false,this::quickChooseServer,"M0_CHOOSE_SERVER");
+        LinearLayout.LayoutParams chooseServerLp=new LinearLayout.LayoutParams(-1,dp(52));
+        chooseServerLp.topMargin=dp(8);
+        pane.addView(homeServer,chooseServerLp);
+        buildScopeSettings();
         serviceDetail=text("",12,MUTED,false);
         pane=section(pages[0],"网络与传输","");
         networks=new Spinner(this);
@@ -1766,22 +1796,6 @@ public final class RootClientActivity extends Activity {
                 v.getParent().requestDisallowInterceptTouchEvent(false);
             return false;
         });
-        LinearLayout scopeCard=section(pages[2],"接管范围","选择后返回连接页。首次使用默认是全局 APP。");
-        scopeModes=new RadioGroup(this);
-        scopeModes.setContentDescription("M0_ROUTE_SCOPE");
-        String[] labels={"全局 APP（Root，默认）","仅选定 APP（Root）","全局系统（Android VPN，预览）"};
-        String[] roles={"M0_ALL_APPS","M0_SCOPE_SELECTED_APPS","M0_SCOPE_DEVICE_VPN"};
-        for(RootRouteScope scope:RootRouteScope.values()){
-            int i=scope.ordinal();
-            RadioButton b=new RadioButton(this);
-            b.setId(View.generateViewId());
-            b.setText(labels[i]);b.setContentDescription(roles[i]);
-            scopeButtons[i]=b;scopeModes.addView(b);
-        }
-        scopeCard.addView(scopeModes);
-        scopeHelp=text("",14,MUTED,false);
-        scopeCard.addView(scopeHelp);
-        selectRouteScope(RootRouteScope.ALL_APPS);
         LinearLayout policyPanel=appPolicyCard=section(pages[2],"路由策略","选择目标流量如何连接。未纳入范围的应用沿用原网络。连接期间，受保护应用的 IPv6 不走物理网络；客户端仍可通过 IPv6 连接服务器。");
         routeSummary=text("",14,INK,true);policyPanel.addView(routeSummary);
         routeFullButton=action("全量隧道",false,()->chooseFullRoute());
@@ -1960,10 +1974,10 @@ public final class RootClientActivity extends Activity {
         bypassChoices.setVisibility(View.GONE);
         scopeModes.setOnCheckedChangeListener((group,id)->{
             for(RootRouteScope scope:RootRouteScope.values()){
-                if(scopeButtons[scope.ordinal()].getId()!=id)continue;
+                if(!scope.visibleInSettings()||scopeButtons[scope.ordinal()].getId()!=id)continue;
                 if(routeScope!=scope){autoHandover.cancel();coldSwitch.cancel();}
                 routeScope=scope;
-                if(!scope.requiresVpnConsent())lastAppScope=scope;
+                if(!scope.usesRootSystemTun())lastAppScope=scope;
                 refreshTetherControls();
                 refreshHome();
                 break;

@@ -34,12 +34,14 @@ public final class RootRouteScopeTest {
         old.setProperty(RootConnectionSettings.ROUTE_SCOPE,"unknown");
         check(read(old).routeScope()==prior,"unknown setting preserves legacy scope");
         old.setProperty(RootConnectionSettings.ROUTE_SCOPE,RootRouteScope.DEVICE_VPN.key);
+        check(read(old).routeScope()==prior,"hidden VPN preview must not silently enter the wider system TUN");
+        old.setProperty(RootConnectionSettings.ROUTE_SCOPE,RootRouteScope.ROOT_SYSTEM_TUN.key);
         RootConnectionSettings system=read(old);
         out.reset();
         new RootConnectionProfile("owned fixture",system).write(out);
         RootConnectionProfile roundTrip=RootConnectionProfile.read(new ByteArrayInputStream(out.toByteArray()));
-        check(roundTrip!=null&&roundTrip.settings.routeScope()==RootRouteScope.DEVICE_VPN,
-            "explicit system scope retained by named profile");
+        check(roundTrip!=null&&roundTrip.settings.routeScope()==RootRouteScope.ROOT_SYSTEM_TUN,
+            "explicit Root system scope retained by named profile");
         check(roundTrip.settings.allApps==allApps&&roundTrip.settings.selected.equals(initial.selected)&&
             roundTrip.settings.directCIDRs.equals(initial.directCIDRs)&&roundTrip.settings.tunnelDNS,
             "dormant app settings preserved");
@@ -52,7 +54,9 @@ public final class RootRouteScopeTest {
         for(RootRouteScope scope:RootRouteScope.values()){
             boolean system=scope==RootRouteScope.DEVICE_VPN;
             check(scope.requiresVpnConsent()==system,"only system owner requests OS consent");
-            check(RootRouteScope.launched(scope.usesAllAppCarrier(),system)==scope,"diagnostic matches dispatched owner");
+            check(scope.visibleInSettings()!=system,"Android VPN preview stays hidden");
+            check(RootRouteScope.launched(scope.usesAllAppCarrier(),system,scope.usesRootSystemTun())==scope,
+                "diagnostic matches dispatched owner");
         }
         for(String mode:new String[]{"normal","fec-fixed","fec-auto"})
             check(RootRouteScope.deviceConfigIssue(true,mode,0).isEmpty(),"existing Normal profiles allowed");

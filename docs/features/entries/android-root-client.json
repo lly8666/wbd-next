@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "android-root-client",
   "name": "Android Root 客户端（M0 实验）",
-  "summary": "Root UID IPv4, early IPv6 refusal and IPv6 carrier. Game retries pin a verified lease; new TCP flows consume the active carrier budget.",
+  "summary": "Root App and default-system TUN for IPv4, early IPv6 refusal, IPv6 carrier and verified Game lease binding.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-android-root-port",
@@ -23,7 +23,7 @@
     "h3045_test_package": "org.wbdnext.rootclient.h3045",
     "comparison_package": "org.wbdnext.rootclient.h3053",
     "protected_ipv6_egress": "selected app UIDs: block direct IPv6 while connected; IPv6 server unaffected",
-    "system_vpn": "OFF; separate Root preview, Normal and consent required",
+    "system_vpn": "Android VPN preview hidden; Root system TUN is a separate Settings scope",
     "background_recovery": "OFF; automatic selection with background recovery follows a changed validated Android default network after owned Stop",
     "sharing": "OFF; Android 16 active downstream, Normal all ordinary apps; software IPv4 only"
   },

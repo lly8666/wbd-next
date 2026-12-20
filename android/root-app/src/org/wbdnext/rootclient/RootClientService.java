@@ -315,6 +315,7 @@ public final class RootClientService extends Service {
         }
         return startOriginalOwner(intent,startId);
     }
+    static final String ROOT_SYSTEM_TUN="root_system_tun";
     private volatile String deviceVpnSession;
     private int startOriginalOwner(Intent intent,int startId){
         if(!START.equals(intent.getAction())||restoring.get()||
@@ -323,7 +324,7 @@ public final class RootClientService extends Service {
             return START_NOT_STICKY;
         }
         activeUiScope=RootRouteScope.launched(intent.getBooleanExtra("all_apps",false),
-            intent.hasExtra(RootDeviceVpnService.SESSION));
+            intent.hasExtra(RootDeviceVpnService.SESSION),intent.getBooleanExtra(ROOT_SYSTEM_TUN,false));
         sessionOwnerActive=true;
         sessionUiReady=false;activeUiServer="";liveTraffic="";
         ownerStartId=startId;
@@ -417,6 +418,9 @@ public final class RootClientService extends Service {
             int requestedOuterMTU=intent.getIntExtra("outer_mtu",RootM0ConnectionOptions.DEFAULT_OUTER_MTU);
             int requestedTunQueue=intent.getIntExtra("tun_txqlen",500);
             boolean allApps=intent.getBooleanExtra("all_apps",false);
+            boolean rootSystemTun=intent.getBooleanExtra(ROOT_SYSTEM_TUN,false);
+            if(rootSystemTun&&(!allApps||deviceVpnSession!=null))
+                throw new IllegalArgumentException("全系统 TUN 需要 Root 接管，不能同时使用系统 VPN。");
             int[] targetUids=intent.getIntArrayExtra("target_uids");
             String[] targetPackages=intent.getStringArrayExtra("target_packages");
             int[] excludedAppIDs=intent.getIntArrayExtra("exclude_appids");
@@ -483,6 +487,7 @@ public final class RootClientService extends Service {
             }
             trace(RootDiagnosticReceipt.Event.APP_UID_GROUP_VERIFIED);
             trace(deviceVpnSession!=null?RootDiagnosticReceipt.Event.ROUTE_SCOPE_SYSTEM_VPN_IPV4:
+                rootSystemTun?RootDiagnosticReceipt.Event.ROUTE_SCOPE_ROOT_SYSTEM_TUN_IPV4:
                 allApps?RootDiagnosticReceipt.Event.ROUTE_SCOPE_ALL_ORDINARY_APPS_IPV4:
                 RootDiagnosticReceipt.Event.ROUTE_SCOPE_SELECTED_APPS_IPV4);
             selection=chosen;
@@ -511,7 +516,7 @@ public final class RootClientService extends Service {
             final boolean automaticUnderlay=intent.getBooleanExtra("auto_underlay",false);
             Thread owner=new Thread(()->runRoot(chosen,peer,sni,user,
                 port,requestedOuterMTU,recordCipher,requestedTunQueue,paddingMode,fecMode,fecProfile,targetUids,targetPackages,allApps,excludedAppIDs,
-                managerPackages,bypassPackages,bypassUIDs,
+                managerPackages,bypassPackages,bypassUIDs,rootSystemTun,
                 hasCA,verifyTLS,tunnelDNS,physicalDNS,cnSplitDNS,directCIDRs,physicalDnsIPv4,nativeHealthSeconds,healthMinimum,healthMaximum,appTcpDNS,tether,systemDNS,systemDNS6,ipv6Gateway,ipv6DirectCIDRs,ipv6AutoDirect,tunnelDnsIPv4,game4CopySchedule,cnIPDirect,outerRepair,priority,scheduler,directDns,automaticUnderlay),"wbd-native-root-owner");
             owner.start();
         }catch(Exception e){
@@ -539,7 +544,7 @@ public final class RootClientService extends Service {
     private String launchCommand(NativePayload nativeCode,
                                  PhysicalNetwork net,String peer,String sni,
                                  String user,int peerPort,int requestedOuterMTU,String recordCipher,int requestedTunQueue,String paddingMode,String fecMode,int fecProfile,int[] targetUids,
-                                 boolean allApps,int[] excludedAppIDs,
+                                 boolean allApps,int[] excludedAppIDs,boolean rootSystemTun,
                                  boolean hasCA,boolean verifyTLS,boolean tunnelDNS,boolean physicalDNS,boolean cnSplitDNS,String token,String directCIDRs,String physicalDnsIPv4,int nativeHealthSeconds,int healthMinimum,int healthMaximum,boolean appTcpDNS,RootTetherScope tether,boolean systemDNS,boolean systemDNS6,String ipv6Gateway,String ipv6DirectCIDRs,boolean ipv6AutoDirect,String tunnelDnsIPv4,String game4CopySchedule,boolean cnIPDirect,boolean outerRepair,String priority,String scheduler,String directDns,String localSource,String localSystemDns){
         // The host-tested argv is also the exact argv passed to original Go.
         // Secret *values* never appear here, only app-private file paths.
@@ -573,6 +578,9 @@ public final class RootClientService extends Service {
             }
             args.add("--dev-android-vpn-session");args.add(deviceVpnSession);
             args.add("--dev-android-vpn-app-uid");args.add(Integer.toString(android.os.Process.myUid()));
+        }else if(rootSystemTun){
+            args=new ArrayList<>(args);
+            args.add("--android-root-system-tun");
         }else if(!managedDns)args=OriginalGoCommandArgs.withLocalSystemDNS(args,localSystemDns);
         List<String> quotedArgs=new ArrayList<>();
         for(String a:args)quotedArgs.add(q(a));
@@ -650,7 +658,7 @@ public final class RootClientService extends Service {
     private void runRoot(PhysicalNetwork net,String peer,String sni,String user,
                          int port,int requestedOuterMTU,String recordCipher,int requestedTunQueue,String paddingMode,String fecMode,int fecProfile,int[] targetUids,String[] targetPackages,
                          boolean allApps,int[] excludedAppIDs,String[] managerPackages,
-                         String[] bypassPackages,int[] bypassUIDs,
+                         String[] bypassPackages,int[] bypassUIDs,boolean rootSystemTun,
                          boolean hasCA,boolean verifyTLS,boolean tunnelDNS,boolean physicalDNS,boolean cnSplitDNS,String directCIDRs,String physicalDnsIPv4,int nativeHealthSeconds,int healthMinimum,int healthMaximum,boolean appTcpDNS,RootTetherScope tether,boolean systemDNS,boolean systemDNS6,String ipv6Gateway,String ipv6DirectCIDRs,boolean ipv6AutoDirect,String tunnelDnsIPv4,String game4CopySchedule,boolean cnIPDirect,boolean outerRepair,String priority,String scheduler,String directDns,boolean automaticUnderlay){
         boolean nativeReady=false,uidReady=false,readyRecorded=false;
         boolean nativeStopSeen=false,routeStopSeen=false,gameStopSeen=false;
@@ -742,9 +750,9 @@ public final class RootClientService extends Service {
                     throw new IllegalStateException("Verified Android UID scope changed before Root grant");
                 final String command;
                 try{
-                    String localSystemDns=tunnelDNS||physicalDNS||cnSplitDNS?"":
+                    String localSystemDns=rootSystemTun||tunnelDNS||physicalDNS||cnSplitDNS?"":
                         PhysicalNetwork.selectedSystemLocalDNS(this,net);
-                    command=launchCommand(code,net,peerForGo,sni,user,port,requestedOuterMTU,recordCipher,requestedTunQueue,paddingMode,fecMode,fecProfile,targetUids,allApps,excludedAppIDs,hasCA,verifyTLS,tunnelDNS,physicalDNS,cnSplitDNS,ownerToken,directCIDRs,physicalDnsIPv4,nativeHealthSeconds,healthMinimum,healthMaximum,appTcpDNS,tether,systemDNS,systemDNS6,ipv6Gateway,ipv6DirectCIDRs,ipv6AutoDirect,tunnelDnsIPv4,game4CopySchedule,cnIPDirect,outerRepair,priority,scheduler,bootstrapDns,localSource,localSystemDns);
+                    command=launchCommand(code,net,peerForGo,sni,user,port,requestedOuterMTU,recordCipher,requestedTunQueue,paddingMode,fecMode,fecProfile,targetUids,allApps,excludedAppIDs,rootSystemTun,hasCA,verifyTLS,tunnelDNS,physicalDNS,cnSplitDNS,ownerToken,directCIDRs,physicalDnsIPv4,nativeHealthSeconds,healthMinimum,healthMaximum,appTcpDNS,tether,systemDNS,systemDNS6,ipv6Gateway,ipv6DirectCIDRs,ipv6AutoDirect,tunnelDnsIPv4,game4CopySchedule,cnIPDirect,outerRepair,priority,scheduler,bootstrapDns,localSource,localSystemDns);
                 }catch(RuntimeException badArgv){
                     launchFailure="ROOT_ARGV_BUILD_FAILED";
                     trace(RootDiagnosticReceipt.Event.ROOT_ARGV_BUILD_FAILED);
@@ -788,6 +796,7 @@ public final class RootClientService extends Service {
                         switch(body){
                             case "V4_PUBLIC_ANDROID_APP_FAMILY_READY":trace(RootDiagnosticReceipt.Event.APP_FAMILY_READY);break;
                             case "V4_PUBLIC_ANDROID_APP_FAMILY_FALLBACK":trace(RootDiagnosticReceipt.Event.APP_FAMILY_FALLBACK);break;
+                            case "V4_PUBLIC_ANDROID_SYSTEM_TUN_READY":trace(RootDiagnosticReceipt.Event.SYSTEM_TUN_READY);break;
                             case "V4_PUBLIC_ANDROID_SYSTEM_DNS_READY":trace(RootDiagnosticReceipt.Event.SYSTEM_DNS_READY);break;
                             case "V4_PUBLIC_ANDROID_SYSTEM_DNS_CACHE_FLUSHED":trace(RootDiagnosticReceipt.Event.SYSTEM_DNS_CACHE_FLUSHED);break;
                             case "V4_PUBLIC_ANDROID_SYSTEM_DNS_CACHE_UNVERIFIED":trace(RootDiagnosticReceipt.Event.SYSTEM_DNS_CACHE_UNVERIFIED);break;

@@ -21,7 +21,7 @@ type androidRootOptions struct {
 	handle                                uint64
 	uid                                   int
 	groupText, exclusionsText, directText string
-	all                                   bool
+	all, systemDefault                    bool
 	group, exclusions                     []int
 	direct                                []string
 	countryIPv4File                       string
@@ -38,6 +38,7 @@ func (a *androidRootOptions) register(flags *flag.FlagSet, role string) {
 	flags.IntVar(&a.uid, "android-route-uid", 0, "Android: route only this installed application UID")
 	flags.StringVar(&a.groupText, "android-route-uids", "", "Android: comma-separated ordinary application UIDs")
 	flags.BoolVar(&a.all, "android-route-all-apps", false, "Android: route ordinary applications except explicit owner/manager exclusions")
+	flags.BoolVar(&a.systemDefault, "android-root-system-tun", false, "Android Root: own the device default IPv4 network using the existing TUN")
 	flags.StringVar(&a.exclusionsText, "android-route-exclude-appids", "", "Android: comma-separated excluded application IDs")
 	flags.StringVar(&a.directText, "android-direct-cidrs", "", "Android: comma-separated IPv4 prefixes outside the owned app route")
 	flags.StringVar(&a.countryIPv4File, "android-cn-ipv4-file", "", "Android: opt-in packaged APNIC CN IPv4 snapshot for owned application direct routes")
@@ -92,12 +93,18 @@ func (a *androidRootOptions) validate() error {
 	if a.all && len(a.exclusions) == 0 || !a.all && len(a.exclusions) != 0 {
 		return fmt.Errorf("Android application ID exclusions require an all-app route and may not be empty")
 	}
+	if a.systemDefault && !a.all {
+		return fmt.Errorf("Android Root system TUN requires the existing all-app owner")
+	}
 	if a.enabled() && a.handle == 0 {
 		return fmt.Errorf("Android app routing requires a selected physical Network handle")
 	}
 	a.systemLocalDNS, err = parseAndroidSystemLocalDNS(a.systemLocalDNSText)
 	if err != nil {
 		return err
+	}
+	if len(a.systemLocalDNS) != 0 && a.systemDefault {
+		return fmt.Errorf("Android Root system TUN does not use app-only DNS route exceptions")
 	}
 	if len(a.systemLocalDNS) != 0 && !a.enabled() {
 		return fmt.Errorf("Android local DNS requires an owned application scope")

@@ -4,6 +4,7 @@ package org.wbdnext.rootclient;
 enum RootRouteScope {
     ALL_APPS("root-all", "全局 APP"),
     SELECTED_APPS("root-selected", "仅选定 APP"),
+    ROOT_SYSTEM_TUN("root-system-tun", "全系统 TUN"),
     DEVICE_VPN("system-vpn", "全局系统（预览）");
 
     final String key,label;
@@ -14,14 +15,17 @@ enum RootRouteScope {
     }
 
     static RootRouteScope saved(String value,boolean allApps){
-        // Only an explicit new-format choice enters the Android VPN path.
-        // Keep all_apps as the original App scope and rollback representation.
-        return DEVICE_VPN.key.equals(value)?DEVICE_VPN:legacyAppScope(allApps);
+        // The dormant VPN preview is not upgraded to a wider Root capture.
+        // Legacy and unknown options fall back to their saved app scope.
+        return ROOT_SYSTEM_TUN.key.equals(value)?ROOT_SYSTEM_TUN:legacyAppScope(allApps);
     }
 
-    static RootRouteScope launched(boolean allApps,boolean deviceVpn){
-        return deviceVpn?DEVICE_VPN:legacyAppScope(allApps);
+    static RootRouteScope launched(boolean allApps,boolean deviceVpn,boolean systemTun){
+        return deviceVpn?DEVICE_VPN:systemTun?ROOT_SYSTEM_TUN:legacyAppScope(allApps);
     }
+
+    boolean visibleInSettings(){return this!=DEVICE_VPN;}
+    boolean usesRootSystemTun(){return this==ROOT_SYSTEM_TUN;}
 
     boolean requiresVpnConsent(){return this==DEVICE_VPN;}
     boolean usesAllAppCarrier(){return this!=SELECTED_APPS;}

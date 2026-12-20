@@ -317,6 +317,35 @@ final class RootDiagnosticReport {
             return "APP_OR_ROOT_START_REFUSED";
         return "APP_PRE_NATIVE";
     }
+    private static void appendGameAttempts(StringBuilder out,List<String> events){
+        ArrayList<String> summaries=new ArrayList<>();
+        String mode=null,start="0";
+        int protectedRejects=0,admissions=0;
+        boolean ready=false;
+        for(int i=0;i<=events.size();i++){
+            String row=i==events.size()?"0|START_REQUESTED":events.get(i);
+            int split=row.indexOf('|');
+            if(split<=0)continue;
+            String event=row.substring(split+1);
+            if("START_REQUESTED".equals(event)){
+                if(mode!=null)summaries.add("game_start="+start+" mode="+mode+
+                    " protected_reply_policy_rejected="+protectedRejects+
+                    " admissions="+admissions+" ready="+(ready?1:0));
+                start=row.substring(0,split);
+                mode=null;protectedRejects=0;admissions=0;ready=false;
+            }else if(event.matches("REQUEST_MODE_GAME[24]_(OFF|FIXED)")){
+                mode=event.substring("REQUEST_MODE_".length());
+            }else if("ORIGINAL_GO_PROTECTED_REPLY_FAILED_POLICY_REJECTED".equals(event)){
+                protectedRejects++;
+            }else if("ORIGINAL_GO_ADMISSION_VERIFIED".equals(event)){
+                admissions++;
+            }else if("ORIGINAL_GO_GAME_NATIVE_READY".equals(event)){
+                ready=true;
+            }
+        }
+        for(int i=Math.max(0,summaries.size()-6);i<summaries.size();i++)
+            out.append(summaries.get(i)).append('\n');
+    }
     static String build(File appFilesDir,String source,int sdk){
         if(appFilesDir==null)throw new IllegalArgumentException("missing app files");
         ArrayList<String> events=new ArrayList<>();
@@ -345,7 +374,8 @@ final class RootDiagnosticReport {
         out.append("ipv6_cold_link=").append(linkReceipt).append('\n');
         out.append("ipv6_cold_open=").append(openReceipt).append('\n');
 
-        out.append("proxy_scope=").append(has(session,"SYSTEM_DNS_READY")?
+        out.append("proxy_scope=").append(has(session,"SYSTEM_TUN_READY")?
+            "ROOT_SYSTEM_TUN_DEFAULT_IPV4":has(session,"SYSTEM_DNS_READY")?
             "ORDINARY_APP_IPV4_UID_AND_LOCAL_PLAIN_DNS":"ORDINARY_APP_IPV4_UID_ONLY_NOT_SYSTEM_IPV6_OR_SYSTEM_DNS").append('\n');
         out.append("server_ip_exclusion=PRIVATE_TABLE_THROW32_REQUIRED_ALL_APPS\n");
         out.append("server_ip_exclusion_readback=").append(peer?"OBSERVED_PRIVATE_FIB_ONLY":"NOT_OBSERVED").append('\n');
@@ -480,6 +510,7 @@ final class RootDiagnosticReport {
         out.append("device_real_business_tcp_udp=NOT_PROVEN_BY_THIS_REPORT\n");
         out.append("android_netd_physical_bypass=NOT_PROVEN_BY_THIS_REPORT\n");
         out.append("receipt_event_count=").append(events.size()).append('\n');
+        appendGameAttempts(out,events);
         out.append("events_timestamp_ms_and_fixed_stage_only:\n");
         int from=Math.max(0,events.size()-MAX_LINES);
         for(int i=from;i<events.size();i++)out.append(events.get(i)).append('\n');
