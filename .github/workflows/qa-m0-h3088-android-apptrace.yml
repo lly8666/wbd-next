@@ -1,0 +1,130 @@
+name: H3088 Android per-App trace APK
+on:
+  push:
+    branches: [experiment/m0-win-android-integration-h3085]
+    paths: [.github/workflows/qa-m0-h3088-android-apptrace.yml]
+permissions:
+  contents: read
+  actions: read
+env:
+  PRODUCT: 0dcc8b0b4e0957bff367bed831cd64d398d15d7a
+  NATIVE_RUN: '50572954662'
+  NDK_VERSION: '27.2.12479018'
+jobs:
+  apk:
+    if: contains(github.event.head_commit.message, '[h3088-apptrace]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64]
+    env:
+      ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 40
+          persist-credentials: false
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Identify the exact proven native product and immutable artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          name="m0-android-root-native-$ARCH"
+          case "$ARCH" in
+            amd64) id=17343569869; digest=b3a05bafbead69eb9a08f41809d552d0d26b8aa8651307c467987536e034df55 ;;
+            arm64) id=17344600512; digest=cea1f76ffb4a1eb206db03d66e1e5f71b3e7c46ec311b08dfa13e9c04c46a68e ;;
+            *) exit 2 ;;
+          esac
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" |
+            jq -e --arg n "$name" --arg run "$NATIVE_RUN" --arg src "$PRODUCT" --arg dig "sha256:$digest" '
+              .name==$n and .digest==$dig and (.expired|not) and
+              (.workflow_run.id|tostring)==$run and .workflow_run.head_sha==$src'
+          git merge-base --is-ancestor "$PRODUCT" "$GITHUB_SHA"
+          git diff --exit-code "$PRODUCT" "$GITHUB_SHA" -- crates r0 Cargo.toml Cargo.lock .cargo android/root-app/policy tools/m0_android_root_native_build.sh
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: m0-android-root-native-${{ matrix.arch }}
+          path: prior-android
+          run-id: ${{ env.NATIVE_RUN }}
+          github-token: ${{ github.token }}
+      - name: Parse kernel fixtures and build architecture-specific observer
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:?official hosted Android SDK}"
+          "$sdk/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION" 'platforms;android-35' 'build-tools;35.0.0'
+          cc -std=c11 -O2 -Wall -Wextra -Werror android/root-app/ci/app_trace_test.c -o "$RUNNER_TEMP/apptrace-test"
+          "$RUNNER_TEMP/apptrace-test"
+          case "$ARCH" in
+            amd64) target=x86_64-linux-android28;;
+            arm64) target=aarch64-linux-android28;;
+          esac
+          ndk="$sdk/ndk/$NDK_VERSION/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          "$ndk/$target-clang" -std=c11 -O2 -Wall -Wextra -Werror -fPIE -pie \
+            -Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384 android/root-app/diagnostic/app_trace.c \
+            -o "$RUNNER_TEMP/libwbd_apptrace.so"
+          "$ndk/llvm-readelf" -h -l "$RUNNER_TEMP/libwbd_apptrace.so"
+      - name: Preserve exact original native binaries, sign and verify the separate diagnostic APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:?}"
+          (cd prior-android && sha256sum -c SHA256SUMS && sha256sum -c APK_SHA256)
+          "$sdk/build-tools/35.0.0/apksigner" verify prior-android/wbd-root-debug.apk
+          python3 - <<'PY'
+          import hashlib,json,os,pathlib,zipfile
+          arch=os.environ['ARCH']; src=os.environ['PRODUCT']
+          old=pathlib.Path('prior-android')
+          assert json.loads((old/'manifest.json').read_text())['source_sha']==src
+          prefix=f'native-{arch}'
+          out=pathlib.Path('trace-assets')/prefix
+          out.mkdir(parents=True)
+          with zipfile.ZipFile(old/'wbd-root-debug.apk') as apk:
+              for item in ('SOURCE','manifest.json',f'wbd-v4-client-{arch}',f'libwbd_engine-{arch}.so'):
+                  (out/item).write_bytes(apk.read(f'assets/{prefix}/'+item))
+          assert (out/'SOURCE').read_text().strip()==src
+          for a,b in ((f'wbd-v4-client-{arch}','wbd-v4-client'),(f'libwbd_engine-{arch}.so','libwbd_engine.so')):
+              assert hashlib.file_digest((old/b).open('rb'),'sha256').hexdigest()==hashlib.file_digest((out/a).open('rb'),'sha256').hexdigest()
+          PY
+          mkdir dist
+          case "$ARCH" in amd64) arch_label=x86_64;; arm64) arch_label=arm64;; esac
+          apk="dist/WBD-Root-0.3088-AppTrace-$arch_label.apk"
+          EXPECTED_SOURCE="$GITHUB_SHA" WBD_ANDROID_REPLAY_NATIVE_SOURCE="$PRODUCT" \
+            WBD_ANDROID_APK_MODE=ipv6-cellular-l3-native WBD_ANDROID_APP_TRACE_BUILD=1 \
+            WBD_ANDROID_APP_TRACE_HELPER="$RUNNER_TEMP/libwbd_apptrace.so" WBD_ANDROID_NATIVE_ASSETS="$PWD/trace-assets" \
+            bash android/root-app/ci/build-m0-root-apk.sh "$apk"
+          "$sdk/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$apk" > dist/signature.txt
+          "$sdk/build-tools/35.0.0/aapt2" dump badging "$apk" > dist/badging.txt
+          grep -F "package: name='org.wbdnext.rootclient.h3088trace' versionCode='3088' versionName='0.3088-apptrace'" dist/badging.txt
+          python3 - "$apk" <<'PY'
+          import hashlib,json,os,pathlib,sys,zipfile
+          arch=os.environ['ARCH']; src=os.environ['PRODUCT']; current=os.environ['GITHUB_SHA']
+          prefix=f'assets/native-{arch}/'; abi='arm64-v8a' if arch=='arm64' else 'x86_64'
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              helper=f'lib/{abi}/libwbd_apptrace.so'
+              assert z.read(helper)==(pathlib.Path(os.environ['RUNNER_TEMP'])/'libwbd_apptrace.so').read_bytes()
+              assert z.read('assets/apptrace-source').decode().strip()==current
+              assert z.read(prefix+'SOURCE').decode().strip()==src
+              assert z.read(prefix+'managed-dns-policy-v1')==b'ipv4-owned-dns-v1\n'
+              old=pathlib.Path('prior-android')
+              assert z.read(prefix+f'wbd-v4-client-{arch}')==(old/'wbd-v4-client').read_bytes()
+              assert z.read(prefix+f'libwbd_engine-{arch}.so')==(old/'libwbd_engine.so').read_bytes()
+              print(json.dumps({'app_source':current,'native_source':src,'architecture':abi,
+                   'apk_sha256':hashlib.file_digest(open(sys.argv[1],'rb'),'sha256').hexdigest()}))
+          PY
+          (cd dist && sha256sum *.apk > SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: h3088-android-apptrace-${{ matrix.arch }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14
+

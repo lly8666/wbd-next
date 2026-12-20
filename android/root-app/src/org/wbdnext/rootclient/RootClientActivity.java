@@ -339,7 +339,10 @@ public final class RootClientActivity extends Activity {
     private LinearLayout diagnosticsPanel;
     private static final String ACTIVE_SLOT="active-server-slot";
     private TextView status,diagnosticExportResult,dnsStatusBrief,fecStatusText,m4TrafficBrief;
-    private static final int SAFE_DIAGNOSTIC_SAVE=2042;
+    private static final int SAFE_DIAGNOSTIC_SAVE=2042, APP_TRACE_SAVE=2049;
+    private Button appTraceStart,appTraceStop,appTraceMark,appTraceShare,appTraceSave;
+    private TextView appTraceStatus;
+    private File pendingAppTraceSave;
     private static final int LOCAL_TLS_CA_IMPORT=2043;
     private static final int PROFILE_BUNDLE_EXPORT=2046;
     private static final int PROFILE_BUNDLE_IMPORT=2047;
@@ -357,6 +360,104 @@ public final class RootClientActivity extends Activity {
             return n>0?new String(data,0,n,StandardCharsets.US_ASCII).trim():"";
         }catch(Exception unavailable){return "";}
     }
+    private void pickAppTrace(){
+        RootRouteScope live=RootClientService.activeUiScope;
+        if((live==null?routeScope:live).requiresVpnConsent()){
+            appTraceStatus.setText("App 联网记录使用 Root 模式，不启动系统 VPN。");
+            return;
+        }
+        List<InstalledAppTarget> choices=InstalledAppCatalog.discoverable(this);
+        String[] first={"com.google.android.youtube","com.openai.chatgpt","com.android.chrome"};
+        choices.sort(java.util.Comparator.<InstalledAppTarget>comparingInt(a->{
+            for(int i=0;i<first.length;i++)if(first[i].equals(a.packageName))return i;
+            return first.length;
+        }).thenComparing(a->a.title()));
+        if(choices.isEmpty()){appTraceStatus.setText("未找到可选择的应用");return;}
+        CharSequence[] labels=new CharSequence[choices.size()];
+        boolean[] pick=new boolean[choices.size()];
+        for(int i=0;i<choices.size();i++)labels[i]=choices.get(i).title();
+        new AlertDialog.Builder(this).setTitle("选择 1 到 3 个 App")
+            .setMultiChoiceItems(labels,pick,(d,i,on)->pick[i]=on)
+            .setNegativeButton("取消",null)
+            .setPositiveButton("开始 2 分钟记录",(dialog,which)->{
+                ArrayList<InstalledAppTarget> targets=new ArrayList<>();
+                for(int i=0;i<pick.length;i++)if(pick[i])targets.add(choices.get(i));
+                if(targets.isEmpty()||targets.size()>3){
+                    appTraceStatus.setText("请选择 1 到 3 个 App；也可选 Chrome 同时对照");
+                    return;
+                }
+                if(RootAppTrace.start(this,targets,signedSource()))refreshAppTrace();
+                else appTraceStatus.setText("无法启动：App 已变更、共享 UID 重复，或已有记录");
+            }).show();
+    }
+    private void refreshAppTrace(){
+        if(appTraceStatus==null)return;
+        boolean active=RootAppTrace.active(), finishing=RootAppTrace.stopping();
+        File zip=active?null:RootAppTrace.latest(this);
+        setTextIfChanged(appTraceStatus,active?RootAppTrace.status():
+            (zip==null?RootAppTrace.status():"有可分享的 App 联网记录 · "+zip.length()/1024+" KB"));
+        appTraceStart.setEnabled(!active);
+        appTraceMark.setEnabled(active&&!finishing);
+        appTraceStop.setEnabled(active&&!finishing);
+        appTraceShare.setEnabled(zip!=null);
+        appTraceSave.setEnabled(zip!=null);
+    }
+    private void shareAppTrace(){
+        File f=RootAppTrace.latest(this);
+        if(f==null)return;
+        try{
+            Uri uri=RootAppTraceFile.uri(this,f);
+            Intent send=new Intent(Intent.ACTION_SEND).setType("application/zip")
+                .putExtra(Intent.EXTRA_STREAM,uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            send.setClipData(ClipData.newRawUri("WBD App 联网记录",uri));
+            startActivity(Intent.createChooser(send,"分享 App 联网记录"));
+        }catch(RuntimeException unavailable){appTraceStatus.setText("没有可分享的应用，可先保存 ZIP");}
+    }
+    private void saveAppTrace(){
+        File f=RootAppTrace.latest(this);
+        if(f==null)return;
+        try{
+            Intent save=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                .setType("application/zip").putExtra(Intent.EXTRA_TITLE,f.getName());
+            pendingAppTraceSave=f;
+            startActivityForResult(save,APP_TRACE_SAVE);
+        }catch(RuntimeException unavailable){
+            pendingAppTraceSave=null;
+            appTraceStatus.setText("无法打开文件保存器，可改用分享");
+        }
+    }
+    private void writeAppTrace(Intent data){
+        File f=pendingAppTraceSave==null?RootAppTrace.latest(this):pendingAppTraceSave;
+        pendingAppTraceSave=null;
+        if(f==null||data==null||data.getData()==null)return;
+        Uri uri=data.getData();
+        new Thread(()->{
+            boolean ok=false;
+            try(InputStream in=new java.io.FileInputStream(f);
+                OutputStream out=getContentResolver().openOutputStream(uri,"wt")){
+                if(out==null)throw new java.io.IOException("no output stream");
+                byte[] tmp=new byte[16*1024];int len;
+                while((len=in.read(tmp))!=-1)out.write(tmp,0,len);
+                out.flush();ok=true;
+            }catch(Exception ignored){}
+            final String message=ok?"ZIP 已保存":"未能写入所选位置";
+            ui.post(()->android.widget.Toast.makeText(this,message,android.widget.Toast.LENGTH_SHORT).show());
+        },"wbd-apptrace-export").start();
+    }
+    private void addAppTrace(LinearLayout pane){
+        if(!RootAppTrace.available(this))return;
+        pane.addView(text("App 联网记录",16,INK,true));
+        pane.addView(text("选择 App，点开始，看到「记录中」再去复现。完成后回到 WBD 停止并分享 ZIP。可以记录真实网络地址，不记录账号、密钥和内容。",13,MUTED,false));
+        appTraceStatus=text("",13,MUTED,false);pane.addView(appTraceStatus);
+        appTraceStart=action("开始 App 联网记录",false,this::pickAppTrace);
+        appTraceStart.setContentDescription("M0_APP_TRACE_START");pane.addView(appTraceStart);
+        appTraceMark=action("标记当前时刻",false,RootAppTrace::mark);pane.addView(appTraceMark);
+        appTraceStop=action("停止记录",false,()->{RootAppTrace.finish();refreshAppTrace();});pane.addView(appTraceStop);
+        appTraceShare=action("分享记录 ZIP",false,this::shareAppTrace);pane.addView(appTraceShare);
+        appTraceSave=action("保存记录 ZIP",false,this::saveAppTrace);pane.addView(appTraceSave);
+        refreshAppTrace();
+    }
+
     private void exportSafeDiagnostic(){
         // SAF lets the user choose where to save a bounded, allowlisted TXT.
         // Never open logcat, root journals, network sockets or native stdout.
@@ -623,6 +724,10 @@ public final class RootClientActivity extends Activity {
             onAllProfilesResult(requestCode,resultCode,data);
             return;
         }
+        if(requestCode==APP_TRACE_SAVE){
+            if(resultCode==RESULT_OK)writeAppTrace(data);else pendingAppTraceSave=null;
+            return;
+        }
         if(requestCode!=SAFE_DIAGNOSTIC_SAVE||diagnosticExportResult==null)return;
         if(resultCode!=RESULT_OK||data==null||data.getData()==null){
             diagnosticExportResult.setText("未导出诊断（用户取消或位置不可用）");
@@ -659,6 +764,7 @@ public final class RootClientActivity extends Activity {
                     RootClientService.sessionOwnerActive,RootClientService.startDispatchPending.get()));
             }
             refreshHome();
+            refreshAppTrace();
             if(fecStatusText!=null)setTextIfChanged(fecStatusText,RootReleaseCopy.fec(RootClientService.fecStatus));
             ui.postDelayed(this,1000);
         }
@@ -2051,6 +2157,7 @@ public final class RootClientActivity extends Activity {
         fecStatusText.setTextIsSelectable(true);
         // Actual authenticated original Rust revision, not an E2E claim.
         pane.addView(fecStatusText);
+        addAppTrace(pane);
         Button exportDiagnostic=new Button(this);
         exportDiagnostic.setText("导出诊断");
         exportDiagnostic.setOnClickListener(v->exportSafeDiagnostic());

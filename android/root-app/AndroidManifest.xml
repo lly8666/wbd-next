@@ -35,7 +35,7 @@
     <application android:label="WBD"
                  android:theme="@android:style/Theme.Material.Light.NoActionBar"
                  android:usesCleartextTraffic="false"
-                 android:allowBackup="false">
+                 android:allowBackup="false" android:extractNativeLibs="true">
         <activity android:name="org.wbdnext.rootclient.RootClientActivity"
                   android:windowSoftInputMode="adjustResize"
                   android:exported="true">
@@ -56,5 +56,8 @@
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                       android:value="User-initiated rooted original WBD Go/Rust raw TUN owner with joined Stop"/>
         </service>
+        <provider android:name="org.wbdnext.rootclient.RootAppTraceFile"
+                  android:authorities="org.wbdnext.rootclient.apptrace"
+                  android:exported="false" android:grantUriPermissions="true"/>
     </application>
 </manifest>

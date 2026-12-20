@@ -21,10 +21,12 @@ version_name=0.3037-dev
 manifest="$repo/android/root-app/AndroidManifest.xml"
 mode="${WBD_ANDROID_APK_MODE:-native}"
 native_source="${WBD_ANDROID_REPLAY_NATIVE_SOURCE:-$source_sha}"
+app_trace="${WBD_ANDROID_APP_TRACE_BUILD:-0}"
+[[ "$app_trace" == 0 || ( "$app_trace" == 1 && "$mode" == ipv6-cellular-l3-native ) ]]
 if [[ "$native_source" != "$source_sha" ]]; then
     # An APK-only correction keeps the tested native binary and its own
     # source identity. Refuse replay if any native build input changed.
-    [[ "$mode" == ipv6-cellular-l3-native && "${WBD_ANDROID_DNS_MENU_BUILD:-0}" == 1 ]]
+    [[ "$mode" == ipv6-cellular-l3-native && ( "${WBD_ANDROID_DNS_MENU_BUILD:-0}" == 1 || "$app_trace" == 1 ) ]]
     [[ "$native_source" =~ ^[a-f0-9]{40}$ ]]
     git -C "$repo" merge-base --is-ancestor "$native_source" "$source_sha"
     git -C "$repo" diff --quiet "$native_source" "$source_sha" -- \
@@ -38,7 +40,7 @@ if [[ "$mode" == ipv6-cellular-l3-native || ( "${WBD_ANDROID_ENABLE_MANAGED_DNS:
 fi
 if [[ "$mode" == ui-only ]]; then
     # No payload, separate package and label. Never an install-over APK.
-    sed 's/package="org.wbdnext.rootclient"/package="org.wbdnext.rootclient.uitest"/; s/android:label="WBD"/android:label="WBD UI Test"/' \
+    sed 's/package="org.wbdnext.rootclient"/package="org.wbdnext.rootclient.uitest"/; s/android:label="WBD"/android:label="WBD UI Test"/; s/android:authorities="org.wbdnext.rootclient.apptrace"/android:authorities="org.wbdnext.rootclient.uitest.apptrace"/' \
         "$manifest" >"$work/ui-manifest.xml"
     manifest="$work/ui-manifest.xml"
     package=org.wbdnext.rootclient.uitest
@@ -99,7 +101,12 @@ elif [[ "$mode" == native || "$mode" == diagnostic-native || "$mode" == handoff-
             label="WBD Root 0.3053"
             version_code=3053
             version_name=0.3053
-            if [[ "${WBD_ANDROID_FAMILY_BUILD:-0}" == 4 ]]; then
+            if [[ "$app_trace" == 1 ]]; then
+                package=org.wbdnext.rootclient.h3088trace
+                label='WBD Root 0.3088 App Trace'
+                version_code=3088
+                version_name=0.3088-apptrace
+            elif [[ "${WBD_ANDROID_FAMILY_BUILD:-0}" == 4 ]]; then
                 package=org.wbdnext.rootclient.h3084qual
                 label="WBD Root 0.3084 Test"
                 version_code=3084
@@ -141,7 +148,7 @@ elif [[ "$mode" == native || "$mode" == diagnostic-native || "$mode" == handoff-
                 version_name=0.3075
             fi
         fi
-        sed "s/package=\"org.wbdnext.rootclient\"/package=\"$package\"/; s/android:label=\"WBD\"/android:label=\"$label\"/" \
+        sed "s/package=\"org.wbdnext.rootclient\"/package=\"$package\"/; s/android:label=\"WBD\"/android:label=\"$label\"/; s/android:authorities=\"org.wbdnext.rootclient.apptrace\"/android:authorities=\"$package.apptrace\"/" \
             "$manifest" >"$work/candidate-manifest.xml"
         manifest="$work/candidate-manifest.xml"
     fi
@@ -170,6 +177,14 @@ assert required <= actual and actual <= required.union(*optional_sets) and len(a
 for optional in optional_sets:
     assert (actual & optional) in (set(), optional), "incomplete optional dataset"
 PY
+    if [[ "$app_trace" == 1 ]]; then
+        helper="${WBD_ANDROID_APP_TRACE_HELPER:?compiled Android trace helper required}"
+        test -f "$helper"
+        if [[ -d "$assets/native-arm64" ]]; then abi=arm64-v8a; else abi=x86_64; fi
+        mkdir -p "$work/lib/$abi"
+        cp "$helper" "$work/lib/$abi/libwbd_apptrace.so"
+        printf '%s\n' "$source_sha" > "$work/assets/apptrace-source"
+    fi
     for prefix in native-arm64 native-amd64; do
         if [[ -d "$assets/$prefix" ]]; then cp -R -- "$assets/$prefix" "$work/assets/"; fi
     done
@@ -203,14 +218,14 @@ else
 fi
 find "$repo/android/root-app/src" -name '*.java' -type f | sort >"$work/source.list"
 javac -encoding UTF-8 --release 8 -classpath "$android_jar" -d "$work/classes" @"$work/source.list"
-if [[ "$version_code" == 3075 || "$version_code" == 3076 || "$version_code" == 3077 || "$version_code" == 3078 || "$version_code" == 3080 || "$version_code" == 3082 || "$version_code" == 3083 || "$version_code" == 3084 ]]; then
+if [[ "$version_code" == 3075 || "$version_code" == 3076 || "$version_code" == 3077 || "$version_code" == 3078 || "$version_code" == 3080 || "$version_code" == 3082 || "$version_code" == 3083 || "$version_code" == 3084 || "$version_code" == 3088 ]]; then
     mkdir -p "$work/host-tests"
     javac -encoding UTF-8 --release 8 -cp "$work/classes:$android_jar" -d "$work/host-tests" \
         "$repo"/android/root-app/ci/{RootCellular,RootPostauthStage,NetworkScopeGate,RootM0ConnectionOptions}Test.java
     for t in RootCellularTest RootPostauthStageTest NetworkScopeGateTest RootM0ConnectionOptionsTest; do
         java -cp "$work/classes:$work/host-tests:$android_jar" "org.wbdnext.rootclient.$t"
     done
-    if [[ "$version_code" == 3076 || "$version_code" == 3077 || "$version_code" == 3078 || "$version_code" == 3080 || "$version_code" == 3082 || "$version_code" == 3083 || "$version_code" == 3084 ]]; then
+    if [[ "$version_code" == 3076 || "$version_code" == 3077 || "$version_code" == 3078 || "$version_code" == 3080 || "$version_code" == 3082 || "$version_code" == 3083 || "$version_code" == 3084 || "$version_code" == 3088 ]]; then
         javac -encoding UTF-8 --release 8 -cp "$work/classes:$android_jar" -d "$work/host-tests" \
             "$repo/android/root-app/ci/RootRouteScopeTest.java"
         java -cp "$work/classes:$work/host-tests:$android_jar" org.wbdnext.rootclient.RootRouteScopeTest
@@ -221,6 +236,7 @@ jar cf "$work/classes.jar" -C "$work/classes" .
 "$bt/aapt2" link -I "$android_jar" --manifest "$manifest" --min-sdk-version 28 --target-sdk-version 35 \
     --version-code "$version_code" --version-name "$version_name" -A "$work/assets" -o "$work/base.apk"
 (cd "$work/dex" && zip -q "$work/base.apk" classes*.dex)
+if [[ "$app_trace" == 1 ]]; then (cd "$work" && zip -q "$work/base.apk" "lib/$abi/libwbd_apptrace.so"); fi
 "$bt/zipalign" -f 4 "$work/base.apk" "$work/aligned.apk"
 # Qualification key only; do not replace any product signer or existing device package.
 keytool -genkeypair -keystore "$work/test-key.p12" -storetype PKCS12 -alias androiddebugkey \

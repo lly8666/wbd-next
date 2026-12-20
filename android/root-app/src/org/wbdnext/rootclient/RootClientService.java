@@ -108,6 +108,7 @@ public final class RootClientService extends Service {
     }
     private void trace(RootDiagnosticReceipt.Event event){
         if(diagnostics!=null)diagnostics.record(event);
+        RootAppTrace.ownerEvent(event.name());
         Log.i("WBD_ROOT_DIAG",event.name());
     }
 
@@ -711,6 +712,8 @@ public final class RootClientService extends Service {
                     :RootDiagnosticReceipt.Event.SERVER_COLD_PEER_NATIVE_DNS_PENDING);
             if(!ServerAddress.isIPv4Literal(peer)&&ServerAddress.isIPv4Literal(peerForGo))
                 trace(RootDiagnosticReceipt.Event.SERVER_BOOTSTRAP_SELECTED_NETWORK_IPV4);
+            RootAppTrace.ownerSelected(net,fecMode+"/"+fecProfile,
+                tunnelDNS?"tunnel":physicalDNS?"direct":cnSplitDNS?"split":"system",targetUids,excludedAppIDs,peerForGo);
             status="ROOT_STARTING — exact native SOURCE "+code.source.substring(0,12);
             Process p;
             synchronized(ownerLaunchLock){
@@ -761,6 +764,7 @@ public final class RootClientService extends Service {
                         diagnostics.recordPostauthStage(line);
                         diagnostics.recordNormalNativeReadback(line);
                     }
+                    RootAppTrace.ownerLine(line);
                     String live=RootM4TrafficBrief.fromNative(line);
                     if(live!=null&&generation.equals(ownerToken)&&!stopping.get())liveTraffic=live;
                     if(line.length()<128){
@@ -1406,6 +1410,7 @@ public final class RootClientService extends Service {
             root=null;
             selection=null;
             ownerToken=null;
+            RootAppTrace.ownerEnded();
             fecStatus="会话已结束；"+fecStatus;
             stopWatchingPhysicalNetwork();
             stopWatchingSelectedPackage();
