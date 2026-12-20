@@ -16,6 +16,14 @@ import(
 )
 
 const tetherIngress=0xfffffff2
+func tetherTCAttribute(kind uint16, value []byte) []byte {
+    n:=4+len(value)
+    b:=make([]byte,(n+3)&^3)
+    binary.NativeEndian.PutUint16(b,uint16(n))
+    binary.NativeEndian.PutUint16(b[2:],kind)
+    copy(b[4:],value)
+    return b
+}
 func tetherTC32(b []byte)uint32{if len(b)!=4{return 0};return binary.NativeEndian.Uint32(b)}
 func tetherTCAttrs(b []byte)(map[uint16][]byte,error){
  a:=map[uint16][]byte{}
@@ -114,16 +122,16 @@ func tetherPinFD(pin string)(int,uint32,error){
 func tetherTCChange(h TetherBPFHook,add bool)error{
  if !h.valid(){return fmt.Errorf("invalid tether tc attachment")}
  b:=tetherTCMsg(h.Index,h.Handle,h.Info)
- b=append(b,dnsNLAttr(1,[]byte("bpf\x00"))...)
+ b=append(b,tetherTCAttribute(1,[]byte("bpf\x00"))...)
  typ,flags:=uint16(45),uint16(4)
  if add{
   fd,id,e:=tetherPinFD(h.Pin);if e!=nil{return e};defer syscall.Close(fd)
   if id!=h.ProgramID{return fmt.Errorf("pinned tether program ID changed")}
-  opts:=dnsNLAttr(6,dnsNL32(uint32(fd)))
-  opts=append(opts,dnsNLAttr(7,append([]byte(h.Name),0))...)
-  opts=append(opts,dnsNLAttr(8,dnsNL32(1))...)
-  if h.Flags!=0{opts=append(opts,dnsNLAttr(9,dnsNL32(h.Flags))...)}
-  b=append(b,dnsNLAttr(2,opts)...)
+  opts:=tetherTCAttribute(6,dnsU32(uint32(fd)))
+  opts=append(opts,tetherTCAttribute(7,append([]byte(h.Name),0))...)
+  opts=append(opts,tetherTCAttribute(8,dnsU32(1))...)
+  if h.Flags!=0{opts=append(opts,tetherTCAttribute(9,dnsU32(h.Flags))...)}
+  b=append(b,tetherTCAttribute(2,opts)...)
   typ,flags=44,4|0x200|0x400
  }
  _,e:=tetherTCRequest(typ,flags,b);return e

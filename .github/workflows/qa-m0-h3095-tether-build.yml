@@ -3,7 +3,7 @@ name: H3095 exact-source Android Root sharing build
 on:
   push:
     branches: [experiment/m0-win-android-integration-h3085]
-    paths: [.github/workflows/qa-m0-h3095-tether-build.yml]
+    paths: [.github/workflows/qa-m0-h3095-tether-build.yml, android/root-app/**, r0/go_overlay/internal/v4productcli/**]
 permissions:
   contents: read
 jobs:

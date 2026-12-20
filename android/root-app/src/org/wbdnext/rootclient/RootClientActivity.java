@@ -139,7 +139,7 @@ public final class RootClientActivity extends Activity {
     private RootRouteScope routeScope=RootRouteScope.ALL_APPS,lastAppScope=RootRouteScope.ALL_APPS;
     private RadioGroup scopeModes;
     private final RadioButton[] scopeButtons=new RadioButton[RootRouteScope.values().length];
-    private TextView scopeHelp;
+    private TextView scopeHelp,tetherStateText;
     private LinearLayout appPolicyCard,appDnsCard,appListCard,tetherCard;
     private boolean deviceConsentPending;
 
@@ -181,12 +181,14 @@ public final class RootClientActivity extends Activity {
         boolean device=routeScope.requiresVpnConsent();
         for(RadioButton b:scopeButtons)if(b!=null)b.setEnabled(!busy);
         setTextIfChanged(scopeHelp,routeScope.usesRootSystemTun()
-            ?"不用 Android VPN。通过现有 Root TUN 接管本机应用和系统进程的默认 IPv4 流量。显式绑定其他网络、热点流量和服务器建链保持原路径；普通应用仍不走外部 IPv6。应用名单设置会保留但不在此模式使用。"
+            ?"不用 Android VPN。通过现有 Root TUN 接管本机应用和系统进程的默认 IPv4 流量。Android 16 自动跟随热点/USB；显式绑定其他网络和服务器建链保留原路径。普通应用仍不走外部 IPv6。应用名单设置会保留但不在此模式使用。"
             :"使用 Root 接管普通 APP；系统 UID、WBD 和 Root 管理器不在此模式范围内。");
         appPolicyCard.setVisibility(device?View.GONE:View.VISIBLE);
         appDnsCard.setVisibility(device?View.GONE:View.VISIBLE);
         appListCard.setVisibility(device||routeScope.usesRootSystemTun()?View.GONE:View.VISIBLE);
-        tetherCard.setVisibility(routeScope==RootRouteScope.ALL_APPS?View.VISIBLE:View.GONE);
+        tetherCard.setVisibility(routeScope.usesRootSystemTun()||routeScope==RootRouteScope.ALL_APPS?View.VISIBLE:View.GONE);
+        tetherSharing.setVisibility(routeScope.usesRootSystemTun()?View.GONE:View.VISIBLE);
+        tetherChoices.setVisibility(routeScope.usesRootSystemTun()?View.GONE:View.VISIBLE);
         selectedAppControls.setVisibility(routeScope==RootRouteScope.SELECTED_APPS?View.VISIBLE:View.GONE);
         bypassAppControls.setVisibility(routeScope==RootRouteScope.ALL_APPS?View.VISIBLE:View.GONE);
         if(autoNetworkRecovery!=null)autoNetworkRecovery.setEnabled(!device);
@@ -796,6 +798,7 @@ public final class RootClientActivity extends Activity {
             }
             refreshHome();
             refreshAppTrace();
+            if(tetherStateText!=null)setTextIfChanged(tetherStateText,RootClientService.tetherStatus);
             if(fecStatusText!=null)setTextIfChanged(fecStatusText,RootReleaseCopy.fec(RootClientService.fecStatus));
             ui.postDelayed(this,1000);
         }
@@ -1898,6 +1901,8 @@ public final class RootClientActivity extends Activity {
         tetherChoices.setEnabled(false);
         pane.addView(tetherChoices,new LinearLayout.LayoutParams(-1,dp(48)));
         tetherSharing.setOnCheckedChangeListener((button,checked)->refreshTetherControls());
+        tetherStateText=text("",13,MUTED,false);
+        pane.addView(tetherStateText);
         pane=advancedTransport;
         outerRepair=new CheckBox(this);
         outerRepair.setText("外层重传");
