@@ -19,6 +19,7 @@ jobs:
       WBD_OUTER_STRESS: ge20
       WBD_H3058_BROWSER_UPLOAD: '1'
       WBD_H3085_BROWSER_UPLOAD: '1'
+      WBD_H3068_ADAPTIVE_UPLOAD: '1'
       WBD_H3086_SPEEDTEST_GROUP: '1'
       WBD_H3087_TRACE: '1'
       WBD_H3087_SERVER_ID: '57113'
@@ -241,7 +242,7 @@ jobs:
           retention-days: 14
   linux:
     name: Linux Edge, fixed node
-    if: contains(github.event.head_commit.message, '[h3087-direction]')
+    if: contains(github.event.head_commit.message, '[h3087-direction]') && !contains(github.event.head_commit.message, '[h3087-win-only]')
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     env:
