@@ -7,7 +7,6 @@ import (
     "fmt"
     "io"
     "net"
-    "net/netip"
     "os"
     "os/exec"
     "strconv"
