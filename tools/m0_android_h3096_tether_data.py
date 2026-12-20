@@ -35,22 +35,23 @@ CLIENTS=("h3096-first","h3096-later")
 
 
 @contextmanager
-def downstream_guest():
-    devices=re.findall(r"(?m)^\d+: (eth\d+)(?:[@:]|\s)",f.guest("ip","-o","link","show"))
-    assert len(devices)==1,("wired TAP not available",devices)
-    down,=devices
-    index=int(f.guest("cat","/sys/class/net/"+down+"/ifindex"))
+def downstream_guest(up):
+    # The secondary QEMU TAP is not wired through when using classic Wi-Fi.
+    # This tagged VLAN instead traverses the already proven wired TAP.
+    down, tagged, vid = "wbdqa196", "h3096tag", "196"
     with ExitStack() as live:
         f.host("ip","link","add",BRIDGE,"type","bridge")
         live.callback(f.host,"ip","link","del",BRIDGE)
         f.host("ip","link","set",BRIDGE,"up")
-        f.host("ip","link","set",f.ISOLATED_WIRED_TAP,"master",BRIDGE)
-        live.callback(f.host,"ip","link","set",f.ISOLATED_WIRED_TAP,"nomaster")
+        f.host("ip","link","add","link",f.TAP,"name",tagged,"type","vlan","id",vid)
+        live.callback(f.host,"ip","link","del",tagged)
+        f.host("ip","link","set",tagged,"master",BRIDGE,"up")
+        f.guest("ip","link","add","link",up,"name",down,"type","vlan","id",vid)
+        live.callback(f.guest,"ip","link","del",down)
         f.guest("ip","link","set",down,"up")
+        index=int(f.guest("cat","/sys/class/net/"+down+"/ifindex"))
         f.guest("ip","-4","addr","add",APPD+"/24","dev",down)
-        live.callback(f.guest,"ip","-4","addr","del",APPD+"/24","dev",down)
         f.guest("ip","-6","addr","add",V6+"1/64","dev",down,"nodad")
-        live.callback(f.guest,"ip","-6","addr","del",V6+"1/64","dev",down)
         prior=f.guest("cat","/proc/sys/net/ipv4/ip_forward")
         if prior!="1":
             f.guest("ndc","ipfwd","enable","wbd_h3096_fixture")
@@ -78,7 +79,8 @@ def add_client(live,i):
     f.ns(ns,"ip","-6","addr","add",V6+str(20+i)+"/64","dev",dev,"nodad")
     f.ns(ns,"ip","-4","route","add","default","via",APPD)
     f.ns(ns,"ip","-6","route","add","default","via",V6+"1")
-    f.ns(ns,"ping","-c","1","-W","3",APPD)
+    if not ping(ns,APPD,required=None):
+        raise AssertionError(("owned tagged VLAN no IPv4 link",f.ns(ns,"ip","neigh","show"),f.guest("ip","-d","link","show","wbdqa196")))
     return ns
 
 
@@ -99,6 +101,13 @@ def physical_forward(down,up,outer6):
         a=("pref","21027","iif",down,"lookup",table)
         f.guest(*ip,"add",*a)
         live.callback(f.guest,*ip,"del",*a)
+        # The fixture VLAN is not registered by stock Tethering. Emulate
+        # the downstream subnet's usual netd local-network output routes.
+        for family,prefix in (("-4",PFX),("-6",V6+"/64")):
+            for prev,indir in (("21028",up),("20008","lo")):
+                tuple_=("pref",prev,"to",prefix,"iif",indir,"lookup","main")
+                f.guest("ip",family,"rule","add",*tuple_)
+                live.callback(f.guest,"ip",family,"rule","del",*tuple_)
         for args in (
             ("iptables","filter","FORWARD","-i",down,"-o",up,"-s",PFX,"-m","comment","--comment","h3096-physical","-j","ACCEPT"),
             ("iptables","filter","FORWARD","-i",up,"-o",down,"-d",PFX,"-m","comment","--comment","h3096-physical","-j","ACCEPT"),
@@ -165,16 +174,11 @@ print('UDP47_1200_TCP6553_EOF_PASS')
 
 
 def dns(ns,zone):
-    import socket
     # dig uses the unmodified client Ethernet route. Both original family
     # tuples are intentional; only the resolver's IPv4 upstream sees them.
     for af,ipaddr in (("-4","192.0.2.53"),("-6","fd42:b0d:79::53")):
         for tcp in ([],["+tcp"]):
-            stem=f"global.{zone.selected_nonce}.m0.test"
-            # ManagedZone accepts qnames qualified for its chosen probe.
-            # Read the caller-supplied ordinary instrumented name labels.
-            tok=zone.selected_nonce
-            stem=f"global.{tok}.m0.test."
+            stem=f"global.{zone.selected_nonce}.m0.test."
             opts=[af,"@"+ipaddr,"+time=3","+tries=1","+short",*tcp]
             a=f.ns(ns,"dig",*opts,stem,"A",timeout=12).strip()
             assert a==OK_DNS,(ipaddr,tcp,a)
@@ -194,7 +198,8 @@ def owner(work,guest,net,zone,path,port,exclusions,system,outer6):
           "--tls-verify-server","--tls-ca-pem",guest+"/cert.pem","--server-name",TLS_NAME,
           "--android-network-handle",net["network_handle"],"--android-route-all-apps","--android-route-exclude-appids",exclusions,
           "--android-system-dns-managed","--android-tether-snapshot",path,
-          "--outer-repair","off","--mode","normal",*zone.flags(guest)]
+          "--outer-repair","off","--mode","fec-fixed" if system else "normal",*zone.flags(guest)]
+    if system: args+=["--fec-profile","6"]
     if system: args+=["--android-root-system-tun"]
     if not outer6: args+=["--local-ip",f.CLIENT4]
     filename=work/"client.log"
@@ -247,17 +252,18 @@ def main():
         secrets=work/"lab-keys";secrets.mkdir(mode=0o700);keys(secrets)
         receipt["stage"]="BOOT_AND_OWNED_LINK"
         with managed_wire(), own_advertised_dns(work,managed_fixture=True) as (dhcp,advert), \
-             owned_wire_log(work,include_tcp=True) as wire, f.emulator(work,"wifi",True,api=36):
+             owned_wire_log(work,include_tcp=True) as wire, f.emulator(work,"ethernet",api=36):
             assert f.build_identity(api=36)["ro.build.version.sdk"]=="36"
             f.adb("install","-r",apk,timeout=65)
             f.guest("wm","dismiss-keyguard")
             with using_fixture_adbd() as enforce, ExitStack() as live:
                 assert enforce=="Enforcing"
+                f.guest("svc","wifi","disable")
                 f.guest("settings","put","global","private_dns_mode","off")
-                link=f.witness_links({},dhcp,require_ipv6=True,medium="wifi")
+                link=f.witness_links({},dhcp,require_ipv6=True,medium="ethernet")
                 a,b=work/"id-a",work/"id-b";a.mkdir();b.mkdir()
-                net=android_network(work,a,link["guest_iface"],"wifi")
-                excepted=android_network(work,b,link["guest_iface"],"wifi",EXCLUDED_PACKAGE)
+                net=android_network(work,a,link["guest_iface"],"ethernet")
+                excepted=android_network(work,b,link["guest_iface"],"ethernet",EXCLUDED_PACKAGE)
                 uid=f.guest("stat","-c","%u","/data/user/0/"+pkg)
                 excluded=",".join(map(str,sorted({int(uid),int(excepted["uid"])})))
                 assert uid.isdecimal() and len(excluded.split(","))==2
@@ -274,7 +280,7 @@ def main():
                     str(BASE/"m0_android_root_fec_switch.py"),"--owned-sink"],sink)
                 ready(q,sink,"OWNED_ORIGIN_READY")
                 f.ns(f.SERVER,"ip","-6","addr","add",OUTER6+"/64","dev","wan0","nodad")
-                with downstream_guest() as (down,index,cleanup), physical_forward(down,link["guest_iface"],True):
+                with downstream_guest(link["guest_iface"]) as (down,index,cleanup), physical_forward(down,link["guest_iface"],True):
                     receipt["stage"]="DOWNSTREAM_POSITIVE"
                     first=add_client(cleanup,0)
                     assert ping(first,f.SERVER4)
@@ -302,7 +308,12 @@ def main():
                                 if not system:
                                     assert ping(first,f.SERVER4)
                                     snap(snapfile,uid,down,index,True,version)
+                                receipt["stage"]="OFFLOAD_PAUSE_"+case.upper()
                                 scope_ready(log)
+                                dump=f.guest("dumpsys","-t","2","tethering","--short")
+                                result["owned_hal_report"]=next((l.strip() for l in dump.splitlines() if l.strip() in
+                                   ("Offload HALs not started","Offload disabled","Offload HALs started")), "unknown")
+                                assert result["owned_hal_report"] in ("Offload disabled","Offload HALs not started")
                                 result["route_get"]=f.guest("ip","-4","route","get",TARGET,"from","192.168.49.20","iif",down)
                                 assert "dev "+TUN in result["route_get"],result["route_get"]
                                 receipt["stage"]="ICMP_AND_BUSINESS_"+case.upper()

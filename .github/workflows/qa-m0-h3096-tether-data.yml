@@ -12,9 +12,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 19
     env:
-      PRODUCT: c1f3321d1a785e73d203adf7cc893c4a792e4665
-      WIRE_VERSION: "1"
-      APK_RUN: '50648084673'
+      PRODUCT: 50d1ab5b041170a016abbf64daa04ddc3def6c67
+      WIRE_VERSION: "2"
+      APK_RUN: '50652445443'
       PEER_RUN: '50572954662'
       PEER_PRODUCT: 0dcc8b0b4e0957bff367bed831cd64d398d15d7a
     steps:
@@ -39,7 +39,7 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$APK_RUN" |
             jq -e --arg product "$PRODUCT" '.status=="completed" and .conclusion=="success" and .head_sha==$product'
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$APK_RUN/artifacts" |
-            jq -e --arg product "$PRODUCT" '[.artifacts[] | select(.name=="h3095-android-tether-amd64" and (.expired|not) and .workflow_run.head_sha==$product)] | length==1'
+            jq -e --arg product "$PRODUCT" '[.artifacts[] | select(.name=="h3096-android-tether-amd64" and (.expired|not) and .workflow_run.head_sha==$product)] | length==1'
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17343814966" |
             jq -e --arg product "$PEER_PRODUCT" --arg run "$PEER_RUN" '
               .name=="m0-android-root-linux-peer" and (.expired|not) and
@@ -50,7 +50,7 @@ jobs:
           cmp "$RUNNER_TEMP/client-transport-trees" "$RUNNER_TEMP/peer-transport-trees"
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          name: h3095-android-tether-amd64
+          name: h3096-android-tether-amd64
           path: candidate
           run-id: ${{ env.APK_RUN }}
           github-token: ${{ github.token }}
@@ -66,8 +66,6 @@ jobs:
           sdk="${ANDROID_HOME:?official Android SDK}"
           "$sdk/cmdline-tools/latest/bin/sdkmanager" --install 'platforms;android-35' 'build-tools;35.0.0' 'platform-tools' 'emulator' 'system-images;android-36;default;x86_64' 'ndk;27.2.12479018'
           echo "$sdk/platform-tools" >> "$GITHUB_PATH"
-          "$sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android28-clang" \
-            -O2 -Wall -Wextra -Werror tools/m0_android_h3095_port53.c -o "$RUNNER_TEMP/hold-port53"
           test -c /dev/kvm
           test -c /dev/net/tun
           if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm; fi
@@ -77,7 +75,7 @@ jobs:
           tar -xf peer-download/linux-bundle.tar -C linux-peer
           (cd linux-peer && sha256sum -c SHA256SUMS)
           (cd candidate && sha256sum -c SHA256SUMS)
-          "$sdk/build-tools/35.0.0/apksigner" verify candidate/WBD-Root-0.3095-amd64.apk
+          "$sdk/build-tools/35.0.0/apksigner" verify candidate/WBD-Root-0.3096-amd64.apk
       - name: Downstream stock guest routes with ICMP, TCP, UDP and actual WBD peer
         env:
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
@@ -89,3 +87,21 @@ jobs:
           path: h3096-android-tether.json
           if-no-files-found: warn
           retention-days: 14
+  linux:
+    if: contains(github.event.head_commit.message, '[h3096-stock-downstream]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 9
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with: {go-version: '1.23.12', check-latest: false, cache: false}
+      - name: Actual dual-side IPv4 and DNS-independent IPv6 owner + state regression
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d)
+          cp -a r0/go_overlay/internal/v4productcli/rootjournal/. "$work/"
+          cd "$work"
+          go mod init wbd-h3096-scoped
+          go get golang.org/x/sys@v0.30.0
+          sudo -n env "PATH=$PATH" "GOMODCACHE=$(go env GOMODCACHE)" WBD_B104_REAL_NS=1 "WBD_B104_SOCKET_FIXTURE=$PWD/testdata/B104-forwarding-sockets.py" go test -count=1 -v -run 'Test(B104TetherIPv4RealDownstream|H3095TetherTwoDownstreamsKeepIndependentKernelOwnership|H3096)' .
