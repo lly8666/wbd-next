@@ -1815,7 +1815,7 @@ public final class RootClientActivity extends Activity {
         profileMigration.setVisibility(View.GONE);
         profileMigration.addView(text("请重新确认这份配置的应用、分流和解析方式，再保存。",14,MUTED,false));
         profileMigration.addView(action("确认更新配置",false,this::confirmSupportedProfile));
-        scopeCard.addView(profileMigration);
+        policyPanel.addView(profileMigration);
         pane=appDnsCard=section(pages[2],"DNS 解析","根模式建链后，隧道、直连和按域名分流接管本机普通 DNS（TCP/UDP 53）。不向 IPv6 DNS 服务器查询，不返回应用 AAAA；服务器启动解析独立。跟随系统不接管；应用自带加密 DNS 不由这里解析。");
         managedDnsAvailable=NativePayload.hasManagedDNS(this);
         TextView androidDNS=text("跟随 Android 解析设置；私人 DNS 不变。局域网 DNS 在适用时沿原网络访问。",14,MUTED,false);
@@ -2201,13 +2201,11 @@ public final class RootClientActivity extends Activity {
             ViewGroup outer=(ViewGroup)savedParent.getParent();
             outer.removeView(savedParent);pages[1].addView(savedParent,0);
         }
-        // Scope and routing policy are the first two App cards.
+        // Scope is in Settings; routing and the app list lead the Apps page.
         ViewGroup policyParent=(ViewGroup)policyPanel.getParent();
         policyParent.removeView(policyPanel);pages[2].addView(policyPanel,0);
-        ((ViewGroup)scopeCard.getParent()).removeView(scopeCard);
-        pages[2].addView(scopeCard,0);
         ((ViewGroup)appListCard.getParent()).removeView(appListCard);
-        pages[2].addView(appListCard,2);
+        pages[2].addView(appListCard,1);
         saveAllButton=action("保存全部设置",true,()->saveNamedProfile());
         saveAllButton.setContentDescription("M0_PROFILE_SAVE");
         shell.addView(saveAllButton,new LinearLayout.LayoutParams(-1,dp(48)));
