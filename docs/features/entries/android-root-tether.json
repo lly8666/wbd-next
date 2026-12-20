@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "android-root-tether",
   "name": "Android Root Wi-Fi／USB 共享和后台常驻",
-  "summary": "全系统 TUN 按 Android 共享接口动态启停转发，保留 DNS 与 IPv6 边界；可保持用户创建的前台会话。",
+  "summary": "全系统 TUN 自动跟随已核实的 Wi-Fi/USB；全局 App 可开关。接管前保留系统共享，接管后采用 WBD DNS 和 IPv6 边界。",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-win-android-integration-h3085",
@@ -16,17 +16,20 @@
   },
   "usage": {
     "cli": "Android Root 系统连接原入口；不改外层或认证参数。",
-    "config": "全系统 TUN 自动跟随 Wi-Fi 热点/USB；设置可选后台常驻。",
-    "gui": "状态单独显示共享、后台开关及 STOP；系统仍控制共享与电池权限。"
+    "config": "全系统 TUN 自动跟随 Wi-Fi 热点/USB；全局 App 可在应用页开启共享；后台常驻可单独配置。",
+    "gui": "共享状态区分待接管和已接管，保留旧版手选接口兼容入口；系统仍管理热点、USB 和电池权限。"
   },
   "code_refs": [
     "android/root-app/src/org/wbdnext/rootclient/RootTetherSnapshot.java",
     "android/root-app/src/org/wbdnext/rootclient/RootBackgroundSetting.java",
     "r0/go_overlay/internal/v4productcli/android_live_tether_android.go",
-    "r0/go_overlay/internal/v4productcli/dnsnative/system_relay_linux.go"
+    "r0/go_overlay/internal/v4productcli/dnsnative/system_relay_linux.go",
+    "r0/go_overlay/internal/v4productcli/android_tether_topology_android.go",
+    "r0/go_overlay/internal/v4productcli/rootjournal/tether_discovery.go"
   ],
   "doc_refs": [
-    "docs/devlog/M0/H3095-ANDROID-TETHER-BACKGROUND.md"
+    "docs/devlog/M0/H3095-ANDROID-TETHER-BACKGROUND.md",
+    "docs/devlog/M0/H3098-ANDROID-AUTO-TETHER.md"
   ],
   "verification": [
     {
@@ -51,6 +54,20 @@
       "evidence": "https://github.com/lly8666/wbd-next/actions/runs/50648729741"
     },
     {
+      "platform": "Hosted Linux dual downstream, H3098",
+      "scope": "Independent downstream ownership, actual scoped IPv4 forwarding, two-direction IPv6 negative and restored positive controls, Android typed state parser and cleanup. No Android hardware tested.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "cf3d6e7b0fdc8ed10c92be67dbc947034df6687f",
+      "evidence": "https://github.com/lly8666/wbd-next/actions/runs/50659881159/job/156320073073"
+    },
+    {
+      "platform": "Stock AOSP Android 16, H3098",
+      "scope": "Real IPv4 forwarding and live typed Wi-Fi/USB NCM root discovery on an actual kernel link notification, controlled Android downstream roster, two outer IP families, IPv4 TCP/UDP DNS and business, late client, no App refresh and no reconnect. No physical Wi-Fi, USB, HAL or downstream IPv6 positive control.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "cf3d6e7b0fdc8ed10c92be67dbc947034df6687f",
+      "evidence": "https://github.com/lly8666/wbd-next/actions/runs/50659881159/artifacts/17380655001"
+    },
+    {
       "platform": "Physical Android 16",
       "scope": "Actual Wi-Fi hotspot and USB, active hardware/eBPF variants, phone Root manager and long background survival.",
       "status": "NOT_RUN",
@@ -59,7 +76,7 @@
     }
   ],
   "limitations": [
-    "自动共享依赖 Android 16 公共回调与可核实的实际共享快路径；不会静默接管不受支持的 OEM 硬件卸载。",
+    "自动共享使用 Android 16 公共回调或已核实的 Root 接口状态；未接管前维持 Android 原共享，不能静默覆盖未支持的 OEM 快路径。",
     "连接保持使用当前前台服务，不绕过强制停止或电池限制；不开机自启，不在断开时常驻。"
   ],
   "promotion": null
