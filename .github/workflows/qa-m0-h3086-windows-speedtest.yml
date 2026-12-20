@@ -1,4 +1,4 @@
-name: H3086 live Ookla Windows web Speedtest (3 paired runners)
+name: H3086 public web Speedtest — scoped diagnostics and paired runners
 on:
   push:
     branches: [experiment/m0-win-android-integration-h3085]
@@ -13,7 +13,7 @@ jobs:
       fail-fast: false
       max-parallel: 3
       matrix:
-        group: [1, 2, 3]
+        group: ${{ fromJSON(contains(github.event.head_commit.message, '[h3086-one]') && '[1]' || '[1,2,3]') }}
     if: contains(github.event.head_commit.message, '[h3086-speedtest]')
     runs-on: windows-2025
     timeout-minutes: 43
@@ -168,6 +168,14 @@ jobs:
           Copy-Item "$dir/wbd-client.exe" "$dir/wbd-client-embedded.exe"
       - name: Prepare the existing Edge fixture
         run: python -m pip install playwright==1.51.0
+      - name: Verify public peer DNS TCP TLS before bringing WBD up
+        if: contains(github.event.head_commit.message, '[h3086-one]')
+        shell: pwsh
+        timeout-minutes: 2
+        run: |
+          $lab = (& wsl.exe -d Ubuntu -u root -- wslpath -u $PWD.Path | Out-String).Trim()
+          & python tools/m0_wl_windows_bounded_cmd.py 25 wsl.exe -d Ubuntu -u root -- python3 -u "$lab/tools/m0_h3086_speedtest.py" egress
+          if ($LASTEXITCODE -ne 0) { Write-Output 'H3086 public peer HEAD preflight did not resolve before WBD' }
       - name: Run the normal Ookla browser test in Single and Multi over the impaired WBD connection
         shell: pwsh
         timeout-minutes: 25

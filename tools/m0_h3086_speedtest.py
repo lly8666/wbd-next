@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import re
 import socket
+import ssl
 import subprocess
 import sys
 import time
@@ -66,7 +67,7 @@ async def gateway(path, policy, log):
     budget = asyncio.Semaphore(48)
 
     async def connect(reader, writer):
-        name, port, sent, received, status = "", 0, 0, 0, "REJECTED"
+        name, port, sent, received, status, phase = "", 0, 0, 0, "REJECTED", "read_connect"
         def up(n):
             nonlocal sent
             sent += n
@@ -80,21 +81,25 @@ async def gateway(path, policy, log):
                 if not m:
                     raise ValueError("TLS CONNECT only")
                 name, port = m[1].decode().lower().rstrip("."), int(m[2])
+                phase = "allowlisted_destination"
                 allowed = set(json.loads(policy.read_text(encoding="utf-8")))
                 if (not NAME.fullmatch(name) or port not in (443, 5060, 8080, 8443) or
                         not (within(name, PUBLIC_DOMAINS) or name in allowed)):
                     raise ValueError("not a listed Speedtest endpoint")
+                phase = "resolve_public_ipv4"
                 infos = await asyncio.wait_for(asyncio.get_running_loop().getaddrinfo(
                     name, port, family=socket.AF_INET, type=socket.SOCK_STREAM), 8)
                 ips = list(dict.fromkeys(a[4][0] for a in infos))
                 if not ips or not all(ipaddress.ip_address(ip).is_global for ip in ips):
                     raise ValueError("public IPv4 required")
+                phase = "connect_upstream"
                 remote_reader, remote_writer = await asyncio.wait_for(asyncio.open_connection(ips[0], port), 9)
-                status = "CONNECTED"
+                status, phase = "CONNECTED", "opaque_https"
                 writer.write(b"HTTP/1.1 200 Connection Established\r\n\r\n")
                 await writer.drain()
                 await duplex(reader, writer, remote_reader, remote_writer, up, down)
-        except (OSError, ValueError, asyncio.IncompleteReadError, asyncio.LimitOverrunError):
+        except (OSError, ValueError, asyncio.IncompleteReadError, asyncio.LimitOverrunError) as exc:
+            phase += ":" + type(exc).__name__
             if status == "REJECTED":
                 with contextlib.suppress(OSError):
                     writer.write(b"HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\nContent-Length: 0\r\n\r\n")
@@ -103,7 +108,7 @@ async def gateway(path, policy, log):
             writer.close()
             with log.open("a", encoding="utf-8") as f:
                 f.write(json.dumps({"host":name, "port":port, "browser_to_peer_bytes":sent,
-                                    "peer_to_browser_bytes":received, "status":status}) + "\n")
+                                    "peer_to_browser_bytes":received, "status":status, "phase":phase}) + "\n")
 
     os.umask(0o077)
     server = await asyncio.start_unix_server(connect, path, limit=16384)
@@ -277,10 +282,31 @@ def browser(address, mode, dirpath, previous):
     except PWTimeout:
         status.update(status="BROWSER_TIMEOUT", reason=status["stage"])
     except Exception as exc:
-        desc = str(exc) if type(exc) is RuntimeError and re.fullmatch(r"[a-z_]+", str(exc)) else type(exc).__name__
+        code = re.search(r"(?:net::)?ERR_[A-Z0-9_]+", str(exc))
+        desc = (code.group(0) if code else str(exc) if type(exc) is RuntimeError and
+                re.fullmatch(r"[a-z_]+",str(exc)) else type(exc).__name__)
         status.update(status="PUBLIC_SITE_BLOCKED_OR_INCOMPLETE", reason=desc)
     write_json(dirpath / f"{mode}-site.json", status)
     print("H3086_SITE " + json.dumps(status,ensure_ascii=True), flush=True)
+
+
+def peer_egress_probe():
+    row = {"stage":"dns"}
+    try:
+        ip = socket.getaddrinfo("www.speedtest.net",443,socket.AF_INET,socket.SOCK_STREAM)[0][4][0]
+        if not ipaddress.ip_address(ip).is_global:
+            raise ValueError("public IPv4 required")
+        row["stage"] = "tcp"
+        with socket.create_connection((ip,443),timeout=6) as plain:
+            row["stage"] = "tls"
+            with ssl.create_default_context().wrap_socket(plain,server_hostname="www.speedtest.net") as conn:
+                row["stage"] = "http"
+                conn.sendall(b"HEAD / HTTP/1.1\r\nHost: www.speedtest.net\r\nConnection: close\r\n\r\n")
+                m = re.match(rb"HTTP/\d\.\d (\d{3})",conn.recv(1024))
+                row["http_status"] = int(m[1]) if m else None
+    except (OSError,ValueError) as exc:
+        row["reason"] = type(exc).__name__
+    return row
 
 
 def ready(log, process, marker):
@@ -326,6 +352,20 @@ def measure(out, wsl_base, server_cmd, unix, address, shape):
                     procs.append(br)
                     ready(bridge_log,br,"H3086_BRIDGE_READY")
                     with shape() as impairment:
+                        if index == 0:
+                            try:
+                                direct = subprocess.check_output([*wsl_base,"python3","-u",guest_script,"egress"],
+                                                                 timeout=17,text=True)
+                                write_json(d/"peer-egress.json",json.loads(direct))
+                            except (subprocess.SubprocessError,ValueError):
+                                write_json(d/"peer-egress.json",{"stage":"PEER_EGRESS_PROBE_TIMEOUT"})
+                            probe = subprocess.run(["curl.exe","-sS","-I","-o","NUL","--proxy",
+                                 f"http://{address}:{PORT}","--connect-timeout","14","--max-time","21",
+                                 "--write-out","proxy=%{http_connect} http=%{http_code} ssl=%{ssl_verify_result}",
+                                 HOME],text=True,capture_output=True,timeout=26,check=False)
+                            receipt = re.search(r"proxy=d{3} http=d{3} ssl=d+",probe.stdout)
+                            write_json(d/"proxy-head.json",{"exit":probe.returncode,
+                                       "status":receipt.group(0) if receipt else "NOT_OBSERVED"})
                         try:
                             subprocess.run([sys.executable,"-u",str(script),"browser",address,mode,str(d),
                                             json.dumps(prior,ensure_ascii=True)],
@@ -354,10 +394,15 @@ def measure(out, wsl_base, server_cmd, unix, address, shape):
             impairment = None
         row = json.loads(row_status.read_text(encoding="utf-8"))
         row["impairment"] = impairment
-        peers = {}
+        peers, page_gateway, fail_phases = {}, [], {}
         for line in relay_log.read_text(encoding="utf-8").splitlines():
             c = json.loads(line)
-            if c["status"] != "CONNECTED" or c["host"] in ("www.speedtest.net","speedtest.net"):
+            if c["host"] in ("www.speedtest.net","speedtest.net"):
+                page_gateway.append(c)
+                continue
+            if c["status"] != "CONNECTED":
+                key = c["phase"]
+                fail_phases[key] = fail_phases.get(key,0)+1
                 continue
             a = peers.setdefault(c["host"],[0,0,0])
             a[0] += c["browser_to_peer_bytes"]
@@ -367,6 +412,11 @@ def measure(out, wsl_base, server_cmd, unix, address, shape):
                              for h,s in sorted(peers.items(),key=lambda x:x[1][0],reverse=True)
                              if s[0] >= 65536 and (h in json.loads(allowed.read_text(encoding="utf-8"))
                                                   or within(h,("ooklaserver.org",)))]
+        row["homepage_gateway"] = page_gateway
+        row["gateway_other_failures"] = fail_phases
+        if index == 0 and (d/"proxy-head.json").is_file():
+            row["homepage_proxy_head"] = json.loads((d/"proxy-head.json").read_text())
+            row["peer_egress_before_browser"] = json.loads((d/"peer-egress.json").read_text())
         if row["status"] == "SITE_RESULT" and not (row["test_peers"] and impairment and
                 all(v["drops"] > 0 for v in impairment["observed"].values())):
             row["status"] = "UNVERIFIED_DATA_PATH"
@@ -380,12 +430,16 @@ def measure(out, wsl_base, server_cmd, unix, address, shape):
     record["status"] = ("COMPLETE_PAIRED" if all(r["status"]=="SITE_RESULT" for r in record["rows"])
                          and record["same_primary_test_peer"] else "PARTIAL_OR_NOT_MATCHED")
     write_json(d/"summary.json",record)
-    return record
+    # The original wrapper classifies transport completion; the workflow's
+    # distinct typed receipt still gates actual official paired Speedtest data.
+    return {**record, "status":"MEASURED"} if record["status"] == "COMPLETE_PAIRED" else record
 
 
 if __name__ == "__main__":
     action, *args = sys.argv[1:]
-    if action == "gateway":
+    if action == "egress":
+        print(json.dumps(peer_egress_probe()),flush=True)
+    elif action == "gateway":
         asyncio.run(gateway(args[0],Path(args[1]),Path(args[2])))
     elif action == "bridge":
         asyncio.run(private_bridge(*args))
