@@ -1,0 +1,252 @@
+{
+  "schema": "H3085_ISOLATED_WINDOWS_ANDROID_INTEGRATION_V1",
+  "product_source": "0dcc8b0b4e0957bff367bed831cd64d398d15d7a",
+  "parents": [
+    "f3904278af9c568961d7172c3a5cecda75a90cab",
+    "5569e505a9eb04ed5ee30983661bbb6212491836"
+  ],
+  "builds": {
+    "android_and_linux_peer": "50572954662",
+    "windows_and_linux_arm64": "50572954466",
+    "android_arm64_sha256": "b42b5ce3958c8d5cb91106f1e97d24c78e9b7e593bf98a9b5dcbde7cf096879f",
+    "windows_x64_sha256": "6a11689d6535838ba233aeabb4c9a03678d2da4cb5ab1db4a525f1c1381ec54f",
+    "linux_arm64_sha256": "38de08a2fd3b5ae2e6cdb5993dc5f9e9ba45142d3f19202d0f356f8da36e79b0",
+    "linux_arm64_native_systemd": "PASS",
+    "windows_gui_checks": 452
+  },
+  "replay": {
+    "android_harness": "0399bc07058f1d21d1899aedf955415711bf57c2",
+    "windows_harness": "8560a791fd3829b338a9cfa4038e2b04bceea720",
+    "android_modes": "50573535563",
+    "android_ipv6": "50573535551",
+    "windows_edge": "50573595490",
+    "superseded_android_harness_runs": {
+      "runs": [
+        "50573240782",
+        "50573240744"
+      ],
+      "result": "STOPPED_BEFORE_BUSINESS_OLD_BRANCH_SCOPE"
+    }
+  },
+  "retained_development_evidence_counts": {
+    "windows": 4974,
+    "android": 5025,
+    "overlapping_counts": true,
+    "cursors_preserved": true
+  },
+  "strict_go_overlay_checks": 157,
+  "cases": {
+    "normal": {
+      "tcp": {
+        "phase": "COMPLETE",
+        "fault": "NONE",
+        "received_bytes": 6553,
+        "tcp_ms": 3
+      },
+      "new_flow_budget": [
+        {
+          "generation": 3,
+          "from": 1279,
+          "to": 1265
+        },
+        {
+          "generation": 4,
+          "from": 1265,
+          "to": 1279
+        }
+      ],
+      "case": "normal_off_repeat_fixed6_return_off",
+      "status": "PASS"
+    },
+    "game-switch": {
+      "status": "PASS",
+      "lanes": {
+        "2": [
+          1,
+          2
+        ],
+        "4": [
+          1,
+          2,
+          3,
+          4
+        ]
+      },
+      "server_admission_retries": {
+        "protected_epoch_reserve": 5,
+        "protected_tls": 9
+      }
+    },
+    "game-off": {
+      "status": "PASS",
+      "lanes": {
+        "2": [
+          1,
+          2
+        ],
+        "4": [
+          1,
+          2,
+          3,
+          4
+        ]
+      },
+      "server_admission_retries": {}
+    },
+    "outer6": {
+      "status": "PASS",
+      "ipv4_business": {
+        "tcp_bytes": [
+          65573,
+          131101
+        ],
+        "udp_datagrams": 4,
+        "hash_eof": true,
+        "owned_stop": true,
+        "server_l4": true
+      },
+      "ordinary_app_ipv6_block": true,
+      "stop_restored": true
+    },
+    "windows-browser": {
+      "source": "0dcc8b0b4e0957bff367bed831cd64d398d15d7a",
+      "harness": "8560a791fd3829b338a9cfa4038e2b04bceea720",
+      "status": "PASS",
+      "native_tcp_udp_stop": true,
+      "browser": "Edge",
+      "outer_ipv": 4,
+      "mode": "Normal Fixed6",
+      "samples": [
+        {
+          "profile": "clean",
+          "arm": "A",
+          "browser_version": "159.0.4402.55",
+          "cases": {
+            "serial": {
+              "bytes": 1560000,
+              "requests": 12,
+              "upload_mbps": 38.03718378543397,
+              "hashes": "PASS"
+            },
+            "parallel4": {
+              "bytes": 2080000,
+              "requests": 16,
+              "upload_mbps": 59.42857142857143,
+              "hashes": "PASS"
+            },
+            "browser_bulk": {
+              "bytes": 4194304,
+              "requests": 1,
+              "upload_mbps": 44.967075850977594,
+              "hashes": "PASS"
+            },
+            "python_bulk": {
+              "bytes": 4194304,
+              "requests": 1,
+              "upload_mbps": 430.1850256410256,
+              "hashes": "PASS"
+            }
+          }
+        },
+        {
+          "profile": "delay400",
+          "arm": "B",
+          "browser_version": "159.0.4402.55",
+          "cases": {
+            "serial": {
+              "bytes": 1560000,
+              "requests": 12,
+              "upload_mbps": 2.435454598676898,
+              "hashes": "PASS"
+            },
+            "parallel4": {
+              "bytes": 2080000,
+              "requests": 16,
+              "upload_mbps": 5.567265549198767,
+              "hashes": "PASS"
+            },
+            "browser_bulk": {
+              "bytes": 4194304,
+              "requests": 1,
+              "upload_mbps": 7.851377494910712,
+              "hashes": "PASS"
+            },
+            "python_bulk": {
+              "bytes": 4194304,
+              "requests": 1,
+              "upload_mbps": 8.324096254031257,
+              "hashes": "PASS"
+            }
+          }
+        },
+        {
+          "profile": "ge20",
+          "arm": "C",
+          "browser_version": "159.0.4402.55",
+          "cases": {
+            "serial": {
+              "bytes": 1560000,
+              "requests": 12,
+              "upload_mbps": 2.0044650744446653,
+              "hashes": "PASS"
+            },
+            "parallel4": {
+              "bytes": 2080000,
+              "requests": 16,
+              "upload_mbps": 5.280360486148592,
+              "hashes": "PASS"
+            },
+            "browser_bulk": {
+              "bytes": 4194304,
+              "requests": 1,
+              "upload_mbps": 8.080148337226474,
+              "hashes": "PASS"
+            },
+            "python_bulk": {
+              "bytes": 4194304,
+              "requests": 1,
+              "upload_mbps": 5.315974651457541,
+              "hashes": "PASS"
+            }
+          }
+        },
+        {
+          "profile": "ge20",
+          "arm": "D",
+          "browser_version": "159.0.4402.55",
+          "cases": {
+            "serial": {
+              "bytes": 1560000,
+              "requests": 12,
+              "upload_mbps": 1.1224131883549608,
+              "hashes": "PASS"
+            },
+            "parallel4": {
+              "bytes": 2080000,
+              "requests": 16,
+              "upload_mbps": 5.012501129620216,
+              "hashes": "PASS"
+            },
+            "browser_bulk": {
+              "bytes": 4194304,
+              "requests": 1,
+              "upload_mbps": 15.57845396722208,
+              "hashes": "PASS"
+            },
+            "python_bulk": {
+              "bytes": 4194304,
+              "requests": 1,
+              "upload_mbps": 6.3346105342646775,
+              "hashes": "PASS"
+            }
+          }
+        }
+      ],
+      "physical_nic": "NOT_RUN",
+      "paired_previous_source_comparison": "NOT_RUN"
+    }
+  },
+  "physical_phone": "NOT_RUN",
+  "mobile_youtube": "NOT_RUN",
+  "production_deployment": "NOT_RUN"
+}
