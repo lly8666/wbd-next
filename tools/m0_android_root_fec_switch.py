@@ -12,6 +12,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import time
 import zipfile
 
 from m0_android_root_business import PORT, SERVER_TUN, TRAFFIC_CLASS, TUN, android_network, rst, terminate
@@ -24,6 +25,8 @@ from m0_outer_listen_linux import NAME as TLS_NAME, keys
 SOURCE=os.environ.get("WBD_ANDROID_ARTIFACT_SOURCE")
 NAT="wbd-managed-dns-v1"
 OWNER_APK=os.environ.get("WBD_ANDROID_OWNER_PKG","org.wbdnext.rootclient.h3076qual")
+APP_TRACE_TEST=os.environ.get("WBD_H3088_APPTRACE")=="1"
+if APP_TRACE_TEST:TUN="wbdv40"
 ANSWER={-3:"WRONG_REPLY",-2:"PORT_UNREACHABLE",-1:"TIMEOUT",41:"PHYSICAL_A",42:"TUNNEL_A"}
 
 
@@ -43,6 +46,7 @@ def sink():
                 if key.fileobj is udp:
                     data,peer=udp.recvfrom(2048)
                     if len(data) in (47,1200,1232):
+                        if APP_TRACE_TEST:time.sleep(.55)
                         udp.sendto(data,peer)
                 else:
                     short_probe=key.fileobj is short
@@ -63,6 +67,7 @@ def sink():
                                 count=len(data)
                             if count==want:
                                 status="received"
+                                if APP_TRACE_TEST:time.sleep(.65)
                                 conn.sendall(data)
                                 conn.shutdown(socket.SHUT_WR)
                                 status="echo_closed"
@@ -328,6 +333,10 @@ def main():
                     excluded=android_network(other,work,tap["guest_iface"],"wifi",EXCLUDED_PACKAGE)
                     assert len({int(net["uid"]),int(excluded["uid"]),owner_uid})==3
                     net["exclusions"]=",".join(map(str,sorted((owner_uid,int(excluded["uid"])))))
+                if APP_TRACE_TEST:
+                    from m0_android_apptrace_avd import ui
+                    from m0_android_root_business import TRAFFIC_PKG
+                    ui(TRAFFIC_PKG,net["uid"])
                 lease_path=private/"keys"
                 lease_path.mkdir(mode=0o700)
                 keys(lease_path)
@@ -373,7 +382,16 @@ def main():
                         a,off["retained_dns"]=app.dns(1)
                         s,off["separate_retained_dns"]=app.dns(2)
                         off["fresh_dns"]=app.dns(4)[1]
-                        off["fresh_ip"]=app.data()
+                        if APP_TRACE_TEST:
+                            from m0_android_apptrace_avd import tap as capture
+                            with capture(private,net["uid"]):
+                                off["fresh_ip"]=app.data(off)
+                        else:off["fresh_ip"]=app.data()
+                    if APP_TRACE_TEST:
+                        assert off["fresh_dns"]=="TUNNEL_A" and all(off["fresh_ip"].values()),off
+                        proof["result"]="MEASURED_APPTRACE_ONLY"
+                        step="H3088_APPTRACE_COMPLETE"
+                        return
                     step="STOP_RETAINED_VS_FRESH"
                     gap=stage.setdefault("first_stop",{})
                     with old_port_witness(s,old) as count:

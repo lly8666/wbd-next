@@ -1,0 +1,128 @@
+name: H3088 trace real TUN and Android 16
+on:
+  push:
+    branches: [experiment/m0-win-android-integration-h3085]
+    paths: [.github/workflows/qa-m0-h3088-apptrace-qualify.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  isolated-kernel:
+    if: contains(github.event.head_commit.message, '[h3088-apptrace-qualify]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - name: Owned TUN behind a fresh network namespace, with different real UIDs
+        run: |
+          set -euo pipefail
+          cc -std=c11 -O2 -Wall -Wextra -Werror android/root-app/diagnostic/app_trace.c -o "$RUNNER_TEMP/apptrace"
+          sudo -n unshare -n -- env "PATH=$PATH" python3 android/root-app/ci/app_trace_kernel_test.py "$RUNNER_TEMP/apptrace"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: "!cancelled()"
+        with:
+          name: h3088-kernel-observer
+          path: h3088-kernel-observer.tsv
+          if-no-files-found: warn
+          retention-days: 10
+  aosp16:
+    if: contains(github.event.head_commit.message, '[h3088-apptrace-qualify]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    env:
+      WBD_H3088_APPTRACE: '1'
+      WBD_H3085_ANDROID_REPLAY: '1'
+      WBD_ANDROID_MODE_CASE: normal-switch-drained
+      WBD_ANDROID_ARTIFACT_SOURCE: 0dcc8b0b4e0957bff367bed831cd64d398d15d7a
+      WBD_ANDROID_OWNER_PKG: org.wbdnext.rootclient.h3084qual
+      WBD_APK_TRACE_SOURCE: 092e4a6c35e226076919f312755c08e6cfe05a70
+      TRACE_BUILD: '50596094505'
+      NATIVES_BUILD: '50572954662'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ env.WBD_ANDROID_ARTIFACT_SOURCE }}
+          path: frozen-product
+          persist-credentials: false
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
+        with: {distribution: temurin, java-version: '17'}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: h3088-android-apptrace-amd64
+          path: trace-apk
+          run-id: ${{ env.TRACE_BUILD }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: m0-android-root-native-amd64
+          path: android-root-native
+          run-id: ${{ env.NATIVES_BUILD }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: m0-android-root-linux-peer
+          path: android-root-peer
+          run-id: ${{ env.NATIVES_BUILD }}
+          github-token: ${{ github.token }}
+      - name: Preserve the old native scope and check the new APK's installed library bytes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          p="$RUNNER_TEMP/fec-switch-provenance"
+          mkdir "$p"
+          paths=(crates r0 Cargo.toml Cargo.lock .cargo tools/m0_android_root_native_build.sh tools/m0_plan029_linux_dual_native_build.sh)
+          git ls-tree "$GITHUB_SHA" -- "${paths[@]}" > "$p/current"
+          git -C frozen-product ls-tree "$WBD_ANDROID_ARTIFACT_SOURCE" -- "${paths[@]}" > "$p/original"
+          cmp "$p/current" "$p/original"
+          # Existing reusable native fixture expects full provenance of
+          # the original standalone APK, which this run also verifies.
+          git -C frozen-product ls-tree "$WBD_ANDROID_ARTIFACT_SOURCE" -- android/root-app "${paths[@]}" > "$p/product-inputs-replayed.log"
+          cp "$p/product-inputs-replayed.log" "$p/product-inputs-current.log"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17353314099" |
+            jq -e --arg d sha256:6fe3f3fe20e18f944b023cc9f9edb25151ef4b80a54823ed1184541e273c30c0 --arg s "$WBD_APK_TRACE_SOURCE" \
+              '.digest==$d and .workflow_run.head_sha==$s and .name=="h3088-android-apptrace-amd64" and (.expired|not)'
+          (cd trace-apk && sha256sum -c SHA256SUMS)
+          (cd android-root-native && sha256sum -c SHA256SUMS && sha256sum -c APK_SHA256)
+          mkdir linux-peer
+          tar -xf android-root-peer/linux-bundle.tar -C linux-peer
+          (cd linux-peer && sha256sum -c SHA256SUMS)
+          python3 - <<'PY'
+          import os,zipfile,pathlib
+          with zipfile.ZipFile("trace-apk/WBD-Root-0.3088-AppTrace-x86_64.apk") as z:
+              p="assets/native-amd64/"
+              assert z.read("assets/apptrace-source").decode().strip()==os.environ["WBD_APK_TRACE_SOURCE"]
+              assert z.read(p+"SOURCE").decode().strip()==os.environ["WBD_ANDROID_ARTIFACT_SOURCE"]
+              assert z.read(p+"wbd-v4-client-amd64")==pathlib.Path("android-root-native/wbd-v4-client").read_bytes()
+              assert z.read(p+"libwbd_engine-amd64.so")==pathlib.Path("android-root-native/libwbd_engine.so").read_bytes()
+          PY
+      - name: Provision official AOSP with strict host fixture
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:?official hosted Android SDK}"
+          "$sdk/cmdline-tools/latest/bin/sdkmanager" --install 'platform-tools' 'emulator' 'platforms;android-35' 'build-tools;35.0.0' 'system-images;android-36;default;x86_64'
+          echo "$sdk/platform-tools" >> "$GITHUB_PATH"
+          test -c /dev/kvm
+          test -c /dev/net/tun
+          if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm; fi
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq iproute2 iptables iputils-ping openssl nftables libpulse0 dnsmasq-base
+          "$sdk/build-tools/35.0.0/apksigner" verify trace-apk/WBD-Root-0.3088-AppTrace-x86_64.apk
+          "$sdk/build-tools/35.0.0/apksigner" verify android-root-native/wbd-root-debug.apk
+      - name: Open the signed App trace UI and record the delayed first replies on the real WBD TUN
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: python3 -u tools/m0_android_root_fec_switch.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: "!cancelled()"
+        with:
+          name: h3088-aosp16-observer
+          path: |
+            fec-switch-receipt.json
+            h3088-android-observer.tsv
+          if-no-files-found: warn
+          retention-days: 10
+
