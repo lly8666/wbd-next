@@ -44,6 +44,13 @@
       "evidence": "https://github.com/lly8666/wbd-next/actions/runs/50647960948"
     },
     {
+      "platform": "Stock AOSP Android 16, signed APK and own Wi-Fi / unchanged Linux peer",
+      "scope": "All three plaintext policies, IPv6-advertised DNS with only configured IPv4 upstreams, second ordinary App, UDP/TCP, legacy port-53 socket in both orders, IPv6 outer TCP53, correct Stop and background preference persistence. No real handset hotspot/USB or OEM idle.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "c1f3321d1a785e73d203adf7cc893c4a792e4665",
+      "evidence": "https://github.com/lly8666/wbd-next/actions/runs/50648729741"
+    },
+    {
       "platform": "Physical Android 16",
       "scope": "Actual Wi-Fi hotspot and USB, active hardware/eBPF variants, phone Root manager and long background survival.",
       "status": "NOT_RUN",
