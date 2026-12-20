@@ -1,0 +1,28 @@
+name: H3096 real downstream IPv6 scope and restore
+on:
+  push:
+    branches: [experiment/m0-win-android-integration-h3085]
+    paths:
+      - .github/workflows/qa-m0-h3096-tether-ipv6.yml
+      - r0/go_overlay/internal/v4productcli/rootjournal/h3096_forward_ipv6_real_linux_test.go
+permissions:
+  contents: read
+jobs:
+  downstream-v6:
+    if: contains(github.event.head_commit.message, '[h3096-linux-v6]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 9
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with: {go-version: '1.23.12', check-latest: false, cache: false}
+      - name: Real kernel forward in both directions, DNS-independent IPv6 and restore
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d)
+          cp -a r0/go_overlay/internal/v4productcli/rootjournal/. "$work/"
+          cd "$work"
+          go mod init wbd-h3096-direct-ipv6-test
+          go get golang.org/x/sys@v0.30.0
+          sudo -n env "PATH=$PATH" "GOMODCACHE=$(go env GOMODCACHE)" WBD_B104_REAL_NS=1 "WBD_B104_SOCKET_FIXTURE=$PWD/testdata/B104-forwarding-sockets.py" go test -count=1 -v -run '^TestH3096IPv6ActualDownstreamAndUnselectedScope$' .
