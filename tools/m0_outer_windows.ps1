@@ -5,6 +5,12 @@ $integrationBrowser = ($env:GITHUB_EVENT_NAME -eq 'push' -and $env:GITHUB_REF -e
                        $env:WBD_H3085_BROWSER_UPLOAD -eq '1' -and $env:WBD_WL_NATIVE_OUTER_FAMILY -eq '4' -and
                        $env:WIN_PRODUCT_SOURCE -eq '0dcc8b0b4e0957bff367bed831cd64d398d15d7a' -and
                        $env:LINUX_BINARY_SRC -eq $env:WIN_PRODUCT_SOURCE -and $env:WBD_WL_BINARY_SOURCE -eq $env:WIN_PRODUCT_SOURCE)
+$h3091Dns = ($env:GITHUB_EVENT_NAME -eq 'push' -and $env:GITHUB_REF -eq 'refs/heads/experiment/m0-win-android-integration-h3085' -and
+             $env:WBD_H3091_DNS -eq '1' -and $env:WIN_PRODUCT_SOURCE -eq "677e795510e91f4d76f7972696860127c55d0932" -and
+             $env:LINUX_BINARY_SRC -eq '0dcc8b0b4e0957bff367bed831cd64d398d15d7a' -and
+             $env:WIN_PRODUCT_SOURCE -eq $env:WBD_WL_BINARY_SOURCE -and
+             (($env:WBD_WL_NATIVE_OUTER_FAMILY -eq '4' -and $env:WBD_WL_PUBLIC_MODE -eq 'normal') -or
+              ($env:WBD_WL_NATIVE_OUTER_FAMILY -eq '6' -and $env:WBD_WL_PUBLIC_MODE -eq 'auto')))
 $browser = (($env:GITHUB_REF -eq 'refs/heads/experiment/m0-browser-upload-h3058' -or $integrationBrowser) -and
             $env:WBD_H3058_BROWSER_UPLOAD -eq '1' -and $env:WBD_WL_PUBLIC_MODE -eq 'fixed')
 $cleanSmoke = ($env:GITHUB_REF -eq 'refs/heads/experiment/m0-browser-upload-h3058' -and
@@ -21,7 +27,7 @@ $perfSmoke=($env:GITHUB_REF -eq 'refs/heads/experiment/m0-browser-upload-h3058' 
             $env:WIN_PRODUCT_SOURCE -eq '98d218939b8551631504777bf8966bc7ad86d361' -and
             (($env:WBD_WL_PUBLIC_MODE -eq 'normal' -and $env:WBD_OUTER_STRESS -eq 'clean') -or
              ($env:WBD_WL_PUBLIC_MODE -eq 'fixed' -and $env:WBD_OUTER_STRESS -eq 'ge20')))
-if ($env:GITHUB_ACTIONS -ne 'true' -or ($env:GITHUB_REF -ne 'refs/heads/experiment/m0-dual-rust-tcp' -and -not ($browser -or $cleanSmoke -or $captureSmoke -or $perfSmoke))) {
+if ($env:GITHUB_ACTIONS -ne 'true' -or ($env:GITHUB_REF -ne 'refs/heads/experiment/m0-dual-rust-tcp' -and -not ($browser -or $cleanSmoke -or $captureSmoke -or $perfSmoke -or $h3091Dns))) {
     throw 'native outer smoke is scoped to the experiment runner'
 }
 $version = $env:WBD_WL_NATIVE_OUTER_FAMILY
@@ -57,13 +63,15 @@ $ownedAddr = $false
 $ownedRoute = $false
 $ownedDns = $false
 $ownedWebExit = $false
+$ownedH3091Route = $false
+$ownedH3091DNS = @()
 try {
     if ($version -eq '6') {
         $hostIP = 'fd42:b0d:81::1'
         $gateway = 'fd42:b0d:81::2'
         $serverIP = 'fd42:b0d:82::2'
         $prefix = $serverIP + '/128'
-        if ($captureSmoke -or $perfSmoke) {
+        if ($captureSmoke -or $perfSmoke -or $h3091Dns) {
             $prefix = '::/0'
             if (Get-NetRoute -AddressFamily IPv6 -DestinationPrefix $prefix -PolicyStore ActiveStore -ErrorAction SilentlyContinue) {
                 throw 'isolated probe requires no existing IPv6 default route'
@@ -89,7 +97,7 @@ try {
     }
     $ports = @(41031..41158 | ForEach-Object { [string]$_ })
     New-NetFirewallHyperVRule -Name $name -DisplayName $name -Direction Inbound -Action Allow -Enabled True -Profiles Any -VMCreatorId $creator[0].VMCreatorId -Protocol TCP -LocalAddresses $serverIP -RemoteAddresses $hostIP -LocalPorts @('443') -RemotePorts $ports | Out-Null
-    if ($captureSmoke -and $version -eq '6') {
+    if (($captureSmoke -or $h3091Dns) -and $version -eq '6') {
         foreach ($proto in @('TCP','UDP')) {
             New-NetFirewallHyperVRule -Name ($name+'-capture-'+$proto) -DisplayName ($name+'-capture-'+$proto) -Direction Inbound -Action Allow -Enabled True -Profiles Any -VMCreatorId $creator[0].VMCreatorId -Protocol $proto -LocalAddresses 'fd42:b0d:82::3' -RemoteAddresses $hostIP -LocalPorts @('47063') | Out-Null
         }
@@ -114,12 +122,27 @@ try {
         $env:WBD_PLAN024_NATIVE_VERIFIED_IFINDEX = [string]$index
         Write-Output "OUTER_DNS_WSL_IDENTITY ifindex=$index resolver4=$guestIP verified_eth0=1 static_neighbors=0"
     }
+    if ($h3091Dns) {
+        $dnsPrefix = '192.0.2.0/24'
+        if (Get-NetRoute -AddressFamily IPv4 -DestinationPrefix $dnsPrefix -PolicyStore ActiveStore -ErrorAction SilentlyContinue) {
+            throw 'isolated dedicated DNS test requires its own unused route'
+        }
+        New-NetRoute -DestinationPrefix $dnsPrefix -InterfaceIndex $index -NextHop $guestIP -PolicyStore ActiveStore | Out-Null
+        $ownedH3091Route = $true
+        foreach ($proto in @('TCP','UDP')) {
+            $ruleKey = $name+'-dns-h3091-'+$proto
+            New-NetFirewallHyperVRule -Name $ruleKey -DisplayName $ruleKey -Direction Inbound -Action Allow -Enabled True -Profiles Any -VMCreatorId $creator[0].VMCreatorId -Protocol $proto -LocalAddresses '192.0.2.153' -RemoteAddresses $env:WBD_OUTER_HOST4 -LocalPorts @('53') | Out-Null
+            $ownedH3091DNS += $ruleKey
+        }
+    }
     New-NetFirewallRule -Name ($name+'-tcp') -DisplayName ($name+'-tcp') -Direction Inbound -Action Allow -Protocol TCP -LocalAddress 10.66.0.2 -RemoteAddress 10.66.0.1 -LocalPort @('45902','45912') | Out-Null
     New-NetFirewallRule -Name ($name+'-udp') -DisplayName ($name+'-udp') -Direction Inbound -Action Allow -Protocol UDP -LocalAddress 10.66.0.2 -RemoteAddress 10.66.0.1 -LocalPort @('45901','45911') | Out-Null
     Get-NetRoute -DestinationPrefix $prefix -InterfaceIndex $index -PolicyStore ActiveStore | Select-Object InterfaceIndex,DestinationPrefix,NextHop | ConvertTo-Json | Set-Content result/outer-route.json
     python -u tools/m0_outer_windows.py
     if ($LASTEXITCODE -ne 0) { throw 'original Windows / WSL native outer exchange failed' }
 } finally {
+    foreach ($ruleKey in $ownedH3091DNS) { Remove-NetFirewallHyperVRule -Name $ruleKey -ErrorAction SilentlyContinue }
+    if ($ownedH3091Route) { Remove-NetRoute -DestinationPrefix $dnsPrefix -InterfaceIndex $index -NextHop $guestIP -PolicyStore ActiveStore -Confirm:$false }
     if ($ownedRoute) { Remove-NetRoute -DestinationPrefix $prefix -InterfaceIndex $index -NextHop $gateway -PolicyStore ActiveStore -Confirm:$false }
     if ($ownedAddr) { Remove-NetIPAddress -IPAddress $hostIP -InterfaceIndex $index -PolicyStore ActiveStore -Confirm:$false }
     if ($ownedDns) { Remove-NetFirewallHyperVRule -Name ($name+'-dns') -ErrorAction SilentlyContinue }

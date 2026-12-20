@@ -136,9 +136,17 @@ if (outer_smoke=="6" and (os.environ.get("WBD_H3072_IPV6_MATRIX")=="1" or os.env
     os.environ.get("GITHUB_REF")=="refs/heads/experiment/m0-browser-upload-h3058" and
     os.environ.get("WIN_PRODUCT_SOURCE")=="98d218939b8551631504777bf8966bc7ad86d361"):
  outer_source=os.environ["WIN_PRODUCT_SOURCE"]
+h3091_dns=os.environ.get("WBD_H3091_DNS")=="1"
+if h3091_dns:
+ assert os.environ.get("GITHUB_ACTIONS")=="true" and os.environ.get("GITHUB_EVENT_NAME")=="push"
+ assert os.environ["GITHUB_REF"]=="refs/heads/experiment/m0-win-android-integration-h3085"
+ assert (outer_smoke,mode) in (("4","normal"),("6","auto"))
+ assert os.environ.get("LINUX_BINARY_SRC")=="0dcc8b0b4e0957bff367bed831cd64d398d15d7a"
+ outer_source="677e795510e91f4d76f7972696860127c55d0932"
+ assert os.environ.get("WIN_PRODUCT_SOURCE")==outer_source==os.environ.get("WBD_WL_BINARY_SOURCE")
 if outer_smoke and (not unified_shared or outer_smoke not in ("4","6") or
     not os.environ.get("GITHUB_SHA") or
-    any(os.environ.get(k)!=outer_source for k in ("WIN_PRODUCT_SOURCE","LINUX_BINARY_SRC","WBD_WL_BINARY_SOURCE"))):
+    any(os.environ.get(k)!=outer_source for k in (("WIN_PRODUCT_SOURCE","WBD_WL_BINARY_SOURCE") if h3091_dns else ("WIN_PRODUCT_SOURCE","LINUX_BINARY_SRC","WBD_WL_BINARY_SOURCE")))):
  raise RuntimeError("native outer smoke requires both products from this exact source")
 if unified_shared and (os.environ.get("GITHUB_ACTIONS")!="true" or os.environ.get("WIN_PRODUCT_SOURCE")!=os.environ.get("H2882_WIN_SOURCE","97716f71c9e973c53cbac2bd5834c28668fdb85e") or os.environ.get("LINUX_BINARY_SRC")!=os.environ.get("H2882_LINUX_SOURCE","97716f71c9e973c53cbac2bd5834c28668fdb85e")):
  raise RuntimeError("H2881/H2882 requires exact declared product pair")
@@ -1052,6 +1060,9 @@ try:
  args=[str(cli),"--native-v4-product","--control-stdin","--server-ip",peer,"--server-port","443","--source-port","41031","--server-name","wbd-v4.example.test","--route-key-hex-file",str(route_local),"--tls-ca-pem",str(out/"cert.pem"),"--username",user,"--password",password,"--tunnel-id",tunnel,"--installation-id","445566778899aabbccddeeff00112233","--lease4","10.66.0.2/32","--adapter","WBDWLMAIN","--state-path",str(out/"owned-wal.json"),"--mtu",str(configured_mtu),"--lanes",str(lanes),"--fec-mode",("fixed" if fixed6 else "off"),
   "--fec-parity",("4" if fixed6 else "0"),"--fec.mode",client_fec,
   "--fec.profile",("maximum" if fixed6 or game_fixed else "strong"),"--route-mode",(game_route if p029b_game_case else "bypass-lan-cn" if p029_direct or p029_p1_cn or p029_game4_cn or p029b_b2 or p029b_b4 else "all" if p029_v3 or p029b_b5 else "bypass-lan"),"--outer-repair",outer_repair]
+ if h3091_dns:
+  from m0_h3091_windows_dns_check import PHYSICAL as h3091_dns_address
+  args.extend(["--dns.capture4",h3091_dns_address,"--dns.tunnel","10.66.0.1"])
  if game_download_bbr and os.environ.get("WBD_XDP_GAME_DOWNLOAD_TRANSPORT")=="tcp":
   args[args.index("--route-mode")+1]="all"
  if timed_rotation:
@@ -1796,6 +1807,10 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
  if outer_smoke=="6" and os.environ.get("WBD_H3071_IPV6_CAPTURE")=="1":
   from m0_h3071_windows_ipv6_capture import run as ipv6_capture_probe
   ipv6_capture_probe(out,"during")
+ if h3091_dns:
+  assert "WBD_WINDOWS_DEDICATED_DNS_CAPTURE count=1 protected_default_socket_route=1" in winlog
+  from m0_h3091_windows_dns_check import run as h3091_dns_probe
+  h3091_dns_probe(out,"during")
  if iid_active:report["game_iid"]["owner_clock"]["ready"]=time.monotonic()
  if native_outer!="legacy1400":
   # Independently validate the numeric receipt emitted by the REAL

@@ -57,7 +57,7 @@ def ipv6_path(stack, h, router):
             "router_to_server": to_server, "router_to_windows": to_host}
 
 
-def guest(path, family, mode, host4, guest4, padding="", stress="", v6_capture="0"):
+def guest(path, family, mode, host4, guest4, padding="", stress="", v6_capture="0", owned_dns="0"):
     if padding and padding != "none":
         assert padding in ("off", "tls", "flows")
         os.environ["WBD_OUTER_PADDING_MODE"] = padding
@@ -71,6 +71,21 @@ def guest(path, family, mode, host4, guest4, padding="", stress="", v6_capture="
             assert family == "4" and mode in ("normal", "fixed")
             owned.callback(router.teardown, devices=())
             topology = router.configure(host4)
+        if owned_dns=="1":
+            from m0_h3091_windows_dns_check import PHYSICAL
+            h.root("ip","-4","addr","add",PHYSICAL+"/32","dev","eth0")
+            owned.callback(h.root,"ip","-4","addr","del",PHYSICAL+"/32","dev","eth0")
+            script=str(Path(__file__).with_name("m0_h3091_windows_dns_check.py"))
+            def stop_dns(child):
+                child.terminate();child.wait(timeout=5)
+            for role,prefix in (("physical",[]),("tunnel",["ip","netns","exec",h.NODE])):
+                child=subprocess.Popen([*prefix,sys.executable,script,role,str(out)])
+                owned.callback(stop_dns,child)
+                for _ in range(35):
+                    if (out/f"h3091-{role}-authority.ready").is_file():break
+                    if child.poll() is not None:raise RuntimeError("owned H3091 DNS listener exited")
+                    time.sleep(.1)
+                else:raise RuntimeError("owned H3091 DNS listener did not start")
         if v6_capture=="1":
             assert family=="6"
             from m0_h3071_windows_ipv6_capture import TARGET
@@ -116,7 +131,11 @@ def verify(out, mode, family):
     client = (out/"client.log").read_text(errors="replace")
     server = (out/"server.log").read_text(errors="replace")
     assert report["source"] == report["fixture_source"] == os.environ["GITHUB_SHA"]
-    assert report["product_binary_source"] == report["linux_binary_source"] == source
+    if os.environ.get("WBD_H3091_DNS")=="1":
+        assert report["product_binary_source"]==source
+        assert report["linux_binary_source"]=="0dcc8b0b4e0957bff367bed831cd64d398d15d7a"
+    else:
+        assert report["product_binary_source"] == report["linux_binary_source"] == source
     assert report["mode_public"] == "PASS_ACTUAL_WINDOWS_LINUX_NATIVE_"+mode
     assert report["windows_ready"] == "PASS_TRUE_TLS_RUST_WINTUN_WINXDP_OS_WAL"
     assert report["stop"] == "PASS_BOTH_OWNED" and "outer_app" in report
@@ -195,13 +214,17 @@ def host():
         return "/mnt/"+p.drive[0].lower()+"/"+p.relative_to(p.anchor).as_posix()
 
     v6_capture=(family=="6" and os.environ.get("WBD_H3071_IPV6_CAPTURE")=="1")
+    owned_dns=os.environ.get("WBD_H3091_DNS")=="1"
+    if owned_dns:
+        assert os.environ.get("GITHUB_EVENT_NAME")=="push" and os.environ.get("GITHUB_REF")=="refs/heads/experiment/m0-win-android-integration-h3085"
+        assert os.environ.get("WIN_PRODUCT_SOURCE")=="677e795510e91f4d76f7972696860127c55d0932"
     router_log = out/"outer-router.log"
     with router_log.open("w") as log:
         owner = subprocess.Popen(["wsl.exe", "-d", "Ubuntu", "-u", "root", "--", "python3", "-u",
                                   unix(__file__), "guest", unix(out), family, mode,
                                   os.environ["WBD_OUTER_HOST4"], os.environ["WBD_OUTER_GUEST4"],
                                   os.environ.get("WBD_OUTER_PADDING_MODE") or "none",
-                                  os.environ.get("WBD_OUTER_STRESS") or "none","1" if v6_capture else "0"],
+                                  os.environ.get("WBD_OUTER_STRESS") or "none","1" if v6_capture else "0","1" if owned_dns else "0"],
                                   stdin=subprocess.PIPE, stdout=log, stderr=subprocess.STDOUT)
         try:
             for _ in range(240):
@@ -212,12 +235,17 @@ def host():
                 time.sleep(.1)
             else:
                 raise TimeoutError("WSL route or capture readiness")
+            if owned_dns:
+                from m0_h3091_windows_dns_check import run as dns_probe
+                dns_probe(out,"before")
             if v6_capture:
                 from m0_h3071_windows_ipv6_capture import run
                 run(out,"before")
             subprocess.run([sys.executable, "-u", "tools/m0_wl_public_modes_e2e.py"], timeout=900 if os.environ.get("WBD_H3062_BIDIRECTIONAL") else 620 if os.environ.get("WBD_H3058_BROWSER_UPLOAD") else 300 if os.environ.get("WBD_OUTER_STRESS") else 240, check=True)
             if v6_capture:
                 run(out,"after")
+            if owned_dns:
+                dns_probe(out,"after")
         finally:
             owner.stdin.close()
             try:

@@ -15,12 +15,13 @@
     "linux": "内层 IPv4；服务器默认仅绑定选定网卡的具体 IPv4 地址，不是双栈。--local-ip 指定裸 IPv6；管理 listen 为 [IPv6]:port。",
     "windows": "真实IPv4分流；中国域名直连DNS，中国IP直连；其他IPv4走隧道。",
     "plan029_design": "Off/all no business Direct. CN domain selects Direct DNS and CN IPv4 split; real DNS answers, existing AAAA NODATA; IPv6 unchanged. No live FakeIP publication in this branch.",
-    "outer_resolution": "仅冷启动时物理 DNS 选端点：默认 A 优先、AAAA 次之；指定本地地址时选对应族。TLS 名称独立。"
+    "outer_resolution": "仅冷启动时物理 DNS 选端点：默认 A 优先、AAAA 次之；指定本地地址时选对应族。TLS 名称独立。",
+    "windows-dedicated-dns": "H3091 native candidate: optional dns.capture4, at most four exclusive IPv4 resolver host routes to owned Wintun, not gateways/server; no change to NIC DNS, WFP, encrypted DNS, outer IPv6 or default IPv6 policy. Scoped Windows qualification reported independently."
   },
   "usage": {
     "cli": "Linux --peer-ip 裸 IP 或主机名（主机名指定 --dns.direct 数字地址）；Windows --server-ip 裸 IPv4/IPv6 或主机名。服务端 --local-ip 确定外层绑定。",
     "config": "H2378 CN内置/手动更新候选待验。",
-    "gui": "服务器地址可填不含方括号的 IPv6，TLS 服务器名独立。原 DNS/分流设置只作用于原有内层策略。"
+    "gui": "服务器地址可填不含方括号的 IPv6，TLS 服务器名独立。原 DNS/分流设置只作用于原有内层策略。 dns.capture4 只填写专用 IPv4 DNS，最多四项；原生仍需要一个隧道 DNS。"
   },
   "code_refs": [
     "r0/go_overlay/internal/v4productcli/linux.go",
@@ -42,7 +43,8 @@
     "crates/wbd-engine/src/v4_windows_native_runtime.rs",
     "r0/go_overlay/internal/v4productcli/peer_linux.go",
     "r0/go_overlay/internal/windowsclient/native_ipv6_underlay_windows.go",
-    "r0/go_overlay/internal/faketcp/native_dns_bootstrap_windows.go"
+    "r0/go_overlay/internal/faketcp/native_dns_bootstrap_windows.go",
+    "r0/go_overlay/internal/windowsclient/native_owned_dns_capture_windows.go"
   ],
   "doc_refs": [
     "docs/devlog/M0/H3071-WINDOWS-IPV6-CAPTURE.md",
@@ -62,7 +64,8 @@
     "docs/devlog/M0/20261217-M0-H3015-IPV6-DUAL-SMOKE-REBUILD.md",
     "docs/devlog/M0/20261217-M0-H3016-IPV6-EXACT-HANDOFF-LIFECYCLE.md",
     "docs/devlog/M0/20261217-M0-H3017-IPV6-OWNED-STOP-CPU-RECEIPTS.md",
-    "docs/devlog/M0/20261217-M0-H3018-IPV6-DUAL-STACK-ACCEPTANCE.md"
+    "docs/devlog/M0/20261217-M0-H3018-IPV6-DUAL-STACK-ACCEPTANCE.md",
+    "docs/devlog/M0/H3091-WINDOWS-DEDICATED-DNS.md"
   ],
   "verification": [
     {
