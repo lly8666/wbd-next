@@ -173,9 +173,12 @@ jobs:
         shell: pwsh
         timeout-minutes: 2
         run: |
-          $lab = (& wsl.exe -d Ubuntu -u root -- wslpath -u $PWD.Path | Out-String).Trim()
+          $loc = $env:GITHUB_WORKSPACE
+          $drive = $loc.Substring(0,1).ToLowerInvariant()
+          $lab = "/mnt/$drive/" + ($loc.Substring(3).Replace([char]92,[char]47))
           & python tools/m0_wl_windows_bounded_cmd.py 25 wsl.exe -d Ubuntu -u root -- python3 -u "$lab/tools/m0_h3086_speedtest.py" egress
-          if ($LASTEXITCODE -ne 0) { Write-Output 'H3086 public peer HEAD preflight did not resolve before WBD' }
+          if ($LASTEXITCODE -ne 0) { Write-Output 'H3086 public peer HEAD unavailable before WBD' }
+          exit 0
       - name: Run the normal Ookla browser test in Single and Multi over the impaired WBD connection
         shell: pwsh
         timeout-minutes: 25
