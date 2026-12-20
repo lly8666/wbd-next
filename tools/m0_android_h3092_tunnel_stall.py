@@ -59,7 +59,9 @@ def origin():
         service.serve_forever(.3)
 
 def ping(count):
-    p=f.call(["adb","-s",f.SERIAL,"shell","ping","-4","-c",str(count),"-i","1","-W","1",PEER],
+    # The stock Android IPv4-only ping binary lacks iputils host's -4 switch.
+    # The fixed numeric IPv4 address and -n guarantee no hostname lookup.
+    p=f.call(["adb","-s",f.SERIAL,"shell","ping","-n","-D","-c",str(count),"-i","1","-W","1",PEER],
              check=False,timeout=count+12)
     text=p.stdout+p.stderr
     m=re.search(r"(?m)^(\d+) packets transmitted, (\d+)(?: packets)? received",text)

@@ -2,7 +2,7 @@ name: H3092 Android Fixed6 and Off ICMP under concurrent ordinary App reads
 on:
   push:
     branches: [experiment/m0-win-android-integration-h3085]
-    paths: [.github/workflows/qa-m0-h3092-android-tunnel-stall.yml]
+    paths: [.github/workflows/qa-m0-h3092-android-tunnel-stall.yml, tools/m0_android_h3092_tunnel_stall.py]
 permissions:
   contents: read
   actions: read
