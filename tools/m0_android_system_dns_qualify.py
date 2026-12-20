@@ -194,6 +194,7 @@ def main():
                         with client(case_dir,guest_dir,net,zone,case,44181+idx,case_dir/"client.log") as log:
                             row["actual_outer_ipv6"]=family==6 and "V4_PUBLIC_ANDROID_COLD_IPV6" in log
                             row["cache_flush_flag"]="V4_PUBLIC_ANDROID_SYSTEM_DNS_CACHE_FLUSHED" in log
+                            assert row["cache_flush_flag"],"stock Android system resolver did not acknowledge all active caches"
                             probe(net,"global",zone.selected_nonce,PHYSICAL if case=="physical" else TUNNEL,explicit=True)
                             probe(net,"cn",zone.selected_nonce,TUNNEL if case=="tunnel" else PHYSICAL,explicit=case=="cn")
                             probe(exclude,"global",zone.excluded_nonce,PHYSICAL if case=="physical" else TUNNEL,pkg=EXCLUDED_PACKAGE)

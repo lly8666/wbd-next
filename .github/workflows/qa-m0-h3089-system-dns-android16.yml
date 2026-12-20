@@ -12,10 +12,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 19
     env:
-      PRODUCT: 38b96d087ee25de3fd894aa6dcfd5ccf730ae699
+      PRODUCT: 57b97bbbbe53584e65d633fafec7ae837616efed
       WBD_H3089_SYSTEM_DNS: '1'
-      APK_RUN: '50605544302'
-      APK_ARTIFACT: '17357921150'
+      APK_RUN: '50606314964'
+      APK_ARTIFACT: '17357574231'
       PEER_RUN: '50572954662'
       PEER_PRODUCT: 0dcc8b0b4e0957bff367bed831cd64d398d15d7a
     steps:

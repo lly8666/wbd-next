@@ -65,7 +65,7 @@ def hosted():
                      os.environ.get("GITHUB_EVENT_NAME")=="push" and
                      os.environ.get("GITHUB_WORKFLOW")=="H3089 Android 16 actual system DNS qualification" and
                      os.environ.get("WBD_H3089_SYSTEM_DNS")=="1" and
-                     os.environ.get("PRODUCT")=="38b96d087ee25de3fd894aa6dcfd5ccf730ae699")
+                     os.environ.get("PRODUCT")=="57b97bbbbe53584e65d633fafec7ae837616efed")
     assert selected_ref==REF or integration_replay or h3089_system_dns
     assert os.environ.get("GITHUB_SHA")==run("git","rev-parse","HEAD").strip()
 
