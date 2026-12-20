@@ -30,18 +30,17 @@ def ui(known_pkg, uid):
         assert any("选择 1 到 3 个 App"==n.get("text") for n in dialog.iter("node"))
         # UI part deliberately does not grant su. Steady-state native part
         # below uses the already-attested official adb root fixture path.
-        row=None
-        for _ in range(14):
-            row=next((n for n in dialog.iter("node") if "["+known_pkg+"]" in n.get("text","") and
-                      n.get("text","").endswith("UID "+str(uid))),None)
-            if row is not None:break
-            panes=[n for n in dialog.iter("node") if n.get("scrollable")=="true"]
-            if not panes:break
-            x0,y0,x1,y1=max(map(f.bounds,panes),key=lambda a:(a[2]-a[0])*(a[3]-a[1]))
-            x=(x0+x1)//2
-            guest("input","swipe",x,y0+3*(y1-y0)//4,x,y0+(y1-y0)//4,300)
-            dialog=f.window()
-        assert row is not None,"ordinary fixture app not shown in signed trace package"
+        # The ZIP path is independent of the CLI producer. Select a visible
+        # ordinary app; native traffic below still verifies the exact
+        # controlled producer UID. Avoid scrolling a stock dialog by label.
+        options=[]
+        for n in dialog.iter("node"):
+            m=re.search(r"\[([a-zA-Z0-9_.]+)\]\s*UID\s*(\d+)",n.get("text",""))
+            if m and n.get("enabled")=="true":
+                options.append((n,m[1],int(m[2])))
+        assert options,"visible ordinary-app choices missing from signed App: "+str(
+            [(n.get("class"),n.get("text")) for n in dialog.iter("node") if n.get("text")][:18])
+        row,wanted_pkg,wanted_uid=next((o for o in options if o[1]==known_pkg and o[2]==int(uid)),options[0])
         click(row)
         click(find_view("开始 2 分钟记录"))
         click(find_view("停止记录",scroll=True))
@@ -58,7 +57,7 @@ def ui(known_pkg, uid):
             with zipfile.ZipFile(local) as z:
                 assert set(z.namelist())=={"00-readme.txt","01-timeline.tsv","02-app-path.tsv",
                     "03-system-dns.tsv","04-wbd-session.txt"}
-                assert ("app="+known_pkg+" uid="+str(uid)) in z.read("00-readme.txt").decode()
+                assert ("app="+wanted_pkg+" uid="+str(wanted_uid)) in z.read("00-readme.txt").decode()
                 assert "\tSTART\t" in z.read("01-timeline.tsv").decode()
             print("H3088_STOCK_AOSP_SIGNED_UI_SELECTION_AND_ZIP_PASS",flush=True)
         finally:

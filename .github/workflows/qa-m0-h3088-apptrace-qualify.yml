@@ -1,4 +1,4 @@
-name: H3088 trace real TUN and Android 16
+name: H3088 Android 16 signed UI and TUN checks
 on:
   push:
     branches: [experiment/m0-win-android-integration-h3085]
