@@ -26,16 +26,17 @@ MARKER="wbd-system-dns-local-v1"
 PHYSICAL="192.0.2.41"
 TUNNEL="192.0.2.42"
 ADVERTISED="198.18.0.53"
+OUTER6="fd42:b0d:79::27"
 
 
-def kernel_owner(active):
+def kernel_owner(active,carrier6=False):
     for fam,tool in (("-4","iptables"),("-6","ip6tables")):
         filter_state=f.guest(tool,"-w","2","-t","filter","-S","OUTPUT")
         rules=f.guest("ip",fam,"rule","show")
         count=len(re.findall(r"(?m)^839[45]:.*\blookup 19847(?:\s|$)",rules))
         assert count==(2 if active else 0),("rules",fam)
         guards=[line for line in filter_state.splitlines() if MARKER in line]
-        assert len(guards)==(2 if active else 0),("guards",fam)
+        assert len(guards)==((4 if carrier6 and fam=="-6" else 2) if active else 0),("guards",fam)
     has_file=f.guest("sh","-c",f"test -f {LOCKED} && echo yes || echo no").strip()
     assert has_file==("yes" if active else "no")
 
@@ -56,8 +57,8 @@ def client(private,guest_dir,selected,zone,case,port,log):
     mark6=case=="cn"
     args=["env","LD_LIBRARY_PATH="+guest_dir,guest_dir+"/wbd-v4-client",
           "--raw-interface",selected["network_ifname"],"--local-ip",f.CLIENT6 if mark6 else f.CLIENT4,
-          "--local-port",str(port),"--peer-ip",f.SERVER6 if mark6 else f.SERVER4,
-          "--peer-port",str(PORT),"--outer-mtu","1350","--tun-name",TUN,"--auto-ip","--username","bench",
+          "--local-port",str(port),"--peer-ip",OUTER6 if mark6 else f.SERVER4,
+          "--peer-port",str(53 if mark6 else PORT),"--outer-mtu","1350","--tun-name",TUN,"--auto-ip","--username","bench",
           "--password-file",guest_dir+"/password","--route-key-hex-file",guest_dir+"/route-key.hex",
           "--installation-id-file",guest_dir+f"/id-{case}","--tls-verify-server","--tls-ca-pem",guest_dir+"/cert.pem",
           "--server-name",TLS_NAME,"--android-network-handle",selected["network_handle"],"--android-route-uid",selected["uid"],
@@ -70,7 +71,7 @@ def client(private,guest_dir,selected,zone,case,port,log):
             stdout=out,stderr=subprocess.STDOUT)
         try:
             ready(proc,log,"V4_ORIGINAL_GO_CLIENT_NATIVE_READY",seconds=45)
-            kernel_owner(True)
+            kernel_owner(True,carrier6=mark6)
             content=log.read_text()
             assert "V4_PUBLIC_ANDROID_SYSTEM_DNS_READY" in content
             yield content
@@ -139,6 +140,7 @@ def main():
                 origin=start(live,["sudo","-n","ip","netns","exec",f.ORIGIN,sys.executable,"-u",
                     str(Path(__file__).with_name("m0_android_root_fec_switch.py").resolve()),"--owned-sink"],origin_log)
                 ready(origin,origin_log,"OWNED_ORIGIN_READY")
+                f.ns(f.SERVER,"ip","-6","addr","add",OUTER6+"/64","dev","wan0","nodad")
                 for idx,case in enumerate(("tunnel","physical","cn")):
                     receipt["stage"]="CASE_"+case.upper()
                     case_dir=private/case
@@ -146,12 +148,12 @@ def main():
                     row=receipt["results"].setdefault(case,{})
                     zone=ManagedZone(case_dir,case)
                     family=6 if case=="cn" else 4
-                    with ExitStack() as own,zone.authorities(),rst(family):
+                    with ExitStack() as own,zone.authorities(),rst(family,server_address=OUTER6 if family==6 else None):
                         zone.prepare(case_dir,guest_dir)
                         slog=case_dir/"server.log"
                         server=start(own,["sudo","-n","ip","netns","exec",f.SERVER,"env","LD_LIBRARY_PATH="+str(linux),
-                            str(linux/"wbd-v4-server"),"--raw-interface","wan0","--local-ip",f.SERVER6 if family==6 else f.SERVER4,
-                            "--local-port",str(PORT),"--tun-name",SERVER_TUN,"--tun-ipv4","10.66.0.1/24","--lease-pool","10.66.0.128/25",
+                            str(linux/"wbd-v4-server"),"--raw-interface","wan0","--local-ip",OUTER6 if family==6 else f.SERVER4,
+                            "--local-port",str(53 if family==6 else PORT),"--tun-name",SERVER_TUN,"--tun-ipv4","10.66.0.1/24","--lease-pool","10.66.0.128/25",
                             "--route-key-hex-file",str(lease_dir/"route-key.hex"),"--users-file",str(lease_dir/"users.json"),
                             "--tls-cert",str(lease_dir/"cert.pem"),"--tls-key",str(lease_dir/"key.pem"),
                             "--server-name",TLS_NAME,"--mode","shared"],slog)
