@@ -1,0 +1,341 @@
+# Exact legacy recipes, only for the isolated integration branch.
+name: H3085 integration exact Android and Linux x64 peer builds
+on:
+  push:
+    branches: [experiment/m0-win-android-integration-h3085]
+    paths: [.github/workflows/qa-m0-h3085-android-build.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  android-native:
+    if: contains(github.event.head_commit.message, '[h3085-integration-build]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 38
+    strategy:
+      fail-fast: false
+      matrix:
+        goarch: [amd64, arm64]
+    env:
+      GOARCH_OUT: ${{ matrix.goarch }}
+      LEGACY_SOURCE: a7a82db31fe736ffedee330795a3234d358f1984
+      GOTOOLCHAIN: local
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with: {go-version: '1.23.12', check-latest: false, cache: false}
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Check Android default-network handoff policy
+        if: matrix.goarch == 'amd64' && contains(github.event.head_commit.message, '[h3075-coexist]')
+        shell: bash
+        run: |
+          set -euo pipefail
+          output="$(mktemp -d "$RUNNER_TEMP/wbd-default-network.XXXXXXXX")"
+          javac -d "$output" android/root-app/src/org/wbdnext/rootclient/NetworkScopeGate.java android/root-app/ci/NetworkScopeGateTest.java
+          java -cp "$output" org.wbdnext.rootclient.NetworkScopeGateTest
+          echo 'H3075_DEFAULT_NETWORK_GATE_PASS'
+      - name: NDK r27c same-source Android Go CLI and Rust .so
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_SHA" = "$(git rev-parse HEAD)"
+          test "$GITHUB_SHA" = "${{ github.event.after }}"
+          sdk="${ANDROID_HOME:?official hosted Android SDK required}"
+          version=27.2.12479018
+          "$sdk/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$version" 'platforms;android-35' 'build-tools;35.0.0'
+          legacy="$RUNNER_TEMP/m0-original-go"
+          git init --quiet "$legacy"
+          git -C "$legacy" remote add origin https://github.com/lly8666/wobuzhidao.git
+          git -C "$legacy" fetch --quiet --depth 1 --no-tags origin "$LEGACY_SOURCE"
+          git -C "$legacy" checkout --quiet --detach FETCH_HEAD
+          test "$(git -C "$legacy" rev-parse HEAD)" = "$LEGACY_SOURCE"
+          case "$GOARCH_OUT" in
+            amd64) target=x86_64-linux-android ;;
+            arm64) target=aarch64-linux-android ;;
+            *) exit 2 ;;
+          esac
+          rustup toolchain install 1.85.1 --profile minimal
+          rustup target add --toolchain 1.85.1 "$target"
+          rustup target list --installed --toolchain 1.85.1 | grep -Fx "$target"
+          WBD_ANDROID_NDK="$sdk/ndk/$version" WBD_ANDROID_SOURCE_SHA="$GITHUB_SHA" \
+            bash tools/m0_android_root_native_build.sh "$GOARCH_OUT" "$legacy" android-root-native
+          (cd android-root-native && sha256sum -c SHA256SUMS)
+          jq -e --arg sha "$GITHUB_SHA" --arg arch "$GOARCH_OUT" \
+            '.source_sha==$sha and .go_arch==$arch and .android_api==26' android-root-native/manifest.json
+      - name: Debug sign exact root APK and verify native payload bytes
+        shell: bash
+        env:
+          DIAGNOSTIC_APK: ${{ contains(github.event.head_commit.message, '[h3042-android-postauth]') }}
+          HANDOFF_APK: ${{ contains(github.event.head_commit.message, '[h3043-android-handoff]') }}
+          H3047_DNS_APK: ${{ contains(github.event.head_commit.message, '[h3047-android-dns-build]') }}
+          WBD_ANDROID_QUALIFICATION_COEXIST: ${{ contains(github.event.head_commit.message, '[h3075-coexist]') && '1' || '0' }}
+          WBD_ANDROID_DNS_RETIRE_BUILD: ${{ contains(github.event.head_commit.message, '[h3077-android-dns-retire]') && '1' || '0' }}
+          WBD_ANDROID_FAMILY_BUILD: ${{ contains(github.event.head_commit.message, '[h3084-tcp-budget]') && '4' || (contains(github.event.head_commit.message, '[h3083-game-lease]') && '3' || (contains(github.event.head_commit.message, '[h3082-android-family]') && '2' || (contains(github.event.head_commit.message, '[h3080-android-family]') && '1' || '0'))) }}
+          WBD_ANDROID_SCOPE_BUILD: ${{ contains(github.event.head_commit.message, '[h3076-android-scope]') && '1' || '0' }}
+          H3053_CELL_L3_APK: ${{ contains(github.event.head_commit.message, '[h3053-android-ipv6-l3-build]') }}
+          H3052_NATIVE_APK: ${{ (contains(github.event.head_commit.message, '[h3052-android-native-diagnostic-build]') || contains(github.event.head_commit.message, '[h3053-android-ipv6-l3-build]')) }}
+          H3051_AAAA_APK: ${{ (contains(github.event.head_commit.message, '[h3051-android-system-aaaa-build]') || (contains(github.event.head_commit.message, '[h3052-android-native-diagnostic-build]') || contains(github.event.head_commit.message, '[h3053-android-ipv6-l3-build]'))) }}
+          H3050_IPV6_APK: ${{ (contains(github.event.head_commit.message, '[h3050-android-ipv6-build]') || (contains(github.event.head_commit.message, '[h3051-android-system-aaaa-build]') || (contains(github.event.head_commit.message, '[h3052-android-native-diagnostic-build]') || contains(github.event.head_commit.message, '[h3053-android-ipv6-l3-build]')))) }}
+          H3049_PRIVACY_APK: ${{ (contains(github.event.head_commit.message, '[h3049-android-privacy-build]') || (contains(github.event.head_commit.message, '[h3050-android-ipv6-build]') || (contains(github.event.head_commit.message, '[h3051-android-system-aaaa-build]') || (contains(github.event.head_commit.message, '[h3052-android-native-diagnostic-build]') || contains(github.event.head_commit.message, '[h3053-android-ipv6-l3-build]'))))) }}
+          H3048_DNS_APK: ${{ (contains(github.event.head_commit.message, '[h3048-android-dns-build]') || (contains(github.event.head_commit.message, '[h3049-android-privacy-build]') || (contains(github.event.head_commit.message, '[h3050-android-ipv6-build]') || (contains(github.event.head_commit.message, '[h3051-android-system-aaaa-build]') || (contains(github.event.head_commit.message, '[h3052-android-native-diagnostic-build]') || contains(github.event.head_commit.message, '[h3053-android-ipv6-l3-build]')))))) }}
+          H3045_MANAGED_DNS: ${{ (contains(github.event.head_commit.message, '[h3045-android-policy]') || contains(github.event.head_commit.message, '[h3045-android-dns]') || contains(github.event.head_commit.message, '[h3045-android-final]')) }}
+          H3045_POLICY_APK: ${{ contains(github.event.head_commit.message, '[h3045-android-candidate]') || (contains(github.event.head_commit.message, '[h3045-android-policy]') || contains(github.event.head_commit.message, '[h3045-android-dns]') || contains(github.event.head_commit.message, '[h3045-android-final]')) }}
+          H3044_MODES_APK: ${{ (contains(github.event.head_commit.message, '[h3044-android-modes]') || (contains(github.event.head_commit.message, '[h3044-android-system-dns]') || contains(github.event.head_commit.message, '[h3044-android-fixed-dns-bootstrap]'))) }}
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:?}"
+          package_assets="$RUNNER_TEMP/wbd-android-package"
+          python3 - "$package_assets" <<'PY'
+          import hashlib, json, os, pathlib, shutil, sys
+          src=pathlib.Path("android-root-native")
+          source=os.environ["GITHUB_SHA"]
+          arch=os.environ["GOARCH_OUT"]
+          built=json.loads((src/"manifest.json").read_text())
+          assert built["source_sha"]==source and built["go_arch"]==arch
+          out=pathlib.Path(sys.argv[1])/("native-"+arch)
+          out.mkdir(parents=True)
+          artifacts={}
+          for old,name in (("wbd-v4-client","wbd-v4-client-"+arch),("libwbd_engine.so","libwbd_engine-"+arch+".so")):
+              data=(src/old).read_bytes()
+              digest=hashlib.sha256(data).hexdigest()
+              assert digest==built["sha256"][old],name
+              shutil.copyfile(src/old,out/name)
+              artifacts[name]={"sha256":digest,"bytes":len(data)}
+          (out/"SOURCE").write_text(source+"\n")
+          (out/"manifest.json").write_text(json.dumps({
+              "source":source,"go_os":"android","android_abis":["arm64" if arch=="arm64" else "x86_64"],
+              "release":False,"artifacts":artifacts},indent=2)+"\n")
+          PY
+          apk_mode=native
+          apk_package=org.wbdnext.rootclient
+          apk_label=WBD
+          if [[ "$DIAGNOSTIC_APK" = true ]]; then
+            apk_mode=diagnostic-native
+            apk_package=org.wbdnext.rootclient.diagnostic
+            apk_label="WBD Root Diagnostic"
+          fi
+          if [[ "$HANDOFF_APK" = true ]]; then
+            apk_mode=handoff-native
+            apk_package=org.wbdnext.rootclient.handoff
+            apk_label="WBD Root Handoff"
+          fi
+          if [[ "$H3044_MODES_APK" = true ]]; then
+            apk_mode=modes-native
+            apk_package=org.wbdnext.rootclient.modes
+            apk_label="WBD Root"
+          fi
+          if [[ "$H3045_POLICY_APK" = true ]]; then
+            apk_mode=policy-native
+            apk_package=org.wbdnext.rootclient.modes
+            apk_label="WBD Root"
+          fi
+          if [[ "$H3047_DNS_APK" = true ]]; then
+            apk_mode=dns-policy-native
+            apk_package=org.wbdnext.rootclient.h3047
+            apk_label="WBD Root 0.3047"
+          fi
+          if [[ "$H3048_DNS_APK" = true ]]; then
+            apk_mode=dns-ipv4-native
+            apk_package=org.wbdnext.rootclient.h3048
+            apk_label="WBD Root 0.3048"
+          fi
+          if [[ "$H3049_PRIVACY_APK" = true ]]; then
+            apk_mode=ipv6-privacy-native
+            apk_package=org.wbdnext.rootclient.h3049
+            apk_label="WBD Root 0.3049"
+          fi
+          if [[ "$H3050_IPV6_APK" = true ]]; then
+            apk_mode=ipv6-startup-native
+            apk_package=org.wbdnext.rootclient.h3050
+            apk_label="WBD Root 0.3050"
+          fi
+          if [[ "$H3051_AAAA_APK" = true ]]; then
+            apk_mode=ipv6-system-aaaa-native
+            apk_package=org.wbdnext.rootclient.h3051
+            apk_label="WBD Root 0.3051"
+          fi
+          if [[ "$H3052_NATIVE_APK" = true ]]; then
+            apk_mode=ipv6-native-diagnostic
+            apk_package=org.wbdnext.rootclient.h3052
+            apk_label="WBD Root 0.3052"
+          fi
+          if [[ "$H3053_CELL_L3_APK" = true ]]; then
+            apk_mode=ipv6-cellular-l3-native
+            apk_package=org.wbdnext.rootclient.h3053
+            apk_label="WBD Root 0.3053"
+            if [[ "$WBD_ANDROID_FAMILY_BUILD" == 4 ]]; then
+              apk_package=org.wbdnext.rootclient.h3084qual
+              apk_label="WBD Root 0.3084 Test"
+            elif [[ "$WBD_ANDROID_FAMILY_BUILD" == 3 ]]; then
+              apk_package=org.wbdnext.rootclient.h3083qual
+              apk_label="WBD Root 0.3083 Test"
+            elif [[ "$WBD_ANDROID_FAMILY_BUILD" == 2 ]]; then
+              apk_package=org.wbdnext.rootclient.h3082qual
+              apk_label="WBD Root 0.3082 Test"
+            elif [[ "$WBD_ANDROID_FAMILY_BUILD" == 1 ]]; then
+              apk_package=org.wbdnext.rootclient.h3080qual
+              apk_label="WBD Root 0.3080 Test"
+            elif [[ "$WBD_ANDROID_SCOPE_BUILD" == 1 ]]; then
+              apk_package=org.wbdnext.rootclient.h3076qual
+              apk_label="WBD Root 0.3076 Test"
+            elif [[ "${WBD_ANDROID_QUALIFICATION_COEXIST:-0}" == 1 ]]; then
+              apk_package=org.wbdnext.rootclient.h3075qual
+              apk_label="WBD Root 0.3075 Test"
+            fi
+          fi
+          if [[ "$WBD_ANDROID_DNS_RETIRE_BUILD" == 1 ]]; then
+            apk_mode=ipv6-cellular-l3-native
+            apk_package=org.wbdnext.rootclient.h3077qual
+            apk_label="WBD Root 0.3077 Test"
+          fi
+          if [[ "$H3045_MANAGED_DNS" = true || "$H3047_DNS_APK" = true || "$H3048_DNS_APK" = true ]]; then export WBD_ANDROID_ENABLE_MANAGED_DNS=1; fi
+          WBD_ANDROID_BUILD_TOOLS="$sdk/build-tools/35.0.0" EXPECTED_SOURCE="$GITHUB_SHA" WBD_ANDROID_APK_MODE="$apk_mode" \
+            WBD_ANDROID_NATIVE_ASSETS="$package_assets" bash android/root-app/ci/build-m0-root-apk.sh \
+              "$GITHUB_WORKSPACE/android-root-native/wbd-root-debug.apk"
+          "$sdk/build-tools/35.0.0/apksigner" verify --verbose --print-certs android-root-native/wbd-root-debug.apk \
+            > android-root-native/apk-signature.txt
+          "$sdk/build-tools/35.0.0/aapt2" dump badging android-root-native/wbd-root-debug.apk \
+            > android-root-native/apk-badging.txt
+          grep -F "package: name='$apk_package'" android-root-native/apk-badging.txt
+          if [[ "$WBD_ANDROID_DNS_RETIRE_BUILD" == 1 ]]; then
+            grep -F "package: name='$apk_package' versionCode='3077'" android-root-native/apk-badging.txt
+          fi
+          if [[ "$DIAGNOSTIC_APK" = true || "$HANDOFF_APK" = true || "$H3044_MODES_APK" = true || "$H3045_POLICY_APK" = true || "$H3047_DNS_APK" = true || "$H3048_DNS_APK" = true ]]; then
+            grep -E "^application: label='$apk_label'([[:space:]]|$)" android-root-native/apk-badging.txt
+          fi
+          if [[ "$H3044_MODES_APK" = true ]]; then
+            grep -F "package: name='$apk_package' versionCode='3044'" android-root-native/apk-badging.txt
+          fi
+          if [[ "$H3045_POLICY_APK" = true ]]; then
+            grep -F "package: name='$apk_package' versionCode='3045'" android-root-native/apk-badging.txt
+          fi
+          if [[ "$H3047_DNS_APK" = true ]]; then
+            grep -F "package: name='$apk_package' versionCode='3047'" android-root-native/apk-badging.txt
+          fi
+          if [[ "$H3048_DNS_APK" = true ]]; then
+            apk_version=3048
+            [[ "$H3049_PRIVACY_APK" != true ]] || apk_version=3049
+            [[ "$H3050_IPV6_APK" != true ]] || apk_version=3050
+            [[ "$H3051_AAAA_APK" != true ]] || apk_version=3051
+            [[ "$H3052_NATIVE_APK" != true ]] || apk_version=3052
+            [[ "$H3053_CELL_L3_APK" != true ]] || apk_version=3053
+            [[ "$WBD_ANDROID_QUALIFICATION_COEXIST" != 1 ]] || apk_version=3075
+            [[ "$WBD_ANDROID_SCOPE_BUILD" != 1 ]] || apk_version=3076
+            [[ "$WBD_ANDROID_FAMILY_BUILD" != 1 ]] || apk_version=3080
+            [[ "$WBD_ANDROID_FAMILY_BUILD" != 2 ]] || apk_version=3082
+            [[ "$WBD_ANDROID_FAMILY_BUILD" != 3 ]] || apk_version=3083
+            [[ "$WBD_ANDROID_FAMILY_BUILD" != 4 ]] || apk_version=3084
+            grep -F "package: name='$apk_package' versionCode='${apk_version}'" android-root-native/apk-badging.txt
+          fi
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib, zipfile
+          out=pathlib.Path("android-root-native")
+          m=json.loads((out/"manifest.json").read_text())
+          arch=os.environ["GOARCH_OUT"]; prefix="assets/native-"+arch+"/"
+          with zipfile.ZipFile(out/"wbd-root-debug.apk") as apk:
+              assert apk.read(prefix+"SOURCE").decode().strip()==os.environ["GITHUB_SHA"]
+              for old,name in (("wbd-v4-client","wbd-v4-client-"+arch),("libwbd_engine.so","libwbd_engine-"+arch+".so")):
+                  assert hashlib.sha256(apk.read(prefix+name)).hexdigest()==m["sha256"][old],name
+              if os.environ["H3045_POLICY_APK"] == "true" or os.environ["H3047_DNS_APK"] == "true" or os.environ["H3048_DNS_APK"] == "true":
+                  for body, meta, key in (("wbd-cn-ipv4.txt", "cn-ipv4-provenance.json", "cidr_sha256"),
+                                          ("wbd-cn-geosite.txt", "cn-geosite-provenance.json", "text_sha256")):
+                      assert hashlib.sha256(apk.read(prefix+body)).hexdigest() == json.loads(apk.read(prefix+meta))[key]
+          PY
+          (cd android-root-native && sha256sum wbd-root-debug.apk > APK_SHA256)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: m0-android-root-native-${{ matrix.goarch }}
+          path: android-root-native/
+          if-no-files-found: error
+          retention-days: 14
+
+  linux-native:
+    if: contains(github.event.head_commit.message, '[h3085-integration-build]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      WBD_PLAN029_LINUX_EXPECTED_ARCH: x86_64
+      WBD_RUST_TOOLCHAIN: '1.85.1'
+      GOTOOLCHAIN: local
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with: {go-version: '1.23.12', check-latest: false, cache: false}
+      - name: Provision JDK for the Android diagnostic parser host test
+        if: (contains(github.event.head_commit.message, '[h3042-android-postauth]') || contains(github.event.head_commit.message, '[h3043-android-handoff]'))
+        uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Validate the exact Android post-auth parser and safe report on host
+        if: (contains(github.event.head_commit.message, '[h3042-android-postauth]') || contains(github.event.head_commit.message, '[h3043-android-handoff]'))
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_SHA" = "$(git rev-parse HEAD)"
+          test "$GITHUB_SHA" = "${{ github.event.after }}"
+          classes="$(mktemp -d)"
+          src=android/root-app/src/org/wbdnext/rootclient
+          javac -encoding UTF-8 --release 8 -d "$classes" \
+            "$src"/OriginalGoMilestones.java "$src"/RootDiagnosticReceipt.java \
+            "$src"/RootDiagnosticReport.java \
+            android/root-app/ci/RootPostauthStageTest.java
+          java -cp "$classes" org.wbdnext.rootclient.RootPostauthStageTest
+      - name: Owned local resolver tests without network credentials or external DNS
+        if: contains(github.event.head_commit.message, '[h3047-android-dns-build]') || (contains(github.event.head_commit.message, '[h3048-android-dns-build]') || (contains(github.event.head_commit.message, '[h3049-android-privacy-build]') || (contains(github.event.head_commit.message, '[h3050-android-ipv6-build]') || (contains(github.event.head_commit.message, '[h3051-android-system-aaaa-build]') || (contains(github.event.head_commit.message, '[h3052-android-native-diagnostic-build]') || contains(github.event.head_commit.message, '[h3053-android-ipv6-l3-build]'))))))
+        shell: bash
+        working-directory: r0/go_overlay/internal/v4productcli/dnsnative
+        run: GO111MODULE=off go test -count=1 -v .
+      - name: Same-source original native Linux Go and Rust server
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_SHA" = "$(git rev-parse HEAD)"
+          test "$GITHUB_SHA" = "${{ github.event.after }}"
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq iproute2 iptables ethtool iputils-ping autoconf automake libtool make gcc g++ nasm openssl
+          bash tools/m0_plan029_linux_dual_native_build.sh >linux-build.log 2>&1 || { tail -n 150 linux-build.log; exit 1; }
+          (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS)
+          jq -e --arg sha "$GITHUB_SHA" '.source_sha==$sha and .architecture=="x86_64"' \
+            linux-plan029-public-bundle/manifest.json
+          # Bundle tar retains exact executable permissions, unlike ZIP uploads.
+          tar -cf linux-bundle.tar -C linux-plan029-public-bundle .
+      - name: Verify obsolete IPv4 RX retirement without root or an Ethernet prefilter
+        if: contains(github.event.head_commit.message, '[h3043-android-handoff]')
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(id -u)" != 0
+          cd legacy
+          go test -count=1 -v ./internal/faketcp -run '^TestDetachedAndroidIPv4DedicatedReceiverCanRetireWithoutEthernetFilter$'
+      - name: Check typed local DNS rule ownership and snapshot validation
+        if: contains(github.event.head_commit.message, '[h3044-android-fixed-dns-bootstrap]')
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(id -u)" != 0
+          # The production Linux assembly never installs Android root-only source.
+          mkdir -p legacy/internal/v4productcli/rootjournal
+          cp r0/go_overlay/internal/v4productcli/rootjournal/*.go legacy/internal/v4productcli/rootjournal/
+          cd legacy
+          go test -count=1 -v ./internal/v4productcli/rootjournal -run '^TestSystemLocalDNS'
+      - name: Exercise IPv6 scatter ABI on Linux
+        if: contains(github.event.head_commit.message, '[h3040-android-ipv6-tx]')
+        shell: bash
+        run: cargo +1.85.1 test -p wbd-platform --lib android_ipv6_scatter_sockaddr_copies_the_exact_vectors -- --nocapture
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: m0-android-root-linux-peer
+          path: linux-bundle.tar
+          if-no-files-found: error
+          retention-days: 14
+

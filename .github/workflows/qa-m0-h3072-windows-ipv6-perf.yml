@@ -1,0 +1,14 @@
+name: M0 H3072 Windows IPv6 capture matched overhead
+on:
+  push:
+    branches: [experiment/m0-browser-upload-h3058]
+    paths: [.github/workflows/qa-m0-h3072-windows-ipv6-perf.yml, tools/m0_h3072_ipv6_perf.ps1]
+permissions: {contents: read, actions: read}
+jobs:
+  win-ipv6-perf:
+    uses: ./.github/workflows/qa-m0-native-outer.yml
+    with:
+      stage: win-ipv6-perf
+      expected_source: ${{ github.sha }}
+      binary_run: '50314989258'
+      perf_focus: clean

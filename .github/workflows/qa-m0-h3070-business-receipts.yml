@@ -1,0 +1,26 @@
+name: M0 H3070 verify archived Windows business receipts
+on:
+  push:
+    branches: [experiment/m0-browser-upload-h3058]
+    paths: [.github/workflows/qa-m0-h3070-business-receipts.yml, tools/m0_h3070_verify_evidence.py]
+permissions: {contents: read, actions: read}
+jobs:
+  receipts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - name: Verify immutable artifact digests and real I/O observations
+        run: |
+          set -euo pipefail
+          mkdir h3070-receipts
+          for id in 17232261451 17230763458 17231918256; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "h3070-receipts/$id.zip"
+          done
+          python tools/m0_h3070_verify_evidence.py h3070-receipts > h3070-summary.json
+          cat h3070-summary.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with: {name: h3070-verified-business-summary, path: h3070-summary.json, if-no-files-found: error}

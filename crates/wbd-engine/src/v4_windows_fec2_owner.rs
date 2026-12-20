@@ -430,6 +430,12 @@ fn stage_fixed_source_with(e:&mut Entry,epoch:[u8;16],luid:u64,
 pub(super) fn stage_fixed_parity_entry(e:&mut Entry,epoch:[u8;16],luid:u64,
     ifindex:u32
 )->Result<WindowsFixedParityBatch,i32>{
+    stage_fixed_parity_entry_with_policy(e,epoch,luid,ifindex,true)
+}
+
+pub(super) fn stage_fixed_parity_entry_with_policy(e:&mut Entry,epoch:[u8;16],luid:u64,
+    ifindex:u32,deadline_only:bool
+)->Result<WindowsFixedParityBatch,i32>{
     use crate::v4_fixed_stream::DriverProof;
     if !v3_ready(e,epoch,luid,ifindex)||!e.feature7||e.m2.is_none(){
         return Err(BAD_STAGE)
@@ -457,7 +463,7 @@ pub(super) fn stage_fixed_parity_entry(e:&mut Entry,epoch:[u8;16],luid:u64,
         }
     };
     let result=if pipeline{
-        stream.poll_pipeline_rows(m2_clock(),4,true,&mut stage).map(|_|())
+        stream.poll_pipeline_rows(m2_clock(),4,deadline_only,&mut stage).map(|_|())
     }else{
         stream.poll_parity(m2_clock(),&mut stage).map(|_|())
     };

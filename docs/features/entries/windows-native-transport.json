@@ -94,6 +94,7 @@
     }
   ],
   "limitations": [
+    "The H3085 cross-platform experiment requires fresh shared-source verification; earlier platform-only evidence does not qualify this merge.",
     "旧记录、精确源及限制完整归档：docs/devlog/M0/20261216-H2961-FEATURE-CARDS-ARCHIVE-B.json。",
     "H2960 GUI实际编译及配置自检不等于所有选项真实网络/物理验证。",
     "H2963 new defaults and Game two-flight candidate NOT_RUN at commit; actual native modes, P2 copied rows and Linux XDP_OPTIONS require new-source evidence. Physical zero-copy unverified. docs/devlog/M0/20261216-M0-H2963-P2-ZEROCOPY-DEFAULT.md"

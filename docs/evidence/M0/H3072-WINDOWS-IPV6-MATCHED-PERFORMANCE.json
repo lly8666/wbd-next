@@ -1,0 +1,1532 @@
+{
+  "schema_version": 1,
+  "role_id": "M0",
+  "task_id": "M0-DUAL-RUST-TCP",
+  "reservation_revision": 4,
+  "assignment_epoch": 1,
+  "source_sha": "98d218939b8551631504777bf8966bc7ad86d361",
+  "kind": "performance",
+  "result": "PASS",
+  "artifact_verified": true,
+  "scope": "Windows hosted WinXDP over native IPv6 with same runner WSL Linux L4, individual crossover job success, not a capacity/physical test.",
+  "arm_A_windows_go_source": "ea3ec716a3e4d1fa88220af363a9ae5468a71359",
+  "arm_B_windows_go_source": "98d218939b8551631504777bf8966bc7ad86d361",
+  "same_linux_source_and_windows_rust_DLL_in_both_arms": "98d218939b8551631504777bf8966bc7ad86d361",
+  "non_business_red": "50319911248 overall failed only due to two clean jobs stopped before product by PowerShell scope parentheses. The two GE20 jobs and replacement clean jobs validated independently.",
+  "physically_tested": false,
+  "pairs": {
+    "clean-AB": {
+      "run_id": 50320450665,
+      "job_id": 155221703214,
+      "harness_sha": "07c1714cd460de27aa03ba7505b9b9d8e2f8c9ba",
+      "artifact_id": 17236429475,
+      "zip_sha256": "sha256:a330294069516cf12a9c37ba182d1c2cad4fa82a7d4e95545c42470c030ae901",
+      "order": "AB",
+      "same_tcp_delivered_volume": true,
+      "arms": {
+        "A": {
+          "arm": "A",
+          "windows_go_source": "ea3ec716a3e4d1fa88220af363a9ae5468a71359",
+          "ipv6_capture_rows_applied": 0,
+          "tcp": {
+            "exact_hash_and_eof": true,
+            "source_target_mbps": 80,
+            "accepted_bytes": 599851008,
+            "delivered_bytes": 599851008,
+            "sha256": "ec25b12e2ea261c958f8969ad819242eeba26cacb6a9635281a072a865e74f32",
+            "source_accepted_mbps_over_offer_window": 79.98013440000001,
+            "business_mbps": 79.98013440000001,
+            "post_window_bytes": 0,
+            "max_gap_s": 0.028306788000008964,
+            "first_rx_s": 0.0024687520000128416,
+            "zero_receive_seconds": 0,
+            "drain_eof_elapsed_s": 59.990668076000006,
+            "send_timeouts": 0,
+            "receiver_clock": {
+              "implementation": "clock_gettime(CLOCK_MONOTONIC)",
+              "resolution_s": 1e-09
+            }
+          },
+          "udp": {
+            "planned": 6000,
+            "sent": 5994,
+            "forward_delivered": 5994,
+            "replies": 5994,
+            "forward_missing": 0,
+            "return_missing": 0,
+            "roundtrip_delivery_fraction": 1.0,
+            "rx_duplicates": {
+              "client": 0,
+              "origin": 0
+            },
+            "offer_qualified": true,
+            "rtt_ms": {
+              "50": 0.569,
+              "95": 1.442,
+              "99": 2.246
+            },
+            "latency_basis": "successful echoes; one high-resolution performance counter",
+            "client_clock": {
+              "implementation": "QueryPerformanceCounter()",
+              "resolution_s": 1e-07
+            }
+          },
+          "runner_resources": {
+            "delivered_application_bytes": 599851008,
+            "samples": {
+              "windows_host": {
+                "product_processes": {
+                  "client": {
+                    "cpu_s": 1.375,
+                    "cpu_s_gib": 2.461269529116137,
+                    "lifetime_peak_rss_kib": 93108
+                  }
+                },
+                "all_processes_busy_s": 29.015625,
+                "all_processes_busy_pct": 10.418536804308797
+              },
+              "linux_guest": {
+                "product_processes": {
+                  "server": {
+                    "cpu_s": 9.41,
+                    "cpu_s_gib": 16.844033650169344,
+                    "lifetime_peak_rss_kib": 21792
+                  }
+                },
+                "all_processes_busy_s": 16.18,
+                "all_processes_busy_pct": 5.834415116111351
+              }
+            }
+          },
+          "impairment": {
+            "profile": "clean",
+            "family": 6,
+            "scope": "independent_router_outer_tcp443",
+            "nominal_added_rtt_ms": 0,
+            "root_before": {
+              "l4router0": [
+                [
+                  "noqueue",
+                  "0:"
+                ]
+              ],
+              "eth0": [
+                [
+                  "mq",
+                  "0:"
+                ]
+              ]
+            }
+          },
+          "provenance": {
+            "arm": "A",
+            "win_go_source": "ea3ec716a3e4d1fa88220af363a9ae5468a71359",
+            "win_go_sha256": "9dfbe99f584248b58bbb61bd103b0469031808392449870f244851dd10a767d7",
+            "win_rust_sha256": "5a62bd6d8b28defbc8ad180ed2be695c8017262f156aec19f4d21983445f0caf",
+            "linux_exe_sha256": "88c01d060eb8f92f5fdc4c3ad8bf3a6e0767af385ecbc0e5f9a3d3ef403d0215",
+            "order": "AB",
+            "seed": null
+          },
+          "stop": "PASS_BOTH_OWNED"
+        },
+        "B": {
+          "arm": "B",
+          "windows_go_source": "98d218939b8551631504777bf8966bc7ad86d361",
+          "ipv6_capture_rows_applied": 2,
+          "tcp": {
+            "exact_hash_and_eof": true,
+            "source_target_mbps": 80,
+            "accepted_bytes": 599851008,
+            "delivered_bytes": 599851008,
+            "sha256": "ec25b12e2ea261c958f8969ad819242eeba26cacb6a9635281a072a865e74f32",
+            "source_accepted_mbps_over_offer_window": 79.98013440000001,
+            "business_mbps": 79.98013440000001,
+            "post_window_bytes": 0,
+            "max_gap_s": 0.023978400000004285,
+            "first_rx_s": 0.0025920839999855616,
+            "zero_receive_seconds": 0,
+            "drain_eof_elapsed_s": 59.997595303,
+            "send_timeouts": 0,
+            "receiver_clock": {
+              "implementation": "clock_gettime(CLOCK_MONOTONIC)",
+              "resolution_s": 1e-09
+            }
+          },
+          "udp": {
+            "planned": 6000,
+            "sent": 5999,
+            "forward_delivered": 5999,
+            "replies": 5999,
+            "forward_missing": 0,
+            "return_missing": 0,
+            "roundtrip_delivery_fraction": 1.0,
+            "rx_duplicates": {
+              "client": 0,
+              "origin": 0
+            },
+            "offer_qualified": true,
+            "rtt_ms": {
+              "50": 0.541,
+              "95": 1.297,
+              "99": 1.869
+            },
+            "latency_basis": "successful echoes; one high-resolution performance counter",
+            "client_clock": {
+              "implementation": "QueryPerformanceCounter()",
+              "resolution_s": 1e-07
+            }
+          },
+          "runner_resources": {
+            "delivered_application_bytes": 599851008,
+            "samples": {
+              "windows_host": {
+                "product_processes": {
+                  "client": {
+                    "cpu_s": 1.328125,
+                    "cpu_s_gib": 2.377362613350814,
+                    "lifetime_peak_rss_kib": 92708
+                  }
+                },
+                "all_processes_busy_s": 16.265625,
+                "all_processes_busy_pct": 5.837819650067295
+              },
+              "linux_guest": {
+                "product_processes": {
+                  "server": {
+                    "cpu_s": 8.9,
+                    "cpu_s_gib": 15.931126406642631,
+                    "lifetime_peak_rss_kib": 21440
+                  }
+                },
+                "all_processes_busy_s": 16.849999999999994,
+                "all_processes_busy_pct": 6.042241904830206
+              }
+            }
+          },
+          "impairment": {
+            "profile": "clean",
+            "family": 6,
+            "scope": "independent_router_outer_tcp443",
+            "nominal_added_rtt_ms": 0,
+            "root_before": {
+              "l4router0": [
+                [
+                  "noqueue",
+                  "0:"
+                ]
+              ],
+              "eth0": [
+                [
+                  "mq",
+                  "0:"
+                ]
+              ]
+            }
+          },
+          "provenance": {
+            "arm": "B",
+            "win_go_source": "98d218939b8551631504777bf8966bc7ad86d361",
+            "win_go_sha256": "8fadbab31cb7a241bc872203f40e01360a817b3a660dad54c68d1932b50e724e",
+            "win_rust_sha256": "5a62bd6d8b28defbc8ad180ed2be695c8017262f156aec19f4d21983445f0caf",
+            "linux_exe_sha256": "88c01d060eb8f92f5fdc4c3ad8bf3a6e0767af385ecbc0e5f9a3d3ef403d0215",
+            "order": "AB",
+            "seed": null
+          },
+          "stop": "PASS_BOTH_OWNED"
+        }
+      }
+    },
+    "clean-BA": {
+      "run_id": 50320450665,
+      "job_id": 155221703104,
+      "harness_sha": "07c1714cd460de27aa03ba7505b9b9d8e2f8c9ba",
+      "artifact_id": 17238136608,
+      "zip_sha256": "sha256:c01de8c638a164b20ea88a0c9c617116277760735debb9d143da7dd01df0f851",
+      "order": "BA",
+      "same_tcp_delivered_volume": true,
+      "arms": {
+        "A": {
+          "arm": "A",
+          "windows_go_source": "ea3ec716a3e4d1fa88220af363a9ae5468a71359",
+          "ipv6_capture_rows_applied": 0,
+          "tcp": {
+            "exact_hash_and_eof": true,
+            "source_target_mbps": 80,
+            "accepted_bytes": 599851008,
+            "delivered_bytes": 599851008,
+            "sha256": "ec25b12e2ea261c958f8969ad819242eeba26cacb6a9635281a072a865e74f32",
+            "source_accepted_mbps_over_offer_window": 79.98013440000001,
+            "business_mbps": 79.98013440000001,
+            "post_window_bytes": 0,
+            "max_gap_s": 0.025686086000007435,
+            "first_rx_s": 0.0031534780000015417,
+            "zero_receive_seconds": 0,
+            "drain_eof_elapsed_s": 59.99452715699999,
+            "send_timeouts": 0,
+            "receiver_clock": {
+              "implementation": "clock_gettime(CLOCK_MONOTONIC)",
+              "resolution_s": 1e-09
+            }
+          },
+          "udp": {
+            "planned": 6000,
+            "sent": 6000,
+            "forward_delivered": 6000,
+            "replies": 6000,
+            "forward_missing": 0,
+            "return_missing": 0,
+            "roundtrip_delivery_fraction": 1.0,
+            "rx_duplicates": {
+              "client": 0,
+              "origin": 0
+            },
+            "offer_qualified": true,
+            "rtt_ms": {
+              "50": 0.978,
+              "95": 1.703,
+              "99": 2.326
+            },
+            "latency_basis": "successful echoes; one high-resolution performance counter",
+            "client_clock": {
+              "implementation": "QueryPerformanceCounter()",
+              "resolution_s": 1e-07
+            }
+          },
+          "runner_resources": {
+            "delivered_application_bytes": 599851008,
+            "samples": {
+              "windows_host": {
+                "product_processes": {
+                  "client": {
+                    "cpu_s": 0.828125,
+                    "cpu_s_gib": 1.482355511854037,
+                    "lifetime_peak_rss_kib": 92320
+                  }
+                },
+                "all_processes_busy_s": 23.84375,
+                "all_processes_busy_pct": 8.54806184181044
+              },
+              "linux_guest": {
+                "product_processes": {
+                  "server": {
+                    "cpu_s": 10.09,
+                    "cpu_s_gib": 18.06124330820496,
+                    "lifetime_peak_rss_kib": 21720
+                  }
+                },
+                "all_processes_busy_s": 23.220000000000013,
+                "all_processes_busy_pct": 8.182394812883222
+              }
+            }
+          },
+          "impairment": {
+            "profile": "clean",
+            "family": 6,
+            "scope": "independent_router_outer_tcp443",
+            "nominal_added_rtt_ms": 0,
+            "root_before": {
+              "l4router0": [
+                [
+                  "noqueue",
+                  "0:"
+                ]
+              ],
+              "eth0": [
+                [
+                  "mq",
+                  "0:"
+                ]
+              ]
+            }
+          },
+          "provenance": {
+            "arm": "A",
+            "win_go_source": "ea3ec716a3e4d1fa88220af363a9ae5468a71359",
+            "win_go_sha256": "9dfbe99f584248b58bbb61bd103b0469031808392449870f244851dd10a767d7",
+            "win_rust_sha256": "5a62bd6d8b28defbc8ad180ed2be695c8017262f156aec19f4d21983445f0caf",
+            "linux_exe_sha256": "88c01d060eb8f92f5fdc4c3ad8bf3a6e0767af385ecbc0e5f9a3d3ef403d0215",
+            "order": "BA",
+            "seed": null
+          },
+          "stop": "PASS_BOTH_OWNED"
+        },
+        "B": {
+          "arm": "B",
+          "windows_go_source": "98d218939b8551631504777bf8966bc7ad86d361",
+          "ipv6_capture_rows_applied": 2,
+          "tcp": {
+            "exact_hash_and_eof": true,
+            "source_target_mbps": 80,
+            "accepted_bytes": 599851008,
+            "delivered_bytes": 599851008,
+            "sha256": "ec25b12e2ea261c958f8969ad819242eeba26cacb6a9635281a072a865e74f32",
+            "source_accepted_mbps_over_offer_window": 79.98013440000001,
+            "business_mbps": 79.98013440000001,
+            "post_window_bytes": 0,
+            "max_gap_s": 0.027303462000020318,
+            "first_rx_s": 0.00593945299999632,
+            "zero_receive_seconds": 0,
+            "drain_eof_elapsed_s": 59.99750295099999,
+            "send_timeouts": 0,
+            "receiver_clock": {
+              "implementation": "clock_gettime(CLOCK_MONOTONIC)",
+              "resolution_s": 1e-09
+            }
+          },
+          "udp": {
+            "planned": 6000,
+            "sent": 6000,
+            "forward_delivered": 6000,
+            "replies": 6000,
+            "forward_missing": 0,
+            "return_missing": 0,
+            "roundtrip_delivery_fraction": 1.0,
+            "rx_duplicates": {
+              "client": 0,
+              "origin": 0
+            },
+            "offer_qualified": true,
+            "rtt_ms": {
+              "50": 0.953,
+              "95": 1.765,
+              "99": 2.465
+            },
+            "latency_basis": "successful echoes; one high-resolution performance counter",
+            "client_clock": {
+              "implementation": "QueryPerformanceCounter()",
+              "resolution_s": 1e-07
+            }
+          },
+          "runner_resources": {
+            "delivered_application_bytes": 599851008,
+            "samples": {
+              "windows_host": {
+                "product_processes": {
+                  "client": {
+                    "cpu_s": 1.921875,
+                    "cpu_s_gib": 3.4401835463782366,
+                    "lifetime_peak_rss_kib": 92732
+                  }
+                },
+                "all_processes_busy_s": 26.1875,
+                "all_processes_busy_pct": 9.367315001117818
+              },
+              "linux_guest": {
+                "product_processes": {
+                  "server": {
+                    "cpu_s": 9.66,
+                    "cpu_s_gib": 17.29153720091773,
+                    "lifetime_peak_rss_kib": 21164
+                  }
+                },
+                "all_processes_busy_s": 20.89999999999999,
+                "all_processes_busy_pct": 7.424775302852675
+              }
+            }
+          },
+          "impairment": {
+            "profile": "clean",
+            "family": 6,
+            "scope": "independent_router_outer_tcp443",
+            "nominal_added_rtt_ms": 0,
+            "root_before": {
+              "l4router0": [
+                [
+                  "noqueue",
+                  "0:"
+                ]
+              ],
+              "eth0": [
+                [
+                  "mq",
+                  "0:"
+                ]
+              ]
+            }
+          },
+          "provenance": {
+            "arm": "B",
+            "win_go_source": "98d218939b8551631504777bf8966bc7ad86d361",
+            "win_go_sha256": "8fadbab31cb7a241bc872203f40e01360a817b3a660dad54c68d1932b50e724e",
+            "win_rust_sha256": "5a62bd6d8b28defbc8ad180ed2be695c8017262f156aec19f4d21983445f0caf",
+            "linux_exe_sha256": "88c01d060eb8f92f5fdc4c3ad8bf3a6e0767af385ecbc0e5f9a3d3ef403d0215",
+            "order": "BA",
+            "seed": null
+          },
+          "stop": "PASS_BOTH_OWNED"
+        }
+      }
+    },
+    "ge20-AB": {
+      "run_id": 50319911248,
+      "job_id": 155219815467,
+      "harness_sha": "10973d1d13c37dd881473cf286ea98f9f9f69985",
+      "artifact_id": 17237321726,
+      "zip_sha256": "sha256:0668ff5a5a42d8cf99241e3a6991a14a90ff1f9df093952b09ac047860352d2a",
+      "order": "AB",
+      "same_tcp_delivered_volume": false,
+      "arms": {
+        "A": {
+          "arm": "A",
+          "windows_go_source": "ea3ec716a3e4d1fa88220af363a9ae5468a71359",
+          "ipv6_capture_rows_applied": 0,
+          "tcp": {
+            "exact_hash_and_eof": true,
+            "source_target_mbps": 80,
+            "accepted_bytes": 383188992,
+            "delivered_bytes": 383188992,
+            "sha256": "6ff7dce2c930fcdec6e6700d370b933cf4839f02672557ffe594234df38c52a3",
+            "source_accepted_mbps_over_offer_window": 51.0918656,
+            "business_mbps": 45.6888232,
+            "post_window_bytes": 40522818,
+            "max_gap_s": 0.8129999999999882,
+            "first_rx_s": 0.18799999999998818,
+            "zero_receive_seconds": 0,
+            "drain_eof_elapsed_s": 62.01600000000002,
+            "send_timeouts": 23,
+            "receiver_clock": {
+              "implementation": "GetTickCount64()",
+              "resolution_s": 0.015625
+            }
+          },
+          "udp": {
+            "planned": 6000,
+            "sent": 6000,
+            "forward_delivered": 5914,
+            "replies": 5844,
+            "forward_missing": 86,
+            "return_missing": 70,
+            "roundtrip_delivery_fraction": 0.974,
+            "rx_duplicates": {
+              "client": 0,
+              "origin": 0
+            },
+            "offer_qualified": true,
+            "rtt_ms": {
+              "50": 401.325,
+              "95": 431.56,
+              "99": 841.569
+            },
+            "latency_basis": "successful echoes; one high-resolution performance counter",
+            "client_clock": {
+              "implementation": "QueryPerformanceCounter()",
+              "resolution_s": 1e-07
+            }
+          },
+          "runner_resources": {
+            "delivered_application_bytes": 383188992,
+            "samples": {
+              "windows_host": {
+                "product_processes": {
+                  "client": {
+                    "cpu_s": 9.671875,
+                    "cpu_s_gib": 27.101761587138704,
+                    "lifetime_peak_rss_kib": 150112
+                  }
+                },
+                "all_processes_busy_s": 77.015625,
+                "all_processes_busy_pct": 26.712551484933883
+              },
+              "linux_guest": {
+                "product_processes": {
+                  "server": {
+                    "cpu_s": 19.18,
+                    "cpu_s_gib": 53.744675902172055,
+                    "lifetime_peak_rss_kib": 113536
+                  }
+                },
+                "all_processes_busy_s": 32.91000000000001,
+                "all_processes_busy_pct": 11.287943748928148
+              }
+            }
+          },
+          "impairment": {
+            "profile": "ge20",
+            "family": 6,
+            "scope": "independent_router_outer_tcp443",
+            "nominal_added_rtt_ms": 400,
+            "root_before": {
+              "l4router0": [
+                [
+                  "noqueue",
+                  "0:"
+                ]
+              ],
+              "eth0": [
+                [
+                  "mq",
+                  "0:"
+                ]
+              ]
+            },
+            "ge": {
+              "transition_good_bad_pct": 7.107143,
+              "transition_bad_good_pct": 25.0,
+              "bad_loss_pct": 90.0,
+              "good_loss_pct": 0.1,
+              "analytical_mean_loss_pct": 20.0,
+              "mean_bad_burst_packets": 4.0
+            },
+            "nominal_one_way_delay_ms": 200,
+            "jitter_ms": 0,
+            "jitter_correlation_pct": 0,
+            "distribution": "constant",
+            "random_draw": "kernel_seed_readback",
+            "direction_seed": {
+              "up": 613802,
+              "down": 613803
+            },
+            "before": {
+              "up": {
+                "kind": "netem",
+                "handle": "42:",
+                "parent": "41:2",
+                "options": {
+                  "limit": 262144,
+                  "delay": {
+                    "delay": 0.2,
+                    "jitter": 0,
+                    "correlation": 0
+                  },
+                  "loss-gemodel": {
+                    "p": 0.0710714,
+                    "r": 0.25,
+                    "1-h": 0.9,
+                    "1-k": 0.001
+                  },
+                  "seed": 613802,
+                  "ecn": false,
+                  "gap": 0
+                },
+                "bytes": 0,
+                "packets": 0,
+                "drops": 0,
+                "overlimits": 0,
+                "requeues": 0,
+                "backlog": 0,
+                "qlen": 0
+              },
+              "down": {
+                "kind": "netem",
+                "handle": "42:",
+                "parent": "41:2",
+                "options": {
+                  "limit": 262144,
+                  "delay": {
+                    "delay": 0.2,
+                    "jitter": 0,
+                    "correlation": 0
+                  },
+                  "loss-gemodel": {
+                    "p": 0.0710714,
+                    "r": 0.25,
+                    "1-h": 0.9,
+                    "1-k": 0.001
+                  },
+                  "seed": 613803,
+                  "ecn": false,
+                  "gap": 0
+                },
+                "bytes": 0,
+                "packets": 0,
+                "drops": 0,
+                "overlimits": 0,
+                "requeues": 0,
+                "backlog": 0,
+                "qlen": 0
+              }
+            },
+            "filters": {
+              "up": "filter protocol ipv6 pref 5 flower chain 0 \nfilter protocol ipv6 pref 5 flower chain 0 handle 0x1 classid 41:2 \n  eth_type ipv6\n  ip_proto tcp\n  dst_ip fd42:b0d:82::2\n  src_ip fd42:b0d:81::1\n  dst_port 443\n  skip_hw\n  not_in_hw\n",
+              "down": "filter protocol ipv6 pref 5 flower chain 0 \nfilter protocol ipv6 pref 5 flower chain 0 handle 0x1 classid 41:2 \n  eth_type ipv6\n  ip_proto tcp\n  dst_ip fd42:b0d:81::1\n  src_ip fd42:b0d:82::2\n  src_port 443\n  skip_hw\n  not_in_hw\n"
+            },
+            "after": {
+              "up": {
+                "kind": "netem",
+                "handle": "42:",
+                "parent": "41:2",
+                "options": {
+                  "limit": 262144,
+                  "delay": {
+                    "delay": 0.2,
+                    "jitter": 0,
+                    "correlation": 0
+                  },
+                  "loss-gemodel": {
+                    "p": 0.0710714,
+                    "r": 0.25,
+                    "1-h": 0.9,
+                    "1-k": 0.001
+                  },
+                  "seed": 613802,
+                  "ecn": false,
+                  "gap": 0
+                },
+                "bytes": 31047265,
+                "packets": 147998,
+                "drops": 37539,
+                "overlimits": 0,
+                "requeues": 0,
+                "backlog": 0,
+                "qlen": 0
+              },
+              "down": {
+                "kind": "netem",
+                "handle": "42:",
+                "parent": "41:2",
+                "options": {
+                  "limit": 262144,
+                  "delay": {
+                    "delay": 0.2,
+                    "jitter": 0,
+                    "correlation": 0
+                  },
+                  "loss-gemodel": {
+                    "p": 0.0710714,
+                    "r": 0.25,
+                    "1-h": 0.9,
+                    "1-k": 0.001
+                  },
+                  "seed": 613803,
+                  "ecn": false,
+                  "gap": 0
+                },
+                "bytes": 814235935,
+                "packets": 567387,
+                "drops": 141331,
+                "overlimits": 0,
+                "requeues": 0,
+                "backlog": 0,
+                "qlen": 0
+              }
+            },
+            "observed": {
+              "up": {
+                "bytes": 31047265,
+                "packets": 147998,
+                "drops": 37539,
+                "drop_pct": 20.23262206460167
+              },
+              "down": {
+                "bytes": 814235935,
+                "packets": 567387,
+                "drops": 141331,
+                "drop_pct": 19.94178220392314
+              }
+            },
+            "restored": true
+          },
+          "provenance": {
+            "arm": "A",
+            "win_go_source": "ea3ec716a3e4d1fa88220af363a9ae5468a71359",
+            "win_go_sha256": "9dfbe99f584248b58bbb61bd103b0469031808392449870f244851dd10a767d7",
+            "win_rust_sha256": "5a62bd6d8b28defbc8ad180ed2be695c8017262f156aec19f4d21983445f0caf",
+            "linux_exe_sha256": "88c01d060eb8f92f5fdc4c3ad8bf3a6e0767af385ecbc0e5f9a3d3ef403d0215",
+            "order": "AB",
+            "seed": "306901"
+          },
+          "stop": "PASS_BOTH_OWNED"
+        },
+        "B": {
+          "arm": "B",
+          "windows_go_source": "98d218939b8551631504777bf8966bc7ad86d361",
+          "ipv6_capture_rows_applied": 2,
+          "tcp": {
+            "exact_hash_and_eof": true,
+            "source_target_mbps": 80,
+            "accepted_bytes": 600047616,
+            "delivered_bytes": 600047616,
+            "sha256": "f56addce04fa1945f42dc4f72ee87ff8a62f2fa37d5a04421c6ae223002748fa",
+            "source_accepted_mbps_over_offer_window": 80.0063488,
+            "business_mbps": 78.97485013333333,
+            "post_window_bytes": 7736240,
+            "max_gap_s": 0.8280000000000314,
+            "first_rx_s": 0.20299999999997453,
+            "zero_receive_seconds": 0,
+            "drain_eof_elapsed_s": 60.54699999999997,
+            "send_timeouts": 4,
+            "receiver_clock": {
+              "implementation": "GetTickCount64()",
+              "resolution_s": 0.015625
+            }
+          },
+          "udp": {
+            "planned": 6000,
+            "sent": 5999,
+            "forward_delivered": 5882,
+            "replies": 5808,
+            "forward_missing": 117,
+            "return_missing": 74,
+            "roundtrip_delivery_fraction": 0.9681613602267044,
+            "rx_duplicates": {
+              "client": 0,
+              "origin": 0
+            },
+            "offer_qualified": true,
+            "rtt_ms": {
+              "50": 401.578,
+              "95": 426.935,
+              "99": 824.711
+            },
+            "latency_basis": "successful echoes; one high-resolution performance counter",
+            "client_clock": {
+              "implementation": "QueryPerformanceCounter()",
+              "resolution_s": 1e-07
+            }
+          },
+          "runner_resources": {
+            "delivered_application_bytes": 600047616,
+            "samples": {
+              "windows_host": {
+                "product_processes": {
+                  "client": {
+                    "cpu_s": 14.84375,
+                    "cpu_s_gib": 26.56181738750546,
+                    "lifetime_peak_rss_kib": 136196
+                  }
+                },
+                "all_processes_busy_s": 111.4375,
+                "all_processes_busy_pct": 38.64325964456003
+              },
+              "linux_guest": {
+                "product_processes": {
+                  "server": {
+                    "cpu_s": 25.6,
+                    "cpu_s_gib": 45.80934906072521,
+                    "lifetime_peak_rss_kib": 109856
+                  }
+                },
+                "all_processes_busy_s": 52.75,
+                "all_processes_busy_pct": 17.46977976486173
+              }
+            }
+          },
+          "impairment": {
+            "profile": "ge20",
+            "family": 6,
+            "scope": "independent_router_outer_tcp443",
+            "nominal_added_rtt_ms": 400,
+            "root_before": {
+              "l4router0": [
+                [
+                  "noqueue",
+                  "0:"
+                ]
+              ],
+              "eth0": [
+                [
+                  "mq",
+                  "0:"
+                ]
+              ]
+            },
+            "ge": {
+              "transition_good_bad_pct": 7.107143,
+              "transition_bad_good_pct": 25.0,
+              "bad_loss_pct": 90.0,
+              "good_loss_pct": 0.1,
+              "analytical_mean_loss_pct": 20.0,
+              "mean_bad_burst_packets": 4.0
+            },
+            "nominal_one_way_delay_ms": 200,
+            "jitter_ms": 0,
+            "jitter_correlation_pct": 0,
+            "distribution": "constant",
+            "random_draw": "kernel_seed_readback",
+            "direction_seed": {
+              "up": 613802,
+              "down": 613803
+            },
+            "before": {
+              "up": {
+                "kind": "netem",
+                "handle": "42:",
+                "parent": "41:2",
+                "options": {
+                  "limit": 262144,
+                  "delay": {
+                    "delay": 0.2,
+                    "jitter": 0,
+                    "correlation": 0
+                  },
+                  "loss-gemodel": {
+                    "p": 0.0710714,
+                    "r": 0.25,
+                    "1-h": 0.9,
+                    "1-k": 0.001
+                  },
+                  "seed": 613802,
+                  "ecn": false,
+                  "gap": 0
+                },
+                "bytes": 0,
+                "packets": 0,
+                "drops": 0,
+                "overlimits": 0,
+                "requeues": 0,
+                "backlog": 0,
+                "qlen": 0
+              },
+              "down": {
+                "kind": "netem",
+                "handle": "42:",
+                "parent": "41:2",
+                "options": {
+                  "limit": 262144,
+                  "delay": {
+                    "delay": 0.2,
+                    "jitter": 0,
+                    "correlation": 0
+                  },
+                  "loss-gemodel": {
+                    "p": 0.0710714,
+                    "r": 0.25,
+                    "1-h": 0.9,
+                    "1-k": 0.001
+                  },
+                  "seed": 613803,
+                  "ecn": false,
+                  "gap": 0
+                },
+                "bytes": 0,
+                "packets": 0,
+                "drops": 0,
+                "overlimits": 0,
+                "requeues": 0,
+                "backlog": 0,
+                "qlen": 0
+              }
+            },
+            "filters": {
+              "up": "filter protocol ipv6 pref 5 flower chain 0 \nfilter protocol ipv6 pref 5 flower chain 0 handle 0x1 classid 41:2 \n  eth_type ipv6\n  ip_proto tcp\n  dst_ip fd42:b0d:82::2\n  src_ip fd42:b0d:81::1\n  dst_port 443\n  skip_hw\n  not_in_hw\n",
+              "down": "filter protocol ipv6 pref 5 flower chain 0 \nfilter protocol ipv6 pref 5 flower chain 0 handle 0x1 classid 41:2 \n  eth_type ipv6\n  ip_proto tcp\n  dst_ip fd42:b0d:81::1\n  src_ip fd42:b0d:82::2\n  src_port 443\n  skip_hw\n  not_in_hw\n"
+            },
+            "after": {
+              "up": {
+                "kind": "netem",
+                "handle": "42:",
+                "parent": "41:2",
+                "options": {
+                  "limit": 262144,
+                  "delay": {
+                    "delay": 0.2,
+                    "jitter": 0,
+                    "correlation": 0
+                  },
+                  "loss-gemodel": {
+                    "p": 0.0710714,
+                    "r": 0.25,
+                    "1-h": 0.9,
+                    "1-k": 0.001
+                  },
+                  "seed": 613802,
+                  "ecn": false,
+                  "gap": 0
+                },
+                "bytes": 44450954,
+                "packets": 216885,
+                "drops": 54461,
+                "overlimits": 0,
+                "requeues": 0,
+                "backlog": 940,
+                "qlen": 5
+              },
+              "down": {
+                "kind": "netem",
+                "handle": "42:",
+                "parent": "41:2",
+                "options": {
+                  "limit": 262144,
+                  "delay": {
+                    "delay": 0.2,
+                    "jitter": 0,
+                    "correlation": 0
+                  },
+                  "loss-gemodel": {
+                    "p": 0.0710714,
+                    "r": 0.25,
+                    "1-h": 0.9,
+                    "1-k": 0.001
+                  },
+                  "seed": 613803,
+                  "ecn": false,
+                  "gap": 0
+                },
+                "bytes": 1298320618,
+                "packets": 901732,
+                "drops": 224936,
+                "overlimits": 0,
+                "requeues": 0,
+                "backlog": 536,
+                "qlen": 5
+              }
+            },
+            "observed": {
+              "up": {
+                "bytes": 44450954,
+                "packets": 216885,
+                "drops": 54461,
+                "drop_pct": 20.070684660912637
+              },
+              "down": {
+                "bytes": 1298320618,
+                "packets": 901732,
+                "drops": 224936,
+                "drop_pct": 19.96471010093479
+              }
+            },
+            "restored": true
+          },
+          "provenance": {
+            "arm": "B",
+            "win_go_source": "98d218939b8551631504777bf8966bc7ad86d361",
+            "win_go_sha256": "8fadbab31cb7a241bc872203f40e01360a817b3a660dad54c68d1932b50e724e",
+            "win_rust_sha256": "5a62bd6d8b28defbc8ad180ed2be695c8017262f156aec19f4d21983445f0caf",
+            "linux_exe_sha256": "88c01d060eb8f92f5fdc4c3ad8bf3a6e0767af385ecbc0e5f9a3d3ef403d0215",
+            "order": "AB",
+            "seed": "306901"
+          },
+          "stop": "PASS_BOTH_OWNED"
+        }
+      }
+    },
+    "ge20-BA": {
+      "run_id": 50319911248,
+      "job_id": 155219815438,
+      "harness_sha": "10973d1d13c37dd881473cf286ea98f9f9f69985",
+      "artifact_id": 17237761982,
+      "zip_sha256": "sha256:48860761ab4d487b15997d3a5bb049c7521c3f4e5faad48d379785074dad5b45",
+      "order": "BA",
+      "same_tcp_delivered_volume": true,
+      "arms": {
+        "A": {
+          "arm": "A",
+          "windows_go_source": "ea3ec716a3e4d1fa88220af363a9ae5468a71359",
+          "ipv6_capture_rows_applied": 0,
+          "tcp": {
+            "exact_hash_and_eof": true,
+            "source_target_mbps": 80,
+            "accepted_bytes": 600047616,
+            "delivered_bytes": 600047616,
+            "sha256": "f56addce04fa1945f42dc4f72ee87ff8a62f2fa37d5a04421c6ae223002748fa",
+            "source_accepted_mbps_over_offer_window": 80.0063488,
+            "business_mbps": 79.04510266666666,
+            "post_window_bytes": 7209346,
+            "max_gap_s": 0.8279999999999745,
+            "first_rx_s": 0.2189999999999941,
+            "zero_receive_seconds": 0,
+            "drain_eof_elapsed_s": 60.31200000000007,
+            "send_timeouts": 2,
+            "receiver_clock": {
+              "implementation": "GetTickCount64()",
+              "resolution_s": 0.015625
+            }
+          },
+          "udp": {
+            "planned": 6000,
+            "sent": 6000,
+            "forward_delivered": 5877,
+            "replies": 5812,
+            "forward_missing": 123,
+            "return_missing": 65,
+            "roundtrip_delivery_fraction": 0.9686666666666667,
+            "rx_duplicates": {
+              "client": 0,
+              "origin": 0
+            },
+            "offer_qualified": true,
+            "rtt_ms": {
+              "50": 400.638,
+              "95": 425.69,
+              "99": 826.788
+            },
+            "latency_basis": "successful echoes; one high-resolution performance counter",
+            "client_clock": {
+              "implementation": "QueryPerformanceCounter()",
+              "resolution_s": 1e-07
+            }
+          },
+          "runner_resources": {
+            "delivered_application_bytes": 600047616,
+            "samples": {
+              "windows_host": {
+                "product_processes": {
+                  "client": {
+                    "cpu_s": 9.0,
+                    "cpu_s_gib": 16.104849279161204,
+                    "lifetime_peak_rss_kib": 131028
+                  }
+                },
+                "all_processes_busy_s": 60.40625,
+                "all_processes_busy_pct": 21.3261253309797
+              },
+              "linux_guest": {
+                "product_processes": {
+                  "server": {
+                    "cpu_s": 15.23,
+                    "cpu_s_gib": 27.25298383573613,
+                    "lifetime_peak_rss_kib": 104884
+                  }
+                },
+                "all_processes_busy_s": 29.179999999999993,
+                "all_processes_busy_pct": 10.159459647656844
+              }
+            }
+          },
+          "impairment": {
+            "profile": "ge20",
+            "family": 6,
+            "scope": "independent_router_outer_tcp443",
+            "nominal_added_rtt_ms": 400,
+            "root_before": {
+              "l4router0": [
+                [
+                  "noqueue",
+                  "0:"
+                ]
+              ],
+              "eth0": [
+                [
+                  "mq",
+                  "0:"
+                ]
+              ]
+            },
+            "ge": {
+              "transition_good_bad_pct": 7.107143,
+              "transition_bad_good_pct": 25.0,
+              "bad_loss_pct": 90.0,
+              "good_loss_pct": 0.1,
+              "analytical_mean_loss_pct": 20.0,
+              "mean_bad_burst_packets": 4.0
+            },
+            "nominal_one_way_delay_ms": 200,
+            "jitter_ms": 0,
+            "jitter_correlation_pct": 0,
+            "distribution": "constant",
+            "random_draw": "kernel_seed_readback",
+            "direction_seed": {
+              "up": 613804,
+              "down": 613805
+            },
+            "before": {
+              "up": {
+                "kind": "netem",
+                "handle": "42:",
+                "parent": "41:2",
+                "options": {
+                  "limit": 262144,
+                  "delay": {
+                    "delay": 0.2,
+                    "jitter": 0,
+                    "correlation": 0
+                  },
+                  "loss-gemodel": {
+                    "p": 0.0710714,
+                    "r": 0.25,
+                    "1-h": 0.9,
+                    "1-k": 0.001
+                  },
+                  "seed": 613804,
+                  "ecn": false,
+                  "gap": 0
+                },
+                "bytes": 0,
+                "packets": 0,
+                "drops": 0,
+                "overlimits": 0,
+                "requeues": 0,
+                "backlog": 0,
+                "qlen": 0
+              },
+              "down": {
+                "kind": "netem",
+                "handle": "42:",
+                "parent": "41:2",
+                "options": {
+                  "limit": 262144,
+                  "delay": {
+                    "delay": 0.2,
+                    "jitter": 0,
+                    "correlation": 0
+                  },
+                  "loss-gemodel": {
+                    "p": 0.0710714,
+                    "r": 0.25,
+                    "1-h": 0.9,
+                    "1-k": 0.001
+                  },
+                  "seed": 613805,
+                  "ecn": false,
+                  "gap": 0
+                },
+                "bytes": 0,
+                "packets": 0,
+                "drops": 0,
+                "overlimits": 0,
+                "requeues": 0,
+                "backlog": 0,
+                "qlen": 0
+              }
+            },
+            "filters": {
+              "up": "filter protocol ipv6 pref 5 flower chain 0 \nfilter protocol ipv6 pref 5 flower chain 0 handle 0x1 classid 41:2 \n  eth_type ipv6\n  ip_proto tcp\n  dst_ip fd42:b0d:82::2\n  src_ip fd42:b0d:81::1\n  dst_port 443\n  skip_hw\n  not_in_hw\n",
+              "down": "filter protocol ipv6 pref 5 flower chain 0 \nfilter protocol ipv6 pref 5 flower chain 0 handle 0x1 classid 41:2 \n  eth_type ipv6\n  ip_proto tcp\n  dst_ip fd42:b0d:81::1\n  src_ip fd42:b0d:82::2\n  src_port 443\n  skip_hw\n  not_in_hw\n"
+            },
+            "after": {
+              "up": {
+                "kind": "netem",
+                "handle": "42:",
+                "parent": "41:2",
+                "options": {
+                  "limit": 262144,
+                  "delay": {
+                    "delay": 0.2,
+                    "jitter": 0,
+                    "correlation": 0
+                  },
+                  "loss-gemodel": {
+                    "p": 0.0710714,
+                    "r": 0.25,
+                    "1-h": 0.9,
+                    "1-k": 0.001
+                  },
+                  "seed": 613804,
+                  "ecn": false,
+                  "gap": 0
+                },
+                "bytes": 48745073,
+                "packets": 239254,
+                "drops": 60227,
+                "overlimits": 0,
+                "requeues": 0,
+                "backlog": 0,
+                "qlen": 0
+              },
+              "down": {
+                "kind": "netem",
+                "handle": "42:",
+                "parent": "41:2",
+                "options": {
+                  "limit": 262144,
+                  "delay": {
+                    "delay": 0.2,
+                    "jitter": 0,
+                    "correlation": 0
+                  },
+                  "loss-gemodel": {
+                    "p": 0.0710714,
+                    "r": 0.25,
+                    "1-h": 0.9,
+                    "1-k": 0.001
+                  },
+                  "seed": 613805,
+                  "ecn": false,
+                  "gap": 0
+                },
+                "bytes": 1303112279,
+                "packets": 905849,
+                "drops": 228049,
+                "overlimits": 0,
+                "requeues": 0,
+                "backlog": 0,
+                "qlen": 0
+              }
+            },
+            "observed": {
+              "up": {
+                "bytes": 48745073,
+                "packets": 239254,
+                "drops": 60227,
+                "drop_pct": 20.110457758589025
+              },
+              "down": {
+                "bytes": 1303112279,
+                "packets": 905849,
+                "drops": 228049,
+                "drop_pct": 20.11195010485952
+              }
+            },
+            "restored": true
+          },
+          "provenance": {
+            "arm": "A",
+            "win_go_source": "ea3ec716a3e4d1fa88220af363a9ae5468a71359",
+            "win_go_sha256": "9dfbe99f584248b58bbb61bd103b0469031808392449870f244851dd10a767d7",
+            "win_rust_sha256": "5a62bd6d8b28defbc8ad180ed2be695c8017262f156aec19f4d21983445f0caf",
+            "linux_exe_sha256": "88c01d060eb8f92f5fdc4c3ad8bf3a6e0767af385ecbc0e5f9a3d3ef403d0215",
+            "order": "BA",
+            "seed": "306902"
+          },
+          "stop": "PASS_BOTH_OWNED"
+        },
+        "B": {
+          "arm": "B",
+          "windows_go_source": "98d218939b8551631504777bf8966bc7ad86d361",
+          "ipv6_capture_rows_applied": 2,
+          "tcp": {
+            "exact_hash_and_eof": true,
+            "source_target_mbps": 80,
+            "accepted_bytes": 600047616,
+            "delivered_bytes": 600047616,
+            "sha256": "f56addce04fa1945f42dc4f72ee87ff8a62f2fa37d5a04421c6ae223002748fa",
+            "source_accepted_mbps_over_offer_window": 80.0063488,
+            "business_mbps": 77.91243906666666,
+            "post_window_bytes": 15704323,
+            "max_gap_s": 0.875,
+            "first_rx_s": 0.0,
+            "zero_receive_seconds": 0,
+            "drain_eof_elapsed_s": 60.735000000000014,
+            "send_timeouts": 1,
+            "receiver_clock": {
+              "implementation": "GetTickCount64()",
+              "resolution_s": 0.015625
+            }
+          },
+          "udp": {
+            "planned": 6000,
+            "sent": 6000,
+            "forward_delivered": 5870,
+            "replies": 5803,
+            "forward_missing": 130,
+            "return_missing": 67,
+            "roundtrip_delivery_fraction": 0.9671666666666666,
+            "rx_duplicates": {
+              "client": 0,
+              "origin": 0
+            },
+            "offer_qualified": true,
+            "rtt_ms": {
+              "50": 400.895,
+              "95": 453.185,
+              "99": 478.533
+            },
+            "latency_basis": "successful echoes; one high-resolution performance counter",
+            "client_clock": {
+              "implementation": "QueryPerformanceCounter()",
+              "resolution_s": 1e-07
+            }
+          },
+          "runner_resources": {
+            "delivered_application_bytes": 600047616,
+            "samples": {
+              "windows_host": {
+                "product_processes": {
+                  "client": {
+                    "cpu_s": 8.140625,
+                    "cpu_s_gib": 14.56705985146352,
+                    "lifetime_peak_rss_kib": 134536
+                  }
+                },
+                "all_processes_busy_s": 57.828125,
+                "all_processes_busy_pct": 20.35305763308403
+              },
+              "linux_guest": {
+                "product_processes": {
+                  "server": {
+                    "cpu_s": 15.299999999999999,
+                    "cpu_s_gib": 27.37824377457405,
+                    "lifetime_peak_rss_kib": 103340
+                  }
+                },
+                "all_processes_busy_s": 31.010000000000005,
+                "all_processes_busy_pct": 10.840004194777507
+              }
+            }
+          },
+          "impairment": {
+            "profile": "ge20",
+            "family": 6,
+            "scope": "independent_router_outer_tcp443",
+            "nominal_added_rtt_ms": 400,
+            "root_before": {
+              "l4router0": [
+                [
+                  "noqueue",
+                  "0:"
+                ]
+              ],
+              "eth0": [
+                [
+                  "mq",
+                  "0:"
+                ]
+              ]
+            },
+            "ge": {
+              "transition_good_bad_pct": 7.107143,
+              "transition_bad_good_pct": 25.0,
+              "bad_loss_pct": 90.0,
+              "good_loss_pct": 0.1,
+              "analytical_mean_loss_pct": 20.0,
+              "mean_bad_burst_packets": 4.0
+            },
+            "nominal_one_way_delay_ms": 200,
+            "jitter_ms": 0,
+            "jitter_correlation_pct": 0,
+            "distribution": "constant",
+            "random_draw": "kernel_seed_readback",
+            "direction_seed": {
+              "up": 613804,
+              "down": 613805
+            },
+            "before": {
+              "up": {
+                "kind": "netem",
+                "handle": "42:",
+                "parent": "41:2",
+                "options": {
+                  "limit": 262144,
+                  "delay": {
+                    "delay": 0.2,
+                    "jitter": 0,
+                    "correlation": 0
+                  },
+                  "loss-gemodel": {
+                    "p": 0.0710714,
+                    "r": 0.25,
+                    "1-h": 0.9,
+                    "1-k": 0.001
+                  },
+                  "seed": 613804,
+                  "ecn": false,
+                  "gap": 0
+                },
+                "bytes": 0,
+                "packets": 0,
+                "drops": 0,
+                "overlimits": 0,
+                "requeues": 0,
+                "backlog": 0,
+                "qlen": 0
+              },
+              "down": {
+                "kind": "netem",
+                "handle": "42:",
+                "parent": "41:2",
+                "options": {
+                  "limit": 262144,
+                  "delay": {
+                    "delay": 0.2,
+                    "jitter": 0,
+                    "correlation": 0
+                  },
+                  "loss-gemodel": {
+                    "p": 0.0710714,
+                    "r": 0.25,
+                    "1-h": 0.9,
+                    "1-k": 0.001
+                  },
+                  "seed": 613805,
+                  "ecn": false,
+                  "gap": 0
+                },
+                "bytes": 0,
+                "packets": 0,
+                "drops": 0,
+                "overlimits": 0,
+                "requeues": 0,
+                "backlog": 0,
+                "qlen": 0
+              }
+            },
+            "filters": {
+              "up": "filter protocol ipv6 pref 5 flower chain 0 \nfilter protocol ipv6 pref 5 flower chain 0 handle 0x1 classid 41:2 \n  eth_type ipv6\n  ip_proto tcp\n  dst_ip fd42:b0d:82::2\n  src_ip fd42:b0d:81::1\n  dst_port 443\n  skip_hw\n  not_in_hw\n",
+              "down": "filter protocol ipv6 pref 5 flower chain 0 \nfilter protocol ipv6 pref 5 flower chain 0 handle 0x1 classid 41:2 \n  eth_type ipv6\n  ip_proto tcp\n  dst_ip fd42:b0d:81::1\n  src_ip fd42:b0d:82::2\n  src_port 443\n  skip_hw\n  not_in_hw\n"
+            },
+            "after": {
+              "up": {
+                "kind": "netem",
+                "handle": "42:",
+                "parent": "41:2",
+                "options": {
+                  "limit": 262144,
+                  "delay": {
+                    "delay": 0.2,
+                    "jitter": 0,
+                    "correlation": 0
+                  },
+                  "loss-gemodel": {
+                    "p": 0.0710714,
+                    "r": 0.25,
+                    "1-h": 0.9,
+                    "1-k": 0.001
+                  },
+                  "seed": 613804,
+                  "ecn": false,
+                  "gap": 0
+                },
+                "bytes": 47744946,
+                "packets": 234131,
+                "drops": 58849,
+                "overlimits": 0,
+                "requeues": 0,
+                "backlog": 354,
+                "qlen": 2
+              },
+              "down": {
+                "kind": "netem",
+                "handle": "42:",
+                "parent": "41:2",
+                "options": {
+                  "limit": 262144,
+                  "delay": {
+                    "delay": 0.2,
+                    "jitter": 0,
+                    "correlation": 0
+                  },
+                  "loss-gemodel": {
+                    "p": 0.0710714,
+                    "r": 0.25,
+                    "1-h": 0.9,
+                    "1-k": 0.001
+                  },
+                  "seed": 613805,
+                  "ecn": false,
+                  "gap": 0
+                },
+                "bytes": 1302467007,
+                "packets": 905079,
+                "drops": 227880,
+                "overlimits": 0,
+                "requeues": 0,
+                "backlog": 653,
+                "qlen": 5
+              }
+            },
+            "observed": {
+              "up": {
+                "bytes": 47744946,
+                "packets": 234131,
+                "drops": 58849,
+                "drop_pct": 20.08635401733907
+              },
+              "down": {
+                "bytes": 1302467007,
+                "packets": 905079,
+                "drops": 227880,
+                "drop_pct": 20.113702261070348
+              }
+            },
+            "restored": true
+          },
+          "provenance": {
+            "arm": "B",
+            "win_go_source": "98d218939b8551631504777bf8966bc7ad86d361",
+            "win_go_sha256": "8fadbab31cb7a241bc872203f40e01360a817b3a660dad54c68d1932b50e724e",
+            "win_rust_sha256": "5a62bd6d8b28defbc8ad180ed2be695c8017262f156aec19f4d21983445f0caf",
+            "linux_exe_sha256": "88c01d060eb8f92f5fdc4c3ad8bf3a6e0767af385ecbc0e5f9a3d3ef403d0215",
+            "order": "BA",
+            "seed": "306902"
+          },
+          "stop": "PASS_BOTH_OWNED"
+        }
+      }
+    }
+  },
+  "interpretation": {
+    "clean": "Both pairs equal demand and delivered bytes. No observed 80 Mbit/s throughput cost. Windows process CPU differences reverse across runner order; largest absolute increase 1.09375 CPU seconds for the BA workload. UDP p99 also reverses.",
+    "ge20": "BA equal delivered bytes; B useful 60s throughput -1.43%, Windows process CPU/GiB -9.55%. AB control accepted only 383188992 B and candidate accepted 600047616 B. AB is not an equal-work CPU or product speedup comparison. No zero-overhead claim.",
+    "limits": "No WSL idle, new connection latency, line-rate, or real hardware proof. Host CPU includes unrelated host activity and cannot be treated as product process CPU."
+  }
+}

@@ -1,0 +1,84 @@
+{
+  "schema_version": 1,
+  "role_id": "M0",
+  "task_id": "M0-DUAL-RUST-TCP",
+  "reservation_revision": 4,
+  "assignment_epoch": 1,
+  "source_sha": "ea3ec716a3e4d1fa88220af363a9ae5468a71359",
+  "kind": "performance",
+  "result": "PASS",
+  "artifact_verified": true,
+  "scope": "Aggregate reviewed application receipts; this PASS is not the GitHub conclusion of the source runs, which failed in post-business checks.",
+  "source_runs": {
+    "normal": {
+      "run_id": 50306304627,
+      "job_id": 155176085871,
+      "conclusion": "failure",
+      "first_failed_check": "incorrect post-business Windows Fixed carrier label in wrapper"
+    },
+    "game2": {
+      "run_id": 50308422125,
+      "job_id": 155180123661,
+      "conclusion": "failure",
+      "first_failed_check": "U+0008 in wrapper regex after complete report"
+    },
+    "game4": {
+      "run_id": 50308422125,
+      "job_id": 155180122997,
+      "conclusion": "failure",
+      "first_failed_check": "U+0008 in wrapper regex after complete report"
+    }
+  },
+  "shared_mss_unit_run": 50307477094,
+  "status": "PASS_ARCHIVED_REAL_BUSINESS_RECEIPTS",
+  "product_source": "ea3ec716a3e4d1fa88220af363a9ae5468a71359",
+  "modes": {
+    "fixed": {
+      "artifact": 17232261451,
+      "earlier_fec": true,
+      "mss_aligned": true,
+      "sustained_fixed_mbps": [
+        16.469058552934218,
+        15.388217682192236
+      ],
+      "adaptive_mbps": [
+        64.37337426082256,
+        67.06678288132937
+      ],
+      "hashes": "PASS",
+      "stop": "PASS_BOTH_OWNED"
+    },
+    "game2-fec": {
+      "artifact": 17230763458,
+      "mss_aligned": true,
+      "rx_mbps": 57.80624746666667,
+      "steady_window_seconds": [
+        10,
+        25
+      ],
+      "rx_bytes": 175767552,
+      "receipt_sha256": "cc30fe41b1672513b6864433b2d914a7887aee630312055c4d3f558fb0fdcf21",
+      "max_receiver_gap_s": 0.7444608290000048,
+      "parity_driver_copied": 175417,
+      "linux_l4_published_completed": 276194,
+      "stop": "PASS_BOTH_OWNED"
+    },
+    "game4-fec": {
+      "artifact": 17231918256,
+      "mss_aligned": true,
+      "rx_mbps": 40.3230112,
+      "steady_window_seconds": [
+        10,
+        25
+      ],
+      "rx_bytes": 135462912,
+      "receipt_sha256": "dfa9f0c7c016c3b1bef18b78dc4f9fcf0c2a2ef9598d6f0ea967de5445acf8d0",
+      "max_receiver_gap_s": 0.7613088890000057,
+      "parity_driver_copied": 137136,
+      "linux_l4_published_completed": 388206,
+      "stop": "PASS_BOTH_OWNED"
+    }
+  },
+  "physical": "NOT_RUN",
+  "new_network_run": false
+}

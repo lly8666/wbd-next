@@ -106,6 +106,14 @@ if outer_mixed_qos and (outer_smoke!="6" or mode!="normal" or not unified_shared
 # H3003's host-only Auto replay retains both original binary SHAs. Only the
 # harness changed and the workflow verifies product-tree identity before use.
 outer_source=os.environ.get("GITHUB_SHA")
+h3058_browser=os.environ.get("WBD_H3058_BROWSER_UPLOAD")=="1"
+if h3058_browser:
+ assert os.environ["GITHUB_ACTIONS"]=="true" and os.environ["GITHUB_REF"]=="refs/heads/experiment/m0-browser-upload-h3058"
+ assert mode=="fixed" and outer_smoke=="4"
+ outer_source="0553189ddd90cdbaa3247df671a9f75bf8879e06"
+ if os.environ.get("WBD_H3063_BROWSER_AB")=="1":
+  assert os.environ["WIN_PRODUCT_SOURCE"] in (outer_source,os.environ["GITHUB_SHA"])
+  outer_source=os.environ["WIN_PRODUCT_SOURCE"]
 outer_padding=os.environ.get("WBD_OUTER_PADDING_MODE") or None
 if outer_padding and (not outer_smoke or outer_padding not in ("off","tls","flows")):
  raise RuntimeError("invalid scoped outer padding fixture")
@@ -117,6 +125,11 @@ if outer_smoke=="6" and (os.environ.get("WBD_OUTER_STRESS") or
 if ((outer_mixed_qos or outer_win_starvation or outer_smoke=="6" and mode in ("auto","game2"))
     and os.environ.get("WBD_OUTER_QOS_REPLAY")=="49978898011"
     and os.environ.get("WIN_PRODUCT_SOURCE")=="c4f7990c429b475e98ee18b0cc2570fdafa8ff4b"):
+ outer_source=os.environ["WIN_PRODUCT_SOURCE"]
+if (outer_smoke=="6" and (os.environ.get("WBD_H3072_IPV6_MATRIX")=="1" or os.environ.get("WBD_H3072_IPV6_PERF")=="1") and
+    os.environ.get("GITHUB_ACTIONS")=="true" and
+    os.environ.get("GITHUB_REF")=="refs/heads/experiment/m0-browser-upload-h3058" and
+    os.environ.get("WIN_PRODUCT_SOURCE")=="98d218939b8551631504777bf8966bc7ad86d361"):
  outer_source=os.environ["WIN_PRODUCT_SOURCE"]
 if outer_smoke and (not unified_shared or outer_smoke not in ("4","6") or
     not os.environ.get("GITHUB_SHA") or
@@ -516,6 +529,7 @@ if mixed_routed and (routed_off or paired_ge20 or udp_routed_ge20 or mixed_game4
                      mixed_game4!=routed_game4 or mixed_game2!=routed_game2 or
                           (routed_game2_up and not mixed_game2_ge20)):
  raise RuntimeError("mixed requires the exclusive routed Fixed6 GE10 downlink arm" if (routed_game2_ge10_mixed_down or routed_game4_ge10_mixed_down) else "mixed requires the exclusive routed Game2 Fixed6 GE5 downlink arm" if routed_game2_ge5_mixed_down else "mixed requires the exclusive routed Game4 Fixed6 GE5 downlink arm" if routed_game4_ge5_mixed_down else "mixed requires one routed Fixed6 GE20 Game2 or Game4 up/down arm")
+h3070=False
 routed_owner=routed_topology=None
 h2975_capture=None
 h2975_audit=os.environ.get('WBD_H2975_WIN_AUDIT')=='1'
@@ -730,15 +744,22 @@ try:
   h2975_capture=Capture(out,unix,routed_topology)
   h2975_capture.start(ready)
  elif routed_game:
+  h3070=(os.environ.get("WBD_H3070_GAME_DEFAULT")=="1" and
+         os.environ.get("GITHUB_ACTIONS")=="true" and
+         os.environ.get("GITHUB_REF")=="refs/heads/experiment/m0-browser-upload-h3058" and
+         mode in ("game2-fec","game4-fec") and (routed_game2_up or routed_game4_up) and
+         routed_game_loss_pct==20 and not (paired_ge20 or iid_active or mixed_routed or udp_routed_ge20))
   expected_win=("7294a749d090bf31ef9207d3ff59b10c25adc5e5" if routed_game4_off else
                 "d1bd7c4d747e269799c928a08ec558b6290a25fa" if routed_game2_off else "3a015f9133b80641c13d46c15152012f4b2cfc4c")
+  if h3070:
+   expected_win=os.environ.get("WBD_H3070_FROZEN_PRODUCT") or os.environ["GITHUB_SHA"]
   if routed_game4:
    scope=(not routed_game2 and mode==("game4" if routed_game4_off else "game4-fec") and game4_native_origin_tcp and
           os.environ.get("WBD_M0_ARCH_WIN_GAME")==("w1q-game4-off" if routed_game4_off else "w1q-game4") and
           os.environ.get("WBD_WL_GAME4_LINUX_COPY")=="1" and
           (os.environ.get("WBD_WL_GAME4_L4_BULK_DIR","")=="" and os.environ.get("WBD_WL_GAME2_L4_BULK_DIR","")=="" if (iid_active or udp_game4_ge20 or udp_down_ge20)
            else os.environ.get("WBD_WL_GAME4_L4_BULK_DIR")==("up" if (routed_game4_up or routed_game4_off_up) else "down")) and
-          os.environ["LINUX_BINARY_SRC"]=="40984f4e7817dea685754cd7d50b6f23fe27f1b8")
+          os.environ["LINUX_BINARY_SRC"]==(expected_win if h3070 else "40984f4e7817dea685754cd7d50b6f23fe27f1b8"))
   else:
    expected_linux="40984f4e7817dea685754cd7d50b6f23fe27f1b8" if paired_ge20 else "9bab9a8d7e3eee782014d96f795569f03f836235"
    scope=(mode==("game2" if routed_game2_off else "game2-fec") and game2_native_origin_tcp and
@@ -747,7 +768,7 @@ try:
           (not routed_game2_off_up or os.environ.get("WBD_M0_ARCH_WIN_GAME")=="w1q-off") and
           (os.environ.get("WBD_WL_GAME2_L4_BULK_DIR","")=="" and os.environ.get("WBD_WL_GAME4_L4_BULK_DIR","")=="" if (iid_active or udp_game2_ge20 or udp_game2_down_ge20)
            else os.environ.get("WBD_WL_GAME2_L4_BULK_DIR")==("up" if (routed_game2_up or routed_game2_off_up) else "down")) and
-          os.environ["LINUX_BINARY_SRC"]==expected_linux)
+          os.environ["LINUX_BINARY_SRC"]==(expected_win if h3070 else expected_linux))
   if not (scope and not timed_rotation and os.environ.get("WBD_WL_V2_SCENARIO","")=="" and
           os.environ.get("WIN_PRODUCT_SOURCE")==expected_win and
           not os.environ.get("WBD_PLAN024_NATIVE_VERIFIED_GUEST_MAC")):
@@ -1318,7 +1339,12 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
  # Both kernel generators must remain live until each has independently
  # received its own post-READY data. The old one-sided early exit starves
  # the peer after WSL carrier recovery. Same 35s deadline and stronger proof.
- paired_initial_udp=routed_off or udp_game2_down_ge20 or game_repair_off_audit or (unified_shared and is_game)
+ paired_initial_udp=(routed_off or udp_game2_down_ge20 or game_repair_off_audit or (unified_shared and is_game)
+                     or (h3058_browser and os.environ.get("WBD_H3068_ADAPTIVE_UPLOAD")=="1")
+                     or (outer_smoke=="6" and os.environ.get("WBD_H3072_IPV6_PERF")=="1")
+                     or (os.environ.get("GITHUB_ACTIONS")=="true"
+                         and os.environ.get("GITHUB_REF")=="refs/heads/experiment/m0-browser-upload-h3058"
+                         and mode in ("normal","auto") and os.environ.get("WBD_H3068_CLEAN_SMOKE")=="1"))
  if paired_initial_udp:
   udp_pair_epoch=secrets.token_hex(12)
   app_runtime=["2",".09","0",udp_pair_epoch]
@@ -1762,6 +1788,9 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
  winlog=(out/"client.log").read_text(errors="replace")
  if "WBD_WINDOWS_OS_APPLIED" not in winlog:raise RuntimeError("Windows public READY lacks native OS Applied")
  report["windows_ready"]="PASS_TRUE_TLS_RUST_WINTUN_WINXDP_OS_WAL" if outer_smoke else "PASS_TRUE_TLS_RUST_WINTUN_NPCAP_OS_WAL"
+ if outer_smoke=="6" and os.environ.get("WBD_H3071_IPV6_CAPTURE")=="1":
+  from m0_h3071_windows_ipv6_capture import run as ipv6_capture_probe
+  ipv6_capture_probe(out,"during")
  if iid_active:report["game_iid"]["owner_clock"]["ready"]=time.monotonic()
  if native_outer!="legacy1400":
   # Independently validate the numeric receipt emitted by the REAL
@@ -2444,7 +2473,17 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
      raise RuntimeError(f"{game_mode} bulk underlay has an active impairment path")
     return {"eth0_qdisc":qdisc,"eth0_ingress":ingress}
    clean_before=clean_link() if not routed_game else None
-   if f"WBD_M0_ARCH_L4_GAME role=server lanes={lanes} owner_rings=1 tx_business_only=1" not in (out/"server.log").read_text(errors="replace"):
+   server_l4=(out/"server.log").read_text(errors="replace")
+   if routed_game and h3070:
+    # The shared L4 ring predates per-lane L4 owner logs. Require
+    # both a routed COPY ring and this admitted Game lease using it.
+    host=re.escape(routed_topology["host"])
+    actual_l4=(re.search(r"WBD_M0_ARCH_L4 active=1 tx_only=1 actual_zerocopy=0 slots=[1-9]\d* ifindex=[1-9]\d* peer="+host+r" routed=1\b",server_l4)
+               and re.search(rf"WBD_CLIENT_QOS_APPLIED server=true .* carrier={game_mode} backend=l4\b",server_l4)
+               and "WBD_M0_L4_RING_OPEN " in server_l4)
+   else:
+    actual_l4=f"WBD_M0_ARCH_L4_GAME role=server lanes={lanes} owner_rings=1 tx_business_only=1" in server_l4
+   if not actual_l4:
     raise RuntimeError(f"actual Linux {game_mode} COPY owner not active before bulk")
    bulk_case=origin_case+"-"+bulk_dir
    bulk_seconds=300 if game_tcp300 else 30
@@ -3869,14 +3908,48 @@ print(json.dumps(result),flush=True)
    from m0_outer_stress import impairment
    clean_or_impaired=lambda:impairment(out,wsl_base,"l4router0","eth0",
                                       routed_topology["host"],routed_topology["endpoint"])
-   if outer_win_starvation:
+   if h3058_browser:
+    from m0_h3058_browser_upload import linux_resource_sample, measure, windows_resource_sample
+    def browser_resources():
+     guest=linux_resource_sample(int((out/"linux-server.pid").read_text().strip()),command=wsl_base)
+     host=windows_resource_sample(w.pid)
+     guest["processes"]={"server":guest["processes"][0]}
+     host["processes"]={"client":host["processes"][0]}
+     return {"windows_host":host,"linux_guest":guest}
+    report["outer_stress"]=measure(out,server_cmd,lambda *a:list(a),unix,
+         "10.66.0.2","10.66.0.1",clean_or_impaired,"edge",sample_resources=browser_resources)
+    (out/"outer-stress.json").write_text(json.dumps(report["outer_stress"],indent=2)+"\n")
+   elif outer_win_starvation:
     from m0_outer_win_starvation import run_case as starvation_run_case
     report["outer_starvation"]=starvation_run_case(out,server_cmd,unix,
          "10.66.0.2","10.66.0.1",clean_or_impaired)
    else:
     from m0_outer_stress import run_case
+    perf=os.environ.get("WBD_H3072_IPV6_PERF")=="1"
+    before=None
+    if perf:
+     from m0_h3058_browser_upload import linux_resource_sample, windows_resource_sample, resource_delta
+     def h3072_resources():
+      guest=linux_resource_sample(int((out/"linux-server.pid").read_text().strip()),command=wsl_base)
+      host=windows_resource_sample(w.pid)
+      guest["processes"]={"server":guest["processes"][0]}
+      host["processes"]={"client":host["processes"][0]}
+      return {"windows_host":host,"linux_guest":guest}
+     arm=os.environ["WBD_H3072_PERF_ARM"]
+     assert arm in ("A","B") and outer_smoke=="6" and not h3058_browser
+     capture_ps="[int](@(Get-NetRoute -PolicyStore ActiveStore -AddressFamily IPv6 | Where-Object {$_.DestinationPrefix -in @('::/1','8000::/1')}).Count)"
+     ipv6_rows=int(subprocess.check_output(["powershell.exe","-NoProfile","-Command",capture_ps],text=True,timeout=8))
+     assert ipv6_rows==(0 if arm=="A" else 2), (arm,ipv6_rows)
+     before=h3072_resources()
     report["outer_stress"]=run_case(out,server_cmd,lambda *a:list(a),unix,
          "10.66.0.2","10.66.0.1","10.66.0.2",mode,clean_or_impaired)
+    if perf and report["outer_stress"]["status"]=="MEASURED":
+     row=report["outer_stress"]
+     row["runner_resources"]=resource_delta(before,h3072_resources(),{"tcp":{"bytes":row["tcp"]["delivered_bytes"],"hashes":"PASS"}})
+     row["windows_go_source"]=os.environ["WBD_H3072_PERF_WINDOWS_SOURCE"]
+     row["arm"]=arm
+     row["ipv6_capture_rows_applied"]=ipv6_rows
+     (out/"outer-stress.json").write_text(json.dumps(row,indent=2)+"\n")
  if game_tcp_owned_routes:
   from m0_winxdp_game_download import restore_routes
   restore_routes(game_tcp_owned_routes);game_tcp_owned_routes.clear()

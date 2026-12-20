@@ -1,0 +1,11 @@
+# H3063 browser short-write recovery candidate on the sole experimental workstream
+
+Controlled evidence: [H3058 browser reproduction](H3058-WEAK-BROWSER-UPLOAD-REPRODUCTION.md); [H3061 direction A/B](https://github.com/lly8666/wbd-next/actions/runs/50267717343) proves consistent slowdown of serial delivery from actual forward DATA-direction drops. Windows short-browser throughput 0.44-0.47 Mbit/s for forward-only versus 1.25-1.89 reverse-only, and in the opposing direction loss was zero on measured kernel counters. Linux shows the same direction, less severe for repeated transfers. Scope is inner TCP over same authenticated release carrier; no external site test.
+
+Earlier [H3059](https://github.com/lly8666/wbd-next/actions/runs/50267325595) terminal-only was not a robust performance win. [H3060](https://github.com/lly8666/wbd-next/actions/runs/50267332688) improved Windows 30s four-concurrent GE20 browser goodput ~15%, regressed Linux ~12%; not adopted. Source review confirms its narrow arm still called the general neighbour repair after the head. This candidate keeps one bounded last-segment probe, but for proven short-flow head losses waits for the actual send/repair feedback budget then repairs only the oldest hole, never the neighbouring batch; direct positive unit and no-RTO-shift test required before any business. Existing normal recovery budget, congestion behavior for ordinary bulk and fallback RTO are preserved. No external TCP-like/TLS-like/handshake, FEC algorithms/levels, outer ordering policy, authentication, interface, RAW or product defaults outside this internal decision. The three Linux-only Go overlay manifest entries used for Windows calibration already exist in source, and only their recorded hashes move.
+
+One branch by user request; exact candidate and released 0553189d in same-runner Windows AB/BA and Linux two arms, with browser GET/POST shapes, link counters, hashes and genuine Stop; clean as well as weak checks do not infer a saturation rate from a 4MiB request. Compilation/test pending, no promotion.
+
+```feature-impact
+{"kind":"updated","ids":["dual-rust-tcp"],"reason":"Test one feedback-paced short-head repair with no neighbour wave and preserve audited earlier measured outcomes without a performance or release claim."}
+```

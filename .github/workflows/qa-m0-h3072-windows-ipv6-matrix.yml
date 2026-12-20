@@ -1,0 +1,13 @@
+name: M0 H3072 seven Windows IPv6 capture modes
+on:
+  push:
+    branches: [experiment/m0-browser-upload-h3058]
+    paths: [.github/workflows/qa-m0-h3072-windows-ipv6-matrix.yml]
+permissions: {contents: read, actions: read}
+jobs:
+  win-ipv6-matrix:
+    uses: ./.github/workflows/qa-m0-native-outer.yml
+    with:
+      stage: win-ipv6-matrix
+      expected_source: ${{ github.sha }}
+      binary_run: '50314989258'

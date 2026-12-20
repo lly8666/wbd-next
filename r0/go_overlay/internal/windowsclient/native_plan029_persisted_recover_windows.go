@@ -24,7 +24,7 @@ func(o n4StoppedNoWFPOwner) Verify(ctx context.Context,id N4UnifiedIdentity)erro
 // routes (for example the physical server /32) still use the existing exact
 // receipt and native CAS cleanup.
 type n4StoppedNoWFPRoutes struct{
- N4WindowsRouteBackend
+ n4NoWFPNativeRouteBackend
  id N4UnifiedIdentity
  gone bool
 }
@@ -32,11 +32,11 @@ func(b n4StoppedNoWFPRoutes) Lookup(ctx context.Context,key NativeRouteKey)(bool
  if b.gone&&key.Interface==b.id.WintunIndex{
   return false,false,nil
  }
- return b.N4WindowsRouteBackend.Lookup(ctx,key)
+ return b.n4NoWFPNativeRouteBackend.Lookup(ctx,key)
 }
 func(b n4StoppedNoWFPRoutes) RemoveOwned(ctx context.Context,key NativeRouteKey)error{
  if b.gone&&key.Interface==b.id.WintunIndex{return nil}
- return b.N4WindowsRouteBackend.RemoveOwned(ctx,key)
+ return b.n4NoWFPNativeRouteBackend.RemoveOwned(ctx,key)
 }
 
 // Called by --recover-network after the existing GUI/client machine slot

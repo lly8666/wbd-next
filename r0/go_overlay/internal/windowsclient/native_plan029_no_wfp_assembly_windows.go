@@ -43,7 +43,9 @@ func n4AssembleWindowsNoWFPNativeTxn(
  if len(tcpSynthetic4)==1{tcpPeer=tcpSynthetic4[0]}
  keys,err:=n4NoWFPCompactRouteKeys(plan,id.WintunIndex)
  if err!=nil{return nil,err}
- if _,err:=n4NoWFPWithSyntheticTCPKey(keys,plan,tcpPeer);err!=nil{return nil,err}
+ keys,err=n4NoWFPWithSyntheticTCPKey(keys,plan,tcpPeer)
+ if err!=nil{return nil,err}
+ if _,err:=n4NoWFPAppendIPv6Capture(keys,id.WintunIndex);err!=nil{return nil,err}
  if _,err:=n4StageLeaseIntent(id.WintunIndex,plan.Lease4);err!=nil{return nil,err}
  // The old PowerShell state is a different owner; never steal it or
  // cross-recover a v1 WFP transaction using the new v2 stage set.
@@ -67,7 +69,7 @@ func n4AssembleWindowsNoWFPNativeTxn(
    n4WindowsNoWFPDNSStage{Servers:append([]netip.Addr(nil),plan.DNSServers4...),
     Owner:owner,WALPath:wal},
    n4WindowsNoWFPRouteStage{Plan:plan,Owner:owner,
-    WALPath:wal,Backend:N4WindowsRouteBackend{},SyntheticTCP4:tcpPeer},
+    WALPath:wal,Backend:n4NoWFPNativeRouteBackend{},SyntheticTCP4:tcpPeer,CaptureIPv6:true},
   },
  }
  if err:=n.preflight();err!=nil{return nil,err}

@@ -68,7 +68,40 @@ func n4NoWFPCompactRouteKeys(plan NetworkPlan, idx uint32) ([]NativeRouteKey, er
 // lower /1, not a physical /32. On crash recovery require EVERY entry on
 // the exact prior Wintun, with just the two halves, one DNS and optional
 // owned TCP peer. Never reinterpret a malformed physical escape as a /1.
+var n4IPv6CaptureHalves = [...]netip.Prefix{
+	netip.MustParsePrefix("::/1"), netip.MustParsePrefix("8000::/1"),
+}
+
+func n4NoWFPAppendIPv6Capture(keys []NativeRouteKey, idx uint32) ([]NativeRouteKey, error) {
+	keys = append([]NativeRouteKey(nil), keys...)
+	for _, prefix := range n4IPv6CaptureHalves {
+		keys = append(keys, NativeRouteKey{Prefix: prefix, Interface: idx, NextHop: netip.IPv6Unspecified(), Metric: 5})
+	}
+	if err := n4NoWFPValidateRouteBatch(keys, idx); err != nil {
+		return nil, err
+	}
+	return keys, nil
+}
+
 func n4NoWFPValidateRouteBatch(keys []NativeRouteKey, idx uint32) error {
+	// Only the exact two on-link routes on our Wintun may extend a
+	// previously valid IPv4 receipt. Never mutate a physical IPv6 route.
+	if n := len(keys); n >= 2 && keys[n-1].Prefix.Addr().Is6() {
+		if idx == 0 {
+			return ErrNetworkPlan
+		}
+		for i, prefix := range n4IPv6CaptureHalves {
+			if keys[n-2+i] != (NativeRouteKey{Prefix: prefix, Interface: idx, NextHop: netip.IPv6Unspecified(), Metric: 5}) {
+				return ErrNetworkPlan
+			}
+		}
+		keys = keys[:n-2]
+	}
+	for _, k := range keys {
+		if !k.Prefix.Addr().Is4() {
+			return ErrNetworkPlan
+		}
+	}
 	if len(keys) == 0 || keys[0].Prefix.Bits() != 1 {
 		return n4ValidateRouteBatch(keys)
 	}

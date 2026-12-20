@@ -57,7 +57,7 @@ def ipv6_path(stack, h, router):
             "router_to_server": to_server, "router_to_windows": to_host}
 
 
-def guest(path, family, mode, host4, guest4, padding="", stress=""):
+def guest(path, family, mode, host4, guest4, padding="", stress="", v6_capture="0"):
     if padding and padding != "none":
         assert padding in ("off", "tls", "flows")
         os.environ["WBD_OUTER_PADDING_MODE"] = padding
@@ -71,6 +71,24 @@ def guest(path, family, mode, host4, guest4, padding="", stress=""):
             assert family == "4" and mode in ("normal", "fixed")
             owned.callback(router.teardown, devices=())
             topology = router.configure(host4)
+        if v6_capture=="1":
+            assert family=="6"
+            from m0_h3071_windows_ipv6_capture import TARGET
+            h.ns(h.NODE, "ip", "-6", "addr", "add", TARGET+"/64", "dev", router.WAN, "nodad")
+            helper=subprocess.Popen(["ip","netns","exec",h.NODE,sys.executable,
+                                     str(Path(__file__).with_name("m0_h3071_windows_ipv6_capture.py")),str(out)])
+            def stop_probe():
+                helper.terminate()
+                helper.wait(timeout=5)
+            owned.callback(stop_probe)
+            for _ in range(40):
+                if (out/"outer-ipv6-sink-ready").is_file():
+                    break
+                if helper.poll() is not None:
+                    raise RuntimeError("private IPv6 probe listener failed")
+                time.sleep(.1)
+            else:
+                raise RuntimeError("private IPv6 probe listener did not start")
         h.root("ethtool", "-K", router.VETH, "gro", "off", "gso", "off", "tso", "off")
         topology.update(namespace=h.NODE, server_interface=router.WAN)
         lanes = int(mode[4]) if mode.startswith("game") else 1
@@ -176,13 +194,14 @@ def host():
         p = Path(path).resolve()
         return "/mnt/"+p.drive[0].lower()+"/"+p.relative_to(p.anchor).as_posix()
 
+    v6_capture=(family=="6" and os.environ.get("WBD_H3071_IPV6_CAPTURE")=="1")
     router_log = out/"outer-router.log"
     with router_log.open("w") as log:
         owner = subprocess.Popen(["wsl.exe", "-d", "Ubuntu", "-u", "root", "--", "python3", "-u",
                                   unix(__file__), "guest", unix(out), family, mode,
                                   os.environ["WBD_OUTER_HOST4"], os.environ["WBD_OUTER_GUEST4"],
                                   os.environ.get("WBD_OUTER_PADDING_MODE") or "none",
-                                  os.environ.get("WBD_OUTER_STRESS") or "none"],
+                                  os.environ.get("WBD_OUTER_STRESS") or "none","1" if v6_capture else "0"],
                                   stdin=subprocess.PIPE, stdout=log, stderr=subprocess.STDOUT)
         try:
             for _ in range(240):
@@ -193,7 +212,12 @@ def host():
                 time.sleep(.1)
             else:
                 raise TimeoutError("WSL route or capture readiness")
-            subprocess.run([sys.executable, "-u", "tools/m0_wl_public_modes_e2e.py"], timeout=300 if os.environ.get("WBD_OUTER_STRESS") else 240, check=True)
+            if v6_capture:
+                from m0_h3071_windows_ipv6_capture import run
+                run(out,"before")
+            subprocess.run([sys.executable, "-u", "tools/m0_wl_public_modes_e2e.py"], timeout=900 if os.environ.get("WBD_H3062_BIDIRECTIONAL") else 620 if os.environ.get("WBD_H3058_BROWSER_UPLOAD") else 300 if os.environ.get("WBD_OUTER_STRESS") else 240, check=True)
+            if v6_capture:
+                run(out,"after")
         finally:
             owner.stdin.close()
             try:

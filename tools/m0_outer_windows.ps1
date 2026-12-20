@@ -1,7 +1,23 @@
 # One GitHub-hosted runner, one WSL guest and one mode. Only the test-owned
 # vEthernet underlay, exact test ports and ActiveStore routes are touched.
 $ErrorActionPreference = 'Stop'
-if ($env:GITHUB_ACTIONS -ne 'true' -or $env:GITHUB_REF -ne 'refs/heads/experiment/m0-dual-rust-tcp') {
+$browser = ($env:GITHUB_REF -eq 'refs/heads/experiment/m0-browser-upload-h3058' -and
+            $env:WBD_H3058_BROWSER_UPLOAD -eq '1' -and $env:WBD_WL_PUBLIC_MODE -eq 'fixed')
+$cleanSmoke = ($env:GITHUB_REF -eq 'refs/heads/experiment/m0-browser-upload-h3058' -and
+               $env:WBD_H3068_CLEAN_SMOKE -eq '1' -and $env:WBD_WL_PUBLIC_MODE -in @('normal','auto') -and
+               !$env:WBD_OUTER_STRESS -and !$env:WBD_H3058_BROWSER_UPLOAD)
+$captureSmoke=($env:GITHUB_REF -eq 'refs/heads/experiment/m0-browser-upload-h3058' -and
+               $env:WBD_H3071_IPV6_CAPTURE -eq '1' -and !$env:WBD_OUTER_STRESS -and
+               (($env:WIN_PRODUCT_SOURCE -eq $env:GITHUB_SHA -and $env:WBD_WL_PUBLIC_MODE -in @('normal','auto')) -or
+                ($env:WBD_H3072_IPV6_MATRIX -eq '1' -and $env:WBD_WL_NATIVE_OUTER_FAMILY -eq '6' -and
+                 $env:WIN_PRODUCT_SOURCE -eq '98d218939b8551631504777bf8966bc7ad86d361' -and
+                 $env:WBD_WL_PUBLIC_MODE -in @('normal','fixed','auto','game2','game2-fec','game4','game4-fec'))))
+$perfSmoke=($env:GITHUB_REF -eq 'refs/heads/experiment/m0-browser-upload-h3058' -and
+            $env:WBD_H3072_IPV6_PERF -eq '1' -and $env:WBD_WL_NATIVE_OUTER_FAMILY -eq '6' -and
+            $env:WIN_PRODUCT_SOURCE -eq '98d218939b8551631504777bf8966bc7ad86d361' -and
+            (($env:WBD_WL_PUBLIC_MODE -eq 'normal' -and $env:WBD_OUTER_STRESS -eq 'clean') -or
+             ($env:WBD_WL_PUBLIC_MODE -eq 'fixed' -and $env:WBD_OUTER_STRESS -eq 'ge20')))
+if ($env:GITHUB_ACTIONS -ne 'true' -or ($env:GITHUB_REF -ne 'refs/heads/experiment/m0-dual-rust-tcp' -and -not ($browser -or $cleanSmoke -or $captureSmoke -or $perfSmoke))) {
     throw 'native outer smoke is scoped to the experiment runner'
 }
 $version = $env:WBD_WL_NATIVE_OUTER_FAMILY
@@ -18,6 +34,14 @@ if ($host4.Count -ne 1 -or $creator.Count -ne 1) { throw 'WSL test endpoints amb
 $env:WBD_OUTER_GUEST4 = $guestIP
 $env:WBD_OUTER_HOST4 = [string]$host4[0].IPAddress
 $env:WBD_WL_PUBLIC_MODES = $env:WBD_WL_PUBLIC_MODE
+if($env:WBD_H3072_IPV6_MATRIX -eq '1'){
+    switch($env:WBD_WL_PUBLIC_MODE){
+        'game2' { $env:WBD_M0_ARCH_WIN_GAME='w1q-off'; $env:WBD_WL_GAME2_W1Q_OFF='1' }
+        'game2-fec' { $env:WBD_M0_ARCH_WIN_GAME='w1q'; $env:WBD_WL_GAME2_FIXED6_MANUAL_LEASE='1'; $env:WBD_WL_GAME2_FIXED6_NATIVE_ORIGIN_TCP='1' }
+        'game4' { $env:WBD_M0_ARCH_WIN_GAME='w1q-game4-off'; $env:WBD_WL_GAME4_W1Q_OFF='1' }
+        'game4-fec' { $env:WBD_M0_ARCH_WIN_GAME='w1q-game4'; $env:WBD_WL_GAME4_FIXED6_NATIVE_ORIGIN_TCP='1' }
+    }
+}
 $name = 'WBD-outer-' + $env:GITHUB_RUN_ID
 $hostIP = $env:WBD_OUTER_HOST4
 $serverIP = '10.248.82.2'
@@ -34,6 +58,12 @@ try {
         $gateway = 'fd42:b0d:81::2'
         $serverIP = 'fd42:b0d:82::2'
         $prefix = $serverIP + '/128'
+        if ($captureSmoke -or $perfSmoke) {
+            $prefix = '::/0'
+            if (Get-NetRoute -AddressFamily IPv6 -DestinationPrefix $prefix -PolicyStore ActiveStore -ErrorAction SilentlyContinue) {
+                throw 'isolated probe requires no existing IPv6 default route'
+            }
+        }
         New-NetIPAddress -AddressFamily IPv6 -InterfaceIndex $index -IPAddress $hostIP -PrefixLength 64 -PolicyStore ActiveStore | Out-Null
         $ownedAddr = $true
         for ($i = 0; $i -lt 40; $i++) {
@@ -47,6 +77,11 @@ try {
     $ownedRoute = $true
     $ports = @(41031..41158 | ForEach-Object { [string]$_ })
     New-NetFirewallHyperVRule -Name $name -DisplayName $name -Direction Inbound -Action Allow -Enabled True -Profiles Any -VMCreatorId $creator[0].VMCreatorId -Protocol TCP -LocalAddresses $serverIP -RemoteAddresses $hostIP -LocalPorts @('443') -RemotePorts $ports | Out-Null
+    if ($captureSmoke -and $version -eq '6') {
+        foreach ($proto in @('TCP','UDP')) {
+            New-NetFirewallHyperVRule -Name ($name+'-capture-'+$proto) -DisplayName ($name+'-capture-'+$proto) -Direction Inbound -Action Allow -Enabled True -Profiles Any -VMCreatorId $creator[0].VMCreatorId -Protocol $proto -LocalAddresses 'fd42:b0d:82::3' -RemoteAddresses $hostIP -LocalPorts @('47063') | Out-Null
+        }
+    }
     if ($env:WBD_WL_PUBLIC_MODE -eq 'auto') {
         New-NetFirewallHyperVRule -Name ($name+'-dns') -DisplayName ($name+'-dns') -Direction Inbound -Action Allow -Enabled True -Profiles Any -VMCreatorId $creator[0].VMCreatorId -Protocol UDP -LocalAddresses $guestIP -RemoteAddresses $env:WBD_OUTER_HOST4 -LocalPorts @('53') | Out-Null
         $ownedDns = $true
@@ -76,6 +111,6 @@ try {
     if ($ownedRoute) { Remove-NetRoute -DestinationPrefix $prefix -InterfaceIndex $index -NextHop $gateway -PolicyStore ActiveStore -Confirm:$false }
     if ($ownedAddr) { Remove-NetIPAddress -IPAddress $hostIP -InterfaceIndex $index -PolicyStore ActiveStore -Confirm:$false }
     if ($ownedDns) { Remove-NetFirewallHyperVRule -Name ($name+'-dns') -ErrorAction SilentlyContinue }
-    Remove-NetFirewallHyperVRule -Name $name -ErrorAction SilentlyContinue
+    foreach($rule in @($name,($name+'-capture-TCP'),($name+'-capture-UDP'))){Remove-NetFirewallHyperVRule -Name $rule -ErrorAction SilentlyContinue}
     Remove-NetFirewallRule -Name ($name+'-tcp'),($name+'-udp') -ErrorAction SilentlyContinue
 }

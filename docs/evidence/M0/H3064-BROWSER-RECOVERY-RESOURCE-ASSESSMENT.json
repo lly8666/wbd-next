@@ -1,0 +1,119 @@
+{
+  "schema_version": 1,
+  "role_id": "M0",
+  "task_id": "M0-DUAL-RUST-TCP",
+  "reservation_revision": 4,
+  "assignment_epoch": 1,
+  "kind": "performance",
+  "source_sha": "9bd7ab6a38cc9f176fdcad070d53205c90c09976",
+  "harness_sha": "9bd7ab6a38cc9f176fdcad070d53205c90c09976",
+  "run_id": "50270683193",
+  "result": "FAIL",
+  "artifact_verified": false,
+  "reason": "All functional jobs and logged resource receipts complete; qualification target not met. GitHub identity/logs checked; full resource archive binaries not independently re-extracted.",
+  "clear_boundary": "No real public website, physical hardware, or release; result is controlled WinXDP/W1Q and L4 local fixture.",
+  "cases": [
+    {
+      "job_id": 155053990195,
+      "artifact_id": 17216067214,
+      "order": "AB",
+      "directional_dual_endpoint_cpu_s_per_gib": {
+        "up": [
+          249.47,
+          245.29
+        ],
+        "down": [
+          132.51,
+          142.88
+        ]
+      },
+      "up_30s_four_concurrent_mbps": [
+        6.305,
+        6.596
+      ],
+      "down_30s_four_concurrent_mbps": [
+        14.811,
+        13.973
+      ],
+      "up_host_busy_percent": [
+        20.32,
+        13.17
+      ],
+      "up_windows_peak_working_set_kib": [
+        104396,
+        104804
+      ]
+    },
+    {
+      "job_id": 155053990218,
+      "artifact_id": 17216541560,
+      "order": "BA",
+      "directional_dual_endpoint_cpu_s_per_gib": {
+        "up": [
+          277.19,
+          265.43
+        ],
+        "down": [
+          162.37,
+          159.62
+        ]
+      },
+      "up_30s_four_concurrent_mbps": [
+        5.681,
+        5.74
+      ],
+      "down_30s_four_concurrent_mbps": [
+        15.148,
+        14.381
+      ],
+      "up_host_busy_percent": [
+        13.44,
+        14.73
+      ],
+      "up_windows_peak_working_set_kib": [
+        107312,
+        105328
+      ]
+    },
+    {
+      "job_id": 155053511890,
+      "artifact_id": 17214529129,
+      "order": "AB",
+      "directional_dual_endpoint_cpu_s_per_gib": {
+        "up": [
+          75.8,
+          77.18
+        ],
+        "down": [
+          80.44,
+          79.36
+        ]
+      },
+      "up_30s_four_concurrent_mbps": [
+        14.522,
+        14.738
+      ],
+      "down_30s_four_concurrent_mbps": [
+        14.489,
+        14.456
+      ]
+    }
+  ],
+  "existing_release_baseline": "0553189ddd90cdbaa3247df671a9f75bf8879e06",
+  "earlier_candidate_run": "50269837016",
+  "earlier_candidate_observed_recovery": {
+    "winAB": {
+      "head": 2,
+      "tail": 2
+    },
+    "winBA": {
+      "head": 0,
+      "tail": 1
+    },
+    "linux": {
+      "head": 0,
+      "tail": 2,
+      "tail_sender": "server"
+    }
+  }
+}

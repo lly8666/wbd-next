@@ -6,6 +6,7 @@ package windowsclient
 // are read-only, so the same existing watcher can recheck them without
 // flushing the neighbor cache or issuing a solicitation on every sample.
 import (
+	"context"
 	"fmt"
 	"net"
 	"net/netip"
@@ -92,14 +93,28 @@ func SelectIPv6PhysicalRoute(peer netip.Addr) (IPv6PhysicalRoute, error) {
 	if rc != 0 {
 		return zero, fmt.Errorf("GetBestInterfaceEx IPv6 %s: %w", peer, syscall.Errno(rc))
 	}
+	route, _, _, err := IPv6PhysicalRouteOnInterface(peer, idx)
+	return route, err
+}
+
+// The original WinXDP owner transmits on the physical link, independently
+// of the connected application's Wintun IPv6 catch route. Query a real
+// interface explicitly when the best *ordinary* OS route is our Wintun.
+func IPv6PhysicalRouteOnInterface(peer netip.Addr, idx uint32) (IPv6PhysicalRoute, uint8, uint32, error) {
+	var zero IPv6PhysicalRoute
+	if !nativeIPv6Host(peer) || idx == 0 {
+		return zero, 0, 0, ErrPhysicalUnderlay
+	}
+	dest := n4IPv6Sockaddr(peer, 0)
 	var row n4ForwardRow
 	var source n4SockaddrInet
-	rc, _, _ = n4BestRoute2.Call(0, uintptr(idx), 0, uintptr(unsafe.Pointer(&dest)), 0,
+	rc, _, _ := n4BestRoute2.Call(0, uintptr(idx), 0, uintptr(unsafe.Pointer(&dest)), 0,
 		uintptr(unsafe.Pointer(&row)), uintptr(unsafe.Pointer(&source)))
 	if rc != 0 {
-		return zero, fmt.Errorf("GetBestRoute2 IPv6 %s on %d: %w", peer, idx, syscall.Errno(rc))
+		return zero, 0, 0, fmt.Errorf("GetBestRoute2 IPv6 %s on %d: %w", peer, idx, syscall.Errno(rc))
 	}
-	return n4SelectedIPv6Route(peer, idx, row, source)
+	route, err := n4SelectedIPv6Route(peer, idx, row, source)
+	return route, row.Destination.Bits, row.Metric, err
 }
 
 func (r IPv6PhysicalRoute) neighborMAC() ([6]byte, error) {
@@ -182,4 +197,66 @@ func SelectDirectIPv4Source(resolver netip.Addr, alias string) (netip.Addr, uint
 		return netip.Addr{}, 0, fmt.Errorf("IPv4 Direct requires an IPv4 physical path to dns.direct %s: %w", resolver, err)
 	}
 	return route.source4, route.interfaceIndex, nil
+}
+
+// The legacy route writer is intentionally IPv4-only; extend only the no-WFP
+// transaction with AF_INET6 keys already validated against the Wintun owner.
+type n4NoWFPNativeRouteBackend struct{ N4WindowsRouteBackend }
+
+func n4NoWFPIPv6RouteRow(key NativeRouteKey) (n4ForwardRow, error) {
+	var row n4ForwardRow
+	if key.Interface==0||key.NextHop!=netip.IPv6Unspecified()||key.Metric!=5||
+		(key.Prefix!=n4IPv6CaptureHalves[0]&&key.Prefix!=n4IPv6CaptureHalves[1]){
+		return row,ErrNetworkPlan
+	}
+	if err:=n4RouteInitialize.Find();err!=nil{return row,err}
+	n4RouteInitialize.Call(uintptr(unsafe.Pointer(&row)))
+	row.Index=key.Interface
+	row.Destination=n4RoutePrefix{Address:n4IPv6Sockaddr(key.Prefix.Addr(),key.Interface),Bits:uint8(key.Prefix.Bits())}
+	row.NextHop=n4IPv6Sockaddr(key.NextHop,key.Interface)
+	row.SitePrefixLength=row.Destination.Bits
+	row.Metric=key.Metric
+	row.Protocol=3 // NETMGMT
+	row.Loopback,row.AutoconfigureAddress,row.Publish,row.Immortal=0,0,0,1
+	return row,nil
+}
+
+func (b n4NoWFPNativeRouteBackend) Lookup(ctx context.Context,key NativeRouteKey)(bool,bool,error){
+	if !key.Prefix.Addr().Is6(){return b.N4WindowsRouteBackend.Lookup(ctx,key)}
+	if err:=ctx.Err();err!=nil{return false,false,err}
+	row,err:=n4NoWFPIPv6RouteRow(key)
+	if err!=nil{return false,false,err}
+	if err=n4RouteGet.Find();err!=nil{return false,false,err}
+	rc,_,_:=n4RouteGet.Call(uintptr(unsafe.Pointer(&row)))
+	switch syscall.Errno(rc){
+	case 0:
+		exact:=row.Index==key.Interface&&int(row.Destination.Bits)==key.Prefix.Bits()&&
+			n4IPv6Address(row.Destination.Address)==key.Prefix.Addr()&&n4IPv6Address(row.NextHop)==key.NextHop&&
+			row.Metric==key.Metric&&row.SitePrefixLength<=row.Destination.Bits&&row.Protocol==3&&
+			row.Loopback==0&&row.AutoconfigureAddress==0&&row.Publish==0
+		return true,exact,nil
+	case n4ErrorNotFound:
+		return false,false,nil
+	default:
+		return false,false,fmt.Errorf("GetIpForwardEntry2 IPv6: %w",syscall.Errno(rc))
+	}
+}
+
+func(b n4NoWFPNativeRouteBackend) CreateIfAbsent(ctx context.Context,key NativeRouteKey)error{
+	if !key.Prefix.Addr().Is6(){return b.N4WindowsRouteBackend.CreateIfAbsent(ctx,key)}
+	if err:=ctx.Err();err!=nil{return err}
+	row,err:=n4NoWFPIPv6RouteRow(key)
+	if err!=nil{return err}
+	_,err=(N4NativeRouteAPI{}).Create(&row)
+	return err
+}
+
+func(b n4NoWFPNativeRouteBackend) RemoveOwned(ctx context.Context,key NativeRouteKey)error{
+	if !key.Prefix.Addr().Is6(){return b.N4WindowsRouteBackend.RemoveOwned(ctx,key)}
+	present,exact,err:=b.Lookup(ctx,key)
+	if err!=nil||!present{return err}
+	if !exact{return ErrN4ForeignRoute}
+	row,err:=n4NoWFPIPv6RouteRow(key)
+	if err!=nil{return err}
+	return (N4NativeRouteAPI{}).DeleteOwned(&row)
 }

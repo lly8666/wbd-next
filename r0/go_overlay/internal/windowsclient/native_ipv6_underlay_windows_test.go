@@ -97,6 +97,39 @@ func TestIPv6WindowsNoIPv4ServerEscapeExactWAL(t *testing.T) {
 	}
 }
 
+func TestIPv6WindowsCaptureExactOwnedSuffixAndRecovery(t *testing.T) {
+	id := n4TestConcreteNativeIdentity()
+	plan, err := BuildNativeOuterNetworkPlan(Config{AdapterAlias: "WBD", StatePath: filepath.Join(t.TempDir(),"state.json"),
+		Lease4: netip.MustParsePrefix("10.66.0.2/32"), TunnelMTU: 1369,
+		Physical: PhysicalPath{InterfaceIndex: 14}, DNSServers4: []netip.Addr{netip.MustParseAddr("1.1.1.1")}}, netip.MustParseAddr("fd42:3::7"))
+	if err != nil { t.Fatal(err) }
+	keys,err:=n4NoWFPCompactRouteKeys(plan,id.WintunIndex)
+	if err!=nil{t.Fatal(err)}
+	keys,err=n4NoWFPAppendIPv6Capture(keys,id.WintunIndex)
+	if err!=nil||len(keys)!=5{t.Fatalf("route batch: %v %v",keys,err)}
+	for i,k:=range keys[3:]{
+		row,e:=n4NoWFPIPv6RouteRow(k)
+		if e!=nil||row.Index!=id.WintunIndex||row.Destination.Bits!=1||
+			n4IPv6Address(row.Destination.Address)!=n4IPv6CaptureHalves[i].Addr()||
+			n4IPv6Address(row.NextHop)!=netip.IPv6Unspecified(){
+			t.Fatalf("native IPv6 capture row: %#v %v",row,e)
+		}
+	}
+	bad:=append([]NativeRouteKey(nil),keys...)
+	bad[4].Interface=plan.Physical.InterfaceIndex
+	if err=n4NoWFPValidateRouteBatch(bad,id.WintunIndex);!errors.Is(err,ErrNetworkPlan){t.Fatalf("foreign IPv6 capture accepted: %v",err)}
+	bad=append([]NativeRouteKey(nil),keys...)
+	bad[3].Prefix=plan.UnderlayRoute.Prefix
+	if err=n4NoWFPValidateRouteBatch(bad,id.WintunIndex);!errors.Is(err,ErrNetworkPlan){t.Fatalf("server IPv6 escape accepted: %v",err)}
+	ctx:=context.Background()
+	backend:=p029NewJournalRouteBackend()
+	path:=filepath.Join(t.TempDir(),"state.routes")
+	if err=n4NoWFPApplyRoutes(ctx,path,id,keys,backend);err!=nil{t.Fatal(err)}
+	if err=n4NoWFPRecoverRoutes(ctx,path,id,keys,backend);err!=nil||backend.removes!=5||len(backend.present)!=0{
+		t.Fatalf("IPv6 normal/recovery route cleanup: %v removes=%d",err,backend.removes)
+	}
+}
+
 func TestIPv6WindowsOriginalPhysicalDNSAPreferenceAndAAAANoFallback(t *testing.T) {
 	cfg := faketcp.PhysicalDNSConfig{Source4: netip.MustParseAddr("192.0.2.8"), Resolver4: netip.MustParseAddr("192.0.2.1"), InterfaceIndex: 14}
 	const host = "node.example"
