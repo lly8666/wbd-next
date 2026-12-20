@@ -412,6 +412,59 @@ public final class m0_android_root_traffic extends Instrumentation {
         return false;
     }
 
+    private void systemDnsQual(Bundle out) throws Exception {
+        String nonce=args.getString("dns_nonce"),candidate=args.getString("dns_candidate");
+        if(nonce==null||!nonce.matches("[0-9a-f]{16}")||
+            candidate==null||!candidate.matches("cn|global"))throw new IllegalArgumentException("owned DNS case");
+        String expected=args.getString("dns_expected");
+        if(!Arrays.asList("198.18.0.53","192.0.2.41","192.0.2.42").contains(expected))
+            throw new IllegalArgumentException("owned DNS answer");
+        long handle=Long.parseLong(args.getString("dns_handle"));
+        ConnectivityManager cm=getTargetContext().getSystemService(ConnectivityManager.class);
+        Network wifi=null;
+        for(Network n:cm.getAllNetworks())if(n.getNetworkHandle()==handle)wifi=n;
+        if(wifi==null)throw new IllegalStateException("owned Wi-Fi not found");
+        LinkProperties lp=cm.getLinkProperties(wifi);
+        InetAddress advertised=InetAddress.getByName("fd42:b0d:79::2");
+        if(lp==null||lp.isPrivateDnsActive()||lp.getPrivateDnsServerName()!=null||
+            lp.getDnsServers().size()!=1||!lp.getDnsServers().contains(advertised))
+            throw new IllegalStateException("sole advertised IPv6 DNS not confirmed");
+        String name=candidate+"."+nonce+".m0.test.";
+        InetAddress[] results=wifi.getAllByName(name);
+        if (results.length!=1||!expected.equals(results[0].getHostAddress()))
+            throw new IllegalStateException("wrong actual Android system resolver answer "+Arrays.toString(results));
+        out.putString("system_answer",results[0].getHostAddress());
+        if("1".equals(args.getString("dns_explicit"))) {
+            int id=0x4089;
+            try(DatagramSocket s=new DatagramSocket(null)){
+                wifi.bindSocket(s);s.connect(advertised,53);s.setSoTimeout(5000);
+                byte[] q=fixtureQuery(name,id);
+                s.send(new DatagramPacket(q,q.length));
+                DatagramPacket reply=new DatagramPacket(new byte[4096],4096);s.receive(reply);
+                if(fixtureDnsReply(Arrays.copyOf(reply.getData(),reply.getLength()),id,false,expected))
+                    throw new IllegalStateException("local UDP A was truncated");
+                // On-wire qtype immediately precedes class; the fixture has no OPT here.
+                q[q.length-3]=28;
+                s.send(new DatagramPacket(q,q.length));s.receive(reply);
+                byte[] v=reply.getData();
+                if(reply.getLength()<12||(v[3]&15)!=0||v[6]!=0||v[7]!=0)
+                    throw new IllegalStateException("local AAAA was not empty");
+            }
+            try(Socket s=new Socket()){
+                wifi.bindSocket(s);s.setSoTimeout(5000);s.connect(new InetSocketAddress(advertised,53),5000);
+                byte[] q=fixtureQuery(name,id+1);
+                DataOutputStream tx=new DataOutputStream(s.getOutputStream());
+                tx.writeShort(q.length);tx.write(q);tx.flush();
+                DataInputStream rx=new DataInputStream(s.getInputStream());
+                int size=rx.readUnsignedShort();
+                if(size<12||size>4096)throw new IllegalStateException("misframed TCP A");
+                byte[] b=new byte[size];rx.readFully(b);
+                fixtureDnsReply(b,id+1,true,expected);
+            }
+            out.putString("explicit_udp_tcp_and_aaaa","true");
+        }
+    }
+
     private static void explicitDns(Network wifi,String role,String nonce,String expected) throws Exception {
         String name=managedFixtureName(role,nonce);
         InetAddress resolver=InetAddress.getByAddress(new byte[]{10,(byte)248,79,4});
@@ -639,6 +692,14 @@ public final class m0_android_root_traffic extends Instrumentation {
                 stage="family-route";
                 enterForeground(out);
                 checkFamily(out);
+                out.putString("result","PASS");
+                finishTraffic(Activity.RESULT_OK,out);
+                return;
+            }
+            if ("system-dns-qual".equals(phase)) {
+                stage="system-dns-qual";
+                enterForeground(out);
+                systemDnsQual(out);
                 out.putString("result","PASS");
                 finishTraffic(Activity.RESULT_OK,out);
                 return;

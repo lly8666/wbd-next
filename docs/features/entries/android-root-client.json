@@ -17,7 +17,7 @@
     "qos_priority": "normal",
     "packet_scheduler": "flow-fair",
     "bootstrap_dns": "selected Android Network unless explicit dns.direct",
-    "application_dns": "follow Android system and Private DNS; managed DNS uses IPv4 upstreams and supports local IPv6 only for selected network resolver addresses on ordinary UDP/TCP 53",
+    "application_dns": "Follow Android system or after authenticated Root Ready apply the chosen IPv4 resolver policy to device-local ordinary UDP/TCP 53. IPv6 destination queries terminate on loopback; no IPv6 DNS server is consulted. Private DNS and App-encrypted DNS are not downgraded.",
     "underlay": "compatible validated Android default first (including cellular IPv6 for a hostname); manual choice available",
     "destination_routing": "tunnel by default; optional local, manual CIDR, and bundled China IPv4 direct destinations",
     "h3045_test_package": "org.wbdnext.rootclient.h3045",
@@ -40,6 +40,7 @@
     "android/root-app/ci/build-m0-root-apk.sh",
     "r0/go_overlay/internal/v4productcli/android_platform_network_android.go",
     "r0/go_overlay/internal/v4productcli/rootjournal/managed_dns_conntrack_linux.go",
+    "r0/go_overlay/internal/v4productcli/rootjournal/system_managed_dns_linux.go",
     "android/root-app/src/org/wbdnext/rootclient/RootDiagnosticReport.java",
     "android/root-app/policy/cn-ipv4-provenance.json",
     "android/root-app/policy/cn-geosite-provenance.json"
@@ -63,6 +64,7 @@
     "docs/devlog/M0/20261217-M0-H3045-ANDROID-FEATURE-PORT.md",
     "docs/devlog/M0/20261218-M0-H3046-ANDROID-NORMAL-FEC-DATA.md",
     "docs/devlog/M0/20261218-M0-H3047-ANDROID-MANAGED-DNS-UPSTREAM.md",
+    "docs/devlog/M0/H3089-ANDROID-SYSTEM-DNS.md",
     "docs/devlog/M0/20261218-M0-H3048-ANDROID-IPV6-DNS-BOUNDARY.md",
     "docs/devlog/M0/20261218-M0-H3049-ANDROID-SCOPED-IPV6-EGRESS.md",
     "docs/devlog/M0/20261218-M0-H3053-ANDROID-CELLULAR-IPV6-L3.md"
@@ -101,7 +103,7 @@
   "limitations": [
     "H3080 early route fallback keeps the OUTPUT guard. Physical cellular playback unverified.",
     "No provisioning or acquisition of privileges; user's existing authorized device manager only.",
-    "Applications use IPv4. Managed DNS can accept local queries for selected Network IPv6 DNS addresses, with IPv4 upstreams. IPv6 server addresses are supported independently from inner IPv6; Android Private DNS and application-encrypted DNS are not altered. Real cellular, authorized physical manager and hotspot forwarding are separate qualifications.",
+    "Applications use IPv4. Managed DNS terminates local ordinary queries addressed to IPv6 resolvers and uses only the chosen IPv4 upstream policy; it does not forward DNS to an IPv6 server. IPv6 server addresses are supported independently from inner IPv6; Android Private DNS and application-encrypted DNS are not altered. Real cellular, authorized physical manager and hotspot forwarding are separate qualifications.",
     "Older results and UI-only replays do not qualify the current APK or real device."
   ],
   "promotion": null

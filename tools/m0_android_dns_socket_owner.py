@@ -15,7 +15,7 @@ from m0_android_root_dns_policy_check import witnessed_stock_root
 
 
 @contextmanager
-def own_advertised_dns(out, *, port=53, dual_answers=False):
+def own_advertised_dns(out, *, port=53, dual_answers=False, managed_fixture=False):
     lease = (out/"dns-owner-dhcp-leases").resolve()
     log = out/"own-v6-dns.log"
     prefix = str(ip_network(f.SERVER6+"/64", strict=False).network_address)
@@ -30,6 +30,8 @@ def own_advertised_dns(out, *, port=53, dual_answers=False):
                "--dhcp-leasefile="+str(lease), "--local=/uidpair.m0.test/",
                "--address=/uidpair.m0.test/198.18.0.53", "--log-dhcp", "--log-queries",
                "--log-facility=-"]
+        if managed_fixture:
+            cmd.extend(["--address=/m0.test/198.18.0.53","--local-ttl=300"])
         if dual_answers:
             # Retain the proven RA/RDNSS topology and also advertise the same DNS server via DHCPv4.
             cmd.append("--listen-address="+f.SERVER4)
@@ -51,12 +53,12 @@ def own_advertised_dns(out, *, port=53, dual_answers=False):
 
 
 @contextmanager
-def owned_wire_log(out):
+def owned_wire_log(out, *, include_tcp=False):
     log = out/"owned-v6-udp53.txt"
     with log.open("w") as sink:
         cmd = ["sudo", "-n", "ip", "netns", "exec", f.SERVER, "tcpdump", "-i", "wan0",
                "-l", "-n", "-vv", "-s", "512",
-               "ip6 and dst host "+f.SERVER6+" and udp dst port 53"]
+               "ip6 and dst host "+f.SERVER6+(" and (tcp or udp) dst port 53" if include_tcp else " and udp dst port 53")]
         with subprocess.Popen(cmd, stdout=sink, stderr=subprocess.STDOUT) as proc:
             try:
                 f.wait_for(lambda: proc.poll() is None and "listening on" in log.read_text(),
