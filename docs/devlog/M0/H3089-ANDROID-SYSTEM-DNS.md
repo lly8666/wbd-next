@@ -21,3 +21,5 @@ App UID 去猜系统 DNS 查询的归属。跟随系统不接管。热点转发�
   分辨了新/旧 socket、TCP/UDP、IPv4/IPv6 所需路由与回环源地址。
   明文功能验收见 Android16 自有双 DNS 上游的真实报文对照；不代表 SIM2、
   真机 Root Manager、YouTube 或 ChatGPT 已验证。
+
+候选 APK 已双 ABI 同源构建并通过签名校验；Android16 资格验证仍单独报告，不能以打包状态代替。

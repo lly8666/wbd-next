@@ -36,7 +36,7 @@ def kernel_owner(active):
         assert count==(2 if active else 0),("rules",fam)
         guards=[line for line in filter_state.splitlines() if MARKER in line]
         assert len(guards)==(2 if active else 0),("guards",fam)
-    has_file=f.guest("sh","-c",shlex.quote(f"test -f {LOCKED} && echo yes || echo no")).strip()
+    has_file=f.guest("sh","-c",f"test -f {LOCKED} && echo yes || echo no").strip()
     assert has_file==("yes" if active else "no")
 
 

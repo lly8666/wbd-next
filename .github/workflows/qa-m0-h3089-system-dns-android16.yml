@@ -13,6 +13,7 @@ jobs:
     timeout-minutes: 19
     env:
       PRODUCT: a1380f9ed06a8e5f3af88e6f2ad3b8ad860dde5c
+      WBD_H3089_SYSTEM_DNS: '1'
       APK_RUN: '50603993781'
       APK_ARTIFACT: '17357510458'
       PEER_RUN: '50572954662'
