@@ -81,8 +81,14 @@ def hosted():
                os.environ.get("GITHUB_WORKFLOW")=="H3090 Android Game Off candidate" and
                os.environ.get("WBD_H3090_GAME_CANDIDATE")=="1" and
                os.environ.get("PRODUCT")=="011c351c50e789f9a8a51352e7eff759bd855dba")
+    h3092_stall=(selected_ref=="refs/heads/experiment/m0-win-android-integration-h3085" and
+                 os.environ.get("GITHUB_EVENT_NAME")=="push" and
+                 os.environ.get("GITHUB_WORKFLOW")=="H3092 Android Fixed6 and Off ICMP under concurrent ordinary App reads" and
+                 os.environ.get("WBD_H3092_STALL")=="1" and
+                 os.environ.get("H3092_MODE") in ("fixed6","off") and
+                 os.environ.get("PRODUCT")=="011c351c50e789f9a8a51352e7eff759bd855dba")
     assert (selected_ref==REF or integration_replay or h3089_system_dns or h3090_game
-            or h3090_system or h3090_game_candidate)
+            or h3090_system or h3090_game_candidate or h3092_stall)
     assert os.environ.get("GITHUB_SHA")==run("git","rev-parse","HEAD").strip()
 
 

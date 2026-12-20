@@ -110,7 +110,6 @@ def test_client(work,guest,net,keysdir,zone,mode):
         system_rows(False)
 
 def main():
-    f.hosted()
     product=os.environ["PRODUCT"]
     mode=os.environ["H3092_MODE"]
     assert mode in ("fixed6","off")
@@ -121,6 +120,7 @@ def main():
     row={"result":"INVALID_TEST","stage":"EXACT_SIGNED_APK","product":product,"mode":mode,
          "scope":"AOSP36_OWNED_WIFI_ROOT_SYSTEM_TUN_IPV4_STOCK","field_sim_phone_cdn":"NOT_RUN"}
     try:
+        f.hosted()
         manifest=json.loads(Path("candidate/source.json").read_text())
         assert manifest["source_sha"]==product and manifest["go_arch"]=="amd64"
         with zipfile.ZipFile(apk) as z:

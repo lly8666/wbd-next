@@ -16,6 +16,7 @@ jobs:
       matrix:
         mode: [fixed6, 'off']
     env:
+      WBD_H3092_STALL: '1'
       H3092_MODE: ${{ matrix.mode }}
       PRODUCT: 011c351c50e789f9a8a51352e7eff759bd855dba
       WBD_H3090_SYSTEM_TUN: '1'
