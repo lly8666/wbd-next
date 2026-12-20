@@ -204,7 +204,7 @@ jobs:
               assert r["result_id"].isdigit() and r["upload_mbps"]>0
               assert all(v["observed"][side]["drops"] > 0 for side in ("up","down"))
           PY
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540489e92b4886f43607fa02
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: "!cancelled()"
         with:
           name: h3086-browser-speedtest-pair-${{ matrix.group }}
