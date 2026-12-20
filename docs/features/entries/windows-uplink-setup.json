@@ -29,8 +29,15 @@
   ],
   "verification": [
     {
-      "platform": "Windows 2025 / physical Windows AX200",
-      "scope": "Hosted test pending; physical Wi-Fi and end-to-end business not run",
+      "platform": "Hosted Windows 2025 x64",
+      "scope": "Windows PowerShell 5.1 passes 11 mocked transactions; builds WinForms and WinXDP SDK 1.4 probe; tests read-only GUI and invalid index. No active XDP sockets or Hyper-V configuration changes.",
+      "status": "BUILD_PASS",
+      "source_sha": "2cda6f544c2bc767a6505ca9a455b2257019174a",
+      "evidence": "https://github.com/lly8666/wbd-next/actions/runs/50638080132"
+    },
+    {
+      "platform": "Physical Windows AX200",
+      "scope": "Wi-Fi external-switch creation, actual XDP RX/TX traffic, WBD end-to-end business, and reconnect stability not run.",
       "status": "NOT_RUN",
       "source_sha": null,
       "evidence": null
