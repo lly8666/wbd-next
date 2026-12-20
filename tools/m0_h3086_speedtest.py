@@ -482,7 +482,7 @@ def measure(out, wsl_base, server_cmd, unix, address, shape, *, client_cmd=None,
                                           stdin=subprocess.PIPE,stdout=bf,stderr=subprocess.STDOUT)
                     procs.append(br)
                     ready(bridge_log,br,"H3086_BRIDGE_READY")
-                    watch = witnesses(d,mode,taps) if tracing else contextlib.nullcontext(headers)
+                    watch = witnesses(d,mode,taps,unix) if tracing else contextlib.nullcontext(headers)
                     with watch as headers, shape() as impairment:
                         if index == 0 and not host_exit:
                             try:

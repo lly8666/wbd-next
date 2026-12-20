@@ -4,7 +4,9 @@ from contextlib import contextmanager
 import math
 from pathlib import Path
 import re
+import signal
 import subprocess
+import sys
 import time
 
 LINE = re.compile(
@@ -83,43 +85,60 @@ def series(log, role):
             "data_bytes_at_tap":sum(y for _,y in packs),"sockets_with_any_data":sum(y>0 for _,y in packs)}
 
 
+def guest_capture(iface,expr):
+    # This foreground owner is reached by an argument-vector, including
+    # across the Windows WSL boundary. No command-string interpretation.
+    p=subprocess.Popen(["tcpdump","-i",iface,"-l","-tt","-nn","-S","-s","128",
+                        "-p","--immediate-mode","-B","4096",expr])
+    try:
+        sys.stdin.buffer.read(1)
+    finally:
+        if p.poll() is None:
+            p.send_signal(signal.SIGINT)
+        try:
+            p.wait(timeout=6)
+        except subprocess.TimeoutExpired:
+            p.kill()
+            p.wait(timeout=3)
+    return p.returncode or 0
+
+
 @contextmanager
-def witnesses(dirpath, mode, specs):
+def witnesses(dirpath, mode, specs, guest_path=str):
     rows, active = [],[]
-    script = r"""iface=$1; shift
-tcpdump -i "$iface" -l -q -tt -nn -S -s 128 -B 8192 "$@" &
-pid=$!
-trap 'kill -INT "$pid" 2>/dev/null || :; wait "$pid" || :' EXIT
-IFS= read -r stop || :
-"""
-    # -q emits payload lengths but omits seq/ack. Use the normal text format
-    # for correct TCP metadata; no -A/-X or raw capture file.
-    script = script.replace("-l -q -tt","-l -tt")
+    script = guest_path(Path(__file__).resolve())
     try:
         for label,cmd,iface,expr in specs:
             log=dirpath/f"{mode}-{label}-headers.private"
             log.touch()
             with log.open("w",encoding="utf-8") as f:
-                proc=subprocess.Popen(cmd("sh","-c",script,"h3087",iface,expr),
+                proc=subprocess.Popen(cmd("python3","-u",script,"capture",iface,expr),
                        stdin=subprocess.PIPE,stdout=f,stderr=subprocess.STDOUT)
             active.append((label,log,proc))
-            for _ in range(50):
+            for _ in range(65):
                 if "listening on" in log.read_text(encoding="utf-8",errors="replace"):
                     break
                 if proc.poll() is not None:
-                    raise RuntimeError("header_capture_start_failed")
+                    rows.append({"role":label,"startup":"capture_process_exited","exit":proc.returncode})
+                    break
                 time.sleep(.12)
             else:
-                raise RuntimeError("header_capture_start_timeout")
+                rows.append({"role":label,"startup":"capture_readiness_timed_out"})
         yield rows
     finally:
         for label,log,proc in active:
             if proc.stdin:
                 proc.stdin.close()
             try:
-                proc.wait(timeout=7)
+                proc.wait(timeout=8)
             except subprocess.TimeoutExpired:
                 proc.terminate()
                 proc.wait(timeout=4)
             rows.append(series(log,label))
             log.unlink(missing_ok=True)
+
+
+if __name__ == "__main__":
+    if len(sys.argv)!=4 or sys.argv[1]!="capture":
+        raise SystemExit("requires capture mode, interface and service filter")
+    raise SystemExit(guest_capture(sys.argv[2],sys.argv[3]))

@@ -1,4 +1,4 @@
-name: H3087 owned Windows/Linux direction controls, paced application versus continuous
+name: H3087 owned Win/Linux direction controls with guest header witness
 on:
   push:
     branches: [experiment/m0-win-android-integration-h3085]
@@ -19,6 +19,7 @@ jobs:
       WBD_OUTER_STRESS: ge20
       WBD_H3058_BROWSER_UPLOAD: '1'
       WBD_H3085_BROWSER_UPLOAD: '1'
+      WBD_H3068_ADAPTIVE_UPLOAD: '1'
       WBD_H3087_CONTROL: '1'
       WBD_WL_NATIVE_OUTER_MTU_REQUEST: default1460
       WBD_WL_TUN_MTU: '1460'
@@ -189,7 +190,7 @@ jobs:
           retention-days: 14
   linux:
     name: Linux owned direction control
-    if: contains(github.event.head_commit.message, '[h3087-control]')
+    if: contains(github.event.head_commit.message, '[h3087-control]') && !contains(github.event.head_commit.message, '[h3087-win-only]')
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     env:

@@ -154,7 +154,7 @@ def measure(out, server_cmd, client_cmd, guest_path, source, address, shape, *, 
                     try:
                         ready(log,p)
                         if taps:
-                            watcher=witnesses(d,title,taps)
+                            watcher=witnesses(d,title,taps,guest_path)
                         else:
                             watcher=nullcontext([])
                         with watcher as headers, shape() as loss:

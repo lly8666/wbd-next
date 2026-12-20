@@ -1,4 +1,4 @@
-name: H3087 fixed-node Windows and Linux web Speedtest header trace
+name: H3087 fixed-node Windows and Linux web Speedtest, packet header owner
 on:
   push:
     branches: [experiment/m0-win-android-integration-h3085]
