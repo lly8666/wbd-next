@@ -1,4 +1,4 @@
-name: H3086 Windows Edge 130k upload, one versus four (owned control)
+name: H3086 Windows Edge 130k upload, one versus four (owned peer receipt)
 on:
   push:
     branches: [experiment/m0-win-android-integration-h3085]

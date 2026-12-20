@@ -380,14 +380,9 @@ def measure_owned_h3086(out, server_cmd, client_cmd, unix, source, host, shape, 
                     raw=subprocess.check_output(client_cmd(sys.executable,"-u",str(script),"client",host,source,
                                                    tag,browser,"up",f"h3086-{n}"),text=True,timeout=130)
                     sample=json.loads(raw)
-                readback=[]
-                for line in log.read_text(encoding="utf-8",errors="replace").splitlines():
-                    if line.startswith("H3058_ORIGIN_REQUEST "):
-                        event=json.loads(line.split(" ",1)[1])
-                        if event["path"].startswith("/upload/"+tag+"-h3086-owned-"):
-                            readback.append(event)
-                ports={event["connection_port"] for event in readback}
-                assert len(readback)==sample["requests"] and (len(ports)>=2 if n==4 else len(ports)==1), (n,len(ports))
+                ports={r["origin_connection_port"] for r in sample["rows"]}
+                assert len(sample["rows"])==sample["requests"] and all(1<=p<=65535 for p in ports)
+                assert len(ports)>=2 if n==4 else len(ports)==1, (n,len(ports))
                 assert loss["restored"] and all(x["drops"]>0 for x in loss["observed"].values())
                 sample.update(impairment=loss,transport_connections=len(ports),tag=tag)
                 rows.append(sample)

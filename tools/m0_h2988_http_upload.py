@@ -32,6 +32,8 @@ class Origin(http.server.BaseHTTPRequestHandler):
         receipt={"bytes":n,"sha256":digest.hexdigest(),"body_wait_ms":(last-start)/1e6,
           "first_to_last_ms":(last-first)/1e6,"last_read_gap_ms":last_gap/1e6,
           "max_read_gap_ms":maximum_gap/1e6,"last_read_bytes":last_n,"read_calls":reads}
+        if "-h3086-owned-" in self.path:
+            receipt["origin_connection_port"] = self.client_address[1]
         raw=json.dumps(receipt,separators=(",",":")).encode()
         self.send_response(200);self.send_header("Content-Type","application/json")
         self.send_header("Content-Length",str(len(raw)));self.end_headers();self.wfile.write(raw);self.wfile.flush()
