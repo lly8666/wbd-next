@@ -30,7 +30,7 @@ if APP_TRACE_TEST:TUN="wbdv40"
 ANSWER={-3:"WRONG_REPLY",-2:"PORT_UNREACHABLE",-1:"TIMEOUT",41:"PHYSICAL_A",42:"TUNNEL_A"}
 
 
-def sink():
+def sink(trace_delay=False):
     with selectors.DefaultSelector() as poll, socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as udp, socket.socket() as tcp, socket.socket() as short:
         udp.bind((ORIGIN4,45923))
         tcp.bind((ORIGIN4,45924))
@@ -46,7 +46,7 @@ def sink():
                 if key.fileobj is udp:
                     data,peer=udp.recvfrom(2048)
                     if len(data) in (47,1200,1232):
-                        if APP_TRACE_TEST:time.sleep(.55)
+                        if trace_delay:time.sleep(.55)
                         udp.sendto(data,peer)
                 else:
                     short_probe=key.fileobj is short
@@ -67,7 +67,7 @@ def sink():
                                 count=len(data)
                             if count==want:
                                 status="received"
-                                if APP_TRACE_TEST:time.sleep(.65)
+                                if trace_delay:time.sleep(.65)
                                 conn.sendall(data)
                                 conn.shutdown(socket.SHUT_WR)
                                 status="echo_closed"
@@ -336,7 +336,13 @@ def main():
                 if APP_TRACE_TEST:
                     from m0_android_apptrace_avd import ui
                     from m0_android_root_business import TRAFFIC_PKG
-                    ui(TRAFFIC_PKG,net["uid"])
+                    try:
+                        ui(TRAFFIC_PKG,net["uid"])
+                        proof["apptrace_ui"]="PASS"
+                    except Exception:
+                        import traceback
+                        traceback.print_exc()
+                        proof["apptrace_ui"]="FAIL"
                 lease_path=private/"keys"
                 lease_path.mkdir(mode=0o700)
                 keys(lease_path)
@@ -358,7 +364,9 @@ def main():
                     "--server-name",TLS_NAME,"--mode","shared"],server_log)
                 ready(server,server_log,"V4_PUBLIC_MIXED_MULTI_SERVER_READY")
                 origin_log=private/"origin.log"
-                origin=start(session,["sudo","-n","ip","netns","exec",ORIGIN,sys.executable,"-u",__file__,"--owned-sink"],origin_log)
+                owned_sink=["sudo","-n","ip","netns","exec",ORIGIN,sys.executable,"-u",__file__,"--owned-sink"]
+                if APP_TRACE_TEST:owned_sink.append("--trace-delay")
+                origin=start(session,owned_sink,origin_log)
                 ready(origin,origin_log,"OWNED_ORIGIN_READY")
                 control=private/"foreground-app.log"
                 with probe_app(session,control,net,zone.selected_nonce) as app:
@@ -389,6 +397,8 @@ def main():
                         else:off["fresh_ip"]=app.data()
                     if APP_TRACE_TEST:
                         assert off["fresh_dns"]=="TUNNEL_A" and all(off["fresh_ip"].values()),off
+                        proof["apptrace_native"]="PASS"
+                        assert proof["apptrace_ui"]=="PASS","signed APK UI/ZIP verification did not pass"
                         proof["result"]="MEASURED_APPTRACE_ONLY"
                         step="H3088_APPTRACE_COMPLETE"
                         return
@@ -475,5 +485,6 @@ def main():
 
 
 if __name__=="__main__":
-    if sys.argv[1:]==["--owned-sink"]:sink()
+    if sys.argv[1:] in (["--owned-sink"],["--owned-sink","--trace-delay"]):
+        sink(trace_delay="--trace-delay" in sys.argv[1:])
     else:main()

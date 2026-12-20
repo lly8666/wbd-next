@@ -37,6 +37,13 @@
       "evidence": "https://github.com/lly8666/wbd-next/actions/runs/50596094505"
     },
     {
+      "platform": "Linux x86_64 kernel with actual isolated TUN",
+      "scope": "Positive selected UID with delayed reply, second selected flow with no reply, exact UDP bytes, unrelated UID excluded.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "092e4a6c35e226076919f312755c08e6cfe05a70",
+      "evidence": "https://github.com/lly8666/wbd-next/actions/runs/50596623990"
+    },
+    {
       "platform": "Physical Android cellular and third-party apps",
       "scope": "Existing Root Manager grant, affected SIM, real YouTube or ChatGPT; not covered by lab fixtures.",
       "status": "NOT_RUN",

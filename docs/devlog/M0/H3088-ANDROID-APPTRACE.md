@@ -38,3 +38,12 @@ SIM 卡号、登录信息和媒体/对话内容不写入。默认不录，平时
 - Root 权限、厂商 SELinux 或内核限制导致探针不可用时，ZIP 会明确标出其缺口。
   原生隧道计数属于整个会话，不是某个 App 的单独 FEC 丢包计数。
 
+
+## 验收记录
+
+- [ARM64/x86_64 APK](https://github.com/lly8666/wbd-next/actions/runs/50596094505)，UI/记录器源码
+  `092e4a6c35e226076919f312755c08e6cfe05a70`；签名检查及 H3085 原生模块字节对照通过。
+- [真实 Linux 内核 TUN](https://github.com/lly8666/wbd-next/actions/runs/50596623990)：同一选定 UID
+  的延迟 UDP 实际得到回包、另一路无回包；另一个 UID 有实际流量但没有相应归档数据。
+- Android 正常的数毫秒探测可能在两次 socket 采样之间完成，首轮 stock AVD 已出现这种
+  覆盖边界。会用实际延迟的同一自有端点单独验收，不能用首轮入口通过冒充 App 逐流通过。
