@@ -98,12 +98,12 @@ def main(observer):
         assert trace.wait(timeout=4)==0 and "HELPER_END" in text,text
         assert EXCLUDED not in text and "\t10043\t" not in text,text
         fs = [line.split("\t") for line in text.splitlines() if "\tFLOW\t" in line]
-        healthy=[f for f in fs if f[9:11]==[ORIGIN,"443"] and int(f[20])==1200]
-        silent=[f for f in fs if f[9:11]==[ORIGIN,"444"] and int(f[19])==1200]
+        healthy=[f for f in fs if f[9:11]==[ORIGIN,"443"] and int(f[21])==1200]
+        silent=[f for f in fs if f[9:11]==[ORIGIN,"444"] and int(f[20])==1200]
         assert healthy and silent,(fs,text)
         assert int(healthy[-1][14])-int(healthy[-1][11])>=700,healthy[-1]
-        assert any(int(f[19])==1200 and f[6]=="exact_tuple" for f in healthy),healthy
-        assert all(int(f[14])==0 and int(f[20])==0 for f in silent),silent
+        assert any(int(f[20])==1200 and f[6]=="exact_tuple" for f in healthy),healthy
+        assert all(int(f[14])==0 and int(f[21])==0 for f in silent),silent
         assert "proc_missing_mask=0" in text and "packet_socket=1" in text,text
         assert all("interval_drops=0" in line for line in text.splitlines() if "\tCAPTURE\t" in line),text
         print("H3088_REAL_TUN_SELECTED_UID_DELAY_NO_REPLY_EXCLUDED_UID_PASS")

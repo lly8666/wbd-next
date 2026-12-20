@@ -8,7 +8,7 @@ permissions:
   actions: read
 jobs:
   isolated-kernel:
-    if: contains(github.event.head_commit.message, '[h3088-apptrace-qualify]')
+    if: contains(github.event.head_commit.message, '[h3088-apptrace-qualify]') || contains(github.event.head_commit.message, '[h3088-apptrace-kernel]')
     runs-on: ubuntu-24.04
     timeout-minutes: 6
     steps:

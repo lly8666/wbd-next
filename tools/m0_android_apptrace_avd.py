@@ -3,9 +3,10 @@ from contextlib import contextmanager
 import os
 from pathlib import Path
 import re
+import shlex
 import subprocess
-import tempfile
 import time
+import zipfile
 
 from m0_android_root_fixture import adb, guest, wait_for, click_tab, find_view, click
 import m0_android_root_fixture as f
@@ -29,13 +30,39 @@ def ui(known_pkg, uid):
         assert any("选择 1 到 3 个 App"==n.get("text") for n in dialog.iter("node"))
         # UI part deliberately does not grant su. Steady-state native part
         # below uses the already-attested official adb root fixture path.
-        row=next((n for n in dialog.iter("node") if known_pkg in n.get("text","")),None)
-        if row is None:
-            all_rows=[n.get("text","") for n in dialog.iter("node") if "UID "+str(uid) in n.get("text","")]
-            print("H3088_UI_FIRST_PAGE_DOES_NOT_SHOW_TEST_APP "+str(bool(all_rows)),flush=True)
-        guest("input","keyevent","4")
-        assert find_view("停止记录",scroll=True).get("enabled")=="false"
-        print("H3088_STOCK_AOSP_APPTRACE_ENTRY_PASS",flush=True)
+        row=None
+        for _ in range(14):
+            row=next((n for n in dialog.iter("node") if "["+known_pkg+"]" in n.get("text","") and
+                      n.get("text","").endswith("UID "+str(uid))),None)
+            if row is not None:break
+            panes=[n for n in dialog.iter("node") if n.get("scrollable")=="true"]
+            if not panes:break
+            x0,y0,x1,y1=max(map(f.bounds,panes),key=lambda a:(a[2]-a[0])*(a[3]-a[1]))
+            x=(x0+x1)//2
+            guest("input","swipe",x,y0+3*(y1-y0)//4,x,y0+(y1-y0)//4,300)
+            dialog=f.window()
+        assert row is not None,"ordinary fixture app not shown in signed trace package"
+        click(row)
+        click(find_view("开始 2 分钟记录"))
+        click(find_view("停止记录",scroll=True))
+        cache="/data/user/0/"+PKG+"/cache/app-traces-v1"
+        def names():
+            t=guest("sh","-c","ls "+cache+" 2>/dev/null || true")
+            return re.findall(r"(?m)^wbd-apptrace-[0-9]{13}\.zip$",t)
+        try:
+            wait_for(names,10,"signed App did not create its local ZIP")
+            value=names()
+            assert len(value)==1,value
+            local=Path(os.environ["RUNNER_TEMP"])/"on-device-apptrace.zip"
+            adb("pull",cache+"/"+value[0],local)
+            with zipfile.ZipFile(local) as z:
+                assert set(z.namelist())=={"00-readme.txt","01-timeline.tsv","02-app-path.tsv",
+                    "03-system-dns.tsv","04-wbd-session.txt"}
+                assert ("app="+known_pkg+" uid="+str(uid)) in z.read("00-readme.txt").decode()
+                assert "\tSTART\t" in z.read("01-timeline.tsv").decode()
+            print("H3088_STOCK_AOSP_SIGNED_UI_SELECTION_AND_ZIP_PASS",flush=True)
+        finally:
+            guest("input","keyevent","4")
     finally:
         f.PACKAGE=old
         guest("am","force-stop",PKG)
@@ -47,12 +74,12 @@ def tap(private,uid):
     assert loc, "the installed native helper directory is missing"
     path=loc[1]
     candidates=[path+"/libwbd_apptrace.so",path+"/x86_64/libwbd_apptrace.so"]
-    helper=next((c for c in candidates if guest("sh","-c","test -x "+c+"; echo $?")=="0"),None)
+    helper=next((c for c in candidates if guest("sh","-c","test -x "+shlex.quote(c)+"; echo $?")=="0"),None)
     if helper is None:
         cp=re.search(r"(?m)^\s*codePath=(/data/app/\S+)\s*$",detail)
         assert cp,"the installed generated APK has no codePath"
         helper=cp[1]+"/lib/x86_64/libwbd_apptrace.so"
-        assert guest("sh","-c","test -x "+helper+"; echo $?")=="0"
+        assert guest("sh","-c","test -x "+shlex.quote(helper)+"; echo $?")=="0"
     boot=str(int(float(guest("cat","/proc/uptime").split()[0])*1000))
     dest=private/"apptrace-kernel.tsv"
     with dest.open("w") as out:
@@ -74,8 +101,8 @@ def tap(private,uid):
     assert "HELPER_END" in t and "proc_missing_mask=0" in t
     fs=[row.split("\t") for row in t.splitlines() if "\tFLOW\t" in row]
     assert all(int(line[2])==int(uid) for line in fs)
-    udp=[q for q in fs if q[5]=="udp" and q[9:11]==["198.19.79.2","45923"] and int(q[20])>0]
-    tcp=[q for q in fs if q[5]=="tcp" and q[9:11]==["198.19.79.2","45924"] and int(q[20])>=6553]
+    udp=[q for q in fs if q[5]=="udp" and q[9:11]==["198.19.79.2","45923"] and int(q[21])>0]
+    tcp=[q for q in fs if q[5]=="tcp" and q[9:11]==["198.19.79.2","45924"] and int(q[21])>=6553]
     assert udp and tcp,(udp,tcp,t)
     assert max(int(q[14])-int(q[11]) for q in udp)>=300,(udp,tcp)
     assert any(int(q[14])-int(q[11])>=400 for q in tcp),tcp

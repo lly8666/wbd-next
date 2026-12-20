@@ -4,6 +4,10 @@
 0dcc8b0b4e0957bff367bed831cd64d398d15d7a，打包逐字节核验；无协议、服务端、
 认证、FEC、DNS 策略或 IPv6 规则变更。不需要使用 Android 系统 VPN。
 
+```feature-impact
+{"kind":"updated","ids":["android-app-trace"],"reason":"Add manual, timer-limited per-App Root diagnostics and ZIP export in a separate Android test build without changing the underlying WBD traffic."}
+```
+
 ## 使用
 
 安装独立包 0.3088-apptrace，与原包共存。先在旧包断开，再在测试包导入原有配置，

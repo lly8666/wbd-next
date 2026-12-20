@@ -1,0 +1,52 @@
+{
+  "schema_version": 1,
+  "id": "android-app-trace",
+  "name": "Android Root App 联网记录",
+  "summary": "Opt-in selected-UID socket, owned TUN first-data and Android resolver timeline with manual ZIP sharing. Uses unchanged H3085 tunnel bytes.",
+  "owner": "M0",
+  "stage": "experimental",
+  "development_branch": "experiment/m0-win-android-integration-h3085",
+  "available_on": [
+    "experiment/m0-win-android-integration-h3085"
+  ],
+  "defaults": {
+    "enabled": false,
+    "max_ms": 120000,
+    "max_selected_uids": 3,
+    "apk": "org.wbdnext.rootclient.h3088trace"
+  },
+  "usage": {
+    "cli": "No new product CLI. The optional observer is started by the Android diagnostic UI.",
+    "config": "No new automatic mode. Uses the current Root connection and unchanged DNS/FEC/routing configuration.",
+    "gui": "设置 → 诊断与恢复 → 开始 App 联网记录；复现后停止，分享或保存 ZIP。"
+  },
+  "code_refs": [
+    "android/root-app/diagnostic/app_trace.c",
+    "android/root-app/src/org/wbdnext/rootclient/RootAppTrace.java",
+    "android/root-app/src/org/wbdnext/rootclient/RootAppTraceFile.java"
+  ],
+  "doc_refs": [
+    "docs/devlog/M0/H3088-ANDROID-APPTRACE.md"
+  ],
+  "verification": [
+    {
+      "platform": "Android ARM64/x86_64",
+      "scope": "Separate qualification APK signature, untouched H3085 native bytes, parser and attribution unit tests.",
+      "status": "BUILD_PASS",
+      "source_sha": "092e4a6c35e226076919f312755c08e6cfe05a70",
+      "evidence": "https://github.com/lly8666/wbd-next/actions/runs/50596094505"
+    },
+    {
+      "platform": "Physical Android cellular and third-party apps",
+      "scope": "Existing Root Manager grant, affected SIM, real YouTube or ChatGPT; not covered by lab fixtures.",
+      "status": "NOT_RUN",
+      "source_sha": null,
+      "evidence": null
+    }
+  ],
+  "limitations": [
+    "No verified handset diagnosis yet. Android cache, app-private or encrypted DNS, and attempts rejected before entering the tunnel may not be observable.",
+    "Application encryption is not decrypted. Full URLs, account secrets and payloads are not recorded; visible IPs and DNS metadata are retained for manual private sharing."
+  ],
+  "promotion": null
+}
