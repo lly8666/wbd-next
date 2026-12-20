@@ -139,7 +139,10 @@ public final class RootClientActivity extends Activity {
     private RootRouteScope routeScope=RootRouteScope.ALL_APPS,lastAppScope=RootRouteScope.ALL_APPS;
     private RadioGroup scopeModes;
     private final RadioButton[] scopeButtons=new RadioButton[RootRouteScope.values().length];
-    private TextView scopeHelp,tetherStateText;
+    private TextView scopeHelp,tetherStateText,tetherCompatState;
+    private Button tetherCompatButton;
+    private RootTetherScope tetherCompatibility;
+    private AlertDialog tetherCompatDialog;
     private LinearLayout appPolicyCard,appDnsCard,appListCard,tetherCard;
     private boolean deviceConsentPending;
 
@@ -328,7 +331,50 @@ public final class RootClientActivity extends Activity {
     private RadioGroup dnsModes;
     private CheckBox tlsVerifyServer,cnIPDirect,outerRepair,physicalDNSFollowNetwork,autoConnectedDirect,autoNetworkRecovery,backgroundNetworkRecovery,appTcpDNS,tetherSharing,systemDNS,systemDNS6;
     private void refreshTetherControls(){
-        tetherSharing.setEnabled(android.os.Build.VERSION.SDK_INT>=36&&routeScope==RootRouteScope.ALL_APPS);
+        boolean supported=android.os.Build.VERSION.SDK_INT>=36;
+        tetherSharing.setEnabled(supported&&routeScope==RootRouteScope.ALL_APPS);
+        if(tetherCompatButton!=null)tetherCompatButton.setEnabled(supported);
+    }
+    private void showTetherCompatibility(){
+        if(android.os.Build.VERSION.SDK_INT<36)return;
+        if(tetherCompatDialog!=null)tetherCompatDialog.dismiss();
+        final ArrayList<RootTetherScope> choices=new ArrayList<>();
+        final android.widget.ArrayAdapter<String> labels=new android.widget.ArrayAdapter<>(this,android.R.layout.simple_list_item_1);
+        final RootTetherScope[] monitor=new RootTetherScope[1];
+        labels.add("等待系统报告已开启的共享接口…");
+        final AlertDialog dialog=new AlertDialog.Builder(this)
+            .setTitle("兼容手选（下次连接生效）")
+            .setAdapter(labels,(view,which)->{
+                if(which>=0&&which<choices.size()){
+                    tetherCompatibility=choices.get(which);
+                    if(routeScope==RootRouteScope.ALL_APPS)tetherSharing.setChecked(true);
+                    setTextIfChanged(tetherCompatState,"兼容补充："+tetherCompatibility.iface+"（下次连接）");
+                }
+            })
+            .setNeutralButton("仅用自动",(view,which)->{
+                tetherCompatibility=null;
+                setTextIfChanged(tetherCompatState,"自动识别优先；有的手机可兼容手选。");
+            })
+            .setNegativeButton("取消",null).create();
+        tetherCompatDialog=dialog;
+        dialog.setOnDismissListener(view->{
+            if(monitor[0]!=null)monitor[0].close();
+            if(tetherCompatDialog==dialog)tetherCompatDialog=null;
+        });
+        dialog.show();
+        try{
+            monitor[0]=RootTetherScope.watch(this,(scopes,offload,names)->{
+                if(!dialog.isShowing())return;
+                choices.clear();
+                choices.addAll(scopes);
+                labels.clear();
+                if(scopes.isEmpty())labels.add("暂无活动接口，请先打开系统热点或 USB 共享。");
+                else for(RootTetherScope scope:scopes)labels.add(scope.toString());
+                labels.notifyDataSetChanged();
+            });
+        }catch(Exception e){
+            labels.clear();labels.add("此系统未报告可选择的活动接口。");
+        }
     }
 
     private LinearLayout appChoices,selectedAppControls,bypassAppControls,bypassChoices;
@@ -1454,6 +1500,13 @@ public final class RootClientActivity extends Activity {
             request.putExtra("ipv6_gateway",RootConnectionSettings.ipv6Gateway(ipv6GatewayField.getText().toString()));
             request.putExtra("ipv6_direct_cidrs",RootConnectionSettings.ipv6DirectCIDRs(ipv6DirectCIDRsField.getText().toString()));
             request.putExtra("tether_sharing",route==RootRouteScope.ALL_APPS&&tetherSharing.isChecked());
+            RootTetherScope compat=tetherCompatibility;
+            if(compat!=null&&allApps&&!deviceVpn&&(route.usesRootSystemTun()||tetherSharing.isChecked())&&
+                !compat.iface.equals(scope.interfaceName)&&compat.same(RootTetherScope.read(compat.iface))){
+                request.putExtra("tether_compat_iface",compat.iface);
+                request.putExtra("tether_compat_index",compat.index);
+                request.putExtra("tether_compat_subnet",compat.subnet);
+            }
             request.putExtra("direct_cidrs",directCIDRs);
             request.putExtra("direct_cidrs_manual",manualDirectCIDRs);
             request.putExtra("background_network_recovery",!deviceVpn&&backgroundNetworkRecovery.isChecked());
@@ -1862,6 +1915,11 @@ public final class RootClientActivity extends Activity {
         tetherSharing.setOnClickListener(view->RootClientService.updateAllAppTether(tetherSharing.isChecked()));
         tetherStateText=text("",13,MUTED,false);
         pane.addView(tetherStateText);
+        tetherCompatButton=action("兼容：手选已开启的共享接口",false,()->showTetherCompatibility());
+        tetherCompatButton.setContentDescription("M0_TETHER_COMPAT_PICK");
+        pane.addView(tetherCompatButton);
+        tetherCompatState=text("自动识别优先；有的手机可兼容手选。",13,MUTED,false);
+        pane.addView(tetherCompatState);
         pane=advancedTransport;
         outerRepair=new CheckBox(this);
         outerRepair.setText("外层重传");
@@ -2261,6 +2319,7 @@ public final class RootClientActivity extends Activity {
         ui.post(refreshStatus);
     }
     @Override protected void onPause(){
+        if(tetherCompatDialog!=null)tetherCompatDialog.dismiss();
         coldSwitch.cancel(); // explicit authorization ends with foreground Activity
         autoHandover.cancel();
         ui.removeCallbacks(refreshStatus);super.onPause();

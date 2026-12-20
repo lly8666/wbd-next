@@ -99,7 +99,7 @@ func readAndroidTetherSnapshot(path string) (androidTetherDesired,error) {
         ix,e:=strconv.Atoi(a[1])
         p,f:=netip.ParsePrefix(a[2])
         kind,g:=strconv.Atoi(a[3])
-        if e!=nil||ix<1||f!=nil||!p.Addr().Is4()||!p.Addr().IsPrivate()||p!=p.Masked()||p.Bits()<8||p.Bits()>30||g!=nil||kind<0||kind>1 {
+        if e!=nil||ix<1||f!=nil||!p.Addr().Is4()||!p.Addr().IsPrivate()||p!=p.Masked()||p.Bits()<8||p.Bits()>30||g!=nil||(kind!=0&&kind!=1&&kind!=4&&kind!=9) {
             return androidTetherDesired{},errors.New("invalid Android sharing subnet")
         }
         for _,v:=range out{if v.name==a[0]||v.index==ix{return androidTetherDesired{},errors.New("duplicate Android sharing interface")}}

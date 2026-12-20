@@ -101,8 +101,8 @@ public final class RootClientService extends Service {
             tetherStatus="共享设置未应用；原共享状态保持不变";
         }
     }
-    private void startAutomaticTether(String generation,PhysicalNetwork upstream,boolean enabled){
-        RootTetherSnapshot snapshot=new RootTetherSnapshot(getFilesDir(),generation,enabled);
+    private void startAutomaticTether(String generation,PhysicalNetwork upstream,boolean enabled,RootTetherScope compatibility){
+        RootTetherSnapshot snapshot=new RootTetherSnapshot(getFilesDir(),generation,enabled,compatibility);
         automaticTether=snapshot;
         try{
             snapshot.watch(this,upstream.interfaceName,()->trace(RootDiagnosticReceipt.Event.TETHER_AUTO_UNAVAILABLE));
@@ -508,8 +508,17 @@ public final class RootClientService extends Service {
             selection=chosen;
             ownerToken=newOwnerToken();
             watchPhysicalNetwork(chosen);
-            if(deviceVpnSession==null&&allApps&&android.os.Build.VERSION.SDK_INT>=36)
-                startAutomaticTether(ownerToken,chosen,rootSystemTun||tetherEnabled);
+            if(deviceVpnSession==null&&allApps&&android.os.Build.VERSION.SDK_INT>=36){
+                RootTetherScope compat=null;
+                String selected=intent.getStringExtra("tether_compat_iface");
+                if(selected!=null&&(rootSystemTun||tetherEnabled)){
+                    RootTetherScope found=RootTetherScope.read(selected);
+                    if(found!=null&&!found.iface.equals(chosen.interfaceName)&&
+                        found.index==intent.getIntExtra("tether_compat_index",0)&&
+                        found.subnet.equals(intent.getStringExtra("tether_compat_subnet")))compat=found;
+                }
+                startAutomaticTether(ownerToken,chosen,rootSystemTun||tetherEnabled,compat);
+            }
             watchSelectedPackages(allApps
                 ?watchedAllAppPackages(managerPackages,bypassPackages):targetPackages);
             if(PhysicalNetwork.exact(this,chosen.handle,chosen.interfaceName,

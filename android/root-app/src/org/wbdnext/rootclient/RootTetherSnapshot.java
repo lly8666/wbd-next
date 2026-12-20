@@ -18,11 +18,14 @@ final class RootTetherSnapshot implements AutoCloseable {
     private List<RootTetherScope> observed=Collections.emptyList();
     private String upstream="";
     private boolean enabled;
+    private final RootTetherScope compatibility;
+    private java.util.Set<String> reportedNames;
     private int hardwareStatus=-1;
     private boolean closed;
     private String last;
-    RootTetherSnapshot(File directory,String generation,boolean enabled) {
+    RootTetherSnapshot(File directory,String generation,boolean enabled,RootTetherScope compatibility) {
         this.enabled=enabled;
+        this.compatibility=compatibility;
         if(!generation.matches("[a-f0-9]{32}"))throw new IllegalArgumentException("invalid sharing generation");
         path=new File(directory,"wbd-tether-"+generation+".state");
         store=new AtomicFile(path);
@@ -31,14 +34,15 @@ final class RootTetherSnapshot implements AutoCloseable {
     synchronized void watch(Context c,String upstream,Runnable error)throws Exception{
         this.upstream=upstream;
         publish();
-        watcher=RootTetherScope.watch(c,(scopes,offload)->{
-            try{update(scopes,offload);}
+        watcher=RootTetherScope.watch(c,(scopes,offload,names)->{
+            try{update(scopes,offload,names);}
             catch(Exception unable){error.run();}
         });
     }
-    private synchronized void update(List<RootTetherScope> scopes,int offload)throws Exception{
+    private synchronized void update(List<RootTetherScope> scopes,int offload,java.util.Set<String> names)throws Exception{
         if(closed)return;
         observed=scopes;
+        reportedNames=names;
         hardwareStatus=offload;
         publish();
     }
@@ -52,11 +56,22 @@ final class RootTetherSnapshot implements AutoCloseable {
     private void publish()throws Exception{
         StringBuilder out=new StringBuilder("v3 "+android.os.Process.myUid()+" "+(enabled?"1":"0")+" "+hardwareStatus+"\n");
         int count=0;
+        // The old manual method pinned a verified live interface at START.
+        // Include that same exact scope as a seed before the Service's first
+        // callback, then retain it only while Android still reports it.
+        boolean usedCompatibility=false;
+        if(enabled&&compatibility!=null&&!compatibility.iface.equals(upstream)&&
+            (reportedNames==null||reportedNames.contains(compatibility.iface))&&
+            compatibility.same(RootTetherScope.read(compatibility.iface))){
+            appendScope(out,compatibility.asCompatibility());
+            usedCompatibility=true;
+            count++;
+        }
         if(enabled)for(RootTetherScope scope:observed){
-            if(!scope.wifiOrUsb()||scope.iface.equals(upstream))continue;
+            if(!scope.wifiOrUsb()||scope.iface.equals(upstream)||
+                (usedCompatibility&&compatibility.iface.equals(scope.iface)))continue;
             if(++count>4)break;
-            out.append(scope.iface).append(' ').append(scope.index).append(' ')
-                .append(scope.subnet).append(' ').append(scope.type).append('\n');
+            appendScope(out,scope);
         }
         String next=out.toString();
         if(next.equals(last))return;
@@ -69,6 +84,10 @@ final class RootTetherSnapshot implements AutoCloseable {
         }catch(Exception failure){
             store.failWrite(f);throw failure;
         }
+    }
+    private static void appendScope(StringBuilder out,RootTetherScope scope){
+        out.append(scope.iface).append(' ').append(scope.index).append(' ')
+            .append(scope.subnet).append(' ').append(scope.type).append('\n');
     }
     @Override public synchronized void close(){
         closed=true;
