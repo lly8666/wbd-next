@@ -29,3 +29,19 @@ App UID 去猜系统 DNS 查询的归属。跟随系统不接管。热点转发�
 私人 DNS 为已启用或严格模式时，界面保留系统解析选项，不提示降级加密 DNS。
 
 原生交付测试实测 Android 16 Resolver 成功回包在 Parcel 前缀后有制表符；按其实际格式核对零异常状态，再继续刷新设备当前活跃的解析缓存。未经确认仍标为未确认。
+
+## 最终验收与产物
+
+- 同源 ARM64：`WBD-Root-0.3089-arm64.apk`，包名 `org.wbdnext.rootclient.h3089dns`；
+  产品源码 `57b97bbbbe53584e65d633fafec7ae837616efed`，
+  SHA256 `8020e6d432200d845c72ccf22bf94bc15ee406dc5809817f7b4d7ad832558c96`。
+  [构建](https://github.com/lly8666/wbd-next/actions/runs/50606314964)，原始 APK 单签名 v3 另行验证。
+- [最终 Android 16 回执](../../evidence/M0/H3089-ANDROID-SYSTEM-DNS-ROOT.json) 与
+  [工作流](https://github.com/lly8666/wbd-next/actions/runs/50606564992)：只广播 IPv6 DNS 的
+  Wi-Fi 上，隧道（固定 6 档）、直连（Normal Off）、域名分流三组均完成系统和另一 App DNS、
+  显式 UDP/TCP 及 AAAA 空答、普通 IPv4 TCP/UDP、无外部 IPv6 明文 DNS 查询、
+  活跃系统缓存回执、Stop 撤销并再次用原物理 DNS。分流组保留 IPv6 外层 TCP 53。
+  产品项目完成后，工作流在 stock 模拟器执行 `adb unroot` 时返回 `closed`，所以保留红色总状态和原回执。
+- [缓存确认格式修正前的完整绿灯](https://github.com/lly8666/wbd-next/actions/runs/50605944087)
+  已在 `38b96d087ee25de3fd894aa6dcfd5ccf730ae699` 完成同三种业务路径。没有实测 SIM2、
+  真机 Root Manager 或 YouTube/ChatGPT；不宣称清除了 App 自有缓存或接管加密 DNS。

@@ -1,0 +1,44 @@
+{
+  "status": "FAIL",
+  "source": "57b97bbbbe53584e65d633fafec7ae837616efed",
+  "scope": "STOCK_AOSP_API36_OWN_WIFI_AUTHENTICATED_NATIVE",
+  "primary_phone_sim2": "NOT_RUN",
+  "third_party_apps": "NOT_RUN",
+  "results": {
+    "tunnel": {
+      "cached_v6_before": true,
+      "actual_outer_ipv6": false,
+      "cache_flush_flag": true,
+      "android_cache_and_other_app": true,
+      "ordinary_ipv4_business": true,
+      "no_ipv6_DNS_wire": true,
+      "correct_ipv4_upstream_split_and_tcp": true,
+      "restored_live_ipv6_resolver_after_stop": true
+    },
+    "physical": {
+      "cached_v6_before": true,
+      "actual_outer_ipv6": false,
+      "cache_flush_flag": true,
+      "android_cache_and_other_app": true,
+      "ordinary_ipv4_business": true,
+      "no_ipv6_DNS_wire": true,
+      "correct_ipv4_upstream_split_and_tcp": true,
+      "restored_live_ipv6_resolver_after_stop": true
+    },
+    "cn": {
+      "cached_v6_before": true,
+      "actual_outer_ipv6": true,
+      "cache_flush_flag": true,
+      "android_cache_and_other_app": true,
+      "ordinary_ipv4_business": true,
+      "no_ipv6_DNS_wire": true,
+      "correct_ipv4_upstream_split_and_tcp": true,
+      "restored_live_ipv6_resolver_after_stop": true
+    }
+  },
+  "stage": "CASE_CN",
+  "stock_cache_reply": "Result: Parcel(\t00000000    '....')",
+  "stock_cache_command_exit": 0,
+  "stock_cache_dump_has_selected": true,
+  "failure": "RuntimeError"
+}
