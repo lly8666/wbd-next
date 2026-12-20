@@ -666,6 +666,78 @@ public final class m0_android_root_traffic extends Instrumentation {
         return new int[]{result,state,fault,received,(int)(android.os.SystemClock.elapsedRealtime()-start)};
     }
 
+    // H3092 fixture only. A real ordinary UID opens unbound sockets to
+    // one isolated origin. An inner-IP ping runs independently of these downloads.
+    private void h3092Load(Bundle out) throws Exception {
+        final String lease=args.getString("lease");
+        if(lease==null||!lease.matches("10\\.66\\.0\\.[0-9]{1,3}"))
+            throw new IllegalArgumentException("expected fixture's authenticated lease");
+        final InetAddress host=InetAddress.getByAddress(new byte[]{(byte)198,19,79,2});
+        final java.nio.charset.Charset ascii=java.nio.charset.StandardCharsets.US_ASCII;
+        final int workers=6, size=512*1024;
+        final long[] bytes=new long[workers], slowest=new long[workers];
+        final int[] ok=new int[workers], error=new int[workers];
+        final String[] first=new String[workers];
+        final Thread[] threads=new Thread[workers];
+        Bundle status=new Bundle();
+        status.putString("h3092_load","ACTIVE");
+        sendStatus(1,status);
+        final long t0=SystemClock.elapsedRealtime(), deadline=t0+45000;
+        for(int w=0;w<workers;w++){
+            final int slot=w;
+            threads[w]=new Thread(()->{
+                int serial=0;byte[] buf=new byte[16384],header=new byte[4096];
+                while(SystemClock.elapsedRealtime()+1000<deadline) {
+                    int begin=(((serial++*13)+slot*7)%384)*4096;
+                    long started=SystemClock.elapsedRealtime();
+                    String phase="DIAL";
+                    try(Socket s=new Socket()) {
+                        s.connect(new InetSocketAddress(host,45936),3200);
+                        if(!lease.equals(s.getLocalAddress().getHostAddress())){
+                            throw new IllegalStateException("source_not_tun");
+                        }
+                        s.setSoTimeout(3200);
+                        s.getOutputStream().write(("GET /owned-media HTTP/1.1\r\nHost: owned.test\r\nRange: bytes="+begin+"-"+(begin+size-1)+"\r\nConnection: close\r\n\r\n").getBytes(ascii));
+                        phase="HEADER";
+                        java.io.InputStream in=new java.io.BufferedInputStream(s.getInputStream());
+                        int n=0,tail=0;
+                        do{
+                            int c=in.read(); if(c<0||n==header.length)throw new IOException("header ended");
+                            header[n++]=(byte)c;tail=(tail<<8)|c;
+                        }while(tail!=0x0d0a0d0a);
+                        String h=new String(header,0,n,ascii);
+                        if(!h.startsWith("HTTP/1.1 206 ")||!h.contains("\r\nContent-Length: "+size+"\r\n")||
+                           !h.contains("\r\nContent-Range: bytes "+begin+"-"+(begin+size-1)+"/2097152\r\n"))
+                            throw new IOException("wrong owned response");
+                        phase="BODY";
+                        int received=0;
+                        while(received<size){
+                            int got=in.read(buf,0,Math.min(buf.length,size-received));
+                            if(got<0)throw new IOException("early EOF");
+                            for(int j=0;j<got;j++)if(buf[j]!=(byte)0x5A)throw new IOException("wrong payload");
+                            bytes[slot]+=got;received+=got;
+                        }
+                        ok[slot]++;
+                        slowest[slot]=Math.max(slowest[slot],SystemClock.elapsedRealtime()-started);
+                    } catch(Exception e) {
+                        error[slot]++;
+                        if(first[slot]==null)first[slot]=(started-t0)+":"+phase+":"+e.getClass().getSimpleName();
+                        if(e instanceof IllegalStateException)break;
+                        SystemClock.sleep(100);
+                    }
+                }
+            },"owned-media-"+w);
+            threads[w].start();
+        }
+        for(Thread t:threads){t.join(49000);if(t.isAlive())throw new IllegalStateException("load worker did not finish");}
+        long total=0,max=0;int done=0,bad=0;
+        for(int i=0;i<workers;i++){total+=bytes[i];done+=ok[i];bad+=error[i];max=Math.max(max,slowest[i]);}
+        out.putString("load_bytes",Long.toString(total));
+        out.putInt("load_ranges",done);out.putInt("load_errors",bad);
+        out.putString("load_first_error",Arrays.toString(first));
+        out.putString("load_max_range_ms",Long.toString(max));
+    }
+
     @Override public void onStart() {
         Bundle out = new Bundle();
         String stage = "uid";
@@ -681,6 +753,15 @@ public final class m0_android_root_traffic extends Instrumentation {
                 findPhysicalNetwork(out);
                 out.putString("result", "PASS");
                 finish(Activity.RESULT_OK, out);
+                return;
+            }
+            if ("h3092-stall-load".equals(phase)) {
+                stage="h3092-foreground";
+                enterForeground(out);
+                stage="h3092-owned-range-load";
+                h3092Load(out);
+                out.putString("result","PASS");
+                finishTraffic(Activity.RESULT_OK,out);
                 return;
             }
             if ("fec-switch-probe".equals(phase)) {
