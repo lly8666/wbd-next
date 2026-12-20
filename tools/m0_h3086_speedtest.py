@@ -14,7 +14,6 @@ from urllib.parse import urlsplit
 
 PORT = 46049
 HOME = "https://www.speedtest.net/"
-RESULT = re.compile(r"^https://(?:www\.)?speedtest\.net/results?/(\d+)(?:[/?#].*)?$")
 PUBLIC_DOMAINS = ("speedtest.net", "cdnst.net", "ookla.com", "ooklaserver.org",
                   "speedtestcustom.com")
 NAME = re.compile(r"^[a-z0-9](?:[a-z0-9.-]{0,250}[a-z0-9])?$")
@@ -135,16 +134,6 @@ def visible(loc):
     return None
 
 
-def number(page, prefix):
-    for loc in [page.locator(f".result-data-value.{prefix}"), page.locator(f"span.{prefix}")]:
-        for x in loc.all():
-            if x.is_visible():
-                raw = x.inner_text()
-                if re.fullmatch(r"\s*[\d,.]+\s*", raw):
-                    return float(raw.strip().replace(",", ""))
-    return None
-
-
 def browser(address, mode, dirpath, previous):
     from playwright.sync_api import TimeoutError as PWTimeout, sync_playwright
     allowed_file = dirpath / f"{mode}-allow.json"
@@ -152,13 +141,36 @@ def browser(address, mode, dirpath, previous):
     status = {"status":"NOT_RUN", "requested_mode":mode, "selected":None,
               "mode_readback":None, "browser":"Edge", "transport":"HTTPS via TCP CONNECT over WBD"}
     previous = json.loads(previous)
+    final_site = {}
     if previous and (previous.get("sponsor") and previous.get("host")):
         rows[previous["host"]] = previous
 
     def allow_servers(resp):
         p = urlsplit(resp.url)
         if (p.scheme != "https" or not within(p.hostname or "", ("speedtest.net",)) or
-                not re.search(r"(?:servers|server-list)", p.path, re.I) or not resp.ok):
+                not resp.ok):
+            return
+        if p.path == "/api/results.php" and resp.request.method == "POST":
+            try:
+                reply, submitted = resp.json(), resp.request.post_data_json
+                result_id = str(reply.get("resultid", reply.get("resultId", "")))
+                if not result_id.isdigit():
+                    return
+                cfg = submitted.get("configs") or {}
+                sent_mode = (submitted.get("connections") or {}).get("mode") or (cfg.get("connections") or {}).get("mode")
+                latency = ((submitted.get("latency") or {}).get("tcp") or {}).get("rtt") or {}
+                rec = {"result_id":result_id, "upload_mbps":float(submitted["upload"])/1000,
+                       "download_mbps":float(submitted["download"])/1000,
+                       "idle_ping_ms":latency.get("iqm"), "site_result_mode":sent_mode,
+                       "metrics_readback":"site_result_post_kilobits_per_sec"}
+                for key, aval in (("upload","upload_latency"), ("download","download_latency")):
+                    data = ((submitted.get(key+"Latency") or {}).get("tcp") or {}).get("rtt") or {}
+                    rec[aval] = data.get("iqm")
+                final_site.update(rec)
+            except (AttributeError, KeyError, TypeError, ValueError):
+                return
+            return
+        if not re.search(r"(?:servers|server-list|config-sdk)", p.path, re.I):
             return
         try:
             arr = resp.json()
@@ -169,7 +181,7 @@ def browser(address, mode, dirpath, previous):
             for r in arr[:120]:
                 if not isinstance(r, dict) or not re.fullmatch(r"\d{1,10}", str(r.get("id",""))):
                     continue
-                host = hostname(str(r.get("host") or r.get("url") or ""))
+                host = hostname(str(r.get("hostname") or r.get("host") or r.get("url") or ""))
                 if host:
                     rows[host] = {"id":str(r["id"]), "host":host, "sponsor":str(r.get("sponsor",""))[:120],
                                   "name":str(r.get("name",""))[:120]}
@@ -234,48 +246,33 @@ def browser(address, mode, dirpath, previous):
                 pass
             status["offered_servers"] = len(rows)
             status["stage"] = "select_connection_mode"
-            button = page.get_by_text(mode.capitalize(), exact=True).first
+            toggle = page.get_by_test_id("test-mode-toggle").first
+            button = toggle.get_by_role("button",name=re.compile(r"^"+mode+r"\b",re.I)).first
             button.wait_for(state="visible", timeout=22000)
             button.click(timeout=8000)
-            expected = page.locator(f".js-start-test.test-mode-{mode}, .start-button.test-mode-{mode}")
-            try:
-                expected.first.wait_for(state="visible", timeout=6500)
-                go = expected.first
-                status["mode_readback"] = "site_go_class"
-            except PWTimeout:
-                selected = button.evaluate("""el=>{
-                    for(let p=el,n=0; p&&n<4; p=p.parentElement,n++){
-                      if((p.innerText||"").trim()!==(el.innerText||"").trim())continue;
-                    if(p.getAttribute('aria-checked')==='true'||p.getAttribute('aria-selected')==='true'||
-                         p.getAttribute('aria-pressed')==='true'||p.checked===true||
-                         p.matches('.selected,.active,.is-selected,.is-active')||
-                         p.querySelector('input:checked'))return true;
-                    } return false;
-                }""")
-                if not selected:
-                    raise RuntimeError("connection_mode_unverified")
-                go = page.locator(".js-start-test").first
-                status["mode_readback"] = "site_control_selected"
+            from playwright.sync_api import expect
+            expect(button).to_have_attribute("aria-pressed", "true", timeout=7000)
+            go = page.get_by_role("button",name=re.compile(
+                r"^start speed test - connection type "+mode+r"(?: single-server)?$",re.I)).first
+            go.get_by_text("GO",exact=True).wait_for(state="visible",timeout=24000)
+            status["mode_readback"] = "pressed_connection_and_go_aria"
             status["stage"] = "public_speedtest_running"
             start = time.monotonic()
             go.click(timeout=10000)
-            page.wait_for_url(RESULT, timeout=150000)
-            status["result_id"] = RESULT.fullmatch(page.url).group(1)
+            deadline = start + 150
+            while not final_site and time.monotonic() < deadline:
+                page.wait_for_timeout(300)
+            if not final_site:
+                raise RuntimeError("site_did_not_save_result")
             status["stage"] = "read_final_site_result"
-            final = page.locator(".result-data-value.upload-speed, span.upload-speed").first
-            final.wait_for(state="visible", timeout=12000)
-            up = None
-            deadline = time.monotonic() + 8
-            while time.monotonic() < deadline:
-                up = number(page, "upload-speed")
-                if up is not None and up > 0:
-                    break
-                page.wait_for_timeout(250)
-            if up is None or up <= 0:
+            id_link = page.locator('a[href*="/result/"]').filter(
+                has_text=re.compile("^"+final_site["result_id"]+"$")).first
+            id_link.wait_for(state="visible",timeout=16000)
+            if final_site["site_result_mode"] not in (None, mode):
+                raise RuntimeError("site_result_connection_mode_mismatch")
+            if final_site["upload_mbps"] <= 0:
                 raise RuntimeError("final_upload_missing")
-            status.update(status="SITE_RESULT", upload_mbps=up,
-                          download_mbps=number(page,"download-speed"), idle_ping_ms=number(page,"ping-speed"),
-                          elapsed_s=round(time.monotonic()-start,3))
+            status.update(status="SITE_RESULT", elapsed_s=round(time.monotonic()-start,3), **final_site)
             chromium.close()
     except PWTimeout:
         status.update(status="BROWSER_TIMEOUT", reason=status["stage"])

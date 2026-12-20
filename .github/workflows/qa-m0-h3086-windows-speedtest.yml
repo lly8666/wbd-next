@@ -1,4 +1,4 @@
-name: H3086 real Windows web Speedtest over WBD (3 paired runners)
+name: H3086 live Ookla Windows web Speedtest (3 paired runners)
 on:
   push:
     branches: [experiment/m0-win-android-integration-h3085]
