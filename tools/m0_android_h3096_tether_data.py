@@ -120,7 +120,12 @@ def add_client(live,i):
         f.ns(ns,"ip",family,"addr","add",address+width,"dev",dev,*marks)
         f.ns(ns,"ip",family,"route","add",gateway+width,"dev",dev)
         f.ns(ns,"ip",family,"route","add","default","via",gateway,"dev",dev)
+    hostmac=f.ns(ROUTER,"cat","/sys/class/net/"+hostdev+"/address").strip()
+    clientmac=f.ns(ns,"cat","/sys/class/net/"+dev+"/address").strip()
+    f.ns(ROUTER,"ip","-6","neigh","replace",a6,"lladdr",clientmac,"nud","permanent","dev",hostdev)
+    f.ns(ns,"ip","-6","neigh","replace",g6,"lladdr",hostmac,"nud","permanent","dev",dev)
     assert ping(ns,APPD,required=None),("fixture test wire no IPv4 link",f.ns(ns,"ip","neigh","show"))
+    assert ping(ns,V6+"1",required=None),("fixture test wire no local IPv6 link",f.ns(ns,"ip","-6","route","show"),f.ns(ROUTER,"ip","-6","route","show"))
     return ns
 
 
@@ -174,6 +179,14 @@ def physical_forward(down,up,outer6):
             live.callback(f.guest,"ip","-6","rule","del","pref","21027","iif",down,"lookup","main")
             f.ns(f.SERVER,"ip","-6","route","add",V6+"/64","via",f.CLIENT6,"dev","wan0")
             live.callback(f.ns,f.SERVER,"ip","-6","route","del",V6+"/64","via",f.CLIENT6,"dev","wan0")
+            # An authoritative static neighbour for each disposable wire
+            # endpoint keeps Wi-Fi NDP variance out of this data-path test.
+            smac=f.ns(f.SERVER,"cat","/sys/class/net/wan0/address").strip()
+            gmac=f.guest("cat","/sys/class/net/"+up+"/address")
+            f.guest("ip","-6","neigh","replace",OUTER6,"lladdr",smac,"nud","permanent","dev",up)
+            live.callback(f.guest,"ip","-6","neigh","del",OUTER6,"dev",up)
+            f.ns(f.SERVER,"ip","-6","neigh","replace",f.CLIENT6,"lladdr",gmac,"nud","permanent","dev","wan0")
+            live.callback(f.ns,f.SERVER,"ip","-6","neigh","del",f.CLIENT6,"dev","wan0")
         yield
 
 
@@ -231,6 +244,7 @@ def dns(ns,zone):
                 opts=[af,"@"+ipaddr,"+time=3","+tries=1","+short",*tcp]
                 a=f.ns(ns,"dig",*opts,stem,"A",timeout=12).strip()
                 assert a==want,(ipaddr,tcp,kind,a)
+                print("H3096_DNS_A",af,"TCP" if tcp else "UDP",kind,a)
                 aaa=f.ns(ns,"dig",*opts,stem,"AAAA",timeout=12).strip()
                 assert not aaa,(ipaddr,tcp,kind,aaa)
     return "UDP_TCP_OVER_4_6_A_ONLY_PASS"
@@ -263,7 +277,9 @@ def owner(work,guest,net,zone,path,port,exclusions,system,outer6):
             yield filename
         except BaseException:
             print("H3096_OWNER_TAIL",*[l[:350] for l in filename.read_text(errors="replace").splitlines()[-33:]],sep="\n")
-            for s in ("ip -4 rule show","ip -6 rule show","iptables -w 2 -vxnL FORWARD","iptables -w 2 -t nat -vxnL POSTROUTING"):
+            for s in ("ip -4 rule show","ip -6 rule show","ip -6 route show table main",
+                      "ip6tables -t mangle -w 2 -vxnL PREROUTING","ip6tables -w 2 -vxnL FORWARD",
+                      "iptables -w 2 -vxnL FORWARD","iptables -w 2 -t nat -vxnL POSTROUTING"):
                 print("H3096_OWNED_ANDROID_STATE",s,f.guest("sh","-c",s)[-3000:])
             raise
         finally:
