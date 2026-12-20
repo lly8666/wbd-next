@@ -12,7 +12,7 @@ $script:vnic=[pscustomobject]@{InterfaceGuid=[guid]::NewGuid();Name='vEthernet (
     ifIndex=21;Status='Up';HardwareInterface=$false}
 function Reset-Mock {
     $script:state=$null;$script:switch=$null;$script:new=0;$script:removed=0;$script:metricChanges=@();$script:clear=0
-    $script:noDhcp=$false;$script:static=$false;$script:vm=$false;$script:obscure=$false;$script:failCreate=$false
+    $script:noDhcp=$false;$script:static=$false;$script:vm=$false;$script:obscure=$false;$script:failCreate=$false;$script:loseMarker=$false
     $script:otherRoute=$true; $script:forceForeignPeer=$false;
     $script:metr=@{IPv4=[pscustomobject]@{AutomaticMetric='Enabled';InterfaceMetric=25;ConnectionState='Connected'};
                   IPv6=[pscustomobject]@{AutomaticMetric='Enabled';InterfaceMetric=25;ConnectionState='Connected'}}
@@ -26,10 +26,11 @@ function Get-UoSwitches { if($script:switch){$script:switch} }
 function Get-UoBinding($Adapter,$Component) { if($script:obscure -and $Component -eq 'ms_bridge'){[pscustomobject]@{Enabled=$true}} }
 function Assert-UoDhcpOnly($Adapter) { if($script:static){throw 'static IPv4 fixture blocked'} }
 function Assert-UoChange([bool]$Local,[bool]$Confirmed) { if(!$Local -or !$Confirmed){throw 'local-only fixture blocked'} }
-function New-UoSwitch($Adapter,$Name) {
+function New-UoSwitch($Adapter,$Name,$Marker) {
     A ($Adapter.InterfaceGuid -eq $script:phy.InterfaceGuid) 'only selected physical device can be configured'
     $script:new++
     $script:switch=New-S; $script:switch.Name=$Name
+    if (!$script:loseMarker) { $script:switch | Add-Member -Name Notes -MemberType NoteProperty -Value $Marker }
     if($script:failCreate){throw 'partial switch commit fixture'}
     $script:switch
 }
@@ -85,14 +86,14 @@ Case 'DHCP: new switch, no default metric or route rewrite' {
     $r=Apply-Mock; A ($r.Ok -and $r.Status.Ready -and $script:new -eq 1 -and !$script:metricChanges.Count) 'new and scoped'
     A (!($r.Status.Families | Where-Object {$_.Best})) 'other gateway remains preferred by default'
     $r=Apply-Mock; A ($r.Ok -and $script:new -eq 1) 'idempotent same choice'
-    $u=Undo-Mock; A ($u.Ok -and $script:removed -eq 1 -and !$script:state) 'owned undo'
+    $u=Undo-Mock; A ($u.Ok -and $script:removed -eq 1 -and !$script:state) ('owned undo: '+$u.Message)
 }
 Case 'Reuse verified switch; prefer vNIC only in both families, restore original' {
     $script:switch=New-S; $before=$script:switch.Id
     $r=Apply-Mock $true '192.0.2.27'; A ($r.Ok -and $r.Status.PeerOk -and $script:new -eq 0) 'verified borrowed'
     A ($r.Status.Families[0].Best -and $r.Status.Families[1].Best) 'default preferred'
     A ($script:metricChanges.Count -eq 2 -and $script:metr.IPv4.InterfaceMetric -eq 1) 'just two virtual metric writes'
-    $u=Undo-Mock; A ($u.Ok -and $script:removed -eq 0 -and $script:switch.Id -eq $before) 'never delete borrowed'
+    $u=Undo-Mock; A ($u.Ok -and $script:removed -eq 0 -and $script:switch.Id -eq $before) ('never delete borrowed: '+$u.Message)
     A ($script:metr.IPv4.AutomaticMetric -eq 'Enabled' -and $script:metr.IPv6.InterfaceMetric -eq 25) 'restored prior'
 }
 Case 'Explicit server route stays outside; never fake a match or rewrite a host route' {
@@ -102,11 +103,15 @@ Case 'Explicit server route stays outside; never fake a match or rewrite a host 
 }
 Case 'Failure waiting for host DHCP rolls back the owned switch' {
     $script:noDhcp=$true
-    $r=Apply-Mock;A (!$r.Ok -and $script:new -eq 1 -and $script:removed -eq 1 -and !$script:state) 'automatic rollback'
+    $r=Apply-Mock;A (!$r.Ok -and $script:new -eq 1 -and $script:removed -eq 1 -and !$script:state) ('automatic rollback: '+$r.Message)
 }
 Case 'Unknown half-created ID remains untouched' {
-    $script:failCreate=$true
+    $script:failCreate=$true;$script:loseMarker=$true
     $r=Apply-Mock; A (!$r.Ok -and $script:new -eq 1 -and $script:removed -eq 0 -and (Get-UoState).Phase -eq 'creating') 'never delete from name alone'
+}
+Case 'Partial commit with exact generated ownership marker rolls back' {
+    $script:failCreate=$true
+    $r=Apply-Mock; A (!$r.Ok -and $script:removed -eq 1 -and !$script:state) ('owned partial rollback: '+$r.Message)
 }
 Case 'Foreign switch replacement rejects undo' {
     $r=Apply-Mock; A $r.Ok 'initial apply'
@@ -135,5 +140,5 @@ Case 'No remote, unconfirmed, arbitrary IP name or changed selection mutation' {
     $other=[guid]::NewGuid().ToString('D')
     A (!(Apply-Mock $false '' $true $true $other).Ok -and $script:new -eq 1) 'selected identity required'
 }
-if($failures -or $done -ne 10){throw "$failures H3093 fixtures failed"}
+if($failures -or $done -ne 11){throw "$failures H3093 fixtures failed"}
 Write-Output "H3093_BACKEND_PASS cases=$done"

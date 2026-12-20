@@ -7,7 +7,7 @@ function Get-UoState {
     $state = $rec.Transaction | ConvertFrom-Json -ErrorAction Stop
     $good = $state.Version -eq 1 -and [string]$state.AdapterId -match '^[0-9a-f-]{36}$' -and
         $state.Phase -in @('creating','configuring','active') -and $state.Owned -is [bool]
-    if (-not $good -or ($state.Owned -and $state.Name -notmatch '^WBD-Uplink-[0-9a-f]{12}$') -or
+    if (-not $good -or ($state.Owned -and ($state.Name -notmatch '^WBD-Uplink-[0-9a-f]{12}$' -or $state.Marker -notmatch '^WBD-UPLINK/[0-9a-f]{32}$')) -or
         ($state.SwitchId -and [string]$state.SwitchId -notmatch '^[0-9a-f-]{36}$') -or
         (!$state.Owned -and !$state.SwitchId) -or ($state.VnicId -and [string]$state.VnicId -notmatch '^[0-9a-f-]{36}$')) {
         throw '现有配置记录不完整。未删除任何交换机；请保留记录排查。'
@@ -70,8 +70,15 @@ function Assert-UoDhcpOnly($Adapter) {
 }
 function Find-UoExisting($Adapter,$Switches) {
     $description = [string]$Adapter.InterfaceDescription
+    $id = ([guid]$Adapter.InterfaceGuid).ToString('D')
+    $unique = @(Get-UoPhysical | Where-Object { $_.InterfaceDescription -eq $description }).Count -eq 1
     $matches = @($Switches | Where-Object {
-        $_.SwitchType -eq 'External' -and (@($_.NetAdapterInterfaceDescription)+@($_.NetAdapterInterfaceDescriptions)) -contains $description
+        if ($_.SwitchType -ne 'External') { return $false }
+        $ids = @(@($_.NetAdapterInterfaceGuid)+@($_.NetAdapterInterfaceGuids) |
+            Where-Object { $_ -and [string]$_ -ne [guid]::Empty.ToString() } |
+            ForEach-Object { ([string]$_).Trim('{}') })
+        if ($ids.Count) { return $id -in $ids }
+        return $unique -and ((@($_.NetAdapterInterfaceDescription)+@($_.NetAdapterInterfaceDescriptions)) -contains $description)
     })
     if ($matches.Count -gt 1) { throw '有多个外部交换机关联到所选网卡，未自动选其中一个。' }
     if ($matches.Count -eq 1) {
@@ -84,9 +91,9 @@ function Find-UoExisting($Adapter,$Switches) {
         }
     }
 }
-function New-UoSwitch($Adapter,$Name) {
+function New-UoSwitch($Adapter,$Name,$Marker) {
     # Use PowerShell's parameter interface, never concatenate a command from an adapter name.
-    New-VMSwitch -Name $Name -NetAdapterName $Adapter.Name -AllowManagementOS $true -ErrorAction Stop
+    New-VMSwitch -Name $Name -NetAdapterName $Adapter.Name -AllowManagementOS $true -Notes $Marker -ErrorAction Stop
 }
 function Get-UoHost($Switch) {
     $management = @(Get-VMNetworkAdapter -ManagementOS -ErrorAction Stop | Where-Object { $_.SwitchName -eq $Switch.Name })
@@ -157,7 +164,7 @@ function Get-UoStatus($Vnic,[string]$Peer) {
             if ($p.Count -eq 1) { [pscustomobject]@{Index=[int]$r.InterfaceIndex;Cost=([int]$r.RouteMetric+[int]$p[0].InterfaceMetric)} }
         }
         $best = @($choices | Sort-Object Cost,Index)
-        $winner = if ($best.Count) { @($best | Where-Object { $_.Cost -eq $best[0].Cost } | Select-Object -ExpandProperty Index -Unique) } else { @() }
+        $winner = @(if ($best.Count) { $best | Where-Object { $_.Cost -eq $best[0].Cost } | Select-Object -ExpandProperty Index -Unique })
         [pscustomobject]@{Family=$fam;Address=$ours.Count -gt 0;Gateway=@($choices | Where-Object {$_.Index -eq $Vnic.ifIndex}).Count -gt 0;
             Best=(@($winner).Count -eq 1 -and $winner[0] -eq $Vnic.ifIndex);Winner=@($winner)}
     }
@@ -181,7 +188,18 @@ function Wait-UoStatus($Switch,[string]$Peer) {
 function Undo-Uo($State) {
     if (!$State) { return '没有由本工具生效的配置。' }
     $swAll = @(Get-UoSwitches)
-    $mt = if ($State.SwitchId) { @($swAll | Where-Object { [string]$_.Id -eq $State.SwitchId }) } else { @() }
+    $mt = @(if ($State.SwitchId) { $swAll | Where-Object { [string]$_.Id -eq $State.SwitchId } })
+    if (!$State.SwitchId -and $State.Owned) {
+        # New-VMSwitch may complete but return an error before we store the ID.
+        # Only our random Notes marker plus exact name/type can recover ownership.
+        $candidate = @($swAll | Where-Object { $_.Name -eq $State.Name -and
+            $_.Notes -ceq $State.Marker -and $_.SwitchType -eq 'External' })
+        if ($candidate.Count -eq 1 -and $candidate[0].Id) {
+            $State.SwitchId = [string]$candidate[0].Id
+            Set-UoState $State
+            $mt = @($candidate[0])
+        }
+    }
     if (!$mt.Count) {
         if (@($swAll | Where-Object { $_.Name -eq $State.Name }).Count) {
             throw '交换机 ID 未记录或已变化；不会删除同名交换机。请在 Hyper-V 管理器核对。'
@@ -270,12 +288,12 @@ function Apply-Uo([string]$AdapterId,[string]$Peer,[bool]$Prefer,[bool]$Local,[b
     $name = if ($owned) { 'WBD-Uplink-'+[guid]::NewGuid().ToString('N').Substring(0,12) } else { [string]$s.Name }
     if ($owned -and @($switches | Where-Object {$_.Name -eq $name}).Count) { throw '已存在同名交换机，未修改。' }
     $state = [pscustomobject]@{Version=1;Phase='creating';AdapterId=$id.ToString('D');Owned=[bool]$owned;
-        Name=$name;SwitchId='';VnicId='';Metrics=@()}
+        Name=$name;SwitchId='';VnicId='';Metrics=@();Marker=('WBD-UPLINK/'+[guid]::NewGuid().ToString('N'))}
     if (!$owned) { $state.SwitchId=[string]$s.Id }
     Set-UoState $state
     try {
         if ($owned) {
-            $s = New-UoSwitch $adapter $name
+            $s = New-UoSwitch $adapter $name $state.Marker
             if (!$s -or !$s.Id -or $s.Name -ne $name -or $s.SwitchType -ne 'External') {
                 throw 'Hyper-V 返回的交换机身份不符，未认领。'
             }

@@ -24,7 +24,7 @@ jobs:
           if ((git rev-parse HEAD).Trim() -cne $env:GITHUB_SHA) { throw 'source mismatch' }
           $ps51=Join-Path $env:WINDIR 'System32\WindowsPowerShell\v1.0\powershell.exe'
           & $ps51 -NoLogo -NoProfile -NonInteractive -File tools/windows-uplink-configurator/TestBackend.ps1 | Tee-Object -FilePath uplink-test.txt
-          if ($LASTEXITCODE -ne 0 -or !(Select-String -Path uplink-test.txt -SimpleMatch 'H3093_BACKEND_PASS cases=10')) {throw 'transaction fixtures failed'}
+          if ($LASTEXITCODE -ne 0 -or !(Select-String -Path uplink-test.txt -SimpleMatch 'H3093_BACKEND_PASS cases=11')) {throw 'transaction fixtures failed'}
       - name: Build x64 WinForms and Microsoft SDK 1.4 no-traffic XSK probe
         run: |
           $ErrorActionPreference='Stop'
@@ -76,7 +76,7 @@ jobs:
             $sums[$f.Name]=(Get-FileHash -LiteralPath $f.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
           }
           [ordered]@{source=$env:GITHUB_SHA;architecture='Windows-x64';winxdp_sdk='1.4.0';gui_read_only=$receipt;
-            mocked_backend_cases=10;physical_AX200='NOT_RUN';application_exes_signed=$false;files=$sums} |
+            mocked_backend_cases=11;physical_AX200='NOT_RUN';application_exes_signed=$false;files=$sums} |
             ConvertTo-Json -Depth 8 | Set-Content -Encoding utf8 "$out/package-manifest.json"
           $zip='uplink-out/WBD-Uplink-Setup-H3093-Windows-x64.zip'
           Compress-Archive -Path "$out/*" -DestinationPath $zip
