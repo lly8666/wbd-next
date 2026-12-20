@@ -30,7 +30,7 @@
   "usage": {
     "cli": "Android root-only original client, using the supported device manager grant, retains an exact bounded owner lifecycle.",
     "config": "Current M0 server IPv4/IPv6/hostname plus TLS identity, support for Normal/Game/FEC and QoS; dns.direct is only for peer hostname bootstrap. Product application DNS is a separate IPv4 UDP/TCP port-53 policy.",
-    "gui": "Connection, servers, app scope and transport pages. DNS: Android system, system-wide plain tunnel/direct/domain split. Manual resolvers persist; startup DNS and Android Private DNS are separate. Managed app DNS leaves AAAA empty on the IPv4-only product path. Mode-specific FEC, Game4 schedule and Normal padding. MTU 1350, with optional local/CIDR/China IPv4 exceptions."
+    "gui": "Connection, servers, app scope and transport pages. DNS: Android system, system-wide ordinary tunnel/direct/domain split. Manual resolvers persist; startup DNS and Android Private DNS are separate. Managed app DNS leaves AAAA empty on the IPv4-only product path. Mode-specific FEC, Game4 schedule and Normal padding. MTU 1350, with optional local/CIDR/China IPv4 exceptions."
   },
   "code_refs": [
     "android/root-app/AndroidManifest.xml",

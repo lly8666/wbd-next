@@ -23,3 +23,5 @@ App UID 去猜系统 DNS 查询的归属。跟随系统不接管。热点转发�
   真机 Root Manager、YouTube 或 ChatGPT 已验证。
 
 候选 APK 已双 ABI 同源构建并通过签名校验；Android16 资格验证仍单独报告，不能以打包状态代替。
+
+当承载服务器自定义 TCP 53 时，不把已认证的 Root 原始承载误作普通 DNS；普通 TCP/53 仍先在本机路由接管。Stop 失败保留原记录与重试能力。

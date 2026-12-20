@@ -701,7 +701,7 @@ public final class RootClientService extends Service {
             // A process killed before Stop may have left only its durable
             // DNS journal. Withdraw that exact stale owner before using the
             // original physical bootstrap. Never stop another live owner.
-            if(hostname&&(tunnelDNS||physicalDNS||cnSplitDNS)){
+            if(hostname&&deviceVpnSession==null){
                 String recovery=RootRecoveryCommand.staleDNS(code.executableName,
                     code.client.getAbsolutePath(),code.engine.getAbsolutePath());
                 Process preflight=new ProcessBuilder("su","-c",recovery)

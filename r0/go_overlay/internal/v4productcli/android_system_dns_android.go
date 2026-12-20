@@ -6,7 +6,6 @@ import (
 	"context"
 	"errors"
 	"log"
-	"net/netip"
 	"os/exec"
 	"regexp"
 	"strconv"
@@ -39,6 +38,7 @@ func androidFlushSystemDNS(ctx context.Context, netID uint16) bool {
 	}
 	ids := map[uint16]bool{netID: true}
 	dump, e := exec.CommandContext(ctx, "dumpsys", "-t", "2", "dnsresolver").Output()
+	selectedListed := false
 	if e == nil {
 		for _, line := range strings.Split(string(dump), "\n") {
 			label, n, ok := strings.Cut(strings.TrimSpace(line), ": ")
@@ -47,6 +47,7 @@ func androidFlushSystemDNS(ctx context.Context, netID uint16) bool {
 			}
 			id, e := strconv.ParseUint(n, 10, 16)
 			if e == nil && id != 0 {
+				selectedListed = selectedListed || uint16(id) == netID
 				ids[uint16(id)] = true
 			}
 			if len(ids) >= 64 {
@@ -64,15 +65,14 @@ func androidFlushSystemDNS(ctx context.Context, netID uint16) bool {
 		return false
 	}
 	delete(ids, netID)
-	ok := e == nil
+	ok := e == nil && selectedListed
 	for id := range ids {
 		ok = flush(id) && ok
 	}
 	return ok
 }
 
-func startAndroidSystemDNS(tun string, lease, physical, tunnel netip.Addr,
-	netID uint16, generation uint64, resolver *dnsnative.Resolver) (func() error, error) {
+func startAndroidSystemDNS(plan rootjournal.SystemDNSPlan, netID uint16, generation uint64, resolver *dnsnative.Resolver) (func() error, error) {
 	ctx := context.Background()
 	v4, e := dnsnative.StartSystem(ctx, generation, resolver, false, rootjournal.SystemDNSReplyMark)
 	if e != nil {
@@ -83,7 +83,7 @@ func startAndroidSystemDNS(tun string, lease, physical, tunnel netip.Addr,
 		return nil, errors.Join(e, v4.Close())
 	}
 	owner, e := rootjournal.StartSystemDNS(androidOwnedIP, androidOwnedDNSFirewall, androidOwnedRouteJournal,
-		rootjournal.SystemDNSPlan{Tun: tun, Lease: lease, Physical: physical, Tunnel: tunnel})
+		plan)
 	if e != nil {
 		return nil, errors.Join(e, v6.Close(), v4.Close())
 	}

@@ -172,7 +172,11 @@ func startAndroidManagedDNS(c config, tun *ownedTun, lease netip.Prefix,
 	}
 	generation := androidDNSGeneration.Add(1)
 	if cfg.system {
-		return startAndroidSystemDNS(tun.name, lease.Addr(), cfg.physical, cfg.tunnel, netID, generation, resolver)
+		plan := rootjournal.SystemDNSPlan{Tun: tun.name, Lease: lease.Addr(), Physical: cfg.physical, Tunnel: cfg.tunnel}
+		if c.peerPort == 53 {
+			plan.CarrierLocal, plan.CarrierPeer = c.localIP, c.peerIP
+		}
+		return startAndroidSystemDNS(plan, netID, generation, resolver)
 	}
 	var seed [2]byte
 	if _, err = rand.Read(seed[:]); err != nil {

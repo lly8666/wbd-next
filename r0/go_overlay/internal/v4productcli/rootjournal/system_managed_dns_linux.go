@@ -31,11 +31,17 @@ const (
 type SystemDNSPlan struct {
 	Tun                     string
 	Lease, Physical, Tunnel netip.Addr
+	// Populated only when the verified outer carrier itself uses TCP port 53.
+	CarrierLocal, CarrierPeer netip.Addr
 }
 
 func (p SystemDNSPlan) valid() bool {
 	usable := func(a netip.Addr) bool { return a.Is4() && a.IsGlobalUnicast() && !a.IsLoopback() }
-	return nameOK(p.Tun) && usable(p.Lease) && (!p.Physical.IsValid() || usable(p.Physical)) &&
+	carrier := !p.CarrierLocal.IsValid() && !p.CarrierPeer.IsValid() ||
+		p.CarrierLocal.IsGlobalUnicast() && p.CarrierPeer.IsGlobalUnicast() &&
+			!p.CarrierLocal.Is4In6() && !p.CarrierPeer.Is4In6() && p.CarrierLocal.Zone() == "" && p.CarrierPeer.Zone() == "" &&
+			p.CarrierLocal.BitLen() == p.CarrierPeer.BitLen()
+	return carrier && nameOK(p.Tun) && usable(p.Lease) && (!p.Physical.IsValid() || usable(p.Physical)) &&
 		(!p.Tunnel.IsValid() || usable(p.Tunnel)) && (p.Physical.IsValid() || p.Tunnel.IsValid())
 }
 
@@ -171,8 +177,25 @@ func (p SystemDNSPlan) guards() []systemDNSGuard {
 				row = append(row, "-m", "mark", "!", "--mark", mark)
 				reject = "icmp-port-unreachable"
 			}
-			row = append(row, "-m", "comment", "--comment", systemDNSMarker, "-j", "REJECT", "--reject-with", reject)
-			out = append(out, systemDNSGuard{family, row})
+			add := func(extra ...string) {
+				r := append(append([]string(nil), row...), extra...)
+				r = append(r, "-m", "comment", "--comment", systemDNSMarker, "-j", "REJECT", "--reject-with", reject)
+				out = append(out, systemDNSGuard{family, r})
+			}
+			if proto == "tcp" && p.CarrierPeer.IsValid() && p.CarrierPeer.Is4() == (family == unix.AF_INET) {
+				// Ordinary TCP/53 is still selected by the RPDB. Only the
+				// filter's last-resort rejection exempts this exact authenticated
+				// address pair, owned by Root. AF_INET(6) raw TCP must not be
+				// misclassified as DNS merely because its server chose port 53.
+				width := strconv.Itoa(p.CarrierPeer.BitLen())
+				dst := p.CarrierPeer.String() + "/" + width
+				src := p.CarrierLocal.String() + "/" + width
+				add("!", "-d", dst)
+				add("-d", dst, "!", "-s", src)
+				add("-d", dst, "-s", src, "-m", "owner", "!", "--uid-owner", "0")
+			} else {
+				add()
+			}
 		}
 	}
 	return out
@@ -481,7 +504,10 @@ func (s *SystemDNSOwner) Stop() error {
 	if s == nil || s.owner.lock == nil {
 		return nil
 	}
-	e := errors.Join(s.withdraw(), s.owner.lock.Close())
+	if e := s.withdraw(); e != nil {
+		return e
+	}
+	e := s.owner.lock.Close()
 	s.owner.lock = nil
 	return e
 }
