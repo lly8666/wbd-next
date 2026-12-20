@@ -57,7 +57,7 @@ def client(private,guest_dir,selected,zone,case,port,log):
     args=["env","LD_LIBRARY_PATH="+guest_dir,guest_dir+"/wbd-v4-client",
           "--raw-interface",selected["network_ifname"],"--local-ip",f.CLIENT6 if mark6 else f.CLIENT4,
           "--local-port",str(port),"--peer-ip",f.SERVER6 if mark6 else f.SERVER4,
-          "--peer-port",str(PORT),"--mtu","1350","--tun-name",TUN,"--auto-ip","--username","bench",
+          "--peer-port",str(PORT),"--outer-mtu","1350","--tun-name",TUN,"--auto-ip","--username","bench",
           "--password-file",guest_dir+"/password","--route-key-hex-file",guest_dir+"/route-key.hex",
           "--installation-id-file",guest_dir+f"/id-{case}","--tls-verify-server","--tls-ca-pem",guest_dir+"/cert.pem",
           "--server-name",TLS_NAME,"--android-network-handle",selected["network_handle"],"--android-route-uid",selected["uid"],
