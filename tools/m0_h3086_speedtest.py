@@ -491,10 +491,11 @@ def measure(out, wsl_base, server_cmd, unix, address, shape, *, client_cmd=None,
                                 write_json(d/"peer-egress.json",json.loads(direct))
                             except (subprocess.SubprocessError,ValueError):
                                 write_json(d/"peer-egress.json",{"stage":"PEER_EGRESS_PROBE_TIMEOUT"})
-                            probe = subprocess.run(["curl.exe","-sS","-I","-o","NUL","--proxy",
-                                 f"http://{address}:{PORT}","--connect-timeout","14","--max-time","21",
+                            probe = subprocess.run(client_cmd("curl.exe" if os.name=="nt" else "curl",
+                                 "-sS","-I","-o",os.devnull,"--proxy",f"http://{address}:{PORT}",
+                                 "--connect-timeout","14","--max-time","21",
                                  "--write-out","proxy=%{http_connect} http=%{http_code} ssl=%{ssl_verify_result}",
-                                 HOME],text=True,capture_output=True,timeout=26,check=False)
+                                 HOME),text=True,capture_output=True,timeout=26,check=False)
                             receipt = re.search(r"proxy=d{3} http=d{3} ssl=d+",probe.stdout)
                             write_json(d/"proxy-head.json",{"exit":probe.returncode,
                                        "status":receipt.group(0) if receipt else "NOT_OBSERVED"})

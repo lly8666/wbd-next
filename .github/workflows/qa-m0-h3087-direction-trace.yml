@@ -9,7 +9,7 @@ permissions:
 jobs:
   browser:
     name: Windows Edge, fixed node
-    if: contains(github.event.head_commit.message, '[h3087-direction]')
+    if: contains(github.event.head_commit.message, '[h3087-direction]') && !contains(github.event.head_commit.message, '[h3087-linux-only]')
     runs-on: windows-2025
     timeout-minutes: 43
     env:
