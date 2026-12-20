@@ -204,6 +204,9 @@ $sourceText=$sourceText.Replace($qualityStatusAnchor,$qualityStatusReplace)
 # a native product failure or be silently skipped.
 $tests=[IO.File]::ReadAllText($source[2],[Text.Encoding]::UTF8)
 $tests=$tests.Replace("NpcapVersion","WinXdpVersion").Replace("Npcap","WinXdp")
+# Native DNS off was accepted by the legacy GUI fixture but never runnable
+# with the one-IPv4-resolver owner. Keep the positive controls launchable.
+$tests=$tests.Replace('{"dns-hijack",false}','{"dns-hijack",true}')
 $mutator='{"diagnostic-interval","2s"}'
 if(([regex]::Matches($tests,[regex]::Escape($mutator))).Count -ne 1){throw 'H2204 GUI test mutator donor drift'}
 # The assembled H2204 donor already has FEC2, outer-repair and TLS CA
@@ -218,7 +221,7 @@ $additional=@(
  @('route-key','"Abcde12345RandomRouteKey2026"'),@('startup-padding','"flows"'),@('fec.mode','"off"'),
  @('fec.profile','"strong"'),@('fec.auto_policy','"normal"'),
  @('fec.auto_start_profile','"strong"'),@('outer-repair','"on"'),
- @('dns.direct','"223.5.5.5"'),@('dns.tunnel','"1.1.1.1"'),
+ @('dns.direct','"223.5.5.5"'),@('dns.tunnel','"1.1.1.1"'),@('dns.capture4','"192.0.2.53"'),
  @('direct-flow-hard','16384'),@('split-enable','false'),
  @('cn-domain-direct','false'),@('cn-rules-file','""'),
  @('health.keepalive_seconds','15'),@('health.dead_after_seconds','90'),
@@ -402,8 +405,8 @@ $add=[ordered]@{
  'fec.auto_policy'=@('传输','原生自动 FEC2 策略','normal 或 aggressive；仅 Normal','String','"normal"')
  'fec.auto_start_profile'=@('传输','原生自动起始 FEC2','默认 strong；重连才生效','String','"strong"')
  'outer-repair'=@('传输','外层重传','on / off；不改 FEC 与 Health','String','"on"')
- 'dns.direct'=@('网络','物理网卡 DNS','一个 IPv4；仅物理侧冷启动解析','String','"223.5.5.5"')
- 'dns.tunnel'=@('网络','隧道 DNS','一个 IPv4；DNS4 旧主备字段已退役','String','"1.1.1.1"')
+ 'dns.direct'=@('网络','物理网卡 DNS','一个 IPv4；只用于服务器启动和所选直连域名，隧道 DNS 不向它回退','String','"223.5.5.5"')
+ 'dns.tunnel'=@('网络','隧道 DNS','一个 IPv4；受管普通 TCP/UDP 53 经隧道，不包含自带加密 DNS','String','"1.1.1.1"')
  'direct-flow-hard'=@('网络','直连流数上限','直连独立保护阈值；默认 16384','Int','16384')
  'split-enable'=@('网络','真实 IP 分流开关','关闭时业务走隧道；DNS 与启动填充仍按原配置；不使用 FakeIP','Bool','false')
  'cn-domain-direct'=@('网络','中国域名分流','开启自动启用中国 IPv4 分流；中国域名用直连 DNS 返回真实地址，境外 IP 经隧道','Bool','false')

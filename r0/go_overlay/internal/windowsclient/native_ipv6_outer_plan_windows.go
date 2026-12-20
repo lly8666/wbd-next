@@ -12,7 +12,15 @@ import (
 // IPv4 server escape to install, journal, or remove. Keep the real /128 as
 // read-only path identity, not a route we claim to own. The v1/WFP and
 // ordinary IPv4 compact plan and their recovery rules are unchanged.
-func BuildNativeOuterNetworkPlan(cfg Config, peer netip.Addr) (NetworkPlan, error) {
+func BuildNativeOuterNetworkPlan(cfg Config, peer netip.Addr, extraDNS4 ...netip.Addr) (NetworkPlan, error) {
+	plan, err := buildNativeOuterNetworkPlan(cfg, peer)
+	if err != nil {
+		return NetworkPlan{}, err
+	}
+	return n4AddDedicatedDNS4(plan, extraDNS4)
+}
+
+func buildNativeOuterNetworkPlan(cfg Config, peer netip.Addr) (NetworkPlan, error) {
 	if peer.Is4() {
 		cfg.Server4 = peer
 		return BuildCompactNetworkPlan(cfg)
@@ -41,6 +49,34 @@ func BuildNativeOuterNetworkPlan(cfg Config, peer netip.Addr) (NetworkPlan, erro
 }
 
 func n4NoWFPCompactRouteKeys(plan NetworkPlan, idx uint32) ([]NativeRouteKey, error) {
+	var extra []NativeRouteKey
+	for i, row := range plan.CaptureRoutes {
+		if row.Kind != n4ExtraDNSKind {
+			continue
+		}
+		base := plan
+		base.CaptureRoutes = plan.CaptureRoutes[:i]
+		keys, err := n4NoWFPCompactBaseRouteKeys(base, idx)
+		if err != nil {
+			return nil, err
+		}
+		for _, add := range plan.CaptureRoutes[i:] {
+			if add.Kind != n4ExtraDNSKind || add.InterfaceIndex != 0 || add.AdapterAlias != plan.AdapterAlias {
+				return nil, ErrNetworkPlan
+			}
+			extra = append(extra, NativeRouteKey{Prefix: add.Prefix, Interface: idx,
+				NextHop: netip.IPv4Unspecified(), Metric: n4ExtraDNSMetric})
+		}
+		keys = append(keys, extra...)
+		if err := n4NoWFPValidateRouteBatch(keys, idx); err != nil {
+			return nil, err
+		}
+		return keys, nil
+	}
+	return n4NoWFPCompactBaseRouteKeys(plan, idx)
+}
+
+func n4NoWFPCompactBaseRouteKeys(plan NetworkPlan, idx uint32) ([]NativeRouteKey, error) {
 	if plan.UnderlayRoute.Kind != "outer6" {
 		return N4BuildCompactNativeRouteKeys(plan, idx)
 	}
@@ -97,6 +133,11 @@ func n4NoWFPValidateRouteBatch(keys []NativeRouteKey, idx uint32) error {
 		}
 		keys = keys[:n-2]
 	}
+	var err error
+	keys, err = n4SeparateDedicatedDNSKeys(keys, idx)
+	if err != nil {
+		return err
+	}
 	for _, k := range keys {
 		if !k.Prefix.Addr().Is4() {
 			return ErrNetworkPlan
@@ -129,4 +170,59 @@ func n4NoWFPValidateRouteBatch(keys []NativeRouteKey, idx uint32) error {
 		}
 	}
 	return nil
+}
+
+// Split only the new bounded, ordered DNS /32s, then let the unchanged
+// compact-v4 and IPv6 validators check the underlying shape.
+func n4SeparateDedicatedDNSKeys(keys []NativeRouteKey, idx uint32) ([]NativeRouteKey, error) {
+	first := -1
+	for i, k := range keys {
+		if k.Metric == n4ExtraDNSMetric {
+			first = i
+			break
+		}
+	}
+	if first < 0 {
+		return keys, nil
+	}
+	if idx == 0 || len(keys) == 0 {
+		return nil, ErrNetworkPlan
+	}
+	base := 4
+	if keys[0].Prefix.Bits() == 1 {
+		base = 3
+	}
+	if first != base {
+		return nil, ErrNetworkPlan
+	}
+	last := first
+	for last < len(keys) && keys[last].Metric == n4ExtraDNSMetric {
+		last++
+	}
+	if last-first > n4MaxExtraDNS4 || len(keys[last:]) > 1 {
+		return nil, ErrNetworkPlan
+	}
+	for i := first; i < last; i++ {
+		k := keys[i]
+		a := k.Prefix.Addr()
+		if k.Interface != idx || k.NextHop != netip.IPv4Unspecified() || k.Prefix.Bits() != 32 ||
+			!n4DedicatedDNS4(a) || (i > first && keys[i-1].Prefix.Addr().Compare(a) >= 0) {
+			return nil, ErrNetworkPlan
+		}
+		for _, baseKey := range keys[:first] {
+			if baseKey.Prefix == k.Prefix {
+				return nil, ErrNetworkPlan
+			}
+		}
+	}
+	if last < len(keys) {
+		// The only entry permitted after this block is the original owned
+		// synthetic TCP /32, never another default or host escape.
+		k := keys[last]
+		if k.Metric != 5 || k.Interface != idx || k.NextHop != netip.IPv4Unspecified() ||
+			k.Prefix.Bits() != 32 || !netip.MustParsePrefix("198.19.0.0/16").Contains(k.Prefix.Addr()) {
+			return nil, ErrNetworkPlan
+		}
+	}
+	return append(append([]NativeRouteKey(nil), keys[:first]...), keys[last:]...), nil
 }

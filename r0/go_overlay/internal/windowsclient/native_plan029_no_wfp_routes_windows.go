@@ -8,6 +8,7 @@ import (
  "encoding/hex"
  "encoding/json"
  "errors"
+ "fmt"
  "io"
  "net/netip"
  "os"
@@ -18,7 +19,7 @@ import (
 // PLAN029 no-old-WFP route stage. Uses the original bounded Win32
 // N4WindowsRouteBackend and the existing N4NativeUnifiedTxn v2 WAL:
 // IPv4-only server /32 escape then precisely two IPv4 /1 captures, plus
-// configured DNS /32. Never emits CN/LAN prefix routes or WFP filters.
+// configured DNS /32s. Never emits CN/LAN prefix routes or WFP filters.
 // An interrupted multi-route write has a dedicated per-entry durable
 // receipt; only confirmed owned entries may be deleted by exact CAS.
 // A present unconfirmed intent remains ambiguous and retains both WALs.
@@ -123,7 +124,14 @@ func(s n4WindowsNoWFPRouteStage) Apply(ctx context.Context,id N4UnifiedIdentity,
  state,err:=s.inspectKeys(ctx,keys)
  if err!=nil{return err}
  if state!=N4UnifiedAbsent{return ErrN4ForeignRoute}
- return n4NoWFPApplyRoutes(ctx,s.WALPath+".routes",id,keys,s.Backend)
+ var extra []netip.Addr
+ for _,key:=range keys{if key.Metric==n4ExtraDNSMetric{extra=append(extra,key.Prefix.Addr())}}
+ if err:=ValidateDedicatedDNSCapture4(ctx,extra,s.Plan.UnderlayRoute.Prefix.Addr());err!=nil{return err}
+ if err:=n4NoWFPApplyRoutes(ctx,s.WALPath+".routes",id,keys,s.Backend);err!=nil{return err}
+ count,err:=n4VerifyDedicatedDNSBestInterface(keys)
+ if err!=nil{return err}
+ if count>0{fmt.Printf("WBD_WINDOWS_DEDICATED_DNS_CAPTURE count=%d protected_default_socket_route=1 role=client\n",count)}
+ return nil
 }
 func(s n4WindowsNoWFPRouteStage) Undo(ctx context.Context,id N4UnifiedIdentity,
  b json.RawMessage)error{

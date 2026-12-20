@@ -34,7 +34,7 @@
       "kind": "replace",
       "path": "cmd/wbd-client/main_windows.go",
       "original_blob": "57f0e5a2d9d3187f36edfa77ec5da8031e9e5cbc",
-      "result_blob": "86acf556b70e9d88fb82c1cb3ce02f70b0f3c423",
+      "result_blob": "358ca83f665e21a27ce854b9886b94b99278160d",
       "patches": [
         {
           "find": "\tflag.Parse()",
@@ -395,6 +395,26 @@
         {
           "find": "StartupPaddingMode:startupPaddingMode,SplitEnable:*splitEnable,",
           "replace": "StartupPaddingMode:startupPaddingMode,QoS:clientQoS,SplitEnable:*splitEnable,"
+        },
+        {
+          "find": "dnsTunnelText      = flag.String(\"dns.tunnel\", \"1.1.1.1\", \"single tunnel DNS IPv4, port 53, no fallback\")",
+          "replace": "dnsTunnelText      = flag.String(\"dns.tunnel\", \"1.1.1.1\", \"single tunnel DNS IPv4, port 53, no fallback\")\n\t\tdnsCapture4Text    = flag.String(\"dns.capture4\", \"\", \"optionally capture up to four dedicated IPv4 resolver hosts on Wintun; do not list a router/gateway/server\")"
+        },
+        {
+          "find": "if *dnsHijack{dns=[]netip.Addr{tunnelDNS}}",
+          "replace": "if *dnsHijack{dns=[]netip.Addr{tunnelDNS}}\n\tif *nativeV4Product && !*dnsHijack{\n\t\treturn errors.New(\"native Windows currently requires dns-hijack=true and one dns.tunnel IPv4; disabling this legacy switch does not follow system DNS\")\n\t}\n\tdnsCapture4,err:=windowsclient.ParseDedicatedDNSCapture4(*dnsCapture4Text)\n\tif err!=nil{return err}\n\tif len(dnsCapture4)>0&&!*nativeV4Product{return errors.New(\"dns.capture4 requires the native Windows client\")}\n\tfor _,ip:=range dnsCapture4{if ip==serverIP||ip==tunnelDNS{return errors.New(\"dns.capture4 cannot repeat the server address or dns.tunnel\")}}"
+        },
+        {
+          "find": "out[\"dns.tunnel\"]=tunnelDNS.String()",
+          "replace": "out[\"dns.tunnel\"]=tunnelDNS.String()\n\t\tdnsCaptureList:=make([]string,0,len(dnsCapture4))\n\t\tfor _,ip:=range dnsCapture4{dnsCaptureList=append(dnsCaptureList,ip.String())}\n\t\tout[\"dns.capture4\"]=strings.Join(dnsCaptureList,\",\")"
+        },
+        {
+          "find": "DNSServers4:dns,DirectDNS4:directDNS,",
+          "replace": "DNSServers4:dns,DedicatedDNSCapture4:dnsCapture4,DirectDNS4:directDNS,"
+        },
+        {
+          "find": "capture configured system DNS; PLAN029 native dispatcher qualification pending",
+          "replace": "legacy switch: native Windows requires true; manages UDP/TCP 53 routed to the owned Wintun"
         }
       ]
     },
@@ -430,7 +450,7 @@
       "kind": "replace",
       "path": "windows/gui/fields.json",
       "original_blob": "eab96b7a72a2ee46175c27e0b846b9f787768a38",
-      "result_blob": "a14f4094458fc5af64fe90800ffc3874d8d8776e",
+      "result_blob": "1432dd220bf3880799d7b95f1fdf3843baeca6de",
       "patches": [
         {
           "find": "  \"fec-mode\": [",
@@ -607,6 +627,10 @@
         {
           "find": "  \"startup-padding\": [",
           "replace": "  \"client-priority\": [\n    \"传输\",\n    \"客户端优先级\",\n    \"低、普通（默认）或高。同一服务器有多个客户端争用资源时使用；不保证带宽。修改后重连\"\n  ],\n  \"packet-scheduler\": [\n    \"传输\",\n    \"流量调度\",\n    \"按流公平（默认）：在各流之间公平分配；小流优先：先处理小流，适合短请求。修改后重连\"\n  ],\n  \"startup-padding\": ["
+        },
+        {
+          "find": "  \"dns-hijack\": [\n    \"网络\",\n    \"接管系统 DNS\",\n    \"默认开启，经隧道访问下方解析器；关闭时清理本程序的 DNS 策略\"\n  ],",
+          "replace": "  \"dns-hijack\": [\n    \"网络\",\n    \"托管明文 DNS（原生连接必需）\",\n    \"保持开启；只处理进入 Wintun 的 TCP/UDP 53。关闭旧开关不是跟随系统，原生连接会拒绝启动\"\n  ],\n  \"dns.capture4\": [\n    \"网络\",\n    \"额外专用 IPv4 DNS（可选）\",\n    \"最多四个，英文逗号分隔；仅填写专用解析器，不填网关或服务器。到这些 IP 的其他端口也会改选 Wintun；不接管绑物理网卡和应用加密 DNS\"\n  ],"
         }
       ]
     },
@@ -1102,7 +1126,7 @@
       "kind": "replace",
       "path": "docs/PARAMETERS.json",
       "original_blob": "49bac68aaa1b5bbce001d009db2ded16b7f09192",
-      "result_blob": "c46970fbaee9245b71467502103a37f8f11812ae",
+      "result_blob": "00ed0982a2bf0436beb0b4930808392aaf40f992",
       "patches": [
         {
           "find": "      \"fec-parity\": {",
@@ -1193,6 +1217,10 @@
         {
           "find": "      \"startup-padding\": {\n        \"type\": \"String\",\n        \"default_expression\": \"\\\"\\\"\",\n        \"help\": \"canonical Normal/Game2/4 original Rust M1 Tunnel-only startup padding off|tls|flows, default off; legacy tls-startup-padding maps to tls\",\n        \"source\": \"cmd/wbd-client/main_windows.go\",\n",
           "replace": "      \"client-priority\": {\n        \"type\": \"String\",\n        \"default_expression\": \"\\\"normal\\\"\",\n        \"help\": \"relative priority when authenticated clients share server capacity: low|normal|high; reconnect to apply\",\n        \"source\": \"cmd/wbd-client/main_windows.go\",\n        \"json\": true\n      },\n      \"packet-scheduler\": {\n        \"type\": \"String\",\n        \"default_expression\": \"\\\"flow-fair\\\"\",\n        \"help\": \"per-client packet scheduling: flow-fair|small-strict; reconnect to apply\",\n        \"source\": \"cmd/wbd-client/main_windows.go\",\n        \"json\": true\n      },\n      \"startup-padding\": {\n        \"type\": \"String\",\n        \"default_expression\": \"\\\"\\\"\",\n        \"help\": \"canonical Normal/Game2/4 original Rust M1 Tunnel-only startup padding off|tls|flows, default off; legacy tls-startup-padding maps to tls\",\n        \"source\": \"cmd/wbd-client/main_windows.go\",\n"
+        },
+        {
+          "find": "      \"dns.tunnel\": {\n        \"type\": \"String\",\n        \"default_expression\": \"\\\"1.1.1.1\\\"\",\n        \"help\": \"exactly one tunnel DNS IPv4; no backup\",\n        \"source\": \"cmd/wbd-client/main_windows.go\",\n        \"json\": true\n      },",
+          "replace": "      \"dns.tunnel\": {\n        \"type\": \"String\",\n        \"default_expression\": \"\\\"1.1.1.1\\\"\",\n        \"help\": \"exactly one tunnel DNS IPv4; no backup\",\n        \"source\": \"cmd/wbd-client/main_windows.go\",\n        \"json\": true\n      },\n      \"dns.capture4\": {\n        \"type\": \"String\",\n        \"default_expression\": \"\\\"\\\"\",\n        \"help\": \"up to four explicit dedicated IPv4 DNS targets; owned Wintun host routes; no physical-gateway/server override\",\n        \"source\": \"cmd/wbd-client/main_windows.go\",\n        \"json\": true\n      },"
         }
       ]
     },
@@ -1599,7 +1627,7 @@
       "kind": "create",
       "path": "cmd/wbd-client/m0_native_v4_dispatch_windows.go",
       "overlay_path": "r0/go_overlay/cmd/wbd-client/m0_native_v4_dispatch_windows.go",
-      "result_blob": "47fa7664c424fb3fa3064cb664a7c089ec28971a"
+      "result_blob": "7a6051694df3b6b5c45ff8121733df0dc47d2da0"
     },
     {
       "kind": "create",
@@ -1611,7 +1639,7 @@
       "kind": "create",
       "path": "cmd/wbd-client/m0_native_v4_windows.go",
       "overlay_path": "r0/go_overlay/cmd/wbd-client/m0_native_v4_windows.go",
-      "result_blob": "bb810c5bdb0ae1f849a65bbff91563bb39bede78"
+      "result_blob": "415a60714a848be23a57c0192a39af70382c7452"
     },
     {
       "kind": "create",
@@ -2120,7 +2148,7 @@
       "kind": "create",
       "path": "internal/windowsclient/native_plan029_no_wfp_routes_windows.go",
       "overlay_path": "r0/go_overlay/internal/windowsclient/native_plan029_no_wfp_routes_windows.go",
-      "result_blob": "356ddda0a04b847cdad68135ceb2c0530bfe58a6"
+      "result_blob": "15685c5960291f64e3540c4dcbb7bb165f7a1c9a"
     },
     {
       "kind": "create",
@@ -2328,7 +2356,7 @@
       "kind": "create",
       "path": "internal/windowsclient/native_ipv6_outer_plan_windows.go",
       "overlay_path": "r0/go_overlay/internal/windowsclient/native_ipv6_outer_plan_windows.go",
-      "result_blob": "575bd9915d70fa9c38fd6f754f485d2eb883f297"
+      "result_blob": "8daca0fe00577d1cc1e46add4ddd1f973d483b5b"
     },
     {
       "kind": "create",
@@ -2359,6 +2387,18 @@
       "path": "internal/v4productcli/server_cold_linux.go",
       "overlay_path": "r0/go_overlay/internal/v4productcli/server_cold_linux.go",
       "result_blob": "9cd7cc34435c21ecac0164c38bdcdddc9adc126e"
+    },
+    {
+      "kind": "create",
+      "path": "internal/windowsclient/native_owned_dns_capture_windows.go",
+      "overlay_path": "r0/go_overlay/internal/windowsclient/native_owned_dns_capture_windows.go",
+      "result_blob": "5ba0e3751e80c12f1a5714f4adddb26c4a557a68"
+    },
+    {
+      "kind": "create",
+      "path": "internal/windowsclient/native_owned_dns_capture_windows_test.go",
+      "overlay_path": "r0/go_overlay/internal/windowsclient/native_owned_dns_capture_windows_test.go",
+      "result_blob": "23f65cfdf4a1e6aeeef6d7aec4085dc7d239c383"
     }
   ],
   "windows_donor_source": "6ec6b5836c2b70a85f2ef89c2f5ea4525c6ed340"

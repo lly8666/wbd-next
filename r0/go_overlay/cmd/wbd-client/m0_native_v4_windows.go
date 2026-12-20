@@ -668,6 +668,7 @@ func runM0NativeV4Windows(o m0NativeV4Options)error{
    pathChanged,stopPathWatch,e=watchM0WindowsOriginalPhysicalPath(ctx,o.ServerIP,o.AdapterAlias)
    if e!=nil{return fmt.Errorf("original Windows route/address subscription: %w",e)}
   }
+  if err:=windowsclient.ValidateDedicatedDNSCapture4(ctx,o.DedicatedDNSCapture4,o.ServerIP);err!=nil{return err}
   applied:=false
   err:=m0WindowsRunPathScopedGeneration(ctx,pathChanged,
    func(genCtx context.Context,generationChanged <-chan struct{})error{
@@ -913,7 +914,7 @@ func runM0NativeV4WindowsGeneration(ctx context.Context,o m0NativeV4Options,
     Direct4:businessDirect,
     Bypass4:businessBypass,
     StatePath:o.StatePath,
-   },o.ServerIP)
+   },o.ServerIP,o.DedicatedDNSCapture4...)
   }
   o.SourcePort=coldSourcePort
   return runM0NativeV4WindowsGame(ctx,o,ncfg,cold,physical,selected.ifindex,directSource,directIndex,planForGame,pathChanged,applied)
@@ -1181,7 +1182,7 @@ func runM0NativeV4WindowsGeneration(ctx context.Context,o m0NativeV4Options,
   DNSServers4:append([]netip.Addr(nil),o.DNSServers4...),
   Direct4:businessDirect,Bypass4:businessBypass,
   StatePath:o.StatePath,
- },o.ServerIP)
+ },o.ServerIP,o.DedicatedDNSCapture4...)
  if e!=nil{return e}
  if plan.StatePath==""{return windowsclient.ErrN4NativeGuard}
  var transport m0NativeV4ProductPeer

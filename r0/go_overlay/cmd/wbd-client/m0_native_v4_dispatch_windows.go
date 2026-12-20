@@ -34,6 +34,7 @@ type m0NativeV4Options struct {
  RecordCipher uint8 // exact per-client protected V4 AEAD, never a server-global switch
  AdapterAlias,StatePath string
  DNSServers4 []netip.Addr
+ DedicatedDNSCapture4 []netip.Addr // optional owned /32s for explicitly named dedicated resolvers
  DirectDNS4 netip.Addr // original physical cold bootstrap, single configured DNS
  DirectFlowHard uint32 // 0=16384 default; cold per-generation Direct-only hard cap, never Tunnel quota
  SplitEnable bool // real destination IPv4 split
