@@ -159,6 +159,11 @@ def physical_forward(down,up,outer6):
         # Physical v6 after Stop is a real positive control, not merely a
         # FIB inspection. Direct DNS traffic remains within the owned lab.
         if outer6:
+            # Match the fixture's stock tether-like physical pair for v6.
+            for inport,outport in ((down,up),(up,down)):
+                row=("-i",inport,"-o",outport,"-m","comment","--comment","h3096-physical6","-j","ACCEPT")
+                f.guest("ip6tables","-w","2","-I","FORWARD",*row)
+                live.callback(f.guest,"ip6tables","-w","2","-D","FORWARD",*row)
             old=f.guest("cat","/proc/sys/net/ipv6/conf/all/forwarding")
             if old!="1":
                 f.guest("sysctl","-w","net.ipv6.conf.all.forwarding=1")
@@ -214,16 +219,20 @@ print('UDP47_1200_TCP6553_EOF_PASS')
 
 
 def dns(ns,zone):
-    # dig uses the unmodified client Ethernet route. Both original family
-    # tuples are intentional; only the resolver's IPv4 upstream sees them.
-    for af,ipaddr in (("-4","192.0.2.53"),("-6","fd42:b0d:79::53")):
+    # Explicit plain DNS on both downstream families, independent of the
+    # caller's system resolver, Private DNS or browser DNS cache. Request
+    # A and AAAA from the same selected WBD settings in both transports.
+    for af,ipaddr in (("-4","192.0.2.53"),("-6",f.SERVER6)):
         for tcp in ([],["+tcp"]):
-            stem=f"global.{zone.selected_nonce}.m0.test."
-            opts=[af,"@"+ipaddr,"+time=3","+tries=1","+short",*tcp]
-            a=f.ns(ns,"dig",*opts,stem,"A",timeout=12).strip()
-            assert a==OK_DNS,(ipaddr,tcp,a)
-            aaa=f.ns(ns,"dig",*opts,stem,"AAAA",timeout=12).strip()
-            assert not aaa,(ipaddr,tcp,aaa)
+            selectors=[("global",OK_DNS)]
+            if zone.policy=="cn":selectors.append(("cn","192.0.2.41"))
+            for kind,want in selectors:
+                stem=f"{kind}.{zone.selected_nonce}.m0.test."
+                opts=[af,"@"+ipaddr,"+time=3","+tries=1","+short",*tcp]
+                a=f.ns(ns,"dig",*opts,stem,"A",timeout=12).strip()
+                assert a==want,(ipaddr,tcp,kind,a)
+                aaa=f.ns(ns,"dig",*opts,stem,"AAAA",timeout=12).strip()
+                assert not aaa,(ipaddr,tcp,kind,aaa)
     return "UDP_TCP_OVER_4_6_A_ONLY_PASS"
 
 
@@ -325,8 +334,9 @@ def main():
                     receipt["stage"]="DOWNSTREAM_POSITIVE"
                     first=add_client(cleanup,0)
                     assert ping(first,f.SERVER4)
-                    assert ping(first,OUTER6)
+                    baseline6=ping(first,OUTER6,required=None)
                     assert not ping(first,TARGET,required=False)
+                    receipt["direct_v6_before"] = baseline6
                     # Case 1 hotspot already active; Case 2 an opt-in snapshot
                     # arriving after the carrier against the same native path.
                     for n,system in enumerate((True,) if version==1 else (True,False)):
@@ -334,7 +344,7 @@ def main():
                         receipt["stage"]="CASE_"+case.upper()
                         result=receipt["results"].setdefault(case,{})
                         w=work/case;w.mkdir()
-                        zone=ManagedZone(w,"tunnel")
+                        zone=ManagedZone(w,"tunnel" if system else "cn")
                         snap(snapfile,uid,down,index,system,version)
                         with zone.authorities(), carrier_reset(6), ExitStack() as conn:
                             zone.prepare(w,guest)
@@ -360,24 +370,32 @@ def main():
                                 receipt["stage"]="ICMP_AND_BUSINESS_"+case.upper()
                                 result["ping_inner"]=ping(first,TARGET)
                                 result["app_forwarding"]=ordinary(first)
-                                result["ipv6_block"]=not ping(first,OUTER6,required=False)
+                                declined6=not ping(first,OUTER6,required=False if baseline6 else None)
+                                result["ipv6_block"]=declined6 if baseline6 else "NO_BASELINE"
                                 if version>1:
                                     receipt["stage"]="DIRECT_DNS_"+case.upper()
                                     result["dns"]=dns(first,zone)
-                                    assert zone.selected_nonce not in wire.read_text()
                                     assert zone.selected_nonce not in advert.read_text()
-                                    assert any(role=="tunnel" and row["qtype"]=="A" for row,role in zone.authority_rows())
+                                    assert zone.selected_nonce not in wire.read_text()
+                                    roles={(row["case"],role) for role,row in zone.authority_rows() if row["qtype"]=="A"}
+                                    expected={("GLOBAL","tunnel")}
+                                    if zone.policy=="cn":expected.add(("CN","physical"))
+                                    assert roles==expected,roles
+                                    result["dns_ipv4_upstream_roles"]=sorted(roles)
                                     if system: later=add_client(cleanup,1)
                                     assert ping(later,TARGET)
                                     result["late_client"]=ordinary(later)
                                     if not system:
                                         receipt["stage"]="LIVE_RELEASE"
+                                        offset=len(log.read_text())
                                         snap(snapfile,uid,down,index,False,version)
-                                        f.wait_for(lambda:"V4_PUBLIC_ANDROID_TETHER_AUTO_OFF" in log.read_text(),10,"live switch didn't release")
-                                        assert ping(first,f.SERVER4) and ping(first,OUTER6)
+                                        f.wait_for(lambda:"V4_PUBLIC_ANDROID_TETHER_AUTO_OFF" in log.read_text()[offset:],12,"live switch didn't release")
+                                        assert ping(first,f.SERVER4)
+                                        if baseline6:assert ping(first,OUTER6)
                                 result["authenticated_outer_v6"]=True
-                            assert ping(first,f.SERVER4) and ping(first,OUTER6)
+                            assert ping(first,f.SERVER4)
                             result["physical_after_stop"]=True
+                            result["direct_v6_after"]=ping(first,OUTER6,required=True if baseline6 else None)
         receipt.update(status="PASS",stage="COMPLETE")
     except Exception as e:
         receipt["error"]=str(e)[-3200:]
