@@ -66,7 +66,12 @@ def hosted():
                      os.environ.get("GITHUB_WORKFLOW")=="H3089 Android 16 actual system DNS qualification" and
                      os.environ.get("WBD_H3089_SYSTEM_DNS")=="1" and
                      os.environ.get("PRODUCT")=="57b97bbbbe53584e65d633fafec7ae837616efed")
-    assert selected_ref==REF or integration_replay or h3089_system_dns
+    h3090_game=(selected_ref=="refs/heads/experiment/m0-win-android-integration-h3085" and
+               os.environ.get("GITHUB_EVENT_NAME")=="push" and
+               os.environ.get("GITHUB_WORKFLOW")=="H3090 Android Game Off baseline" and
+               os.environ.get("WBD_H3090_GAME_BASELINE")=="1" and
+               os.environ.get("PRODUCT")=="57b97bbbbe53584e65d633fafec7ae837616efed")
+    assert selected_ref==REF or integration_replay or h3089_system_dns or h3090_game
     assert os.environ.get("GITHUB_SHA")==run("git","rev-parse","HEAD").strip()
 
 
