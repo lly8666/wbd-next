@@ -1715,8 +1715,15 @@ public final class RootClientService extends Service {
         signalRootStopIfStarted();
     }
     @Override public void onTaskRemoved(Intent rootIntent){
-        requestStop("APP_TASK_REMOVED");
-        if(!running.get()&&!restoring.get())releaseStoppedOwner();
+        // The user explicitly selected whether swiping Recents should end
+        // the current tunnel. Keep this foreground owner, not a new session.
+        if (!RootBackgroundSetting.retain(RootBackgroundSetting.enabled(this),running.get(),stopping.get())) {
+            requestStop("APP_TASK_REMOVED");
+            if(!running.get()&&!restoring.get())releaseStoppedOwner();
+        }else{
+            trace(RootDiagnosticReceipt.Event.BACKGROUND_TASK_RETAINED);
+            updateNotification(sessionUiReady?"隧道已连接 · 后台常驻":"正在连接 · 后台常驻");
+        }
         super.onTaskRemoved(rootIntent);
     }
     @Override public void onDestroy(){

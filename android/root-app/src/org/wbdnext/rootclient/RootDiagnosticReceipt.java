@@ -372,6 +372,12 @@ final class RootDiagnosticReceipt {
         ROUTE_SCOPE_SYSTEM_VPN_IPV4,
         ROUTE_SCOPE_ROOT_SYSTEM_TUN_IPV4,
         SYSTEM_TUN_READY,
+        BACKGROUND_TASK_RETAINED,
+        SYSTEM_DNS_PRIVATE_BIND_FAILED,
+        SYSTEM_DNS_KERNEL_HOOK_FAILED,
+        TETHER_AUTO_READY,
+        TETHER_AUTO_WAITING,
+        TETHER_AUTO_UNAVAILABLE,
         // The kernel private-table /32 throw was read back. This is NOT
         // proof that later Android netd routed packets to physical Wi-Fi.
         SERVER_PEER_THROW_PRIVATE_FIB_READBACK,

@@ -24,13 +24,16 @@ const (
 	// Reserved fwmark bits do not overlap Android's NetID, VPN, or vendor bits.
 	SystemDNSUpstreamMark = 0x10000000
 	SystemDNSReplyMark    = 0x08000000
+	SystemDNSInputMark    = 0x04000000
 	SystemDNSJournal      = "system-dns-journal.json"
 	systemDNSMarker       = "wbd-system-dns-local-v1"
+	systemDNSHookMarker   = "wbd-system-dns-tproxy-v2"
 )
 
 type SystemDNSPlan struct {
 	Tun                     string
 	Lease, Physical, Tunnel netip.Addr
+	RelayPort uint16 `json:",omitempty"`
 	// Populated only when the verified outer carrier itself uses TCP port 53.
 	CarrierLocal, CarrierPeer netip.Addr
 }
@@ -41,7 +44,7 @@ func (p SystemDNSPlan) valid() bool {
 		p.CarrierLocal.IsGlobalUnicast() && p.CarrierPeer.IsGlobalUnicast() &&
 			!p.CarrierLocal.Is4In6() && !p.CarrierPeer.Is4In6() && p.CarrierLocal.Zone() == "" && p.CarrierPeer.Zone() == "" &&
 			p.CarrierLocal.BitLen() == p.CarrierPeer.BitLen()
-	return carrier && nameOK(p.Tun) && usable(p.Lease) && (!p.Physical.IsValid() || usable(p.Physical)) &&
+	return (p.RelayPort==0 || p.RelayPort>=49152) && carrier && nameOK(p.Tun) && usable(p.Lease) && (!p.Physical.IsValid() || usable(p.Physical)) &&
 		(!p.Tunnel.IsValid() || usable(p.Tunnel)) && (p.Physical.IsValid() || p.Tunnel.IsValid())
 }
 
@@ -103,8 +106,16 @@ func (p SystemDNSPlan) rules() []systemDNSRule {
 			add(v4, uint32(8390+i), dnsRuleGoto, 0, proto, SystemDNSUpstreamMark, none, p.Physical, 8396)
 		}
 	}
-	// Both upstream routes and the local reply route precede capture.
+    // The downstream mark can only be set by the scoped tether hooks.
+    // Unlike the local selectors it cannot use a socket UID or iif lo.
 	for _, family := range []byte{v4, v6} {
+        if p.RelayPort!=0 {
+            mark:=dnsU32(SystemDNSInputMark)
+            attrs:=dnsRule{dnsAttrPriority:dnsU32(8393),dnsAttrMark:mark,dnsAttrMask:mark,
+                dnsAttrTable:dnsU32(systemDNSLocalTable),dnsAttrOrigin:{dnsOriginProtocol}}
+            body:=dnsRuleBody(1,0,attrs);body[0]=family
+            all=append(all,systemDNSRule{8393,family,body})
+        }
 		for i, proto := range []byte{unix.IPPROTO_UDP, unix.IPPROTO_TCP} {
 			add(family, uint32(8394+i), 1, systemDNSLocalTable, proto, 0, none, none, 0)
 		}
@@ -201,6 +212,37 @@ func (p SystemDNSPlan) guards() []systemDNSGuard {
 	return out
 }
 
+// DNSProxyRow is shared by the local and downstream plan. TPROXY
+// retains original destination/source tuples without requiring IPv6 NAT.
+func DNSProxyRow(ipv6 bool, iface, source, marker string, port uint16, forwarded bool) []string {
+    target,mark:="127.0.0.1","0x0/0x0"
+    if ipv6 { target="::1" }
+    if forwarded { mark="0x4000000/0x4000000" }
+    row:=[]string{"PREROUTING","-i",iface}
+    if source!="" {row=append(row,"-s",source)}
+    return append(row,"-m","comment","--comment",marker,"-j","TPROXY",
+        "--on-ip",target,"--on-port",strconv.Itoa(int(port)),"--tproxy-mark",mark)
+}
+
+func SystemDNSProxyRow(ipv6 bool, iface, source, marker, proto string, port uint16, forwarded bool) []string {
+    r:=DNSProxyRow(ipv6,iface,source,marker,port,forwarded)
+    // Keep protocol selectors explicit; states printed by iptables -S
+    // canonicalize the mapped port, not the original transport port.
+    head:=[]string{r[0],"-p",proto,"-m",proto,"--dport","53"}
+    return append(head,r[1:]...)
+}
+
+func (p SystemDNSPlan) hooks() []systemDNSGuard {
+    if p.RelayPort==0 { return nil } // old system-dns journal.
+    var out []systemDNSGuard
+    for _,f:=range []byte{unix.AF_INET,unix.AF_INET6} {
+        for _,proto:=range []string{"tcp","udp"} {
+            out=append(out,systemDNSGuard{f,SystemDNSProxyRow(f==unix.AF_INET6,"lo","",systemDNSHookMarker,proto,p.RelayPort,false)})
+        }
+    }
+    return out
+}
+
 type SystemDNSOwner struct {
 	owner *ManagedDNSOwner
 	plan  SystemDNSPlan
@@ -211,6 +253,7 @@ type systemDNSState struct {
 	rules  map[string]bool
 	routes map[systemDNSRoute]bool
 	guards []systemDNSGuard
+	hooks []systemDNSGuard
 }
 
 func (s *SystemDNSOwner) state() (systemDNSState, error) {
@@ -340,7 +383,37 @@ func (s *SystemDNSOwner) state() (systemDNSState, error) {
 			delete(want, key)
 		}
 	}
+    if s.plan.RelayPort!=0 {
+        for _, f:=range []byte{unix.AF_INET,unix.AF_INET6} {
+            result,e:=s.kernelHookList(f)
+            if e!=nil{return out,e}
+            want:=map[string]systemDNSGuard{}
+            for _,g:=range s.plan.hooks(){ if g.family==f { want[managedFirewallKey(g.row)]=g } }
+            foreign:=false
+            for _,line:=range strings.Split(result,"\n") {
+                row:=strings.Fields(line)
+                if len(row)<3 || row[0]!="-A" || row[1]!="PREROUTING" {continue}
+                if !strings.Contains(line,systemDNSHookMarker) { foreign=true;continue }
+                got,ok:=want[managedFirewallKey(row[1:])]
+                if !ok {return out,errors.New("system DNS transparent hook belongs to another owner")}
+                out.head=out.head&&!foreign
+                out.hooks=append(out.hooks,got)
+                delete(want,managedFirewallKey(row[1:]))
+            }
+        }
+    }
 	return out, nil
+}
+func (s *SystemDNSOwner) kernelHookList(f byte)(string,error) {
+    a:=[]string{}
+    if f==unix.AF_INET6 {a=append(a,DNS6Tool)}
+    return s.owner.fw(append(a,"-w","2","-t","mangle","-S","PREROUTING")...)
+}
+func (s *SystemDNSOwner) hook(action string,g systemDNSGuard) error {
+    a:=[]string{}
+    if g.family==unix.AF_INET6 {a=append(a,DNS6Tool)}
+    _,e:=s.owner.fw(append(append(a,"-w","2","-t","mangle",action),g.row...)...)
+    return e
 }
 func (s *SystemDNSOwner) guard(action string, g systemDNSGuard) error {
 	a := []string{}
@@ -357,6 +430,9 @@ func (s *SystemDNSOwner) active() error {
 			return e
 		}
 	}
+    // Bind was established by the caller. Publish hooks before sending
+    // original DNS destinations to lo, with the existing output guard in place.
+    for _,g:=range s.plan.hooks(){if e:=s.hook("-I",g);e!=nil{return e}}
 	for _, r := range s.plan.routes() {
 		if _, e := s.owner.ip(r.change("add")...); e != nil {
 			return e
@@ -373,7 +449,7 @@ func (s *SystemDNSOwner) active() error {
 		}
 	}
 	x, e := s.state()
-	if e != nil || !x.head || len(x.rules) != len(s.plan.rules()) || len(x.routes) != len(s.plan.routes()) || len(x.guards) != len(s.plan.guards()) {
+	if e != nil || !x.head || len(x.rules) != len(s.plan.rules()) || len(x.routes) != len(s.plan.routes()) || len(x.guards) != len(s.plan.guards()) || len(x.hooks)!=len(s.plan.hooks()) {
 		return errors.Join(e, errors.New("system DNS install not verified"))
 	}
 	return nil
@@ -404,13 +480,14 @@ func (s *SystemDNSOwner) withdraw() error {
 			}
 		}
 	}
+    for _,g:=range x.hooks {if e=s.hook("-D",g);e!=nil{return e}}
 	for _, g := range x.guards {
 		if e = s.guard("-D", g); e != nil {
 			return e
 		}
 	}
 	x, e = s.state()
-	if e != nil || len(x.rules)+len(x.routes)+len(x.guards) != 0 {
+	if e != nil || len(x.rules)+len(x.routes)+len(x.guards)+len(x.hooks) != 0 {
 		return errors.Join(e, errors.New("system DNS removal not verified"))
 	}
 	if e = os.Remove(s.owner.path); e != nil {
@@ -470,7 +547,7 @@ func StartSystemDNS(ip, fw Runner, path string, plan SystemDNSPlan) (*SystemDNSO
 	fail := func(err error) (*SystemDNSOwner, error) { return nil, errors.Join(err, s.owner.lock.Close()) }
 	s.plan = plan
 	x, e := s.state()
-	if e != nil || len(x.rules)+len(x.routes)+len(x.guards) != 0 {
+	if e != nil || len(x.rules)+len(x.routes)+len(x.guards)+len(x.hooks) != 0 {
 		return fail(errors.Join(e, errors.New("system DNS already owned")))
 	}
 	data, e := json.Marshal(plan)

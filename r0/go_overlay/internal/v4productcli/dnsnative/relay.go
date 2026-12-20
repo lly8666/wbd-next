@@ -18,6 +18,7 @@ const maxRelayDatagrams = 32
 type relayPacketIO struct {
 	read  func(buf []byte) (int, netip.AddrPort, netip.Addr, error)
 	write func(buf []byte, peer netip.AddrPort, from netip.Addr) (int, error)
+	close func() error
 }
 
 // Relay is a single owner's private loopback port. The kernel must prevent
@@ -87,7 +88,9 @@ func listen(ctx context.Context, generation uint64, resolver *Resolver, host, fa
 func startRelay(ctx context.Context, generation uint64, resolver *Resolver, tcp *net.TCPListener,
 	udp *net.UDPConn, addr netip.AddrPort, packetIO *relayPacketIO) (*Relay, error) {
 	if err := ctx.Err(); err != nil {
-		return nil, errors.Join(err, ignoreClosed(tcp.Close()), ignoreClosed(udp.Close()))
+		var extra error
+        if packetIO != nil && packetIO.close != nil { extra = packetIO.close() }
+        return nil, errors.Join(err, ignoreClosed(tcp.Close()), ignoreClosed(udp.Close()), extra)
 	}
 	owner, cancel := context.WithCancel(ctx)
 	r := &Relay{ctx: owner, cancel: cancel, resolver: resolver, tcp: tcp, udp: udp,
@@ -290,6 +293,9 @@ func (r *Relay) Close() error {
 		}
 		r.mu.Unlock()
 		r.wg.Wait()
+        if r.packetIO != nil && r.packetIO.close != nil {
+            err = errors.Join(err, r.packetIO.close())
+        }
 		r.mu.Lock()
 		r.closeErr = errors.Join(err, r.ioErr)
 		r.mu.Unlock()

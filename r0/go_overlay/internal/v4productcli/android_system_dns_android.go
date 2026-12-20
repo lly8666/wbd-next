@@ -4,6 +4,8 @@ package v4productcli
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/binary"
 	"errors"
 	"log"
 	"os/exec"
@@ -74,17 +76,28 @@ func androidFlushSystemDNS(ctx context.Context, netID uint16) bool {
 
 func startAndroidSystemDNS(plan rootjournal.SystemDNSPlan, netID uint16, generation uint64, resolver *dnsnative.Resolver) (func() error, error) {
 	ctx := context.Background()
-	v4, e := dnsnative.StartSystem(ctx, generation, resolver, false, rootjournal.SystemDNSReplyMark)
-	if e != nil {
-		return nil, e
-	}
-	v6, e := dnsnative.StartSystem(ctx, generation, resolver, true, rootjournal.SystemDNSReplyMark)
-	if e != nil {
-		return nil, errors.Join(e, v4.Close())
-	}
+    var v4,v6 *dnsnative.Relay
+    var e error
+    for attempt:=0;attempt<8;attempt++ {
+        var seed [2]byte
+        if _,e=rand.Read(seed[:]);e!=nil{return nil,e}
+        plan.RelayPort=49152+binary.BigEndian.Uint16(seed[:])%16384
+        v4,e=dnsnative.StartSystem(ctx,generation,resolver,false,0,"lo",plan.RelayPort)
+        if e==nil {
+            v6,e=dnsnative.StartSystem(ctx,generation,resolver,true,rootjournal.SystemDNSReplyMark,"lo",plan.RelayPort)
+            if e==nil{break}
+            e=errors.Join(e,v4.Close())
+        }
+        if !errors.Is(e,unix.EADDRINUSE) {break}
+    }
+    if e!=nil {
+        log.Print("V4_PUBLIC_ANDROID_SYSTEM_DNS_PRIVATE_BIND_FAILED")
+        return nil,e
+    }
 	owner, e := rootjournal.StartSystemDNS(androidOwnedIP, androidOwnedDNSFirewall, androidOwnedRouteJournal,
 		plan)
 	if e != nil {
+        log.Print("V4_PUBLIC_ANDROID_SYSTEM_DNS_KERNEL_HOOK_FAILED")
 		return nil, errors.Join(e, v6.Close(), v4.Close())
 	}
 	cacheContext, cancel := context.WithTimeout(ctx, 4*time.Second)

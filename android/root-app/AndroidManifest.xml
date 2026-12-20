@@ -51,7 +51,7 @@
         </service>
         <!-- Original App-scoped Root service, default. -->
         <service android:name="org.wbdnext.rootclient.RootClientService"
-                 android:exported="false"
+                 android:exported="false" android:stopWithTask="false"
                  android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                       android:value="User-initiated rooted original WBD Go/Rust raw TUN owner with joined Stop"/>
