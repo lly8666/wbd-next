@@ -85,8 +85,24 @@ public final class RootClientService extends Service {
     private volatile String ownerToken;
     private volatile RootTetherSnapshot automaticTether;
     static volatile String tetherStatus="";
-    private void startAutomaticTether(String generation,PhysicalNetwork upstream,RootTetherScope only){
-        RootTetherSnapshot snapshot=new RootTetherSnapshot(getFilesDir(),generation,only);
+    private static RootClientService current;
+    // Both Activity and Service are in this process. User clicks update
+    // only the current all-app owner; no carrier restart or new Root grant.
+    static void updateAllAppTether(boolean enabled){
+        RootClientService service=current;
+        if(service==null||activeUiScope!=RootRouteScope.ALL_APPS)return;
+        RootTetherSnapshot snapshot=service.automaticTether;
+        if(snapshot==null)return;
+        try{
+            snapshot.setEnabled(enabled);
+            if(service.rotationSnapshot!=null)service.rotationSnapshot.request.putExtra("tether_sharing",enabled);
+        }catch(Exception failure){
+            service.trace(RootDiagnosticReceipt.Event.TETHER_AUTO_UNAVAILABLE);
+            tetherStatus="共享设置未应用；原共享状态保持不变";
+        }
+    }
+    private void startAutomaticTether(String generation,PhysicalNetwork upstream,boolean enabled){
+        RootTetherSnapshot snapshot=new RootTetherSnapshot(getFilesDir(),generation,enabled);
         automaticTether=snapshot;
         try{
             snapshot.watch(this,upstream.interfaceName,()->trace(RootDiagnosticReceipt.Event.TETHER_AUTO_UNAVAILABLE));
@@ -107,6 +123,7 @@ public final class RootClientService extends Service {
     private RootDiagnosticReceipt diagnostics;
     @Override public void onCreate(){
         super.onCreate();
+        current=this;
         diagnostics=new RootDiagnosticReceipt(
             new File(getFilesDir(),"wbd-root-diagnostic.txt"));
     }
@@ -455,20 +472,13 @@ public final class RootClientService extends Service {
             final String ipv6DirectCIDRs=RootConnectionSettings.ipv6DirectCIDRs(intent.getStringExtra("ipv6_direct_cidrs"));
             final boolean ipv6AutoDirect=intent.getBooleanExtra("direct_lan_auto",false);
             final String tunnelDnsIPv4=RootPhysicalDNSUpstream.tunnel(intent.getStringExtra("tunnel_dns_upstream"));
-            final String tetherIface=intent.getStringExtra("tether_iface");
-            final RootTetherScope tether=tetherIface==null?null:RootTetherScope.read(tetherIface);
-            if(tetherIface!=null&&(tether==null||tether.iface.equals(chosen.interfaceName)||
-                tether.index!=intent.getIntExtra("tether_index",0)||
-                !tether.subnet.equals(intent.getStringExtra("tether_subnet"))))
-                throw new IllegalArgumentException("热点下游已变化");
+            final boolean tetherEnabled=intent.getBooleanExtra("tether_sharing",false);
             if(hasCA&&!verifyTLS)throw new IllegalArgumentException("CA requires strict TLS verification");
             int appDnsChoices=(physicalDNS?1:0)+(tunnelDNS?1:0)+(cnSplitDNS?1:0);
             if(appDnsChoices>1||(appDnsChoices==1&&!NativePayload.hasManagedDNS(this)))
                 throw new IllegalArgumentException("请选择当前安装包支持的一种 DNS 方式。");
             if(appDnsChoices==1&&!PhysicalNetwork.plainDNSAvailable(this,chosen))
                 throw new IllegalArgumentException("Android 私人 DNS 正在运行。托管模式仅处理明文 DNS；请保留私人 DNS 并选择跟随系统。");
-            if(tether!=null&&(!allApps||fecMode.startsWith("game")))
-                throw new IllegalArgumentException("Sharing requires Normal mode with all apps selected.");
             if(nativeHealthSeconds!=15||appTcpDNS||systemDNS||systemDNS6||!ipv6Gateway.isEmpty())
                 throw new IllegalArgumentException("所选设置不适用于当前连接，请核对应用和网络设置。");
             if(cnIPDirect&&!NativePayload.hasPackagedCNIPv4(this))
@@ -498,7 +508,8 @@ public final class RootClientService extends Service {
             selection=chosen;
             ownerToken=newOwnerToken();
             watchPhysicalNetwork(chosen);
-            if(rootSystemTun||tether!=null)startAutomaticTether(ownerToken,chosen,rootSystemTun?null:tether);
+            if(deviceVpnSession==null&&allApps&&android.os.Build.VERSION.SDK_INT>=36)
+                startAutomaticTether(ownerToken,chosen,rootSystemTun||tetherEnabled);
             watchSelectedPackages(allApps
                 ?watchedAllAppPackages(managerPackages,bypassPackages):targetPackages);
             if(PhysicalNetwork.exact(this,chosen.handle,chosen.interfaceName,
@@ -522,7 +533,7 @@ public final class RootClientService extends Service {
             Thread owner=new Thread(()->runRoot(chosen,peer,sni,user,
                 port,requestedOuterMTU,recordCipher,requestedTunQueue,paddingMode,fecMode,fecProfile,targetUids,targetPackages,allApps,excludedAppIDs,
                 managerPackages,bypassPackages,bypassUIDs,rootSystemTun,
-                hasCA,verifyTLS,tunnelDNS,physicalDNS,cnSplitDNS,directCIDRs,physicalDnsIPv4,nativeHealthSeconds,healthMinimum,healthMaximum,appTcpDNS,tether,systemDNS,systemDNS6,ipv6Gateway,ipv6DirectCIDRs,ipv6AutoDirect,tunnelDnsIPv4,game4CopySchedule,cnIPDirect,outerRepair,priority,scheduler,directDns,automaticUnderlay),"wbd-native-root-owner");
+                hasCA,verifyTLS,tunnelDNS,physicalDNS,cnSplitDNS,directCIDRs,physicalDnsIPv4,nativeHealthSeconds,healthMinimum,healthMaximum,appTcpDNS,systemDNS,systemDNS6,ipv6Gateway,ipv6DirectCIDRs,ipv6AutoDirect,tunnelDnsIPv4,game4CopySchedule,cnIPDirect,outerRepair,priority,scheduler,directDns,automaticUnderlay),"wbd-native-root-owner");
             owner.start();
         }catch(Exception e){
             cancelRotation();
@@ -550,7 +561,7 @@ public final class RootClientService extends Service {
                                  PhysicalNetwork net,String peer,String sni,
                                  String user,int peerPort,int requestedOuterMTU,String recordCipher,int requestedTunQueue,String paddingMode,String fecMode,int fecProfile,int[] targetUids,
                                  boolean allApps,int[] excludedAppIDs,boolean rootSystemTun,
-                                 boolean hasCA,boolean verifyTLS,boolean tunnelDNS,boolean physicalDNS,boolean cnSplitDNS,String token,String directCIDRs,String physicalDnsIPv4,int nativeHealthSeconds,int healthMinimum,int healthMaximum,boolean appTcpDNS,RootTetherScope tether,boolean systemDNS,boolean systemDNS6,String ipv6Gateway,String ipv6DirectCIDRs,boolean ipv6AutoDirect,String tunnelDnsIPv4,String game4CopySchedule,boolean cnIPDirect,boolean outerRepair,String priority,String scheduler,String directDns,String localSource,String localSystemDns){
+                                 boolean hasCA,boolean verifyTLS,boolean tunnelDNS,boolean physicalDNS,boolean cnSplitDNS,String token,String directCIDRs,String physicalDnsIPv4,int nativeHealthSeconds,int healthMinimum,int healthMaximum,boolean appTcpDNS,boolean systemDNS,boolean systemDNS6,String ipv6Gateway,String ipv6DirectCIDRs,boolean ipv6AutoDirect,String tunnelDnsIPv4,String game4CopySchedule,boolean cnIPDirect,boolean outerRepair,String priority,String scheduler,String directDns,String localSource,String localSystemDns){
         // The host-tested argv is also the exact argv passed to original Go.
         // Secret *values* never appear here, only app-private file paths.
         List<String> args=OriginalGoCommandArgs.build(
@@ -571,7 +582,7 @@ public final class RootClientService extends Service {
         }
         boolean managedDns=tunnelDNS||physicalDNS||cnSplitDNS;
         if(deviceVpnSession!=null){
-            if(managedDns||!verifyTLS||!directCIDRs.isEmpty()||cnIPDirect||tether!=null)
+            if(managedDns||!verifyTLS||!directCIDRs.isEmpty()||cnIPDirect)
                 throw new IllegalStateException("Unsupported Device VPN preview settings");
             args=new ArrayList<>(args);
             for(int i=0;i<args.size();i++){
@@ -608,7 +619,7 @@ public final class RootClientService extends Service {
             if(ipv6AutoDirect)quotedArgs.add(q("--android-ipv6-direct-lan"));
         }
         RootTetherSnapshot automatic=automaticTether;
-        if((rootSystemTun||tether!=null)&&automatic!=null)quotedArgs.add(q("--android-tether-snapshot="+automatic.path()));
+        if(automatic!=null)quotedArgs.add(q("--android-tether-snapshot="+automatic.path()));
         StringBuilder shell=new StringBuilder("set -eu; umask 077; ");
         shell.append("echo WBD_PUBLIC_ROOT_SHELL_ENTERED; ");
         // Fail closed even if a su provider returned an unprivileged shell:
@@ -661,7 +672,7 @@ public final class RootClientService extends Service {
                          int port,int requestedOuterMTU,String recordCipher,int requestedTunQueue,String paddingMode,String fecMode,int fecProfile,int[] targetUids,String[] targetPackages,
                          boolean allApps,int[] excludedAppIDs,String[] managerPackages,
                          String[] bypassPackages,int[] bypassUIDs,boolean rootSystemTun,
-                         boolean hasCA,boolean verifyTLS,boolean tunnelDNS,boolean physicalDNS,boolean cnSplitDNS,String directCIDRs,String physicalDnsIPv4,int nativeHealthSeconds,int healthMinimum,int healthMaximum,boolean appTcpDNS,RootTetherScope tether,boolean systemDNS,boolean systemDNS6,String ipv6Gateway,String ipv6DirectCIDRs,boolean ipv6AutoDirect,String tunnelDnsIPv4,String game4CopySchedule,boolean cnIPDirect,boolean outerRepair,String priority,String scheduler,String directDns,boolean automaticUnderlay){
+                         boolean hasCA,boolean verifyTLS,boolean tunnelDNS,boolean physicalDNS,boolean cnSplitDNS,String directCIDRs,String physicalDnsIPv4,int nativeHealthSeconds,int healthMinimum,int healthMaximum,boolean appTcpDNS,boolean systemDNS,boolean systemDNS6,String ipv6Gateway,String ipv6DirectCIDRs,boolean ipv6AutoDirect,String tunnelDnsIPv4,String game4CopySchedule,boolean cnIPDirect,boolean outerRepair,String priority,String scheduler,String directDns,boolean automaticUnderlay){
         boolean nativeReady=false,uidReady=false,readyRecorded=false;
         boolean nativeStopSeen=false,routeStopSeen=false,gameStopSeen=false;
         boolean nativePhysicalLossDrained=false;
@@ -754,7 +765,7 @@ public final class RootClientService extends Service {
                 try{
                     String localSystemDns=rootSystemTun||tunnelDNS||physicalDNS||cnSplitDNS?"":
                         PhysicalNetwork.selectedSystemLocalDNS(this,net);
-                    command=launchCommand(code,net,peerForGo,sni,user,port,requestedOuterMTU,recordCipher,requestedTunQueue,paddingMode,fecMode,fecProfile,targetUids,allApps,excludedAppIDs,rootSystemTun,hasCA,verifyTLS,tunnelDNS,physicalDNS,cnSplitDNS,ownerToken,directCIDRs,physicalDnsIPv4,nativeHealthSeconds,healthMinimum,healthMaximum,appTcpDNS,tether,systemDNS,systemDNS6,ipv6Gateway,ipv6DirectCIDRs,ipv6AutoDirect,tunnelDnsIPv4,game4CopySchedule,cnIPDirect,outerRepair,priority,scheduler,bootstrapDns,localSource,localSystemDns);
+                    command=launchCommand(code,net,peerForGo,sni,user,port,requestedOuterMTU,recordCipher,requestedTunQueue,paddingMode,fecMode,fecProfile,targetUids,allApps,excludedAppIDs,rootSystemTun,hasCA,verifyTLS,tunnelDNS,physicalDNS,cnSplitDNS,ownerToken,directCIDRs,physicalDnsIPv4,nativeHealthSeconds,healthMinimum,healthMaximum,appTcpDNS,systemDNS,systemDNS6,ipv6Gateway,ipv6DirectCIDRs,ipv6AutoDirect,tunnelDnsIPv4,game4CopySchedule,cnIPDirect,outerRepair,priority,scheduler,bootstrapDns,localSource,localSystemDns);
                 }catch(RuntimeException badArgv){
                     launchFailure="ROOT_ARGV_BUILD_FAILED";
                     trace(RootDiagnosticReceipt.Event.ROOT_ARGV_BUILD_FAILED);
@@ -802,9 +813,13 @@ public final class RootClientService extends Service {
                             case "V4_PUBLIC_ANDROID_SYSTEM_DNS_READY":trace(RootDiagnosticReceipt.Event.SYSTEM_DNS_READY);break;
                             case "V4_PUBLIC_ANDROID_SYSTEM_DNS_PRIVATE_BIND_FAILED":trace(RootDiagnosticReceipt.Event.SYSTEM_DNS_PRIVATE_BIND_FAILED);break;
                             case "V4_PUBLIC_ANDROID_SYSTEM_DNS_KERNEL_HOOK_FAILED":trace(RootDiagnosticReceipt.Event.SYSTEM_DNS_KERNEL_HOOK_FAILED);break;
+                            case "V4_PUBLIC_ANDROID_TETHER_AUTO_OFF":tetherStatus="";trace(RootDiagnosticReceipt.Event.TETHER_AUTO_OFF);break;
+                            case "V4_PUBLIC_ANDROID_TETHER_AUTO_SNAPSHOT_UNAVAILABLE":tetherStatus="共享未接管：无法读取 Wi-Fi／USB 状态";trace(RootDiagnosticReceipt.Event.TETHER_AUTO_SNAPSHOT_UNAVAILABLE);break;
+                            case "V4_PUBLIC_ANDROID_TETHER_AUTO_OFFLOAD_UNAVAILABLE":tetherStatus="共享未接管：关掉已开启的热点／USB 后再开一次；本机不受影响";trace(RootDiagnosticReceipt.Event.TETHER_AUTO_OFFLOAD_UNAVAILABLE);break;
+                            case "V4_PUBLIC_ANDROID_TETHER_AUTO_FORWARD_UNAVAILABLE":tetherStatus="共享未接管或不完整：转发安装未通过；本机不受影响";trace(RootDiagnosticReceipt.Event.TETHER_AUTO_FORWARD_UNAVAILABLE);break;
                             case "V4_PUBLIC_ANDROID_TETHER_AUTO_WAITING":tetherStatus="共享：等待热点或 USB";trace(RootDiagnosticReceipt.Event.TETHER_AUTO_WAITING);break;
                             case "V4_PUBLIC_ANDROID_TETHER_AUTO_UNAVAILABLE":tetherStatus="共享未接管或不完整；本机连接独立";trace(RootDiagnosticReceipt.Event.TETHER_AUTO_UNAVAILABLE);break;
-                            case "V4_PUBLIC_ANDROID_TETHER_AUTO_READY":tetherStatus="已接管当前热点／USB";trace(RootDiagnosticReceipt.Event.TETHER_AUTO_READY);break;
+                            case "V4_PUBLIC_ANDROID_TETHER_AUTO_READY":tetherStatus="已接管热点／USB · 客机仅 IPv4 上网";trace(RootDiagnosticReceipt.Event.TETHER_AUTO_READY);break;
                             case "V4_PUBLIC_ANDROID_SYSTEM_DNS_CACHE_FLUSHED":trace(RootDiagnosticReceipt.Event.SYSTEM_DNS_CACHE_FLUSHED);break;
                             case "V4_PUBLIC_ANDROID_SYSTEM_DNS_CACHE_UNVERIFIED":trace(RootDiagnosticReceipt.Event.SYSTEM_DNS_CACHE_UNVERIFIED);break;
                             case "V4_PUBLIC_ANDROID_DNS6_READY":trace(RootDiagnosticReceipt.Event.DNS6_READY);break;
@@ -1734,6 +1749,7 @@ public final class RootClientService extends Service {
         super.onTaskRemoved(rootIntent);
     }
     @Override public void onDestroy(){
+        if(current==this)current=null;
         requestStop("SERVICE_DESTROYED");
         if(!running.get())sessionOwnerActive=false;
         stopWatchingPhysicalNetwork();

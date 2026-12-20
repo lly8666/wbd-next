@@ -378,6 +378,10 @@ final class RootDiagnosticReceipt {
         TETHER_AUTO_READY,
         TETHER_AUTO_WAITING,
         TETHER_AUTO_UNAVAILABLE,
+        TETHER_AUTO_OFF,
+        TETHER_AUTO_SNAPSHOT_UNAVAILABLE,
+        TETHER_AUTO_OFFLOAD_UNAVAILABLE,
+        TETHER_AUTO_FORWARD_UNAVAILABLE,
         // The kernel private-table /32 throw was read back. This is NOT
         // proof that later Android netd routed packets to physical Wi-Fi.
         SERVER_PEER_THROW_PRIVATE_FIB_READBACK,

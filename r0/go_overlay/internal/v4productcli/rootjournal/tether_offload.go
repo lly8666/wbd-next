@@ -114,3 +114,60 @@ func TetherHALInactive(dump string)bool{
  }
  return inactive&&!active
 }
+
+// AOSP hides the actual HAL state after isOffloadDisabled becomes true.
+// Only an already verified idle HAL may carry that proof across our own
+// preference write. A previously active or unknown HAL never qualifies.
+type TetherHALState uint8
+
+const (
+ TetherHALUnknown TetherHALState = iota
+ TetherHALStopped
+ TetherHALRunning
+ TetherHALMasked
+)
+
+type TetherHALView struct {
+ State TetherHALState
+ Idle bool
+}
+
+func ReadTetherHALView(dump string) TetherHALView {
+ var view TetherHALView
+ states, upstream, idle, noCurrent := 0, 0, false, false
+ for _, line := range strings.Split(dump, "\n") {
+  switch line = strings.TrimSpace(line); line {
+  case "Offload HALs not started":
+   view.State = TetherHALStopped
+   states++
+  case "Offload HALs started":
+   view.State = TetherHALRunning
+   states++
+  case "Offload disabled":
+   view.State = TetherHALMasked
+   states++
+  case "Upstream wanted: false":
+   idle = true
+   upstream++
+  case "Upstream wanted: true":
+   upstream++
+  case "Current upstream interface(s): null":
+   noCurrent = true
+  }
+ }
+ if states!=1 { return TetherHALView{} }
+ view.Idle=idle&&noCurrent&&upstream==1
+ return view
+}
+
+func (v TetherHALView) CanPrepare() bool {
+ if v.State==TetherHALStopped {return true}
+ // The stock master has no requested upstream, so no active tether
+ // forwarding is being hidden by the preference. If a hotspot was
+ // already forwarding under a hidden setting we cannot assume that.
+ return v.State==TetherHALMasked&&v.Idle
+}
+
+func (v TetherHALView) CanUseOwnedPause(before TetherHALView, disabled bool) bool {
+ return disabled&&before.CanPrepare()&&(v.State==TetherHALStopped||v.State==TetherHALMasked)
+}

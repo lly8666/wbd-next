@@ -30,7 +30,7 @@ func(p TetherPlan) valid()bool{
  s,e:=netip.ParsePrefix(p.Subnet)
  l,f:=netip.ParsePrefix(p.Lease)
  if p.Slot != 0 {
-  if p.Version!=2 || p.Slot<1 || p.Slot>4 || p.DNSAddress!="" || p.DNSPort!=0&&(p.DNSPort<49152||p.DNSPort>65535) {return false}
+  if (p.Version!=2&&p.Version!=3) || p.Slot<1 || p.Slot>4 || p.DNSAddress!="" || p.DNSPort!=0&&(p.DNSPort<49152||p.DNSPort>65535) {return false}
  } else if p.Version!=1 {return false}
  if p.Slot==0&&(p.DNSPort!=0||p.DNSAddress!=""){
   a,err:=netip.ParseAddr(p.DNSAddress)
@@ -74,6 +74,14 @@ func(p TetherPlan) commands()[]tetherCommand{
  }
  if p.Slot!=0{
   out=append(out,p.ip6Rules()...)
+  if p.Version>=3 {
+   // Only forwarded IPv6 is refused. Locally intercepted DNS, router
+   // advertisements, neighbour discovery and the outer carrier stay local.
+   for _,dir:=range []string{"-i","-o"} {
+    out=append(out,tetherCommand{"filter6",[]string{"FORWARD",dir,p.Downstream,
+      "-m","comment","--comment",marker,"-j","REJECT","--reject-with","icmp6-adm-prohibited"}})
+   }
+  }
   if p.DNSPort!=0{
    for _,proto:=range []string{"tcp","udp"}{
     out=append(out,tetherCommand{"proxy4",SystemDNSProxyRow(false,p.Downstream,p.Subnet,marker,proto,uint16(p.DNSPort),true)})
@@ -181,6 +189,7 @@ func(s *TetherOwner) state(p TetherPlan)([]bool,error){
  type chainSpec struct{kind,table,chain string;v6 bool}
  chains:=[]chainSpec{{"filter","filter","FORWARD",false},{"nat","nat","POSTROUTING",false},
      {"filter","filter","INPUT",false},{"nat","nat","PREROUTING",false}}
+ if p.Version>=3 {chains=append(chains,chainSpec{"filter6","filter","FORWARD",true})}
  if p.Slot!=0&&p.DNSPort!=0 {chains=append(chains,chainSpec{"proxy4","mangle","PREROUTING",false},
      chainSpec{"proxy6","mangle","PREROUTING",true})}
  for _,pair:=range chains{
@@ -209,10 +218,11 @@ func(s *TetherOwner) change(c tetherCommand,add bool)error{
  table:=c.kind
  a:=[]string{}
  if c.kind=="proxy4"||c.kind=="proxy6"{table="mangle"}
- if c.kind=="proxy6"{a=append(a,DNS6Tool)}
+ if c.kind=="filter6" {table="filter"}
+ if c.kind=="proxy6"||c.kind=="filter6"{a=append(a,DNS6Tool)}
  a=append(a,"-w","2","-t",table)
  if !add{_,e:=s.fw(append(append(a,"-D"),c.args...)...);return e}
- if table=="mangle"{_,e:=s.fw(append(append(a,"-I"),c.args...)...);return e}
+ if table=="mangle"||c.kind=="filter6"{_,e:=s.fw(append(append(a,"-I"),c.args...)...);return e}
  if c.kind=="filter"&&c.args[0]=="FORWARD" {
   // Leave Android's firewall/bandwidth chains in place; our verified
   // scoped pair goes immediately before the tether-only terminal DROP.
@@ -264,7 +274,7 @@ func writeTether(path string,p TetherPlan)error{
 func(s *TetherOwner) remove(p TetherPlan)error{
  seen,e:=s.state(p);if e!=nil{return e}
  cmds:=p.commands()
- for _,kind:=range []string{"rule","rule6","proxy4","proxy6","nat","filter"}{
+ for _,kind:=range []string{"rule","rule6","proxy4","proxy6","nat","filter","filter6"}{
   for i:=len(cmds)-1;i>=0;i--{if seen[i]&&cmds[i].kind==kind{if e=s.change(cmds[i],false);e!=nil{return e}}}
  }
  if e=s.changeRoutes(cmds,seen,false);e!=nil{return e}
@@ -279,7 +289,7 @@ func RecoverTether(ip,fw Runner,path string,batches ...DirectBatch)error{
 }
 func NewTether(ip,fw Runner,path string,p TetherPlan,batches ...DirectBatch)(*TetherOwner,error){
  p.Version=1
- if p.Slot!=0{p.Version=2}
+ if p.Slot!=0{p.Version=3}
  if ip==nil||fw==nil||!p.valid(){return nil,fmt.Errorf("invalid tether scope")}
  l,e:=tetherOwnerLock(path,tetherJournal,"tether-owner.lock");if e!=nil{return nil,e}
  s:=&TetherOwner{ip:ip,fw:fw,path:path,lock:l,plan:p,batch:optionalDirectBatch(batches)}
@@ -291,7 +301,7 @@ func NewTether(ip,fw Runner,path string,p TetherPlan,batches ...DirectBatch)(*Te
  if e=writeTether(path,p);e!=nil{return fail(e)}
  cmds:=p.commands()
  if e=s.changeRoutes(cmds,nil,true);e!=nil{return fail(errors.Join(e,s.remove(p)))}
- for _,kind:=range []string{"filter","nat","proxy4","proxy6","rule6","rule"}{
+ for _,kind:=range []string{"filter6","filter","nat","proxy4","proxy6","rule6","rule"}{
   for _,c:=range cmds{if c.kind==kind{if e=s.change(c,true);e!=nil{return fail(errors.Join(e,s.remove(p)))}}}
  }
  seen,e=s.state(p);if e!=nil{return fail(errors.Join(e,s.remove(p)))}
