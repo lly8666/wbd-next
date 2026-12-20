@@ -1,0 +1,109 @@
+name: H3095 Android 16 tether DNS and foreground qualification
+on:
+  push:
+    branches: [experiment/m0-win-android-integration-h3085]
+    paths: [.github/workflows/qa-m0-h3095-tether-android16.yml, tools/m0_android_h3095_tether_check.py, tools/m0_android_h3095_port53.c]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  stock:
+    if: contains(github.event.head_commit.message, '[h3095-stock-android]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 19
+    env:
+      PRODUCT: 53b16bc9f4f582bdee46430f26cb11e1455227c0
+      WBD_H3095_TETHER: '1'
+      APK_RUN: '50647627503'
+      PEER_RUN: '50572954662'
+      PEER_PRODUCT: 0dcc8b0b4e0957bff367bed831cd64d398d15d7a
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {ref: '${{ github.sha }}', fetch-depth: 30, persist-credentials: false}
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {ref: '${{ env.PEER_PRODUCT }}', path: frozen-peer-product, persist-credentials: false}
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
+        with: {distribution: temurin, java-version: '17'}
+      - name: Bind signed client and unchanged peer to exact sources
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git diff --exit-code "$PRODUCT" "$GITHUB_SHA" -- android/ r0/ crates/ Cargo.toml Cargo.lock tools/m0_android_root_native_build.sh ':(exclude,glob)r0/**/*_test.go'
+          for i in $(seq 1 48); do
+            status="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$APK_RUN" --jq '.status')"
+            [[ "$status" == completed ]] && break
+            sleep 10
+          done
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$APK_RUN" |
+            jq -e --arg product "$PRODUCT" '.status=="completed" and .conclusion=="success" and .head_sha==$product'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$APK_RUN/artifacts" |
+            jq -e --arg product "$PRODUCT" '[.artifacts[] | select(.name=="h3095-android-tether-amd64" and (.expired|not) and .workflow_run.head_sha==$product)] | length==1'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17343814966" |
+            jq -e --arg product "$PEER_PRODUCT" --arg run "$PEER_RUN" '
+              .name=="m0-android-root-linux-peer" and (.expired|not) and
+              .workflow_run.head_sha==$product and (.workflow_run.id|tostring)==$run'
+          paths=(crates r0/go_overlay/internal/realityfront r0/go_overlay/internal/faketcp Cargo.toml Cargo.lock)
+          git ls-tree "$PRODUCT" -- "${paths[@]}" > "$RUNNER_TEMP/client-transport-trees"
+          git -C frozen-peer-product ls-tree "$PEER_PRODUCT" -- "${paths[@]}" > "$RUNNER_TEMP/peer-transport-trees"
+          cmp "$RUNNER_TEMP/client-transport-trees" "$RUNNER_TEMP/peer-transport-trees"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: h3095-android-tether-amd64
+          path: candidate
+          run-id: ${{ env.APK_RUN }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: m0-android-root-linux-peer
+          path: peer-download
+          run-id: ${{ env.PEER_RUN }}
+          github-token: ${{ github.token }}
+      - name: Official stock AVD, signatures and Linux peer
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:?official Android SDK}"
+          "$sdk/cmdline-tools/latest/bin/sdkmanager" --install 'platforms;android-35' 'build-tools;35.0.0' 'platform-tools' 'emulator' 'system-images;android-36;default;x86_64' 'ndk;27.2.12479018'
+          echo "$sdk/platform-tools" >> "$GITHUB_PATH"
+          "$sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android28-clang" \
+            -O2 -Wall -Wextra -Werror tools/m0_android_h3095_port53.c -o "$RUNNER_TEMP/hold-port53"
+          test -c /dev/kvm
+          test -c /dev/net/tun
+          if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm; fi
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq iproute2 iptables iputils-ping openssl libpulse0 dnsmasq-base tcpdump
+          mkdir linux-peer
+          tar -xf peer-download/linux-bundle.tar -C linux-peer
+          (cd linux-peer && sha256sum -c SHA256SUMS)
+          (cd candidate && sha256sum -c SHA256SUMS)
+          "$sdk/build-tools/35.0.0/apksigner" verify candidate/WBD-Root-0.3095-amd64.apk
+      - name: Plain system DNS, new family boundary and exact Stop with actual authorized connections
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: python3 -u tools/m0_android_h3095_tether_check.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: "!cancelled()"
+        with:
+          name: h3095-system-dns-android16
+          path: h3095-system-dns-android16.json
+          if-no-files-found: warn
+          retention-days: 14
+  linux-scoped:
+    if: contains(github.event.head_commit.message, '[h3095-stock-android]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 9
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with: {go-version: '1.23.12', check-latest: false, cache: false}
+      - name: Two independent downstream scopes with netd-like default DROP
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d)
+          cp -a r0/go_overlay/internal/v4productcli/rootjournal/. "$work/"
+          cd "$work"
+          go mod init wbd-h3095-scoped
+          go get golang.org/x/sys@v0.30.0
+          sudo -n env "PATH=$PATH" "GOMODCACHE=$(go env GOMODCACHE)" WBD_B104_REAL_NS=1 "WBD_B104_SOCKET_FIXTURE=$PWD/testdata/B104-forwarding-sockets.py" go test -count=1 -v -run 'Test(B104TetherIPv4RealDownstream|H3095TetherTwoDownstreamsKeepIndependentKernelOwnership)' .

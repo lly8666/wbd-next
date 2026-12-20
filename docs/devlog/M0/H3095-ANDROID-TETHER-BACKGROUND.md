@@ -18,3 +18,6 @@ IPv6 NAT 作为通用前提；只使用用户选择的 IPv4 DNS 路径，保留 
 
 开发验证独立报告，模拟器和 Linux fixture 不替代实机 Wi-Fi/USB、
 OEM 硬件/BPF 转发及后台省电设置的证据。
+
+托管验收分别执行 stock Android 既有 DNS（带独立模拟平台 53 监听）、
+Linux 两下游真实转发和设置保存，不用 UI 检查代替实体热点/USB。

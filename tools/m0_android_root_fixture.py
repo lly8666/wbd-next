@@ -87,8 +87,13 @@ def hosted():
                  os.environ.get("WBD_H3092_STALL")=="1" and
                  os.environ.get("H3092_MODE") in ("fixed6","off") and
                  os.environ.get("PRODUCT")=="011c351c50e789f9a8a51352e7eff759bd855dba")
+    h3095_tether=(selected_ref=="refs/heads/experiment/m0-win-android-integration-h3085" and
+                 os.environ.get("GITHUB_EVENT_NAME")=="push" and
+                 os.environ.get("GITHUB_WORKFLOW")=="H3095 Android 16 tether DNS and foreground qualification" and
+                 os.environ.get("WBD_H3095_TETHER")=="1" and
+                 re.fullmatch(r"[0-9a-f]{40}",os.environ.get("PRODUCT","")) is not None)
     assert (selected_ref==REF or integration_replay or h3089_system_dns or h3090_game
-            or h3090_system or h3090_game_candidate or h3092_stall)
+            or h3090_system or h3090_game_candidate or h3092_stall or h3095_tether)
     assert os.environ.get("GITHUB_SHA")==run("git","rev-parse","HEAD").strip()
 
 

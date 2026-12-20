@@ -147,3 +147,64 @@ func TestB104TetherIPv4RealDownstream(t *testing.T){
  x.client(down,"192.0.2.10","18080","direct")
  t.Log("B104_TETHER_IPV4_STOP_RESTORED_PASS")
 }
+
+func TestH3095TetherTwoDownstreamsKeepIndependentKernelOwnership(t *testing.T){
+ x:=b104Setup(t)
+ wifi,usb,r,tun,wan:=x.newNS("wifi"),x.newNS("usb"),x.newNS("router"),x.newNS("tun"),x.newNS("wan")
+ x.link(wifi,"down0",r,"ap0");x.link(usb,"down1",r,"usb0")
+ x.link(r,"wbdtun0",tun,"tunpeer0");x.link(r,"wan0",wan,"wanpeer0")
+ x.addr(wifi,"down0","192.168.43.2/24");x.addr(r,"ap0","192.168.43.1/24")
+ x.addr(usb,"down1","192.168.44.2/24");x.addr(r,"usb0","192.168.44.1/24")
+ x.addr(r,"wbdtun0","10.66.0.2/32");x.addr(tun,"tunpeer0","10.66.0.1/24")
+ x.addr(r,"wan0","172.20.0.1/24");x.addr(wan,"wanpeer0","172.20.0.2/24")
+ x.addr(tun,"tunpeer0","192.0.2.10/32")
+ x.addr(wan,"wanpeer0","192.0.2.10/32");x.addr(wan,"wanpeer0","192.0.2.20/32")
+ x.in(wifi,"ip","route","add","default","via","192.168.43.1")
+ x.in(usb,"ip","route","add","default","via","192.168.44.1")
+ for _,d:=range []string{"192.0.2.10/32","192.0.2.20/32"}{x.in(r,"ip","route","add",d,"dev","wan0")}
+ for _,d:=range []string{"192.168.43.0/24","192.168.44.0/24"}{x.in(wan,"ip","route","add",d,"via","172.20.0.1")}
+ x.in(r,"sysctl","-qw","net.ipv4.ip_forward=1")
+ for _,dev:=range []string{"all","wbdtun0","wan0","ap0","usb0"}{x.in(r,"sysctl","-qw","net.ipv4.conf."+dev+".rp_filter=0")}
+ x.in(r,"iptables","-N","tetherctrl_FORWARD")
+ x.in(r,"iptables","-A","FORWARD","-j","tetherctrl_FORWARD")
+ for _,dev:=range []string{"ap0","usb0"}{
+  x.in(r,"iptables","-A","tetherctrl_FORWARD","-i",dev,"-o","wan0","-j","ACCEPT")
+  x.in(r,"iptables","-A","tetherctrl_FORWARD","-i","wan0","-o",dev,"-j","ACCEPT")
+ }
+ x.in(r,"iptables","-A","tetherctrl_FORWARD","-j","DROP")
+ x.addr(r,"ap0","fd42:43::1/64");x.addr(wifi,"down0","fd42:43::2/64")
+ x.in(r,"sysctl","-qw","net.ipv6.conf.all.forwarding=1")
+ x.in(r,"ip","-6","route","add","2001:db8:52::/64","dev","wan0")
+ ip,fw:=x.runner(r,"ip"),x.runner(r,"iptables")
+ before:=[]string{"-6","route","get","2001:db8:52::53","from","fd42:43::2","iif","ap0"}
+ if s,e:=ip(before...);e!=nil{t.Fatalf("baseline IPv6 fixture: %v %s",e,s)}
+ x.server(tun,"192.0.2.10","18080","10.66.0.2","business")
+ x.server(wan,"192.0.2.10","18080","192.168.43.2","direct")
+ x.server(wan,"192.0.2.20","18080","192.168.43.2","split")
+ own:=func(slot int,name,net string)*TetherOwner{
+  path:=filepath.Join(t.TempDir(),"owner","tether-journal.json")
+  safeFW:=func(args ...string)(string,error){
+   if args[0]==DNS6Tool{return x.runner(r,"ip6tables")(args[1:]...)}
+   return fw(args...)
+  }
+  v,e:=NewTether(ip,safeFW,path,TetherPlan{Tun:"wbdtun0",Downstream:name,Subnet:net,Lease:"10.66.0.2/32",Slot:slot,
+   DirectCIDRs:[]string{"192.0.2.20/32"}})
+  if e!=nil{t.Fatal(e)}
+  return v
+ }
+ ap:=own(1,"ap0","192.168.43.0/24");defer ap.Stop()
+ x.client(wifi,"192.0.2.10","18080","business")
+ if _,e:=ip(before...);e==nil{t.Fatal("tether IPv6 egress was not rejected")}
+ other:=own(2,"usb0","192.168.44.0/24");defer other.Stop()
+ x.client(wifi,"192.0.2.20","18080","split")
+ x.client(usb,"192.0.2.10","18080","business")
+ if e:=ap.Stop();e!=nil{t.Fatal(e)}
+ x.absent(r,"19851","wbd-next-root-tether-v2-1",false)
+ if s,e:=ip(before...);e!=nil{t.Fatalf("IPv6 owner did not remove its scope: %v %s",e,s)}
+ x.client(wifi,"192.0.2.10","18080","direct")
+ x.client(usb,"192.0.2.10","18080","business")
+ if e:=other.Stop();e!=nil{t.Fatal(e)}
+ x.absent(r,"19852","wbd-next-root-tether-v2-2",false)
+ x.in(r,"iptables","-C","tetherctrl_FORWARD","-j","DROP")
+ t.Log("H3095_DUAL_SCOPED_TETHER_FORWARD_SPLIT_IPV6_STOP_PASS")
+}
