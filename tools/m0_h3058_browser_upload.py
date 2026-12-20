@@ -275,6 +275,10 @@ def resource_delta(before,after,data):
 
 def measure(out, server_cmd, client_cmd, unix, source, host, shape, browser, sample_resources=None):
     assert os.environ.get("WBD_H3058_BROWSER_UPLOAD")=="1" and os.environ["GITHUB_ACTIONS"]=="true"
+    if os.environ.get("WBD_H3086_SPEEDTEST_GROUP"):
+        assert browser=="edge" and os.environ.get("WBD_H3085_BROWSER_UPLOAD")=="1"
+        from m0_h3086_speedtest import measure as public_speedtest
+        return public_speedtest(out, ["wsl.exe","-d","Ubuntu","-u","root","--"], server_cmd, unix, host, shape)
     script=pathlib.Path(__file__).resolve()
     log=out/"h3058-browser-origin.log"
     rows=[]
