@@ -457,7 +457,7 @@ public final class RootClientService extends Service {
             if(appDnsChoices>1||(appDnsChoices==1&&!NativePayload.hasManagedDNS(this)))
                 throw new IllegalArgumentException("请选择当前安装包支持的一种 DNS 方式。");
             if(appDnsChoices==1&&!PhysicalNetwork.plainDNSAvailable(this,chosen))
-                throw new IllegalArgumentException("私人 DNS 已启用。请用跟随系统，或自行关闭私人 DNS 后再使用托管解析。");
+                throw new IllegalArgumentException("Android 私人 DNS 正在运行。托管模式仅处理明文 DNS；请保留私人 DNS 并选择跟随系统。");
             if(tether!=null&&(!allApps||fecMode.startsWith("game")))
                 throw new IllegalArgumentException("Sharing requires Normal mode with all apps selected.");
             if(nativeHealthSeconds!=15||appTcpDNS||systemDNS||systemDNS6||!ipv6Gateway.isEmpty())
