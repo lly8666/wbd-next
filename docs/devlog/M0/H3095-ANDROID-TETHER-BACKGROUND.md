@@ -1,7 +1,7 @@
 # H3095 Android 热点与 USB、托管 DNS 共存和后台常驻
 
 ```feature-impact
-{"kind":"updated","ids":["android-root-client"],"reason":"Keep the device and tether DNS owners on separate sockets, reconcile active Wi-Fi/USB downstreams in the Root system scope, and let the user retain the foreground tunnel after removing the app task."}
+{"kind":"updated","ids":["android-root-client","android-root-tether"],"reason":"Keep the device and tether DNS owners on separate sockets, reconcile active Wi-Fi/USB downstreams in the Root system scope, and let the user retain the foreground tunnel after removing the app task."}
 ```
 
 诊断 (27) 到达租约读回和 APP_FAMILY_READY，UID_APPLY 两次失败，

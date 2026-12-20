@@ -1,0 +1,59 @@
+{
+  "schema_version": 1,
+  "id": "android-root-tether",
+  "name": "Android Root Wi-Fi／USB 共享和后台常驻",
+  "summary": "全系统 TUN 按 Android 共享接口动态启停转发，保留 DNS 与 IPv6 边界；可保持用户创建的前台会话。",
+  "owner": "M0",
+  "stage": "experimental",
+  "development_branch": "experiment/m0-win-android-integration-h3085",
+  "available_on": [
+    "experiment/m0-win-android-integration-h3085"
+  ],
+  "defaults": {
+    "system_tun_tether_auto": true,
+    "background_resident": false,
+    "device_vpn_required": false
+  },
+  "usage": {
+    "cli": "Android Root 系统连接原入口；不改外层或认证参数。",
+    "config": "全系统 TUN 自动跟随 Wi-Fi 热点/USB；设置可选后台常驻。",
+    "gui": "状态单独显示共享、后台开关及 STOP；系统仍控制共享与电池权限。"
+  },
+  "code_refs": [
+    "android/root-app/src/org/wbdnext/rootclient/RootTetherSnapshot.java",
+    "android/root-app/src/org/wbdnext/rootclient/RootBackgroundSetting.java",
+    "r0/go_overlay/internal/v4productcli/android_live_tether_android.go",
+    "r0/go_overlay/internal/v4productcli/dnsnative/system_relay_linux.go"
+  ],
+  "doc_refs": [
+    "docs/devlog/M0/H3095-ANDROID-TETHER-BACKGROUND.md"
+  ],
+  "verification": [
+    {
+      "platform": "Hosted Linux kernel local DNS",
+      "scope": "Same high-port production DNS mechanism; actual IPv4/IPv6-origin UDP/TCP in both startup orders, IPv4 split upstream and AAAA empty, no IPv6 NAT.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "53b16bc9f4f582bdee46430f26cb11e1455227c0",
+      "evidence": "https://github.com/lly8666/wbd-next/actions/runs/50647627502"
+    },
+    {
+      "platform": "Hosted Linux dual downstream",
+      "scope": "Android-like tether drop chain, two real independent routed sockets, TUN substitute, direct route, IPv6 forwarding boundary and scoped withdrawal. No physical Wi-Fi, USB or vendor hardware offload.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "4126c6472d797022ca121070d74f36b01de4d2ce",
+      "evidence": "https://github.com/lly8666/wbd-next/actions/runs/50647960948"
+    },
+    {
+      "platform": "Physical Android 16",
+      "scope": "Actual Wi-Fi hotspot and USB, active hardware/eBPF variants, phone Root manager and long background survival.",
+      "status": "NOT_RUN",
+      "source_sha": null,
+      "evidence": null
+    }
+  ],
+  "limitations": [
+    "自动共享依赖 Android 16 公共回调与可核实的实际共享快路径；不会静默接管不受支持的 OEM 硬件卸载。",
+    "连接保持使用当前前台服务，不绕过强制停止或电池限制；不开机自启，不在断开时常驻。"
+  ],
+  "promotion": null
+}

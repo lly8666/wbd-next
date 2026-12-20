@@ -102,7 +102,6 @@
     {"platform":"Stock Android API36 x86_64 / exact H3074 APK","scope":"PackageManager exact service, sharing controls, system consent and denial. Host default-network gate. No Root business or physical tether/cellular.","status":"FUNCTIONAL_PASS","source_sha":"ce36b629fa3a1ff105bc691a34299a71272433de","evidence":"docs/evidence/M0/H3074-ANDROID-ENTRY-SCOPED-RESULT.json"}
   ],
   "limitations": [
-    "H3095 不将受控 Linux 双下游或 stock Android DNS 测试当作实体热点/USB 验证；活动且无法核实的硬件加速不会被强制接管。",
     "H3080 early route fallback keeps the OUTPUT guard. Physical cellular playback unverified.",
     "No provisioning or acquisition of privileges; user's existing authorized device manager only.",
     "Applications use IPv4. Managed DNS terminates local ordinary queries addressed to IPv6 resolvers and uses only the chosen IPv4 upstream policy; it does not forward DNS to an IPv6 server. IPv6 server addresses are supported independently from inner IPv6; Android Private DNS and application-encrypted DNS are not altered. Real cellular, authorized physical manager and hotspot forwarding are separate qualifications.",

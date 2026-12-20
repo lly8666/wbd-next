@@ -12,9 +12,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 19
     env:
-      PRODUCT: 53b16bc9f4f582bdee46430f26cb11e1455227c0
+      PRODUCT: c1f3321d1a785e73d203adf7cc893c4a792e4665
       WBD_H3095_TETHER: '1'
-      APK_RUN: '50647627503'
+      APK_RUN: '50648084673'
       PEER_RUN: '50572954662'
       PEER_PRODUCT: 0dcc8b0b4e0957bff367bed831cd64d398d15d7a
     steps:
