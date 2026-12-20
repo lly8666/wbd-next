@@ -56,7 +56,12 @@ def guest(*args, timeout=20):
 
 def hosted():
     assert os.environ.get("GITHUB_ACTIONS")=="true" and os.environ.get("RUNNER_ENVIRONMENT")=="github-hosted"
-    assert os.environ.get("GITHUB_REF")==REF
+    selected_ref=os.environ.get("GITHUB_REF")
+    integration_replay=(selected_ref=="refs/heads/experiment/m0-win-android-integration-h3085" and
+                        os.environ.get("GITHUB_EVENT_NAME")=="push" and
+                        os.environ.get("WBD_H3085_ANDROID_REPLAY")=="1" and
+                        os.environ.get("WBD_ANDROID_ARTIFACT_SOURCE")=="0dcc8b0b4e0957bff367bed831cd64d398d15d7a")
+    assert selected_ref==REF or integration_replay
     assert os.environ.get("GITHUB_SHA")==run("git","rev-parse","HEAD").strip()
 
 

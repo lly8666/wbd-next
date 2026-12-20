@@ -18,6 +18,7 @@ jobs:
     env:
       WBD_ANDROID_MODE_CASE: ${{ matrix.case }}
       WBD_ANDROID_ARTIFACT_SOURCE: 0dcc8b0b4e0957bff367bed831cd64d398d15d7a
+      WBD_H3085_ANDROID_REPLAY: '1'
       NATIVE_RUN: '50572954662'
       WBD_ANDROID_OWNER_PKG: org.wbdnext.rootclient.h3084qual
       WBD_ANDROID_REQUIRE_BUDGET_TRANSITION: '1'
