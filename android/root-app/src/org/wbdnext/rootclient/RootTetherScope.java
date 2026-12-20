@@ -14,13 +14,28 @@ import java.util.Set;
 import java.util.concurrent.Executor;
 
 // Public API 36 tethering callback, reflected only to keep the existing
-// SDK35 build fallback. No hidden API, root command or tethering mutation.
+// SDK35 build fallback. The only calls are public register/unregister.
+// Also accept the best-effort platform offload status event when the
+// framework delivers it to this registered subscriber. No hidden API
+// lookup, permission change or tethering mutation is performed.
 final class RootTetherScope implements AutoCloseable {
-    interface Listener { void changed(List<RootTetherScope> scopes); }
+    interface Listener { void changed(List<RootTetherScope> scopes,int hardwareStatus); }
     final String iface,subnet;
     final int index,type;
     private Object manager,callback;
     private Method unregister;
+    private int hardwareStatus=-1;
+    private List<RootTetherScope> observed=Collections.emptyList();
+    private boolean queued;
+    private final android.os.Handler main=new android.os.Handler(android.os.Looper.getMainLooper());
+    private void deliver(Listener listener){
+        if(queued)return;
+        queued=true;
+        main.postDelayed(()->{
+            queued=false;
+            if(callback!=null)listener.changed(observed,hardwareStatus);
+        },75L);
+    }
     private RootTetherScope(String iface,String subnet,int index){
         this(iface,subnet,index,-1);
     }
@@ -75,7 +90,15 @@ final class RootTetherScope implements AutoCloseable {
                         }
                     }
                     Collections.sort(result,(x,y)->x.iface.compareTo(y.iface));
-                    listener.changed(result);
+                    handle.observed=result;
+                    handle.deliver(listener);
+                    return null;
+                case "onOffloadStatusChanged":
+                    if(handle.callback!=null&&args!=null&&args.length==1&&args[0] instanceof Integer){
+                        int state=(Integer)args[0];
+                        handle.hardwareStatus=state>=0&&state<=2?state:-1;
+                        handle.deliver(listener);
+                    }
                     return null;
                 default:return null;
             }

@@ -18,6 +18,7 @@ final class RootTetherSnapshot implements AutoCloseable {
     private List<RootTetherScope> observed=Collections.emptyList();
     private String upstream="";
     private boolean enabled;
+    private int hardwareStatus=-1;
     private boolean closed;
     private String last;
     RootTetherSnapshot(File directory,String generation,boolean enabled) {
@@ -30,14 +31,15 @@ final class RootTetherSnapshot implements AutoCloseable {
     synchronized void watch(Context c,String upstream,Runnable error)throws Exception{
         this.upstream=upstream;
         publish();
-        watcher=RootTetherScope.watch(c,scopes->{
-            try{update(scopes);}
+        watcher=RootTetherScope.watch(c,(scopes,offload)->{
+            try{update(scopes,offload);}
             catch(Exception unable){error.run();}
         });
     }
-    private synchronized void update(List<RootTetherScope> scopes)throws Exception{
+    private synchronized void update(List<RootTetherScope> scopes,int offload)throws Exception{
         if(closed)return;
         observed=scopes;
+        hardwareStatus=offload;
         publish();
     }
     synchronized void setEnabled(boolean value)throws Exception{
@@ -48,7 +50,7 @@ final class RootTetherSnapshot implements AutoCloseable {
         catch(Exception failure){enabled=prior;throw failure;}
     }
     private void publish()throws Exception{
-        StringBuilder out=new StringBuilder("v2 "+android.os.Process.myUid()+" "+(enabled?"1":"0")+"\n");
+        StringBuilder out=new StringBuilder("v3 "+android.os.Process.myUid()+" "+(enabled?"1":"0")+" "+hardwareStatus+"\n");
         int count=0;
         if(enabled)for(RootTetherScope scope:observed){
             if(!scope.wifiOrUsb()||scope.iface.equals(upstream))continue;

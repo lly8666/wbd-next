@@ -85,7 +85,7 @@ func tetherTCRead(iface net.Interface)([]TetherBPFHook,error){
   name:=strings.TrimRight(string(opts[7]),"\x00")
   pin,_,_:=tetherBPFName(name)
   if pin==""{
-   if strings.Contains(name,"schedcls_tether_"){return nil,fmt.Errorf("unknown tether BPF name")}
+   if looksLikeTetherBPF(name){return nil,fmt.Errorf("unknown tether BPF name")}
    continue
   }
   flags:=tetherTC32(opts[9])
@@ -99,6 +99,10 @@ func tetherTCRead(iface net.Interface)([]TetherBPFHook,error){
   out=append(out,h)
  }
  return out,nil
+}
+func looksLikeTetherBPF(name string)bool{
+ name=strings.ToLower(name)
+ return strings.Contains(name,"tether")||strings.Contains(name,"offload")
 }
 func tetherBPFSyscall()uintptr{if runtime.GOARCH=="arm64"{return 280};return 321}
 func tetherPinFD(pin string)(int,uint32,error){
@@ -190,7 +194,9 @@ func WatchTetherBPFPause(k TetherBPFIO,path,selected string,onChange func())(fun
     a,e:=tetherTCAttrs(m.Data[20:]);if e!=nil{changed();return}
     if strings.TrimRight(string(a[1]),"\x00")!="bpf"{continue}
     opts,e:=tetherTCAttrs(a[2]);if e!=nil{changed();return}
-    _,upload,_:=tetherBPFName(strings.TrimRight(string(opts[7]),"\x00"));if upload{changed();return}
+    name:=strings.TrimRight(string(opts[7]),"\x00")
+    pin,upload,_:=tetherBPFName(name)
+    if upload||(pin==""&&looksLikeTetherBPF(name)){changed();return}
    }
   }
  }()

@@ -53,6 +53,20 @@ func restoreOffload(run Runner,path string)error{
 type TetherOffloadOwner struct{run Runner;path string;lock *os.File;changed bool}
 func (s *TetherOffloadOwner) Changed()bool{return s!=nil&&s.changed}
 func NewTetherOffload(run Runner,path string,halInactive bool)(*TetherOffloadOwner,error){
+ return armTetherOffload(run,path,halInactive)
+}
+
+// ArmTetherOffload prevents a future stock HAL start. If Android says it
+// is currently active, this does NOT stop it and is not permission to
+// apply downstream routes. The live owner must wait for a separate proof.
+func ArmTetherOffload(run Runner,path string,state TetherHardwareState)(*TetherOffloadOwner,error){
+ if state!=TetherHardwareInactive&&state!=TetherHardwareActive{
+  return nil,fmt.Errorf("hardware state unavailable")
+ }
+ return armTetherOffload(run,path,true)
+}
+
+func armTetherOffload(run Runner,path string,maySetPreference bool)(*TetherOffloadOwner,error){
  if run==nil{return nil,fmt.Errorf("missing offload settings runner")}
  l,e:=tetherOwnerLock(path,tetherOffloadJournal,"tether-offload-owner.lock");if e!=nil{return nil,e}
  fail:=func(e error)(*TetherOffloadOwner,error){return nil,errors.Join(e,l.Close())}
@@ -62,7 +76,7 @@ func NewTetherOffload(run Runner,path string,halInactive bool)(*TetherOffloadOwn
  old,e:=ReadTetherOffload(run);if e!=nil{return fail(e)}
  s:=&TetherOffloadOwner{run:run,path:path,lock:l}
  if old=="1"{return s,nil} // already disabled by user; no write, no restore
- if !halInactive{return fail(fmt.Errorf("hardware offload running or unknown; stop existing sharing first"))}
+ if !maySetPreference{return fail(fmt.Errorf("hardware offload running or unknown; stop existing sharing first"))}
  f,e:=openNoFollow(path,syscall.O_WRONLY|syscall.O_CREAT|syscall.O_EXCL,0600)
  if e!=nil{return fail(e)}
  n,e:=f.WriteString(old);if e==nil&&n!=len(old){e=io.ErrShortWrite}
@@ -170,4 +184,34 @@ func (v TetherHALView) CanPrepare() bool {
 
 func (v TetherHALView) CanUseOwnedPause(before TetherHALView, disabled bool) bool {
  return disabled&&before.CanPrepare()&&(v.State==TetherHALStopped||v.State==TetherHALMasked)
+}
+
+type TetherHardwareState uint8
+
+const (
+ TetherHardwareUnobserved TetherHardwareState = iota
+ TetherHardwareInactive
+ TetherHardwareActive
+)
+
+// Android Tethering reports STOPPED=0, STARTED=1 and FAILED=2 to the
+// existing event subscriber; -1 means no such report was delivered. An
+// active report or an unmasked active dump always vetoes route takeover.
+// A masked dump is only a display of the preference, never a stop receipt.
+func TetherHardwareObservation(v TetherHALView, callback int) TetherHardwareState {
+ if callback==1||v.State==TetherHALRunning{return TetherHardwareActive}
+ if callback==0||callback==2||v.CanPrepare(){return TetherHardwareInactive}
+ return TetherHardwareUnobserved
+}
+
+func TetherHardwareAllowsCapture(v TetherHALView, callback int, ownedIdle, disabled bool) bool {
+ if !disabled{return false}
+ switch TetherHardwareObservation(v,callback) {
+ case TetherHardwareActive:
+  return false
+ case TetherHardwareInactive:
+  return true
+ default:
+  return ownedIdle&&v.State==TetherHALMasked
+ }
 }

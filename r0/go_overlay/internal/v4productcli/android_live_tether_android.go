@@ -32,6 +32,8 @@ const tetherLiveBPF = "tether-bpf-journal.json"
 const tetherLiveHAL = "/data/local/tmp/wbd-next-root/tether-offload-journal"
 
 var androidTetherSnapshotPath = regexp.MustCompile(`^/data/(data|user/[0-9]+)/org\.wbdnext\.rootclient(\.[A-Za-z0-9_.]+)?/files/wbd-tether-[0-9a-f]{32}\.state$`)
+var errAndroidTetherBPF=errors.New("sharing kernel BPF path not verified")
+var errAndroidTetherDNS=errors.New("sharing DNS listener not verified")
 var androidTetherInterfaceName = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,15}$`)
 type androidLiveTetherScope struct {
     name string
@@ -48,7 +50,7 @@ func tetherSettings(args ...string)(string,error){
 }
 func tetherLiveDump()(string,error){
     ctx,stop:=context.WithTimeout(context.Background(),3*time.Second);defer stop()
-    out,e:=exec.CommandContext(ctx,"dumpsys","-t","2","tethering").Output()
+    out,e:=exec.CommandContext(ctx,"dumpsys","-t","2","tethering","--short").Output()
     return string(out),e
 }
 func recoverAndroidLiveTether() error {
@@ -68,6 +70,7 @@ func recoverAndroidLiveTether() error {
 }
 type androidTetherDesired struct {
     enabled bool
+    halSignal int
     scopes []androidLiveTetherScope
 }
 func readAndroidTetherSnapshot(path string) (androidTetherDesired,error) {
@@ -84,7 +87,9 @@ func readAndroidTetherSnapshot(path string) (androidTetherDesired,error) {
     if len(b)>2048{return androidTetherDesired{},errors.New("oversized Android sharing snapshot")}
     rows:=strings.Split(strings.TrimSpace(string(b)),"\n")
     h:=strings.Fields(rows[0])
-    if len(rows)>5 || len(h)!=3 || h[0]!="v2" || (h[2]!="0"&&h[2]!="1") || (h[2]=="0"&&len(rows)!=1) {return androidTetherDesired{},errors.New("invalid Android sharing header")}
+    if len(rows)>5 || len(h)!=4 || h[0]!="v3" || (h[2]!="0"&&h[2]!="1") || (h[2]=="0"&&len(rows)!=1) {return androidTetherDesired{},errors.New("invalid Android sharing header")}
+    status,statusErr:=strconv.Atoi(h[3])
+    if statusErr!=nil||status< -1||status>2||strconv.Itoa(status)!=h[3]{return androidTetherDesired{},errors.New("invalid Android hardware observation")}
     owner,e:=strconv.ParseUint(h[1],10,32)
     if e!=nil || owner<10000 || uint32(owner)!=stat.Uid {return androidTetherDesired{},errors.New("unverified Android sharing file owner")}
     out:=[]androidLiveTetherScope{}
@@ -100,7 +105,7 @@ func readAndroidTetherSnapshot(path string) (androidTetherDesired,error) {
         for _,v:=range out{if v.name==a[0]||v.index==ix{return androidTetherDesired{},errors.New("duplicate Android sharing interface")}}
         out=append(out,androidLiveTetherScope{a[0],ix,kind,p})
     }
-    return androidTetherDesired{enabled:h[2]=="1",scopes:out},nil
+    return androidTetherDesired{enabled:h[2]=="1",halSignal:status,scopes:out},nil
 }
 
 func openAndroidTetherSnapshotWatch(path string, out chan<- struct{}) (func(), error) {
@@ -147,7 +152,7 @@ func (o *androidLiveTetherOwner) Close() error {
     return errors.Join(e,o.bpf.Stop(e==nil),o.v6.Close(),o.v4.Close())
 }
 func startAndroidLiveTetherSlot(scope androidLiveTetherScope,slot int,c config,tun string,lease netip.Prefix,
-    direct []string,resolver *dnsnative.Resolver,bpfState string,events chan<- androidLiveTetherScope)(*androidLiveTetherOwner,error) {
+    direct []string,resolver *dnsnative.Resolver,events chan<- androidLiveTetherScope)(*androidLiveTetherOwner,error) {
     if scope.name==c.rawInterface || scope.name==tun || scope.prefix.Contains(c.localIP.Unmap()) ||
         scope.prefix.Contains(c.peerIP.Unmap()) || scope.prefix.Contains(lease.Addr()) {return nil,errors.New("sharing scope overlaps the carrier")}
     nic,e:=net.InterfaceByIndex(scope.index)
@@ -161,22 +166,21 @@ func startAndroidLiveTetherSlot(scope androidLiveTetherScope,slot int,c config,t
     if e=os.Mkdir(dir,0700);e!=nil&&!errors.Is(e,os.ErrExist){return nil,e}
     st,e:=os.Lstat(dir)
     if e!=nil||!st.IsDir()||st.Mode().Perm()!=0700{return nil,errors.New("invalid sharing owner directory")}
-    switch bpfState {case "enabled","disabled":default:return nil,errors.New("tether BPF state unavailable")}
     o:=&androidLiveTetherOwner{scope:scope}
     fail:=func(e error)(*androidLiveTetherOwner,error){return nil,errors.Join(e,o.Close())}
-    if bpfState=="enabled"{
-        hooks:=rootjournal.AndroidTetherBPFDownstreamIO(scope.name)
-        journal:=filepath.Join(dir,tetherLiveBPF)
-        o.bpf,e=rootjournal.NewTetherBPFPause(hooks,journal,scope.name)
-        if e!=nil{return fail(e)}
-        o.unwatch,e=rootjournal.WatchTetherBPFPause(hooks,journal,scope.name,func(){select{case events<-scope:default:}})
-        if e!=nil{return fail(e)}
-    }
+    // Inspect the scoped, live kernel classifier even on ROMs that don't
+    // expose the English mIsBpfEnabled text. A config bit isn't a route.
+    hooks:=rootjournal.AndroidTetherBPFDownstreamIO(scope.name)
+    journal:=filepath.Join(dir,tetherLiveBPF)
+    o.bpf,e=rootjournal.NewTetherBPFPause(hooks,journal,scope.name)
+    if e!=nil{return fail(fmt.Errorf("%w: %w",errAndroidTetherBPF,e))}
+    o.unwatch,e=rootjournal.WatchTetherBPFPause(hooks,journal,scope.name,func(){select{case events<-scope:default:}})
+    if e!=nil{return fail(fmt.Errorf("%w: %w",errAndroidTetherBPF,e))}
     plan:=rootjournal.TetherPlan{Tun:tun,Downstream:scope.name,Subnet:scope.prefix.String(),Lease:lease.String(),DirectCIDRs:direct,Slot:slot}
     if resolver!=nil {
         var seed [2]byte
         for attempt:=0;attempt<8;attempt++ {
-            if _,e=rand.Read(seed[:]);e!=nil{return fail(e)}
+            if _,e=rand.Read(seed[:]);e!=nil{return fail(fmt.Errorf("%w: %w",errAndroidTetherDNS,e))}
             port:=uint16(49152)+binary.BigEndian.Uint16(seed[:])%16384
             o.v4,e=dnsnative.StartSystem(context.Background(),uint64(scope.index),resolver,false,0,scope.name,port)
             if e==nil{
@@ -186,7 +190,7 @@ func startAndroidLiveTetherSlot(scope androidLiveTetherScope,slot int,c config,t
             }
             if !errors.Is(e,unix.EADDRINUSE){break}
         }
-        if e!=nil{return fail(e)}
+        if e!=nil{return fail(fmt.Errorf("%w: %w",errAndroidTetherDNS,e))}
     }
     o.route,e=rootjournal.NewTether(androidOwnedIP,androidOwnedDNSFirewall,filepath.Join(dir,tetherLiveStateName),plan,androidOwnedIPBatch)
     if e!=nil{return fail(e)}
@@ -214,7 +218,7 @@ func startAndroidLiveTether(c config,tun string,lease netip.Prefix,direct []stri
         var uncertain [4]bool
         var blocked androidLiveTetherScope
         var hal *rootjournal.TetherOffloadOwner
-        var halBefore rootjournal.TetherHALView
+        var observedIdle bool
         oldState:=""
         say:=func(state string){if state!=oldState{oldState=state;log.Print("V4_PUBLIC_ANDROID_TETHER_AUTO_"+state)}}
         reconcile:=func(){
@@ -234,35 +238,51 @@ func startAndroidLiveTether(c config,tun string,lease netip.Prefix,direct []stri
                 }
                 clear=clear&&!uncertain[i]
             }
+            withdraw:=func(){
+                for i,o:=range owners{if o!=nil{uncertain[i]=o.Close()!=nil;owners[i]=nil}}
+            }
             if !snapshot.enabled {
                 if e=hal.Stop(clear);e!=nil {say("FORWARD_UNAVAILABLE");return}
-                hal=nil
+                hal=nil;observedIdle=false
                 if clear{say("OFF")}else{say("FORWARD_UNAVAILABLE")}
                 return
             }
             dump, dumpErr:=tetherLiveDump()
-            view:=rootjournal.ReadTetherHALView(dump)
-            if hal==nil {
-                if dumpErr==nil&&view.CanPrepare(){
-                    hal,e=rootjournal.NewTetherOffload(tetherSettings,tetherLiveHAL,view.State==rootjournal.TetherHALStopped)
-                    if e==nil{halBefore=view}
-                }
-                if hal==nil{
-                    if len(desired)==0{say("WAITING")}else{say("OFFLOAD_UNAVAILABLE")}
+            view:=rootjournal.TetherHALView{}
+            if dumpErr==nil {view=rootjournal.ReadTetherHALView(dump)}
+            state:=rootjournal.TetherHardwareObservation(view,snapshot.halSignal)
+            if state==rootjournal.TetherHardwareActive {observedIdle=false}
+            if state==rootjournal.TetherHardwareInactive {observedIdle=true}
+            if hal==nil&&state!=rootjournal.TetherHardwareUnobserved {
+                hal,e=rootjournal.ArmTetherOffload(tetherSettings,tetherLiveHAL,state)
+                if e!=nil {
+                    if len(desired)==0{say("WAITING")}else{say("HARDWARE_PREFERENCE_UNAVAILABLE")}
                     return
                 }
+                // The preference changes the dump display. Read the new
+                // display and the callback before treating the pause as real.
                 dump,dumpErr=tetherLiveDump()
-                view=rootjournal.ReadTetherHALView(dump)
+                view=rootjournal.TetherHALView{}
+                if dumpErr==nil{view=rootjournal.ReadTetherHALView(dump)}
+                fresh,freshErr:=readAndroidTetherSnapshot(path)
+                if freshErr==nil && (fresh.halSignal!=snapshot.halSignal||!fresh.enabled) {
+                    select{case refresh<-struct{}{}:default:}
+                    return
+                }
             }
             if len(desired)==0{say("WAITING");return}
+            if hal==nil{withdraw();say("HARDWARE_UNOBSERVED");return}
             setting,settingErr:=rootjournal.ReadTetherOffload(tetherSettings)
-            if dumpErr!=nil||settingErr!=nil||!view.CanUseOwnedPause(halBefore,setting=="1"){
-                for i,o:=range owners{if o!=nil{uncertain[i]=o.Close()!=nil;owners[i]=nil}}
-                say("OFFLOAD_UNAVAILABLE");return
+            if settingErr!=nil||setting!="1"{withdraw();say("HARDWARE_PREFERENCE_UNAVAILABLE");return}
+            state=rootjournal.TetherHardwareObservation(view,snapshot.halSignal)
+            if state==rootjournal.TetherHardwareActive {
+                observedIdle=false;withdraw();say("HARDWARE_ACTIVE");return
             }
-            bpfState:=rootjournal.TetherBPFState(dump)
-            if bpfState=="unknown"{say("OFFLOAD_UNAVAILABLE");return}
-            missing:=0
+            if state==rootjournal.TetherHardwareInactive {observedIdle=true}
+            if !rootjournal.TetherHardwareAllowsCapture(view,snapshot.halSignal,observedIdle,true) {
+                withdraw();say("HARDWARE_RESTART_WAIT");return
+            }
+            missing,missingBPF,missingDNS:=0,0,0
             for _,scope:=range desired {
                 present,overlap:=false,false
                 for _,o:=range owners{if o!=nil{
@@ -273,10 +293,19 @@ func startAndroidLiveTether(c config,tun string,lease netip.Prefix,direct []stri
                 if scope==blocked||overlap{missing++;continue}
                 next:=-1;for i,o:=range owners{if o==nil&&!uncertain[i]{next=i;break}}
                 if next<0{missing++;continue}
-                owners[next],e=startAndroidLiveTetherSlot(scope,next+1,c,tun,lease,direct,resolver,bpfState,bpfChange)
-                if e!=nil{missing++}
+                owners[next],e=startAndroidLiveTetherSlot(scope,next+1,c,tun,lease,direct,resolver,bpfChange)
+                if e!=nil{
+                    missing++
+                    if errors.Is(e,errAndroidTetherBPF){missingBPF++}
+                    if errors.Is(e,errAndroidTetherDNS){missingDNS++}
+                }
             }
-            if missing!=0{say("FORWARD_UNAVAILABLE")}else{say("READY")}
+            switch{
+            case missingBPF!=0||(blocked.index!=0&&missing!=0):say("BPF_UNAVAILABLE")
+            case missingDNS!=0:say("DNS_BIND_UNAVAILABLE")
+            case missing!=0:say("FORWARD_UNAVAILABLE")
+            default:say("READY")
+            }
         }
         reconcile()
         for{
