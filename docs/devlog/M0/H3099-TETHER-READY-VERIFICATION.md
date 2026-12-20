@@ -14,3 +14,9 @@
 普通客户 socket。测试自有下游模拟 Wi-Fi 与 USB 类型，增加前置
 终止链后，明确手选接口的 0.3099 路径仍需证明 IPv4、DNS、后续
 客户、准确撤销和计数；不会调用真实设备或声称覆盖厂商快路径。
+
+第二轮原样查询证实第一次切换后旧条目已经消失，新的独立 socket
+走 WBD。Linux 的 MASQUERADE 会对出接口变更的旧映射丢首包并主动删掉
+条目（[nf_nat_inet_fn](https://github.com/torvalds/linux/blob/master/net/netfilter/nf_nat_core.c)）。
+因此改为在切换前记录实际旧映射，并验证首包后旧条目是否已由内核
+移除、同 socket 能否自行拿到新的隧道源地址。测试和产品均不做清表。

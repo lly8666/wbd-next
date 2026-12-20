@@ -4,7 +4,6 @@ package rootjournal
 
 import (
 	"bufio"
-	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -168,28 +167,36 @@ func TestH3099ReadyWithExistingStockSNAT(t *testing.T) {
 		}
 	}
 	pulse("before", "direct:before")
-	z.establish(t, false)
-	pulse("same", "TIMEOUT")
-	z.client(z.down, h3099TestEndpoint, "18080", "tunnel")
-	// Read the actual fixture UDP table. Some conntrack CLI builds do not
-	// return SNATed entries when a reply-side mask is also given for -L.
-	// This is a controlled test finding, not a production retirement policy.
-	rows := z.in(z.router, "conntrack", "-L", "-f", "ipv4", "-p", "udp", "-o", "extended,id")
+	rows := func() string {
+		return z.in(z.router, "conntrack", "-L", "-f", "ipv4", "-p", "udp", "-o", "extended,id")
+	}
 	original := "src=" + h3099Shared + " dst=" + h3099TestEndpoint + " sport=48888 dport=18080"
-	reply := "src=" + h3099TestEndpoint + " dst=" + h3099Physical + " sport=18080"
-	count := 0
-	for _, line := range strings.Split(rows, "\n") {
-		if strings.Contains(line, original) && strings.Contains(line, reply) {
-			count++
+	oldReply := "src=" + h3099TestEndpoint + " dst=" + h3099Physical + " sport=18080"
+	newReply := "src=" + h3099TestEndpoint + " dst=" + h3099Lease + " sport=18080"
+	count := func(table, reply string) int {
+		n := 0
+		for _, line := range strings.Split(table, "\n") {
+			if strings.Contains(line, original) && (reply == "" || strings.Contains(line, reply)) {
+				n++
+			}
 		}
+		return n
 	}
-	if count != 1 {
-		t.Fatalf("did not observe one old stock SNAT mapping (rows from isolated test only): %s", rows)
+	if table := rows(); count(table, oldReply) != 1 {
+		t.Fatalf("non-representative pre-takeover MASQUERADE state: %s", table)
 	}
-	t.Log("H3099_HELD_DIRECT_UDP_FAILS_FRESH_TCP_UDP_PASS_OLD_SNAT_VERIFIED")
-	tuple := []string{"-f", "ipv4", "-p", "udp", "--orig-src", h3099Shared, "--orig-dst", h3099TestEndpoint,
-		"--sport", "48888", "--dport", "18080"}
-	z.in(z.router, "conntrack", append([]string{"-D"}, tuple...)...)
-	pulse("recovered", "tunnel:recovered")
-	t.Log(fmt.Sprintf("H3099_EXACT_TEST_TUPLE_REMOVAL_RESTORES_SAME_SOCKET old=%s new=%s", h3099Physical, h3099Lease))
+	z.establish(t, false)
+	pulse("first_after_switch", "TIMEOUT")
+	// Linux MASQUERADE records the outbound ifindex. On a different
+	// output it drops the first packet and retires the old conntrack.
+	// Never delete application flows to manufacture the recovered result.
+	if table := rows(); count(table, "") != 0 {
+		t.Fatalf("old tuple still alive in this stock MASQUERADE variant: %s", table)
+	}
+	pulse("same_socket_retried", "tunnel:same_socket_retried")
+	if table := rows(); count(table, newReply) != 1 {
+		t.Fatalf("same socket did not acquire the tunnel NAT mapping: %s", table)
+	}
+	z.client(z.down, h3099TestEndpoint, "18080", "tunnel")
+	t.Log("H3099_STOCK_MASQUERADE_DROPS_FIRST_PACKET_RETIRES_OLD_ENTRY_AND_REUSES_SOCKET")
 }

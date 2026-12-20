@@ -116,17 +116,20 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
   linux:
-    if: contains(github.event.head_commit.message, '[h3099-stock-downstream]')
+    if: contains(github.event.head_commit.message, '[h3099-stock-downstream]') || contains(github.event.head_commit.message, '[h3099-mask-transition]')
     runs-on: ubuntu-24.04
     timeout-minutes: 9
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with: {persist-credentials: false}
+        with: {persist-credentials: false, fetch-depth: 30}
       - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
         with: {go-version: '1.23.12', check-latest: false, cache: false}
       - name: Actual dual-side IPv4 and DNS-independent IPv6 owner + state regression
+        env:
+          PRODUCT: 0a77172055591ee4ba6047c040fbc9988015219f
         run: |
           set -euo pipefail
+          git diff --exit-code "$PRODUCT" "$GITHUB_SHA" -- android/ r0/ crates/ Cargo.toml Cargo.lock ':(exclude,glob)r0/**/*_test.go'
           sudo apt-get update -qq
           sudo apt-get install -y -qq conntrack iproute2 iptables
           work=$(mktemp -d)
