@@ -14,4 +14,12 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with: {persist-credentials: false}
       - name: IPv4 and IPv6 DNS on Linux through localhost without NAT
-        run: sudo -n unshare -n -- python3 tools/m0_android_system_dns_fib_kernel.py
+        run: |
+          p=tools/m0_android_system_dns_fib_kernel.py
+          for f in -4 -6; do
+            for args in 'lo 1 0 0' 'lo 1 1 0' 'lo 0 1 0' 'underlay 1 1 0' 'underlay 0 1 0' 'lo 1 1 1' 'underlay 1 1 1' 'lo 0 1 1'; do
+              read -r src bound old reply <<< "$args"
+              echo "CASE family=$f source=$src bound=$bound old=$old reply=$reply"
+              if sudo -n unshare -n -- env DNS_FAMILY="$f" DNS_PREFSRC="$src" DNS_BIND_LO="$bound" DNS_OLD="$old" DNS_REPLY_ROUTE="$reply" python3 -u "$p"; then echo "CASE_PASS $f $args"; else echo "CASE_FAIL $f $args"; fi
+            done
+          done
