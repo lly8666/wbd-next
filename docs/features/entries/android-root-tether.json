@@ -70,6 +70,20 @@
       "evidence": "https://github.com/lly8666/wbd-next/actions/runs/50659881159/artifacts/17380655001"
     },
     {
+      "platform": "Hosted Linux Ready differential, H3099",
+      "scope": "Real forwarding empty under an earlier terminal chain; actual explicit legacy paired rules restore IPv4 TCP/UDP and SNAT/forward counters and recover by exact unordered journal tuples. MASQUERADE swaps on a repeated packet; no flow flush; real IPv6 both directions, two scoped owners.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "0a77172055591ee4ba6047c040fbc9988015219f",
+      "evidence": "https://github.com/lly8666/wbd-next/actions/runs/50662731427/job/156328917409"
+    },
+    {
+      "platform": "Stock AOSP Android 16, H3099 actual explicit legacy priority",
+      "scope": "Real controlled Android ingress, unchanged WBD peer. An earlier terminal blocks otherwise Ready automatic IPv4 path; explicit previously selected scope restores ICMP/TCP/UDP, late client, chosen A-only IPv4 DNS and measured rule counters with same carrier. Independent automatic Wi-Fi/outer IPv6 regression; no hardware or local IPv6 baseline.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "0a77172055591ee4ba6047c040fbc9988015219f",
+      "evidence": "https://github.com/lly8666/wbd-next/actions/runs/50662480624/artifacts/17381305593"
+    },
+    {
       "platform": "Physical Android 16",
       "scope": "Actual Wi-Fi hotspot and USB, active hardware/eBPF variants, phone Root manager and long background survival.",
       "status": "NOT_RUN",
