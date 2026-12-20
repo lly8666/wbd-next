@@ -209,6 +209,24 @@ func startAndroidLiveTether(c config,tun string,lease netip.Prefix,direct []stri
     go func(){
         refresh:=make(chan struct{},1)
         bpfChange:=make(chan androidLiveTetherScope,8)
+        topology:=make(chan androidTetherWake,8)
+        var topologyStop func()
+        defer func(){if topologyStop!=nil{topologyStop()}}()
+        underlayIndex,tunIndex:=0,0
+        if nic,e:=net.InterfaceByName(c.rawInterface);e==nil{underlayIndex=nic.Index}
+        if nic,e:=net.InterfaceByName(tun);e==nil{tunIndex=nic.Index}
+        var wakeTimer *time.Timer
+        var wake <-chan time.Time
+        var latestTrigger time.Time
+        retries:=0
+        enabled:=false
+        defer func(){if wakeTimer!=nil{wakeTimer.Stop()}}()
+        trigger:=func(delay time.Duration){
+            if wake!=nil{return}
+            if min:=time.Until(latestTrigger.Add(750*time.Millisecond));delay<min{delay=min}
+            if wakeTimer==nil{wakeTimer=time.NewTimer(delay)}else{wakeTimer.Reset(delay)}
+            wake=wakeTimer.C
+        }
         stopWatch,e:=openAndroidTetherSnapshotWatch(path,refresh)
         var tick <-chan time.Time
         if e==nil {defer stopWatch()}else{
@@ -220,11 +238,34 @@ func startAndroidLiveTether(c config,tun string,lease netip.Prefix,direct []stri
         var hal *rootjournal.TetherOffloadOwner
         var observedIdle bool
         oldState:=""
+        rootReported:=false
         say:=func(state string){if state!=oldState{oldState=state;log.Print("V4_PUBLIC_ANDROID_TETHER_AUTO_"+state)}}
         reconcile:=func(){
             snapshot,e:=readAndroidTetherSnapshot(path)
             if e!=nil&&!errors.Is(e,os.ErrNotExist){say("SNAPSHOT_UNAVAILABLE");return}
+            if snapshot.enabled!=enabled{
+                if snapshot.enabled{
+                    topologyStop,_=watchAndroidTetherTopology(topology,underlayIndex,tunIndex)
+                }else{
+                    if topologyStop!=nil{topologyStop();topologyStop=nil}
+                    if wakeTimer!=nil{wakeTimer.Stop();wakeTimer=nil;wake=nil}
+                }
+            }
+            enabled=snapshot.enabled
             desired:=snapshot.scopes
+            var view rootjournal.TetherHALView
+            var dump string
+            var fromRoot bool
+            if enabled{
+                var dumpErr error
+                dump,dumpErr=tetherLiveDump()
+                if dumpErr==nil{
+                    view=rootjournal.ReadTetherHALView(dump)
+                    desired,fromRoot=androidAddReportedTetherScopes(dump,c.rawInterface,tun,desired)
+                }
+            }
+            if fromRoot&&!rootReported{log.Print("V4_PUBLIC_ANDROID_TETHER_AUTO_ROOT_DISCOVERED")}
+            rootReported=fromRoot
             if blocked.index!=0{
                 present:=false; for _,s:=range desired{present=present||s==blocked}
                 if !present{blocked=androidLiveTetherScope{}}
@@ -234,7 +275,7 @@ func startAndroidLiveTether(c config,tun string,lease netip.Prefix,direct []stri
                 if o!=nil{
                     keep:=false
                     for _,s:=range desired{keep=keep||(s==o.scope&&s!=blocked)}
-                    if !keep{uncertain[i]=o.Close()!=nil;owners[i]=nil}
+                    if !keep||!androidScopeLive(o.scope){uncertain[i]=o.Close()!=nil;owners[i]=nil}
                 }
                 clear=clear&&!uncertain[i]
             }
@@ -247,9 +288,6 @@ func startAndroidLiveTether(c config,tun string,lease netip.Prefix,direct []stri
                 if clear{say("OFF")}else{say("FORWARD_UNAVAILABLE")}
                 return
             }
-            dump, dumpErr:=tetherLiveDump()
-            view:=rootjournal.TetherHALView{}
-            if dumpErr==nil {view=rootjournal.ReadTetherHALView(dump)}
             state:=rootjournal.TetherHardwareObservation(view,snapshot.halSignal)
             if state==rootjournal.TetherHardwareActive {observedIdle=false}
             if state==rootjournal.TetherHardwareInactive {observedIdle=true}
@@ -261,9 +299,9 @@ func startAndroidLiveTether(c config,tun string,lease netip.Prefix,direct []stri
                 }
                 // The preference changes the dump display. Read the new
                 // display and the callback before treating the pause as real.
-                dump,dumpErr=tetherLiveDump()
+                nextDump,dumpErr:=tetherLiveDump()
                 view=rootjournal.TetherHALView{}
-                if dumpErr==nil{view=rootjournal.ReadTetherHALView(dump)}
+                if dumpErr==nil{view=rootjournal.ReadTetherHALView(nextDump)}
                 fresh,freshErr:=readAndroidTetherSnapshot(path)
                 if freshErr==nil && (fresh.halSignal!=snapshot.halSignal||!fresh.enabled) {
                     select{case refresh<-struct{}{}:default:}
@@ -320,6 +358,23 @@ func startAndroidLiveTether(c config,tun string,lease netip.Prefix,direct []stri
                 done<-result;return
             case <-refresh: reconcile()
             case <-tick: reconcile()
+            case event:=<-topology:
+                if !enabled{continue}
+                if event.neighbor{
+                    owned:=false
+                    for _,o:=range owners{if o!=nil&&o.scope.index==event.index{owned=true}}
+                    if owned{continue} // later clients already use that entire downstream
+                }
+                if wake==nil{retries=0;trigger(200*time.Millisecond)}
+            case <-wake:
+                wake=nil
+                latestTrigger=time.Now()
+                if !enabled{continue}
+                reconcile()
+                if enabled&&oldState!="READY"&&retries<2{
+                    retries++
+                    trigger(time.Duration(retries)*900*time.Millisecond)
+                }
             case s:=<-bpfChange: blocked=s;reconcile()
             }
         }

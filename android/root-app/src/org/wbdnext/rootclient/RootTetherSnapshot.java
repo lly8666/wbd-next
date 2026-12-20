@@ -1,6 +1,9 @@
 package org.wbdnext.rootclient;
 
+import android.content.BroadcastReceiver;
 import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
 import android.system.Os;
 import android.util.AtomicFile;
 import java.io.File;
@@ -14,7 +17,10 @@ import java.util.List;
 final class RootTetherSnapshot implements AutoCloseable {
     private final File path;
     private final AtomicFile store;
+    private static final String TETHER_STATE_CHANGED="android.net.conn.TETHER_STATE_CHANGED";
     private RootTetherScope watcher;
+    private Context broadcastContext;
+    private BroadcastReceiver broadcastWake;
     private List<RootTetherScope> observed=Collections.emptyList();
     private String upstream="";
     private boolean enabled;
@@ -31,13 +37,38 @@ final class RootTetherSnapshot implements AutoCloseable {
         store=new AtomicFile(path);
     }
     String path(){return path.getAbsolutePath();}
-    synchronized void watch(Context c,String upstream,Runnable error)throws Exception{
+    synchronized boolean watch(Context c,String upstream,Runnable error)throws Exception{
         this.upstream=upstream;
         publish();
-        watcher=RootTetherScope.watch(c,(scopes,offload,names)->{
-            try{update(scopes,offload,names);}
-            catch(Exception unable){error.run();}
-        });
+        try{
+            watcher=RootTetherScope.watch(c,(scopes,offload,names)->{
+                try{update(scopes,offload,names);}
+                catch(Exception unable){error.run();}
+            });
+            return true;
+        }catch(Exception noCallback){
+            // Keep the user's enabled snapshot alive for the native verifier.
+            // The system broadcast is only a wake: never trust its extras as
+            // Wi-Fi/USB membership, offload state, or permission to route.
+            BroadcastReceiver wake=new BroadcastReceiver(){
+                @Override public void onReceive(Context context,Intent intent){
+                    if(intent==null||!TETHER_STATE_CHANGED.equals(intent.getAction()))return;
+                    try{wakeRoot();}
+                    catch(Exception unable){error.run();}
+                }
+            };
+            try{
+                c.registerReceiver(wake,new IntentFilter(TETHER_STATE_CHANGED),Context.RECEIVER_EXPORTED);
+                broadcastContext=c;
+                broadcastWake=wake;
+            }catch(RuntimeException noBroadcast){
+                // An authoritative native dump and route-netlink wakes remain.
+            }
+            return false;
+        }
+    }
+    private synchronized void wakeRoot()throws Exception{
+        if(!closed&&enabled)publish(true);
     }
     private synchronized void update(List<RootTetherScope> scopes,int offload,java.util.Set<String> names)throws Exception{
         if(closed)return;
@@ -53,7 +84,8 @@ final class RootTetherSnapshot implements AutoCloseable {
         try{publish();}
         catch(Exception failure){enabled=prior;throw failure;}
     }
-    private void publish()throws Exception{
+    private void publish()throws Exception{publish(false);}
+    private void publish(boolean force)throws Exception{
         StringBuilder out=new StringBuilder("v3 "+android.os.Process.myUid()+" "+(enabled?"1":"0")+" "+hardwareStatus+"\n");
         int count=0;
         // The old manual method pinned a verified live interface at START.
@@ -74,7 +106,7 @@ final class RootTetherSnapshot implements AutoCloseable {
             appendScope(out,scope);
         }
         String next=out.toString();
-        if(next.equals(last))return;
+        if(!force&&next.equals(last))return;
         FileOutputStream f=store.startWrite();
         try{
             Os.fchmod(f.getFD(),0600);
@@ -92,6 +124,11 @@ final class RootTetherSnapshot implements AutoCloseable {
     @Override public synchronized void close(){
         closed=true;
         if(watcher!=null){watcher.close();watcher=null;}
+        if(broadcastWake!=null){
+            try{broadcastContext.unregisterReceiver(broadcastWake);}catch(RuntimeException ignored){}
+            broadcastWake=null;
+            broadcastContext=null;
+        }
         store.delete();
     }
 }

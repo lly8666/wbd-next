@@ -105,7 +105,10 @@ public final class RootClientService extends Service {
         RootTetherSnapshot snapshot=new RootTetherSnapshot(getFilesDir(),generation,enabled,compatibility);
         automaticTether=snapshot;
         try{
-            snapshot.watch(this,upstream.interfaceName,()->trace(RootDiagnosticReceipt.Event.TETHER_AUTO_UNAVAILABLE));
+            if(!snapshot.watch(this,upstream.interfaceName,()->trace(RootDiagnosticReceipt.Event.TETHER_AUTO_UNAVAILABLE))){
+                trace(RootDiagnosticReceipt.Event.TETHER_AUTO_CALLBACK_FALLBACK);
+                tetherStatus="共享接口改由 Root 识别；确认前客户机暂走 Android 原网络";
+            }
         }catch(Exception unavailable){
             automaticTether=null;snapshot.close();
             trace(RootDiagnosticReceipt.Event.TETHER_AUTO_UNAVAILABLE);
@@ -826,7 +829,7 @@ public final class RootClientService extends Service {
                             case "V4_PUBLIC_ANDROID_TETHER_AUTO_SNAPSHOT_UNAVAILABLE":tetherStatus="共享未接管：无法读取 Wi-Fi／USB 状态";trace(RootDiagnosticReceipt.Event.TETHER_AUTO_SNAPSHOT_UNAVAILABLE);break;
                             case "V4_PUBLIC_ANDROID_TETHER_AUTO_HARDWARE_ACTIVE":
                             case "V4_PUBLIC_ANDROID_TETHER_AUTO_HARDWARE_RESTART_WAIT":
-                                tetherStatus="共享未接管：系统硬件加速尚未确认停止。保持隧道连接，关闭热点／USB 后再开一次。";
+                                tetherStatus="共享暂走 Android 原网络：硬件加速尚未确认停止。可保持隧道连接，关闭热点／USB 后再开一次。";
                                 trace((body).equals("V4_PUBLIC_ANDROID_TETHER_AUTO_HARDWARE_ACTIVE")
                                     ?RootDiagnosticReceipt.Event.TETHER_AUTO_HARDWARE_ACTIVE:RootDiagnosticReceipt.Event.TETHER_AUTO_HARDWARE_RESTART_WAIT);break;
                             case "V4_PUBLIC_ANDROID_TETHER_AUTO_HARDWARE_UNOBSERVED":tetherStatus="共享未接管：系统未提供可确认的加速状态；本机不受影响";trace(RootDiagnosticReceipt.Event.TETHER_AUTO_HARDWARE_UNOBSERVED);break;
@@ -835,7 +838,8 @@ public final class RootClientService extends Service {
                             case "V4_PUBLIC_ANDROID_TETHER_AUTO_DNS_BIND_UNAVAILABLE":tetherStatus="共享未接管或不完整：共享 DNS 监听启动失败，未绕过 DNS 设置";trace(RootDiagnosticReceipt.Event.TETHER_AUTO_DNS_BIND_UNAVAILABLE);break;
                             case "V4_PUBLIC_ANDROID_TETHER_AUTO_OFFLOAD_UNAVAILABLE":tetherStatus="共享未接管：关掉已开启的热点／USB 后再开一次；本机不受影响";trace(RootDiagnosticReceipt.Event.TETHER_AUTO_OFFLOAD_UNAVAILABLE);break;
                             case "V4_PUBLIC_ANDROID_TETHER_AUTO_FORWARD_UNAVAILABLE":tetherStatus="共享未接管或不完整：转发安装未通过；本机不受影响";trace(RootDiagnosticReceipt.Event.TETHER_AUTO_FORWARD_UNAVAILABLE);break;
-                            case "V4_PUBLIC_ANDROID_TETHER_AUTO_WAITING":tetherStatus="共享：等待热点或 USB";trace(RootDiagnosticReceipt.Event.TETHER_AUTO_WAITING);break;
+                            case "V4_PUBLIC_ANDROID_TETHER_AUTO_ROOT_DISCOVERED":trace(RootDiagnosticReceipt.Event.TETHER_AUTO_ROOT_DISCOVERED);break;
+                            case "V4_PUBLIC_ANDROID_TETHER_AUTO_WAITING":tetherStatus="共享尚未接管：客户机暂走 Android 原网络，识别就绪后自动切入";trace(RootDiagnosticReceipt.Event.TETHER_AUTO_WAITING);break;
                             case "V4_PUBLIC_ANDROID_TETHER_AUTO_UNAVAILABLE":tetherStatus="共享未接管或不完整；本机连接独立";trace(RootDiagnosticReceipt.Event.TETHER_AUTO_UNAVAILABLE);break;
                             case "V4_PUBLIC_ANDROID_TETHER_AUTO_READY":tetherStatus="已接管热点／USB · 客机仅 IPv4 上网";trace(RootDiagnosticReceipt.Event.TETHER_AUTO_READY);break;
                             case "V4_PUBLIC_ANDROID_SYSTEM_DNS_CACHE_FLUSHED":trace(RootDiagnosticReceipt.Event.SYSTEM_DNS_CACHE_FLUSHED);break;
