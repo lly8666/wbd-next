@@ -51,7 +51,7 @@ func h3099ReadySetup(t *testing.T) h3099ReadyTopology {
 	return z
 }
 
-func (z h3099ReadyTopology) establish(t *testing.T) *TetherOwner {
+func (z h3099ReadyTopology) establish(t *testing.T, legacy bool) *TetherOwner {
 	ip := z.runner(z.router, "ip")
 	fw := func(a ...string) (string, error) {
 		if len(a) != 0 && a[0] == DNS6Tool {
@@ -60,7 +60,7 @@ func (z h3099ReadyTopology) establish(t *testing.T) *TetherOwner {
 		return z.runner(z.router, "iptables")(a...)
 	}
 	o, e := NewTether(ip, fw, filepath.Join(t.TempDir(), "owner", "tether-journal.json"),
-		TetherPlan{Tun: "wbdtun0", Downstream: "ap0", Subnet: "192.168.43.0/24", Lease: h3099Lease + "/32", Slot: 1})
+		TetherPlan{Tun: "wbdtun0", Downstream: "ap0", Subnet: "192.168.43.0/24", Lease: h3099Lease + "/32", Slot: 1, LegacyPriority: legacy})
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -91,27 +91,41 @@ func TestH3099ReadyWithEarlierForwardTerminal(t *testing.T) {
 	z.in(z.router, "iptables", "-A", "fixture_oem_forward", "-i", "wan0", "-o", "ap0", "-j", "ACCEPT")
 	z.in(z.router, "iptables", "-A", "fixture_oem_forward", "-j", "DROP")
 	z.client(z.down, h3099TestEndpoint, "18080", "direct")
-	o := z.establish(t)
+	o := z.establish(t, false)
 	for _, fn := range [][]string{{"-c", h3099FreshUDP}, {"-c", "import socket;socket.create_connection(('192.0.2.10',18080),1.0).close()"}} {
 		if _, e := z.runner(z.down, "python3")(fn...); e == nil {
 			t.Fatal("forward terminal control must discard a fresh flow with present WBD rules")
 		}
 	}
 	t.Log("H3099_FIB_AND_RULES_PRESENT_BUT_FRESH_TCP_UDP_BLOCKED")
-	// Test-only precedence A/B. The same selected pair, condition and NAT;
-	// only move its two exact policy entries earlier as in the old branch.
-	// Remove temporary copies before verifying regular cleanup.
-	for _, row := range [][]string{
-		{"-i", "ap0", "-o", "wbdtun0", "-s", "192.168.43.0/24", "-m", "conntrack", "--ctstate", "NEW,ESTABLISHED,RELATED"},
-		{"-i", "wbdtun0", "-o", "ap0", "-d", "192.168.43.0/24", "-m", "conntrack", "--ctstate", "ESTABLISHED,RELATED"},
-	} {
-		row = append(row, "-m", "comment", "--comment", "h3099-confirmation-only", "-j", "ACCEPT")
-		z.in(z.router, "iptables", append([]string{"-I", "FORWARD", "1"}, row...)...)
-		defer z.in(z.router, "iptables", append([]string{"-D", "FORWARD"}, row...)...)
+	read := func(a ...string) (string, error) {
+		return z.runner(z.router, "iptables")("-w", "1", "-t", a[0], "-vxnL", a[1])
 	}
+	oOld, e := o.ObserveForwarding(read)
+	if e != nil || oOld != (TetherForwardObservation{}) {
+		t.Fatalf("automatic owner unexpectedly forwarded around earlier terminal: %#v %v", oOld, e)
+	}
+	if e := o.Stop(); e != nil {
+		t.Fatal(e)
+	}
+	selected := z.establish(t, true)
 	z.client(z.down, h3099TestEndpoint, "18080", "tunnel")
-	t.Log("H3099_OLD_SCOPED_PRECEDENCE_RESTORES_FRESH_TCP_UDP")
-	_ = o
+	oNew, e := selected.ObserveForwarding(read)
+	if e != nil || oNew.ToTunnel == 0 || oNew.ToDownstream == 0 || oNew.SNAT == 0 {
+		t.Fatalf("real Linux newly selected compatibility owner counters: %#v %v", oNew, e)
+	}
+	z.in(z.router, "iptables", "-C", "fixture_oem_forward", "-j", "DROP")
+	// Cleanup is deliberately done from disk to exercise recovery without
+	// knowing the placement boolean. File/tuple shape is still H3098 v3.
+	if err := selected.lock.Close(); err != nil {
+		t.Fatal(err)
+	}
+	selected.lock = nil
+	if e := RecoverTether(z.runner(z.router, "ip"), selected.fw, selected.path); e != nil {
+		t.Fatal(e)
+	}
+	z.client(z.down, h3099TestEndpoint, "18080", "direct")
+	t.Log("H3099_PRODUCT_LEGACY_PRIORITY_COUNTS_AND_RECOVERY_PASS")
 }
 
 const h3099HoldUDP = `import socket,sys
@@ -154,18 +168,28 @@ func TestH3099ReadyWithExistingStockSNAT(t *testing.T) {
 		}
 	}
 	pulse("before", "direct:before")
-	z.establish(t)
+	z.establish(t, false)
 	pulse("same", "TIMEOUT")
 	z.client(z.down, h3099TestEndpoint, "18080", "tunnel")
-	// One test-owned fixed tuple. No global flush or deletion by subnet.
-	tuple := []string{"-p", "udp", "--orig-src", h3099Shared, "--orig-dst", h3099TestEndpoint,
-		"--sport", "48888", "--dport", "18080", "--reply-dst", h3099Physical}
-	list := z.in(z.router, "conntrack", append([]string{"-L"}, tuple...)...)
-	if !strings.Contains(list, "dst="+h3099Physical) {
-		t.Fatalf("did not verify the old SNAT tuple: %s", list)
+	// Read the actual fixture UDP table. Some conntrack CLI builds do not
+	// return SNATed entries when a reply-side mask is also given for -L.
+	// This is a controlled test finding, not a production retirement policy.
+	rows := z.in(z.router, "conntrack", "-L", "-f", "ipv4", "-p", "udp", "-o", "extended,id")
+	original := "src=" + h3099Shared + " dst=" + h3099TestEndpoint + " sport=48888 dport=18080"
+	reply := "src=" + h3099TestEndpoint + " dst=" + h3099Physical + " sport=18080"
+	count := 0
+	for _, line := range strings.Split(rows, "\n") {
+		if strings.Contains(line, original) && strings.Contains(line, reply) {
+			count++
+		}
 	}
-	t.Log("H3099_HELD_DIRECT_UDP_FAILS_FRESH_TCP_UDP_PASS")
+	if count != 1 {
+		t.Fatalf("did not observe one old stock SNAT mapping (rows from isolated test only): %s", rows)
+	}
+	t.Log("H3099_HELD_DIRECT_UDP_FAILS_FRESH_TCP_UDP_PASS_OLD_SNAT_VERIFIED")
+	tuple := []string{"-f", "ipv4", "-p", "udp", "--orig-src", h3099Shared, "--orig-dst", h3099TestEndpoint,
+		"--sport", "48888", "--dport", "18080"}
 	z.in(z.router, "conntrack", append([]string{"-D"}, tuple...)...)
 	pulse("recovered", "tunnel:recovered")
-	t.Log(fmt.Sprintf("H3099_EXACT_OLD_SNAT_REMOVAL_RESTORES_SAME_SOCKET old=%s new=%s", h3099Physical, h3099Lease))
+	t.Log(fmt.Sprintf("H3099_EXACT_TEST_TUPLE_REMOVAL_RESTORES_SAME_SOCKET old=%s new=%s", h3099Physical, h3099Lease))
 }

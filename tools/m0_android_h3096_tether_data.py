@@ -327,7 +327,7 @@ def main():
     assert os.environ.get("GITHUB_REF")=="refs/heads/experiment/m0-win-android-integration-h3085"
     src=os.environ["PRODUCT"]; version=int(os.environ["WIRE_VERSION"])
     assert re.fullmatch(r"[0-9a-f]{40}",src)
-    assert version in (1,2,3,4)
+    assert version in (1,2,3,4,5)
     build=3094+version
     pkg=f"org.wbdnext.rootclient.h{build}tether"
     apk=Path(f"candidate/WBD-Root-0.{build}-amd64.apk").resolve()
@@ -381,7 +381,7 @@ def main():
                     f.guest("chmod","700" if name=="wbd-v4-client" else "600",guest+"/"+name)
                 f.adb("push",Path(os.environ["RUNNER_TEMP"])/"h3096-android-wire",guest+"/testwire",timeout=35)
                 f.guest("chmod","700",guest+"/testwire")
-                if version==4:install_typed_roster_probe(guest)
+                if version>=4:install_typed_roster_probe(guest)
                 sink=work/"sink.log"
                 q=start(live,["sudo","-n","ip","netns","exec",f.ORIGIN,sys.executable,"-u",
                     str(BASE/"m0_android_root_fec_switch.py"),"--owned-sink"],sink)
@@ -404,7 +404,7 @@ def main():
                         w=work/case;w.mkdir()
                         zone=ManagedZone(w,"tunnel" if system else "cn")
                         outer6=system or version<3
-                        if version==4:
+                        if version>=4:
                             type_name="Wi-Fi" if system else "USB NCM"
                             typed_roster(guest,down,type_name,False)
                             snap(snapfile,uid,down,index,True,version,hardware,publish_scope=False)
@@ -431,9 +431,22 @@ def main():
                                 "--users-file",str(secrets/"users.json"),"--tls-cert",str(secrets/"cert.pem"),
                                 "--tls-key",str(secrets/"key.pem"),"--server-name",TLS_NAME,"--mode","shared"],w/"server.log")
                             ready(server,w/"server.log","V4_PUBLIC_MIXED_MULTI_SERVER_READY")
+                            compatibility_case=version==5 and not system
+                            if compatibility_case:
+                                # Do not change unrelated Android policy: model an OEM
+                                # terminal that only drops the test downstream/TUN pair.
+                                chain="h3099_oem_tether"
+                                f.guest("iptables","-w","2","-N",chain)
+                                conn.callback(f.guest,"iptables","-w","2","-X",chain)
+                                for inport,outport in ((down,TUN),(TUN,down)):
+                                    row=("-i",inport,"-o",outport,"-j","DROP")
+                                    f.guest("iptables","-w","2","-A",chain,*row)
+                                    conn.callback(f.guest,"iptables","-w","2","-D",chain,*row)
+                                f.guest("iptables","-w","2","-I","FORWARD","1","-j",chain)
+                                conn.callback(f.guest,"iptables","-w","2","-D","FORWARD","-j",chain)
                             with owner(w,guest,net,zone,snapfile,44915+n,excluded,system,outer6,
-                                       fixed6=True if version>=3 else None,test_roster=version==4) as log:
-                                if version==4:
+                                       fixed6=(not compatibility_case) if version>=3 else None,test_roster=version>=4) as log:
+                                if version>=4:
                                     receipt["stage"]="DIRECT_THEN_AUTOMATIC_"+case.upper()
                                     f.wait_for(lambda:"V4_PUBLIC_ANDROID_TETHER_AUTO_WAITING" in log.read_text(),
                                                12,"no unverified sharing baseline")
@@ -471,6 +484,18 @@ def main():
                                         snap(snapfile,uid,down,index,True,version,hardware)
                                 receipt["stage"]="OFFLOAD_PAUSE_"+case.upper()
                                 scope_ready(log)
+                                if compatibility_case:
+                                    receipt["stage"]="ACTUAL_OLD_COMPATIBILITY_PRECEDENCE"
+                                    assert "dev "+TUN in path_for()
+                                    assert not ping(first,TARGET,required=False)
+                                    result["auto_ready_but_earlier_vendor_chain_blocked"]=True
+                                    # This is an explicit per-interface selection, not a
+                                    # new global behavior. The outer carrier stays put.
+                                    snap(snapfile,uid,down,index,True,version,hardware,kind=9)
+                                    f.wait_for(lambda:"V4_PUBLIC_ANDROID_TETHER_LEGACY_PRIORITY_APPLIED" in log.read_text(),14,
+                                               "did not apply the real old IPv4 rule priority")
+                                    assert "V4_PUBLIC_ANDROID_TETHER_V4_FWD_NONE" in log.read_text()
+                                    result["actual_legacy_priority_same_carrier"]=True
                                 dump=f.guest("dumpsys","-t","2","tethering","--short")
                                 result["owned_hal_report"]=next((l.strip() for l in dump.splitlines() if l.strip() in
                                    ("Offload HALs not started","Offload disabled","Offload HALs started")), "unknown")
@@ -495,13 +520,22 @@ def main():
                                     if system: later,_=add_client(cleanup,1,require_v6=version<3)
                                     assert ping(later,TARGET)
                                     result["late_client"]=ordinary(later)
-                                    if version==4:
+                                    if version>=4:
                                         receipt["stage"]="ROOT_ROSTER_WITHDRAW_"+case.upper()
                                         offset=len(log.read_text())
                                         typed_roster(guest,down,type_name,False)
+                                        if compatibility_case:
+                                            # The real Activity would stop publishing the
+                                            # explicit scope after losing Android membership.
+                                            snap(snapfile,uid,down,index,True,version,hardware,publish_scope=False)
                                         f.guest("ip","link","set","dev",down,"alias","h3098-interface-withdrawn")
                                         f.wait_for(lambda:"V4_PUBLIC_ANDROID_TETHER_AUTO_WAITING" in log.read_text()[offset:],
                                                    14,"typed withdrawal without restarting the carrier failed")
+                                        if version==5:
+                                            evidence=log.read_text()[offset:]
+                                            assert "V4_PUBLIC_ANDROID_TETHER_V4_FWD_BOTH" in evidence
+                                            assert "V4_PUBLIC_ANDROID_TETHER_V4_SNAT_SEEN" in evidence
+                                            result["ready_installed_and_packet_counters_positive"]=True
                                         assert "dev "+net["network_ifname"] in path_for() and "dev "+TUN not in path_for()
                                         assert ping(first,f.SERVER4)
                                         assert not ping(first,TARGET,required=False)
