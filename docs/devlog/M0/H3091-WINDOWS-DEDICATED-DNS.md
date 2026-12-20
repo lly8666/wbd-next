@@ -24,3 +24,20 @@ IPv6 开关，也没有修改建链、认证、FEC 或普通业务逐包热路�
 
 目录登记和验收复用 0dcc 的 Linux 自有对端；本次 Windows 构件独立绑定精确源，
 不能把 WSL 测试当作物理多网卡覆盖，也不能把未验证的系统解析写成全部接管。
+
+## 2026-12-20 同包验收
+
+- Windows 产品 `677e795510e91f4d76f7972696860127c55d0932`，
+  [原始构件 17365154796](https://github.com/lly8666/wbd-next/actions/runs/50624529274/artifacts/17365154796)，
+  便携 ZIP SHA256 `32ee622e911aa58bf90495ef35a70420762ff62892053f020ba0e6c8cb6442f1`。
+  Windows Go、原生 DLL 和 GUI 457 项自测通过；Wintun/WinXDP 驱动签名验证通过，WBD 产品程序未签名。
+- [外层 IPv4 Normal 对照](https://github.com/lly8666/wbd-next/actions/runs/50626064527)：
+  同包和未改的 Linux 对端，默认组指定探针一直命中物理答复，未新增 /32；
+  开启组 TCP/UDP 53 连接前后命中物理、连接中只命中隧道端，/32 随 Stop 消失。
+  [外层 IPv6 Auto](https://github.com/lly8666/wbd-next/actions/runs/50625628190/job/156212807744)
+  同包得到相同 DNS 结果；普通默认 IPv6 TCP/UDP 连接前后到达自有对端，连接中对端均收到 0 个。
+  三组均通过普通 IPv4 TCP/UDP 双向、系统 DNS 查询命中 Wintun、受管 AAAA 无上游空答及 Stop 恢复。
+- [初轮](https://github.com/lly8666/wbd-next/actions/runs/50625034811)的 IPv4 Normal 首次 TCP DNS 超时不忽略；
+  [次轮](https://github.com/lly8666/wbd-next/actions/runs/50625628190/job/156212808157)先卡在已有单边 UDP 探针早退，
+  没有进入 DNS。复用双边都达条件才退出的夹具后，IPv4 的新旧配置两组才完整通过。
+  仍未覆盖首包时延、用户实机或多物理网卡；并未实施全系统加密 DNS、显式物理网卡绑定或更具体 IPv6 路由接管。
