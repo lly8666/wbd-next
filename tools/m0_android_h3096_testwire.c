@@ -43,7 +43,9 @@ int main(int argc, char **argv) {
             if (transfer(STDIN_FILENO, buffer, 2, 0)) return 0;
             size_t size=((size_t)buffer[0] << 8) | buffer[1];
             if (size==0 || transfer(STDIN_FILENO, buffer, size, 0)) return 7;
-            ssize_t wrote = write(fd, buffer, size);
+            ssize_t wrote;
+            do { wrote = write(fd, buffer, size); } while (wrote < 0 && errno == EINTR);
+            if (wrote < 0 && (errno == EIO || errno == ENETDOWN)) continue;
             if (wrote != (ssize_t)size) { perror("fixture writes TUN"); return 8; }
         } else if (p[0].revents & (POLLERR | POLLHUP | POLLNVAL)) return 0;
         if (p[1].revents & POLLIN) {

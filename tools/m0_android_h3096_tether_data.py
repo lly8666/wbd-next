@@ -70,8 +70,8 @@ def downstream_guest(guest,work):
                                      stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=log)
         live.callback(stop,guest_port)
         hello(host_port,"Linux");hello(guest_port,"Android")
-        for a,b in ((host_port,guest_port),(guest_port,host_port)):
-            threading.Thread(target=pump,args=(a.stdout,b.stdin),daemon=True).start()
+        if f.call(["adb","-s",f.SERIAL,"shell","ip","link","show",down],check=False).returncode:
+            raise AssertionError(("fixture Android port vanished before the wire attached",guest_port.poll(),(work/"testwire.log").read_text()[-1000:]))
         f.ns(ROUTER,"ip","link","set","lo","up")
         f.ns(ROUTER,"ip","link","set",hostdev,"up")
         f.ns(ROUTER,"ip","addr","add","192.168.49.254/24","dev",hostdev)
@@ -93,6 +93,8 @@ def downstream_guest(guest,work):
                 f.guest("sysctl","-w","net.ipv4.ip_forward=1")
                 live.callback(f.guest,"sysctl","-w","net.ipv4.ip_forward="+prior)
         assert f.guest("cat","/proc/sys/net/ipv4/ip_forward")=="1"
+        for a,b in ((host_port,guest_port),(guest_port,host_port)):
+            threading.Thread(target=pump,args=(a.stdout,b.stdin),daemon=True).start()
         yield down,index,live
 
 
@@ -380,6 +382,9 @@ def main():
     except Exception as e:
         receipt["error"]=str(e)[-3200:]
         print("H3096_TETHER_FAIL",receipt["stage"],receipt["error"])
+        debug=work/"testwire.log"
+        if debug.is_file():
+            print("H3096_TESTWIRE",debug.read_text(errors="replace")[-800:])
     finally:
         Path(STAMP).write_text(json.dumps(receipt,indent=2)+"\n")
     return int(receipt["status"]!="PASS")
