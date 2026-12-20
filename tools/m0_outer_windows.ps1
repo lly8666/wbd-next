@@ -56,6 +56,7 @@ $prefix = '10.248.82.0/30'
 $ownedAddr = $false
 $ownedRoute = $false
 $ownedDns = $false
+$ownedWebExit = $false
 try {
     if ($version -eq '6') {
         $hostIP = 'fd42:b0d:81::1'
@@ -79,6 +80,13 @@ try {
     }
     New-NetRoute -DestinationPrefix $prefix -InterfaceIndex $index -NextHop $gateway -PolicyStore ActiveStore | Out-Null
     $ownedRoute = $true
+    if ($env:WBD_H3086_BOUND_IF) {
+        if (-not $integrationBrowser -or !$env:WBD_H3086_SPEEDTEST_GROUP -or $version -ne '4' -or $env:WBD_WL_PUBLIC_MODE -ne 'fixed') {
+            throw 'public web fixture exit is scoped to the owned Windows Fixed6 Actions test'
+        }
+        New-NetFirewallRule -Name ($name+'-web-exit') -DisplayName ($name+'-web-exit') -Direction Inbound -Action Allow -Protocol TCP -LocalAddress $hostIP -RemoteAddress $serverIP -LocalPort '46053' -InterfaceAlias $nic[0].Name | Out-Null
+        $ownedWebExit = $true
+    }
     $ports = @(41031..41158 | ForEach-Object { [string]$_ })
     New-NetFirewallHyperVRule -Name $name -DisplayName $name -Direction Inbound -Action Allow -Enabled True -Profiles Any -VMCreatorId $creator[0].VMCreatorId -Protocol TCP -LocalAddresses $serverIP -RemoteAddresses $hostIP -LocalPorts @('443') -RemotePorts $ports | Out-Null
     if ($captureSmoke -and $version -eq '6') {
@@ -115,6 +123,7 @@ try {
     if ($ownedRoute) { Remove-NetRoute -DestinationPrefix $prefix -InterfaceIndex $index -NextHop $gateway -PolicyStore ActiveStore -Confirm:$false }
     if ($ownedAddr) { Remove-NetIPAddress -IPAddress $hostIP -InterfaceIndex $index -PolicyStore ActiveStore -Confirm:$false }
     if ($ownedDns) { Remove-NetFirewallHyperVRule -Name ($name+'-dns') -ErrorAction SilentlyContinue }
+    if ($ownedWebExit) { Remove-NetFirewallRule -Name ($name+'-web-exit') -ErrorAction SilentlyContinue }
     foreach($rule in @($name,($name+'-capture-TCP'),($name+'-capture-UDP'))){Remove-NetFirewallHyperVRule -Name $rule -ErrorAction SilentlyContinue}
     Remove-NetFirewallRule -Name ($name+'-tcp'),($name+'-udp') -ErrorAction SilentlyContinue
 }

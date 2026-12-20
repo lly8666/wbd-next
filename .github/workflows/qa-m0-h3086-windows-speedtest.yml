@@ -1,4 +1,4 @@
-name: H3086 public web Speedtest — scoped diagnostics and paired runners
+name: H3086 Ookla over WBD with separated peer exit (3 Windows groups)
 on:
   push:
     branches: [experiment/m0-win-android-integration-h3085]
@@ -166,8 +166,8 @@ jobs:
           if($process.ExitCode -ne 0){throw 'bundled driver setup failed'}
           if(Get-Service npcap -ErrorAction SilentlyContinue){throw 'unexpected Npcap dependency'}
           Copy-Item "$dir/wbd-client.exe" "$dir/wbd-client-embedded.exe"
-      - name: Prepare the existing Edge fixture
-        run: python -m pip install playwright==1.51.0
+      - name: Prepare the existing Edge fixture and physical-DNS test driver
+        run: python -m pip install playwright==1.51.0 dnspython==2.7.0
       - name: Verify public peer DNS TCP TLS before bringing WBD up
         if: contains(github.event.head_commit.message, '[h3086-one]')
         shell: pwsh
@@ -182,7 +182,22 @@ jobs:
       - name: Run the normal Ookla browser test in Single and Multi over the impaired WBD connection
         shell: pwsh
         timeout-minutes: 25
-        run: ./tools/m0_outer_windows.ps1
+        run: |
+          $ErrorActionPreference='Stop'
+          $r = @(Get-NetRoute -AddressFamily IPv4 -DestinationPrefix '0.0.0.0/0' -PolicyStore ActiveStore |
+            Where-Object { $_.NextHop -ne '0.0.0.0' -and $_.InterfaceAlias -notmatch '^vEthernet \(WSL' } |
+            Sort-Object { [int]$_.RouteMetric + [int]$_.InterfaceMetric })
+          if ($r.Count -lt 1) { throw 'runner has no original IPv4 egress' }
+          $i = [int]$r[0].InterfaceIndex
+          $src = @(Get-NetIPAddress -InterfaceIndex $i -AddressFamily IPv4 -PolicyStore ActiveStore |
+            Where-Object { $_.AddressState -eq 'Preferred' -and -not $_.SkipAsSource })
+          $dns = @(Get-DnsClientServerAddress -InterfaceIndex $i -AddressFamily IPv4 |
+            ForEach-Object { $_.ServerAddresses } | Where-Object { $_ } | Select-Object -Unique)
+          if ($src.Count -ne 1 -or $dns.Count -lt 1) { throw 'runner physical IPv4 source or its normal resolvers are ambiguous' }
+          $env:WBD_H3086_BOUND_IF = [string]$i
+          $env:WBD_H3086_BOUND_SOURCE = [string]$src[0].IPAddress
+          $env:WBD_H3086_BOUND_DNS = $dns -join ','
+          ./tools/m0_outer_windows.ps1
       - name: Verify and publish actual traffic outcomes without substituting another test
         if: ${{ !cancelled() }}
         shell: bash

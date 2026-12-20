@@ -8,12 +8,14 @@ from pathlib import Path
 import re
 import socket
 import ssl
+import struct
 import subprocess
 import sys
 import time
 from urllib.parse import urlsplit
 
 PORT = 46049
+HOST_EXIT_PORT = 46053
 HOME = "https://www.speedtest.net/"
 PUBLIC_DOMAINS = ("speedtest.net", "cdnst.net", "ookla.com", "ooklaserver.org",
                   "speedtestcustom.com")
@@ -63,8 +65,46 @@ async def duplex(reader, writer, remote_reader, remote_writer, tx=None, rx=None)
             await asyncio.wait_for(remote_writer.wait_closed(), 2)
 
 
-async def gateway(path, policy, log):
+def physical_socket(kind, ifindex, source):
+    sock = socket.socket(socket.AF_INET, kind)
+    try:
+        sock.setsockopt(socket.IPPROTO_IP, getattr(socket,"IP_UNICAST_IF",31), struct.pack("!I",ifindex))
+        sock.bind((source,0))
+        sock.setblocking(False)
+        return sock
+    except Exception:
+        sock.close()
+        raise
+
+
+def physical_dns(name, ifindex, source, servers):
+    import dns.exception
+    import dns.message
+    import dns.query
+    import dns.rdatatype
+    import dns.rcode
+    query = dns.message.make_query(name, dns.rdatatype.A, use_edns=0)
+    for dst in servers:
+        try:
+            with physical_socket(socket.SOCK_DGRAM,ifindex,source) as sock:
+                resp = dns.query.udp(query,dst,timeout=2.5,sock=sock,raise_on_truncation=True)
+            if resp.rcode() == dns.rcode.NXDOMAIN:
+                raise ValueError("name unavailable")
+            ips = list(dict.fromkeys(r.address for rr in resp.answer if rr.rdtype==dns.rdatatype.A for r in rr))
+            if ips:
+                return ips
+        except (dns.exception.DNSException,OSError):
+            continue
+    raise TimeoutError("the runner's physical DNS did not return a usable IPv4 answer")
+
+
+async def gateway(path, policy, log, *, exit_options=None):
     budget = asyncio.Semaphore(48)
+    ips_cache = {}
+    if exit_options:
+        ifindex, source, servers, permitted_peer = exit_options
+        assert ifindex>0 and servers and ipaddress.IPv4Address(source)
+    
 
     async def connect(reader, writer):
         name, port, sent, received, status, phase = "", 0, 0, 0, "REJECTED", "read_connect"
@@ -76,6 +116,8 @@ async def gateway(path, policy, log):
             received += n
         try:
             async with budget:
+                if exit_options and writer.get_extra_info("peername")[0] != permitted_peer:
+                    raise ValueError("only the Linux peer can reach the test exit")
                 request = (await asyncio.wait_for(reader.readuntil(b"\r\n\r\n"), 8)).split(b"\r\n", 1)[0]
                 m = re.fullmatch(rb"CONNECT ([A-Za-z0-9.-]{1,253}):([0-9]{1,5}) HTTP/1\.[01]", request)
                 if not m:
@@ -87,13 +129,32 @@ async def gateway(path, policy, log):
                         not (within(name, PUBLIC_DOMAINS) or name in allowed)):
                     raise ValueError("not a listed Speedtest endpoint")
                 phase = "resolve_public_ipv4"
-                infos = await asyncio.wait_for(asyncio.get_running_loop().getaddrinfo(
-                    name, port, family=socket.AF_INET, type=socket.SOCK_STREAM), 8)
-                ips = list(dict.fromkeys(a[4][0] for a in infos))
+                if exit_options:
+                    cached = ips_cache.get(name)
+                    if cached and time.monotonic() < cached[1]:
+                        ips = cached[0]
+                    else:
+                        ips = await asyncio.wait_for(asyncio.to_thread(physical_dns,name,ifindex,source,servers),9)
+                        ips_cache[name] = (ips,time.monotonic()+10)
+                else:
+                    infos = await asyncio.wait_for(asyncio.get_running_loop().getaddrinfo(
+                        name, port, family=socket.AF_INET, type=socket.SOCK_STREAM), 8)
+                    ips = list(dict.fromkeys(a[4][0] for a in infos))
                 if not ips or not all(ipaddress.ip_address(ip).is_global for ip in ips):
                     raise ValueError("public IPv4 required")
                 phase = "connect_upstream"
-                remote_reader, remote_writer = await asyncio.wait_for(asyncio.open_connection(ips[0], port), 9)
+                if exit_options:
+                    upstream = physical_socket(socket.SOCK_STREAM,ifindex,source)
+                    try:
+                        await asyncio.wait_for(asyncio.get_running_loop().sock_connect(upstream,(ips[0],port)),9)
+                        if upstream.getsockname()[0] != source:
+                            raise RuntimeError("physical exit source mismatch")
+                        remote_reader, remote_writer = await asyncio.open_connection(sock=upstream)
+                    except BaseException:
+                        upstream.close()
+                        raise
+                else:
+                    remote_reader, remote_writer = await asyncio.wait_for(asyncio.open_connection(ips[0], port), 9)
                 status, phase = "CONNECTED", "opaque_https"
                 writer.write(b"HTTP/1.1 200 Connection Established\r\n\r\n")
                 await writer.drain()
@@ -110,17 +171,24 @@ async def gateway(path, policy, log):
                 f.write(json.dumps({"host":name, "port":port, "browser_to_peer_bytes":sent,
                                     "peer_to_browser_bytes":received, "status":status, "phase":phase}) + "\n")
 
-    os.umask(0o077)
-    server = await asyncio.start_unix_server(connect, path, limit=16384)
+    if exit_options:
+        server = await asyncio.start_server(connect,path,HOST_EXIT_PORT,limit=16384)
+    else:
+        os.umask(0o077)
+        server = await asyncio.start_unix_server(connect, path, limit=16384)
     print("H3086_GATEWAY_READY", flush=True)
     async with server:
         await asyncio.to_thread(sys.stdin.buffer.read, 1)
 
 
-async def private_bridge(path, address):
+async def private_bridge(path, address, host_exit=False):
     async def connect(reader, writer):
         try:
-            remote_reader, remote_writer = await asyncio.open_unix_connection(path)
+            if host_exit:
+                remote_reader, remote_writer = await asyncio.wait_for(
+                    asyncio.open_connection(path,HOST_EXIT_PORT),9)
+            else:
+                remote_reader, remote_writer = await asyncio.open_unix_connection(path)
             await duplex(reader, writer, remote_reader, remote_writer)
         except (OSError, asyncio.IncompleteReadError):
             pass
@@ -329,7 +397,10 @@ def measure(out, wsl_base, server_cmd, unix, address, shape):
     guest_script = unix(script)
     order = ("multi","single") if group == "2" else ("single","multi")
     prior = {}
+    host_exit = os.environ.get("WBD_H3086_BOUND_IF","")
+    local_wsl_ipv4 = os.environ["WBD_OUTER_HOST4"]
     record = {"group":group, "endpoint":"public Ookla speedtest.net",
+              "peer_egress":("windows_bound_physical_socket_after_linux_peer" if host_exit else "wsl_nat"),
               "mode":"Normal Fixed6", "metric":"final site upload", "rows":[]}
     for index, mode in enumerate(order):
         allowed = d / f"{mode}-allow.json"
@@ -343,16 +414,22 @@ def measure(out, wsl_base, server_cmd, unix, address, shape):
             with gateway_log.open("w") as gf, bridge_log.open("w") as bf:
                 procs = []
                 try:
-                    gw = subprocess.Popen([*wsl_base,"python3","-u",guest_script,"gateway",
-                        px,unix(allowed),unix(relay_log)],stdin=subprocess.PIPE,stdout=gf,stderr=subprocess.STDOUT)
+                    if host_exit:
+                        owngw=[sys.executable,"-u",str(script),"host-gateway",local_wsl_ipv4,str(allowed),str(relay_log),
+                               host_exit,os.environ["WBD_H3086_BOUND_SOURCE"],os.environ["WBD_H3086_BOUND_DNS"],"10.248.82.2"]
+                        bridge_args=["host-bridge",local_wsl_ipv4,address]
+                    else:
+                        owngw=[*wsl_base,"python3","-u",guest_script,"gateway",px,unix(allowed),unix(relay_log)]
+                        bridge_args=["bridge",px,address]
+                    gw = subprocess.Popen(owngw,stdin=subprocess.PIPE,stdout=gf,stderr=subprocess.STDOUT)
                     procs.append(gw)
                     ready(gateway_log,gw,"H3086_GATEWAY_READY")
-                    br = subprocess.Popen(server_cmd("python3","-u",guest_script,"bridge",
-                        px,address),stdin=subprocess.PIPE,stdout=bf,stderr=subprocess.STDOUT)
+                    br = subprocess.Popen(server_cmd("python3","-u",guest_script,*bridge_args),
+                                          stdin=subprocess.PIPE,stdout=bf,stderr=subprocess.STDOUT)
                     procs.append(br)
                     ready(bridge_log,br,"H3086_BRIDGE_READY")
                     with shape() as impairment:
-                        if index == 0:
+                        if index == 0 and not host_exit:
                             try:
                                 direct = subprocess.check_output([*wsl_base,"python3","-u",guest_script,"egress"],
                                                                  timeout=17,text=True)
@@ -388,7 +465,8 @@ def measure(out, wsl_base, server_cmd, unix, address, shape):
                             except subprocess.TimeoutExpired:
                                 p.kill()
                                 p.wait(timeout=4)
-                    subprocess.run([*wsl_base,"rm","-f","--",px],timeout=7,check=False)
+                    if not host_exit:
+                        subprocess.run([*wsl_base,"rm","-f","--",px],timeout=7,check=False)
         except RuntimeError:
             write_json(row_status,{"status":"TEST_RELAY_NOT_READY","requested_mode":mode})
             impairment = None
@@ -441,8 +519,15 @@ if __name__ == "__main__":
         print(json.dumps(peer_egress_probe()),flush=True)
     elif action == "gateway":
         asyncio.run(gateway(args[0],Path(args[1]),Path(args[2])))
+    elif action == "host-gateway":
+        host,policy,log,ifindex,source,servers,peer = args
+        assert sys.platform == "win32" and os.environ["GITHUB_ACTIONS"] == "true"
+        asyncio.run(gateway(host,Path(policy),Path(log),
+                    exit_options=(int(ifindex),source,servers.split(","),peer)))
     elif action == "bridge":
         asyncio.run(private_bridge(*args))
+    elif action == "host-bridge":
+        asyncio.run(private_bridge(*args,host_exit=True))
     elif action == "browser":
         browser(args[0],args[1],Path(args[2]),args[3])
     else:
