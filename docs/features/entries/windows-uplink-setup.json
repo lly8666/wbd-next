@@ -1,0 +1,44 @@
+{
+  "schema_version": 1,
+  "id": "windows-uplink-setup",
+  "name": "Windows 上游网卡配置工具",
+  "summary": "独立 Windows 程序准备并核验 Hyper-V 宿主 vEthernet，按事务撤销自己的设置，不改 WBD 建链或内层策略。",
+  "owner": "M0",
+  "stage": "experimental",
+  "development_branch": "experiment/m0-win-android-integration-h3085",
+  "available_on": [
+    "experiment/m0-win-android-integration-h3085"
+  ],
+  "defaults": {
+    "windows_preferred_gateway": false,
+    "require_local_confirmation": true,
+    "xdp_probe": "Generic queue 0 RX/TX bind/activate only"
+  },
+  "usage": {
+    "cli": "无新增 WBD 参数，配置工具不管理服务器凭据。",
+    "config": "每次只管理一个外部交换机配置；默认保留主机接口优先级。",
+    "gui": "WBD-Uplink-Setup.exe → 选择已联网物理网卡 → 配置；可检查或撤销。"
+  },
+  "code_refs": [
+    "tools/windows-uplink-configurator/UplinkSetup.cs",
+    "tools/windows-uplink-configurator/Backend.ps1",
+    "tools/windows-uplink-configurator/BindProbe.cpp"
+  ],
+  "doc_refs": [
+    "docs/devlog/M0/H3093-WINDOWS-UPLINK-SETUP.md"
+  ],
+  "verification": [
+    {
+      "platform": "Windows 2025 / physical Windows AX200",
+      "scope": "Hosted test pending; physical Wi-Fi and end-to-end business not run",
+      "status": "NOT_RUN",
+      "source_sha": null,
+      "evidence": null
+    }
+  ],
+  "limitations": [
+    "需要已启用 Hyper-V 和管理工具，以及现有官方 WinXDP 驱动。",
+    "仅自动新建普通 DHCP/RA 网卡的桥接；不改手工网络配置，不替代真实 WBD 业务测试。"
+  ],
+  "promotion": null
+}

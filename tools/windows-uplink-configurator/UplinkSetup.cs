@@ -1,0 +1,237 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Management.Automation;
+using System.Reflection;
+using System.Text;
+using System.Threading.Tasks;
+using System.Web.Script.Serialization;
+using System.Windows.Forms;
+
+internal static class UplinkProgram
+{
+    internal static readonly JavaScriptSerializer Json = new JavaScriptSerializer();
+    internal static readonly string Base = AppDomain.CurrentDomain.BaseDirectory;
+    static string ReadBackend()
+    {
+        using (var input = Assembly.GetExecutingAssembly().GetManifestResourceStream("Wbd.Uplink.Backend"))
+        using (var reader = new StreamReader(input, Encoding.UTF8)) return reader.ReadToEnd();
+    }
+
+    internal static Dictionary<string,object> Call(string operation, string id, string peer, bool prefer, bool local, bool confirmed)
+    {
+        using (var ps = PowerShell.Create())
+        {
+            ps.AddScript(ReadBackend(), false).Invoke();
+            if (ps.HadErrors) throw new InvalidOperationException(ps.Streams.Error[0].ToString());
+            ps.Commands.Clear();
+            ps.AddCommand("Invoke-WbdUplink").AddParameter("Operation",operation).AddParameter("AdapterId",id)
+              .AddParameter("Peer",peer).AddParameter("Prefer",prefer).AddParameter("Local",local)
+              .AddParameter("Confirmed",confirmed);
+            var output=ps.Invoke();
+            if (ps.HadErrors) throw new InvalidOperationException(ps.Streams.Error[0].ToString());
+            if (output.Count!=1) throw new InvalidOperationException("未取得唯一的配置回执。");
+            return Json.Deserialize<Dictionary<string,object>>(output[0].ToString());
+        }
+    }
+
+    internal static object Get(Dictionary<string,object> data,string key)
+    {
+        object value; return data!=null && data.TryGetValue(key,out value) ? value : null;
+    }
+    internal static string S(Dictionary<string,object> data,string key) { return Convert.ToString(Get(data,key),CultureInfo.InvariantCulture) ?? ""; }
+    internal static bool B(Dictionary<string,object> data,string key) { return Get(data,key) is bool && (bool)Get(data,key); }
+    internal static IEnumerable<Dictionary<string,object>> Rows(object item)
+    {
+        var list=item as IEnumerable;
+        if(list==null) yield break;
+        foreach(var value in list) { var d=value as Dictionary<string,object>; if(d!=null)yield return d; }
+    }
+
+    internal static string Probe(int index)
+    {
+        string exe=Path.Combine(Base,"WBD-XDP-Bind.exe");
+        if(index <= 0 || !File.Exists(exe))return "未运行 WinXDP 绑定探针。";
+        try
+        {
+            var start=new ProcessStartInfo(exe,index.ToString(CultureInfo.InvariantCulture));
+            start.WorkingDirectory=Base;start.UseShellExecute=false;start.CreateNoWindow=true;
+            start.RedirectStandardOutput=true;start.RedirectStandardError=true;
+            using(var p=Process.Start(start))
+            {
+                var output=p.StandardOutput.ReadToEndAsync();
+                var error=p.StandardError.ReadToEndAsync();
+                if(!p.WaitForExit(8000)) { p.Kill(); return "WinXDP 绑定探针超时；未认定可用。"; }
+                Task.WaitAll(output,error);
+                string receipt=output.Result.Trim();
+                if(p.ExitCode==0 && receipt=="GENERIC_BOUND_RX_TX IFINDEX="+index+" QUEUE=0")
+                    return "WinXDP Generic queue 0：RX/TX 绑定并激活通过；未发送或拦截数据包。";
+                var detail=(receipt+" "+error.Result).Trim();
+                if(detail.Length>240)detail=detail.Substring(0,240);
+                return "WinXDP 未通过绑定（请确认已安装 WBD 自带的官方驱动）："+detail;
+            }
+        }
+        catch(Exception ex){return "WinXDP 探针未运行："+ex.Message;}
+    }
+
+    [STAThread]
+    static int Main(string[] args)
+    {
+        Application.EnableVisualStyles();
+        Application.SetCompatibleTextRenderingDefault(false);
+        if(args.Length==2 && args[0]=="--self-test")
+        {
+            try
+            {
+                var preview=Call("List","","",false,false,false);
+                if(!B(preview,"Ok"))throw new InvalidOperationException(S(preview,"Message"));
+                using(var form=new UplinkForm())
+                {
+                    foreach(string name in new[]{"PhysicalAdapters","PeerIPAddress","PreferDefaultRoute","ApplyUplink","UndoUplink","StatusUplink"})
+                        if(form.Controls.Find(name,true).Length!=1) throw new InvalidOperationException(name);
+                    if(!form.AskForPreferenceIsInitiallyOff)throw new InvalidOperationException("preference default");
+                }
+                File.WriteAllText(args[1],"{\"result\":\"PASS\",\"winforms_controls\":6,\"windows_adapter_inventory\":\"PASS\",\"configuration_changed\":false}\n",new UTF8Encoding(false));
+                return 0;
+            }
+            catch(Exception e){File.WriteAllText(args[1],Json.Serialize(new{result="FAIL",error=e.Message}),new UTF8Encoding(false));return 1;}
+        }
+        if(args.Length!=0)return 2;
+        Application.Run(new UplinkForm());
+        return 0;
+    }
+}
+
+internal sealed class UplinkForm : Form
+{
+    sealed class Adapter
+    {
+        public string Id, Name, Description, Status;
+        public override string ToString(){return Name+"  |  "+Description+(Status=="Up"?"":"（未连接）");}
+    }
+
+    readonly ComboBox nic=new ComboBox();
+    readonly TextBox peer=new TextBox(), report=new TextBox();
+    readonly CheckBox prefer=new CheckBox();
+    readonly Button refresh = new Button(), apply = new Button(), check = new Button(), undo = new Button();
+    bool busy, hasState;
+    internal bool AskForPreferenceIsInitiallyOff { get { return !prefer.Checked; } }
+
+    internal UplinkForm()
+    {
+        Text="WBD 上游网卡配置";
+        Font=new Font("Microsoft YaHei UI",10);
+        MinimumSize=new Size(685,505); Size=new Size(790,560);
+        StartPosition=FormStartPosition.CenterScreen;
+        var grid=new TableLayoutPanel{Dock=DockStyle.Fill,Padding=new Padding(17,13,17,16),ColumnCount=1,RowCount=8};
+        for(int i=0;i<7;i++)grid.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        grid.RowStyles.Add(new RowStyle(SizeType.Percent,100));
+        grid.Controls.Add(new Label{AutoSize=true,Text="选择已联网的物理网卡。设置完成后，回 WBD 连接服务器。",Padding=new Padding(0,0,0,8)},0,0);
+        grid.Controls.Add(new Label{AutoSize=true,Text="上游网卡（现有外部交换机可核实则复用）"},0,1);
+        nic.Name="PhysicalAdapters";nic.DropDownStyle=ComboBoxStyle.DropDownList;nic.Width=600;nic.Dock=DockStyle.Fill;
+        grid.Controls.Add(nic,0,2);
+        grid.Controls.Add(new Label{AutoSize=true,Text="服务器 IP（可选，只校验该 IP 的实际选路；留空检查默认出口）",
+            Padding=new Padding(0,5,0,1)},0,3);
+        peer.Name="PeerIPAddress";peer.MaxLength=64;peer.Dock=DockStyle.Fill;
+        grid.Controls.Add(peer,0,4);
+        prefer.Name="PreferDefaultRoute";prefer.AutoSize=true;
+        prefer.Text="必要时设为 Windows 首选默认出口（可能影响其他程序，默认不改）";
+        grid.Controls.Add(prefer,0,5);
+        var buttons=new FlowLayoutPanel{Dock=DockStyle.Fill,AutoSize=true,WrapContents=false,Margin=new Padding(0,5,0,9)};
+        Setup(refresh,"RefreshUplink","刷新网卡");Setup(apply,"ApplyUplink","配置所选网卡");
+        Setup(check,"StatusUplink","检查当前配置");Setup(undo,"UndoUplink","撤销工具改动");
+        buttons.Controls.AddRange(new Control[]{refresh,apply,check,undo});grid.Controls.Add(buttons,0,6);
+        report.Dock=DockStyle.Fill;report.Multiline=true;report.ReadOnly=true;report.ScrollBars=ScrollBars.Vertical;
+        report.AccessibleName="检查和配置结果";grid.Controls.Add(report,0,7);Controls.Add(grid);
+        nic.SelectedIndexChanged+=(s,e)=>UpdateButtons();
+        refresh.Click+=async(s,e)=>await Invoke("List",false);
+        apply.Click+=async(s,e)=>await Invoke("Apply",true);
+        check.Click+=async(s,e)=>await Invoke("Check",false);
+        undo.Click+=async(s,e)=>await Invoke("Undo",true);
+        Shown+=async(s,e)=>await Invoke("List",false);
+        FormClosing+=(s,e)=> { if(busy){e.Cancel=true;report.AppendText("\r\n请等当前检查或配置完成。");} };
+        UpdateButtons();
+    }
+
+    void Setup(Button b,string name,string text)
+    {
+        b.Name=name;b.Text=text;b.AutoSize=true;b.Padding=new Padding(10,2,10,2);
+    }
+
+    void UpdateButtons()
+    {
+        bool local=!SystemInformation.TerminalServerSession && Process.GetCurrentProcess().SessionId>0;
+        refresh.Enabled=!busy;nic.Enabled=!busy;peer.Enabled=!busy;prefer.Enabled=!busy;
+        apply.Enabled=!busy&&local&&nic.SelectedItem!=null;
+        check.Enabled=!busy&&hasState;undo.Enabled=!busy&&hasState&&local;
+    }
+
+    async Task Invoke(string operation,bool change)
+    {
+        if(busy)return;
+        bool local=!SystemInformation.TerminalServerSession&&Process.GetCurrentProcess().SessionId>0;
+        var a=nic.SelectedItem as Adapter;
+        string id=a==null?"":a.Id, remote=operation=="List"||operation=="Undo"?"":peer.Text.Trim();
+        bool want=prefer.Checked;
+        if(change)
+        {
+            if(!local){report.Text="远程桌面或非交互会话只能检查。请在电脑旁操作。";return;}
+            string text=(operation=="Undo"?
+                "撤销只处理工具有记录的改动；既有交换机不会被删除。":
+                "准备配置 "+(a==null?"":a.Name)+"。创建外部交换机可能让机器暂时断网。")
+                +"\r\n\r\n请确认你在这台电脑旁，且 WBD 已断开。";
+            if(operation=="Apply"&&want)text+="\r\n已选择自动优先：其它发往默认网关的流量也可能换网卡。";
+            if(MessageBox.Show(this,text,"确认网络设置",MessageBoxButtons.YesNo,
+                MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
+        }
+        busy=true;UpdateButtons();
+        report.Text=operation=="Apply"?"正在配置并等待宿主网卡取得地址，最多约一分钟。请不要退出。":
+            operation=="Undo"?"正在按记录撤销；网络可能暂时断开。":"正在读取 Windows 网络状态…";
+        try
+        {
+            var result=await Task.Run(()=>UplinkProgram.Call(operation,id,remote,want,local,change));
+            hasState=UplinkProgram.B(result,"State");
+            if(operation=="List")
+            {
+                nic.BeginUpdate();nic.Items.Clear();
+                foreach(var row in UplinkProgram.Rows(UplinkProgram.Get(result,"Adapters")))
+                {
+                    nic.Items.Add(new Adapter { Id=UplinkProgram.S(row,"Id"),Name=UplinkProgram.S(row,"Name"),
+                        Description=UplinkProgram.S(row,"Description"),Status=UplinkProgram.S(row,"Status") });
+                }
+                for(int i=0;i<nic.Items.Count;i++)if(((Adapter)nic.Items[i]).Id==id){nic.SelectedIndex=i;break;}
+                if(nic.SelectedIndex<0 && nic.Items.Count==1)nic.SelectedIndex=0;
+                nic.EndUpdate();
+            }
+            var words=new StringBuilder(UplinkProgram.S(result,"Message"));
+            if(!local)words.AppendLine().Append("当前是远程桌面或非交互会话，配置/撤销按钮不会启用。");
+            var state=UplinkProgram.Get(result,"Status") as Dictionary<string,object>;
+            if(state!=null&&UplinkProgram.B(result,"Ok"))
+            {
+                var index=Convert.ToInt32(UplinkProgram.Get(state,"Index"),CultureInfo.InvariantCulture);
+                words.Append("\r\n宿主接口：").Append(UplinkProgram.S(state,"Alias")).Append("（ifIndex ").Append(index).Append("）");
+                foreach(var family in UplinkProgram.Rows(UplinkProgram.Get(state,"Families")))
+                {
+                    words.Append("\r\n").Append(UplinkProgram.S(family,"Family")).Append("：")
+                      .Append(UplinkProgram.B(family,"Address")?"有可用地址":"未读取到可用地址")
+                      .Append(UplinkProgram.B(family,"Gateway")?"；有默认网关":"；没有默认网关")
+                      .Append(UplinkProgram.B(family,"Best")?"；Windows 默认首选是此 vEthernet":"；未确认是唯一默认首选");
+                }
+                if(remote.Length!=0)words.Append("\r\n服务器 ").Append(remote).Append(UplinkProgram.B(state,"PeerOk")?
+                    "：当前实际路由走该 vEthernet。":"：当前实际路由未走该 vEthernet，不能认定 WBD 会选择它。");
+                else words.Append("\r\n未填写服务器 IP：仅核验默认出口，未证明某个服务器的路由。");
+                report.Text=words.ToString()+"\r\n正在尝试 WinXDP 绑定…";
+                words.Append("\r\n").Append(await Task.Run(()=>UplinkProgram.Probe(index)));
+                words.Append("\r\n本工具没有建立 WBD 隧道；请回 WBD 做真实连接与双向业务验证。");
+            }
+            report.Text=words.ToString();
+        }
+        catch(Exception e){report.Text="没有拿到完成回执："+e.Message+"\r\n如刚才配置中断，可重新打开工具检查并撤销。";}
+        finally{busy=false;UpdateButtons();}
+    }
+}
