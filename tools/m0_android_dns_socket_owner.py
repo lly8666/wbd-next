@@ -58,11 +58,14 @@ def owned_wire_log(out, *, include_tcp=False):
     with log.open("w") as sink:
         cmd = ["sudo", "-n", "ip", "netns", "exec", f.SERVER, "tcpdump", "-i", "wan0",
                "-l", "-n", "-vv", "-s", "512",
-               "ip6 and dst host "+f.SERVER6+(" and (tcp or udp) dst port 53" if include_tcp else " and udp dst port 53")]
+               f"ip6 and dst host {f.SERVER6} and "+("(tcp dst port 53 or udp dst port 53)" if include_tcp else "udp dst port 53")]
         with subprocess.Popen(cmd, stdout=sink, stderr=subprocess.STDOUT) as proc:
             try:
-                f.wait_for(lambda: proc.poll() is None and "listening on" in log.read_text(),
-                           8, "owned physical UDP witness did not attach")
+                if not f.wait_for(lambda: "listening on" in log.read_text() or proc.poll() is not None,
+                                  8,"owned physical DNS witness did not attach"):
+                    raise RuntimeError("wire observe timeout")
+                if proc.poll() is not None:
+                    raise RuntimeError("owned wire observer exited: "+log.read_text()[-300:])
                 yield log
             finally:
                 if proc.poll() is None:

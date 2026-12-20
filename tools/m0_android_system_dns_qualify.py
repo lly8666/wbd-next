@@ -97,7 +97,7 @@ def main():
     private=Path(os.environ["RUNNER_TEMP"])/"h3089-system-dns"
     private.mkdir()
     receipt={"status":"FAIL","source":src,"scope":"STOCK_AOSP_API36_OWN_WIFI_AUTHENTICATED_NATIVE",
-             "primary_phone_sim2":"NOT_RUN","third_party_apps":"NOT_RUN","results":{}}
+             "primary_phone_sim2":"NOT_RUN","third_party_apps":"NOT_RUN","results":{},"stage":"OWNED_WIRE_AND_STOCK_BOOT"}
     try:
         manifest=json.loads(Path("candidate/source.json").read_text())
         assert manifest["source_sha"]==src and manifest["go_arch"]=="amd64"
