@@ -146,6 +146,13 @@ def main():
                     net=android_network(private,tmp,link["guest_iface"],"wifi")
                     exclude=android_network(private,other,link["guest_iface"],"wifi",EXCLUDED_PACKAGE)
                 assert net["uid"]!=exclude["uid"] and net["network_handle"]==exclude["network_handle"]
+                netid=int(net["network_handle"])>>32
+                # Probe the stock cache API before priming any of the owned
+                # qualification names. Separate its capability from the wire proof.
+                probe_rx=f.guest("service","call","dnsresolver","11","i32",str(netid))
+                receipt["stock_cache_reply"]=probe_rx[:200]
+                receipt["stock_cache_dump_has_selected"]=f"NetId: {netid}" in f.guest("dumpsys","-t","2","dnsresolver")
+
                 guest_dir="/data/local/tmp/wbd-h3089-system-dns"
                 f.guest("mkdir","-m","700",guest_dir)
                 live.callback(f.guest,"rm","-rf",guest_dir)
