@@ -384,6 +384,17 @@ def main():
                         snap(snapfile,uid,down,index,system,version,hardware)
                         with zone.authorities(), carrier_reset(6 if outer6 else 4), ExitStack() as conn:
                             zone.prepare(w,guest)
+                            # A dual-homed lab peer also owns the inner test
+                            # address, so an IPv4 physical fallback would
+                            # otherwise be a false positive while WBD holds
+                            # takeover. Scope this only to the isolated lab
+                            # server's underlay interface, not the native TUN.
+                            deny_direct=("INPUT","-i","wan0","-d",TARGET+"/32","-m","comment","--comment","h3097-distinct-tunnel","-j","DROP")
+                            f.ns(f.SERVER,"iptables","-w","2","-I",*deny_direct)
+                            conn.callback(f.ns,f.SERVER,"iptables","-w","2","-D",*deny_direct)
+                            deny_origin=("FORWARD","-i","wan0","-s",f.CLIENT4+"/32","-d",f.ORIGIN4+"/32","-m","comment","--comment","h3097-distinct-origin","-j","DROP")
+                            f.ns(f.SERVER,"iptables","-w","2","-I",*deny_origin)
+                            conn.callback(f.ns,f.SERVER,"iptables","-w","2","-D",*deny_origin)
                             server=start(conn,["sudo","-n","ip","netns","exec",f.SERVER,"env","LD_LIBRARY_PATH="+str(linux),
                                 str(linux/"wbd-v4-server"),"--raw-interface","wan0","--local-ip",OUTER6 if outer6 else f.SERVER4,
                                 "--local-port",str(53 if outer6 else PORT),"--tun-name",SERVER_TUN,"--tun-ipv4",TARGET+"/24",
@@ -403,6 +414,8 @@ def main():
                                                    or "V4_PUBLIC_ANDROID_TETHER_AUTO_HARDWARE_RESTART_WAIT" in log.read_text(),
                                                    12,"active HAL was not reported as pending")
                                         assert "lookup 19851" not in f.guest("ip","-4","rule","show")
+                                        actual=f.guest("ip","-4","route","get",TARGET,"from","192.168.49.20","iif",down)
+                                        assert "dev "+net["network_ifname"] in actual and "dev "+TUN not in actual,actual
                                         assert not ping(first,TARGET,required=False)
                                         result["active_mock_signal_routes_withheld"]=True
                                         snap(snapfile,uid,down,index,True,version,2,kind=9)
