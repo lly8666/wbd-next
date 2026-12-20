@@ -83,6 +83,7 @@ func loadAndroidManagedDNSRules(path string) (*dnsnative.CNRules, error) {
 
 func androidBoundDNSDialer(c config, tun string, lease netip.Prefix,
 	physical, tunnel netip.AddrPort) dnsnative.DialFunc {
+	marked := c.androidRoot.managedDNS.system
 	return func(ctx context.Context, path dnsnative.Path, network, expected string) (net.Conn, error) {
 		d := net.Dialer{}
 		if network != "tcp" && network != "udp" {
@@ -95,7 +96,12 @@ func androidBoundDNSDialer(c config, tun string, lease netip.Prefix,
 			}
 			d.ControlContext = func(_ context.Context, _, _ string, raw syscall.RawConn) error {
 				var bindErr error
-				err := raw.Control(func(fd uintptr) { bindErr = bindOriginalAndroidNetwork(int(fd), c.androidRoot.handle) })
+				err := raw.Control(func(fd uintptr) {
+					bindErr = bindOriginalAndroidNetwork(int(fd), c.androidRoot.handle)
+					if bindErr == nil && marked {
+						bindErr = androidMarkDNSUpstream(int(fd))
+					}
+				})
 				return errors.Join(err, bindErr)
 			}
 		case dnsnative.Tunnel:
@@ -112,7 +118,12 @@ func androidBoundDNSDialer(c config, tun string, lease netip.Prefix,
 			}
 			d.ControlContext = func(_ context.Context, _, _ string, raw syscall.RawConn) error {
 				var bindErr error
-				err := raw.Control(func(fd uintptr) { bindErr = unix.SetsockoptString(int(fd), unix.SOL_SOCKET, unix.SO_BINDTODEVICE, tun) })
+				err := raw.Control(func(fd uintptr) {
+					bindErr = unix.SetsockoptString(int(fd), unix.SOL_SOCKET, unix.SO_BINDTODEVICE, tun)
+					if bindErr == nil && marked {
+						bindErr = androidMarkDNSUpstream(int(fd))
+					}
+				})
 				return errors.Join(err, bindErr)
 			}
 		default:
@@ -160,6 +171,9 @@ func startAndroidManagedDNS(c config, tun *ownedTun, lease netip.Prefix,
 		return nil, err
 	}
 	generation := androidDNSGeneration.Add(1)
+	if cfg.system {
+		return startAndroidSystemDNS(tun.name, lease.Addr(), cfg.physical, cfg.tunnel, netID, generation, resolver)
+	}
 	var seed [2]byte
 	if _, err = rand.Read(seed[:]); err != nil {
 		return nil, err

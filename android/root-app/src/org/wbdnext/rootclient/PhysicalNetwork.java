@@ -256,24 +256,23 @@ final class PhysicalNetwork {
         }
         throw new IllegalArgumentException("所选Network已断开");
     }
-    // Only DNS addresses advertised by this physical Network. No host lookup,
-    // interface scan or socket on behalf of the app. The endpoint is local.
-    static String selectedDNS6(Context ctx,PhysicalNetwork selected){
+    // Refuse to advertise managed DNS for a selected network whose Android
+    // resolver is configured for encrypted Private DNS. Do not change it.
+    static boolean plainDNSAvailable(Context ctx,PhysicalNetwork selected){
         ConnectivityManager cm=ctx.getSystemService(ConnectivityManager.class);
-        if(cm==null||selected==null)return "";
-        for(Network network:cm.getAllNetworks()){
-            if(network.getNetworkHandle()!=selected.handle)continue;
-            LinkProperties lp=cm.getLinkProperties(network);
-            if(lp==null||!selected.matchesLinkProperties(lp))return "";
-            try{
-                String mode=android.provider.Settings.Global.getString(ctx.getContentResolver(),"private_dns_mode");
-                if(RootSystemLocalDNS.unsetMode(mode))
-                    mode=android.provider.Settings.Global.getString(ctx.getContentResolver(),"private_dns_default_mode");
-                if(!RootSystemLocalDNS.allowsPlain(mode,lp.isPrivateDnsActive(),lp.getPrivateDnsServerName()))return "";
-            }catch(RuntimeException unavailable){return "";}
-            return RootSystemLocalDNS.ipv6Resolvers(lp.getDnsServers());
-        }
-        return "";
+        if(cm==null||selected==null)return false;
+        try{
+            String mode=android.provider.Settings.Global.getString(ctx.getContentResolver(),"private_dns_mode");
+            if(RootSystemLocalDNS.unsetMode(mode))
+                mode=android.provider.Settings.Global.getString(ctx.getContentResolver(),"private_dns_default_mode");
+            for(Network n:cm.getAllNetworks()){
+                if(n.getNetworkHandle()!=selected.handle)continue;
+                LinkProperties lp=cm.getLinkProperties(n);
+                return lp!=null&&selected.matchesLinkProperties(lp)&&
+                    RootSystemLocalDNS.allowsPlain(mode,lp.isPrivateDnsActive(),lp.getPrivateDnsServerName());
+            }
+        }catch(RuntimeException unavailable){return false;}
+        return false;
     }
     static String selectedSystemLocalDNS(Context context,PhysicalNetwork chosen){
         if(chosen==null||chosen.clat||!chosen.nativeIPv4||Build.VERSION.SDK_INT<28)return "";

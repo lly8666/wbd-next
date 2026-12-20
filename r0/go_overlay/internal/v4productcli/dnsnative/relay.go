@@ -4,16 +4,21 @@ import (
 	"context"
 	"encoding/binary"
 	"errors"
+	"log"
 	"net"
 	"net/netip"
+	"runtime"
 	"sync"
 	"time"
-	"log"
-	"runtime"
 )
 
 const maxRelayClients = 64
 const maxRelayDatagrams = 32
+
+type relayPacketIO struct {
+	read  func(buf []byte) (int, netip.AddrPort, netip.Addr, error)
+	write func(buf []byte, peer netip.AddrPort, from netip.Addr) (int, error)
+}
 
 // Relay is a single owner's private loopback port. The kernel must prevent
 // unselected local UIDs from connecting before this port is made available.
@@ -34,7 +39,8 @@ type Relay struct {
 	once       sync.Once
 	done       chan struct{}
 	closeErr   error
-	observed [3]sync.Once
+	observed   [3]sync.Once
+	packetIO   *relayPacketIO
 }
 
 // Start binds TCP and UDP on one 127.0.0.1 port. Supply the exact nonzero
@@ -75,13 +81,18 @@ func listen(ctx context.Context, generation uint64, resolver *Resolver, host, fa
 	if err != nil {
 		return nil, errors.Join(err, ignoreClosed(tcp.Close()))
 	}
-	if err = ctx.Err(); err != nil {
+	return startRelay(ctx, generation, resolver, tcp, udp, addr, nil)
+}
+
+func startRelay(ctx context.Context, generation uint64, resolver *Resolver, tcp *net.TCPListener,
+	udp *net.UDPConn, addr netip.AddrPort, packetIO *relayPacketIO) (*Relay, error) {
+	if err := ctx.Err(); err != nil {
 		return nil, errors.Join(err, ignoreClosed(tcp.Close()), ignoreClosed(udp.Close()))
 	}
 	owner, cancel := context.WithCancel(ctx)
 	r := &Relay{ctx: owner, cancel: cancel, resolver: resolver, tcp: tcp, udp: udp,
 		generation: generation, addr: addr, clients: make(map[*net.TCPConn]struct{}),
-		done: make(chan struct{})}
+		done: make(chan struct{}), packetIO: packetIO}
 	r.wg.Add(2)
 	go r.acceptTCP()
 	go r.serveUDP()
@@ -131,19 +142,27 @@ func (r *Relay) acceptTCP() {
 		go r.serveTCP(c)
 	}
 }
+
 // At most one event per outcome per listener. No names, addresses or payloads.
 func (r *Relay) observe(q question, reply []byte) {
-	if runtime.GOOS != "android" || len(reply)<12 { return }
+	if runtime.GOOS != "android" || len(reply) < 12 {
+		return
+	}
 	idx := 0
 	switch {
-	case reply[3]&15 != 0: idx=2
-	case q.typ==28 && binary.BigEndian.Uint16(reply[6:8])==0: idx=1
-	case q.typ!=1 || binary.BigEndian.Uint16(reply[6:8])==0: return
+	case reply[3]&15 != 0:
+		idx = 2
+	case q.typ == 28 && binary.BigEndian.Uint16(reply[6:8]) == 0:
+		idx = 1
+	case q.typ != 1 || binary.BigEndian.Uint16(reply[6:8]) == 0:
+		return
 	}
-	r.observed[idx].Do(func(){
-		family:="4"
-		if r.addr.Addr().Is6(){ family="6" }
-		log.Printf("V4_PUBLIC_ANDROID_DNS%s_%s",family,[3]string{"A_REPLY","AAAA_EMPTY","ERROR_REPLY"}[idx])
+	r.observed[idx].Do(func() {
+		family := "4"
+		if r.addr.Addr().Is6() {
+			family = "6"
+		}
+		log.Printf("V4_PUBLIC_ANDROID_DNS%s_%s", family, [3]string{"A_REPLY", "AAAA_EMPTY", "ERROR_REPLY"}[idx])
 	})
 }
 func (r *Relay) serveTCP(c *net.TCPConn) {
@@ -187,7 +206,15 @@ func (r *Relay) serveUDP() {
 	slots := make(chan struct{}, maxRelayDatagrams)
 	var scratch [MaxQuery + 1]byte
 	for {
-		n, peer, err := r.udp.ReadFromUDPAddrPort(scratch[:])
+		var n int
+		var peer netip.AddrPort
+		var dst netip.Addr
+		var err error
+		if r.packetIO != nil {
+			n, peer, dst, err = r.packetIO.read(scratch[:])
+		} else {
+			n, peer, err = r.udp.ReadFromUDPAddrPort(scratch[:])
+		}
 		if err != nil {
 			r.abort(err)
 			return
@@ -219,7 +246,15 @@ func (r *Relay) serveUDP() {
 				// Do not return a partial RR. The local TCP owner handles retry.
 				reply = questionReply(query, q, binary.BigEndian.Uint16(reply[2:4])|0x0200)
 			}
-			if _, e := r.udp.WriteToUDPAddrPort(reply, peer); e == nil { r.observe(q,reply) }
+			var sendErr error
+			if r.packetIO != nil {
+				_, sendErr = r.packetIO.write(reply, peer, dst)
+			} else {
+				_, sendErr = r.udp.WriteToUDPAddrPort(reply, peer)
+			}
+			if sendErr == nil {
+				r.observe(q, reply)
+			}
 		}()
 	}
 }

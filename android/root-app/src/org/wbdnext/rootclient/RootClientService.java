@@ -455,7 +455,9 @@ public final class RootClientService extends Service {
             if(hasCA&&!verifyTLS)throw new IllegalArgumentException("CA requires strict TLS verification");
             int appDnsChoices=(physicalDNS?1:0)+(tunnelDNS?1:0)+(cnSplitDNS?1:0);
             if(appDnsChoices>1||(appDnsChoices==1&&!NativePayload.hasManagedDNS(this)))
-                throw new IllegalArgumentException("请选择当前安装包支持的一种应用 DNS 方式。");
+                throw new IllegalArgumentException("请选择当前安装包支持的一种 DNS 方式。");
+            if(appDnsChoices==1&&!PhysicalNetwork.plainDNSAvailable(this,chosen))
+                throw new IllegalArgumentException("私人 DNS 已启用。请用跟随系统，或自行关闭私人 DNS 后再使用托管解析。");
             if(tether!=null&&(!allApps||fecMode.startsWith("game")))
                 throw new IllegalArgumentException("Sharing requires Normal mode with all apps selected.");
             if(nativeHealthSeconds!=15||appTcpDNS||systemDNS||systemDNS6||!ipv6Gateway.isEmpty())
@@ -580,8 +582,7 @@ public final class RootClientService extends Service {
         if("game4".equals(fecMode)||"game4-fixed".equals(fecMode))quotedArgs.add(q("--game4-copy-schedule="+game4CopySchedule));
         if(cnIPDirect)quotedArgs.add(q("--android-cn-ipv4-file="+nativeCode.cnIPv4.getAbsolutePath()));
         if(managedDns){
-            String dns6=PhysicalNetwork.selectedDNS6(this,net);
-            if(!dns6.isEmpty())quotedArgs.add(q("--android-app-dns-ipv6="+dns6));
+            quotedArgs.add(q("--android-system-dns-managed"));
             quotedArgs.add(q("--android-app-dns-mode="+(cnSplitDNS?"cn":physicalDNS?"physical":"tunnel")));
             quotedArgs.add(q("--android-app-dns-user="+(android.os.Process.myUid()/100000)));
             if(physicalDNS||cnSplitDNS)quotedArgs.add(q("--android-app-dns-physical="+physicalDnsIPv4));
@@ -697,6 +698,21 @@ public final class RootClientService extends Service {
                 net.wifi?RootDiagnosticReceipt.Event.SERVER_COLD_NETWORK_WIFI:
                     net.cellular?RootDiagnosticReceipt.Event.SERVER_COLD_NETWORK_CELLULAR:
                         RootDiagnosticReceipt.Event.SERVER_COLD_NETWORK_ETHERNET);
+            // A process killed before Stop may have left only its durable
+            // DNS journal. Withdraw that exact stale owner before using the
+            // original physical bootstrap. Never stop another live owner.
+            if(hostname&&(tunnelDNS||physicalDNS||cnSplitDNS)){
+                String recovery=RootRecoveryCommand.staleDNS(code.executableName,
+                    code.client.getAbsolutePath(),code.engine.getAbsolutePath());
+                Process preflight=new ProcessBuilder("su","-c",recovery)
+                    .redirectErrorStream(true).start();
+                try{
+                    if(!preflight.waitFor(12,java.util.concurrent.TimeUnit.SECONDS)||preflight.exitValue()!=0)
+                        throw new IllegalStateException("无法复核之前的 DNS 接管；请使用诊断页的恢复按钮。");
+                }finally{
+                    if(preflight.isAlive())preflight.destroy();
+                }
+            }
             final String bootstrapDns=hostname?directDns:"";
             // Wi-Fi first; native cellular preserves A-first for dual-stack
             // names, but an AAAA-only name can use an eligible native source.
@@ -772,6 +788,9 @@ public final class RootClientService extends Service {
                         switch(body){
                             case "V4_PUBLIC_ANDROID_APP_FAMILY_READY":trace(RootDiagnosticReceipt.Event.APP_FAMILY_READY);break;
                             case "V4_PUBLIC_ANDROID_APP_FAMILY_FALLBACK":trace(RootDiagnosticReceipt.Event.APP_FAMILY_FALLBACK);break;
+                            case "V4_PUBLIC_ANDROID_SYSTEM_DNS_READY":trace(RootDiagnosticReceipt.Event.SYSTEM_DNS_READY);break;
+                            case "V4_PUBLIC_ANDROID_SYSTEM_DNS_CACHE_FLUSHED":trace(RootDiagnosticReceipt.Event.SYSTEM_DNS_CACHE_FLUSHED);break;
+                            case "V4_PUBLIC_ANDROID_SYSTEM_DNS_CACHE_UNVERIFIED":trace(RootDiagnosticReceipt.Event.SYSTEM_DNS_CACHE_UNVERIFIED);break;
                             case "V4_PUBLIC_ANDROID_DNS6_READY":trace(RootDiagnosticReceipt.Event.DNS6_READY);break;
                             case "V4_PUBLIC_ANDROID_DNS6_UNAVAILABLE":trace(RootDiagnosticReceipt.Event.DNS6_UNAVAILABLE);break;
                             case "V4_PUBLIC_ANDROID_DNS4_A_REPLY":trace(RootDiagnosticReceipt.Event.DNS4_A_REPLY);break;

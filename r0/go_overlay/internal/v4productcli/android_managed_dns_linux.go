@@ -7,19 +7,21 @@ import (
 	"fmt"
 	"net/netip"
 	"path/filepath"
-	"strings"
 	"slices"
+	"strings"
 )
 
 type androidManagedDNSOptions struct {
-	dns6Text string
-	dns6 []netip.Addr
+	system                                    bool
+	dns6Text                                  string
+	dns6                                      []netip.Addr
 	mode, physicalText, tunnelText, rulesPath string
 	user                                      int
 	physical, tunnel                          netip.Addr
 }
 
 func (a *androidManagedDNSOptions) register(flags *flag.FlagSet) {
+	flags.BoolVar(&a.system, "android-system-dns-managed", false, "Claim local Android plain DNS after authenticated Root route activation")
 	flags.StringVar(&a.dns6Text, "android-app-dns-ipv6", "", "Selected Network IPv6 DNS destinations for local plain DNS only")
 	flags.StringVar(&a.mode, "android-app-dns-mode", "system", "Android application DNS: system, tunnel, physical, or cn")
 	flags.StringVar(&a.physicalText, "android-app-dns-physical", "", "IPv4 upstream for direct application DNS")
@@ -40,7 +42,7 @@ func androidManagedIPv4(raw string) (netip.Addr, error) {
 
 func (a *androidManagedDNSOptions) validate(o *androidRootOptions) error {
 	if a.mode == "" || a.mode == "system" {
-		if a.dns6Text != "" || a.physicalText != "" || a.tunnelText != "" || a.rulesPath != "" {
+		if a.system || a.dns6Text != "" || a.physicalText != "" || a.tunnelText != "" || a.rulesPath != "" {
 			return fmt.Errorf("system DNS does not take application DNS upstreams")
 		}
 		return nil
@@ -50,6 +52,9 @@ func (a *androidManagedDNSOptions) validate(o *androidRootOptions) error {
 	}
 	a.dns6 = nil
 	if a.dns6Text != "" {
+		if a.system {
+			return fmt.Errorf("system DNS does not take external IPv6 resolver destinations")
+		}
 		for _, literal := range strings.Split(a.dns6Text, ",") {
 			ip, e := netip.ParseAddr(literal)
 			if e != nil || !ip.Is6() || ip.Is4In6() || ip.Zone() != "" || ip.IsUnspecified() || ip.IsLoopback() || ip.IsMulticast() || len(a.dns6) >= 4 || slices.Contains(a.dns6, ip) {

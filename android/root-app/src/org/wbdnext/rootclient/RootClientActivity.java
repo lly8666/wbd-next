@@ -1802,7 +1802,7 @@ public final class RootClientActivity extends Activity {
         profileMigration.addView(text("请重新确认这份配置的应用、分流和解析方式，再保存。",14,MUTED,false));
         profileMigration.addView(action("确认更新配置",false,this::confirmSupportedProfile));
         scopeCard.addView(profileMigration);
-        pane=appDnsCard=section(pages[2],"应用 DNS","蜂窝网络下部分应用无法联网时，试用隧道解析。仅处理所选网络和当前用户所选应用的普通 DNS（IPv4 / IPv6，TCP/UDP 53）。托管模式下不返回应用的 AAAA 记录；服务器启动 DNS 独立。私人 DNS 和应用自带的加密 DNS 保持原设置。");
+        pane=appDnsCard=section(pages[2],"DNS 解析","根模式建链后，隧道、直连和按域名分流接管本机普通 DNS（TCP/UDP 53）。不向 IPv6 DNS 服务器查询，不返回应用 AAAA；服务器启动解析独立。跟随系统不接管；应用自带加密 DNS 不由这里解析。");
         managedDnsAvailable=NativePayload.hasManagedDNS(this);
         TextView androidDNS=text("跟随 Android 解析设置；私人 DNS 不变。局域网 DNS 在适用时沿原网络访问。",14,MUTED,false);
         androidDNS.setContentDescription("M0_SYSTEM_DNS");

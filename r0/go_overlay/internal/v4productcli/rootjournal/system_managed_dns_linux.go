@@ -1,0 +1,487 @@
+//go:build linux
+
+package rootjournal
+
+import (
+	"encoding/binary"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/netip"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"syscall"
+
+	"golang.org/x/sys/unix"
+)
+
+const (
+	systemDNSLocalTable    = 19847
+	systemDNSUpstreamTable = 19848
+	// Reserved fwmark bits do not overlap Android's NetID, VPN, or vendor bits.
+	SystemDNSUpstreamMark = 0x10000000
+	SystemDNSReplyMark    = 0x08000000
+	SystemDNSJournal      = "system-dns-journal.json"
+	systemDNSMarker       = "wbd-system-dns-local-v1"
+)
+
+type SystemDNSPlan struct {
+	Tun                     string
+	Lease, Physical, Tunnel netip.Addr
+}
+
+func (p SystemDNSPlan) valid() bool {
+	usable := func(a netip.Addr) bool { return a.Is4() && a.IsGlobalUnicast() && !a.IsLoopback() }
+	return nameOK(p.Tun) && usable(p.Lease) && (!p.Physical.IsValid() || usable(p.Physical)) &&
+		(!p.Tunnel.IsValid() || usable(p.Tunnel)) && (p.Physical.IsValid() || p.Tunnel.IsValid())
+}
+
+type systemDNSRule struct {
+	pref   uint32
+	family byte
+	body   []byte
+}
+
+func (p SystemDNSPlan) rules() []systemDNSRule {
+	var all []systemDNSRule
+	port := binary.NativeEndian.AppendUint16(binary.NativeEndian.AppendUint16(nil, 53), 53)
+	root := make([]byte, 8)
+	add := func(family byte, pref uint32, action byte, table int, proto byte, mark int, src, dst netip.Addr, jump int) {
+		a := dnsRule{dnsAttrPriority: dnsU32(pref), dnsAttrIif: []byte("lo\x00"), dnsAttrOrigin: {dnsOriginProtocol}}
+		if table != 0 {
+			a[dnsAttrTable] = dnsU32(uint32(table))
+		}
+		if jump != 0 {
+			a[dnsAttrGoto] = dnsU32(uint32(jump))
+		}
+		if proto != 0 {
+			a[dnsAttrIPProto] = []byte{proto}
+			a[dnsAttrDPort] = port
+		}
+		if mark != 0 {
+			a[dnsAttrMark] = dnsU32(uint32(mark))
+			a[dnsAttrMask] = dnsU32(uint32(mark))
+			a[dnsAttrUID] = root
+		}
+		bits := byte(0)
+		if dst.IsValid() {
+			a[dnsAttrDst] = dst.AsSlice()
+			bits = 32
+		}
+		if src.IsValid() {
+			a[2] = src.AsSlice()
+		}
+		body := dnsRuleBody(action, bits, a)
+		body[0] = family
+		if src.IsValid() {
+			body[2] = 32
+		}
+		all = append(all, systemDNSRule{pref, family, body})
+	}
+	const v4, v6 = unix.AF_INET, unix.AF_INET6
+	none := netip.Addr{}
+	if p.Physical.IsValid() {
+		// The NOP sits immediately after our selectors; never jump past an
+		// Android or a different route owner's policy window.
+		add(v4, 8396, dnsRuleNop, 0, 0, 0, none, none, 0)
+	}
+	add(v6, 8392, 1, systemDNSLocalTable, 0, SystemDNSReplyMark, none, none, 0)
+	for i, proto := range []byte{unix.IPPROTO_UDP, unix.IPPROTO_TCP} {
+		if p.Tunnel.IsValid() {
+			add(v4, uint32(8388+i), 1, systemDNSUpstreamTable, proto, SystemDNSUpstreamMark, p.Lease, p.Tunnel, 0)
+		}
+		if p.Physical.IsValid() {
+			add(v4, uint32(8390+i), dnsRuleGoto, 0, proto, SystemDNSUpstreamMark, none, p.Physical, 8396)
+		}
+	}
+	// Both upstream routes and the local reply route precede capture.
+	for _, family := range []byte{v4, v6} {
+		for i, proto := range []byte{unix.IPPROTO_UDP, unix.IPPROTO_TCP} {
+			add(family, uint32(8394+i), 1, systemDNSLocalTable, proto, 0, none, none, 0)
+		}
+	}
+	return all
+}
+
+type systemDNSRoute struct {
+	family, table, typ, dst, dev, src string
+}
+
+func (p SystemDNSPlan) routes() []systemDNSRoute {
+	tab := strconv.Itoa(systemDNSLocalTable)
+	out := []systemDNSRoute{{"-4", tab, "local", "default", "lo", "127.0.0.1"},
+		{"-6", tab, "local", "default", "lo", "::1"}}
+	if p.Tunnel.IsValid() {
+		out = append(out, systemDNSRoute{"-4", strconv.Itoa(systemDNSUpstreamTable), "unicast", p.Tunnel.String() + "/32", p.Tun, p.Lease.String()})
+	}
+	return out
+}
+func (r systemDNSRoute) change(action string) []string {
+	a := []string{r.family, "route", action, r.typ, r.dst, "dev", r.dev, "src", r.src,
+		"table", r.table, "proto", strconv.Itoa(dnsOriginProtocol)}
+	return a
+}
+func (r systemDNSRoute) matches(typ, dst string, a map[string]string) bool {
+	if r.typ != typ || (r.dst != dst && strings.TrimSuffix(r.dst, "/32") != dst) ||
+		a["table"] != r.table || a["dev"] != r.dev || a["src"] != r.src ||
+		a["proto"] != strconv.Itoa(dnsOriginProtocol) {
+		return false
+	}
+	for k, v := range a {
+		switch k {
+		case "table", "dev", "src", "proto":
+		case "scope":
+			if typ == "local" && v != "host" || typ == "unicast" && v != "link" {
+				return false
+			}
+		case "metric":
+			if r.family != "-6" || v != "1024" {
+				return false
+			}
+		case "pref":
+			if r.family != "-6" || v != "medium" {
+				return false
+			}
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+type systemDNSGuard struct {
+	family byte
+	row    []string
+}
+
+func (p SystemDNSPlan) guards() []systemDNSGuard {
+	var out []systemDNSGuard
+	for _, family := range []byte{unix.AF_INET, unix.AF_INET6} {
+		for _, proto := range []string{"udp", "tcp"} {
+			row := []string{"OUTPUT", "!", "-o", "lo", "-p", proto, "-m", proto, "--dport", "53"}
+			reject := "icmp6-port-unreachable"
+			if family == unix.AF_INET {
+				// Only rooted relay sockets can carry this reserved mark.
+				// Its RPDB exemptions additionally require the exact chosen
+				// upstream; application sockets never receive it.
+				mark := fmt.Sprintf("%#x/%#x", SystemDNSUpstreamMark, SystemDNSUpstreamMark)
+				row = append(row, "-m", "mark", "!", "--mark", mark)
+				reject = "icmp-port-unreachable"
+			}
+			row = append(row, "-m", "comment", "--comment", systemDNSMarker, "-j", "REJECT", "--reject-with", reject)
+			out = append(out, systemDNSGuard{family, row})
+		}
+	}
+	return out
+}
+
+type SystemDNSOwner struct {
+	owner *ManagedDNSOwner
+	plan  SystemDNSPlan
+}
+
+type systemDNSState struct {
+	head   bool
+	rules  map[string]bool
+	routes map[systemDNSRoute]bool
+	guards []systemDNSGuard
+}
+
+func (s *SystemDNSOwner) state() (systemDNSState, error) {
+	out := systemDNSState{head: true, rules: map[string]bool{}, routes: map[systemDNSRoute]bool{}}
+	n, err := openDNSNetlink()
+	if err != nil {
+		return out, err
+	}
+	defer unix.Close(n.fd)
+	expected := map[string]bool{}
+	for _, r := range s.plan.rules() {
+		expected[string(r.body)] = true
+	}
+	for _, family := range []byte{unix.AF_INET, unix.AF_INET6} {
+		req := dnsRuleBody(0, 0, nil)
+		req[0] = family
+		err = n.request(unix.RTM_GETRULE, unix.NLM_F_DUMP, req, func(b []byte) error {
+			attrs, e := parseDNSRule(b)
+			if e != nil {
+				return e
+			}
+			pref, table := uint32(0), uint32(b[4])
+			if raw := attrs[dnsAttrPriority]; len(raw) == 4 {
+				pref = binary.NativeEndian.Uint32(raw)
+			}
+			if raw := attrs[dnsAttrTable]; len(raw) == 4 {
+				table = binary.NativeEndian.Uint32(raw)
+			}
+			if (pref < 8388 || pref > 8396) && table != systemDNSLocalTable && table != systemDNSUpstreamTable {
+				return nil
+			}
+			// Same canonical defaults as the existing DNS owner; this
+			// readback additionally fences the address family.
+			if b[0] != family {
+				return errors.New("system DNS received foreign rule family")
+			}
+			v4 := append([]byte(nil), b...)
+			v4[0] = unix.AF_INET
+			k, e := managedRuleKey(v4, attrs)
+			if e != nil {
+				return e
+			}
+			key := string([]byte{family}) + k[1:]
+			if !expected[key] || out.rules[key] {
+				return errors.New("system DNS rule slot owned by another route")
+			}
+			out.rules[key] = true
+			return nil
+		})
+		if err != nil {
+			return out, err
+		}
+	}
+	for _, family := range []string{"-4", "-6"} {
+		result, e := s.owner.ip(family, "route", "show", "table", "all")
+		if e != nil {
+			return out, e
+		}
+		for _, line := range strings.Split(result, "\n") {
+			if !strings.Contains(" "+line+" ", " table "+strconv.Itoa(systemDNSLocalTable)+" ") &&
+				!strings.Contains(" "+line+" ", " table "+strconv.Itoa(systemDNSUpstreamTable)+" ") {
+				continue
+			}
+			fields := strings.Fields(line)
+			typ := "unicast"
+			if len(fields) > 0 && fields[0] == "local" {
+				typ = "local"
+				fields = fields[1:]
+			}
+			if len(fields) == 0 || len(fields)%2 == 0 {
+				return out, errors.New("invalid system DNS route readback")
+			}
+			a := map[string]string{}
+			for i := 1; i < len(fields); i += 2 {
+				if _, dup := a[fields[i]]; dup {
+					return out, errors.New("ambiguous system DNS route")
+				}
+				a[fields[i]] = fields[i+1]
+			}
+			match := false
+			for _, r := range s.plan.routes() {
+				if r.family == family && r.matches(typ, fields[0], a) && !out.routes[r] {
+					out.routes[r] = true
+					match = true
+					break
+				}
+			}
+			if !match {
+				return out, errors.New("system DNS table owned by another route")
+			}
+		}
+	}
+	for _, family := range []byte{unix.AF_INET, unix.AF_INET6} {
+		prefix := []string{}
+		if family == unix.AF_INET6 {
+			prefix = append(prefix, DNS6Tool)
+		}
+		result, e := s.owner.fw(append(prefix, "-w", "2", "-t", "filter", "-S", "OUTPUT")...)
+		if e != nil {
+			return out, e
+		}
+		want := map[string]systemDNSGuard{}
+		for _, g := range s.plan.guards() {
+			if g.family == family {
+				want[managedFirewallKey(g.row)] = g
+			}
+		}
+		foreign := false
+		for _, line := range strings.Split(result, "\n") {
+			f := strings.Fields(line)
+			if len(f) < 3 || f[0] != "-A" || f[1] != "OUTPUT" {
+				continue
+			}
+			if !strings.Contains(line, systemDNSMarker) {
+				foreign = true
+				continue
+			}
+			key := managedFirewallKey(f[1:])
+			g, ok := want[key]
+			if !ok {
+				return out, errors.New("system DNS egress guard owned by another route")
+			}
+			// While active all exact guards must be first. Recovery can
+			// still remove these exact rows after another actor adds one.
+			out.head = out.head && !foreign
+			out.guards = append(out.guards, g)
+			delete(want, key)
+		}
+	}
+	return out, nil
+}
+func (s *SystemDNSOwner) guard(action string, g systemDNSGuard) error {
+	a := []string{}
+	if g.family == unix.AF_INET6 {
+		a = append(a, DNS6Tool)
+	}
+	a = append(a, "-w", "2", "-t", "filter", action)
+	_, e := s.owner.fw(append(a, g.row...)...)
+	return e
+}
+func (s *SystemDNSOwner) active() error {
+	for _, g := range s.plan.guards() {
+		if e := s.guard("-I", g); e != nil {
+			return e
+		}
+	}
+	for _, r := range s.plan.routes() {
+		if _, e := s.owner.ip(r.change("add")...); e != nil {
+			return e
+		}
+	}
+	n, e := openDNSNetlink()
+	if e != nil {
+		return e
+	}
+	defer unix.Close(n.fd)
+	for _, r := range s.plan.rules() {
+		if e = n.request(unix.RTM_NEWRULE, unix.NLM_F_ACK|unix.NLM_F_CREATE|unix.NLM_F_EXCL, r.body, nil); e != nil {
+			return e
+		}
+	}
+	x, e := s.state()
+	if e != nil || !x.head || len(x.rules) != len(s.plan.rules()) || len(x.routes) != len(s.plan.routes()) || len(x.guards) != len(s.plan.guards()) {
+		return errors.Join(e, errors.New("system DNS install not verified"))
+	}
+	return nil
+}
+func (s *SystemDNSOwner) withdraw() error {
+	x, e := s.state()
+	if e != nil {
+		return e
+	}
+	n, e := openDNSNetlink()
+	if e != nil {
+		return e
+	}
+	defer unix.Close(n.fd)
+	rules := s.plan.rules()
+	for i := len(rules) - 1; i >= 0; i-- {
+		r := rules[i]
+		if x.rules[string(r.body)] {
+			if e = n.request(unix.RTM_DELRULE, unix.NLM_F_ACK, r.body, nil); e != nil {
+				return e
+			}
+		}
+	}
+	for _, r := range s.plan.routes() {
+		if x.routes[r] {
+			if _, e = s.owner.ip(r.change("del")...); e != nil {
+				return e
+			}
+		}
+	}
+	for _, g := range x.guards {
+		if e = s.guard("-D", g); e != nil {
+			return e
+		}
+	}
+	x, e = s.state()
+	if e != nil || len(x.rules)+len(x.routes)+len(x.guards) != 0 {
+		return errors.Join(e, errors.New("system DNS removal not verified"))
+	}
+	if e = os.Remove(s.owner.path); e != nil {
+		return e
+	}
+	return parentSync(s.owner.path)
+}
+func openSystemDNS(ip, fw Runner, path string) (*SystemDNSOwner, error) {
+	o, e := managedDNSOpen(ip, fw, path)
+	if e != nil {
+		return nil, e
+	}
+	o.path = filepath.Join(filepath.Dir(path), SystemDNSJournal)
+	return &SystemDNSOwner{owner: o}, nil
+}
+func RecoverSystemDNS(ip, fw Runner, path string) error {
+	s, e := openSystemDNS(ip, fw, path)
+	if e != nil {
+		return e
+	}
+	defer s.owner.lock.Close()
+	f, e := openNoFollow(s.owner.path, syscall.O_RDONLY, 0)
+	if errors.Is(e, syscall.ENOENT) {
+		return nil
+	}
+	if e != nil {
+		return e
+	}
+	defer f.Close()
+	st, e := f.Stat()
+	if e != nil {
+		return e
+	}
+	uid, ok := st.Sys().(*syscall.Stat_t)
+	if !ok || uid.Uid != uint32(os.Geteuid()) || st.Mode().Perm() != 0600 || !st.Mode().IsRegular() ||
+		st.Size() > maxJournalBytes {
+		return errors.New("invalid system DNS journal")
+	}
+	dec := json.NewDecoder(io.LimitReader(f, maxJournalBytes+1))
+	dec.DisallowUnknownFields()
+	if e = dec.Decode(&s.plan); e != nil || !s.plan.valid() || dec.Decode(&struct{}{}) != io.EOF {
+		return errors.New("invalid system DNS owner")
+	}
+	return s.withdraw()
+}
+
+// StartSystemDNS is called only after lease and ordinary route readback,
+// and after both loopback DNS listener pairs are accepting.
+func StartSystemDNS(ip, fw Runner, path string, plan SystemDNSPlan) (*SystemDNSOwner, error) {
+	if !plan.valid() {
+		return nil, errors.New("invalid system DNS plan")
+	}
+	s, e := openSystemDNS(ip, fw, path)
+	if e != nil {
+		return nil, e
+	}
+	fail := func(err error) (*SystemDNSOwner, error) { return nil, errors.Join(err, s.owner.lock.Close()) }
+	s.plan = plan
+	x, e := s.state()
+	if e != nil || len(x.rules)+len(x.routes)+len(x.guards) != 0 {
+		return fail(errors.Join(e, errors.New("system DNS already owned")))
+	}
+	data, e := json.Marshal(plan)
+	if e != nil {
+		return fail(e)
+	}
+	f, e := openNoFollow(s.owner.path, syscall.O_WRONLY|syscall.O_CREAT|syscall.O_EXCL, 0600)
+	if e != nil {
+		return fail(e)
+	}
+	written, e := f.Write(data)
+	if e == nil && written != len(data) {
+		e = io.ErrShortWrite
+	}
+	if e == nil {
+		e = f.Sync()
+	}
+	e = errors.Join(e, f.Close())
+	if e != nil {
+		return fail(errors.Join(e, os.Remove(s.owner.path)))
+	}
+	if e = parentSync(s.owner.path); e != nil {
+		return fail(errors.Join(e, os.Remove(s.owner.path)))
+	}
+	if e = s.active(); e != nil {
+		return fail(errors.Join(e, s.withdraw()))
+	}
+	return s, nil
+}
+func (s *SystemDNSOwner) Stop() error {
+	if s == nil || s.owner.lock == nil {
+		return nil
+	}
+	e := errors.Join(s.withdraw(), s.owner.lock.Close())
+	s.owner.lock = nil
+	return e
+}

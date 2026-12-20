@@ -345,10 +345,14 @@ final class RootDiagnosticReport {
         out.append("ipv6_cold_link=").append(linkReceipt).append('\n');
         out.append("ipv6_cold_open=").append(openReceipt).append('\n');
 
-        out.append("proxy_scope=ORDINARY_APP_IPV4_UID_ONLY_NOT_SYSTEM_IPV6_OR_SYSTEM_DNS\n");
+        out.append("proxy_scope=").append(has(session,"SYSTEM_DNS_READY")?
+            "ORDINARY_APP_IPV4_UID_AND_LOCAL_PLAIN_DNS":"ORDINARY_APP_IPV4_UID_ONLY_NOT_SYSTEM_IPV6_OR_SYSTEM_DNS").append('\n');
         out.append("server_ip_exclusion=PRIVATE_TABLE_THROW32_REQUIRED_ALL_APPS\n");
         out.append("server_ip_exclusion_readback=").append(peer?"OBSERVED_PRIVATE_FIB_ONLY":"NOT_OBSERVED").append('\n');
         out.append("last_session_stage=").append(stage(session)).append('\n');
+        String systemDNS=has(session,"SYSTEM_DNS_READY")?"LOCAL_PORT53_V4_POLICY":"NOT_OBSERVED";
+        String systemDNSCache=has(session,"SYSTEM_DNS_CACHE_FLUSHED")?"FLUSHED":
+            has(session,"SYSTEM_DNS_CACHE_UNVERIFIED")?"UNVERIFIED":"NOT_OBSERVED";
         String dns6State=has(session,"ORIGINAL_GO_POSTAUTH_DNS6_READY")?"KERNEL_CAPTURE_INSTALLED":"NOT_OBSERVED";
         for(String reason:new String[]{"NAT_PROBE","LISTEN","LINK","ADDRESS","ROUTE","NAT","RULES","READBACK"})
             if(has(session,"ORIGINAL_GO_DNS6_UNAVAILABLE_"+reason))dns6State="UNAVAILABLE_"+reason;
@@ -461,6 +465,8 @@ final class RootDiagnosticReport {
         }
         out.append("app_ipv6_route=").append(has(session,"APP_FAMILY_FALLBACK")?"FILTER_ONLY":
             has(session,"APP_FAMILY_READY")?"EARLY_UNREACHABLE":"NOT_OBSERVED").append('\n');
+        out.append("system_dns_scope=").append(systemDNS).append('\n');
+        out.append("system_dns_cache=").append(systemDNSCache).append('\n');
         out.append("managed_dns6_transport=").append(dns6).append('\n');
         out.append("last_admission_result=").append(admission).append('\n');
         for(String family:new String[]{"4","6"}){
@@ -470,7 +476,7 @@ final class RootDiagnosticReport {
                 .append(has(session,prefix+"AAAA_EMPTY")?"AAAA_EMPTY ":"")
                 .append(has(session,prefix+"ERROR_REPLY")?"ERROR":"").append('\n');
         }
-        out.append("system_netd_dns_capture=NOT_CLAIMED_NOT_CONNECTED\n");
+        out.append("system_netd_dns_capture=").append(has(session,"SYSTEM_DNS_READY")?"LOCAL_POLICY_READBACK":"NOT_CLAIMED").append('\n');
         out.append("device_real_business_tcp_udp=NOT_PROVEN_BY_THIS_REPORT\n");
         out.append("android_netd_physical_bypass=NOT_PROVEN_BY_THIS_REPORT\n");
         out.append("receipt_event_count=").append(events.size()).append('\n');

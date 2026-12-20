@@ -5,6 +5,12 @@ package org.wbdnext.rootclient;
 final class RootRecoveryCommand {
     private RootRecoveryCommand(){}
     static String build(String binary,String signedGo,String signedRust){
+        return build(binary,signedGo,signedRust,false);
+    }
+    static String staleDNS(String binary,String signedGo,String signedRust){
+        return build(binary,signedGo,signedRust,true);
+    }
+    private static String build(String binary,String signedGo,String signedRust,boolean staleDNSOnly){
         if(!"wbd-v4-client-arm64".equals(binary)&&
            !"wbd-v4-client-amd64".equals(binary))
             throw new IllegalArgumentException("unsupported signed client ABI");
@@ -20,6 +26,7 @@ final class RootRecoveryCommand {
         StringBuilder s=new StringBuilder("set -eu; umask 077; ");
         s.append("test \"$(id -u)\" = 0; ");
         s.append("p='/data/local/tmp/wbd-next-root'; ");
+        if(staleDNSOnly)s.append("if [ ! -e \"$p/system-dns-journal.json\" ]; then exit 0; fi; ");
         s.append("test -d \"$p\" && test ! -L \"$p\"; ");
         s.append("test \"$(stat -c '%u:%a' \"$p\")\" = '0:700'; ");
         s.append("if [ -e \"$p/owner.pid\" ]; then ");
@@ -33,6 +40,8 @@ final class RootRecoveryCommand {
         s.append("if [ -r \"/proc/$pid/stat\" ]; then ");
         s.append("set -- $(cat \"/proc/$pid/stat\"); ");
         s.append("if [ \"${22}\" = \"$expected\" ]; then ");
+        if(staleDNSOnly)s.append("exit 44; ");
+        else{
         s.append("actual=$(readlink \"/proc/$pid/exe\"); ");
         s.append("test \"$actual\" = \"$p/\"").append(bin).append("; ");
         s.append("kill -TERM \"$pid\"; n=0; ");
@@ -44,6 +53,7 @@ final class RootRecoveryCommand {
         s.append("if [ -r \"/proc/$pid/stat\" ]; then ");
         s.append("set -- $(cat \"/proc/$pid/stat\"); ");
         s.append("test \"${22}\" != \"$expected\" || exit 74; fi; ");
+        }
         s.append("fi; fi; fi; ");
         s.append("cp ").append(go).append(" \"$p/.recover-client.tmp\"; ");
         s.append("cp ").append(rust).append(" \"$p/.recover-engine.tmp\"; ");
