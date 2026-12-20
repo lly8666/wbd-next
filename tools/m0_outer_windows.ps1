@@ -1,7 +1,11 @@
 # One GitHub-hosted runner, one WSL guest and one mode. Only the test-owned
 # vEthernet underlay, exact test ports and ActiveStore routes are touched.
 $ErrorActionPreference = 'Stop'
-$browser = ($env:GITHUB_REF -eq 'refs/heads/experiment/m0-browser-upload-h3058' -and
+$integrationBrowser = ($env:GITHUB_EVENT_NAME -eq 'push' -and $env:GITHUB_REF -eq 'refs/heads/experiment/m0-win-android-integration-h3085' -and
+                       $env:WBD_H3085_BROWSER_UPLOAD -eq '1' -and $env:WBD_WL_NATIVE_OUTER_FAMILY -eq '4' -and
+                       $env:WIN_PRODUCT_SOURCE -eq '0dcc8b0b4e0957bff367bed831cd64d398d15d7a' -and
+                       $env:LINUX_BINARY_SRC -eq $env:WIN_PRODUCT_SOURCE -and $env:WBD_WL_BINARY_SOURCE -eq $env:WIN_PRODUCT_SOURCE)
+$browser = (($env:GITHUB_REF -eq 'refs/heads/experiment/m0-browser-upload-h3058' -or $integrationBrowser) -and
             $env:WBD_H3058_BROWSER_UPLOAD -eq '1' -and $env:WBD_WL_PUBLIC_MODE -eq 'fixed')
 $cleanSmoke = ($env:GITHUB_REF -eq 'refs/heads/experiment/m0-browser-upload-h3058' -and
                $env:WBD_H3068_CLEAN_SMOKE -eq '1' -and $env:WBD_WL_PUBLIC_MODE -in @('normal','auto') -and

@@ -108,12 +108,17 @@ if outer_mixed_qos and (outer_smoke!="6" or mode!="normal" or not unified_shared
 outer_source=os.environ.get("GITHUB_SHA")
 h3058_browser=os.environ.get("WBD_H3058_BROWSER_UPLOAD")=="1"
 if h3058_browser:
- assert os.environ["GITHUB_ACTIONS"]=="true" and os.environ["GITHUB_REF"]=="refs/heads/experiment/m0-browser-upload-h3058"
- assert mode=="fixed" and outer_smoke=="4"
- outer_source="0553189ddd90cdbaa3247df671a9f75bf8879e06"
- if os.environ.get("WBD_H3063_BROWSER_AB")=="1":
-  assert os.environ["WIN_PRODUCT_SOURCE"] in (outer_source,os.environ["GITHUB_SHA"])
-  outer_source=os.environ["WIN_PRODUCT_SOURCE"]
+ assert os.environ["GITHUB_ACTIONS"]=="true" and mode=="fixed" and outer_smoke=="4"
+ if os.environ.get("WBD_H3085_BROWSER_UPLOAD")=="1":
+  assert os.environ.get("GITHUB_EVENT_NAME")=="push" and os.environ["GITHUB_REF"]=="refs/heads/experiment/m0-win-android-integration-h3085"
+  outer_source="0dcc8b0b4e0957bff367bed831cd64d398d15d7a"
+  assert all(os.environ.get(k)==outer_source for k in ("WIN_PRODUCT_SOURCE","LINUX_BINARY_SRC","WBD_WL_BINARY_SOURCE"))
+ else:
+  assert os.environ["GITHUB_REF"]=="refs/heads/experiment/m0-browser-upload-h3058"
+  outer_source="0553189ddd90cdbaa3247df671a9f75bf8879e06"
+  if os.environ.get("WBD_H3063_BROWSER_AB")=="1":
+   assert os.environ["WIN_PRODUCT_SOURCE"] in (outer_source,os.environ["GITHUB_SHA"])
+   outer_source=os.environ["WIN_PRODUCT_SOURCE"]
 outer_padding=os.environ.get("WBD_OUTER_PADDING_MODE") or None
 if outer_padding and (not outer_smoke or outer_padding not in ("off","tls","flows")):
  raise RuntimeError("invalid scoped outer padding fixture")
