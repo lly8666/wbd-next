@@ -54,6 +54,7 @@ def echo(family, udp, tcp, barrier, receipts):
     receipts[family]="UDP_AND_TCP_ORIGINAL_DEST_AND_REPLY_SOURCE"
 
 def dispatch(family, s):
+    print("dispatch",family, flush=True)
     # This client should behave like netd or an ordinary application; only
     # these known fixture IDs exist inside the no-uplink namespace.
     s.settimeout(2)
@@ -61,7 +62,13 @@ def dispatch(family, s):
     assert s.recv(128)==b"udp-ok"
     with socket.socket(family,socket.SOCK_STREAM) as t:
         t.settimeout(2)
-        t.connect((PEERS[family],53))
+        fam="-4" if family==socket.AF_INET else "-6"
+        print("routes", ip(fam,"route","get",PEERS[family],"ipproto","tcp","dport","53",check=False), "udp_src",s.getsockname(),flush=True)
+        try: t.connect((PEERS[family],53))
+        except OSError:
+            t.bind((s.getsockname()[0],0))
+            print("retry TCP source explicit",t.getsockname(),flush=True)
+            t.connect((PEERS[family],53))
         t.sendall(b"owned-tcp")
         assert t.recv(128)==b"tcp-ok"
 
@@ -81,7 +88,7 @@ def run():
         with socket.socket(family,socket.SOCK_DGRAM) as existing, \
              listener(family,socket.SOCK_DGRAM) as udp, listener(family,socket.SOCK_STREAM) as tcp:
             existing.connect((host,53)) # real UDP socket created before policy
-            ip(flag,"route","add","local","default","dev","lo","proto",JOURNAL_PROTO,"table",OWNED_TABLE)
+            ip(flag,"route","add","local","default","dev","lo","proto",JOURNAL_PROTO,"table",OWNED_TABLE,*(() if family==socket.AF_INET else ("src","2001:db8:79::9")))
             specs=[]
             if family==socket.AF_INET:
                 specs.append(("8396","type","nop","protocol",JOURNAL_PROTO))
