@@ -1,5 +1,5 @@
 name: H3089 exact-source Android system DNS build
-# Rebuild both ABIs with exact TCP/53 carrier separation and the final Private DNS wording.
+# Rebuild both ABIs with exact TCP/53 carrier separation and the stock Android cache receipt.
 on:
   push:
     branches: [experiment/m0-win-android-integration-h3085]

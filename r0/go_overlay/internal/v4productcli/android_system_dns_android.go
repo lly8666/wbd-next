@@ -29,7 +29,7 @@ func androidMarkDNSUpstream(fd int) error {
 // The platform checks NETWORK_STACK; this does not change resolver settings
 // or request a permission bypass. The result is only a success if the
 // service identifies itself and returns a zero-exception parcel.
-var androidDNSCacheOK = regexp.MustCompile(`^Result: Parcel\(00000000\s+'\.\.\.\.'\)$`)
+var androidDNSCacheOK = regexp.MustCompile(`^Result: Parcel\([ \t]*00000000[ \t]+'\.\.\.\.'\)$`)
 
 func androidFlushSystemDNS(ctx context.Context, netID uint16) bool {
 	descriptor, e := exec.CommandContext(ctx, "service", "check", "dnsresolver").Output()
