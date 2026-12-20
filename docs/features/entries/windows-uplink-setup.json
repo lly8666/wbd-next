@@ -50,6 +50,13 @@
       "status": "NOT_RUN",
       "source_sha": null,
       "evidence": null
+    },
+    {
+      "platform": "Hosted Windows Server 2025 x64",
+      "scope": "H3094: 14 mocked Hyper-V cases, 11 mocked network transactions; WinForms and stock read-only DISM inventory/parameters. Does not enable or reboot a Windows client.",
+      "status": "BUILD_PASS",
+      "source_sha": "95b5e8187019d38fc07560879b72403351a5fa79",
+      "evidence": "https://github.com/lly8666/wbd-next/actions/runs/50639739385"
     }
   ],
   "limitations": [

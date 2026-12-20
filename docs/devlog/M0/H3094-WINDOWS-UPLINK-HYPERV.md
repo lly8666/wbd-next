@@ -26,3 +26,15 @@ CI 使用 Windows 5.1 模拟组件启用事务，覆盖 Home、无虚拟化、�
 待重启、失败、记住网卡与不改路由；另外读取 hosted Windows 的真实 DISM 清单和
 命令参数，不在 Runner 或现场电脑启用 Hyper-V。实际 Windows 客户端安装、重启
 后可创建外部交换机，以及目标 AX200 的双向业务，需要试用机验收。
+
+## 构件证据
+
+- 源 `95b5e8187019d38fc07560879b72403351a5fa79`；
+  [Windows Actions 50639739385](https://github.com/lly8666/wbd-next/actions/runs/50639739385) /
+  [原构件 17371327735](https://github.com/lly8666/wbd-next/actions/runs/50639739385/artifacts/17371327735)。
+- Hyper-V 模拟 14/14，原网络事务模拟 11/11，WinForms 只读、探针非法参数检查通过。
+  Hosted Windows Server 2025 实机只读 DISM 清单有 320 项；三个客户端叶子组件 ID 中
+  仅出现一个，因此 Server 清单不是 Windows 10/11 客户端启用或重启验证。
+- `WBD-Uplink-Setup-H3094-Windows-x64.zip`，105136 字节，SHA256
+  `d9e9ecffad21bfe78ab17eea32b77882afc918123fa4f449bd67c07c5ad10f92`。独立复核两份 x64 EXE 的内容哈希和无 Authenticode；
+  包中无驱动。
