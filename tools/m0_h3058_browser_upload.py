@@ -148,6 +148,18 @@ def client(ip, source, arm, browser_kind, direction='up', sustained='0'):
                 if warmup_attempt==2: raise
         assert response and response.status==200 and page.title()=="Private upload benchmark"
         data={"browser":browser.version,"user_agent":page.evaluate("navigator.userAgent"),"business_direction":direction,"warmup_attempts":warmup_attempt}
+        if sustained in ("h3086-1", "h3086-4"):
+            count = int(sustained[-1])
+            receipt=page.evaluate(JS,{"requests":20000,"size":BLOCK,"parallel":count,
+                                  "prefix":arm+"-h3086-owned","direction":"up","milliseconds":30000})
+            assert receipt["elapsed_ms"]>=30000
+            sample=summarize(receipt["rows"], receipt["elapsed_ms"], BLOCK, len(receipt["rows"]))
+            sample.update(profile="ge20", workers=count, browser_version=browser.version)
+            assert sample["requests"]>=count
+            print(json.dumps(sample),flush=True)
+            context.close()
+            browser.close()
+            return
         if os.environ.get("WBD_H3069_GET_SEEDED")=="1":
             assert direction=="down"
             size=int(os.environ["WBD_H3069_GET_SIZE"])
@@ -279,6 +291,8 @@ def measure(out, server_cmd, client_cmd, unix, source, host, shape, browser, sam
         assert browser=="edge" and os.environ.get("WBD_H3085_BROWSER_UPLOAD")=="1"
         from m0_h3086_speedtest import measure as public_speedtest
         return public_speedtest(out, ["wsl.exe","-d","Ubuntu","-u","root","--"], server_cmd, unix, host, shape)
+    if os.environ.get("WBD_H3086_OWNED_GROUP"):
+        return measure_owned_h3086(out, server_cmd, client_cmd, unix, source, host, shape, browser)
     script=pathlib.Path(__file__).resolve()
     log=out/"h3058-browser-origin.log"
     rows=[]
@@ -340,6 +354,51 @@ def measure(out, server_cmd, client_cmd, unix, source, host, shape, browser, sam
             if p.poll() is None: p.terminate()
             p.wait(timeout=10)
     return {"status":"MEASURED","samples":rows}
+
+def measure_owned_h3086(out, server_cmd, client_cmd, unix, source, host, shape, browser):
+    group = os.environ["WBD_H3086_OWNED_GROUP"]
+    assert group in ("1","2","3") and browser=="edge"
+    assert os.environ["WBD_OUTER_STRESS"]=="ge20" and os.environ["WBD_WL_PUBLIC_MODE"]=="fixed"
+    script=pathlib.Path(__file__).resolve()
+    log=out/"h3086-owned-origin.log"
+    rows=[]
+    with log.open("w",encoding="utf-8") as f:
+        p=subprocess.Popen(server_cmd("python3","-u",unix(script),"origin",host),stdout=f,stderr=subprocess.STDOUT)
+        try:
+            for _ in range(100):
+                if "H3058_ORIGIN" in log.read_text(encoding="utf-8",errors="replace"):
+                    break
+                if p.poll() is not None:
+                    raise RuntimeError("owned HTTPS-independent test origin exited")
+                time.sleep(.1)
+            else:
+                raise TimeoutError("owned test origin not ready")
+            order=(4,1) if group=="2" else (1,4)
+            for n in order:
+                tag=f"G{group}W{n}"
+                with shape() as loss:
+                    raw=subprocess.check_output(client_cmd(sys.executable,"-u",str(script),"client",host,source,
+                                                   tag,browser,"up",f"h3086-{n}"),text=True,timeout=130)
+                    sample=json.loads(raw)
+                readback=[]
+                for line in log.read_text(encoding="utf-8",errors="replace").splitlines():
+                    if line.startswith("H3058_ORIGIN_REQUEST "):
+                        event=json.loads(line.split(" ",1)[1])
+                        if event["path"].startswith("/upload/"+tag+"-h3086-owned-"):
+                            readback.append(event)
+                ports={event["connection_port"] for event in readback}
+                assert len(readback)==sample["requests"] and (len(ports)>=2 if n==4 else len(ports)==1), (n,len(ports))
+                assert loss["restored"] and all(x["drops"]>0 for x in loss["observed"].values())
+                sample.update(impairment=loss,transport_connections=len(ports),tag=tag)
+                rows.append(sample)
+                (out/"h3086-owned-web-upload.json").write_text(json.dumps(rows,indent=2)+"\n",encoding="utf-8")
+                print("H3086_OWNED_WEB_UPLOAD "+json.dumps({k:sample[k] for k in
+                  ("tag","workers","transport_connections","requests","bytes","upload_mbps","max_origin_read_gap_ms","hashes")}),flush=True)
+        finally:
+            p.terminate()
+            p.wait(timeout=10)
+    return {"status":"MEASURED","scope":"owned HTTP Edge test, not public Ookla","samples":rows}
+
 
 if __name__=="__main__":
     if sys.argv[1]=="origin":
