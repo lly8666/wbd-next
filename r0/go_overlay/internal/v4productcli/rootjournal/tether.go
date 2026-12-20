@@ -21,6 +21,8 @@ const tetherJournal="tether-journal.json"
 type TetherPlan struct {
  Version int
  Slot int `json:",omitempty"`
+ // Insertion order only; recovery still owns/deletes the same exact tuples.
+ LegacyPriority bool `json:"-"`
  Tun,Downstream,Subnet,Lease string
  DNSAddress string
  DNSPort int
@@ -31,7 +33,7 @@ func(p TetherPlan) valid()bool{
  l,f:=netip.ParsePrefix(p.Lease)
  if p.Slot != 0 {
   if (p.Version!=2&&p.Version!=3) || p.Slot<1 || p.Slot>4 || p.DNSAddress!="" || p.DNSPort!=0&&(p.DNSPort<49152||p.DNSPort>65535) {return false}
- } else if p.Version!=1 {return false}
+ } else if p.Version!=1||p.LegacyPriority {return false}
  if p.Slot==0&&(p.DNSPort!=0||p.DNSAddress!=""){
   a,err:=netip.ParseAddr(p.DNSAddress)
   if err!=nil||p.DNSPort<1||p.DNSPort>65535||!a.Is4()||!s.Contains(a)||a==s.Addr(){return false}
@@ -223,6 +225,14 @@ func(s *TetherOwner) change(c tetherCommand,add bool)error{
  a=append(a,"-w","2","-t",table)
  if !add{_,e:=s.fw(append(append(a,"-D"),c.args...)...);return e}
  if table=="mangle"||c.kind=="filter6"{_,e:=s.fw(append(append(a,"-I"),c.args...)...);return e}
+ // Explicit legacy selection: restore the old branch's precedence for
+ // only the two downstream/TUN IPv4 pairs and their exact leased SNAT.
+ // Ordinary automatic sharing still honors the standard Android order.
+ if s.plan.LegacyPriority&&((c.kind=="filter"&&c.args[0]=="FORWARD")||(c.kind=="nat"&&c.args[0]=="POSTROUTING")){
+  x:=append(a,"-I",c.args[0],"1")
+  _,e:=s.fw(append(x,c.args[1:]...)...)
+  return e
+ }
  if c.kind=="filter"&&c.args[0]=="FORWARD" {
   // Leave Android's firewall/bandwidth chains in place; our verified
   // scoped pair goes immediately before the tether-only terminal DROP.

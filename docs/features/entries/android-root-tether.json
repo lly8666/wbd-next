@@ -17,7 +17,7 @@
   "usage": {
     "cli": "Android Root 系统连接原入口；不改外层或认证参数。",
     "config": "全系统 TUN 自动跟随 Wi-Fi 热点/USB；全局 App 可在应用页开启共享；后台常驻可单独配置。",
-    "gui": "共享状态区分待接管和已接管，保留旧版手选接口兼容入口；系统仍管理热点、USB 和电池权限。"
+    "gui": "保持默认自动；若系统跳转先截断共享流量，可手选共享口恢复老版精确 IPv4 转发顺序。"
   },
   "code_refs": [
     "android/root-app/src/org/wbdnext/rootclient/RootTetherSnapshot.java",
@@ -25,11 +25,13 @@
     "r0/go_overlay/internal/v4productcli/android_live_tether_android.go",
     "r0/go_overlay/internal/v4productcli/dnsnative/system_relay_linux.go",
     "r0/go_overlay/internal/v4productcli/android_tether_topology_android.go",
-    "r0/go_overlay/internal/v4productcli/rootjournal/tether_discovery.go"
+    "r0/go_overlay/internal/v4productcli/rootjournal/tether_discovery.go",
+    "r0/go_overlay/internal/v4productcli/android_tether_evidence_android.go"
   ],
   "doc_refs": [
     "docs/devlog/M0/H3095-ANDROID-TETHER-BACKGROUND.md",
-    "docs/devlog/M0/H3098-ANDROID-AUTO-TETHER.md"
+    "docs/devlog/M0/H3098-ANDROID-AUTO-TETHER.md",
+    "docs/devlog/M0/H3099-ANDROID-TETHER-READY-PATH.md"
   ],
   "verification": [
     {

@@ -148,7 +148,7 @@ func (o *androidLiveTetherOwner) Close() error {
     if o==nil{return nil}
     if o.unwatch!=nil{o.unwatch()}
     var e error
-    if o.route!=nil {e=o.route.Stop()}
+    if o.route!=nil {reportAndroidTetherForwarding(o.route);e=o.route.Stop()}
     return errors.Join(e,o.bpf.Stop(e==nil),o.v6.Close(),o.v4.Close())
 }
 func startAndroidLiveTetherSlot(scope androidLiveTetherScope,slot int,c config,tun string,lease netip.Prefix,
@@ -176,7 +176,7 @@ func startAndroidLiveTetherSlot(scope androidLiveTetherScope,slot int,c config,t
     if e!=nil{return fail(fmt.Errorf("%w: %w",errAndroidTetherBPF,e))}
     o.unwatch,e=rootjournal.WatchTetherBPFPause(hooks,journal,scope.name,func(){select{case events<-scope:default:}})
     if e!=nil{return fail(fmt.Errorf("%w: %w",errAndroidTetherBPF,e))}
-    plan:=rootjournal.TetherPlan{Tun:tun,Downstream:scope.name,Subnet:scope.prefix.String(),Lease:lease.String(),DirectCIDRs:direct,Slot:slot}
+    plan:=rootjournal.TetherPlan{Tun:tun,Downstream:scope.name,Subnet:scope.prefix.String(),Lease:lease.String(),DirectCIDRs:direct,Slot:slot,LegacyPriority:scope.kind==9}
     if resolver!=nil {
         var seed [2]byte
         for attempt:=0;attempt<8;attempt++ {
@@ -194,6 +194,8 @@ func startAndroidLiveTetherSlot(scope androidLiveTetherScope,slot int,c config,t
     }
     o.route,e=rootjournal.NewTether(androidOwnedIP,androidOwnedDNSFirewall,filepath.Join(dir,tetherLiveStateName),plan,androidOwnedIPBatch)
     if e!=nil{return fail(e)}
+    if plan.LegacyPriority{log.Print("V4_PUBLIC_ANDROID_TETHER_LEGACY_PRIORITY_APPLIED")}
+    reportAndroidTetherFIB(scope,tun,addrs,direct)
     return o,nil
 }
 

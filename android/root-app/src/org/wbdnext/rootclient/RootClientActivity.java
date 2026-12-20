@@ -343,17 +343,17 @@ public final class RootClientActivity extends Activity {
         final RootTetherScope[] monitor=new RootTetherScope[1];
         labels.add("等待系统报告已开启的共享接口…");
         final AlertDialog dialog=new AlertDialog.Builder(this)
-            .setTitle("兼容手选（下次连接生效）")
+            .setTitle("旧版转发顺序（下次连接生效）")
             .setAdapter(labels,(view,which)->{
                 if(which>=0&&which<choices.size()){
                     tetherCompatibility=choices.get(which);
                     if(routeScope==RootRouteScope.ALL_APPS)tetherSharing.setChecked(true);
-                    setTextIfChanged(tetherCompatState,"兼容补充："+tetherCompatibility.iface+"（下次连接）");
+                    setTextIfChanged(tetherCompatState,"仅该接口使用旧版优先顺序："+tetherCompatibility.iface+"（下次连接）");
                 }
             })
             .setNeutralButton("仅用自动",(view,which)->{
                 tetherCompatibility=null;
-                setTextIfChanged(tetherCompatState,"自动识别优先；有的手机可兼容手选。");
+                setTextIfChanged(tetherCompatState,"默认自动。兼容模式仅把手选接口与 WBD 之间的 IPv4 转发规则提前。");
             })
             .setNegativeButton("取消",null).create();
         tetherCompatDialog=dialog;
@@ -1915,10 +1915,10 @@ public final class RootClientActivity extends Activity {
         tetherSharing.setOnClickListener(view->RootClientService.updateAllAppTether(tetherSharing.isChecked()));
         tetherStateText=text("",13,MUTED,false);
         pane.addView(tetherStateText);
-        tetherCompatButton=action("兼容：手选已开启的共享接口",false,()->showTetherCompatibility());
+        tetherCompatButton=action("兼容：给手选接口用旧版转发顺序",false,()->showTetherCompatibility());
         tetherCompatButton.setContentDescription("M0_TETHER_COMPAT_PICK");
         pane.addView(tetherCompatButton);
-        tetherCompatState=text("自动识别优先；有的手机可兼容手选。",13,MUTED,false);
+        tetherCompatState=text("默认自动。兼容模式仅把手选接口与 WBD 之间的 IPv4 转发规则提前。",13,MUTED,false);
         pane.addView(tetherCompatState);
         pane=advancedTransport;
         outerRepair=new CheckBox(this);
