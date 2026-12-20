@@ -98,7 +98,7 @@ def downstream_guest(guest,work):
         yield down,index,live
 
 
-def add_client(live,i):
+def add_client(live,i,require_v6=True):
     ns=CLIENTS[i]
     f.host("ip","netns","add",ns)
     live.callback(f.host,"ip","netns","del",ns)
@@ -125,8 +125,9 @@ def add_client(live,i):
     f.ns(ROUTER,"ip","-6","neigh","replace",a6,"lladdr",clientmac,"nud","permanent","dev",hostdev)
     f.ns(ns,"ip","-6","neigh","replace",g6,"lladdr",hostmac,"nud","permanent","dev",dev)
     assert ping(ns,APPD,required=None),("fixture test wire no IPv4 link",f.ns(ns,"ip","neigh","show"))
-    assert ping(ns,V6+"1",required=None),("fixture test wire no local IPv6 link",f.ns(ns,"ip","-6","route","show"),f.ns(ROUTER,"ip","-6","route","show"))
-    return ns
+    local6=ping(ns,V6+"1",required=None)
+    if require_v6:assert local6,("fixture test wire no local IPv6 link",f.ns(ns,"ip","-6","route","show"),f.ns(ROUTER,"ip","-6","route","show"))
+    return ns,local6
 
 
 @contextmanager
@@ -190,9 +191,10 @@ def physical_forward(down,up,outer6):
         yield
 
 
-def snap(path,uid,down,index,enable,version):
-    present=f"{down} {index} {PFX} 0\n" if enable else ""
+def snap(path,uid,down,index,enable,version,hardware=-1,kind=0):
+    present=f"{down} {index} {PFX} {kind}\n" if enable else ""
     header=f"v1 {uid}" if version==1 else f"v2 {uid} {int(enable)}"
+    if version==3: header=f"v3 {uid} {int(enable)} {hardware}"
     data=header+"\n"+present
     cmd=f"umask 077; printf %s {shlex.quote(data)} > {path}.tmp && chown {uid}:{uid} {path}.tmp && chmod 600 {path}.tmp && mv {path}.tmp {path}"
     f.guest("sh","-c",cmd)
@@ -231,11 +233,13 @@ print('UDP47_1200_TCP6553_EOF_PASS')
     return f.ns(ns,sys.executable,"-c",script,timeout=18).strip()
 
 
-def dns(ns,zone):
+def dns(ns,zone,reachable_v6=True):
     # Explicit plain DNS on both downstream families, independent of the
     # caller's system resolver, Private DNS or browser DNS cache. Request
     # A and AAAA from the same selected WBD settings in both transports.
-    for af,ipaddr in (("-4","192.0.2.53"),("-6",f.SERVER6)):
+    families=[("-4","192.0.2.53")]
+    if reachable_v6: families.append(("-6",f.SERVER6))
+    for af,ipaddr in families:
         for tcp in ([],["+tcp"]):
             selectors=[("global",OK_DNS)]
             if zone.policy=="cn":selectors.append(("cn","192.0.2.41"))
@@ -247,12 +251,13 @@ def dns(ns,zone):
                 print("H3096_DNS_A",af,"TCP" if tcp else "UDP",kind,a)
                 aaa=f.ns(ns,"dig",*opts,stem,"AAAA",timeout=12).strip()
                 assert not aaa,(ipaddr,tcp,kind,aaa)
-    return "UDP_TCP_OVER_4_6_A_ONLY_PASS"
+    return "UDP_TCP_OVER_4_6_A_ONLY_PASS" if reachable_v6 else "UDP_TCP_OVER_4_A_ONLY_PASS_V6_FIXTURE_UNAVAILABLE"
 
 
 @contextmanager
-def owner(work,guest,net,zone,path,port,exclusions,system,outer6):
+def owner(work,guest,net,zone,path,port,exclusions,system,outer6,fixed6=None):
     mode="system" if system else "apps"
+    wants_fec=system if fixed6 is None else fixed6
     args=["env","LD_LIBRARY_PATH="+guest,guest+"/wbd-v4-client",
           "--raw-interface",net["network_ifname"],"--local-port",str(port),
           "--peer-ip",OUTER6 if outer6 else f.SERVER4,"--peer-port",str(53 if outer6 else PORT),
@@ -261,8 +266,8 @@ def owner(work,guest,net,zone,path,port,exclusions,system,outer6):
           "--tls-verify-server","--tls-ca-pem",guest+"/cert.pem","--server-name",TLS_NAME,
           "--android-network-handle",net["network_handle"],"--android-route-all-apps","--android-route-exclude-appids",exclusions,
           "--android-system-dns-managed","--android-tether-snapshot",path,
-          "--outer-repair","off","--mode","fec-fixed" if system else "normal",*zone.flags(guest)]
-    if system: args+=["--fec-profile","6"]
+          "--outer-repair","off","--mode","fec-fixed" if wants_fec else "normal",*zone.flags(guest)]
+    if wants_fec: args+=["--fec-profile","6"]
     if system: args+=["--android-root-system-tun"]
     if not outer6: args+=["--local-ip",f.CLIENT4]
     filename=work/"client.log"
@@ -300,8 +305,10 @@ def main():
     assert os.environ.get("GITHUB_REF")=="refs/heads/experiment/m0-win-android-integration-h3085"
     src=os.environ["PRODUCT"]; version=int(os.environ["WIRE_VERSION"])
     assert re.fullmatch(r"[0-9a-f]{40}",src)
-    pkg=f"org.wbdnext.rootclient.h{3095 if version==1 else 3096}tether"
-    apk=Path(f"candidate/WBD-Root-0.{3095 if version==1 else 3096}-amd64.apk").resolve()
+    assert version in (1,2,3)
+    build=3094+version
+    pkg=f"org.wbdnext.rootclient.h{build}tether"
+    apk=Path(f"candidate/WBD-Root-0.{build}-amd64.apk").resolve()
     linux=Path("linux-peer").resolve()
     work=Path(tempfile.mkdtemp(prefix="wbd-owned-h3096-"))
     receipt=dict(product=src,stage="EXACT_SOURCE",status="FAIL",results={},physical_hardware=False)
@@ -321,6 +328,17 @@ def main():
             assert f.build_identity(api=36)["ro.build.version.sdk"]=="36"
             f.adb("install","-r",apk,timeout=65)
             f.guest("wm","dismiss-keyguard")
+            hardware=-1
+            if version==3:
+                receipt["stage"]="ANDROID_PLATFORM_EVENT_UNPRIVILEGED"
+                f.adb("install","-r",Path(os.environ["RUNNER_TEMP"])/"h3097-tether-probe.apk",timeout=55)
+                observer="org.wbdnext.roottetherprobe/org.wbdnext.rootclient.m0_android_h3097_tether_probe"
+                obs=f.adb("shell","am","instrument","-w","-r",observer,timeout=16)
+                print("H3097_ANDROID_PUBLIC_REGISTRATION",obs)
+                hardware=int(re.search(r"(?m)^INSTRUMENTATION_RESULT: hardware_status=(\d+)$",obs)[1])
+                assert hardware in (0,2) and "INSTRUMENTATION_CODE: -1" in obs
+                receipt["framework_hardware_event"]=hardware
+                receipt["stage"]="BOOT_AND_OWNED_LINK"
             with using_fixture_adbd() as enforce, ExitStack() as live:
                 assert enforce=="Enforcing"
                 f.guest("settings","put","global","private_dns_mode","off")
@@ -348,9 +366,10 @@ def main():
                 f.ns(f.SERVER,"ip","-6","addr","add",OUTER6+"/64","dev","wan0","nodad")
                 with downstream_guest(guest,work) as (down,index,cleanup), physical_forward(down,link["guest_iface"],True):
                     receipt["stage"]="DOWNSTREAM_POSITIVE"
-                    first=add_client(cleanup,0)
+                    first,local6=add_client(cleanup,0,require_v6=version<3)
+                    receipt["downstream_local_v6_positive"]=local6
                     assert ping(first,f.SERVER4)
-                    baseline6=ping(first,OUTER6,required=None)
+                    baseline6=ping(first,OUTER6,required=None) if local6 else False
                     assert not ping(first,TARGET,required=False)
                     receipt["direct_v6_before"] = baseline6
                     # Case 1 hotspot already active; Case 2 an opt-in snapshot
@@ -361,20 +380,34 @@ def main():
                         result=receipt["results"].setdefault(case,{})
                         w=work/case;w.mkdir()
                         zone=ManagedZone(w,"tunnel" if system else "cn")
-                        snap(snapfile,uid,down,index,system,version)
-                        with zone.authorities(), carrier_reset(6), ExitStack() as conn:
+                        outer6=system or version<3
+                        snap(snapfile,uid,down,index,system,version,hardware)
+                        with zone.authorities(), carrier_reset(6 if outer6 else 4), ExitStack() as conn:
                             zone.prepare(w,guest)
                             server=start(conn,["sudo","-n","ip","netns","exec",f.SERVER,"env","LD_LIBRARY_PATH="+str(linux),
-                                str(linux/"wbd-v4-server"),"--raw-interface","wan0","--local-ip",OUTER6,
-                                "--local-port","53","--tun-name",SERVER_TUN,"--tun-ipv4",TARGET+"/24",
+                                str(linux/"wbd-v4-server"),"--raw-interface","wan0","--local-ip",OUTER6 if outer6 else f.SERVER4,
+                                "--local-port",str(53 if outer6 else PORT),"--tun-name",SERVER_TUN,"--tun-ipv4",TARGET+"/24",
                                 "--lease-pool","10.66.0.128/25","--route-key-hex-file",str(secrets/"route-key.hex"),
                                 "--users-file",str(secrets/"users.json"),"--tls-cert",str(secrets/"cert.pem"),
                                 "--tls-key",str(secrets/"key.pem"),"--server-name",TLS_NAME,"--mode","shared"],w/"server.log")
                             ready(server,w/"server.log","V4_PUBLIC_MIXED_MULTI_SERVER_READY")
-                            with owner(w,guest,net,zone,snapfile,44915+n,excluded,system,True) as log:
+                            with owner(w,guest,net,zone,snapfile,44915+n,excluded,system,outer6,fixed6=True if version==3 else None) as log:
                                 if not system:
                                     assert ping(first,f.SERVER4)
-                                    snap(snapfile,uid,down,index,True,version)
+                                    if version==3:
+                                        receipt["stage"]="HAL_ACTIVE_VETO_APPS"
+                                        # Exercise the worker with a controlled active event.
+                                        # Stock AVD has no hardware accelerator to force on.
+                                        snap(snapfile,uid,down,index,True,version,1,kind=9)
+                                        f.wait_for(lambda:"V4_PUBLIC_ANDROID_TETHER_AUTO_HARDWARE_ACTIVE" in log.read_text()
+                                                   or "V4_PUBLIC_ANDROID_TETHER_AUTO_HARDWARE_RESTART_WAIT" in log.read_text(),
+                                                   12,"active HAL was not reported as pending")
+                                        assert "lookup 19851" not in f.guest("ip","-4","rule","show")
+                                        assert not ping(first,TARGET,required=False)
+                                        result["active_mock_signal_routes_withheld"]=True
+                                        snap(snapfile,uid,down,index,True,version,2,kind=9)
+                                    else:
+                                        snap(snapfile,uid,down,index,True,version,hardware)
                                 receipt["stage"]="OFFLOAD_PAUSE_"+case.upper()
                                 scope_ready(log)
                                 dump=f.guest("dumpsys","-t","2","tethering","--short")
@@ -386,11 +419,11 @@ def main():
                                 receipt["stage"]="ICMP_AND_BUSINESS_"+case.upper()
                                 result["ping_inner"]=ping(first,TARGET)
                                 result["app_forwarding"]=ordinary(first)
-                                declined6=not ping(first,OUTER6,required=False if baseline6 else None)
+                                declined6=not ping(first,OUTER6,required=False) if baseline6 else None
                                 result["ipv6_block"]=declined6 if baseline6 else "NO_BASELINE"
                                 if version>1:
                                     receipt["stage"]="DIRECT_DNS_"+case.upper()
-                                    result["dns"]=dns(first,zone)
+                                    result["dns"]=dns(first,zone,reachable_v6=local6)
                                     assert zone.selected_nonce not in advert.read_text()
                                     assert zone.selected_nonce not in wire.read_text()
                                     roles={(row["case"],role) for role,row in zone.authority_rows() if row["qtype"]=="A"}
@@ -398,20 +431,20 @@ def main():
                                     if zone.policy=="cn":expected.add(("CN","physical"))
                                     assert roles==expected,roles
                                     result["dns_ipv4_upstream_roles"]=sorted(roles)
-                                    if system: later=add_client(cleanup,1)
+                                    if system: later,_=add_client(cleanup,1,require_v6=version<3)
                                     assert ping(later,TARGET)
                                     result["late_client"]=ordinary(later)
                                     if not system:
                                         receipt["stage"]="LIVE_RELEASE"
                                         offset=len(log.read_text())
-                                        snap(snapfile,uid,down,index,False,version)
+                                        snap(snapfile,uid,down,index,False,version,hardware)
                                         f.wait_for(lambda:"V4_PUBLIC_ANDROID_TETHER_AUTO_OFF" in log.read_text()[offset:],12,"live switch didn't release")
                                         assert ping(first,f.SERVER4)
                                         if baseline6:assert ping(first,OUTER6)
-                                result["authenticated_outer_v6"]=True
+                                result["authenticated_outer_family"]="IPv6" if outer6 else "IPv4"
                             assert ping(first,f.SERVER4)
                             result["physical_after_stop"]=True
-                            result["direct_v6_after"]=ping(first,OUTER6,required=True if baseline6 else None)
+                            result["direct_v6_after"]=ping(first,OUTER6,required=True if baseline6 else None) if local6 else "NO_FIXTURE_BASELINE"
         receipt.update(status="PASS",stage="COMPLETE")
     except Exception as e:
         receipt["error"]=str(e)[-3200:]
