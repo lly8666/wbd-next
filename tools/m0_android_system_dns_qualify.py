@@ -62,7 +62,7 @@ def carrier_reset(family):
         return
     # Same existing lab-only RST isolation, but for its second explicit
     # IPv6 namespace address on TCP/53, not the advertised DNS end point.
-    fields=("OUTPUT","-o","wan0","-s",OUTER6,"-d",f.CLIENT6,"-p","tcp",
+    fields=("OUTPUT","-o","wan0","-s",OUTER6,"-d","fd42:b0d:79::/64","-p","tcp",
             "--sport","53","--tcp-flags","RST","RST","-j","DROP")
     f.ns(f.SERVER,"ip6tables","-I",*fields)
     try: yield
@@ -73,7 +73,7 @@ def carrier_reset(family):
 def client(private,guest_dir,selected,zone,case,port,log):
     mark6=case=="cn"
     args=["env","LD_LIBRARY_PATH="+guest_dir,guest_dir+"/wbd-v4-client",
-          "--raw-interface",selected["network_ifname"],"--local-ip",f.CLIENT6 if mark6 else f.CLIENT4,
+          "--raw-interface",selected["network_ifname"],
           "--local-port",str(port),"--peer-ip",OUTER6 if mark6 else f.SERVER4,
           "--peer-port",str(53 if mark6 else PORT),"--outer-mtu","1350","--tun-name",TUN,"--auto-ip","--username","bench",
           "--password-file",guest_dir+"/password","--route-key-hex-file",guest_dir+"/route-key.hex",
@@ -81,6 +81,7 @@ def client(private,guest_dir,selected,zone,case,port,log):
           "--server-name",TLS_NAME,"--android-network-handle",selected["network_handle"],"--android-route-uid",selected["uid"],
           "--android-system-dns-managed","--outer-repair","off",
           "--mode","fec-fixed" if case=="tunnel" else "normal",*zone.flags(guest_dir)]
+    if not mark6:args+=["--local-ip",f.CLIENT4]
     if case=="tunnel":args+=["--fec-profile","6"]
     pid=guest_dir+"/pid"
     with log.open("w") as out:
@@ -149,9 +150,11 @@ def main():
                 netid=int(net["network_handle"])>>32
                 # Probe the stock cache API before priming any of the owned
                 # qualification names. Separate its capability from the wire proof.
-                probe_rx=f.guest("service","call","dnsresolver","11","i32",str(netid))
-                receipt["stock_cache_reply"]=probe_rx[:200]
-                receipt["stock_cache_dump_has_selected"]=f"NetId: {netid}" in f.guest("dumpsys","-t","2","dnsresolver")
+                probe_rx=f.call(["adb","-s",f.SERIAL,"shell","service","call","dnsresolver","11","i32",str(netid)],check=False)
+                receipt["stock_cache_reply"]=probe_rx.stdout[:160].strip()
+                receipt["stock_cache_command_exit"]=probe_rx.returncode
+                probe_dump=f.call(["adb","-s",f.SERIAL,"shell","dumpsys","-t","2","dnsresolver"],check=False)
+                receipt["stock_cache_dump_has_selected"]=f"NetId: {netid}" in probe_dump.stdout
 
                 guest_dir="/data/local/tmp/wbd-h3089-system-dns"
                 f.guest("mkdir","-m","700",guest_dir)
