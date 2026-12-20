@@ -14,7 +14,7 @@ import zipfile
 import m0_android_root_fixture as f
 from m0_android_dns_socket_owner import own_advertised_dns, owned_wire_log
 from m0_android_root_business import PORT, SERVER_TUN, TRAFFIC_PKG, android_network, rst, instrumentation_fields
-from m0_android_root_fec_switch import probe_app, ready, start, TUN
+from m0_android_root_fec_switch import ready, start, TUN
 from m0_android_root_managed_dns_check import EXCLUDED_PACKAGE, ManagedZone, managed_wire
 from m0_android_root_route_qualification import stock_identity
 from m0_outer_listen_linux import NAME as TLS_NAME, keys
@@ -41,15 +41,32 @@ def kernel_owner(active,carrier6=False):
     assert has_file==("yes" if active else "no")
 
 
-def probe(net,kind,nonce,expected, explicit=False,pkg=TRAFFIC_PKG):
+def probe(net,kind,nonce,expected, explicit=False,pkg=TRAFFIC_PKG,business=False):
     output=f.adb("shell","am","instrument","-w","-r","-e","phase","system-dns-qual",
         "-e","dns_candidate",kind,"-e","dns_nonce",nonce,"-e","dns_handle",net["network_handle"],
         "-e","dns_expected",expected,"-e","dns_explicit","1" if explicit else "0",
+        "-e","system_business","1" if business else "0",
         pkg+"/org.wbdnext.roottraffic.m0_android_root_traffic",timeout=32)
     fields=instrumentation_fields(output)
     assert "INSTRUMENTATION_CODE: -1" in output and fields.get("result")=="PASS",output[-1800:]
     assert fields["uid"]==net["uid"] and fields["system_answer"]==expected
     if explicit:assert fields["explicit_udp_tcp_and_aaaa"]=="true"
+    if business:assert fields["system_business_io"]=="UDP47_AND_TCP6553"
+
+
+@contextmanager
+def carrier_reset(family):
+    if family==4:
+        with rst(4):
+            yield
+        return
+    # Same existing lab-only RST isolation, but for its second explicit
+    # IPv6 namespace address on TCP/53, not the advertised DNS end point.
+    fields=("OUTPUT","-o","wan0","-s",OUTER6,"-d",f.CLIENT6,"-p","tcp",
+            "--sport","53","--tcp-flags","RST","RST","-j","DROP")
+    f.ns(f.SERVER,"ip6tables","-I",*fields)
+    try: yield
+    finally: f.ns(f.SERVER,"ip6tables","-D",*fields)
 
 
 @contextmanager
@@ -148,7 +165,7 @@ def main():
                     row=receipt["results"].setdefault(case,{})
                     zone=ManagedZone(case_dir,case)
                     family=6 if case=="cn" else 4
-                    with ExitStack() as own,zone.authorities(),rst(family,server_address=OUTER6 if family==6 else None):
+                    with ExitStack() as own,zone.authorities(),carrier_reset(family):
                         zone.prepare(case_dir,guest_dir)
                         slog=case_dir/"server.log"
                         server=start(own,["sudo","-n","ip","netns","exec",f.SERVER,"env","LD_LIBRARY_PATH="+str(linux),
@@ -171,9 +188,7 @@ def main():
                             probe(net,"cn",zone.selected_nonce,TUNNEL if case=="tunnel" else PHYSICAL,explicit=case=="cn")
                             probe(exclude,"global",zone.excluded_nonce,PHYSICAL if case=="physical" else TUNNEL,pkg=EXCLUDED_PACKAGE)
                             row["android_cache_and_other_app"]=True
-                            with probe_app(own,case_dir/"data.log",net,zone.selected_nonce) as app:
-                                data=app.data()
-                                assert data["udp47"] and data["tcp_hash_equivalent_eof"],data
+                            probe(net,"global",zone.selected_nonce,PHYSICAL if case=="physical" else TUNNEL,business=True)
                             row["ordinary_ipv4_business"]=True
                             assert zone.selected_nonce not in wire.read_text()[wire_before:]
                             assert zone.excluded_nonce not in wire.read_text()[wire_before:]

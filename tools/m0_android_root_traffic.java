@@ -434,6 +434,12 @@ public final class m0_android_root_traffic extends Instrumentation {
         if (results.length!=1||!expected.equals(results[0].getHostAddress()))
             throw new IllegalStateException("wrong actual Android system resolver answer "+Arrays.toString(results));
         out.putString("system_answer",results[0].getHostAddress());
+        if("1".equals(args.getString("system_business"))){
+            InetAddress origin=InetAddress.getByAddress(new byte[]{(byte)198,19,79,2});
+            int[] io=fecBusinessProbe(origin,1,false);
+            if((io[0]&9)!=9)throw new IllegalStateException("owned IPv4 UDP or TCP failed "+Arrays.toString(io));
+            out.putString("system_business_io","UDP47_AND_TCP6553");
+        }
         if("1".equals(args.getString("dns_explicit"))) {
             int id=0x4089;
             try(DatagramSocket s=new DatagramSocket(null)){
