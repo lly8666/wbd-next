@@ -191,13 +191,34 @@ def physical_forward(down,up,outer6):
         yield
 
 
-def snap(path,uid,down,index,enable,version,hardware=-1,kind=0):
-    present=f"{down} {index} {PFX} {kind}\n" if enable else ""
+def snap(path,uid,down,index,enable,version,hardware=-1,kind=0,publish_scope=True):
+    present=f"{down} {index} {PFX} {kind}\n" if enable and publish_scope else ""
     header=f"v1 {uid}" if version==1 else f"v2 {uid} {int(enable)}"
-    if version==3: header=f"v3 {uid} {int(enable)} {hardware}"
+    if version>=3: header=f"v3 {uid} {int(enable)} {hardware}"
     data=header+"\n"+present
     cmd=f"umask 077; printf %s {shlex.quote(data)} > {path}.tmp && chown {uid}:{uid} {path}.tmp && chmod 600 {path}.tmp && mv {path}.tmp {path}"
     f.guest("sh","-c",cmd)
+
+def install_typed_roster_probe(guest):
+    # The AVD offers real guest networking but no Wi-Fi AP chipset or USB gadget.
+    # Replace only the membership/config lines of the ROOT observer for this test.
+    # The real AOSP HAL event, real kernel wake, IP rules and native data are not faked.
+    script=("#!/system/bin/sh\n"
+            'if [ "$#" -eq 4 ] && [ "$1:$2:$3:$4" = "-t:2:tethering:--short" ]; then\n'
+            '  /system/bin/cat '+guest+'/tether-test-report || exit 1\n'
+            '  /system/bin/dumpsys "$@" | /system/bin/grep -E "^ +Offload (HALs not started|HALs started|disabled)$" || :\n'
+            '  exit 0\n'
+            'fi\n'
+            'exec /system/bin/dumpsys "$@"\n')
+    f.guest("sh","-c",f"umask 077; printf %s {shlex.quote(script)} > {guest}/dumpsys; chmod 700 {guest}/dumpsys")
+
+
+def typed_roster(guest,down,type_name,active):
+    key={"Wi-Fi":"tetherableWifiRegexs","USB NCM":"tetherableNcmRegexs"}[type_name]
+    state="TetheredState" if active else "LocalHotspotState"
+    report=f"Tethering:\n Configuration:\n  {key}: [{down}]\n Tether state:\n  {down} - {state} - lastError = 0\n Hardware offload:\n"
+    file=guest+"/tether-test-report"
+    f.guest("sh","-c",f"umask 077; printf %s {shlex.quote(report)} > {file}.new && mv {file}.new {file}")
 
 
 def ping(ns,target,required=True):
@@ -255,7 +276,7 @@ def dns(ns,zone,reachable_v6=True):
 
 
 @contextmanager
-def owner(work,guest,net,zone,path,port,exclusions,system,outer6,fixed6=None):
+def owner(work,guest,net,zone,path,port,exclusions,system,outer6,fixed6=None,test_roster=False):
     mode="system" if system else "apps"
     wants_fec=system if fixed6 is None else fixed6
     args=["env","LD_LIBRARY_PATH="+guest,guest+"/wbd-v4-client",
@@ -272,8 +293,9 @@ def owner(work,guest,net,zone,path,port,exclusions,system,outer6,fixed6=None):
     if not outer6: args+=["--local-ip",f.CLIENT4]
     filename=work/"client.log"
     pidfile=guest+"/pid"
+    enable_fixture_path=('export PATH='+shlex.quote(guest)+':"$PATH"; ') if test_roster else ""
     with filename.open("w") as out:
-        proc=subprocess.Popen(["adb","-s",f.SERIAL,"shell",f"echo $$ > {pidfile}; exec "+shlex.join(args)],
+        proc=subprocess.Popen(["adb","-s",f.SERIAL,"shell",enable_fixture_path+f"echo $$ > {pidfile}; exec "+shlex.join(args)],
                               stdout=out,stderr=subprocess.STDOUT)
         try:
             ready(proc,filename,"V4_ORIGINAL_GO_CLIENT_NATIVE_READY",seconds=50)
@@ -305,7 +327,7 @@ def main():
     assert os.environ.get("GITHUB_REF")=="refs/heads/experiment/m0-win-android-integration-h3085"
     src=os.environ["PRODUCT"]; version=int(os.environ["WIRE_VERSION"])
     assert re.fullmatch(r"[0-9a-f]{40}",src)
-    assert version in (1,2,3)
+    assert version in (1,2,3,4)
     build=3094+version
     pkg=f"org.wbdnext.rootclient.h{build}tether"
     apk=Path(f"candidate/WBD-Root-0.{build}-amd64.apk").resolve()
@@ -329,7 +351,7 @@ def main():
             f.adb("install","-r",apk,timeout=65)
             f.guest("wm","dismiss-keyguard")
             hardware=-1
-            if version==3:
+            if version>=3:
                 receipt["stage"]="ANDROID_PLATFORM_EVENT_UNPRIVILEGED"
                 f.adb("install","-r",Path(os.environ["RUNNER_TEMP"])/"h3097-tether-probe.apk",timeout=55)
                 observer="org.wbdnext.roottetherprobe/org.wbdnext.rootclient.m0_android_h3097_tether_probe"
@@ -359,6 +381,7 @@ def main():
                     f.guest("chmod","700" if name=="wbd-v4-client" else "600",guest+"/"+name)
                 f.adb("push",Path(os.environ["RUNNER_TEMP"])/"h3096-android-wire",guest+"/testwire",timeout=35)
                 f.guest("chmod","700",guest+"/testwire")
+                if version==4:install_typed_roster_probe(guest)
                 sink=work/"sink.log"
                 q=start(live,["sudo","-n","ip","netns","exec",f.ORIGIN,sys.executable,"-u",
                     str(BASE/"m0_android_root_fec_switch.py"),"--owned-sink"],sink)
@@ -381,7 +404,13 @@ def main():
                         w=work/case;w.mkdir()
                         zone=ManagedZone(w,"tunnel" if system else "cn")
                         outer6=system or version<3
-                        snap(snapfile,uid,down,index,system,version,hardware)
+                        if version==4:
+                            type_name="Wi-Fi" if system else "USB NCM"
+                            typed_roster(guest,down,type_name,False)
+                            snap(snapfile,uid,down,index,True,version,hardware,publish_scope=False)
+                            initial_state=f.guest("sha256sum",snapfile).split()[0]
+                        else:
+                            snap(snapfile,uid,down,index,system,version,hardware)
                         with zone.authorities(), carrier_reset(6 if outer6 else 4), ExitStack() as conn:
                             zone.prepare(w,guest)
                             # A dual-homed lab peer also owns the inner test
@@ -402,8 +431,27 @@ def main():
                                 "--users-file",str(secrets/"users.json"),"--tls-cert",str(secrets/"cert.pem"),
                                 "--tls-key",str(secrets/"key.pem"),"--server-name",TLS_NAME,"--mode","shared"],w/"server.log")
                             ready(server,w/"server.log","V4_PUBLIC_MIXED_MULTI_SERVER_READY")
-                            with owner(w,guest,net,zone,snapfile,44915+n,excluded,system,outer6,fixed6=True if version==3 else None) as log:
-                                if not system:
+                            with owner(w,guest,net,zone,snapfile,44915+n,excluded,system,outer6,
+                                       fixed6=True if version>=3 else None,test_roster=version==4) as log:
+                                if version==4:
+                                    receipt["stage"]="DIRECT_THEN_AUTOMATIC_"+case.upper()
+                                    f.wait_for(lambda:"V4_PUBLIC_ANDROID_TETHER_AUTO_WAITING" in log.read_text(),
+                                               12,"no unverified sharing baseline")
+                                    assert "V4_PUBLIC_ANDROID_TETHER_AUTO_ROOT_DISCOVERED" not in log.read_text()
+                                    assert "lookup 19851" not in f.guest("ip","-4","rule","show")
+                                    path_for=lambda: f.guest("ip","-4","route","get",TARGET,"from","192.168.49.20","iif",down)
+                                    assert "dev "+net["network_ifname"] in path_for()
+                                    assert ping(first,f.SERVER4)
+                                    assert not ping(first,TARGET,required=False)
+                                    typed_roster(guest,down,type_name,True)
+                                    # Actual RTM_NEWLINK multicast without changing link state or the App snapshot.
+                                    f.guest("ip","link","set","dev",down,"alias","h3098-interface-ready")
+                                    f.wait_for(lambda:"V4_PUBLIC_ANDROID_TETHER_AUTO_ROOT_DISCOVERED" in log.read_text(),
+                                               14,"no root typed discovery on real topology wake")
+                                    assert f.guest("sha256sum",snapfile).split()[0]==initial_state
+                                    result.update(pre_takeover_stock_ipv4=True,root_discovery_type=type_name,
+                                                  app_snapshot_unchanged=True,trigger="kernel_RTM_NEWLINK")
+                                elif not system:
                                     assert ping(first,f.SERVER4)
                                     if version==3:
                                         receipt["stage"]="HAL_ACTIVE_VETO_APPS"
@@ -447,6 +495,18 @@ def main():
                                     if system: later,_=add_client(cleanup,1,require_v6=version<3)
                                     assert ping(later,TARGET)
                                     result["late_client"]=ordinary(later)
+                                    if version==4:
+                                        receipt["stage"]="ROOT_ROSTER_WITHDRAW_"+case.upper()
+                                        offset=len(log.read_text())
+                                        typed_roster(guest,down,type_name,False)
+                                        f.guest("ip","link","set","dev",down,"alias","h3098-interface-withdrawn")
+                                        f.wait_for(lambda:"V4_PUBLIC_ANDROID_TETHER_AUTO_WAITING" in log.read_text()[offset:],
+                                                   14,"typed withdrawal without restarting the carrier failed")
+                                        assert "dev "+net["network_ifname"] in path_for() and "dev "+TUN not in path_for()
+                                        assert ping(first,f.SERVER4)
+                                        assert not ping(first,TARGET,required=False)
+                                        assert f.guest("sha256sum",snapfile).split()[0]==initial_state
+                                        result["live_framework_withdrawal_restores_direct"]=True
                                     if not system:
                                         receipt["stage"]="LIVE_RELEASE"
                                         offset=len(log.read_text())
@@ -466,7 +526,7 @@ def main():
         if debug.is_file():
             print("H3096_TESTWIRE",debug.read_text(errors="replace")[-800:])
     finally:
-        Path(STAMP).write_text(json.dumps(receipt,indent=2)+"\n")
+        Path(os.environ.get("TETHER_RECEIPT",STAMP)).write_text(json.dumps(receipt,indent=2)+"\n")
     return int(receipt["status"]!="PASS")
 
 
