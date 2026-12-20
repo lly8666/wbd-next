@@ -9,7 +9,7 @@ permissions:
 jobs:
   browser:
     name: Windows owned direction control
-    if: contains(github.event.head_commit.message, '[h3087-control]')
+    if: contains(github.event.head_commit.message, '[h3087-control]') && !contains(github.event.head_commit.message, '[h3087-linux-only]')
     runs-on: windows-2025
     timeout-minutes: 43
     env:
@@ -194,6 +194,7 @@ jobs:
     timeout-minutes: 25
     env:
       WBD_H3087_CONTROL: '1'
+      WBD_H3058_BROWSER_UPLOAD: '1'
       WBD_WL_PUBLIC_MODE: 'fixed'
       WBD_OUTER_STRESS: ge20
       WBD_PRODUCT_SOURCE: 0dcc8b0b4e0957bff367bed831cd64d398d15d7a
@@ -232,7 +233,7 @@ jobs:
         timeout-minutes: 14
         run: |
           set -euo pipefail
-          sudo --preserve-env=GITHUB_ACTIONS,GITHUB_REF,GITHUB_SHA,GITHUB_RUN_ID,RUNNER_ENVIRONMENT,WBD_H3087_CONTROL,WBD_WL_PUBLIC_MODE,WBD_OUTER_STRESS,WBD_PRODUCT_SOURCE \
+          sudo --preserve-env=GITHUB_ACTIONS,GITHUB_REF,GITHUB_SHA,GITHUB_RUN_ID,RUNNER_ENVIRONMENT,WBD_H3087_CONTROL,WBD_H3058_BROWSER_UPLOAD,WBD_WL_PUBLIC_MODE,WBD_OUTER_STRESS,WBD_PRODUCT_SOURCE \
              python3 -u tools/m0_outer_linux.py fixed 4
       - name: Verify six owned Linux controls with no product changes
         if: ${{ !cancelled() }}
