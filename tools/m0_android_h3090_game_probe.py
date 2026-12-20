@@ -9,6 +9,7 @@ import shlex
 import subprocess
 import sys
 import tempfile
+import time
 import zipfile
 
 import m0_android_root_fixture as f
@@ -54,7 +55,16 @@ def run_client(work,guest_dir,net,zone,case,mode,fec,identity,idx,row,server_log
                     else "V4_ORIGINAL_GO_CLIENT_NATIVE_READY")
             ready(child,log,marker,seconds=78 if "same" in case else 36)
             kernel_owner(True)
-            probe(net,"global",zone.selected_nonce,TUNNEL,business=True)
+            # Retry only a proven instrumentation focus race, before a
+            # query was attempted. Never retry a bad DNS/transport result.
+            for attempt in range(3):
+                try:
+                    probe(net,"global",zone.selected_nonce,TUNNEL,business=True)
+                    break
+                except AssertionError as focus:
+                    if "foreground focus not proven" not in str(focus) or attempt==2: raise
+                    f.guest("wm","dismiss-keyguard")
+                    time.sleep(0.45)
             row["ipv4_business_and_dns"]=True
         finally:
             if child.poll() is None:
