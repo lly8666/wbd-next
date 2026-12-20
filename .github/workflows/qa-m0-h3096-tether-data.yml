@@ -2,7 +2,7 @@ name: H3096 Android 16 actual downstream through WBD TUN
 on:
   push:
     branches: [experiment/m0-win-android-integration-h3085]
-    paths: [.github/workflows/qa-m0-h3096-tether-data.yml, tools/m0_android_h3096_tether_data.py]
+    paths: [.github/workflows/qa-m0-h3096-tether-data.yml, tools/m0_android_h3096_tether_data.py, tools/m0_android_h3096_testwire.c]
 permissions:
   contents: read
   actions: read
@@ -66,6 +66,9 @@ jobs:
           sdk="${ANDROID_HOME:?official Android SDK}"
           "$sdk/cmdline-tools/latest/bin/sdkmanager" --install 'platforms;android-35' 'build-tools;35.0.0' 'platform-tools' 'emulator' 'system-images;android-36;default;x86_64' 'ndk;27.2.12479018'
           echo "$sdk/platform-tools" >> "$GITHUB_PATH"
+          "$sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android28-clang" \
+            -O2 -Wall -Wextra -Werror tools/m0_android_h3096_testwire.c -o "$RUNNER_TEMP/h3096-android-wire"
+          cc -O2 -Wall -Wextra -Werror tools/m0_android_h3096_testwire.c -o "$RUNNER_TEMP/h3096-linux-wire"
           test -c /dev/kvm
           test -c /dev/net/tun
           if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm; fi

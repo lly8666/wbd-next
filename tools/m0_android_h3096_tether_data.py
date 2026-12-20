@@ -1,4 +1,4 @@
-"""Real guest Ethernet ingress and authenticated WBD TUN, using a private host TAP.
+"""Real Android kernel ingress and authenticated WBD TUN via a private test wire.
 No physical WLAN, USB gadget or vendor offload HAL is emulated by this fixture.
 """
 from contextlib import contextmanager, ExitStack
@@ -7,6 +7,8 @@ import json
 import os
 from pathlib import Path
 import re
+import select
+import threading
 import shlex
 import sys
 import tempfile
@@ -22,7 +24,7 @@ from m0_android_root_managed_dns_check import EXCLUDED_PACKAGE, ManagedZone, man
 from m0_android_h3095_tether_check import using_fixture_adbd, carrier_reset, OUTER6, TUNNEL
 from m0_outer_listen_linux import NAME as TLS_NAME, keys
 
-BRIDGE="h3096downbr"
+ROUTER="h3096-client-router"
 APPD="192.168.49.1"
 PFX="192.168.49.0/24"
 BASE=Path(__file__).resolve().parent
@@ -35,19 +37,49 @@ CLIENTS=("h3096-first","h3096-later")
 
 
 @contextmanager
-def downstream_guest(up):
-    # The secondary QEMU TAP is not wired through when using classic Wi-Fi.
-    # This tagged VLAN instead traverses the already proven wired TAP.
-    down, tagged, vid = "wbdqa196", "h3096tag", "196"
+def downstream_guest(guest,work):
+    # Two true host namespaces run ordinary sockets behind the lab adapter.
+    # This adapter is a separate, fixture-only TUN; the WBD native TUN and
+    # authenticated server continue to be the exact signed product.
+    down,hostdev="wbdqa196","wbdqa197"
+    def stop(q):
+        if q.poll() is None:
+            q.terminate()
+            try:q.wait(6)
+            except subprocess.TimeoutExpired:q.kill();q.wait(4)
+    def hello(q,label):
+        assert select.select([q.stdout],[],[],8)[0],f"no private {label} test wire"
+        assert q.stdout.read(7)==b"WBDTUN\n",f"bad private {label} wire readiness"
+    def pump(source,dest):
+        try:
+            while data:=os.read(source.fileno(),65536):
+                view=memoryview(data)
+                while view:
+                    sent=os.write(dest.fileno(),view)
+                    view=view[sent:]
+        except OSError:
+            pass
     with ExitStack() as live:
-        f.host("ip","link","add",BRIDGE,"type","bridge")
-        live.callback(f.host,"ip","link","del",BRIDGE)
-        f.host("ip","link","set",BRIDGE,"up")
-        f.host("ip","link","add","link",f.TAP,"name",tagged,"type","vlan","id",vid)
-        live.callback(f.host,"ip","link","del",tagged)
-        f.host("ip","link","set",tagged,"master",BRIDGE,"up")
-        f.guest("ip","link","add","link",up,"name",down,"type","vlan","id",vid)
-        live.callback(f.guest,"ip","link","del",down)
+        f.host("ip","netns","add",ROUTER)
+        live.callback(f.host,"ip","netns","del",ROUTER)
+        log=live.enter_context((work/"testwire.log").open("wb"))
+        host_port=subprocess.Popen(["sudo","-n","ip","netns","exec",ROUTER,os.environ["RUNNER_TEMP"]+"/h3096-linux-wire",hostdev],
+                                    stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=log)
+        live.callback(stop,host_port)
+        guest_port=subprocess.Popen(["adb","-s",f.SERIAL,"shell","-T","exec "+guest+"/testwire "+down],
+                                     stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=log)
+        live.callback(stop,guest_port)
+        hello(host_port,"Linux");hello(guest_port,"Android")
+        for a,b in ((host_port,guest_port),(guest_port,host_port)):
+            threading.Thread(target=pump,args=(a.stdout,b.stdin),daemon=True).start()
+        f.ns(ROUTER,"ip","link","set","lo","up")
+        f.ns(ROUTER,"ip","link","set",hostdev,"up")
+        f.ns(ROUTER,"ip","addr","add","192.168.49.254/24","dev",hostdev)
+        f.ns(ROUTER,"ip","-6","addr","add",V6+"fe/64","dev",hostdev,"nodad")
+        f.ns(ROUTER,"ip","-4","route","add","default","dev",hostdev)
+        f.ns(ROUTER,"ip","-6","route","add","default","dev",hostdev)
+        f.ns(ROUTER,"sysctl","-qw","net.ipv4.ip_forward=1")
+        f.ns(ROUTER,"sysctl","-qw","net.ipv6.conf.all.forwarding=1")
         f.guest("ip","link","set",down,"up")
         index=int(f.guest("cat","/sys/class/net/"+down+"/ifindex"))
         f.guest("ip","-4","addr","add",APPD+"/24","dev",down)
@@ -70,17 +102,23 @@ def add_client(live,i):
     live.callback(f.host,"ip","netns","del",ns)
     hostdev=f"h3096ct{i}"
     dev="client0"
-    f.host("ip","link","add",hostdev,"type","veth","peer","name",dev,"netns",ns)
-    live.callback(f.host,"ip","link","del",hostdev)
-    f.host("ip","link","set",hostdev,"master",BRIDGE,"up")
+    f.host("ip","link","add",hostdev,"netns",ROUTER,"type","veth","peer","name",dev,"netns",ns)
+    live.callback(f.ns,ROUTER,"ip","link","del",hostdev)
+    f.ns(ROUTER,"ip","link","set",hostdev,"up")
     f.ns(ns,"ip","link","set","lo","up")
     f.ns(ns,"ip","link","set",dev,"up")
-    f.ns(ns,"ip","addr","add",f"192.168.49.{20+i}/24","dev",dev)
-    f.ns(ns,"ip","-6","addr","add",V6+str(20+i)+"/64","dev",dev,"nodad")
-    f.ns(ns,"ip","-4","route","add","default","via",APPD)
-    f.ns(ns,"ip","-6","route","add","default","via",V6+"1")
-    if not ping(ns,APPD,required=None):
-        raise AssertionError(("owned tagged VLAN no IPv4 link",f.ns(ns,"ip","neigh","show"),f.guest("ip","-d","link","show","wbdqa196")))
+    a4=f"192.168.49.{20+i}"
+    g4=f"192.168.49.{252+i}"
+    a6=V6+str(20+i)
+    g6=V6+f"f{i}"
+    for family,address,gateway,width in (("-4",a4,g4,"/32"),("-6",a6,g6,"/128")):
+        marks=["nodad"] if family=="-6" else []
+        f.ns(ROUTER,"ip",family,"addr","add",gateway+width,"dev",hostdev,*marks)
+        f.ns(ROUTER,"ip",family,"route","add",address+width,"dev",hostdev)
+        f.ns(ns,"ip",family,"addr","add",address+width,"dev",dev,*marks)
+        f.ns(ns,"ip",family,"route","add",gateway+width,"dev",dev)
+        f.ns(ns,"ip",family,"route","add","default","via",gateway,"dev",dev)
+    assert ping(ns,APPD,required=None),("fixture test wire no IPv4 link",f.ns(ns,"ip","neigh","show"))
     return ns
 
 
@@ -252,18 +290,17 @@ def main():
         secrets=work/"lab-keys";secrets.mkdir(mode=0o700);keys(secrets)
         receipt["stage"]="BOOT_AND_OWNED_LINK"
         with managed_wire(), own_advertised_dns(work,managed_fixture=True) as (dhcp,advert), \
-             owned_wire_log(work,include_tcp=True) as wire, f.emulator(work,"ethernet",api=36):
+             owned_wire_log(work,include_tcp=True) as wire, f.emulator(work,"wifi",True,api=36):
             assert f.build_identity(api=36)["ro.build.version.sdk"]=="36"
             f.adb("install","-r",apk,timeout=65)
             f.guest("wm","dismiss-keyguard")
             with using_fixture_adbd() as enforce, ExitStack() as live:
                 assert enforce=="Enforcing"
-                f.guest("svc","wifi","disable")
                 f.guest("settings","put","global","private_dns_mode","off")
-                link=f.witness_links({},dhcp,require_ipv6=True,medium="ethernet")
+                link=f.witness_links({},dhcp,require_ipv6=True,medium="wifi")
                 a,b=work/"id-a",work/"id-b";a.mkdir();b.mkdir()
-                net=android_network(work,a,link["guest_iface"],"ethernet")
-                excepted=android_network(work,b,link["guest_iface"],"ethernet",EXCLUDED_PACKAGE)
+                net=android_network(work,a,link["guest_iface"],"wifi")
+                excepted=android_network(work,b,link["guest_iface"],"wifi",EXCLUDED_PACKAGE)
                 uid=f.guest("stat","-c","%u","/data/user/0/"+pkg)
                 excluded=",".join(map(str,sorted({int(uid),int(excepted["uid"])})))
                 assert uid.isdecimal() and len(excluded.split(","))==2
@@ -275,12 +312,14 @@ def main():
                 for name in ("wbd-v4-client","libwbd_engine.so","route-key.hex","cert.pem","password"):
                     f.adb("push",work/name if (work/name).exists() else secrets/name,guest+"/"+name,timeout=40)
                     f.guest("chmod","700" if name=="wbd-v4-client" else "600",guest+"/"+name)
+                f.adb("push",Path(os.environ["RUNNER_TEMP"])/"h3096-android-wire",guest+"/testwire",timeout=35)
+                f.guest("chmod","700",guest+"/testwire")
                 sink=work/"sink.log"
                 q=start(live,["sudo","-n","ip","netns","exec",f.ORIGIN,sys.executable,"-u",
                     str(BASE/"m0_android_root_fec_switch.py"),"--owned-sink"],sink)
                 ready(q,sink,"OWNED_ORIGIN_READY")
                 f.ns(f.SERVER,"ip","-6","addr","add",OUTER6+"/64","dev","wan0","nodad")
-                with downstream_guest(link["guest_iface"]) as (down,index,cleanup), physical_forward(down,link["guest_iface"],True):
+                with downstream_guest(guest,work) as (down,index,cleanup), physical_forward(down,link["guest_iface"],True):
                     receipt["stage"]="DOWNSTREAM_POSITIVE"
                     first=add_client(cleanup,0)
                     assert ping(first,f.SERVER4)
@@ -323,6 +362,9 @@ def main():
                                 if version>1:
                                     receipt["stage"]="DIRECT_DNS_"+case.upper()
                                     result["dns"]=dns(first,zone)
+                                    assert zone.selected_nonce not in wire.read_text()
+                                    assert zone.selected_nonce not in advert.read_text()
+                                    assert any(role=="tunnel" and row["qtype"]=="A" for row,role in zone.authority_rows())
                                     if system: later=add_client(cleanup,1)
                                     assert ping(later,TARGET)
                                     result["late_client"]=ordinary(later)
