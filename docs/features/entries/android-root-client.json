@@ -17,7 +17,7 @@
     "qos_priority": "normal",
     "packet_scheduler": "flow-fair",
     "bootstrap_dns": "selected Android Network unless explicit dns.direct",
-    "application_dns": "Follow Android system or after authenticated Root Ready apply the chosen IPv4 resolver policy to device-local ordinary UDP/TCP 53. IPv6 destination queries terminate on loopback; no IPv6 DNS server is consulted. Private DNS and App-encrypted DNS are not downgraded.",
+    "application_dns": "Follow Android or use the chosen IPv4 policy for device-local UDP/TCP 53 after Root Ready. IPv6 DNS requests end at loopback. Encrypted DNS is not downgraded.",
     "underlay": "compatible validated Android default first (including cellular IPv6 for a hostname); manual choice available",
     "destination_routing": "tunnel by default; optional local, manual CIDR, and bundled China IPv4 direct destinations",
     "h3045_test_package": "org.wbdnext.rootclient.h3045",

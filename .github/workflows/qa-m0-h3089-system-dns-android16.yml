@@ -20,6 +20,8 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with: {ref: '${{ github.sha }}', fetch-depth: 30, persist-credentials: false}
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {ref: '${{ env.PEER_PRODUCT }}', path: frozen-peer-product, persist-credentials: false}
       - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
         with: {distribution: temurin, java-version: '17'}
       - name: Bind signed client and unchanged peer to exact sources
@@ -37,7 +39,10 @@ jobs:
             jq -e --arg product "$PEER_PRODUCT" --arg run "$PEER_RUN" '
               .name=="m0-android-root-linux-peer" and (.expired|not) and
               .workflow_run.head_sha==$product and (.workflow_run.id|tostring)==$run'
-          git diff --exit-code "$PEER_PRODUCT" "$PRODUCT" -- crates/ r0/go_overlay/internal/realityfront r0/go_overlay/internal/faketcp Cargo.toml Cargo.lock
+          paths=(crates r0/go_overlay/internal/realityfront r0/go_overlay/internal/faketcp Cargo.toml Cargo.lock)
+          git ls-tree "$PRODUCT" -- "${paths[@]}" > "$RUNNER_TEMP/client-transport-trees"
+          git -C frozen-peer-product ls-tree "$PEER_PRODUCT" -- "${paths[@]}" > "$RUNNER_TEMP/peer-transport-trees"
+          cmp "$RUNNER_TEMP/client-transport-trees" "$RUNNER_TEMP/peer-transport-trees"
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: h3089-android-system-dns-amd64
