@@ -44,6 +44,13 @@
       "evidence": "https://github.com/lly8666/wbd-next/actions/runs/50596623990"
     },
     {
+      "platform": "Stock Android 16 x86_64 private Wi-Fi with owned H3085 Linux peer",
+      "scope": "Actual signed APK App selection and ZIP creation pass. Its installed native observer records selected-UID real TUN first-reply timing on actual UDP/TCP. One UDP1200 application probe received no bytes in final round; the earlier round received all tested lengths.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "092e4a6c35e226076919f312755c08e6cfe05a70",
+      "evidence": "https://github.com/lly8666/wbd-next/actions/runs/50597077775"
+    },
+    {
       "platform": "Physical Android cellular and third-party apps",
       "scope": "Existing Root Manager grant, affected SIM, real YouTube or ChatGPT; not covered by lab fixtures.",
       "status": "NOT_RUN",
