@@ -2,6 +2,7 @@
 #define XDP_API_VERSION 3
 #define XDP_INCLUDE_WINCOMMON
 #include <xdpapi.h>
+#include <afxdp_helper.h>
 #include <cstdio>
 #include <cstdlib>
 #include <cerrno>
