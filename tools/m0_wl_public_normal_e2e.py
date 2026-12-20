@@ -1063,6 +1063,10 @@ try:
  if h3091_dns:
   from m0_h3091_windows_dns_check import PHYSICAL as h3091_dns_address
   args.extend(["--dns.capture4",h3091_dns_address,"--dns.tunnel","10.66.0.1"])
+  old_switch=subprocess.run([*args,"--check-config","--dns-hijack=false"],
+        capture_output=True,text=True,timeout=12)
+  assert old_switch.returncode!=0 and "does not follow system DNS" in old_switch.stderr
+  report["h3091_old_dns_switch_refused"]=True
  if game_download_bbr and os.environ.get("WBD_XDP_GAME_DOWNLOAD_TRANSPORT")=="tcp":
   args[args.index("--route-mode")+1]="all"
  if timed_rotation:
