@@ -17,6 +17,7 @@ import (
 	"sync"
 
 	"github.com/lly8666/wobuzhidao/internal/v4productcli/rootjournal"
+	"github.com/lly8666/wobuzhidao/internal/v4productcli/dnsnative"
 )
 
 const androidOwnedRouteJournal = "/data/local/tmp/wbd-next-root/route-journal.json"
@@ -86,6 +87,7 @@ func androidRootRecover() error {
 	if os.Geteuid() != 0 {
 		return fmt.Errorf("Android route recovery requires an already authorized root session")
 	}
+    if err:=recoverAndroidLiveTether();err!=nil{return err}
 	if err := rootjournal.RecoverSystemDNS(androidOwnedIP, androidOwnedDNSFirewall, androidOwnedRouteJournal); err != nil {
 		return err
 	}
@@ -203,6 +205,7 @@ func activateAndroidRootRoute(c config, tun *ownedTun, index uint32) (retErr err
 	if err := route.closeLocked(); err != nil {
 		return err
 	}
+    if err:=recoverAndroidLiveTether();err!=nil{return err}
 	if err := rootjournal.RecoverSystemDNS(androidOwnedIP, androidOwnedDNSFirewall, androidOwnedRouteJournal); err != nil {
 		return err
 	}
@@ -265,6 +268,7 @@ func activateAndroidRootRoute(c config, tun *ownedTun, index uint32) (retErr err
 		mode = "single"
 		dnsScopes = 1
 	}
+    var sharedResolver *dnsnative.Resolver
 	if o.managedDNS.active() {
 		var scope rootjournal.ManagedDNSScope
 		if !o.managedDNS.system {
@@ -274,7 +278,7 @@ func activateAndroidRootRoute(c config, tun *ownedTun, index uint32) (retErr err
 				return errors.Join(e, stop())
 			}
 		}
-		stopManaged, e := startAndroidManagedDNS(c, tun, actual, scope)
+		stopManaged, e := startAndroidManagedDNS(c, tun, actual, scope, &sharedResolver)
 		if e != nil {
 			return errors.Join(e, stop())
 		}
@@ -302,6 +306,10 @@ func activateAndroidRootRoute(c config, tun *ownedTun, index uint32) (retErr err
 		}
 		log.Printf("V4_PUBLIC_ANDROID_TETHER_READY family=ipv4 kernel_readback=1")
 	}
+    if live:=startAndroidLiveTether(c,tun.name,actual,direct,sharedResolver);live!=nil{
+        previous:=stop
+        stop=func()error{return errors.Join(live(),previous())}
+    }
 	route.identity, route.stop, route.hasDNS, route.hasManagedDNS, route.hasCN = identity, stop, dnsActive, o.managedDNS.active(), countryID != ""
 	if route.hasCN {
 		log.Printf("V4_PUBLIC_ANDROID_CN_IPV4_DIRECT_APPLIED family=ipv4 direct_prefixes=%d kernel_readback=1", len(direct))

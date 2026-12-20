@@ -83,14 +83,18 @@ public final class RootClientService extends Service {
     private volatile Process root;
     private volatile PhysicalNetwork selection;
     private volatile String ownerToken;
-    private RootTetherScope tetherWatch;
-    private void watchTether(RootTetherScope scope)throws Exception{
-        final String generation=ownerToken;
-        tetherWatch=RootTetherScope.watch(this,scopes->{
-            if(generation==null||!generation.equals(ownerToken))return;
-            for(RootTetherScope current:scopes)if(scope.same(current))return;
-            requestStop("TETHER_DOWNSTREAM_CHANGED");
-        });
+    private volatile RootTetherSnapshot automaticTether;
+    static volatile String tetherStatus="";
+    private void startAutomaticTether(String generation,PhysicalNetwork upstream,RootTetherScope only){
+        RootTetherSnapshot snapshot=new RootTetherSnapshot(getFilesDir(),generation,only);
+        automaticTether=snapshot;
+        try{
+            snapshot.watch(this,upstream.interfaceName,()->trace(RootDiagnosticReceipt.Event.TETHER_AUTO_UNAVAILABLE));
+        }catch(Exception unavailable){
+            automaticTether=null;snapshot.close();
+            trace(RootDiagnosticReceipt.Event.TETHER_AUTO_UNAVAILABLE);
+            tetherStatus="共享未接管：系统共享接口不可观察";
+        }
     }
     private volatile String ownerExecutable="wbd-v4-client-arm64";
     private ConnectivityManager watchedManager;
@@ -200,8 +204,9 @@ public final class RootClientService extends Service {
         }
     }
     private void stopWatchingPhysicalNetwork(){
-        RootTetherScope oldTether=tetherWatch;tetherWatch=null;
-        if(oldTether!=null)oldTether.close();
+        RootTetherSnapshot oldAuto=automaticTether;automaticTether=null;
+        if(oldAuto!=null)oldAuto.close();
+        tetherStatus="";
         ConnectivityManager cm;
         ConnectivityManager.NetworkCallback cb,defaultCb;
         synchronized(this){
@@ -493,7 +498,7 @@ public final class RootClientService extends Service {
             selection=chosen;
             ownerToken=newOwnerToken();
             watchPhysicalNetwork(chosen);
-            if(tether!=null)watchTether(tether);
+            if(rootSystemTun||tether!=null)startAutomaticTether(ownerToken,chosen,rootSystemTun?null:tether);
             watchSelectedPackages(allApps
                 ?watchedAllAppPackages(managerPackages,bypassPackages):targetPackages);
             if(PhysicalNetwork.exact(this,chosen.handle,chosen.interfaceName,
@@ -602,11 +607,8 @@ public final class RootClientService extends Service {
             if(!ipv6DirectCIDRs.isEmpty())quotedArgs.add(q("--android-ipv6-direct-cidrs="+ipv6DirectCIDRs));
             if(ipv6AutoDirect)quotedArgs.add(q("--android-ipv6-direct-lan"));
         }
-        if(tether!=null){
-            quotedArgs.add(q("--android-tether-interface="+tether.iface));
-            quotedArgs.add(q("--android-tether-subnet="+tether.subnet));
-            quotedArgs.add(q("--android-tether-ifindex="+tether.index));
-        }
+        RootTetherSnapshot automatic=automaticTether;
+        if((rootSystemTun||tether!=null)&&automatic!=null)quotedArgs.add(q("--android-tether-snapshot="+automatic.path()));
         StringBuilder shell=new StringBuilder("set -eu; umask 077; ");
         shell.append("echo WBD_PUBLIC_ROOT_SHELL_ENTERED; ");
         // Fail closed even if a su provider returned an unprivileged shell:
@@ -798,6 +800,11 @@ public final class RootClientService extends Service {
                             case "V4_PUBLIC_ANDROID_APP_FAMILY_FALLBACK":trace(RootDiagnosticReceipt.Event.APP_FAMILY_FALLBACK);break;
                             case "V4_PUBLIC_ANDROID_SYSTEM_TUN_READY":trace(RootDiagnosticReceipt.Event.SYSTEM_TUN_READY);break;
                             case "V4_PUBLIC_ANDROID_SYSTEM_DNS_READY":trace(RootDiagnosticReceipt.Event.SYSTEM_DNS_READY);break;
+                            case "V4_PUBLIC_ANDROID_SYSTEM_DNS_PRIVATE_BIND_FAILED":trace(RootDiagnosticReceipt.Event.SYSTEM_DNS_PRIVATE_BIND_FAILED);break;
+                            case "V4_PUBLIC_ANDROID_SYSTEM_DNS_KERNEL_HOOK_FAILED":trace(RootDiagnosticReceipt.Event.SYSTEM_DNS_KERNEL_HOOK_FAILED);break;
+                            case "V4_PUBLIC_ANDROID_TETHER_AUTO_WAITING":tetherStatus="共享：等待热点或 USB";trace(RootDiagnosticReceipt.Event.TETHER_AUTO_WAITING);break;
+                            case "V4_PUBLIC_ANDROID_TETHER_AUTO_UNAVAILABLE":tetherStatus="共享未接管或不完整；本机连接独立";trace(RootDiagnosticReceipt.Event.TETHER_AUTO_UNAVAILABLE);break;
+                            case "V4_PUBLIC_ANDROID_TETHER_AUTO_READY":tetherStatus="已接管当前热点／USB";trace(RootDiagnosticReceipt.Event.TETHER_AUTO_READY);break;
                             case "V4_PUBLIC_ANDROID_SYSTEM_DNS_CACHE_FLUSHED":trace(RootDiagnosticReceipt.Event.SYSTEM_DNS_CACHE_FLUSHED);break;
                             case "V4_PUBLIC_ANDROID_SYSTEM_DNS_CACHE_UNVERIFIED":trace(RootDiagnosticReceipt.Event.SYSTEM_DNS_CACHE_UNVERIFIED);break;
                             case "V4_PUBLIC_ANDROID_DNS6_READY":trace(RootDiagnosticReceipt.Event.DNS6_READY);break;

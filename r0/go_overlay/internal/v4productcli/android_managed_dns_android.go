@@ -134,7 +134,7 @@ func androidBoundDNSDialer(c config, tun string, lease netip.Prefix,
 }
 
 func startAndroidManagedDNS(c config, tun *ownedTun, lease netip.Prefix,
-	scope rootjournal.ManagedDNSScope) (func() error, error) {
+	scope rootjournal.ManagedDNSScope, share **dnsnative.Resolver) (func() error, error) {
 	cfg := c.androidRoot.managedDNS
 	netID, err := androidManagedNetworkID(c.androidRoot.handle)
 	if err != nil {
@@ -170,6 +170,7 @@ func startAndroidManagedDNS(c config, tun *ownedTun, lease netip.Prefix,
 	if err != nil {
 		return nil, err
 	}
+	if share!=nil { *share=resolver }
 	generation := androidDNSGeneration.Add(1)
 	if cfg.system {
 		plan := rootjournal.SystemDNSPlan{Tun: tun.name, Lease: lease.Addr(), Physical: cfg.physical, Tunnel: cfg.tunnel}

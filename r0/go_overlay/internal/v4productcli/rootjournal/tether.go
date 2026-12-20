@@ -20,6 +20,7 @@ const tetherJournal="tether-journal.json"
 
 type TetherPlan struct {
  Version int
+ Slot int `json:",omitempty"`
  Tun,Downstream,Subnet,Lease string
  DNSAddress string
  DNSPort int
@@ -28,25 +29,39 @@ type TetherPlan struct {
 func(p TetherPlan) valid()bool{
  s,e:=netip.ParsePrefix(p.Subnet)
  l,f:=netip.ParsePrefix(p.Lease)
- if p.DNSPort!=0||p.DNSAddress!=""{
+ if p.Slot != 0 {
+  if p.Version!=2 || p.Slot<1 || p.Slot>4 || p.DNSAddress!="" || p.DNSPort!=0&&(p.DNSPort<49152||p.DNSPort>65535) {return false}
+ } else if p.Version!=1 {return false}
+ if p.Slot==0&&(p.DNSPort!=0||p.DNSAddress!=""){
   a,err:=netip.ParseAddr(p.DNSAddress)
   if err!=nil||p.DNSPort<1||p.DNSPort>65535||!a.Is4()||!s.Contains(a)||a==s.Addr(){return false}
  }
- return validDirectCIDRs(p.DirectCIDRs,"")&&p.Version==1&&nameOK(p.Tun)&&nameOK(p.Downstream)&&p.Tun!=p.Downstream&&
+ return validDirectCIDRs(p.DirectCIDRs,"")&&nameOK(p.Tun)&&nameOK(p.Downstream)&&p.Tun!=p.Downstream&&
  e==nil&&f==nil&&s.Addr().Is4()&&s.Addr().IsPrivate()&&s==s.Masked()&&s.Bits()>=8&&s.Bits()<=30&&
  l.Addr().Is4()&&l.Bits()==32&&!l.Addr().IsUnspecified()&&!l.Addr().IsMulticast()&&!s.Contains(l.Addr())
 }
 type tetherCommand struct{ kind string; args []string }
+func(p TetherPlan) table()string{if p.Slot==0{return tetherTable};return strconv.Itoa(19850+p.Slot)}
+func(p TetherPlan) marker()string{if p.Slot==0{return tetherMarker};return "wbd-next-root-tether-v2-"+strconv.Itoa(p.Slot)}
+func(p TetherPlan) pref(i int)string{if p.Slot==0{return strconv.Itoa(9580+i)};return strconv.Itoa(9530+p.Slot*4+i)}
+func(p TetherPlan) ip6Rules() []tetherCommand {
+ if p.Slot==0{return nil}
+ return []tetherCommand{
+  {"rule6",[]string{"pref",p.pref(2),"iif",p.Downstream,"to","2000::/3","type","unreachable"}},
+  {"rule6",[]string{"pref",p.pref(3),"iif",p.Downstream,"to","fc00::/7","type","unreachable"}},
+ }
+}
 func(p TetherPlan) commands()[]tetherCommand{
  lease:=strings.TrimSuffix(p.Lease,"/32")
+ marker,table:=p.marker(),p.table()
  out:=[]tetherCommand{
-  {"route",[]string{"default","dev",p.Tun,"table",tetherTable}},
-  {"route",[]string{p.Subnet,"dev",p.Downstream,"table",tetherTable}},
-  {"filter",[]string{"FORWARD","-i",p.Downstream,"-o",p.Tun,"-s",p.Subnet,"-m","conntrack","--ctstate","NEW,ESTABLISHED,RELATED","-m","comment","--comment",tetherMarker,"-j","ACCEPT"}},
-  {"filter",[]string{"FORWARD","-i",p.Tun,"-o",p.Downstream,"-d",p.Subnet,"-m","conntrack","--ctstate","ESTABLISHED,RELATED","-m","comment","--comment",tetherMarker,"-j","ACCEPT"}},
-  {"nat",[]string{"POSTROUTING","-s",p.Subnet,"-o",p.Tun,"-m","comment","--comment",tetherMarker,"-j","SNAT","--to-source",lease}},
-  {"rule",[]string{"pref","9581","to",p.Subnet,"iif",p.Tun,"lookup",tetherTable}},
-  {"rule",[]string{"pref","9580","from",p.Subnet,"iif",p.Downstream,"lookup",tetherTable}},
+  {"route",[]string{"default","dev",p.Tun,"table",table}},
+  {"route",[]string{p.Subnet,"dev",p.Downstream,"table",table}},
+  {"filter",[]string{"FORWARD","-i",p.Downstream,"-o",p.Tun,"-s",p.Subnet,"-m","conntrack","--ctstate","NEW,ESTABLISHED,RELATED","-m","comment","--comment",marker,"-j","ACCEPT"}},
+  {"filter",[]string{"FORWARD","-i",p.Tun,"-o",p.Downstream,"-d",p.Subnet,"-m","conntrack","--ctstate","ESTABLISHED,RELATED","-m","comment","--comment",marker,"-j","ACCEPT"}},
+  {"nat",[]string{"POSTROUTING","-s",p.Subnet,"-o",p.Tun,"-m","comment","--comment",marker,"-j","SNAT","--to-source",lease}},
+  {"rule",[]string{"pref",p.pref(1),"to",p.Subnet,"iif",p.Tun,"lookup",table}},
+  {"rule",[]string{"pref",p.pref(0),"from",p.Subnet,"iif",p.Downstream,"lookup",table}},
  }
  // Reuse the same explicit App bypass list for the shared IPv4
  // downstream, matching the IPv6 carrier's FIB throw semantics.
@@ -55,18 +70,26 @@ func(p TetherPlan) commands()[]tetherCommand{
  for _,cidr:=range p.DirectCIDRs{
   direct:=netip.MustParsePrefix(cidr)
   if subnet.Contains(direct.Addr())&&direct.Bits()>=subnet.Bits(){continue}
-  out=append(out,tetherCommand{"route",[]string{"throw",cidr,"table",tetherTable}})
+  out=append(out,tetherCommand{"route",[]string{"throw",cidr,"table",table}})
  }
- if p.DNSPort!=0{
+ if p.Slot!=0{
+  out=append(out,p.ip6Rules()...)
+  if p.DNSPort!=0{
+   for _,proto:=range []string{"tcp","udp"}{
+    out=append(out,tetherCommand{"proxy4",SystemDNSProxyRow(false,p.Downstream,p.Subnet,marker,proto,uint16(p.DNSPort),true)})
+    out=append(out,tetherCommand{"proxy6",SystemDNSProxyRow(true,p.Downstream,"",marker,proto,uint16(p.DNSPort),true)})
+   }
+  }
+ }else if p.DNSPort!=0{
   port:=strconv.Itoa(p.DNSPort)
   for _,proto:=range []string{"udp","tcp"}{
    // Explicit destination rather than REDIRECT's interface-first address
    // heuristic. Conntrack performs the original DNS destination inverse.
    out=append(out,tetherCommand{"filter",[]string{"INPUT","-i",p.Downstream,"-s",p.Subnet,
     "-d",p.DNSAddress+"/32","-p",proto,"-m",proto,"--dport",port,
-    "-m","conntrack","--ctstate","DNAT","-m","comment","--comment",tetherMarker,"-j","ACCEPT"}})
+    "-m","conntrack","--ctstate","DNAT","-m","comment","--comment",marker,"-j","ACCEPT"}})
    out=append(out,tetherCommand{"nat",[]string{"PREROUTING","-i",p.Downstream,"-s",p.Subnet,
-    "-p",proto,"-m",proto,"--dport","53","-m","comment","--comment",tetherMarker,
+    "-p",proto,"-m",proto,"--dport","53","-m","comment","--comment",marker,
     "-j","DNAT","--to-destination",p.DNSAddress+":"+port}})
   }
  }
@@ -88,7 +111,7 @@ func tetherFWKey(words []string)string{
 // Read only our reserved FIB and marked firewall entries. Refuse unrelated
 // occupants; never flush Android's tether chains or any shared route table.
 func(s *TetherOwner) state(p TetherPlan)([]bool,error){
- cmds:=p.commands();seen:=make([]bool,len(cmds))
+ cmds:=p.commands();seen:=make([]bool,len(cmds));table,marker:=p.table(),p.marker()
  routeIndexes:=make(map[string]int)
  for i,c:=range cmds{
   if c.kind!="route"{continue}
@@ -99,7 +122,7 @@ func(s *TetherOwner) state(p TetherPlan)([]bool,error){
  routes,e:=s.ip("-4","route","show","table","all");if e!=nil{return nil,e}
  for _,line:=range strings.Split(routes,"\n"){
   w:=strings.Fields(line);owned:=false
-  for i:=0;i+1<len(w);i++{if w[i]=="table"&&w[i+1]==tetherTable{owned=true}}
+  for i:=0;i+1<len(w);i++{if w[i]=="table"&&w[i+1]==table{owned=true}}
   if !owned{continue}
   match:=-1
   n:=5
@@ -121,24 +144,52 @@ func(s *TetherOwner) state(p TetherPlan)([]bool,error){
  rules,e:=s.ip("-4","rule","show");if e!=nil{return nil,e}
  for _,line:=range strings.Split(rules,"\n"){
   w:=strings.Fields(line);if len(w)==0{continue}
-  owned:=w[0]=="9580:"||w[0]=="9581:"
-  for i:=0;i+1<len(w);i++{if (w[i]=="lookup"||w[i]=="table")&&w[i+1]==tetherTable{owned=true}}
+  owned:=w[0]==p.pref(0)+":"||w[0]==p.pref(1)+":"
+  for i:=0;i+1<len(w);i++{if (w[i]=="lookup"||w[i]=="table")&&w[i+1]==table{owned=true}}
   if !owned{continue}
   match:=-1
   for i:=5;i<7;i++{
    a:=cmds[i].args
    expected:=append([]string{a[1]+":"},a[2:]...)
    if i==5{expected=append([]string{a[1]+":","from","all"},a[2:]...)}
-   if strings.Join(w," ")==strings.Join(expected," "){match=i}
+   clean:=strings.ReplaceAll(strings.Join(w," ")," [detached]","")
+   if clean==strings.Join(expected," "){match=i}
   }
   if match<0||seen[match]{return nil,fmt.Errorf("foreign tether policy rule")}
   seen[match]=true
  }
- for _,pair:=range [][2]string{{"filter","FORWARD"},{"nat","POSTROUTING"},{"filter","INPUT"},{"nat","PREROUTING"}}{
-  kind,chain:=pair[0],pair[1]
-  out,e:=s.fw("-w","2","-t",kind,"-S",chain);if e!=nil{return nil,e}
+ if p.Slot!=0{
+  rules6,e:=s.ip("-6","rule","show");if e!=nil{return nil,e}
+  for _,line:=range strings.Split(rules6,"\n"){
+   w:=strings.Fields(line);if len(w)==0||w[0]!=p.pref(2)+":"&&w[0]!=p.pref(3)+":"{continue}
+   fields:=strings.Fields(strings.ReplaceAll(line," [detached]",""))
+   match:=-1
+   for i,c:=range cmds{
+    if c.kind!="rule6"||fields[0]!=c.args[1]+":"{continue}
+    a:=make(map[string]string)
+    for j:=1;j<len(fields);j++{
+     if fields[j]=="unreachable"{a["action"]="unreachable";continue}
+     if j+1>=len(fields)||a[fields[j]]!=""{a["bad"]="bad";break}
+     a[fields[j]]=fields[j+1];j++
+    }
+    if len(a)==4&&a["action"]=="unreachable"&&a["from"]=="all"&&a["iif"]==p.Downstream&&a["to"]==c.args[5]{match=i}
+   }
+   if match<0||seen[match]{return nil,fmt.Errorf("foreign tether IPv6 rule")}
+   seen[match]=true
+  }
+ }
+ type chainSpec struct{kind,table,chain string;v6 bool}
+ chains:=[]chainSpec{{"filter","filter","FORWARD",false},{"nat","nat","POSTROUTING",false},
+     {"filter","filter","INPUT",false},{"nat","nat","PREROUTING",false}}
+ if p.Slot!=0&&p.DNSPort!=0 {chains=append(chains,chainSpec{"proxy4","mangle","PREROUTING",false},
+     chainSpec{"proxy6","mangle","PREROUTING",true})}
+ for _,pair:=range chains{
+  kind,chain:=pair.kind,pair.chain
+  args:=[]string{}
+  if pair.v6{args=append(args,DNS6Tool)}
+  out,e:=s.fw(append(args,"-w","2","-t",pair.table,"-S",chain)...);if e!=nil{return nil,e}
   for _,line:=range strings.Split(out,"\n"){
-   if !strings.Contains(line,tetherMarker){continue}
+   if !strings.Contains(line,marker){continue}
    w:=strings.Fields(line);if len(w)<2||w[0]!="-A"{return nil,fmt.Errorf("invalid tether firewall readback")}
    key:=tetherFWKey(w[1:]);match:=-1
    for i,c:=range cmds{if c.kind==kind&&c.args[0]==chain&&key==tetherFWKey(c.args){match=i}}
@@ -149,13 +200,35 @@ func(s *TetherOwner) state(p TetherPlan)([]bool,error){
  return seen,nil
 }
 func(s *TetherOwner) change(c tetherCommand,add bool)error{
- if c.kind=="rule"||c.kind=="route"{
-  op:="del";if add{op="add"}
-  _,e:=s.ip(append([]string{"-4",c.kind,op},c.args...)...);return e
+ if c.kind=="rule"||c.kind=="route"||c.kind=="rule6"{
+  op,fam,k:="del","-4",c.kind
+  if add{op="add"}
+  if c.kind=="rule6"{fam="-6";k="rule"}
+  _,e:=s.ip(append([]string{fam,k,op},c.args...)...);return e
  }
- op:="-D";a:=append([]string{"-w","2","-t",c.kind,op},c.args...)
- if add{a=append([]string{"-w","2","-t",c.kind,"-A"},c.args...)}
- _,e:=s.fw(a...);return e
+ table:=c.kind
+ a:=[]string{}
+ if c.kind=="proxy4"||c.kind=="proxy6"{table="mangle"}
+ if c.kind=="proxy6"{a=append(a,DNS6Tool)}
+ a=append(a,"-w","2","-t",table)
+ if !add{_,e:=s.fw(append(append(a,"-D"),c.args...)...);return e}
+ if table=="mangle"{_,e:=s.fw(append(append(a,"-I"),c.args...)...);return e}
+ if c.kind=="filter"&&c.args[0]=="FORWARD" {
+  // Leave Android's firewall/bandwidth chains in place; our verified
+  // scoped pair goes immediately before the tether-only terminal DROP.
+  out,e:=s.fw("-w","2","-t","filter","-S","FORWARD")
+  if e!=nil{return e}
+  i:=0
+  for _,l:=range strings.Split(out,"\n"){
+   w:=strings.Fields(l)
+   if len(w)<4||w[0]!="-A"||w[1]!="FORWARD"{continue};i++
+   if len(w)==4&&w[2]=="-j"&&w[3]=="tetherctrl_FORWARD"{
+    args:=append(a,"-I","FORWARD",strconv.Itoa(i))
+    _,e=s.fw(append(args,c.args[1:]...)...);return e
+   }
+  }
+ }
+ _,e:=s.fw(append(append(a,"-A"),c.args...)...);return e
 }
 // Install the complete cold FIB in a single ip -batch before publishing
 // forwarding rules. Stop removes the forwarding rules before the FIB.
@@ -191,7 +264,7 @@ func writeTether(path string,p TetherPlan)error{
 func(s *TetherOwner) remove(p TetherPlan)error{
  seen,e:=s.state(p);if e!=nil{return e}
  cmds:=p.commands()
- for _,kind:=range []string{"rule","nat","filter"}{
+ for _,kind:=range []string{"rule","rule6","proxy4","proxy6","nat","filter"}{
   for i:=len(cmds)-1;i>=0;i--{if seen[i]&&cmds[i].kind==kind{if e=s.change(cmds[i],false);e!=nil{return e}}}
  }
  if e=s.changeRoutes(cmds,seen,false);e!=nil{return e}
@@ -206,6 +279,7 @@ func RecoverTether(ip,fw Runner,path string,batches ...DirectBatch)error{
 }
 func NewTether(ip,fw Runner,path string,p TetherPlan,batches ...DirectBatch)(*TetherOwner,error){
  p.Version=1
+ if p.Slot!=0{p.Version=2}
  if ip==nil||fw==nil||!p.valid(){return nil,fmt.Errorf("invalid tether scope")}
  l,e:=tetherOwnerLock(path,tetherJournal,"tether-owner.lock");if e!=nil{return nil,e}
  s:=&TetherOwner{ip:ip,fw:fw,path:path,lock:l,plan:p,batch:optionalDirectBatch(batches)}
@@ -217,7 +291,7 @@ func NewTether(ip,fw Runner,path string,p TetherPlan,batches ...DirectBatch)(*Te
  if e=writeTether(path,p);e!=nil{return fail(e)}
  cmds:=p.commands()
  if e=s.changeRoutes(cmds,nil,true);e!=nil{return fail(errors.Join(e,s.remove(p)))}
- for _,kind:=range []string{"filter","nat","rule"}{
+ for _,kind:=range []string{"filter","nat","proxy4","proxy6","rule6","rule"}{
   for _,c:=range cmds{if c.kind==kind{if e=s.change(c,true);e!=nil{return fail(errors.Join(e,s.remove(p)))}}}
  }
  seen,e=s.state(p);if e!=nil{return fail(errors.Join(e,s.remove(p)))}

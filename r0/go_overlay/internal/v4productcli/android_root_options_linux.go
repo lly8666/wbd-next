@@ -25,6 +25,7 @@ type androidRootOptions struct {
 	group, exclusions                     []int
 	direct                                []string
 	countryIPv4File                       string
+	tetherSnapshot string
 	systemLocalDNSText                    string
 	systemLocalDNS                        []netip.Addr
 	managedDNS                            androidManagedDNSOptions
@@ -43,6 +44,7 @@ func (a *androidRootOptions) register(flags *flag.FlagSet, role string) {
 	flags.StringVar(&a.directText, "android-direct-cidrs", "", "Android: comma-separated IPv4 prefixes outside the owned app route")
 	flags.StringVar(&a.countryIPv4File, "android-cn-ipv4-file", "", "Android: opt-in packaged APNIC CN IPv4 snapshot for owned application direct routes")
 	flags.StringVar(&a.systemLocalDNSText, "android-system-local-dns", "", "Android launcher: selected Network on-link IPv4 resolver snapshot, not a DNS override")
+	flags.StringVar(&a.tetherSnapshot, "android-tether-snapshot", "", "Android: private foreground service Wi-Fi/USB scope snapshot")
 	a.managedDNS.register(flags)
 }
 
@@ -93,6 +95,9 @@ func (a *androidRootOptions) validate() error {
 	if a.all && len(a.exclusions) == 0 || !a.all && len(a.exclusions) != 0 {
 		return fmt.Errorf("Android application ID exclusions require an all-app route and may not be empty")
 	}
+    if a.tetherSnapshot!="" && !a.all {
+        return fmt.Errorf("Android tether snapshot requires an explicit all-app carrier scope")
+    }
 	if a.systemDefault && !a.all {
 		return fmt.Errorf("Android Root system TUN requires the existing all-app owner")
 	}

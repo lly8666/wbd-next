@@ -1887,7 +1887,7 @@ public final class RootClientActivity extends Activity {
         systemDNS=new CheckBox(this);systemDNS6=new CheckBox(this);
         ipv6GatewayField=input(legacy,"",InputType.TYPE_CLASS_TEXT);
         ipv6DirectCIDRsField=input(legacy,"",InputType.TYPE_CLASS_TEXT);
-        pane=tetherCard=section(pages[2],"热点 / USB 共享","先开启系统热点或 USB 网络共享。适用于 Normal 的全部普通应用模式。");
+        pane=tetherCard=section(pages[2],"热点 / USB 共享","全系统 TUN 自动跟随 Android 16 的 Wi-Fi 热点和 USB 开关，沿用路由与 DNS 设置。全局 APP 可手动选择一个下游。");
         tetherSharing=new CheckBox(this);
         tetherSharing.setText("共享 WBD（Android 16）");
         tetherSharing.setContentDescription("M0_TETHER_SHARING");

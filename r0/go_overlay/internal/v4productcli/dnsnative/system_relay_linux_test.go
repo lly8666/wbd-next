@@ -90,14 +90,14 @@ func TestSystemHighPortWithPlatformDNS(t *testing.T) {
                         if e!=nil||!bytes.Equal(a,want){t.Fatalf("%s IPv%s exact DNS wire mismatch: %x != %x: %v",p,f,a,want,e)}
                     }
                     for i,dom:=range []string{"wbd-control.cn","wbd-control.test"} {
-                        q:=questionWire(dom,byte(i+1));tag,path,uplink:=byte(12),Physical,physical
+                        q:=questionWire(fmt.Sprintf("%v-%s-%s.%s",dnsFirst,f,p,dom),byte(i+1));tag,path,uplink:=byte(12),Physical,physical
                         if i==1{tag,path,uplink=24,Tunnel,tunnel}
                         test(q,answerWire(q,tag));expectCall(t,calls,call{path,p,uplink.String()})
                     }
                     q:=questionWire("noleak.wbd.test",23)
                     binary.BigEndian.PutUint16(q[len(q)-4:],28)
                     pq,e:=parseQuery(q);if e!=nil{t.Fatal(e)}
-                    test(q,questionReply(q,pq,0x8180))
+                    test(q,ipv4OnlyAnswer(q,pq))
                     select {case c:=<-calls:t.Fatalf("AAAA unexpectedly used upstream %v",c);default:}
                 }
             }

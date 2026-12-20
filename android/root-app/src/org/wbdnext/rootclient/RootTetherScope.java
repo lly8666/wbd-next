@@ -18,12 +18,17 @@ import java.util.concurrent.Executor;
 final class RootTetherScope implements AutoCloseable {
     interface Listener { void changed(List<RootTetherScope> scopes); }
     final String iface,subnet;
-    final int index;
+    final int index,type;
     private Object manager,callback;
     private Method unregister;
     private RootTetherScope(String iface,String subnet,int index){
-        this.iface=iface;this.subnet=subnet;this.index=index;
+        this(iface,subnet,index,-1);
     }
+    private RootTetherScope(String iface,String subnet,int index,int type){
+        this.iface=iface;this.subnet=subnet;this.index=index;this.type=type;
+    }
+    boolean wifiOrUsb(){return type==0||type==1;}
+
     static RootTetherScope read(String iface){
         try{
             if(iface==null||!iface.matches("[A-Za-z0-9_.-]{1,15}"))return null;
@@ -50,6 +55,7 @@ final class RootTetherScope implements AutoCloseable {
         Class<?> cb=Class.forName("android.net.TetheringManager$TetheringEventCallback");
         Class<?> downstream=Class.forName("android.net.TetheringInterface");
         Method name=downstream.getMethod("getInterface");
+        Method typeId=downstream.getMethod("getType");
         RootTetherScope handle=new RootTetherScope("","",0);
         handle.manager=c.getSystemService(type);
         if(handle.manager==null)throw new IllegalStateException("TetheringManager unavailable");
@@ -65,7 +71,7 @@ final class RootTetherScope implements AutoCloseable {
                     if(args!=null&&args.length==1&&args[0] instanceof Set){
                         for(Object item:(Set<?>)args[0]){
                             RootTetherScope scope=read((String)name.invoke(item));
-                            if(scope!=null)result.add(scope);
+                            if(scope!=null)result.add(new RootTetherScope(scope.iface,scope.subnet,scope.index,((Integer)typeId.invoke(item)).intValue()));
                         }
                     }
                     Collections.sort(result,(x,y)->x.iface.compareTo(y.iface));

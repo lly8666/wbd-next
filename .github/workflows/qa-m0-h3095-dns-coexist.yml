@@ -20,4 +20,4 @@ jobs:
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           cd r0/go_overlay/internal/v4productcli/dnsnative
-          sudo -n unshare -n -- env "PATH=$PATH" "GO111MODULE=off" "WBD_DNS_TEST_OUTSIDE_NS=$(readlink /proc/self/ns/net)" go test -count=1 -v .
+          sudo -n unshare -n -- env "PATH=$PATH" "GO111MODULE=off" "WBD_DNS_TEST_OUTSIDE_NS=$(readlink /proc/self/ns/net)" bash -ec 'ip link set lo up; go test -count=1 -v .' 

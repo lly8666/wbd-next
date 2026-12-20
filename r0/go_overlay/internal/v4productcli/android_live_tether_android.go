@@ -1,0 +1,275 @@
+//go:build android && cgo && wbd_v4_embedded_go
+
+package v4productcli
+
+import (
+    "context"
+    "crypto/rand"
+    "encoding/binary"
+    "errors"
+    "fmt"
+    "io"
+    "log"
+    "net"
+    "net/netip"
+    "os"
+    "os/exec"
+    "path/filepath"
+    "regexp"
+    "strconv"
+    "strings"
+    "sync"
+    "syscall"
+    "time"
+
+    "github.com/lly8666/wobuzhidao/internal/v4productcli/dnsnative"
+    "github.com/lly8666/wobuzhidao/internal/v4productcli/rootjournal"
+    "golang.org/x/sys/unix"
+)
+
+const tetherLiveStateName = "tether-journal.json"
+const tetherLiveBPF = "tether-bpf-journal.json"
+const tetherLiveHAL = "/data/local/tmp/wbd-next-root/tether-offload-journal"
+
+var androidTetherSnapshotPath = regexp.MustCompile(`^/data/(data|user/[0-9]+)/org\.wbdnext\.rootclient(\.[A-Za-z0-9_.]+)?/files/wbd-tether-[0-9a-f]{32}\.state$`)
+var androidTetherInterfaceName = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,15}$`)
+type androidLiveTetherScope struct {
+    name string
+    index,kind int
+    prefix netip.Prefix
+}
+func tetherLiveSlotDir(slot int) string {
+    return filepath.Join(filepath.Dir(androidOwnedTetherJournal),fmt.Sprintf("tether-live-%d",slot))
+}
+func tetherSettings(args ...string)(string,error){
+    ctx,stop:=context.WithTimeout(context.Background(),3*time.Second);defer stop()
+    out,e:=exec.CommandContext(ctx,"settings",args...).Output()
+    return string(out),e
+}
+func tetherLiveDump()(string,error){
+    ctx,stop:=context.WithTimeout(context.Background(),3*time.Second);defer stop()
+    out,e:=exec.CommandContext(ctx,"dumpsys","-t","2","tethering").Output()
+    return string(out),e
+}
+func recoverAndroidLiveTether() error {
+    for slot:=1;slot<=4;slot++ {
+        dir:=tetherLiveSlotDir(slot)
+        st,e:=os.Lstat(dir)
+        if errors.Is(e,os.ErrNotExist){continue}
+        if e!=nil || !st.IsDir() || st.Mode().Perm()!=0700 {return errors.New("unverified live tether journal directory")}
+        if e=rootjournal.RecoverTether(androidOwnedIP,androidOwnedDNSFirewall,filepath.Join(dir,tetherLiveStateName),androidOwnedIPBatch);e!=nil{return e}
+        if e=rootjournal.RecoverAndroidTetherBPF(filepath.Join(dir,tetherLiveBPF));e!=nil{return e}
+    }
+    if _,e:=os.Lstat(tetherLiveHAL);!errors.Is(e,os.ErrNotExist) {
+        if e!=nil{return e}
+        return rootjournal.RecoverTetherOffload(tetherSettings,tetherLiveHAL)
+    }
+    return nil
+}
+func readAndroidTetherSnapshot(path string) ([]androidLiveTetherScope,error) {
+    f,e:=os.OpenFile(path,os.O_RDONLY|syscall.O_NOFOLLOW,0)
+    if e!=nil{return nil,e}
+    defer f.Close()
+    st,e:=f.Stat()
+    if e!=nil{return nil,e}
+    stat,ok:=st.Sys().(*syscall.Stat_t)
+    if !ok || !st.Mode().IsRegular() || st.Mode().Perm()!=0600 || st.Size()<7 || st.Size()>2048 {
+        return nil,errors.New("invalid Android sharing snapshot")
+    }
+    b,e:=io.ReadAll(io.LimitReader(f,2049));if e!=nil{return nil,e}
+    if len(b)>2048{return nil,errors.New("oversized Android sharing snapshot")}
+    rows:=strings.Split(strings.TrimSpace(string(b)),"\n")
+    h:=strings.Fields(rows[0])
+    if len(rows)>5 || len(h)!=2 || h[0]!="v1" {return nil,errors.New("invalid Android sharing header")}
+    owner,e:=strconv.ParseUint(h[1],10,32)
+    if e!=nil || owner<10000 || uint32(owner)!=stat.Uid {return nil,errors.New("unverified Android sharing file owner")}
+    out:=[]androidLiveTetherScope{}
+    for _,row:=range rows[1:]{
+        a:=strings.Fields(row)
+        if len(a)!=4 || !androidTetherInterfaceName.MatchString(a[0]){return nil,errors.New("invalid Android sharing interface")}
+        ix,e:=strconv.Atoi(a[1])
+        p,f:=netip.ParsePrefix(a[2])
+        kind,g:=strconv.Atoi(a[3])
+        if e!=nil||ix<1||f!=nil||!p.Addr().Is4()||!p.Addr().IsPrivate()||p!=p.Masked()||p.Bits()<8||p.Bits()>30||g!=nil||kind<0||kind>1 {
+            return nil,errors.New("invalid Android sharing subnet")
+        }
+        for _,v:=range out{if v.name==a[0]||v.index==ix{return nil,errors.New("duplicate Android sharing interface")}}
+        out=append(out,androidLiveTetherScope{a[0],ix,kind,p})
+    }
+    return out,nil
+}
+
+func openAndroidTetherSnapshotWatch(path string, out chan<- struct{}) (func(), error) {
+    fd,e:=unix.InotifyInit1(unix.IN_CLOEXEC|unix.IN_NONBLOCK)
+    if e!=nil{return nil,e}
+    if _,e=unix.InotifyAddWatch(fd,filepath.Dir(path),unix.IN_CLOSE_WRITE|unix.IN_MOVED_TO|unix.IN_DELETE|unix.IN_MOVE_SELF);e!=nil{
+        _=unix.Close(fd);return nil,e
+    }
+    f:=os.NewFile(uintptr(fd),"wbd-tether-snapshot-events")
+    done:=make(chan struct{})
+    var once sync.Once
+    go func(){
+        defer close(done)
+        var b [4096]byte
+        for {
+            n,e:=f.Read(b[:]);if e!=nil{return}
+            for at:=0;at+unix.SizeofInotifyEvent<=n;{
+                length:=int(binary.NativeEndian.Uint32(b[at+12:at+16]))
+                end:=at+unix.SizeofInotifyEvent+length
+                if end>n||end<at{return}
+                name:=strings.TrimRight(string(b[at+unix.SizeofInotifyEvent:end]),"\x00")
+                if name==filepath.Base(path) || name=="" {
+                    select{case out<-struct{}{}:default:}
+                }
+                at=end
+            }
+        }
+    }()
+    return func(){once.Do(func(){_ = f.Close();<-done})},nil
+}
+
+type androidLiveTetherOwner struct{
+    scope androidLiveTetherScope
+    route *rootjournal.TetherOwner
+    bpf *rootjournal.TetherBPFOwner
+    unwatch func()
+    v4,v6 *dnsnative.Relay
+}
+func (o *androidLiveTetherOwner) Close() error {
+    if o==nil{return nil}
+    if o.unwatch!=nil{o.unwatch()}
+    var e error
+    if o.route!=nil {e=o.route.Stop()}
+    return errors.Join(e,o.bpf.Stop(e==nil),o.v6.Close(),o.v4.Close())
+}
+func startAndroidLiveTetherSlot(scope androidLiveTetherScope,slot int,c config,tun string,lease netip.Prefix,
+    direct []string,resolver *dnsnative.Resolver,bpfState string,events chan<- androidLiveTetherScope)(*androidLiveTetherOwner,error) {
+    if scope.name==c.rawInterface || scope.name==tun || scope.prefix.Contains(c.localIP.Unmap()) ||
+        scope.prefix.Contains(c.peerIP.Unmap()) || scope.prefix.Contains(lease.Addr()) {return nil,errors.New("sharing scope overlaps the carrier")}
+    nic,e:=net.InterfaceByIndex(scope.index)
+    if e!=nil || nic.Name!=scope.name || nic.Flags&net.FlagUp==0{return nil,errors.New("Android sharing interface changed")}
+    addrs,e:=nic.Addrs();if e!=nil{return nil,e}
+    found:=false
+    for _,a:=range addrs{p,e:=netip.ParsePrefix(a.String());if e==nil&&p.Masked()==scope.prefix&&p.Addr()!=scope.prefix.Addr(){found=true}}
+    forwarding,e:=os.ReadFile("/proc/sys/net/ipv4/ip_forward")
+    if !found || e!=nil || strings.TrimSpace(string(forwarding))!="1"{return nil,errors.New("Android sharing not ready")}
+    dir:=tetherLiveSlotDir(slot)
+    if e=os.Mkdir(dir,0700);e!=nil&&!errors.Is(e,os.ErrExist){return nil,e}
+    st,e:=os.Lstat(dir)
+    if e!=nil||!st.IsDir()||st.Mode().Perm()!=0700{return nil,errors.New("invalid sharing owner directory")}
+    switch bpfState {case "enabled","disabled":default:return nil,errors.New("tether BPF state unavailable")}
+    o:=&androidLiveTetherOwner{scope:scope}
+    fail:=func(e error)(*androidLiveTetherOwner,error){return nil,errors.Join(e,o.Close())}
+    if bpfState=="enabled"{
+        hooks:=rootjournal.AndroidTetherBPFDownstreamIO(scope.name)
+        journal:=filepath.Join(dir,tetherLiveBPF)
+        o.bpf,e=rootjournal.NewTetherBPFPause(hooks,journal,scope.name)
+        if e!=nil{return fail(e)}
+        o.unwatch,e=rootjournal.WatchTetherBPFPause(hooks,journal,scope.name,func(){select{case events<-scope:default:}})
+        if e!=nil{return fail(e)}
+    }
+    plan:=rootjournal.TetherPlan{Tun:tun,Downstream:scope.name,Subnet:scope.prefix.String(),Lease:lease.String(),DirectCIDRs:direct,Slot:slot}
+    if resolver!=nil {
+        var seed [2]byte
+        for attempt:=0;attempt<8;attempt++ {
+            if _,e=rand.Read(seed[:]);e!=nil{return fail(e)}
+            port:=uint16(49152)+binary.BigEndian.Uint16(seed[:])%16384
+            o.v4,e=dnsnative.StartSystem(context.Background(),uint64(scope.index),resolver,false,0,scope.name,port)
+            if e==nil{
+                o.v6,e=dnsnative.StartSystem(context.Background(),uint64(scope.index),resolver,true,0,scope.name,port)
+                if e==nil{plan.DNSPort=int(port);break}
+                e=errors.Join(e,o.v4.Close());o.v4=nil
+            }
+            if !errors.Is(e,unix.EADDRINUSE){break}
+        }
+        if e!=nil{return fail(e)}
+    }
+    o.route,e=rootjournal.NewTether(androidOwnedIP,androidOwnedDNSFirewall,filepath.Join(dir,tetherLiveStateName),plan,androidOwnedIPBatch)
+    if e!=nil{return fail(e)}
+    return o,nil
+}
+
+func startAndroidLiveTether(c config,tun string,lease netip.Prefix,direct []string,resolver *dnsnative.Resolver) func()error {
+    path:=c.androidRoot.tetherSnapshot
+    if path=="" {return nil}
+    if !androidTetherSnapshotPath.MatchString(path){
+        log.Print("V4_PUBLIC_ANDROID_TETHER_AUTO_UNAVAILABLE")
+        return nil
+    }
+    ctx,cancel:=context.WithCancel(context.Background())
+    done:=make(chan error,1)
+    go func(){
+        refresh:=make(chan struct{},1)
+        bpfChange:=make(chan androidLiveTetherScope,8)
+        stopWatch,e:=openAndroidTetherSnapshotWatch(path,refresh)
+        var tick <-chan time.Time
+        if e==nil {defer stopWatch()}else{
+            fallback:=time.NewTicker(3*time.Second);defer fallback.Stop();tick=fallback.C
+        }
+        var owners [4]*androidLiveTetherOwner
+        var uncertain [4]bool
+        var blocked androidLiveTetherScope
+        var hal *rootjournal.TetherOffloadOwner
+        oldState:=""
+        say:=func(state string){if state!=oldState{oldState=state;log.Print("V4_PUBLIC_ANDROID_TETHER_AUTO_"+state)}}
+        reconcile:=func(){
+            desired,e:=readAndroidTetherSnapshot(path)
+            if e!=nil&&!errors.Is(e,os.ErrNotExist){say("UNAVAILABLE");return}
+            if blocked.index!=0{
+                present:=false; for _,s:=range desired{present=present||s==blocked}
+                if !present{blocked=androidLiveTetherScope{}}
+            }
+            for i,o:=range owners {
+                if o==nil{continue}
+                keep:=false
+                for _,s:=range desired{keep=keep||(s==o.scope&&s!=blocked)}
+                if !keep{uncertain[i]=o.Close()!=nil;owners[i]=nil}
+            }
+            if hal==nil {
+                dump,err:=tetherLiveDump()
+                if err==nil{hal,err=rootjournal.NewTetherOffload(tetherSettings,tetherLiveHAL,rootjournal.TetherHALInactive(dump))}
+                if err!=nil||hal==nil{
+                    if len(desired)==0{say("WAITING")}else{say("UNAVAILABLE")};return
+                }
+            }
+            if len(desired)==0{say("WAITING");return}
+            var dump string; haveDump:=false
+            missing:=0
+            for _,scope:=range desired {
+                present,overlap:=false,false
+                for _,o:=range owners{if o!=nil{
+                    present=present||o.scope==scope
+                    overlap=overlap||o.scope!=scope&&o.scope.prefix.Overlaps(scope.prefix)
+                }}
+                if present{continue}
+                if scope==blocked||overlap{missing++;continue}
+                if !haveDump{dump,e=tetherLiveDump();haveDump=true}
+                if e!=nil||!rootjournal.TetherHALInactive(dump){missing++;continue}
+                next:=-1;for i,o:=range owners{if o==nil&&!uncertain[i]{next=i;break}}
+                if next<0{missing++;continue}
+                owners[next],e=startAndroidLiveTetherSlot(scope,next+1,c,tun,lease,direct,resolver,rootjournal.TetherBPFState(dump),bpfChange)
+                if e!=nil{missing++}
+            }
+            if missing!=0{say("UNAVAILABLE")}else{say("READY")}
+        }
+        reconcile()
+        for{
+            select{
+            case <-ctx.Done():
+                var result error
+                for i,o:=range owners{
+                    result=errors.Join(result,o.Close())
+                    if uncertain[i]{result=errors.Join(result,errors.New("sharing cleanup requires owned Restore"))}
+                }
+                result=errors.Join(result,hal.Stop(result==nil))
+                done<-result;return
+            case <-refresh: reconcile()
+            case <-tick: reconcile()
+            case s:=<-bpfChange: blocked=s;reconcile()
+            }
+        }
+    }()
+    var once sync.Once
+    var stopped error
+    return func()error{once.Do(func(){cancel();stopped=<-done});return stopped}
+}
