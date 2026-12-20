@@ -34,11 +34,24 @@ func TestH3096IPv6ActualDownstreamAndUnselectedScope(t *testing.T) {
 	x.in(wan, "ip", "-6", "route", "add", "fd42:43::/64", "via", "fd42:77::1")
 	x.in(wan, "ip", "-6", "route", "add", "fd42:44::/64", "via", "fd42:77::1")
 	x.in(r, "sysctl", "-qw", "net.ipv6.conf.all.forwarding=1")
+	// Keep neighbour discovery/DAD timing out of the A/B. All six entries
+	// are exact MACs from the owned test veth endpoints.
+	neigh := func(ns, dev, addr, peer, peerDev string) {
+		mac := strings.TrimSpace(x.in(peer, "cat", "/sys/class/net/"+peerDev+"/address"))
+		x.in(ns, "ip", "-6", "neigh", "replace", addr, "lladdr", mac, "nud", "permanent", "dev", dev)
+	}
+	neigh(wifi, "host0", "fd42:43::1", r, "ap0")
+	neigh(usb, "host0", "fd42:44::1", r, "usb0")
+	neigh(r, "ap0", "fd42:43::2", wifi, "host0")
+	neigh(r, "usb0", "fd42:44::2", usb, "host0")
+	neigh(r, "wan0", "fd42:77::2", wan, "peer0")
+	neigh(wan, "peer0", "fd42:77::1", r, "wan0")
 	probe := func(ns, dst string, want bool) {
 		t.Helper()
-		out, err := x.runner(ns, "ping")("-6", "-c", "1", "-W", "1", dst)
+		out, err := x.runner(ns, "ping")("-6", "-c", "2", "-W", "2", dst)
 		if (err == nil) != want {
-			t.Fatalf("ICMPv6 expectation %s -> %s: want=%t err=%v output=%s", ns, dst, want, err, out)
+			t.Fatalf("ICMPv6 expectation %s -> %s: want=%t err=%v output=%s\nrouter routes: %s\norigin routes: %s",
+				ns, dst, want, err, out, x.in(r,"ip","-6","route","show"), x.in(ns,"ip","-6","route","show"))
 		}
 	}
 	probe(wifi, test6, true)
