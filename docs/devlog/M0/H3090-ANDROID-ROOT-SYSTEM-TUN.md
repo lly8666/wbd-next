@@ -40,3 +40,13 @@
   `org.wbdnext.rootclient.h3090tun`，`0.3090-tun`，8,893,862 字节。
   APK SHA-256 `8585453dc1b943a6960245be786213fdfdeb4871f4a4f608c08543956fb56ee1`。
   原 v3 签名、二进制 Manifest、三件 ELF AArch64、源戳通过独立复核。
+
+### 同一 0.3090 APK 的 Game 复测
+
+[Android 16 六组](https://github.com/lly8666/wbd-next/actions/runs/50613948258)
+和[回执](https://github.com/lly8666/wbd-next/actions/runs/50613948258/artifacts/17360783161)通过。
+全局 APP 下新身份 Game2/4 Off 各约 1 秒 Ready，无受保护回复拒绝。
+全系统 TUN 下同安装身份 Normal→Game4 Off→固定→Off；最后一段三次服务端
+`protected_epoch_reserve` 后，未切参数或绕过接纳，既有重试约 9 秒完成四车道 Ready。
+所涉六组均用真实应用完成 IPv4 TCP/UDP、普通 DNS 及 Stop 恢复。它仍不是用户服务器
+或蜂窝真机上的复验；记录的时间不作为生产环境超时保证。
