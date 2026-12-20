@@ -148,6 +148,27 @@ def background_preference():
     finally:f.PACKAGE=old
 
 
+@contextmanager
+def using_fixture_adbd():
+    before=f.guest("getenforce")
+    assert before=="Enforcing"
+    def transition(command,expected):
+        for attempt in range(2):
+            result=f.call(["adb","-s",f.SERIAL,command],timeout=15,check=False)
+            text=(result.stdout+result.stderr).lower()
+            assert result.returncode==0 or ("closed" in text and "unable to connect" in text),text
+            try:
+                f.wait_for_owned_adbd(expected,before)
+                return
+            except AssertionError:
+                if attempt or "closed" not in text: raise
+    transition("root","0")
+    try:
+        yield before
+    finally:
+        transition("unroot","2000")
+
+
 def main():
     f.hosted()
     src=os.environ["PRODUCT"]
@@ -179,8 +200,10 @@ def main():
             receipt["stage"]="BACKGROUND_SETTINGS"
             background_preference()
             receipt["background_switch_persists_and_can_be_disabled"]=True
-            with f.root_guest() as enforce,ExitStack() as live:
+            receipt["stage"]="ADBD_ROOT_READBACK"
+            with using_fixture_adbd() as enforce,ExitStack() as live:
                 assert enforce=="Enforcing"
+                receipt["stage"]="OWNED_NETWORK_LINK"
                 f.guest("settings","put","global","private_dns_mode","off")
                 link=f.witness_links({},dhcp,require_ipv6=True,medium="wifi")
                 with tempfile.TemporaryDirectory() as td:
