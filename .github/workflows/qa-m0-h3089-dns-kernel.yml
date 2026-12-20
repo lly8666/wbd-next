@@ -1,0 +1,17 @@
+name: H3089 kernel local DNS route qualification
+on:
+  push:
+    branches: [experiment/m0-win-android-integration-h3085]
+    paths: [.github/workflows/qa-m0-h3089-dns-kernel.yml]
+permissions:
+  contents: read
+jobs:
+  owned-kernel-prototype:
+    if: contains(github.event.head_commit.message, '[h3089-dns-fib-lab]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - name: IPv4 and IPv6 DNS on Linux through localhost without NAT
+        run: sudo -n unshare -n -- python3 tools/m0_android_system_dns_fib_kernel.py
