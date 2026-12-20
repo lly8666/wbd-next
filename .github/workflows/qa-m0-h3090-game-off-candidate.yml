@@ -1,0 +1,85 @@
+name: H3090 Android Game Off candidate
+on:
+  push:
+    branches: [experiment/m0-win-android-integration-h3085]
+    paths: [.github/workflows/qa-m0-h3090-game-off-candidate.yml, tools/m0_android_h3090_game_probe.py]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  stock:
+    if: contains(github.event.head_commit.message, '[h3090-game-candidate]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 19
+    env:
+      PRODUCT: 011c351c50e789f9a8a51352e7eff759bd855dba
+      WBD_H3090_GAME_CANDIDATE: '1'
+      APK_RUN: '50613265376'
+      APK_ARTIFACT: '17361355646'
+      PEER_RUN: '50572954662'
+      PEER_PRODUCT: 0dcc8b0b4e0957bff367bed831cd64d398d15d7a
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {ref: '${{ github.sha }}', fetch-depth: 30, persist-credentials: false}
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {ref: '${{ env.PEER_PRODUCT }}', path: frozen-peer-product, persist-credentials: false}
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
+        with: {distribution: temurin, java-version: '17'}
+      - name: Bind signed client and unchanged peer to exact sources
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git diff --exit-code "$PRODUCT" "$GITHUB_SHA" -- android/ r0/ crates/ Cargo.toml Cargo.lock tools/m0_android_root_native_build.sh
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$APK_ARTIFACT" |
+            jq -e --arg product "$PRODUCT" --arg run "$APK_RUN" '
+              .name=="h3090-android-root-tun-amd64" and (.expired|not) and
+              .workflow_run.head_sha==$product and (.workflow_run.id|tostring)==$run'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17343814966" |
+            jq -e --arg product "$PEER_PRODUCT" --arg run "$PEER_RUN" '
+              .name=="m0-android-root-linux-peer" and (.expired|not) and
+              .workflow_run.head_sha==$product and (.workflow_run.id|tostring)==$run'
+          paths=(crates r0/go_overlay/internal/realityfront r0/go_overlay/internal/faketcp Cargo.toml Cargo.lock)
+          git ls-tree "$PRODUCT" -- "${paths[@]}" > "$RUNNER_TEMP/client-transport-trees"
+          git -C frozen-peer-product ls-tree "$PEER_PRODUCT" -- "${paths[@]}" > "$RUNNER_TEMP/peer-transport-trees"
+          cmp "$RUNNER_TEMP/client-transport-trees" "$RUNNER_TEMP/peer-transport-trees"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: h3090-android-root-tun-amd64
+          path: candidate
+          run-id: ${{ env.APK_RUN }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: m0-android-root-linux-peer
+          path: peer-download
+          run-id: ${{ env.PEER_RUN }}
+          github-token: ${{ github.token }}
+      - name: Official stock AVD, signatures and Linux peer
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:?official Android SDK}"
+          "$sdk/cmdline-tools/latest/bin/sdkmanager" --install 'platforms;android-35' 'build-tools;35.0.0' 'platform-tools' 'emulator' 'system-images;android-36;default;x86_64'
+          echo "$sdk/platform-tools" >> "$GITHUB_PATH"
+          test -c /dev/kvm
+          test -c /dev/net/tun
+          if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm; fi
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq iproute2 iptables iputils-ping openssl libpulse0 dnsmasq-base tcpdump
+          mkdir linux-peer
+          tar -xf peer-download/linux-bundle.tar -C linux-peer
+          (cd linux-peer && sha256sum -c SHA256SUMS)
+          (cd candidate && sha256sum -c SHA256SUMS)
+          "$sdk/build-tools/35.0.0/apksigner" verify candidate/WBD-Root-0.3090-amd64.apk
+      - name: Fresh Game2/Game4 Off and same-installation transitions
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: python3 -u tools/m0_android_h3090_game_probe.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: "!cancelled()"
+        with:
+          name: h3090-game-off-candidate
+          path: h3090-game-candidate.json
+          if-no-files-found: warn
+          retention-days: 14

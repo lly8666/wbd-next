@@ -1,4 +1,4 @@
-"""Signed H3089 baseline on stock API 36 and only our isolated mixed server."""
+"""Signed baseline/candidate on stock API 36 and only our isolated mixed server."""
 from contextlib import ExitStack
 import hashlib
 import json
@@ -16,10 +16,16 @@ import m0_android_root_fixture as f
 from m0_android_dns_socket_owner import own_advertised_dns
 from m0_android_root_business import PORT, SERVER_TUN, android_network, rst
 from m0_android_root_fec_switch import ready, start, TUN
-from m0_android_root_managed_dns_check import ManagedZone, managed_wire
+from m0_android_root_managed_dns_check import EXCLUDED_PACKAGE, ManagedZone, managed_wire
 from m0_android_root_route_qualification import stock_identity
 from m0_android_system_dns_qualify import PKG, TUNNEL, kernel_owner, probe
+from m0_android_h3090_system_tun_check import system_rows
 from m0_outer_listen_linux import NAME as TLS_NAME, keys
+
+CANDIDATE=os.environ.get("WBD_H3090_GAME_CANDIDATE")=="1"
+APK_NAME="WBD-Root-0.3090-amd64.apk" if CANDIDATE else "WBD-Root-0.3089-amd64.apk"
+APK_PACKAGE="org.wbdnext.rootclient.h3090tun" if CANDIDATE else PKG
+RECEIPT="h3090-game-candidate.json" if CANDIDATE else "h3090-game-baseline.json"
 
 
 def trace_markers(raw, row):
@@ -30,7 +36,7 @@ def trace_markers(raw, row):
     row["typed_ready"]="V4_ORIGINAL_GO_GAME_NATIVE_READY" in raw or "V4_ORIGINAL_GO_CLIENT_NATIVE_READY" in raw
 
 
-def run_client(work,guest_dir,net,zone,case,mode,fec,identity,idx,row,server_log):
+def run_client(work,guest_dir,net,zone,case,mode,fec,identity,idx,row,server_log,scope="selected"):
     args=["env","LD_LIBRARY_PATH="+guest_dir,guest_dir+"/wbd-v4-client",
           "--raw-interface",net["network_ifname"],"--local-ip",f.CLIENT4,
           "--local-port",str(44440+idx*5),"--peer-ip",f.SERVER4,"--peer-port",str(PORT),
@@ -38,15 +44,24 @@ def run_client(work,guest_dir,net,zone,case,mode,fec,identity,idx,row,server_log
           "--password-file",guest_dir+"/password","--route-key-hex-file",guest_dir+"/route-key.hex",
           "--installation-id-file",guest_dir+"/"+identity,"--tls-verify-server","--tls-ca-pem",guest_dir+"/cert.pem",
           "--server-name",TLS_NAME,"--android-network-handle",net["network_handle"],
-          "--android-route-uid",net["uid"],"--android-system-dns-managed","--outer-repair","off",
+          "--android-system-dns-managed","--outer-repair","off",
           "--mode",mode,*zone.flags(guest_dir)]
-    if mode.startswith("game"):
+    row["route_scope"]=scope
+    if scope=="selected":
+        args+=["--android-route-uid",net["uid"]]
+    else:
+        args+=["--android-route-all-apps","--android-route-exclude-appids",net["exclusions"]]
+        if scope=="root_system":
+            args+=["--android-root-system-tun"]
+    # The real APK omits the Game Off flag; the current Go default is Off.
+    if mode.startswith("game") and (fec!="off" or not CANDIDATE):
         args+=["--game-fec",fec]
     if mode=="fec-fixed":
         args+=["--fec-profile","6"]
     log=work/(case+".log")
     pid=guest_dir+"/pid"
     before=len(server_log.read_text())
+    started=time.monotonic()
     with log.open("w") as out:
         child=subprocess.Popen(["adb","-s",f.SERIAL,"shell",f"echo $$ > {pid}; exec "+shlex.join(args)],
                                  stdout=out,stderr=subprocess.STDOUT)
@@ -54,7 +69,11 @@ def run_client(work,guest_dir,net,zone,case,mode,fec,identity,idx,row,server_log
             marker=(f"V4_ORIGINAL_GO_GAME_NATIVE_READY role=client lanes={mode[-1]} " if mode.startswith("game")
                     else "V4_ORIGINAL_GO_CLIENT_NATIVE_READY")
             ready(child,log,marker,seconds=78 if "same" in case else 36)
+            row["ready_ms"]=round(1000*(time.monotonic()-started))
             kernel_owner(True)
+            if CANDIDATE:
+                system_rows(scope=="root_system")
+                assert ("V4_PUBLIC_ANDROID_SYSTEM_TUN_READY" in log.read_text())==(scope=="root_system")
             # Retry only a proven instrumentation focus race, before a
             # query was attempted. Never retry a bad DNS/transport result.
             for attempt in range(3):
@@ -78,6 +97,7 @@ def run_client(work,guest_dir,net,zone,case,mode,fec,identity,idx,row,server_log
             row["native_stop_exit"]=child.returncode
             row["product_rules_removed"]=False
             kernel_owner(False)
+            if CANDIDATE: system_rows(False)
             row["product_rules_removed"]=True
     assert child.returncode==0
 
@@ -85,7 +105,7 @@ def run_client(work,guest_dir,net,zone,case,mode,fec,identity,idx,row,server_log
 def main():
     f.hosted()
     source=os.environ["PRODUCT"]
-    apk=Path("candidate/WBD-Root-0.3089-amd64.apk").resolve(strict=True)
+    apk=(Path("candidate")/APK_NAME).resolve(strict=True)
     linux=Path("linux-peer").resolve(strict=True)
     work=Path(os.environ["RUNNER_TEMP"])/"h3090-probe"
     work.mkdir()
@@ -107,13 +127,20 @@ def main():
         with managed_wire(),own_advertised_dns(work,managed_fixture=True) as (dhcp,_),f.emulator(work,"wifi",True,api=36):
             f.adb("install","-r",apk,timeout=65)
             f.guest("wm","dismiss-keyguard")
-            stock_identity(PKG)
+            keeper=stock_identity(APK_PACKAGE)
             with f.root_guest() as enforce,ExitStack() as live,rst(4):
                 assert enforce=="Enforcing"
                 f.guest("settings","put","global","private_dns_mode","off")
                 link=f.witness_links({},dhcp,require_ipv6=True,medium="wifi")
                 with tempfile.TemporaryDirectory() as tmp:
-                    net=android_network(work,Path(tmp),link["guest_iface"],"wifi")
+                    parent=Path(tmp)
+                    net=android_network(work,parent,link["guest_iface"],"wifi")
+                    if CANDIDATE:
+                        excluded_dir=parent/"other";excluded_dir.mkdir()
+                        other=android_network(work,excluded_dir,link["guest_iface"],"wifi",EXCLUDED_PACKAGE)
+                        assert len({int(other["uid"]),int(net["uid"]),keeper})==3
+                        net["exclusions"]=",".join(map(str,sorted((int(other["uid"]),keeper))))
+
                 guest_dir="/data/local/tmp/wbd-h3090-baseline"
                 f.guest("mkdir","-m","700",guest_dir)
                 live.callback(f.guest,"rm","-rf",guest_dir)
@@ -145,14 +172,19 @@ def main():
                     zone=ManagedZone(case_dir,"tunnel")
                     row=receipt["cases"].setdefault(case,{})
                     with zone.authorities():
-                        run_client(work,guest_dir,net,zone,case,mode,fec,identity,idx,row,server_log)
+                        scope=("root_system" if identity=="warm" else "all_apps") if CANDIDATE else "selected"
+                        run_client(work,guest_dir,net,zone,case,mode,fec,identity,idx,row,server_log,scope=scope)
+                        assert row["protected_admitted"]>=(int(mode[-1]) if mode.startswith("game") else 1)
+                        if mode.startswith("game"):
+                            assert row["lanes"]==list(range(1,int(mode[-1])+1))
+
                 receipt.update(result="PASS",stage="COMPLETE_PRODUCTS")
     except Exception as e:
         receipt["exception"]=str(e)[:350]
         print("H3090_GAME_BASELINE",receipt["stage"],receipt["exception"])
         if receipt["result"]=="PASS":receipt["result"]="PRODUCT_PASS_FIXTURE_TEARDOWN"
     finally:
-        Path("h3090-game-baseline.json").write_text(json.dumps(receipt,indent=2)+"\n")
+        Path(RECEIPT).write_text(json.dumps(receipt,indent=2)+"\n")
     print("H3090_GAME_BASELINE",receipt["result"])
     return int(receipt["result"]!="PASS")
 
