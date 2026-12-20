@@ -17,9 +17,9 @@ internal static class UplinkProgram
 {
     internal static readonly JavaScriptSerializer Json = new JavaScriptSerializer();
     internal static readonly string Base = AppDomain.CurrentDomain.BaseDirectory;
-    static string ReadBackend()
+    static string ReadResource(string key)
     {
-        using (var input = Assembly.GetExecutingAssembly().GetManifestResourceStream("Wbd.Uplink.Backend"))
+        using (var input = Assembly.GetExecutingAssembly().GetManifestResourceStream(key))
         using (var reader = new StreamReader(input, Encoding.UTF8)) return reader.ReadToEnd();
     }
 
@@ -27,7 +27,7 @@ internal static class UplinkProgram
     {
         using (var ps = PowerShell.Create())
         {
-            ps.AddScript(ReadBackend(), false).Invoke();
+            ps.AddScript(ReadResource("Wbd.Uplink.Backend"), false).Invoke();
             if (ps.HadErrors) throw new InvalidOperationException(ps.Streams.Error[0].ToString());
             ps.Commands.Clear();
             ps.AddCommand("Invoke-WbdUplink").AddParameter("Operation",operation).AddParameter("AdapterId",id)
@@ -59,7 +59,13 @@ internal static class UplinkProgram
         if(index <= 0 || !File.Exists(exe))return "未运行 WinXDP 绑定探针。";
         try
         {
-            var start=new ProcessStartInfo(exe,index.ToString(CultureInfo.InvariantCulture));
+            using(var witness=new FileStream(exe,FileMode.Open,FileAccess.Read,FileShare.Read))
+            using(var hash=System.Security.Cryptography.SHA256.Create())
+            {
+                string digest=BitConverter.ToString(hash.ComputeHash(witness)).Replace("-","").ToLowerInvariant();
+                if(!String.Equals(digest,ReadResource("Wbd.Uplink.ProbeSha").Trim(),StringComparison.Ordinal))
+                    return "WinXDP 探针与本包记录不符，未运行。请重新解压原包。";
+                var start=new ProcessStartInfo(exe,index.ToString(CultureInfo.InvariantCulture));
             start.WorkingDirectory=Base;start.UseShellExecute=false;start.CreateNoWindow=true;
             start.RedirectStandardOutput=true;start.RedirectStandardError=true;
             using(var p=Process.Start(start))
@@ -75,6 +81,7 @@ internal static class UplinkProgram
                 if(detail.Length>240)detail=detail.Substring(0,240);
                 return "WinXDP 未通过绑定（请确认已安装 WBD 自带的官方驱动）："+detail;
             }
+            }
         }
         catch(Exception ex){return "WinXDP 探针未运行："+ex.Message;}
     }
@@ -84,7 +91,7 @@ internal static class UplinkProgram
     {
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
-        if(args.Length==2 && args[0]=="--self-test")
+        if(args.Length==1 && args[0]=="--self-test")
         {
             try
             {
@@ -96,10 +103,12 @@ internal static class UplinkProgram
                         if(form.Controls.Find(name,true).Length!=1) throw new InvalidOperationException(name);
                     if(!form.AskForPreferenceIsInitiallyOff)throw new InvalidOperationException("preference default");
                 }
-                File.WriteAllText(args[1],"{\"result\":\"PASS\",\"winforms_controls\":6,\"windows_adapter_inventory\":\"PASS\",\"configuration_changed\":false}\n",new UTF8Encoding(false));
+                using (var output=new StreamWriter(Console.OpenStandardOutput(),new UTF8Encoding(false)))
+                    output.WriteLine("{\"result\":\"PASS\",\"winforms_controls\":6,\"windows_adapter_inventory\":\"PASS\",\"configuration_changed\":false}");
                 return 0;
             }
-            catch(Exception e){File.WriteAllText(args[1],Json.Serialize(new{result="FAIL",error=e.Message}),new UTF8Encoding(false));return 1;}
+            catch(Exception e){using (var output=new StreamWriter(Console.OpenStandardOutput(),new UTF8Encoding(false)))
+                output.WriteLine(Json.Serialize(new{result="FAIL",error=e.Message}));return 1;}
         }
         if(args.Length!=0)return 2;
         Application.Run(new UplinkForm());

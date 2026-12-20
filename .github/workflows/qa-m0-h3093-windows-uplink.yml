@@ -35,8 +35,6 @@ jobs:
           $ps51=Join-Path $env:WINDIR 'System32\WindowsPowerShell\v1.0\powershell.exe'
           $sma=(& $ps51 -NoLogo -NoProfile -NonInteractive -Command '[System.Management.Automation.PowerShell].Assembly.Location' | Select-Object -Last 1).Trim()
           if (!(Test-Path -LiteralPath $csc) -or !(Test-Path -LiteralPath $sma)) {throw 'Windows .NET Framework or stock PowerShell reference unavailable'}
-          & $csc /nologo /codepage:65001 /target:winexe /platform:x64 /optimize+ "/win32manifest:$src/UplinkSetup.manifest" "/resource:$src/Backend.ps1,Wbd.Uplink.Backend" "/r:$sma" /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:System.Web.Extensions.dll "/out:$out/WBD-Uplink-Setup.exe" "$src/UplinkSetup.cs"
-          if ($LASTEXITCODE -ne 0) {throw 'WinForms compile failed'}
           nuget install Microsoft.XDP-for-Windows.Sdk -Version 1.4.0 -OutputDirectory xdp-uplink-deps -NonInteractive
           if ($LASTEXITCODE -ne 0) {throw 'Microsoft WinXDP SDK unavailable'}
           $sdk=(Get-ChildItem xdp-uplink-deps -Recurse -Filter xdpapi.h | Where-Object {$_.Directory.Name -eq 'include'} | Select-Object -First 1).Directory.FullName
@@ -44,9 +42,24 @@ jobs:
           $vswhere=Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
           $vs=& $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
           if (!$vs) {throw 'MSVC x64 unavailable'}
-          $cmd='call "'+$vs+'\VC\Auxiliary\Build\vcvars64.bat" && cl /nologo /EHsc /O2 /MT /W4 /I"'+$sdk+'" /Fo"uplink-out\BindProbe.obj" /Fe"uplink-out\package\WBD-XDP-Bind.exe" "tools\windows-uplink-configurator\BindProbe.cpp"'
+          $cmd='call "'+$vs+'\VC\Auxiliary\Build\vcvars64.bat" && cl /nologo /EHsc /std:c++17 /O2 /MT /W4 /I"'+$sdk+'" /Fo"uplink-out\BindProbe.obj" /Fe"uplink-out\package\WBD-XDP-Bind.exe" "tools\windows-uplink-configurator\BindProbe.cpp" ntdll.lib onecore.lib ws2_32.lib'
           cmd.exe /d /s /c $cmd
           if ($LASTEXITCODE -ne 0) {throw 'WinXDP bind probe compile failed'}
+          $source=(Resolve-Path -LiteralPath $src).Path
+          $package=(Resolve-Path -LiteralPath $out).Path
+          $probeHash=Join-Path $PWD 'uplink-out\probe-sha.txt'
+          (Get-FileHash -LiteralPath (Join-Path $package 'WBD-XDP-Bind.exe') -Algorithm SHA256).Hash.ToLowerInvariant() |
+            Set-Content -LiteralPath $probeHash -Encoding ascii
+          $manifest=Join-Path $source 'UplinkSetup.manifest'
+          $backend=Join-Path $source 'Backend.ps1'
+          $outfile=Join-Path $package 'WBD-Uplink-Setup.exe'
+          $code=Join-Path $source 'UplinkSetup.cs'
+          if (!(Test-Path -LiteralPath $code)) {throw 'compiler input not found'}
+          $args=@('/nologo','/codepage:65001','/target:winexe','/platform:x64','/optimize+',
+                  "/win32manifest:$manifest","/resource:$backend,Wbd.Uplink.Backend","/resource:$probeHash,Wbd.Uplink.ProbeSha",
+                  "/r:$sma",'/r:System.Drawing.dll','/r:System.Windows.Forms.dll','/r:System.Web.Extensions.dll',"/out:$outfile",$code)
+          & $csc @args
+          if ($LASTEXITCODE -ne 0) {throw 'WinForms compile failed'}
       - name: Verify packaged GUI read-only, reject invalid index, record original bytes
         run: |
           $ErrorActionPreference='Stop'
@@ -54,7 +67,7 @@ jobs:
           $out='uplink-out\package'
           $exe=(Resolve-Path "$out/WBD-Uplink-Setup.exe").Path
           $proof=Join-Path $env:RUNNER_TEMP 'uplink-gui.json'
-          $p=Start-Process $exe -ArgumentList ('--self-test "'+$proof+'"') -WindowStyle Hidden -Wait -PassThru
+          $p=Start-Process -FilePath $exe -ArgumentList '--self-test' -RedirectStandardOutput $proof -WindowStyle Hidden -Wait -PassThru
           if ($p.ExitCode -ne 0) {
             if (Test-Path -LiteralPath $proof) { Get-Content -LiteralPath $proof }
             throw 'read-only WinForms check failed'
