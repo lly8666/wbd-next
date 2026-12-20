@@ -215,6 +215,10 @@ def browser(address, mode, dirpath, previous):
               "mode_readback":None, "browser":"Edge", "transport":"HTTPS via TCP CONNECT over WBD"}
     previous = json.loads(previous)
     final_site = {}
+    browser_ws = []
+    fixed_server = os.environ.get("WBD_H3087_SERVER_ID","")
+    if fixed_server and not fixed_server.isdigit():
+        raise ValueError("public server ID must be numeric")
     if previous and (previous.get("sponsor") and previous.get("host")):
         rows[previous["host"]] = previous
 
@@ -239,6 +243,19 @@ def browser(address, mode, dirpath, previous):
                 for key, aval in (("upload","upload_latency"), ("download","download_latency")):
                     data = ((submitted.get(key+"Latency") or {}).get("tcp") or {}).get("rtt") or {}
                     rec[aval] = data.get("iqm")
+                def tuning(input):
+                    if not isinstance(input,dict):
+                        return {}
+                    keys=("numInitialConnections","maxConnections","maxConnectionsPerServer",
+                          "connectionScalingBandwidthThreshold","messageLengthMillis","startMessageSizeBytes",
+                          "minMessageSizeBytes","maxMessageSizeBytes","bufferLengthMillis","connectionProtocol",
+                          "usePipeline","durationSeconds","durationMillis")
+                    return {k:input[k] for k in keys if k in input and isinstance(input[k],(int,float,bool,str))}
+                rec["runtime_benchmark_config"] = {k:tuning(cfg.get(k)) for k in ("sampling","throughput","upload","download")}
+                occurred=submitted.get("servers") or {}
+                if isinstance(occurred,dict):
+                    rec["submitted_server_ids"] = {d:[x.get("id") or x.get("serverId") or x.get("server_id")
+                        for x in (occurred.get(d) or []) if isinstance(x,dict)][:16] for d in ("upload","download")}
                 final_site.update(rec)
             except (AttributeError, KeyError, TypeError, ValueError):
                 return
@@ -273,8 +290,21 @@ def browser(address, mode, dirpath, previous):
                                        viewport={"width":1360,"height":1000})
             page = ctx.new_page()
             page.on("response", allow_servers)
+            if os.environ.get("WBD_H3087_TRACE"):
+                def collect_ws(ws):
+                    sample={"server_host":hostname(ws.url),"sent_sizes":[],"sent_ms":[]}
+                    if not sample["server_host"]:
+                        return
+                    browser_ws.append(sample)
+                    def on_send(data):
+                        if isinstance(data,(str,bytes)) and len(data)>=1024 and len(sample["sent_sizes"])<5000:
+                            sample["sent_sizes"].append(len(data))
+                            sample["sent_ms"].append(round(time.time()*1000,2))
+                    ws.on("framesent",on_send)
+                page.on("websocket",collect_ws)
             status["stage"] = "open_public_speedtest"
-            response = page.goto(HOME, wait_until="domcontentloaded", timeout=75000)
+            response = page.goto(HOME+("server/"+fixed_server if fixed_server else ""), 
+                                 wait_until="domcontentloaded", timeout=75000)
             status["page_status"] = response.status if response else None
             if response is None or response.status >= 400:
                 raise RuntimeError("site_unavailable_or_interstitial")
@@ -286,37 +316,45 @@ def browser(address, mode, dirpath, previous):
                     consent.click(timeout=3500)
                     break
             status["stage"] = "select_server"
-            change = page.get_by_text("Change Server", exact=True).first
-            try:
-                change.wait_for(state="visible", timeout=22000)
-                change.click(timeout=8000)
-                search = visible(page.locator("input[placeholder*='Search' i],input[type=search]"))
-                if search and previous.get("sponsor"):
-                    search.fill(previous["sponsor"], timeout=7000)
-                # Give the website's own ordinary selector a chance to populate.
-                deadline = time.monotonic() + 10
-                while time.monotonic() < deadline:
-                    when = [previous] if previous.get("id") else list(rows.values())[:45]
-                    for d in when:
-                        if not d.get("sponsor"):
-                            continue
-                        loc = page.locator(f"[data-server-id='{d['id']}'],li[data-id='{d['id']}']")
-                        option = visible(loc) or visible(page.get_by_text(d["sponsor"], exact=True))
-                        if not option:
-                            continue
-                        option.click(timeout=3200)
-                        status["selected"] = d
-                        break
-                    if status["selected"]:
-                        break
-                    page.wait_for_timeout(250)
-                if not status["selected"]:
-                    page.keyboard.press("Escape")
-                    close = visible(page.locator(".server-select .close, .js-close-server-select"))
-                    if close:
-                        close.click(timeout=4000)
-            except PWTimeout:
-                pass
+            if fixed_server:
+                link=page.locator("a[href$='server_id="+fixed_server+"']:visible").first
+                link.wait_for(state="visible",timeout=60000)
+                target=next((x for x in rows.values() if x.get("id")==fixed_server),None)
+                if not target:
+                    raise RuntimeError("fixed_public_node_metadata_missing")
+                status["selected"] = target
+            else:
+                change = page.get_by_text("Change Server", exact=True).first
+                try:
+                    change.wait_for(state="visible", timeout=22000)
+                    change.click(timeout=8000)
+                    search = visible(page.locator("input[placeholder*='Search' i],input[type=search]"))
+                    if search and previous.get("sponsor"):
+                        search.fill(previous["sponsor"], timeout=7000)
+                    # Give the website's own ordinary selector a chance to populate.
+                    deadline = time.monotonic() + 10
+                    while time.monotonic() < deadline:
+                        when = [previous] if previous.get("id") else list(rows.values())[:45]
+                        for d in when:
+                            if not d.get("sponsor"):
+                                continue
+                            loc = page.locator(f"[data-server-id='{d['id']}'],li[data-id='{d['id']}']")
+                            option = visible(loc) or visible(page.get_by_text(d["sponsor"], exact=True))
+                            if not option:
+                                continue
+                            option.click(timeout=3200)
+                            status["selected"] = d
+                            break
+                        if status["selected"]:
+                            break
+                        page.wait_for_timeout(250)
+                    if not status["selected"]:
+                        page.keyboard.press("Escape")
+                        close = visible(page.locator(".server-select .close, .js-close-server-select"))
+                        if close:
+                            close.click(timeout=4000)
+                except PWTimeout:
+                    pass
             status["offered_servers"] = len(rows)
             status["stage"] = "select_connection_mode"
             toggle = page.get_by_test_id("test-mode-toggle").first
@@ -354,6 +392,15 @@ def browser(address, mode, dirpath, previous):
         desc = (code.group(0) if code else str(exc) if type(exc) is RuntimeError and
                 re.fullmatch(r"[a-z_]+",str(exc)) else type(exc).__name__)
         status.update(status="PUBLIC_SITE_BLOCKED_OR_INCOMPLETE", reason=desc)
+    if os.environ.get("WBD_H3087_TRACE"):
+        from collections import Counter
+        for stream in browser_ws:
+            counts=Counter(stream.pop("sent_sizes"))
+            sent=stream.pop("sent_ms")
+            stream.update(sent_sizes_histogram=dict(counts.most_common(20)),data_frames=sum(counts.values()),
+                          sum_data_bytes=sum(size*count for size,count in counts.items()), events_epoch_ms=sent)
+        status["browser_ws_data"]=[s for s in browser_ws if s["data_frames"]>0]
+        status["observed_browser_ws_total"]=len(browser_ws)
     write_json(dirpath / f"{mode}-site.json", status)
     print("H3086_SITE " + json.dumps(status,ensure_ascii=True), flush=True)
 
@@ -387,7 +434,7 @@ def ready(log, process, marker):
     raise RuntimeError("owned_speedtest_relay_start_failed")
 
 
-def measure(out, wsl_base, server_cmd, unix, address, shape):
+def measure(out, wsl_base, server_cmd, unix, address, shape, *, client_cmd=None, taps=None):
     group = os.environ["WBD_H3086_SPEEDTEST_GROUP"]
     assert group in ("1","2","3") and os.environ["GITHUB_ACTIONS"] == "true"
     assert os.environ["WBD_OUTER_STRESS"] == "ge20" and os.environ["WBD_WL_PUBLIC_MODE"] == "fixed"
@@ -398,7 +445,13 @@ def measure(out, wsl_base, server_cmd, unix, address, shape):
     order = ("multi","single") if group == "2" else ("single","multi")
     prior = {}
     host_exit = os.environ.get("WBD_H3086_BOUND_IF","")
-    local_wsl_ipv4 = os.environ["WBD_OUTER_HOST4"]
+    local_wsl_ipv4 = os.environ.get("WBD_OUTER_HOST4","")
+    client_cmd = client_cmd or (lambda *a:list(a))
+    tracing = os.environ.get("WBD_H3087_TRACE")=="1"
+    if tracing:
+        from m0_h3087_headtrace import witnesses
+        taps = taps or [("real_linux_peer_wan",server_cmd,"wan0","ip and tcp and ((host 10.248.82.2 and port 443) or port 46053)")]
+    record_platform = sys.platform
     record = {"group":group, "endpoint":"public Ookla speedtest.net",
               "peer_egress":("windows_bound_physical_socket_after_linux_peer" if host_exit else "wsl_nat"),
               "mode":"Normal Fixed6", "metric":"final site upload", "rows":[]}
@@ -410,6 +463,7 @@ def measure(out, wsl_base, server_cmd, unix, address, shape):
         row_status = d / f"{mode}-site.json"
         px = f"/tmp/h3086-{os.environ['GITHUB_RUN_ID']}-{group}-{index}.sock"
         gateway_log, bridge_log = d / f"{mode}-gateway.txt", d / f"{mode}-bridge.txt"
+        headers = []
         try:
             with gateway_log.open("w") as gf, bridge_log.open("w") as bf:
                 procs = []
@@ -428,7 +482,8 @@ def measure(out, wsl_base, server_cmd, unix, address, shape):
                                           stdin=subprocess.PIPE,stdout=bf,stderr=subprocess.STDOUT)
                     procs.append(br)
                     ready(bridge_log,br,"H3086_BRIDGE_READY")
-                    with shape() as impairment:
+                    watch = witnesses(d,mode,taps) if tracing else contextlib.nullcontext(headers)
+                    with watch as headers, shape() as impairment:
                         if index == 0 and not host_exit:
                             try:
                                 direct = subprocess.check_output([*wsl_base,"python3","-u",guest_script,"egress"],
@@ -444,8 +499,8 @@ def measure(out, wsl_base, server_cmd, unix, address, shape):
                             write_json(d/"proxy-head.json",{"exit":probe.returncode,
                                        "status":receipt.group(0) if receipt else "NOT_OBSERVED"})
                         try:
-                            subprocess.run([sys.executable,"-u",str(script),"browser",address,mode,str(d),
-                                            json.dumps(prior,ensure_ascii=True)],
+                            subprocess.run(client_cmd(sys.executable,"-u",str(script),"browser",address,mode,str(d),
+                                            json.dumps(prior,ensure_ascii=True)),
                                            timeout=280,check=True)
                         except (subprocess.TimeoutExpired,subprocess.CalledProcessError):
                             if not row_status.exists():
@@ -472,6 +527,8 @@ def measure(out, wsl_base, server_cmd, unix, address, shape):
             impairment = None
         row = json.loads(row_status.read_text(encoding="utf-8"))
         row["impairment"] = impairment
+        if tracing:
+            row["header_witnesses"] = headers
         peers, page_gateway, fail_phases = {}, [], {}
         for line in relay_log.read_text(encoding="utf-8").splitlines():
             c = json.loads(line)
@@ -482,20 +539,23 @@ def measure(out, wsl_base, server_cmd, unix, address, shape):
                 key = c["phase"]
                 fail_phases[key] = fail_phases.get(key,0)+1
                 continue
-            a = peers.setdefault(c["host"],[0,0,0])
+            a = peers.setdefault(c["host"],[0,0,0,0,0])
             a[0] += c["browser_to_peer_bytes"]
             a[1] += c["peer_to_browser_bytes"]
             a[2] += 1
-        row["test_peers"] = [{"host":h,"upload_bytes":s[0],"download_bytes":s[1],"transport_connections":s[2]}
+            a[3] += int(c["browser_to_peer_bytes"]>=65536)
+            a[4] += int(c["peer_to_browser_bytes"]>=65536)
+        row["test_peers"] = [{"host":h,"upload_bytes":s[0],"download_bytes":s[1],"transport_connections":s[2],
+                              "upload_data_sockets_64k":s[3],"download_data_sockets_64k":s[4]}
                              for h,s in sorted(peers.items(),key=lambda x:x[1][0],reverse=True)
-                             if s[0] >= 65536 and (h in json.loads(allowed.read_text(encoding="utf-8"))
-                                                  or within(h,("ooklaserver.org",)))]
+                             if (s[0] >= 65536 or s[1] >= 65536) and (h in json.loads(allowed.read_text(encoding="utf-8"))
+                                                  or within(h,("ooklaserver.org","ooklaserver.net")))]
         row["homepage_gateway"] = page_gateway
         row["gateway_other_failures"] = fail_phases
         if index == 0 and (d/"proxy-head.json").is_file():
             row["homepage_proxy_head"] = json.loads((d/"proxy-head.json").read_text())
             row["peer_egress_before_browser"] = json.loads((d/"peer-egress.json").read_text())
-        if row["status"] == "SITE_RESULT" and not (row["test_peers"] and impairment and
+        if row["status"] == "SITE_RESULT" and not (row["test_peers"] and row["test_peers"][0]["upload_data_sockets_64k"] and impairment and
                 all(v["drops"] > 0 for v in impairment["observed"].values())):
             row["status"] = "UNVERIFIED_DATA_PATH"
         if row.get("selected") and row["test_peers"] and row["selected"]["host"] == row["test_peers"][0]["host"]:
