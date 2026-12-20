@@ -1813,8 +1813,6 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
   ipv6_capture_probe(out,"during")
  if h3091_dns:
   assert "WBD_WINDOWS_DEDICATED_DNS_CAPTURE count=1 protected_default_socket_route=1" in winlog
-  from m0_h3091_windows_dns_check import run as h3091_dns_probe
-  h3091_dns_probe(out,"during")
  if iid_active:report["game_iid"]["owner_clock"]["ready"]=time.monotonic()
  if native_outer!="legacy1400":
   # Independently validate the numeric receipt emitted by the REAL
@@ -3974,6 +3972,9 @@ print(json.dumps(result),flush=True)
      row["arm"]=arm
      row["ipv6_capture_rows_applied"]=ipv6_rows
      (out/"outer-stress.json").write_text(json.dumps(row,indent=2)+"\n")
+ if h3091_dns:
+  from m0_h3091_windows_dns_check import run as h3091_dns_probe
+  h3091_dns_probe(out,"during")
  if game_tcp_owned_routes:
   from m0_winxdp_game_download import restore_routes
   restore_routes(game_tcp_owned_routes);game_tcp_owned_routes.clear()

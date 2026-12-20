@@ -1,4 +1,5 @@
 """Two owned DNS responders and a default-socket Windows route witness."""
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import json
 import os
@@ -7,6 +8,7 @@ import socket
 import struct
 import subprocess
 import sys
+import threading
 import time
 
 PHYSICAL="192.0.2.153"
@@ -55,14 +57,32 @@ def authority(out,role):
         p.register(tcp,selectors.EVENT_READ);p.register(udp,selectors.EVENT_READ)
         with (out/f"h3091-{role}-authority.jsonl").open("x",buffering=1) as log:
             (out/f"h3091-{role}-authority.ready").touch(exist_ok=False)
+            log_guard=threading.Lock()
+            slots=threading.BoundedSemaphore(8)
             def respond(q,remote,proto):
                 row=split(q)
                 if row is None:return None
                 name,qtype,limit=row
-                log.write(json.dumps({"name":name,"qtype":qtype,"proto":proto,"source":remote[0]})+"\n")
+                with log_guard:
+                    log.write(json.dumps({"name":name,"qtype":qtype,"proto":proto,"source":remote[0]})+"\n")
                 count=1 if qtype==1 else 0
                 rr=(b"\xc0\x0c\x00\x01\x00\x01\x00\x00\x00\x00\x00\x04"+socket.inet_aton(answer)) if count else b""
                 return q[:2]+struct.pack("!5H",0x8180,1,count,0,0)+q[12:limit]+rr
+            def tcp_once(c,peer):
+                try:
+                    with c:
+                        # A Windows background DNS client can open an idle
+                        # connection; it must not hold up the next probe.
+                        c.settimeout(2)
+                        size=struct.unpack("!H",exact(c,2))[0]
+                        if size>2048:return
+                        reply=respond(exact(c,size),peer,"tcp")
+                        if reply is not None:c.sendall(struct.pack("!H",len(reply))+reply)
+                except (EOFError,OSError):
+                    pass
+                finally:
+                    slots.release()
+            pool=ThreadPoolExecutor(max_workers=8)
             while True:
                 for k,_ in p.select():
                     if k.fileobj is udp:
@@ -71,14 +91,8 @@ def authority(out,role):
                         if reply is not None:udp.sendto(reply,peer)
                     else:
                         c,peer=tcp.accept()
-                        with c:
-                            c.settimeout(3)
-                            try:
-                                size=struct.unpack("!H",exact(c,2))[0]
-                                if size>2048:continue
-                                reply=respond(exact(c,size),peer,"tcp")
-                                if reply is not None:c.sendall(struct.pack("!H",len(reply))+reply)
-                            except (EOFError,OSError):continue
+                        if slots.acquire(blocking=False):pool.submit(tcp_once,c,peer)
+                        else:c.close()
 
 
 def query(dest, phase, proto, qtype, expected):
@@ -87,14 +101,23 @@ def query(dest, phase, proto, qtype, expected):
     tag=0x3091+qtype
     req=struct.pack("!6H",tag,0x100,1,0,0,0)+body
     with socket.socket(socket.AF_INET,socket.SOCK_STREAM if proto=="tcp" else socket.SOCK_DGRAM) as s:
-        s.settimeout(5)
-        s.connect((dest,53))
-        if proto=="tcp":
-            s.sendall(struct.pack("!H",len(req))+req)
-            reply=exact(s,struct.unpack("!H",exact(s,2))[0])
-        else:
-            s.send(req)
-            reply=s.recv(2048)
+        s.settimeout(8 if proto=="tcp" else 5)
+        stage="connect"
+        try:
+            s.connect((dest,53))
+            stage="write"
+            if proto=="tcp":
+                s.sendall(struct.pack("!H",len(req))+req)
+                stage="reply-length"
+                size=struct.unpack("!H",exact(s,2))[0]
+                stage="reply-body"
+                reply=exact(s,size)
+            else:
+                s.send(req)
+                stage="reply"
+                reply=s.recv(2048)
+        except (OSError,EOFError) as e:
+            raise RuntimeError((name,dest,stage,type(e).__name__)) from e
     ident,flags,qd,an,ns,ar=struct.unpack_from("!6H",reply)
     assert ident==tag and flags&0x800F==0x8000 and flags&0x0200==0 and qd==1
     assert reply[12:12+len(body)]==body
@@ -129,19 +152,36 @@ def run(out,phase):
     if active:
         assert keys[0]["InterfaceIndex"]!=underlay[0]["InterfaceIndex"] and keys[0]["NextHop"]=="0.0.0.0" and keys[0]["RouteMetric"]==4,row
     shown=TUN_ANSWER if active else PHYSICAL_ANSWER
-    names={query(PHYSICAL,phase,proto,1,shown) for proto in ("udp","tcp")}
-    if active: no_upstream={query(PHYSICAL,phase,proto,28,None) for proto in ("udp","tcp")}
-    else:no_upstream=set()
+    names=set();canonical=set();no_upstream=set();errors=[]
+    attempts=[(PHYSICAL,phase,proto,1,shown,names) for proto in ("udp","tcp")]
+    if active:
+        attempts.extend((TUN,"canonical",proto,1,TUN_ANSWER,canonical) for proto in ("udp","tcp"))
+        attempts.extend((PHYSICAL,phase,proto,28,None,no_upstream) for proto in ("udp","tcp"))
+    for dest,label,proto,qtype,answer,seen_ok in attempts:
+        try:
+            seen_ok.add(query(dest,label,proto,qtype,answer))
+        except (RuntimeError,AssertionError) as problem:
+            errors.append({"target":dest,"label":label,"proto":proto,"qtype":qtype,"error":str(problem)[:300]})
     time.sleep(.1)
     def seen(role):
         return [json.loads(l) for l in (out/f"h3091-{role}-authority.jsonl").read_text().splitlines() if l]
     p,t=seen("physical"),seen("tunnel")
     chosen=t if active else p
-    source=LEASE if active else os.environ["WBD_OUTER_HOST4"]
-    assert all(sum(r["name"]==n and r["source"]==source for r in chosen)==1 for n in names),(phase,p,t)
+    def is_intended(r):
+        # UDP retains the original authenticated lease. The Linux original
+        # TCP owner may proxy through its own local TUN endpoints, so a
+        # correctly scoped TCP authority can observe the Linux lease.
+        if not active:return r["source"]==os.environ["WBD_OUTER_HOST4"]
+        return r["source"]==LEASE or (r["proto"]=="tcp" and r["source"]==TUN)
+    matched=all(sum(r["name"]==n and is_intended(r) for r in chosen)==1 for n in names|canonical)
     unexpected=p if active else t
-    assert not any(r["name"] in names for r in unexpected),(phase,p,t)
-    assert not any(r["name"] in no_upstream for r in p+t),(phase,p,t)
+    wrongpath=any(r["name"] in names|canonical for r in unexpected)
+    aaaa_wire=any(r["name"] in no_upstream for r in p+t)
+    row.update(canonical_answers=len(canonical),capture_answers=len(names),
+        matched_intended_receipts=matched,wrongpath=wrongpath,aaaa_wire=aaaa_wire,errors=errors)
+    (out/f"h3091-{phase}.json").write_text(json.dumps(row,indent=2)+"\n")
+    if errors or not matched or wrongpath or aaaa_wire:
+        raise AssertionError((phase,row,p,t))
     # Observe the platform DNS client separately. No change to DNS on the
     # physical adapter, no server argument and no silent downgrade.
     if active:

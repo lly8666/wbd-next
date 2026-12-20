@@ -190,6 +190,7 @@ jobs:
           rows={name:json.loads((p/f"h3091-{name}.json").read_text()) for name in ("before","during","after")}
           assert rows["during"]["physical_count"]==0 and rows["during"]["tunnel_count"]==2
           assert rows["during"]["local_aaaa_no_upstream"]
+          assert rows["during"]["canonical_answers"]==2 and not rows["during"]["errors"]
           for phase in ("before","after"):
               assert rows[phase]["physical_count"]==2 and rows[phase]["tunnel_count"]==0
           assert (p/"h3091-physical-authority.jsonl").is_file()
