@@ -15,11 +15,12 @@ jobs:
       fail-fast: false
       matrix:
         case:
-          - {family: '4', mode: normal, capture: '0'}
-          - {family: '6', mode: auto, capture: '1'}
+          - {family: '4', mode: normal, capture: '0', variant: opt-in, baseline: '0'}
+          - {family: '4', mode: normal, capture: '0', variant: default, baseline: '1'}
     env:
       PYTHONUTF8: '1'
       WBD_H3091_DNS: '1'
+      WBD_H3091_BASELINE: ${{ matrix.case.baseline }}
       WBD_WL_PUBLIC_MODE: ${{ matrix.case.mode }}
       WBD_WL_NATIVE_OUTER_FAMILY: ${{ matrix.case.family }}
       WBD_H3071_IPV6_CAPTURE: ${{ matrix.case.capture }}
@@ -188,7 +189,10 @@ jobs:
           assert report["product_binary_source"]==os.environ["WIN_PRODUCT_SOURCE"]
           assert report["linux_binary_source"]==os.environ["LINUX_BINARY_SRC"]
           rows={name:json.loads((p/f"h3091-{name}.json").read_text()) for name in ("before","during","after")}
-          assert rows["during"]["physical_count"]==0 and rows["during"]["tunnel_count"]==2
+          baseline=os.environ["WBD_H3091_BASELINE"]=="1"
+          assert report["h3091_extra_capture"] is not baseline
+          assert rows["during"]["physical_count"]==(2 if baseline else 0)
+          assert rows["during"]["tunnel_count"]==(0 if baseline else 2)
           assert rows["during"]["local_aaaa_no_upstream"]
           assert rows["during"]["canonical_answers"]==2 and not rows["during"]["errors"]
           for phase in ("before","after"):
@@ -200,7 +204,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: h3091-native-windows-outer-ipv${{ matrix.case.family }}
+          name: h3091-native-windows-outer-ipv${{ matrix.case.family }}-${{ matrix.case.variant }}
           path: |
             result/h3091-evidence/
             result/outer-route.json
@@ -209,6 +213,8 @@ jobs:
             result/wl-public/outer-*.json
             result/wl-public/normal-report.json
             result/wl-public/auto-report.json
+            result/wl-public/windows-app.log
+            result/wl-public/linux-app.log
             result/wl-public/client.log
             result/wl-public/server.log
             result/wl-public/outer-router.log

@@ -148,15 +148,16 @@ def run(out,phase):
     keys,underlay=pairs
     assert len(underlay)==1 and underlay[0]["NextHop"]==os.environ["WBD_OUTER_GUEST4"],row
     active=phase=="during"
-    assert len(keys)==int(active), row
-    if active:
+    captured=active and os.environ.get("WBD_H3091_BASELINE")!="1"
+    assert len(keys)==int(captured), row
+    if captured:
         assert keys[0]["InterfaceIndex"]!=underlay[0]["InterfaceIndex"] and keys[0]["NextHop"]=="0.0.0.0" and keys[0]["RouteMetric"]==4,row
-    shown=TUN_ANSWER if active else PHYSICAL_ANSWER
+    shown=TUN_ANSWER if captured else PHYSICAL_ANSWER
     names=set();canonical=set();no_upstream=set();errors=[]
     attempts=[(PHYSICAL,phase,proto,1,shown,names) for proto in ("udp","tcp")]
     if active:
         attempts.extend((TUN,"canonical",proto,1,TUN_ANSWER,canonical) for proto in ("udp","tcp"))
-        attempts.extend((PHYSICAL,phase,proto,28,None,no_upstream) for proto in ("udp","tcp"))
+        attempts.extend((PHYSICAL if captured else TUN,phase,proto,28,None,no_upstream) for proto in ("udp","tcp"))
     for dest,label,proto,qtype,answer,seen_ok in attempts:
         try:
             seen_ok.add(query(dest,label,proto,qtype,answer))
@@ -166,16 +167,17 @@ def run(out,phase):
     def seen(role):
         return [json.loads(l) for l in (out/f"h3091-{role}-authority.jsonl").read_text().splitlines() if l]
     p,t=seen("physical"),seen("tunnel")
-    chosen=t if active else p
-    def is_intended(r):
+    def is_intended(r,is_tunnel):
         # UDP retains the original authenticated lease. The Linux original
         # TCP owner may proxy through its own local TUN endpoints, so a
         # correctly scoped TCP authority can observe the Linux lease.
-        if not active:return r["source"]==os.environ["WBD_OUTER_HOST4"]
+        if not is_tunnel:return r["source"]==os.environ["WBD_OUTER_HOST4"]
         return r["source"]==LEASE or (r["proto"]=="tcp" and r["source"]==TUN)
-    matched=all(sum(r["name"]==n and is_intended(r) for r in chosen)==1 for n in names|canonical)
-    unexpected=p if active else t
-    wrongpath=any(r["name"] in names|canonical for r in unexpected)
+    expected_tunnel=canonical|(names if captured else set())
+    expected_physical=set() if captured else names
+    matched=all(sum(r["name"]==n and is_intended(r,is_tunnel) for r in rows)==1
+        for rows,expected,is_tunnel in ((p,expected_physical,False),(t,expected_tunnel,True)) for n in expected)
+    wrongpath=any(r["name"] in expected_tunnel for r in p) or any(r["name"] in expected_physical for r in t)
     aaaa_wire=any(r["name"] in no_upstream for r in p+t)
     row.update(canonical_answers=len(canonical),capture_answers=len(names),
         matched_intended_receipts=matched,wrongpath=wrongpath,aaaa_wire=aaaa_wire,errors=errors)

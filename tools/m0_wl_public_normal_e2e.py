@@ -137,6 +137,7 @@ if (outer_smoke=="6" and (os.environ.get("WBD_H3072_IPV6_MATRIX")=="1" or os.env
     os.environ.get("WIN_PRODUCT_SOURCE")=="98d218939b8551631504777bf8966bc7ad86d361"):
  outer_source=os.environ["WIN_PRODUCT_SOURCE"]
 h3091_dns=os.environ.get("WBD_H3091_DNS")=="1"
+h3091_baseline=os.environ.get("WBD_H3091_BASELINE")=="1"
 if h3091_dns:
  assert os.environ.get("GITHUB_ACTIONS")=="true" and os.environ.get("GITHUB_EVENT_NAME")=="push"
  assert os.environ["GITHUB_REF"]=="refs/heads/experiment/m0-win-android-integration-h3085"
@@ -1062,7 +1063,9 @@ try:
   "--fec.profile",("maximum" if fixed6 or game_fixed else "strong"),"--route-mode",(game_route if p029b_game_case else "bypass-lan-cn" if p029_direct or p029_p1_cn or p029_game4_cn or p029b_b2 or p029b_b4 else "all" if p029_v3 or p029b_b5 else "bypass-lan"),"--outer-repair",outer_repair]
  if h3091_dns:
   from m0_h3091_windows_dns_check import PHYSICAL as h3091_dns_address
-  args.extend(["--dns.capture4",h3091_dns_address,"--dns.tunnel","10.66.0.1"])
+  args.extend(["--dns.tunnel","10.66.0.1"])
+  if not h3091_baseline:args.extend(["--dns.capture4",h3091_dns_address])
+  report["h3091_extra_capture"]=not h3091_baseline
   old_switch=subprocess.run([*args,"--check-config","--dns-hijack=false"],
         capture_output=True,text=True,timeout=12)
   assert old_switch.returncode!=0 and "does not follow system DNS" in old_switch.stderr
@@ -1359,7 +1362,7 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
  # Both kernel generators must remain live until each has independently
  # received its own post-READY data. The old one-sided early exit starves
  # the peer after WSL carrier recovery. Same 35s deadline and stronger proof.
- paired_initial_udp=(routed_off or udp_game2_down_ge20 or game_repair_off_audit or (unified_shared and is_game)
+ paired_initial_udp=(h3091_dns or routed_off or udp_game2_down_ge20 or game_repair_off_audit or (unified_shared and is_game)
                      or (h3058_browser and os.environ.get("WBD_H3068_ADAPTIVE_UPLOAD")=="1")
                      or (outer_smoke=="6" and os.environ.get("WBD_H3072_IPV6_PERF")=="1")
                      or (os.environ.get("GITHUB_ACTIONS")=="true"
@@ -1812,7 +1815,7 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
   from m0_h3071_windows_ipv6_capture import run as ipv6_capture_probe
   ipv6_capture_probe(out,"during")
  if h3091_dns:
-  assert "WBD_WINDOWS_DEDICATED_DNS_CAPTURE count=1 protected_default_socket_route=1" in winlog
+  assert ("WBD_WINDOWS_DEDICATED_DNS_CAPTURE count=1 protected_default_socket_route=1" in winlog) != h3091_baseline
  if iid_active:report["game_iid"]["owner_clock"]["ready"]=time.monotonic()
  if native_outer!="legacy1400":
   # Independently validate the numeric receipt emitted by the REAL
