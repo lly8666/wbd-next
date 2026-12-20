@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "windows-uplink-setup",
   "name": "Windows 上游网卡配置工具",
-  "summary": "独立 Windows 程序准备并核验 Hyper-V 宿主 vEthernet，按事务撤销自己的设置，不改 WBD 建链或内层策略。",
+  "summary": "独立 Windows 程序可按需启用必需的原生 Hyper-V，准备并核验宿主 vEthernet，按事务撤销自己的网络设置。",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-win-android-integration-h3085",
@@ -12,12 +12,13 @@
   "defaults": {
     "windows_preferred_gateway": false,
     "require_local_confirmation": true,
-    "xdp_probe": "Generic queue 0 RX/TX bind/activate only"
+    "xdp_probe": "Generic queue 0 RX/TX bind/activate only",
+    "minimal_hyperv": "prompt for missing inbox Windows client features; no automatic restart"
   },
   "usage": {
     "cli": "无新增 WBD 参数，配置工具不管理服务器凭据。",
     "config": "每次只管理一个外部交换机配置；默认保留主机接口优先级。",
-    "gui": "WBD-Uplink-Setup.exe → 选择已联网物理网卡 → 配置；可检查或撤销。"
+    "gui": "WBD-Uplink-Setup.exe → 选择联网的物理网卡 → 配置；若缺组件则按提示启用 Hyper-V。"
   },
   "code_refs": [
     "tools/windows-uplink-configurator/UplinkSetup.cs",
@@ -25,7 +26,8 @@
     "tools/windows-uplink-configurator/BindProbe.cpp"
   ],
   "doc_refs": [
-    "docs/devlog/M0/H3093-WINDOWS-UPLINK-SETUP.md"
+    "docs/devlog/M0/H3093-WINDOWS-UPLINK-SETUP.md",
+    "docs/devlog/M0/H3094-WINDOWS-UPLINK-HYPERV.md"
   ],
   "verification": [
     {
@@ -41,10 +43,17 @@
       "status": "NOT_RUN",
       "source_sha": null,
       "evidence": null
+    },
+    {
+      "platform": "Windows client Hyper-V enabling / restart",
+      "scope": "H3094 physical installation, OS restart, and follow-up external Wi-Fi switch not run.",
+      "status": "NOT_RUN",
+      "source_sha": null,
+      "evidence": null
     }
   ],
   "limitations": [
-    "需要已启用 Hyper-V 和管理工具，以及现有官方 WinXDP 驱动。",
+    "需要现有官方 WinXDP 驱动。缺少 Hyper-V 时仅按支持的 Windows 客户端清单启用，不自动重启、不改更新源。",
     "仅自动新建普通 DHCP/RA 网卡的桥接；不改手工网络配置，不替代真实 WBD 业务测试。"
   ],
   "promotion": null

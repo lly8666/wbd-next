@@ -1,4 +1,4 @@
-name: H3093 Windows uplink configurator
+name: H3094 Windows uplink configurator
 on:
   push:
     branches: [experiment/m0-win-android-integration-h3085]
@@ -9,7 +9,7 @@ permissions:
   contents: read
 jobs:
   build:
-    if: contains(github.event.head_commit.message, '[h3093-uplink]')
+    if: contains(github.event.head_commit.message, '[h3094-uplink]')
     runs-on: windows-2025
     timeout-minutes: 12
     defaults:
@@ -25,6 +25,10 @@ jobs:
           $ps51=Join-Path $env:WINDIR 'System32\WindowsPowerShell\v1.0\powershell.exe'
           & $ps51 -NoLogo -NoProfile -NonInteractive -File tools/windows-uplink-configurator/TestBackend.ps1 | Tee-Object -FilePath uplink-test.txt
           if ($LASTEXITCODE -ne 0 -or !(Select-String -Path uplink-test.txt -SimpleMatch 'H3093_BACKEND_PASS cases=11')) {throw 'transaction fixtures failed'}
+          & $ps51 -NoLogo -NoProfile -NonInteractive -File tools/windows-uplink-configurator/TestHyperV.ps1 | Tee-Object -FilePath hyperv-test.txt
+          if ($LASTEXITCODE -ne 0 -or !(Select-String -Path hyperv-test.txt -SimpleMatch 'H3094_HYPERV_PASS cases=14')) {throw 'Hyper-V fixtures failed'}
+          & $ps51 -NoLogo -NoProfile -NonInteractive -File tools/windows-uplink-configurator/TestHyperV.ps1 -InspectSystem | Tee-Object -FilePath hyperv-readonly.txt
+          if ($LASTEXITCODE -ne 0 -or !(Select-String -Path hyperv-readonly.txt -SimpleMatch 'H3094_DISM_READONLY_PASS')) {throw 'read-only Windows DISM check failed'}
       - name: Build x64 WinForms and Microsoft SDK 1.4 no-traffic XSK probe
         run: |
           $ErrorActionPreference='Stop'
@@ -89,22 +93,26 @@ jobs:
             $sums[$f.Name]=(Get-FileHash -LiteralPath $f.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
           }
           [ordered]@{source=$env:GITHUB_SHA;architecture='Windows-x64';winxdp_sdk='1.4.0';gui_read_only=$receipt;
-            mocked_backend_cases=11;physical_AX200='NOT_RUN';application_exes_signed=$false;files=$sums} |
+            mocked_backend_cases=11;mocked_hyperv_cases=14;hosted_dism_inventory_readonly='PASS';physical_hyperv_install='NOT_RUN';physical_AX200='NOT_RUN';application_exes_signed=$false;files=$sums} |
             ConvertTo-Json -Depth 8 | Set-Content -Encoding utf8 "$out/package-manifest.json"
-          $zip='uplink-out/WBD-Uplink-Setup-H3093-Windows-x64.zip'
+          $zip='uplink-out/WBD-Uplink-Setup-H3094-Windows-x64.zip'
           Compress-Archive -Path "$out/*" -DestinationPath $zip
           (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()+'  '+[IO.Path]::GetFileName($zip) |
             Set-Content -Encoding ascii 'uplink-out/SHA256SUMS'
           Copy-Item -LiteralPath $proof -Destination 'uplink-out/gui-check.json'
           Copy-Item -LiteralPath 'uplink-test.txt' -Destination 'uplink-out/backend-check.txt'
-          Write-Output 'H3093_UPLINK_PACKAGE_PASS'
+          Copy-Item -LiteralPath 'hyperv-test.txt' -Destination 'uplink-out/hyperv-check.txt'
+          Copy-Item -LiteralPath 'hyperv-readonly.txt' -Destination 'uplink-out/hyperv-readonly.txt'
+          Write-Output 'H3094_UPLINK_PACKAGE_PASS'
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: WBD-Uplink-Setup-H3093-Windows-x64
+          name: WBD-Uplink-Setup-H3094-Windows-x64
           path: |
             uplink-out/*.zip
             uplink-out/SHA256SUMS
             uplink-out/gui-check.json
             uplink-out/backend-check.txt
+            uplink-out/hyperv-check.txt
+            uplink-out/hyperv-readonly.txt
           if-no-files-found: error
           retention-days: 14

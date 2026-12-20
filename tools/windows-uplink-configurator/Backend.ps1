@@ -1,4 +1,5 @@
-﻿# Windows PowerShell 5.1. No driver installation, probes to third parties, or WBD changes.
+﻿# Windows PowerShell 5.1. Only inbox Hyper-V via Windows servicing; no WinXDP driver or WBD changes.
+$script:WbdHvFeatures = @('Microsoft-Hyper-V-Hypervisor','Microsoft-Hyper-V-Services','Microsoft-Hyper-V-Management-PowerShell')
 $script:WbdUpKey = 'HKLM:\SOFTWARE\WBD-Uplink-Setup'
 function Get-UoState {
     if (-not (Test-Path -LiteralPath $script:WbdUpKey)) { return }
@@ -21,8 +22,12 @@ function Get-UoState {
     }
     return $state
 }
+function Ensure-UoRegistry {
+    # Registry New-Item -Force truncates an existing key. The selection and transaction must coexist.
+    if (!(Test-Path -LiteralPath $script:WbdUpKey)) { $null = New-Item -Path $script:WbdUpKey -ErrorAction Stop }
+}
 function Set-UoState($State) {
-    $null = New-Item -Path $script:WbdUpKey -Force
+    Ensure-UoRegistry
     $value = $State | ConvertTo-Json -Depth 5 -Compress
     $null = New-ItemProperty -LiteralPath $script:WbdUpKey -Name Transaction -PropertyType String -Value $value -Force
 }
@@ -37,6 +42,115 @@ function Get-UoHyperV {
     $null -ne (Get-Module -ListAvailable -Name Hyper-V | Select-Object -First 1)
 }
 function Get-UoSwitches { @(Get-VMSwitch -ErrorAction Stop) }
+function Test-UoHyperVReady {
+    try {
+        if (!(Get-UoHyperV) -or (Get-Service -Name vmms -ErrorAction Stop).Status -ne 'Running') { return $false }
+        $null = @(Get-UoSwitches) # The module or service alone does not prove the local provider works.
+        return $true
+    } catch { return $false }
+}
+function Get-UoHvWindows {
+    $os = Get-CimInstance -ClassName Win32_OperatingSystem -ErrorAction Stop
+    $ed = (Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' -Name EditionID -ErrorAction Stop).EditionID
+    [pscustomobject]@{Client=($os.ProductType -eq 1 -and ([version]$os.Version).Major -eq 10);
+        Home=($ed -match '^(Core|Starter|Cloud)');Dep=($os.DataExecutionPrevention_Available -eq $true)}
+}
+function Test-UoHvHardware($Windows) {
+    $hostOs = Get-CimInstance -ClassName Win32_ComputerSystem -ErrorAction Stop
+    # Hyper-V/VBS can mask the CPU virtualization flags after a hypervisor starts.
+    if ($hostOs.HypervisorPresent -eq $true) { return $true }
+    $cpu = @(Get-CimInstance -ClassName Win32_Processor -ErrorAction Stop)
+    return ($Windows.Dep -and $cpu.Count -gt 0 -and @($cpu | Where-Object {
+        $_.VirtualizationFirmwareEnabled -ne $true -or $_.SecondLevelAddressTranslationExtensions -ne $true -or
+        $_.VMMonitorModeExtensions -ne $true
+    }).Count -eq 0)
+}
+function Import-UoWindowsDism {
+    $system = [Environment]::GetFolderPath([Environment+SpecialFolder]::System)
+    $windowsModule = Join-Path $system 'WindowsPowerShell\v1.0\Modules\Dism\Dism.psd1'
+    Import-Module -Name $windowsModule -ErrorAction Stop
+}
+function Get-UoHvInventory {
+    Import-UoWindowsDism
+    Dism\Get-WindowsOptionalFeature -Online -ErrorAction Stop
+}
+function Enable-UoHvSet([string[]]$Names) {
+    if (!$Names.Count -or @($Names | Where-Object {$_ -notin $script:WbdHvFeatures}).Count) { throw 'Windows 组件清单不匹配。' }
+    Import-UoWindowsDism
+    # -All adds required parents, not an explicit request for every Hyper-V client/tool.
+    # Only Windows servicing accesses the component store / update source already chosen by Windows.
+    Dism\Enable-WindowsOptionalFeature -Online -FeatureName $Names -All -NoRestart -ErrorAction Stop
+}
+function New-UoHvPlan([string]$State,[string]$Message,[string[]]$Features=@()) {
+    [pscustomobject]@{State=$State;Message=$Message;Features=@($Features)}
+}
+function Get-UoHvPlan {
+    $windows = Get-UoHvWindows
+    if ($windows.Home) {
+        return (New-UoHvPlan 'Unsupported' '该 Windows 版本不提供受支持的 Hyper-V 角色（如家庭版）。未安装任何组件。')
+    }
+    if (!$windows.Client) {
+        if (Test-UoHyperVReady) { return (New-UoHvPlan 'Ready' '现有 Hyper-V 可用。') }
+        return (New-UoHvPlan 'Unsupported' '自动启用仅用于受支持的 Windows 10/11 客户端。此机器的现有 Hyper-V 未就绪。')
+    }
+    $inventory = @(Get-UoHvInventory)
+    $missing = @(); $pending = $false
+    foreach ($f in $script:WbdHvFeatures) {
+        $rows = @($inventory | Where-Object { $_.FeatureName -eq $f })
+        if ($rows.Count -ne 1) { return (New-UoHvPlan 'Unsupported' '该 Windows 映像未提供所需的原生 Hyper-V 组件；未更改系统。') }
+        switch ([string]$rows[0].State) {
+            'Enabled' {}
+            {$_ -in @('EnablePending','DisablePending')} { $pending=$true }
+            {$_ -in @('Disabled','DisabledWithPayloadRemoved')} { $missing+=$f }
+            default { return (New-UoHvPlan 'Unavailable' 'Windows 组件处于无法识别的状态；请先完成 Windows 更新，再重新检查。') }
+        }
+    }
+    if ($pending) { return (New-UoHvPlan 'RestartPending' 'Hyper-V 组件有待重启的更改。请保存工作，手动重启 Windows 后重新打开工具。') }
+    if (!$missing.Count) {
+        if (Test-UoHyperVReady) { return (New-UoHvPlan 'Ready' '现有 Hyper-V 可用。') }
+        return (New-UoHvPlan 'Unavailable' 'Hyper-V 组件已启用，但本机交换机服务未就绪。请检查 Windows 是否已重启、虚拟化和 Hyper-V 服务状态；工具不改启动项。')
+    }
+    if (!(Test-UoHvHardware $windows)) {
+        return (New-UoHvPlan 'HardwareUnavailable' '未能确认虚拟化、SLAT 和 NX/DEP 可用。请检查 BIOS/UEFI；若在虚拟机内，需宿主机提供嵌套虚拟化。未修改系统。')
+    }
+    return (New-UoHvPlan 'CanInstall' '缺少 Hyper-V 所需组件，可以由 Windows 启用缺项。' $missing)
+}
+function Get-UoResumeAdapter {
+    if (!(Test-Path -LiteralPath $script:WbdUpKey)) { return '' }
+    $v = Get-ItemProperty -LiteralPath $script:WbdUpKey -Name LastInstallAdapter -ErrorAction SilentlyContinue
+    [guid]$selection=[guid]::Empty
+    if ($v -and [guid]::TryParse([string]$v.LastInstallAdapter,[ref]$selection) -and $selection -ne [guid]::Empty) {
+        return $selection.ToString('D')
+    }
+    return ''
+}
+function Save-UoResumeAdapter([guid]$Id) {
+    Ensure-UoRegistry
+    $null = New-ItemProperty -LiteralPath $script:WbdUpKey -Name LastInstallAdapter -PropertyType String -Value $Id.ToString('D') -Force
+}
+function Install-UoMinimalHyperV([string]$AdapterId,[bool]$Local,[bool]$Confirmed) {
+    Assert-UoLocalChange $Local $Confirmed
+    $adapter = Resolve-UoAdapter $AdapterId
+    $before = Get-UoHvPlan
+    if ($before.State -ne 'CanInstall') { return $before }
+    try {
+        $receipt = @(Enable-UoHvSet $before.Features)
+    } catch {
+        throw ('Windows 未确认组件启用完成。请查系统的 Windows 更新或组件源，勿反复手动改网络；可重开工具读取状态。明细：'+$_.Exception.Message)
+    }
+    $reboot = @($receipt | Where-Object { $_.RestartNeeded -eq $true }).Count -gt 0
+    $after = if (!$reboot) { Get-UoHvPlan }
+    if ($reboot -or $after.State -in @('RestartPending','Ready')) {
+        $resume=''
+        try { Save-UoResumeAdapter ([guid]$adapter.InterfaceGuid) }
+        catch { $resume=' 未保存网卡选择，重开后请重新选择。' }
+        if ($reboot -or $after.State -eq 'RestartPending') {
+            return (New-UoHvPlan 'RestartPending' ('已请求 Windows 启用所需组件。请保存工作并手动重启，重开工具后继续配置网卡。未创建交换机。'+$resume))
+        }
+        return (New-UoHvPlan 'Ready' ('Hyper-V 已可用。'+$resume))
+    }
+    return (New-UoHvPlan 'Unavailable' ('Windows 未确认可创建交换机，未改网卡。'+$after.Message))
+}
 function Get-UoBinding($Adapter,$Component) {
     @(Get-NetAdapterBinding -Name $Adapter.Name -AllBindings -ComponentID $Component -ErrorAction SilentlyContinue |
         Where-Object { $_.Name -eq $Adapter.Name })
@@ -125,14 +239,17 @@ function Set-UoMetric($Adapter,$Family,$Auto,$Metric) {
     if ($Auto -eq 'Disabled') { $args.InterfaceMetric=[int]$Metric }
     Set-NetIPInterface @args | Out-Null
 }
-function Assert-UoChange([bool]$Local,[bool]$Confirmed) {
-    if (!$Local -or !$Confirmed) { throw '配置与撤销可能使网络中断。请在这台电脑本机确认后操作。' }
+function Assert-UoLocalChange([bool]$Local,[bool]$Confirmed) {
+    if (!$Local -or !$Confirmed) { throw '安装、配置与撤销必须在这台电脑本机确认后操作。' }
     $p = [Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
     if (!$p.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw '需要 Windows 管理员权限。' }
-    if (!(Get-UoHyperV)) { throw 'Hyper-V 管理模块不可用。请先启用 Windows 的 Hyper-V 功能与管理工具；本工具不会自动重启。' }
     if (Get-Process -Name wbd-client,wbd-client-embedded -ErrorAction SilentlyContinue) {
         throw 'WBD 客户端正在使用网络。请先在 WBD 里断开，让它完成原有 Stop。'
     }
+}
+function Assert-UoChange([bool]$Local,[bool]$Confirmed) {
+    Assert-UoLocalChange $Local $Confirmed
+    if (!(Test-UoHyperVReady)) { throw 'Hyper-V 的本机交换机服务尚未就绪。未修改网络。' }
 }
 function Get-UoLiteral([string]$Peer) {
     if (!$Peer.Trim()) { return '' }
@@ -262,13 +379,17 @@ function Use-UoPreference($State,$Sw,$Prepared,[bool]$Prefer,[string]$Peer) {
     Set-UoState $State
     return $q
 }
-function Apply-Uo([string]$AdapterId,[string]$Peer,[bool]$Prefer,[bool]$Local,[bool]$Confirmed) {
-    Assert-UoChange $Local $Confirmed
+function Resolve-UoAdapter([string]$AdapterId) {
     [guid]$id = [guid]::Empty
     if (![guid]::TryParse($AdapterId,[ref]$id) -or $id -eq [guid]::Empty) { throw '请先选择一块真实上游网卡。' }
     $list = @(Get-UoPhysical | Where-Object { ([guid]$_.InterfaceGuid) -eq $id })
     if ($list.Count -ne 1) { throw '未找到原来选择的物理网卡，刷新后再试。' }
-    $adapter = $list[0]
+    return $list[0]
+}
+function Apply-Uo([string]$AdapterId,[string]$Peer,[bool]$Prefer,[bool]$Local,[bool]$Confirmed) {
+    Assert-UoChange $Local $Confirmed
+    $adapter = Resolve-UoAdapter $AdapterId
+    $id = [guid]$adapter.InterfaceGuid
     $found = Get-UoState
     if ($found) {
         if ($found.AdapterId -ne $id.ToString('D') -or $found.Phase -ne 'active') { throw '有上一条配置，先核对或撤销，再切换上游。' }
@@ -313,10 +434,10 @@ function Apply-Uo([string]$AdapterId,[string]$Peer,[bool]$Prefer,[bool]$Local,[b
     }
 }
 function Invoke-WbdUplink {
-    param([ValidateSet('List','Check','Apply','Undo')][string]$Operation,[string]$AdapterId='',[string]$Peer='',
+    param([ValidateSet('List','Check','Apply','Undo','InspectHyperV','InstallHyperV')][string]$Operation,[string]$AdapterId='',[string]$Peer='',
         [bool]$Prefer=$false,[bool]$Local=$false,[bool]$Confirmed=$false)
     $ErrorActionPreference='Stop'
-    $status=$null; $message=''; $adapters=@(); $ok=$true; $statePresent=$false
+    $status=$null; $message=''; $adapters=@(); $ok=$true; $statePresent=$false; $hv=$null; $resume=''
     $gate = New-Object Threading.Mutex($false,'Global\WBD-Uplink-Setup-v1')
     $locked=$false
     try {
@@ -331,9 +452,17 @@ function Invoke-WbdUplink {
                     Id=([guid]$_.InterfaceGuid).ToString('D');Name=[string]$_.Name;Description=[string]$_.InterfaceDescription;
                     Status=[string]$_.Status;Index=[int]$_.ifIndex
                 } })
-                if (!(Get-UoHyperV)) { $message='未检测到 Hyper-V 管理模块。启用 Windows Hyper-V 和管理工具后再配置。' }
-                elseif ($statePresent) { $message="已有记录：$($state.Name)。可以检查或撤销。" }
-                else { $message='选择已联网的物理网卡，然后配置。' }
+                $resume=Get-UoResumeAdapter
+                if ($statePresent) { $message="已有记录：$($state.Name)。可以检查或撤销。" }
+                else { $message='选择已联网的物理网卡，然后配置。缺少 Hyper-V 时，工具会先检查是否可启用。' }
+            }
+            'InspectHyperV' {
+                $hv=Get-UoHvPlan
+                $message=$hv.Message
+            }
+            'InstallHyperV' {
+                $hv=Install-UoMinimalHyperV $AdapterId $Local $Confirmed
+                $message=$hv.Message
             }
             'Apply' {
                 $status=Apply-Uo $AdapterId $peerIp $Prefer $Local $Confirmed
@@ -362,5 +491,6 @@ function Invoke-WbdUplink {
         if ($locked) { $gate.ReleaseMutex() }
         $gate.Dispose()
     }
-    [ordered]@{Ok=$ok;Message=$message;State=$statePresent;Adapters=@($adapters);Status=$status} | ConvertTo-Json -Depth 7 -Compress
+    [ordered]@{Ok=$ok;Message=$message;State=$statePresent;Adapters=@($adapters);Status=$status;
+        HyperVState=$(if ($hv) { $hv.State });Features=@(if ($hv){ $hv.Features });ResumeAdapter=$resume} | ConvertTo-Json -Depth 7 -Compress
 }

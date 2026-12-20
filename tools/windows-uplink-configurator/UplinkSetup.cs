@@ -133,14 +133,14 @@ internal sealed class UplinkForm : Form
 
     internal UplinkForm()
     {
-        Text="WBD 上游网卡配置";
+        Text="WBD 上游网卡配置 · H3094";
         Font=new Font("Microsoft YaHei UI",10);
         MinimumSize=new Size(685,505); Size=new Size(790,560);
         StartPosition=FormStartPosition.CenterScreen;
         var grid=new TableLayoutPanel{Dock=DockStyle.Fill,Padding=new Padding(17,13,17,16),ColumnCount=1,RowCount=8};
         for(int i=0;i<7;i++)grid.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         grid.RowStyles.Add(new RowStyle(SizeType.Percent,100));
-        grid.Controls.Add(new Label{AutoSize=true,Text="选择已联网的物理网卡。设置完成后，回 WBD 连接服务器。",Padding=new Padding(0,0,0,8)},0,0);
+        grid.Controls.Add(new Label{AutoSize=true,Text="选已联网的物理网卡。缺少 Hyper-V 时，可先在本工具启用必需组件。",Padding=new Padding(0,0,0,8)},0,0);
         grid.Controls.Add(new Label{AutoSize=true,Text="上游网卡（现有外部交换机可核实则复用）"},0,1);
         nic.Name="PhysicalAdapters";nic.DropDownStyle=ComboBoxStyle.DropDownList;nic.Width=600;nic.Dock=DockStyle.Fill;
         grid.Controls.Add(nic,0,2);
@@ -187,22 +187,59 @@ internal sealed class UplinkForm : Form
         var a=nic.SelectedItem as Adapter;
         string id=a==null?"":a.Id, remote=operation=="List"||operation=="Undo"?"":peer.Text.Trim();
         bool want=prefer.Checked;
-        if(change)
-        {
-            if(!local){report.Text="远程桌面或非交互会话只能检查。请在电脑旁操作。";return;}
-            string text=(operation=="Undo"?
-                "撤销只处理工具有记录的改动；既有交换机不会被删除。":
-                "准备配置 "+(a==null?"":a.Name)+"。创建外部交换机可能让机器暂时断网。")
-                +"\r\n\r\n请确认你在这台电脑旁，且 WBD 已断开。";
-            if(operation=="Apply"&&want)text+="\r\n已选择自动优先：其它发往默认网关的流量也可能换网卡。";
-            if(MessageBox.Show(this,text,"确认网络设置",MessageBoxButtons.YesNo,
-                MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
-        }
+        if(change&&!local){report.Text="远程桌面或非交互会话只能检查。请在电脑旁操作。";return;}
         busy=true;UpdateButtons();
-        report.Text=operation=="Apply"?"正在配置并等待宿主网卡取得地址，最多约一分钟。请不要退出。":
-            operation=="Undo"?"正在按记录撤销；网络可能暂时断开。":"正在读取 Windows 网络状态…";
         try
         {
+            if(operation=="Apply")
+            {
+                report.Text="正在检查 Windows 的 Hyper-V 组件和交换机服务…";
+                var plan=await Task.Run(()=>UplinkProgram.Call("InspectHyperV",id,remote,false,local,false));
+                string stage=UplinkProgram.S(plan,"HyperVState");
+                if(!UplinkProgram.B(plan,"Ok") || (stage!="Ready" && stage!="CanInstall"))
+                {
+                    report.Text=UplinkProgram.S(plan,"Message");
+                    return;
+                }
+                if(stage=="CanInstall")
+                {
+                    var features=UplinkProgram.Get(plan,"Features") as IEnumerable;
+                    var names=new List<string>();
+                    if(features!=null)
+                        foreach(var item in features)
+                        {
+                            string f=Convert.ToString(item,CultureInfo.InvariantCulture);
+                            if(f=="Microsoft-Hyper-V-Hypervisor")names.Add("虚拟化平台");
+                            if(f=="Microsoft-Hyper-V-Services")names.Add("Hyper-V 服务");
+                            if(f=="Microsoft-Hyper-V-Management-PowerShell")names.Add("PowerShell 管理组件");
+                        }
+                    if(names.Count==0){report.Text="未取得所需组件清单，未修改 Windows。";return;}
+                    string offer="Windows 需要启用："+String.Join("、",names)+
+                        "。只启用虚拟化平台、Hyper-V 服务、PowerShell 管理组件中的缺项及必要依赖。"+        "\r\n不装 Hyper-V 管理器、虚拟机或 WinXDP 驱动。"+
+                        "\r\n\r\nWindows 可能需要重启；工具不会自动重启。启用 Hyper-V 可能影响其它虚拟化软件。"+
+                        "\r\n请确认 WBD 已断开，是否现在启用？";
+                    if(MessageBox.Show(this,offer,"启用最小 Hyper-V 环境",MessageBoxButtons.YesNo,
+                        MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)
+                    {report.Text="未启用 Hyper-V，未修改网卡。";return;}
+                    report.Text="正在由 Windows 启用缺少的组件，可能需要几分钟。请不要退出。";
+                    var installed=await Task.Run(()=>UplinkProgram.Call("InstallHyperV",id,remote,false,local,true));
+                    report.Text=UplinkProgram.S(installed,"Message");
+                    if(!UplinkProgram.B(installed,"Ok") || UplinkProgram.S(installed,"HyperVState")!="Ready")return;
+                }
+            }
+            if(change)
+            {
+                string text=(operation=="Undo"?
+                    "撤销只处理工具记录的网络改动；既有交换机和 Hyper-V 组件保留。":
+                    "准备配置 "+(a==null?"":a.Name)+"。创建外部交换机可能让机器暂时断网。")
+                    +"\r\n\r\n请确认你在这台电脑旁，且 WBD 已断开。";
+                if(operation=="Apply"&&want)text+="\r\n已选择自动优先：其它发往默认网关的流量也可能换网卡。";
+                if(MessageBox.Show(this,text,"确认网络设置",MessageBoxButtons.YesNo,
+                    MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)
+                {report.AppendText("\r\n没有改动网卡。");return;}
+            }
+            report.Text=operation=="Apply"?"正在配置并等待宿主网卡取得地址，最多约一分钟。请不要退出。":
+                operation=="Undo"?"正在按记录撤销；网络可能暂时断开。":"正在读取 Windows 网络状态…";
             var result=await Task.Run(()=>UplinkProgram.Call(operation,id,remote,want,local,change));
             hasState=UplinkProgram.B(result,"State");
             if(operation=="List")
@@ -213,7 +250,8 @@ internal sealed class UplinkForm : Form
                     nic.Items.Add(new Adapter { Id=UplinkProgram.S(row,"Id"),Name=UplinkProgram.S(row,"Name"),
                         Description=UplinkProgram.S(row,"Description"),Status=UplinkProgram.S(row,"Status") });
                 }
-                for(int i=0;i<nic.Items.Count;i++)if(((Adapter)nic.Items[i]).Id==id){nic.SelectedIndex=i;break;}
+                var selection=id.Length==0?UplinkProgram.S(result,"ResumeAdapter"):id;
+                for(int i=0;i<nic.Items.Count;i++)if(((Adapter)nic.Items[i]).Id==selection){nic.SelectedIndex=i;break;}
                 if(nic.SelectedIndex<0 && nic.Items.Count==1)nic.SelectedIndex=0;
                 nic.EndUpdate();
             }
