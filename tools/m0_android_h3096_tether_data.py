@@ -905,6 +905,14 @@ print('H3102_PRIVATE_TCP_UDP_ROUNDTRIP_PASS')
                                 result["authenticated_outer_family"]="IPv6" if outer6 else "IPv4"
                             assert ping(first,f.SERVER4)
                             result["physical_after_stop"]=True
+                            if version>=11:
+                                for family in ("-4","-6"):
+                                    dump=f.guest("ip",family,"rule","show")
+                                    assert not re.search(r"(?m)^(838[89]|839[0-6]):",dump),dump
+                                reply=f.ns(first,"dig","-4","@10.248.79.4","+time=5","+tries=1",
+                                           "+short",f"global.{zone.excluded_nonce}.m0.test.","A",timeout=8).strip()
+                                assert reply=="192.0.2.41",reply
+                                result["actual_physical_dns_and_owned_rules_restored"]=True
                             result["direct_v6_after"]=ping(first,OUTER6,required=True if baseline6 else None) if local6 else "NO_FIXTURE_BASELINE"
         receipt.update(status="PASS",stage="COMPLETE")
     except Exception as e:
