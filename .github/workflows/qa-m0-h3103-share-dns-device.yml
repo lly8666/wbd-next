@@ -15,6 +15,7 @@ jobs:
       PRODUCT: 7ce76aea8294661cd009f4f69c38c1e8b66327f7
       WIRE_VERSION: "9"
       H3103_FIELD_POLICY: ${{ contains(github.event.head_commit.message, '[h3103-field-policy]') && '1' || '0' }}
+      H3103_DNS_SCOPE_AB: ${{ contains(github.event.head_commit.message, '[h3103-dns-scope-ab]') && '1' || '0' }}
       H3103_DNS_OFF_CONTROL: ${{ contains(github.event.head_commit.message, '[h3103-dns-off-control]') && '1' || '0' }}
       TETHER_RECEIPT: h3103-android-share-dns.json
       APK_RUN: '50735644592'

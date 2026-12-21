@@ -332,6 +332,7 @@ def main():
     build=3094+version
     field_policy=version>=8 and os.environ.get("H3103_FIELD_POLICY")=="1"
     dns_off_control=field_policy and os.environ.get("H3103_DNS_OFF_CONTROL")=="1"
+    dns_scope_ab=field_policy and version==9 and os.environ.get("H3103_DNS_SCOPE_AB")=="1"
     pkg={8:"org.wbdnext.rootclient.h3102sharetrace",9:"org.wbdnext.rootclient.h3103sharefix"}.get(
         version,f"org.wbdnext.rootclient.h{build}tether")
     apk=Path(f"candidate/WBD-Root-0.{build}-amd64.apk").resolve()
@@ -576,11 +577,24 @@ while True:
                                                12,"owned downstream DNS policy not read back")
                                     rules=f.guest("ip","-4","rule","show")
                                     assert "8393:" not in rules and "lookup 19861" in rules,rules
-                                    mark_fixture=("PREROUTING","-i",down,"-m","comment",
-                                                  "--comment","h3103-owned-oem-mark-fixture","-j","MARK",
-                                                  "--set-xmark","0x4000000/0x4000000")
-                                    f.guest("iptables","-w","2","-t","mangle","-I",*mark_fixture)
-                                    conn.callback(f.guest,"iptables","-w","2","-t","mangle","-D",*mark_fixture)
+                                    mark_base=("PREROUTING","-i",down)
+                                    mark_body=("-m","comment","--comment","h3103-owned-oem-mark-fixture","-j","MARK",
+                                               "--set-xmark","0x4000000/0x4000000")
+                                    if dns_scope_ab:
+                                        receipt["stage"]="DIRECT_DNS_BEFORE_ANY_FIXTURE_MARK"
+                                        print("H3103_CONTROL_DNS_BEFORE_FIXTURE",ordinary(first))
+                                        result["before_fixture_dns"]=dns(first,zone,reachable_v6=False,budget=5)
+                                        print("H3103_CONTROL_DNS_BEFORE_FIXTURE_PASS",result["before_fixture_dns"])
+                                        # Real device logs prove this marker on non-DNS
+                                        # ICMP, not on the DNS upstream itself.
+                                        qualifiers=[("-p","icmp"),("-p","tcp","-m","tcp","!","--dport","53"),
+                                                    ("-p","udp","-m","udp","!","--dport","53")]
+                                    else:
+                                        qualifiers=[()]
+                                    mark_fixtures=[mark_base+extra+mark_body for extra in qualifiers]
+                                    for mark_fixture in mark_fixtures:
+                                        f.guest("iptables","-w","2","-t","mangle","-I",*mark_fixture)
+                                        conn.callback(f.guest,"iptables","-w","2","-t","mangle","-D",*mark_fixture)
                                     result["oem_mark_fixture_without_touching_other_ingress"]=True
                                 dump=f.guest("dumpsys","-t","2","tethering","--short")
                                 result["owned_hal_report"]=next((l.strip() for l in dump.splitlines() if l.strip() in
@@ -718,7 +732,8 @@ print('H3102_PRIVATE_TCP_UDP_ROUNDTRIP_PASS')
                                                     assert "V4_PUBLIC_ANDROID_TETHER_STAGE_ICMP_DNS_END" in evidence
                                                     assert "V4_PUBLIC_ANDROID_TETHER_STAGE_ICMP_INPUT" not in evidence
                                                     # Rule removal must not disturb the existing marking actor.
-                                                    f.guest("iptables","-w","2","-t","mangle","-C",*mark_fixture)
+                                                    for mark_fixture in mark_fixtures:
+                                                        f.guest("iptables","-w","2","-t","mangle","-C",*mark_fixture)
                                                     assert "lookup 19861" not in f.guest("ip","-4","rule","show")
                                                     result["real_vendor_bit_preserved_and_non_dns_still_forwarded"]=True
                                                 else:
