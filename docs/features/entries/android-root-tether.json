@@ -26,12 +26,14 @@
     "r0/go_overlay/internal/v4productcli/dnsnative/system_relay_linux.go",
     "r0/go_overlay/internal/v4productcli/android_tether_topology_android.go",
     "r0/go_overlay/internal/v4productcli/rootjournal/tether_discovery.go",
-    "r0/go_overlay/internal/v4productcli/android_tether_evidence_android.go"
+    "r0/go_overlay/internal/v4productcli/android_tether_evidence_android.go",
+    "r0/go_overlay/internal/v4productcli/android_tether_packet_probe_android.go"
   ],
   "doc_refs": [
     "docs/devlog/M0/H3095-ANDROID-TETHER-BACKGROUND.md",
     "docs/devlog/M0/H3098-ANDROID-AUTO-TETHER.md",
-    "docs/devlog/M0/H3099-ANDROID-TETHER-READY-PATH.md"
+    "docs/devlog/M0/H3099-ANDROID-TETHER-READY-PATH.md",
+    "docs/devlog/M0/H3100-TETHER-ACTUAL-PACKET-PATH.md"
   ],
   "verification": [
     {

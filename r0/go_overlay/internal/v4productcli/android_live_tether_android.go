@@ -59,6 +59,7 @@ func recoverAndroidLiveTether() error {
         st,e:=os.Lstat(dir)
         if errors.Is(e,os.ErrNotExist){continue}
         if e!=nil || !st.IsDir() || st.Mode().Perm()!=0700 {return errors.New("unverified live tether journal directory")}
+        if e=rootjournal.RecoverTetherPathProbe(androidOwnedDNSFirewall,filepath.Join(dir,androidTetherPathJournal));e!=nil{log.Print("V4_PUBLIC_ANDROID_TETHER_PATH_CLEANUP_UNAVAILABLE")}
         if e=rootjournal.RecoverTether(androidOwnedIP,androidOwnedDNSFirewall,filepath.Join(dir,tetherLiveStateName),androidOwnedIPBatch);e!=nil{return e}
         if e=rootjournal.RecoverAndroidTetherBPF(filepath.Join(dir,tetherLiveBPF));e!=nil{return e}
     }
@@ -140,6 +141,7 @@ func openAndroidTetherSnapshotWatch(path string, out chan<- struct{}) (func(), e
 type androidLiveTetherOwner struct{
     scope androidLiveTetherScope
     route *rootjournal.TetherOwner
+    pathProbe *androidTetherPathProbe
     bpf *rootjournal.TetherBPFOwner
     unwatch func()
     v4,v6 *dnsnative.Relay
@@ -148,6 +150,7 @@ func (o *androidLiveTetherOwner) Close() error {
     if o==nil{return nil}
     if o.unwatch!=nil{o.unwatch()}
     var e error
+    if o.pathProbe!=nil{o.pathProbe.Close()}
     if o.route!=nil {reportAndroidTetherForwarding(o.route);e=o.route.Stop()}
     return errors.Join(e,o.bpf.Stop(e==nil),o.v6.Close(),o.v4.Close())
 }
@@ -196,6 +199,9 @@ func startAndroidLiveTetherSlot(scope androidLiveTetherScope,slot int,c config,t
     if e!=nil{return fail(e)}
     if plan.LegacyPriority{log.Print("V4_PUBLIC_ANDROID_TETHER_LEGACY_PRIORITY_APPLIED")}
     reportAndroidTetherFIB(scope,tun,addrs,direct)
+    if os.Getenv("WBD_ANDROID_TETHER_PACKET_WITNESS")=="1"{
+        o.pathProbe=startAndroidTetherPathProbe(dir,scope,slot,tun,c.rawInterface)
+    }
     return o,nil
 }
 

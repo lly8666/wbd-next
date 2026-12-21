@@ -675,6 +675,10 @@ public final class RootClientService extends Service {
         shell.append("chmod 600 \"$p/owner.pid\"; ");
         shell.append("echo WBD_PUBLIC_ROOT_OWNER_PID_WRITTEN; ");
         shell.append("LD_LIBRARY_PATH=\"$p\"; export LD_LIBRARY_PATH; ");
+        // Explicitly labelled diagnostic APK. Regular variants carry no
+        // active packet witness and incur no additional packet work.
+        if(automatic!=null&&getPackageName().equals("org.wbdnext.rootclient.h3100tether"))
+            shell.append("WBD_ANDROID_TETHER_PACKET_WITNESS=1; export WBD_ANDROID_TETHER_PACKET_WITNESS; ");
         shell.append("echo WBD_PUBLIC_ROOT_EXEC_ATTEMPTED; ");
         shell.append("exec \"$p/").append(nativeCode.executableName).append("\" ");
         shell.append(String.join(" ",quotedArgs));
@@ -852,6 +856,27 @@ public final class RootClientService extends Service {
                             case "V4_PUBLIC_ANDROID_TETHER_V4_FWD_UNAVAILABLE":trace(RootDiagnosticReceipt.Event.TETHER_V4_FWD_UNAVAILABLE);break;
                             case "V4_PUBLIC_ANDROID_TETHER_V4_SNAT_SEEN":trace(RootDiagnosticReceipt.Event.TETHER_V4_SNAT_SEEN);break;
                             case "V4_PUBLIC_ANDROID_TETHER_V4_SNAT_ZERO":trace(RootDiagnosticReceipt.Event.TETHER_V4_SNAT_ZERO);break;
+                            case "V4_PUBLIC_ANDROID_TETHER_PATH_ARMED":trace(RootDiagnosticReceipt.Event.TETHER_PATH_ARMED);break;
+                            case "V4_PUBLIC_ANDROID_TETHER_PATH_SELECTED_SEEN":trace(RootDiagnosticReceipt.Event.TETHER_PATH_SELECTED_SEEN);break;
+                            case "V4_PUBLIC_ANDROID_TETHER_PATH_SELECTED_NONE":trace(RootDiagnosticReceipt.Event.TETHER_PATH_SELECTED_NONE);break;
+                            case "V4_PUBLIC_ANDROID_TETHER_PATH_SELECTED_UNAVAILABLE":trace(RootDiagnosticReceipt.Event.TETHER_PATH_SELECTED_UNAVAILABLE);break;
+                            case "V4_PUBLIC_ANDROID_TETHER_PATH_MEMBER_SEEN":trace(RootDiagnosticReceipt.Event.TETHER_PATH_MEMBER_SEEN);break;
+                            case "V4_PUBLIC_ANDROID_TETHER_PATH_MEMBER_NONE":trace(RootDiagnosticReceipt.Event.TETHER_PATH_MEMBER_NONE);break;
+                            case "V4_PUBLIC_ANDROID_TETHER_PATH_MEMBER_UNAVAILABLE":trace(RootDiagnosticReceipt.Event.TETHER_PATH_MEMBER_UNAVAILABLE);break;
+                            case "V4_PUBLIC_ANDROID_TETHER_PATH_SOURCE_OTHER_SUBNET":trace(RootDiagnosticReceipt.Event.TETHER_PATH_SOURCE_OTHER_SUBNET);break;
+                            case "V4_PUBLIC_ANDROID_TETHER_PATH_COUNTERS_UNAVAILABLE":trace(RootDiagnosticReceipt.Event.TETHER_PATH_COUNTERS_UNAVAILABLE);break;
+                            case "V4_PUBLIC_ANDROID_TETHER_PATH_RAW_NONE":trace(RootDiagnosticReceipt.Event.TETHER_PATH_RAW_NONE);break;
+                            case "V4_PUBLIC_ANDROID_TETHER_PATH_RAW_OTHER_IF":trace(RootDiagnosticReceipt.Event.TETHER_PATH_RAW_OTHER_IF);break;
+                            case "V4_PUBLIC_ANDROID_TETHER_PATH_RAW_SELECTED":trace(RootDiagnosticReceipt.Event.TETHER_PATH_RAW_SELECTED);break;
+                            case "V4_PUBLIC_ANDROID_TETHER_PATH_FORWARD_NONE":trace(RootDiagnosticReceipt.Event.TETHER_PATH_FORWARD_NONE);break;
+                            case "V4_PUBLIC_ANDROID_TETHER_PATH_FORWARD_OTHER":trace(RootDiagnosticReceipt.Event.TETHER_PATH_FORWARD_OTHER);break;
+                            case "V4_PUBLIC_ANDROID_TETHER_PATH_FORWARD_TUN":trace(RootDiagnosticReceipt.Event.TETHER_PATH_FORWARD_TUN);break;
+                            case "V4_PUBLIC_ANDROID_TETHER_PATH_REAL_FIB_TUN":trace(RootDiagnosticReceipt.Event.TETHER_PATH_REAL_FIB_TUN);break;
+                            case "V4_PUBLIC_ANDROID_TETHER_PATH_REAL_FIB_OTHER":trace(RootDiagnosticReceipt.Event.TETHER_PATH_REAL_FIB_OTHER);break;
+                            case "V4_PUBLIC_ANDROID_TETHER_PATH_REAL_FIB_UNAVAILABLE":trace(RootDiagnosticReceipt.Event.TETHER_PATH_REAL_FIB_UNAVAILABLE);break;
+                            case "V4_PUBLIC_ANDROID_TETHER_PATH_FORWARDING_DISABLED":trace(RootDiagnosticReceipt.Event.TETHER_PATH_FORWARDING_DISABLED);break;
+                            case "V4_PUBLIC_ANDROID_TETHER_PATH_RPF_STRICT":trace(RootDiagnosticReceipt.Event.TETHER_PATH_RPF_STRICT);break;
+                            case "V4_PUBLIC_ANDROID_TETHER_PATH_CLEANUP_UNAVAILABLE":trace(RootDiagnosticReceipt.Event.TETHER_PATH_CLEANUP_UNAVAILABLE);break;
                             case "V4_PUBLIC_ANDROID_TETHER_AUTO_READY":tetherStatus="共享路由已安装 · 客机仅 IPv4";trace(RootDiagnosticReceipt.Event.TETHER_AUTO_READY);break;
                             case "V4_PUBLIC_ANDROID_SYSTEM_DNS_CACHE_FLUSHED":trace(RootDiagnosticReceipt.Event.SYSTEM_DNS_CACHE_FLUSHED);break;
                             case "V4_PUBLIC_ANDROID_SYSTEM_DNS_CACHE_UNVERIFIED":trace(RootDiagnosticReceipt.Event.SYSTEM_DNS_CACHE_UNVERIFIED);break;
