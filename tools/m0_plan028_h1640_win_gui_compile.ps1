@@ -241,6 +241,10 @@ $exitReplacement=@'
 }
 '@
 $sourceText=$sourceText.Replace($exitAnchor,$exitReplacement.TrimEnd())
+$view=Join-Path $PSScriptRoot 'windows-gui'
+. (Join-Path $view 'ApplyView.ps1')
+$sourceText=Set-H3114WindowsView $sourceText $IncludeUplink.IsPresent
+$source+=@('UiDpi.cs','MainView.cs'|ForEach-Object {Join-Path $view $_})
 [IO.File]::WriteAllText($derivedMain,$sourceText,[Text.UTF8Encoding]::new($false))
 # Run the source-donor GUI field-by-field / actual Go --check-config regression
 # with the 029B/H2202 additions: stale test fixture must not be mistaken for
@@ -487,20 +491,32 @@ foreach($key in $add.Keys){
   if($fields.Contains($key) -and @($fields[$key]).Count -ne 3){throw "H2204 current GUI field metadata malformed: $key"}
   $fields[$key]=@($add[$key][0],$add[$key][1],$add[$key][2])
 }
+$labels=Get-Content -LiteralPath (Join-Path $view 'copy.json') -Raw -Encoding UTF8 | ConvertFrom-Json -AsHashtable
+foreach($key in $labels.Keys){
+    if(!$fields.Contains($key)){throw "Unknown field copy key: $key"}
+    $fields[$key]=@($labels[$key][0],$labels[$key][1],$labels[$key][2])
+}
 $fieldsJson=ConvertTo-Json -InputObject $fields -Depth 6
 [IO.File]::WriteAllText($derivedFields,$fieldsJson,[Text.UTF8Encoding]::new($false))
 $srcHash=(Get-FileHash $derivedMain -Algorithm SHA256).Hash.ToLowerInvariant()
 $fieldsHash=(Get-FileHash $derivedFields -Algorithm SHA256).Hash.ToLowerInvariant()
-[ordered]@{schema_version=1;source_sha=$SourceSHA;mode='PLAN029_CN_IP_DOMAIN_DISPLAY_ONLY';
+[ordered]@{schema_version=1;source_sha=$SourceSHA;mode='H3114_DPI_AND_NETWORK_EDITOR';
   derived_mainform_sha256=$srcHash;derived_fields_sha256=$fieldsHash;
   original_go_donor_mutated=$false;os_applied='NOT_RUN'}|
   ConvertTo-Json|Set-Content -Encoding UTF8 (Join-Path $out 'gui-overlay-source.json')
 $manifest=Join-Path $root 'windows/gui/app.manifest'
 if(-not(Test-Path $manifest)){throw 'GUI app.manifest absent'}
-& $csc /nologo /noconfig /nostdlib+ /langversion:latest /target:winexe /platform:x64 /optimize+ /deterministic+ /utf8output /codepage:65001 ('/out:'+(Join-Path $out 'WBD.exe')) ('/win32manifest:'+$manifest) @refs @source $gen
+$manifestText=[IO.File]::ReadAllText($manifest,[Text.Encoding]::UTF8)
+$manifestText=[regex]::Replace($manifestText,'(?m)^\s*<dpiAware[^>]+>[^<]+</dpiAware>?
+','')
+$manifest=Join-Path $out 'WBD-DPI.manifest'
+[IO.File]::WriteAllText($manifest,$manifestText,[Text.UTF8Encoding]::new($false))
+$icon=Join-Path $view 'wbd.ico'
+& $csc /nologo /noconfig /nostdlib+ /langversion:latest /target:winexe /platform:x64 /optimize+ /deterministic+ /utf8output /codepage:65001 ('/out:'+(Join-Path $out 'WBD.exe')) ('/win32manifest:'+$manifest) ('/win32icon:'+$icon) @refs @source $gen
 if($LASTEXITCODE -ne 0){throw "source-locked WinForms C# compilation failed exit=$LASTEXITCODE"}
 Remove-Item -LiteralPath $gen
-Copy-Item -LiteralPath (Join-Path $root 'windows/gui/WBD.exe.config') -Destination $out
+Remove-Item -LiteralPath $manifest
+Copy-Item -LiteralPath (Join-Path $view 'winforms.config') -Destination (Join-Path $out 'WBD.exe.config')
 # Exact derived field catalog has already been written with the immutable
 # source fingerprint; do NOT copy donor fields back over the 029 hints.
 if(-not(Test-Path $derivedFields)){throw 'PLAN029 derived GUI fields absent'}

@@ -80,9 +80,9 @@ namespace Wbd.Gui {
             windowsUplinkStatus=new Label{AutoSize=true,Name="WindowsUplinkStatus",ForeColor=Color.FromArgb(37,99,235),Padding=new Padding(3,4,3,2)};
             box.Controls.Add(windowsUplinkStatus);
             var row=new FlowLayoutPanel{AutoSize=true,WrapContents=false};
-            var setup=Button("虚拟交换机配置／注销",async()=>await RunAsync(ChooseWindowsUplinkAsync));
+            var setup=Button("配置或注销交换机",async()=>await RunAsync(ChooseWindowsUplinkAsync));
             setup.Name="ConfigureWindowsUplink";
-            var auto=Button("使用系统自动出口",()=>Try(()=>{
+            var auto=Button("恢复自动出口",()=>Try(()=>{
                 RequireWindowsUplinkIdle();
                 WindowsUplinkSelection.Save(store,null);
                 RefreshWindowsUplink();
@@ -90,7 +90,7 @@ namespace Wbd.Gui {
             }));
             auto.Name="AutoWindowsUplink";
             row.Controls.Add(setup);row.Controls.Add(auto);box.Controls.Add(row);
-            box.Controls.Add(Note("可选。未配置时保持原来的系统自动选路。若使用 Wi‑Fi 虚拟交换机，先断开 WBD 并在本机设置。"));
+            box.Controls.Add(Note("改出口前先断开 WBD。"));
             RefreshWindowsUplink();
             return box;
         }

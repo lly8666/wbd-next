@@ -24,12 +24,15 @@ try {
     $exe=Join-Path $out 'WBD-Uplink-Setup.exe'
     $man=Join-Path $src 'UplinkSetup.manifest'
     $back=Join-Path $src 'Backend.ps1'
+    $view=Join-Path $src '../windows-gui'
+    $icon=Join-Path $view 'wbd.ico'
     $args=@('/nologo','/codepage:65001','/target:winexe','/platform:x64','/optimize+','/define:WBD_CLIENT_UPLINK',
-        "/win32manifest:$man","/resource:$back,Wbd.Uplink.Backend","/resource:$hash,Wbd.Uplink.ProbeSha",
+        "/win32manifest:$man","/win32icon:$icon","/resource:$back,Wbd.Uplink.Backend","/resource:$hash,Wbd.Uplink.ProbeSha",
         "/r:$sma",'/r:System.Drawing.dll','/r:System.Windows.Forms.dll','/r:System.Web.Extensions.dll',"/out:$exe",
-        (Join-Path $src 'UplinkSetup.cs'),(Join-Path $src 'HcnRead.cs'))
+        (Join-Path $src 'UplinkSetup.cs'),(Join-Path $src 'HcnRead.cs'),(Join-Path $view 'UiDpi.cs'))
     & $csc @args
     if($LASTEXITCODE -ne 0){throw 'uplink configuration client compile failed'}
+    Copy-Item -LiteralPath (Join-Path $view 'winforms.config') -Destination ($exe+'.config')
 } finally {
     Remove-Item -LiteralPath $temp -Recurse -Force
 }

@@ -191,27 +191,28 @@ internal sealed class UplinkForm : Form
     internal UplinkForm(bool pickForWbd=false)
     {
         this.pickForWbd=pickForWbd;
-        Text=pickForWbd?"WBD · 虚拟交换机出口":"WBD 上游网卡配置 · H3111";
-        Font=new Font("Microsoft YaHei UI",10);
-        MinimumSize=new Size(685,505); Size=new Size(790,560);
+        Text=pickForWbd?"WBD · 虚拟交换机出口":"WBD 上游网卡配置";
+        Font=new Font("Microsoft YaHei UI",9);
+        Wbd.Presentation.UiDpi.Begin(this,typeof(UplinkForm),new Size(724,460));
+        Wbd.Presentation.UiDpi.FitScreen(this,new Size(450,340));
         StartPosition=FormStartPosition.CenterScreen;
         var grid=new TableLayoutPanel{Dock=DockStyle.Fill,Padding=new Padding(17,13,17,16),ColumnCount=1,RowCount=8};
         for(int i=0;i<7;i++)grid.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         grid.RowStyles.Add(new RowStyle(SizeType.Percent,100));
         grid.Controls.Add(new Label{AutoSize=true,Text=pickForWbd?
-            "已有外部交换机可直接选用。否则选已联网的网卡配置，再点「选用当前出口」。":
-            "选已联网的物理网卡。缺少 Hyper-V 时，可先在本工具启用必需组件。",Padding=new Padding(0,0,0,8)},0,0);
-        grid.Controls.Add(new Label{AutoSize=true,Text="上游网卡（现有外部交换机可核实则复用）"},0,1);
+            "选用已有交换机，或用联网网卡新建。":
+            "选一张联网的物理网卡。",Padding=new Padding(0,0,0,8)},0,0);
+        grid.Controls.Add(new Label{AutoSize=true,Text="上游网卡"},0,1);
         nic.Name="PhysicalAdapters";nic.DropDownStyle=ComboBoxStyle.DropDownList;nic.Width=600;nic.Dock=DockStyle.Fill;
         grid.Controls.Add(nic,0,2);
-        grid.Controls.Add(new Label{AutoSize=true,Text="服务器 IP（可选，只校验该 IP 的实际选路；留空检查默认出口）",
+        grid.Controls.Add(new Label{AutoSize=true,Text="服务器 IP（可选，留空检查默认出口）",
             Padding=new Padding(0,5,0,1)},0,3);
         peer.Name="PeerIPAddress";peer.MaxLength=64;peer.Dock=DockStyle.Fill;
         grid.Controls.Add(peer,0,4);
         prefer.Name="PreferDefaultRoute";prefer.AutoSize=true;
-        prefer.Text="必要时设为 Windows 首选默认出口（可能影响其他程序，默认不改）";
+        prefer.Text="设为 Windows 默认出口（影响其他程序）";
         if(!pickForWbd)grid.Controls.Add(prefer,0,5);
-        else grid.Controls.Add(new Label{AutoSize=true,Text="仅 WBD 使用选定出口，不接管 Windows 默认出口。"},0,5);
+        else grid.Controls.Add(new Label{AutoSize=true,Text="出口只用于 WBD。"},0,5);
         var buttons=new FlowLayoutPanel{Dock=DockStyle.Fill,AutoSize=true,WrapContents=true,Margin=new Padding(0,5,0,9)};
         Setup(refresh,"RefreshUplink","刷新网卡");Setup(apply,"ApplyUplink","配置所选网卡");
         Setup(check,"StatusUplink","检查配置／兼容性");Setup(undo,"UndoUplink","撤销工具改动");
@@ -263,8 +264,8 @@ internal sealed class UplinkForm : Form
         if(pickForWbd || !hasState || !local)return;
         e.Cancel=true;
         var decision=MessageBox.Show(this,
-            "是否先撤销工具改动再退出？\r\n\r\n是：撤销并检查物理网卡，可能短暂断网。请先断开 WBD。"+
-            "\r\n否：保留配置给 WBD 使用，仅关闭工具。\r\n取消：留在工具中。",
+            "先撤销再退出？撤销可能短暂断网，请先断开 WBD。"+
+            "\r\n选「否」会保留当前配置。",
             "退出上游配置工具",MessageBoxButtons.YesNoCancel,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2);
         if(decision==DialogResult.No)CloseApproved();
         else if(decision==DialogResult.Yes)await Invoke("Undo",true,true);
@@ -277,21 +278,35 @@ internal sealed class UplinkForm : Form
         SelectedGuid=id.ToString("D");SelectedAlias=alias;CloseApproved();
     }
 
+    internal static Form BuildPicker(string caption,IEnumerable<string> labels,Font font)
+    {
+        var dialog=new Form{Text=caption,StartPosition=FormStartPosition.CenterParent,
+            FormBorderStyle=FormBorderStyle.FixedDialog,MinimizeBox=false,MaximizeBox=false,
+            ShowInTaskbar=false,Font=font};
+        Wbd.Presentation.UiDpi.Begin(dialog,typeof(UplinkForm),new Size(465,104));
+        Wbd.Presentation.UiDpi.FitScreen(dialog,new Size(300,145));
+        var grid=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=2,Padding=new Padding(12)};
+        grid.RowStyles.Add(new RowStyle(SizeType.Percent,100));
+        grid.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        var list=new ComboBox{Name="UplinkChoices",DropDownStyle=ComboBoxStyle.DropDownList,Dock=DockStyle.Top};
+        list.Items.AddRange(labels.Cast<object>().ToArray());
+        var go=new Button{Name="ConfirmUplinkChoice",Text="确认选择",AutoSize=true,Enabled=false,DialogResult=DialogResult.OK};
+        var cancel=new Button{Name="CancelUplinkChoice",Text="取消",AutoSize=true,DialogResult=DialogResult.Cancel};
+        var actions=new FlowLayoutPanel{AutoSize=true,Dock=DockStyle.Fill,FlowDirection=FlowDirection.RightToLeft};
+        actions.Controls.Add(cancel);actions.Controls.Add(go);
+        list.SelectedIndexChanged+=(sender,e)=>go.Enabled=list.SelectedIndex>=0;
+        grid.Controls.Add(list,0,0);grid.Controls.Add(actions,0,1);dialog.Controls.Add(grid);
+        dialog.AcceptButton=go;dialog.CancelButton=cancel;
+        return dialog;
+    }
+
     Dictionary<string,object> ChooseRow(string caption,IEnumerable<Dictionary<string,object>> rows,Func<Dictionary<string,object>,string> label)
     {
         var items=rows.ToList();
         if(items.Count==0)return null;
-        using(var dialog=new Form{Text=caption,StartPosition=FormStartPosition.CenterParent,
-            FormBorderStyle=FormBorderStyle.FixedDialog,MinimizeBox=false,MaximizeBox=false,ShowInTaskbar=false,
-            Font=Font,ClientSize=new Size(615,110)})
+        using(var dialog=BuildPicker(caption,items.Select(label),Font))
         {
-            var list=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList,Left=13,Top=13,Width=588};
-            foreach(var row in items)list.Items.Add(label(row));
-            var go=new Button{Text="确认选择",Left=404,Top=57,Width=96,Enabled=false};
-            var cancel=new Button{Text="取消",Left=507,Top=57,Width=94,DialogResult=DialogResult.Cancel};
-            list.SelectedIndexChanged+=(s,e)=>go.Enabled=list.SelectedIndex>=0;
-            go.Click+=(s,e)=>dialog.DialogResult=DialogResult.OK;
-            dialog.Controls.AddRange(new Control[]{list,go,cancel});dialog.AcceptButton=go;dialog.CancelButton=cancel;
+            var list=(ComboBox)dialog.Controls.Find("UplinkChoices",true).Single();
             return dialog.ShowDialog(this)==DialogResult.OK&&list.SelectedIndex>=0?items[list.SelectedIndex]:null;
         }
     }
@@ -370,10 +385,10 @@ internal sealed class UplinkForm : Form
             if(change && !undoOnExit)
             {
                 string text=(operation=="Undo"?
-                    "撤销只处理工具记录的网络改动；既有交换机和 Hyper-V 组件保留。":
-                    "准备配置 "+(a==null?"":a.Name)+"。创建外部交换机可能让机器暂时断网。")
+                    "撤销本工具的网络改动？已有交换机和 Hyper-V 组件会保留。":
+                    "准备配置 "+(a==null?"":a.Name)+"，可能短暂断网。")
                     +"\r\n\r\n请确认你在这台电脑旁，且 WBD 已断开。";
-                if(operation=="Apply"&&want)text+="\r\n已选择自动优先：其它发往默认网关的流量也可能换网卡。";
+                if(operation=="Apply"&&want)text+="\r\n其他程序的默认出口也可能切换。";
                 if(MessageBox.Show(this,text,"确认网络设置",MessageBoxButtons.YesNo,
                     MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)
                 {report.AppendText("\r\n没有改动网卡。");return;}
