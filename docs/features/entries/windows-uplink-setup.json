@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "id": "windows-uplink-setup",
-  "name": "Windows 上游网卡配置工具",
-  "summary": "Windows 工具只读核查 HCN，在支持的系统配置外部 vEthernet，按事务撤销并核验原物理网卡；不绕过家庭版限制。",
+  "name": "Windows 可选虚拟交换机出口",
+  "summary": "Windows 客户端可选用外部 vEthernet；默认采用现有系统自动选路，复用 H3109 无图形管理器配置，并按当前客户端自有记录注销、恢复。",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-win-android-integration-h3085",
@@ -15,23 +15,27 @@
     "xdp_probe": "Generic queue 0 RX/TX bind/activate only",
     "minimal_hyperv": "prompt for missing inbox Windows client features; no automatic restart",
     "hcn_read_only": true,
-    "exit": "默认保留给 WBD；确认后可撤销并退出"
+    "exit": "断开或退出只释放隧道；明确注销才撤销本客户端记录的外部交换机",
+    "client_route": "Windows automatic; explicit vEthernet only after choosing it"
   },
   "usage": {
-    "cli": "无新增 WBD 参数，配置工具不管理服务器凭据。",
-    "config": "每次只管理一个外部交换机配置；默认保留主机接口优先级。",
-    "gui": "WBD-Uplink-Setup.exe → 选择联网的物理网卡 → 配置；若缺组件则按提示启用 Hyper-V。"
+    "cli": "--uplink-guid 可选；空值保持自动。不改变认证或服务端设置。",
+    "config": "data/windows-uplink.json 保存本包选用的宿主 GUID。自有交换机使用固定新记录，不迁移旧工具。",
+    "gui": "WBD.exe → 网络 → 虚拟交换机配置／注销；选择现有的外部交换机，或先选择物理网卡并配置。"
   },
   "code_refs": [
     "tools/windows-uplink-configurator/UplinkSetup.cs",
     "tools/windows-uplink-configurator/Backend.ps1",
     "tools/windows-uplink-configurator/BindProbe.cpp",
-    "tools/windows-uplink-configurator/HcnRead.cs"
+    "tools/windows-uplink-configurator/HcnRead.cs",
+    "tools/m0_h3111_windows_uplink_ui.cs",
+    "r0/go_overlay/internal/windowsclient/native_selected_uplink_windows.go"
   ],
   "doc_refs": [
     "docs/devlog/M0/H3093-WINDOWS-UPLINK-SETUP.md",
     "docs/devlog/M0/H3094-WINDOWS-UPLINK-HYPERV.md",
-    "docs/devlog/M0/H3109-WINDOWS-UPLINK-HCN-RECOVERY.md"
+    "docs/devlog/M0/H3109-WINDOWS-UPLINK-HCN-RECOVERY.md",
+    "docs/devlog/M0/H3111-WINDOWS-CLIENT-UPLINK.md"
   ],
   "verification": [
     {

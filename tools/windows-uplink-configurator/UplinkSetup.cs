@@ -326,6 +326,7 @@ internal sealed class UplinkForm : Form
         string id=a==null?"":a.Id, remote=operation=="List"||operation=="Undo"||operation=="Compatibility"?"":peer.Text.Trim();
         bool want=!pickForWbd&&prefer.Checked;
         if(change&&!local){report.Text="远程桌面或非交互会话只能检查。请在电脑旁操作。";return;}
+        if(operation=="List"||operation=="Check"||operation=="Apply"){readyGuid=""; readyAlias="";}
         busy=true;UpdateButtons();
         try
         {
