@@ -573,7 +573,7 @@ while True:
                                     assert "8393:" not in rules and "lookup 19861" in rules,rules
                                     mark_fixture=("PREROUTING","-i",down,"-m","comment",
                                                   "--comment","h3103-owned-oem-mark-fixture","-j","MARK",
-                                                  "--set-xmark","0x4000012/0x40000ff")
+                                                  "--set-xmark","0x4000000/0x4000000")
                                     f.guest("iptables","-w","2","-t","mangle","-I",*mark_fixture)
                                     conn.callback(f.guest,"iptables","-w","2","-t","mangle","-D",*mark_fixture)
                                     result["oem_mark_fixture_without_touching_other_ingress"]=True
@@ -615,7 +615,7 @@ print('H3102_PRIVATE_TCP_UDP_ROUNDTRIP_PASS')
                                     marked_query=f.call(
                                         ["adb","-s",f.SERIAL,"shell","ip","-4","route","get",TARGET,
                                           "from","192.168.49.20","iif",down,"ipproto","icmp","mark",
-                                         "0x4000012" if version==9 else "0x0"],
+                                         "0x4000000" if version==9 else "0x0"],
                                         timeout=7,check=False)
                                     can_replay_mark=marked_query.returncode==0
                                     if can_replay_mark:
@@ -627,7 +627,25 @@ print('H3102_PRIVATE_TCP_UDP_ROUNDTRIP_PASS')
                                 result["ipv6_block"]=declined6 if baseline6 else "NO_BASELINE"
                                 if version>1:
                                     receipt["stage"]="DIRECT_DNS_"+case.upper()
-                                    result["dns"]=dns(first,zone,reachable_v6=local6)
+                                    if version==9:
+                                        # Counter-only witness on the isolated lab's UDP DNS tuple.
+                                        witness=("-i",down,"-d","192.0.2.53/32","-p","udp","-m","udp",
+                                                 "--dport","53","-m","comment","--comment","h3103-lab-dns-udp")
+                                        for tbl,chain in (("raw","PREROUTING"),("mangle","INPUT"),("mangle","FORWARD")):
+                                            f.guest("iptables","-w","2","-t",tbl,"-I",chain,"1",*witness)
+                                            conn.callback(f.guest,"iptables","-w","2","-t",tbl,"-D",chain,*witness)
+                                    try:
+                                        result["dns"]=dns(first,zone,reachable_v6=local6)
+                                    except BaseException:
+                                        if version==9:
+                                            for tbl,chain in (("raw","PREROUTING"),("mangle","PREROUTING"),
+                                                              ("mangle","INPUT"),("mangle","FORWARD")):
+                                                rules=f.guest("iptables","-w","2","-t",tbl,"-vxnL",chain)
+                                                print("H3103_LAB_DNS_STAGE",tbl,chain,*[
+                                                    x.strip() for x in rules.splitlines() if "h3103-lab-dns-udp" in x
+                                                    or ("TPROXY" in x and "wbd-next-root-tether" in x)],sep=" | ")
+                                            print("H3103_LAB_DNS_AUTHORITY_ROLES",[(row["case"],role) for row,role in zone.authority_rows()])
+                                        raise
                                     assert zone.selected_nonce not in advert.read_text()
                                     assert zone.selected_nonce not in wire.read_text()
                                     roles={(row["case"],role) for role,row in zone.authority_rows() if row["qtype"]=="A"}
