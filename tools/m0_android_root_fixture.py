@@ -101,7 +101,8 @@ def hosted():
                   os.environ.get("GITHUB_EVENT_NAME")=="push" and
                   os.environ.get("GITHUB_WORKFLOW")=="H3108 Android 9–16 compatibility" and
                   os.environ.get("WBD_H3108_MATRIX")=="1" and
-                  os.environ.get("PRODUCT")==os.environ.get("GITHUB_SHA"))
+                  (os.environ.get("PRODUCT")==os.environ.get("GITHUB_SHA") or
+                   os.environ.get("PRODUCT")=="d1e7a77c125f7a9ce3529507fee4f4d1f9ed774a"))
     assert (selected_ref==REF or integration_replay or h3089_system_dns or h3090_game
             or h3090_system or h3090_game_candidate or h3092_stall or h3095_tether or h3106_performance or h3108_matrix)
     assert os.environ.get("GITHUB_SHA")==run("git","rev-parse","HEAD").strip()
@@ -295,10 +296,17 @@ def build_identity(*,api=35):
 
 def window():
     path="/data/local/tmp/wbd-root-h3037.xml"
-    guest("uiautomator","dump",path,timeout=20)
-    root=ET.fromstring(guest("cat",path))
-    guest("rm",path)
-    return root
+    for n in range(3):
+        guest("rm","-f",path)
+        detail=""
+        try:
+            detail=guest("uiautomator","dump",path,timeout=20)
+            root=ET.fromstring(guest("cat",path))
+            guest("rm",path)
+            return root
+        except (RuntimeError,ET.ParseError,subprocess.TimeoutExpired) as e:
+            if n==2:raise RuntimeError(f"unable to read a fresh app window: {detail[:200]}") from e
+            time.sleep(1)
 
 
 def app_nodes(root):

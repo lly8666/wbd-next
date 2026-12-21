@@ -40,18 +40,20 @@ def sharing_toggle():
     try:
         f.click_tab("应用")
         c=f.find_view("M0_TETHER_SHARING",scroll=True)
-        assert c.get("enabled")=="true" and c.get("checked")=="false"
+        assert c.get("enabled")=="true" and c.get("checked")=="false","initial all-app sharing checkbox"
         f.click(c)
-        assert f.find_view("M0_TETHER_SHARING",scroll=True).get("checked")=="true"
+        assert f.find_view("M0_TETHER_SHARING",scroll=True).get("checked")=="true","sharing selection readback"
         f.click(f.find_view("M0_TETHER_SHARING",scroll=True))
         f.click_tab("设置")
         c=f.find_view("M0_TETHER_FULL_CONE",scroll=True)
         f.click(c)
+        assert f.find_view("M0_TETHER_FULL_CONE",scroll=True).get("checked")=="true","Full Cone selection readback"
+        f.guest("input","keyevent","KEYCODE_HOME")
         f.guest("am","force-stop",PACKAGE)
         f.launch_menu()
         f.click_tab("设置")
         c=f.find_view("M0_TETHER_FULL_CONE",scroll=True)
-        assert c.get("checked")=="true"
+        assert c.get("checked")=="true","Full Cone preference after relaunch"
         f.click(c)
         return {"sharing_toggle_enabled":True,"full_cone_persisted_in_settings":True}
     finally:
@@ -82,7 +84,7 @@ def main():
                     blob=payload.read("assets/native-amd64/"+a)
                     assert hashlib.sha256(blob).hexdigest()==meta["sha256"][n]
                     (runner/n).write_bytes(blob)
-            with f.wire("ethernet"),f.owned_dhcp(runner) as lease,f.emulator(runner,api=api):
+            with f.wire("wifi"),f.owned_dhcp(runner) as lease,f.emulator(runner,"wifi",True,api=api):
                 record["build"]=f.build_identity(api=api)
                 try:
                     assert "Success" in f.adb("install","-r",apk,timeout=85)
@@ -98,21 +100,26 @@ def main():
                     with f.root_guest() as enforcing:
                         record["selinux"]=enforcing
                         record["stock_sharing_status"]=stock_tether_status()
-                        link=f.witness_links({},lease,require_ipv6=False)
+                        record["core_stage"]="OWNED_WIFI_DHCP"
+                        link=f.witness_links({},lease,require_ipv6=False,medium="wifi")
                         (runner/"ordinary").mkdir()
-                        net=android_network(runner,runner/"ordinary",link["guest_iface"],"ethernet")
+                        record["core_stage"]="ORDINARY_ANDROID_NETWORK"
+                        net=android_network(runner,runner/"ordinary",link["guest_iface"],"wifi")
                         fixture=runner/"business"
                         fixture.mkdir()
                         exit_info={}
-                        data=qualified_service(fixture,linux,runner/"wbd-v4-client",runner/"libwbd_engine.so",
+                        record["core_stage"]="NATIVE_TUN_BUSINESS"
+                        qualified_service(fixture,linux,runner/"wbd-v4-client",runner/"libwbd_engine.so",
                             link["guest_iface"],"normal4",net,outer_mtu=1350,fixture_exit=exit_info)
                         assert exit_info.get("client_exit_code")==0
+                        record["core_stage"]="COMPLETE"
                         record["rooted_native_data"]="PASS"
                         record["native"]={"normal_off":True,"unbound_ordinary_app_tcp_udp":True,
                                           "joined_stop":True,"authenticated_outer_ipv4":True}
                 except Exception as e:
                     if record["rooted_native_data"]!="PASS":record["rooted_native_data"]="FAILED"
-                    failures.append(("core",repr(e)[-1000:]))
+                    message=repr(e)
+                    failures.append(("core",message if len(message)<=900 else message[:490]+" ... "+message[-380:]))
                     log=runner/"business/android-root-client.log"
                     if log.is_file():
                         record["native_last_stages"]=[

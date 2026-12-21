@@ -209,7 +209,7 @@ def install_typed_roster_probe(guest,legacy=False):
     script=("#!/system/bin/sh\n"
             f'if [ {observation} ]; then\n'
             '  /system/bin/cat '+guest+'/tether-test-report || exit 1\n'
-            '  /system/bin/dumpsys "$@" | /system/bin/grep -E "^ +Offload (HALs not started|HALs started|disabled)$" || :\n'
+            '  /system/bin/dumpsys "$@" | /system/bin/grep -E "^ +(Offload (HALs not started|HALs started|disabled)|Upstream wanted: (true|false)|Current upstream interface[(]s[)]: null)$" || :\n'
             '  exit 0\n'
             'fi\n'
             'exec /system/bin/dumpsys "$@"\n')
