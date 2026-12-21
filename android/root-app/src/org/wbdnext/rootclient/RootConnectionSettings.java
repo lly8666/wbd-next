@@ -420,7 +420,7 @@ final class RootConnectionSettings {
                 p.getProperty("account",""),
                 Integer.parseInt(p.getProperty("port","-1")),
                 Integer.parseInt(p.getProperty("outer_mtu","-1")),
-                Integer.parseInt(p.getProperty("tun_queue","-1")),
+                RootM0ConnectionOptions.ROOT_TUN_TX_QUEUE, // tolerate old 500 values on import
                 p.getProperty("cipher",""),p.getProperty("padding",""),
                 p.getProperty("fec_mode",""),
                 Integer.parseInt(p.getProperty("fec_profile","-1")),
@@ -437,7 +437,7 @@ final class RootConnectionSettings {
                 p.containsKey("app_tcp_dns")&&flag(p,"app_tcp_dns"),
                 p.containsKey("tether_sharing")&&flag(p,"tether_sharing"),
                 p.containsKey("system_dns")&&flag(p,"system_dns"),
-                p.containsKey("system_dns6")&&flag(p,"system_dns6"),p.getProperty("ipv6_gateway",""),p.getProperty("ipv6_direct_cidrs",""),p.getProperty("tunnel_dns_upstream",RootPhysicalDNSUpstream.TUNNEL_DEFAULT),p.getProperty("game4_copy_schedule","stagger-4-50-140"),p.containsKey("cn_ip_direct")&&flag(p,"cn_ip_direct"),p.containsKey("outer_repair")&&flag(p,"outer_repair")).withM0Options(p);
+                p.containsKey("system_dns6")&&flag(p,"system_dns6"),p.getProperty("ipv6_gateway",""),p.getProperty("ipv6_direct_cidrs",""),p.getProperty("tunnel_dns_upstream",RootPhysicalDNSUpstream.TUNNEL_DEFAULT),p.getProperty("game4_copy_schedule","stagger-4-50-140"),p.containsKey("cn_ip_direct")&&flag(p,"cn_ip_direct"),p.containsKey("outer_repair")?flag(p,"outer_repair"):RootM0ConnectionOptions.DEFAULT_OUTER_REPAIR).withM0Options(p);
         }catch(IllegalArgumentException invalid){
             return null;
         }

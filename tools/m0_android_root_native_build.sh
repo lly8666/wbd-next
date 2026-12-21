@@ -94,8 +94,40 @@ for name in ("short.go", "cache.go"):
 PY
 # Android prepares the rooted share outside the unchanged transport entry.
 cp r0/go_overlay/cmd/wbd-v4-client/main_android.go "$legacy/cmd/wbd-v4-client/main.go"
-# Android builds use the existing portable crypto/FEC primitives. Do not link
-# Linux glibc/ISA-L artifacts or compile the older desktop probe feature.
+# Same pinned ISA-L erasure codec as Linux, compiled for the actual Bionic
+# ABI and API level. Linking a Linux/glibc archive (even when both say
+# AArch64) is not supported. No compression or crypto units are needed.
+isa_source=c387163fcbca62701d646149564c550c78a4f985
+isa="$stage/isa-l"
+git init -q "$isa"
+git -C "$isa" fetch -q --no-tags --depth 1 https://github.com/intel/isa-l.git "$isa_source"
+git -C "$isa" checkout -q --detach FETCH_HEAD
+test "$(git -C "$isa" rev-parse HEAD)" = "$isa_source"
+export WBD_ISAL_PREFIX="$stage/isal-prefix"
+export WBD_ISAL_SOURCE_SHA="$isa_source" WBD_ISAL_ARTIFACT_TARGET="$target"
+mkdir -p "$WBD_ISAL_PREFIX/lib"
+case "$arch" in
+    arm64)
+        make -C "$isa" -f Makefile.unx -j2 units=erasure_code host_cpu=aarch64 arch=aarch64 \
+            CC="$cc" AR="$tool/llvm-ar" CFLAGS_aarch64=-fPIC ASFLAGS_aarch64="-c -fPIC" lib
+        ;;
+    amd64)
+        asm="$(command -v nasm)" # Android x86_64 erasure_code uses upstream NASM.
+        make -C "$isa" -f Makefile.unx -j2 units=erasure_code host_cpu=x86_64 arch= \
+            CC="$cc" AR="$tool/llvm-ar" AS="$asm" CFLAGS_=-fPIC lib
+        ;;
+esac
+cp "$isa/bin/isa-l.a" "$WBD_ISAL_PREFIX/lib/libisal.a"
+"$tool/llvm-nm" --defined-only "$WBD_ISAL_PREFIX/lib/libisal.a" > "$stage/isa-symbols.txt"
+grep -E ' [TW] ec_encode_data$' "$stage/isa-symbols.txt"
+grep -E ' [TW] ec_init_tables$' "$stage/isa-symbols.txt"
+case "$arch" in
+    arm64) grep -E ' [TW] ec_encode_data_neon$' "$stage/isa-symbols.txt" ;;
+    amd64) grep -E ' [TW] ec_encode_data_avx2$' "$stage/isa-symbols.txt" ;;
+esac
+cp "$isa/LICENSE" "$stage/isa-l-LICENSE.txt"
+export WBD_ANDROID_ISAL_SHA256="$(sha256sum "$WBD_ISAL_PREFIX/lib/libisal.a" | cut -d ' ' -f1)"
+# Never build the legacy desktop probe into the Bionic product.
 key=${target//-/_}
 export RUSTC="$rust" CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$stage/target}"
 # NDK r27 needs both flags for 16 KiB Android loaders. Use a dedicated
@@ -110,10 +142,15 @@ chmod 0755 "$stage/android-linker"
 export "CARGO_TARGET_${key^^}_LINKER=$stage/android-linker"
 export "CC_$key=$cc" "AR_$key=$tool/llvm-ar"
 "$cargo" build --locked --target "$target" -p wbd-engine "${profile_args[@]}" \
-    --features m0_v4_embedded_go,fec2_product_record
+    --features m0_v4_embedded_go,fec2_product_record,native_fec_acceleration
 rust_dir="$CARGO_TARGET_DIR/$target/$profile"
 engine="$rust_dir/libwbd_engine.so"
 test -s "$engine"
+# Host-independent archive/link proof. Actual backend dispatch is checked
+# separately by a real FEC exchange on the Android test device.
+"$tool/llvm-nm" --defined-only "$engine" > "$stage/isa-linked-symbols.txt"
+grep -E ' [Tt] ec_encode_data$' "$stage/isa-linked-symbols.txt"
+grep -E ' [Tt] ec_init_tables$' "$stage/isa-linked-symbols.txt"
 export GOOS=android GOARCH="$arch" CGO_ENABLED=1 CC="$cc"
 export CXX="$tool/${target}${api}-clang++"
 export CGO_LDFLAGS="-L$rust_dir -lwbd_engine ${page_flags[*]}"
@@ -170,6 +207,7 @@ PY
 export WBD_ANDROID_ELF_LAYOUT
 # Publish only after architecture and expected original-owner ABI checks.
 mkdir -p "$out"
+cp "$stage/isa-l-LICENSE.txt" "$out/isa-l-LICENSE.txt"
 install -m 0755 "$stage/wbd-v4-client" "$out/wbd-v4-client"
 install -m 0644 "$engine" "$out/libwbd_engine.so"
 export WBD_BUILD_OUT="$out" WBD_BUILD_SOURCE="$source_sha" WBD_BUILD_ORIGINAL="$go_source"
@@ -194,6 +232,8 @@ manifest = {
     "ndk": "27.2.12479018",
     "go": "1.23.12",
     "rust": "1.85.1",
+    "isa_l": {"source": os.environ["WBD_ISAL_SOURCE_SHA"], "target": os.environ["WBD_ISAL_ARTIFACT_TARGET"],
+              "archive_sha256": os.environ["WBD_ANDROID_ISAL_SHA256"], "unit": "erasure_code", "native_preferred": True},
     "sha256": hashes,
     "elf_16k_layout": json.loads(os.environ["WBD_ANDROID_ELF_LAYOUT"]),
     "scope": "Bionic build; original scoped Android carrier. Device page size/runtime not inferred."

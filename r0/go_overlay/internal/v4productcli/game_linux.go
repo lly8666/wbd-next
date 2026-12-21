@@ -285,6 +285,7 @@ func runGameClient(
             GameFecEnabled:c.gameFecEnabled,GameFecProfile:c.gameFecProfile,
             StartupPaddingMode:c.startupPaddingMode,OuterIPMTU:c.outerMTU,
             DisableOuterRepair:c.disableOuterRepair,
+            KeepaliveMin:uint32(c.keepaliveMin),KeepaliveMax:uint32(c.keepaliveMax),
             Game4CopyStagger:c.game4CopyStagger,
             Game4CopyWideStagger:c.game4CopyWideStagger,
         })

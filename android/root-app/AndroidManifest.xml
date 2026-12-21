@@ -33,6 +33,7 @@
         </intent>
     </queries>
     <application android:label="WBD"
+                 android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher"
                  android:theme="@android:style/Theme.Material.Light.NoActionBar"
                  android:usesCleartextTraffic="false"
                  android:allowBackup="false" android:extractNativeLibs="true">

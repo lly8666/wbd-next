@@ -4,6 +4,8 @@ import java.util.Properties;
 
 /** Cold, local settings only. No Android permission, process, or network operation. */
 final class RootM0ConnectionOptions {
+    static final int ROOT_TUN_TX_QUEUE=2048;
+    static final boolean DEFAULT_OUTER_REPAIR=true;
     static final int DEFAULT_OUTER_MTU = 1350;
     static final String BOOTSTRAP_DNS = "dns.direct";
     static final String PRIORITY = "client-priority";

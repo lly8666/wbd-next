@@ -195,7 +195,7 @@ impl GameKernelOwner{
         peer_persona:PacketPersona,authenticated_client_ip:Option<[u8;4]>,
         shared:&mut SharedTunSession,
         shared_alive:Arc<AtomicBool>,
-        epoch:[u8;16],peer_mss:u16,qos_priority:u8,qos_small:bool,
+        epoch:[u8;16],peer_mss:u16,qos_priority:u8,qos_small:bool,health_policy:HealthPolicy,
     )->Result<Self,()>{
         let n=flows.len();
         if !matches!(n,2|4)||seqs.len()!=n||rx_seqs.len()!=n||generation==0||
@@ -350,8 +350,10 @@ impl GameKernelOwner{
                 let Ok(mut arena)=Arena::new(generation^0x4000_0000,64,2048,64,1_000_000)
                     else{return};
                 let start=epoch_clock;
-                let mut health=HealthClock::new(HealthPolicy::default_connected(),
+                let mut health=HealthClock::new(health_policy,
                     health_origin.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64);
+                let custom_health=health_policy!=HealthPolicy::default_connected();
+                let mut health_witnessed=false;
                 let mut cold_receipt_armed=false;
                 let mut hot_health_slot=0usize;
                 let mut steady_health_slot=0usize;
@@ -832,7 +834,8 @@ impl GameKernelOwner{
                             break
                         },
                         ControlDue::Health=>{
-                            let health_slot=if health.cold_receipts_pending(){hot_health_slot}else{steady_health_slot};
+                            let cold_receipt=health.cold_receipts_pending();
+                            let health_slot=if cold_receipt{hot_health_slot}else{steady_health_slot};
                             let copied=if let Some(lane)=lanes.get_mut(health_slot){
                                 let mut wire=[0u8;512];
                                 match game.seal_native_health(lane.key.slot,
@@ -870,6 +873,12 @@ impl GameKernelOwner{
                             }else{false};
                             health.on_health_send_result(health_now,copied);
                             if copied{steady_health_slot=(health_slot+1)%lanes.len();}
+                            if custom_health&&!health_witnessed&&!cold_receipt&&copied{
+                                let (low,high)=health.policy().range_ns();
+                                eprintln!("M0_GAME_M4_HEALTH_STEADY_COPY lanes={} min_seconds={} max_seconds={}",
+                                    lanes.len(),low/1_000_000_000,high/1_000_000_000);
+                                health_witnessed=true;
+                            }
                             if !copied{tx_rejected.fetch_add(1,Ordering::Relaxed);}
                         },
                         ControlDue::None=>{},

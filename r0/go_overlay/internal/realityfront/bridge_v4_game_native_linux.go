@@ -21,6 +21,7 @@ extern int32_t wbd_m0_embedded_go_game_group_startup_padding_set(uint64_t,uint32
 extern int32_t wbd_m0_embedded_go_game_group_startup_padding_counters(
     uint64_t,uint32_t *,uint64_t *,uint64_t *);
 extern int32_t wbd_fec_network_game_group_outer_policy_set(uint64_t,uint32_t);
+extern int32_t wbd_m0_embedded_go_game_group_health_range(uint64_t,uint32_t,uint32_t);
 extern int32_t wbd_m0_embedded_go_game_group_peer_persona_set(uint64_t,uint32_t);
 extern int32_t wbd_fec_network_game4_copy_schedule_set(uint64_t,uint32_t);
 extern int32_t wbd_fec_network_game4_copy_schedule_read(uint64_t,uint64_t *,size_t);
@@ -152,6 +153,14 @@ func (g *v4NativeGameJoined) originalM4Alive()(bool,error){
     rc:=C.wbd_m0_embedded_go_game_group_m4_live(C.uint64_t(g.handle),&alive)
     if rc!=0{return false,fmt.Errorf("%w: native Game M4 Health90 state=%d",errV4Embedded,int(rc))}
     return alive!=0,nil
+}
+func (g *v4NativeGameJoined) configureKeepaliveRange(minimum,maximum uint32)error{
+    if g==nil||g.handle==0||g.stopped||g.verified==nil||minimum==0||minimum>maximum||maximum>30{
+        return ErrAdmissionParams
+    }
+    rc:=C.wbd_m0_embedded_go_game_group_health_range(C.uint64_t(g.handle),C.uint32_t(minimum),C.uint32_t(maximum))
+    if rc!=0{return fmt.Errorf("%w: Game Health timer setup=%d",errV4Embedded,int(rc))}
+    return nil
 }
 // Single explicit authorization boundary for fixed Game FEC. This is NOT
 // exposed by the unauthenticated cold snapshot or by a direct Go key grant.

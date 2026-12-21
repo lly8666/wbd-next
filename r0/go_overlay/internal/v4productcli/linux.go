@@ -204,8 +204,8 @@ func parse(role string,args []string)(config,error){
         flags.StringVar(&c.tetherInterface,"android-tether-interface","","explicit active Android sharing downstream")
         flags.StringVar(&c.tetherSubnet,"android-tether-subnet","","selected Android sharing IPv4 subnet")
         flags.IntVar(&c.tetherIfIndex,"android-tether-ifindex",0,"selected Android sharing interface index")
-        flags.UintVar(&c.keepaliveMin,"health.keepalive_min_seconds",0,"Normal idle keepalive minimum (requires maximum)")
-        flags.UintVar(&c.keepaliveMax,"health.keepalive_max_seconds",0,"Normal idle keepalive maximum (requires minimum)")
+        flags.UintVar(&c.keepaliveMin,"health.keepalive_min_seconds",0,"Idle keepalive minimum (requires maximum)")
+        flags.UintVar(&c.keepaliveMax,"health.keepalive_max_seconds",0,"Idle keepalive maximum (requires minimum; Game <= 30 seconds)")
         flags.StringVar(&c.systemVPN.socket,"dev-android-vpn-session","","development: previously authorized private Android VPN session")
         flags.IntVar(&c.systemVPN.uid,"dev-android-vpn-app-uid",0,"development: exact Android owner UID of that VPN session")
     }
@@ -572,8 +572,11 @@ func parse(role string,args []string)(config,error){
         }
     }
     if c.keepaliveMin!=0||c.keepaliveMax!=0{
-        if c.gameLanes!=0||c.keepaliveMin==0||c.keepaliveMax<c.keepaliveMin||c.keepaliveMax>3600{
-            return c,fmt.Errorf("health keepalive range requires Normal and 1 <= min <= max <= 3600 seconds")
+        if c.keepaliveMin==0||c.keepaliveMax<c.keepaliveMin||c.keepaliveMax>3600{
+            return c,fmt.Errorf("health keepalive range requires 1 <= min <= max <= 3600 seconds")
+        }
+        if c.gameLanes!=0&&c.keepaliveMax>30{
+            return c,fmt.Errorf("Game keepalive must be at most 30 seconds for the existing server idle timer")
         }
     }
     if c.tetherInterface!=""||c.tetherSubnet!=""||c.tetherIfIndex!=0{
@@ -718,6 +721,11 @@ type ownedTun struct{
     mtu int
     authenticatedIPv4 ownedIPv4LeaseState
 }
+var errAndroidLocalVnet = errors.New("Android kernel does not support the optional local TUN VNET mode")
+func localVnetNotSupported(e syscall.Errno) bool {
+    return e==syscall.EINVAL||e==syscall.ENOTTY||e==syscall.EOPNOTSUPP||e==syscall.ENOSYS
+}
+
 // Original kernel-owned /dev/net/tun FD, never a synthetic traffic adapter.
 func openTun(name,cidr string,mtu int,vnet bool)(*ownedTun,error){
     fd,err:=os.OpenFile("/dev/net/tun",os.O_RDWR,0)
@@ -729,12 +737,29 @@ func openTun(name,cidr string,mtu int,vnet bool)(*ownedTun,error){
     binary.NativeEndian.PutUint16(ifr[16:18],flags)
     _,_,errno:=syscall.Syscall(syscall.SYS_IOCTL,fd.Fd(),tunSetIFF,
         uintptr(unsafe.Pointer(&ifr[0])))
-    if errno!=0{_ = fd.Close();return nil,errno}
+    if errno!=0{
+        _=fd.Close()
+        if vnet&&runtime.GOOS=="android"&&localVnetNotSupported(errno){return nil,errAndroidLocalVnet}
+        return nil,errno
+    }
     if vnet {
         // This candidate aggregates only Rust-to-OS delivery. Do not request
         // kernel-to-Rust GSO/checksum-offloaded reads; those remain datagrams.
         _,_,errno=syscall.Syscall(syscall.SYS_IOCTL,fd.Fd(),0x400454d0,0) // TUNSETOFFLOAD
-        if errno!=0{_ = fd.Close();return nil,errno}
+        if errno!=0{
+            _=fd.Close()
+            if runtime.GOOS=="android"&&localVnetNotSupported(errno){return nil,errAndroidLocalVnet}
+            return nil,errno
+        }
+        if runtime.GOOS=="android"{
+            var size int32
+            _,_,errno=syscall.Syscall(syscall.SYS_IOCTL,fd.Fd(),0x800454d7,uintptr(unsafe.Pointer(&size))) // TUNGETVNETHDRSZ
+            if errno!=0||size!=10{
+                _=fd.Close()
+                if errno==0||localVnetNotSupported(errno){return nil,errAndroidLocalVnet}
+                return nil,errno
+            }
+        }
         log.Printf("WBD_M0_LOCAL_TUN_VNET name=%s rx_gso=0",name)
     }
     device:=&ownedTun{f:fd,name:name,cidr:cidr,mtu:mtu}
@@ -1135,9 +1160,17 @@ func runManagedProduct(role string,args []string,management *serverManagement)(r
         cfg.localIP, cfg.underlayBudgetMTU = initial.src, initial.mtu
         return runSystemVPNNormal(cfg,uint32(iface.Index),publicMSS)
     }
-    localGSO:=runtime.GOOS!="android"&&role=="client"&&os.Getenv("WBD_M0_LINUX_PARITY")!="0"&&os.Getenv("WBD_M0_LOCAL_TUN_GSO")!="0"
+    localGSO:=role=="client"&&os.Getenv("WBD_M0_LINUX_PARITY")!="0"&&os.Getenv("WBD_M0_LOCAL_TUN_GSO")!="0"
     androidStartupLog(role,"GO_TUN_OPEN_ATTEMPTED","")
     tun,err:=openTun(cfg.tunName,cfg.tunCIDR,cfg.innerMTU,localGSO)
+    if runtime.GOOS=="android"&&localGSO&&errors.Is(err,errAndroidLocalVnet){
+        // This is before route, DNS or generation ownership, so the original
+        // datagram TUN is a safe compatibility path, not a late packet retry.
+        log.Print("V4_PUBLIC_ANDROID_LOCAL_TUN_GSO mode=kernel_unsupported rx_gso=0")
+        tun,err=openTun(cfg.tunName,cfg.tunCIDR,cfg.innerMTU,false)
+    }else if runtime.GOOS=="android"&&err==nil&&localGSO{
+        log.Print("V4_PUBLIC_ANDROID_LOCAL_TUN_GSO mode=local_write_only rx_gso=0")
+    }
     if err!=nil{androidStartupLog(role,"PRE_TUN_FAILED","TUN_OPEN");return err}
     androidStartupLog(role,"GO_TUN_OPENED","")
     // The Go cold lifetime owns TUN; each Rust generation Stop joins and

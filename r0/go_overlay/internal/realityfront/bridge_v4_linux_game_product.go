@@ -36,6 +36,7 @@ type V4LinuxGameProductConfig struct {
     GameFecProfile uint8 // 0..6; only used when GameFecEnabled
     StartupPaddingMode uint8 // protected client choice; server follows authenticated Game lane group, not its CLI default
     OuterIPMTU int // original Go physical/budget upper bound for pad room
+    KeepaliveMin,KeepaliveMax uint32 // optional Android client-local seconds; never negotiated
     DisableOuterRepair bool // Game M4 first copy only, no Normal M2 DATA repair
     Game4CopyStagger bool // pre-start 4-lane delayed physical copies
     Game4CopyWideStagger bool // longer opt-in T0+50ms/+140ms tail
@@ -146,6 +147,9 @@ func (p *V4LinuxGameProduct) commitGroupedOwnerLocked()error{
         if effective<576||effective>1500{return ErrAdmissionParams}
         if iface.MTU<effective{effective=iface.MTU}
         if err=p.native.configureStartupPadding(selectedPadding,effective);err!=nil{return err}
+    }
+    if !p.server&&p.cfg.KeepaliveMax!=0{
+        if err=p.native.configureKeepaliveRange(p.cfg.KeepaliveMin,p.cfg.KeepaliveMax);err!=nil{return err}
     }
     p.verifiedStartupPadding=selectedPadding
     if p.cfg.Game4CopyStagger{

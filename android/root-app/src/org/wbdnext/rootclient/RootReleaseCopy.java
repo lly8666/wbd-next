@@ -29,6 +29,9 @@ final class RootReleaseCopy {
                     ?s.substring(label+1,english):s.substring(english+3);
             }
         }
+        if(s.equals("RECOVERY_EXHAUSTED"))return "多次重连仍未找到可用的服务器地址，请检查所选网络与启动 DNS 后重试。";
+        if(s.equals("RECOVERY_NETWORK_WATCH_FAILED")||s.equals("COLD_RESTART_REFUSED"))
+            return "自动重连未完成，请手动连接。";
         if(s.startsWith("STOP_NOT_CONFIRMED"))return "无法断开，可在设置中恢复网络。";
         if(s.startsWith("STOP_REQUESTED"))return "正在断开";
         if(s.startsWith("RESTORE VERIFIED"))return "已恢复网络";

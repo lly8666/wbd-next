@@ -1074,6 +1074,9 @@ struct GameGroupNative{
     peer_mss:u16,
     // M4 Game never registers Normal's outer M2 shadow/repair timer.
     outer_repair_enabled:bool,
+    #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),
+        any(target_env="gnu",target_env="musl",target_os="android")))]
+    health_policy:crate::v4_native_health::HealthPolicy,
     // The SAME original-Go server-selected peer persona as Normal, for
     // authentic Windows11 kernel TCP envelopes across 2/4 Game lanes.
     #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),
@@ -3091,6 +3094,9 @@ fn game_group_join_original(handles:&[u64],server:bool)->Result<u64,i32>{
         adapter:Arc::new(Mutex::new(adapter)),handles:ordered_handles,
         original_identity,
         stopped:false,stopping:false,outer_repair_enabled:true,qos_priority:0,qos_small:false,
+        #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),
+            any(target_env="gnu",target_env="musl",target_os="android")))]
+        health_policy:crate::v4_native_health::HealthPolicy::default_connected(),
         client_lease_ipv4:client_lease.flatten(),
         #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),
             any(target_env="gnu",target_env="musl",target_os="android")))]
@@ -3416,6 +3422,26 @@ pub extern "C" fn wbd_m0_embedded_go_game_group_peer_persona_set(
     any(target_arch="x86_64",target_arch="aarch64"),
     any(target_env="gnu",target_env="musl",target_os="android")))]
 #[no_mangle]
+pub extern "C" fn wbd_m0_embedded_go_game_group_health_range(
+    group:u64,min_seconds:u32,max_seconds:u32,
+)->i32{
+    // The existing Game server remains at 90s. Do not allow an idle
+    // client to miss more than one third of that window per send interval.
+    if min_seconds==0||min_seconds>max_seconds||max_seconds>30{return INVALID}
+    let Some(policy)=crate::v4_native_health::HealthPolicy::with_range(
+        u64::from(min_seconds)*1_000_000_000,u64::from(max_seconds)*1_000_000_000,
+        crate::v4_native_health::HealthPolicy::DEFAULT_DEAD_NS,None,
+    )else{return INVALID};
+    let Ok(mut r)=registry().lock()else{return BAD_STAGE};
+    let Some(e)=r.game_groups.get_mut(&group)else{return UNKNOWN};
+    if e.server||e.stopped||e.stopping||e.drivers.is_some(){return BAD_STAGE}
+    e.health_policy=policy;
+    OK
+}
+#[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),
+    any(target_arch="x86_64",target_arch="aarch64"),
+    any(target_env="gnu",target_env="musl",target_os="android")))]
+#[no_mangle]
 pub extern "C" fn wbd_fec_network_game_group_outer_policy_set(
     group:u64,enabled:u32
 )->i32{
@@ -3679,7 +3705,7 @@ pub unsafe extern "C" fn wbd_m0_embedded_go_game_group_loop_start(
         // Server must continue enforcing the peer's authenticated /32
         // on every inbound inner source. TLS/AEAD+PN remain required both ways.
         if e.server{e.client_lease_ipv4}else{None},
-        shared,alive,epoch,e.peer_mss,qos_priority,qos_small
+        shared,alive,epoch,e.peer_mss,qos_priority,qos_small,e.health_policy
     );
     let Ok(owner)=owner else{return BAD_STAGE};
     e.drivers=Some(owner);
@@ -8547,6 +8573,18 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
         };
         drop(returned);
         drain_data_turn_returns(&mut e.arena);
+    }
+    // Android Normal Off uses the same M1 flight capacity as Linux. This
+    // is the actual Normal worker entry, so the per-lane cold Game pools
+    // (whose negotiated feature byte can also be 3) are not expanded.
+    #[cfg(all(target_os="android",feature="fec2_product_record"))]
+    if !e.server_side&&!e.auto_low_rate_mode&&e.fixed_pending.is_none()&&
+        e.fixed_applied.is_none()&&e.arena.capacity()<2048{
+        drain_data_turn_returns(&mut e.arena);
+        if e.arena.report().loaned!=0{return BAD_STAGE}
+        let Ok(pool)=Arena::new(e.generation,2048,2048,128,4_800_000)
+            else{return FULL};
+        e.arena=pool;
     }
     // Bind M2 to the ORIGINAL authenticated Go TLS identity before moving
     // the sole AEAD/replay RX to its independent worker. No peer receipt is

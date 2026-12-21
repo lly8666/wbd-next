@@ -524,7 +524,16 @@ final class PhysicalNetwork {
         return best;
     }
     static PhysicalNetwork recoveryTarget(Context ctx,long excluded,String peer){
+        return recoveryTarget(ctx,excluded,0,peer);
+    }
+    static PhysicalNetwork recoveryTarget(Context ctx,long excluded,long preferred,String peer){
         List<PhysicalNetwork> choices=available(ctx);
+        if(preferred!=0&&preferred!=excluded){
+            List<PhysicalNetwork> selectedLink=new ArrayList<>();
+            for(PhysicalNetwork link:choices)if(link.handle==preferred)selectedLink.add(link);
+            int exact=automaticIndex(ctx,selectedLink,peer,0);
+            if(exact>=0)return selectedLink.get(exact);
+        }
         int selected=automaticIndex(ctx,choices,peer,excluded);
         return selected<0?null:choices.get(selected);
     }

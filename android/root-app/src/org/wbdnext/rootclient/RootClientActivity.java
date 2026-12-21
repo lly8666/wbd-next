@@ -139,11 +139,7 @@ public final class RootClientActivity extends Activity {
     private RootRouteScope routeScope=RootRouteScope.ALL_APPS,lastAppScope=RootRouteScope.ALL_APPS;
     private RadioGroup scopeModes;
     private final RadioButton[] scopeButtons=new RadioButton[RootRouteScope.values().length];
-    private TextView scopeHelp,tetherStateText,tetherCompatState;
-    private Button tetherCompatButton;
-    private CheckBox tetherPacketWitness;
-    private RootTetherScope tetherCompatibility;
-    private AlertDialog tetherCompatDialog;
+    private TextView scopeHelp,tetherStateText;
     private LinearLayout appPolicyCard,appDnsCard,appListCard,tetherCard;
     private boolean deviceConsentPending;
 
@@ -300,13 +296,13 @@ public final class RootClientActivity extends Activity {
     private void requestExit(){
         if(cnUpdateRunning){status.setText("请等待域名库更新完成");return;}
         exitRequested=true;
-        coldSwitch.cancel();autoHandover.cancel();
+        coldSwitch.cancel();
         if(RootClientService.sessionOwnerActive||RootClientService.startDispatchPending.get()){
             requestStop();status.setText("正在断开并退出 WBD…");
         }else finishAndRemoveTask();
     }
     private void requestStop(){
-        coldSwitch.cancel();autoHandover.cancel();
+        coldSwitch.cancel();
         Intent i=new Intent(this,RootClientService.class);i.setAction(RootClientService.STOP);
         startService(i);status.setText("正在断开连接…");
     }
@@ -314,9 +310,6 @@ public final class RootClientActivity extends Activity {
     private final List<PhysicalNetwork> physical=new ArrayList<>();
     // B49: one foreground user-triggered cold reselect, never background Root restart.
     private final RootColdNetworkSwitch coldSwitch=new RootColdNetworkSwitch();
-    // B60: the existing foreground UI refresh owns this decision only.
-    private final RootForegroundAutoReconnect autoHandover=
-        new RootForegroundAutoReconnect();
     private final List<InstalledAppTarget> installedApps=new ArrayList<>();
     private final Map<String,CheckBox> checkedApps=new TreeMap<>();
     private final Map<String,CheckBox> checkedBypassApps=new TreeMap<>();
@@ -327,55 +320,13 @@ public final class RootClientActivity extends Activity {
     private EditText serverAddress,serverName,user,password,routeKey,caPEM,serverPort,outerMTUField,directCIDRsField,physicalDNSUpstreamField,ipv6GatewayField,ipv6DirectCIDRsField,tunnelDNSUpstreamField;
     private EditText keepaliveRange;
     private TextView keepaliveRangeHint;
-    private Spinner networks,recordCiphers,tunQueueSizes,startupPaddingModes,fecModes,fecProfiles,nativeHealthIntervals,profileSlots,coldRotationMinutes,game4CopySchedules;
+    private Spinner networks,recordCiphers,startupPaddingModes,fecModes,fecProfiles,nativeHealthIntervals,profileSlots,coldRotationMinutes,game4CopySchedules;
     private RadioButton systemDefaultDNS,tunnelDNS,physicalDNS,cnSplitDNS;
     private RadioGroup dnsModes;
     private CheckBox tlsVerifyServer,cnIPDirect,outerRepair,physicalDNSFollowNetwork,autoConnectedDirect,autoNetworkRecovery,backgroundNetworkRecovery,appTcpDNS,tetherSharing,systemDNS,systemDNS6;
     private void refreshTetherControls(){
         boolean supported=android.os.Build.VERSION.SDK_INT>=36;
         tetherSharing.setEnabled(supported&&routeScope==RootRouteScope.ALL_APPS);
-        if(tetherCompatButton!=null)tetherCompatButton.setEnabled(supported);
-    }
-    private void showTetherCompatibility(){
-        if(android.os.Build.VERSION.SDK_INT<36)return;
-        if(tetherCompatDialog!=null)tetherCompatDialog.dismiss();
-        final ArrayList<RootTetherScope> choices=new ArrayList<>();
-        final android.widget.ArrayAdapter<String> labels=new android.widget.ArrayAdapter<>(this,android.R.layout.simple_list_item_1);
-        final RootTetherScope[] monitor=new RootTetherScope[1];
-        labels.add("等待系统报告已开启的共享接口…");
-        final AlertDialog dialog=new AlertDialog.Builder(this)
-            .setTitle("旧版转发顺序（下次连接生效）")
-            .setAdapter(labels,(view,which)->{
-                if(which>=0&&which<choices.size()){
-                    tetherCompatibility=choices.get(which);
-                    if(routeScope==RootRouteScope.ALL_APPS)tetherSharing.setChecked(true);
-                    setTextIfChanged(tetherCompatState,"仅该接口使用旧版优先顺序："+tetherCompatibility.iface+"（下次连接）");
-                }
-            })
-            .setNeutralButton("仅用自动",(view,which)->{
-                tetherCompatibility=null;
-                setTextIfChanged(tetherCompatState,"默认自动。兼容模式仅把手选接口与 WBD 之间的 IPv4 转发规则提前。");
-            })
-            .setNegativeButton("取消",null).create();
-        tetherCompatDialog=dialog;
-        dialog.setOnDismissListener(view->{
-            if(monitor[0]!=null)monitor[0].close();
-            if(tetherCompatDialog==dialog)tetherCompatDialog=null;
-        });
-        dialog.show();
-        try{
-            monitor[0]=RootTetherScope.watch(this,(scopes,offload,names)->{
-                if(!dialog.isShowing())return;
-                choices.clear();
-                choices.addAll(scopes);
-                labels.clear();
-                if(scopes.isEmpty())labels.add("暂无活动接口，请先打开系统热点或 USB 共享。");
-                else for(RootTetherScope scope:scopes)labels.add(scope.toString());
-                labels.notifyDataSetChanged();
-            });
-        }catch(Exception e){
-            labels.clear();labels.add("此系统未报告可选择的活动接口。");
-        }
     }
 
     private LinearLayout appChoices,selectedAppControls,bypassAppControls,bypassChoices;
@@ -806,7 +757,6 @@ public final class RootClientActivity extends Activity {
                 ui.postDelayed(this,1000);return;
             }
             completeUserColdSwitchIfReady();
-            completeAutomaticColdSwitchIfReady();
             if(status!=null&&!RootClientService.status.equals(lastServiceStatus)){
                 lastServiceStatus=RootClientService.status;
                 status.setText(RootReleaseCopy.status(lastServiceStatus,RootClientService.sessionUiReady,
@@ -850,27 +800,6 @@ public final class RootClientActivity extends Activity {
         // Original Activity start() owns all UID/secret/Network validation,
         // original FakeTCP/TLS/lease, Rust M4 and kernel journal.
         start();
-    }
-    // B60: exact Service Network loss -> existing original joined Stop ->
-    // real Android physical selection -> original Activity.start().
-    private void completeAutomaticColdSwitchIfReady(){
-        if(coldSwitch.pending()||RootClientService.backgroundRecoveryActive||
-           routeScope.requiresVpnConsent()||autoNetworkRecovery==null||!autoNetworkRecovery.isChecked())return;
-        if(autoHandover.armed()&&RootClientService.networkStopRequested)
-            autoHandover.onNetworkStop(true);
-        if(!autoHandover.pending()||RootClientService.sessionOwnerActive||
-           RootClientService.startDispatchPending.get())return;
-        chooseNetworks();
-        int matched=PhysicalNetwork.automaticIndex(this,physical,
-            serverAddress.getText().toString().trim(),0);
-        boolean ready=autoHandover.complete(true,
-            RootClientService.previousOwnerStopConfirmed,matched>=0);
-        if(!ready){
-            RootClientService.status="自动冷重连未执行：旧Go/Rust Stop未确认或没有唯一可用的实体Network；请手动选择并START";
-            return;
-        }
-        if(networks.getSelectedItemPosition()!=0)networks.setSelection(matched+1);
-        start(); // original Go FakeTCP/TLS/lease, Rust M4 and UID route
     }
     private EditText input(LinearLayout view,String label,int kind){
         TextView title=new TextView(this);
@@ -1061,7 +990,7 @@ public final class RootClientActivity extends Activity {
             user.getText().toString().trim(),
             Integer.parseInt(serverPort.getText().toString().trim()),
             Integer.parseInt(outerMTUField.getText().toString().trim()),
-            Integer.parseInt(tunQueueSizes.getSelectedItem().toString()),
+            RootM0ConnectionOptions.ROOT_TUN_TX_QUEUE,
             recordCiphers.getSelectedItem().toString(),
             effectivePadding(),
             fecModes.getSelectedItem().toString(),
@@ -1108,7 +1037,6 @@ public final class RootClientActivity extends Activity {
         autoNetworkRecovery.setChecked(s.recoveryMode==1);
         backgroundNetworkRecovery.setChecked(s.recoveryMode==2);
         selectSpinner(recordCiphers,s.cipher);
-        selectSpinner(tunQueueSizes,Integer.toString(s.tunQueue));
         selectSpinner(startupPaddingModes,s.padding);
         selectSpinner(game4CopySchedules,s.game4CopySchedule);
         selectSpinner(fecModes,s.mode);
@@ -1157,7 +1085,7 @@ public final class RootClientActivity extends Activity {
         if(selected>=0&&selected<labels.length)profileSlots.setSelection(selected);
     }
     private void connectSelectedSavedProfile(){
-        autoHandover.cancel();
+
         final int slot=chosenProfileSlot();
         if(deviceConsentPending||RootClientService.startDispatchPending.get()){
             profileResult.setText("正在等待授权或开始连接，请稍后再切换");
@@ -1386,7 +1314,7 @@ public final class RootClientActivity extends Activity {
             int nativeHealthSeconds=Integer.parseInt(nativeHealthIntervals.getSelectedItem().toString());
             // B44: Game2/off now uses the existing Normal physical and CN
             // UDP53 owner in the original Rust single-TUN M4.
-            int requestedTunQueue=Integer.parseInt(tunQueueSizes.getSelectedItem().toString());
+            int requestedTunQueue=RootM0ConnectionOptions.ROOT_TUN_TX_QUEUE;
             boolean verifyTLS=tlsVerifyServer.isChecked();
             // The existing Device VPN dispatch reuses the full-app envelope
             // without user UID exceptions; its native launch removes UID flags.
@@ -1479,13 +1407,12 @@ public final class RootClientActivity extends Activity {
             request.putExtra("fec_mode",fecMode);
             request.putExtra("fec_profile",fecProfile);
             request.putExtra("native_health_seconds",nativeHealthSeconds);
-            if(!fecMode.startsWith("game")){
-                String health=keepaliveRange.getText().toString().trim();
-                int[] range=RootKeepaliveRange.parse(health);
-                getPreferences(MODE_PRIVATE).edit().putString("normal_keepalive_range",health).apply();
-                request.putExtra("native_health_min_seconds",range[0]);
-                request.putExtra("native_health_max_seconds",range[1]);
-            }
+            String health=keepaliveRange.getText().toString().trim();
+            int[] range=RootKeepaliveRange.parse(health);
+            RootKeepaliveRange.validateMode(fecMode,range[0],range[1]);
+            getPreferences(MODE_PRIVATE).edit().putString("normal_keepalive_range",health).apply();
+            request.putExtra("native_health_min_seconds",range[0]);
+            request.putExtra("native_health_max_seconds",range[1]);
             request.putExtra("cold_rotation_minutes",
                 Integer.parseInt(coldRotationMinutes.getSelectedItem().toString()));
             request.putExtra("sni",sni);
@@ -1501,16 +1428,9 @@ public final class RootClientActivity extends Activity {
             request.putExtra("ipv6_gateway",RootConnectionSettings.ipv6Gateway(ipv6GatewayField.getText().toString()));
             request.putExtra("ipv6_direct_cidrs",RootConnectionSettings.ipv6DirectCIDRs(ipv6DirectCIDRsField.getText().toString()));
             request.putExtra("tether_sharing",route==RootRouteScope.ALL_APPS&&tetherSharing.isChecked());
-            request.putExtra("tether_packet_witness",tetherPacketWitness!=null&&tetherPacketWitness.isChecked());
-            RootTetherScope compat=tetherCompatibility;
-            if(compat!=null&&allApps&&!deviceVpn&&(route.usesRootSystemTun()||tetherSharing.isChecked())&&
-                !compat.iface.equals(scope.interfaceName)&&compat.same(RootTetherScope.read(compat.iface))){
-                request.putExtra("tether_compat_iface",compat.iface);
-                request.putExtra("tether_compat_index",compat.index);
-                request.putExtra("tether_compat_subnet",compat.subnet);
-            }
             request.putExtra("direct_cidrs",directCIDRs);
             request.putExtra("direct_cidrs_manual",manualDirectCIDRs);
+            request.putExtra("foreground_network_recovery",!deviceVpn&&autoNetworkRecovery.isChecked());
             request.putExtra("background_network_recovery",!deviceVpn&&backgroundNetworkRecovery.isChecked());
             request.putExtra("direct_lan_auto",!deviceVpn&&autoConnectedDirect.isChecked());
             request.putExtra("physical_dns_upstream",physicalDnsIPv4);
@@ -1540,8 +1460,6 @@ public final class RootClientActivity extends Activity {
             traceUi(RootDiagnosticReceipt.Event.UI_START_DISPATCH_REQUESTED);
             startForegroundService(request);
             traceUi(RootDiagnosticReceipt.Event.UI_START_DISPATCHED);
-            if(!deviceVpn&&autoNetworkRecovery!=null&&autoNetworkRecovery.isChecked())
-                autoHandover.arm();
             // Save only validated non-secret UI settings. Physical Network
             // and authorized UID routing remain scoped to THIS Start.
             boolean remembered=true;
@@ -1557,7 +1475,7 @@ public final class RootClientActivity extends Activity {
             // Preserve on-screen values for another Start in this Activity.
             // The keystore-backed snapshot also restores them after restart.
         }catch(Exception e){
-            autoHandover.cancel();
+
             if(claimedStart)RootClientService.startDispatchPending.set(false);
             traceUi(dispatchRequested
                 ?RootDiagnosticReceipt.Event.UI_START_DISPATCH_FAILED
@@ -1755,10 +1673,10 @@ public final class RootClientActivity extends Activity {
         pane.addView(coldRotationMinutes);
         keepaliveRange=new EditText(this);
         keepaliveRange.setSingleLine();
-        keepaliveRange.setHint("连接保活（Normal，秒），例如 10-20");
+        keepaliveRange.setHint("保活间隔（秒），例如 10-20");
         keepaliveRange.setText(getPreferences(MODE_PRIVATE).getString("normal_keepalive_range",""));
         keepaliveRangeHint=new TextView(this);
-        keepaliveRangeHint.setText("Normal 空闲时按区间随机保活；留空使用默认值。");
+        keepaliveRangeHint.setText("Normal / Game 空闲时按区间随机保活。留空沿用原来的间隔。Game 的上限为 30 秒，兼容现有服务端。");
         pane.addView(keepaliveRange);
         pane.addView(keepaliveRangeHint);
         LinearLayout keepaliveCard=pane;
@@ -1766,14 +1684,6 @@ public final class RootClientActivity extends Activity {
         TextView cipherHint=new TextView(this);
         cipherHint.setText("默认 ChaCha20，可按设备性能选择 AES。");
         pane.addView(cipherHint);
-        TextView queueLabel=new TextView(this);
-        queueLabel.setText("TUN 队列（包）");
-        pane.addView(queueLabel);
-        tunQueueSizes=new Spinner(this);
-        tunQueueSizes.setAdapter(new ArrayAdapter<>(this,
-            android.R.layout.simple_spinner_dropdown_item,
-            new String[]{"500","2048"}));
-        pane.addView(tunQueueSizes);
         TextView padLabel=new TextView(this);
         padLabel.setText("启动填充");
         pane.addView(padLabel);
@@ -1917,20 +1827,10 @@ public final class RootClientActivity extends Activity {
         tetherSharing.setOnClickListener(view->RootClientService.updateAllAppTether(tetherSharing.isChecked()));
         tetherStateText=text("",13,MUTED,false);
         pane.addView(tetherStateText);
-        tetherCompatButton=action("兼容：给手选接口用旧版转发顺序",false,()->showTetherCompatibility());
-        tetherCompatButton.setContentDescription("M0_TETHER_COMPAT_PICK");
-        pane.addView(tetherCompatButton);
-        tetherCompatState=text("默认自动。兼容模式仅把手选接口与 WBD 之间的 IPv4 转发规则提前。",13,MUTED,false);
-        pane.addView(tetherCompatState);
-        tetherPacketWitness=new CheckBox(this);
-        tetherPacketWitness.setText("记录一次共享路径（下次连接）");
-        tetherPacketWitness.setContentDescription("M0_TETHER_PACKET_WITNESS");
-        tetherPacketWitness.setEnabled(android.os.Build.VERSION.SDK_INT>=36);
-        pane.addView(tetherPacketWitness);
         pane=advancedTransport;
         outerRepair=new CheckBox(this);
         outerRepair.setText("外层重传");
-        outerRepair.setChecked(false);
+        outerRepair.setChecked(RootM0ConnectionOptions.DEFAULT_OUTER_REPAIR);
         pane.addView(outerRepair);
         // B42: select B41 original Go/Rust Game2 owner, not a new protocol.
         fecModes.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){
@@ -1945,8 +1845,6 @@ public final class RootClientActivity extends Activity {
                 game4ScheduleLabel.setVisibility(game4?View.VISIBLE:View.GONE);
                 startupPaddingModes.setVisibility(gameMode()?View.GONE:View.VISIBLE);
                 padLabel.setVisibility(gameMode()?View.GONE:View.VISIBLE);
-                keepaliveRange.setVisibility(gameMode()?View.GONE:View.VISIBLE);
-                keepaliveRangeHint.setVisibility(gameMode()?View.GONE:View.VISIBLE);
                 refreshTetherControls();
             }
             @Override public void onNothingSelected(android.widget.AdapterView<?> parent){}
@@ -2021,7 +1919,7 @@ public final class RootClientActivity extends Activity {
         scopeModes.setOnCheckedChangeListener((group,id)->{
             for(RootRouteScope scope:RootRouteScope.values()){
                 if(!scope.visibleInSettings()||scopeButtons[scope.ordinal()].getId()!=id)continue;
-                if(routeScope!=scope){autoHandover.cancel();coldSwitch.cancel();}
+                if(routeScope!=scope)coldSwitch.cancel();
                 routeScope=scope;
                 if(!scope.usesRootSystemTun())lastAppScope=scope;
                 refreshTetherControls();
@@ -2081,7 +1979,7 @@ public final class RootClientActivity extends Activity {
         Button oneShotSwitch=new Button(this);
         oneShotSwitch.setText("切换到所选网络");
         oneShotSwitch.setOnClickListener(v->{
-            autoHandover.cancel();
+
             if(!RootClientService.sessionOwnerActive||
                RootClientService.startDispatchPending.get()){
                 status.setText("请先选择网络，再连接。");
@@ -2116,31 +2014,28 @@ public final class RootClientActivity extends Activity {
         });
         // Network selection and the explicit switch belong together on Home.
         ((LinearLayout)networks.getParent()).addView(oneShotSwitch);
+        TextView recoveryHelp=text("下次连接生效。自动选网跟随系统默认网络；手选网络仍可用时不主动切走。手动断开后不重连。",13,MUTED,false);
+        pane.addView(recoveryHelp);
         autoNetworkRecovery=new CheckBox(this);
         autoNetworkRecovery.setText("前台自动重连");
-        autoNetworkRecovery.setChecked(false);
+        autoNetworkRecovery.setContentDescription("M0_RECOVERY_FOREGROUND");
         autoNetworkRecovery.setOnCheckedChangeListener((button,checked)->{
-            if(!checked)autoHandover.cancel();
-            else{
-                if(backgroundNetworkRecovery!=null)backgroundNetworkRecovery.setChecked(false);
-                if(!routeScope.requiresVpnConsent()&&RootClientService.activeUiScope==routeScope&&
-                   RootClientService.sessionOwnerActive&&!RootClientService.backgroundRecoveryActive&&
-                   !RootClientService.networkStopRequested)
-                    autoHandover.arm();
-            }
+            if(checked&&backgroundNetworkRecovery!=null)backgroundNetworkRecovery.setChecked(false);
         });
         pane.addView(autoNetworkRecovery);
+        pane.addView(text("仅在 WBD 页面可见时自动重连。",13,MUTED,false));
         backgroundNetworkRecovery=new CheckBox(this);
-        backgroundNetworkRecovery.setText("后台自动重连（自动选网时跟随系统默认网络）");
-        backgroundNetworkRecovery.setChecked(false);
+        backgroundNetworkRecovery.setText("后台自动重连");
+        backgroundNetworkRecovery.setContentDescription("M0_RECOVERY_BACKGROUND");
         backgroundNetworkRecovery.setOnCheckedChangeListener((button,checked)->{
-            if(checked){autoNetworkRecovery.setChecked(false);autoHandover.cancel();}
+            if(checked)autoNetworkRecovery.setChecked(false);
         });
         pane.addView(backgroundNetworkRecovery);
+        pane.addView(text("锁屏、切到其他应用也可重连。划掉最近任务由「后台常驻」设置决定。",13,MUTED,false));
         Button restore=new Button(this);
         restore.setText("恢复网络");
         restore.setOnClickListener(v->{
-            autoHandover.cancel();
+
             new AlertDialog.Builder(this)
             .setTitle("恢复网络设置")
             .setMessage("断开连接并恢复 WBD 修改的网络设置。")
@@ -2312,23 +2207,24 @@ public final class RootClientActivity extends Activity {
         if(currentPage!=0){showPage(0);return;}
         super.onBackPressed();
     }
+    @Override protected void onStart(){
+        super.onStart();
+        RootClientService.setForegroundRecoveryVisible(true);
+    }
+    @Override protected void onStop(){
+        if(!isChangingConfigurations())RootClientService.setForegroundRecoveryVisible(false);
+        super.onStop();
+    }
     @Override protected void onResume(){
         super.onResume();
-        // UI-only snapshot refresh; Service's already-owned Network,
-        // route and generation are NEVER implicitly switched.
-        if(!exitRequested&&!routeScope.requiresVpnConsent()&&RootClientService.activeUiScope==routeScope&&
-           autoNetworkRecovery!=null&&autoNetworkRecovery.isChecked()&&RootClientService.sessionOwnerActive&&
-           !RootClientService.networkStopRequested)
-            autoHandover.arm();
         chooseNetworks();
         chooseInstalledApplications();
         refreshNamedProfileChoices();
         ui.post(refreshStatus);
     }
     @Override protected void onPause(){
-        if(tetherCompatDialog!=null)tetherCompatDialog.dismiss();
         coldSwitch.cancel(); // explicit authorization ends with foreground Activity
-        autoHandover.cancel();
+
         ui.removeCallbacks(refreshStatus);super.onPause();
     }
 }
