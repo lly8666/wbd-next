@@ -75,8 +75,8 @@ static class QualifyUi {
         Rectangle win=form.RectangleToScreen(form.ClientRectangle);
         Rectangle at=child.RectangleToScreen(child.ClientRectangle);
         var overlap=Rectangle.Intersect(win,at);
-        Need(child.Visible&&overlap.Width>=at.Width-2&&overlap.Height>=at.Height-2,
-             "unreachable control "+child.Text+" / "+child.Name+" "+at+" window "+win);
+        Need(child.Visible&&at.Width>0&&at.Height>0&&overlap.Width>=at.Width-2&&overlap.Height>=at.Height-2,
+             "unreachable at "+form.DeviceDpi+" DPI: "+child.Text+" / "+child.Name+" "+at+" window "+win);
         var button=child as Button;
         if(button!=null){
             var text=TextRenderer.MeasureText(button.Text,button.Font,Size.Empty,TextFormatFlags.SingleLine);
