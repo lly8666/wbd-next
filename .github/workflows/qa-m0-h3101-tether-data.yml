@@ -12,10 +12,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 19
     env:
-      PRODUCT: 6b022a937c27b106044dbb023308f712f996de5b
+      PRODUCT: 7c21135b4dc3a4380336c7c79a83aafcdca76b19
       WIRE_VERSION: "7"
       TETHER_RECEIPT: h3101-android-tether.json
-      APK_RUN: '50716503829'
+      APK_RUN: '50716758398'
       PEER_RUN: '50572954662'
       PEER_PRODUCT: 0dcc8b0b4e0957bff367bed831cd64d398d15d7a
     steps:
@@ -126,7 +126,7 @@ jobs:
         with: {go-version: '1.23.12', check-latest: false, cache: false}
       - name: Owned Linux platform chains, packet path, and exact recovery
         env:
-          PRODUCT: 6b022a937c27b106044dbb023308f712f996de5b
+          PRODUCT: 7c21135b4dc3a4380336c7c79a83aafcdca76b19
         run: |
           set -euo pipefail
           git diff --exit-code "$PRODUCT" "$GITHUB_SHA" -- android/ r0/ crates/ Cargo.toml Cargo.lock ':(exclude,glob)r0/**/*_test.go'
