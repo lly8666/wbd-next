@@ -331,12 +331,14 @@ def main():
     assert version in (1,2,3,4,5,6,7,8,9)
     build=3094+version
     field_policy=version==9 and os.environ.get("H3103_FIELD_POLICY")=="1"
+    dns_off_control=field_policy and os.environ.get("H3103_DNS_OFF_CONTROL")=="1"
     pkg={8:"org.wbdnext.rootclient.h3102sharetrace",9:"org.wbdnext.rootclient.h3103sharefix"}.get(
         version,f"org.wbdnext.rootclient.h{build}tether")
     apk=Path(f"candidate/WBD-Root-0.{build}-amd64.apk").resolve()
     linux=Path("linux-peer").resolve()
     work=Path(tempfile.mkdtemp(prefix="wbd-owned-h3096-"))
     receipt=dict(product=src,stage="EXACT_SOURCE",status="FAIL",results={},physical_hardware=False)
+    if dns_off_control: receipt["controlled_carrier"]="Normal Off; unchanged APK and marked DNS scope"
     try:
         manifest=json.loads(Path("candidate/source.json").read_text())
         assert manifest["source_sha"]==src and manifest["go_arch"]=="amd64"
@@ -482,7 +484,8 @@ while True:
                                 f.guest("iptables","-w","2","-I","FORWARD","1","-j",chain)
                                 conn.callback(f.guest,"iptables","-w","2","-D","FORWARD","-j",chain)
                             with owner(w,guest,net,zone,snapfile,44915+n,excluded,system,outer6,
-                                       fixed6=(version>=6 or not compatibility_case) if version>=3 else None,
+                                       fixed6=False if dns_off_control else
+                                              ((version>=6 or not compatibility_case) if version>=3 else None),
                                        test_roster=version>=4,packet_probe=version>=6) as log:
                                 path_for=lambda: f.guest("ip","-4","route","get",TARGET,"from","192.168.49.20","iif",down)
                                 if version>=7 and system:
