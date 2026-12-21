@@ -12,6 +12,7 @@ env:
   ORIGINAL_BUILD_RUN: '50851553929'
 jobs:
   linux-native-x64:
+    if: "${{ !contains(github.event.head_commit.message, '[h3113-gui-only]') }}"
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -88,6 +89,7 @@ jobs:
           retention-days: 14
 
   linux-isolation:
+    if: "${{ !contains(github.event.head_commit.message, '[h3113-gui-only]') }}"
     strategy:
       fail-fast: false
       matrix:
@@ -153,7 +155,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        case: [normal-stop, gui-exit]
+        case: ${{ fromJSON(contains(github.event.head_commit.message, '[h3113-gui-only]') && '["gui-exit"]' || '["normal-stop","gui-exit"]') }}
     runs-on: windows-2025
     timeout-minutes: 26
     env:

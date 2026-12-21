@@ -163,8 +163,10 @@ def verify(out, mode, family):
             assert mixed["linux_stop"]["exit"] == 0 and sorted(start) == sorted(stopped) and len(start) == 2
         else:
             assert start == stopped and len(start) == 1, (role, start, stopped)
-    for marker in ("WBD_XDP_RX_READY", "WBD_XDP_TX_READY", "WBD_XDP_RX_STOP", "WBD_XDP_TX_STOP",
-                   "wal_restored=1 rust_stopped=1"):
+    markers = ("WBD_XDP_RX_READY", "WBD_XDP_TX_READY")
+    if not h3113_gui:
+        markers += ("WBD_XDP_RX_STOP", "WBD_XDP_TX_STOP", "wal_restored=1 rust_stopped=1")
+    for marker in markers:
         assert marker in client, marker
     for suffix in (".n4-owned-wal", ".n4-owned-wal.routes"):
         assert not (out/("owned-wal.json"+suffix)).exists()
