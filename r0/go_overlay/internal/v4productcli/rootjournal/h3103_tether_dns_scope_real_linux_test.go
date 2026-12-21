@@ -145,7 +145,7 @@ func TestH3103RealMarkedSharingIPv4AndScopedDNSOwnership(t *testing.T) {
 			t.Fatal("old broad DNS rule received an already-marked non-DNS probe locally")
 		}
 		got, e := probe.StageCounts(read)
-		if e != nil || got["icmp-DNS_PRE"] == 0 || got["icmp-INPUT_DNS"] == 0 || got["icmp-FORWARD"] != 0 {
+		if e != nil || got["icmp-DNS_END"] == 0 || got["icmp-INPUT_DNS"] == 0 || got["icmp-FORWARD"] != 0 {
 			t.Fatalf("old fault did not match observed field pattern: %v %v", got, e)
 		}
 		if e = probe.Stop(); e != nil {
@@ -183,7 +183,7 @@ func TestH3103RealMarkedSharingIPv4AndScopedDNSOwnership(t *testing.T) {
 		}
 		z.client(z.down, TetherPathProbeIPv4, fmt.Sprint(TetherStageProbePort), "tunnel")
 		got, e = probe.StageCounts(read)
-		if e != nil || got["icmp-DNS_PRE"] == 0 || got["icmp-INPUT_ORIG"] != 0 {
+		if e != nil || got["icmp-DNS_END"] == 0 || got["icmp-INPUT_ORIG"] != 0 {
 			t.Fatalf("same marker must remain, without local interception: %v %v", got, e)
 		}
 		for _, proto := range []string{"icmp", "tcp", "udp"} {

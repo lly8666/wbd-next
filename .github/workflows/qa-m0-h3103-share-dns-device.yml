@@ -38,7 +38,9 @@ jobs:
             sleep 10
           done
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$APK_RUN" |
-            jq -e --arg product "$PRODUCT" '.status=="completed" and .conclusion=="success" and .head_sha==$product'
+            jq -e --arg product "$PRODUCT" '.status=="completed" and .head_sha==$product'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$APK_RUN/jobs" |
+            jq -e '[.jobs[] | select((.name=="android (amd64)" or .name=="android (arm64)") and .conclusion=="success")] | length==2'
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$APK_RUN/artifacts" |
             jq -e --arg product "$PRODUCT" '[.artifacts[] | select(.name=="h3103-android-share-dns-amd64" and (.expired|not) and .workflow_run.head_sha==$product)] | length==1'
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17343814966" |
