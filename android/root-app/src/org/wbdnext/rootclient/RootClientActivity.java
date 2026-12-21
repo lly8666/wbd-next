@@ -328,7 +328,7 @@ public final class RootClientActivity extends Activity {
         boolean supported=android.os.Build.VERSION.SDK_INT>=36;
         tetherSharing.setEnabled(supported&&routeScope==RootRouteScope.ALL_APPS);
         if(tetherCone!=null)tetherCone.setEnabled(supported&&(routeScope.usesRootSystemTun()||
-            (routeScope==RootRouteScope.ALL_APPS&&tetherSharing.isChecked())||tetherCone.isChecked()));
+            routeScope==RootRouteScope.ALL_APPS||tetherCone.isChecked()));
     }
 
     private LinearLayout appChoices,selectedAppControls,bypassAppControls,bypassChoices;
@@ -1832,20 +1832,7 @@ public final class RootClientActivity extends Activity {
         });
         tetherStateText=text("",13,MUTED,false);
         pane.addView(tetherStateText);
-        tetherCone=new CheckBox(this);
-        tetherCone.setText("共享 Full Cone NAT");
-        tetherCone.setContentDescription("M0_TETHER_FULL_CONE");
-        tetherCone.setChecked(getPreferences(MODE_PRIVATE).getBoolean("tether_full_cone",false));
-        tetherCone.setOnClickListener(view->{
-            boolean checked=tetherCone.isChecked();
-            if(!RootClientService.updateSharingCone(checked)){tetherCone.setChecked(!checked);return;}
-            getPreferences(MODE_PRIVATE).edit().putBoolean("tether_full_cone",checked).apply();
-            refreshTetherControls();
-        });
-        pane.addView(tetherCone);
-        pane.addView(text("只对已接管的热点和 USB 生效。客户机先发出 IPv4 UDP，建立映射后可接收其他对端的回包。不影响 DNS。",13,MUTED,false));
-        tetherConeText=text("",13,MUTED,false);
-        pane.addView(tetherConeText);
+        pane.addView(text("Full Cone NAT 在「设置 → 热点 / USB 共享」配置。",13,MUTED,false));
         pane=advancedTransport;
         outerRepair=new CheckBox(this);
         outerRepair.setText("外层重传");
@@ -2054,6 +2041,22 @@ public final class RootClientActivity extends Activity {
             }).show();
         });
         pane.addView(restore);
+        LinearLayout sharingSettings=section(pages[3],"热点 / USB 共享",
+            "只在 WBD 接管的 Wi-Fi 热点或 USB 共享上生效。");
+        tetherCone=new CheckBox(this);
+        tetherCone.setText("共享 Full Cone NAT");
+        tetherCone.setContentDescription("M0_TETHER_FULL_CONE");
+        tetherCone.setChecked(getPreferences(MODE_PRIVATE).getBoolean("tether_full_cone",false));
+        tetherCone.setOnClickListener(view->{
+            boolean checked=tetherCone.isChecked();
+            if(!RootClientService.updateSharingCone(checked)){tetherCone.setChecked(!checked);return;}
+            getPreferences(MODE_PRIVATE).edit().putBoolean("tether_full_cone",checked).apply();
+            refreshTetherControls();
+        });
+        sharingSettings.addView(tetherCone);
+        sharingSettings.addView(text("客户机先发出 IPv4 UDP，建立映射后可接收其他对端的回包。不接管 DNS，也不会打开共享。",13,MUTED,false));
+        tetherConeText=text("",13,MUTED,false);
+        sharingSettings.addView(tetherConeText);
         LinearLayout more=section(pages[3],"更多设置","");
         Button exitApp=action("退出 WBD",false,this::requestExit);
         exitApp.setContentDescription("M0_EXIT_APP");

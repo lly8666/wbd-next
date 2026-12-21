@@ -17,7 +17,7 @@
   },
   "usage": {
     "cli": "Android Root 系统连接原入口；不改外层或认证参数。",
-    "config": "全系统 TUN 自动跟随 Wi-Fi 热点/USB；全局 App 可在应用页开启共享；后台常驻可单独配置。",
+    "config": "全系统 TUN 自动跟随 Wi-Fi 热点/USB；全局 App 在应用页开共享；设置页可单独开启 Full Cone 与后台常驻。",
     "gui": "保持默认自动；若系统跳转先截断共享流量，可手选共享口恢复老版精确 IPv4 转发顺序。"
   },
   "code_refs": [
