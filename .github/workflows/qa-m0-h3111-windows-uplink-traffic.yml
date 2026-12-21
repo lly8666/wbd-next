@@ -9,13 +9,21 @@ permissions:
 jobs:
   owned-native-business:
     if: contains(github.event.head_commit.message, '[h3111-uplink-traffic]')
+    name: ${{ matrix.mode }} / outer IPv${{ matrix.family }}
     runs-on: windows-2025
     timeout-minutes: 31
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {mode: fixed, family: '4'}
+          - {mode: game2, family: '6'}
+          - {mode: game4-fec, family: '6'}
     env:
       PYTHONUTF8: '1'
       WBD_H3111_UPLINK: '1'
-      WBD_WL_PUBLIC_MODE: normal
-      WBD_WL_NATIVE_OUTER_FAMILY: '4'
+      WBD_WL_PUBLIC_MODE: ${{ matrix.mode }}
+      WBD_WL_NATIVE_OUTER_FAMILY: ${{ matrix.family }}
       WBD_WL_NATIVE_OUTER_MTU_REQUEST: default1460
       WBD_WL_TUN_MTU: '1460'
       WBD_PLAN029_NATIVE_V3_TRIAL: '0'
@@ -26,6 +34,7 @@ jobs:
       H2882_LINUX_SOURCE: 0dcc8b0b4e0957bff367bed831cd64d398d15d7a
       WBD_H2881_UNIFIED_SHARED: '1'
       WBD_WIN_RUN: '50817245731'
+      WBD_WIN_ZIP_SHA256: 97009a23301ed2ddeccfa2b9993320e36c6640aee8341048b2d073115dd6f897
       WBD_LINUX_RUN: '50572954662'
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -117,6 +126,7 @@ jobs:
             sleep 10
           done
           verify_artifact "$WBD_WIN_RUN" h3111-windows-x64-uplink .github/workflows/qa-m0-h3111-windows-client-uplink.yml "$WIN_PRODUCT_SOURCE" > result/h3111-evidence/source-windows.json
+          jq -e '.id==17444038160' result/h3111-evidence/source-windows.json
           verify_artifact "$WBD_LINUX_RUN" m0-android-root-linux-peer .github/workflows/qa-m0-h3085-android-build.yml "$LINUX_BINARY_SRC" > result/h3111-evidence/source-linux.json
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
@@ -137,7 +147,7 @@ jobs:
           mkdir linux-product
           tar -xf integrated-linux/linux-bundle.tar -C linux-product
           (cd linux-product && sha256sum -c SHA256SUMS)
-          (cd integrated-windows && sha256sum -c SHA256SUMS)
+          (cd integrated-windows && printf '%s  %s\n' "$WBD_WIN_ZIP_SHA256" WBD-Windows-x64-H3111-uplink.zip | sha256sum -c - && sha256sum -c SHA256SUMS)
           jq -e --arg s "$LINUX_BINARY_SRC" '.source_sha==$s and .architecture=="x86_64"' linux-product/manifest.json
           jq -e --arg s "$WIN_PRODUCT_SOURCE" '.source_sha==$s and .gui_self_test=="PASS" and .arch=="windows-amd64"' integrated-windows/receipt.json
       - name: Verify and install the bundled signed Windows runtimes on the disposable runner
@@ -170,21 +180,27 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          jq -e --arg src "$WIN_PRODUCT_SOURCE" --arg peer "$LINUX_BINARY_SRC" '
-             .source==$src and .server_source==$peer and .selected_ifindex>0
-             and .udp=="PASS_ACTUAL_TWO_OS_KERNEL_UDP"
+          jq -e --arg src "$WIN_PRODUCT_SOURCE" --arg peer "$LINUX_BINARY_SRC" \
+            --arg mode "$WBD_WL_PUBLIC_MODE" --argjson family "$WBD_WL_NATIVE_OUTER_FAMILY" '
+             .source==$src and .server_source==$peer and .selected_ifindex>0 and .mode==$mode and .outer_family==$family
+             and .wire_lanes==({"fixed":1,"game2":2,"game4-fec":4}[$mode])
+             and .udp=="PASS_ACTUAL_TWO_OS_KERNEL_UDP" and .udp_datagrams_each_way==4
              and .tcp=="PASS_REAL_WINDOWS_TO_LINUX_NATIVE_ORIGIN_TCP" and .stop=="PASS_BOTH_OWNED"
+             and .windows_to_linux_tcp_bytes==65573 and .linux_to_windows_tcp_bytes==131101
           ' result/wl-public/h3111-selected-uplink.json
+          jq -e '.default_routes_unchanged and .lab_route_removed and .windows_tun_address_removed
+                 and .wsl_vethernet_remains' result/h3111-evidence/cleanup.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: h3111-owned-wsl-selected-vethernet
+          name: h3111-owned-wsl-selected-vethernet-${{ matrix.mode }}-ipv${{ matrix.family }}
           path: |
             result/h3111-evidence/
             result/outer-route.json
             result/wl-public/h3111-selected-uplink.json
             result/wl-public/outer-*.json
-            result/wl-public/normal-report.json
+            result/wl-public/${{ matrix.mode }}-report.json
+            result/wl-public/gamefec-cold-stage.txt
             result/wl-public/windows-app.log
             result/wl-public/linux-app.log
             result/wl-public/outer-router.log

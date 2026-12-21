@@ -30,7 +30,7 @@ $perfSmoke=($env:GITHUB_REF -eq 'refs/heads/experiment/m0-browser-upload-h3058' 
 $clientUplink = ($env:WBD_H3111_UPLINK -eq '1' -and $env:GITHUB_REF -eq 'refs/heads/experiment/m0-win-android-integration-h3085' -and
     $env:GITHUB_EVENT_NAME -eq 'push' -and $env:WIN_PRODUCT_SOURCE -match '^[a-f0-9]{40}$' -and
     $env:WIN_PRODUCT_SOURCE -eq $env:WBD_WL_BINARY_SOURCE -and $env:LINUX_BINARY_SRC -eq '0dcc8b0b4e0957bff367bed831cd64d398d15d7a' -and
-    $env:WBD_WL_PUBLIC_MODE -eq 'normal' -and $env:WBD_WL_NATIVE_OUTER_FAMILY -eq '4' -and !$env:WBD_OUTER_STRESS)
+    (("$($env:WBD_WL_NATIVE_OUTER_FAMILY)/$($env:WBD_WL_PUBLIC_MODE)") -in @('4/normal','4/fixed','6/game2','6/game4-fec')) -and !$env:WBD_OUTER_STRESS)
 if ($env:GITHUB_ACTIONS -ne 'true' -or ($env:GITHUB_REF -ne 'refs/heads/experiment/m0-dual-rust-tcp' -and -not ($browser -or $cleanSmoke -or $captureSmoke -or $perfSmoke -or $h3091Dns -or $clientUplink))) {
     throw 'native outer smoke is scoped to the experiment runner'
 }
@@ -53,7 +53,7 @@ if ($host4.Count -ne 1 -or $creator.Count -ne 1) { throw 'WSL test endpoints amb
 $env:WBD_OUTER_GUEST4 = $guestIP
 $env:WBD_OUTER_HOST4 = [string]$host4[0].IPAddress
 $env:WBD_WL_PUBLIC_MODES = $env:WBD_WL_PUBLIC_MODE
-if($env:WBD_H3072_IPV6_MATRIX -eq '1'){
+if($env:WBD_H3072_IPV6_MATRIX -eq '1' -or $clientUplink){
     switch($env:WBD_WL_PUBLIC_MODE){
         'game2' { $env:WBD_M0_ARCH_WIN_GAME='w1q-off'; $env:WBD_WL_GAME2_W1Q_OFF='1' }
         'game2-fec' { $env:WBD_M0_ARCH_WIN_GAME='w1q'; $env:WBD_WL_GAME2_FIXED6_MANUAL_LEASE='1'; $env:WBD_WL_GAME2_FIXED6_NATIVE_ORIGIN_TCP='1' }
@@ -74,12 +74,22 @@ $ownedDns = $false
 $ownedWebExit = $false
 $ownedH3091Route = $false
 $ownedH3091DNS = @()
+function Get-WbdTestDefaultRoute {
+    Get-NetRoute -PolicyStore ActiveStore |
+        Where-Object { $_.DestinationPrefix -in @('0.0.0.0/0','::/0') } |
+        ForEach-Object { "$($_.DestinationPrefix)|$($_.InterfaceIndex)|$($_.NextHop)|$($_.RouteMetric)" } |
+        Sort-Object
+}
+if ($clientUplink) { $baselineDefault = @(Get-WbdTestDefaultRoute) -join "`n" }
 try {
     if ($version -eq '6') {
         $hostIP = 'fd42:b0d:81::1'
         $gateway = 'fd42:b0d:81::2'
         $serverIP = 'fd42:b0d:82::2'
         $prefix = $serverIP + '/128'
+        # The lab supplies only the remote test prefix. The product owns
+        # its exact /128 peer route; do not add an OS-wide IPv6 default.
+        if ($clientUplink) { $prefix = 'fd42:b0d:82::/64' }
         if ($captureSmoke -or $perfSmoke -or $h3091Dns) {
             $prefix = '::/0'
             if (Get-NetRoute -AddressFamily IPv6 -DestinationPrefix $prefix -PolicyStore ActiveStore -ErrorAction SilentlyContinue) {
@@ -158,4 +168,17 @@ try {
     if ($ownedWebExit) { Remove-NetFirewallRule -Name ($name+'-web-exit') -ErrorAction SilentlyContinue }
     foreach($rule in @($name,($name+'-capture-TCP'),($name+'-capture-UDP'))){Remove-NetFirewallHyperVRule -Name $rule -ErrorAction SilentlyContinue}
     Remove-NetFirewallRule -Name ($name+'-tcp'),($name+'-udp') -ErrorAction SilentlyContinue
+}
+if ($clientUplink) {
+    $afterDefault = @(Get-WbdTestDefaultRoute) -join "`n"
+    $exactPeer = if ($version -eq '6') { "$serverIP/128" } else { "$serverIP/32" }
+    $remaining = @(Get-NetAdapter -IncludeHidden | Where-Object { $_.InterfaceIndex -eq $index -and $_.Status -eq 'Up' })
+    $proof = [ordered]@{
+        default_routes_unchanged = ($baselineDefault -ceq $afterDefault)
+        lab_route_removed = !(Get-NetRoute -DestinationPrefix $prefix,$exactPeer -InterfaceIndex $index -PolicyStore ActiveStore -ErrorAction SilentlyContinue)
+        windows_tun_address_removed = !(Get-NetIPAddress -IPAddress '10.66.0.2' -ErrorAction SilentlyContinue)
+        wsl_vethernet_remains = ($remaining.Count -eq 1 -and ([guid]$remaining[0].InterfaceGuid).ToString('D') -eq $env:WBD_H3111_TEST_GUID)
+    }
+    $proof | ConvertTo-Json | Set-Content result/h3111-evidence/cleanup.json
+    if ($proof.Values -contains $false) { throw 'selected uplink lab or native Stop left a route/address change' }
 }
