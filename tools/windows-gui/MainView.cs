@@ -21,6 +21,29 @@ namespace Wbd.Gui {
             fit();
         }
 
+        static void ArrangeProfileButtons(Panel row,Control sidebar) {
+            foreach(Button button in row.Controls) {
+                button.AutoSize=false;
+                button.MinimumSize=Size.Empty;
+                button.Padding=Padding.Empty;
+            }
+            Action arrange=()=>{
+                int width=Math.Min(row.ClientSize.Width,sidebar.ClientSize.Width-sidebar.Padding.Horizontal);
+                int gap=Math.Max(2,row.DeviceDpi/48);
+                int height=row.ClientSize.Height-2*gap;
+                int count=row.Controls.Count;
+                if(width<3*gap*count||height<=0)return;
+                for(int i=0;i<count;i++) {
+                    int start=i*width/count;
+                    row.Controls[i].SetBounds(start+gap,gap,(i+1)*width/count-start-2*gap,height);
+                }
+            };
+            row.Resize+=(sender,e)=>arrange();
+            sidebar.Resize+=(sender,e)=>arrange();
+            row.DpiChangedAfterParent+=(sender,e)=>{if(row.IsHandleCreated)row.BeginInvoke(arrange);};
+            arrange();
+        }
+
         static void FitPage(TableLayoutPanel layout, Panel scroll) {
             // An autosizing TableLayoutPanel must fit the viewport width
             // before it computes wrapped row heights, especially after DPI changes.
