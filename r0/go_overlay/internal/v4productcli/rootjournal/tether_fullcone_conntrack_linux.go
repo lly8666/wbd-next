@@ -130,3 +130,37 @@ func RetireTetherConeUDP(mark uint32, inside netip.Prefix, lease netip.Addr,
 	}
 	return nil
 }
+
+// An Android legacy path uses stock conntrack idle expiry for already
+// established outbound translations. Returning-only connections cannot
+// renew the endpoint-independent allocation.
+func ActiveTetherConeUDP(mark uint32, inside netip.Prefix, lease netip.Addr) (map[netip.AddrPort]bool, error) {
+	out := map[netip.AddrPort]bool{}
+	n, err := openDNSNetlinkFamily(unix.NETLINK_NETFILTER)
+	if err != nil {
+		return nil, err
+	}
+	defer unix.Close(n.fd)
+	err = n.requestNetlink(dnsCTGet, unix.NLM_F_DUMP, dnsCTNew, unix.NLM_F_DUMP_FILTERED, coneFilter(mark), func(b []byte) error {
+		if len(b) < 4 || b[0] != unix.AF_INET {
+			return errors.New("invalid tether cone family")
+		}
+		m, e := dnsCTAttributes(b[4:])
+		if e != nil {
+			return e
+		}
+		if v := m[coneCTMark]; len(v) != 4 || binary.BigEndian.Uint32(v) != mark {
+			return nil
+		}
+		if v := m[dnsCTStatus]; len(v) != 4 || binary.BigEndian.Uint32(v)&16 == 0 {
+			return nil
+		}
+		a, _, first := coneUDPTuple(m[dnsCTOrig])
+		_, d, last := coneUDPTuple(m[dnsCTReply])
+		if first && last && inside.Contains(a.Addr()) && d.Addr() == lease {
+			out[a] = true
+		}
+		return nil
+	})
+	return out, err
+}

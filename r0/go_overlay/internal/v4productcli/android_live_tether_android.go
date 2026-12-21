@@ -357,7 +357,14 @@ func startAndroidLiveTether(c config,tun string,lease netip.Prefix,direct []stri
                 clear=clear&&!uncertain[i]
             }
             withdraw:=func(){
-                for i,o:=range owners{if o!=nil{uncertain[i]=o.Close()!=nil;owners[i]=nil}}
+                clean:=true
+                for i,o:=range owners{
+                    if o!=nil{uncertain[i]=o.Close()!=nil;owners[i]=nil}
+                    clean=clean&&!uncertain[i]
+                }
+                if snapshot.fullCone{
+                    if clean{sayCone("WAITING")}else{sayCone("CLEANUP_PENDING")}
+                }
             }
             if !snapshot.enabled {
                 if e=hal.Stop(clear);e!=nil {say("FORWARD_UNAVAILABLE");return}
@@ -390,6 +397,7 @@ func startAndroidLiveTether(c config,tun string,lease netip.Prefix,direct []stri
             }
             if len(desired)==0{
                 if clear { _=platform.releaseForward() }
+                if snapshot.fullCone{if clear{sayCone("WAITING")}else{sayCone("CLEANUP_PENDING")}}
                 say("WAITING");return
             }
             if platform!=nil&&!platform.forwardAvailable(){withdraw();say("FORWARD_UNAVAILABLE");return}

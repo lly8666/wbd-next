@@ -781,7 +781,13 @@ while True:
                                         if "V4_PUBLIC_ANDROID_TETHER_CONE_UNAVAILABLE" in current:return "KERNEL_UNAVAILABLE_ORDINARY_NAT"
                                     cone=f.wait_for(cone_status,18,"no owned Full Cone capability/readback")
                                     result["full_cone"]=cone
-                                    if cone=="KERNEL_ACTIVE":h3107_owned_cone(first,w)
+                                    evidence=[line for line in log.read_text()[offset:].splitlines()
+                                        if "V4_PUBLIC_ANDROID_TETHER_CONE_" in line]
+                                    print("H3107_ANDROID_CONE_EVIDENCE",*[x[:420] for x in evidence],sep="\n")
+                                    if cone=="KERNEL_ACTIVE":
+                                        result["cone_backend"]="iptables-kernel-nat" if any(
+                                            "backend=iptables-kernel-nat" in x for x in evidence) else "nft-netlink"
+                                        h3107_owned_cone(first,w)
                                     result["full_cone_new_peer"]=cone=="KERNEL_ACTIVE"
                                     assert ordinary(first)
                                     offset=len(log.read_text())

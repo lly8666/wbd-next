@@ -362,7 +362,13 @@ func installOwnedServerFullCone(c config, inside netip.Prefix, outside netip.Add
 	}
 	go func() {
 		defer close(n.queueDone)
-		n.queueErr = q.Run(n.learn)
+		learn := n.learn
+		if c.role == "tether" {
+			// Resource exhaustion never blackholes ordinary tethering.
+			// Only a committed mapping can open reverse DNAT.
+			learn = func(src netip.AddrPort) bool { _ = n.learn(src); return true }
+		}
+		n.queueErr = q.Run(learn)
 		if n.queueErr != nil {
 			log.Printf("V4_PUBLIC_SERVER_FULL_CONE_QUEUE_FAILED table=%s err=%v", table, n.queueErr)
 		}

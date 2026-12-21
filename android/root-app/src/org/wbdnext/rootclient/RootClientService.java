@@ -2038,7 +2038,7 @@ public final class RootClientService extends Service {
     @Override public void onTaskRemoved(Intent rootIntent){
         // The user explicitly selected whether swiping Recents should end
         // the current tunnel. Keep this foreground owner, not a new session.
-        if (!RootBackgroundSetting.retain(RootBackgroundSetting.enabled(this),running.get()||recoveryWaiting,stopping.get())) {
+        if (!RootBackgroundSetting.retain(RootBackgroundSetting.enabled(this),running.get()||recoveryWaiting,stopping.get()&&!recovering)) {
             requestStop("APP_TASK_REMOVED");
             if(!running.get()&&!restoring.get())releaseStoppedOwner();
         }else{

@@ -13,7 +13,7 @@
     "system_tun_tether_auto": true,
     "background_resident": false,
     "device_vpn_required": false,
-    "full_cone": "off；仅显式开启后的 IPv4 UDP 下游映射"
+    "full_cone": "off；显式共享 UDP；nftables 优先，legacy iptables 内核 NAT 可用时回退"
   },
   "usage": {
     "cli": "Android Root 系统连接原入口；不改外层或认证参数。",

@@ -32,13 +32,13 @@ var tetherConeTableName = regexp.MustCompile("^wbd_afc_[0-9a-f]{16}$")
 var tetherConeIf = regexp.MustCompile("^[A-Za-z0-9_.-]{1,15}$")
 
 type tetherConeSpec struct {
-	ID, Down, Tun string
-	Inside        netip.Prefix
-	Lease         netip.Addr
+	ID, Down, Tun, Backend string
+	Inside                 netip.Prefix
+	Lease                  netip.Addr
 }
 
 func (s tetherConeSpec) valid() bool {
-	return tetherConeTableName.MatchString(s.ID) && tetherConeIf.MatchString(s.Down) &&
+	return (s.Backend == "nft" || s.Backend == "xt") && tetherConeTableName.MatchString(s.ID) && tetherConeIf.MatchString(s.Down) &&
 		tetherConeIf.MatchString(s.Tun) && s.Down != s.Tun && s.Inside.IsValid() &&
 		s.Inside.Addr().Is4() && s.Inside.Addr().IsPrivate() && s.Inside == s.Inside.Masked() &&
 		s.Inside.Bits() >= 8 && s.Inside.Bits() <= 30 && s.Lease.Is4() && s.Lease.IsGlobalUnicast() &&
@@ -55,7 +55,7 @@ func (s tetherConeSpec) queue() uint16 {
 	return uint16(32768) + (binary.BigEndian.Uint16(s.seed()[:2]) % 32767)
 }
 func (s tetherConeSpec) record() string {
-	return fmt.Sprintf("%s %s %s %s %s\n", s.ID, s.Down, s.Tun, s.Inside, s.Lease)
+	return fmt.Sprintf("%s %s %s %s %s %s\n", s.ID, s.Down, s.Tun, s.Inside, s.Lease, s.Backend)
 }
 func readTetherCone(path string) (tetherConeSpec, error) {
 	var s tetherConeSpec
@@ -77,10 +77,10 @@ func readTetherCone(path string) (tetherConeSpec, error) {
 		return s, err
 	}
 	w := strings.Fields(string(b))
-	if len(w) != 5 {
+	if len(w) != 6 {
 		return s, errors.New("invalid tether cone journal fields")
 	}
-	s.ID, s.Down, s.Tun = w[0], w[1], w[2]
+	s.ID, s.Down, s.Tun, s.Backend = w[0], w[1], w[2], w[5]
 	s.Inside, _ = netip.ParsePrefix(w[3])
 	s.Lease, _ = netip.ParseAddr(w[4])
 	if !s.valid() || string(b) != s.record() {
@@ -264,7 +264,10 @@ func tetherConeForward(s tetherConeSpec, op string, fw rootjournal.Runner) error
 	return nil
 }
 
-func removeOwnedTetherCone(s tetherConeSpec, path string, fw rootjournal.Runner) error {
+func removeOwnedTetherCone(s tetherConeSpec, fw rootjournal.Runner) error {
+	if s.Backend == "xt" {
+		return s.xtClean(fw)
+	}
 	handle, err := tetherConeTableHandle(s)
 	if err != nil && !errors.Is(err, unix.ENOENT) {
 		return err
@@ -286,7 +289,7 @@ func recoverOwnedTetherCone(path string, fw rootjournal.Runner) error {
 	if err != nil {
 		return err
 	}
-	if err = removeOwnedTetherCone(s, path, fw); err != nil {
+	if err = removeOwnedTetherCone(s, fw); err != nil {
 		return err
 	}
 	return errors.Join(os.Remove(path), syncConeDir(path))
@@ -297,20 +300,24 @@ func installOwnedTetherCone(down, tun string, inside netip.Prefix, lease netip.A
 	if _, err := rand.Read(seed[:]); err != nil {
 		return nil, err
 	}
-	s := tetherConeSpec{"wbd_afc_" + hex.EncodeToString(seed[:]), down, tun, inside, lease}
+	s := tetherConeSpec{"wbd_afc_" + hex.EncodeToString(seed[:]), down, tun, "nft", inside, lease}
 	if !s.valid() {
 		return nil, errors.New("invalid tether cone scope")
 	}
 	if err := recoverOwnedTetherCone(path, fw); err != nil {
 		return nil, err
 	}
-	// Read the actual capabilities before publishing a root-owned switch.
-	// No separate optical legacy backend that rewrites every packet.
-	if _, err := tetherConeTableHandle(s); !errors.Is(err, unix.ENOENT) {
-		return nil, errors.Join(errors.New("nf_tables unavailable or cone name occupied"), err)
-	}
 	if err := rootjournal.CheckTetherConeMark(s.mark()); err != nil {
 		return nil, err
+	}
+	// The old GKI ABI often lacks nftables, but still has legacy kernel
+	// DNAT/SNAT and NFQUEUE. Never select legacy after uncertain cleanup.
+	_, probe := tetherConeTableHandle(s)
+	if probe == nil {
+		return nil, errors.New("sharing cone random table name in use")
+	}
+	if !errors.Is(probe, unix.ENOENT) {
+		return installTetherConeXT(s, path, fw)
 	}
 	if err := writeTetherCone(path, s); err != nil {
 		return nil, err
@@ -359,8 +366,24 @@ func installOwnedTetherCone(down, tun string, inside netip.Prefix, lease netip.A
 	}
 	o, err := installOwnedServerFullCone(config{rawInterface: tun, role: "tether"}, inside, lease, s.ID, s.queue(), ops)
 	if err != nil {
-		return nil, errors.Join(err, rollback())
+		if cleanup := rollback(); cleanup != nil {
+			return nil, errors.Join(err, cleanup)
+		}
+		return installTetherConeXT(s, path, fw)
 	}
-	log.Printf("V4_PUBLIC_ANDROID_TETHER_CONE_READY kernel_maps=1 allocation_only_queue=1")
+	log.Print("V4_PUBLIC_ANDROID_TETHER_CONE_READY backend=nft-netlink first_mapping_only=1")
+	return o, nil
+}
+
+func installTetherConeXT(s tetherConeSpec, path string, fw rootjournal.Runner) (*ownedServerFullCone, error) {
+	s.Backend = "xt"
+	if err := writeTetherCone(path, s); err != nil {
+		return nil, err
+	}
+	o, err := installOwnedServerFullCone(config{rawInterface: s.Tun, role: "tether"}, s.Inside, s.Lease, s.ID, s.queue(), tetherConeXTOps(s, path, fw))
+	if err != nil {
+		return nil, errors.Join(err, recoverOwnedTetherCone(path, fw))
+	}
+	log.Print("V4_PUBLIC_ANDROID_TETHER_CONE_READY backend=iptables-kernel-nat first_mapping_only=1")
 	return o, nil
 }
