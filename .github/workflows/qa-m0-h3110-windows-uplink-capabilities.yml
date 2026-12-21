@@ -1,0 +1,39 @@
+name: H3110 Windows virtualization capability lab
+on:
+  push:
+    branches: [experiment/m0-win-android-integration-h3085]
+    paths:
+      - .github/workflows/qa-m0-h3110-windows-uplink-capabilities.yml
+      - tools/windows-uplink-configurator/qa/**
+permissions:
+  contents: read
+jobs:
+  host-capabilities:
+    if: contains(github.event.head_commit.message, '[h3110-uplink-lab]')
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [windows-2025, windows-11-arm]
+    runs-on: ${{ matrix.image }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {ref: '${{ github.sha }}', persist-credentials: false}
+      - name: Exercise H3109 entry point and isolated Windows-owned switch tests
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          if ((git rev-parse HEAD).Trim() -cne $env:GITHUB_SHA) { throw 'source mismatch' }
+          & tools/windows-uplink-configurator/TestHyperV.ps1 | Tee-Object -FilePath hyperv-fixtures.txt
+          if (!(Select-String -Path hyperv-fixtures.txt -SimpleMatch 'H3094_HYPERV_PASS cases=14')) { throw 'baseline fixtures failed' }
+          & tools/windows-uplink-configurator/qa/TestHostSwitchCapabilities.ps1 -Report capability.json
+          if (!(Test-Path capability.json)) { throw 'no lab receipt' }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: capabilities-${{ matrix.image }}
+          path: |
+            capability.json
+            hyperv-fixtures.txt
+          if-no-files-found: error
+          retention-days: 14
