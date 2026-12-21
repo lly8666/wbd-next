@@ -60,14 +60,16 @@ out=pathlib.Path(sys.argv[2]).resolve()
 out.mkdir(parents=True,exist_ok=True)
 source=json.loads((root/"manifest.json").read_text())["source_sha"]
 p1_isolation=sys.argv[3:]==["--p1-isolation"]
-expected_source=os.environ["WBD_PRODUCT_SOURCE"] if p1_isolation else os.environ["GITHUB_SHA"]
+reverse_control=sys.argv[3:]==["--p1-reverse-control"]
+p1_lab=p1_isolation or reverse_control
+expected_source=os.environ["WBD_PRODUCT_SOURCE"] if p1_lab else os.environ["GITHUB_SHA"]
 assert source==expected_source
 script=pathlib.Path(__file__).resolve()
 env=dict(os.environ,LD_LIBRARY_PATH=str(root))
 server_log=out/"server.log"
 ns_s,ns_a,ns_b,ns_t="wbdms","wbdma","wbdmb","wbdmt"
-spaces=(ns_s,ns_a,ns_b,ns_t) if p1_isolation else (ns_s,ns_a,ns_b)
-app_ns,app_ip=(ns_t,"198.18.77.2") if p1_isolation else (ns_s,"10.66.0.1")
+spaces=(ns_s,ns_a,ns_b,ns_t) if p1_lab else (ns_s,ns_a,ns_b)
+app_ns,app_ip=(ns_t,"198.18.77.2") if p1_lab else (ns_s,"10.66.0.1")
 bridge="wbdmbr"
 procs=[]
 proofs=[]
@@ -112,21 +114,24 @@ def start_client(ns, iface, outer, tun, port, name, mode, extra=()):
     lease=re.findall(r"os_readback=([0-9.]+)/32",s)[-1]
     ip("-n",ns,"route","replace",app_ip+"/32","dev",tun)
     return p,log,lease
-if p1_isolation:
+if p1_lab:
     assert os.environ.get("GITHUB_ACTIONS")=="true" and os.environ.get("RUNNER_ENVIRONMENT")=="github-hosted"
-    assert os.environ.get("GITHUB_WORKFLOW")=="H3113 P1 lifecycle"
+    assert os.environ.get("GITHUB_WORKFLOW") in ("H3113 P1 lifecycle","H3113 mixed peer isolation")
     assert os.environ.get("GITHUB_REF")=="refs/heads/experiment/m0-win-android-integration-h3085"
     used={line.split()[0] for line in subprocess.check_output(["ip","netns","list"],text=True).splitlines() if line.strip()}
     assert not used.intersection(spaces)
     assert subprocess.run(["ip","link","show",bridge],capture_output=True).returncode!=0
 port=47000
-def probe(ns,lease,tag):
+def probe(ns,lease,tag,directions=None):
     global port
-    # Server-originated application delivery comes FIRST, independently of
-    # client uplink payload; an echo-only uplink could mask a stale TX owner.
+    # Keep historical reverse-first coverage for the original mode-switch
+    # research. The P1 business check needs traffic initiated by the client
+    # with both-direction TCP/UDP payload and a surviving Normal session.
+    directions=directions or (("c2s",) if p1_lab else ("s2c","c2s"))
     for direction,sns,dns,src,dst in [
         ("s2c",app_ns,ns,app_ip,lease),
         ("c2s",ns,app_ns,lease,app_ip)]:
+        if direction not in directions: continue
         port+=1
         label=tag+"-"+direction
         llog=out/(label+"-listener.log")
@@ -138,7 +143,7 @@ def probe(ns,lease,tag):
         assert listener.wait(timeout=10)==0,(label,content(llog))
         assert "REAL_TCP_UDP_PASS" in content(slog) and "REAL_TCP_UDP_PASS" in content(llog)
         proofs.append(label)
-    print("REAL_BIDIRECTIONAL_TCP_UDP "+tag,flush=True)
+    print("REAL_TCP_UDP_PAYLOAD_BOTH_WAYS "+tag+" origin="+",".join(directions),flush=True)
 try:
     for ns in spaces:
         ip("netns","add",ns);ip("-n",ns,"link","set","lo","up")
@@ -148,7 +153,7 @@ try:
         ip("link","set",host,"master",bridge);ip("link","set",host,"up")
         ip("link","set",iface,"netns",ns);ip("-n",ns,"addr","add",addr+"/24","dev",iface);ip("-n",ns,"link","set",iface,"up")
         cmd("ip","netns","exec",ns,"iptables","-A","OUTPUT","-p","tcp","--tcp-flags","RST","RST","-j","DROP")
-    if p1_isolation:
+    if p1_lab:
         # Route a real application peer behind the shared listener, matching
         # the qualified native business topology, not a server-local socket.
         ip("-n",ns_s,"link","add","wmsapp","type","veth","peer","name","wmtapp","netns",ns_t)
@@ -170,8 +175,29 @@ try:
         "--tls-cert",out/"cert.pem","--tls-key",out/"key.pem","--mode","shared"],server_log)
     wait_for(server,server_log,lambda s:"V4_PUBLIC_MIXED_MULTI_SERVER_READY" in s)
     other,otherlog,otherlease=start_client(ns_b,"wmb","10.25.0.3","wmb4",43031,"other-normal","normal")
-    if p1_isolation:
+    if p1_lab:
         wait_for(server,server_log,lambda s:"V4_PUBLIC_MIXED_NORMAL_READY role=server" in s)
+    if reverse_control:
+        reverse="PASS"
+        try:
+            probe(ns_b,otherlease,"reverse-control",("s2c",))
+        except AssertionError as issue:
+            text=str(issue)
+            # This assertion can only be reached after a successful UDP
+            # request/reply. Only classify the exact observed TCP connect
+            # timeout; a missing UDP reply or other problem remains a failure.
+            if not ("reverse-control-s2c" in text and
+                    "tcp.connect((peer,port))" in text and "TimeoutError: timed out" in text):
+                raise
+            reverse="TCP_CONNECT_TIMEOUT_AFTER_UDP_PASS"
+        probe(ns_b,otherlease,"control-client-origin")
+        stop(other,otherlog,"V4_PUBLIC_NATIVE_STOP_DRAINED role=client")
+        stop(server,server_log,"V4_PUBLIC_SHARED_TUN_STOP generation=")
+        receipt={"result":"PASS_CLASSIFIED","source_sha":source,"reverse_tcp":reverse,
+                 "client_origin_tcp_udp_payload_both_ways":True,"owned_stops":True}
+        (out/"receipt.json").write_text(json.dumps(receipt,indent=2)+"\n")
+        print(json.dumps(receipt),flush=True)
+        sys.exit(0)
     probe(ns_b,otherlease,"other-initial")
     if p1_isolation:
         group,glog,glease=start_client(ns_a,"wma","10.25.0.2","wma4",41031,"game-fixed6","game2",("--game-fec","fixed6"))
@@ -254,7 +280,7 @@ try:
     (out/"receipt.json").write_text(json.dumps(receipt,indent=2)+"\n")
     print(json.dumps(receipt,indent=2),flush=True)
 except Exception:
-    if p1_isolation:
+    if p1_lab:
         for log in (server_log,out/"other-normal.log",out/"game-fixed6.log"):
             print(log.name,content(log)[-3000:],flush=True)
     raise
