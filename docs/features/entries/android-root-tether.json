@@ -35,7 +35,8 @@
     "docs/devlog/M0/H3098-ANDROID-AUTO-TETHER.md",
     "docs/devlog/M0/H3099-ANDROID-TETHER-READY-PATH.md",
     "docs/devlog/M0/H3100-TETHER-ACTUAL-PACKET-PATH.md",
-    "docs/devlog/M0/H3101-TETHER-PLATFORM-OWNER.md"
+    "docs/devlog/M0/H3101-TETHER-PLATFORM-OWNER.md",
+    "docs/devlog/M0/H3106-ANDROID-PERFORMANCE-RECOVERY.md"
   ],
   "verification": [
     {
@@ -107,11 +108,19 @@
       "status": "NOT_RUN",
       "source_sha": null,
       "evidence": null
+    },
+    {
+      "platform": "android",
+      "scope": "Inherited H3105 hardware evidence differs from H3106 owned Android AVD regression.",
+      "status": "NOT_RUN",
+      "source_sha": "8ddc97d73f3a3f14a677976cd412856724f62f88",
+      "evidence": null
     }
   ],
   "limitations": [
     "自动共享使用 Android 16 公共回调或已核实的 Root 接口状态；未接管前维持 Android 原共享，不能静默覆盖未支持的 OEM 快路径。",
-    "连接保持使用当前前台服务，不绕过强制停止或电池限制；不开机自启，不在断开时常驻。"
+    "连接保持使用当前前台服务，不绕过强制停止或电池限制；不开机自启，不在断开时常驻。",
+    "H3106 retires compatibility/one-shot sharing trace controls from the UI, while preserving automatic sharing and existing DNS/IPv6 policies. No downstream Full Cone by default."
   ],
   "promotion": null
 }

@@ -55,7 +55,8 @@
     "docs/evidence/M0/20261207-H2778-UPLINK-AND-NORMAL-RESULT.json",
     "docs/devlog/M0/20261207-M0-H2779-NORMAL-FEC-COLD-CAPACITY.md",
     "docs/evidence/M0/20261216-H2960-DELIVERY-RESULT.json",
-    "docs/evidence/M0/20261216-H2958-FROZEN-PRACTICAL-RESULT.json"
+    "docs/evidence/M0/20261216-H2958-FROZEN-PRACTICAL-RESULT.json",
+    "docs/devlog/M0/H3106-ANDROID-PERFORMANCE-RECOVERY.md"
   ],
   "verification": [
     {
@@ -85,11 +86,19 @@
       "status": "FUNCTIONAL_PASS",
       "source_sha": "498fdc2a450ed7560bae60b7fd7e6237c97535a2",
       "evidence": "docs/evidence/M0/20261216-H2958-FROZEN-PRACTICAL-RESULT.json"
+    },
+    {
+      "platform": "android",
+      "scope": "H3106 Android custom Game keepalive exact product qualification is separate from the historical Windows/Linux verification.",
+      "status": "NOT_RUN",
+      "source_sha": "8ddc97d73f3a3f14a677976cd412856724f62f88",
+      "evidence": null
     }
   ],
   "limitations": [
     "完整历史及旧限制见 docs/devlog/M0/20261216-H2961-FEATURE-CARDS-ARCHIVE-A.json。",
-    "H2953/H2958只按实际测试范围定级；物理网络、main集成与所有性能条件不推断通过。"
+    "H2953/H2958只按实际测试范围定级；物理网络、main集成与所有性能条件不推断通过。",
+    "H3106 Android Game2/4 Off/Fixed6 accepts a client-local random keepalive interval (1 to 30 seconds), using the same authenticated clock and existing server timeout."
   ],
   "promotion": null
 }
