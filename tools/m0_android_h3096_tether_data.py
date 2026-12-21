@@ -328,9 +328,9 @@ def main():
     assert os.environ.get("GITHUB_REF")=="refs/heads/experiment/m0-win-android-integration-h3085"
     src=os.environ["PRODUCT"]; version=int(os.environ["WIRE_VERSION"])
     assert re.fullmatch(r"[0-9a-f]{40}",src)
-    assert version in (1,2,3,4,5,6,7)
+    assert version in (1,2,3,4,5,6,7,8)
     build=3094+version
-    pkg=f"org.wbdnext.rootclient.h{build}tether"
+    pkg="org.wbdnext.rootclient.h3102sharetrace" if version==8 else f"org.wbdnext.rootclient.h{build}tether"
     apk=Path(f"candidate/WBD-Root-0.{build}-amd64.apk").resolve()
     linux=Path("linux-peer").resolve()
     work=Path(tempfile.mkdtemp(prefix="wbd-owned-h3096-"))
@@ -407,7 +407,7 @@ def main():
                         outer6=system or version<3
                         if version>=4:
                             type_name="Wi-Fi" if system else "USB NCM"
-                            initial_live=version==7 and system
+                            initial_live=version>=7 and system
                             typed_roster(guest,down,type_name,initial_live)
                             snap(snapfile,uid,down,index,True,version,hardware,publish_scope=False)
                             initial_state=f.guest("sha256sum",snapfile).split()[0]
@@ -433,6 +433,28 @@ def main():
                                 "--users-file",str(secrets/"users.json"),"--tls-cert",str(secrets/"cert.pem"),
                                 "--tls-key",str(secrets/"key.pem"),"--server-name",TLS_NAME,"--mode","shared"],w/"server.log")
                             ready(server,w/"server.log","V4_PUBLIC_MIXED_MULTI_SERVER_READY")
+                            if version==8:
+                                endpoint_source="""import ipaddress,socket,threading
+a=('10.66.0.1',31802)
+pool=ipaddress.IPv4Network('10.66.0.128/25')
+q=b'WBD-H3102-private-probe'
+u=socket.socket(socket.AF_INET,socket.SOCK_DGRAM);u.bind(a)
+c=socket.socket(socket.AF_INET,socket.SOCK_STREAM);c.bind(a);c.listen(3)
+def receive():
+ while True:
+  d,p=u.recvfrom(256)
+  if ipaddress.IPv4Address(p[0]) in pool and d==q:u.sendto(q,p)
+threading.Thread(target=receive,daemon=True).start()
+print('H3102_PRIVATE_PROBE_READY',flush=True)
+while True:
+ f,p=c.accept()
+ with f:
+  f.settimeout(5)
+  if ipaddress.IPv4Address(p[0]) in pool and f.recv(256)==q:f.sendall(q)
+"""
+                                qs=start(conn,["sudo","-n","ip","netns","exec",f.SERVER,sys.executable,"-u",
+                                               "-c",endpoint_source],w/"h3102-probe.log")
+                                ready(qs,w/"h3102-probe.log","H3102_PRIVATE_PROBE_READY")
                             compatibility_case=version>=5 and not system
                             if compatibility_case:
                                 # Do not change unrelated Android policy: model an OEM
@@ -450,7 +472,7 @@ def main():
                                        fixed6=(version>=6 or not compatibility_case) if version>=3 else None,
                                        test_roster=version>=4,packet_probe=version>=6) as log:
                                 path_for=lambda: f.guest("ip","-4","route","get",TARGET,"from","192.168.49.20","iif",down)
-                                if version==7 and system:
+                                if version>=7 and system:
                                     receipt["stage"]="ANDROID_ALREADY_ACTIVE_PREPARATION"
                                     scope_ready(log)
                                     current=log.read_text()
@@ -500,7 +522,7 @@ def main():
                                         snap(snapfile,uid,down,index,True,version,hardware)
                                 receipt["stage"]="OFFLOAD_PAUSE_"+case.upper()
                                 scope_ready(log)
-                                if version==7 and compatibility_case:
+                                if version>=7 and compatibility_case:
                                     receipt["stage"]="AUTOMATIC_AND_MANUAL_PLATFORM_CHAINS"
                                     before=log.read_text()
                                     assert "V4_PUBLIC_ANDROID_TETHER_PLATFORM_CHAIN_READY" in before
@@ -542,6 +564,19 @@ def main():
                                 receipt["stage"]="ICMP_AND_BUSINESS_"+case.upper()
                                 result["ping_inner"]=ping(first,TARGET)
                                 result["app_forwarding"]=ordinary(first)
+                                if version==8:
+                                    witness_client="""import socket
+a=('10.66.0.1',31802)
+q=b'WBD-H3102-private-probe'
+with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as u:
+ u.settimeout(4);u.sendto(q,a);assert u.recvfrom(256)==(q,a)
+with socket.create_connection(a,timeout=6) as c:
+ c.sendall(q);assert c.recv(256)==q
+print('H3102_PRIVATE_TCP_UDP_ROUNDTRIP_PASS')
+"""
+                                    s=f.ns(first,sys.executable,"-c",witness_client,timeout=14)
+                                    assert "H3102_PRIVATE_TCP_UDP_ROUNDTRIP_PASS" in s
+                                    result["exact_private_three_protocols"]=True
                                 declined6=not ping(first,OUTER6,required=False) if baseline6 else None
                                 result["ipv6_block"]=declined6 if baseline6 else "NO_BASELINE"
                                 if version>1:
@@ -573,7 +608,7 @@ def main():
                                             assert "V4_PUBLIC_ANDROID_TETHER_V4_FWD_BOTH" in evidence
                                             assert "V4_PUBLIC_ANDROID_TETHER_V4_SNAT_SEEN" in evidence
                                             result["ready_installed_and_packet_counters_positive"]=True
-                                            if version==7:
+                                            if version>=7:
                                                 assert "wbd_share_fw1" not in f.guest("iptables","-w","2","-S")
                                                 assert "wbd_share_nat1" not in f.guest("iptables","-w","2","-t","nat","-S")
                                                 result["platform_chains_removed"]=True
@@ -584,6 +619,16 @@ def main():
                                                 result["actual_packet_link_raw_forward_fib_proved"]=True
                                                 for table, where in (("raw","PREROUTING"),("mangle","FORWARD")):
                                                     assert "wbd-tether-probe-" not in f.guest("iptables","-w","2","-t",table,"-S",where)
+                                            if version==8:
+                                                for protocol in ("ICMP","TCP","UDP"):
+                                                    for stage in ("RAW","RAW_END","PRE","PRE_END","FORWARD_TUN","FORWARD_TUN_ORIG"):
+                                                        assert f"V4_PUBLIC_ANDROID_TETHER_STAGE_{protocol}_{stage}" in evidence
+                                                assert "V4_PUBLIC_ANDROID_TETHER_STAGE_ICMP_MARK_FIB_TUN" in evidence
+                                                assert "V4_PUBLIC_ANDROID_TETHER_STAGE_COUNTERS_UNAVAILABLE" not in evidence
+                                                assert "V4_PUBLIC_ANDROID_TETHER_STAGE_CLEANUP_UNAVAILABLE" not in evidence
+                                                for table in ("raw","mangle"):
+                                                    assert "wbd-tether-stage-" not in f.guest("iptables","-w","2","-t",table,"-S")
+                                                result["real_probe_stage_receipts_and_exact_cleanup"]=True
                                         assert "dev "+net["network_ifname"] in path_for() and "dev "+TUN not in path_for()
                                         assert ping(first,f.SERVER4)
                                         assert not ping(first,TARGET,required=False)
