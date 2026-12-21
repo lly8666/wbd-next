@@ -328,9 +328,10 @@ def main():
     assert os.environ.get("GITHUB_REF")=="refs/heads/experiment/m0-win-android-integration-h3085"
     src=os.environ["PRODUCT"]; version=int(os.environ["WIRE_VERSION"])
     assert re.fullmatch(r"[0-9a-f]{40}",src)
-    assert version in (1,2,3,4,5,6,7,8)
+    assert version in (1,2,3,4,5,6,7,8,9)
     build=3094+version
-    pkg="org.wbdnext.rootclient.h3102sharetrace" if version==8 else f"org.wbdnext.rootclient.h{build}tether"
+    pkg={8:"org.wbdnext.rootclient.h3102sharetrace",9:"org.wbdnext.rootclient.h3103sharefix"}.get(
+        version,f"org.wbdnext.rootclient.h{build}tether")
     apk=Path(f"candidate/WBD-Root-0.{build}-amd64.apk").resolve()
     linux=Path("linux-peer").resolve()
     work=Path(tempfile.mkdtemp(prefix="wbd-owned-h3096-"))
@@ -433,12 +434,13 @@ def main():
                                 "--users-file",str(secrets/"users.json"),"--tls-cert",str(secrets/"cert.pem"),
                                 "--tls-key",str(secrets/"key.pem"),"--server-name",TLS_NAME,"--mode","shared"],w/"server.log")
                             ready(server,w/"server.log","V4_PUBLIC_MIXED_MULTI_SERVER_READY")
-                            if version==8:
+                            if version>=8:
                                 endpoint_source="""import socket,threading
 a=('10.66.0.1',31802)
 q=b'WBD-H3102-private-probe'
 u=socket.socket(socket.AF_INET,socket.SOCK_DGRAM);u.bind(a)
-c=socket.socket(socket.AF_INET,socket.SOCK_STREAM);c.bind(a);c.listen(3)
+c=socket.socket(socket.AF_INET,socket.SOCK_STREAM)
+c.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1);c.bind(a);c.listen(3)
 def receive():
  while True:
   d,p=u.recvfrom(256)
@@ -459,7 +461,11 @@ while True:
 """
                                 qs=start(conn,["sudo","-n","ip","netns","exec",f.SERVER,sys.executable,"-u",
                                                "-c",endpoint_source],w/"h3102-probe.log")
-                                ready(qs,w/"h3102-probe.log","H3102_PRIVATE_PROBE_READY")
+                                try:
+                                    ready(qs,w/"h3102-probe.log","H3102_PRIVATE_PROBE_READY")
+                                except BaseException:
+                                    print((w/"h3102-probe.log").read_text(errors="replace")[-1500:])
+                                    raise
                             compatibility_case=version>=5 and not system
                             if compatibility_case:
                                 # Do not change unrelated Android policy: model an OEM
@@ -560,6 +566,17 @@ while True:
                                             assert "V4_PUBLIC_ANDROID_TETHER_PATH_"+marker in cutoff
                                         result["actual_probe_before_late_filter_drop"]=True
                                     result["actual_legacy_priority_same_carrier"]=True
+                                if version==9:
+                                    f.wait_for(lambda:"V4_PUBLIC_ANDROID_TETHER_SCOPED_DNS_READY" in log.read_text(),
+                                               12,"owned downstream DNS policy not read back")
+                                    rules=f.guest("ip","-4","rule","show")
+                                    assert "8393:" not in rules and "lookup 19861" in rules,rules
+                                    mark_fixture=("PREROUTING","-i",down,"-m","comment",
+                                                  "--comment","h3103-owned-oem-mark-fixture","-j","MARK",
+                                                  "--set-xmark","0x4000012/0x40000ff")
+                                    f.guest("iptables","-w","2","-t","mangle","-I",*mark_fixture)
+                                    conn.callback(f.guest,"iptables","-w","2","-t","mangle","-D",*mark_fixture)
+                                    result["oem_mark_fixture_without_touching_other_ingress"]=True
                                 dump=f.guest("dumpsys","-t","2","tethering","--short")
                                 result["owned_hal_report"]=next((l.strip() for l in dump.splitlines() if l.strip() in
                                    ("Offload HALs not started","Offload disabled","Offload HALs started")), "unknown")
@@ -569,7 +586,7 @@ while True:
                                 receipt["stage"]="ICMP_AND_BUSINESS_"+case.upper()
                                 result["ping_inner"]=ping(first,TARGET)
                                 result["app_forwarding"]=ordinary(first)
-                                if version==8:
+                                if version>=8:
                                     witness_client="""import socket
 a=('10.66.0.1',31802)
 q=b'WBD-H3102-private-probe'
@@ -597,7 +614,8 @@ print('H3102_PRIVATE_TCP_UDP_ROUNDTRIP_PASS')
                                     # observed route owner is still installed.
                                     marked_query=f.call(
                                         ["adb","-s",f.SERIAL,"shell","ip","-4","route","get",TARGET,
-                                         "from","192.168.49.20","iif",down,"ipproto","icmp","mark","0x0"],
+                                          "from","192.168.49.20","iif",down,"ipproto","icmp","mark",
+                                         "0x4000012" if version==9 else "0x0"],
                                         timeout=7,check=False)
                                     can_replay_mark=marked_query.returncode==0
                                     if can_replay_mark:
@@ -647,11 +665,20 @@ print('H3102_PRIVATE_TCP_UDP_ROUNDTRIP_PASS')
                                                 result["actual_packet_link_raw_forward_fib_proved"]=True
                                                 for table, where in (("raw","PREROUTING"),("mangle","FORWARD")):
                                                     assert "wbd-tether-probe-" not in f.guest("iptables","-w","2","-t",table,"-S",where)
-                                            if version==8:
+                                            if version>=8:
                                                 for protocol in ("ICMP","TCP","UDP"):
                                                     for stage in ("RAW","RAW_END","PRE","PRE_END","FORWARD_TUN","FORWARD_TUN_ORIG"):
                                                         assert f"V4_PUBLIC_ANDROID_TETHER_STAGE_{protocol}_{stage}" in evidence
-                                                assert "V4_PUBLIC_ANDROID_TETHER_STAGE_ICMP_MARK_ZERO" in evidence
+                                                if version==9:
+                                                    assert "V4_PUBLIC_ANDROID_TETHER_STAGE_ICMP_MARK_DNSBIT" in evidence
+                                                    assert "V4_PUBLIC_ANDROID_TETHER_STAGE_ICMP_DNS_END" in evidence
+                                                    assert "V4_PUBLIC_ANDROID_TETHER_STAGE_ICMP_INPUT" not in evidence
+                                                    # Rule removal must not disturb the existing marking actor.
+                                                    f.guest("iptables","-w","2","-t","mangle","-C",*mark_fixture)
+                                                    assert "lookup 19861" not in f.guest("ip","-4","rule","show")
+                                                    result["real_vendor_bit_preserved_and_non_dns_still_forwarded"]=True
+                                                else:
+                                                    assert "V4_PUBLIC_ANDROID_TETHER_STAGE_ICMP_MARK_ZERO" in evidence
                                                 # Real FORWARD/TUN evidence and the captured
                                                 # mark are mandatory. The exact route replay
                                                 # is required only on the independently
