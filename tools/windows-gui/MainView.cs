@@ -9,6 +9,18 @@ namespace Wbd.Gui {
             ForeColor=Color.FromArgb(16,103,92), Margin=new Padding(0,4,0,9) };
         FlowLayoutPanel ipListButtons, domainListButtons;
 
+        static void FitWorkspace(Control content,TableLayoutPanel root,Form window) {
+            Action fit=()=>{
+                int width=root.ClientSize.Width-root.Padding.Horizontal-content.Margin.Horizontal;
+                if(width<=0)return;
+                if(content.MaximumSize.Width!=width)content.MaximumSize=new Size(width,0);
+                if(content.Width>width)content.Width=width;
+            };
+            root.Resize+=(sender,e)=>fit();
+            window.DpiChanged+=(sender,e)=>window.BeginInvoke(fit);
+            fit();
+        }
+
         static void FitPage(TableLayoutPanel layout, Panel scroll) {
             // An autosizing TableLayoutPanel must fit the viewport width
             // before it computes wrapped row heights, especially after DPI changes.
@@ -21,7 +33,7 @@ namespace Wbd.Gui {
                 int width=scroll.ClientSize.Width;
                 if(window!=null&&window.IsHandleCreated&&scroll.IsHandleCreated) {
                     var visible=window.RectangleToScreen(window.ClientRectangle);
-                    for(Control parent=scroll;parent!=window;parent=parent.Parent)
+                    for(Control parent=scroll;parent!=null&&parent!=window;parent=parent.Parent)
                         visible.Intersect(parent.RectangleToScreen(parent.ClientRectangle));
                     width=Math.Min(width,visible.Right-scroll.PointToScreen(Point.Empty).X);
                 }
