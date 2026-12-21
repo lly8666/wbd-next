@@ -276,7 +276,7 @@ def dns(ns,zone,reachable_v6=True):
 
 
 @contextmanager
-def owner(work,guest,net,zone,path,port,exclusions,system,outer6,fixed6=None,test_roster=False):
+def owner(work,guest,net,zone,path,port,exclusions,system,outer6,fixed6=None,test_roster=False,packet_probe=False):
     mode="system" if system else "apps"
     wants_fec=system if fixed6 is None else fixed6
     args=["env","LD_LIBRARY_PATH="+guest,guest+"/wbd-v4-client",
@@ -291,6 +291,7 @@ def owner(work,guest,net,zone,path,port,exclusions,system,outer6,fixed6=None,tes
     if wants_fec: args+=["--fec-profile","6"]
     if system: args+=["--android-root-system-tun"]
     if not outer6: args+=["--local-ip",f.CLIENT4]
+    if packet_probe: args.insert(1,"WBD_ANDROID_TETHER_PACKET_WITNESS=1")
     filename=work/"client.log"
     pidfile=guest+"/pid"
     enable_fixture_path=('export PATH='+shlex.quote(guest)+':"$PATH"; ') if test_roster else ""
@@ -327,7 +328,7 @@ def main():
     assert os.environ.get("GITHUB_REF")=="refs/heads/experiment/m0-win-android-integration-h3085"
     src=os.environ["PRODUCT"]; version=int(os.environ["WIRE_VERSION"])
     assert re.fullmatch(r"[0-9a-f]{40}",src)
-    assert version in (1,2,3,4,5)
+    assert version in (1,2,3,4,5,6)
     build=3094+version
     pkg=f"org.wbdnext.rootclient.h{build}tether"
     apk=Path(f"candidate/WBD-Root-0.{build}-amd64.apk").resolve()
@@ -431,7 +432,7 @@ def main():
                                 "--users-file",str(secrets/"users.json"),"--tls-cert",str(secrets/"cert.pem"),
                                 "--tls-key",str(secrets/"key.pem"),"--server-name",TLS_NAME,"--mode","shared"],w/"server.log")
                             ready(server,w/"server.log","V4_PUBLIC_MIXED_MULTI_SERVER_READY")
-                            compatibility_case=version==5 and not system
+                            compatibility_case=version>=5 and not system
                             if compatibility_case:
                                 # Do not change unrelated Android policy: model an OEM
                                 # terminal that only drops the test downstream/TUN pair.
@@ -445,7 +446,8 @@ def main():
                                 f.guest("iptables","-w","2","-I","FORWARD","1","-j",chain)
                                 conn.callback(f.guest,"iptables","-w","2","-D","FORWARD","-j",chain)
                             with owner(w,guest,net,zone,snapfile,44915+n,excluded,system,outer6,
-                                       fixed6=(not compatibility_case) if version>=3 else None,test_roster=version>=4) as log:
+                                       fixed6=(version==6 or not compatibility_case) if version>=3 else None,
+                                       test_roster=version>=4,packet_probe=version==6) as log:
                                 if version>=4:
                                     receipt["stage"]="DIRECT_THEN_AUTOMATIC_"+case.upper()
                                     f.wait_for(lambda:"V4_PUBLIC_ANDROID_TETHER_AUTO_WAITING" in log.read_text(),
@@ -494,7 +496,14 @@ def main():
                                     snap(snapfile,uid,down,index,True,version,hardware,kind=9)
                                     f.wait_for(lambda:"V4_PUBLIC_ANDROID_TETHER_LEGACY_PRIORITY_APPLIED" in log.read_text(),14,
                                                "did not apply the real old IPv4 rule priority")
-                                    assert "V4_PUBLIC_ANDROID_TETHER_V4_FWD_NONE" in log.read_text()
+                                    cutoff=log.read_text()
+                                    assert "V4_PUBLIC_ANDROID_TETHER_V4_FWD_NONE" in cutoff
+                                    if version==6:
+                                        # mangle FORWARD sees the ICMP even though the
+                                        # later OEM-like filter chain still blocks it.
+                                        for marker in ("SELECTED_SEEN","RAW_SELECTED","FORWARD_TUN"):
+                                            assert "V4_PUBLIC_ANDROID_TETHER_PATH_"+marker in cutoff
+                                        result["actual_probe_before_late_filter_drop"]=True
                                     result["actual_legacy_priority_same_carrier"]=True
                                 dump=f.guest("dumpsys","-t","2","tethering","--short")
                                 result["owned_hal_report"]=next((l.strip() for l in dump.splitlines() if l.strip() in
@@ -531,11 +540,18 @@ def main():
                                         f.guest("ip","link","set","dev",down,"alias","h3098-interface-withdrawn")
                                         f.wait_for(lambda:"V4_PUBLIC_ANDROID_TETHER_AUTO_WAITING" in log.read_text()[offset:],
                                                    14,"typed withdrawal without restarting the carrier failed")
-                                        if version==5:
+                                        if version>=5:
                                             evidence=log.read_text()[offset:]
                                             assert "V4_PUBLIC_ANDROID_TETHER_V4_FWD_BOTH" in evidence
                                             assert "V4_PUBLIC_ANDROID_TETHER_V4_SNAT_SEEN" in evidence
                                             result["ready_installed_and_packet_counters_positive"]=True
+                                            if version==6:
+                                                for marker in ("SELECTED_SEEN","RAW_SELECTED","FORWARD_TUN","REAL_FIB_TUN"):
+                                                    assert "V4_PUBLIC_ANDROID_TETHER_PATH_"+marker in evidence
+                                                assert "V4_PUBLIC_ANDROID_TETHER_PATH_CLEANUP_UNAVAILABLE" not in evidence
+                                                result["actual_packet_link_raw_forward_fib_proved"]=True
+                                                for table, where in (("raw","PREROUTING"),("mangle","FORWARD")):
+                                                    assert "wbd-tether-probe-" not in f.guest("iptables","-w","2","-t",table,"-S",where)
                                         assert "dev "+net["network_ifname"] in path_for() and "dev "+TUN not in path_for()
                                         assert ping(first,f.SERVER4)
                                         assert not ping(first,TARGET,required=False)
