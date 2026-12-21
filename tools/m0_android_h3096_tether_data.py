@@ -191,10 +191,11 @@ def physical_forward(down,up,outer6):
         yield
 
 
-def snap(path,uid,down,index,enable,version,hardware=-1,kind=0,publish_scope=True):
+def snap(path,uid,down,index,enable,version,hardware=-1,kind=0,publish_scope=True,full_cone=False):
     present=f"{down} {index} {PFX} {kind}\n" if enable and publish_scope else ""
     header=f"v1 {uid}" if version==1 else f"v2 {uid} {int(enable)}"
     if version>=3: header=f"v3 {uid} {int(enable)} {hardware}"
+    if version>=13: header=f"v4 {uid} {int(enable)} {hardware} {int(enable and full_cone)}"
     data=header+"\n"+present
     cmd=f"umask 077; printf %s {shlex.quote(data)} > {path}.tmp && chown {uid}:{uid} {path}.tmp && chmod 600 {path}.tmp && mv {path}.tmp {path}"
     f.guest("sh","-c",cmd)
@@ -398,12 +399,46 @@ def scope_ready(log):
     f.wait_for(lambda:"V4_PUBLIC_ANDROID_TETHER_AUTO_READY" in log.read_text(),12,"no live sharing readback")
 
 
+def h3107_owned_cone(ns,work):
+    # Both peers are on this isolated Linux WBD peer's authenticated TUN.
+    # The second source has not been contacted. This tests the second NAT
+    # without requiring the first NAT's Internet policy.
+    first,other="10.66.0.1","10.66.0.11"
+    port=43127
+    f.ns(f.SERVER,"ip","addr","add",other+"/32","dev",SERVER_TUN)
+    with ExitStack() as clean:
+        clean.callback(f.ns,f.SERVER,"ip","addr","del",other+"/32","dev",SERVER_TUN)
+        server=start(clean,["sudo","-n","ip","netns","exec",f.SERVER,sys.executable,"-u","-c",f"""
+import socket
+a=socket.socket(socket.AF_INET,socket.SOCK_DGRAM);a.bind(('{first}',{port}));a.settimeout(6)
+b=socket.socket(socket.AF_INET,socket.SOCK_DGRAM);b.bind(('{other}',{port}))
+print('H3107_CONE_PEERS_READY')
+data,addr=a.recvfrom(256)
+assert data==b'h3107-outbound' and addr[0].startswith('10.66.0.')
+a.sendto(b'known',addr)
+b.sendto(b'new',addr)
+"""],work/"h3107-cone-peer.log")
+        ready(server,work/"h3107-cone-peer.log","H3107_CONE_PEERS_READY")
+        r=f.ns(ns,sys.executable,"-c",f"""
+import socket
+u=socket.socket(socket.AF_INET,socket.SOCK_DGRAM);u.settimeout(5)
+u.sendto(b'h3107-outbound',('{first}',{port}))
+seen={{}}
+for _ in range(2):
+ data,addr=u.recvfrom(256)
+ seen[data]=addr[0]
+assert seen=={{b'known':'{first}',b'new':'{other}'}},seen
+print('H3107_CONE_ANDROID_DIFFERENT_REMOTE_PASS')
+""",timeout=9)
+        assert "H3107_CONE_ANDROID_DIFFERENT_REMOTE_PASS" in r
+
+
 def main():
     assert os.environ.get("GITHUB_ACTIONS")=="true" and os.environ.get("RUNNER_ENVIRONMENT")=="github-hosted"
     assert os.environ.get("GITHUB_REF")=="refs/heads/experiment/m0-win-android-integration-h3085"
     src=os.environ["PRODUCT"]; version=int(os.environ["WIRE_VERSION"])
     assert re.fullmatch(r"[0-9a-f]{40}",src)
-    assert version in (1,2,3,4,5,6,7,8,9,10,11,12)
+    assert version in (1,2,3,4,5,6,7,8,9,10,11,12,13)
     build=3094+version
     field_policy=version>=8 and os.environ.get("H3103_FIELD_POLICY")=="1"
     dns_off_control=field_policy and os.environ.get("H3103_DNS_OFF_CONTROL")=="1"
@@ -413,7 +448,7 @@ def main():
     assert field_dns_policy in ("tunnel","physical","cn")
     pkg={8:"org.wbdnext.rootclient.h3102sharetrace",9:"org.wbdnext.rootclient.h3103sharefix",
          10:"org.wbdnext.rootclient.h3104portfix",11:"org.wbdnext.rootclient.h3105dnsreturn",
-         12:"org.wbdnext.rootclient.h3106performance"}.get(
+         12:"org.wbdnext.rootclient.h3106performance",13:"org.wbdnext.rootclient.h3107sharecone"}.get(
         version,f"org.wbdnext.rootclient.h{build}tether")
     apk=Path(f"candidate/WBD-Root-0.{build}-amd64.apk").resolve()
     linux=Path("linux-peer").resolve()
@@ -436,6 +471,10 @@ def main():
             assert f.build_identity(api=36)["ro.build.version.sdk"]=="36"
             f.adb("install","-r",apk,timeout=65)
             f.guest("wm","dismiss-keyguard")
+            if version==13 and field_policy:
+                receipt["stage"]="USER_SETTINGS_ENTRYPOINT"
+                from m0_android_h3107_ui import ui
+                receipt["ui"]=ui(pkg)
             hardware=-1
             if version>=3:
                 receipt["stage"]="ANDROID_PLATFORM_EVENT_UNPRIVILEGED"
@@ -732,6 +771,25 @@ while True:
                                 receipt["stage"]="ICMP_AND_BUSINESS_"+case.upper()
                                 result["ping_inner"]=ping(first,TARGET)
                                 result["app_forwarding"]=ordinary(first)
+                                if version==13:
+                                    receipt["stage"]="LIVE_CONE_TOGGLE_"+case.upper()
+                                    offset=len(log.read_text())
+                                    snap(snapfile,uid,down,index,True,version,hardware,publish_scope=False,full_cone=True)
+                                    def cone_status():
+                                        current=log.read_text()[offset:]
+                                        if "V4_PUBLIC_ANDROID_TETHER_CONE_ACTIVE" in current:return "KERNEL_ACTIVE"
+                                        if "V4_PUBLIC_ANDROID_TETHER_CONE_UNAVAILABLE" in current:return "KERNEL_UNAVAILABLE_ORDINARY_NAT"
+                                    cone=f.wait_for(cone_status,18,"no owned Full Cone capability/readback")
+                                    result["full_cone"]=cone
+                                    if cone=="KERNEL_ACTIVE":h3107_owned_cone(first,w)
+                                    result["full_cone_new_peer"]=cone=="KERNEL_ACTIVE"
+                                    assert ordinary(first)
+                                    offset=len(log.read_text())
+                                    snap(snapfile,uid,down,index,True,version,hardware,publish_scope=False)
+                                    f.wait_for(lambda:"V4_PUBLIC_ANDROID_TETHER_CONE_OFF" in log.read_text()[offset:],20,"sharing cone did not withdraw")
+                                    assert "wbd_afc_" not in f.guest("iptables","-w","2","-S","FORWARD")
+                                    assert ordinary(first)
+                                    result["cone_off_regular_data"]=True
                                 if version>=8:
                                     witness_client="""import socket
 a=('10.66.0.1',31802)
