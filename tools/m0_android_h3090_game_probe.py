@@ -22,10 +22,11 @@ from m0_android_system_dns_qualify import PKG, TUNNEL, kernel_owner, probe
 from m0_android_h3090_system_tun_check import system_rows
 from m0_outer_listen_linux import NAME as TLS_NAME, keys
 
-CANDIDATE=os.environ.get("WBD_H3090_GAME_CANDIDATE")=="1"
-APK_NAME="WBD-Root-0.3090-amd64.apk" if CANDIDATE else "WBD-Root-0.3089-amd64.apk"
-APK_PACKAGE="org.wbdnext.rootclient.h3090tun" if CANDIDATE else PKG
-RECEIPT="h3090-game-candidate.json" if CANDIDATE else "h3090-game-baseline.json"
+PERFORMANCE=os.environ.get("WBD_H3106_PERFORMANCE")=="1"
+CANDIDATE=PERFORMANCE or os.environ.get("WBD_H3090_GAME_CANDIDATE")=="1"
+APK_NAME="WBD-Root-0.3106-amd64.apk" if PERFORMANCE else "WBD-Root-0.3090-amd64.apk" if CANDIDATE else "WBD-Root-0.3089-amd64.apk"
+APK_PACKAGE="org.wbdnext.rootclient.h3106performance" if PERFORMANCE else "org.wbdnext.rootclient.h3090tun" if CANDIDATE else PKG
+RECEIPT="h3106-android-performance.json" if PERFORMANCE else "h3090-game-candidate.json" if CANDIDATE else "h3090-game-baseline.json"
 
 
 def trace_markers(raw, row):
@@ -44,7 +45,7 @@ def run_client(work,guest_dir,net,zone,case,mode,fec,identity,idx,row,server_log
           "--password-file",guest_dir+"/password","--route-key-hex-file",guest_dir+"/route-key.hex",
           "--installation-id-file",guest_dir+"/"+identity,"--tls-verify-server","--tls-ca-pem",guest_dir+"/cert.pem",
           "--server-name",TLS_NAME,"--android-network-handle",net["network_handle"],
-          "--android-system-dns-managed","--outer-repair","off",
+          "--android-system-dns-managed","--outer-repair","on" if PERFORMANCE else "off",
           "--mode",mode,*zone.flags(guest_dir)]
     row["route_scope"]=scope
     if scope=="selected":
@@ -58,6 +59,8 @@ def run_client(work,guest_dir,net,zone,case,mode,fec,identity,idx,row,server_log
         args+=["--game-fec",fec]
     if mode=="fec-fixed":
         args+=["--fec-profile","6"]
+    if PERFORMANCE and mode.startswith("game"):
+        args+=["--health.keepalive_min_seconds","1","--health.keepalive_max_seconds","2"]
     log=work/(case+".log")
     pid=guest_dir+"/pid"
     before=len(server_log.read_text())
@@ -85,6 +88,15 @@ def run_client(work,guest_dir,net,zone,case,mode,fec,identity,idx,row,server_log
                     f.guest("wm","dismiss-keyguard")
                     time.sleep(0.45)
             row["ipv4_business_and_dns"]=True
+            if PERFORMANCE:
+                observed=log.read_text(errors="replace")
+                assert re.search(r"V4_PUBLIC_TUN_TXQLEN role=client interface=\S+ packets=2048 readback=",observed)
+                assert "V4_PUBLIC_ANDROID_LOCAL_TUN_GSO mode=local_write_only rx_gso=0" in observed
+                row.update(tun_queue_readback=2048,local_gso="verified_vnet_10_bytes_RX_off")
+                if mode.startswith("game"):
+                    keepalive=f"M0_GAME_M4_HEALTH_STEADY_COPY lanes={mode[-1]} min_seconds=1 max_seconds=2"
+                    f.wait_for(lambda:keepalive in log.read_text(errors="replace"),12,"no actual steady client Game health copy")
+                    row["native_game_health_steady_copy"]=True
         finally:
             if child.poll() is None:
                 current=f.guest("cat",pid)
@@ -100,6 +112,16 @@ def run_client(work,guest_dir,net,zone,case,mode,fec,identity,idx,row,server_log
             if CANDIDATE: system_rows(False)
             row["product_rules_removed"]=True
     assert child.returncode==0
+    if PERFORMANCE:
+        observed=log.read_text(errors="replace")
+        if mode=="normal":
+            assert "V4_PUBLIC_M1_POOL role=client slots=2048 " in observed
+            assert re.search(r"V4_PUBLIC_M2_OUTER role=client [^\n]*repair_enabled=1",observed)
+            row.update(normal_off_owned_tx_pool=2048,outer_repair=True)
+        if mode.startswith("game") and fec!="off":
+            actual=re.search(r"M0_GAME_M4_FEC_BACKEND_READBACK [^\n]*native_linked=1 tx_native_quanta=(\d+)",observed)
+            assert actual and int(actual[1])>0,"no Game FEC native TX math witness"
+            row["fec_native_tx_work"]=int(actual[1])
 
 
 def main():
@@ -128,6 +150,10 @@ def main():
             f.adb("install","-r",apk,timeout=65)
             f.guest("wm","dismiss-keyguard")
             keeper=stock_identity(APK_PACKAGE)
+            if PERFORMANCE:
+                receipt["stage"]="SIGNED_LAUNCHER_SETTINGS"
+                from m0_android_h3106_ui import ui
+                receipt["ui"]=ui(APK_PACKAGE,Path("h3106-android-home.png"))
             with f.root_guest() as enforce,ExitStack() as live,rst(4):
                 assert enforce=="Enforcing"
                 f.guest("settings","put","global","private_dns_mode","off")
@@ -159,13 +185,21 @@ def main():
                 origin=start(live,["sudo","-n","ip","netns","exec",f.ORIGIN,sys.executable,"-u",
                     str(Path(__file__).with_name("m0_android_root_fec_switch.py").resolve()),"--owned-sink"],origin_log)
                 ready(origin,origin_log,"OWNED_ORIGIN_READY")
-                for idx,(case,mode,fec,identity) in enumerate((
+                baseline=(
                         ("fresh_game2_off","game2","off","fresh-2"),
                         ("fresh_game4_off","game4","off","fresh-4"),
                         ("same_account_normal","fec-fixed","off","warm"),
                         ("same_install_game4_off","game4","off","warm"),
                         ("same_install_game4_fixed","game4","fixed6","warm"),
-                        ("same_install_game4_off_again","game4","off","warm"))):
+                        ("same_install_game4_off_again","game4","off","warm"))
+                performance=(
+                        ("normal_off","normal","off","fresh-normal"),
+                        ("normal_fixed6","fec-fixed","off","fresh-normal-fixed"),
+                        ("game2_off","game2","off","fresh-game2"),
+                        ("game2_fixed","game2","fixed6","fresh-game2-fixed"),
+                        ("game4_off","game4","off","fresh-game4"),
+                        ("game4_fixed","game4","fixed6","fresh-game4-fixed"))
+                for idx,(case,mode,fec,identity) in enumerate(performance if PERFORMANCE else baseline):
                     receipt["stage"]=case
                     case_dir=work/case
                     case_dir.mkdir()

@@ -403,7 +403,7 @@ def main():
     assert os.environ.get("GITHUB_REF")=="refs/heads/experiment/m0-win-android-integration-h3085"
     src=os.environ["PRODUCT"]; version=int(os.environ["WIRE_VERSION"])
     assert re.fullmatch(r"[0-9a-f]{40}",src)
-    assert version in (1,2,3,4,5,6,7,8,9,10,11)
+    assert version in (1,2,3,4,5,6,7,8,9,10,11,12)
     build=3094+version
     field_policy=version>=8 and os.environ.get("H3103_FIELD_POLICY")=="1"
     dns_off_control=field_policy and os.environ.get("H3103_DNS_OFF_CONTROL")=="1"
@@ -412,7 +412,8 @@ def main():
     field_dns_policy=os.environ.get("H3105_DNS_POLICY","tunnel") if version>=11 and field_policy else "tunnel"
     assert field_dns_policy in ("tunnel","physical","cn")
     pkg={8:"org.wbdnext.rootclient.h3102sharetrace",9:"org.wbdnext.rootclient.h3103sharefix",
-         10:"org.wbdnext.rootclient.h3104portfix",11:"org.wbdnext.rootclient.h3105dnsreturn"}.get(
+         10:"org.wbdnext.rootclient.h3104portfix",11:"org.wbdnext.rootclient.h3105dnsreturn",
+         12:"org.wbdnext.rootclient.h3106performance"}.get(
         version,f"org.wbdnext.rootclient.h{build}tether")
     apk=Path(f"candidate/WBD-Root-0.{build}-amd64.apk").resolve()
     linux=Path("linux-peer").resolve()

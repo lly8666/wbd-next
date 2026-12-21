@@ -92,8 +92,12 @@ def hosted():
                  os.environ.get("GITHUB_WORKFLOW")=="H3095 Android 16 tether DNS and foreground qualification" and
                  os.environ.get("WBD_H3095_TETHER")=="1" and
                  re.fullmatch(r"[0-9a-f]{40}",os.environ.get("PRODUCT","")) is not None)
+    h3106_performance=(selected_ref=="refs/heads/experiment/m0-win-android-integration-h3085" and
+                        os.environ.get("GITHUB_EVENT_NAME")=="push" and
+                        os.environ.get("GITHUB_WORKFLOW")=="H3106 Android exact-APK device qualification" and
+                        os.environ.get("WBD_H3106_PERFORMANCE")=="1")
     assert (selected_ref==REF or integration_replay or h3089_system_dns or h3090_game
-            or h3090_system or h3090_game_candidate or h3092_stall or h3095_tether)
+            or h3090_system or h3090_game_candidate or h3092_stall or h3095_tether or h3106_performance)
     assert os.environ.get("GITHUB_SHA")==run("git","rev-parse","HEAD").strip()
 
 
@@ -204,7 +208,7 @@ def owned_dhcp(out, dns=None):
 
 @contextmanager
 def emulator(out,medium="ethernet",classic_wifi=False,*,api=35):
-    assert api in (35,36)
+    assert api in (28,35,36)
     sdk=Path(os.environ["ANDROID_HOME"])
     binary=sdk/"emulator/emulator"
     assert Path("/dev/kvm").is_char_device() and os.access("/dev/kvm",os.R_OK|os.W_OK), "CAPABILITY_UNAVAILABLE: hosted KVM"
@@ -271,7 +275,7 @@ def emulator(out,medium="ethernet",classic_wifi=False,*,api=35):
 
 
 def build_identity(*,api=35):
-    assert api in (35,36)
+    assert api in (28,35,36)
     fields={key:guest("getprop",key) for key in (
         "ro.build.type","ro.debuggable","ro.build.fingerprint","ro.product.cpu.abi",
         "ro.build.version.sdk","ro.kernel.qemu","ro.boot.qemu","ro.boot.verifiedbootstate")}
