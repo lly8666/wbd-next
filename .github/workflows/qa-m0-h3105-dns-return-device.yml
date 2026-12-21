@@ -25,14 +25,14 @@ jobs:
             field: '0'
             policy: tunnel
     env:
-      PRODUCT: 6d683001445f61982b8f76ba80a4bb5097a3ad9b
+      PRODUCT: 8052efc5d1d02f12c74619073996b4892ccd056f
       WIRE_VERSION: "11"
       H3103_FIELD_POLICY: ${{ matrix.field }}
       H3105_DNS_POLICY: ${{ matrix.policy }}
       H3103_DNS_SCOPE_AB: ${{ matrix.field }}
       H3103_DNS_OFF_CONTROL: "0"
       TETHER_RECEIPT: h3105-android-share-dns.json
-      APK_RUN: '50743244892'
+      APK_RUN: '50743481694'
       PEER_RUN: '50572954662'
       PEER_PRODUCT: 0dcc8b0b4e0957bff367bed831cd64d398d15d7a
     steps:
@@ -42,6 +42,11 @@ jobs:
         with: {ref: '${{ env.PEER_PRODUCT }}', path: frozen-peer-product, persist-credentials: false}
       - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
         with: {distribution: temurin, java-version: '17'}
+      - name: Prepare official Android 16 SDK during native build
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:?official Android SDK}"
+          "$sdk/cmdline-tools/latest/bin/sdkmanager" --install 'platforms;android-35' 'build-tools;35.0.0' 'platform-tools' 'emulator' 'system-images;android-36;default;x86_64' 'ndk;27.2.12479018'
       - name: Bind signed client and unchanged peer to exact sources
         env:
           GH_TOKEN: ${{ github.token }}
@@ -84,7 +89,6 @@ jobs:
         run: |
           set -euo pipefail
           sdk="${ANDROID_HOME:?official Android SDK}"
-          "$sdk/cmdline-tools/latest/bin/sdkmanager" --install 'platforms;android-35' 'build-tools;35.0.0' 'platform-tools' 'emulator' 'system-images;android-36;default;x86_64' 'ndk;27.2.12479018'
           echo "$sdk/platform-tools" >> "$GITHUB_PATH"
           "$sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android28-clang" \
             -O2 -Wall -Wextra -Werror tools/m0_android_h3096_testwire.c -o "$RUNNER_TEMP/h3096-android-wire"
