@@ -61,6 +61,39 @@ func androidManagedNetworkID(handle uint64) (uint16, error) {
 	return uint16(mark), nil
 }
 
+// Consult the selected Android network's IPv4 source before installing
+// WBD's managed routes. UDP connect performs a route lookup and does not
+// send a DNS query. This also works when the outer carrier is IPv6.
+func androidManagedDNSPhysicalSource(handle uint64, resolver netip.Addr) netip.Addr {
+	if !resolver.Is4() {
+		return netip.Addr{}
+	}
+	fd, e := unix.Socket(unix.AF_INET, unix.SOCK_DGRAM|unix.SOCK_CLOEXEC, 0)
+	if e != nil {
+		return netip.Addr{}
+	}
+	defer unix.Close(fd)
+	if e = bindOriginalAndroidNetwork(fd, handle); e != nil {
+		return netip.Addr{}
+	}
+	if e = unix.Connect(fd, &unix.SockaddrInet4{Port: 53, Addr: resolver.As4()}); e != nil {
+		return netip.Addr{}
+	}
+	a, e := unix.Getsockname(fd)
+	if e != nil {
+		return netip.Addr{}
+	}
+	local, ok := a.(*unix.SockaddrInet4)
+	if !ok {
+		return netip.Addr{}
+	}
+	source := netip.AddrFrom4(local.Addr)
+	if !source.IsGlobalUnicast() || source.IsLoopback() {
+		return netip.Addr{}
+	}
+	return source
+}
+
 func loadAndroidManagedDNSRules(path string) (*dnsnative.CNRules, error) {
 	f, err := os.Open(path)
 	if err != nil {
@@ -134,7 +167,7 @@ func androidBoundDNSDialer(c config, tun string, lease netip.Prefix,
 }
 
 func startAndroidManagedDNS(c config, tun *ownedTun, lease netip.Prefix,
-	scope rootjournal.ManagedDNSScope, share **dnsnative.Resolver) (func() error, error) {
+	scope rootjournal.ManagedDNSScope, physicalSource netip.Addr, share **dnsnative.Resolver) (func() error, error) {
 	cfg := c.androidRoot.managedDNS
 	netID, err := androidManagedNetworkID(c.androidRoot.handle)
 	if err != nil {
@@ -173,7 +206,8 @@ func startAndroidManagedDNS(c config, tun *ownedTun, lease netip.Prefix,
 	if share!=nil { *share=resolver }
 	generation := androidDNSGeneration.Add(1)
 	if cfg.system {
-		plan := rootjournal.SystemDNSPlan{Tun: tun.name, Lease: lease.Addr(), Physical: cfg.physical, Tunnel: cfg.tunnel}
+		plan := rootjournal.SystemDNSPlan{Tun: tun.name, Lease: lease.Addr(), Physical: cfg.physical,
+			Tunnel: cfg.tunnel, PhysicalSource: physicalSource}
 		if c.peerPort == 53 {
 			plan.CarrierLocal, plan.CarrierPeer = c.localIP, c.peerIP
 		}

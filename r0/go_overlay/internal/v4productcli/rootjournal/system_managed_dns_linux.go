@@ -36,6 +36,11 @@ type SystemDNSPlan struct {
 	RelayPort uint16 `json:",omitempty"`
 	// Old persisted plans must identify their exact unqualified rules for recovery.
 	TetherDNSPortOnly bool `json:",omitempty"`
+	// New-format owner: port-specific tether rules trigger ingress
+	// flow dissection, including reverse DNS validation. Persist the
+	// new exact reply lookups separately from historic journal rules.
+	ScopedDNSReverse bool `json:",omitempty"`
+	PhysicalSource netip.Addr `json:",omitempty"`
 	// Populated only when the verified outer carrier itself uses TCP port 53.
 	CarrierLocal, CarrierPeer netip.Addr
 }
@@ -47,7 +52,9 @@ func (p SystemDNSPlan) valid() bool {
 			!p.CarrierLocal.Is4In6() && !p.CarrierPeer.Is4In6() && p.CarrierLocal.Zone() == "" && p.CarrierPeer.Zone() == "" &&
 			p.CarrierLocal.BitLen() == p.CarrierPeer.BitLen()
 	return (p.RelayPort==0 || p.RelayPort>=49152) && carrier && nameOK(p.Tun) && usable(p.Lease) && (!p.Physical.IsValid() || usable(p.Physical)) &&
-		(!p.Tunnel.IsValid() || usable(p.Tunnel)) && (p.Physical.IsValid() || p.Tunnel.IsValid())
+		(!p.Tunnel.IsValid() || usable(p.Tunnel)) && (p.Physical.IsValid() || p.Tunnel.IsValid()) &&
+		(!p.PhysicalSource.IsValid() ||
+			p.Physical.IsValid() && usable(p.PhysicalSource) && p.PhysicalSource != p.Lease)
 }
 
 type systemDNSRule struct {
@@ -60,7 +67,7 @@ func (p SystemDNSPlan) rules() []systemDNSRule {
 	var all []systemDNSRule
 	port := binary.NativeEndian.AppendUint16(binary.NativeEndian.AppendUint16(nil, 53), 53)
 	root := make([]byte, 8)
-	add := func(family byte, pref uint32, action byte, table int, proto byte, mark int, src, dst netip.Addr, jump int) {
+	add := func(family byte, pref uint32, action byte, table int, proto byte, mark int, src, dst netip.Addr, jump int, rootOnly bool) {
 		a := dnsRule{dnsAttrPriority: dnsU32(pref), dnsAttrIif: []byte("lo\x00"), dnsAttrOrigin: {dnsOriginProtocol}}
 		if table != 0 {
 			a[dnsAttrTable] = dnsU32(uint32(table))
@@ -75,6 +82,8 @@ func (p SystemDNSPlan) rules() []systemDNSRule {
 		if mark != 0 {
 			a[dnsAttrMark] = dnsU32(uint32(mark))
 			a[dnsAttrMask] = dnsU32(uint32(mark))
+		}
+		if mark != 0 || rootOnly {
 			a[dnsAttrUID] = root
 		}
 		bits := byte(0)
@@ -97,15 +106,26 @@ func (p SystemDNSPlan) rules() []systemDNSRule {
 	if p.Physical.IsValid() {
 		// The NOP sits immediately after our selectors; never jump past an
 		// Android or a different route owner's policy window.
-		add(v4, 8396, dnsRuleNop, 0, 0, 0, none, none, 0)
+		add(v4, 8396, dnsRuleNop, 0, 0, 0, none, none, 0, false)
 	}
-	add(v6, 8392, 1, systemDNSLocalTable, 0, SystemDNSReplyMark, none, none, 0)
+	add(v6, 8392, 1, systemDNSLocalTable, 0, SystemDNSReplyMark, none, none, 0, false)
 	for i, proto := range []byte{unix.IPPROTO_UDP, unix.IPPROTO_TCP} {
 		if p.Tunnel.IsValid() {
-			add(v4, uint32(8388+i), 1, systemDNSUpstreamTable, proto, SystemDNSUpstreamMark, p.Lease, p.Tunnel, 0)
+			add(v4, uint32(8388+i), 1, systemDNSUpstreamTable, proto, SystemDNSUpstreamMark, p.Lease, p.Tunnel, 0, false)
+			if p.ScopedDNSReverse {
+				// The kernel reconstructs a reverse route from the lease to
+				// the selected DNS server, without our outbound socket mark.
+				// The same exact root/addresses/protocol/port still apply.
+				// This is a route, not permission to send: OUTPUT still
+				// requires the relay's original mark on actual DNS packets.
+				add(v4, uint32(8388+i), 1, systemDNSUpstreamTable, proto, 0, p.Lease, p.Tunnel, 0, true)
+			}
 		}
 		if p.Physical.IsValid() {
-			add(v4, uint32(8390+i), dnsRuleGoto, 0, proto, SystemDNSUpstreamMark, none, p.Physical, 8396)
+			add(v4, uint32(8390+i), dnsRuleGoto, 0, proto, SystemDNSUpstreamMark, none, p.Physical, 8396, false)
+			if p.ScopedDNSReverse && p.PhysicalSource.IsValid() {
+				add(v4, uint32(8390+i), dnsRuleGoto, 0, proto, 0, p.PhysicalSource, p.Physical, 8396, true)
+			}
 		}
 	}
 	// TPROXY selects the actual sharing interface and retains the original
@@ -132,7 +152,7 @@ func (p SystemDNSPlan) rules() []systemDNSRule {
 			}
 		}
 		for i, proto := range []byte{unix.IPPROTO_UDP, unix.IPPROTO_TCP} {
-			add(family, uint32(8394+i), 1, systemDNSLocalTable, proto, 0, none, none, 0)
+			add(family, uint32(8394+i), 1, systemDNSLocalTable, proto, 0, none, none, 0, false)
 		}
 	}
 	return all
@@ -553,6 +573,7 @@ func RecoverSystemDNS(ip, fw Runner, path string) error {
 // and after both loopback DNS listener pairs are accepting.
 func StartSystemDNS(ip, fw Runner, path string, plan SystemDNSPlan) (*SystemDNSOwner, error) {
 	plan.TetherDNSPortOnly = true
+	plan.ScopedDNSReverse = true
 	if !plan.valid() {
 		return nil, errors.New("invalid system DNS plan")
 	}

@@ -213,6 +213,10 @@ func activateAndroidRootRoute(c config, tun *ownedTun, index uint32) (retErr err
 	if err := rootjournal.RecoverManagedDNS(androidOwnedIP, androidOwnedDNSFirewall, androidOwnedRouteJournal); err != nil {
 		return err
 	}
+	var dnsPhysicalSource netip.Addr
+	if o.managedDNS.system && o.managedDNS.physical.IsValid() {
+		dnsPhysicalSource = androidManagedDNSPhysicalSource(o.handle, o.managedDNS.physical)
+	}
 	peer4, peer6 := "", ""
 	if c.peerIP.Is4() {
 		peer4 = c.peerIP.String()
@@ -279,7 +283,7 @@ func activateAndroidRootRoute(c config, tun *ownedTun, index uint32) (retErr err
 				return errors.Join(e, stop())
 			}
 		}
-		stopManaged, e := startAndroidManagedDNS(c, tun, actual, scope, &sharedResolver)
+		stopManaged, e := startAndroidManagedDNS(c, tun, actual, scope, dnsPhysicalSource, &sharedResolver)
 		if e != nil {
 			return errors.Join(e, stop())
 		}

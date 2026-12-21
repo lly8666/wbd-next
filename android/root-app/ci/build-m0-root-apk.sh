@@ -110,7 +110,12 @@ elif [[ "$mode" == native || "$mode" == diagnostic-native || "$mode" == handoff-
                 label='WBD Root 0.3090 TUN Test'
                 version_code=3090
                 version_name=0.3090-tun
-                if [[ "${WBD_ANDROID_TETHER_BUILD:-0}" == 10 ]]; then
+                if [[ "${WBD_ANDROID_TETHER_BUILD:-0}" == 11 ]]; then
+                    package=org.wbdnext.rootclient.h3105dnsreturn
+                    label='WBD Root 0.3105'
+                    version_code=3105
+                    version_name=0.3105
+                elif [[ "${WBD_ANDROID_TETHER_BUILD:-0}" == 10 ]]; then
                     package=org.wbdnext.rootclient.h3104portfix
                     label='WBD Root 0.3104'
                     version_code=3104
@@ -283,14 +288,14 @@ else
 fi
 find "$repo/android/root-app/src" -name '*.java' -type f | sort >"$work/source.list"
 javac -encoding UTF-8 --release 8 -classpath "$android_jar" -d "$work/classes" @"$work/source.list"
-if [[ "$version_code" == 3075 || "$version_code" == 3076 || "$version_code" == 3077 || "$version_code" == 3078 || "$version_code" == 3080 || "$version_code" == 3082 || "$version_code" == 3083 || "$version_code" == 3084 || "$version_code" == 3088 || "$version_code" == 3089 || "$version_code" == 3090 || "$version_code" == 3095 || "$version_code" == 3096 || "$version_code" == 3097 || "$version_code" == 3098 || "$version_code" == 3099 || "$version_code" == 3100 || "$version_code" == 3101 || "$version_code" == 3102 || "$version_code" == 3103 || "$version_code" == 3104 ]]; then
+if [[ "$version_code" == 3075 || "$version_code" == 3076 || "$version_code" == 3077 || "$version_code" == 3078 || "$version_code" == 3080 || "$version_code" == 3082 || "$version_code" == 3083 || "$version_code" == 3084 || "$version_code" == 3088 || "$version_code" == 3089 || "$version_code" == 3090 || "$version_code" == 3095 || "$version_code" == 3096 || "$version_code" == 3097 || "$version_code" == 3098 || "$version_code" == 3099 || "$version_code" == 3100 || "$version_code" == 3101 || "$version_code" == 3102 || "$version_code" == 3103 || "$version_code" == 3104 || "$version_code" == 3105 ]]; then
     mkdir -p "$work/host-tests"
     javac -encoding UTF-8 --release 8 -cp "$work/classes:$android_jar" -d "$work/host-tests" \
         "$repo"/android/root-app/ci/{RootCellular,RootPostauthStage,NetworkScopeGate,RootM0ConnectionOptions}Test.java
     for t in RootCellularTest RootPostauthStageTest NetworkScopeGateTest RootM0ConnectionOptionsTest; do
         java -cp "$work/classes:$work/host-tests:$android_jar" "org.wbdnext.rootclient.$t"
     done
-    if [[ "$version_code" == 3076 || "$version_code" == 3077 || "$version_code" == 3078 || "$version_code" == 3080 || "$version_code" == 3082 || "$version_code" == 3083 || "$version_code" == 3084 || "$version_code" == 3088 || "$version_code" == 3089 || "$version_code" == 3090 || "$version_code" == 3095 || "$version_code" == 3096 || "$version_code" == 3097 || "$version_code" == 3098 || "$version_code" == 3099 || "$version_code" == 3100 || "$version_code" == 3101 || "$version_code" == 3102 || "$version_code" == 3103 || "$version_code" == 3104 ]]; then
+    if [[ "$version_code" == 3076 || "$version_code" == 3077 || "$version_code" == 3078 || "$version_code" == 3080 || "$version_code" == 3082 || "$version_code" == 3083 || "$version_code" == 3084 || "$version_code" == 3088 || "$version_code" == 3089 || "$version_code" == 3090 || "$version_code" == 3095 || "$version_code" == 3096 || "$version_code" == 3097 || "$version_code" == 3098 || "$version_code" == 3099 || "$version_code" == 3100 || "$version_code" == 3101 || "$version_code" == 3102 || "$version_code" == 3103 || "$version_code" == 3104 || "$version_code" == 3105 ]]; then
         javac -encoding UTF-8 --release 8 -cp "$work/classes:$android_jar" -d "$work/host-tests" \
             "$repo/android/root-app/ci/RootRouteScopeTest.java"
         java -cp "$work/classes:$work/host-tests:$android_jar" org.wbdnext.rootclient.RootRouteScopeTest

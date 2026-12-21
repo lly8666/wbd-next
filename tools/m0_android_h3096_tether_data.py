@@ -337,7 +337,7 @@ def dns(ns,zone,reachable_v6=True,budget=3):
     if reachable_v6: families.append(("-6",f.SERVER6))
     for af,ipaddr in families:
         for tcp in ([],["+tcp"]):
-            selectors=[("global",OK_DNS)]
+            selectors=[("global","192.0.2.41" if zone.policy=="physical" else OK_DNS)]
             if zone.policy=="cn":selectors.append(("cn","192.0.2.41"))
             for kind,want in selectors:
                 stem=f"{kind}.{zone.selected_nonce}.m0.test."
@@ -403,14 +403,16 @@ def main():
     assert os.environ.get("GITHUB_REF")=="refs/heads/experiment/m0-win-android-integration-h3085"
     src=os.environ["PRODUCT"]; version=int(os.environ["WIRE_VERSION"])
     assert re.fullmatch(r"[0-9a-f]{40}",src)
-    assert version in (1,2,3,4,5,6,7,8,9,10)
+    assert version in (1,2,3,4,5,6,7,8,9,10,11)
     build=3094+version
     field_policy=version>=8 and os.environ.get("H3103_FIELD_POLICY")=="1"
     dns_off_control=field_policy and os.environ.get("H3103_DNS_OFF_CONTROL")=="1"
     dns_scope_ab=field_policy and version>=9 and os.environ.get("H3103_DNS_SCOPE_AB")=="1"
     dns_phase_compare=field_policy and os.environ.get("H3104_DNS_PHASE_COMPARE")=="1"
+    field_dns_policy=os.environ.get("H3105_DNS_POLICY","tunnel") if version>=11 and field_policy else "tunnel"
+    assert field_dns_policy in ("tunnel","physical","cn")
     pkg={8:"org.wbdnext.rootclient.h3102sharetrace",9:"org.wbdnext.rootclient.h3103sharefix",
-         10:"org.wbdnext.rootclient.h3104portfix"}.get(
+         10:"org.wbdnext.rootclient.h3104portfix",11:"org.wbdnext.rootclient.h3105dnsreturn"}.get(
         version,f"org.wbdnext.rootclient.h{build}tether")
     apk=Path(f"candidate/WBD-Root-0.{build}-amd64.apk").resolve()
     linux=Path("linux-peer").resolve()
@@ -486,7 +488,8 @@ def main():
                         receipt["stage"]="CASE_"+case.upper()
                         result=receipt["results"].setdefault(case,{})
                         w=work/case;w.mkdir()
-                        zone=ManagedZone(w,"tunnel" if system or field_policy else "cn")
+                        zone=ManagedZone(w,field_dns_policy if field_policy else "tunnel" if system else "cn")
+                        result["dns_policy"]=zone.policy
                         outer6=system or version<3
                         if version>=4:
                             type_name="Wi-Fi" if system or field_policy else "USB NCM"
@@ -825,7 +828,7 @@ print('H3102_PRIVATE_TCP_UDP_ROUNDTRIP_PASS')
                                     assert zone.selected_nonce not in wire.read_text()
                                     roles={(row["case"],role) for role,row in zone.authority_rows() if row["qtype"]=="A"
                                            and (not dns_phase_compare or row["fixture_nonce"]==zone.selected_nonce)}
-                                    expected={("GLOBAL","tunnel")}
+                                    expected={("GLOBAL","physical" if zone.policy=="physical" else "tunnel")}
                                     if zone.policy=="cn":expected.add(("CN","physical"))
                                     assert roles==expected,roles
                                     result["dns_ipv4_upstream_roles"]=sorted(roles)
