@@ -161,9 +161,9 @@ jobs:
         run: |
           set -euo pipefail
           sdk="${ANDROID_HOME:?official Android SDK}"
-          api=36
-          if [[ "$PROFILE" == android9 ]]; then api=28; fi
-          "$sdk/cmdline-tools/latest/bin/sdkmanager" --install 'platforms;android-35' 'build-tools;35.0.0' 'platform-tools' 'emulator' "system-images;android-$api;default;x86_64" 'ndk;27.2.12479018'
+          api=36; flavor=default
+          if [[ "$PROFILE" == android9 ]]; then api=28; flavor=google_apis; fi
+          "$sdk/cmdline-tools/latest/bin/sdkmanager" --install 'platforms;android-35' 'build-tools;35.0.0' 'platform-tools' 'emulator' "system-images;android-$api;$flavor;x86_64" 'ndk;27.2.12479018'
       - name: Bind signed client and unchanged peer to exact sources
         env:
           GH_TOKEN: ${{ github.token }}

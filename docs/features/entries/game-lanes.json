@@ -89,10 +89,10 @@
     },
     {
       "platform": "android",
-      "scope": "H3106 Android custom Game keepalive exact product qualification is separate from the historical Windows/Linux verification.",
-      "status": "NOT_RUN",
+      "scope": "H3106: Android 16 Game2/4 Off/Fixed6 四组实际保活、业务和 Stop；固定档真实 ISA-L TX。",
+      "status": "FUNCTIONAL_PASS",
       "source_sha": "354b3acbf6780dbda4af8c65c8e02c1f75a5b5d7",
-      "evidence": null
+      "evidence": "https://github.com/lly8666/wbd-next/actions/runs/50763258016/artifacts/17421298217"
     }
   ],
   "limitations": [
