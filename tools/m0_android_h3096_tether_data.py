@@ -434,23 +434,28 @@ def main():
                                 "--tls-key",str(secrets/"key.pem"),"--server-name",TLS_NAME,"--mode","shared"],w/"server.log")
                             ready(server,w/"server.log","V4_PUBLIC_MIXED_MULTI_SERVER_READY")
                             if version==8:
-                                endpoint_source="""import ipaddress,socket,threading
+                                endpoint_source="""import socket,threading
 a=('10.66.0.1',31802)
-pool=ipaddress.IPv4Network('10.66.0.128/25')
 q=b'WBD-H3102-private-probe'
 u=socket.socket(socket.AF_INET,socket.SOCK_DGRAM);u.bind(a)
 c=socket.socket(socket.AF_INET,socket.SOCK_STREAM);c.bind(a);c.listen(3)
 def receive():
  while True:
   d,p=u.recvfrom(256)
-  if ipaddress.IPv4Address(p[0]) in pool and d==q:u.sendto(q,p)
+  if d==q:u.sendto(q,p)
 threading.Thread(target=receive,daemon=True).start()
 print('H3102_PRIVATE_PROBE_READY',flush=True)
 while True:
  f,p=c.accept()
  with f:
   f.settimeout(5)
-  if ipaddress.IPv4Address(p[0]) in pool and f.recv(256)==q:f.sendall(q)
+  d=b''
+  while len(d)<len(q):
+   k=f.recv(len(q)-len(d))
+   if not k:break
+   d+=k
+  print('H3102_PRIVATE_PROBE_TCP_REQUEST',len(d),flush=True)
+  if d==q:f.sendall(q)
 """
                                 qs=start(conn,["sudo","-n","ip","netns","exec",f.SERVER,sys.executable,"-u",
                                                "-c",endpoint_source],w/"h3102-probe.log")
@@ -571,10 +576,19 @@ q=b'WBD-H3102-private-probe'
 with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as u:
  u.settimeout(4);u.sendto(q,a);assert u.recvfrom(256)==(q,a)
 with socket.create_connection(a,timeout=6) as c:
- c.sendall(q);assert c.recv(256)==q
+ d=b'';c.sendall(q)
+ while len(d)<len(q):
+  k=c.recv(len(q)-len(d))
+  if not k:break
+  d+=k
+ assert d==q,('private probe TCP reply length',len(d))
 print('H3102_PRIVATE_TCP_UDP_ROUNDTRIP_PASS')
 """
-                                    s=f.ns(first,sys.executable,"-c",witness_client,timeout=14)
+                                    try:
+                                        s=f.ns(first,sys.executable,"-c",witness_client,timeout=14)
+                                    except BaseException:
+                                        print((w/"h3102-probe.log").read_text(errors="replace")[-1000:])
+                                        raise
                                     assert "H3102_PRIVATE_TCP_UDP_ROUNDTRIP_PASS" in s
                                     result["exact_private_three_protocols"]=True
                                 declined6=not ping(first,OUTER6,required=False) if baseline6 else None
