@@ -189,7 +189,7 @@ final class RootAppTrace {
                 LinkProperties lp=n==null?null:cm.getLinkProperties(n);
                 NetworkCapabilities caps=n==null?null:cm.getNetworkCapabilities(n);
                 String value=lp==null?"unavailable":
-                    "netId="+n+" if="+lp.getInterfaceName()+" mtu="+lp.getMtu()+
+                    "netId="+n+" if="+lp.getInterfaceName()+" mtu="+linkMtu(lp)+
                     " wifi="+(caps!=null&&caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI))+
                     " cellular="+(caps!=null&&caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR))+
                     " v4_route="+lp.getRoutes().stream().anyMatch(r->r.isDefaultRoute()&&r.getDestination().getPrefixLength()==0&&
@@ -201,6 +201,18 @@ final class RootAppTrace {
                     lastNetwork=value;event("ANDROID_DEFAULT_NETWORK",value);
                 }
             }catch(RuntimeException unavailable){event("ANDROID_DEFAULT_NETWORK_UNAVAILABLE","");}
+        }
+        private static int linkMtu(LinkProperties link){
+            if(Build.VERSION.SDK_INT>=29)return Api29.linkMtu(link);
+            String name=link.getInterfaceName();
+            if(name!=null)try{
+                java.net.NetworkInterface nic=java.net.NetworkInterface.getByName(name);
+                return nic==null?0:nic.getMTU();
+            }catch(java.net.SocketException|SecurityException ignored){/* no observed MTU */}
+            return 0;
+        }
+        private static final class Api29 {
+            static int linkMtu(LinkProperties link){return link.getMtu();}
         }
         void closeInput(Process p){
             if(p!=null)try{p.getOutputStream().close();}catch(java.io.IOException ignored){}

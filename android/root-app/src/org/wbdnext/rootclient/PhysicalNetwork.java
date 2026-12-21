@@ -289,18 +289,18 @@ final class PhysicalNetwork {
                 if(link==null||!chosen.matchesLinkProperties(link))return "";
                 if(!RootSystemLocalDNS.allowsPlain(mode,link.isPrivateDnsActive(),link.getPrivateDnsServerName()))
                     return "";
-                IpPrefix prefix=null;
+                LinkAddress local=null;
                 for(LinkAddress a:link.getLinkAddresses()){
                     if(a.getAddress() instanceof Inet4Address&&a.getPrefixLength()>0&&
                         chosen.address.equals(a.getAddress().getHostAddress())){
-                        prefix=new IpPrefix(a.getAddress(),a.getPrefixLength());
+                        local=a;
                         break;
                     }
                 }
-                if(prefix==null)return "";
+                if(local==null)return "";
                 java.util.ArrayList<java.net.InetAddress> candidates=new java.util.ArrayList<>();
                 for(java.net.InetAddress resolver:link.getDnsServers()){
-                    if(!(resolver instanceof Inet4Address)||!prefix.contains(resolver))continue;
+                    if(!RootSystemLocalDNS.sameIPv4Prefix(local.getAddress(),resolver,local.getPrefixLength()))continue;
                     android.net.RouteInfo best=null;
                     boolean ambiguous=false;
                     for(android.net.RouteInfo route:link.getRoutes()){
@@ -312,7 +312,7 @@ final class PhysicalNetwork {
                             ambiguous=true;
                         }
                     }
-                    if(best!=null&&!ambiguous&&!best.hasGateway()&&
+                    if(best!=null&&!ambiguous&&RootSystemLocalDNS.onLinkGateway(best.getGateway())&&
                         best.getDestination().getPrefixLength()>0&&
                         chosen.interfaceName.equals(best.getInterface()))
                         candidates.add(resolver);

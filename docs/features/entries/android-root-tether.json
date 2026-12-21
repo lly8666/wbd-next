@@ -121,7 +121,7 @@
     }
   ],
   "limitations": [
-    "Android 16 公共回调优先；Android 9–15 使用已核实的 Root 状态，平行保留 Android 默认网络；未接管前维持 Android 原共享，不能静默覆盖未支持的 OEM 快路径。",
+    "Android 16 公共回调优先；Android 9/10 可读 ConnectivityService，Android 11–15 优先独立共享模块。未接管前维持 Android 原共享，不覆盖无法核实的 OEM 快路径。",
     "连接保持使用当前前台服务，不绕过强制停止或电池限制；不开机自启，不在断开时常驻。",
     "H3106 retires compatibility/one-shot sharing trace controls from the UI, while preserving automatic sharing and existing DNS/IPv6 policies. No downstream Full Cone by default."
   ],

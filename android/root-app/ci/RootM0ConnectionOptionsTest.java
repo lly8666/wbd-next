@@ -107,6 +107,18 @@ public final class RootM0ConnectionOptionsTest {
         check(!RootSystemLocalDNS.allowsPlain("opportunistic",true,null),"active Private DNS excluded");
         check(!RootSystemLocalDNS.allowsPlain("off",false,"dns.example"),"configured name excluded");
         check(!RootSystemLocalDNS.allowsPlain("unknown",false,null),"unknown resolver policy excluded");
+        java.net.InetAddress localPrefix=java.net.InetAddress.getByAddress(new byte[]{(byte)192,(byte)168,1,13});
+        java.net.InetAddress near=java.net.InetAddress.getByAddress(new byte[]{(byte)192,(byte)168,1,10});
+        java.net.InetAddress other=java.net.InetAddress.getByAddress(new byte[]{(byte)192,(byte)168,1,(byte)129});
+        check(RootSystemLocalDNS.sameIPv4Prefix(localPrefix,near,25)&&
+            !RootSystemLocalDNS.sameIPv4Prefix(localPrefix,other,25),"non-octet subnet stays exact");
+        check(RootSystemLocalDNS.sameIPv4Prefix(localPrefix,localPrefix,32)&&
+            !RootSystemLocalDNS.sameIPv4Prefix(localPrefix,near,32)&&
+            !RootSystemLocalDNS.sameIPv4Prefix(localPrefix,near,0),"host prefix exact, default never considered local");
+        check(!RootSystemLocalDNS.sameIPv4Prefix(localPrefix,java.net.InetAddress.getByAddress(new byte[16]),24),
+            "no IPv6 substitution for local IPv4 resolver");
+        check(RootSystemLocalDNS.onLinkGateway(null)&&RootSystemLocalDNS.onLinkGateway(
+            java.net.InetAddress.getByAddress(new byte[4]))&&!RootSystemLocalDNS.onLinkGateway(near),"routed DNS is not on-link");
         java.util.List<String> base=java.util.Collections.singletonList("--dns.direct=1.1.1.1");
         check(OriginalGoCommandArgs.withLocalSystemDNS(base,"")==base,"none adds no argv flag");
         java.util.List<String> local=OriginalGoCommandArgs.withLocalSystemDNS(base,

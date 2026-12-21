@@ -28,6 +28,8 @@ Full Cone 默认关，且只限原有已接管 IPv4 UDP；内核接口不具备�
 
 其余版本差别仍通过公共 API 门控：Android 9 可以使用 Private DNS 的公开状态；Android 10+
 才使用 `DnsResolver` 的同 Network 额外 AAAA 查询；Android 11+ 才读取公开 NAT64 前缀以验 CLAT。
+旧版「跟随系统」只复用该物理网络的本地 IPv4 DNS 规则，不再调用较新的 `IpPrefix` 构造函数或
+`RouteInfo.hasGateway()`；诊断 MTU 在 Android 9 改读实际接口。没有改变 DNS 上游或 DNS 防泄漏处理。
 Android 9/10 的仅 CLAT 且服务器仅 IPv4 场景不声称支持，IPv6 服务器仍沿用原路径。
 Android 13+ 通知权限按需申请；现有前台服务声明不变。握手、认证、普通应用 IPv6 数据禁止、
 DNS 方式和切网重连时序均不改。

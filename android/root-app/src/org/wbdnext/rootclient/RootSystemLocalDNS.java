@@ -19,6 +19,20 @@ final class RootSystemLocalDNS {
         return unsetMode(mode)||"off".equals(mode)||"opportunistic".equals(mode);
     }
 
+    // Older public SDKs can read route destinations but couldn't construct
+    // an IpPrefix from the selected LinkAddress. Keep the same IPv4 check.
+    static boolean sameIPv4Prefix(InetAddress local,InetAddress peer,int bits){
+        if(!(local instanceof Inet4Address)||!(peer instanceof Inet4Address)||bits<1||bits>32)return false;
+        byte[] a=local.getAddress(),b=peer.getAddress();
+        int same=0;
+        for(int i=0;i<4;i++)same=(same<<8)|((a[i]^b[i])&0xff);
+        return (same&(-1<<(32-bits)))==0;
+    }
+
+    static boolean onLinkGateway(InetAddress gateway){
+        return gateway==null||gateway.isAnyLocalAddress();
+    }
+
     static String ipv6Resolvers(List<InetAddress> addresses){
         LinkedHashSet<String> out=new LinkedHashSet<>();
         for(InetAddress addr:addresses){
