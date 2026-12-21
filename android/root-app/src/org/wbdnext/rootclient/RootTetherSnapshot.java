@@ -23,14 +23,14 @@ final class RootTetherSnapshot implements AutoCloseable {
     private BroadcastReceiver broadcastWake;
     private List<RootTetherScope> observed=Collections.emptyList();
     private String upstream="";
-    private boolean enabled;
+    private boolean enabled,fullCone;
     private final RootTetherScope compatibility;
     private java.util.Set<String> reportedNames;
     private int hardwareStatus=-1;
     private boolean closed;
     private String last;
-    RootTetherSnapshot(File directory,String generation,boolean enabled,RootTetherScope compatibility) {
-        this.enabled=enabled;
+    RootTetherSnapshot(File directory,String generation,boolean enabled,boolean fullCone,RootTetherScope compatibility) {
+        this.enabled=enabled;this.fullCone=fullCone;
         this.compatibility=compatibility;
         if(!generation.matches("[a-f0-9]{32}"))throw new IllegalArgumentException("invalid sharing generation");
         path=new File(directory,"wbd-tether-"+generation+".state");
@@ -84,9 +84,16 @@ final class RootTetherSnapshot implements AutoCloseable {
         try{publish();}
         catch(Exception failure){enabled=prior;throw failure;}
     }
+    synchronized void setFullCone(boolean value)throws Exception{
+        if(closed||fullCone==value)return;
+        boolean prior=fullCone;
+        fullCone=value;
+        try{publish();}
+        catch(Exception failure){fullCone=prior;throw failure;}
+    }
     private void publish()throws Exception{publish(false);}
     private void publish(boolean force)throws Exception{
-        StringBuilder out=new StringBuilder("v3 "+android.os.Process.myUid()+" "+(enabled?"1":"0")+" "+hardwareStatus+"\n");
+        StringBuilder out=new StringBuilder("v4 "+android.os.Process.myUid()+" "+(enabled?"1":"0")+" "+hardwareStatus+" "+(enabled&&fullCone?"1":"0")+"\n");
         int count=0;
         // The old manual method pinned a verified live interface at START.
         // Include that same exact scope as a seed before the Service's first

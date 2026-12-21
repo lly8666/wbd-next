@@ -139,7 +139,8 @@ public final class RootClientActivity extends Activity {
     private RootRouteScope routeScope=RootRouteScope.ALL_APPS,lastAppScope=RootRouteScope.ALL_APPS;
     private RadioGroup scopeModes;
     private final RadioButton[] scopeButtons=new RadioButton[RootRouteScope.values().length];
-    private TextView scopeHelp,tetherStateText;
+    private TextView scopeHelp,tetherStateText,tetherConeText;
+    private CheckBox tetherCone;
     private LinearLayout appPolicyCard,appDnsCard,appListCard,tetherCard;
     private boolean deviceConsentPending;
 
@@ -192,7 +193,6 @@ public final class RootClientActivity extends Activity {
         selectedAppControls.setVisibility(routeScope==RootRouteScope.SELECTED_APPS?View.VISIBLE:View.GONE);
         bypassAppControls.setVisibility(routeScope==RootRouteScope.ALL_APPS?View.VISIBLE:View.GONE);
         if(autoNetworkRecovery!=null)autoNetworkRecovery.setEnabled(!device);
-        if(backgroundNetworkRecovery!=null)backgroundNetworkRecovery.setEnabled(!device);
     }
     private boolean cnIPv4Available,managedDnsAvailable;
     private LinearLayout appDnsTunnelOptions,appDnsDirectOptions,appDnsDomainOptions,appDnsDirectField;
@@ -323,10 +323,12 @@ public final class RootClientActivity extends Activity {
     private Spinner networks,recordCiphers,startupPaddingModes,fecModes,fecProfiles,nativeHealthIntervals,profileSlots,coldRotationMinutes,game4CopySchedules;
     private RadioButton systemDefaultDNS,tunnelDNS,physicalDNS,cnSplitDNS;
     private RadioGroup dnsModes;
-    private CheckBox tlsVerifyServer,cnIPDirect,outerRepair,physicalDNSFollowNetwork,autoConnectedDirect,autoNetworkRecovery,backgroundNetworkRecovery,appTcpDNS,tetherSharing,systemDNS,systemDNS6;
+    private CheckBox tlsVerifyServer,cnIPDirect,outerRepair,physicalDNSFollowNetwork,autoConnectedDirect,autoNetworkRecovery,appTcpDNS,tetherSharing,systemDNS,systemDNS6;
     private void refreshTetherControls(){
         boolean supported=android.os.Build.VERSION.SDK_INT>=36;
         tetherSharing.setEnabled(supported&&routeScope==RootRouteScope.ALL_APPS);
+        if(tetherCone!=null)tetherCone.setEnabled(supported&&(routeScope.usesRootSystemTun()||
+            (routeScope==RootRouteScope.ALL_APPS&&tetherSharing.isChecked())||tetherCone.isChecked()));
     }
 
     private LinearLayout appChoices,selectedAppControls,bypassAppControls,bypassChoices;
@@ -765,6 +767,7 @@ public final class RootClientActivity extends Activity {
             refreshHome();
             refreshAppTrace();
             if(tetherStateText!=null)setTextIfChanged(tetherStateText,RootClientService.tetherStatus);
+            if(tetherConeText!=null)setTextIfChanged(tetherConeText,RootClientService.tetherConeStatus);
             if(fecStatusText!=null)setTextIfChanged(fecStatusText,RootReleaseCopy.fec(RootClientService.fecStatus));
             ui.postDelayed(this,1000);
         }
@@ -1004,7 +1007,7 @@ public final class RootClientActivity extends Activity {
             followAppDirectDNS(),
             Integer.parseInt(nativeHealthIntervals.getSelectedItem().toString()),
             autoConnectedDirect.isChecked(),
-            backgroundNetworkRecovery.isChecked()?2:autoNetworkRecovery.isChecked()?1:0,
+            autoNetworkRecovery.isChecked()?2:0,
             Integer.parseInt(coldRotationMinutes.getSelectedItem().toString()),
             appTcpDNS.isChecked(),tetherSharing.isChecked(),systemDNS.isChecked(),systemDNS6.isChecked(),RootConnectionSettings.ipv6Gateway(ipv6GatewayField.getText().toString()),RootConnectionSettings.ipv6DirectCIDRs(ipv6DirectCIDRsField.getText().toString()),RootPhysicalDNSUpstream.savedValue(tunnelDNSUpstreamField.getText().toString(),savedTunnelUpstream,true,useAppTunnelDNS()),effectiveGame4Schedule(),splitSelected()&&cnIPv4Available&&cnIPDirect.isChecked(),outerRepair.isChecked()).withM0Options(advanced);
     }
@@ -1034,8 +1037,7 @@ public final class RootClientActivity extends Activity {
         physicalDNSFollowNetwork.setChecked(s.physicalDNSFollowNetwork);
         selectSpinner(nativeHealthIntervals,Integer.toString(s.nativeHealthSeconds));
         selectSpinner(coldRotationMinutes,Integer.toString(s.rotationMinutes));
-        autoNetworkRecovery.setChecked(s.recoveryMode==1);
-        backgroundNetworkRecovery.setChecked(s.recoveryMode==2);
+        autoNetworkRecovery.setChecked(s.recoveryMode!=0);
         selectSpinner(recordCiphers,s.cipher);
         selectSpinner(startupPaddingModes,s.padding);
         selectSpinner(game4CopySchedules,s.game4CopySchedule);
@@ -1428,10 +1430,10 @@ public final class RootClientActivity extends Activity {
             request.putExtra("ipv6_gateway",RootConnectionSettings.ipv6Gateway(ipv6GatewayField.getText().toString()));
             request.putExtra("ipv6_direct_cidrs",RootConnectionSettings.ipv6DirectCIDRs(ipv6DirectCIDRsField.getText().toString()));
             request.putExtra("tether_sharing",route==RootRouteScope.ALL_APPS&&tetherSharing.isChecked());
+            request.putExtra("tether_full_cone",!deviceVpn&&tetherCone.isChecked());
             request.putExtra("direct_cidrs",directCIDRs);
             request.putExtra("direct_cidrs_manual",manualDirectCIDRs);
-            request.putExtra("foreground_network_recovery",!deviceVpn&&autoNetworkRecovery.isChecked());
-            request.putExtra("background_network_recovery",!deviceVpn&&backgroundNetworkRecovery.isChecked());
+            request.putExtra("network_recovery",!deviceVpn&&autoNetworkRecovery.isChecked());
             request.putExtra("direct_lan_auto",!deviceVpn&&autoConnectedDirect.isChecked());
             request.putExtra("physical_dns_upstream",physicalDnsIPv4);
             request.putExtra("tunnel_dns_upstream",!deviceVpn&&useAppTunnelDNS()
@@ -1824,9 +1826,26 @@ public final class RootClientActivity extends Activity {
         tetherSharing.setContentDescription("M0_TETHER_SHARING");
         tetherSharing.setEnabled(false);
         pane.addView(tetherSharing);
-        tetherSharing.setOnClickListener(view->RootClientService.updateAllAppTether(tetherSharing.isChecked()));
+        tetherSharing.setOnClickListener(view->{
+            RootClientService.updateAllAppTether(tetherSharing.isChecked());
+            refreshTetherControls();
+        });
         tetherStateText=text("",13,MUTED,false);
         pane.addView(tetherStateText);
+        tetherCone=new CheckBox(this);
+        tetherCone.setText("共享 Full Cone NAT");
+        tetherCone.setContentDescription("M0_TETHER_FULL_CONE");
+        tetherCone.setChecked(getPreferences(MODE_PRIVATE).getBoolean("tether_full_cone",false));
+        tetherCone.setOnClickListener(view->{
+            boolean checked=tetherCone.isChecked();
+            if(!RootClientService.updateSharingCone(checked)){tetherCone.setChecked(!checked);return;}
+            getPreferences(MODE_PRIVATE).edit().putBoolean("tether_full_cone",checked).apply();
+            refreshTetherControls();
+        });
+        pane.addView(tetherCone);
+        pane.addView(text("只对已接管的热点和 USB 生效。客户机先发出 IPv4 UDP，建立映射后可接收其他对端的回包。不影响 DNS。",13,MUTED,false));
+        tetherConeText=text("",13,MUTED,false);
+        pane.addView(tetherConeText);
         pane=advancedTransport;
         outerRepair=new CheckBox(this);
         outerRepair.setText("外层重传");
@@ -2014,24 +2033,11 @@ public final class RootClientActivity extends Activity {
         });
         // Network selection and the explicit switch belong together on Home.
         ((LinearLayout)networks.getParent()).addView(oneShotSwitch);
-        TextView recoveryHelp=text("下次连接生效。自动选网跟随系统默认网络；手选网络仍可用时不主动切走。手动断开后不重连。",13,MUTED,false);
-        pane.addView(recoveryHelp);
         autoNetworkRecovery=new CheckBox(this);
-        autoNetworkRecovery.setText("前台自动重连");
-        autoNetworkRecovery.setContentDescription("M0_RECOVERY_FOREGROUND");
-        autoNetworkRecovery.setOnCheckedChangeListener((button,checked)->{
-            if(checked&&backgroundNetworkRecovery!=null)backgroundNetworkRecovery.setChecked(false);
-        });
+        autoNetworkRecovery.setText("切网自动重连");
+        autoNetworkRecovery.setContentDescription("M0_NETWORK_RECOVERY");
         pane.addView(autoNetworkRecovery);
-        pane.addView(text("仅在 WBD 页面可见时自动重连。",13,MUTED,false));
-        backgroundNetworkRecovery=new CheckBox(this);
-        backgroundNetworkRecovery.setText("后台自动重连");
-        backgroundNetworkRecovery.setContentDescription("M0_RECOVERY_BACKGROUND");
-        backgroundNetworkRecovery.setOnCheckedChangeListener((button,checked)->{
-            if(checked)autoNetworkRecovery.setChecked(false);
-        });
-        pane.addView(backgroundNetworkRecovery);
-        pane.addView(text("锁屏、切到其他应用也可重连。划掉最近任务由「后台常驻」设置决定。",13,MUTED,false));
+        pane.addView(text("下次连接生效。新默认网络就绪 5 秒后尝试，含等待共 30 秒，最多 3 次。锁屏或切到其他应用也生效。手选网络仍可用时不切走；手动断开即取消。",13,MUTED,false));
         Button restore=new Button(this);
         restore.setText("恢复网络");
         restore.setOnClickListener(v->{
@@ -2206,14 +2212,6 @@ public final class RootClientActivity extends Activity {
     @Override public void onBackPressed(){
         if(currentPage!=0){showPage(0);return;}
         super.onBackPressed();
-    }
-    @Override protected void onStart(){
-        super.onStart();
-        RootClientService.setForegroundRecoveryVisible(true);
-    }
-    @Override protected void onStop(){
-        if(!isChangingConfigurations())RootClientService.setForegroundRecoveryVisible(false);
-        super.onStop();
     }
     @Override protected void onResume(){
         super.onResume();

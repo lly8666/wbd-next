@@ -5,19 +5,20 @@ public final class RootNetworkRecoveryPlanTest {
         if(!value)throw new AssertionError(why);
     }
     public static void main(String[] ignored){
-        int front=RootNetworkRecoveryPlan.mode(true,false);
-        int back=RootNetworkRecoveryPlan.mode(false,true);
-        check(!RootNetworkRecoveryPlan.enabled(RootNetworkRecoveryPlan.mode(false,false),true),"off even while visible");
-        check(RootNetworkRecoveryPlan.enabled(front,true)&&!RootNetworkRecoveryPlan.enabled(front,false),"foreground only");
-        check(RootNetworkRecoveryPlan.enabled(back,true)&&RootNetworkRecoveryPlan.enabled(back,false),"foreground and background");
-        check(RootNetworkRecoveryPlan.mode(true,true)==back,"old background request takes precedence");
-        RootNetworkRecoveryPlan plan=new RootNetworkRecoveryPlan();
-        long prior=0;
-        for(int i=0;i<3;i++){
-            check(plan.delayMillis()>prior,"three ordered settling/backoff delays");
-            prior=plan.delayMillis();plan.consume();
-        }
-        check(plan.delayMillis()<0,"no fourth attempt");
+        RootNetworkRecoveryPlan window=new RootNetworkRecoveryPlan("wifi",1000);
+        check(window.deadline()==31000 && window.next(1000)==6000,"30s includes the first 5s");
+        check(!window.take(5999)&&window.take(6000),"never connect before five seconds");
+        window.backoff(6100);
+        check(!window.take(7099)&&window.take(7100),"one-second second-attempt backoff");
+        window.backoff(7200);
+        check(!window.take(9199)&&window.take(9200)&&!window.take(9300),"at most three attempts");
+        RootNetworkRecoveryPlan timeout=new RootNetworkRecoveryPlan("cell",30000);
+        check(timeout.take(59999)&&!timeout.take(60000)&&timeout.expired(60000),"absolute cutoff");
+        timeout.backoff(60000);
+        check(timeout.next(60000)==-1,"no retry extends the deadline");
+        RootNetworkRecoveryPlan latest=new RootNetworkRecoveryPlan("ethernet",32000);
+        check(!latest.same("cell")&&latest.same("ethernet")&&!latest.take(36999)&&latest.take(37000),
+            "new physical path has independent settle time");
         check(RootNetworkRecoveryPlan.platformColdRetry("DNS_RESOLUTION_FAILED"),"explicit resolver transient");
         check(!RootNetworkRecoveryPlan.platformColdRetry("IPV6_CLAT_ONLY"),"invalid family cannot be retried");
         check(RootNetworkRecoveryPlan.nativeColdRetry("BOOTSTRAP_DNS",false,false),"explicit DNS before native handshake");
@@ -36,6 +37,6 @@ public final class RootNetworkRecoveryPlanTest {
             RootKeepaliveRange.validateMode("game2",5,60);
             throw new AssertionError("Game must not outlast existing peer's cadence");
         }catch(IllegalArgumentException expected){}
-        System.out.println("H3106_NETWORK_RECOVERY_AND_KEEPALIVE_HOST_CONTRACT_PASS");
+        System.out.println("H3107_NETWORK_RECOVERY_AND_KEEPALIVE_HOST_CONTRACT_PASS");
     }
 }

@@ -52,7 +52,6 @@ public final class RootClientService extends Service {
     static final AtomicBoolean startDispatchPending=new AtomicBoolean(false);
     static volatile boolean previousOwnerStopConfirmed=false;
     private boolean networkStopRequested;
-    private static boolean foregroundRecoveryVisible; // Activity + Service main looper
     private final AtomicBoolean running=new AtomicBoolean(false);
     private final AtomicBoolean stopping=new AtomicBoolean(false);
     private final AtomicBoolean stopSignalDispatched=new AtomicBoolean(false);
@@ -64,38 +63,32 @@ public final class RootClientService extends Service {
         final Intent request;
         final String password,route,ca;
         final long delayMillis;
-        final int recoveryMode;
-        RotationSnapshot(Intent request,String password,String route,String ca,long delay,int recover){
+        final boolean recoverNetwork;
+        RotationSnapshot(Intent request,String password,String route,String ca,long delay,boolean recover){
             this.request=new Intent(request);
             this.password=password;this.route=route;this.ca=ca;this.delayMillis=delay;
-            this.recoveryMode=recover;
+            this.recoverNetwork=recover;
         }
     }
     private volatile RotationSnapshot rotationSnapshot;
     private Runnable rotationDeadline;
-    private boolean rotationRequested,recoveryWaiting,requireActiveDefault;
-    private RootNetworkRecoveryPlan recoveryAttempt;
-    private Runnable recoveryRetry;
+    private boolean rotationRequested,recoveryWaiting,recovering,recoveryTimedOut;
+    private volatile RootNetworkRecoveryPlan recoveryAttempt;
+    private RootNetworkRecoveryPlan inFlightRecovery;
+    private PhysicalNetwork recoveryCandidate;
+    private Runnable recoveryRetry,recoveryExpiry;
     private long recoveryPreferredHandle;
     private long recoveryExcludedHandle;
     private ConnectivityManager recoveryManager;
-    private ConnectivityManager.NetworkCallback recoveryCallback;
+    private ConnectivityManager.NetworkCallback recoveryCallback,recoveryDefaultCallback;
     private int ownerStartId;
     private volatile Process root;
     private volatile PhysicalNetwork selection;
     private volatile String ownerToken;
     private volatile RootTetherSnapshot automaticTether;
     private volatile boolean tetherPacketWitness;
-    static volatile String tetherStatus="";
+    static volatile String tetherStatus="",tetherConeStatus="";
     private static RootClientService current;
-    static void setForegroundRecoveryVisible(boolean visible){
-        foregroundRecoveryVisible=visible;
-        RootClientService service=current;
-        if(visible&&service!=null){
-            service.checkAutomaticDefault(0);
-            service.scheduleRecoveryAttempt();
-        }
-    }
     // Both Activity and Service are in this process. User clicks update
     // only the current all-app owner; no carrier restart or new Root grant.
     static void updateAllAppTether(boolean enabled){
@@ -111,8 +104,21 @@ public final class RootClientService extends Service {
             tetherStatus="共享设置未应用；原共享状态保持不变";
         }
     }
-    private void startAutomaticTether(String generation,PhysicalNetwork upstream,boolean enabled,RootTetherScope compatibility){
-        RootTetherSnapshot snapshot=new RootTetherSnapshot(getFilesDir(),generation,enabled,compatibility);
+    static boolean updateSharingCone(boolean enabled){
+        RootClientService service=current;
+        if(service==null||service.automaticTether==null)return true; // next session
+        try{
+            service.automaticTether.setFullCone(enabled);
+            if(service.rotationSnapshot!=null)service.rotationSnapshot.request.putExtra("tether_full_cone",enabled);
+            tetherConeStatus=enabled?"等待共享路径确认…":"正在关闭共享 UDP 映射…";
+            return true;
+        }catch(Exception failure){
+            tetherConeStatus="共享 Full Cone 设置未应用。";
+            return false;
+        }
+    }
+    private void startAutomaticTether(String generation,PhysicalNetwork upstream,boolean enabled,boolean fullCone,RootTetherScope compatibility){
+        RootTetherSnapshot snapshot=new RootTetherSnapshot(getFilesDir(),generation,enabled,fullCone,compatibility);
         automaticTether=snapshot;
         try{
             if(!snapshot.watch(this,upstream.interfaceName,()->trace(RootDiagnosticReceipt.Event.TETHER_AUTO_UNAVAILABLE))){
@@ -231,19 +237,22 @@ public final class RootClientService extends Service {
         final ConnectivityManager cm=watchedManager;
         final NetworkScopeGate gate=watchedGate;
         if(cm==null||gate==null||snapshot==null||!sessionUiReady||stopping.get()||
-            !RootNetworkRecoveryPlan.enabled(snapshot.recoveryMode,foregroundRecoveryVisible)||
+            !snapshot.recoverNetwork||
             !snapshot.request.getBooleanExtra("auto_underlay",false))return;
         Network active=cm.getActiveNetwork();
         if(active==null||(candidate!=0&&candidate!=active.getNetworkHandle()))return;
         final long handle=active.getNetworkHandle();
         PhysicalNetwork next=PhysicalNetwork.recoveryTarget(this,0,snapshot.request.getStringExtra("peer"));
-        if(next!=null&&next.handle==handle&&gate.newDefault(handle,handle,next.validatedByAndroid))
+        if(next!=null&&next.handle==handle&&gate.newDefault(handle,handle,next.validatedByAndroid)){
+            recovering=true;
+            observeRecovery(next,android.os.SystemClock.elapsedRealtime());
             requestStop("PHYSICAL_NETWORK_DEFAULT_CHANGED");
+        }
     }
     private void stopWatchingPhysicalNetwork(){
         RootTetherSnapshot oldAuto=automaticTether;automaticTether=null;
         if(oldAuto!=null)oldAuto.close();
-        tetherStatus="";
+        tetherStatus="";tetherConeStatus="";
         ConnectivityManager cm;
         ConnectivityManager.NetworkCallback cb,defaultCb;
         synchronized(this){
@@ -373,7 +382,8 @@ public final class RootClientService extends Service {
         sessionOwnerActive=true;
         sessionUiReady=false;activeUiServer="";liveTraffic="";
         ownerStartId=startId;
-        if(attempt==null)cancelRotation();else stopWaitingForRecovery();
+        if(attempt==null)cancelRotation();
+        else {clearRecoveryRetry();recoveryWaiting=false;inFlightRecovery=attempt;}
         // The active native owner now supersedes the Activity's short
         // asynchronous START reservation; the new Root is not READY yet.
         startDispatchPending.set(false);
@@ -550,7 +560,7 @@ public final class RootClientService extends Service {
                         found.index==intent.getIntExtra("tether_compat_index",0)&&
                         found.subnet.equals(intent.getStringExtra("tether_compat_subnet")))compat=found;
                 }
-                startAutomaticTether(ownerToken,chosen,rootSystemTun||tetherEnabled,compat);
+                startAutomaticTether(ownerToken,chosen,rootSystemTun||tetherEnabled,intent.getBooleanExtra("tether_full_cone",false),compat);
             }
             watchSelectedPackages(allApps
                 ?watchedAllAppPackages(managerPackages,bypassPackages):targetPackages);
@@ -559,10 +569,8 @@ public final class RootClientService extends Service {
                 throw new PhysicalNetwork.ColdException(PhysicalNetwork.ColdFailure.NETWORK_CHANGED);
             long rotationDelay=RootColdRotation.delayMillis(
                 intent.getIntExtra("cold_rotation_minutes",0));
-            int recover=deviceVpnSession!=null?RootNetworkRecoveryPlan.OFF:
-                RootNetworkRecoveryPlan.mode(intent.getBooleanExtra("foreground_network_recovery",false),
-                    intent.getBooleanExtra("background_network_recovery",false));
-            if(rotationDelay>0||recover!=RootNetworkRecoveryPlan.OFF){
+            boolean recover=deviceVpnSession==null&&intent.getBooleanExtra("network_recovery",false);
+            if(rotationDelay>0||recover){
                 RootPrivateCredentialFiles.verifyAtStart(this,hasCA);
                 rotationSnapshot=new RotationSnapshot(intent,
                     RootPrivateCredentialFiles.readForColdRestart(this,RootPrivateCredentialFiles.PASSWORD),
@@ -588,7 +596,8 @@ public final class RootClientService extends Service {
             ownerToken=null;
             new File(getFilesDir(),"wbd-pass.secret").delete();
             new File(getFilesDir(),"wbd-route.secret").delete();
-            if(attempt!=null&&e instanceof PhysicalNetwork.ColdException&&beginRecoveryWait(attempt))return START_NOT_STICKY;
+            inFlightRecovery=null;
+            if(attempt!=null&&e instanceof PhysicalNetwork.ColdException&&retryRecovery(attempt))return START_NOT_STICKY;
             releaseStoppedOwner();
         }
         return START_NOT_STICKY;
@@ -720,6 +729,7 @@ public final class RootClientService extends Service {
         boolean nativeReady=false,uidReady=false,readyRecorded=false;
         boolean nativeStopSeen=false,routeStopSeen=false,gameStopSeen=false;
         boolean nativePhysicalLossDrained=false,nativeStarted=false,tunAttempted=false,retryableStartup=false;
+        boolean startupDrained=false;
         boolean tunConfigured=false,rawReady=false,synackSeen=false,leaseReadback=false;
         String tetherFailure=null;
         String coldFailure=null;
@@ -798,7 +808,7 @@ public final class RootClientService extends Service {
             status="ROOT_STARTING — exact native SOURCE "+code.source.substring(0,12);
             Process p;
             synchronized(ownerLaunchLock){
-                if(stopping.get())
+                if(stopping.get()||(attempt!=null&&!validRecovery(attempt)))
                     throw new IllegalStateException("Root launch withdrawn before native start");
                 if(!(allApps
                    ? AllAppRouteScope.same(this,excludedAppIDs,managerPackages,
@@ -857,6 +867,11 @@ public final class RootClientService extends Service {
                             case "V4_PUBLIC_ANDROID_SYSTEM_DNS_READY":trace(RootDiagnosticReceipt.Event.SYSTEM_DNS_READY);break;
                             case "V4_PUBLIC_ANDROID_SYSTEM_DNS_PRIVATE_BIND_FAILED":trace(RootDiagnosticReceipt.Event.SYSTEM_DNS_PRIVATE_BIND_FAILED);break;
                             case "V4_PUBLIC_ANDROID_SYSTEM_DNS_KERNEL_HOOK_FAILED":trace(RootDiagnosticReceipt.Event.SYSTEM_DNS_KERNEL_HOOK_FAILED);break;
+                            case "V4_PUBLIC_ANDROID_TETHER_CONE_ACTIVE":tetherConeStatus="共享 Full Cone 已启用，仅限已建立的 UDP 映射。";trace(RootDiagnosticReceipt.Event.TETHER_CONE_ACTIVE);break;
+                            case "V4_PUBLIC_ANDROID_TETHER_CONE_WAITING":tetherConeStatus="等待接管热点或 USB。";break;
+                            case "V4_PUBLIC_ANDROID_TETHER_CONE_OFF":tetherConeStatus="";trace(RootDiagnosticReceipt.Event.TETHER_CONE_OFF);break;
+                            case "V4_PUBLIC_ANDROID_TETHER_CONE_UNAVAILABLE":tetherConeStatus="此设备的内核暂不支持共享 Full Cone，继续使用普通 NAT。";trace(RootDiagnosticReceipt.Event.TETHER_CONE_UNAVAILABLE);break;
+                            case "V4_PUBLIC_ANDROID_TETHER_CONE_CLEANUP_PENDING":tetherConeStatus="共享 Full Cone 清理未确认，请断开后检查诊断。";trace(RootDiagnosticReceipt.Event.TETHER_CONE_CLEANUP_PENDING);break;
                             case "V4_PUBLIC_ANDROID_TETHER_AUTO_OFF":tetherStatus="";trace(RootDiagnosticReceipt.Event.TETHER_AUTO_OFF);break;
                             case "V4_PUBLIC_ANDROID_TETHER_AUTO_SNAPSHOT_UNAVAILABLE":tetherStatus="共享未接管：无法读取 Wi-Fi／USB 状态";trace(RootDiagnosticReceipt.Event.TETHER_AUTO_SNAPSHOT_UNAVAILABLE);break;
                             case "V4_PUBLIC_ANDROID_TETHER_AUTO_HARDWARE_ACTIVE":
@@ -1543,6 +1558,13 @@ public final class RootClientService extends Service {
                             trace(RootDiagnosticReceipt.Event.ORIGINAL_GO_GAME_NATIVE_READY);
                     }
                     if(uidReady&&nativeReady&&!stopping.get()&&!readyRecorded){
+                        if(attempt!=null&&!validRecovery(attempt)){
+                            networkEvents.post(()->{
+                                if(inFlightRecovery==attempt&&!stopping.get())
+                                    requestStop("RECOVERY_STALE_START");
+                            });
+                            continue;
+                        }
                         readyRecorded=true;
                         sessionUiReady=true;
                         trace(RootDiagnosticReceipt.Event.NATIVE_M4_AND_UID_READY);
@@ -1556,6 +1578,8 @@ public final class RootClientService extends Service {
                 }
             }
             int exit=p.waitFor();
+            startupDrained=!tunAttempted||exit==0&&((!leaseReadback&&!uidReady)||
+                RootGameSessionStatus.confirmedPreviousOwnerStop(fecMode,gameStopSeen,nativeStopSeen,routeStopSeen,true,uidReady));
             retryableStartup=attempt!=null&&!stopping.get()&&RootNetworkRecoveryPlan.nativeColdRetry(
                 coldFailure,tunAttempted,coldSynTxRecorded||synackSeen||readyRecorded);
             sessionUiReady=false;
@@ -1625,38 +1649,49 @@ public final class RootClientService extends Service {
             stopWatchingPhysicalNetwork();
             stopWatchingSelectedPackage();
             trace(RootDiagnosticReceipt.Event.OWNER_CLEANUP_FINISHED);
-            final boolean nativeLost=nativePhysicalLossDrained, retry=retryableStartup;
+            final boolean nativeLost=nativePhysicalLossDrained, retry=retryableStartup, drained=!nativeStarted||startupDrained;
             networkEvents.post(()->{
                 // A native-first loss is only equivalent to a physical
                 // callback when the exact old Network is actually absent
                 // and the full original process exited cleanly.
                 if(nativeLost&&previousOwnerStopConfirmed&&rotationSnapshot!=null&&
-                   rotationSnapshot.recoveryMode!=RootNetworkRecoveryPlan.OFF&&
+                   rotationSnapshot.recoverNetwork&&
                    PhysicalNetwork.exact(this,net.handle,net.interfaceName,net.ifindex,net.mtu,net.address)==null){
                     networkStopRequested=true;
                     recoveryExcludedHandle=net.handle;
                     trace(RootDiagnosticReceipt.Event.ORIGINAL_NATIVE_LOSS_RECOVERY_HANDOFF);
                 }
-                finishOwner(net,attempt,retry);
+                finishOwner(net,attempt,retry,drained);
             });
         }
     }
-    private void stopWaitingForRecovery(){
+    private boolean validRecovery(RootNetworkRecoveryPlan plan){
+        return recoveryAttempt==plan&&!plan.expired(android.os.SystemClock.elapsedRealtime());
+    }
+    private void clearRecoveryRetry(){
         if(recoveryRetry!=null)networkEvents.removeCallbacks(recoveryRetry);
-        recoveryRetry=null;recoveryWaiting=false;
-        if(recoveryManager!=null&&recoveryCallback!=null){
-            try{recoveryManager.unregisterNetworkCallback(recoveryCallback);}
-            catch(IllegalArgumentException alreadyGone){}
-        }
-        recoveryManager=null;
-        recoveryCallback=null;
+        recoveryRetry=null;
+    }
+    private void clearRecoveryWindow(){
+        clearRecoveryRetry();
+        if(recoveryExpiry!=null)networkEvents.removeCallbacks(recoveryExpiry);
+        recoveryExpiry=null;
+        recoveryAttempt=null;
+        recoveryCandidate=null;
     }
     private void clearRecovery(){
-        stopWaitingForRecovery();
-        recoveryAttempt=null;
+        clearRecoveryWindow();
+        recoveryWaiting=false;recovering=false;recoveryTimedOut=false;inFlightRecovery=null;
+        if(recoveryManager!=null){
+            if(recoveryCallback!=null)try{recoveryManager.unregisterNetworkCallback(recoveryCallback);}
+                catch(IllegalArgumentException ignored){}
+            if(recoveryDefaultCallback!=null)try{recoveryManager.unregisterNetworkCallback(recoveryDefaultCallback);}
+                catch(IllegalArgumentException ignored){}
+        }
+        recoveryManager=null;
+        recoveryCallback=null;recoveryDefaultCallback=null;
         recoveryExcludedHandle=0;
         recoveryPreferredHandle=0;
-        requireActiveDefault=false;
     }
     private void cancelRotation(){
         if(rotationDeadline!=null)networkEvents.removeCallbacks(rotationDeadline);
@@ -1674,7 +1709,7 @@ public final class RootClientService extends Service {
             trace(RootDiagnosticReceipt.Event.NETWORK_RECOVERY_READY);
             clearRecovery();
         }
-        if(snapshot!=null&&snapshot.recoveryMode!=RootNetworkRecoveryPlan.OFF&&snapshot.request.getBooleanExtra("auto_underlay",false))
+        if(snapshot!=null&&snapshot.recoverNetwork&&snapshot.request.getBooleanExtra("auto_underlay",false))
             watchAutomaticDefaultNetwork();
         if(snapshot==null||snapshot.delayMillis==0)return;
         if(rotationDeadline!=null)networkEvents.removeCallbacks(rotationDeadline);
@@ -1688,22 +1723,27 @@ public final class RootClientService extends Service {
         // One deadline per READY generation; no wake lock or Network poll.
         networkEvents.postDelayed(rotationDeadline,snapshot.delayMillis);
     }
-    private void finishOwner(PhysicalNetwork oldNet,RootNetworkRecoveryPlan attempt,boolean retry){
+    private void finishOwner(PhysicalNetwork oldNet,RootNetworkRecoveryPlan attempt,boolean retry,boolean drained){
         final RotationSnapshot snapshot=rotationSnapshot;
         final boolean requested=rotationRequested;
         final int startId=ownerStartId;
         running.set(false);
         stopping.set(false);
-        if(attempt!=null&&recoveryAttempt==attempt&&retry&&beginRecoveryWait(attempt))return;
-        // Start a recovery only after a prior READY and a fully joined Stop.
-        // A failed authenticated attempt cannot create a new retry budget.
-        if(snapshot!=null&&snapshot.recoveryMode!=RootNetworkRecoveryPlan.OFF&&networkStopRequested&&
+        inFlightRecovery=null;
+        if(recoveryTimedOut){
+            status="RECOVERY_TIMEOUT";
+        }else if(attempt!=null&&recovering&&!restoring.get()){
+            // A displaced attempt can start a new window only after its
+            // exact native owner and any installed routing have withdrawn.
+            if(attempt!=recoveryAttempt){if(drained&&beginRecoveryWait())return;}
+            else if(retry&&retryRecovery(attempt))return;
+        }else if(snapshot!=null&&snapshot.recoverNetwork&&networkStopRequested&&
            previousOwnerStopConfirmed&&!restoring.get()){
             rotationRequested=false;
             networkStopRequested=false;
             recoveryPreferredHandle=snapshot.request.getBooleanExtra("auto_underlay",false)?0:oldNet.handle;
-            recoveryAttempt=new RootNetworkRecoveryPlan();
-            if(beginRecoveryWait(recoveryAttempt))return;
+            recovering=true;
+            if(beginRecoveryWait())return;
         }else if(snapshot!=null&&requested&&!restoring.get()){
             PhysicalNetwork same=PhysicalNetwork.exact(this,oldNet.handle,oldNet.interfaceName,
                 oldNet.ifindex,oldNet.mtu,oldNet.address);
@@ -1713,24 +1753,30 @@ public final class RootClientService extends Service {
         }
         releaseStoppedOwner();
     }
-    private boolean beginRecoveryWait(RootNetworkRecoveryPlan attempt){
-        if(recoveryAttempt!=attempt||rotationSnapshot==null||restoring.get())return false;
-        if(attempt.delayMillis()<0){
+    private boolean retryRecovery(RootNetworkRecoveryPlan attempt){
+        if(!recovering||recoveryAttempt!=attempt||restoring.get())return false;
+        long now=android.os.SystemClock.elapsedRealtime();
+        attempt.backoff(now);
+        if(attempt.next(now)<0){
             trace(RootDiagnosticReceipt.Event.NETWORK_RECOVERY_EXHAUSTED);
-            status="RECOVERY_EXHAUSTED";
+            status=attempt.expired(now)?"RECOVERY_TIMEOUT":"RECOVERY_EXHAUSTED";
             return false;
         }
+        return beginRecoveryWait();
+    }
+    private boolean beginRecoveryWait(){
+        if(!recovering||rotationSnapshot==null||restoring.get())return false;
         try{
             recoveryWaiting=true;
             if(recoveryCallback==null)watchRecoveryNetworks();
             trace(RootDiagnosticReceipt.Event.NETWORK_RECOVERY_WAIT);
             status="WAITING_FOR_PHYSICAL_NETWORK";
             updateNotification("网络切换 · STOP 可取消");
-            scheduleRecoveryAttempt();
+            refreshRecovery();
             return true;
         }catch(RuntimeException unavailable){
             status="RECOVERY_NETWORK_WATCH_FAILED";
-            stopWaitingForRecovery();
+            clearRecovery();
             return false;
         }
     }
@@ -1743,57 +1789,92 @@ public final class RootClientService extends Service {
         sessionUiReady=false;activeUiServer="";
         sessionOwnerActive=false;activeUiScope=null;
     }
-    // Event-driven waiting, no native process or periodic network poll.
+    // Observe validated platform events while waiting and while an attempt
+    // owns a native process. A newer default invalidates both pending timers.
     private void watchRecoveryNetworks(){
         ConnectivityManager cm=getSystemService(ConnectivityManager.class);
         if(cm==null)throw new IllegalStateException("ConnectivityManager unavailable");
-        ConnectivityManager.NetworkCallback callback=new ConnectivityManager.NetworkCallback(){
+        class RecoveryCallback extends ConnectivityManager.NetworkCallback {
             private void changed(){
                 networkEvents.post(()->{
-                    if(recoveryCallback==this)scheduleRecoveryAttempt();
+                    if(recoveryCallback==this||recoveryDefaultCallback==this)refreshRecovery();
                 });
             }
-            @Override public void onAvailable(Network network){changed();}
-            @Override public void onLost(Network network){changed();}
-            @Override public void onCapabilitiesChanged(Network network,NetworkCapabilities caps){changed();}
-            @Override public void onLinkPropertiesChanged(Network network,LinkProperties link){changed();}
-            @Override public void onBlockedStatusChanged(Network network,boolean blocked){
-                if(recoveryCallback==this&&!blocked&&recoveryExcludedHandle==network.getNetworkHandle())
-                    recoveryExcludedHandle=0;
+            @Override public void onAvailable(Network n){changed();}
+            @Override public void onLost(Network n){changed();}
+            @Override public void onCapabilitiesChanged(Network n,NetworkCapabilities caps){changed();}
+            @Override public void onLinkPropertiesChanged(Network n,LinkProperties link){changed();}
+            @Override public void onBlockedStatusChanged(Network n,boolean blocked){
+                if((recoveryCallback==this||recoveryDefaultCallback==this)&&
+                    !blocked&&recoveryExcludedHandle==n.getNetworkHandle())recoveryExcludedHandle=0;
                 changed();
             }
-        };
+        }
+        recoveryManager=cm;
+        recoveryCallback=new RecoveryCallback();
+        recoveryDefaultCallback=new RecoveryCallback();
         NetworkRequest request=new NetworkRequest.Builder()
             .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
             .addTransportType(NetworkCapabilities.TRANSPORT_CELLULAR)
             .addTransportType(NetworkCapabilities.TRANSPORT_ETHERNET).build();
-        cm.registerNetworkCallback(request,callback,networkEvents);
-        recoveryManager=cm;
-        recoveryCallback=callback;
+        cm.registerNetworkCallback(request,recoveryCallback,networkEvents);
+        cm.registerDefaultNetworkCallback(recoveryDefaultCallback,networkEvents);
     }
-    private void scheduleRecoveryAttempt(){
-        final RotationSnapshot snapshot=rotationSnapshot;
-        final RootNetworkRecoveryPlan attempt=recoveryAttempt;
-        if(!recoveryWaiting||snapshot==null||attempt==null||running.get()||
-            restoring.get()||recoveryRetry!=null||attempt.delayMillis()<0||
-            !RootNetworkRecoveryPlan.enabled(snapshot.recoveryMode,foregroundRecoveryVisible))return;
-        recoveryRetry=()->{
-            recoveryRetry=null;
-            if(!recoveryWaiting||recoveryAttempt!=attempt||rotationSnapshot!=snapshot||
-                running.get()||restoring.get()||
-                !RootNetworkRecoveryPlan.enabled(snapshot.recoveryMode,foregroundRecoveryVisible))return;
-            String peer=snapshot.request.getStringExtra("peer");
-            PhysicalNetwork next=PhysicalNetwork.recoveryTarget(this,recoveryExcludedHandle,recoveryPreferredHandle,peer);
-            if(next==null)return; // no polling: wait for another platform event
-            if(requireActiveDefault){
-                Network active=recoveryManager==null?null:recoveryManager.getActiveNetwork();
-                if(active==null||active.getNetworkHandle()!=next.handle||!next.validatedByAndroid)return;
-            }
-            attempt.consume();
-            trace(RootDiagnosticReceipt.Event.NETWORK_RECOVERY_ATTEMPT);
-            if(!restartOn(snapshot,next,ownerStartId,attempt))releaseStoppedOwner();
+    private static String recoveryKey(PhysicalNetwork n){
+        return n.handle+"|"+n.interfaceName+"|"+n.ifindex+"|"+n.mtu+"|"+n.address+"|"+n.nat64Prefix;
+    }
+    private void observeRecovery(PhysicalNetwork next,long now){
+        String key=recoveryKey(next);
+        if(recoveryAttempt!=null&&recoveryAttempt.same(key))return;
+        clearRecoveryWindow();
+        recoveryCandidate=next;
+        final RootNetworkRecoveryPlan window=new RootNetworkRecoveryPlan(key,now);
+        recoveryAttempt=window;
+        recoveryExpiry=()->{
+            if(!recovering||recoveryAttempt!=window)return;
+            recoveryTimedOut=true;
+            trace(RootDiagnosticReceipt.Event.NETWORK_RECOVERY_TIMEOUT);
+            if(running.get())requestStop("RECOVERY_WINDOW_TIMEOUT");
+            else {status="RECOVERY_TIMEOUT";releaseStoppedOwner();}
         };
-        networkEvents.postDelayed(recoveryRetry,attempt.delayMillis());
+        networkEvents.postDelayed(recoveryExpiry,RootNetworkRecoveryPlan.WINDOW_MS);
+    }
+    private void refreshRecovery(){
+        final RotationSnapshot snapshot=rotationSnapshot;
+        if(!recovering||recoveryTimedOut||snapshot==null||restoring.get()||recoveryManager==null)return;
+        long now=android.os.SystemClock.elapsedRealtime();
+        boolean automatic=snapshot.request.getBooleanExtra("auto_underlay",false);
+        Network active=automatic?recoveryManager.getActiveNetwork():null;
+        long handle=active==null?0:active.getNetworkHandle();
+        PhysicalNetwork next=PhysicalNetwork.recoveryTarget(this,recoveryExcludedHandle,recoveryPreferredHandle,
+            snapshot.request.getStringExtra("peer"));
+        if(automatic&&(next==null||next.handle!=handle||!next.validatedByAndroid))next=null;
+        if(next!=null)observeRecovery(next,now);
+        else if(automatic&&recoveryCandidate!=null&&handle!=recoveryCandidate.handle)clearRecoveryWindow();
+        if(inFlightRecovery!=null&&inFlightRecovery!=recoveryAttempt){
+            if(!stopping.get())requestStop("RECOVERY_STALE_START");
+            return;
+        }
+        if(next==null){clearRecoveryRetry();return;}
+        if(!recoveryWaiting||running.get())return;
+        final RootNetworkRecoveryPlan window=recoveryAttempt;
+        long earliest=window.next(now);
+        if(earliest<0){
+            status=window.expired(now)?"RECOVERY_TIMEOUT":"RECOVERY_EXHAUSTED";
+            releaseStoppedOwner();
+            return;
+        }
+        if(now<earliest){
+            if(recoveryRetry==null){
+                recoveryRetry=()->{recoveryRetry=null;refreshRecovery();};
+                networkEvents.postDelayed(recoveryRetry,earliest-now);
+            }
+            return;
+        }
+        clearRecoveryRetry();
+        if(!window.take(now))return;
+        trace(RootDiagnosticReceipt.Event.NETWORK_RECOVERY_ATTEMPT);
+        if(!restartOn(snapshot,next,ownerStartId,window))releaseStoppedOwner();
     }
     private boolean restartOn(RotationSnapshot snapshot,PhysicalNetwork next,int startId,RootNetworkRecoveryPlan attempt){
         try{
@@ -1834,7 +1915,7 @@ public final class RootClientService extends Service {
             new File(getFilesDir(),RootPrivateCredentialFiles.PASSWORD).delete();
             new File(getFilesDir(),RootPrivateCredentialFiles.ROUTE).delete();
             status="COLD_RESTART_REFUSED";
-            return attempt!=null&&failure instanceof PhysicalNetwork.ColdException&&beginRecoveryWait(attempt);
+            return attempt!=null&&failure instanceof PhysicalNetwork.ColdException&&retryRecovery(attempt);
         }
     }
     // The Restore button never changes the firewall in Java. It stops
@@ -1924,13 +2005,13 @@ public final class RootClientService extends Service {
         if(deviceVpnSession!=null)stopService(new Intent(this,RootDeviceVpnService.class));
         final boolean physical=why.startsWith("PHYSICAL_NETWORK_");
         final boolean periodic="PERIODIC_ROTATION".equals(why);
-        if(!physical&&!periodic){cancelRotation();networkStopRequested=false;}
+        boolean windowStop=why.startsWith("RECOVERY_");
+        if(!physical&&!periodic&&!windowStop){cancelRotation();networkStopRequested=false;}
         if(!running.get())return;
         if(!stopping.compareAndSet(false,true)){
-            if(physical&&rotationRequested&&rotationSnapshot!=null&&rotationSnapshot.recoveryMode!=RootNetworkRecoveryPlan.OFF){
+            if(physical&&rotationRequested&&rotationSnapshot!=null&&rotationSnapshot.recoverNetwork){
                 rotationRequested=false;
                 networkStopRequested=true;
-                requireActiveDefault="PHYSICAL_NETWORK_DEFAULT_CHANGED".equals(why);
                 if(selection!=null&&(why.startsWith("PHYSICAL_NETWORK_LOST")||
                     why.startsWith("PHYSICAL_NETWORK_BLOCKED")))recoveryExcludedHandle=selection.handle;
             }
@@ -1938,8 +2019,8 @@ public final class RootClientService extends Service {
         }
         networkStopRequested=physical;
         if(physical){
-            requireActiveDefault="PHYSICAL_NETWORK_DEFAULT_CHANGED".equals(why);
-            if(rotationSnapshot!=null&&rotationSnapshot.recoveryMode!=RootNetworkRecoveryPlan.OFF){
+            if(inFlightRecovery!=null&&inFlightRecovery==recoveryAttempt)clearRecoveryWindow();
+            if(rotationSnapshot!=null&&rotationSnapshot.recoverNetwork){
                 if(rotationDeadline!=null)networkEvents.removeCallbacks(rotationDeadline);
                 rotationDeadline=null;
                 rotationRequested=false;

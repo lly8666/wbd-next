@@ -12,7 +12,8 @@
   "defaults": {
     "system_tun_tether_auto": true,
     "background_resident": false,
-    "device_vpn_required": false
+    "device_vpn_required": false,
+    "full_cone": "off；仅显式开启后的 IPv4 UDP 下游映射"
   },
   "usage": {
     "cli": "Android Root 系统连接原入口；不改外层或认证参数。",
@@ -36,7 +37,8 @@
     "docs/devlog/M0/H3099-ANDROID-TETHER-READY-PATH.md",
     "docs/devlog/M0/H3100-TETHER-ACTUAL-PACKET-PATH.md",
     "docs/devlog/M0/H3101-TETHER-PLATFORM-OWNER.md",
-    "docs/devlog/M0/H3106-ANDROID-PERFORMANCE-RECOVERY.md"
+    "docs/devlog/M0/H3106-ANDROID-PERFORMANCE-RECOVERY.md",
+    "docs/devlog/M0/H3107-ANDROID-RECOVERY-SHARING-FULLCONE.md"
   ],
   "verification": [
     {

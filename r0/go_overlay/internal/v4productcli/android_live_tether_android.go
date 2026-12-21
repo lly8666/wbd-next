@@ -62,6 +62,7 @@ func recoverAndroidLiveTether() error {
         if e!=nil || !st.IsDir() || st.Mode().Perm()!=0700 {return errors.New("unverified live tether journal directory")}
         if e=rootjournal.RecoverTetherPathProbe(androidOwnedDNSFirewall,filepath.Join(dir,androidTetherPathJournal));e!=nil{log.Print("V4_PUBLIC_ANDROID_TETHER_PATH_CLEANUP_UNAVAILABLE")}
         if e=rootjournal.RecoverTetherStageProbe(androidOwnedDNSFirewall,dir);e!=nil{log.Print("V4_PUBLIC_ANDROID_TETHER_STAGE_CLEANUP_UNAVAILABLE")}
+        if e=recoverOwnedTetherCone(filepath.Join(dir,tetherConeFile),androidOwnedDNSFirewall);e!=nil{return e}
         if e=rootjournal.RecoverTether(androidOwnedIP,androidOwnedDNSFirewall,filepath.Join(dir,tetherLiveStateName),androidOwnedIPBatch);e!=nil{return e}
         if e=rootjournal.RecoverAndroidTetherBPF(filepath.Join(dir,tetherLiveBPF));e!=nil{return e}
     }
@@ -72,7 +73,7 @@ func recoverAndroidLiveTether() error {
     return nil
 }
 type androidTetherDesired struct {
-    enabled bool
+    enabled,fullCone bool
     halSignal int
     scopes []androidLiveTetherScope
 }
@@ -90,7 +91,9 @@ func readAndroidTetherSnapshot(path string) (androidTetherDesired,error) {
     if len(b)>2048{return androidTetherDesired{},errors.New("oversized Android sharing snapshot")}
     rows:=strings.Split(strings.TrimSpace(string(b)),"\n")
     h:=strings.Fields(rows[0])
-    if len(rows)>5 || len(h)!=4 || h[0]!="v3" || (h[2]!="0"&&h[2]!="1") || (h[2]=="0"&&len(rows)!=1) {return androidTetherDesired{},errors.New("invalid Android sharing header")}
+    v3:=len(h)==4&&h[0]=="v3"
+    v4:=len(h)==5&&h[0]=="v4"&&(h[4]=="0"||h[4]=="1")&&(h[4]!="1"||h[2]=="1")
+    if len(rows)>5 || (!v3&&!v4) || (h[2]!="0"&&h[2]!="1") || (h[2]=="0"&&len(rows)!=1) {return androidTetherDesired{},errors.New("invalid Android sharing header")}
     status,statusErr:=strconv.Atoi(h[3])
     if statusErr!=nil||status< -1||status>2||strconv.Itoa(status)!=h[3]{return androidTetherDesired{},errors.New("invalid Android hardware observation")}
     owner,e:=strconv.ParseUint(h[1],10,32)
@@ -108,7 +111,7 @@ func readAndroidTetherSnapshot(path string) (androidTetherDesired,error) {
         for _,v:=range out{if v.name==a[0]||v.index==ix{return androidTetherDesired{},errors.New("duplicate Android sharing interface")}}
         out=append(out,androidLiveTetherScope{a[0],ix,kind,p})
     }
-    return androidTetherDesired{enabled:h[2]=="1",halSignal:status,scopes:out},nil
+    return androidTetherDesired{enabled:h[2]=="1",fullCone:v4&&h[4]=="1",halSignal:status,scopes:out},nil
 }
 
 func openAndroidTetherSnapshotWatch(path string, out chan<- struct{}) (func(), error) {
@@ -148,14 +151,46 @@ type androidLiveTetherOwner struct{
     bpf *rootjournal.TetherBPFOwner
     unwatch func()
     v4,v6 *dnsnative.Relay
+    cone *ownedServerFullCone
+    coneFailed,coneCleanup bool
+    conePath string
+}
+func (o *androidLiveTetherOwner) closeCone()error{
+    if o==nil{return nil}
+    if o.cone!=nil{
+        err:=o.cone.Close()
+        o.cone=nil
+        o.coneCleanup=err!=nil
+        if err!=nil{return err}
+    }
+    if o.coneCleanup{
+        if err:=recoverOwnedTetherCone(o.conePath,androidOwnedDNSFirewall);err!=nil{return err}
+        o.coneCleanup=false
+    }
+    o.coneFailed=false
+    return nil
+}
+func (o *androidLiveTetherOwner) setCone(tun string,lease netip.Addr)bool{
+    if o.cone!=nil{return true}
+    if o.coneFailed||o.coneCleanup||o.scope.kind==9{return false}
+    cone,err:=installOwnedTetherCone(o.scope.name,tun,o.scope.prefix,lease,o.conePath,androidOwnedDNSFirewall)
+    if err!=nil{
+        o.coneFailed=true
+        if _,e:=os.Lstat(o.conePath);!errors.Is(e,os.ErrNotExist){o.coneCleanup=true}
+        log.Printf("V4_PUBLIC_ANDROID_TETHER_CONE_KERNEL_UNAVAILABLE: %v",err)
+        return false
+    }
+    o.cone=cone
+    return true
 }
 func (o *androidLiveTetherOwner) Close() error {
     if o==nil{return nil}
     if o.unwatch!=nil{o.unwatch()}
+    coneErr:=o.closeCone()
     var e error
     if o.pathProbe!=nil{o.pathProbe.Close()}
     if o.route!=nil {reportAndroidTetherForwarding(o.route);e=o.route.Stop()}
-    return errors.Join(e,o.bpf.Stop(e==nil),o.v6.Close(),o.v4.Close())
+    return errors.Join(coneErr,e,o.bpf.Stop(e==nil),o.v6.Close(),o.v4.Close())
 }
 func startAndroidLiveTetherSlot(scope androidLiveTetherScope,slot int,c config,tun string,lease netip.Prefix,
     direct []string,resolver *dnsnative.Resolver,events chan<- androidLiveTetherScope)(*androidLiveTetherOwner,error) {
@@ -173,7 +208,7 @@ func startAndroidLiveTetherSlot(scope androidLiveTetherScope,slot int,c config,t
     st,e:=os.Lstat(dir)
     if e!=nil||!st.IsDir()||st.Mode().Perm()!=0700{return nil,errors.New("invalid sharing owner directory")}
     members:=androidNamedTetherBridgeMembers(scope,c.rawInterface,tun)
-    o:=&androidLiveTetherOwner{scope:scope,members:members}
+    o:=&androidLiveTetherOwner{scope:scope,members:members,conePath:filepath.Join(dir,tetherConeFile)}
     fail:=func(e error)(*androidLiveTetherOwner,error){return nil,errors.Join(e,o.Close())}
     // Inspect the scoped, live kernel classifier even on ROMs that don't
     // expose the English mIsBpfEnabled text. A config bit isn't a route.
@@ -265,11 +300,23 @@ func startAndroidLiveTether(c config,tun string,lease netip.Prefix,direct []stri
             hal=platform.hal;platform.hal=nil;observedIdle=true
         }
         oldState:=""
+        coneState:=""
+        sayCone:=func(s string){if s!=coneState{coneState=s;log.Print("V4_PUBLIC_ANDROID_TETHER_CONE_"+s)}}
         rootReported:=false
         say:=func(state string){if state!=oldState{oldState=state;log.Print("V4_PUBLIC_ANDROID_TETHER_AUTO_"+state)}}
         reconcile:=func(){
             snapshot,e:=readAndroidTetherSnapshot(path)
-            if e!=nil&&!errors.Is(e,os.ErrNotExist){say("SNAPSHOT_UNAVAILABLE");return}
+            if e!=nil&&!errors.Is(e,os.ErrNotExist){
+                clean:=true
+                for _,o:=range owners{if o.closeCone()!=nil{clean=false}}
+                if clean{sayCone("OFF")}else{sayCone("CLEANUP_PENDING")}
+                say("SNAPSHOT_UNAVAILABLE");return
+            }
+            if !snapshot.fullCone{
+                clean:=true
+                for _,o:=range owners{if o.closeCone()!=nil{clean=false}}
+                if clean{sayCone("OFF")}else{sayCone("CLEANUP_PENDING")}
+            }else if coneState==""||coneState=="OFF"{sayCone("WAITING")}
             if snapshot.enabled!=enabled{
                 if snapshot.enabled{
                     topologyStop,_=watchAndroidTetherTopology(topology,underlayIndex,tunIndex)
@@ -373,6 +420,19 @@ func startAndroidLiveTether(c config,tun string,lease netip.Prefix,direct []stri
                     missing++
                     if errors.Is(e,errAndroidTetherBPF){missingBPF++}
                     if errors.Is(e,errAndroidTetherDNS){missingDNS++}
+                }
+            }
+            if snapshot.fullCone{
+                active,missing,cleanup:=0,0,0
+                for _,o:=range owners{if o!=nil{
+                    if o.setCone(tun,lease.Addr()){active++}else{missing++}
+                    if o.coneCleanup{cleanup++}
+                }}
+                switch{
+                case cleanup!=0:sayCone("CLEANUP_PENDING")
+                case missing!=0:sayCone("UNAVAILABLE")
+                case active!=0:sayCone("ACTIVE")
+                default:sayCone("WAITING")
                 }
             }
             switch{
