@@ -19,7 +19,7 @@ function Invoke-SkuFixtures {
     # Child-scope functions simulate inventory, not Windows edition or component mutations.
     function Get-CimInstance { [pscustomobject]@{ProductType=1;Version='10.0.26100';DataExecutionPrevention_Available=$true} }
     function Get-ItemProperty { [pscustomobject]@{EditionID=$sku} }
-    function Get-UoHvHardware { $true }
+    function Test-UoHvHardware { $true }
     function Test-UoHyperVReady { $available }
     function Get-UoHvInventory {
         foreach ($feature in $script:WbdHvFeatures) {
@@ -158,6 +158,7 @@ $fixtures=@(Invoke-SkuFixtures)
 $hvRead=Try-Read { @(Get-VMSwitch -ErrorAction Stop).Count }
 $wmiRead=Try-Read { @(Get-CimInstance -Namespace $ns -ClassName Msvm_VirtualEthernetSwitchManagementService -ErrorAction Stop).Count }
 $private=[WbdHcnPrivateLab]::Run()
+Write-Output ("H3110_HCN_PRIVATE " + ($private | ConvertTo-Json -Compress))
 Assert-Lab ($private['cleanup'] -in @('Pass','NotNeeded')) 'owned HCN resource cleanup failed'
 $headless=Test-HeadlessInternal
 $wmi=Test-WmiPrivate
