@@ -27,7 +27,11 @@ $perfSmoke=($env:GITHUB_REF -eq 'refs/heads/experiment/m0-browser-upload-h3058' 
             $env:WIN_PRODUCT_SOURCE -eq '98d218939b8551631504777bf8966bc7ad86d361' -and
             (($env:WBD_WL_PUBLIC_MODE -eq 'normal' -and $env:WBD_OUTER_STRESS -eq 'clean') -or
              ($env:WBD_WL_PUBLIC_MODE -eq 'fixed' -and $env:WBD_OUTER_STRESS -eq 'ge20')))
-if ($env:GITHUB_ACTIONS -ne 'true' -or ($env:GITHUB_REF -ne 'refs/heads/experiment/m0-dual-rust-tcp' -and -not ($browser -or $cleanSmoke -or $captureSmoke -or $perfSmoke -or $h3091Dns))) {
+$clientUplink = ($env:WBD_H3111_UPLINK -eq '1' -and $env:GITHUB_REF -eq 'refs/heads/experiment/m0-win-android-integration-h3085' -and
+    $env:GITHUB_EVENT_NAME -eq 'push' -and $env:WIN_PRODUCT_SOURCE -match '^[a-f0-9]{40}$' -and
+    $env:WIN_PRODUCT_SOURCE -eq $env:WBD_WL_BINARY_SOURCE -and $env:LINUX_BINARY_SRC -eq '0dcc8b0b4e0957bff367bed831cd64d398d15d7a' -and
+    $env:WBD_WL_PUBLIC_MODE -eq 'normal' -and $env:WBD_WL_NATIVE_OUTER_FAMILY -eq '4' -and !$env:WBD_OUTER_STRESS)
+if ($env:GITHUB_ACTIONS -ne 'true' -or ($env:GITHUB_REF -ne 'refs/heads/experiment/m0-dual-rust-tcp' -and -not ($browser -or $cleanSmoke -or $captureSmoke -or $perfSmoke -or $h3091Dns -or $clientUplink))) {
     throw 'native outer smoke is scoped to the experiment runner'
 }
 $version = $env:WBD_WL_NATIVE_OUTER_FAMILY
@@ -38,6 +42,11 @@ if (!$guestIP) { throw 'WSL guest address absent' }
 $nic = @(Get-NetAdapter -IncludeHidden | Where-Object { $_.Name -match '^vEthernet \(WSL' -and $_.Status -eq 'Up' })
 if ($nic.Count -ne 1) { throw 'WSL adapter ambiguous' }
 $index = $nic[0].InterfaceIndex
+if ($clientUplink) {
+    $env:WBD_H3111_TEST_GUID=([guid]$nic[0].InterfaceGuid).ToString('D')
+    $env:WBD_H3111_TEST_IFINDEX=[string]$index
+}
+
 $host4 = @(Get-NetIPAddress -AddressFamily IPv4 -InterfaceIndex $index | Where-Object { $_.IPAddress -notmatch '^169\.254\.' })
 $creator = @(Get-NetFirewallHyperVVMCreator | Where-Object { $_.FriendlyName -eq 'WSL' })
 if ($host4.Count -ne 1 -or $creator.Count -ne 1) { throw 'WSL test endpoints ambiguous' }

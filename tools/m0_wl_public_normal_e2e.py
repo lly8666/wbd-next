@@ -145,9 +145,17 @@ if h3091_dns:
  assert os.environ.get("LINUX_BINARY_SRC")=="0dcc8b0b4e0957bff367bed831cd64d398d15d7a"
  outer_source="677e795510e91f4d76f7972696860127c55d0932"
  assert os.environ.get("WIN_PRODUCT_SOURCE")==outer_source==os.environ.get("WBD_WL_BINARY_SOURCE")
+h3111_uplink=os.environ.get("WBD_H3111_UPLINK")=="1"
+if h3111_uplink:
+ import uuid
+ assert os.name=="nt" and os.environ.get("GITHUB_ACTIONS")=="true" and os.environ.get("GITHUB_EVENT_NAME")=="push"
+ assert os.environ.get("GITHUB_REF")=="refs/heads/experiment/m0-win-android-integration-h3085" and (outer_smoke,mode)==("4","normal")
+ assert os.environ.get("LINUX_BINARY_SRC")=="0dcc8b0b4e0957bff367bed831cd64d398d15d7a"
+ assert str(uuid.UUID(os.environ["WBD_H3111_TEST_GUID"]))==os.environ["WBD_H3111_TEST_GUID"]
+ outer_source=os.environ["WIN_PRODUCT_SOURCE"]
 if outer_smoke and (not unified_shared or outer_smoke not in ("4","6") or
     not os.environ.get("GITHUB_SHA") or
-    any(os.environ.get(k)!=outer_source for k in (("WIN_PRODUCT_SOURCE","WBD_WL_BINARY_SOURCE") if h3091_dns else ("WIN_PRODUCT_SOURCE","LINUX_BINARY_SRC","WBD_WL_BINARY_SOURCE")))):
+    any(os.environ.get(k)!=outer_source for k in (("WIN_PRODUCT_SOURCE","WBD_WL_BINARY_SOURCE") if h3091_dns or h3111_uplink else ("WIN_PRODUCT_SOURCE","LINUX_BINARY_SRC","WBD_WL_BINARY_SOURCE")))):
  raise RuntimeError("native outer smoke requires both products from this exact source")
 if unified_shared and (os.environ.get("GITHUB_ACTIONS")!="true" or os.environ.get("WIN_PRODUCT_SOURCE")!=os.environ.get("H2882_WIN_SOURCE","97716f71c9e973c53cbac2bd5834c28668fdb85e") or os.environ.get("LINUX_BINARY_SRC")!=os.environ.get("H2882_LINUX_SOURCE","97716f71c9e973c53cbac2bd5834c28668fdb85e")):
  raise RuntimeError("H2881/H2882 requires exact declared product pair")
@@ -1061,6 +1069,8 @@ try:
  args=[str(cli),"--native-v4-product","--control-stdin","--server-ip",peer,"--server-port","443","--source-port","41031","--server-name","wbd-v4.example.test","--route-key-hex-file",str(route_local),"--tls-ca-pem",str(out/"cert.pem"),"--username",user,"--password",password,"--tunnel-id",tunnel,"--installation-id","445566778899aabbccddeeff00112233","--lease4","10.66.0.2/32","--adapter","WBDWLMAIN","--state-path",str(out/"owned-wal.json"),"--mtu",str(configured_mtu),"--lanes",str(lanes),"--fec-mode",("fixed" if fixed6 else "off"),
   "--fec-parity",("4" if fixed6 else "0"),"--fec.mode",client_fec,
   "--fec.profile",("maximum" if fixed6 or game_fixed else "strong"),"--route-mode",(game_route if p029b_game_case else "bypass-lan-cn" if p029_direct or p029_p1_cn or p029_game4_cn or p029b_b2 or p029b_b4 else "all" if p029_v3 or p029b_b5 else "bypass-lan"),"--outer-repair",outer_repair]
+ if h3111_uplink:
+  args.extend(["--uplink-guid",os.environ["WBD_H3111_TEST_GUID"]])
  if h3091_dns:
   from m0_h3091_windows_dns_check import PHYSICAL as h3091_dns_address
   args.extend(["--dns.tunnel","10.66.0.1"])

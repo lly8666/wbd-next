@@ -131,7 +131,7 @@ def verify(out, mode, family):
     client = (out/"client.log").read_text(errors="replace")
     server = (out/"server.log").read_text(errors="replace")
     assert report["source"] == report["fixture_source"] == os.environ["GITHUB_SHA"]
-    if os.environ.get("WBD_H3091_DNS")=="1":
+    if os.environ.get("WBD_H3091_DNS")=="1" or os.environ.get("WBD_H3111_UPLINK")=="1":
         assert report["product_binary_source"]==source
         assert report["linux_binary_source"]=="0dcc8b0b4e0957bff367bed831cd64d398d15d7a"
     else:
@@ -200,6 +200,15 @@ def verify(out, mode, family):
                "stop": report["stop"]}
         (out/"outer-padding.json").write_text(json.dumps(row, indent=2)+"\n")
         print("OUTER_PADDING_PASS", json.dumps(row), flush=True)
+    if os.environ.get("WBD_H3111_UPLINK")=="1":
+        idx=int(os.environ["WBD_H3111_TEST_IFINDEX"])
+        assert f"WBD_WINDOWS_SELECTED_UPLINK ifindex={idx} address_bits=32" in client
+        assert re.search(rf"WBD_WINDOWS_COLD_PHYSICAL_IPV4_NLMTU_READBACK generation=1 ifindex={idx} ",client)
+        q={"source":source,"harness":os.environ["GITHUB_SHA"],"server_source":report["linux_binary_source"],
+            "switch_scope":"WSL_OWNED_TEST_ADAPTER_ONLY","selected_ifindex":idx,"udp":report["app_duplex"],
+            "tcp":report["tcp_duplex"],"stop":report["stop"],"physical_ax200":"NOT_RUN","windows_home":"NOT_RUN"}
+        (out/"h3111-selected-uplink.json").write_text(json.dumps(q,indent=2)+"\n")
+        print("H3111_SELECTED_UPLINK_NATIVE_BUSINESS_PASS",json.dumps(q),flush=True)
     print("NATIVE_OUTER_WINDOWS_PASS", json.dumps({"source": source, "harness": os.environ["GITHUB_SHA"], "family": family, "mode": mode,
           "wire": wire, "os_mtu": mtu, "app": report["outer_app"], "stop": report["stop"]}), flush=True)
 

@@ -1,0 +1,192 @@
+name: H3111 packaged WinXDP selected-uplink Windows to WSL business
+on:
+  push:
+    branches: [experiment/m0-win-android-integration-h3085]
+    paths: [.github/workflows/qa-m0-h3111-windows-uplink-traffic.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  owned-native-business:
+    if: contains(github.event.head_commit.message, '[h3111-uplink-traffic]')
+    runs-on: windows-2025
+    timeout-minutes: 31
+    env:
+      PYTHONUTF8: '1'
+      WBD_H3111_UPLINK: '1'
+      WBD_WL_PUBLIC_MODE: normal
+      WBD_WL_NATIVE_OUTER_FAMILY: '4'
+      WBD_WL_NATIVE_OUTER_MTU_REQUEST: default1460
+      WBD_WL_TUN_MTU: '1460'
+      WBD_PLAN029_NATIVE_V3_TRIAL: '0'
+      WIN_PRODUCT_SOURCE: 3c088439d5fd014ef388ce5d2698c9b8f7dfa7e6
+      WBD_WL_BINARY_SOURCE: 3c088439d5fd014ef388ce5d2698c9b8f7dfa7e6
+      H2882_WIN_SOURCE: 3c088439d5fd014ef388ce5d2698c9b8f7dfa7e6
+      LINUX_BINARY_SRC: 0dcc8b0b4e0957bff367bed831cd64d398d15d7a
+      H2882_LINUX_SOURCE: 0dcc8b0b4e0957bff367bed831cd64d398d15d7a
+      WBD_H2881_UNIFIED_SHARED: '1'
+      WBD_WIN_RUN: '50816350184'
+      WBD_LINUX_RUN: '50572954662'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false, fetch-depth: 0}
+      - name: WSL stage 1 - bounded distro inventory
+        id: wsl_inventory
+        shell: pwsh
+        timeout-minutes: 2
+        run: |
+          $ErrorActionPreference='Stop'
+          New-Item -ItemType Directory -Force result,h2442-out | Out-Null
+          Write-Output 'H2476_WSL_INVENTORY_START'
+          $known=((& python tools/m0_wl_windows_bounded_cmd.py 30 wsl.exe --list --quiet 2>&1 | Out-String) -replace '[\x00]','')
+          $rc=$LASTEXITCODE
+          $known | Set-Content result/h2476-distro-list.txt
+          if($rc -ne 0){throw 'real WSL2 distro query unavailable'}
+          $need=($known -notmatch '(?im)^\s*Ubuntu\s*$')
+          "needs_import=$($need.ToString().ToLowerInvariant())" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          Write-Output "H2476_WSL_INVENTORY_DONE needs_import=$need"
+      - name: WSL stage 2 - official pinned image download
+        if: ${{ steps.wsl_inventory.outputs.needs_import == 'true' }}
+        shell: pwsh
+        timeout-minutes: 4
+        run: |
+          $ErrorActionPreference='Stop'
+          $img=Join-Path $env:RUNNER_TEMP 'ubuntu-24.04.5-wsl-amd64.tar'
+          Write-Output 'H2476_WSL_DOWNLOAD_START'
+          & python tools/m0_wl_windows_bounded_cmd.py 190 curl.exe --fail --location --connect-timeout 20 --max-time 180 --output $img 'https://releases.ubuntu.com/noble/ubuntu-24.04.5-wsl-amd64.wsl'
+          if($LASTEXITCODE -ne 0){throw 'Ubuntu pinned download failed'}
+          if((Get-FileHash $img -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'bb415d824822c4b878125729af451a5d18fb13d1cf5cbed9a7393ad64ac6039e'){throw 'Ubuntu real image checksum mismatch'}
+          Write-Output 'H2476_WSL_DOWNLOAD_HASH_PASS'
+      - name: WSL stage 3 - file-backed import with one owned retry
+        if: ${{ steps.wsl_inventory.outputs.needs_import == 'true' }}
+        shell: pwsh
+        timeout-minutes: 6
+        run: |
+          $ErrorActionPreference='Stop'
+          python -u tools/m0_h2476_import_wsl.py
+          if($LASTEXITCODE -ne 0){throw 'real Ubuntu WSL2 import failed'}
+      - name: WSL stage 4 - bounded guest network startup
+        shell: pwsh
+        timeout-minutes: 2
+        run: |
+          $ErrorActionPreference='Stop'
+          Write-Output 'H2476_WSL_BOOT_START'
+          $lines=(& python tools/m0_wl_windows_bounded_cmd.py 35 wsl.exe -d Ubuntu -u root --exec ip -4 -o addr show dev eth0 2>&1 | Out-String)
+          $rc=$LASTEXITCODE
+          $lines | Set-Content result/h2476-guest-network.txt
+          if($rc -ne 0){throw 'real independent Linux eth0 unavailable'}
+          $m=[regex]::Match($lines,'\binet\s+(\d{1,3}(?:\.\d{1,3}){3})/')
+          if(-not $m.Success){throw 'real Linux guest does not have its own IPv4'}
+          $ip=$m.Groups[1].Value
+          if($ip -match '^(127\.|0\.)'){throw 'guest source is not a networked Linux kernel'}
+          $ip | Set-Content -Encoding ascii result/h1706-ubuntu-guest-ip.txt
+          Write-Output "H2476_WSL_BOOT_DONE ip=$ip"
+      - name: Prepare real WSL kernel tools
+        shell: pwsh
+        timeout-minutes: 5
+        run: |
+          & python tools/m0_wl_windows_bounded_cmd.py 210 wsl.exe -d Ubuntu -u root --exec sh -c 'command -v iptables && command -v openssl && command -v python3 && command -v tc && command -v modprobe && command -v sudo || (apt-get update -qq && apt-get install -y -qq iproute2 iptables openssl python3 kmod sudo)'
+          if($LASTEXITCODE -ne 0){throw 'WSL prerequisites unavailable'}
+          & python tools/m0_wl_windows_bounded_cmd.py 120 wsl.exe -d Ubuntu -u root --exec sh -c 'command -v tcpdump && command -v ethtool && command -v ping && command -v ip6tables || (apt-get update -qq && apt-get install -y -qq tcpdump ethtool iputils-ping iptables)'
+          if($LASTEXITCODE -ne 0){throw 'H2480 ethtool/tcpdump prerequisites unavailable'}
+      - name: Bind exact Windows build and the unchanged Linux transport to artifacts
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/experiment/m0-win-android-integration-h3085
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          git diff --exit-code "$WIN_PRODUCT_SOURCE" "$GITHUB_SHA" -- crates r0 android Cargo.toml Cargo.lock rust-toolchain.toml .cargo tools/prepare_windows_wiring.py tools/m0_plan028_h1640_win_gui_compile.ps1 tools/windows-uplink-configurator tools/m0_h3111_windows_uplink_ui.cs
+          mkdir -p result/h3111-evidence
+          verify_artifact() {
+            local run="$1" name="$2" w="$3" source="$4"
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" |
+              jq -e --arg s "$source" --arg w "$w" '
+               .head_sha==$s and .head_branch=="experiment/m0-win-android-integration-h3085" and .path==$w and .conclusion=="success"'
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts?name=$name" |
+              jq -e --arg n "$name" --arg run "$run" --arg s "$source" '
+                [.artifacts[] | select(.name==$n and .expired==false and
+                  (.digest|test("^sha256:[a-f0-9]{64}$")) and (.workflow_run.id|tostring)==$run and .workflow_run.head_sha==$s)]
+                 | if length==1 then .[0] | {id,name,digest,head_sha:.workflow_run.head_sha} else error("not a unique artifact") end'
+          }
+          for i in $(seq 1 55); do
+            status="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$WBD_WIN_RUN" --jq .status)"
+            [[ "$status" == completed ]] && break
+            sleep 10
+          done
+          verify_artifact "$WBD_WIN_RUN" h3111-windows-x64-uplink .github/workflows/qa-m0-h3111-windows-client-uplink.yml "$WIN_PRODUCT_SOURCE" > result/h3111-evidence/source-windows.json
+          verify_artifact "$WBD_LINUX_RUN" m0-android-root-linux-peer .github/workflows/qa-m0-h3085-android-build.yml "$LINUX_BINARY_SRC" > result/h3111-evidence/source-linux.json
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: h3111-windows-x64-uplink
+          path: integrated-windows
+          run-id: ${{ env.WBD_WIN_RUN }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: m0-android-root-linux-peer
+          path: integrated-linux
+          run-id: ${{ env.WBD_LINUX_RUN }}
+          github-token: ${{ github.token }}
+      - name: Verify Linux peer and exact Windows portable archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir linux-product
+          tar -xf integrated-linux/linux-bundle.tar -C linux-product
+          (cd linux-product && sha256sum -c SHA256SUMS)
+          (cd integrated-windows && sha256sum -c SHA256SUMS)
+          jq -e --arg s "$LINUX_BINARY_SRC" '.source_sha==$s and .architecture=="x86_64"' linux-product/manifest.json
+          jq -e --arg s "$WIN_PRODUCT_SOURCE" '.source_sha==$s and .gui_self_test=="PASS" and .arch=="windows-amd64"' integrated-windows/receipt.json
+      - name: Verify and install the bundled signed Windows runtimes on the disposable runner
+        shell: pwsh
+        timeout-minutes: 8
+        run: |
+          $ErrorActionPreference='Stop'
+          if(Get-Service npcap -ErrorAction SilentlyContinue){throw 'runner already has Npcap'}
+          $dir=Join-Path $PWD 'result/wl-public'
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          Expand-Archive integrated-windows/WBD-Windows-x64-H3111-uplink.zip $dir -Force
+          $m=Get-Content "$dir/package-manifest.json" -Raw | ConvertFrom-Json -AsHashtable
+          if($m.source_sha -cne $env:WIN_PRODUCT_SOURCE -or $m.arch -cne 'windows-amd64'){throw 'signed-runtime package source mismatch'}
+          foreach($key in $m.files.Keys){
+            if((Get-FileHash (Join-Path $dir $key) -Algorithm SHA256).Hash.ToLowerInvariant() -cne $m.files[$key]){throw "package bytes mismatch: $key"}
+          }
+          foreach($key in @('wintun.dll','drivers/winxdp/xdp.sys','drivers/winxdp/xdp.cat')){
+            if((Get-AuthenticodeSignature (Join-Path $dir $key)).Status -cne 'Valid'){throw "official runtime signature rejected: $key"}
+          }
+          $process=Start-Process "$dir/WBD.exe" -ArgumentList '--install-drivers' -WorkingDirectory $dir -WindowStyle Hidden -Wait -PassThru
+          Get-Content "$dir/driver-install-result.txt"
+          if($process.ExitCode -ne 0){throw 'bundled driver setup failed'}
+          if(Get-Service npcap -ErrorAction SilentlyContinue){throw 'unexpected Npcap dependency'}
+          Copy-Item "$dir/wbd-client.exe" "$dir/wbd-client-embedded.exe"
+      - name: Verify actual selected vEthernet and authenticated TCP and UDP traffic
+        shell: pwsh
+        timeout-minutes: 6
+        run: ./tools/m0_outer_windows.ps1
+      - name: Confirm actual application traffic and owned Stop
+        shell: bash
+        run: |
+          set -euo pipefail
+          jq -e --arg src "$WIN_PRODUCT_SOURCE" --arg peer "$LINUX_BINARY_SRC" '
+             .source==$src and .server_source==$peer and .selected_ifindex>0
+             and .udp=="PASS_ACTUAL_TWO_OS_KERNEL_UDP"
+             and .tcp=="PASS_REAL_WINDOWS_TO_LINUX_NATIVE_ORIGIN_TCP" and .stop=="PASS_BOTH_OWNED"
+          ' result/wl-public/h3111-selected-uplink.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h3111-owned-wsl-selected-vethernet
+          path: |
+            result/h3111-evidence/
+            result/outer-route.json
+            result/wl-public/h3111-selected-uplink.json
+            result/wl-public/outer-*.json
+            result/wl-public/normal-report.json
+            result/wl-public/windows-app.log
+            result/wl-public/linux-app.log
+            result/wl-public/outer-router.log
+          if-no-files-found: warn
+          retention-days: 14
