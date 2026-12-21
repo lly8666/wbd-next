@@ -88,6 +88,20 @@
       "evidence": "https://github.com/lly8666/wbd-next/actions/runs/50662480624/artifacts/17381305593"
     },
     {
+      "platform": "Stock AOSP Android 16, integrated H3101",
+      "scope": "Active Wi-Fi staged before native entry with named netd forward request; live USB NCM automatic and explicit compatibility on the same native carrier, real TCP/UDP/DNS, late clients, packet witnesses, exact chain withdrawal. No real Wi-Fi, USB or OEM accelerator.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "7c21135b4dc3a4380336c7c79a83aafcdca76b19",
+      "evidence": "https://github.com/lly8666/wbd-next/actions/runs/50716850627/artifacts/17402599295"
+    },
+    {
+      "platform": "Hosted Linux, integrated H3101",
+      "scope": "Owned grouped firewall/SNAT routes and counters, atomic rollback on partial transaction, exact recovery in real disposable networks, and preserved unselected and IPv6 controls.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "7c21135b4dc3a4380336c7c79a83aafcdca76b19",
+      "evidence": "https://github.com/lly8666/wbd-next/actions/runs/50716850627/job/156499864353"
+    },
+    {
       "platform": "Physical Android 16",
       "scope": "Actual Wi-Fi hotspot and USB, active hardware/eBPF variants, phone Root manager and long background survival.",
       "status": "NOT_RUN",
