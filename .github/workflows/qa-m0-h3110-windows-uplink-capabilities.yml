@@ -37,3 +37,25 @@ jobs:
             hyperv-fixtures.txt
           if-no-files-found: error
           retention-days: 14
+  client-without-manager:
+    if: contains(github.event.head_commit.message, '[h3110-gui-off]')
+    runs-on: windows-11-arm
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {ref: '${{ github.sha }}', persist-credentials: false}
+      - name: Remove only graphical management leaf for this disposable client test, then restore
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          if ((git rev-parse HEAD).Trim() -cne $env:GITHUB_SHA) { throw 'source mismatch' }
+          & tools/windows-uplink-configurator/qa/TestGuiAbsent.ps1
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: windows-11-arm-headless-without-manager
+          path: |
+            manager-component.json
+            capability-without-manager.json
+          if-no-files-found: error
+          retention-days: 14
