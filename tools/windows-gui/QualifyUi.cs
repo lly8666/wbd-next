@@ -176,6 +176,9 @@ static class QualifyUi {
                             VisibleWithin(uplink,Named(uplink,key));
                         foreach(var title in new[]{"连接 / 切换","断开连接","保存配置","新增","复制","删除"})
                              VisibleWithin(form,All(form).OfType<Button>().First(b=>b.Text==title));
+                        VisibleWithin(form,Named(form,"MainCheckConfig"));
+                        var serverList=All(form).OfType<ListBox>().Single();
+                        Need(serverList.ClientSize.Height>=serverList.ItemHeight,"no visible server row at "+dpi+" DPI");
                         var choices=(ComboBox)Named(dialog,"UplinkChoices");
                         choices.SelectedIndex=0;Pump();
                         foreach(string control in new[]{"UplinkChoices","ConfirmUplinkChoice","CancelUplinkChoice"})

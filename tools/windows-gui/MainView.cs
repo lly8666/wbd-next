@@ -9,6 +9,47 @@ namespace Wbd.Gui {
             ForeColor=Color.FromArgb(16,103,92), Margin=new Padding(0,4,0,9) };
         FlowLayoutPanel ipListButtons, domainListButtons;
 
+        static int VisibleWidth(Control content,Form window) {
+            int width=content.ClientSize.Width;
+            if(window==null||!window.IsHandleCreated||!content.IsHandleCreated)return width;
+            var visible=window.RectangleToScreen(window.ClientRectangle);
+            for(Control parent=content;parent!=null&&parent!=window;parent=parent.Parent)
+                visible.Intersect(parent.RectangleToScreen(parent.ClientRectangle));
+            return Math.Min(width,visible.Right-content.PointToScreen(Point.Empty).X);
+        }
+
+        static void ArrangeMainActions(Panel actions,TableLayoutPanel root,Form window) {
+            var buttons=actions.Controls.Cast<Button>().ToArray();
+            foreach(var button in buttons) {
+                button.AutoSize=false; button.MinimumSize=Size.Empty; button.Padding=Padding.Empty;
+            }
+            Action fit=()=>{
+                int dpi=window.DeviceDpi;
+                int gap=Math.Max(4,6*dpi/96);
+                int width=VisibleWidth(actions,window)-gap;
+                if(width<=3*gap)return;
+                int height=34*dpi/96;
+                int top=9*dpi/96;
+                var required=buttons.Select(b=>TextRenderer.MeasureText(b.Text,b.Font).Width+22*dpi/96).ToArray();
+                bool oneRow=required.Sum()+gap*(buttons.Length-1)<=width;
+                int left=gap;
+                for(int i=0;i<buttons.Length;i++) {
+                    if(oneRow){buttons[i].SetBounds(left,top,required[i],height);left+=required[i]+gap;}
+                    else {
+                        int each=(width-gap)/2;
+                        buttons[i].SetBounds(gap+(i%2)*(each+gap),top+(i/2)*(height+gap),each,height);
+                    }
+                }
+                // Keep the settings area usable at 200% on a small monitor.
+                int footer=(window.ClientSize.Height*96/dpi<420 ? 50 : 100)*dpi/96;
+                if(root.RowStyles[2].Height!=footer)root.RowStyles[2].Height=footer;
+            };
+            actions.Resize+=(sender,e)=>fit();
+            window.Resize+=(sender,e)=>{if(window.IsHandleCreated)window.BeginInvoke(fit);};
+            window.DpiChanged+=(sender,e)=>window.BeginInvoke(fit);
+            fit();
+        }
+
         static void FitWorkspace(Control content,TableLayoutPanel root,Form window) {
             Action fit=()=>{
                 int width=root.ClientSize.Width-root.Padding.Horizontal-content.Margin.Horizontal;
@@ -53,14 +94,7 @@ namespace Wbd.Gui {
             var window=scroll.FindForm();
             int previous=-1,previousLeft=-1;
             Action fit=()=>{
-                int width=scroll.ClientSize.Width;
-                if(window!=null&&window.IsHandleCreated&&scroll.IsHandleCreated) {
-                    var visible=window.RectangleToScreen(window.ClientRectangle);
-                    for(Control parent=scroll;parent!=null&&parent!=window;parent=parent.Parent)
-                        visible.Intersect(parent.RectangleToScreen(parent.ClientRectangle));
-                    width=Math.Min(width,visible.Right-scroll.PointToScreen(Point.Empty).X);
-                }
-                int page=width-SystemInformation.VerticalScrollBarWidth-2;
+                int page=VisibleWidth(scroll,window)-SystemInformation.VerticalScrollBarWidth-2;
                 int full=page-layout.Padding.Horizontal;
                 int left=layout.ColumnStyles[0].SizeType==SizeType.Absolute
                     ? (int)layout.ColumnStyles[0].Width : 0;

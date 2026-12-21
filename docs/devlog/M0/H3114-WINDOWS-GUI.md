@@ -13,7 +13,7 @@ pages distinguish IP destination policy, domain-based resolver choice,
 and extra dedicated DNS host routes (not backup servers).
 
 The two WinForms windows use Microsoft’s .NET Framework PerMonitorV2
-configuration, adaptive and scrolling layouts, and a nine-frame
+configuration, adaptive and scrolling layouts, and a ten-frame
 repository-native WBD icon. The packaged Go/Rust client, original
 parameters, Microsoft driver bytes, and Wintun are retained from the
 verified H3113 package; the same-source check refuses native drift.
