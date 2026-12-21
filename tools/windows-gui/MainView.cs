@@ -10,19 +10,27 @@ namespace Wbd.Gui {
         FlowLayoutPanel ipListButtons, domainListButtons;
 
         static void FitPage(TableLayoutPanel layout, Panel scroll) {
+            // An autosizing TableLayoutPanel must fit the viewport width
+            // before it computes wrapped row heights, especially after DPI changes.
+            layout.Dock=DockStyle.None;
+            layout.Anchor=AnchorStyles.Top|AnchorStyles.Left;
+            layout.AutoSizeMode=AutoSizeMode.GrowAndShrink;
             int previous=-1,previousLeft=-1;
             Action fit=()=>{
-                int full=scroll.ClientSize.Width-layout.Padding.Horizontal-SystemInformation.VerticalScrollBarWidth;
+                int page=scroll.ClientSize.Width-SystemInformation.VerticalScrollBarWidth-2;
+                int full=page-layout.Padding.Horizontal;
                 int left=layout.ColumnStyles[0].SizeType==SizeType.Absolute
                     ? (int)layout.ColumnStyles[0].Width : 0;
                 if(full<=left||full==previous&&left==previousLeft)return;
                 previous=full; previousLeft=left;
                 layout.SuspendLayout();
+                layout.MinimumSize=new Size(page,0);
+                layout.MaximumSize=new Size(page,0);
+                layout.Width=page;
                 foreach(Control control in layout.Controls) {
                     int col=layout.GetColumn(control);
                     int width=layout.GetColumnSpan(control)>1||left==0 ? full : col==0 ? left : full-left;
-                    if(control is Label || control is FlowLayoutPanel)
-                        control.MaximumSize=new Size(Math.Max(1,width-control.Margin.Horizontal),0);
+                    control.MaximumSize=new Size(Math.Max(1,width-control.Margin.Horizontal),0);
                 }
                 layout.ResumeLayout(true);
             };
