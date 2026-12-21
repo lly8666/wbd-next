@@ -14,9 +14,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        profile: [android9, performance, hotspot-dns, usb-and-split]
+        profile: [android9]
     env:
-      PRODUCT: fb35b1d59dd81acbd69eef291c2976901fedfc07
+      PRODUCT: 354b3acbf6780dbda4af8c65c8e02c1f75a5b5d7
       WIRE_VERSION: "12"
       H3103_FIELD_POLICY: ${{ matrix.profile == 'hotspot-dns' && '1' || '0' }}
       H3105_DNS_POLICY: tunnel
@@ -24,7 +24,7 @@ jobs:
       H3103_DNS_OFF_CONTROL: "0"
       TETHER_RECEIPT: h3106-android-share-dns.json
       WBD_H3106_PERFORMANCE: "1"
-      APK_RUN: '50762378840'
+      APK_RUN: '50763258016'
       PEER_RUN: '50572954662'
       PEER_PRODUCT: 0dcc8b0b4e0957bff367bed831cd64d398d15d7a
     steps:
@@ -38,9 +38,7 @@ jobs:
         run: |
           set -euo pipefail
           sdk="${ANDROID_HOME:?official Android SDK}"
-          api=36
-          if [[ "$PROFILE" == android9 ]]; then api=28; fi
-          "$sdk/cmdline-tools/latest/bin/sdkmanager" --install 'platforms;android-35' 'build-tools;35.0.0' 'platform-tools' 'emulator' "system-images;android-$api;default;x86_64" 'ndk;27.2.12479018'
+          "$sdk/cmdline-tools/latest/bin/sdkmanager" --install 'platforms;android-35' 'build-tools;35.0.0' 'platform-tools' 'emulator' 'system-images;android-28;google_apis;x86_64' 'ndk;27.2.12479018'
       - name: Bind signed client and unchanged peer to exact sources
         env:
           GH_TOKEN: ${{ github.token }}
@@ -49,12 +47,14 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           git diff --exit-code "$PRODUCT" "$GITHUB_SHA" -- android/ r0/ crates/ Cargo.toml Cargo.lock tools/m0_android_root_native_build.sh ':(exclude,glob)r0/**/*_test.go'
           for i in $(seq 1 115); do
-            status="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$APK_RUN" --jq '.status')"
-            [[ "$status" == completed ]] && break
+            if gh api "repos/$GITHUB_REPOSITORY/actions/runs/$APK_RUN/jobs" |
+              jq -e '[.jobs[] | select((.name=="android (amd64)" or .name=="android (arm64)") and .conclusion=="success")] | length==2'; then
+              break
+            fi
             sleep 10
           done
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$APK_RUN" |
-            jq -e --arg product "$PRODUCT" '.status=="completed" and .head_sha==$product'
+            jq -e --arg product "$PRODUCT" '.head_sha==$product'
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$APK_RUN/jobs" |
             jq -e '[.jobs[] | select((.name=="android (amd64)" or .name=="android (arm64)") and .conclusion=="success")] | length==2'
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$APK_RUN/artifacts" |

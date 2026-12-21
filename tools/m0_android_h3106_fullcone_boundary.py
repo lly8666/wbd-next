@@ -87,7 +87,9 @@ def main():
 import socket
 a=socket.socket(socket.AF_INET,socket.SOCK_DGRAM)
 b=socket.socket(socket.AF_INET,socket.SOCK_DGRAM)
+b_positive=socket.socket(socket.AF_INET,socket.SOCK_DGRAM)
 a.bind(('{FIRST}',{PORT})); b.bind(('{SECOND}',{PORT}))
+b_positive.bind(('{SECOND}',{PORT+1}))
 a.settimeout(6)
 print('ready')
 data,lease=a.recvfrom(256)
@@ -96,7 +98,7 @@ print(lease[0],lease[1])
 a.sendto(b'known-peer',lease)
 b.sendto(b'new-peer',lease)
 input()
-b.sendto(b'scoped-positive',lease)
+b_positive.sendto(b'scoped-positive',lease)
 """)
         assert reader(peers)=="ready"
         downstream=proc(cleanup,client,f"""
@@ -119,11 +121,12 @@ print(data.decode(),src[0])
         counters=ipt("-nvxL","INPUT","--line-numbers").splitlines()
         assert any(row.split()[:2]==["1","1"] and SECOND in row for row in counters),counters
         # Positive control: explicitly direct this one owned lab tuple to
-        # the existing caller. This makes the second NAT boundary observable.
+        # the existing caller. Use a fresh source port, since conntrack
+        # remembers the first negative-flow tuple's original NAT decision.
         ipt("-t","nat","-I","PREROUTING","-i","up0","-s",SECOND,"-d",PHONE,
-            "-p","udp","--dport",mapped,"-j","DNAT","--to-destination",f"{CLIENT}:{PORT}")
+            "-p","udp","--sport",str(PORT+1),"--dport",mapped,"-j","DNAT","--to-destination",f"{CLIENT}:{PORT}")
         ipt("-I","FORWARD","-i","up0","-o","down0","-s",SECOND,"-d",CLIENT,
-            "-p","udp","--dport",str(PORT),"-j","ACCEPT")
+            "-p","udp","--sport",str(PORT+1),"--dport",str(PORT),"-j","ACCEPT")
         poke(peers)
         assert reader(downstream)=="scoped-positive "+SECOND
         assert peers.wait(timeout=5)==0 and downstream.wait(timeout=5)==0

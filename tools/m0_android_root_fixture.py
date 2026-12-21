@@ -231,8 +231,9 @@ def emulator(out,medium="ethernet",classic_wifi=False,*,api=35):
         registry.mkdir()
         env=dict(os.environ,ANDROID_HOME=str(sdk),ANDROID_SDK_ROOT=str(sdk),
                  ANDROID_AVD_HOME=str(registry))
+        flavor="google_apis" if api==28 else "default"
         create=call([sdk/"cmdline-tools/latest/bin/avdmanager","create","avd","--name",AVD,
-            "--path",registry/(AVD+".avd"),"--package",f"system-images;android-{api};default;x86_64",
+            "--path",registry/(AVD+".avd"),"--package",f"system-images;android-{api};{flavor};x86_64",
             "--device","pixel","--force"],input="no\n",env=env)
         (out/"avd-create.log").write_text(create.stdout+create.stderr)
         listed=call([binary,"-list-avds"],env=env)

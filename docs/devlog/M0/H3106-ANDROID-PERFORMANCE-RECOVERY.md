@@ -4,7 +4,7 @@
 {"kind":"updated","ids":["android-root-client","android-root-tether","game-lanes"],"reason":"Record the Android Bionic ISA-L build, bounded joined network recovery, Android-local Game keepalive, and retired sharing diagnostic UI, with no protocol or NAT expansion."}
 ```
 
-产品源码为 `fb35b1d59dd81acbd69eef291c2976901fedfc07`；后续提交仅为受控验收入口及功能记录。
+产品源码为 `354b3acbf6780dbda4af8c65c8e02c1f75a5b5d7`；后续提交仅为受控验收入口及功能记录。
 本版 Android 最低安装版本仍为 API 28（Android 9）。不把安装兼容等同于
 每个厂商内核支持 Root、GSO 或共享；原有自动分享仍按 Android 16 能力门控。
 
@@ -31,6 +31,6 @@
   已由该客户机建立的映射和有效租约，随停用或超时清理。本版保持当前入站行为。
   DNS 防漏、外层 IPv6 与普通 App IPv6 的边界原样保留。
 
-验收入口：[双 ABI APK 与 Linux 回归](https://github.com/lly8666/wbd-next/actions/runs/50762378840)；
+验收入口：[双 ABI APK 与 Linux 回归](https://github.com/lly8666/wbd-next/actions/runs/50763258016)；
 另用同源 amd64 签名 APK 验证 Android 9 安装/设置，Android 16 实际业务、
 Game 保活与共享 DNS。真机 Root 管理器、厂商热点/USB 和实际手机切网需要独立验证。
