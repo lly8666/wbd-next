@@ -330,6 +330,7 @@ def main():
     assert re.fullmatch(r"[0-9a-f]{40}",src)
     assert version in (1,2,3,4,5,6,7,8,9)
     build=3094+version
+    field_policy=version==9 and os.environ.get("H3103_FIELD_POLICY")=="1"
     pkg={8:"org.wbdnext.rootclient.h3102sharetrace",9:"org.wbdnext.rootclient.h3103sharefix"}.get(
         version,f"org.wbdnext.rootclient.h{build}tether")
     apk=Path(f"candidate/WBD-Root-0.{build}-amd64.apk").resolve()
@@ -399,15 +400,16 @@ def main():
                     receipt["direct_v6_before"] = baseline6
                     # Case 1 hotspot already active; Case 2 an opt-in snapshot
                     # arriving after the carrier against the same native path.
-                    for n,system in enumerate((True,) if version==1 else (True,False)):
-                        case="system" if system else "apps"
+                    scopes=(False,) if field_policy else ((True,) if version==1 else (True,False))
+                    for n,system in enumerate(scopes):
+                        case="apps_field" if field_policy else ("system" if system else "apps")
                         receipt["stage"]="CASE_"+case.upper()
                         result=receipt["results"].setdefault(case,{})
                         w=work/case;w.mkdir()
-                        zone=ManagedZone(w,"tunnel" if system else "cn")
+                        zone=ManagedZone(w,"tunnel" if system or field_policy else "cn")
                         outer6=system or version<3
                         if version>=4:
-                            type_name="Wi-Fi" if system else "USB NCM"
+                            type_name="Wi-Fi" if system or field_policy else "USB NCM"
                             initial_live=version>=7 and system
                             typed_roster(guest,down,type_name,initial_live)
                             snap(snapfile,uid,down,index,True,version,hardware,publish_scope=False)
@@ -674,7 +676,7 @@ print('H3102_PRIVATE_TCP_UDP_ROUNDTRIP_PASS')
                                     if zone.policy=="cn":expected.add(("CN","physical"))
                                     assert roles==expected,roles
                                     result["dns_ipv4_upstream_roles"]=sorted(roles)
-                                    if system: later,_=add_client(cleanup,1,require_v6=version<3)
+                                    if n==0: later,_=add_client(cleanup,1,require_v6=version<3)
                                     assert ping(later,TARGET)
                                     result["late_client"]=ordinary(later)
                                     if version>=4:
