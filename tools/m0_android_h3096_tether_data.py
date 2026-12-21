@@ -676,6 +676,17 @@ while True:
                                                 value=first_dns_ab(first,zone,path_counts,label)
                                             result[variant]=value
                                             print("H3104_DNS_RETURN_ROUTE_AB",variant,json.dumps(value,sort_keys=True))
+                                        if os.environ.get("H3104_DNS_REVERSE_AB")=="1":
+                                            # Compare a correct reverse route, not disabled
+                                            # validation. Root/lease and selected resolver only.
+                                            rule=("pref","8388","from",lease+"/32","to","198.19.79.53/32",
+                                                  "iif","lo","uidrange","0-0","lookup","19848")
+                                            with ExitStack() as probe:
+                                                f.guest(*ip,"add",*rule)
+                                                probe.callback(f.guest,*ip,"del",*rule)
+                                                value=first_dns_ab(first,zone,path_counts,"stream-cn")
+                                            result["exact_local_reverse_route"]=value
+                                            print("H3104_DNS_RETURN_ROUTE_AB","exact_local_reverse_route",json.dumps(value,sort_keys=True))
                                 if version>=9:
                                     expect="SCOPED_DNS_READY" if version==9 else "DNS_PORT_QUALIFIED"
                                     f.wait_for(lambda:"V4_PUBLIC_ANDROID_TETHER_"+expect in log.read_text(),

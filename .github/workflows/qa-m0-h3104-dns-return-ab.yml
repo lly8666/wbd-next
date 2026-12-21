@@ -29,6 +29,7 @@ jobs:
       H3103_FIELD_POLICY: "1"
       H3104_DNS_PHASE_COMPARE: "1"
       H3104_DNS_RETURN_AB: "1"
+      H3104_DNS_REVERSE_AB: ${{ contains(github.event.head_commit.message, '[reverse-route-control]') && '1' || '0' }}
       TETHER_RECEIPT: h3104-android-dns-return.json
       APK_RUN: ${{ matrix.run }}
       PEER_RUN: '50572954662'
