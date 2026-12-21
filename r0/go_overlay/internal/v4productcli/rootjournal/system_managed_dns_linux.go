@@ -21,6 +21,10 @@ import (
 const (
 	systemDNSLocalTable    = 19847
 	systemDNSUpstreamTable = 19848
+	// A delete with no fwmark attribute can match a marked sibling.
+	// Never share a priority with marked selectors of the same tuple.
+	systemDNSReverseTunnelPref   = 8384
+	systemDNSReversePhysicalPref = 8386
 	// Shared mark values are not assumed exclusive; tether input also matches TCP/UDP DNS port.
 	SystemDNSUpstreamMark = 0x10000000
 	SystemDNSReplyMark    = 0x08000000
@@ -118,13 +122,13 @@ func (p SystemDNSPlan) rules() []systemDNSRule {
 				// The same exact root/addresses/protocol/port still apply.
 				// This is a route, not permission to send: OUTPUT still
 				// requires the relay's original mark on actual DNS packets.
-				add(v4, uint32(8388+i), 1, systemDNSUpstreamTable, proto, 0, p.Lease, p.Tunnel, 0, true)
+				add(v4, uint32(systemDNSReverseTunnelPref+i), 1, systemDNSUpstreamTable, proto, 0, p.Lease, p.Tunnel, 0, true)
 			}
 		}
 		if p.Physical.IsValid() {
 			add(v4, uint32(8390+i), dnsRuleGoto, 0, proto, SystemDNSUpstreamMark, none, p.Physical, 8396, false)
 			if p.ScopedDNSReverse && p.PhysicalSource.IsValid() {
-				add(v4, uint32(8390+i), dnsRuleGoto, 0, proto, 0, p.PhysicalSource, p.Physical, 8396, true)
+				add(v4, uint32(systemDNSReversePhysicalPref+i), dnsRuleGoto, 0, proto, 0, p.PhysicalSource, p.Physical, 8396, true)
 			}
 		}
 	}
@@ -317,7 +321,7 @@ func (s *SystemDNSOwner) state() (systemDNSState, error) {
 			if raw := attrs[dnsAttrTable]; len(raw) == 4 {
 				table = binary.NativeEndian.Uint32(raw)
 			}
-			if (pref < 8388 || pref > 8396) && table != systemDNSLocalTable && table != systemDNSUpstreamTable {
+			if (pref < systemDNSReverseTunnelPref || pref > 8396) && table != systemDNSLocalTable && table != systemDNSUpstreamTable {
 				return nil
 			}
 			// Same canonical defaults as the existing DNS owner; this
@@ -504,7 +508,7 @@ func (s *SystemDNSOwner) withdraw() error {
 		r := rules[i]
 		if x.rules[string(r.body)] {
 			if e = n.request(unix.RTM_DELRULE, unix.NLM_F_ACK, r.body, nil); e != nil {
-				return e
+				return fmt.Errorf("remove system DNS rule family=%d priority=%d: %w", r.family, r.pref, e)
 			}
 		}
 	}

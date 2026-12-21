@@ -18,7 +18,7 @@ func TestH3105ExactRootReverseRouteOnlyForConfiguredUpstreams(t *testing.T) {
 	count := func(plan SystemDNSPlan) int {
 		n := 0
 		for _, r := range plan.rules() {
-			if r.pref < 8388 || r.pref > 8391 {
+			if r.pref < systemDNSReverseTunnelPref || r.pref > 8391 {
 				continue
 			}
 			a, err := parseDNSRule(r.body)
@@ -39,7 +39,10 @@ func TestH3105ExactRootReverseRouteOnlyForConfiguredUpstreams(t *testing.T) {
 				binary.NativeEndian.Uint16(port[2:]) != 53 {
 				t.Fatal("reverse selector can match non-DNS")
 			}
-			if r.pref <= 8389 {
+			if r.pref >= 8388 {
+				t.Fatal("new unmarked lookup shares a priority range with a marked sibling")
+			}
+			if r.pref < systemDNSReversePhysicalPref {
 				if string(a[2]) != string(plan.Lease.AsSlice()) || string(a[dnsAttrDst]) != string(plan.Tunnel.AsSlice()) ||
 					string(a[dnsAttrTable]) != string(dnsU32(systemDNSUpstreamTable)) || r.body[7] != 1 {
 					t.Fatal("wrong tunnel resolver/lease/table")
