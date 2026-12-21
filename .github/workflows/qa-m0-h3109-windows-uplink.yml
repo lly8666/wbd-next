@@ -1,0 +1,138 @@
+name: H3109 Windows uplink capability and recovery
+on:
+  push:
+    branches: [experiment/m0-win-android-integration-h3085]
+    paths:
+      - .github/workflows/qa-m0-h3109-windows-uplink.yml
+      - tools/windows-uplink-configurator/**
+permissions:
+  contents: read
+jobs:
+  build:
+    if: contains(github.event.head_commit.message, '[h3109-uplink]')
+    runs-on: windows-2025
+    timeout-minutes: 12
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {ref: '${{ github.sha }}', persist-credentials: false}
+      - name: Transaction fixtures restricted to mocked adapters, switches and registry
+        run: |
+          $ErrorActionPreference='Stop'
+          if ((git rev-parse HEAD).Trim() -cne $env:GITHUB_SHA) { throw 'source mismatch' }
+          $ps51=Join-Path $env:WINDIR 'System32\WindowsPowerShell\v1.0\powershell.exe'
+          & $ps51 -NoLogo -NoProfile -NonInteractive -File tools/windows-uplink-configurator/TestBackend.ps1 | Tee-Object -FilePath uplink-test.txt
+          if ($LASTEXITCODE -ne 0 -or !(Select-String -Path uplink-test.txt -SimpleMatch 'H3109_BACKEND_PASS cases=20')) {throw 'transaction fixtures failed'}
+          & $ps51 -NoLogo -NoProfile -NonInteractive -File tools/windows-uplink-configurator/TestHyperV.ps1 | Tee-Object -FilePath hyperv-test.txt
+          if ($LASTEXITCODE -ne 0 -or !(Select-String -Path hyperv-test.txt -SimpleMatch 'H3094_HYPERV_PASS cases=14')) {throw 'Hyper-V fixtures failed'}
+          & $ps51 -NoLogo -NoProfile -NonInteractive -File tools/windows-uplink-configurator/TestHyperV.ps1 -InspectSystem | Tee-Object -FilePath hyperv-readonly.txt
+          if ($LASTEXITCODE -ne 0 -or !(Select-String -Path hyperv-readonly.txt -SimpleMatch 'H3094_DISM_READONLY_PASS')) {throw 'read-only Windows DISM check failed'}
+          $cmd=Get-Command Enable-NetAdapterBinding -ErrorAction Stop
+          $renew=Get-CimClass -ClassName Win32_NetworkAdapterConfiguration -ErrorAction Stop
+          if (!$cmd.Parameters.ContainsKey('InputObject') -or !$renew.CimClassMethods['RenewDHCPLease']) {throw 'stock scoped recovery entry points not found'}
+          'H3109_SCOPED_RECOVERY_API_READONLY_PASS' | Set-Content -Encoding ascii restore-api.txt
+      - name: Build x64 WinForms and Microsoft SDK 1.4 no-traffic XSK probe
+        run: |
+          $ErrorActionPreference='Stop'
+          $src='tools/windows-uplink-configurator'
+          $out='uplink-out\package'
+          $null=New-Item -ItemType Directory -Force $out
+          $csc=Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+          $ps51=Join-Path $env:WINDIR 'System32\WindowsPowerShell\v1.0\powershell.exe'
+          $sma=(& $ps51 -NoLogo -NoProfile -NonInteractive -Command '[System.Management.Automation.PowerShell].Assembly.Location' | Select-Object -Last 1).Trim()
+          if (!(Test-Path -LiteralPath $csc) -or !(Test-Path -LiteralPath $sma)) {throw 'Windows .NET Framework or stock PowerShell reference unavailable'}
+          nuget install Microsoft.XDP-for-Windows.Sdk -Version 1.4.0 -OutputDirectory xdp-uplink-deps -NonInteractive
+          if ($LASTEXITCODE -ne 0) {throw 'Microsoft WinXDP SDK unavailable'}
+          $sdk=(Get-ChildItem xdp-uplink-deps -Recurse -Filter xdpapi.h | Where-Object {$_.Directory.Name -eq 'include'} | Select-Object -First 1).Directory.FullName
+          if (!$sdk) {throw 'SDK include directory missing'}
+          $vswhere=Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          $vs=& $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (!$vs) {throw 'MSVC x64 unavailable'}
+          $cmd='call "'+$vs+'\VC\Auxiliary\Build\vcvars64.bat" && cl /nologo /EHsc /std:c++17 /O2 /MT /W4 /I"'+$sdk+'" /Fo"uplink-out\BindProbe.obj" /Fe"uplink-out\package\WBD-XDP-Bind.exe" "tools\windows-uplink-configurator\BindProbe.cpp" ntdll.lib onecore.lib ws2_32.lib'
+          cmd.exe /d /s /c $cmd
+          if ($LASTEXITCODE -ne 0) {throw 'WinXDP bind probe compile failed'}
+          $source=(Resolve-Path -LiteralPath $src).Path
+          $package=(Resolve-Path -LiteralPath $out).Path
+          $probeHash=Join-Path $PWD 'uplink-out\probe-sha.txt'
+          (Get-FileHash -LiteralPath (Join-Path $package 'WBD-XDP-Bind.exe') -Algorithm SHA256).Hash.ToLowerInvariant() |
+            Set-Content -LiteralPath $probeHash -Encoding ascii
+          $manifest=Join-Path $source 'UplinkSetup.manifest'
+          $backend=Join-Path $source 'Backend.ps1'
+          $outfile=Join-Path $package 'WBD-Uplink-Setup.exe'
+          $code=Join-Path $source 'UplinkSetup.cs'
+          $hcnCode=Join-Path $source 'HcnRead.cs'
+          if (!(Test-Path -LiteralPath $code) -or !(Test-Path -LiteralPath $hcnCode)) {throw 'compiler input not found'}
+          $args=@('/nologo','/codepage:65001','/target:winexe','/platform:x64','/optimize+',
+                  "/win32manifest:$manifest","/resource:$backend,Wbd.Uplink.Backend","/resource:$probeHash,Wbd.Uplink.ProbeSha",
+                  "/r:$sma",'/r:System.Drawing.dll','/r:System.Windows.Forms.dll','/r:System.Web.Extensions.dll',"/out:$outfile",$code,$hcnCode)
+          & $csc @args
+          if ($LASTEXITCODE -ne 0) {throw 'WinForms compile failed'}
+      - name: Verify packaged GUI read-only, reject invalid index, record original bytes
+        run: |
+          $ErrorActionPreference='Stop'
+          $src='tools/windows-uplink-configurator'
+          $out='uplink-out\package'
+          $exe=(Resolve-Path "$out/WBD-Uplink-Setup.exe").Path
+          $proof=Join-Path $env:RUNNER_TEMP 'uplink-gui.json'
+          $p=Start-Process -FilePath $exe -ArgumentList '--self-test' -RedirectStandardOutput $proof -WindowStyle Hidden -Wait -PassThru
+          if ($p.ExitCode -ne 0) {
+            if (Test-Path -LiteralPath $proof) { Get-Content -LiteralPath $proof }
+            throw 'read-only WinForms check failed'
+          }
+          $receipt=Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json
+          if ($receipt.result -ne 'PASS' -or $receipt.configuration_changed -ne $false -or
+             $receipt.winforms_controls -ne 6 -or $receipt.hcn_classifier -ne 'PASS') {throw 'unexpected GUI receipt'}
+          $hcnProof=Join-Path $env:RUNNER_TEMP 'uplink-hcn.json'
+          $hcnProcess=Start-Process -FilePath $exe -ArgumentList '--hcn-check' -RedirectStandardOutput $hcnProof -WindowStyle Hidden -Wait -PassThru
+          if ($hcnProcess.ExitCode -ne 0) {throw 'packaged HCN probe failed'}
+          $hcn=Get-Content -LiteralPath $hcnProof -Raw | ConvertFrom-Json
+          if ($hcn.hcn -notin @('Read','Unavailable','Unrecognized') -or
+              $hcn.configuration_changed -ne $false -or $hcn.host_external_validated -ne $false -or
+              ($hcn.hcn -eq 'Read' -and ($hcn.internal_or_nat + $hcn.container_l2_only + $hcn.other + $hcn.unread) -ne $hcn.count)) {
+            throw 'unexpected HCN capability receipt'
+          }
+          Write-Output "H3109_HCN_READONLY status=$($hcn.hcn) count=$($hcn.count) hresult=$($hcn.hresult)"
+          Copy-Item -LiteralPath $hcnProof -Destination 'uplink-out/hcn-check.json'
+          Copy-Item -LiteralPath 'restore-api.txt' -Destination 'uplink-out/restore-api.txt'
+          $oldNative=$PSNativeCommandUseErrorActionPreference
+          $PSNativeCommandUseErrorActionPreference=$false
+          & "$out/WBD-XDP-Bind.exe" '0'
+          $probeCode=$LASTEXITCODE
+          $PSNativeCommandUseErrorActionPreference=$oldNative
+          if ($probeCode -ne 2) {throw 'invalid probe input not rejected'}
+          $global:LASTEXITCODE=0
+          Copy-Item -LiteralPath "$src/README-使用.txt" -Destination $out
+          Invoke-WebRequest -UseBasicParsing -Uri 'https://raw.githubusercontent.com/microsoft/xdp-for-windows/v1.4.0/LICENSE' -OutFile "$out/LICENSE-WinXDP.txt"
+          if (!(Select-String -LiteralPath "$out/LICENSE-WinXDP.txt" -SimpleMatch 'MIT License')) {throw 'Microsoft SDK license unavailable'}
+          $sums=[ordered]@{}
+          foreach($f in (Get-ChildItem -LiteralPath $out -File | Sort-Object Name)) {
+            $sums[$f.Name]=(Get-FileHash -LiteralPath $f.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          }
+          [ordered]@{source=$env:GITHUB_SHA;architecture='Windows-x64';winxdp_sdk='1.4.0';gui_read_only=$receipt;
+            mocked_backend_cases=20;mocked_hyperv_cases=14;hosted_dism_inventory_readonly='PASS';hosted_hcn=$hcn;physical_hyperv_install='NOT_RUN';home_external_switch='NOT_RUN';physical_AX200='NOT_RUN';physical_restore='NOT_RUN';application_exes_signed=$false;files=$sums} |
+            ConvertTo-Json -Depth 8 | Set-Content -Encoding utf8 "$out/package-manifest.json"
+          $zip='uplink-out/WBD-Uplink-Setup-H3109-Windows-x64.zip'
+          Compress-Archive -Path "$out/*" -DestinationPath $zip
+          (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()+'  '+[IO.Path]::GetFileName($zip) |
+            Set-Content -Encoding ascii 'uplink-out/SHA256SUMS'
+          Copy-Item -LiteralPath $proof -Destination 'uplink-out/gui-check.json'
+          Copy-Item -LiteralPath 'uplink-test.txt' -Destination 'uplink-out/backend-check.txt'
+          Copy-Item -LiteralPath 'hyperv-test.txt' -Destination 'uplink-out/hyperv-check.txt'
+          Copy-Item -LiteralPath 'hyperv-readonly.txt' -Destination 'uplink-out/hyperv-readonly.txt'
+          Write-Output 'H3109_UPLINK_PACKAGE_PASS'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: WBD-Uplink-Setup-H3109-Windows-x64
+          path: |
+            uplink-out/*.zip
+            uplink-out/SHA256SUMS
+            uplink-out/gui-check.json
+            uplink-out/backend-check.txt
+            uplink-out/hyperv-check.txt
+            uplink-out/hyperv-readonly.txt
+            uplink-out/hcn-check.json
+            uplink-out/restore-api.txt
+          if-no-files-found: error
+          retention-days: 14

@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "windows-uplink-setup",
   "name": "Windows 上游网卡配置工具",
-  "summary": "独立 Windows 程序可按需启用必需的原生 Hyper-V，准备并核验宿主 vEthernet，按事务撤销自己的网络设置。",
+  "summary": "Windows 工具只读核查 HCN，在支持的系统配置外部 vEthernet，按事务撤销并核验原物理网卡；不绕过家庭版限制。",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-win-android-integration-h3085",
@@ -13,7 +13,9 @@
     "windows_preferred_gateway": false,
     "require_local_confirmation": true,
     "xdp_probe": "Generic queue 0 RX/TX bind/activate only",
-    "minimal_hyperv": "prompt for missing inbox Windows client features; no automatic restart"
+    "minimal_hyperv": "prompt for missing inbox Windows client features; no automatic restart",
+    "hcn_read_only": true,
+    "exit": "默认保留给 WBD；确认后可撤销并退出"
   },
   "usage": {
     "cli": "无新增 WBD 参数，配置工具不管理服务器凭据。",
@@ -23,11 +25,13 @@
   "code_refs": [
     "tools/windows-uplink-configurator/UplinkSetup.cs",
     "tools/windows-uplink-configurator/Backend.ps1",
-    "tools/windows-uplink-configurator/BindProbe.cpp"
+    "tools/windows-uplink-configurator/BindProbe.cpp",
+    "tools/windows-uplink-configurator/HcnRead.cs"
   ],
   "doc_refs": [
     "docs/devlog/M0/H3093-WINDOWS-UPLINK-SETUP.md",
-    "docs/devlog/M0/H3094-WINDOWS-UPLINK-HYPERV.md"
+    "docs/devlog/M0/H3094-WINDOWS-UPLINK-HYPERV.md",
+    "docs/devlog/M0/H3109-WINDOWS-UPLINK-HCN-RECOVERY.md"
   ],
   "verification": [
     {

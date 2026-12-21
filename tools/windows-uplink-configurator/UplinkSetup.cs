@@ -86,11 +86,42 @@ internal static class UplinkProgram
         catch(Exception ex){return "WinXDP 探针未运行："+ex.Message;}
     }
 
+    internal static string HcnSummary()
+    {
+        // An optional local HNS service may hang. Query in a disposable
+        // copy of this same packaged entry point, not the UI process.
+        const string scope="\r\nHCN 只读结果不能证明家庭版能创建或使用共享给宿主的外部交换机。";
+        try
+        {
+            var start=new ProcessStartInfo(Application.ExecutablePath,"--hcn-check");
+            start.UseShellExecute=false;start.CreateNoWindow=true;start.RedirectStandardOutput=true;
+            using(var child=Process.Start(start))
+            {
+                var stdout=child.StandardOutput.ReadToEndAsync();
+                if(!child.WaitForExit(5000)) {try {child.Kill();} catch(InvalidOperationException) {}
+                    return "HCN 状态读取超时；没有改动。"+scope;}
+                if(child.ExitCode!=0 || !stdout.Wait(1000))return "未读到 HCN 回执。"+scope;
+                var d=Json.Deserialize<Dictionary<string,object>>(stdout.Result);
+                if(S(d,"hcn")!="Read" || B(d,"configuration_changed"))
+                    return "HCN 当前不可读 "+S(d,"hresult")+"；没有改动。"+scope;
+                return "HCN 读到 "+S(d,"count")+" 个网络：内部/NAT "+S(d,"internal_or_nat")+
+                    "，容器二层 "+S(d,"container_l2_only")+"，其它 "+S(d,"other")+"，未分类 "+S(d,"unread")+"。"+scope;
+            }
+        }
+        catch(Exception){return "HCN 当前不可读；没有改动。"+scope;}
+    }
+
     [STAThread]
     static int Main(string[] args)
     {
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
+        if(args.Length==1 && args[0]=="--hcn-check")
+        {
+            using(var output=new StreamWriter(Console.OpenStandardOutput(),new UTF8Encoding(false)))
+                output.WriteLine(new JavaScriptSerializer().Serialize(HcnRead.Run()));
+            return 0;
+        }
         if(args.Length==1 && args[0]=="--self-test")
         {
             try
@@ -102,9 +133,11 @@ internal static class UplinkProgram
                     foreach(string name in new[]{"PhysicalAdapters","PeerIPAddress","PreferDefaultRoute","ApplyUplink","UndoUplink","StatusUplink"})
                         if(form.Controls.Find(name,true).Length!=1) throw new InvalidOperationException(name);
                     if(!form.AskForPreferenceIsInitiallyOff)throw new InvalidOperationException("preference default");
+                    if(!form.IdleInspectionIsAvailable || !HcnRead.SelfTest())
+                        throw new InvalidOperationException("read-only HCN capability or classifier");
                 }
                 using (var output=new StreamWriter(Console.OpenStandardOutput(),new UTF8Encoding(false)))
-                    output.WriteLine("{\"result\":\"PASS\",\"winforms_controls\":6,\"windows_adapter_inventory\":\"PASS\",\"configuration_changed\":false}");
+                    output.WriteLine("{\"result\":\"PASS\",\"winforms_controls\":6,\"windows_adapter_inventory\":\"PASS\",\"hcn_classifier\":\"PASS\",\"configuration_changed\":false}");
                 return 0;
             }
             catch(Exception e){using (var output=new StreamWriter(Console.OpenStandardOutput(),new UTF8Encoding(false)))
@@ -128,12 +161,13 @@ internal sealed class UplinkForm : Form
     readonly TextBox peer=new TextBox(), report=new TextBox();
     readonly CheckBox prefer=new CheckBox();
     readonly Button refresh = new Button(), apply = new Button(), check = new Button(), undo = new Button();
-    bool busy, hasState;
+    bool busy, hasState, closingApproved;
     internal bool AskForPreferenceIsInitiallyOff { get { return !prefer.Checked; } }
+    internal bool IdleInspectionIsAvailable { get { return check.Enabled; } }
 
     internal UplinkForm()
     {
-        Text="WBD 上游网卡配置 · H3094";
+        Text="WBD 上游网卡配置 · H3109";
         Font=new Font("Microsoft YaHei UI",10);
         MinimumSize=new Size(685,505); Size=new Size(790,560);
         StartPosition=FormStartPosition.CenterScreen;
@@ -153,17 +187,17 @@ internal sealed class UplinkForm : Form
         grid.Controls.Add(prefer,0,5);
         var buttons=new FlowLayoutPanel{Dock=DockStyle.Fill,AutoSize=true,WrapContents=false,Margin=new Padding(0,5,0,9)};
         Setup(refresh,"RefreshUplink","刷新网卡");Setup(apply,"ApplyUplink","配置所选网卡");
-        Setup(check,"StatusUplink","检查当前配置");Setup(undo,"UndoUplink","撤销工具改动");
+        Setup(check,"StatusUplink","检查配置／兼容性");Setup(undo,"UndoUplink","撤销工具改动");
         buttons.Controls.AddRange(new Control[]{refresh,apply,check,undo});grid.Controls.Add(buttons,0,6);
         report.Dock=DockStyle.Fill;report.Multiline=true;report.ReadOnly=true;report.ScrollBars=ScrollBars.Vertical;
         report.AccessibleName="检查和配置结果";grid.Controls.Add(report,0,7);Controls.Add(grid);
         nic.SelectedIndexChanged+=(s,e)=>UpdateButtons();
         refresh.Click+=async(s,e)=>await Invoke("List",false);
         apply.Click+=async(s,e)=>await Invoke("Apply",true);
-        check.Click+=async(s,e)=>await Invoke("Check",false);
+        check.Click+=async(s,e)=>await Invoke(hasState?"Check":"Compatibility",false);
         undo.Click+=async(s,e)=>await Invoke("Undo",true);
         Shown+=async(s,e)=>await Invoke("List",false);
-        FormClosing+=(s,e)=> { if(busy){e.Cancel=true;report.AppendText("\r\n请等当前检查或配置完成。");} };
+        FormClosing+=RequestClose;
         UpdateButtons();
     }
 
@@ -177,28 +211,50 @@ internal sealed class UplinkForm : Form
         bool local=!SystemInformation.TerminalServerSession && Process.GetCurrentProcess().SessionId>0;
         refresh.Enabled=!busy;nic.Enabled=!busy;peer.Enabled=!busy;prefer.Enabled=!busy;
         apply.Enabled=!busy&&local&&nic.SelectedItem!=null;
-        check.Enabled=!busy&&hasState;undo.Enabled=!busy&&hasState&&local;
+        check.Enabled=!busy;undo.Enabled=!busy&&hasState&&local;
     }
 
-    async Task Invoke(string operation,bool change)
+    void CloseApproved()
+    {
+        closingApproved=true;
+        BeginInvoke(new Action(Close));
+    }
+
+    async void RequestClose(object sender,FormClosingEventArgs e)
+    {
+        if(closingApproved || e.CloseReason!=CloseReason.UserClosing)return;
+        if(busy){e.Cancel=true;report.AppendText("\r\n请等当前检查或配置完成。");return;}
+        bool local=!SystemInformation.TerminalServerSession&&Process.GetCurrentProcess().SessionId>0;
+        if(!hasState || !local)return;
+        e.Cancel=true;
+        var decision=MessageBox.Show(this,
+            "是否先撤销工具改动再退出？\r\n\r\n是：撤销并检查物理网卡，可能短暂断网。请先断开 WBD。"+
+            "\r\n否：保留配置给 WBD 使用，仅关闭工具。\r\n取消：留在工具中。",
+            "退出上游配置工具",MessageBoxButtons.YesNoCancel,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2);
+        if(decision==DialogResult.No)CloseApproved();
+        else if(decision==DialogResult.Yes)await Invoke("Undo",true,true);
+    }
+
+    async Task Invoke(string operation,bool change,bool undoOnExit=false)
     {
         if(busy)return;
         bool local=!SystemInformation.TerminalServerSession&&Process.GetCurrentProcess().SessionId>0;
         var a=nic.SelectedItem as Adapter;
-        string id=a==null?"":a.Id, remote=operation=="List"||operation=="Undo"?"":peer.Text.Trim();
+        string id=a==null?"":a.Id, remote=operation=="List"||operation=="Undo"||operation=="Compatibility"?"":peer.Text.Trim();
         bool want=prefer.Checked;
         if(change&&!local){report.Text="远程桌面或非交互会话只能检查。请在电脑旁操作。";return;}
         busy=true;UpdateButtons();
         try
         {
-            if(operation=="Apply")
+            if(operation=="Compatibility" || operation=="Apply")
             {
                 report.Text="正在检查 Windows 的 Hyper-V 组件和交换机服务…";
                 var plan=await Task.Run(()=>UplinkProgram.Call("InspectHyperV",id,remote,false,local,false));
                 string stage=UplinkProgram.S(plan,"HyperVState");
-                if(!UplinkProgram.B(plan,"Ok") || (stage!="Ready" && stage!="CanInstall"))
+                if(operation=="Compatibility" || !UplinkProgram.B(plan,"Ok") || (stage!="Ready" && stage!="CanInstall"))
                 {
                     report.Text=UplinkProgram.S(plan,"Message");
+                    report.AppendText("\r\n"+await Task.Run(()=>UplinkProgram.HcnSummary()));
                     return;
                 }
                 if(stage=="CanInstall")
@@ -227,7 +283,7 @@ internal sealed class UplinkForm : Form
                     if(!UplinkProgram.B(installed,"Ok") || UplinkProgram.S(installed,"HyperVState")!="Ready")return;
                 }
             }
-            if(change)
+            if(change && !undoOnExit)
             {
                 string text=(operation=="Undo"?
                     "撤销只处理工具记录的网络改动；既有交换机和 Hyper-V 组件保留。":
@@ -277,6 +333,7 @@ internal sealed class UplinkForm : Form
                 words.Append("\r\n本工具没有建立 WBD 隧道；请回 WBD 做真实连接与双向业务验证。");
             }
             report.Text=words.ToString();
+            if(undoOnExit && UplinkProgram.B(result,"Ok") && !hasState)CloseApproved();
         }
         catch(Exception e){report.Text="没有拿到完成回执："+e.Message+"\r\n如刚才配置中断，可重新打开工具检查并撤销。";}
         finally{busy=false;UpdateButtons();}

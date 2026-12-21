@@ -14,6 +14,10 @@ function Reset-Mock {
     $script:state=$null;$script:switch=$null;$script:new=0;$script:removed=0;$script:metricChanges=@();$script:clear=0
     $script:noDhcp=$false;$script:static=$false;$script:vm=$false;$script:obscure=$false;$script:failCreate=$false;$script:loseMarker=$false
     $script:otherRoute=$true; $script:forceForeignPeer=$false;
+    $script:editionHome=$false;$script:phyUp=$true;$script:leaveUnbound=$false;$script:physicalChanged=$false
+    $script:foreignBridgeAfter=$false;$script:renewWorks=$true;$script:removeMode='Normal'
+    $script:phy.Status='Up';$script:rebinds=@();$script:renew=0
+    $script:bindings=@{ms_tcpip=$true;ms_tcpip6=$true}
     $script:metr=@{IPv4=[pscustomobject]@{AutomaticMetric='Enabled';InterfaceMetric=25;ConnectionState='Connected'};
                   IPv6=[pscustomobject]@{AutomaticMetric='Enabled';InterfaceMetric=25;ConnectionState='Connected'}}
 }
@@ -22,8 +26,16 @@ function Set-UoState($State) { $script:state=$State | ConvertTo-Json -Depth 6 -C
 function Clear-UoState { $script:state=$null;$script:clear++ }
 function Get-UoPhysical { $script:phy }
 function Get-UoHyperV { $true }
+function Get-UoHvWindows { [pscustomobject]@{Home=$script:editionHome;Client=$true;Dep=$true} }
 function Get-UoSwitches { if($script:switch){$script:switch} }
-function Get-UoBinding($Adapter,$Component) { if($script:obscure -and $Component -eq 'ms_bridge'){[pscustomobject]@{Enabled=$true}} }
+function Get-UoBinding($Adapter,$Component) {
+    if (($script:obscure -or ($script:foreignBridgeAfter -and $script:removed)) -and $Component -eq 'ms_bridge') {
+        return [pscustomobject]@{Enabled=$true}
+    }
+    if ($Adapter.InterfaceGuid -eq $script:phy.InterfaceGuid -and $script:bindings.ContainsKey($Component)) {
+        [pscustomobject]@{Enabled=$script:bindings[$Component];ComponentID=$Component;Owner=$Adapter.InterfaceGuid}
+    }
+}
 function Assert-UoDhcpOnly($Adapter) { if($script:static){throw 'static IPv4 fixture blocked'} }
 function Assert-UoChange([bool]$Local,[bool]$Confirmed) { if(!$Local -or !$Confirmed){throw 'local-only fixture blocked'} }
 function New-UoSwitch($Adapter,$Name,$Marker) {
@@ -31,6 +43,7 @@ function New-UoSwitch($Adapter,$Name,$Marker) {
     $script:new++
     $script:switch=New-S; $script:switch.Name=$Name
     if (!$script:loseMarker) { $script:switch | Add-Member -Name Notes -MemberType NoteProperty -Value $Marker }
+    if ($script:physicalChanged) { $script:bindings.ms_tcpip=$false; $script:phyUp=$false }
     if($script:failCreate){throw 'partial switch commit fixture'}
     $script:switch
 }
@@ -39,21 +52,42 @@ function Get-UoOwnedGuests($Switch) { if($script:vm){[pscustomobject]@{Name='for
 function Get-UoExtraHosts($Switch) { if($script:extraVnic){[pscustomobject]@{Name='foreign host vNIC'}} }
 function Remove-UoSwitch($Switch) {
     A ($script:switch.Id -eq $Switch.Id) 'exact same switch GUID'
+    if ($script:removeMode -eq 'Before') { throw 'mock failure before switch deletion' }
     $script:removed++;$script:switch=$null
+    if (!$script:leaveUnbound) {
+        if ($script:physicalChanged) { $script:bindings.ms_tcpip=$true }
+        $script:phyUp=$true
+    }
+    if ($script:removeMode -eq 'After') { throw 'mock receipt lost after switch deletion' }
 }
 function Get-NetIPInterface($InterfaceIndex,$AddressFamily,$ErrorAction) {
     if($InterfaceIndex -eq 21){return $script:metr[$AddressFamily]}
     if($InterfaceIndex -eq 8){return [pscustomobject]@{AutomaticMetric='Disabled';InterfaceMetric=10;ConnectionState='Connected'}}
+    if($InterfaceIndex -eq 11){return [pscustomobject]@{AutomaticMetric='Enabled';InterfaceMetric=30;ConnectionState='Connected';Dhcp='Enabled'}}
     throw 'unknown fixture interface'
 }
 function Get-UoIpRows($Adapter,$Family) { @(Get-NetIPInterface -InterfaceIndex $Adapter.ifIndex -AddressFamily $Family) }
 function Get-UoAddresses($Adapter) {
+    if ($Adapter.InterfaceGuid -eq $script:phy.InterfaceGuid -and !$script:phyUp) { return }
     [pscustomobject]@{IPAddress='192.0.2.10';AddressFamily='IPv4';AddressState='Preferred'}
     [pscustomobject]@{IPAddress='2001:db8::10';AddressFamily='IPv6';AddressState='Preferred'}
 }
 function Get-UoDefaults($Family) {
     [pscustomobject]@{InterfaceIndex=21;RouteMetric=256}
     if($script:otherRoute){[pscustomobject]@{InterfaceIndex=8;RouteMetric=256}}
+    if (!$script:switch -and $script:phyUp) {[pscustomobject]@{InterfaceIndex=11;RouteMetric=256}}
+}
+function Wait-UoPhysicalRecovery($State,[int]$Seconds) { Read-UoPhysicalRecovery $State }
+function Enable-UoRecordedBinding($Binding) {
+    A ($Binding.Owner -eq $script:phy.InterfaceGuid) 'only selected physical GUID'
+    A ($Binding.ComponentID -in @('ms_tcpip','ms_tcpip6')) 'only recorded IPv4/IPv6'
+    $script:rebinds+=$Binding.ComponentID
+    $script:bindings[$Binding.ComponentID]=$true
+}
+function Invoke-UoNicDhcpRenew($Adapter) {
+    A ($Adapter.InterfaceGuid -eq $script:phy.InterfaceGuid) 'never renew all adapters'
+    $script:renew++
+    if ($script:renewWorks) { $script:phyUp=$true }
 }
 function Get-UoPeerRoute($Peer) {
     $i=if($script:forceForeignPeer -or $script:metr.IPv4.InterfaceMetric -gt 10){8}else{21}
@@ -140,5 +174,68 @@ Case 'No remote, unconfirmed, arbitrary IP name or changed selection mutation' {
     $other=[guid]::NewGuid().ToString('D')
     A (!(Apply-Mock $false '' $true $true $other).Ok -and $script:new -eq 1) 'selected identity required'
 }
-if($failures -or $done -ne 11){throw "$failures H3093 fixtures failed"}
-Write-Output "H3093_BACKEND_PASS cases=$done"
+Case 'Ordinary fallback restores only switch-disabled IPv4 plus exact DHCP, then repeated Undo is no-op' {
+    $script:bindings.ms_tcpip6=$false
+    $script:physicalChanged=$true;$script:leaveUnbound=$true
+    A (Apply-Mock).Ok 'initial apply'
+    $rec=Get-UoState
+    A ($rec.Version -eq 2 -and $rec.Physical.DisabledBySwitch.Count -eq 1 -and $rec.Physical.DisabledBySwitch[0] -eq 'ms_tcpip') 'only observed real change'
+    $u=Undo-Mock
+    A ($u.Ok -and $script:removed -eq 1 -and $script:rebinds.Count -eq 1 -and $script:rebinds[0] -eq 'ms_tcpip' -and $script:renew -eq 1) ('scoped fallback: '+$u.Message)
+    A ($script:bindings.ms_tcpip -and !$script:bindings.ms_tcpip6) 'originally disabled IPv6 preserved'
+    A ((Undo-Mock).Ok -and $script:removed -eq 1 -and $script:renew -eq 1 -and !$script:state) 'repeat no mutation'
+}
+Case 'Post-create DHCP failure also uses the owned physical fallback' {
+    $script:noDhcp=$true;$script:physicalChanged=$true;$script:leaveUnbound=$true
+    $r=Apply-Mock
+    A (!$r.Ok -and !$r.State -and $script:removed -eq 1 -and $script:rebinds.Count -eq 1 -and $script:renew -eq 1) ('automatic rollback after configure failure: '+$r.Message)
+}
+Case 'Failed removal stays owned, repeat after readback; lost completion is resolved by absence' {
+    A (Apply-Mock).Ok 'initial apply'
+    $script:removeMode='Before';$u=Undo-Mock
+    A (!$u.Ok -and $u.State -and (Get-UoState).Phase -eq 'removing' -and !$script:removed -and !$script:rebinds.Count) 'keep exact record, no fallback while switch exists'
+    $script:removeMode='After';$u=Undo-Mock
+    A ($u.Ok -and !$u.State -and $script:removed -eq 1) ('read back exact absence: '+$u.Message)
+}
+Case 'If DHCP does not come back, retain the repair record and never renew repeatedly' {
+    $script:physicalChanged=$true;$script:leaveUnbound=$true;$script:renewWorks=$false
+    A (Apply-Mock).Ok 'initial apply'
+    $u=Undo-Mock
+    A (!$u.Ok -and $u.State -and (Get-UoState).Phase -eq 'restoring' -and $script:renew -eq 1) 'unrecovered route correctly pending'
+    $u=Undo-Mock
+    A (!$u.Ok -and $script:removed -eq 1 -and $script:renew -eq 1 -and $script:rebinds.Count -eq 1) 'repeat after disappearance is non-mutating'
+    $script:phyUp=$true;$u=Undo-Mock
+    A ($u.Ok -and !$u.State -and $script:removed -eq 1 -and $script:renew -eq 1) 'later network readback clears owned journal'
+}
+Case 'Unknown bridge after removal prevents even exact binding repair' {
+    $script:physicalChanged=$true;$script:leaveUnbound=$true;$script:foreignBridgeAfter=$true
+    A (Apply-Mock).Ok 'initial apply'
+    $u=Undo-Mock
+    A (!$u.Ok -and $u.State -and $script:removed -eq 1 -and !$script:rebinds.Count -and !$script:renew) 'external bridge kept'
+}
+Case 'Changing notes, then the external target under the same GUID must not delete' {
+    A (Apply-Mock).Ok 'initial apply'
+    $notes=$script:switch.Notes;$script:switch.Notes='external notes'
+    A (!(Undo-Mock).Ok -and !$script:removed) 'notes marker must still be ours'
+    $script:switch.Notes=$notes;$script:switch.NetAdapterInterfaceDescription='other external uplink'
+    A (!(Undo-Mock).Ok -and !$script:removed) 'switch retarget preserved'
+}
+Case 'Later manual configuration on the owned host vNIC blocks deletion' {
+    A (Apply-Mock).Ok 'initial apply'
+    $script:static=$true;$u=Undo-Mock
+    A (!$u.Ok -and !$script:removed -and !$script:renew -and !$script:rebinds.Count) 'new manual settings not discarded'
+}
+Case 'H3094 record can remove its marked switch without guessing a physical baseline' {
+    $script:physicalChanged=$true;$script:leaveUnbound=$true
+    A (Apply-Mock).Ok 'initial apply'
+    $s=Get-UoState;$s.Version=1;$s.PSObject.Properties.Remove('Physical');$s.PSObject.Properties.Remove('UplinkKey');Set-UoState $s
+    $u=Undo-Mock
+    A ($u.Ok -and !$u.State -and $script:removed -eq 1 -and !$script:rebinds.Count -and !$script:renew) 'v1 fallback is read-only, not speculative'
+}
+Case 'Home direct configuration call cannot reach an optional feature or switch mutation' {
+    $script:editionHome=$true
+    $r=Apply-Mock
+    A (!$r.Ok -and !$script:new -and !$script:state -and !$script:renew) 'Home cannot enter Apply even via backend'
+}
+if($failures -or $done -ne 20){throw "$failures H3109 fixtures failed"}
+Write-Output "H3109_BACKEND_PASS cases=$done"

@@ -1,13 +1,16 @@
 ﻿# Windows PowerShell 5.1. Only inbox Hyper-V via Windows servicing; no WinXDP driver or WBD changes.
 $script:WbdHvFeatures = @('Microsoft-Hyper-V-Hypervisor','Microsoft-Hyper-V-Services','Microsoft-Hyper-V-Management-PowerShell')
 $script:WbdUpKey = 'HKLM:\SOFTWARE\WBD-Uplink-Setup'
+$script:WbdRestorableBindings = @('ms_tcpip','ms_tcpip6')
 function Get-UoState {
     if (-not (Test-Path -LiteralPath $script:WbdUpKey)) { return }
     $rec = Get-ItemProperty -LiteralPath $script:WbdUpKey -Name Transaction -ErrorAction SilentlyContinue
     if ($null -eq $rec) { return }
     $state = $rec.Transaction | ConvertFrom-Json -ErrorAction Stop
-    $good = $state.Version -eq 1 -and [string]$state.AdapterId -match '^[0-9a-f-]{36}$' -and
-        $state.Phase -in @('creating','configuring','active') -and $state.Owned -is [bool]
+    $phases=@('creating','configuring','active')
+    if ($state.Version -eq 2 -and $state.Owned) { $phases+=@('removing','restoring') }
+    $good = $state.Version -in @(1,2) -and [string]$state.AdapterId -match '^[0-9a-f-]{36}$' -and
+        $state.Phase -in $phases -and $state.Owned -is [bool]
     if (-not $good -or ($state.Owned -and ($state.Name -notmatch '^WBD-Uplink-[0-9a-f]{12}$' -or $state.Marker -notmatch '^WBD-UPLINK/[0-9a-f]{32}$')) -or
         ($state.SwitchId -and [string]$state.SwitchId -notmatch '^[0-9a-f-]{36}$') -or
         (!$state.Owned -and !$state.SwitchId) -or ($state.VnicId -and [string]$state.VnicId -notmatch '^[0-9a-f-]{36}$')) {
@@ -19,6 +22,19 @@ function Get-UoState {
             $m.Auto -notin @('Enabled','Disabled') -or $m.Old -lt 0 -or $m.Old -gt 65535 -or
             $m.New -ne 1 -or !$state.VnicId) { throw '接口设置记录不完整。未处理未知配置。' }
         $families += $m.Family
+    }
+    if ($state.Version -eq 2) {
+        if (([string]$state.UplinkKey).Length -gt 2048 -or
+            ($state.Phase -in @('removing','restoring') -and (!$state.SwitchId -or !$state.UplinkKey))) {
+            throw '物理出口记录不完整；不修改网卡。'
+        }
+        $b=$state.Physical
+        if ($state.Owned -and (!$b -or $b.DhcpV4 -isnot [bool] -or $b.RenewTried -isnot [bool] -or
+            @($b.Before | Where-Object {$_ -notin $script:WbdRestorableBindings}).Count -or
+            @($b.DisabledBySwitch | Where-Object {$_ -notin @($b.Before)}).Count -or
+            @($b.Families | Where-Object {$_ -notin @('IPv4','IPv6')}).Count)) {
+            throw '物理网卡恢复记录不完整；不会重置 Windows 网络。'
+        }
     }
     return $state
 }
@@ -87,7 +103,7 @@ function New-UoHvPlan([string]$State,[string]$Message,[string[]]$Features=@()) {
 function Get-UoHvPlan {
     $windows = Get-UoHvWindows
     if ($windows.Home) {
-        return (New-UoHvPlan 'Unsupported' '该 Windows 版本不提供受支持的 Hyper-V 角色（如家庭版）。未安装任何组件。')
+        return (New-UoHvPlan 'Unsupported' '微软不支持在此版本（如 Windows 家庭版）安装 Hyper-V 角色。即使有 HCN/WSL 虚拟网卡，本工具也不会据此创建外部交换机或更改网卡。')
     }
     if (!$windows.Client) {
         if (Test-UoHyperVReady) { return (New-UoHvPlan 'Ready' '现有 Hyper-V 可用。') }
@@ -302,6 +318,107 @@ function Wait-UoStatus($Switch,[string]$Peer) {
     } while ([DateTime]::UtcNow -lt $end)
     throw '宿主 vEthernet 未取得可用 IP 和路由。不会把交换机创建成功当成联网成功。'
 }
+function Get-UoSwitchTargetKey($Switch) {
+    $ids=@(@($Switch.NetAdapterInterfaceGuid)+@($Switch.NetAdapterInterfaceGuids) |
+        Where-Object {$_ -and [string]$_ -ne [guid]::Empty.ToString()} |
+        ForEach-Object {([string]$_).Trim('{}').ToLowerInvariant()} | Sort-Object -Unique)
+    if ($ids.Count) { return 'id:'+($ids -join '|') }
+    # On Wi-Fi the switch may legitimately bind a bridge object rather
+    # than the AX200 directly. Record what Hyper-V actually reports.
+    $labels=@(@($Switch.NetAdapterInterfaceDescription)+@($Switch.NetAdapterInterfaceDescriptions) |
+        Where-Object {$_} | ForEach-Object {[string]$_} | Sort-Object -Unique)
+    if ($labels.Count) { return 'desc:'+($labels -join '|') }
+    return ''
+}
+function Get-UoPhysicalSnapshot($Adapter) {
+    $before=@(foreach ($comp in $script:WbdRestorableBindings) {
+        $row=@(Get-UoBinding $Adapter $comp)
+        if ($row.Count -eq 1 -and $row[0].Enabled -eq $true) { $comp }
+    })
+    $status=Get-UoStatus $Adapter ''
+    $v4=@(Get-UoIpRows $Adapter 'IPv4')
+    [pscustomobject]@{Before=$before;DisabledBySwitch=@();DhcpV4=($v4.Count -eq 1 -and [string]$v4[0].Dhcp -eq 'Enabled');
+        Families=@($status.Families | Where-Object {$_.Address -and $_.Gateway} | ForEach-Object {$_.Family});RenewTried=$false}
+}
+function Read-UoPhysicalRecovery($State) {
+    $nic=Resolve-UoAdapter $State.AdapterId
+    $status=Get-UoStatus $nic ''
+    $families=@($status.Families | Where-Object {$_.Address -and $_.Gateway} | ForEach-Object {$_.Family})
+    $bindings=@(foreach ($comp in @($State.Physical.DisabledBySwitch)) {
+        if (!$comp) { continue }
+        $r=@(Get-UoBinding $nic $comp)
+        if ($r.Count -ne 1 -or $r[0].Enabled -ne $true) { $comp }
+    })
+    $was=@($State.Physical.Families | Where-Object {$_})
+    $usable=$nic.Status -eq 'Up' -and (!$was.Count -or @($families | Where-Object {$_ -in $was}).Count -gt 0)
+    [pscustomobject]@{Adapter=$nic;Families=$families;Bindings=$bindings;Ready=($usable -and !$bindings.Count)}
+}
+function Wait-UoPhysicalRecovery($State,[int]$Seconds) {
+    $until=[DateTime]::UtcNow.AddSeconds($Seconds)
+    do {
+        $result=Read-UoPhysicalRecovery $State
+        if ($result.Ready -or [DateTime]::UtcNow -ge $until) { return $result }
+        Start-Sleep -Milliseconds 600
+    } while ($true)
+}
+function Assert-UoPhysicalUnshared($Adapter) {
+    $sw=Find-UoExisting $Adapter @(Get-UoSwitches) # Includes the unknown bridge/binding checks.
+    if ($sw) { throw '原物理网卡现已被其它外部交换机使用，未修改绑定或 DHCP。' }
+    Assert-UoDhcpOnly $Adapter
+}
+function Enable-UoRecordedBinding($Binding) {
+    # Pass the fresh exact binding instance; adapter aliases may contain
+    # wildcard characters. Never enable all protocols or all adapters.
+    Enable-NetAdapterBinding -InputObject $Binding -ErrorAction Stop | Out-Null
+}
+function Invoke-UoNicDhcpRenew($Adapter) {
+    $setting=([guid]$Adapter.InterfaceGuid).ToString('B')
+    $cfg=@(Get-CimInstance Win32_NetworkAdapterConfiguration -Filter "SettingID='$setting'" -ErrorAction Stop |
+        Where-Object {$_.InterfaceIndex -eq $Adapter.ifIndex -and $_.DHCPEnabled -eq $true})
+    if ($cfg.Count -ne 1) { return }
+    $null=Invoke-CimMethod -InputObject $cfg[0] -MethodName RenewDHCPLease -OperationTimeoutSec 8 -ErrorAction Stop
+}
+function Restore-UoPhysical($State) {
+    $result=Wait-UoPhysicalRecovery $State 3
+    if (!$result.Ready -and $State.Physical) {
+        $nic=$result.Adapter
+        if ($nic.Status -eq 'Disabled') { throw '原物理网卡当前已禁用，未替你启用；恢复记录已保留。' }
+        Assert-UoPhysicalUnshared $nic
+        foreach ($comp in @($result.Bindings)) {
+            $nic=Resolve-UoAdapter $State.AdapterId
+            $row=@(Get-UoBinding $nic $comp)
+            if ($row.Count -ne 1) { throw '无法唯一读回本工具记录的物理网卡绑定，未覆盖。' }
+            if ($row[0].Enabled -eq $false) { Enable-UoRecordedBinding $row[0] }
+        }
+        $result=Wait-UoPhysicalRecovery $State 8
+        $nic=$result.Adapter
+        if (!$result.Ready -and $nic.Status -eq 'Up' -and $State.Physical.DhcpV4 -and
+            'IPv4' -in $State.Physical.Families -and !$State.Physical.RenewTried -and !$result.Bindings.Count) {
+            $current=@(Get-UoIpRows $nic 'IPv4')
+            if ($current.Count -eq 1 -and [string]$current[0].Dhcp -eq 'Enabled') {
+                Assert-UoPhysicalUnshared $nic
+                $State.Physical.RenewTried=$true
+                Set-UoState $State
+                try { Invoke-UoNicDhcpRenew $nic } catch { Write-Verbose 'Windows did not confirm the exact NIC renewal.' }
+                $result=Wait-UoPhysicalRecovery $State 8
+            }
+        }
+    }
+    if (!$result.Ready) {
+        if (!$State.Physical) { return '已删除自己的外部交换机；旧版记录没有物理绑定快照，未强行改网卡。请检查原物理网卡连通。' }
+        throw '自己的交换机已撤销，但物理网卡还未确认恢复地址/路由。保留记录；网络连好后可再次撤销检查。'
+    }
+    if ($result.Families.Count) { return ('已撤销自己的交换机；原物理网卡已读到 '+($result.Families -join '、')+' 地址和默认路由。未代替业务测速。') }
+    return '已撤销自己的交换机；原物理网卡链路已恢复，未确认默认路由。'
+}
+function Assert-UoOwnedIdentity($State,$Switch) {
+    if ($Switch.Notes -cne $State.Marker -or !$Switch.AllowManagementOS) {
+        throw '交换机所有权标记或宿主共享已变化，未删除。'
+    }
+    if ($State.Version -eq 2 -and (!$State.UplinkKey -or (Get-UoSwitchTargetKey $Switch) -cne $State.UplinkKey)) {
+        throw '外部物理连接身份已变化或不可读，未删除。'
+    }
+}
 function Undo-Uo($State) {
     if (!$State) { return '没有由本工具生效的配置。' }
     $swAll = @(Get-UoSwitches)
@@ -313,6 +430,7 @@ function Undo-Uo($State) {
             $_.Notes -ceq $State.Marker -and $_.SwitchType -eq 'External' })
         if ($candidate.Count -eq 1 -and $candidate[0].Id) {
             $State.SwitchId = [string]$candidate[0].Id
+            if ($State.Version -eq 2) { $State.UplinkKey=Get-UoSwitchTargetKey $candidate[0] }
             Set-UoState $State
             $mt = @($candidate[0])
         }
@@ -320,6 +438,13 @@ function Undo-Uo($State) {
     if (!$mt.Count) {
         if (@($swAll | Where-Object { $_.Name -eq $State.Name }).Count) {
             throw '交换机 ID 未记录或已变化；不会删除同名交换机。请在 Hyper-V 管理器核对。'
+        }
+        if ($State.Owned -and $State.Version -eq 2 -and $State.Phase -in @('removing','restoring')) {
+            $State.Phase='restoring'
+            Set-UoState $State
+            $receipt=Restore-UoPhysical $State
+            Clear-UoState
+            return $receipt
         }
         if (!$State.Owned -and @($State.Metrics).Count) { throw '以前的交换机已消失，保留跃点恢复记录。' }
         Clear-UoState
@@ -330,10 +455,35 @@ function Undo-Uo($State) {
     }
     $sw = $mt[0]
     if ($State.Owned) {
+        if ($State.Phase -eq 'restoring') { throw '已撤销的交换机重新出现，未修改。' }
+        Assert-UoOwnedIdentity $State $sw
         if (@(Get-UoOwnedGuests $sw).Count) { throw '此交换机已经接入虚拟机；为避免中断，未删除。' }
         if (@(Get-UoExtraHosts $sw).Count) { throw '此交换机已有额外宿主网卡，未删除。' }
-        Remove-UoSwitch $sw
-        if (@(Get-UoSwitches | Where-Object { [string]$_.Id -eq $State.SwitchId }).Count) { throw '删除后仍能看到该交换机，恢复记录已保留。' }
+        $v=Get-UoHost $sw
+        if ($State.VnicId -and (!$v -or ([guid]$v.InterfaceGuid).ToString('D') -ne $State.VnicId)) {
+            throw '宿主网卡身份已变化，未删除交换机。'
+        }
+        if ($v) {
+            Assert-UoDhcpOnly $v
+            foreach ($m in @($State.Metrics)) {
+                $now=@(Get-UoIpRows $v $m.Family)
+                if ($now.Count -eq 1 -and $now[0].AutomaticMetric -eq $m.Auto -and
+                    ($m.Auto -eq 'Enabled' -or $now[0].InterfaceMetric -eq $m.Old)) { continue }
+                if ($now.Count -ne 1 -or $now[0].AutomaticMetric -ne 'Disabled' -or $now[0].InterfaceMetric -ne $m.New) {
+                    throw '宿主网卡已有外部跃点变更，未删除交换机。'
+                }
+            }
+        }
+        if ($State.Version -eq 2) { $State.Phase='removing'; Set-UoState $State }
+        $failed=''
+        try { Remove-UoSwitch $sw } catch { $failed=$_.Exception.Message }
+        if (@(Get-UoSwitches | Where-Object { [string]$_.Id -eq $State.SwitchId -or $_.Name -eq $State.Name }).Count) {
+            throw "删除未确认或同名对象已变化，恢复记录已保留。$failed"
+        }
+        if ($State.Version -eq 2) { $State.Phase='restoring'; Set-UoState $State }
+        $receipt=Restore-UoPhysical $State
+        Clear-UoState
+        return $receipt
     } elseif (@($State.Metrics).Count) {
         $v = Get-UoHost $sw
         if (!$v -or ([guid]$v.InterfaceGuid).ToString('D') -ne $State.VnicId) { throw '已有宿主网卡身份变化，不覆盖。' }
@@ -351,7 +501,6 @@ function Undo-Uo($State) {
         }
     }
     Clear-UoState
-    if ($State.Owned) { return '已删除自己的外部交换机。Windows 正在重新取得原网卡连通性。' }
     return '已解除工具配置；保留原有外部交换机。'
 }
 function Use-UoPreference($State,$Sw,$Prepared,[bool]$Prefer,[string]$Peer) {
@@ -387,6 +536,7 @@ function Resolve-UoAdapter([string]$AdapterId) {
     return $list[0]
 }
 function Apply-Uo([string]$AdapterId,[string]$Peer,[bool]$Prefer,[bool]$Local,[bool]$Confirmed) {
+    if ((Get-UoHvWindows).Home) { throw '此 Windows 版本未获外部 Hyper-V 交换机配置支持。未修改网络。' }
     Assert-UoChange $Local $Confirmed
     $adapter = Resolve-UoAdapter $AdapterId
     $id = [guid]$adapter.InterfaceGuid
@@ -395,6 +545,7 @@ function Apply-Uo([string]$AdapterId,[string]$Peer,[bool]$Prefer,[bool]$Local,[b
         if ($found.AdapterId -ne $id.ToString('D') -or $found.Phase -ne 'active') { throw '有上一条配置，先核对或撤销，再切换上游。' }
         $s = @(Get-UoSwitches | Where-Object { [string]$_.Id -eq $found.SwitchId -and $_.Name -eq $found.Name })
         if ($s.Count -ne 1 -or $s[0].SwitchType -ne 'External' -or !$s[0].AllowManagementOS) { throw '上一条外部交换机已变化。先检查或撤销。' }
+        if ($found.Owned) { Assert-UoOwnedIdentity $found $s[0] }
         $prepared = Wait-UoStatus $s[0] $Peer
         if (([guid]$prepared.Vnic.InterfaceGuid).ToString('D') -ne $found.VnicId) { throw '原宿主网卡身份已变化，未改。' }
         return (Use-UoPreference $found $s[0] $prepared $Prefer $Peer)
@@ -408,17 +559,26 @@ function Apply-Uo([string]$AdapterId,[string]$Peer,[bool]$Prefer,[bool]$Local,[b
     }
     $name = if ($owned) { 'WBD-Uplink-'+[guid]::NewGuid().ToString('N').Substring(0,12) } else { [string]$s.Name }
     if ($owned -and @($switches | Where-Object {$_.Name -eq $name}).Count) { throw '已存在同名交换机，未修改。' }
-    $state = [pscustomobject]@{Version=1;Phase='creating';AdapterId=$id.ToString('D');Owned=[bool]$owned;
+    $state = [pscustomobject]@{Version=2;Phase='creating';AdapterId=$id.ToString('D');Owned=[bool]$owned;
+        Physical=$(if ($owned) { Get-UoPhysicalSnapshot $adapter });UplinkKey='';
         Name=$name;SwitchId='';VnicId='';Metrics=@();Marker=('WBD-UPLINK/'+[guid]::NewGuid().ToString('N'))}
     if (!$owned) { $state.SwitchId=[string]$s.Id }
     Set-UoState $state
     try {
         if ($owned) {
             $s = New-UoSwitch $adapter $name $state.Marker
-            if (!$s -or !$s.Id -or $s.Name -ne $name -or $s.SwitchType -ne 'External') {
+            if (!$s -or !$s.Id -or $s.Name -ne $name -or $s.SwitchType -ne 'External' -or $s.Notes -cne $state.Marker) {
                 throw 'Hyper-V 返回的交换机身份不符，未认领。'
             }
             $state.SwitchId=[string]$s.Id
+            $state.UplinkKey=Get-UoSwitchTargetKey $s
+            Set-UoState $state
+            Assert-UoOwnedIdentity $state $s
+            $livePhysical=Resolve-UoAdapter $state.AdapterId
+            $state.Physical.DisabledBySwitch=@(foreach ($comp in $state.Physical.Before) {
+                $row=@(Get-UoBinding $livePhysical $comp)
+                if ($row.Count -eq 1 -and $row[0].Enabled -eq $false) { $comp }
+            })
             Set-UoState $state
         }
         if (!$s.AllowManagementOS) { throw '外部交换机未提供宿主共享。' }
@@ -454,7 +614,7 @@ function Invoke-WbdUplink {
                 } })
                 $resume=Get-UoResumeAdapter
                 if ($statePresent) { $message="已有记录：$($state.Name)。可以检查或撤销。" }
-                else { $message='选择已联网的物理网卡，然后配置。缺少 Hyper-V 时，工具会先检查是否可启用。' }
+                else { $message='选择已联网的物理网卡，然后配置。也可先只读检查 Hyper-V／HCN 兼容性。' }
             }
             'InspectHyperV' {
                 $hv=Get-UoHvPlan
