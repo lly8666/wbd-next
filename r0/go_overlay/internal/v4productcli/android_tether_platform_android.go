@@ -128,7 +128,7 @@ func newAndroidTetherPlatform(snapshotPath string) *androidTetherPlatform {
 	if !platformPrivateRoot(os.Lstat(parent)) {
 		return nil
 	}
-	if e = os.Mkdir(androidTetherPrepBase, 0700); e != nil && !errors.Is(e, os.ErrExist) {
+	if e := os.Mkdir(androidTetherPrepBase, 0700); e != nil && !errors.Is(e, os.ErrExist) {
 		return nil
 	}
 	if !platformPrivateRoot(os.Lstat(androidTetherPrepBase)) {
