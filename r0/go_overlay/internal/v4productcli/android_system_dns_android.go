@@ -108,6 +108,7 @@ func startAndroidSystemDNS(plan rootjournal.SystemDNSPlan, netID uint16, generat
 	}
 	cancel()
 	log.Print("V4_PUBLIC_ANDROID_SYSTEM_DNS_READY")
+	log.Print("V4_PUBLIC_ANDROID_TETHER_DNS_PORT_QUALIFIED")
 	log.Print("V4_PUBLIC_ANDROID_DNS6_READY")
 	return func() error {
 		if e := owner.Stop(); e != nil {

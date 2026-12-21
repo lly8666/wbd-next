@@ -4,6 +4,7 @@ package rootjournal
 
 import (
 	"bufio"
+	"net/netip"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -11,8 +12,8 @@ import (
 	"testing"
 )
 
-const h3103TransparentDNSServer = `import socket,threading
-test=b'H3103-scoped-udp-tcp-53'
+const h3104TransparentDNSServer = `import socket,threading
+test=b'H3104-qualified-udp-tcp-53'
 iface=b'ap0\0'
 profiles=[
  (socket.AF_INET,socket.IPPROTO_IP,19,'0.0.0.0','198.18.0.153'),
@@ -48,12 +49,12 @@ for prof in profiles:
  s=transparent(family,level,flag,socket.SOCK_STREAM);s.bind((addr,51053));s.listen(4)
  threading.Thread(target=run_udp,args=(u,prof),daemon=True).start()
  threading.Thread(target=run_tcp,args=(s,),daemon=True).start()
-print('H3103_PRIVATE_TRANSPARENT_DNS_READY',flush=True)
+print('H3104_PRIVATE_TRANSPARENT_DNS_READY',flush=True)
 threading.Event().wait()
 `
 
-const h3103TransparentDNSClient = `import socket,sys
-orig=sys.argv[1]; test=b'H3103-scoped-udp-tcp-53'
+const h3104TransparentDNSClient = `import socket,sys
+orig=sys.argv[1]; test=b'H3104-qualified-udp-tcp-53'
 family=socket.AF_INET6 if ':' in orig else socket.AF_INET
 with socket.socket(family,socket.SOCK_DGRAM) as u:
  u.settimeout(4);u.connect((orig,53));u.sendall(test);got=u.recv(256);assert got==test,('UDP',orig,got)
@@ -65,10 +66,10 @@ with socket.socket(family,socket.SOCK_STREAM) as c:
   if not data:break
   got+=data
  assert got==test,('TCP',orig,got)
-print('H3103_PRIVATE_TRANSPARENT_DNS_PASS',orig)
+print('H3104_PRIVATE_TRANSPARENT_DNS_PASS',orig)
 `
 
-func TestH3103ActualTransparentDNS53WithSameBit(t *testing.T) {
+func TestH3104ActualTransparentDNS53WithSameBit(t *testing.T) {
 	z := h3099ReadySetup(t)
 	z.addr(z.router, "ap0", "fd42:43::1/64")
 	z.addr(z.down, "down0", "fd42:43::2/64")
@@ -80,7 +81,7 @@ func TestH3103ActualTransparentDNS53WithSameBit(t *testing.T) {
 		}
 		return z.runner(z.router, "iptables")(a...)
 	}
-	relay := exec.Command("ip", "netns", "exec", z.router, "python3", "-u", "-c", h3103TransparentDNSServer)
+	relay := exec.Command("ip", "netns", "exec", z.router, "python3", "-u", "-c", h3104TransparentDNSServer)
 	relay.Stderr = os.Stderr
 	pr, e := relay.StdoutPipe()
 	if e != nil {
@@ -91,13 +92,26 @@ func TestH3103ActualTransparentDNS53WithSameBit(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = relay.Process.Kill(); _ = relay.Wait() })
 	line, e := bufio.NewReader(pr).ReadString('\n')
-	if e != nil || strings.TrimSpace(line) != "H3103_PRIVATE_TRANSPARENT_DNS_READY" {
+	if e != nil || strings.TrimSpace(line) != "H3104_PRIVATE_TRANSPARENT_DNS_READY" {
 		t.Fatalf("transparent fixture did not arm: %q %v", line, e)
 	}
-	h3103InNetns(t, z.router, func() {
-		owner, e := NewTether(z.runner(z.router, "ip"), fw, filepath.Join(t.TempDir(), "owner", tetherJournal),
+	h3104InNetns(t, z.router, func() {
+		ip := z.runner(z.router, "ip")
+		root := filepath.Join(t.TempDir(), "owner")
+		sysDNS, e := StartSystemDNS(ip, fw, filepath.Join(root, "route-journal.json"), SystemDNSPlan{
+			Tun: "wbdtun0", Lease: netip.MustParseAddr(h3099Lease), Tunnel: netip.MustParseAddr("198.18.0.53"), RelayPort: 51052,
+		})
+		if e != nil {
+			t.Fatal(e)
+		}
+		defer func() {
+			if e := sysDNS.Stop(); e != nil {
+				t.Error(e)
+			}
+		}()
+		owner, e := NewTether(ip, fw, filepath.Join(root, tetherJournal),
 			TetherPlan{Slot: 1, Tun: "wbdtun0", Downstream: "ap0", Subnet: "192.168.43.0/24",
-				Lease: h3099Lease + "/32", DNSPort: 51053, ScopedDNS: true, LegacyPriority: true})
+				Lease: h3099Lease + "/32", DNSPort: 51053, LegacyPriority: true})
 		if e != nil {
 			t.Fatal(e)
 		}
@@ -111,8 +125,8 @@ func TestH3103ActualTransparentDNS53WithSameBit(t *testing.T) {
 				"--set-xmark", "0x4000000/0x4000000")
 		}
 		for _, addr := range []string{"198.18.0.153", "fd42:77::53"} {
-			out, e := z.runner(z.down, "python3")("-c", h3103TransparentDNSClient, addr)
-			if e != nil || !strings.Contains(out, "H3103_PRIVATE_TRANSPARENT_DNS_PASS") {
+			out, e := z.runner(z.down, "python3")("-c", h3104TransparentDNSClient, addr)
+			if e != nil || !strings.Contains(out, "H3104_PRIVATE_TRANSPARENT_DNS_PASS") {
 				t.Fatalf("DNS53 did not reach the exact transparent sockets: %q %v\n%s\n%s", out, e,
 					z.in(z.router, "iptables", "-t", "mangle", "-vxnL", "PREROUTING"),
 					z.in(z.router, "ip6tables", "-t", "mangle", "-vxnL", "PREROUTING"))

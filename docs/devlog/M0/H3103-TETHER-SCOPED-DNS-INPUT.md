@@ -1,5 +1,9 @@
 # H3103：热点 DNS 只接所选接口上的 DNS
 
+未交付：Android 16 同工况完整 A 查询回程未通过，保留这个实验记录而不把
+阶段回执当作完整业务。H3104 退回既有本机表与生命周期，只给原选择器加 DNS
+协议和端口约束；不要把 H3103 测试 APK 作为修复包。
+
 ```feature-impact
 {"kind":"none","ids":[],"reason":"Bug fix: scope WBD hotspot DNS delivery strictly to managed ingress and DNS port; restore ordinary marked downstream data without changing sharing settings or server transport."}
 ```

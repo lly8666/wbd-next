@@ -3,6 +3,7 @@
 package rootjournal
 
 import (
+	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"net/netip"
@@ -15,7 +16,7 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-func h3103InNetns(t *testing.T, ns string, fn func()) {
+func h3104InNetns(t *testing.T, ns string, fn func()) {
 	t.Helper()
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
@@ -40,42 +41,49 @@ func h3103InNetns(t *testing.T, ns string, fn func()) {
 	fn()
 }
 
-func TestH3103ScopedSelectorsCannotMatchPlainMark(t *testing.T) {
-	p := TetherPlan{Slot: 1, Subnet: "192.168.43.0/24", Downstream: "ap0"}
-	for _, rule := range p.tetherDNSRules() {
-		a, e := parseDNSRule(rule.body)
-		if e != nil ||
-			len(a[dnsAttrIPProto]) != 1 ||
-			(a[dnsAttrIPProto][0] != unix.IPPROTO_UDP && a[dnsAttrIPProto][0] != unix.IPPROTO_TCP) ||
-			string(a[dnsAttrIif]) != "ap0\x00" || len(a[dnsAttrDPort]) != 4 ||
-			string(a[dnsAttrMark]) != string(dnsU32(SystemDNSInputMark)) ||
-			string(a[dnsAttrMask]) != string(dnsU32(SystemDNSInputMark)) {
-			t.Fatalf("a scoped sharing DNS policy lost required selectors: %v", e)
-		}
-		if rule.family == unix.AF_INET && (rule.body[2] != 24 || string(a[2]) != string(netip.MustParseAddr("192.168.43.0").AsSlice())) {
-			t.Fatal("an IPv4 policy no longer matches the selected source scope")
-		}
-	}
+func TestH3104SystemDNSPortQualificationAndLegacyRecovery(t *testing.T) {
 	pd := SystemDNSPlan{RelayPort: 51052}
-	n := func(plan SystemDNSPlan) int {
-		count := 0
-		for _, rule := range plan.rules() {
-			if rule.pref == 8393 {
-				count++
+	keys := map[[2]byte]bool{}
+	for _, qualified := range []bool{false, true} {
+		pd.TetherDNSPortOnly = qualified
+		n := 0
+		for _, rule := range pd.rules() {
+			if rule.pref != 8393 {
+				continue
 			}
+			n++
+			attrs, err := parseDNSRule(rule.body)
+			if err != nil || (rule.family != unix.AF_INET && rule.family != unix.AF_INET6) ||
+				string(attrs[dnsAttrMark]) != string(dnsU32(SystemDNSInputMark)) ||
+				string(attrs[dnsAttrMask]) != string(dnsU32(SystemDNSInputMark)) ||
+				string(attrs[dnsAttrTable]) != string(dnsU32(systemDNSLocalTable)) {
+				t.Fatalf("unexpected DNS sharing rule ownership: %v", err)
+			}
+			if !qualified {
+				if len(attrs[dnsAttrIPProto]) != 0 || len(attrs[dnsAttrDPort]) != 0 {
+					t.Fatal("old disk owner no longer describes the exact historical rule")
+				}
+				continue
+			}
+			proto, port := attrs[dnsAttrIPProto], attrs[dnsAttrDPort]
+			if len(proto) != 1 || (proto[0] != unix.IPPROTO_UDP && proto[0] != unix.IPPROTO_TCP) ||
+				len(port) != 4 || binary.NativeEndian.Uint16(port) != 53 ||
+				binary.NativeEndian.Uint16(port[2:]) != 53 {
+				t.Fatal("a new marked-input rule can match ordinary non-DNS traffic")
+			}
+			k := [2]byte{rule.family, proto[0]}
+			if keys[k] {
+				t.Fatalf("duplicate sharing DNS selector: %v", k)
+			}
+			keys[k] = true
 		}
-		return count
-	}
-	if n(pd) != 2 {
-		t.Fatal("legacy mark-only owner is no longer recoverable")
-	}
-	pd.ScopedTetherInput = true
-	if n(pd) != 0 {
-		t.Fatal("new system DNS plans must not route a bare mark")
+		if (!qualified && n != 2) || (qualified && (n != 4 || len(keys) != 4)) {
+			t.Fatalf("unexpected mark selector count: qualified=%v count=%d", qualified, n)
+		}
 	}
 }
 
-func TestH3103RealMarkedSharingIPv4AndScopedDNSOwnership(t *testing.T) {
+func TestH3104RealMarkedSharingIPv4AndPortQualifiedDNSOwnership(t *testing.T) {
 	z := h3099ReadySetup(t)
 	ip := z.runner(z.router, "ip")
 	fw := func(a ...string) (string, error) {
@@ -113,7 +121,7 @@ func TestH3103RealMarkedSharingIPv4AndScopedDNSOwnership(t *testing.T) {
 		}
 	}
 
-	h3103InNetns(t, z.router, func() {
+	h3104InNetns(t, z.router, func() {
 		legacy, e := openSystemDNS(ip, fw, routePath)
 		if e != nil {
 			t.Fatal(e)
@@ -162,12 +170,12 @@ func TestH3103RealMarkedSharingIPv4AndScopedDNSOwnership(t *testing.T) {
 		if rows := z.in(z.router, "ip", "-4", "rule", "show"); strings.Contains(rows, "8393:") {
 			t.Fatalf("stale mark-only rule: %s", rows)
 		}
-		t.Log("H3103_REPRODUCED_FIELD_MARKED_LOCAL_AND_RECOVERED_OLD_JOURNAL")
+		t.Log("H3104_REPRODUCED_FIELD_MARKED_LOCAL_AND_RECOVERED_OLD_JOURNAL")
 		system, e := StartSystemDNS(ip, fw, routePath, current)
 		if e != nil {
 			t.Fatal(e)
 		}
-		p.DNSPort, p.ScopedDNS = 51053, true
+		p.DNSPort = 51053
 		fixed, e := NewTether(ip, fw, tetherPath, p)
 		if e != nil {
 			t.Fatal(e)
@@ -199,7 +207,8 @@ func TestH3103RealMarkedSharingIPv4AndScopedDNSOwnership(t *testing.T) {
 			checkPath(v, "local ", e)
 			v, e = lookup("-6", "fd42:77::53", "fd42:43::2", p.Downstream, "ipproto", proto, "dport", "53")
 			checkPath(v, "local ", e)
-			v, e = lookup("-4", "198.18.0.153", "172.20.0.2", "wan0", "ipproto", proto, "dport", "53")
+			// A non-DNS packet on another ingress must not match the retained port-only routing rule.
+			v, e = lookup("-4", "198.18.0.153", "172.20.0.2", "wan0", "ipproto", proto, "dport", "54")
 			checkPath(v, "dev wan0", e)
 			if strings.HasPrefix(v, "local ") {
 				t.Fatalf("unowned ingress unexpectedly redirected: %q", v)
@@ -210,9 +219,9 @@ func TestH3103RealMarkedSharingIPv4AndScopedDNSOwnership(t *testing.T) {
 				t.Fatalf("ordinary downstream IPv6 policy unexpectedly forwards: %q", v)
 			}
 		}
-		t.Log("H3103_REAL_TCP_UDP_ICMP_FORWARD_AND_ONLY_SCOPED_DNS53_LOCAL")
+		t.Log("H3104_REAL_TCP_UDP_ICMP_FORWARD_AND_ONLY_QUALIFIED_DNS53_LOCAL")
 		// The Android interface can disappear before Stop; recovery still
-		// removes the exact detached rule and never the fixture mark.
+		// removes the exact detached selector and never the fixture mark.
 		z.in(z.router, "ip", "link", "del", "ap0")
 		if e = fixed.Stop(); e != nil {
 			t.Fatal(e)
@@ -224,11 +233,11 @@ func TestH3103RealMarkedSharingIPv4AndScopedDNSOwnership(t *testing.T) {
 			if rows := z.in(z.router, "ip", family, "rule", "show"); strings.Contains(rows, "lookup 19861") || strings.Contains(rows, "8393:") {
 				t.Fatalf("owned WBD DNS selector not restored: %s", rows)
 			}
-			if rows := z.in(z.router, "ip", family, "route", "show", "table", "all"); strings.Contains(rows, "table 19861") {
+			if rows := z.in(z.router, "ip", family, "route", "show", "table", "all"); strings.Contains(rows, "table 19847") || strings.Contains(rows, "table 19848") {
 				t.Fatalf("owned WBD DNS table remains after detach: %s", rows)
 			}
 		}
 		z.in(z.router, "iptables", append([]string{"-t", "mangle", "-C"}, mark...)...)
-		t.Log("H3103_DETACHED_INTERFACE_RECOVERY_PRESERVES_EXTERNAL_MARK")
+		t.Log("H3104_DETACHED_INTERFACE_RECOVERY_PRESERVES_EXTERNAL_MARK")
 	})
 }

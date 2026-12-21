@@ -328,12 +328,13 @@ def main():
     assert os.environ.get("GITHUB_REF")=="refs/heads/experiment/m0-win-android-integration-h3085"
     src=os.environ["PRODUCT"]; version=int(os.environ["WIRE_VERSION"])
     assert re.fullmatch(r"[0-9a-f]{40}",src)
-    assert version in (1,2,3,4,5,6,7,8,9)
+    assert version in (1,2,3,4,5,6,7,8,9,10)
     build=3094+version
     field_policy=version>=8 and os.environ.get("H3103_FIELD_POLICY")=="1"
     dns_off_control=field_policy and os.environ.get("H3103_DNS_OFF_CONTROL")=="1"
-    dns_scope_ab=field_policy and version==9 and os.environ.get("H3103_DNS_SCOPE_AB")=="1"
-    pkg={8:"org.wbdnext.rootclient.h3102sharetrace",9:"org.wbdnext.rootclient.h3103sharefix"}.get(
+    dns_scope_ab=field_policy and version>=9 and os.environ.get("H3103_DNS_SCOPE_AB")=="1"
+    pkg={8:"org.wbdnext.rootclient.h3102sharetrace",9:"org.wbdnext.rootclient.h3103sharefix",
+         10:"org.wbdnext.rootclient.h3104portfix"}.get(
         version,f"org.wbdnext.rootclient.h{build}tether")
     apk=Path(f"candidate/WBD-Root-0.{build}-amd64.apk").resolve()
     linux=Path("linux-peer").resolve()
@@ -572,11 +573,16 @@ while True:
                                             assert "V4_PUBLIC_ANDROID_TETHER_PATH_"+marker in cutoff
                                         result["actual_probe_before_late_filter_drop"]=True
                                     result["actual_legacy_priority_same_carrier"]=True
-                                if version==9:
-                                    f.wait_for(lambda:"V4_PUBLIC_ANDROID_TETHER_SCOPED_DNS_READY" in log.read_text(),
+                                if version>=9:
+                                    expect="SCOPED_DNS_READY" if version==9 else "DNS_PORT_QUALIFIED"
+                                    f.wait_for(lambda:"V4_PUBLIC_ANDROID_TETHER_"+expect in log.read_text(),
                                                12,"owned downstream DNS policy not read back")
-                                    rules=f.guest("ip","-4","rule","show")
-                                    assert "8393:" not in rules and "lookup 19861" in rules,rules
+                                    for family in ("-4","-6"):
+                                        rules=f.guest("ip",family,"rule","show")
+                                        if version==9:
+                                            assert "8393:" not in rules and "lookup 19861" in rules,rules
+                                        else:
+                                            assert rules.count("8393:")==2 and "lookup 19861" not in rules,rules
                                     mark_base=("PREROUTING","-i",down)
                                     mark_body=("-m","comment","--comment","h3103-owned-oem-mark-fixture","-j","MARK",
                                                "--set-xmark","0x4000000/0x4000000")
@@ -634,7 +640,7 @@ print('H3102_PRIVATE_TCP_UDP_ROUNDTRIP_PASS')
                                     marked_query=f.call(
                                         ["adb","-s",f.SERIAL,"shell","ip","-4","route","get",TARGET,
                                           "from","192.168.49.20","iif",down,"ipproto","icmp","mark",
-                                         "0x4000000" if version==9 else "0x0"],
+                                         "0x4000000" if version>=9 else "0x0"],
                                         timeout=7,check=False)
                                     can_replay_mark=marked_query.returncode==0
                                     if can_replay_mark:
@@ -646,7 +652,7 @@ print('H3102_PRIVATE_TCP_UDP_ROUNDTRIP_PASS')
                                 result["ipv6_block"]=declined6 if baseline6 else "NO_BASELINE"
                                 if version>1:
                                     receipt["stage"]="DIRECT_DNS_"+case.upper()
-                                    if version==9 or field_policy:
+                                    if version>=9 or field_policy:
                                         # Counter-only witness on the isolated lab's UDP DNS tuple.
                                         witness=("-i",down,"-d","192.0.2.53/32","-p","udp","-m","udp",
                                                  "--dport","53","-m","comment","--comment","h3103-lab-dns-udp")
@@ -673,9 +679,9 @@ print('H3102_PRIVATE_TCP_UDP_ROUNDTRIP_PASS')
                                         result["marked_local_aaaa_udp_tcp_without_upstream"]=True
                                         print("H3103_LAB_LOCAL_DNS_AAAA_UDP_TCP_PASS",case)
                                     try:
-                                        result["dns"]=dns(first,zone,reachable_v6=local6,budget=5 if (version==9 or field_policy) else 3)
+                                        result["dns"]=dns(first,zone,reachable_v6=local6,budget=5 if (version>=9 or field_policy) else 3)
                                     except BaseException as e:
-                                        if version==9 or field_policy:
+                                        if version>=9 or field_policy:
                                             print("H3103_LAB_ORIGINAL_DNS_FAILURE",str(e)[:800])
                                             for tbl,chain in (("raw","PREROUTING"),("mangle","PREROUTING"),
                                                               ("mangle","INPUT"),("mangle","FORWARD"),("mangle","OUTPUT"),
@@ -727,7 +733,7 @@ print('H3102_PRIVATE_TCP_UDP_ROUNDTRIP_PASS')
                                                 for protocol in ("ICMP","TCP","UDP"):
                                                     for stage in ("RAW","RAW_END","PRE","PRE_END","FORWARD_TUN","FORWARD_TUN_ORIG"):
                                                         assert f"V4_PUBLIC_ANDROID_TETHER_STAGE_{protocol}_{stage}" in evidence
-                                                if version==9:
+                                                if version>=9:
                                                     assert "V4_PUBLIC_ANDROID_TETHER_STAGE_ICMP_MARK_DNSBIT" in evidence
                                                     assert "V4_PUBLIC_ANDROID_TETHER_STAGE_ICMP_DNS_END" in evidence
                                                     assert "V4_PUBLIC_ANDROID_TETHER_STAGE_ICMP_INPUT" not in evidence
@@ -736,6 +742,8 @@ print('H3102_PRIVATE_TCP_UDP_ROUNDTRIP_PASS')
                                                         f.guest("iptables","-w","2","-t","mangle","-C",*mark_fixture)
                                                     assert "lookup 19861" not in f.guest("ip","-4","rule","show")
                                                     result["real_vendor_bit_preserved_and_non_dns_still_forwarded"]=True
+                                                    if version>=10:
+                                                        assert f.guest("ip","-4","rule","show").count("8393:")==2
                                                 else:
                                                     assert "V4_PUBLIC_ANDROID_TETHER_STAGE_ICMP_MARK_ZERO" in evidence
                                                 # Real FORWARD/TUN evidence and the captured

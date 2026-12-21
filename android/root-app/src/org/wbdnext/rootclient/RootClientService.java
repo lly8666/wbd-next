@@ -946,7 +946,7 @@ public final class RootClientService extends Service {
                             case "V4_PUBLIC_ANDROID_TETHER_PLATFORM_NETD_UNAVAILABLE":trace(RootDiagnosticReceipt.Event.TETHER_PLATFORM_NETD_UNAVAILABLE);break;
                             case "V4_PUBLIC_ANDROID_TETHER_PLATFORM_PREPARED":trace(RootDiagnosticReceipt.Event.TETHER_PLATFORM_PREPARED);break;
                             case "V4_PUBLIC_ANDROID_TETHER_PLATFORM_CHAIN_READY":trace(RootDiagnosticReceipt.Event.TETHER_PLATFORM_CHAIN_READY);break;
-                            case "V4_PUBLIC_ANDROID_TETHER_SCOPED_DNS_READY":trace(RootDiagnosticReceipt.Event.TETHER_SCOPED_DNS_READY);break;
+                            case "V4_PUBLIC_ANDROID_TETHER_DNS_PORT_QUALIFIED":trace(RootDiagnosticReceipt.Event.TETHER_DNS_PORT_QUALIFIED);break;
                             case "V4_PUBLIC_ANDROID_TETHER_PLATFORM_CHAIN_FALLBACK":trace(RootDiagnosticReceipt.Event.TETHER_PLATFORM_CHAIN_FALLBACK);break;
                             case "V4_PUBLIC_ANDROID_TETHER_AUTO_READY":tetherStatus="共享路由已安装 · 客机仅 IPv4";trace(RootDiagnosticReceipt.Event.TETHER_AUTO_READY);break;
                             case "V4_PUBLIC_ANDROID_SYSTEM_DNS_CACHE_FLUSHED":trace(RootDiagnosticReceipt.Event.SYSTEM_DNS_CACHE_FLUSHED);break;
