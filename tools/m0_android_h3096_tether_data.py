@@ -254,6 +254,67 @@ print('UDP47_1200_TCP6553_EOF_PASS')
     return f.ns(ns,sys.executable,"-c",script,timeout=18).strip()
 
 
+@contextmanager
+def dns_phase_ab(down):
+    # Header-only counters on self-owned DNS/TUN traffic of the CI fixture.
+    # No rule changes verdict, mark, or production route.
+    tests=[
+        ("guest", "raw", "PREROUTING", "client_query", "-i", down, "-d", "192.0.2.53/32", "--dport"),
+        ("guest", "mangle", "INPUT", "client_local", "-i", down, "-d", "192.0.2.53/32", "--dport"),
+        ("guest", "raw", "OUTPUT", "root_any", "-d", "198.19.79.53/32", "--dport"),
+        ("guest", "mangle", "POSTROUTING", "root_tun", "-o", TUN, "-d", "198.19.79.53/32", "--dport"),
+        ("server", "raw", "PREROUTING", "server_tun", "-i", SERVER_TUN, "-d", "198.19.79.53/32", "--dport"),
+        ("server", "mangle", "FORWARD", "server_return", "-i", "m0mdnss0", "-s", "198.19.79.53/32", "--sport"),
+        ("guest", "raw", "PREROUTING", "root_return_raw", "-i", TUN, "-s", "198.19.79.53/32", "--sport"),
+        ("guest", "mangle", "INPUT", "root_return_input", "-i", TUN, "-s", "198.19.79.53/32", "--sport"),
+        ("guest", "mangle", "OUTPUT", "client_reply", "-s", "192.0.2.53/32", "-d", PFX, "--sport"),
+    ]
+    def runner(k, *a):
+        return f.guest("iptables","-w","2",*a) if k=="guest" else f.ns(f.SERVER,"iptables","-w","2",*a)
+    groups=set()
+    with ExitStack() as live:
+        for k,t,c,label,*tail in tests:
+            selectors,port=tail[:-1],tail[-1]
+            groups.add((k,t,c))
+            for proto in ("udp","tcp"):
+                marker="h3104-ab-"+label+"-"+proto
+                row=(*selectors,"-p",proto,"-m",proto,port,"53","-m","comment","--comment",marker)
+                runner(k,"-t",t,"-I",c,"1",*row)
+                live.callback(runner,k,"-t",t,"-D",c,*row)
+        def read():
+            counts={}
+            for kind,tab,chain in sorted(groups):
+                dump=runner(kind,"-t",tab,"-vxnL",chain)
+                for line in dump.splitlines():
+                    marker=re.search(r"\bh3104-ab-([a-z_]+-(?:udp|tcp))\b",line)
+                    if not marker:continue
+                    cells=line.split()
+                    assert cells[0].isdecimal(),line
+                    counts[marker[1]]=int(cells[0])
+            assert len(counts)==len(tests)*2,counts
+            return counts
+        yield read
+
+
+def first_dns_ab(ns,zone,counters):
+    prior=counters()
+    found={}
+    for transport in ("udp","tcp"):
+        options=["+tcp"] if transport=="tcp" else []
+        try:
+            out=f.ns(ns,"dig","-4","@192.0.2.53","+time=5","+tries=1","+noall","+comments","+answer",
+                     *options,f"global.{zone.excluded_nonce}.m0.test.","A",timeout=8)
+        except BaseException as e:
+            out=str(e)[:250]
+        status=re.search(r"\bstatus:\s+([A-Z]+)",out)
+        found[transport]={"status":status[1] if status else "NO_RESPONSE",
+                          "answer_matches":OK_DNS in out}
+    counts=counters()
+    return {"client":found,"path":{k:v-prior[k] for k,v in counts.items()},
+            "authority":[[role,row["transport"],row["outcome"]] for role,row in zone.authority_rows()
+                         if row["fixture_nonce"]==zone.excluded_nonce and row["qtype"]=="A"]}
+
+
 def dns(ns,zone,reachable_v6=True,budget=3):
     # Explicit plain DNS on both downstream families, independent of the
     # caller's system resolver, Private DNS or browser DNS cache. Request
@@ -333,6 +394,7 @@ def main():
     field_policy=version>=8 and os.environ.get("H3103_FIELD_POLICY")=="1"
     dns_off_control=field_policy and os.environ.get("H3103_DNS_OFF_CONTROL")=="1"
     dns_scope_ab=field_policy and version>=9 and os.environ.get("H3103_DNS_SCOPE_AB")=="1"
+    dns_phase_compare=field_policy and os.environ.get("H3104_DNS_PHASE_COMPARE")=="1"
     pkg={8:"org.wbdnext.rootclient.h3102sharetrace",9:"org.wbdnext.rootclient.h3103sharefix",
          10:"org.wbdnext.rootclient.h3104portfix"}.get(
         version,f"org.wbdnext.rootclient.h{build}tether")
@@ -573,6 +635,12 @@ while True:
                                             assert "V4_PUBLIC_ANDROID_TETHER_PATH_"+marker in cutoff
                                         result["actual_probe_before_late_filter_drop"]=True
                                     result["actual_legacy_priority_same_carrier"]=True
+                                if dns_phase_compare:
+                                    receipt["stage"]="DNS_PHASE_COMPARE_EARLY"
+                                    path_counts=conn.enter_context(dns_phase_ab(down))
+                                    print("H3104_DNS_PHASE_CONTROL_DATA",ordinary(first))
+                                    result["dns_ab_early"]=first_dns_ab(first,zone,path_counts)
+                                    print("H3104_DNS_PHASE_EARLY",json.dumps(result["dns_ab_early"],sort_keys=True))
                                 if version>=9:
                                     expect="SCOPED_DNS_READY" if version==9 else "DNS_PORT_QUALIFIED"
                                     f.wait_for(lambda:"V4_PUBLIC_ANDROID_TETHER_"+expect in log.read_text(),
@@ -586,13 +654,16 @@ while True:
                                     mark_base=("PREROUTING","-i",down)
                                     mark_body=("-m","comment","--comment","h3103-owned-oem-mark-fixture","-j","MARK",
                                                "--set-xmark","0x4000000/0x4000000")
-                                    if dns_scope_ab:
+                                    if dns_scope_ab and not dns_phase_compare:
                                         receipt["stage"]="DIRECT_DNS_BEFORE_ANY_FIXTURE_MARK"
                                         print("H3103_CONTROL_DNS_BEFORE_FIXTURE",ordinary(first))
                                         result["before_fixture_dns"]=dns(first,zone,reachable_v6=False,budget=5)
                                         print("H3103_CONTROL_DNS_BEFORE_FIXTURE_PASS",result["before_fixture_dns"])
                                         # Real device logs prove this marker on non-DNS
                                         # ICMP, not on the DNS upstream itself.
+                                        qualifiers=[("-p","icmp"),("-p","tcp","-m","tcp","!","--dport","53"),
+                                                    ("-p","udp","-m","udp","!","--dport","53")]
+                                    elif dns_phase_compare:
                                         qualifiers=[("-p","icmp"),("-p","tcp","-m","tcp","!","--dport","53"),
                                                     ("-p","udp","-m","udp","!","--dport","53")]
                                     else:
@@ -678,6 +749,9 @@ print('H3102_PRIVATE_TCP_UDP_ROUNDTRIP_PASS')
                                             assert "status: NOERROR" in reply and "ANSWER: 0," in reply,reply
                                         result["marked_local_aaaa_udp_tcp_without_upstream"]=True
                                         print("H3103_LAB_LOCAL_DNS_AAAA_UDP_TCP_PASS",case)
+                                    if dns_phase_compare:
+                                        path_before=counters_before_late=path_counts()
+                                        print("H3104_DNS_PHASE_BEFORE_LATE",json.dumps(counters_before_late,sort_keys=True))
                                     try:
                                         result["dns"]=dns(first,zone,reachable_v6=local6,budget=5 if (version>=9 or field_policy) else 3)
                                     except BaseException as e:
@@ -692,6 +766,15 @@ print('H3102_PRIVATE_TCP_UDP_ROUNDTRIP_PASS')
                                                     or ("TPROXY" in x and "wbd-next-root-tether" in x)],sep=" | ")
                                             print("H3103_LAB_DNS_AUTHORITY_ROLES",[(role,row["case"],row["transport"],row["outcome"]) for role,row in zone.authority_rows()])
                                         raise
+                                    finally:
+                                        if dns_phase_compare:
+                                            after=path_counts()
+                                            late={"path":{k:v-path_before[k] for k,v in after.items()},
+                                                  "authority":[[role,row["transport"],row["outcome"]]
+                                                       for role,row in zone.authority_rows()
+                                                       if row["fixture_nonce"]==zone.selected_nonce and row["qtype"]=="A"]}
+                                            result["dns_ab_late"]=late
+                                            print("H3104_DNS_PHASE_LATE",json.dumps(late,sort_keys=True))
                                     assert zone.selected_nonce not in advert.read_text()
                                     assert zone.selected_nonce not in wire.read_text()
                                     roles={(row["case"],role) for role,row in zone.authority_rows() if row["qtype"]=="A"}
