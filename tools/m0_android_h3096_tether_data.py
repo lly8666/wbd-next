@@ -591,6 +591,20 @@ print('H3102_PRIVATE_TCP_UDP_ROUNDTRIP_PASS')
                                         raise
                                     assert "H3102_PRIVATE_TCP_UDP_ROUNDTRIP_PASS" in s
                                     result["exact_private_three_protocols"]=True
+                                    # Some stock Android iproute front ends do not
+                                    # support an L4 selector on an incoming query.
+                                    # Probe that capability independently while the
+                                    # observed route owner is still installed.
+                                    marked_query=f.call(
+                                        ["adb","-s",f.SERIAL,"shell","ip","-4","route","get",TARGET,
+                                         "from","192.168.49.20","iif",down,"ipproto","icmp","mark","0x0"],
+                                        timeout=7,check=False)
+                                    can_replay_mark=marked_query.returncode==0
+                                    if can_replay_mark:
+                                        assert "dev "+TUN in marked_query.stdout,marked_query.stdout
+                                    result["marked_ipproto_query_supported"]=can_replay_mark
+                                    print("H3102_STOCK_MARKED_ICMP_QUERY",marked_query.returncode,
+                                          (marked_query.stdout+marked_query.stderr).strip()[:280])
                                 declined6=not ping(first,OUTER6,required=False) if baseline6 else None
                                 result["ipv6_block"]=declined6 if baseline6 else "NO_BASELINE"
                                 if version>1:
@@ -637,7 +651,13 @@ print('H3102_PRIVATE_TCP_UDP_ROUNDTRIP_PASS')
                                                 for protocol in ("ICMP","TCP","UDP"):
                                                     for stage in ("RAW","RAW_END","PRE","PRE_END","FORWARD_TUN","FORWARD_TUN_ORIG"):
                                                         assert f"V4_PUBLIC_ANDROID_TETHER_STAGE_{protocol}_{stage}" in evidence
-                                                assert "V4_PUBLIC_ANDROID_TETHER_STAGE_ICMP_MARK_FIB_TUN" in evidence
+                                                assert "V4_PUBLIC_ANDROID_TETHER_STAGE_ICMP_MARK_ZERO" in evidence
+                                                # Real FORWARD/TUN evidence and the captured
+                                                # mark are mandatory. The exact route replay
+                                                # is required only on the independently
+                                                # demonstrated iproute capability.
+                                                suffix="TUN" if can_replay_mark else "UNAVAILABLE"
+                                                assert "V4_PUBLIC_ANDROID_TETHER_STAGE_ICMP_MARK_FIB_"+suffix in evidence
                                                 assert "V4_PUBLIC_ANDROID_TETHER_STAGE_COUNTERS_UNAVAILABLE" not in evidence
                                                 assert "V4_PUBLIC_ANDROID_TETHER_STAGE_CLEANUP_UNAVAILABLE" not in evidence
                                                 for table in ("raw","mangle"):
