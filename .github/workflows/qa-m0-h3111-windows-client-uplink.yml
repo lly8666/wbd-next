@@ -55,9 +55,10 @@ jobs:
           if ($LASTEXITCODE -ne 0 -or !(Select-String -LiteralPath uplink-backend.txt -SimpleMatch -Pattern 'H3109_BACKEND_PASS cases=20')) {throw 'owned switch transaction fixtures failed'}
           & $ps51 -NoLogo -NoProfile -NonInteractive -File tools/windows-uplink-configurator/TestHyperV.ps1 | Tee-Object -FilePath uplink-hyperv.txt
           if ($LASTEXITCODE -ne 0 -or !(Select-String -LiteralPath uplink-hyperv.txt -SimpleMatch -Pattern 'H3094_HYPERV_PASS cases=14')) {throw 'minimal Hyper-V fixtures failed'}
-          & ./tools/windows-uplink-configurator/qa/TestClientUplinkRoutes.ps1 | Tee-Object -FilePath uplink-routes.txt
-          if (!(Select-String -LiteralPath uplink-routes.txt -SimpleMatch -Pattern 'H3111_REAL_WINDOWS_UPLINK_ROUTE_PASS') -or
-              !(Select-String -LiteralPath uplink-routes.txt -SimpleMatch -Pattern 'H3111_ISOLATED_ROUTE_CLEANUP_PASS')) {throw 'real route receipt absent'}
+          $routeProof=Join-Path $PWD 'uplink-routes.txt'
+          & ./tools/windows-uplink-configurator/qa/TestClientUplinkRoutes.ps1 | Tee-Object -FilePath $routeProof
+          if (!(Select-String -LiteralPath $routeProof -SimpleMatch -Pattern 'H3111_REAL_WINDOWS_UPLINK_ROUTE_PASS') -or
+              !(Select-String -LiteralPath $routeProof -SimpleMatch -Pattern 'H3111_ISOLATED_ROUTE_CLEANUP_PASS')) {throw 'real route receipt absent'}
       - name: H1394 pin official ISA-L Win64 static prerequisite
         shell: pwsh
         run: |
