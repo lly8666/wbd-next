@@ -178,7 +178,7 @@ static class QualifyUi {
                              VisibleWithin(form,All(form).OfType<Button>().First(b=>b.Text==title));
                         VisibleWithin(form,Named(form,"MainCheckConfig"));
                         var serverList=All(form).OfType<ListBox>().Single();
-                        Need(serverList.ClientSize.Height>=serverList.ItemHeight,"no visible server row at "+dpi+" DPI");
+                        Need(serverList.ClientSize.Height>=serverList.ItemHeight,"no visible server row at "+dpi+" DPI: height="+serverList.ClientSize.Height+" item="+serverList.ItemHeight);
                         var choices=(ComboBox)Named(dialog,"UplinkChoices");
                         choices.SelectedIndex=0;Pump();
                         foreach(string control in new[]{"UplinkChoices","ConfirmUplinkChoice","CancelUplinkChoice"})

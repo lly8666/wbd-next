@@ -17,6 +17,9 @@ function Set-H3114WindowsView([string]$Text,[bool]$Uplink) {
     $Text=Once $Text 'ColumnStyle(SizeType.Absolute, 233)' 'ColumnStyle(SizeType.Absolute, 183)'
     $Text=Once $Text 'root.Controls.Add(body, 0, 1);' 'body.RowStyles.Add(new RowStyle(SizeType.Percent,100)); root.Controls.Add(body, 0, 1); FitWorkspace(body,root,this);'
     $Text=Once $Text 'left.RowStyles.Add(new RowStyle(SizeType.Absolute, 83)); left.RowStyles.Add(new RowStyle(SizeType.Absolute, 61));' 'left.RowStyles.Add(new RowStyle(SizeType.Absolute, 38)); left.RowStyles.Add(new RowStyle(SizeType.AutoSize));'
+    $Text=Once $Text 'left.RowStyles.Add(new RowStyle(SizeType.Absolute, 37));' 'left.RowStyles.Add(new RowStyle(SizeType.Absolute, 26));'
+    $Text=Once $Text 'left.Controls.Add(new Label { Text = "选择服务器后点击“连接 / 切换”。\n修改配置不会打断当前连接。", Dock = DockStyle.Fill, ForeColor = Color.DimGray }, 0, 3); body.Controls.Add(left, 0, 0);' 'body.Controls.Add(left, 0, 0);'
+    $Text=Once $Text 'Padding = new Padding(12), Margin = new Padding(0, 0, 16, 8)' 'Padding = new Padding(9), Margin = new Padding(0, 0, 16, 8)'
     $Text=Once $Text 'var profileActions = new FlowLayoutPanel { Dock = DockStyle.Fill };' 'var profileActions = new Panel { Dock=DockStyle.Fill, Margin=Padding.Empty };'
     $Text=Once $Text 'left.Controls.Add(profileActions, 0, 2);' 'left.Controls.Add(profileActions, 0, 2); ArrangeProfileButtons(profileActions,left);'
     $Text=Once $Text 'ShowState("配置校验通过 · 尚未建立网络连接（FEC2 applied：未知）");' 'ShowState(session.Active ? "配置检查通过 · 当前连接不变" : "配置检查通过 · 未连接");'
@@ -50,7 +53,7 @@ var aboutScroll = new Panel { Dock=DockStyle.Fill, AutoScroll=true };
     $Text=Once $Text ('            UpdateNativeFecFields();'+"`n"+'        }'+"`n"+'        public void SetEditor') ('            UpdateNativeFecFields(); RefreshNetworkEditors();'+"`n"+'        }'+"`n"+'        public void SetEditor')
     $overwrite='            PortableStore.NormalizeRealIPSplit(editing.Values);'+"`n"+'            SetEditor("split-enable", editing.Values["split-enable"]);'+"`n"+'            SetEditor("route-mode", editing.Values["route-mode"]);'
     $Text=Once $Text $overwrite '            // Domain DNS overrides IP policy in Effective(), not in the saved profile.'
-    $Text=Once $Text 'servers.DrawMode = DrawMode.OwnerDrawFixed;' 'servers.DrawMode = DrawMode.OwnerDrawFixed; DpiChanged += (sender,e) => servers.ItemHeight=LogicalToDeviceUnits(34);'
+    $Text=Once $Text 'servers.DrawMode = DrawMode.OwnerDrawFixed;' 'servers.DrawMode = DrawMode.OwnerDrawFixed; BindServerRowHeight();'
     $copy=[ordered]@{
       'WBD · 便携客户端' = 'WBD 客户端'
       '弱网连接 · 简单配置 · 文件夹即客户端' = 'Windows 隧道客户端'

@@ -62,6 +62,15 @@ namespace Wbd.Gui {
             fit();
         }
 
+        void BindServerRowHeight() {
+            Action fit=()=>servers.ItemHeight=
+                TextRenderer.MeasureText("服务器",servers.Font,Size.Empty,TextFormatFlags.SingleLine).Height+
+                Math.Max(4,DeviceDpi/24);
+            Shown+=(sender,e)=>fit();
+            DpiChanged+=(sender,e)=>BeginInvoke(fit);
+            fit();
+        }
+
         static void ArrangeProfileButtons(Panel row,Control sidebar) {
             foreach(Button button in row.Controls) {
                 button.AutoSize=false;
