@@ -341,7 +341,6 @@ jobs:
     timeout-minutes: 26
     env:
       PYTHONUTF8: '1'
-      RUNNER_ENVIRONMENT: ${{ runner.environment }}
       WBD_H3111_UPLINK: '1'
       WBD_WL_PUBLIC_MODE: fixed
       WBD_WL_NATIVE_OUTER_FAMILY: '4'
@@ -418,6 +417,8 @@ jobs:
           if($LASTEXITCODE -ne 0){throw 'H2480 ethtool/tcpdump prerequisites unavailable'}
       - name: Verify exact hosted runner and commit
         shell: bash
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
         run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           test "$RUNNER_ENVIRONMENT" = github-hosted
@@ -465,6 +466,8 @@ jobs:
           Copy-Item "$dir/wbd-client.exe" "$dir/wbd-client-embedded.exe"
       - name: Verify actual selected vEthernet and authenticated TCP and UDP traffic
         shell: pwsh
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
         timeout-minutes: 6
         run: ./tools/m0_outer_windows.ps1
       - name: Confirm actual application traffic and owned Stop
