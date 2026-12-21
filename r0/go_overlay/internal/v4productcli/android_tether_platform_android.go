@@ -50,6 +50,30 @@ func androidShareFirewallBatch(table string, rows [][]string) error {
 	if table != "filter" && table != "nat" {
 		return errors.New("invalid Android sharing table")
 	}
+	return androidSharingFirewallRestore(table, rows)
+}
+
+// The optional probes must be counter-only. They cannot set a verdict,
+// destination, connmark or packet mark even in diagnostic mode.
+func androidTetherStageBatch(table string, rows [][]string) error {
+	if table != "raw" && table != "mangle" {
+		return errors.New("invalid Android sharing diagnostic table")
+	}
+	for _, row := range rows {
+		if len(row) == 0 || (row[0] != "-I" && row[0] != "-A") {
+			return errors.New("invalid Android sharing diagnostic operation")
+		}
+		for _, token := range row {
+			switch token {
+			case "-j", "--jump", "-g", "--goto":
+				return errors.New("Android sharing diagnostic requires counters only")
+			}
+		}
+	}
+	return androidSharingFirewallRestore(table, rows)
+}
+
+func androidSharingFirewallRestore(table string, rows [][]string) error {
 	var b strings.Builder
 	b.WriteString("*" + table + "\n")
 	for _, row := range rows {

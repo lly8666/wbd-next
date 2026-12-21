@@ -23,6 +23,8 @@ type androidTetherPathProbe struct {
 	selected        *rootjournal.TetherProbeTap
 	members         []*rootjournal.TetherProbeTap
 	counters        *rootjournal.TetherPathOwner
+	stages          *rootjournal.TetherPathOwner
+	kernelStart     map[string]uint64
 	membersUntested bool
 	scope           androidLiveTetherScope
 	tun             string
@@ -58,10 +60,17 @@ func startAndroidTetherPathProbe(dir string, scope androidLiveTetherScope, slot 
 		}
 		p.members = append(p.members, a)
 	}
-	p.counters, e = rootjournal.NewTetherPathProbe(androidOwnedDNSFirewall, filepath.Join(dir, androidTetherPathJournal),
-		rootjournal.TetherPathPlan{Slot: slot, Downstream: scope.name, Tun: tun, IPv4CIDR: scope.prefix.String()})
+	plan := rootjournal.TetherPathPlan{Slot: slot, Downstream: scope.name, Tun: tun, IPv4CIDR: scope.prefix.String()}
+	p.counters, e = rootjournal.NewTetherPathProbe(androidOwnedDNSFirewall, filepath.Join(dir, androidTetherPathJournal), plan)
 	if e != nil {
 		androidTetherPathLog("COUNTERS_UNAVAILABLE")
+	}
+	p.stages, e = rootjournal.NewTetherStageProbe(androidOwnedDNSFirewall, androidTetherStageBatch, dir, plan)
+	if e != nil {
+		androidTetherStageLog("UNAVAILABLE")
+	} else {
+		p.kernelStart = androidTetherKernelClues()
+		androidTetherStageLog("ARMED")
 	}
 	androidTetherPathLog("ARMED")
 	return p
@@ -111,6 +120,7 @@ func (p *androidTetherPathProbe) Close() {
 	if rpfValid && rpf == 1 {
 		androidTetherPathLog("RPF_STRICT")
 	}
+	p.closeStages(seen.Last)
 	if p.counters == nil {
 		return
 	}
@@ -161,4 +171,123 @@ func (p *androidTetherPathProbe) reportRealFIB(a netip.Addr) {
 	default:
 		androidTetherPathLog("REAL_FIB_OTHER")
 	}
+}
+
+func androidTetherStageLog(stage string) {
+	log.Print("V4_PUBLIC_ANDROID_TETHER_STAGE_" + stage)
+}
+
+func (p *androidTetherPathProbe) closeStages(source netip.Addr) {
+	if p.stages == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 1800*time.Millisecond)
+	data, e := p.stages.StageCounts(func(args ...string) (string, error) {
+		cmd := exec.CommandContext(ctx, "iptables", "-w", "1", "-t", args[0], "-vxnL", args[1])
+		cmd.Env = append(os.Environ(), "LC_ALL=C")
+		o, e := cmd.Output()
+		return string(o), e
+	})
+	cancel()
+	if e != nil {
+		androidTetherStageLog("COUNTERS_UNAVAILABLE")
+	} else {
+		for _, s := range rootjournal.TetherStageResults(data) {
+			androidTetherStageLog(s)
+		}
+		if data["icmp-PRE_END"] != 0 {
+			if mark, ok := data.ICMPMark(); ok {
+				switch {
+				case mark&rootjournal.SystemDNSInputMark != 0:
+					androidTetherStageLog("ICMP_MARK_DNSBIT")
+				case mark == 0:
+					androidTetherStageLog("ICMP_MARK_ZERO")
+				default:
+					androidTetherStageLog("ICMP_MARK_OTHER")
+				}
+				p.reportICMPMarkFIB(source, mark)
+			} else {
+				androidTetherStageLog("ICMP_MARK_MIXED_OR_UNAVAILABLE")
+			}
+		}
+		for k, now := range androidTetherKernelClues() {
+			if then, ok := p.kernelStart[k]; ok && now > then {
+				androidTetherStageLog("SHARED_" + k + "_DELTA")
+			}
+		}
+	}
+	if e = p.stages.Stop(); e != nil {
+		androidTetherStageLog("CLEANUP_UNAVAILABLE")
+	}
+}
+
+func (p *androidTetherPathProbe) reportICMPMarkFIB(source netip.Addr, mark uint32) {
+	if !source.IsValid() {
+		androidTetherStageLog("ICMP_MARK_FIB_UNAVAILABLE")
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 550*time.Millisecond)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "ip", "-4", "route", "get", rootjournal.TetherPathProbeIPv4,
+		"from", source.String(), "iif", p.scope.name, "ipproto", "icmp", "mark",
+		"0x"+strconv.FormatUint(uint64(mark), 16))
+	cmd.Env = append(os.Environ(), "LC_ALL=C")
+	b, e := cmd.Output()
+	switch {
+	case e != nil:
+		androidTetherStageLog("ICMP_MARK_FIB_UNAVAILABLE")
+	case strings.HasPrefix(strings.TrimSpace(string(b)), "local "):
+		androidTetherStageLog("ICMP_MARK_FIB_LOCAL")
+	case rootjournal.SelectedUIDRouteGetUsesTun(string(b), p.tun):
+		androidTetherStageLog("ICMP_MARK_FIB_TUN")
+	default:
+		androidTetherStageLog("ICMP_MARK_FIB_OTHER")
+	}
+}
+
+// These kernel counters are network-namespace wide. A delta is a clue
+// only and is never represented as an exact probe's drop reason.
+func androidTetherKernelClues() map[string]uint64 {
+	r := make(map[string]uint64)
+	save := func(k, x string) {
+		if v, e := strconv.ParseUint(x, 10, 64); e == nil {
+			r[k] = v
+		}
+	}
+	wanted := map[string]string{
+		"Ip.InHdrErrors": "IP_HEADER", "Ip.InAddrErrors": "IP_ADDRESS",
+		"IpExt.InNoRoutes": "NO_ROUTE", "TcpExt.IPReversePathFilter": "RPF",
+		"XfrmInPolBlock": "PLATFORM_POLICY_IN", "XfrmOutPolBlock": "PLATFORM_POLICY_OUT",
+	}
+	for _, node := range []string{"snmp", "netstat", "xfrm_stat"} {
+		b, e := os.ReadFile("/proc/net/" + node)
+		if e != nil || len(b) > 90000 {
+			continue
+		}
+		prev := make(map[string][]string)
+		for _, line := range strings.Split(string(b), "\n") {
+			words := strings.Fields(line)
+			if len(words) < 2 {
+				continue
+			}
+			key := words[0]
+			if node == "xfrm_stat" {
+				if label := wanted[key]; label != "" {
+					save(label, words[1])
+				}
+				continue
+			}
+			if header, ok := prev[key]; ok && len(header) == len(words) {
+				for i := 1; i < len(header); i++ {
+					if label := wanted[strings.TrimSuffix(key, ":")+"."+header[i]]; label != "" {
+						save(label, words[i])
+					}
+				}
+				delete(prev, key)
+			} else {
+				prev[key] = words
+			}
+		}
+	}
+	return r
 }

@@ -29,10 +29,12 @@ type TetherPathOwner struct {
 	lock *os.File
 	plan TetherPathPlan
 	fw   Runner
+	rows []tetherPathRow
 }
 type tetherPathRow struct {
 	table, chain, marker string
 	args                 []string
+	late                 bool
 }
 
 func (p TetherPathPlan) valid() bool {
@@ -48,7 +50,7 @@ func (p TetherPathPlan) rows() []tetherPathRow {
 			"-s", p.IPv4CIDR, "-d", TetherPathProbeIPv4 + "/32"}
 		args = append(args, scope...)
 		args = append(args, "-m", "comment", "--comment", m)
-		return tetherPathRow{table, chain, m, args}
+		return tetherPathRow{table: table, chain: chain, marker: m, args: args}
 	}
 	return []tetherPathRow{
 		row("raw", "PREROUTING", "raw"),
@@ -58,12 +60,18 @@ func (p TetherPathPlan) rows() []tetherPathRow {
 	}
 }
 
-func (s tetherPathRow) call(f Runner, op string) (string, error) {
-	a := []string{"-w", "1", "-t", s.table, op}
-	if op == "-I" {
-		return f(append(append(a, s.chain, "1"), s.args[1:]...)...)
+func (s tetherPathRow) change(op string) []string {
+	if op == "-I" && s.late {
+		op = "-A"
 	}
-	return f(append(a, s.args...)...)
+	if op == "-I" {
+		return append([]string{op, s.chain, "1"}, s.args[1:]...)
+	}
+	return append([]string{op}, s.args...)
+}
+
+func (s tetherPathRow) call(f Runner, op string) (string, error) {
+	return f(append([]string{"-w", "1", "-t", s.table}, s.change(op)...)...)
 }
 
 func readTetherPathJournal(path string) (TetherPathPlan, bool, error) {
@@ -92,43 +100,61 @@ func readTetherPathJournal(path string) (TetherPathPlan, bool, error) {
 	return p, true, nil
 }
 
-func (s *TetherPathOwner) has(row tetherPathRow) (bool, error) {
-	out, err := s.fw("-w", "1", "-t", row.table, "-S", row.chain)
-	if err != nil {
-		return false, err
-	}
-	n := 0
-	for _, line := range strings.Split(out, "\n") {
-		f := strings.Fields(line)
-		for i := 0; i+1 < len(f); i++ {
-			if f[i] == "--comment" && strings.Trim(f[i+1], "\"") == row.marker {
-				n++
+func (s *TetherPathOwner) states() ([]bool, error) {
+	present := make([]bool, len(s.rows))
+	listings := make(map[[2]string]map[string]int)
+	for i, row := range s.rows {
+		key := [2]string{row.table, row.chain}
+		m, exists := listings[key]
+		if !exists {
+			out, err := s.fw("-w", "1", "-t", row.table, "-S", row.chain)
+			if err != nil {
+				return nil, err
 			}
+			m = make(map[string]int)
+			for _, line := range strings.Split(out, "\n") {
+				f := strings.Fields(line)
+				for k := 0; k+1 < len(f); k++ {
+					if f[k] == "--comment" {
+						m[strings.Trim(f[k+1], "\\\"")]++
+					}
+				}
+			}
+			listings[key] = m
+		}
+		switch m[row.marker] {
+		case 0:
+		case 1:
+			if _, err := row.call(s.fw, "-C"); err != nil {
+				return nil, err
+			}
+			present[i] = true
+		default:
+			return nil, errors.New("duplicate tether observation rule")
 		}
 	}
-	if n > 1 {
-		return false, errors.New("duplicate tether observation rule")
-	}
-	if n == 0 {
-		return false, nil
-	}
-	_, err = row.call(s.fw, "-C")
-	return err == nil, err
+	return present, nil
 }
 
 func (s *TetherPathOwner) remove() error {
-	for _, row := range s.plan.rows() {
-		ok, e := s.has(row)
-		if e != nil {
-			return e
-		}
-		if ok {
+	state, e := s.states()
+	if e != nil {
+		return e
+	}
+	for i, row := range s.rows {
+		if state[i] {
 			if _, e = row.call(s.fw, "-D"); e != nil {
 				return e
 			}
 		}
-		if remain, e := s.has(row); e != nil || remain {
-			return errors.Join(e, errors.New("tether observation remove not verified"))
+	}
+	state, e = s.states()
+	if e != nil {
+		return e
+	}
+	for _, remain := range state {
+		if remain {
+			return errors.New("tether observation remove not verified")
 		}
 	}
 	if err := os.Remove(s.path); err != nil {
@@ -137,11 +163,22 @@ func (s *TetherPathOwner) remove() error {
 	return parentSync(s.path)
 }
 
+func witnessRows(p TetherPathPlan, extended bool) []tetherPathRow {
+	if extended {
+		return p.stageRows()
+	}
+	return p.rows()
+}
+
 func RecoverTetherPathProbe(f Runner, path string) error {
+	return recoverTetherPathProbe(f, path, tetherPathJournal, "tether-path-owner.lock", false)
+}
+
+func recoverTetherPathProbe(f Runner, path, name, lock string, extended bool) error {
 	if _, e := os.Lstat(path); errors.Is(e, os.ErrNotExist) {
 		return nil
 	}
-	l, e := tetherOwnerLock(path, tetherPathJournal, "tether-path-owner.lock")
+	l, e := tetherOwnerLock(path, name, lock)
 	if e != nil {
 		return e
 	}
@@ -150,26 +187,33 @@ func RecoverTetherPathProbe(f Runner, path string) error {
 	if e != nil || !ok {
 		return e
 	}
-	return (&TetherPathOwner{path: path, fw: f, plan: p}).remove()
+	return (&TetherPathOwner{path: path, fw: f, plan: p, rows: witnessRows(p, extended)}).remove()
 }
 
 func NewTetherPathProbe(f Runner, path string, p TetherPathPlan) (*TetherPathOwner, error) {
+	return newTetherPathProbe(f, nil, path, tetherPathJournal, "tether-path-owner.lock", p, false)
+}
+
+func newTetherPathProbe(f Runner, batch TetherFirewallBatch, path, name, lock string, p TetherPathPlan, extended bool) (*TetherPathOwner, error) {
 	if f == nil || !p.valid() {
 		return nil, errors.New("invalid tether observation request")
 	}
-	l, e := tetherOwnerLock(path, tetherPathJournal, "tether-path-owner.lock")
+	l, e := tetherOwnerLock(path, name, lock)
 	if e != nil {
 		return nil, e
 	}
-	s := &TetherPathOwner{path: path, fw: f, plan: p, lock: l}
+	s := &TetherPathOwner{path: path, fw: f, plan: p, lock: l, rows: witnessRows(p, extended)}
 	fail := func(e error) (*TetherPathOwner, error) { return nil, errors.Join(e, l.Close()) }
 	if _, found, e := readTetherPathJournal(path); e != nil || found {
 		return fail(errors.Join(e, errors.New("previous tether report needs recovery")))
 	}
-	for _, row := range p.rows() {
-		ok, e := s.has(row)
-		if e != nil || ok {
-			return fail(errors.Join(e, errors.New("unexpected tether observer state")))
+	state, e := s.states()
+	if e != nil {
+		return fail(e)
+	}
+	for _, ok := range state {
+		if ok {
+			return fail(errors.New("unexpected tether observer state"))
 		}
 	}
 	j, e := openNoFollow(path, syscall.O_WRONLY|syscall.O_CREAT|syscall.O_EXCL, 0600)
@@ -187,12 +231,34 @@ func NewTetherPathProbe(f Runner, path string, p TetherPathPlan) (*TetherPathOwn
 	if e = parentSync(path); e != nil {
 		return fail(errors.Join(e, s.remove()))
 	}
-	for _, row := range p.rows() {
-		if _, e = row.call(f, "-I"); e != nil {
-			return fail(errors.Join(e, s.remove()))
+	if batch == nil {
+		for _, row := range s.rows {
+			if _, e = row.call(f, "-I"); e != nil {
+				return fail(errors.Join(e, s.remove()))
+			}
 		}
-		if ok, e := s.has(row); e != nil || !ok {
-			return fail(errors.Join(e, errors.New("tether probe not installed"), s.remove()))
+	} else {
+		for _, table := range []string{"raw", "mangle"} {
+			var commands [][]string
+			for _, row := range s.rows {
+				if row.table == table {
+					commands = append(commands, row.change("-I"))
+				}
+			}
+			if len(commands) != 0 {
+				if e = batch(table, commands); e != nil {
+					return fail(errors.Join(e, s.remove()))
+				}
+			}
+		}
+	}
+	state, e = s.states()
+	if e != nil {
+		return fail(errors.Join(e, s.remove()))
+	}
+	for _, ok := range state {
+		if !ok {
+			return fail(errors.Join(errors.New("tether probe not installed"), s.remove()))
 		}
 	}
 	return s, nil
@@ -208,20 +274,32 @@ func (s *TetherPathOwner) Stop() error {
 }
 
 func (s *TetherPathOwner) Counters(read Runner) (TetherPathCounters, error) {
-	if s == nil || read == nil || s.lock == nil {
-		return TetherPathCounters{}, errors.New("probe counters not active")
+	if s == nil || len(s.rows) != 4 {
+		return TetherPathCounters{}, errors.New("legacy probe counters not active")
 	}
-	var c [4]uint64
-	listings := map[string]string{}
-	for i, row := range s.plan.rows() {
-		out, exists := listings[row.table]
+	data, e := s.counts(read)
+	if e != nil {
+		return TetherPathCounters{}, e
+	}
+	return TetherPathCounters{data[s.rows[0].marker], data[s.rows[1].marker], data[s.rows[2].marker], data[s.rows[3].marker]}, nil
+}
+
+func (s *TetherPathOwner) counts(read Runner) (map[string]uint64, error) {
+	if s == nil || read == nil || s.lock == nil {
+		return nil, errors.New("probe counters not active")
+	}
+	c := make(map[string]uint64)
+	listings := map[[2]string]string{}
+	for _, row := range s.rows {
+		key := [2]string{row.table, row.chain}
+		out, exists := listings[key]
 		if !exists {
 			var err error
 			out, err = read(row.table, row.chain)
 			if err != nil {
-				return TetherPathCounters{}, err
+				return nil, err
 			}
-			listings[row.table] = out
+			listings[key] = out
 		}
 		n := 0
 		for _, l := range strings.Split(out, "\n") {
@@ -230,18 +308,18 @@ func (s *TetherPathOwner) Counters(read Runner) (TetherPathCounters, error) {
 			}
 			p := strings.Fields(l)
 			if len(p) < 3 {
-				return TetherPathCounters{}, errors.New("invalid tether path counter")
+				return nil, errors.New("invalid tether path counter")
 			}
 			var err error
-			c[i], err = strconv.ParseUint(p[0], 10, 64)
+			c[row.marker], err = strconv.ParseUint(p[0], 10, 64)
 			if err != nil {
-				return TetherPathCounters{}, err
+				return nil, err
 			}
 			n++
 		}
 		if n != 1 {
-			return TetherPathCounters{}, fmt.Errorf("tether path counter unavailable")
+			return nil, fmt.Errorf("tether path counter unavailable")
 		}
 	}
-	return TetherPathCounters{c[0], c[1], c[2], c[3]}, nil
+	return c, nil
 }

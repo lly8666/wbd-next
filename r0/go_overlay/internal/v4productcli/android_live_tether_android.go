@@ -61,6 +61,7 @@ func recoverAndroidLiveTether() error {
         if errors.Is(e,os.ErrNotExist){continue}
         if e!=nil || !st.IsDir() || st.Mode().Perm()!=0700 {return errors.New("unverified live tether journal directory")}
         if e=rootjournal.RecoverTetherPathProbe(androidOwnedDNSFirewall,filepath.Join(dir,androidTetherPathJournal));e!=nil{log.Print("V4_PUBLIC_ANDROID_TETHER_PATH_CLEANUP_UNAVAILABLE")}
+        if e=rootjournal.RecoverTetherStageProbe(androidOwnedDNSFirewall,dir);e!=nil{log.Print("V4_PUBLIC_ANDROID_TETHER_STAGE_CLEANUP_UNAVAILABLE")}
         if e=rootjournal.RecoverTether(androidOwnedIP,androidOwnedDNSFirewall,filepath.Join(dir,tetherLiveStateName),androidOwnedIPBatch);e!=nil{return e}
         if e=rootjournal.RecoverAndroidTetherBPF(filepath.Join(dir,tetherLiveBPF));e!=nil{return e}
     }
