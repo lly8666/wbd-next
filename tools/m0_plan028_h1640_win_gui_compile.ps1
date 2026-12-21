@@ -1,4 +1,4 @@
-param([string]$LegacyRoot,[string]$OutputDirectory,[string]$SourceSHA,[string]$Version)
+﻿param([string]$LegacyRoot,[string]$OutputDirectory,[string]$SourceSHA,[string]$Version,[switch]$IncludeUplink)
 $ErrorActionPreference='Stop'
 if($SourceSHA -notmatch '^[0-9a-f]{40}$' -or $Version -notmatch '^[A-Za-z0-9.-]+$'){throw 'invalid exact GUI build source/version'}
 $root=[IO.Path]::GetFullPath($LegacyRoot)
@@ -73,6 +73,14 @@ $stopHelper=@'
         }
 '@
 $portableText=$portableText.Replace($stopHelperAnchor,$stopHelper+[Environment]::NewLine+$stopHelperAnchor)
+if($IncludeUplink) {
+ $start='"--native-v4-product --control-stdin --config " + Quote(config)'
+ $validate='"--check-config --config " + Quote(config)'
+ foreach($anchor in @($start,$validate)) {
+  if(([regex]::Matches($portableText,[regex]::Escape($anchor))).Count -ne 1){throw 'Windows uplink launch anchor drift'}
+  $portableText=$portableText.Replace($anchor,$anchor+' + WindowsUplinkSelection.NativeArgs(store)')
+ }
+}
 $portableDerived=Join-Path $out 'Portable-winxdp.cs'
 [IO.File]::WriteAllText($portableDerived,$portableText,[Text.UTF8Encoding]::new($false))
 $source[0]=$portableDerived
@@ -198,6 +206,15 @@ if(([regex]::Matches($sourceText,[regex]::Escape($qualityStatusAnchor))).Count -
 }
 $sourceText=$sourceText.Replace($qualityStatusAnchor,$qualityStatusReplace)
 
+if($IncludeUplink) {
+ $class='public sealed class MainForm : Form'
+ $panel='AddWide(fields, bar); AddWide(fields, Note("外层支持 IPv4 和 IPv6'
+ foreach($anchor in @($class,$panel)) {
+  if(([regex]::Matches($sourceText,[regex]::Escape($anchor))).Count -ne 1){throw 'Windows uplink network panel anchor drift'}
+ }
+ $sourceText=$sourceText.Replace($class,'public sealed partial class MainForm : Form').Replace($panel,'AddWide(fields, BuildWindowsUplinkPanel()); '+$panel)
+ $source+=(Join-Path $PSScriptRoot 'm0_h3111_windows_uplink_ui.cs')
+}
 [IO.File]::WriteAllText($derivedMain,$sourceText,[Text.UTF8Encoding]::new($false))
 # Run the source-donor GUI field-by-field / actual Go --check-config regression
 # with the 029B/H2202 additions: stale test fixture must not be mistaken for
@@ -380,6 +397,29 @@ $h2226QualityTests=@'
 '@
 $tests=$tests.Replace($h2226QualityTestAnchor,$h2226QualityTestAnchor+[Environment]::NewLine+$h2226QualityTests)
 
+if($IncludeUplink) {
+ $anchor='                Assert(DriverSetup.XdpVersion=="1.4.0","WinXDP release driver version");'
+ if(([regex]::Matches($tests,[regex]::Escape($anchor))).Count -ne 1){throw 'Windows uplink GUI QA anchor drift'}
+ $more=@'
+                var originalUplink=WindowsUplinkSelection.Read(store);
+                var uplinkGuid=new Guid("27b22923-8dba-42b6-a047-27a88c78daf2");
+                try {
+                    WindowsUplinkSelection.Save(store,null);
+                    Assert(WindowsUplinkSelection.NativeArgs(store)=="","legacy/default profiles add no uplink constraint");
+                    Assert(WindowsUplinkSelection.ApplyReceipt(store,new WindowsUplinkSelection{
+                        Guid=uplinkGuid.ToString("D"),Alias="vEthernet (测试)" }),"host interface receipt saved");
+                    Assert(WindowsUplinkSelection.NativeArgs(store)==" --uplink-guid "+uplinkGuid.ToString("D"),"same saved GUID reaches native launch and validate");
+                    Assert(!WindowsUplinkSelection.ApplyReceipt(store,new WindowsUplinkSelection{Removed=new[]{Guid.NewGuid().ToString("D")}}),"unrelated cleanup does not clear uplink");
+                    Assert(WindowsUplinkSelection.ApplyReceipt(store,new WindowsUplinkSelection{Removed=new[]{uplinkGuid.ToString("D")}})&&
+                        WindowsUplinkSelection.NativeArgs(store)=="","owned rollback restores system automatic");
+                    using(var uplinkForm=new MainForm(store,new FakeSession(),()=>new DependencyState())){
+                        Assert(uplinkForm.Controls.Find("ConfigureWindowsUplink",true).Length==1&&
+                            uplinkForm.Controls.Find("AutoWindowsUplink",true).Length==1,"uplink choices visible in Windows network page");
+                    }
+                } finally { WindowsUplinkSelection.Save(store,originalUplink); }
+'@
+ $tests=$tests.Replace($anchor,$more+[Environment]::NewLine+$anchor)
+}
 $derivedTests=Join-Path $out 'GuiTests-h2204-control-v2.cs'
 [IO.File]::WriteAllText($derivedTests,$tests,[Text.UTF8Encoding]::new($false))
 $source[2]=$derivedTests

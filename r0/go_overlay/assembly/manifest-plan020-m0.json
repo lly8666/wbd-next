@@ -1627,7 +1627,7 @@
       "kind": "create",
       "path": "cmd/wbd-client/m0_native_v4_dispatch_windows.go",
       "overlay_path": "r0/go_overlay/cmd/wbd-client/m0_native_v4_dispatch_windows.go",
-      "result_blob": "7a6051694df3b6b5c45ff8121733df0dc47d2da0"
+      "result_blob": "b1fcb025256afc180fec087bdc2acb704aebd289"
     },
     {
       "kind": "create",
@@ -1639,7 +1639,7 @@
       "kind": "create",
       "path": "cmd/wbd-client/m0_native_v4_windows.go",
       "overlay_path": "r0/go_overlay/cmd/wbd-client/m0_native_v4_windows.go",
-      "result_blob": "415a60714a848be23a57c0192a39af70382c7452"
+      "result_blob": "48c7cc511d41ad4b0ada291e29c5079924ff5059"
     },
     {
       "kind": "create",
@@ -1977,7 +1977,7 @@
       "kind": "create",
       "path": "internal/v4productcli/linux.go",
       "overlay_path": "r0/go_overlay/internal/v4productcli/linux.go",
-      "result_blob": "7da212abad6a6e3f0516adeb2ccffeb55b11ce06"
+      "result_blob": "73dc84fc487bc69084dabaa3a11f0561cfd0c970"
     },
     {
       "kind": "replace",
@@ -2058,7 +2058,7 @@
       "kind": "create",
       "path": "internal/v4productcli/game_linux.go",
       "overlay_path": "r0/go_overlay/internal/v4productcli/game_linux.go",
-      "result_blob": "2f083bac42a477147a89b8fee76d5b881d33bb7a"
+      "result_blob": "b5a6a38706f29eafb97e7ca579bc4c1a53d74c31"
     },
     {
       "kind": "create",
@@ -2086,9 +2086,21 @@
     },
     {
       "kind": "create",
+      "path": "internal/windowsclient/selected_uplink_windows_test.go",
+      "overlay_path": "r0/go_overlay/internal/windowsclient/selected_uplink_windows_test.go",
+      "result_blob": "7554d6c1e2f2538dce64090e74f900b186d1c2bd"
+    },
+    {
+      "kind": "create",
+      "path": "internal/windowsclient/native_selected_uplink_windows.go",
+      "overlay_path": "r0/go_overlay/internal/windowsclient/native_selected_uplink_windows.go",
+      "result_blob": "46f0ae7be97d3e4772ec84eca47b0e4ce7f7c6c9"
+    },
+    {
+      "kind": "create",
       "path": "internal/windowsclient/native_bootstrap_dns_windows.go",
       "overlay_path": "r0/go_overlay/internal/windowsclient/native_bootstrap_dns_windows.go",
-      "result_blob": "10ed129b951a4ddb2518f164b2ec279f36f86d8c"
+      "result_blob": "d1a67659716429106025e7f1378de0324bc7cdd6"
     },
     {
       "kind": "create",
@@ -2256,7 +2268,7 @@
       "kind": "create",
       "path": "internal/v4productcli/full_cone_linux.go",
       "overlay_path": "r0/go_overlay/internal/v4productcli/full_cone_linux.go",
-      "result_blob": "cdb9e6c6a8add6177f9e559dc99720f878eb545d"
+      "result_blob": "f84ecbd9ed1e6ca7799aba1cc0764102ff38ee63"
     },
     {
       "kind": "create",
@@ -2362,7 +2374,7 @@
       "kind": "create",
       "path": "internal/windowsclient/native_ipv6_underlay_windows.go",
       "overlay_path": "r0/go_overlay/internal/windowsclient/native_ipv6_underlay_windows.go",
-      "result_blob": "7f10f81bc0102d1479e77b1a3bfbf44c8852ca14"
+      "result_blob": "1b8f3ad77e2b2816ac9403c743ed44827230a266"
     },
     {
       "kind": "create",

@@ -303,7 +303,7 @@ function Get-UoStatus($Vnic,[string]$Peer) {
     }
     $pRoute = if ($Peer) { @(Get-UoPeerRoute $Peer) } else { @() }
     $okPeer = $Peer -and @($pRoute).Count -eq 1 -and $pRoute[0].InterfaceIndex -eq $Vnic.ifIndex
-    return [pscustomobject]@{Alias=[string]$Vnic.Name;Index=[int]$Vnic.ifIndex;Families=@($families);Peer=$Peer;PeerOk=[bool]$okPeer;
+    return [pscustomobject]@{Alias=[string]$Vnic.Name;Guid=([guid]$Vnic.InterfaceGuid).ToString('D');Index=[int]$Vnic.ifIndex;Families=@($families);Peer=$Peer;PeerOk=[bool]$okPeer;
         Ready=([bool]$okPeer -or @($families | Where-Object { $_.Address -and $_.Gateway }).Count -gt 0)}
 }
 function Wait-UoStatus($Switch,[string]$Peer) {
@@ -594,10 +594,10 @@ function Apply-Uo([string]$AdapterId,[string]$Peer,[bool]$Prefer,[bool]$Local,[b
     }
 }
 function Invoke-WbdUplink {
-    param([ValidateSet('List','Check','Apply','Undo','InspectHyperV','InstallHyperV')][string]$Operation,[string]$AdapterId='',[string]$Peer='',
+    param([ValidateSet('List','Check','Apply','Undo','ListExternal','InspectHyperV','InstallHyperV')][string]$Operation,[string]$AdapterId='',[string]$Peer='',
         [bool]$Prefer=$false,[bool]$Local=$false,[bool]$Confirmed=$false)
     $ErrorActionPreference='Stop'
-    $status=$null; $message=''; $adapters=@(); $ok=$true; $statePresent=$false; $hv=$null; $resume=''
+    $status=$null; $message=''; $adapters=@(); $ok=$true; $statePresent=$false; $hv=$null; $resume=''; $external=@(); $removed=''
     $gate = New-Object Threading.Mutex($false,'Global\WBD-Uplink-Setup-v1')
     $locked=$false
     try {
@@ -638,9 +638,21 @@ function Invoke-WbdUplink {
                 $status=Get-UoStatus $v $peerIp
                 $message='已读取实际系统选路；还需 WBD 真连接验证。'
             }
+            'ListExternal' {
+                if (!(Test-UoHyperVReady)) { throw 'Hyper-V 本机服务未就绪。可先检查兼容性。' }
+                $external=@(foreach ($sw in @(Get-UoSwitches | Where-Object {$_.SwitchType -eq 'External' -and $_.AllowManagementOS})) {
+                    $v=Get-UoHost $sw
+                    if ($v -and $v.Status -eq 'Up') {
+                        $q=Get-UoStatus $v ''
+                        if ($q.Ready) { [pscustomobject]@{Name=$sw.Name;Guid=$q.Guid;Alias=$q.Alias} }
+                    }
+                })
+                $message='仅列出有宿主出口的外部交换机。选用它不会改动交换机或网卡。'
+            }
             'Undo' {
                 if ($state) { Assert-UoChange $Local $Confirmed }
                 $message=Undo-Uo $state
+                if ($state) { $removed=$state.VnicId }
                 $statePresent=$false
             }
         }
@@ -652,5 +664,5 @@ function Invoke-WbdUplink {
         $gate.Dispose()
     }
     [ordered]@{Ok=$ok;Message=$message;State=$statePresent;Adapters=@($adapters);Status=$status;
-        HyperVState=$(if ($hv) { $hv.State });Features=@(if ($hv){ $hv.Features });ResumeAdapter=$resume} | ConvertTo-Json -Depth 7 -Compress
+        HyperVState=$(if ($hv) { $hv.State });Features=@(if ($hv){ $hv.Features });ResumeAdapter=$resume;RemovedVnic=$removed;External=@($external)} | ConvertTo-Json -Depth 7 -Compress
 }

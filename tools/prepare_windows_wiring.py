@@ -217,7 +217,30 @@ def prepare(root, legacy, output, source, spec):
     original = original.replace(cfg_anchor,
         'ServerName: *serverName, RouteKey: routeKey, VerifyServer: *tlsVerifyServer, Timeout: 15 * time.Second,')
 
+    # Optional WBD-local upstream identity. No wire or global OS metric change.
+    anchors = [
+        ('\t\tcontrolStdin       = flag.Bool("control-stdin",', '\t\touterUplinkGUID = flag.String("uplink-guid", "", "optional Windows host adapter GUID; empty is automatic")\n\t\tcontrolStdin       = flag.Bool("control-stdin",'),
+        ('\tif handleVersion() {\n', '\tif err := windowsclient.ValidateWindowsUplinkGUID(*outerUplinkGUID); err != nil { return err }\n\tif handleVersion() {\n'),
+        ('ServerIP:serverIP,ServerHost:serverHost,ServerPort:', 'OuterUplinkGUID:*outerUplinkGUID,ServerIP:serverIP,ServerHost:serverHost,ServerPort:'),
+    ]
+    for before, after in anchors:
+        need(original.count(before) == 1, "Windows selected uplink CLI anchor: " + before[:45])
+        original = original.replace(before, after)
     cli.write_text(original, encoding="utf-8", newline="\n")
+    route_path = legacy / "internal" / "windowsclient" / "underlay_windows.go"
+    ra = git(legacy, "show", ORIGINAL + ":internal/windowsclient/underlay_windows.go").decode("utf-8")
+    need(route_path.read_text(encoding="utf-8") == ra, "Windows IPv4 original underlay drift")
+    start = "func DiscoverPhysicalUnderlay(server4 netip.Addr, excludedInterfaceIndex uint32) (PhysicalUnderlay, error) {"
+    call = "routes, err := nativeIPv4Routes(adapters, server4, excludedInterfaceIndex)"
+    need(ra.count(start) == ra.count(call) == 1, "Windows IPv4 route scope anchors")
+    ra = ra.replace(start, start + """
+	return DiscoverPhysicalUnderlayOnInterface(server4, excludedInterfaceIndex, 0)
+}
+
+// A nonzero uplink restricts existing Windows route candidates only.
+func DiscoverPhysicalUnderlayOnInterface(server4 netip.Addr, excludedInterfaceIndex, uplink uint32) (PhysicalUnderlay, error) {""")
+    ra = ra.replace(call, "routes, err := nativeIPv4Routes(scopeWindowsIPv4Adapters(adapters, uplink), server4, excludedInterfaceIndex)")
+    route_path.write_text(ra, encoding="utf-8", newline="\n")
     receipt = {"source_sha": source, "key_source": src,
                "windows_cli": "derived_before_TLS_no_wire_modification",
                "cli_rejects_legacy_mixed": True, "secret_check_config_redacted": True}

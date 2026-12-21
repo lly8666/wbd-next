@@ -87,6 +87,13 @@ func physicalBootstrapExactGuestNextHop(c faketcp.PhysicalDNSConfig,
 // queries the system/NIC DNS list or another route-probe address.
 func ResolveServerFromOriginalPhysical(ctx context.Context,host,alias string,
  resolver netip.Addr)(PhysicalServerResolution,error){
+ return ResolveServerFromPhysicalUplink(ctx,host,alias,resolver,0)
+}
+
+// ResolveServerFromPhysicalUplink applies the same single-resolver policy
+// on the explicitly chosen host adapter, if any.
+func ResolveServerFromPhysicalUplink(ctx context.Context,host,alias string,
+ resolver netip.Addr,uplink uint32)(PhysicalServerResolution,error){
  if ctx==nil||ctx.Err()!=nil||host==""||alias==""||
   !resolver.Is4()||!resolver.IsGlobalUnicast()||
   resolver.IsLoopback()||resolver.IsMulticast()||resolver.IsLinkLocalUnicast(){
@@ -96,7 +103,7 @@ func ResolveServerFromOriginalPhysical(ctx context.Context,host,alias string,
  if itf,e:=net.InterfaceByName(alias);e==nil&&itf.Index>0{excluded=uint32(itf.Index)}
  // Exclude the owned Wintun from actual selected routes even after /1
  // capture; the underlay owns this source IP and packet device.
- physical,e:=DiscoverPhysicalUnderlay(resolver,excluded)
+ physical,e:=DiscoverPhysicalUnderlayOnInterface(resolver,excluded,uplink)
  if e!=nil{return PhysicalServerResolution{},fmt.Errorf("%w: original physical route for dns.direct %s: %v",ErrServerBootstrapDNS,resolver,e)}
  if physical.InterfaceIndex==0||physical.InterfaceIndex==excluded||
   !physical.Source4.Is4()||physical.PacketDevice==""{

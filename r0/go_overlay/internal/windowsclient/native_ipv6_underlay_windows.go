@@ -180,6 +180,10 @@ func (r IPv6PhysicalRoute) NpcapConfig(local, remote uint16) (faketcp.NpcapConfi
 // real physical IPv4 interface for the configured resolver only when
 // such business is enabled; neither ARP nor a second WinXDP owner is needed.
 func SelectDirectIPv4Source(resolver netip.Addr, alias string) (netip.Addr, uint32, error) {
+	return SelectDirectIPv4SourceOnInterface(resolver, alias, 0)
+}
+
+func SelectDirectIPv4SourceOnInterface(resolver netip.Addr, alias string, uplink uint32) (netip.Addr, uint32, error) {
 	var excluded uint32
 	if iface, err := net.InterfaceByName(alias); err == nil {
 		excluded = uint32(iface.Index)
@@ -188,7 +192,7 @@ func SelectDirectIPv4Source(resolver netip.Addr, alias string) (netip.Addr, uint
 	if err != nil {
 		return netip.Addr{}, 0, err
 	}
-	routes, err := nativeIPv4Routes(adapters, resolver, excluded)
+	routes, err := nativeIPv4Routes(scopeWindowsIPv4Adapters(adapters, uplink), resolver, excluded)
 	if err != nil {
 		return netip.Addr{}, 0, err
 	}

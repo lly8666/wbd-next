@@ -297,10 +297,18 @@ func m0WindowsPhysicalIPv6WithoutWintun(peer netip.Addr,tunAlias string)(m0Windo
  return best,nil
 }
 
-func m0WindowsSelectedPhysicalPath(peer netip.Addr,tunAlias string)(m0WindowsPhysicalPath,error){
+func m0WindowsSelectedPhysicalPath(peer netip.Addr,tunAlias,uplinkGUID string)(m0WindowsPhysicalPath,error){
  var zero m0WindowsPhysicalPath
+ uplink,err:=windowsclient.WindowsUplinkIndex(uplinkGUID)
+ if err!=nil{return zero,err}
  if peer.Is6(){
-  route,err:=windowsclient.SelectIPv6PhysicalRoute(peer)
+  var route windowsclient.IPv6PhysicalRoute
+  if uplink!=0{
+   route,_,_,err=windowsclient.IPv6PhysicalRouteOnInterface(peer,uplink)
+   if err!=nil{return zero,fmt.Errorf("selected Windows uplink has no usable IPv6 route: %w",err)}
+  }else{
+   route,err=windowsclient.SelectIPv6PhysicalRoute(peer)
+  }
   if err!=nil{
    // With only our capture route preferred, source selection may
    // reject the Wintun before returning its interface index.
@@ -308,13 +316,16 @@ func m0WindowsSelectedPhysicalPath(peer netip.Addr,tunAlias string)(m0WindowsPhy
   }
   iface,err:=net.InterfaceByIndex(int(route.InterfaceIndex))
   if err!=nil{return zero,err}
-  if strings.EqualFold(iface.Name,tunAlias){return m0WindowsPhysicalIPv6WithoutWintun(peer,tunAlias)}
+  if strings.EqualFold(iface.Name,tunAlias){
+   if uplink!=0{return zero,windowsclient.ErrPhysicalUnderlay}
+   return m0WindowsPhysicalIPv6WithoutWintun(peer,tunAlias)
+  }
   if iface.Flags&net.FlagUp==0||len(iface.HardwareAddr)!=6{return zero,windowsclient.ErrN4NativeGuard}
   mtu,err:=m0WindowsPhysicalNLMTU(route.InterfaceIndex,true)
   if err!=nil{return zero,err}
   return m0WindowsPhysicalPath{ifindex:route.InterfaceIndex,route6:route,physicalMTU:mtu},nil
  }
- underlay,err:=windowsclient.DiscoverPhysicalUnderlay(peer,0)
+ underlay,err:=windowsclient.DiscoverPhysicalUnderlayOnInterface(peer,0,uplink)
  if err!=nil{return zero,err}
  iface,err:=net.InterfaceByIndex(int(underlay.InterfaceIndex))
  if err!=nil{return zero,err}
@@ -419,9 +430,9 @@ func m0WindowsPhysicalPathLivenessChanged(current,next m0WindowsPhysicalPath,err
 // notifications are asynchronous IP Helper subscriptions. Their WinAPI callbacks only wake one buffered
 // channel; actual OS readback, TLS, WFP and Stop remain on ordinary Go threads.
 func watchM0WindowsOriginalPhysicalPath(
- parent context.Context,peer netip.Addr,tunAlias string,
+ parent context.Context,peer netip.Addr,tunAlias,uplinkGUID string,
 )(<-chan struct{},func(),error){
- baseline,err:=m0WindowsSelectedPhysicalPath(peer,tunAlias)
+ baseline,err:=m0WindowsSelectedPhysicalPath(peer,tunAlias,uplinkGUID)
  if err!=nil{return nil,nil,err}
  dll:=windows.NewLazySystemDLL("iphlpapi.dll")
  routeProc:=dll.NewProc("NotifyRouteChange2")
@@ -458,7 +469,7 @@ func watchM0WindowsOriginalPhysicalPath(
   return nil,nil,syscall.Errno(status)
  }
  // Cover NIC/source/MTU transition between baseline and native subscription setup.
- if latest,e:=m0WindowsSelectedPhysicalPath(peer,tunAlias);e==nil&&latest!=baseline{
+ if latest,e:=m0WindowsSelectedPhysicalPath(peer,tunAlias,uplinkGUID);e==nil&&latest!=baseline{
   select{case raw<-struct{}{}:default:}
  }
  ctx,cancel:=context.WithCancel(parent)
@@ -489,7 +500,7 @@ func watchM0WindowsOriginalPhysicalPath(
     pending.push(time.Now())
    case <-liveness.C:
     // Same goroutine, cold path only: no second watcher or new callback.
-    next,e:=m0WindowsSelectedPhysicalPath(peer,tunAlias)
+    next,e:=m0WindowsSelectedPhysicalPath(peer,tunAlias,uplinkGUID)
     if peer.Is4()&&os.Getenv("WBD_PLAN028_WSL_OWNED_MTU_ONLY")=="1"&&
      os.Getenv("GITHUB_ACTIONS")=="true"{
      fmt.Printf("WBD_WINDOWS_NATIVE_IPV4_NLMTU_LIVENESS_SAMPLE ifindex=%d current_mtu=%d observed_mtu=%d observed_source4=%s error=%t source=GetIpInterfaceEntry_1Hz\n",
@@ -508,7 +519,7 @@ func watchM0WindowsOriginalPhysicalPath(
    if timer!=nil{timer.Stop()}
    if !fired{continue}
    pending.clear()
-   next,e:=m0WindowsSelectedPhysicalPath(peer,tunAlias)
+   next,e:=m0WindowsSelectedPhysicalPath(peer,tunAlias,uplinkGUID)
    if peer.Is4()&&os.Getenv("WBD_PLAN028_WSL_OWNED_MTU_ONLY")=="1"&&
     os.Getenv("GITHUB_ACTIONS")=="true"{
     fmt.Printf("WBD_WINDOWS_NATIVE_IPV4_NLMTU_EVENT_RECHECK ifindex=%d old_mtu=%d new_mtu=%d error=%t source=GetIpInterfaceEntry\n",
@@ -656,7 +667,9 @@ func runM0NativeV4Windows(o m0NativeV4Options)error{
   if stopPathWatch==nil||o.ServerHost!=""{
    if stopPathWatch!=nil{stopPathWatch();stopPathWatch=nil}
    if o.ServerHost!=""{
-    resolved,e:=windowsclient.ResolveServerFromOriginalPhysical(ctx,o.ServerHost,o.AdapterAlias,o.DirectDNS4)
+    uplink,e:=windowsclient.WindowsUplinkIndex(o.OuterUplinkGUID)
+    if e!=nil{return e}
+    resolved,e:=windowsclient.ResolveServerFromPhysicalUplink(ctx,o.ServerHost,o.AdapterAlias,o.DirectDNS4,uplink)
     if e!=nil{return fmt.Errorf("PLAN029 physical DNS server address: %w",e)}
     o.ServerIP=resolved.Selected
     version,qtype:=4,"A"
@@ -665,7 +678,7 @@ func runM0NativeV4Windows(o m0NativeV4Options)error{
      generation,o.ServerHost,version,o.ServerIP,resolved.PhysicalSource4,resolved.PhysicalIfIndex,resolved.Resolver4,len(resolved.Candidates),qtype)
    }
    var e error
-   pathChanged,stopPathWatch,e=watchM0WindowsOriginalPhysicalPath(ctx,o.ServerIP,o.AdapterAlias)
+   pathChanged,stopPathWatch,e=watchM0WindowsOriginalPhysicalPath(ctx,o.ServerIP,o.AdapterAlias,o.OuterUplinkGUID)
    if e!=nil{return fmt.Errorf("original Windows route/address subscription: %w",e)}
   }
   if err:=windowsclient.ValidateDedicatedDNSCapture4(ctx,o.DedicatedDNSCapture4,o.ServerIP);err!=nil{return err}
@@ -750,9 +763,14 @@ func runM0NativeV4WindowsGeneration(ctx context.Context,o m0NativeV4Options,
  // The selected outer family is fixed for this generation, including
  // same-interface lane renewal. Only exact Stop allows DNS to reselect.
  ipv6:=o.ServerIP.Is6()
- selected,err:=m0WindowsSelectedPhysicalPath(o.ServerIP,o.AdapterAlias)
+ selected,err:=m0WindowsSelectedPhysicalPath(o.ServerIP,o.AdapterAlias,o.OuterUplinkGUID)
  if err!=nil{return err}
  physical:=selected.physicalMTU
+ var uplink uint32
+ if o.OuterUplinkGUID!=""{
+  uplink=selected.ifindex
+  fmt.Printf("WBD_WINDOWS_SELECTED_UPLINK ifindex=%d address_bits=%d\n",uplink,o.ServerIP.BitLen())
+ }
  var underlay windowsclient.PhysicalUnderlay
  directSource,directIndex:=selected.source4,selected.ifindex
  if ipv6{
@@ -761,11 +779,11 @@ func runM0NativeV4WindowsGeneration(ctx context.Context,o m0NativeV4Options,
   // No made-up IPv4 peer, route or Direct source on IPv6-only networks.
   directSource=netip.IPv4Unspecified()
   if m0WindowsEffectiveRouteMode(o)!="all"{
-   directSource,directIndex,err=windowsclient.SelectDirectIPv4Source(o.DirectDNS4,o.AdapterAlias)
+   directSource,directIndex,err=windowsclient.SelectDirectIPv4SourceOnInterface(o.DirectDNS4,o.AdapterAlias,uplink)
    if err!=nil{return err}
   }
  }else{
-  underlay,err=windowsclient.DiscoverPhysicalUnderlay(o.ServerIP,0)
+  underlay,err=windowsclient.DiscoverPhysicalUnderlayOnInterface(o.ServerIP,0,uplink)
   if err!=nil{return err}
   if selected.ifindex!=underlay.InterfaceIndex||selected.source4!=underlay.Source4{
    return windowsclient.ErrN4NativeGuard
@@ -840,7 +858,7 @@ func runM0NativeV4WindowsGeneration(ctx context.Context,o m0NativeV4Options,
    // Reauthorize only on the actual selected OS source4 of this same
    // physical ifindex and already verified WSL guest. No cached source
    // or raw TLS packet can authorize a new route.
-   if selected,liveErr:=m0WindowsSelectedPhysicalPath(o.ServerIP,o.AdapterAlias);liveErr==nil&&
+   if selected,liveErr:=m0WindowsSelectedPhysicalPath(o.ServerIP,o.AdapterAlias,o.OuterUplinkGUID);liveErr==nil&&
     m0WindowsVerifiedGuestSourceRebound(generation,sourceIP,underlay.Source4,underlay.InterfaceIndex,selected){
     source4Verified=true
     fmt.Printf("WBD_PLAN028_WINDOWS_VERIFIED_NATIVE_SOURCE4_REBOUND generation=%d ifindex=%d source4=%s source=os_selected_egress_only\n",
@@ -852,7 +870,7 @@ func runM0NativeV4WindowsGeneration(ctx context.Context,o m0NativeV4Options,
   if os.Getenv("GITHUB_ACTIONS")=="true"&&
    os.Getenv("WBD_PLAN028_WSL_OWNED_SWITCH")=="1"&&
    parseErr==nil&&ipErr==nil&&srcErr==nil{
-   if selected,e:=m0WindowsSelectedPhysicalPath(o.ServerIP,o.AdapterAlias);e==nil{
+   if selected,e:=m0WindowsSelectedPhysicalPath(o.ServerIP,o.AdapterAlias,o.OuterUplinkGUID);e==nil{
     ownedGuestOnLink=m0WindowsVerifiedOwnedWSLRoute(true,generation,
      guestIP,o.ServerIP,sourceIP,underlay.Source4,underlay.InterfaceIndex,selected)||
      m0WindowsVerifiedOwnedWSLMTUShrink(true,

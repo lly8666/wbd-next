@@ -33,6 +33,7 @@ type m0NativeV4Options struct {
  AutoLease bool
  RecordCipher uint8 // exact per-client protected V4 AEAD, never a server-global switch
  AdapterAlias,StatePath string
+ OuterUplinkGUID string // optional Windows host adapter, cold selection only
  DNSServers4 []netip.Addr
  DedicatedDNSCapture4 []netip.Addr // optional owned /32s for explicitly named dedicated resolvers
  DirectDNS4 netip.Addr // original physical cold bootstrap, single configured DNS

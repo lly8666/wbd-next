@@ -1,4 +1,4 @@
-param([string]$BuildRoot='xdp-build',[string]$LegacyRoot='legacy',[string]$SourceSHA=$env:GITHUB_SHA)
+﻿param([string]$BuildRoot='xdp-build',[string]$LegacyRoot='legacy',[string]$SourceSHA=$env:GITHUB_SHA,[string]$UplinkSdkInclude="")
 $ErrorActionPreference='Stop'
 $build=[IO.Path]::GetFullPath($BuildRoot)
 $portable=Join-Path $build 'portable'
@@ -7,8 +7,14 @@ $m=Get-Content (Join-Path $build 'manifest.json') -Raw | ConvertFrom-Json
 if($m.source_sha -ne $SourceSHA){throw 'source identity'}
 Copy-Item (Join-Path $build 'wbd-client-embedded.exe') (Join-Path $portable 'wbd-client.exe')
 Copy-Item (Join-Path $build 'wbd_engine.dll') $portable
-& "$PSScriptRoot/m0_plan028_h1640_win_gui_compile.ps1" -LegacyRoot $LegacyRoot -OutputDirectory $portable -SourceSHA $SourceSHA -Version 'WinXDP-1.4'
+$integrated=![string]::IsNullOrWhiteSpace($UplinkSdkInclude)
+$version=if($integrated){'H3111'}else{'WinXDP-1.4'}
+& "$PSScriptRoot/m0_plan028_h1640_win_gui_compile.ps1" -LegacyRoot $LegacyRoot -OutputDirectory $portable -SourceSHA $SourceSHA -Version $version -IncludeUplink:$integrated
 if($LASTEXITCODE -ne 0){throw 'GUI build failed'}
+if($integrated){
+ & "$PSScriptRoot/windows-uplink-configurator/BuildUplink.ps1" -OutputDirectory $portable -SdkInclude $UplinkSdkInclude
+ if($LASTEXITCODE -ne 0){throw 'bundled uplink chooser build failed'}
+}
 # Ship exact Microsoft MIT runtime; omit debug symbols, eBPF tools and PA setup.
 nuget install Microsoft.XDP-for-Windows.Runtime.x64 -Version 1.4.0 -OutputDirectory xdp-release-deps -NonInteractive
 if($LASTEXITCODE -ne 0){throw 'WinXDP 1.4 runtime unavailable'}
@@ -44,6 +50,16 @@ WBD Windows x64 / WinXDP 1.4 + Wintun 0.14.1
 WinXDP API 就绪不等于当前物理网卡 Native 模式可用或业务已连通。
 微软 WinXDP MIT、Wintun 官方分发许可见 licenses。
 '@ | Set-Content -Encoding UTF8 (Join-Path $portable 'README-安装.txt')
+if($integrated){
+ @'
+虚拟交换机出口（可选）：断开 WBD，进「网络 → 虚拟交换机配置／注销」。
+可选用已经连通的外部交换机，或选 Wi-Fi / 有线网卡后配置，再按「选用当前出口」。
+默认仍由 Windows 自动选路；选择仅影响 WBD 的外层及已有的物理 DNS/直连路径，不调整 Windows 默认路由优先级。
+专业版已经具备 Hyper-V 核心服务时，不用装图形管理器。家庭版未证实同等物理出口可用。
+断开/退出只清理 WBD 隧道；切回「使用系统自动出口」不会删除交换机。想拆除本客户端创建的配置，请断开后通过「注销／恢复网卡」操作。
+此版开始的交换机记录独立保留；旧工具或其他程序创建的交换机可以选用，但不会被本客户端删除。
+'@ | Add-Content -Encoding UTF8 (Join-Path $portable 'README-安装.txt')
+}
 $files=[ordered]@{}
 Get-ChildItem $portable -File -Recurse | Sort-Object FullName | ForEach-Object {
  $key=[IO.Path]::GetRelativePath($portable,$_.FullName).Replace('\','/')

@@ -27,7 +27,13 @@ internal static class UplinkProgram
     {
         using (var ps = PowerShell.Create())
         {
-            ps.AddScript(ReadResource("Wbd.Uplink.Backend"), false).Invoke();
+            string backend=ReadResource("Wbd.Uplink.Backend");
+#if WBD_CLIENT_UPLINK
+            // This client namespace is stable across future builds. Do not migrate or
+            // mutate a pre-integration standalone tool's transaction.
+            backend+="\r\n$script:WbdUpKey = 'HKLM:\\SOFTWARE\\WBD-Windows-Client-Uplink'\r\n";
+#endif
+            ps.AddScript(backend, false).Invoke();
             if (ps.HadErrors) throw new InvalidOperationException(ps.Streams.Error[0].ToString());
             ps.Commands.Clear();
             ps.AddCommand("Invoke-WbdUplink").AddParameter("Operation",operation).AddParameter("AdapterId",id)
@@ -143,6 +149,18 @@ internal static class UplinkProgram
             catch(Exception e){using (var output=new StreamWriter(Console.OpenStandardOutput(),new UTF8Encoding(false)))
                 output.WriteLine(Json.Serialize(new{result="FAIL",error=e.Message}));return 1;}
         }
+        if(args.Length==1 && args[0]=="--choose-for-wbd")
+        {
+            using(var chooser=new UplinkForm(true))
+            {
+                Application.Run(chooser);
+                using(var output=new StreamWriter(Console.OpenStandardOutput(),new UTF8Encoding(false)))
+                    output.WriteLine(Json.Serialize(new{
+                        Guid=chooser.SelectedGuid, Alias=chooser.SelectedAlias, Removed=chooser.RemovedVnics.ToArray()
+                    }));
+            }
+            return 0;
+        }
         if(args.Length!=0)return 2;
         Application.Run(new UplinkForm());
         return 0;
@@ -161,20 +179,28 @@ internal sealed class UplinkForm : Form
     readonly TextBox peer=new TextBox(), report=new TextBox();
     readonly CheckBox prefer=new CheckBox();
     readonly Button refresh = new Button(), apply = new Button(), check = new Button(), undo = new Button();
+    readonly Button use = new Button(), existing = new Button();
+    readonly bool pickForWbd;
+    string readyGuid="", readyAlias="";
+    internal string SelectedGuid="", SelectedAlias="";
+    internal readonly List<string> RemovedVnics=new List<string>();
     bool busy, hasState, closingApproved;
     internal bool AskForPreferenceIsInitiallyOff { get { return !prefer.Checked; } }
     internal bool IdleInspectionIsAvailable { get { return check.Enabled; } }
 
-    internal UplinkForm()
+    internal UplinkForm(bool pickForWbd=false)
     {
-        Text="WBD 上游网卡配置 · H3109";
+        this.pickForWbd=pickForWbd;
+        Text=pickForWbd?"WBD · 虚拟交换机出口":"WBD 上游网卡配置 · H3111";
         Font=new Font("Microsoft YaHei UI",10);
         MinimumSize=new Size(685,505); Size=new Size(790,560);
         StartPosition=FormStartPosition.CenterScreen;
         var grid=new TableLayoutPanel{Dock=DockStyle.Fill,Padding=new Padding(17,13,17,16),ColumnCount=1,RowCount=8};
         for(int i=0;i<7;i++)grid.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         grid.RowStyles.Add(new RowStyle(SizeType.Percent,100));
-        grid.Controls.Add(new Label{AutoSize=true,Text="选已联网的物理网卡。缺少 Hyper-V 时，可先在本工具启用必需组件。",Padding=new Padding(0,0,0,8)},0,0);
+        grid.Controls.Add(new Label{AutoSize=true,Text=pickForWbd?
+            "已有外部交换机可直接选用。否则选已联网的网卡配置，再点「选用当前出口」。":
+            "选已联网的物理网卡。缺少 Hyper-V 时，可先在本工具启用必需组件。",Padding=new Padding(0,0,0,8)},0,0);
         grid.Controls.Add(new Label{AutoSize=true,Text="上游网卡（现有外部交换机可核实则复用）"},0,1);
         nic.Name="PhysicalAdapters";nic.DropDownStyle=ComboBoxStyle.DropDownList;nic.Width=600;nic.Dock=DockStyle.Fill;
         grid.Controls.Add(nic,0,2);
@@ -184,18 +210,26 @@ internal sealed class UplinkForm : Form
         grid.Controls.Add(peer,0,4);
         prefer.Name="PreferDefaultRoute";prefer.AutoSize=true;
         prefer.Text="必要时设为 Windows 首选默认出口（可能影响其他程序，默认不改）";
-        grid.Controls.Add(prefer,0,5);
-        var buttons=new FlowLayoutPanel{Dock=DockStyle.Fill,AutoSize=true,WrapContents=false,Margin=new Padding(0,5,0,9)};
+        if(!pickForWbd)grid.Controls.Add(prefer,0,5);
+        else grid.Controls.Add(new Label{AutoSize=true,Text="仅 WBD 使用选定出口，不接管 Windows 默认出口。"},0,5);
+        var buttons=new FlowLayoutPanel{Dock=DockStyle.Fill,AutoSize=true,WrapContents=true,Margin=new Padding(0,5,0,9)};
         Setup(refresh,"RefreshUplink","刷新网卡");Setup(apply,"ApplyUplink","配置所选网卡");
         Setup(check,"StatusUplink","检查配置／兼容性");Setup(undo,"UndoUplink","撤销工具改动");
-        buttons.Controls.AddRange(new Control[]{refresh,apply,check,undo});grid.Controls.Add(buttons,0,6);
+        buttons.Controls.AddRange(new Control[]{refresh,apply,check,undo});
+        if(pickForWbd) {
+            Setup(existing,"ChooseExistingUplink","选用已有外部交换机");Setup(use,"UseCurrentUplink","选用当前出口");
+            buttons.Controls.AddRange(new Control[]{existing,use});
+        }
+        grid.Controls.Add(buttons,0,6);
         report.Dock=DockStyle.Fill;report.Multiline=true;report.ReadOnly=true;report.ScrollBars=ScrollBars.Vertical;
         report.AccessibleName="检查和配置结果";grid.Controls.Add(report,0,7);Controls.Add(grid);
-        nic.SelectedIndexChanged+=(s,e)=>UpdateButtons();
+        nic.SelectedIndexChanged+=(s,e)=>{readyGuid=""; readyAlias=""; UpdateButtons();};
         refresh.Click+=async(s,e)=>await Invoke("List",false);
         apply.Click+=async(s,e)=>await Invoke("Apply",true);
         check.Click+=async(s,e)=>await Invoke(hasState?"Check":"Compatibility",false);
         undo.Click+=async(s,e)=>await Invoke("Undo",true);
+        existing.Click+=async(s,e)=>await PickExisting();
+        use.Click+=(s,e)=>SaveChoice(readyGuid,readyAlias);
         Shown+=async(s,e)=>await Invoke("List",false);
         FormClosing+=RequestClose;
         UpdateButtons();
@@ -211,7 +245,8 @@ internal sealed class UplinkForm : Form
         bool local=!SystemInformation.TerminalServerSession && Process.GetCurrentProcess().SessionId>0;
         refresh.Enabled=!busy;nic.Enabled=!busy;peer.Enabled=!busy;prefer.Enabled=!busy;
         apply.Enabled=!busy&&local&&nic.SelectedItem!=null;
-        check.Enabled=!busy;undo.Enabled=!busy&&hasState&&local;
+        check.Enabled=!busy;undo.Enabled=!busy&&local&&hasState;undo.Text="注销／恢复网卡";
+        use.Enabled=!busy&&readyGuid.Length!=0; existing.Enabled=!busy;
     }
 
     void CloseApproved()
@@ -225,7 +260,7 @@ internal sealed class UplinkForm : Form
         if(closingApproved || e.CloseReason!=CloseReason.UserClosing)return;
         if(busy){e.Cancel=true;report.AppendText("\r\n请等当前检查或配置完成。");return;}
         bool local=!SystemInformation.TerminalServerSession&&Process.GetCurrentProcess().SessionId>0;
-        if(!hasState || !local)return;
+        if(pickForWbd || !hasState || !local)return;
         e.Cancel=true;
         var decision=MessageBox.Show(this,
             "是否先撤销工具改动再退出？\r\n\r\n是：撤销并检查物理网卡，可能短暂断网。请先断开 WBD。"+
@@ -235,13 +270,61 @@ internal sealed class UplinkForm : Form
         else if(decision==DialogResult.Yes)await Invoke("Undo",true,true);
     }
 
+    void SaveChoice(string value,string alias)
+    {
+        Guid id;
+        if(!Guid.TryParse(value,out id)||id==Guid.Empty||String.IsNullOrWhiteSpace(alias))return;
+        SelectedGuid=id.ToString("D");SelectedAlias=alias;CloseApproved();
+    }
+
+    Dictionary<string,object> ChooseRow(string caption,IEnumerable<Dictionary<string,object>> rows,Func<Dictionary<string,object>,string> label)
+    {
+        var items=rows.ToList();
+        if(items.Count==0)return null;
+        using(var dialog=new Form{Text=caption,StartPosition=FormStartPosition.CenterParent,
+            FormBorderStyle=FormBorderStyle.FixedDialog,MinimizeBox=false,MaximizeBox=false,ShowInTaskbar=false,
+            Font=Font,ClientSize=new Size(615,110)})
+        {
+            var list=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList,Left=13,Top=13,Width=588};
+            foreach(var row in items)list.Items.Add(label(row));
+            var go=new Button{Text="确认选择",Left=404,Top=57,Width=96,Enabled=false};
+            var cancel=new Button{Text="取消",Left=507,Top=57,Width=94,DialogResult=DialogResult.Cancel};
+            list.SelectedIndexChanged+=(s,e)=>go.Enabled=list.SelectedIndex>=0;
+            go.Click+=(s,e)=>dialog.DialogResult=DialogResult.OK;
+            dialog.Controls.AddRange(new Control[]{list,go,cancel});dialog.AcceptButton=go;dialog.CancelButton=cancel;
+            return dialog.ShowDialog(this)==DialogResult.OK&&list.SelectedIndex>=0?items[list.SelectedIndex]:null;
+        }
+    }
+
+    async Task PickExisting()
+    {
+        if(busy)return;
+        busy=true;UpdateButtons();
+        try{
+            var d=await Task.Run(()=>UplinkProgram.Call("ListExternal","","",false,false,false));
+            report.Text=UplinkProgram.S(d,"Message");
+            if(!UplinkProgram.B(d,"Ok"))return;
+            var result=ChooseRow("选用已有外部交换机",UplinkProgram.Rows(UplinkProgram.Get(d,"External")),
+                x=>UplinkProgram.S(x,"Name")+"  |  "+UplinkProgram.S(x,"Alias"));
+            if(result!=null)SaveChoice(UplinkProgram.S(result,"Guid"),UplinkProgram.S(result,"Alias"));
+        }catch(Exception e){report.Text=e.Message;}
+        finally{busy=false;UpdateButtons();}
+    }
+
+    void NoteRemoval(Dictionary<string,object> result)
+    {
+        string id=UplinkProgram.S(result,"RemovedVnic");
+        if(id.Length!=0)RemovedVnics.Add(id);
+        readyGuid="";readyAlias="";
+    }
+
     async Task Invoke(string operation,bool change,bool undoOnExit=false)
     {
         if(busy)return;
         bool local=!SystemInformation.TerminalServerSession&&Process.GetCurrentProcess().SessionId>0;
         var a=nic.SelectedItem as Adapter;
         string id=a==null?"":a.Id, remote=operation=="List"||operation=="Undo"||operation=="Compatibility"?"":peer.Text.Trim();
-        bool want=prefer.Checked;
+        bool want=!pickForWbd&&prefer.Checked;
         if(change&&!local){report.Text="远程桌面或非交互会话只能检查。请在电脑旁操作。";return;}
         busy=true;UpdateButtons();
         try
@@ -298,6 +381,7 @@ internal sealed class UplinkForm : Form
                 operation=="Undo"?"正在按记录撤销；网络可能暂时断开。":"正在读取 Windows 网络状态…";
             var result=await Task.Run(()=>UplinkProgram.Call(operation,id,remote,want,local,change));
             hasState=UplinkProgram.B(result,"State");
+            if(operation=="Undo" && UplinkProgram.B(result,"Ok"))NoteRemoval(result);
             if(operation=="List")
             {
                 nic.BeginUpdate();nic.Items.Clear();
@@ -317,6 +401,9 @@ internal sealed class UplinkForm : Form
             if(state!=null&&UplinkProgram.B(result,"Ok"))
             {
                 var index=Convert.ToInt32(UplinkProgram.Get(state,"Index"),CultureInfo.InvariantCulture);
+                if(UplinkProgram.B(state,"Ready")){
+                    readyGuid=UplinkProgram.S(state,"Guid");readyAlias=UplinkProgram.S(state,"Alias");
+                }
                 words.Append("\r\n宿主接口：").Append(UplinkProgram.S(state,"Alias")).Append("（ifIndex ").Append(index).Append("）");
                 foreach(var family in UplinkProgram.Rows(UplinkProgram.Get(state,"Families")))
                 {
@@ -326,7 +413,7 @@ internal sealed class UplinkForm : Form
                       .Append(UplinkProgram.B(family,"Best")?"；Windows 默认首选是此 vEthernet":"；未确认是唯一默认首选");
                 }
                 if(remote.Length!=0)words.Append("\r\n服务器 ").Append(remote).Append(UplinkProgram.B(state,"PeerOk")?
-                    "：当前实际路由走该 vEthernet。":"：当前实际路由未走该 vEthernet，不能认定 WBD 会选择它。");
+                    "：当前实际路由走该 vEthernet。":"：Windows 默认选路未走该 vEthernet；WBD 可单独重查所选接口。");
                 else words.Append("\r\n未填写服务器 IP：仅核验默认出口，未证明某个服务器的路由。");
                 report.Text=words.ToString()+"\r\n正在尝试 WinXDP 绑定…";
                 words.Append("\r\n").Append(await Task.Run(()=>UplinkProgram.Probe(index)));
