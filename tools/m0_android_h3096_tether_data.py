@@ -634,17 +634,43 @@ print('H3102_PRIVATE_TCP_UDP_ROUNDTRIP_PASS')
                                         for tbl,chain in (("raw","PREROUTING"),("mangle","INPUT"),("mangle","FORWARD")):
                                             f.guest("iptables","-w","2","-t",tbl,"-I",chain,"1",*witness)
                                             conn.callback(f.guest,"iptables","-w","2","-t",tbl,"-D",chain,*witness)
+                                        return_witness=("-s","192.0.2.53/32","-d",PFX,"-p","udp","-m","udp",
+                                                        "--sport","53","-m","comment","--comment","h3103-lab-dns-udp-out")
+                                        for tbl,chain in (("mangle","OUTPUT"),("filter","OUTPUT"),("mangle","POSTROUTING")):
+                                            f.guest("iptables","-w","2","-t",tbl,"-I",chain,"1",*return_witness)
+                                            conn.callback(f.guest,"iptables","-w","2","-t",tbl,"-D",chain,*return_witness)
                                     try:
                                         result["dns"]=dns(first,zone,reachable_v6=local6)
-                                    except BaseException:
+                                    except BaseException as e:
                                         if version==9:
+                                            print("H3103_LAB_ORIGINAL_DNS_FAILURE",str(e)[:800])
                                             for tbl,chain in (("raw","PREROUTING"),("mangle","PREROUTING"),
-                                                              ("mangle","INPUT"),("mangle","FORWARD")):
+                                                              ("mangle","INPUT"),("mangle","FORWARD"),("mangle","OUTPUT"),
+                                                              ("filter","OUTPUT"),("mangle","POSTROUTING")):
                                                 rules=f.guest("iptables","-w","2","-t",tbl,"-vxnL",chain)
                                                 print("H3103_LAB_DNS_STAGE",tbl,chain,*[
                                                     x.strip() for x in rules.splitlines() if "h3103-lab-dns-udp" in x
                                                     or ("TPROXY" in x and "wbd-next-root-tether" in x)],sep=" | ")
-                                            print("H3103_LAB_DNS_AUTHORITY_ROLES",[(row["case"],role) for row,role in zone.authority_rows()])
+                                            print("H3103_LAB_DNS_AUTHORITY_ROLES",[(role,row["case"],row["transport"],row["outcome"]) for role,row in zone.authority_rows()])
+                                            # On failure only: isolate DNS local route-table choice.
+                                            # This lab rule is restricted to the known client tuple,
+                                            # is removed immediately, and cannot change the verdict
+                                            # of the original DNS regression assertion.
+                                            if system:
+                                                old_lookup=("pref","8370","from","192.168.49.20/32",
+                                                            "to","192.0.2.53/32","iif",down,
+                                                            "fwmark","0x4000000/0x4000000","lookup","19847")
+                                                f.guest("ip","-4","rule","add",*old_lookup)
+                                                try:
+                                                    answer=f.call(["sudo","-n","ip","netns","exec",first,"dig","-4",
+                                                                   "@192.0.2.53","+time=5","+tries=1","+short",
+                                                                   f"global.{zone.selected_nonce}.m0.test.","A"],
+                                                                  timeout=10,check=False)
+                                                    print("H3103_LAB_OLD_TABLE_DNS_COMPARE",answer.returncode,
+                                                          answer.stdout.strip(),answer.stderr.strip())
+                                                    print("H3103_LAB_OLD_TABLE_AUTHORITY",[(role,row["case"],row["transport"],row["outcome"]) for role,row in zone.authority_rows()])
+                                                finally:
+                                                    f.guest("ip","-4","rule","del",*old_lookup)
                                         raise
                                     assert zone.selected_nonce not in advert.read_text()
                                     assert zone.selected_nonce not in wire.read_text()
