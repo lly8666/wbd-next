@@ -15,9 +15,17 @@ namespace Wbd.Gui {
             layout.Dock=DockStyle.None;
             layout.Anchor=AnchorStyles.Top|AnchorStyles.Left;
             layout.AutoSizeMode=AutoSizeMode.GrowAndShrink;
+            var window=scroll.FindForm();
             int previous=-1,previousLeft=-1;
             Action fit=()=>{
-                int page=scroll.ClientSize.Width-SystemInformation.VerticalScrollBarWidth-2;
+                int width=scroll.ClientSize.Width;
+                if(window!=null&&window.IsHandleCreated&&scroll.IsHandleCreated) {
+                    var visible=window.RectangleToScreen(window.ClientRectangle);
+                    for(Control parent=scroll;parent!=window;parent=parent.Parent)
+                        visible.Intersect(parent.RectangleToScreen(parent.ClientRectangle));
+                    width=Math.Min(width,visible.Right-scroll.PointToScreen(Point.Empty).X);
+                }
+                int page=width-SystemInformation.VerticalScrollBarWidth-2;
                 int full=page-layout.Padding.Horizontal;
                 int left=layout.ColumnStyles[0].SizeType==SizeType.Absolute
                     ? (int)layout.ColumnStyles[0].Width : 0;
@@ -29,13 +37,17 @@ namespace Wbd.Gui {
                 layout.Width=page;
                 foreach(Control control in layout.Controls) {
                     int col=layout.GetColumn(control);
-                    int width=layout.GetColumnSpan(control)>1||left==0 ? full : col==0 ? left : full-left;
-                    control.MaximumSize=new Size(Math.Max(1,width-control.Margin.Horizontal),0);
+                    int cell=layout.GetColumnSpan(control)>1||left==0 ? full : col==0 ? left : full-left;
+                    control.MaximumSize=new Size(Math.Max(1,cell-control.Margin.Horizontal),0);
                 }
                 layout.ResumeLayout(true);
             };
             scroll.Resize+=(sender,e)=>fit();
+            scroll.VisibleChanged+=(sender,e)=>{if(scroll.Visible&&scroll.IsHandleCreated)scroll.BeginInvoke(fit);};
             layout.DpiChangedAfterParent+=(sender,e)=>fit();
+            if(window!=null)window.Resize+=(sender,e)=>{
+                if(scroll.Visible&&window.IsHandleCreated)window.BeginInvoke(fit);
+            };
             fit();
         }
 
