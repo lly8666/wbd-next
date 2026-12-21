@@ -25,14 +25,14 @@ jobs:
             field: '0'
             policy: tunnel
     env:
-      PRODUCT: 8052efc5d1d02f12c74619073996b4892ccd056f
+      PRODUCT: 138151e2ce37b7285e1ec27e93dc44d04c18c107
       WIRE_VERSION: "11"
       H3103_FIELD_POLICY: ${{ matrix.field }}
       H3105_DNS_POLICY: ${{ matrix.policy }}
       H3103_DNS_SCOPE_AB: ${{ matrix.field }}
       H3103_DNS_OFF_CONTROL: "0"
       TETHER_RECEIPT: h3105-android-share-dns.json
-      APK_RUN: '50743481694'
+      APK_RUN: '50743793555'
       PEER_RUN: '50572954662'
       PEER_PRODUCT: 0dcc8b0b4e0957bff367bed831cd64d398d15d7a
     steps:
