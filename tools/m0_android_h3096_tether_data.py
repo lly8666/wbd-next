@@ -330,7 +330,7 @@ def main():
     assert re.fullmatch(r"[0-9a-f]{40}",src)
     assert version in (1,2,3,4,5,6,7,8,9)
     build=3094+version
-    field_policy=version==9 and os.environ.get("H3103_FIELD_POLICY")=="1"
+    field_policy=version>=8 and os.environ.get("H3103_FIELD_POLICY")=="1"
     dns_off_control=field_policy and os.environ.get("H3103_DNS_OFF_CONTROL")=="1"
     pkg={8:"org.wbdnext.rootclient.h3102sharetrace",9:"org.wbdnext.rootclient.h3103sharefix"}.get(
         version,f"org.wbdnext.rootclient.h{build}tether")
@@ -632,7 +632,7 @@ print('H3102_PRIVATE_TCP_UDP_ROUNDTRIP_PASS')
                                 result["ipv6_block"]=declined6 if baseline6 else "NO_BASELINE"
                                 if version>1:
                                     receipt["stage"]="DIRECT_DNS_"+case.upper()
-                                    if version==9:
+                                    if version==9 or field_policy:
                                         # Counter-only witness on the isolated lab's UDP DNS tuple.
                                         witness=("-i",down,"-d","192.0.2.53/32","-p","udp","-m","udp",
                                                  "--dport","53","-m","comment","--comment","h3103-lab-dns-udp")
@@ -659,9 +659,9 @@ print('H3102_PRIVATE_TCP_UDP_ROUNDTRIP_PASS')
                                         result["marked_local_aaaa_udp_tcp_without_upstream"]=True
                                         print("H3103_LAB_LOCAL_DNS_AAAA_UDP_TCP_PASS",case)
                                     try:
-                                        result["dns"]=dns(first,zone,reachable_v6=local6,budget=5 if version==9 else 3)
+                                        result["dns"]=dns(first,zone,reachable_v6=local6,budget=5 if (version==9 or field_policy) else 3)
                                     except BaseException as e:
-                                        if version==9:
+                                        if version==9 or field_policy:
                                             print("H3103_LAB_ORIGINAL_DNS_FAILURE",str(e)[:800])
                                             for tbl,chain in (("raw","PREROUTING"),("mangle","PREROUTING"),
                                                               ("mangle","INPUT"),("mangle","FORWARD"),("mangle","OUTPUT"),
