@@ -551,7 +551,7 @@ public final class RootClientService extends Service {
             selection=chosen;
             ownerToken=newOwnerToken();
             watchPhysicalNetwork(chosen);
-            if(deviceVpnSession==null&&allApps&&android.os.Build.VERSION.SDK_INT>=36){
+            if(deviceVpnSession==null&&allApps){
                 RootTetherScope compat=null;
                 String selected=intent.getStringExtra("tether_compat_iface");
                 if(selected!=null&&(rootSystemTun||tetherEnabled)){
@@ -874,6 +874,7 @@ public final class RootClientService extends Service {
                             case "V4_PUBLIC_ANDROID_TETHER_CONE_CLEANUP_PENDING":tetherConeStatus="共享 Full Cone 清理未确认，请断开后检查诊断。";trace(RootDiagnosticReceipt.Event.TETHER_CONE_CLEANUP_PENDING);break;
                             case "V4_PUBLIC_ANDROID_TETHER_AUTO_OFF":tetherStatus="";trace(RootDiagnosticReceipt.Event.TETHER_AUTO_OFF);break;
                             case "V4_PUBLIC_ANDROID_TETHER_AUTO_SNAPSHOT_UNAVAILABLE":tetherStatus="共享未接管：无法读取 Wi-Fi／USB 状态";trace(RootDiagnosticReceipt.Event.TETHER_AUTO_SNAPSHOT_UNAVAILABLE);break;
+                            case "V4_PUBLIC_ANDROID_TETHER_AUTO_OBSERVATION_UNAVAILABLE":tetherStatus="共享未接管：无法确认系统共享状态，客户机仍用 Android 原网络。";trace(RootDiagnosticReceipt.Event.TETHER_AUTO_OBSERVATION_UNAVAILABLE);break;
                             case "V4_PUBLIC_ANDROID_TETHER_AUTO_HARDWARE_ACTIVE":
                             case "V4_PUBLIC_ANDROID_TETHER_AUTO_HARDWARE_RESTART_WAIT":
                                 tetherStatus="共享暂走 Android 原网络：硬件加速尚未确认停止。可保持隧道连接，关闭热点／USB 后再开一次。";

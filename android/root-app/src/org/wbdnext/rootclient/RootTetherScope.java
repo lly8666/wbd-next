@@ -84,8 +84,9 @@ final class RootTetherScope implements AutoCloseable {
         return other!=null&&iface.equals(other.iface)&&subnet.equals(other.subnet)&&index==other.index;
     }
     @Override public String toString(){return iface+" · "+subnet;}
+    static boolean hasPublicObserver(){return Build.VERSION.SDK_INT>=36;}
     static RootTetherScope watch(Context c,Listener listener)throws Exception{
-        if(Build.VERSION.SDK_INT<36)throw new IllegalStateException("热点共享需要 Android 16 公共 tethering API");
+        if(!hasPublicObserver())throw new IllegalStateException("Public tether observer unavailable");
         Class<?> type=Class.forName("android.net.TetheringManager");
         Class<?> cb=Class.forName("android.net.TetheringManager$TetheringEventCallback");
         Class<?> downstream=Class.forName("android.net.TetheringInterface");

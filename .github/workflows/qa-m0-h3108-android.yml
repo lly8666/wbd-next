@@ -1,0 +1,369 @@
+name: H3108 Android 9–16 compatibility
+# Existing exact two-ABI Android recipe, including the owned Root route tests.
+on:
+  push:
+    branches: [experiment/m0-win-android-integration-h3085]
+    paths: [.github/workflows/qa-m0-h3108-android.yml, android/root-app/**, crates/wbd-engine/**, r0/go_overlay/**, tools/m0_android_h3108_compat.py, tools/m0_android_h3096_tether_data.py]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  android:
+    if: contains(github.event.head_commit.message, '[h3108-android]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 34
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64]
+    env:
+      ARCH: ${{ matrix.arch }}
+      LEGACY: a7a82db31fe736ffedee330795a3234d358f1984
+      NDK_VERSION: '27.2.12479018'
+      GOTOOLCHAIN: local
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {ref: '${{ github.sha }}', fetch-depth: 64, persist-credentials: false}
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with: {go-version: '1.23.12', check-latest: false, cache: false}
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
+        with: {distribution: temurin, java-version: '17'}
+      - name: SDK and pinned Go legacy origin
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:?}"
+          "$sdk/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION" 'platforms;android-35' 'build-tools;35.0.0'
+          git init --quiet legacy
+          git -C legacy remote add origin https://github.com/lly8666/wobuzhidao.git
+          git -C legacy fetch --quiet --depth 1 --no-tags origin "$LEGACY"
+          git -C legacy checkout --quiet --detach FETCH_HEAD
+          test "$(git -C legacy rev-parse HEAD)" = "$LEGACY"
+      - name: Unit tests, Android native payload and signed APK
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          sdk="${ANDROID_HOME:?}"
+          mkdir -p "$RUNNER_TEMP/client-java-check"
+          find android/root-app/src -name '*.java' -print0 | xargs -0 javac -encoding UTF-8 -source 8 -target 8 -classpath "$sdk/platforms/android-35/android.jar" -d "$RUNNER_TEMP/client-java-check"
+          case "$ARCH" in
+            amd64) target=x86_64-linux-android;;
+            arm64) target=aarch64-linux-android;;
+          esac
+          if [[ "$ARCH" == amd64 ]]; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq nasm
+            (cd r0/go_overlay/internal/v4productcli/dnsnative && GO111MODULE=off go test -count=1 .)
+            mkdir -p "$RUNNER_TEMP/dns-tests"
+            cp legacy/{go.mod,go.sum} "$RUNNER_TEMP/dns-tests"
+            cp -r r0/go_overlay/internal/v4productcli/{rootjournal,dnsnative} "$RUNNER_TEMP/dns-tests"
+            (cd "$RUNNER_TEMP/dns-tests" && go test -count=1 ./rootjournal)
+          fi
+          rustup toolchain install 1.85.1 --profile minimal
+          rustup target add --toolchain 1.85.1 "$target"
+          WBD_ANDROID_NDK="$sdk/ndk/$NDK_VERSION" WBD_ANDROID_SOURCE_SHA="$GITHUB_SHA"             bash tools/m0_android_root_native_build.sh "$ARCH" legacy payload
+          (cd payload && sha256sum -c SHA256SUMS)
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib, shutil
+          arch=os.environ['ARCH']; src=os.environ['GITHUB_SHA']
+          native=pathlib.Path('payload')
+          original=json.loads((native/'manifest.json').read_text())
+          assert original['source_sha']==src and original['go_arch']==arch
+          isa=original["isa_l"]
+          assert isa["source"]=="c387163fcbca62701d646149564c550c78a4f985" and isa["native_preferred"]
+          assert isa["target"]=={"arm64":"aarch64-linux-android","amd64":"x86_64-linux-android"}[arch]
+          out=pathlib.Path('apk-assets')/f'native-{arch}'
+          out.mkdir(parents=True)
+          artifacts={}
+          for old,new in (('wbd-v4-client',f'wbd-v4-client-{arch}'),('libwbd_engine.so',f'libwbd_engine-{arch}.so')):
+              data=(native/old).read_bytes()
+              digest=hashlib.sha256(data).hexdigest()
+              assert original['sha256'][old]==digest
+              shutil.copyfile(native/old,out/new)
+              artifacts[new]={'sha256':digest,'bytes':len(data)}
+          (out/'SOURCE').write_text(src+'\n')
+          (out/'manifest.json').write_text(json.dumps({'source':src,'go_os':'android',
+            'android_abis':['arm64' if arch=='arm64' else 'x86_64'],'release':False,'artifacts':artifacts}))
+          PY
+          ndk="$sdk/ndk/$NDK_VERSION/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          "$ndk/${target}28-clang" -std=c11 -O2 -Wall -Wextra -Werror -fPIE -pie             -Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384             android/root-app/diagnostic/app_trace.c -o "$RUNNER_TEMP/libwbd_apptrace.so"
+          mkdir dist
+          apk="dist/WBD-Root-0.3108-$ARCH.apk"
+          EXPECTED_SOURCE="$GITHUB_SHA" WBD_ANDROID_APK_MODE=ipv6-cellular-l3-native             WBD_ANDROID_APP_TRACE_BUILD=1 WBD_ANDROID_SYSTEM_DNS_BUILD=1 WBD_ANDROID_ROOT_SYSTEM_BUILD=1 WBD_ANDROID_TETHER_BUILD=14             WBD_ANDROID_ISAL_LICENSE="$PWD/payload/isa-l-LICENSE.txt"             WBD_ANDROID_APP_TRACE_HELPER="$RUNNER_TEMP/libwbd_apptrace.so"             WBD_ANDROID_NATIVE_ASSETS="$PWD/apk-assets" bash android/root-app/ci/build-m0-root-apk.sh "$apk"
+          "$sdk/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$apk" >dist/signature.txt
+          grep -F 'Verified using v3 scheme (APK Signature Scheme v3): true' dist/signature.txt
+          "$sdk/build-tools/35.0.0/aapt2" dump badging "$apk" >dist/badging.txt
+          grep -F "package: name='org.wbdnext.rootclient.h3108compat' versionCode='3108' versionName='0.3108'" dist/badging.txt
+          grep -F "minSdkVersion:'28'" dist/badging.txt
+          unzip -t "$apk"
+          unzip -p "$apk" assets/licenses/isa-l-LICENSE.txt | cmp - payload/isa-l-LICENSE.txt
+          "$sdk/build-tools/35.0.0/aapt2" dump resources "$apk" >"$RUNNER_TEMP/client-resources.txt"
+          grep -F 'mipmap/ic_launcher' "$RUNNER_TEMP/client-resources.txt"
+          cp payload/manifest.json dist/source.json
+          (cd dist && sha256sum *.apk > SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: h3108-android-${{ matrix.arch }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14
+
+  linux:
+    if: contains(github.event.head_commit.message, '[h3108-android]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with: {go-version: '1.23.12', check-latest: false, cache: false}
+      - name: Real Linux marked-sharing conflict, DNS scope, ordinary data, and recovery
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq conntrack iproute2 iptables iputils-ping
+          work=$(mktemp -d)
+          cp -a r0/go_overlay/internal/v4productcli/rootjournal/. "$work/"
+          cd "$work"
+          go mod init wbd-h3106-scoped
+          go get golang.org/x/sys@v0.30.0
+          sudo -n env "PATH=$PATH" "GOMODCACHE=$(go env GOMODCACHE)" WBD_B104_REAL_NS=1 \
+            "WBD_B104_SOCKET_FIXTURE=$PWD/testdata/B104-forwarding-sockets.py" \
+            go test -count=1 -v -run 'Test(H3096IPv6Actual|H3100|H3101|H3102|H3104|H3105|H3108)' .
+
+  cone-kernel:
+    if: contains(github.event.head_commit.message, '[h3108-android]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        firewall: [iptables, iptables-legacy]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with: {go-version: '1.23.12', check-latest: false, cache: false}
+      - name: Exact sharing owner with three owned UDP namespaces
+        env:
+          WBD_H3107_IPTABLES: ${{ matrix.firewall }}
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq nftables iproute2 iptables
+          work=$(mktemp -d)
+          mkdir -p "$work/internal/v4productcli"
+          cp r0/go_overlay/internal/v4productcli/full_cone*_linux.go "$work/internal/v4productcli/"
+          cp r0/go_overlay/internal/v4productcli/tether_fullcone{_linux,_xt_linux,_h3107_linux_test}.go "$work/internal/v4productcli/"
+          cp -r r0/go_overlay/internal/v4productcli/rootjournal "$work/internal/v4productcli/"
+          cat >"$work/internal/v4productcli/fixture_config.go" <<'EOF'
+          package v4productcli
+          import ("net"; "net/netip")
+          type config struct {
+            role,rawInterface,tunName,tunCIDR string
+            localIP netip.Addr
+            fullCone,fullConeExplicit bool
+          }
+          func chooseUnderlayAddress([]net.Addr,netip.Addr)(netip.Addr,error) {
+            panic("fixture cannot enter the unrelated whole-server address selector")
+          }
+          EOF
+          (cd "$work"; go mod init github.com/lly8666/wobuzhidao; go get golang.org/x/sys@v0.30.0;
+            go test -c -tags wbd_v4_embedded_go -o "$work/cone-fixture" ./internal/v4productcli)
+          sudo -n env GITHUB_ACTIONS="$GITHUB_ACTIONS" RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" WBD_H3107_IPTABLES="$WBD_H3107_IPTABLES" \
+            python3 -u tools/m0_android_h3107_fullcone_wire.py "$work/cone-fixture"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: h3108-tether-cone-kernel-${{ matrix.firewall }}
+          path: h3108-tether-cone-kernel.json
+          if-no-files-found: error
+
+  device:
+    needs: [android]
+    if: contains(github.event.head_commit.message, '[h3108-android]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 33
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {api: 36, profile: hotspot-dns}
+          - {api: 36, profile: usb-and-split}
+          - {api: 28, profile: hotspot-dns}
+          - {api: 32, profile: usb-and-split}
+    env:
+      PRODUCT: ${{ github.sha }}
+      WIRE_VERSION: "14"
+      H3108_ANDROID_API: ${{ matrix.api }}
+      H3103_FIELD_POLICY: ${{ matrix.profile == 'hotspot-dns' && '1' || '0' }}
+      H3105_DNS_POLICY: tunnel
+      H3103_DNS_SCOPE_AB: ${{ matrix.profile == 'hotspot-dns' && '1' || '0' }}
+      H3103_DNS_OFF_CONTROL: "0"
+      TETHER_RECEIPT: h3108-android-share-dns.json
+      PEER_RUN: '50572954662'
+      PEER_PRODUCT: 0dcc8b0b4e0957bff367bed831cd64d398d15d7a
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {ref: '${{ github.sha }}', fetch-depth: 30, persist-credentials: false}
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
+        with: {distribution: temurin, java-version: '17'}
+      - name: Prepare the official AOSP SDK and image while APK builds
+        env:
+          PROFILE: ${{ matrix.profile }}
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:?official Android SDK}"
+          flavor=default; if [[ "$H3108_ANDROID_API" == 28 ]]; then flavor=google_apis; fi
+          "$sdk/cmdline-tools/latest/bin/sdkmanager" --install 'platforms;android-35' 'build-tools;35.0.0' 'platform-tools' 'emulator' "system-images;android-$H3108_ANDROID_API;$flavor;x86_64" 'ndk;27.2.12479018'
+      - name: Bind signed client and unchanged peer to exact sources
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git diff --exit-code "$PRODUCT" "$GITHUB_SHA" -- android/ r0/ crates/ Cargo.toml Cargo.lock tools/m0_android_root_native_build.sh ':(exclude,glob)r0/**/*_test.go'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17343814966" |
+            jq -e --arg product "$PEER_PRODUCT" --arg run "$PEER_RUN" '
+              .name=="m0-android-root-linux-peer" and (.expired|not) and
+              .workflow_run.head_sha==$product and (.workflow_run.id|tostring)==$run'
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: h3108-android-amd64
+          path: candidate
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: m0-android-root-linux-peer
+          path: peer-download
+          run-id: ${{ env.PEER_RUN }}
+          github-token: ${{ github.token }}
+      - name: Official stock AVD, signatures and Linux peer
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:?official Android SDK}"
+          echo "$sdk/platform-tools" >> "$GITHUB_PATH"
+          "$sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android28-clang" \
+            -O2 -Wall -Wextra -Werror tools/m0_android_h3096_testwire.c -o "$RUNNER_TEMP/h3096-android-wire"
+          cc -O2 -Wall -Wextra -Werror tools/m0_android_h3096_testwire.c -o "$RUNNER_TEMP/h3096-linux-wire"
+          test -c /dev/kvm
+          test -c /dev/net/tun
+          if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm; fi
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq iproute2 iptables iputils-ping openssl libpulse0 dnsmasq-base tcpdump bind9-dnsutils
+          mkdir linux-peer
+          tar -xf peer-download/linux-bundle.tar -C linux-peer
+          (cd linux-peer && sha256sum -c SHA256SUMS)
+          (cd candidate && sha256sum -c SHA256SUMS)
+          bt="$sdk/build-tools/35.0.0"
+          jar="$sdk/platforms/android-35/android.jar"
+          "$bt/apksigner" verify candidate/WBD-Root-0.3108-amd64.apk
+          probe="$RUNNER_TEMP/h3097-probe"
+          mkdir -p "$probe/classes" "$probe/dex"
+          cat >"$probe/AndroidManifest.xml" <<'XML'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.wbdnext.roottetherprobe">
+            <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="35"/>
+            <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+            <application android:label="WBD private CI tether probe"/>
+            <instrumentation android:name="org.wbdnext.rootclient.m0_android_h3097_tether_probe"
+                             android:targetPackage="org.wbdnext.roottetherprobe"/>
+          </manifest>
+          XML
+          base=android/root-app/src/org/wbdnext/rootclient
+          javac --release 8 -cp "$jar" -d "$probe/classes" \
+            "$base/RootTetherScope.java" "$base/RootDirectIPv4.java" tools/m0_android_h3097_tether_probe.java
+          mapfile -t classes < <(find "$probe/classes" -name '*.class')
+          "$bt/d8" --lib "$jar" --min-api 28 --output "$probe/dex" "${classes[@]}"
+          "$bt/aapt2" link -I "$jar" --manifest "$probe/AndroidManifest.xml" -o "$probe/raw.apk"
+          (cd "$probe/dex"; zip -q "$probe/raw.apk" classes.dex)
+          "$bt/zipalign" -f 4 "$probe/raw.apk" "$probe/aligned.apk"
+          keytool -genkeypair -alias ci -keystore "$probe/ci.p12" -storepass fixture3097 -keypass fixture3097 \
+            -dname 'CN=Private ephemeral Android CI probe' -keyalg RSA -keysize 2048 -validity 2
+          "$bt/apksigner" sign --ks "$probe/ci.p12" --ks-pass pass:fixture3097 --out "$RUNNER_TEMP/h3097-tether-probe.apk" "$probe/aligned.apk"
+      - name: Run the selected exact signed APK qualification
+        env:
+          PROFILE: ${{ matrix.profile }}
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: |
+          set -euo pipefail
+          case "$PROFILE" in
+            hotspot-dns|usb-and-split) python3 -u tools/m0_android_h3096_tether_data.py ;;
+          esac
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: "!cancelled()"
+        with:
+          name: h3108-device-api${{ matrix.api }}-${{ matrix.profile }}
+          path: |
+            h3108-*.json
+            h3108-*.png
+          if-no-files-found: warn
+          retention-days: 14
+
+  compatibility:
+    name: API ${{ matrix.api }} install and core
+    needs: [android]
+    if: contains(github.event.head_commit.message, '[h3108-android]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 23
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [28, 29, 30, 31, 32, 33, 34, 35, 36]
+    env:
+      PRODUCT: ${{ github.sha }}
+      H3108_ANDROID_API: ${{ matrix.api }}
+      WBD_H3108_MATRIX: "1"
+      PEER_RUN: '50572954662'
+      PEER_PRODUCT: 0dcc8b0b4e0957bff367bed831cd64d398d15d7a
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {ref: '${{ github.sha }}', persist-credentials: false}
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
+        with: {distribution: temurin, java-version: '17'}
+      - name: Official stock SDK and kernel capability
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:?}"
+          flavor=default; if [[ "$H3108_ANDROID_API" == 28 ]]; then flavor=google_apis; fi
+          "$sdk/cmdline-tools/latest/bin/sdkmanager" --install 'platforms;android-35' 'build-tools;35.0.0' 'platform-tools' 'emulator' "system-images;android-$H3108_ANDROID_API;$flavor;x86_64"
+          echo "$sdk/platform-tools" >> "$GITHUB_PATH"
+          test -c /dev/kvm && test -c /dev/net/tun
+          if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm; fi
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq iproute2 iptables iputils-ping openssl libpulse0 dnsmasq-base
+      - name: Bind unchanged isolated Linux peer to original source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$PRODUCT"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17343814966" |
+            jq -e --arg product "$PEER_PRODUCT" --arg run "$PEER_RUN" '
+              .name=="m0-android-root-linux-peer" and (.expired|not) and
+              .workflow_run.head_sha==$product and (.workflow_run.id|tostring)==$run'
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: h3108-android-amd64
+          path: candidate
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: m0-android-root-linux-peer
+          path: peer-download
+          run-id: ${{ env.PEER_RUN }}
+          github-token: ${{ github.token }}
+      - name: Signed launcher, stock status and isolated TCP/UDP through TUN
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: |
+          set -euo pipefail
+          mkdir linux-peer
+          tar -xf peer-download/linux-bundle.tar -C linux-peer
+          (cd linux-peer && sha256sum -c SHA256SUMS)
+          (cd candidate && sha256sum -c SHA256SUMS)
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify candidate/WBD-Root-0.3108-amd64.apk
+          python3 -u tools/m0_android_h3108_compat.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: "!cancelled()"
+        with:
+          name: h3108-api${{ matrix.api }}
+          path: h3108-api-*/receipt.json
+          if-no-files-found: warn
+          retention-days: 14

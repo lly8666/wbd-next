@@ -200,12 +200,14 @@ def snap(path,uid,down,index,enable,version,hardware=-1,kind=0,publish_scope=Tru
     cmd=f"umask 077; printf %s {shlex.quote(data)} > {path}.tmp && chown {uid}:{uid} {path}.tmp && chmod 600 {path}.tmp && mv {path}.tmp {path}"
     f.guest("sh","-c",cmd)
 
-def install_typed_roster_probe(guest):
+def install_typed_roster_probe(guest,legacy=False):
     # The AVD offers real guest networking but no Wi-Fi AP chipset or USB gadget.
     # Replace only the membership/config lines of the ROOT observer for this test.
     # The real AOSP HAL event, real kernel wake, IP rules and native data are not faked.
+    observation=('"$#" -eq 5 ] && [ "$1:$2:$3:$4:$5" = "-t:2:connectivity:tethering:--short"'
+                 if legacy else '"$#" -eq 4 ] && [ "$1:$2:$3:$4" = "-t:2:tethering:--short"')
     script=("#!/system/bin/sh\n"
-            'if [ "$#" -eq 4 ] && [ "$1:$2:$3:$4" = "-t:2:tethering:--short" ]; then\n'
+            f'if [ {observation} ]; then\n'
             '  /system/bin/cat '+guest+'/tether-test-report || exit 1\n'
             '  /system/bin/dumpsys "$@" | /system/bin/grep -E "^ +Offload (HALs not started|HALs started|disabled)$" || :\n'
             '  exit 0\n'
@@ -215,7 +217,7 @@ def install_typed_roster_probe(guest):
 
 
 def typed_roster(guest,down,type_name,active):
-    key={"Wi-Fi":"tetherableWifiRegexs","USB NCM":"tetherableNcmRegexs"}[type_name]
+    key={"Wi-Fi":"tetherableWifiRegexs","USB RNDIS":"tetherableUsbRegexs","USB NCM":"tetherableNcmRegexs"}[type_name]
     state="TetheredState" if active else "LocalHotspotState"
     report=f"Tethering:\n Configuration:\n  {key}: [{down}]\n Tether state:\n  {down} - {state} - lastError = 0\n Hardware offload:\n"
     file=guest+"/tether-test-report"
@@ -438,7 +440,9 @@ def main():
     assert os.environ.get("GITHUB_REF")=="refs/heads/experiment/m0-win-android-integration-h3085"
     src=os.environ["PRODUCT"]; version=int(os.environ["WIRE_VERSION"])
     assert re.fullmatch(r"[0-9a-f]{40}",src)
-    assert version in (1,2,3,4,5,6,7,8,9,10,11,12,13)
+    assert version in range(1,15)
+    sdk_api=int(os.environ.get("H3108_ANDROID_API","36"))
+    assert sdk_api==36 or version==14 and sdk_api in range(28,36)
     build=3094+version
     field_policy=version>=8 and os.environ.get("H3103_FIELD_POLICY")=="1"
     dns_off_control=field_policy and os.environ.get("H3103_DNS_OFF_CONTROL")=="1"
@@ -448,12 +452,13 @@ def main():
     assert field_dns_policy in ("tunnel","physical","cn")
     pkg={8:"org.wbdnext.rootclient.h3102sharetrace",9:"org.wbdnext.rootclient.h3103sharefix",
          10:"org.wbdnext.rootclient.h3104portfix",11:"org.wbdnext.rootclient.h3105dnsreturn",
-         12:"org.wbdnext.rootclient.h3106performance",13:"org.wbdnext.rootclient.h3107sharecone"}.get(
+         12:"org.wbdnext.rootclient.h3106performance",13:"org.wbdnext.rootclient.h3107sharecone",
+         14:"org.wbdnext.rootclient.h3108compat"}.get(
         version,f"org.wbdnext.rootclient.h{build}tether")
     apk=Path(f"candidate/WBD-Root-0.{build}-amd64.apk").resolve()
     linux=Path("linux-peer").resolve()
     work=Path(tempfile.mkdtemp(prefix="wbd-owned-h3096-"))
-    receipt=dict(product=src,stage="EXACT_SOURCE",status="FAIL",results={},physical_hardware=False)
+    receipt=dict(product=src,stage="EXACT_SOURCE",status="FAIL",results={},physical_hardware=False,android_api=sdk_api)
     if dns_off_control: receipt["controlled_carrier"]="Normal Off; unchanged APK and marked DNS scope"
     try:
         manifest=json.loads(Path("candidate/source.json").read_text())
@@ -467,16 +472,16 @@ def main():
         secrets=work/"lab-keys";secrets.mkdir(mode=0o700);keys(secrets)
         receipt["stage"]="BOOT_AND_OWNED_LINK"
         with managed_wire(), own_advertised_dns(work,managed_fixture=True) as (dhcp,advert), \
-             owned_wire_log(work,include_tcp=True) as wire, f.emulator(work,"wifi",True,api=36):
-            assert f.build_identity(api=36)["ro.build.version.sdk"]=="36"
+             owned_wire_log(work,include_tcp=True) as wire, f.emulator(work,"wifi",True,api=sdk_api):
+            assert f.build_identity(api=sdk_api)["ro.build.version.sdk"]==str(sdk_api)
             f.adb("install","-r",apk,timeout=65)
             f.guest("wm","dismiss-keyguard")
-            if version==13 and field_policy:
+            if version>=13 and field_policy:
                 receipt["stage"]="USER_SETTINGS_ENTRYPOINT"
                 from m0_android_h3107_ui import ui
                 receipt["ui"]=ui(pkg)
             hardware=-1
-            if version>=3:
+            if version>=3 and sdk_api>=36:
                 receipt["stage"]="ANDROID_PLATFORM_EVENT_UNPRIVILEGED"
                 f.adb("install","-r",Path(os.environ["RUNNER_TEMP"])/"h3097-tether-probe.apk",timeout=55)
                 observer="org.wbdnext.roottetherprobe/org.wbdnext.rootclient.m0_android_h3097_tether_probe"
@@ -488,6 +493,10 @@ def main():
                 receipt["stage"]="BOOT_AND_OWNED_LINK"
             with using_fixture_adbd() as enforce, ExitStack() as live:
                 assert enforce=="Enforcing"
+                if version>=14:
+                    from m0_android_h3108_compat import stock_tether_status
+                    receipt["stock_observer"]=stock_tether_status()
+                    assert receipt["stock_observer"]["roster_schema"],receipt["stock_observer"]
                 f.guest("settings","put","global","private_dns_mode","off")
                 link=f.witness_links({},dhcp,require_ipv6=True,medium="wifi")
                 a,b=work/"id-a",work/"id-b";a.mkdir();b.mkdir()
@@ -506,7 +515,7 @@ def main():
                     f.guest("chmod","700" if name=="wbd-v4-client" else "600",guest+"/"+name)
                 f.adb("push",Path(os.environ["RUNNER_TEMP"])/"h3096-android-wire",guest+"/testwire",timeout=35)
                 f.guest("chmod","700",guest+"/testwire")
-                if version>=4:install_typed_roster_probe(guest)
+                if version>=4:install_typed_roster_probe(guest,legacy=sdk_api<30)
                 sink=work/"sink.log"
                 q=start(live,["sudo","-n","ip","netns","exec",f.ORIGIN,sys.executable,"-u",
                     str(BASE/"m0_android_root_fec_switch.py"),"--owned-sink"],sink)
@@ -532,7 +541,7 @@ def main():
                         result["dns_policy"]=zone.policy
                         outer6=system or version<3
                         if version>=4:
-                            type_name="Wi-Fi" if system or field_policy else "USB NCM"
+                            type_name="Wi-Fi" if system or field_policy else "USB RNDIS" if sdk_api<31 else "USB NCM"
                             initial_live=version>=7 and system
                             typed_roster(guest,down,type_name,initial_live)
                             snap(snapfile,uid,down,index,True,version,hardware,publish_scope=False)
@@ -762,7 +771,7 @@ while True:
                                         f.guest("iptables","-w","2","-t","mangle","-I",*mark_fixture)
                                         conn.callback(f.guest,"iptables","-w","2","-t","mangle","-D",*mark_fixture)
                                     result["oem_mark_fixture_without_touching_other_ingress"]=True
-                                dump=f.guest("dumpsys","-t","2","tethering","--short")
+                                dump=f.guest("dumpsys","-t","2",*("connectivity","tethering","--short") if sdk_api<30 else ("tethering","--short"))
                                 result["owned_hal_report"]=next((l.strip() for l in dump.splitlines() if l.strip() in
                                    ("Offload HALs not started","Offload disabled","Offload HALs started")), "unknown")
                                 assert result["owned_hal_report"] in ("Offload disabled","Offload HALs not started")
@@ -771,7 +780,7 @@ while True:
                                 receipt["stage"]="ICMP_AND_BUSINESS_"+case.upper()
                                 result["ping_inner"]=ping(first,TARGET)
                                 result["app_forwarding"]=ordinary(first)
-                                if version==13:
+                                if version>=13:
                                     receipt["stage"]="LIVE_CONE_TOGGLE_"+case.upper()
                                     offset=len(log.read_text())
                                     snap(snapfile,uid,down,index,True,version,hardware,publish_scope=False,full_cone=True)

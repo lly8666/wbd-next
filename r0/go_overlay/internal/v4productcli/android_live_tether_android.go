@@ -3,6 +3,7 @@
 package v4productcli
 
 import (
+    "bytes"
     "context"
     "crypto/rand"
     "encoding/binary"
@@ -31,6 +32,7 @@ import (
 const tetherLiveStateName = "tether-journal.json"
 const tetherLiveBPF = "tether-bpf-journal.json"
 const tetherLiveHAL = "/data/local/tmp/wbd-next-root/tether-offload-journal"
+var tetherStatusReader rootjournal.AndroidTetherStatusReader
 
 var androidTetherSnapshotPath = regexp.MustCompile(`^/data/(data|user/[0-9]+)/org\.wbdnext\.rootclient(\.[A-Za-z0-9_.]+)?/files/wbd-tether-[0-9a-f]{32}\.state$`)
 var errAndroidTetherBPF=errors.New("sharing kernel BPF path not verified")
@@ -49,10 +51,21 @@ func tetherSettings(args ...string)(string,error){
     out,e:=exec.CommandContext(ctx,"settings",args...).Output()
     return string(out),e
 }
-func tetherLiveDump()(string,error){
+type tetherStatusOutput struct { buffer bytes.Buffer }
+func (b *tetherStatusOutput) Write(p []byte)(int,error){
+    if len(p)>256*1024-b.buffer.Len(){return 0,errors.New("Android tether status too large")}
+    return b.buffer.Write(p)
+}
+func tetherStatusCommand(args ...string)(string,error){
     ctx,stop:=context.WithTimeout(context.Background(),3*time.Second);defer stop()
-    out,e:=exec.CommandContext(ctx,"dumpsys","-t","2","tethering","--short").Output()
-    return string(out),e
+    var out tetherStatusOutput
+    cmd:=exec.CommandContext(ctx,"dumpsys",args...)
+    cmd.Stdout=&out
+    if e:=cmd.Run();e!=nil{return "",e}
+    return out.buffer.String(),nil
+}
+func tetherLiveDump()(string,error){
+    return tetherStatusReader.Read(tetherStatusCommand)
 }
 func recoverAndroidLiveTether() error {
     for slot:=1;slot<=4;slot++ {
@@ -330,10 +343,12 @@ func startAndroidLiveTether(c config,tun string,lease netip.Prefix,direct []stri
             var view rootjournal.TetherHALView
             var dump string
             var fromRoot bool
+            observable:=snapshot.halSignal>=0||len(snapshot.scopes)>0
             if enabled{
                 var dumpErr error
                 dump,dumpErr=tetherLiveDump()
                 if dumpErr==nil{
+                    observable=true
                     view=rootjournal.ReadTetherHALView(dump)
                     desired,fromRoot=androidAddReportedTetherScopes(dump,c.rawInterface,tun,desired)
                 }
@@ -398,7 +413,8 @@ func startAndroidLiveTether(c config,tun string,lease netip.Prefix,direct []stri
             if len(desired)==0{
                 if clear { _=platform.releaseForward() }
                 if snapshot.fullCone{if clear{sayCone("WAITING")}else{sayCone("CLEANUP_PENDING")}}
-                say("WAITING");return
+                if observable{say("WAITING")}else{say("OBSERVATION_UNAVAILABLE")}
+                return
             }
             if platform!=nil&&!platform.forwardAvailable(){withdraw();say("FORWARD_UNAVAILABLE");return}
             if hal==nil{withdraw();say("HARDWARE_UNOBSERVED");return}

@@ -4,6 +4,9 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import android.system.Os;
 import android.util.AtomicFile;
 import java.io.File;
@@ -21,6 +24,8 @@ final class RootTetherSnapshot implements AutoCloseable {
     private RootTetherScope watcher;
     private Context broadcastContext;
     private BroadcastReceiver broadcastWake;
+    private final Handler main=new Handler(Looper.getMainLooper());
+    private Runnable pendingWake;
     private List<RootTetherScope> observed=Collections.emptyList();
     private String upstream="";
     private boolean enabled,fullCone;
@@ -40,35 +45,42 @@ final class RootTetherSnapshot implements AutoCloseable {
     synchronized boolean watch(Context c,String upstream,Runnable error)throws Exception{
         this.upstream=upstream;
         publish();
-        try{
-            watcher=RootTetherScope.watch(c,(scopes,offload,names)->{
-                try{update(scopes,offload,names);}
-                catch(Exception unable){error.run();}
-            });
-            return true;
-        }catch(Exception noCallback){
-            // Keep the user's enabled snapshot alive for the native verifier.
-            // The system broadcast is only a wake: never trust its extras as
-            // Wi-Fi/USB membership, offload state, or permission to route.
-            BroadcastReceiver wake=new BroadcastReceiver(){
-                @Override public void onReceive(Context context,Intent intent){
-                    if(intent==null||!TETHER_STATE_CHANGED.equals(intent.getAction()))return;
-                    try{wakeRoot();}
-                    catch(Exception unable){error.run();}
-                }
-            };
+        if(RootTetherScope.hasPublicObserver()){
             try{
-                c.registerReceiver(wake,new IntentFilter(TETHER_STATE_CHANGED),Context.RECEIVER_EXPORTED);
-                broadcastContext=c;
-                broadcastWake=wake;
-            }catch(RuntimeException noBroadcast){
-                // An authoritative native dump and route-netlink wakes remain.
-            }
-            return false;
+                watcher=RootTetherScope.watch(c,(scopes,offload,names)->{
+                    try{update(scopes,offload,names);}
+                    catch(Exception unable){error.run();}
+                });
+                return true;
+            }catch(Exception|LinkageError unavailable){/* Use the Root observer below. */}
         }
+        // Android 9–15 need no hidden tethering calls or new permission. This
+        // event only wakes the verifier; its extras never authorize capture.
+        BroadcastReceiver wake=new BroadcastReceiver(){
+            @Override public void onReceive(Context context,Intent intent){
+                if(intent!=null&&TETHER_STATE_CHANGED.equals(intent.getAction()))queueWake(error);
+            }
+        };
+        try{
+            IntentFilter filter=new IntentFilter(TETHER_STATE_CHANGED);
+            if(Build.VERSION.SDK_INT>=33)c.registerReceiver(wake,filter,Context.RECEIVER_EXPORTED);
+            else c.registerReceiver(wake,filter);
+            broadcastContext=c;
+            broadcastWake=wake;
+        }catch(RuntimeException noBroadcast){/* Root route-netlink can still wake it. */}
+        return false;
     }
-    private synchronized void wakeRoot()throws Exception{
-        if(!closed&&enabled)publish(true);
+    private synchronized void queueWake(Runnable error){
+        if(closed||!enabled||pendingWake!=null)return;
+        pendingWake=()->{
+            synchronized(RootTetherSnapshot.this){
+                pendingWake=null;
+                if(closed||!enabled)return;
+                try{publish(true);}
+                catch(Exception unable){error.run();}
+            }
+        };
+        main.postDelayed(pendingWake,300L);
     }
     private synchronized void update(List<RootTetherScope> scopes,int offload,java.util.Set<String> names)throws Exception{
         if(closed)return;
@@ -130,6 +142,7 @@ final class RootTetherSnapshot implements AutoCloseable {
     }
     @Override public synchronized void close(){
         closed=true;
+        if(pendingWake!=null){main.removeCallbacks(pendingWake);pendingWake=null;}
         if(watcher!=null){watcher.close();watcher=null;}
         if(broadcastWake!=null){
             try{broadcastContext.unregisterReceiver(broadcastWake);}catch(RuntimeException ignored){}

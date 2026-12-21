@@ -101,7 +101,7 @@ func AndroidTetherLinks(dump string) ([]AndroidTetherLink, error) {
 			}
 		}
 	}
-	if !seenState || !seenConfig {
+	if !seenState || !seenConfig || len(patterns) == 0 {
 		return nil, fmt.Errorf("Android tether state is not observable")
 	}
 	out := make([]AndroidTetherLink, 0, 4)

@@ -325,10 +325,9 @@ public final class RootClientActivity extends Activity {
     private RadioGroup dnsModes;
     private CheckBox tlsVerifyServer,cnIPDirect,outerRepair,physicalDNSFollowNetwork,autoConnectedDirect,autoNetworkRecovery,appTcpDNS,tetherSharing,systemDNS,systemDNS6;
     private void refreshTetherControls(){
-        boolean supported=android.os.Build.VERSION.SDK_INT>=36;
-        tetherSharing.setEnabled(supported&&routeScope==RootRouteScope.ALL_APPS);
-        if(tetherCone!=null)tetherCone.setEnabled(supported&&(routeScope.usesRootSystemTun()||
-            routeScope==RootRouteScope.ALL_APPS||tetherCone.isChecked()));
+        tetherSharing.setEnabled(routeScope==RootRouteScope.ALL_APPS);
+        if(tetherCone!=null)tetherCone.setEnabled(routeScope.usesRootSystemTun()||
+            routeScope==RootRouteScope.ALL_APPS||tetherCone.isChecked());
     }
 
     private LinearLayout appChoices,selectedAppControls,bypassAppControls,bypassChoices;
@@ -1820,7 +1819,7 @@ public final class RootClientActivity extends Activity {
         systemDNS=new CheckBox(this);systemDNS6=new CheckBox(this);
         ipv6GatewayField=input(legacy,"",InputType.TYPE_CLASS_TEXT);
         ipv6DirectCIDRsField=input(legacy,"",InputType.TYPE_CLASS_TEXT);
-        pane=tetherCard=section(pages[2],"热点 / USB 共享","Android 16：全系统 TUN 自动接管；全局 APP 可用下方开关。覆盖当前和后来加入的 Wi-Fi 热点／USB 客机。接管前用 Android 原网络，接管后沿用 WBD 路由和 DNS，客机仅走 IPv4。");
+        pane=tetherCard=section(pages[2],"热点 / USB 共享","全系统 TUN 自动接管；全局 APP 可用下方开关。核实热点／USB 和转发能力后，客户机走 WBD 路由与 DNS，仅 IPv4。未接管时沿用 Android 原共享。");
         tetherSharing=new CheckBox(this);
         tetherSharing.setText("通过 WBD 共享 Wi-Fi 热点和 USB");
         tetherSharing.setContentDescription("M0_TETHER_SHARING");
@@ -2054,7 +2053,7 @@ public final class RootClientActivity extends Activity {
             refreshTetherControls();
         });
         sharingSettings.addView(tetherCone);
-        sharingSettings.addView(text("客户机先发出 IPv4 UDP，建立映射后可接收其他对端的回包。不接管 DNS，也不会打开共享。",13,MUTED,false));
+        sharingSettings.addView(text("客户机先发出 IPv4 UDP，建立映射后可接收其他对端的回包。设备不支持时保留普通 NAT；不改变 DNS，也不会打开共享。",13,MUTED,false));
         tetherConeText=text("",13,MUTED,false);
         sharingSettings.addView(tetherConeText);
         LinearLayout more=section(pages[3],"更多设置","");
