@@ -94,7 +94,8 @@ def hosted():
                  re.fullmatch(r"[0-9a-f]{40}",os.environ.get("PRODUCT","")) is not None)
     h3106_performance=(selected_ref=="refs/heads/experiment/m0-win-android-integration-h3085" and
                         os.environ.get("GITHUB_EVENT_NAME")=="push" and
-                        os.environ.get("GITHUB_WORKFLOW")=="H3106 Android exact-APK device qualification" and
+                        os.environ.get("GITHUB_WORKFLOW") in ("H3106 Android exact-APK device qualification",
+                                                              "H3106 Android Root build and owned validation") and
                         os.environ.get("WBD_H3106_PERFORMANCE")=="1")
     assert (selected_ref==REF or integration_replay or h3089_system_dns or h3090_game
             or h3090_system or h3090_game_candidate or h3092_stall or h3095_tether or h3106_performance)
