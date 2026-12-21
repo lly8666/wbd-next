@@ -328,7 +328,7 @@ def main():
     assert os.environ.get("GITHUB_REF")=="refs/heads/experiment/m0-win-android-integration-h3085"
     src=os.environ["PRODUCT"]; version=int(os.environ["WIRE_VERSION"])
     assert re.fullmatch(r"[0-9a-f]{40}",src)
-    assert version in (1,2,3,4,5,6)
+    assert version in (1,2,3,4,5,6,7)
     build=3094+version
     pkg=f"org.wbdnext.rootclient.h{build}tether"
     apk=Path(f"candidate/WBD-Root-0.{build}-amd64.apk").resolve()
@@ -407,7 +407,8 @@ def main():
                         outer6=system or version<3
                         if version>=4:
                             type_name="Wi-Fi" if system else "USB NCM"
-                            typed_roster(guest,down,type_name,False)
+                            initial_live=version==7 and system
+                            typed_roster(guest,down,type_name,initial_live)
                             snap(snapfile,uid,down,index,True,version,hardware,publish_scope=False)
                             initial_state=f.guest("sha256sum",snapfile).split()[0]
                         else:
@@ -446,15 +447,28 @@ def main():
                                 f.guest("iptables","-w","2","-I","FORWARD","1","-j",chain)
                                 conn.callback(f.guest,"iptables","-w","2","-D","FORWARD","-j",chain)
                             with owner(w,guest,net,zone,snapfile,44915+n,excluded,system,outer6,
-                                       fixed6=(version==6 or not compatibility_case) if version>=3 else None,
-                                       test_roster=version>=4,packet_probe=version==6) as log:
-                                if version>=4:
+                                       fixed6=(version>=6 or not compatibility_case) if version>=3 else None,
+                                       test_roster=version>=4,packet_probe=version>=6) as log:
+                                path_for=lambda: f.guest("ip","-4","route","get",TARGET,"from","192.168.49.20","iif",down)
+                                if version==7 and system:
+                                    receipt["stage"]="ANDROID_ALREADY_ACTIVE_PREPARATION"
+                                    scope_ready(log)
+                                    current=log.read_text()
+                                    assert "V4_PUBLIC_ANDROID_TETHER_PLATFORM_PREPARED" in current
+                                    assert current.index("V4_PUBLIC_ANDROID_TETHER_PLATFORM_PREPARED")<current.index("V4_PUBLIC_ANDROID_GO_ENTRY role=client")
+                                    assert "V4_PUBLIC_ANDROID_TETHER_PLATFORM_NETD_READY" in current
+                                    assert "V4_PUBLIC_ANDROID_TETHER_PLATFORM_CHAIN_READY" in current
+                                    assert "20504:" in f.guest("ip","-4","rule","show")
+                                    assert f.guest("sha256sum",snapfile).split()[0]==initial_state
+                                    result.update(pre_takeover_stock_ipv4=True,already_active_before_go_entry=True,
+                                                  named_netd_forwarding=True,root_discovery_type=type_name,
+                                                  app_snapshot_unchanged=True)
+                                elif version>=4:
                                     receipt["stage"]="DIRECT_THEN_AUTOMATIC_"+case.upper()
                                     f.wait_for(lambda:"V4_PUBLIC_ANDROID_TETHER_AUTO_WAITING" in log.read_text(),
                                                12,"no unverified sharing baseline")
                                     assert "V4_PUBLIC_ANDROID_TETHER_AUTO_ROOT_DISCOVERED" not in log.read_text()
                                     assert "lookup 19851" not in f.guest("ip","-4","rule","show")
-                                    path_for=lambda: f.guest("ip","-4","route","get",TARGET,"from","192.168.49.20","iif",down)
                                     assert "dev "+net["network_ifname"] in path_for()
                                     assert ping(first,f.SERVER4)
                                     assert not ping(first,TARGET,required=False)
@@ -486,7 +500,21 @@ def main():
                                         snap(snapfile,uid,down,index,True,version,hardware)
                                 receipt["stage"]="OFFLOAD_PAUSE_"+case.upper()
                                 scope_ready(log)
-                                if compatibility_case:
+                                if version==7 and compatibility_case:
+                                    receipt["stage"]="AUTOMATIC_AND_MANUAL_PLATFORM_CHAINS"
+                                    before=log.read_text()
+                                    assert "V4_PUBLIC_ANDROID_TETHER_PLATFORM_CHAIN_READY" in before
+                                    assert "V4_PUBLIC_ANDROID_TETHER_PLATFORM_NETD_READY" in before
+                                    assert "wbd_share_fw1" in f.guest("iptables","-w","2","-S","FORWARD")
+                                    assert ping(first,TARGET)
+                                    result["automatic_scoped_chain_before_earlier_terminal"]=True
+                                    result["named_netd_forwarding"]=True
+                                    snap(snapfile,uid,down,index,True,version,hardware,kind=9)
+                                    f.wait_for(lambda:"V4_PUBLIC_ANDROID_TETHER_LEGACY_PRIORITY_APPLIED" in log.read_text()[len(before):],
+                                               15,"manual rooted platform profile not published")
+                                    assert "9534:" in f.guest("ip","-4","rule","show")
+                                    result["actual_legacy_priority_same_carrier"]=True
+                                elif compatibility_case:
                                     receipt["stage"]="ACTUAL_OLD_COMPATIBILITY_PRECEDENCE"
                                     assert "dev "+TUN in path_for()
                                     assert not ping(first,TARGET,required=False)
@@ -545,7 +573,11 @@ def main():
                                             assert "V4_PUBLIC_ANDROID_TETHER_V4_FWD_BOTH" in evidence
                                             assert "V4_PUBLIC_ANDROID_TETHER_V4_SNAT_SEEN" in evidence
                                             result["ready_installed_and_packet_counters_positive"]=True
-                                            if version==6:
+                                            if version==7:
+                                                assert "wbd_share_fw1" not in f.guest("iptables","-w","2","-S")
+                                                assert "wbd_share_nat1" not in f.guest("iptables","-w","2","-t","nat","-S")
+                                                result["platform_chains_removed"]=True
+                                            if version>=6:
                                                 for marker in ("SELECTED_SEEN","RAW_SELECTED","FORWARD_TUN","REAL_FIB_TUN"):
                                                     assert "V4_PUBLIC_ANDROID_TETHER_PATH_"+marker in evidence
                                                 assert "V4_PUBLIC_ANDROID_TETHER_PATH_CLEANUP_UNAVAILABLE" not in evidence
