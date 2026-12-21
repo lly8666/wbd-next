@@ -592,7 +592,7 @@ if [ "$mode" = fec-fixed ] || [ "$mode" = fec-auto ]; then
   expected="${expected#fec-}"
   if [[ "$fixed_profile" == 6 ]]; then
     for side in client server; do
-      grep -Eq "V4_PUBLIC_FEC2_READBACK role=$side mode=fixed requested=6 applied=[1-9][0-9]* .*pending=false" "$out/$side.log"
+      grep -Eq "V4_PUBLIC_FEC2_READBACK role=$side mode=fixed requested=[0-9]+ applied=[1-9][0-9]* profile=6 pending=false" "$out/$side.log"
     done
   fi
   if ! grep -Eq "V4_PUBLIC_FEC2_READBACK role=client mode=$expected requested=[0-9]+ applied=[1-9][0-9]* .*pending=false" "$out/client.log" \

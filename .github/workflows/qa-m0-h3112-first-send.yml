@@ -2,7 +2,7 @@ name: H3112 first-send lifetime native release and verification
 on:
   push:
     branches: [experiment/m0-win-android-integration-h3085]
-    paths: [.github/workflows/qa-m0-h3112-first-send.yml]
+    paths: [.github/workflows/qa-m0-h3112-first-send.yml, tools/arm64_linux_netns_smoke.sh]
 permissions:
   contents: read
 env:
