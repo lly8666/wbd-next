@@ -2,7 +2,7 @@ name: H3113 mixed peer isolation
 on:
   push:
     branches: [experiment/m0-win-android-integration-h3085]
-    paths: [.github/workflows/qa-m0-h3113-peer-control.yml]
+    paths: [.github/workflows/qa-m0-h3113-peer-control.yml, tools/m0_mixed_mode_route_native.py]
 permissions:
   contents: read
   actions: read

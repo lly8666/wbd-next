@@ -128,6 +128,19 @@ def probe(ns,lease,tag,directions=None):
     # research. The P1 business check needs traffic initiated by the client
     # with both-direction TCP/UDP payload and a surviving Normal session.
     directions=directions or (("c2s",) if p1_lab else ("s2c","c2s"))
+    if p1_lab and directions==("c2s",):
+        # Use the already qualified application oracle. On the TCP outside
+        # leg the peer is the Linux gateway, not the client's TUN address.
+        # The self-owned app-side MASQUERADE makes UDP source scope equal, too.
+        from m0_outer_business import exchange
+        directory=out/tag
+        directory.mkdir()
+        mtu=json.loads(subprocess.check_output(["ip","-n",ns,"-j","link","show",
+            "dev","wma4" if ns==ns_a else "wmb4"],text=True))[0]["mtu"]
+        exchange(directory,lambda *args:["ip","netns","exec",app_ns,*args],
+                 lambda *args:["ip","netns","exec",ns,*args],str,lease,app_ip,"198.18.77.1",mtu)
+        proofs.append(tag+"-exact-c2s")
+        return
     for direction,sns,dns,src,dst in [
         ("s2c",app_ns,ns,app_ip,lease),
         ("c2s",ns,app_ns,lease,app_ip)]:
@@ -163,6 +176,8 @@ try:
         ip("-n",ns_t,"link","set","wmtapp","up")
         ip("-n",ns_t,"route","add","10.66.0.0/24","via","198.18.77.1")
         cmd("ip","netns","exec",ns_s,"sysctl","-qw","net.ipv4.ip_forward=1")
+        cmd("ip","netns","exec",ns_s,"iptables","-t","nat","-A","POSTROUTING","-o","wmsapp",
+            "-s","10.66.0.0/24","-j","MASQUERADE")
     cmd("openssl","req","-x509","-newkey","rsa:2048","-sha256","-days","1","-nodes",
         "-keyout",out/"key.pem","-out",out/"cert.pem","-subj","/CN=wbd-v4.example.test",
         "-addext","subjectAltName=DNS:wbd-v4.example.test",stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
