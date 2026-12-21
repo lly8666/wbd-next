@@ -1,9 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
+using System.Text.RegularExpressions;
 using System.Web.Script.Serialization;
 
-// Only the Microsoft hcsshim Private switch type, no uplink, IP, policy, endpoint, NAT, or DNS.
+// Hosted labs only. Private needs no uplink; Transparent accepts only the lab's synthetic adapter.
 public static class WbdHcnPrivateLab
 {
     const string Dll = "ComputeNetwork.dll";
@@ -35,7 +36,7 @@ public static class WbdHcnPrivateLab
                 && (n is int || n is long || n is uint) ? n.ToString() : "";
         } catch { return ""; }
     }
-    static bool Validate(IntPtr network, Guid id, string name, Dictionary<string,object> r)
+    static bool Validate(IntPtr network, Guid id, string name, string type, Dictionary<string,object> r)
     {
         IntPtr result, error;
         int h = HcnQueryNetworkProperties(network, "{\"SchemaVersion\":{\"Major\":2,\"Minor\":0}}", out result, out error);
@@ -46,16 +47,32 @@ public static class WbdHcnPrivateLab
         Guid got;
         return d != null && d.ContainsKey("ID") && Guid.TryParse((string)d["ID"], out got)
             && got == id && d.ContainsKey("Name") && (string)d["Name"] == name
-            && d.ContainsKey("Type") && (string)d["Type"] == "Private";
+            && d.ContainsKey("Type") && (string)d["Type"] == type;
     }
 
-    public static Dictionary<string,object> Run()
+    public static Dictionary<string,object> Run() { return RunNetwork("Private","",null); }
+
+    public static Dictionary<string,object> RunSyntheticTransparent(string alias, Guid syntheticId, Action<string> observe)
+    {
+        if (syntheticId == Guid.Empty || !Regex.IsMatch(alias ?? "", @"^vEthernet \(WBD-H3110-T-[0-9a-f]{32}\)$",RegexOptions.CultureInvariant))
+            throw new ArgumentException("test-owned vEthernet name and GUID required");
+        var json = new JavaScriptSerializer();
+        var policies = new object[] {
+            new { Type = "NetAdapterName", Settings = new { NetworkAdapterName = alias } },
+            new { Type = "InterfaceConstraint", Settings = new { InterfaceGuid = syntheticId.ToString("D"), InterfaceAlias = alias } }
+        };
+        return RunNetwork("Transparent",",\"Policies\":" + json.Serialize(policies),observe);
+    }
+
+    static Dictionary<string,object> RunNetwork(string type, string extra, Action<string> observe)
     {
         var r = new Dictionary<string,object>{{"status","NotVerified"},{"cleanup","NotNeeded"},{"created",false},
-            {"exact_private_readback",false},{"external_validated",false}};
+            {"external_validated",false},{"type",type}};
+        string exact = type == "Private" ? "exact_private_readback" : "exact_transparent_readback";
+        r[exact] = false;
         Guid id = Guid.NewGuid();
         string name = "WBD-H3110-H-" + id.ToString("N");
-        string settings = "{\"Name\":\"" + name + "\",\"Type\":\"Private\",\"SchemaVersion\":{\"Major\":2,\"Minor\":0}}";
+        string settings = "{\"Name\":\"" + name + "\",\"Type\":\"" + type + "\",\"SchemaVersion\":{\"Major\":2,\"Minor\":0}" + extra + "}";
         bool attempted = false, owned = false;
         IntPtr handle = IntPtr.Zero, detail;
         try {
@@ -65,8 +82,11 @@ public static class WbdHcnPrivateLab
             r["create_detail"] = ErrorTag(Take(detail));
             if (h == 0 && handle != IntPtr.Zero) {
                 owned = true; r["created"] = true;
-                r["exact_private_readback"] = Validate(handle,id,name,r);
-                if ((bool)r["exact_private_readback"]) r["status"] = "Pass";
+                r[exact] = Validate(handle,id,name,type,r);
+                if ((bool)r[exact]) {
+                    r["status"] = "Pass";
+                    if (observe != null) observe(name);
+                }
             }
         } catch (Exception e) { r["api_failure"] = e.GetType().Name + ":" + Hex(e.HResult); }
         finally {
@@ -78,7 +98,7 @@ public static class WbdHcnPrivateLab
                     r["failed_create_open_hr"] = Hex(h);
                     Take(detail);
                     if (h == 0 && handle != IntPtr.Zero) {
-                        try { owned=Validate(handle,id,name,r); }
+                        try { owned=Validate(handle,id,name,type,r); }
                         finally { HcnCloseNetwork(handle); }
                         if (!owned) r["cleanup"] = "UnprovedOwnership";
                     } else if (unchecked((uint)h) != NetworkNotFound) { r["absence_after_failed_create_unproved"] = true; }

@@ -59,3 +59,23 @@ jobs:
             capability-without-manager.json
           if-no-files-found: error
           retention-days: 14
+  transparent-synthetic:
+    if: contains(github.event.head_commit.message, '[h3110-transparent]')
+    runs-on: windows-2025
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {ref: '${{ github.sha }}', persist-credentials: false}
+      - name: Bind only the lab internal software adapter, never the Actions uplink
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          if ((git rev-parse HEAD).Trim() -cne $env:GITHUB_SHA) { throw 'source mismatch' }
+          & tools/windows-uplink-configurator/qa/TestSyntheticTransparent.ps1
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: windows-2025-synthetic-transparent-control
+          path: synthetic-transparent.json
+          if-no-files-found: error
+          retention-days: 14
