@@ -657,6 +657,14 @@ func stageOriginalAuthenticatedGameLane(
     delete(groups,cold)
     return key,ordered,nil
 }
+// Failures from one owned Game group cannot close a healthy sibling.
+ // Only a subsequent failure to retire the native owner/shared filter is
+ // a listener-wide error.
+func serverGameRetirementReason(alive bool, err error) string{
+    if err!=nil{return "native-game-session-status"}
+    if !alive{return "authenticated-rust-game-health90"}
+    return ""
+}
 func runGameMultiServer(
     ctx context.Context,c config,ifindex uint32,tun *ownedTun,
     leases *logicaltunnel.LeaseRegistry,epochs *realityfront.V4EpochStore,
@@ -804,7 +812,9 @@ func runGameMultiServer(
         // Cold readback of this exact authenticated group's real M4 FEC
         // counters precedes owned Stop; do not aggregate siblings.
         if rec.gameFec{logOriginalGameFec("server",int(rec.key.Lanes),rec.product)}
-        padErr:=logGameStartupPadding("server",int(rec.key.Lanes),rec.product)
+        if err:=logGameStartupPadding("server",int(rec.key.Lanes),rec.product);err!=nil{
+            log.Printf("V4_PUBLIC_GAME_PADDING_STOP_STATUS_UNAVAILABLE reason=%s error=%v",reason,err)
+        }
         if err:=rec.product.Close();err!=nil{
             return fmt.Errorf("Game group native Stop reason=%s: %w",reason,err)
         }
@@ -816,7 +826,7 @@ func runGameMultiServer(
         if err:=updateOriginalServerDetached(raw,detached);err!=nil{return err}
         log.Printf("V4_PUBLIC_GAME_GROUP_STOP_DRAINED reason=%s remaining_flows=%d",
             reason,len(detached))
-        return padErr
+        return nil
     }
     retireNormal:=func(rec *originalV4MultiRecord,reason string)error{
         if rec==nil||rec.product==nil||!rec.ready||rec.stopping{return nil}
@@ -1588,10 +1598,11 @@ func runGameMultiServer(
             // /32/Go TCP tuples) without a second dead timer or sibling
             // interference. No unauthenticated FIN/RST can do this.
             for key,group:=range active{
-                alive,e:=group.product.NativeM4Alive()
-                if e!=nil{return e}
-                if alive{continue}
-                if e=retire(group,"authenticated-rust-game-health90");e!=nil{return e}
+                alive,healthErr:=group.product.NativeM4Alive()
+                reason:=serverGameRetirementReason(alive,healthErr)
+                if reason==""{continue}
+                if healthErr!=nil{log.Printf("V4_PUBLIC_GAME_SESSION_STATUS_UNAVAILABLE lanes=%d error=%v",key.Lanes,healthErr)}
+                if e:=retire(group,reason);e!=nil{return e}
                 delete(active,key)
             }
             for key,rec:=range activeNormal{

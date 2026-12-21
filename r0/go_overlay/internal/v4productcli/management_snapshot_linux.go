@@ -109,6 +109,7 @@ func managedSnapshot(c config,tun string,rows []managedClient,listenerAddresses 
 }
 type serverManagement struct{
  path,revision string
+ network *serviceNetwork
  requests chan chan managementSnapshot
  listener net.Listener
  done chan struct{}

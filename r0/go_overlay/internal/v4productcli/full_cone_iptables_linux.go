@@ -121,6 +121,7 @@ type ownedIPTablesFullCone struct {
 	halt      chan struct{}
 	wg        sync.WaitGroup
 	queueErr  [2]error
+	failed    chan error
 	closeOnce sync.Once
 	closeErr  error
 }
@@ -140,7 +141,7 @@ func installIPTablesFullCone(c config, inside netip.Prefix, outside netip.Addr, 
 		}
 	}
 	f := &ownedIPTablesFullCone{id: id, inside: inside, outside: outside, cmd: cmd,
-		bySource: make(map[netip.AddrPort]*fcqIPTablesMapping), byPort: make(map[uint16]*fcqIPTablesMapping), halt: make(chan struct{})}
+		bySource: make(map[netip.AddrPort]*fcqIPTablesMapping), byPort: make(map[uint16]*fcqIPTablesMapping), halt: make(chan struct{}), failed: make(chan error, 2)}
 	f.out, err = openFullConeQueueRange(num, fcqCopyFull)
 	if err != nil {
 		return nil, fmt.Errorf("open outbound Full Cone NFQUEUE: %w", err)
@@ -148,6 +149,9 @@ func installIPTablesFullCone(c config, inside netip.Prefix, outside netip.Addr, 
 	f.in, err = openFullConeQueueRange(num+1, fcqCopyFull)
 	if err != nil {
 		return nil, errors.Join(fmt.Errorf("open inbound Full Cone NFQUEUE: %w", err), f.out.Close())
+	}
+	if err := c.serviceNet().setCone(&serverConeReceipt{Backend: cmd.backend, ID: id, Tun: c.tunName, Underlay: c.rawInterface, Inside: inside, Outside: outside, Queue: num}); err != nil {
+		return nil, errors.Join(err, f.in.Close(), f.out.Close())
 	}
 	if err := f.installRules(c.tunName, c.rawInterface); err != nil {
 		return nil, errors.Join(err, f.removeRules(), f.in.Close(), f.out.Close())
@@ -198,6 +202,7 @@ func (f *ownedIPTablesFullCone) watch(index int, q *fullConeQueue, outbound bool
 	f.queueErr[index] = q.run(func(p fcqQueuedPacket) (uint32, []byte) { return f.packet(p, outbound) })
 	if err := f.queueErr[index]; err != nil {
 		log.Printf("V4_PUBLIC_SERVER_FULL_CONE_QUEUE_FAILED table=%s backend=%s outbound=%t err=%v", f.id, f.cmd.backend, outbound, err)
+		f.failed <- err
 	}
 }
 
@@ -290,6 +295,8 @@ func (f *ownedIPTablesFullCone) gc() {
 func (f *ownedIPTablesFullCone) deletePortRule(port uint16) error {
 	return fullConeIPTablesPortRule(f.id, port, f.in.number).apply(f.cmd, "-D")
 }
+
+func (f *ownedIPTablesFullCone) Failures() <-chan error { return f.failed }
 
 func (f *ownedIPTablesFullCone) Close() error {
 	f.closeOnce.Do(func() {

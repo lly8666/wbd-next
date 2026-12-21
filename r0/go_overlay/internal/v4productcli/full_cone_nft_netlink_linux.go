@@ -305,9 +305,11 @@ func newFullConeNFTTable(table, tun, underlay string, inside netip.Prefix, outsi
 // temporary table. Its synthetic interface names are absent, so none of the
 // probe chains can match data. The second result is diagnostic; the first
 // says fallback is allowed only after known noncommit or verified removal.
+func fullConeNFTProbeTable(table string) string { return "wbd_fc_probe_" + table[len("wbd_fc_"):] }
+
 func fullConeNFTPreflight(table string, inside netip.Prefix, outside netip.Addr, queue uint16) (bool, error) {
 	suffix := table[len("wbd_fc_"):]
-	probeTable, tun, underlay := "wbd_fc_probe_"+suffix, "wbdfci"+suffix[:8], "wbdfco"+suffix[:8]
+	probeTable, tun, underlay := fullConeNFTProbeTable(table), "wbdfci"+suffix[:8], "wbdfco"+suffix[:8]
 	interfaces, err := net.Interfaces()
 	if err != nil {
 		return true, fmt.Errorf("enumerate interfaces for dormant nf_tables probe: %w", err)

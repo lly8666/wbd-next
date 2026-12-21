@@ -108,6 +108,14 @@ def start_client(ns, iface, outer, tun, port, name, mode, extra=()):
     lease=re.findall(r"os_readback=([0-9.]+)/32",s)[-1]
     ip("-n",ns,"route","replace","10.66.0.1/32","dev",tun)
     return p,log,lease
+p1_isolation=sys.argv[3:]==["--p1-isolation"]
+if p1_isolation:
+    assert os.environ.get("GITHUB_ACTIONS")=="true" and os.environ.get("RUNNER_ENVIRONMENT")=="github-hosted"
+    assert os.environ.get("GITHUB_WORKFLOW")=="H3113 P1 lifecycle"
+    assert os.environ.get("GITHUB_REF")=="refs/heads/experiment/m0-win-android-integration-h3085"
+    used={line.split()[0] for line in subprocess.check_output(["ip","netns","list"],text=True).splitlines() if line.strip()}
+    assert not used.intersection((ns_s,ns_a,ns_b))
+    assert subprocess.run(["ip","link","show",bridge],capture_output=True).returncode!=0
 port=47000
 def probe(ns,lease,tag):
     global port
@@ -150,6 +158,26 @@ try:
     wait_for(server,server_log,lambda s:"V4_PUBLIC_MIXED_MULTI_SERVER_READY" in s)
     other,otherlog,otherlease=start_client(ns_b,"wmb","10.25.0.3","wmb4",43031,"other-normal","normal")
     probe(ns_b,otherlease,"other-initial")
+    if p1_isolation:
+        group,glog,glease=start_client(ns_a,"wma","10.25.0.2","wma4",41031,"game-fixed6","game2",("--game-fec","fixed6"))
+        assert glease!=otherlease
+        probe(ns_a,glease,"game2-before-its-stop")
+        pid=server.pid
+        stop(group,glog,"V4_PUBLIC_GAME_NATIVE_STOP_DRAINED role=client")
+        until_at=time.monotonic()+105
+        reason="reason=authenticated-rust-game-health90"
+        while reason not in content(server_log):
+            assert server.poll() is None and time.monotonic()<until_at
+            probe(ns_b,otherlease,"normal-during-"+str(len(proofs)))
+            time.sleep(4)
+        probe(ns_b,otherlease,"normal-after-game-retired")
+        assert server.pid==pid and server.poll() is None
+        stop(other,otherlog,"V4_PUBLIC_NATIVE_STOP_DRAINED role=client")
+        stop(server,server_log,"V4_PUBLIC_SHARED_TUN_STOP generation=")
+        receipt={"result":"PASS","source_sha":source,"game_retired":True,"normal_live_same_pid":True,
+                 "business_tcp_udp":proofs,"owned_stops":True,"injected_native_read_error":False}
+        (out/"receipt.json").write_text(json.dumps(receipt,indent=2)+"\n")
+        sys.exit(0)
     modes=[("normal",()),("game2",()),("normal",()),("game4",("--game-fec","fixed6")),
            ("game2",("--game-fec","fixed6")),("game4",()),("fec-fixed",()),("normal",()),
            ("game4",("--rotation-interval","25s"))]

@@ -9,6 +9,7 @@ cleanup(){
  set +e
  if ((code));then sudo journalctl -u wbd-next.service -n 80 --no-pager >&2;fi
  if [[ -x /usr/local/bin/wbd-next ]];then sudo /usr/local/bin/wbd-next uninstall --yes || true;fi
+ if [[ "${foreign_chain:-}" == wbd3113test ]];then sudo iptables -t nat -X "$foreign_chain" 2>/dev/null || true;fi
  sudo ip link del wbd030srv 2>/dev/null || true
  rm -rf "$T"
 }
@@ -44,6 +45,53 @@ sudo wbd-next status | grep -q "运行中"
 sudo wbd-next clients | grep -q "在线设备"
 sudo wbd-next logs >"$T/logs.txt"
 grep -q "V4_PUBLIC_MIXED_MULTI_SERVER_READY" "$T/logs.txt"
+if [[ "${WBD_H3113_STABILITY:-0}" == 1 ]]; then
+  # Exercise exactly one disposable CI systemd service. No production,
+  # external peer, packet forging, or unrelated process is touched.
+  test "$GITHUB_ACTIONS" = true && test "$RUNNER_ENVIRONMENT" = github-hosted
+  receipt=/run/wbd-next/owned-server-network.json
+  old=$(sudo systemctl show -p MainPID --value wbd-next.service)
+  test "$old" -gt 1
+  test "$(sudo readlink "/proc/$old/exe")" = /opt/wbd-next/wbd-v4-server
+  sudo cat "$receipt" > "$T/old-owned.json"
+  old_tag=$(jq -er '.Rules[]|select(.Kind=="masquerade").Tag' "$T/old-owned.json")
+  old_rst=$(jq -er '.Rules[]|select(.Kind=="rst").Tag' "$T/old-owned.json")
+  old_cone=$(jq -er '.Cone.ID' "$T/old-owned.json")
+  old_backend=$(jq -er '.Cone.Backend' "$T/old-owned.json")
+  sudo iptables -t nat -N wbd3113test
+  foreign_chain=wbd3113test
+  sudo iptables -t nat -S "$foreign_chain" > "$T/before-foreign"
+  sudo iptables-save > "$T/abnormal-pre-rules"
+  grep -F "$old_tag" "$T/abnormal-pre-rules"
+  grep -F "$old_rst" "$T/abnormal-pre-rules"
+  if [[ "$old_backend" == nft || "$old_backend" == nftables ]];then sudo nft list table ip "$old_cone" >/dev/null;else grep -F "$old_cone" "$T/abnormal-pre-rules";fi
+  sudo kill -KILL "$old"
+  new=0
+  for _ in $(seq 1 28); do
+    new=$(sudo systemctl show -p MainPID --value wbd-next.service)
+    if [[ "$new" -gt 1 && "$new" != "$old" ]] && sudo systemctl is-active --quiet wbd-next.service;then break;fi
+    sleep 1
+  done
+  test "$new" -gt 1 && test "$new" != "$old"
+  sudo wbd-next clients --json | jq -e '.state=="ready" and .tun_os_mtu>0' >/dev/null
+  sudo cat "$receipt" > "$T/new-owned.json"
+  jq -en --slurpfile previous "$T/old-owned.json" --slurpfile current "$T/new-owned.json" '
+    ($previous[0].Boot==$current[0].Boot) and ($previous[0].NetNS==$current[0].NetNS) and
+    ($previous[0].Forward0==$current[0].Forward0) and ($previous[0].Cone.ID!=$current[0].Cone.ID)
+  '
+  sudo iptables-save > "$T/abnormal-post-rules"
+  if grep -F -e "$old_tag" -e "$old_rst" "$T/abnormal-post-rules";then echo "old exact iptables rule survived";exit 1;fi
+  if [[ "$old_backend" == nft || "$old_backend" == nftables ]];then
+    if sudo nft list table ip "$old_cone" > "$T/old-cone" 2>&1;then echo 'old owned nftables table survived';exit 1;fi
+    grep -F 'No such file' "$T/old-cone"
+  else
+    if grep -F "$old_cone" "$T/abnormal-post-rules";then echo "old exact Full Cone iptables chain survived";exit 1;fi
+  fi
+  sudo iptables -t nat -S "$foreign_chain" > "$T/after-foreign"
+  cmp "$T/before-foreign" "$T/after-foreign"
+  sudo journalctl -u wbd-next.service --no-pager -n 170 | grep -F WBD_MANAGED_SERVER_NETWORK_RECOVERED > "$T/recovery-marker"
+  echo "H3113_SYSTEMD_HARD_EXIT_OWNER_RECOVERY_PASS backend=$old_backend new_pid=1 original_forwarding_semantics=1 foreign_chain_preserved=1"
+fi
 sudo wbd-next disable
 ! sudo systemctl is-enabled --quiet wbd-next.service
 sudo systemctl is-active --quiet wbd-next.service

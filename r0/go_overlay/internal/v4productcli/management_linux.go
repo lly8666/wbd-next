@@ -4,6 +4,7 @@ package v4productcli
 
 import (
  "bufio"
+ "crypto/rand"
  "crypto/sha256"
  "crypto/tls"
  "crypto/x509"
@@ -204,7 +205,18 @@ func serveManaged(o managedServeOptions)error{
  if e=verifyManagedCertificate(c);e!=nil{return e}
  args,clean,e:=managedArgs(c);if e!=nil{return e};defer clean()
  hash:=sha256.Sum256(b) // Revision of on-disk configuration, not transient CLI overrides.
- return runManagedProduct("server",args,&serverManagement{path:o.socket,revision:hex.EncodeToString(hash[:])})
+ manager:=&serverManagement{path:o.socket,revision:hex.EncodeToString(hash[:])}
+ // The installed service (or its usual foreground command) shares one
+ // receipt. Custom private sockets keep their existing standalone scope.
+ if o.socket==managedSocket{
+  network,err:=openServiceNetwork(managedNetworkPath);if err!=nil{return err}
+  defer network.lock.Close()
+  if err=network.reap();err!=nil{return err}
+  manager.network=network
+ }
+ if err:=runManagedProduct("server",args,manager);err!=nil{return err}
+ if manager.network!=nil{return manager.network.clear()}
+ return nil
 }
 func managedRSTTool(ip netip.Addr)string{
  if nativeOuterIPv6(ip){return "ip6tables"}
@@ -213,24 +225,50 @@ func managedRSTTool(ip netip.Addr)string{
 // Only an exact local address+device+port suppresses this kernel's RST.
 // Auto owns the rule beside each selected raw socket, including CLI starts;
 // the explicit unmanaged CLI retains the preexisting firewall convention.
+func managedRSTRule(device string,addr netip.Addr,port uint16,tag string)[]string{
+ return []string{"OUTPUT","-o",device,"-s",addr.String(),"-p","tcp","--sport",strconv.Itoa(int(port)),"--tcp-flags","RST","RST","-m","comment","--comment",tag,"-j","DROP"}
+}
 func prepareManagedRST(c config,addr netip.Addr)(func()error,error){
  if !usableOuterAddr(addr){return nil,fmt.Errorf("RST rule requires a concrete original listener address")}
  tag:="wbd-next-managed"
  if c.serverAuto{tag="wbd-next-auto-"+strconv.Itoa(os.Getpid())}
- rule:=[]string{"OUTPUT","-o",c.rawInterface,"-s",addr.String(),"-p","tcp","--sport",strconv.Itoa(int(c.localPort)),"--tcp-flags","RST","RST","-m","comment","--comment",tag,"-j","DROP"}
+ n:=c.serviceNet()
+ if n!=nil{
+  var id [8]byte
+  if _,err:=rand.Read(id[:]);err!=nil{return nil,err}
+  tag="wbd-next-managed-"+hex.EncodeToString(id[:])
+ }
+ receipt:=serverRuleReceipt{Kind:"rst",Tag:tag,Device:c.rawInterface,Source:addr.String(),Port:c.localPort}
+ if err:=n.rule(receipt,true);err!=nil{return nil,err}
+ rule:=managedRSTRule(c.rawInterface,addr,c.localPort,tag)
  rst:=func(op string)error{
   _,err:=commandOutput(managedRSTTool(addr),append([]string{"-w","3",op},rule...)...)
   return err
  }
- if err:=rst("-I");err!=nil{return nil,err}
- return func()error{return rst("-D")},nil
+ if err:=rst("-I");err!=nil{
+  // Normally iptables failed before changing anything. Reconcile the
+  // exact pending rule if a managed child died before returning.
+  if n!=nil{
+   cleanup:=removeServiceIPRule(serviceNetworkExec,managedRSTTool(addr),"filter",rule)
+   if cleanup==nil{cleanup=n.rule(receipt,false)}
+   err=errors.Join(err,cleanup)
+  }
+  return nil,err
+ }
+ return func()error{
+  if err:=rst("-D");err!=nil{return err}
+  return n.rule(receipt,false)
+ },nil
 }
-func prepareManagedIPv4Forwarding()(func()error,error){
+func prepareManagedIPv4Forwarding(owner ...*serviceNetwork)(func()error,error){
  // Forwarding/NAT continue to serve only inner IPv4, regardless of the
  // number or family of outer raw endpoints.
- original,e:=os.ReadFile("/proc/sys/net/ipv4/ip_forward");if e!=nil{return nil,e}
+ original,e:=os.ReadFile(serviceForward);if e!=nil{return nil,e}
  if strings.TrimSpace(string(original))=="1"{return func()error{return nil},nil}
- if e=os.WriteFile("/proc/sys/net/ipv4/ip_forward",[]byte("1\n"),0644);e!=nil{return nil,e}
+ if len(owner)!=0{
+  if e=owner[0].update(func(p *serviceNetworkReceipt){p.Forward0=true});e!=nil{return nil,e}
+ }
+ if e=os.WriteFile(serviceForward,[]byte("1\n"),0644);e!=nil{return nil,e}
  return func()error{
   current,err:=os.ReadFile("/proc/sys/net/ipv4/ip_forward");if err!=nil{return err}
   if strings.TrimSpace(string(current))!="1"{return nil}
@@ -238,9 +276,9 @@ func prepareManagedIPv4Forwarding()(func()error,error){
  },nil
 }
 func prepareManagedNetwork(c config)(func()error,error){
- if c.serverAuto{return prepareManagedIPv4Forwarding()}
+ if c.serverAuto{return prepareManagedIPv4Forwarding(c.serviceNet())}
  drop,err:=prepareManagedRST(c,c.localIP);if err!=nil{return nil,err}
- forwarding,err:=prepareManagedIPv4Forwarding();if err!=nil{return nil,errors.Join(err,drop())}
+ forwarding,err:=prepareManagedIPv4Forwarding(c.serviceNet());if err!=nil{return nil,errors.Join(err,drop())}
  return func()error{return errors.Join(drop(),forwarding())},nil
 }
 const managedHelp=`WBD Next 服务端管理
@@ -386,11 +424,13 @@ Wants=network-online.target
 [Service]
 Type=notify
 ExecStart=/usr/local/bin/wbd-next serve --config /etc/wbd-next/server.json
+ExecStopPost=/usr/local/bin/wbd-next recover-owned-network
 Restart=on-failure
 RestartSec=3
 TimeoutStartSec=30
 TimeoutStopSec=30
 RuntimeDirectory=wbd-next
+RuntimeDirectoryPreserve=yes
 
 [Install]
 WantedBy=multi-user.target
@@ -424,6 +464,7 @@ func uninstallManaged(r *bufio.Reader,args []string)error{
  if !hasArg(args,"--yes"){v,e:=prompt(r,"完整卸载并删除本程序配置/证书？输入 yes","no");if e!=nil{return e};if v!="yes"{return nil}}
  if e:=systemctl("disable","--now","wbd-next.service");e!=nil{return e}
  if getUnitState()=="active"{return fmt.Errorf("服务尚未停止")}
+ if e:=recoverServiceNetwork();e!=nil{return e}
  // Stop above waits for the original Rust owners and Go NAT/TUN cleanup.
  for _,p:=range []string{managedUnit,"/usr/local/bin/wbd-next"}{if e:=os.Remove(p);e!=nil&&!os.IsNotExist(e){return e}}
  if e:=systemctl("daemon-reload");e!=nil{return e}
@@ -437,6 +478,9 @@ func manageCommand(r *bufio.Reader,args []string)error{
   opts,e:=parseManagedServeOptions(args[1:]);if errors.Is(e,flag.ErrHelp){return nil};if e!=nil{return e}
   return serveManaged(opts)
  case "install":return installManaged(r,args[1:])
+ case "recover-owned-network":
+  if len(args)!=1||os.Geteuid()!=0{return fmt.Errorf("仅允许按已安装服务的记录恢复网络")}
+  return recoverServiceNetwork()
  case "config":
   if len(args)>1&&args[1]=="check"{c,_,e:=loadManagedConfig(argValue(args,"--config",managedConfigPath));if e!=nil{return e};if e=checkManagedConfig(c);e!=nil{return e};fmt.Println("配置有效");return nil}
   if len(args)>1&&args[1]=="export"{return exportManagedClient(args[2:])}

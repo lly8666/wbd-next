@@ -215,6 +215,32 @@ if($IncludeUplink) {
  $sourceText=$sourceText.Replace($class,'public sealed partial class MainForm : Form').Replace($panel,'AddWide(fields, BuildWindowsUplinkPanel()); '+$panel)
  $source+=(Join-Path $PSScriptRoot 'm0_h3111_windows_uplink_ui.cs')
 }
+# H3113: the GUI child has already exited. Reuse the existing one-owner
+# native recovery with the same busy/admin/WAL checks. No forced stop or
+# automatic restart of an abnormal session.
+$exitAnchor='} else { connectedId = null; ShowState("连接已结束 · 请查看运行信息"); servers.Invalidate(); }'
+if(([regex]::Matches($sourceText,[regex]::Escape($exitAnchor))).Count -ne 1){throw 'H3113 GUI child exit anchor drift'}
+$exitReplacement=@'
+} else {
+    // Clear this ID first: one attempt for this child, even when the
+    // original native recovery refuses or cannot finish.
+    connectedId = null; osAppliedReceipt=false; clientReadyReceipt=false; ClearQuality();
+    ShowState("连接已结束 · 请查看运行信息"); servers.Invalidate();
+    if(!exiting && ClientSession.HasNetworkResidue(store)) {
+        _ = RunAsync(async () => {
+            ShowState("客户端已退出 · 正在恢复网络");
+            try {
+                await RecoverAsync();
+                ShowState("客户端已退出 · 网络已恢复");
+            } catch(Exception e) {
+                ShowState("客户端已退出 · 网络恢复未完成");
+                Enqueue("网络恢复： " + Redact(e.Message));
+            }
+        });
+    }
+}
+'@
+$sourceText=$sourceText.Replace($exitAnchor,$exitReplacement.TrimEnd())
 [IO.File]::WriteAllText($derivedMain,$sourceText,[Text.UTF8Encoding]::new($false))
 # Run the source-donor GUI field-by-field / actual Go --check-config regression
 # with the 029B/H2202 additions: stale test fixture must not be mistaken for

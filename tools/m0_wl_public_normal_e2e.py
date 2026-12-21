@@ -155,6 +155,10 @@ if h3111_uplink:
   assert os.environ.get("GITHUB_WORKFLOW")=="H3112 first-send lifetime native release and verification"
   assert os.environ.get("RUNNER_ENVIRONMENT")=="github-hosted"
   assert os.environ.get("LINUX_BINARY_SRC")==os.environ.get("WIN_PRODUCT_SOURCE")==os.environ["WBD_H3112_BUILD_SOURCE"]
+ elif os.environ.get("WBD_H3113_STABILITY")=="1":
+  assert os.environ.get("GITHUB_WORKFLOW")=="H3113 P1 lifecycle"
+  assert os.environ.get("RUNNER_ENVIRONMENT")=="github-hosted"
+  assert os.environ.get("LINUX_BINARY_SRC")==os.environ.get("WIN_PRODUCT_SOURCE")==os.environ["GITHUB_SHA"]
  else:
   assert os.environ.get("LINUX_BINARY_SRC")=="0dcc8b0b4e0957bff367bed831cd64d398d15d7a"
  assert str(uuid.UUID(os.environ["WBD_H3111_TEST_GUID"]))==os.environ["WBD_H3111_TEST_GUID"]
@@ -208,6 +212,10 @@ p029b_b4=os.environ.get("WBD_PLAN029B_B4_GUI_THREE_GEN_SCENE")=="1"
 p029b_b5=os.environ.get("WBD_PLAN029B_B5_SAMEVM_SCENE")=="1"
 p029_gui=os.environ.get("WBD_PLAN029_GUI_REAL_SCENE")=="1"
 h2962_gui=os.environ.get("WBD_H2962_PACKAGED_GUI")=="1"
+h3113_gui=os.environ.get("WBD_H3113_GUI_EXIT_CASE")=="1"
+if h3113_gui and not (h3111_uplink and os.environ.get("WBD_H3113_STABILITY")=="1" and
+    os.environ.get("GITHUB_WORKFLOW")=="H3113 P1 lifecycle" and mode=="fixed" and outer_smoke=="4"):
+ raise RuntimeError("H3113 GUI exit needs the owned fixed IPv4 runner")
 outer_gui=os.environ.get("WBD_M0_OUTER_GUI_LIVE")=="1"
 if outer_gui and not (os.name=="nt" and os.environ.get("GITHUB_ACTIONS")=="true" and
     os.environ.get("GITHUB_REF")=="refs/heads/experiment/m0-dual-rust-tcp" and
@@ -693,7 +701,7 @@ def stop_linux():
    print("WL_REAL_LINUX_OWNED_STOP_REQUEST_TIMEOUT seconds=8",file=sys.stderr,flush=True)
 def stop_windows(p):
  if p and p.poll() is None:
-  try:p.stdin.write("stop\n");p.stdin.flush();p.wait(timeout=70 if (h2962_gui or outer_gui) else 40 if p029_gui else 15)
+  try:p.stdin.write("stop\n");p.stdin.flush();p.wait(timeout=70 if (h2962_gui or outer_gui or h3113_gui) else 40 if p029_gui else 15)
   except Exception:
    p.terminate()
    try:p.wait(timeout=4)
@@ -1193,7 +1201,7 @@ try:
  # WinForms process argv. H1845 must check the frozen user config,
  # never mistake GUI parent process flags for the Go child flags.
  product_user_args=tuple(args)
- if h2962_gui or outer_gui:
+ if h2962_gui or outer_gui or h3113_gui:
   from m0_h2962_gui_live_bridge import prepare
   args,gui_root=prepare(root,out,cli,lib,args,outer_gui=outer_gui)
   report["original_client_entry"]=("OUTER_WINFORMS_REAL_BUTTON_GO_RUST" if outer_gui
@@ -1257,7 +1265,7 @@ try:
  w=subprocess.Popen(args,stdin=subprocess.PIPE,stdout=log,stderr=subprocess.STDOUT,
                     text=True,env=client_env)
  game_cold_stage("COLD_CLIENT_SPAWNED")
- if not (p029_gui or h2962_gui or outer_gui):
+ if not (p029_gui or h2962_gui or outer_gui or h3113_gui):
   resource_worker=threading.Thread(
    target=sample_windows_original_process,
    args=(w,out/"windows-original-go-rust-process-1hz.jsonl",resource_stop),
@@ -1416,8 +1424,8 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
  else:
   ready(out/"client.log",
        ("PLAN029_H2061_NORMAL_GUI_RECONNECT_SECOND_APPLIED"
-        if p029_gui_reconnect else "H2962_REAL_GUI_APPLIED_PASS" if (h2962_gui or outer_gui) else "WBD_WINDOWS_CLIENT_READY"),
-       w,110 if (p029_gui_reconnect or h2962_gui or outer_gui) else 30)
+        if p029_gui_reconnect else "H2962_REAL_GUI_APPLIED_PASS" if (h2962_gui or outer_gui or h3113_gui) else "WBD_WINDOWS_CLIENT_READY"),
+       w,110 if (p029_gui_reconnect or h2962_gui or outer_gui or h3113_gui) else 30)
  if h2962_gui or os.environ.get("WBD_H2947_WORK_CREDIT")=="1":
   if h2955_isolation is not None:
    h2955_isolation.after_apply()
@@ -4001,7 +4009,12 @@ print(json.dumps(result),flush=True)
  stop_windows(w)
  if iid_active:report["game_iid"]["owner_clock"]["join"]=time.monotonic()
  stop_marker="WBD_WINDOWS_GAME_NATIVE_DISCONNECTED" if is_game else "WBD_WINDOWS_NATIVE_DISCONNECTED_V1"
- if w.returncode!=0 or stop_marker not in (out/"client.log").read_text():
+ if h3113_gui:
+  finished=(out/"client.log").read_text()
+  if (w.returncode!=0 or stop_marker in finished or
+      "H3113_REAL_GUI_CHILD_EXIT_RESTORED" not in finished):
+   raise RuntimeError("exact abnormal GUI-child restore missing")
+ elif w.returncode!=0 or stop_marker not in (out/"client.log").read_text():
   if is_game:
    # H679 lost the entire original client/server artifact when the artifact
    # service failed. Emit only a sanitized bounded diagnostic tail on this
@@ -4041,7 +4054,7 @@ print(json.dumps(result),flush=True)
     "accepted":server_stop_text.count("WBD_TCP_SPLICE_ACCEPT target=192.0.2.2:5202 cc=bbr")}
   if not report["game_download_bbr"]["ready"] or not report["game_download_bbr"]["stop"]:
    raise RuntimeError("GAME_DOWNLOAD_BBR_OWNER_RECEIPT_MISSING")
- report["stop"]="PASS_BOTH_OWNED"
+ report["stop"]="PASS_GUI_OWNED_RECOVERY_LINUX_JOINED" if h3113_gui else "PASS_BOTH_OWNED"
  if windows_qos:
   report["windows_client_qos"]=windows_qos_receipt(
    (out/"client.log").read_text(errors="replace"),server_stop_text,lanes,windows_qos,outer_gui,
@@ -4940,7 +4953,7 @@ finally:
   try:wsl("rm","-f",route_guest,*(route_guest+".qos-"+name for name in ("users","leases","password") if outer_mixed_qos),timeout=10)
   except Exception:pass
  if route_local and route_local.exists():route_local.unlink()
- if (p029_gui or h2962_gui or outer_gui) and gui_root is not None:
+ if (p029_gui or h2962_gui or outer_gui or h3113_gui) and gui_root is not None:
   for name in ("route-key.hex","gui-seed.json","profiles.json","active.json","pending.json","h2962-effective.json","server-ca.pem"):
    (gui_root/"data"/name).unlink(missing_ok=True)
  (out/"tls-firstflight.pcap").unlink(missing_ok=True)

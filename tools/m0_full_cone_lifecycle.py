@@ -44,7 +44,10 @@ MANAGED_CASES = (
 
 def hosted():
     assert os.environ.get("GITHUB_ACTIONS") == "true" and os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted"
-    assert os.environ.get("GITHUB_REF") == "refs/heads/experiment/m0-dual-rust-tcp"
+    branch=os.environ.get("GITHUB_REF")
+    h3113=(os.environ.get("WBD_H3113_STABILITY")=="1" and os.environ.get("GITHUB_WORKFLOW")=="H3113 P1 lifecycle"
+           and branch=="refs/heads/experiment/m0-win-android-integration-h3085")
+    assert branch=="refs/heads/experiment/m0-dual-rust-tcp" or h3113
 
 
 def names():

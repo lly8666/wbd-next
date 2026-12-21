@@ -2284,6 +2284,15 @@ fn stage_sources(
      if auto_policy.is_some(){return Err(BAD_STAGE)}
      Ok(())
  }
+ // An OS resource failure is not a Rust invariant. This is called from
+ // an extern "C" entry: panicking would abort the original Go client.
+ fn normal_tx_thread(result:std::io::Result<JoinHandle<i32>>)->Result<JoinHandle<i32>,i32>{
+     result.map_err(|err|{
+         use std::io::Write;
+         let _=writeln!(std::io::stderr().lock(),"WBD_WINDOWS_NATIVE_START_FAILED stage=tx_thread error={err}");
+         BAD_STAGE
+     })
+ }
  fn start_native(config:WbdWinNativeAttachV1,fixed:bool,
      auto_policy:Option<bool>,sack_negotiated:bool,
      mut split:Option<NativeSplitWorker>,small_strict:bool,
@@ -2412,7 +2421,7 @@ fn stage_sources(
      let tx_lane=Arc::clone(&lane);let tx_stop=Arc::clone(&stop);
      let tx_notify=Arc::clone(&notify);let tx_counters=Arc::clone(&counters);
      let rx_notify_for_tx=Arc::clone(&rx_notify);
-     let tx=thread::Builder::new().name("wbd-native-tx".into()).spawn(move||{
+     let tx=normal_tx_thread(thread::Builder::new().name("wbd-native-tx".into()).spawn(move||{
          set_native_thread_name(&NATIVE_TX_WIDE);
          eprintln!("WBD_WINDOWS_RUST_NATIVE_WORKER_TID role=TX tid={}",unsafe{GetCurrentThreadId()});
          eprintln!("WBD_WINDOWS_RUST_NATIVE_WORKER_TID role=RX tid={}",unsafe{GetCurrentThreadId()});
@@ -2430,7 +2439,8 @@ fn stage_sources(
          }
          crate::v4_rust_tcp::monitor::finish();
          rc
-     }).expect("Rust TX worker spawn");
+     }));
+     let tx=match tx{Ok(worker)=>worker,Err(rc)=>return rc};
      guard.insert(config.owner,NativeSession{stop,tx_notify:notify,
          epoch:config.epoch,luid:config.luid,ifindex:config.ifindex,
          tcp_control:tcp_sender,rx_notify,early,counters,tx,
@@ -2778,6 +2788,15 @@ fn stage_sources(
          assert_eq!(counters.snapshot().worker_error,INVALID);
          assert_eq!(wbd_m0_win_native_v1_stop(owner),INVALID);
          assert!(!active_owner(owner));
+     }
+     #[test]
+     fn h3113_normal_tx_thread_error_is_an_attach_error(){
+         // Exercise the exact launch result at the C boundary without
+         // exhausting system threads or making a fake Wintun/IP owner.
+         assert!(matches!(normal_tx_thread(Err(std::io::Error::from(
+             std::io::ErrorKind::WouldBlock))),Err(BAD_STAGE)));
+         let next=normal_tx_thread(thread::Builder::new().spawn(||OK)).unwrap();
+         assert_eq!(next.join().unwrap(),OK);
      }
      #[test]
      fn normal_native_stop_timeout_retains_worker_until_real_join(){

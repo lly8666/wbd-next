@@ -133,6 +133,8 @@ def verify(out, mode, family):
     assert report["source"] == report["fixture_source"] == os.environ["GITHUB_SHA"]
     if os.environ.get("WBD_H3112_TX_TURN")=="1":
         assert report["product_binary_source"] == report["linux_binary_source"] == source == os.environ["WBD_H3112_BUILD_SOURCE"]
+    elif os.environ.get("WBD_H3113_STABILITY")=="1":
+        assert report["product_binary_source"] == report["linux_binary_source"] == source == os.environ["GITHUB_SHA"]
     elif os.environ.get("WBD_H3091_DNS")=="1" or os.environ.get("WBD_H3111_UPLINK")=="1":
         assert report["product_binary_source"]==source
         assert report["linux_binary_source"]=="0dcc8b0b4e0957bff367bed831cd64d398d15d7a"
@@ -140,7 +142,11 @@ def verify(out, mode, family):
         assert report["product_binary_source"] == report["linux_binary_source"] == source
     assert report["mode_public"] == "PASS_ACTUAL_WINDOWS_LINUX_NATIVE_"+mode
     assert report["windows_ready"] == "PASS_TRUE_TLS_RUST_WINTUN_WINXDP_OS_WAL"
-    assert report["stop"] == "PASS_BOTH_OWNED" and "outer_app" in report
+    h3113_gui=os.environ.get("WBD_H3113_GUI_EXIT_CASE")=="1"
+    assert report["stop"] == ("PASS_GUI_OWNED_RECOVERY_LINUX_JOINED" if h3113_gui else "PASS_BOTH_OWNED") and "outer_app" in report
+    if h3113_gui:
+        assert "H3113_REAL_GUI_CHILD_EXIT_RESTORED" in client
+        assert "WBD_WINDOWS_NATIVE_DISCONNECTED_V1 wal_restored=1 rust_stopped=1" not in client
     assert report["app_duplex"] == "PASS_ACTUAL_TWO_OS_KERNEL_UDP"
     assert report["tcp_duplex"] == "PASS_REAL_WINDOWS_TO_LINUX_NATIVE_ORIGIN_TCP"
     assert wire["version"] == family
@@ -149,7 +155,9 @@ def verify(out, mode, family):
     for role, text in (("Windows", client), ("Linux", server)):
         start = re.findall(r"WBD_DUAL_RUST_TCP_OWNER_START generation=(\d+)", text)
         stopped = re.findall(r"WBD_DUAL_RUST_TCP_OWNER_STOP generation=(\d+)", text)
-        if role == "Linux" and os.environ.get("WBD_OUTER_MIXED_QOS") == "1":
+        if role == "Windows" and h3113_gui:
+            assert len(start) == 1 and not stopped
+        elif role == "Linux" and os.environ.get("WBD_OUTER_MIXED_QOS") == "1":
             mixed = report["outer_mixed_qos"]
             assert mixed["status"] == "PASS" and mixed["concurrent_native_owners"] == 2
             assert mixed["linux_stop"]["exit"] == 0 and sorted(start) == sorted(stopped) and len(start) == 2

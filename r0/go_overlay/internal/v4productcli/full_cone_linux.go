@@ -3,6 +3,7 @@
 package v4productcli
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/binary"
 	"encoding/hex"
@@ -68,6 +69,7 @@ type ownedServerFullCone struct {
 	gcDone    chan struct{}
 	queueDone chan struct{}
 	queueErr  error
+	failed    chan error // nil for the independent Android sharing owner
 }
 
 func fullConeRules(table, tun, underlay string, subnet netip.Prefix, outside netip.Addr, queue uint16) string {
@@ -281,7 +283,28 @@ func configureServerFullCone(c *config, addresses []net.Addr) (netip.Addr, error
 	return netip.Addr{}, nil
 }
 
-type serverFullConeOwner interface{ Close() error }
+type serverFullConeOwner interface {
+	Close() error
+	Failures() <-chan error
+}
+
+// Stop the owned server through its existing context only for a dead
+// process-wide NAT queue, never for ordinary loss or a single session.
+func watchServerFullCone(ctx context.Context, failures <-chan error) (context.Context, func()) {
+	live, cancel := context.WithCancelCause(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		select {
+		case <-live.Done():
+		case err := <-failures:
+			if err != nil {
+				cancel(fmt.Errorf("server Full Cone queue: %w", err))
+			}
+		}
+	}()
+	return live, func() { cancel(nil); <-done }
+}
 
 func installServerFullCone(c config, outside netip.Addr) (serverFullConeOwner, error) {
 	prefix, err := netip.ParsePrefix(c.tunCIDR)
@@ -295,6 +318,10 @@ func installServerFullCone(c config, outside netip.Addr) (serverFullConeOwner, e
 	table := "wbd_fc_" + hex.EncodeToString(id[:])
 	num := uint16(32768) + (binary.BigEndian.Uint16(id[:2]) % 32767)
 	inside := prefix.Masked()
+	j := c.serviceNet()
+	if err := j.setCone(&serverConeReceipt{Backend: "nft", ID: fullConeNFTProbeTable(table)}); err != nil {
+		return nil, err
+	}
 	safeToFallback, netlinkErr := fullConeNFTPreflight(table, inside, outside, num)
 	if netlinkErr == nil {
 		return installOwnedServerFullCone(c, inside, outside, table, num,
@@ -302,6 +329,9 @@ func installServerFullCone(c config, outside netip.Addr) (serverFullConeOwner, e
 	}
 	if !safeToFallback {
 		return nil, fmt.Errorf("nf_tables Netlink probe could not verify its owned state: %w", netlinkErr)
+	}
+	if err := j.setCone(nil); err != nil {
+		return nil, err
 	}
 	log.Printf("V4_PUBLIC_SERVER_FULL_CONE_NETLINK_UNAVAILABLE checking=nftables err=%q", netlinkErr)
 	program := fullConeRules(table, c.tunName, c.rawInterface, inside, outside, num)
@@ -357,8 +387,31 @@ func installOwnedServerFullCone(c config, inside netip.Prefix, outside netip.Add
 	n := &ownedServerFullCone{table: table, inside: inside, outside: outside, ops: ops, queue: q,
 		entries: make(map[netip.AddrPort]fullConeMapping), halt: make(chan struct{}),
 		gcDone: make(chan struct{}), queueDone: make(chan struct{})}
+	if c.role == "server" {
+		q.resumeOnDrops = true
+		n.failed = make(chan error, 1)
+	}
+	j := c.serviceNet()
+	record := &serverConeReceipt{Backend: "nft", ID: table}
+	if ops.backend == "nftables" {
+		record.Backend = "nftables"
+	}
+	if err = j.setCone(record); err != nil {
+		return nil, errors.Join(err, q.Close())
+	}
 	if err = ops.install(); err != nil {
 		return nil, errors.Join(err, q.Close())
+	}
+	if j != nil {
+		handle, readErr := record.nftHandle()
+		if readErr != nil {
+			return nil, errors.Join(readErr, ops.remove(), q.Close())
+		}
+		seen := *record
+		seen.Handle = handle
+		if err = j.setCone(&seen); err != nil {
+			return nil, errors.Join(err, ops.remove(), q.Close())
+		}
 	}
 	go func() {
 		defer close(n.queueDone)
@@ -371,6 +424,9 @@ func installOwnedServerFullCone(c config, inside netip.Prefix, outside netip.Add
 		n.queueErr = q.Run(learn)
 		if n.queueErr != nil {
 			log.Printf("V4_PUBLIC_SERVER_FULL_CONE_QUEUE_FAILED table=%s err=%v", table, n.queueErr)
+			if n.failed != nil {
+				n.failed <- n.queueErr
+			}
 		}
 	}()
 	go func() {
@@ -391,6 +447,8 @@ func installOwnedServerFullCone(c config, inside netip.Prefix, outside netip.Add
 	log.Printf("V4_PUBLIC_SERVER_FULL_CONE_APPLIED table=%s backend=%s tun_subnet=%s underlay=%s outside=%s idle_seconds=%d dataplane=kernel kernel_readback=1", table, ops.backend, n.inside, c.rawInterface, outside, int(fullConeIdle/time.Second))
 	return n, nil
 }
+
+func (n *ownedServerFullCone) Failures() <-chan error { return n.failed }
 
 func (n *ownedServerFullCone) Close() error {
 	n.mu.Lock()

@@ -199,6 +199,25 @@ public static class H2962GuiReal {
    var stop=Task.Run(()=>Console.ReadLine());clock.Restart();
    while(!stop.IsCompleted&&clock.ElapsedMilliseconds<220000){Tick();Need(client.Active,"real GUI child died");}
    Need(stop.IsCompleted&&stop.GetAwaiter().GetResult()=="stop","stop request");
+   if(Environment.GetEnvironmentVariable("WBD_H3113_GUI_EXIT_CASE")=="1"){
+    exitStage="abnormal_child_exit";
+    Need(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true" &&
+         Environment.GetEnvironmentVariable("RUNNER_ENVIRONMENT")=="github-hosted",
+         "only the owned hosted runner child may be stopped");
+    var field=typeof(ClientSession).GetField("process",BindingFlags.NonPublic|BindingFlags.Instance);
+    var child=(Process)field.GetValue(client);
+    Need(Path.GetFullPath(child.StartInfo.FileName)==store.InRoot("wbd-client.exe") &&
+         !child.HasExited && ClientSession.HasNetworkResidue(store),"no live owned child + WAL");
+    child.Kill();
+    clock.Restart();
+    while(clock.ElapsedMilliseconds<65000){
+     Tick();
+     if(!client.Active && Label(form,"state")=="客户端已退出 · 网络已恢复")break;
+    }
+    Need(!client.Active && !ownedStop && !ClientSession.HasNetworkResidue(store) &&
+         Label(form,"state")=="客户端已退出 · 网络已恢复","GUI did not recover actual owned client residue");
+    Console.WriteLine("H3113_REAL_GUI_CHILD_EXIT_RESTORED");return 0;
+   }
    exitStage="stop";
    Click(form,"断开连接");clock.Restart();
    while(clock.ElapsedMilliseconds<45000){Tick();if(!client.Active&&Label(form,"state")=="未连接")break;}

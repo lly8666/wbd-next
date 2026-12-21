@@ -1977,7 +1977,7 @@
       "kind": "create",
       "path": "internal/v4productcli/linux.go",
       "overlay_path": "r0/go_overlay/internal/v4productcli/linux.go",
-      "result_blob": "73dc84fc487bc69084dabaa3a11f0561cfd0c970"
+      "result_blob": "0dab6b187f5a086365c1de50206500a120d5337f"
     },
     {
       "kind": "replace",
@@ -2058,7 +2058,7 @@
       "kind": "create",
       "path": "internal/v4productcli/game_linux.go",
       "overlay_path": "r0/go_overlay/internal/v4productcli/game_linux.go",
-      "result_blob": "b5a6a38706f29eafb97e7ca579bc4c1a53d74c31"
+      "result_blob": "547343a14d5e9a255474b178c42c783e2ea1886e"
     },
     {
       "kind": "create",
@@ -2268,7 +2268,7 @@
       "kind": "create",
       "path": "internal/v4productcli/full_cone_linux.go",
       "overlay_path": "r0/go_overlay/internal/v4productcli/full_cone_linux.go",
-      "result_blob": "f84ecbd9ed1e6ca7799aba1cc0764102ff38ee63"
+      "result_blob": "581b21e1bd8c1182164745c7471baaebb6b5bb6c"
     },
     {
       "kind": "create",
@@ -2280,7 +2280,7 @@
       "kind": "create",
       "path": "internal/v4productcli/full_cone_queue_linux.go",
       "overlay_path": "r0/go_overlay/internal/v4productcli/full_cone_queue_linux.go",
-      "result_blob": "48d464cdc8fff0723ff655b81914d486838f987f"
+      "result_blob": "f775f3e18e49bddb92f69b54412bff7cda531316"
     },
     {
       "kind": "create",
@@ -2304,13 +2304,25 @@
       "kind": "create",
       "path": "internal/v4productcli/management_linux.go",
       "overlay_path": "r0/go_overlay/internal/v4productcli/management_linux.go",
-      "result_blob": "05e03e57748201927f58ad4a98dee5f6c2379c62"
+      "result_blob": "308b11886101ded473dc41d0e1de51c623467638"
     },
     {
       "kind": "create",
       "path": "internal/v4productcli/management_snapshot_linux.go",
       "overlay_path": "r0/go_overlay/internal/v4productcli/management_snapshot_linux.go",
-      "result_blob": "3d32e1e99322fcfe3644d026c833b2dc5ab3124b"
+      "result_blob": "1db4936471b7d935fa3902a2a2f96f9a42ac50a3"
+    },
+    {
+      "kind": "create",
+      "path": "internal/v4productcli/management_network_linux.go",
+      "overlay_path": "r0/go_overlay/internal/v4productcli/management_network_linux.go",
+      "result_blob": "6ce6c7a7e8526260e1ee236ff1b6b50cc640c8d9"
+    },
+    {
+      "kind": "create",
+      "path": "internal/v4productcli/h3113_stability_linux_test.go",
+      "overlay_path": "r0/go_overlay/internal/v4productcli/h3113_stability_linux_test.go",
+      "result_blob": "717a6589f6717ff435e71e085fe095e2437c7736"
     },
     {
       "kind": "create",

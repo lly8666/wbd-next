@@ -819,8 +819,10 @@ func installOwnedServerMasquerade(c config,
     if c.role!="server"||command==nil{return nil,fmt.Errorf("server NAT requires owned command")}
     var token [8]byte
     if _,e:=rand.Read(token[:]);e!=nil{return nil,fmt.Errorf("server NAT owner ID: %w",e)}
-    rule,e:=linuxMasqueradeRule(c,"wbd-v4-"+hex.EncodeToString(token[:]))
+    tag:="wbd-v4-"+hex.EncodeToString(token[:])
+    rule,e:=linuxMasqueradeRule(c,tag)
     if e!=nil{return nil,e}
+    if e=c.serviceNet().rule(serverRuleReceipt{Kind:"masquerade",Tag:tag,Device:c.rawInterface,Source:c.tunCIDR,FullCone:c.fullCone},true);e!=nil{return nil,e}
     obj:=&ownedServerMasquerade{rule:rule,command:command}
     args:=append([]string{"-t","nat","-I","POSTROUTING","1"},rule...)
     if out,e:=command(args...);e!=nil{return nil,fmt.Errorf("add owned IPv4 MASQUERADE: %w: %s",e,out)}
@@ -1079,6 +1081,12 @@ func runManagedProduct(role string,args []string,management *serverManagement)(r
     }
     androidStartupLog(role,"GO_ARGS_ACCEPTED","")
     cfg.management=management
+    var ctx context.Context
+    if role=="server"{
+        var stop context.CancelFunc
+        ctx,stop=signal.NotifyContext(context.Background(),os.Interrupt,syscall.SIGTERM)
+        defer stop()
+    }
     if runtime.GOOS=="android"&&role=="client"&&os.Geteuid()!=0{
         androidStartupLog(role,"PRE_TUN_FAILED","ROOT_UID")
         return fmt.Errorf("Android root client needs an already authorized root session")
@@ -1189,7 +1197,14 @@ func runManagedProduct(role string,args []string,management *serverManagement)(r
         if cfg.fullCone{
             full,e:=installServerFullCone(cfg,fullConeEgress)
             if e!=nil{return fmt.Errorf("Full Cone UDP is enabled: %w; enable kernel nfnetlink_queue with nf_tables support (nft CLI is optional) or iptables NFQUEUE plus raw/security tables, or use --full-cone=false (server.json: full-cone=false)",e)}
-            defer func(){retErr=errors.Join(retErr,full.Close())}()
+            var stopConeWatch func()
+            ctx,stopConeWatch=watchServerFullCone(ctx,full.Failures())
+            defer func(){
+                cause:=context.Cause(ctx)
+                stopConeWatch()
+                if cause!=nil&&!errors.Is(cause,context.Canceled){retErr=errors.Join(retErr,cause)}
+                retErr=errors.Join(retErr,full.Close())
+            }()
         }
     }
     if err=setOwnedTunTxQueue(tun.name,cfg.tunTxQLenPackets);err!=nil{androidStartupLog(role,"PRE_TUN_FAILED","TUN_POLICY");return err}
@@ -1233,9 +1248,12 @@ func runManagedProduct(role string,args []string,management *serverManagement)(r
         }()
         log.Printf("V4_PUBLIC_SHARED_TUN_READER_READY role=client auto_lease=1 owner=rust_single_kernel_reader game_lanes=%d",cfg.gameLanes)
     }
-    if cfg.gameLanes!=0||(role=="server"&&cfg.mixedModes){
-        ctx,stop:=signal.NotifyContext(context.Background(),os.Interrupt,syscall.SIGTERM)
+    if ctx==nil{
+        var stop context.CancelFunc
+        ctx,stop=signal.NotifyContext(context.Background(),os.Interrupt,syscall.SIGTERM)
         defer stop()
+    }
+    if cfg.gameLanes!=0||(role=="server"&&cfg.mixedModes){
         if role=="client"&&cfg.autoIP{
             // Shared native reader atomically promotes B after authenticated
             // Game M4 Ready; A retains old business until that promotion.
@@ -1243,8 +1261,6 @@ func runManagedProduct(role string,args []string,management *serverManagement)(r
         }
         return runGame(ctx,cfg,uint32(iface.Index),tun,leases,epochs,&connected)
     }
-    ctx,stop:=signal.NotifyContext(context.Background(),os.Interrupt,syscall.SIGTERM)
-    defer stop()
     if role=="client"&&cfg.autoIP{
         // PLAN028 only for real protected automatic IPv4 on Linux Normal.
         // The one process-shared Rust TUN reader already exists above and
@@ -2308,9 +2324,8 @@ func runSharedMultiServer(
         logAuthenticOuter("server",outer,outerErr)
         log.Printf("V4_PUBLIC_MULTI_NATIVE_STOP_DRAINED reason=%s remaining=%d",
             reason,remaining)
-        if outerErr!=nil{
-            return fmt.Errorf("PLAN028 authenticated per-session Rust outer-repair readback %s: %w",reason,outerErr)
-        }
+        // Outer counters are diagnostic. Both the original owner and its
+        // actual shared-filter removal have already succeeded.
         return nil
     }
     // Close in the invariant order: deny NEW Go admissions, join cold TLS

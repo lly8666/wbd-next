@@ -40,9 +40,10 @@ const (
 // The socket owns exactly one queue in the current network namespace. Closing
 // it releases the binding and queued packets, without any global PF unbind.
 type fullConeQueue struct {
-	fd, wake int
-	number   uint16
-	copyLen  uint32
+	fd, wake      int
+	number        uint16
+	copyLen       uint32
+	resumeOnDrops bool // server header queue shares the full-copy pressure policy
 
 	mu        sync.Mutex
 	done      chan struct{}
@@ -254,6 +255,13 @@ func (q *fullConeQueue) Run(allow func(netip.AddrPort) bool) error {
 	})
 }
 
+func (q *fullConeQueue) transientReadError(err error) bool {
+	// A dropped kernel notification on a still-open queue is not a dead
+	// worker. Keep the next cold mapping moving under ordinary pressure.
+	return err == unix.EINTR || err == unix.EAGAIN || err == unix.ENOBUFS &&
+		(q.copyLen == fcqCopyFull || q.resumeOnDrops)
+}
+
 func (q *fullConeQueue) run(verdict func(fcqQueuedPacket) (uint32, []byte)) error {
 	q.mu.Lock()
 	if q.closed {
@@ -290,12 +298,7 @@ func (q *fullConeQueue) run(verdict func(fcqQueuedPacket) (uint32, []byte)) erro
 			return fmt.Errorf("NFQUEUE %d socket closed", q.number)
 		}
 		msg, err := q.receive(buf)
-		if err == unix.EINTR || err == unix.EAGAIN {
-			continue
-		}
-		if err == unix.ENOBUFS && q.copyLen == fcqCopyFull {
-			// The kernel already dropped the overflowing datagrams. Keep
-			// subsequent packets running rather than stopping the owner.
+		if q.transientReadError(err) {
 			continue
 		}
 		if err != nil {
