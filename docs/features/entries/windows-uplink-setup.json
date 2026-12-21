@@ -72,6 +72,13 @@
       "status": "BUILD_PASS",
       "source_sha": "b685df77fb3ed706e84d10eeb32a91f717865f4a",
       "evidence": "https://github.com/lly8666/wbd-next/actions/runs/50794930673"
+    },
+    {
+      "platform": "Windows Server 2025 x64 with isolated Hyper-V / WSL2",
+      "scope": "H3111: packaged WinForms 463 checks; exact standalone chooser reused in client; two owned IPv4/IPv6 adapter route tests with cleanup; actual Normal Off original WinXDP/Wintun UDP and TCP through selected WSL vEthernet and owned Stop. Not physical AX200/Home.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "2938d9a75057501c821f0e39b14f39915af95d79",
+      "evidence": "https://github.com/lly8666/wbd-next/actions/runs/50817430523"
     }
   ],
   "limitations": [
