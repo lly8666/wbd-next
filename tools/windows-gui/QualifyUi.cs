@@ -73,7 +73,7 @@ static class QualifyUi {
         foreach(var pair in new Dictionary<string,object>{
             {"server-ip","192.0.2.90"},{"server-name","wbd.example.test"},{"username","example"},
             {"password","local-fixture-only"},{"route-key","TestFixtureKey2026NotProduction"},
-            {"route-key-hex",""},{"lease4","10.66.0.9/32"},{"lanes",1},{"fec.mode","off"},
+            {"route-key-hex",""},{"account",""},{"tunnel-id",""},{"lease4",""},{"lanes",1},{"fec.mode","off"},
             {"dns.direct","9.9.9.9"},{"dns.tunnel","1.1.1.1"},{"dns.capture4","192.0.2.53,203.0.113.53"},
             {"route-mode","bypass-lan"},{"split-enable",false},{"cn-domain-direct",false},{"dns-hijack",true},
         })form.SetEditor(pair.Key,pair.Value);
@@ -131,13 +131,17 @@ static class QualifyUi {
                 var tabs=Tabs(form);
                 var type=Assembly.LoadFrom(Path.Combine(root,"WBD-Uplink-Setup.exe")).GetType("UplinkForm",true);
                 var pick=type.GetMethod("BuildPicker",BindingFlags.NonPublic|BindingFlags.Static);
+                using(var uplink=(Form)Activator.CreateInstance(type,BindingFlags.Instance|BindingFlags.NonPublic,
+                    null,new object[]{true},null))
                 using(var dialog=(Form)pick.Invoke(null,new object[]{"选用已有外部交换机",new[]{
                     "办公室无线出口 ｜ vEthernet (办公室外部交换机)",
                     "台式机有线出口 ｜ vEthernet (有线)"
                 },form.Font})){
-                    dialog.Show();Pump();
+                    uplink.Show();dialog.Show();Pump();
                     foreach(int dpi in new[]{96,120,144,192,96}){
-                        Scale(form,dpi,new Size(920,610));Scale(dialog,dpi,new Size(460,155));
+                        Scale(form,dpi,new Size(920,610));Scale(uplink,dpi,new Size(620,420));Scale(dialog,dpi,new Size(460,155));
+                        foreach(string key in new[]{"RefreshUplink","StatusUplink","ChooseExistingUplink","UndoUplink"})
+                            VisibleWithin(uplink,Named(uplink,key));
                         foreach(var title in new[]{"连接 / 切换","断开连接","保存配置","新增","复制","删除"})
                              VisibleWithin(form,All(form).OfType<Button>().First(b=>b.Text==title));
                         var choices=(ComboBox)Named(dialog,"UplinkChoices");
@@ -152,9 +156,10 @@ static class QualifyUi {
                         if(dpi!=96||evidence.Count==0){
                             SaveImage(form,Path.Combine(outdir,"dns-"+dpi+".png"));
                             SaveImage(dialog,Path.Combine(outdir,"picker-"+dpi+".png"));
+                            SaveImage(uplink,Path.Combine(outdir,"uplink-"+dpi+".png"));
                         }
                         evidence.Add(new{dpi=dpi,form=new[]{form.Width,form.Height},picker=new[]{dialog.Width,dialog.Height},
-                            pmv2=true,main_buttons=true,ip_dns_scroll=true,dialog_buttons=true});
+                            pmv2=true,main_buttons=true,ip_dns_scroll=true,dialog_buttons=true,uplink_buttons=true});
                     }
                 }
             }

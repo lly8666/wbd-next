@@ -118,6 +118,9 @@ jobs:
           if($uplink.ExitCode -ne 0 -or (Get-Content evidence/uplink-test.json -Raw|ConvertFrom-Json).result -cne 'PASS'){
             throw 'bundled uplink chooser self-test did not pass'
           }
+          $root=Join-Path $env:RUNNER_TEMP 'wbd-h3114-dpi'
+          Expand-Archive delivery/WBD-Windows-x64-H3114.zip $root
+          $exe=Join-Path $root 'WBD.exe'
           $csc=(Get-Content result/roslyn.txt -Raw).Trim()
           $fx=Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Reference Assemblies/Microsoft/Framework/.NETFramework/v4.8'
           $refs=@('mscorlib','System','System.Core','System.Drawing','System.Windows.Forms','System.Web.Extensions','System.ServiceProcess')|ForEach-Object { '/reference:'+(Join-Path $fx ("$_.dll")) }
