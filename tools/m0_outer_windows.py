@@ -132,7 +132,7 @@ def verify(out, mode, family):
     server = (out/"server.log").read_text(errors="replace")
     assert report["source"] == report["fixture_source"] == os.environ["GITHUB_SHA"]
     if os.environ.get("WBD_H3112_TX_TURN")=="1":
-        assert report["product_binary_source"] == report["linux_binary_source"] == source == os.environ["GITHUB_SHA"]
+        assert report["product_binary_source"] == report["linux_binary_source"] == source == os.environ["WBD_H3112_BUILD_SOURCE"]
     elif os.environ.get("WBD_H3091_DNS")=="1" or os.environ.get("WBD_H3111_UPLINK")=="1":
         assert report["product_binary_source"]==source
         assert report["linux_binary_source"]=="0dcc8b0b4e0957bff367bed831cd64d398d15d7a"

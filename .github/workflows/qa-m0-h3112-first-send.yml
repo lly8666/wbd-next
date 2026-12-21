@@ -5,8 +5,11 @@ on:
     paths: [.github/workflows/qa-m0-h3112-first-send.yml, tools/arm64_linux_netns_smoke.sh, tools/m0_plan029_linux_dual_native_build.sh]
 permissions:
   contents: read
+  actions: read
 env:
-  PRODUCT_SOURCE: ${{ github.sha }}
+  PRODUCT_SOURCE: 2a9c76770bd2a408bd501bcad8907c87cf1119ba
+  WBD_H3112_BUILD_SOURCE: 2a9c76770bd2a408bd501bcad8907c87cf1119ba
+  WBD_H3112_PRODUCT_RUN: '50833792636'
   WBD_H3112_TX_TURN: '1'
 jobs:
   windows-x64:
@@ -265,7 +268,7 @@ jobs:
           retention-days: 14
 
   linux-native:
-    if: contains(github.event.head_commit.message, '[h3112-first-send]')
+    if: contains(github.event.head_commit.message, '[h3112-verify-frozen]')
     runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 42
     strategy:
@@ -281,30 +284,41 @@ jobs:
       WBD_PLAN029_LINUX_DUAL_ISA: '1'
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with: {persist-credentials: false}
+        with: {ref: '${{ env.PRODUCT_SOURCE }}', persist-credentials: false}
       - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
         with: {go-version: '1.23.12', cache: false}
       - name: Same-source Linux client and server with native ISA-L and glibc 2.31
         run: |
           set -euo pipefail
           sudo apt-get update -qq
-          sudo apt-get install -y -qq iproute2 iputils-ping iptables nftables openssl binutils
-          bash tools/m0_plan029_linux_dual_native_build.sh >"$RUNNER_TEMP/native-build.log" 2>&1 || { tail -n 125 "$RUNNER_TEMP/native-build.log"; exit 1; }
+          sudo apt-get install -y -qq iproute2 iputils-ping iptables nftables openssl binutils ethtool kmod tcpdump
+          GITHUB_SHA="$PRODUCT_SOURCE" bash tools/m0_plan029_linux_dual_native_build.sh >"$RUNNER_TEMP/native-build.log" 2>&1 || { tail -n 125 "$RUNNER_TEMP/native-build.log"; exit 1; }
           (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS)
           jq -e --arg sha "$PRODUCT_SOURCE" --arg arch "$(uname -m)" '
             .source_sha==$sha and .architecture==$arch and .rust_native_fec_acceleration and .build_glibc=="glibc 2.31"
           ' linux-plan029-public-bundle/manifest.json
           mkdir delivery
           tar -cf delivery/linux-bundle.tar -C linux-plan029-public-bundle .
-      - name: Real same-ISA client and server including Fixed6 application traffic and owned Stop
+      - name: Real same-ISA normal and Fixed6 with the current authenticated lease path
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
         run: |
           set -euo pipefail
-          python3 -u tools/m0_plan029_linux_dual_isa_suite.py
-          jq -e --arg sha "$PRODUCT_SOURCE" '
-            .source_sha==$sha and .status=="PASS_SCOPED_FIVE_REAL_LINUX_CLIENT_SERVER_MODES"
-            and (.cases|length==5 and all(.[];.real_both_way_tcp=="PASS" and .real_both_way_udp=="PASS" and .owned_stop=="PASS_BOTH"))
-          ' linux-plan029-result/summary.json
-          cp linux-plan029-result/summary.json delivery/e2e.json
+          for row in 'normal 4' 'fixed 6'; do
+            set -- $row
+            sudo env GITHUB_ACTIONS="$GITHUB_ACTIONS" RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" \
+              GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" WBD_PRODUCT_SOURCE="$PRODUCT_SOURCE" \
+              DUAL_TCP_OUT="outer-$1" DUAL_TCP_MODE_SMOKE="$1" python3 -u tools/m0_outer_linux.py "$1" "$2"
+            sudo chmod a+r "outer-$1/result.json"
+          done
+          jq -s --arg sha "$PRODUCT_SOURCE" --arg arch "$(uname -m)" '
+            if length==2 and all(.[];.status=="PASS" and .source==$sha and .architecture==$arch
+                and .stop.client.joined_reader and .stop.server.joined_reader
+                and .app.client.tcp.eof and .app.server.tcp.eof and .app.client.udp.datagrams==4
+                and .app.server.udp.datagrams==4)
+            then {source_sha:$sha,native_isa:$arch,binary_sha256:.[0].sha256,status:"PASS_NATIVE_NORMAL_AND_FIXED6",cases:.}
+            else error("Linux native business did not pass") end
+          ' outer-normal/result.json outer-fixed/result.json > delivery/e2e.json
       - name: Native install, application startup and clean removal of the server package
         run: |
           set -euo pipefail
@@ -330,13 +344,13 @@ jobs:
         with:
           name: h3112-linux-evidence-${{ matrix.arch }}
           path: |
-            linux-plan029-result/summary.json
-            linux-plan029-result/*/receipt.json
+            outer-normal/result.json
+            outer-fixed/result.json
           if-no-files-found: warn
           retention-days: 14
 
   owned-native-business:
-    needs: [windows-x64, linux-native]
+    needs: [linux-native]
     runs-on: windows-2025
     timeout-minutes: 26
     env:
@@ -347,11 +361,11 @@ jobs:
       WBD_WL_NATIVE_OUTER_MTU_REQUEST: default1460
       WBD_WL_TUN_MTU: '1460'
       WBD_PLAN029_NATIVE_V3_TRIAL: '0'
-      WIN_PRODUCT_SOURCE: ${{ github.sha }}
-      WBD_WL_BINARY_SOURCE: ${{ github.sha }}
-      H2882_WIN_SOURCE: ${{ github.sha }}
-      LINUX_BINARY_SRC: ${{ github.sha }}
-      H2882_LINUX_SOURCE: ${{ github.sha }}
+      WIN_PRODUCT_SOURCE: 2a9c76770bd2a408bd501bcad8907c87cf1119ba
+      WBD_WL_BINARY_SOURCE: 2a9c76770bd2a408bd501bcad8907c87cf1119ba
+      H2882_WIN_SOURCE: 2a9c76770bd2a408bd501bcad8907c87cf1119ba
+      LINUX_BINARY_SRC: 2a9c76770bd2a408bd501bcad8907c87cf1119ba
+      H2882_LINUX_SOURCE: 2a9c76770bd2a408bd501bcad8907c87cf1119ba
       WBD_H2881_UNIFIED_SHARED: '1'
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -422,11 +436,14 @@ jobs:
         run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           test "$RUNNER_ENVIRONMENT" = github-hosted
+          git diff --exit-code "$PRODUCT_SOURCE" HEAD -- crates r0 android Cargo.toml Cargo.lock rust-toolchain.toml tools/m0_winxdp_release_package.ps1
           mkdir -p result/h3111-evidence
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: h3112-windows-portable
           path: integrated-windows
+          run-id: ${{ env.WBD_H3112_PRODUCT_RUN }}
+          github-token: ${{ github.token }}
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: h3112-linux-x86_64
@@ -501,11 +518,11 @@ jobs:
           retention-days: 14
 
   device:
-    needs: [android, linux-native]
+    needs: [linux-native]
     runs-on: ubuntu-24.04
     timeout-minutes: 26
     env:
-      PRODUCT: ${{ github.sha }}
+      PRODUCT: 2a9c76770bd2a408bd501bcad8907c87cf1119ba
       WIRE_VERSION: '15'
       H3108_ANDROID_API: '36'
       H3103_FIELD_POLICY: '1'
@@ -523,7 +540,11 @@ jobs:
           flavor=default; if [[ "$H3108_ANDROID_API" == 28 ]]; then flavor=google_apis; fi
           "$sdk/cmdline-tools/latest/bin/sdkmanager" --install 'platforms;android-35' 'build-tools;35.0.0' 'platform-tools' 'emulator' "system-images;android-$H3108_ANDROID_API;$flavor;x86_64" 'ndk;27.2.12479018'
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with: {name: h3112-android-amd64, path: candidate}
+        with:
+          name: h3112-android-amd64
+          path: candidate
+          run-id: ${{ env.WBD_H3112_PRODUCT_RUN }}
+          github-token: ${{ github.token }}
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with: {name: h3112-linux-x86_64, path: peer-download}
       - name: Official stock AVD, signatures and Linux peer

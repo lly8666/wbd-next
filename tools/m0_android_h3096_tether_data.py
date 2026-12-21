@@ -442,7 +442,7 @@ def main():
     assert re.fullmatch(r"[0-9a-f]{40}",src)
     assert version in range(1,16)
     if version==15:
-        assert os.environ.get("WBD_H3112_TX_TURN")=="1" and src==os.environ["GITHUB_SHA"]
+        assert os.environ.get("WBD_H3112_TX_TURN")=="1" and src==os.environ["WBD_H3112_BUILD_SOURCE"]
         assert os.environ["GITHUB_WORKFLOW"]=="H3112 first-send lifetime native release and verification"
     sdk_api=int(os.environ.get("H3108_ANDROID_API","36"))
     assert sdk_api==36 or version==14 and sdk_api in range(28,36)
