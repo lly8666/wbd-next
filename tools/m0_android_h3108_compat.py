@@ -84,7 +84,10 @@ def main():
                     blob=payload.read("assets/native-amd64/"+a)
                     assert hashlib.sha256(blob).hexdigest()==meta["sha256"][n]
                     (runner/n).write_bytes(blob)
-            with f.wire("wifi"),f.owned_dhcp(runner) as lease,f.emulator(runner,"wifi",True,api=api):
+            dual=api<30 and os.environ.get("H3108_TARGETED")=="1"
+            record["owned_link_model"]="two_isolated_taps" if dual else "classic_wifi_tap"
+            with f.wire("wifi"),f.owned_legacy_dual_tap(dual), \
+                 f.owned_dhcp(runner) as lease,f.emulator(runner,"wifi",True,api=api):
                 record["build"]=f.build_identity(api=api)
                 try:
                     assert "Success" in f.adb("install","-r",apk,timeout=85)
@@ -101,7 +104,16 @@ def main():
                         record["selinux"]=enforcing
                         record["stock_sharing_status"]=stock_tether_status()
                         record["core_stage"]="OWNED_WIFI_DHCP"
-                        link=f.witness_links({},lease,require_ipv6=False,medium="wifi")
+                        diagnostic={}
+                        try:
+                            link=f.witness_links(diagnostic,lease,require_ipv6=False,medium="wifi")
+                        finally:
+                            if "candidate_guest_ipv4" in diagnostic:
+                                record["ipv4_lease_witness"]={
+                                    "owned_dhcp_rows":len(diagnostic.get("dhcp_observed",[])),
+                                    "expected_owned_ipv4_seen":any(f.CLIENT4+"/24" in l for l in
+                                                                 diagnostic["candidate_guest_ipv4"]),
+                                    "guest_ipv4_rows":len(diagnostic["candidate_guest_ipv4"])}
                         (runner/"ordinary").mkdir()
                         record["core_stage"]="ORDINARY_ANDROID_NETWORK"
                         net=android_network(runner,runner/"ordinary",link["guest_iface"],"wifi")

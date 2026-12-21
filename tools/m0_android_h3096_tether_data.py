@@ -471,7 +471,9 @@ def main():
                 (work/name).write_bytes(data)
         secrets=work/"lab-keys";secrets.mkdir(mode=0o700);keys(secrets)
         receipt["stage"]="BOOT_AND_OWNED_LINK"
-        with managed_wire(), own_advertised_dns(work,managed_fixture=True) as (dhcp,advert), \
+        dual=sdk_api<30 and os.environ.get("H3108_TARGETED")=="1"
+        receipt["owned_link_model"]="two_isolated_taps" if dual else "classic_wifi_tap"
+        with managed_wire(), f.owned_legacy_dual_tap(dual), own_advertised_dns(work,managed_fixture=True) as (dhcp,advert), \
              owned_wire_log(work,include_tcp=True) as wire, f.emulator(work,"wifi",True,api=sdk_api):
             assert f.build_identity(api=sdk_api)["ro.build.version.sdk"]==str(sdk_api)
             f.adb("install","-r",apk,timeout=65)
@@ -498,6 +500,7 @@ def main():
                     receipt["stock_observer"]=stock_tether_status()
                     assert receipt["stock_observer"]["roster_schema"],receipt["stock_observer"]
                 f.guest("settings","put","global","private_dns_mode","off")
+                receipt["stage"]="OWNED_PHYSICAL_WIFI_DHCP"
                 link=f.witness_links({},dhcp,require_ipv6=True,medium="wifi")
                 a,b=work/"id-a",work/"id-b";a.mkdir();b.mkdir()
                 net=android_network(work,a,link["guest_iface"],"wifi")

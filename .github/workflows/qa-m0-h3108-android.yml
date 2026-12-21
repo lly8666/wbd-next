@@ -186,12 +186,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(contains(github.event.head_commit.message, '[h3108-replay]') && '[{"api":28,"profile":"hotspot-dns"},{"api":32,"profile":"usb-and-split"}]' || '[{"api":36,"profile":"hotspot-dns"},{"api":36,"profile":"usb-and-split"},{"api":28,"profile":"hotspot-dns"},{"api":32,"profile":"usb-and-split"}]') }}
+        include: ${{ fromJSON(contains(github.event.head_commit.message, '[h3108-targeted]') && '[{"api":28,"profile":"hotspot-dns"}]' || contains(github.event.head_commit.message, '[h3108-replay]') && '[{"api":28,"profile":"hotspot-dns"},{"api":32,"profile":"usb-and-split"}]' || '[{"api":36,"profile":"hotspot-dns"},{"api":36,"profile":"usb-and-split"},{"api":28,"profile":"hotspot-dns"},{"api":32,"profile":"usb-and-split"}]') }}
     env:
       PRODUCT: ${{ contains(github.event.head_commit.message, '[h3108-replay]') && 'd1e7a77c125f7a9ce3529507fee4f4d1f9ed774a' || github.sha }}
       APK_RUN: ${{ contains(github.event.head_commit.message, '[h3108-replay]') && '50784672759' || github.run_id }}
       WIRE_VERSION: "14"
       H3108_ANDROID_API: ${{ matrix.api }}
+      H3108_TARGETED: ${{ contains(github.event.head_commit.message, '[h3108-targeted]') && '1' || '0' }}
       H3103_FIELD_POLICY: ${{ matrix.profile == 'hotspot-dns' && '1' || '0' }}
       H3105_DNS_POLICY: tunnel
       H3103_DNS_SCOPE_AB: ${{ matrix.profile == 'hotspot-dns' && '1' || '0' }}
@@ -309,11 +310,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [28, 29, 30, 31, 32, 33, 34, 35, 36]
+        api: ${{ fromJSON(contains(github.event.head_commit.message, '[h3108-targeted]') && '[28,29,33]' || '[28,29,30,31,32,33,34,35,36]') }}
     env:
       PRODUCT: ${{ contains(github.event.head_commit.message, '[h3108-replay]') && 'd1e7a77c125f7a9ce3529507fee4f4d1f9ed774a' || github.sha }}
       APK_RUN: ${{ contains(github.event.head_commit.message, '[h3108-replay]') && '50784672759' || github.run_id }}
       H3108_ANDROID_API: ${{ matrix.api }}
+      H3108_TARGETED: ${{ contains(github.event.head_commit.message, '[h3108-targeted]') && '1' || '0' }}
       WBD_H3108_MATRIX: "1"
       PEER_RUN: '50572954662'
       PEER_PRODUCT: 0dcc8b0b4e0957bff367bed831cd64d398d15d7a
@@ -370,6 +372,7 @@ jobs:
           (cd linux-peer && sha256sum -c SHA256SUMS)
           (cd candidate && sha256sum -c SHA256SUMS)
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify candidate/WBD-Root-0.3108-amd64.apk
+          if [[ "$H3108_ANDROID_API" == 33 ]]; then export WBD_ANDROID_FIXTURE_FOREGROUND=1; fi
           python3 -u tools/m0_android_h3108_compat.py
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: "!cancelled()"

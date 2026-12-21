@@ -161,6 +161,22 @@ def wire(medium="ethernet"):
 
 
 @contextmanager
+def owned_legacy_dual_tap(enabled=False):
+    # Some pre-R emulator images hand the old wlan0 driver the primary
+    # QEMU NIC. Both possible paths are this test's isolated TAPs; neither
+    # has a physical uplink. The Android lease/MAC and actual WBD ingress
+    # remain required instead of assigning a fabricated framework network.
+    if enabled:
+        assert no_previous(BRIDGE) is False and no_previous(ISOLATED_WIRED_TAP) is False
+        host("ip","link","set",ISOLATED_WIRED_TAP,"master",BRIDGE,"up")
+    try:
+        yield
+    finally:
+        if enabled:
+            host("ip","link","set",ISOLATED_WIRED_TAP,"nomaster")
+
+
+@contextmanager
 def tap_capture(out):
     if not shutil.which("tcpdump"):
         yield
