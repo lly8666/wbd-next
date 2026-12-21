@@ -160,7 +160,11 @@ func androidTetherBPFIO(only map[string]bool)TetherBPFIO{
  }
 }
 func AndroidTetherBPFIO()TetherBPFIO{return androidTetherBPFIO(nil)}
-func AndroidTetherBPFDownstreamIO(iface string)TetherBPFIO{return androidTetherBPFIO(map[string]bool{iface:true})}
+func AndroidTetherBPFDownstreamIO(iface string,members ...string)TetherBPFIO{
+ scope:=map[string]bool{iface:true}
+ for _,name:=range members{scope[name]=true}
+ return androidTetherBPFIO(scope)
+}
 // Restore legacy B117 journals as well, but inspect only their saved interfaces.
 func RecoverAndroidTetherBPF(path string)error{
  record,found,e:=readTetherBPF(path);if e!=nil||!found{return e}
@@ -171,14 +175,18 @@ func RecoverAndroidTetherBPF(path string)error{
  // Listen for normal Android topology changes instead of adding a data-path
  // check or periodic full filter scan. Stop the session if tether offload
  // reattaches; Android remains the owner of its topology.
-func WatchTetherBPFPause(k TetherBPFIO,path,selected string,onChange func())(func(),error){
+func WatchTetherBPFPause(k TetherBPFIO,path,selected string,onChange func(),members ...string)(func(),error){
  iface,e:=net.InterfaceByName(selected);if e!=nil{return nil,e}
  indices:=map[int]bool{iface.Index:true}
+ for _,name:=range members{
+  m,e:=net.InterfaceByName(name);if e!=nil{return nil,e}
+  indices[m.Index]=true
+ }
  fd,e:=syscall.Socket(syscall.AF_NETLINK,syscall.SOCK_RAW|syscall.SOCK_CLOEXEC|syscall.SOCK_NONBLOCK,syscall.NETLINK_ROUTE)
  if e!=nil{return nil,e}
  if e=syscall.Bind(fd,&syscall.SockaddrNetlink{Family:syscall.AF_NETLINK,Groups:9});e!=nil{syscall.Close(fd);return nil,e}
  f:=os.NewFile(uintptr(fd),"tether-bpf-events")
- if e=VerifyTetherBPFPause(k,path,selected);e!=nil{f.Close();return nil,e}
+ if e=VerifyTetherBPFPause(k,path,selected,members...);e!=nil{f.Close();return nil,e}
  stopping,done:=make(chan struct{}),make(chan struct{})
  var once sync.Once
  go func(){

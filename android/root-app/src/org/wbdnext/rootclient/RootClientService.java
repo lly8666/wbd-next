@@ -84,6 +84,7 @@ public final class RootClientService extends Service {
     private volatile PhysicalNetwork selection;
     private volatile String ownerToken;
     private volatile RootTetherSnapshot automaticTether;
+    private volatile boolean tetherPacketWitness;
     static volatile String tetherStatus="";
     private static RootClientService current;
     // Both Activity and Service are in this process. User clicks update
@@ -476,6 +477,7 @@ public final class RootClientService extends Service {
             final boolean ipv6AutoDirect=intent.getBooleanExtra("direct_lan_auto",false);
             final String tunnelDnsIPv4=RootPhysicalDNSUpstream.tunnel(intent.getStringExtra("tunnel_dns_upstream"));
             final boolean tetherEnabled=intent.getBooleanExtra("tether_sharing",false);
+            tetherPacketWitness=intent.getBooleanExtra("tether_packet_witness",false);
             if(hasCA&&!verifyTLS)throw new IllegalArgumentException("CA requires strict TLS verification");
             int appDnsChoices=(physicalDNS?1:0)+(tunnelDNS?1:0)+(cnSplitDNS?1:0);
             if(appDnsChoices>1||(appDnsChoices==1&&!NativePayload.hasManagedDNS(this)))
@@ -677,7 +679,7 @@ public final class RootClientService extends Service {
         shell.append("LD_LIBRARY_PATH=\"$p\"; export LD_LIBRARY_PATH; ");
         // Explicitly labelled diagnostic APK. Regular variants carry no
         // active packet witness and incur no additional packet work.
-        if(automatic!=null&&getPackageName().equals("org.wbdnext.rootclient.h3100tether"))
+        if(automatic!=null&&(tetherPacketWitness||getPackageName().equals("org.wbdnext.rootclient.h3100tether")))
             shell.append("WBD_ANDROID_TETHER_PACKET_WITNESS=1; export WBD_ANDROID_TETHER_PACKET_WITNESS; ");
         shell.append("echo WBD_PUBLIC_ROOT_EXEC_ATTEMPTED; ");
         shell.append("exec \"$p/").append(nativeCode.executableName).append("\" ");
@@ -877,6 +879,11 @@ public final class RootClientService extends Service {
                             case "V4_PUBLIC_ANDROID_TETHER_PATH_FORWARDING_DISABLED":trace(RootDiagnosticReceipt.Event.TETHER_PATH_FORWARDING_DISABLED);break;
                             case "V4_PUBLIC_ANDROID_TETHER_PATH_RPF_STRICT":trace(RootDiagnosticReceipt.Event.TETHER_PATH_RPF_STRICT);break;
                             case "V4_PUBLIC_ANDROID_TETHER_PATH_CLEANUP_UNAVAILABLE":trace(RootDiagnosticReceipt.Event.TETHER_PATH_CLEANUP_UNAVAILABLE);break;
+                            case "V4_PUBLIC_ANDROID_TETHER_PLATFORM_NETD_READY":trace(RootDiagnosticReceipt.Event.TETHER_PLATFORM_NETD_READY);break;
+                            case "V4_PUBLIC_ANDROID_TETHER_PLATFORM_NETD_UNAVAILABLE":trace(RootDiagnosticReceipt.Event.TETHER_PLATFORM_NETD_UNAVAILABLE);break;
+                            case "V4_PUBLIC_ANDROID_TETHER_PLATFORM_PREPARED":trace(RootDiagnosticReceipt.Event.TETHER_PLATFORM_PREPARED);break;
+                            case "V4_PUBLIC_ANDROID_TETHER_PLATFORM_CHAIN_READY":trace(RootDiagnosticReceipt.Event.TETHER_PLATFORM_CHAIN_READY);break;
+                            case "V4_PUBLIC_ANDROID_TETHER_PLATFORM_CHAIN_FALLBACK":trace(RootDiagnosticReceipt.Event.TETHER_PLATFORM_CHAIN_FALLBACK);break;
                             case "V4_PUBLIC_ANDROID_TETHER_AUTO_READY":tetherStatus="共享路由已安装 · 客机仅 IPv4";trace(RootDiagnosticReceipt.Event.TETHER_AUTO_READY);break;
                             case "V4_PUBLIC_ANDROID_SYSTEM_DNS_CACHE_FLUSHED":trace(RootDiagnosticReceipt.Event.SYSTEM_DNS_CACHE_FLUSHED);break;
                             case "V4_PUBLIC_ANDROID_SYSTEM_DNS_CACHE_UNVERIFIED":trace(RootDiagnosticReceipt.Event.SYSTEM_DNS_CACHE_UNVERIFIED);break;

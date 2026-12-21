@@ -88,6 +88,7 @@ func androidRootRecover() error {
 		return fmt.Errorf("Android route recovery requires an already authorized root session")
 	}
     if err:=recoverAndroidLiveTether();err!=nil{return err}
+    if err:=recoverAndroidPlatformSharing();err!=nil{return err}
 	if err := rootjournal.RecoverSystemDNS(androidOwnedIP, androidOwnedDNSFirewall, androidOwnedRouteJournal); err != nil {
 		return err
 	}

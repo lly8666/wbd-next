@@ -8,6 +8,10 @@ import (
 	"net"
 	"net/netip"
 	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
 	"sync"
 	"syscall"
 
@@ -156,4 +160,29 @@ func androidAddReportedTetherScopes(dump, underlay, tun string, snapshot []andro
 		}
 	}
 	return out, fromRoot
+}
+
+// A private L3 downstream can be a Wi-Fi bridge. Observe only its real
+// kernel-owned members. The carrier and WBD TUN can never join this scope.
+func androidNamedTetherBridgeMembers(s androidLiveTetherScope, physical, tun string) []string {
+	out := []string{}
+	members, e := os.ReadDir(filepath.Join("/sys/class/net", s.name, "brif"))
+	if e != nil {
+		return out
+	}
+	for _, row := range members {
+		name := row.Name()
+		if !androidTetherInterfaceName.MatchString(name) || name == physical || name == tun || len(out) >= 6 {
+			continue
+		}
+		if _, e := net.InterfaceByName(name); e != nil {
+			continue
+		}
+		m, e := os.ReadFile(filepath.Join("/sys/class/net", name, "master/ifindex"))
+		if e == nil && strings.TrimSpace(string(m)) == strconv.Itoa(s.index) {
+			out = append(out, name)
+		}
+	}
+	slices.Sort(out)
+	return out
 }

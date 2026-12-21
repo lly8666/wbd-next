@@ -96,8 +96,10 @@ func restoreTetherBPF(k TetherBPFIO,path string)error{
 }
 type TetherBPFOwner struct{k TetherBPFIO;path string;lock *os.File;count int}
 func(s *TetherBPFOwner)Count()int{if s==nil{return 0};return s.count}
-func NewTetherBPFPause(k TetherBPFIO,path,selected string)(*TetherBPFOwner,error){
+func NewTetherBPFPause(k TetherBPFIO,path,selected string,members ...string)(*TetherBPFOwner,error){
  if !validTetherBPFIO(k)||!nameOK(selected){return nil,fmt.Errorf("invalid tether BPF scope")}
+ scope:=map[string]bool{selected:true}
+ for _,name:=range members{if !nameOK(name)||scope[name]{return nil,fmt.Errorf("invalid tether bridge scope")};scope[name]=true}
  l,e:=tetherOwnerLock(path,tetherBPFJournal,"tether-bpf-owner.lock");if e!=nil{return nil,e}
  fail:=func(e error)(*TetherBPFOwner,error){return nil,errors.Join(e,l.Close())}
  _,found,e:=readTetherBPF(path);if e!=nil{return fail(e)};if found{return fail(fmt.Errorf("previous tether BPF pause requires Restore"))}
@@ -109,7 +111,7 @@ func NewTetherBPFPause(k TetherBPFIO,path,selected string)(*TetherBPFOwner,error
  seen:=map[string]bool{}
  for _,h:=range hooks{
   _,upload,_:=tetherBPFName(h.Name)
-  if h.Interface!=selected||!upload{continue}
+  if !scope[h.Interface]||!upload{continue}
   if !h.valid()||seen[h.key()]||!k.Current(h){return fail(fmt.Errorf("unrecognized tether BPF attachment"))}
   seen[h.key()]=true
   selectedHooks=append(selectedHooks,h)
@@ -123,23 +125,25 @@ func NewTetherBPFPause(k TetherBPFIO,path,selected string)(*TetherBPFOwner,error
   if e=k.Change(h,false);e!=nil{return fail(errors.Join(e,restoreTetherBPF(k,path)))}
  }
  current,e:=k.Read()
- if e!=nil||hasSelectedTetherUpload(current,selected){return fail(errors.Join(e,fmt.Errorf("tether BPF detach readback incomplete"),restoreTetherBPF(k,path)))}
+ if e!=nil||hasSelectedTetherUpload(current,scope){return fail(errors.Join(e,fmt.Errorf("tether BPF detach readback incomplete"),restoreTetherBPF(k,path)))}
  return &TetherBPFOwner{k:k,path:path,lock:l,count:len(hooks)},nil
 }
-func hasSelectedTetherUpload(hooks []TetherBPFHook,selected string)bool{
- for _,h:=range hooks{_,upload,_:=tetherBPFName(h.Name);if h.Interface==selected&&upload{return true}}
+func hasSelectedTetherUpload(hooks []TetherBPFHook,scope map[string]bool)bool{
+ for _,h:=range hooks{_,upload,_:=tetherBPFName(h.Name);if scope[h.Interface]&&upload{return true}}
  return false
 }
-func VerifyTetherBPFPause(k TetherBPFIO,path,selected string)error{
+func VerifyTetherBPFPause(k TetherBPFIO,path,selected string,members ...string)error{
+ scope:=map[string]bool{selected:true}
+ for _,name:=range members{scope[name]=true}
  p,found,e:=readTetherBPF(path);if e!=nil{return e}
  if found{
   boot,e:=k.BootID();if e!=nil||boot!=p.Boot{return fmt.Errorf("tether BPF owner changed")}
   same:=false
-  for _,h:=range p.Hooks{if h.Interface==selected&&k.Current(h){same=true}}
+  for _,h:=range p.Hooks{if scope[h.Interface]&&k.Current(h){same=true}}
   if !same{return fmt.Errorf("selected tether interface changed")}
  }
  hooks,e:=k.Read();if e!=nil{return e}
- if hasSelectedTetherUpload(hooks,selected){return fmt.Errorf("Android tether BPF attached again")}
+ if hasSelectedTetherUpload(hooks,scope){return fmt.Errorf("Android tether BPF attached again")}
  return nil
 }
 func(s *TetherBPFOwner)Stop(forwardingCleared bool)error{

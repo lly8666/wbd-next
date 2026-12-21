@@ -17,11 +17,15 @@ func (s *TetherOwner) ObserveForwarding(read Runner) (TetherForwardObservation, 
 	if s == nil || s.lock == nil || read == nil {
 		return TetherForwardObservation{}, errors.New("no owned Android sharing observation")
 	}
-	a, e := read("filter", "FORWARD")
+	fwd, nat := "FORWARD", "POSTROUTING"
+	if s.plan.platform() {
+		fwd, nat = s.plan.forwardChain(), s.plan.natChain()
+	}
+	a, e := read("filter", fwd)
 	if e != nil {
 		return TetherForwardObservation{}, e
 	}
-	b, e := read("nat", "POSTROUTING")
+	b, e := read("nat", nat)
 	if e != nil {
 		return TetherForwardObservation{}, e
 	}

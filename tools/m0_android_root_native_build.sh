@@ -92,7 +92,8 @@ for name in ("short.go", "cache.go"):
     else:
         out.write_bytes(data)
 PY
-cp r0/go_overlay/cmd/wbd-v4-client/main.go "$legacy/cmd/wbd-v4-client/"
+# Android prepares the rooted share outside the unchanged transport entry.
+cp r0/go_overlay/cmd/wbd-v4-client/main_android.go "$legacy/cmd/wbd-v4-client/main.go"
 # Android builds use the existing portable crypto/FEC primitives. Do not link
 # Linux glibc/ISA-L artifacts or compile the older desktop probe feature.
 key=${target//-/_}

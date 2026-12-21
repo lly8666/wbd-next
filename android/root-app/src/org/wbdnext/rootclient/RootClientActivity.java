@@ -141,6 +141,7 @@ public final class RootClientActivity extends Activity {
     private final RadioButton[] scopeButtons=new RadioButton[RootRouteScope.values().length];
     private TextView scopeHelp,tetherStateText,tetherCompatState;
     private Button tetherCompatButton;
+    private CheckBox tetherPacketWitness;
     private RootTetherScope tetherCompatibility;
     private AlertDialog tetherCompatDialog;
     private LinearLayout appPolicyCard,appDnsCard,appListCard,tetherCard;
@@ -1500,6 +1501,7 @@ public final class RootClientActivity extends Activity {
             request.putExtra("ipv6_gateway",RootConnectionSettings.ipv6Gateway(ipv6GatewayField.getText().toString()));
             request.putExtra("ipv6_direct_cidrs",RootConnectionSettings.ipv6DirectCIDRs(ipv6DirectCIDRsField.getText().toString()));
             request.putExtra("tether_sharing",route==RootRouteScope.ALL_APPS&&tetherSharing.isChecked());
+            request.putExtra("tether_packet_witness",tetherPacketWitness!=null&&tetherPacketWitness.isChecked());
             RootTetherScope compat=tetherCompatibility;
             if(compat!=null&&allApps&&!deviceVpn&&(route.usesRootSystemTun()||tetherSharing.isChecked())&&
                 !compat.iface.equals(scope.interfaceName)&&compat.same(RootTetherScope.read(compat.iface))){
@@ -1920,6 +1922,11 @@ public final class RootClientActivity extends Activity {
         pane.addView(tetherCompatButton);
         tetherCompatState=text("默认自动。兼容模式仅把手选接口与 WBD 之间的 IPv4 转发规则提前。",13,MUTED,false);
         pane.addView(tetherCompatState);
+        tetherPacketWitness=new CheckBox(this);
+        tetherPacketWitness.setText("记录一次共享路径（下次连接）");
+        tetherPacketWitness.setContentDescription("M0_TETHER_PACKET_WITNESS");
+        tetherPacketWitness.setEnabled(android.os.Build.VERSION.SDK_INT>=36);
+        pane.addView(tetherPacketWitness);
         pane=advancedTransport;
         outerRepair=new CheckBox(this);
         outerRepair.setText("外层重传");
