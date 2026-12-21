@@ -255,7 +255,7 @@ print('UDP47_1200_TCP6553_EOF_PASS')
 
 
 @contextmanager
-def dns_phase_ab(down):
+def dns_phase_ab(down, lease):
     # Header-only counters on self-owned DNS/TUN traffic of the CI fixture.
     # No rule changes verdict, mark, or production route.
     tests=[
@@ -266,6 +266,10 @@ def dns_phase_ab(down):
         ("server", "raw", "PREROUTING", "server_tun", "-i", SERVER_TUN, "-d", "198.19.79.53/32", "--dport"),
         ("server", "mangle", "FORWARD", "server_return", "-i", "m0mdnss0", "-s", "198.19.79.53/32", "--sport"),
         ("guest", "raw", "PREROUTING", "root_return_raw", "-i", TUN, "-s", "198.19.79.53/32", "--sport"),
+        ("guest", "mangle", "PREROUTING", "root_return_pre", "-i", TUN, "-s", "198.19.79.53/32", "--sport"),
+        ("guest", "mangle", "PREROUTING", "root_return_lease", "-i", TUN, "-s", "198.19.79.53/32", "-d", lease+"/32", "--sport"),
+        ("guest", "mangle", "PREROUTING", "root_return_bit", "-i", TUN, "-s", "198.19.79.53/32", "-m", "mark", "--mark", "0x4000000/0x4000000", "--sport"),
+        ("guest", "mangle", "FORWARD", "root_return_forward", "-i", TUN, "-s", "198.19.79.53/32", "--sport"),
         ("guest", "mangle", "INPUT", "root_return_input", "-i", TUN, "-s", "198.19.79.53/32", "--sport"),
         ("guest", "mangle", "OUTPUT", "client_reply", "-s", "192.0.2.53/32", "-d", PFX, "--sport"),
     ]
@@ -296,14 +300,23 @@ def dns_phase_ab(down):
         yield read
 
 
-def first_dns_ab(ns,zone,counters):
+def first_dns_ab(ns,zone,counters,label="global"):
+    assert label in ("global","cn","stream-global","stream-cn")
     prior=counters()
+    def rpf():
+        try:
+            rows=[x.split()[1:] for x in f.guest("cat","/proc/net/netstat").splitlines() if x.startswith("TcpExt:")]
+            data=dict(zip(*rows)) if len(rows)==2 else {}
+            return int(data.get("IPReversePathFilter","0"))
+        except (OSError, ValueError, AssertionError, subprocess.SubprocessError):
+            return 0
+    rpf_before=rpf()
     found={}
     for transport in ("udp","tcp"):
         options=["+tcp"] if transport=="tcp" else []
         try:
             out=f.ns(ns,"dig","-4","@192.0.2.53","+time=5","+tries=1","+noall","+comments","+answer",
-                     *options,f"global.{zone.excluded_nonce}.m0.test.","A",timeout=8)
+                     *options,f"{label}.{zone.excluded_nonce}.m0.test.","A",timeout=8)
         except BaseException as e:
             out=str(e)[:250]
         status=re.search(r"\bstatus:\s+([A-Z]+)",out)
@@ -312,7 +325,8 @@ def first_dns_ab(ns,zone,counters):
     counts=counters()
     return {"client":found,"path":{k:v-prior[k] for k,v in counts.items()},
             "authority":[[role,row["transport"],row["outcome"]] for role,row in zone.authority_rows()
-                         if row["fixture_nonce"]==zone.excluded_nonce and row["qtype"]=="A"]}
+                         if row["fixture_nonce"]==zone.excluded_nonce and row["qtype"]=="A"],
+            "kernel_rpf_drop_delta":rpf()-rpf_before}
 
 
 def dns(ns,zone,reachable_v6=True,budget=3):
@@ -637,10 +651,31 @@ while True:
                                     result["actual_legacy_priority_same_carrier"]=True
                                 if dns_phase_compare:
                                     receipt["stage"]="DNS_PHASE_COMPARE_EARLY"
-                                    path_counts=conn.enter_context(dns_phase_ab(down))
+                                    lines=f.guest("ip","-4","-o","addr","show","dev",TUN)
+                                    lease=re.search(r"\binet (10\.66\.0\.[0-9]+)/[0-9]+\b",lines)[1]
+                                    path_counts=conn.enter_context(dns_phase_ab(down,lease))
                                     print("H3104_DNS_PHASE_CONTROL_DATA",ordinary(first))
                                     result["dns_ab_early"]=first_dns_ab(first,zone,path_counts)
                                     print("H3104_DNS_PHASE_EARLY",json.dumps(result["dns_ab_early"],sort_keys=True))
+                                    if version>=10 and os.environ.get("H3104_DNS_RETURN_AB")=="1":
+                                        # Temporary isolated diagnostic. Restrict it to the
+                                        # self-owned authenticated TUN, authority and lease.
+                                        receipt["stage"]="DNS_RETURN_ROUTE_AB"
+                                        print("H3104_DNS_REVERSE_POLICY",{
+                                            k:f.guest("cat","/proc/sys/net/ipv4/conf/"+k+"/rp_filter").strip()
+                                            for k in ("all",TUN)})
+                                        ip=("ip","-4","rule")
+                                        prefixes=("from","198.19.79.53/32","to",lease+"/32","iif",TUN)
+                                        variants=[("exact_marked_return",("fwmark","0x4000000/0x4000000"),"cn"),
+                                                  ("exact_tun_return",(),"stream-global")]
+                                        for variant,mark,label in variants:
+                                            rule=("pref","8393",*prefixes,*mark,"lookup","19847")
+                                            with ExitStack() as probe:
+                                                f.guest(*ip,"add",*rule)
+                                                probe.callback(f.guest,*ip,"del",*rule)
+                                                value=first_dns_ab(first,zone,path_counts,label)
+                                            result[variant]=value
+                                            print("H3104_DNS_RETURN_ROUTE_AB",variant,json.dumps(value,sort_keys=True))
                                 if version>=9:
                                     expect="SCOPED_DNS_READY" if version==9 else "DNS_PORT_QUALIFIED"
                                     f.wait_for(lambda:"V4_PUBLIC_ANDROID_TETHER_"+expect in log.read_text(),
@@ -777,7 +812,8 @@ print('H3102_PRIVATE_TCP_UDP_ROUNDTRIP_PASS')
                                             print("H3104_DNS_PHASE_LATE",json.dumps(late,sort_keys=True))
                                     assert zone.selected_nonce not in advert.read_text()
                                     assert zone.selected_nonce not in wire.read_text()
-                                    roles={(row["case"],role) for role,row in zone.authority_rows() if row["qtype"]=="A"}
+                                    roles={(row["case"],role) for role,row in zone.authority_rows() if row["qtype"]=="A"
+                                           and (not dns_phase_compare or row["fixture_nonce"]==zone.selected_nonce)}
                                     expected={("GLOBAL","tunnel")}
                                     if zone.policy=="cn":expected.add(("CN","physical"))
                                     assert roles==expected,roles
