@@ -2,6 +2,8 @@ using System;
 using System.Drawing;
 using System.Windows.Forms;
 
+[assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
+
 namespace Wbd.Presentation {
     internal static class UiDpi {
         internal static void Begin(Form form, Type owner, Size client) {

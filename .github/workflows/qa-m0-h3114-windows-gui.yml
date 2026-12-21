@@ -125,7 +125,7 @@ jobs:
           $fx=Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Reference Assemblies/Microsoft/Framework/.NETFramework/v4.8'
           $refs=@('mscorlib','System','System.Core','System.Drawing','System.Windows.Forms','System.Web.Extensions','System.ServiceProcess')|ForEach-Object { '/reference:'+(Join-Path $fx ("$_.dll")) }
           $harness=Join-Path $root 'QualifyUi.exe'
-          & $csc /nologo /noconfig /nostdlib+ /langversion:latest /utf8output /codepage:65001 /target:exe /platform:x64 @refs "/reference:$exe" "/out:$harness" tools/windows-gui/QualifyUi.cs
+          & $csc /nologo /noconfig /nostdlib+ /langversion:latest /utf8output /codepage:65001 /target:exe /platform:x64 @refs "/reference:$exe" "/out:$harness" /win32manifest:tools/windows-uplink-configurator/UplinkSetup.manifest tools/windows-gui/QualifyUi.cs
           if($LASTEXITCODE -ne 0){throw 'actual UI harness compile failed'}
           Copy-Item "$exe.config" "$harness.config"
           & $harness $root (Resolve-Path evidence).Path

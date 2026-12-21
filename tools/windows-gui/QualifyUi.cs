@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -10,6 +11,8 @@ using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
 using Wbd.Gui;
+
+[assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 
 static class QualifyUi {
     [StructLayout(LayoutKind.Sequential)]
@@ -31,6 +34,27 @@ static class QualifyUi {
         while(!task.IsCompleted&&DateTime.UtcNow<limit)Pump();
         Need(task.IsCompleted,"real config check did not return");
         task.GetAwaiter().GetResult();
+    }
+    static void CheckPackagedDpi(string root) {
+        using(var child=Process.Start(new ProcessStartInfo(Path.Combine(root,"WBD.exe")){
+            WorkingDirectory=root,UseShellExecute=false
+        })){
+            DateTime limit=DateTime.UtcNow.AddSeconds(16);
+            IntPtr hwnd=IntPtr.Zero;
+            try {
+                while(hwnd==IntPtr.Zero&&!child.HasExited&&DateTime.UtcNow<limit){
+                    child.Refresh();hwnd=child.MainWindowHandle;Pump();
+                }
+                Need(hwnd!=IntPtr.Zero,"packaged WBD.exe did not open the main window");
+                Need(AreDpiAwarenessContextsEqual(GetWindowDpiAwarenessContext(hwnd),new IntPtr(-4)),
+                    "actual packaged WBD.exe process is not PerMonitorV2");
+            } finally {
+                if(!child.HasExited) {
+                    child.CloseMainWindow();
+                    if(!child.WaitForExit(8000)){child.Kill();child.WaitForExit();}
+                }
+            }
+        }
     }
     static void Scale(Form form,int dpi,Size logical) {
         Need(AreDpiAwarenessContextsEqual(GetWindowDpiAwarenessContext(form.Handle),new IntPtr(-4)),
@@ -124,6 +148,7 @@ static class QualifyUi {
         try{
             Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
             string root=Path.GetFullPath(argv[0]),outdir=Path.GetFullPath(argv[1]);Directory.CreateDirectory(outdir);
+            CheckPackagedDpi(root);
             var store=new PortableStore(root);
             using(var form=new MainForm(store,new ClientSession(store),()=>new DependencyState{Admin=true})){
                 form.Show();Pump();
@@ -164,7 +189,7 @@ static class QualifyUi {
                 }
             }
             var result=new{result="PASS",window_dpi="synthetic WM_DPICHANGED to actual PerMonitorV2 WinForms HWND",checks=evidence,
-                original_cli_network_preferences=true,physical_multi_monitor="NOT_RUN"};
+                original_cli_network_preferences=true,packaged_window_pmv2=true,physical_multi_monitor="NOT_RUN"};
             File.WriteAllText(Path.Combine(outdir,"ui.json"),new JavaScriptSerializer().Serialize(result));
             Console.WriteLine("H3114_WINDOWS_GUI_LAYOUT_AND_REAL_CONFIG_PASS");
             return 0;

@@ -507,8 +507,10 @@ $fieldsHash=(Get-FileHash $derivedFields -Algorithm SHA256).Hash.ToLowerInvarian
 $manifest=Join-Path $root 'windows/gui/app.manifest'
 if(-not(Test-Path $manifest)){throw 'GUI app.manifest absent'}
 $manifestText=[IO.File]::ReadAllText($manifest,[Text.Encoding]::UTF8)
-$manifestText=[regex]::Replace($manifestText,'(?m)^\s*<dpiAware[^>]+>[^<]+</dpiAware>?
-','')
+$dpiFallback='<dpiAware xmlns="http://schemas.microsoft.com/SMI/2005/WindowsSettings">true/pm</dpiAware>'
+if(([regex]::Matches($manifestText,[regex]::Escape($dpiFallback))).Count -ne 1){throw 'GUI Windows DPI manifest donor changed'}
+$manifestText=$manifestText.Replace($dpiFallback,$dpiFallback+
+  '<dpiAwareness xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings">PerMonitorV2,PerMonitor</dpiAwareness>')
 $manifest=Join-Path $out 'WBD-DPI.manifest'
 [IO.File]::WriteAllText($manifest,$manifestText,[Text.UTF8Encoding]::new($false))
 $icon=Join-Path $view 'wbd.ico'
