@@ -299,6 +299,12 @@ jobs:
           ' linux-plan029-public-bundle/manifest.json
           mkdir delivery
           tar -cf delivery/linux-bundle.tar -C linux-plan029-public-bundle .
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: h3112-linux-frozen-build-${{ matrix.arch }}
+          path: delivery/linux-bundle.tar
+          if-no-files-found: error
+          retention-days: 14
       - name: Real same-ISA normal and Fixed6 with the current authenticated lease path
         env:
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
@@ -322,7 +328,7 @@ jobs:
       - name: Native install, application startup and clean removal of the server package
         run: |
           set -euo pipefail
-          python3 tools/plan030_package.py
+          GITHUB_SHA="$PRODUCT_SOURCE" python3 tools/plan030_package.py
           tar -xzf wbd-next-plan030-server.tar.gz
           (cd wbd-next && sha256sum -c SHA256SUMS)
           bash tools/plan030_systemd_smoke.sh "$PWD/wbd-next" > "$RUNNER_TEMP/systemd.log" 2>&1 || { tail -n 100 "$RUNNER_TEMP/systemd.log"; exit 1; }
