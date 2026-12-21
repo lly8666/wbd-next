@@ -196,7 +196,7 @@ func startAndroidLiveTetherSlot(scope androidLiveTetherScope,slot int,c config,t
             o.v4,e=dnsnative.StartSystem(context.Background(),uint64(scope.index),resolver,false,0,scope.name,port)
             if e==nil{
                 o.v6,e=dnsnative.StartSystem(context.Background(),uint64(scope.index),resolver,true,0,scope.name,port)
-                if e==nil{plan.DNSPort=int(port);break}
+                if e==nil{plan.DNSPort=int(port);plan.ScopedDNS=true;break}
                 e=errors.Join(e,o.v4.Close());o.v4=nil
             }
             if !errors.Is(e,unix.EADDRINUSE){break}
@@ -212,6 +212,7 @@ func startAndroidLiveTetherSlot(scope androidLiveTetherScope,slot int,c config,t
         o.route,e=rootjournal.NewTether(androidOwnedIP,androidOwnedDNSFirewall,routePath,plan,androidOwnedIPBatch)
     }else{log.Print("V4_PUBLIC_ANDROID_TETHER_PLATFORM_CHAIN_READY")}
     if e!=nil{return fail(e)}
+    if plan.ScopedDNS{log.Print("V4_PUBLIC_ANDROID_TETHER_SCOPED_DNS_READY")}
     if plan.PlatformEarlyRPDB{log.Print("V4_PUBLIC_ANDROID_TETHER_LEGACY_PRIORITY_APPLIED")}
     reportAndroidTetherFIB(scope,tun,addrs,direct)
     if os.Getenv("WBD_ANDROID_TETHER_PACKET_WITNESS")=="1"{

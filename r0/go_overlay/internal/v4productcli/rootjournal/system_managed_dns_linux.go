@@ -21,7 +21,8 @@ import (
 const (
 	systemDNSLocalTable    = 19847
 	systemDNSUpstreamTable = 19848
-	// Reserved fwmark bits do not overlap Android's NetID, VPN, or vendor bits.
+	// WBD owned selector bits. A vendor can set the same bit; only
+	// a scoped downstream ingress selector uses SystemDNSInputMark.
 	SystemDNSUpstreamMark = 0x10000000
 	SystemDNSReplyMark    = 0x08000000
 	SystemDNSInputMark    = 0x04000000
@@ -34,6 +35,9 @@ type SystemDNSPlan struct {
 	Tun                     string
 	Lease, Physical, Tunnel netip.Addr
 	RelayPort uint16 `json:",omitempty"`
+	// New plans use exact per-downstream rules. False is for recovery of
+	// earlier journals that may own the old mark-only rule at pref 8393.
+	ScopedTetherInput bool `json:",omitempty"`
 	// Populated only when the verified outer carrier itself uses TCP port 53.
 	CarrierLocal, CarrierPeer netip.Addr
 }
@@ -106,10 +110,10 @@ func (p SystemDNSPlan) rules() []systemDNSRule {
 			add(v4, uint32(8390+i), dnsRuleGoto, 0, proto, SystemDNSUpstreamMark, none, p.Physical, 8396)
 		}
 	}
-    // The downstream mark can only be set by the scoped tether hooks.
-    // Unlike the local selectors it cannot use a socket UID or iif lo.
+	// Preserve the exact old tuple only so Restore can remove it.
+	// New downstream rules are independent and never treat a bare mark as DNS.
 	for _, family := range []byte{v4, v6} {
-        if p.RelayPort!=0 {
+        if p.RelayPort!=0 && !p.ScopedTetherInput {
             mark:=dnsU32(SystemDNSInputMark)
             attrs:=dnsRule{dnsAttrPriority:dnsU32(8393),dnsAttrMark:mark,dnsAttrMask:mark,
                 dnsAttrTable:dnsU32(systemDNSLocalTable),dnsAttrOrigin:{dnsOriginProtocol}}
@@ -537,6 +541,7 @@ func RecoverSystemDNS(ip, fw Runner, path string) error {
 // StartSystemDNS is called only after lease and ordinary route readback,
 // and after both loopback DNS listener pairs are accepting.
 func StartSystemDNS(ip, fw Runner, path string, plan SystemDNSPlan) (*SystemDNSOwner, error) {
+	plan.ScopedTetherInput = true
 	if !plan.valid() {
 		return nil, errors.New("invalid system DNS plan")
 	}

@@ -27,11 +27,13 @@ type TetherPlan struct {
  Tun,Downstream,Subnet,Lease string
  DNSAddress string
  DNSPort int
+ ScopedDNS bool `json:",omitempty"`
  DirectCIDRs []string `json:",omitempty"`
 }
 func(p TetherPlan) valid()bool{
  s,e:=netip.ParsePrefix(p.Subnet)
  l,f:=netip.ParsePrefix(p.Lease)
+ if p.ScopedDNS&&(p.Slot==0||p.DNSPort==0){return false}
  if p.Slot != 0 {
   if (p.Version<2||p.Version>5) || p.Slot<1 || p.Slot>4 || p.DNSAddress!="" || p.DNSPort!=0&&(p.DNSPort<49152||p.DNSPort>65535) {return false}
  } else if p.Version!=1||p.LegacyPriority {return false}
@@ -335,6 +337,7 @@ func(s *TetherOwner) remove(p TetherPlan)error{
  for _,kind:=range []string{"rule","rule6","proxy4","proxy6","nat","filter","filter6"}{
   for i:=len(cmds)-1;i>=0;i--{if seen[i]&&cmds[i].kind==kind{if e=s.change(cmds[i],false);e!=nil{return e}}}
  }
+ if p.ScopedDNS{if e=s.tetherDNSWithdraw(p);e!=nil{return e}}
  if p.platform(){
   for _,q:=range [][2]string{{"filter",p.forwardChain()},{"nat",p.natChain()}}{
    has,e:=s.platformChainPresent(q[0],q[1]);if e!=nil{return e}
@@ -386,9 +389,11 @@ func newTether(ip,fw Runner,fwBatch TetherFirewallBatch,path string,p TetherPlan
    if has,e:=s.platformChainPresent(q[0],q[1]);e!=nil||has{return fail(errors.Join(e,fmt.Errorf("Android sharing chain exists without ownership")))}
   }
  }
+ if p.ScopedDNS{if e=s.tetherDNSCheckVacant(p);e!=nil{return fail(e)}}
  if e=writeTether(path,p);e!=nil{return fail(e)}
  cmds:=p.commands()
  if e=s.changeRoutes(cmds,nil,true);e!=nil{return fail(errors.Join(e,s.remove(p)))}
+ if p.ScopedDNS{if e=s.tetherDNSInstall(p);e!=nil{return fail(errors.Join(e,s.remove(p)))}}
  for _,kind:=range []string{"filter6","filter","nat","proxy4","proxy6","rule6","rule"}{
   if p.platform()&&(kind=="filter"||kind=="nat"){
    if e=s.installPlatformTable(p,kind);e!=nil{return fail(errors.Join(e,s.remove(p)))}
