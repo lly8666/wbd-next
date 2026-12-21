@@ -61,6 +61,13 @@
       "status": "BUILD_PASS",
       "source_sha": "95b5e8187019d38fc07560879b72403351a5fa79",
       "evidence": "https://github.com/lly8666/wbd-next/actions/runs/50639739385"
+    },
+    {
+      "platform": "Hosted Windows Server 2025 x64",
+      "scope": "H3109: stock PowerShell 5.1 20 network transactions and 14 Hyper-V fixtures, real packaged HCN read-only inventory of 1 network, and WinForms; no physical AX200, Windows Home external switch or physical rollback exercised.",
+      "status": "BUILD_PASS",
+      "source_sha": "b685df77fb3ed706e84d10eeb32a91f717865f4a",
+      "evidence": "https://github.com/lly8666/wbd-next/actions/runs/50794930673"
     }
   ],
   "limitations": [

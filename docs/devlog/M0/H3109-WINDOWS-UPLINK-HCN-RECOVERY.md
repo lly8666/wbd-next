@@ -34,3 +34,17 @@ Home 可以使用 WSL 2 所需的[虚拟化子集](https://learn.microsoft.com/e
 验收：Windows PowerShell 5.1 的模拟事务含成功、前后失败、重复撤销、保留他人改动、网络未恢复、
 旧事务和 Home 的端到端入口限制；构建并运行 WinForms 只读资格检查、公开 HCN 原生只读与 WinXDP
 非法参数对照。不用 hosted Windows Server 代表 Home，或把 WinXDP 绑定代表真实数据收发。
+
+## 构件与验收结果
+
+- 产品源码 `b685df77fb3ed706e84d10eeb32a91f717865f4a`，
+  [Windows Actions 50794930673](https://github.com/lly8666/wbd-next/actions/runs/50794930673) /
+  [原构件 17435616707](https://github.com/lly8666/wbd-next/actions/runs/50794930673/artifacts/17435616707)。
+- Windows PowerShell 5.1：20/20 事务、14/14 Hyper-V 情况，现有 DISM／精确恢复命令和打包
+  WinForms 只读验证通过；微软 WinXDP SDK 1.4 探针拒绝非法 ifIndex，不代替真实发包。
+- 实际 Windows Server 2025 HCN API 读到 1 个其它类型网络，0 个未读；没有确认外部交换机或
+  改变配置。未验证 Home 的外部交换机、实体 AX200 双向 WBD 业务或真实断网恢复；
+  不把用户在旧版测试机上看到的可用提示认作端到端数据。
+- `WBD-Uplink-Setup-H3109-Windows-x64.zip`，111196 字节，SHA-256
+  `86b3a2902adeabe1bda46ac2f1b8846edd2bb4863abc265e5e69fb78cdba088d`。
+  两份 PE32+ x64 EXE 的内容与清单一致；无 Authenticode，不包含或替换驱动。
