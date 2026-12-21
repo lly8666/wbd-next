@@ -31,10 +31,11 @@ $h3112SamePeer = ($env:WBD_H3112_TX_TURN -eq '1' -and
     $env:GITHUB_WORKFLOW -eq 'H3112 first-send lifetime native release and verification' -and
     $env:RUNNER_ENVIRONMENT -eq 'github-hosted' -and
     $env:WIN_PRODUCT_SOURCE -eq $env:WBD_H3112_BUILD_SOURCE -and $env:LINUX_BINARY_SRC -eq $env:WBD_H3112_BUILD_SOURCE)
+$h3113Source = if ($env:WBD_H3113_BUILD_SOURCE) {$env:WBD_H3113_BUILD_SOURCE} else {$env:GITHUB_SHA}
 $h3113SamePeer = ($env:WBD_H3113_STABILITY -eq '1' -and
     $env:GITHUB_WORKFLOW -eq 'H3113 P1 lifecycle' -and
     $env:RUNNER_ENVIRONMENT -eq 'github-hosted' -and
-    $env:WIN_PRODUCT_SOURCE -eq $env:GITHUB_SHA -and $env:LINUX_BINARY_SRC -eq $env:GITHUB_SHA)
+    $env:WIN_PRODUCT_SOURCE -eq $h3113Source -and $env:LINUX_BINARY_SRC -eq $h3113Source)
 $clientUplink = ($env:WBD_H3111_UPLINK -eq '1' -and $env:GITHUB_REF -eq 'refs/heads/experiment/m0-win-android-integration-h3085' -and
     $env:GITHUB_EVENT_NAME -eq 'push' -and $env:WIN_PRODUCT_SOURCE -match '^[a-f0-9]{40}$' -and
     $env:WIN_PRODUCT_SOURCE -eq $env:WBD_WL_BINARY_SOURCE -and ($env:LINUX_BINARY_SRC -eq '0dcc8b0b4e0957bff367bed831cd64d398d15d7a' -or $h3112SamePeer -or $h3113SamePeer) -and

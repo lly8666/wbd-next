@@ -59,11 +59,15 @@ root=pathlib.Path(sys.argv[1]).resolve()
 out=pathlib.Path(sys.argv[2]).resolve()
 out.mkdir(parents=True,exist_ok=True)
 source=json.loads((root/"manifest.json").read_text())["source_sha"]
-assert source==os.environ["GITHUB_SHA"]
+p1_isolation=sys.argv[3:]==["--p1-isolation"]
+expected_source=os.environ["WBD_PRODUCT_SOURCE"] if p1_isolation else os.environ["GITHUB_SHA"]
+assert source==expected_source
 script=pathlib.Path(__file__).resolve()
 env=dict(os.environ,LD_LIBRARY_PATH=str(root))
 server_log=out/"server.log"
-ns_s,ns_a,ns_b="wbdms","wbdma","wbdmb"
+ns_s,ns_a,ns_b,ns_t="wbdms","wbdma","wbdmb","wbdmt"
+spaces=(ns_s,ns_a,ns_b,ns_t) if p1_isolation else (ns_s,ns_a,ns_b)
+app_ns,app_ip=(ns_t,"198.18.77.2") if p1_isolation else (ns_s,"10.66.0.1")
 bridge="wbdmbr"
 procs=[]
 proofs=[]
@@ -106,15 +110,14 @@ def start_client(ns, iface, outer, tun, port, name, mode, extra=()):
     marker="V4_ORIGINAL_GO_GAME_NATIVE_READY role=client" if mode.startswith("game") else "V4_ORIGINAL_GO_CLIENT_NATIVE_READY role=client"
     s=wait_for(p,log,lambda s: marker in s and "V4_PUBLIC_LEASE_APPLIED role=client" in s)
     lease=re.findall(r"os_readback=([0-9.]+)/32",s)[-1]
-    ip("-n",ns,"route","replace","10.66.0.1/32","dev",tun)
+    ip("-n",ns,"route","replace",app_ip+"/32","dev",tun)
     return p,log,lease
-p1_isolation=sys.argv[3:]==["--p1-isolation"]
 if p1_isolation:
     assert os.environ.get("GITHUB_ACTIONS")=="true" and os.environ.get("RUNNER_ENVIRONMENT")=="github-hosted"
     assert os.environ.get("GITHUB_WORKFLOW")=="H3113 P1 lifecycle"
     assert os.environ.get("GITHUB_REF")=="refs/heads/experiment/m0-win-android-integration-h3085"
     used={line.split()[0] for line in subprocess.check_output(["ip","netns","list"],text=True).splitlines() if line.strip()}
-    assert not used.intersection((ns_s,ns_a,ns_b))
+    assert not used.intersection(spaces)
     assert subprocess.run(["ip","link","show",bridge],capture_output=True).returncode!=0
 port=47000
 def probe(ns,lease,tag):
@@ -122,8 +125,8 @@ def probe(ns,lease,tag):
     # Server-originated application delivery comes FIRST, independently of
     # client uplink payload; an echo-only uplink could mask a stale TX owner.
     for direction,sns,dns,src,dst in [
-        ("s2c",ns_s,ns,"10.66.0.1",lease),
-        ("c2s",ns,ns_s,lease,"10.66.0.1")]:
+        ("s2c",app_ns,ns,app_ip,lease),
+        ("c2s",ns,app_ns,lease,app_ip)]:
         port+=1
         label=tag+"-"+direction
         llog=out/(label+"-listener.log")
@@ -137,7 +140,7 @@ def probe(ns,lease,tag):
         proofs.append(label)
     print("REAL_BIDIRECTIONAL_TCP_UDP "+tag,flush=True)
 try:
-    for ns in (ns_s,ns_a,ns_b):
+    for ns in spaces:
         ip("netns","add",ns);ip("-n",ns,"link","set","lo","up")
     ip("link","add",bridge,"type","bridge");ip("link","set",bridge,"up")
     for host,iface,ns,addr in (("wmhs","wms",ns_s,"10.25.0.1"),("wmha","wma",ns_a,"10.25.0.2"),("wmhb","wmb",ns_b,"10.25.0.3")):
@@ -145,6 +148,16 @@ try:
         ip("link","set",host,"master",bridge);ip("link","set",host,"up")
         ip("link","set",iface,"netns",ns);ip("-n",ns,"addr","add",addr+"/24","dev",iface);ip("-n",ns,"link","set",iface,"up")
         cmd("ip","netns","exec",ns,"iptables","-A","OUTPUT","-p","tcp","--tcp-flags","RST","RST","-j","DROP")
+    if p1_isolation:
+        # Route a real application peer behind the shared listener, matching
+        # the qualified native business topology, not a server-local socket.
+        ip("-n",ns_s,"link","add","wmsapp","type","veth","peer","name","wmtapp","netns",ns_t)
+        ip("-n",ns_s,"addr","add","198.18.77.1/30","dev","wmsapp")
+        ip("-n",ns_s,"link","set","wmsapp","up")
+        ip("-n",ns_t,"addr","add","198.18.77.2/30","dev","wmtapp")
+        ip("-n",ns_t,"link","set","wmtapp","up")
+        ip("-n",ns_t,"route","add","10.66.0.0/24","via","198.18.77.1")
+        cmd("ip","netns","exec",ns_s,"sysctl","-qw","net.ipv4.ip_forward=1")
     cmd("openssl","req","-x509","-newkey","rsa:2048","-sha256","-days","1","-nodes",
         "-keyout",out/"key.pem","-out",out/"cert.pem","-subj","/CN=wbd-v4.example.test",
         "-addext","subjectAltName=DNS:wbd-v4.example.test",stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
@@ -157,10 +170,13 @@ try:
         "--tls-cert",out/"cert.pem","--tls-key",out/"key.pem","--mode","shared"],server_log)
     wait_for(server,server_log,lambda s:"V4_PUBLIC_MIXED_MULTI_SERVER_READY" in s)
     other,otherlog,otherlease=start_client(ns_b,"wmb","10.25.0.3","wmb4",43031,"other-normal","normal")
+    if p1_isolation:
+        wait_for(server,server_log,lambda s:"V4_PUBLIC_MIXED_NORMAL_READY role=server" in s)
     probe(ns_b,otherlease,"other-initial")
     if p1_isolation:
         group,glog,glease=start_client(ns_a,"wma","10.25.0.2","wma4",41031,"game-fixed6","game2",("--game-fec","fixed6"))
         assert glease!=otherlease
+        wait_for(server,server_log,lambda s:"V4_ORIGINAL_GO_GAME_NATIVE_READY role=server lanes=2" in s)
         probe(ns_a,glease,"game2-before-its-stop")
         pid=server.pid
         stop(group,glog,"V4_PUBLIC_GAME_NATIVE_STOP_DRAINED role=client")
@@ -237,13 +253,18 @@ try:
         "real_tcp_udp_directions":proofs,"game4_hot_lane":"PASS","old_grace":"PASS","independent_health90":"PASS","owned_stop":"PASS"}
     (out/"receipt.json").write_text(json.dumps(receipt,indent=2)+"\n")
     print(json.dumps(receipt,indent=2),flush=True)
+except Exception:
+    if p1_isolation:
+        for log in (server_log,out/"other-normal.log",out/"game-fixed6.log"):
+            print(log.name,content(log)[-3000:],flush=True)
+    raise
 finally:
     for p in reversed(procs):
         if p.poll() is None:
             p.terminate()
             try: p.wait(timeout=3)
             except subprocess.TimeoutExpired: p.kill();p.wait()
-    for ns in (ns_a,ns_b,ns_s):
+    for ns in reversed(spaces):
         subprocess.run(["ip","netns","del",ns],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
     subprocess.run(["ip","link","del",bridge],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
     # Do not publish test credentials, certificate keys or installation IDs.

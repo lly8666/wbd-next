@@ -158,7 +158,7 @@ if h3111_uplink:
  elif os.environ.get("WBD_H3113_STABILITY")=="1":
   assert os.environ.get("GITHUB_WORKFLOW")=="H3113 P1 lifecycle"
   assert os.environ.get("RUNNER_ENVIRONMENT")=="github-hosted"
-  assert os.environ.get("LINUX_BINARY_SRC")==os.environ.get("WIN_PRODUCT_SOURCE")==os.environ["GITHUB_SHA"]
+  assert os.environ.get("LINUX_BINARY_SRC")==os.environ.get("WIN_PRODUCT_SOURCE")==os.environ.get("WBD_H3113_BUILD_SOURCE",os.environ["GITHUB_SHA"])
  else:
   assert os.environ.get("LINUX_BINARY_SRC")=="0dcc8b0b4e0957bff367bed831cd64d398d15d7a"
  assert str(uuid.UUID(os.environ["WBD_H3111_TEST_GUID"]))==os.environ["WBD_H3111_TEST_GUID"]
