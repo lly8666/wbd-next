@@ -56,6 +56,12 @@ for f in r0/go_overlay/internal/realityfront/*.go; do
   cp "$f" "$dst"
 done
 cp r0/go_overlay/internal/v4productcli/*.go legacy/internal/v4productcli/
+# Integrated Android/desktop sources include Linux-build-tagged sharing and
+# DNS helpers. Copy the same checked-in subpackages as the Android assembly.
+for pkg in rootjournal dnsnative; do
+  mkdir -p "legacy/internal/v4productcli/$pkg"
+  cp -a "r0/go_overlay/internal/v4productcli/$pkg/." "legacy/internal/v4productcli/$pkg/"
+done
 # H2212: the original x86/ARM direct-copy product path predates H2208.
 # Install the SAME three v4routekey Go blobs as the canonical plan020 manifest;
 # a standalone ARM bundle must not omit an imported production Go package.
