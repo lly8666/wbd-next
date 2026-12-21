@@ -7,6 +7,19 @@
  /// Maximum number of already-ready immutable records a TX owner hands to
  /// one caller per scheduling turn. NOT an age/latency batching threshold.
  pub const READY_BATCH_MAX: usize = 32;
+ pub(crate) const ORIGINAL_FIRST_SEND_AGE_NS: u64 = 50_000_000;
+
+ /// A bounded synchronous first-send turn, captured after reserving the
+ /// caller's slots. Stamp every newly sealed record and drain its loan
+ /// with this same clock sample. Real FEC/health deadlines and M4 copy
+ /// receipts still use their own current times. Never carry this across
+ /// turns: unrelated queued records keep their normal expiry.
+ #[derive(Clone, Copy)]
+ pub(crate) struct FirstSendTurn(MonoNs);
+ impl FirstSendTurn {
+     pub(crate) fn new(now: MonoNs) -> Self { Self(now) }
+     pub(crate) fn ready_at(self) -> MonoNs { self.0 }
+ }
 
  impl TxOwner {
      /// Append up to min(32, caller's already allocated unused slots) to
@@ -64,6 +77,47 @@
      }
      fn tx() -> TxOwner {
          TxOwner::with_parity(limit(64), limit(8), limit(8)).unwrap()
+     }
+
+     #[test]
+     fn h3112_inline_first_send_clock_keeps_the_batch_but_not_an_old_queued_record() {
+         let mut arena = arena();
+         let limits = QueueLimits { slots: 32, bytes: 32, max_age_ns: ORIGINAL_FIRST_SEND_AGE_NS };
+         let mut before = TxOwner::new(limits, limits).unwrap();
+         let delayed = MonoNs(ORIGINAL_FIRST_SEND_AGE_NS + 1);
+         let mut output = Vec::with_capacity(32);
+         // Original independent clock samples: 11 bodies scheduled, ten ready.
+         for i in 0..11u8 {
+             let at = if i == 0 { MonoNs(0) } else { delayed };
+             before.offer_fresh(frozen(&mut arena, i), at).unwrap();
+         }
+         assert_eq!(before.drain_ready_batch(delayed, &mut output), 10);
+         assert_eq!(before.expired(), (1, 0));
+         assert!(output.iter().zip(1u8..11).all(|(r, x)| r.record.bytes() == [x]));
+         output.clear();
+
+         let mut after = TxOwner::new(limits, limits).unwrap();
+         // A genuinely stale item from an earlier turn must still expire.
+         after.offer_fresh(frozen(&mut arena, 250), MonoNs(0)).unwrap();
+         let mut fake_now = delayed;
+         let turn = FirstSendTurn::new(fake_now);
+         for i in 0..11u8 {
+             after.offer_fresh(frozen(&mut arena, i), turn.ready_at()).unwrap();
+             if i == 0 { fake_now = MonoNs(2 * ORIGINAL_FIRST_SEND_AGE_NS + 2); }
+         }
+         assert!(fake_now.elapsed_since(turn.ready_at()) > ORIGINAL_FIRST_SEND_AGE_NS);
+         assert_eq!(after.drain_ready_batch(turn.ready_at(), &mut output), 11);
+         assert_eq!(after.expired(), (1, 0));
+         assert!(output.iter().zip(0u8..11).all(|(r, x)| r.record.bytes() == [x]));
+         output.clear();
+
+         let next = FirstSendTurn::new(fake_now);
+         after.offer_fresh(frozen(&mut arena, 91), next.ready_at()).unwrap();
+         assert_eq!(after.drain_ready_batch(next.ready_at(), &mut output), 1);
+         assert_eq!(output[0].record.bytes(), [91]);
+         output.clear();
+         assert_eq!(after.stop(), 0);
+         assert_eq!(arena.report().loaned, 0);
      }
 
      #[test]

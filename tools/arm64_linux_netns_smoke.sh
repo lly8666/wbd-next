@@ -162,9 +162,15 @@ chmod 0600 "$work/route-key" "$work/password" "$work/server.key"
 # Keep old explicit route file for the historical frozen rollback scenes.
 route_args=(--route-key-hex-file "$work/route-key")
 if [[ "${WBD_ARM64_USE_AUTO_ROUTE:-0}" == 1 ]];then route_args=();fi
+fixed_profile=1
+if [[ "${WBD_H3112_TX_TURN:-0}" == 1 && "$mode" == fec-fixed ]]; then
+  test "$GITHUB_REF" = refs/heads/experiment/m0-win-android-integration-h3085
+  test "$GITHUB_ACTIONS" = true
+  fixed_profile=6
+fi
 set -- --username smoke --password-file "$work/password" "${route_args[@]}" \
   --server-name wbd.test \
-  --tunnel-id 00112233445566778899aabbccddeeff --mode "$mode" --fec-profile 1
+  --tunnel-id 00112233445566778899aabbccddeeff --mode "$mode" --fec-profile "$fixed_profile"
 client_mtu_args=(); server_mtu_args=()
 # Older frozen bundles do not expose this flag. Default smoke keeps their
 # original argv; explicit MTU tests require the new real CLI capability.
@@ -584,6 +590,11 @@ if [ "$mode" = fec-fixed ] || [ "$mode" = fec-auto ]; then
   grep -q 'V4_PUBLIC_FEC2_READBACK role=server' "$out/server.log"
   expected="$mode"
   expected="${expected#fec-}"
+  if [[ "$fixed_profile" == 6 ]]; then
+    for side in client server; do
+      grep -Eq "V4_PUBLIC_FEC2_READBACK role=$side mode=fixed requested=6 applied=[1-9][0-9]* .*pending=false" "$out/$side.log"
+    done
+  fi
   if ! grep -Eq "V4_PUBLIC_FEC2_READBACK role=client mode=$expected requested=[0-9]+ applied=[1-9][0-9]* .*pending=false" "$out/client.log" \
     || ! grep -Eq "V4_PUBLIC_FEC2_READBACK role=server mode=$expected requested=[0-9]+ applied=[1-9][0-9]* .*pending=false" "$out/server.log"; then
     echo "ARM64_FEC2_${expected}_REAL_PRODUCT_NOT_APPLIED (original requested vs applied)"

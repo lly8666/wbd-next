@@ -440,10 +440,13 @@ def main():
     assert os.environ.get("GITHUB_REF")=="refs/heads/experiment/m0-win-android-integration-h3085"
     src=os.environ["PRODUCT"]; version=int(os.environ["WIRE_VERSION"])
     assert re.fullmatch(r"[0-9a-f]{40}",src)
-    assert version in range(1,15)
+    assert version in range(1,16)
+    if version==15:
+        assert os.environ.get("WBD_H3112_TX_TURN")=="1" and src==os.environ["GITHUB_SHA"]
+        assert os.environ["GITHUB_WORKFLOW"]=="H3112 first-send lifetime native release and verification"
     sdk_api=int(os.environ.get("H3108_ANDROID_API","36"))
     assert sdk_api==36 or version==14 and sdk_api in range(28,36)
-    build=3094+version
+    build=3112 if version==15 else 3094+version
     field_policy=version>=8 and os.environ.get("H3103_FIELD_POLICY")=="1"
     dns_off_control=field_policy and os.environ.get("H3103_DNS_OFF_CONTROL")=="1"
     dns_scope_ab=field_policy and version>=9 and os.environ.get("H3103_DNS_SCOPE_AB")=="1"
@@ -453,7 +456,7 @@ def main():
     pkg={8:"org.wbdnext.rootclient.h3102sharetrace",9:"org.wbdnext.rootclient.h3103sharefix",
          10:"org.wbdnext.rootclient.h3104portfix",11:"org.wbdnext.rootclient.h3105dnsreturn",
          12:"org.wbdnext.rootclient.h3106performance",13:"org.wbdnext.rootclient.h3107sharecone",
-         14:"org.wbdnext.rootclient.h3108compat"}.get(
+         14:"org.wbdnext.rootclient.h3108compat",15:"org.wbdnext.rootclient.h3112tx"}.get(
         version,f"org.wbdnext.rootclient.h{build}tether")
     apk=Path(f"candidate/WBD-Root-0.{build}-amd64.apk").resolve()
     linux=Path("linux-peer").resolve()

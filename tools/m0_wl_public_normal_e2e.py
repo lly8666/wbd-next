@@ -151,7 +151,12 @@ if h3111_uplink:
  assert os.name=="nt" and os.environ.get("GITHUB_ACTIONS")=="true" and os.environ.get("GITHUB_EVENT_NAME")=="push"
  assert os.environ.get("GITHUB_REF")=="refs/heads/experiment/m0-win-android-integration-h3085"
  assert (outer_smoke,mode) in (("4","normal"),("4","fixed"),("6","game2"),("6","game4-fec"))
- assert os.environ.get("LINUX_BINARY_SRC")=="0dcc8b0b4e0957bff367bed831cd64d398d15d7a"
+ if os.environ.get("WBD_H3112_TX_TURN")=="1":
+  assert os.environ.get("GITHUB_WORKFLOW")=="H3112 first-send lifetime native release and verification"
+  assert os.environ.get("RUNNER_ENVIRONMENT")=="github-hosted"
+  assert os.environ.get("LINUX_BINARY_SRC")==os.environ.get("WIN_PRODUCT_SOURCE")==os.environ["GITHUB_SHA"]
+ else:
+  assert os.environ.get("LINUX_BINARY_SRC")=="0dcc8b0b4e0957bff367bed831cd64d398d15d7a"
  assert str(uuid.UUID(os.environ["WBD_H3111_TEST_GUID"]))==os.environ["WBD_H3111_TEST_GUID"]
  outer_source=os.environ["WIN_PRODUCT_SOURCE"]
 if outer_smoke and (not unified_shared or outer_smoke not in ("4","6") or

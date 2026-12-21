@@ -55,7 +55,7 @@ use crate::runtime::early_rx::EarlyAccepted;
 #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 use crate::runtime::RxPacket;
 #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
-use crate::runtime::TxDispatch;
+use crate::runtime::{TxDispatch,batch::FirstSendTurn};
 #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 use std::time::Duration;
 const OK:i32=0;
@@ -6692,7 +6692,7 @@ fn background_raw_once(
 // The queued draft is terminally settled ONLY from actual kernel copied /
 // uncertain / definitely-not-sent evidence. Never fabricate a peer ACK.
 #[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
-fn stage_original_reverse_feedback(e:&mut Entry,now:MonoNs)->Result<bool,i32>{
+fn stage_original_reverse_feedback(e:&mut Entry,now:MonoNs,turn:FirstSendTurn)->Result<bool,i32>{
     if e.feedback_queued.is_some(){return Ok(false)}
     if let (Some(rx),Some(tx))=(e.quality_rx.as_ref(),e.quality_tx.as_mut()){
         let mut inbox=rx.lock().map_err(|_|BAD_STAGE)?;
@@ -6743,7 +6743,7 @@ fn stage_original_reverse_feedback(e:&mut Entry,now:MonoNs)->Result<bool,i32>{
         };
         let slab=e.arena.allocate().map_err(|_|FULL)?;
         let (pn,_,_)=e.owner.seal_original_authenticated_receipt(
-            slab,&tlv,budget,15,now
+            slab,&tlv,budget,15,turn.ready_at()
         ).map_err(|_|BAD_STAGE)?;
         Ok(pn)
     })();
@@ -7040,7 +7040,7 @@ fn original_public_fixed_row_allowed(row:u8)->bool{
 #[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 fn original_fixed_stage_source(e:&mut Entry,
     slab:crate::memory::UniqueBuffer,n:usize,
-    budget:wbd_codec::path_budget::FrameBudget,now:MonoNs)->Result<bool,i32>{
+    budget:wbd_codec::path_budget::FrameBudget,now:MonoNs,turn:FirstSendTurn)->Result<bool,i32>{
     use crate::v4_fixed_stream::FixedStream;
     use wbd_types::ConfigRevision;
     if e.protected_features!=7||e.phase!=PH_ACTIVE{return Err(BAD_STAGE)}
@@ -7151,7 +7151,7 @@ fn original_fixed_stage_source(e:&mut Entry,
                 policy.propose(source,now_ms,room)
             }else{0};
             let result=e.owner.seal_fec2_product_one_padded(
-                sealed,written,2,budget,15,epoch,now,pad
+                sealed,written,2,budget,15,epoch,turn.ready_at(),pad
             );
             let (pn,_,_)=match result{
                 Ok(x)=>x,
@@ -7170,7 +7170,7 @@ fn original_fixed_stage_source(e:&mut Entry,
 }
 #[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 fn original_fixed_stage_due(e:&mut Entry,
-    budget:wbd_codec::path_budget::FrameBudget,now:MonoNs,
+    budget:wbd_codec::path_budget::FrameBudget,now:MonoNs,turn:FirstSendTurn,
     remaining_kernel_slots:usize,pipeline_rows:Option<usize>)->Result<usize,i32>{
     use crate::v4_fixed_stream::DriverProof;
     let Some(mut stream)=e.fec2_live_tx.take()else{return Ok(0)};
@@ -7205,7 +7205,7 @@ fn original_fixed_stage_due(e:&mut Entry,
             }
             sealed.writable()[14..end].copy_from_slice(parity);
             let (pn,_,_)=match e.owner.seal_fec2_product_one(
-                sealed,parity.len(),3,budget,15,epoch,now
+                sealed,parity.len(),3,budget,15,epoch,turn.ready_at()
             ){
                 Ok(x)=>x,
                 Err(_)=>{e.fec2_fail_reasons[5]+=1;return Err(BAD_STAGE)}
@@ -7541,6 +7541,9 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
             e.qos_ready_turns+=1;
         }
         let turn_sources=pending.len().min(read_cap);
+        // All M1 admissions in this synchronous native first-send turn
+        // are drained as one loan. FEC/health deadlines use real time below.
+        let turn=FirstSendTurn::new(loop_now());
         for (_source_index,(mut slab,n)) in pending.drain(..turn_sources).enumerate(){
             if stop.load(Ordering::Acquire){failed=true;break}
             let native_receipt=if native_m4_clock{
@@ -7571,7 +7574,7 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
                 if n>budget.record_payload_mtu.saturating_sub(14){
                     e.counters.fec_m1_stage[4].fetch_add(1,Ordering::Relaxed);
                 }
-                match original_fixed_stage_source(e,slab,n,budget,loop_now()){
+                match original_fixed_stage_source(e,slab,n,budget,loop_now(),turn){
                     Ok(true)=>{
                         if let Some(i)=native_receipt {
                             // The synchronous source callback just staged one kind2 PN.
@@ -7587,7 +7590,7 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
                         let slots=carrier_slots.saturating_sub(accepted+turn_sources-_source_index-1);
                         if quota!=0&&slots>1{
                             let before=e.fec2_staged_pns.len();
-                            if original_fixed_stage_due(e,budget,loop_now(),slots,Some(quota)).is_err(){failed=true}
+                            if original_fixed_stage_due(e,budget,loop_now(),turn,slots,Some(quota)).is_err(){failed=true}
                             accepted+=e.fec2_staged_pns.len().saturating_sub(before);
                         }
                     }
@@ -7633,7 +7636,7 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
                     }else{0};
                     let scoped=&e.tx_route.as_ref().ok_or(BAD_STAGE)?.scoped;
                     let result=e.owner.seal_normal_off_padded_with_worker_snapshot(
-                        slab,n,scoped,ifindex,destination,15,now,pad
+                        slab,n,scoped,ifindex,destination,15,turn.ready_at(),pad
                     );
                     if let Ok((pn,_,_))=result{
                         if pad>0{e.normal_pad_staged.push((pn,pad as u16));}
@@ -7644,7 +7647,7 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
                 let result={
                     let scoped=&e.tx_route.as_ref().ok_or(BAD_STAGE)?.scoped;
                     e.owner.seal_normal_off_with_worker_snapshot(
-                        slab,n,scoped,ifindex,destination,15,loop_now()
+                        slab,n,scoped,ifindex,destination,15,turn.ready_at()
                     )
                 };
                 if let Ok((pn,_seal_seq,_))=result{
@@ -7689,7 +7692,7 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
                 let scoped=&e.tx_route.as_ref().ok_or(BAD_STAGE)?.scoped;
                 let result=e.owner.seal_fragment_with_worker_snapshot(
                     fragment_slab,part_len,scoped,ifindex,destination,
-                    15,loop_now()
+                    15,turn.ready_at()
                 );
                 if result.is_ok(){accepted+=1}else{failed=true;break}
             }
@@ -7704,7 +7707,7 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
             }
             let budget=e.tx_route.as_ref().ok_or(BAD_STAGE)?.scoped.frame;
             let before=e.fec2_staged_pns.len();
-            if original_fixed_stage_due(e,budget,loop_now(),
+            if original_fixed_stage_due(e,budget,loop_now(),turn,
                 carrier_slots.saturating_sub(accepted),None).is_err(){
                 failed=true
             }
@@ -7753,7 +7756,7 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
                                 let scoped=&e.tx_route.as_ref().ok_or(BAD_STAGE)?.scoped;
                                 if e.owner.seal_fragment_with_worker_snapshot(
                                     fragment_slab,part_len,scoped,ifindex,destination,
-                                    15,loop_now()
+                                    15,turn.ready_at()
                                 ).is_ok(){accepted+=1}else{failed=true;break}
                             }
                             if failed{active_jumbo.take();}
@@ -7765,7 +7768,7 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
         }
         #[cfg(feature="fec2_product_record")]
         if accepted<carrier_slots{
-            match stage_original_reverse_feedback(e,loop_now()){
+            match stage_original_reverse_feedback(e,loop_now(),turn){
                 Ok(true)=>accepted+=1,
                 Ok(false)=>{},
                 Err(_)=>failed=true,
@@ -7781,7 +7784,7 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
         }
         let raw=Arc::clone(e.raw_tx.as_ref().ok_or(BAD_STAGE)?);
         let available=std::mem::take(tx_storage);
-        let batch=match e.owner.drain_tx(loop_now(),available){
+        let batch=match e.owner.drain_tx(turn.ready_at(),available){
             Ok(batch)=>batch,
             Err((_,storage))=>{
                 *tx_storage=storage;e.tx_route=None;
@@ -7799,12 +7802,10 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
             drain_data_turn_returns(&mut e.arena);
             return Err(INVALID)
         }
-        // A genuine M1 50ms ready-age expiration can leave zero ready
-        // records AFTER one bounded FEC parity encoding turn. Do NOT
-        // return INVALID here: already-staged PNs (and possible M2 control)
-        // must be resolved as definitely NOT kernel-copied below. The
-        // original owner discarded those expired FrozenRecords; no PN
-        // can ever be retried, nor can an empty sendmmsg claim delivery.
+        // No work belonging to a previous turn is kept alive by this
+        // clock sample. Preserve the normal empty/short-loan disposition:
+        // only records actually accepted by M4 can count as copied; no
+        // expired or unsubmitted PN is replayed or credited.
         // Clone only Arc handles into preallocated metadata, NEVER the
         // plaintext/ciphertext. Both vectors are recycled next turn.
         for x in ready{

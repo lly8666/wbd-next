@@ -722,6 +722,8 @@ fn stage_sources(
          if fixed{
              total=0;
              #[cfg(feature="fec2_product_record")]
+             let turn=FirstSendTurn::new(m2_clock());
+             #[cfg(feature="fec2_product_record")]
              let padding_cap=if pad_enabled{
                  normal_off_windows_budget(&e)?.record_wire_mtu.min(MAX_IPV4)
              }else{0};
@@ -732,7 +734,7 @@ fn stage_sources(
                      source_slots[i]=total;
                      let business=source(j);
                      let ((used,seq,pn),pad)=fec2::queue_fixed_source_entry_with_padding(
-                         &mut e,cfg.epoch,cfg.luid,cfg.ifindex,business,MAX_IPV4,
+                         &mut e,cfg.epoch,cfg.luid,cfg.ifindex,business,MAX_IPV4,turn,
                          |unpadded|if pad_enabled{
                              let room=padding_cap.saturating_sub(unpadded);
                              split.as_mut().map(|s|s.propose_tunnel_padding(business,now_ms,room))
@@ -761,7 +763,7 @@ fn stage_sources(
                                  if rev!=revision&&Some(rev)!=previous{
                                      error=Some(BAD_STAGE);return DriverProof::NotSent
                                  }
-                                 match fec2::queue_symbol_entry(&mut e,cfg.epoch,cfg.luid,cfg.ifindex,3,parity,MAX_IPV4){
+                                 match fec2::queue_symbol_entry(&mut e,cfg.epoch,cfg.luid,cfg.ifindex,3,parity,MAX_IPV4,turn){
                                      Ok((used,seq,pn))=>{
                                          meta[total]=(pn,seq,used);kinds[total]=3;total+=1;
                                          DriverProof::Staged
@@ -783,7 +785,7 @@ fn stage_sources(
              // frames. No wait for additional records, no new queue.
              #[cfg(feature="fec2_product_record")]
              {
-                 let loan=v3_drain_mixed_loan(&mut e,m2_clock(),&meta[..total],
+                 let loan=v3_drain_mixed_loan(&mut e,turn,&meta[..total],
                      |i|kinds[i]==2,|i,wire|{
                          batch.frame(i)[record_offset..record_offset+wire.len()]
                              .copy_from_slice(wire);

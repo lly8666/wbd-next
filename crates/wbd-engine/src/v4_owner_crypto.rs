@@ -691,7 +691,8 @@ impl ProtectedScopedOwner {
         let wire=usize::from(if expected.server{id.server_limit}else{id.client_limit});
         let tx_wire=usize::from(if expected.server{id.client_limit}else{id.server_limit});
         let limits=QueueLimits {
-            slots:32,bytes:tx_wire.saturating_mul(32),max_age_ns:50_000_000,
+            slots:32,bytes:tx_wire.saturating_mul(32),
+            max_age_ns:crate::runtime::batch::ORIGINAL_FIRST_SEND_AGE_NS,
         };
         let rx_limits=QueueLimits {
             slots:ORIGINAL_PROTECTED_EARLY_RECORDS,

@@ -1,4 +1,4 @@
-﻿param([string]$BuildRoot='xdp-build',[string]$LegacyRoot='legacy',[string]$SourceSHA=$env:GITHUB_SHA,[string]$UplinkSdkInclude="")
+﻿param([string]$BuildRoot='xdp-build',[string]$LegacyRoot='legacy',[string]$SourceSHA=$env:GITHUB_SHA,[string]$UplinkSdkInclude="",[string]$IntegratedVersion="H3111")
 $ErrorActionPreference='Stop'
 $build=[IO.Path]::GetFullPath($BuildRoot)
 $portable=Join-Path $build 'portable'
@@ -8,7 +8,7 @@ if($m.source_sha -ne $SourceSHA){throw 'source identity'}
 Copy-Item (Join-Path $build 'wbd-client-embedded.exe') (Join-Path $portable 'wbd-client.exe')
 Copy-Item (Join-Path $build 'wbd_engine.dll') $portable
 $integrated=![string]::IsNullOrWhiteSpace($UplinkSdkInclude)
-$version=if($integrated){'H3111'}else{'WinXDP-1.4'}
+$version=if($integrated){$IntegratedVersion}else{'WinXDP-1.4'}
 & "$PSScriptRoot/m0_plan028_h1640_win_gui_compile.ps1" -LegacyRoot $LegacyRoot -OutputDirectory $portable -SourceSHA $SourceSHA -Version $version -IncludeUplink:$integrated
 if($LASTEXITCODE -ne 0){throw 'GUI build failed'}
 if($integrated){

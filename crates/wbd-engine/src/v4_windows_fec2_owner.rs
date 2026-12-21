@@ -35,20 +35,21 @@ pub(super) fn seal_symbol(
 pub(super) fn seal_symbol_entry(e:&mut Entry,epoch:[u8;16],luid:u64,ifindex:u32,
     kind:u8,frame:&[u8],out:&mut [u8]
 )->Result<(usize,u32,u64),i32>{
-    let (used,seq,pn)=queue_symbol_entry(e,epoch,luid,ifindex,kind,frame,out.len())?;
-    let loan=v3_drain_mixed_loan(e,m2_clock(),&[(pn,seq,used)],|_|kind==2,|_,wire|{
+    let turn=FirstSendTurn::new(m2_clock());
+    let (used,seq,pn)=queue_symbol_entry(e,epoch,luid,ifindex,kind,frame,out.len(),turn)?;
+    let loan=v3_drain_mixed_loan(e,turn,&[(pn,seq,used)],|_|kind==2,|_,wire|{
         out[..wire.len()].copy_from_slice(wire);
     })?;
     e.tx_scratch=loan.recycle();
     Ok((used,seq,pn))
 }
 pub(super) fn queue_symbol_entry(e:&mut Entry,epoch:[u8;16],luid:u64,ifindex:u32,
-    kind:u8,frame:&[u8],out_capacity:usize
+    kind:u8,frame:&[u8],out_capacity:usize,turn:FirstSendTurn,
 )->Result<(usize,u32,u64),i32>{
-    queue_symbol_entry_with_padding(e,epoch,luid,ifindex,kind,frame,out_capacity,0)
+    queue_symbol_entry_with_padding(e,epoch,luid,ifindex,kind,frame,out_capacity,0,turn)
 }
 fn queue_symbol_entry_with_padding(e:&mut Entry,epoch:[u8;16],luid:u64,
-    ifindex:u32,kind:u8,frame:&[u8],out_capacity:usize,padding:usize,
+    ifindex:u32,kind:u8,frame:&[u8],out_capacity:usize,padding:usize,turn:FirstSendTurn,
 )->Result<(usize,u32,u64),i32>{
     if !v3_ready(e,epoch,luid,ifindex)||!matches!(kind,2|3)||
        frame.len()<10||frame.len()>2048||padding>500||(kind!=2&&padding!=0)||
@@ -76,9 +77,9 @@ fn queue_symbol_entry_with_padding(e:&mut Entry,epoch:[u8;16],luid:u64,
         }
     };
     slab.writable()[14..14+frame.len()].copy_from_slice(frame);
-    // Coherently advance the shared M1 owner clock used by DATA, parity
-    // and original Rust M2 control; never offer source at synthetic t=0.
-    let now=m2_clock();
+    // The immediate driver turn already owns its slots. Do not sample a
+    // second M1 queue clock in the middle of sealing this original batch.
+    let now=turn.ready_at();
     let (pn,seq,used)=if padding==0{
         e.owner.seal_fec2_product_one(slab,frame.len(),kind,budget,0,epoch,now)
     }else{
@@ -364,7 +365,7 @@ pub(super) fn stage_fixed_source_entry(e:&mut Entry,epoch:[u8;16],luid:u64,
 }
 pub(super) fn queue_fixed_source_entry_with_padding(
     e:&mut Entry,epoch:[u8;16],luid:u64,ifindex:u32,frame:&[u8],out_capacity:usize,
-    mut propose:impl FnMut(usize)->usize,
+    turn:FirstSendTurn,mut propose:impl FnMut(usize)->usize,
 )->Result<((usize,u32,u64),usize),i32>{
     let mut padding=0;
     let record=stage_fixed_source_with(e,epoch,luid,ifindex,frame,out_capacity,|e,source|{
@@ -372,7 +373,7 @@ pub(super) fn queue_fixed_source_entry_with_padding(
         // existing authenticated kind2 trailer may consume leftover room.
         // Kind3, FEC symbols and FrozenRecord repair are never padded again.
         padding=propose(source.len()+FIXED_WIRE_OVERHEAD).min(500);
-        queue_symbol_entry_with_padding(e,epoch,luid,ifindex,2,source,out_capacity,padding)
+        queue_symbol_entry_with_padding(e,epoch,luid,ifindex,2,source,out_capacity,padding,turn)
     })?;
     Ok((record,padding))
 }
@@ -1288,6 +1289,80 @@ mod tests{
     }
 
     #[test]
+    fn h3112_windows_mixed_first_send_preserves_eleven_records_across_a_pause(){
+        let mut r=Registry{generation:812,entries:BTreeMap::new(),game_groups:BTreeMap::new()};
+        let ep=[2;16];
+        let tx=setup(&mut r,false,731,73);
+        let rx=setup(&mut r,true,732,74);
+        let packets:Vec<_>=(1..=12u8).map(data).collect();
+        let mut meta=[(0,0,0);11];
+        let mut wires:[Vec<u8>;11]=std::array::from_fn(|_|Vec::new());
+        let first=MonoNs(1_000_000);
+        let mut fake_now=first;
+        let turn=FirstSendTurn::new(fake_now);
+        {
+            let mut e=r.entries[&tx].lock().unwrap();
+            m2_arm_entry(&mut e,ep,731,73).unwrap();
+            for (i,p) in packets.iter().take(11).enumerate(){
+                let (used,seq,pn)=if i%3==1{
+                    let mut repair=[0u8;2048];
+                    let (n,_)=encode_repair_entry(
+                        &e,ep,731,73,999+i as u64,5,0,&[p.as_slice()],&mut repair
+                    ).unwrap();
+                    queue_symbol_entry(&mut e,ep,731,73,3,&repair[..n],2048,turn).unwrap()
+                }else{
+                    queue_fixed_source_entry_with_padding(&mut e,ep,731,73,p,1220,turn,|_|0)
+                        .unwrap().0
+                };
+                meta[i]=(pn,seq,used);
+                if i==0{fake_now=MonoNs(first.0+51_000_000);}
+            }
+            assert_eq!(fake_now.elapsed_since(turn.ready_at()),51_000_000);
+            let loan=v3_drain_mixed_loan(&mut e,turn,&meta,|i|i%3!=1,
+                |i,wire|wires[i].extend_from_slice(wire)).unwrap();
+            // Validate the exact freeze/loan pairing and that no parity
+            // acquired a source pending handle after the artificial pause.
+            assert_eq!(loan.len(),11);
+            e.tx_scratch=loan.recycle();
+            for (i,&(pn,seq,used)) in meta.iter().enumerate(){
+                assert_eq!(pn,i as u64);
+                if i!=0{assert_eq!(seq,meta[i-1].1+meta[i-1].2 as u32);}
+                assert_eq!(e.m2.as_ref().unwrap().pending.contains_key(&RecordPn(pn)),i%3!=1);
+                if i%3!=1{
+                    m2_kernel_firstsend_entry(&mut e,ep,731,73,pn,seq,used,1).unwrap();
+                }
+            }
+        }
+        for (i,p) in packets.iter().take(11).enumerate(){
+            let got=open_symbol(&mut r,rx,ep,732,74,meta[i].1,&wires[i]).unwrap();
+            assert_eq!(got.len(),1);
+            assert_eq!(&got[0].frame[..got[0].length as usize],p.as_slice());
+        }
+        let (next_seq,next_bytes)={
+            let mut e=r.entries[&tx].lock().unwrap();
+            let next=FirstSendTurn::new(fake_now);
+            let ((used,seq,pn),_)=queue_fixed_source_entry_with_padding(
+                &mut e,ep,731,73,&packets[11],1220,next,|_|0
+            ).unwrap();
+            assert_eq!((pn,seq),(11,meta[10].1+meta[10].2 as u32));
+            let mut wire=Vec::new();
+            let loan=v3_drain_mixed_loan(&mut e,next,&[(pn,seq,used)],|_|true,
+                |_,bytes|wire.extend_from_slice(bytes)).unwrap();
+            e.tx_scratch=loan.recycle();
+            m2_kernel_firstsend_entry(&mut e,ep,731,73,pn,seq,used,1).unwrap();
+            (seq,wire)
+        };
+        let got=open_symbol(&mut r,rx,ep,732,74,next_seq,&next_bytes).unwrap();
+        assert_eq!(got.len(),1);
+        assert_eq!(&got[0].frame[..got[0].length as usize],packets[11].as_slice());
+        for (h,luid,ifindex) in [(tx,731,73),(rx,732,74)]{
+            assert_eq!(quiesce_wintun(&mut r,h,ep,luid,ifindex),OK);
+            assert_eq!(stop(&mut r,h),OK);
+            assert_eq!(release(&mut r,h),OK);
+        }
+    }
+
+    #[test]
     fn h2739_windows_fixed_mixed_m1_loan_preserves_source_pending_and_wire_order(){
         check_fixed_mixed_padding(false,810);
     }
@@ -1316,16 +1391,17 @@ mod tests{
             let mut e=r.entries[&tx].lock().unwrap();
             m2_arm_entry(&mut e,ep,731,73).unwrap();
             let pad=if ipv6{400}else{0};
+            let turn=FirstSendTurn::new(m2_clock());
             let ((used0,seq0,pn0),pad0)=queue_fixed_source_entry_with_padding(
-                &mut e,ep,731,73,&a,1220,|unpadded|{assert_eq!(unpadded,81);pad}).unwrap();
+                &mut e,ep,731,73,&a,1220,turn,|unpadded|{assert_eq!(unpadded,81);pad}).unwrap();
             assert_eq!((used0,pad0),(81+pad,pad));
             let mut repair=[0u8;2048];
             let (n,_)=encode_repair_entry(&e,ep,731,73,999,5,0,&[repaired.as_slice()],&mut repair).unwrap();
             assert_eq!(queue_symbol_entry_with_padding(&mut e,ep,731,73,3,
-                &repair[..n],2048,1),Err(INVALID));
-            let (used1,seq1,pn1)=queue_symbol_entry(&mut e,ep,731,73,3,&repair[..n],2048).unwrap();
+                &repair[..n],2048,1,turn),Err(INVALID));
+            let (used1,seq1,pn1)=queue_symbol_entry(&mut e,ep,731,73,3,&repair[..n],2048,turn).unwrap();
             let ((used2,seq2,pn2),pad2)=queue_fixed_source_entry_with_padding(
-                &mut e,ep,731,73,&b,1220,|_|0).unwrap();
+                &mut e,ep,731,73,&b,1220,turn,|_|0).unwrap();
             assert_eq!(used1,n+FIXED_WIRE_OVERHEAD);
             assert_eq!((used2,pad2),(81,0));
             let meta=[(pn0,seq0,used0),(pn1,seq1,used1),(pn2,seq2,used2)];
@@ -1333,7 +1409,7 @@ mod tests{
             assert_eq!(seq1,seq0+used0 as u32);
             assert_eq!(seq2,seq1+used1 as u32);
             assert!(e.m2.as_ref().unwrap().pending.is_empty());
-            let loan=v3_drain_mixed_loan(&mut e,m2_clock(),&meta,|i|i!=1,
+            let loan=v3_drain_mixed_loan(&mut e,turn,&meta,|i|i!=1,
                 |i,wire|wires[i].extend_from_slice(wire)).unwrap();
             e.tx_scratch=loan.recycle();
             {

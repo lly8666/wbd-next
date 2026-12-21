@@ -34,6 +34,7 @@ use crate::memory::{Arena,FrozenRecord};
 use crate::runtime::early_rx::EarlyAccepted;
 use crate::runtime::{TxDispatch,RxPacket};
 use crate::runtime::generation::LoanBatch;
+use crate::runtime::batch::FirstSendTurn;
 use wbd_types::{MonoNs,RecordPn};
 use wbd_recovery::quality_window::{ReceiveWindows,WindowKey,QualityError,WireReport,
     SendWindowSampler,SendHistory,ClosedWindow,FirstSendStatus};
@@ -1559,20 +1560,21 @@ fn v3_native_off_loan(e:&Entry)->bool {
 fn v3_drain_source_loan(e:&mut Entry,now:MonoNs,meta:&[(u64,u32,usize)],
     keep_pending:bool,copy_wire:impl FnMut(usize,&[u8])
 )->Result<LoanBatch<TxDispatch>,i32>{
-    v3_drain_mixed_loan(e,now,meta,|_|keep_pending,copy_wire)
+    v3_drain_mixed_loan(e,FirstSendTurn::new(now),meta,|_|keep_pending,copy_wire)
 }
-fn v3_drain_mixed_loan(e:&mut Entry,now:MonoNs,meta:&[(u64,u32,usize)],
+fn v3_drain_mixed_loan(e:&mut Entry,turn:FirstSendTurn,meta:&[(u64,u32,usize)],
     mut keep_pending:impl FnMut(usize)->bool,mut copy_wire:impl FnMut(usize,&[u8])
 )->Result<LoanBatch<TxDispatch>,i32>{
     let storage=std::mem::take(&mut e.tx_scratch);
-    let batch=match e.owner.drain_tx(now,storage){
+    let batch=match e.owner.drain_tx(turn.ready_at(),storage){
         Ok(batch)=>batch,
         Err((_,storage))=>{e.tx_scratch=storage;return Err(BAD_STAGE)}
     };
     let result=(||{
         let ready=e.owner.checked_tx_ready(&batch).map_err(|_|BAD_STAGE)?;
         if ready.len()!=meta.len(){
-            eprintln!("WBD_WINDOWS_M1_TX_FAILURE stage=mixed_loan expected={} ready={}",meta.len(),ready.len());
+            eprintln!("WBD_WINDOWS_M1_TX_FAILURE stage=mixed_loan expected={} ready={} turn_us={}",
+                meta.len(),ready.len(),m2_clock().elapsed_since(turn.ready_at())/1_000);
             return Err(BAD_STAGE)
         }
         for (i,(row,&(pn,seq,used))) in ready.iter().zip(meta).enumerate(){

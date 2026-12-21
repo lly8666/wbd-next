@@ -38,6 +38,7 @@
     "crates/wbd-engine/src/v4_windows_fec2_owner.rs"
   ],
   "doc_refs": [
+    "docs/devlog/M0/H3112-FIRST-SEND-TURN.md",
     "docs/devlog/M0/H3068-WINDOWS-DEFAULT-FEC-ADAPTIVE-BROWSER.md",
     "docs/devlog/M0/20261216-H2961-FEATURE-CARDS-ARCHIVE-A.json",
     "docs/evidence/M0/20261206-H2746-NATIVE-DOWNLINK-CAPACITY-RESULT.json",
