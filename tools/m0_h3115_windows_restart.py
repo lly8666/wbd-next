@@ -1,6 +1,7 @@
 """A Windows hosted runner's own packaged GUI and Go process, not user hardware."""
 import os
 import pathlib
+import secrets
 import subprocess
 import sys
 
@@ -44,14 +45,19 @@ def restart(first, args, env, out, gui_root, app, server_cmd, unix, peer, ready,
     wlog = (out / "h3115-resumed-windows-udp.log").open("w")
     logs.extend((llog,wlog))
     linux = windows = None
+    epoch = secrets.token_hex(12)
+    # Do not inherit the earlier TCP fixture or reuse its readiness marker.
+    assert app == out / "app.py" and app.is_file()
     try:
         linux = subprocess.Popen(server_cmd("python3", unix(app), peer, "10.66.0.2",
-                                   unix(done), "2", ".09", "105"), stdout=llog, stderr=subprocess.STDOUT)
-        windows = subprocess.Popen([sys.executable, str(app), "10.66.0.2", peer, str(done),"2",".09","105"],
+                                   unix(done), "2", ".09", "0", epoch), stdout=llog, stderr=subprocess.STDOUT)
+        windows = subprocess.Popen([sys.executable, str(app), "10.66.0.2", peer, str(done),"2",".09","0",epoch],
                                    stdout=wlog, stderr=subprocess.STDOUT)
         ready(out / "client.log", "H2962_REAL_GUI_APPLIED_PASS", second, 95)
         done.write_text("ready", encoding="ascii")
-        assert linux.wait(timeout=20) == windows.wait(timeout=20) == 0
+        ports = (linux.wait(timeout=35), windows.wait(timeout=35))
+        if ports != (0, 0):
+            raise RuntimeError("actual UDP probes after relaunch exited " + str(ports))
         saved = main.with_name(main.name + ".recovery.bak")
         assert saved.read_bytes() == torn
         return second, {

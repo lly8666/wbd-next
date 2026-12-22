@@ -4013,7 +4013,7 @@ print(json.dumps(result),flush=True)
   restore_routes(game_tcp_owned_routes);game_tcp_owned_routes.clear()
  if h3115_gui:
   from m0_h3115_windows_restart import restart
-  w,recovery,resume_log=restart(w,args,client_env,out,gui_root,app,server_cmd,unix,linux_app4,ready,logs)
+  w,recovery,resume_log=restart(w,args,client_env,out,gui_root,out/"app.py",server_cmd,unix,linux_app4,ready,logs)
   report["h3115_windows_restart"]=recovery
   (out/"h3115-windows-restart.json").write_text(json.dumps(recovery,indent=2)+"\n")
  if iid_active:report["game_iid"]["owner_clock"]["stop"]=time.monotonic()
