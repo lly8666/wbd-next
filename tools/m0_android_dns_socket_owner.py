@@ -15,7 +15,7 @@ from m0_android_root_dns_policy_check import witnessed_stock_root
 
 
 @contextmanager
-def own_advertised_dns(out, *, port=53, dual_answers=False, managed_fixture=False):
+def own_advertised_dns(out, *, port=53, dual_answers=False, managed_fixture=False, advertise_v4=True):
     lease = (out/"dns-owner-dhcp-leases").resolve()
     log = out/"own-v6-dns.log"
     prefix = str(ip_network(f.SERVER6+"/64", strict=False).network_address)
@@ -35,7 +35,8 @@ def own_advertised_dns(out, *, port=53, dual_answers=False, managed_fixture=Fals
         if dual_answers:
             # Retain the proven RA/RDNSS topology and also advertise the same DNS server via DHCPv4.
             cmd.append("--listen-address="+f.SERVER4)
-            cmd[cmd.index("--dhcp-option=option:dns-server")]+=","+f.SERVER4
+            if advertise_v4:
+                cmd[cmd.index("--dhcp-option=option:dns-server")]+=","+f.SERVER4
             cmd.append("--address=/uidpair.m0.test/2001:db8:79::53")
         with subprocess.Popen(cmd, stdout=sink, stderr=subprocess.STDOUT) as proc:
             try:

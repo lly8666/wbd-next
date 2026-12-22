@@ -31,12 +31,84 @@ def stock_dns(down, net):
         f.guest("ndc", "tether", "interface", "add", down)
         cleanup.callback(f.guest, "ndc", "tether", "interface", "remove", down)
         f.guest("ip", "-6", "addr", "replace", t.V6+"1/64", "dev", down, "nodad")
-        f.guest("ndc", "tether", "dns", "set", str(handle >> 32), f.SERVER6)
+        def set_upstream(address):
+            assert address in (f.SERVER4, f.SERVER6)
+            f.guest("ndc", "tether", "dns", "set", str(handle >> 32), address)
+        set_upstream(f.SERVER4)
         pids = f.guest("pidof", "dnsmasq").split()
         assert len(pids) == 1 and pids[0].isdigit(), "stock tether DNS process not identified"
         status = f.guest("cat", "/proc/"+pids[0]+"/status")
         assert re.search(r"(?m)^Uid:\s+1052\s+1052\s+1052\s+1052$", status), "not stock dns_tether"
+        yield set_upstream
+
+
+@contextmanager
+def ipv4_first_witness(up):
+    # Counters only. No verdict, redirect, accept or reject is added.
+    count_at = (
+        ("phone_out", "phone", "mangle", "OUTPUT",
+         ("-o", up, "-d", f.SERVER4, "--dport", "53")),
+        ("peer_in", "peer", "mangle", "INPUT",
+         ("-i", "wan0", "-s", f.CLIENT4, "--dport", "53")),
+        ("peer_out", "peer", "mangle", "OUTPUT",
+         ("-o", "wan0", "-d", f.CLIENT4, "--sport", "53")),
+        ("phone_raw_return", "phone", "raw", "PREROUTING",
+         ("-i", up, "-s", f.SERVER4, "--sport", "53")),
+        ("phone_local_return", "phone", "mangle", "INPUT",
+         ("-i", up, "-s", f.SERVER4, "--sport", "53")),
+    )
+    def run(machine, *argv):
+        if machine == "peer":
+            return f.ns(f.SERVER, "iptables", "-w", "2", *argv)
+        return f.guest("iptables", "-w", "2", *argv)
+    with ExitStack() as undo:
+        for label, machine, table, chain, filters in count_at:
+            row = ("-p", "udp", *filters, "-m", "comment", "--comment", "h3117-"+label)
+            run(machine, "-t", table, "-I", chain, "1", *row)
+            undo.callback(run, machine, "-t", table, "-D", chain, *row)
+        def read():
+            values = {}
+            for label, machine, table, chain, _ in count_at:
+                output = run(machine, "-t", table, "-vxnL", chain)
+                row, = [line for line in output.splitlines() if "h3117-"+label+" " in (line+" ")]
+                values[label] = int(row.split()[0])
+            lines = [line.split()[1:] for line in f.guest("cat", "/proc/net/netstat").splitlines()
+                     if line.startswith("TcpExt:")]
+            values["kernel_rpf_drop"] = int(dict(zip(*lines)).get("IPReversePathFilter", "0")) if len(lines) == 2 else None
+            return values
+        yield read
+
+
+@contextmanager
+def ipv4_strict(up):
+    # Compare the Android default with a supported Linux setting only on the
+    # disposable emulator. This is not a product fallback or user device change.
+    assert up.startswith("wlan") and up[4:].isdigit(), up
+    with ExitStack() as undo:
+        for scope in ("all", up):
+            setting = "net.ipv4.conf."+scope+".rp_filter"
+            current = f.guest("cat", "/proc/sys/net/ipv4/conf/"+scope+"/rp_filter")
+            if current != "1":
+                f.guest("sysctl", "-w", setting+"=1")
+                undo.callback(f.guest, "sysctl", "-w", setting+"="+current)
         yield
+
+
+def first_ipv4_udp(client, phase, authority, counters, report):
+    name = "h3117-"+phase+"-first.uidpair.m0.test."
+    before = counters()
+    try:
+        check_dns(client, name, "AAAA", "2001:db8:79::53", "udp")
+        assert name.rstrip(".") in authority.read_text()
+        report[phase+"_first_udp"] = "AAAA_RECEIVED"
+    except Exception as error:
+        report[phase+"_first_udp"] = repr(error)[:600]
+        raise
+    finally:
+        after = counters()
+        report[phase+"_first_udp_path"] = {
+            k: after[k]-before[k] if after[k] is not None and before[k] is not None else None for k in after
+        }
 
 
 def check_dns(client, name, rr, expected, transport):
@@ -56,7 +128,7 @@ def normal_dns(client, phase, log):
         for rr, expected in (("A", "198.18.0.53"), ("AAAA", "2001:db8:79::53")):
             check_dns(client, name, rr, expected, transport)
         assert name.rstrip(".") in log.read_text(), "owned IPv6 authority saw no stock request"
-    return "A_AND_AAAA_VIA_GATEWAY_UDP_TCP_AND_IPV6_UPSTREAM"
+    return "A_AND_AAAA_VIA_GATEWAY_UDP_TCP"
 
 
 def managed_dns(client, zone, log):
@@ -92,7 +164,7 @@ def main(report):
         private.mkdir(mode=0o700)
         t.keys(private)
         report["stage"] = "STOCK_ANDROID_WIFI_LINK"
-        with t.managed_wire(), t.own_advertised_dns(work, dual_answers=True) as (dhcp, authority), \
+        with t.managed_wire(), t.own_advertised_dns(work, dual_answers=True, advertise_v4=False) as (dhcp, authority), \
                 f.emulator(work, "wifi", True, api=36):
             assert f.build_identity(api=36)["ro.build.version.sdk"] == "36"
             assert "Success" in f.adb("install", "-r", APK, timeout=65)
@@ -125,12 +197,27 @@ def main(report):
                 t.install_typed_roster_probe(guest)
                 f.ns(f.SERVER, "ip", "-6", "addr", "add", t.OUTER6+"/64", "dev", "wan0", "nodad")
                 with t.downstream_guest(guest, work) as (down, index, clients), \
-                        t.physical_forward(down, link["guest_iface"], True), stock_dns(down, net):
+                        t.physical_forward(down, link["guest_iface"], True), stock_dns(down, net) as set_upstream, \
+                        ipv4_first_witness(link["guest_iface"]) as counters:
                     client, local6 = t.add_client(clients, 0, require_v6=False)
                     direct6 = local6 and t.ping(client, t.OUTER6, required=None)
                     report["downstream_ipv6_fixture"] = "POSITIVE" if direct6 else "NO_AVD_DOWNSTREAM_IPV6_BASELINE"
                     report["stage"] = "BASELINE_STOCK_DNS_AND_IPV6"
-                    report["before"] = normal_dns(client, "before", authority)
+                    report["stock_upstream_rpf"] = {scope:f.guest("cat", "/proc/sys/net/ipv4/conf/"+scope+"/rp_filter")
+                                                        for scope in ("all", link["guest_iface"])}
+                    first_ipv4_udp(client, "baseline_v4", authority, counters, report)
+                    report["before_v4"] = normal_dns(client, "before-v4", authority)
+                    strict_qualified = False
+                    with ipv4_strict(link["guest_iface"]):
+                        try:
+                            first_ipv4_udp(client, "strict_baseline_v4", authority, counters, report)
+                            strict_qualified = True
+                        except Exception as error:
+                            print("H3117_STRICT_BASELINE_NOT_QUALIFIED", repr(error), flush=True)
+                    set_upstream(f.SERVER6)
+                    report["before_v6"] = normal_dns(client, "before-v6", authority)
+                    set_upstream(f.SERVER4)
+                    ipv4_failure = None
                     if direct6:
                         assert t.ping(client, t.OUTER6)
                     t.typed_roster(guest, down, "Wi-Fi", True)
@@ -157,7 +244,23 @@ def main(report):
                                        10, "no opt-out receipt")
                             if direct6:
                                 assert t.ping(client, t.OUTER6)
-                            report["unmanaged"] = normal_dns(client, "unmanaged", authority)
+                            try:
+                                first_ipv4_udp(client, "connected_v4", authority, counters, report)
+                                report["unmanaged_v4"] = normal_dns(client, "unmanaged-v4", authority)
+                            except Exception as error:
+                                ipv4_failure = repr(error)
+                                print("H3117_IPV4_FIRST_UDP", ipv4_failure, report.get("connected_v4_first_udp_path"), flush=True)
+                            if strict_qualified:
+                                with ipv4_strict(link["guest_iface"]):
+                                    try:
+                                        first_ipv4_udp(client, "strict_connected_v4", authority, counters, report)
+                                    except Exception as error:
+                                        if ipv4_failure is None:
+                                            ipv4_failure = repr(error)
+                                        print("H3117_STRICT_IPV4_FIRST_UDP", repr(error),
+                                              report.get("strict_connected_v4_first_udp_path"), flush=True)
+                            set_upstream(f.SERVER6)
+                            report["unmanaged_v6"] = normal_dns(client, "unmanaged-v6", authority)
                             probe(net, "global", zone.selected_nonce, t.OK_DNS, explicit=True)
                             report["ordinary_phone_dns"] = "WBD_TUNNEL_A_ONLY_WITH_REAL_APP_UID"
                             report["stage"] = "MANAGED_WIFI_AND_IPV6_BOUNDARY"
@@ -180,8 +283,13 @@ def main(report):
                     if direct6:
                         assert t.ping(client, t.OUTER6)
                     report["stop"] = normal_dns(client, "stop", authority)
+                    set_upstream(f.SERVER4)
+                    first_ipv4_udp(client, "stopped_v4", authority, counters, report)
                     for family in ("-4", "-6"):
                         assert not re.search(r"(?m)^(838[2-9]|839[0-6]):", f.guest("ip", family, "rule", "show"))
+                    if ipv4_failure:
+                        report["stage"] = "UNMANAGED_IPV4_UPSTREAM_FIRST_UDP"
+                        raise AssertionError(ipv4_failure)
     report.update(stage="COMPLETE", status="PASS")
 
 
