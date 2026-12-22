@@ -23,6 +23,11 @@ const (
 	systemDNSUpstreamTable = 19848
 	// A delete with no fwmark attribute can match a marked sibling.
 	// Never share a priority with marked selectors of the same tuple.
+	// Android's dns_tether daemon forwards unmanaged clients on the
+	// network selected by netd. Its own upstream sockets are local OUTPUT.
+	// These priority slots are distinct from the reverse-path rules.
+	systemDNSTetherPref = 8382
+	dnsTetherUID = 1052
 	systemDNSReverseTunnelPref   = 8384
 	systemDNSReversePhysicalPref = 8386
 	// Shared mark values are not assumed exclusive; tether input also matches TCP/UDP DNS port.
@@ -44,6 +49,8 @@ type SystemDNSPlan struct {
 	// flow dissection, including reverse DNS validation. Persist the
 	// new exact reply lookups separately from historic journal rules.
 	ScopedDNSReverse bool `json:",omitempty"`
+	// Absent in prior journals. Restore must reconstruct the original rows.
+	SeparateTetherForwarder bool `json:",omitempty"`
 	PhysicalSource netip.Addr `json:",omitempty"`
 	// Populated only when the verified outer carrier itself uses TCP port 53.
 	CarrierLocal, CarrierPeer netip.Addr
@@ -107,7 +114,27 @@ func (p SystemDNSPlan) rules() []systemDNSRule {
 	}
 	const v4, v6 = unix.AF_INET, unix.AF_INET6
 	none := netip.Addr{}
-	if p.Physical.IsValid() {
+	if p.SeparateTetherForwarder {
+		// AOSP TetherController::setDnsForwarders sets explicitlySelected
+		// and protectedFromVpn. Do not exempt system Resolver, root, an app,
+		// an entire mark, or forwarded packets. Managed downstream DNS has
+		// already been selected by its own ingress TPROXY before dnsmasq.
+		for _, family := range []byte{v4, v6} {
+			add(family, 8396, dnsRuleNop, 0, 0, 0, none, none, 0, false)
+			for i, proto := range []byte{unix.IPPROTO_UDP, unix.IPPROTO_TCP} {
+				pref := uint32(systemDNSTetherPref+i)
+				b := dnsRuleBody(dnsRuleGoto, 0, dnsRule{
+					dnsAttrIif: []byte("lo\x00"), dnsAttrOrigin: {dnsOriginProtocol},
+					dnsAttrPriority: dnsU32(pref), dnsAttrGoto: dnsU32(8396),
+					dnsAttrIPProto: {proto}, dnsAttrDPort: port,
+					dnsAttrUID: binary.NativeEndian.AppendUint32(dnsU32(dnsTetherUID), dnsTetherUID),
+					dnsAttrMark: dnsU32(systemTunMarkMask), dnsAttrMask: dnsU32(systemTunMarkMask),
+				})
+				b[0] = family
+				all = append(all, systemDNSRule{pref, family, b})
+			}
+		}
+	} else if p.Physical.IsValid() {
 		// The NOP sits immediately after our selectors; never jump past an
 		// Android or a different route owner's policy window.
 		add(v4, 8396, dnsRuleNop, 0, 0, 0, none, none, 0, false)
@@ -227,6 +254,17 @@ func (p SystemDNSPlan) guards() []systemDNSGuard {
 				row = append(row, "-m", "mark", "!", "--mark", mark)
 				reject = "icmp-port-unreachable"
 			}
+			if p.SeparateTetherForwarder {
+				// Keep OUTPUT closed if either the UID or the network flags
+				// are wrong. Never insert an ACCEPT ahead of Android rules.
+				uid := strconv.Itoa(dnsTetherUID)
+				unauthorized := []string{"OUTPUT", "!", "-o", "lo", "-p", proto, "-m", proto,
+					"--dport", "53", "-m", "owner", "--uid-owner", uid, "-m", "mark", "!",
+					"--mark", fmt.Sprintf("%#x/%#x", systemTunMarkMask, systemTunMarkMask),
+					"-m", "comment", "--comment", systemDNSMarker, "-j", "REJECT", "--reject-with", reject}
+				out = append(out, systemDNSGuard{family, unauthorized})
+				row = append(row, "-m", "owner", "!", "--uid-owner", uid)
+			}
 			add := func(extra ...string) {
 				r := append(append([]string(nil), row...), extra...)
 				r = append(r, "-m", "comment", "--comment", systemDNSMarker, "-j", "REJECT", "--reject-with", reject)
@@ -303,6 +341,8 @@ func (s *SystemDNSOwner) state() (systemDNSState, error) {
 	}
 	defer unix.Close(n.fd)
 	expected := map[string]bool{}
+	firstPref := uint32(systemDNSReverseTunnelPref)
+	if s.plan.SeparateTetherForwarder { firstPref = systemDNSTetherPref }
 	for _, r := range s.plan.rules() {
 		expected[string(r.body)] = true
 	}
@@ -321,7 +361,7 @@ func (s *SystemDNSOwner) state() (systemDNSState, error) {
 			if raw := attrs[dnsAttrTable]; len(raw) == 4 {
 				table = binary.NativeEndian.Uint32(raw)
 			}
-			if (pref < systemDNSReverseTunnelPref || pref > 8396) && table != systemDNSLocalTable && table != systemDNSUpstreamTable {
+			if (pref < firstPref || pref > 8396) && table != systemDNSLocalTable && table != systemDNSUpstreamTable {
 				return nil
 			}
 			// Same canonical defaults as the existing DNS owner; this
@@ -578,6 +618,7 @@ func RecoverSystemDNS(ip, fw Runner, path string) error {
 func StartSystemDNS(ip, fw Runner, path string, plan SystemDNSPlan) (*SystemDNSOwner, error) {
 	plan.TetherDNSPortOnly = true
 	plan.ScopedDNSReverse = true
+	plan.SeparateTetherForwarder = true
 	if !plan.valid() {
 		return nil, errors.New("invalid system DNS plan")
 	}

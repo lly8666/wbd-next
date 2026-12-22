@@ -1716,6 +1716,7 @@ func runClient(ctx context.Context,c config,ifindex uint32,tun *ownedTun,
     var handoffCommitted atomic.Bool
     var goPostHandoffDataCopies atomic.Uint64
     go func(){
+        notePeer := runtime.GOOS=="android" && flow.IsIPv6()
         for {
             seg,_,readErr:=raw.ReadSegment()
             if readErr!=nil{
@@ -1724,8 +1725,14 @@ func runClient(ctx context.Context,c config,ifindex uint32,tun *ownedTun,
                 return
             }
             if !flow.MatchesInbound(seg){continue}
+            if notePeer {
+                notePeer=false
+                if seg.Flags&faketcp.FlagRST!=0 {androidStartupLog("client","COLD_UNAUTH_RST_RX","")}
+                androidStartupLog("client","COLD_IPV6_PATH","PEER_SEGMENT")
+            }
             if seg.Flags&(faketcp.FlagSYN|faketcp.FlagACK)==(faketcp.FlagSYN|faketcp.FlagACK){
                 if !validOriginalPeerMSS(seg){
+                    if flow.IsIPv6(){androidStartupLog("client","COLD_IPV6_PATH","INVALID_MSS")}
                     select{case errs<-fmt.Errorf("invalid current V4 peer SYNACK MSS %d",seg.MSS):default:}
                     return
                 }
@@ -1749,7 +1756,23 @@ func runClient(ctx context.Context,c config,ifindex uint32,tun *ownedTun,
     }()
     coldSynStart:=time.Now()
     if coldReauth{log.Printf("V4_PUBLIC_COLD_STAGE role=client stage=syn_start unix_ms=%d",coldSynStart.UnixMilli())}
-    if err:=assoc.Start(coldSynStart);err!=nil{return err}
+    err=assoc.Start(coldSynStart)
+    if runtime.GOOS=="android"{
+        if err==nil{
+            androidStartupLog("client","COLD_SYN_TX_OK","")
+        }else{
+            class:="other"
+            switch {
+            case errors.Is(err,syscall.EPERM),errors.Is(err,syscall.EACCES): class="permission_denied"
+            case errors.Is(err,syscall.ENETUNREACH),errors.Is(err,syscall.EHOSTUNREACH): class="network_unreachable"
+            case errors.Is(err,syscall.EINVAL): class="invalid_argument"
+            case errors.Is(err,syscall.EADDRNOTAVAIL): class="source_unavailable"
+            case errors.Is(err,syscall.ENOBUFS): class="buffer_pressure"
+            }
+            androidStartupLog("client","COLD_SYN_TX_FAILED",class)
+        }
+    }
+    if err!=nil{return err}
     synCtx,cancelSYN:=context.WithTimeout(ctx,20*time.Second)
     defer cancelSYN()
     // A first SYN may precede server AF_PACKET bind just as a post-dead
@@ -1758,7 +1781,12 @@ func runClient(ctx context.Context,c config,ifindex uint32,tun *ownedTun,
     // creation; retries cannot change SYN TCP options or skip TLS admission.
     err=waitForOriginalColdSYN(synCtx,assoc)
     cancelSYN()
-    if err!=nil{return err}
+    if err!=nil{
+        if runtime.GOOS=="android" && flow.IsIPv6() && ctx.Err()==nil{
+            androidStartupLog("client","COLD_IPV6_PATH","NO_ESTABLISH")
+        }
+        return err
+    }
     androidStartupLog("client","ORIGINAL_ASSOC_ESTABLISHED","")
     // SYN loss must not consume the following independent TLS deadline.
     tlsBudget:=15*time.Second

@@ -10,6 +10,7 @@ import "C"
 
 import (
 	"fmt"
+	"net"
 	"net/netip"
 
 	"github.com/lly8666/wobuzhidao/internal/faketcp"
@@ -67,10 +68,50 @@ func readAndroidOriginalUnderlay(c config, peer netip.Addr, tunName string) (ori
 	if path.iface != c.rawInterface {
 		return zero, startupFault("MARKED_ROUTE_INTERFACE",fmt.Errorf("Android selected Network path does not match requested physical interface"))
 	}
+	// A marked route dump can name a different source than a socket on
+	// the selected cellular Network (several stable/privacy addresses).
+	// Use the already marked query FD, never send a UDP probe, and never
+	// override a pinned source. Keep the route-verified source as fallback.
+	if family == unix.AF_INET6 && !c.localIP.IsValid() && c.peerPort != 0 {
+		if selected, ok := androidIPv6SocketSource(fd, path, c.peerPort); ok && selected != path.src {
+			path.src = selected
+			androidStartupLog("client", "COLD_IPV6_PATH", "SOCKET_SOURCE")
+		}
+	}
 	if c.localIP.IsValid() && path.src != c.localIP {
 		return zero, startupFault("MARKED_ROUTE_SOURCE",fmt.Errorf("Android selected Network path does not match requested physical source"))
 	}
 	return path, nil
+}
+
+// UDP connect performs a kernel route lookup only. The returned source
+// must still be present on the verified physical interface.
+func androidIPv6SocketSource(fd int, path originalLinuxUnderlay, port uint16) (netip.Addr, bool) {
+	var none netip.Addr
+	if unix.BindToDevice(fd, path.iface) != nil ||
+		unix.Connect(fd, &unix.SockaddrInet6{Addr: path.peer.As16(), Port: int(port)}) != nil {
+		return none, false
+	}
+	sa, err := unix.Getsockname(fd)
+	v6, ok := sa.(*unix.SockaddrInet6)
+	if err != nil || !ok || v6.ZoneId != 0 && v6.ZoneId != path.ifindex {
+		return none, false
+	}
+	addr := netip.AddrFrom16(v6.Addr)
+	if addr == path.src || !nativeOuterIPv6(addr) || !addr.IsGlobalUnicast() {
+		return none, false
+	}
+	nic, err := net.InterfaceByIndex(int(path.ifindex))
+	if err != nil || nic.Name != path.iface { return none, false }
+	addrs, err := nic.Addrs()
+	if err == nil {
+		for _, a := range addrs {
+			if ip, ok := a.(*net.IPNet); ok && ip.IP.Equal(net.IP(addr.AsSlice())) {
+				return addr, true
+			}
+		}
+	}
+	return none, false
 }
 
 // The public Android Network is applied to only the original cold TX FD;

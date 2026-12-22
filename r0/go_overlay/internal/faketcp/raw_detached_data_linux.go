@@ -273,6 +273,8 @@ type rawIPv6Endpoint struct {
 	io       RawIPv4Endpoint
 	local    [16]byte
 	ipOffset int
+	// Cold reader only, under recvMu. Never retain packet contents.
+	reportedRX bool
 }
 
 // AF_PACKET sock-dgram strips link framing for actual native L3 devices.
@@ -466,17 +468,29 @@ func (e *rawIPv6Endpoint) ReadSegment() (Segment, []byte, error) {
 			continue
 		}
 		if err != nil {
+			if runtime.GOOS == "android" && !e.reportedRX {
+				log.Print("V4_PUBLIC_ANDROID_COLD_IPV6_PATH role=client class=RX_ERROR")
+			}
 			return Segment{}, nil, err
 		}
 		if outgoing {
 			continue
 		}
 		ip := coldIPv6Packet(frame, e.ipOffset)
+		firstFrame := runtime.GOOS == "android" && !e.reportedRX
+		if firstFrame {
+			e.reportedRX = true
+			log.Print("V4_PUBLIC_ANDROID_COLD_IPV6_PATH role=client class=RX_FILTER_MATCH")
+			if ip == nil { log.Print("V4_PUBLIC_ANDROID_COLD_IPV6_PATH role=client class=RX_FRAME_REJECT") }
+		}
 		if ip == nil {
 			continue
 		}
 		seg, err := ParseIPv6TCP(ip)
 		if err != nil || seg.DstIP6 != e.local || seg.DstPort != s.receivePort {
+			if runtime.GOOS == "android" && firstFrame {
+				log.Print("V4_PUBLIC_ANDROID_COLD_IPV6_PATH role=client class=RX_PARSE_REJECT")
+			}
 			continue
 		}
 		// The next recvmmsg reuses frame. Only the accepted bootstrap

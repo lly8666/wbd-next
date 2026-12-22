@@ -1,0 +1,127 @@
+name: Android IPv6 and tether DNS verification
+on:
+  push:
+    branches: [fix/android-ipv6-tether-isolation]
+permissions:
+  contents: read
+jobs:
+  scoped-network:
+    if: contains(github.event.head_commit.message, '[android-v6-check]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with: {go-version: '1.23.12', cache: false}
+      - name: Test local resolver isolation, legacy restore and native IPv6 receive
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq iproute2 iptables
+          git init --quiet suite
+          git -C suite fetch --quiet --depth 1 https://github.com/lly8666/wobuzhidao.git a7a82db31fe736ffedee330795a3234d358f1984
+          git -C suite checkout -q --detach FETCH_HEAD
+          python3 tools/m0_install_public_faketcp.py suite
+          cp r0/go_overlay/internal/faketcp/raw_{detached_data_linux,ipv6_l3_linux_test,detached_data_linux_test}.go suite/internal/faketcp/
+          mkdir -p suite/internal/v4productcli
+          cp -r r0/go_overlay/internal/v4productcli/{rootjournal,dnsnative} suite/internal/v4productcli/
+          cd suite
+          go test -count=1 ./internal/v4productcli/{rootjournal,dnsnative} ./internal/faketcp
+          go test -c -o "$RUNNER_TEMP/dns.test" ./internal/v4productcli/rootjournal
+          sudo env WBD_DNS_NETNS=1 "$RUNNER_TEMP/dns.test" -test.run '^TestTetherForwarderDNSNetns$' -test.v
+          go test -c -o "$RUNNER_TEMP/link.test" ./internal/faketcp
+          sudo unshare -n env WBD_OWNED_NETNS_IPV6_COLD=1 "$RUNNER_TEMP/link.test" -test.run '^TestColdIPv6KernelReceivesNativeL3$' -test.v
+  android:
+    if: contains(github.event.head_commit.message, '[android-v6-check]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 34
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64]
+    env:
+      ARCH: ${{ matrix.arch }}
+      LEGACY: a7a82db31fe736ffedee330795a3234d358f1984
+      NDK_VERSION: '27.2.12479018'
+      GOTOOLCHAIN: local
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {ref: '${{ github.sha }}', fetch-depth: 64, persist-credentials: false}
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with: {go-version: '1.23.12', check-latest: false, cache: false}
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
+        with: {distribution: temurin, java-version: '17'}
+      - name: SDK and pinned Go legacy origin
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:?}"
+          "$sdk/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION" 'platforms;android-35' 'build-tools;35.0.0'
+          git init --quiet legacy
+          git -C legacy remote add origin https://github.com/lly8666/wobuzhidao.git
+          git -C legacy fetch --quiet --depth 1 --no-tags origin "$LEGACY"
+          git -C legacy checkout --quiet --detach FETCH_HEAD
+          test "$(git -C legacy rev-parse HEAD)" = "$LEGACY"
+      - name: Unit tests, Android native payload and signed APK
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          sdk="${ANDROID_HOME:?}"
+          mkdir -p "$RUNNER_TEMP/client-java-check"
+          find android/root-app/src -name '*.java' -print0 | xargs -0 javac -encoding UTF-8 -source 8 -target 8 -classpath "$sdk/platforms/android-35/android.jar" -d "$RUNNER_TEMP/client-java-check"
+          case "$ARCH" in
+            amd64) target=x86_64-linux-android;;
+            arm64) target=aarch64-linux-android;;
+          esac
+          if [[ "$ARCH" == amd64 ]]; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq nasm
+          fi
+          rustup toolchain install 1.85.1 --profile minimal
+          rustup target add --toolchain 1.85.1 "$target"
+          WBD_ANDROID_NDK="$sdk/ndk/$NDK_VERSION" WBD_ANDROID_SOURCE_SHA="$GITHUB_SHA"             bash tools/m0_android_root_native_build.sh "$ARCH" legacy payload
+          (cd payload && sha256sum -c SHA256SUMS)
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib, shutil
+          arch=os.environ['ARCH']; src=os.environ['GITHUB_SHA']
+          native=pathlib.Path('payload')
+          original=json.loads((native/'manifest.json').read_text())
+          assert original['source_sha']==src and original['go_arch']==arch
+          isa=original["isa_l"]
+          assert isa["source"]=="c387163fcbca62701d646149564c550c78a4f985" and isa["native_preferred"]
+          assert isa["target"]=={"arm64":"aarch64-linux-android","amd64":"x86_64-linux-android"}[arch]
+          out=pathlib.Path('apk-assets')/f'native-{arch}'
+          out.mkdir(parents=True)
+          artifacts={}
+          for old,new in (('wbd-v4-client',f'wbd-v4-client-{arch}'),('libwbd_engine.so',f'libwbd_engine-{arch}.so')):
+              data=(native/old).read_bytes()
+              digest=hashlib.sha256(data).hexdigest()
+              assert original['sha256'][old]==digest
+              shutil.copyfile(native/old,out/new)
+              artifacts[new]={'sha256':digest,'bytes':len(data)}
+          (out/'SOURCE').write_text(src+'\n')
+          (out/'manifest.json').write_text(json.dumps({'source':src,'go_os':'android',
+            'android_abis':['arm64' if arch=='arm64' else 'x86_64'],'release':False,'artifacts':artifacts}))
+          PY
+          ndk="$sdk/ndk/$NDK_VERSION/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          "$ndk/${target}28-clang" -std=c11 -O2 -Wall -Wextra -Werror -fPIE -pie             -Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384             android/root-app/diagnostic/app_trace.c -o "$RUNNER_TEMP/libwbd_apptrace.so"
+          mkdir dist
+          apk="dist/WBD-Root-0.3117-$ARCH.apk"
+          EXPECTED_SOURCE="$GITHUB_SHA" WBD_ANDROID_APK_MODE=ipv6-cellular-l3-native             WBD_ANDROID_APP_TRACE_BUILD=1 WBD_ANDROID_SYSTEM_DNS_BUILD=1 WBD_ANDROID_ROOT_SYSTEM_BUILD=1 WBD_ANDROID_TETHER_BUILD=16             WBD_ANDROID_ISAL_LICENSE="$PWD/payload/isa-l-LICENSE.txt"             WBD_ANDROID_APP_TRACE_HELPER="$RUNNER_TEMP/libwbd_apptrace.so"             WBD_ANDROID_NATIVE_ASSETS="$PWD/apk-assets" bash android/root-app/ci/build-m0-root-apk.sh "$apk"
+          "$sdk/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$apk" >dist/signature.txt
+          grep -F 'Verified using v3 scheme (APK Signature Scheme v3): true' dist/signature.txt
+          "$sdk/build-tools/35.0.0/aapt2" dump badging "$apk" >dist/badging.txt
+          grep -F "package: name='org.wbdnext.rootclient.h3117v6' versionCode='3117' versionName='0.3117'" dist/badging.txt
+          grep -F "minSdkVersion:'28'" dist/badging.txt
+          unzip -t "$apk"
+          unzip -p "$apk" assets/licenses/isa-l-LICENSE.txt | cmp - payload/isa-l-LICENSE.txt
+          "$sdk/build-tools/35.0.0/aapt2" dump resources "$apk" >"$RUNNER_TEMP/client-resources.txt"
+          grep -F 'mipmap/ic_launcher' "$RUNNER_TEMP/client-resources.txt"
+          cp payload/manifest.json dist/source.json
+          (cd dist && sha256sum *.apk > SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: h3117-android-${{ matrix.arch }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14

@@ -31,6 +31,8 @@ final class OriginalGoMilestones {
         if(goTimePrefix(body))body=body.substring(20);
         return body.equals(marker);
     }
+    static final String[] COLD_IPV6_PATH={"SOCKET_SOURCE","RX_FILTER_MATCH","RX_FRAME_REJECT",
+        "RX_PARSE_REJECT","RX_ERROR","PEER_SEGMENT","INVALID_MSS","NO_ESTABLISH"};
     static final String[] COLD_IPV6_LINKS={"ETHERNET","NATIVE_L3","UNSUPPORTED"};
     static final String[] COLD_IPV6_FAILURES={"INTERFACE","LINK_TYPE","RX_SOCKET","RX_OPTIONS",
         "RX_FILTER","RX_BIND","TX_SOCKET","TX_DEVICE","TX_HDRINCL","TX_SOURCE","TX_NETWORK"};

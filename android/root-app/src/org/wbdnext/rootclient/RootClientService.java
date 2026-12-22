@@ -1126,6 +1126,9 @@ public final class RootClientService extends Service {
                         }
                     }
                     if(line.contains("V4_PUBLIC_ANDROID_COLD_IPV6_")){
+                        String coldPath=OriginalGoMilestones.coldIPv6Class(line,"COLD_IPV6_PATH",
+                            OriginalGoMilestones.COLD_IPV6_PATH);
+                        if(!coldPath.isEmpty())trace(RootDiagnosticReceipt.Event.valueOf("ORIGINAL_GO_COLD_IPV6_PATH_"+coldPath));
                         String familyLink=OriginalGoMilestones.coldIPv6Class(line,"COLD_IPV6_LINK",
                             OriginalGoMilestones.COLD_IPV6_LINKS);
                         if(!familyLink.isEmpty())trace(RootDiagnosticReceipt.Event.valueOf("ORIGINAL_GO_COLD_IPV6_LINK_"+familyLink));

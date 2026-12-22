@@ -43,7 +43,7 @@ func prepareAndroidCarrierRST(c config, port uint16) (func() error, error) {
 	if err != nil {
 		return nil, fmt.Errorf("Android owned carrier RST guard: %s: %w", rstguard.Class(err), err)
 	}
-	log.Printf("V4_PUBLIC_ANDROID_COLD_RST_GUARD_READY family_ipv6=%t", p.IsIPv6())
+	log.Printf("V4_PUBLIC_ANDROID_COLD_RST_GUARD_READY role=client family_ipv6=%t", p.IsIPv6())
 	return g.Close, nil
 }
 

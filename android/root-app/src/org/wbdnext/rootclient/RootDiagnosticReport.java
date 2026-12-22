@@ -299,6 +299,10 @@ final class RootDiagnosticReport {
         }
         if(has(session,"APP_PRIVATE_CREDENTIALS_UNSAFE"))
             return "APP_PRIVATE_CREDENTIAL_FILE_0600_OR_SOURCE_REJECTED";
+        if(has(session,"STOP_REQUESTED")&&has(session,"OWNER_CLEANUP_FINISHED")&&
+           has(session,"ROOT_PROCESS_EXIT_ZERO")&&has(session,"ORIGINAL_GO_COLD_IPV6_OPEN_READY")&&
+           !has(session,"ORIGINAL_GO_TCP_SYNACK_SEEN")&&!has(session,"ORIGINAL_GO_RUST_HANDOFF"))
+            return "STOPPED_BEFORE_IPV6_SYNACK";
         if(has(session,"STOP_REQUESTED")&&!has(session,"ORIGINAL_GO_RUST_STOP_JOINED"))
             return "STOP_JOIN_NOT_PROVEN";
         if(has(session,"NATIVE_M4_AND_UID_READY"))
@@ -373,6 +377,20 @@ final class RootDiagnosticReport {
         if(has(session,"ORIGINAL_GO_COLD_IPV6_OPEN_READY"))openReceipt="READY";
         out.append("ipv6_cold_link=").append(linkReceipt).append('\n');
         out.append("ipv6_cold_open=").append(openReceipt).append('\n');
+        if(has(session,"SERVER_COLD_PEER_IPV6")||has(session,"ORIGINAL_GO_COLD_IPV6_OPEN_READY")){
+            // Session evidence, not a claim that the modem transmitted or that
+            // a single attempt saw every event. Never include tuples or packets.
+            out.append("ipv6_cold_syn_submit=").append(has(session,"ORIGINAL_GO_COLD_SYN_TX_OK")?
+                "KERNEL_ACCEPTED":"NOT_CONFIRMED").append('\n');
+            out.append("ipv6_cold_rx=").append(has(session,"ORIGINAL_GO_TCP_SYNACK_SEEN")?"SYNACK":
+                has(session,"ORIGINAL_GO_COLD_IPV6_PATH_INVALID_MSS")?"INVALID_MSS":
+                has(session,"ORIGINAL_GO_COLD_UNAUTH_RST_RX")?"RST":
+                has(session,"ORIGINAL_GO_COLD_IPV6_PATH_PEER_SEGMENT")?"PEER_SEGMENT":
+                has(session,"ORIGINAL_GO_COLD_IPV6_PATH_RX_PARSE_REJECT")?"PARSE_REJECT":
+                has(session,"ORIGINAL_GO_COLD_IPV6_PATH_RX_FRAME_REJECT")?"FRAME_REJECT":
+                has(session,"ORIGINAL_GO_COLD_IPV6_PATH_RX_FILTER_MATCH")?"FILTER_MATCH":
+                has(session,"ORIGINAL_GO_COLD_IPV6_PATH_RX_ERROR")?"READ_ERROR":"NO_MATCH_OBSERVED").append('\n');
+        }
 
         out.append("proxy_scope=").append(has(session,"SYSTEM_TUN_READY")?
             "ROOT_SYSTEM_TUN_DEFAULT_IPV4":has(session,"SYSTEM_DNS_READY")?
