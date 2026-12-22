@@ -159,6 +159,11 @@ if h3111_uplink:
   assert os.environ.get("GITHUB_WORKFLOW")=="H3113 P1 lifecycle"
   assert os.environ.get("RUNNER_ENVIRONMENT")=="github-hosted"
   assert os.environ.get("LINUX_BINARY_SRC")==os.environ.get("WIN_PRODUCT_SOURCE")==os.environ.get("WBD_H3113_BUILD_SOURCE",os.environ["GITHUB_SHA"])
+ elif os.environ.get("WBD_H3115_RESTART")=="1":
+  assert os.environ.get("GITHUB_WORKFLOW")=="H3115 Windows recovery and long DPI layout"
+  assert os.environ.get("RUNNER_ENVIRONMENT")=="github-hosted" and (outer_smoke,mode)==("4","fixed")
+  assert os.environ.get("WIN_PRODUCT_SOURCE")==os.environ.get("WBD_WL_BINARY_SOURCE")==os.environ["GITHUB_SHA"]
+  assert os.environ.get("LINUX_BINARY_SRC")=="84111c2eaac58047eb2b5c2f2e9a86d089b8aefc"
  else:
   assert os.environ.get("LINUX_BINARY_SRC")=="0dcc8b0b4e0957bff367bed831cd64d398d15d7a"
  assert str(uuid.UUID(os.environ["WBD_H3111_TEST_GUID"]))==os.environ["WBD_H3111_TEST_GUID"]
