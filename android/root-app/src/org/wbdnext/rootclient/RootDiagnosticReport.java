@@ -94,6 +94,8 @@ final class RootDiagnosticReport {
             if(!previous.isEmpty()||live){
                 out.append("cold_ipv6_reject_counts=ALL_LOCAL_FILTER_MATCHES/EXACT_CONFIGURED_TUPLE;EXACT_SYNACK_FLAGS_NOT_PROOF\n");
                 out.append("cold_ipv6_witness=HEADER_ONLY_MATCH.HEADER.SEEN.EXPECTED.TCP_BYTES.AUX.RESULT;NOT_WIRE_OR_SERVER_IDENTITY\n");
+                out.append("cold_ipv6_fields=MATCH.HEADER.UTC_MS.IPV6_VTCFLOW_HOP.TCP_CONTROL_WINDOW_URG.OPTIONS;0_TIME_UNAVAILABLE\n");
+                out.append("cold_ipv6_tap_aux_order=NO_FLAG/VALIDATED/PARTIAL/CONTRADICTORY/TRUNCATED/UNAVAILABLE\n");
             }
             for(Cold6Start start:previous){
                 start.summary(out,false);

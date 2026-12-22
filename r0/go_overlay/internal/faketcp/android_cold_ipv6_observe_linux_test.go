@@ -3,6 +3,8 @@
 package faketcp
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"net"
 	"net/netip"
@@ -78,6 +80,11 @@ func TestAndroidColdIPv6ObserveOwnedTCP(t *testing.T) {
 			}
 			if mode == "open" && (c.witnesses.n != 1 || !strings.ContainsRune("nvp", rune(c.witnesses.items[0].aux))) {
 				t.Fatalf("inbound SYN-ACK and its actual socket metadata not captured: %+v", c.witnesses)
+			}
+			if mode == "open" && (c.witnesses.items[0].stampMS == 0 ||
+				c.witnesses.items[0].tcpControl == "" || c.witnesses.items[0].options == "" ||
+				c.auxCounts[0]+c.auxCounts[1]+c.auxCounts[2]+c.auxCounts[3]+c.auxCounts[4]+c.auxCounts[5] != c.synack) {
+				t.Fatal("missing actual arrival timestamp, header fields or metadata counts")
 			}
 			if mode == "refused" && c.witnesses.n != 0 {
 				t.Fatal("RST is not a SYN-ACK header witness")
@@ -163,13 +170,43 @@ func TestAndroidColdIPv6ChecksumWitness(t *testing.T) {
 		t.Fatalf("expected same header with an isolated integrity difference: %+v %+v", good, bad)
 	}
 	var tap cold6Witnesses
-	tap.add(original, 'v', 0)
+	tap.add(original, 'v', 0, 1760000000001)
 	original[7] -= 1 // an ordinary hop-limit change is not a TCP header change
-	tap.add(original, 'v', 0)
+	tap.add(original, 'v', 0, 1760000000001)
 	seg.Payload = []byte("private fixture content")
-	tap.add(MarshalSegment(seg, 0, PacketPersonaLegacy), 'v', 0)
-	tap.add(original[:70], 'v', 0)
-	if tap.n != 1 || tap.items[0].verdict != 's' || tap.items[0].header != good.header {
+	tap.add(MarshalSegment(seg, 0, PacketPersonaLegacy), 'v', 0, 1760000000001)
+	tap.add(original[:70], 'v', 0, 1760000000001)
+	if tap.n != 1 || tap.items[0].verdict != 's' || tap.items[0].header != good.header ||
+		tap.items[0].options != good.options || tap.items[0].tcpControl != good.tcpControl ||
+		tap.items[0].stampMS != 1760000000001 {
 		t.Fatalf("observer must compare only complete, payload-free headers: %+v", tap)
+	}
+}
+
+func TestAndroidColdIPv6FieldOptions(t *testing.T) {
+	var ordinary = []byte{2, 4, 0x04, 0xc4, 1, 1, 3, 3, 8, 4, 2, 8, 10, 1, 2, 3, 4, 5, 6, 7, 8}
+	private := append([]byte{34, 8}, []byte("OPAQUE")...)
+	end := []byte{0, 0}
+	sum := sha256.Sum256(private)
+	pad := sha256.Sum256(end)
+	want := "m04c4_n02_w08_s_t0102030405060708_h2208" + hex.EncodeToString(sum[:8]) +
+		"_p02" + hex.EncodeToString(pad[:8])
+	got := cold6OptionFields(append(append(ordinary, private...), end...))
+	if got != want || strings.Contains(got, hex.EncodeToString(private[2:])) || strings.Contains(got, "OPAQUE") {
+		t.Fatalf("unexpected typed options %q", got)
+	}
+	different := append([]byte(nil), ordinary...)
+	different[3] ^= 1 // pure comparison of a standard MSS value; no network traffic
+	if cold6OptionFields(different) == cold6OptionFields(ordinary) {
+		t.Fatal("a changed MSS must be distinguishable")
+	}
+	for _, x := range [][]byte{{34}, {34, 0}, {34, 3}} {
+		h := sha256.Sum256(x)
+		if f := cold6OptionFields(x); f != "x0"+string('0'+rune(len(x)))+hex.EncodeToString(h[:8]) {
+			t.Fatalf("opaque incomplete option prefix: %s", f)
+		}
+	}
+	if cold6OptionFields(nil) != "-" {
+		t.Fatal("empty options must not produce a digest or payload")
 	}
 }

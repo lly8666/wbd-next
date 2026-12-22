@@ -682,8 +682,8 @@ final class RootDiagnosticReceipt {
     private static final String COLD6_PREFIX="V4_PUBLIC_ANDROID_COLD6_SAMPLE role=client ";
     private static final String NUMBER="(?:0|[1-9][0-9]{0,9})";
     private static final String REJECT_PAIR=NUMBER+"/"+NUMBER;
-    private static final int COLD6_MAX_FIELDS=760;
-    static final int MAX_RECEIPT_LINE=820;
+    private static final int COLD6_MAX_FIELDS=2240;
+    static final int MAX_RECEIPT_LINE=2300;
     private static final String WITNESS_CORE="[0-9a-f]{16}[.][0-9a-f]{16}[.][0-9a-f]{4}[.][0-9a-f]{4}[.]"+
         "(?:20|24|28|32|36|40|44|48|52|56|60)[.]";
     private static final String WITNESS_TAP=WITNESS_CORE+"[nvpxtu][.][sb]";
@@ -691,6 +691,11 @@ final class RootDiagnosticReceipt {
     private static String witnessPair(String item){
         return "(?:-|"+item+"(?:,"+item+")?)";
     }
+    // Bounded typed TCP option summaries only; no generic byte string.
+    private static final String DETAIL_OPTION="(?:m[0-9a-f]{4}|w[0-9a-f]{2}|s|t[0-9a-f]{16}|"+
+        "n[0-9a-f]{2}|k[0-9a-f]{2}|[px][0-9a-f]{18}|h[0-9a-f]{20})";
+    private static final String WITNESS_FIELDS="[0-9a-f]{16}[.][0-9a-f]{16}[.](?:0|[1-9][0-9]{12})[.]"+
+        "[0-9a-f]{10}[.][0-9a-f]{12}[.](?:-|"+DETAIL_OPTION+"(?:_"+DETAIL_OPTION+"){0,39})";
     private static final java.util.regex.Pattern COLD6_FIELDS=java.util.regex.Pattern.compile(
         "result=(?:established|not_established|send_error|stopped) "+
         "tap=(?:ready|unavailable|socket_error|filter_error|bind_error|read_error|limit|stats_unavailable) "+
@@ -701,7 +706,9 @@ final class RootDiagnosticReceipt {
         "(?: rx_frame="+REJECT_PAIR+" rx_ip_header="+REJECT_PAIR+" rx_ip_length="+REJECT_PAIR+
         " rx_tcp_header="+REJECT_PAIR+" rx_tcp_checksum="+REJECT_PAIR+" rx_local="+REJECT_PAIR+
         " rx_other="+REJECT_PAIR+" rx_exact_reject_synack="+NUMBER+")?"+
-        "(?: tap_w="+witnessPair(WITNESS_TAP)+" go_w="+witnessPair(WITNESS_GO)+")?");
+        "(?: tap_w="+witnessPair(WITNESS_TAP)+" go_w="+witnessPair(WITNESS_GO)+
+        "(?: tap_f="+witnessPair(WITNESS_FIELDS)+" go_f="+witnessPair(WITNESS_FIELDS)+
+        " tap_aux="+NUMBER+"(?:/"+NUMBER+"){5})?)?");
     static boolean safeCold6Fields(String fields){
         return fields!=null&&fields.length()<=COLD6_MAX_FIELDS&&COLD6_FIELDS.matcher(fields).matches();
     }

@@ -118,6 +118,19 @@ public final class RootPostauthStageTest {
             String witness=" tap_w=0123456789abcdef.0123456789abcdef.0af0.0af0.32.v.s "+
                 "go_w=0123456789abcdef.0123456789abcdef.0af0.0af0.32.u.a";
             check((base+witness).equals(RootDiagnosticReceipt.cold6Fields(prefix+base+witness)));
+            String fieldRow="0123456789abcdef.0123456789abcdef.1760000000001.6000000040.801210000000."+
+                "m04c4_n02_w08_s_t0102030405060708_h22070123456789abcdef_p010123456789abcdef";
+            String fieldDetail=" tap_f="+fieldRow+" go_f="+fieldRow+" tap_aux=0/1/0/0/0/0";
+            String combined=base+witness+fieldDetail;
+            check(combined.equals(RootDiagnosticReceipt.cold6Fields(prefix+combined)));
+            check(RootDiagnosticReceipt.cold6Fields(prefix+combined.replace("h2207","raw="))==null);
+            check(RootDiagnosticReceipt.cold6Fields(prefix+combined+" token=private")==null);
+            check(RootDiagnosticReceipt.cold6Fields(prefix+combined.replace(".1760000000001.",".1760."))==null);
+            String boundary="0123456789abcdef.0123456789abcdef.0.6000000040.801210000000."+
+                String.join("_",java.util.Collections.nCopies(13,"h22030123456789abcdef"));
+            String longFields=base+witness+" tap_f="+boundary+","+boundary+" go_f="+boundary+","+boundary+
+                " tap_aux=0/0/0/0/0/2";
+            check(longFields.length()>820&&longFields.equals(RootDiagnosticReceipt.cold6Fields(prefix+longFields)));
             check(RootDiagnosticReceipt.cold6Fields(prefix+base+witness.replace(".32.v.s",".33.v.s"))==null);
             check(RootDiagnosticReceipt.cold6Fields(prefix+base+witness.replace(".32.u.a",".32.v.a"))==null);
             check(RootDiagnosticReceipt.cold6Fields(prefix+base+witness+" payload=secret")==null);
@@ -125,12 +138,14 @@ public final class RootPostauthStageTest {
             check(RootDiagnosticReceipt.cold6Fields(prefix+base.replace("tap=ready","tap=maybe"))==null);
             check(RootDiagnosticReceipt.cold6Fields(prefix+base.replace("send=6","send=-1"))==null);
             for(int i=0;i<10;i++)append(file,RootDiagnosticReceipt.COLD6_TOKEN+base);
-            append(file,RootDiagnosticReceipt.COLD6_TOKEN+base+witness);
+            append(file,RootDiagnosticReceipt.COLD6_TOKEN+combined);
+            append(file,RootDiagnosticReceipt.COLD6_TOKEN+longFields);
             append(file,RootDiagnosticReceipt.COLD6_TOKEN+base+" raw=secret");
             String diag=RootDiagnosticReport.build(dir,"",36);
             check(diag.contains("cold_ipv6_samples_current_start_only=8"));
             check(diag.contains("receipt_ms=1760000000000 "+base));
-            check(diag.contains("receipt_ms=1760000000000 "+base+witness));
+            check(diag.contains("receipt_ms=1760000000000 "+combined));
+            check(diag.contains("receipt_ms=1760000000000 "+longFields));
             check(diag.contains("KERNEL_COPY_NOT_WIRE_PROOF")&&!diag.contains("secret"));
             append(file,"LOCAL_DNS_ROUTE_APPLIED uid=10000 dns=192.0.2.53");
             check(RootDiagnosticReport.build(dir,"",36).contains("selected_local_dns_route=NOT_OBSERVED"));

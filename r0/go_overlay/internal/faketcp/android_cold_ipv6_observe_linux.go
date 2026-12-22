@@ -38,6 +38,7 @@ type ipv6ColdCounts struct {
 	tx, rx, synack, rst                                   uint32
 	unreachable, tooBig, timeExceeded, parameter, dropped uint32
 	witnesses                                             cold6Witnesses
+	auxCounts                                             [6]uint32
 }
 
 type coldIPv6Reject uint8
@@ -68,6 +69,9 @@ type cold6Witness struct {
 	match, header        [8]byte
 	seen, expected       uint16
 	length, aux, verdict byte
+	stampMS              int64
+	ipMeta, tcpControl   string
+	options              string
 }
 
 // Favor distinct copies over identical SYN-ACK retransmissions. Always
@@ -77,7 +81,7 @@ type cold6Witnesses struct {
 	items [2]cold6Witness
 }
 
-func (w *cold6Witnesses) add(ip []byte, aux, verdict byte) {
+func (w *cold6Witnesses) add(ip []byte, aux, verdict byte, stampMS int64) {
 	if w.n == len(w.items) || len(ip) < 60 || ip[53]&(FlagSYN|FlagACK|FlagRST) != FlagSYN|FlagACK {
 		return
 	}
@@ -106,10 +110,16 @@ func (w *cold6Witnesses) add(ip []byte, aux, verdict byte) {
 	sample := cold6Witness{match: [8]byte(flowHash[:8]), header: [8]byte(headerHash[:8]),
 		seen: seen, expected: expected, length: byte(n), aux: aux, verdict: verdict}
 	for _, prior := range w.items[:w.n] {
-		if prior == sample {
+		if prior.match == sample.match && prior.header == sample.header && prior.seen == sample.seen &&
+			prior.expected == sample.expected && prior.length == sample.length && prior.aux == sample.aux &&
+			prior.verdict == sample.verdict {
 			return
 		}
 	}
+	sample.stampMS = stampMS
+	sample.ipMeta = fmt.Sprintf("%x%02x", ip[:4], ip[7])
+	sample.tcpControl = fmt.Sprintf("%x%x", normalized[12:16], normalized[18:20])
+	sample.options = cold6OptionFields(normalized[20:n])
 	w.items[w.n] = sample
 	w.n++
 }
@@ -127,31 +137,107 @@ func (w cold6Witnesses) appendTo(b *strings.Builder) {
 	}
 }
 
-func cold6AncillaryStatus(control []byte, msgFlags int) byte {
+// Keep the exact values of only the ordinary, non-credential options
+// needed to explain connection negotiation. Everything else, including
+// opaque option bodies and padding, is fingerprinted as a full span.
+func cold6OptionFields(options []byte) string {
+	if len(options) == 0 {
+		return "-"
+	}
+	var b strings.Builder
+	for len(options) != 0 {
+		if b.Len() != 0 {
+			b.WriteByte('_')
+		}
+		kind := options[0]
+		if kind == 0 || kind != 1 && (len(options) < 2 || options[1] < 2 || int(options[1]) > len(options)) {
+			code := 'x'
+			if kind == 0 {
+				code = 'p'
+			}
+			d := sha256.Sum256(options)
+			fmt.Fprintf(&b, "%c%02x%x", code, len(options), d[:8])
+			break
+		}
+		if kind == 1 {
+			n := 1
+			for n < len(options) && options[n] == 1 {
+				n++
+			}
+			fmt.Fprintf(&b, "n%02x", n)
+			options = options[n:]
+			continue
+		}
+		n := int(options[1])
+		switch {
+		case kind == 2 && n == 4:
+			fmt.Fprintf(&b, "m%x", options[2:n])
+		case kind == 3 && n == 3:
+			fmt.Fprintf(&b, "w%x", options[2:n])
+		case kind == 4 && n == 2:
+			b.WriteByte('s')
+		case kind == 8 && n == 10:
+			fmt.Fprintf(&b, "t%x", options[2:n])
+		case n == 2:
+			fmt.Fprintf(&b, "k%02x", kind)
+		default:
+			d := sha256.Sum256(options[:n])
+			fmt.Fprintf(&b, "h%02x%02x%x", kind, n, d[:8])
+		}
+		options = options[n:]
+	}
+	return b.String()
+}
+
+func (w cold6Witnesses) appendFieldsTo(b *strings.Builder) {
+	if w.n == 0 {
+		b.WriteByte('-')
+	}
+	for i, it := range w.items[:w.n] {
+		if i != 0 {
+			b.WriteByte(',')
+		}
+		fmt.Fprintf(b, "%x.%x.%d.%s.%s.%s",
+			it.match, it.header, it.stampMS, it.ipMeta, it.tcpControl, it.options)
+	}
+}
+
+const cold6AuxOrder = "nvpxtu"
+
+func cold6Ancillary(control []byte, msgFlags int) (aux byte, stampMS int64) {
 	if msgFlags&unix.MSG_CTRUNC != 0 {
-		return 't'
+		return 't', 0
 	}
 	messages, err := unix.ParseSocketControlMessage(control)
 	if err != nil {
-		return 'u'
+		return 'u', 0
 	}
+	aux = 'u'
 	for _, m := range messages {
+		if m.Header.Level == unix.SOL_SOCKET && m.Header.Type == unix.SCM_TIMESTAMPNS && len(m.Data) == 16 {
+			// Only the amd64/arm64 timespec ABI is needed here. If a
+			// kernel does not supply it, leave the sample time unknown.
+			sec, ns := binary.NativeEndian.Uint64(m.Data[:8]), binary.NativeEndian.Uint64(m.Data[8:])
+			if sec >= 1_000_000_000 && sec < 10_000_000_000 && ns < 1_000_000_000 {
+				stampMS = int64(sec*1000 + ns/1_000_000)
+			}
+		}
 		if m.Header.Level != unix.SOL_PACKET || m.Header.Type != unix.PACKET_AUXDATA || len(m.Data) < 20 {
 			continue
 		}
 		status := binary.NativeEndian.Uint32(m.Data[:4])
 		switch status & (unix.TP_STATUS_CSUM_VALID | unix.TP_STATUS_CSUMNOTREADY) {
 		case 0:
-			return 'n'
+			aux = 'n'
 		case unix.TP_STATUS_CSUM_VALID:
-			return 'v'
+			aux = 'v'
 		case unix.TP_STATUS_CSUMNOTREADY:
-			return 'p'
+			aux = 'p'
 		default:
-			return 'x'
+			aux = 'x'
 		}
 	}
-	return 'u'
+	return aux, stampMS
 }
 
 // AttachIPv6ColdReceive watches parse results without changing admission.
@@ -210,7 +296,7 @@ func (o *IPv6ColdObservation) recordReceiveReject(ip []byte, err error) {
 		if k == cold6TCPChecksum {
 			verdict = 'c'
 		}
-		o.rxRejects.witnesses.add(ip, 'u', verdict)
+		o.rxRejects.witnesses.add(ip, 'u', verdict, time.Now().UnixMilli())
 	}
 }
 
@@ -229,7 +315,7 @@ func (o *IPv6ColdObservation) recordAcceptedSYNACK(ip []byte) {
 	o.rxMu.Lock()
 	defer o.rxMu.Unlock()
 	if o.rxRecording {
-		o.rxRejects.witnesses.add(ip, 'u', 'a')
+		o.rxRejects.witnesses.add(ip, 'u', 'a', time.Now().UnixMilli())
 	}
 }
 
@@ -310,6 +396,7 @@ func StartIPv6ColdObservation(ifindex uint32, flow ClientFlow) *IPv6ColdObservat
 	}
 	// Metadata only on the passive capture socket, never the actual receiver.
 	_ = unix.SetsockoptInt(fd, unix.SOL_PACKET, unix.PACKET_AUXDATA, 1)
+	_ = unix.SetsockoptInt(fd, unix.SOL_SOCKET, unix.SO_TIMESTAMPNS, 1)
 	ins := androidColdIPv6ObserverFilter(flow)
 	if e = unix.SetsockoptSockFprog(fd, unix.SOL_SOCKET, unix.SO_ATTACH_FILTER, &unix.SockFprog{Len: uint16(len(ins)), Filter: &ins[0]}); e != nil {
 		_ = unix.Close(fd)
@@ -379,8 +466,12 @@ func (o *IPv6ColdObservation) collect() (c ipv6ColdCounts) {
 				c.rx++
 				if flags&(FlagSYN|FlagACK) == FlagSYN|FlagACK {
 					c.synack++
+					aux, stamp := cold6Ancillary(control[:controlLen], msgFlags)
+					if i := strings.IndexByte(cold6AuxOrder, aux); i >= 0 {
+						c.auxCounts[i]++
+					}
 					if c.witnesses.n < len(c.witnesses.items) && n <= len(b) && msgFlags&unix.MSG_TRUNC == 0 {
-						c.witnesses.add(b[:n], cold6AncillaryStatus(control[:controlLen], msgFlags), 0)
+						c.witnesses.add(b[:n], aux, 0, stamp)
 					}
 				}
 				if flags&FlagRST != 0 {
@@ -411,9 +502,8 @@ func (o *IPv6ColdObservation) collect() (c ipv6ColdCounts) {
 	return c
 }
 
-// Finish has no network effects. Only the tuple/sequence fingerprint,
-// normalized header fingerprint and bounded checksum fields leave the tap.
-// No address, packet bytes, payload or raw sequence values are written.
+// Finish emits read-only summaries. No address, raw sequence, opaque
+// option body or application content is written.
 func (o *IPv6ColdObservation) Finish(result string) {
 	ms := time.Since(o.start).Milliseconds()
 	rejects, attached := o.finishReceive()
@@ -429,6 +519,12 @@ func (o *IPv6ColdObservation) Finish(result string) {
 	c.witnesses.appendTo(&extra)
 	extra.WriteString(" go_w=")
 	rejects.witnesses.appendTo(&extra)
+	extra.WriteString(" tap_f=")
+	c.witnesses.appendFieldsTo(&extra)
+	extra.WriteString(" go_f=")
+	rejects.witnesses.appendFieldsTo(&extra)
+	fmt.Fprintf(&extra, " tap_aux=%d/%d/%d/%d/%d/%d", c.auxCounts[0], c.auxCounts[1],
+		c.auxCounts[2], c.auxCounts[3], c.auxCounts[4], c.auxCounts[5])
 	log.Printf("V4_PUBLIC_ANDROID_COLD6_SAMPLE role=client result=%s tap=%s ifindex=%d sport=%d elapsed_ms=%d send=%d accepted=%d dev_tx=%d dev_rx=%d synack=%d rst=%d unreachable=%d too_big=%d time_exceeded=%d param_problem=%d dropped=%d%s",
 		result, o.tap, o.ifindex, o.flow.LocalPort, ms, o.sent.Load(), o.accepted.Load(),
 		c.tx, c.rx, c.synack, c.rst, c.unreachable, c.tooBig, c.timeExceeded, c.parameter, c.dropped, extra.String())
