@@ -13,8 +13,6 @@ jobs:
     env:
       PRODUCT: 05209af93dc98866f5baa5c57eaa6a459ae394cc
       PRODUCT_RUN: '51090768434'
-      BASELINE_RUN: '51081501400'
-      BASELINE_PRODUCT: e85a6c543422038cc545c7ce2d8c213965888de7
       WBD_ANDROID_FIXTURE_VERSION: '3123'
       PEER_RUN: '50572954662'
       PEER_PRODUCT: 0dcc8b0b4e0957bff367bed831cd64d398d15d7a
@@ -32,8 +30,6 @@ jobs:
           git diff --exit-code "$PRODUCT" "$GITHUB_SHA" -- android/ r0/ crates/ Cargo.toml Cargo.lock tools/m0_android_root_native_build.sh
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PRODUCT_RUN/artifacts" |
             jq -e --arg s "$PRODUCT" '[.artifacts[] | select(.id==17559429233 and (.expired|not) and .workflow_run.head_sha==$s)] | length==1'
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BASELINE_RUN/artifacts" |
-            jq -e --arg s "$BASELINE_PRODUCT" '[.artifacts[] | select(.id==17556168342 and (.expired|not) and .workflow_run.head_sha==$s)] | length==1'
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PEER_RUN/artifacts" |
             jq -e --arg s "$PEER_PRODUCT" '[.artifacts[] | select(.id==17343814966 and (.expired|not) and .workflow_run.head_sha==$s)] | length==1'
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
@@ -47,12 +43,6 @@ jobs:
           name: m0-android-root-linux-peer
           path: peer-download
           run-id: ${{ env.PEER_RUN }}
-          github-token: ${{ github.token }}
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          name: h3122-android-amd64
-          path: baseline
-          run-id: ${{ env.BASELINE_RUN }}
           github-token: ${{ github.token }}
       - name: Verify original package and boot isolated API 36
         env:
@@ -76,14 +66,14 @@ jobs:
           tar -xf peer-download/linux-bundle.tar -C linux-peer
           (cd linux-peer && sha256sum -c SHA256SUMS)
           (cd candidate && sha256sum -c SHA256SUMS)
-          (cd baseline && sha256sum -c SHA256SUMS)
-          "$sdk/build-tools/35.0.0/apksigner" verify baseline/WBD-Root-0.3122-amd64.apk
           "$sdk/build-tools/35.0.0/apksigner" verify candidate/WBD-Root-0.3123-amd64.apk
           python3 -u tools/m0_android_h3117_stock_tether_dns.py
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: "!cancelled()"
         with:
           name: h3123-exact-apk-device-replay
-          path: h3117-device.json
+          path: |
+            h3117-device.json
+            h3123-fixture-export.png
           if-no-files-found: warn
           retention-days: 14

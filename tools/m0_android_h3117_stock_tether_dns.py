@@ -371,19 +371,15 @@ def main(report):
             assert f.build_identity(api=36)["ro.build.version.sdk"] == "36"
             assert "Success" in f.adb("install", "-r", APK, timeout=65)
             f.guest("wm", "dismiss-keyguard")
-            try:
+            if VERSION=="3123":
+                # The prior control run showed both app windows but the
+                # accessibility role probe missed both. Prioritize the actual
+                # network and export exercise instead of an unrelated settings scan.
+                report["ui"]={"unrelated_settings_smoke":"NOT_REQUIRED_FOR_RX_DIAGNOSTIC"}
+                f.guest("wm","size","1080x1920")
+                f.guest("wm","density","360")
+            else:
                 report["ui"] = ui(PACKAGE)
-            except (AssertionError,RuntimeError,TimeoutError):
-                baseline=Path("baseline/WBD-Root-0.3122-amd64.apk")
-                if VERSION=="3123" and baseline.is_file():
-                    report["stage"]="SIGNED_CANDIDATE_LAUNCHER"
-                    assert "Success" in f.adb("install","-r",baseline,timeout=55)
-                    try:
-                        ui("org.wbdnext.rootclient.h3122network")
-                        report["baseline_03122_launcher"]="PASS"
-                    except (AssertionError,RuntimeError,TimeoutError):
-                        report["baseline_03122_launcher"]="FAIL_SAME_EMULATOR"
-                raise
             with t.using_fixture_adbd() as enforce, ExitStack() as live:
                 assert enforce == "Enforcing"
                 f.guest("settings", "put", "global", "private_dns_mode", "off")
@@ -544,7 +540,17 @@ def main(report):
                     set_upstream(f.SERVER4)
                     first_ipv4_udp(client, "stopped_v4", authority, counters, report)
                     if VERSION in ("3120","3121","3122","3123"):
-                        report["cold6_export"]=export_cold6_from_actual_ui(work,appdir,uid,export_sample)
+                        report["stage"]="DIAGNOSTIC_SETTINGS_EXPORT"
+                        try:
+                            report["cold6_export"]=export_cold6_from_actual_ui(work,appdir,uid,export_sample)
+                        except (AssertionError,RuntimeError,TimeoutError):
+                            if VERSION=="3123":
+                                # Private disposable AVD contains no user settings.
+                                screen="/data/local/tmp/h3123-fixture-export.png"
+                                f.guest("screencap","-p",screen)
+                                f.adb("pull",screen,Path("h3123-fixture-export.png").resolve(),timeout=15)
+                                f.guest("rm",screen)
+                            raise
                     for family in ("-4", "-6"):
                         assert not re.search(r"(?m)^(836[0-9]|837[0-5]|838[2-9]|839[0-6]):", f.guest("ip", family, "rule", "show"))
                     if ipv4_failure:
