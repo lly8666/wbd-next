@@ -94,6 +94,28 @@ def ipv4_strict(up):
         yield
 
 
+@contextmanager
+def exact_reverse_ab(up, guest):
+    """A/B only: one IPv4 source/upstream pair; no guard changes."""
+    rows = f.guest("ip", "-4", "rule", "show").splitlines()
+    index = int(f.guest("cat", "/sys/class/net/"+up+"/ifindex"))
+    table = str(1000+index)
+    assert "dev "+up in f.guest("ip", "-4", "route", "show", "table", table), "no verified stock adapter table"
+    assert not any(row.startswith(("8378:", "8379:")) for row in rows), "fixture priorities already in use"
+    with ExitStack() as undo:
+        for proto in ("udp", "tcp"):
+            f.guest(guest+"/reverse-witness", "add", proto, table)
+            undo.callback(f.guest, guest+"/reverse-witness", "del", proto, table)
+        yield
+
+
+def dns_reverse_route():
+    p = f.call(["adb", "-s", f.SERIAL, "shell", "ip", "-4", "route", "get",
+                f.SERVER4, "from", f.CLIENT4, "uid", "0", "ipproto", "udp", "dport", "53"],
+               check=False, timeout=6)
+    return (p.stdout+p.stderr).strip()[-320:]
+
+
 def first_ipv4_udp(client, phase, authority, counters, report):
     name = "h3117-"+phase+"-first.uidpair.m0.test."
     before = counters()
@@ -194,6 +216,8 @@ def main(report):
                     f.guest("chmod", "700" if name == "wbd-v4-client" else "600", guest+"/"+name)
                 f.adb("push", Path(os.environ["RUNNER_TEMP"])/"h3096-android-wire", guest+"/testwire", timeout=35)
                 f.guest("chmod", "700", guest+"/testwire")
+                f.adb("push", Path(os.environ["RUNNER_TEMP"])/"h3117-reverse-witness", guest+"/reverse-witness", timeout=35)
+                f.guest("chmod", "700", guest+"/reverse-witness")
                 t.install_typed_roster_probe(guest)
                 f.ns(f.SERVER, "ip", "-6", "addr", "add", t.OUTER6+"/64", "dev", "wan0", "nodad")
                 with t.downstream_guest(guest, work) as (down, index, clients), \
@@ -259,6 +283,26 @@ def main(report):
                                             ipv4_failure = repr(error)
                                         print("H3117_STRICT_IPV4_FIRST_UDP", repr(error),
                                               report.get("strict_connected_v4_first_udp_path"), flush=True)
+                            if ipv4_failure:
+                                report["reverse_fib_before"] = dns_reverse_route()
+                                try:
+                                    with exact_reverse_ab(link["guest_iface"], guest):
+                                        report["reverse_fib_with_exact_pair"] = dns_reverse_route()
+                                        first_ipv4_udp(client, "exact_ab_v4", authority, counters, report)
+                                        report["exact_ab_udp_tcp"] = normal_dns(client, "exact-ab-v4", authority)
+                                        if strict_qualified:
+                                            with ipv4_strict(link["guest_iface"]):
+                                                first_ipv4_udp(client, "exact_ab_strict_v4", authority, counters, report)
+                                    report["reverse_fib_after"] = dns_reverse_route()
+                                    retry_failed = False
+                                    try:
+                                        first_ipv4_udp(client, "removed_ab_v4", authority, counters, report)
+                                    except Exception:
+                                        retry_failed = True
+                                    report["exact_ab_reproduced_after_removal"] = retry_failed
+                                except Exception as error:
+                                    report["exact_ab_error"] = repr(error)[:1000]
+                                    print("H3117_EXACT_AB_BLOCKED", report["exact_ab_error"], flush=True)
                             set_upstream(f.SERVER6)
                             report["unmanaged_v6"] = normal_dns(client, "unmanaged-v6", authority)
                             probe(net, "global", zone.selected_nonce, t.OK_DNS, explicit=True)

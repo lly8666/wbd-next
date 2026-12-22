@@ -59,6 +59,8 @@ jobs:
           export PATH="$sdk/platform-tools:$PATH"
           "$sdk/ndk/$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android28-clang" \
             -O2 -Wall -Wextra -Werror tools/m0_android_h3096_testwire.c -o "$RUNNER_TEMP/h3096-android-wire"
+          "$sdk/ndk/$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android28-clang" \
+            -O2 -Wall -Wextra -Werror tools/m0_android_h3117_reverse_witness.c -o "$RUNNER_TEMP/h3117-reverse-witness"
           cc -O2 -Wall -Wextra -Werror tools/m0_android_h3096_testwire.c -o "$RUNNER_TEMP/h3096-linux-wire"
           mkdir linux-peer
           tar -xf peer-download/linux-bundle.tar -C linux-peer
