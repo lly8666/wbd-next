@@ -8,6 +8,7 @@ def ui(package):
     f.PACKAGE=package
     f.ACTIVITY=package+"/org.wbdnext.rootclient.RootClientActivity"
     try:
+        f.guest("svc","power","stayon","true")
         f.guest("input","keyevent","KEYCODE_WAKEUP")
         f.guest("wm","dismiss-keyguard")
         def home_is_visible():
@@ -17,15 +18,26 @@ def ui(package):
                 return None
         try:
             f.launch_menu()
-            f.wait_for(home_is_visible,26,"installed signed WBD launcher did not become visible")
-        except (AssertionError,RuntimeError):
+            try:
+                f.wait_for(home_is_visible,14,"installed signed WBD launcher did not become visible")
+            except TimeoutError:
+                f.guest("am","force-stop",package)
+                f.guest("wm","dismiss-keyguard")
+                f.launch_menu()
+                f.wait_for(home_is_visible,14,"installed signed WBD launcher not visible after relaunch")
+        except (AssertionError,RuntimeError,TimeoutError):
             # The test device contains only fixture data. Keep only enough
             # launcher/crash information to distinguish boot timing from app faults.
             focus=f.guest("dumpsys","window","windows")
             print("WBD_HOSTED_LAUNCHER_FOCUS",
                   [line.strip() for line in focus.splitlines() if re.search(r"mCurrentFocus|mFocusedApp",line)][-6:],flush=True)
             crash=f.guest("logcat","-b","crash","-d","-t","80")
-            print("WBD_HOSTED_LAUNCHER_CRASH",crash[-3000:],flush=True)
+            print("WBD_HOSTED_LAUNCHER_CRASH",crash[-5000:],flush=True)
+            try:
+                packages=sorted({n.get("package") for n in f.window().iter("node") if n.get("package")})
+                print("WBD_HOSTED_LAUNCHER_VISIBLE_PACKAGES",packages,flush=True)
+            except (AssertionError,RuntimeError,TimeoutError):
+                pass
             raise
         settings=page_nodes("设置")
         choices=control(settings,"M0_NETWORK_RECOVERY")

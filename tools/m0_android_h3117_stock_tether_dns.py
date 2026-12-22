@@ -371,7 +371,19 @@ def main(report):
             assert f.build_identity(api=36)["ro.build.version.sdk"] == "36"
             assert "Success" in f.adb("install", "-r", APK, timeout=65)
             f.guest("wm", "dismiss-keyguard")
-            report["ui"] = ui(PACKAGE)
+            try:
+                report["ui"] = ui(PACKAGE)
+            except (AssertionError,RuntimeError,TimeoutError):
+                baseline=Path("baseline/WBD-Root-0.3122-amd64.apk")
+                if VERSION=="3123" and baseline.is_file():
+                    report["stage"]="SIGNED_CANDIDATE_LAUNCHER"
+                    assert "Success" in f.adb("install","-r",baseline,timeout=55)
+                    try:
+                        ui("org.wbdnext.rootclient.h3122network")
+                        report["baseline_03122_launcher"]="PASS"
+                    except (AssertionError,RuntimeError,TimeoutError):
+                        report["baseline_03122_launcher"]="FAIL_SAME_EMULATOR"
+                raise
             with t.using_fixture_adbd() as enforce, ExitStack() as live:
                 assert enforce == "Enforcing"
                 f.guest("settings", "put", "global", "private_dns_mode", "off")
