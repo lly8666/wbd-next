@@ -123,10 +123,10 @@
     },
     {
       "platform": "Windows x64",
-      "scope": "H3119 Windows hosted packaged GUI and distinct system/manual/TUN DNS verification",
-      "status": "IMPLEMENTED_NOT_TESTED",
+      "scope": "H3119 frozen Windows x64 package; WinForms save/reload and original Connect/Stop, isolated Windows Server 2025 to WSL IPv4; system/manual split DNS and tunnel DNS UDP/TCP, local AAAA, and restore. Physical NIC, encrypted DNS policy, and IPv6 outer path not qualified.",
+      "status": "FUNCTIONAL_PASS",
       "source_sha": "00ab999e0cd198904ec4452f04864c7f42d1ae70",
-      "evidence": "docs/devlog/M0/H3119-WINDOWS-SPLIT-SYSTEM-DNS.md"
+      "evidence": "https://github.com/lly8666/wbd-next/actions/runs/51007694900"
     }
   ],
   "limitations": [
