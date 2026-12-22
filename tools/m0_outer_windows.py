@@ -135,6 +135,12 @@ def verify(out, mode, family):
         assert report["product_binary_source"] == report["linux_binary_source"] == source == os.environ["WBD_H3112_BUILD_SOURCE"]
     elif os.environ.get("WBD_H3113_STABILITY")=="1":
         assert report["product_binary_source"] == report["linux_binary_source"] == source == os.environ.get("WBD_H3113_BUILD_SOURCE",os.environ["GITHUB_SHA"])
+    elif os.environ.get("WBD_H3115_RESTART")=="1":
+        assert report["product_binary_source"] == source == os.environ["GITHUB_SHA"]
+        assert report["linux_binary_source"] == "84111c2eaac58047eb2b5c2f2e9a86d089b8aefc"
+        recovery = report["h3115_windows_restart"]
+        assert recovery["stopped_process_tree"] and recovery["corrupt_primary_retired"] and recovery["post_relaunch_udp"]
+        assert recovery["first_gui"] != recovery["second_gui"]
     elif os.environ.get("WBD_H3091_DNS")=="1" or os.environ.get("WBD_H3111_UPLINK")=="1":
         assert report["product_binary_source"]==source
         assert report["linux_binary_source"]=="0dcc8b0b4e0957bff367bed831cd64d398d15d7a"
@@ -157,6 +163,8 @@ def verify(out, mode, family):
         stopped = re.findall(r"WBD_DUAL_RUST_TCP_OWNER_STOP generation=(\d+)", text)
         if role == "Windows" and h3113_gui:
             assert len(start) == 1 and not stopped
+        elif role == "Linux" and os.environ.get("WBD_H3115_RESTART")=="1":
+            assert sorted(start)==sorted(stopped) and 1<=len(start)<=2, (role,start,stopped)
         elif role == "Linux" and os.environ.get("WBD_OUTER_MIXED_QOS") == "1":
             mixed = report["outer_mixed_qos"]
             assert mixed["status"] == "PASS" and mixed["concurrent_native_owners"] == 2

@@ -653,6 +653,7 @@ func runM0NativeV4Windows(o m0NativeV4Options)error{
  slot,err:=m0Plan028WindowsNativeClientSlot(o)
  if err!=nil{return err}
  defer windows.CloseHandle(slot)
+ if strings.TrimSpace(o.StatePath)==""{return windowsclient.ErrNetworkPlan}
  o.StatePath,err=filepath.Abs(o.StatePath)
  if err!=nil{return err}
  recoverCtx,recoverCancel:=context.WithTimeout(ctx,45*time.Second)

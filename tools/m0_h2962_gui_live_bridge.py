@@ -17,7 +17,7 @@ def prepare(root,out,client,rust,original_args,*,outer_gui=False):
   if (source!=observed or assembly["overlay_source"]!=source or
       assembly["result"]!="APPLIED_TO_PINNED_TEMP_CLONE"):
    raise RuntimeError("native outer GUI requires exact original assembled candidate")
- h3113_gui=os.environ.get("WBD_H3113_GUI_EXIT_CASE")=="1"
+ h3113_gui=os.environ.get("WBD_H3113_GUI_EXIT_CASE")=="1" or os.environ.get("WBD_H3115_RESTART")=="1"
  if h3113_gui:
   source=os.environ["WIN_PRODUCT_SOURCE"]
  if not outer_gui and (os.environ.get("WBD_H2962_PACKAGED_GUI")=="1" or h3113_gui):

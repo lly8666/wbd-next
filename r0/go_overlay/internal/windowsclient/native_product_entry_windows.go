@@ -41,7 +41,7 @@ func N4NativeRecoverState(ctx context.Context, statePath string) error {
 	if err != nil {
 		return err
 	}
-	var parent *N4UnifiedIdentity
+	var parent *N4UnifiedJournal
 	if primaryExists {
 		j, e := n4UnifiedRead(nativePath)
 		switch {
@@ -49,7 +49,7 @@ func N4NativeRecoverState(ctx context.Context, statePath string) error {
 			// The genuine older WFP WAL still uses its original recovery.
 			return N4WindowsRecoverPersistedPreRouteWAL(ctx, nativePath, j.Identity)
 		case e == nil:
-			parent = &j.Identity
+			parent = &j
 		case !errors.Is(e, ErrN4JournalConflict):
 			return e
 		}
@@ -61,8 +61,8 @@ func N4NativeRecoverState(ctx context.Context, statePath string) error {
 	defer release()
 	// Prefer the existing exact receipt. The app-owned Wintun type also
 	// covers interruption before writing the receipt or damaged records.
-	if parent != nil && n4ValidPinnedPnPHash(parent.PnPInstanceSHA256) {
-		if err = n4RemoveStoppedWintun(ctx, n4PinnedWintunMatch(parent.PnPInstanceSHA256)); err != nil {
+	if parent != nil && n4ValidPinnedPnPHash(parent.Identity.PnPInstanceSHA256) {
+		if err = n4RemoveStoppedWintun(ctx, n4PinnedWintunMatch(parent.Identity.PnPInstanceSHA256)); err != nil {
 			return err
 		}
 	}
@@ -70,18 +70,34 @@ func N4NativeRecoverState(ctx context.Context, statePath string) error {
 		return fmt.Errorf("reset WBD Wintun: %w", err)
 	}
 	routes := nativePath + ".routes"
+	var identity *N4UnifiedIdentity
+	if parent != nil {
+		identity = &parent.Identity
+	}
 	if exists, e := n4RecoveryFile(routes); e != nil {
 		return e
 	} else if exists {
-		err = n4RecoverStoppedRoutes(ctx, routes, parent)
-		switch {
-		case errors.Is(err, ErrN4JournalConflict), errors.Is(err, ErrN4RouteAmbiguous), errors.Is(err, ErrN4ForeignRoute):
+		err = n4RecoverStoppedRoutes(ctx, routes, identity)
+		if err != nil {
+			if !n4CanRetireRecoveryRecord(err) {
+				return err
+			}
+			if err = n4RecoverStoppedParentRoute(ctx, parent); err != nil && !n4CanRetireRecoveryRecord(err) {
+				return err
+			}
 			if err = n4ArchiveRecoveryFile(routes); err != nil {
 				return err
 			}
-		case err != nil:
+		}
+	} else if err = n4RecoverStoppedParentRoute(ctx, parent); err != nil {
+		if !n4CanRetireRecoveryRecord(err) {
 			return err
 		}
+		// Preserve the only record for an unverified, unchanged system route.
+		if err = n4ArchiveRecoveryFile(nativePath); err != nil {
+			return err
+		}
+		primaryExists = false
 	}
 	defender := n4Plan029DefenderSidecarPath(statePath)
 	if exists, e := n4RecoveryFile(defender); e != nil {
@@ -142,4 +158,8 @@ func n4ArchiveRecoveryFile(path string) error {
 	}
 	fmt.Println("WBD_WINDOWS_RECOVERY_RETIRED_STATE")
 	return nil
+}
+
+func n4CanRetireRecoveryRecord(err error) bool {
+	return errors.Is(err, ErrN4JournalConflict) || errors.Is(err, ErrN4RouteAmbiguous) || errors.Is(err, ErrN4ForeignRoute)
 }

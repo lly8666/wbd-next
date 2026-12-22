@@ -154,14 +154,14 @@ func TestM0CrashV2NativeRecovery(t *testing.T) {
 	}
 	// Another real Wintun driver device, but not a WBD device: must remain even
 	// when the main WAL is missing or corrupt.
-	name, _ := windows.UTF16PtrFromString("H3115 unrelated signed Wintun")
+	name, _ := windows.UTF16PtrFromString("WBD unrelated adapter fixture")
 	kind, _ := windows.UTF16PtrFromString("H3115 Other Owner")
 	adapter, _, e := wintunCreateAdapter.Call(uintptr(unsafe.Pointer(name)), uintptr(unsafe.Pointer(kind)), 0)
 	if adapter == 0 {
 		t.Fatal("unrelated Wintun fixture", e)
 	}
 	defer wintunCloseAdapter.Call(adapter)
-	for _, scene := range []string{"normal", "before-wal", "partial", "full", "gone", "orphan-routes", "corrupt-main"} {
+	for _, scene := range []string{"normal", "before-wal", "partial", "full", "gone", "orphan-routes", "corrupt-main", "corrupt-routes", "missing-routes"} {
 		t.Run(scene, func(t *testing.T) { m0CrashScenario(t, scene) })
 	}
 	live, _, e := wintunOpenAdapter.Call(uintptr(unsafe.Pointer(name)))
@@ -245,6 +245,17 @@ func m0CrashScenario(t *testing.T, scene string) {
 			t.Fatal(err)
 		}
 	}
+	if scene == "corrupt-routes" {
+		if err = os.WriteFile(path+".n4-owned-wal.routes", []byte("{"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if scene == "missing-routes" {
+		if err = os.Remove(path + ".n4-owned-wal.routes"); err != nil {
+			t.Fatal(err)
+		}
+	}
+
 	if err = N4NativeRecoverState(ctx, path); err != nil {
 		t.Fatal("new process could not recover actual v2 WAL", err)
 	}

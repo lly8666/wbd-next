@@ -36,9 +36,14 @@ $h3113SamePeer = ($env:WBD_H3113_STABILITY -eq '1' -and
     $env:GITHUB_WORKFLOW -eq 'H3113 P1 lifecycle' -and
     $env:RUNNER_ENVIRONMENT -eq 'github-hosted' -and
     $env:WIN_PRODUCT_SOURCE -eq $h3113Source -and $env:LINUX_BINARY_SRC -eq $h3113Source)
+$h3115Peer = ($env:WBD_H3115_RESTART -eq '1' -and
+    $env:GITHUB_WORKFLOW -eq 'H3115 Windows recovery and long DPI layout' -and
+    $env:RUNNER_ENVIRONMENT -eq 'github-hosted' -and
+    $env:WIN_PRODUCT_SOURCE -eq $env:GITHUB_SHA -and
+    $env:LINUX_BINARY_SRC -eq '84111c2eaac58047eb2b5c2f2e9a86d089b8aefc')
 $clientUplink = ($env:WBD_H3111_UPLINK -eq '1' -and $env:GITHUB_REF -eq 'refs/heads/experiment/m0-win-android-integration-h3085' -and
     $env:GITHUB_EVENT_NAME -eq 'push' -and $env:WIN_PRODUCT_SOURCE -match '^[a-f0-9]{40}$' -and
-    $env:WIN_PRODUCT_SOURCE -eq $env:WBD_WL_BINARY_SOURCE -and ($env:LINUX_BINARY_SRC -eq '0dcc8b0b4e0957bff367bed831cd64d398d15d7a' -or $h3112SamePeer -or $h3113SamePeer) -and
+    $env:WIN_PRODUCT_SOURCE -eq $env:WBD_WL_BINARY_SOURCE -and ($env:LINUX_BINARY_SRC -eq '0dcc8b0b4e0957bff367bed831cd64d398d15d7a' -or $h3112SamePeer -or $h3113SamePeer -or $h3115Peer) -and
     (("$($env:WBD_WL_NATIVE_OUTER_FAMILY)/$($env:WBD_WL_PUBLIC_MODE)") -in @('4/normal','4/fixed','6/game2','6/game4-fec')) -and !$env:WBD_OUTER_STRESS)
 if ($env:GITHUB_ACTIONS -ne 'true' -or ($env:GITHUB_REF -ne 'refs/heads/experiment/m0-dual-rust-tcp' -and -not ($browser -or $cleanSmoke -or $captureSmoke -or $perfSmoke -or $h3091Dns -or $clientUplink))) {
     throw 'native outer smoke is scoped to the experiment runner'

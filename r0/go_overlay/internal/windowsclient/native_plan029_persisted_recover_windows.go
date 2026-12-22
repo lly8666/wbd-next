@@ -4,6 +4,7 @@ package windowsclient
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -42,32 +43,57 @@ func n4RecoverStoppedRoutes(ctx context.Context, path string, parent *N4UnifiedI
 		return err
 	}
 	if len(j.Entries) > 0 {
-		r := j.Entries[0]
-		key := r.Key
-		if key.Interface != j.Identity.WintunIndex {
-			if key.Interface == 0 || !key.Prefix.Addr().Is4() || key.Prefix.Bits() != 32 ||
-				!key.NextHop.Is4() || key.NextHop.IsUnspecified() || key.Metric != 5 {
-				return ErrN4JournalConflict
-			}
-			backend := N4WindowsRouteBackend{}
-			present, exact, e := backend.Lookup(ctx, key)
-			// An adapter index can cease to exist across a reboot. Validate the
-			// interface independently instead of guessing from a failed lookup.
-			if e != nil {
-				if _, interfaceErr := n4NativeInterfaceGUID(key.Interface); !errors.Is(interfaceErr, windows.ERROR_NOT_FOUND) {
-					return e
-				}
-				present = false
-			}
-			if present {
-				if !exact || r.State != "owned" {
-					return ErrN4RouteAmbiguous
-				}
-				if err := backend.RemoveOwned(ctx, key); err != nil {
-					return fmt.Errorf("restore server route: %w", err)
-				}
-			}
+		if err := n4RecoverStoppedPhysicalRoute(ctx, j.Identity, j.Entries[0]); err != nil {
+			return err
 		}
 	}
 	return os.Remove(path)
+}
+
+// A completed main stage is independently authoritative. It is enough to
+// recover the exact peer route if its child receipt was lost during shutdown.
+func n4RecoverStoppedParentRoute(ctx context.Context, j *n4UnifiedJournal) error {
+	if j == nil || len(j.Records) == 0 || !n4ValidPinnedPnPHash(j.Identity.PnPInstanceSHA256) {
+		return nil
+	}
+	rec := j.Records[len(j.Records)-1]
+	if rec.Name != "routes" || rec.State != "owned" {
+		return nil
+	}
+	var saved n4CompactRouteBaseline
+	if json.Unmarshal(rec.Before, &saved) != nil || n4NoWFPValidateRouteBatch(saved.Keys, j.Identity.WintunIndex) != nil {
+		return ErrN4JournalConflict
+	}
+	return n4RecoverStoppedPhysicalRoute(ctx, j.Identity, n4NoWFPRouteReceipt{Key: saved.Keys[0], State: "owned"})
+}
+
+func n4RecoverStoppedPhysicalRoute(ctx context.Context, id N4UnifiedIdentity, r n4NoWFPRouteReceipt) error {
+	key := r.Key
+	if key.Interface == id.WintunIndex {
+		return nil
+	}
+	if key.Interface == 0 || !key.Prefix.Addr().Is4() || key.Prefix.Bits() != 32 ||
+		!key.NextHop.Is4() || key.NextHop.IsUnspecified() || key.Metric != 5 {
+		return ErrN4JournalConflict
+	}
+	backend := N4WindowsRouteBackend{}
+	present, exact, e := backend.Lookup(ctx, key)
+	// An adapter index can cease to exist across a reboot. Validate the
+	// interface independently instead of guessing from a failed lookup.
+	if e != nil {
+		if _, interfaceErr := n4NativeInterfaceGUID(key.Interface); !errors.Is(interfaceErr, windows.ERROR_NOT_FOUND) {
+			return e
+		}
+		return nil
+	}
+	if !present {
+		return nil
+	}
+	if !exact || r.State != "owned" {
+		return ErrN4RouteAmbiguous
+	}
+	if err := backend.RemoveOwned(ctx, key); err != nil {
+		return fmt.Errorf("restore server route: %w", err)
+	}
+	return nil
 }
