@@ -13,8 +13,57 @@ public final class RootPostauthStageTest {
         if(!ok)throw new AssertionError("post-auth receipt contract");
     }
     private static void append(File file,String payload) throws Exception {
-        Files.write(file.toPath(),("1760000000000|"+payload+"\n").getBytes(StandardCharsets.US_ASCII),
+        appendAt(file,1760000000000L,payload);
+    }
+    private static void appendAt(File file,long stamp,String payload) throws Exception {
+        Files.write(file.toPath(),(stamp+"|"+payload+"\n").getBytes(StandardCharsets.US_ASCII),
             StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+    }
+    private static void coldHistory(File dir,String base,String prefix) throws Exception {
+        File file=new File(dir,"wbd-root-diagnostic.txt");
+        File previous=new File(dir,"wbd-root-diagnostic.txt.previous");
+        final String extra=" rx_frame=0/0 rx_ip_header=0/0 rx_ip_length=0/0 rx_tcp_header=0/0"+
+            " rx_tcp_checksum=2/1 rx_local=0/0 rx_other=0/0 rx_exact_reject_synack=1";
+        check((base+extra).equals(RootDiagnosticReceipt.cold6Fields(prefix+base+extra)));
+        check(RootDiagnosticReceipt.cold6Fields(prefix+base+extra+" data=secret")==null);
+        check(RootDiagnosticReceipt.cold6Fields(prefix+base+extra.replace("2/1","2/s"))==null);
+        try {
+            Files.deleteIfExists(file.toPath());
+            appendAt(previous,1760000000000L,RootDiagnosticReceipt.COLD6_TOKEN+base+extra);
+            // Count one group for tap plus service start, four retained groups
+            // across file rotation, and ignore unattached/orphan samples.
+            for(int i=0;i<5;i++){
+                long ts=1760000000101L+100L*i;
+                File part=i<2?previous:file;
+                appendAt(part,ts-1,"UI_START_TAPPED");
+                appendAt(part,ts,"START_REQUESTED");
+                appendAt(part,ts+1,"SERVER_COLD_NETWORK_"+(i==2?"WIFI":"CELLULAR"));
+                appendAt(part,ts+2,"SERVER_COLD_INPUT_IPV6_LITERAL");
+                appendAt(part,ts+3,"SERVER_COLD_PEER_IPV6");
+                appendAt(part,ts+4,"ORIGINAL_GO_COLD_IPV6_LINK_"+(i==2?"ETHERNET":"NATIVE_L3"));
+                appendAt(part,ts+5,"ORIGINAL_GO_COLD_SYN_TX_OK");
+                if(i==2)appendAt(part,ts+6,"NATIVE_M4_AND_UID_READY");
+                else appendAt(part,ts+6,"ORIGINAL_GO_COLD_IPV6_PATH_RX_PARSE_REJECT");
+                appendAt(part,ts+7,"STOP_REQUESTED");
+                if(i==1)part=file; // this start crosses the persisted file split
+                appendAt(part,ts+8,RootDiagnosticReceipt.COLD6_TOKEN+base+(i==4?extra:""));
+                if(i==4)appendAt(part,ts+9,RootDiagnosticReceipt.COLD6_TOKEN+base+extra+" data=secret");
+            }
+            String history=RootDiagnosticReport.build(dir,"",36);
+            check(history.contains("cold_ipv6_starts_retained=4"));
+            check(!history.contains("cold_ipv6_start_ms=1760000000101"));
+            check(!history.contains("receipt_ms=1760000000000"));
+            check(history.contains("cold_ipv6_start_ms=1760000000201 current=0 net=CELLULAR") &&
+                history.contains("receipt_ms=1760000000209"));
+            check(history.contains("current=0 net=WIFI input=IPV6_LITERAL link=ETHERNET highest=READY"));
+            check(history.contains("current=1 net=CELLULAR input=IPV6_LITERAL link=NATIVE_L3 highest=SYN_SUBMITTED stop_requested=1 first_parse_reject_events=1 attempts_retained=1"));
+            check(history.contains("cold_ipv6_samples_current_start_only=1\nreceipt_ms=1760000000509 "+base+extra));
+            check(!history.contains("secret"));
+            appendAt(file,1760000000600L,"UI_START_TAPPED");
+            check(RootDiagnosticReport.build(dir,"",36).contains("cold_ipv6_samples_current_start_only=0"));
+        }finally{
+            Files.deleteIfExists(previous.toPath());
+        }
     }
     public static void main(String[] args) throws Exception {
         String cold="V4_PUBLIC_ANDROID_COLD_IPV6_LINK role=client class=NATIVE_L3";
@@ -101,6 +150,7 @@ public final class RootPostauthStageTest {
             check(RootDiagnosticReport.build(dir,"",36).contains("ORIGINAL_GO_PRE_TUN_FAILED_MARKED_ROUTE_QUERY"));
             for(int i=0;i<33;i++)append(file,RootDiagnosticReceipt.POSTAUTH_TOKEN+OK);
             check(RootDiagnosticReport.build(dir,"",36).contains("postauth_stage_samples_current_start_only=32"));
+            coldHistory(dir,base,prefix);
         } finally {
             Files.deleteIfExists(file.toPath());
             Files.deleteIfExists(dir.toPath());

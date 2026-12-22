@@ -1712,6 +1712,7 @@ func runClient(ctx context.Context,c config,ifindex uint32,tun *ownedTun,
     var cold6 *faketcp.IPv6ColdObservation
     if runtime.GOOS=="android"&&flow.IsIPv6(){
         cold6=faketcp.StartIPv6ColdObservation(ifindex,flow)
+        cold6.AttachIPv6ColdReceive(raw)
         defer cold6.Close()
         emit=cold6.ObserveEmitter(emit)
     }

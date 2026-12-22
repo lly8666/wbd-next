@@ -22,6 +22,88 @@ final class RootDiagnosticReport {
     private static final int MAX_NATIVE_DEBUG=44;
     private static final int MAX_POSTAUTH_STAGES=32;
     private static final int MAX_COLD6_SAMPLES=8;
+    private static final int MAX_COLD6_PREVIOUS_STARTS=3;
+
+    private static final class Cold6Start {
+        final String stamp;
+        final boolean serviceStart;
+        final ArrayList<String> samples=new ArrayList<>();
+        String net="UNKNOWN",input="UNKNOWN",link="UNKNOWN";
+        boolean ipv6,stop;
+        int milestone;
+        int firstParseRejected;
+        Cold6Start(String stamp,boolean serviceStart){
+            this.stamp=stamp;this.serviceStart=serviceStart;
+        }
+        void event(String event){
+            switch(event){
+                case "SERVER_COLD_NETWORK_WIFI": net="WIFI";break;
+                case "SERVER_COLD_NETWORK_CELLULAR": net="CELLULAR";break;
+                case "SERVER_COLD_NETWORK_ETHERNET": net="ETHERNET";break;
+                case "SERVER_COLD_NETWORK_CLAT": net="CLAT";break;
+                case "SERVER_COLD_INPUT_HOSTNAME": input="HOSTNAME";break;
+                case "SERVER_COLD_INPUT_IPV6_LITERAL": input="IPV6_LITERAL";ipv6=true;break;
+                case "SERVER_COLD_PEER_IPV6": ipv6=true;milestone=Math.max(milestone,1);break;
+                case "ORIGINAL_GO_COLD_IPV6_LINK_NATIVE_L3": ipv6=true;link="NATIVE_L3";break;
+                case "ORIGINAL_GO_COLD_IPV6_LINK_ETHERNET": ipv6=true;link="ETHERNET";break;
+                case "ORIGINAL_GO_COLD_IPV6_LINK_UNSUPPORTED": ipv6=true;link="UNSUPPORTED";break;
+                case "ORIGINAL_GO_COLD_IPV6_OPEN_READY": ipv6=true;milestone=Math.max(milestone,2);break;
+                case "ORIGINAL_GO_COLD_SYN_TX_OK": milestone=Math.max(milestone,3);break;
+                case "ORIGINAL_GO_COLD_IPV6_PATH_RX_PARSE_REJECT": ipv6=true;firstParseRejected++;break;
+                case "ORIGINAL_GO_TCP_SYNACK_SEEN": milestone=Math.max(milestone,4);break;
+                case "ORIGINAL_GO_ADMISSION_VERIFIED": milestone=Math.max(milestone,5);break;
+                case "NATIVE_M4_AND_UID_READY": milestone=Math.max(milestone,6);break;
+                case "STOP_REQUESTED": stop=true;break;
+                default: break;
+            }
+        }
+        void summary(StringBuilder out,boolean current){
+            final String[] milestones={"START","IPV6_PEER_SELECTED","RAW_READY","SYN_SUBMITTED",
+                "SYNACK_SEEN","ADMISSION_VERIFIED","READY"};
+            out.append("cold_ipv6_start_ms=").append(stamp).append(" current=").append(current?1:0)
+                .append(" net=").append(net).append(" input=").append(input).append(" link=").append(link)
+                .append(" highest=").append(milestones[milestone]).append(" stop_requested=").append(stop?1:0)
+                .append(" first_parse_reject_events=").append(firstParseRejected)
+                .append(" attempts_retained=").append(samples.size()).append('\n');
+        }
+    }
+    private static final class Cold6History {
+        final ArrayList<Cold6Start> previous=new ArrayList<>();
+        Cold6Start current;
+        void event(String stamp,String event){
+            if(event.equals("UI_START_TAPPED")||event.equals("START_REQUESTED")){
+                // A normal tap and its service start account for one attempt
+                // group. Auto redial can have its own service start with no tap.
+                if(current!=null&&current.ipv6){
+                    if(previous.size()==MAX_COLD6_PREVIOUS_STARTS)previous.remove(0);
+                    previous.add(current);
+                }
+                current=new Cold6Start(stamp,event.equals("START_REQUESTED"));
+            }else if(current!=null)current.event(event);
+        }
+        void sample(String stamp,String fields){
+            // Never attach a rotated/truncated sample to an unknown start.
+            if(current==null||!current.serviceStart)return;
+            if(current.samples.size()==MAX_COLD6_SAMPLES)current.samples.remove(0);
+            current.ipv6=true;
+            current.samples.add("receipt_ms="+stamp+" "+fields);
+        }
+        void appendEarlier(StringBuilder out){
+            boolean live=current!=null&&current.ipv6;
+            out.append("cold_ipv6_starts_retained=").append(previous.size()+(live?1:0)).append('\n');
+            if(!previous.isEmpty()||live){
+                out.append("cold_ipv6_reject_counts=ALL_LOCAL_FILTER_MATCHES/EXACT_CONFIGURED_TUPLE;EXACT_SYNACK_FLAGS_NOT_PROOF\n");
+            }
+            for(Cold6Start start:previous){
+                start.summary(out,false);
+                for(String fields:start.samples)out.append(fields).append('\n');
+            }
+            if(live)current.summary(out,true);
+        }
+        List<String> currentSamples(){
+            return current==null?java.util.Collections.emptyList():current.samples;
+        }
+    }
     private static boolean validSource(String s){
         if(s==null||s.length()!=40)return false;
         for(int i=0;i<s.length();i++){
@@ -30,14 +112,14 @@ final class RootDiagnosticReport {
         }
         return true;
     }
-    private static void appendSafe(File f,List<String> into,List<String> postauth,List<String> cold6,boolean[] started,RootNormalFecBrief fecBrief){
+    private static void appendSafe(File f,List<String> into,List<String> postauth,Cold6History cold6,boolean[] started,RootNormalFecBrief fecBrief){
         if(!f.isFile()||f.length()<0||f.length()>FILE_BOUND)return;
         try(BufferedReader input=new BufferedReader(new InputStreamReader(
                 new FileInputStream(f),StandardCharsets.US_ASCII))){
             String line;
             int count=0;
             while((line=input.readLine())!=null&&count++<800){
-                if(line.length()<15||line.length()>450||line.charAt(13)!='|')continue;
+                if(line.length()<15||line.length()>RootDiagnosticReceipt.MAX_RECEIPT_LINE||line.charAt(13)!='|')continue;
                 boolean stamp=true;
                 for(int j=0;j<13;j++){
                     if(line.charAt(j)<'0'||line.charAt(j)>'9'){stamp=false;break;}
@@ -46,9 +128,9 @@ final class RootDiagnosticReport {
                 if(stamp&&RootDiagnosticReceipt.safeEventToken(event)){
                     into.add(line);
                     fecBrief.event(event);
+                    cold6.event(line.substring(0,13),event);
                     if(event.equals("START_REQUESTED")||event.equals("UI_START_TAPPED")){
                         postauth.clear();
-                        cold6.clear();
                         started[0]=true;
                     }
                 }
@@ -57,10 +139,7 @@ final class RootDiagnosticReport {
                 }
                 else if(stamp&&started[0]&&event.startsWith(RootDiagnosticReceipt.COLD6_TOKEN)){
                     String fields=event.substring(RootDiagnosticReceipt.COLD6_TOKEN.length());
-                    if(RootDiagnosticReceipt.safeCold6Fields(fields)){
-                        if(cold6.size()==MAX_COLD6_SAMPLES)cold6.remove(0);
-                        cold6.add("receipt_ms="+line.substring(0,13)+" "+fields);
-                    }
+                    if(RootDiagnosticReceipt.safeCold6Fields(fields))cold6.sample(line.substring(0,13),fields);
                 }
                 else if(stamp&&started[0]&&event.startsWith(RootDiagnosticReceipt.POSTAUTH_TOKEN)){
                     String fields=event.substring(RootDiagnosticReceipt.POSTAUTH_TOKEN.length());
@@ -363,7 +442,7 @@ final class RootDiagnosticReport {
         if(appFilesDir==null)throw new IllegalArgumentException("missing app files");
         ArrayList<String> events=new ArrayList<>();
         ArrayList<String> postauth=new ArrayList<>();
-        ArrayList<String> cold6=new ArrayList<>();
+        Cold6History cold6=new Cold6History();
         boolean[] started={false};
         RootNormalFecBrief fecBrief=new RootNormalFecBrief();
         appendSafe(new File(appFilesDir,"wbd-root-diagnostic.txt.previous"),events,postauth,cold6,started,fecBrief);
@@ -545,10 +624,11 @@ final class RootDiagnosticReport {
         // Older releases could persist optional debug payloads. Do not
         // forward any of them in this app's user-shareable receipt.
         out.append("native_legacy_debug_export=OMITTED_STAGE_ONLY\n");
-        out.append("cold_ipv6_samples_current_start_only=").append(cold6.size()).append('\n');
-        if(!cold6.isEmpty())
+        if(!cold6.previous.isEmpty()||!cold6.currentSamples().isEmpty())
             out.append("cold_ipv6_dev_counters=SELECTED_INTERFACE_IPV6_BASE_HEADER_KERNEL_COPY_NOT_WIRE_PROOF\n");
-        for(String fields:cold6)out.append(fields).append('\n');
+        cold6.appendEarlier(out);
+        out.append("cold_ipv6_samples_current_start_only=").append(cold6.currentSamples().size()).append('\n');
+        for(String fields:cold6.currentSamples())out.append(fields).append('\n');
         out.append("postauth_stage_samples_current_start_only=").append(postauth.size()).append('\n');
         for(String fields:postauth)out.append(fields).append('\n');
         fecBrief.append(out);

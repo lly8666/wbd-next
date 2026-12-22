@@ -5,7 +5,10 @@ package faketcp
 import (
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"log"
+	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -23,11 +26,107 @@ type IPv6ColdObservation struct {
 	start          time.Time
 	tap            string
 	sent, accepted atomic.Uint32
+
+	// Only rejected reads take this lock. No additional work on accepted DATA.
+	rxMu                    sync.Mutex
+	rxAttached, rxRecording bool
+	rxRejects               ipv6ColdRejectCounts
 }
 
 type ipv6ColdCounts struct {
 	tx, rx, synack, rst                                   uint32
 	unreachable, tooBig, timeExceeded, parameter, dropped uint32
+}
+
+type coldIPv6Reject uint8
+
+const (
+	cold6Frame coldIPv6Reject = iota
+	cold6IPHeader
+	cold6IPLength
+	cold6TCPHeader
+	cold6TCPChecksum
+	cold6Local
+	cold6Other
+	cold6RejectCount
+)
+
+var cold6RejectLabels = [cold6RejectCount]string{
+	"rx_frame", "rx_ip_header", "rx_ip_length", "rx_tcp_header",
+	"rx_tcp_checksum", "rx_local", "rx_other",
+}
+
+type ipv6ColdRejectCounts struct {
+	all, exact  [cold6RejectCount]uint32
+	exactSYNACK uint32
+}
+
+// AttachIPv6ColdReceive observes the existing endpoint's rejection branches.
+// The owner calls this before starting the sole cold read goroutine.
+func (o *IPv6ColdObservation) AttachIPv6ColdReceive(raw ColdRawEndpoint) {
+	e, ok := raw.(*rawIPv6Endpoint)
+	if o == nil || !ok || e.local != o.flow.LocalIP6 || e.io.receivePort != o.flow.LocalPort {
+		return
+	}
+	o.rxAttached, o.rxRecording = true, true
+	e.coldObservation = o
+}
+
+func cold6RejectReason(ip []byte, err error) coldIPv6Reject {
+	switch {
+	case ip == nil:
+		return cold6Frame
+	case err == nil:
+		return cold6Local
+	case errors.Is(err, ErrShortPacket):
+		return cold6IPLength
+	case errors.Is(err, ErrNotIPv6TCP):
+		return cold6IPHeader
+	case errors.Is(err, ErrBadTCPHeader):
+		// ParseIPv6TCP returns this value only for a bad data offset or
+		// checksum. Classify its rejection without redoing the checksum
+		// or changing what the parser (or caller) accepts.
+		if len(ip) < 60 {
+			return cold6IPLength
+		}
+		tcpLen := int(ip[52]>>4) * 4
+		if tcpLen < 20 || tcpLen > len(ip)-40 {
+			return cold6TCPHeader
+		}
+		return cold6TCPChecksum
+	default:
+		return cold6Other
+	}
+}
+
+func (o *IPv6ColdObservation) recordReceiveReject(ip []byte, err error) {
+	o.rxMu.Lock()
+	defer o.rxMu.Unlock()
+	if !o.rxRecording {
+		return
+	}
+	k := cold6RejectReason(ip, err)
+	o.rxRejects.all[k]++
+	// The cold socket's filter checks local address/port only. These
+	// counters require both addresses and both ports, but this is still
+	// an unverified packet header, not evidence of server identity.
+	if len(ip) < 54 || ip[0]>>4 != 6 || ip[6] != unix.IPPROTO_TCP ||
+		[16]byte(ip[8:24]) != o.flow.PeerIP6 || [16]byte(ip[24:40]) != o.flow.LocalIP6 ||
+		binary.BigEndian.Uint16(ip[40:42]) != o.flow.PeerPort ||
+		binary.BigEndian.Uint16(ip[42:44]) != o.flow.LocalPort {
+		return
+	}
+	o.rxRejects.exact[k]++
+	if ip[53]&(FlagSYN|FlagACK) == FlagSYN|FlagACK {
+		o.rxRejects.exactSYNACK++
+	}
+}
+
+func (o *IPv6ColdObservation) finishReceive() (ipv6ColdRejectCounts, bool) {
+	o.rxMu.Lock()
+	defer o.rxMu.Unlock()
+	o.rxRecording = false
+	return o.rxRejects, o.rxAttached
 }
 
 type coldIPv6Check struct {
@@ -191,8 +290,16 @@ func (o *IPv6ColdObservation) collect() (c ipv6ColdCounts) {
 // distinguishes attempts in an operator's optional server-side counters.
 func (o *IPv6ColdObservation) Finish(result string) {
 	ms := time.Since(o.start).Milliseconds()
+	rejects, attached := o.finishReceive()
 	c := o.collect()
-	log.Printf("V4_PUBLIC_ANDROID_COLD6_SAMPLE role=client result=%s tap=%s ifindex=%d sport=%d elapsed_ms=%d send=%d accepted=%d dev_tx=%d dev_rx=%d synack=%d rst=%d unreachable=%d too_big=%d time_exceeded=%d param_problem=%d dropped=%d",
+	var extra strings.Builder
+	if attached {
+		for k, label := range cold6RejectLabels {
+			fmt.Fprintf(&extra, " %s=%d/%d", label, rejects.all[k], rejects.exact[k])
+		}
+		fmt.Fprintf(&extra, " rx_exact_reject_synack=%d", rejects.exactSYNACK)
+	}
+	log.Printf("V4_PUBLIC_ANDROID_COLD6_SAMPLE role=client result=%s tap=%s ifindex=%d sport=%d elapsed_ms=%d send=%d accepted=%d dev_tx=%d dev_rx=%d synack=%d rst=%d unreachable=%d too_big=%d time_exceeded=%d param_problem=%d dropped=%d%s",
 		result, o.tap, o.ifindex, o.flow.LocalPort, ms, o.sent.Load(), o.accepted.Load(),
-		c.tx, c.rx, c.synack, c.rst, c.unreachable, c.tooBig, c.timeExceeded, c.parameter, c.dropped)
+		c.tx, c.rx, c.synack, c.rst, c.unreachable, c.tooBig, c.timeExceeded, c.parameter, c.dropped, extra.String())
 }

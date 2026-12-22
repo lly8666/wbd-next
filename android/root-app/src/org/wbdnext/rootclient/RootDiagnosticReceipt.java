@@ -681,18 +681,24 @@ final class RootDiagnosticReceipt {
     static final String COLD6_TOKEN="NATIVE_COLD6_SAMPLE ";
     private static final String COLD6_PREFIX="V4_PUBLIC_ANDROID_COLD6_SAMPLE role=client ";
     private static final String NUMBER="(?:0|[1-9][0-9]{0,9})";
+    private static final String REJECT_PAIR=NUMBER+"/"+NUMBER;
+    private static final int COLD6_MAX_FIELDS=480;
+    static final int MAX_RECEIPT_LINE=520;
     private static final java.util.regex.Pattern COLD6_FIELDS=java.util.regex.Pattern.compile(
         "result=(?:established|not_established|send_error|stopped) "+
         "tap=(?:ready|unavailable|socket_error|filter_error|bind_error|read_error|limit|stats_unavailable) "+
         "ifindex="+NUMBER+" sport=[1-9][0-9]{0,4} elapsed_ms="+NUMBER+" send="+NUMBER+
         " accepted="+NUMBER+" dev_tx="+NUMBER+" dev_rx="+NUMBER+" synack="+NUMBER+" rst="+NUMBER+
         " unreachable="+NUMBER+" too_big="+NUMBER+" time_exceeded="+NUMBER+
-        " param_problem="+NUMBER+" dropped="+NUMBER);
+        " param_problem="+NUMBER+" dropped="+NUMBER+
+        "(?: rx_frame="+REJECT_PAIR+" rx_ip_header="+REJECT_PAIR+" rx_ip_length="+REJECT_PAIR+
+        " rx_tcp_header="+REJECT_PAIR+" rx_tcp_checksum="+REJECT_PAIR+" rx_local="+REJECT_PAIR+
+        " rx_other="+REJECT_PAIR+" rx_exact_reject_synack="+NUMBER+")?");
     static boolean safeCold6Fields(String fields){
-        return fields!=null&&fields.length()<=320&&COLD6_FIELDS.matcher(fields).matches();
+        return fields!=null&&fields.length()<=COLD6_MAX_FIELDS&&COLD6_FIELDS.matcher(fields).matches();
     }
     static String cold6Fields(String line){
-        if(line==null||line.length()>395)return null;
+        if(line==null||line.length()>COLD6_MAX_FIELDS+COLD6_PREFIX.length()+20)return null;
         int start=OriginalGoMilestones.goTimePrefix(line)?20:0;
         if(!line.startsWith(COLD6_PREFIX,start))return null;
         String fields=line.substring(start+COLD6_PREFIX.length());
@@ -702,7 +708,7 @@ final class RootDiagnosticReceipt {
         String fields=cold6Fields(line);
         if(fields==null)return false;
         return appendReceipt((Long.toString(System.currentTimeMillis())+"|"+COLD6_TOKEN+
-            fields+"\n").getBytes(StandardCharsets.US_ASCII),360);
+            fields+"\n").getBytes(StandardCharsets.US_ASCII),MAX_RECEIPT_LINE);
     }
 
     synchronized boolean recordNormalNativeReadback(String line){

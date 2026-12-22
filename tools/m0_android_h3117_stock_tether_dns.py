@@ -17,7 +17,8 @@ from m0_android_root_managed_dns_check import ManagedZone, EXCLUDED_PACKAGE
 
 VERSION=os.environ.get("WBD_ANDROID_FIXTURE_VERSION","3117")
 PACKAGE = {"3117":"org.wbdnext.rootclient.h3117v6","3118":"org.wbdnext.rootclient.h3118dnsreply",
-           "3120":"org.wbdnext.rootclient.h3120ipv6diag"}[VERSION]
+           "3120":"org.wbdnext.rootclient.h3120ipv6diag",
+           "3121":"org.wbdnext.rootclient.h3121ipv6diag"}[VERSION]
 SOURCE = os.environ["PRODUCT"]
 assert re.fullmatch(r"[0-9a-f]{40}",SOURCE)
 APK = Path("candidate/WBD-Root-0."+VERSION+"-amd64.apk").resolve()
@@ -184,8 +185,29 @@ def export_cold6_from_actual_ui(work, appdir, uid, fields):
     # input to exercise the public Settings export (no app Root manager).
     now=int(time.time()*1000)
     receipt=work/"android-test-receipt.txt"
-    receipt.write_text(f"{now}|START_REQUESTED\n{now}|NATIVE_COLD6_SAMPLE {fields}\n"+
-                       f"{now}|NATIVE_COLD6_SAMPLE {fields} payload=fixture_private\n")
+    if VERSION=="3121":
+        # Preserve a real hosted owned-Wi-Fi native sample across a second,
+        # synthetic cellular start. No claim about a physical modem.
+        prior=now-1000
+        observed = dict(x.split("=", 1) for x in fields.split())
+        simulated = observed.copy()
+        simulated.update(result="not_established", elapsed_ms="6000", send="6",
+            accepted="6", dev_tx="6", dev_rx="1", synack="1", rx_tcp_checksum="1/1", rx_exact_reject_synack="1")
+        current=" ".join(f"{k}={v}" for k,v in simulated.items())
+        staged=[f"{prior-1}|UI_START_TAPPED", f"{prior}|START_REQUESTED",
+                f"{prior+1}|SERVER_COLD_NETWORK_WIFI", f"{prior+2}|SERVER_COLD_PEER_IPV6",
+                f"{prior+3}|ORIGINAL_GO_COLD_IPV6_LINK_ETHERNET",
+                f"{prior+4}|NATIVE_COLD6_SAMPLE {fields}", f"{prior+5}|NATIVE_M4_AND_UID_READY",
+                f"{now-1}|UI_START_TAPPED", f"{now}|START_REQUESTED",
+                f"{now+1}|SERVER_COLD_NETWORK_CELLULAR", f"{now+2}|SERVER_COLD_INPUT_IPV6_LITERAL",
+                f"{now+3}|ORIGINAL_GO_COLD_IPV6_LINK_NATIVE_L3",
+                f"{now+4}|ORIGINAL_GO_COLD_SYN_TX_OK", f"{now+5}|ORIGINAL_GO_COLD_IPV6_PATH_RX_PARSE_REJECT",
+                f"{now+6}|NATIVE_COLD6_SAMPLE {current}",
+                f"{now+7}|NATIVE_COLD6_SAMPLE {current} payload=fixture_private"]
+        receipt.write_text("\n".join(staged)+"\n")
+    else:
+        receipt.write_text(f"{now}|START_REQUESTED\n{now}|NATIVE_COLD6_SAMPLE {fields}\n"+
+                           f"{now}|NATIVE_COLD6_SAMPLE {fields} payload=fixture_private\n")
     target=appdir+"/wbd-root-diagnostic.txt"
     remote="/data/local/tmp/h3120-export-test-receipt"
     f.adb("push",receipt,remote,timeout=20)
@@ -250,8 +272,20 @@ def export_cold6_from_actual_ui(work, appdir, uid, fields):
             result=f.guest("cat",files[0],timeout=8)
             return result if result else None
         saved=f.wait_for(written_txt,15,"diagnostic TXT was not saved to the chosen location")
-        assert "source="+SOURCE in saved and "cold_ipv6_samples_current_start_only=1" in saved
-        assert "receipt_ms="+str(now)+" "+fields in saved and "fixture_private" not in saved
+        # This signed fixture carries amd64 only. UI signedSource() reports
+        # only the ARM asset; setup_candidate has verified the exact amd64
+        # APK source and native hashes independently.
+        assert "source=UNAVAILABLE\n" in saved and "cold_ipv6_samples_current_start_only=1" in saved
+        assert "fixture_private" not in saved
+        if VERSION=="3121":
+            assert "cold_ipv6_starts_retained=2" in saved
+            assert f"cold_ipv6_start_ms={prior} current=0 net=WIFI input=UNKNOWN link=ETHERNET highest=READY" in saved
+            assert f"receipt_ms={prior+4} {fields}" in saved
+            assert f"cold_ipv6_start_ms={now} current=1 net=CELLULAR input=IPV6_LITERAL link=NATIVE_L3 highest=SYN_SUBMITTED" in saved
+            assert f"receipt_ms={now+6} {current}" in saved
+            assert "rx_tcp_checksum=1/1" in saved and "rx_exact_reject_synack=1" in saved
+            return "SIGNED_APK_SETTINGS_EXPORT_SAF_TWO_STARTS_ONE_NATIVE_ONE_SYNTHETIC"
+        assert "receipt_ms="+str(now)+" "+fields in saved
         return "SIGNED_APK_SETTINGS_EXPORT_SAF_FROM_NATIVE_RECEIPT_FIXTURE"
     finally:
         f.PACKAGE,f.ACTIVITY=before
@@ -260,7 +294,7 @@ def export_cold6_from_actual_ui(work, appdir, uid, fields):
 def main(report):
     assert os.environ.get("GITHUB_ACTIONS") == "true"
     assert os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted"
-    branch = "experiment/m0-win-android-integration-h3085" if VERSION=="3120" else "fix/android-ipv6-tether-isolation"
+    branch = "experiment/m0-win-android-integration-h3085" if VERSION in ("3120","3121") else "fix/android-ipv6-tether-isolation"
     assert os.environ.get("GITHUB_REF") == "refs/heads/"+branch
     assert os.environ["GITHUB_SHA"] == f.run("git", "rev-parse", "HEAD").strip()
     with tempfile.TemporaryDirectory(prefix="wbd-owned-h3117-") as td:
@@ -347,13 +381,15 @@ def main(report):
                                      True, fixed6=True, test_roster=True) as detail:
                             assert "V4_PUBLIC_ACTUAL_PEER_SYNACK_MSS" in detail.read_text()
                             report["outer"] = "SELECTED_NETWORK_IPV6_AUTHENTICATED_READY_FIXED6"
-                            if VERSION=="3120":
+                            if VERSION in ("3120","3121"):
                                 lines=re.findall(r"V4_PUBLIC_ANDROID_COLD6_SAMPLE role=client ([^\n]+)",detail.read_text())
                                 assert len(lines)==1,lines
                                 counts=dict(v.split("=",1) for v in lines[0].split())
                                 assert counts["result"]=="established" and counts["tap"]=="ready",counts
                                 assert all(int(counts[k])>0 for k in ("accepted","dev_tx","dev_rx","synack")),counts
                                 assert counts["dropped"]=="0",counts
+                                if VERSION=="3121":
+                                    assert counts["rx_tcp_checksum"]=="0/0" and counts["rx_exact_reject_synack"]=="0",counts
                                 report["cold6_on_avd"]=counts
                                 export_sample=lines[0]
                             report["stage"] = "UNMANAGED_STOCK_DNS_AND_APP_GUARD"
@@ -422,7 +458,7 @@ def main(report):
                     report["stop"] = normal_dns(client, "stop", authority)
                     set_upstream(f.SERVER4)
                     first_ipv4_udp(client, "stopped_v4", authority, counters, report)
-                    if VERSION=="3120":
+                    if VERSION in ("3120","3121"):
                         report["cold6_export"]=export_cold6_from_actual_ui(work,appdir,uid,export_sample)
                     for family in ("-4", "-6"):
                         assert not re.search(r"(?m)^(836[0-9]|837[0-5]|838[2-9]|839[0-6]):", f.guest("ip", family, "rule", "show"))

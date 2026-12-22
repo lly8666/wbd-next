@@ -275,6 +275,8 @@ type rawIPv6Endpoint struct {
 	ipOffset int
 	// Cold reader only, under recvMu. Never retain packet contents.
 	reportedRX bool
+	// Set once by the Android diagnostic before the read goroutine starts.
+	coldObservation *IPv6ColdObservation
 }
 
 // AF_PACKET sock-dgram strips link framing for actual native L3 devices.
@@ -484,10 +486,16 @@ func (e *rawIPv6Endpoint) ReadSegment() (Segment, []byte, error) {
 			if ip == nil { log.Print("V4_PUBLIC_ANDROID_COLD_IPV6_PATH role=client class=RX_FRAME_REJECT") }
 		}
 		if ip == nil {
+			if e.coldObservation != nil {
+				e.coldObservation.recordReceiveReject(nil, nil)
+			}
 			continue
 		}
 		seg, err := ParseIPv6TCP(ip)
 		if err != nil || seg.DstIP6 != e.local || seg.DstPort != s.receivePort {
+			if e.coldObservation != nil {
+				e.coldObservation.recordReceiveReject(ip, err)
+			}
 			if runtime.GOOS == "android" && firstFrame {
 				log.Print("V4_PUBLIC_ANDROID_COLD_IPV6_PATH role=client class=RX_PARSE_REJECT")
 			}
