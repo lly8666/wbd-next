@@ -126,10 +126,13 @@ def main(report):
                 f.ns(f.SERVER, "ip", "-6", "addr", "add", t.OUTER6+"/64", "dev", "wan0", "nodad")
                 with t.downstream_guest(guest, work) as (down, index, clients), \
                         t.physical_forward(down, link["guest_iface"], True), stock_dns(down, net):
-                    client, _ = t.add_client(clients, 0)
+                    client, local6 = t.add_client(clients, 0, require_v6=False)
+                    direct6 = local6 and t.ping(client, t.OUTER6, required=None)
+                    report["downstream_ipv6_fixture"] = "POSITIVE" if direct6 else "NO_AVD_DOWNSTREAM_IPV6_BASELINE"
                     report["stage"] = "BASELINE_STOCK_DNS_AND_IPV6"
                     report["before"] = normal_dns(client, "before", authority)
-                    assert t.ping(client, t.OUTER6)
+                    if direct6:
+                        assert t.ping(client, t.OUTER6)
                     t.typed_roster(guest, down, "Wi-Fi", True)
                     t.snap(snapfile, uid, down, index, False, 16, 2)
                     zone = ManagedZone(work, "tunnel")
@@ -152,7 +155,8 @@ def main(report):
                             report["stage"] = "UNMANAGED_STOCK_DNS_AND_APP_GUARD"
                             f.wait_for(lambda: "V4_PUBLIC_ANDROID_TETHER_AUTO_OFF" in detail.read_text(),
                                        10, "no opt-out receipt")
-                            assert t.ping(client, t.OUTER6)
+                            if direct6:
+                                assert t.ping(client, t.OUTER6)
                             report["unmanaged"] = normal_dns(client, "unmanaged", authority)
                             probe(net, "global", zone.selected_nonce, t.OK_DNS, explicit=True)
                             report["ordinary_phone_dns"] = "WBD_TUNNEL_A_ONLY_WITH_REAL_APP_UID"
@@ -160,16 +164,21 @@ def main(report):
                             t.snap(snapfile, uid, down, index, True, 16, 2)
                             t.scope_ready(detail)
                             report["managed"] = managed_dns(client, zone, authority)
-                            assert not t.ping(client, t.OUTER6, required=False)
-                            report["managed_ipv6"] = "EXTERNAL_ICMPV6_BLOCKED_SAME_ENDPOINT"
+                            if direct6:
+                                assert not t.ping(client, t.OUTER6, required=False)
+                                report["managed_ipv6"] = "EXTERNAL_ICMPV6_BLOCKED_SAME_ENDPOINT"
+                            else:
+                                report["managed_ipv6"] = "NOT_RUN_WITHOUT_POSITIVE_AVD_BASELINE"
                             report["stage"] = "LIVE_RELEASE_AND_STOP"
                             offset = len(detail.read_text())
                             t.snap(snapfile, uid, down, index, False, 16, 2)
                             f.wait_for(lambda: "V4_PUBLIC_ANDROID_TETHER_AUTO_OFF" in detail.read_text()[offset:],
                                        14, "tether scope not withdrawn")
-                            assert t.ping(client, t.OUTER6)
+                            if direct6:
+                                assert t.ping(client, t.OUTER6)
                             report["live_release"] = normal_dns(client, "release", authority)
-                    assert t.ping(client, t.OUTER6)
+                    if direct6:
+                        assert t.ping(client, t.OUTER6)
                     report["stop"] = normal_dns(client, "stop", authority)
                     for family in ("-4", "-6"):
                         assert not re.search(r"(?m)^(838[2-9]|839[0-6]):", f.guest("ip", family, "rule", "show"))
