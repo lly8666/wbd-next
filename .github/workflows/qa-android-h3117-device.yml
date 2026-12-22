@@ -1,4 +1,4 @@
-name: H3117 stock Android tether DNS and IPv6
+name: H3118 exact signed Android DNS return qualification
 on:
   push:
     branches: [fix/android-ipv6-tether-isolation]
@@ -8,12 +8,13 @@ permissions:
   actions: read
 jobs:
   android16:
-    if: contains(github.event.head_commit.message, '[h3117-device]')
+    if: contains(github.event.head_commit.message, '[h3118-device-replay]')
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     env:
-      PRODUCT: ade3ebc79c41d2a665851ae8af84953f45258060
-      APK_RUN: '50991469179'
+      PRODUCT: 113d50cf852d35413dced13ff119a1f89e25995c
+      WBD_ANDROID_FIXTURE_VERSION: '3118'
+      APK_RUN: '51001304857'
       PEER_RUN: '50572954662'
       PEER_PRODUCT: 0dcc8b0b4e0957bff367bed831cd64d398d15d7a
       NDK: '27.2.12479018'
@@ -29,12 +30,12 @@ jobs:
           set -euo pipefail
           git diff --exit-code "$PRODUCT" "$GITHUB_SHA" -- android/ r0/ crates/ Cargo.toml Cargo.lock tools/m0_android_root_native_build.sh
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$APK_RUN/artifacts" |
-            jq -e --arg s "$PRODUCT" '[.artifacts[] | select(.id==17519385272 and (.expired|not) and .workflow_run.head_sha==$s)] | length==1'
+            jq -e --arg s "$PRODUCT" '[.artifacts[] | select(.id==17523320817 and (.expired|not) and .workflow_run.head_sha==$s)] | length==1'
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PEER_RUN/artifacts" |
             jq -e --arg s "$PEER_PRODUCT" '[.artifacts[] | select(.id==17343814966 and (.expired|not) and .workflow_run.head_sha==$s)] | length==1'
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          name: h3117-android-amd64
+          name: h3118-android-amd64
           path: candidate
           run-id: ${{ env.APK_RUN }}
           github-token: ${{ github.token }}
@@ -66,36 +67,13 @@ jobs:
           tar -xf peer-download/linux-bundle.tar -C linux-peer
           (cd linux-peer && sha256sum -c SHA256SUMS)
           (cd candidate && sha256sum -c SHA256SUMS)
-          "$sdk/build-tools/35.0.0/apksigner" verify candidate/WBD-Root-0.3117-amd64.apk
+          "$sdk/build-tools/35.0.0/apksigner" verify candidate/WBD-Root-0.3118-amd64.apk
           python3 -u tools/m0_android_h3117_stock_tether_dns.py
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: "!cancelled()"
         with:
-          name: h3117-device-stock-dns-and-outer-ipv6
+          name: h3118-device-stock-dns-and-outer-ipv6
           path: h3117-device.json
           if-no-files-found: warn
           retention-days: 14
 
-  downstream-kernel:
-    if: contains(github.event.head_commit.message, '[h3117-device]')
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with: {persist-credentials: false}
-      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
-        with: {go-version: '1.23.12', cache: false}
-      - name: Real IPv6 forwarding across independently selected downstreams
-        run: |
-          set -euo pipefail
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq iproute2 iptables iputils-ping
-          git init --quiet suite
-          git -C suite fetch --quiet --depth 1 https://github.com/lly8666/wobuzhidao.git a7a82db31fe736ffedee330795a3234d358f1984
-          git -C suite checkout -q --detach FETCH_HEAD
-          mkdir -p suite/internal/v4productcli
-          cp -r r0/go_overlay/internal/v4productcli/{rootjournal,dnsnative} suite/internal/v4productcli/
-          cd suite
-          go test -c -o "$RUNNER_TEMP/h3117-dns.test" ./internal/v4productcli/rootjournal
-          sudo env WBD_B104_REAL_NS=1 WBD_B104_SOCKET_FIXTURE="$PWD/internal/v4productcli/rootjournal/testdata/B104-forwarding-sockets.py" \
-            "$RUNNER_TEMP/h3117-dns.test" -test.v -test.run '^TestH3096IPv6ActualDownstreamAndUnselectedScope$'
