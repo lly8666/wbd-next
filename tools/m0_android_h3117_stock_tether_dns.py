@@ -316,8 +316,9 @@ def real_default_network_picker(net, dev):
             parts=re.fullmatch(r"\s*本机 IPv4："+re.escape(f.CLIENT4)+r"\s*本机 IPv6：(.*)",row[len(prefix):],re.S)
             assert parts,row
             return {ip_address(x.removesuffix("（临时）")) for x in parts[1].split()}
-        kernel=json.loads(f.guest("ip","-j","-6","addr","show","dev",dev))
-        assigned={ip_address(a["local"]) for a in kernel[0]["addr_info"] if a["scope"]=="global"}
+        # Android's bundled ip output omits the JSON scope field on some builds.
+        kernel=f.guest("ip","-o","-6","addr","show","dev",dev)
+        assigned={ip_address(a) for a in re.findall(r"\binet6\s+([0-9a-f:]+)/",kernel,re.I)}
         visible=ui_addresses(network_row())
         assert visible and visible<=assigned and all(a in owned for a in visible)
         f.click(f.find_view("M0_NETWORK_PICKER",scroll=True))

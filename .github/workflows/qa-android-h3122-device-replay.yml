@@ -1,0 +1,77 @@
+name: H3122 Android exact-APK device replay
+on:
+  push:
+    branches: [experiment/m0-win-android-integration-h3085]
+    paths: [.github/workflows/qa-android-h3122-device-replay.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  android16:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      PRODUCT: e85a6c543422038cc545c7ce2d8c213965888de7
+      PRODUCT_RUN: '51081501400'
+      WBD_ANDROID_FIXTURE_VERSION: '3122'
+      PEER_RUN: '50572954662'
+      PEER_PRODUCT: 0dcc8b0b4e0957bff367bed831cd64d398d15d7a
+      NDK: '27.2.12479018'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {fetch-depth: 32, persist-credentials: false}
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
+        with: {distribution: temurin, java-version: '17'}
+      - name: Check candidate and unchanged peer provenance
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git diff --exit-code "$PRODUCT" "$GITHUB_SHA" -- android/ r0/ crates/ Cargo.toml Cargo.lock tools/m0_android_root_native_build.sh
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PRODUCT_RUN/artifacts" |
+            jq -e --arg s "$PRODUCT" '[.artifacts[] | select(.id==17556168342 and (.expired|not) and .workflow_run.head_sha==$s)] | length==1'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PEER_RUN/artifacts" |
+            jq -e --arg s "$PEER_PRODUCT" '[.artifacts[] | select(.id==17343814966 and (.expired|not) and .workflow_run.head_sha==$s)] | length==1'
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: h3122-android-amd64
+          path: candidate
+          run-id: ${{ env.PRODUCT_RUN }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: m0-android-root-linux-peer
+          path: peer-download
+          run-id: ${{ env.PEER_RUN }}
+          github-token: ${{ github.token }}
+      - name: Verify original package and boot isolated API 36
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: |
+          set -euo pipefail
+          test -c /dev/kvm && test -c /dev/net/tun
+          if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm; fi
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq iproute2 iptables iputils-ping openssl libpulse0 dnsmasq-base tcpdump bind9-dnsutils
+          sdk="${ANDROID_HOME:?}"
+          "$sdk/cmdline-tools/latest/bin/sdkmanager" --install 'platforms;android-35' 'build-tools;35.0.0' \
+            'platform-tools' 'emulator' 'system-images;android-36;default;x86_64' "ndk;$NDK"
+          export PATH="$sdk/platform-tools:$PATH"
+          "$sdk/ndk/$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android28-clang" \
+            -O2 -Wall -Wextra -Werror tools/m0_android_h3096_testwire.c -o "$RUNNER_TEMP/h3096-android-wire"
+          "$sdk/ndk/$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android28-clang" \
+            -O2 -Wall -Wextra -Werror tools/m0_android_h3117_reverse_witness.c -o "$RUNNER_TEMP/h3117-reverse-witness"
+          cc -O2 -Wall -Wextra -Werror tools/m0_android_h3096_testwire.c -o "$RUNNER_TEMP/h3096-linux-wire"
+          mkdir linux-peer
+          tar -xf peer-download/linux-bundle.tar -C linux-peer
+          (cd linux-peer && sha256sum -c SHA256SUMS)
+          (cd candidate && sha256sum -c SHA256SUMS)
+          "$sdk/build-tools/35.0.0/apksigner" verify candidate/WBD-Root-0.3122-amd64.apk
+          python3 -u tools/m0_android_h3117_stock_tether_dns.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: "!cancelled()"
+        with:
+          name: h3122-exact-apk-device-replay
+          path: h3117-device.json
+          if-no-files-found: warn
+          retention-days: 14
