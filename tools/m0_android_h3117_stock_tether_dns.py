@@ -201,17 +201,38 @@ def export_cold6_from_actual_ui(work, appdir, uid, fields):
         f.launch_menu()
         f.click_tab("设置")
         f.click(f.find_view("诊断与恢复",scroll=True))
+        resolved=f.guest("cmd","package","resolve-activity","--brief","-a",
+                         "android.intent.action.CREATE_DOCUMENT","-c",
+                         "android.intent.category.OPENABLE","-t","text/plain")
+        component=next((x.strip() for x in resolved.splitlines()
+                        if re.fullmatch(r"[\w.]+/[\w.]+",x.strip())),None)
+        assert component,("stock text document picker unavailable",resolved)
+        picker=component.split("/")[0]
         f.click(f.find_view("导出诊断",scroll=True))
+        shown=[]
         def save_button():
-            return next((n for n in f.window().iter("node") if
-                str(n.get("resource-id","")).endswith(":id/action_menu_save") or
-                n.get("text","").upper()=="SAVE"),None)
-        f.wait_for(save_button,7,"DocumentsUI save not visible")
-        f.click(save_button())
-        output="/sdcard/Download/wbd-root-safe-diagnostic.txt"
-        f.wait_for(lambda:f.guest("sh","-c",f"if test -s {output}; then echo saved; else echo pending; fi",timeout=8).strip()=="saved",
-                   12,"diagnostic TXT was not saved to Downloads")
-        saved=f.guest("cat",output)
+            nodes=list(f.window().iter("node"))
+            shown[:]=[(n.get("package"), n.get("resource-id"),
+                       n.get("class"), n.get("text"), n.get("content-desc"))
+                      for n in nodes if n.get("text") or n.get("resource-id") or n.get("content-desc")]
+            return next((n for n in nodes if n.get("package")==picker and
+                n.get("enabled")=="true" and n.get("clickable")=="true" and (
+                    n.get("resource-id","").rsplit("/",1)[-1] in ("action_menu_save","button_save","save") or
+                    n.get("text","").casefold() in ("save","保存") or
+                    n.get("content-desc","").casefold() in ("save","保存"))),None)
+        try:
+            f.click(f.wait_for(save_button,18,"DocumentsUI save not visible"))
+        except (RuntimeError, TimeoutError):
+            print("H3120_PICKER",component,shown[-40:],flush=True)
+            raise
+        def written_txt():
+            files=f.guest("find","/storage/emulated/0","-maxdepth","5","-type","f","-name",
+                          "wbd-root-safe-diagnostic.txt",timeout=10).splitlines()
+            if len(files)!=1:
+                return None
+            result=f.guest("cat",files[0],timeout=8)
+            return result if result else None
+        saved=f.wait_for(written_txt,15,"diagnostic TXT was not saved to the chosen location")
         assert "source="+SOURCE in saved and "cold_ipv6_samples_current_start_only=1" in saved
         assert "receipt_ms="+str(now)+" "+fields in saved and "fixture_private" not in saved
         return "SIGNED_APK_SETTINGS_EXPORT_SAF_FROM_NATIVE_RECEIPT_FIXTURE"

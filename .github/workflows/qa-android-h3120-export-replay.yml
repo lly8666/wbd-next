@@ -1,0 +1,55 @@
+name: H3120 Android diagnostic export replay
+on:
+  push:
+    branches: [experiment/m0-win-android-integration-h3085]
+    paths: [.github/workflows/qa-android-h3120-export-replay.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  android16-export:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    env:
+      PRODUCT: 39f2a89e8fcddd2a3ffb82ef6301001a642c17a5
+      ORIGINAL_RUN: '51011965254'
+      WBD_ANDROID_FIXTURE_VERSION: '3120'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {fetch-depth: 32, persist-credentials: false}
+      - name: Check initial signed candidate and native witness identity
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git diff --exit-code "$PRODUCT" "$GITHUB_SHA" -- android/ r0/ crates/
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$ORIGINAL_RUN/artifacts" |
+            jq -e --arg s "$PRODUCT" '
+              [.artifacts[]|select((.expired|not) and .workflow_run.head_sha==$s)|
+                select((.id==17526873422 and .digest=="sha256:8e4fe1c335799c861ec34283aa1723ad4e3903d35640738f49588a852566b1b3") or
+                       (.id==17527971787 and .digest=="sha256:218fd4c03b698ae0b7933ab86ff110767e7e87490936dcf0179a53024eda1828"))] | length==2'
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: h3120-android-amd64
+          path: candidate
+          run-id: ${{ env.ORIGINAL_RUN }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: h3120-device-stock-dns-and-outer-ipv6
+          path: native-witness
+          run-id: ${{ env.ORIGINAL_RUN }}
+          github-token: ${{ github.token }}
+      - name: Tap export and save through stock Android 16 files UI
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: |
+          set -euo pipefail
+          test -c /dev/kvm && test -c /dev/net/tun
+          if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm; fi
+          sdk="${ANDROID_HOME:?}"
+          "$sdk/cmdline-tools/latest/bin/sdkmanager" --install 'build-tools;35.0.0' 'platform-tools' 'emulator' 'system-images;android-36;default;x86_64'
+          export PATH="$sdk/platform-tools:$PATH"
+          (cd candidate && sha256sum -c SHA256SUMS)
+          "$sdk/build-tools/35.0.0/apksigner" verify candidate/WBD-Root-0.3120-amd64.apk
+          python3 -u tools/m0_android_h3120_export_replay.py
