@@ -40,7 +40,7 @@ jobs:
           path: native-witness
           run-id: ${{ env.ORIGINAL_RUN }}
           github-token: ${{ github.token }}
-      - name: Tap export and save through stock Android 16 files UI
+      - name: Tap export and save to a local folder in stock Android 16 Files
         env:
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
         run: |

@@ -194,6 +194,8 @@ def export_cold6_from_actual_ui(work, appdir, uid, fields):
     f.guest("chown",uid+":"+uid,target)
     f.guest("chmod","600",target)
     f.guest("restorecon","-F",target)
+    save_folder="wbd-h3120-save-fixture"
+    f.guest("mkdir","-p","/sdcard/Download/"+save_folder)
     before=(f.PACKAGE,f.ACTIVITY)
     f.PACKAGE=PACKAGE
     f.ACTIVITY=PACKAGE+"/org.wbdnext.rootclient.RootClientActivity"
@@ -210,18 +212,33 @@ def export_cold6_from_actual_ui(work, appdir, uid, fields):
         picker=component.split("/")[0]
         f.click(f.find_view("导出诊断",scroll=True))
         shown=[]
-        def save_button():
-            nodes=list(f.window().iter("node"))
-            shown[:]=[(n.get("package"), n.get("resource-id"),
-                       n.get("class"), n.get("text"), n.get("content-desc"))
+        def picker_nodes():
+            nodes=[n for n in f.window().iter("node") if n.get("package")==picker]
+            shown[:]=[(n.get("resource-id"), n.get("class"), n.get("text"),
+                       n.get("content-desc"), n.get("enabled"), n.get("clickable"))
                       for n in nodes if n.get("text") or n.get("resource-id") or n.get("content-desc")]
-            return next((n for n in nodes if n.get("package")==picker and
-                n.get("enabled")=="true" and n.get("clickable")=="true" and (
+            return nodes
+        def save_button(nodes, enabled=True):
+            return next((n for n in nodes if (not enabled or n.get("enabled")=="true") and
+                n.get("class")=="android.widget.Button" and (
+                    n.get("resource-id","")=="android:id/button1" or
                     n.get("resource-id","").rsplit("/",1)[-1] in ("action_menu_save","button_save","save") or
-                    n.get("text","").casefold() in ("save","保存") or
-                    n.get("content-desc","").casefold() in ("save","保存"))),None)
+                    n.get("text","").casefold() in ("save","保存"))),None)
         try:
-            f.click(f.wait_for(save_button,18,"DocumentsUI save not visible"))
+            nodes=f.wait_for(lambda:(n if save_button(n:=picker_nodes(),enabled=False) is not None else None),
+                             18,"DocumentsUI did not display its Create Document view")
+            button=save_button(nodes)
+            if button is None:
+                # The Downloads root can lack a concrete writable document
+                # in the AOSP picker. Select only the local fixture folder;
+                # do not attempt to click a disabled confirmation button.
+                folder=f.wait_for(lambda:next((n for n in picker_nodes() if
+                    n.get("text")==save_folder and n.get("enabled")=="true"),None),
+                    12,"local test folder not shown in Downloads")
+                f.click(folder)
+                button=f.wait_for(lambda:save_button(picker_nodes()),14,
+                                  "DocumentsUI Save stayed disabled in the local test folder")
+            f.click(button)
         except (RuntimeError, TimeoutError):
             print("H3120_PICKER",component,shown[-40:],flush=True)
             raise
