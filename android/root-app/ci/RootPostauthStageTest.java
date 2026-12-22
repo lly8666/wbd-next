@@ -61,6 +61,20 @@ public final class RootPostauthStageTest {
             check(report.contains("postauth_stage_samples_current_start_only=2\n"+BEGIN+"\n"+OK));
             check(!report.contains("secret"));
             check(report.contains("device_real_business_tcp_udp=NOT_PROVEN_BY_THIS_REPORT"));
+            String base="result=not_established tap=ready ifindex=12 sport=41387 elapsed_ms=6012 send=6 "+
+                "accepted=6 dev_tx=6 dev_rx=0 synack=0 rst=0 unreachable=0 too_big=0 time_exceeded=0 param_problem=0 dropped=0";
+            String prefix="V4_PUBLIC_ANDROID_COLD6_SAMPLE role=client ";
+            check(base.equals(RootDiagnosticReceipt.cold6Fields("2026/12/22 08:28:01 "+prefix+base)));
+            check(base.equals(RootDiagnosticReceipt.cold6Fields(prefix+base)));
+            check(RootDiagnosticReceipt.cold6Fields(prefix+base+" payload=secret")==null);
+            check(RootDiagnosticReceipt.cold6Fields(prefix+base.replace("tap=ready","tap=maybe"))==null);
+            check(RootDiagnosticReceipt.cold6Fields(prefix+base.replace("send=6","send=-1"))==null);
+            for(int i=0;i<10;i++)append(file,RootDiagnosticReceipt.COLD6_TOKEN+base);
+            append(file,RootDiagnosticReceipt.COLD6_TOKEN+base+" raw=secret");
+            String diag=RootDiagnosticReport.build(dir,"",36);
+            check(diag.contains("cold_ipv6_samples_current_start_only=8"));
+            check(diag.contains("receipt_ms=1760000000000 "+base));
+            check(diag.contains("KERNEL_COPY_NOT_WIRE_PROOF")&&!diag.contains("secret"));
             append(file,"LOCAL_DNS_ROUTE_APPLIED uid=10000 dns=192.0.2.53");
             check(RootDiagnosticReport.build(dir,"",36).contains("selected_local_dns_route=NOT_OBSERVED"));
             append(file,"LOCAL_DNS_ROUTE_APPLIED");
@@ -71,6 +85,7 @@ public final class RootPostauthStageTest {
             check(RootDiagnosticReport.build(dir,"",36).contains("selected_local_dns_route=UNAVAILABLE"));
             append(file,"START_REQUESTED");
             check(RootDiagnosticReport.build(dir,"",36).contains("postauth_stage_samples_current_start_only=0"));
+            check(RootDiagnosticReport.build(dir,"",36).contains("cold_ipv6_samples_current_start_only=0"));
             append(file,"DNS6_READY");
             append(file,"DNS6_A_REPLY");
             append(file,"ADMISSION_RETURNED_TIMEOUT");

@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"testing"
+	"time"
 
 	"golang.org/x/sys/unix"
 )
@@ -88,6 +89,11 @@ func TestColdIPv6KernelReceivesNativeL3(t *testing.T) {
 	dst := [16]byte{0xfd, 0x42, 0x0b, 0x0d, 0, 0x16, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1}
 	src := dst
 	src[15] = 2
+	o := StartIPv6ColdObservation(uint32(nic.Index), ClientFlow{LocalIP6: dst, PeerIP6: src, LocalPort: 443, PeerPort: 51000})
+	defer o.Close()
+	if o.tap != "ready" {
+		t.Fatal(o.tap)
+	}
 	if err = attachColdIPv6Filter(rx, dst, 443, nil, offset); err != nil {
 		t.Fatal(err)
 	}
@@ -118,4 +124,37 @@ func TestColdIPv6KernelReceivesNativeL3(t *testing.T) {
 	if !ok || ll.Ifindex != nic.Index || len(payload) != 60 || binary.BigEndian.Uint16(payload[42:44]) != 443 {
 		t.Fatalf("owned L3 ingress framing/filter wrong: %T bytes=%d", from, n)
 	}
+	// A standard TCP socket emits a genuine SYN into the isolated L3 TUN.
+	// The controlled endpoint is intentionally silent, not a real network.
+	dial := net.Dialer{Timeout: 200 * time.Millisecond, LocalAddr: &net.TCPAddr{IP: net.IP(dst[:]), Port: 443}}
+	c, e := dial.Dial("tcp6", (&net.TCPAddr{IP: net.IP(src[:]), Port: 51000}).String())
+	if c != nil {
+		_ = c.Close()
+	}
+	if e == nil {
+		t.Fatal("isolated silent peer answered")
+	}
+	// Give the passive observer a fixture-local packet-too-big receipt
+	// quoting exactly the original IPv6 flow; unrelated quotes never match.
+	quote := make([]byte, 92)
+	quote[0], quote[6], quote[7], quote[40], quote[48], quote[54] = 0x60, unix.IPPROTO_ICMPV6, 64, 2, 0x60, unix.IPPROTO_TCP
+	binary.BigEndian.PutUint16(quote[4:], 52)
+	copy(quote[8:24], src[:])
+	copy(quote[24:40], dst[:])
+	copy(quote[56:72], dst[:])
+	copy(quote[72:88], src[:])
+	binary.BigEndian.PutUint16(quote[88:], 443)
+	binary.BigEndian.PutUint16(quote[90:], 51001)
+	if _, err = unix.Write(fd, quote); err != nil {
+		t.Fatal(err)
+	}
+	binary.BigEndian.PutUint16(quote[90:], 51000)
+	if _, err = unix.Write(fd, quote); err != nil {
+		t.Fatal(err)
+	}
+	counts := o.collect()
+	if counts.tx < 1 || counts.rx != 1 || counts.synack != 0 || counts.rst != 0 || counts.tooBig != 1 || counts.dropped != 0 {
+		t.Fatalf("native L3 passive receipt: %+v tap=%s", counts, o.tap)
+	}
+	t.Logf("isolated native L3 exact counters: %+v", counts)
 }

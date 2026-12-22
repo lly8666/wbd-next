@@ -1709,6 +1709,12 @@ func runClient(ctx context.Context,c config,ifindex uint32,tun *ownedTun,
     flow:=c.originalClientFlow(c.localPort)
     isn,err:=originalRandomISN()
     if err!=nil{return err}
+    var cold6 *faketcp.IPv6ColdObservation
+    if runtime.GOOS=="android"&&flow.IsIPv6(){
+        cold6=faketcp.StartIPv6ColdObservation(ifindex,flow)
+        defer cold6.Close()
+        emit=cold6.ObserveEmitter(emit)
+    }
     assoc,err:=faketcp.NewClientAssociation(flow,isn,time.Second,emit)
     if err!=nil{return err}
     defer assoc.Close()
@@ -1772,7 +1778,10 @@ func runClient(ctx context.Context,c config,ifindex uint32,tun *ownedTun,
             androidStartupLog("client","COLD_SYN_TX_FAILED",class)
         }
     }
-    if err!=nil{return err}
+    if err!=nil{
+        if cold6!=nil{cold6.Finish("send_error")}
+        return err
+    }
     synCtx,cancelSYN:=context.WithTimeout(ctx,20*time.Second)
     defer cancelSYN()
     // A first SYN may precede server AF_PACKET bind just as a post-dead
@@ -1781,6 +1790,11 @@ func runClient(ctx context.Context,c config,ifindex uint32,tun *ownedTun,
     // creation; retries cannot change SYN TCP options or skip TLS admission.
     err=waitForOriginalColdSYN(synCtx,assoc)
     cancelSYN()
+    if cold6!=nil{
+        outcome:="established"
+        if ctx.Err()!=nil{outcome="stopped"}else if err!=nil{outcome="not_established"}
+        cold6.Finish(outcome)
+    }
     if err!=nil{
         if runtime.GOOS=="android" && flow.IsIPv6() && ctx.Err()==nil{
             androidStartupLog("client","COLD_IPV6_PATH","NO_ESTABLISH")

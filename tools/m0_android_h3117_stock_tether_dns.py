@@ -6,6 +6,7 @@ from contextlib import ExitStack, contextmanager
 from pathlib import Path
 import re
 import tempfile
+import time
 import zipfile
 
 import m0_android_h3096_tether_data as t
@@ -15,8 +16,8 @@ from m0_android_h3107_ui import ui
 from m0_android_root_managed_dns_check import ManagedZone, EXCLUDED_PACKAGE
 
 VERSION=os.environ.get("WBD_ANDROID_FIXTURE_VERSION","3117")
-assert VERSION in ("3117","3118")
-PACKAGE = "org.wbdnext.rootclient.h3118dnsreply" if VERSION=="3118" else "org.wbdnext.rootclient.h3117v6"
+PACKAGE = {"3117":"org.wbdnext.rootclient.h3117v6","3118":"org.wbdnext.rootclient.h3118dnsreply",
+           "3120":"org.wbdnext.rootclient.h3120ipv6diag"}[VERSION]
 SOURCE = os.environ["PRODUCT"]
 assert re.fullmatch(r"[0-9a-f]{40}",SOURCE)
 APK = Path("candidate/WBD-Root-0."+VERSION+"-amd64.apk").resolve()
@@ -177,10 +178,52 @@ def setup_candidate(work):
             (work/name).write_bytes(data)
 
 
+def export_cold6_from_actual_ui(work, appdir, uid, fields):
+    # AOSP adbd owns the isolated fixture only. The native receipt was
+    # produced by the real signed payload, then staged as app-private
+    # input to exercise the public Settings export (no app Root manager).
+    now=int(time.time()*1000)
+    receipt=work/"android-test-receipt.txt"
+    receipt.write_text(f"{now}|START_REQUESTED\n{now}|NATIVE_COLD6_SAMPLE {fields}\n"+
+                       f"{now}|NATIVE_COLD6_SAMPLE {fields} payload=fixture_private\n")
+    target=appdir+"/wbd-root-diagnostic.txt"
+    remote="/data/local/tmp/h3120-export-test-receipt"
+    f.adb("push",receipt,remote,timeout=20)
+    f.guest("cp",remote,target)
+    f.guest("rm",remote)
+    f.guest("chown",uid+":"+uid,target)
+    f.guest("chmod","600",target)
+    f.guest("restorecon","-F",target)
+    before=(f.PACKAGE,f.ACTIVITY)
+    f.PACKAGE=PACKAGE
+    f.ACTIVITY=PACKAGE+"/org.wbdnext.rootclient.RootClientActivity"
+    try:
+        f.launch_menu()
+        f.click_tab("设置")
+        f.click(f.find_view("诊断与恢复",scroll=True))
+        f.click(f.find_view("导出诊断",scroll=True))
+        def save_button():
+            return next((n for n in f.window().iter("node") if
+                str(n.get("resource-id","")).endswith(":id/action_menu_save") or
+                n.get("text","").upper()=="SAVE"),None)
+        f.wait_for(save_button,7,"DocumentsUI save not visible")
+        f.click(save_button())
+        output="/sdcard/Download/wbd-root-safe-diagnostic.txt"
+        f.wait_for(lambda:f.guest("sh","-c",f"if test -s {output}; then echo saved; else echo pending; fi",timeout=8).strip()=="saved",
+                   12,"diagnostic TXT was not saved to Downloads")
+        saved=f.guest("cat",output)
+        assert "source="+SOURCE in saved and "cold_ipv6_samples_current_start_only=1" in saved
+        assert "receipt_ms="+str(now)+" "+fields in saved and "fixture_private" not in saved
+        return "SIGNED_APK_SETTINGS_EXPORT_SAF_FROM_NATIVE_RECEIPT_FIXTURE"
+    finally:
+        f.PACKAGE,f.ACTIVITY=before
+
+
 def main(report):
     assert os.environ.get("GITHUB_ACTIONS") == "true"
     assert os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted"
-    assert os.environ.get("GITHUB_REF") == "refs/heads/fix/android-ipv6-tether-isolation"
+    branch = "experiment/m0-win-android-integration-h3085" if VERSION=="3120" else "fix/android-ipv6-tether-isolation"
+    assert os.environ.get("GITHUB_REF") == "refs/heads/"+branch
     assert os.environ["GITHUB_SHA"] == f.run("git", "rev-parse", "HEAD").strip()
     with tempfile.TemporaryDirectory(prefix="wbd-owned-h3117-") as td:
         work = Path(td)
@@ -266,6 +309,15 @@ def main(report):
                                      True, fixed6=True, test_roster=True) as detail:
                             assert "V4_PUBLIC_ACTUAL_PEER_SYNACK_MSS" in detail.read_text()
                             report["outer"] = "SELECTED_NETWORK_IPV6_AUTHENTICATED_READY_FIXED6"
+                            if VERSION=="3120":
+                                lines=re.findall(r"V4_PUBLIC_ANDROID_COLD6_SAMPLE role=client ([^\n]+)",detail.read_text())
+                                assert len(lines)==1,lines
+                                counts=dict(v.split("=",1) for v in lines[0].split())
+                                assert counts["result"]=="established" and counts["tap"]=="ready",counts
+                                assert all(int(counts[k])>0 for k in ("accepted","dev_tx","dev_rx","synack")),counts
+                                assert counts["dropped"]=="0",counts
+                                report["cold6_on_avd"]=counts
+                                export_sample=lines[0]
                             report["stage"] = "UNMANAGED_STOCK_DNS_AND_APP_GUARD"
                             f.wait_for(lambda: "V4_PUBLIC_ANDROID_TETHER_AUTO_OFF" in detail.read_text(),
                                        10, "no opt-out receipt")
@@ -332,6 +384,8 @@ def main(report):
                     report["stop"] = normal_dns(client, "stop", authority)
                     set_upstream(f.SERVER4)
                     first_ipv4_udp(client, "stopped_v4", authority, counters, report)
+                    if VERSION=="3120":
+                        report["cold6_export"]=export_cold6_from_actual_ui(work,appdir,uid,export_sample)
                     for family in ("-4", "-6"):
                         assert not re.search(r"(?m)^(836[0-9]|837[0-5]|838[2-9]|839[0-6]):", f.guest("ip", family, "rule", "show"))
                     if ipv4_failure:

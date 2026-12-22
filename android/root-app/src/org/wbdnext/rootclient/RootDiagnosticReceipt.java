@@ -678,6 +678,33 @@ final class RootDiagnosticReceipt {
             fields+"\n").getBytes(StandardCharsets.US_ASCII),128);
     }
 
+    static final String COLD6_TOKEN="NATIVE_COLD6_SAMPLE ";
+    private static final String COLD6_PREFIX="V4_PUBLIC_ANDROID_COLD6_SAMPLE role=client ";
+    private static final String NUMBER="(?:0|[1-9][0-9]{0,9})";
+    private static final java.util.regex.Pattern COLD6_FIELDS=java.util.regex.Pattern.compile(
+        "result=(?:established|not_established|send_error|stopped) "+
+        "tap=(?:ready|unavailable|socket_error|filter_error|bind_error|read_error|limit|stats_unavailable) "+
+        "ifindex="+NUMBER+" sport=[1-9][0-9]{0,4} elapsed_ms="+NUMBER+" send="+NUMBER+
+        " accepted="+NUMBER+" dev_tx="+NUMBER+" dev_rx="+NUMBER+" synack="+NUMBER+" rst="+NUMBER+
+        " unreachable="+NUMBER+" too_big="+NUMBER+" time_exceeded="+NUMBER+
+        " param_problem="+NUMBER+" dropped="+NUMBER);
+    static boolean safeCold6Fields(String fields){
+        return fields!=null&&fields.length()<=320&&COLD6_FIELDS.matcher(fields).matches();
+    }
+    static String cold6Fields(String line){
+        if(line==null||line.length()>395)return null;
+        int start=OriginalGoMilestones.goTimePrefix(line)?20:0;
+        if(!line.startsWith(COLD6_PREFIX,start))return null;
+        String fields=line.substring(start+COLD6_PREFIX.length());
+        return safeCold6Fields(fields)?fields:null;
+    }
+    synchronized boolean recordCold6Sample(String line){
+        String fields=cold6Fields(line);
+        if(fields==null)return false;
+        return appendReceipt((Long.toString(System.currentTimeMillis())+"|"+COLD6_TOKEN+
+            fields+"\n").getBytes(StandardCharsets.US_ASCII),360);
+    }
+
     synchronized boolean recordNormalNativeReadback(String line){
         String typed=RootNormalFecBrief.fromNative(line);
         if(typed==null)return false;

@@ -21,6 +21,7 @@ final class RootDiagnosticReport {
     private static final int MAX_LINES=180;
     private static final int MAX_NATIVE_DEBUG=44;
     private static final int MAX_POSTAUTH_STAGES=32;
+    private static final int MAX_COLD6_SAMPLES=8;
     private static boolean validSource(String s){
         if(s==null||s.length()!=40)return false;
         for(int i=0;i<s.length();i++){
@@ -29,7 +30,7 @@ final class RootDiagnosticReport {
         }
         return true;
     }
-    private static void appendSafe(File f,List<String> into,List<String> postauth,boolean[] started,RootNormalFecBrief fecBrief){
+    private static void appendSafe(File f,List<String> into,List<String> postauth,List<String> cold6,boolean[] started,RootNormalFecBrief fecBrief){
         if(!f.isFile()||f.length()<0||f.length()>FILE_BOUND)return;
         try(BufferedReader input=new BufferedReader(new InputStreamReader(
                 new FileInputStream(f),StandardCharsets.US_ASCII))){
@@ -47,11 +48,19 @@ final class RootDiagnosticReport {
                     fecBrief.event(event);
                     if(event.equals("START_REQUESTED")||event.equals("UI_START_TAPPED")){
                         postauth.clear();
+                        cold6.clear();
                         started[0]=true;
                     }
                 }
                 else if(stamp&&event.startsWith(RootNormalFecBrief.PREFIX)){
                     fecBrief.sample(event.substring(RootNormalFecBrief.PREFIX.length()));
+                }
+                else if(stamp&&started[0]&&event.startsWith(RootDiagnosticReceipt.COLD6_TOKEN)){
+                    String fields=event.substring(RootDiagnosticReceipt.COLD6_TOKEN.length());
+                    if(RootDiagnosticReceipt.safeCold6Fields(fields)){
+                        if(cold6.size()==MAX_COLD6_SAMPLES)cold6.remove(0);
+                        cold6.add("receipt_ms="+line.substring(0,13)+" "+fields);
+                    }
                 }
                 else if(stamp&&started[0]&&event.startsWith(RootDiagnosticReceipt.POSTAUTH_TOKEN)){
                     String fields=event.substring(RootDiagnosticReceipt.POSTAUTH_TOKEN.length());
@@ -354,10 +363,11 @@ final class RootDiagnosticReport {
         if(appFilesDir==null)throw new IllegalArgumentException("missing app files");
         ArrayList<String> events=new ArrayList<>();
         ArrayList<String> postauth=new ArrayList<>();
+        ArrayList<String> cold6=new ArrayList<>();
         boolean[] started={false};
         RootNormalFecBrief fecBrief=new RootNormalFecBrief();
-        appendSafe(new File(appFilesDir,"wbd-root-diagnostic.txt.previous"),events,postauth,started,fecBrief);
-        appendSafe(new File(appFilesDir,"wbd-root-diagnostic.txt"),events,postauth,started,fecBrief);
+        appendSafe(new File(appFilesDir,"wbd-root-diagnostic.txt.previous"),events,postauth,cold6,started,fecBrief);
+        appendSafe(new File(appFilesDir,"wbd-root-diagnostic.txt"),events,postauth,cold6,started,fecBrief);
         int start=0;
         for(int i=0;i<events.size();i++){
             if(events.get(i).endsWith("|START_REQUESTED")||
@@ -535,6 +545,10 @@ final class RootDiagnosticReport {
         // Older releases could persist optional debug payloads. Do not
         // forward any of them in this app's user-shareable receipt.
         out.append("native_legacy_debug_export=OMITTED_STAGE_ONLY\n");
+        out.append("cold_ipv6_samples_current_start_only=").append(cold6.size()).append('\n');
+        if(!cold6.isEmpty())
+            out.append("cold_ipv6_dev_counters=SELECTED_INTERFACE_IPV6_BASE_HEADER_KERNEL_COPY_NOT_WIRE_PROOF\n");
+        for(String fields:cold6)out.append(fields).append('\n');
         out.append("postauth_stage_samples_current_start_only=").append(postauth.size()).append('\n');
         for(String fields:postauth)out.append(fields).append('\n');
         fecBrief.append(out);

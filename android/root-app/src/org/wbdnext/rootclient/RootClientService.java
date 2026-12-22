@@ -855,6 +855,7 @@ public final class RootClientService extends Service {
                 while((line=lines.readLine())!=null){
                     if(diagnostics!=null){
                         diagnostics.recordPostauthStage(line);
+                        diagnostics.recordCold6Sample(line);
                         diagnostics.recordNormalNativeReadback(line);
                     }
                     RootAppTrace.ownerLine(line);

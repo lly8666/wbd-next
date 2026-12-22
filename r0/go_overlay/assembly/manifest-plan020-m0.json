@@ -1985,7 +1985,7 @@
       "kind": "create",
       "path": "internal/v4productcli/linux.go",
       "overlay_path": "r0/go_overlay/internal/v4productcli/linux.go",
-      "result_blob": "a6149d145a1699b22e1c2e35b8049b5e402998d8"
+      "result_blob": "205370f0b041cd7a49ad9bc3f8fcec73d1168283"
     },
     {
       "kind": "replace",
@@ -2443,6 +2443,18 @@
       "path": "internal/windowsclient/native_system_split_dns_windows.go",
       "overlay_path": "r0/go_overlay/internal/windowsclient/native_system_split_dns_windows.go",
       "result_blob": "b3cfc90d81fae28e01f806166c59cd4eb6e578d2"
+    },
+    {
+      "kind": "create",
+      "path": "internal/faketcp/android_cold_ipv6_observe_linux.go",
+      "overlay_path": "r0/go_overlay/internal/faketcp/android_cold_ipv6_observe_linux.go",
+      "result_blob": "97e7a7c880a3ac9acb122d17255cd64a2183209a"
+    },
+    {
+      "kind": "create",
+      "path": "internal/faketcp/android_cold_ipv6_observe_linux_test.go",
+      "overlay_path": "r0/go_overlay/internal/faketcp/android_cold_ipv6_observe_linux_test.go",
+      "result_blob": "b026d17d4a9e27cd04398b7cfa6a65c5d82d395b"
     }
   ],
   "windows_donor_source": "6ec6b5836c2b70a85f2ef89c2f5ea4525c6ed340"
