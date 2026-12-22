@@ -450,6 +450,20 @@ if($IncludeUplink) {
 '@
  $tests=$tests.Replace($anchor,$more+[Environment]::NewLine+$anchor)
 }
+if($IncludeUplink) {
+ # The ownership guard is still tested with no admin access. An unreadable
+ # stopped journal is now archived, not a fake example of failed repair.
+ $tests=$tests.Replace('stoppedForm=new MainForm(store,new FakeSession(),()=>new DependencyState{Admin=true','stoppedForm=new MainForm(store,new FakeSession(),()=>new DependencyState{Admin=false')
+ $start='(?ms)                    bool uiDenied = false;?
+.*?File.Delete\(sidecar\);(?=?
+                    Wait\(form.DisconnectAsync\(\)\))'
+ if([regex]::Matches($tests,$start).Count -ne 1){throw 'Windows repair test donor changed'}
+ $tests=[regex]::Replace($tests,$start,@'
+                    Wait(form.DisconnectAsync());
+                    Assert(!fake.Active && !File.Exists(sidecar) && File.Exists(sidecar+".recovery.bak"),
+                        "GUI native stopped-network repair archives an unusable journal and retires the startup block");
+'@)
+}
 $derivedTests=Join-Path $out 'GuiTests-h2204-control-v2.cs'
 [IO.File]::WriteAllText($derivedTests,$tests,[Text.UTF8Encoding]::new($false))
 $source[2]=$derivedTests

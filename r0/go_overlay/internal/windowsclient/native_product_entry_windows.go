@@ -5,80 +5,141 @@ package windowsclient
 // PLAN-010: original Windows product CLI entry points. Neither an old
 // PowerShell journal nor unverified host-wide WFP gets a fallback executor.
 import (
-    "context"
-    "errors"
-    "fmt"
-    "os"
-    "path/filepath"
-    "strings"
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
 )
 
 // N4NativeNetworkReady is the product admission barrier. Never promote the
 // v2 assemblyOnly transaction by a command-line flag; old WFP is not a new-session dependency.
 // Actual four-stage Win32 and signed Wintun Rust/Stop require independent evidence.
 func N4NativeNetworkReady(ctx context.Context) error {
-    if ctx==nil {return ErrNetworkPlan}
-    if err:=ctx.Err();err!=nil{return err}
-    return fmt.Errorf("%w: no-WFP four-stage Win32 Apply, Rust ingress and authenticated Stop have not been qualified", ErrN4NativeGuard)
+	if ctx == nil {
+		return ErrNetworkPlan
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return fmt.Errorf("%w: no-WFP four-stage Win32 Apply, Rust ingress and authenticated Stop have not been qualified", ErrN4NativeGuard)
 }
 
-// N4NativeRecoverState is invoked only by the same original Go executable
-// used for Connect and Stop. It does not spawn any network management tools.
-// A v1 shell journal is NEVER interpreted as an owned native v4 WAL.
+// N4NativeRecoverState is the common stopped-session path for Connect and
+// manual repair. The caller owns the client slot; the existing machine gate
+// serializes the actual device and network cleanup.
 func N4NativeRecoverState(ctx context.Context, statePath string) error {
-    if ctx==nil{return ErrNetworkPlan}
-    if err:=ctx.Err();err!=nil{return err}
-    if strings.TrimSpace(statePath)=="" || !filepath.IsAbs(statePath){
-        return ErrNetworkPlan
-    }
-    old,err:=os.Lstat(statePath)
-    switch {
-    case err==nil:
-        if old.Mode()&os.ModeSymlink!=0 || !old.Mode().IsRegular(){
-            return ErrN4JournalConflict
-        }
-        return fmt.Errorf("%w: legacy script-owned network state must be recovered by the original version; native fallback is prohibited", ErrN4JournalConflict)
-    case !errors.Is(err,os.ErrNotExist):
-        return err
-    }
-    nativePath:=statePath+".n4-owned-wal"
-    info,err:=os.Lstat(nativePath)
-    if errors.Is(err,os.ErrNotExist){
-        // Route intents are not recoverable without their main WAL. Do
-        // not clean a sibling Defender rule while route state is unresolved.
-        for _,candidate:=range []string{nativePath+".routes",statePath+".routes"} {
-            _,sideErr:=os.Lstat(candidate)
-            if sideErr==nil{return fmt.Errorf("%w: orphan route sidecar without native WAL: %s",ErrN4JournalConflict,candidate)}
-            if !errors.Is(sideErr,os.ErrNotExist){return sideErr}
-        }
-        // Only a standalone exact owned Defender receipt can be recovered:
-        // checksum, generation-key, COM readback and CAS are all required.
-        // Intent, foreign/modified, corrupt or inaccessible state stays OPEN.
-        defender:=n4Plan029DefenderSidecarPath(statePath)
-        if _,sideErr:=os.Lstat(defender);sideErr==nil {
-            if e:=n4Plan029DefenderRecoverOrphan(ctx,defender,n4Plan029DefenderCOM{});e!=nil{
-                return fmt.Errorf("%w: orphan Defender exact recovery failed: %w",ErrN4JournalConflict,e)
-            }
-        }else if !errors.Is(sideErr,os.ErrNotExist){return sideErr}
-        return nil
-    }
-    if err!=nil{return err}
-    if info.Mode()&os.ModeSymlink!=0 || !info.Mode().IsRegular(){
-        return ErrN4JournalConflict
-    }
-    journal,err:=n4UnifiedRead(nativePath)
-    if err!=nil{return err}
-    if journal.Schema==n4UnifiedSchemaNoWFP {
-        if err:=n4RecoverNoWFPPersisted(ctx,nativePath);err!=nil{return err}
-        // The original per-generation Defender rule is separate from the
-        // four stages. Use the existing exact orphan cleanup after routes.
-        defender:=n4Plan029DefenderSidecarPath(statePath)
-        if _,err:=os.Lstat(defender);err==nil {
-            return n4Plan029DefenderRecoverOrphan(ctx,defender,n4Plan029DefenderCOM{})
-        }else if !errors.Is(err,os.ErrNotExist){return err}
-        return nil
-    }
-    // Legacy v1 journal still requires its actual old WFP owner; migration
-    // removes only exact-owned objects and never widens the cleanup scope.
-    return N4WindowsRecoverPersistedPreRouteWAL(ctx,nativePath,journal.Identity)
+	if ctx == nil || strings.TrimSpace(statePath) == "" || !filepath.IsAbs(statePath) {
+		return ErrNetworkPlan
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	nativePath := statePath + ".n4-owned-wal"
+	primaryExists, err := n4RecoveryFile(nativePath)
+	if err != nil {
+		return err
+	}
+	var parent *N4UnifiedIdentity
+	if primaryExists {
+		j, e := n4UnifiedRead(nativePath)
+		switch {
+		case e == nil && j.Schema == n4UnifiedSchema:
+			// The genuine older WFP WAL still uses its original recovery.
+			return N4WindowsRecoverPersistedPreRouteWAL(ctx, nativePath, j.Identity)
+		case e == nil:
+			parent = &j.Identity
+		case !errors.Is(e, ErrN4JournalConflict):
+			return e
+		}
+	}
+	release, err := (N4WindowsMachineGate{}).Acquire(ctx)
+	if err != nil {
+		return err
+	}
+	defer release()
+	// Prefer the existing exact receipt. The app-owned Wintun type also
+	// covers interruption before writing the receipt or damaged records.
+	if parent != nil && n4ValidPinnedPnPHash(parent.PnPInstanceSHA256) {
+		if err = n4RemoveStoppedWintun(ctx, n4PinnedWintunMatch(parent.PnPInstanceSHA256)); err != nil {
+			return err
+		}
+	}
+	if err = n4RemoveStoppedWintun(ctx, nil); err != nil {
+		return fmt.Errorf("reset WBD Wintun: %w", err)
+	}
+	routes := nativePath + ".routes"
+	if exists, e := n4RecoveryFile(routes); e != nil {
+		return e
+	} else if exists {
+		err = n4RecoverStoppedRoutes(ctx, routes, parent)
+		switch {
+		case errors.Is(err, ErrN4JournalConflict), errors.Is(err, ErrN4RouteAmbiguous), errors.Is(err, ErrN4ForeignRoute):
+			if err = n4ArchiveRecoveryFile(routes); err != nil {
+				return err
+			}
+		case err != nil:
+			return err
+		}
+	}
+	defender := n4Plan029DefenderSidecarPath(statePath)
+	if exists, e := n4RecoveryFile(defender); e != nil {
+		return e
+	} else if exists {
+		err = n4Plan029DefenderRecoverOrphan(ctx, defender, n4Plan029DefenderCOM{})
+		switch {
+		case errors.Is(err, ErrN4JournalConflict), errors.Is(err, ErrN4RouteAmbiguous), errors.Is(err, ErrN4ForeignRoute):
+			if err = n4ArchiveRecoveryFile(defender); err != nil {
+				return err
+			}
+		case err != nil:
+			return err
+		}
+	}
+	if primaryExists {
+		if parent == nil {
+			if err = n4ArchiveRecoveryFile(nativePath); err != nil {
+				return err
+			}
+		} else if err = os.Remove(nativePath); err != nil {
+			return err
+		}
+	}
+	// Old shell files are never executed or treated as ownership proof.
+	for _, old := range []string{statePath, statePath + ".routes"} {
+		if exists, e := n4RecoveryFile(old); e != nil {
+			return e
+		} else if exists {
+			if err = n4ArchiveRecoveryFile(old); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func n4RecoveryFile(path string) (bool, error) {
+	info, err := os.Lstat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 {
+		return false, ErrN4JournalConflict
+	}
+	return true, nil
+}
+
+func n4ArchiveRecoveryFile(path string) error {
+	// Retire unusable evidence rather than enforcing it as a permanent
+	// lock. Keep one local copy of each file; don't claim unknown OS rows
+	// were cleaned and never use them as a reason to reset all networking.
+	if err := os.Rename(path, path+".recovery.bak"); err != nil {
+		return err
+	}
+	fmt.Println("WBD_WINDOWS_RECOVERY_RETIRED_STATE")
+	return nil
 }

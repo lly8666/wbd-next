@@ -1,6 +1,7 @@
 using System;
 using System.Drawing;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
 namespace Wbd.Gui {
@@ -18,36 +19,58 @@ namespace Wbd.Gui {
             return Math.Min(width,visible.Right-content.PointToScreen(Point.Empty).X);
         }
 
-        static void ArrangeMainActions(Panel actions,TableLayoutPanel root,Form window) {
+        const TextFormatFlags Wrapped = TextFormatFlags.WordBreak|TextFormatFlags.TextBoxControl|TextFormatFlags.NoPrefix;
+        int Px(int value) { return (value*DeviceDpi+48)/96; }
+
+        void ArrangeMainActions(Panel actions,TableLayoutPanel header,TableLayoutPanel root,
+            Label brand,Label subtitle,TableLayoutPanel logPanel,Label logTitle) {
             var buttons=actions.Controls.Cast<Button>().ToArray();
             foreach(var button in buttons) {
                 button.AutoSize=false; button.MinimumSize=Size.Empty; button.Padding=Padding.Empty;
             }
             Action fit=()=>{
-                int dpi=window.DeviceDpi;
-                int gap=Math.Max(4,6*dpi/96);
-                int width=VisibleWidth(actions,window)-gap;
-                if(width<=3*gap)return;
-                int height=34*dpi/96;
-                int top=9*dpi/96;
-                var required=buttons.Select(b=>TextRenderer.MeasureText(b.Text,b.Font).Width+22*dpi/96).ToArray();
-                bool oneRow=required.Sum()+gap*(buttons.Length-1)<=width;
-                int left=gap;
-                for(int i=0;i<buttons.Length;i++) {
-                    if(oneRow){buttons[i].SetBounds(left,top,required[i],height);left+=required[i]+gap;}
-                    else {
-                        int each=(width-gap)/2;
-                        buttons[i].SetBounds(gap+(i%2)*(each+gap),top+(i/2)*(height+gap),each,height);
+                int gap=Px(6),width=VisibleWidth(header,this);
+                if(width<Px(180))return;
+                int brandHeight=TextRenderer.MeasureText(brand.Text,brand.Font).Height+Px(3);
+                int subtitleHeight=TextRenderer.MeasureText(subtitle.Text,subtitle.Font).Height+Px(3);
+                int brandWidth=Math.Max(Px(140),TextRenderer.MeasureText(subtitle.Text,subtitle.Font).Width+Px(12));
+                int actionWidth=width-brandWidth-2*gap;
+                if(actionWidth<4*gap)return;
+                int buttonHeight=Px(34);
+                int[] required=buttons.Select(b=>TextRenderer.MeasureText(b.Text,b.Font).Width+Px(18)).ToArray();
+                bool oneRow=required.Sum()+gap*(buttons.Length-1)<=actionWidth;
+                int first=gap;
+                for(int i=0;i<buttons.Length;i++){
+                    if(oneRow){buttons[i].SetBounds(first,gap,required[i],buttonHeight);first+=required[i]+gap;}
+                    else{
+                        int count=(actionWidth-gap)/2;
+                        buttons[i].SetBounds(gap+(i%2)*(count+gap),gap+(i/2)*(buttonHeight+gap),count,buttonHeight);
                     }
                 }
-                // Keep the settings area usable at 200% on a small monitor.
-                int footer=(window.ClientSize.Height*96/dpi<420 ? 50 : 100)*dpi/96;
-                if(root.RowStyles[2].Height!=footer)root.RowStyles[2].Height=footer;
+                int top=Math.Max(brandHeight+subtitleHeight,oneRow?buttonHeight+2*gap:2*buttonHeight+3*gap);
+                int stateWidth=width-state.Margin.Horizontal-state.Padding.Horizontal;
+                int stateHeight=TextRenderer.MeasureText(state.Text,state.Font,new Size(Math.Max(1,stateWidth),int.MaxValue),Wrapped).Height
+                    +state.Margin.Vertical+state.Padding.Vertical+Px(5);
+                int logLabel=TextRenderer.MeasureText(logTitle.Text,logTitle.Font).Height+logTitle.Margin.Vertical;
+                int logLine=TextRenderer.MeasureText("运行 复测",activity.Font).Height;
+                int footer=Math.Max(Px(64),logLabel+logPanel.Padding.Vertical+3*logLine+activity.Margin.Vertical);
+                if(ClientSize.Height>=Px(450))footer=Math.Max(footer,Px(100));
+                if(header.ColumnStyles[0].Width!=brandWidth)header.ColumnStyles[0].Width=brandWidth;
+                SetHeight(header,0,brandHeight);SetHeight(header,1,top-brandHeight);SetHeight(header,2,stateHeight);
+                SetHeight(root,0,top+stateHeight+header.Margin.Vertical);
+                SetHeight(logPanel,0,logLabel);
+                SetHeight(root,2,footer+logPanel.Margin.Vertical);
             };
-            actions.Resize+=(sender,e)=>fit();
-            window.Resize+=(sender,e)=>{if(window.IsHandleCreated)window.BeginInvoke(fit);};
-            window.DpiChanged+=(sender,e)=>window.BeginInvoke(fit);
+            Action defer=()=>{if(IsHandleCreated&&!IsDisposed)BeginInvoke(fit);};
+            Shown+=(sender,e)=>defer();
+            Resize+=(sender,e)=>defer();
+            DpiChanged+=(sender,e)=>defer();
+            state.TextChanged+=(sender,e)=>fit();
             fit();
+        }
+
+        static void SetHeight(TableLayoutPanel target,int row,int height) {
+            if(target.RowStyles[row].Height!=height) target.RowStyles[row].Height=height;
         }
 
         static void FitWorkspace(Control content,TableLayoutPanel root,Form window) {
@@ -62,13 +85,46 @@ namespace Wbd.Gui {
             fit();
         }
 
+        [DllImport("user32.dll",CharSet=CharSet.Auto)]
+        static extern IntPtr SendMessage(IntPtr handle,int message,IntPtr item,IntPtr value);
+
+        int ServerTextWidth() {
+            return Math.Max(Px(40),VisibleWidth(servers,this)-SystemInformation.VerticalScrollBarWidth-Px(23));
+        }
+
+        Size ServerTextSize(Profile profile) {
+            return TextRenderer.MeasureText(profile.Name,servers.Font,new Size(ServerTextWidth(),int.MaxValue),Wrapped);
+        }
+
+        void SizeServerRows() {
+            if(!servers.IsHandleCreated)return;
+            for(int index=0;index<servers.Items.Count;index++){
+                int h=ServerTextSize((Profile)servers.Items[index]).Height+Px(10);
+                SendMessage(servers.Handle,0x01a0,new IntPtr(index),new IntPtr(Math.Min(255,h))); // LB_SETITEMHEIGHT
+            }
+            servers.Invalidate();
+        }
+
         void BindServerRowHeight() {
-            Action fit=()=>servers.ItemHeight=
-                TextRenderer.MeasureText("服务器",servers.Font,Size.Empty,TextFormatFlags.SingleLine).Height+
-                Math.Max(4,DeviceDpi/24);
-            Shown+=(sender,e)=>fit();
-            DpiChanged+=(sender,e)=>BeginInvoke(fit);
-            fit();
+            servers.Name="ServerList";
+            servers.MeasureItem+=(sender,e)=>{
+                if(e.Index>=0)e.ItemHeight=Math.Min(255,ServerTextSize((Profile)servers.Items[e.Index]).Height+Px(10));
+            };
+            servers.Resize+=(sender,e)=>SizeServerRows();
+            DpiChanged+=(sender,e)=>BeginInvoke(new Action(SizeServerRows));
+            Shown+=(sender,e)=>SizeServerRows();
+        }
+
+        void DrawWrappedServer(DrawItemEventArgs e) {
+            if(e.Index<0)return;
+            e.DrawBackground();
+            var profile=(Profile)servers.Items[e.Index];
+            int top=e.Bounds.Y+Px(5);
+            if(profile.Id==connectedId)
+                TextRenderer.DrawText(e.Graphics,"●",servers.Font,new Point(e.Bounds.X+Px(4),top),e.ForeColor);
+            var box=new Rectangle(e.Bounds.X+Px(20),top,ServerTextWidth(),e.Bounds.Height-Px(8));
+            TextRenderer.DrawText(e.Graphics,profile.Name,servers.Font,box,e.ForeColor,Wrapped);
+            e.DrawFocusRectangle();
         }
 
         static void ArrangeProfileButtons(Panel row,Control sidebar) {

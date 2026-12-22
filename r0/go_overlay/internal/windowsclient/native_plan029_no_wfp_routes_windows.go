@@ -211,6 +211,12 @@ func n4NoWFPWriteRouteSidecar(path string,j n4NoWFPRouteSidecar,
 }
 func n4NoWFPReadRouteSidecar(path string,id N4UnifiedIdentity,
  keys []NativeRouteKey)(n4NoWFPRouteSidecar,error){
+ j,err:=n4NoWFPReadRouteReceipt(path)
+ if err!=nil{return j,err}
+ if err=n4NoWFPValidateRouteSidecar(j,id,keys);err!=nil{return n4NoWFPRouteSidecar{},err}
+ return j,nil
+}
+func n4NoWFPReadRouteReceipt(path string)(n4NoWFPRouteSidecar,error){
  file,err:=os.Open(path);if err!=nil{return n4NoWFPRouteSidecar{},err}
  defer file.Close()
  bytes,err:=io.ReadAll(io.LimitReader(file,n4MaxJournalBytes+1))
@@ -221,8 +227,7 @@ func n4NoWFPReadRouteSidecar(path string,id N4UnifiedIdentity,
  payload,err:=json.Marshal(env.Data)
  if err!=nil{return n4NoWFPRouteSidecar{},ErrN4JournalConflict}
  sum:=sha256.Sum256(payload)
- if env.SHA256!=hex.EncodeToString(sum[:])||
-   n4NoWFPValidateRouteSidecar(env.Data,id,keys)!=nil{
+ if env.SHA256!=hex.EncodeToString(sum[:]){
   return n4NoWFPRouteSidecar{},ErrN4JournalConflict
  }
  return env.Data,nil

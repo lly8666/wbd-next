@@ -653,6 +653,12 @@ func runM0NativeV4Windows(o m0NativeV4Options)error{
  slot,err:=m0Plan028WindowsNativeClientSlot(o)
  if err!=nil{return err}
  defer windows.CloseHandle(slot)
+ o.StatePath,err=filepath.Abs(o.StatePath)
+ if err!=nil{return err}
+ recoverCtx,recoverCancel:=context.WithTimeout(ctx,45*time.Second)
+ err=windowsclient.N4NativeRecoverState(recoverCtx,o.StatePath)
+ recoverCancel()
+ if err!=nil{return fmt.Errorf("restore previous Windows network session: %w",err)}
  // A numeric peer keeps its original watcher. A hostname re-resolves
  // after the previous WAL Stop has joined, before each NEW cold TLS epoch.
  var pathChanged <-chan struct{}

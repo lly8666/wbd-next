@@ -145,6 +145,26 @@ static class QualifyUi {
         form.SetEditor("cn-domain-direct",true);
         form.SaveEditor();
     }
+    static void CheckLiveLayout(MainForm form,ListBox servers) {
+        var title=Named(form,"MainTitle");
+        var status=Named(form,"LiveConnectionState");
+        var log=(RichTextBox)Named(form,"LiveActivity");
+        var logTitle=Named(form,"LiveLogTitle");
+        foreach(var control in new[]{title,status,logTitle,(Control)log,servers})VisibleWithin(form,control);
+        Need(TextRenderer.MeasureText(title.Text,title.Font).Width<=title.Width,"Windows title cropped");
+        var nameSize=TextRenderer.MeasureText(Convert.ToString(servers.SelectedItem),servers.Font,
+            new Size(Math.Max(1,servers.Width-SystemInformation.VerticalScrollBarWidth-23*form.DeviceDpi/96),int.MaxValue),
+            TextFormatFlags.WordBreak|TextFormatFlags.TextBoxControl|TextFormatFlags.NoPrefix);
+        var row=servers.GetItemRectangle(servers.SelectedIndex);
+        Need(nameSize.Height>servers.Font.Height&&row.Height>=nameSize.Height&&row.Height<=servers.ClientSize.Height,
+            "long server row clipped: "+row+" measure="+nameSize+" viewport="+servers.ClientSize+" dpi="+form.DeviceDpi);
+        var measures=TextRenderer.MeasureText(status.Text,status.Font,new Size(status.ClientSize.Width,int.MaxValue),
+            TextFormatFlags.WordBreak|TextFormatFlags.TextBoxControl|TextFormatFlags.NoPrefix);
+        Need(measures.Height+status.Padding.Vertical<=status.ClientSize.Height,"live connection status cropped");
+        var index=log.Text.IndexOf("应用流量",StringComparison.Ordinal);
+        Need(index>=0&&log.GetPositionFromCharIndex(index).Y+log.Font.Height<=log.ClientSize.Height,
+            "live activity text clipped: "+log.ClientSize);
+    }
     static void SaveImage(Form form,string path) {
         using(var image=new Bitmap(form.Width,form.Height)){
             form.DrawToBitmap(image,new Rectangle(Point.Empty,image.Size));image.Save(path,System.Drawing.Imaging.ImageFormat.Png);
@@ -160,6 +180,14 @@ static class QualifyUi {
             using(var form=new MainForm(store,new ClientSession(store),()=>new DependencyState{Admin=true})){
                 form.Show();Pump();
                 CheckNetwork(form,store);
+                var profile=store.Book.Profiles[0];
+                profile.Name="东京办公室主用 · 家庭无线 / 台式机备用线路 · 新加坡第二机房 · Singapore West";
+                form.RefreshProfiles(profile.Id);
+                var serverList=(ListBox)Named(form,"ServerList");
+                var state=Named(form,"LiveConnectionState");
+                var activity=(RichTextBox)Named(form,"LiveActivity");
+                const string live="已连接 · 东京办公室的家庭网络主用服务器 · Windows 隧道已接管 · 外层 IPv6 · RTT 123 ms · FEC 上行固定 6 档";
+                const string log="18:26:03 已连接，正在收发应用流量。\n18:26:05 网络状态更新，应用流量正常。";
                 var tabs=Tabs(form);
                 var type=Assembly.LoadFrom(Path.Combine(root,"WBD-Uplink-Setup.exe")).GetType("UplinkForm",true);
                 var pick=type.GetMethod("BuildPicker",BindingFlags.NonPublic|BindingFlags.Static);
@@ -177,8 +205,13 @@ static class QualifyUi {
                         foreach(var title in new[]{"连接 / 切换","断开连接","保存配置","新增","复制","删除"})
                              VisibleWithin(form,All(form).OfType<Button>().First(b=>b.Text==title));
                         VisibleWithin(form,Named(form,"MainCheckConfig"));
-                        var serverList=All(form).OfType<ListBox>().Single();
-                        Need(serverList.ClientSize.Height>=serverList.ItemHeight,"no visible server row at "+dpi+" DPI: height="+serverList.ClientSize.Height+" item="+serverList.ItemHeight);
+                        state.Text=live;activity.Text=log;Pump();
+                        CheckLiveLayout(form,serverList);
+                        Scale(form,dpi,new Size(660,455));
+                        state.Text=live;activity.Text=log;Pump();
+                        CheckLiveLayout(form,serverList);
+                        if(dpi!=96||evidence.Count==0)SaveImage(form,Path.Combine(outdir,"compact-"+dpi+".png"));
+                        Scale(form,dpi,new Size(920,610));
                         var choices=(ComboBox)Named(dialog,"UplinkChoices");
                         choices.SelectedIndex=0;Pump();
                         foreach(string control in new[]{"UplinkChoices","ConfirmUplinkChoice","CancelUplinkChoice"})
@@ -194,14 +227,15 @@ static class QualifyUi {
                             SaveImage(uplink,Path.Combine(outdir,"uplink-"+dpi+".png"));
                         }
                         evidence.Add(new{dpi=dpi,form=new[]{form.Width,form.Height},picker=new[]{dialog.Width,dialog.Height},
-                            pmv2=true,main_buttons=true,ip_dns_scroll=true,dialog_buttons=true,uplink_buttons=true});
+                            pmv2=true,main_buttons=true,ip_dns_scroll=true,dialog_buttons=true,uplink_buttons=true,
+                            narrow_long_server_title_and_activity=true});
                     }
                 }
             }
             var result=new{result="PASS",window_dpi="synthetic WM_DPICHANGED to actual PerMonitorV2 WinForms HWND",checks=evidence,
                 original_cli_network_preferences=true,packaged_window_pmv2=true,physical_multi_monitor="NOT_RUN"};
             File.WriteAllText(Path.Combine(outdir,"ui.json"),new JavaScriptSerializer().Serialize(result));
-            Console.WriteLine("H3114_WINDOWS_GUI_LAYOUT_AND_REAL_CONFIG_PASS");
+            Console.WriteLine("H3115_WINDOWS_GUI_LONG_LAYOUT_AND_REAL_CONFIG_PASS");
             return 0;
         }catch(Exception e){Console.Error.WriteLine(e);return 1;}
     }
