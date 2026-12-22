@@ -188,8 +188,9 @@ try {
         & netsh.exe interface ipv4 set dnsservers "name=$index" source=static address=192.0.2.153 validate=no
         if ($LASTEXITCODE -ne 0) { throw 'isolated WSL adapter DNS setup failed' }
     }
-    New-NetFirewallRule -Name ($name+'-tcp') -DisplayName ($name+'-tcp') -Direction Inbound -Action Allow -Protocol TCP -LocalAddress 10.66.0.2 -RemoteAddress 10.66.0.1 -LocalPort @('45902','45912') | Out-Null
-    New-NetFirewallRule -Name ($name+'-udp') -DisplayName ($name+'-udp') -Direction Inbound -Action Allow -Protocol UDP -LocalAddress 10.66.0.2 -RemoteAddress 10.66.0.1 -LocalPort @('45901','45911') | Out-Null
+    $appPeer = if ($h3119Dns) {'203.0.113.77'} else {'10.66.0.1'}
+    New-NetFirewallRule -Name ($name+'-tcp') -DisplayName ($name+'-tcp') -Direction Inbound -Action Allow -Protocol TCP -LocalAddress 10.66.0.2 -RemoteAddress $appPeer -LocalPort @('45902','45912') | Out-Null
+    New-NetFirewallRule -Name ($name+'-udp') -DisplayName ($name+'-udp') -Direction Inbound -Action Allow -Protocol UDP -LocalAddress 10.66.0.2 -RemoteAddress $appPeer -LocalPort @('45901','45911') | Out-Null
     Get-NetRoute -DestinationPrefix $prefix -InterfaceIndex $index -PolicyStore ActiveStore | Select-Object InterfaceIndex,DestinationPrefix,NextHop | ConvertTo-Json | Set-Content result/outer-route.json
     python -u tools/m0_outer_windows.py
     if ($LASTEXITCODE -ne 0) { throw 'original Windows / WSL native outer exchange failed' }

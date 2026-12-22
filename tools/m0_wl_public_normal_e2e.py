@@ -1006,7 +1006,7 @@ try:
   linux.write_bytes(("#!/bin/sh\nset -eu\necho $$ > '"+result+"/linux-server.pid'\nexec env LD_LIBRARY_PATH='"+server+"' WBD_WL_RX_TUPLE_DIAG=1"+egress_diag+server_rx_diag+game_copy_env+" '"+server+"/wbd-v4-server' --raw-interface "+("wan0" if routed_topology else "eth0")+" --local-ip "+peer+" --local-port 443 --tun-name wbdwl4 --tun-ipv4 10.66.0.1/24 --server-name wbd-v4.example.test --route-key-hex-file "+route_guest+(" --users-file "+route_guest+".qos-users --manual-client-leases-file "+route_guest+".qos-leases --tunnel-id "+tunnel if outer_mixed_qos else " --username "+user+" --password "+password+" --tunnel-id "+tunnel+(" --manual-client-lease4 10.66.0.2/32" if (unified_shared or plan028_owned_switch or p029_gui_reconnect or p029b_b4 or timed_rotation or game2_manual_lease or game4_native_origin_tcp) else ""))+" --tls-cert '"+result+"/cert.pem' --tls-key '"+result+"/key.pem' --mode "+server_mode+" --outer-repair "+outer_repair+peer_persona+h2441_flags+(" --outer-mtu "+str(configured_mtu) if native_outer in ("1280","1460","1500") else "")+"\n").encode("utf-8"))
  log=(out/"server.log").open("w");logs.append(log)
  s=subprocess.Popen(server_cmd("sh",unix(linux)),stdout=log,stderr=subprocess.STDOUT)
- if p029_direct or p029_p1_policy or p029_game4_cn or p029b_b2 or p029b_b4 or p029b_game_case:
+ if p029_direct or p029_p1_policy or p029_game4_cn or p029b_b2 or p029b_b4 or p029b_game_case or h3119_dns:
   # The existing Linux kernel TUN must have a test-owned PUBLIC /32 alias
   # for protected Tunnel business. Its ordinary 10.66.0.1 RFC1918 address
   # would be Direct by policy and could fake a successful split test.
@@ -1024,8 +1024,7 @@ try:
     "  echo PLAN029_H1745_ORIGINAL_LINUX_TUN_UNDERLAY_ALIAS_OWNED;exit 0\n"+
     " fi\n sleep .1\ndone\nexit 22\n").encode("ascii"))
   alias_log=(out/"plan029-h1745-tun-alias.log").open("w");logs.append(alias_log)
-  p029_alias_proc=subprocess.Popen(["wsl.exe","-d","Ubuntu","-u","root","--",
-       "sh",unix(helper)],stdout=alias_log,stderr=subprocess.STDOUT)
+  p029_alias_proc=subprocess.Popen(server_cmd("sh",unix(helper)),stdout=alias_log,stderr=subprocess.STDOUT)
   rules=out/"plan029-h1745-cn-domains.txt"
   if p029_p1_policy:
    # H1937 proved CGNAT 100.64/10 is folded into LAN: only 8
@@ -1394,11 +1393,11 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
  if done.exists():done.unlink()
  llog=(out/"linux-app.log").open("w");logs.append(llog)
  wlog=(out/"windows-app.log").open("w");logs.append(wlog)
- if p029_p1_policy or p029_game4_cn or p029b_b4 or p029b_game_case:
+ if p029_p1_policy or p029_game4_cn or p029b_b4 or p029b_game_case or h3119_dns:
   if p029_alias_proc is None or p029_alias_proc.wait(timeout=25)!=0 or not (
       out/"plan029-h1745-owned-tun-alias.txt").is_file():
    raise RuntimeError("H1934 Linux original public TUN alias never applied")
- linux_app4=p029_tunnel_alias if p029_direct or p029_p1_policy or p029_game4_cn or p029b_b2 or p029b_b4 or p029b_game_case else "10.66.0.1"
+ linux_app4=p029_tunnel_alias if p029_direct or p029_p1_policy or p029_game4_cn or p029b_b2 or p029b_b4 or p029b_game_case or h3119_dns else "10.66.0.1"
  # Keep the same two real kernel app generators alive while the human GUI
  # performs its ordinary first Disconnect / second Connect. The second
  # generation is separately proved by later CN Direct and Tunnel apps.
@@ -1406,7 +1405,7 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
  # Both kernel generators must remain live until each has independently
  # received its own post-READY data. The old one-sided early exit starves
  # the peer after WSL carrier recovery. Same 35s deadline and stronger proof.
- paired_initial_udp=(h3091_dns or routed_off or udp_game2_down_ge20 or game_repair_off_audit or (unified_shared and is_game)
+ paired_initial_udp=(h3091_dns or h3119_dns or routed_off or udp_game2_down_ge20 or game_repair_off_audit or (unified_shared and is_game)
                      or (h3058_browser and os.environ.get("WBD_H3068_ADAPTIVE_UPLOAD")=="1")
                      or (outer_smoke=="6" and os.environ.get("WBD_H3072_IPV6_PERF")=="1")
                      or (os.environ.get("GITHUB_ACTIONS")=="true"
@@ -2420,7 +2419,12 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
  # Windows->Linux Tunnel TCP with a source-locked Linux listener/echo.
  # The historical PLAN028 Linux->Windows inbound comparator is not a B4
  # requirement; never disguise its known independent FAIL as B4 product FAIL.
- if timed_rotation:
+ if h3119_dns:
+  # DNS TCP/53 is qualified by the real DNS sockets, independently of the
+  # legacy generic TCP smoke's mandatory private .1 business destination.
+  from m0_h3119_split_system_dns import observe
+  report["h3119_dns"]=observe(out,"active")
+ elif timed_rotation:
   from m0_winxdp_windows_rotation import measure_rotation
   # This is the existing cold-renewal comparator, not a hot-lane PASS.
   # Install real 200ms each way before observing either timer turn.
@@ -3952,7 +3956,7 @@ print(json.dumps(result),flush=True)
   else:
    from m0_h2947_wl_mixed import run_mode
    report["work_credit_mixed"]=run_mode(root,out,server_cmd,unix,ready,w,s,linux_app4)
- if outer_smoke:
+ if outer_smoke and not h3119_dns:
   from m0_outer_wire import inner_mtu
   from m0_outer_business import exchange
   expected=inner_mtu(mode,int(outer_smoke),configured_mtu)
@@ -4019,9 +4023,6 @@ print(json.dumps(result),flush=True)
      row["arm"]=arm
      row["ipv6_capture_rows_applied"]=ipv6_rows
      (out/"outer-stress.json").write_text(json.dumps(row,indent=2)+"\n")
- if h3119_dns:
-  from m0_h3119_split_system_dns import observe
-  observe(out,"active")
  if h3091_dns:
   from m0_h3091_windows_dns_check import run as h3091_dns_probe
   h3091_dns_probe(out,"during")
@@ -4932,7 +4933,7 @@ finally:
     raise RuntimeError("foreign Tunnel DNS alias receipt; preserve OS address")
   except Exception as exc:
    print("PLAN029_H1765_TUNNEL_DNS_ALIAS_CLEANUP_FAILED "+str(exc)[-250:],flush=True)
- if (p029_direct or p029_p1_policy or p029_game4_cn or p029b_b2 or p029b_b4 or p029b_game_case) and (out/"plan029-h1745-owned-tun-alias.txt").exists():
+ if (p029_direct or p029_p1_policy or p029_game4_cn or p029b_b2 or p029b_b4 or p029b_game_case or h3119_dns) and (out/"plan029-h1745-owned-tun-alias.txt").exists():
   # Exact ephemeral TUN alias only: cleanup is idempotent even after the
   # server has already removed its own interface on normal Stop.
   try:

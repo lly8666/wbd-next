@@ -12,3 +12,11 @@ Base: experiment/m0-win-android-integration-h3085 at e82c606b27533d55545f7cbfefd
 ```feature-impact
 {"kind":"updated","ids":["dns-split-ipv6"],"reason":"Document the opt-in ordinary Windows adapter DNS for domains selected by existing DNS split rules; no change to bootstrap, unmatched DNS, or capture and restore policy."}
 ```
+
+## Live fixture scope
+
+The first hosted run connected but its generic UDP warm-up targeted a private
+address which could be classified as direct by the enabled split policy.
+Reuse the CI-owned 203.0.113.77/32 TUN alias for the warm-up. Qualify actual
+DNS TCP/UDP to the three owned receivers, the unchanged physical DNS, and
+both owners' Stop; do not claim the unrelated generic TCP smoke.

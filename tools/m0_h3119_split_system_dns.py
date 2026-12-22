@@ -68,6 +68,7 @@ def observe(out, phase):
             "wrong_upstream":False,"original_physical_configuration_preserved":True}
     (out/f"h3119-{phase}.json").write_text(json.dumps(result,indent=2)+"\n")
     print("H3119_WINDOWS_SPLIT_DNS",json.dumps(result),flush=True)
+    return result
 
 
 if __name__=="__main__":

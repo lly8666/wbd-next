@@ -178,12 +178,19 @@ def verify(out, mode, family):
     assert report["mode_public"] == "PASS_ACTUAL_WINDOWS_LINUX_NATIVE_"+mode
     assert report["windows_ready"] == "PASS_TRUE_TLS_RUST_WINTUN_WINXDP_OS_WAL"
     h3113_gui=os.environ.get("WBD_H3113_GUI_EXIT_CASE")=="1"
-    assert report["stop"] == ("PASS_GUI_OWNED_RECOVERY_LINUX_JOINED" if h3113_gui else "PASS_BOTH_OWNED") and "outer_app" in report
+    split_dns=os.environ.get("WBD_H3119_DNS") in ("system","manual")
+    assert report["stop"] == ("PASS_GUI_OWNED_RECOVERY_LINUX_JOINED" if h3113_gui else "PASS_BOTH_OWNED")
     if h3113_gui:
         assert "H3113_REAL_GUI_CHILD_EXIT_RESTORED" in client
         assert "WBD_WINDOWS_NATIVE_DISCONNECTED_V1 wal_restored=1 rust_stopped=1" not in client
     assert report["app_duplex"] == "PASS_ACTUAL_TWO_OS_KERNEL_UDP"
-    assert report["tcp_duplex"] == "PASS_REAL_WINDOWS_TO_LINUX_NATIVE_ORIGIN_TCP"
+    if split_dns:
+        actual=report["actual_kernel_udp"]
+        assert actual["linux"]["local"] == "203.0.113.77" and actual["windows"]["remote"] == "203.0.113.77"
+        dns=report["h3119_dns"]
+        assert len(dns["physical_queries"])==len(dns["nonmatching_tunnel_queries"])==2
+    else:
+        assert "outer_app" in report and report["tcp_duplex"] == "PASS_REAL_WINDOWS_TO_LINUX_NATIVE_ORIGIN_TCP"
     assert wire["version"] == family
     mtu = inner_mtu(mode, family)
     assert report["plan027a_windows_os_inner_mtu_verified"] == report["plan027a_linux_actual_inner_os_mtu"] == mtu
@@ -253,18 +260,18 @@ def verify(out, mode, family):
         idx=int(os.environ["WBD_H3111_TEST_IFINDEX"])
         assert f"WBD_WINDOWS_SELECTED_UPLINK ifindex={idx} address_bits={32 if family == 4 else 128}" in client
         assert re.search(rf"WBD_WINDOWS_COLD_PHYSICAL_IPV{family}_NLMTU_READBACK generation=1 ifindex={idx} ",client)
-        app=report["outer_app"]
+        app=report.get("outer_app")
         q={"source":source,"harness":os.environ["GITHUB_SHA"],"server_source":report["linux_binary_source"],
             "switch_scope":"WSL_OWNED_TEST_ADAPTER_ONLY","selected_ifindex":idx,"mode":mode,
             "outer_family":family,"wire_lanes":len(wire["lanes"]),"udp":report["app_duplex"],
-            "udp_datagrams_each_way":app["client"]["udp"]["datagrams"],
-            "windows_to_linux_tcp_bytes":app["client"]["tcp"]["tx"]["bytes"],
-            "linux_to_windows_tcp_bytes":app["server"]["tcp"]["tx"]["bytes"],
+            "udp_datagrams_each_way":app["client"]["udp"]["datagrams"] if app else min(r["received"] for r in actual.values()),
+            "windows_to_linux_tcp_bytes":app["client"]["tcp"]["tx"]["bytes"] if app else None,
+            "linux_to_windows_tcp_bytes":app["server"]["tcp"]["tx"]["bytes"] if app else None,
             "tcp":report["tcp_duplex"],"stop":report["stop"],"physical_ax200":"NOT_RUN","windows_home":"NOT_RUN"}
         (out/"h3111-selected-uplink.json").write_text(json.dumps(q,indent=2)+"\n")
         print("H3111_SELECTED_UPLINK_NATIVE_BUSINESS_PASS",json.dumps(q),flush=True)
     print("NATIVE_OUTER_WINDOWS_PASS", json.dumps({"source": source, "harness": os.environ["GITHUB_SHA"], "family": family, "mode": mode,
-          "wire": wire, "os_mtu": mtu, "app": report["outer_app"], "stop": report["stop"]}), flush=True)
+          "wire": wire, "os_mtu": mtu, "app": report.get("outer_app"), "stop": report["stop"]}), flush=True)
 
 
 def host():

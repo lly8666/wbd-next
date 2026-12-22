@@ -2,7 +2,7 @@ name: H3119 Windows split DNS live
 on:
   push:
     branches: [experiment/m0-win-android-integration-h3085]
-    paths: [.github/workflows/qa-m0-h3119-windows-system-dns-live.yml]
+    paths: [.github/workflows/qa-m0-h3119-windows-system-dns-live.yml, tools/m0_h3119_split_system_dns.py]
 permissions:
   contents: read
   actions: read
@@ -161,7 +161,7 @@ jobs:
           jq -e --arg src "$WIN_PRODUCT_SOURCE" --arg peer "$LINUX_BINARY_SRC" '
             .source==$src and .server_source==$peer and .outer_family==4 and
             .selected_ifindex>0 and .mode=="normal" and
-            .udp=="PASS_ACTUAL_TWO_OS_KERNEL_UDP" and .tcp=="PASS_REAL_WINDOWS_TO_LINUX_NATIVE_ORIGIN_TCP" and
+            .udp=="PASS_ACTUAL_TWO_OS_KERNEL_UDP" and .udp_datagrams_each_way>=12 and
             .stop=="PASS_BOTH_OWNED"
           ' result/wl-public/h3111-selected-uplink.json
           jq -e --arg arm "$WBD_H3119_DNS" '
