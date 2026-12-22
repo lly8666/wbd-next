@@ -19,7 +19,7 @@ jobs:
       NDK: '27.2.12479018'
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with: {fetch-depth: 4, persist-credentials: false}
+        with: {fetch-depth: 32, persist-credentials: false}
       - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
         with: {distribution: temurin, java-version: '17'}
       - name: Check candidate and unchanged peer provenance
