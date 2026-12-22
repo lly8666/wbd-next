@@ -4794,13 +4794,17 @@ print(json.dumps(result),flush=True)
   # never an extra startup Quality window or retired M2 Receipt.
   linux_log=(out/"server.log").read_text(errors="replace")
   if plan028_owned_switch or timed_rotation or unified_shared:
-   expected_generations=1 if unified_shared else 3 if timed_rotation else 2
+   expected_generations=2 if h3115_gui else 1 if unified_shared else 3 if timed_rotation else 2
    # The shared server prints protected per-device actual M4 capability,
    # then its native effective owner counters at exact generational Stop.
    installed=(linux_log.count("V4_PUBLIC_PER_CLIENT_NORMAL_FEC_READY mode=fixed profile=6")==expected_generations and
               linux_log.count("V4_PUBLIC_MULTI_NATIVE_FEC_EFFECTIVE role=server mode=fixed profile=6 requested=1 applied=1 pending=false")==expected_generations)
-   win_installed=(out/"client.log").read_text(errors="replace").count(
-     "WBD_WINDOWS_FEC2_INSTALLED mode=fec-fixed profile=6 revision=1 applied=1")==expected_generations
+   win_marker="WBD_WINDOWS_FEC2_INSTALLED mode=fec-fixed profile=6 revision=1 applied=1"
+   if h3115_gui:
+    win_installed=all((out/name).read_text(errors="replace").count(win_marker)==1
+                     for name in ("h3115-first-client.log","client.log"))
+   else:
+    win_installed=(out/"client.log").read_text(errors="replace").count(win_marker)==expected_generations
   else:
    installed="V4_PUBLIC_FEC2_READBACK role=server mode=fixed requested=1 applied=1 profile=6 pending=false" in linux_log
    win_installed="NOT_INSTRUMENTED_THIS_REAL_ABI"

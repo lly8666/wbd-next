@@ -8,6 +8,7 @@ function Set-H3114WindowsView([string]$Text,[bool]$Uplink) {
     $Text=Once $Text 'ClientSize = new Size(1180, 830); MinimumSize = new Size(1040, 720);' 'Wbd.Presentation.UiDpi.Begin(this, typeof(MainForm), new Size(1080, 710));'
     $Text=Once $Text 'Icon = SystemIcons.Application; AutoScaleMode = AutoScaleMode.Dpi;' 'Wbd.Presentation.UiDpi.FitScreen(this, new Size(650, 410));'
     $Text=Once $Text 'Padding = new Padding(22, 16, 22, 14)' 'Padding = new Padding(15, 10, 15, 10)'
+    $Text=Once $Text 'Controls.Add(root);' 'root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100)); Controls.Add(root);'
     $Text=Once $Text 'root.RowStyles.Add(new RowStyle(SizeType.Absolute, 109))' 'root.RowStyles.Add(new RowStyle(SizeType.Absolute, 92))'
     $Text=Once $Text 'root.RowStyles.Add(new RowStyle(SizeType.Absolute, 144))' 'root.RowStyles.Add(new RowStyle(SizeType.Absolute, 100))'
     $Text=Once $Text 'ColumnCount = 2, RowCount = 3 };' 'ColumnCount = 2, RowCount = 3, AutoSize = false };'
@@ -49,7 +50,7 @@ var aboutScroll = new Panel { Dock=DockStyle.Fill, AutoScroll=true };
 '@
     $Text=Once $Text 'var driverBar = new FlowLayoutPanel { AutoSize = true };' 'var driverBar = new FlowLayoutPanel { AutoSize = true, Dock=DockStyle.Fill };'
     $Text=Once $Text 'activity.Dock = DockStyle.Fill;' 'FitPage(details,aboutScroll); activity.Dock = DockStyle.Fill;'
-    $Text=Once $Text 'logPanel.Controls.Add(new Label { Text="运行信息", AutoSize=true, ForeColor=Color.FromArgb(100,116,139) },0,0); logPanel.Controls.Add(activity,0,1); root.Controls.Add(logPanel,0,2);' 'var logTitle=new Label { Name="LiveLogTitle", Text="运行信息", Dock=DockStyle.Fill, Margin=Padding.Empty, ForeColor=Color.FromArgb(100,116,139) }; activity.Name="LiveActivity"; activity.WordWrap=true; activity.ScrollBars=RichTextBoxScrollBars.Vertical; logPanel.Controls.Add(logTitle,0,0); logPanel.Controls.Add(activity,0,1); root.Controls.Add(logPanel,0,2); FitWorkspace(logPanel,root,this); ArrangeMainActions(actions,header,root,brand,subtitle,logPanel,logTitle);'
+    $Text=Once $Text 'logPanel.Controls.Add(new Label { Text="运行信息", AutoSize=true, ForeColor=Color.FromArgb(100,116,139) },0,0); logPanel.Controls.Add(activity,0,1); root.Controls.Add(logPanel,0,2);' 'var logTitle=new Label { Name="LiveLogTitle", Text="运行信息", Dock=DockStyle.Fill, Margin=Padding.Empty, ForeColor=Color.FromArgb(100,116,139) }; activity.Name="LiveActivity"; activity.WordWrap=true; activity.ScrollBars=RichTextBoxScrollBars.Vertical; logPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100)); logPanel.Controls.Add(logTitle,0,0); logPanel.Controls.Add(activity,0,1); root.Controls.Add(logPanel,0,2); FitWorkspace(logPanel,root,this); FitWorkspace(logTitle,logPanel,this); FitWorkspace(activity,logPanel,this); ArrangeMainActions(actions,header,root,brand,subtitle,logPanel,logTitle);'
     $Text=Once $Text 'if (!ClientSession.HasNetworkResidue(store)) { Enqueue("没有残留网络状态。"); return; }' ''
     $Text=Once $Text 'string stderr = await error; await output;' 'string stderr = await error; string recoveryOutput=await output; if(recoveryOutput.Contains("WBD_WINDOWS_RECOVERY_RETIRED_STATE")) Enqueue("已备份不能核实的旧记录；未改动不明路由或规则。");'
     $Text=Once $Text 'Height = 34, MinimumSize = new Size(68, 32)' 'Height = 31, MinimumSize = new Size(50, 29)'

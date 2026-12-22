@@ -57,7 +57,7 @@ def ipv6_path(stack, h, router):
             "router_to_server": to_server, "router_to_windows": to_host}
 
 
-def guest(path, family, mode, host4, guest4, padding="", stress="", v6_capture="0", owned_dns="0"):
+def guest(path, family, mode, host4, guest4, padding="", stress="", v6_capture="0", owned_dns="0", restart="0"):
     if padding and padding != "none":
         assert padding in ("off", "tls", "flows")
         os.environ["WBD_OUTER_PADDING_MODE"] = padding
@@ -107,6 +107,10 @@ def guest(path, family, mode, host4, guest4, padding="", stress="", v6_capture="
         h.root("ethtool", "-K", router.VETH, "gro", "off", "gso", "off", "tso", "off")
         topology.update(namespace=h.NODE, server_interface=router.WAN)
         lanes = int(mode[4]) if mode.startswith("game") else 1
+        if restart=="1":
+            assert family=="4" and mode=="fixed"
+            lanes=2 # The two sequential Normal/FEC6 generations have distinct physical source ports.
+
         if mode == "auto":
             owned.enter_context(authority(out, [], guest4, host4, topology["endpoint"]))
         wire_capture = owned.enter_context(ExitStack())
@@ -258,7 +262,8 @@ def host():
                                   unix(__file__), "guest", unix(out), family, mode,
                                   os.environ["WBD_OUTER_HOST4"], os.environ["WBD_OUTER_GUEST4"],
                                   os.environ.get("WBD_OUTER_PADDING_MODE") or "none",
-                                  os.environ.get("WBD_OUTER_STRESS") or "none","1" if v6_capture else "0","1" if owned_dns else "0"],
+                                  os.environ.get("WBD_OUTER_STRESS") or "none","1" if v6_capture else "0","1" if owned_dns else "0",
+                                  "1" if os.environ.get("WBD_H3115_RESTART")=="1" else "0"],
                                   stdin=subprocess.PIPE, stdout=log, stderr=subprocess.STDOUT)
         try:
             for _ in range(240):

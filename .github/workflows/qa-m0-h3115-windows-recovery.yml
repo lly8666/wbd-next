@@ -324,7 +324,7 @@ jobs:
           jq -e --arg src "$WIN_PRODUCT_SOURCE" --arg peer "$LINUX_BINARY_SRC" \
             --arg mode "$WBD_WL_PUBLIC_MODE" --argjson family "$WBD_WL_NATIVE_OUTER_FAMILY"  '
              .source==$src and .server_source==$peer and .selected_ifindex>0 and .mode==$mode and .outer_family==$family
-             and .wire_lanes==({"fixed":1,"game2":2,"game4-fec":4}[$mode])
+             and .wire_lanes==2
              and .udp=="PASS_ACTUAL_TWO_OS_KERNEL_UDP" and .udp_datagrams_each_way==4
              and .tcp=="PASS_REAL_WINDOWS_TO_LINUX_NATIVE_ORIGIN_TCP" and .stop=="PASS_BOTH_OWNED"
              and .windows_to_linux_tcp_bytes==65573 and .linux_to_windows_tcp_bytes==131101
