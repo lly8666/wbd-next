@@ -2448,13 +2448,13 @@
       "kind": "create",
       "path": "internal/faketcp/android_cold_ipv6_observe_linux.go",
       "overlay_path": "r0/go_overlay/internal/faketcp/android_cold_ipv6_observe_linux.go",
-      "result_blob": "bb968fbc1bb456b693a3945519afaa51d7c59fdd"
+      "result_blob": "29c7acd646055dbdfca7c9b82806db224fd05580"
     },
     {
       "kind": "create",
       "path": "internal/faketcp/android_cold_ipv6_observe_linux_test.go",
       "overlay_path": "r0/go_overlay/internal/faketcp/android_cold_ipv6_observe_linux_test.go",
-      "result_blob": "03b54b98bab0f4ec733e41ca75b1ff76fc0c6229"
+      "result_blob": "7025980f6a9092ea48a5851f11fec0d238db1614"
     }
   ],
   "windows_donor_source": "6ec6b5836c2b70a85f2ef89c2f5ea4525c6ed340"

@@ -20,7 +20,23 @@ jobs:
           git diff --exit-code 05209af93dc98866f5baa5c57eaa6a459ae394cc "$GITHUB_SHA" -- \
             Cargo.toml Cargo.lock crates tools/m0_android_root_native_build.sh \
             ':!r0/go_overlay/internal/faketcp/android_cold_ipv6_observe_linux.go' \
-            ':!r0/go_overlay/internal/faketcp/android_cold_ipv6_observe_linux_test.go' r0
+            ':!r0/go_overlay/internal/faketcp/android_cold_ipv6_observe_linux_test.go' \
+            ':!r0/go_overlay/assembly/manifest-plan020-m0.json' r0
+          python3 - <<'PY'
+          import json, pathlib, subprocess
+          path="r0/go_overlay/assembly/manifest-plan020-m0.json"
+          original=json.loads(subprocess.check_output(["git","show","05209af93dc98866f5baa5c57eaa6a459ae394cc:"+path]))
+          current=json.loads(pathlib.Path(path).read_text())
+          observe={"internal/faketcp/android_cold_ipv6_observe_linux.go","internal/faketcp/android_cold_ipv6_observe_linux_test.go"}
+          changed={r["path"]:r["result_blob"] for r in current["operations"] if r["path"] in observe}
+          assert changed.keys()==observe
+          for r in original["operations"]:
+              if r["path"] in observe:
+                  assert r["result_blob"]!=changed[r["path"]]
+                  r["result_blob"]=changed[r["path"]]
+          assert current==original
+          PY
+          python3 tools/m0_install_public_faketcp.py --check-only
       - name: Test private header witnesses and ordinary packet sockets
         run: |
           set -euo pipefail
