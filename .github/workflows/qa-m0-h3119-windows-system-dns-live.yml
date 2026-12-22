@@ -2,7 +2,7 @@ name: H3119 Windows split DNS live
 on:
   push:
     branches: [experiment/m0-win-android-integration-h3085]
-    paths: [.github/workflows/qa-m0-h3119-windows-system-dns-live.yml, tools/m0_h3119_split_system_dns.py]
+    paths: [.github/workflows/qa-m0-h3119-windows-system-dns-live.yml, tools/m0_h3119_split_system_dns.py, tools/m0_wl_public_normal_e2e.py]
 permissions:
   contents: read
   actions: read

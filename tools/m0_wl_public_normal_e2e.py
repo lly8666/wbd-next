@@ -1302,6 +1302,7 @@ local,remote,ready_file=sys.argv[1:4]
 hold=float(sys.argv[4]) if len(sys.argv)>4 else 2.
 cadence=float(sys.argv[5]) if len(sys.argv)>5 else .09
 paired_epoch=sys.argv[7] if len(sys.argv)>7 else ""
+payload_size=int(sys.argv[8]) if len(sys.argv)>8 else 0
 ready_path=pathlib.Path(ready_file)
 if paired_epoch:
  send_prefix=("WBD-PUBLIC-NORMAL-READY-%s-%s-"%(paired_epoch,local)).encode()
@@ -1348,6 +1349,7 @@ while time.monotonic()<deadline:
    try:
     in_window=bool(paired_epoch and ready_since is not None)
     payload=send_prefix+(b"%06d"%paired_sent) if in_window else ('WBD-PUBLIC-NORMAL-%s-%06d'%(local,sent)).encode()
+    if in_window and payload_size:payload=payload.ljust(payload_size,b"z")
     sock.sendto(payload,(remote,45901))
     sent+=1
     if in_window:paired_sent+=1
@@ -1362,7 +1364,7 @@ while time.monotonic()<deadline:
   if peer[0]==remote:
    if paired_epoch:
     if ready_since is not None and payload.startswith(peer_prefix):
-     seq=payload[len(peer_prefix):]
+     seq=payload[len(peer_prefix):len(peer_prefix)+6] if payload_size and len(payload)==payload_size else payload[len(peer_prefix):]
      if len(seq)==6 and seq.isdigit():seen.add(seq)
    elif payload.startswith(b'WBD-PUBLIC-NORMAL-'):
     seen.add(payload)
@@ -1414,6 +1416,7 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
  if paired_initial_udp:
   udp_pair_epoch=secrets.token_hex(12)
   app_runtime=["2",".09","0",udp_pair_epoch]
+  if h3119_dns:app_runtime.append("1200") # exact lab wire audit requires a >1000-byte record on each side
  la=subprocess.Popen(server_cmd("python3",unix(app),linux_app4,"10.66.0.2",unix(done),*app_runtime),stdout=llog,stderr=subprocess.STDOUT)
  wa=subprocess.Popen([sys.executable,str(app),"10.66.0.2",linux_app4,str(done),*app_runtime],stdout=wlog,stderr=subprocess.STDOUT)
  if p029b_b4:

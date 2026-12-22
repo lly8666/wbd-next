@@ -20,3 +20,5 @@ address which could be classified as direct by the enabled split policy.
 Reuse the CI-owned 203.0.113.77/32 TUN alias for the warm-up. Qualify actual
 DNS TCP/UDP to the three owned receivers, the unchanged physical DNS, and
 both owners' Stop; do not claim the unrelated generic TCP smoke.
+
+The next run verified before/active/after DNS and owned Stop. Use 1200-byte post-Ready UDP on both sides so the common outer-wire audit also covers its existing >1000-byte size threshold. Do not change the product or replace the original package.
