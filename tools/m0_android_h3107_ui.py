@@ -1,14 +1,32 @@
 """H3107 exact signed launcher and scoped tether control from the user's UI."""
 from m0_android_root_clean_ui import control, page_nodes
 import m0_android_root_fixture as f
+import re
 
 def ui(package):
     previous=(f.PACKAGE,f.ACTIVITY)
     f.PACKAGE=package
     f.ACTIVITY=package+"/org.wbdnext.rootclient.RootClientActivity"
     try:
-        f.launch_menu()
-        f.find_view("M0_NAV_CONNECT")
+        f.guest("input","keyevent","KEYCODE_WAKEUP")
+        f.guest("wm","dismiss-keyguard")
+        def home_is_visible():
+            try:
+                return f.find_view("M0_NAV_CONNECT")
+            except (AssertionError,RuntimeError):
+                return None
+        try:
+            f.launch_menu()
+            f.wait_for(home_is_visible,26,"installed signed WBD launcher did not become visible")
+        except (AssertionError,RuntimeError):
+            # The test device contains only fixture data. Keep only enough
+            # launcher/crash information to distinguish boot timing from app faults.
+            focus=f.guest("dumpsys","window","windows")
+            print("WBD_HOSTED_LAUNCHER_FOCUS",
+                  [line.strip() for line in focus.splitlines() if re.search(r"mCurrentFocus|mFocusedApp",line)][-6:],flush=True)
+            crash=f.guest("logcat","-b","crash","-d","-t","80")
+            print("WBD_HOSTED_LAUNCHER_CRASH",crash[-3000:],flush=True)
+            raise
         settings=page_nodes("设置")
         choices=control(settings,"M0_NETWORK_RECOVERY")
         assert choices and all(n.get("text")=="切网自动重连" for n in choices)
