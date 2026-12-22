@@ -204,7 +204,7 @@ jobs:
         timeout-minutes: 2
         run: |
           $ErrorActionPreference='Stop'
-          New-Item -ItemType Directory -Force result,h2442-out | Out-Null
+          New-Item -ItemType Directory -Force result,h2442-out,result/h3111-evidence | Out-Null
           Write-Output 'H2476_WSL_INVENTORY_START'
           $known=((& python tools/m0_wl_windows_bounded_cmd.py 30 wsl.exe --list --quiet 2>&1 | Out-String) -replace '[\x00]','')
           $rc=$LASTEXITCODE
