@@ -1,0 +1,22 @@
+name: H3123 standard IPv6 receive interface comparison
+on:
+  push:
+    branches: [experiment/m0-win-android-integration-h3085]
+    paths:
+      - .github/workflows/qa-h3123-standard-receive-interfaces.yml
+      - tools/qa_h3123_standard_receive_interfaces.py
+permissions:
+  contents: read
+jobs:
+  ordinary-tcp:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Compare read-only IPv6 views and an ordinary TCP round trip
+        run: |
+          set -euo pipefail
+          test -c /dev/net/tun
+          sudo unshare --net python3 -u tools/qa_h3123_standard_receive_interfaces.py
