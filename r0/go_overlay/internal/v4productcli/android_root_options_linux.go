@@ -28,6 +28,8 @@ type androidRootOptions struct {
 	tetherSnapshot string
 	systemLocalDNSText                    string
 	systemLocalDNS                        []netip.Addr
+	stockDNSText string
+	stockDNS []netip.Addr
 	managedDNS                            androidManagedDNSOptions
 }
 
@@ -44,6 +46,7 @@ func (a *androidRootOptions) register(flags *flag.FlagSet, role string) {
 	flags.StringVar(&a.directText, "android-direct-cidrs", "", "Android: comma-separated IPv4 prefixes outside the owned app route")
 	flags.StringVar(&a.countryIPv4File, "android-cn-ipv4-file", "", "Android: opt-in packaged APNIC CN IPv4 snapshot for owned application direct routes")
 	flags.StringVar(&a.systemLocalDNSText, "android-system-local-dns", "", "Android launcher: selected Network on-link IPv4 resolver snapshot, not a DNS override")
+	flags.StringVar(&a.stockDNSText, "android-stock-tether-dns-ipv4", "", "Android launcher: selected Network IPv4 DNS for validating stock tether DNS replies")
 	flags.StringVar(&a.tetherSnapshot, "android-tether-snapshot", "", "Android: private foreground service Wi-Fi/USB scope snapshot")
 	a.managedDNS.register(flags)
 }
@@ -119,6 +122,11 @@ func (a *androidRootOptions) validate() error {
 	}
 	if !a.enabled() && len(a.direct) != 0 {
 		return fmt.Errorf("Android direct prefixes require an app routing scope")
+	}
+	a.stockDNS, err = parseAndroidSystemLocalDNS(a.stockDNSText)
+	if err != nil { return err }
+	if len(a.stockDNS) != 0 && !a.managedDNS.system {
+		return fmt.Errorf("Android stock DNS reply snapshot requires system DNS ownership")
 	}
 	return a.managedDNS.validate(a)
 }

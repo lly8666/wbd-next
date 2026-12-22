@@ -67,14 +67,15 @@ func TestTetherForwarderDNSNetns(t *testing.T) {
 		}
 		return run("iptables-legacy", a...)
 	}
-	for _, cmd := range []string{"link set lo up", "link add lab0 type dummy", "link set lab0 up", "addr add 192.0.2.1/24 dev lab0", "-6 addr add fd42:16::1/64 dev lab0 nodad", "link add wbdtun0 type dummy", "link set wbdtun0 up", "addr add 10.66.0.128/32 dev wbdtun0"} {
+	for _, cmd := range []string{"link set lo up", "link add lab0 type dummy", "link set lab0 up", "addr add 192.0.2.1/24 dev lab0", "route add 192.0.2.0/24 dev lab0 table 1042", "-6 addr add fd42:16::1/64 dev lab0 nodad", "link add wbdtun0 type dummy", "link set wbdtun0 up", "addr add 10.66.0.128/32 dev wbdtun0"} {
 		if _, e := ip(strings.Fields(cmd)...); e != nil {
 			t.Fatal(e)
 		}
 	}
 	for _, port53 := range []bool{false, true} {
 		path := filepath.Join(t.TempDir(), "owner", "route-journal.json")
-		plan := SystemDNSPlan{Tun: "wbdtun0", Lease: netip.MustParseAddr("10.66.0.128"), Tunnel: netip.MustParseAddr("198.18.0.53"), RelayPort: 51052}
+		plan := SystemDNSPlan{Tun: "wbdtun0", Lease: netip.MustParseAddr("10.66.0.128"), Tunnel: netip.MustParseAddr("198.18.0.53"), RelayPort: 51052,
+			StockIPv4Reverse: []SystemDNSStockReverse{{Local:netip.MustParseAddr("192.0.2.1"),Upstream:netip.MustParseAddr("192.0.2.53"),Table:1042}}}
 		if port53 {
 			plan.CarrierPeer = netip.MustParseAddr("fd42:16::2")
 			plan.CarrierLocal = netip.MustParseAddr("fd42:16::1")
@@ -91,6 +92,12 @@ func TestTetherForwarderDNSNetns(t *testing.T) {
 						t.Fatalf("%s %s %v got %q: %v", dst, proto, tc, v, e)
 					}
 				}
+			}
+		}
+		for _, proto := range []string{"udp", "tcp"} {
+			for _, tc := range [][4]string{{"192.0.2.53","0","0","lab0"},{"192.0.2.53","1051","0","lo"},{"192.0.2.53","0","0xf0064","lo"},{"192.0.2.54","0","0","lo"}} {
+				v, err := ip("-4","route","get",tc[0],"from","192.0.2.1","uid",tc[1],"mark",tc[2],"ipproto",proto,"dport","53")
+				if err!=nil || !strings.Contains(v,"dev "+tc[3]+" ") { t.Fatalf("stock reverse selector %v: %q %v",tc,v,err) }
 			}
 		}
 		if e = owner.Stop(); e != nil {

@@ -110,7 +110,12 @@ elif [[ "$mode" == native || "$mode" == diagnostic-native || "$mode" == handoff-
                 label='WBD Root 0.3090 TUN Test'
                 version_code=3090
                 version_name=0.3090-tun
-                if [[ "${WBD_ANDROID_TETHER_BUILD:-0}" == 16 ]]; then
+                if [[ "${WBD_ANDROID_TETHER_BUILD:-0}" == 17 ]]; then
+                    package=org.wbdnext.rootclient.h3118dnsreply
+                    label="WBD 0.3118"
+                    version_code=3118
+                    version_name=0.3118
+                elif [[ "${WBD_ANDROID_TETHER_BUILD:-0}" == 16 ]]; then
                     package=org.wbdnext.rootclient.h3117v6
                     label="WBD 0.3117"
                     version_code=3117
@@ -313,27 +318,27 @@ else
 fi
 find "$repo/android/root-app/src" -name '*.java' -type f | sort >"$work/source.list"
 javac -encoding UTF-8 --release 8 -classpath "$android_jar" -d "$work/classes" @"$work/source.list"
-if [[ "$version_code" == 3075 || "$version_code" == 3076 || "$version_code" == 3077 || "$version_code" == 3078 || "$version_code" == 3080 || "$version_code" == 3082 || "$version_code" == 3083 || "$version_code" == 3084 || "$version_code" == 3088 || "$version_code" == 3089 || "$version_code" == 3090 || "$version_code" == 3095 || "$version_code" == 3096 || "$version_code" == 3097 || "$version_code" == 3098 || "$version_code" == 3099 || "$version_code" == 3100 || "$version_code" == 3101 || "$version_code" == 3102 || "$version_code" == 3103 || "$version_code" == 3104 || "$version_code" == 3105 || "$version_code" == 3106 || "$version_code" == 3107 || "$version_code" == 3108 || "$version_code" == 3112 || "$version_code" == 3117 ]]; then
+if [[ "$version_code" == 3075 || "$version_code" == 3076 || "$version_code" == 3077 || "$version_code" == 3078 || "$version_code" == 3080 || "$version_code" == 3082 || "$version_code" == 3083 || "$version_code" == 3084 || "$version_code" == 3088 || "$version_code" == 3089 || "$version_code" == 3090 || "$version_code" == 3095 || "$version_code" == 3096 || "$version_code" == 3097 || "$version_code" == 3098 || "$version_code" == 3099 || "$version_code" == 3100 || "$version_code" == 3101 || "$version_code" == 3102 || "$version_code" == 3103 || "$version_code" == 3104 || "$version_code" == 3105 || "$version_code" == 3106 || "$version_code" == 3107 || "$version_code" == 3108 || "$version_code" == 3112 || "$version_code" == 3117 || "$version_code" == 3118 ]]; then
     mkdir -p "$work/host-tests"
     javac -encoding UTF-8 --release 8 -cp "$work/classes:$android_jar" -d "$work/host-tests" \
         "$repo"/android/root-app/ci/{RootCellular,RootPostauthStage,NetworkScopeGate,RootM0ConnectionOptions}Test.java
     for t in RootCellularTest RootPostauthStageTest NetworkScopeGateTest RootM0ConnectionOptionsTest; do
         java -cp "$work/classes:$work/host-tests:$android_jar" "org.wbdnext.rootclient.$t"
     done
-    if [[ "$version_code" == 3076 || "$version_code" == 3077 || "$version_code" == 3078 || "$version_code" == 3080 || "$version_code" == 3082 || "$version_code" == 3083 || "$version_code" == 3084 || "$version_code" == 3088 || "$version_code" == 3089 || "$version_code" == 3090 || "$version_code" == 3095 || "$version_code" == 3096 || "$version_code" == 3097 || "$version_code" == 3098 || "$version_code" == 3099 || "$version_code" == 3100 || "$version_code" == 3101 || "$version_code" == 3102 || "$version_code" == 3103 || "$version_code" == 3104 || "$version_code" == 3105 || "$version_code" == 3106 || "$version_code" == 3107 || "$version_code" == 3108 || "$version_code" == 3112 || "$version_code" == 3117 ]]; then
+    if [[ "$version_code" == 3076 || "$version_code" == 3077 || "$version_code" == 3078 || "$version_code" == 3080 || "$version_code" == 3082 || "$version_code" == 3083 || "$version_code" == 3084 || "$version_code" == 3088 || "$version_code" == 3089 || "$version_code" == 3090 || "$version_code" == 3095 || "$version_code" == 3096 || "$version_code" == 3097 || "$version_code" == 3098 || "$version_code" == 3099 || "$version_code" == 3100 || "$version_code" == 3101 || "$version_code" == 3102 || "$version_code" == 3103 || "$version_code" == 3104 || "$version_code" == 3105 || "$version_code" == 3106 || "$version_code" == 3107 || "$version_code" == 3108 || "$version_code" == 3112 || "$version_code" == 3117 || "$version_code" == 3118 ]]; then
         javac -encoding UTF-8 --release 8 -cp "$work/classes:$android_jar" -d "$work/host-tests" \
             "$repo/android/root-app/ci/RootRouteScopeTest.java"
         java -cp "$work/classes:$work/host-tests:$android_jar" org.wbdnext.rootclient.RootRouteScopeTest
     fi
 fi
-if [[ "$version_code" == 3106 || "$version_code" == 3107 || "$version_code" == 3108 || "$version_code" == 3112 || "$version_code" == 3117 ]]; then
+if [[ "$version_code" == 3106 || "$version_code" == 3107 || "$version_code" == 3108 || "$version_code" == 3112 || "$version_code" == 3117 || "$version_code" == 3118 ]]; then
     javac -encoding UTF-8 --release 8 -cp "$work/classes:$android_jar" -d "$work/host-tests" \
         "$repo/android/root-app/ci/RootNetworkRecoveryPlanTest.java"
     java -cp "$work/classes:$work/host-tests:$android_jar" org.wbdnext.rootclient.RootNetworkRecoveryPlanTest
 fi
 jar cf "$work/classes.jar" -C "$work/classes" .
 "$bt/d8" --lib "$android_jar" --min-api 28 --output "$work/dex" "$work/classes.jar"
-if [[ "$version_code" == 3106 || "$version_code" == 3107 || "$version_code" == 3108 || "$version_code" == 3112 || "$version_code" == 3117 ]]; then
+if [[ "$version_code" == 3106 || "$version_code" == 3107 || "$version_code" == 3108 || "$version_code" == 3112 || "$version_code" == 3117 || "$version_code" == 3118 ]]; then
     license="${WBD_ANDROID_ISAL_LICENSE:?Native Android build requires the linked ISA-L license}"
     test -s "$license"
     install -D -m 0644 "$license" "$work/assets/licenses/isa-l-LICENSE.txt"

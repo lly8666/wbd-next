@@ -27,6 +27,9 @@ const (
 	// network selected by netd. Its own upstream sockets are local OUTPUT.
 	// These priority slots are distinct from the reverse-path rules.
 	systemDNSTetherPref = 8382
+	// A bounded earlier window for exact unmarked stock IPv4 return lookups.
+	systemDNSStockReversePref = 8360
+	MaxSystemDNSStockReverse = 8
 	dnsTetherUID = 1052
 	systemDNSReverseTunnelPref   = 8384
 	systemDNSReversePhysicalPref = 8386
@@ -38,6 +41,14 @@ const (
 	systemDNSMarker       = "wbd-system-dns-local-v1"
 	systemDNSHookMarker   = "wbd-system-dns-tproxy-v2"
 )
+
+// SystemDNSStockReverse is not an upstream permission. It supplies the stock
+// physical route for the kernel's unmarked IPv4 source validation, which has
+// no dns_tether socket UID. The old OUTPUT guard still governs emitted packets.
+type SystemDNSStockReverse struct {
+	Local, Upstream netip.Addr
+	Table uint32
+}
 
 type SystemDNSPlan struct {
 	Tun                     string
@@ -51,6 +62,7 @@ type SystemDNSPlan struct {
 	ScopedDNSReverse bool `json:",omitempty"`
 	// Absent in prior journals. Restore must reconstruct the original rows.
 	SeparateTetherForwarder bool `json:",omitempty"`
+	StockIPv4Reverse []SystemDNSStockReverse `json:",omitempty"`
 	PhysicalSource netip.Addr `json:",omitempty"`
 	// Populated only when the verified outer carrier itself uses TCP port 53.
 	CarrierLocal, CarrierPeer netip.Addr
@@ -62,6 +74,18 @@ func (p SystemDNSPlan) valid() bool {
 		p.CarrierLocal.IsGlobalUnicast() && p.CarrierPeer.IsGlobalUnicast() &&
 			!p.CarrierLocal.Is4In6() && !p.CarrierPeer.Is4In6() && p.CarrierLocal.Zone() == "" && p.CarrierPeer.Zone() == "" &&
 			p.CarrierLocal.BitLen() == p.CarrierPeer.BitLen()
+	if len(p.StockIPv4Reverse) > MaxSystemDNSStockReverse || len(p.StockIPv4Reverse) != 0 && !p.SeparateTetherForwarder {
+		return false
+	}
+	for i, r := range p.StockIPv4Reverse {
+		if !usable(r.Local) || !usable(r.Upstream) || r.Local == r.Upstream || r.Local == p.Lease ||
+			r.Table <= 1000 || r.Table == systemDNSLocalTable || r.Table == systemDNSUpstreamTable {
+			return false
+		}
+		for _, prior := range p.StockIPv4Reverse[:i] {
+			if prior.Local == r.Local && prior.Upstream == r.Upstream { return false }
+		}
+	}
 	return (p.RelayPort==0 || p.RelayPort>=49152) && carrier && nameOK(p.Tun) && usable(p.Lease) && (!p.Physical.IsValid() || usable(p.Physical)) &&
 		(!p.Tunnel.IsValid() || usable(p.Tunnel)) && (p.Physical.IsValid() || p.Tunnel.IsValid()) &&
 		(!p.PhysicalSource.IsValid() ||
@@ -114,6 +138,18 @@ func (p SystemDNSPlan) rules() []systemDNSRule {
 	}
 	const v4, v6 = unix.AF_INET, unix.AF_INET6
 	none := netip.Addr{}
+	for i, r := range p.StockIPv4Reverse {
+		for j, proto := range []byte{unix.IPPROTO_UDP, unix.IPPROTO_TCP} {
+			pref := uint32(systemDNSStockReversePref + 2*i + j)
+			b := dnsRuleBody(1, 32, dnsRule{
+				dnsAttrPriority: dnsU32(pref), dnsAttrIif: []byte("lo\x00"), dnsAttrOrigin: {dnsOriginProtocol},
+				dnsAttrIPProto: {proto}, dnsAttrDPort: port, dnsAttrUID: root, dnsAttrMask: dnsU32(^uint32(0)),
+				dnsAttrTable: dnsU32(r.Table), 2: r.Local.AsSlice(), dnsAttrDst: r.Upstream.AsSlice(),
+			})
+			b[0], b[2] = v4, 32
+			all = append(all, systemDNSRule{pref, v4, b})
+		}
+	}
 	if p.SeparateTetherForwarder {
 		// AOSP TetherController::setDnsForwarders sets explicitlySelected
 		// and protectedFromVpn. Do not exempt system Resolver, root, an app,
@@ -343,6 +379,7 @@ func (s *SystemDNSOwner) state() (systemDNSState, error) {
 	expected := map[string]bool{}
 	firstPref := uint32(systemDNSReverseTunnelPref)
 	if s.plan.SeparateTetherForwarder { firstPref = systemDNSTetherPref }
+	if len(s.plan.StockIPv4Reverse) != 0 { firstPref = systemDNSStockReversePref }
 	for _, r := range s.plan.rules() {
 		expected[string(r.body)] = true
 	}
@@ -368,6 +405,9 @@ func (s *SystemDNSOwner) state() (systemDNSState, error) {
 			// readback additionally fences the address family.
 			if b[0] != family {
 				return errors.New("system DNS received foreign rule family")
+			}
+			if pref >= systemDNSStockReversePref && pref < systemDNSTetherPref {
+				if m:=attrs[dnsAttrMark]; len(m)==4 && binary.NativeEndian.Uint32(m)==0 { delete(attrs,dnsAttrMark) }
 			}
 			v4 := append([]byte(nil), b...)
 			v4[0] = unix.AF_INET

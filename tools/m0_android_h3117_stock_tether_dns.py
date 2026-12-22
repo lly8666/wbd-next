@@ -14,9 +14,12 @@ from m0_android_h3095_tether_check import probe
 from m0_android_h3107_ui import ui
 from m0_android_root_managed_dns_check import ManagedZone, EXCLUDED_PACKAGE
 
-PACKAGE = "org.wbdnext.rootclient.h3117v6"
-SOURCE = "ade3ebc79c41d2a665851ae8af84953f45258060"
-APK = Path("candidate/WBD-Root-0.3117-amd64.apk").resolve()
+VERSION=os.environ.get("WBD_ANDROID_FIXTURE_VERSION","3117")
+assert VERSION in ("3117","3118")
+PACKAGE = "org.wbdnext.rootclient.h3118dnsreply" if VERSION=="3118" else "org.wbdnext.rootclient.h3117v6"
+SOURCE = os.environ["PRODUCT"]
+assert re.fullmatch(r"[0-9a-f]{40}",SOURCE)
+APK = Path("candidate/WBD-Root-0."+VERSION+"-amd64.apk").resolve()
 LINUX = Path("linux-peer").resolve()
 
 
@@ -283,7 +286,7 @@ def main(report):
                                             ipv4_failure = repr(error)
                                         print("H3117_STRICT_IPV4_FIRST_UDP", repr(error),
                                               report.get("strict_connected_v4_first_udp_path"), flush=True)
-                            if ipv4_failure:
+                            if ipv4_failure and VERSION=="3117":
                                 report["reverse_fib_before"] = dns_reverse_route()
                                 try:
                                     with exact_reverse_ab(link["guest_iface"], guest):
@@ -330,7 +333,7 @@ def main(report):
                     set_upstream(f.SERVER4)
                     first_ipv4_udp(client, "stopped_v4", authority, counters, report)
                     for family in ("-4", "-6"):
-                        assert not re.search(r"(?m)^(838[2-9]|839[0-6]):", f.guest("ip", family, "rule", "show"))
+                        assert not re.search(r"(?m)^(836[0-9]|837[0-5]|838[2-9]|839[0-6]):", f.guest("ip", family, "rule", "show"))
                     if ipv4_failure:
                         report["stage"] = "UNMANAGED_IPV4_UPSTREAM_FIRST_UDP"
                         raise AssertionError(ipv4_failure)

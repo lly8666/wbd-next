@@ -256,6 +256,29 @@ final class PhysicalNetwork {
         }
         throw new IllegalArgumentException("所选Network已断开");
     }
+    // The same Network's IPv4 DNS list also covers ordinary stock tethering
+    // that starts after WBD, without choosing a new DNS server.
+    static String selectedStockDNSIPv4(Context context,PhysicalNetwork chosen){
+        if(chosen==null||chosen.clat)return "";
+        try{
+            ConnectivityManager cm=context.getSystemService(ConnectivityManager.class);
+            if(cm==null)return "";
+            for(Network n:cm.getAllNetworks()){
+                if(n.getNetworkHandle()!=chosen.handle)continue;
+                LinkProperties lp=cm.getLinkProperties(n);
+                if(!chosen.matchesLinkProperties(lp))return "";
+                java.util.LinkedHashSet<String> dns=new java.util.LinkedHashSet<>();
+                for(java.net.InetAddress a:lp.getDnsServers()){
+                    if(!(a instanceof Inet4Address))continue;
+                    try{dns.add(RootPhysicalDNSUpstream.canonical(a.getHostAddress()));}
+                    catch(IllegalArgumentException ignored){continue;}
+                    if(dns.size()==4)break;
+                }
+                return String.join(",",dns);
+            }
+        }catch(RuntimeException unavailable){return "";}
+        return "";
+    }
     // Refuse to advertise managed DNS for a selected network whose Android
     // resolver is configured for encrypted Private DNS. Do not change it.
     static boolean plainDNSAvailable(Context ctx,PhysicalNetwork selected){

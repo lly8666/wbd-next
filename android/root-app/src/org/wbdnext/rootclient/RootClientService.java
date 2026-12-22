@@ -656,6 +656,8 @@ public final class RootClientService extends Service {
         if(cnIPDirect)quotedArgs.add(q("--android-cn-ipv4-file="+nativeCode.cnIPv4.getAbsolutePath()));
         if(managedDns){
             quotedArgs.add(q("--android-system-dns-managed"));
+            String stockDNS=PhysicalNetwork.selectedStockDNSIPv4(this,net);
+            if(!stockDNS.isEmpty())quotedArgs.add(q("--android-stock-tether-dns-ipv4="+stockDNS));
             quotedArgs.add(q("--android-app-dns-mode="+(cnSplitDNS?"cn":physicalDNS?"physical":"tunnel")));
             quotedArgs.add(q("--android-app-dns-user="+(android.os.Process.myUid()/100000)));
             if(physicalDNS||cnSplitDNS)quotedArgs.add(q("--android-app-dns-physical="+physicalDnsIPv4));

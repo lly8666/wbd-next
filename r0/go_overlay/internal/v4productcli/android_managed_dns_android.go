@@ -12,6 +12,7 @@ import (
 	"log"
 	"net"
 	"net/netip"
+	"strconv"
 	"os"
 	"os/exec"
 	"strings"
@@ -92,6 +93,71 @@ func androidManagedDNSPhysicalSource(handle uint64, resolver netip.Addr) netip.A
 		return netip.Addr{}
 	}
 	return source
+}
+
+
+// Qualify the stock DNS reply path only on the verified Android Network.
+func androidStockDNS4(c config, tun string, lease netip.Addr, id uint16) []rootjournal.SystemDNSStockReverse {
+	iface, err := net.InterfaceByName(c.rawInterface)
+	if err != nil || iface.Index <= 0 { return nil }
+	fd, err := unix.Socket(unix.AF_INET, unix.SOCK_DGRAM|unix.SOCK_CLOEXEC, 0)
+	if err != nil { return nil }
+	defer unix.Close(fd)
+	if bindOriginalAndroidNetwork(fd,c.androidRoot.handle)!=nil { return nil }
+	mark, err := unix.GetsockoptInt(fd,unix.SOL_SOCKET,unix.SO_MARK)
+	if err != nil || id==0 || uint16(mark)!=id { return nil }
+
+	var candidates []netip.Addr
+	ctx, cancel := context.WithTimeout(context.Background(),2*time.Second)
+	dump, err := exec.CommandContext(ctx,"dumpsys","-t","2","netd").Output()
+	cancel()
+	if err==nil && len(dump)<=1<<20 {
+		var list string
+		rows, live := 0, false
+		prefix := "DNS: netId "+strconv.Itoa(int(id))+" servers ["
+		for _, row := range strings.Split(string(dump),"\n") {
+			line := strings.TrimSpace(row)
+			if txt, ok:=strings.CutPrefix(line,"dnsmasq PID: "); ok {
+				pid,e:=strconv.Atoi(txt)
+				live=live||(e==nil && pid>0)
+			}
+			if txt, ok:=strings.CutPrefix(line,prefix); ok && strings.HasSuffix(txt,"]") {
+				rows++
+				list=strings.TrimSuffix(txt,"]")
+			}
+		}
+		if live && rows==1 {
+			for _, raw := range strings.Split(list,",") {
+				if a,e:=netip.ParseAddr(strings.TrimSpace(raw)); e==nil && a.Is4() && a.IsGlobalUnicast() {
+					candidates=append(candidates,a)
+				}
+			}
+		}
+	}
+	// Normal stock sharing started later uses the same LinkProperties DNS.
+	candidates=append(candidates,c.androidRoot.stockDNS...)
+	if len(candidates)==0 { return nil }
+	// AOSP netd assigns the interface table by ifindex. Check the live
+	// table and the marked route to each candidate on that device.
+	table := 1000+iface.Index
+	if table > 1<<30 { return nil }
+	routes, err := androidOwnedIP("-4","route","show","table",strconv.Itoa(table))
+	if err != nil || !strings.Contains(" "+strings.Join(strings.Fields(routes)," ")+" "," dev "+iface.Name+" ") {
+		return nil
+	}
+	seen := map[netip.Addr]bool{}
+	paths := make([]rootjournal.SystemDNSStockReverse,0, min(len(candidates),rootjournal.MaxSystemDNSStockReverse))
+	for _, server := range candidates {
+		if seen[server] { continue }
+		seen[server]=true
+		if len(seen)>rootjournal.MaxSystemDNSStockReverse { break }
+		path,e:=readOriginalLinuxUnderlayScoped(server,tun,fmt.Sprintf("0x%x",uint32(mark)))
+		if e==nil && path.iface==iface.Name && path.ifindex==uint32(iface.Index) && path.src.IsGlobalUnicast() &&
+			path.src.Is4() && path.src!=server && path.src!=lease {
+			paths=append(paths,rootjournal.SystemDNSStockReverse{Local:path.src,Upstream:server,Table:uint32(table)})
+		}
+	}
+	return paths
 }
 
 func loadAndroidManagedDNSRules(path string) (*dnsnative.CNRules, error) {
@@ -207,7 +273,8 @@ func startAndroidManagedDNS(c config, tun *ownedTun, lease netip.Prefix,
 	generation := androidDNSGeneration.Add(1)
 	if cfg.system {
 		plan := rootjournal.SystemDNSPlan{Tun: tun.name, Lease: lease.Addr(), Physical: cfg.physical,
-			Tunnel: cfg.tunnel, PhysicalSource: physicalSource}
+			Tunnel: cfg.tunnel, PhysicalSource: physicalSource,
+			StockIPv4Reverse: androidStockDNS4(c,tun.name,lease.Addr(),netID)}
 		if c.peerPort == 53 {
 			plan.CarrierLocal, plan.CarrierPeer = c.localIP, c.peerIP
 		}
