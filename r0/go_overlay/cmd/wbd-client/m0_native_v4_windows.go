@@ -780,12 +780,13 @@ func runM0NativeV4WindowsGeneration(ctx context.Context,o m0NativeV4Options,
  }
  var underlay windowsclient.PhysicalUnderlay
  directSource,directIndex:=selected.source4,selected.ifindex
+ useSystemSplitDNS:=o.CNDomainDirect&&o.CNSystemDNS
  if ipv6{
   fmt.Printf("WBD_WINDOWS_COLD_PHYSICAL_IPV6_NLMTU_READBACK generation=%d ifindex=%d source6=%s physical_mtu=%d next_hop6=%s source=Win32_GetIpInterfaceEntry\n",
    generation,selected.ifindex,selected.route6.Source,physical,selected.route6.NextHop)
   // No made-up IPv4 peer, route or Direct source on IPv6-only networks.
   directSource=netip.IPv4Unspecified()
-  if m0WindowsEffectiveRouteMode(o)!="all"{
+  if m0WindowsEffectiveRouteMode(o)!="all"&&!useSystemSplitDNS{
    directSource,directIndex,err=windowsclient.SelectDirectIPv4SourceOnInterface(o.DirectDNS4,o.AdapterAlias,uplink)
    if err!=nil{return err}
   }
@@ -797,6 +798,13 @@ func runM0NativeV4WindowsGeneration(ctx context.Context,o m0NativeV4Options,
   }
   fmt.Printf("WBD_WINDOWS_COLD_PHYSICAL_IPV4_NLMTU_READBACK generation=%d ifindex=%d source4=%s physical_mtu=%d source=Win32_GetIpInterfaceEntry\n",
    generation,selected.ifindex,selected.source4,physical)
+ }
+ if useSystemSplitDNS{
+  resolver,src,index,e:=windowsclient.PhysicalSystemSplitDNS4(selected.ifindex,ipv6,o.AdapterAlias)
+  if e!=nil{return fmt.Errorf("分流域名无法使用系统 DNS：为当前网卡配置普通 IPv4 DNS，或关闭此选项使用手填直连 DNS：%w",e)}
+  if ipv6{directSource,directIndex=src,index}
+  o.CNResolvedDNS4=resolver
+  fmt.Printf("WBD_WINDOWS_DOMAIN_DNS_SYSTEM generation=%d ifindex=%d upstream4=%s source=PRE_TUN_ADAPTER\n",generation,index,resolver)
  }
  gameFEC:=(o.Mode==m0WinModeGame2||o.Mode==m0WinModeGame4)&&o.FEC2Mode=="fixed"
  cold,err:=m0WindowsOuterLocalSYNBudget(

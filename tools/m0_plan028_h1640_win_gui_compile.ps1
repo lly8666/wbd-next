@@ -270,7 +270,7 @@ $additional=@(
  @('fec.auto_start_profile','"strong"'),@('outer-repair','"on"'),
  @('dns.direct','"223.5.5.5"'),@('dns.tunnel','"1.1.1.1"'),@('dns.capture4','"192.0.2.53"'),
  @('direct-flow-hard','16384'),@('split-enable','false'),
- @('cn-domain-direct','false'),@('cn-rules-file','""'),
+ @('cn-domain-direct','false'),@('cn-domain-system-dns','false'),@('cn-rules-file','""'),
  @('health.keepalive_seconds','15'),@('health.dead_after_seconds','90'),
  @('health.idle_dormant_seconds','0'),@('tls-ca-pem','""'),
   @('tls-verify-server','true')
@@ -494,6 +494,7 @@ $add=[ordered]@{
  'direct-flow-hard'=@('网络','直连流数上限','直连独立保护阈值；默认 16384','Int','16384')
  'split-enable'=@('网络','真实 IP 分流开关','关闭时业务走隧道；DNS 与启动填充仍按原配置；不使用 FakeIP','Bool','false')
  'cn-domain-direct'=@('网络','中国域名分流','开启自动启用中国 IPv4 分流；中国域名用直连 DNS 返回真实地址，境外 IP 经隧道','Bool','false')
+ 'cn-domain-system-dns'=@('DNS','分流域名用系统 DNS','仅用于匹配的域名；读取连接前网卡的普通 IPv4 DNS','Bool','false')
  'cn-rules-file'=@('网络','CN 域名规则路径','留空使用内置；可导入或手动更新，重连生效','String','""')
  'health.keepalive_seconds'=@('生命周期','原生 Health 心跳秒','默认 15，受保护的原生 Rust 计时','Uint','15')
  'health.dead_after_seconds'=@('生命周期','原生 Health 失活秒','默认 90；不得小于三倍心跳','Uint','90')

@@ -34,7 +34,7 @@
       "kind": "replace",
       "path": "cmd/wbd-client/main_windows.go",
       "original_blob": "57f0e5a2d9d3187f36edfa77ec5da8031e9e5cbc",
-      "result_blob": "358ca83f665e21a27ce854b9886b94b99278160d",
+      "result_blob": "5a64b5e221b1544be33dd9cb55e62ab4ad6a9300",
       "patches": [
         {
           "find": "\tflag.Parse()",
@@ -415,6 +415,14 @@
         {
           "find": "capture configured system DNS; PLAN029 native dispatcher qualification pending",
           "replace": "legacy switch: native Windows requires true; manages UDP/TCP 53 routed to the owned Wintun"
+        },
+        {
+          "find": "\t\tcnRulesFile = ",
+          "replace": "\t\tcnSystemDNS = flag.Bool(\"cn-domain-system-dns\", false, \"when domain splitting is enabled, use ordinary IPv4 DNS configured on the selected Windows uplink\")\n\t\tcnRulesFile = "
+        },
+        {
+          "find": "CNDomainDirect:*cnDomainDirect,CNRulesFile:",
+          "replace": "CNDomainDirect:*cnDomainDirect,CNSystemDNS:*cnSystemDNS,CNRulesFile:"
         }
       ]
     },
@@ -1627,7 +1635,7 @@
       "kind": "create",
       "path": "cmd/wbd-client/m0_native_v4_dispatch_windows.go",
       "overlay_path": "r0/go_overlay/cmd/wbd-client/m0_native_v4_dispatch_windows.go",
-      "result_blob": "b1fcb025256afc180fec087bdc2acb704aebd289"
+      "result_blob": "65d158dfb28fffbe0e789ba9212499af3b3aefff"
     },
     {
       "kind": "create",
@@ -1639,7 +1647,7 @@
       "kind": "create",
       "path": "cmd/wbd-client/m0_native_v4_windows.go",
       "overlay_path": "r0/go_overlay/cmd/wbd-client/m0_native_v4_windows.go",
-      "result_blob": "3c2250990f97e5f1bf49c7e5318e6e4b182b1172"
+      "result_blob": "871ca290339410b65f3fbbf25f0d808e0ab05bc4"
     },
     {
       "kind": "create",
@@ -1977,7 +1985,7 @@
       "kind": "create",
       "path": "internal/v4productcli/linux.go",
       "overlay_path": "r0/go_overlay/internal/v4productcli/linux.go",
-      "result_blob": "0dab6b187f5a086365c1de50206500a120d5337f"
+      "result_blob": "a6149d145a1699b22e1c2e35b8049b5e402998d8"
     },
     {
       "kind": "replace",
@@ -2178,13 +2186,13 @@
       "kind": "create",
       "path": "cmd/wbd-client/m0_plan029_cold_split_windows.go",
       "overlay_path": "r0/go_overlay/cmd/wbd-client/m0_plan029_cold_split_windows.go",
-      "result_blob": "0ef2ec4bf24c21b94394149f6b4d9234750d282e"
+      "result_blob": "84dd3376476781a1914c7aeb85bcd0dd8aaa5998"
     },
     {
       "kind": "create",
       "path": "cmd/wbd-client/m0_plan029_cold_split_windows_test.go",
       "overlay_path": "r0/go_overlay/cmd/wbd-client/m0_plan029_cold_split_windows_test.go",
-      "result_blob": "7a82eda6d333a8d1fe74a8cd392cf4553853e3d0"
+      "result_blob": "dcb5c6d2cb46eb2bc89d767dc3a32c9dad117b03"
     },
     {
       "kind": "create",
@@ -2429,6 +2437,12 @@
       "path": "internal/windowsclient/native_owned_dns_capture_windows_test.go",
       "overlay_path": "r0/go_overlay/internal/windowsclient/native_owned_dns_capture_windows_test.go",
       "result_blob": "23f65cfdf4a1e6aeeef6d7aec4085dc7d239c383"
+    },
+    {
+      "kind": "create",
+      "path": "internal/windowsclient/native_system_split_dns_windows.go",
+      "overlay_path": "r0/go_overlay/internal/windowsclient/native_system_split_dns_windows.go",
+      "result_blob": "b3cfc90d81fae28e01f806166c59cd4eb6e578d2"
     }
   ],
   "windows_donor_source": "6ec6b5836c2b70a85f2ef89c2f5ea4525c6ed340"

@@ -108,8 +108,14 @@ static class QualifyUi {
             {"dns.direct","9.9.9.9"},{"dns.tunnel","1.1.1.1"},{"dns.capture4","192.0.2.53,203.0.113.53"},
             {"route-mode","bypass-lan"},{"split-enable",false},{"cn-domain-direct",false},{"dns-hijack",true},
         })form.SetEditor(pair.Key,pair.Value);
+        p.Values.Remove("cn-domain-system-dns");
+        store.Save();
+        var migrated=new PortableStore(store.Root);
+        Need(!(bool)migrated.Effective(migrated.Book.Profiles.First())["cn-domain-system-dns"],
+            "old profile should default to manual split DNS");
         form.SaveEditor();
         Wait(form.ValidateSelectedAsync());
+        Need(!Named(form,"field:cn-domain-system-dns").Enabled,"system DNS active without domain splitting");
         Need(!Named(form,"field:route-mode").Enabled&&!Named(form,"field:china-ip-file").Enabled&&
             Named(form,"IpPolicyPreview").Text.Contains("全走隧道"),"all-tunnel does not grey unused selections");
         form.SetEditor("split-enable",true);
@@ -120,6 +126,8 @@ static class QualifyUi {
         Need(Named(form,"field:china-ip-file").Enabled,"IP-only China range uses table");
         form.SetEditor("route-mode","bypass-lan");
         form.SetEditor("cn-domain-direct",true);
+        Need(Named(form,"field:cn-domain-system-dns").Enabled,"system DNS unavailable in domain split");
+        form.SetEditor("cn-domain-system-dns",true);
         Wait(form.ValidateSelectedAsync());
         var draft=store.Effective(p);
         Need((bool)p.Values["split-enable"]&&(string)p.Values["route-mode"]=="bypass-lan"&&
@@ -128,9 +136,12 @@ static class QualifyUi {
             Named(form,"field:cn-rules-file").Enabled&&Named(form,"IpPolicyPreview").Text.Contains("域名 DNS"),"domain override visibility");
         var reloaded=new PortableStore(store.Root);
         Need((string)reloaded.Book.Profiles.First().Values["route-mode"]=="bypass-lan","old IP selection not saved on disk");
+        Need((bool)reloaded.Book.Profiles.First().Values["cn-domain-system-dns"],"system DNS not saved");
         form.SetEditor("cn-domain-direct",false);
         Wait(form.ValidateSelectedAsync());
         Need(Named(form,"field:route-mode").Enabled&&Named(form,"IpPolicyPreview").Text=="下次连接：局域网直连","IP preference didn't return");
+        Need(!Named(form,"field:cn-domain-system-dns").Enabled&&
+            (bool)p.Values["cn-domain-system-dns"],"disabled domain split discarded saved DNS selection");
         form.SetEditor("dns-hijack",false);
         form.SaveEditor();
         Need(!(bool)p.Values["dns-hijack"]&&Named(form,"field:dns-hijack").Enabled,"invalid legacy DNS was silently rewritten");

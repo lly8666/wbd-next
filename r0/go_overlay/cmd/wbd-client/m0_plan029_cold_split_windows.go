@@ -28,16 +28,18 @@ func m0Plan029ColdSource(o m0NativeV4Options,physical netip.Addr,
  physicalIndex uint32,lease netip.Addr,innerMTU uint32,domainRules []byte,
 )(realityfront.V4WindowsColdSplitConfig,error){
  var empty realityfront.V4WindowsColdSplitConfig
+ directDNS:=o.DirectDNS4
+ if o.CNDomainDirect&&o.CNSystemDNS{directDNS=o.CNResolvedDNS4}
  // A native IPv6-only outlet has no IPv4 Direct source. Allow it only
  // when all business (including DNS) is routed over the tunnel.
  tunnelOnly6:=o.ServerIP.Is6()&&o.RouteMode=="all"
  if !physical.Is4()||physical.IsUnspecified()&&!tunnelOnly6||physical.IsLoopback()||
   physicalIndex==0||!lease.Is4()||lease.IsUnspecified()||
   innerMTU<576||innerMTU>1500||len(o.DNSServers4)!=1||
-  !o.DirectDNS4.Is4()||!o.DNSServers4[0].Is4()||
-  o.DirectDNS4.IsMulticast()||o.DNSServers4[0].IsMulticast()||
-  o.DirectDNS4.IsUnspecified()||o.DNSServers4[0].IsUnspecified()||
-  o.DirectDNS4==netip.AddrFrom4([4]byte{255,255,255,255})||
+  !directDNS.Is4()||!o.DNSServers4[0].Is4()||
+  directDNS.IsMulticast()||o.DNSServers4[0].IsMulticast()||
+  directDNS.IsUnspecified()||o.DNSServers4[0].IsUnspecified()||
+  directDNS==netip.AddrFrom4([4]byte{255,255,255,255})||
   o.DNSServers4[0]==netip.AddrFrom4([4]byte{255,255,255,255}){
   return empty,errM0Plan029Cold
  }
@@ -84,7 +86,7 @@ func m0Plan029ColdSource(o m0NativeV4Options,physical netip.Addr,
  return realityfront.V4WindowsColdSplitConfig{
   RouteMode:mode,PhysicalIfIndex:physicalIndex,
   PhysicalSource:physical.As4(),Lease4:lease.As4(),
-  DirectDNS:o.DirectDNS4.As4(),TunnelDNS:o.DNSServers4[0].As4(),
+  DirectDNS:directDNS.As4(),TunnelDNS:o.DNSServers4[0].As4(),
   InnerMTU:innerMTU,DirectHard:directHard,
   StartupPaddingMode:o.StartupPaddingMode,
   CN:cnRows,LAN:lanRows,Direct:directRows,Domains:domains,

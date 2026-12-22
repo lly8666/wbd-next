@@ -268,6 +268,7 @@ namespace Wbd.Gui {
         void BuildDnsPage(TableLayoutPanel fields) {
             AddWide(fields,Heading("域名 DNS 分流"));
             RoutedField(fields,"cn-domain-direct");
+            RoutedField(fields,"cn-domain-system-dns");
             RoutedField(fields,"cn-rules-file");
             domainListButtons=SettingsButtons();
             domainListButtons.Controls.Add(Button("导入域名表",()=>Try(ImportCNDomainDialog)));
@@ -297,7 +298,7 @@ namespace Wbd.Gui {
             editors["direct4"].Enabled=editors["direct-flow-hard"].Enabled=
                 effective=="bypass-lan"||effective=="bypass-lan-cn";
             editors["china-ip-file"].Enabled=ipListButtons.Enabled=effective=="bypass-lan-cn";
-            editors["cn-rules-file"].Enabled=domainListButtons.Enabled=domain;
+            editors["cn-rules-file"].Enabled=editors["cn-domain-system-dns"].Enabled=domainListButtons.Enabled=domain;
             string route=effective=="bypass-lan-cn" ? "局域网、中国 IP 直连" :
                 effective=="bypass-lan" ? "局域网直连" : "IPv4 全走隧道";
             ipPreview.Text="下次连接："+route+(domain?"（由域名 DNS 开启）":"");

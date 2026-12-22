@@ -212,3 +212,25 @@ func TestPlan029BThreeGenerationsAdvancedOrdinaryAllNoStaleWriter(t *testing.T){
  if err!=nil||third.RouteMode!=0||len(third.CN)!=0||len(third.Domains)!=0{t.Fatal("all tunnel",third,err)}
  got,err:=os.ReadFile(previousJournal);if err!=nil||string(got)!=string(sentinel){t.Fatal("old journal touched",err)}
 }
+
+func TestH3119SystemDNSOnlyAffectsActiveDomainSplit(t *testing.T){
+ physical:=netip.MustParseAddr("10.1.0.7")
+ lease:=netip.MustParseAddr("10.234.12.34")
+ o:=plan029Options("bypass-lan-cn")
+ system:=netip.MustParseAddr("192.0.2.23")
+ for _,c:=range []struct{domain,option bool; resolved,want netip.Addr}{
+  {false,false,system,o.DirectDNS4},
+  {false,true,netip.Addr{},o.DirectDNS4},
+  {true,false,system,o.DirectDNS4},
+  {true,true,system,system},
+  {true,true,netip.Addr{},netip.Addr{}},
+ }{
+  o.CNDomainDirect,o.CNSystemDNS,o.CNResolvedDNS4=c.domain,c.option,c.resolved
+  got,e:=m0Plan029ColdSource(o,physical,14,lease,1280,[]byte("cn.example\n"))
+  if !c.want.IsValid(){if e==nil{t.Fatal("missing system DNS should not fall back")};continue}
+  if e!=nil||got.DirectDNS!=c.want.As4()||got.TunnelDNS!=o.DNSServers4[0].As4()||
+     (len(got.Domains)>0)!=c.domain{
+   t.Fatalf("domain=%v system=%v direct=%v tunnel=%v error=%v",c.domain,c.option,got.DirectDNS,got.TunnelDNS,e)
+  }
+ }
+}

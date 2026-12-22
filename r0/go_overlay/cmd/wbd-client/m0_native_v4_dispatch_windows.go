@@ -36,7 +36,9 @@ type m0NativeV4Options struct {
  OuterUplinkGUID string // optional Windows host adapter, cold selection only
  DNSServers4 []netip.Addr
  DedicatedDNSCapture4 []netip.Addr // optional owned /32s for explicitly named dedicated resolvers
- DirectDNS4 netip.Addr // original physical cold bootstrap, single configured DNS
+ DirectDNS4 netip.Addr // original physical bootstrap and default manual split resolver
+ CNSystemDNS bool // opt in to the selected adapter's configured ordinary IPv4 DNS for matching QNAMEs
+ CNResolvedDNS4 netip.Addr // populated per cold generation, never saved or used for bootstrap
  DirectFlowHard uint32 // 0=16384 default; cold per-generation Direct-only hard cap, never Tunnel quota
  SplitEnable bool // real destination IPv4 split
  CNDomainDirect bool // CN QNAME uses direct DNS and implies China IPv4 split; never synthesizes addresses
