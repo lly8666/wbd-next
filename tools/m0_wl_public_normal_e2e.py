@@ -145,6 +145,7 @@ if h3091_dns:
  assert os.environ.get("LINUX_BINARY_SRC")=="0dcc8b0b4e0957bff367bed831cd64d398d15d7a"
  outer_source="677e795510e91f4d76f7972696860127c55d0932"
  assert os.environ.get("WIN_PRODUCT_SOURCE")==outer_source==os.environ.get("WBD_WL_BINARY_SOURCE")
+h3119_dns=os.environ.get("WBD_H3119_DNS","")
 h3111_uplink=os.environ.get("WBD_H3111_UPLINK")=="1"
 if h3111_uplink:
  import uuid
@@ -159,6 +160,12 @@ if h3111_uplink:
   assert os.environ.get("GITHUB_WORKFLOW")=="H3113 P1 lifecycle"
   assert os.environ.get("RUNNER_ENVIRONMENT")=="github-hosted"
   assert os.environ.get("LINUX_BINARY_SRC")==os.environ.get("WIN_PRODUCT_SOURCE")==os.environ.get("WBD_H3113_BUILD_SOURCE",os.environ["GITHUB_SHA"])
+ elif h3119_dns:
+  assert h3119_dns in ("system","manual") and (outer_smoke,mode)==("4","normal")
+  assert os.environ.get("GITHUB_WORKFLOW")=="H3119 Windows split DNS live"
+  assert os.environ.get("RUNNER_ENVIRONMENT")=="github-hosted"
+  assert os.environ.get("WIN_PRODUCT_SOURCE")==os.environ.get("WBD_WL_BINARY_SOURCE")=="00ab999e0cd198904ec4452f04864c7f42d1ae70"
+  assert os.environ.get("LINUX_BINARY_SRC")=="84111c2eaac58047eb2b5c2f2e9a86d089b8aefc"
  elif os.environ.get("WBD_H3115_RESTART")=="1":
   assert os.environ.get("GITHUB_WORKFLOW")=="H3115 Windows recovery and long DPI layout"
   assert os.environ.get("RUNNER_ENVIRONMENT")=="github-hosted" and (outer_smoke,mode)==("4","fixed")
@@ -223,6 +230,7 @@ if h3113_gui and not (h3111_uplink and os.environ.get("WBD_H3113_STABILITY")=="1
     os.environ.get("GITHUB_WORKFLOW")=="H3113 P1 lifecycle" and mode=="fixed" and outer_smoke=="4"):
  raise RuntimeError("H3113 GUI exit needs the owned fixed IPv4 runner")
 outer_gui=os.environ.get("WBD_M0_OUTER_GUI_LIVE")=="1"
+packaged_gui = h2962_gui or outer_gui or h3113_gui or h3115_gui or bool(h3119_dns)
 if outer_gui and not (os.name=="nt" and os.environ.get("GITHUB_ACTIONS")=="true" and
     os.environ.get("GITHUB_REF")=="refs/heads/experiment/m0-dual-rust-tcp" and
     outer_smoke=="6" and native_outer=="default1460" and not (p029_gui or h2962_gui)):
@@ -707,7 +715,7 @@ def stop_linux():
    print("WL_REAL_LINUX_OWNED_STOP_REQUEST_TIMEOUT seconds=8",file=sys.stderr,flush=True)
 def stop_windows(p):
  if p and p.poll() is None:
-  try:p.stdin.write("stop\n");p.stdin.flush();p.wait(timeout=70 if (h2962_gui or outer_gui or h3113_gui or h3115_gui) else 40 if p029_gui else 15)
+  try:p.stdin.write("stop\n");p.stdin.flush();p.wait(timeout=70 if packaged_gui else 40 if p029_gui else 15)
   except Exception:
    p.terminate()
    try:p.wait(timeout=4)
@@ -1091,6 +1099,12 @@ try:
   "--fec.profile",("maximum" if fixed6 or game_fixed else "strong"),"--route-mode",(game_route if p029b_game_case else "bypass-lan-cn" if p029_direct or p029_p1_cn or p029_game4_cn or p029b_b2 or p029b_b4 else "all" if p029_v3 or p029b_b5 else "bypass-lan"),"--outer-repair",outer_repair]
  if h3111_uplink:
   args.extend(["--uplink-guid",os.environ["WBD_H3111_TEST_GUID"]])
+ if h3119_dns:
+  from m0_h3119_split_system_dns import MANUAL,TUN
+  split_rules=out/"h3119-domains.txt"
+  split_rules.write_text("split.h3119.test\n",encoding="ascii")
+  args += ["--cn-domain-direct=true","--cn-rules-file",str(split_rules),
+           "--dns.direct",MANUAL,"--dns.tunnel",TUN]
  if h3091_dns:
   from m0_h3091_windows_dns_check import PHYSICAL as h3091_dns_address
   args.extend(["--dns.tunnel","10.66.0.1"])
@@ -1207,7 +1221,7 @@ try:
  # WinForms process argv. H1845 must check the frozen user config,
  # never mistake GUI parent process flags for the Go child flags.
  product_user_args=tuple(args)
- if h2962_gui or outer_gui or h3113_gui or h3115_gui:
+ if packaged_gui:
   from m0_h2962_gui_live_bridge import prepare
   args,gui_root=prepare(root,out,cli,lib,args,outer_gui=outer_gui)
   report["original_client_entry"]=("OUTER_WINFORMS_REAL_BUTTON_GO_RUST" if outer_gui
@@ -1271,7 +1285,7 @@ try:
  w=subprocess.Popen(args,stdin=subprocess.PIPE,stdout=log,stderr=subprocess.STDOUT,
                     text=True,env=client_env)
  game_cold_stage("COLD_CLIENT_SPAWNED")
- if not (p029_gui or h2962_gui or outer_gui or h3113_gui or h3115_gui):
+ if not (p029_gui or packaged_gui):
   resource_worker=threading.Thread(
    target=sample_windows_original_process,
    args=(w,out/"windows-original-go-rust-process-1hz.jsonl",resource_stop),
@@ -1430,8 +1444,8 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
  else:
   ready(out/"client.log",
        ("PLAN029_H2061_NORMAL_GUI_RECONNECT_SECOND_APPLIED"
-        if p029_gui_reconnect else "H2962_REAL_GUI_APPLIED_PASS" if (h2962_gui or outer_gui or h3113_gui or h3115_gui) else "WBD_WINDOWS_CLIENT_READY"),
-       w,110 if (p029_gui_reconnect or h2962_gui or outer_gui or h3113_gui or h3115_gui) else 30)
+        if p029_gui_reconnect else "H2962_REAL_GUI_APPLIED_PASS" if packaged_gui else "WBD_WINDOWS_CLIENT_READY"),
+       w,110 if (p029_gui_reconnect or packaged_gui) else 30)
  if h2962_gui or os.environ.get("WBD_H2947_WORK_CREDIT")=="1":
   if h2955_isolation is not None:
    h2955_isolation.after_apply()
@@ -4005,6 +4019,9 @@ print(json.dumps(result),flush=True)
      row["arm"]=arm
      row["ipv6_capture_rows_applied"]=ipv6_rows
      (out/"outer-stress.json").write_text(json.dumps(row,indent=2)+"\n")
+ if h3119_dns:
+  from m0_h3119_split_system_dns import observe
+  observe(out,"active")
  if h3091_dns:
   from m0_h3091_windows_dns_check import run as h3091_dns_probe
   h3091_dns_probe(out,"during")
@@ -4968,7 +4985,7 @@ finally:
   try:wsl("rm","-f",route_guest,*(route_guest+".qos-"+name for name in ("users","leases","password") if outer_mixed_qos),timeout=10)
   except Exception:pass
  if route_local and route_local.exists():route_local.unlink()
- if (p029_gui or h2962_gui or outer_gui or h3113_gui or h3115_gui) and gui_root is not None:
+ if (p029_gui or packaged_gui) and gui_root is not None:
   for name in ("route-key.hex","gui-seed.json","profiles.json","active.json","pending.json","h2962-effective.json","server-ca.pem"):
    (gui_root/"data"/name).unlink(missing_ok=True)
  (out/"tls-firstflight.pcap").unlink(missing_ok=True)

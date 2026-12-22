@@ -7,3 +7,8 @@ Base: experiment/m0-win-android-integration-h3085 at e82c606b27533d55545f7cbfefd
 - Only matching DNS queries use this choice. Manually configured `dns.direct` still bootstraps server names. Untouched: tunnel DNS for unmatched names, IP lists and split defaults, dedicated DNS destinations, transport and authentication, the existing Windows network restore transaction.
 - Build Go and WinGUI from H3119, reusing the same independently verified unmodified Rust engine and official driver files shipped in H3116. Package and live test results must be attributed to the exact product/runner, not the source-only checks.
 - The Android fast-forward carried an Android logging edit in the shared Linux/Android donor. Reconciled its stale assembly blob reference to that exact existing file; no Linux/Android source was edited by H3119.
+
+
+```feature-impact
+{"kind":"updated","ids":["dns-split-ipv6"],"reason":"Document the opt-in ordinary Windows adapter DNS for domains selected by existing DNS split rules; no change to bootstrap, unmatched DNS, or capture and restore policy."}
+```

@@ -28,7 +28,7 @@ def exact(sock,n):
     return bytes(result)
 
 
-def split(q):
+def split(q,suffix=SUFFIX):
     if len(q)<17 or q[4:6]!=b"\x00\x01": return
     i=12; labels=[]
     while i<len(q) and q[i]:
@@ -39,15 +39,15 @@ def split(q):
         i+=n
     if i+5>len(q):return
     host=".".join(labels)+"."
-    if not host.endswith(SUFFIX):return
+    if not host.endswith(suffix):return
     qtype,clas=struct.unpack_from("!HH",q,i+1)
     if qtype not in (1,28) or clas!=1:return
     return host,qtype,i+5
 
 
-def authority(out,role):
+def authority(out,role,*,endpoint=None,suffix=SUFFIX,fixture="h3091"):
     out=Path(out)
-    dest,answer=(PHYSICAL,PHYSICAL_ANSWER) if role=="physical" else (TUN,TUN_ANSWER)
+    dest,answer=endpoint or ((PHYSICAL,PHYSICAL_ANSWER) if role=="physical" else (TUN,TUN_ANSWER))
     with selectors.DefaultSelector() as p, socket.socket(socket.AF_INET,socket.SOCK_STREAM) as tcp, socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as udp:
         # The TUN /24 is created later by the actual authenticated Linux peer.
         if role=="tunnel":
@@ -55,12 +55,12 @@ def authority(out,role):
             udp.setsockopt(socket.IPPROTO_IP,15,1)
         tcp.bind((dest,53));tcp.listen(8);udp.bind((dest,53))
         p.register(tcp,selectors.EVENT_READ);p.register(udp,selectors.EVENT_READ)
-        with (out/f"h3091-{role}-authority.jsonl").open("x",buffering=1) as log:
-            (out/f"h3091-{role}-authority.ready").touch(exist_ok=False)
+        with (out/f"{fixture}-{role}-authority.jsonl").open("x",buffering=1) as log:
+            (out/f"{fixture}-{role}-authority.ready").touch(exist_ok=False)
             log_guard=threading.Lock()
             slots=threading.BoundedSemaphore(8)
             def respond(q,remote,proto):
-                row=split(q)
+                row=split(q,suffix)
                 if row is None:return None
                 name,qtype,limit=row
                 with log_guard:
@@ -95,8 +95,8 @@ def authority(out,role):
                         else:c.close()
 
 
-def query(dest, phase, proto, qtype, expected):
-    name=f"{phase}-{proto}-{qtype}"+SUFFIX
+def query(dest, phase, proto, qtype, expected, *, suffix=SUFFIX):
+    name=f"{phase}-{proto}-{qtype}"+suffix
     body=b"".join(bytes([len(s)])+s.encode("ascii") for s in name.rstrip(".").split("."))+b"\0"+struct.pack("!HH",qtype,1)
     tag=0x3091+qtype
     req=struct.pack("!6H",tag,0x100,1,0,0,0)+body

@@ -147,6 +147,17 @@ public static class H2962GuiReal {
       dnsDisplayed=true;
     };
    }
+   string splitDns=Environment.GetEnvironmentVariable("WBD_H3119_DNS");
+   bool splitCase=splitDns=="system"||splitDns=="manual";
+   if(splitCase){
+    Need(Environment.GetEnvironmentVariable("RUNNER_ENVIRONMENT")=="github-hosted"&&
+         Environment.GetEnvironmentVariable("GITHUB_WORKFLOW")=="H3119 Windows split DNS live","only owned CI fixture");
+    if (splitDns=="system")form.SetEditor("cn-domain-system-dns",true);
+    Click(form,"保存配置");Tick();
+    var saved=new PortableStore(store.Root);
+    Need((bool)saved.Effective(saved.Book.Profiles.Single(x=>x.Id==profile.Id))["cn-domain-system-dns"]==(splitDns=="system"),
+        "system/manual choice not saved at the WinForms entry");
+   }
    exitStage="check_config";
    store.WriteAtomic("data/h2962-effective.json",store.Json.Serialize(store.Effective(profile)));
    var validate=client.ValidateAsync(store.InRoot("data/h2962-effective.json"));
@@ -169,6 +180,14 @@ public static class H2962GuiReal {
          Convert.ToString(effective["packet-scheduler"])==packetScheduler,
          "QoS selectors changed between saved GUI settings and Go --check-config");
     Console.WriteLine("M0_WINDOWS_GUI_QOS_CHECK_CONFIG_PASS client_priority="+clientPriority+" packet_scheduler="+packetScheduler);
+   }
+   if(splitCase){
+    Need(Convert.ToString(effective["cn-domain-system-dns"])==(splitDns=="system"?"true":"false")&&
+         Convert.ToString(effective["cn-domain-direct"])=="true"&&
+         Convert.ToString(effective["dns.direct"])=="192.0.2.154"&&
+         Convert.ToString(effective["dns.tunnel"])=="10.66.0.1",
+         "Go --check-config differs from saved WinForms split-DNS settings");
+    Console.WriteLine("H3119_WIN_GUI_DNS_CONFIG_SAVED_AND_SENT "+splitDns);
    }
    exitStage="connect";
    Click(form,"连接 / 切换");
@@ -232,7 +251,7 @@ public static class H2962GuiReal {
     }));
    Console.WriteLine("H2962_REAL_GUI_STOP_PASS");return 0;
   }catch(Exception e){
-   if(outerGui && form!=null)
+   if((outerGui||!String.IsNullOrEmpty(Environment.GetEnvironmentVariable("WBD_H3119_DNS"))) && form!=null)
     Console.Error.WriteLine("M0_OUTER_GUI_FAILURE stage="+exitStage+" kind="+e.GetType().Name+
      " message="+form.Redact(e.Message.Replace('\r',' ').Replace('\n',' ')));
    else Console.Error.WriteLine("H2962_GUI_FAILURE "+e.GetType().Name);

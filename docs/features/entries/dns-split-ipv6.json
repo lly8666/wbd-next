@@ -8,7 +8,8 @@
   "development_branch": "main",
   "available_on": [
     "integration/w168-freeze-windows-adapter-20261026",
-    "experiment/m0-dual-rust-tcp"
+    "experiment/m0-dual-rust-tcp",
+    "experiment/m0-win-android-integration-h3085"
   ],
   "defaults": {
     "windows-inner-ipv6-capture": "H3071 browser-upload experiment candidate: ordinary default-routed IPv6 is captured on Wintun and not forwarded. External IPv6 transport uses real physical WinXDP, no OS host exception. Scope excludes more-specific existing LAN/static and explicit physical bindings. Exact Windows/WSL Normal IPv6 literal, Auto AAAA and IPv4 Normal validated in H3071 Actions 50314989258.",
@@ -16,7 +17,8 @@
     "windows": "真实IPv4分流；中国域名直连DNS，中国IP直连；其他IPv4走隧道。",
     "plan029_design": "Off/all no business Direct. CN domain selects Direct DNS and CN IPv4 split; real DNS answers, existing AAAA NODATA; IPv6 unchanged. No live FakeIP publication in this branch.",
     "outer_resolution": "仅冷启动时物理 DNS 选端点：默认 A 优先、AAAA 次之；指定本地地址时选对应族。TLS 名称独立。",
-    "windows-dedicated-dns": "H3091 native candidate: optional dns.capture4, at most four exclusive IPv4 resolver host routes to owned Wintun, not gateways/server; no change to NIC DNS, WFP, encrypted DNS, outer IPv6 or default IPv6 policy. Scoped Windows qualification reported independently."
+    "windows-dedicated-dns": "H3091 native candidate: optional dns.capture4, at most four exclusive IPv4 resolver host routes to owned Wintun, not gateways/server; no change to NIC DNS, WFP, encrypted DNS, outer IPv6 or default IPv6 policy. Scoped Windows qualification reported independently.",
+    "windows-system-split-dns": "H3119, only on the integration experiment: opt-in ordinary IPv4 DNS from pre-Wintun underlay for matching domain rules; off retains the manual resolver. Bootstrap and unmatched tunnel DNS are unchanged."
   },
   "usage": {
     "cli": "Linux --peer-ip 裸 IP 或主机名（主机名指定 --dns.direct 数字地址）；Windows --server-ip 裸 IPv4/IPv6 或主机名。服务端 --local-ip 确定外层绑定。",
@@ -44,7 +46,8 @@
     "r0/go_overlay/internal/v4productcli/peer_linux.go",
     "r0/go_overlay/internal/windowsclient/native_ipv6_underlay_windows.go",
     "r0/go_overlay/internal/faketcp/native_dns_bootstrap_windows.go",
-    "r0/go_overlay/internal/windowsclient/native_owned_dns_capture_windows.go"
+    "r0/go_overlay/internal/windowsclient/native_owned_dns_capture_windows.go",
+    "r0/go_overlay/internal/windowsclient/native_system_split_dns_windows.go"
   ],
   "doc_refs": [
     "docs/devlog/M0/H3071-WINDOWS-IPV6-CAPTURE.md",
@@ -65,7 +68,8 @@
     "docs/devlog/M0/20261217-M0-H3016-IPV6-EXACT-HANDOFF-LIFECYCLE.md",
     "docs/devlog/M0/20261217-M0-H3017-IPV6-OWNED-STOP-CPU-RECEIPTS.md",
     "docs/devlog/M0/20261217-M0-H3018-IPV6-DUAL-STACK-ACCEPTANCE.md",
-    "docs/devlog/M0/H3091-WINDOWS-DEDICATED-DNS.md"
+    "docs/devlog/M0/H3091-WINDOWS-DEDICATED-DNS.md",
+    "docs/devlog/M0/H3119-WINDOWS-SPLIT-SYSTEM-DNS.md"
   ],
   "verification": [
     {
@@ -116,6 +120,13 @@
       "status": "FUNCTIONAL_PASS",
       "source_sha": "91c030c45963edb0d75ff49143f81e8f51aad8cb",
       "evidence": "docs/evidence/M0/20261217-H3013-IPV6-VERIFY-SUMMARY.json"
+    },
+    {
+      "platform": "Windows x64",
+      "scope": "H3119 Windows hosted packaged GUI and distinct system/manual/TUN DNS verification",
+      "status": "IMPLEMENTED_NOT_TESTED",
+      "source_sha": "00ab999e0cd198904ec4452f04864c7f42d1ae70",
+      "evidence": "docs/devlog/M0/H3119-WINDOWS-SPLIT-SYSTEM-DNS.md"
     }
   ],
   "limitations": [

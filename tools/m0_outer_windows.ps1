@@ -41,9 +41,15 @@ $h3115Peer = ($env:WBD_H3115_RESTART -eq '1' -and
     $env:RUNNER_ENVIRONMENT -eq 'github-hosted' -and
     $env:WIN_PRODUCT_SOURCE -eq $env:GITHUB_SHA -and
     $env:LINUX_BINARY_SRC -eq '84111c2eaac58047eb2b5c2f2e9a86d089b8aefc')
+$h3119Dns = ($env:WBD_H3119_DNS -in @('system','manual') -and
+    $env:GITHUB_WORKFLOW -eq 'H3119 Windows split DNS live' -and
+    $env:RUNNER_ENVIRONMENT -eq 'github-hosted' -and
+    $env:WIN_PRODUCT_SOURCE -eq '00ab999e0cd198904ec4452f04864c7f42d1ae70' -and
+    $env:LINUX_BINARY_SRC -eq '84111c2eaac58047eb2b5c2f2e9a86d089b8aefc' -and
+    $env:WBD_WL_NATIVE_OUTER_FAMILY -eq '4' -and $env:WBD_WL_PUBLIC_MODE -eq 'normal')
 $clientUplink = ($env:WBD_H3111_UPLINK -eq '1' -and $env:GITHUB_REF -eq 'refs/heads/experiment/m0-win-android-integration-h3085' -and
     $env:GITHUB_EVENT_NAME -eq 'push' -and $env:WIN_PRODUCT_SOURCE -match '^[a-f0-9]{40}$' -and
-    $env:WIN_PRODUCT_SOURCE -eq $env:WBD_WL_BINARY_SOURCE -and ($env:LINUX_BINARY_SRC -eq '0dcc8b0b4e0957bff367bed831cd64d398d15d7a' -or $h3112SamePeer -or $h3113SamePeer -or $h3115Peer) -and
+    $env:WIN_PRODUCT_SOURCE -eq $env:WBD_WL_BINARY_SOURCE -and ($env:LINUX_BINARY_SRC -eq '0dcc8b0b4e0957bff367bed831cd64d398d15d7a' -or $h3112SamePeer -or $h3113SamePeer -or $h3115Peer -or $h3119Dns) -and
     (("$($env:WBD_WL_NATIVE_OUTER_FAMILY)/$($env:WBD_WL_PUBLIC_MODE)") -in @('4/normal','4/fixed','6/game2','6/game4-fec')) -and !$env:WBD_OUTER_STRESS)
 if ($env:GITHUB_ACTIONS -ne 'true' -or ($env:GITHUB_REF -ne 'refs/heads/experiment/m0-dual-rust-tcp' -and -not ($browser -or $cleanSmoke -or $captureSmoke -or $perfSmoke -or $h3091Dns -or $clientUplink))) {
     throw 'native outer smoke is scoped to the experiment runner'
@@ -88,6 +94,7 @@ $ownedDns = $false
 $ownedWebExit = $false
 $ownedH3091Route = $false
 $ownedH3091DNS = @()
+$ownedH3119Config = $false
 function Get-WbdTestDefaultRoute {
     Get-NetRoute -PolicyStore ActiveStore |
         Where-Object { $_.DestinationPrefix -in @('0.0.0.0/0','::/0') } |
@@ -155,18 +162,31 @@ try {
         $env:WBD_PLAN024_NATIVE_VERIFIED_IFINDEX = [string]$index
         Write-Output "OUTER_DNS_WSL_IDENTITY ifindex=$index resolver4=$guestIP verified_eth0=1 static_neighbors=0"
     }
-    if ($h3091Dns) {
+    if ($h3091Dns -or $h3119Dns) {
         $dnsPrefix = '192.0.2.0/24'
         if (Get-NetRoute -AddressFamily IPv4 -DestinationPrefix $dnsPrefix -PolicyStore ActiveStore -ErrorAction SilentlyContinue) {
             throw 'isolated dedicated DNS test requires its own unused route'
         }
         New-NetRoute -DestinationPrefix $dnsPrefix -InterfaceIndex $index -NextHop $guestIP -PolicyStore ActiveStore | Out-Null
         $ownedH3091Route = $true
+        $dnsAddresses = if ($h3119Dns) {@('192.0.2.153','192.0.2.154')} else {@('192.0.2.153')}
         foreach ($proto in @('TCP','UDP')) {
-            $ruleKey = $name+'-dns-h3091-'+$proto
-            New-NetFirewallHyperVRule -Name $ruleKey -DisplayName $ruleKey -Direction Inbound -Action Allow -Enabled True -Profiles Any -VMCreatorId $creator[0].VMCreatorId -Protocol $proto -LocalAddresses '192.0.2.153' -RemoteAddresses $env:WBD_OUTER_HOST4 -LocalPorts @('53') | Out-Null
+            $ruleKey = $name+'-dns-lab-'+$proto
+            New-NetFirewallHyperVRule -Name $ruleKey -DisplayName $ruleKey -Direction Inbound -Action Allow -Enabled True -Profiles Any -VMCreatorId $creator[0].VMCreatorId -Protocol $proto -LocalAddresses $dnsAddresses -RemoteAddresses $env:WBD_OUTER_HOST4 -LocalPorts @('53') | Out-Null
             $ownedH3091DNS += $ruleKey
         }
+    }
+    if ($h3119Dns) {
+        # The runner-owned WSL vEthernet starts without a static IPv4 DNS.
+        # Do not override a pre-existing static configuration.
+        $guid = ([guid]$nic[0].InterfaceGuid).ToString('B')
+        $reg = "HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces\$guid"
+        $static = (Get-ItemProperty -Path $reg -Name NameServer -ErrorAction SilentlyContinue).NameServer
+        if ($static) { throw 'DNS fixture requires an automatic IPv4 DNS setting on the WSL adapter' }
+        $dnsBefore = (Get-DnsClientServerAddress -InterfaceIndex $index -AddressFamily IPv4).ServerAddresses -join ','
+        $ownedH3119Config = $true
+        & netsh.exe interface ipv4 set dnsservers "name=$index" source=static address=192.0.2.153 validate=no
+        if ($LASTEXITCODE -ne 0) { throw 'isolated WSL adapter DNS setup failed' }
     }
     New-NetFirewallRule -Name ($name+'-tcp') -DisplayName ($name+'-tcp') -Direction Inbound -Action Allow -Protocol TCP -LocalAddress 10.66.0.2 -RemoteAddress 10.66.0.1 -LocalPort @('45902','45912') | Out-Null
     New-NetFirewallRule -Name ($name+'-udp') -DisplayName ($name+'-udp') -Direction Inbound -Action Allow -Protocol UDP -LocalAddress 10.66.0.2 -RemoteAddress 10.66.0.1 -LocalPort @('45901','45911') | Out-Null
@@ -174,6 +194,13 @@ try {
     python -u tools/m0_outer_windows.py
     if ($LASTEXITCODE -ne 0) { throw 'original Windows / WSL native outer exchange failed' }
 } finally {
+    if ($ownedH3119Config) {
+        & netsh.exe interface ipv4 set dnsservers "name=$index" source=dhcp
+        $restored = ($LASTEXITCODE -eq 0 -and
+            ((Get-DnsClientServerAddress -InterfaceIndex $index -AddressFamily IPv4).ServerAddresses -join ',') -ceq $dnsBefore)
+        [ordered]@{restored=$restored;interface_index=$index;mode=$env:WBD_H3119_DNS} |
+            ConvertTo-Json | Set-Content result/h3111-evidence/h3119-fixture-dns-restored.json
+    }
     foreach ($ruleKey in $ownedH3091DNS) { Remove-NetFirewallHyperVRule -Name $ruleKey -ErrorAction SilentlyContinue }
     if ($ownedH3091Route) { Remove-NetRoute -DestinationPrefix $dnsPrefix -InterfaceIndex $index -NextHop $guestIP -PolicyStore ActiveStore -Confirm:$false }
     if ($ownedRoute) { Remove-NetRoute -DestinationPrefix $prefix -InterfaceIndex $index -NextHop $gateway -PolicyStore ActiveStore -Confirm:$false }
@@ -183,6 +210,7 @@ try {
     foreach($rule in @($name,($name+'-capture-TCP'),($name+'-capture-UDP'))){Remove-NetFirewallHyperVRule -Name $rule -ErrorAction SilentlyContinue}
     Remove-NetFirewallRule -Name ($name+'-tcp'),($name+'-udp') -ErrorAction SilentlyContinue
 }
+if ($ownedH3119Config -and !$restored) {throw "WSL fixture IPv4 DNS restore failed"}
 if ($clientUplink) {
     $afterDefault = @(Get-WbdTestDefaultRoute) -join "`n"
     $exactPeer = if ($version -eq '6') { "$serverIP/128" } else { "$serverIP/32" }

@@ -17,10 +17,12 @@ def prepare(root,out,client,rust,original_args,*,outer_gui=False):
   if (source!=observed or assembly["overlay_source"]!=source or
       assembly["result"]!="APPLIED_TO_PINNED_TEMP_CLONE"):
    raise RuntimeError("native outer GUI requires exact original assembled candidate")
- h3113_gui=os.environ.get("WBD_H3113_GUI_EXIT_CASE")=="1" or os.environ.get("WBD_H3115_RESTART")=="1"
- if h3113_gui:
+ selected_uplink_gui=(os.environ.get("WBD_H3113_GUI_EXIT_CASE")=="1" or
+                          os.environ.get("WBD_H3115_RESTART")=="1" or
+                          os.environ.get("WBD_H3119_DNS") in ("system","manual"))
+ if selected_uplink_gui:
   source=os.environ["WIN_PRODUCT_SOURCE"]
- if not outer_gui and (os.environ.get("WBD_H2962_PACKAGED_GUI")=="1" or h3113_gui):
+ if not outer_gui and (os.environ.get("WBD_H2962_PACKAGED_GUI")=="1" or selected_uplink_gui):
   gui.mkdir(parents=True,exist_ok=True)
   for name in ("WBD.exe","WBD.exe.config","gui-fields.json","PARAMETERS.json","gui-overlay-source.json"):
    shutil.copy2(out/name,gui/name)
@@ -80,7 +82,7 @@ def prepare(root,out,client,rust,original_args,*,outer_gui=False):
   else:
    if j+1>=len(flags):raise RuntimeError("missing original CLI value")
    value=flags[j+1];j+=2
-  if h3113_gui and name=="uplink-guid":
+  if selected_uplink_gui and name=="uplink-guid":
    uplink=value
    continue
   if name in ("native-v4-product","control-stdin","state-path",
@@ -95,7 +97,7 @@ def prepare(root,out,client,rust,original_args,*,outer_gui=False):
    value=int(value)
   seed[name]=value
  data=gui/"data";data.mkdir(parents=True,exist_ok=True)
- if h3113_gui:
+ if selected_uplink_gui:
   if uplink!=os.environ["WBD_H3111_TEST_GUID"]:
    raise RuntimeError("H3113 GUI does not use the actual selected host vEthernet")
   (data/"windows-uplink.json").write_text(json.dumps({"Guid":uplink,"Alias":"WSL test uplink"}),encoding="utf-8")

@@ -57,7 +57,7 @@ def ipv6_path(stack, h, router):
             "router_to_server": to_server, "router_to_windows": to_host}
 
 
-def guest(path, family, mode, host4, guest4, padding="", stress="", v6_capture="0", owned_dns="0", restart="0"):
+def guest(path, family, mode, host4, guest4, padding="", stress="", v6_capture="0", owned_dns="0", restart="0", split_dns="0"):
     if padding and padding != "none":
         assert padding in ("off", "tls", "flows")
         os.environ["WBD_OUTER_PADDING_MODE"] = padding
@@ -71,6 +71,25 @@ def guest(path, family, mode, host4, guest4, padding="", stress="", v6_capture="
             assert family == "4" and mode in ("normal", "fixed")
             owned.callback(router.teardown, devices=())
             topology = router.configure(host4)
+        if split_dns=="1":
+            from m0_h3119_split_system_dns import ROLES
+            for role in ("system","manual","tunnel"):
+                address,_=ROLES[role]
+                if role!="tunnel":
+                    h.root("ip","-4","addr","add",address+"/32","dev","eth0")
+                    owned.callback(h.root,"ip","-4","addr","del",address+"/32","dev","eth0")
+                script=str(Path(__file__).with_name("m0_h3119_split_system_dns.py"))
+                prefix=["ip","netns","exec",h.NODE] if role=="tunnel" else []
+                child=subprocess.Popen([*prefix,sys.executable,script,role,str(out)])
+                def stop_dns(proc):
+                    proc.terminate()
+                    proc.wait(timeout=5)
+                owned.callback(stop_dns,child)
+                for _ in range(40):
+                    if (out/f"h3119-{role}-authority.ready").is_file():break
+                    if child.poll() is not None:raise RuntimeError("owned H3119 DNS listener exited "+role)
+                    time.sleep(.1)
+                else:raise RuntimeError("owned H3119 DNS listener did not start "+role)
         if owned_dns=="1":
             from m0_h3091_windows_dns_check import PHYSICAL
             h.root("ip","-4","addr","add",PHYSICAL+"/32","dev","eth0")
@@ -145,6 +164,12 @@ def verify(out, mode, family):
         recovery = report["h3115_windows_restart"]
         assert recovery["stopped_process_tree"] and recovery["corrupt_primary_retired"] and recovery["post_relaunch_udp"]
         assert recovery["first_gui"] != recovery["second_gui"]
+    elif os.environ.get("WBD_H3119_DNS"):
+        assert report["product_binary_source"] == source == "00ab999e0cd198904ec4452f04864c7f42d1ae70"
+        assert report["linux_binary_source"] == "84111c2eaac58047eb2b5c2f2e9a86d089b8aefc"
+        assert "H2962_REAL_GUI_APPLIED_PASS" in client
+        assert "H3119_WIN_GUI_DNS_CONFIG_SAVED_AND_SENT" in client
+        assert all((out/f"h3119-{phase}.json").is_file() for phase in ("before","active","after"))
     elif os.environ.get("WBD_H3091_DNS")=="1" or os.environ.get("WBD_H3111_UPLINK")=="1":
         assert report["product_binary_source"]==source
         assert report["linux_binary_source"]=="0dcc8b0b4e0957bff367bed831cd64d398d15d7a"
@@ -253,6 +278,9 @@ def host():
 
     v6_capture=(family=="6" and os.environ.get("WBD_H3071_IPV6_CAPTURE")=="1")
     owned_dns=os.environ.get("WBD_H3091_DNS")=="1"
+    split_dns=os.environ.get("WBD_H3119_DNS") in ("system","manual")
+    if split_dns:
+        from m0_h3119_split_system_dns import observe
     if owned_dns:
         assert os.environ.get("GITHUB_EVENT_NAME")=="push" and os.environ.get("GITHUB_REF")=="refs/heads/experiment/m0-win-android-integration-h3085"
         assert os.environ.get("WIN_PRODUCT_SOURCE")=="677e795510e91f4d76f7972696860127c55d0932"
@@ -263,7 +291,7 @@ def host():
                                   os.environ["WBD_OUTER_HOST4"], os.environ["WBD_OUTER_GUEST4"],
                                   os.environ.get("WBD_OUTER_PADDING_MODE") or "none",
                                   os.environ.get("WBD_OUTER_STRESS") or "none","1" if v6_capture else "0","1" if owned_dns else "0",
-                                  "1" if os.environ.get("WBD_H3115_RESTART")=="1" else "0"],
+                                  "1" if os.environ.get("WBD_H3115_RESTART")=="1" else "0","1" if split_dns else "0"],
                                   stdin=subprocess.PIPE, stdout=log, stderr=subprocess.STDOUT)
         try:
             for _ in range(240):
@@ -274,6 +302,8 @@ def host():
                 time.sleep(.1)
             else:
                 raise TimeoutError("WSL route or capture readiness")
+            if split_dns:
+                observe(out,"before")
             if owned_dns:
                 from m0_h3091_windows_dns_check import run as dns_probe
                 dns_probe(out,"before")
@@ -285,6 +315,8 @@ def host():
                 run(out,"after")
             if owned_dns:
                 dns_probe(out,"after")
+            if split_dns:
+                observe(out,"after")
         finally:
             owner.stdin.close()
             try:
