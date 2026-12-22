@@ -120,8 +120,17 @@ jobs:
           $zip='delivery/WBD-Windows-x64-H3115.zip'
           Compress-Archive -Path 'portable/*' -DestinationPath $zip
           $sha=(Get-FileHash $zip).Hash.ToLowerInvariant()
-          [ordered]@{source_sha=$env:GITHUB_SHA;native_source_sha=$env:GITHUB_SHA;engine_source_sha=$env:ENGINE_SOURCE;arch='windows-amd64';sha256=$sha;bytes=(Get-Item $zip).Length;signatures=$sigs;gui_self_test='PASS'} | ConvertTo-Json -Depth 6 | Set-Content delivery/receipt.json
+          [ordered]@{source_sha=$env:GITHUB_SHA;native_source_sha=$env:GITHUB_SHA;engine_source_sha=$env:ENGINE_SOURCE;arch='windows-amd64';sha256=$sha;bytes=(Get-Item $zip).Length;signatures=$sigs} | ConvertTo-Json -Depth 6 | Set-Content delivery/receipt.json
           "$sha  WBD-Windows-x64-H3115.zip" | Set-Content -Encoding ascii delivery/SHA256SUMS
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: h3115-windows-x64-lab-input
+          path: |
+            delivery/WBD-Windows-x64-H3115.zip
+            delivery/receipt.json
+            delivery/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 7
       - name: Run the original package entry and verify real config plus four DPI sizes
         shell: pwsh
         timeout-minutes: 9
@@ -170,7 +179,6 @@ jobs:
 
 
   windows-wsl-restart:
-    needs: windows-x64
     runs-on: windows-2025
     timeout-minutes: 25
     env:
@@ -249,9 +257,21 @@ jobs:
           if($LASTEXITCODE -ne 0){throw 'WSL prerequisites unavailable'}
           & python tools/m0_wl_windows_bounded_cmd.py 120 wsl.exe -d Ubuntu -u root --exec sh -c 'command -v tcpdump && command -v ethtool && command -v ping && command -v ip6tables || (apt-get update -qq && apt-get install -y -qq tcpdump ethtool iputils-ping iptables)'
           if($LASTEXITCODE -ne 0){throw 'H2480 ethtool/tcpdump prerequisites unavailable'}
+      - name: Wait for the original Windows lab input from this exact run
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          for i in $(seq 1 26); do
+            if gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" --jq '.artifacts[]|select(.name=="h3115-windows-x64-lab-input" and .expired==false)|.id' | grep -qE '^[0-9]+$'; then exit 0; fi
+            sleep 10
+          done
+          exit 1
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          name: h3115-windows-x64
+          name: h3115-windows-x64-lab-input
           path: integrated-windows
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:

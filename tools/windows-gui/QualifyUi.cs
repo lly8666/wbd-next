@@ -150,19 +150,29 @@ static class QualifyUi {
         var status=Named(form,"LiveConnectionState");
         var log=(RichTextBox)Named(form,"LiveActivity");
         var logTitle=Named(form,"LiveLogTitle");
-        foreach(var control in new[]{title,status,logTitle,(Control)log,servers})VisibleWithin(form,control);
+        var viewport=(Panel)Named(form,"ServerViewport");
+        viewport.AutoScrollPosition=Point.Empty;Pump();
+        foreach(var control in new[]{title,status,logTitle,(Control)log,viewport})VisibleWithin(form,control);
         Need(TextRenderer.MeasureText(title.Text,title.Font).Width<=title.Width,"Windows title cropped");
         var nameSize=TextRenderer.MeasureText(Convert.ToString(servers.SelectedItem),servers.Font,
-            new Size(Math.Max(1,servers.Width-SystemInformation.VerticalScrollBarWidth-23*form.DeviceDpi/96),int.MaxValue),
+            new Size(Math.Max(1,servers.Width-23*form.DeviceDpi/96),int.MaxValue),
             TextFormatFlags.WordBreak|TextFormatFlags.TextBoxControl|TextFormatFlags.NoPrefix);
         var row=servers.GetItemRectangle(servers.SelectedIndex);
-        Need(nameSize.Height>servers.Font.Height&&row.Height>=nameSize.Height&&row.Height<=servers.ClientSize.Height,
-            "long server row clipped: "+row+" measure="+nameSize+" viewport="+servers.ClientSize+" dpi="+form.DeviceDpi);
+        Need(nameSize.Height>servers.Font.Height&&row.Height>=nameSize.Height&&servers.Width<=viewport.ClientSize.Width+1,
+            "long server row clipped: "+row+" measure="+nameSize+" viewport="+viewport.ClientSize+" dpi="+form.DeviceDpi);
+        if(row.Bottom>viewport.ClientSize.Height){
+            Need(viewport.VerticalScroll.Visible&&!viewport.HorizontalScroll.Visible,"full server name cannot be scrolled");
+            viewport.AutoScrollPosition=new Point(0,row.Bottom-viewport.ClientSize.Height+1);Pump();
+            int bottom=servers.PointToScreen(new Point(0,row.Bottom)).Y;
+            Need(bottom<=viewport.PointToScreen(new Point(0,viewport.ClientSize.Height)).Y+1,
+                "cannot reach the last line of a long server name");
+            viewport.AutoScrollPosition=Point.Empty;Pump();
+        }
         var measures=TextRenderer.MeasureText(status.Text,status.Font,new Size(status.ClientSize.Width,int.MaxValue),
             TextFormatFlags.WordBreak|TextFormatFlags.TextBoxControl|TextFormatFlags.NoPrefix);
         Need(measures.Height+status.Padding.Vertical<=status.ClientSize.Height,"live connection status cropped");
         var index=log.Text.IndexOf("应用流量",StringComparison.Ordinal);
-        Need(index>=0&&log.GetPositionFromCharIndex(index).Y+log.Font.Height<=log.ClientSize.Height,
+        Need(index>=0&&log.GetPositionFromCharIndex(index).Y>=0&&log.GetPositionFromCharIndex(index).Y+log.Font.Height<=log.ClientSize.Height,
             "live activity text clipped: "+log.ClientSize);
     }
     static void SaveImage(Form form,string path) {

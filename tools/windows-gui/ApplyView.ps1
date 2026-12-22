@@ -60,8 +60,8 @@ var aboutScroll = new Panel { Dock=DockStyle.Fill, AutoScroll=true };
     $Text=Once $Text ('            UpdateNativeFecFields();'+"`n"+'        }'+"`n"+'        public void SetEditor') ('            UpdateNativeFecFields(); RefreshNetworkEditors();'+"`n"+'        }'+"`n"+'        public void SetEditor')
     $overwrite='            PortableStore.NormalizeRealIPSplit(editing.Values);'+"`n"+'            SetEditor("split-enable", editing.Values["split-enable"]);'+"`n"+'            SetEditor("route-mode", editing.Values["route-mode"]);'
     $Text=Once $Text $overwrite '            // Domain DNS overrides IP policy in Effective(), not in the saved profile.'
-    $Text=Once $Text 'servers.DrawMode = DrawMode.OwnerDrawFixed;' 'servers.DrawMode = DrawMode.OwnerDrawVariable; BindServerRowHeight();'
-    $Text=Once $Text 'left.Controls.Add(servers, 0, 1);' 'left.Controls.Add(servers,0,1); FitWorkspace(servers,left,this);'
+    $Text=Once $Text 'servers.DrawMode = DrawMode.OwnerDrawFixed;' 'servers.DrawMode = DrawMode.OwnerDrawVariable;'
+    $Text=Once $Text 'left.Controls.Add(servers, 0, 1);' 'var serverViewport=new Panel { Name="ServerViewport", Dock=DockStyle.Fill, AutoScroll=true, Margin=Padding.Empty }; servers.Dock=DockStyle.None; servers.Location=Point.Empty; servers.Margin=Padding.Empty; serverViewport.Controls.Add(servers); left.Controls.Add(serverViewport,0,1); FitWorkspace(serverViewport,left,this); BindServerRowHeight(serverViewport);'
     $Text=Once $Text 'if (e.Index < 0) return; e.DrawBackground(); var p = (Profile)servers.Items[e.Index];' 'DrawWrappedServer(e);'
     $Text=Once $Text '            string text = (p.Id == connectedId ? "●  " : "   ") + p.Name;' ''
     $Text=Once $Text '            TextRenderer.DrawText(e.Graphics, text, Font, e.Bounds, e.ForeColor, TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis); e.DrawFocusRectangle();' ''

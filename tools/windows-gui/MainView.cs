@@ -88,8 +88,10 @@ namespace Wbd.Gui {
         [DllImport("user32.dll",CharSet=CharSet.Auto)]
         static extern IntPtr SendMessage(IntPtr handle,int message,IntPtr item,IntPtr value);
 
+        Panel serverViewport;
+
         int ServerTextWidth() {
-            return Math.Max(Px(40),VisibleWidth(servers,this)-SystemInformation.VerticalScrollBarWidth-Px(23));
+            return Math.Max(Px(35),servers.ClientSize.Width-Px(23));
         }
 
         Size ServerTextSize(Profile profile) {
@@ -97,15 +99,23 @@ namespace Wbd.Gui {
         }
 
         void SizeServerRows() {
-            if(!servers.IsHandleCreated)return;
+            if(serverViewport==null||!servers.IsHandleCreated)return;
+            int width=Math.Max(1,VisibleWidth(serverViewport,this)-SystemInformation.VerticalScrollBarWidth);
+            if(servers.Width!=width)servers.Width=width;
+            int listHeight=0;
             for(int index=0;index<servers.Items.Count;index++){
-                int h=ServerTextSize((Profile)servers.Items[index]).Height+Px(10);
-                SendMessage(servers.Handle,0x01a0,new IntPtr(index),new IntPtr(Math.Min(255,h))); // LB_SETITEMHEIGHT
+                int h=Math.Min(255,ServerTextSize((Profile)servers.Items[index]).Height+Px(10));
+                listHeight+=h;
+                SendMessage(servers.Handle,0x01a0,new IntPtr(index),new IntPtr(h)); // LB_SETITEMHEIGHT
             }
+            if(servers.Height!=listHeight)servers.Height=listHeight;
+            var content=new Size(0,listHeight);
+            if(serverViewport.AutoScrollMinSize!=content)serverViewport.AutoScrollMinSize=content;
             servers.Invalidate();
         }
 
-        void BindServerRowHeight() {
+        void BindServerRowHeight(Panel viewport) {
+            serverViewport=viewport;
             servers.Name="ServerList";
             var fullName=new ToolTip { ShowAlways=true, InitialDelay=350, AutoPopDelay=8000 };
             servers.Disposed+=(sender,e)=>fullName.Dispose();
@@ -117,7 +127,23 @@ namespace Wbd.Gui {
             servers.MeasureItem+=(sender,e)=>{
                 if(e.Index>=0)e.ItemHeight=Math.Min(255,ServerTextSize((Profile)servers.Items[e.Index]).Height+Px(10));
             };
-            servers.Resize+=(sender,e)=>SizeServerRows();
+            // Scroll the viewport by pixels, so a row taller than the
+            // window can still show its last wrapped line.
+            servers.MouseWheel+=(sender,e)=>{
+                if(!viewport.VerticalScroll.Visible)return;
+                var handled=e as HandledMouseEventArgs;
+                if(handled!=null)handled.Handled=true;
+                var y=Math.Max(0,-viewport.AutoScrollPosition.Y-Math.Sign(e.Delta)*Px(38));
+                viewport.AutoScrollPosition=new Point(0,y);
+            };
+            servers.SelectedIndexChanged+=(sender,e)=>{
+                if(servers.SelectedIndex<0||!viewport.VerticalScroll.Visible)return;
+                Rectangle row=servers.GetItemRectangle(servers.SelectedIndex);
+                int current=-viewport.AutoScrollPosition.Y;
+                if(row.Top<current||row.Bottom>current+viewport.ClientSize.Height)
+                    viewport.AutoScrollPosition=new Point(0,row.Top);
+            };
+            viewport.Resize+=(sender,e)=>{if(IsHandleCreated)BeginInvoke(new Action(SizeServerRows));};
             DpiChanged+=(sender,e)=>BeginInvoke(new Action(SizeServerRows));
             Shown+=(sender,e)=>SizeServerRows();
         }
