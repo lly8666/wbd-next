@@ -189,10 +189,8 @@ public final class RootClientService extends Service {
                     requestStop("PHYSICAL_NETWORK_BLOCKED");
             }
         };
-        // Listen to the exact selected WiFi/cell/Ethernet even when the
-        // selected LAN has NO INTERNET capability. Android INTERNET
-        // capability changing alone must not silently kill a valid
-        // physically-bound original Go/Rust session.
+        // Listen to the exact selected physical Network, including a
+        // manually selected Wi-Fi/Ethernet LAN without INTERNET.
         NetworkRequest request=new NetworkRequest.Builder()
             .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
             .addTransportType(NetworkCapabilities.TRANSPORT_CELLULAR)
@@ -405,8 +403,10 @@ public final class RootClientService extends Service {
             int mtu=intent.getIntExtra("mtu",0);
             String local=intent.getStringExtra("local");
             if(iface==null||local==null)throw new IllegalStateException("Missing actual Network");
+            final boolean automaticUnderlay=intent.getBooleanExtra("auto_underlay",false);
             PhysicalNetwork chosen=PhysicalNetwork.exact(this,handle,iface,index,mtu,local);
-            if(chosen==null){
+            if(chosen==null||(automaticUnderlay&&
+               (handle!=PhysicalNetwork.defaultHandle(this)||!chosen.hasInternetCapability))){
                 trace(RootDiagnosticReceipt.Event.START_FAILED_EXACT_NETWORK);
                 throw new PhysicalNetwork.ColdException(PhysicalNetwork.ColdFailure.NETWORK_CHANGED);
             }
@@ -580,7 +580,6 @@ public final class RootClientService extends Service {
             }
             trace(RootDiagnosticReceipt.Event.ROOT_STAGE_REQUESTED);
             status="AUTHORIZING_ROOT — native credentials not yet verified";
-            final boolean automaticUnderlay=intent.getBooleanExtra("auto_underlay",false);
             Thread owner=new Thread(()->runRoot(chosen,peer,sni,user,
                 port,requestedOuterMTU,recordCipher,requestedTunQueue,paddingMode,fecMode,fecProfile,targetUids,targetPackages,allApps,excludedAppIDs,
                 managerPackages,bypassPackages,bypassUIDs,rootSystemTun,
@@ -757,7 +756,7 @@ public final class RootClientService extends Service {
             ownerExecutable=code.executableName;
             trace(RootDiagnosticReceipt.Event.NATIVE_SOURCE_VERIFIED);
             if(PhysicalNetwork.exact(this,net.handle,net.interfaceName,net.ifindex,
-                  net.mtu,net.address)==null){
+                  net.mtu,net.address)==null||(automaticUnderlay&&net.handle!=PhysicalNetwork.defaultHandle(this))){
                 throw new PhysicalNetwork.ColdException(PhysicalNetwork.ColdFailure.NETWORK_CHANGED);
             }
             // Resolve a default-DNS hostname on the SELECTED physical

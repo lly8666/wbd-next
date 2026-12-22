@@ -1,16 +1,13 @@
 package org.wbdnext.rootclient;
 
-/**
- * B27: a real selected Android link can reach a nearby WBD server
- * without NET_CAPABILITY_INTERNET or VALIDATED. INTERNET is not a
- * property of the kernel interface and must not revoke its owner.
- * Network handle, IPv4, ifindex and MTU are checked by PhysicalNetwork.
- */
+/** Ordinary Android underlays. Explicit Wi-Fi/Ethernet LANs can lack INTERNET. */
 final class PhysicalUnderlayPolicy {
     private PhysicalUnderlayPolicy(){}
     static boolean accepts(boolean wifi,boolean cellular,boolean ethernet,
-                           boolean vpn){
-        return !vpn&&(wifi||cellular||ethernet);
+                           boolean vpn,boolean generalUse,boolean internet,
+                           boolean carrierSignalling){
+        if(vpn||!generalUse||carrierSignalling)return false;
+        return cellular?internet:wifi||ethernet;
     }
     static int defaultRank(boolean wifi, boolean cellular, boolean nativeIPv4,
                            boolean nativeIPv6, boolean wantsIPv4, boolean wantsIPv6){
@@ -19,10 +16,11 @@ final class PhysicalUnderlayPolicy {
         if(cellular&&compatible)return 1;
         return 2; // Still available for an explicit manual choice.
     }
-    static int score(int rank,boolean current,boolean validated,boolean translated){
-        if(rank==2)return Integer.MAX_VALUE;
-        int tier=current&&validated?0:validated?1:current?2:3;
-        return 8*tier+2*rank+(translated?1:0);
+    static int automaticScore(int rank,boolean current,boolean internet,boolean translated){
+        // Validation is not proof of compatibility with the user's endpoint.
+        // An unvalidated Android default can still be a legitimate Internet link.
+        if(!current||!internet||rank==2)return Integer.MAX_VALUE;
+        return 2*rank+(translated?1:0);
     }
     // Android's RFC7335 CLAT /32 is not an ordinary directly connected LAN.
     static String clatInterface(String parent){

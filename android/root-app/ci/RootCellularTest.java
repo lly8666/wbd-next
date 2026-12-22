@@ -8,9 +8,19 @@ public final class RootCellularTest {
     public static void main(String[] args)throws Exception{
         check(PhysicalUnderlayPolicy.defaultRank(false,true,false,true,false,false)==1);
         check(PhysicalUnderlayPolicy.defaultRank(false,true,false,true,true,false)==2);
-        check(PhysicalUnderlayPolicy.score(1,true,true,false)<PhysicalUnderlayPolicy.score(0,false,true,false));
-        check(PhysicalUnderlayPolicy.score(1,true,true,true)>PhysicalUnderlayPolicy.score(1,true,true,false));
-        check(PhysicalUnderlayPolicy.score(2,true,true,false)==Integer.MAX_VALUE);
+        check(PhysicalUnderlayPolicy.accepts(false,true,false,false,true,true,false));
+        check(!PhysicalUnderlayPolicy.accepts(false,true,false,false,true,false,false)); // cellular service APN
+        check(!PhysicalUnderlayPolicy.accepts(false,true,false,false,false,true,false)); // restricted
+        check(!PhysicalUnderlayPolicy.accepts(false,true,false,false,true,true,true));   // IMS/EIMS
+        check(!PhysicalUnderlayPolicy.accepts(true,false,false,true,true,true,false));   // VPN
+        check(PhysicalUnderlayPolicy.accepts(true,false,false,false,true,false,false));  // manual Wi-Fi LAN
+        check(PhysicalUnderlayPolicy.accepts(false,false,true,false,true,false,false));  // manual Ethernet LAN
+        check(!PhysicalUnderlayPolicy.accepts(true,false,false,false,false,false,false));
+        check(PhysicalUnderlayPolicy.automaticScore(1,true,true,false)<Integer.MAX_VALUE);
+        check(PhysicalUnderlayPolicy.automaticScore(0,false,true,false)==Integer.MAX_VALUE);
+        check(PhysicalUnderlayPolicy.automaticScore(0,true,false,false)==Integer.MAX_VALUE);
+        check(PhysicalUnderlayPolicy.automaticScore(1,true,true,true)>PhysicalUnderlayPolicy.automaticScore(1,true,true,false));
+        check(PhysicalUnderlayPolicy.automaticScore(2,true,true,false)==Integer.MAX_VALUE);
         InetAddress v6=InetAddress.getByName("2001:db8::53");
         check(v6.getHostAddress().equals(RootSystemLocalDNS.ipv6Resolvers(Arrays.asList(
             InetAddress.getByName("::1"),v6,v6,InetAddress.getByName("192.0.2.1"),InetAddress.getByName("ff02::1")))));

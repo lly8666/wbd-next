@@ -6,6 +6,7 @@ import android.net.LinkAddress;
 import android.net.LinkProperties;
 import android.net.IpPrefix;
 import android.os.Build;
+import android.system.OsConstants;
 import java.net.Inet6Address;
 import java.net.InterfaceAddress;
 import android.net.Network;
@@ -57,13 +58,51 @@ final class PhysicalNetwork {
         return PhysicalUnderlayPolicy.defaultRank(wifi,!wifi,nativeIPv4||clat,nativeIPv6,
             ServerAddress.isIPv4Literal(peer),ServerAddress.isIPv6Literal(peer));
     }
-    String title(){
-        return interfaceName+"  "+address+"  MTU "+mtu+
-            "  Network "+Long.toUnsignedString(handle)+
-            (clat?"  [464XLAT · "+parentInterface+" · "+nat64Prefix+"]":"")+
-            (hasInternetCapability
-                ?(validatedByAndroid?"":"  [公网未验证：可连接局域网WBD]")
-                :"  [仅本地链路：Android未声明Internet]");
+    String pickerLabel(boolean systemDefault){
+        return linkTitle(wifi,cellular,interfaceName)+(clat?" · IPv4 转换":"")+
+            (systemDefault?" · 系统默认":hasInternetCapability?"":" · 局域网");
+    }
+    static long defaultHandle(Context context){
+        ConnectivityManager cm=context.getSystemService(ConnectivityManager.class);
+        Network active=cm==null?null:cm.getActiveNetwork();
+        return active==null?0:active.getNetworkHandle();
+    }
+    private static String linkTitle(boolean wifi,boolean cellular,String iface){
+        return (wifi?"Wi-Fi":cellular?"蜂窝":"有线")+" · "+iface;
+    }
+    // Ask Android directly for this one Network. Displaying Android's local
+    // address must not depend on a packet-capable WBD candidate being present.
+    static String describeLocalAddresses(Context context,PhysicalNetwork manual){
+        ConnectivityManager cm=context.getSystemService(ConnectivityManager.class);
+        if(cm==null)return "";
+        Network active=cm.getActiveNetwork();
+        Network selected=manual==null?active:Network.fromNetworkHandle(manual.handle);
+        if(selected==null)return "";
+        NetworkCapabilities caps=cm.getNetworkCapabilities(selected);
+        if(!physicalUnderlay(caps))return "";
+        boolean internet=caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET);
+        if(manual==null&&!internet)return "";
+        LinkProperties link=cm.getLinkProperties(selected);
+        if(link==null||link.getInterfaceName()==null||
+           (manual!=null&&!manual.parentInterface.equals(link.getInterfaceName())))return "";
+
+        ArrayList<String> v4=new ArrayList<>(),v6=new ArrayList<>();
+        for(LinkAddress a:link.getLinkAddresses()){
+            java.net.InetAddress ip=a.getAddress();
+            int flags=a.getFlags();
+            if((flags&(OsConstants.IFA_F_TENTATIVE|OsConstants.IFA_F_DADFAILED|
+                       OsConstants.IFA_F_DEPRECATED))!=0)continue;
+            if(ip instanceof Inet4Address&&!ip.isAnyLocalAddress()&&!ip.isLoopbackAddress()&&
+               !ip.isLinkLocalAddress())v4.add(ip.getHostAddress());
+            else if(eligibleNativeIPv6(ip)&&!translatedIPv6(ip,link))
+                v6.add(withoutZone(ip)+((flags&OsConstants.IFA_F_TEMPORARY)!=0?"（临时）":""));
+        }
+        if(manual!=null&&manual.clat)v4.add(manual.address+"（IPv4 转换）");
+        String label=linkTitle(caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI),
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR),link.getInterfaceName())+
+            (selected.equals(active)&&internet?" · 系统默认":internet?"":" · 局域网");
+        return label+"\n本机 IPv4："+(v4.isEmpty()?"未分配":String.join("、",v4))+
+            "\n本机 IPv6："+(v6.isEmpty()?"未分配":String.join("\n",v6));
     }
     boolean same(PhysicalNetwork other){
         return other!=null&&handle==other.handle&&
@@ -72,16 +111,18 @@ final class PhysicalNetwork {
             address.equals(other.address)&&parentInterface.equals(other.parentInterface)&&
             nat64Prefix.equals(other.nat64Prefix);
     }
-    // B27: no INTERNET requirement. Many user-controlled WiFi/Ethernet
-    // LAN links reach a nearby WBD server without Internet validation.
-    // The SAME cold selection and Service callback policy is used; the
-    // original kernel IPv4/interface/MTU check is still mandatory.
+    // A cellular transport alone includes special-purpose links. Apply the
+    // same general-purpose capability gate in the picker, Start and callbacks.
     static boolean physicalUnderlay(NetworkCapabilities caps){
         return caps!=null&&PhysicalUnderlayPolicy.accepts(
             caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI),
             caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR),
             caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET),
-            caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN));
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN),
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_RESTRICTED),
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET),
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_IMS)||
+                caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_EIMS));
     }
     static List<PhysicalNetwork> available(Context context){
         ConnectivityManager cm=(ConnectivityManager)context.getSystemService(
@@ -533,15 +574,13 @@ final class PhysicalNetwork {
     // The Network handle alone cannot distinguish a CLAT interface from its
     // IPv6 parent. Use one peer-aware choice before Start and both reconnects.
     static int automaticIndex(Context ctx,List<PhysicalNetwork> choices,String peer,long excluded){
-        ConnectivityManager cm=ctx.getSystemService(ConnectivityManager.class);
-        Network active=cm==null?null:cm.getActiveNetwork();
-        long current=active==null?0:active.getNetworkHandle();
+        long current=defaultHandle(ctx);
+        if(current==0||current==excluded)return -1;
         int best=-1,score=Integer.MAX_VALUE;
         for(int i=0;i<choices.size();i++){
             PhysicalNetwork n=choices.get(i);
-            if(n.handle==excluded)continue;
-            int rank=n.defaultRank(peer);
-            int candidate=PhysicalUnderlayPolicy.score(rank,current==n.handle,n.validatedByAndroid,n.clat);
+            int candidate=PhysicalUnderlayPolicy.automaticScore(n.defaultRank(peer),
+                current==n.handle,n.hasInternetCapability,n.clat);
             if(candidate<score){best=i;score=candidate;}
         }
         return best;
@@ -552,10 +591,12 @@ final class PhysicalNetwork {
     static PhysicalNetwork recoveryTarget(Context ctx,long excluded,long preferred,String peer){
         List<PhysicalNetwork> choices=available(ctx);
         if(preferred!=0&&preferred!=excluded){
-            List<PhysicalNetwork> selectedLink=new ArrayList<>();
-            for(PhysicalNetwork link:choices)if(link.handle==preferred)selectedLink.add(link);
-            int exact=automaticIndex(ctx,selectedLink,peer,0);
-            if(exact>=0)return selectedLink.get(exact);
+            PhysicalNetwork keep=null;
+            for(PhysicalNetwork link:choices){
+                if(link.handle==preferred&&link.defaultRank(peer)<2&&(keep==null||keep.clat))
+                    keep=link;
+            }
+            if(keep!=null)return keep; // A still usable, explicitly chosen LAN/Internet Network.
         }
         int selected=automaticIndex(ctx,choices,peer,excluded);
         return selected<0?null:choices.get(selected);

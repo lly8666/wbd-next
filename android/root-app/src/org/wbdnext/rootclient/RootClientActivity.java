@@ -257,7 +257,7 @@ public final class RootClientActivity extends Activity {
         String effectiveRoute=routeScope.requiresVpnConsent()?"IPv4 全量隧道":splitSelected()?"分流":"全量隧道";
         setTextIfChanged(homeSummary,(ready&&activeScope!=null?
             "当前连接 · "+activeScope.label+" / "+RootClientService.activeUiServer+"\n":"")+
-            "下次连接 · "+(serverAddress.getText().toString().trim().isEmpty()?"尚未选择服务器":serverAddress.getText().toString().trim())+
+            "下次连接的服务器 · "+(serverAddress.getText().toString().trim().isEmpty()?"尚未选择":serverAddress.getText().toString().trim())+
             "\n"+routeScope.label+" · "+effectiveRoute+
             " · "+RootReleaseCopy.transport(fecModes.getSelectedItem().toString()));
         if(routeSummary!=null)setTextIfChanged(routeSummary,"当前设置："+routeScope.label+" / "+effectiveRoute+"（下次连接生效）");
@@ -321,6 +321,9 @@ public final class RootClientActivity extends Activity {
     private EditText keepaliveRange;
     private TextView keepaliveRangeHint;
     private Spinner networks,recordCiphers,startupPaddingModes,fecModes,fecProfiles,nativeHealthIntervals,profileSlots,coldRotationMinutes,game4CopySchedules;
+    private TextView networkAddresses;
+    private ConnectivityManager.NetworkCallback defaultNetworkWatcher;
+    private final Runnable refreshNetworkRows=this::chooseNetworks;
     private RadioButton systemDefaultDNS,tunnelDNS,physicalDNS,cnSplitDNS;
     private RadioGroup dnsModes;
     private CheckBox tlsVerifyServer,cnIPDirect,outerRepair,physicalDNSFollowNetwork,autoConnectedDirect,autoNetworkRecovery,appTcpDNS,tetherSharing,systemDNS,systemDNS6;
@@ -828,10 +831,10 @@ public final class RootClientActivity extends Activity {
         physical.addAll(PhysicalNetwork.available(this));
         final String peerForSelection=serverAddress==null?"":serverAddress.getText().toString().trim();
         physical.sort(java.util.Comparator.comparingInt(n->n.defaultRank(peerForSelection)));
+        long displayedDefaultHandle=PhysicalNetwork.defaultHandle(this);
         ArrayList<String> labels=new ArrayList<>();
-        labels.add("自动：跟随可用的系统网络");
-        for(PhysicalNetwork n:physical)labels.add((n.wifi?"Wi-Fi":n.cellular?"蜂窝":"有线")+
-            " · "+n.interfaceName+" · "+n.address);
+        labels.add("自动：跟随系统默认网络");
+        for(PhysicalNetwork n:physical)labels.add(n.pickerLabel(n.handle==displayedDefaultHandle&&n.hasInternetCapability));
         ArrayAdapter<String> adapter=new ArrayAdapter<>(this,
             android.R.layout.simple_spinner_dropdown_item,labels);
         networks.setAdapter(adapter);
@@ -843,6 +846,32 @@ public final class RootClientActivity extends Activity {
                 }
             }
         }
+        refreshNetworkAddresses();
+    }
+    private void refreshNetworkAddresses(){
+        int pos=networks.getSelectedItemPosition()-1;
+        PhysicalNetwork selected=pos>=0&&pos<physical.size()?physical.get(pos):null;
+        String summary=PhysicalNetwork.describeLocalAddresses(this,selected);
+        setTextIfChanged(networkAddresses,summary.isEmpty()?
+            selected==null?"暂无可用的系统默认网络。局域网可手选。":"所选网络已变化，请刷新。":summary);
+    }
+    private void watchDefaultNetwork(){
+        ConnectivityManager cm=getSystemService(ConnectivityManager.class);
+        if(cm==null)return;
+        defaultNetworkWatcher=new ConnectivityManager.NetworkCallback(){
+            private void refresh(){
+                if(defaultNetworkWatcher!=this)return;
+                // Callers must not requery ConnectivityManager inside its callbacks.
+                ui.removeCallbacks(refreshNetworkRows);
+                ui.postDelayed(refreshNetworkRows,200);
+            }
+            @Override public void onAvailable(Network n){refresh();}
+            @Override public void onLost(Network n){refresh();}
+            @Override public void onLinkPropertiesChanged(Network n,android.net.LinkProperties lp){refresh();}
+            @Override public void onCapabilitiesChanged(Network n,android.net.NetworkCapabilities caps){refresh();}
+        };
+        try{cm.registerDefaultNetworkCallback(defaultNetworkWatcher,ui);}
+        catch(RuntimeException unavailable){defaultNetworkWatcher=null;}
     }
     private int selectedPhysicalIndex(){
         int pos=networks.getSelectedItemPosition();
@@ -1281,9 +1310,9 @@ public final class RootClientActivity extends Activity {
                     "旧原生会话或START仍在执行。先STOP并等待结束，再手动START");
             claimedStart=true;
             if(networks.getSelectedItemPosition()==0)chooseNetworks();
-            if(physical.isEmpty())throw new IllegalArgumentException("No real physical Android Network");
             int pos=selectedPhysicalIndex();
-            if(pos<0||pos>=physical.size())throw new IllegalArgumentException("No selected Network");
+            if(pos<0||pos>=physical.size())
+                throw new IllegalArgumentException("系统默认网络不可用或与服务器地址不匹配，请检查网络或手选");
             PhysicalNetwork scope=physical.get(pos);
             if(PhysicalNetwork.exact(this,scope.handle,scope.interfaceName,
                 scope.ifindex,scope.mtu,scope.address)==null){
@@ -1564,9 +1593,19 @@ public final class RootClientActivity extends Activity {
         networks=new Spinner(this);
         networks.setContentDescription("M0_NETWORK_PICKER");
         pane.addView(networks);
+        networkAddresses=text("",13,MUTED,false);
+        networkAddresses.setContentDescription("M0_NETWORK_ADDRESSES");
+        networkAddresses.setTextIsSelectable(true);
+        pane.addView(networkAddresses);
+        networks.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){
+            @Override public void onItemSelected(android.widget.AdapterView<?> parent,View v,int pos,long id){
+                refreshNetworkAddresses();
+            }
+            @Override public void onNothingSelected(android.widget.AdapterView<?> parent){}
+        });
         LinearLayout networkNoteRow=new LinearLayout(this);
         networkNoteRow.setGravity(Gravity.CENTER_VERTICAL);
-        TextView networkNote=text("优先选择与服务器兼容、已验证的系统默认网络。局域网服务器可手选网络。",13,MUTED,false);
+        TextView networkNote=text("本机地址不是网站看到的出口地址。局域网可手选。",13,MUTED,false);
         networkNoteRow.addView(networkNote,new LinearLayout.LayoutParams(0,-2,1));
         Button refresh=action("刷新网络",false,this::chooseNetworks);
         refresh.setContentDescription("M0_REFRESH_NETWORK");
@@ -2218,13 +2257,20 @@ public final class RootClientActivity extends Activity {
     @Override protected void onResume(){
         super.onResume();
         chooseNetworks();
+        watchDefaultNetwork();
         chooseInstalledApplications();
         refreshNamedProfileChoices();
         ui.post(refreshStatus);
     }
     @Override protected void onPause(){
         coldSwitch.cancel(); // explicit authorization ends with foreground Activity
-
+        ConnectivityManager.NetworkCallback watcher=defaultNetworkWatcher;
+        defaultNetworkWatcher=null;
+        if(watcher!=null){
+            ConnectivityManager cm=getSystemService(ConnectivityManager.class);
+            if(cm!=null)try{cm.unregisterNetworkCallback(watcher);}catch(IllegalArgumentException ignored){}
+        }
+        ui.removeCallbacks(refreshNetworkRows);
         ui.removeCallbacks(refreshStatus);super.onPause();
     }
 }

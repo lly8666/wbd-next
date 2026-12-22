@@ -1,5 +1,6 @@
 """Owned Android 16 stock tether DNS: exact signed client, off/on/off/Stop."""
 import hashlib
+from ipaddress import ip_address, ip_network
 import json
 import os
 from contextlib import ExitStack, contextmanager
@@ -18,7 +19,8 @@ from m0_android_root_managed_dns_check import ManagedZone, EXCLUDED_PACKAGE
 VERSION=os.environ.get("WBD_ANDROID_FIXTURE_VERSION","3117")
 PACKAGE = {"3117":"org.wbdnext.rootclient.h3117v6","3118":"org.wbdnext.rootclient.h3118dnsreply",
            "3120":"org.wbdnext.rootclient.h3120ipv6diag",
-           "3121":"org.wbdnext.rootclient.h3121ipv6diag"}[VERSION]
+           "3121":"org.wbdnext.rootclient.h3121ipv6diag",
+           "3122":"org.wbdnext.rootclient.h3122network"}[VERSION]
 SOURCE = os.environ["PRODUCT"]
 assert re.fullmatch(r"[0-9a-f]{40}",SOURCE)
 APK = Path("candidate/WBD-Root-0."+VERSION+"-amd64.apk").resolve()
@@ -185,7 +187,7 @@ def export_cold6_from_actual_ui(work, appdir, uid, fields):
     # input to exercise the public Settings export (no app Root manager).
     now=int(time.time()*1000)
     receipt=work/"android-test-receipt.txt"
-    if VERSION=="3121":
+    if VERSION in ("3121","3122"):
         # Preserve a real hosted owned-Wi-Fi native sample across a second,
         # synthetic cellular start. No claim about a physical modem.
         prior=now-1000
@@ -277,7 +279,7 @@ def export_cold6_from_actual_ui(work, appdir, uid, fields):
         # APK source and native hashes independently.
         assert "source=UNAVAILABLE\n" in saved and "cold_ipv6_samples_current_start_only=1" in saved
         assert "fixture_private" not in saved
-        if VERSION=="3121":
+        if VERSION in ("3121","3122"):
             assert "cold_ipv6_starts_retained=2" in saved
             assert f"cold_ipv6_start_ms={prior} current=0 net=WIFI input=UNKNOWN link=ETHERNET highest=READY" in saved
             assert f"receipt_ms={prior+4} {fields}" in saved
@@ -291,10 +293,58 @@ def export_cold6_from_actual_ui(work, appdir, uid, fields):
         f.PACKAGE,f.ACTIVITY=before
 
 
+def real_default_network_picker(net, dev):
+    """Use the original installed APK and the stock default on the isolated AVD."""
+    before=f.PACKAGE,f.ACTIVITY
+    f.PACKAGE,f.ACTIVITY=PACKAGE,PACKAGE+"/org.wbdnext.rootclient.RootClientActivity"
+    handle=int(net["network_handle"])
+    def android_default():
+        m=re.search(r"(?m)^\s*Active default network:\s*([0-9]+)\s*$",f.guest("dumpsys","connectivity"))
+        return int(m.group(1)) if m else 0
+
+    try:
+        f.guest("svc","data","disable")  # only in the disposable AVD; no phone or IMS interaction
+        f.wait_for(lambda:android_default()==handle>>32,30,"owned Wi-Fi did not become Android default")
+        f.launch_menu()
+        f.click_tab("连接")
+        f.click(f.find_view("M0_REFRESH_NETWORK",scroll=True))
+        network_row=lambda:f.find_view("M0_NETWORK_ADDRESSES",scroll=True).get("text","")
+        owned=ip_network("fd42:b0d:79::/64")
+        def ui_addresses(row):
+            prefix="Wi-Fi · "+dev+" · 系统默认"
+            assert row.startswith(prefix),row
+            parts=re.fullmatch(r"\s*本机 IPv4："+re.escape(f.CLIENT4)+r"\s*本机 IPv6：(.*)",row[len(prefix):],re.S)
+            assert parts,row
+            return {ip_address(x.removesuffix("（临时）")) for x in parts[1].split()}
+        kernel=json.loads(f.guest("ip","-j","-6","addr","show","dev",dev))
+        assigned={ip_address(a["local"]) for a in kernel[0]["addr_info"] if a["scope"]=="global"}
+        visible=ui_addresses(network_row())
+        assert visible and visible<=assigned and all(a in owned for a in visible)
+        f.click(f.find_view("M0_NETWORK_PICKER",scroll=True))
+        f.click(f.find_view("Wi-Fi · "+dev+" · 系统默认"))
+        assert ui_addresses(network_row())==visible
+        f.click(f.find_view("M0_NETWORK_PICKER",scroll=True))
+        f.click(f.find_view("自动：跟随系统默认网络"))
+        extra=ip_address("fd42:b0d:79::3122")
+        assert extra not in assigned
+        f.guest("ip","-6","addr","add",str(extra)+"/64","dev",dev,"nodad")
+        try:
+            f.wait_for(lambda:extra in ui_addresses(network_row()),18,"address update did not reach the visible automatic picker")
+        finally:
+            f.guest("ip","-6","addr","del",str(extra)+"/64","dev",dev)
+        f.wait_for(lambda:extra not in ui_addresses(network_row()),18,"removed address remained in the visible picker")
+        return {"system_default_handle_matches_stock_android":True,
+                "dual_stack_addresses_on_exact_kernel_interface":True,
+                "signed_apk_manual_and_auto_picker":True,"address_add_and_remove_refresh_without_relaunch":True,
+                "carrier_sig_filter":"HOST_CAPABILITY_CONTRACT_NO_MODEM_OR_IMS"}
+    finally:
+        f.PACKAGE,f.ACTIVITY=before
+
+
 def main(report):
     assert os.environ.get("GITHUB_ACTIONS") == "true"
     assert os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted"
-    branch = "experiment/m0-win-android-integration-h3085" if VERSION in ("3120","3121") else "fix/android-ipv6-tether-isolation"
+    branch = "experiment/m0-win-android-integration-h3085" if VERSION in ("3120","3121","3122") else "fix/android-ipv6-tether-isolation"
     assert os.environ.get("GITHUB_REF") == "refs/heads/"+branch
     assert os.environ["GITHUB_SHA"] == f.run("git", "rev-parse", "HEAD").strip()
     with tempfile.TemporaryDirectory(prefix="wbd-owned-h3117-") as td:
@@ -319,6 +369,9 @@ def main(report):
                 right.mkdir()
                 net = t.android_network(work, left, link["guest_iface"], "wifi")
                 excepted = t.android_network(work, right, link["guest_iface"], "wifi", EXCLUDED_PACKAGE)
+                if VERSION=="3122":
+                    report["stage"] = "REAL_ANDROID_DEFAULT_NETWORK_PICKER"
+                    report["network_picker"] = real_default_network_picker(net,link["guest_iface"])
                 uid = f.guest("stat", "-c", "%u", "/data/user/0/"+PACKAGE)
                 assert uid.isdecimal() and len({uid, net["uid"], excepted["uid"]}) == 3
                 exclusions = ",".join(map(str, sorted((int(uid), int(excepted["uid"])))))
@@ -381,14 +434,14 @@ def main(report):
                                      True, fixed6=True, test_roster=True) as detail:
                             assert "V4_PUBLIC_ACTUAL_PEER_SYNACK_MSS" in detail.read_text()
                             report["outer"] = "SELECTED_NETWORK_IPV6_AUTHENTICATED_READY_FIXED6"
-                            if VERSION in ("3120","3121"):
+                            if VERSION in ("3120","3121","3122"):
                                 lines=re.findall(r"V4_PUBLIC_ANDROID_COLD6_SAMPLE role=client ([^\n]+)",detail.read_text())
                                 assert len(lines)==1,lines
                                 counts=dict(v.split("=",1) for v in lines[0].split())
                                 assert counts["result"]=="established" and counts["tap"]=="ready",counts
                                 assert all(int(counts[k])>0 for k in ("accepted","dev_tx","dev_rx","synack")),counts
                                 assert counts["dropped"]=="0",counts
-                                if VERSION=="3121":
+                                if VERSION in ("3121","3122"):
                                     assert counts["rx_tcp_checksum"]=="0/0" and counts["rx_exact_reject_synack"]=="0",counts
                                 report["cold6_on_avd"]=counts
                                 export_sample=lines[0]
@@ -458,7 +511,7 @@ def main(report):
                     report["stop"] = normal_dns(client, "stop", authority)
                     set_upstream(f.SERVER4)
                     first_ipv4_udp(client, "stopped_v4", authority, counters, report)
-                    if VERSION in ("3120","3121"):
+                    if VERSION in ("3120","3121","3122"):
                         report["cold6_export"]=export_cold6_from_actual_ui(work,appdir,uid,export_sample)
                     for family in ("-4", "-6"):
                         assert not re.search(r"(?m)^(836[0-9]|837[0-5]|838[2-9]|839[0-6]):", f.guest("ip", family, "rule", "show"))
