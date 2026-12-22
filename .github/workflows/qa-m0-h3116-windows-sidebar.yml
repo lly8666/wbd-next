@@ -1,0 +1,150 @@
+name: H3116 Windows sidebar heading
+on:
+  push:
+    branches: [experiment/m0-win-android-integration-h3085]
+    paths: [.github/workflows/qa-m0-h3116-windows-sidebar.yml]
+permissions:
+  contents: read
+  actions: read
+env:
+  NATIVE_SOURCE: 'd8323798111e51c0727427657c6919bf2b4298b5'
+  ENGINE_SOURCE: '84111c2eaac58047eb2b5c2f2e9a86d089b8aefc'
+  NATIVE_PACKAGE_SHA: '1533a66e1df01a37e7347bf4832ceca140cea2c809b1edddfeb80baa3d086c41'
+  NATIVE_RUN: '50983412261'
+  PYTHONUTF8: '1'
+jobs:
+  windows-x64:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {fetch-depth: 0, persist-credentials: false}
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: lly8666/wobuzhidao
+          ref: a7a82db31fe736ffedee330795a3234d358f1984
+          path: legacy
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: h3115-windows-x64
+          run-id: ${{ env.NATIVE_RUN }}
+          github-token: ${{ github.token }}
+          path: original
+      - name: Verify the frozen engine, drivers, and Windows adjunct tools
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $actual=(git rev-parse HEAD).Trim()
+          if($actual -cne $env:GITHUB_SHA){throw 'GUI source mismatch'}
+          git diff --exit-code $env:NATIVE_SOURCE $env:GITHUB_SHA -- crates r0 android Cargo.lock Cargo.toml rust-toolchain.toml tools/prepare_windows_wiring.py tools/windows-uplink-configurator
+          if($LASTEXITCODE -ne 0){throw 'native product changed: frozen build cannot be reused'}
+          $p='original/WBD-Windows-x64-H3115.zip'
+          if((Get-FileHash $p).Hash.ToLowerInvariant() -cne $env:NATIVE_PACKAGE_SHA){throw 'frozen H3115 ZIP differs'}
+          Expand-Archive $p portable
+          $m=Get-Content portable/package-manifest.json -Raw | ConvertFrom-Json -AsHashtable
+          if($m.source_sha -cne $env:NATIVE_SOURCE -or $m.arch -cne 'windows-amd64'){throw 'frozen native provenance differs'}
+          foreach($key in $m.files.Keys){
+            if((Get-FileHash "portable/$key").Hash.ToLowerInvariant() -cne $m.files[$key]){throw "original H3115 file hash differs $key"}
+          }
+          python tools/prepare_windows_wiring.py
+          if($LASTEXITCODE -ne 0){throw 'WinForms donor assembly failed'}
+      - name: Build Windows GUI and preserve the original engine and signed drivers
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $m=Get-Content portable/package-manifest.json -Raw | ConvertFrom-Json -AsHashtable
+          New-Item -ItemType Directory -Force result | Out-Null
+          ./tools/m0_plan028_h1640_win_gui_compile.ps1 -LegacyRoot legacy -OutputDirectory portable -SourceSHA $env:GITHUB_SHA -Version H3116 -IncludeUplink
+          if($LASTEXITCODE -ne 0){throw 'WinForms compile failed'}
+          $modified=@('WBD.exe','WBD.exe.config','gui-fields.json','gui-overlay-source.json','README-安装.txt')
+          foreach($key in $m.files.Keys){
+            if($key -notin $modified -and (Get-FileHash "portable/$key").Hash.ToLowerInvariant() -cne $m.files[$key]){
+               throw "native/runtime source changed $key"
+            }
+          }
+          $sigs=[ordered]@{}
+          foreach($p in @('WBD.exe','WBD-Uplink-Setup.exe','wbd-client.exe','wbd_engine.dll','wintun.dll','drivers/winxdp/xdp.sys','drivers/winxdp/xdp.cat','drivers/winxdp/xdpapi.dll')){
+            $sigs[$p]=[string](Get-AuthenticodeSignature "portable/$p").Status
+          }
+          foreach($p in @('wintun.dll','drivers/winxdp/xdp.sys','drivers/winxdp/xdp.cat')){
+            if($sigs[$p] -cne 'Valid'){throw "bundled official signing invalid $p"}
+          }
+          $csc=(Get-Content portable/roslyn-path.txt -Raw).Trim()
+          $csc | Set-Content result/roslyn.txt
+          Get-ChildItem portable -File | Where-Object {$_.Extension -eq '.cs' -or $_.Name -eq 'roslyn-path.txt'} | Remove-Item
+          @'
+          WBD H3116 · Windows x64
+          完整解压后运行 WBD.exe。首次用时，到「便携与驱动」安装随包驱动。
+          升级先断开，保留 data 目录。网络和 DNS 设置在下次连接生效。
+          意外关机后，下次连接会先复位 WBD 网卡。也可在「便携与驱动」手动恢复。
+          「网络」按目标 IPv4 分流；「DNS」安排不同域名用哪个解析器。
+          专用 DNS 地址不是备用 DNS。虚拟交换机可选，改出口前先断开。
+          '@ | Set-Content -Encoding UTF8 portable/README-安装.txt
+          Remove-Item portable/package-manifest.json
+          $files=[ordered]@{}
+          Get-ChildItem portable -File -Recurse | Sort-Object FullName | ForEach-Object{
+            $rel=[IO.Path]::GetRelativePath((Resolve-Path portable).Path,$_.FullName).Replace('\','/')
+            $files[$rel]=(Get-FileHash $_.FullName).Hash.ToLowerInvariant()
+          }
+          $m.source_sha=$env:GITHUB_SHA
+          $m.gui_source_sha=$env:GITHUB_SHA
+          $m.native_source_sha=$env:NATIVE_SOURCE
+          $m.go_source_sha=$env:NATIVE_SOURCE
+          $m.engine_source_sha=$env:ENGINE_SOURCE
+          $m.base_archive_sha256=$env:NATIVE_PACKAGE_SHA
+          $m.files=$files
+          $m | ConvertTo-Json -Depth 8 | Set-Content portable/package-manifest.json
+          New-Item -ItemType Directory -Force delivery,evidence | Out-Null
+          $zip='delivery/WBD-Windows-x64-H3116.zip'
+          Compress-Archive -Path 'portable/*' -DestinationPath $zip
+          $sha=(Get-FileHash $zip).Hash.ToLowerInvariant()
+          [ordered]@{source_sha=$env:GITHUB_SHA;native_source_sha=$env:NATIVE_SOURCE;engine_source_sha=$env:ENGINE_SOURCE;arch='windows-amd64';sha256=$sha;bytes=(Get-Item $zip).Length;signatures=$sigs} | ConvertTo-Json -Depth 6 | Set-Content delivery/receipt.json
+          "$sha  WBD-Windows-x64-H3116.zip" | Set-Content -Encoding ascii delivery/SHA256SUMS
+      - name: Run the original package entry and verify real config plus four DPI sizes
+        shell: pwsh
+        timeout-minutes: 9
+        run: |
+          $ErrorActionPreference='Stop'
+          $root=Join-Path $env:RUNNER_TEMP 'wbd-h3116-ui'
+          Expand-Archive delivery/WBD-Windows-x64-H3116.zip $root
+          $exe=Join-Path $root 'WBD.exe'
+          $ui=Start-Process $exe -WorkingDirectory $root -ArgumentList '--self-test' -Wait -PassThru
+          Copy-Item "$root/gui-test-result.json" evidence/gui-test-result.json
+          $raw=Get-Content evidence/gui-test-result.json -Raw|ConvertFrom-Json
+          if($ui.ExitCode -ne 0 -or $raw.result -cne 'PASS' -or $raw.source_sha -cne $env:GITHUB_SHA -or @($raw.checks).Count -lt 463){
+            throw 'original shipped GUI self-test did not pass'
+          }
+          $uplink=Start-Process "$root/WBD-Uplink-Setup.exe" -WorkingDirectory $root -ArgumentList '--self-test' -Wait -PassThru -RedirectStandardOutput evidence/uplink-test.json
+          if($uplink.ExitCode -ne 0 -or (Get-Content evidence/uplink-test.json -Raw|ConvertFrom-Json).result -cne 'PASS'){
+            throw 'bundled uplink chooser self-test did not pass'
+          }
+          $root=Join-Path $env:RUNNER_TEMP 'wbd-h3116-dpi'
+          Expand-Archive delivery/WBD-Windows-x64-H3116.zip $root
+          $exe=Join-Path $root 'WBD.exe'
+          $csc=(Get-Content result/roslyn.txt -Raw).Trim()
+          $fx=Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Reference Assemblies/Microsoft/Framework/.NETFramework/v4.8'
+          $refs=@('mscorlib','System','System.Core','System.Drawing','System.Windows.Forms','System.Web.Extensions','System.ServiceProcess')|ForEach-Object { '/reference:'+(Join-Path $fx ("$_.dll")) }
+          $harness=Join-Path $root 'QualifyUi.exe'
+          & $csc /nologo /noconfig /nostdlib+ /langversion:latest /utf8output /codepage:65001 /target:exe /platform:x64 @refs "/reference:$exe" "/out:$harness" /win32manifest:tools/windows-uplink-configurator/UplinkSetup.manifest tools/windows-gui/QualifyUi.cs
+          if($LASTEXITCODE -ne 0){throw 'actual UI harness compile failed'}
+          Copy-Item "$exe.config" "$harness.config"
+          & $harness $root (Resolve-Path evidence).Path
+          if($LASTEXITCODE -ne 0){throw 'DPI layout or network configuration failed'}
+          $uiProof=Get-Content evidence/ui.json -Raw | ConvertFrom-Json
+          if(@($uiProof.checks).Count -ne 5 -or @($uiProof.checks|Where-Object {-not $_.heading_outside_server_list}).Count -ne 0){throw 'server title visibility not verified at all four scales'}
+          Copy-Item evidence/ui.json delivery/ui.json
+          Copy-Item evidence/gui-test-result.json delivery/gui-test-result.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h3116-gui-evidence
+          path: evidence/
+          if-no-files-found: warn
+          retention-days: 14
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: h3116-windows-x64
+          path: delivery/
+          if-no-files-found: error
+          retention-days: 14

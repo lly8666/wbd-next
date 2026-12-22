@@ -88,6 +88,20 @@ namespace Wbd.Gui {
         [DllImport("user32.dll",CharSet=CharSet.Auto)]
         static extern IntPtr SendMessage(IntPtr handle,int message,IntPtr item,IntPtr value);
 
+        void BindServerHeading(TableLayoutPanel sidebar,Label heading) {
+            FitWorkspace(heading,sidebar,this);
+            Action fit=()=>{
+                var ink=TextRenderer.MeasureText(heading.Text,heading.Font,Size.Empty,
+                    TextFormatFlags.SingleLine|TextFormatFlags.NoPrefix);
+                int row=Math.Max(Px(30),ink.Height+heading.Padding.Vertical+heading.Margin.Vertical+Px(7));
+                SetHeight(sidebar,0,row);
+            };
+            heading.FontChanged+=(sender,e)=>fit();
+            Shown+=(sender,e)=>fit();
+            DpiChanged+=(sender,e)=>BeginInvoke(fit);
+            fit();
+        }
+
         Panel serverViewport;
 
         int ServerTextWidth() {

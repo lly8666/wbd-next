@@ -145,7 +145,21 @@ static class QualifyUi {
         form.SetEditor("cn-domain-direct",true);
         form.SaveEditor();
     }
-    static void CheckLiveLayout(MainForm form,ListBox servers) {
+    static int SidebarHeadingGap(MainForm form,Panel viewport) {
+        var heading=Named(form,"ServerListHeading");
+        VisibleWithin(form,heading);
+        var title=heading.RectangleToScreen(heading.ClientRectangle);
+        var list=viewport.RectangleToScreen(viewport.ClientRectangle);
+        int glyphs=TextRenderer.MeasureText(heading.Text,heading.Font,Size.Empty,
+            TextFormatFlags.SingleLine|TextFormatFlags.NoPrefix).Height;
+        int gap=list.Top-title.Top-heading.Padding.Top-glyphs;
+        Need(title.Bottom+Math.Max(2,form.DeviceDpi/48)<=list.Top && gap>=Math.Max(6,form.DeviceDpi/16),
+            "server heading overlaps or crowds the list at "+form.DeviceDpi+" DPI; title="+title+
+            ", list="+list+", measured text="+glyphs+", clear pixels="+gap);
+        return gap;
+    }
+
+    static int CheckLiveLayout(MainForm form,ListBox servers) {
         var title=Named(form,"MainTitle");
         var status=Named(form,"LiveConnectionState");
         var log=(RichTextBox)Named(form,"LiveActivity");
@@ -153,6 +167,7 @@ static class QualifyUi {
         var viewport=(Panel)Named(form,"ServerViewport");
         viewport.AutoScrollPosition=Point.Empty;Pump();
         foreach(var control in new[]{title,status,logTitle,(Control)log,viewport})VisibleWithin(form,control);
+        int headingGap=SidebarHeadingGap(form,viewport);
         Need(TextRenderer.MeasureText(title.Text,title.Font).Width<=title.Width,"Windows title cropped");
         var nameSize=TextRenderer.MeasureText(Convert.ToString(servers.SelectedItem),servers.Font,
             new Size(Math.Max(1,servers.Width-23*form.DeviceDpi/96),int.MaxValue),
@@ -166,6 +181,7 @@ static class QualifyUi {
             int bottom=servers.PointToScreen(new Point(0,row.Bottom)).Y;
             Need(bottom<=viewport.PointToScreen(new Point(0,viewport.ClientSize.Height)).Y+1,
                 "cannot reach the last line of a long server name");
+            Need(headingGap==SidebarHeadingGap(form,viewport),"scrolling moved the sidebar heading");
             viewport.AutoScrollPosition=Point.Empty;Pump();
         }
         var measures=TextRenderer.MeasureText(status.Text,status.Font,new Size(status.ClientSize.Width,int.MaxValue),
@@ -174,6 +190,7 @@ static class QualifyUi {
         var index=log.Text.IndexOf("应用流量",StringComparison.Ordinal);
         Need(index>=0&&log.GetPositionFromCharIndex(index).Y>=0&&log.GetPositionFromCharIndex(index).Y+log.Font.Height<=log.ClientSize.Height,
             "live activity text clipped: "+log.ClientSize);
+        return headingGap;
     }
     static void SaveImage(Form form,string path) {
         using(var image=new Bitmap(form.Width,form.Height)){
@@ -216,10 +233,10 @@ static class QualifyUi {
                              VisibleWithin(form,All(form).OfType<Button>().First(b=>b.Text==title));
                         VisibleWithin(form,Named(form,"MainCheckConfig"));
                         state.Text=live;activity.Text=log;Pump();
-                        CheckLiveLayout(form,serverList);
+                        var mainHeadingGap=CheckLiveLayout(form,serverList);
                         Scale(form,dpi,new Size(660,455));
                         state.Text=live;activity.Text=log;Pump();
-                        CheckLiveLayout(form,serverList);
+                        var narrowHeadingGap=CheckLiveLayout(form,serverList);
                         if(dpi!=96||evidence.Count==0)SaveImage(form,Path.Combine(outdir,"compact-"+dpi+".png"));
                         Scale(form,dpi,new Size(920,610));
                         var choices=(ComboBox)Named(dialog,"UplinkChoices");
@@ -238,14 +255,15 @@ static class QualifyUi {
                         }
                         evidence.Add(new{dpi=dpi,form=new[]{form.Width,form.Height},picker=new[]{dialog.Width,dialog.Height},
                             pmv2=true,main_buttons=true,ip_dns_scroll=true,dialog_buttons=true,uplink_buttons=true,
-                            narrow_long_server_title_and_activity=true});
+                            narrow_long_server_title_and_activity=true,
+                            heading_outside_server_list=true, heading_gap_pixels=new[]{mainHeadingGap,narrowHeadingGap}});
                     }
                 }
             }
             var result=new{result="PASS",window_dpi="synthetic WM_DPICHANGED to actual PerMonitorV2 WinForms HWND",checks=evidence,
                 original_cli_network_preferences=true,packaged_window_pmv2=true,physical_multi_monitor="NOT_RUN"};
             File.WriteAllText(Path.Combine(outdir,"ui.json"),new JavaScriptSerializer().Serialize(result));
-            Console.WriteLine("H3115_WINDOWS_GUI_LONG_LAYOUT_AND_REAL_CONFIG_PASS");
+            Console.WriteLine("H3116_WINDOWS_GUI_SIDEBAR_HEADING_AND_REAL_CONFIG_PASS");
             return 0;
         }catch(Exception e){Console.Error.WriteLine(e);return 1;}
     }
