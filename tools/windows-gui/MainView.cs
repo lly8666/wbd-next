@@ -37,7 +37,7 @@ namespace Wbd.Gui {
                 int actionWidth=width-brandWidth-2*gap;
                 if(actionWidth<4*gap)return;
                 int buttonHeight=Px(34);
-                int[] required=buttons.Select(b=>TextRenderer.MeasureText(b.Text,b.Font).Width+Px(18)).ToArray();
+                int[] required=buttons.Select(b=>TextRenderer.MeasureText(b.Text,b.Font).Width+Px(13)).ToArray();
                 bool oneRow=required.Sum()+gap*(buttons.Length-1)<=actionWidth;
                 int first=gap;
                 for(int i=0;i<buttons.Length;i++){
@@ -107,6 +107,13 @@ namespace Wbd.Gui {
 
         void BindServerRowHeight() {
             servers.Name="ServerList";
+            var fullName=new ToolTip { ShowAlways=true, InitialDelay=350, AutoPopDelay=8000 };
+            servers.Disposed+=(sender,e)=>fullName.Dispose();
+            servers.MouseMove+=(sender,e)=>{
+                int index=servers.IndexFromPoint(e.Location);
+                string text=index<0 ? "" : ((Profile)servers.Items[index]).Name;
+                if(fullName.GetToolTip(servers)!=text)fullName.SetToolTip(servers,text);
+            };
             servers.MeasureItem+=(sender,e)=>{
                 if(e.Index>=0)e.ItemHeight=Math.Min(255,ServerTextSize((Profile)servers.Items[e.Index]).Height+Px(10));
             };
