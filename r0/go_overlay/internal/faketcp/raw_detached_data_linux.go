@@ -501,6 +501,9 @@ func (e *rawIPv6Endpoint) ReadSegment() (Segment, []byte, error) {
 			}
 			continue
 		}
+		if e.coldObservation != nil && seg.Flags&(FlagSYN|FlagACK) == FlagSYN|FlagACK {
+			e.coldObservation.recordAcceptedSYNACK(ip)
+		}
 		// The next recvmmsg reuses frame. Only the accepted bootstrap
 		// packet crosses this ownership boundary, never Ethernet padding.
 		owned := append([]byte(nil), ip...)

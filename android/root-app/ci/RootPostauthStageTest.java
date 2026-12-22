@@ -115,14 +115,22 @@ public final class RootPostauthStageTest {
             String prefix="V4_PUBLIC_ANDROID_COLD6_SAMPLE role=client ";
             check(base.equals(RootDiagnosticReceipt.cold6Fields("2026/12/22 08:28:01 "+prefix+base)));
             check(base.equals(RootDiagnosticReceipt.cold6Fields(prefix+base)));
+            String witness=" tap_w=0123456789abcdef.0123456789abcdef.0af0.0af0.32.v.s "+
+                "go_w=0123456789abcdef.0123456789abcdef.0af0.0af0.32.u.a";
+            check((base+witness).equals(RootDiagnosticReceipt.cold6Fields(prefix+base+witness)));
+            check(RootDiagnosticReceipt.cold6Fields(prefix+base+witness.replace(".32.v.s",".33.v.s"))==null);
+            check(RootDiagnosticReceipt.cold6Fields(prefix+base+witness.replace(".32.u.a",".32.v.a"))==null);
+            check(RootDiagnosticReceipt.cold6Fields(prefix+base+witness+" payload=secret")==null);
             check(RootDiagnosticReceipt.cold6Fields(prefix+base+" payload=secret")==null);
             check(RootDiagnosticReceipt.cold6Fields(prefix+base.replace("tap=ready","tap=maybe"))==null);
             check(RootDiagnosticReceipt.cold6Fields(prefix+base.replace("send=6","send=-1"))==null);
             for(int i=0;i<10;i++)append(file,RootDiagnosticReceipt.COLD6_TOKEN+base);
+            append(file,RootDiagnosticReceipt.COLD6_TOKEN+base+witness);
             append(file,RootDiagnosticReceipt.COLD6_TOKEN+base+" raw=secret");
             String diag=RootDiagnosticReport.build(dir,"",36);
             check(diag.contains("cold_ipv6_samples_current_start_only=8"));
             check(diag.contains("receipt_ms=1760000000000 "+base));
+            check(diag.contains("receipt_ms=1760000000000 "+base+witness));
             check(diag.contains("KERNEL_COPY_NOT_WIRE_PROOF")&&!diag.contains("secret"));
             append(file,"LOCAL_DNS_ROUTE_APPLIED uid=10000 dns=192.0.2.53");
             check(RootDiagnosticReport.build(dir,"",36).contains("selected_local_dns_route=NOT_OBSERVED"));

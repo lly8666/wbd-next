@@ -93,6 +93,7 @@ final class RootDiagnosticReport {
             out.append("cold_ipv6_starts_retained=").append(previous.size()+(live?1:0)).append('\n');
             if(!previous.isEmpty()||live){
                 out.append("cold_ipv6_reject_counts=ALL_LOCAL_FILTER_MATCHES/EXACT_CONFIGURED_TUPLE;EXACT_SYNACK_FLAGS_NOT_PROOF\n");
+                out.append("cold_ipv6_witness=HEADER_ONLY_MATCH.HEADER.SEEN.EXPECTED.TCP_BYTES.AUX.RESULT;NOT_WIRE_OR_SERVER_IDENTITY\n");
             }
             for(Cold6Start start:previous){
                 start.summary(out,false);

@@ -8,6 +8,7 @@ import (
 	"net/netip"
 	"os"
 	"os/exec"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -75,6 +76,12 @@ func TestAndroidColdIPv6ObserveOwnedTCP(t *testing.T) {
 				mode == "refused" && (c.synack != 0 || c.rst != 1) {
 				t.Fatalf("tuple receipt %+v tap=%s", c, obs.tap)
 			}
+			if mode == "open" && (c.witnesses.n != 1 || !strings.ContainsRune("nvp", rune(c.witnesses.items[0].aux))) {
+				t.Fatalf("inbound SYN-ACK and its actual socket metadata not captured: %+v", c.witnesses)
+			}
+			if mode == "refused" && c.witnesses.n != 0 {
+				t.Fatal("RST is not a SYN-ACK header witness")
+			}
 			t.Logf("exact header-only %s application flow: %+v", mode, c)
 		})
 	}
@@ -121,5 +128,48 @@ func TestAndroidColdIPv6RejectDiagnostics(t *testing.T) {
 	// A missing header cannot be classified as a checksum rejection.
 	if got := cold6RejectReason(make([]byte, 60), ErrBadTCPHeader); got != cold6TCPHeader {
 		t.Fatal("TCP data offset must be distinct from checksum", got)
+	}
+}
+
+func TestAndroidColdIPv6ChecksumWitness(t *testing.T) {
+	local := netip.MustParseAddr("2001:db8:7::1").As16()
+	peer := netip.MustParseAddr("2001:db8:7::2").As16()
+	o := &IPv6ColdObservation{flow: ClientFlow{LocalIP6: local, PeerIP6: peer, LocalPort: 41003, PeerPort: 443}}
+	endpoint := &rawIPv6Endpoint{local: local, io: RawIPv4Endpoint{receivePort: 41003}}
+	o.AttachIPv6ColdReceive(endpoint)
+	seg := Segment{SrcIP6: peer, DstIP6: local, SrcPort: 443, DstPort: 41003, Flags: FlagSYN | FlagACK,
+		Seq: 0x01020304, Ack: 0xb0b1b2b3, MSSSet: true, MSS: 1220, SACKPermitted: true,
+		WindowScaleSet: true, WindowScale: 8}
+	original := MarshalSegment(seg, 0, PacketPersonaLegacy)
+	if _, err := ParseIPv6TCP(original); err != nil {
+		t.Fatal(err)
+	}
+	o.recordAcceptedSYNACK(original)
+	wire := append([]byte(nil), original...)
+	wire[57] ^= 1 // an in-memory malformed input, never sent
+	if _, err := ParseIPv6TCP(wire); err != ErrBadTCPHeader {
+		t.Fatal("the real parser must still reject invalid TCP checksums")
+	} else {
+		o.recordReceiveReject(wire, err)
+		o.recordReceiveReject(wire, err) // duplicate sample does not consume a slot
+	}
+	sample, _ := o.finishReceive()
+	if sample.witnesses.n != 2 || sample.exact[cold6TCPChecksum] != 2 {
+		t.Fatalf("expected bounded witnesses and unchanged counters: %+v", sample)
+	}
+	good, bad := sample.witnesses.items[0], sample.witnesses.items[1]
+	if good.match != bad.match || good.header != bad.header || good.seen != good.expected ||
+		bad.seen == bad.expected || good.verdict != 'a' || bad.verdict != 'c' || good.length != 32 {
+		t.Fatalf("expected same header with an isolated integrity difference: %+v %+v", good, bad)
+	}
+	var tap cold6Witnesses
+	tap.add(original, 'v', 0)
+	original[7] -= 1 // an ordinary hop-limit change is not a TCP header change
+	tap.add(original, 'v', 0)
+	seg.Payload = []byte("private fixture content")
+	tap.add(MarshalSegment(seg, 0, PacketPersonaLegacy), 'v', 0)
+	tap.add(original[:70], 'v', 0)
+	if tap.n != 1 || tap.items[0].verdict != 's' || tap.items[0].header != good.header {
+		t.Fatalf("observer must compare only complete, payload-free headers: %+v", tap)
 	}
 }
