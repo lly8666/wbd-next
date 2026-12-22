@@ -2,7 +2,7 @@ name: H3115 Windows recovery and long DPI layout
 on:
   push:
     branches: [experiment/m0-win-android-integration-h3085]
-    paths: [.github/workflows/qa-m0-h3115-windows-recovery.yml]
+    paths: [.github/workflows/qa-m0-h3115-windows-recovery.yml, tools/windows-gui/**, r0/go_overlay/internal/windowsclient/native_product_entry_windows.go, r0/go_overlay/internal/windowsclient/native_stopped_wintun_windows.go, r0/go_overlay/internal/windowsclient/native_plan029_persisted_recover_windows.go]
 permissions:
   contents: read
   actions: read

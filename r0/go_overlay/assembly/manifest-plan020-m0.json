@@ -1510,7 +1510,7 @@
       "kind": "create",
       "path": "internal/windowsclient/native_product_entry_windows.go",
       "overlay_path": "r0/go_overlay/internal/windowsclient/native_product_entry_windows.go",
-      "result_blob": "4586897b08aa021b5e7eb6ed326a1f6e1e5385f0"
+      "result_blob": "e56b72d69da3c88f7a49412930b03497d10fb6a3"
     },
     {
       "kind": "create",

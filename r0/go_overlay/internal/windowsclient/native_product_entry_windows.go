@@ -41,7 +41,7 @@ func N4NativeRecoverState(ctx context.Context, statePath string) error {
 	if err != nil {
 		return err
 	}
-	var parent *N4UnifiedJournal
+	var parent *n4UnifiedJournal
 	if primaryExists {
 		j, e := n4UnifiedRead(nativePath)
 		switch {
