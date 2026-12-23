@@ -48,6 +48,7 @@ type managedServerConfig struct{
  FullCone *bool `json:"full-cone,omitempty"` // nil inherits the server default
  LeasePool string `json:"lease-pool,omitempty"`
  ManualClientLeases map[string]string `json:"manual-client-leases,omitempty"`
+ AutomaticClientReservations []automaticClientReservationConfig `json:"auto-client-reservations,omitempty"`
  PeerPersona string `json:"peer-persona,omitempty"`
  Decoy string `json:"decoy,omitempty"`
  PublicAddress string `json:"public-address,omitempty"`
@@ -146,6 +147,11 @@ func managedArgs(c managedServerConfig)([]string,func(),error){
   b,e:=json.Marshal(c.ManualClientLeases);if e!=nil{clean();return nil,noop,e}
   p:=filepath.Join(tmp,"manual-leases.json");if e=os.WriteFile(p,b,0600);e!=nil{clean();return nil,noop,e}
   args=append(args,"--manual-client-leases-file",p)
+ }
+ if len(c.AutomaticClientReservations)>0{
+  b,e:=json.Marshal(c.AutomaticClientReservations);if e!=nil{clean();return nil,noop,e}
+  p:=filepath.Join(tmp,"auto-client-reservations.json");if e=os.WriteFile(p,b,0600);e!=nil{clean();return nil,noop,e}
+  args=append(args,"--auto-client-reservations-file",p)
  }
  if c.PeerPersona!=""{args=append(args,"--peer-persona",c.PeerPersona)}
  if c.Decoy!=""{args=append(args,"--decoy",c.Decoy)}
@@ -328,7 +334,12 @@ func editManagedConfig(r *bufio.Reader)error{
  action,e:=prompt(r,"账号操作 add/replace/delete/keep","keep");if e!=nil{return e}
  if action!="keep"||len(c.Users)==0{
   name,e:=prompt(r,"账号","user1");if e!=nil{return e}
-  if action=="delete"{for i,u:=range c.Users{if u.Username==name{c.Users=append(c.Users[:i],c.Users[i+1:]...);delete(c.ManualClientLeases,name);break}}}else{
+  if action=="delete"{
+   for i,u:=range c.Users{if u.Username==name{c.Users=append(c.Users[:i],c.Users[i+1:]...);delete(c.ManualClientLeases,name);break}}
+   kept:=c.AutomaticClientReservations[:0]
+   for _,r:=range c.AutomaticClientReservations{if r.Username!=name{kept=append(kept,r)}}
+   c.AutomaticClientReservations=kept
+  }else{
    pass,e:=passwordPrompt(r);if e!=nil{return e}
    found:=false;for i,u:=range c.Users{if u.Username==name{c.Users[i].Password=pass;found=true}}
    if !found{c.Users=append(c.Users,managedUser{name,pass})}

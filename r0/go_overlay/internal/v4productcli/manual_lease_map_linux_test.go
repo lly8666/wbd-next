@@ -80,3 +80,46 @@ func TestPLAN028SimpleSharedServerAutoAndManualDefaults(t *testing.T){
  alt,e:=parse("server",args)
  if e!=nil||alt.leasePool.Contains(netip.MustParseAddr("10.66.0.200")){t.Fatalf("high static /32 overlap: %s %v",alt.leasePool,e)}
 }
+
+func TestAutomaticPoolAndDeviceReservationTogether(t *testing.T){
+ d:=t.TempDir()
+ put:=func(n,s string)string{p:=filepath.Join(d,n);if e:=os.WriteFile(p,[]byte(s),0600);e!=nil{t.Fatal(e)};return p}
+ users:=put("users.json","{\"alice\":\"fixture-a\",\"bob\":\"fixture-b\"}")
+ static:=put("static-auto.json","[{\"username\":\"alice\",\"installation-id\":\"01000000000000000000000000000000\",\"lease4\":\"10.67.0.42/32\"}]")
+ args:=[]string{"--raw-interface","underlay0","--local-ip","10.25.0.1","--server-name","private-lan.test","--route-key-hex",strings.Repeat("15",32),"--tls-cert","fixture-cert.pem","--tls-key","fixture-key.pem","--users-file",users,"--tun-ipv4","10.66.0.1/15","--lease-pool","10.66.128.0/17","--auto-client-reservations-file",static}
+ c,e:=parse("server",args);if e!=nil{t.Fatal(e)}
+ managed:=managedServerConfig{
+  Listen:"10.25.0.1:443",RawInterface:"underlay0",ServerName:"private-lan.test",
+  RouteKeyFile:put("fixture-route-key.hex",strings.Repeat("15",32)),
+  TLSCert:"fixture-cert.pem",TLSKey:"fixture-key.pem",
+  Users:[]managedUser{{Username:"alice",Password:"fixture-a"},{Username:"bob",Password:"fixture-b"}},
+  TunIPv4:"10.66.0.1/15",LeasePool:"10.66.128.0/17",
+  AutomaticClientReservations:[]automaticClientReservationConfig{
+   {Username:"alice",InstallationID:"01000000000000000000000000000000",Lease4:"10.67.0.42/32"},
+  },
+ }
+ managedArgv,cleanup,e:=managedArgs(managed);if e!=nil{t.Fatal(e)};defer cleanup()
+ cc,e:=parse("server",managedArgv);if e!=nil{t.Fatal(e)}
+ if len(c.autoClientReservations)!=1||len(cc.autoClientReservations)!=1||c.leasePool!=cc.leasePool{
+  t.Fatal("managed JSON and direct CLI selected different IPv4 reservation policy")
+ }
+ for key,want:=range c.autoClientReservations{
+  if cc.autoClientReservations[key]!=want{t.Fatal("managed JSON did not preserve the exact device reservation")}
+ }
+ reg,e:=logicaltunnel.NewLeaseRegistry(cc.leasePool,4096);if e!=nil{t.Fatal(e)}
+ allocate:=originalV4AutomaticLease(reg,cc.autoClientReservations)
+ for _,row:=range []struct{user string; n byte; fixed bool}{
+  {"alice",1,true},{"alice",2,false},{"bob",1,false},{"alice",1,true},
+ }{
+  install:=logicaltunnel.InstallationID{row.n}
+  tunnel:=logicaltunnel.DerivedTunnelID(row.user,install)
+  request:=realityfront.AdmissionRequest{Username:row.user,AutoLease:true,TunnelID:tunnel[:],InstallationID:install[:]}
+  assigned,e:=allocate(request);if e!=nil{t.Fatal(e)}
+  lease:=netip.MustParsePrefix(assigned)
+  if row.fixed {
+   if lease.String()!="10.67.0.42/32"{t.Fatalf("wrong fixed IPv4: %s",lease)}
+  }else if !c.leasePool.Contains(lease.Addr()){
+   t.Fatalf("unreserved device received %s outside the automatic pool",lease)
+  }
+ }
+}

@@ -731,7 +731,7 @@ func runGameMultiServer(
         },
         ExpectedUsername:c.username,ExpectedPassword:c.password,
         ServerLimit:c.recordLimit,
-        AllocateLease:originalV4AutomaticLease(leases),
+        AllocateLease:originalV4AutomaticLease(leases,c.autoClientReservations),
         ValidateRequest:func(req realityfront.AdmissionRequest)error{
             // Protected TLS alone may allocate the device's /32. A manual
             // tunnel, unauthenticated source tuple or a no-install ID cannot

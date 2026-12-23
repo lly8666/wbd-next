@@ -105,6 +105,7 @@ type config struct{
     password string
     users map[string]string
     manualClientLeases4 map[string]string // authenticated account -> server-owned unique /32
+    autoClientReservations automaticClientReservations
     tunnel [16]byte
     autoIP bool
     installation [16]byte
@@ -245,6 +246,7 @@ func parse(role string,args []string)(config,error){
     manualLease:=flags.String("manual-client-lease4","","server-verified fixed client /32 for manual TLS generation replacement; requires tunnel-id, not a user inner MTU")
     usersFile:=flags.String("users-file","","server: 0600 JSON object username->password")
     manualLeasesFile:=flags.String("manual-client-leases-file","","server mode-0600 JSON username->unique /32 bound only after protected auth")
+    autoReservationsFile:=flags.String("auto-client-reservations-file","","server mode-0600 JSON array of account and installation IPv4 reservations")
     defaultMode:="normal"
     if role=="server"{defaultMode="shared"}
     mode:=flags.String("mode",defaultMode,"normal, fec-fixed, fec-auto, game2, game4; server defaults shared")
@@ -439,7 +441,7 @@ func parse(role string,args []string)(config,error){
             }
             c.manualClientLease4=p
         }
-    }else if *usersFile!=""||*leasePool!=""||*manualLease!=""||*manualLeasesFile!=""{
+    }else if *usersFile!=""||*leasePool!=""||*manualLease!=""||*manualLeasesFile!=""||*autoReservationsFile!=""{
         return c,fmt.Errorf("users-file/lease-pool/manual-client-lease4 server-only")
     }
     c.fecProfile=realityfront.FecV2Profile(*profile)
@@ -570,6 +572,15 @@ func parse(role string,args []string)(config,error){
            c.leasePool.Contains(tunPrefix.Addr()){
             return c,fmt.Errorf("server tun-ipv4 must route the whole client pool but reserve its own IP outside the pool")
         }
+    }
+    if *autoReservationsFile!=""{
+        if *usersFile=="" {return c,fmt.Errorf("auto-client-reservations-file requires users-file")}
+        data,err:=readPrivateArgFile(*autoReservationsFile)
+        if err!=nil{return c,fmt.Errorf("auto-client-reservations-file: %w",err)}
+        var entries []automaticClientReservationConfig
+        if err=json.Unmarshal([]byte(data),&entries);err!=nil{return c,fmt.Errorf("auto-client-reservations-file must be a JSON array")}
+        c.autoClientReservations,err=checkAutomaticClientReservations(entries,c.users,c.manualClientLeases4,tunPrefix,c.leasePool)
+        if err!=nil{return c,err}
     }
     if c.keepaliveMin!=0||c.keepaliveMax!=0{
         if c.keepaliveMin==0||c.keepaliveMax<c.keepaliveMin||c.keepaliveMax>3600{
@@ -1571,9 +1582,13 @@ func originalV4CredentialCheck(c config)func(string,string)bool{
         return ok&&subtle.ConstantTimeCompare([]byte(secret),[]byte(password))==1
     }
 }
-func originalV4AutomaticLease(reg *logicaltunnel.LeaseRegistry)func(realityfront.AdmissionRequest)(string,error){
+func originalV4AutomaticLease(reg *logicaltunnel.LeaseRegistry,reservations automaticClientReservations)func(realityfront.AdmissionRequest)(string,error){
     if reg==nil{return nil}
     return func(req realityfront.AdmissionRequest)(string,error){
+        if lease,ok:=reservations.lookup(req.Username,req.InstallationID);ok{
+            if err:=originalV4VerifiedAutoTunnelAfterAuth(req);err!=nil{return "",err}
+            return lease.String(),nil
+        }
         return realityfront.V4AllocateAutomaticLease(reg,req)
     }
 }
@@ -2059,7 +2074,7 @@ func runServer(ctx context.Context,c config,ifindex uint32,tun *ownedTun,
             TLSConfig:&tls.Config{Certificates:[]tls.Certificate{certificate}},
             Timeout:15*time.Second},
         ExpectedUsername:c.username,ExpectedPassword:c.password,ServerLimit:c.recordLimit,
-        AllocateLease:originalV4AutomaticLease(leases),
+        AllocateLease:originalV4AutomaticLease(leases,c.autoClientReservations),
         ValidateRequest:func(req realityfront.AdmissionRequest)error{
             if len(req.TunnelID)!=16||req.DesiredLanes!=1||req.LaneID!=1{
                 return realityfront.ErrAdmissionParams
@@ -2327,7 +2342,7 @@ func runSharedMultiServer(
             TLSConfig:&tls.Config{Certificates:[]tls.Certificate{certificate}},
             Timeout:15*time.Second},
         ExpectedUsername:c.username,ExpectedPassword:c.password,
-        ServerLimit:c.recordLimit,AllocateLease:originalV4AutomaticLease(leases),
+        ServerLimit:c.recordLimit,AllocateLease:originalV4AutomaticLease(leases,c.autoClientReservations),
         ValidateRequest:func(req realityfront.AdmissionRequest)error{
             if len(req.TunnelID)!=16||req.DesiredLanes!=1||req.LaneID!=1{
                 return realityfront.ErrAdmissionParams
