@@ -22,7 +22,7 @@
   },
   "usage": {
     "cli": "Windows isolated candidate --native-v4-product --lanes 1 --fec-mode fixed --fec-parity 4 --fec.mode fixed --fec.profile light|mild|medium|balanced|high|strong|maximum; original carrier fixed4 separate from Rust FEC2 selection. Fixed profile6 native two-OS functional PASS at precise source4977f; other profiles and real WinForms remain unverified.",
-    "config": "Existing Windows original Rust Fixed readback H723 now exposes actual installed profile/revision independently from optional Quality maturity; new SOURCE native proof pending. Legacy Go carrier fixed4 is not FEC2 profile6 and GUI actual Applied remains NOT_RUN. H3132: optional WBD_FEC_IDLE_REPAIR_SPREAD=1 at Linux server startup only for Normal Fixed P2; no default change. See H3132 engineering record.",
+    "config": "Existing Windows original Rust Fixed readback H723 now exposes actual installed profile/revision independently from optional Quality maturity; new SOURCE native proof pending. Legacy Go carrier fixed4 is not FEC2 profile6 and GUI actual Applied remains NOT_RUN. H3132: optional WBD_FEC_IDLE_REPAIR_SPREAD=1 at Linux server startup only for Normal Fixed P2; no default change. See H3132 engineering record. H3133: =2 bounded short repair window; =1 prior early first-row. Default unaffected.",
     "gui": "H2960实编译GUI配置、自检、原Go check-config通过；当前包真实按钮逐模式业务资格单独记录，非自检推断。"
   },
   "code_refs": [
@@ -39,6 +39,7 @@
     "crates/wbd-engine/src/v4_windows_fec2_owner.rs"
   ],
   "doc_refs": [
+    "docs/devlog/M0/H3133-400MS-PAIR-REPAIR-WINDOW.md",
     "docs/devlog/M0/H3132-IDLE-REPAIR-SPREAD.md",
     "docs/devlog/M0/H3112-FIRST-SEND-TURN.md",
     "docs/devlog/M0/H3068-WINDOWS-DEFAULT-FEC-ADAPTIVE-BROWSER.md",

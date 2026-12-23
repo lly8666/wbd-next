@@ -7042,7 +7042,7 @@ fn original_public_fixed_row_allowed(row:u8)->bool{
 fn original_fixed_stage_source(e:&mut Entry,
     slab:crate::memory::UniqueBuffer,n:usize,
     budget:wbd_codec::path_budget::FrameBudget,now:MonoNs,turn:FirstSendTurn)->Result<bool,i32>{
-    use crate::v4_fixed_stream::FixedStream;
+    use crate::v4_fixed_stream::{FixedStream,IdleRepairTiming};
     use wbd_types::ConfigRevision;
     if e.protected_features!=7||e.phase!=PH_ACTIVE{return Err(BAD_STAGE)}
     // Keep original M1/M3/M4 old first-send data and parity intact until
@@ -7097,10 +7097,17 @@ fn original_fixed_stage_source(e:&mut Entry,
                 stream.enable_max_pipeline(depth).ok_or(INVALID)?;
                 eprintln!("WBD_FEC_MAX_PIPELINE_START depth={} generation={}",depth,e.generation);
                 if cfg!(target_os="linux")&&e.server_side&&depth==2&&
-                    e.original_public_feedback_armed&&!e.auto_low_rate_mode&&
-                    std::env::var_os("WBD_FEC_IDLE_REPAIR_SPREAD").as_deref()==Some(std::ffi::OsStr::new("1")){
-                    stream.enable_idle_repair_spread();
-                    eprintln!("WBD_FEC_IDLE_REPAIR_SPREAD active=1 generation={}",e.generation);
+                    e.original_public_feedback_armed&&!e.auto_low_rate_mode{
+                    let requested=std::env::var_os("WBD_FEC_IDLE_REPAIR_SPREAD");
+                    let timing=match requested.as_deref().and_then(std::ffi::OsStr::to_str){
+                        Some("1")=>IdleRepairTiming::First,
+                        Some("2")=>IdleRepairTiming::Window,
+                        _=>IdleRepairTiming::Original,
+                    };
+                    if timing!=IdleRepairTiming::Original{
+                        stream.set_idle_repair_timing(timing);
+                        eprintln!("WBD_FEC_IDLE_REPAIR_SPREAD active=1 policy={timing:?} generation={}",e.generation);
+                    }
                 }
             }
             stream

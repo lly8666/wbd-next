@@ -19,6 +19,8 @@ use wbd_types::{ConfigRevision,MonoNs};
 /// This confirms an immutable ciphertext kernel-copy prefix, not delivery.
 #[derive(Clone,Copy,Debug,Eq,PartialEq)]
 pub enum DriverProof { Copied, NotSent, Uncertain, Staged }
+#[derive(Clone,Copy,Debug,Eq,PartialEq)]
+pub(crate) enum IdleRepairTiming { Original, First, Window }
 #[derive(Debug)]
 pub enum StreamError { Stopped, StaleRevision, Busy, Invalid, Owner(FecError), Codec(CodecError) }
 struct InFlight {
@@ -33,13 +35,39 @@ struct InFlight {
 struct PipelineFlight{
     job:ParityJob,prepared:StagedParity,rows:[Vec<u8>;MAX_BATCH_ROWS],
     next:usize,end:usize,copied:u8,staged:u8,known:bool,
+    repair_window:Option<RepairWindow>,
 }
 impl PipelineFlight{
     fn remaining(&self)->usize{self.prepared.remaining_rows()+self.end-self.next}
+    fn final_turn(&self,pressure:bool)->u64{
+        let normal=self.job.expire_at.0.saturating_sub(1_000_000);
+        if pressure{normal.min(self.job.closed_at.0.saturating_add(9_000_000))}else{normal}
+    }
+    fn next_repair_turn(&self,pressure:bool)->u64{
+        self.repair_window.as_ref().map_or(self.final_turn(pressure),|w|w.due.min(self.final_turn(pressure)))
+    }
+}
+
+/// Finite window for a short block under burst erasures. Source timetables
+/// and the two existing held jobs do not change. A slow worker may still
+/// drain the genuine remaining rows in the final turn as before.
+struct RepairWindow{spacing:u64,due:u64}
+impl RepairWindow{
+    fn short_job(job:&mut ParityJob)->Option<Self>{
+        if usize::from(job.k)>=crate::runtime::fec2_owner::SOURCE_MAX||
+            job.r<2||4*u16::from(job.r)<=u16::from(job.k.saturating_sub(1)){return None}
+        // At most another ten ms for an already active job. Equal spacing
+        // up to three ms gives distinct ordinary send opportunities while
+        // keeping the common small-r repair from waiting for the full limit.
+        let spacing=(19/u64::from(job.r)).clamp(1,3)*1_000_000;
+        let last=job.closed_at.0.saturating_add(spacing*u64::from(job.r));
+        job.expire_at.0=job.expire_at.0.max(last.saturating_add(1_000_000));
+        Some(Self{spacing,due:job.closed_at.0.saturating_add(spacing)})
+    }
 }
 struct MaxPipeline{
     depth:usize,flights:[Option<PipelineFlight>;2],cursor:usize,phase:usize,
-    spread_idle_repair:bool,
+    idle_repair_timing:IdleRepairTiming,
     staged_slots:Vec<usize>,copied_sources:u64,copied_repairs:u64,
     mixed_turns:u64,kind_switches:u64,
     generated_rows:u64,expired_flight_rows:u64,
@@ -49,7 +77,7 @@ struct MaxPipeline{
 impl MaxPipeline{
     fn new(depth:usize)->Self{
         Self{depth,flights:std::array::from_fn(|_|None),cursor:0,phase:0,
-            spread_idle_repair:false,staged_slots:Vec::with_capacity(32),copied_sources:0,copied_repairs:0,
+            idle_repair_timing:IdleRepairTiming::Original,staged_slots:Vec::with_capacity(32),copied_sources:0,copied_repairs:0,
             mixed_turns:0,kind_switches:0,generated_rows:0,expired_flight_rows:0,
             source_workspace:std::array::from_fn(|_|Vec::new()),
             row_workspace:std::array::from_fn(|_|std::array::from_fn(|_|Vec::new()))}
@@ -74,10 +102,15 @@ impl MaxPipeline{
         for bytes in &mut self.source_workspace{bytes.fill(0);}
         for rows in &mut self.row_workspace{for row in rows{row.fill(0);}}
     }
+    fn waiting_for_slot(&self,owner:&Fec2Owner)->bool{
+        self.idle_repair_timing==IdleRepairTiming::Window&&owner.has_ready_parity()&&
+            self.flights[..self.depth].iter().all(Option::is_some)
+    }
     fn next_deadline(&self,owner:&Fec2Owner)->Option<MonoNs>{
-        owner.pipeline_deadline().into_iter().chain(self.flights[..self.depth].iter()
+        let pressure=self.waiting_for_slot(owner);
+        owner.pipeline_deadline(!pressure).into_iter().chain(self.flights[..self.depth].iter()
             .filter_map(|f|f.as_ref()).filter(|f|f.remaining()>0)
-            .map(|f|MonoNs(f.job.expire_at.0.saturating_sub(1_000_000))))
+            .map(|f|MonoNs(f.next_repair_turn(pressure))))
             .min_by_key(|t|t.0)
     }
 }
@@ -160,10 +193,9 @@ impl FixedStream {
         self.pipeline=Some(Box::new(MaxPipeline::new(depth)));
         Some(())
     }
-    /// Cold opt-in. Use the existing block-close turn to advance one repair
-    /// for a short idle block, without adding packets or new timer deadlines.
-    pub(crate) fn enable_idle_repair_spread(&mut self){
-        if let Some(p)=self.pipeline.as_mut(){p.spread_idle_repair=true;}
+    /// Cold opt-in for ordinary short-block repair scheduling.
+    pub(crate) fn set_idle_repair_timing(&mut self,choice:IdleRepairTiming){
+        if let Some(p)=self.pipeline.as_mut(){p.idle_repair_timing=choice;}
     }
     pub(crate) fn pipeline_enabled(&self)->bool{self.pipeline.is_some()}
     pub(crate) fn pipeline_has_work(&self)->bool{
@@ -395,25 +427,33 @@ impl FixedStream {
                             self.owner.finish_parity(job,0,false);return Err(StreamError::Codec(err))
                         }
                     };
+                    let repair_window=(p.idle_repair_timing==IdleRepairTiming::Window)
+                        .then(||RepairWindow::short_job(&mut job)).flatten();
                     *slot=Some(PipelineFlight{job,prepared,rows:std::mem::take(&mut p.row_workspace[i]),
-                        next:0,end:0,copied:0,staged:0,known:true});
+                        next:0,end:0,copied:0,staged:0,known:true,repair_window});
                 }
             }
             let slots=||(0..p.depth).map(|i|(p.cursor+i)%p.depth);
             let eligible=|f:&PipelineFlight|f.remaining()>0&&now.0<=f.job.expire_at.0;
+            // If both flights are occupied and another block needs room,
+            // use the original terminal turn instead of expanding its wait.
+            let pressure=p.waiting_for_slot(&self.owner);
             let due=slots().find(|&i|p.flights[i].as_ref().is_some_and(|f|
-                eligible(f)&&(!deadline_only||now.0>=f.job.expire_at.0.saturating_sub(1_000_000))));
+                eligible(f)&&(now.0>=f.final_turn(pressure)||
+                    f.repair_window.is_none()&&!deadline_only)));
+            let spread_due=||slots().find(|&i|p.flights[i].as_ref().is_some_and(|f|
+                eligible(f)&&f.repair_window.as_ref().is_some_and(|w|now.0>=w.due)));
             // Finish normal due work first. With no such work, an idle
             // close can move row zero ahead of the existing final turn.
             // Full blocks, single-row jobs and natural source turns are
             // unchanged. Never emit a second early row for the same block.
             let early=||{
-                if !deadline_only||!p.spread_idle_repair{return None}
+                if !deadline_only||p.idle_repair_timing!=IdleRepairTiming::First{return None}
                 slots().find(|&i|p.flights[i].as_ref().is_some_and(|f|
                     eligible(f)&&usize::from(f.job.k)<crate::runtime::fec2_owner::SOURCE_MAX&&
                     f.job.r>=2&&f.remaining()==usize::from(f.job.r)))
             };
-            let Some(slot)=due.or_else(early)else{break};
+            let Some(slot)=due.or_else(spread_due).or_else(early)else{break};
             let f=p.flights[slot].as_mut().unwrap();
             if f.next==f.end{
                 let (count,_)=f.prepared.next_quantum_reuse(&self.codec,self.record_payload_budget,
@@ -429,6 +469,7 @@ impl FixedStream {
                 DriverProof::Uncertain=>f.known=false,
                 DriverProof::Staged=>{f.staged+=1;p.staged_slots.push(slot);}
             }
+            if let Some(w)=f.repair_window.as_mut(){w.due=now.0.saturating_add(w.spacing);}
             f.next+=1;emitted+=1;p.cursor=(slot+1)%p.depth;
             p.retire(&mut self.owner,None);
         }

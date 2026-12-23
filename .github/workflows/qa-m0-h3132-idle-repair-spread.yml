@@ -1,5 +1,5 @@
 # Standard burst-erasure impairment only. No network endpoints or private traces.
-name: H3132 native ARM64 paired-erasure FEC ABBA
+name: H3133 native ARM64 400ms 20 percent FEC ABBA
 on:
   push:
     branches: [experiment/m0-win-android-integration-h3085]
@@ -19,6 +19,7 @@ jobs:
     env:
       WBD_ISAL_SOURCE_SHA: c387163fcbca62701d646149564c550c78a4f985
       H3132_TRIALS: '6000'
+      H3133_TARGET_400MS: '1'
       CARGO_TERM_COLOR: never
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -70,11 +71,15 @@ jobs:
           for line in (p/'abba.log').read_text().splitlines():
               if 'H3132_ABBA ' not in line: continue
               row=dict(v.split('=',1) for v in line.split('H3132_ABBA ',1)[1].split())
-              row={k:(v if k in ('scenario','variant') else int(v)) for k,v in row.items()}
-              groups.setdefault(row['scenario'],[]).append(row)
-          assert set(groups)=={'sparse','paired-input','dense-fixed6','iid','clean'}, groups.keys()
+              row={k:(v if k in ('scenario','variant','schedule') else int(v)) for k,v in row.items()}
+              assert row['p_bp']==2000 and row['rtt_ms']==400, row
+              groups.setdefault((row['comparison'],row['scenario']),[]).append(row)
+          scenes={'sparse','paired-input','short-high','dense-fixed6','iid','clean'}
+          assert set(groups)=={(c,s) for c in (0,1) for s in scenes}, groups.keys()
           summaries={}
-          for name, rows in groups.items():
+          for (comparison,name), rows in groups.items():
+              expected='Original' if comparison==0 else 'First'
+              assert [a['schedule'] for a in rows]==[expected,'Window','Window',expected], rows
               assert [a['variant'] for a in rows]==list('ABBA'), rows
               assert [a['leg'] for a in rows]==list(range(4)), rows
               assert all(a['cpu_ns']>0 and a['wall_ns']>0 for a in rows), rows
@@ -87,7 +92,7 @@ jobs:
               else:
                   assert all(a['native_blocks']>0 for a in rows), rows
               med=lambda k,tag:statistics.median(a[k] for a in rows if a['variant']==tag)
-              summaries[name]={
+              summaries[expected.lower()+'_vs_window/'+name]={
                   'source': rows[0]['source'], 'repair': rows[0]['repair'],
                   'protected_payload_bytes': rows[0]['protected_payload_bytes'],
                   'unrecovered_A_B':[med('unrecovered',q) for q in 'AB'],
@@ -98,7 +103,8 @@ jobs:
                   'legs':rows,
               }
           receipt={
-              'scope':'real native FixedStream and ISA-L recovery under offline simulated erasure; not product WAN throughput',
+              'scope':'real native FixedStream and ISA-L recovery under open-loop paired erasure and fixed symmetric propagation; not product WAN throughput',
+              'model':{'p_bp':2000,'rho_bp':9730,'pair_us':25,'rtt_ms':400,'one_way_ms':200},
               'source':os.environ['GITHUB_SHA'],'isa_l':os.environ['WBD_ISAL_SOURCE_SHA'],
               'runner':os.environ.get('RUNNER_NAME'),'replica':int(os.environ['REPLICA']),
               'cpu':int(os.environ['TEST_CPU']),'arch':'aarch64',
@@ -108,12 +114,12 @@ jobs:
           }
           (p/'receipt.json').write_text(json.dumps(receipt,indent=2)+'\n')
           for k,v in summaries.items():
-              print('H3132_NATIVE_ARM64_VERIFIED',k,{a:b for a,b in v.items() if a!='legs'})
+              print('H3133_NATIVE_ARM64_VERIFIED',k,{a:b for a,b in v.items() if a!='legs'})
           PY
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: h3132-arm64-${{ matrix.replica }}-${{ github.run_attempt }}
+          name: h3133-arm64-${{ matrix.replica }}-${{ github.run_attempt }}
           path: pairloss-evidence/
           if-no-files-found: warn
           retention-days: 30

@@ -214,9 +214,10 @@ impl Fec2Owner {
         self.interleave_depth=depth;
         self.class_turn=[0;3];
     }
-    pub(crate) fn pipeline_deadline(&self)->Option<MonoNs>{
+    pub(crate) fn pipeline_deadline(&self,include_pending:bool)->Option<MonoNs>{
         self.open.iter().filter_map(|o|o.as_ref().map(|b|b.deadline))
-            .chain(self.pending.front().map(|b|MonoNs(b.expire_at.0.saturating_sub(1_000_000))))
+            .chain(self.pending.front().filter(|_|include_pending)
+                .map(|b|MonoNs(b.expire_at.0.saturating_sub(1_000_000))))
             .min_by_key(|t|t.0)
     }
     fn new_id(&mut self) -> Result<u64,FecError> {
