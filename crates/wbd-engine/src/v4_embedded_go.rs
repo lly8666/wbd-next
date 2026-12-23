@@ -6170,7 +6170,7 @@ fn original_kernel_monotonic_ns()->u64{
         .saturating_add(u64::try_from(t.nanoseconds).unwrap_or(0))
 }
 #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
-fn owner_thread_cpu_ns()->u64{
+pub(crate) fn owner_thread_cpu_ns()->u64{
     let mut sample=ClockTimespec{seconds:0,nanoseconds:0};
     // Linux CLOCK_THREAD_CPUTIME_ID=3, measures ONLY this original Rust
     // worker's CPU, excluding Go injector/receiver goroutines and sleeps.
@@ -7096,6 +7096,12 @@ fn original_fixed_stage_source(e:&mut Entry,
             if depth!=0{
                 stream.enable_max_pipeline(depth).ok_or(INVALID)?;
                 eprintln!("WBD_FEC_MAX_PIPELINE_START depth={} generation={}",depth,e.generation);
+                if cfg!(target_os="linux")&&e.server_side&&depth==2&&
+                    e.original_public_feedback_armed&&!e.auto_low_rate_mode&&
+                    std::env::var_os("WBD_FEC_IDLE_REPAIR_SPREAD").as_deref()==Some(std::ffi::OsStr::new("1")){
+                    stream.enable_idle_repair_spread();
+                    eprintln!("WBD_FEC_IDLE_REPAIR_SPREAD active=1 generation={}",e.generation);
+                }
             }
             stream
         },

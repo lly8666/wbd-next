@@ -1,0 +1,230 @@
+//! Ordinary erasure-channel qualification; real FixedStream and RS bytes.
+//! No tunnel, network stack, clock, or credentials from the input model.
+use super::*;
+use crate::memory::Arena;
+use std::collections::BTreeMap;
+use std::time::Instant;
+use wbd_types::buffer_contract::UniqueSealable;
+use wbd_codec::fec_v2::{parse_repair,BackendUsed};
+
+const BUDGET:usize=1400;
+const NS_PER_US:u64=1000;
+const FRAME:usize=1200;
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+struct Symbol{ at:u64,block:u64,index:u8,repair:bool,wire:Vec<u8> }
+
+fn drain(stream:&mut FixedStream,now:u64,limit:usize,idle:bool,wire:&mut Vec<Symbol>){
+    let (sent,copied)=stream.poll_pipeline_rows(MonoNs(now),limit,idle,|data,block,index,_|{
+        wire.push(Symbol{at:now,block,index,repair:true,wire:data.to_vec()});
+        DriverProof::Staged
+    }).unwrap();
+    assert_eq!(copied,0);
+    stream.settle_pipeline(&[DriverProof::Copied;32][..sent]).unwrap();
+}
+
+fn due_through(stream:&mut FixedStream,through:u64,wire:&mut Vec<Symbol>){
+    for _ in 0..64 {
+        let Some(next)=stream.next_deadline() else{return};
+        if next.0>through {return}
+        drain(stream,next.0,31,true,wire);
+        assert_ne!(stream.next_deadline(),Some(next),"deadline must advance");
+    }
+    panic!("unexpected synthetic busy loop");
+}
+
+fn source(stream:&mut FixedStream,arena:&mut Arena,at:u64,id:usize,wire:&mut Vec<Symbol>){
+    arena.drain_returns();
+    let mut slab=arena.allocate().unwrap();
+    for (i,b) in slab.writable()[14..14+FRAME].iter_mut().enumerate(){
+        *b=id.wrapping_mul(157).wrapping_add(i.wrapping_mul(7)^(i>>2)) as u8;
+    }
+    assert!(stream.offer_source(slab,14..14+FRAME,MonoNs(at),|t,data|{
+        wire.push(Symbol{at,block:t.block_id,index:t.index,repair:false,wire:data.to_vec()});
+        true
+    }).unwrap().source_enqueued);
+    let rows=stream.pipeline_source_quota();
+    if rows!=0 {drain(stream,at,rows,false,wire);}
+}
+
+fn build(profile:u8,spread:bool)->(FixedStream,Arena){
+    let mut s=FixedStream::new(profile,1,BUDGET).unwrap();
+    s.enable_max_pipeline(2).unwrap();
+    if spread{s.enable_idle_repair_spread();}
+    (s,Arena::new(3132,128,2048,128,512*1024).unwrap())
+}
+
+fn picture(profile:u8,spread:bool,times:&[u64])->Vec<Symbol>{
+    let (mut stream,mut arena)=build(profile,spread);
+    let mut wire=Vec::new();
+    for (i,at) in times.iter().copied().enumerate(){
+        due_through(&mut stream,at,&mut wire);
+        source(&mut stream,&mut arena,at,i,&mut wire);
+    }
+    due_through(&mut stream,times.last().unwrap()+26_000_000,&mut wire);
+    assert!(stream.next_deadline().is_none());
+    assert_eq!(stream.report().outstanding_jobs,0);
+    stream.stop();arena.stop();arena.drain_returns();
+    assert_eq!(arena.report().loaned,0);
+    wire
+}
+
+#[test]
+fn h3132_one_early_repair_same_bytes_and_better_single_loss_window(){
+    let times=[0,1_600_000,3_200_000,4_800_000,5_100_000];
+    let a=picture(3,false,&times);
+    let b=picture(3,true,&times);
+    let mut ai:Vec<_>=a.iter().map(|p|(p.block,p.index,p.repair,p.wire.as_slice())).collect();
+    let mut bi:Vec<_>=b.iter().map(|p|(p.block,p.index,p.repair,p.wire.as_slice())).collect();
+    ai.sort_unstable();bi.sort_unstable();
+    assert_eq!(ai,bi);
+    assert_eq!(a.iter().filter(|s|s.repair).map(|s|(s.block,s.index,s.at)).collect::<Vec<_>>(),
+        [(1,0,15_000_000),(1,1,15_000_000),(2,0,16_600_000)]);
+    assert_eq!(b.iter().filter(|s|s.repair).map(|s|(s.block,s.index,s.at)).collect::<Vec<_>>(),
+        [(1,0,6_000_000),(1,1,15_000_000),(2,0,16_600_000)]);
+    // Same one missing source in both trials, plus a two-symbol
+    // erasure at the old final turn. Verify recovered bytes, not counts.
+    let mut c=Rs16::new();
+    let mut score=Score::default();
+    let lost=|s:&Symbol| !s.repair&&s.block==1&&s.index==1||s.at==15_000_000;
+    assess(&mut c,&a,lost,&mut score);
+    assert_eq!((score.source,score.unrecovered,score.repair),(5,1,3));
+    let mut score=Score::default();
+    assess(&mut c,&b,lost,&mut score);
+    assert_eq!((score.source,score.unrecovered,score.repair),(5,0,3));
+    assert_eq!(score.recovered_delays,vec![2_800_000]);
+}
+
+#[test]
+fn h3132_full_and_single_repair_unmodified_with_no_middle_output(){
+    let once=[0u64];
+    assert_eq!(picture(3,false,&once),picture(3,true,&once));
+    let dense=(0..32).map(|i|i*80_000).collect::<Vec<_>>();
+    assert_eq!(picture(3,false,&dense),picture(3,true,&dense));
+}
+
+#[derive(Default)]
+struct Score {
+    source:u64,repair:u64,bytes:u64,unrecovered:u64,source_erased:u64,
+    recovered_delays:Vec<u64>,paired_same_block:u64,native_blocks:u64,
+}
+
+type Block<'a>=(Vec<(&'a Symbol,bool)>,Vec<&'a Symbol>);
+fn assess(codec:&mut Rs16,wire:&[Symbol],mut lost:impl FnMut(&Symbol)->bool,score:&mut Score){
+    let mut blocks=BTreeMap::<u64,Block<'_>>::new();
+    for s in wire {
+        score.bytes+=s.wire.len() as u64;
+        let dropped=lost(s);
+        let (sources,repairs)=blocks.entry(s.block).or_default();
+        if s.repair {score.repair+=1;if !dropped {repairs.push(s);}}
+        else {score.source+=1;score.source_erased+=u64::from(dropped);sources.push((s,dropped));}
+    }
+    for (id,(mut sources,rs)) in blocks {
+        sources.sort_unstable_by_key(|(s,_)|s.index);
+        let missing=sources.iter().filter(|(_,l)|*l).count();
+        if missing==0 {continue}
+        if rs.len()<missing {score.unrecovered+=missing as u64;continue}
+        let rows=rs.iter().map(|s|parse_repair(&s.wire,BUDGET).unwrap()).collect::<Vec<_>>();
+        let source=sources.iter().map(|(s,l)|(!l).then_some(s.wire.as_slice())).collect::<Vec<_>>();
+        let (got,backend)=codec.recover_missing(id,&source,&rows,BUDGET,BackendChoice::default()).unwrap();
+        assert_eq!(got.len(),missing);
+        score.native_blocks+=u64::from(backend==BackendUsed::NativeIsaL);
+        let mut arrivals=sources.iter().filter(|(_,lost)|!*lost).map(|(s,_)|s.at)
+            .chain(rs.iter().map(|s|s.at)).collect::<Vec<_>>();
+        arrivals.sort_unstable();
+        let at=arrivals[sources.len()-1];
+        for (index,body) in got {
+            let (s,missing)=sources[usize::from(index)];
+            assert!(missing);assert_eq!(s.wire,body);
+            score.recovered_delays.push(at.saturating_sub(s.at));
+        }
+    }
+}
+
+/// Fixed point SplitMix64; no global RNG seed/packet payload/clock dependence.
+fn mix(mut x:u64)->u64{
+    x=x.wrapping_add(0x9e3779b97f4a7c15);
+    x=(x^(x>>30)).wrapping_mul(0xbf58476d1ce4e5b9);
+    x=(x^(x>>27)).wrapping_mul(0x94d049bb133111eb);
+    x^(x>>31)
+}
+fn loss_map(wire:&[Symbol],seed:u64,rho:u64)->(Vec<bool>,u64){
+    let mut same=0;
+    let mut first=None::<(u64,u64,bool)>;
+    let mut last_group=0;
+    let mut at_ordinal=0u64;
+    let erasures=wire.iter().map(|s|{
+        if let Some((at,block,bad))=first.take(){
+            if s.at-at<25*NS_PER_US{
+                same+=u64::from(s.block==block);
+                let g=mix(seed^at^at_ordinal.rotate_left(11));
+                return if mix(g^8)%10000<rho {bad}else{mix(g^9)%10000<1820}
+            }
+        }
+        at_ordinal=if last_group==s.at {at_ordinal+1}else{0};
+        last_group=s.at;
+        let g=mix(seed^s.at^at_ordinal.rotate_left(11));
+        let bad=mix(g^7)%10000<1820;
+        first=Some((s.at,s.block,bad));bad
+    }).collect();
+    (erasures,same)
+}
+
+#[cfg(all(target_os="linux",feature="m0_v4_embedded_go",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+fn exercise(count:usize,scenario:&str,spread:bool)->Score{
+    let profile=if scenario=="dense-fixed6"{6}else{3};
+    let mut score=Score::default();
+    let mut codec=Rs16::new();
+    let (mut stream,mut arena)=build(profile,spread);
+    let times:Vec<u64>=if scenario=="dense-fixed6" {
+        (0..48).map(|i|i/2*135_000+i%2*2_000).collect()
+    }else if scenario=="paired-input"{
+        vec![0,2_000,1_600_000,1_602_000,3_400_000]
+    }else{vec![0,1_600_000,3_200_000,4_800_000,5_100_000]};
+    let mut wire=Vec::with_capacity(120);
+    for trial in 0..count {
+        let start=trial as u64*50_000_000;
+        wire.clear();
+        for (i,t) in times.iter().enumerate(){
+            let at=start+t;
+            due_through(&mut stream,at,&mut wire);
+            source(&mut stream,&mut arena,at,i+trial*times.len(),&mut wire);
+        }
+        due_through(&mut stream,start+48_000_000,&mut wire);
+        assert!(stream.next_deadline().is_none());
+        let (loss,same)=if scenario=="clean" {(vec![false;wire.len()],0)}
+          else{loss_map(&wire,0x3132 ^ (trial as u64).rotate_left(15),if scenario=="iid"{0}else{9730})};
+        score.paired_same_block+=same;
+        let mut it=loss.into_iter();
+        assess(&mut codec,&wire,|_|it.next().unwrap(),&mut score);
+    }
+    stream.stop();arena.stop();arena.drain_returns();
+    assert_eq!(arena.report().loaned,0);
+    score
+}
+
+#[cfg(all(target_os="linux",feature="m0_v4_embedded_go",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[test]
+#[ignore="same-runner ARM64 paired-erasure ABBA benchmark"]
+fn h3132_idle_spread_arm_abba(){
+    use crate::v4_embedded_go::owner_thread_cpu_ns;
+    let count=std::env::var("H3132_TRIALS").ok().map_or(4000,|s|s.parse().unwrap());
+    assert!(count>=20);
+    for (scenario,multiplier) in [
+        ("sparse",3),("paired-input",3),("dense-fixed6",1),("iid",1),("clean",1)
+    ] {
+        drop(exercise(20,scenario,false));drop(exercise(20,scenario,true));
+        let trials=count*multiplier;
+        for (leg,spread) in [false,true,true,false].into_iter().enumerate() {
+            let t=Instant::now();let cpu=owner_thread_cpu_ns();
+            let mut s=exercise(trials,scenario,spread);
+            let elapsed=t.elapsed().as_nanos();
+            let cpu=owner_thread_cpu_ns()-cpu;
+            s.recovered_delays.sort_unstable();
+            let p95=s.recovered_delays.get(s.recovered_delays.len()*95/100).copied().unwrap_or(0);
+            println!("H3132_ABBA scenario={} leg={} variant={} trials={} source={} repair={} protected_payload_bytes={} erased_source={} unrecovered={} recovered={} repair_p95_ns={} same_block_pairs={} native_blocks={} cpu_ns={} wall_ns={}",
+                scenario,leg,if spread{"B"}else{"A"},trials,s.source,s.repair,s.bytes,s.source_erased,
+                s.unrecovered,s.recovered_delays.len(),p95,s.paired_same_block,s.native_blocks,cpu,elapsed);
+        }
+    }
+}

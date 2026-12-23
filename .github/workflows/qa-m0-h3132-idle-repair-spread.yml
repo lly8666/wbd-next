@@ -1,0 +1,119 @@
+# Standard burst-erasure impairment only. No network endpoints or private traces.
+name: H3132 native ARM64 paired-erasure FEC ABBA
+on:
+  push:
+    branches: [experiment/m0-win-android-integration-h3085]
+    paths:
+      - .github/workflows/qa-m0-h3132-idle-repair-spread.yml
+      - crates/wbd-engine/src/v4_fixed_stream_idle_spread_tests.rs
+  workflow_dispatch:
+permissions: {contents: read}
+jobs:
+  arm64-abba:
+    if: github.ref == 'refs/heads/experiment/m0-win-android-integration-h3085'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 24
+    strategy:
+      fail-fast: false
+      matrix: {replica: [1, 2, 3]}
+    env:
+      WBD_ISAL_SOURCE_SHA: c387163fcbca62701d646149564c550c78a4f985
+      H3132_TRIALS: '6000'
+      CARGO_TERM_COLOR: never
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - name: Build one pinned ISA-L and one exact-source test binary on this runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = aarch64
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir -p pairloss-evidence
+          lscpu > pairloss-evidence/lscpu.txt
+          grep '^Cpus_allowed_list:' /proc/self/status > pairloss-evidence/affinity.txt
+          cat /sys/fs/cgroup/cpu.max > pairloss-evidence/cpu-quota.txt || true
+          rustup toolchain install 1.85.1 --profile minimal
+          for cmd in autoconf automake libtoolize gcc make; do
+            if ! command -v "$cmd" >/dev/null; then
+              sudo apt-get update -qq
+              sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq autoconf automake libtool gcc make
+              break
+            fi
+          done
+          git clone --quiet https://github.com/intel/isa-l.git "$RUNNER_TEMP/isal"
+          git -C "$RUNNER_TEMP/isal" checkout -q --detach "$WBD_ISAL_SOURCE_SHA"
+          test "$(git -C "$RUNNER_TEMP/isal" rev-parse HEAD)" = "$WBD_ISAL_SOURCE_SHA"
+          export WBD_ISAL_PREFIX="$RUNNER_TEMP/isal-static"
+          echo "WBD_ISAL_PREFIX=$WBD_ISAL_PREFIX" >> "$GITHUB_ENV"
+          (cd "$RUNNER_TEMP/isal" && ./autogen.sh && ./configure --prefix="$WBD_ISAL_PREFIX" --disable-shared --enable-static && make -j2 && make install)
+          test -s "$WBD_ISAL_PREFIX/lib/libisal.a"
+          nm -g "$WBD_ISAL_PREFIX/lib/libisal.a" > pairloss-evidence/isal-symbols.txt
+          grep -E ' [TW] ec_encode_data$' pairloss-evidence/isal-symbols.txt >/dev/null
+          cargo +1.85.1 test --release --locked -p wbd-engine --features native_fec_acceleration,m0_v4_embedded_go,fec2_product_record --lib --no-run
+      - name: Regressions and A–B–B–A in the same process on one allowed CPU
+        shell: bash
+        env:
+          REPLICA: ${{ matrix.replica }}
+        run: |
+          set -euo pipefail
+          allowed=$(awk '/^Cpus_allowed_list:/{print $2}' /proc/self/status)
+          cpu=${allowed%%[-,]*}
+          test -n "$cpu"
+          export TEST_CPU="$cpu"
+          taskset -c "$cpu" cargo +1.85.1 test --release --locked -p wbd-engine --features native_fec_acceleration,m0_v4_embedded_go,fec2_product_record --lib v4_fixed_stream -- --test-threads=1 2>&1 | tee pairloss-evidence/unit.log
+          taskset -c "$cpu" cargo +1.85.1 test --release --locked -p wbd-engine --features native_fec_acceleration,m0_v4_embedded_go,fec2_product_record --lib h3132_idle_spread_arm_abba -- --ignored --nocapture --test-threads=1 2>&1 | tee pairloss-evidence/abba.log
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib, statistics
+          p=pathlib.Path('pairloss-evidence')
+          groups={}
+          for line in (p/'abba.log').read_text().splitlines():
+              if 'H3132_ABBA ' not in line: continue
+              row=dict(v.split('=',1) for v in line.split('H3132_ABBA ',1)[1].split())
+              row={k:(v if k in ('scenario','variant') else int(v)) for k,v in row.items()}
+              groups.setdefault(row['scenario'],[]).append(row)
+          assert set(groups)=={'sparse','paired-input','dense-fixed6','iid','clean'}, groups.keys()
+          summaries={}
+          for name, rows in groups.items():
+              assert [a['variant'] for a in rows]==list('ABBA'), rows
+              assert [a['leg'] for a in rows]==list(range(4)), rows
+              assert all(a['cpu_ns']>0 and a['wall_ns']>0 for a in rows), rows
+              for key in ('trials','source','repair','protected_payload_bytes'):
+                  assert len({a[key] for a in rows})==1, (key, rows)
+              for key in ('erased_source','unrecovered','recovered','repair_p95_ns','same_block_pairs','native_blocks'):
+                  assert rows[0][key]==rows[3][key] and rows[1][key]==rows[2][key], (key,rows)
+              if name=='clean':
+                  assert all(a['unrecovered']==0 and a['erased_source']==0 for a in rows)
+              else:
+                  assert all(a['native_blocks']>0 for a in rows), rows
+              med=lambda k,tag:statistics.median(a[k] for a in rows if a['variant']==tag)
+              summaries[name]={
+                  'source': rows[0]['source'], 'repair': rows[0]['repair'],
+                  'protected_payload_bytes': rows[0]['protected_payload_bytes'],
+                  'unrecovered_A_B':[med('unrecovered',q) for q in 'AB'],
+                  'recovery_p95_us_A_B':[med('repair_p95_ns',q)/1000 for q in 'AB'],
+                  'same_block_pairs_A_B':[med('same_block_pairs',q) for q in 'AB'],
+                  'cpu_B_over_A':med('cpu_ns','B')/med('cpu_ns','A'),
+                  'cpu_ratio_AB_BA':[rows[1]['cpu_ns']/rows[0]['cpu_ns'],rows[2]['cpu_ns']/rows[3]['cpu_ns']],
+                  'legs':rows,
+              }
+          receipt={
+              'scope':'real native FixedStream and ISA-L recovery under offline simulated erasure; not product WAN throughput',
+              'source':os.environ['GITHUB_SHA'],'isa_l':os.environ['WBD_ISAL_SOURCE_SHA'],
+              'runner':os.environ.get('RUNNER_NAME'),'replica':int(os.environ['REPLICA']),
+              'cpu':int(os.environ['TEST_CPU']),'arch':'aarch64',
+              'run_id':int(os.environ['GITHUB_RUN_ID']),'run_attempt':int(os.environ['GITHUB_RUN_ATTEMPT']),
+              'result':'PASS','scenarios':summaries,
+              'abba_log_sha256':hashlib.sha256((p/'abba.log').read_bytes()).hexdigest(),
+          }
+          (p/'receipt.json').write_text(json.dumps(receipt,indent=2)+'\n')
+          for k,v in summaries.items():
+              print('H3132_NATIVE_ARM64_VERIFIED',k,{a:b for a,b in v.items() if a!='legs'})
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h3132-arm64-${{ matrix.replica }}-${{ github.run_attempt }}
+          path: pairloss-evidence/
+          if-no-files-found: warn
+          retention-days: 30

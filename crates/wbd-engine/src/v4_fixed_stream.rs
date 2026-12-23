@@ -39,6 +39,7 @@ impl PipelineFlight{
 }
 struct MaxPipeline{
     depth:usize,flights:[Option<PipelineFlight>;2],cursor:usize,phase:usize,
+    spread_idle_repair:bool,
     staged_slots:Vec<usize>,copied_sources:u64,copied_repairs:u64,
     mixed_turns:u64,kind_switches:u64,
     generated_rows:u64,expired_flight_rows:u64,
@@ -48,7 +49,7 @@ struct MaxPipeline{
 impl MaxPipeline{
     fn new(depth:usize)->Self{
         Self{depth,flights:std::array::from_fn(|_|None),cursor:0,phase:0,
-            staged_slots:Vec::with_capacity(32),copied_sources:0,copied_repairs:0,
+            spread_idle_repair:false,staged_slots:Vec::with_capacity(32),copied_sources:0,copied_repairs:0,
             mixed_turns:0,kind_switches:0,generated_rows:0,expired_flight_rows:0,
             source_workspace:std::array::from_fn(|_|Vec::new()),
             row_workspace:std::array::from_fn(|_|std::array::from_fn(|_|Vec::new()))}
@@ -158,6 +159,11 @@ impl FixedStream {
         self.owner.set_interleave_depth(depth);
         self.pipeline=Some(Box::new(MaxPipeline::new(depth)));
         Some(())
+    }
+    /// Cold opt-in. Use the existing block-close turn to advance one repair
+    /// for a short idle block, without adding packets or new timer deadlines.
+    pub(crate) fn enable_idle_repair_spread(&mut self){
+        if let Some(p)=self.pipeline.as_mut(){p.spread_idle_repair=true;}
     }
     pub(crate) fn pipeline_enabled(&self)->bool{self.pipeline.is_some()}
     pub(crate) fn pipeline_has_work(&self)->bool{
@@ -393,10 +399,21 @@ impl FixedStream {
                         next:0,end:0,copied:0,staged:0,known:true});
                 }
             }
-            let Some(slot)=(0..p.depth).map(|i|(p.cursor+i)%p.depth).find(|&i|
-                p.flights[i].as_ref().is_some_and(|f|f.remaining()>0&&now.0<=f.job.expire_at.0&&
-                    (!deadline_only||now.0>=f.job.expire_at.0.saturating_sub(1_000_000))))
-                else{break};
+            let slots=||(0..p.depth).map(|i|(p.cursor+i)%p.depth);
+            let eligible=|f:&PipelineFlight|f.remaining()>0&&now.0<=f.job.expire_at.0;
+            let due=slots().find(|&i|p.flights[i].as_ref().is_some_and(|f|
+                eligible(f)&&(!deadline_only||now.0>=f.job.expire_at.0.saturating_sub(1_000_000))));
+            // Finish normal due work first. With no such work, an idle
+            // close can move row zero ahead of the existing final turn.
+            // Full blocks, single-row jobs and natural source turns are
+            // unchanged. Never emit a second early row for the same block.
+            let early=||{
+                if !deadline_only||!p.spread_idle_repair{return None}
+                slots().find(|&i|p.flights[i].as_ref().is_some_and(|f|
+                    eligible(f)&&usize::from(f.job.k)<crate::runtime::fec2_owner::SOURCE_MAX&&
+                    f.job.r>=2&&f.remaining()==usize::from(f.job.r)))
+            };
+            let Some(slot)=due.or_else(early)else{break};
             let f=p.flights[slot].as_mut().unwrap();
             if f.next==f.end{
                 let (count,_)=f.prepared.next_quantum_reuse(&self.codec,self.record_payload_budget,
@@ -502,6 +519,10 @@ impl FixedStream {
         self.source_scratch.fill(0);self.source_scratch.clear();
     }
 }
+
+#[cfg(test)]
+#[path="v4_fixed_stream_idle_spread_tests.rs"]
+mod h3132_idle_repair;
 
 #[cfg(test)]
 mod tests{
