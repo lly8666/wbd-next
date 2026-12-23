@@ -13,9 +13,12 @@ permissions:
 concurrency:
   group: private-peer-${{ github.ref }}
   cancel-in-progress: false
+env:
+  H3131_LINUX_SOURCE: b60af65cab27cfe2e036034e5daab7d69d035251
+  H3131_LINUX_RUN: '51345360696'
 jobs:
   private-peer-linux:
-    if: github.ref == 'refs/heads/experiment/m0-win-android-integration-h3085'
+    if: github.ref == 'refs/heads/experiment/m0-win-android-integration-h3085' && !contains(github.event.head_commit.message, '[h3131-reuse-linux]')
     runs-on: ubuntu-24.04
     timeout-minutes: 18
     env:
@@ -124,13 +127,17 @@ jobs:
 
   android-peer-tcp-inbound:
     needs: [private-peer-linux]
+    if: >-
+      always() && github.ref == 'refs/heads/experiment/m0-win-android-integration-h3085'
+      && (needs.private-peer-linux.result == 'success'
+      || (needs.private-peer-linux.result == 'skipped' && contains(github.event.head_commit.message, '[h3131-reuse-linux]') ))
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
       NDK: '27.2.12479018'
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with: {persist-credentials: false}
+        with: {persist-credentials: false, fetch-depth: 8}
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: lly8666/wobuzhidao
@@ -142,12 +149,20 @@ jobs:
       - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
         with: {distribution: temurin, java-version: '17'}
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with: {name: h3131-qualified-linux-peer, path: linux-stage}
+        with:
+          name: h3131-qualified-linux-peer
+          path: linux-stage
+          run-id: ${{ needs.private-peer-linux.result == 'skipped' && env.H3131_LINUX_RUN || github.run_id }}
+          github-token: ${{ github.token }}
       - name: Build and install exact signed emulator APK and ordinary TCP test application
         run: |
           set -euo pipefail
           test "$GITHUB_SHA" = "$(git rev-parse HEAD)"
-          test "$(cat linux-stage/source.txt)" = "$GITHUB_SHA"
+          server_source="$(cat linux-stage/source.txt)"
+          if [[ "$server_source" != "$GITHUB_SHA" ]]; then
+            test "$server_source" = "$H3131_LINUX_SOURCE"
+            git diff --exit-code "$server_source" "$GITHUB_SHA" -- crates r0 Cargo.toml Cargo.lock
+          fi
           (cd linux-stage && sha256sum -c SHA256SUMS)
           mkdir -p linux-peer apk-assets/native-amd64 dist
           tar -xf linux-stage/linux-peer.tar -C linux-peer
@@ -199,13 +214,17 @@ jobs:
           retention-days: 14
   windows-peer-tcp-inbound:
     needs: [private-peer-linux]
+    if: >-
+      always() && github.ref == 'refs/heads/experiment/m0-win-android-integration-h3085'
+      && (needs.private-peer-linux.result == 'success'
+      || (needs.private-peer-linux.result == 'skipped' && contains(github.event.head_commit.message, '[h3131-reuse-linux]') ))
     runs-on: windows-2025
     timeout-minutes: 28
     env:
       PYTHONUTF8: '1'
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with: {persist-credentials: false}
+        with: {persist-credentials: false, fetch-depth: 8}
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: lly8666/wobuzhidao
@@ -215,7 +234,11 @@ jobs:
       - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
         with: {go-version: '1.23.12', cache: false}
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with: {name: h3131-qualified-linux-peer, path: linux-stage}
+        with:
+          name: h3131-qualified-linux-peer
+          path: linux-stage
+          run-id: ${{ needs.private-peer-linux.result == 'skipped' && env.H3131_LINUX_RUN || github.run_id }}
+          github-token: ${{ github.token }}
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: h3115-windows-x64
@@ -227,7 +250,12 @@ jobs:
         run: |
           $ErrorActionPreference='Stop'
           if((git rev-parse HEAD).Trim() -cne $env:GITHUB_SHA){throw 'product source mismatch'}
-          if((Get-Content linux-stage/source.txt -Raw).Trim() -cne $env:GITHUB_SHA){throw 'Linux source mismatch'}
+          $serverSource=(Get-Content linux-stage/source.txt -Raw).Trim()
+          if($serverSource -cne $env:GITHUB_SHA){
+            if($serverSource -cne $env:H3131_LINUX_SOURCE){throw 'Linux source mismatch'}
+            git diff --exit-code $serverSource $env:GITHUB_SHA -- crates r0 Cargo.toml Cargo.lock
+            if($LASTEXITCODE -ne 0){throw 'published Linux binary no longer matches these product inputs'}
+          }
           $expected=(Get-Content linux-stage/SHA256SUMS -Raw).Split()[0]
           if((Get-FileHash linux-stage/linux-peer.tar).Hash.ToLowerInvariant() -cne $expected){throw 'Linux peer hash mismatch'}
           mkdir h3131-evidence,linux-peer | Out-Null
@@ -267,7 +295,10 @@ jobs:
           if($LASTEXITCODE -ne 0){throw 'WinXDP SDK unavailable'}
           $env:WBD_XDP_SDK_INCLUDE=(Get-ChildItem xdp-packages -Recurse -Filter xdpapi.h | Where-Object {$_.Directory.Name -eq 'include'} | Select-Object -First 1).Directory.FullName
           if(!$env:WBD_XDP_SDK_INCLUDE){throw 'WinXDP SDK headers unavailable'}
-          cargo +1.85.1 build --locked --release -p wbd-engine --features m0_v4_embedded_go,m0_v4_probe,fec2_product_record,winxdp_native_trial
+          $vs=& "${env:ProgramFiles(x86)}/Microsoft Visual Studio/Installer/vswhere.exe" -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if(!$vs){throw 'MSVC toolchain unavailable'}
+          $cmd='call "'+$vs+'\VC\Auxiliary\Build\vcvars64.bat" && cargo +1.85.1 build --locked --release -p wbd-engine --features m0_v4_embedded_go,m0_v4_probe,fec2_product_record,winxdp_native_trial'
+          cmd.exe /d /s /c $cmd
           if($LASTEXITCODE -ne 0){throw 'Windows native Rust build failed'}
           Copy-Item target/release/wbd_engine.dll portable/wbd_engine.dll -Force
           @('portable/wbd-client.exe','portable/wbd_engine.dll','portable/wintun.dll') | Get-FileHash |

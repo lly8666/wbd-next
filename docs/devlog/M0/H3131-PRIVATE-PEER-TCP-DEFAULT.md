@@ -8,3 +8,7 @@
 - 客户端使用现有的服务端证书验证、认证签发的本机 /32。Windows 不覆盖已有 IP 分流，使用完整隧道；Android 使用 Root 路径，移除服务器设置的复选框，不再保存、转发旧键。IPv4 地址设置不变；客户端如果获得范围外的真正租约，缺省选项不阻碍其普通连接。
 - 用户的系统防火墙、应用监听、转发策略仍生效，不新建公网或物理网卡入站许可。服务器原有专用 TUN 转发来源限制原样保留。无需新增线程、监听器、轮询或 per-flow 内存。普通 TCP 仍用原路径，只有常数级地址判断；私网 TCP 由标准 OS 栈处理，不叠加产品用户态 TCP 代理。未测吞吐或 CPU。
 - CI 验收：Linux 两客户端原有六方向测试去掉显式互访开关；同源 Linux 服务器分别在隔离 WSL 与 Android 16 TAP 网络发起 HTTP，目标是准确的客户端 /32、独立应用 listener 和单次随机请求。Windows 原生 Wintun/WinXDP；Android 安装签名测试包，检查服务器设置，使用包内原生 Android/Root 引擎与普通应用 UID，避免将 AVD Root 夹具说成真实手机的 Root 管理器。不运行旁支模式或弱网实验。
+
+### 首轮构建接线
+
+- Linux 双客户端已实际通过：[51345360696 / Linux](https://github.com/lly8666/wbd-next/actions/runs/51345360696/job/158626889949)。不将同次运行未进入联网的 Windows/Android 记为通过。Windows 现调用原有 VS x64 环境后再编 WinXDP，Android 按原组装清单补上既有租约结构的两个精确 donor 补丁；不改报文、认证或 Rust 数据面。只在 crates/r0/Cargo 输入差异为空时，用同一 Linux 服务端二进制重跑剩余两端。

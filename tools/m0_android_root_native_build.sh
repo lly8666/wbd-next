@@ -75,8 +75,21 @@ import json
 from pathlib import Path
 import sys
 
-legacy = Path(sys.argv[1])
-manifest = json.loads(Path("r0/go_overlay/assembly/manifest-plan020-m0.json").read_text())
+legacy = Path(sys.argv[1]).resolve()
+assembly = Path("r0/go_overlay/assembly").resolve()
+manifest = json.loads((assembly / "manifest-plan020-m0.json").read_text())
+# Use the same H3129 Go request and lease definitions as Linux and Windows.
+# The checked manifest provides both the original and the resulting blob.
+sys.path.insert(0, str(assembly))
+from assemble import plan
+paths = {"internal/realityfront/admission.go", "internal/logicaltunnel/lease_registry.go"}
+wanted = [item for item in manifest["operations"] if item["path"] in paths]
+assert len(wanted) == len(paths) and {item["path"] for item in wanted} == paths
+assert all(item["kind"] == "replace" for item in wanted)
+spec = {k: manifest[k] for k in ("schema_version", "legacy_source", "rust_source")}
+writes, _ = plan(legacy, Path.cwd(), dict(spec, operations=wanted))
+for path, data in writes:
+    path.write_bytes(data)
 dest = legacy / "internal/v4routekey"
 dest.mkdir(parents=True, exist_ok=True)
 for name in ("short.go", "cache.go"):
