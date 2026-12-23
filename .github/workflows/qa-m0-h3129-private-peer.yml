@@ -128,7 +128,6 @@ jobs:
     timeout-minutes: 30
     env:
       NDK: '27.2.12479018'
-      RUNNER_ENVIRONMENT: ${{ runner.environment }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with: {persist-credentials: false}
@@ -188,6 +187,8 @@ jobs:
           sha256sum "$apk" > h3131-evidence/apk.sha256
           echo "$sdk/platform-tools" >> "$GITHUB_PATH"
       - name: Server opens fresh HTTP to the Android application and Stop restores TUN
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
         run: python3 -u tools/h3131_private_peer_inbound.py android
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
@@ -202,7 +203,6 @@ jobs:
     timeout-minutes: 28
     env:
       PYTHONUTF8: '1'
-      RUNNER_ENVIRONMENT: ${{ runner.environment }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with: {persist-credentials: false}
@@ -289,6 +289,8 @@ jobs:
           python tools/m0_wl_windows_bounded_cmd.py 160 wsl.exe -d Ubuntu -u root --exec sh -c 'test -c /dev/net/tun && command -v ip && command -v python3 && command -v iptables && command -v openssl && command -v ping || (apt-get update -qq && apt-get install -y -qq iproute2 iptables iputils-ping openssl python3)'
           if($LASTEXITCODE -ne 0){throw 'genuine WSL network tools unavailable'}
       - name: Start actual Windows native client and access its Wintun listener from WSL server
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
         shell: pwsh
         timeout-minutes: 5
         run: |
