@@ -2072,7 +2072,7 @@
       "kind": "create",
       "path": "internal/v4productcli/manual_lease_map_linux_test.go",
       "overlay_path": "r0/go_overlay/internal/v4productcli/manual_lease_map_linux_test.go",
-      "result_blob": "8b08c9026014881324193edbbae6754f08129b17"
+      "result_blob": "d560c1945732c3e382134dd49d901e81cb0704e5"
     },
     {
       "kind": "create",

@@ -6,6 +6,7 @@ on:
       - .github/workflows/qa-m0-h3127-private-lease.yml
       - r0/go_overlay/internal/v4productcli/lease_pin_linux.go
       - r0/go_overlay/internal/v4productcli/lease_pin_linux_test.go
+      - r0/go_overlay/internal/v4productcli/manual_lease_map_linux_test.go
 permissions:
   contents: read
   actions: read
