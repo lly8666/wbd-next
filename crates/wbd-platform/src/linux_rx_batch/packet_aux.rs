@@ -65,7 +65,7 @@ impl Aux {
             _ => return,
         };
         let (network, tcp) = ip.split_at_mut(offset);
-        if tcp[13] != 0x10 || usize::from(tcp[12] >> 4) * 4 != tcp.len() {
+        if tcp[13] != 0x10 || tcp[12] & 0x0f != 0 || usize::from(tcp[12] >> 4) * 4 != tcp.len() {
             return;
         }
         let seed = !finish_checksum(sum_words(&network[addresses..]) + 6 + tcp.len() as u64);
@@ -196,9 +196,14 @@ mod tests {
             assert_eq!(copy, original);
             Aux::default().finish_ack(&header, &mut partial);
             assert_ne!(partial, original);
-            for pos in [offset + 16, offset + 13, offset + 12] {
+            for (pos, mask) in [
+                (offset + 16, 1),
+                (offset + 13, 1),
+                (offset + 12, 1),
+                (offset + 12, 0x10),
+            ] {
                 let mut bad = partial.clone();
-                bad[pos] ^= 1;
+                bad[pos] ^= mask;
                 let before = bad.clone();
                 aux.finish_ack(&header, &mut bad);
                 assert_eq!(bad, before);

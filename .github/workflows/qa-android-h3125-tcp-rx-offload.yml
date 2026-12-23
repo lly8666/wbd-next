@@ -17,7 +17,8 @@ jobs:
         with: {go-version: '1.23.12', cache: false}
       - name: Verify integrated product and pinned Go overlay
         run: |
-          git diff --exit-code efe8810f536b7133e23039fa9393800be954dd1b "$GITHUB_SHA" -- r0 crates Cargo.toml Cargo.lock tools/m0_android_root_native_build.sh android/root-app/src
+          git diff --exit-code efe8810f536b7133e23039fa9393800be954dd1b "$GITHUB_SHA" -- r0 crates Cargo.toml Cargo.lock tools/m0_android_root_native_build.sh android/root-app/src ':!crates/wbd-platform/src/linux_rx_batch/packet_aux.rs'
+          test "$(git hash-object crates/wbd-platform/src/linux_rx_batch/packet_aux.rs)" = "d9883ccf060c4e8a9afac99b069e655afc39a2a4"
           python3 tools/m0_install_public_faketcp.py --check-only
       - name: Test private header witnesses and ordinary packet sockets
         run: |
@@ -136,7 +137,7 @@ jobs:
           retention-days: 14
 
   android16:
-    needs: [android]
+    needs: [android, rust-rx, scoped-network]
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     env:
