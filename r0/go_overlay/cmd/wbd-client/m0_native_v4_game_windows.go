@@ -222,7 +222,7 @@ func runM0NativeV4WindowsGame(
   TLS:realityfront.ClientConfig{
    ServerName:o.ServerName,RouteKey:append([]byte(nil),o.RouteKey...),VerifyServer:o.TLSVerifyServer,RootCAs:o.TrustedServerRoots,Timeout:15*time.Second,
   },
-  AutoLease:o.AutoLease,DesiredLanes:uint8(count),
+  AutoLease:o.AutoLease,DesiredLanes:uint8(count),RequestedLease4:o.RequestedLease4,
   InstallationID:o.Installation[:],Username:o.Username,Password:o.Password,
   TunnelID:o.TunnelID[:],ClientLimit:recordOffer,Policy:policy,
  }

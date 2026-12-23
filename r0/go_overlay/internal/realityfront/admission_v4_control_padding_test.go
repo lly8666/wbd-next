@@ -38,7 +38,7 @@ func TestH2202MandatoryEncryptedAdmissionRequestAndReplyRandomLengths(t *testing
     for _,mode:=range []uint8{0,1,2}{
         ext:=V4Extension{Features:v4RequiredFeatures,Epoch:[16]byte{4},StartupPadding:mode,QoS:ClientQoS{Priority:mode,Scheduler:mode%2}}
         encoded,e:=v4Encode(ext);if e!=nil{t.Fatal(e)}
-        reqBase:=reqBase+len(encoded)
+        reqBase:=reqBase+len(encoded)+v4RequestedIPv4Len
         replyBase:=replyBase+len(encoded)
         for trial:=0;trial<8;trial++{
             request,e:=v4RequestWire(req,ext)

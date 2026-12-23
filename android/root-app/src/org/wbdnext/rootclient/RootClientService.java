@@ -739,6 +739,7 @@ public final class RootClientService extends Service {
         String routeFailure=null;
         String launchFailure=null;
         boolean coldSynTxRecorded=false,coldUntrustedRSTSeen=false,expectedLeaseRejected=false;
+        String leaseFailureStatus="EXPECTED_LEASE4_MISMATCH";
         int modeLanes=RootGameSessionStatus.expectedLanes(fecMode);
         final String modeReadback="V4_PUBLIC_ANDROID_MODE_READBACK role=client mode="+fecMode+
             " profile="+(fecMode.endsWith("-fixed")?fecProfile:-1)+
@@ -1319,6 +1320,14 @@ public final class RootClientService extends Service {
                         trace(RootDiagnosticReceipt.Event.ORIGINAL_GO_POSTAUTH_NATIVE_COMMIT_OK);
                     if(OriginalGoMilestones.matches(line,"V4_PUBLIC_ANDROID_EXPECTED_LEASE4_MISMATCH role=client"))
                         expectedLeaseRejected=true;
+                    if(OriginalGoMilestones.matches(line,"V4_PUBLIC_ANDROID_PROTECTED_REPLY_FAILED role=client class=LEASE4_ADDRESS_IN_USE")){
+                        expectedLeaseRejected=true;
+                        leaseFailureStatus="REQUESTED_LEASE4_IN_USE";
+                    }
+                    if(OriginalGoMilestones.matches(line,"V4_PUBLIC_ANDROID_PROTECTED_REPLY_FAILED role=client class=LEASE4_STOP_PREVIOUS")){
+                        expectedLeaseRejected=true;
+                        leaseFailureStatus="REQUESTED_LEASE4_STOP_PREVIOUS";
+                    }
                     if(OriginalGoMilestones.matches(line,"V4_PUBLIC_ANDROID_POSTAUTH role=client class=LEASE_FIELD_OK"))
                         trace(RootDiagnosticReceipt.Event.ORIGINAL_GO_POSTAUTH_LEASE_FIELD_OK);
                     if(OriginalGoMilestones.matches(line,"V4_PUBLIC_ANDROID_POSTAUTH role=client class=LEASE_OS_OK"))
@@ -1616,7 +1625,7 @@ public final class RootClientService extends Service {
                 trace(RootDiagnosticReceipt.Event.ORIGINAL_GO_COLD_RESELECT_STOP_CONFIRMED);
                 status="OWNED_STOP_VERIFIED — 原Go/Rust与UID路由已归还；可手动重选Network并START（业务未验）";
             }else if(expectedLeaseRejected){
-                status="EXPECTED_LEASE4_MISMATCH";
+                status=leaseFailureStatus;
             }else if(coldFailure!=null){
                 status="本机 Go 建链前退出："+coldFailure+"（尚未发送 SYN）；请导出诊断。";
             }else if(routeFailure!=null){

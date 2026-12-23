@@ -49,11 +49,11 @@ public final class RootM0ConnectionOptionsTest {
             "/data/local/tmp/wbd-test/cert",true,false,false,false,1350,
             "chacha20-poly1305",500,"off","normal",1,"","192.0.2.53",15,false);
         java.util.List<String> fixed=OriginalGoCommandArgs.withExpectedLease4(v6," 10.67.0.42/32 ");
-        int fixedOption=fixed.indexOf("--expected-lease4");
+        int fixedOption=fixed.indexOf("--request-lease4");
         check(fixedOption>=0&&"10.67.0.42".equals(fixed.get(fixedOption+1))&&fixed.contains("--auto-ip")&&
-            !fixed.contains("--tun-ipv4")&&!v6.contains("--expected-lease4"),"optional IPv4 is only an expectation on the original auto request");
+            !fixed.contains("--tun-ipv4")&&!v6.contains("--request-lease4"),"optional IPv4 is included in the authenticated auto request, never installed locally");
         check(OriginalGoCommandArgs.withExpectedLease4(v6," ").equals(v6),"blank leaves argv untouched");
-        for(String invalid:new String[]{"10.67.0.42/24","10.067.0.42","2001:db8::1","203.0.113.1","private-lan.test"})
+        for(String invalid:new String[]{"10.67.0.42/24","10.067.0.42","10.66.0.42","10.67.255.255","2001:db8::1","203.0.113.1","private-lan.test"})
             expectBad(()->OriginalGoCommandArgs.withExpectedLease4(v6,invalid));
         RootConnectionSettings previous=savedRoute("full","",false);
         check(previous.m0Options().getProperty(RootM0ConnectionOptions.EXPECTED_LEASE4)==null,"old preset still automatic");

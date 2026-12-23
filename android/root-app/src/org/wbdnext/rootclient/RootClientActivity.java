@@ -1626,7 +1626,7 @@ public final class RootClientActivity extends Activity {
         serverPort.setText("443");
         expectedLease4Field=input(pane,"固定隧道 IPv4（可选）",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         expectedLease4Field.setContentDescription("M0_EXPECTED_LEASE4");
-        pane.addView(text("填服务端为本机预留的地址，例如 10.67.0.42。留空自动分配。",13,MUTED,false));
+        pane.addView(text("可申请 10.67 的地址，例如 10.67.0.42。留空从自动地址池分配。",13,MUTED,false));
         pane=section(pages[3],"传输参数","下次连接生效。");
         outerMTUField=input(pane,"外层 MTU（576–1500，默认1350）",
             InputType.TYPE_CLASS_NUMBER);

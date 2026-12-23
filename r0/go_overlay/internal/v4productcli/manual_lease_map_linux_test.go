@@ -88,6 +88,11 @@ func TestAutomaticPoolAndDeviceReservationTogether(t *testing.T){
  static:=put("static-auto.json","[{\"username\":\"alice\",\"installation-id\":\"01000000000000000000000000000000\",\"lease4\":\"10.67.0.42/32\"}]")
  args:=[]string{"--raw-interface","underlay0","--local-ip","10.25.0.1","--server-name","private-lan.test","--route-key-hex",strings.Repeat("15",32),"--tls-cert","fixture-cert.pem","--tls-key","fixture-key.pem","--users-file",users,"--tun-ipv4","10.66.0.1/15","--lease-pool","10.66.128.0/17","--auto-client-reservations-file",static}
  c,e:=parse("server",args);if e!=nil{t.Fatal(e)}
+ wrongPool:=append([]string(nil),args...)
+ for i,a:=range wrongPool{if a=="--lease-pool"{wrongPool[i+1]="10.67.128.0/17"}}
+ if _,err:=parse("server",wrongPool);err==nil||!strings.Contains(err.Error(),"pool inside 10.66.0.0/16"){
+  t.Fatalf("dual-range server accepted a 10.67 automatic pool: %v",err)
+ }
  managed:=managedServerConfig{
   Listen:"10.25.0.1:443",RawInterface:"underlay0",ServerName:"private-lan.test",
   RouteKeyFile:put("fixture-route-key.hex",strings.Repeat("15",32)),
@@ -107,13 +112,15 @@ func TestAutomaticPoolAndDeviceReservationTogether(t *testing.T){
   if cc.autoClientReservations[key]!=want{t.Fatal("managed JSON did not preserve the exact device reservation")}
  }
  reg,e:=logicaltunnel.NewLeaseRegistry(cc.leasePool,4096);if e!=nil{t.Fatal(e)}
- allocate:=originalV4AutomaticLease(reg,cc.autoClientReservations)
+ allocate:=originalV4AutomaticLease(reg,cc)
  for _,row:=range []struct{user string; n byte; fixed bool}{
   {"alice",1,true},{"alice",2,false},{"bob",1,false},{"alice",1,true},
  }{
   install:=logicaltunnel.InstallationID{row.n}
   tunnel:=logicaltunnel.DerivedTunnelID(row.user,install)
   request:=realityfront.AdmissionRequest{Username:row.user,AutoLease:true,TunnelID:tunnel[:],InstallationID:install[:]}
+  request.LeaseEpoch=[16]byte{row.n}
+  if row.fixed{request.RequestedLease4=netip.MustParseAddr("10.67.0.42")}
   assigned,e:=allocate(request);if e!=nil{t.Fatal(e)}
   lease:=netip.MustParsePrefix(assigned)
   if row.fixed {
@@ -137,6 +144,13 @@ func TestExpectedClientLease4CLIAndOSBoundary(t *testing.T){
  if !c.autoIP||c.expectedLease4.String()!="10.67.0.42"||c.tunCIDR!="169.254.240.1/32"{
   t.Fatal("the fixed setting changed the automatic request or populated the TUN address before authorization")
  }
+ requested:=append(append([]string(nil),args...),"--request-lease4","10.67.0.42/32")
+ r,e:=parse("client",requested)
+ if e!=nil||!r.autoIP||r.requestedLease4.String()!="10.67.0.42"||r.expectedLease4!=r.requestedLease4||r.tunCIDR!="169.254.240.1/32"{
+  t.Fatalf("explicit request must travel via auto-IP, never install a self-assigned address: %v",e)
+ }
+ invalid:=append(append([]string(nil),args...),"--request-lease4","10.66.0.42")
+ if _,e:=parse("client",invalid);e==nil{t.Fatal("accepted a pool address as a fixed request")}
  // A wrong assignment must return before any access to the OS or TUN.
  if err:=configureAuthenticatedClientIPv4(nil,c.expectedLease4)("10.66.128.12/32");err==nil||!strings.Contains(err.Error(),"check the device reservation"){
   t.Fatalf("different authenticated lease reached operating system setup: %v",err)
@@ -150,178 +164,73 @@ func TestExpectedClientLease4CLIAndOSBoundary(t *testing.T){
  }
 }
 
-// Exercise the production configuration and post-auth allocation functions in
-// one registry. Synthetic requests enter at the normal authenticated identity
-// seam; this fixture never opens a root device, listener or tunnel.
+// Replay the actual authenticated allocation callback, with no listener or OS
+// setup. The same ID can move to the pool after a distinct cold epoch.
 func replayH3128ThreeClientOffers(t *testing.T, server managedServerConfig) {
 	server.TunIPv4 = "10.67.0.1/15"
 	server.LeasePool = "10.66.0.0/16"
-	serverArgs, cleanup, err := managedArgs(server)
-	if err != nil {
-		t.Fatal(err)
-	}
+	args, cleanup, err := managedArgs(server)
+	if err != nil { t.Fatal(err) }
 	defer cleanup()
-	policy, err := parse("server", serverArgs)
-	if err != nil {
-		t.Fatal(err)
+	c, err := parse("server", args)
+	if err != nil { t.Fatal(err) }
+	registry, err := logicaltunnel.NewLeaseRegistry(c.leasePool, 32)
+	if err != nil { t.Fatal(err) }
+	allocate := originalV4AutomaticLease(registry,c)
+	device := func(account string,n byte,epoch byte) realityfront.AdmissionRequest {
+		id:=logicaltunnel.InstallationID{n}
+		tunnel:=logicaltunnel.DerivedTunnelID(account,id)
+		return realityfront.AdmissionRequest{Username:account,AutoLease:true,InstallationID:id[:],
+			TunnelID:tunnel[:],LeaseEpoch:[16]byte{epoch}}
 	}
-	leases, err := logicaltunnel.NewLeaseRegistry(policy.leasePool, 4096)
-	if err != nil {
-		t.Fatal(err)
-	}
-	checkCredentials := originalV4CredentialCheck(policy)
-	allocate := originalV4AutomaticLease(leases, policy.autoClientReservations)
-	clients := []struct {
-		label, account string
-		install        logicaltunnel.InstallationID
-		expected       string
-		mustReject     bool
-	}{
-		{"alice-reserved", "alice", logicaltunnel.InstallationID{1}, "10.67.0.42", false},
-		{"alice-different-installation", "alice", logicaltunnel.InstallationID{2}, "", false},
-		{"bob-same-installation-bytes", "bob", logicaltunnel.InstallationID{1}, "10.67.0.42", true},
-	}
-	requests := make([]realityfront.AdmissionRequest, len(clients))
-	expected := make([]netip.Addr, len(clients))
-	assigned := make([]netip.Prefix, len(clients))
-	var reservedWithBlankSetting []string
-	for i, client := range clients {
-		installation := filepath.Join(t.TempDir(), "installation")
-		if err := os.WriteFile(installation, []byte(client.install.String()+"\n"), 0600); err != nil {
-			t.Fatal(err)
-		}
-		argv := []string{"--raw-interface", "underlay0", "--local-ip", "192.0.2.2",
-			"--local-port", "41031", "--peer-ip", "192.0.2.71", "--peer-port", "443",
-			"--server-name", "private-lan.test", "--route-key-hex", strings.Repeat("15", 32),
-			"--username", client.account, "--password", policy.users[client.account],
-			"--installation-id-file", installation}
-		if i == 0 {
-			reservedWithBlankSetting = append([]string(nil), argv...)
-		}
-		if client.expected != "" {
-			argv = append(argv, "--expected-lease4", client.expected)
-		}
-		settings, err := parse("client", argv)
-		if err != nil {
-			t.Fatalf("%s: %v", client.label, err)
-		}
-		if !settings.autoIP || settings.installation != client.install ||
-			!checkCredentials(settings.username, settings.password) {
-			t.Fatalf("%s: wrong ordinary auto-IP identity", client.label)
-		}
-		expected[i] = settings.expectedLease4
-		requests[i] = realityfront.AdmissionRequest{
-			Username: settings.username, AutoLease: settings.autoIP,
-			TunnelID: settings.tunnel[:], InstallationID: settings.installation[:],
-		}
-	}
-	offer := func(t *testing.T, i int) netip.Prefix {
-		t.Helper()
-		req := requests[i]
-		if err := originalV4SharedLeaseRequestAfterAuth(policy, req, true); err != nil {
-			t.Fatalf("fixture admission: %v", err)
-		}
-		raw, err := allocate(req)
-		if err != nil {
-			t.Fatal(err)
-		}
-		lease, err := netip.ParsePrefix(raw)
-		if err != nil || !lease.Addr().Is4() || lease.Bits() != 32 {
-			t.Fatalf("expected an IPv4 /32, got %q", raw)
-		}
-		return lease
-	}
-
-	t.Run("concurrent-offers", func(t *testing.T) {
-		for i, client := range clients {
-			i, client := i, client
-			t.Run(client.label, func(t *testing.T) {
+	clients:=[]realityfront.AdmissionRequest{device("alice",1,1),device("alice",2,1),device("bob",1,1)}
+	clients[0].RequestedLease4=netip.MustParseAddr("10.67.0.42")
+	leases:=make([]string,len(clients))
+	t.Run("three independent requests",func(t *testing.T){
+		for i:=range clients{
+			i:=i
+			t.Run(string(rune('A'+i)),func(t *testing.T){
 				t.Parallel()
-				lease := offer(t, i)
-				assigned[i] = lease
-				if i == 0 {
-					if lease.String() != "10.67.0.42/32" {
-						t.Fatalf("reserved installation got %s", lease)
-					}
-				} else if !policy.leasePool.Contains(lease.Addr()) {
-					t.Fatalf("unreserved installation got %s outside the 10.66 pool", lease)
+				raw,err:=allocate(clients[i]);if err!=nil{t.Fatal(err)}
+				leases[i]=raw
+				p:=netip.MustParsePrefix(raw)
+				if i==0&&p.Addr()!=clients[i].RequestedLease4||i!=0&&!c.leasePool.Contains(p.Addr()){
+					t.Fatalf("unexpected lease %s",p)
 				}
-				if client.mustReject {
-					// A conflicting local expectation must not install the
-					// authentic dynamic address, and cannot claim Alice's /32.
-					if err := configureAuthenticatedClientIPv4(nil, expected[i])(lease.String()); err == nil ||
-						!strings.Contains(err.Error(), "check the device reservation") {
-						t.Fatalf("client did not reject before OS setup: %v", err)
-					}
-					if err := checkExpectedClientLeaseBeforeOS(netip.Addr{}, lease.Addr()); err != nil {
-						t.Fatalf("clearing the expectation did not permit the dynamic lease: %v", err)
-					}
-				} else if err := checkExpectedClientLeaseBeforeOS(expected[i], lease.Addr()); err != nil {
-					t.Fatal(err)
-				}
-				t.Logf("offer=%s expected=%q reject_wrong_setting=%t", lease, client.expected, client.mustReject)
+				t.Logf("lease: %s",p)
 			})
 		}
 	})
-	if !assigned[0].IsValid() || !assigned[1].IsValid() || !assigned[2].IsValid() ||
-		assigned[0] == assigned[1] || assigned[0] == assigned[2] || assigned[1] == assigned[2] {
-		t.Fatalf("expected three distinct leases: %v", assigned)
+	if leases[0]==""||leases[1]==""||leases[2]==""||leases[0]==leases[1]||leases[0]==leases[2]||leases[1]==leases[2]{
+		t.Fatalf("expected three distinct live leases: %v",leases)
 	}
-	for i := len(clients) - 1; i >= 0; i-- {
-		if renewed := offer(t, i); renewed != assigned[i] {
-			t.Fatalf("%s: reconnect changed lease %s to %s", clients[i].label, assigned[i], renewed)
+	t.Run("fixed reservation not selected by blank request",func(t *testing.T){
+		auto:=clients[0]
+		auto.RequestedLease4=netip.Addr{}
+		if _,err:=allocate(auto);err!=logicaltunnel.ErrLeaseAddressChangeWhileActive{
+			t.Fatalf("live rotation unexpectedly changes address: %v",err)
 		}
-	}
-	t.Log("three distinct IPv4 addresses; reversed reconnect order preserved them")
-	t.Run("clear-expectation-and-revoke-server-reservation", func(t *testing.T) {
-		settings, err := parse("client", reservedWithBlankSetting)
-		if err != nil {
-			t.Fatal(err)
+		auto.LeaseEpoch=[16]byte{2}
+		raw,err:=allocate(auto)
+		if err!=nil||!c.leasePool.Contains(netip.MustParsePrefix(raw).Addr()){
+			t.Fatalf("cold reconnect retaining same device did not use 10.66: %q, %v",raw,err)
 		}
-		req := realityfront.AdmissionRequest{Username: settings.username, AutoLease: settings.autoIP,
-			TunnelID: settings.tunnel[:], InstallationID: settings.installation[:]}
-		if !req.AutoLease || settings.expectedLease4.IsValid() ||
-			req.Username != requests[0].Username || settings.installation != clients[0].install ||
-			string(req.TunnelID) != string(requests[0].TunnelID) {
-			t.Fatal("clearing the field changed the automatic connection identity")
+		t.Logf("same device: %s -> %s without a fixed request",leases[0],raw)
+	})
+	t.Run("conflict never allocates a substitute",func(t *testing.T){
+		assigned:=netip.MustParseAddr("10.67.2.40")
+		first:=clients[1]
+		first.LeaseEpoch=[16]byte{2}
+		first.RequestedLease4=assigned
+		got,err:=allocate(first)
+		if err!=nil||got!="10.67.2.40/32"{t.Fatalf("free requested address: %q, %v",got,err)}
+		second:=clients[2]
+		second.LeaseEpoch=[16]byte{2}
+		second.RequestedLease4=assigned
+		if got,err:=allocate(second);got!=""||err!=logicaltunnel.ErrLeaseAddressInUse{
+			t.Fatalf("conflicting preference: %q, %v",got,err)
 		}
-		if err := originalV4SharedLeaseRequestAfterAuth(policy, req, true); err != nil {
-			t.Fatal(err)
-		}
-		stillFixed, err := allocate(req)
-		if err != nil || stillFixed != assigned[0].String() {
-			t.Fatalf("clearing the local field must not revoke the server reservation: %q, %v", stillFixed, err)
-		}
-		t.Logf("cleared local expectation, server reservation unchanged: %s", stillFixed)
-
-		// Model a fresh allocation service reading the updated configuration,
-		// not a reload or disconnect of an actual network session.
-		server.AutomaticClientReservations = nil
-		args, cleanup, err := managedArgs(server)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer cleanup()
-		updated, err := parse("server", args)
-		if err != nil {
-			t.Fatal(err)
-		}
-		registry, err := logicaltunnel.NewLeaseRegistry(updated.leasePool, 4096)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := originalV4SharedLeaseRequestAfterAuth(updated, req, true); err != nil {
-			t.Fatal(err)
-		}
-		assign := originalV4AutomaticLease(registry, updated.autoClientReservations)
-		raw, err := assign(req)
-		if err != nil {
-			t.Fatal(err)
-		}
-		got, err := netip.ParsePrefix(raw)
-		if err != nil || got.Bits() != 32 || !netip.MustParsePrefix("10.66.0.0/16").Contains(got.Addr()) {
-			t.Fatalf("reservation removal did not return a 10.66/16 pool /32: %q", raw)
-		}
-		t.Logf("same installation after server reservation removal: %s", got)
+		unchanged,err:=allocate(clients[2])
+		if err!=nil||unchanged!=leases[2]{t.Fatalf("conflict changed existing pool lease: %q, %v",unchanged,err)}
 	})
 }

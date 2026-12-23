@@ -18,7 +18,7 @@
   "usage": {
     "cli": "WBD.exe --install-drivers：共用 GUI 安装方法，输出 driver-install-result.txt；无自动卸载其他应用驱动",
     "config": "Portable管理配置/owned WAL；故障恢复仅native Go接口",
-    "gui": "WinXDP/Wintun 安装、重新检测；配置和 owned WAL 恢复仍使用原GUI"
+    "gui": "WinXDP/Wintun 安装、重新检测；配置和 owned WAL 恢复仍使用原GUI 隧道 IPv4 填 10.67 地址可申请固定地址；留空自动分配。"
   },
   "code_refs": [
     "r0/go_overlay/assembly/manifest.json",
@@ -34,7 +34,8 @@
     "docs/handoff/CURRENT_INTEGRATION.md",
     "docs/devlog/M0/20261216-M0-H2960-PACKAGE-GUI-AUDIT.md",
     "docs/evidence/M0/20261216-H2960-DELIVERY-RESULT.json",
-    "docs/devlog/M0/20261216-M0-H2961-DELIVERY-CARD-AUDIT.md"
+    "docs/devlog/M0/20261216-M0-H2961-DELIVERY-CARD-AUDIT.md",
+    "docs/devlog/M0/H3129-EXPLICIT-PRIVATE-IPV4-REQUEST.md"
   ],
   "verification": [
     {

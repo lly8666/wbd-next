@@ -31,6 +31,10 @@ import (
 
 const (
     V4RecordVersion uint16 = 4
+    v4LeaseRequestVersion uint16 = 5 // protected request schema only, not the TLS or record version
+    v4RequestedIPv4Len = 4
+    v4AdmissionAddressInUse byte = 4
+    v4AdmissionAddressChangeWhileActive byte = 5
     v4ExtensionLen = 26 // fixed prefix, followed by the length-delimited settings
     v4ClientQoSTLV = byte(1)
     v4SettingsLen = 4 // one mandatory ClientQoS TLV; no V2 or missing-settings fallback
@@ -612,8 +616,15 @@ func v4RequestWire(req AdmissionRequest,ext V4Extension)([]byte,error) {
     if err!=nil{return nil,err}
     block,err:=v4Encode(ext)
     if err!=nil{return nil,err}
-    binary.BigEndian.PutUint16(raw[4:6],V4RecordVersion)
-    return v4AppendEncryptedAdmissionPad(append(raw,block[:]...),rand.Reader)
+    var ip [v4RequestedIPv4Len]byte
+    if req.RequestedLease4.IsValid(){
+        if !req.AutoLease||!req.RequestedLease4.Is4()||req.RequestedLease4.IsUnspecified(){return nil,ErrAdmissionParams}
+        ip=req.RequestedLease4.As4()
+    }
+    binary.BigEndian.PutUint16(raw[4:6],v4LeaseRequestVersion)
+    // The address is a request-only application field. The reply and its
+    // established exporter context continue to use the original extension.
+    return v4AppendEncryptedAdmissionPad(append(append(raw,block[:]...),ip[:]...),rand.Reader)
 }
 func v4ReadExtension(r io.Reader,prefix []byte)(V4Extension,error){
     if len(prefix)!=v4ExtensionLen{return V4Extension{},ErrAdmissionParams}
@@ -628,7 +639,7 @@ func v4ReadRequest(r io.Reader)(AdmissionRequest,V4Extension,error) {
     var zero V4Extension
     var hdr [admissionRequestLen]byte
     if _,err:=io.ReadFull(r,hdr[:]);err!=nil{return AdmissionRequest{},zero,err}
-    if binary.BigEndian.Uint16(hdr[4:6])!=V4RecordVersion {return AdmissionRequest{},zero,ErrAdmissionVersion}
+    if binary.BigEndian.Uint16(hdr[4:6])!=v4LeaseRequestVersion {return AdmissionRequest{},zero,ErrAdmissionVersion}
     tunnelLen:=int(binary.BigEndian.Uint16(hdr[9:11]))
     userLen:=int(binary.BigEndian.Uint16(hdr[11:13]))
     passLen:=int(binary.BigEndian.Uint16(hdr[13:15]))
@@ -645,12 +656,18 @@ func v4ReadRequest(r io.Reader)(AdmissionRequest,V4Extension,error) {
     if _,err:=io.ReadFull(r,suffix);err!=nil{return AdmissionRequest{},zero,err}
     ext,err:=v4ReadExtension(r,suffix[len(suffix)-v4ExtensionLen:])
     if err!=nil{return AdmissionRequest{},zero,err}
+    var ip [v4RequestedIPv4Len]byte
+    if _,err=io.ReadFull(r,ip[:]);err!=nil{return AdmissionRequest{},zero,err}
     if err=v4ConsumeEncryptedAdmissionPad(r);err!=nil{return AdmissionRequest{},zero,err}
     base:=append(append([]byte{},hdr[:]...),suffix[:len(suffix)-v4ExtensionLen]...)
     binary.BigEndian.PutUint16(base[4:6],RecordVersionV3)
     req,err:=readAdmissionRequest(bytes.NewReader(base))
     if err!=nil{return AdmissionRequest{},zero,err}
     req.RecordVersion=V4RecordVersion
+    if ip!=[v4RequestedIPv4Len]byte{}{
+        if !req.AutoLease{return AdmissionRequest{},zero,ErrAdmissionParams}
+        req.RequestedLease4=netip.AddrFrom4(ip)
+    }
     return req,ext,nil
 }
 
@@ -681,6 +698,8 @@ func v4ReadReply(r io.Reader,req AdmissionRequest)(AdmissionResult,V4Extension,e
         switch header[0] {
         case admissionAuthFail:return AdmissionResult{},zero,ErrAdmissionAuth
         case admissionVersionFail:return AdmissionResult{},zero,ErrAdmissionVersion
+        case v4AdmissionAddressInUse:return AdmissionResult{},zero,logicaltunnel.ErrLeaseAddressInUse
+        case v4AdmissionAddressChangeWhileActive:return AdmissionResult{},zero,logicaltunnel.ErrLeaseAddressChangeWhileActive
         default:return AdmissionResult{},zero,ErrAdmissionParams
         }
     }
@@ -702,6 +721,9 @@ func v4ReadReply(r io.Reader,req AdmissionRequest)(AdmissionResult,V4Extension,e
     answer,err:=readAdmissionReply(bytes.NewReader(original),expectedReq)
     if err!=nil{return AdmissionResult{},zero,err}
     answer.RecordVersion=V4RecordVersion
+    if req.RequestedLease4.IsValid()&&answer.Lease4!=netip.PrefixFrom(req.RequestedLease4,32).String(){
+        return AdmissionResult{},zero,fmt.Errorf("%w: server did not assign the requested IPv4",ErrAdmissionParams)
+    }
     return answer,ext,nil
 }
 
@@ -763,6 +785,8 @@ func androidAdmissionStage(name string,err error){
     case errors.Is(err,context.DeadlineExceeded)||errors.As(err,&ne)&&ne.Timeout():class="TIMEOUT"
     case errors.Is(err,io.EOF)||errors.Is(err,io.ErrUnexpectedEOF):class="PEER_CLOSED"
     case errors.Is(err,ErrAdmissionAuth):class="AUTH_REJECTED"
+    case errors.Is(err,logicaltunnel.ErrLeaseAddressInUse):class="LEASE4_ADDRESS_IN_USE"
+    case errors.Is(err,logicaltunnel.ErrLeaseAddressChangeWhileActive):class="LEASE4_STOP_PREVIOUS"
     case errors.Is(err,ErrAdmissionVersion):class="VERSION_REJECTED"
     case errors.Is(err,ErrAdmissionUnsupported)||errors.Is(err,ErrAdmissionParams):class="POLICY_REJECTED"
     }
@@ -783,7 +807,7 @@ func EstablishClientV4(ctx context.Context,conn net.Conn,cfg ClientAdmissionConf
     lane:=cfg.LaneID
     if lane==0 {lane=1}
     req:=AdmissionRequest{
-        AutoLease:cfg.AutoLease,DesiredLanes:cfg.DesiredLanes,
+        AutoLease:cfg.AutoLease,DesiredLanes:cfg.DesiredLanes,RequestedLease4:cfg.RequestedLease4,
         InstallationID:append([]byte(nil),cfg.InstallationID...),
         RecordVersion:V4RecordVersion,Policy:cfg.Policy,LaneID:lane,
         TunnelID:append([]byte(nil),cfg.TunnelID...),ClientLimit:cfg.ClientLimit,
@@ -1096,6 +1120,9 @@ func EstablishServerV4(ctx context.Context,assoc *faketcp.ServerAssociation,cfg 
     // finish is idempotent; the authenticated successful branch explicitly
     // commits only after protected reply and DetachTransition both succeed.
     defer finish(false)
+    // This is a local generation token from the existing verified server
+    // lifecycle, not a client claim.
+    req.LeaseEpoch=epoch
     lease:=""
     manualLease,manualErr:=v4ServerSelectedAdmissionLease4(opt.ManualLease4,opt.ManualLeases4,req.Username,req.AutoLease,cfg.AllocateLease!=nil)
     if manualErr!=nil{
@@ -1116,7 +1143,10 @@ func EstablishServerV4(ctx context.Context,assoc *faketcp.ServerAssociation,cfg 
             }
             lease,err=cfg.AllocateLease(req)
             if err!=nil || lease=="" {
-                _=v4WriteFailure(tlsConn,admissionParamFail);return nil,errors.Join(ErrAdmissionParams,err)
+                status:=admissionParamFail
+                if errors.Is(err,logicaltunnel.ErrLeaseAddressInUse){status=v4AdmissionAddressInUse}
+                if errors.Is(err,logicaltunnel.ErrLeaseAddressChangeWhileActive){status=v4AdmissionAddressChangeWhileActive}
+                _=v4WriteFailure(tlsConn,status);return nil,errors.Join(ErrAdmissionParams,err)
             }
         }
     }

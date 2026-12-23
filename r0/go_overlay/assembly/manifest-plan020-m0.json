@@ -4,6 +4,66 @@
   "rust_source": "76f3fd695c0be4d5ad6bf447ead52ee0bc7b672f",
   "operations": [
     {
+      "kind": "create",
+      "path": "internal/realityfront/admission_v4_ipv4_lease_test.go",
+      "overlay_path": "r0/go_overlay/internal/realityfront/admission_v4_ipv4_lease_test.go",
+      "result_blob": "ff0e992b0c0b2511e06930d7a70c46daa5b3640b"
+    },
+    {
+      "kind": "create",
+      "path": "internal/logicaltunnel/requested_lease_test.go",
+      "overlay_path": "r0/go_overlay/internal/logicaltunnel/requested_lease_test.go",
+      "result_blob": "003a4bef1bcb57f926f7513f81c035889008f5a0"
+    },
+    {
+      "kind": "replace",
+      "path": "internal/logicaltunnel/lease_registry.go",
+      "original_blob": "c7e373261b2547ba970f85e8bfb56eefbe90f8ff",
+      "patches": [
+        {
+          "find": "\t\"encoding/binary\"\n",
+          "replace": "\t\"encoding/binary\"\n\t\"errors\"\n"
+        },
+        {
+          "find": "const AutomaticLeaseTTL = 7 * 24 * time.Hour\n",
+          "replace": "const AutomaticLeaseTTL = 7 * 24 * time.Hour\n\nvar (\n\tErrLeaseAddressInUse = errors.New(\"requested IPv4 is already in use\")\n\tErrLeaseAddressChangeWhileActive = errors.New(\"stop the current session before changing its IPv4 address\")\n)\n"
+        },
+        {
+          "find": "\tlease   Lease\n\texpires time.Time\n",
+          "replace": "\tlease   Lease\n\texpires time.Time\n\tepoch   [16]byte // private local logical-session ID; zero for legacy allocation\n"
+        },
+        {
+          "find": "func (s *LeaseRegistry) Acquire(account string, installation InstallationID, requested TunnelID) (Lease, error) {\n\tif _, err := identityKey",
+          "replace": "func (s *LeaseRegistry) Acquire(account string, installation InstallationID, requested TunnelID) (Lease, error) {\n\treturn s.acquire(account, installation, requested, netip.Addr{}, [16]byte{})\n}\n\n// AcquireRequested serves the explicit address intent of an authenticated\n// logical session. The caller has checked the allowed private fixed range\n// and its local/static addresses. A live epoch must keep its existing address.\nfunc (s *LeaseRegistry) AcquireRequested(account string, installation InstallationID, requested TunnelID, preferred netip.Addr, epoch [16]byte) (Lease, error) {\n\tif epoch == [16]byte{} || (preferred.IsValid() && (!preferred.Is4() || !preferred.IsPrivate() || s.pool.Contains(preferred))) {\n\t\treturn Lease{}, ErrInvalidPool\n\t}\n\treturn s.acquire(account, installation, requested, preferred, epoch)\n}\n\nfunc (s *LeaseRegistry) acquire(account string, installation InstallationID, requested TunnelID, preferred netip.Addr, epoch [16]byte) (Lease, error) {\n\tif _, err := identityKey"
+        },
+        {
+          "find": "\t// Same installation renews its lease; its in-flight packets retain their address.\n\tif existing, ok := s.byID[requested]; ok {\n\t\texisting.expires = now.Add(AutomaticLeaseTTL)\n\t\ts.byID[requested] = existing\n\t\treturn existing.lease.Clone(), nil\n\t}\n\tfor id, existing := range s.byID {\n\t\tif now.Before(existing.expires) {",
+          "replace": "\tcurrent, assigned := s.byID[requested]\n\tif assigned {\n\t\tcurrentAddress, err := current.lease.Config.LeaseIPv4()\n\t\tif err != nil {\n\t\t\treturn Lease{}, err\n\t\t}\n\t\tsame := epoch == [16]byte{} || (preferred.IsValid() && preferred == currentAddress) ||\n\t\t\t(!preferred.IsValid() && s.pool.Contains(currentAddress))\n\t\tif same {\n\t\t\tcurrent.expires = now.Add(AutomaticLeaseTTL)\n\t\t\tif epoch != [16]byte{} {\n\t\t\t\tcurrent.epoch = epoch\n\t\t\t}\n\t\t\ts.byID[requested] = current\n\t\t\treturn current.lease.Clone(), nil\n\t\t}\n\t\tif current.epoch == epoch {\n\t\t\treturn Lease{}, ErrLeaseAddressChangeWhileActive\n\t\t}\n\t}\n\tfor id, existing := range s.byID {\n\t\tif id == requested || now.Before(existing.expires) {"
+        },
+        {
+          "find": "\tif len(s.byID) >= s.max {\n\t\treturn Lease{}, ErrPoolExhausted\n\t}\n\tbase := s.pool.Addr().As4()\n\ttotal := uint64(1) << uint(32-s.pool.Bits())\n\toffset, err := rand.Int(rand.Reader, new(big.Int).SetUint64(total-2))\n\tif err != nil {\n\t\treturn Lease{}, err\n\t}\n\tn := offset.Uint64() + 1\n\tvar address netip.Addr\n\tfor attempts := 0; attempts <= len(s.used); attempts++ {\n\t\tvar raw [4]byte\n\t\tbinary.BigEndian.PutUint32(raw[:], binary.BigEndian.Uint32(base[:])+uint32(n))\n\t\tcandidate := netip.AddrFrom4(raw)\n\t\tif _, used := s.used[candidate]; !used && !candidate.IsUnspecified() && !candidate.IsMulticast() {\n\t\t\taddress = candidate\n\t\t\tbreak\n\t\t}\n\t\tn++\n\t\tif n >= total-1 {\n\t\t\tn = 1\n\t\t}\n\t}\n\tif !address.IsValid() {\n\t\treturn Lease{}, ErrPoolExhausted\n\t}\n\tlease := Lease{Account: account, InstallationID: installation, Config: TunnelConfig{TunnelID: requested, Address4: netip.PrefixFrom(address, 32).String(), Routes4: []string{\"0.0.0.0/0\"}}}\n\ts.byID[requested] = timedLease{lease: lease, expires: now.Add(AutomaticLeaseTTL)}",
+          "replace": "\tif !assigned && len(s.byID) >= s.max {\n\t\treturn Lease{}, ErrPoolExhausted\n\t}\n\taddress := preferred\n\tif preferred.IsValid() {\n\t\tif owner, used := s.used[preferred]; used && owner != requested {\n\t\t\treturn Lease{}, ErrLeaseAddressInUse\n\t\t}\n\t} else {\n\t\tbase := s.pool.Addr().As4()\n\t\ttotal := uint64(1) << uint(32-s.pool.Bits())\n\t\toffset, err := rand.Int(rand.Reader, new(big.Int).SetUint64(total-2))\n\t\tif err != nil {\n\t\t\treturn Lease{}, err\n\t\t}\n\t\tn := offset.Uint64() + 1\n\t\tfor attempts := 0; attempts <= len(s.used); attempts++ {\n\t\t\tvar raw [4]byte\n\t\t\tbinary.BigEndian.PutUint32(raw[:], binary.BigEndian.Uint32(base[:])+uint32(n))\n\t\t\tcandidate := netip.AddrFrom4(raw)\n\t\t\tif _, used := s.used[candidate]; !used && !candidate.IsUnspecified() && !candidate.IsMulticast() {\n\t\t\t\taddress = candidate\n\t\t\t\tbreak\n\t\t\t}\n\t\t\tn++\n\t\t\tif n >= total-1 {\n\t\t\t\tn = 1\n\t\t\t}\n\t\t}\n\t}\n\tif !address.IsValid() {\n\t\treturn Lease{}, ErrPoolExhausted\n\t}\n\tif assigned {\n\t\toldAddress, err := current.lease.Config.LeaseIPv4()\n\t\tif err != nil {\n\t\t\treturn Lease{}, err\n\t\t}\n\t\tdelete(s.used, oldAddress)\n\t}\n\tlease := Lease{Account: account, InstallationID: installation, Config: TunnelConfig{TunnelID: requested, Address4: netip.PrefixFrom(address, 32).String(), Routes4: []string{\"0.0.0.0/0\"}}}\n\ts.byID[requested] = timedLease{lease: lease, expires: now.Add(AutomaticLeaseTTL), epoch: epoch}"
+        }
+      ],
+      "result_blob": "41897d2489c89323298ebbc9711fe0f5eb845890"
+    },
+    {
+      "kind": "replace",
+      "path": "internal/realityfront/admission.go",
+      "original_blob": "c7ea84c1555446c56d9bc7c3a7de6962425524bc",
+      "patches": [
+        {
+          "find": "type AdmissionRequest struct {\n\tAutoLease      bool",
+          "replace": "type AdmissionRequest struct {\n\tAutoLease      bool\n\tRequestedLease4 netip.Addr // V4 TLS-protected address preference, never an assignment\n\tLeaseEpoch [16]byte // set locally by the authenticated server; never decoded from the wire"
+        },
+        {
+          "find": "type ClientAdmissionConfig struct {\n\tAutoLease      bool",
+          "replace": "type ClientAdmissionConfig struct {\n\tAutoLease      bool\n\tRequestedLease4 netip.Addr // empty requests a normal automatic lease"
+        }
+      ],
+      "result_blob": "2740acb7b8080bd03118ba6f915cb5dbe63cb63e"
+    },
+    {
       "kind": "replace",
       "path": "internal/faketcp/npcap.go",
       "original_blob": "b8ad7d7c0c587071a7ea3c11e05a21eb5d94406b",
@@ -34,7 +94,7 @@
       "kind": "replace",
       "path": "cmd/wbd-client/main_windows.go",
       "original_blob": "57f0e5a2d9d3187f36edfa77ec5da8031e9e5cbc",
-      "result_blob": "5a64b5e221b1544be33dd9cb55e62ab4ad6a9300",
+      "result_blob": "84ea898ef4c53d696a82e32ff808110d0b68bfb0",
       "patches": [
         {
           "find": "\tflag.Parse()",
@@ -423,6 +483,14 @@
         {
           "find": "CNDomainDirect:*cnDomainDirect,CNRulesFile:",
           "replace": "CNDomainDirect:*cnDomainDirect,CNSystemDNS:*cnSystemDNS,CNRulesFile:"
+        },
+        {
+          "find": "\tautoLease := *leaseText == \"\"\n\tif autoLease {",
+          "replace": "\tleaseChoice := strings.TrimSpace(*leaseText)\n\tvar requestedLease4 netip.Addr\n\tif candidate,e := netip.ParseAddr(strings.TrimSuffix(leaseChoice,\"/32\"));e==nil&&candidate.Is4() {\n\t\tb:=candidate.As4()\n\t\tif b[0]==10&&b[1]==67 {\n\t\t\tif (b[2]==0&&b[3]==0)||(b[2]==255&&b[3]==255) {\n\t\t\t\treturn errors.New(\"lease4 must be a 10.67 host address, not the network or broadcast\")\n\t\t\t}\n\t\t\tif !*nativeV4Product&&!*checkConfig {\n\t\t\t\treturn errors.New(\"a fixed 10.67 request requires the current Windows native client\")\n\t\t\t}\n\t\t\trequestedLease4=candidate\n\t\t}\n\t}\n\tautoLease := leaseChoice == \"\" || requestedLease4.IsValid()\n\tif autoLease {"
+        },
+        {
+          "find": "Lease4:leasePrefix,AutoLease:autoLease,RecordCipher:suite,",
+          "replace": "Lease4:leasePrefix,AutoLease:autoLease,RequestedLease4:requestedLease4,RecordCipher:suite,"
         }
       ]
     },
@@ -1635,7 +1703,7 @@
       "kind": "create",
       "path": "cmd/wbd-client/m0_native_v4_dispatch_windows.go",
       "overlay_path": "r0/go_overlay/cmd/wbd-client/m0_native_v4_dispatch_windows.go",
-      "result_blob": "65d158dfb28fffbe0e789ba9212499af3b3aefff"
+      "result_blob": "1aa281eae785c2d0d3c67af37dd7f97dcbfea19f"
     },
     {
       "kind": "create",
@@ -1647,7 +1715,7 @@
       "kind": "create",
       "path": "cmd/wbd-client/m0_native_v4_windows.go",
       "overlay_path": "r0/go_overlay/cmd/wbd-client/m0_native_v4_windows.go",
-      "result_blob": "871ca290339410b65f3fbbf25f0d808e0ab05bc4"
+      "result_blob": "1093d7a892ad4d4ebd2e553a4a8e2428a8b910a1"
     },
     {
       "kind": "create",
@@ -1725,7 +1793,7 @@
       "kind": "create",
       "path": "cmd/wbd-client/m0_native_v4_game_windows.go",
       "overlay_path": "r0/go_overlay/cmd/wbd-client/m0_native_v4_game_windows.go",
-      "result_blob": "72a2be75d6200ac7fe86dd267f07a85322c93045"
+      "result_blob": "76a5eebc5851d7a34cb33cae816d2df3371249cf"
     },
     {
       "kind": "create",
@@ -1979,13 +2047,13 @@
       "kind": "create",
       "path": "internal/realityfront/admission_v4.go",
       "overlay_path": "r0/go_overlay/internal/realityfront/admission_v4.go",
-      "result_blob": "d50cedbab8704520a11c088eebea81bd45723400"
+      "result_blob": "36dd09f45904da0a67c3745474c77d0b0371d0c9"
     },
     {
       "kind": "create",
       "path": "internal/v4productcli/linux.go",
       "overlay_path": "r0/go_overlay/internal/v4productcli/linux.go",
-      "result_blob": "9cc3b43302d7eefb65ee33fdbbbd457d67ba890a"
+      "result_blob": "ad92671242640a1ce28f4284ca09f2a01715f499"
     },
     {
       "kind": "replace",
@@ -2066,13 +2134,13 @@
       "kind": "create",
       "path": "internal/v4productcli/game_linux.go",
       "overlay_path": "r0/go_overlay/internal/v4productcli/game_linux.go",
-      "result_blob": "c5993ecb6ff5185197f78a329a547296d508e930"
+      "result_blob": "23a02db4ef8205917a92531a4d6b2d62a6c10e40"
     },
     {
       "kind": "create",
       "path": "internal/v4productcli/manual_lease_map_linux_test.go",
       "overlay_path": "r0/go_overlay/internal/v4productcli/manual_lease_map_linux_test.go",
-      "result_blob": "970f03dbdb7c7bff6ae19965cf03c2e08bf4761d"
+      "result_blob": "64d7b286386017d86b111eda51ad27d4e4476244"
     },
     {
       "kind": "create",

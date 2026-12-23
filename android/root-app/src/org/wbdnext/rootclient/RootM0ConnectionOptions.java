@@ -59,9 +59,10 @@ final class RootM0ConnectionOptions {
         if(ServerAddress.isIPv4Literal(ip)){
             String[] parts=ip.split("\\.");
             int a=Integer.parseInt(parts[0]),b=Integer.parseInt(parts[1]);
-            if(a==10||a==172&&b>=16&&b<=31||a==192&&b==168)return ip;
+            int c=Integer.parseInt(parts[2]),d=Integer.parseInt(parts[3]);
+            if(a==10&&b==67&&(c!=0||d!=0)&&(c!=255||d!=255))return ip;
         }
-        throw new IllegalArgumentException("固定隧道 IPv4 须为一个私网地址（可带 /32）");
+        throw new IllegalArgumentException("固定隧道 IPv4 须为一个 10.67 主机地址（可带 /32）");
     }
 
     static void writeExpectedLease4(Properties p,String raw) {

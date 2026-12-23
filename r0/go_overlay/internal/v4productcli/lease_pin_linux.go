@@ -111,6 +111,27 @@ func parseExpectedClientLease4(raw string) (netip.Addr, error) {
 	return address, nil
 }
 
+func isRequestedPrivateIPv4(address netip.Addr) bool {
+	if !address.Is4() {
+		return false
+	}
+	b := address.As4()
+	return b[0] == 10 && b[1] == 67 &&
+		(b[2] != 0 || b[3] != 0) && (b[2] != 255 || b[3] != 255)
+}
+
+func parseRequestedLease4(raw string) (netip.Addr, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return netip.Addr{}, nil
+	}
+	a, err := netip.ParseAddr(strings.TrimSuffix(raw, "/32"))
+	if err != nil || !isRequestedPrivateIPv4(a) {
+		return netip.Addr{}, fmt.Errorf("request-lease4 requires one 10.67 IPv4 host, optionally /32")
+	}
+	return a, nil
+}
+
 func expectedClientLease4Matches(expected, assigned netip.Addr) error {
 	if expected.IsValid() && expected != assigned {
 		return fmt.Errorf("server assigned IPv4 %s; expected %s (check the device reservation)", assigned, expected)

@@ -109,6 +109,7 @@ type config struct{
     tunnel [16]byte
     autoIP bool
     expectedLease4 netip.Addr
+    requestedLease4 netip.Addr
     installation [16]byte
     leasePool netip.Prefix
     manualClientLease4 netip.Prefix // server-local manual /32, authenticated generations only
@@ -242,9 +243,10 @@ func parse(role string,args []string)(config,error){
     routeFile:=flags.String("route-key-hex-file","","mode-0600 route key hex file, no symlinks")
     tunnel:=flags.String("tunnel-id","","manual 16B tunnel-id (auto-ip derives from installation)")
     autoIP:=flags.Bool("auto-ip",false,"client protected automatic IPv4 assignment")
-    var expectedLease4 string
+    var expectedLease4,requestedLease4 string
     if role=="client"{
-        flags.StringVar(&expectedLease4,"expected-lease4","","private IPv4 [/32] that the server must assign; blank allows any authorized auto lease")
+        flags.StringVar(&expectedLease4,"expected-lease4","","check a server-assigned IPv4 locally; does not request an address")
+        flags.StringVar(&requestedLease4,"request-lease4","","optional 10.67 IPv4 host to request; blank uses the automatic pool")
     }
     installPath:=flags.String("installation-id-file",".wbd-next-installation-id","portable 0600 installation identity")
     leasePool:=flags.String("lease-pool","","server memory-only 7-day IPv4 pool CIDR")
@@ -430,10 +432,17 @@ func parse(role string,args []string)(config,error){
     if role=="client"{
         expected, err:=parseExpectedClientLease4(expectedLease4)
         if err!=nil{return c,err}
-        if expected.IsValid()&&(!c.autoIP||*tunCIDR!=""){
-            return c,fmt.Errorf("expected-lease4 requires server-authorized auto-ip without an explicit tun-ipv4")
+        preferred,err:=parseRequestedLease4(requestedLease4)
+        if err!=nil{return c,err}
+        if (expected.IsValid()||preferred.IsValid())&&(!c.autoIP||*tunCIDR!=""){
+            return c,fmt.Errorf("expected-lease4 and request-lease4 requires server-authorized auto-ip without an explicit tun-ipv4")
+        }
+        if preferred.IsValid(){
+            if expected.IsValid()&&expected!=preferred{return c,fmt.Errorf("requested and expected IPv4 values differ")}
+            expected=preferred
         }
         c.expectedLease4=expected
+        c.requestedLease4=preferred
     }
     if role=="server"{
         if c.autoIP{return c,fmt.Errorf("auto-ip client-only; configure server lease-pool")}
@@ -580,6 +589,10 @@ func parse(role string,args []string)(config,error){
         }
     }
     if role=="server"&&c.leasePool.IsValid(){
+        if tunPrefix.Masked()==netip.MustParsePrefix("10.66.0.0/15")&&
+            (c.leasePool.Bits()<16||!netip.MustParsePrefix("10.66.0.0/16").Contains(c.leasePool.Addr())){
+            return c,fmt.Errorf("10.66.0.0/15 needs an explicit automatic lease-pool inside 10.66.0.0/16")
+        }
         if !tunPrefix.Contains(c.leasePool.Addr())||
            tunPrefix.Bits()>c.leasePool.Bits()||
            c.leasePool.Contains(tunPrefix.Addr()){
@@ -1595,14 +1608,34 @@ func originalV4CredentialCheck(c config)func(string,string)bool{
         return ok&&subtle.ConstantTimeCompare([]byte(secret),[]byte(password))==1
     }
 }
-func originalV4AutomaticLease(reg *logicaltunnel.LeaseRegistry,reservations automaticClientReservations)func(realityfront.AdmissionRequest)(string,error){
+func originalV4AutomaticLease(reg *logicaltunnel.LeaseRegistry,c config)func(realityfront.AdmissionRequest)(string,error){
     if reg==nil{return nil}
+    tun,tunErr:=netip.ParsePrefix(c.tunCIDR)
+    fixedSpace:=netip.MustParsePrefix("10.67.0.0/16")
+    poolSpace:=netip.MustParsePrefix("10.66.0.0/16")
+    reserved:=make(map[netip.Addr]automaticClientKey,len(c.manualClientLeases4)+len(c.autoClientReservations)+1)
+    for _,raw:=range c.manualClientLeases4 {
+        if p,err:=netip.ParsePrefix(raw);err==nil{reserved[p.Addr()]=automaticClientKey{}}
+    }
+    if c.manualClientLease4.IsValid(){reserved[c.manualClientLease4.Addr()]=automaticClientKey{}}
+    for owner,p:=range c.autoClientReservations{reserved[p.Addr()]=owner}
     return func(req realityfront.AdmissionRequest)(string,error){
-        if lease,ok:=reservations.lookup(req.Username,req.InstallationID);ok{
-            if err:=originalV4VerifiedAutoTunnelAfterAuth(req);err!=nil{return "",err}
-            return lease.String(),nil
+        if err:=originalV4VerifiedAutoTunnelAfterAuth(req);err!=nil{return "",err}
+        id:=logicaltunnel.TunnelID([16]byte(req.TunnelID))
+        device:=logicaltunnel.InstallationID([16]byte(req.InstallationID))
+        wanted:=req.RequestedLease4
+        if wanted.IsValid(){
+            if tunErr!=nil||!fixedSpace.Contains(wanted)||!isRequestedPrivateIPv4(wanted)||
+                !tun.Contains(wanted)||wanted==tun.Addr()||
+                !c.leasePool.IsValid()||c.leasePool.Bits()<16||!poolSpace.Contains(c.leasePool.Masked().Addr()){
+                return "",fmt.Errorf("requested IPv4 requires an available 10.67 host on the server TUN and a configured 10.66 pool")
+            }
+            key:=automaticClientKey{username:req.Username,installation:[16]byte(device)}
+            if owner,taken:=reserved[wanted];taken&&owner!=key{return "",logicaltunnel.ErrLeaseAddressInUse}
         }
-        return realityfront.V4AllocateAutomaticLease(reg,req)
+        lease,e:=reg.AcquireRequested(req.Username,device,id,wanted,req.LeaseEpoch)
+        if e!=nil{return "",e}
+        return lease.Config.Address4,nil
     }
 }
 // The Linux kernel must confirm the exact authenticated /32 before Rust can
@@ -1902,7 +1935,7 @@ func runClient(ctx context.Context,c config,ifindex uint32,tun *ownedTun,
     cfg:=realityfront.ClientAdmissionConfig{
         TLS:realityfront.ClientConfig{ServerName:c.serverName,RouteKey:c.routeKey,VerifyServer:c.tlsVerifyServer,RootCAs:c.tlsRoots,Timeout:tlsBudget},
         Username:c.username,Password:c.password,TunnelID:c.tunnel[:],
-        AutoLease:c.autoIP,InstallationID:c.installation[:],
+        AutoLease:c.autoIP,InstallationID:c.installation[:],RequestedLease4:c.requestedLease4,
         ClientLimit:c.recordLimit,DesiredLanes:1,LaneID:1,Policy:policy,
     }
     nativeAdmissionStart:=time.Now()
@@ -2095,7 +2128,7 @@ func runServer(ctx context.Context,c config,ifindex uint32,tun *ownedTun,
             TLSConfig:&tls.Config{Certificates:[]tls.Certificate{certificate}},
             Timeout:15*time.Second},
         ExpectedUsername:c.username,ExpectedPassword:c.password,ServerLimit:c.recordLimit,
-        AllocateLease:originalV4AutomaticLease(leases,c.autoClientReservations),
+        AllocateLease:originalV4AutomaticLease(leases,c),
         ValidateRequest:func(req realityfront.AdmissionRequest)error{
             if len(req.TunnelID)!=16||req.DesiredLanes!=1||req.LaneID!=1{
                 return realityfront.ErrAdmissionParams
@@ -2363,7 +2396,7 @@ func runSharedMultiServer(
             TLSConfig:&tls.Config{Certificates:[]tls.Certificate{certificate}},
             Timeout:15*time.Second},
         ExpectedUsername:c.username,ExpectedPassword:c.password,
-        ServerLimit:c.recordLimit,AllocateLease:originalV4AutomaticLease(leases,c.autoClientReservations),
+        ServerLimit:c.recordLimit,AllocateLease:originalV4AutomaticLease(leases,c),
         ValidateRequest:func(req realityfront.AdmissionRequest)error{
             if len(req.TunnelID)!=16||req.DesiredLanes!=1||req.LaneID!=1{
                 return realityfront.ErrAdmissionParams

@@ -17,7 +17,7 @@
   },
   "usage": {
     "cli": "wbd-next help；install/config/status/clients/start/stop/restart/logs/uninstall/serve；双ISA普通CLI真实验收通过。 On the M0 experiment, config offers on/off/default/keep, and serve --full-cone=false overrides disk for that invocation.",
-    "config": "listen/server-name/users，route-key-hex-file；可选 raw-interface、tun-name、tun-ipv4、lease-pool、decoy、public-address；仍由现有shared服务器parse校验。；高级可选 manual-client-leases（复用028固定账号/32）、peer-persona；On experiment/m0-dual-rust-tcp, IPv4 UDP Full Cone is on when omitted; explicit \"full-cone\": false is retained. Startup probes actual nf_tables capability rather than a kernel version or the nft executable, logs the selected kernel or iptables+NFQUEUE backend, and surfaces unsupported/unsafe startup states; config check does not probe the kernel. This is not the main-branch policy. On the Windows/Android integration branch, optional auto-client-reservations reserves a private /32 for a specific authenticated installation through the existing lease reply; default and legacy manual leases remain unchanged. Linux client --expected-lease4 optionally requires the existing server-issued IPv4 to match; it never makes an address request or replaces OS readback.",
+    "config": "listen/server-name/users，route-key-hex-file；可选 raw-interface、tun-name、tun-ipv4、lease-pool、decoy、public-address；仍由现有shared服务器parse校验。；高级可选 manual-client-leases（复用028固定账号/32）、peer-persona；On experiment/m0-dual-rust-tcp, IPv4 UDP Full Cone is on when omitted; explicit \"full-cone\": false is retained. Startup probes actual nf_tables capability rather than a kernel version or the nft executable, logs the selected kernel or iptables+NFQUEUE backend, and surfaces unsupported/unsafe startup states; config check does not probe the kernel. This is not the main-branch policy. On the integration branch, an authenticated explicit 10.67 address request is checked against active and configured addresses; blank uses the automatic pool. Configure the shared TUN and a 10.66 pool explicitly. Linux --request-lease4 requests, while --expected-lease4 only checks the result.",
     "gui": "服务端仅终端菜单，不新建Web或桌面GUI。"
   },
   "code_refs": [
@@ -36,7 +36,8 @@
     "docs/devlog/M0/20261217-M0-H3034-FULL-CONE-IPTABLES-ACCEPTANCE.md",
     "docs/devlog/M0/20261217-M0-H3036-FULL-CONE-NETLINK-ACCEPTANCE.md",
     "docs/devlog/M0/H3127-PRIVATE-DEVICE-IPV4-RESERVATIONS.md",
-    "docs/devlog/M0/H3128-CLIENT-EXPECTED-PRIVATE-IPV4.md"
+    "docs/devlog/M0/H3128-CLIENT-EXPECTED-PRIVATE-IPV4.md",
+    "docs/devlog/M0/H3129-EXPLICIT-PRIVATE-IPV4-REQUEST.md"
   ],
   "verification": [
     {

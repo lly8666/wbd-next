@@ -31,6 +31,7 @@ type m0NativeV4Options struct {
  Lease4 netip.Prefix
  // For AutoLease, Lease4 is 0.0.0.0/32 until the protected TLS reply.
  AutoLease bool
+ RequestedLease4 netip.Addr // optional protected address request; not the Wintun address
  RecordCipher uint8 // exact per-client protected V4 AEAD, never a server-global switch
  AdapterAlias,StatePath string
  OuterUplinkGUID string // optional Windows host adapter, cold selection only

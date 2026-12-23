@@ -295,7 +295,7 @@ func runGameClient(
             ServerName:c.serverName,RouteKey:c.routeKey,VerifyServer:c.tlsVerifyServer,RootCAs:c.tlsRoots,Timeout:15*time.Second,
         },
         Username:c.username,Password:c.password,TunnelID:c.tunnel[:],
-        AutoLease:c.autoIP,InstallationID:c.installation[:],
+        AutoLease:c.autoIP,InstallationID:c.installation[:],RequestedLease4:c.requestedLease4,
         ClientLimit:c.recordLimit,DesiredLanes:c.gameLanes,Policy:policy,
     }
     dialCtx,cancel:=context.WithTimeout(ctx,60*time.Second)
@@ -731,7 +731,7 @@ func runGameMultiServer(
         },
         ExpectedUsername:c.username,ExpectedPassword:c.password,
         ServerLimit:c.recordLimit,
-        AllocateLease:originalV4AutomaticLease(leases,c.autoClientReservations),
+        AllocateLease:originalV4AutomaticLease(leases,c),
         ValidateRequest:func(req realityfront.AdmissionRequest)error{
             // Protected TLS alone may allocate the device's /32. A manual
             // tunnel, unauthenticated source tuple or a no-install ID cannot

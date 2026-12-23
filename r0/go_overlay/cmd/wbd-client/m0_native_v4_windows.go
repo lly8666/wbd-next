@@ -1066,7 +1066,7 @@ func runM0NativeV4WindowsGeneration(ctx context.Context,o m0NativeV4Options,
  auth:=realityfront.ClientAdmissionConfig{
   TLS:realityfront.ClientConfig{ServerName:o.ServerName,
     RouteKey:append([]byte(nil),o.RouteKey...),VerifyServer:o.TLSVerifyServer,RootCAs:o.TrustedServerRoots,Timeout:15*time.Second},
-  AutoLease:o.AutoLease,DesiredLanes:1,InstallationID:o.Installation[:],
+  AutoLease:o.AutoLease,DesiredLanes:1,InstallationID:o.Installation[:],RequestedLease4:o.RequestedLease4,
   Username:o.Username,Password:o.Password,
   TunnelID:o.TunnelID[:],ClientLimit:recordOffer,
   LaneID:1,Policy:policy,

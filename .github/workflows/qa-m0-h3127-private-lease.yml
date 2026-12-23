@@ -1,4 +1,4 @@
-name: H3128 private IPv4 configuration and client selection
+name: H3129 private IPv4 request and allocation
 on:
   push:
     branches: [experiment/m0-win-android-integration-h3085]
@@ -7,6 +7,8 @@ on:
       - r0/go_overlay/internal/v4productcli/lease_pin_linux.go
       - r0/go_overlay/internal/v4productcli/lease_pin_linux_test.go
       - r0/go_overlay/internal/v4productcli/manual_lease_map_linux_test.go
+      - r0/go_overlay/internal/logicaltunnel/requested_lease_test.go
+      - r0/go_overlay/internal/realityfront/admission_v4_ipv4_lease_test.go
 permissions:
   contents: read
   actions: read
@@ -98,6 +100,7 @@ jobs:
           tags=wbd_v4_embedded_go,wbd_v4_fec2_product
           tests='^(TestAutomaticPrivateLeaseReservations|TestAutomaticPoolAndDeviceReservationTogether|TestExpectedClientLease4CLIAndOSBoundary|TestGameColdRetryDoesNotPinPlaceholder|TestPLAN028AccountBoundManualLeaseConfig|TestPLAN028SimpleSharedServerAutoAndManualDefaults)$'
           cd legacy-config
+          go test -count=1 -v ./internal/logicaltunnel -run '^TestPrivateRequestedLeaseTransition$'
           go test -count=1 -v -tags "$tags" ./internal/v4productcli -run "$tests"
           # Compile the exact production package and only this ordinary lease
           # test. Native packet fixtures in this package have other build inputs.
@@ -106,19 +109,21 @@ jobs:
           import sys
           from pathlib import Path
           here = Path("internal/realityfront")
-          keep = "v4_manual_lease_map_test.go"
-          assert (here / keep).is_file()
-          replaced = {str(p.absolute()): "" for p in here.glob("*_test.go") if p.name != keep}
+          keep = {"v4_manual_lease_map_test.go", "admission_v4_ipv4_lease_test.go"}
+          assert all((here / name).is_file() for name in keep)
+          replaced = {str(p.absolute()): "" for p in here.glob("*_test.go") if p.name not in keep}
           Path(sys.argv[1]).write_text(json.dumps({"Replace": replaced}), encoding="utf-8")
           PY
           go test -count=1 -v -overlay "$RUNNER_TEMP/lease-only-test-overlay.json" -tags "$tags" \
-            ./internal/realityfront -run '^TestH3128ManualAccountLeaseThenAutomaticPool$' \
+            ./internal/realityfront -run '^(TestH3128ManualAccountLeaseThenAutomaticPool|TestV4LeaseAddressIntentConfigurationRoundTrip)$' \
             | tee "$RUNNER_TEMP/config-lease-mode.txt"
           grep -F -- '--- PASS: TestH3128ManualAccountLeaseThenAutomaticPool ' "$RUNNER_TEMP/config-lease-mode.txt"
+          grep -F -- '--- PASS: TestV4LeaseAddressIntentConfigurationRoundTrip ' "$RUNNER_TEMP/config-lease-mode.txt"
           go build -trimpath -buildvcs=false -tags "$tags" -o "$RUNNER_TEMP/wbd-config-check" ./cmd/wbd-v4-server
           go build -trimpath -buildvcs=false -tags "$tags" -o "$RUNNER_TEMP/wbd-client-config" ./cmd/wbd-v4-client
           "$RUNNER_TEMP/wbd-client-config" --help >"$RUNNER_TEMP/wbd-client-help.txt" 2>&1 || test "$?" = 1
           grep -F -- '-expected-lease4' "$RUNNER_TEMP/wbd-client-help.txt"
+          grep -F -- '-request-lease4' "$RUNNER_TEMP/wbd-client-help.txt"
       - name: Call the normal Linux config check only, without starting a listener
         run: |
           set -euo pipefail
