@@ -99,7 +99,22 @@ jobs:
           tests='^(TestAutomaticPrivateLeaseReservations|TestAutomaticPoolAndDeviceReservationTogether|TestExpectedClientLease4CLIAndOSBoundary|TestGameColdRetryDoesNotPinPlaceholder|TestPLAN028AccountBoundManualLeaseConfig|TestPLAN028SimpleSharedServerAutoAndManualDefaults)$'
           cd legacy-config
           go test -count=1 -v -tags "$tags" ./internal/v4productcli -run "$tests"
-          go test -count=1 -v -tags "$tags" ./internal/realityfront -run '^TestH3128ManualAccountLeaseThenAutomaticPool$'
+          # Compile the exact production package and only this ordinary lease
+          # test. Native packet fixtures in this package have other build inputs.
+          python3 - "$RUNNER_TEMP/lease-only-test-overlay.json" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+          here = Path("internal/realityfront")
+          keep = "v4_manual_lease_map_test.go"
+          assert (here / keep).is_file()
+          replaced = {str(p.absolute()): "" for p in here.glob("*_test.go") if p.name != keep}
+          Path(sys.argv[1]).write_text(json.dumps({"Replace": replaced}), encoding="utf-8")
+          PY
+          go test -count=1 -v -overlay "$RUNNER_TEMP/lease-only-test-overlay.json" -tags "$tags" \
+            ./internal/realityfront -run '^TestH3128ManualAccountLeaseThenAutomaticPool$' \
+            | tee "$RUNNER_TEMP/config-lease-mode.txt"
+          grep -F -- '--- PASS: TestH3128ManualAccountLeaseThenAutomaticPool ' "$RUNNER_TEMP/config-lease-mode.txt"
           go build -trimpath -buildvcs=false -tags "$tags" -o "$RUNNER_TEMP/wbd-config-check" ./cmd/wbd-v4-server
           go build -trimpath -buildvcs=false -tags "$tags" -o "$RUNNER_TEMP/wbd-client-config" ./cmd/wbd-v4-client
           "$RUNNER_TEMP/wbd-client-config" --help >"$RUNNER_TEMP/wbd-client-help.txt" 2>&1 || test "$?" = 1
