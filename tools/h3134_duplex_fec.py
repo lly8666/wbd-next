@@ -2,6 +2,7 @@
 """Real Linux WBD client/server and TCP origin inside disposable ARM namespaces."""
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import platform
@@ -13,6 +14,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 SELF=Path(__file__).resolve()
@@ -26,12 +28,21 @@ REQUEST=b"H3134-TCP-BULK\n"
 MODES={"A":(None,"Original"),"B":("1","First"),"C":("2","Window"),"D":("3","Hybrid")}
 ORDER="ABCDDCBA"
 SCENES={"ack-clean":0,"ack-iid5":1,"reverse-pair20":2}
+SWEEP_MODES={"A":(None,"P2-Fixed6",6),"B":(None,"P2-Fixed5",5),
+             "C":(None,"P2-Fixed4",4),"D":("2","Window-Fixed5",5)}
+SWEEP_SCENES={"reverse-iid5":3,"reverse-pair20":2}
+DOWN_CAP_MBIT=100
+OBJECTS=12
+OBJECT_DEADLINE=4.0
+OBJ_PREFIX=b"H3136-OBJECT "
+OBJ_SIZES=(2048,12288)
 STAT_FIELDS="all eligible dropped pure pure_dropped data data_dropped pairs first_missing both_missing gso clock_skew group last_ns open".split()
 LEASE=re.compile(r"V4_PUBLIC_LEASE_APPLIED role=client .*?os_readback=(10\.66\.\d+\.\d+)/32")
 SELECTED=("V4_ORIGINAL_GO_CLIENT_NATIVE_READY","V4_PUBLIC_MULTI_SESSION_READY",
           "WBD_FEC_MAX_PIPELINE_START","WBD_FEC_IDLE_REPAIR_SPREAD","WBD_FEC_MAX_PIPELINE_STOP",
           "WBD_H3066_FIXED_REPAIR_STOP","V4_PUBLIC_RX_CHAIN","V4_PUBLIC_TX_CHAIN",
-          "V4_PUBLIC_FEC2_RX_CAP","WBD_DUAL_TCP_WIRE","V4_PUBLIC_SHARED_TUN_STOP","WBD_M0_L4_RING_OPEN")
+          "V4_PUBLIC_FEC2_RX_CAP","WBD_DUAL_TCP_WIRE","V4_PUBLIC_SHARED_TUN_STOP","WBD_M0_L4_RING_OPEN",
+          "V4_PUBLIC_MULTI_NATIVE_FEC_EFFECTIVE","V4_PUBLIC_FEC2_READBACK")
 
 def origin():
     with socket.socket() as server:
@@ -77,6 +88,85 @@ def consumer(seconds):
         "steady_bytes":steady,"first_data_ms":None if first is None else (first-start)*1000,
         "complete_window":end>=deadline-.05,"error":error,"body_verified":seen>0}))
 
+def object_bytes(index):
+    size=OBJ_SIZES[index%len(OBJ_SIZES)]
+    off=index*251%(len(BODY)-max(OBJ_SIZES))
+    return BODY[off:off+size]
+
+def origin_objects():
+    def serve(conn):
+        with conn,conn.makefile("rb") as r:
+            try:
+                conn.settimeout(OBJECT_DEADLINE)
+                req=r.readline(64)
+                if not req.startswith(OBJ_PREFIX):
+                    return
+                index=int(req[len(OBJ_PREFIX):])
+                if not 0<=index<OBJECTS:
+                    return
+                conn.sendall(object_bytes(index))
+            except (OSError, ValueError):
+                pass
+    with socket.socket() as server:
+        server.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)
+        server.bind((ORIGIN,PORT));server.listen(OBJECTS)
+        print("ORIGIN_READY",flush=True)
+        while True:
+            conn,_=server.accept()
+            threading.Thread(target=serve,args=(conn,),daemon=True).start()
+
+def one_object(index, address):
+    expected=object_bytes(index)
+    start=time.monotonic()
+    deadline=start+OBJECT_DEADLINE
+    phase="connect"
+    connected=first=None
+    received=0
+    error=None
+    def adjust(conn):
+        left=deadline-time.monotonic()
+        if left<=0:
+            raise TimeoutError("request deadline")
+        conn.settimeout(left)
+    try:
+        with socket.create_connection(address,timeout=OBJECT_DEADLINE) as conn:
+            connected=time.monotonic()
+            phase="request"
+            adjust(conn);conn.sendall(OBJ_PREFIX+str(index).encode()+b"\n")
+            phase="response"
+            while received<len(expected):
+                adjust(conn);chunk=conn.recv(len(expected)-received)
+                if not chunk:
+                    error="premature EOF"
+                    break
+                if first is None:first=time.monotonic()
+                if chunk!=expected[received:received+len(chunk)]:
+                    raise ValueError("wrong bytes in a small object")
+                received+=len(chunk)
+    except OSError as e:
+        error=f"{phase}/{type(e).__name__}"
+    end=time.monotonic()
+    return {"index":index,"size":len(expected),"bytes":received,"verified":received==len(expected) and error is None,
+            "elapsed_ms":round((end-start)*1000,2),
+            "connected_ms":None if connected is None else round((connected-start)*1000,2),
+            "first_byte_ms":None if first is None else round((first-start)*1000,2),"error":error}
+
+def objects():
+    rows=[]
+    for i in range(OBJECTS):
+        rows.append(one_object(i,(ORIGIN,PORT)))
+        time.sleep(.12)
+    print(json.dumps(rows,separators=(",",":")))
+
+def summarize_objects(rows):
+    complete=[r["elapsed_ms"] for r in rows if r["verified"]]
+    # A failed or timed-out trial must not disappear from the reported tail.
+    ordered=sorted(complete+[OBJECT_DEADLINE*1000]*(len(rows)-len(complete)))
+    q=lambda p:ordered[max(0,math.ceil(p*len(ordered))-1)]
+    return {"count":len(rows),"complete":len(complete),"failed":len(rows)-len(complete),
+            "p50_cut_ms":q(.5),"p95_cut_ms":q(.95),
+            "late_or_failed_1200":sum(x>1200 for x in ordered)}
+
 def runner(binary, obj, evidence, sha, replica, seconds):
     if os.environ.get("GITHUB_ACTIONS")!="true" or platform.machine()!="aarch64":
         raise RuntimeError("isolated GitHub ARM fixture only")
@@ -88,9 +178,18 @@ def runner(binary, obj, evidence, sha, replica, seconds):
     cpubank=sorted(os.sched_getaffinity(0))
     cpu={"s":cpubank[0],"c":cpubank[min(1,len(cpubank)-1)],"app":cpubank[min(2,len(cpubank)-1)]}
     confirm=os.environ.get("H3135_CONFIRM")=="1"
-    order="ABCCBA" if confirm else ORDER
-    scenes={k:v for k,v in SCENES.items() if not confirm or k!="ack-clean"}
+    sweep=os.environ.get("H3136_PROFILE_SWEEP")=="1"
+    order="ABCCBA" if confirm and not sweep else ORDER
+    # Rotate the forward half across hosts; reverse the second half to balance its time position.
+    if sweep:
+        base=ORDER[:4]
+        offset=(replica-1)%len(base)
+        shifted=base[offset:]+base[:offset]
+        order=shifted+shifted[::-1]
+    scenes=SWEEP_SCENES if sweep else {k:v for k,v in SCENES.items() if not confirm or k!="ack-clean"}
+    modes=SWEEP_MODES if sweep else {v:(policy,label,6) for v,(policy,label) in MODES.items()}
     result={"source":sha,"replica":replica,"arch":platform.machine(),"cpu":cpu,"order":order,"confirm":confirm,
+            "profile_sweep":sweep,"down_post_loss_cap_mbit":DOWN_CAP_MBIT if sweep else None,
             "seconds_per_leg":seconds,"phase":"setup","cases":[],"errors":[]}
     runtime_env=dict(os.environ,LD_LIBRARY_PATH=str(binpath))
     runtime_env.pop("WBD_FEC_IDLE_REPAIR_SPREAD",None)
@@ -195,6 +294,15 @@ def runner(binary, obj, evidence, sha, replica, seconds):
             return dict(zip(STAT_FIELDS,struct.unpack("=II"+"Q"*len(STAT_FIELDS),raw)[2:]))
         raise ValueError("no measured BPF counters")
 
+    def qdisc():
+        row=next(x for x in json.loads(run("tc","-s","-j","qdisc","show","dev","rc",at="r").stdout)
+                 if x["kind"]=="netem")
+        return {k:row[k] for k in ("bytes","packets","drops","overlimits","backlog","qlen") if k in row}
+
+    def qdiff(before, after):
+        return {k:after[k]-before[k] for k in ("bytes","packets","drops","overlimits")
+                if k in before and k in after} | {"end_queue":after.get("qlen"),"end_backlog_bytes":after.get("backlog")}
+
     try:
         for k,name in ns.items():
             run("ip","netns","add",name);created.append(k)
@@ -212,7 +320,15 @@ def runner(binary, obj, evidence, sha, replica, seconds):
         # This excludes cold address discovery, not any TCP traffic.
         run("ping","-4","-n","-c","1","-W","2",SERVER,at="c")
         run("ping","-4","-n","-c","1","-W","2",CLIENT,at="s")
-        for d in ("rs","rc"):run("tc","qdisc","add","dev",d,"root","netem","limit","10000","delay","200ms",at="r")
+        for d in ("rs","rc"):
+            rate=["rate",f"{DOWN_CAP_MBIT}mbit"] if sweep and d=="rc" else []
+            run("tc","qdisc","add","dev",d,"root","netem","limit","10000","delay","200ms",*rate,at="r")
+        if sweep:
+            config=run("tc","qdisc","show","dev","rc",at="r").stdout
+            if not re.search(rf"\brate\s+{DOWN_CAP_MBIT}(?:\.0+)?Mbit\b",config,re.I):
+                raise RuntimeError("downlink rate limiter readback did not match "+config)
+            result["down_qdisc"]=config.strip()
+            print("H3136_CAP "+json.dumps({"down_post_loss_cap_mbit":DOWN_CAP_MBIT,"qdisc":config.strip()}),flush=True)
         ping=run("env","LC_ALL=C","ping","-4","-n","-i","0.25","-c","5","-W","2",SERVER,at="c")
         samples=[float(v) for v in re.findall(r"time[=<]([0-9.]+)\s*ms",ping.stdout)]
         result["rtt_probe_ms_each"]=samples
@@ -237,15 +353,15 @@ def runner(binary, obj, evidence, sha, replica, seconds):
             for leg,variant in enumerate(order):
                 index=si*len(order)+leg
                 port=43000+index
-                policy,label=MODES[variant]
-                seed=(0x31350000 if confirm else 0x31340000)+replica*1000+(
-                    0 if confirm else si*10)+int(leg>=len(order)//2)
-                attempt={"scenario":name,"leg":leg,"variant":variant,"policy":label,
+                policy,label,fec=modes[variant]
+                seed=(0x31360000 if sweep else (0x31350000 if confirm else 0x31340000))+replica*1000+(
+                    0 if confirm or sweep else si*10)+int(leg>=len(order)//2)
+                attempt={"scenario":name,"leg":leg,"variant":variant,"policy":label,"profile":fec,
                          "seed":seed,"stage":"start","client_port":port,"endpoint_cpus":cpu}
                 result["cases"].append(attempt)
                 pin_dir=pinbase/f"trial{index}"
                 common=["--raw-interface","uplink","--outer-mtu","1300","--server-name",SITE,
-                        "--route-key-hex-file",tmp/"route.hex","--mode","fec-fixed","--fec-profile","6"]
+                        "--route-key-hex-file",tmp/"route.hex","--mode","fec-fixed","--fec-profile",str(fec)]
                 try:
                     spawn("s","s",tmp/f"s{index}.log",binpath/"wbd-v4-server","--local-ip",SERVER,
                           "--local-port","443","--tun-name","wbdfecs0","--tun-ipv4","10.66.0.1/24",
@@ -267,6 +383,7 @@ def runner(binary, obj, evidence, sha, replica, seconds):
                     spawn("origin","s",tmp/f"o{index}.log",sys.executable,"-u",SELF,"origin",app=True)
                     wait("origin",lambda x:"ORIGIN_READY" in x,8)
                     install(pin_dir);ctrl(pin_dir,ack_mode,port,seed,1)
+                    before=qdisc() if sweep else None
                     out=run("taskset","-c",str(cpu["app"]),sys.executable,SELF,"consumer",seconds,
                             at="c",timeout=seconds+7)
                     attempt["tcp"]=json.loads(out.stdout.rstrip().splitlines()[-1])
@@ -279,6 +396,32 @@ def runner(binary, obj, evidence, sha, replica, seconds):
                         raise RuntimeError("too few real downlink samples")
                     if ack_mode==0 and attempt["reverse"]["dropped"] or ack_mode==1 and attempt["reverse"]["data_dropped"]:
                         raise RuntimeError("reverse classifier is out of scope")
+                    if sweep:
+                        attempt["bulk_qdisc"]=qdiff(before,qdisc())
+                        stop("origin")
+                        # Delimit the object phase from the bulk queue and give it its own RNG/counters.
+                        end=time.monotonic()+2
+                        while qdisc().get("qlen",0)>4 and time.monotonic()<end:
+                            time.sleep(.10)
+                        attempt["object_phase_start_queue"]=qdisc().get("qlen")
+                        clean_filter(pin_dir)
+                        spawn("origin","s",tmp/f"obj{index}.log",sys.executable,"-u",SELF,"origin-objects",app=True)
+                        wait("origin",lambda x:"ORIGIN_READY" in x,8)
+                        install(pin_dir);ctrl(pin_dir,ack_mode,port,seed^0x313601000000,1)
+                        before=qdisc()
+                        out=run("taskset","-c",str(cpu["app"]),sys.executable,SELF,"objects",
+                                at="c",timeout=OBJECTS*(OBJECT_DEADLINE+.12)+7)
+                        attempt["objects"]=json.loads(out.stdout.rstrip().splitlines()[-1])
+                        if len(attempt["objects"])!=OBJECTS:
+                            raise RuntimeError("missing small-object observations")
+                        ctrl(pin_dir,ack_mode,port,seed,0)
+                        attempt["object_stats"]=summarize_objects(attempt["objects"])
+                        attempt["objects_qdisc"]=qdiff(before,qdisc())
+                        attempt["objects_down"]=counters(pin_dir,0)
+                        attempt["objects_reverse"]=counters(pin_dir,1)
+                        for row in ("objects_down","objects_reverse"):
+                            if attempt[row]["gso"] or attempt[row]["clock_skew"]:
+                                raise RuntimeError("invalid object impairment observation")
                     attempt["stage"]="traffic_observed"
                 except Exception as exc:
                     attempt["failure"]=str(exc)[:1800]
@@ -291,17 +434,32 @@ def runner(binary, obj, evidence, sha, replica, seconds):
                     if attempt["stage"]=="traffic_observed":
                         if "WBD_FEC_MAX_PIPELINE_START depth=2" not in s_text:
                             attempt["failure"]="native FEC writer was not observed"
-                        if policy is not None and f"policy={label} " not in s_text:
+                        native_label="Window" if sweep and policy=="2" else label
+                        if policy is not None and f"policy={native_label} " not in s_text:
                             attempt["failure"]="requested native policy was not observed"
                         if policy is None and "WBD_FEC_IDLE_REPAIR_SPREAD active=" in s_text:
                             attempt["failure"]="baseline inadvertently enabled the test strategy"
+                        if sweep:
+                            got_server=bool(re.search(rf"V4_PUBLIC_MULTI_NATIVE_FEC_EFFECTIVE role=server [^\n]*profile={fec} [^\n]*pending=false",s_text))
+                            got_client=bool(re.search(rf"V4_PUBLIC_FEC2_READBACK role=client [^\n]*profile={fec} [^\n]*pending=false",c_text))
+                            attempt["applied_profile_verified"]={"server":got_server,"client":got_client}
+                            if not got_server or not got_client:
+                                attempt["failure"]=f"expected applied profile {fec} missing: server={got_server} client={got_client}"
                         if c_rc!=0 or s_rc!=0:
                             attempt["failure"]="client or server Stop did not finish normally"
                     status()
                     summary={"scene":name,"leg":leg,"mode":variant,"stage":attempt["stage"],
                              "tcp":attempt.get("tcp"),"down":attempt.get("down"),"reverse":attempt.get("reverse"),
                              "failure":attempt.get("failure"),"stop":attempt["stopped"]}
-                    print("H3134_LIVE_LEG "+json.dumps(summary,separators=(",",":")),flush=True)
+                    if sweep:
+                        summary.update(seed=seed,profile=fec,label=label,applied=attempt.get("applied_profile_verified"),
+                                       objects=attempt.get("object_stats"),
+                                       object_rows=attempt.get("objects"),bulk_qdisc=attempt.get("bulk_qdisc"),
+                                       object_qdisc=attempt.get("objects_qdisc"),
+                                       object_phase_start_queue=attempt.get("object_phase_start_queue"),
+                                       objects_down=attempt.get("objects_down"),objects_reverse=attempt.get("objects_reverse"))
+                    prefix="H3136_LIVE_LEG " if sweep else "H3134_LIVE_LEG "
+                    print(prefix+json.dumps(summary,separators=(",",":")),flush=True)
                 if "failure" in attempt:
                     raise RuntimeError(f"{name} {variant} {leg}: {attempt['failure']}")
 
@@ -310,7 +468,7 @@ def runner(binary, obj, evidence, sha, replica, seconds):
             cases=[c for c in result["cases"] if c["scenario"]==scene]
             metrics={}
             for v in dict.fromkeys(order):
-                _,label=MODES[v]
+                _,label,_=modes[v]
                 pairs=[c for c in cases if c["variant"]==v]
                 assert len(pairs)==2
                 metrics[label]={k:statistics.median(t["tcp"][k] for t in pairs)
@@ -320,8 +478,11 @@ def runner(binary, obj, evidence, sha, replica, seconds):
                 for direction in ("down","reverse"):
                     metrics[label][direction]={k:sum(c[direction][k] for c in pairs)
                         for k in ("all","eligible","dropped","pairs","first_missing","both_missing","pure_dropped","data_dropped")}
+                if sweep:
+                    metrics[label]["objects"]=summarize_objects([r for c in pairs for r in c["objects"]])
             batches[scene]=metrics
-            print("H3134_LIVE_SUMMARY "+json.dumps({"scene":scene,"results":metrics},separators=(",",":")),flush=True)
+            prefix="H3136_LIVE_SUMMARY " if sweep else "H3134_LIVE_SUMMARY "
+            print(prefix+json.dumps({"scene":scene,"results":metrics},separators=(",",":")),flush=True)
         result["summary"]=batches;result["phase"]="done"
     except BaseException as exc:
         result["errors"].append(str(exc));raise
@@ -341,4 +502,6 @@ def runner(binary, obj, evidence, sha, replica, seconds):
 if __name__=="__main__":
     if sys.argv[1]=="origin":origin()
     elif sys.argv[1]=="consumer":consumer(float(sys.argv[2]))
+    elif sys.argv[1]=="origin-objects":origin_objects()
+    elif sys.argv[1]=="objects":objects()
     else:runner(Path(sys.argv[1]),Path(sys.argv[2]),Path(sys.argv[3]),sys.argv[4],int(sys.argv[5]),float(sys.argv[6]))

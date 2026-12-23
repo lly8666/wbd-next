@@ -64,7 +64,7 @@ INLINE int packet(struct __sk_buff *skb,__u32 side){
     __u64 now=clock_ns();
     __u64 seed=c->seed^((__u64)side<<54);
     __u32 rmode=c->reverse;
-    int eligible=side ? (rmode==2||(rmode==1&&!data)) : data;
+    int eligible=side ? (rmode==2||rmode==3||(rmode==1&&!data)) : data;
     int paired=(side==0||rmode==2);
     __u32 p=paired?2000:500;
     int lost=0;

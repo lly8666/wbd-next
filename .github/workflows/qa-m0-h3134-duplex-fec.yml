@@ -1,4 +1,4 @@
-name: H3135 confirm dual-endpoint ARM64 FEC under ACK loss
+name: H3136 paired ARM64 FEC profile and recovery sweep
 on:
   push:
     branches: [experiment/m0-win-android-integration-h3085]
@@ -125,11 +125,11 @@ jobs:
           if test "$REUSE_BUNDLE" = true; then
             binary_source="$H3134_BINARY_SOURCE"
             git fetch --depth=1 origin "$binary_source"
-            git diff --exit-code "$binary_source" "$GITHUB_SHA" -- crates r0 native Cargo.toml Cargo.lock tools/h3134_pair_loss_tc.bpf.c
+            git diff --exit-code "$binary_source" "$GITHUB_SHA" -- crates r0 native Cargo.toml Cargo.lock
           fi
           printf 'binary=%s\nharness=%s\n' "$binary_source" "$GITHUB_SHA" | tee live-evidence/sources.txt
           sudo apt-get update -qq
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq iproute2 ethtool iptables iputils-ping openssl
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq iproute2 ethtool iptables iputils-ping openssl clang
           bpftool_path=$(command -v bpftool || true)
           if test -z "$bpftool_path" || ! sudo "$bpftool_path" version >/dev/null 2>&1; then
             sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq linux-tools-generic
@@ -145,13 +145,15 @@ jobs:
           (cd "$RUNNER_TEMP/live-bundle" && sha256sum -c SHA256SUMS && test "$(cat SOURCE)" = "$binary_source")
           cp "$RUNNER_TEMP/live-bundle/SHA256SUMS" live-evidence/
           lscpu >live-evidence/lscpu.txt
-          sudo -n env GITHUB_ACTIONS=true H3134_BPFTOOL="$bpftool_path" H3135_CONFIRM=1 python3 -u tools/h3134_duplex_fec.py \
-            "$RUNNER_TEMP/live-bundle" "$RUNNER_TEMP/live-bundle/h3134-pair.o" "$GITHUB_WORKSPACE/live-evidence" \
-            "$binary_source" "$REPLICA" 36 2>&1 | tee live-evidence/live.log
+          clang -O2 -g -Wall -Werror -target bpf -I/usr/include/aarch64-linux-gnu -c tools/h3134_pair_loss_tc.bpf.c -o "$RUNNER_TEMP/h3136-pair.o"
+          sha256sum "$RUNNER_TEMP/h3136-pair.o" tools/h3134_pair_loss_tc.bpf.c | tee live-evidence/fixture-sha256.txt
+          sudo -n env GITHUB_ACTIONS=true H3134_BPFTOOL="$bpftool_path" H3136_PROFILE_SWEEP=1 python3 -u tools/h3134_duplex_fec.py \
+            "$RUNNER_TEMP/live-bundle" "$RUNNER_TEMP/h3136-pair.o" "$GITHUB_WORKSPACE/live-evidence" \
+            "$binary_source" "$REPLICA" 32 2>&1 | tee live-evidence/live.log
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: h3135-confirm-arm-${{ matrix.replica }}
+          name: h3136-profile-recovery-arm-${{ matrix.replica }}
           path: live-evidence/
           if-no-files-found: warn
           retention-days: 21
