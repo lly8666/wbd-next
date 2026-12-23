@@ -57,16 +57,16 @@ def endpoint(address, name):
 
 def app_probe(src, dst, name):
     results = {}
-    http = http.client.HTTPConnection(dst, TCP, timeout=3, source_address=(src, 0))
+    connection = http.client.HTTPConnection(dst, TCP, timeout=3, source_address=(src, 0))
     try:
-        http.request("GET", "/peer")
-        response = http.getresponse()
+        connection.request("GET", "/peer")
+        response = connection.getresponse()
         results["http"] = ("PASS" if response.status == 200 and
                            response.read() == ("peer-fixture:" + name).encode() else "BAD_RESPONSE")
     except OSError as e:
         results["http"] = type(e).__name__
     finally:
-        http.close()
+        connection.close()
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as udp:
         udp.bind((src, 0))
         udp.settimeout(2)
