@@ -20,7 +20,15 @@ use wbd_types::{ConfigRevision,MonoNs};
 #[derive(Clone,Copy,Debug,Eq,PartialEq)]
 pub enum DriverProof { Copied, NotSent, Uncertain, Staged }
 #[derive(Clone,Copy,Debug,Eq,PartialEq)]
-pub(crate) enum IdleRepairTiming { Original, First, Window }
+pub(crate) enum IdleRepairTiming { Original, First, Window, Hybrid }
+impl IdleRepairTiming {
+    fn window(self, rows:u8)->bool{
+        self==Self::Window||self==Self::Hybrid&&rows>=3
+    }
+    fn first(self, rows:u8)->bool{
+        self==Self::First||self==Self::Hybrid&&rows==2
+    }
+}
 #[derive(Debug)]
 pub enum StreamError { Stopped, StaleRevision, Busy, Invalid, Owner(FecError), Codec(CodecError) }
 struct InFlight {
@@ -103,7 +111,7 @@ impl MaxPipeline{
         for rows in &mut self.row_workspace{for row in rows{row.fill(0);}}
     }
     fn waiting_for_slot(&self,owner:&Fec2Owner)->bool{
-        self.idle_repair_timing==IdleRepairTiming::Window&&owner.has_ready_parity()&&
+        matches!(self.idle_repair_timing,IdleRepairTiming::Window|IdleRepairTiming::Hybrid)&&owner.has_ready_parity()&&
             self.flights[..self.depth].iter().all(Option::is_some)
     }
     fn next_deadline(&self,owner:&Fec2Owner)->Option<MonoNs>{
@@ -427,7 +435,7 @@ impl FixedStream {
                             self.owner.finish_parity(job,0,false);return Err(StreamError::Codec(err))
                         }
                     };
-                    let repair_window=(p.idle_repair_timing==IdleRepairTiming::Window)
+                    let repair_window=p.idle_repair_timing.window(job.r)
                         .then(||RepairWindow::short_job(&mut job)).flatten();
                     *slot=Some(PipelineFlight{job,prepared,rows:std::mem::take(&mut p.row_workspace[i]),
                         next:0,end:0,copied:0,staged:0,known:true,repair_window});
@@ -448,10 +456,10 @@ impl FixedStream {
             // Full blocks, single-row jobs and natural source turns are
             // unchanged. Never emit a second early row for the same block.
             let early=||{
-                if !deadline_only||p.idle_repair_timing!=IdleRepairTiming::First{return None}
+                if !deadline_only{return None}
                 slots().find(|&i|p.flights[i].as_ref().is_some_and(|f|
                     eligible(f)&&usize::from(f.job.k)<crate::runtime::fec2_owner::SOURCE_MAX&&
-                    f.job.r>=2&&f.remaining()==usize::from(f.job.r)))
+                    f.job.r>=2&&p.idle_repair_timing.first(f.job.r)&&f.remaining()==usize::from(f.job.r)))
             };
             let Some(slot)=due.or_else(spread_due).or_else(early)else{break};
             let f=p.flights[slot].as_mut().unwrap();

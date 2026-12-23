@@ -1,0 +1,135 @@
+name: H3134 dual-endpoint ARM64 FEC and ACK loss
+on:
+  push:
+    branches: [experiment/m0-win-android-integration-h3085]
+    paths:
+      - .github/workflows/qa-m0-h3134-duplex-fec.yml
+      - tools/h3134_pair_loss_tc.bpf.c
+      - tools/h3134_duplex_fec.py
+  workflow_dispatch:
+permissions: {contents: read}
+jobs:
+  arm64-build:
+    if: github.ref == 'refs/heads/experiment/m0-win-android-integration-h3085'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 23
+    env:
+      GO_SOURCE: a7a82db31fe736ffedee330795a3234d358f1984
+      WBD_ISAL_SOURCE_SHA: c387163fcbca62701d646149564c550c78a4f985
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: lly8666/wobuzhidao
+          ref: ${{ env.GO_SOURCE }}
+          path: legacy
+          persist-credentials: false
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with: {go-version: '1.23.12', cache: false, check-latest: false}
+      - name: Exact source, native ISA-L and real Go client/server
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = aarch64
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git -C legacy rev-parse HEAD)" = "$GO_SOURCE"
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq autoconf automake libtool make gcc clang
+          rustup toolchain install 1.85.1 --profile minimal
+          git clone -q https://github.com/intel/isa-l.git "$RUNNER_TEMP/isal"
+          git -C "$RUNNER_TEMP/isal" checkout -q --detach "$WBD_ISAL_SOURCE_SHA"
+          test "$(git -C "$RUNNER_TEMP/isal" rev-parse HEAD)" = "$WBD_ISAL_SOURCE_SHA"
+          export WBD_ISAL_PREFIX="$RUNNER_TEMP/isal-static"
+          (cd "$RUNNER_TEMP/isal" && ./autogen.sh && ./configure --prefix="$WBD_ISAL_PREFIX" --disable-shared --enable-static && make -j2 && make install)
+          test -s "$WBD_ISAL_PREFIX/lib/libisal.a"
+          rust_features=m0_v4_probe,m0_v4_embedded_go,fec2_product_record,native_fec_acceleration
+          cargo +1.85.1 build --release --locked -p wbd-engine --features "$rust_features"
+          cargo +1.85.1 test --release --locked -p wbd-engine --features "$rust_features" --lib v4_fixed_stream -- --test-threads=1
+          mkdir -p live-bundle
+          cp target/release/libwbd_engine.so live-bundle/
+          clang -O2 -g -Wall -Werror -target bpf -I/usr/include/aarch64-linux-gnu -c tools/h3134_pair_loss_tc.bpf.c -o live-bundle/h3134-pair.o
+          python3 r0/go_overlay/assembly/assemble.py --legacy-root legacy --overlay-root "$GITHUB_WORKSPACE" \
+            --manifest r0/go_overlay/assembly/manifest-plan020-m0.json --receipt "$RUNNER_TEMP/h3134-assembly.json" >/dev/null
+          cp -a r0/go_overlay/internal/v4productcli/. legacy/internal/v4productcli/
+          cp r0/go_overlay/internal/faketcp/raw_detached_data_linux.go legacy/internal/faketcp/
+          for src in r0/go_overlay/internal/realityfront/*.go; do
+            name="$(basename "$src")"
+            case "$name" in tls_test.go|wire_qualification_test.go) continue;; esac
+            dst="legacy/internal/realityfront/$name"
+            if test -f "$dst" && cmp -s "$src" "$dst"; then continue; fi
+            if test -e "$dst"; then
+              test "$name" = tls.go
+              test "$(git -C legacy hash-object internal/realityfront/tls.go)" = 518a18104803baf75c703fd8b038f2126beb8d64
+            fi
+            cp "$src" "$dst"
+          done
+          for role in server client; do
+            mkdir -p "legacy/cmd/wbd-v4-$role"
+            cp "r0/go_overlay/cmd/wbd-v4-$role/main.go" "legacy/cmd/wbd-v4-$role/"
+          done
+          export CGO_ENABLED=1 GOOS=linux GOARCH=arm64 GOTOOLCHAIN=local
+          export CGO_LDFLAGS="-L$GITHUB_WORKSPACE/live-bundle -lwbd_engine"
+          export LD_LIBRARY_PATH="$GITHUB_WORKSPACE/live-bundle"
+          (cd legacy
+            for role in server client; do
+              go build -trimpath -buildvcs=false -tags wbd_v4_embedded_go,wbd_v4_fec2_product \
+                -o "$GITHUB_WORKSPACE/live-bundle/wbd-v4-$role" "./cmd/wbd-v4-$role"
+            done
+          )
+          printf '%s\n' "$GITHUB_SHA" > live-bundle/SOURCE
+          (cd live-bundle && sha256sum SOURCE libwbd_engine.so wbd-v4-server wbd-v4-client h3134-pair.o > SHA256SUMS)
+          tar -C live-bundle -czf h3134-arm64-lab.tar.gz .
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: h3134-arm64-lab-${{ github.sha }}
+          path: h3134-arm64-lab.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+  duplex-arm64:
+    needs: arm64-build
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 38
+    strategy:
+      fail-fast: false
+      matrix: {replica: [1, 2, 3]}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: h3134-arm64-lab-${{ github.sha }}
+          path: .
+      - name: Measure actual TCP delivery through both endpoints on this isolated ARM host
+        shell: bash
+        env:
+          REPLICA: ${{ matrix.replica }}
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = aarch64
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq iproute2 ethtool iptables iputils-ping openssl
+          bpftool_path=$(command -v bpftool || true)
+          if test -z "$bpftool_path" || ! sudo "$bpftool_path" version >/dev/null 2>&1; then
+            sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq linux-tools-generic
+            bpftool_path=$(find /usr/lib/linux-tools -name bpftool -type f -print | sort | sed -n '1p')
+            test -n "$bpftool_path"
+          fi
+          sudo "$bpftool_path" version
+          test -c /dev/net/tun
+          mkdir -p "$RUNNER_TEMP/live-bundle" live-evidence
+          tar -xzf h3134-arm64-lab.tar.gz -C "$RUNNER_TEMP/live-bundle"
+          (cd "$RUNNER_TEMP/live-bundle" && sha256sum -c SHA256SUMS && test "$(cat SOURCE)" = "$GITHUB_SHA")
+          cp "$RUNNER_TEMP/live-bundle/SHA256SUMS" live-evidence/
+          lscpu >live-evidence/lscpu.txt
+          sudo -n env GITHUB_ACTIONS=true H3134_BPFTOOL="$bpftool_path" python3 -u tools/h3134_duplex_fec.py \
+            "$RUNNER_TEMP/live-bundle" "$RUNNER_TEMP/live-bundle/h3134-pair.o" "$GITHUB_WORKSPACE/live-evidence" \
+            "$GITHUB_SHA" "$REPLICA" 14 2>&1 | tee live-evidence/live.log
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h3134-duplex-arm-${{ matrix.replica }}
+          path: live-evidence/
+          if-no-files-found: warn
+          retention-days: 21
+

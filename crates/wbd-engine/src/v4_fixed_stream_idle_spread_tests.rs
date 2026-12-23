@@ -128,6 +128,15 @@ fn h3133_short_tail_horizon_uses_same_repair_and_bounded_times(){
     assert_eq!(a.iter().filter(|s|s.repair).count(),76);
     assert_eq!(semantic(a),semantic(b));
 }
+#[test]
+fn h3134_hybrid_keeps_first_for_two_rows_and_window_for_many(){
+    let sparse=[0,1_600_000,3_200_000,4_800_000,5_100_000];
+    assert_eq!(picture_timing(3,IdleRepairTiming::First,&sparse),
+        picture_timing(3,IdleRepairTiming::Hybrid,&sparse));
+    let high=(0..14).map(|i|i/2*700_000+i%2*2_000).collect::<Vec<_>>();
+    assert_eq!(picture_timing(6,IdleRepairTiming::Window,&high),
+        picture_timing(6,IdleRepairTiming::Hybrid,&high));
+}
 #[derive(Default)]
 struct Score {
     source:u64,repair:u64,bytes:u64,unrecovered:u64,source_erased:u64,

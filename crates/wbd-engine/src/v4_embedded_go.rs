@@ -7102,6 +7102,7 @@ fn original_fixed_stage_source(e:&mut Entry,
                     let timing=match requested.as_deref().and_then(std::ffi::OsStr::to_str){
                         Some("1")=>IdleRepairTiming::First,
                         Some("2")=>IdleRepairTiming::Window,
+                        Some("3")=>IdleRepairTiming::Hybrid,
                         _=>IdleRepairTiming::Original,
                     };
                     if timing!=IdleRepairTiming::Original{
