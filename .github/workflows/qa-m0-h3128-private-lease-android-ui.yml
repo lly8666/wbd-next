@@ -34,7 +34,8 @@ jobs:
           test -c /dev/kvm
           state="$(mktemp -d "$RUNNER_TEMP/h3128-avd.XXXXXXXX")"
           sdk="$(realpath "${ANDROID_HOME:?}")"
-          sudo -n unshare -n bash -s -- "$sdk" "${JAVA_HOME:?}" "$(pwd -P)" "$state" "$RUNNER_TEMP/h3128-ui.apk" "$GITHUB_SHA" <<'SH'
+          # Keep adb children from reading the runner script from stdin.
+          cat > "$state/run.sh" <<'SH'
           set -euo pipefail
           sdk=$1; java=$2; repo=$3; state=$4; apk=$5; source=$6
           test "$(ip -o link show | wc -l)" -eq 1
@@ -76,5 +77,16 @@ jobs:
           for name in window_animation_scale transition_animation_scale animator_duration_scale; do
               adb -s emulator-5566 shell settings put global "$name" 0
           done
-          python3 -B "$repo/tools/m0_h3128_fixed_ipv4_ui.py" "$apk" "$source"
+          python3 -B "$repo/tools/m0_h3128_fixed_ipv4_ui.py" "$apk" "$source" | tee "$state/ui-receipt.log"
           SH
+          sudo -n unshare -n bash "$state/run.sh" "$sdk" "${JAVA_HOME:?}" "$(pwd -P)" "$state" "$RUNNER_TEMP/h3128-ui.apk" "$GITHUB_SHA" </dev/null
+          python3 - "$state/ui-receipt.log" "$GITHUB_SHA" <<'PY'
+          import json, sys
+          from pathlib import Path
+          evidence = json.loads(Path(sys.argv[1]).read_text().splitlines()[-1])
+          assert evidence["source"] == sys.argv[2] and evidence["status"] == "PASS"
+          assert evidence["api"] == "35" and evidence["abi"] == "x86_64"
+          assert all(evidence[k] is True for k in ("fixed_ipv4_restarted", "invalid_ipv4_preserved", "clear_restarted"))
+          assert evidence["native_payload"] is False and evidence["connected"] is False
+          print("PASS independently gated stock Android UI evidence")
+          PY
