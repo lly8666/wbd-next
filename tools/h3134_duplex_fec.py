@@ -33,6 +33,9 @@ SWEEP_MODES={"A":(None,"P2-Fixed6",6),"B":(None,"P2-Fixed5",5),
 COMPACT_MODES={"A":(None,"Original",6),"B":("2","Window",6),"C":("4","Compact",6)}
 DENSE_MODES={"A":(None,"P2-Fixed6",6),"B":(None,"Full-MTU-Fixed5",6),"C":(None,"Full-MTU-Fixed4",6)}
 DENSE_CHOICES={"B":"5","C":"4"}
+COMBO_MODES={"A":(None,"P2-Fixed6",6),"B":("4","Compact",6),
+             "C":(None,"Full-MTU-Fixed4",6),"D":("4","Compact-and-Full-MTU-Fixed4",6)}
+COMBO_CHOICES={"C":"4","D":"4"}
 MIXED_PORT=PORT+1
 MIXED_OBJECTS=6
 SWEEP_SCENES={"reverse-iid5":3,"reverse-pair20":2}
@@ -188,21 +191,23 @@ def runner(binary, obj, evidence, sha, replica, seconds):
     confirm=os.environ.get("H3135_CONFIRM")=="1"
     sweep=os.environ.get("H3136_PROFILE_SWEEP")=="1"
     compact=os.environ.get("H3137_COMPACT")=="1"
-    dense=os.environ.get("H3138_DENSE")=="1"
+    combo=os.environ.get("H3139_COMBO")=="1"
+    dense=combo or os.environ.get("H3138_DENSE")=="1"
     objects_on=sweep or compact or dense
     capped=sweep or dense
     measure_cpu=compact or dense
     order="ABCCBA" if confirm and not sweep else ORDER
     # Rotate the forward half across hosts; reverse the second half to balance its time position.
     if objects_on:
-        base="ABC" if compact or dense else ORDER[:4]
+        base=ORDER[:4] if combo or not (compact or dense) else "ABC"
         offset=(replica-1)%len(base)
         shifted=base[offset:]+base[:offset]
         order=shifted+shifted[::-1]
     scenes=SWEEP_SCENES if objects_on else {k:v for k,v in SCENES.items() if not confirm or k!="ack-clean"}
-    modes=DENSE_MODES if dense else COMPACT_MODES if compact else SWEEP_MODES if sweep else {v:(policy,label,6) for v,(policy,label) in MODES.items()}
+    modes=COMBO_MODES if combo else DENSE_MODES if dense else COMPACT_MODES if compact else SWEEP_MODES if sweep else {v:(policy,label,6) for v,(policy,label) in MODES.items()}
+    dense_options=COMBO_CHOICES if combo else DENSE_CHOICES
     result={"source":sha,"replica":replica,"arch":platform.machine(),"cpu":cpu,"order":order,"confirm":confirm,
-            "compact_timing":compact,"profile_sweep":sweep,"dense_profile_sweep":dense,
+            "compact_timing":compact,"profile_sweep":sweep,"dense_profile_sweep":dense,"combined_holdout":combo,
             "down_post_loss_cap_mbit":DOWN_CAP_MBIT if capped else None,
             "seconds_per_leg":seconds,"phase":"setup","cases":[],"errors":[]}
     runtime_env=dict(os.environ,LD_LIBRARY_PATH=str(binpath))
@@ -382,7 +387,7 @@ def runner(binary, obj, evidence, sha, replica, seconds):
                 index=si*len(order)+leg
                 port=43000+index
                 policy,label,fec=modes[variant]
-                seed=(0x31380000 if dense else 0x31370000 if compact else 0x31360000 if sweep else (0x31350000 if confirm else 0x31340000))+replica*1000+(
+                seed=(0x31390000 if combo else 0x31380000 if dense else 0x31370000 if compact else 0x31360000 if sweep else (0x31350000 if confirm else 0x31340000))+replica*1000+(
                     0 if confirm or objects_on else si*10)+int(leg>=len(order)//2)
                 attempt={"scenario":name,"leg":leg,"variant":variant,"policy":label,"profile":fec,
                          "seed":seed,"stage":"start","client_port":port,"endpoint_cpus":cpu}
@@ -395,7 +400,7 @@ def runner(binary, obj, evidence, sha, replica, seconds):
                           "--local-port","443","--tun-name","wbdfecs0","--tun-ipv4","10.66.0.1/24",
                           "--lease-pool","10.66.0.128/25","--users-file",tmp/"users.json","--full-cone=false",
                           "--tls-cert",tmp/"tls.crt","--tls-key",tmp/"tls.key",*common,variant=policy,
-                          dense_variant=DENSE_CHOICES.get(variant) if dense else None)
+                          dense_variant=dense_options.get(variant) if dense else None)
                     wait("s",lambda x:"V4_PUBLIC_MULTI_SERVER_READY" in x)
                     spawn("c","c",tmp/f"c{index}.log",binpath/"wbd-v4-client","--local-ip",CLIENT,
                           "--local-port",port,"--peer-ip",SERVER,"--peer-port","443",
@@ -489,7 +494,7 @@ def runner(binary, obj, evidence, sha, replica, seconds):
                     if attempt["stage"]=="traffic_observed":
                         if "WBD_FEC_MAX_PIPELINE_START depth=2" not in s_text:
                             attempt["failure"]="native FEC writer was not observed"
-                        native_label="Window" if sweep and policy=="2" else label
+                        native_label={"1":"First","2":"Window","3":"Hybrid","4":"Compact"}.get(policy,label)
                         if policy is not None and f"policy={native_label} " not in s_text:
                             attempt["failure"]="requested native policy was not observed"
                         if policy is None and "WBD_FEC_IDLE_REPAIR_SPREAD active=" in s_text:
@@ -501,7 +506,7 @@ def runner(binary, obj, evidence, sha, replica, seconds):
                             if not got_server or not got_client:
                                 attempt["failure"]=f"expected applied profile {fec} missing: server={got_server} client={got_client}"
                         if dense:
-                            wanted=DENSE_CHOICES.get(variant)
+                            wanted=dense_options.get(variant)
                             count=re.search(r"WBD_FEC_FIXED6_DENSE_STOP full_mtu_blocks=([1-9][0-9]*)",s_text)
                             attempt["trimmed_full_blocks"]=int(count[1]) if count else 0
                             cp=re.search(r"WBD_FEC_MAX_PIPELINE_STOP [^\n]*source_copied=(\d+) repair_copied=(\d+)",s_text)
@@ -532,7 +537,7 @@ def runner(binary, obj, evidence, sha, replica, seconds):
                         summary.update(mixed=attempt.get("mixed_stats"),mixed_rows=attempt.get("mixed_objects"),
                                        trimmed_full_blocks=attempt.get("trimmed_full_blocks"),
                                        server_m4_copies=attempt.get("server_m4_copies"))
-                    prefix="H3138_LIVE_LEG " if dense else "H3137_LIVE_LEG " if compact else "H3136_LIVE_LEG " if sweep else "H3134_LIVE_LEG "
+                    prefix="H3139_LIVE_LEG " if combo else "H3138_LIVE_LEG " if dense else "H3137_LIVE_LEG " if compact else "H3136_LIVE_LEG " if sweep else "H3134_LIVE_LEG "
                     print(prefix+json.dumps(summary,separators=(",",":")),flush=True)
                 if "failure" in attempt:
                     raise RuntimeError(f"{name} {variant} {leg}: {attempt['failure']}")
@@ -557,7 +562,7 @@ def runner(binary, obj, evidence, sha, replica, seconds):
                 if dense:
                     metrics[label]["mixed"]=summarize_objects([r for c in pairs for r in c["mixed_objects"]])
             batches[scene]=metrics
-            prefix="H3138_LIVE_SUMMARY " if dense else "H3137_LIVE_SUMMARY " if compact else "H3136_LIVE_SUMMARY " if sweep else "H3134_LIVE_SUMMARY "
+            prefix="H3139_LIVE_SUMMARY " if combo else "H3138_LIVE_SUMMARY " if dense else "H3137_LIVE_SUMMARY " if compact else "H3136_LIVE_SUMMARY " if sweep else "H3134_LIVE_SUMMARY "
             print(prefix+json.dumps({"scene":scene,"results":metrics},separators=(",",":")),flush=True)
         result["summary"]=batches;result["phase"]="done"
     except BaseException as exc:

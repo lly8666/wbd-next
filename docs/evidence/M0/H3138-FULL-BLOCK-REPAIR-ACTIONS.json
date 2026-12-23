@@ -1,0 +1,1182 @@
+{
+  "schema_version": 1,
+  "run": 51393071718,
+  "attempt": 2,
+  "source": "27b6cf722478f3ea174f793088494c7b2293cbde",
+  "jobs": [
+    {
+      "id": 158797666681,
+      "rtt": [
+        400,
+        400,
+        401,
+        400,
+        400
+      ],
+      "sessions": 12
+    },
+    {
+      "id": 158797666576,
+      "rtt": [
+        400,
+        400,
+        400,
+        400,
+        400
+      ],
+      "sessions": 12
+    },
+    {
+      "id": 158797666588,
+      "rtt": [
+        400,
+        400,
+        400,
+        400,
+        400
+      ],
+      "sessions": 12
+    }
+  ],
+  "cap": {
+    "down_post_loss_cap_mbit": 100,
+    "qdisc": "qdisc netem 8002: root refcnt 5 limit 10000 delay 200ms rate 100Mbit"
+  },
+  "verified": 36,
+  "isolated_all": {
+    "n": 432,
+    "complete": 430,
+    "failed": 2,
+    "late_1200": 233,
+    "late_2000": 31,
+    "p50": 1202.24,
+    "p95": 2227.98,
+    "failure_stages": [
+      "response/TimeoutError",
+      "response/TimeoutError"
+    ]
+  },
+  "mixed_all": {
+    "n": 216,
+    "complete": 214,
+    "failed": 2,
+    "late_1200": 143,
+    "late_2000": 35,
+    "p50": 1264.61,
+    "p95": 3544.58,
+    "failure_stages": [
+      "response/TimeoutError",
+      "response/TimeoutError"
+    ]
+  },
+  "phases": {
+    "reverse-iid5": {
+      "modes": {
+        "A": {
+          "label": "P2-Fixed6",
+          "abs_steady_med": 42.66,
+          "paired_steady_pct": 0,
+          "paired_steady_vs5_pct": -8.31,
+          "wins": 0,
+          "wins_vs5": 1,
+          "server_cpu_gib_med": 47.459,
+          "client_cpu_gib_med": 47.536,
+          "server_cpu_gib_delta": 0,
+          "client_cpu_gib_delta": 0,
+          "isolated": {
+            "n": 72,
+            "complete": 72,
+            "failed": 0,
+            "late_1200": 40,
+            "late_2000": 6,
+            "p50": 1202.24,
+            "p95": 2227.6,
+            "failure_stages": []
+          },
+          "mixed": {
+            "n": 36,
+            "complete": 36,
+            "failed": 0,
+            "late_1200": 24,
+            "late_2000": 7,
+            "p50": 1288.59,
+            "p95": 3581.94,
+            "failure_stages": []
+          },
+          "isolated_2k": {
+            "n": 36,
+            "complete": 36,
+            "failed": 0,
+            "late_1200": 4,
+            "late_2000": 4,
+            "p50": 814.73,
+            "p95": 2227.6,
+            "failure_stages": []
+          },
+          "isolated_12k": {
+            "n": 36,
+            "complete": 36,
+            "failed": 0,
+            "late_1200": 36,
+            "late_2000": 2,
+            "p50": 1202.75,
+            "p95": 2603.54,
+            "failure_stages": []
+          },
+          "mixed_2k": {
+            "n": 18,
+            "complete": 18,
+            "failed": 0,
+            "late_1200": 6,
+            "late_2000": 4,
+            "p50": 973.71,
+            "p95": 3581.94,
+            "failure_stages": []
+          },
+          "mixed_12k": {
+            "n": 18,
+            "complete": 18,
+            "failed": 0,
+            "late_1200": 18,
+            "late_2000": 3,
+            "p50": 1616.58,
+            "p95": 3737.17,
+            "failure_stages": []
+          },
+          "repair_copies": 982377,
+          "source_copies": 784645,
+          "repair_per_source": 1.252,
+          "trimmed_full_blocks": 0,
+          "bulk_qdrops": 2906,
+          "bulk_qdrop_pct": 0.1949,
+          "isolated_qdrops": 0,
+          "pairs": [
+            {
+              "job": 158797666681,
+              "seed": 825754600,
+              "mbps": 43.54548114285714,
+              "delta": 0,
+              "delta_v_d5": -5.186367081520782,
+              "s_cpu_gib_delta": 0,
+              "c_cpu_gib_delta": 0,
+              "isolated_p95": 2202.33,
+              "mixed_p95": 3226.1,
+              "isolated_failed": 0,
+              "mixed_failed": 0,
+              "full_blocks": 0,
+              "bulk_qdrops": 548
+            },
+            {
+              "job": 158797666681,
+              "seed": 825754601,
+              "mbps": 41.15881485714286,
+              "delta": 0,
+              "delta_v_d5": -7.533003599769494,
+              "s_cpu_gib_delta": 0,
+              "c_cpu_gib_delta": 0,
+              "isolated_p95": 1237.43,
+              "mixed_p95": 3347,
+              "isolated_failed": 0,
+              "mixed_failed": 0,
+              "full_blocks": 0,
+              "bulk_qdrops": 462
+            },
+            {
+              "job": 158797666576,
+              "seed": 825755600,
+              "mbps": 43.48244771428572,
+              "delta": 0,
+              "delta_v_d5": 3.979001414090866,
+              "s_cpu_gib_delta": 0,
+              "c_cpu_gib_delta": 0,
+              "isolated_p95": 3422.12,
+              "mixed_p95": 3581.94,
+              "isolated_failed": 0,
+              "mixed_failed": 0,
+              "full_blocks": 0,
+              "bulk_qdrops": 288
+            },
+            {
+              "job": 158797666576,
+              "seed": 825755601,
+              "mbps": 43.589904571428576,
+              "delta": 0,
+              "delta_v_d5": -9.086661621535907,
+              "s_cpu_gib_delta": 0,
+              "c_cpu_gib_delta": 0,
+              "isolated_p95": 2227.6,
+              "mixed_p95": 3552.93,
+              "isolated_failed": 0,
+              "mixed_failed": 0,
+              "full_blocks": 0,
+              "bulk_qdrops": 377
+            },
+            {
+              "job": 158797666588,
+              "seed": 825756600,
+              "mbps": 38.190797714285715,
+              "delta": 0,
+              "delta_v_d5": -20.811896741320478,
+              "s_cpu_gib_delta": 0,
+              "c_cpu_gib_delta": 0,
+              "isolated_p95": 3206.62,
+              "mixed_p95": 3737.17,
+              "isolated_failed": 0,
+              "mixed_failed": 0,
+              "full_blocks": 0,
+              "bulk_qdrops": 0
+            },
+            {
+              "job": 158797666588,
+              "seed": 825756601,
+              "mbps": 41.84356114285714,
+              "delta": 0,
+              "delta_v_d5": -14.454061754156166,
+              "s_cpu_gib_delta": 0,
+              "c_cpu_gib_delta": 0,
+              "isolated_p95": 1228.45,
+              "mixed_p95": 2305.35,
+              "isolated_failed": 0,
+              "mixed_failed": 0,
+              "full_blocks": 0,
+              "bulk_qdrops": 1231
+            }
+          ]
+        },
+        "B": {
+          "label": "Full-MTU-Fixed5",
+          "abs_steady_med": 46.94,
+          "paired_steady_pct": 9.07,
+          "paired_steady_vs5_pct": 0,
+          "wins": 5,
+          "wins_vs5": 0,
+          "server_cpu_gib_med": 44.271,
+          "client_cpu_gib_med": 46.722,
+          "server_cpu_gib_delta": -7.89,
+          "client_cpu_gib_delta": -2.42,
+          "isolated": {
+            "n": 72,
+            "complete": 72,
+            "failed": 0,
+            "late_1200": 38,
+            "late_2000": 7,
+            "p50": 1202.24,
+            "p95": 2627.97,
+            "failure_stages": []
+          },
+          "mixed": {
+            "n": 36,
+            "complete": 36,
+            "failed": 0,
+            "late_1200": 25,
+            "late_2000": 6,
+            "p50": 1283.12,
+            "p95": 3495.14,
+            "failure_stages": []
+          },
+          "isolated_2k": {
+            "n": 36,
+            "complete": 36,
+            "failed": 0,
+            "late_1200": 2,
+            "late_2000": 2,
+            "p50": 803.44,
+            "p95": 2202.49,
+            "failure_stages": []
+          },
+          "isolated_12k": {
+            "n": 36,
+            "complete": 36,
+            "failed": 0,
+            "late_1200": 36,
+            "late_2000": 5,
+            "p50": 1215.18,
+            "p95": 2629.13,
+            "failure_stages": []
+          },
+          "mixed_2k": {
+            "n": 18,
+            "complete": 18,
+            "failed": 0,
+            "late_1200": 7,
+            "late_2000": 3,
+            "p50": 1013.01,
+            "p95": 3564.3,
+            "failure_stages": []
+          },
+          "mixed_12k": {
+            "n": 18,
+            "complete": 18,
+            "failed": 0,
+            "late_1200": 18,
+            "late_2000": 3,
+            "p50": 1350.17,
+            "p95": 3474,
+            "failure_stages": []
+          },
+          "repair_copies": 867513,
+          "source_copies": 860281,
+          "repair_per_source": 1.0084,
+          "trimmed_full_blocks": 52354,
+          "bulk_qdrops": 1740,
+          "bulk_qdrop_pct": 0.119,
+          "isolated_qdrops": 0,
+          "pairs": [
+            {
+              "job": 158797666681,
+              "seed": 825754600,
+              "mbps": 45.92744714285714,
+              "delta": 5.470064717359802,
+              "delta_v_d5": 0,
+              "s_cpu_gib_delta": -8.027671447577445,
+              "c_cpu_gib_delta": -2.374458116898115,
+              "isolated_p95": 2641.09,
+              "mixed_p95": 3474,
+              "isolated_failed": 0,
+              "mixed_failed": 0,
+              "full_blocks": 8549,
+              "bulk_qdrops": 473
+            },
+            {
+              "job": 158797666681,
+              "seed": 825754601,
+              "mbps": 44.511897714285716,
+              "delta": 8.146694380732278,
+              "delta_v_d5": 0,
+              "s_cpu_gib_delta": -9.365828136819253,
+              "c_cpu_gib_delta": -5.344884867310218,
+              "isolated_p95": 2627.83,
+              "mixed_p95": 3256.78,
+              "isolated_failed": 0,
+              "mixed_failed": 0,
+              "full_blocks": 8422,
+              "bulk_qdrops": 180
+            },
+            {
+              "job": 158797666576,
+              "seed": 825755600,
+              "mbps": 41.818489428571425,
+              "delta": -3.8267355523493585,
+              "delta_v_d5": 0,
+              "s_cpu_gib_delta": -0.8349421347983776,
+              "c_cpu_gib_delta": 2.741066985494167,
+              "isolated_p95": 1253.23,
+              "mixed_p95": 1304.1,
+              "isolated_failed": 0,
+              "mixed_failed": 0,
+              "full_blocks": 7782,
+              "bulk_qdrops": 0
+            },
+            {
+              "job": 158797666576,
+              "seed": 825755601,
+              "mbps": 47.94665485714286,
+              "delta": 9.994860802172889,
+              "delta_v_d5": 0,
+              "s_cpu_gib_delta": -7.746149679310676,
+              "c_cpu_gib_delta": -2.4615227648051907,
+              "isolated_p95": 1241.33,
+              "mixed_p95": 2393.24,
+              "isolated_failed": 0,
+              "mixed_failed": 0,
+              "full_blocks": 9204,
+              "bulk_qdrops": 547
+            },
+            {
+              "job": 158797666588,
+              "seed": 825756600,
+              "mbps": 48.22794857142858,
+              "delta": 26.281595195348185,
+              "delta_v_d5": 0,
+              "s_cpu_gib_delta": -12.800796471312982,
+              "c_cpu_gib_delta": -5.978317285081303,
+              "isolated_p95": 2615.93,
+              "mixed_p95": 3495.14,
+              "isolated_failed": 0,
+              "mixed_failed": 0,
+              "full_blocks": 9109,
+              "bulk_qdrops": 91
+            },
+            {
+              "job": 158797666588,
+              "seed": 825756601,
+              "mbps": 48.91355685714286,
+              "delta": 16.89625720465857,
+              "delta_v_d5": 0,
+              "s_cpu_gib_delta": -3.823847844323447,
+              "c_cpu_gib_delta": -0.7911155202506959,
+              "isolated_p95": 3234.77,
+              "mixed_p95": 3564.3,
+              "isolated_failed": 0,
+              "mixed_failed": 0,
+              "full_blocks": 9288,
+              "bulk_qdrops": 449
+            }
+          ]
+        },
+        "C": {
+          "label": "Full-MTU-Fixed4",
+          "abs_steady_med": 53,
+          "paired_steady_pct": 24.1,
+          "paired_steady_vs5_pct": 12.04,
+          "wins": 6,
+          "wins_vs5": 6,
+          "server_cpu_gib_med": 37.753,
+          "client_cpu_gib_med": 39.859,
+          "server_cpu_gib_delta": -20.61,
+          "client_cpu_gib_delta": -16.38,
+          "isolated": {
+            "n": 72,
+            "complete": 72,
+            "failed": 0,
+            "late_1200": 37,
+            "late_2000": 4,
+            "p50": 1201.96,
+            "p95": 2202.64,
+            "failure_stages": []
+          },
+          "mixed": {
+            "n": 36,
+            "complete": 36,
+            "failed": 0,
+            "late_1200": 22,
+            "late_2000": 5,
+            "p50": 1241.97,
+            "p95": 2746.81,
+            "failure_stages": []
+          },
+          "isolated_2k": {
+            "n": 36,
+            "complete": 36,
+            "failed": 0,
+            "late_1200": 1,
+            "late_2000": 1,
+            "p50": 802.22,
+            "p95": 839.79,
+            "failure_stages": []
+          },
+          "isolated_12k": {
+            "n": 36,
+            "complete": 36,
+            "failed": 0,
+            "late_1200": 36,
+            "late_2000": 3,
+            "p50": 1215.17,
+            "p95": 2615.57,
+            "failure_stages": []
+          },
+          "mixed_2k": {
+            "n": 18,
+            "complete": 18,
+            "failed": 0,
+            "late_1200": 4,
+            "late_2000": 2,
+            "p50": 1067.32,
+            "p95": 2156.74,
+            "failure_stages": []
+          },
+          "mixed_12k": {
+            "n": 18,
+            "complete": 18,
+            "failed": 0,
+            "late_1200": 18,
+            "late_2000": 3,
+            "p50": 1547.6,
+            "p95": 3060.73,
+            "failure_stages": []
+          },
+          "repair_copies": 748913,
+          "source_copies": 981365,
+          "repair_per_source": 0.7631,
+          "trimmed_full_blocks": 59902,
+          "bulk_qdrops": 3353,
+          "bulk_qdrop_pct": 0.2298,
+          "isolated_qdrops": 0,
+          "pairs": [
+            {
+              "job": 158797666681,
+              "seed": 825754600,
+              "mbps": 48.759506,
+              "delta": 11.973744968019773,
+              "delta_v_d5": 6.1663755190523695,
+              "s_cpu_gib_delta": -22.028571082978267,
+              "c_cpu_gib_delta": -17.973894592233496,
+              "isolated_p95": 2603.54,
+              "mixed_p95": 2746.81,
+              "isolated_failed": 0,
+              "mixed_failed": 0,
+              "full_blocks": 9253,
+              "bulk_qdrops": 526
+            },
+            {
+              "job": 158797666681,
+              "seed": 825754601,
+              "mbps": 54.202911428571426,
+              "delta": 31.692109252180867,
+              "delta_v_d5": 21.77173792160172,
+              "s_cpu_gib_delta": -21.021676046422122,
+              "c_cpu_gib_delta": -17.162229688662023,
+              "isolated_p95": 1628.92,
+              "mixed_p95": 2156.74,
+              "isolated_failed": 0,
+              "mixed_failed": 0,
+              "full_blocks": 10330,
+              "bulk_qdrops": 1095
+            },
+            {
+              "job": 158797666576,
+              "seed": 825755600,
+              "mbps": 47.80651114285714,
+              "delta": 9.944388266695459,
+              "delta_v_d5": 14.319077030540829,
+              "s_cpu_gib_delta": -17.58593101661241,
+              "c_cpu_gib_delta": -14.763306060925785,
+              "isolated_p95": 1240.77,
+              "mixed_p95": 1805.33,
+              "isolated_failed": 0,
+              "mixed_failed": 0,
+              "full_blocks": 9615,
+              "bulk_qdrops": 0
+            },
+            {
+              "job": 158797666576,
+              "seed": 825755601,
+              "mbps": 53.63850742857142,
+              "delta": 23.05259200711649,
+              "delta_v_d5": 11.871219354900653,
+              "s_cpu_gib_delta": -20.207790541019822,
+              "c_cpu_gib_delta": -15.605692734978616,
+              "isolated_p95": 1228.76,
+              "mixed_p95": 1820.03,
+              "isolated_failed": 0,
+              "mixed_failed": 0,
+              "full_blocks": 10253,
+              "bulk_qdrops": 244
+            },
+            {
+              "job": 158797666588,
+              "seed": 825756600,
+              "mbps": 54.11615771428572,
+              "delta": 41.69946938302087,
+              "delta_v_d5": 12.209122132027538,
+              "s_cpu_gib_delta": -26.69457820675506,
+              "c_cpu_gib_delta": -20.91678762315454,
+              "isolated_p95": 2615.57,
+              "mixed_p95": 3060.73,
+              "isolated_failed": 0,
+              "mixed_failed": 0,
+              "full_blocks": 10301,
+              "bulk_qdrops": 1039
+            },
+            {
+              "job": 158797666588,
+              "seed": 825756601,
+              "mbps": 52.36784285714286,
+              "delta": 25.15149625615041,
+              "delta_v_d5": 7.062021701035981,
+              "s_cpu_gib_delta": -18.691292385465207,
+              "c_cpu_gib_delta": -14.578887918183202,
+              "isolated_p95": 3050.66,
+              "mixed_p95": 2019.13,
+              "isolated_failed": 0,
+              "mixed_failed": 0,
+              "full_blocks": 10150,
+              "bulk_qdrops": 449
+            }
+          ]
+        }
+      },
+      "measured": {
+        "down": 0.20032735262524715,
+        "down_pair_cond": 0.9779378163412871,
+        "reverse_pure": 0.051345519167301346,
+        "reverse_payload": 0.05028365159811491,
+        "object_down": 0.20056825519824356,
+        "object_reverse": 0.040308929327126534
+      }
+    },
+    "reverse-pair20": {
+      "modes": {
+        "A": {
+          "label": "P2-Fixed6",
+          "abs_steady_med": 40.8,
+          "paired_steady_pct": 0,
+          "paired_steady_vs5_pct": -10.45,
+          "wins": 0,
+          "wins_vs5": 1,
+          "server_cpu_gib_med": 46.244,
+          "client_cpu_gib_med": 47.43,
+          "server_cpu_gib_delta": 0,
+          "client_cpu_gib_delta": 0,
+          "isolated": {
+            "n": 72,
+            "complete": 72,
+            "failed": 0,
+            "late_1200": 36,
+            "late_2000": 5,
+            "p50": 851.88,
+            "p95": 2227.9,
+            "failure_stages": []
+          },
+          "mixed": {
+            "n": 36,
+            "complete": 36,
+            "failed": 0,
+            "late_1200": 22,
+            "late_2000": 4,
+            "p50": 1226.35,
+            "p95": 3600.92,
+            "failure_stages": []
+          },
+          "isolated_2k": {
+            "n": 36,
+            "complete": 36,
+            "failed": 0,
+            "late_1200": 0,
+            "late_2000": 0,
+            "p50": 814.74,
+            "p95": 851.88,
+            "failure_stages": []
+          },
+          "isolated_12k": {
+            "n": 36,
+            "complete": 36,
+            "failed": 0,
+            "late_1200": 36,
+            "late_2000": 5,
+            "p50": 1215.76,
+            "p95": 2629.57,
+            "failure_stages": []
+          },
+          "mixed_2k": {
+            "n": 18,
+            "complete": 18,
+            "failed": 0,
+            "late_1200": 4,
+            "late_2000": 2,
+            "p50": 894.38,
+            "p95": 3600.92,
+            "failure_stages": []
+          },
+          "mixed_12k": {
+            "n": 18,
+            "complete": 18,
+            "failed": 0,
+            "late_1200": 18,
+            "late_2000": 2,
+            "p50": 1396.84,
+            "p95": 3881.7,
+            "failure_stages": []
+          },
+          "repair_copies": 937931,
+          "source_copies": 748851,
+          "repair_per_source": 1.2525,
+          "trimmed_full_blocks": 0,
+          "bulk_qdrops": 1335,
+          "bulk_qdrop_pct": 0.0936,
+          "isolated_qdrops": 0,
+          "pairs": [
+            {
+              "job": 158797666681,
+              "seed": 825754600,
+              "mbps": 40.420143714285715,
+              "delta": 0,
+              "delta_v_d5": 7.4641359376757865,
+              "s_cpu_gib_delta": 0,
+              "c_cpu_gib_delta": 0,
+              "isolated_p95": 2629.57,
+              "mixed_p95": 3881.7,
+              "isolated_failed": 0,
+              "mixed_failed": 0,
+              "full_blocks": 0,
+              "bulk_qdrops": 198
+            },
+            {
+              "job": 158797666681,
+              "seed": 825754601,
+              "mbps": 41.170112571428575,
+              "delta": 0,
+              "delta_v_d5": -10.358369270190204,
+              "s_cpu_gib_delta": 0,
+              "c_cpu_gib_delta": 0,
+              "isolated_p95": 2228.91,
+              "mixed_p95": 3414.38,
+              "isolated_failed": 0,
+              "mixed_failed": 0,
+              "full_blocks": 0,
+              "bulk_qdrops": 491
+            },
+            {
+              "job": 158797666576,
+              "seed": 825755600,
+              "mbps": 43.591004285714284,
+              "delta": 0,
+              "delta_v_d5": -10.039787718955928,
+              "s_cpu_gib_delta": 0,
+              "c_cpu_gib_delta": 0,
+              "isolated_p95": 1240.61,
+              "mixed_p95": 3544.58,
+              "isolated_failed": 0,
+              "mixed_failed": 0,
+              "full_blocks": 0,
+              "bulk_qdrops": 210
+            },
+            {
+              "job": 158797666576,
+              "seed": 825755601,
+              "mbps": 35.706093714285714,
+              "delta": 0,
+              "delta_v_d5": -26.453396848863164,
+              "s_cpu_gib_delta": 0,
+              "c_cpu_gib_delta": 0,
+              "isolated_p95": 2641.66,
+              "mixed_p95": 1354.11,
+              "isolated_failed": 0,
+              "mixed_failed": 0,
+              "full_blocks": 0,
+              "bulk_qdrops": 0
+            },
+            {
+              "job": 158797666588,
+              "seed": 825756600,
+              "mbps": 37.58550171428572,
+              "delta": 0,
+              "delta_v_d5": -20.905782362939497,
+              "s_cpu_gib_delta": 0,
+              "c_cpu_gib_delta": 0,
+              "isolated_p95": 1240.87,
+              "mixed_p95": 1610.3,
+              "isolated_failed": 0,
+              "mixed_failed": 0,
+              "full_blocks": 0,
+              "bulk_qdrops": 0
+            },
+            {
+              "job": 158797666588,
+              "seed": 825756601,
+              "mbps": 43.42141,
+              "delta": 0,
+              "delta_v_d5": -10.53212295827417,
+              "s_cpu_gib_delta": 0,
+              "c_cpu_gib_delta": 0,
+              "isolated_p95": 2227.89,
+              "mixed_p95": 3600.92,
+              "isolated_failed": 0,
+              "mixed_failed": 0,
+              "full_blocks": 0,
+              "bulk_qdrops": 436
+            }
+          ]
+        },
+        "B": {
+          "label": "Full-MTU-Fixed5",
+          "abs_steady_med": 47.99,
+          "paired_steady_pct": 11.66,
+          "paired_steady_vs5_pct": 0,
+          "wins": 5,
+          "wins_vs5": 0,
+          "server_cpu_gib_med": 42.983,
+          "client_cpu_gib_med": 45.73,
+          "server_cpu_gib_delta": -7.4,
+          "client_cpu_gib_delta": -3.57,
+          "isolated": {
+            "n": 72,
+            "complete": 71,
+            "failed": 1,
+            "late_1200": 41,
+            "late_2000": 5,
+            "p50": 1202.4,
+            "p95": 2215.9,
+            "failure_stages": [
+              "response/TimeoutError"
+            ]
+          },
+          "mixed": {
+            "n": 36,
+            "complete": 35,
+            "failed": 1,
+            "late_1200": 24,
+            "late_2000": 6,
+            "p50": 1254.41,
+            "p95": 3577.59,
+            "failure_stages": [
+              "response/TimeoutError"
+            ]
+          },
+          "isolated_2k": {
+            "n": 36,
+            "complete": 35,
+            "failed": 1,
+            "late_1200": 5,
+            "late_2000": 3,
+            "p50": 814.68,
+            "p95": 3234.84,
+            "failure_stages": [
+              "response/TimeoutError"
+            ]
+          },
+          "isolated_12k": {
+            "n": 36,
+            "complete": 36,
+            "failed": 0,
+            "late_1200": 36,
+            "late_2000": 2,
+            "p50": 1215.44,
+            "p95": 2202.68,
+            "failure_stages": []
+          },
+          "mixed_2k": {
+            "n": 18,
+            "complete": 17,
+            "failed": 1,
+            "late_1200": 6,
+            "late_2000": 5,
+            "p50": 1095.08,
+            "p95": 4000,
+            "failure_stages": [
+              "response/TimeoutError"
+            ]
+          },
+          "mixed_12k": {
+            "n": 18,
+            "complete": 18,
+            "failed": 0,
+            "late_1200": 18,
+            "late_2000": 1,
+            "p50": 1414.65,
+            "p95": 3357.16,
+            "failure_stages": []
+          },
+          "repair_copies": 866905,
+          "source_copies": 858114,
+          "repair_per_source": 1.0102,
+          "trimmed_full_blocks": 51870,
+          "bulk_qdrops": 2393,
+          "bulk_qdrop_pct": 0.1644,
+          "isolated_qdrops": 0,
+          "pairs": [
+            {
+              "job": 158797666681,
+              "seed": 825754600,
+              "mbps": 37.612682,
+              "delta": -6.9456994862031385,
+              "delta_v_d5": 0,
+              "s_cpu_gib_delta": -3.3891080810956264,
+              "c_cpu_gib_delta": 0.2170522058815516,
+              "isolated_p95": 2603.71,
+              "mixed_p95": 1226.96,
+              "isolated_failed": 0,
+              "mixed_failed": 0,
+              "full_blocks": 6914,
+              "bulk_qdrops": 0
+            },
+            {
+              "job": 158797666681,
+              "seed": 825754601,
+              "mbps": 45.92744714285714,
+              "delta": 11.55531106011618,
+              "delta_v_d5": 0,
+              "s_cpu_gib_delta": -7.73930638661594,
+              "c_cpu_gib_delta": -4.313393125194775,
+              "isolated_p95": 4000,
+              "mixed_p95": 3357.16,
+              "isolated_failed": 1,
+              "mixed_failed": 0,
+              "full_blocks": 8532,
+              "bulk_qdrops": 530
+            },
+            {
+              "job": 158797666576,
+              "seed": 825755600,
+              "mbps": 48.455870857142855,
+              "delta": 11.160253476937875,
+              "delta_v_d5": 0,
+              "s_cpu_gib_delta": -7.061700914352242,
+              "c_cpu_gib_delta": -2.8301793338407766,
+              "isolated_p95": 1266.63,
+              "mixed_p95": 3577.59,
+              "isolated_failed": 0,
+              "mixed_failed": 0,
+              "full_blocks": 9101,
+              "bulk_qdrops": 352
+            },
+            {
+              "job": 158797666576,
+              "seed": 825755601,
+              "mbps": 48.54893657142858,
+              "delta": 35.96821024419299,
+              "delta_v_d5": 0,
+              "s_cpu_gib_delta": -11.31160521469512,
+              "c_cpu_gib_delta": -5.017929725883519,
+              "isolated_p95": 2202.68,
+              "mixed_p95": 3410.57,
+              "isolated_failed": 0,
+              "mixed_failed": 0,
+              "full_blocks": 9159,
+              "bulk_qdrops": 119
+            },
+            {
+              "job": 158797666588,
+              "seed": 825756600,
+              "mbps": 47.51991085714286,
+              "delta": 26.4314927026269,
+              "delta_v_d5": 0,
+              "s_cpu_gib_delta": -14.566353904473228,
+              "c_cpu_gib_delta": -6.240775685893196,
+              "isolated_p95": 1227.25,
+              "mixed_p95": 4000,
+              "isolated_failed": 0,
+              "mixed_failed": 1,
+              "full_blocks": 9054,
+              "bulk_qdrops": 1040
+            },
+            {
+              "job": 158797666588,
+              "seed": 825756601,
+              "mbps": 48.53296114285714,
+              "delta": 11.771960290688721,
+              "delta_v_d5": 0,
+              "s_cpu_gib_delta": -6.579187310605683,
+              "c_cpu_gib_delta": -1.6012262456596593,
+              "isolated_p95": 3234.84,
+              "mixed_p95": 3450.6,
+              "isolated_failed": 0,
+              "mixed_failed": 0,
+              "full_blocks": 9110,
+              "bulk_qdrops": 352
+            }
+          ]
+        },
+        "C": {
+          "label": "Full-MTU-Fixed4",
+          "abs_steady_med": 51.72,
+          "paired_steady_pct": 24.36,
+          "paired_steady_vs5_pct": 11.21,
+          "wins": 5,
+          "wins_vs5": 5,
+          "server_cpu_gib_med": 36.947,
+          "client_cpu_gib_med": 39.261,
+          "server_cpu_gib_delta": -21.36,
+          "client_cpu_gib_delta": -17.68,
+          "isolated": {
+            "n": 72,
+            "complete": 71,
+            "failed": 1,
+            "late_1200": 41,
+            "late_2000": 4,
+            "p50": 1202.38,
+            "p95": 2227.98,
+            "failure_stages": [
+              "response/TimeoutError"
+            ]
+          },
+          "mixed": {
+            "n": 36,
+            "complete": 35,
+            "failed": 1,
+            "late_1200": 26,
+            "late_2000": 7,
+            "p50": 1226.28,
+            "p95": 3548.31,
+            "failure_stages": [
+              "response/TimeoutError"
+            ]
+          },
+          "isolated_2k": {
+            "n": 36,
+            "complete": 35,
+            "failed": 1,
+            "late_1200": 5,
+            "late_2000": 1,
+            "p50": 806.03,
+            "p95": 1815.22,
+            "failure_stages": [
+              "response/TimeoutError"
+            ]
+          },
+          "isolated_12k": {
+            "n": 36,
+            "complete": 36,
+            "failed": 0,
+            "late_1200": 36,
+            "late_2000": 3,
+            "p50": 1203.44,
+            "p95": 2252.93,
+            "failure_stages": []
+          },
+          "mixed_2k": {
+            "n": 18,
+            "complete": 18,
+            "failed": 0,
+            "late_1200": 8,
+            "late_2000": 2,
+            "p50": 1188.42,
+            "p95": 3406.05,
+            "failure_stages": []
+          },
+          "mixed_12k": {
+            "n": 18,
+            "complete": 17,
+            "failed": 1,
+            "late_1200": 18,
+            "late_2000": 5,
+            "p50": 1387.23,
+            "p95": 4000,
+            "failure_stages": [
+              "response/TimeoutError"
+            ]
+          },
+          "repair_copies": 728134,
+          "source_copies": 945962,
+          "repair_per_source": 0.7697,
+          "trimmed_full_blocks": 57029,
+          "bulk_qdrops": 3092,
+          "bulk_qdrop_pct": 0.2193,
+          "isolated_qdrops": 0,
+          "pairs": [
+            {
+              "job": 158797666681,
+              "seed": 825754600,
+              "mbps": 49.551925142857144,
+              "delta": 22.592154775897,
+              "delta_v_d5": 31.74259985729586,
+              "s_cpu_gib_delta": -21.912727269620735,
+              "c_cpu_gib_delta": -16.790611723548054,
+              "isolated_p95": 1801.93,
+              "mixed_p95": 4000,
+              "isolated_failed": 0,
+              "mixed_failed": 1,
+              "full_blocks": 9173,
+              "bulk_qdrops": 444
+            },
+            {
+              "job": 158797666681,
+              "seed": 825754601,
+              "mbps": 51.01705514285714,
+              "delta": 23.917696494865037,
+              "delta_v_d5": 11.081843900813372,
+              "s_cpu_gib_delta": -20.80588044635505,
+              "c_cpu_gib_delta": -18.357822468939034,
+              "isolated_p95": 4000,
+              "mixed_p95": 3548.31,
+              "isolated_failed": 1,
+              "mixed_failed": 0,
+              "full_blocks": 9528,
+              "bulk_qdrops": 501
+            },
+            {
+              "job": 158797666576,
+              "seed": 825755600,
+              "mbps": 42.928024,
+              "delta": -1.5209107855575499,
+              "delta_v_d5": -11.408002290248797,
+              "s_cpu_gib_delta": -16.341046209036058,
+              "c_cpu_gib_delta": -13.660475394673387,
+              "isolated_p95": 2252.93,
+              "mixed_p95": 1226.28,
+              "isolated_failed": 0,
+              "mixed_failed": 0,
+              "full_blocks": 8020,
+              "bulk_qdrops": 0
+            },
+            {
+              "job": 158797666576,
+              "seed": 825755601,
+              "mbps": 52.423617428571426,
+              "delta": 46.819805739761364,
+              "delta_v_d5": 7.980979874692307,
+              "s_cpu_gib_delta": -24.55974778496962,
+              "c_cpu_gib_delta": -20.00654258783767,
+              "isolated_p95": 3450.24,
+              "mixed_p95": 3406.05,
+              "isolated_failed": 0,
+              "mixed_failed": 0,
+              "full_blocks": 9834,
+              "bulk_qdrops": 446
+            },
+            {
+              "job": 158797666588,
+              "seed": 825756600,
+              "mbps": 52.90668171428572,
+              "delta": 40.76353727154487,
+              "delta_v_d5": 11.335818523180485,
+              "s_cpu_gib_delta": -25.15678901388786,
+              "c_cpu_gib_delta": -20.147599249702118,
+              "isolated_p95": 1227.77,
+              "mixed_p95": 2920.04,
+              "isolated_failed": 0,
+              "mixed_failed": 0,
+              "full_blocks": 10195,
+              "bulk_qdrops": 1070
+            },
+            {
+              "job": 158797666588,
+              "seed": 825756601,
+              "mbps": 54.195082,
+              "delta": 24.811888881544842,
+              "delta_v_d5": 11.66654727799601,
+              "s_cpu_gib_delta": -19.773696413553445,
+              "c_cpu_gib_delta": -17.001505306337073,
+              "isolated_p95": 1802.23,
+              "mixed_p95": 3053.78,
+              "isolated_failed": 0,
+              "mixed_failed": 0,
+              "full_blocks": 10279,
+              "bulk_qdrops": 631
+            }
+          ]
+        }
+      },
+      "measured": {
+        "down": 0.2001326216950312,
+        "down_pair_cond": 0.9778316090370438,
+        "reverse_pure": 0.20026744778400407,
+        "reverse_payload": 0.20067947173735476,
+        "object_down": 0.2040868454661558,
+        "object_reverse": 0.18852375623155967
+      }
+    }
+  },
+  "github_artifacts": [
+    {
+      "id": 17690650084,
+      "name": "h3138-full-block-arm-1",
+      "size": 34482,
+      "digest": "sha256:a0696b200b5b6b8aff3de42b6fb17b8f69df96843ab1eb2aaaf36fa0398316f1",
+      "expires": "2027-01-13T17:39:09Z"
+    },
+    {
+      "id": 17690635155,
+      "name": "h3138-full-block-arm-3",
+      "size": 34801,
+      "digest": "sha256:eeab0b84e8a044411edab995028e81baed4109590b09723f4bd8e0d32bbc1e29",
+      "expires": "2027-01-13T17:39:09Z"
+    },
+    {
+      "id": 17690165981,
+      "name": "h3138-full-block-arm-2",
+      "size": 34666,
+      "digest": "sha256:7d0905ff2d3217731150497d00a6755b7a8b0db365fda0012df4e4bbc60922e0",
+      "expires": "2027-01-13T17:39:10Z"
+    },
+    {
+      "id": 17689072113,
+      "name": "h3134-arm64-lab-27b6cf722478f3ea174f793088494c7b2293cbde",
+      "size": 14486727,
+      "digest": "sha256:19870bda046fc729782556b7404764e2403ba598cdac43364eb0a99ebf99b45d",
+      "expires": "2026-12-30T17:28:14Z"
+    }
+  ],
+  "first_attempt": {
+    "build_job": 158792491677,
+    "result": "timeout reading the existing pinned CN snapshot in Go legacy assembly; no dual-endpoint evidence",
+    "rerun": "same source, no verification changed"
+  },
+  "limits": [
+    "own isolated ARM64 network endpoints only",
+    "matched same-host pairs",
+    "100 Mbit/s post-model-loss nominal cap and separate qdisc drops",
+    "mixed p95 has 36 requests per mode per reverse condition",
+    "RS repair M4 counts are system submission proof, not each frame received"
+  ]
+}

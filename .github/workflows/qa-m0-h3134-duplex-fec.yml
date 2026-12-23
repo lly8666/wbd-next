@@ -1,4 +1,4 @@
-name: H3138 ARM64 guarded full-block repair tradeoff
+name: H3139 ARM64 two-factor FEC recovery holdout
 on:
   push:
     branches: [experiment/m0-win-android-integration-h3085]
@@ -9,8 +9,8 @@ on:
   workflow_dispatch:
 permissions: {contents: read, actions: read}
 env:
-  H3134_BUNDLE_RUN: '51381620060'
-  H3134_BINARY_SOURCE: a33ebc3b890b7843630e0789ce70b2ab6c55ed18
+  H3134_BUNDLE_RUN: '51393071718'
+  H3134_BINARY_SOURCE: 27b6cf722478f3ea174f793088494c7b2293cbde
 jobs:
   arm64-build:
     if: github.ref == 'refs/heads/experiment/m0-win-android-integration-h3085' && !contains(github.event.head_commit.message, '[h3134-reuse-bundle]')
@@ -152,13 +152,13 @@ jobs:
           lscpu >live-evidence/lscpu.txt
           clang -O2 -g -Wall -Werror -target bpf -I/usr/include/aarch64-linux-gnu -c tools/h3134_pair_loss_tc.bpf.c -o "$RUNNER_TEMP/h3136-pair.o"
           sha256sum "$RUNNER_TEMP/h3136-pair.o" tools/h3134_pair_loss_tc.bpf.c | tee live-evidence/fixture-sha256.txt
-          sudo -n env GITHUB_ACTIONS=true H3134_BPFTOOL="$bpftool_path" H3138_DENSE=1 python3 -u tools/h3134_duplex_fec.py \
+          sudo -n env GITHUB_ACTIONS=true H3134_BPFTOOL="$bpftool_path" H3139_COMBO=1 python3 -u tools/h3134_duplex_fec.py \
             "$RUNNER_TEMP/live-bundle" "$RUNNER_TEMP/h3136-pair.o" "$GITHUB_WORKSPACE/live-evidence" \
-            "$binary_source" "$REPLICA" 32 2>&1 | tee live-evidence/live.log
+            "$binary_source" "$REPLICA" 36 2>&1 | tee live-evidence/live.log
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: h3138-full-block-arm-${{ matrix.replica }}
+          name: h3139-combined-holdout-arm-${{ matrix.replica }}
           path: live-evidence/
           if-no-files-found: warn
           retention-days: 21
