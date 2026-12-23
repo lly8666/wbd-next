@@ -12,3 +12,10 @@
 ### 首轮构建接线
 
 - Linux 双客户端已实际通过：[51345360696 / Linux](https://github.com/lly8666/wbd-next/actions/runs/51345360696/job/158626889949)。不将同次运行未进入联网的 Windows/Android 记为通过。Windows 现调用原有 VS x64 环境后再编 WinXDP，Android 按原组装清单补上既有租约结构的两个精确 donor 补丁；不改报文、认证或 Rust 数据面。只在 crates/r0/Cargo 输入差异为空时，用同一 Linux 服务端二进制重跑剩余两端。
+
+### 实连结果
+
+- Linux [51345360696](https://github.com/lly8666/wbd-next/actions/runs/51345360696/job/158626889949)：6 个方向的 HTTP、UDP、ping 共 18/18；两个在线客户端分别取得 10.66、10.67，保留真实地址，停机清理通过。
+- Windows [51347935660](https://github.com/lly8666/wbd-next/actions/runs/51347935660/job/158637880243)：WSL Linux 服务端主动访问 Windows 客户端 10.67.0.42:18080，正文和源地址匹配。默认主机规则下首试超时；仅在测试 Wintun 上按服务端地址和测试端口放行后通过。产品不安装这条例外，也不改变防火墙；正常断开和租约 /32 回收通过。
+- Android [51348781571](https://github.com/lly8666/wbd-next/actions/runs/51348781571/job/158640558913)：Android 16 x86_64 官方 AOSP 模拟器，安装签名测试 APK，服务器页实际确认自定义 IPv4 保留、互访开关已删除。使用包内原生 Root 程序建链后，服务端主动请求普通应用监听的 10.67.0.42:18080，确认返回正文和源地址 10.67.0.1，正常停止通过。模拟器使用授权 ADB root 启动原生程序，不算物理手机或点击连接后 Root 管理器的测试。
+- 三端未传互访开关；Windows、Android 共用经验证的 Linux 服务端二进制。运行之间没有修改 crates/r0/Cargo 数据面，只有 Android 原有租约拼装接线和 Actions/夹具。实际证据见 [结构化回执](/docs/evidence/M0/H3131-DEFAULT-PRIVATE-PEER-TCP-ACTIONS.json)。未测实际 CPU／吞吐及真机。

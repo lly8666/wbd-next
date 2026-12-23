@@ -26,7 +26,8 @@
   "doc_refs": [
     "docs/devlog/M0/H3130-PRIVATE-PEER-TCP.md",
     "docs/evidence/M0/H3130-PRIVATE-PEER-TCP-ACTIONS.json",
-    "docs/devlog/M0/H3131-PRIVATE-PEER-TCP-DEFAULT.md"
+    "docs/devlog/M0/H3131-PRIVATE-PEER-TCP-DEFAULT.md",
+    "docs/evidence/M0/H3131-DEFAULT-PRIVATE-PEER-TCP-ACTIONS.json"
   ],
   "verification": [
     {
@@ -49,6 +50,27 @@
       "status": "BUILD_PASS",
       "source_sha": "27e05d93c0458f1e65d7f37dffc71cc83ef02b05",
       "evidence": "docs/evidence/M0/H3130-PRIVATE-PEER-TCP-ACTIONS.json"
+    },
+    {
+      "platform": "Linux x64 / Normal Off H3131",
+      "scope": "默认生效；同服双客户端与服务端 HTTP、UDP、ping 六方向 18/18，保留来源，停止清理。",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "b60af65cab27cfe2e036034e5daab7d69d035251",
+      "evidence": "docs/evidence/M0/H3131-DEFAULT-PRIVATE-PEER-TCP-ACTIONS.json"
+    },
+    {
+      "platform": "Windows x64 / WSL2 Normal Off H3131",
+      "scope": "不传开关，Linux 服务端主动访问 Windows 本机 HTTP；单独按 Wintun、对端及端口放行系统防火墙后通过；Stop 通过。",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "e32dcd18792132d9dd95404e08e096393f73567c",
+      "evidence": "docs/evidence/M0/H3131-DEFAULT-PRIVATE-PEER-TCP-ACTIONS.json"
+    },
+    {
+      "platform": "Android 16 x86_64 AVD / Normal Off H3131",
+      "scope": "设置已移除；包内 Root 原生程序真正建链，服务端访问普通 App HTTP，真实来源和 Stop 通过；非真机。",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "dfe1023bedca75bd9239b5b8df6f768119c2c422",
+      "evidence": "docs/evidence/M0/H3131-DEFAULT-PRIVATE-PEER-TCP-ACTIONS.json"
     }
   ],
   "limitations": [

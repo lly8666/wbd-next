@@ -1,0 +1,52 @@
+{
+  "feature": "private-peer-tcp",
+  "baseline_product": "970d87c139c93a39248c8623f428f809df224a75",
+  "transport_mode": "Normal Off",
+  "explicit_peer_tcp_opt_in": false,
+  "same_network_product": "Exact crates, r0 and Cargo inputs unchanged across the three runs; Android native build now consumes the same already-existing lease schema. Only workflow, fixtures, build wiring and records differ.",
+  "linux": {
+    "source": "b60af65cab27cfe2e036034e5daab7d69d035251",
+    "run": 51345360696,
+    "job": 158626889949,
+    "artifact": 17667269872,
+    "artifact_sha256": "89a3fb4378cc2d541f65b93efc575b198254b58aaec0a4fae5bafe3f3e52e1da",
+    "receipt_sha256": "61eae43069bc1466b80e7f9ee570350ce0350889752839060da3ebbf18994f2d",
+    "probes_passed": 18,
+    "probes": [
+      "HTTP",
+      "UDP",
+      "ICMP"
+    ],
+    "scope": "Two concurrent authorized clients and a server in Linux namespaces. Six directions, original HTTP source retained, process/TUN/forwarding-rule/namespace cleanup passed.",
+    "disposable_server_sha256": "d3bc55c17f981ac0a23dd8acc6dc000c170a760650b77101e8b4b5debf6b70ef"
+  },
+  "windows": {
+    "source": "e32dcd18792132d9dd95404e08e096393f73567c",
+    "run": 51347935660,
+    "job": 158637880243,
+    "artifact": 17669532713,
+    "artifact_sha256": "fa332e84f420dd19545b42501a8a9d5c54232f30e19ac53f904b60ed7b496212",
+    "receipt_sha256": "4055bc653a4d51504ebcca7280d981c330fa79bb0f89a982c9cdd0ce200da6a2",
+    "client_arch": "windows-amd64",
+    "client_exe_sha256": "f1a5d9a71a6c793fc58c50afef938e6860eb0eeb8e089b806b5748b13660f85d",
+    "scope": "Real native CLI/Wintun/WinXDP to the verified WSL2 Linux server. New HTTP initiated by 10.67.0.1, received on 10.67.0.42:18080, exact nonce body and original sender observed. Default host firewall attempt timed out; test then allowed only that port from that peer on the owned Wintun and passed. Production firewall behavior unchanged. Stop and lease cleanup passed."
+  },
+  "android": {
+    "source": "dfe1023bedca75bd9239b5b8df6f768119c2c422",
+    "run": 51348781571,
+    "job": 158640558913,
+    "artifact": 17668104620,
+    "artifact_sha256": "bedb5614665c1cfffbb457741c358ba34ce22dcd616c49a8e7c3382e265d734e",
+    "receipt_sha256": "cec0f81ff01aa2b429e6c20edaf6ddfd2dea84898aba3aef83ab36e903495b2f",
+    "apk_sha256": "b4452886f2dd80b06a73ac81e870ca8cb18f42ab8225466b529f4b2ac037649b",
+    "apk_signature": "v3 qualification APK, x86_64",
+    "scope": "AOSP API 36 emulator, installed signed APK, real native Root executable from that APK, actual ordinary app listener UID. Server source 10.67.0.1 accepted at 10.67.0.42:18080. Server-profile lease field visible and retired toggle absent. Native sessions stopped and TUN/guard cleared."
+  },
+  "not_verified": [
+    "Physical devices",
+    "ARM Android or ARM server runtime in this run",
+    "Other transport modes",
+    "Windows GUI connection button and phone root-manager authorization",
+    "CPU/memory/throughput benchmark"
+  ]
+}
