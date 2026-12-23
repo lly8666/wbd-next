@@ -129,6 +129,7 @@ jobs:
     needs: [private-peer-linux]
     if: >-
       always() && github.ref == 'refs/heads/experiment/m0-win-android-integration-h3085'
+      && !contains(github.event.head_commit.message, '[h3131-win-only]')
       && (needs.private-peer-linux.result == 'success'
       || (needs.private-peer-linux.result == 'skipped' && contains(github.event.head_commit.message, '[h3131-reuse-linux]') ))
     runs-on: ubuntu-24.04
@@ -192,9 +193,14 @@ jobs:
           (dst/"manifest.json").write_text(json.dumps({"source":sha,"go_os":"android",
               "android_abis":["x86_64"],"release":False,"artifacts":files}))
           PY
+          ndk_bin="$sdk/ndk/$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          "$ndk_bin/x86_64-linux-android28-clang" -std=c11 -O2 -Wall -Wextra -Werror -fPIE -pie \
+            -Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384 \
+            android/root-app/diagnostic/app_trace.c -o "$RUNNER_TEMP/libwbd_apptrace.so"
           apk="$PWD/dist/h3131-android-amd64.apk"
           EXPECTED_SOURCE="$GITHUB_SHA" WBD_ANDROID_APK_MODE=ipv6-cellular-l3-native \
-            WBD_ANDROID_SYSTEM_DNS_BUILD=1 WBD_ANDROID_ROOT_SYSTEM_BUILD=1 WBD_ANDROID_TETHER_BUILD=22 \
+            WBD_ANDROID_APP_TRACE_BUILD=1 WBD_ANDROID_SYSTEM_DNS_BUILD=1 WBD_ANDROID_ROOT_SYSTEM_BUILD=1 WBD_ANDROID_TETHER_BUILD=22 \
+            WBD_ANDROID_APP_TRACE_HELPER="$RUNNER_TEMP/libwbd_apptrace.so" \
             WBD_ANDROID_ISAL_LICENSE="$PWD/payload/isa-l-LICENSE.txt" \
             WBD_ANDROID_NATIVE_ASSETS="$PWD/apk-assets" bash android/root-app/ci/build-m0-root-apk.sh "$apk"
           mkdir -p h3131-evidence
@@ -216,6 +222,7 @@ jobs:
     needs: [private-peer-linux]
     if: >-
       always() && github.ref == 'refs/heads/experiment/m0-win-android-integration-h3085'
+      && !contains(github.event.head_commit.message, '[h3131-android-only]')
       && (needs.private-peer-linux.result == 'success'
       || (needs.private-peer-linux.result == 'skipped' && contains(github.event.head_commit.message, '[h3131-reuse-linux]') ))
     runs-on: windows-2025
