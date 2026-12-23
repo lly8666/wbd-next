@@ -24,3 +24,10 @@
 用户随后要求运行 Actions 并提供安装包。复用 H3124 的双 ABI、独立签名与 API 36 隔离网络流程，加入 Go partial 回归及 Rust 收包测试。原生产品锁定 efe8810；新包名 org.wbdnext.rootclient.h3125rxaux。待本轮结果，未实测蜂窝。
 
 首轮 [51232307396](https://github.com/lly8666/wbd-next/actions/runs/51232307396) Go race 与隔离网测通过。Rust 12/13，保留位异常 ACK 在原解析器拒绝前被完成校验，违反不修改异常头的测试。现在完成前先检查保留位，补充真实头长变化负例，原严格解析保持不变。重建两架构并用新源码验收。
+
+## 0.3125 限域验收
+
+- 精确 SOURCE a390c061f756f7b77b90499522827bde9ebd7bf2，[Actions 51232527830](https://github.com/lly8666/wbd-next/actions/runs/51232527830) 五项成功。Go race 和隔离网络通过，Rust linux_rx_batch 13/13。ARM64 和 amd64 签名构建通过。
+- [ARM64 artifact 17620627640](https://github.com/lly8666/wbd-next/actions/runs/51232527830/artifacts/17620627640)，APK SHA-256 b93afd23a2f286cc87a10e8a2ff01a12b8dec7cdf2e9276b22938af7b3b4439a。下载后独立核对 ZIP、清单、嵌入的 Go/Rust 文件、SOURCE、签名和最终文件哈希。
+- API 36 x86_64 隔离测试成功，IPv6 外层认证 READY fixed6，普通应用 UID 走隧道 A-only，共享未接管和恢复后的网关 DNS A/AAAA，以及接管后的 UDP/TCP A-only 通过。诊断导出含一次真实和一次合成启动。缺少下游 IPv6 正基线的 managed_ipv6 为 NOT_RUN。模拟器实际辅助状态 n，partial 仅有合成测试，实体蜂窝重试、真实共享及性能均未验。
+- 独立目录检查报告安卓功能卡超过 16 KiB。本次压缩描述，保留历史证据引用和未验范围，产品不变。
