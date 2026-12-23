@@ -1,0 +1,155 @@
+name: H3127 private IPv4 configuration and lease checks
+on:
+  push:
+    branches: [experiment/m0-win-android-integration-h3085]
+    paths:
+      - .github/workflows/qa-m0-h3127-private-lease.yml
+      - r0/go_overlay/internal/v4productcli/lease_pin_linux.go
+      - r0/go_overlay/internal/v4productcli/lease_pin_linux_test.go
+permissions:
+  contents: read
+  actions: read
+jobs:
+  private-lease-config:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with:
+          go-version: '1.23.12'
+          cache: false
+      - name: Private reservation rules without CGO or network
+        working-directory: r0/go_overlay/internal/v4productcli
+        env:
+          GO111MODULE: 'off'
+          CGO_ENABLED: '0'
+          GOTOOLCHAIN: local
+          GOPROXY: 'off'
+        run: go test -count=1 -v lease_pin_linux.go lease_pin_linux_test.go
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: lly8666/wobuzhidao
+          ref: a7a82db31fe736ffedee330795a3234d358f1984
+          path: legacy-config
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: h3112-linux-frozen-build-x86_64
+          path: abi-artifact
+          run-id: '50835282023'
+          github-token: ${{ github.token }}
+      - name: Assemble exact Go sources; link the pinned fixture for configuration checks only
+        run: |
+          set -euo pipefail
+          export PYTHONDONTWRITEBYTECODE=1
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git -C legacy-config rev-parse HEAD)" = a7a82db31fe736ffedee330795a3234d358f1984
+          python3 r0/go_overlay/assembly/assemble.py \
+            --legacy-root legacy-config --overlay-root . \
+            --manifest r0/go_overlay/assembly/manifest-plan020-m0.json \
+            --receipt "$RUNNER_TEMP/abi-assembly.json" >/dev/null
+          cp -a r0/go_overlay/internal/v4productcli/. legacy-config/internal/v4productcli/
+          cp r0/go_overlay/internal/faketcp/raw_detached_data_linux.go legacy-config/internal/faketcp/
+          for src in r0/go_overlay/internal/realityfront/*.go; do
+            name="$(basename "$src")"
+            case "$name" in tls_test.go|wire_qualification_test.go) continue;; esac
+            dst="legacy-config/internal/realityfront/$name"
+            if test -f "$dst" && cmp -s "$src" "$dst"; then continue; fi
+            if test -e "$dst"; then
+              test "$name" = tls.go
+              test "$(git -C legacy-config hash-object internal/realityfront/tls.go)" = 518a18104803baf75c703fd8b038f2126beb8d64
+            fi
+            cp "$src" "$dst"
+          done
+          mkdir -p legacy-config/cmd/wbd-v4-server
+          cp r0/go_overlay/cmd/wbd-v4-server/main.go legacy-config/cmd/wbd-v4-server/
+          mkdir -p "$RUNNER_TEMP/config-abi"
+          python3 - <<'PY'
+          import hashlib
+          import json
+          import os
+          from pathlib import Path
+          import tarfile
+
+          with tarfile.open("abi-artifact/linux-bundle.tar") as archive:
+              wanted = {"manifest.json", "libwbd_engine.so"}
+              members = [m for m in archive.getmembers() if m.name.removeprefix("./") in wanted]
+              assert len(members) == 2 and all(m.isfile() for m in members)
+              members = {m.name.removeprefix("./"): m for m in members}
+              manifest = json.load(archive.extractfile(members["manifest.json"]))
+              lib = archive.extractfile(members["libwbd_engine.so"]).read()
+          assert manifest["source_sha"] == "2a9c76770bd2a408bd501bcad8907c87cf1119ba"
+          assert manifest["architecture"] == "x86_64"
+          assert hashlib.sha256(lib).hexdigest() == "1fd45c827c15eb083102f67f7408d3fe65b76357e10b96ea664c12e13d299c0d"
+          (Path(os.environ["RUNNER_TEMP"]) / "config-abi" / "libwbd_engine.so").write_bytes(lib)
+          PY
+      - name: Managed JSON, command-line config and protected lease selection
+        run: |
+          set -euo pipefail
+          export GOTOOLCHAIN=local CGO_ENABLED=1
+          export CGO_LDFLAGS="-L$RUNNER_TEMP/config-abi -lwbd_engine"
+          export LD_LIBRARY_PATH="$RUNNER_TEMP/config-abi"
+          tags=wbd_v4_embedded_go,wbd_v4_fec2_product
+          tests='^(TestAutomaticPrivateLeaseReservations|TestAutomaticPoolAndDeviceReservationTogether|TestGameColdRetryDoesNotPinPlaceholder|TestPLAN028AccountBoundManualLeaseConfig|TestPLAN028SimpleSharedServerAutoAndManualDefaults)$'
+          cd legacy-config
+          go test -count=1 -v -tags "$tags" ./internal/v4productcli -run "$tests"
+          go build -trimpath -buildvcs=false -tags "$tags" -o "$RUNNER_TEMP/wbd-config-check" ./cmd/wbd-v4-server
+      - name: Call the normal Linux config check only, without starting a listener
+        run: |
+          set -euo pipefail
+          umask 077
+          export LD_LIBRARY_PATH="$RUNNER_TEMP/config-abi"
+          work="$(mktemp -d "$RUNNER_TEMP/lease-cases.XXXXXXXX")"
+          export work
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 \
+            -subj /CN=private-lan.test -addext subjectAltName=DNS:private-lan.test \
+            -keyout "$work/key.pem" -out "$work/cert.pem" >/dev/null 2>&1
+          python3 - <<'PY'
+          import copy
+          import json
+          import os
+          from pathlib import Path
+          import subprocess
+
+          root = Path(os.environ["work"])
+          route_key = root / "route.hex"
+          route_key.write_text("15"*32 + "\n")
+          route_key.chmod(0o600)
+          fixture = {
+              "listen": "0.0.0.0:443",
+              "raw-interface": "lo",
+              "server-name": "private-lan.test",
+              "route-key-hex-file": str(route_key),
+              "tls-cert": str(root / "cert.pem"),
+              "tls-key": str(root / "key.pem"),
+              "users": [{"username": "fixture-a", "password": "config-only"}],
+              "tun-ipv4": "10.66.0.1/15",
+              "lease-pool": "10.66.128.0/17",
+              "auto-client-reservations": [{
+                  "username": "fixture-a",
+                  "installation-id": "01000000000000000000000000000000",
+                  "lease4": "10.67.0.42/32",
+              }],
+          }
+          cli = str(Path(os.environ["RUNNER_TEMP"]) / "wbd-config-check")
+          def check(name, data, expected_error=None):
+              f = root / (name + ".json")
+              f.write_text(json.dumps(data))
+              p = subprocess.run([cli, "--manage", "config", "check", "--config", str(f)],
+                                 capture_output=True, text=True, timeout=15)
+              if expected_error is None:
+                  assert p.returncode == 0 and "配置有效" in p.stdout, (name,p.returncode,p.stdout,p.stderr)
+              else:
+                  assert p.returncode != 0 and expected_error in p.stderr, (name,p.returncode,p.stdout,p.stderr)
+              print("PASS config-check " + name)
+          check("valid_private_reservation", fixture)
+          p = copy.deepcopy(fixture)
+          p["auto-client-reservations"][0]["lease4"] = "10.66.128.42/32"
+          check("reject_reservation_in_dynamic_pool", p, "outside the automatic pool")
+          p = copy.deepcopy(fixture)
+          p["auto-client-reservations"][0]["username"] = "unlisted"
+          check("reject_reservation_for_unlisted_account", p, "account is not in the server roster")
+          PY
