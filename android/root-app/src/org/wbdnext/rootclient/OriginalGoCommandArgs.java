@@ -22,6 +22,13 @@ final class OriginalGoCommandArgs {
         out.add(flag);
         out.add(value);
     }
+    static List<String> withExpectedLease4(List<String> argv,String configured) {
+        String ip=RootM0ConnectionOptions.canonicalExpectedLease4(configured);
+        if(ip.isEmpty())return argv;
+        List<String> result=new ArrayList<>(argv);
+        pair(result,"--expected-lease4",ip);
+        return result;
+    }
     private static void absolute(String path){
         if(path==null||!path.startsWith("/")||path.length()>4096||
            path.indexOf('\n')>=0||path.indexOf('\r')>=0)

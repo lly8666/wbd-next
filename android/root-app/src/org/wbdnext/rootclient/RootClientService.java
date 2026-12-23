@@ -437,6 +437,7 @@ public final class RootClientService extends Service {
             }
             String sni=intent.getStringExtra("sni");
             String user=intent.getStringExtra("user");
+            final String expectedLease4=RootM0ConnectionOptions.canonicalExpectedLease4(intent.getStringExtra(RootM0ConnectionOptions.EXPECTED_LEASE4));
             String cipherExtra=intent.getStringExtra("record_cipher");
             final String recordCipher=cipherExtra==null?"chacha20-poly1305":cipherExtra;
             String paddingExtra=intent.getStringExtra("startup_padding");
@@ -583,7 +584,7 @@ public final class RootClientService extends Service {
             Thread owner=new Thread(()->runRoot(chosen,peer,sni,user,
                 port,requestedOuterMTU,recordCipher,requestedTunQueue,paddingMode,fecMode,fecProfile,targetUids,targetPackages,allApps,excludedAppIDs,
                 managerPackages,bypassPackages,bypassUIDs,rootSystemTun,
-                hasCA,verifyTLS,tunnelDNS,physicalDNS,cnSplitDNS,directCIDRs,physicalDnsIPv4,nativeHealthSeconds,healthMinimum,healthMaximum,appTcpDNS,systemDNS,systemDNS6,ipv6Gateway,ipv6DirectCIDRs,ipv6AutoDirect,tunnelDnsIPv4,game4CopySchedule,cnIPDirect,outerRepair,priority,scheduler,directDns,automaticUnderlay,attempt),"wbd-native-root-owner");
+                hasCA,verifyTLS,tunnelDNS,physicalDNS,cnSplitDNS,directCIDRs,physicalDnsIPv4,nativeHealthSeconds,healthMinimum,healthMaximum,appTcpDNS,systemDNS,systemDNS6,ipv6Gateway,ipv6DirectCIDRs,ipv6AutoDirect,tunnelDnsIPv4,game4CopySchedule,cnIPDirect,outerRepair,priority,scheduler,directDns,expectedLease4,automaticUnderlay,attempt),"wbd-native-root-owner");
             owner.start();
         }catch(Exception e){
             trace(RootDiagnosticReceipt.Event.START_REFUSED);
@@ -610,7 +611,7 @@ public final class RootClientService extends Service {
                                  PhysicalNetwork net,String peer,String sni,
                                  String user,int peerPort,int requestedOuterMTU,String recordCipher,int requestedTunQueue,String paddingMode,String fecMode,int fecProfile,int[] targetUids,
                                  boolean allApps,int[] excludedAppIDs,boolean rootSystemTun,
-                                 boolean hasCA,boolean verifyTLS,boolean tunnelDNS,boolean physicalDNS,boolean cnSplitDNS,String token,String directCIDRs,String physicalDnsIPv4,int nativeHealthSeconds,int healthMinimum,int healthMaximum,boolean appTcpDNS,boolean systemDNS,boolean systemDNS6,String ipv6Gateway,String ipv6DirectCIDRs,boolean ipv6AutoDirect,String tunnelDnsIPv4,String game4CopySchedule,boolean cnIPDirect,boolean outerRepair,String priority,String scheduler,String directDns,String localSource,String localSystemDns){
+                                 boolean hasCA,boolean verifyTLS,boolean tunnelDNS,boolean physicalDNS,boolean cnSplitDNS,String token,String directCIDRs,String physicalDnsIPv4,int nativeHealthSeconds,int healthMinimum,int healthMaximum,boolean appTcpDNS,boolean systemDNS,boolean systemDNS6,String ipv6Gateway,String ipv6DirectCIDRs,boolean ipv6AutoDirect,String tunnelDnsIPv4,String game4CopySchedule,boolean cnIPDirect,boolean outerRepair,String priority,String scheduler,String directDns,String localSource,String localSystemDns,String expectedLease4){
         // The host-tested argv is also the exact argv passed to original Go.
         // Secret *values* never appear here, only app-private file paths.
         List<String> args=OriginalGoCommandArgs.build(
@@ -623,6 +624,7 @@ public final class RootClientService extends Service {
             excludedAppIDs,
             hasCA?new File(getFilesDir(),"wbd-server-ca.pem").getAbsolutePath():null,
             verifyTLS,false,false,false,requestedOuterMTU,recordCipher,requestedTunQueue,paddingMode,fecMode,fecProfile,directCIDRs,physicalDnsIPv4,nativeHealthSeconds,outerRepair);
+        args=OriginalGoCommandArgs.withExpectedLease4(args,expectedLease4);
         if(healthMaximum!=0){
             args=new ArrayList<>(args);
             args.add("--health.keepalive_min_seconds="+healthMinimum);
@@ -726,7 +728,7 @@ public final class RootClientService extends Service {
                          int port,int requestedOuterMTU,String recordCipher,int requestedTunQueue,String paddingMode,String fecMode,int fecProfile,int[] targetUids,String[] targetPackages,
                          boolean allApps,int[] excludedAppIDs,String[] managerPackages,
                          String[] bypassPackages,int[] bypassUIDs,boolean rootSystemTun,
-                         boolean hasCA,boolean verifyTLS,boolean tunnelDNS,boolean physicalDNS,boolean cnSplitDNS,String directCIDRs,String physicalDnsIPv4,int nativeHealthSeconds,int healthMinimum,int healthMaximum,boolean appTcpDNS,boolean systemDNS,boolean systemDNS6,String ipv6Gateway,String ipv6DirectCIDRs,boolean ipv6AutoDirect,String tunnelDnsIPv4,String game4CopySchedule,boolean cnIPDirect,boolean outerRepair,String priority,String scheduler,String directDns,boolean automaticUnderlay,RootNetworkRecoveryPlan attempt){
+                         boolean hasCA,boolean verifyTLS,boolean tunnelDNS,boolean physicalDNS,boolean cnSplitDNS,String directCIDRs,String physicalDnsIPv4,int nativeHealthSeconds,int healthMinimum,int healthMaximum,boolean appTcpDNS,boolean systemDNS,boolean systemDNS6,String ipv6Gateway,String ipv6DirectCIDRs,boolean ipv6AutoDirect,String tunnelDnsIPv4,String game4CopySchedule,boolean cnIPDirect,boolean outerRepair,String priority,String scheduler,String directDns,String expectedLease4,boolean automaticUnderlay,RootNetworkRecoveryPlan attempt){
         boolean nativeReady=false,uidReady=false,readyRecorded=false;
         boolean nativeStopSeen=false,routeStopSeen=false,gameStopSeen=false;
         boolean nativePhysicalLossDrained=false,nativeStarted=false,tunAttempted=false,retryableStartup=false;
@@ -736,7 +738,7 @@ public final class RootClientService extends Service {
         String coldFailure=null;
         String routeFailure=null;
         String launchFailure=null;
-        boolean coldSynTxRecorded=false,coldUntrustedRSTSeen=false;
+        boolean coldSynTxRecorded=false,coldUntrustedRSTSeen=false,expectedLeaseRejected=false;
         int modeLanes=RootGameSessionStatus.expectedLanes(fecMode);
         final String modeReadback="V4_PUBLIC_ANDROID_MODE_READBACK role=client mode="+fecMode+
             " profile="+(fecMode.endsWith("-fixed")?fecProfile:-1)+
@@ -820,7 +822,7 @@ public final class RootClientService extends Service {
                 try{
                     String localSystemDns=rootSystemTun||tunnelDNS||physicalDNS||cnSplitDNS?"":
                         PhysicalNetwork.selectedSystemLocalDNS(this,net);
-                    command=launchCommand(code,net,peerForGo,sni,user,port,requestedOuterMTU,recordCipher,requestedTunQueue,paddingMode,fecMode,fecProfile,targetUids,allApps,excludedAppIDs,rootSystemTun,hasCA,verifyTLS,tunnelDNS,physicalDNS,cnSplitDNS,ownerToken,directCIDRs,physicalDnsIPv4,nativeHealthSeconds,healthMinimum,healthMaximum,appTcpDNS,systemDNS,systemDNS6,ipv6Gateway,ipv6DirectCIDRs,ipv6AutoDirect,tunnelDnsIPv4,game4CopySchedule,cnIPDirect,outerRepair,priority,scheduler,bootstrapDns,localSource,localSystemDns);
+                    command=launchCommand(code,net,peerForGo,sni,user,port,requestedOuterMTU,recordCipher,requestedTunQueue,paddingMode,fecMode,fecProfile,targetUids,allApps,excludedAppIDs,rootSystemTun,hasCA,verifyTLS,tunnelDNS,physicalDNS,cnSplitDNS,ownerToken,directCIDRs,physicalDnsIPv4,nativeHealthSeconds,healthMinimum,healthMaximum,appTcpDNS,systemDNS,systemDNS6,ipv6Gateway,ipv6DirectCIDRs,ipv6AutoDirect,tunnelDnsIPv4,game4CopySchedule,cnIPDirect,outerRepair,priority,scheduler,bootstrapDns,localSource,localSystemDns,expectedLease4);
                 }catch(RuntimeException badArgv){
                     launchFailure="ROOT_ARGV_BUILD_FAILED";
                     trace(RootDiagnosticReceipt.Event.ROOT_ARGV_BUILD_FAILED);
@@ -1315,6 +1317,8 @@ public final class RootClientService extends Service {
                         trace(RootDiagnosticReceipt.Event.ORIGINAL_GO_POSTAUTH_DETACH_OK);
                     if(OriginalGoMilestones.matches(line,"V4_PUBLIC_ANDROID_POSTAUTH role=client class=NATIVE_COMMIT_OK"))
                         trace(RootDiagnosticReceipt.Event.ORIGINAL_GO_POSTAUTH_NATIVE_COMMIT_OK);
+                    if(OriginalGoMilestones.matches(line,"V4_PUBLIC_ANDROID_EXPECTED_LEASE4_MISMATCH role=client"))
+                        expectedLeaseRejected=true;
                     if(OriginalGoMilestones.matches(line,"V4_PUBLIC_ANDROID_POSTAUTH role=client class=LEASE_FIELD_OK"))
                         trace(RootDiagnosticReceipt.Event.ORIGINAL_GO_POSTAUTH_LEASE_FIELD_OK);
                     if(OriginalGoMilestones.matches(line,"V4_PUBLIC_ANDROID_POSTAUTH role=client class=LEASE_OS_OK"))
@@ -1586,7 +1590,7 @@ public final class RootClientService extends Service {
             int exit=p.waitFor();
             startupDrained=!tunAttempted||exit==0&&((!leaseReadback&&!uidReady)||
                 RootGameSessionStatus.confirmedPreviousOwnerStop(fecMode,gameStopSeen,nativeStopSeen,routeStopSeen,true,uidReady));
-            retryableStartup=attempt!=null&&!stopping.get()&&RootNetworkRecoveryPlan.nativeColdRetry(
+            retryableStartup=!expectedLeaseRejected&&attempt!=null&&!stopping.get()&&RootNetworkRecoveryPlan.nativeColdRetry(
                 coldFailure,tunAttempted,coldSynTxRecorded||synackSeen||readyRecorded);
             sessionUiReady=false;
             trace(exit==0?RootDiagnosticReceipt.Event.ROOT_PROCESS_EXIT_ZERO:
@@ -1611,6 +1615,8 @@ public final class RootClientService extends Service {
             if(previousOwnerStopConfirmed){
                 trace(RootDiagnosticReceipt.Event.ORIGINAL_GO_COLD_RESELECT_STOP_CONFIRMED);
                 status="OWNED_STOP_VERIFIED — 原Go/Rust与UID路由已归还；可手动重选Network并START（业务未验）";
+            }else if(expectedLeaseRejected){
+                status="EXPECTED_LEASE4_MISMATCH";
             }else if(coldFailure!=null){
                 status="本机 Go 建链前退出："+coldFailure+"（尚未发送 SYN）；请导出诊断。";
             }else if(routeFailure!=null){

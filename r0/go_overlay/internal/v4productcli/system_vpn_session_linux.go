@@ -80,6 +80,7 @@ func runSystemVPNNormal(c config, ifindex uint32, publicMSS uint16) error {
 func acquireSystemVPN(c config, ctx context.Context, lease string, mss,clientLimit,serverLimit uint16) (*ownedTun,error) {
 	p,err:=netip.ParsePrefix(lease)
 	if err!=nil||!p.Addr().Is4()||p.Bits()!=32{return nil,fmt.Errorf("invalid authenticated system VPN lease")}
+	if err:=checkExpectedClientLeaseBeforeOS(c.expectedLease4,p.Addr());err!=nil{return nil,err}
 	iface,err:=net.InterfaceByName(c.rawInterface)
 	if err!=nil{return nil,err}
 	deviceMTU,err:=originalNativeDeviceMTU(c,iface.MTU)

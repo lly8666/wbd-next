@@ -10,6 +10,7 @@ final class RootM0ConnectionOptions {
     static final String BOOTSTRAP_DNS = "dns.direct";
     static final String PRIORITY = "client-priority";
     static final String SCHEDULER = "packet-scheduler";
+    static final String EXPECTED_LEASE4 = "expected-lease4";
     static final String DEFAULT_PRIORITY = "normal";
     static final String DEFAULT_SCHEDULER = "flow-fair";
 
@@ -49,6 +50,24 @@ final class RootM0ConnectionOptions {
             // Replace the generic server-address hint with this field's contract.
         }
         throw new IllegalArgumentException("直连解析器须为单个 IPv4 或 IPv6 地址");
+    }
+
+    static String canonicalExpectedLease4(String raw) {
+        String ip=raw==null?"":raw.trim();
+        if(ip.isEmpty())return "";
+        if(ip.endsWith("/32"))ip=ip.substring(0,ip.length()-3);
+        if(ServerAddress.isIPv4Literal(ip)){
+            String[] parts=ip.split("\\.");
+            int a=Integer.parseInt(parts[0]),b=Integer.parseInt(parts[1]);
+            if(a==10||a==172&&b>=16&&b<=31||a==192&&b==168)return ip;
+        }
+        throw new IllegalArgumentException("固定隧道 IPv4 须为一个私网地址（可带 /32）");
+    }
+
+    static void writeExpectedLease4(Properties p,String raw) {
+        String ip=canonicalExpectedLease4(raw);
+        if(ip.isEmpty())p.remove(EXPECTED_LEASE4);
+        else p.setProperty(EXPECTED_LEASE4,ip);
     }
 
     static String canonicalPriority(String value) {

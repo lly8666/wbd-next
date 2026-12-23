@@ -95,3 +95,30 @@ func TestAutomaticPrivateLeaseReservations(t *testing.T) {
 		t.Fatal("missing reservations changed old behavior")
 	}
 }
+
+func TestExpectedClientLease4Selection(t *testing.T) {
+	fixed := netip.MustParseAddr("10.67.0.42")
+	ordinary := netip.MustParseAddr("10.66.128.12")
+	for _, raw := range []string{"10.67.0.42", " 10.67.0.42/32 "} {
+		a, err := parseExpectedClientLease4(raw)
+		if err != nil || a != fixed {
+			t.Fatalf("fixed IPv4: got %s, %v", a, err)
+		}
+		if err := expectedClientLease4Matches(a, fixed); err != nil {
+			t.Fatal(err)
+		}
+		if err := expectedClientLease4Matches(a, ordinary); err == nil {
+			t.Fatal("different authenticated address was accepted as the fixed lease")
+		}
+	}
+	automatic, err := parseExpectedClientLease4(" ")
+	if err != nil || automatic.IsValid() || expectedClientLease4Matches(automatic, ordinary) != nil {
+		t.Fatal("blank must keep existing automatic assignment")
+	}
+	for _, value := range []string{"10.67.0.42/24", "10.067.0.42", "10.67.0.42/32/32",
+		"2001:db8::1", "203.0.113.42", "127.0.0.1", "private-lan.test"} {
+		if _, err := parseExpectedClientLease4(value); err == nil {
+			t.Fatalf("invalid fixed IPv4 accepted: %s", value)
+		}
+	}
+}

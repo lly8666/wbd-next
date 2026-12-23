@@ -123,3 +123,27 @@ func TestAutomaticPoolAndDeviceReservationTogether(t *testing.T){
   }
  }
 }
+
+func TestExpectedClientLease4CLIAndOSBoundary(t *testing.T){
+ d:=t.TempDir()
+ args:=[]string{"--raw-interface","test-interface","--peer-ip","192.0.2.1","--peer-port","443","--server-name","private-lan.test","--route-key-hex",strings.Repeat("15",32),"--username","fixture","--password","config-fixture","--installation-id-file",filepath.Join(d,"fixture-installation")}
+ c,err:=parse("client",args)
+ if err!=nil||!c.autoIP||c.expectedLease4.IsValid(){t.Fatalf("old automatic config changed: %v",err)}
+ fixed:=append(append([]string(nil),args...),"--expected-lease4","10.67.0.42/32")
+ c,err=parse("client",fixed)
+ if err!=nil{t.Fatal(err)}
+ if !c.autoIP||c.expectedLease4.String()!="10.67.0.42"||c.tunCIDR!="169.254.240.1/32"{
+  t.Fatal("the fixed setting changed the automatic request or populated the TUN address before authorization")
+ }
+ // A wrong assignment must return before any access to the OS or TUN.
+ if err:=configureAuthenticatedClientIPv4(nil,c.expectedLease4)("10.66.128.12/32");err==nil||!strings.Contains(err.Error(),"check the device reservation"){
+  t.Fatalf("different authenticated lease reached operating system setup: %v",err)
+ }
+ if err:=configureAuthenticatedClientIPv4(nil,c.expectedLease4)("10.67.0.42/24");err==nil||!strings.Contains(err.Error(),"invalid authenticated IPv4 lease"){
+  t.Fatalf("existing /32 validation changed: %v",err)
+ }
+ for _,extra:=range [][]string{{"--auto-ip=false"},{"--auto-ip","--tun-ipv4","10.67.0.42/32"}}{
+  argv:=append(append([]string(nil),fixed...),extra...)
+  if _,err:=parse("client",argv);err==nil{t.Fatal("fixed selection accepted a self-configured TUN address")}
+ }
+}

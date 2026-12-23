@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"net/netip"
+	"strings"
 	"sync/atomic"
 )
 
@@ -95,4 +96,24 @@ func (r automaticClientReservations) lookup(username string, installation []byte
 	key := automaticClientKey{username: username, installation: [16]byte(installation)}
 	p, ok := r[key]
 	return p, ok
+}
+
+// The setting is an expectation, not an address sent to the allocator.
+func parseExpectedClientLease4(raw string) (netip.Addr, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return netip.Addr{}, nil
+	}
+	address, err := netip.ParseAddr(strings.TrimSuffix(raw, "/32"))
+	if err != nil || !address.Is4() || !address.IsPrivate() {
+		return netip.Addr{}, fmt.Errorf("expected-lease4 requires one private IPv4 address, optionally /32")
+	}
+	return address, nil
+}
+
+func expectedClientLease4Matches(expected, assigned netip.Addr) error {
+	if expected.IsValid() && expected != assigned {
+		return fmt.Errorf("server assigned IPv4 %s; expected %s (check the device reservation)", assigned, expected)
+	}
+	return nil
 }

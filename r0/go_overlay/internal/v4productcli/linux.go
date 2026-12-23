@@ -108,6 +108,7 @@ type config struct{
     autoClientReservations automaticClientReservations
     tunnel [16]byte
     autoIP bool
+    expectedLease4 netip.Addr
     installation [16]byte
     leasePool netip.Prefix
     manualClientLease4 netip.Prefix // server-local manual /32, authenticated generations only
@@ -241,6 +242,10 @@ func parse(role string,args []string)(config,error){
     routeFile:=flags.String("route-key-hex-file","","mode-0600 route key hex file, no symlinks")
     tunnel:=flags.String("tunnel-id","","manual 16B tunnel-id (auto-ip derives from installation)")
     autoIP:=flags.Bool("auto-ip",false,"client protected automatic IPv4 assignment")
+    var expectedLease4 string
+    if role=="client"{
+        flags.StringVar(&expectedLease4,"expected-lease4","","private IPv4 [/32] that the server must assign; blank allows any authorized auto lease")
+    }
     installPath:=flags.String("installation-id-file",".wbd-next-installation-id","portable 0600 installation identity")
     leasePool:=flags.String("lease-pool","","server memory-only 7-day IPv4 pool CIDR")
     manualLease:=flags.String("manual-client-lease4","","server-verified fixed client /32 for manual TLS generation replacement; requires tunnel-id, not a user inner MTU")
@@ -422,6 +427,14 @@ func parse(role string,args []string)(config,error){
     c.rotationInterval=*rotateInterval
     c.rotationJitter=*rotateJitter
     c.autoIP=*autoIP
+    if role=="client"{
+        expected, err:=parseExpectedClientLease4(expectedLease4)
+        if err!=nil{return c,err}
+        if expected.IsValid()&&(!c.autoIP||*tunCIDR!=""){
+            return c,fmt.Errorf("expected-lease4 requires server-authorized auto-ip without an explicit tun-ipv4")
+        }
+        c.expectedLease4=expected
+    }
     if role=="server"{
         if c.autoIP{return c,fmt.Errorf("auto-ip client-only; configure server lease-pool")}
         if *leasePool!=""{
@@ -1623,13 +1636,21 @@ func readOwnedTunIPv4(name string)(netip.Prefix,error){
     if !address.IsValid(){return netip.Prefix{},fmt.Errorf("owned TUN lacks IPv4")}
     return address,nil
 }
-func configureAuthenticatedClientIPv4(tun *ownedTun)func(string)error{
+func checkExpectedClientLeaseBeforeOS(expected, actual netip.Addr)error{
+    if err:=expectedClientLease4Matches(expected,actual);err!=nil{
+        androidStartupLog("client","EXPECTED_LEASE4_MISMATCH","")
+        return err
+    }
+    return nil
+}
+func configureAuthenticatedClientIPv4(tun *ownedTun,expected netip.Addr)func(string)error{
     return func(lease string)error{
         prefix,err:=netip.ParsePrefix(lease)
         if err!=nil||!prefix.Addr().Is4()||prefix.Bits()!=32||
            prefix.Addr().IsUnspecified()||prefix.Addr().IsMulticast(){
             return fmt.Errorf("invalid authenticated IPv4 lease")
         }
+        if err:=checkExpectedClientLeaseBeforeOS(expected,prefix.Addr());err!=nil{return err}
         desired:=prefix.String()
         if tun.cidr!=desired{
             if err:=runIP("addr","add",desired,"dev",tun.name);err!=nil{return err}
@@ -1836,7 +1857,7 @@ func runClient(ctx context.Context,c config,ifindex uint32,tun *ownedTun,
     }
     if err!=nil{return err}
     var applyLease func(string)error
-    if !c.systemVPN.enabled(){applyLease=configureAuthenticatedClientIPv4(tun)}
+    if !c.systemVPN.enabled(){applyLease=configureAuthenticatedClientIPv4(tun,c.expectedLease4)}
     if c.leaseMustStay{
         // New owner must retain the same verified /32 until OLD native
         // Stop; server restart that issues another address must report a
@@ -1845,7 +1866,7 @@ func runClient(ctx context.Context,c config,ifindex uint32,tun *ownedTun,
             if tun.cidr!=lease{
                 return fmt.Errorf("new path authenticated lease differs from active OS tunnel address")
             }
-            return configureAuthenticatedClientIPv4(tun)(lease)
+            return configureAuthenticatedClientIPv4(tun,c.expectedLease4)(lease)
         }
     }
     stage:=c.androidRoot.postAuthTrace()

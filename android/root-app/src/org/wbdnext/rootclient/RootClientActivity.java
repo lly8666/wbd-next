@@ -340,6 +340,7 @@ public final class RootClientActivity extends Activity {
     private RootConnectionProfileBundle.Entry[] pendingBundleExport;
     private Button saveAllButton;
     private RootM0PreferenceFields m0Fields;
+    private EditText expectedLease4Field;
     private LinearLayout diagnosticsPanel;
     private static final String ACTIVE_SLOT="active-server-slot";
     private TextView status,diagnosticExportResult,dnsStatusBrief,fecStatusText,m4TrafficBrief;
@@ -1042,6 +1043,7 @@ public final class RootClientActivity extends Activity {
     private java.util.Properties readM0Options() {
         java.util.Properties out = new java.util.Properties();
         m0Fields.storeInto(out);
+        RootM0ConnectionOptions.writeExpectedLease4(out,expectedLease4Field.getText().toString());
         return out;
     }
     private void saveConnectionSettings()throws Exception{
@@ -1052,7 +1054,9 @@ public final class RootClientActivity extends Activity {
         splitRouting=s.splitRouteSelected()||(cnIPv4Available&&s.cnIPDirect);
         unsupportedProfile=s.requiresSupportedSettingsConfirmation(cnIPv4Available,managedDnsAvailable);
         serverAddress.setText(s.peer);
-        m0Fields.load(s.m0Options());
+        java.util.Properties advanced=s.m0Options();
+        m0Fields.load(advanced);
+        expectedLease4Field.setText(advanced.getProperty(RootM0ConnectionOptions.EXPECTED_LEASE4,""));
         serverName.setText(s.sni);
         user.setText(s.account);
         serverPort.setText(Integer.toString(s.port));
@@ -1426,6 +1430,7 @@ public final class RootClientActivity extends Activity {
             request.putExtra("peer",peer);
             request.putExtra("auto_underlay",networks.getSelectedItemPosition()==0);
             request.putExtra(RootM0ConnectionOptions.BOOTSTRAP_DNS,m0Options.getProperty(RootM0ConnectionOptions.BOOTSTRAP_DNS,""));
+            request.putExtra(RootM0ConnectionOptions.EXPECTED_LEASE4,m0Options.getProperty(RootM0ConnectionOptions.EXPECTED_LEASE4,""));
             request.putExtra(RootM0ConnectionOptions.PRIORITY,m0Options.getProperty(RootM0ConnectionOptions.PRIORITY));
             request.putExtra(RootM0ConnectionOptions.SCHEDULER,m0Options.getProperty(RootM0ConnectionOptions.SCHEDULER));
             request.putExtra("port",port);
@@ -1619,6 +1624,9 @@ public final class RootClientActivity extends Activity {
         serverName.setContentDescription("M0_SERVER_SNI");
         serverPort=input(pane,"端口",InputType.TYPE_CLASS_NUMBER);
         serverPort.setText("443");
+        expectedLease4Field=input(pane,"固定隧道 IPv4（可选）",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        expectedLease4Field.setContentDescription("M0_EXPECTED_LEASE4");
+        pane.addView(text("填服务端为本机预留的地址，例如 10.67.0.42。留空自动分配。",13,MUTED,false));
         pane=section(pages[3],"传输参数","下次连接生效。");
         outerMTUField=input(pane,"外层 MTU（576–1500，默认1350）",
             InputType.TYPE_CLASS_NUMBER);

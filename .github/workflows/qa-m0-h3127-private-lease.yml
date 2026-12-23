@@ -1,4 +1,4 @@
-name: H3127 private IPv4 configuration and lease checks
+name: H3128 private IPv4 configuration and client selection
 on:
   push:
     branches: [experiment/m0-win-android-integration-h3085]
@@ -66,6 +66,8 @@ jobs:
           done
           mkdir -p legacy-config/cmd/wbd-v4-server
           cp r0/go_overlay/cmd/wbd-v4-server/main.go legacy-config/cmd/wbd-v4-server/
+          mkdir -p legacy-config/cmd/wbd-v4-client
+          cp r0/go_overlay/cmd/wbd-v4-client/main.go legacy-config/cmd/wbd-v4-client/
           mkdir -p "$RUNNER_TEMP/config-abi"
           python3 - <<'PY'
           import hashlib
@@ -93,10 +95,13 @@ jobs:
           export CGO_LDFLAGS="-L$RUNNER_TEMP/config-abi -lwbd_engine"
           export LD_LIBRARY_PATH="$RUNNER_TEMP/config-abi"
           tags=wbd_v4_embedded_go,wbd_v4_fec2_product
-          tests='^(TestAutomaticPrivateLeaseReservations|TestAutomaticPoolAndDeviceReservationTogether|TestGameColdRetryDoesNotPinPlaceholder|TestPLAN028AccountBoundManualLeaseConfig|TestPLAN028SimpleSharedServerAutoAndManualDefaults)$'
+          tests='^(TestAutomaticPrivateLeaseReservations|TestAutomaticPoolAndDeviceReservationTogether|TestExpectedClientLease4CLIAndOSBoundary|TestGameColdRetryDoesNotPinPlaceholder|TestPLAN028AccountBoundManualLeaseConfig|TestPLAN028SimpleSharedServerAutoAndManualDefaults)$'
           cd legacy-config
           go test -count=1 -v -tags "$tags" ./internal/v4productcli -run "$tests"
           go build -trimpath -buildvcs=false -tags "$tags" -o "$RUNNER_TEMP/wbd-config-check" ./cmd/wbd-v4-server
+          go build -trimpath -buildvcs=false -tags "$tags" -o "$RUNNER_TEMP/wbd-client-config" ./cmd/wbd-v4-client
+          "$RUNNER_TEMP/wbd-client-config" --help >"$RUNNER_TEMP/wbd-client-help.txt" 2>&1 || test "$?" = 1
+          grep -F -- '-expected-lease4' "$RUNNER_TEMP/wbd-client-help.txt"
       - name: Call the normal Linux config check only, without starting a listener
         run: |
           set -euo pipefail
@@ -153,3 +158,28 @@ jobs:
           p["auto-client-reservations"][0]["username"] = "unlisted"
           check("reject_reservation_for_unlisted_account", p, "account is not in the server roster")
           PY
+  android-fixed-ipv4-settings:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Compile the real Android settings and verify save, restore, and argv
+        run: |
+          set -euo pipefail
+          platform="$ANDROID_HOME/platforms/android-35/android.jar"
+          if ! test -s "$platform"; then
+            sdkmanager "platforms;android-35"
+          fi
+          test -s "$platform"
+          dir="$RUNNER_TEMP/fixed-ipv4-android"
+          mkdir -p "$dir/classes" "$dir/host-tests"
+          find android/root-app/src -type f -name '*.java' | sort > "$dir/sources.list"
+          javac -encoding UTF-8 --release 8 -classpath "$platform" -d "$dir/classes" @"$dir/sources.list"
+          javac -encoding UTF-8 --release 8 -classpath "$dir/classes:$platform" -d "$dir/host-tests" \
+            android/root-app/ci/RootM0ConnectionOptionsTest.java \
+            android/root-app/ci/RootReleaseCopyTest.java
+          for test in RootM0ConnectionOptionsTest RootReleaseCopyTest; do
+            java -cp "$dir/host-tests:$dir/classes:$platform" "org.wbdnext.rootclient.$test"
+          done

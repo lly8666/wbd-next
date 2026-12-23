@@ -29,6 +29,7 @@ final class RootReleaseCopy {
                     ?s.substring(label+1,english):s.substring(english+3);
             }
         }
+        if(s.equals("EXPECTED_LEASE4_MISMATCH"))return "服务端没有分配所填的固定 IPv4，请检查预留地址，或留空自动分配。";
         if(s.equals("RECOVERY_TIMEOUT"))return "自动重连 30 秒未就绪，请检查所选网络后手动连接。";
         if(s.equals("RECOVERY_EXHAUSTED"))return "多次重连仍未找到可用的服务器地址，请检查所选网络与启动 DNS 后重试。";
         if(s.equals("RECOVERY_NETWORK_WATCH_FAILED")||s.equals("COLD_RESTART_REFUSED"))

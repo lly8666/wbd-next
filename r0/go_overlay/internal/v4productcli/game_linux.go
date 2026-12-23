@@ -264,13 +264,13 @@ func runGameClient(
     // The top-level CLI owns final Close after all groups drain.
     cleanup:=func()error{return tun.Close()}
     if c.autoIP{cleanup=func()error{return nil}}
-    applyLease:=configureAuthenticatedClientIPv4(tun)
+    applyLease:=configureAuthenticatedClientIPv4(tun,c.expectedLease4)
     if c.leaseMustStay{
         applyLease=func(lease string)error{
             if lease!=tun.cidr{
                 return fmt.Errorf("new authenticated Game generation changed the same installation /32")
             }
-            return configureAuthenticatedClientIPv4(tun)(lease)
+            return configureAuthenticatedClientIPv4(tun,c.expectedLease4)(lease)
         }
     }
     stage:=c.androidRoot.postAuthTrace()

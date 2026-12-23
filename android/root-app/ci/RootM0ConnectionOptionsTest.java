@@ -48,6 +48,28 @@ public final class RootM0ConnectionOptionsTest {
             "/data/local/tmp/wbd-test/install",null,null,true,new int[]{10123,10124},
             "/data/local/tmp/wbd-test/cert",true,false,false,false,1350,
             "chacha20-poly1305",500,"off","normal",1,"","192.0.2.53",15,false);
+        java.util.List<String> fixed=OriginalGoCommandArgs.withExpectedLease4(v6," 10.67.0.42/32 ");
+        int fixedOption=fixed.indexOf("--expected-lease4");
+        check(fixedOption>=0&&"10.67.0.42".equals(fixed.get(fixedOption+1))&&fixed.contains("--auto-ip")&&
+            !fixed.contains("--tun-ipv4")&&!v6.contains("--expected-lease4"),"optional IPv4 is only an expectation on the original auto request");
+        check(OriginalGoCommandArgs.withExpectedLease4(v6," ").equals(v6),"blank leaves argv untouched");
+        for(String invalid:new String[]{"10.67.0.42/24","10.067.0.42","2001:db8::1","203.0.113.1","private-lan.test"})
+            expectBad(()->OriginalGoCommandArgs.withExpectedLease4(v6,invalid));
+        RootConnectionSettings previous=savedRoute("full","",false);
+        check(previous.m0Options().getProperty(RootM0ConnectionOptions.EXPECTED_LEASE4)==null,"old preset still automatic");
+        Properties fixedPreset=previous.m0Options();
+        RootM0ConnectionOptions.writeExpectedLease4(fixedPreset,"10.67.0.42/32");
+        previous.withM0Options(fixedPreset);
+        ByteArrayOutputStream fixedBytes=new ByteArrayOutputStream();
+        new RootConnectionProfile("fixture",previous).write(fixedBytes);
+        RootConnectionProfile restored=RootConnectionProfile.read(new ByteArrayInputStream(fixedBytes.toByteArray()));
+        check(restored!=null&&"10.67.0.42".equals(restored.settings.m0Options().getProperty(RootM0ConnectionOptions.EXPECTED_LEASE4)),
+            "fixed IPv4 survives saved Android profile");
+        RootM0ConnectionOptions.writeExpectedLease4(fixedPreset,"");
+        restored.settings.withM0Options(fixedPreset);
+        check(!restored.settings.m0Options().containsKey(RootM0ConnectionOptions.EXPECTED_LEASE4),"clearing restores automatic assignment");
+        check(RootReleaseCopy.status("EXPECTED_LEASE4_MISMATCH",false,false,false).contains("没有分配"),
+            "address mismatch is explained in the UI");
         check(!v6.contains("--local-ip"),"IPv6 app launch must let the selected Network resolve the native source");
         check(v6.get(v6.indexOf("--peer-ip")+1).equals("2001:db8::443") &&
             v6.get(v6.indexOf("--android-network-handle")+1).equals(Long.toUnsignedString(0x1234cafed00dL)),
