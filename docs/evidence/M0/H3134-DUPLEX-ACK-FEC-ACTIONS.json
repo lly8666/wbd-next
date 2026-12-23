@@ -1,0 +1,348 @@
+{
+  "binary": "a33ebc3b890b7843630e0789ce70b2ab6c55ed18",
+  "harness": "1a4d45c76dad3f939bc0a3cefab2a441529b9e52",
+  "run": 51382865253,
+  "prior_setup_run_failures": [
+    51381620060,
+    51382560101
+  ],
+  "model": {
+    "down_p": 0.2,
+    "rho": 0.973,
+    "max_group": 2,
+    "gap_us": 25,
+    "nominal_rtt_ms": 400,
+    "reverse_modes": [
+      "0",
+      "pure-ack-iid-5%",
+      "all established reverse segments pair 20%"
+    ]
+  },
+  "observations": {
+    "jobs": [
+      {
+        "id": 158756928311,
+        "rtt": [
+          400,
+          400,
+          400,
+          401,
+          401
+        ],
+        "cases": 24,
+        "epochs": 24
+      },
+      {
+        "id": 158756928507,
+        "rtt": [
+          400,
+          400,
+          400,
+          400,
+          402
+        ],
+        "cases": 24,
+        "epochs": 24
+      },
+      {
+        "id": 158756927964,
+        "rtt": [
+          401,
+          401,
+          400,
+          401,
+          402
+        ],
+        "cases": 24,
+        "epochs": 24
+      }
+    ],
+    "summary": {
+      "ack-clean": {
+        "Original": {
+          "median": 88.50771742857142,
+          "pairs": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "medianPairDelta": 0,
+          "improved": 0,
+          "sameRunnerMedians": [
+            75.89192257142858,
+            91.14515285714286,
+            99.18453114285714
+          ],
+          "firstMS": 804.4110649999823,
+          "completeWindow": 6
+        },
+        "First": {
+          "median": 80.18062542857143,
+          "pairs": [
+            11.836661583628239,
+            0.2670106565338948,
+            -53.154718684177446,
+            0.01780663956152395,
+            4.580526889549819,
+            -65.48262762388043
+          ],
+          "medianPairDelta": 0.14240864804770936,
+          "improved": 4,
+          "sameRunnerMedians": [
+            80.18062542857143,
+            71.3092242857143,
+            70.1444182857143
+          ],
+          "firstMS": 811.4558754999734,
+          "completeWindow": 6
+        },
+        "Window": {
+          "median": 102.111212,
+          "pairs": [
+            3.958247839163942,
+            27.710934999935045,
+            37.635045730019414,
+            8.896338044609674,
+            -30.793226607779943,
+            5.824355243042367
+          ],
+          "medianPairDelta": 7.360346643826021,
+          "improved": 5,
+          "sameRunnerMedians": [
+            88.53352742857143,
+            109.98343628571429,
+            86.19427485714286
+          ],
+          "firstMS": 803.1224145000522,
+          "completeWindow": 6
+        },
+        "Hybrid": {
+          "median": 76.25662742857142,
+          "pairs": [
+            -48.08312681113278,
+            57.41346598791151,
+            -63.294517107872075,
+            2.3822895426282686,
+            10.595098138243708,
+            -55.844633003355234
+          ],
+          "medianPairDelta": -22.850418634252254,
+          "improved": 3,
+          "sameRunnerMedians": [
+            82.20578542857143,
+            68.79581628571428,
+            77.84675371428571
+          ],
+          "firstMS": 805.4087095,
+          "completeWindow": 6
+        },
+        "actual": {
+          "downDrop": 0.20006759472168473,
+          "downGivenPair": 0.9783998874811003,
+          "pureAckDrop": 0,
+          "reversePayloadDrop": 0,
+          "reverseAllDrop": 0
+        }
+      },
+      "ack-iid5": {
+        "Original": {
+          "median": 106.46193885714285,
+          "pairs": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "medianPairDelta": 0,
+          "improved": 0,
+          "sameRunnerMedians": [
+            79.877038,
+            116.98417771428572,
+            66.36847257142857
+          ],
+          "firstMS": 804.1101774999788,
+          "completeWindow": 6
+        },
+        "First": {
+          "median": 110.62131,
+          "pairs": [
+            6.4107327046386775,
+            125.17658301966392,
+            -71.76480481991966,
+            -2.651672465798627,
+            125.6822892601377,
+            21.93243458938181
+          ],
+          "medianPairDelta": 14.171583647010245,
+          "improved": 4,
+          "sameRunnerMedians": [
+            112.92063285714286,
+            73.98126371428572,
+            97.80759285714285
+          ],
+          "firstMS": 805.482917000063,
+          "completeWindow": 6
+        },
+        "Window": {
+          "median": 103.70518799999999,
+          "pairs": [
+            11.153832678377729,
+            100.15224929641984,
+            -64.16016717676217,
+            -1.4058518370909878,
+            28.908355795148253,
+            13.078677097261782
+          ],
+          "medianPairDelta": 12.116254887819755,
+          "improved": 4,
+          "sameRunnerMedians": [
+            109.71069628571429,
+            79.10979342857144,
+            77.62450628571429
+          ],
+          "firstMS": 803.4123550000061,
+          "completeWindow": 6
+        },
+        "Hybrid": {
+          "median": 110.26071685714285,
+          "pairs": [
+            1.0193841322266861,
+            139.1416349381894,
+            -6.402393984727062,
+            -29.44916455972708,
+            8.727436085926655,
+            28.852497847865344
+          ],
+          "medianPairDelta": 4.873410109076671,
+          "improved": 4,
+          "sameRunnerMedians": [
+            113.16504257142857,
+            95.83883742857142,
+            82.24254457142857
+          ],
+          "firstMS": 805.5173755001306,
+          "completeWindow": 6
+        },
+        "actual": {
+          "downDrop": 0.20009644198467963,
+          "downGivenPair": 0.9783375256997806,
+          "pureAckDrop": 0.04993502877297197,
+          "reversePayloadDrop": 0,
+          "reverseAllDrop": 0.0005736846174147404
+        }
+      },
+      "reverse-pair20": {
+        "Original": {
+          "median": 80.08565457142856,
+          "pairs": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "medianPairDelta": 0,
+          "improved": 0,
+          "sameRunnerMedians": [
+            80.08565457142856,
+            17.689230000000002,
+            105.68779742857143
+          ],
+          "firstMS": 824.4462734999445,
+          "completeWindow": 6
+        },
+        "First": {
+          "median": 116.07271457142858,
+          "pairs": [
+            61.67517474943875,
+            -77.34774629366586,
+            238.16179019282316,
+            7841.7507384860655,
+            34.81324822980556,
+            2.613505011034345
+          ],
+          "medianPairDelta": 48.24421148962216,
+          "improved": 5,
+          "sameRunnerMedians": [
+            74.10480228571429,
+            103.45197685714285,
+            124.219754
+          ],
+          "firstMS": 812.6186945000029,
+          "completeWindow": 6
+        },
+        "Window": {
+          "median": 89.71786371428571,
+          "pairs": [
+            -7.441046919399385,
+            17.289109416808746,
+            151.24066578476385,
+            10112.552694770877,
+            20.11181593305551,
+            -61.83389905945613
+          ],
+          "medianPairDelta": 18.700462674932126,
+          "improved": 4,
+          "sameRunnerMedians": [
+            83.97664085714285,
+            101.6062682857143,
+            80.46976542857143
+          ],
+          "firstMS": 817.144581500088,
+          "completeWindow": 6
+        },
+        "Hybrid": {
+          "median": 93.33997742857143,
+          "pairs": [
+            42.47533105038856,
+            -12.270523364192487,
+            184.4336246158925,
+            2169.7162709901563,
+            21.194226942154735,
+            -21.255788311937074
+          ],
+          "medianPairDelta": 31.83477899627165,
+          "improved": 4,
+          "sameRunnerMedians": [
+            92.29663771428571,
+            61.706810000000004,
+            104.01288685714286
+          ],
+          "firstMS": 805.2956864999601,
+          "completeWindow": 6
+        },
+        "actual": {
+          "downDrop": 0.20004383335292336,
+          "downGivenPair": 0.9783815662086551,
+          "pureAckDrop": 0.19795989799489974,
+          "reversePayloadDrop": 0.1986635595758571,
+          "reverseAllDrop": 0.1986559923254871
+        }
+      }
+    }
+  },
+  "artifacts": [
+    {
+      "name": "h3134-duplex-arm-2",
+      "id": 17684657477,
+      "digest": "sha256:70cd803c2d327855b957cfb909ac8f7fd7fb0fc409ac08af9731a98d13106878"
+    },
+    {
+      "name": "h3134-duplex-arm-1",
+      "id": 17683922172,
+      "digest": "sha256:f794e625e86e39bf4f6448286cfedf9adf4496729c57259f18a2af3b4ee7cb6b"
+    },
+    {
+      "name": "h3134-duplex-arm-3",
+      "id": 17683792633,
+      "digest": "sha256:16e80a6ab2dad7a3dc7f0684e7171e50d25c9bd08366ef29fc5920d89558d687"
+    }
+  ],
+  "note": "Lanes ran for fixed 14 second use windows. Absolute short-run Mbps vary. Ratio cases with tiny baseline must not be used as robust expected improvement. No user host or WAN test."
+}

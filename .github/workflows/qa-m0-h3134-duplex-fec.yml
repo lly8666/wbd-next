@@ -1,4 +1,4 @@
-name: H3134 dual-endpoint ARM64 FEC and ACK loss
+name: H3135 confirm dual-endpoint ARM64 FEC under ACK loss
 on:
   push:
     branches: [experiment/m0-win-android-integration-h3085]
@@ -145,13 +145,13 @@ jobs:
           (cd "$RUNNER_TEMP/live-bundle" && sha256sum -c SHA256SUMS && test "$(cat SOURCE)" = "$binary_source")
           cp "$RUNNER_TEMP/live-bundle/SHA256SUMS" live-evidence/
           lscpu >live-evidence/lscpu.txt
-          sudo -n env GITHUB_ACTIONS=true H3134_BPFTOOL="$bpftool_path" python3 -u tools/h3134_duplex_fec.py \
+          sudo -n env GITHUB_ACTIONS=true H3134_BPFTOOL="$bpftool_path" H3135_CONFIRM=1 python3 -u tools/h3134_duplex_fec.py \
             "$RUNNER_TEMP/live-bundle" "$RUNNER_TEMP/live-bundle/h3134-pair.o" "$GITHUB_WORKSPACE/live-evidence" \
-            "$binary_source" "$REPLICA" 14 2>&1 | tee live-evidence/live.log
+            "$binary_source" "$REPLICA" 36 2>&1 | tee live-evidence/live.log
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: h3134-duplex-arm-${{ matrix.replica }}
+          name: h3135-confirm-arm-${{ matrix.replica }}
           path: live-evidence/
           if-no-files-found: warn
           retention-days: 21

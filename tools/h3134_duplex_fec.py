@@ -53,7 +53,7 @@ def origin():
 
 def consumer(seconds):
     start=time.monotonic();deadline=start+seconds
-    seen=0;first=None;error=None
+    seen=0;first=None;error=None;steady=0
     try:
         with socket.create_connection((ORIGIN,PORT),timeout=min(10,seconds)) as conn:
             conn.sendall(REQUEST)
@@ -68,11 +68,13 @@ def consumer(seconds):
                 if chunk!=BODY[off:off+len(chunk)]:
                     raise ValueError("wrong bytes at application receiver")
                 seen+=len(chunk)
+                if time.monotonic()-start>=4:steady+=len(chunk)
     except OSError as e:
         error=e.__class__.__name__
     end=time.monotonic()
     print(json.dumps({"bytes":seen,"measurement_s":end-start,
-        "mbps":seen*8/(end-start)/1e6,"first_data_ms":None if first is None else (first-start)*1000,
+        "mbps":seen*8/seconds/1e6,"steady_mbps":steady*8/max(1,seconds-4)/1e6,
+        "steady_bytes":steady,"first_data_ms":None if first is None else (first-start)*1000,
         "complete_window":end>=deadline-.05,"error":error,"body_verified":seen>0}))
 
 def runner(binary, obj, evidence, sha, replica, seconds):
@@ -85,7 +87,10 @@ def runner(binary, obj, evidence, sha, replica, seconds):
     ns={k:f"fe-{k}-{tag}" for k in ("s","c","r")}
     cpubank=sorted(os.sched_getaffinity(0))
     cpu={"s":cpubank[0],"c":cpubank[min(1,len(cpubank)-1)],"app":cpubank[min(2,len(cpubank)-1)]}
-    result={"source":sha,"replica":replica,"arch":platform.machine(),"cpu":cpu,"order":ORDER,
+    confirm=os.environ.get("H3135_CONFIRM")=="1"
+    order="ABCCBA" if confirm else ORDER
+    scenes={k:v for k,v in SCENES.items() if not confirm or k!="ack-clean"}
+    result={"source":sha,"replica":replica,"arch":platform.machine(),"cpu":cpu,"order":order,"confirm":confirm,
             "seconds_per_leg":seconds,"phase":"setup","cases":[],"errors":[]}
     runtime_env=dict(os.environ,LD_LIBRARY_PATH=str(binpath))
     runtime_env.pop("WBD_FEC_IDLE_REPAIR_SPREAD",None)
@@ -228,12 +233,13 @@ def runner(binary, obj, evidence, sha, replica, seconds):
             run("iptables","-A","OUTPUT","-o","uplink","-s",addr,"-p","tcp","--sport",
                 "443" if k=="s" else "43000:43047","--tcp-flags","RST","RST","-j","DROP",at=k)
         result["phase"]="both_endpoints"
-        for si,(name,ack_mode) in enumerate(SCENES.items()):
-            for leg,variant in enumerate(ORDER):
-                index=si*len(ORDER)+leg
+        for si,(name,ack_mode) in enumerate(scenes.items()):
+            for leg,variant in enumerate(order):
+                index=si*len(order)+leg
                 port=43000+index
                 policy,label=MODES[variant]
-                seed=0x31340000+replica*1000+si*10+int(leg>=len(ORDER)//2)
+                seed=(0x31350000 if confirm else 0x31340000)+replica*1000+(
+                    0 if confirm else si*10)+int(leg>=len(order)//2)
                 attempt={"scenario":name,"leg":leg,"variant":variant,"policy":label,
                          "seed":seed,"stage":"start","client_port":port,"endpoint_cpus":cpu}
                 result["cases"].append(attempt)
@@ -300,14 +306,15 @@ def runner(binary, obj, evidence, sha, replica, seconds):
                     raise RuntimeError(f"{name} {variant} {leg}: {attempt['failure']}")
 
         batches={}
-        for scene in SCENES:
+        for scene in scenes:
             cases=[c for c in result["cases"] if c["scenario"]==scene]
             metrics={}
-            for v,(mode,label) in MODES.items():
+            for v in dict.fromkeys(order):
+                _,label=MODES[v]
                 pairs=[c for c in cases if c["variant"]==v]
                 assert len(pairs)==2
                 metrics[label]={k:statistics.median(t["tcp"][k] for t in pairs)
-                    for k in ("mbps","bytes") if all(t["tcp"].get(k) is not None for t in pairs)}
+                    for k in ("mbps","steady_mbps","bytes") if all(t["tcp"].get(k) is not None for t in pairs)}
                 metrics[label]["first_data_ms_each"]=[t["tcp"]["first_data_ms"] for t in pairs]
                 metrics[label]["body_verified_each"]=[t["tcp"]["body_verified"] for t in pairs]
                 for direction in ("down","reverse"):
