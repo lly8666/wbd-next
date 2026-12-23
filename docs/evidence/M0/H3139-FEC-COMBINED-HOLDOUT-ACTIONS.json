@@ -1,0 +1,1866 @@
+{
+  "schema_version": 1,
+  "run": 51397533445,
+  "source": "27b6cf722478f3ea174f793088494c7b2293cbde",
+  "harness": "ae38356d63b677721506014865712922fe736078",
+  "source_artifact_run": 51393071718,
+  "source_artifact_id": 17689072113,
+  "cap": {
+    "down_post_loss_cap_mbit": 100,
+    "qdisc": "qdisc netem 8002: root refcnt 5 limit 10000 delay 200ms rate 100Mbit"
+  },
+  "jobs": [
+    {
+      "id": 158807967466,
+      "base_rtt_ms": [
+        400,
+        400,
+        400,
+        400,
+        401
+      ],
+      "verified_sessions": 16
+    },
+    {
+      "id": 158807968011,
+      "base_rtt_ms": [
+        402,
+        401,
+        400,
+        400,
+        401
+      ],
+      "verified_sessions": 16
+    },
+    {
+      "id": 158807967922,
+      "base_rtt_ms": [
+        400,
+        400,
+        400,
+        400,
+        401
+      ],
+      "verified_sessions": 16
+    }
+  ],
+  "artifacts": [
+    {
+      "replica": 1,
+      "id": 17691745877,
+      "cpu": "Neoverse-N2",
+      "digest": "sha256:e4d9f05c425343a026b10c67835aea5f406bca0774b027485dca678082e67ecc",
+      "sha256_checked": true,
+      "namespaces_cleaned": true,
+      "affinity": {
+        "server": 0,
+        "client": 1,
+        "app": 2
+      }
+    },
+    {
+      "replica": 2,
+      "id": 17689629043,
+      "cpu": "Neoverse-N2",
+      "digest": "sha256:0a0a1e5d976cad75f50b4418256626cdf5181809d4fccb3f2988f1ae1301730d",
+      "sha256_checked": true,
+      "namespaces_cleaned": true,
+      "affinity": {
+        "server": 0,
+        "client": 1,
+        "app": 2
+      }
+    },
+    {
+      "replica": 3,
+      "id": 17692395148,
+      "cpu": "Neoverse-V3",
+      "digest": "sha256:7f9acc30094455d43ace805d04e46233d5f9ddbb29234396d2b4172deb2dd971",
+      "sha256_checked": true,
+      "namespaces_cleaned": true,
+      "affinity": {
+        "server": 0,
+        "client": 1,
+        "app": 2
+      }
+    }
+  ],
+  "normal_sessions": 48,
+  "isolated": {
+    "n": 576,
+    "failed": 1,
+    "late_1200": 300,
+    "late_2000": 20,
+    "p50_ms": 1201.18,
+    "p95_ms": 1614.26
+  },
+  "mixed": {
+    "n": 288,
+    "failed": 0,
+    "late_1200": 189,
+    "late_2000": 40,
+    "p50_ms": 1266.75,
+    "p95_ms": 3260.36
+  },
+  "scenes": {
+    "reverse-iid5": {
+      "reverse_pure_loss": 0.05090259704302564,
+      "reverse_payload_loss": 0.0504355427516881,
+      "down_loss": 0.20001217333521468,
+      "down_pair_after_loss": 0.9782813455246592,
+      "modes": {
+        "A": {
+          "label": "P2-Fixed6",
+          "median_steady_mbps": 41.54,
+          "paired_steady_pct_vs_original": 0,
+          "wins_vs_original": 0,
+          "paired_steady_pct_vs_dense_only": -18.5,
+          "median_server_cpu_per_gib_pct": 0,
+          "median_client_cpu_per_gib_pct": 0,
+          "isolated": {
+            "n": 72,
+            "failed": 0,
+            "late_1200": 37,
+            "late_2000": 6,
+            "p50_ms": 1201.21,
+            "p95_ms": 2640.06
+          },
+          "mixed": {
+            "n": 36,
+            "failed": 0,
+            "late_1200": 21,
+            "late_2000": 3,
+            "p50_ms": 1201.95,
+            "p95_ms": 3187.32
+          },
+          "bulk_queue_drops": 890,
+          "bulk_queue_drop_pct": 0.0612,
+          "isolated_queue_drops": 0,
+          "repair_per_source_m4": 1.25331,
+          "pairs": [
+            {
+              "job": 158807967466,
+              "seed": 825820136,
+              "steady_mbps": 39.33643975,
+              "steady_pct_vs_original": 0,
+              "steady_pct_vs_dense_only": -22.188441925087588,
+              "server_cpu_per_gib_pct": 0,
+              "client_cpu_per_gib_pct": 0,
+              "mixed": {
+                "count": 6,
+                "complete": 6,
+                "failed": 0,
+                "p50_cut_ms": 888.9,
+                "p95_cut_ms": 1445.24,
+                "late_or_failed_1200": 3
+              },
+              "isolated": {
+                "count": 12,
+                "complete": 12,
+                "failed": 0,
+                "p50_cut_ms": 1202.25,
+                "p95_cut_ms": 2202.63,
+                "late_or_failed_1200": 7
+              },
+              "trimmed": 0,
+              "bulk_queue_drops": 0,
+              "copied": {
+                "source": 139630,
+                "repair": 174795
+              }
+            },
+            {
+              "job": 158807967466,
+              "seed": 825820137,
+              "steady_mbps": 38.5203045,
+              "steady_pct_vs_original": 0,
+              "steady_pct_vs_dense_only": -9.97641930170473,
+              "server_cpu_per_gib_pct": 0,
+              "client_cpu_per_gib_pct": 0,
+              "mixed": {
+                "count": 6,
+                "complete": 6,
+                "failed": 0,
+                "p50_cut_ms": 868.44,
+                "p95_cut_ms": 1301.28,
+                "late_or_failed_1200": 3
+              },
+              "isolated": {
+                "count": 12,
+                "complete": 12,
+                "failed": 0,
+                "p50_cut_ms": 839.68,
+                "p95_cut_ms": 3439.35,
+                "late_or_failed_1200": 6
+              },
+              "trimmed": 0,
+              "bulk_queue_drops": 0,
+              "copied": {
+                "source": 134364,
+                "repair": 168299
+              }
+            },
+            {
+              "job": 158807968011,
+              "seed": 825821136,
+              "steady_mbps": 43.85673,
+              "steady_pct_vs_original": 0,
+              "steady_pct_vs_dense_only": -17.742985440759206,
+              "server_cpu_per_gib_pct": 0,
+              "client_cpu_per_gib_pct": 0,
+              "mixed": {
+                "count": 6,
+                "complete": 6,
+                "failed": 0,
+                "p50_cut_ms": 1290.56,
+                "p95_cut_ms": 3582.06,
+                "late_or_failed_1200": 4
+              },
+              "isolated": {
+                "count": 12,
+                "complete": 12,
+                "failed": 0,
+                "p50_cut_ms": 814.87,
+                "p95_cut_ms": 3409.14,
+                "late_or_failed_1200": 6
+              },
+              "trimmed": 0,
+              "bulk_queue_drops": 247,
+              "copied": {
+                "source": 154891,
+                "repair": 193884
+              }
+            },
+            {
+              "job": 158807968011,
+              "seed": 825821137,
+              "steady_mbps": 4.0308455,
+              "steady_pct_vs_original": 0,
+              "steady_pct_vs_dense_only": -92.48042887114096,
+              "server_cpu_per_gib_pct": 0,
+              "client_cpu_per_gib_pct": 0,
+              "mixed": {
+                "count": 6,
+                "complete": 6,
+                "failed": 0,
+                "p50_cut_ms": 818.34,
+                "p95_cut_ms": 1201.95,
+                "late_or_failed_1200": 3
+              },
+              "isolated": {
+                "count": 12,
+                "complete": 12,
+                "failed": 0,
+                "p50_cut_ms": 826.85,
+                "p95_cut_ms": 1247.48,
+                "late_or_failed_1200": 6
+              },
+              "trimmed": 0,
+              "bulk_queue_drops": 0,
+              "copied": {
+                "source": 16123,
+                "repair": 21239
+              }
+            },
+            {
+              "job": 158807967922,
+              "seed": 825822136,
+              "steady_mbps": 43.745172,
+              "steady_pct_vs_original": 0,
+              "steady_pct_vs_dense_only": -19.26200577166881,
+              "server_cpu_per_gib_pct": 0,
+              "client_cpu_per_gib_pct": 0,
+              "mixed": {
+                "count": 6,
+                "complete": 6,
+                "failed": 0,
+                "p50_cut_ms": 1217.48,
+                "p95_cut_ms": 3187.23,
+                "late_or_failed_1200": 4
+              },
+              "isolated": {
+                "count": 12,
+                "complete": 12,
+                "failed": 0,
+                "p50_cut_ms": 839.33,
+                "p95_cut_ms": 2640.06,
+                "late_or_failed_1200": 6
+              },
+              "trimmed": 0,
+              "bulk_queue_drops": 368,
+              "copied": {
+                "source": 153331,
+                "repair": 191938
+              }
+            },
+            {
+              "job": 158807967922,
+              "seed": 825822137,
+              "steady_mbps": 43.73891125,
+              "steady_pct_vs_original": 0,
+              "steady_pct_vs_dense_only": -16.77089909009052,
+              "server_cpu_per_gib_pct": 0,
+              "client_cpu_per_gib_pct": 0,
+              "mixed": {
+                "count": 6,
+                "complete": 6,
+                "failed": 0,
+                "p50_cut_ms": 1231.38,
+                "p95_cut_ms": 3187.32,
+                "late_or_failed_1200": 4
+              },
+              "isolated": {
+                "count": 12,
+                "complete": 12,
+                "failed": 0,
+                "p50_cut_ms": 814.1,
+                "p95_cut_ms": 3014.78,
+                "late_or_failed_1200": 6
+              },
+              "trimmed": 0,
+              "bulk_queue_drops": 275,
+              "copied": {
+                "source": 153826,
+                "repair": 192539
+              }
+            }
+          ]
+        },
+        "B": {
+          "label": "Compact",
+          "median_steady_mbps": 43.7,
+          "paired_steady_pct_vs_original": -0.1,
+          "wins_vs_original": 2,
+          "paired_steady_pct_vs_dense_only": -18.65,
+          "median_server_cpu_per_gib_pct": -0.56,
+          "median_client_cpu_per_gib_pct": -0.43,
+          "isolated": {
+            "n": 72,
+            "failed": 0,
+            "late_1200": 36,
+            "late_2000": 0,
+            "p50_ms": 832.62,
+            "p95_ms": 1227.69
+          },
+          "mixed": {
+            "n": 36,
+            "failed": 0,
+            "late_1200": 23,
+            "late_2000": 4,
+            "p50_ms": 1278.23,
+            "p95_ms": 3419.76
+          },
+          "bulk_queue_drops": 514,
+          "bulk_queue_drop_pct": 0.0301,
+          "isolated_queue_drops": 0,
+          "repair_per_source_m4": 1.25184,
+          "pairs": [
+            {
+              "job": 158807967466,
+              "seed": 825820136,
+              "steady_mbps": 37.99782675,
+              "steady_pct_vs_original": -3.4029846333513025,
+              "steady_pct_vs_dense_only": -24.836357289348086,
+              "server_cpu_per_gib_pct": 7.058685301539169,
+              "client_cpu_per_gib_pct": 2.2207563739185865,
+              "mixed": {
+                "count": 6,
+                "complete": 6,
+                "failed": 0,
+                "p50_cut_ms": 1203.71,
+                "p95_cut_ms": 1282.11,
+                "late_or_failed_1200": 4
+              },
+              "isolated": {
+                "count": 12,
+                "complete": 12,
+                "failed": 0,
+                "p50_cut_ms": 831.92,
+                "p95_cut_ms": 1237.66,
+                "late_or_failed_1200": 6
+              },
+              "trimmed": 0,
+              "bulk_queue_drops": 0,
+              "copied": {
+                "source": 132788,
+                "repair": 166321
+              }
+            },
+            {
+              "job": 158807967466,
+              "seed": 825820137,
+              "steady_mbps": 43.75479275,
+              "steady_pct_vs_original": 13.588906728398253,
+              "steady_pct_vs_dense_only": 2.2568011129509458,
+              "server_cpu_per_gib_pct": -3.4895902987520433,
+              "client_cpu_per_gib_pct": -0.6656124615742498,
+              "mixed": {
+                "count": 6,
+                "complete": 6,
+                "failed": 0,
+                "p50_cut_ms": 1330.99,
+                "p95_cut_ms": 3514.34,
+                "late_or_failed_1200": 4
+              },
+              "isolated": {
+                "count": 12,
+                "complete": 12,
+                "failed": 0,
+                "p50_cut_ms": 832.62,
+                "p95_cut_ms": 1245,
+                "late_or_failed_1200": 6
+              },
+              "trimmed": 0,
+              "bulk_queue_drops": 27,
+              "copied": {
+                "source": 155488,
+                "repair": 194626
+              }
+            },
+            {
+              "job": 158807968011,
+              "seed": 825821136,
+              "steady_mbps": 43.75069625,
+              "steady_pct_vs_original": -0.24177304144654688,
+              "steady_pct_vs_dense_only": -17.941860726662217,
+              "server_cpu_per_gib_pct": -1.0899259887222068,
+              "client_cpu_per_gib_pct": -1.4342340800477915,
+              "mixed": {
+                "count": 6,
+                "complete": 6,
+                "failed": 0,
+                "p50_cut_ms": 1305.5,
+                "p95_cut_ms": 3344.91,
+                "late_or_failed_1200": 4
+              },
+              "isolated": {
+                "count": 12,
+                "complete": 12,
+                "failed": 0,
+                "p50_cut_ms": 827.16,
+                "p95_cut_ms": 1219.5,
+                "late_or_failed_1200": 6
+              },
+              "trimmed": 0,
+              "bulk_queue_drops": 0,
+              "copied": {
+                "source": 155555,
+                "repair": 194700
+              }
+            },
+            {
+              "job": 158807968011,
+              "seed": 825821137,
+              "steady_mbps": 38.73516875,
+              "steady_pct_vs_original": 860.9688277558641,
+              "steady_pct_vs_dense_only": -27.739265470734797,
+              "server_cpu_per_gib_pct": -33.207974734470994,
+              "client_cpu_per_gib_pct": -39.12237582394501,
+              "mixed": {
+                "count": 6,
+                "complete": 6,
+                "failed": 0,
+                "p50_cut_ms": 845.91,
+                "p95_cut_ms": 1322.19,
+                "late_or_failed_1200": 3
+              },
+              "isolated": {
+                "count": 12,
+                "complete": 12,
+                "failed": 0,
+                "p50_cut_ms": 820.16,
+                "p95_cut_ms": 1244.65,
+                "late_or_failed_1200": 6
+              },
+              "trimmed": 0,
+              "bulk_queue_drops": 0,
+              "copied": {
+                "source": 136712,
+                "repair": 171144
+              }
+            },
+            {
+              "job": 158807967922,
+              "seed": 825822136,
+              "steady_mbps": 43.69361925,
+              "steady_pct_vs_original": -0.1178478621595036,
+              "steady_pct_vs_dense_only": -19.35715377181736,
+              "server_cpu_per_gib_pct": -0.036467155100339266,
+              "client_cpu_per_gib_pct": 0.28290515430831054,
+              "mixed": {
+                "count": 6,
+                "complete": 6,
+                "failed": 0,
+                "p50_cut_ms": 1307.22,
+                "p95_cut_ms": 3419.76,
+                "late_or_failed_1200": 4
+              },
+              "isolated": {
+                "count": 12,
+                "complete": 12,
+                "failed": 0,
+                "p50_cut_ms": 818.24,
+                "p95_cut_ms": 1206.54,
+                "late_or_failed_1200": 6
+              },
+              "trimmed": 0,
+              "bulk_queue_drops": 196,
+              "copied": {
+                "source": 155403,
+                "repair": 194521
+              }
+            },
+            {
+              "job": 158807967922,
+              "seed": 825822137,
+              "steady_mbps": 43.702141,
+              "steady_pct_vs_original": -0.08406759324628421,
+              "steady_pct_vs_dense_only": -16.840867792105996,
+              "server_cpu_per_gib_pct": 0.7222412239331844,
+              "client_cpu_per_gib_pct": -0.19373671300639828,
+              "mixed": {
+                "count": 6,
+                "complete": 6,
+                "failed": 0,
+                "p50_cut_ms": 1282.72,
+                "p95_cut_ms": 3190.71,
+                "late_or_failed_1200": 4
+              },
+              "isolated": {
+                "count": 12,
+                "complete": 12,
+                "failed": 0,
+                "p50_cut_ms": 825.94,
+                "p95_cut_ms": 1226.31,
+                "late_or_failed_1200": 6
+              },
+              "trimmed": 0,
+              "bulk_queue_drops": 291,
+              "copied": {
+                "source": 155881,
+                "repair": 195116
+              }
+            }
+          ]
+        },
+        "C": {
+          "label": "Full-MTU-Fixed4",
+          "median_steady_mbps": 52.93,
+          "paired_steady_pct_vs_original": 22.71,
+          "wins_vs_original": 6,
+          "paired_steady_pct_vs_dense_only": 0,
+          "median_server_cpu_per_gib_pct": -17.92,
+          "median_client_cpu_per_gib_pct": -15.01,
+          "isolated": {
+            "n": 72,
+            "failed": 0,
+            "late_1200": 36,
+            "late_2000": 0,
+            "p50_ms": 851.26,
+            "p95_ms": 1237.35
+          },
+          "mixed": {
+            "n": 36,
+            "failed": 0,
+            "late_1200": 24,
+            "late_2000": 4,
+            "p50_ms": 1230.01,
+            "p95_ms": 3244.89
+          },
+          "bulk_queue_drops": 1597,
+          "bulk_queue_drop_pct": 0.0962,
+          "isolated_queue_drops": 0,
+          "repair_per_source_m4": 0.7658,
+          "pairs": [
+            {
+              "job": 158807967466,
+              "seed": 825820136,
+              "steady_mbps": 50.55346625,
+              "steady_pct_vs_original": 28.51561191426839,
+              "steady_pct_vs_dense_only": 0,
+              "server_cpu_per_gib_pct": -16.150374154168535,
+              "client_cpu_per_gib_pct": -14.625835502426144,
+              "mixed": {
+                "count": 6,
+                "complete": 6,
+                "failed": 0,
+                "p50_cut_ms": 1208.33,
+                "p95_cut_ms": 2481.78,
+                "late_or_failed_1200": 4
+              },
+              "isolated": {
+                "count": 12,
+                "complete": 12,
+                "failed": 0,
+                "p50_cut_ms": 827.02,
+                "p95_cut_ms": 1215.59,
+                "late_or_failed_1200": 6
+              },
+              "trimmed": 11291,
+              "bulk_queue_drops": 163,
+              "copied": {
+                "source": 186619,
+                "repair": 143277
+              }
+            },
+            {
+              "job": 158807967466,
+              "seed": 825820137,
+              "steady_mbps": 42.78912725,
+              "steady_pct_vs_original": 11.082006763471973,
+              "steady_pct_vs_dense_only": 0,
+              "server_cpu_per_gib_pct": -17.70210841706121,
+              "client_cpu_per_gib_pct": -11.290009818119518,
+              "mixed": {
+                "count": 6,
+                "complete": 6,
+                "failed": 0,
+                "p50_cut_ms": 807.38,
+                "p95_cut_ms": 1204.01,
+                "late_or_failed_1200": 3
+              },
+              "isolated": {
+                "count": 12,
+                "complete": 12,
+                "failed": 0,
+                "p50_cut_ms": 826.81,
+                "p95_cut_ms": 1248.41,
+                "late_or_failed_1200": 6
+              },
+              "trimmed": 9220,
+              "bulk_queue_drops": 0,
+              "copied": {
+                "source": 153385,
+                "repair": 118353
+              }
+            },
+            {
+              "job": 158807968011,
+              "seed": 825821136,
+              "steady_mbps": 53.31670525,
+              "steady_pct_vs_original": 21.570179194846496,
+              "steady_pct_vs_dense_only": 0,
+              "server_cpu_per_gib_pct": -20.949427879879124,
+              "client_cpu_per_gib_pct": -18.137198824962862,
+              "mixed": {
+                "count": 6,
+                "complete": 6,
+                "failed": 0,
+                "p50_cut_ms": 1288.87,
+                "p95_cut_ms": 3244.89,
+                "late_or_failed_1200": 5
+              },
+              "isolated": {
+                "count": 12,
+                "complete": 12,
+                "failed": 0,
+                "p50_cut_ms": 826.85,
+                "p95_cut_ms": 1227.19,
+                "late_or_failed_1200": 6
+              },
+              "trimmed": 11756,
+              "bulk_queue_drops": 334,
+              "copied": {
+                "source": 193613,
+                "repair": 148277
+              }
+            },
+            {
+              "job": 158807968011,
+              "seed": 825821137,
+              "steady_mbps": 53.604726,
+              "steady_pct_vs_original": 1229.8630771137223,
+              "steady_pct_vs_dense_only": 0,
+              "server_cpu_per_gib_pct": -50.15723043654329,
+              "client_cpu_per_gib_pct": -52.810385827391094,
+              "mixed": {
+                "count": 6,
+                "complete": 6,
+                "failed": 0,
+                "p50_cut_ms": 1230.01,
+                "p95_cut_ms": 3538.72,
+                "late_or_failed_1200": 4
+              },
+              "isolated": {
+                "count": 12,
+                "complete": 12,
+                "failed": 0,
+                "p50_cut_ms": 814.72,
+                "p95_cut_ms": 1237.35,
+                "late_or_failed_1200": 6
+              },
+              "trimmed": 11268,
+              "bulk_queue_drops": 272,
+              "copied": {
+                "source": 186623,
+                "repair": 143462
+              }
+            },
+            {
+              "job": 158807967922,
+              "seed": 825822136,
+              "steady_mbps": 54.18164325,
+              "steady_pct_vs_original": 23.85742419757775,
+              "steady_pct_vs_dense_only": 0,
+              "server_cpu_per_gib_pct": -17.656273109278864,
+              "client_cpu_per_gib_pct": -13.588046285252187,
+              "mixed": {
+                "count": 6,
+                "complete": 6,
+                "failed": 0,
+                "p50_cut_ms": 1130.54,
+                "p95_cut_ms": 1887.74,
+                "late_or_failed_1200": 3
+              },
+              "isolated": {
+                "count": 12,
+                "complete": 12,
+                "failed": 0,
+                "p50_cut_ms": 851.26,
+                "p95_cut_ms": 1226.37,
+                "late_or_failed_1200": 6
+              },
+              "trimmed": 11865,
+              "bulk_queue_drops": 0,
+              "copied": {
+                "source": 192142,
+                "repair": 145450
+              }
+            },
+            {
+              "job": 158807967922,
+              "seed": 825822137,
+              "steady_mbps": 52.5524255,
+              "steady_pct_vs_original": 20.150282661642606,
+              "steady_pct_vs_dense_only": 0,
+              "server_cpu_per_gib_pct": -18.137538642723072,
+              "client_cpu_per_gib_pct": -15.384825538793201,
+              "mixed": {
+                "count": 6,
+                "complete": 6,
+                "failed": 0,
+                "p50_cut_ms": 1423.1,
+                "p95_cut_ms": 1773.33,
+                "late_or_failed_1200": 5
+              },
+              "isolated": {
+                "count": 12,
+                "complete": 12,
+                "failed": 0,
+                "p50_cut_ms": 826.07,
+                "p95_cut_ms": 1251.67,
+                "late_or_failed_1200": 6
+              },
+              "trimmed": 11865,
+              "bulk_queue_drops": 828,
+              "copied": {
+                "source": 195202,
+                "repair": 149372
+              }
+            }
+          ]
+        },
+        "D": {
+          "label": "Compact-and-Full-MTU-Fixed4",
+          "median_steady_mbps": 49.91,
+          "paired_steady_pct_vs_original": 15.19,
+          "wins_vs_original": 6,
+          "paired_steady_pct_vs_dense_only": -6.13,
+          "median_server_cpu_per_gib_pct": -19.53,
+          "median_client_cpu_per_gib_pct": -16.66,
+          "isolated": {
+            "n": 72,
+            "failed": 0,
+            "late_1200": 36,
+            "late_2000": 2,
+            "p50_ms": 844.96,
+            "p95_ms": 1221.35
+          },
+          "mixed": {
+            "n": 36,
+            "failed": 0,
+            "late_1200": 23,
+            "late_2000": 3,
+            "p50_ms": 1214.49,
+            "p95_ms": 2380.08
+          },
+          "bulk_queue_drops": 3300,
+          "bulk_queue_drop_pct": 0.2128,
+          "isolated_queue_drops": 0,
+          "repair_per_source_m4": 0.76854,
+          "pairs": [
+            {
+              "job": 158807967466,
+              "seed": 825820136,
+              "steady_mbps": 40.58060825,
+              "steady_pct_vs_original": 3.1628904596024077,
+              "steady_pct_vs_dense_only": -19.727347578268194,
+              "server_cpu_per_gib_pct": -12.477380737503541,
+              "client_cpu_per_gib_pct": -13.061838962962613,
+              "mixed": {
+                "count": 6,
+                "complete": 6,
+                "failed": 0,
+                "p50_cut_ms": 816.23,
+                "p95_cut_ms": 1222.41,
+                "late_or_failed_1200": 3
+              },
+              "isolated": {
+                "count": 12,
+                "complete": 12,
+                "failed": 0,
+                "p50_cut_ms": 844.96,
+                "p95_cut_ms": 3461.06,
+                "late_or_failed_1200": 6
+              },
+              "trimmed": 8604,
+              "bulk_queue_drops": 0,
+              "copied": {
+                "source": 143779,
+                "repair": 111261
+              }
+            },
+            {
+              "job": 158807967466,
+              "seed": 825820137,
+              "steady_mbps": 53.73519475,
+              "steady_pct_vs_original": 39.49836442751899,
+              "steady_pct_vs_dense_only": 25.581422673209573,
+              "server_cpu_per_gib_pct": -23.066939343831038,
+              "client_cpu_per_gib_pct": -18.704233270407144,
+              "mixed": {
+                "count": 6,
+                "complete": 6,
+                "failed": 0,
+                "p50_cut_ms": 1354.14,
+                "p95_cut_ms": 2869.65,
+                "late_or_failed_1200": 5
+              },
+              "isolated": {
+                "count": 12,
+                "complete": 12,
+                "failed": 0,
+                "p50_cut_ms": 818.55,
+                "p95_cut_ms": 1244.52,
+                "late_or_failed_1200": 6
+              },
+              "trimmed": 11564,
+              "bulk_queue_drops": 0,
+              "copied": {
+                "source": 190931,
+                "repair": 146462
+              }
+            },
+            {
+              "job": 158807968011,
+              "seed": 825821136,
+              "steady_mbps": 50.10547175,
+              "steady_pct_vs_original": 14.248079485178211,
+              "steady_pct_vs_dense_only": -6.02294062422396,
+              "server_cpu_per_gib_pct": -19.596952123374034,
+              "client_cpu_per_gib_pct": -16.293168326650086,
+              "mixed": {
+                "count": 6,
+                "complete": 6,
+                "failed": 0,
+                "p50_cut_ms": 1474.63,
+                "p95_cut_ms": 2222.43,
+                "late_or_failed_1200": 5
+              },
+              "isolated": {
+                "count": 12,
+                "complete": 12,
+                "failed": 0,
+                "p50_cut_ms": 818.72,
+                "p95_cut_ms": 1207.79,
+                "late_or_failed_1200": 6
+              },
+              "trimmed": 11139,
+              "bulk_queue_drops": 817,
+              "copied": {
+                "source": 183590,
+                "repair": 140685
+              }
+            },
+            {
+              "job": 158807968011,
+              "seed": 825821137,
+              "steady_mbps": 40.668293,
+              "steady_pct_vs_original": 908.9271097093649,
+              "steady_pct_vs_dense_only": -24.133008347062535,
+              "server_cpu_per_gib_pct": -45.00832056017238,
+              "client_cpu_per_gib_pct": -46.20792763617092,
+              "mixed": {
+                "count": 6,
+                "complete": 6,
+                "failed": 0,
+                "p50_cut_ms": 812.91,
+                "p95_cut_ms": 1214.49,
+                "late_or_failed_1200": 3
+              },
+              "isolated": {
+                "count": 12,
+                "complete": 12,
+                "failed": 0,
+                "p50_cut_ms": 818.97,
+                "p95_cut_ms": 1219.19,
+                "late_or_failed_1200": 6
+              },
+              "trimmed": 8990,
+              "bulk_queue_drops": 0,
+              "copied": {
+                "source": 149747,
+                "repair": 115642
+              }
+            },
+            {
+              "job": 158807967922,
+              "seed": 825822136,
+              "steady_mbps": 50.80047675,
+              "steady_pct_vs_original": 16.12819067210436,
+              "steady_pct_vs_dense_only": -6.240428117690944,
+              "server_cpu_per_gib_pct": -19.460766095242697,
+              "client_cpu_per_gib_pct": -17.017154291722047,
+              "mixed": {
+                "count": 6,
+                "complete": 6,
+                "failed": 0,
+                "p50_cut_ms": 983.39,
+                "p95_cut_ms": 1916.32,
+                "late_or_failed_1200": 3
+              },
+              "isolated": {
+                "count": 12,
+                "complete": 12,
+                "failed": 0,
+                "p50_cut_ms": 843.17,
+                "p95_cut_ms": 1219.29,
+                "late_or_failed_1200": 6
+              },
+              "trimmed": 11116,
+              "bulk_queue_drops": 900,
+              "copied": {
+                "source": 182941,
+                "repair": 140033
+              }
+            },
+            {
+              "job": 158807967922,
+              "seed": 825822137,
+              "steady_mbps": 49.7074455,
+              "steady_pct_vs_original": 13.645822631216031,
+              "steady_pct_vs_dense_only": -5.413603602368456,
+              "server_cpu_per_gib_pct": -16.619234882361155,
+              "client_cpu_per_gib_pct": -14.219861427856973,
+              "mixed": {
+                "count": 6,
+                "complete": 6,
+                "failed": 0,
+                "p50_cut_ms": 1345.3,
+                "p95_cut_ms": 2380.08,
+                "late_or_failed_1200": 4
+              },
+              "isolated": {
+                "count": 12,
+                "complete": 12,
+                "failed": 0,
+                "p50_cut_ms": 826.01,
+                "p95_cut_ms": 2618.62,
+                "late_or_failed_1200": 6
+              },
+              "trimmed": 11183,
+              "bulk_queue_drops": 1583,
+              "copied": {
+                "source": 184994,
+                "repair": 142107
+              }
+            }
+          ]
+        }
+      }
+    },
+    "reverse-pair20": {
+      "reverse_pure_loss": 0.19964925741217734,
+      "reverse_payload_loss": 0.20119258918795402,
+      "down_loss": 0.2000965591069723,
+      "down_pair_after_loss": 0.9783003540514382,
+      "modes": {
+        "A": {
+          "label": "P2-Fixed6",
+          "median_steady_mbps": 43.63,
+          "paired_steady_pct_vs_original": 0,
+          "wins_vs_original": 0,
+          "paired_steady_pct_vs_dense_only": -18.89,
+          "median_server_cpu_per_gib_pct": 0,
+          "median_client_cpu_per_gib_pct": 0,
+          "isolated": {
+            "n": 72,
+            "failed": 0,
+            "late_1200": 39,
+            "late_2000": 3,
+            "p50_ms": 1201.33,
+            "p95_ms": 1802.05
+          },
+          "mixed": {
+            "n": 36,
+            "failed": 0,
+            "late_1200": 23,
+            "late_2000": 5,
+            "p50_ms": 1298.97,
+            "p95_ms": 3545.86
+          },
+          "bulk_queue_drops": 989,
+          "bulk_queue_drop_pct": 0.057,
+          "isolated_queue_drops": 0,
+          "repair_per_source_m4": 1.25195,
+          "pairs": [
+            {
+              "job": 158807967466,
+              "seed": 825820136,
+              "steady_mbps": 37.78441625,
+              "steady_pct_vs_original": 0,
+              "steady_pct_vs_dense_only": -29.16471953341766,
+              "server_cpu_per_gib_pct": 0,
+              "client_cpu_per_gib_pct": 0,
+              "mixed": {
+                "count": 6,
+                "complete": 6,
+                "failed": 0,
+                "p50_cut_ms": 916.24,
+                "p95_cut_ms": 1269.47,
+                "late_or_failed_1200": 3
+              },
+              "isolated": {
+                "count": 12,
+                "complete": 12,
+                "failed": 0,
+                "p50_cut_ms": 1202.28,
+                "p95_cut_ms": 3483,
+                "late_or_failed_1200": 7
+              },
+              "trimmed": 0,
+              "bulk_queue_drops": 0,
+              "copied": {
+                "source": 134111,
+                "repair": 168025
+              }
+            },
+            {
+              "job": 158807967466,
+              "seed": 825820137,
+              "steady_mbps": 43.5484225,
+              "steady_pct_vs_original": 0,
+              "steady_pct_vs_dense_only": -18.594349017837253,
+              "server_cpu_per_gib_pct": 0,
+              "client_cpu_per_gib_pct": 0,
+              "mixed": {
+                "count": 6,
+                "complete": 6,
+                "failed": 0,
+                "p50_cut_ms": 1400.72,
+                "p95_cut_ms": 3545.86,
+                "late_or_failed_1200": 4
+              },
+              "isolated": {
+                "count": 12,
+                "complete": 12,
+                "failed": 0,
+                "p50_cut_ms": 841.1,
+                "p95_cut_ms": 1240.79,
+                "late_or_failed_1200": 6
+              },
+              "trimmed": 0,
+              "bulk_queue_drops": 10,
+              "copied": {
+                "source": 151677,
+                "repair": 189890
+              }
+            },
+            {
+              "job": 158807968011,
+              "seed": 825821136,
+              "steady_mbps": 43.8805715,
+              "steady_pct_vs_original": 0,
+              "steady_pct_vs_dense_only": -14.737668706110984,
+              "server_cpu_per_gib_pct": 0,
+              "client_cpu_per_gib_pct": 0,
+              "mixed": {
+                "count": 6,
+                "complete": 6,
+                "failed": 0,
+                "p50_cut_ms": 1298.97,
+                "p95_cut_ms": 3559.21,
+                "late_or_failed_1200": 4
+              },
+              "isolated": {
+                "count": 12,
+                "complete": 12,
+                "failed": 0,
+                "p50_cut_ms": 839.93,
+                "p95_cut_ms": 1240.7,
+                "late_or_failed_1200": 6
+              },
+              "trimmed": 0,
+              "bulk_queue_drops": 296,
+              "copied": {
+                "source": 156375,
+                "repair": 195736
+              }
+            },
+            {
+              "job": 158807968011,
+              "seed": 825821137,
+              "steady_mbps": 43.73316125,
+              "steady_pct_vs_original": 0,
+              "steady_pct_vs_dense_only": -11.03703259301495,
+              "server_cpu_per_gib_pct": 0,
+              "client_cpu_per_gib_pct": 0,
+              "mixed": {
+                "count": 6,
+                "complete": 6,
+                "failed": 0,
+                "p50_cut_ms": 1299.32,
+                "p95_cut_ms": 3203.77,
+                "late_or_failed_1200": 4
+              },
+              "isolated": {
+                "count": 12,
+                "complete": 12,
+                "failed": 0,
+                "p50_cut_ms": 1202.02,
+                "p95_cut_ms": 1802.05,
+                "late_or_failed_1200": 7
+              },
+              "trimmed": 0,
+              "bulk_queue_drops": 133,
+              "copied": {
+                "source": 154105,
+                "repair": 192890
+              }
+            },
+            {
+              "job": 158807967922,
+              "seed": 825822136,
+              "steady_mbps": 43.22909075,
+              "steady_pct_vs_original": 0,
+              "steady_pct_vs_dense_only": -19.182843497233826,
+              "server_cpu_per_gib_pct": 0,
+              "client_cpu_per_gib_pct": 0,
+              "mixed": {
+                "count": 6,
+                "complete": 6,
+                "failed": 0,
+                "p50_cut_ms": 1206.93,
+                "p95_cut_ms": 3215.85,
+                "late_or_failed_1200": 4
+              },
+              "isolated": {
+                "count": 12,
+                "complete": 12,
+                "failed": 0,
+                "p50_cut_ms": 1201.06,
+                "p95_cut_ms": 2201.49,
+                "late_or_failed_1200": 7
+              },
+              "trimmed": 0,
+              "bulk_queue_drops": 271,
+              "copied": {
+                "source": 151551,
+                "repair": 189721
+              }
+            },
+            {
+              "job": 158807967922,
+              "seed": 825822137,
+              "steady_mbps": 43.70533925,
+              "steady_pct_vs_original": 0,
+              "steady_pct_vs_dense_only": -20.03901134717755,
+              "server_cpu_per_gib_pct": 0,
+              "client_cpu_per_gib_pct": 0,
+              "mixed": {
+                "count": 6,
+                "complete": 6,
+                "failed": 0,
+                "p50_cut_ms": 1337.27,
+                "p95_cut_ms": 3200.61,
+                "late_or_failed_1200": 4
+              },
+              "isolated": {
+                "count": 12,
+                "complete": 12,
+                "failed": 0,
+                "p50_cut_ms": 827.09,
+                "p95_cut_ms": 2637.01,
+                "late_or_failed_1200": 6
+              },
+              "trimmed": 0,
+              "bulk_queue_drops": 279,
+              "copied": {
+                "source": 155909,
+                "repair": 195162
+              }
+            }
+          ]
+        },
+        "B": {
+          "label": "Compact",
+          "median_steady_mbps": 43.25,
+          "paired_steady_pct_vs_original": -1.07,
+          "wins_vs_original": 2,
+          "paired_steady_pct_vs_dense_only": -18.2,
+          "median_server_cpu_per_gib_pct": -0.6,
+          "median_client_cpu_per_gib_pct": 0.03,
+          "isolated": {
+            "n": 72,
+            "failed": 0,
+            "late_1200": 38,
+            "late_2000": 3,
+            "p50_ms": 1201.33,
+            "p95_ms": 1828.42
+          },
+          "mixed": {
+            "n": 36,
+            "failed": 0,
+            "late_1200": 25,
+            "late_2000": 6,
+            "p50_ms": 1329.63,
+            "p95_ms": 3536
+          },
+          "bulk_queue_drops": 588,
+          "bulk_queue_drop_pct": 0.0335,
+          "isolated_queue_drops": 0,
+          "repair_per_source_m4": 1.25183,
+          "pairs": [
+            {
+              "job": 158807967466,
+              "seed": 825820136,
+              "steady_mbps": 43.770668,
+              "steady_pct_vs_original": 15.843176484167598,
+              "steady_pct_vs_dense_only": -17.942161036041927,
+              "server_cpu_per_gib_pct": -2.5412397905013595,
+              "client_cpu_per_gib_pct": -3.2336158576953267,
+              "mixed": {
+                "count": 6,
+                "complete": 6,
+                "failed": 0,
+                "p50_cut_ms": 1297.93,
+                "p95_cut_ms": 3533.29,
+                "late_or_failed_1200": 4
+              },
+              "isolated": {
+                "count": 12,
+                "complete": 12,
+                "failed": 0,
+                "p50_cut_ms": 1202.31,
+                "p95_cut_ms": 1828.42,
+                "late_or_failed_1200": 8
+              },
+              "trimmed": 0,
+              "bulk_queue_drops": 203,
+              "copied": {
+                "source": 156456,
+                "repair": 195849
+              }
+            },
+            {
+              "job": 158807967466,
+              "seed": 825820137,
+              "steady_mbps": 43.19574275,
+              "steady_pct_vs_original": -0.809856545320331,
+              "steady_pct_vs_dense_only": -19.25361801057691,
+              "server_cpu_per_gib_pct": -0.917537153296033,
+              "client_cpu_per_gib_pct": 0.9782090576655911,
+              "mixed": {
+                "count": 6,
+                "complete": 6,
+                "failed": 0,
+                "p50_cut_ms": 1304.26,
+                "p95_cut_ms": 3463.88,
+                "late_or_failed_1200": 4
+              },
+              "isolated": {
+                "count": 12,
+                "complete": 12,
+                "failed": 0,
+                "p50_cut_ms": 845.09,
+                "p95_cut_ms": 1232.87,
+                "late_or_failed_1200": 6
+              },
+              "trimmed": 0,
+              "bulk_queue_drops": 0,
+              "copied": {
+                "source": 152563,
+                "repair": 190973
+              }
+            },
+            {
+              "job": 158807968011,
+              "seed": 825821136,
+              "steady_mbps": 43.299049,
+              "steady_pct_vs_original": -1.32523912091711,
+              "steady_pct_vs_dense_only": -15.867598475823563,
+              "server_cpu_per_gib_pct": 0.8959088596069531,
+              "client_cpu_per_gib_pct": 2.086692736546225,
+              "mixed": {
+                "count": 6,
+                "complete": 6,
+                "failed": 0,
+                "p50_cut_ms": 1386.97,
+                "p95_cut_ms": 3562.41,
+                "late_or_failed_1200": 4
+              },
+              "isolated": {
+                "count": 12,
+                "complete": 12,
+                "failed": 0,
+                "p50_cut_ms": 828.35,
+                "p95_cut_ms": 2202.54,
+                "late_or_failed_1200": 6
+              },
+              "trimmed": 0,
+              "bulk_queue_drops": 248,
+              "copied": {
+                "source": 150528,
+                "repair": 188457
+              }
+            },
+            {
+              "job": 158807968011,
+              "seed": 825821137,
+              "steady_mbps": 42.6885865,
+              "steady_pct_vs_original": -2.3885187353109627,
+              "steady_pct_vs_dense_only": -13.161929737019374,
+              "server_cpu_per_gib_pct": -2.0022616225619516,
+              "client_cpu_per_gib_pct": 0.03317120106034466,
+              "mixed": {
+                "count": 6,
+                "complete": 6,
+                "failed": 0,
+                "p50_cut_ms": 1210.47,
+                "p95_cut_ms": 3536,
+                "late_or_failed_1200": 4
+              },
+              "isolated": {
+                "count": 12,
+                "complete": 12,
+                "failed": 0,
+                "p50_cut_ms": 818.97,
+                "p95_cut_ms": 1225.79,
+                "late_or_failed_1200": 6
+              },
+              "trimmed": 0,
+              "bulk_queue_drops": 85,
+              "copied": {
+                "source": 151489,
+                "repair": 189644
+              }
+            },
+            {
+              "job": 158807967922,
+              "seed": 825822136,
+              "steady_mbps": 43.61742025,
+              "steady_pct_vs_original": 0.8983059630973234,
+              "steady_pct_vs_dense_only": -18.45685816116378,
+              "server_cpu_per_gib_pct": 1.0884653423991697,
+              "client_cpu_per_gib_pct": 0.03417191422585564,
+              "mixed": {
+                "count": 6,
+                "complete": 6,
+                "failed": 0,
+                "p50_cut_ms": 1478.69,
+                "p95_cut_ms": 3513.75,
+                "late_or_failed_1200": 5
+              },
+              "isolated": {
+                "count": 12,
+                "complete": 12,
+                "failed": 0,
+                "p50_cut_ms": 823.27,
+                "p95_cut_ms": 2239,
+                "late_or_failed_1200": 6
+              },
+              "trimmed": 0,
+              "bulk_queue_drops": 0,
+              "copied": {
+                "source": 154513,
+                "repair": 193409
+              }
+            },
+            {
+              "job": 158807967922,
+              "seed": 825822137,
+              "steady_mbps": 42.9956185,
+              "steady_pct_vs_original": -1.6238765381508924,
+              "steady_pct_vs_dense_only": -21.33747908158423,
+              "server_cpu_per_gib_pct": -0.2747827537571301,
+              "client_cpu_per_gib_pct": -0.47112819064306644,
+              "mixed": {
+                "count": 6,
+                "complete": 6,
+                "failed": 0,
+                "p50_cut_ms": 1227.08,
+                "p95_cut_ms": 3257.36,
+                "late_or_failed_1200": 4
+              },
+              "isolated": {
+                "count": 12,
+                "complete": 12,
+                "failed": 0,
+                "p50_cut_ms": 831.22,
+                "p95_cut_ms": 2625.22,
+                "late_or_failed_1200": 6
+              },
+              "trimmed": 0,
+              "bulk_queue_drops": 52,
+              "copied": {
+                "source": 152103,
+                "repair": 190412
+              }
+            }
+          ]
+        },
+        "C": {
+          "label": "Full-MTU-Fixed4",
+          "median_steady_mbps": 53.42,
+          "paired_steady_pct_vs_original": 23.29,
+          "wins_vs_original": 6,
+          "paired_steady_pct_vs_dense_only": 0,
+          "median_server_cpu_per_gib_pct": -20.1,
+          "median_client_cpu_per_gib_pct": -17.01,
+          "isolated": {
+            "n": 72,
+            "failed": 1,
+            "late_1200": 41,
+            "late_2000": 5,
+            "p50_ms": 1201.87,
+            "p95_ms": 2240.46
+          },
+          "mixed": {
+            "n": 36,
+            "failed": 0,
+            "late_1200": 26,
+            "late_2000": 9,
+            "p50_ms": 1284.14,
+            "p95_ms": 3260.36
+          },
+          "bulk_queue_drops": 1543,
+          "bulk_queue_drop_pct": 0.0911,
+          "isolated_queue_drops": 0,
+          "repair_per_source_m4": 0.76744,
+          "pairs": [
+            {
+              "job": 158807967466,
+              "seed": 825820136,
+              "steady_mbps": 53.341239,
+              "steady_pct_vs_original": 41.172589903383795,
+              "steady_pct_vs_dense_only": 0,
+              "server_cpu_per_gib_pct": -23.646949400178276,
+              "client_cpu_per_gib_pct": -21.388445761075047,
+              "mixed": {
+                "count": 6,
+                "complete": 6,
+                "failed": 0,
+                "p50_cut_ms": 1205.64,
+                "p95_cut_ms": 3260.36,
+                "late_or_failed_1200": 4
+              },
+              "isolated": {
+                "count": 12,
+                "complete": 11,
+                "failed": 1,
+                "p50_cut_ms": 1202.13,
+                "p95_cut_ms": 4000,
+                "late_or_failed_1200": 9
+              },
+              "trimmed": 11363,
+              "bulk_queue_drops": 117,
+              "copied": {
+                "source": 188996,
+                "repair": 145723
+              }
+            },
+            {
+              "job": 158807967466,
+              "seed": 825820137,
+              "steady_mbps": 53.49557675,
+              "steady_pct_vs_original": 22.841594893592298,
+              "steady_pct_vs_dense_only": 0,
+              "server_cpu_per_gib_pct": -19.913349455110296,
+              "client_cpu_per_gib_pct": -17.436208350887895,
+              "mixed": {
+                "count": 6,
+                "complete": 6,
+                "failed": 0,
+                "p50_cut_ms": 1271.18,
+                "p95_cut_ms": 3494.25,
+                "late_or_failed_1200": 5
+              },
+              "isolated": {
+                "count": 12,
+                "complete": 12,
+                "failed": 0,
+                "p50_cut_ms": 1202.19,
+                "p95_cut_ms": 2631.45,
+                "late_or_failed_1200": 7
+              },
+              "trimmed": 11374,
+              "bulk_queue_drops": 343,
+              "copied": {
+                "source": 189586,
+                "repair": 146392
+              }
+            },
+            {
+              "job": 158807968011,
+              "seed": 825821136,
+              "steady_mbps": 51.46536675,
+              "steady_pct_vs_original": 17.28508766117598,
+              "steady_pct_vs_dense_only": 0,
+              "server_cpu_per_gib_pct": -18.644464206312293,
+              "client_cpu_per_gib_pct": -15.899675549305293,
+              "mixed": {
+                "count": 6,
+                "complete": 6,
+                "failed": 0,
+                "p50_cut_ms": 1202.3,
+                "p95_cut_ms": 2841.26,
+                "late_or_failed_1200": 4
+              },
+              "isolated": {
+                "count": 12,
+                "complete": 12,
+                "failed": 0,
+                "p50_cut_ms": 828.38,
+                "p95_cut_ms": 1240.5,
+                "late_or_failed_1200": 6
+              },
+              "trimmed": 11187,
+              "bulk_queue_drops": 0,
+              "copied": {
+                "source": 184139,
+                "repair": 140994
+              }
+            },
+            {
+              "job": 158807968011,
+              "seed": 825821137,
+              "steady_mbps": 49.15883825,
+              "steady_pct_vs_original": 12.406322444847273,
+              "steady_pct_vs_dense_only": 0,
+              "server_cpu_per_gib_pct": -17.911953003212812,
+              "client_cpu_per_gib_pct": -13.352857191407708,
+              "mixed": {
+                "count": 6,
+                "complete": 6,
+                "failed": 0,
+                "p50_cut_ms": 1129.9,
+                "p95_cut_ms": 2869.68,
+                "late_or_failed_1200": 3
+              },
+              "isolated": {
+                "count": 12,
+                "complete": 12,
+                "failed": 0,
+                "p50_cut_ms": 851.96,
+                "p95_cut_ms": 1240.6,
+                "late_or_failed_1200": 6
+              },
+              "trimmed": 11071,
+              "bulk_queue_drops": 0,
+              "copied": {
+                "source": 183329,
+                "repair": 140947
+              }
+            },
+            {
+              "job": 158807967922,
+              "seed": 825822136,
+              "steady_mbps": 53.48999225,
+              "steady_pct_vs_original": 23.736102985233387,
+              "steady_pct_vs_dense_only": 0,
+              "server_cpu_per_gib_pct": -20.54763959319238,
+              "client_cpu_per_gib_pct": -17.32637150100014,
+              "mixed": {
+                "count": 6,
+                "complete": 6,
+                "failed": 0,
+                "p50_cut_ms": 1467.58,
+                "p95_cut_ms": 2258.73,
+                "late_or_failed_1200": 5
+              },
+              "isolated": {
+                "count": 12,
+                "complete": 12,
+                "failed": 0,
+                "p50_cut_ms": 826,
+                "p95_cut_ms": 1720.2,
+                "late_or_failed_1200": 6
+              },
+              "trimmed": 11401,
+              "bulk_queue_drops": 248,
+              "copied": {
+                "source": 186988,
+                "repair": 142780
+              }
+            },
+            {
+              "job": 158807967922,
+              "seed": 825822137,
+              "steady_mbps": 54.65832775,
+              "steady_pct_vs_original": 25.060984968787302,
+              "steady_pct_vs_dense_only": 0,
+              "server_cpu_per_gib_pct": -20.29353555195046,
+              "client_cpu_per_gib_pct": -16.685134450203964,
+              "mixed": {
+                "count": 6,
+                "complete": 6,
+                "failed": 0,
+                "p50_cut_ms": 1594.41,
+                "p95_cut_ms": 2500.97,
+                "late_or_failed_1200": 5
+              },
+              "isolated": {
+                "count": 12,
+                "complete": 12,
+                "failed": 0,
+                "p50_cut_ms": 1201.16,
+                "p95_cut_ms": 2626.61,
+                "late_or_failed_1200": 7
+              },
+              "trimmed": 11867,
+              "bulk_queue_drops": 835,
+              "copied": {
+                "source": 194491,
+                "repair": 148475
+              }
+            }
+          ]
+        },
+        "D": {
+          "label": "Compact-and-Full-MTU-Fixed4",
+          "median_steady_mbps": 53.09,
+          "paired_steady_pct_vs_original": 21.7,
+          "wins_vs_original": 6,
+          "paired_steady_pct_vs_dense_only": -0.21,
+          "median_server_cpu_per_gib_pct": -20.46,
+          "median_client_cpu_per_gib_pct": -16.06,
+          "isolated": {
+            "n": 72,
+            "failed": 0,
+            "late_1200": 37,
+            "late_2000": 1,
+            "p50_ms": 1201.01,
+            "p95_ms": 1250.6
+          },
+          "mixed": {
+            "n": 36,
+            "failed": 0,
+            "late_1200": 24,
+            "late_2000": 6,
+            "p50_ms": 1252.92,
+            "p95_ms": 3081.76
+          },
+          "bulk_queue_drops": 1791,
+          "bulk_queue_drop_pct": 0.1076,
+          "isolated_queue_drops": 0,
+          "repair_per_source_m4": 0.76419,
+          "pairs": [
+            {
+              "job": 158807967466,
+              "seed": 825820136,
+              "steady_mbps": 53.450407,
+              "steady_pct_vs_original": 41.46151325018816,
+              "steady_pct_vs_dense_only": 0.20465966304230587,
+              "server_cpu_per_gib_pct": -21.715175272149466,
+              "client_cpu_per_gib_pct": -17.3330390367047,
+              "mixed": {
+                "count": 6,
+                "complete": 6,
+                "failed": 0,
+                "p50_cut_ms": 1228.23,
+                "p95_cut_ms": 3277.86,
+                "late_or_failed_1200": 4
+              },
+              "isolated": {
+                "count": 12,
+                "complete": 12,
+                "failed": 0,
+                "p50_cut_ms": 820.04,
+                "p95_cut_ms": 1250.6,
+                "late_or_failed_1200": 6
+              },
+              "trimmed": 11673,
+              "bulk_queue_drops": 574,
+              "copied": {
+                "source": 190883,
+                "repair": 145467
+              }
+            },
+            {
+              "job": 158807967466,
+              "seed": 825820137,
+              "steady_mbps": 53.16325475,
+              "steady_pct_vs_original": 22.078485736193997,
+              "steady_pct_vs_dense_only": -0.6212139772845737,
+              "server_cpu_per_gib_pct": -20.077615833345817,
+              "client_cpu_per_gib_pct": -14.964531744894416,
+              "mixed": {
+                "count": 6,
+                "complete": 6,
+                "failed": 0,
+                "p50_cut_ms": 1173.92,
+                "p95_cut_ms": 2711.11,
+                "late_or_failed_1200": 3
+              },
+              "isolated": {
+                "count": 12,
+                "complete": 12,
+                "failed": 0,
+                "p50_cut_ms": 827.81,
+                "p95_cut_ms": 1603.12,
+                "late_or_failed_1200": 6
+              },
+              "trimmed": 11260,
+              "bulk_queue_drops": 0,
+              "copied": {
+                "source": 185474,
+                "repair": 142098
+              }
+            },
+            {
+              "job": 158807968011,
+              "seed": 825821136,
+              "steady_mbps": 52.85306975,
+              "steady_pct_vs_original": 20.447541914990786,
+              "steady_pct_vs_dense_only": 2.696382222905269,
+              "server_cpu_per_gib_pct": -22.11366242299998,
+              "client_cpu_per_gib_pct": -15.319455268056837,
+              "mixed": {
+                "count": 6,
+                "complete": 6,
+                "failed": 0,
+                "p50_cut_ms": 1356.5,
+                "p95_cut_ms": 2724.12,
+                "late_or_failed_1200": 5
+              },
+              "isolated": {
+                "count": 12,
+                "complete": 12,
+                "failed": 0,
+                "p50_cut_ms": 828.24,
+                "p95_cut_ms": 1215.17,
+                "late_or_failed_1200": 6
+              },
+              "trimmed": 11533,
+              "bulk_queue_drops": 44,
+              "copied": {
+                "source": 188803,
+                "repair": 143989
+              }
+            },
+            {
+              "job": 158807968011,
+              "seed": 825821137,
+              "steady_mbps": 45.8111515,
+              "steady_pct_vs_original": 4.751520792474162,
+              "steady_pct_vs_dense_only": -6.809938699070051,
+              "server_cpu_per_gib_pct": -17.642235066724865,
+              "client_cpu_per_gib_pct": -11.79673958002818,
+              "mixed": {
+                "count": 6,
+                "complete": 6,
+                "failed": 0,
+                "p50_cut_ms": 834.55,
+                "p95_cut_ms": 1206.85,
+                "late_or_failed_1200": 3
+              },
+              "isolated": {
+                "count": 12,
+                "complete": 12,
+                "failed": 0,
+                "p50_cut_ms": 814.58,
+                "p95_cut_ms": 1203.37,
+                "late_or_failed_1200": 6
+              },
+              "trimmed": 9930,
+              "bulk_queue_drops": 0,
+              "copied": {
+                "source": 161906,
+                "repair": 123178
+              }
+            },
+            {
+              "job": 158807967922,
+              "seed": 825822136,
+              "steady_mbps": 54.928914,
+              "steady_pct_vs_original": 27.064698903018215,
+              "steady_pct_vs_dense_only": 2.6900765722208453,
+              "server_cpu_per_gib_pct": -19.431350258037693,
+              "client_cpu_per_gib_pct": -16.80088550085168,
+              "mixed": {
+                "count": 6,
+                "complete": 6,
+                "failed": 0,
+                "p50_cut_ms": 1253.21,
+                "p95_cut_ms": 3081.76,
+                "late_or_failed_1200": 5
+              },
+              "isolated": {
+                "count": 12,
+                "complete": 12,
+                "failed": 0,
+                "p50_cut_ms": 826.01,
+                "p95_cut_ms": 2214.41,
+                "late_or_failed_1200": 6
+              },
+              "trimmed": 11812,
+              "bulk_queue_drops": 245,
+              "copied": {
+                "source": 195388,
+                "repair": 150078
+              }
+            },
+            {
+              "job": 158807967922,
+              "seed": 825822137,
+              "steady_mbps": 53.0245015,
+              "steady_pct_vs_original": 21.322708872463437,
+              "steady_pct_vs_dense_only": -2.98916252519269,
+              "server_cpu_per_gib_pct": -20.833442788189448,
+              "client_cpu_per_gib_pct": -17.332880734605993,
+              "mixed": {
+                "count": 6,
+                "complete": 6,
+                "failed": 0,
+                "p50_cut_ms": 1377.7,
+                "p95_cut_ms": 2317.01,
+                "late_or_failed_1200": 4
+              },
+              "isolated": {
+                "count": 12,
+                "complete": 12,
+                "failed": 0,
+                "p50_cut_ms": 1201.01,
+                "p95_cut_ms": 1819.27,
+                "late_or_failed_1200": 7
+              },
+              "trimmed": 11512,
+              "bulk_queue_drops": 928,
+              "copied": {
+                "source": 189239,
+                "repair": 144736
+              }
+            }
+          ]
+        }
+      }
+    }
+  },
+  "limitations": [
+    "own isolated ARM64 Linux only; no public or physical network, client platform, Game/Auto or deployment claim",
+    "reverse loss is assumed, not measured from user's input",
+    "nominal 100 Mbit/s service rate after model loss, with independent qdisc-drop counters",
+    "CPU median effects are same-runner paired and normalized by verified application bytes",
+    "short P95 includes the 4 s limit for incompletions; limited samples, not a zero-failure guarantee"
+  ]
+}
