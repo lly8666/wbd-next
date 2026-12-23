@@ -138,7 +138,7 @@ jobs:
           export AR_aarch64_linux_android="$compiler/llvm-ar"
           export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$CC_aarch64_linux_android"
           rustup toolchain install 1.85.1 --profile minimal --target aarch64-linux-android
-          cargo +1.85.1 check --locked --target aarch64-linux-android -p wbd-engine --features m0_v4_probe,m0_v4_embedded_go,fec2_product_record
+          cargo +1.85.1 check --locked --target aarch64-linux-android -p wbd-engine --features m0_v4_embedded_go,fec2_product_record
   windows-peer-tcp-compile:
     runs-on: windows-2025
     timeout-minutes: 12
