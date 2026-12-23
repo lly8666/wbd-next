@@ -200,14 +200,21 @@ def runner(binary, obj, evidence, sha, replica, seconds):
         run("ip","route","add",CLIENT+"/32","via","192.0.2.1","dev","uplink",at="s")
         run("ip","route","add",SERVER+"/32","via","198.51.100.1","dev","uplink",at="c")
         run("sysctl","-qw","net.ipv4.ip_forward=1",at="r")
-        for d in ("rs","rc"):run("tc","qdisc","add","dev",d,"root","netem","limit","10000","delay","200ms",at="r")
         for k in ns:
             if run("ip","-4","route","show","default",at=k).stdout.strip():
                 raise RuntimeError("isolated fixture must have no exterior default route")
-        ping=run("ping","-4","-n","-q","-i",".2","-c","3","-W","2",SERVER,at="c")
-        match=re.search(r"= ([0-9.]+)/([0-9.]+)/([0-9.]+)/",ping.stdout)
-        if not match or not 380<=float(match[2])<=440:raise RuntimeError("400 ms path not verified")
-        result["measured_base_rtt_ms"]=float(match[2])
+        # Populate the two path neighbours before delay applies to ARP.
+        # This excludes cold address discovery, not any TCP traffic.
+        run("ping","-4","-n","-c","1","-W","2",SERVER,at="c")
+        run("ping","-4","-n","-c","1","-W","2",CLIENT,at="s")
+        for d in ("rs","rc"):run("tc","qdisc","add","dev",d,"root","netem","limit","10000","delay","200ms",at="r")
+        ping=run("env","LC_ALL=C","ping","-4","-n","-i","0.25","-c","5","-W","2",SERVER,at="c")
+        samples=[float(v) for v in re.findall(r"time[=<]([0-9.]+)\s*ms",ping.stdout)]
+        result["rtt_probe_ms_each"]=samples
+        print("H3134_MEASURED_RTT "+json.dumps({"samples":samples,"ping":ping.stdout}),flush=True)
+        if len(samples)!=5 or not all(380<=v<=440 for v in samples):
+            raise RuntimeError("400 ms path not verified: "+str(samples))
+        result["measured_base_rtt_ms"]=statistics.median(samples)
         pin()
         pw=secrets.token_hex(18)
         (tmp/"users.json").write_text(json.dumps({"lab":pw}));(tmp/"users.json").chmod(0o600)
