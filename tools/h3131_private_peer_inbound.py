@@ -221,7 +221,7 @@ def android():
 
 
 def wsl_cmd(*args, **kwargs):
-    return command("wsl.exe","-d","Ubuntu","-u","root","--",*args,**kwargs)
+    return command("wsl.exe","-d","Ubuntu","-u","root","--exec",*args,**kwargs)
 
 
 def wsl_path(path):
@@ -289,7 +289,7 @@ def windows():
     try:
         with ExitStack() as stack:
             script=wsl_path(Path(__file__))
-            server=stack.enter_context(started(stack, ns_log, ["wsl.exe","-d","Ubuntu","-u","root","--",
+            server=stack.enter_context(started(stack, ns_log, ["wsl.exe","-d","Ubuntu","-u","root","--exec",
                 "python3",script,"wsl-server",wsl_path(Path("linux-peer")),wsl_path(work),os.environ["H3131_WIN_HOST4"]],
                 stdin=subprocess.PIPE))
             stack.callback(poll_wsl)
