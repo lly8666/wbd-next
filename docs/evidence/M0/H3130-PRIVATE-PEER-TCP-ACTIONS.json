@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "source_sha": "27e05d93c0458f1e65d7f37dffc71cc83ef02b05",
+  "github_run": 51331610042,
+  "linux_job": 158579983631,
+  "windows_job": 158579983183,
+  "android_job": 158579983752,
+  "linux_artifact_id": 17662158397,
+  "receipt_sha256": "ee91f7a8e8717da5dc1fe9970c448b89ceb172206d5cc960e8ab4fad3d0ad569",
+  "observed": {
+    "linux_pair_normal_off": "HTTP/TCP, UDP request/reply and ICMP pass in all six tested directions; real private peer source IP preserved; owner Stop and guard/namespace/TUN cleanup pass",
+    "windows_x64": "Go CLI and Rust native compilation passed, runtime not run",
+    "android": "All application Java and host settings/argv tests plus Android ARM64 Rust compilation passed, runtime not run"
+  },
+  "limits": [
+    "No physical devices or server used",
+    "No Windows/Android live network coverage",
+    "No additional outer protocol, FEC, weak network or performance results"
+  ]
+}

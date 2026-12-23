@@ -24,15 +24,30 @@
     "android/root-app/src/org/wbdnext/rootclient/OriginalGoCommandArgs.java"
   ],
   "doc_refs": [
-    "docs/devlog/M0/H3130-PRIVATE-PEER-TCP.md"
+    "docs/devlog/M0/H3130-PRIVATE-PEER-TCP.md",
+    "docs/evidence/M0/H3130-PRIVATE-PEER-TCP-ACTIONS.json"
   ],
   "verification": [
     {
-      "platform": "Linux x64, Windows x64, Android ARM64",
-      "scope": "私网专用工作流尚未完成",
-      "status": "NOT_RUN",
-      "source_sha": null,
-      "evidence": null
+      "platform": "Linux x64 isolated Normal Off",
+      "scope": "同服两个已认证的 /32；HTTP/UDP/ping 六方向与原地址、清理",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "27e05d93c0458f1e65d7f37dffc71cc83ef02b05",
+      "evidence": "docs/evidence/M0/H3130-PRIVATE-PEER-TCP-ACTIONS.json"
+    },
+    {
+      "platform": "Windows x64",
+      "scope": "真实 Go CLI 与 Rust 原生编译；未实连",
+      "status": "BUILD_PASS",
+      "source_sha": "27e05d93c0458f1e65d7f37dffc71cc83ef02b05",
+      "evidence": "docs/evidence/M0/H3130-PRIVATE-PEER-TCP-ACTIONS.json"
+    },
+    {
+      "platform": "Android ARM64",
+      "scope": "Java 应用和设置/参数测试、Rust 原生编译；未实连",
+      "status": "BUILD_PASS",
+      "source_sha": "27e05d93c0458f1e65d7f37dffc71cc83ef02b05",
+      "evidence": "docs/evidence/M0/H3130-PRIVATE-PEER-TCP-ACTIONS.json"
     }
   ],
   "limitations": [
