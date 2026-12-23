@@ -621,6 +621,14 @@ func m0Plan028WindowsNativeClientSlot(o m0NativeV4Options)(windows.Handle,error)
  return h,nil
 }
 func runM0NativeV4Windows(o m0NativeV4Options)error{
+ peerTCP:="0"
+ if o.PrivatePeerTCP||os.Getenv("WBD_PRIVATE_PEER_TCP")=="1"{
+  if !o.AutoLease||!o.TLSVerifyServer||m0WindowsEffectiveRouteMode(o)!="all"{
+   return errors.New("private peer TCP requires server-authorized automatic lease, TLS verification and full tunnel routing")
+  }
+  peerTCP="1"
+ }
+ if err:=os.Setenv("WBD_PRIVATE_PEER_TCP",peerTCP);err!=nil{return err}
  if err:=m0WindowsValidateRotation(o.RotateMin,o.RotateMax);err!=nil{return err}
  // 029B Game2 and Game4 share one cold Rust NativeSplitWorker, and
  // each keeps its original 2/4 independent authenticated TLS lanes.

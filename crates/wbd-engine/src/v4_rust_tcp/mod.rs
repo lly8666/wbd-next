@@ -6,6 +6,7 @@ mod flow;
 #[cfg(all(target_os="linux",feature="m0_v4_probe"))]
 pub(crate) mod head_trace;
 pub(crate) mod client_owner;
+pub(crate) mod private_peer;
 #[cfg(target_os="windows")]
 pub(crate) mod monitor;
 #[cfg(target_os="windows")]

@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "id": "private-peer-tcp",
+  "name": "专用私网 TCP 互访",
+  "summary": "在授权 10.66／10.67 隧道地址之间使用系统 TCP，普通公网 TCP 不变。",
+  "owner": "M0",
+  "stage": "experimental",
+  "development_branch": "experiment/m0-win-android-integration-h3085",
+  "available_on": [
+    "experiment/m0-win-android-integration-h3085"
+  ],
+  "defaults": {
+    "private-peer-tcp": "off"
+  },
+  "usage": {
+    "cli": "Linux 客户端、Windows 客户端和 Linux 服务端 --private-peer-tcp；客户端启用证书验证及服务器签发的自动地址。",
+    "config": "Linux 服务端 private-peer-tcp=true，专用 10.66.0.0/15 TUN 和 10.66 自动池，只给信任的设备。",
+    "gui": "Android Root 服务器设置：允许专用内网 TCP 互访。Windows 使用 CLI 开关（完整隧道模式）。"
+  },
+  "code_refs": [
+    "crates/wbd-engine/src/v4_rust_tcp/private_peer.rs",
+    "crates/wbd-engine/src/v4_rust_tcp/client_owner.rs",
+    "r0/go_overlay/internal/v4productcli/private_peer_linux.go",
+    "android/root-app/src/org/wbdnext/rootclient/OriginalGoCommandArgs.java"
+  ],
+  "doc_refs": [
+    "docs/devlog/M0/H3130-PRIVATE-PEER-TCP.md"
+  ],
+  "verification": [
+    {
+      "platform": "Linux x64, Windows x64, Android ARM64",
+      "scope": "私网专用工作流尚未完成",
+      "status": "NOT_RUN",
+      "source_sha": null,
+      "evidence": null
+    }
+  ],
+  "limitations": [
+    "默认关；双方和服务端均建议明确启用。未开放物理网口，不用于需要按账户隔离的多租户。",
+    "只有 10.66.0.0/15 的经验证专用私网；其它 IP、DNS、握手和 FEC 不变。"
+  ],
+  "promotion": null
+}

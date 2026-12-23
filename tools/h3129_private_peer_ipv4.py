@@ -182,7 +182,7 @@ def runner(bin_dir, evidence, sha):
               "--lease-pool", "10.66.0.0/16", "--users-file", tmp / "users.json",
               "--server-name", SITE, "--route-key-hex-file", route_key,
               "--tls-cert", tmp / "tls.crt", "--tls-key", tmp / "tls.key",
-              "--mode", "normal", "--full-cone=false")
+              "--mode", "normal", "--full-cone=false", "--private-peer-tcp")
         wait_for("server", lambda t: "V4_PUBLIC_MULTI_SERVER_READY role=server" in t)
         addresses = {"s": GW}
         for name, user in (("a", "alice"), ("b", "bob")):
@@ -191,7 +191,7 @@ def runner(bin_dir, evidence, sha):
                   "--tun-name", tun[name], "--server-name", SITE, "--route-key-hex-file", route_key,
                   "--tls-ca-pem", tmp / "tls.crt", "--tls-verify-server",
                   "--username", user, "--password-file", tmp / (user + ".pw"),
-                  "--mode", "normal", "--auto-ip", "--installation-id-file", tmp / (name + ".install"),
+                  "--mode", "normal", "--auto-ip", "--private-peer-tcp", "--installation-id-file", tmp / (name + ".install"),
                   *(["--request-lease4", FIXED] if name == "b" else []))
             wait_for(name, lambda t: READY in t and bool(LEASE.search(t)))
             addresses[name] = LEASE.search(logged(name)).group(1)
@@ -231,10 +231,17 @@ def runner(bin_dir, evidence, sha):
                         at=origin, timeout=13)
             result["tests"][route] = json.loads(rows.stdout)
             print(route + " " + json.dumps(result["tests"][route]), flush=True)
+        result["http_peer_addresses_preserved"] = all(
+            f"HTTP_DELIVERED {dest} src={addresses[origin]}" in logged("app-" + dest)
+            for origin,dest in (("a","b"),("b","a")))
+        result["guard_before_stop"] = any(
+            "wbd-next-peer-" in row
+            for row in call("iptables","-S","FORWARD",at="s").stdout.splitlines())
         result["sessions_still_ready"] = all(processes[p].poll() is None for p in ("a", "b", "server"))
         result["phase"] = "complete"
         baseline = all(result["tests"][r]["udp"] == "PASS" for r in ("a_to_s", "b_to_s"))
         result["result"] = ("PEER_PASS" if baseline and result["sessions_still_ready"] and
+                            result["http_peer_addresses_preserved"] and result["guard_before_stop"] and
                             all(v == "PASS" for row in ("a_to_b", "b_to_a")
                                 for v in result["tests"][row].values()) else
                             "BASELINE_FAILED" if not baseline or not result["sessions_still_ready"]
@@ -251,6 +258,9 @@ def runner(bin_dir, evidence, sha):
             if key not in ("a", "b", "server"):
                 stop(key)
         result["owned_stop"] = {key: stop(key) for key in ("a", "b", "server") if key in processes}
+        if "s" in created:
+            fw=call("iptables","-S","FORWARD",at="s",check=False)
+            result["guard_removed"] = fw.returncode == 0 and "wbd-next-peer-" not in fw.stdout
         result["tun_removed"] = {
             nm: call("ip", "link", "show", "dev", tun[nm], at=nm, check=False).returncode != 0
             for nm in ("s", "a", "b") if nm in created}
@@ -274,7 +284,7 @@ def runner(bin_dir, evidence, sha):
         if result.get("result") == "PEER_PASS" and (
                 any(v != 0 for v in result["owned_stop"].values()) or
                 not all(result["tun_removed"].values()) or
-                not all(result["namespace_cleanup"].values())):
+                not all(result["namespace_cleanup"].values()) or not result.get("guard_removed")):
             result["result"] = "CLEANUP_INCOMPLETE"
         receipt = evidence / "receipt.json"
         receipt.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")

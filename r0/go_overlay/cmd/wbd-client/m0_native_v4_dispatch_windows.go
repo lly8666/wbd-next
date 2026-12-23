@@ -25,6 +25,7 @@ type m0NativeV4Options struct {
  RouteKey []byte
  TrustedServerRoots *x509.CertPool
  TLSVerifyServer bool // opt-in certificate identity validation; default OFF for legacy compatibility
+ PrivatePeerTCP bool // explicit dedicated LAN opt-in
  Username,Password string
  TunnelID [16]byte
  Installation [16]byte

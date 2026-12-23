@@ -25,6 +25,8 @@ impl TcpWireCount{
     }
 }
 
+use super::private_peer::PrivatePeerTcp;
+
 struct Entry{flow:ClientFlow,tuple:Tuple,deadline:Option<Instant>}
 pub(crate) struct ClientOwner{
     local_mtu:u16,middle_mtu:u16,next_id:u64,
@@ -32,16 +34,18 @@ pub(crate) struct ClientOwner{
     deadlines:BTreeSet<(Instant,u64)>,parse_scratch:Segment,
     local_in:TcpWireCount,local_out:TcpWireCount,middle_in:TcpWireCount,middle_out:TcpWireCount,
     probe_next:Option<Instant>,probe_port:Option<u16>,parity:bool,align_plain_syn:bool,
+    private_peer:PrivatePeerTcp,
 }
 impl ClientOwner{
     pub(crate) fn new(local_mtu:u16,middle_mtu:u16)->Self{
-        Self{local_mtu,middle_mtu,next_id:1,align_plain_syn:false,keys:HashMap::new(),flows:HashMap::new(),
+        Self{local_mtu,middle_mtu,next_id:1,align_plain_syn:false,private_peer:PrivatePeerTcp::default(),keys:HashMap::new(),flows:HashMap::new(),
             deadlines:BTreeSet::new(),parse_scratch:Segment::default(),
             local_in:Default::default(),local_out:Default::default(),middle_in:Default::default(),middle_out:Default::default(),
             probe_next:std::env::var_os("WBD_M0_ACK_PROBE").map(|_|Instant::now()),
             probe_port:std::env::var("WBD_M0_ACK_PROBE_PORT").ok().and_then(|s|s.parse().ok()),
             parity:std::env::var_os("WBD_M0_LINUX_PARITY").as_deref()!=Some(std::ffi::OsStr::new("0"))}
     }
+    pub(crate) fn set_private_peer(&mut self, peer:PrivatePeerTcp) {self.private_peer=peer;}
     #[cfg(any(target_os="linux",target_os="android"))]
     pub(super) fn set_new_flow_mtu(&mut self,local_mtu:u16,middle_mtu:u16){
         self.local_mtu=local_mtu;
@@ -77,6 +81,10 @@ impl ClientOwner{
     pub(crate) fn next_deadline(&self)->Option<Instant>{self.deadlines.first().map(|(d,_)|*d)}
     pub(crate) fn local(&mut self,ip:&[u8])->io::Result<Option<ClientOutput>>{
         let Some(p)=Packet::parse_reuse(ip,&mut self.parse_scratch)? else{return Ok(None)};
+        if self.private_peer.from_client(&p){
+            self.parse_scratch=p.segment;
+            return Ok(None)
+        }
         self.local_in.add(p.segment.flags,p.segment.payload.len());
         let mut out=ClientOutput::default();
         if let Some(&id)=self.keys.get(&p.tuple){
@@ -93,7 +101,11 @@ impl ClientOwner{
         self.local_out.output(&out.local);self.middle_out.output(&out.tunnel);
         Ok(Some(out))
     }
-    fn middle_parsed(&mut self,p:&Packet,out:&mut ClientOutput,defer_relay:bool)->io::Result<Option<u64>>{
+    fn middle_parsed(&mut self,p:&Packet,wire:&[u8],out:&mut ClientOutput,defer_relay:bool)->io::Result<Option<u64>>{
+        if self.private_peer.to_client(p){
+            out.local.push(wire.to_vec());
+            return Ok(None)
+        }
         self.middle_in.add(p.segment.flags,p.segment.payload.len());
         let tuple=p.tuple.reverse();
         if let Some(&id)=self.keys.get(&tuple){
@@ -113,7 +125,7 @@ impl ClientOwner{
     pub(crate) fn middle(&mut self,ip:&[u8])->io::Result<ClientOutput>{
         let Some(p)=Packet::parse_reuse(ip,&mut self.parse_scratch)? else{return Err(io::ErrorKind::InvalidData.into())};
         let mut out=ClientOutput::default();
-        let result=self.middle_parsed(&p,&mut out,false);
+        let result=self.middle_parsed(&p,ip,&mut out,false);
         self.parse_scratch=p.segment;
         result?;
         self.local_out.output(&out.local);self.middle_out.output(&out.tunnel);
@@ -144,7 +156,7 @@ impl ClientOwner{
             consumed+=1;
             match Packet::parse_reuse(&ip,&mut self.parse_scratch){
                 Ok(Some(p))=>{
-                    match self.middle_parsed(&p,&mut out,true){
+                    match self.middle_parsed(&p,&ip,&mut out,true){
                         Ok(Some(id))=>flow=Some(id),
                         Ok(None)=>{},
                         Err(_)=>errors+=1,

@@ -1789,9 +1789,10 @@ fn start_game_native(cfg:WbdWinGameNativeAttachV3,
     let mtu=match group.lock().map_err(|_|BAD_STAGE).and_then(|g|game::game_effective_payload_mtu(&g,cfg.group)){
         Ok(v)=>v as u16,Err(e)=>return e,
     };
-    let (tcp,tcp_rx)=match NormalTcp::with_carrier(mtu,cfg.group,"windows-game"){
+    let (mut tcp,tcp_rx)=match NormalTcp::with_carrier(mtu,cfg.group,"windows-game"){
         Ok(v)=>v,Err(e)=>return e,
     };
+    tcp.bind_private_peer(split.as_ref().map(|s|s.authenticated_lease4()));
     let tunnel_dns=split.as_ref().map(|s|s.tunnel_map());
     let (tcp_sender,tcp_receiver)=if split.as_ref().is_some_and(|s|s.has_deferred_tcp()){
         let (tx,rx)=sync_channel::<GameTcpColdCommand>(1);

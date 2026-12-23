@@ -374,11 +374,11 @@
         },
         {
           "find": "ServerName:*serverName,RouteKey:routeKey,TrustedServerRoots:trustedRoots,Username:*username,Password:*password,",
-          "replace": "ServerName:*serverName,RouteKey:routeKey,TrustedServerRoots:trustedRoots,TLSVerifyServer:*tlsVerifyServer,Username:*username,Password:*password,"
+          "replace": "ServerName:*serverName,RouteKey:routeKey,TrustedServerRoots:trustedRoots,TLSVerifyServer:*tlsVerifyServer,PrivatePeerTCP:*privatePeerTCP,Username:*username,Password:*password,"
         },
         {
           "find": "\t\tserverName         = flag.String(\"server-name\", \"\", \"recognized TLS server name\")",
-          "replace": "\t\tserverName         = flag.String(\"server-name\", \"\", \"recognized TLS server name\")\n\t\ttlsVerifyServer = flag.Bool(\"tls-verify-server\", false, \"opt-in original TLS server certificate verification; default OFF; requires trusted CA PEM\")"
+          "replace": "\t\tserverName         = flag.String(\"server-name\", \"\", \"recognized TLS server name\")\n\t\ttlsVerifyServer = flag.Bool(\"tls-verify-server\", false, \"opt-in original TLS server certificate verification; default OFF; requires trusted CA PEM\")\n\t\tprivatePeerTCP = flag.Bool(\"private-peer-tcp\", false, \"ordinary TCP in the dedicated authenticated 10.66.0.0/15 LAN\")"
         },
         {
           "find": "func main() {",

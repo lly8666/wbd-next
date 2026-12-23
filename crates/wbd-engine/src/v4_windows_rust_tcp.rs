@@ -171,6 +171,11 @@ impl NormalTcp{
             local_peak:0,tunnel_peak:0,middle_ack_attempts:0,middle_ack_copied:0,middle_batch_count:0,middle_batch_packets:0,middle_batch_max:0,
             probe_next:std::env::var_os("WBD_M0_ACK_PROBE").map(|_|Instant::now()),mss_probe},TcpRx{inbox:Some(inbox),middle:Vec::new(),local:Vec::new(),trace_udp:std::env::var_os("WBD_M0_ARCH_UDP_TRACE").as_deref()==Some(std::ffi::OsStr::new("1"))}))
     }
+    pub(crate) fn bind_private_peer(&mut self,lease:Option<[u8;4]>){
+        if let Some(ip)=lease{
+            self.owner.set_private_peer(crate::v4_rust_tcp::private_peer::PrivatePeerTcp::configured(ip));
+        }
+    }
     fn output(&mut self,out:ClientOutput){
         self.local_ready.extend(out.local);self.tunnel_ready.extend(out.tunnel);
         self.local_peak=self.local_peak.max(self.local_ready.len());

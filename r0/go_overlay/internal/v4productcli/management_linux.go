@@ -46,6 +46,7 @@ type managedServerConfig struct{
  OuterMTU int `json:"outer-mtu,omitempty"`
  QoSEgressFq bool `json:"qos-egress-fq,omitempty"`
  FullCone *bool `json:"full-cone,omitempty"` // nil inherits the server default
+ PrivatePeerTCP bool `json:"private-peer-tcp,omitempty"`
  LeasePool string `json:"lease-pool,omitempty"`
  ManualClientLeases map[string]string `json:"manual-client-leases,omitempty"`
  AutomaticClientReservations []automaticClientReservationConfig `json:"auto-client-reservations,omitempty"`
@@ -142,6 +143,7 @@ func managedArgs(c managedServerConfig)([]string,func(),error){
  if c.OuterMTU!=0{args=append(args,"--outer-mtu",strconv.Itoa(c.OuterMTU))}
  if c.QoSEgressFq{args=append(args,"--qos-egress-fq")}
  if c.FullCone!=nil{args=append(args,"--full-cone="+strconv.FormatBool(*c.FullCone))}
+ if c.PrivatePeerTCP{args=append(args,"--private-peer-tcp")}
  if c.LeasePool!=""{args=append(args,"--lease-pool",c.LeasePool)}
  if len(c.ManualClientLeases)>0{
   b,e:=json.Marshal(c.ManualClientLeases);if e!=nil{clean();return nil,noop,e}

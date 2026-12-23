@@ -64,9 +64,9 @@ impl Entry{
     fn deadline(&self)->Option<Instant>{self.flow.next_deadline()}
     fn finished(&self)->bool{self.flow.finished()}
 }
-use super::client_owner::{ClientOwner,TcpWireCount};
+use super::{client_owner::{ClientOwner,TcpWireCount},private_peer::PrivatePeerTcp};
 pub(crate) struct Owner{
-    client:Option<ClientOwner>,middle_mtu:u16,
+    client:Option<ClientOwner>,middle_mtu:u16,private_peer:PrivatePeerTcp,
     ep:OwnedFd,wake:Arc<Wake>,next_id:u64,
     keys:HashMap<Tuple,u64>,flows:HashMap<u64,Entry>,
     deadlines:BTreeSet<(Instant,u64)>,scratch:Vec<u8>,
@@ -80,11 +80,16 @@ impl Owner{
     pub(crate) fn new(server:bool,local_mtu:u16,middle_mtu:u16,wake:Arc<Wake>)->io::Result<Self>{
         let ep=owned(unsafe{epoll_create1(CE)})?;
         change(ep.as_raw_fd(),1,wake.fd.as_raw_fd(),0,IN)?;
-        Ok(Self{client:(!server).then(||ClientOwner::new(local_mtu,middle_mtu)),middle_mtu,ep,wake,next_id:1,keys:HashMap::new(),
+        Ok(Self{client:(!server).then(||ClientOwner::new(local_mtu,middle_mtu)),middle_mtu,private_peer:PrivatePeerTcp::default(),ep,wake,next_id:1,keys:HashMap::new(),
             flows:HashMap::new(),deadlines:BTreeSet::new(),scratch:vec![0;65536],
             local_in:Default::default(),local_out:Default::default(),middle_in:Default::default(),middle_out:Default::default(),
             probe_next:std::env::var_os("WBD_M0_ACK_PROBE").map(|_|Instant::now()),
             parity:std::env::var_os("WBD_M0_LINUX_PARITY").as_deref()!=Some(std::ffi::OsStr::new("0")),parse_scratch:Segment::default(),pending_refresh:None})
+    }
+    pub(crate) fn bind_private_peer(&mut self,authenticated_lease:[u8;4]){
+        let policy=PrivatePeerTcp::configured(authenticated_lease);
+        if let Some(client)=self.client.as_mut(){client.set_private_peer(policy);}
+        else{self.private_peer=policy;}
     }
     // Refresh only when the logical owner moves to a published carrier;
     // existing TCP sockets, their negotiated MSS, and queued data are intact.
@@ -140,6 +145,10 @@ impl Owner{
     pub(crate) fn middle(&mut self,ip:&[u8])->io::Result<ClientOutput>{
         if let Some(c)=self.client.as_mut(){return c.middle(ip)}
         let Some(p)=Packet::parse_reuse(ip,&mut self.parse_scratch)? else{return Err(io::ErrorKind::InvalidData.into())};
+        if self.private_peer.from_client(&p){
+            self.parse_scratch=p.segment;
+            return Ok(ClientOutput{local:vec![ip.to_vec()],tunnel:Vec::new()})
+        }
         self.middle_in.add(p.segment.flags,p.segment.payload.len());
         let mut out=ClientOutput::default();
         let tuple=p.tuple;

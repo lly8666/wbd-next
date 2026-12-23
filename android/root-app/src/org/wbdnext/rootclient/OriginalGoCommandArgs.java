@@ -29,6 +29,12 @@ final class OriginalGoCommandArgs {
         pair(result,"--request-lease4",ip);
         return result;
     }
+    static List<String> withPrivatePeerTcp(List<String> argv,boolean enabled) {
+        if(!enabled)return argv;
+        List<String> result=new ArrayList<>(argv);
+        result.add("--private-peer-tcp");
+        return result;
+    }
     private static void absolute(String path){
         if(path==null||!path.startsWith("/")||path.length()>4096||
            path.indexOf('\n')>=0||path.indexOf('\r')>=0)

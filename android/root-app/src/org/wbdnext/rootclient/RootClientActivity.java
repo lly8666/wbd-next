@@ -341,6 +341,7 @@ public final class RootClientActivity extends Activity {
     private Button saveAllButton;
     private RootM0PreferenceFields m0Fields;
     private EditText expectedLease4Field;
+    private CheckBox privatePeerTcp;
     private LinearLayout diagnosticsPanel;
     private static final String ACTIVE_SLOT="active-server-slot";
     private TextView status,diagnosticExportResult,dnsStatusBrief,fecStatusText,m4TrafficBrief;
@@ -1044,6 +1045,7 @@ public final class RootClientActivity extends Activity {
         java.util.Properties out = new java.util.Properties();
         m0Fields.storeInto(out);
         RootM0ConnectionOptions.writeExpectedLease4(out,expectedLease4Field.getText().toString());
+        RootM0ConnectionOptions.writePrivatePeerTcp(out,privatePeerTcp.isChecked());
         return out;
     }
     private void saveConnectionSettings()throws Exception{
@@ -1057,6 +1059,7 @@ public final class RootClientActivity extends Activity {
         java.util.Properties advanced=s.m0Options();
         m0Fields.load(advanced);
         expectedLease4Field.setText(advanced.getProperty(RootM0ConnectionOptions.EXPECTED_LEASE4,""));
+        privatePeerTcp.setChecked(RootM0ConnectionOptions.privatePeerTcp(advanced));
         serverName.setText(s.sni);
         user.setText(s.account);
         serverPort.setText(Integer.toString(s.port));
@@ -1431,6 +1434,7 @@ public final class RootClientActivity extends Activity {
             request.putExtra("auto_underlay",networks.getSelectedItemPosition()==0);
             request.putExtra(RootM0ConnectionOptions.BOOTSTRAP_DNS,m0Options.getProperty(RootM0ConnectionOptions.BOOTSTRAP_DNS,""));
             request.putExtra(RootM0ConnectionOptions.EXPECTED_LEASE4,m0Options.getProperty(RootM0ConnectionOptions.EXPECTED_LEASE4,""));
+            request.putExtra(RootM0ConnectionOptions.PRIVATE_PEER_TCP,RootM0ConnectionOptions.privatePeerTcp(m0Options));
             request.putExtra(RootM0ConnectionOptions.PRIORITY,m0Options.getProperty(RootM0ConnectionOptions.PRIORITY));
             request.putExtra(RootM0ConnectionOptions.SCHEDULER,m0Options.getProperty(RootM0ConnectionOptions.SCHEDULER));
             request.putExtra("port",port);
@@ -1627,6 +1631,11 @@ public final class RootClientActivity extends Activity {
         expectedLease4Field=input(pane,"固定隧道 IPv4（可选）",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         expectedLease4Field.setContentDescription("M0_EXPECTED_LEASE4");
         pane.addView(text("可申请 10.67 的地址，例如 10.67.0.42。留空从自动地址池分配。",13,MUTED,false));
+        privatePeerTcp=new CheckBox(this);
+        privatePeerTcp.setText("允许专用内网 TCP 互访");
+        privatePeerTcp.setContentDescription("M0_PRIVATE_PEER_TCP");
+        pane.addView(privatePeerTcp);
+        pane.addView(text("仅用于服务端已开启的 10.66／10.67 私网，需要开启证书验证。",13,MUTED,false));
         pane=section(pages[3],"传输参数","下次连接生效。");
         outerMTUField=input(pane,"外层 MTU（576–1500，默认1350）",
             InputType.TYPE_CLASS_NUMBER);

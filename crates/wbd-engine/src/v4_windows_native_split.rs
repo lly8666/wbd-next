@@ -116,6 +116,7 @@ unsafe fn compiled_cidrs(ptr:*const ColdCidrV1,n:u32)
     Ok((cidrs,ranges))
 }
 impl NativeSplitWorker {
+    pub(crate) fn authenticated_lease4(&self)->[u8;4]{self.dns_tcp_endpoints.lease.octets()}
     /// SAFETY: the original owner must keep these cold pointers alive only
     /// for this synchronous call. This does not acquire any Wintun ring.
     pub(crate) unsafe fn new(c:&ColdSplitSourceV1)->Result<Self,()>{

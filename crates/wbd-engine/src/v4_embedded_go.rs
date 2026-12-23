@@ -3504,7 +3504,7 @@ pub extern "C" fn wbd_m0_embedded_go_game_group_shared_tun_bind(
     eprintln!("M0_PLAN029_NATIVE_INBOX_BOUND role={} generation={} slots={} probe_only=0 flow_fair=1",if g.server{"server"}else{"client"},generation,inbox_slots);
     let (sender,receiver)=work_mailbox::channel(inbox_slots,ingress_work_meta);
     g.shared_tun=Some(SharedTunSession{
-        router:router_handle,generation,ip,
+        router:router_handle,generation,ip,authenticated_lease:lease,
         alive:Arc::new(AtomicBool::new(true)),sender,
         receiver:Some(receiver),native_tcp:None,
         tx_cpu:g.server.then(||router.cpu_pool.reserve(lease)),qos_small:g.qos_small,publish_pending:false,
@@ -4673,7 +4673,7 @@ struct SharedTunReader{
 #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 pub(crate) struct SharedTunSession{
     qos_small:bool,
-    router:u64,generation:u32,ip:[u8;4],
+    router:u64,generation:u32,ip:[u8;4],authenticated_lease:[u8;4],
     alive:Arc<AtomicBool>,
     sender:WorkTx<OriginalTunIngress>,
     receiver:Option<WorkRx<OriginalTunIngress>>,
@@ -4769,7 +4769,8 @@ impl SharedTunSession{
             tcp
         }else{
             let wake=NativeTcpWake::new().map_err(|_|INVALID)?;
-            let owner=NativeTcpOwner::new(server,mtu,mtu,Arc::clone(&wake)).map_err(|_|INVALID)?;
+            let mut owner=NativeTcpOwner::new(server,mtu,mtu,Arc::clone(&wake)).map_err(|_|INVALID)?;
+            owner.bind_private_peer(self.authenticated_lease);
             let ingress=self.receiver.take().ok_or(BAD_STAGE)?;
             // Same total admission capacity, two existing producers. Lab only.
             let (middle_sender,middle_ingress)=if carrier=="normal"&&h2836_split_ingress(){
@@ -6065,7 +6066,7 @@ pub extern "C" fn wbd_m0_embedded_go_shared_tun_bind(
         if e.server_side{"server"}else{"client"},e.generation,inbox_slots);
     let (sender,receiver)=work_mailbox::channel(inbox_slots,ingress_work_meta);
     e.shared_tun=Some(SharedTunSession{
-        router:router_handle,generation:e.generation,ip,
+        router:router_handle,generation:e.generation,ip,authenticated_lease:lease,
         alive:Arc::new(AtomicBool::new(true)),
         sender,receiver:Some(receiver),native_tcp:None,
         tx_cpu:e.server_side.then(||router.cpu_pool.reserve(lease)),qos_small:e.qos_small,publish_pending:false,

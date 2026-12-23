@@ -141,6 +141,11 @@ func (r serverRuleReceipt) command() (tool, table string, args []string, err err
 		}
 		args, err = linuxMasqueradeRule(config{role: "server", tunCIDR: r.Source, rawInterface: r.Device, fullCone: r.FullCone}, r.Tag)
 		return "iptables", "nat", append([]string{"POSTROUTING"}, args...), err
+	case "private-peer":
+        if !strings.HasPrefix(r.Tag, "wbd-next-peer-") || !serviceID.MatchString(strings.TrimPrefix(r.Tag, "wbd-next-peer-")) {
+            break
+        }
+        return "iptables", "filter", privatePeerGuardRule(r.Device,r.Tag), nil
 	case "rst":
 		if !strings.HasPrefix(r.Tag, "wbd-next-managed-") || !serviceID.MatchString(strings.TrimPrefix(r.Tag, "wbd-next-managed-")) || r.Port == 0 {
 			break

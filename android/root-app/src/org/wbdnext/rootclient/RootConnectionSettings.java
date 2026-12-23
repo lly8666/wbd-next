@@ -24,6 +24,7 @@ final class RootConnectionSettings {
             options.getProperty(RootM0ConnectionOptions.PRIORITY, RootM0ConnectionOptions.DEFAULT_PRIORITY),
             options.getProperty(RootM0ConnectionOptions.SCHEDULER, RootM0ConnectionOptions.DEFAULT_SCHEDULER));
         RootM0ConnectionOptions.writeExpectedLease4(m0Options,options.getProperty(RootM0ConnectionOptions.EXPECTED_LEASE4));
+        RootM0ConnectionOptions.writePrivatePeerTcp(m0Options,RootM0ConnectionOptions.privatePeerTcp(options));
         String route=options.getProperty(ROUTE_SELECTION,"");
         if("full".equals(route)||"split".equals(route))m0Options.setProperty(ROUTE_SELECTION,route);
         else m0Options.remove(ROUTE_SELECTION);

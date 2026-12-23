@@ -28,6 +28,9 @@ func m0Plan029ColdSource(o m0NativeV4Options,physical netip.Addr,
  physicalIndex uint32,lease netip.Addr,innerMTU uint32,domainRules []byte,
 )(realityfront.V4WindowsColdSplitConfig,error){
  var empty realityfront.V4WindowsColdSplitConfig
+ if os.Getenv("WBD_PRIVATE_PEER_TCP")=="1"&&!netip.MustParsePrefix("10.66.0.0/15").Contains(lease){
+  return empty,errors.New("private peer TCP needs an authenticated address inside 10.66.0.0/15")
+ }
  directDNS:=o.DirectDNS4
  if o.CNDomainDirect&&o.CNSystemDNS{directDNS=o.CNResolvedDNS4}
  // A native IPv6-only outlet has no IPv4 Direct source. Allow it only

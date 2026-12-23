@@ -2390,7 +2390,7 @@ fn stage_sources(
          };
          let carrier=if auto_policy.is_some(){"windows-auto"}else if fixed{"windows-fixed"}else{"windows-normal"};
          match NormalTcp::with_carrier(mtu,config.owner,carrier){
-             Ok((t,r))=>(Some(t),r),Err(e)=>return e
+             Ok((mut t,r))=>{t.bind_private_peer(split.as_ref().map(|s|s.authenticated_lease4()));(Some(t),r)},Err(e)=>return e
          }
      };
      let (direct_sender,direct_receiver)=if split.is_some()||tcp.is_some(){
