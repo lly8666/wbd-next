@@ -18,3 +18,7 @@
 ```feature-impact
 {"kind":"updated","ids":["android-root-client"],"reason":"Android AF_PACKET partial TCP checksum completion at Go IPv6 bootstrap and Rust IPv4/IPv6 control receive. Qualification pending."}
 ```
+
+## 0.3125 资格构建
+
+用户随后要求运行 Actions 并提供安装包。复用 H3124 的双 ABI、独立签名与 API 36 隔离网络流程，加入 Go partial 回归及 Rust 收包测试。原生产品锁定 efe8810；新包名 org.wbdnext.rootclient.h3125rxaux。待本轮结果，未实测蜂窝。

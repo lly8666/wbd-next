@@ -23,7 +23,8 @@ PACKAGE = {"3117":"org.wbdnext.rootclient.h3117v6","3118":"org.wbdnext.rootclien
            "3121":"org.wbdnext.rootclient.h3121ipv6diag",
            "3122":"org.wbdnext.rootclient.h3122network",
            "3123":"org.wbdnext.rootclient.h3123rxdiag",
-           "3124":"org.wbdnext.rootclient.h3124rxfields"}[VERSION]
+           "3124":"org.wbdnext.rootclient.h3124rxfields",
+           "3125":"org.wbdnext.rootclient.h3125rxaux"}[VERSION]
 SOURCE = os.environ["PRODUCT"]
 assert re.fullmatch(r"[0-9a-f]{40}",SOURCE)
 APK = Path("candidate/WBD-Root-0."+VERSION+"-amd64.apk").resolve()
@@ -234,7 +235,7 @@ def export_cold6_from_actual_ui(work, appdir, uid, fields):
     # input to exercise the public Settings export (no app Root manager).
     now=int(time.time()*1000)
     receipt=work/"android-test-receipt.txt"
-    if VERSION in ("3121","3122","3123","3124"):
+    if VERSION in ("3121","3122","3123","3124","3125"):
         # Preserve a real hosted owned-Wi-Fi native sample across a second,
         # synthetic cellular start. No claim about a physical modem.
         prior=now-1000
@@ -242,7 +243,7 @@ def export_cold6_from_actual_ui(work, appdir, uid, fields):
         simulated = observed.copy()
         simulated.update(result="not_established", elapsed_ms="6000", send="6",
             accepted="6", dev_tx="6", dev_rx="1", synack="1", rx_tcp_checksum="1/1", rx_exact_reject_synack="1")
-        if VERSION in ("3123","3124"):
+        if VERSION in ("3123","3124","3125"):
             # Export proof only. No malformed packet is injected into a network.
             mw, hw, seen, exp, hlen, aux, _ = observed["tap_w"].split(",")[0].split(".")
             different = f"{int(seen,16)^1:04x}"
@@ -332,18 +333,18 @@ def export_cold6_from_actual_ui(work, appdir, uid, fields):
         # APK source and native hashes independently.
         assert "source=UNAVAILABLE\n" in saved and "cold_ipv6_samples_current_start_only=1" in saved
         assert "fixture_private" not in saved
-        if VERSION in ("3121","3122","3123","3124"):
+        if VERSION in ("3121","3122","3123","3124","3125"):
             assert "cold_ipv6_starts_retained=2" in saved
             assert f"cold_ipv6_start_ms={prior} current=0 net=WIFI input=UNKNOWN link=ETHERNET highest=READY" in saved
             assert f"receipt_ms={prior+4} {fields}" in saved
             assert f"cold_ipv6_start_ms={now} current=1 net=CELLULAR input=IPV6_LITERAL link=NATIVE_L3 highest=SYN_SUBMITTED" in saved
             assert f"receipt_ms={now+6} {current}" in saved
             assert "rx_tcp_checksum=1/1" in saved and "rx_exact_reject_synack=1" in saved
-            if VERSION in ("3123","3124"):
+            if VERSION in ("3123","3124","3125"):
                 assert "cold_ipv6_witness=HEADER_ONLY_MATCH" in saved
                 assert "go_w="+simulated["go_w"] in saved
                 assert "tap_w="+observed["tap_w"] in saved
-            if VERSION=="3124":
+            if VERSION in ("3124","3125"):
                 assert "cold_ipv6_fields=MATCH.HEADER.UTC_MS" in saved
                 assert "tap_f="+observed["tap_f"] in saved and "go_f="+observed["go_f"] in saved
                 assert "tap_aux="+observed["tap_aux"] in saved
@@ -406,7 +407,7 @@ def real_default_network_picker(net, dev):
 def main(report):
     assert os.environ.get("GITHUB_ACTIONS") == "true"
     assert os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted"
-    branch = "experiment/m0-win-android-integration-h3085" if VERSION in ("3120","3121","3122","3123","3124") else "fix/android-ipv6-tether-isolation"
+    branch = "experiment/m0-win-android-integration-h3085" if VERSION in ("3120","3121","3122","3123","3124","3125") else "fix/android-ipv6-tether-isolation"
     assert os.environ.get("GITHUB_REF") == "refs/heads/"+branch
     assert os.environ["GITHUB_SHA"] == f.run("git", "rev-parse", "HEAD").strip()
     with tempfile.TemporaryDirectory(prefix="wbd-owned-h3117-") as td:
@@ -421,7 +422,7 @@ def main(report):
             assert f.build_identity(api=36)["ro.build.version.sdk"] == "36"
             assert "Success" in f.adb("install", "-r", APK, timeout=65)
             f.guest("wm", "dismiss-keyguard")
-            if VERSION in ("3123","3124"):
+            if VERSION in ("3123","3124","3125"):
                 # The prior control run showed both app windows but the
                 # accessibility role probe missed both. Prioritize the actual
                 # network and export exercise instead of an unrelated settings scan.
@@ -500,7 +501,7 @@ def main(report):
                             "--mode", "shared"], server_log)
                         t.ready(srv, server_log, "V4_PUBLIC_MIXED_MULTI_SERVER_READY")
                         report["stage"] = "PHONE_ORIGINATED_OUTER_IPV6"
-                        if VERSION=="3124":
+                        if VERSION in ("3124","3125"):
                             cap_log=work/"owned-peer-capture.log"
                             pcap=work/"owned-peer.pcap"
                             capture=t.start(conn,["sudo","-n","ip","netns","exec",f.SERVER,"tcpdump",
@@ -512,16 +513,16 @@ def main(report):
                                      True, fixed6=True, test_roster=True) as detail:
                             assert "V4_PUBLIC_ACTUAL_PEER_SYNACK_MSS" in detail.read_text()
                             report["outer"] = "SELECTED_NETWORK_IPV6_AUTHENTICATED_READY_FIXED6"
-                            if VERSION in ("3120","3121","3122","3123","3124"):
+                            if VERSION in ("3120","3121","3122","3123","3124","3125"):
                                 lines=re.findall(r"V4_PUBLIC_ANDROID_COLD6_SAMPLE role=client ([^\n]+)",detail.read_text())
                                 assert len(lines)==1,lines
                                 counts=dict(v.split("=",1) for v in lines[0].split())
                                 assert counts["result"]=="established" and counts["tap"]=="ready",counts
                                 assert all(int(counts[k])>0 for k in ("accepted","dev_tx","dev_rx","synack")),counts
                                 assert counts["dropped"]=="0",counts
-                                if VERSION in ("3121","3122","3123","3124"):
+                                if VERSION in ("3121","3122","3123","3124","3125"):
                                     assert counts["rx_tcp_checksum"]=="0/0" and counts["rx_exact_reject_synack"]=="0",counts
-                                if VERSION in ("3123","3124"):
+                                if VERSION in ("3123","3124","3125"):
                                     trow=counts["tap_w"].split(",")[0].split(".")
                                     grow=counts["go_w"].split(",")[0].split(".")
                                     assert len(trow)==len(grow)==7,(trow,grow)
@@ -529,7 +530,7 @@ def main(report):
                                     assert trow[5] in ("n","v","p") and trow[6]=="s" and grow[5:]==["u","a"],(trow,grow)
                                     report["same_header_at_passive_tap_and_go"]=True
                                     report["real_socket_aux_state"]=trow[5]
-                                if VERSION=="3124":
+                                if VERSION in ("3124","3125"):
                                     assert capture.wait(timeout=8)==0, cap_log.read_text()
                                     report["fields_across_peer_and_phone"]=owned_peer_field_proof(pcap,counts)
                                 report["cold6_on_avd"]=counts
@@ -600,12 +601,12 @@ def main(report):
                     report["stop"] = normal_dns(client, "stop", authority)
                     set_upstream(f.SERVER4)
                     first_ipv4_udp(client, "stopped_v4", authority, counters, report)
-                    if VERSION in ("3120","3121","3122","3123","3124"):
+                    if VERSION in ("3120","3121","3122","3123","3124","3125"):
                         report["stage"]="DIAGNOSTIC_SETTINGS_EXPORT"
                         try:
                             report["cold6_export"]=export_cold6_from_actual_ui(work,appdir,uid,export_sample)
                         except (AssertionError,RuntimeError,TimeoutError):
-                            if VERSION in ("3123","3124"):
+                            if VERSION in ("3123","3124","3125"):
                                 # Private disposable AVD contains no user settings.
                                 screen="/data/local/tmp/h3123-fixture-export.png"
                                 f.guest("screencap","-p",screen)
