@@ -1,0 +1,102 @@
+name: H3129 private IPv4 client-to-client acceptance
+on:
+  push:
+    branches: [experiment/m0-win-android-integration-h3085]
+    paths:
+      - .github/workflows/qa-m0-h3129-private-peer.yml
+      - tools/h3129_private_peer_ipv4.py
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: h3129-private-peer-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  private-peer-linux:
+    if: github.ref == 'refs/heads/experiment/m0-win-android-integration-h3085'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    env:
+      PRODUCT_SOURCE: f7d5057ebf29fc2e1610d489a2f28c3eef25c2f0
+      DONOR_SOURCE: a7a82db31fe736ffedee330795a3234d358f1984
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ env.PRODUCT_SOURCE }}
+          path: product
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: lly8666/wobuzhidao
+          ref: ${{ env.DONOR_SOURCE }}
+          path: legacy
+          persist-credentials: false
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with:
+          go-version: '1.23.12'
+          cache: false
+      - name: Build the exact H3129 Linux server and client once
+        run: |
+          set -euo pipefail
+          mkdir -p peer-evidence "$RUNNER_TEMP/peer-bin"
+          test "$(git -C product rev-parse HEAD)" = "$PRODUCT_SOURCE"
+          test "$(git -C legacy rev-parse HEAD)" = "$DONOR_SOURCE"
+          rustup toolchain install 1.85.1 --profile minimal
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/peer-rust"
+          ( cd product && cargo +1.85.1 build --locked --release -p wbd-engine --features m0_v4_embedded_go,fec2_product_record )
+          cp "$CARGO_TARGET_DIR/release/libwbd_engine.so" "$RUNNER_TEMP/peer-bin/"
+          export PYTHONDONTWRITEBYTECODE=1
+          python3 product/r0/go_overlay/assembly/assemble.py \
+            --legacy-root legacy --overlay-root product \
+            --manifest product/r0/go_overlay/assembly/manifest-plan020-m0.json \
+            --receipt "$RUNNER_TEMP/peer-assembly.json" >/dev/null
+          cp -a product/r0/go_overlay/internal/v4productcli/. legacy/internal/v4productcli/
+          cp product/r0/go_overlay/internal/faketcp/raw_detached_data_linux.go legacy/internal/faketcp/
+          for src in product/r0/go_overlay/internal/realityfront/*.go; do
+            name="$(basename "$src")"
+            case "$name" in tls_test.go|wire_qualification_test.go) continue;; esac
+            dst="legacy/internal/realityfront/$name"
+            if test -f "$dst" && cmp -s "$src" "$dst"; then continue; fi
+            if test -e "$dst"; then
+              test "$name" = tls.go
+              test "$(git -C legacy hash-object internal/realityfront/tls.go)" = 518a18104803baf75c703fd8b038f2126beb8d64
+            fi
+            cp "$src" "$dst"
+          done
+          for role in server client; do
+            mkdir -p "legacy/cmd/wbd-v4-$role"
+            cp "product/r0/go_overlay/cmd/wbd-v4-$role/main.go" "legacy/cmd/wbd-v4-$role/"
+          done
+          export GOTOOLCHAIN=local CGO_ENABLED=1
+          export CGO_LDFLAGS="-L$RUNNER_TEMP/peer-bin -lwbd_engine"
+          ( cd legacy
+            for role in server client; do
+              go build -trimpath -buildvcs=false -tags wbd_v4_embedded_go,wbd_v4_fec2_product \
+                -o "$RUNNER_TEMP/peer-bin/wbd-v4-$role" "./cmd/wbd-v4-$role"
+            done
+          )
+          echo "$PRODUCT_SOURCE" >peer-evidence/product-source.txt
+          (cd "$RUNNER_TEMP/peer-bin" && sha256sum libwbd_engine.so wbd-v4-server wbd-v4-client) | tee peer-evidence/binaries.sha256
+      - name: Both clients fully ready, then private HTTP, UDP and ICMP via the server
+        run: |
+          set -euo pipefail
+          for binary in ip iptables ping tcpdump openssl; do
+            if ! command -v "$binary" >/dev/null; then
+              sudo apt-get update -qq
+              sudo apt-get install -y -qq iproute2 iptables iputils-ping tcpdump openssl
+              break
+            fi
+          done
+          test -c /dev/net/tun
+          sudo -n env GITHUB_ACTIONS=true python3 tools/h3129_private_peer_ipv4.py \
+            "$RUNNER_TEMP/peer-bin" "$GITHUB_WORKSPACE/peer-evidence" "$PRODUCT_SOURCE"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h3129-private-peer-linux
+          path: peer-evidence/
+          if-no-files-found: warn
+          retention-days: 14

@@ -1,0 +1,10 @@
+# H3129 私网双客户端互访验证
+
+```feature-impact
+{"kind":"none","ids":[],"reason":"Add a source-locked isolated IPv4 application forwarding test only. No product or feature setting changed."}
+```
+
+- 测试产品固定为 `f7d5057ebf29fc2e1610d489a2f28c3eef25c2f0`；Windows、Android 和实体环境不在本次测试内。
+- 复用 H1563 已验证的一台 Linux 服务器、两台独立 Linux 客户端拓扑。在隔离网络里核对两台客户端均已完成受保护建链，Linux 已装入对应 /32，两台仍在线。A 自动从 `10.66` 池分配，B 显式请求 `10.67.0.42`。
+- 仅为这几个自有测试地址设置客户端 TUN 路由，服务器命名空间开启 IPv4 转发。之后分别跑各客户端到服务器、两客户端互访、服务器主动访问客户端三组正常 HTTP、UDP echo 和 ICMP；记录服务器 TUN 方向、客户端接收诊断、测试套接字结果和清理。
+- 不修改产品、真实主机、防火墙边界或校验机制，不主动跑 FEC、弱网或 offload 资格。工作流初始化时状态为 NOT_RUN；以该次 Actions 原始回执为准，不能用配置/旧版结果代替。
