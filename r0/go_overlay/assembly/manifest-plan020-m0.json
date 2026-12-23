@@ -2054,7 +2054,7 @@
       "kind": "create",
       "path": "internal/realityfront/v4_manual_lease_map_test.go",
       "overlay_path": "r0/go_overlay/internal/realityfront/v4_manual_lease_map_test.go",
-      "result_blob": "6c867db53be536a6562bff079b83a9ef660cf2be"
+      "result_blob": "87f2fbe9b3d68898daa0412e447342d88dd7d7a0"
     },
     {
       "kind": "create",
@@ -2072,7 +2072,7 @@
       "kind": "create",
       "path": "internal/v4productcli/manual_lease_map_linux_test.go",
       "overlay_path": "r0/go_overlay/internal/v4productcli/manual_lease_map_linux_test.go",
-      "result_blob": "af559162821140d57234971547366e59cfbdbf05"
+      "result_blob": "970f03dbdb7c7bff6ae19965cf03c2e08bf4761d"
     },
     {
       "kind": "create",

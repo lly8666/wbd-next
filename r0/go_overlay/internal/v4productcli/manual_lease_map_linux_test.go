@@ -184,6 +184,7 @@ func replayH3128ThreeClientOffers(t *testing.T, server managedServerConfig) {
 	requests := make([]realityfront.AdmissionRequest, len(clients))
 	expected := make([]netip.Addr, len(clients))
 	assigned := make([]netip.Prefix, len(clients))
+	var reservedWithBlankSetting []string
 	for i, client := range clients {
 		installation := filepath.Join(t.TempDir(), "installation")
 		if err := os.WriteFile(installation, []byte(client.install.String()+"\n"), 0600); err != nil {
@@ -194,6 +195,9 @@ func replayH3128ThreeClientOffers(t *testing.T, server managedServerConfig) {
 			"--server-name", "private-lan.test", "--route-key-hex", strings.Repeat("15", 32),
 			"--username", client.account, "--password", policy.users[client.account],
 			"--installation-id-file", installation}
+		if i == 0 {
+			reservedWithBlankSetting = append([]string(nil), argv...)
+		}
 		if client.expected != "" {
 			argv = append(argv, "--expected-lease4", client.expected)
 		}
@@ -269,4 +273,55 @@ func replayH3128ThreeClientOffers(t *testing.T, server managedServerConfig) {
 		}
 	}
 	t.Log("three distinct IPv4 addresses; reversed reconnect order preserved them")
+	t.Run("clear-expectation-and-revoke-server-reservation", func(t *testing.T) {
+		settings, err := parse("client", reservedWithBlankSetting)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req := realityfront.AdmissionRequest{Username: settings.username, AutoLease: settings.autoIP,
+			TunnelID: settings.tunnel[:], InstallationID: settings.installation[:]}
+		if !req.AutoLease || settings.expectedLease4.IsValid() ||
+			req.Username != requests[0].Username || settings.installation != clients[0].install ||
+			string(req.TunnelID) != string(requests[0].TunnelID) {
+			t.Fatal("clearing the field changed the automatic connection identity")
+		}
+		if err := originalV4SharedLeaseRequestAfterAuth(policy, req, true); err != nil {
+			t.Fatal(err)
+		}
+		stillFixed, err := allocate(req)
+		if err != nil || stillFixed != assigned[0].String() {
+			t.Fatalf("clearing the local field must not revoke the server reservation: %q, %v", stillFixed, err)
+		}
+		t.Logf("cleared local expectation, server reservation unchanged: %s", stillFixed)
+
+		// Model a fresh allocation service reading the updated configuration,
+		// not a reload or disconnect of an actual network session.
+		server.AutomaticClientReservations = nil
+		args, cleanup, err := managedArgs(server)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer cleanup()
+		updated, err := parse("server", args)
+		if err != nil {
+			t.Fatal(err)
+		}
+		registry, err := logicaltunnel.NewLeaseRegistry(updated.leasePool, 4096)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := originalV4SharedLeaseRequestAfterAuth(updated, req, true); err != nil {
+			t.Fatal(err)
+		}
+		assign := originalV4AutomaticLease(registry, updated.autoClientReservations)
+		raw, err := assign(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := netip.ParsePrefix(raw)
+		if err != nil || got.Bits() != 32 || !netip.MustParsePrefix("10.66.0.0/16").Contains(got.Addr()) {
+			t.Fatalf("reservation removal did not return a 10.66/16 pool /32: %q", raw)
+		}
+		t.Logf("same installation after server reservation removal: %s", got)
+	})
 }

@@ -99,6 +99,7 @@ jobs:
           tests='^(TestAutomaticPrivateLeaseReservations|TestAutomaticPoolAndDeviceReservationTogether|TestExpectedClientLease4CLIAndOSBoundary|TestGameColdRetryDoesNotPinPlaceholder|TestPLAN028AccountBoundManualLeaseConfig|TestPLAN028SimpleSharedServerAutoAndManualDefaults)$'
           cd legacy-config
           go test -count=1 -v -tags "$tags" ./internal/v4productcli -run "$tests"
+          go test -count=1 -v -tags "$tags" ./internal/realityfront -run '^TestH3128ManualAccountLeaseThenAutomaticPool$'
           go build -trimpath -buildvcs=false -tags "$tags" -o "$RUNNER_TEMP/wbd-config-check" ./cmd/wbd-v4-server
           go build -trimpath -buildvcs=false -tags "$tags" -o "$RUNNER_TEMP/wbd-client-config" ./cmd/wbd-v4-client
           "$RUNNER_TEMP/wbd-client-config" --help >"$RUNNER_TEMP/wbd-client-help.txt" 2>&1 || test "$?" = 1

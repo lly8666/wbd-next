@@ -1,5 +1,10 @@
 package realityfront
-import("testing")
+import (
+	"net/netip"
+	"testing"
+
+	"github.com/lly8666/wobuzhidao/internal/logicaltunnel"
+)
 func TestPLAN028ServerAccountBoundManualLeaseOnlyAfterAuth(t *testing.T){
  by:=map[string]string{"alice":"10.66.0.2/32","bob":"10.66.0.3/32"}
  for _,tc:=range []struct{user string;auto bool;want string}{
@@ -29,4 +34,36 @@ func TestPLAN028BoundStaticManualAndPoolAutoSelection(t *testing.T){
   if (e!=nil)!=c.deny||(!c.deny&&got!=c.want){t.Fatalf("lease selector %+v got %q error %v",c,got,e)}
  }
  if _,e:=v4ServerSelectedAdmissionLease4("10.66.0.9/32",static,"alice",true,true);e==nil{t.Fatal("singleton/pool mode mixing accepted")}
+}
+
+// Model the existing Windows manual/automatic request selection with the
+// server's actual policy. This never opens any transport or real device.
+func TestH3128ManualAccountLeaseThenAutomaticPool(t *testing.T) {
+	const username = "fixture-alice"
+	static := map[string]string{username: "10.67.0.42/32"}
+	pool := netip.MustParsePrefix("10.66.0.0/16")
+	registry, err := logicaltunnel.NewLeaseRegistry(pool, 8)
+	if err != nil {
+		t.Fatal(err)
+	}
+	install := logicaltunnel.InstallationID{1}
+	tunnel := logicaltunnel.DerivedTunnelID(username, install)
+	req := AdmissionRequest{Username: username, InstallationID: install[:], TunnelID: tunnel[:]}
+	manual, err := v4ServerSelectedAdmissionLease4("", static, username, req.AutoLease, true)
+	if err != nil || manual != "10.67.0.42/32" {
+		t.Fatalf("manual account address: %q, %v", manual, err)
+	}
+	req.AutoLease = true
+	if fixed, err := v4ServerSelectedAdmissionLease4("", static, username, req.AutoLease, true); fixed != "" || err != nil {
+		t.Fatalf("automatic request must go to the pool rather than the account's manual grant: %q, %v", fixed, err)
+	}
+	raw, err := V4AllocateAutomaticLease(registry, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	prefix, err := netip.ParsePrefix(raw)
+	if err != nil || prefix.Bits() != 32 || !pool.Contains(prefix.Addr()) {
+		t.Fatalf("expected a 10.66/16 lease without an auto reservation, got %q", raw)
+	}
+	t.Logf("manual %s -> automatic %s on same account and installation", manual, prefix)
 }
