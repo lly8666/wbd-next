@@ -24,6 +24,8 @@ import java.net.Inet4Address;
 import java.net.InetSocketAddress;
 import java.io.IOException;
 import java.net.Socket;
+import java.net.ServerSocket;
+import java.nio.charset.StandardCharsets;
 import java.net.UnknownHostException;
 import java.security.MessageDigest;
 import java.util.Arrays;
@@ -738,6 +740,39 @@ public final class m0_android_root_traffic extends Instrumentation {
         out.putString("load_max_range_ms",Long.toString(max));
     }
 
+    private void receivePrivatePeerHttp(Bundle out) throws Exception {
+        String witness=args.getString("witness","");
+        if (!witness.matches("[a-f0-9]{16}")) throw new IllegalArgumentException("invalid private test nonce");
+        byte[] body=("h3131-android:"+witness).getBytes(StandardCharsets.US_ASCII);
+        try (ServerSocket http=new ServerSocket()) {
+            http.bind(new InetSocketAddress(InetAddress.getByName("10.67.0.42"),18080));
+            http.setSoTimeout(18000);
+            Bundle ready=new Bundle();
+            ready.putString("h3131_listening","10.67.0.42:18080");
+            sendStatus(1,ready);
+            try (Socket peer=http.accept()) {
+                peer.setSoTimeout(3500);
+                String src=peer.getInetAddress().getHostAddress();
+                if (!"10.67.0.1".equals(src)) throw new IllegalStateException("wrong server tunnel address: "+src);
+                StringBuilder header=new StringBuilder();
+                for (int i=0;i<2048&&!header.toString().endsWith("\r\n\r\n");i++) {
+                    int value=peer.getInputStream().read();
+                    if (value<0) break;
+                    header.append((char)value);
+                }
+                if (!header.toString().startsWith("GET /"+witness+" HTTP/") ||
+                        !header.toString().endsWith("\r\n\r\n"))
+                    throw new IllegalStateException("expected the unique HTTP request");
+                peer.getOutputStream().write(("HTTP/1.1 200 OK\r\nContent-Length: "+body.length+
+                    "\r\nConnection: close\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
+                peer.getOutputStream().write(body);
+                peer.getOutputStream().flush();
+                out.putString("h3131_http_source",src);
+                out.putString("h3131_tun_listener","10.67.0.42:18080");
+            }
+        }
+    }
+
     @Override public void onStart() {
         Bundle out = new Bundle();
         String stage = "uid";
@@ -753,6 +788,13 @@ public final class m0_android_root_traffic extends Instrumentation {
                 findPhysicalNetwork(out);
                 out.putString("result", "PASS");
                 finish(Activity.RESULT_OK, out);
+                return;
+            }
+            if ("h3131-private-inbound".equals(phase)) {
+                stage="h3131-private-http";
+                receivePrivatePeerHttp(out);
+                out.putString("result","PASS");
+                finishTraffic(Activity.RESULT_OK,out);
                 return;
             }
             if ("h3092-stall-load".equals(phase)) {

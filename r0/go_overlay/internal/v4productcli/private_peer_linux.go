@@ -12,6 +12,41 @@ import (
 
 var privatePeerPrefix = netip.MustParsePrefix("10.66.0.0/15")
 
+// A normal server with a different subnet keeps its original behavior. The
+// dedicated /15 is already an explicit server topology with authenticated
+// lease routing. Device VPN is not the Root TUN path covered by this policy.
+func privatePeerTCPPolicy(c config, tun netip.Prefix, enabled, explicit bool) (bool, bool, error) {
+	if !enabled {
+		return false, false, nil
+	}
+	var eligible bool
+	var reason string
+	if c.role == "server" {
+		eligible = tun.Masked() == privatePeerPrefix && c.leasePool.IsValid()
+		reason = "a dedicated 10.66.0.0/15 TUN and an authenticated IPv4 lease pool"
+	} else {
+		eligible = c.autoIP && c.tlsVerifyServer && !c.systemVPN.enabled()
+		reason = "auto-ip, tls-verify-server and the native TUN path"
+	}
+	if explicit && !eligible {
+		return false, false, fmt.Errorf("private-peer-tcp requires %s", reason)
+	}
+	return eligible, explicit, nil
+}
+
+func privatePeerTCPNativeMode(c config) string {
+	switch {
+	case !c.privatePeerTCP:
+		return "0"
+	case c.role == "server" || c.privatePeerTCPRequired:
+		return "1"
+	default:
+		// The native owner activates this only for a valid authenticated /32
+		// in the dedicated LAN, without rejecting a different genuine lease.
+		return "auto"
+	}
+}
+
 // Only this server's authenticated TUN may forward new private-TCP input.
 // This neither accepts traffic nor overrides the host's forwarding policy.
 func privatePeerGuardRule(tun, tag string) []string {

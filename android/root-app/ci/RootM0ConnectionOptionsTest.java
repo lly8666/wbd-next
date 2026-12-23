@@ -53,24 +53,21 @@ public final class RootM0ConnectionOptionsTest {
         check(fixedOption>=0&&"10.67.0.42".equals(fixed.get(fixedOption+1))&&fixed.contains("--auto-ip")&&
             !fixed.contains("--tun-ipv4")&&!v6.contains("--request-lease4"),"optional IPv4 is included in the authenticated auto request, never installed locally");
         check(OriginalGoCommandArgs.withExpectedLease4(v6," ").equals(v6),"blank leaves argv untouched");
-        check(!OriginalGoCommandArgs.withPrivatePeerTcp(v6,false).contains("--private-peer-tcp")&&
-            OriginalGoCommandArgs.withPrivatePeerTcp(v6,true).contains("--private-peer-tcp"),
-            "private peer TCP is opt-in at the real Go launch");
         for(String invalid:new String[]{"10.67.0.42/24","10.067.0.42","10.66.0.42","10.67.255.255","2001:db8::1","203.0.113.1","private-lan.test"})
             expectBad(()->OriginalGoCommandArgs.withExpectedLease4(v6,invalid));
         RootConnectionSettings previous=savedRoute("full","",false);
         check(previous.m0Options().getProperty(RootM0ConnectionOptions.EXPECTED_LEASE4)==null,"old preset still automatic");
         Properties fixedPreset=previous.m0Options();
         RootM0ConnectionOptions.writeExpectedLease4(fixedPreset,"10.67.0.42/32");
-        RootM0ConnectionOptions.writePrivatePeerTcp(fixedPreset,true);
+        fixedPreset.setProperty("private-peer-tcp","true"); // retired from stored profiles
         previous.withM0Options(fixedPreset);
         ByteArrayOutputStream fixedBytes=new ByteArrayOutputStream();
         new RootConnectionProfile("fixture",previous).write(fixedBytes);
         RootConnectionProfile restored=RootConnectionProfile.read(new ByteArrayInputStream(fixedBytes.toByteArray()));
         check(restored!=null&&"10.67.0.42".equals(restored.settings.m0Options().getProperty(RootM0ConnectionOptions.EXPECTED_LEASE4)),
             "fixed IPv4 survives saved Android profile");
-        check(RootM0ConnectionOptions.privatePeerTcp(restored.settings.m0Options()),
-            "private peer TCP survives saved Android profile");
+        check(!restored.settings.m0Options().containsKey("private-peer-tcp"),
+            "old private TCP checkbox is ignored; Go owns the native default");
         RootM0ConnectionOptions.writeExpectedLease4(fixedPreset,"");
         restored.settings.withM0Options(fixedPreset);
         check(!restored.settings.m0Options().containsKey(RootM0ConnectionOptions.EXPECTED_LEASE4),"clearing restores automatic assignment");

@@ -620,14 +620,19 @@ func m0Plan028WindowsNativeClientSlot(o m0NativeV4Options)(windows.Handle,error)
  fmt.Printf("WBD_PLAN028_CI_NATIVE_DEVICE_SLOT_OWNED adapter=%s lease=%s owner=one_alias_only\n",o.AdapterAlias,o.Lease4)
  return h,nil
 }
-func runM0NativeV4Windows(o m0NativeV4Options)error{
- peerTCP:="0"
- if o.PrivatePeerTCP||os.Getenv("WBD_PRIVATE_PEER_TCP")=="1"{
-  if !o.AutoLease||!o.TLSVerifyServer||m0WindowsEffectiveRouteMode(o)!="all"{
-   return errors.New("private peer TCP requires server-authorized automatic lease, TLS verification and full tunnel routing")
-  }
-  peerTCP="1"
+func m0WindowsPrivatePeerMode(o m0NativeV4Options, explicitEnv bool)(string,error){
+ if o.PrivatePeerTCPExplicit&&!o.PrivatePeerTCP{return "0",nil}
+ required:=o.PrivatePeerTCPExplicit||explicitEnv
+ if !required&&!o.PrivatePeerTCP{return "0",nil}
+ if !o.AutoLease||!o.TLSVerifyServer||m0WindowsEffectiveRouteMode(o)!="all"{
+  if required{return "",errors.New("private peer TCP requires server-authorized automatic lease, TLS verification and full tunnel routing")}
+  return "0",nil
  }
+ if required{return "1",nil}
+ return "auto",nil
+}
+func runM0NativeV4Windows(o m0NativeV4Options)error{
+ peerTCP,err:=m0WindowsPrivatePeerMode(o,os.Getenv("WBD_PRIVATE_PEER_TCP")=="1");if err!=nil{return err}
  if err:=os.Setenv("WBD_PRIVATE_PEER_TCP",peerTCP);err!=nil{return err}
  if err:=m0WindowsValidateRotation(o.RotateMin,o.RotateMax);err!=nil{return err}
  // 029B Game2 and Game4 share one cold Rust NativeSplitWorker, and

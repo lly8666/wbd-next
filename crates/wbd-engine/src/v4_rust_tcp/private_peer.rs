@@ -1,4 +1,4 @@
-//! Optional ordinary IPv4/TCP over the existing protected, authorized private LAN.
+//! Ordinary IPv4/TCP over the existing protected, authorized private LAN.
 use super::ipv4::Packet;
 use std::net::Ipv4Addr;
 
@@ -7,8 +7,10 @@ pub(crate) struct PrivatePeerTcp(Option<Ipv4Addr>);
 
 impl PrivatePeerTcp {
     pub(crate) fn configured(lease: [u8; 4]) -> Self {
-        let enabled = std::env::var_os("WBD_PRIVATE_PEER_TCP").as_deref()
-            == Some(std::ffi::OsStr::new("1"));
+        let enabled = std::env::var_os("WBD_PRIVATE_PEER_TCP")
+            .as_deref()
+            .and_then(std::ffi::OsStr::to_str)
+            .is_some_and(|mode| matches!(mode, "1" | "auto"));
         Self::new(Ipv4Addr::from(lease), enabled)
     }
 

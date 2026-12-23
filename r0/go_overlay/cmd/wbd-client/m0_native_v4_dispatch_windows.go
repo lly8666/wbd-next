@@ -3,6 +3,7 @@ package main
 
 import (
  "errors"
+ "flag"
  "crypto/x509"
  "fmt"
  "os"
@@ -25,7 +26,8 @@ type m0NativeV4Options struct {
  RouteKey []byte
  TrustedServerRoots *x509.CertPool
  TLSVerifyServer bool // opt-in certificate identity validation; default OFF for legacy compatibility
- PrivatePeerTCP bool // explicit dedicated LAN opt-in
+ PrivatePeerTCP bool // default true only at the CLI entry; valid authenticated /32 and full routing required
+ PrivatePeerTCPExplicit bool // retain strict CLI behavior for a specific choice
  Username,Password string
  TunnelID [16]byte
  Installation [16]byte
@@ -149,4 +151,10 @@ func m0WindowsServerEndpoint(text string,native bool)(netip.Addr,string,error){
  }
  name,err:=m0CanonicalWindowsServerHost(text)
  return netip.Addr{},name,err
+}
+
+func m0PrivatePeerTCPFlagSet() bool {
+ explicit:=false
+ flag.Visit(func(f *flag.Flag){if f.Name=="private-peer-tcp"{explicit=true}})
+ return explicit
 }

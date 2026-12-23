@@ -11,7 +11,6 @@ final class RootM0ConnectionOptions {
     static final String PRIORITY = "client-priority";
     static final String SCHEDULER = "packet-scheduler";
     static final String EXPECTED_LEASE4 = "expected-lease4";
-    static final String PRIVATE_PEER_TCP = "private-peer-tcp";
     static final String DEFAULT_PRIORITY = "normal";
     static final String DEFAULT_SCHEDULER = "flow-fair";
 
@@ -70,15 +69,6 @@ final class RootM0ConnectionOptions {
         String ip=canonicalExpectedLease4(raw);
         if(ip.isEmpty())p.remove(EXPECTED_LEASE4);
         else p.setProperty(EXPECTED_LEASE4,ip);
-    }
-
-    static boolean privatePeerTcp(Properties options) {
-        return "true".equals(options.getProperty(PRIVATE_PEER_TCP));
-    }
-
-    static void writePrivatePeerTcp(Properties options,boolean enabled) {
-        if(enabled)options.setProperty(PRIVATE_PEER_TCP,"true");
-        else options.remove(PRIVATE_PEER_TCP);
     }
 
     static String canonicalPriority(String value) {

@@ -127,7 +127,8 @@ type config struct{
     gameFecProfile uint8
     qos realityfront.ClientQoS // client-selected, frozen in each protected V3 admission
     qosEgressFq bool // explicit server opt-in on a dedicated raw underlay device
-    privatePeerTCP bool // ordinary TCP on the dedicated 10.66.0.0/15 only
+    privatePeerTCP bool // ordinary TCP on authenticated 10.66.0.0/15 leases only
+    privatePeerTCPRequired bool // explicit enable retains the strict CLI configuration check
     fullCone bool // independent server-only policy for tunneled IPv4 UDP egress
     fullConeExplicit bool // server requested a policy rather than inheriting the default
     startupPaddingMode uint8 // client V2 Normal/FEC/Game cold: 0 off, 1 TLS, 2 flows; server CLI not authority
@@ -265,7 +266,7 @@ func parse(role string,args []string)(config,error){
     clientPriority:=flags.String("client-priority","normal","client: low|normal|high declared in authenticated TLS")
     packetScheduler:=flags.String("packet-scheduler","flow-fair","client: flow-fair|small-strict for authenticated ready scheduling")
     qosEgressFq:=flags.Bool("qos-egress-fq",false,"server: own an fq root on explicitly selected, dedicated raw-interface; do not replace an existing root")
-    privatePeerTCP:=flags.Bool("private-peer-tcp",false,"opt in to ordinary TCP between authenticated clients in the dedicated 10.66.0.0/15 LAN")
+    peerTCP:=flags.Bool("private-peer-tcp",true,"ordinary TCP in the authenticated 10.66.0.0/15 LAN when eligible; false disables")
     startupPadding:=flags.String("startup-padding","off","Client requests off|tls|flows inside protected TLS admission; server follows verified per-session choice; fixed parity never padded")
     game4Copy:=flags.String("game4-copy-schedule","","Game4 default stagger-4-50-140; explicit stagger-4-20-60 legacy fallback or immediate rollback; Game2 unchanged")
     outerRepair:=flags.String("outer-repair","on","outer DATA retransmission on|off; FEC parity and actual receipt feedback remain enabled")
@@ -280,13 +281,14 @@ func parse(role string,args []string)(config,error){
     if err:=flags.Parse(args);err!=nil{return c,startupFault("FLAG_SYNTAX",err)}
     if err:=c.androidRoot.validate();err!=nil{return c,startupFault("ANDROID_NETWORK_SCOPE",err)}
     if !*dualTCP{return c,fmt.Errorf("legacy TCP path retired; native Rust TCP is required")}
-    modeGiven,autoGiven,qosGiven:=false,false,false
+    modeGiven,autoGiven,qosGiven,peerTCPGiven:=false,false,false,false
     flags.Visit(func(f *flag.Flag){
         switch f.Name{
         case "mode":modeGiven=true
         case "auto-ip":autoGiven=true
         case "client-priority","packet-scheduler":qosGiven=true
         case "full-cone":c.fullConeExplicit=true
+        case "private-peer-tcp":peerTCPGiven=true
         }
     })
     if c.fullConeExplicit&&flags.NArg()!=0{return c,fmt.Errorf("full-cone accepts --full-cone=true or --full-cone=false, not a positional value")}
@@ -305,7 +307,6 @@ func parse(role string,args []string)(config,error){
     default:return c,fmt.Errorf("packet-scheduler requires flow-fair or small-strict")
     }
     c.qosEgressFq=*qosEgressFq
-    c.privatePeerTCP=*privatePeerTCP
     if role=="server"&&*manualLease!=""&&!modeGiven{*mode="normal"}
     if role=="client"&&*tunCIDR==""&&*tunnel==""&&!autoGiven{*autoIP=true}
     if *passFile!="" {
@@ -602,14 +603,8 @@ func parse(role string,args []string)(config,error){
             return c,fmt.Errorf("server tun-ipv4 must route the whole client pool but reserve its own IP outside the pool")
         }
     }
-    if c.privatePeerTCP{
-        if role=="server"&&(tunPrefix.Masked()!=privatePeerPrefix||!c.leasePool.IsValid()){
-            return c,fmt.Errorf("private-peer-tcp requires a dedicated 10.66.0.0/15 TUN and an authenticated IPv4 lease pool")
-        }
-        if role=="client"&&(!c.autoIP||!c.tlsVerifyServer){
-            return c,fmt.Errorf("private-peer-tcp client requires auto-ip and tls-verify-server")
-        }
-    }
+    c.privatePeerTCP,c.privatePeerTCPRequired,e=privatePeerTCPPolicy(c,tunPrefix,*peerTCP,peerTCPGiven)
+    if e!=nil{return c,e}
     if *autoReservationsFile!=""{
         if *usersFile=="" {return c,fmt.Errorf("auto-client-reservations-file requires users-file")}
         data,err:=readPrivateArgFile(*autoReservationsFile)
@@ -1146,9 +1141,7 @@ func runManagedProduct(role string,args []string,management *serverManagement)(r
         androidStartupLog(role,"PRE_TUN_FAILED","MODE")
         return fmt.Errorf("Rust TCP requires client auto-IP and server verified lease routing")
     }
-    peerTCP:="0"
-    if cfg.privatePeerTCP{peerTCP="1"}
-    if err=os.Setenv("WBD_PRIVATE_PEER_TCP",peerTCP);err!=nil{return err}
+    if err=os.Setenv("WBD_PRIVATE_PEER_TCP",privatePeerTCPNativeMode(cfg));err!=nil{return err}
     if err=os.Setenv("WBD_M0_DUAL_RUST_TCP","1");err!=nil{androidStartupLog(role,"PRE_TUN_FAILED","MODE");return err}
     log.Printf("WBD_DUAL_RUST_TCP_SELECTED role=%s paired=1",role)
     iface,err:=net.InterfaceByName(cfg.rawInterface)

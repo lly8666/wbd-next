@@ -85,7 +85,7 @@ def app_probe(src, dst, name):
 
 def runner(bin_dir, evidence, sha):
     evidence.mkdir(parents=True, exist_ok=True)
-    result = {"product_source": sha, "tests": {}, "phase": "setup"}
+    result = {"product_source": sha, "tests": {}, "phase": "setup", "peer_tcp_opt_in_flags_used": False}
     tag = secrets.token_hex(3)
     space = {name: "wp-" + name + "-" + tag for name in ("hub", "s", "a", "b")}
     tun = {"s": "wpeer0", "a": "wpeer1", "b": "wpeer2"}
@@ -182,7 +182,7 @@ def runner(bin_dir, evidence, sha):
               "--lease-pool", "10.66.0.0/16", "--users-file", tmp / "users.json",
               "--server-name", SITE, "--route-key-hex-file", route_key,
               "--tls-cert", tmp / "tls.crt", "--tls-key", tmp / "tls.key",
-              "--mode", "normal", "--full-cone=false", "--private-peer-tcp")
+              "--mode", "normal", "--full-cone=false")
         wait_for("server", lambda t: "V4_PUBLIC_MULTI_SERVER_READY role=server" in t)
         addresses = {"s": GW}
         for name, user in (("a", "alice"), ("b", "bob")):
@@ -191,7 +191,7 @@ def runner(bin_dir, evidence, sha):
                   "--tun-name", tun[name], "--server-name", SITE, "--route-key-hex-file", route_key,
                   "--tls-ca-pem", tmp / "tls.crt", "--tls-verify-server",
                   "--username", user, "--password-file", tmp / (user + ".pw"),
-                  "--mode", "normal", "--auto-ip", "--private-peer-tcp", "--installation-id-file", tmp / (name + ".install"),
+                  "--mode", "normal", "--auto-ip", "--installation-id-file", tmp / (name + ".install"),
                   *(["--request-lease4", FIXED] if name == "b" else []))
             wait_for(name, lambda t: READY in t and bool(LEASE.search(t)))
             addresses[name] = LEASE.search(logged(name)).group(1)

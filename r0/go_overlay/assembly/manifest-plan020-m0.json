@@ -94,7 +94,7 @@
       "kind": "replace",
       "path": "cmd/wbd-client/main_windows.go",
       "original_blob": "57f0e5a2d9d3187f36edfa77ec5da8031e9e5cbc",
-      "result_blob": "b8aa8dc78713bfbd41582d4fad399dac569dc3b9",
+      "result_blob": "e56b5010c6c414394330447ae45ed9f2ae0df726",
       "patches": [
         {
           "find": "\tflag.Parse()",
@@ -374,11 +374,11 @@
         },
         {
           "find": "ServerName:*serverName,RouteKey:routeKey,TrustedServerRoots:trustedRoots,Username:*username,Password:*password,",
-          "replace": "ServerName:*serverName,RouteKey:routeKey,TrustedServerRoots:trustedRoots,TLSVerifyServer:*tlsVerifyServer,PrivatePeerTCP:*privatePeerTCP,Username:*username,Password:*password,"
+          "replace": "ServerName:*serverName,RouteKey:routeKey,TrustedServerRoots:trustedRoots,TLSVerifyServer:*tlsVerifyServer,PrivatePeerTCP:*privatePeerTCP,PrivatePeerTCPExplicit:m0PrivatePeerTCPFlagSet(),Username:*username,Password:*password,"
         },
         {
           "find": "\t\tserverName         = flag.String(\"server-name\", \"\", \"recognized TLS server name\")",
-          "replace": "\t\tserverName         = flag.String(\"server-name\", \"\", \"recognized TLS server name\")\n\t\ttlsVerifyServer = flag.Bool(\"tls-verify-server\", false, \"opt-in original TLS server certificate verification; default OFF; requires trusted CA PEM\")\n\t\tprivatePeerTCP = flag.Bool(\"private-peer-tcp\", false, \"ordinary TCP in the dedicated authenticated 10.66.0.0/15 LAN\")"
+          "replace": "\t\tserverName         = flag.String(\"server-name\", \"\", \"recognized TLS server name\")\n\t\ttlsVerifyServer = flag.Bool(\"tls-verify-server\", false, \"opt-in original TLS server certificate verification; default OFF; requires trusted CA PEM\")\n\t\tprivatePeerTCP = flag.Bool(\"private-peer-tcp\", true, \"ordinary TCP in the authenticated 10.66.0.0/15 LAN when eligible; false disables\")"
         },
         {
           "find": "func main() {",
@@ -1703,7 +1703,7 @@
       "kind": "create",
       "path": "cmd/wbd-client/m0_native_v4_dispatch_windows.go",
       "overlay_path": "r0/go_overlay/cmd/wbd-client/m0_native_v4_dispatch_windows.go",
-      "result_blob": "c3f1aefcc42fbde9ba420dc3438c5111453bbfb8"
+      "result_blob": "7083d2e9bcd62b0a5d5866dc5de5d1ddc6cd9e91"
     },
     {
       "kind": "create",
@@ -1715,7 +1715,7 @@
       "kind": "create",
       "path": "cmd/wbd-client/m0_native_v4_windows.go",
       "overlay_path": "r0/go_overlay/cmd/wbd-client/m0_native_v4_windows.go",
-      "result_blob": "08d00d04b98b08a49a347368601997c134c142bc"
+      "result_blob": "bca2e59a29c573b6af93b04d3a80ba2235479fd9"
     },
     {
       "kind": "create",
@@ -2053,7 +2053,7 @@
       "kind": "create",
       "path": "internal/v4productcli/linux.go",
       "overlay_path": "r0/go_overlay/internal/v4productcli/linux.go",
-      "result_blob": "0c9aa0891a327cf21c80a814d84cc19514e3488e"
+      "result_blob": "9d28688f37a0e6e7e976f7a67c01a8bc66b64a13"
     },
     {
       "kind": "replace",
@@ -2380,7 +2380,7 @@
       "kind": "create",
       "path": "internal/v4productcli/management_linux.go",
       "overlay_path": "r0/go_overlay/internal/v4productcli/management_linux.go",
-      "result_blob": "f18afe3524c0e028949397e7858f43287475f013"
+      "result_blob": "1208d5530b82170c7038c10abc52e4899608fcb9"
     },
     {
       "kind": "create",
@@ -2523,6 +2523,24 @@
       "path": "internal/faketcp/android_cold_ipv6_observe_linux_test.go",
       "overlay_path": "r0/go_overlay/internal/faketcp/android_cold_ipv6_observe_linux_test.go",
       "result_blob": "7025980f6a9092ea48a5851f11fec0d238db1614"
+    },
+    {
+      "kind": "create",
+      "path": "internal/v4productcli/private_peer_linux.go",
+      "overlay_path": "r0/go_overlay/internal/v4productcli/private_peer_linux.go",
+      "result_blob": "0428da428eae48819dad06b36380770040c9eb4c"
+    },
+    {
+      "kind": "create",
+      "path": "internal/v4productcli/private_peer_linux_test.go",
+      "overlay_path": "r0/go_overlay/internal/v4productcli/private_peer_linux_test.go",
+      "result_blob": "fccd286b3d4fe66ed33cf9749a8af20fdb7cdb29"
+    },
+    {
+      "kind": "create",
+      "path": "cmd/wbd-client/m0_private_peer_default_windows_test.go",
+      "overlay_path": "r0/go_overlay/cmd/wbd-client/m0_private_peer_default_windows_test.go",
+      "result_blob": "c8369955d9da2832aa56bfeec625c8fc1dede797"
     }
   ],
   "windows_donor_source": "6ec6b5836c2b70a85f2ef89c2f5ea4525c6ed340"
