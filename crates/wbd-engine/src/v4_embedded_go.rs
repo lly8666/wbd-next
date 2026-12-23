@@ -7103,6 +7103,7 @@ fn original_fixed_stage_source(e:&mut Entry,
                         Some("1")=>IdleRepairTiming::First,
                         Some("2")=>IdleRepairTiming::Window,
                         Some("3")=>IdleRepairTiming::Hybrid,
+                        Some("4") if profile==6=>IdleRepairTiming::Compact,
                         _=>IdleRepairTiming::Original,
                     };
                     if timing!=IdleRepairTiming::Original{

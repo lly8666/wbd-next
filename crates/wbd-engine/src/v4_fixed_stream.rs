@@ -20,7 +20,7 @@ use wbd_types::{ConfigRevision,MonoNs};
 #[derive(Clone,Copy,Debug,Eq,PartialEq)]
 pub enum DriverProof { Copied, NotSent, Uncertain, Staged }
 #[derive(Clone,Copy,Debug,Eq,PartialEq)]
-pub(crate) enum IdleRepairTiming { Original, First, Window, Hybrid }
+pub(crate) enum IdleRepairTiming { Original, First, Window, Hybrid, Compact }
 impl IdleRepairTiming {
     fn window(self, rows:u8)->bool{
         self==Self::Window||self==Self::Hybrid&&rows>=3
@@ -61,7 +61,15 @@ impl PipelineFlight{
 /// drain the genuine remaining rows in the final turn as before.
 struct RepairWindow{spacing:u64,due:u64}
 impl RepairWindow{
-    fn short_job(job:&mut ParityJob)->Option<Self>{
+    fn short_job(job:&mut ParityJob, compact:bool)->Option<Self>{
+        if compact {
+            // Two adjacent emissions can share one erasure. Allow the
+            // smallest partial blocks one existing deadline turn per row,
+            // but retain the original lifetime and full-block schedule.
+            let last_early_turn=8u64;
+            if job.k>5||job.r<2||u64::from(job.r)>last_early_turn{return None}
+            return Some(Self{spacing:1_000_000,due:job.closed_at.0.saturating_add(1_000_000)});
+        }
         if usize::from(job.k)>=crate::runtime::fec2_owner::SOURCE_MAX||
             job.r<2||4*u16::from(job.r)<=u16::from(job.k.saturating_sub(1)){return None}
         // At most another ten ms for an already active job. Equal spacing
@@ -111,7 +119,7 @@ impl MaxPipeline{
         for rows in &mut self.row_workspace{for row in rows{row.fill(0);}}
     }
     fn waiting_for_slot(&self,owner:&Fec2Owner)->bool{
-        matches!(self.idle_repair_timing,IdleRepairTiming::Window|IdleRepairTiming::Hybrid)&&owner.has_ready_parity()&&
+        matches!(self.idle_repair_timing,IdleRepairTiming::Window|IdleRepairTiming::Hybrid|IdleRepairTiming::Compact)&&owner.has_ready_parity()&&
             self.flights[..self.depth].iter().all(Option::is_some)
     }
     fn next_deadline(&self,owner:&Fec2Owner)->Option<MonoNs>{
@@ -435,8 +443,9 @@ impl FixedStream {
                             self.owner.finish_parity(job,0,false);return Err(StreamError::Codec(err))
                         }
                     };
-                    let repair_window=p.idle_repair_timing.window(job.r)
-                        .then(||RepairWindow::short_job(&mut job)).flatten();
+                    let compact=p.idle_repair_timing==IdleRepairTiming::Compact;
+                    let repair_window=(compact||p.idle_repair_timing.window(job.r))
+                        .then(||RepairWindow::short_job(&mut job,compact)).flatten();
                     *slot=Some(PipelineFlight{job,prepared,rows:std::mem::take(&mut p.row_workspace[i]),
                         next:0,end:0,copied:0,staged:0,known:true,repair_window});
                 }

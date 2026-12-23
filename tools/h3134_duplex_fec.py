@@ -30,6 +30,7 @@ ORDER="ABCDDCBA"
 SCENES={"ack-clean":0,"ack-iid5":1,"reverse-pair20":2}
 SWEEP_MODES={"A":(None,"P2-Fixed6",6),"B":(None,"P2-Fixed5",5),
              "C":(None,"P2-Fixed4",4),"D":("2","Window-Fixed5",5)}
+COMPACT_MODES={"A":(None,"Original",6),"B":("2","Window",6),"C":("4","Compact",6)}
 SWEEP_SCENES={"reverse-iid5":3,"reverse-pair20":2}
 DOWN_CAP_MBIT=100
 OBJECTS=12
@@ -179,17 +180,19 @@ def runner(binary, obj, evidence, sha, replica, seconds):
     cpu={"s":cpubank[0],"c":cpubank[min(1,len(cpubank)-1)],"app":cpubank[min(2,len(cpubank)-1)]}
     confirm=os.environ.get("H3135_CONFIRM")=="1"
     sweep=os.environ.get("H3136_PROFILE_SWEEP")=="1"
+    compact=os.environ.get("H3137_COMPACT")=="1"
+    objects_on=sweep or compact
     order="ABCCBA" if confirm and not sweep else ORDER
     # Rotate the forward half across hosts; reverse the second half to balance its time position.
-    if sweep:
-        base=ORDER[:4]
+    if objects_on:
+        base="ABC" if compact else ORDER[:4]
         offset=(replica-1)%len(base)
         shifted=base[offset:]+base[:offset]
         order=shifted+shifted[::-1]
-    scenes=SWEEP_SCENES if sweep else {k:v for k,v in SCENES.items() if not confirm or k!="ack-clean"}
-    modes=SWEEP_MODES if sweep else {v:(policy,label,6) for v,(policy,label) in MODES.items()}
+    scenes=SWEEP_SCENES if objects_on else {k:v for k,v in SCENES.items() if not confirm or k!="ack-clean"}
+    modes=COMPACT_MODES if compact else SWEEP_MODES if sweep else {v:(policy,label,6) for v,(policy,label) in MODES.items()}
     result={"source":sha,"replica":replica,"arch":platform.machine(),"cpu":cpu,"order":order,"confirm":confirm,
-            "profile_sweep":sweep,"down_post_loss_cap_mbit":DOWN_CAP_MBIT if sweep else None,
+            "compact_timing":compact,"profile_sweep":sweep,"down_post_loss_cap_mbit":DOWN_CAP_MBIT if sweep else None,
             "seconds_per_leg":seconds,"phase":"setup","cases":[],"errors":[]}
     runtime_env=dict(os.environ,LD_LIBRARY_PATH=str(binpath))
     runtime_env.pop("WBD_FEC_IDLE_REPAIR_SPREAD",None)
@@ -299,6 +302,18 @@ def runner(binary, obj, evidence, sha, replica, seconds):
                  if x["kind"]=="netem")
         return {k:row[k] for k in ("bytes","packets","drops","overlimits","backlog","qlen") if k in row}
 
+    def process_cpu():
+        out={}
+        ticks=os.sysconf("SC_CLK_TCK")
+        for role in ("s","c"):
+            pid=active[role][0].pid
+            tail=Path(f"/proc/{pid}/stat").read_text().rsplit(")",1)[1].split()
+            out[role]=(int(tail[11])+int(tail[12]))/ticks
+        return out
+
+    def cpudiff(before, after):
+        return {k:round(after[k]-before[k],3) for k in before}
+
     def qdiff(before, after):
         return {k:after[k]-before[k] for k in ("bytes","packets","drops","overlimits")
                 if k in before and k in after} | {"end_queue":after.get("qlen"),"end_backlog_bytes":after.get("backlog")}
@@ -322,7 +337,7 @@ def runner(binary, obj, evidence, sha, replica, seconds):
         run("ping","-4","-n","-c","1","-W","2",CLIENT,at="s")
         for d in ("rs","rc"):
             rate=["rate",f"{DOWN_CAP_MBIT}mbit"] if sweep and d=="rc" else []
-            run("tc","qdisc","add","dev",d,"root","netem","limit","10000","delay","200ms",*rate,at="r")
+            run("tc","qdisc","add","dev",d,"root","netem","limit","30000" if compact else "10000","delay","200ms",*rate,at="r")
         if sweep:
             config=run("tc","qdisc","show","dev","rc",at="r").stdout
             if not re.search(rf"\brate\s+{DOWN_CAP_MBIT}(?:\.0+)?Mbit\b",config,re.I):
@@ -354,8 +369,8 @@ def runner(binary, obj, evidence, sha, replica, seconds):
                 index=si*len(order)+leg
                 port=43000+index
                 policy,label,fec=modes[variant]
-                seed=(0x31360000 if sweep else (0x31350000 if confirm else 0x31340000))+replica*1000+(
-                    0 if confirm or sweep else si*10)+int(leg>=len(order)//2)
+                seed=(0x31370000 if compact else 0x31360000 if sweep else (0x31350000 if confirm else 0x31340000))+replica*1000+(
+                    0 if confirm or objects_on else si*10)+int(leg>=len(order)//2)
                 attempt={"scenario":name,"leg":leg,"variant":variant,"policy":label,"profile":fec,
                          "seed":seed,"stage":"start","client_port":port,"endpoint_cpus":cpu}
                 result["cases"].append(attempt)
@@ -383,10 +398,13 @@ def runner(binary, obj, evidence, sha, replica, seconds):
                     spawn("origin","s",tmp/f"o{index}.log",sys.executable,"-u",SELF,"origin",app=True)
                     wait("origin",lambda x:"ORIGIN_READY" in x,8)
                     install(pin_dir);ctrl(pin_dir,ack_mode,port,seed,1)
-                    before=qdisc() if sweep else None
+                    before=qdisc() if objects_on else None
+                    cpu_before=process_cpu() if compact else None
                     out=run("taskset","-c",str(cpu["app"]),sys.executable,SELF,"consumer",seconds,
                             at="c",timeout=seconds+7)
                     attempt["tcp"]=json.loads(out.stdout.rstrip().splitlines()[-1])
+                    if compact:
+                        attempt["bulk_cpu_seconds"]=cpudiff(cpu_before,process_cpu())
                     ctrl(pin_dir,ack_mode,port,seed,0)
                     attempt["down"]=counters(pin_dir,0);attempt["reverse"]=counters(pin_dir,1)
                     for row in ("down","reverse"):
@@ -396,7 +414,7 @@ def runner(binary, obj, evidence, sha, replica, seconds):
                         raise RuntimeError("too few real downlink samples")
                     if ack_mode==0 and attempt["reverse"]["dropped"] or ack_mode==1 and attempt["reverse"]["data_dropped"]:
                         raise RuntimeError("reverse classifier is out of scope")
-                    if sweep:
+                    if objects_on:
                         attempt["bulk_qdisc"]=qdiff(before,qdisc())
                         stop("origin")
                         # Delimit the object phase from the bulk queue and give it its own RNG/counters.
@@ -409,9 +427,12 @@ def runner(binary, obj, evidence, sha, replica, seconds):
                         wait("origin",lambda x:"ORIGIN_READY" in x,8)
                         install(pin_dir);ctrl(pin_dir,ack_mode,port,seed^0x313601000000,1)
                         before=qdisc()
+                        cpu_before=process_cpu() if compact else None
                         out=run("taskset","-c",str(cpu["app"]),sys.executable,SELF,"objects",
                                 at="c",timeout=OBJECTS*(OBJECT_DEADLINE+.12)+7)
                         attempt["objects"]=json.loads(out.stdout.rstrip().splitlines()[-1])
+                        if compact:
+                            attempt["objects_cpu_seconds"]=cpudiff(cpu_before,process_cpu())
                         if len(attempt["objects"])!=OBJECTS:
                             raise RuntimeError("missing small-object observations")
                         ctrl(pin_dir,ack_mode,port,seed,0)
@@ -439,7 +460,7 @@ def runner(binary, obj, evidence, sha, replica, seconds):
                             attempt["failure"]="requested native policy was not observed"
                         if policy is None and "WBD_FEC_IDLE_REPAIR_SPREAD active=" in s_text:
                             attempt["failure"]="baseline inadvertently enabled the test strategy"
-                        if sweep:
+                        if objects_on:
                             got_server=bool(re.search(rf"V4_PUBLIC_MULTI_NATIVE_FEC_EFFECTIVE role=server [^\n]*profile={fec} [^\n]*pending=false",s_text))
                             got_client=bool(re.search(rf"V4_PUBLIC_FEC2_READBACK role=client [^\n]*profile={fec} [^\n]*pending=false",c_text))
                             attempt["applied_profile_verified"]={"server":got_server,"client":got_client}
@@ -451,14 +472,17 @@ def runner(binary, obj, evidence, sha, replica, seconds):
                     summary={"scene":name,"leg":leg,"mode":variant,"stage":attempt["stage"],
                              "tcp":attempt.get("tcp"),"down":attempt.get("down"),"reverse":attempt.get("reverse"),
                              "failure":attempt.get("failure"),"stop":attempt["stopped"]}
-                    if sweep:
+                    if objects_on:
                         summary.update(seed=seed,profile=fec,label=label,applied=attempt.get("applied_profile_verified"),
                                        objects=attempt.get("object_stats"),
                                        object_rows=attempt.get("objects"),bulk_qdisc=attempt.get("bulk_qdisc"),
                                        object_qdisc=attempt.get("objects_qdisc"),
                                        object_phase_start_queue=attempt.get("object_phase_start_queue"),
                                        objects_down=attempt.get("objects_down"),objects_reverse=attempt.get("objects_reverse"))
-                    prefix="H3136_LIVE_LEG " if sweep else "H3134_LIVE_LEG "
+                    if compact:
+                        summary.update(bulk_cpu_seconds=attempt.get("bulk_cpu_seconds"),
+                                       objects_cpu_seconds=attempt.get("objects_cpu_seconds"))
+                    prefix="H3137_LIVE_LEG " if compact else "H3136_LIVE_LEG " if sweep else "H3134_LIVE_LEG "
                     print(prefix+json.dumps(summary,separators=(",",":")),flush=True)
                 if "failure" in attempt:
                     raise RuntimeError(f"{name} {variant} {leg}: {attempt['failure']}")
@@ -478,10 +502,10 @@ def runner(binary, obj, evidence, sha, replica, seconds):
                 for direction in ("down","reverse"):
                     metrics[label][direction]={k:sum(c[direction][k] for c in pairs)
                         for k in ("all","eligible","dropped","pairs","first_missing","both_missing","pure_dropped","data_dropped")}
-                if sweep:
+                if objects_on:
                     metrics[label]["objects"]=summarize_objects([r for c in pairs for r in c["objects"]])
             batches[scene]=metrics
-            prefix="H3136_LIVE_SUMMARY " if sweep else "H3134_LIVE_SUMMARY "
+            prefix="H3137_LIVE_SUMMARY " if compact else "H3136_LIVE_SUMMARY " if sweep else "H3134_LIVE_SUMMARY "
             print(prefix+json.dumps({"scene":scene,"results":metrics},separators=(",",":")),flush=True)
         result["summary"]=batches;result["phase"]="done"
     except BaseException as exc:

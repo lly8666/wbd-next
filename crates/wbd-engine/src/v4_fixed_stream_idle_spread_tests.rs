@@ -137,6 +137,30 @@ fn h3134_hybrid_keeps_first_for_two_rows_and_window_for_many(){
     assert_eq!(picture_timing(6,IdleRepairTiming::Window,&high),
         picture_timing(6,IdleRepairTiming::Hybrid,&high));
 }
+#[test]
+fn h3137_compact_keeps_same_rows_fills_the_short_gap_and_leaves_larger_blocks_unchanged(){
+    let times=[0,1_600_000,3_200_000,4_800_000,5_100_000];
+    let original=picture_timing(6,IdleRepairTiming::Original,&times);
+    let compact=picture_timing(6,IdleRepairTiming::Compact,&times);
+    let mut a:Vec<_>=original.iter().map(|s|(s.block,s.index,s.repair,&s.wire)).collect();
+    let mut b:Vec<_>=compact.iter().map(|s|(s.block,s.index,s.repair,&s.wire)).collect();
+    a.sort_unstable();b.sort_unstable();
+    assert_eq!(a,b);
+    assert_eq!(compact.iter().filter(|s|s.repair&&s.block==1).map(|s|s.at).collect::<Vec<_>>(),
+        [7_000_000,8_000_000,9_000_000,10_000_000]);
+    let full_and_near_full=(0..60).map(|i|i*70_000).collect::<Vec<_>>();
+    assert_eq!(picture_timing(6,IdleRepairTiming::Original,&full_and_near_full),
+               picture_timing(6,IdleRepairTiming::Compact,&full_and_near_full));
+    let mut rs=Rs16::new();
+    let lost=|s:&Symbol| s.block==1&&(!s.repair||s.at==15_000_000);
+    let mut astat=Score::default();
+    let mut bstat=Score::default();
+    assess(&mut rs,&original,lost,&mut astat,0);
+    assess(&mut rs,&compact,lost,&mut bstat,0);
+    assert_eq!((astat.unrecovered,bstat.unrecovered,astat.bytes),(3,0,bstat.bytes));
+    assert_eq!(bstat.recovered_delays.len(),3);
+}
+
 #[derive(Default)]
 struct Score {
     source:u64,repair:u64,bytes:u64,unrecovered:u64,source_erased:u64,
@@ -206,12 +230,16 @@ fn loss_map(wire:&[Symbol],seed:u64,p_bp:u64,rho:u64)->(Vec<bool>,u64){
 
 #[cfg(all(target_os="linux",feature="m0_v4_embedded_go",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
 fn exercise(count:usize,scenario:&str,timing:IdleRepairTiming,p_bp:u64,forward_ns:u64)->Score{
-    let profile=if matches!(scenario,"dense-fixed6"|"short-high"){6}else{3};
+    let profile=if scenario=="dense-fixed6"||scenario.starts_with("short-"){6}else{3};
     let mut score=Score::default();
     let mut codec=Rs16::new();
     let (mut stream,mut arena)=build(profile,timing);
     let times:Vec<u64>=if scenario=="dense-fixed6" {
         (0..48).map(|i|i/2*135_000+i%2*2_000).collect()
+    }else if matches!(scenario,"short-object"|"short-iid"|"short-clean"){
+        (0..8).map(|i|i/2*270_000+i%2*2_000).collect()
+    }else if scenario=="short-single"{
+        vec![0]
     }else if scenario=="short-high"{
         (0..14).map(|i|i/2*700_000+i%2*2_000).collect()
     }else if scenario=="paired-input"{
@@ -228,8 +256,8 @@ fn exercise(count:usize,scenario:&str,timing:IdleRepairTiming,p_bp:u64,forward_n
         }
         due_through(&mut stream,start+48_000_000,&mut wire);
         assert!(stream.next_deadline().is_none());
-        let (loss,same)=if scenario=="clean" {(vec![false;wire.len()],0)}
-          else{loss_map(&wire,0x3132 ^ (trial as u64).rotate_left(15),p_bp,if scenario=="iid"{0}else{9730})};
+        let (loss,same)=if matches!(scenario,"clean"|"short-clean") {(vec![false;wire.len()],0)}
+          else{loss_map(&wire,0x3132 ^ (trial as u64).rotate_left(15),p_bp,if matches!(scenario,"iid"|"short-iid"){0}else{9730})};
         score.paired_same_block+=same;
         let mut it=loss.into_iter();
         assess(&mut codec,&wire,|_|it.next().unwrap(),&mut score,forward_ns);
@@ -252,11 +280,18 @@ fn h3132_idle_spread_arm_abba(){
     // An open-loop impairment model: each direction has the same fixed
     // propagation time, with no ACK loss, queueing or TCP feedback modeled.
     let forward_ns=rtt_ms*500_000;
-    let plans:&[(IdleRepairTiming,IdleRepairTiming)]=if target{
+    let compact=std::env::var_os("H3137_COMPACT").is_some();
+    let plans:&[(IdleRepairTiming,IdleRepairTiming)]=if compact{
+        assert!(target);
+        &[(IdleRepairTiming::Original,IdleRepairTiming::Compact),
+          (IdleRepairTiming::Window,IdleRepairTiming::Compact)]
+    }else if target{
         &[(IdleRepairTiming::Original,IdleRepairTiming::Window),
           (IdleRepairTiming::First,IdleRepairTiming::Window)]
     }else{&[(IdleRepairTiming::Original,IdleRepairTiming::First)]};
-    let scenes:&[(&str,usize)]=if target{
+    let scenes:&[(&str,usize)]=if compact{
+        &[("short-single",4),("short-object",3),("short-high",2),("dense-fixed6",1),("short-iid",1),("short-clean",1)]
+    }else if target{
         &[("sparse",3),("paired-input",3),("short-high",2),
           ("dense-fixed6",1),("iid",1),("clean",1)]
     }else{&[("sparse",3),("paired-input",3),("dense-fixed6",1),("iid",1),("clean",1)]};
