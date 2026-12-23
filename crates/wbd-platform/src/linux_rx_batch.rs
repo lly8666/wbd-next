@@ -1,7 +1,6 @@
-//! Linux x86_64 GNU bounded recvmmsg RX syscall fixture.
-//!
-//! This is **unprivileged UDP socket I/O**, not AF_PACKET/raw TCP, TUN,
-//! Windows Npcap, or a live production carrier reader. Buffers and socket are
+//! Bounded recvmmsg for the UDP fixture and the native raw carrier.
+//! Only Android packet sockets request per-slot TCP checksum metadata.
+//! Buffers and socket are
 //! caller-owned for the *synchronous* syscall; no allocation, new thread,
 //! spin, delay, heap, per-frame clone, lock or `Arc` occurs on receive.
 //!
@@ -17,6 +16,9 @@ use std::io;
 use std::net::UdpSocket;
 use std::os::fd::{AsRawFd, RawFd};
 use std::ptr;
+
+#[cfg(any(target_os="android",test))]
+pub(crate) mod packet_aux;
 
 pub const MAX_READY_RX: usize = MAX_READY_TX;
 const MSG_DONTWAIT: c_int = 0x40;
@@ -155,9 +157,15 @@ fn classify(count:c_int,errno:Option<i32>,requested:usize,attempted:usize,
 pub fn receive_ready_udp(
     socket:&UdpSocket,buffers:&mut [&mut [u8]],fence:&BorrowFence
 )->RxBatchOutcome{
-    receive_fd(socket.as_raw_fd(),buffers,fence)
+    receive_impl::<false>(socket.as_raw_fd(),buffers,fence)
 }
 pub(crate) fn receive_fd(fd:RawFd,buffers:&mut [&mut [u8]],fence:&BorrowFence)
+    ->RxBatchOutcome
+{
+    receive_impl::<{cfg!(target_os="android")}>(fd,buffers,fence)
+}
+
+fn receive_impl<const WITH_AUX:bool>(fd:RawFd,buffers:&mut [&mut [u8]],fence:&BorrowFence)
     ->RxBatchOutcome
 {
     let requested=buffers.len();
@@ -179,12 +187,16 @@ pub(crate) fn receive_fd(fd:RawFd,buffers:&mut [&mut [u8]],fence:&BorrowFence)
     }
     let mut iovecs=[CIovec::empty();MAX_READY_RX];
     let mut messages=[CMmsghdr::empty();MAX_READY_RX];
+    #[cfg(any(target_os="android",test))]
+    let mut controls=[packet_aux::Aux::default();MAX_READY_RX];
     let mut caps=[0usize;MAX_READY_RX];
     for (i,slot) in buffers[..limit].iter_mut().enumerate(){
         caps[i]=slot.len();
         iovecs[i]=CIovec{iov_base:slot.as_mut_ptr().cast::<c_void>(),iov_len:slot.len()};
         messages[i].msg_hdr.msg_iov=ptr::addr_of_mut!(iovecs[i]);
         messages[i].msg_hdr.msg_iovlen=1;
+        #[cfg(any(target_os="android",test))]
+        if WITH_AUX { controls[i].attach(&mut messages[i].msg_hdr); }
     }
     // SAFETY: repr(C) iovec/msghdr/mmsghdr layout fixed to native
     // x86_64-unknown-linux-gnu, and proven by actual size/offset tests.
@@ -196,6 +208,17 @@ pub(crate) fn receive_fd(fd:RawFd,buffers:&mut [&mut [u8]],fence:&BorrowFence)
     let count=unsafe{recvmmsg(fd,messages.as_mut_ptr(),limit as c_uint,
         MSG_DONTWAIT|MSG_TRUNC,ptr::null_mut())};
     let errno=if count<0{io::Error::last_os_error().raw_os_error()}else{None};
+    #[cfg(any(target_os="android",test))]
+    if WITH_AUX && count>0 && count as usize<=limit {
+        for i in 0..count as usize {
+            let len=messages[i].msg_len as usize;
+            let hdr=&mut messages[i].msg_hdr;
+            if len<=caps[i] { controls[i].finish_ack(hdr,&mut buffers[i][..len]); }
+            // Missing control bytes leave the packet on strict validation.
+            // MSG_TRUNC and wire lengths still reject incomplete packets.
+            hdr.msg_flags &= !MSG_CTRUNC;
+        }
+    }
     let msg_lens=std::array::from_fn(|i|messages[i].msg_len);
     let msg_flags=std::array::from_fn(|i|messages[i].msg_hdr.msg_flags);
     classify(count,errno,requested,limit,&msg_lens,&msg_flags,&caps)

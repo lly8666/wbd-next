@@ -102,6 +102,7 @@ unsafe extern "C" {
     // Bionic defines the ioctl request as int, unlike glibc's unsigned long.
     #[cfg(target_os="android")]
     fn ioctl(fd:c_int,request:c_int,...)->c_int;
+    #[cfg(not(target_os="android"))]
     fn recvfrom(fd:c_int,bytes:*mut c_void,len:usize,flags:c_int,
         src:*mut c_void,addr_len:*mut u32)->isize;
     fn sendto(fd:c_int,bytes:*const c_void,len:usize,flags:c_int,
@@ -1082,6 +1083,15 @@ impl ScopedRawIpv4Rx {
         let rc=unsafe{setsockopt(fd.as_raw_fd(),SOL_SOCKET,SO_BINDTODEVICE,
             name.as_ptr().cast(),name.as_bytes_with_nul().len() as u32)};
         if rc!=0{return Err(RawTxError::Kernel(errno()))}
+        #[cfg(target_os="android")]
+        {
+            use crate::linux_rx_batch::packet_aux::{SOL_PACKET,PACKET_AUXDATA};
+            let enabled=1i32;
+            // SAFETY: kernel copies this integer synchronously. Unsupported
+            // drivers retain strict checksums without any device allowlist.
+            let _=unsafe{setsockopt(fd.as_raw_fd(),SOL_PACKET,PACKET_AUXDATA,
+                (&enabled as *const i32).cast(),4)};
+        }
         let scope=SockAddrLl{
             family:AF_PACKET as u16,protocol:proto,ifindex:linux_ifindex,
             hatype:0,pkttype:0,halen:0,address:[0;8],
@@ -1213,8 +1223,8 @@ impl ScopedRawIpv4Rx {
             })?;
         let deadline=Instant::now()+Duration::from_millis(750);
         // Bounded irrelevant Linux RST/ACK traffic can share this interface.
-        // Only the *exact* configured tuple and full checksummed DATA is
-        // exposed as untrusted ciphertext to the original engine owner.
+        // DATA still passes the tuple/shape gate and reaches the original
+        // authenticated owner as untrusted ciphertext.
         for _ in 0..32{
             let time=deadline.saturating_duration_since(Instant::now());
             if time.is_zero(){return Err(RawTxError::Kernel(110))}
@@ -1224,7 +1234,12 @@ impl ScopedRawIpv4Rx {
             if rc==0{return Err(RawTxError::Kernel(110))}
             if pfd.revents&POLLIN==0{return Err(RawTxError::InvalidPacket)}
             // SAFETY: original caller M1 slab stays exclusively borrowed
-            // while synchronous recvfrom copies packet bytes.
+            // while the synchronous receive copies packet bytes.
+            #[cfg(target_os="android")]
+            let cap=buffer.len().min(mtu);
+            #[cfg(target_os="android")]
+            let n=linux_rx_batch::packet_aux::receive_one(self.fd.as_raw_fd(),&mut buffer[..cap]);
+            #[cfg(not(target_os="android"))]
             let n=unsafe{recvfrom(self.fd.as_raw_fd(),buffer.as_mut_ptr().cast(),
                 buffer.len().min(mtu),MSG_DONTWAIT,
                 std::ptr::null_mut(),std::ptr::null_mut())};
@@ -1233,6 +1248,8 @@ impl ScopedRawIpv4Rx {
                 return Err(RawTxError::Kernel(e))
             }
             let n=n as usize;
+            #[cfg(target_os="android")]
+            if n>cap{continue}
             let parsed=match scope{
                 GameReceiveTuple::V4(tuple,persona)=>{
                     let trusted=TrustedRx{tuple,persona,mtu:self.mtu,authenticated_options:None};
@@ -1454,6 +1471,9 @@ impl ScopedRawIpv4Rx{
             let cap=slot.len().min(mtu);
             // SAFETY: original caller mutable byte slice stays borrowed,
             // bounded copy and MSG_TRUNC original-wire length for rejection.
+            #[cfg(target_os="android")]
+            let n=linux_rx_batch::packet_aux::receive_one(self.fd.as_raw_fd(),&mut slot[..cap]);
+            #[cfg(not(target_os="android"))]
             let n=unsafe{recvfrom(self.fd.as_raw_fd(),slot.as_mut_ptr().cast(),
                 cap,MSG_DONTWAIT|0x20,std::ptr::null_mut(),std::ptr::null_mut())};
             if n<0{

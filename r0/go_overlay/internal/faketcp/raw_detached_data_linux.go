@@ -275,6 +275,7 @@ type rawIPv6Endpoint struct {
 	ipOffset int
 	// Cold reader only, under recvMu. Never retain packet contents.
 	reportedRX bool
+	auxRX      bool // PACKET_AUXDATA available on this Android socket
 	// Set once by the Android diagnostic before the read goroutine starts.
 	coldObservation *IPv6ColdObservation
 }
@@ -378,6 +379,9 @@ func OpenColdRawEndpoint(device string, local netip.Addr, persona PacketPersona,
 		return fail("RX_OPTIONS", err)
 	}
 	_ = unix.SetsockoptInt(recv, unix.SOL_PACKET, unix.PACKET_IGNORE_OUTGOING, 1)
+	// Some mobile drivers hand AF_PACKET the TCP pseudo-header seed.
+	// Older kernels retain the original strict batched path.
+	auxRX := runtime.GOOS == "android" && unix.SetsockoptInt(recv, unix.SOL_PACKET, unix.PACKET_AUXDATA, 1) == nil
 	if err = attachColdIPv6Filter(recv, addr, port, nil, ipOffset); err != nil {
 		return fail("RX_FILTER", err)
 	}
@@ -398,7 +402,7 @@ func OpenColdRawEndpoint(device string, local netip.Addr, persona PacketPersona,
 		return fail("TX_SOURCE", err)
 	}
 	owned = true
-	return &rawIPv6Endpoint{local: addr, ipOffset: ipOffset, io: RawIPv4Endpoint{
+	return &rawIPv6Endpoint{local: addr, ipOffset: ipOffset, auxRX: auxRX, io: RawIPv4Endpoint{
 		recvFD: recv, sendFD: send, persona: persona, receivePort: port, kernelPortFilter: true,
 		receiveBuffer: buffer, recvBuf: make([]byte, 65536+64),
 	}}, nil
@@ -454,6 +458,45 @@ func (e *rawIPv6Endpoint) WriteSegment(seg Segment) ([]byte, error) {
 	}
 }
 
+// This product socket requests just one control message. A tap's status,
+// a previous frame or a checksum value alone never enables completion.
+func coldTCPPartial(control []byte, flags int) bool {
+	if flags&(unix.MSG_CTRUNC|unix.MSG_TRUNC) != 0 || len(control) < unix.CmsgLen(20) {
+		return false
+	}
+	h, data, rest, err := unix.ParseOneSocketControlMessage(control)
+	if err != nil || len(rest) != 0 || h.Level != unix.SOL_PACKET || h.Type != unix.PACKET_AUXDATA || len(data) != 20 {
+		return false
+	}
+	const mask = unix.TP_STATUS_CSUM_VALID | unix.TP_STATUS_CSUMNOTREADY
+	return binary.NativeEndian.Uint32(data[:4])&mask == unix.TP_STATUS_CSUMNOTREADY
+}
+
+// Cold traffic only. Use the original receive buffer, timeout and recvMu.
+// Keep the control bytes local to this call, including on EINTR and retries.
+func (e *rawIPv6Endpoint) readColdFrame() (frame []byte, outgoing, partial bool, err error) {
+	s := &e.io
+	if !e.auxRX {
+		frame, outgoing, err = s.readRawFrame()
+		return frame, outgoing, false, err
+	}
+	var control [40]byte // CMSG_SPACE(sizeof(tpacket_auxdata)) on 64-bit
+	n, oob, flags, from, err := unix.Recvmsg(s.recvFD, s.recvBuf, control[:], 0)
+	if s.ioStats.enabled.Load() {
+		s.ioStats.rxCalls.Add(1)
+		if err == nil {
+			s.ioStats.rxMessages.Add(1)
+		}
+	}
+	if err != nil || flags&unix.MSG_TRUNC != 0 || n > len(s.recvBuf) {
+		return nil, false, false, err
+	}
+	ll, ok := from.(*unix.SockaddrLinklayer)
+	outgoing = ok && ll.Pkttype == rawPacketOutgoing
+	partial = ok && !outgoing && coldTCPPartial(control[:oob], flags)
+	return s.recvBuf[:n], outgoing, partial, nil
+}
+
 func (e *rawIPv6Endpoint) ReadSegment() (Segment, []byte, error) {
 	s := &e.io
 	s.recvMu.Lock()
@@ -465,7 +508,7 @@ func (e *rawIPv6Endpoint) ReadSegment() (Segment, []byte, error) {
 		if closed {
 			return Segment{}, nil, net.ErrClosed
 		}
-		frame, outgoing, err := s.readRawFrame()
+		frame, outgoing, partial, err := e.readColdFrame()
 		if rawIOInterrupted(err) || errors.Is(err, unix.EAGAIN) {
 			continue
 		}
@@ -491,9 +534,13 @@ func (e *rawIPv6Endpoint) ReadSegment() (Segment, []byte, error) {
 			}
 			continue
 		}
-		seg, err := ParseIPv6TCP(ip)
+		// Preserve the two original wire bytes for the bounded diagnostic.
+		// coldIPv6Packet guarantees at least 60 bytes.
+		original := [2]byte(ip[56:58])
+		seg, err := parseIPv6TCPReceived(ip, partial)
 		if err != nil || seg.DstIP6 != e.local || seg.DstPort != s.receivePort {
 			if e.coldObservation != nil {
+				copy(ip[56:58], original[:])
 				e.coldObservation.recordReceiveReject(ip, err)
 			}
 			if runtime.GOOS == "android" && firstFrame {
@@ -501,12 +548,13 @@ func (e *rawIPv6Endpoint) ReadSegment() (Segment, []byte, error) {
 			}
 			continue
 		}
-		if e.coldObservation != nil && seg.Flags&(FlagSYN|FlagACK) == FlagSYN|FlagACK {
-			e.coldObservation.recordAcceptedSYNACK(ip)
-		}
-		// The next recvmmsg reuses frame. Only the accepted bootstrap
+		// The next receive reuses frame. Only the accepted bootstrap
 		// packet crosses this ownership boundary, never Ethernet padding.
 		owned := append([]byte(nil), ip...)
+		if e.coldObservation != nil && seg.Flags&(FlagSYN|FlagACK) == FlagSYN|FlagACK {
+			copy(ip[56:58], original[:])
+			e.coldObservation.recordAcceptedSYNACK(ip)
+		}
 		seg.Payload = owned[len(owned)-len(seg.Payload):]
 		return seg, owned, nil
 	}

@@ -450,18 +450,29 @@ func marshalIPv6TCPSegment(seg Segment, opts []byte, persona PacketPersona) []by
     return buf
 }
 
-func tcpChecksumIPv6(src,dst [16]byte,tcp []byte) uint16 {
+func tcpPseudoIPv6(src,dst [16]byte,n int) uint32 {
     // The upper-layer length is 32 bits, even though we emit no jumbograms.
-    sum:=uint32(len(tcp)>>16)+uint32(len(tcp)&0xffff)+6
+    sum:=uint32(n>>16)+uint32(n&0xffff)+6
     for _,ip:=range [2][16]byte{src,dst} {
         for i:=0;i<16;i+=2 { sum+=uint32(binary.BigEndian.Uint16(ip[i:i+2])) }
     }
+    return sum
+}
+
+func tcpChecksumIPv6(src,dst [16]byte,tcp []byte) uint16 {
+    sum:=tcpPseudoIPv6(src,dst,len(tcp))
     for len(tcp)>=2 { sum+=uint32(binary.BigEndian.Uint16(tcp[:2]));tcp=tcp[2:] }
     if len(tcp)!=0 { sum+=uint32(tcp[0])<<8 }
     return finishChecksum(sum)
 }
 
 func ParseIPv6TCP(packet []byte) (Segment,error) {
+    return parseIPv6TCPReceived(packet,false)
+}
+
+// Only the raw reader can supply same-message CHECKSUM_PARTIAL metadata.
+// With partial=true the packet must be exclusively owned until return.
+func parseIPv6TCPReceived(packet []byte, partial bool) (Segment,error) {
     var s Segment
     if len(packet)<60 { return s,ErrShortPacket }
     if packet[0]>>4!=6 || packet[6]!=6 || packet[7]==0 { return s,ErrNotIPv6TCP }
@@ -473,7 +484,11 @@ func ParseIPv6TCP(packet []byte) (Segment,error) {
     doff:=int(tcp[12]>>4)*4
     if doff<20 || doff>len(tcp) { return Segment{},ErrBadTCPHeader }
     // Go cold TCP owns the actual original TLS bootstrap, before M4 AEAD.
-    if tcpChecksumIPv6(s.SrcIP6,s.DstIP6,tcp)!=0 { return Segment{},ErrBadTCPHeader }
+    if partial && binary.BigEndian.Uint16(tcp[16:18]) == ^finishChecksum(tcpPseudoIPv6(s.SrcIP6,s.DstIP6,len(tcp))) {
+        // The field already contributes the folded pseudo-header seed.
+        // Finish once for subsequent strict readers of the owned bytes.
+        binary.BigEndian.PutUint16(tcp[16:18],checksum(tcp))
+    } else if tcpChecksumIPv6(s.SrcIP6,s.DstIP6,tcp)!=0 { return Segment{},ErrBadTCPHeader }
     parseTCPFields(tcp,doff,&s)
     return s,nil
 }

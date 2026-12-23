@@ -1894,7 +1894,7 @@
       "path": "internal/faketcp/packet.go",
       "original_blob": "6ac1f9b3d7208278d31078be8d61e2f3a6dbbd3b",
       "overlay_path": "r0/go_overlay/internal/faketcp/packet.go",
-      "result_blob": "dda654de66d77fbc2d4af82ca80eafd607ac6420"
+      "result_blob": "5c1d827ae4e95b463761e7e5947a5e450e66ed44"
     },
     {
       "kind": "replace",

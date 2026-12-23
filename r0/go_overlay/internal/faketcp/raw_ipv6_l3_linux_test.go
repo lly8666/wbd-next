@@ -158,3 +158,73 @@ func TestColdIPv6KernelReceivesNativeL3(t *testing.T) {
 	}
 	t.Logf("isolated native L3 exact counters: %+v", counts)
 }
+
+// Native cmsghdr followed by one tpacket_auxdata, as returned by AF_PACKET.
+func TestAndroidColdIPv6PartialChecksum(t *testing.T) {
+	control := make([]byte, unix.CmsgSpace(20))
+	n := unix.SizeofCmsghdr
+	if n == 16 {
+		binary.NativeEndian.PutUint64(control, uint64(unix.CmsgLen(20)))
+	} else {
+		binary.NativeEndian.PutUint32(control, uint32(unix.CmsgLen(20)))
+	}
+	binary.NativeEndian.PutUint32(control[n-8:], unix.SOL_PACKET)
+	binary.NativeEndian.PutUint32(control[n-4:], unix.PACKET_AUXDATA)
+	for _, status := range []uint32{0, unix.TP_STATUS_CSUM_VALID, unix.TP_STATUS_CSUM_VALID | unix.TP_STATUS_CSUMNOTREADY} {
+		binary.NativeEndian.PutUint32(control[n:], status)
+		if coldTCPPartial(control, 0) {
+			t.Fatal("unqualified checksum state", status)
+		}
+	}
+	binary.NativeEndian.PutUint32(control[n:], unix.TP_STATUS_CSUMNOTREADY|unix.TP_STATUS_USER)
+	if !coldTCPPartial(control, 0) || coldTCPPartial(control, unix.MSG_CTRUNC) ||
+		coldTCPPartial(control, unix.MSG_TRUNC) || coldTCPPartial(control[:n+1], 0) ||
+		coldTCPPartial(nil, 0) || coldTCPPartial(append(control, control...), 0) {
+		t.Fatal("auxiliary status is not scoped to one complete message")
+	}
+
+	s := Segment{SrcIP6: [16]byte{0x20, 1, 0x0d, 0xb8, 15: 1}, DstIP6: [16]byte{0x20, 1, 0x0d, 0xb8, 15: 2},
+		SrcPort: 443, DstPort: 51000, Seq: 17, Ack: 43}
+	for _, flags := range []byte{FlagSYN | FlagACK, FlagACK, FlagACK | FlagPSH, FlagFIN | FlagACK, FlagRST} {
+		s.Flags, s.Payload = flags, nil
+		var opts []byte
+		if flags&FlagSYN != 0 {
+			opts = []byte{2, 4, 5, 20, 1, 1, 4, 2, 1, 3, 3, 7} // MSS 1300
+		}
+		if flags&FlagPSH != 0 {
+			s.Payload = []byte{22, 3, 3, 0, 2, 1, 9}
+		}
+		want := marshalIPv6TCPSegment(s, opts, PacketPersonaLegacy)
+		for _, offset := range []int{0, 14} {
+			frame := append(make([]byte, offset), want...)
+			if offset != 0 {
+				binary.BigEndian.PutUint16(frame[12:], unix.ETH_P_IPV6)
+			}
+			ip := coldIPv6Packet(frame, offset)
+			seed := ^finishChecksum(tcpPseudoIPv6(s.SrcIP6, s.DstIP6, len(ip)-40))
+			binary.BigEndian.PutUint16(ip[56:], seed)
+			if _, err := ParseIPv6TCP(ip); err == nil {
+				t.Fatal("strict reader accepted a seed")
+			}
+			seg, err := parseIPv6TCPReceived(ip, coldTCPPartial(control, 0))
+			if err != nil || string(ip) != string(want) || (flags&FlagSYN != 0 && seg.MSS != 1300) {
+				t.Fatal("incorrect completed packet", offset, flags, err)
+			}
+			if _, err := ParseIPv6TCP(ip); err != nil {
+				t.Fatal("downstream strict reparse", err)
+			}
+			ip[56] ^= 1
+			if binary.BigEndian.Uint16(ip[56:]) == seed {
+				ip[56] ^= 2
+			}
+			if _, err := parseIPv6TCPReceived(ip, true); err == nil {
+				t.Fatal("rewrote a non-seed checksum")
+			}
+			binary.BigEndian.PutUint16(ip[56:], seed)
+			ip[52] = 0x40
+			if _, err := parseIPv6TCPReceived(ip, true); err == nil {
+				t.Fatal("bad TCP offset")
+			}
+		}
+	}
+}
