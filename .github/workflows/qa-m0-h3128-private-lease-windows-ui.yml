@@ -1,0 +1,92 @@
+name: H3128 Windows fixed IPv4 configuration replay
+on:
+  push:
+    branches: [experiment/m0-win-android-integration-h3085]
+    paths: [.github/workflows/qa-m0-h3128-private-lease-windows-ui.yml]
+permissions:
+  contents: read
+jobs:
+  windows-fixed-ipv4:
+    runs-on: windows-2025
+    timeout-minutes: 9
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 10
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: lly8666/wobuzhidao
+          ref: a7a82db31fe736ffedee330795a3234d358f1984
+          path: legacy
+          persist-credentials: false
+      - name: Verify the actual Windows profile editor without starting a connection
+        shell: pwsh
+        env:
+          PRODUCT: 733d2c73f0b43d78eb4982e3368dbd07a71341f8
+        run: |
+          $ErrorActionPreference='Stop'
+          if ((git rev-parse HEAD).Trim() -cne $env:GITHUB_SHA) { throw 'wrong configuration fixture source' }
+          if ((git -C legacy rev-parse HEAD).Trim() -cne 'a7a82db31fe736ffedee330795a3234d358f1984') { throw 'wrong GUI donor' }
+          git diff --exit-code $env:PRODUCT $env:GITHUB_SHA -- tools/windows-gui tools/m0_plan028_h1640_win_gui_compile.ps1 tools/m0_winxdp_driver_setup.cs tools/m0_h3111_windows_uplink_ui.cs
+          if ($LASTEXITCODE -ne 0) { throw 'unexpected Windows product changes' }
+          $ui=Join-Path $env:RUNNER_TEMP 'h3128-win-profile-only'
+          ./tools/m0_plan028_h1640_win_gui_compile.ps1 -LegacyRoot legacy -OutputDirectory $ui -SourceSHA $env:GITHUB_SHA -Version H3128-UI -IncludeUplink
+          $csc=(Get-Content (Join-Path $ui 'roslyn-path.txt') -Raw).Trim()
+          if (-not (Test-Path $csc)) { throw 'missing actual GUI compiler' }
+          $fx=Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Reference Assemblies/Microsoft/Framework/.NETFramework/v4.8'
+          $refs=@('mscorlib','System','System.Core','System.Windows.Forms','System.Drawing','System.Web.Extensions','System.ServiceProcess') | ForEach-Object { '/reference:'+(Join-Path $fx "$_.dll") }
+          $source=Join-Path $ui 'LeaseEditorTest.cs'
+          @'
+          using System;
+          using System.Collections.Generic;
+          using System.IO;
+          using System.Linq;
+          using System.Threading.Tasks;
+          using System.Windows.Forms;
+          using Wbd.Gui;
+          static class LeaseEditorTest {
+              sealed class NoConnection : IClientSession {
+                  public event Action<string> Line { add {} remove {} }
+                  public bool Active { get { return false; } }
+                  public Task<Dictionary<string, object>> ValidateAsync(string p) { throw new InvalidOperationException("no native executable in this fixture"); }
+                  public Task StartAsync(string p) { throw new InvalidOperationException("this UI fixture never connects"); }
+                  public Task StopAsync() { throw new InvalidOperationException("no connection was started"); }
+                  public void Dispose() {}
+              }
+              static void Write(PortableStore store, string ip) {
+                  using (var form = new MainForm(store, new NoConnection(), () => new DependencyState())) {
+                      form.LoadEditor();
+                      form.SetEditor("lease4", ip);
+                      form.SaveEditor();
+                  }
+              }
+              static void Verify(string path, string expected) {
+                  var s = new PortableStore(path);
+                  var p = s.Book.Profiles.Single();
+                  if (Convert.ToString(s.Effective(p)["lease4"]) != expected)
+                      throw new InvalidDataException("fixed IPv4 profile value differs after reload");
+              }
+              [STAThread]
+              static int Main(string[] args) {
+                  Application.EnableVisualStyles();
+                  Application.SetCompatibleTextRenderingDefault(false);
+                  var root = args[0];
+                  var store = new PortableStore(root);
+                  Verify(root, "");
+                  Write(store, "10.67.0.42/32");
+                  Verify(root, "10.67.0.42/32");
+                  Write(new PortableStore(root), "");
+                  Verify(root, "");
+                  Console.WriteLine("PASS_WIN_GUI_LEASE4_SAVE_REOPEN_AND_CLEAR_WITHOUT_NETWORK");
+                  return 0;
+              }
+          }
+          '@ | Set-Content -Encoding utf8 $source
+          $harness=Join-Path $ui 'LeaseEditorTest.exe'
+          $exe=Join-Path $ui 'WBD.exe'
+          & $csc /nologo /noconfig /nostdlib+ /langversion:latest /utf8output /codepage:65001 /target:exe /platform:x64 @refs "/reference:$exe" "/out:$harness" $source
+          if ($LASTEXITCODE -ne 0) { throw 'WinGUI configuration harness did not compile' }
+          $proof=& $harness $ui
+          if ($LASTEXITCODE -ne 0 -or $proof -notcontains 'PASS_WIN_GUI_LEASE4_SAVE_REOPEN_AND_CLEAR_WITHOUT_NETWORK') { throw 'WinGUI fixed IPv4 configuration did not pass' }
+          $proof
