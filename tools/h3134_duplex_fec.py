@@ -31,6 +31,10 @@ SCENES={"ack-clean":0,"ack-iid5":1,"reverse-pair20":2}
 SWEEP_MODES={"A":(None,"P2-Fixed6",6),"B":(None,"P2-Fixed5",5),
              "C":(None,"P2-Fixed4",4),"D":("2","Window-Fixed5",5)}
 COMPACT_MODES={"A":(None,"Original",6),"B":("2","Window",6),"C":("4","Compact",6)}
+DENSE_MODES={"A":(None,"P2-Fixed6",6),"B":(None,"Full-MTU-Fixed5",6),"C":(None,"Full-MTU-Fixed4",6)}
+DENSE_CHOICES={"B":"5","C":"4"}
+MIXED_PORT=PORT+1
+MIXED_OBJECTS=6
 SWEEP_SCENES={"reverse-iid5":3,"reverse-pair20":2}
 DOWN_CAP_MBIT=100
 OBJECTS=12
@@ -43,7 +47,8 @@ SELECTED=("V4_ORIGINAL_GO_CLIENT_NATIVE_READY","V4_PUBLIC_MULTI_SESSION_READY",
           "WBD_FEC_MAX_PIPELINE_START","WBD_FEC_IDLE_REPAIR_SPREAD","WBD_FEC_MAX_PIPELINE_STOP",
           "WBD_H3066_FIXED_REPAIR_STOP","V4_PUBLIC_RX_CHAIN","V4_PUBLIC_TX_CHAIN",
           "V4_PUBLIC_FEC2_RX_CAP","WBD_DUAL_TCP_WIRE","V4_PUBLIC_SHARED_TUN_STOP","WBD_M0_L4_RING_OPEN",
-          "V4_PUBLIC_MULTI_NATIVE_FEC_EFFECTIVE","V4_PUBLIC_FEC2_READBACK")
+          "V4_PUBLIC_MULTI_NATIVE_FEC_EFFECTIVE","V4_PUBLIC_FEC2_READBACK",
+          "WBD_FEC_FIXED6_DENSE","WBD_FEC_FIXED6_DENSE_STOP")
 
 def origin():
     with socket.socket() as server:
@@ -84,7 +89,7 @@ def consumer(seconds):
     except OSError as e:
         error=e.__class__.__name__
     end=time.monotonic()
-    print(json.dumps({"bytes":seen,"measurement_s":end-start,
+    print(json.dumps({"bytes":seen,"measurement_s":end-start,"monotonic_start_s":start,"monotonic_end_s":end,
         "mbps":seen*8/seconds/1e6,"steady_mbps":steady*8/max(1,seconds-4)/1e6,
         "steady_bytes":steady,"first_data_ms":None if first is None else (first-start)*1000,
         "complete_window":end>=deadline-.05,"error":error,"body_verified":seen>0}))
@@ -94,7 +99,7 @@ def object_bytes(index):
     off=index*251%(len(BODY)-max(OBJ_SIZES))
     return BODY[off:off+size]
 
-def origin_objects():
+def origin_objects(port=PORT):
     def serve(conn):
         with conn,conn.makefile("rb") as r:
             try:
@@ -110,7 +115,7 @@ def origin_objects():
                 pass
     with socket.socket() as server:
         server.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)
-        server.bind((ORIGIN,PORT));server.listen(OBJECTS)
+        server.bind((ORIGIN,port));server.listen(OBJECTS)
         print("ORIGIN_READY",flush=True)
         while True:
             conn,_=server.accept()
@@ -148,14 +153,16 @@ def one_object(index, address):
         error=f"{phase}/{type(e).__name__}"
     end=time.monotonic()
     return {"index":index,"size":len(expected),"bytes":received,"verified":received==len(expected) and error is None,
+            "monotonic_start_s":start,"monotonic_end_s":end,
             "elapsed_ms":round((end-start)*1000,2),
             "connected_ms":None if connected is None else round((connected-start)*1000,2),
             "first_byte_ms":None if first is None else round((first-start)*1000,2),"error":error}
 
-def objects():
+def objects(port=PORT,count=OBJECTS,wait_s=0):
+    time.sleep(wait_s)
     rows=[]
-    for i in range(OBJECTS):
-        rows.append(one_object(i,(ORIGIN,PORT)))
+    for i in range(count):
+        rows.append(one_object(i,(ORIGIN,port)))
         time.sleep(.12)
     print(json.dumps(rows,separators=(",",":")))
 
@@ -181,21 +188,26 @@ def runner(binary, obj, evidence, sha, replica, seconds):
     confirm=os.environ.get("H3135_CONFIRM")=="1"
     sweep=os.environ.get("H3136_PROFILE_SWEEP")=="1"
     compact=os.environ.get("H3137_COMPACT")=="1"
-    objects_on=sweep or compact
+    dense=os.environ.get("H3138_DENSE")=="1"
+    objects_on=sweep or compact or dense
+    capped=sweep or dense
+    measure_cpu=compact or dense
     order="ABCCBA" if confirm and not sweep else ORDER
     # Rotate the forward half across hosts; reverse the second half to balance its time position.
     if objects_on:
-        base="ABC" if compact else ORDER[:4]
+        base="ABC" if compact or dense else ORDER[:4]
         offset=(replica-1)%len(base)
         shifted=base[offset:]+base[:offset]
         order=shifted+shifted[::-1]
     scenes=SWEEP_SCENES if objects_on else {k:v for k,v in SCENES.items() if not confirm or k!="ack-clean"}
-    modes=COMPACT_MODES if compact else SWEEP_MODES if sweep else {v:(policy,label,6) for v,(policy,label) in MODES.items()}
+    modes=DENSE_MODES if dense else COMPACT_MODES if compact else SWEEP_MODES if sweep else {v:(policy,label,6) for v,(policy,label) in MODES.items()}
     result={"source":sha,"replica":replica,"arch":platform.machine(),"cpu":cpu,"order":order,"confirm":confirm,
-            "compact_timing":compact,"profile_sweep":sweep,"down_post_loss_cap_mbit":DOWN_CAP_MBIT if sweep else None,
+            "compact_timing":compact,"profile_sweep":sweep,"dense_profile_sweep":dense,
+            "down_post_loss_cap_mbit":DOWN_CAP_MBIT if capped else None,
             "seconds_per_leg":seconds,"phase":"setup","cases":[],"errors":[]}
     runtime_env=dict(os.environ,LD_LIBRARY_PATH=str(binpath))
     runtime_env.pop("WBD_FEC_IDLE_REPAIR_SPREAD",None)
+    runtime_env.pop("WBD_FEC_FIXED6_DENSE_PROFILE",None)
     root_links=[];created=[];active={};pinbase=None;mounted=False
     scratch=tempfile.TemporaryDirectory(prefix="wbd-h3134-")
     tmp=Path(scratch.name)
@@ -211,9 +223,10 @@ def runner(binary, obj, evidence, sha, replica, seconds):
     def status():
         (evidence/"receipt.json").write_text(json.dumps(result,indent=2)+"\n")
 
-    def spawn(role,where,log,*args,variant=None,app=False):
+    def spawn(role,where,log,*args,variant=None,dense_variant=None,app=False):
         spec=dict(runtime_env)
         if variant is not None:spec["WBD_FEC_IDLE_REPAIR_SPREAD"]=variant
+        if dense_variant is not None:spec["WBD_FEC_FIXED6_DENSE_PROFILE"]=dense_variant
         with log.open("w") as f:
             p=subprocess.Popen(["ip","netns","exec",ns[where],"taskset","-c",str(cpu["app" if app else where]),
                                 *map(str,args)],env=spec,stdout=f,stderr=subprocess.STDOUT,start_new_session=True)
@@ -336,9 +349,9 @@ def runner(binary, obj, evidence, sha, replica, seconds):
         run("ping","-4","-n","-c","1","-W","2",SERVER,at="c")
         run("ping","-4","-n","-c","1","-W","2",CLIENT,at="s")
         for d in ("rs","rc"):
-            rate=["rate",f"{DOWN_CAP_MBIT}mbit"] if sweep and d=="rc" else []
+            rate=["rate",f"{DOWN_CAP_MBIT}mbit"] if capped and d=="rc" else []
             run("tc","qdisc","add","dev",d,"root","netem","limit","30000" if compact else "10000","delay","200ms",*rate,at="r")
-        if sweep:
+        if capped:
             config=run("tc","qdisc","show","dev","rc",at="r").stdout
             if not re.search(rf"\brate\s+{DOWN_CAP_MBIT}(?:\.0+)?Mbit\b",config,re.I):
                 raise RuntimeError("downlink rate limiter readback did not match "+config)
@@ -369,7 +382,7 @@ def runner(binary, obj, evidence, sha, replica, seconds):
                 index=si*len(order)+leg
                 port=43000+index
                 policy,label,fec=modes[variant]
-                seed=(0x31370000 if compact else 0x31360000 if sweep else (0x31350000 if confirm else 0x31340000))+replica*1000+(
+                seed=(0x31380000 if dense else 0x31370000 if compact else 0x31360000 if sweep else (0x31350000 if confirm else 0x31340000))+replica*1000+(
                     0 if confirm or objects_on else si*10)+int(leg>=len(order)//2)
                 attempt={"scenario":name,"leg":leg,"variant":variant,"policy":label,"profile":fec,
                          "seed":seed,"stage":"start","client_port":port,"endpoint_cpus":cpu}
@@ -381,7 +394,8 @@ def runner(binary, obj, evidence, sha, replica, seconds):
                     spawn("s","s",tmp/f"s{index}.log",binpath/"wbd-v4-server","--local-ip",SERVER,
                           "--local-port","443","--tun-name","wbdfecs0","--tun-ipv4","10.66.0.1/24",
                           "--lease-pool","10.66.0.128/25","--users-file",tmp/"users.json","--full-cone=false",
-                          "--tls-cert",tmp/"tls.crt","--tls-key",tmp/"tls.key",*common,variant=policy)
+                          "--tls-cert",tmp/"tls.crt","--tls-key",tmp/"tls.key",*common,variant=policy,
+                          dense_variant=DENSE_CHOICES.get(variant) if dense else None)
                     wait("s",lambda x:"V4_PUBLIC_MULTI_SERVER_READY" in x)
                     spawn("c","c",tmp/f"c{index}.log",binpath/"wbd-v4-client","--local-ip",CLIENT,
                           "--local-port",port,"--peer-ip",SERVER,"--peer-port","443",
@@ -397,14 +411,33 @@ def runner(binary, obj, evidence, sha, replica, seconds):
                     attempt["stage"]="both_ready";attempt["route_and_peer_verified"]=True
                     spawn("origin","s",tmp/f"o{index}.log",sys.executable,"-u",SELF,"origin",app=True)
                     wait("origin",lambda x:"ORIGIN_READY" in x,8)
+                    if dense:
+                        spawn("mixed-origin","s",tmp/f"mix-origin{index}.log",sys.executable,"-u",SELF,
+                              "origin-objects",MIXED_PORT,app=True)
+                        wait("mixed-origin",lambda x:"ORIGIN_READY" in x,8)
                     install(pin_dir);ctrl(pin_dir,ack_mode,port,seed,1)
                     before=qdisc() if objects_on else None
-                    cpu_before=process_cpu() if compact else None
+                    cpu_before=process_cpu() if measure_cpu else None
+                    if dense:
+                        # Even six deadline-limited requests fit within the 32 s download.
+                        spawn("mixed-client","c",tmp/f"mix-client{index}.log",sys.executable,"-u",SELF,
+                              "objects",MIXED_PORT,MIXED_OBJECTS,6,app=True)
                     out=run("taskset","-c",str(cpu["app"]),sys.executable,SELF,"consumer",seconds,
                             at="c",timeout=seconds+7)
                     attempt["tcp"]=json.loads(out.stdout.rstrip().splitlines()[-1])
-                    if compact:
+                    if measure_cpu:
                         attempt["bulk_cpu_seconds"]=cpudiff(cpu_before,process_cpu())
+                    if dense:
+                        raw=wait("mixed-client",lambda x:x.lstrip().startswith("[") and x.rstrip().endswith("]"),3)
+                        mixed=json.loads(raw)
+                        if len(mixed)!=MIXED_OBJECTS or not all(
+                            attempt["tcp"]["monotonic_start_s"]+4<=row["monotonic_start_s"]<=row["monotonic_end_s"]
+                            <=attempt["tcp"]["monotonic_end_s"] for row in mixed
+                        ):
+                            raise RuntimeError("small-object phase was not concurrent with steady bulk")
+                        attempt["mixed_objects"]=mixed
+                        attempt["mixed_stats"]=summarize_objects(mixed)
+                        stop("mixed-client");stop("mixed-origin")
                     ctrl(pin_dir,ack_mode,port,seed,0)
                     attempt["down"]=counters(pin_dir,0);attempt["reverse"]=counters(pin_dir,1)
                     for row in ("down","reverse"):
@@ -427,11 +460,11 @@ def runner(binary, obj, evidence, sha, replica, seconds):
                         wait("origin",lambda x:"ORIGIN_READY" in x,8)
                         install(pin_dir);ctrl(pin_dir,ack_mode,port,seed^0x313601000000,1)
                         before=qdisc()
-                        cpu_before=process_cpu() if compact else None
+                        cpu_before=process_cpu() if measure_cpu else None
                         out=run("taskset","-c",str(cpu["app"]),sys.executable,SELF,"objects",
                                 at="c",timeout=OBJECTS*(OBJECT_DEADLINE+.12)+7)
                         attempt["objects"]=json.loads(out.stdout.rstrip().splitlines()[-1])
-                        if compact:
+                        if measure_cpu:
                             attempt["objects_cpu_seconds"]=cpudiff(cpu_before,process_cpu())
                         if len(attempt["objects"])!=OBJECTS:
                             raise RuntimeError("missing small-object observations")
@@ -448,6 +481,7 @@ def runner(binary, obj, evidence, sha, replica, seconds):
                     attempt["failure"]=str(exc)[:1800]
                 finally:
                     clean_filter(pin_dir)
+                    stop("mixed-client");stop("mixed-origin")
                     o_rc,o_text=stop("origin");c_rc,c_text=stop("c");s_rc,s_text=stop("s")
                     attempt["stopped"]=[c_rc,s_rc]
                     attempt["native"]={k:[line for line in log.splitlines() if any(x in line for x in SELECTED)][-24:]
@@ -466,6 +500,18 @@ def runner(binary, obj, evidence, sha, replica, seconds):
                             attempt["applied_profile_verified"]={"server":got_server,"client":got_client}
                             if not got_server or not got_client:
                                 attempt["failure"]=f"expected applied profile {fec} missing: server={got_server} client={got_client}"
+                        if dense:
+                            wanted=DENSE_CHOICES.get(variant)
+                            count=re.search(r"WBD_FEC_FIXED6_DENSE_STOP full_mtu_blocks=([1-9][0-9]*)",s_text)
+                            attempt["trimmed_full_blocks"]=int(count[1]) if count else 0
+                            cp=re.search(r"WBD_FEC_MAX_PIPELINE_STOP [^\n]*source_copied=(\d+) repair_copied=(\d+)",s_text)
+                            if cp:attempt["server_m4_copies"]={"source":int(cp[1]),"repair":int(cp[2])}
+                            if wanted is not None and (
+                                f"WBD_FEC_FIXED6_DENSE active=1 full_profile={wanted} " not in s_text or not count
+                            ):
+                                attempt["failure"]="dense profile did not apply to a genuine full block"
+                            if wanted is None and "WBD_FEC_FIXED6_DENSE active=1" in s_text:
+                                attempt["failure"]="dense profile contaminated the control"
                         if c_rc!=0 or s_rc!=0:
                             attempt["failure"]="client or server Stop did not finish normally"
                     status()
@@ -479,10 +525,14 @@ def runner(binary, obj, evidence, sha, replica, seconds):
                                        object_qdisc=attempt.get("objects_qdisc"),
                                        object_phase_start_queue=attempt.get("object_phase_start_queue"),
                                        objects_down=attempt.get("objects_down"),objects_reverse=attempt.get("objects_reverse"))
-                    if compact:
+                    if measure_cpu:
                         summary.update(bulk_cpu_seconds=attempt.get("bulk_cpu_seconds"),
                                        objects_cpu_seconds=attempt.get("objects_cpu_seconds"))
-                    prefix="H3137_LIVE_LEG " if compact else "H3136_LIVE_LEG " if sweep else "H3134_LIVE_LEG "
+                    if dense:
+                        summary.update(mixed=attempt.get("mixed_stats"),mixed_rows=attempt.get("mixed_objects"),
+                                       trimmed_full_blocks=attempt.get("trimmed_full_blocks"),
+                                       server_m4_copies=attempt.get("server_m4_copies"))
+                    prefix="H3138_LIVE_LEG " if dense else "H3137_LIVE_LEG " if compact else "H3136_LIVE_LEG " if sweep else "H3134_LIVE_LEG "
                     print(prefix+json.dumps(summary,separators=(",",":")),flush=True)
                 if "failure" in attempt:
                     raise RuntimeError(f"{name} {variant} {leg}: {attempt['failure']}")
@@ -504,8 +554,10 @@ def runner(binary, obj, evidence, sha, replica, seconds):
                         for k in ("all","eligible","dropped","pairs","first_missing","both_missing","pure_dropped","data_dropped")}
                 if objects_on:
                     metrics[label]["objects"]=summarize_objects([r for c in pairs for r in c["objects"]])
+                if dense:
+                    metrics[label]["mixed"]=summarize_objects([r for c in pairs for r in c["mixed_objects"]])
             batches[scene]=metrics
-            prefix="H3137_LIVE_SUMMARY " if compact else "H3136_LIVE_SUMMARY " if sweep else "H3134_LIVE_SUMMARY "
+            prefix="H3138_LIVE_SUMMARY " if dense else "H3137_LIVE_SUMMARY " if compact else "H3136_LIVE_SUMMARY " if sweep else "H3134_LIVE_SUMMARY "
             print(prefix+json.dumps({"scene":scene,"results":metrics},separators=(",",":")),flush=True)
         result["summary"]=batches;result["phase"]="done"
     except BaseException as exc:
@@ -526,6 +578,6 @@ def runner(binary, obj, evidence, sha, replica, seconds):
 if __name__=="__main__":
     if sys.argv[1]=="origin":origin()
     elif sys.argv[1]=="consumer":consumer(float(sys.argv[2]))
-    elif sys.argv[1]=="origin-objects":origin_objects()
-    elif sys.argv[1]=="objects":objects()
+    elif sys.argv[1]=="origin-objects":origin_objects(*map(int,sys.argv[2:]))
+    elif sys.argv[1]=="objects":objects(*map(int,sys.argv[2:]))
     else:runner(Path(sys.argv[1]),Path(sys.argv[2]),Path(sys.argv[3]),sys.argv[4],int(sys.argv[5]),float(sys.argv[6]))

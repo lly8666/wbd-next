@@ -1,4 +1,4 @@
-name: H3137 paired ARM64 FEC short-block timing
+name: H3138 ARM64 guarded full-block repair tradeoff
 on:
   push:
     branches: [experiment/m0-win-android-integration-h3085]
@@ -50,7 +50,7 @@ jobs:
           cargo +1.85.1 build --release --locked -p wbd-engine --features "$rust_features"
           cargo +1.85.1 test --release --locked -p wbd-engine --features "$rust_features" --lib v4_fixed_stream -- --test-threads=1
           mkdir -p live-bundle
-          H3137_COMPACT=1 H3133_TARGET_400MS=1 H3132_TRIALS=1200 \
+          H3137_COMPACT=1 H3133_TARGET_400MS=1 H3132_TRIALS=600 \
             cargo +1.85.1 test --release --locked -p wbd-engine --features "$rust_features" \
             --lib h3132_idle_spread_arm_abba -- --ignored --nocapture --test-threads=1 \
             2>&1 | tee live-bundle/h3137-component.log
@@ -152,13 +152,13 @@ jobs:
           lscpu >live-evidence/lscpu.txt
           clang -O2 -g -Wall -Werror -target bpf -I/usr/include/aarch64-linux-gnu -c tools/h3134_pair_loss_tc.bpf.c -o "$RUNNER_TEMP/h3136-pair.o"
           sha256sum "$RUNNER_TEMP/h3136-pair.o" tools/h3134_pair_loss_tc.bpf.c | tee live-evidence/fixture-sha256.txt
-          sudo -n env GITHUB_ACTIONS=true H3134_BPFTOOL="$bpftool_path" H3137_COMPACT=1 python3 -u tools/h3134_duplex_fec.py \
+          sudo -n env GITHUB_ACTIONS=true H3134_BPFTOOL="$bpftool_path" H3138_DENSE=1 python3 -u tools/h3134_duplex_fec.py \
             "$RUNNER_TEMP/live-bundle" "$RUNNER_TEMP/h3136-pair.o" "$GITHUB_WORKSPACE/live-evidence" \
             "$binary_source" "$REPLICA" 32 2>&1 | tee live-evidence/live.log
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: h3137-compact-arm-${{ matrix.replica }}
+          name: h3138-full-block-arm-${{ matrix.replica }}
           path: live-evidence/
           if-no-files-found: warn
           retention-days: 21

@@ -154,6 +154,7 @@ pub struct Fec2Owner {
     limits: Limits, rtt_ns: Option<u64>, last_rtt_at: Option<MonoNs>,
     next_block: u64, open: [Option<Open>;6], open_bytes: usize,
     interleave_depth:usize, class_turn:[usize;3],
+    dense_full_repair_profile:Option<Profile>, trimmed_full_mtu_blocks:u64,
     rate: [Rate;3], pending: VecDeque<ParityJob>,
     ledger: Arc<Charge>, stats: [ClassStats;3],
     stopping: bool, last_clock: MonoNs,
@@ -165,6 +166,7 @@ impl Fec2Owner {
             mode, profile, revision, limits, rtt_ns: None, last_rtt_at: None,
             next_block: 1, open: std::array::from_fn(|_| None),
             interleave_depth:1,class_turn:[0;3],
+            dense_full_repair_profile:None,trimmed_full_mtu_blocks:0,
             open_bytes: 0, rate: std::array::from_fn(|_| Rate::default()),
             pending: VecDeque::with_capacity(limits.pending_jobs),
             ledger: Arc::new(Charge::default()),
@@ -214,6 +216,20 @@ impl Fec2Owner {
         self.interleave_depth=depth;
         self.class_turn=[0;3];
     }
+    // One startup-only policy. M1 keeps the source assignment and the
+    // selected Fixed6 profile; only completed MTU-class blocks may use
+    // fewer rows. Short/Small/Medium blocks keep their original shape.
+    pub(crate) fn set_dense_full_repair_profile(&mut self,profile:Profile)->Option<()>{
+        if self.next_block!=1||self.mode!=FecMode::Normal||self.profile!=Profile::Maximum||
+            !matches!(profile,Profile::High|Profile::Strong){return None}
+        self.dense_full_repair_profile=Some(profile);
+        Some(())
+    }
+    pub(crate) fn dense_full_repair_profile(&self,class:Class,k:u8)->Option<Profile>{
+        self.dense_full_repair_profile.filter(|_|self.mode==FecMode::Normal&&
+            class==Class::Mtu&&usize::from(k)==SOURCE_MAX)
+    }
+    pub(crate) fn trimmed_full_mtu_blocks(&self)->u64{self.trimmed_full_mtu_blocks}
     pub(crate) fn pipeline_deadline(&self,include_pending:bool)->Option<MonoNs>{
         self.open.iter().filter_map(|o|o.as_ref().map(|b|b.deadline))
             .chain(self.pending.front().filter(|_|include_pending)
@@ -246,7 +262,13 @@ impl Fec2Owner {
         let Some(open)=self.open[slot].take() else{return};
         self.open_bytes -= open.charge;
         let k = open.sources.len() as u8;
-        let r = open.profile.redundancy(k);
+        let repair_profile=if open.profile==Profile::Maximum{
+            self.dense_full_repair_profile(class,k).unwrap_or(open.profile)
+        }else{open.profile};
+        if repair_profile!=open.profile{
+            self.trimmed_full_mtu_blocks=self.trimmed_full_mtu_blocks.saturating_add(1);
+        }
+        let r = repair_profile.redundancy(k);
         let st = &mut self.stats[idx];
         st.closed += 1;
         st.k_hist[k as usize] += 1;

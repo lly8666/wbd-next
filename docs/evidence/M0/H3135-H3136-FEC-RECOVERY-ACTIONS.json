@@ -1,0 +1,1409 @@
+{
+  "schema_version": 1,
+  "h3135": {
+    "run": 51384928796,
+    "product": "a33ebc3b890b7843630e0789ce70b2ab6c55ed18",
+    "harness": "565930def036ac5dcff1c8db96bb4e34ca78450a",
+    "job_ids": [
+      158764095871,
+      158764096569,
+      158764096321
+    ],
+    "rtt_probe_ms": [
+      [
+        400,
+        400,
+        400,
+        400,
+        400
+      ],
+      [
+        400,
+        400,
+        400,
+        400,
+        408
+      ],
+      [
+        400,
+        400,
+        400,
+        400,
+        400
+      ]
+    ],
+    "data_window_s": 32,
+    "all_verified": 36,
+    "scenes": {
+      "ack-iid5": {
+        "modes": {
+          "A": {
+            "exact_paired_pct": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "median_paired_pct": 0,
+            "median_steady_mbps": 171.694529375,
+            "wins": 0
+          },
+          "B": {
+            "exact_paired_pct": [
+              0.6013417861403081,
+              2.984289448215538,
+              4708.616555508593,
+              5.817185345558062,
+              -5.562686953973561,
+              -6.031969708097495
+            ],
+            "median_paired_pct": 1.792815617177923,
+            "median_steady_mbps": 171.394870125,
+            "wins": 4
+          },
+          "C": {
+            "exact_paired_pct": [
+              -1.8162798834304938,
+              -5.537075059592189,
+              4494.020114372374,
+              -20.00506760401849,
+              1.0833804844643247,
+              1.5503693867410462
+            ],
+            "median_paired_pct": -0.3664496994830846,
+            "median_steady_mbps": 165.123588875,
+            "wins": 3
+          }
+        },
+        "loss": {
+          "down": 0.20112794481490412,
+          "paired_conditional": 0.9783053218489578,
+          "reverse_pure": 0.05670146137787056,
+          "reverse_payload": 0
+        }
+      },
+      "reverse-pair20": {
+        "modes": {
+          "A": {
+            "exact_paired_pct": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "median_paired_pct": 0,
+            "median_steady_mbps": 179.178892625,
+            "wins": 0
+          },
+          "B": {
+            "exact_paired_pct": [
+              -11.186848118772218,
+              -87.08712324479364,
+              -7.044954312305518,
+              26.457438690763713,
+              23.639908637684016,
+              -2.0149314557769804
+            ],
+            "median_paired_pct": -4.529942884041249,
+            "median_steady_mbps": 171.37510250000003,
+            "wins": 2
+          },
+          "C": {
+            "exact_paired_pct": [
+              -8.40040545839158,
+              -25.370967952258326,
+              8.740364987204497,
+              38.58238425630962,
+              14.220246496646327,
+              -0.8069823529897269
+            ],
+            "median_paired_pct": 3.966691317107385,
+            "median_steady_mbps": 180.506100625,
+            "wins": 3
+          }
+        },
+        "loss": {
+          "down": 0.20101496597005403,
+          "paired_conditional": 0.9782808360182402,
+          "reverse_pure": 0.20016846776513128,
+          "reverse_payload": 0.19848006076122515
+        }
+      }
+    },
+    "github_artifacts": [
+      {
+        "id": 17686021596,
+        "name": "h3135-confirm-arm-1",
+        "size": 13822,
+        "digest": "sha256:72af046507677e53d77b5e47ce68db945acb47ee1a61012fcaf4fac579fad203",
+        "expires": "2027-01-13T16:50:42Z"
+      },
+      {
+        "id": 17684767366,
+        "name": "h3135-confirm-arm-2",
+        "size": 13820,
+        "digest": "sha256:e1138cc85b810e0dd4f27863c8a32a46344939d5eab30ee9224f3b1d2db7b25b",
+        "expires": "2027-01-13T16:50:46Z"
+      },
+      {
+        "id": 17683364722,
+        "name": "h3135-confirm-arm-3",
+        "size": 13619,
+        "digest": "sha256:6149804c50b95588abe80d9b8832ec2f0a50922d0adc2f9092c579b4f4fd0616",
+        "expires": "2027-01-13T16:50:37Z"
+      }
+    ]
+  },
+  "h3136": {
+    "run": 51388209179,
+    "product": "a33ebc3b890b7843630e0789ce70b2ab6c55ed18",
+    "harness": "c79a7e041f83a4b5a400bbb9f9360f454363498f",
+    "source_artifact_run": 51381620060,
+    "cap": {
+      "down_post_loss_cap_mbit": 100,
+      "qdisc": "qdisc netem 8002: root refcnt 5 limit 10000 delay 200ms rate 100Mbit"
+    },
+    "jobs": [
+      {
+        "id": 158775597676,
+        "rtt": [
+          400,
+          401,
+          400,
+          400,
+          401
+        ],
+        "legs": 16
+      },
+      {
+        "id": 158775606590,
+        "rtt": [
+          400,
+          400,
+          400,
+          400,
+          400
+        ],
+        "legs": 16
+      },
+      {
+        "id": 158775600100,
+        "rtt": [
+          400,
+          406,
+          401,
+          400,
+          400
+        ],
+        "legs": 16
+      }
+    ],
+    "accepted": 48,
+    "objects": {
+      "n": 576,
+      "complete": 569,
+      "failed": 7,
+      "late": 324,
+      "p50": 1201.24,
+      "p95": 2241.15,
+      "firstP95": 1801.59
+    },
+    "scenes": {
+      "reverse-iid5": {
+        "modes": {
+          "A": {
+            "label": "P2-Fixed6",
+            "profile": 6,
+            "steady_median": 43.562,
+            "med_change6": 0,
+            "wins6": 0,
+            "med_change5": -8.7,
+            "wins5": 1,
+            "objects": {
+              "n": 72,
+              "complete": 72,
+              "failed": 0,
+              "late": 37,
+              "p50": 1201.06,
+              "p95": 1239.84,
+              "firstP95": 839
+            },
+            "by_size": {
+              "2KiB": {
+                "n": 36,
+                "complete": 36,
+                "failed": 0,
+                "late": 1,
+                "p50": 800.96,
+                "p95": 839.19,
+                "firstP95": 839.15
+              },
+              "12KiB": {
+                "n": 36,
+                "complete": 36,
+                "failed": 0,
+                "late": 36,
+                "p50": 1214.19,
+                "p95": 1626.48,
+                "firstP95": 826.63
+              }
+            },
+            "max_start_queue": 3,
+            "bytes": 909166962,
+            "egress_bytes": 1967091657,
+            "mean_egress_rate_mbps": 81.96,
+            "steady_valid": 6,
+            "qdisc": {
+              "pkt": 1514274,
+              "drop": 2658,
+              "drop_pct": 0.1752,
+              "per_leg_max": 756,
+              "object_drop": 0
+            },
+            "pairs": [
+              {
+                "id": 158775597676,
+                "seed": 825623528,
+                "steady": 43.54836885714286,
+                "base": 43.54836885714286,
+                "versus6": 0,
+                "versus5": -9.78012446304658,
+                "p95_diff": 0,
+                "fail_diff": 0,
+                "fail": 0,
+                "drop": 537,
+                "observed_outer_packets": 323797,
+                "data_bytes": 155090252,
+                "tcp_full": true
+              },
+              {
+                "id": 158775597676,
+                "seed": 825623529,
+                "steady": 43.52544114285714,
+                "base": 43.52544114285714,
+                "versus6": 0,
+                "versus5": -9.865233952335794,
+                "p95_diff": 0,
+                "fail_diff": 0,
+                "fail": 0,
+                "drop": 442,
+                "observed_outer_packets": 324186,
+                "data_bytes": 155598540,
+                "tcp_full": true
+              },
+              {
+                "id": 158775606590,
+                "seed": 825624528,
+                "steady": 43.575284,
+                "base": 43.575284,
+                "versus6": 0,
+                "versus5": -7.588978986072236,
+                "p95_diff": 0,
+                "fail_diff": 0,
+                "fail": 0,
+                "drop": 460,
+                "observed_outer_packets": 323923,
+                "data_bytes": 155626452,
+                "tcp_full": true
+              },
+              {
+                "id": 158775606590,
+                "seed": 825624529,
+                "steady": 43.662010571428574,
+                "base": 43.662010571428574,
+                "versus6": 0,
+                "versus5": 16.001024065540182,
+                "p95_diff": 0,
+                "fail_diff": 0,
+                "fail": 0,
+                "drop": 463,
+                "observed_outer_packets": 324203,
+                "data_bytes": 155929938,
+                "tcp_full": true
+              },
+              {
+                "id": 158775600100,
+                "seed": 825625528,
+                "steady": 37.27581142857142,
+                "base": 37.27581142857142,
+                "versus6": 0,
+                "versus5": -20.620793244601,
+                "p95_diff": 0,
+                "fail_diff": 0,
+                "fail": 0,
+                "drop": 0,
+                "observed_outer_packets": 277364,
+                "data_bytes": 131843495,
+                "tcp_full": true
+              },
+              {
+                "id": 158775600100,
+                "seed": 825625529,
+                "steady": 43.60917714285714,
+                "base": 43.60917714285714,
+                "versus6": 0,
+                "versus5": -7.616301565062711,
+                "p95_diff": 0,
+                "fail_diff": 0,
+                "fail": 0,
+                "drop": 756,
+                "observed_outer_packets": 323187,
+                "data_bytes": 155078285,
+                "tcp_full": true
+              }
+            ]
+          },
+          "B": {
+            "label": "P2-Fixed5",
+            "profile": 5,
+            "steady_median": 47.179,
+            "med_change6": 9.54,
+            "wins6": 5,
+            "med_change5": 0,
+            "wins5": 0,
+            "objects": {
+              "n": 72,
+              "complete": 72,
+              "failed": 0,
+              "late": 42,
+              "p50": 1201.26,
+              "p95": 2204.03,
+              "firstP95": 1801.12
+            },
+            "by_size": {
+              "2KiB": {
+                "n": 36,
+                "complete": 36,
+                "failed": 0,
+                "late": 6,
+                "p50": 802.15,
+                "p95": 2203.11,
+                "firstP95": 1802.76
+              },
+              "12KiB": {
+                "n": 36,
+                "complete": 36,
+                "failed": 0,
+                "late": 36,
+                "p50": 1201.5,
+                "p95": 3404.94,
+                "firstP95": 839.76
+              }
+            },
+            "max_start_queue": 2,
+            "bytes": 973030790,
+            "egress_bytes": 1877395640,
+            "mean_egress_rate_mbps": 78.22,
+            "steady_valid": 6,
+            "qdisc": {
+              "pkt": 1445659,
+              "drop": 1722,
+              "drop_pct": 0.119,
+              "per_leg_max": 916,
+              "object_drop": 0
+            },
+            "pairs": [
+              {
+                "id": 158775597676,
+                "seed": 825623528,
+                "steady": 48.269152,
+                "base": 43.54836885714286,
+                "versus6": 10.840321386877449,
+                "versus5": 0,
+                "p95_diff": 2218.7400000000002,
+                "fail_diff": 0,
+                "fail": 0,
+                "drop": 414,
+                "observed_outer_packets": 316296,
+                "data_bytes": 170945431,
+                "tcp_full": true
+              },
+              {
+                "id": 158775597676,
+                "seed": 825623529,
+                "steady": 48.28929285714286,
+                "base": 43.52544114285714,
+                "versus6": 10.944982036253315,
+                "versus5": 0,
+                "p95_diff": 961.6200000000001,
+                "fail_diff": 0,
+                "fail": 0,
+                "drop": 227,
+                "observed_outer_packets": 313647,
+                "data_bytes": 169951066,
+                "tcp_full": true
+              },
+              {
+                "id": 158775606590,
+                "seed": 825624528,
+                "steady": 47.153774,
+                "base": 43.575284,
+                "versus6": 8.212201210208958,
+                "versus5": 0,
+                "p95_diff": 452.16999999999985,
+                "fail_diff": 0,
+                "fail": 0,
+                "drop": 916,
+                "observed_outer_packets": 311624,
+                "data_bytes": 167102534,
+                "tcp_full": true
+              },
+              {
+                "id": 158775606590,
+                "seed": 825624529,
+                "steady": 37.639332,
+                "base": 43.662010571428574,
+                "versus6": -13.793864489075258,
+                "versus5": 0,
+                "p95_diff": -1234.85,
+                "fail_diff": 0,
+                "fail": 0,
+                "drop": 0,
+                "observed_outer_packets": 247435,
+                "data_bytes": 132461048,
+                "tcp_full": true
+              },
+              {
+                "id": 158775600100,
+                "seed": 825625528,
+                "steady": 46.95916342857142,
+                "base": 37.27581142857142,
+                "versus6": 25.977575346831582,
+                "versus5": 0,
+                "p95_diff": 0.3200000000001637,
+                "fail_diff": 0,
+                "fail": 0,
+                "drop": 0,
+                "observed_outer_packets": 310261,
+                "data_bytes": 166245784,
+                "tcp_full": true
+              },
+              {
+                "id": 158775600100,
+                "seed": 825625529,
+                "steady": 47.20440714285714,
+                "base": 43.60917714285714,
+                "versus6": 8.244205086059209,
+                "versus5": 0,
+                "p95_diff": 2178.23,
+                "fail_diff": 0,
+                "fail": 0,
+                "drop": 165,
+                "observed_outer_packets": 306837,
+                "data_bytes": 166324927,
+                "tcp_full": true
+              }
+            ]
+          },
+          "C": {
+            "label": "P2-Fixed4",
+            "profile": 4,
+            "steady_median": 51.113,
+            "med_change6": 17.29,
+            "wins6": 4,
+            "med_change5": 7.86,
+            "wins5": 5,
+            "objects": {
+              "n": 72,
+              "complete": 72,
+              "failed": 0,
+              "late": 40,
+              "p50": 1201.15,
+              "p95": 2202.26,
+              "firstP95": 1666.56
+            },
+            "by_size": {
+              "2KiB": {
+                "n": 36,
+                "complete": 36,
+                "failed": 0,
+                "late": 4,
+                "p50": 813.93,
+                "p95": 2202.26,
+                "firstP95": 1801.93
+              },
+              "12KiB": {
+                "n": 36,
+                "complete": 36,
+                "failed": 0,
+                "late": 36,
+                "p50": 1202.9,
+                "p95": 2627.22,
+                "firstP95": 835.75
+              }
+            },
+            "max_start_queue": 4,
+            "bytes": 1006422718,
+            "egress_bytes": 1721141130,
+            "mean_egress_rate_mbps": 71.71,
+            "steady_valid": 6,
+            "qdisc": {
+              "pkt": 1326395,
+              "drop": 2734,
+              "drop_pct": 0.2057,
+              "per_leg_max": 951,
+              "object_drop": 0
+            },
+            "pairs": [
+              {
+                "id": 158775597676,
+                "seed": 825623528,
+                "steady": 51.140686,
+                "base": 43.54836885714286,
+                "versus6": 17.434217037527077,
+                "versus5": 5.949004449052686,
+                "p95_diff": 2212.37,
+                "fail_diff": 0,
+                "fail": 0,
+                "drop": 910,
+                "observed_outer_packets": 307913,
+                "data_bytes": 180307754,
+                "tcp_full": true
+              },
+              {
+                "id": 158775597676,
+                "seed": 825623529,
+                "steady": 52.013445142857144,
+                "base": 43.52544114285714,
+                "versus6": 19.5012474937154,
+                "versus5": 7.712169852500561,
+                "p95_diff": 396.6300000000001,
+                "fail_diff": 0,
+                "fail": 0,
+                "drop": 0,
+                "observed_outer_packets": 300679,
+                "data_bytes": 184050457,
+                "tcp_full": true
+              },
+              {
+                "id": 158775606590,
+                "seed": 825624528,
+                "steady": 36.63858428571428,
+                "base": 43.575284,
+                "versus6": -15.918885839701524,
+                "versus5": -22.299783924581984,
+                "p95_diff": 452.1899999999998,
+                "fail_diff": 0,
+                "fail": 0,
+                "drop": 0,
+                "observed_outer_packets": 217363,
+                "data_bytes": 129669024,
+                "tcp_full": true
+              },
+              {
+                "id": 158775606590,
+                "seed": 825624529,
+                "steady": 40.650498,
+                "base": 43.662010571428574,
+                "versus6": -6.897329124369822,
+                "versus5": 8.000051648100449,
+                "p95_diff": -810.7400000000002,
+                "fail_diff": 0,
+                "fail": 0,
+                "drop": 0,
+                "observed_outer_packets": 231778,
+                "data_bytes": 143096658,
+                "tcp_full": true
+              },
+              {
+                "id": 158775600100,
+                "seed": 825625528,
+                "steady": 53.886044285714284,
+                "base": 37.27581142857142,
+                "versus6": 44.56035219775614,
+                "versus5": 14.750860857389835,
+                "p95_diff": -1.449999999999818,
+                "fail_diff": 0,
+                "fail": 0,
+                "drop": 873,
+                "observed_outer_packets": 310012,
+                "data_bytes": 189774622,
+                "tcp_full": true
+              },
+              {
+                "id": 158775600100,
+                "seed": 825625529,
+                "steady": 51.08628,
+                "base": 43.60917714285714,
+                "versus6": 17.145709566243326,
+                "versus5": 8.223539055145723,
+                "p95_diff": -0.40000000000009095,
+                "fail_diff": 0,
+                "fail": 0,
+                "drop": 951,
+                "observed_outer_packets": 294042,
+                "data_bytes": 179524203,
+                "tcp_full": true
+              }
+            ]
+          },
+          "D": {
+            "label": "Window-Fixed5",
+            "profile": 5,
+            "steady_median": 48.341,
+            "med_change6": 12.1,
+            "wins6": 5,
+            "med_change5": 2.73,
+            "wins5": 4,
+            "objects": {
+              "n": 72,
+              "complete": 70,
+              "failed": 2,
+              "late": 40,
+              "p50": 1201.21,
+              "p95": 2646,
+              "firstP95": 1803.5
+            },
+            "by_size": {
+              "2KiB": {
+                "n": 36,
+                "complete": 34,
+                "failed": 2,
+                "late": 4,
+                "p50": 800.94,
+                "p95": 4000,
+                "firstP95": 1801.09
+              },
+              "12KiB": {
+                "n": 36,
+                "complete": 36,
+                "failed": 0,
+                "late": 36,
+                "p50": 1201.48,
+                "p95": 2646,
+                "firstP95": 1826.06
+              }
+            },
+            "max_start_queue": 3,
+            "bytes": 1007221817,
+            "egress_bytes": 1940954721,
+            "mean_egress_rate_mbps": 80.87,
+            "steady_valid": 6,
+            "qdisc": {
+              "pkt": 1494351,
+              "drop": 1520,
+              "drop_pct": 0.1016,
+              "per_leg_max": 461,
+              "object_drop": 0
+            },
+            "pairs": [
+              {
+                "id": 158775597676,
+                "seed": 825623528,
+                "steady": 41.21821142857142,
+                "base": 43.54836885714286,
+                "versus6": -5.350734114095856,
+                "versus5": -14.607550121097168,
+                "p95_diff": 974.3299999999999,
+                "fail_diff": 0,
+                "fail": 0,
+                "drop": 0,
+                "observed_outer_packets": 269026,
+                "data_bytes": 145732609,
+                "tcp_full": true
+              },
+              {
+                "id": 158775597676,
+                "seed": 825623529,
+                "steady": 50.04475828571428,
+                "base": 43.52544114285714,
+                "versus6": 14.978175916608748,
+                "versus5": 3.6353098683070684,
+                "p95_diff": -25.37999999999988,
+                "fail_diff": 0,
+                "fail": 0,
+                "drop": 135,
+                "observed_outer_packets": 328353,
+                "data_bytes": 176753453,
+                "tcp_full": true
+              },
+              {
+                "id": 158775606590,
+                "seed": 825624528,
+                "steady": 48.70937714285714,
+                "base": 43.575284,
+                "versus6": 11.782122046197419,
+                "versus5": 3.299000293925869,
+                "p95_diff": 2785.58,
+                "fail_diff": 1,
+                "fail": 1,
+                "drop": 319,
+                "observed_outer_packets": 320929,
+                "data_bytes": 173595721,
+                "tcp_full": true
+              },
+              {
+                "id": 158775606590,
+                "seed": 825624529,
+                "steady": 49.087904,
+                "base": 43.662010571428574,
+                "versus6": 12.427035213357795,
+                "versus5": 30.416512174020504,
+                "p95_diff": 562.04,
+                "fail_diff": 1,
+                "fail": 1,
+                "drop": 339,
+                "observed_outer_packets": 323638,
+                "data_bytes": 174993834,
+                "tcp_full": true
+              },
+              {
+                "id": 158775600100,
+                "seed": 825625528,
+                "steady": 47.973032,
+                "base": 37.27581142857142,
+                "versus6": 28.697485477752195,
+                "versus5": 2.1590430863845267,
+                "p95_diff": 442.28999999999996,
+                "fail_diff": 0,
+                "fail": 0,
+                "drop": 461,
+                "observed_outer_packets": 318880,
+                "data_bytes": 170974319,
+                "tcp_full": true
+              },
+              {
+                "id": 158775600100,
+                "seed": 825625529,
+                "steady": 46.471300285714285,
+                "base": 43.60917714285714,
+                "versus6": 6.563121183142839,
+                "versus5": -1.553047483308534,
+                "p95_diff": -5.180000000000064,
+                "fail_diff": 0,
+                "fail": 0,
+                "drop": 266,
+                "observed_outer_packets": 306697,
+                "data_bytes": 165171881,
+                "tcp_full": true
+              }
+            ]
+          }
+        },
+        "observed_loss": {
+          "down": 0.20005489438017054,
+          "down_pair_cond": 0.9779451109558601,
+          "reverse_pure": 0.04988889236643611,
+          "reverse_payload": 0.049005386205068044,
+          "down_objects": 0.20136840863513036,
+          "reverse_objects": 0.048551800965466026
+        }
+      },
+      "reverse-pair20": {
+        "modes": {
+          "A": {
+            "label": "P2-Fixed6",
+            "profile": 6,
+            "steady_median": 43.362,
+            "med_change6": 0,
+            "wins6": 0,
+            "med_change5": -11.73,
+            "wins5": 0,
+            "objects": {
+              "n": 72,
+              "complete": 71,
+              "failed": 1,
+              "late": 41,
+              "p50": 1201.28,
+              "p95": 2201.64,
+              "firstP95": 1801.23
+            },
+            "by_size": {
+              "2KiB": {
+                "n": 36,
+                "complete": 36,
+                "failed": 0,
+                "late": 5,
+                "p50": 813.98,
+                "p95": 2201.9,
+                "firstP95": 1803.71
+              },
+              "12KiB": {
+                "n": 36,
+                "complete": 35,
+                "failed": 1,
+                "late": 36,
+                "p50": 1203.31,
+                "p95": 1626.6,
+                "firstP95": 850.92
+              }
+            },
+            "max_start_queue": 2,
+            "bytes": 762641894,
+            "egress_bytes": 1651686104,
+            "mean_egress_rate_mbps": 68.82,
+            "steady_valid": 6,
+            "qdisc": {
+              "pkt": 1273329,
+              "drop": 1292,
+              "drop_pct": 0.1014,
+              "per_leg_max": 469,
+              "object_drop": 0
+            },
+            "pairs": [
+              {
+                "id": 158775597676,
+                "seed": 825623528,
+                "steady": 43.54057371428571,
+                "base": 43.54057371428571,
+                "versus6": 0,
+                "versus5": -4.651382040578955,
+                "p95_diff": 0,
+                "fail_diff": 0,
+                "fail": 0,
+                "drop": 469,
+                "observed_outer_packets": 323074,
+                "data_bytes": 155358371,
+                "tcp_full": true
+              },
+              {
+                "id": 158775597676,
+                "seed": 825623529,
+                "steady": 38.37999685714286,
+                "base": 38.37999685714286,
+                "versus6": 0,
+                "versus5": -17.32919488980774,
+                "p95_diff": 0,
+                "fail_diff": 0,
+                "fail": 0,
+                "drop": 0,
+                "observed_outer_packets": 283459,
+                "data_bytes": 135465077,
+                "tcp_full": true
+              },
+              {
+                "id": 158775606590,
+                "seed": 825624528,
+                "steady": 2.537666,
+                "base": 2.537666,
+                "versus6": 0,
+                "versus5": -93.60158392698827,
+                "p95_diff": 0,
+                "fail_diff": 0,
+                "fail": 0,
+                "drop": 0,
+                "observed_outer_packets": 21627,
+                "data_bytes": 9719191,
+                "tcp_full": true
+              },
+              {
+                "id": 158775606590,
+                "seed": 825624529,
+                "steady": 43.55169171428572,
+                "base": 43.55169171428572,
+                "versus6": 0,
+                "versus5": -10.656740729415093,
+                "p95_diff": 0,
+                "fail_diff": 0,
+                "fail": 0,
+                "drop": 342,
+                "observed_outer_packets": 323576,
+                "data_bytes": 155434500,
+                "tcp_full": true
+              },
+              {
+                "id": 158775600100,
+                "seed": 825625528,
+                "steady": 43.35916971428571,
+                "base": 43.35916971428571,
+                "versus6": 0,
+                "versus5": -8.594469587269026,
+                "p95_diff": 0,
+                "fail_diff": 0,
+                "fail": 0,
+                "drop": 205,
+                "observed_outer_packets": 318883,
+                "data_bytes": 153363197,
+                "tcp_full": true
+              },
+              {
+                "id": 158775600100,
+                "seed": 825625529,
+                "steady": 43.364486285714285,
+                "base": 43.364486285714285,
+                "versus6": 0,
+                "versus5": -12.812352145383265,
+                "p95_diff": 0,
+                "fail_diff": 0,
+                "fail": 1,
+                "drop": 276,
+                "observed_outer_packets": 319399,
+                "data_bytes": 153301558,
+                "tcp_full": true
+              }
+            ]
+          },
+          "B": {
+            "label": "P2-Fixed5",
+            "profile": 5,
+            "steady_median": 46.931,
+            "med_change6": 13.31,
+            "wins6": 6,
+            "med_change5": 0,
+            "wins5": 0,
+            "objects": {
+              "n": 72,
+              "complete": 70,
+              "failed": 2,
+              "late": 42,
+              "p50": 1201.28,
+              "p95": 2628.29,
+              "firstP95": 1814.9
+            },
+            "by_size": {
+              "2KiB": {
+                "n": 36,
+                "complete": 35,
+                "failed": 1,
+                "late": 6,
+                "p50": 813.99,
+                "p95": 3204.96,
+                "firstP95": 1814.9
+              },
+              "12KiB": {
+                "n": 36,
+                "complete": 35,
+                "failed": 1,
+                "late": 36,
+                "p50": 1226.2,
+                "p95": 2628.29,
+                "firstP95": 1840.82
+              }
+            },
+            "max_start_queue": 3,
+            "bytes": 978731498,
+            "egress_bytes": 1886111484,
+            "mean_egress_rate_mbps": 78.59,
+            "steady_valid": 6,
+            "qdisc": {
+              "pkt": 1452138,
+              "drop": 1575,
+              "drop_pct": 0.1083,
+              "per_leg_max": 920,
+              "object_drop": 0
+            },
+            "pairs": [
+              {
+                "id": 158775597676,
+                "seed": 825623528,
+                "steady": 45.664609142857145,
+                "base": 43.54057371428571,
+                "versus6": 4.878289942868919,
+                "versus5": 0,
+                "p95_diff": 940.8699999999999,
+                "fail_diff": 0,
+                "fail": 0,
+                "drop": 315,
+                "observed_outer_packets": 296164,
+                "data_bytes": 159971507,
+                "tcp_full": true
+              },
+              {
+                "id": 158775597676,
+                "seed": 825623529,
+                "steady": 46.42509142857143,
+                "base": 38.37999685714286,
+                "versus6": 20.961686373695755,
+                "versus5": 0,
+                "p95_diff": 1003.3200000000002,
+                "fail_diff": 0,
+                "fail": 0,
+                "drop": 0,
+                "observed_outer_packets": 302494,
+                "data_bytes": 162594816,
+                "tcp_full": true
+              },
+              {
+                "id": 158775606590,
+                "seed": 825624528,
+                "steady": 39.66084685714286,
+                "base": 2.537666,
+                "versus6": 1462.886796652627,
+                "versus5": 0,
+                "p95_diff": 39.25,
+                "fail_diff": 0,
+                "fail": 0,
+                "drop": 0,
+                "observed_outer_packets": 259334,
+                "data_bytes": 139506112,
+                "tcp_full": true
+              },
+              {
+                "id": 158775606590,
+                "seed": 825624529,
+                "steady": 48.746477428571424,
+                "base": 43.55169171428572,
+                "versus6": 11.927862064154283,
+                "versus5": 0,
+                "p95_diff": 2773.2799999999997,
+                "fail_diff": 1,
+                "fail": 1,
+                "drop": 25,
+                "observed_outer_packets": 319575,
+                "data_bytes": 172818432,
+                "tcp_full": true
+              },
+              {
+                "id": 158775600100,
+                "seed": 825625528,
+                "steady": 47.43604628571428,
+                "base": 43.35916971428571,
+                "versus6": 9.402570663352305,
+                "versus5": 0,
+                "p95_diff": 1795.7800000000002,
+                "fail_diff": 1,
+                "fail": 1,
+                "drop": 920,
+                "observed_outer_packets": 311840,
+                "data_bytes": 167091470,
+                "tcp_full": true
+              },
+              {
+                "id": 158775600100,
+                "seed": 825625529,
+                "steady": 49.73696085714286,
+                "base": 43.364486285714285,
+                "versus6": 14.695145999061188,
+                "versus5": 0,
+                "p95_diff": -2185.02,
+                "fail_diff": -1,
+                "fail": 0,
+                "drop": 315,
+                "observed_outer_packets": 324801,
+                "data_bytes": 176749161,
+                "tcp_full": true
+              }
+            ]
+          },
+          "C": {
+            "label": "P2-Fixed4",
+            "profile": 4,
+            "steady_median": 52.463,
+            "med_change6": 21.81,
+            "wins6": 6,
+            "med_change5": 7.99,
+            "wins5": 5,
+            "objects": {
+              "n": 72,
+              "complete": 71,
+              "failed": 1,
+              "late": 40,
+              "p50": 1201.17,
+              "p95": 2241.68,
+              "firstP95": 1814.23
+            },
+            "by_size": {
+              "2KiB": {
+                "n": 36,
+                "complete": 35,
+                "failed": 1,
+                "late": 4,
+                "p50": 813.92,
+                "p95": 2467.39,
+                "firstP95": 1814.23
+              },
+              "12KiB": {
+                "n": 36,
+                "complete": 36,
+                "failed": 0,
+                "late": 36,
+                "p50": 1214.28,
+                "p95": 2241.68,
+                "firstP95": 1826.15
+              }
+            },
+            "max_start_queue": 2,
+            "bytes": 1088549361,
+            "egress_bytes": 1850151660,
+            "mean_egress_rate_mbps": 77.09,
+            "steady_valid": 6,
+            "qdisc": {
+              "pkt": 1424416,
+              "drop": 281,
+              "drop_pct": 0.0197,
+              "per_leg_max": 212,
+              "object_drop": 0
+            },
+            "pairs": [
+              {
+                "id": 158775597676,
+                "seed": 825623528,
+                "steady": 53.192069714285715,
+                "base": 43.54057371428571,
+                "versus6": 22.166671627556745,
+                "versus5": 16.48423300389952,
+                "p95_diff": 940.5700000000002,
+                "fail_diff": 0,
+                "fail": 0,
+                "drop": 212,
+                "observed_outer_packets": 305733,
+                "data_bytes": 188305899,
+                "tcp_full": true
+              },
+              {
+                "id": 158775597676,
+                "seed": 825623529,
+                "steady": 49.89504971428572,
+                "base": 38.37999685714286,
+                "versus6": 30.002745701110722,
+                "versus5": 7.4743165364641095,
+                "p95_diff": 12.900000000000091,
+                "fail_diff": 0,
+                "fail": 0,
+                "drop": 14,
+                "observed_outer_packets": 283589,
+                "data_bytes": 174746648,
+                "tcp_full": true
+              },
+              {
+                "id": 158775606590,
+                "seed": 825624528,
+                "steady": 53.51652,
+                "base": 2.537666,
+                "versus6": 2008.8874580027473,
+                "versus5": 34.935394074576486,
+                "p95_diff": 1798.1,
+                "fail_diff": 1,
+                "fail": 1,
+                "drop": 0,
+                "observed_outer_packets": 310280,
+                "data_bytes": 189760949,
+                "tcp_full": true
+              },
+              {
+                "id": 158775606590,
+                "seed": 825624529,
+                "steady": 52.89318657142857,
+                "base": 43.55169171428572,
+                "versus6": 21.449212394380268,
+                "versus5": 8.506684711594502,
+                "p95_diff": 1240.6699999999998,
+                "fail_diff": 0,
+                "fail": 0,
+                "drop": 0,
+                "observed_outer_packets": 310509,
+                "data_bytes": 187253993,
+                "tcp_full": true
+              },
+              {
+                "id": 158775600100,
+                "seed": 825625528,
+                "steady": 47.35238314285714,
+                "base": 43.35916971428571,
+                "versus6": 9.209616915832619,
+                "versus5": -0.17637039637162788,
+                "p95_diff": 37.460000000000036,
+                "fail_diff": 0,
+                "fail": 0,
+                "drop": 0,
+                "observed_outer_packets": 271215,
+                "data_bytes": 166053166,
+                "tcp_full": true
+              },
+              {
+                "id": 158775600100,
+                "seed": 825625529,
+                "steady": 52.03310257142857,
+                "base": 43.364486285714285,
+                "versus6": 19.990127932335298,
+                "versus5": 4.616570201948633,
+                "p95_diff": -1785.65,
+                "fail_diff": -1,
+                "fail": 0,
+                "drop": 55,
+                "observed_outer_packets": 298713,
+                "data_bytes": 182428706,
+                "tcp_full": true
+              }
+            ]
+          },
+          "D": {
+            "label": "Window-Fixed5",
+            "profile": 5,
+            "steady_median": 48.302,
+            "med_change6": 11.16,
+            "wins6": 6,
+            "med_change5": 1.64,
+            "wins5": 3,
+            "objects": {
+              "n": 72,
+              "complete": 71,
+              "failed": 1,
+              "late": 42,
+              "p50": 1201.24,
+              "p95": 2665.12,
+              "firstP95": 1801.98
+            },
+            "by_size": {
+              "2KiB": {
+                "n": 36,
+                "complete": 35,
+                "failed": 1,
+                "late": 6,
+                "p50": 813.95,
+                "p95": 2229.3,
+                "firstP95": 1801.98
+              },
+              "12KiB": {
+                "n": 36,
+                "complete": 36,
+                "failed": 0,
+                "late": 36,
+                "p50": 1203.36,
+                "p95": 3060.97,
+                "firstP95": 1803.53
+              }
+            },
+            "max_start_queue": 4,
+            "bytes": 1026474571,
+            "egress_bytes": 1989420952,
+            "mean_egress_rate_mbps": 82.89,
+            "steady_valid": 6,
+            "qdisc": {
+              "pkt": 1531087,
+              "drop": 3187,
+              "drop_pct": 0.2077,
+              "per_leg_max": 1958,
+              "object_drop": 0
+            },
+            "pairs": [
+              {
+                "id": 158775597676,
+                "seed": 825623528,
+                "steady": 47.90240142857142,
+                "base": 43.54057371428571,
+                "versus6": 10.017846211462732,
+                "versus5": 4.900495871350974,
+                "p95_diff": 2739.29,
+                "fail_diff": 1,
+                "fail": 1,
+                "drop": 477,
+                "observed_outer_packets": 316684,
+                "data_bytes": 170401472,
+                "tcp_full": true
+              },
+              {
+                "id": 158775597676,
+                "seed": 825623529,
+                "steady": 48.81077771428571,
+                "base": 38.37999685714286,
+                "versus6": 27.177649065392238,
+                "versus5": 5.138786402574658,
+                "p95_diff": 1221.83,
+                "fail_diff": 0,
+                "fail": 0,
+                "drop": 62,
+                "observed_outer_packets": 319931,
+                "data_bytes": 172916716,
+                "tcp_full": true
+              },
+              {
+                "id": 158775606590,
+                "seed": 825624528,
+                "steady": 49.336068,
+                "base": 2.537666,
+                "versus6": 1844.1513579801278,
+                "versus5": 24.39489297267652,
+                "p95_diff": 463.2199999999998,
+                "fail_diff": 0,
+                "fail": 0,
+                "drop": 1958,
+                "observed_outer_packets": 328709,
+                "data_bytes": 175936840,
+                "tcp_full": true
+              },
+              {
+                "id": 158775606590,
+                "seed": 825624529,
+                "steady": 47.72082714285714,
+                "base": 43.55169171428572,
+                "versus6": 9.572843819529231,
+                "versus5": -2.104050056164941,
+                "p95_diff": 0.9600000000000364,
+                "fail_diff": 0,
+                "fail": 0,
+                "drop": 492,
+                "observed_outer_packets": 316245,
+                "data_bytes": 170133470,
+                "tcp_full": true
+              },
+              {
+                "id": 158775600100,
+                "seed": 825625528,
+                "steady": 46.66926514285714,
+                "base": 43.35916971428571,
+                "versus6": 7.634130105311576,
+                "versus5": -1.6164524721109852,
+                "p95_diff": 25.080000000000382,
+                "fail_diff": 0,
+                "fail": 0,
+                "drop": 173,
+                "observed_outer_packets": 317749,
+                "data_bytes": 165003192,
+                "tcp_full": true
+              },
+              {
+                "id": 158775600100,
+                "seed": 825625529,
+                "steady": 48.701669714285714,
+                "base": 43.364486285714285,
+                "versus6": 12.307728940696983,
+                "versus5": -2.0815327776676273,
+                "p95_diff": -939.0300000000002,
+                "fail_diff": -1,
+                "fail": 0,
+                "drop": 25,
+                "observed_outer_packets": 318191,
+                "data_bytes": 172082881,
+                "tcp_full": true
+              }
+            ]
+          }
+        },
+        "observed_loss": {
+          "down": 0.1999746823821766,
+          "down_pair_cond": 0.9780242986679716,
+          "reverse_pure": 0.19750091178662607,
+          "reverse_payload": 0.198062228218756,
+          "down_objects": 0.20299741602067184,
+          "reverse_objects": 0.2083858764186633
+        }
+      }
+    },
+    "github_artifacts": [
+      {
+        "id": 17687722107,
+        "name": "h3136-profile-recovery-arm-3",
+        "size": 27534,
+        "digest": "sha256:3d249e7fa0dc118f2da23d7485427fee15c61d5a5762581f600e7a2d9fb0a726",
+        "expires": "2027-01-13T17:12:29Z"
+      },
+      {
+        "id": 17687153557,
+        "name": "h3136-profile-recovery-arm-1",
+        "size": 27537,
+        "digest": "sha256:c189d6630b5f09bac99980f848b3e2a7f2b235d08e4b2406cc68c6eb6fad6345",
+        "expires": "2027-01-13T17:12:39Z"
+      },
+      {
+        "id": 17686483523,
+        "name": "h3136-profile-recovery-arm-2",
+        "size": 27747,
+        "digest": "sha256:ce5694329e72d3a17ab7f0f60d1085c5ddfb9a30ebc481edc125aee2ae833c6e",
+        "expires": "2027-01-13T17:12:33Z"
+      }
+    ]
+  },
+  "limits": [
+    "same-host sequential candidates only, no causal cross-runner CPU comparison",
+    "synthetic p=20% downlink paired erasure, reverse assumptions not field measurement",
+    "100 Mbit/s egress after model loss is a sensitivity scenario and may add queued drops",
+    "short P95 includes failed requests at their 4 s cutoff",
+    "all TCP response bytes checked at applications, no field deployment"
+  ],
+  "source_artifact_arm64": "https://github.com/lly8666/wbd-next/actions/runs/51381620060"
+}

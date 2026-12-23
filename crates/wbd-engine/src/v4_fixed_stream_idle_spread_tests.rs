@@ -59,7 +59,18 @@ fn picture(profile:u8,spread:bool,times:&[u64])->Vec<Symbol>{
 }
 
 fn picture_timing(profile:u8,timing:IdleRepairTiming,times:&[u64])->Vec<Symbol>{
+    picture_shape(profile,timing,None,times).0
+}
+
+fn picture_shape(profile:u8,timing:IdleRepairTiming,dense:Option<u8>,times:&[u64])->(Vec<Symbol>,u64) {
     let (mut stream,mut arena)=build(profile,timing);
+    if let Some(choice)=dense{
+        assert!(stream.set_dense_full_repair_profile(choice).is_some());
+        use crate::runtime::fec2_owner::Class;
+        assert_eq!(stream.owner.dense_full_repair_profile(Class::Small,16),None);
+        assert_eq!(stream.owner.dense_full_repair_profile(Class::Medium,16),None);
+        assert_eq!(stream.owner.dense_full_repair_profile(Class::Mtu,15),None);
+    }
     let mut wire=Vec::new();
     for (i,at) in times.iter().copied().enumerate(){
         due_through(&mut stream,at,&mut wire);
@@ -68,9 +79,11 @@ fn picture_timing(profile:u8,timing:IdleRepairTiming,times:&[u64])->Vec<Symbol>{
     due_through(&mut stream,times.last().unwrap()+26_000_000,&mut wire);
     assert!(stream.next_deadline().is_none());
     assert_eq!(stream.report().outstanding_jobs,0);
+    let trimmed=stream.owner.trimmed_full_mtu_blocks();
+    assert!(stream.set_dense_full_repair_profile(4).is_none());
     stream.stop();arena.stop();arena.drain_returns();
     assert_eq!(arena.report().loaned,0);
-    wire
+    (wire,trimmed)
 }
 
 #[test]
@@ -159,6 +172,26 @@ fn h3137_compact_keeps_same_rows_fills_the_short_gap_and_leaves_larger_blocks_un
     assess(&mut rs,&compact,lost,&mut bstat,0);
     assert_eq!((astat.unrecovered,bstat.unrecovered,astat.bytes),(3,0,bstat.bytes));
     assert_eq!(bstat.recovered_delays.len(),3);
+}
+
+#[test]
+fn h3138_only_full_mtu_uses_fewer_original_rs_rows(){
+    let times=(0..37).map(|i|i*80_000).collect::<Vec<_>>();
+    let (baseline,base_trimmed)=picture_shape(6,IdleRepairTiming::Original,None,&times);
+    assert_eq!(base_trimmed,0);
+    let map=|symbols:&[Symbol]|symbols.iter().map(|s|((s.block,s.index,s.repair),s.wire.clone())).collect::<BTreeMap<_,_>>();
+    let base=map(&baseline);
+    for (variant,want) in [(4,12),(5,16)]{
+        let (wire,trimmed)=picture_shape(6,IdleRepairTiming::Original,Some(variant),&times);
+        assert_eq!(trimmed,2);
+        let reference=base.iter().filter(|((block,row,repair),_)|!*repair||*block>2||*row<want)
+            .map(|(key,data)|(*key,data.clone())).collect::<BTreeMap<_,_>>();
+        assert_eq!(map(&wire),reference);
+        let mut score=Score::default();
+        let mut codec=Rs16::new();
+        assess(&mut codec,&wire,|s| !s.repair&&s.index==0,&mut score,0);
+        assert_eq!((score.source,score.repair,score.unrecovered),(37,2*u64::from(want)+7,0));
+    }
 }
 
 #[derive(Default)]

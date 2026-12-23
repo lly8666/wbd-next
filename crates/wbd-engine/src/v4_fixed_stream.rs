@@ -213,6 +213,22 @@ impl FixedStream {
     pub(crate) fn set_idle_repair_timing(&mut self,choice:IdleRepairTiming){
         if let Some(p)=self.pipeline.as_mut(){p.idle_repair_timing=choice;}
     }
+    /// Optional Normal Fixed6 shape, on an empty authenticated owner.
+    pub(crate) fn set_dense_full_repair_profile(&mut self,index:u8)->Option<()>{
+        if !self.pipeline.as_ref().is_some_and(|p|p.depth==2){return None}
+        let profile=match index {
+            4=>OwnerProfile::High,5=>OwnerProfile::Strong,_=>return None
+        };
+        self.owner.set_dense_full_repair_profile(profile)
+    }
+    fn job_codec_profile(owner:&Fec2Owner,job:&ParityJob,configured:CodecProfile)->CodecProfile{
+        if configured!=CodecProfile::Maximum{return configured}
+        match owner.dense_full_repair_profile(job.class,job.k){
+            Some(OwnerProfile::High)=>CodecProfile::High,
+            Some(OwnerProfile::Strong)=>CodecProfile::Strong,
+            _=>configured,
+        }
+    }
     pub(crate) fn pipeline_enabled(&self)->bool{self.pipeline.is_some()}
     pub(crate) fn pipeline_has_work(&self)->bool{
         self.pipeline.as_ref().is_some_and(|p|
@@ -337,6 +353,7 @@ impl FixedStream {
                     self.owner.finish_parity(job,0,false);
                     return Err(StreamError::Invalid)
                 };
+            let job_profile=Self::job_codec_profile(&self.owner,&job,job_profile);
             let prepared=match StagedParity::from_owner_job_with_workspace(
                 &mut job,job_profile,self.record_payload_budget,
                 std::mem::take(&mut self.source_scratch)
@@ -436,6 +453,7 @@ impl FixedStream {
                         }else{
                             self.owner.finish_parity(job,0,false);return Err(StreamError::Invalid)
                         };
+                    let profile=Self::job_codec_profile(&self.owner,&job,profile);
                     let prepared=match StagedParity::from_owner_job_with_workspace(
                         &mut job,profile,self.record_payload_budget,
                         std::mem::take(&mut p.source_workspace[i])){
@@ -556,6 +574,11 @@ impl FixedStream {
             eprintln!("WBD_FEC_MAX_PIPELINE_STOP depth={} source_copied={} repair_copied={} mixed_turns={} kind_switches={}",
                 p.depth,p.copied_sources,p.copied_repairs,p.mixed_turns,p.kind_switches);
             let report=self.owner.report();
+            let trimmed=self.owner.trimmed_full_mtu_blocks();
+            if trimmed!=0{
+                eprintln!("WBD_FEC_FIXED6_DENSE_STOP full_mtu_blocks={} mtu_partial_blocks={}",
+                    trimmed,report.classes[2].partial);
+            }
             let planned:u64=report.classes.iter().map(|s|s.r_planned).sum();
             let expired_jobs:u64=report.classes.iter().map(|s|s.expired_jobs).sum();
             let pressure_jobs:u64=report.classes.iter().map(|s|s.pressure_jobs).sum();

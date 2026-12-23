@@ -7106,6 +7106,15 @@ fn original_fixed_stage_source(e:&mut Entry,
                         Some("4") if profile==6=>IdleRepairTiming::Compact,
                         _=>IdleRepairTiming::Original,
                     };
+                    if profile==6{
+                        let dense=std::env::var_os("WBD_FEC_FIXED6_DENSE_PROFILE");
+                        let selected=match dense.as_deref().and_then(std::ffi::OsStr::to_str){
+                            Some("4")=>4,Some("5")=>5,_=>6,
+                        };
+                        if selected!=6&&stream.set_dense_full_repair_profile(selected).is_some(){
+                            eprintln!("WBD_FEC_FIXED6_DENSE active=1 full_profile={} generation={}",selected,e.generation);
+                        }
+                    }
                     if timing!=IdleRepairTiming::Original{
                         stream.set_idle_repair_timing(timing);
                         eprintln!("WBD_FEC_IDLE_REPAIR_SPREAD active=1 policy={timing:?} generation={}",e.generation);
