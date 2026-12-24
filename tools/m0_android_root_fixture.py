@@ -54,6 +54,15 @@ def guest(*args, timeout=20):
     return adb("shell",shlex.join(map(str,args)),timeout=timeout).strip()
 
 
+def h3147_frozen_replay():
+    return (os.environ.get("GITHUB_ACTIONS")=="true"
+            and os.environ.get("RUNNER_ENVIRONMENT")=="github-hosted"
+            and os.environ.get("GITHUB_REF")=="refs/heads/experiment/m0-win-android-integration-h3085"
+            and os.environ.get("GITHUB_EVENT_NAME")=="push"
+            and os.environ.get("GITHUB_WORKFLOW")=="H3147 exact Android remaining mode acceptance"
+            and os.environ.get("WBD_H3147_FEC_VERIFY")=="1"
+            and os.environ.get("WBD_ANDROID_ARTIFACT_SOURCE")=="62dc741bd9e62e7205d374c563356237a35f1011")
+
 def hosted():
     assert os.environ.get("GITHUB_ACTIONS")=="true" and os.environ.get("RUNNER_ENVIRONMENT")=="github-hosted"
     selected_ref=os.environ.get("GITHUB_REF")
@@ -108,7 +117,7 @@ def hosted():
                os.environ.get("GITHUB_WORKFLOW")=="H3147 cross-platform FEC defaults release" and
                os.environ.get("WBD_H3147_FEC_VERIFY")=="1" and
                os.environ.get("WBD_ANDROID_ARTIFACT_SOURCE")==os.environ.get("GITHUB_SHA"))
-    assert (h3147_fec or selected_ref==REF or integration_replay or h3089_system_dns or h3090_game
+    assert (h3147_fec or h3147_frozen_replay() or selected_ref==REF or integration_replay or h3089_system_dns or h3090_game
             or h3090_system or h3090_game_candidate or h3092_stall or h3095_tether or h3106_performance or h3108_matrix)
     assert os.environ.get("GITHUB_SHA")==run("git","rev-parse","HEAD").strip()
 
@@ -697,6 +706,9 @@ def main():
     if opts.replay_hostname_bootstrap_v6:
         assert not h3045_replay and opts.hostname_bootstrap and opts.business==["normal6-default"]
         assert opts.medium=="wifi" and opts.classic_wifi and product!=harness
+    elif h3147_frozen_replay():
+        assert product=="62dc741bd9e62e7205d374c563356237a35f1011" and product!=harness
+        assert opts.qualification_group in ("normal-auto","normal-fixed-reprobe","game4")
     elif h3045_replay:
         assert product==H3045_FROZEN_PRODUCT and opts.qualification_group in ("normal-fec","normal-auto","normal-fixed-reprobe")
     else:
@@ -780,7 +792,7 @@ def main():
                     android,linux=opts.android_native.resolve(),opts.linux_native.resolve()
                     record["native_sha256"]=native_products(android,linux,product,
                         h3045_replay_inputs=opts.out if h3045_replay else None,
-                        replay_inputs=opts.out if opts.replay_hostname_bootstrap_v6 else None)
+                        replay_inputs=opts.out if (opts.replay_hostname_bootstrap_v6 or h3147_frozen_replay()) else None)
                     if opts.business_group:
                         assert record["native_sha256"]==gate["native_sha256"],"matrix artifacts differ from successful Normal4"
                     device=record["tap"]["guest_iface"]
