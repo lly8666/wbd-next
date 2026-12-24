@@ -111,7 +111,9 @@ jobs:
           if($b.source_sha -cne $s -or $g.source_sha -cne $s -or $b.lab -ne $false){throw 'native build source/feature mismatch'}
           if((Get-FileHash xdp-build/wbd_engine.dll).Hash.ToLowerInvariant() -cne $b.dll -or (Get-FileHash xdp-build/wbd-client-embedded.exe).Hash.ToLowerInvariant() -cne $g.exe){throw 'native build file hash mismatch'}
           [ordered]@{source_sha=$s;go_source_sha=$s;features=$b.features;native_fec_acceleration=$true;lab=$false;dll=$b.dll;exe=$g.exe} | ConvertTo-Json | Set-Content xdp-build/manifest.json
-          & ./tools/m0_winxdp_release_package.ps1 -SourceSHA $s
+          $include=(Get-ChildItem xdp-packages -Recurse -Filter xdpapi.h | Where-Object {$_.Directory.Name -eq 'include'} | Select-Object -First 1).Directory.FullName
+          if(!$include){throw 'Microsoft SDK missing'}
+          & ./tools/m0_winxdp_release_package.ps1 -SourceSHA $s -UplinkSdkInclude $include -IntegratedVersion H3147
           if($LASTEXITCODE -ne 0){throw 'portable package compilation failed'}
           $out=Join-Path $PWD 'delivery'
           New-Item -ItemType Directory -Force $out | Out-Null
@@ -125,7 +127,7 @@ jobs:
             if((Get-FileHash (Join-Path $expanded $k) -Algorithm SHA256).Hash.ToLowerInvariant() -cne $m.files[$k]){throw "package content mismatch: $k"}
           }
           if($m.files['wbd-client.exe'] -cne $g.exe -or $m.files['wbd_engine.dll'] -cne $b.dll){throw 'package did not preserve same-source Go/Rust bytes'}
-          foreach($p in @('WBD.exe','wbd-client.exe','wbd_engine.dll','wintun.dll','drivers/winxdp/xdp.sys','drivers/winxdp/xdpapi.dll')){
+          foreach($p in @('WBD.exe','WBD-Uplink-Setup.exe','WBD-XDP-Bind.exe','wbd-client.exe','wbd_engine.dll','wintun.dll','drivers/winxdp/xdp.sys','drivers/winxdp/xdpapi.dll')){
             $f=[IO.File]::OpenRead((Join-Path $expanded $p))
             try {
               $reader=[IO.BinaryReader]::new($f)
@@ -140,7 +142,7 @@ jobs:
           }
           if(Get-ChildItem $expanded -Recurse -File | Where-Object {$_.Name -match '^(npcap|wpcap|packet)\.(dll|sys|exe)$'}){throw 'unexpected Npcap dependency'}
           $signature=[ordered]@{}
-          foreach($name in @('WBD.exe','wbd-client.exe','wbd_engine.dll','wintun.dll','drivers/winxdp/xdp.sys','drivers/winxdp/xdp.cat','drivers/winxdp/xdpapi.dll')){
+          foreach($name in @('WBD.exe','WBD-Uplink-Setup.exe','WBD-XDP-Bind.exe','wbd-client.exe','wbd_engine.dll','wintun.dll','drivers/winxdp/xdp.sys','drivers/winxdp/xdp.cat','drivers/winxdp/xdpapi.dll')){
             $a=Get-AuthenticodeSignature (Join-Path $expanded $name)
             $signature[$name]=[ordered]@{status=[string]$a.Status;subject=$a.SignerCertificate.Subject;thumbprint=$a.SignerCertificate.Thumbprint}
           }
@@ -149,12 +151,30 @@ jobs:
           }
           $proc=Start-Process (Join-Path $expanded 'WBD.exe') -WorkingDirectory $expanded -ArgumentList '--self-test' -Wait -PassThru
           $v=Get-Content "$expanded/gui-test-result.json" -Raw | ConvertFrom-Json
-          if($proc.ExitCode -ne 0 -or $v.source_sha -cne $s -or $v.result -cne 'PASS' -or @($v.checks).Count -lt 350){throw 'bundled Windows GUI self-test did not pass'}
+          Copy-Item "$expanded/gui-test-result.json" (Join-Path $out 'gui-test-result.json')
+          Write-Output ('GUI self-test exit='+$proc.ExitCode+' source='+$v.source_sha+' result='+$v.result+' checks='+@($v.checks).Count)
+          if($proc.ExitCode -ne 0 -or $v.source_sha -cne $s -or $v.result -cne 'PASS' -or @($v.checks).Count -lt 463){
+            Get-Content "$expanded/gui-test-result.json" -Raw | Write-Output
+            throw 'bundled Windows GUI self-test did not pass'
+          }
+          $probeProof=Join-Path $out 'uplink-chooser.json'
+          $probe=Start-Process (Join-Path $expanded 'WBD-Uplink-Setup.exe') -WorkingDirectory $expanded -ArgumentList '--self-test' -Wait -PassThru -RedirectStandardOutput $probeProof
+          $chooser=Get-Content $probeProof -Raw | ConvertFrom-Json
+          if($probe.ExitCode -ne 0 -or $chooser.result -cne 'PASS' -or $chooser.configuration_changed){throw 'packaged Hyper-V chooser failed'}
+          if(!(($v.checks|ConvertTo-Json -Compress).Contains('uplink choices visible in Windows network page'))){throw 'packaged Windows network entry not exercised'}
           $digest=(Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
           $receipt=[ordered]@{source_sha=$s;source_tree=$env:PRODUCT_TREE;workflow_sha=$env:GITHUB_SHA;run_id=$env:GITHUB_RUN_ID;arch='windows-amd64';sha256=$digest;size=(Get-Item $zip).Length;gui_self_test=$v.result;gui_checks=@($v.checks).Count;signatures=$signature;physical_nic='NOT_RUN'}
           $receipt | ConvertTo-Json -Depth 8 | Set-Content "$out/receipt.json"
           "$digest  WBD-Windows-x64-H3147.zip" | Set-Content -Encoding ascii "$out/SHA256SUMS"
           $receipt | ConvertTo-Json -Depth 8 -Compress
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h3147-windows-build-evidence
+          path: |
+            delivery/gui-test-result.json
+            delivery/uplink-chooser.json
+          if-no-files-found: warn
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: h3147-windows-x64

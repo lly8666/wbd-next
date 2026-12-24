@@ -85,6 +85,26 @@ for name in ("short.go","short_test.go","cache.go"):
     else: dest.write_bytes(data)
 print("H2212_ORIGINAL_GO_ROUTEKEY_SAME_MANIFEST_3_FILES_PASS",flush=True)
 PY
+# H3129: use the exact already-validated request and lease definitions in
+# the canonical manifest, as the Android and current Linux peer builders do.
+python3 - legacy <<'PYLEASE'
+import json, sys
+from pathlib import Path
+legacy=Path(sys.argv[1]).resolve()
+assembly=Path("r0/go_overlay/assembly").resolve()
+manifest=json.loads((assembly/"manifest-plan020-m0.json").read_text())
+sys.path.insert(0,str(assembly))
+from assemble import plan
+paths={"internal/realityfront/admission.go","internal/logicaltunnel/lease_registry.go"}
+wanted=[x for x in manifest["operations"] if x["path"] in paths]
+assert len(wanted)==len(paths) and {x["path"] for x in wanted}==paths
+assert all(x["kind"]=="replace" for x in wanted)
+spec={k:manifest[k] for k in ("schema_version","legacy_source","rust_source")}
+writes,_=plan(legacy,Path.cwd(),dict(spec,operations=wanted))
+for path,data in writes:
+    path.write_bytes(data)
+print("H3147_LINUX_EXISTING_LEASE_ASSEMBLY_TWO_SOURCE_LOCKED_FILES_PASS",flush=True)
+PYLEASE
 cp r0/go_overlay/cmd/wbd-v4-client/main.go legacy/cmd/wbd-v4-client/
 cp r0/go_overlay/cmd/wbd-v4-server/main.go legacy/cmd/wbd-v4-server/
 # Original native Go 64/65 transition boundary, malformed hard-denials and
