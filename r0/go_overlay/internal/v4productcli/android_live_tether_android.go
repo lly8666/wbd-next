@@ -244,7 +244,7 @@ func startAndroidLiveTetherSlot(scope androidLiveTetherScope,slot int,c config,t
             o.v4,e=dnsnative.StartSystem(context.Background(),uint64(scope.index),resolver,false,0,scope.name,port)
             if e==nil{
                 o.v6,e=dnsnative.StartSystem(context.Background(),uint64(scope.index),resolver,true,0,scope.name,port)
-                if e==nil{plan.DNSPort=int(port);break}
+                if e==nil{plan.DNSPort=int(port);plan.ScopedDNSInput=true;break}
                 e=errors.Join(e,o.v4.Close());o.v4=nil
             }
             if !errors.Is(e,unix.EADDRINUSE){break}

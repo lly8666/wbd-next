@@ -94,6 +94,7 @@ func startAndroidSystemDNS(plan rootjournal.SystemDNSPlan, netID uint16, generat
         log.Print("V4_PUBLIC_ANDROID_SYSTEM_DNS_PRIVATE_BIND_FAILED")
         return nil,e
     }
+	plan.ScopedTetherInput = true
 	owner, e := rootjournal.StartSystemDNS(androidOwnedIP, androidOwnedDNSFirewall, androidOwnedRouteJournal,
 		plan)
 	if e != nil {

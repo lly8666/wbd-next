@@ -56,6 +56,10 @@ type SystemDNSPlan struct {
 	RelayPort uint16 `json:",omitempty"`
 	// Old persisted plans must identify their exact unqualified rules for recovery.
 	TetherDNSPortOnly bool `json:",omitempty"`
+	// New owners delegate the marked-input RPDB selectors to each live,
+	// explicitly opted-in sharing interface. Older journals still own the
+	// historical all-interface rows and must restore them exactly.
+	ScopedTetherInput bool `json:",omitempty"`
 	// New-format owner: port-specific tether rules trigger ingress
 	// flow dissection, including reverse DNS validation. Persist the
 	// new exact reply lookups separately from historic journal rules.
@@ -199,7 +203,7 @@ func (p SystemDNSPlan) rules() []systemDNSRule {
 	// port. Keep its stable local table and priority, but never classify
 	// packets by a vendor-shared skb mark alone.
 	for _, family := range []byte{v4, v6} {
-		if p.RelayPort != 0 {
+		if p.RelayPort != 0 && !p.ScopedTetherInput {
 			mark := dnsU32(SystemDNSInputMark)
 			attrs := dnsRule{dnsAttrPriority: dnsU32(8393), dnsAttrMark: mark,
 				dnsAttrMask: mark, dnsAttrTable: dnsU32(systemDNSLocalTable), dnsAttrOrigin: {dnsOriginProtocol}}

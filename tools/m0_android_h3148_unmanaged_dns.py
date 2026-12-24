@@ -15,6 +15,8 @@ from m0_android_h3117_stock_tether_dns import stock_dns
 
 PRODUCT=os.environ["PRODUCT"]
 VERSION=os.environ["H3148_APK_VERSION"]
+POLICY=os.environ.get("H3148_POLICY","tunnel")
+assert POLICY in ("tunnel","physical","cn")
 APK=Path("candidate")/("WBD-Root-0."+VERSION+"-amd64.apk")
 LINUX=Path("linux-peer").resolve()
 PACKAGE="org.wbdnext.rootclient.h3125rxaux"
@@ -103,7 +105,7 @@ def cases(report,phase,client,zone,read,managed=False):
          (LOCAL_DNS,"explicit_other","global."+zone.excluded_nonce+".m0.test.")):
         for proto in ("udp","tcp"):
             for rr in ("A","AAAA"):
-                expected=("192.0.2.42" if rr=="A" else None) if managed else (
+                expected=(("192.0.2.41" if zone.policy=="physical" else "192.0.2.42") if rr=="A" else None) if managed else (
                     ("192.0.2.41" if rr=="A" else None) if role=="explicit_other"
                     else ("198.18.0.53" if rr=="A" else "2001:db8:79::53"))
                 # Managed authority is intentionally nonrecursive and only
@@ -152,7 +154,8 @@ def main(report):
                 f.guest("chmod","700",guest+"/testwire")
                 t.install_typed_roster_probe(guest)
                 f.ns(f.SERVER,"ip","-6","addr","add",t.OUTER6+"/64","dev","wan0","nodad")
-                zone=ManagedZone(work,"tunnel")
+                zone=ManagedZone(work,POLICY)
+                zone.prepare(private,guest)
                 with t.downstream_guest(guest,work) as (down,index,clients), t.physical_forward(down,up,True),stock_dns(down,net),zone.authorities(),counters(down,up) as read:
                     client,local6=t.add_client(clients,0,require_v6=False)
                     direct6=local6 and t.ping(client,t.OUTER6,required=None)
@@ -177,6 +180,8 @@ def main(report):
                             report["stage"]="UNMANAGED"
                             f.wait_for(lambda:"V4_PUBLIC_ANDROID_TETHER_AUTO_OFF" in log.read_text(),12,"missing opt-out receipt")
                             report["active_state"]=snapshot()
+                            if os.environ.get("H3148_EXPECT_MARK_FAILURE")!="1":
+                                assert not any(x.startswith("8393:") for x in report["active_state"]["rules"]), "global marked-input rule present without sharing"
                             unmanaged=cases(report,"unmanaged",client,zone,read)
                             if os.environ.get("H3148_MARK_TEST")=="1":
                                 with stock_collision(down):
@@ -200,17 +205,30 @@ def main(report):
                             if direct6:assert t.ping(client,t.OUTER6)
                             # Real ordinary App DNS remains managed (IPv4 answer and
                             # AAAA empty; UDP and TCP); no downstream rule changes.
-                            probe(net,"global",zone.selected_nonce,t.OK_DNS,explicit=True)
+                            probe(net,"global",zone.selected_nonce,"192.0.2.41" if POLICY=="physical" else t.OK_DNS,explicit=True)
+                            if POLICY=="cn":probe(net,"cn",zone.selected_nonce,"192.0.2.41",explicit=True)
                             report["phone_dns"]="PASS"
                             report["stage"]="MANAGED"
                             t.snap(snapfile,uid,down,index,True,16,2);t.scope_ready(log)
                             managed=cases(report,"managed",client,zone,read,managed=True)
+                            if os.environ.get("H3148_EXPECT_MARK_FAILURE")!="1":
+                                rows=[x for x in snapshot()["rules"] if x.startswith("8393:")]
+                                assert len(rows)==2 and all(("iif "+down+" ") in x for x in rows),rows
+                            if POLICY=="cn":
+                                for proto in ("udp","tcp"):
+                                    cn=query(client,LOCAL_DNS,"cn."+zone.selected_nonce+".m0.test.","A",proto,"192.0.2.41")
+                                    assert cn["pass"],cn
                             if direct6:assert not t.ping(client,t.OUTER6,required=False)
                             report["stage"]="RELEASE"
                             off=len(log.read_text())
                             t.snap(snapfile,uid,down,index,False,16,2)
                             f.wait_for(lambda:"V4_PUBLIC_ANDROID_TETHER_AUTO_OFF" in log.read_text()[off:],15,"missing release")
                             released=cases(report,"released",client,zone,read)
+                            if os.environ.get("H3148_EXPECT_MARK_FAILURE")!="1":
+                                assert not any(x.startswith("8393:") for x in snapshot()["rules"]), "sharing DNS input rule survived release"
+                                if os.environ.get("H3148_MARK_TEST")=="1":
+                                    with stock_collision(down):
+                                        assert cases(report,"marked_released",client,zone,read),"marked ordinary DNS failed after live release"
                             if direct6:assert t.ping(client,t.OUTER6)
                     report["stage"]="STOP"
                     stopped=cases(report,"stopped",client,zone,read)
@@ -225,7 +243,7 @@ def main(report):
     report.update(status="PASS",stage="COMPLETE")
 
 if __name__=="__main__":
-    report={"status":"FAIL","product":PRODUCT,"android_api":36,"physical_hardware":False}
+    report={"status":"FAIL","product":PRODUCT,"android_api":36,"physical_hardware":False,"policy":POLICY}
     try: main(report)
     except Exception as e:
         report["error"]=repr(e)[-1200:];raise

@@ -27,6 +27,7 @@ type TetherPlan struct {
  Tun,Downstream,Subnet,Lease string
  DNSAddress string
  DNSPort int
+ ScopedDNSInput bool `json:",omitempty"`
  DirectCIDRs []string `json:",omitempty"`
 }
 func(p TetherPlan) valid()bool{
@@ -35,6 +36,7 @@ func(p TetherPlan) valid()bool{
  if p.Slot != 0 {
   if (p.Version<2||p.Version>5) || p.Slot<1 || p.Slot>4 || p.DNSAddress!="" || p.DNSPort!=0&&(p.DNSPort<49152||p.DNSPort>65535) {return false}
  } else if p.Version!=1||p.LegacyPriority {return false}
+ if p.ScopedDNSInput&&(p.Slot==0||p.DNSPort==0){return false}
  if p.Slot==0&&(p.DNSPort!=0||p.DNSAddress!=""){
   a,err:=netip.ParseAddr(p.DNSAddress)
   if err!=nil||p.DNSPort<1||p.DNSPort>65535||!a.Is4()||!s.Contains(a)||a==s.Addr(){return false}
@@ -346,6 +348,7 @@ func(s *TetherOwner) remove(p TetherPlan)error{
    }
   }
  }
+ if e=changeTetherScopedDNSInput(p,false);e!=nil{return e}
  if e=s.changeRoutes(cmds,seen,false);e!=nil{return e}
  seen,e=s.state(p);if e!=nil{return e}
  for _,v:=range seen{if v{return fmt.Errorf("tether Stop readback incomplete")}}
@@ -381,6 +384,7 @@ func newTether(ip,fw Runner,fwBatch TetherFirewallBatch,path string,p TetherPlan
  if found{if e=s.remove(old);e!=nil{return fail(e)}}
  seen,e:=s.state(p);if e!=nil{return fail(e)}
  for _,v:=range seen{if v{return fail(fmt.Errorf("tether kernel state without journal"))}}
+ if found,e:=tetherScopedDNSInputState(p);e!=nil||len(found)!=0{return fail(errors.Join(e,fmt.Errorf("tether DNS input without journal")))}
  if p.platform(){
   for _,q:=range [][2]string{{"filter",p.forwardChain()},{"nat",p.natChain()}}{
    if has,e:=s.platformChainPresent(q[0],q[1]);e!=nil||has{return fail(errors.Join(e,fmt.Errorf("Android sharing chain exists without ownership")))}
@@ -389,6 +393,7 @@ func newTether(ip,fw Runner,fwBatch TetherFirewallBatch,path string,p TetherPlan
  if e=writeTether(path,p);e!=nil{return fail(e)}
  cmds:=p.commands()
  if e=s.changeRoutes(cmds,nil,true);e!=nil{return fail(errors.Join(e,s.remove(p)))}
+ if e=changeTetherScopedDNSInput(p,true);e!=nil{return fail(errors.Join(e,s.remove(p)))}
  for _,kind:=range []string{"filter6","filter","nat","proxy4","proxy6","rule6","rule"}{
   if p.platform()&&(kind=="filter"||kind=="nat"){
    if e=s.installPlatformTable(p,kind);e!=nil{return fail(errors.Join(e,s.remove(p)))}
