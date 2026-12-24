@@ -20,7 +20,7 @@ use wbd_types::{ConfigRevision,MonoNs};
 #[derive(Clone,Copy,Debug,Eq,PartialEq)]
 pub enum DriverProof { Copied, NotSent, Uncertain, Staged }
 #[derive(Clone,Copy,Debug,Eq,PartialEq)]
-pub(crate) enum IdleRepairTiming { Original, First, Window, Hybrid, Compact }
+pub(crate) enum IdleRepairTiming { Original, First, Window, Hybrid, Compact, PairAware, PairHold }
 impl IdleRepairTiming {
     fn window(self, rows:u8)->bool{
         self==Self::Window||self==Self::Hybrid&&rows>=3
@@ -28,7 +28,10 @@ impl IdleRepairTiming {
     fn first(self, rows:u8)->bool{
         self==Self::First||self==Self::Hybrid&&rows==2
     }
+    fn pair(self)->bool{matches!(self,Self::PairAware|Self::PairHold)}
 }
+const PAIR_GAP_NS:u64=1_000_000;
+const PAIR_LIFETIME_NS:u64=32_000_000;
 #[derive(Debug)]
 pub enum StreamError { Stopped, StaleRevision, Busy, Invalid, Owner(FecError), Codec(CodecError) }
 struct InFlight {
@@ -44,6 +47,7 @@ struct PipelineFlight{
     job:ParityJob,prepared:StagedParity,rows:[Vec<u8>;MAX_BATCH_ROWS],
     next:usize,end:usize,copied:u8,staged:u8,known:bool,
     repair_window:Option<RepairWindow>,
+    pair_due:Option<u64>,
 }
 impl PipelineFlight{
     fn remaining(&self)->usize{self.prepared.remaining_rows()+self.end-self.next}
@@ -52,7 +56,8 @@ impl PipelineFlight{
         if pressure{normal.min(self.job.closed_at.0.saturating_add(9_000_000))}else{normal}
     }
     fn next_repair_turn(&self,pressure:bool)->u64{
-        self.repair_window.as_ref().map_or(self.final_turn(pressure),|w|w.due.min(self.final_turn(pressure)))
+        self.repair_window.as_ref().map(|w|w.due).or(self.pair_due)
+            .map_or(self.final_turn(pressure),|due|due.min(self.final_turn(pressure)))
     }
 }
 
@@ -84,6 +89,8 @@ impl RepairWindow{
 struct MaxPipeline{
     depth:usize,flights:[Option<PipelineFlight>;2],cursor:usize,phase:usize,
     idle_repair_timing:IdleRepairTiming,
+    last_symbol:Option<(u64,u64)>,pair_credit:usize,observe_pair_order:bool,
+    close_pairs:u64,same_close_pairs:u64,deferred_turns:u64,terminal_collisions:u64,
     staged_slots:Vec<usize>,copied_sources:u64,copied_repairs:u64,
     mixed_turns:u64,kind_switches:u64,
     generated_rows:u64,expired_flight_rows:u64,
@@ -93,10 +100,25 @@ struct MaxPipeline{
 impl MaxPipeline{
     fn new(depth:usize)->Self{
         Self{depth,flights:std::array::from_fn(|_|None),cursor:0,phase:0,
-            idle_repair_timing:IdleRepairTiming::Original,staged_slots:Vec::with_capacity(32),copied_sources:0,copied_repairs:0,
+            idle_repair_timing:IdleRepairTiming::Original,last_symbol:None,pair_credit:0,
+            observe_pair_order:std::env::var_os("WBD_FEC_RECOVERY_OBSERVE").as_deref()==Some(std::ffi::OsStr::new("1")),
+            close_pairs:0,same_close_pairs:0,deferred_turns:0,terminal_collisions:0,
+            staged_slots:Vec::with_capacity(32),copied_sources:0,copied_repairs:0,
             mixed_turns:0,kind_switches:0,generated_rows:0,expired_flight_rows:0,
             source_workspace:std::array::from_fn(|_|Vec::new()),
             row_workspace:std::array::from_fn(|_|std::array::from_fn(|_|Vec::new()))}
+    }
+    fn track_order(&self)->bool{self.observe_pair_order||self.idle_repair_timing.pair()}
+    // Diagnostic on staging order only. Neither a driver readback nor a
+    // claim about when a physical link emits the corresponding frame.
+    fn note_symbol(&mut self,block:u64,now:MonoNs){
+        if let Some((old,at))=self.last_symbol{
+            if now.0.saturating_sub(at)<25_000{
+                self.close_pairs+=1;
+                self.same_close_pairs+=u64::from(old==block);
+            }
+        }
+        self.last_symbol=Some((block,now.0));
     }
     fn retire(&mut self,owner:&mut Fec2Owner,now:Option<MonoNs>){
         for i in 0..self.depth{
@@ -119,7 +141,8 @@ impl MaxPipeline{
         for rows in &mut self.row_workspace{for row in rows{row.fill(0);}}
     }
     fn waiting_for_slot(&self,owner:&Fec2Owner)->bool{
-        matches!(self.idle_repair_timing,IdleRepairTiming::Window|IdleRepairTiming::Hybrid|IdleRepairTiming::Compact)&&owner.has_ready_parity()&&
+        matches!(self.idle_repair_timing,IdleRepairTiming::Window|IdleRepairTiming::Hybrid|
+            IdleRepairTiming::Compact|IdleRepairTiming::PairHold)&&owner.has_ready_parity()&&
             self.flights[..self.depth].iter().all(Option::is_some)
     }
     fn next_deadline(&self,owner:&Fec2Owner)->Option<MonoNs>{
@@ -254,7 +277,9 @@ impl FixedStream {
         p.phase+=n;
         let rows=p.phase/d;
         p.phase%=d;
-        rows
+        // A blocked opportunity is merely a count, never an already
+        // encoded row. The existing carrier slot check still caps staging.
+        rows+std::mem::take(&mut p.pair_credit)
     }
     pub fn next_deadline(&self)->Option<MonoNs>{
         if let Some(p)=self.pipeline.as_ref(){return p.next_deadline(&self.owner)}
@@ -273,8 +298,16 @@ impl FixedStream {
         now:MonoNs,mut on_source:F)->Result<Accepted,(FecError,UniqueBuffer)>
     where F:FnMut(SourceTicket,&[u8])->bool{
         if self.stopped{return Err((FecError::Stopped,buffer))}
-        self.owner.push_source(buffer,wire,now,|first|
-            first.ticket.is_some_and(|ticket|on_source(ticket,first.frame)))
+        let accepted=self.owner.push_source(buffer,wire,now,|first|
+            first.ticket.is_some_and(|ticket|on_source(ticket,first.frame)));
+        if let Ok(a)=accepted.as_ref(){
+            if a.source_enqueued {
+                if let (Some(p),Some(ticket))=(self.pipeline.as_mut(),a.ticket){
+                    if p.track_order(){p.note_symbol(ticket.block_id,now);}
+                }
+            }
+        }
+        accepted
     }
     // W71 real own-60Mbps small-PPS: waiting for all three continuously
     // populated open groups to be empty can leave a genuinely REQUESTED
@@ -464,8 +497,14 @@ impl FixedStream {
                     let compact=p.idle_repair_timing==IdleRepairTiming::Compact;
                     let repair_window=(compact||p.idle_repair_timing.window(job.r))
                         .then(||RepairWindow::short_job(&mut job,compact)).flatten();
+                    // Hold only original unsealed repair work. No added
+                    // symbol, no extended source lifetime or frozen ciphertext.
+                    let pair_due=if p.idle_repair_timing==IdleRepairTiming::PairHold{
+                        job.expire_at.0=job.expire_at.0.max(job.closed_at.0.saturating_add(PAIR_LIFETIME_NS));
+                        Some(job.closed_at.0.saturating_add(PAIR_GAP_NS))
+                    }else{None};
                     *slot=Some(PipelineFlight{job,prepared,rows:std::mem::take(&mut p.row_workspace[i]),
-                        next:0,end:0,copied:0,staged:0,known:true,repair_window});
+                        next:0,end:0,copied:0,staged:0,known:true,repair_window,pair_due});
                 }
             }
             let slots=||(0..p.depth).map(|i|(p.cursor+i)%p.depth);
@@ -473,9 +512,17 @@ impl FixedStream {
             // If both flights are occupied and another block needs room,
             // use the original terminal turn instead of expanding its wait.
             let pressure=p.waiting_for_slot(&self.owner);
-            let due=slots().find(|&i|p.flights[i].as_ref().is_some_and(|f|
-                eligible(f)&&(now.0>=f.final_turn(pressure)||
-                    f.repair_window.is_none()&&!deadline_only)));
+            let due_ready=|f:&PipelineFlight|eligible(f)&&(now.0>=f.final_turn(pressure)||
+                f.repair_window.is_none()&&!deadline_only||
+                f.pair_due.is_some_and(|due|now.0>=due));
+            // A different ready FEC block is preferable to another symbol
+            // for the most recently staged block. The original cursor orders
+            // interchangeable alternatives. No source is held back here.
+            let distinct=if p.idle_repair_timing.pair(){
+                slots().find(|&i|p.flights[i].as_ref().is_some_and(|f|
+                    due_ready(f)&&p.last_symbol.is_none_or(|(id,_)|id!=f.job.block_id)))
+            }else{None};
+            let due=distinct.or_else(||slots().find(|&i|p.flights[i].as_ref().is_some_and(due_ready)));
             let spread_due=||slots().find(|&i|p.flights[i].as_ref().is_some_and(|f|
                 eligible(f)&&f.repair_window.as_ref().is_some_and(|w|now.0>=w.due)));
             // Finish normal due work first. With no such work, an idle
@@ -489,6 +536,23 @@ impl FixedStream {
                     f.job.r>=2&&p.idle_repair_timing.first(f.job.r)&&f.remaining()==usize::from(f.job.r)))
             };
             let Some(slot)=due.or_else(spread_due).or_else(early)else{break};
+            if p.idle_repair_timing==IdleRepairTiming::PairHold {
+                let f=p.flights[slot].as_mut().unwrap();
+                if let Some((last,at))=p.last_symbol{
+                    if last==f.job.block_id&&now.0<at.saturating_add(PAIR_GAP_NS){
+                        let final_turn=f.final_turn(pressure);
+                        if now.0<final_turn{
+                            f.pair_due=Some(at.saturating_add(PAIR_GAP_NS).min(final_turn));
+                            if !deadline_only {
+                                p.pair_credit=(p.pair_credit+limit-emitted).min(16);
+                            }
+                            p.deferred_turns+=1;
+                            break
+                        }
+                        p.terminal_collisions+=1;
+                    }
+                }
+            }
             let f=p.flights[slot].as_mut().unwrap();
             if f.next==f.end{
                 let (count,_)=f.prepared.next_quantum_reuse(&self.codec,self.record_payload_budget,
@@ -498,14 +562,18 @@ impl FixedStream {
                 f.next=0;f.end=count;
             }
             let row=(usize::from(f.job.r)-f.remaining()) as u8;
-            match on_parity(&f.rows[f.next],f.job.block_id,row,f.job.revision){
+            let block=f.job.block_id;
+            let proof=on_parity(&f.rows[f.next],block,row,f.job.revision);
+            match proof{
                 DriverProof::Copied=>{f.copied+=1;copied_now+=1;}
                 DriverProof::NotSent=>{},
                 DriverProof::Uncertain=>f.known=false,
                 DriverProof::Staged=>{f.staged+=1;p.staged_slots.push(slot);}
             }
             if let Some(w)=f.repair_window.as_mut(){w.due=now.0.saturating_add(w.spacing);}
+            if let Some(due)=f.pair_due.as_mut(){*due=now.0.saturating_add(PAIR_GAP_NS);}
             f.next+=1;emitted+=1;p.cursor=(slot+1)%p.depth;
+            if p.track_order()&&proof!=DriverProof::NotSent{p.note_symbol(block,now)}
             p.retire(&mut self.owner,None);
         }
         Ok((emitted,copied_now))
@@ -573,6 +641,10 @@ impl FixedStream {
         if let Some(mut p)=self.pipeline.take(){
             eprintln!("WBD_FEC_MAX_PIPELINE_STOP depth={} source_copied={} repair_copied={} mixed_turns={} kind_switches={}",
                 p.depth,p.copied_sources,p.copied_repairs,p.mixed_turns,p.kind_switches);
+            if p.track_order(){
+                eprintln!("WBD_FEC_PAIR_ORDER staged_close_adjacent={} same_staged_block={} deferred_turns={} terminal_collisions={}",
+                    p.close_pairs,p.same_close_pairs,p.deferred_turns,p.terminal_collisions);
+            }
             let report=self.owner.report();
             let trimmed=self.owner.trimmed_full_mtu_blocks();
             if trimmed!=0{

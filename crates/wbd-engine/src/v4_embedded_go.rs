@@ -7104,9 +7104,14 @@ fn original_fixed_stage_source(e:&mut Entry,
                         Some("2")=>IdleRepairTiming::Window,
                         Some("3")=>IdleRepairTiming::Hybrid,
                         Some("4") if profile==6=>IdleRepairTiming::Compact,
+                        Some("5") if profile==6=>IdleRepairTiming::PairAware,
+                        Some("6") if profile==6=>IdleRepairTiming::PairHold,
                         _=>IdleRepairTiming::Original,
                     };
-                    if profile==6{
+                    // The two equal-redundancy modes deliberately keep
+                    // all rows, even if an old experiment's dense flag
+                    // remains set in the server environment.
+                    if profile==6&&!matches!(timing,IdleRepairTiming::PairAware|IdleRepairTiming::PairHold){
                         let dense=std::env::var_os("WBD_FEC_FIXED6_DENSE_PROFILE");
                         let selected=match dense.as_deref().and_then(std::ffi::OsStr::to_str){
                             Some("4")=>4,Some("5")=>5,_=>6,
@@ -8962,6 +8967,14 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                     c.evicted_reorder,c.invalid_retired,
                     c.refused_bytes,c.rejected_invalid,c.rejected_capacity,
                     c.rejected_conflict,c.rejected_codec);
+                if c.recovery.enabled{
+                    let r=c.recovery;
+                    eprintln!("WBD_FEC_RECOVERY_SAMPLE role={} full_blocks={} full_missing={} partial_blocks={} partial_symbols={} partial_missing={} unknown_k_blocks={} active_at_snapshot={} non_age_full_missing={} recovered_symbols={} decode_age_bins={:?}",
+                        if rx_server_side{"server"}else{"client"},
+                        r.full_blocks,r.full_missing,r.partial_blocks,r.partial_symbols,r.partial_missing,
+                        r.unknown_k_blocks,r.active_at_snapshot,r.non_age_full_missing,
+                        r.recovered_symbols,r.decode_age_bins);
+                }
             }
             if native_tcp_rx.is_some(){
                 eprintln!("WBD_M0_TCP_INGRESS offered={} full={} disconnected={}",middle_offered,middle_full,middle_closed);

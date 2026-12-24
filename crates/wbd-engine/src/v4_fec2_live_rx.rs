@@ -37,6 +37,16 @@ pub(crate) struct FirstDelivery {
     pub block_id:u64,pub index:u8,pub recovered:bool,pub frame:Vec<u8>,
 }
 #[derive(Clone,Copy,Debug,Default,PartialEq,Eq)]
+pub(crate) struct RecoveryObservation{
+    pub enabled:bool,pub full_blocks:u64,pub full_missing:u64,
+    pub partial_blocks:u64,pub partial_symbols:u64,pub partial_missing:u64,
+    pub unknown_k_blocks:u64,pub active_at_snapshot:u64,
+    pub non_age_full_missing:u64,pub recovered_symbols:u64,
+    // From first observed symbol in this block, not network trip time.
+    // Buckets upper bound 1,2,4,8,16,32,64,>64 ms.
+    pub decode_age_bins:[u64;8],
+}
+#[derive(Clone,Copy,Debug,Default,PartialEq,Eq)]
 pub(crate) struct Fec2RxCapacityReport {
     pub peak_active:u64,
     pub peak_stored_bytes:u64,
@@ -51,9 +61,10 @@ pub(crate) struct Fec2RxCapacityReport {
     pub rejected_codec:u64,
     pub backend_scalar_decodes:u64,pub backend_native_decodes:u64,
     pub late_complete_repair_skips:u64,
+    pub recovery:RecoveryObservation,
 }
 struct LiveBlock {
-    touched:MonoNs,
+    touched:MonoNs,first_seen:MonoNs,observed_k:Option<u8>,
     sources:[Option<Vec<u8>>;fec_v2::MAX_K],
     repairs:[Option<Vec<u8>>;fec_v2::MAX_R],
     repair_count:usize,
@@ -63,7 +74,7 @@ struct LiveBlock {
 }
 impl LiveBlock {
     fn new(now:MonoNs)->Self{
-        Self{touched:now,sources:std::array::from_fn(|_|None),
+        Self{touched:now,first_seen:now,observed_k:None,sources:std::array::from_fn(|_|None),
             repairs:std::array::from_fn(|_|None),repair_count:0,
             actual_k:None,delivered:0,bytes:0}
     }
@@ -111,14 +122,20 @@ impl Fec2LiveRx{
             stopped:false,backend:BackendChoice::default(),
             highest_block:0,blocks:BTreeMap::new(),retired:BTreeMap::new(),
             touched_order:BTreeSet::new(),stored:0,evicted:0,
-            capacity_report:Fec2RxCapacityReport::default()})
+            capacity_report:Fec2RxCapacityReport{recovery:RecoveryObservation{
+                enabled:std::env::var_os("WBD_FEC_RECOVERY_OBSERVE").as_deref()==Some(std::ffi::OsStr::new("1")),
+                ..RecoveryObservation::default()},..Fec2RxCapacityReport::default()}})
     }
     pub(crate) fn configure_backend(&mut self,choice:BackendChoice){self.backend=choice;}
     pub(crate) fn active_blocks(&self)->usize{self.blocks.len()}
     pub(crate) fn stored_bytes(&self)->usize{self.stored}
     /// Lost/expired old blocks are never counted as delivered or credited.
     pub(crate) fn evicted_blocks(&self)->u64{self.evicted}
-    pub(crate) fn capacity_report(&self)->Fec2RxCapacityReport{self.capacity_report}
+    pub(crate) fn capacity_report(&self)->Fec2RxCapacityReport{
+        let mut result=self.capacity_report;
+        if result.recovery.enabled{result.recovery.active_at_snapshot=self.blocks.len() as u64;}
+        result
+    }
     pub(crate) fn record_rejection(&mut self,error:ReceiveError){
         match error{
             ReceiveError::Invalid=>self.capacity_report.rejected_invalid+=1,
@@ -138,6 +155,25 @@ impl Fec2LiveRx{
             self.stored=self.stored.saturating_sub(block.bytes);
             self.retired.insert(id,(block.delivered,block.actual_k));
             self.evicted=self.evicted.saturating_add(1);
+            if self.capacity_report.recovery.enabled{
+                // Observation at the existing retirement boundary only.
+                // A wholly unseen block is unknowable; no change to delivery
+                // or the live/retired cache. Index 15 is proof of full k=16.
+                let k=block.actual_k.or(block.observed_k).or_else(||
+                    (block.delivered&0x8000!=0).then_some(16));
+                let report=&mut self.capacity_report.recovery;
+                if let Some(k)=k{
+                    let mask=u16::MAX>>(16-k);
+                    let missing=u64::from((mask&!block.delivered).count_ones());
+                    if k==16{
+                        report.full_blocks+=1;report.full_missing+=missing;
+                        if reason!=0{report.non_age_full_missing+=missing;}
+                    }else{
+                        report.partial_blocks+=1;report.partial_symbols+=u64::from(k);
+                        report.partial_missing+=missing;
+                    }
+                }else{report.unknown_k_blocks+=1;}
+            }
             match reason{
                 0=>self.capacity_report.evicted_age+=1,
                 1=>self.capacity_report.evicted_reorder+=1,
@@ -252,6 +288,13 @@ impl Fec2LiveRx{
                 if previous.sources.iter().take(actual_k as usize)
                     .all(Option::is_some){
                     self.capacity_report.late_complete_repair_skips+=1;
+                    // The usual fast skip leaves actual_k unset. Record
+                    // its consistent shape for measurement only; do not
+                    // make it an input to packet acceptance.
+                    if self.capacity_report.recovery.enabled&&
+                        previous.sources.iter().skip(actual_k as usize).all(Option::is_none){
+                        self.blocks.get_mut(&id).unwrap().observed_k=Some(actual_k);
+                    }
                     return Ok(Vec::new())
                 }
             }
@@ -334,6 +377,7 @@ impl Fec2LiveRx{
                     self.capacity_report.refused_bytes+=1;
                     return Err(ReceiveError::Capacity)
                 }
+                let recovered_count=recovered.len() as u64;
                 for (i,frame) in recovered {
                     let bit=1u16<<i;
                     if b.delivered&bit!=0{return Err(ReceiveError::ConflictingBlock)}
@@ -343,6 +387,12 @@ impl Fec2LiveRx{
                     b.sources[i as usize]=Some(frame.clone());
                     output.push(FirstDelivery{block_id:id,index:i,
                         recovered:true,frame});
+                }
+                if self.capacity_report.recovery.enabled{
+                    let age=now.0.saturating_sub(b.first_seen.0);
+                    let bucket=[1,2,4,8,16,32,64].iter().position(|&ms|age<=ms*1_000_000).unwrap_or(7);
+                    self.capacity_report.recovery.recovered_symbols+=recovered_count;
+                    self.capacity_report.recovery.decode_age_bins[bucket]+=recovered_count;
                 }
             }
         }
@@ -411,6 +461,7 @@ mod tests {
         let mut tx=LaneTxCrypto::new_for_suite(keys(),1400,suite).unwrap();
         let mut rx=Fec2LiveRx::from_original_owner(
             epoch(),opened(suite),1400).unwrap();
+        rx.capacity_report.recovery.enabled=true;
         let a=vec![0x55u8;128];
         let b=vec![0x66u8;128];
         for (i,frame) in [a.as_slice(),b.as_slice()].iter().enumerate(){
@@ -432,6 +483,8 @@ mod tests {
         assert_eq!(rx.capacity_report().backend_scalar_decodes,0);
         assert_eq!(rx.stored_bytes(),before,"late parity must not be copied");
         assert_eq!(rx.active_blocks(),1);
+        assert_eq!(rx.blocks[&23].actual_k,None,"observation is not input to acceptance");
+        assert_eq!(rx.blocks[&23].observed_k,Some(2));
         // A separately authenticated later source still advances normally.
         let next=fec_v2::source_owned(24,0,&a,1369).unwrap();
         let mut next_wire=seal(&mut tx,2,&next);
@@ -474,6 +527,7 @@ mod tests {
     #[test]
     fn m0_fec2_live_rx_fixed_slots_noncontiguous_rows_recover_once(){
         let mut rx=Fec2LiveRx::from_authenticated_scope(epoch(),1400).unwrap();
+        rx.capacity_report.recovery.enabled=true;
         let frames=[vec![0x11u8;128],vec![0x22u8;125],
                     vec![0x33u8;130],vec![0x44u8;127]];
         let refs=frames.iter().map(Vec::as_slice).collect::<Vec<_>>();
@@ -495,6 +549,11 @@ mod tests {
         assert_eq!(rx.blocks[&7].repair_count,2);
         assert_eq!(rx.capacity_report().backend_scalar_decodes+
                    rx.capacity_report().backend_native_decodes,1);
+        assert_eq!(rx.capacity_report().recovery.recovered_symbols,2);
+        assert_eq!(rx.capacity_report().recovery.decode_age_bins,[2,0,0,0,0,0,0,0]);
+        rx.retire_one(7,0);
+        let r=rx.capacity_report().recovery;
+        assert_eq!((r.partial_blocks,r.partial_symbols,r.partial_missing),(1,4,0));
         rx.stop();
     }
     #[test]
@@ -534,6 +593,28 @@ mod tests {
         assert_eq!(rx.consume(epoch(),&mut seal(&mut tx,2,&invalid),
             MonoNs(late+4)),Err(ReceiveError::Invalid));
         rx.stop();
+    }
+    #[test]
+    fn h3140_observation_counts_only_known_shapes_and_existing_retirement(){
+        let mut rx=Fec2LiveRx::from_authenticated_scope(epoch(),1400).unwrap();
+        rx.capacity_report.recovery.enabled=true;
+        let mut full=LiveBlock::new(MonoNs(1));
+        full.actual_k=Some(16);
+        full.delivered=0x7fff;
+        let mut unknown=LiveBlock::new(MonoNs(2));
+        unknown.delivered=1;
+        let mut partial=LiveBlock::new(MonoNs(3));
+        partial.observed_k=Some(3);
+        partial.delivered=0b101;
+        rx.blocks.insert(1,full);rx.blocks.insert(2,unknown);rx.blocks.insert(3,partial);
+        assert_eq!(rx.capacity_report().recovery.active_at_snapshot,3);
+        rx.retire_one(1,2);rx.retire_one(2,0);rx.retire_one(3,0);
+        let r=rx.capacity_report().recovery;
+        assert_eq!((r.full_blocks,r.full_missing,r.non_age_full_missing),(1,1,1));
+        assert_eq!((r.unknown_k_blocks,r.partial_blocks,r.partial_symbols,r.partial_missing),(1,1,3,1));
+        assert_eq!(r.active_at_snapshot,0);
+        assert_eq!(rx.retired.get(&1),Some(&(0x7fff,Some(16))));
+        assert_eq!(rx.retired.get(&3),Some(&(0b101,None)));
     }
     #[test]
     fn m0_fec2_350mbps_bounded_touch_index_retirement_no_full_scan(){

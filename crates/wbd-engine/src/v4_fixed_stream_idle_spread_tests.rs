@@ -76,7 +76,8 @@ fn picture_shape(profile:u8,timing:IdleRepairTiming,dense:Option<u8>,times:&[u64
         due_through(&mut stream,at,&mut wire);
         source(&mut stream,&mut arena,at,i,&mut wire);
     }
-    due_through(&mut stream,times.last().unwrap()+26_000_000,&mut wire);
+    due_through(&mut stream,times.last().unwrap()+
+        if timing==IdleRepairTiming::PairHold{45_000_000}else{26_000_000},&mut wire);
     assert!(stream.next_deadline().is_none());
     assert_eq!(stream.report().outstanding_jobs,0);
     let trimmed=stream.owner.trimmed_full_mtu_blocks();
@@ -345,6 +346,103 @@ fn h3132_idle_spread_arm_abba(){
                     trials,s.source,s.repair,s.bytes,s.source_erased,s.unrecovered,s.recovered_delays.len(),
                     p95,s.paired_same_block,s.native_blocks,cpu,elapsed);
             }
+        }
+    }
+}
+
+// Exact erasure probability conditional on the observed ordinary staging
+// schedule. The synthetic pair model permits at most two adjacent symbols in
+// one group. Cross-block pairs have isolated marginals within each block.
+// This removes Monte Carlo noise when Maximum's residual loss is very rare.
+fn h3140_dist(n:usize,pairs:usize)->Vec<f64>{
+    let mut d=vec![1.0];
+    let grow=|old:Vec<f64>,step:&[f64]|{
+        let mut next=vec![0.0;old.len()+step.len()-1];
+        for (i,p) in old.iter().enumerate(){for (j,q) in step.iter().enumerate(){next[i+j]+=p*q;}}
+        next
+    };
+    for _ in 0..pairs{d=grow(d,&[0.79568,0.00864,0.19568]);}
+    for _ in 0..n-2*pairs{d=grow(d,&[0.8,0.2]);}
+    d
+}
+fn h3140_tail(d:&[f64],minimum:usize)->f64{d.iter().skip(minimum).sum()}
+#[derive(Default)]
+struct PairShape{k:usize,r:usize,pairs:usize,paired_sources:usize}
+fn h3140_expected(wire:&[Symbol])->(usize,usize,usize,f64,f64,u64){
+    let mut groups=BTreeMap::<u64,PairShape>::new();
+    for s in wire{
+        let b=groups.entry(s.block).or_default();
+        if s.repair{b.r+=1}else{b.k+=1}
+    }
+    let mut i=0;
+    let mut pairs=0;
+    while i+1<wire.len(){
+        if wire[i+1].at-wire[i].at<25_000{
+            let (a,b)=(&wire[i],&wire[i+1]);
+            if a.block==b.block {
+                let row=groups.get_mut(&a.block).unwrap();
+                row.pairs+=1;
+                row.paired_sources+=usize::from(!a.repair)+usize::from(!b.repair);
+                pairs+=1;
+            }
+            i+=2;
+        }else{i+=1;}
+    }
+    let mut symbols=0;
+    let mut parity=0;
+    let mut missing=0.0;
+    let mut failures=0.0;
+    for b in groups.values(){
+        assert!(b.k>0);
+        let n=b.k+b.r;
+        failures+=h3140_tail(&h3140_dist(n,b.pairs),b.r+1);
+        // P(other in same group erased | source erased) = 0.9784.
+        if b.paired_sources!=0{
+            let d=h3140_dist(n-2,b.pairs-1);
+            let joint=0.2*(0.0216*h3140_tail(&d,b.r)+
+                           0.9784*h3140_tail(&d,b.r.saturating_sub(1)));
+            missing+=b.paired_sources as f64*joint;
+        }
+        if b.k>b.paired_sources{
+            missing+=(b.k-b.paired_sources) as f64*0.2*
+                     h3140_tail(&h3140_dist(n-1,b.pairs),b.r);
+        }
+        symbols+=b.k;parity+=b.r;
+    }
+    let mut last=BTreeMap::new();
+    for s in wire{
+        let e=last.entry(s.block).or_insert((0u64,0u64));
+        if s.repair{e.1=e.1.max(s.at)}else{e.0=e.0.max(s.at)}
+    }
+    let extra=last.values().map(|&(s,r)|r.saturating_sub(s)).max().unwrap_or(0);
+    (symbols,parity,pairs,missing/symbols as f64*1e6,failures/groups.len() as f64*1e6,extra)
+}
+
+#[test]
+fn h3140_equal_parity_pair_order_schedule(){
+    // Several synthetic feed rhythms. None changes the probability model
+    // or uses an application/server trace.
+    for (scene,times) in [
+        ("dense20", (0..960u64).map(|i|i*20_000).collect::<Vec<_>>()),
+        ("dense35", (0..960u64).map(|i|i*35_000).collect()),
+        ("paired", (0..960u64).map(|i|i/2*75_000+i%2*2_000).collect()),
+        ("turn14", (0..960u64).map(|i|i/14*420_000+i%14*1_500).collect()),
+        ("gaps", (0..960u64).map(|i|i*35_000+i/192*6_000_000).collect())
+    ]{
+        let original=picture_timing(6,IdleRepairTiming::Original,&times);
+        let keys=|wire:&[Symbol]|{
+            let mut map=BTreeMap::new();
+            for f in wire{assert!(map.insert((f.block,f.index,f.repair),f.wire.clone()).is_none());}
+            map
+        };
+        let base=keys(&original);
+        for timing in [IdleRepairTiming::Original,IdleRepairTiming::PairAware,IdleRepairTiming::PairHold]{
+            let candidate=if timing==IdleRepairTiming::Original{original.clone()}
+                else{picture_timing(6,timing,&times)};
+            let seen=keys(&candidate);
+            assert!(base==seen,"{scene} {timing:?}: source/repair identity or original RS row bytes differ, baseline {} candidate {}",base.len(),seen.len());
+            let (source,repair,pair,missing_ppm,block_ppm,tail)=h3140_expected(&candidate);
+            println!("H3140_EXPECT scene={scene} timing={timing:?} source={source} repair={repair} same_block_pairs={pair} expected_unrecovered_ppm={missing_ppm:.9} expected_block_failure_ppm={block_ppm:.9} last_source_to_last_repair_ns={tail}");
         }
     }
 }

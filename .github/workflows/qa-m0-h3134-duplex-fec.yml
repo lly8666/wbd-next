@@ -1,4 +1,4 @@
-name: H3139 ARM64 two-factor FEC recovery holdout
+name: H3140 ARM64 equal redundancy full download
 on:
   push:
     branches: [experiment/m0-win-android-integration-h3085]
@@ -50,11 +50,12 @@ jobs:
           cargo +1.85.1 build --release --locked -p wbd-engine --features "$rust_features"
           cargo +1.85.1 test --release --locked -p wbd-engine --features "$rust_features" --lib v4_fixed_stream -- --test-threads=1
           mkdir -p live-bundle
-          H3137_COMPACT=1 H3133_TARGET_400MS=1 H3132_TRIALS=600 \
-            cargo +1.85.1 test --release --locked -p wbd-engine --features "$rust_features" \
-            --lib h3132_idle_spread_arm_abba -- --ignored --nocapture --test-threads=1 \
-            2>&1 | tee live-bundle/h3137-component.log
-          grep -Eq "H3132_ABBA .*native_blocks=[1-9][0-9]*" live-bundle/h3137-component.log
+          cargo +1.85.1 test --release --locked -p wbd-engine --features "$rust_features" \
+            --lib h3140_equal_parity_pair_order_schedule -- --nocapture --test-threads=1 \
+            2>&1 | tee live-bundle/h3140-component.log
+          test "$(grep -c 'H3140_EXPECT' live-bundle/h3140-component.log)" -eq 15
+          cargo +1.85.1 test --release --locked -p wbd-engine --features "$rust_features" \
+            --lib v4_fec2_live_rx -- --test-threads=1
           cp target/release/libwbd_engine.so live-bundle/
           clang -O2 -g -Wall -Werror -target bpf -I/usr/include/aarch64-linux-gnu -c tools/h3134_pair_loss_tc.bpf.c -o live-bundle/h3134-pair.o
           python3 r0/go_overlay/assembly/assemble.py --legacy-root legacy --overlay-root "$GITHUB_WORKSPACE" \
@@ -86,7 +87,7 @@ jobs:
             done
           )
           printf '%s\n' "$GITHUB_SHA" > live-bundle/SOURCE
-          (cd live-bundle && sha256sum SOURCE libwbd_engine.so wbd-v4-server wbd-v4-client h3134-pair.o h3137-component.log > SHA256SUMS)
+          (cd live-bundle && sha256sum SOURCE libwbd_engine.so wbd-v4-server wbd-v4-client h3134-pair.o h3140-component.log > SHA256SUMS)
           tar -C live-bundle -czf h3134-arm64-lab.tar.gz .
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
@@ -152,13 +153,13 @@ jobs:
           lscpu >live-evidence/lscpu.txt
           clang -O2 -g -Wall -Werror -target bpf -I/usr/include/aarch64-linux-gnu -c tools/h3134_pair_loss_tc.bpf.c -o "$RUNNER_TEMP/h3136-pair.o"
           sha256sum "$RUNNER_TEMP/h3136-pair.o" tools/h3134_pair_loss_tc.bpf.c | tee live-evidence/fixture-sha256.txt
-          sudo -n env GITHUB_ACTIONS=true H3134_BPFTOOL="$bpftool_path" H3139_COMBO=1 python3 -u tools/h3134_duplex_fec.py \
+          sudo -n env GITHUB_ACTIONS=true H3134_BPFTOOL="$bpftool_path" H3140_EQUAL=1 python3 -u tools/h3134_duplex_fec.py \
             "$RUNNER_TEMP/live-bundle" "$RUNNER_TEMP/h3136-pair.o" "$GITHUB_WORKSPACE/live-evidence" \
-            "$binary_source" "$REPLICA" 36 2>&1 | tee live-evidence/live.log
+            "$binary_source" "$REPLICA" 48 2>&1 | tee live-evidence/live.log
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: h3139-combined-holdout-arm-${{ matrix.replica }}
+          name: h3140-equal-recovery-arm-${{ matrix.replica }}
           path: live-evidence/
           if-no-files-found: warn
           retention-days: 21

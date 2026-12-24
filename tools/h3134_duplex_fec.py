@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Real Linux WBD client/server and TCP origin inside disposable ARM namespaces."""
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 import math
@@ -36,6 +37,9 @@ DENSE_CHOICES={"B":"5","C":"4"}
 COMBO_MODES={"A":(None,"P2-Fixed6",6),"B":("4","Compact",6),
              "C":(None,"Full-MTU-Fixed4",6),"D":("4","Compact-and-Full-MTU-Fixed4",6)}
 COMBO_CHOICES={"C":"4","D":"4"}
+EQUAL_MODES={"A":(None,"Original",6),"B":("5","PairAware",6),
+             "C":("6","PairHold",6),"D":("4","Compact",6)}
+EQUAL_STREAMS=4
 MIXED_PORT=PORT+1
 MIXED_OBJECTS=6
 SWEEP_SCENES={"reverse-iid5":3,"reverse-pair20":2}
@@ -51,7 +55,29 @@ SELECTED=("V4_ORIGINAL_GO_CLIENT_NATIVE_READY","V4_PUBLIC_MULTI_SESSION_READY",
           "WBD_H3066_FIXED_REPAIR_STOP","V4_PUBLIC_RX_CHAIN","V4_PUBLIC_TX_CHAIN",
           "V4_PUBLIC_FEC2_RX_CAP","WBD_DUAL_TCP_WIRE","V4_PUBLIC_SHARED_TUN_STOP","WBD_M0_L4_RING_OPEN",
           "V4_PUBLIC_MULTI_NATIVE_FEC_EFFECTIVE","V4_PUBLIC_FEC2_READBACK",
-          "WBD_FEC_FIXED6_DENSE","WBD_FEC_FIXED6_DENSE_STOP")
+          "WBD_FEC_FIXED6_DENSE","WBD_FEC_FIXED6_DENSE_STOP",
+          "WBD_FEC_PAIR_ORDER","WBD_FEC_RECOVERY_SAMPLE","WBD_M0_RAW_RX_PACKET_STATS")
+
+def bulk_origin_connection(conn):
+    with conn,conn.makefile("rb") as r:
+        conn.settimeout(10)
+        if r.readline(128)!=REQUEST:raise ValueError("unexpected lab request")
+        conn.settimeout(20)
+        sent=0
+        try:
+            while True:
+                conn.sendall(BODY);sent+=len(BODY)
+        except (BrokenPipeError,ConnectionResetError,TimeoutError):
+            pass
+        return sent
+
+def origin_multi(count):
+    with socket.socket() as server,ThreadPoolExecutor(max_workers=count) as pool:
+        server.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)
+        server.bind((ORIGIN,PORT));server.listen(count)
+        print("ORIGIN_READY",flush=True)
+        futures=[pool.submit(bulk_origin_connection,server.accept()[0]) for _ in range(count)]
+        print(json.dumps({"source_bytes_accepted_each":[f.result() for f in futures]}),flush=True)
 
 def origin():
     with socket.socket() as server:
@@ -59,20 +85,12 @@ def origin():
         server.bind((ORIGIN,PORT));server.listen(1)
         print("ORIGIN_READY",flush=True)
         conn,_=server.accept()
-        with conn,conn.makefile("rb") as r:
-            conn.settimeout(10)
-            if r.readline(128)!=REQUEST:raise ValueError("unexpected lab request")
-            conn.settimeout(20)
-            sent=0
-            try:
-                while True:
-                    conn.sendall(BODY);sent+=len(BODY)
-            except (BrokenPipeError,ConnectionResetError,TimeoutError):
-                pass
-            print(json.dumps({"source_bytes_accepted":sent}),flush=True)
+        print(json.dumps({"source_bytes_accepted":bulk_origin_connection(conn)}),flush=True)
 
-def consumer(seconds):
-    start=time.monotonic();deadline=start+seconds
+def consume_bulk_result(seconds,start=None):
+    if start is None:start=time.monotonic()
+    time.sleep(max(0,start-time.monotonic()))
+    deadline=start+seconds
     seen=0;first=None;error=None;steady=0
     try:
         with socket.create_connection((ORIGIN,PORT),timeout=min(10,seconds)) as conn:
@@ -92,10 +110,28 @@ def consumer(seconds):
     except OSError as e:
         error=e.__class__.__name__
     end=time.monotonic()
-    print(json.dumps({"bytes":seen,"measurement_s":end-start,"monotonic_start_s":start,"monotonic_end_s":end,
+    return {"bytes":seen,"measurement_s":end-start,"monotonic_start_s":start,"monotonic_end_s":end,
         "mbps":seen*8/seconds/1e6,"steady_mbps":steady*8/max(1,seconds-4)/1e6,
         "steady_bytes":steady,"first_data_ms":None if first is None else (first-start)*1000,
-        "complete_window":end>=deadline-.05,"error":error,"body_verified":seen>0}))
+        "complete_window":end>=deadline-.05,"error":error,"body_verified":seen>0}
+
+def consumer(seconds):
+    print(json.dumps(consume_bulk_result(seconds)))
+
+def consumer_multi(seconds,count):
+    with ThreadPoolExecutor(max_workers=count) as pool:
+        start=time.monotonic()+.10
+        flows=list(pool.map(lambda _:consume_bulk_result(seconds,start),range(count)))
+    result={"streams":count,"per_flow":flows,
+            "monotonic_start_s":start,"monotonic_end_s":max(x["monotonic_end_s"] for x in flows)}
+    for key in ("bytes","mbps","steady_mbps","steady_bytes"):
+        result[key]=sum(x[key] for x in flows)
+    first=[x["first_data_ms"] for x in flows if x["first_data_ms"] is not None]
+    result.update(first_data_ms=min(first) if first else None,body_verified=all(x["body_verified"] for x in flows),
+                  complete_window=all(x["complete_window"] for x in flows),
+                  zero_streams=sum(not x["body_verified"] for x in flows),
+                  error=[x["error"] for x in flows])
+    print(json.dumps(result,separators=(",",":")))
 
 def object_bytes(index):
     size=OBJ_SIZES[index%len(OBJ_SIZES)]
@@ -191,28 +227,35 @@ def runner(binary, obj, evidence, sha, replica, seconds):
     confirm=os.environ.get("H3135_CONFIRM")=="1"
     sweep=os.environ.get("H3136_PROFILE_SWEEP")=="1"
     compact=os.environ.get("H3137_COMPACT")=="1"
+    equal=os.environ.get("H3140_EQUAL")=="1"
+    if equal:
+        if len(cpubank)<4:raise RuntimeError("full-load fixture requires four independent CPU roles")
+        cpu.update(app_server=cpubank[2],app_client=cpubank[3])
     combo=os.environ.get("H3139_COMBO")=="1"
     dense=combo or os.environ.get("H3138_DENSE")=="1"
     objects_on=sweep or compact or dense
     capped=sweep or dense
-    measure_cpu=compact or dense
+    measure_cpu=equal or compact or dense
     order="ABCCBA" if confirm and not sweep else ORDER
     # Rotate the forward half across hosts; reverse the second half to balance its time position.
-    if objects_on:
-        base=ORDER[:4] if combo or not (compact or dense) else "ABC"
+    if objects_on or equal:
+        base=ORDER[:4] if equal or combo or not (compact or dense) else "ABC"
         offset=(replica-1)%len(base)
         shifted=base[offset:]+base[:offset]
         order=shifted+shifted[::-1]
-    scenes=SWEEP_SCENES if objects_on else {k:v for k,v in SCENES.items() if not confirm or k!="ack-clean"}
-    modes=COMBO_MODES if combo else DENSE_MODES if dense else COMPACT_MODES if compact else SWEEP_MODES if sweep else {v:(policy,label,6) for v,(policy,label) in MODES.items()}
+    scenes=SWEEP_SCENES if objects_on or equal else {k:v for k,v in SCENES.items() if not confirm or k!="ack-clean"}
+    modes=EQUAL_MODES if equal else COMBO_MODES if combo else DENSE_MODES if dense else COMPACT_MODES if compact else SWEEP_MODES if sweep else {v:(policy,label,6) for v,(policy,label) in MODES.items()}
     dense_options=COMBO_CHOICES if combo else DENSE_CHOICES
     result={"source":sha,"replica":replica,"arch":platform.machine(),"cpu":cpu,"order":order,"confirm":confirm,
             "compact_timing":compact,"profile_sweep":sweep,"dense_profile_sweep":dense,"combined_holdout":combo,
             "down_post_loss_cap_mbit":DOWN_CAP_MBIT if capped else None,
+            "equal_redundancy":equal,"parallel_bulk_streams":EQUAL_STREAMS if equal else 1,
             "seconds_per_leg":seconds,"phase":"setup","cases":[],"errors":[]}
     runtime_env=dict(os.environ,LD_LIBRARY_PATH=str(binpath))
     runtime_env.pop("WBD_FEC_IDLE_REPAIR_SPREAD",None)
     runtime_env.pop("WBD_FEC_FIXED6_DENSE_PROFILE",None)
+    if equal:
+        runtime_env.update(WBD_FEC_RECOVERY_OBSERVE="1",WBD_M0_RX_PACKET_STATS="1")
     root_links=[];created=[];active={};pinbase=None;mounted=False
     scratch=tempfile.TemporaryDirectory(prefix="wbd-h3134-")
     tmp=Path(scratch.name)
@@ -232,8 +275,9 @@ def runner(binary, obj, evidence, sha, replica, seconds):
         spec=dict(runtime_env)
         if variant is not None:spec["WBD_FEC_IDLE_REPAIR_SPREAD"]=variant
         if dense_variant is not None:spec["WBD_FEC_FIXED6_DENSE_PROFILE"]=dense_variant
+        core=cpu.get("app_server" if where=="s" else "app_client",cpu["app"]) if app else cpu[where]
         with log.open("w") as f:
-            p=subprocess.Popen(["ip","netns","exec",ns[where],"taskset","-c",str(cpu["app" if app else where]),
+            p=subprocess.Popen(["ip","netns","exec",ns[where],"taskset","-c",str(core),
                                 *map(str,args)],env=spec,stdout=f,stderr=subprocess.STDOUT,start_new_session=True)
         active[role]=(p,log)
         return p
@@ -355,7 +399,13 @@ def runner(binary, obj, evidence, sha, replica, seconds):
         run("ping","-4","-n","-c","1","-W","2",CLIENT,at="s")
         for d in ("rs","rc"):
             rate=["rate",f"{DOWN_CAP_MBIT}mbit"] if capped and d=="rc" else []
-            run("tc","qdisc","add","dev",d,"root","netem","limit","30000" if compact else "10000","delay","200ms",*rate,at="r")
+            run("tc","qdisc","add","dev",d,"root","netem","limit","100000" if equal else "30000" if compact else "10000","delay","200ms",*rate,at="r")
+        if equal:
+            config=[run("tc","qdisc","show","dev",dev,at="r").stdout.strip() for dev in ("rs","rc")]
+            if any(re.search(r"\brate\b",x,re.I) for x in config):
+                raise RuntimeError("equal full-download fixture must have no artificial bandwidth cap")
+            result["uncapped_qdisc"]=config
+            print("H3140_UNCAPPED "+json.dumps(config),flush=True)
         if capped:
             config=run("tc","qdisc","show","dev","rc",at="r").stdout
             if not re.search(rf"\brate\s+{DOWN_CAP_MBIT}(?:\.0+)?Mbit\b",config,re.I):
@@ -387,8 +437,8 @@ def runner(binary, obj, evidence, sha, replica, seconds):
                 index=si*len(order)+leg
                 port=43000+index
                 policy,label,fec=modes[variant]
-                seed=(0x31390000 if combo else 0x31380000 if dense else 0x31370000 if compact else 0x31360000 if sweep else (0x31350000 if confirm else 0x31340000))+replica*1000+(
-                    0 if confirm or objects_on else si*10)+int(leg>=len(order)//2)
+                seed=(0x31400000 if equal else 0x31390000 if combo else 0x31380000 if dense else 0x31370000 if compact else 0x31360000 if sweep else (0x31350000 if confirm else 0x31340000))+replica*1000+(
+                    0 if confirm or objects_on or equal else si*10)+int(leg>=len(order)//2)
                 attempt={"scenario":name,"leg":leg,"variant":variant,"policy":label,"profile":fec,
                          "seed":seed,"stage":"start","client_port":port,"endpoint_cpus":cpu}
                 result["cases"].append(attempt)
@@ -414,20 +464,22 @@ def runner(binary, obj, evidence, sha, replica, seconds):
                     route=run("ip","route","get",ORIGIN,at="c").stdout
                     if "dev wbdfeccl0" not in route:raise RuntimeError("the application did not select the authenticated TUN")
                     attempt["stage"]="both_ready";attempt["route_and_peer_verified"]=True
-                    spawn("origin","s",tmp/f"o{index}.log",sys.executable,"-u",SELF,"origin",app=True)
+                    workload=["origin-multi",EQUAL_STREAMS] if equal else ["origin"]
+                    spawn("origin","s",tmp/f"o{index}.log",sys.executable,"-u",SELF,*workload,app=True)
                     wait("origin",lambda x:"ORIGIN_READY" in x,8)
                     if dense:
                         spawn("mixed-origin","s",tmp/f"mix-origin{index}.log",sys.executable,"-u",SELF,
                               "origin-objects",MIXED_PORT,app=True)
                         wait("mixed-origin",lambda x:"ORIGIN_READY" in x,8)
                     install(pin_dir);ctrl(pin_dir,ack_mode,port,seed,1)
-                    before=qdisc() if objects_on else None
+                    before=qdisc() if objects_on or equal else None
                     cpu_before=process_cpu() if measure_cpu else None
                     if dense:
                         # Even six deadline-limited requests fit within the 32 s download.
                         spawn("mixed-client","c",tmp/f"mix-client{index}.log",sys.executable,"-u",SELF,
                               "objects",MIXED_PORT,MIXED_OBJECTS,6,app=True)
-                    out=run("taskset","-c",str(cpu["app"]),sys.executable,SELF,"consumer",seconds,
+                    workload=["consumer-multi",seconds,EQUAL_STREAMS] if equal else ["consumer",seconds]
+                    out=run("taskset","-c",str(cpu.get("app_client",cpu["app"])),sys.executable,SELF,*workload,
                             at="c",timeout=seconds+7)
                     attempt["tcp"]=json.loads(out.stdout.rstrip().splitlines()[-1])
                     if measure_cpu:
@@ -452,6 +504,12 @@ def runner(binary, obj, evidence, sha, replica, seconds):
                         raise RuntimeError("too few real downlink samples")
                     if ack_mode==0 and attempt["reverse"]["dropped"] or ack_mode==1 and attempt["reverse"]["data_dropped"]:
                         raise RuntimeError("reverse classifier is out of scope")
+                    if equal:
+                        attempt["bulk_qdisc"]=qdiff(before,qdisc())
+                        if attempt["tcp"]["streams"]!=EQUAL_STREAMS:
+                            raise RuntimeError("not all four application flows were measured")
+                        # A stalled flow is an outcome; a wrong byte raises
+                        # independently and invalidates the experiment.
                     if objects_on:
                         attempt["bulk_qdisc"]=qdiff(before,qdisc())
                         stop("origin")
@@ -494,12 +552,12 @@ def runner(binary, obj, evidence, sha, replica, seconds):
                     if attempt["stage"]=="traffic_observed":
                         if "WBD_FEC_MAX_PIPELINE_START depth=2" not in s_text:
                             attempt["failure"]="native FEC writer was not observed"
-                        native_label={"1":"First","2":"Window","3":"Hybrid","4":"Compact"}.get(policy,label)
+                        native_label={"1":"First","2":"Window","3":"Hybrid","4":"Compact","5":"PairAware","6":"PairHold"}.get(policy,label)
                         if policy is not None and f"policy={native_label} " not in s_text:
                             attempt["failure"]="requested native policy was not observed"
                         if policy is None and "WBD_FEC_IDLE_REPAIR_SPREAD active=" in s_text:
                             attempt["failure"]="baseline inadvertently enabled the test strategy"
-                        if objects_on:
+                        if objects_on or equal:
                             got_server=bool(re.search(rf"V4_PUBLIC_MULTI_NATIVE_FEC_EFFECTIVE role=server [^\n]*profile={fec} [^\n]*pending=false",s_text))
                             got_client=bool(re.search(rf"V4_PUBLIC_FEC2_READBACK role=client [^\n]*profile={fec} [^\n]*pending=false",c_text))
                             attempt["applied_profile_verified"]={"server":got_server,"client":got_client}
@@ -517,6 +575,23 @@ def runner(binary, obj, evidence, sha, replica, seconds):
                                 attempt["failure"]="dense profile did not apply to a genuine full block"
                             if wanted is None and "WBD_FEC_FIXED6_DENSE active=1" in s_text:
                                 attempt["failure"]="dense profile contaminated the control"
+                        if equal:
+                            def fields_after(text,marker):
+                                line=next((x for x in text.splitlines() if marker in x),"")
+                                nums={k:int(v) for k,v in re.findall(r"(\w+)=(\d+)",line)}
+                                hist=re.search(r"decode_age_bins=(\[[^\]]+\])",line)
+                                if hist:nums["decode_age_bins"]=json.loads(hist[1])
+                                return nums
+                            attempt["rx_recovery"]=fields_after(c_text,"WBD_FEC_RECOVERY_SAMPLE role=client ")
+                            attempt["rx_capacity"]=fields_after(c_text,"V4_PUBLIC_FEC2_RX_CAP role=client ")
+                            attempt["rx_kernel"]=fields_after(c_text,"WBD_M0_RAW_RX_PACKET_STATS ")
+                            attempt["tx_pair_order"]=fields_after(s_text,"WBD_FEC_PAIR_ORDER ")
+                            attempt["tx_copies"]=fields_after(s_text,"WBD_FEC_MAX_PIPELINE_STOP ")
+                            attempt["tx_repair"]=fields_after(s_text,"WBD_H3066_FIXED_REPAIR_STOP ")
+                            if not attempt["rx_recovery"].get("full_blocks") or not attempt["tx_copies"].get("source_copied") or not attempt["tx_repair"].get("planned"):
+                                attempt["failure"]="missing mature, actual equal-FEC owner observation"
+                            if "WBD_FEC_FIXED6_DENSE active=1" in s_text:
+                                attempt["failure"]="unexpected density reduction in identical grade test"
                         if c_rc!=0 or s_rc!=0:
                             attempt["failure"]="client or server Stop did not finish normally"
                     status()
@@ -537,7 +612,11 @@ def runner(binary, obj, evidence, sha, replica, seconds):
                         summary.update(mixed=attempt.get("mixed_stats"),mixed_rows=attempt.get("mixed_objects"),
                                        trimmed_full_blocks=attempt.get("trimmed_full_blocks"),
                                        server_m4_copies=attempt.get("server_m4_copies"))
-                    prefix="H3139_LIVE_LEG " if combo else "H3138_LIVE_LEG " if dense else "H3137_LIVE_LEG " if compact else "H3136_LIVE_LEG " if sweep else "H3134_LIVE_LEG "
+                    if equal:
+                        for key in ("rx_recovery","rx_capacity","rx_kernel","tx_pair_order","tx_copies","tx_repair","bulk_qdisc"):
+                            summary[key]=attempt.get(key)
+                        summary.update(seed=seed,profile=fec,label=label,applied=attempt.get("applied_profile_verified"))
+                    prefix="H3140_LIVE_LEG " if equal else "H3139_LIVE_LEG " if combo else "H3138_LIVE_LEG " if dense else "H3137_LIVE_LEG " if compact else "H3136_LIVE_LEG " if sweep else "H3134_LIVE_LEG "
                     print(prefix+json.dumps(summary,separators=(",",":")),flush=True)
                 if "failure" in attempt:
                     raise RuntimeError(f"{name} {variant} {leg}: {attempt['failure']}")
@@ -562,7 +641,7 @@ def runner(binary, obj, evidence, sha, replica, seconds):
                 if dense:
                     metrics[label]["mixed"]=summarize_objects([r for c in pairs for r in c["mixed_objects"]])
             batches[scene]=metrics
-            prefix="H3139_LIVE_SUMMARY " if combo else "H3138_LIVE_SUMMARY " if dense else "H3137_LIVE_SUMMARY " if compact else "H3136_LIVE_SUMMARY " if sweep else "H3134_LIVE_SUMMARY "
+            prefix="H3140_LIVE_SUMMARY " if equal else "H3139_LIVE_SUMMARY " if combo else "H3138_LIVE_SUMMARY " if dense else "H3137_LIVE_SUMMARY " if compact else "H3136_LIVE_SUMMARY " if sweep else "H3134_LIVE_SUMMARY "
             print(prefix+json.dumps({"scene":scene,"results":metrics},separators=(",",":")),flush=True)
         result["summary"]=batches;result["phase"]="done"
     except BaseException as exc:
@@ -582,7 +661,9 @@ def runner(binary, obj, evidence, sha, replica, seconds):
 
 if __name__=="__main__":
     if sys.argv[1]=="origin":origin()
+    elif sys.argv[1]=="origin-multi":origin_multi(int(sys.argv[2]))
     elif sys.argv[1]=="consumer":consumer(float(sys.argv[2]))
+    elif sys.argv[1]=="consumer-multi":consumer_multi(float(sys.argv[2]),int(sys.argv[3]))
     elif sys.argv[1]=="origin-objects":origin_objects(*map(int,sys.argv[2:]))
     elif sys.argv[1]=="objects":objects(*map(int,sys.argv[2:]))
     else:runner(Path(sys.argv[1]),Path(sys.argv[2]),Path(sys.argv[3]),sys.argv[4],int(sys.argv[5]),float(sys.argv[6]))
