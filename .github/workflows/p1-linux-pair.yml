@@ -11,7 +11,10 @@ jobs:
     env:
       ARCH: ${{ inputs.arch }}
       GO_SOURCE: a7a82db31fe736ffedee330795a3234d358f1984
-      WBD_ISAL_SOURCE_SHA: c387163fcbca62701d646149564c550c78a4f985
+      WBD_LINUX_GLIBC_BUILD_BASELINE: host
+      WBD_PLAN029_LINUX_EXPECTED_ARCH: ${{ inputs.arch }}
+      GOTOOLCHAIN: local
+      CGO_ENABLED: '1'
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with: {persist-credentials: false}
@@ -32,48 +35,10 @@ jobs:
           test "$(git -C legacy rev-parse HEAD)" = "$GO_SOURCE"
           sudo apt-get update -qq
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq autoconf automake libtool make gcc clang nasm iproute2 iptables ethtool iputils-ping openssl
-          rustup toolchain install 1.85.1 --profile minimal
-          git clone -q https://github.com/intel/isa-l.git "$RUNNER_TEMP/isal"
-          git -C "$RUNNER_TEMP/isal" checkout -q --detach "$WBD_ISAL_SOURCE_SHA"
-          test "$(git -C "$RUNNER_TEMP/isal" rev-parse HEAD)" = "$WBD_ISAL_SOURCE_SHA"
-          export WBD_ISAL_PREFIX="$RUNNER_TEMP/isal-static"
-          (cd "$RUNNER_TEMP/isal" && ./autogen.sh && ./configure --prefix="$WBD_ISAL_PREFIX" --disable-shared --enable-static && make -j2 && make install)
-          test -s "$WBD_ISAL_PREFIX/lib/libisal.a"
-          rust_features=m0_v4_probe,m0_v4_embedded_go,fec2_product_record,native_fec_acceleration
-          cargo +1.85.1 build --release --locked -p wbd-engine --features "$rust_features"
+          bash tools/m0_plan029_linux_dual_native_build.sh > "$RUNNER_TEMP/p1-build.log" 2>&1 || { tail -n 100 "$RUNNER_TEMP/p1-build.log"; exit 1; }
           cargo +1.85.1 test --locked -p wbd-platform --lib linux_tun_sink
-          mkdir live-bundle
-          cp target/release/libwbd_engine.so live-bundle/
-          python3 r0/go_overlay/assembly/assemble.py --legacy-root legacy --overlay-root "$GITHUB_WORKSPACE" \
-            --manifest r0/go_overlay/assembly/manifest-plan020-m0.json --receipt "$RUNNER_TEMP/h3134-assembly.json" >/dev/null
-          cp -a r0/go_overlay/internal/v4productcli/. legacy/internal/v4productcli/
-          cp r0/go_overlay/internal/faketcp/raw_detached_data_linux.go legacy/internal/faketcp/
-          for src in r0/go_overlay/internal/realityfront/*.go; do
-            name="$(basename "$src")"
-            case "$name" in tls_test.go|wire_qualification_test.go) continue;; esac
-            dst="legacy/internal/realityfront/$name"
-            if test -f "$dst" && cmp -s "$src" "$dst"; then continue; fi
-            if test -e "$dst"; then
-              test "$name" = tls.go
-              test "$(git -C legacy hash-object internal/realityfront/tls.go)" = 518a18104803baf75c703fd8b038f2126beb8d64
-            fi
-            cp "$src" "$dst"
-          done
-          for role in server client; do
-            mkdir -p "legacy/cmd/wbd-v4-$role"
-            cp "r0/go_overlay/cmd/wbd-v4-$role/main.go" "legacy/cmd/wbd-v4-$role/"
-          done
-          export CGO_ENABLED=1 GOOS=linux GOARCH="$(go env GOARCH)" GOTOOLCHAIN=local
-          export CGO_LDFLAGS="-L$GITHUB_WORKSPACE/live-bundle -lwbd_engine"
-          export LD_LIBRARY_PATH="$GITHUB_WORKSPACE/live-bundle"
-          (cd legacy
-            for role in server client; do
-              go build -trimpath -buildvcs=false -tags wbd_v4_embedded_go,wbd_v4_fec2_product \
-                -o "$GITHUB_WORKSPACE/live-bundle/wbd-v4-$role" "./cmd/wbd-v4-$role"
-            done
-          )
-          echo "{\"source_sha\":\"$GITHUB_SHA\",\"arch\":\"$ARCH\"}" >live-bundle/manifest.json
-          (cd live-bundle && sha256sum manifest.json libwbd_engine.so wbd-v4-server wbd-v4-client >SHA256SUMS)
+          mv linux-plan029-public-bundle live-bundle
+          (cd live-bundle && sha256sum -c SHA256SUMS)
           tar -C live-bundle -czf p1.tar.gz .
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with: {name: 'p1-bundle-${{ inputs.arch }}', path: p1.tar.gz, retention-days: 7}

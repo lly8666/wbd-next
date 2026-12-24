@@ -11,3 +11,5 @@ Next gate is a same-binary Normal Off clean upload plus 192B UDP at 2 Mbps on ea
 
 ## Source and branch check
 Product candidate a81e7a8552e769a917bbdc75ab95f235c2b7d21d. First branch governance 51597362737 failed while scanning inherited history from 93b249e6: H2905 and H2962 both declared no change but omitted the required empty IDs. Supply only those two metadata fields, no historical outcome edits. Direct parent and full fork comparisons both required. The Linux test jobs use the unchanged candidate.
+
+First x86 51597363004 and ARM64 51597363090 both passed Rust TUN tests (8/8) but the historical H3134 assembler rejected the newer Linux overlay blob, so both network measurements are NOT_RUN. Switch the fixture to the current H3152 Linux product builder with its explicit same-host A/B mode, without editing product files, manifests, or hash checks. Branch feature check 51597644462 passed, including local full-fork validation.
