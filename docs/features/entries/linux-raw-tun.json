@@ -71,6 +71,13 @@
       "status": "FUNCTIONAL_PASS",
       "source_sha": "97716f71c9e973c53cbac2bd5834c28668fdb85e",
       "evidence": "docs/evidence/M0/20261214-H2881-AUTO-AND-GAME-AUDIT.json"
+    },
+    {
+      "platform": "Linux x86_64/aarch64 native netns",
+      "scope": "P1 opt-in shared VNET client GSO uplink Normal Off mixed upload only. 6 same-VM pairs, clean network. No default change.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "ace44ddea7e95a1c8f4610b48971d61fa848839b",
+      "evidence": "docs/evidence/M0/P1-LINUX-TUN-GSO.json"
     }
   ],
   "limitations": [

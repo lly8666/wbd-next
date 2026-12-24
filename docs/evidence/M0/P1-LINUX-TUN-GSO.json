@@ -1,0 +1,841 @@
+{
+  "source_sha": "ace44ddea7e95a1c8f4610b48971d61fa848839b",
+  "scope": "Linux native client TCPv4 upload, Normal Off + 192B UDP 2 Mbps, 60 seconds each, one pair per VM, A original B opt-in, no artificial impairment",
+  "audit": "ZIP SHA-256/CRC, manifest lock and real aggregate witness, raw crossed TCP byte/hash/EOF, UDP distinct sequences, kernel queue and owned reader stop checked. CPU per delivered GiB uses per-process tick shares of the measured pair. No cross-host comparison.",
+  "status": "FUNCTIONAL_PASS_SCOPED_DEFAULT_OFF",
+  "not_run": [
+    "physical",
+    "weak network",
+    "FEC/Game qualification",
+    "server ingress",
+    "MTU sweep"
+  ],
+  "runs": [
+    {
+      "run": 51597824956,
+      "delta_pct_B_vs_A": {
+        "tcp_window_mbps": 0.029,
+        "client_cpu_s_per_gib": -4.267,
+        "endpoint_cpu_s_per_gib": -2.56,
+        "host_cpu_s_per_gib": -2.573
+      },
+      "head": "ace44ddea7e95a1c8f4610b48971d61fa848839b",
+      "arch": "x86_64",
+      "artifacts": [
+        {
+          "name": "p1-out-x86_64",
+          "id": 17774160391,
+          "digest": "sha256:89611b73f575c43f51a08456b655436c285d94f2b6202dd7ebcd2119563c58da"
+        },
+        {
+          "name": "p1-bundle-x86_64",
+          "id": 17773366362,
+          "digest": "sha256:d10d38d28ccc094909ead00c0e8d41e667881ddca156d3eab430728f277f3a6c"
+        }
+      ],
+      "rows": [
+        {
+          "source": "ace44ddea7e95a1c8f4610b48971d61fa848839b",
+          "arm": "A",
+          "tcp_window_mbps": 499.6030293333333,
+          "udp_window_mbps": 2.0,
+          "udp_missing": 0,
+          "tcp_zero_seconds": 0,
+          "max_full_gap_s": 0.003628801000047588,
+          "endpoint_cpu_s_per_gib": 28.168600676381587,
+          "host_cpu_s_per_gib": 32.57101238742949,
+          "tcp_exact": true,
+          "udp_p99_ms": 0.17499,
+          "tun": null,
+          "tcp_bytes": 3755671552,
+          "udp_sent": 78125,
+          "udp_offer_mbps": 1.9999976513694238,
+          "udp_samples": 1221,
+          "udp_socket_drops": 0,
+          "udp_max_internal_missing_run": 0,
+          "queue": {
+            "client": {
+              "generation": 1,
+              "routed": 3314035,
+              "unrouted": 0,
+              "backpressure": 0,
+              "reader_joined": 1,
+              "queue_full_drops": 0,
+              "retired_drops": 0,
+              "queue_byte_drops": 0,
+              "queue_age_drops": 0
+            },
+            "server": {
+              "generation": 1,
+              "routed": 1,
+              "unrouted": 0,
+              "backpressure": 0,
+              "reader_joined": 1,
+              "queue_full_drops": 0,
+              "retired_drops": 0,
+              "queue_byte_drops": 0,
+              "queue_age_drops": 0
+            }
+          },
+          "client_cpu_s_per_gib": 17.834608374057613,
+          "client_hwm_kib": 56156,
+          "server_cpu_s_per_gib": 10.333992302323976,
+          "server_hwm_kib": 39976,
+          "tc_drops": {
+            "rc0": 0,
+            "rs0": 0
+          },
+          "tcp_hash": "5acf3381a1871cf2d706d76d48ad491258ede4fac842c0f0bd9178681f9f1ed4",
+          "work_credit": "WBD_M0_WORK_CREDIT_STOP capacity=1024 peak=175 admitted=[690902, 3235909, 78126] served=[690902, 3235909, 78126] refused=[0, 0, 0] udp_evicted=0 pending=0 work=[1381804, 9071379, 156252]"
+        },
+        {
+          "source": "ace44ddea7e95a1c8f4610b48971d61fa848839b",
+          "arm": "B",
+          "tcp_window_mbps": 499.74671226666663,
+          "udp_window_mbps": 2.0,
+          "udp_missing": 0,
+          "tcp_zero_seconds": 0,
+          "max_full_gap_s": 0.0036412540000014815,
+          "endpoint_cpu_s_per_gib": 27.44748630229084,
+          "host_cpu_s_per_gib": 31.7329568635789,
+          "tcp_exact": true,
+          "udp_p99_ms": 0.176454,
+          "tun": {
+            "frames": 880660,
+            "groups": 724927,
+            "segments": 3182998,
+            "rejected": 0
+          },
+          "tcp_bytes": 3760848896,
+          "udp_sent": 78125,
+          "udp_offer_mbps": 1.9999979376687942,
+          "udp_samples": 1221,
+          "udp_socket_drops": 0,
+          "udp_max_internal_missing_run": 0,
+          "queue": {
+            "client": {
+              "generation": 1,
+              "routed": 3338731,
+              "unrouted": 0,
+              "backpressure": 0,
+              "reader_joined": 1,
+              "queue_full_drops": 0,
+              "retired_drops": 0,
+              "queue_byte_drops": 0,
+              "queue_age_drops": 0
+            },
+            "server": {
+              "generation": 1,
+              "routed": 1,
+              "unrouted": 0,
+              "backpressure": 0,
+              "reader_joined": 1,
+              "queue_full_drops": 0,
+              "retired_drops": 0,
+              "queue_byte_drops": 0,
+              "queue_age_drops": 0
+            }
+          },
+          "client_cpu_s_per_gib": 17.07363321166123,
+          "client_hwm_kib": 61952,
+          "server_cpu_s_per_gib": 10.37385309062961,
+          "server_hwm_kib": 41024,
+          "tc_drops": {
+            "rc0": 0,
+            "rs0": 0
+          },
+          "tcp_hash": "1a8bd73784e3f5a3b35a3923ffa736fd2d36d013eaf079789f531370f176ff0d",
+          "work_credit": "WBD_M0_WORK_CREDIT_STOP capacity=1024 peak=380 admitted=[726442, 3260605, 78126] served=[726442, 3260605, 78126] refused=[0, 0, 0] udp_evicted=0 pending=0 work=[1452884, 9129634, 156252]"
+        }
+      ],
+      "order": "AB",
+      "middle_pace_mbps": 500,
+      "input_bundle_run": 51597824956
+    },
+    {
+      "run": 51597824766,
+      "delta_pct_B_vs_A": {
+        "tcp_window_mbps": -0.211,
+        "client_cpu_s_per_gib": -3.723,
+        "endpoint_cpu_s_per_gib": -1.258,
+        "host_cpu_s_per_gib": -1.282
+      },
+      "head": "ace44ddea7e95a1c8f4610b48971d61fa848839b",
+      "arch": "aarch64",
+      "artifacts": [
+        {
+          "name": "p1-out-aarch64",
+          "id": 17774040072,
+          "digest": "sha256:11fb083539c4f28ac5ef65d389c3d030567e669de76a1a3e5099715123ac3d17"
+        },
+        {
+          "name": "p1-bundle-aarch64",
+          "id": 17773725452,
+          "digest": "sha256:361938e8ed1bc2e6657e0fc5c961b1f2057a0ed1be4d4f086b061fc483412fae"
+        }
+      ],
+      "rows": [
+        {
+          "source": "ace44ddea7e95a1c8f4610b48971d61fa848839b",
+          "arm": "A",
+          "tcp_window_mbps": 497.86867293333336,
+          "udp_window_mbps": 2.0,
+          "udp_missing": 0,
+          "tcp_zero_seconds": 0,
+          "max_full_gap_s": 0.00492045800001506,
+          "endpoint_cpu_s_per_gib": 27.545921249004678,
+          "host_cpu_s_per_gib": 32.68916072248256,
+          "tcp_exact": true,
+          "udp_p99_ms": 0.872885,
+          "tun": null,
+          "tcp_bytes": 3740729344,
+          "udp_sent": 78125,
+          "udp_offer_mbps": 1.9999979845020315,
+          "udp_samples": 1221,
+          "udp_socket_drops": 0,
+          "udp_max_internal_missing_run": 0,
+          "queue": {
+            "client": {
+              "generation": 1,
+              "routed": 2959934,
+              "unrouted": 0,
+              "backpressure": 0,
+              "reader_joined": 1,
+              "queue_full_drops": 0,
+              "retired_drops": 0,
+              "queue_byte_drops": 0,
+              "queue_age_drops": 0
+            },
+            "server": {
+              "generation": 1,
+              "routed": 1,
+              "unrouted": 0,
+              "backpressure": 0,
+              "reader_joined": 1,
+              "queue_full_drops": 0,
+              "retired_drops": 0,
+              "queue_byte_drops": 0,
+              "queue_age_drops": 0
+            }
+          },
+          "client_cpu_s_per_gib": 16.83631865442538,
+          "client_hwm_kib": 49484,
+          "server_cpu_s_per_gib": 10.709602594579296,
+          "server_hwm_kib": 27960,
+          "tc_drops": {
+            "rc0": 0,
+            "rs0": 0
+          },
+          "tcp_hash": "6e755a785fb97aed40a164b72a12eb7f898d6e44c57c9eb35969093e3824ff99",
+          "work_credit": "WBD_M0_WORK_CREDIT_STOP capacity=1024 peak=111 admitted=[236485, 2881808, 78126] served=[236485, 2881808, 78126] refused=[0, 0, 0] udp_evicted=0 pending=0 work=[472970, 8521430, 156252]"
+        },
+        {
+          "source": "ace44ddea7e95a1c8f4610b48971d61fa848839b",
+          "arm": "B",
+          "tcp_window_mbps": 496.81886053333335,
+          "udp_window_mbps": 2.0,
+          "udp_missing": 0,
+          "tcp_zero_seconds": 0,
+          "max_full_gap_s": 0.004269073000045864,
+          "endpoint_cpu_s_per_gib": 27.199289618258028,
+          "host_cpu_s_per_gib": 32.27014938488081,
+          "tcp_exact": true,
+          "udp_p99_ms": 0.812345,
+          "tun": {
+            "frames": 368176,
+            "groups": 249680,
+            "segments": 2840381,
+            "rejected": 0
+          },
+          "tcp_bytes": 3732930560,
+          "udp_sent": 78125,
+          "udp_offer_mbps": 1.9999975224364028,
+          "udp_samples": 1221,
+          "udp_socket_drops": 0,
+          "udp_max_internal_missing_run": 0,
+          "queue": {
+            "client": {
+              "generation": 1,
+              "routed": 2958877,
+              "unrouted": 0,
+              "backpressure": 0,
+              "reader_joined": 1,
+              "queue_full_drops": 0,
+              "retired_drops": 0,
+              "queue_byte_drops": 0,
+              "queue_age_drops": 0
+            },
+            "server": {
+              "generation": 1,
+              "routed": 1,
+              "unrouted": 0,
+              "backpressure": 0,
+              "reader_joined": 1,
+              "queue_full_drops": 0,
+              "retired_drops": 0,
+              "queue_byte_drops": 0,
+              "queue_age_drops": 0
+            }
+          },
+          "client_cpu_s_per_gib": 16.209561898051817,
+          "client_hwm_kib": 49764,
+          "server_cpu_s_per_gib": 10.989727720206215,
+          "server_hwm_kib": 28036,
+          "tc_drops": {
+            "rc0": 0,
+            "rs0": 0
+          },
+          "tcp_hash": "0915d9adc658768f996f95c5141bb33341c9f5563958f09056555f171a482f8a",
+          "work_credit": "WBD_M0_WORK_CREDIT_STOP capacity=1024 peak=137 admitted=[243740, 2880751, 78126] served=[243740, 2880751, 78126] refused=[0, 0, 0] udp_evicted=0 pending=0 work=[487480, 8511623, 156252]"
+        }
+      ],
+      "order": "AB",
+      "middle_pace_mbps": 500,
+      "input_bundle_run": 51597824766
+    },
+    {
+      "run": 51598963908,
+      "delta_pct_B_vs_A": {
+        "tcp_window_mbps": 0.007,
+        "client_cpu_s_per_gib": -3.294,
+        "endpoint_cpu_s_per_gib": -1.656,
+        "host_cpu_s_per_gib": -0.007
+      },
+      "head": "55b5bdc20b95e91b5e52fb3fd30fa147c908233c",
+      "arch": "x86_64",
+      "artifacts": [
+        {
+          "name": "p1-out-x86_64",
+          "id": 17774126852,
+          "digest": "sha256:23ac3d09bb9bf57be53d3fc203526e62c2f3b860382007b7ac880d8406d8be37"
+        }
+      ],
+      "rows": [
+        {
+          "source": "ace44ddea7e95a1c8f4610b48971d61fa848839b",
+          "arm": "B",
+          "tcp_window_mbps": 499.63137373333336,
+          "udp_window_mbps": 2.0,
+          "udp_missing": 0,
+          "tcp_zero_seconds": 0,
+          "max_full_gap_s": 0.00383740500001295,
+          "endpoint_cpu_s_per_gib": 27.699389561516917,
+          "host_cpu_s_per_gib": 32.34586743612703,
+          "tcp_exact": true,
+          "udp_p99_ms": 0.180723,
+          "tun": {
+            "frames": 865012,
+            "groups": 703785,
+            "segments": 3164730,
+            "rejected": 0
+          },
+          "tcp_bytes": 3754033152,
+          "udp_sent": 78125,
+          "udp_offer_mbps": 1.9999977169026115,
+          "udp_samples": 1221,
+          "udp_socket_drops": 0,
+          "udp_max_internal_missing_run": 0,
+          "queue": {
+            "client": {
+              "generation": 1,
+              "routed": 3325957,
+              "unrouted": 0,
+              "backpressure": 0,
+              "reader_joined": 1,
+              "queue_full_drops": 0,
+              "retired_drops": 0,
+              "queue_byte_drops": 0,
+              "queue_age_drops": 0
+            },
+            "server": {
+              "generation": 1,
+              "routed": 1,
+              "unrouted": 0,
+              "backpressure": 0,
+              "reader_joined": 1,
+              "queue_full_drops": 0,
+              "retired_drops": 0,
+              "queue_byte_drops": 0,
+              "queue_age_drops": 0
+            }
+          },
+          "client_cpu_s_per_gib": 17.349509660561353,
+          "client_hwm_kib": 50952,
+          "server_cpu_s_per_gib": 10.349879900955566,
+          "server_hwm_kib": 39128,
+          "tc_drops": {
+            "rc0": 0,
+            "rs0": 0
+          },
+          "tcp_hash": "ea42bfdc2fdedcf7ff7f2b2586befb06c6b9b049004966b1c6949b8d67404e33",
+          "work_credit": "WBD_M0_WORK_CREDIT_STOP capacity=1024 peak=88 admitted=[700631, 3247831, 78126] served=[700631, 3247831, 78126] refused=[0, 0, 0] udp_evicted=0 pending=0 work=[1401262, 9091746, 156252]"
+        },
+        {
+          "source": "ace44ddea7e95a1c8f4610b48971d61fa848839b",
+          "arm": "A",
+          "tcp_window_mbps": 499.5979188,
+          "udp_window_mbps": 2.0,
+          "udp_missing": 0,
+          "tcp_zero_seconds": 0,
+          "max_full_gap_s": 0.0033462970000073256,
+          "endpoint_cpu_s_per_gib": 28.165711446865387,
+          "host_cpu_s_per_gib": 32.3481173141523,
+          "tcp_exact": true,
+          "udp_p99_ms": 0.164176,
+          "tun": null,
+          "tcp_bytes": 3753771008,
+          "udp_sent": 78125,
+          "udp_offer_mbps": 1.9999979699353911,
+          "udp_samples": 1221,
+          "udp_socket_drops": 0,
+          "udp_max_internal_missing_run": 0,
+          "queue": {
+            "client": {
+              "generation": 1,
+              "routed": 3315501,
+              "unrouted": 0,
+              "backpressure": 0,
+              "reader_joined": 1,
+              "queue_full_drops": 0,
+              "retired_drops": 0,
+              "queue_byte_drops": 0,
+              "queue_age_drops": 0
+            },
+            "server": {
+              "generation": 1,
+              "routed": 1,
+              "unrouted": 0,
+              "backpressure": 0,
+              "reader_joined": 1,
+              "queue_full_drops": 0,
+              "retired_drops": 0,
+              "queue_byte_drops": 0,
+              "queue_age_drops": 0
+            }
+          },
+          "client_cpu_s_per_gib": 17.940469854431655,
+          "client_hwm_kib": 50732,
+          "server_cpu_s_per_gib": 10.225241592433731,
+          "server_hwm_kib": 38892,
+          "tc_drops": {
+            "rc0": 0,
+            "rs0": 0
+          },
+          "tcp_hash": "3ff84397620704a2673cc3e62e4e17b23fc57355b6fe163222c87b1cc540d167",
+          "work_credit": "WBD_M0_WORK_CREDIT_STOP capacity=1024 peak=108 admitted=[695741, 3237375, 78126] served=[695741, 3237375, 78126] refused=[0, 0, 0] udp_evicted=0 pending=0 work=[1391482, 9068152, 156252]"
+        }
+      ],
+      "order": "BA",
+      "middle_pace_mbps": 500,
+      "input_bundle_run": 51597824956
+    },
+    {
+      "run": 51598964108,
+      "delta_pct_B_vs_A": {
+        "tcp_window_mbps": 0.115,
+        "client_cpu_s_per_gib": -4.582,
+        "endpoint_cpu_s_per_gib": -1.592,
+        "host_cpu_s_per_gib": -0.833
+      },
+      "head": "55b5bdc20b95e91b5e52fb3fd30fa147c908233c",
+      "arch": "aarch64",
+      "artifacts": [
+        {
+          "name": "p1-out-aarch64",
+          "id": 17773925815,
+          "digest": "sha256:1fb190161d3389c9c8f5d7c80dfc039689f9974fde2199ab297d163ec255221c"
+        }
+      ],
+      "rows": [
+        {
+          "source": "ace44ddea7e95a1c8f4610b48971d61fa848839b",
+          "arm": "B",
+          "tcp_window_mbps": 496.55039093333335,
+          "udp_window_mbps": 1.9999744,
+          "udp_missing": 0,
+          "tcp_zero_seconds": 0,
+          "max_full_gap_s": 0.00369886199996472,
+          "endpoint_cpu_s_per_gib": 26.96179407808392,
+          "host_cpu_s_per_gib": 32.41377497713937,
+          "tcp_exact": true,
+          "udp_p99_ms": 0.939395,
+          "tun": {
+            "frames": 317802,
+            "groups": 209008,
+            "segments": 2831756,
+            "rejected": 0
+          },
+          "tcp_bytes": 3730898944,
+          "udp_sent": 78125,
+          "udp_offer_mbps": 1.9999977388692234,
+          "udp_samples": 1221,
+          "udp_socket_drops": 0,
+          "udp_max_internal_missing_run": 0,
+          "queue": {
+            "client": {
+              "generation": 1,
+              "routed": 2940550,
+              "unrouted": 0,
+              "backpressure": 0,
+              "reader_joined": 1,
+              "queue_full_drops": 0,
+              "retired_drops": 0,
+              "queue_byte_drops": 0,
+              "queue_age_drops": 0
+            },
+            "server": {
+              "generation": 1,
+              "routed": 1,
+              "unrouted": 0,
+              "backpressure": 0,
+              "reader_joined": 1,
+              "queue_full_drops": 0,
+              "retired_drops": 0,
+              "queue_byte_drops": 0,
+              "queue_age_drops": 0
+            }
+          },
+          "client_cpu_s_per_gib": 16.032034263100506,
+          "client_hwm_kib": 48540,
+          "server_cpu_s_per_gib": 10.929759814983413,
+          "server_hwm_kib": 25560,
+          "tc_drops": {
+            "rc0": 0,
+            "rs0": 0
+          },
+          "tcp_hash": "b7d93bd3bf6e010b06bf58c6c93eada0d47e9408a77b7a886b0312317dbcd7a9",
+          "work_credit": "WBD_M0_WORK_CREDIT_STOP capacity=1024 peak=161 admitted=[208897, 2862424, 78126] served=[208897, 2862424, 78126] refused=[0, 0, 0] udp_evicted=0 pending=0 work=[417794, 8483616, 156252]"
+        },
+        {
+          "source": "ace44ddea7e95a1c8f4610b48971d61fa848839b",
+          "arm": "A",
+          "tcp_window_mbps": 495.9779766666667,
+          "udp_window_mbps": 1.9999744,
+          "udp_missing": 0,
+          "tcp_zero_seconds": 0,
+          "max_full_gap_s": 0.006254710000121122,
+          "endpoint_cpu_s_per_gib": 27.398011612559408,
+          "host_cpu_s_per_gib": 32.686051534430824,
+          "tcp_exact": true,
+          "udp_p99_ms": 0.973585,
+          "tun": null,
+          "tcp_bytes": 3729260544,
+          "udp_sent": 78125,
+          "udp_offer_mbps": 1.9999979007355382,
+          "udp_samples": 1221,
+          "udp_socket_drops": 0,
+          "udp_max_internal_missing_run": 0,
+          "queue": {
+            "client": {
+              "generation": 1,
+              "routed": 2923678,
+              "unrouted": 0,
+              "backpressure": 0,
+              "reader_joined": 1,
+              "queue_full_drops": 0,
+              "retired_drops": 0,
+              "queue_byte_drops": 0,
+              "queue_age_drops": 0
+            },
+            "server": {
+              "generation": 1,
+              "routed": 1,
+              "unrouted": 0,
+              "backpressure": 0,
+              "reader_joined": 1,
+              "queue_full_drops": 0,
+              "retired_drops": 0,
+              "queue_byte_drops": 0,
+              "queue_age_drops": 0
+            }
+          },
+          "client_cpu_s_per_gib": 16.80185786455784,
+          "client_hwm_kib": 52716,
+          "server_cpu_s_per_gib": 10.596153748001571,
+          "server_hwm_kib": 25692,
+          "tc_drops": {
+            "rc0": 0,
+            "rs0": 0
+          },
+          "tcp_hash": "22d75268bfcdc8d11414d35d14a2a3ec5aae84461211a06fb1ae09973497e764",
+          "work_credit": "WBD_M0_WORK_CREDIT_STOP capacity=1024 peak=265 admitted=[194628, 2845552, 78126] served=[194628, 2845552, 78126] refused=[0, 0, 0] udp_evicted=0 pending=0 work=[389256, 8456278, 156252]"
+        }
+      ],
+      "order": "BA",
+      "middle_pace_mbps": 500,
+      "input_bundle_run": 51597824766
+    },
+    {
+      "run": 51599083881,
+      "delta_pct_B_vs_A": {
+        "tcp_window_mbps": 1.843,
+        "client_cpu_s_per_gib": -5.324,
+        "endpoint_cpu_s_per_gib": -2.549,
+        "host_cpu_s_per_gib": -4.179
+      },
+      "head": "291f8f7cfa9d1f0be8c5b7efcc4acea7b93e94d7",
+      "arch": "x86_64",
+      "artifacts": [
+        {
+          "name": "p1-out-x86_64",
+          "id": 17773407603,
+          "digest": "sha256:25a73ac4e715631312d14d06a66bf25b8f2ac71ef4e6b81eca893251be3f485f"
+        }
+      ],
+      "rows": [
+        {
+          "source": "ace44ddea7e95a1c8f4610b48971d61fa848839b",
+          "arm": "A",
+          "tcp_window_mbps": 436.7756004,
+          "udp_window_mbps": 2.0,
+          "udp_missing": 0,
+          "tcp_zero_seconds": 0,
+          "max_full_gap_s": 0.008918200000003651,
+          "endpoint_cpu_s_per_gib": 43.01868714240231,
+          "host_cpu_s_per_gib": 51.72535411685839,
+          "tcp_exact": true,
+          "udp_p99_ms": 1.059156,
+          "tun": null,
+          "tcp_bytes": 3281453056,
+          "udp_sent": 78125,
+          "udp_offer_mbps": 1.9999964601395985,
+          "udp_samples": 1221,
+          "udp_socket_drops": 0,
+          "udp_max_internal_missing_run": 0,
+          "queue": {
+            "client": {
+              "generation": 1,
+              "routed": 2534534,
+              "unrouted": 0,
+              "backpressure": 59,
+              "reader_joined": 1,
+              "queue_full_drops": 59,
+              "retired_drops": 0,
+              "queue_byte_drops": 0,
+              "queue_age_drops": 0
+            },
+            "server": {
+              "generation": 1,
+              "routed": 1,
+              "unrouted": 0,
+              "backpressure": 0,
+              "reader_joined": 1,
+              "queue_full_drops": 0,
+              "retired_drops": 0,
+              "queue_byte_drops": 0,
+              "queue_age_drops": 0
+            }
+          },
+          "client_cpu_s_per_gib": 24.03860915506391,
+          "client_hwm_kib": 63108,
+          "server_cpu_s_per_gib": 18.980077987338397,
+          "server_hwm_kib": 31776,
+          "tc_drops": {
+            "rc0": 0,
+            "rs0": 0
+          },
+          "tcp_hash": "c76e0d396caf63cd569fe77d2976870a9057561bb09cbe5615706f71df7d4796",
+          "work_credit": "WBD_M0_WORK_CREDIT_STOP capacity=1024 peak=1014 admitted=[376463, 2456408, 78126] served=[376463, 2456408, 78126] refused=[0, 59, 0] udp_evicted=0 pending=0 work=[752926, 7366332, 156252]"
+        },
+        {
+          "source": "ace44ddea7e95a1c8f4610b48971d61fa848839b",
+          "arm": "B",
+          "tcp_window_mbps": 444.8269717333333,
+          "udp_window_mbps": 2.0,
+          "udp_missing": 0,
+          "tcp_zero_seconds": 0,
+          "max_full_gap_s": 0.004283991999983527,
+          "endpoint_cpu_s_per_gib": 41.92210213947204,
+          "host_cpu_s_per_gib": 49.56378549146339,
+          "tcp_exact": true,
+          "udp_p99_ms": 0.907722,
+          "tun": {
+            "frames": 177632,
+            "groups": 99073,
+            "segments": 2501990,
+            "rejected": 0
+          },
+          "tcp_bytes": 3341811712,
+          "udp_sent": 78125,
+          "udp_offer_mbps": 1.9999972416704708,
+          "udp_samples": 1221,
+          "udp_socket_drops": 0,
+          "udp_max_internal_missing_run": 0,
+          "queue": {
+            "client": {
+              "generation": 1,
+              "routed": 2580489,
+              "unrouted": 0,
+              "backpressure": 60,
+              "reader_joined": 1,
+              "queue_full_drops": 60,
+              "retired_drops": 0,
+              "queue_byte_drops": 0,
+              "queue_age_drops": 0
+            },
+            "server": {
+              "generation": 1,
+              "routed": 1,
+              "unrouted": 0,
+              "backpressure": 0,
+              "reader_joined": 1,
+              "queue_full_drops": 0,
+              "retired_drops": 0,
+              "queue_byte_drops": 0,
+              "queue_age_drops": 0
+            }
+          },
+          "client_cpu_s_per_gib": 22.758717894273126,
+          "client_hwm_kib": 57712,
+          "server_cpu_s_per_gib": 19.163384245198916,
+          "server_hwm_kib": 32060,
+          "tc_drops": {
+            "rc0": 0,
+            "rs0": 0
+          },
+          "tcp_hash": "1647d85e0d9bb984643f99d50ad3113ab93cea023bd7e8d5ec3ef8627ce4066e",
+          "work_credit": "WBD_M0_WORK_CREDIT_STOP capacity=1024 peak=1015 admitted=[397953, 2502363, 78126] served=[397953, 2502363, 78126] refused=[0, 60, 0] udp_evicted=0 pending=0 work=[795906, 7503126, 156252]"
+        }
+      ],
+      "order": "AB",
+      "middle_pace_mbps": 0,
+      "input_bundle_run": 51597824956
+    },
+    {
+      "run": 51599083851,
+      "delta_pct_B_vs_A": {
+        "tcp_window_mbps": 4.6,
+        "client_cpu_s_per_gib": -9.035,
+        "endpoint_cpu_s_per_gib": -5.739,
+        "host_cpu_s_per_gib": -6.065
+      },
+      "head": "291f8f7cfa9d1f0be8c5b7efcc4acea7b93e94d7",
+      "arch": "aarch64",
+      "artifacts": [
+        {
+          "name": "p1-out-aarch64",
+          "id": 17773172175,
+          "digest": "sha256:e034e7b637ecc8a9f4ed7cb89d555642ddabd199cbb9139788c5d64b5f74e8db"
+        }
+      ],
+      "rows": [
+        {
+          "source": "ace44ddea7e95a1c8f4610b48971d61fa848839b",
+          "arm": "A",
+          "tcp_window_mbps": 843.9433716,
+          "udp_window_mbps": 2.0,
+          "udp_missing": 0,
+          "tcp_zero_seconds": 0,
+          "max_full_gap_s": 0.005264718999967499,
+          "endpoint_cpu_s_per_gib": 21.21026931991279,
+          "host_cpu_s_per_gib": 25.839870515537886,
+          "tcp_exact": true,
+          "udp_p99_ms": 0.920806,
+          "tun": null,
+          "tcp_bytes": 6335234048,
+          "udp_sent": 78125,
+          "udp_offer_mbps": 1.9999965120060825,
+          "udp_samples": 1221,
+          "udp_socket_drops": 0,
+          "udp_max_internal_missing_run": 0,
+          "queue": {
+            "client": {
+              "generation": 1,
+              "routed": 4818277,
+              "unrouted": 0,
+              "backpressure": 70,
+              "reader_joined": 1,
+              "queue_full_drops": 70,
+              "retired_drops": 0,
+              "queue_byte_drops": 0,
+              "queue_age_drops": 0
+            },
+            "server": {
+              "generation": 1,
+              "routed": 1,
+              "unrouted": 0,
+              "backpressure": 0,
+              "reader_joined": 1,
+              "queue_full_drops": 0,
+              "retired_drops": 0,
+              "queue_byte_drops": 0,
+              "queue_age_drops": 0
+            }
+          },
+          "client_cpu_s_per_gib": 12.647705238595956,
+          "client_hwm_kib": 56988,
+          "server_cpu_s_per_gib": 8.562564081316834,
+          "server_hwm_kib": 30288,
+          "tc_drops": {
+            "rc0": 0,
+            "rs0": 0
+          },
+          "tcp_hash": "85a4e9eed9320dbbb00f47ffb5dc5d2608e05d7f36e7de6c61bb7d8fa85e068b",
+          "work_credit": "WBD_M0_WORK_CREDIT_STOP capacity=1024 peak=1016 admitted=[360924, 4740151, 78126] served=[360924, 4740151, 78126] refused=[1, 70, 0] udp_evicted=0 pending=0 work=[721848, 14217891, 156252]"
+        },
+        {
+          "source": "ace44ddea7e95a1c8f4610b48971d61fa848839b",
+          "arm": "B",
+          "tcp_window_mbps": 882.7620214666667,
+          "udp_window_mbps": 2.0,
+          "udp_missing": 0,
+          "tcp_zero_seconds": 0,
+          "max_full_gap_s": 0.004317232000005333,
+          "endpoint_cpu_s_per_gib": 19.992972058367048,
+          "host_cpu_s_per_gib": 24.272561015062628,
+          "tcp_exact": true,
+          "udp_p99_ms": 0.908463,
+          "tun": {
+            "frames": 187988,
+            "groups": 109518,
+            "segments": 4958895,
+            "rejected": 0
+          },
+          "tcp_bytes": 6626279424,
+          "udp_sent": 78125,
+          "udp_offer_mbps": 1.999992352795906,
+          "udp_samples": 1221,
+          "udp_socket_drops": 0,
+          "udp_max_internal_missing_run": 0,
+          "queue": {
+            "client": {
+              "generation": 1,
+              "routed": 5037291,
+              "unrouted": 0,
+              "backpressure": 74,
+              "reader_joined": 1,
+              "queue_full_drops": 74,
+              "retired_drops": 0,
+              "queue_byte_drops": 0,
+              "queue_age_drops": 0
+            },
+            "server": {
+              "generation": 1,
+              "routed": 1,
+              "unrouted": 0,
+              "backpressure": 0,
+              "reader_joined": 1,
+              "queue_full_drops": 0,
+              "retired_drops": 0,
+              "queue_byte_drops": 0,
+              "queue_age_drops": 0
+            }
+          },
+          "client_cpu_s_per_gib": 11.504932004475167,
+          "client_hwm_kib": 54704,
+          "server_cpu_s_per_gib": 8.488040053891881,
+          "server_hwm_kib": 31552,
+          "tc_drops": {
+            "rc0": 0,
+            "rs0": 0
+          },
+          "tcp_hash": "a9d043824dd91877959f26db15fb397f6c1fe97fb218832989dd55e9ec3798e0",
+          "work_credit": "WBD_M0_WORK_CREDIT_STOP capacity=1024 peak=1017 admitted=[403594, 4959165, 78126] served=[403594, 4959165, 78126] refused=[0, 74, 0] udp_evicted=0 pending=0 work=[807188, 14872951, 156252]"
+        }
+      ],
+      "order": "AB",
+      "middle_pace_mbps": 0,
+      "input_bundle_run": 51597824766
+    }
+  ]
+}
