@@ -1,0 +1,60 @@
+name: H3148 Android unmanaged hotspot explicit DNS
+on:
+  push:
+    branches: [experiment/m0-win-android-integration-h3085]
+    paths: [.github/workflows/qa-m0-h3148-unmanaged-dns.yml]
+permissions:
+  contents: read
+  actions: read
+env:
+  PRODUCT: 62dc741bd9e62e7205d374c563356237a35f1011
+  PRODUCT_RUN: '51517839935'
+  H3148_APK_VERSION: '3147'
+  NDK: '27.2.12479018'
+jobs:
+  baseline:
+    if: contains(github.event.head_commit.message, '[h3148-baseline]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {fetch-depth: 0, persist-credentials: false}
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
+        with: {distribution: temurin,java-version: '17'}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: h3147-android-amd64
+          path: candidate
+          run-id: ${{ env.PRODUCT_RUN }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: h3147-linux-x64-peer
+          path: peer-download
+          run-id: ${{ env.PRODUCT_RUN }}
+          github-token: ${{ github.token }}
+      - name: Reproduce standard stock downstream DNS with exact H3147
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: |
+          set -euo pipefail
+          git diff --exit-code "$PRODUCT" "$GITHUB_SHA" -- android/ r0/ crates/ Cargo.toml Cargo.lock tools/m0_android_root_native_build.sh
+          test -c /dev/kvm && test -c /dev/net/tun
+          if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm; fi
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq iproute2 iptables iputils-ping openssl libpulse0 dnsmasq-base tcpdump bind9-dnsutils
+          sdk="${ANDROID_HOME:?}"
+          "$sdk/cmdline-tools/latest/bin/sdkmanager" --install 'platforms;android-35' 'build-tools;35.0.0' 'platform-tools' 'emulator' 'system-images;android-36;default;x86_64' "ndk;$NDK"
+          export PATH="$sdk/platform-tools:$PATH"
+          "$sdk/ndk/$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android28-clang" -O2 -Wall -Wextra -Werror tools/m0_android_h3096_testwire.c -o "$RUNNER_TEMP/h3096-android-wire"
+          cc -O2 -Wall -Wextra -Werror tools/m0_android_h3096_testwire.c -o "$RUNNER_TEMP/h3096-linux-wire"
+          mkdir linux-peer
+          tar -xf peer-download/linux-bundle.tar -C linux-peer
+          (cd linux-peer && sha256sum -c SHA256SUMS)
+          (cd candidate && sha256sum -c SHA256SUMS)
+          jq -e --arg s "$PRODUCT" '.source_sha==$s and .architecture=="x86_64"' linux-peer/manifest.json
+          "$sdk/build-tools/35.0.0/apksigner" verify candidate/WBD-Root-0.3147-amd64.apk
+          python3 -u tools/m0_android_h3148_unmanaged_dns.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with: {name: h3148-baseline-dns-evidence, path: h3148-dns-result.json, if-no-files-found: warn}
