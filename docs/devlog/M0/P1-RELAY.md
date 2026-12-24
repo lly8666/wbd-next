@@ -38,3 +38,7 @@ Run the identical bounded writer on x86, retaining the same order as the x86 rev
 ## Explicit CI scope
 
 All eight P1 push callers now require a change to their own .github/p1-requests/<workflow-stem>.txt AND their existing commit marker on the P1 branch. Create the file or replace its contents with a unique request ID only when intentionally starting that case. E.g. .github/p1-requests/p1-test-ge20-up.txt with [ge-arm] runs only that ARM64 pair. Neither a docs edit nor a product push triggers an unsolicited P1 workflow. Shared runners remain workflow_call only. Repository governance is unchanged.
+
+## Sustained path vs network transition
+
+Original H2974 setup connects the actual business stream before applying GE. The Unix-local preface leads to sub-millisecond min_rtt snapshots throughout many nominal 400ms samples. Retain those for abrupt path changes. For the sustained-path pair only, apply GE20 before the real application TCP SYN and leave netem in place. Same product hashes, same bounded application write-ahead, no reset at the load gate, same deadline. Control setup remains separate. Explicit requests are limited to these two directions on each architecture.

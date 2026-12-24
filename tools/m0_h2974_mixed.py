@@ -53,11 +53,16 @@ def arm(index,variant,loss,certs,*,tun_gso=None):
         h.until(uo,lambda:"UDP_READY" in uo.fixture_log.read_text())
         uc=spawn(h.C,"udp-app.log",*load,sys.executable,path,"udp","client",DIRECTION,lease,gate,port,token)
         for p in (uo,uc):h.until(p,lambda p=p:"LOAD_READY" in p.fixture_log.read_text())
+        # Only P1 requests a path impaired from the first business SYN.
+        # Leave control setup unchanged and do not reset netem at the load gate.
+        cold_ge = loss and os.getenv("WBD_P1_GE_FROM_SYN")=="1"
+        if cold_ge: shape(loss)
+        row["ge_from_business_syn"]=bool(cold_ge)
         origin=spawn(h.T,"origin.log",*load,sys.executable,path,"peer","origin",DIRECTION)
         h.until(origin,lambda:"SOURCE_READY" in origin.fixture_log.read_text())
         client=spawn(h.C,"app.log",*load,sys.executable,path,"peer","client",DIRECTION)
         for p in (origin,client):h.until(p,lambda p=p:"LOAD_READY" in p.fixture_log.read_text())
-        shape(loss)
+        if not cold_ge: shape(loss)
         row["qdisc_before"]=app.qdisc()
         pre={r:stats(p) for r,p in (("server",s),("client",c))}
         hp=app.host_cpu()
