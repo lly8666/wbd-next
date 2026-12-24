@@ -7096,27 +7096,27 @@ fn original_fixed_stage_source(e:&mut Entry,
             if depth!=0{
                 stream.enable_max_pipeline(depth).ok_or(INVALID)?;
                 eprintln!("WBD_FEC_MAX_PIPELINE_START depth={} generation={}",depth,e.generation);
-                if cfg!(target_os="linux")&&e.server_side&&depth==2&&
+                if cfg!(target_os="linux")&&depth==2&&
                     e.original_public_feedback_armed&&!e.auto_low_rate_mode{
                     let requested=std::env::var_os("WBD_FEC_IDLE_REPAIR_SPREAD");
                     let timing=match requested.as_deref().and_then(std::ffi::OsStr::to_str){
-                        Some("1")=>IdleRepairTiming::First,
-                        Some("2")=>IdleRepairTiming::Window,
-                        Some("3")=>IdleRepairTiming::Hybrid,
-                        Some("4") if profile==6=>IdleRepairTiming::Compact,
-                        Some("5") if profile==6=>IdleRepairTiming::PairAware,
-                        Some("6") if profile==6=>IdleRepairTiming::PairHold,
+                        Some("1") if e.server_side=>IdleRepairTiming::First,
+                        Some("2") if e.server_side=>IdleRepairTiming::Window,
+                        Some("3") if e.server_side=>IdleRepairTiming::Hybrid,
+                        Some("4") if e.server_side&&profile==6=>IdleRepairTiming::Compact,
+                        Some("5") if e.server_side&&profile==6=>IdleRepairTiming::PairAware,
+                        Some("6") if e.server_side&&profile==6=>IdleRepairTiming::PairHold,
                         Some("7") if profile==6=>IdleRepairTiming::Fill,
-                        Some("8") if profile==6=>IdleRepairTiming::FillPair,
-                        Some("9") if profile==6=>IdleRepairTiming::FillPairLong,
+                        Some("8") if e.server_side&&profile==6=>IdleRepairTiming::FillPair,
+                        Some("9") if e.server_side&&profile==6=>IdleRepairTiming::FillPairLong,
                         Some("10") if profile==6=>IdleRepairTiming::FillFair,
-                        Some("11") if profile==6=>IdleRepairTiming::FillFair16,
+                        Some("11") if e.server_side&&profile==6=>IdleRepairTiming::FillFair16,
                         _=>IdleRepairTiming::Original,
                     };
                     // The equal-redundancy modes deliberately keep
                     // all rows, even if an old experiment's dense flag
                     // remains set in the server environment.
-                    if profile==6&&!timing.equal_experiment(){
+                    if e.server_side&&profile==6&&!timing.equal_experiment(){
                         let dense=std::env::var_os("WBD_FEC_FIXED6_DENSE_PROFILE");
                         let selected=match dense.as_deref().and_then(std::ffi::OsStr::to_str){
                             Some("4")=>4,Some("5")=>5,_=>6,

@@ -231,7 +231,8 @@ def runner(binary, obj, evidence, sha, replica, seconds):
     confirm=os.environ.get("H3135_CONFIRM")=="1"
     sweep=os.environ.get("H3136_PROFILE_SWEEP")=="1"
     compact=os.environ.get("H3137_COMPACT")=="1"
-    fair=os.environ.get("H3142_FAIR")=="1"
+    symmetric=os.environ.get("H3143_SYMMETRIC")=="1"
+    fair=symmetric or os.environ.get("H3142_FAIR")=="1"
     fill=fair or os.environ.get("H3141_FILL")=="1"
     equal=fill or os.environ.get("H3140_EQUAL")=="1"
     if equal:
@@ -245,7 +246,7 @@ def runner(binary, obj, evidence, sha, replica, seconds):
     order="ABCCBA" if confirm and not sweep else ORDER
     # Rotate the forward half across hosts; reverse the second half to balance its time position.
     if objects_on or equal:
-        base=ORDER[:4] if equal or combo or not (compact or dense) else "ABC"
+        base="ABC" if symmetric else ORDER[:4] if equal or combo or not (compact or dense) else "ABC"
         offset=(replica-1)%len(base)
         shifted=base[offset:]+base[:offset]
         order=shifted+shifted[::-1]
@@ -255,7 +256,7 @@ def runner(binary, obj, evidence, sha, replica, seconds):
     result={"source":sha,"replica":replica,"arch":platform.machine(),"cpu":cpu,"order":order,"confirm":confirm,
             "compact_timing":compact,"profile_sweep":sweep,"dense_profile_sweep":dense,"combined_holdout":combo,
             "down_post_loss_cap_mbit":DOWN_CAP_MBIT if capped else None,
-            "equal_redundancy":equal,"work_conserving_trial":fill,"queued_repair_fairness_trial":fair,
+            "equal_redundancy":equal,"work_conserving_trial":fill,"queued_repair_fairness_trial":fair,"symmetric_policy":symmetric,
             "parallel_bulk_streams":EQUAL_STREAMS if equal else 1,
             "seconds_per_leg":seconds,"phase":"setup","cases":[],"errors":[]}
     runtime_env=dict(os.environ,LD_LIBRARY_PATH=str(binpath))
@@ -444,7 +445,7 @@ def runner(binary, obj, evidence, sha, replica, seconds):
                 index=si*len(order)+leg
                 port=43000+index
                 policy,label,fec=modes[variant]
-                seed=(0x31420000 if fair else 0x31410000 if fill else 0x31400000 if equal else 0x31390000 if combo else 0x31380000 if dense else 0x31370000 if compact else 0x31360000 if sweep else (0x31350000 if confirm else 0x31340000))+replica*1000+(
+                seed=(0x31430000 if symmetric else 0x31420000 if fair else 0x31410000 if fill else 0x31400000 if equal else 0x31390000 if combo else 0x31380000 if dense else 0x31370000 if compact else 0x31360000 if sweep else (0x31350000 if confirm else 0x31340000))+replica*1000+(
                     0 if confirm or objects_on or equal else si*10)+int(leg>=len(order)//2)
                 attempt={"scenario":name,"leg":leg,"variant":variant,"policy":label,"profile":fec,
                          "seed":seed,"stage":"start","client_port":port,"endpoint_cpus":cpu}
@@ -463,7 +464,7 @@ def runner(binary, obj, evidence, sha, replica, seconds):
                           "--local-port",port,"--peer-ip",SERVER,"--peer-port","443",
                           "--tun-name","wbdfeccl0","--auto-ip","--installation-id-file",tmp/"install",
                           "--tls-verify-server","--tls-ca-pem",tmp/"tls.crt","--username","lab",
-                          "--password-file",tmp/"pw",*common)
+                          "--password-file",tmp/"pw",*common,variant=policy if symmetric else None)
                     log=wait("c",lambda x:"V4_ORIGINAL_GO_CLIENT_NATIVE_READY" in x and bool(LEASE.search(x)))
                     lease=LEASE.search(log)[1]
                     wait("s",lambda x:"V4_PUBLIC_MULTI_SESSION_READY" in x)
@@ -564,6 +565,15 @@ def runner(binary, obj, evidence, sha, replica, seconds):
                             attempt["failure"]="requested native policy was not observed"
                         if policy is None and "WBD_FEC_IDLE_REPAIR_SPREAD active=" in s_text:
                             attempt["failure"]="baseline inadvertently enabled the test strategy"
+                        if symmetric:
+                            marker="WBD_FEC_IDLE_REPAIR_SPREAD active="
+                            def correct(log):
+                                return f"policy={native_label} " in log if policy is not None else marker not in log
+                            attempt["applied_policy_verified"]={"server":correct(s_text),"client":correct(c_text)}
+                            if not all(attempt["applied_policy_verified"].values()):
+                                attempt["failure"]="both endpoints must use the exact same policy"
+                            if "WBD_FEC_MAX_PIPELINE_START depth=2" not in c_text:
+                                attempt["failure"]="client P2 native writer was not observed"
                         if objects_on or equal:
                             got_server=bool(re.search(rf"V4_PUBLIC_MULTI_NATIVE_FEC_EFFECTIVE role=server [^\n]*profile={fec} [^\n]*pending=false",s_text))
                             got_client=bool(re.search(rf"V4_PUBLIC_FEC2_READBACK role=client [^\n]*profile={fec} [^\n]*pending=false",c_text))
@@ -595,6 +605,17 @@ def runner(binary, obj, evidence, sha, replica, seconds):
                             attempt["tx_pair_order"]=fields_after(s_text,"WBD_FEC_PAIR_ORDER ")
                             attempt["tx_copies"]=fields_after(s_text,"WBD_FEC_MAX_PIPELINE_STOP ")
                             attempt["tx_repair"]=fields_after(s_text,"WBD_H3066_FIXED_REPAIR_STOP ")
+                            if symmetric:
+                                attempt["client_tx_repair"]=fields_after(c_text,"WBD_H3066_FIXED_REPAIR_STOP ")
+                                attempt["client_tx_copies"]=fields_after(c_text,"WBD_FEC_MAX_PIPELINE_STOP ")
+                                attempt["server_rx_recovery"]=fields_after(s_text,"WBD_FEC_RECOVERY_SAMPLE role=server ")
+                                attempt["server_rx_capacity"]=fields_after(s_text,"V4_PUBLIC_FEC2_RX_CAP role=server ")
+                                if (not attempt["client_tx_repair"].get("planned") or
+                                    not attempt["client_tx_copies"].get("source_copied") or
+                                    "full_blocks" not in attempt["server_rx_recovery"]):
+                                    attempt["failure"]="missing genuine reverse endpoint repair and receive observation"
+                                if "WBD_FEC_FIXED6_DENSE active=1" in c_text:
+                                    attempt["failure"]="client dense alteration contaminated the equal-grade comparison"
                             if not attempt["rx_recovery"].get("full_blocks") or not attempt["tx_copies"].get("source_copied") or not attempt["tx_repair"].get("planned"):
                                 attempt["failure"]="missing mature, actual equal-FEC owner observation"
                             if "WBD_FEC_FIXED6_DENSE active=1" in s_text:
@@ -623,7 +644,10 @@ def runner(binary, obj, evidence, sha, replica, seconds):
                         for key in ("rx_recovery","rx_capacity","rx_kernel","tx_pair_order","tx_copies","tx_repair","bulk_qdisc"):
                             summary[key]=attempt.get(key)
                         summary.update(seed=seed,profile=fec,label=label,applied=attempt.get("applied_profile_verified"))
-                    prefix="H3142_LIVE_LEG " if fair else "H3141_LIVE_LEG " if fill else "H3140_LIVE_LEG " if equal else "H3139_LIVE_LEG " if combo else "H3138_LIVE_LEG " if dense else "H3137_LIVE_LEG " if compact else "H3136_LIVE_LEG " if sweep else "H3134_LIVE_LEG "
+                        if symmetric:
+                            for key in ("applied_policy_verified","client_tx_repair","client_tx_copies","server_rx_recovery","server_rx_capacity"):
+                                summary[key]=attempt.get(key)
+                    prefix="H3143_LIVE_LEG " if symmetric else "H3142_LIVE_LEG " if fair else "H3141_LIVE_LEG " if fill else "H3140_LIVE_LEG " if equal else "H3139_LIVE_LEG " if combo else "H3138_LIVE_LEG " if dense else "H3137_LIVE_LEG " if compact else "H3136_LIVE_LEG " if sweep else "H3134_LIVE_LEG "
                     print(prefix+json.dumps(summary,separators=(",",":")),flush=True)
                 if "failure" in attempt:
                     raise RuntimeError(f"{name} {variant} {leg}: {attempt['failure']}")
@@ -648,7 +672,7 @@ def runner(binary, obj, evidence, sha, replica, seconds):
                 if dense:
                     metrics[label]["mixed"]=summarize_objects([r for c in pairs for r in c["mixed_objects"]])
             batches[scene]=metrics
-            prefix="H3142_LIVE_SUMMARY " if fair else "H3141_LIVE_SUMMARY " if fill else "H3140_LIVE_SUMMARY " if equal else "H3139_LIVE_SUMMARY " if combo else "H3138_LIVE_SUMMARY " if dense else "H3137_LIVE_SUMMARY " if compact else "H3136_LIVE_SUMMARY " if sweep else "H3134_LIVE_SUMMARY "
+            prefix="H3143_LIVE_SUMMARY " if symmetric else "H3142_LIVE_SUMMARY " if fair else "H3141_LIVE_SUMMARY " if fill else "H3140_LIVE_SUMMARY " if equal else "H3139_LIVE_SUMMARY " if combo else "H3138_LIVE_SUMMARY " if dense else "H3137_LIVE_SUMMARY " if compact else "H3136_LIVE_SUMMARY " if sweep else "H3134_LIVE_SUMMARY "
             print(prefix+json.dumps({"scene":scene,"results":metrics},separators=(",",":")),flush=True)
         result["summary"]=batches;result["phase"]="done"
     except BaseException as exc:
