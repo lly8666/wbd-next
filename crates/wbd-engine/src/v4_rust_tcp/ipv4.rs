@@ -71,18 +71,45 @@ impl Packet {
     }
 }
 
-/// Emit a complete IPv4 datagram, including the real TCP pseudoheader
-/// checksum. The caller supplies the Rust-derived inner MTU for this leg.
-pub(crate) fn encode(tuple: Tuple, mut tcp: Vec<u8>, ecn: IpEcn, mtu: u16) -> io::Result<Vec<u8>> {
+/// Read the process setting once. Only endpoint connections opt into this layout.
+pub(crate) fn buffer_enabled() -> bool {
+    static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ENABLED.get_or_init(|| std::env::var_os("WBD_P13_BUFFER").as_deref() == Some(std::ffi::OsStr::new("1")))
+}
+
+pub(crate) fn encode_endpoint(tuple: Tuple, wire: Vec<u8>, ecn: IpEcn, mtu: u16) -> io::Result<Vec<u8>> {
+    if !buffer_enabled() { return encode(tuple, wire, ecn, mtu) }
+    let ip = finish(tuple, wire, ecn, mtu, true)?;
+    static HIT: std::sync::Once = std::sync::Once::new();
+    if !HIT.is_completed() {
+        let payload_start = 20 + usize::from(ip[32] >> 4) * 4;
+        if ip.len() > payload_start {
+            HIT.call_once(|| eprintln!("WBD_P13_BUFFER hit=1 headroom=20 payload_bytes={}", ip.len() - payload_start));
+        }
+    }
+    Ok(ip)
+}
+
+/// Raw TCP callers (including stateless resets) always pass an unprefixed segment.
+pub(crate) fn encode(tuple: Tuple, tcp: Vec<u8>, ecn: IpEcn, mtu: u16) -> io::Result<Vec<u8>> {
+    finish(tuple, tcp, ecn, mtu, false)
+}
+
+fn finish(tuple: Tuple, mut ip: Vec<u8>, ecn: IpEcn, mtu: u16, prefixed: bool) -> io::Result<Vec<u8>> {
+    let offset = if prefixed { 20 } else { 0 };
+    let tcp = ip.get_mut(offset..).ok_or_else(invalid)?;
     let len = 20 + tcp.len();
     if tcp.len() < 20 || len > mtu as usize { return Err(invalid()) }
     let src = *tuple.src.ip();
     let dst = *tuple.dst.ip();
     tcp[16..18].fill(0);
-    let check = checksum(tcp_sum(src, dst, &tcp));
+    let check = checksum(tcp_sum(src, dst, tcp));
     tcp[16..18].copy_from_slice(&check.to_be_bytes());
-    let tcp_len=tcp.len();tcp.resize(len,0);tcp.copy_within(..tcp_len,20);tcp[..20].fill(0);
-    let mut ip=tcp;
+    if !prefixed {
+        ip.resize(len, 0);
+        ip.copy_within(..len - 20, 20);
+        ip[..20].fill(0);
+    }
     ip[0] = 0x45;
     ip[1] = ecn.0;
     ip[2..4].copy_from_slice(&(len as u16).to_be_bytes());
@@ -112,6 +139,29 @@ pub(crate) fn reset_for(packet: &Packet, mtu: u16) -> io::Result<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn prefixed_output_matches_raw_for_controls_and_borrowed_data() {
+        use super::super::pktkit::vtcp::options::timestamp_option;
+        let tuple = Tuple { src: "10.66.0.2:43210".parse().unwrap(),
+                            dst: "192.0.2.1:443".parse().unwrap() };
+        for (flags, size) in [(flags::SYN, 0), (flags::ACK, 0), (flags::FIN | flags::ACK, 0),
+                              (flags::RST, 0), (flags::ACK, 1), (flags::ACK | flags::PSH, 1323)] {
+            let seg = Segment { src_port: 43210, dst_port: 443, seq: 17, ack: 3, flags,
+                options: vec![timestamp_option(123, 456)], ..Default::default() };
+            let data = vec![0xa5; size];
+            let wire = seg.marshal_output(&data, true);
+            let mtu = wire.len() as u16;
+            let raw = seg.marshal_payload(&data);
+            assert_eq!(&wire[20..], raw);
+            assert!(finish(tuple, wire.clone(), IpEcn::CE, mtu - 1, true).is_err());
+            let ptr = wire.as_ptr();
+            let ip = finish(tuple, wire, IpEcn::CE, mtu, true).unwrap();
+            assert_eq!(ptr, ip.as_ptr());
+            assert_eq!(ip, encode(tuple, raw, IpEcn::CE, mtu).unwrap());
+            assert_eq!(Packet::parse(&ip).unwrap().unwrap().segment.payload, data);
+        }
+    }
+
     #[test]
     fn real_tcp_checksum_odd_payload_ecn_mtu_and_corruption() {
         let tuple = Tuple { src:"10.66.0.2:43210".parse().unwrap(),

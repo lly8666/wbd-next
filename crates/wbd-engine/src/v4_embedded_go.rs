@@ -6883,6 +6883,18 @@ fn native_ready_data_key(ip:&[u8])->Option<[u8;12]>{
         20+usize::from(ip[32]>>4)*4>=ip.len(){return None}
     Some(ip[12..24].try_into().unwrap())
 }
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+fn ready_tcp_input(p:&OriginalTunIngress)->Option<(bool,&[u8],[u8;12])>{
+    let (local,ip)=match p {
+        OriginalTunIngress::Shared(p)=>(true,p.as_slice()),
+        OriginalTunIngress::MiddleTcp(p,None)=>(false,p.as_slice()),
+        _=>return None,
+    };
+    if ip.len()>1500 || ip.len()<40 || ip[32]>>4<5 ||
+        u16::from_be_bytes([ip[6],ip[7]])&0x3fff!=0 {return None}
+    Some((local,ip,native_ready_data_key(ip)?))
+}
+
 #[cfg(all(test,any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
 #[test]
 fn native_ready_data_key_excludes_control_and_other_flow(){
@@ -9170,6 +9182,11 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
             // Only the current already-ready ingress turn, never across a
             // readiness wait, timer/service event, another flow or M4 send.
             let mut local_ready=if local_ready_group{Vec::with_capacity(32)}else{Vec::new()};
+            let p11=cfg!(target_os="linux")&&native_round_robin&&!tx_server_side&&
+                std::env::var("WBD_P11_RELAY").as_deref()==Ok("1");
+            let mut batch_tail=Vec::<OriginalTunIngress>::with_capacity(if p11{7}else{0});
+            let mut p11_runs=[0u64;2];
+            let mut p11_frames=[0u64;2];
             let mut local_ready_joins=0u64;let mut local_ready_flushes=0u64;let mut local_ready_segments=0u64;
             // Actual local TCP replies use the existing generation TUN writer;
             // middle segments use the original M1 slab / M3 / RAW sender.
@@ -9448,6 +9465,39 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                         if !local_ready.is_empty()&&group!=native_ready_data_key(&local_ready[0]){
                             let owner=native_tcp_owner.as_mut().expect("native local ready owner");
                             publish_tcp(owner,NativeTcpOutput::default(),&mut tcp_out,&mut local_ready,None);
+                        }
+                        // Consume only an already-ready same-flow prefix. One
+                        // service quantum at most, including the first item.
+                        if p11 && input_turns<32 && middle_ingress.is_none() && direct_tun.is_none()
+                            && wakeup_shared.is_none() && deferred_shared.is_none() && tcp_out.len()<32 {
+                            if let (Some(Ok(first)),Some(owner),Some(rx))=
+                                (&next,native_tcp_owner.as_mut(),ingress_recv.as_ref()){
+                                if let Some((local,ip,key))=ready_tcp_input(first){
+                                    if owner.client_batch_eligible(local,ip){
+                                        let limit=7.min(32-input_turns).min(31-tcp_out.len());
+                                        rx.ready_prefix(&mut batch_tail,limit,|p|{
+                                            ready_tcp_input(p).is_some_and(|(l,_,k)|l==local&&k==key)
+                                        });
+                                        if !batch_tail.is_empty(){
+                                            let n=1+batch_tail.len();
+                                            let mut frames:[&[u8];8]=[ip;8];
+                                            for (slot,p) in frames[1..].iter_mut().zip(&batch_tail){
+                                                *slot=ready_tcp_input(p).unwrap().1;
+                                            }
+                                            let (out,errors)=owner.client_ready_run(local,&frames[..n]);
+                                            if errors!=0{stats.tx_error.fetch_add(errors as u64,Ordering::Relaxed);}
+                                            batch_tail.clear();
+                                            input_turns+=n-1;
+                                            ingress_turn_peak=ingress_turn_peak.max(input_turns);
+                                            if !local{middle_dequeued+=n as u64;}
+                                            p11_runs[local as usize]+=1;
+                                            p11_frames[local as usize]+=n as u64;
+                                            publish_tcp(owner,out,&mut tcp_out,&mut local_ready,group);
+                                            continue
+                                        }
+                                    }
+                                }
+                            }
                         }
                         match next{
                             Some(Ok(OriginalTunIngress::Small(buf,n)))=>tx_pending.push((buf,n)),
@@ -9935,6 +9985,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
             if dual_tcp{
                 eprintln!("WBD_M0_WORK_SOURCE_STOP carrier=normal work={:?}",source_turn.work());
             if h2836_split_ingress(){eprintln!("WBD_M0_H2836_SPLIT_STOP middle_dequeued={} local_dequeued={} generated_staged={}",split_middle_dequeued,split_local_dequeued,split_generated_staged);}
+                if p11{eprintln!("WBD_P11_RELAY local_runs={} local_frames={} middle_runs={} middle_frames={}",p11_runs[1],p11_frames[1],p11_runs[0],p11_frames[0]);}
                 if local_ready_group{eprintln!("WBD_M0_LOCAL_READY_GROUP joins={} flushes={} segments={}",local_ready_joins,local_ready_flushes,local_ready_segments);}
                 if native_m4_clock{eprintln!("WBD_M0_TCP_M4_CLOCK copied={} not_proven_copied={} no_normal_pn={}",native_m4_counts[0],native_m4_counts[1],native_m4_counts[2]);}
                 if local_gso_groups!=0||std::env::var_os("WBD_M0_LOCAL_TUN_GSO").as_deref()==Some(std::ffi::OsStr::new("1")){eprintln!("WBD_M0_LOCAL_TUN_GSO groups={} segments={}",local_gso_groups,local_gso_segments);}

@@ -473,6 +473,8 @@ pub struct ConnConfig {
     pub(crate) bbr_initial_pacing_rate:Option<u64>,
     /// Product owner reserves no more than one native batch per flow event.
     pub(crate) native_owner_turn: bool,
+    /// Reserve a zeroed IPv4 header on each output. Raw TCP users leave this off.
+    pub(crate) ipv4_headroom: bool,
     /// One integrated Middle BBR1 recovery policy; OFF is the original TCP control.
     pub(crate) middle_recovery: bool,
     /// Lab comparison: keep the RFC 8985 reordering window instead of its zero shortcut.
@@ -593,6 +595,7 @@ impl Default for ConnConfig {
             gentle_bbr1_startup:false,
             bbr_initial_pacing_rate:None,
             native_owner_turn: false,
+            ipv4_headroom: false,
             middle_recovery: false,
             rack_keep_reo_window: false,
             linux_parity: false,
@@ -2310,7 +2313,7 @@ impl Conn {
     fn queue_seg(&mut self, mut seg: Segment) {
         let has_payload = !seg.payload.is_empty();
         self.prepare_seg(&mut seg, has_payload);
-        self.outgoing.push(seg.marshal());
+        self.outgoing.push(seg.marshal_output(&seg.payload, self.cfg.ipv4_headroom));
     }
 
     fn prepare_seg(&mut self, seg: &mut Segment, has_payload: bool) {
@@ -4341,19 +4344,17 @@ impl Conn {
     /// §4.1.2.4): delivery rate samples until what is in flight is
     /// delivered then show the application's pace, not the path's.
     fn check_app_limited(&mut self) {
-        let Some(sb) = self.send_buf.as_ref() else {
-            return;
-        };
-        if !self.state.is_synchronized() {
-            return;
+        if self.should_mark_app_limited() {
+            self.score.mark_app_limited();
         }
-        if sb.pending() < self.mss as usize
+    }
+
+    fn should_mark_app_limited(&self) -> bool {
+        self.state.is_synchronized()
+            && self.send_buf.as_ref().is_some_and(|sb| sb.pending() < self.mss as usize)
             && self.score.native_pending()==0
             && self.in_flight() < self.cc.cwnd()
             && self.score.lost_bytes() == 0
-        {
-            self.score.mark_app_limited();
-        }
     }
 
     /// A loss response begins: keep what undoing it would restore (RFC
@@ -4983,7 +4984,7 @@ impl Conn {
         self.add_options(&mut seg);
         self.prepare_seg(&mut seg,!fin);
         let payload=if fin{&[][..]}else{self.send_buf.as_ref().unwrap().data_at(seq,payload_len)};
-        self.outgoing.push(seg.marshal_payload(payload));
+        self.outgoing.push(seg.marshal_output(payload, self.cfg.ipv4_headroom));
         let tsval = self.ts_now();
         #[cfg(all(target_os="linux",feature="m0_v4_probe"))]
         if !fin&&self.cfg.native_owner_turn&&crate::v4_rust_tcp::head_trace::tx_data(self.cfg.local_port,self.cfg.remote_port,seq){
@@ -5073,7 +5074,10 @@ impl Conn {
             ..Default::default()
         };
         self.prepare_seg(&mut seg, true);
-        let wire = seg.marshal_payload(self.send_buf.as_ref().unwrap().peek_unsent(len));
+        let wire = seg.marshal_output(
+            self.send_buf.as_ref().unwrap().peek_unsent(len),
+            self.cfg.ipv4_headroom,
+        );
         self.outgoing.push(wire);
         self.send_buf.as_mut().unwrap().advance_sent(len);
         let tsval = self.ts_now();
@@ -6325,10 +6329,38 @@ impl Conn {
         // producer can start a new app-limited bubble on the native path.
         if !self.cfg.native_owner_turn || self.native_source_dry { self.check_app_limited(); }
         let n = self.send_buf.as_mut().unwrap().write(buf);
+        self.finish_write(n, buf.len())
+    }
+
+    /// None means no relay credit, distinct from an actual socket EOF.
+    #[cfg(target_os = "linux")]
+    pub(crate) fn write_from_origin(&mut self, stream: &std::net::TcpStream, budget: usize)
+        -> std::io::Result<Option<(usize, Vec<Vec<u8>>)>>
+    {
+        let room = self.relay_send_available().min(budget);
+        if room == 0 {
+            return Ok(None);
+        }
+        // As in write(), observe the pre-append queue, but leave the TCP
+        // state untouched on WouldBlock, EINTR, fatal errors and EOF.
+        let mark = (!self.cfg.native_owner_turn || self.native_source_dry)
+            && self.should_mark_app_limited();
+        let n = self.send_buf.as_mut().unwrap().recv_origin(stream, room)?;
+        if n == 0 {
+            return Ok(Some((0, Vec::new())));
+        }
+        self.clock();
+        if mark {
+            self.score.mark_app_limited();
+        }
+        Ok(Some(self.finish_write(n, n)))
+    }
+
+    fn finish_write(&mut self, n: usize, requested: usize) -> (usize, Vec<Vec<u8>>) {
         // The owner reads exactly send_available() bytes, so a successful
         // write filling the last byte also means the upstream is backpressured.
         // Keep the existing ACK-time autotuning and global growth budget.
-        self.snd_nospace = n < buf.len() || self.send_buf.as_ref().unwrap().available() == 0;
+        self.snd_nospace = n < requested || self.send_buf.as_ref().unwrap().available() == 0;
         if n > 0 {
             self.native_source_dry = false;
             self.flush_send_queue();
@@ -6671,12 +6703,68 @@ mod tests {
     }
 
     #[test]
+    fn ipv4_headroom_for_controls_send_and_retransmit() {
+        fn unpack(wire: &[u8]) -> Segment {
+            assert_eq!(&wire[..20], &[0; 20]);
+            parse(&wire[20..])
+        }
+        let mut client = Conn::new(ConnConfig { ipv4_headroom: true, ..cfg(40000, 80) });
+        let mut server = Conn::new(cfg(80, 40000));
+        let syn = unpack(&client.connect()[0]);
+        let synack = parse(&server.accept_syn(&syn)[0]);
+        let ack = unpack(&client.handle_segment(&synack)[0]);
+        server.handle_segment(&ack);
+        let payload = b"borrowed TCP data";
+        let (n, packets) = client.write(payload);
+        assert_eq!(n, payload.len());
+        let data = unpack(&packets[0]);
+        assert_eq!(data.payload, payload);
+        client.resend(data.seq, n as u32, false);
+        let retry = unpack(&client.take_outgoing()[0]);
+        assert_eq!(retry.seq, data.seq);
+        assert_eq!(retry.payload, data.payload);
+        assert!(unpack(&client.abort()[0]).has_flag(flags::RST));
+    }
+
+    #[test]
     fn three_way_handshake() {
         let mut client = Conn::new(cfg(40000, 80));
         let mut server = Conn::new(cfg(80, 40000));
         drive_handshake(&mut client, &mut server);
         assert!(client.is_established());
         assert!(server.is_established());
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn p14_socket_respects_credit_budget_and_eof() {
+        use std::{io::{ErrorKind, Write}, net::{Shutdown, TcpListener, TcpStream}};
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let mut source = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        let (stream, _) = listener.accept().unwrap();
+        stream.set_nonblocking(true).unwrap();
+        let mut tx = Conn::new(cfg(40001, 80).nodelay(true));
+        let mut rx = Conn::new(cfg(80, 40001));
+        assert!(tx.write_from_origin(&stream, 10).unwrap().is_none());
+        drive_handshake(&mut tx, &mut rx);
+        let before = tx.send_available();
+        assert_eq!(tx.write_from_origin(&stream, 10).unwrap_err().kind(), ErrorKind::WouldBlock);
+        assert_eq!(tx.send_available(), before);
+        source.write_all(b"abcde").unwrap();
+        source.shutdown(Shutdown::Write).unwrap();
+        stream.set_nonblocking(false).unwrap();
+        stream.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+        tx.cfg.relay_pending_limit = Some(0);
+        assert!(tx.write_from_origin(&stream, 10).unwrap().is_none());
+        tx.cfg.relay_pending_limit = Some(3);
+        let (n, out) = tx.write_from_origin(&stream, 2).unwrap().unwrap();
+        assert_eq!(n, 2);
+        assert_eq!(parse(&out[0]).payload, b"ab");
+        let (n, out) = tx.write_from_origin(&stream, 10).unwrap().unwrap();
+        assert_eq!(n, 3);
+        assert_eq!(parse(&out[0]).payload, b"cde");
+        assert_eq!(tx.write_from_origin(&stream, 10).unwrap(), Some((0, vec![])));
+        assert_eq!(tx.send_available(), before - 5);
     }
 
     #[test]

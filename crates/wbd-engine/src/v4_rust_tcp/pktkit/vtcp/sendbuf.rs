@@ -61,6 +61,32 @@ impl SendBuf {
         n
     }
 
+    /// ACK compaction keeps the tail contiguous even when TCP sequence wraps.
+    #[cfg(target_os = "linux")]
+    pub(super) fn recv_origin(&mut self, stream: &std::net::TcpStream, limit: usize)
+        -> std::io::Result<usize>
+    {
+        use std::{ffi::{c_int, c_void}, io, os::fd::AsRawFd};
+        unsafe extern "C" {
+            fn recv(fd: c_int, buf: *mut c_void, len: usize, flags: c_int) -> isize;
+        }
+        assert!(limit > 0 && limit <= self.available());
+        let old_len = self.buf.len();
+        self.buf.reserve(limit);
+        let tail = &mut self.buf.spare_capacity_mut()[..limit];
+        // SAFETY: the stream owns a live fd, the exclusive tail is writable
+        // for limit bytes, and synchronous recv does not retain its pointer.
+        let n = unsafe { recv(stream.as_raw_fd(), tail.as_mut_ptr().cast(), limit, 0) };
+        if n < 0 {
+            return Err(io::Error::last_os_error());
+        }
+        let n = n as usize;
+        // SAFETY: recv without MSG_TRUNC initialized precisely the first n
+        // bytes of spare capacity. EOF and errors publish no additional data.
+        unsafe { self.buf.set_len(old_len + n) };
+        Ok(n)
+    }
+
     /// Bytes queued but not yet sent.
     pub fn pending(&self) -> usize {
         let sent = self.nxt.wrapping_sub(self.una) as usize;
@@ -190,6 +216,30 @@ impl SendBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn p14_socket_preserves_retransmit_data_across_wrap_and_compaction() {
+        use std::{io::Write, net::{TcpListener, TcpStream}};
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let mut source = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        let (stream, _) = listener.accept().unwrap();
+        stream.set_read_timeout(Some(std::time::Duration::from_secs(2))).unwrap();
+        let mut s = SendBuf::new(8, u32::MAX - 2);
+        assert_eq!(s.write(b"abcdef"), 6);
+        s.advance_sent(6);
+        s.acknowledge(u32::MAX - 1);
+        source.write_all(b"ghi").unwrap();
+        assert_eq!(s.recv_origin(&stream, 3).unwrap(), 3);
+        assert_eq!(s.data_at(u32::MAX - 1, 5), b"bcdef");
+        assert_eq!(s.peek_unsent(4), b"ghi");
+        s.acknowledge(0);
+        source.write_all(b"j").unwrap();
+        assert_eq!(s.recv_origin(&stream, 2).unwrap(), 1);
+        assert_eq!(s.data_at(0, 8), b"def");
+        assert_eq!(s.peek_unsent(8), b"ghij");
+        assert_eq!(s.available(), 1);
+    }
 
     #[test]
     fn write_and_peek() {

@@ -41,6 +41,7 @@ impl Endpoint {
         let quantum_mss=if middle&&parity&&std::env::var_os("WBD_M0_NATIVE_PACE_QUANTUM8").as_deref()==Some(std::ffi::OsStr::new("1")){8}else{32};
         if quantum_mss==8{eprintln!("WBD_M0_TCP_PACE_QUANTUM mss=8");}
         let conn = Conn::new(ConnConfig {
+            ipv4_headroom: ipv4::buffer_enabled(),
             local_addr: Some(SocketAddr::V4(tuple.src)),
             remote_addr: Some(SocketAddr::V4(tuple.dst)),
             local_port: tuple.src.port(),
@@ -110,7 +111,7 @@ impl Endpoint {
     }
     fn append(&self, segments: Segments, out: &mut Packets) -> io::Result<()> {
         for (tcp, ecn) in segments.packets.into_iter().zip(segments.ecn) {
-            out.push(ipv4::encode(self.tuple, tcp, ecn, self.mtu)?);
+            out.push(ipv4::encode_endpoint(self.tuple, tcp, ecn, self.mtu)?);
         }
         Ok(())
     }
@@ -212,24 +213,24 @@ impl ClientFlow {
         if local{self.local.conn.native_admit(seq,len,now)}else{self.middle.conn.native_admit_at(seq,len,now,edt)}
     }
     pub(crate) fn on_local(&mut self, p: &Packet) -> io::Result<ClientOutput> {
-        self.begin_turn();let mut out = ClientOutput::default();
-        self.local.receive(p, &mut out.local)?;
-        self.drive(&mut out)?;
+        let mut out = ClientOutput::default();
+        self.receive_ready(true,p,&mut out)?;
+        self.finish_ready(&mut out)?;
         Ok(out)
     }
     pub(crate) fn on_middle(&mut self, p: &Packet) -> io::Result<ClientOutput> {
         let mut out = ClientOutput::default();
-        self.receive_middle_ready(p,&mut out)?;
-        self.finish_middle_ready(&mut out)?;
+        self.receive_ready(false,p,&mut out)?;
+        self.finish_ready(&mut out)?;
         Ok(out)
     }
     // Receive each TCP segment normally, including immediate ACK/SACK.
     // Only the relay read is moved to the end of the already-ready run.
-    pub(crate) fn receive_middle_ready(&mut self,p:&Packet,out:&mut ClientOutput)->io::Result<()>{
+    pub(crate) fn receive_ready(&mut self,local:bool,p:&Packet,out:&mut ClientOutput)->io::Result<()>{
         self.begin_turn();
-        self.middle.receive(p,&mut out.tunnel)
+        if local {self.local.receive(p,&mut out.local)} else {self.middle.receive(p,&mut out.tunnel)}
     }
-    pub(crate) fn finish_middle_ready(&mut self,out:&mut ClientOutput)->io::Result<()>{
+    pub(crate) fn finish_ready(&mut self,out:&mut ClientOutput)->io::Result<()>{
         self.drive(out)
     }
     pub(crate) fn tick(&mut self, now: Instant) -> io::Result<ClientOutput> {
@@ -293,6 +294,8 @@ pub(crate) struct ServerFlow {
     connected: bool,
     origin_eof: bool,
     origin_write_closed: bool,
+    #[cfg(target_os = "linux")]
+    direct_origin_read: bool,
     ack_drain:bool,
 }
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -335,7 +338,12 @@ impl ServerFlow {
         let mut out = Vec::new();
         middle.accept(syn, &mut out)?;
         let ack_drain=middle_leg&&middle.conn.native_turn_enabled()&&std::env::var_os("WBD_M0_SERVER_ACK_DRAIN").as_deref()==Some(std::ffi::OsStr::new("1"));
-        Ok((Self { middle, stream, connected, origin_eof: false, origin_write_closed: false,ack_drain }, out))
+        Ok((Self {
+            middle, stream, connected, origin_eof: false, origin_write_closed: false, ack_drain,
+            #[cfg(target_os = "linux")]
+            direct_origin_read: middle_leg && std::env::var_os("WBD_P14_SOCKET").as_deref()
+                == Some(std::ffi::OsStr::new("1")),
+        }, out))
     }
     pub(crate) fn probe(&self, id:u64, wall_ns:u128) {
         self.middle.conn.m0_probe("server-middle",id,wall_ns);
@@ -395,6 +403,29 @@ impl ServerFlow {
         }
         Ok(())
     }
+    fn read_origin(&mut self, budget: usize, scratch: &mut [u8])
+        -> io::Result<Option<(usize, Packets)>>
+    {
+        #[cfg(target_os = "linux")]
+        if self.direct_origin_read {
+            let read = self.middle.conn.write_from_origin(&self.stream, budget)?;
+            if let Some((n, _)) = &read {
+                if *n > 0 {
+                    static WITNESS: std::sync::Once = std::sync::Once::new();
+                    WITNESS.call_once(|| eprintln!("WBD_P14_SOCKET active=1 bytes={n}"));
+                }
+            }
+            return Ok(read);
+        }
+        let room = self.middle.conn.relay_send_available().min(budget).min(scratch.len());
+        if room == 0 { return Ok(None) }
+        let n = self.stream.read(&mut scratch[..room])?;
+        if n == 0 { return Ok(Some((0, Vec::new()))) }
+        let (accepted, packets) = self.middle.conn.write(&scratch[..n]);
+        assert_eq!(accepted, n);
+        Ok(Some((n, packets)))
+    }
+
     pub(crate) fn on_socket_ready(
         &mut self, readable: bool, writable: bool, error_ready: bool, scratch: &mut [u8],
     ) -> io::Result<Packets> {
@@ -438,18 +469,15 @@ impl ServerFlow {
         if readable && !self.origin_eof && !self.middle.conn.is_closed() {
             let mut budget = TURN_BYTES;
             while budget != 0 {
-                let n = self.middle.conn.relay_send_available().min(budget).min(scratch.len());
-                if n == 0 { break }
-                match self.stream.read(&mut scratch[..n]) {
-                    Ok(0) => {
+                match self.read_origin(budget, scratch) {
+                    Ok(None) => break,
+                    Ok(Some((0, _))) => {
                         self.origin_eof = true;
                         self.middle.conn.note_native_source_dry();
                         self.middle.close(&mut out)?;
                         break
                     }
-                    Ok(n) => {
-                        let (accepted, packets) = self.middle.conn.write(&scratch[..n]);
-                        assert_eq!(accepted, n);
+                    Ok(Some((n, packets))) => {
                         self.middle.emit(packets, &mut out)?;
                         budget -= n;
                     }
@@ -571,8 +599,17 @@ mod tests {
         let reply = b"actual kernel origin response";
         origin.write_all(reply).unwrap();
         origin.shutdown(Shutdown::Write).unwrap();
-        let response = server.on_socket_ready(true, false, false, &mut scratch).unwrap();
-        pump(&mut app,&mut client,&mut server,response.into_iter().map(|p|(Leg::Down,p)).collect());
+        // A nonblocking read can precede the reply, its FIN, or a pending
+        // pacing deadline. Drive the test wire until the real half-close.
+        let deadline = Instant::now() + Duration::from_secs(2);
+        loop {
+            let response = if server.interest().read {
+                server.on_socket_ready(true, false, false, &mut scratch).unwrap()
+            } else { Vec::new() };
+            pump(&mut app,&mut client,&mut server,response.into_iter().map(|p|(Leg::Down,p)).collect());
+            if app.conn.fin_received() || Instant::now() >= deadline { break }
+            std::thread::sleep(Duration::from_millis(1));
+        }
         let mut got = vec![0; reply.len()];
         assert_eq!(app.conn.read(&mut got), reply.len());
         assert_eq!(got, reply);
@@ -581,8 +618,8 @@ mod tests {
         assert!(app.conn.fin_received());
         assert!(!app.conn.abnormal_end());
         app.conn.begin_native_turn();
-        let close = app.conn.close();
-        assert!(close.iter().any(|p| super::super::pktkit::vtcp::Segment::parse(p)
-            .unwrap().has_flag(flags::FIN)));
+        let mut close=Vec::new();
+        app.close(&mut close).unwrap();
+        assert!(close.iter().any(|p| parse(p).segment.has_flag(flags::FIN)));
     }
 }

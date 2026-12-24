@@ -1,5 +1,5 @@
 //! Ordinary IPv4/TCP over the existing protected, authorized private LAN.
-use super::ipv4::Packet;
+use super::ipv4::{Packet, Tuple};
 use std::net::Ipv4Addr;
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -27,20 +27,18 @@ impl PrivatePeerTcp {
     /// Exact validated source and a different address in the dedicated /15.
     /// The caller already validated the full IPv4/TCP packet.
     pub(super) fn from_client(self, packet: &Packet) -> bool {
+        self.from_client_tuple(packet.tuple)
+    }
+
+    pub(super) fn from_client_tuple(self, tuple: Tuple) -> bool {
         self.0.is_some_and(|ip| {
-            *packet.tuple.src.ip() == ip
-                && *packet.tuple.dst.ip() != ip
-                && Self::in_lan(*packet.tuple.dst.ip())
+            *tuple.src.ip() == ip && *tuple.dst.ip() != ip && Self::in_lan(*tuple.dst.ip())
         })
     }
 
     /// Only the locally installed, authorized /32 may receive peer TCP.
     pub(super) fn to_client(self, packet: &Packet) -> bool {
-        self.0.is_some_and(|ip| {
-            *packet.tuple.dst.ip() == ip
-                && *packet.tuple.src.ip() != ip
-                && Self::in_lan(*packet.tuple.src.ip())
-        })
+        self.from_client_tuple(packet.tuple.reverse())
     }
 }
 

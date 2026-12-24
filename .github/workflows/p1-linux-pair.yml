@@ -43,6 +43,8 @@ jobs:
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq autoconf automake libtool make gcc clang nasm iproute2 iptables ethtool iputils-ping openssl
           bash tools/m0_plan029_linux_dual_native_build.sh > "$RUNNER_TEMP/p1-build.log" 2>&1 || { tail -n 100 "$RUNNER_TEMP/p1-build.log"; exit 1; }
           cargo +1.85.1 test --locked -p wbd-platform --lib linux_tun_sink
+          WBD_P13_BUFFER=1 WBD_P14_SOCKET=1 cargo +1.85.1 test --locked -p wbd-engine --lib --features m0_v4_probe,m0_v4_embedded_go,fec2_product_record -- \
+            p11_prefix p14_socket ipv4_headroom prefixed_output v4_rust_tcp::client_owner::tests v4_rust_tcp::private_peer::tests dual_leg_wire_and_real_nonblocking_origin_bidirectional --nocapture
           mv linux-plan029-public-bundle live-bundle
           (cd live-bundle && sha256sum -c SHA256SUMS)
           tar -C live-bundle -czf p1.tar.gz .
@@ -73,6 +75,7 @@ jobs:
           sudo apt-get install -y -qq iproute2 iptables ethtool iputils-ping openssl
           if [[ "$UNCAPPED" != true ]]; then echo P1_ORDER=BA >> "$GITHUB_ENV"; fi
       - name: Same-host paired TCP upload plus small UDP
+        if: "!contains(github.event.head_commit.message, '[p1-build]')"
         run: |
           set -euo pipefail
           lscpu

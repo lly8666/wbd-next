@@ -101,9 +101,16 @@ impl Segment {
 
     /// Serialize the header with borrowed payload already owned by SendBuf.
     pub(crate) fn marshal_payload(&self, payload: &[u8]) -> Vec<u8> {
+        self.marshal_output(payload, false)
+    }
+
+    /// Endpoint mode puts TCP and its borrowed payload at their final offsets.
+    pub(crate) fn marshal_output(&self, payload: &[u8], ipv4_headroom: bool) -> Vec<u8> {
+        let prefix = if ipv4_headroom { 20 } else { 0 };
         let hdr_len = 20 + options::options_len(&self.options);
-        let mut out = Vec::with_capacity(20 + hdr_len + payload.len());
-        out.resize(hdr_len, 0);
+        let mut wire = Vec::with_capacity(20 + hdr_len + payload.len());
+        wire.resize(prefix + hdr_len, 0);
+        let out = &mut wire[prefix..];
         out[0..2].copy_from_slice(&self.src_port.to_be_bytes());
         out[2..4].copy_from_slice(&self.dst_port.to_be_bytes());
         out[4..8].copy_from_slice(&self.seq.to_be_bytes());
@@ -116,8 +123,8 @@ impl Segment {
         // Straight into place: an intermediate buffer per segment cost
         // more than the rest of the header together.
         options::write_options(&self.options, &mut out[20..hdr_len]);
-        out.extend_from_slice(payload);
-        out
+        wire.extend_from_slice(payload);
+        wire
     }
 
     /// Payload byte count.

@@ -227,6 +227,19 @@ pub(crate) mod mailbox{
                 s.pop(&mut q).ok_or_else(||if s.senders.load(Ordering::Acquire)==0{TryRecvError::Disconnected}else{TryRecvError::Empty})
             }
         }}
+        // Only consume the next items the ordinary work scheduler would
+        // have chosen. Never dequeue and reinsert a control or another flow.
+        // The caller owns the bounded storage. No TCP work under this lock.
+        pub(crate) fn ready_prefix(&self,out:&mut Vec<T>,limit:usize,accept:impl Fn(&T)->bool) {
+            let Self::Work(s)=self else{return};
+            let mut q=s.state.lock().unwrap();
+            while out.len()<limit {
+                let Some(class)=q.turn.choose(std::array::from_fn(|i|!q.ready[i].is_empty())) else{break};
+                let item=q.ready[class as usize].front().unwrap();
+                if !accept(&item.packet){break}
+                out.push(s.pop(&mut q).unwrap());
+            }
+        }
         pub(crate) fn recv_timeout(&self,delay:Duration)->Result<T,RecvTimeoutError>{match self{
             Self::Fifo(r)=>r.recv_timeout(delay),
             Self::Work(s)=>{
@@ -250,6 +263,20 @@ pub(crate) mod mailbox{
     mod tests{
         use super::*;
         fn meta(v:&(WorkClass,u32))->WorkMeta{WorkMeta::packet(v.0,1200,None)}
+        #[test]
+        fn p11_prefix_respects_credit_and_stops_before_another_flow(){
+            let (tx,rx)=channel(128,meta);
+            for i in 0..12 {tx.try_send((WorkClass::Local,i)).unwrap();}
+            tx.try_send((WorkClass::Elastic,99)).unwrap();
+            let mut run=Vec::with_capacity(12);
+            rx.ready_prefix(&mut run,12,|p|p.1<3);
+            assert_eq!(run.len(),3);
+            assert_eq!(rx.try_recv().unwrap(),(WorkClass::Local,3));
+            rx.ready_prefix(&mut run,12,|p|p.0==WorkClass::Local);
+            assert_eq!(run.last().unwrap().1,7); // 8 x 3 units, then UDP.
+            assert_eq!(rx.try_recv().unwrap(),(WorkClass::Elastic,99));
+            assert_eq!(rx.try_recv().unwrap(),(WorkClass::Local,8));
+        }
         #[test]
         fn mixed_credit_preserves_fifo_and_all_classes_progress(){
             let (t,r)=channel(128,meta);
