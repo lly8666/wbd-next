@@ -4,7 +4,6 @@ using System.IO;
 using System.Linq;
 using System.Net;
 using System.Reflection;
-using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using Wbd.Gui;
@@ -42,11 +41,16 @@ static class QualityFixture {
             Check(ping!=null&&ping.Received&&ping.Milliseconds>=0,"actual Windows ICMP IPv4 loopback");
             Application.EnableVisualStyles();
             var fake=new Session();
-            using(var form=new MainForm(new PortableStore(args[0]),fake,()=>new DependencyState())){
-                form.Show();
+            var form=new MainForm(new PortableStore(args[0]),fake,()=>new DependencyState());
+            int outcome=1;
+            form.Shown+=async (sender,e)=>{
+              try {
+                // Exercise actual Windows Forms message dispatch; do not
+                // nest Application.DoEvents during control creation/teardown.
+                await Task.Delay(200);
                 var tabs=All(form).OfType<TabControl>().Single();
                 tabs.SelectedTab=tabs.TabPages.Cast<TabPage>().Single(t=>t.Text=="传输");
-                Application.DoEvents();
+                await Task.Delay(200);
                 var label=form.Controls.Find("GatewayQuality",true).OfType<Label>().Single();
                 var button=form.Controls.Find("TestGatewayQuality",true).OfType<Button>().Single();
                 Check(label.Text.Contains("未连接")&&!button.Enabled,"actual GUI idle state and active button");
@@ -56,31 +60,40 @@ static class QualityFixture {
                 }
                 form.ApplyQualityLine("WBD_CLIENT_QUALITY_V2 rtt_ms=120 loss_pct=10.0 tx_ipv4=200 rx_ipv4=300 fec_c2s=applied-strong fec_s2c=unknown quality_source=authenticated-lowrate-quality");
                 Check(form.QualityText.Contains("约120ms")&&form.QualityText.Contains("10.0%"),"existing Auto estimate unchanged");
-                // The real form's ordinary session gate, using a fake
-                // lifecycle only; no special native engine is started.
+                // Fake lifecycle, actual WinForms timer and controls; no
+                // special native engine or actual tunnel is started.
                 typeof(MainForm).GetField("connectedId",BindingFlags.Instance|BindingFlags.NonPublic).SetValue(form,"fixture");
                 fake.Active=true;
                 form.ApplyActivationReceiptLine("WBD_WINDOWS_OS_APPLIED");
                 form.ApplyActivationReceiptLine("WBD_WINDOWS_CLIENT_READY");
-                var tick=typeof(MainForm).GetMethod("TickGatewayQuality",BindingFlags.Instance|BindingFlags.NonPublic);
-                tick.Invoke(form,null);
-                DateTime deadline=DateTime.UtcNow.AddSeconds(4);
-                while(!label.Text.Contains("不可用")&&DateTime.UtcNow<deadline){Application.DoEvents();Thread.Sleep(25);}
+                DateTime deadline=DateTime.UtcNow.AddSeconds(5);
+                while(!label.Text.Contains("不可用")&&DateTime.UtcNow<deadline)await Task.Delay(50);
                 Check(label.Text.Contains("不可用")&&button.Enabled,"ready form has actual active diagnostic entry; missing route reported unknown");
                 var scroll=All(tabs.SelectedTab).OfType<Panel>().First(p=>p.AutoScroll);
                 scroll.ScrollControlIntoView(button);
-                for(int i=0;i<5;i++){Application.DoEvents();Thread.Sleep(40);}
+                await Task.Delay(200);
                 Check(button.Visible&&button.CanSelect,"active diagnostic button is visible and selectable");
                 var active=form.Controls.Find("ActiveGatewayQuality",true).OfType<Label>().Single();
                 button.PerformClick();
                 Check(active.Text.Contains("准备中")||active.Text.Contains("不可测"),"click starts active diagnostics");
-                deadline=DateTime.UtcNow.AddSeconds(4);
-                while(!active.Text.Contains("不可测")&&DateTime.UtcNow<deadline){Application.DoEvents();Thread.Sleep(25);}
+                deadline=DateTime.UtcNow.AddSeconds(5);
+                while(!active.Text.Contains("不可测")&&DateTime.UtcNow<deadline)await Task.Delay(50);
                 Check(active.Text.Contains("不可测"),"real active button reports absent path without invented loss");
-                fake.Active=false;tick.Invoke(form,null);
+                fake.Active=false;
+                deadline=DateTime.UtcNow.AddSeconds(5);
+                while(!label.Text.Contains("未连接")&&DateTime.UtcNow<deadline)await Task.Delay(50);
                 Check(!button.Enabled&&label.Text.Contains("未连接"),"disconnect clears window and disables active test");
-                form.Hide();
-            }
+                outcome=0;
+              }catch(Exception error){Console.Error.WriteLine(error);}
+              finally {
+                fake.Active=false;
+                await Task.Delay(200);
+                form.Close();
+              }
+            };
+            Application.Run(form);
+            if(outcome!=0)return outcome;
+            Check(form.IsDisposed,"normal WinForms close after diagnostics");
             Console.WriteLine("H3153_QUALITY_PASS "+checks);return 0;
         }catch(Exception e){Console.Error.WriteLine(e);return 1;}
     }
