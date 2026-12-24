@@ -18,3 +18,9 @@ Build once per architecture with focused tests. Measure each switch independentl
 
 Pin both build run IDs to 95e0d8f41a1a7edcf6f7970c91f9daed293b248f. Check GH archive digests, inner hashes, manifest source and real switch readbacks. A is default and B is opt-in on identical binaries. ARM64 BA and x86 AB are separate native hosts. Each workflow runs one scenario, both arms sequentially. No change to system pace limits.
 In addition to four isolated healthy tests, run both directions with fixed6 and the H2974 GE20 model on both router interfaces, 200ms each plus 20ms correlated jitter per direction. Apply impairment after setup. Full TCP plus 2Mbps 192B UDP, 60s. Combined B enables ready relay and headroom, plus direct socket receive on downloads. No GSO ingress in this set. Read back qdisc, actual loss, profile, hashes, EOF, CPU per delivered GiB, UDP p99 and last observed TCP counters. A single randomized pair cannot establish a performance gain.
+
+Builds passed with the same product source. Both bundles are for Linux CI.
+- ARM64 run 51603261619 artifact 17775153819 SHA256 cd69eb1c408329e8fa33336a127f7be62d2bbf3b52e8cb7c52b10830d81e1afc
+- x86_64 run 51603261553 artifact 17776000174 SHA256 f5598f4ca1d0f17e41a12ee259c27f192a46d6fc9a1399964b42ca831aa945af
+
+Start x86 AB with the same harness as ARM BA (2747ce82). Qualification is pending.
