@@ -32,3 +32,5 @@ Repeat x86_64 GE20 in BA order using the same repaired evidence collection.
 ## Fixed6 GE20 write-ahead control
 
 Early A and B logs show SO_SNDBUF 8388608 at the synthetic TCP writer. Both can out-queue the 65s drain window at about 0.6Mbps. Preserve failures. Repeat with the same unlimited sender and 128KiB SO_SNDBUF request only at the fixture, read back effective bytes. Keep 60s business / 65s drain, both directions GE20 with jitter, exact hash and EOF, original UDP cross traffic. This measures a different application queue and must remain a separate comparison. No product change.
+
+Run the identical bounded writer on x86, retaining the same order as the x86 reverse run.
