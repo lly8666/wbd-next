@@ -8,3 +8,6 @@ Next gate is a same-binary Normal Off clean upload plus 192B UDP at 2 Mbps on ea
 ```feature-impact
 {"kind":"updated","ids":["linux-raw-tun"],"reason":"Opt-in Linux shared-client TCPv4 TUN ingress segmentation and partial checksums. Default unchanged."}
 ```
+
+## Source and branch check
+Product candidate a81e7a8552e769a917bbdc75ab95f235c2b7d21d. First branch governance 51597362737 failed while scanning inherited history from 93b249e6: H2905 and H2962 both declared no change but omitted the required empty IDs. Supply only those two metadata fields, no historical outcome edits. Direct parent and full fork comparisons both required. The Linux test jobs use the unchanged candidate.
