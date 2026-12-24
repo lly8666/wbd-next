@@ -1,5 +1,7 @@
 # WBD Next｜main 接续
 
+> **教学项目说明**：维护者指定本项目供高中生 AI 课程相关实验使用；不承诺防攻击、防篡改或数据包安全，未经独立安全审计。详见[项目章程的教学定位与保证范围](PROJECT_CHARTER.md)。这不改变现有机制、功能正确性要求或历史证据。
+
 **M0 当前入口（任务发布；真实进度须刷新远端）**　先读[根约束](AGENTS.md)、[永久接班提示词](docs/prompts/M0.md)、[分配](.governance/registry.json)与[游标](.governance/workstreams/M0/cursor.json)。本次用户授权[双端 Rust TCP 与 Windows 简化施工方案](docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md)；指定实验分支 `experiment/m0-dual-rust-tcp`。每次接班先主动核实际HEAD/PR/Actions，不以旧记录代替当前事实。以下为历史资格索引。
 
 **历史：029B/029日常H2137限域PASS；H2162 Game2/4全20分流策略原生PASS_SCOPED；H2169 Game启动填充Game2/off-FEC与Game4/fixed-FEC × off/tls/flows 6场真网络PASS_SCOPED；H2177 新增**原生Linux x86_64/ARM64各服务端＋客户端五模式10/10真实内核TCP/UDP/Stop PASS_SCOPED**；**H2186 Linux原生双ISA各8场随机填充/AES/MTU/Stop真网络16/16 PASS_SCOPED**；完整技术出口仍OPEN、030未开。** [PR35](https://github.com/lly8666/wbd-next/pull/35)非冲突设计已合入，依据[029B提示](docs/prompts/M0-PLAN029B.md)与[方案](docs/decisions/M0-PLAN029B-OPTIONAL-SPLIT-FAKEIP-IPV6-20261116.md)施工。028保留限域FAIL、不重开多Wintun/旧矩阵；030未开。029旧H2077仅`PASS_SCOPED`。
