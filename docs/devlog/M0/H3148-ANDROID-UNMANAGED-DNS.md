@@ -19,3 +19,15 @@ No product wire protocol, authentication, integrity checks, FEC, Windows/Linux c
 - Rootjournal package local tests: 74 passed, 13 privileged tests skipped.
 - Real kernel/Android acceptance: candidate workflow validates tunnel, physical and domain-split policies separately on stock Android 16, using exact built APK and the frozen compatible peer; verifies both ordinary and deliberately marked downstream requests, actual UDP/TCP replies, phone DNS, live sharing opt-in/release, and Stop cleanup.
 - Physical vendor handset, carrier paths, USB hardware and positive downstream IPv6 forwarding require field validation; the stock fixture has no positive downstream IPv6 baseline. No field capture proves the observed phone mark or the sole cause of the reported failure.
+
+## Final qualification
+
+Product commit `965e26b1e730a32467510a40f040350f3669b27c`. [Run 51526622834](https://github.com/lly8666/wbd-next/actions/runs/51526622834) completed five jobs successfully: AMD64 and ARM64 signed APK builds, and Android 16 acceptance for tunnel DNS, physical DNS and domain-split DNS.
+
+Each acceptance job passed 108/108 downstream cases in nine phases (normal and marked before; unmanaged and marked unmanaged; managed; released and marked released; stopped and marked stopped), totaling 324/324. Each reports FIXED_EXACT_PHYSICAL_FORWARD_AND_REPLY, ordinary App DNS PASS and complete owned-rule Stop cleanup. The domain-split job additionally checked managed split-domain queries. The distinct real client and peer used the existing isolated fixture, not a physical device. The artificial preexisting mark case is confirmed; the production handset's actual mark/path is not established. No affirmative downstream IPv6 baseline was available.
+
+ARM64 signed artifact: [17744525539](https://github.com/lly8666/wbd-next/actions/runs/51526622834/artifacts/17744525539).
+- WBD-Root-0.3148-arm64.apk, 9,381,611 bytes.
+- SHA256 `e6c1c3318b5285cdd52e5f069deb10e1c3bbf0c29bff65f1c0afa23873ee1cdc`.
+- APK Signature Scheme v3 verified by build job. Qualification signer cert SHA256 `a1356f6206a1b4408232690830107128aae5d15c207edb5cca6836794b5c1019`.
+- Independent archive and APK checksum verification, embedded source identity, ARM64 ELF machine and embedded asset digest verification passed.
