@@ -52,10 +52,11 @@ jobs:
           $probeHash=Join-Path $env:RUNNER_TEMP 'probe-sha.txt'
           (Get-FileHash (Join-Path $package 'WBD-XDP-Bind.exe')).Hash.ToLowerInvariant() | Set-Content $probeHash -Encoding ascii
           function Compile-Helper($Code,$Resource,$Output,[bool]$Fixture){
-            $common=@('/nologo','/codepage:65001','/platform:x64','/optimize+','/define:WBD_CLIENT_UPLINK',"/resource:$Resource,Wbd.Uplink.Backend","/resource:$probeHash,Wbd.Uplink.ProbeSha","/r:$sma",'/r:System.Drawing.dll','/r:System.Windows.Forms.dll','/r:System.Web.Extensions.dll',"/out:$Output",$Code,(Join-Path $src 'HcnRead.cs'),(Join-Path $view 'UiDpi.cs'))
+            $common=@('/nologo','/codepage:65001','/platform:x64','/optimize+','/define:WBD_CLIENT_UPLINK',"/resource:$Resource,Wbd.Uplink.Backend","/resource:$probeHash,Wbd.Uplink.ProbeSha","/r:$sma",'/r:System.Drawing.dll','/r:System.Windows.Forms.dll','/r:System.Web.Extensions.dll',"/out:$Output")
+            $sources=@($Code,(Join-Path $src 'HcnRead.cs'),(Join-Path $view 'UiDpi.cs'))
             if($Fixture){$mode=@('/target:exe','/main:ReceiptFixture',(Join-Path $src 'qa/ReceiptFixture.cs'))}
             else {$mode=@('/target:winexe',"/win32manifest:$(Join-Path $src 'UplinkSetup.manifest')","/win32icon:$(Join-Path $view 'wbd.ico')")}
-            & $csc @common @mode
+            & $csc @common @mode @sources
             if($LASTEXITCODE -ne 0){throw 'C# helper compilation failed'}
           }
           $fixture=Join-Path $src 'qa/ReceiptFixture.ps1'
