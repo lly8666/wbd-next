@@ -77,7 +77,7 @@ jobs:
           $fixture=Join-Path $root 'QualityFixture.exe'
           & $csc /nologo /noconfig /nostdlib+ /langversion:latest /utf8output /codepage:65001 /target:exe /platform:x64 @refs "/reference:$exe" "/out:$fixture" tools/windows-quality/QualityFixture.cs
           if($LASTEXITCODE -ne 0){throw 'quality fixture compilation failed'}
-          # The real fixture must expose a selectable active test button.
+          # The active test schedules its own echo sequence independently of the UI polling tick.
           & $fixture $root | Tee-Object -FilePath delivery/quality-test.txt
           if($LASTEXITCODE -ne 0){throw 'ordinary GUI and ICMP fixture failed'}
           $ui=Start-Process (Join-Path $root 'WBD.exe') -WorkingDirectory $root -ArgumentList '--self-test' -Wait -PassThru

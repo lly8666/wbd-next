@@ -73,8 +73,7 @@ static class QualityFixture {
                 Check(button.Visible&&button.CanSelect,"active diagnostic button is visible and selectable");
                 var active=form.Controls.Find("ActiveGatewayQuality",true).OfType<Label>().Single();
                 button.PerformClick();
-                Check(active.Text.Contains("准备中"),"click starts active diagnostics");
-                tick.Invoke(form,null);
+                Check(active.Text.Contains("准备中")||active.Text.Contains("不可测"),"click starts active diagnostics");
                 deadline=DateTime.UtcNow.AddSeconds(4);
                 while(!active.Text.Contains("不可测")&&DateTime.UtcNow<deadline){Application.DoEvents();Thread.Sleep(25);}
                 Check(active.Text.Contains("不可测"),"real active button reports absent path without invented loss");
