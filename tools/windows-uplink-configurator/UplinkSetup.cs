@@ -34,15 +34,24 @@ internal static class UplinkProgram
             backend+="\r\n$script:WbdUpKey = 'HKLM:\\SOFTWARE\\WBD-Windows-Client-Uplink'\r\n";
 #endif
             ps.AddScript(backend, false).Invoke();
-            if (ps.HadErrors) throw new InvalidOperationException(ps.Streams.Error[0].ToString());
+            if (ps.Streams.Error.Count != 0) throw new InvalidOperationException(ps.Streams.Error[0].ToString());
             ps.Commands.Clear();
+            ps.Streams.ClearStreams();
             ps.AddCommand("Invoke-WbdUplink").AddParameter("Operation",operation).AddParameter("AdapterId",id)
               .AddParameter("Peer",peer).AddParameter("Prefer",prefer).AddParameter("Local",local)
               .AddParameter("Confirmed",confirmed);
             var output=ps.Invoke();
-            if (ps.HadErrors) throw new InvalidOperationException(ps.Streams.Error[0].ToString());
-            if (output.Count!=1) throw new InvalidOperationException("未取得唯一的配置回执。");
-            return Json.Deserialize<Dictionary<string,object>>(output[0].ToString());
+            // The backend owns the operation and returns its final receipt,
+            // including caught errors. HadErrors can be true even with an
+            // empty error stream after a normal optional/caught lookup.
+            if (output.Count!=1)
+                throw new InvalidOperationException(ps.Streams.Error.Count!=0
+                    ? ps.Streams.Error[0].ToString() : "未取得唯一的配置回执。");
+            var receipt=Json.Deserialize<Dictionary<string,object>>(output[0].ToString());
+            if (!(Get(receipt,"Ok") is bool) || !(Get(receipt,"State") is bool)
+                || !(Get(receipt,"Message") is string))
+                throw new InvalidOperationException("配置回执格式不正确。");
+            return receipt;
         }
     }
 

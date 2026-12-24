@@ -1,0 +1,98 @@
+name: H3149 Windows uplink receipt repair
+on:
+  push:
+    branches: [experiment/m0-win-android-integration-h3085]
+    paths: [.github/workflows/qa-m0-h3149-uplink-receipt.yml]
+permissions:
+  contents: read
+  actions: read
+env:
+  BASE: 62dc741bd9e62e7205d374c563356237a35f1011
+jobs:
+  windows:
+    if: contains(github.event.head_commit.message, '[h3149-uplink]')
+    runs-on: windows-2025
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {fetch-depth: 0, persist-credentials: false}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: h3147-windows-x64
+          path: original
+          run-id: 51517839935
+          github-token: ${{ github.token }}
+      - name: Reproduce actual Windows PowerShell receipt bug and repair portable helper
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          if((git rev-parse HEAD).Trim() -cne $env:GITHUB_SHA){throw 'source mismatch'}
+          $src=Join-Path $PWD 'tools/windows-uplink-configurator'
+          $view=Join-Path $PWD 'tools/windows-gui'
+          $base=(git diff --name-only $env:BASE HEAD -- tools/windows-gui tools/windows-uplink-configurator)
+          $allowed=@('tools/windows-uplink-configurator/UplinkSetup.cs','tools/windows-uplink-configurator/qa/ReceiptFixture.cs','tools/windows-uplink-configurator/qa/ReceiptFixture.ps1')
+          if(@($base | Where-Object {$_ -notin $allowed}).Count){throw 'unexpected helper source changes'}
+          $oldzip=Join-Path $PWD 'original/WBD-Windows-x64-H3147.zip'
+          if((Get-FileHash $oldzip).Hash.ToLowerInvariant() -cne '539004f6b000a1d7d3e897bf4abd129a6e0d5c38edc6b2a618d4713b715776bf'){throw 'original ZIP hash mismatch'}
+          $package=Join-Path $PWD 'portable'
+          Expand-Archive $oldzip $package
+          $manifest=Get-Content (Join-Path $package 'package-manifest.json') -Raw | ConvertFrom-Json -AsHashtable
+          if($manifest.source_sha -cne $env:BASE -or $manifest.arch -cne 'windows-amd64'){throw 'original package provenance mismatch'}
+          foreach($k in $manifest.files.Keys){
+            if((Get-FileHash (Join-Path $package $k)).Hash.ToLowerInvariant() -cne $manifest.files[$k]){throw "old package hash mismatch: $k"}
+          }
+          $delivery=Join-Path $PWD 'delivery'
+          $null=New-Item -ItemType Directory -Force $delivery
+          $ps51=Join-Path $env:WINDIR 'System32/WindowsPowerShell/v1.0/powershell.exe'
+          $csc=Join-Path $env:WINDIR 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
+          $sma=(& $ps51 -NoLogo -NoProfile -NonInteractive -Command '[System.Management.Automation.PowerShell].Assembly.Location' | Select-Object -Last 1).Trim()
+          $oldsource=Join-Path $env:RUNNER_TEMP 'H3147-UplinkSetup.cs'
+          git show "${env:BASE}:tools/windows-uplink-configurator/UplinkSetup.cs" | Set-Content $oldsource -Encoding utf8NoBOM
+          if($LASTEXITCODE -ne 0){throw 'old helper source not found'}
+          $probeHash=Join-Path $env:RUNNER_TEMP 'probe-sha.txt'
+          (Get-FileHash (Join-Path $package 'WBD-XDP-Bind.exe')).Hash.ToLowerInvariant() | Set-Content $probeHash -Encoding ascii
+          function Compile-Helper($Code,$Resource,$Output,[bool]$Fixture){
+            $common=@('/nologo','/codepage:65001','/platform:x64','/optimize+','/define:WBD_CLIENT_UPLINK',"/resource:$Resource,Wbd.Uplink.Backend","/resource:$probeHash,Wbd.Uplink.ProbeSha","/r:$sma",'/r:System.Drawing.dll','/r:System.Windows.Forms.dll','/r:System.Web.Extensions.dll',"/out:$Output",$Code,(Join-Path $src 'HcnRead.cs'),(Join-Path $view 'UiDpi.cs'))
+            if($Fixture){$mode=@('/target:exe','/main:ReceiptFixture',(Join-Path $src 'qa/ReceiptFixture.cs'))}
+            else {$mode=@('/target:winexe',"/win32manifest:$(Join-Path $src 'UplinkSetup.manifest')","/win32icon:$(Join-Path $view 'wbd.ico')")}
+            & $csc @common @mode
+            if($LASTEXITCODE -ne 0){throw 'C# helper compilation failed'}
+          }
+          $fixture=Join-Path $src 'qa/ReceiptFixture.ps1'
+          $oldtest=Join-Path $env:RUNNER_TEMP 'old-receipt.exe'
+          $newtest=Join-Path $env:RUNNER_TEMP 'new-receipt.exe'
+          Compile-Helper $oldsource $fixture $oldtest $true
+          & $oldtest baseline | Tee-Object -FilePath (Join-Path $delivery 'old-receipt.txt')
+          if($LASTEXITCODE -ne 0){throw 'baseline did not reproduce'}
+          Compile-Helper (Join-Path $src 'UplinkSetup.cs') $fixture $newtest $true
+          & $newtest | Tee-Object -FilePath (Join-Path $delivery 'new-receipt.txt')
+          if($LASTEXITCODE -ne 0){throw 'new receipt regression failed'}
+          # Original backend state/ownership tests; no actual network changes.
+          & $ps51 -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $src 'TestBackend.ps1') | Tee-Object -FilePath (Join-Path $delivery 'backend-tests.txt')
+          if($LASTEXITCODE -ne 0){throw 'existing backend tests failed'}
+          $exe=Join-Path $package 'WBD-Uplink-Setup.exe'
+          Compile-Helper (Join-Path $src 'UplinkSetup.cs') (Join-Path $src 'Backend.ps1') $exe $false
+          $receipt=Join-Path $delivery 'real-helper-selftest.json'
+          $p=Start-Process $exe -WorkingDirectory $package -ArgumentList '--self-test' -Wait -PassThru -RedirectStandardOutput $receipt
+          $actual=Get-Content $receipt -Raw | ConvertFrom-Json
+          if($p.ExitCode -ne 0 -or $actual.result -cne 'PASS' -or $actual.configuration_changed -ne $false){throw 'actual helper self-test failed'}
+          $hash=(Get-FileHash $exe).Hash.ToLowerInvariant()
+          $manifest.files['WBD-Uplink-Setup.exe']=$hash
+          $manifest['uplink_helper_source_sha']=$env:GITHUB_SHA
+          $manifest['uplink_helper_revision']='H3149'
+          $manifest | ConvertTo-Json -Depth 20 | Set-Content (Join-Path $package 'package-manifest.json') -Encoding utf8NoBOM
+          foreach($k in $manifest.files.Keys){
+            if((Get-FileHash (Join-Path $package $k)).Hash.ToLowerInvariant() -cne $manifest.files[$k]){throw "final package hash mismatch: $k"}
+          }
+          $pf=[IO.File]::OpenRead($exe)
+          try {$br=[IO.BinaryReader]::new($pf);if($br.ReadUInt16() -ne 0x5a4d){throw 'not PE'};$pf.Position=0x3c;$pf.Position=$br.ReadInt32();if($br.ReadUInt32() -ne 0x4550 -or $br.ReadUInt16() -ne 0x8664){throw 'not x64'}}finally{$pf.Dispose()}
+          foreach($n in @('wintun.dll','drivers/winxdp/xdp.sys','drivers/winxdp/xdp.cat')){
+            if((Get-AuthenticodeSignature (Join-Path $package $n)).Status -ne 'Valid'){throw "official signer check failure: $n"}
+          }
+          Copy-Item $exe (Join-Path $delivery 'WBD-Uplink-Setup.exe')
+          $zip=Join-Path $delivery 'WBD-Windows-x64-H3149.zip'
+          [IO.Compression.ZipFile]::CreateFromDirectory($package,$zip,[IO.Compression.CompressionLevel]::Optimal,$false)
+          [ordered]@{base_source=$env:BASE;helper_source=$env:GITHUB_SHA;helper_sha256=$hash;zip_sha256=(Get-FileHash $zip).Hash.ToLowerInvariant();helper_signature=[string](Get-AuthenticodeSignature $exe).Status;scope='Only uplink helper rebuilt; original frozen WBD and driver bytes unchanged';physical_network_changed=$false} | ConvertTo-Json | Set-Content (Join-Path $delivery 'source.json') -Encoding utf8NoBOM
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with: {name: h3149-windows-uplink, path: delivery/, if-no-files-found: warn, retention-days: 14}
