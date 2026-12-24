@@ -22,7 +22,7 @@ jobs:
           path: original
           run-id: 51517839935
           github-token: ${{ github.token }}
-      - name: Verify receipt and WBD switch lifecycle; build portable helper
+      - name: Verify receipt and both historical WBD switch lifecycles; build portable helper
         shell: pwsh
         run: |
           $ErrorActionPreference='Stop'

@@ -233,9 +233,15 @@ Case 'External target change under the same GUID is not the original configurati
 Case 'Host sharing turned off can still remove exact recorded idle WBD switch' {
     A (Apply-Mock).Ok 'initial apply'
     $script:switch.AllowManagementOS=$false;$script:switch.Notes=''
-    A (!(Apply-Mock).Ok -and !$script:removed) 'not a usable host exit without sharing'
     $u=Undo-Mock
     A ($u.Ok -and !$u.State -and $script:removed -eq 1) 'remove exact recorded switch; no absent host to reconfigure'
+}
+Case 'Reconfiguration replaces exact idle WBD switch whose host sharing was turned off' {
+    A (Apply-Mock).Ok 'initial apply'
+    $script:switch.AllowManagementOS=$false;$script:switch.Notes=''
+    $r=Apply-Mock
+    A ($r.Ok -and $script:new -eq 2 -and $script:removed -eq 1 -and $script:switch.AllowManagementOS) 'explicit reconfigure replaces switch with unusable host side'
+    A (Undo-Mock).Ok 'new shared switch can be removed again'
 }
 Case 'Legacy V1 lost Notes still recognized by exact recorded physical target' {
     A (Apply-Mock).Ok 'initial apply'
@@ -350,5 +356,19 @@ Case 'Current and standalone legacy transactions retain their original namespace
     A (!$script:records.ContainsKey('mock-current') -and $script:records.ContainsKey('mock-legacy')) 'preserve distinct legacy record'
     $next=& $realGetState;A ($next -and $script:WbdStateKey -eq 'mock-legacy') 'legacy remains available'
 }
-if($failures -or $done -ne 31){throw "$failures H3151 fixtures failed; passed $done"}
+Case 'Apply automatically retires two stale current and historical transactions' {
+    A (Apply-Mock).Ok 'create fixture state'
+    $saved=$script:state;$old=(Get-UoState).SwitchId
+    $script:switch=$null
+    $script:WbdUpKey='mock-current';$script:WbdLegacyUpKey='mock-legacy'
+    $script:records=@{'mock-current'=$saved;'mock-legacy'=$saved}
+    # Use the exact real transaction methods within this fixture.
+    function Get-UoState { & $realGetState }
+    function Set-UoState($State) { & $realSetState $State }
+    function Clear-UoState { & $realClearState }
+    $r=Apply-Mock
+    $new=Get-UoState
+    A ($r.Ok -and $script:new -eq 2 -and !$script:removed -and $new.SwitchId -ne $old -and $script:records.Count -eq 1 -and $script:records.ContainsKey('mock-current')) 'both vanished records settled; new transaction current only'
+}
+if($failures -or $done -ne 33){throw "$failures H3151 fixtures failed; passed $done"}
 Write-Output "H3151_BACKEND_PASS cases=$done"
