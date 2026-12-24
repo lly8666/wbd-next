@@ -255,7 +255,7 @@ internal sealed class UplinkForm : Form
         bool local=!SystemInformation.TerminalServerSession && Process.GetCurrentProcess().SessionId>0;
         refresh.Enabled=!busy;nic.Enabled=!busy;peer.Enabled=!busy;prefer.Enabled=!busy;
         apply.Enabled=!busy&&local&&nic.SelectedItem!=null;
-        check.Enabled=!busy;undo.Enabled=!busy&&local&&hasState;undo.Text="注销／恢复网卡";
+        check.Enabled=!busy;undo.Enabled=!busy&&local&&(hasState||nic.SelectedItem!=null);undo.Text="注销／恢复网卡";
         use.Enabled=!busy&&readyGuid.Length!=0; existing.Enabled=!busy;
     }
 
@@ -338,7 +338,12 @@ internal sealed class UplinkForm : Form
     void NoteRemoval(Dictionary<string,object> result)
     {
         string id=UplinkProgram.S(result,"RemovedVnic");
-        if(id.Length!=0)RemovedVnics.Add(id);
+        if(id.Length!=0&&!RemovedVnics.Contains(id,StringComparer.OrdinalIgnoreCase))RemovedVnics.Add(id);
+        var ids=UplinkProgram.Get(result,"RemovedVnics") as IEnumerable;
+        if(ids!=null)foreach(var item in ids){
+            string removed=Convert.ToString(item,CultureInfo.InvariantCulture);
+            if(!String.IsNullOrEmpty(removed)&&!RemovedVnics.Contains(removed,StringComparer.OrdinalIgnoreCase))RemovedVnics.Add(removed);
+        }
         readyGuid="";readyAlias="";
     }
 
@@ -394,8 +399,8 @@ internal sealed class UplinkForm : Form
             if(change && !undoOnExit)
             {
                 string text=(operation=="Undo"?
-                    "撤销 WBD 已记录的网络改动？WBD 创建的交换机会注销，只借用的交换机和 Hyper-V 组件会保留。":
-                    "准备配置 "+(a==null?"":a.Name)+"，可能短暂断网。")
+                    "注销 WBD 已记录的交换机，或所选网卡上带 WBD 标记的交换机？只借用的其它交换机和 Hyper-V 组件会保留。":
+                    "准备配置 "+(a==null?"":a.Name)+"。如需切换，会先撤销上一条 WBD 配置；可能短暂断网。")
                     +"\r\n\r\n请确认你在这台电脑旁，且 WBD 已断开。";
                 if(operation=="Apply"&&want)text+="\r\n其他程序的默认出口也可能切换。";
                 if(MessageBox.Show(this,text,"确认网络设置",MessageBoxButtons.YesNo,
@@ -406,7 +411,7 @@ internal sealed class UplinkForm : Form
                 operation=="Undo"?"正在按记录撤销；网络可能暂时断开。":"正在读取 Windows 网络状态…";
             var result=await Task.Run(()=>UplinkProgram.Call(operation,id,remote,want,local,change));
             hasState=UplinkProgram.B(result,"State");
-            if(operation=="Undo" && UplinkProgram.B(result,"Ok"))NoteRemoval(result);
+            if(operation=="Undo" || operation=="Apply")NoteRemoval(result);
             if(operation=="List")
             {
                 nic.BeginUpdate();nic.Items.Clear();

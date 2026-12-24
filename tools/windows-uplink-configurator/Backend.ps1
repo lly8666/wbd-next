@@ -435,7 +435,7 @@ function Assert-UoOwnedIdentity($State,$Switch) {
         $Switch.Name -ne $State.Name -or $Switch.SwitchType -ne 'External') {
         throw '交换机身份与 WBD 记录不符，未修改。'
     }
-    if ($State.Version -eq 2) {
+    if ($State.Version -eq 2 -or $State.UplinkKey) {
         if (!$State.UplinkKey -or (Get-UoSwitchTargetKey $Switch) -cne $State.UplinkKey) {
             throw '外部物理连接身份已变化或不可读，未修改。'
         }
@@ -471,19 +471,32 @@ function Undo-Uo($State) {
         }
     }
     if (!$mt.Count) {
-        if (@($swAll | Where-Object { $_.Name -eq $State.Name }).Count) {
-            throw '交换机 ID 未记录或已变化；不会删除同名交换机。请在 Hyper-V 管理器核对。'
+        # A recorded GUID that has disappeared is different from an
+        # interrupted creation that never recorded an ID. Never delete
+        # the new switch merely because its name matches the old one.
+        if (!$State.SwitchId -and @($swAll | Where-Object { $_.Name -eq $State.Name }).Count) {
+            throw '交换机创建回执未完成，且发现同名未核实对象，未删除。'
         }
-        if ($State.Owned -and $State.Version -eq 2 -and $State.Phase -in @('removing','restoring')) {
+        if ($State.Owned -and $State.Version -eq 2 -and $State.SwitchId -and $State.UplinkKey) {
+            $replacement=@($swAll | Where-Object { $_.SwitchType -eq 'External' -and
+                (Get-UoSwitchTargetKey $_) -ceq $State.UplinkKey })
+            $physical=@(Get-UoPhysical | Where-Object { ([guid]$_.InterfaceGuid).ToString('D') -eq $State.AdapterId })
+            if ($replacement.Count -or !$physical.Count) {
+                Clear-UoState
+                return '原 WBD 交换机已不存在，旧记录已清理；保留当前其它交换机及网卡。'
+            }
             $State.Phase='restoring'
             Set-UoState $State
             $receipt=Restore-UoPhysical $State
             Clear-UoState
             return $receipt
         }
-        if (!$State.Owned -and @($State.Metrics).Count) { throw '以前的交换机已消失，保留跃点恢复记录。' }
+        if (!$State.Owned -and @($State.Metrics).Count -and
+            @(Get-UoAdapterList | Where-Object {([guid]$_.InterfaceGuid).ToString('D') -eq $State.VnicId}).Count) {
+            throw '原交换机已消失但旧宿主网卡仍在，保留其跃点恢复记录。'
+        }
         Clear-UoState
-        return '未发现该工具的交换机或需要恢复的配置。'
+        return '原交换机已不存在，旧记录已清理。'
     }
     if ($mt.Count -ne 1 -or $mt[0].Name -ne $State.Name -or $mt[0].SwitchType -ne 'External') {
         throw '交换机身份与记录不符，未修改。'
@@ -571,37 +584,73 @@ function Resolve-UoAdapter([string]$AdapterId) {
     if ($list.Count -ne 1) { throw '未找到原来选择的物理网卡，刷新后再试。' }
     return $list[0]
 }
+function Test-UoMarked($Switch) {
+    $null -ne $Switch -and $Switch.Name -cmatch '^WBD-Uplink-[0-9a-f]{12}$' -and
+        $Switch.Notes -cmatch '^WBD-UPLINK/[0-9a-f]{32}$'
+}
+function New-UoMarkedRecord($Adapter,$Switch) {
+    $v=Get-UoHost $Switch
+    $r=[pscustomobject]@{Version=1;Phase='active';AdapterId=([guid]$Adapter.InterfaceGuid).ToString('D');Owned=$true;
+        UplinkKey=(Get-UoSwitchTargetKey $Switch);Name=[string]$Switch.Name;SwitchId=[string]$Switch.Id;
+        VnicId=$(if ($v) {([guid]$v.InterfaceGuid).ToString('D')} else {''});Metrics=@();Marker=[string]$Switch.Notes}
+    if (!$r.UplinkKey) { throw '旧 WBD 交换机的物理出口不可读。' }
+    Assert-UoOwnedIdentity $r $Switch
+    return $r
+}
 function Apply-Uo([string]$AdapterId,[string]$Peer,[bool]$Prefer,[bool]$Local,[bool]$Confirmed) {
     if ((Get-UoHvWindows).Home) { throw '此 Windows 版本未获外部 Hyper-V 交换机配置支持。未修改网络。' }
     Assert-UoChange $Local $Confirmed
     $adapter = Resolve-UoAdapter $AdapterId
     $id = [guid]$adapter.InterfaceGuid
-    $found = Get-UoState
-    if ($found) {
-        if ($found.AdapterId -ne $id.ToString('D') -or $found.Phase -ne 'active') { throw '有上一条配置，先核对或撤销，再切换上游。' }
-        $s = @(Get-UoSwitches | Where-Object { [string]$_.Id -eq $found.SwitchId -and $_.Name -eq $found.Name })
-        if ($s.Count -ne 1 -or $s[0].SwitchType -ne 'External' -or !$s[0].AllowManagementOS) { throw '上一条外部交换机已变化。先检查或撤销。' }
-        if ($found.Owned) { Assert-UoOwnedIdentity $found $s[0] }
-        $prepared = Wait-UoStatus $s[0] $Peer
-        if (([guid]$prepared.Vnic.InterfaceGuid).ToString('D') -ne $found.VnicId) { throw '原宿主网卡身份已变化，未改。' }
-        return (Use-UoPreference $found $s[0] $prepared $Prefer $Peer)
+    # Reuse a live matching transaction; otherwise settle the previous
+    # owned/borrowed transaction with the same undo code before configuring.
+    # There are at most two historical WBD transaction namespaces.
+    for ($i=0;$i -lt 2;$i++) {
+        $found = Get-UoState
+        if (!$found) { break }
+        $prior = @(Get-UoSwitches | Where-Object { [string]$_.Id -eq $found.SwitchId -and $_.Name -eq $found.Name })
+        if ($found.AdapterId -eq $id.ToString('D') -and $found.Phase -eq 'active' -and
+            $prior.Count -eq 1 -and $prior[0].SwitchType -eq 'External' -and $prior[0].AllowManagementOS) {
+            if ($found.Owned) { Assert-UoOwnedIdentity $found $prior[0] }
+            $prepared = Wait-UoStatus $prior[0] $Peer
+            if (([guid]$prepared.Vnic.InterfaceGuid).ToString('D') -ne $found.VnicId) { throw '原宿主网卡身份已变化，未改。' }
+            return (Use-UoPreference $found $prior[0] $prepared $Prefer $Peer)
+        }
+        $null=Undo-Uo $found
+        if ($found.VnicId) { $script:WbdRemovedVnics += [string]$found.VnicId }
     }
+    if (Get-UoState) { throw '上次 WBD 配置尚未收尾，未创建新交换机。' }
+    $adapter=Resolve-UoAdapter $AdapterId
     $switches = @(Get-UoSwitches)
     $s = Find-UoExisting $adapter $switches
-    $owned = $null -eq $s
-    if ($owned) {
+    $create = $null -eq $s
+    # Explicitly configuring an existing WBD-marked switch can recover
+    # ownership even if its old journal was lost. The adapter association
+    # was already checked by Find-UoExisting. A name alone is never enough.
+    $adopt = Test-UoMarked $s
+    if ($create) {
         if ($adapter.Status -ne 'Up') { throw '物理网卡没有接入网络。先连接 Wi-Fi 或有线。' }
         Assert-UoDhcpOnly $adapter
     }
-    $name = if ($owned) { 'WBD-Uplink-'+[guid]::NewGuid().ToString('N').Substring(0,12) } else { [string]$s.Name }
-    if ($owned -and @($switches | Where-Object {$_.Name -eq $name}).Count) { throw '已存在同名交换机，未修改。' }
-    $state = [pscustomobject]@{Version=2;Phase='creating';AdapterId=$id.ToString('D');Owned=[bool]$owned;
-        Physical=$(if ($owned) { Get-UoPhysicalSnapshot $adapter });UplinkKey='';
+    $name = if ($create) { 'WBD-Uplink-'+[guid]::NewGuid().ToString('N').Substring(0,12) } else { [string]$s.Name }
+    if ($create -and @($switches | Where-Object {$_.Name -eq $name}).Count) { throw '已存在同名交换机，未修改。' }
+    if ($adopt) {
+        # An existing switch is not a failed new creation. Qualify it
+        # before adopting; do not tear it down on a failed address lookup.
+        $prepared=Wait-UoStatus $s $Peer
+        $state=New-UoMarkedRecord $adapter $s
+        $state.Phase='configuring'
+        $state.VnicId=([guid]$prepared.Vnic.InterfaceGuid).ToString('D')
+        Set-UoState $state
+        return (Use-UoPreference $state $s $prepared $Prefer $Peer)
+    }
+    $state = [pscustomobject]@{Version=2;Phase='creating';AdapterId=$id.ToString('D');Owned=[bool]$create;
+        Physical=$(if ($create) { Get-UoPhysicalSnapshot $adapter });UplinkKey='';
         Name=$name;SwitchId='';VnicId='';Metrics=@();Marker=('WBD-UPLINK/'+[guid]::NewGuid().ToString('N'))}
-    if (!$owned) { $state.SwitchId=[string]$s.Id }
+    if (!$create) { $state.SwitchId=[string]$s.Id }
     Set-UoState $state
     try {
-        if ($owned) {
+        if ($create) {
             $s = New-UoSwitch $adapter $name $state.Marker
             if (!$s -or !$s.Id -or $s.Name -ne $name -or $s.SwitchType -ne 'External' -or $s.Notes -cne $state.Marker) {
                 throw 'Hyper-V 返回的交换机身份不符，未认领。'
@@ -634,6 +683,7 @@ function Invoke-WbdUplink {
         [bool]$Prefer=$false,[bool]$Local=$false,[bool]$Confirmed=$false)
     $ErrorActionPreference='Stop'
     $status=$null; $message=''; $adapters=@(); $ok=$true; $statePresent=$false; $hv=$null; $resume=''; $external=@(); $removed=''
+    $script:WbdRemovedVnics=@()
     $gate = New-Object Threading.Mutex($false,'Global\WBD-Uplink-Setup-v1')
     $locked=$false
     try {
@@ -686,9 +736,18 @@ function Invoke-WbdUplink {
                 $message='仅列出有宿主出口的外部交换机。选用它不会改动交换机或网卡。'
             }
             'Undo' {
-                if ($state) { Assert-UoChange $Local $Confirmed }
+                if ($state -or $AdapterId) { Assert-UoChange $Local $Confirmed }
+                if (!$state -and $AdapterId) {
+                    $adapter=Resolve-UoAdapter $AdapterId
+                    $sw=Find-UoExisting $adapter @(Get-UoSwitches)
+                    if (Test-UoMarked $sw) {
+                        $state=New-UoMarkedRecord $adapter $sw
+                        Set-UoState $state
+                    }
+                }
                 $message=Undo-Uo $state
                 if ($state) { $removed=$state.VnicId }
+                if ($removed) { $script:WbdRemovedVnics += [string]$removed }
                 $statePresent=$null -ne (Get-UoState)
             }
         }
@@ -700,5 +759,5 @@ function Invoke-WbdUplink {
         $gate.Dispose()
     }
     [ordered]@{Ok=$ok;Message=$message;State=$statePresent;Adapters=@($adapters);Status=$status;
-        HyperVState=$(if ($hv) { $hv.State });Features=@(if ($hv){ $hv.Features });ResumeAdapter=$resume;RemovedVnic=$removed;External=@($external)} | ConvertTo-Json -Depth 7 -Compress
+        HyperVState=$(if ($hv) { $hv.State });Features=@(if ($hv){ $hv.Features });ResumeAdapter=$resume;RemovedVnic=$removed;RemovedVnics=@($script:WbdRemovedVnics);External=@($external)} | ConvertTo-Json -Depth 7 -Compress
 }

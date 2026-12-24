@@ -28,6 +28,7 @@ function Get-UoState { if($script:state){return ($script:state | ConvertFrom-Jso
 function Set-UoState($State) { $script:state=$State | ConvertTo-Json -Depth 6 -Compress }
 function Clear-UoState { $script:state=$null;$script:clear++ }
 function Get-UoPhysical { $script:phy }
+function Get-UoAdapterList { $script:phy; if($script:switch -and $script:switch.AllowManagementOS){$script:vnic} }
 function Get-UoHyperV { $true }
 function Get-UoHvWindows { [pscustomobject]@{Home=$script:editionHome;Client=$true;Dep=$true} }
 function Get-UoSwitches { if($script:switch){$script:switch} }
@@ -110,8 +111,8 @@ function Wait-UoStatus($Switch,[string]$Peer) {
 function Apply-Mock([bool]$Prefer=$false,[string]$Peer='', [bool]$Local=$true,[bool]$Confirm=$true,[string]$AdapterId=$script:phy.InterfaceGuid.ToString('D')) {
     Invoke-WbdUplink -Operation Apply -AdapterId $AdapterId -Peer $Peer -Prefer $Prefer -Local $Local -Confirmed $Confirm | ConvertFrom-Json
 }
-function Undo-Mock {
-    Invoke-WbdUplink -Operation Undo -Local $true -Confirmed $true | ConvertFrom-Json
+function Undo-Mock([string]$AdapterId='') {
+    Invoke-WbdUplink -Operation Undo -AdapterId $AdapterId -Local $true -Confirmed $true | ConvertFrom-Json
 }
 $failures=0;$done=0
 function Case($name,[scriptblock]$test) {
@@ -150,10 +151,11 @@ Case 'Partial commit with exact generated ownership marker rolls back' {
     $script:failCreate=$true
     $r=Apply-Mock; A (!$r.Ok -and $script:removed -eq 1 -and !$script:state) ('owned partial rollback: '+$r.Message)
 }
-Case 'Foreign switch replacement rejects undo' {
+Case 'Foreign same-name replacement is preserved; vanished original record cleared' {
     $r=Apply-Mock; A $r.Ok 'initial apply'
-    $script:switch.Id=[guid]::NewGuid()
-    $u=Undo-Mock; A (!$u.Ok -and $script:removed -eq 0 -and $script:state) 'same name is not ownership'
+    $script:switch.Id=[guid]::NewGuid();$script:switch.Notes='not a WBD owner marker'
+    $id=$script:switch.Id
+    $u=Undo-Mock; A ($u.Ok -and $script:removed -eq 0 -and !$script:state -and $script:switch.Id -eq $id) 'same name is not ownership; old record gone'
 }
 Case 'New VM and extra management adapter block undo' {
     A (Apply-Mock).Ok 'initial apply'
@@ -260,6 +262,63 @@ Case 'Home direct configuration call cannot reach an optional feature or switch 
     $r=Apply-Mock
     A (!$r.Ok -and !$script:new -and !$script:state -and !$script:renew) 'Home cannot enter Apply even via backend'
 }
+Case 'Externally removed active switch is rebuilt by Apply without manual Undo' {
+    A (Apply-Mock).Ok 'initial apply'
+    $old=(Get-UoState).SwitchId;$oldVnic=(Get-UoState).VnicId
+    $script:switch=$null
+    $r=Apply-Mock
+    A ($r.Ok -and $r.State -and $script:new -eq 2 -and $script:removed -eq 0 -and (Get-UoState).SwitchId -ne $old) 'create after real absence rather than stale journal'
+    A ($oldVnic -in @($r.RemovedVnics)) 'retired host selection is reported'
+    A (Undo-Mock).Ok 'new one can be removed'
+}
+Case 'Reconfigure after external same-name replacement reuses it without deleting it' {
+    A (Apply-Mock).Ok 'initial apply'
+    $script:switch.Id=[guid]::NewGuid();$script:switch.Notes='another owner'
+    $foreign=$script:switch.Id
+    $r=Apply-Mock
+    A ($r.Ok -and $script:new -eq 1 -and !$script:removed -and !(Get-UoState).Owned -and $script:switch.Id -eq $foreign) 'borrow replacement'
+    A ((Undo-Mock).Ok -and !$script:removed -and $script:switch.Id -eq $foreign) 'only release borrowed transaction'
+}
+Case 'Apply recovers a deleted switch with pending original physical restore' {
+    $script:physicalChanged=$true;$script:leaveUnbound=$true
+    A (Apply-Mock).Ok 'initial apply'
+    $script:switch=$null
+    $state=Get-UoState;$state.Phase='restoring';Set-UoState $state
+    $r=Apply-Mock
+    A ($r.Ok -and $script:new -eq 2 -and !$script:removed -and $script:rebinds.Count -eq 1 -and $script:renew -eq 1) 'restore exact old physical change then create'
+}
+Case 'Apply finishes interrupted prior configuration then makes fresh one' {
+    A (Apply-Mock).Ok 'initial apply'
+    $state=Get-UoState;$state.Phase='configuring';Set-UoState $state
+    $r=Apply-Mock
+    A ($r.Ok -and $script:new -eq 2 -and $script:removed -eq 1 -and $r.RemovedVnics.Count -eq 1) 'reconcile and recreate'
+}
+Case 'Recognise existing WBD marker after journal lost; reuse then remove' {
+    A (Apply-Mock).Ok 'initial apply'
+    $id=$script:switch.Id
+    Clear-UoState
+    $r=Apply-Mock
+    A ($r.Ok -and (Get-UoState).Owned -and (Get-UoState).Version -eq 1 -and (Get-UoState).UplinkKey -and $script:new -eq 1 -and $script:switch.Id -eq $id) 'adopt exact marked switch on selected physical'
+    A ((Undo-Mock).Ok -and $script:removed -eq 1 -and !$script:state) 'no guessed original physical snapshot'
+}
+Case 'Name-only orphan is borrowed and not deleted; failed marked reuse leaves switch intact' {
+    A (Apply-Mock).Ok 'initial apply'
+    Clear-UoState;$marker=$script:switch.Notes;$script:switch.Notes=''
+    A ((Apply-Mock).Ok -and !(Get-UoState).Owned) 'name alone is not ownership'
+    A ((Undo-Mock).Ok -and !$script:removed) 'no deletion'
+    $script:switch.Notes=$marker;$script:noDhcp=$true
+    A (!(Apply-Mock).Ok -and !$script:removed -and !$script:state) 'failed existing switch qualification does not remove it'
+}
+Case 'Explicit Undo selected NIC removes orphan WBD marker without first configuring' {
+    A (Apply-Mock).Ok 'initial apply'
+    $oldVnic=(Get-UoState).VnicId;$mark=$script:switch.Notes
+    Clear-UoState;$script:switch.Notes='external notes'
+    $u=Undo-Mock ($script:phy.InterfaceGuid.ToString('D'))
+    A ($u.Ok -and !$script:removed -and !$script:state) 'unmarked same name ignored'
+    $script:switch.Notes=$mark
+    $u=Undo-Mock ($script:phy.InterfaceGuid.ToString('D'))
+    A ($u.Ok -and !$u.State -and $script:removed -eq 1 -and $u.RemovedVnic -eq $oldVnic) 'explicit exact WBD marker and selected physical association'
+}
 # Real registry selection/serialization functions, with a private in-memory
 # provider instead of touching any Windows registry key.
 function Read-UoTransaction([string]$Key) {
@@ -291,5 +350,5 @@ Case 'Current and standalone legacy transactions retain their original namespace
     A (!$script:records.ContainsKey('mock-current') -and $script:records.ContainsKey('mock-legacy')) 'preserve distinct legacy record'
     $next=& $realGetState;A ($next -and $script:WbdStateKey -eq 'mock-legacy') 'legacy remains available'
 }
-if($failures -or $done -ne 24){throw "$failures H3150 fixtures failed; passed $done"}
-Write-Output "H3150_BACKEND_PASS cases=$done"
+if($failures -or $done -ne 31){throw "$failures H3151 fixtures failed; passed $done"}
+Write-Output "H3151_BACKEND_PASS cases=$done"
