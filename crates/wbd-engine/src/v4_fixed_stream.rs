@@ -21,7 +21,7 @@ use wbd_types::{ConfigRevision,MonoNs};
 pub enum DriverProof { Copied, NotSent, Uncertain, Staged }
 #[derive(Clone,Copy,Debug,Eq,PartialEq)]
 pub(crate) enum IdleRepairTiming { Original, First, Window, Hybrid, Compact, PairAware, PairHold,
-    Fill, FillPair, FillPairLong, FillFair, FillFair16 }
+    Fill, FillPair, FillPairLong, FillFair, FillFair16, FillFairGraded, FillFairPair }
 impl IdleRepairTiming {
     fn window(self, rows:u8)->bool{
         self==Self::Window||self==Self::Hybrid&&rows>=3
@@ -29,9 +29,9 @@ impl IdleRepairTiming {
     fn first(self, rows:u8)->bool{
         self==Self::First||self==Self::Hybrid&&rows==2
     }
-    fn pair(self)->bool{matches!(self,Self::PairAware|Self::PairHold|Self::FillPair|Self::FillPairLong)}
-    fn fill(self)->bool{matches!(self,Self::Fill|Self::FillPair|Self::FillPairLong|Self::FillFair|Self::FillFair16)}
-    fn fair(self)->bool{matches!(self,Self::FillFair|Self::FillFair16)}
+    fn pair(self)->bool{matches!(self,Self::PairAware|Self::PairHold|Self::FillPair|Self::FillPairLong|Self::FillFairPair)}
+    fn fill(self)->bool{matches!(self,Self::Fill|Self::FillPair|Self::FillPairLong|Self::FillFair|Self::FillFair16|Self::FillFairGraded|Self::FillFairPair)}
+    fn fair(self)->bool{matches!(self,Self::FillFair|Self::FillFair16|Self::FillFairGraded|Self::FillFairPair)}
     fn horizon(self)->Option<u64>{match self{
         Self::FillPairLong=>Some(32_000_000),
         Self::FillFair16=>Some(16_000_000),
@@ -101,6 +101,7 @@ struct MaxPipeline{
     idle_repair_timing:IdleRepairTiming,
     last_symbol:Option<(u64,u64)>,pair_credit:usize,observe_pair_order:bool,
     close_pairs:u64,same_close_pairs:u64,deferred_turns:u64,terminal_collisions:u64,after_sources_rows:u64,
+    repair_backlog_samples:[u64;4],
     staged_slots:Vec<usize>,copied_sources:u64,copied_repairs:u64,
     mixed_turns:u64,kind_switches:u64,
     generated_rows:u64,expired_flight_rows:u64,
@@ -113,6 +114,7 @@ impl MaxPipeline{
             idle_repair_timing:IdleRepairTiming::Original,last_symbol:None,pair_credit:0,
             observe_pair_order:std::env::var_os("WBD_FEC_RECOVERY_OBSERVE").as_deref()==Some(std::ffi::OsStr::new("1")),
             close_pairs:0,same_close_pairs:0,deferred_turns:0,terminal_collisions:0,after_sources_rows:0,
+            repair_backlog_samples:[0;4],
             staged_slots:Vec::with_capacity(32),copied_sources:0,copied_repairs:0,
             mixed_turns:0,kind_switches:0,generated_rows:0,expired_flight_rows:0,
             source_workspace:std::array::from_fn(|_|Vec::new()),
@@ -158,9 +160,20 @@ impl MaxPipeline{
     // A single existing source opportunity can be deferred only when
     // both parity flights still have rows and a completed group waits.
     // Never reserve work for a hypothetical future repair.
-    fn fair_backlog(&self,owner:&Fec2Owner)->bool{
-        self.idle_repair_timing.fair()&&self.depth==2&&owner.has_ready_parity()&&
-            self.flights[..self.depth].iter().all(|slot|slot.as_ref().is_some_and(|f|f.remaining()>0))
+    fn actual_repair_backlog(&self,owner:&Fec2Owner)->usize{
+        if self.depth==2&&self.flights[..self.depth].iter().all(|slot|
+            slot.as_ref().is_some_and(|f|f.remaining()>0)){owner.queued_parity_jobs()}else{0}
+    }
+    fn fair_penalty(&self,owner:&Fec2Owner)->usize{
+        if !self.idle_repair_timing.fair(){return 0}
+        let waiting=self.actual_repair_backlog(owner);
+        if waiting==0{return 0}
+        if self.idle_repair_timing==IdleRepairTiming::FillFairGraded{
+            // Same two native flights, bounded existing queues. At
+            // higher actual backlog, defer at most three new sources;
+            // no added wait, feedback, repair, or cache capacity.
+            match waiting{1=>1,2..=3=>2,_=>3}
+        }else{1}
     }
     fn next_deadline(&self,owner:&Fec2Owner)->Option<MonoNs>{
         let pressure=self.waiting_for_slot(owner);
@@ -300,9 +313,9 @@ impl FixedStream {
         let normal=slots*d/(n+d);
         // Supply one extra opportunity to already-planned repair only
         // under real backlog. The same total native slot budget applies.
-        if normal>1&&self.pipeline.as_ref().is_some_and(|p|p.fair_backlog(&self.owner)){
-            normal-1
-        }else{normal}
+        if normal<=1{return normal}
+        let penalty=self.pipeline.as_ref().map_or(0,|p|p.fair_penalty(&self.owner));
+        normal.saturating_sub(penalty).max(1)
     }
     pub(crate) fn pipeline_source_quota(&mut self)->usize{
         let Some(p)=self.pipeline.as_mut()else{return 0};
@@ -502,6 +515,12 @@ impl FixedStream {
         self.owner.on_due(now).map_err(StreamError::Owner)?;
         let p=self.pipeline.as_mut().ok_or(StreamError::Invalid)?;
         p.retire(&mut self.owner,Some(now));
+        if p.observe_pair_order{
+            let tier=match p.actual_repair_backlog(&self.owner){0=>0,1=>1,2..=3=>2,_=>3};
+            // Diagnostic snapshots at actual repair polls, not wall time
+            // or a count of source cap adjustments.
+            p.repair_backlog_samples[tier]+=1;
+        }
         let mut emitted=0;let mut copied_now=0;
         for _ in 0..limit{
             // Only existing closed jobs; the two-slot mode alternates rows
@@ -679,8 +698,9 @@ impl FixedStream {
             eprintln!("WBD_FEC_MAX_PIPELINE_STOP depth={} source_copied={} repair_copied={} mixed_turns={} kind_switches={}",
                 p.depth,p.copied_sources,p.copied_repairs,p.mixed_turns,p.kind_switches);
             if p.track_order()||p.idle_repair_timing.fill(){
-                eprintln!("WBD_FEC_PAIR_ORDER staged_close_adjacent={} same_staged_block={} deferred_turns={} terminal_collisions={} after_sources_rows={}",
-                    p.close_pairs,p.same_close_pairs,p.deferred_turns,p.terminal_collisions,p.after_sources_rows);
+                eprintln!("WBD_FEC_PAIR_ORDER staged_close_adjacent={} same_staged_block={} deferred_turns={} terminal_collisions={} after_sources_rows={} backlog0={} backlog1={} backlog2_3={} backlog4plus={}",
+                    p.close_pairs,p.same_close_pairs,p.deferred_turns,p.terminal_collisions,p.after_sources_rows,
+                    p.repair_backlog_samples[0],p.repair_backlog_samples[1],p.repair_backlog_samples[2],p.repair_backlog_samples[3]);
             }
             let report=self.owner.report();
             let trimmed=self.owner.trimmed_full_mtu_blocks();

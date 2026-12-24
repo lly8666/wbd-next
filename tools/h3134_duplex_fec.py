@@ -231,7 +231,10 @@ def runner(binary, obj, evidence, sha, replica, seconds):
     confirm=os.environ.get("H3135_CONFIRM")=="1"
     sweep=os.environ.get("H3136_PROFILE_SWEEP")=="1"
     compact=os.environ.get("H3137_COMPACT")=="1"
-    symmetric=os.environ.get("H3143_SYMMETRIC")=="1"
+    grade=os.environ.get("H3144_PROFILE")
+    graded=grade is not None
+    if graded and grade not in ("3","4"):raise ValueError("expected Fixed3 or Fixed4")
+    symmetric=graded or os.environ.get("H3143_SYMMETRIC")=="1"
     fair=symmetric or os.environ.get("H3142_FAIR")=="1"
     fill=fair or os.environ.get("H3141_FILL")=="1"
     equal=fill or os.environ.get("H3140_EQUAL")=="1"
@@ -246,17 +249,19 @@ def runner(binary, obj, evidence, sha, replica, seconds):
     order="ABCCBA" if confirm and not sweep else ORDER
     # Rotate the forward half across hosts; reverse the second half to balance its time position.
     if objects_on or equal:
-        base="ABC" if symmetric else ORDER[:4] if equal or combo or not (compact or dense) else "ABC"
+        base="ABCD" if graded else "ABC" if symmetric else ORDER[:4] if equal or combo or not (compact or dense) else "ABC"
         offset=(replica-1)%len(base)
         shifted=base[offset:]+base[:offset]
         order=shifted+shifted[::-1]
     scenes=SWEEP_SCENES if objects_on or equal else {k:v for k,v in SCENES.items() if not confirm or k!="ack-clean"}
-    modes=FAIR_MODES if fair else FILL_MODES if fill else EQUAL_MODES if equal else COMBO_MODES if combo else DENSE_MODES if dense else COMPACT_MODES if compact else SWEEP_MODES if sweep else {v:(policy,label,6) for v,(policy,label) in MODES.items()}
+    modes=({"A":(None,"Original",int(grade)),"B":("10","FillFair",int(grade)),
+            "C":("12","FillFairGraded",int(grade)),"D":("13","FillFairPair",int(grade))}
+           if graded else FAIR_MODES if fair else FILL_MODES if fill else EQUAL_MODES if equal else COMBO_MODES if combo else DENSE_MODES if dense else COMPACT_MODES if compact else SWEEP_MODES if sweep else {v:(policy,label,6) for v,(policy,label) in MODES.items()})
     dense_options=COMBO_CHOICES if combo else DENSE_CHOICES
     result={"source":sha,"replica":replica,"arch":platform.machine(),"cpu":cpu,"order":order,"confirm":confirm,
             "compact_timing":compact,"profile_sweep":sweep,"dense_profile_sweep":dense,"combined_holdout":combo,
             "down_post_loss_cap_mbit":DOWN_CAP_MBIT if capped else None,
-            "equal_redundancy":equal,"work_conserving_trial":fill,"queued_repair_fairness_trial":fair,"symmetric_policy":symmetric,
+            "equal_redundancy":equal,"work_conserving_trial":fill,"queued_repair_fairness_trial":fair,"symmetric_policy":symmetric,"grade_pressure_comparison":int(grade) if graded else None,
             "parallel_bulk_streams":EQUAL_STREAMS if equal else 1,
             "seconds_per_leg":seconds,"phase":"setup","cases":[],"errors":[]}
     runtime_env=dict(os.environ,LD_LIBRARY_PATH=str(binpath))
@@ -445,7 +450,7 @@ def runner(binary, obj, evidence, sha, replica, seconds):
                 index=si*len(order)+leg
                 port=43000+index
                 policy,label,fec=modes[variant]
-                seed=(0x31430000 if symmetric else 0x31420000 if fair else 0x31410000 if fill else 0x31400000 if equal else 0x31390000 if combo else 0x31380000 if dense else 0x31370000 if compact else 0x31360000 if sweep else (0x31350000 if confirm else 0x31340000))+replica*1000+(
+                seed=(0x31440000 if graded else 0x31430000 if symmetric else 0x31420000 if fair else 0x31410000 if fill else 0x31400000 if equal else 0x31390000 if combo else 0x31380000 if dense else 0x31370000 if compact else 0x31360000 if sweep else (0x31350000 if confirm else 0x31340000))+replica*1000+(
                     0 if confirm or objects_on or equal else si*10)+int(leg>=len(order)//2)
                 attempt={"scenario":name,"leg":leg,"variant":variant,"policy":label,"profile":fec,
                          "seed":seed,"stage":"start","client_port":port,"endpoint_cpus":cpu}
@@ -560,7 +565,7 @@ def runner(binary, obj, evidence, sha, replica, seconds):
                     if attempt["stage"]=="traffic_observed":
                         if "WBD_FEC_MAX_PIPELINE_START depth=2" not in s_text:
                             attempt["failure"]="native FEC writer was not observed"
-                        native_label={"1":"First","2":"Window","3":"Hybrid","4":"Compact","5":"PairAware","6":"PairHold","7":"Fill","8":"FillPair","9":"FillPairLong","10":"FillFair","11":"FillFair16"}.get(policy,label)
+                        native_label={"1":"First","2":"Window","3":"Hybrid","4":"Compact","5":"PairAware","6":"PairHold","7":"Fill","8":"FillPair","9":"FillPairLong","10":"FillFair","11":"FillFair16","12":"FillFairGraded","13":"FillFairPair"}.get(policy,label)
                         if policy is not None and f"policy={native_label} " not in s_text:
                             attempt["failure"]="requested native policy was not observed"
                         if policy is None and "WBD_FEC_IDLE_REPAIR_SPREAD active=" in s_text:
@@ -647,7 +652,7 @@ def runner(binary, obj, evidence, sha, replica, seconds):
                         if symmetric:
                             for key in ("applied_policy_verified","client_tx_repair","client_tx_copies","server_rx_recovery","server_rx_capacity"):
                                 summary[key]=attempt.get(key)
-                    prefix="H3143_LIVE_LEG " if symmetric else "H3142_LIVE_LEG " if fair else "H3141_LIVE_LEG " if fill else "H3140_LIVE_LEG " if equal else "H3139_LIVE_LEG " if combo else "H3138_LIVE_LEG " if dense else "H3137_LIVE_LEG " if compact else "H3136_LIVE_LEG " if sweep else "H3134_LIVE_LEG "
+                    prefix="H3144_LIVE_LEG " if graded else "H3143_LIVE_LEG " if symmetric else "H3142_LIVE_LEG " if fair else "H3141_LIVE_LEG " if fill else "H3140_LIVE_LEG " if equal else "H3139_LIVE_LEG " if combo else "H3138_LIVE_LEG " if dense else "H3137_LIVE_LEG " if compact else "H3136_LIVE_LEG " if sweep else "H3134_LIVE_LEG "
                     print(prefix+json.dumps(summary,separators=(",",":")),flush=True)
                 if "failure" in attempt:
                     raise RuntimeError(f"{name} {variant} {leg}: {attempt['failure']}")
@@ -672,7 +677,7 @@ def runner(binary, obj, evidence, sha, replica, seconds):
                 if dense:
                     metrics[label]["mixed"]=summarize_objects([r for c in pairs for r in c["mixed_objects"]])
             batches[scene]=metrics
-            prefix="H3143_LIVE_SUMMARY " if symmetric else "H3142_LIVE_SUMMARY " if fair else "H3141_LIVE_SUMMARY " if fill else "H3140_LIVE_SUMMARY " if equal else "H3139_LIVE_SUMMARY " if combo else "H3138_LIVE_SUMMARY " if dense else "H3137_LIVE_SUMMARY " if compact else "H3136_LIVE_SUMMARY " if sweep else "H3134_LIVE_SUMMARY "
+            prefix="H3144_LIVE_SUMMARY " if graded else "H3143_LIVE_SUMMARY " if symmetric else "H3142_LIVE_SUMMARY " if fair else "H3141_LIVE_SUMMARY " if fill else "H3140_LIVE_SUMMARY " if equal else "H3139_LIVE_SUMMARY " if combo else "H3138_LIVE_SUMMARY " if dense else "H3137_LIVE_SUMMARY " if compact else "H3136_LIVE_SUMMARY " if sweep else "H3134_LIVE_SUMMARY "
             print(prefix+json.dumps({"scene":scene,"results":metrics},separators=(",",":")),flush=True)
         result["summary"]=batches;result["phase"]="done"
     except BaseException as exc:

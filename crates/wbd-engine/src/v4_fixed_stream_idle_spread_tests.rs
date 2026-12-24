@@ -546,3 +546,50 @@ fn h3142_one_queued_repair_opportunity_and_bounded_horizon(){
     assert_eq!(execute(IdleRepairTiming::FillFair16,true),gold);
     assert!(execute(IdleRepairTiming::FillFair,true).len()<gold.len());
 }
+
+
+#[test]
+fn h3144_equal_grade_queued_pressure_and_repair_identity(){
+    use std::collections::BTreeMap;
+    for (profile,normal,r) in [(3,20,8usize),(4,17,12usize)]{
+        let execute=|timing:IdleRepairTiming,groups:usize|{
+            let (mut stream,mut arena)=build(profile,timing);
+            let mut wire=Vec::new();
+            assert_eq!(stream.pipeline_source_cap(),normal);
+            for i in 0..groups*16{
+                let at=i as u64*30_000;
+                let mut slab=arena.allocate().unwrap();
+                slab.writable()[14..14+FRAME].fill(i as u8);
+                assert!(stream.offer_source(slab,14..14+FRAME,MonoNs(at),|t,body|{
+                    wire.push(Symbol{at,block:t.block_id,index:t.index,repair:false,wire:body.to_vec()});
+                    true
+                }).unwrap().source_enqueued);
+            }
+            assert_eq!(stream.report().classes[2].r_planned,(groups*r) as u64);
+            // Ready-only does not reduce source admission before both
+            // flight slots are occupied.
+            assert_eq!(stream.pipeline_source_cap(),normal);
+            let at=groups as u64*16*30_000;
+            drain(&mut stream,at,2,false,&mut wire);
+            let penalty=match timing{
+                IdleRepairTiming::FillFairGraded=>if groups==6{3}else{2},
+                IdleRepairTiming::FillFair|IdleRepairTiming::FillFairPair=>1,
+                _=>0
+            };
+            assert_eq!(stream.pipeline_source_cap(),normal-penalty);
+            assert!(stream.pipeline_source_cap_for_slots(4)>=1);
+            for _ in 0..8{drain(&mut stream,at+1_000_000,31,false,&mut wire);}
+            assert_eq!(stream.pipeline_source_cap(),normal);
+            assert_eq!(wire.iter().filter(|s|s.repair).count(),groups*r);
+            stream.stop();arena.stop();arena.drain_returns();
+            wire.into_iter().map(|s|((s.block,s.index,s.repair),s.wire))
+                .collect::<BTreeMap<_,_>>()
+        };
+        for groups in [4,6]{
+            let gold=execute(IdleRepairTiming::Original,groups);
+            for t in [IdleRepairTiming::FillFair,IdleRepairTiming::FillFairGraded,IdleRepairTiming::FillFairPair]{
+                assert_eq!(execute(t,groups),gold);
+            }
+        }
+    }
+}

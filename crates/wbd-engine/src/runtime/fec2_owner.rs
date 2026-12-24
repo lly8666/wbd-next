@@ -326,6 +326,9 @@ impl Fec2Owner {
     pub fn has_ready_parity(&self)->bool{
         !self.pending.is_empty()
     }
+    // Number of already closed, not-yet-started repair jobs. O(1);
+    // neither reserves rows nor changes any owner accounting.
+    pub(crate) fn queued_parity_jobs(&self)->usize{self.pending.len()}
     pub fn next_deadline(&self) -> Option<MonoNs> {
         self.open.iter().filter_map(|o| o.as_ref().map(|b|b.deadline))
             .chain(self.pending.front().map(|b|MonoNs(b.expire_at.0.saturating_add(1))))
