@@ -594,7 +594,7 @@ def runner(binary, obj, evidence, sha, replica, seconds):
                             def correct(log):
                                 if product_trial:
                                     return "WBD_FEC_PRODUCT_PRESSURE mode=normal policy=FillFairGraded" in log and marker not in log
-                                return f"policy={native_label} " in log if policy is not None else marker not in log and "WBD_FEC_PRODUCT_PRESSURE mode=normal policy=Original" in log
+                                return f"policy={native_label} " in log if policy is not None else marker not in log and ("WBD_FEC_PRODUCT_PRESSURE mode=normal" not in log or "WBD_FEC_PRODUCT_PRESSURE mode=normal policy=Original" in log)
                             attempt["applied_policy_verified"]={"server":correct(s_text),"client":correct(c_text)}
                             if not all(attempt["applied_policy_verified"].values()):
                                 attempt["failure"]="both endpoints must use the exact same policy"

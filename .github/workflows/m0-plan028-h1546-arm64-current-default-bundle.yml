@@ -60,7 +60,7 @@ jobs:
           assert m["original_go_sha"]=="a7a82db31fe736ffedee330795a3234d358f1984"
           assert m["isa_l_source"]=="c387163fcbca62701d646149564c550c78a4f985"
           assert m["rust_native_fec_acceleration"] is True
-          assert m["original_go_faketcp"]=="11-source-locked-records"
+          assert m["original_go_faketcp"]=="13-source-locked-records"
           assert m["original_go_native_client_and_server"]=="all-current-v4productcli-overlay-files"
           assert m["native_server_cold_cohort"]=="exact protected epoch PLUS original adjacent 5tuple"
           for n in ("wbd-v4-client","wbd-v4-server","libwbd_engine.so"):

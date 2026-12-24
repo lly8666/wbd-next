@@ -27,7 +27,7 @@ class V4SharedAssembly(unittest.TestCase):
  def test_linux_nonmutating_preflight(self):
   p=subprocess.run([sys.executable,str(ROOT/"tools/m0_install_public_faketcp.py"),"--check-only"],
     text=True,capture_output=True,check=True)
-  self.assertIn("V4_ONE_ORIGINAL_GO_FAKETCP_MSS_SOURCE_CHECKED files=11",p.stdout)
+  self.assertIn("V4_ONE_ORIGINAL_GO_FAKETCP_MSS_SOURCE_CHECKED files=13",p.stdout)
  def test_plan012_linux_real_product_never_installs_mss_helper_only(self):
   workflow=(ROOT/".github/workflows/m0-plan012-combined-functional.yml").read_text()
   self.assertIn("python3 tools/m0_install_public_faketcp.py legacy",workflow)

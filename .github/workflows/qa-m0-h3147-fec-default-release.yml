@@ -756,3 +756,5 @@ jobs:
           name: h3147-arm64-default-${{ matrix.grade }}-${{ matrix.rtt }}
           path: live-evidence/
           if-no-files-found: warn
+
+# Release retry: retain current source-lock and APK license checks.

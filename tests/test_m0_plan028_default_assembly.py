@@ -20,11 +20,11 @@ TARGET_GO = ROOT / "r0/go_overlay/internal/v4productcli"
 TARGET_RF = ROOT / "r0/go_overlay/internal/realityfront"
 
 class Plan028DefaultAssembly(unittest.TestCase):
-    def test_all_11_original_go_faketcp_fix_blobs_are_source_locked_and_installed(self):
+    def test_all_13_original_go_faketcp_fix_blobs_are_source_locked_and_installed(self):
         rows = expected_rows()
-        self.assertEqual(len(rows), 11)
+        self.assertEqual(len(rows), 13)
         self.assertEqual(len(REPLACE), 6)
-        self.assertEqual(len(CREATE), 5)
+        self.assertEqual(len(CREATE), 7)
         manifest = json.loads(MANIFEST.read_text())
         self.assertEqual(manifest["legacy_source"],
                          "a7a82db31fe736ffedee330795a3234d358f1984")
@@ -174,6 +174,6 @@ class Plan028DefaultAssembly(unittest.TestCase):
         self.assertEqual(s.count("cp r0/go_overlay/internal/v4productcli/*.go"),1)
         self.assertIn('test "$(git -C legacy rev-parse HEAD)" = "$GO_SOURCE"',s)
         self.assertIn('test "$(git rev-parse HEAD)" = "$GITHUB_SHA"',s)
-        self.assertIn('original_go_faketcp":"11-source-locked-records"',s)
+        self.assertIn('original_go_faketcp":"13-source-locked-records"',s)
 if __name__=="__main__":
     unittest.main()
