@@ -42,8 +42,8 @@ jobs:
           mkdir -p image ros-preflight-evidence
           python3 tools/routeros-preflight/validate_bundle.py original/p1.tar.gz image "${{ matrix.arch }}" "$PRODUCT_SOURCE" | tee ros-preflight-evidence/bundle.json
           cp tools/routeros-preflight/{Dockerfile,check.sh} image/
-          docker build --pull --tag ros-preflight image/ | tee ros-preflight-evidence/image-build.log
-          docker image inspect ubuntu:24.04 >ros-preflight-evidence/base-image.json
+          docker build --pull --progress plain --tag ros-preflight image/ 2>&1 | tee ros-preflight-evidence/image-build.log
+          docker image inspect ros-preflight >ros-preflight-evidence/qualification-image.json
           docker run --rm --network none --cap-drop ALL ros-preflight | tee ros-preflight-evidence/docker-preflight.txt
           grep -q ROS_PREFLIGHT_HELP_PASS ros-preflight-evidence/docker-preflight.txt
           grep -q ROS_PREFLIGHT_CONFIG_PASS ros-preflight-evidence/docker-preflight.txt
