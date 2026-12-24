@@ -779,6 +779,36 @@ fn stage_sources(
                  #[cfg(not(feature="fec2_product_record"))]
                  {return Err(BAD_STAGE)}
              }
+             #[cfg(feature="fec2_product_record")]
+             if pipeline&&total<credit&&e.fec2_tx.as_ref().is_some_and(|s|s.fill_after_sources()){
+                 // Identical unused-slot principle as Normal Linux. Fresh
+                 // sources are already staged; no further driver borrow or
+                 // feedback/prefix change, only original pending repair.
+                 let mut stream=e.fec2_tx.take().ok_or(BAD_STAGE)?;
+                 let revision=stream.revision();
+                 let previous=stream.prior_parity_revision();
+                 let room=credit.saturating_sub(total);
+                 let before=total;
+                 let mut error=None;
+                 let staged=stream.poll_pipeline_rows(m2_clock(),room,false,
+                     |parity,_,_,rev|{
+                         use crate::v4_fixed_stream::DriverProof;
+                         if rev!=revision&&Some(rev)!=previous{
+                             error=Some(BAD_STAGE);return DriverProof::NotSent
+                         }
+                         match fec2::queue_symbol_entry(&mut e,cfg.epoch,cfg.luid,cfg.ifindex,3,parity,MAX_IPV4,turn){
+                             Ok((used,seq,pn))=>{
+                                 meta[total]=(pn,seq,used);kinds[total]=3;total+=1;
+                                 DriverProof::Staged
+                             },
+                             Err(code)=>{error=Some(code);DriverProof::NotSent},
+                         }
+                     });
+                 stream.note_after_sources_rows(total-before);
+                 e.fec2_tx=Some(stream);
+                 if let Some(code)=error{return Err(code)}
+                 staged.map_err(|_|BAD_STAGE)?;
+             }
              // Same existing checked M1 batch as Normal. Every ready source
              // or parity has its own immutable PN/SEQ; retain only source
              // pending handles and copy directly into the already reserved M4
@@ -2270,6 +2300,8 @@ fn stage_sources(
          let depth=crate::v4_fixed_stream::FixedStream::configured_pipeline_depth().ok_or(INVALID)?;
          if depth!=0{
              stream.enable_max_pipeline(depth).ok_or(BAD_STAGE)?;
+             stream.enable_product_pressure();
+             eprintln!("WBD_FEC_PRODUCT_PRESSURE mode=normal policy={:?} depth={} profile={}",stream.product_pressure_name(),depth,stream.profile_index());
              eprintln!("WBD_FEC_MAX_PIPELINE_START depth={} generation={}",depth,e.generation);
          }
      }

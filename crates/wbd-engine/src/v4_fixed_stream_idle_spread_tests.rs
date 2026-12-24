@@ -593,3 +593,21 @@ fn h3144_equal_grade_queued_pressure_and_repair_identity(){
         }
     }
 }
+
+
+#[test]
+fn h3147_product_default_keeps_shape_for_all_fixed_profiles_and_auto_revision(){
+    for profile in 0..=6{
+        let mut stream=FixedStream::new(profile,1,BUDGET).unwrap();
+        stream.enable_max_pipeline(2).unwrap();
+        stream.enable_product_pressure();
+        assert_eq!(stream.product_pressure_name(),IdleRepairTiming::FillFairGraded);
+        assert!(stream.fill_after_sources());
+        let (n,d)=stream.profile.ratio();
+        assert_eq!(stream.pipeline_source_cap(),31*d/(n+d));
+        stream.quiescent_change((profile+1)%7,2,MonoNs(1)).unwrap();
+        assert_eq!(stream.product_pressure_name(),IdleRepairTiming::FillFairGraded);
+        assert!(stream.fill_after_sources());
+        stream.stop();
+    }
+}

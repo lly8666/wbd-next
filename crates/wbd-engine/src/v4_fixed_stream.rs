@@ -172,7 +172,7 @@ impl MaxPipeline{
             // Same two native flights, bounded existing queues. At
             // higher actual backlog, defer at most three new sources;
             // no added wait, feedback, repair, or cache capacity.
-            match waiting{1=>1,2..=3=>2,_=>3}
+            crate::runtime::fec2_owner::graded_repair_penalty(waiting)
         }else{1}
     }
     fn next_deadline(&self,owner:&Fec2Owner)->Option<MonoNs>{
@@ -261,6 +261,16 @@ impl FixedStream {
         self.owner.set_interleave_depth(depth);
         self.pipeline=Some(Box::new(MaxPipeline::new(depth)));
         Some(())
+    }
+    /// Production P2 default; keep all original rows and source/repair
+    /// deadlines. Historic standalone/P1/P0 comparisons remain selectable.
+    pub(crate) fn enable_product_pressure(&mut self){
+        if let Some(p)=self.pipeline.as_mut(){
+            if p.depth==2{p.idle_repair_timing=IdleRepairTiming::FillFairGraded;}
+        }
+    }
+    pub(crate) fn product_pressure_name(&self)->IdleRepairTiming{
+        self.pipeline.as_ref().map_or(IdleRepairTiming::Original,|p|p.idle_repair_timing)
     }
     /// Cold opt-in for ordinary short-block repair scheduling.
     pub(crate) fn set_idle_repair_timing(&mut self,choice:IdleRepairTiming){

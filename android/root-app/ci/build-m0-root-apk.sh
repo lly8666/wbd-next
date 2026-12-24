@@ -110,7 +110,12 @@ elif [[ "$mode" == native || "$mode" == diagnostic-native || "$mode" == handoff-
                 label='WBD Root 0.3090 TUN Test'
                 version_code=3090
                 version_name=0.3090-tun
-                if [[ "${WBD_ANDROID_TETHER_BUILD:-0}" == 23 ]]; then
+                if [[ "${WBD_ANDROID_TETHER_BUILD:-0}" == 24 ]]; then
+                    package=org.wbdnext.rootclient.h3125rxaux
+                    label="WBD 0.3147"
+                    version_code=3147
+                    version_name=0.3147
+                elif [[ "${WBD_ANDROID_TETHER_BUILD:-0}" == 23 ]]; then
                     package=org.wbdnext.rootclient.h3125rxaux
                     label="WBD 0.3125 收包修复"
                     version_code=3125

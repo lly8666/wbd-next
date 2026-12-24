@@ -13,7 +13,7 @@ env:
   H3134_BINARY_SOURCE: ef1865177d315d8b4bd0d7d27029f3e74e677696
 jobs:
   arm64-build:
-    if: github.ref == 'refs/heads/experiment/m0-win-android-integration-h3085' && !contains(github.event.head_commit.message, '[h3134-reuse-bundle]')
+    if: github.ref == 'refs/heads/experiment/m0-win-android-integration-h3085' && !contains(github.event.head_commit.message, '[h3134-reuse-bundle]') && !contains(github.event.head_commit.message, '[h3147-release]')
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 23
     env:

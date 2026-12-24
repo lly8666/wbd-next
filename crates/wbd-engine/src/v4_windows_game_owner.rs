@@ -421,6 +421,10 @@ pub(super) fn native_game_wait_deadline(group:&WinGameGroup)->(u64,Option<u64>){
     (now.0,next)
 }
 #[cfg(feature="fec2_product_record")]
+pub(super) fn native_game_source_cap(group:&mut WinGameGroup,baseline:usize)->usize{
+    group.adapter.game_fec_source_cap(baseline)
+}
+#[cfg(feature="fec2_product_record")]
 pub(super) fn native_game_has_fec(group:&WinGameGroup)->bool{
     group.adapter.has_game_fec()
 }

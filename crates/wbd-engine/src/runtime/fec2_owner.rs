@@ -11,6 +11,13 @@ use wbd_types::buffer_contract::{checked_wire_range, UniqueSealable};
 use crate::memory::UniqueBuffer;
 
 pub const SOURCE_MAX: usize = 16;
+
+/// One shared pressure decision on already-closed groups waiting for an
+/// existing repair worker, not on hypothetical future work or link rate.
+pub(crate) fn graded_repair_penalty(waiting:usize)->usize{
+    match waiting{0=>0,1=>1,2..=3=>2,_=>3}
+}
+
 pub const PENDING_BYTES_DEFAULT: usize = 2 * 1024 * 1024;
 const RATE_SAMPLE_NS: u64 = 250_000_000;
 const RTT_REFRESH_NS: u64 = 2_000_000_000;

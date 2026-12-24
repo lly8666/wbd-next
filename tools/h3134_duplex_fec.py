@@ -236,8 +236,11 @@ def runner(binary, obj, evidence, sha, replica, seconds):
     if graded and grade not in ("3","4","6"):raise ValueError("expected Fixed3, Fixed4 or Fixed6")
     grade6=grade=="6"
     capacity_trial=os.environ.get("H3146_CAPACITY")=="1"
+    product_trial=os.environ.get("H3147_DEFAULT_FEC")=="1"
+    if product_trial and (capacity_trial or grade not in ("3","4","6")):
+        raise ValueError("product-default trial requires one grade")
     if capacity_trial and grade not in ("3","4"):raise ValueError("capacity trial requires Fixed3/4")
-    requested_rtt=int(os.environ.get("H3146_RTT","400")) if capacity_trial else 400
+    requested_rtt=int(os.environ.get("H3146_RTT","400")) if capacity_trial or product_trial else 400
     if requested_rtt not in (400,500):raise ValueError("expected 400 or 500ms")
     symmetric=graded or os.environ.get("H3143_SYMMETRIC")=="1"
     fair=symmetric or os.environ.get("H3142_FAIR")=="1"
@@ -258,8 +261,9 @@ def runner(binary, obj, evidence, sha, replica, seconds):
         offset=(replica-1)%len(base)
         shifted=base[offset:]+base[:offset]
         order=shifted+shifted[::-1]
+    if product_trial:order="AA"
     scenes=SWEEP_SCENES if objects_on or equal else {k:v for k,v in SCENES.items() if not confirm or k!="ack-clean"}
-    modes=({"A":(None,"Original-640",int(grade)),"B":(None,"Original-896",int(grade)),
+    modes=({"A":(None,"ProductDefault",int(grade))} if product_trial else {"A":(None,"Original-640",int(grade)),"B":(None,"Original-896",int(grade)),
             "C":("12","FillFairGraded-640",int(grade)),"D":("12","FillFairGraded-896",int(grade))}
            if capacity_trial else {"A":(None,"Original",int(grade)),"B":("10","FillFair",int(grade)),
             "C":("12","FillFairGraded",int(grade)),"D":("13","FillFairPair",int(grade))}
@@ -268,7 +272,7 @@ def runner(binary, obj, evidence, sha, replica, seconds):
     result={"source":sha,"replica":replica,"arch":platform.machine(),"cpu":cpu,"order":order,"confirm":confirm,
             "compact_timing":compact,"profile_sweep":sweep,"dense_profile_sweep":dense,"combined_holdout":combo,
             "down_post_loss_cap_mbit":DOWN_CAP_MBIT if capped else None,
-            "equal_redundancy":equal,"work_conserving_trial":fill,"queued_repair_fairness_trial":fair,"symmetric_policy":symmetric,"grade_pressure_comparison":int(grade) if graded else None,"capacity_comparison":capacity_trial,"requested_rtt_ms":requested_rtt,
+            "equal_redundancy":equal,"work_conserving_trial":fill,"queued_repair_fairness_trial":fair,"symmetric_policy":symmetric,"grade_pressure_comparison":int(grade) if graded else None,"capacity_comparison":capacity_trial,"product_default_trial":product_trial,"requested_rtt_ms":requested_rtt,
             "parallel_bulk_streams":EQUAL_STREAMS if equal else 1,
             "seconds_per_leg":seconds,"phase":"setup","cases":[],"errors":[]}
     runtime_env=dict(os.environ,LD_LIBRARY_PATH=str(binpath))
@@ -295,8 +299,13 @@ def runner(binary, obj, evidence, sha, replica, seconds):
     def spawn(role,where,log,*args,variant=None,dense_variant=None,rx_limit=None,app=False):
         spec=dict(runtime_env)
         if variant is not None:spec["WBD_FEC_IDLE_REPAIR_SPREAD"]=variant
+        elif role in ("s","c") and not product_trial:
+            # Preserve the explicit historical reference even after the
+            # product default changes.
+            spec["WBD_FEC_IDLE_REPAIR_SPREAD"]="0"
         if dense_variant is not None:spec["WBD_FEC_FIXED6_DENSE_PROFILE"]=dense_variant
         if rx_limit is not None:spec["WBD_FEC_RX_ACTIVE_BLOCKS"]=str(rx_limit)
+        elif role in ("s","c") and not product_trial:spec["WBD_FEC_RX_ACTIVE_BLOCKS"]="640"
         core=cpu.get("app_server" if where=="s" else "app_client",cpu["app"]) if app else cpu[where]
         with log.open("w") as f:
             p=subprocess.Popen(["ip","netns","exec",ns[where],"taskset","-c",str(core),
@@ -460,7 +469,7 @@ def runner(binary, obj, evidence, sha, replica, seconds):
                 port=43000+index
                 policy,label,fec=modes[variant]
                 rx_limit=(896 if variant in ("B","D") else 640) if capacity_trial else None
-                seed=(0x31460000 if capacity_trial else 0x31450000 if grade6 else 0x31440000 if graded else 0x31430000 if symmetric else 0x31420000 if fair else 0x31410000 if fill else 0x31400000 if equal else 0x31390000 if combo else 0x31380000 if dense else 0x31370000 if compact else 0x31360000 if sweep else (0x31350000 if confirm else 0x31340000))+replica*1000+(
+                seed=(0x31470000 if product_trial else 0x31460000 if capacity_trial else 0x31450000 if grade6 else 0x31440000 if graded else 0x31430000 if symmetric else 0x31420000 if fair else 0x31410000 if fill else 0x31400000 if equal else 0x31390000 if combo else 0x31380000 if dense else 0x31370000 if compact else 0x31360000 if sweep else (0x31350000 if confirm else 0x31340000))+replica*1000+(
                     0 if confirm or objects_on or equal else si*10)+int(leg>=len(order)//2)
                 attempt={"scenario":name,"leg":leg,"variant":variant,"policy":label,"profile":fec,
                          "seed":seed,"stage":"start","client_port":port,"endpoint_cpus":cpu,"rx_limit_requested":rx_limit}
@@ -583,7 +592,9 @@ def runner(binary, obj, evidence, sha, replica, seconds):
                         if symmetric:
                             marker="WBD_FEC_IDLE_REPAIR_SPREAD active="
                             def correct(log):
-                                return f"policy={native_label} " in log if policy is not None else marker not in log
+                                if product_trial:
+                                    return "WBD_FEC_PRODUCT_PRESSURE mode=normal policy=FillFairGraded" in log and marker not in log
+                                return f"policy={native_label} " in log if policy is not None else marker not in log and "WBD_FEC_PRODUCT_PRESSURE mode=normal policy=Original" in log
                             attempt["applied_policy_verified"]={"server":correct(s_text),"client":correct(c_text)}
                             if not all(attempt["applied_policy_verified"].values()):
                                 attempt["failure"]="both endpoints must use the exact same policy"
@@ -625,11 +636,11 @@ def runner(binary, obj, evidence, sha, replica, seconds):
                                 attempt["client_tx_copies"]=fields_after(c_text,"WBD_FEC_MAX_PIPELINE_STOP ")
                                 attempt["server_rx_recovery"]=fields_after(s_text,"WBD_FEC_RECOVERY_SAMPLE role=server ")
                                 attempt["server_rx_capacity"]=fields_after(s_text,"V4_PUBLIC_FEC2_RX_CAP role=server ")
-                                if capacity_trial:
+                                if capacity_trial or product_trial:
                                     cap={"client":attempt["rx_capacity"],"server":attempt["server_rx_capacity"]}
                                     rec={"client":attempt["rx_recovery"],"server":attempt["server_rx_recovery"]}
                                     attempt["rx_limit_applied"]={k:v.get("active_limit") for k,v in cap.items()}
-                                    if any(v!=rx_limit for v in attempt["rx_limit_applied"].values()):
+                                    if any(v!=(896 if product_trial else rx_limit) for v in attempt["rx_limit_applied"].values()):
                                         attempt["failure"]="both endpoints must report the requested live group limit"
                                     for role in ("client", "server"):
                                         kinds=("pressure_complete","pressure_incomplete","pressure_unknown")
@@ -672,11 +683,11 @@ def runner(binary, obj, evidence, sha, replica, seconds):
                         if symmetric:
                             for key in ("applied_policy_verified","client_tx_repair","client_tx_copies","server_rx_recovery","server_rx_capacity"):
                                 summary[key]=attempt.get(key)
-                        if capacity_trial:
+                        if capacity_trial or product_trial:
                             summary["rtt_ms"]=requested_rtt
-                            summary["rx_limit_requested"]=rx_limit
+                            summary["rx_limit_requested"]=896 if product_trial else rx_limit
                             summary["rx_limit_applied"]=attempt.get("rx_limit_applied")
-                    prefix="H3146_LIVE_LEG " if capacity_trial else "H3145_LIVE_LEG " if grade6 else "H3144_LIVE_LEG " if graded else "H3143_LIVE_LEG " if symmetric else "H3142_LIVE_LEG " if fair else "H3141_LIVE_LEG " if fill else "H3140_LIVE_LEG " if equal else "H3139_LIVE_LEG " if combo else "H3138_LIVE_LEG " if dense else "H3137_LIVE_LEG " if compact else "H3136_LIVE_LEG " if sweep else "H3134_LIVE_LEG "
+                    prefix="H3147_LIVE_LEG " if product_trial else "H3146_LIVE_LEG " if capacity_trial else "H3145_LIVE_LEG " if grade6 else "H3144_LIVE_LEG " if graded else "H3143_LIVE_LEG " if symmetric else "H3142_LIVE_LEG " if fair else "H3141_LIVE_LEG " if fill else "H3140_LIVE_LEG " if equal else "H3139_LIVE_LEG " if combo else "H3138_LIVE_LEG " if dense else "H3137_LIVE_LEG " if compact else "H3136_LIVE_LEG " if sweep else "H3134_LIVE_LEG "
                     print(prefix+json.dumps(summary,separators=(",",":")),flush=True)
                 if "failure" in attempt:
                     raise RuntimeError(f"{name} {variant} {leg}: {attempt['failure']}")
@@ -701,7 +712,7 @@ def runner(binary, obj, evidence, sha, replica, seconds):
                 if dense:
                     metrics[label]["mixed"]=summarize_objects([r for c in pairs for r in c["mixed_objects"]])
             batches[scene]=metrics
-            prefix="H3146_LIVE_SUMMARY " if capacity_trial else "H3145_LIVE_SUMMARY " if grade6 else "H3144_LIVE_SUMMARY " if graded else "H3143_LIVE_SUMMARY " if symmetric else "H3142_LIVE_SUMMARY " if fair else "H3141_LIVE_SUMMARY " if fill else "H3140_LIVE_SUMMARY " if equal else "H3139_LIVE_SUMMARY " if combo else "H3138_LIVE_SUMMARY " if dense else "H3137_LIVE_SUMMARY " if compact else "H3136_LIVE_SUMMARY " if sweep else "H3134_LIVE_SUMMARY "
+            prefix="H3147_LIVE_SUMMARY " if product_trial else "H3146_LIVE_SUMMARY " if capacity_trial else "H3145_LIVE_SUMMARY " if grade6 else "H3144_LIVE_SUMMARY " if graded else "H3143_LIVE_SUMMARY " if symmetric else "H3142_LIVE_SUMMARY " if fair else "H3141_LIVE_SUMMARY " if fill else "H3140_LIVE_SUMMARY " if equal else "H3139_LIVE_SUMMARY " if combo else "H3138_LIVE_SUMMARY " if dense else "H3137_LIVE_SUMMARY " if compact else "H3136_LIVE_SUMMARY " if sweep else "H3134_LIVE_SUMMARY "
             print(prefix+json.dumps({"scene":scene,"results":metrics},separators=(",",":")),flush=True)
         result["summary"]=batches;result["phase"]="done"
     except BaseException as exc:

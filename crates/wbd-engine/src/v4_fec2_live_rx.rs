@@ -18,8 +18,8 @@ use wbd_types::MonoNs;
 // 150ms age and never reclaim completed groups early (W11 regression).
 // Retire with a monotonic touched-time index rather than O(live blocks)
 // scans on every authenticated source/parity symbol.
-const MAX_ACTIVE:usize=640;
-const NORMAL_ACTIVE_TRIAL:usize=896;
+const MAX_ACTIVE:usize=896;
+const ORIGINAL_ACTIVE_TRIAL:usize=640;
 const MAX_STORED_BYTES:usize=48*1024*1024;
 const MAX_BLOCK_AGE_NS:u64=150_000_000;
 const BLOCK_REORDER_SPAN:u64=1024;
@@ -133,9 +133,9 @@ impl Fec2LiveRx{
     pub(crate) fn configure_backend(&mut self,choice:BackendChoice){self.backend=choice;}
     /// Cold, explicit Normal-owner count-only comparison. The original
     /// byte, age, block-ID and authenticated delivery rules are unchanged.
-    pub(crate) fn enable_normal_active_trial(&mut self){
+    pub(crate) fn use_original_active_trial(&mut self){
         debug_assert!(self.blocks.is_empty()&&self.retired.is_empty());
-        self.max_active=NORMAL_ACTIVE_TRIAL;
+        self.max_active=ORIGINAL_ACTIVE_TRIAL;
     }
     pub(crate) fn active_blocks(&self)->usize{self.blocks.len()}
     pub(crate) fn stored_bytes(&self)->usize{self.stored}
@@ -813,7 +813,7 @@ mod tests {
             let mut tx=LaneTxCrypto::new_for_suite(keys(),1400,suite).unwrap();
             let mut rx=Fec2LiveRx::from_original_owner(epoch(),opened(suite),1400).unwrap();
             rx.capacity_report.recovery.enabled=true;
-            if expanded{rx.enable_normal_active_trial();}
+            if !expanded{rx.use_original_active_trial();}
             let limit=if expanded{896}else{640};
             assert_eq!(rx.capacity_report().active_limit,limit as u64);
             assert_eq!(rx.consume(epoch(),&mut seal(&mut tx,2,&first),MonoNs(1)).unwrap()[0].frame,frames[0]);

@@ -504,6 +504,7 @@ impl GameKernelOwner{
                         if was_qos_active{lanes[0].raw.xsk_qos_clear_ready();}
                         2*GAME4_FEC_SHARED_TUN_MAX_SOURCES_PER_TURN
                     };
+                    let max_sources=game.game_fec_source_cap(max_sources);
                     macro_rules! stage_generated{()=>{{
                         let frame=tcp_out.pop_front().expect("selected TCP source");
                         source_turn.charge(WorkMeta::packet(WorkClass::Middle,frame.len(),None));
@@ -622,7 +623,8 @@ impl GameKernelOwner{
                     if did_business{
                         health.on_local_business(health_origin.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64);
                     }
-                    for _ in 0..4 {
+                    let fragment_limit=if pending_ip_fragments.is_empty(){0}else{game.game_fec_source_cap(4)};
+                    for _ in 0..fragment_limit {
                         let Some(part)=pending_ip_fragments.pop_front()else{break};
                         source_turn.charge(WorkMeta::source(&part));
                         if game.offer(&part,now).is_err(){

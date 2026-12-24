@@ -697,6 +697,11 @@ impl GameAdapter{
     pub(crate) fn receiver_handle(&self)->Arc<Mutex<GameReceiveOwner>>{
         Arc::clone(&self.rx_owner)
     }
+    pub(crate) fn game_fec_source_cap(&mut self,baseline:usize)->usize{
+        #[cfg(feature="fec2_product_record")]
+        if let Some(fec)=self.fec.as_mut(){return fec.source_cap(baseline)}
+        baseline
+    }
     pub(crate) fn has_game_fec(&self)->bool{
         #[cfg(feature="fec2_product_record")]
         {self.fec.is_some()}

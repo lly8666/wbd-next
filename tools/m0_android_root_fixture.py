@@ -103,7 +103,12 @@ def hosted():
                   os.environ.get("WBD_H3108_MATRIX")=="1" and
                   (os.environ.get("PRODUCT")==os.environ.get("GITHUB_SHA") or
                    os.environ.get("PRODUCT")=="d1e7a77c125f7a9ce3529507fee4f4d1f9ed774a"))
-    assert (selected_ref==REF or integration_replay or h3089_system_dns or h3090_game
+    h3147_fec=(selected_ref=="refs/heads/experiment/m0-win-android-integration-h3085" and
+               os.environ.get("GITHUB_EVENT_NAME")=="push" and
+               os.environ.get("GITHUB_WORKFLOW")=="H3147 cross-platform FEC defaults release" and
+               os.environ.get("WBD_H3147_FEC_VERIFY")=="1" and
+               os.environ.get("WBD_ANDROID_ARTIFACT_SOURCE")==os.environ.get("GITHUB_SHA"))
+    assert (h3147_fec or selected_ref==REF or integration_replay or h3089_system_dns or h3090_game
             or h3090_system or h3090_game_candidate or h3092_stall or h3095_tether or h3106_performance or h3108_matrix)
     assert os.environ.get("GITHUB_SHA")==run("git","rev-parse","HEAD").strip()
 

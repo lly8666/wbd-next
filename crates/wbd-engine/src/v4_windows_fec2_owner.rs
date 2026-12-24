@@ -121,8 +121,9 @@ pub(super) fn open_symbol_frames_entry(e:&mut Entry,epoch:[u8;16],luid:u64,ifind
     let scope=frame_scope(&e);
     if e.fec2_rx.is_none(){
         let limit=normal_off_windows_budget(&e)?.record_wire_mtu;
-        e.fec2_rx=Some(Fec2LiveRx::from_authenticated_scope(scope,limit)
-            .map_err(|_|INVALID)?);
+        let rx=Fec2LiveRx::from_authenticated_scope(scope,limit).map_err(|_|INVALID)?;
+        eprintln!("WBD_FEC_PRODUCT_RX mode=normal active_limit={}",rx.capacity_report().active_limit);
+        e.fec2_rx=Some(rx);
     }
     let mut slab=match e.arena.allocate(){
         Ok(v)=>v,

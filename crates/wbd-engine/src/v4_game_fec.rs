@@ -33,6 +33,7 @@ pub(crate) struct GameFecCounters{
     pub tx_native_quanta:u64,pub tx_scalar_quanta:u64,
     pub rx_native_decodes:u64,pub rx_scalar_decodes:u64,
     pub rx_late_complete_repair_skips:u64,
+    pub pressure_turns:u64,pub pressure_reserved_sources:u64,
 }
 struct Flight{
     job:ParityJob,prepared:StagedParity,copied:u8,
@@ -70,13 +71,30 @@ impl GameFecTx{
         let source_arena=Arena::new(
             scope.generation^0x4700_0000,128,2048,128,512*1024).ok()?;
         owner.set_interleave_depth(depth);
-        eprintln!("WBD_GAME_FEC_PIPELINE_START depth={} lanes={}",depth,lanes);
+        eprintln!("WBD_GAME_FEC_PIPELINE_START depth={} lanes={} pressure=graded",depth,lanes);
         Some(Self{owner,rs:Rs16::new(),profile:codec_profile,
             math_scratch:std::array::from_fn(|_|Vec::new()),
             repair_scratch:std::array::from_fn(|_|Vec::new()),
             source_arena,flights:std::array::from_fn(|_|None),depth,cursor:0,peak_flights:0,budget,lanes,
             backend:selected_game_fec_backend(),
             counters:GameFecCounters::default()})
+    }
+    /// Same bounded backlog rule as Normal, applied to the existing
+    /// logical-source admission budget, not a physical lane or copy quota.
+    /// The existing Game repair poll/copy owner remains sole authority.
+    pub(crate) fn source_cap(&mut self,baseline:usize)->usize{
+        if baseline<=1||self.depth!=2||!self.flights[..self.depth].iter().all(|slot|
+            slot.as_ref().is_some_and(|f|f.prepared.remaining_rows()>0||
+                f.rows.iter().any(|(_,credited)|!*credited))){
+            return baseline
+        }
+        let penalty=crate::runtime::fec2_owner::graded_repair_penalty(self.owner.queued_parity_jobs());
+        let allowed=baseline.saturating_sub(penalty).max(1);
+        if allowed<baseline{
+            self.counters.pressure_turns+=1;
+            self.counters.pressure_reserved_sources+=(baseline-allowed) as u64;
+        }
+        allowed
     }
     pub(crate) fn max_original(&self)->usize{
         self.budget.saturating_sub(14)
@@ -240,8 +258,9 @@ impl GameFecTx{
         for row in &mut self.repair_scratch{row.fill(0);row.clear();}
         self.owner.stop();self.source_arena.stop();
         self.source_arena.drain_returns();
-        eprintln!("WBD_GAME_FEC_PIPELINE_STOP depth={} lanes={} peak_flights={} source_offered={} repair_copied={}",
-            self.depth,self.lanes,self.peak_flights,self.counters.source_offered,self.counters.parity_kernel_copied);
+        eprintln!("WBD_GAME_FEC_PIPELINE_STOP depth={} lanes={} peak_flights={} source_offered={} repair_copied={} pressure_turns={} pressure_reserved_sources={}",
+            self.depth,self.lanes,self.peak_flights,self.counters.source_offered,self.counters.parity_kernel_copied,
+            self.counters.pressure_turns,self.counters.pressure_reserved_sources);
     }
 }
 
@@ -258,6 +277,7 @@ impl GameFecRx{
         let budget=inner_mtu.checked_sub(1)?;
         let mut rx=Fec2LiveRx::from_authenticated_scope(scope,budget+31).ok()?;
         rx.configure_backend(selected_game_fec_backend());
+        eprintln!("WBD_FEC_PRODUCT_RX mode=game active_limit={}",rx.capacity_report().active_limit);
         Some(Self{rx,scope,budget,counters:GameFecCounters::default()})
     }
     pub(crate) fn counters(&self)->GameFecCounters{
@@ -333,4 +353,46 @@ impl GameFecRx{
 fn w101_original_game_fec_decoder_rejections_have_separate_causes(){
     // Rust #[test] must be free-standing, never an associated impl fn.
     GameFecRx::w101_original_game_fec_decoder_rejections_have_separate_causes();
+}
+
+
+#[cfg(test)]
+#[test]
+fn h3147_game_all_profiles_graded_pressure_is_local_and_bounded(){
+    let scope=VerifiedReceiveEpoch{generation:9,epoch:[9;16],negotiated_features:7,direction_s2c:true};
+    for lanes in [2,4]{
+        for profile in 0..=6{
+            let mut tx=GameFecTx::new(profile,scope,1353,lanes,2).unwrap();
+            let mut id=0u64;
+            let mut offered=Vec::new();
+            let mut submit=|p:&[u8]|{id+=1;offered.push((LogicalPacketId(id),p.to_vec()));Ok(LogicalPacketId(id))};
+            assert_eq!(tx.source_cap(16),16);
+            for i in 0..96{
+                let frame=vec![i as u8;1200];
+                tx.offer(&frame,MonoNs(i as u64*10_000),&mut submit).unwrap();
+            }
+            let r=match profile{0=>2,1=>4,2=>6,3=>8,4=>12,5=>16,_=>20};
+            assert_eq!(tx.owner_report().classes[2].r_planned,6*r as u64);
+            assert_eq!(tx.source_cap(16),16); // pending without occupied flights
+            assert!(tx.poll(MonoNs(1_000_000),false,&mut submit).unwrap()>0);
+            assert!(tx.poll(MonoNs(1_000_001),false,&mut submit).unwrap()>0);
+            assert_eq!(tx.source_cap(16),13); // 2 live + 4 queued
+            assert_eq!(tx.source_cap(1),1);assert_eq!(tx.source_cap(0),0);
+            assert_eq!(tx.counters().pressure_reserved_sources,3);
+            for i in 0..40u64{
+                let outstanding:Vec<_>=tx.flights.iter().filter_map(Option::as_ref)
+                    .flat_map(|f|f.rows.iter().map(|(id,_)|*id)).collect();
+                for row in outstanding{tx.copied(row);}
+                tx.settle_when_quiet(false);
+                tx.poll(MonoNs(1_000_002+i),false,&mut submit).unwrap();
+            }
+            assert_eq!(tx.source_cap(16),16);
+            assert_eq!(tx.counters().parity_kernel_copied,6*r as u64);
+            assert_eq!(tx.counters().parity_offered,6*r as u64);
+            assert_eq!(tx.owner_report().charged_bytes,0);
+            tx.stop();
+            let rx=GameFecRx::new(profile,scope,1353).unwrap();
+            assert_eq!(rx.rx.capacity_report().active_limit,896);
+        }
+    }
 }

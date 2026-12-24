@@ -7095,11 +7095,13 @@ fn original_fixed_stage_source(e:&mut Entry,
             let depth=FixedStream::configured_pipeline_depth().ok_or(INVALID)?;
             if depth!=0{
                 stream.enable_max_pipeline(depth).ok_or(INVALID)?;
+                stream.enable_product_pressure();
                 eprintln!("WBD_FEC_MAX_PIPELINE_START depth={} generation={}",depth,e.generation);
                 if cfg!(target_os="linux")&&depth==2&&
                     e.original_public_feedback_armed&&!e.auto_low_rate_mode{
                     let requested=std::env::var_os("WBD_FEC_IDLE_REPAIR_SPREAD");
                     let timing=match requested.as_deref().and_then(std::ffi::OsStr::to_str){
+                        Some("0")=>IdleRepairTiming::Original,
                         Some("1") if e.server_side=>IdleRepairTiming::First,
                         Some("2") if e.server_side=>IdleRepairTiming::Window,
                         Some("3") if e.server_side=>IdleRepairTiming::Hybrid,
@@ -7110,10 +7112,10 @@ fn original_fixed_stage_source(e:&mut Entry,
                         Some("8") if e.server_side&&profile==6=>IdleRepairTiming::FillPair,
                         Some("9") if e.server_side&&profile==6=>IdleRepairTiming::FillPairLong,
                         Some("10") if matches!(profile,3|4|6)=>IdleRepairTiming::FillFair,
-                        Some("12") if matches!(profile,3|4|6)=>IdleRepairTiming::FillFairGraded,
+                        Some("12")=>IdleRepairTiming::FillFairGraded,
                         Some("13") if matches!(profile,3|4|6)=>IdleRepairTiming::FillFairPair,
                         Some("11") if e.server_side&&profile==6=>IdleRepairTiming::FillFair16,
-                        _=>IdleRepairTiming::Original,
+                        _=>stream.product_pressure_name(),
                     };
                     // The equal-redundancy modes deliberately keep
                     // all rows, even if an old experiment's dense flag
@@ -7127,11 +7129,17 @@ fn original_fixed_stage_source(e:&mut Entry,
                             eprintln!("WBD_FEC_FIXED6_DENSE active=1 full_profile={} generation={}",selected,e.generation);
                         }
                     }
-                    if timing!=IdleRepairTiming::Original{
+                    // Historic lab settings are explicit. A cold unset
+                    // option retains the common product default.
+                    if requested.is_some(){
                         stream.set_idle_repair_timing(timing);
-                        eprintln!("WBD_FEC_IDLE_REPAIR_SPREAD active=1 policy={timing:?} generation={}",e.generation);
+                        if timing!=IdleRepairTiming::Original{
+                            eprintln!("WBD_FEC_IDLE_REPAIR_SPREAD active=1 policy={timing:?} generation={}",e.generation);
+                        }
                     }
                 }
+                eprintln!("WBD_FEC_PRODUCT_PRESSURE mode=normal policy={:?} depth={} profile={}",
+                    stream.product_pressure_name(),depth,profile);
             }
             stream
         },

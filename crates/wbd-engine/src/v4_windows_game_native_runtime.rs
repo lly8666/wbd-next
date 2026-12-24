@@ -678,6 +678,9 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
         #[cfg(not(feature="winxdp_native_trial"))]
         let source_credit=32;
         let source_limit=game_source_limit(source_credit,lanes.len(),cfg.fec==1);
+        let source_limit=if cfg.fec==1{
+            match group.lock(){Ok(mut g)=>game::native_game_source_cap(&mut g,source_limit),Err(_)=>return BAD_STAGE}
+        }else{source_limit};
         let credit_limited=source_limit<game_source_limit(32,lanes.len(),cfg.fec==1);
         let mut pressure_overflow=false;
         let mut sources=[[0u8;MAX_IPV4];BATCH];
