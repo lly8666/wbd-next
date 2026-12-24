@@ -1,0 +1,10 @@
+# P1 Linux shared TUN TCPv4 upload
+Branch `experiment/m0-linux-tun-gso-p1` from integration e91ab9dd155442562414b8375f983c6b171fa627. M0 scoped experiment requested by user. No promotion. Resume here without moving the Android/Windows cursor.
+
+The sole Linux client shared VNET reader explicitly enables TUN_F_CSUM | TUN_F_TSO4 on opt-in WBD_LINUX_TUN_RX_GSO=1. The earlier Go rx_gso=0 message describes initial setup only. Require WBD_P1_TUN_RX_GSO enabled=1 and real aggregates on Stop. Non-VNET, direct L3, L1, Android and server retain old paths. No wire/crypto/FEC/MTU changes. GSO uses the kernel MSS and true IP/TCP header offsets, completes partial checksums, splits in the same scratch buffer and keeps a single route generation for each skb. At most one aggregate per read turn. Existing per-segment admission, queue limits, worker and first-delivery rules remain.
+
+Next gate is a same-binary Normal Off clean upload plus 192B UDP at 2 Mbps on each native ISA, one paired case per Action, 60s per leg. Compare TCP exact EOF/hash, goodput, CPU/GiB, UDP first arrival p99/missing, stall time and Stop. Do not infer a win from an ioctl, an individual good run or unit tests. Do not enable by default without repeatable benefit and mixed traffic guard. Actions NOT_RUN at commit.
+
+```feature-impact
+{"kind":"updated","ids":["linux-raw-tun"],"reason":"Opt-in Linux shared-client TCPv4 TUN ingress segmentation and partial checksums. Default unchanged."}
+```

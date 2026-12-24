@@ -1,0 +1,89 @@
+name: P1 Linux TUN native pair
+on:
+  workflow_call:
+    inputs:
+      arch: {required: true, type: string}
+permissions: {contents: read}
+jobs:
+  pair:
+    runs-on: ${{ inputs.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 22
+    env:
+      ARCH: ${{ inputs.arch }}
+      GO_SOURCE: a7a82db31fe736ffedee330795a3234d358f1984
+      WBD_ISAL_SOURCE_SHA: c387163fcbca62701d646149564c550c78a4f985
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: lly8666/wobuzhidao
+          ref: ${{ env.GO_SOURCE }}
+          path: legacy
+          persist-credentials: false
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with: {go-version: '1.23.12', cache: false, check-latest: false}
+      - name: Exact source, native ISA-L and real Go client/server
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = "$ARCH"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git -C legacy rev-parse HEAD)" = "$GO_SOURCE"
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq autoconf automake libtool make gcc clang nasm iproute2 iptables ethtool iputils-ping openssl
+          rustup toolchain install 1.85.1 --profile minimal
+          git clone -q https://github.com/intel/isa-l.git "$RUNNER_TEMP/isal"
+          git -C "$RUNNER_TEMP/isal" checkout -q --detach "$WBD_ISAL_SOURCE_SHA"
+          test "$(git -C "$RUNNER_TEMP/isal" rev-parse HEAD)" = "$WBD_ISAL_SOURCE_SHA"
+          export WBD_ISAL_PREFIX="$RUNNER_TEMP/isal-static"
+          (cd "$RUNNER_TEMP/isal" && ./autogen.sh && ./configure --prefix="$WBD_ISAL_PREFIX" --disable-shared --enable-static && make -j2 && make install)
+          test -s "$WBD_ISAL_PREFIX/lib/libisal.a"
+          rust_features=m0_v4_probe,m0_v4_embedded_go,fec2_product_record,native_fec_acceleration
+          cargo +1.85.1 build --release --locked -p wbd-engine --features "$rust_features"
+          cargo +1.85.1 test --locked -p wbd-platform --lib linux_tun_sink
+          mkdir live-bundle
+          cp target/release/libwbd_engine.so live-bundle/
+          python3 r0/go_overlay/assembly/assemble.py --legacy-root legacy --overlay-root "$GITHUB_WORKSPACE" \
+            --manifest r0/go_overlay/assembly/manifest-plan020-m0.json --receipt "$RUNNER_TEMP/h3134-assembly.json" >/dev/null
+          cp -a r0/go_overlay/internal/v4productcli/. legacy/internal/v4productcli/
+          cp r0/go_overlay/internal/faketcp/raw_detached_data_linux.go legacy/internal/faketcp/
+          for src in r0/go_overlay/internal/realityfront/*.go; do
+            name="$(basename "$src")"
+            case "$name" in tls_test.go|wire_qualification_test.go) continue;; esac
+            dst="legacy/internal/realityfront/$name"
+            if test -f "$dst" && cmp -s "$src" "$dst"; then continue; fi
+            if test -e "$dst"; then
+              test "$name" = tls.go
+              test "$(git -C legacy hash-object internal/realityfront/tls.go)" = 518a18104803baf75c703fd8b038f2126beb8d64
+            fi
+            cp "$src" "$dst"
+          done
+          for role in server client; do
+            mkdir -p "legacy/cmd/wbd-v4-$role"
+            cp "r0/go_overlay/cmd/wbd-v4-$role/main.go" "legacy/cmd/wbd-v4-$role/"
+          done
+          export CGO_ENABLED=1 GOOS=linux GOARCH="$(go env GOARCH)" GOTOOLCHAIN=local
+          export CGO_LDFLAGS="-L$GITHUB_WORKSPACE/live-bundle -lwbd_engine"
+          export LD_LIBRARY_PATH="$GITHUB_WORKSPACE/live-bundle"
+          (cd legacy
+            for role in server client; do
+              go build -trimpath -buildvcs=false -tags wbd_v4_embedded_go,wbd_v4_fec2_product \
+                -o "$GITHUB_WORKSPACE/live-bundle/wbd-v4-$role" "./cmd/wbd-v4-$role"
+            done
+          )
+          echo "{\"source_sha\":\"$GITHUB_SHA\",\"arch\":\"$ARCH\"}" >live-bundle/manifest.json
+          (cd live-bundle && sha256sum manifest.json libwbd_engine.so wbd-v4-server wbd-v4-client >SHA256SUMS)
+          tar -C live-bundle -czf p1.tar.gz .
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with: {name: 'p1-bundle-${{ inputs.arch }}', path: p1.tar.gz, retention-days: 7}
+      - name: Same-host paired TCP upload plus small UDP
+        run: |
+          set -euo pipefail
+          lscpu
+          sudo env GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" DUAL_TCP_OUT=p1-out \
+            H2849_MODE=normal H2831_DIRECTION=up H2947_UDP_MBPS=2 H2947_TCP_MBPS=0 H2953_UDP_SIZE=192 H2953_UDP_BURST=1 \
+            python3 -u tools/m0_linux_tun_p1.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with: {name: 'p1-out-${{ inputs.arch }}', path: p1-out/, retention-days: 7, if-no-files-found: warn}

@@ -1,0 +1,10 @@
+name: P1 Linux TUN aarch64 upload
+on:
+  push:
+    branches: [experiment/m0-linux-tun-gso-p1]
+permissions: {contents: read}
+jobs:
+  native:
+    if: contains(github.event.head_commit.message, '[p1-pair]')
+    uses: ./.github/workflows/p1-linux-pair.yml
+    with: {arch: aarch64}

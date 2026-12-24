@@ -5827,6 +5827,21 @@ fn run_shared_tun_reader(router:Arc<SharedTunReader>,recycle_recv:Receiver<Vec<u
     // Existing native nonblocking TUN batch API: at most 8 ready frames,
     // never wait to fill the batch. These kernel receive slots are reused.
     let owned_ingress=std::env::var_os("WBD_M0_ARCH_L1").as_deref()==Some(std::ffi::OsStr::new("1"));
+    // One cold ioctl, never requested on Android, server (non-VNET), L1
+    // or L3. A failed capability check leaves the original reader intact.
+    let mut layouts=[wbd_platform::linux_tun_sink::IngressLayout::default();8];
+    let mut aggregates=0u64;
+    let mut segments=0u64;
+    let mut rejected=0u64;
+    let mut frames=0u64;
+    let gso=if !owned_ingress && cfg!(target_os="linux") &&
+        std::env::var("WBD_LINUX_TUN_RX_GSO").as_deref()==Ok("1") {
+        match router.tun.enable_tcp4_ingress(){
+            Ok(on)=>on,
+            Err(e)=>{eprintln!("WBD_P1_TUN_RX_GSO unavailable={e:?}");false}
+        }
+    }else{false};
+    if gso{eprintln!("WBD_P1_TUN_RX_GSO enabled=1");}
     let mut scratch:[Vec<u8>;8]=std::array::from_fn(|_|if owned_ingress{Vec::new()}else{vec![0u8;M0_TUN_IPV4_MAX]});
     let mut spill=if owned_ingress{vec![0u8;M0_TUN_IPV4_MAX-2048]}else{Vec::new()};
     if owned_ingress{eprintln!("WBD_M0_ARCH_L1 active=1 direct_owned_tun_read=1");}
@@ -5859,17 +5874,18 @@ fn run_shared_tun_reader(router:Arc<SharedTunReader>,recycle_recv:Receiver<Vec<u
                 a.as_mut_slice(),b.as_mut_slice(),c.as_mut_slice(),d.as_mut_slice(),
                 e.as_mut_slice(),f.as_mut_slice(),g.as_mut_slice(),h.as_mut_slice(),
             ];
-            router.tun.read_ready_batch(router.generation,&mut slots)
+            router.tun.read_ingress_batch(router.generation,&mut slots,gso.then_some(&mut layouts[..]))
         };
         let batch=match read{
             Ok(batch)=>batch,
             Err(TunError::Stopped)=>break,
             Err(_)=>continue,
         };
+        if gso{frames+=batch.observed as u64;}
         for i in 0..batch.observed{
             let len=match batch.entry(i){
                 Some(TunReadyEntry::UntrustedIpv4{len}) if len>=20=>len,
-                _=>continue,
+                _=>{if gso{rejected+=1;}continue},
             };
             let mut destination=[0u8;4];
             destination.copy_from_slice(&scratch[i][16..20]);
@@ -5883,44 +5899,58 @@ fn run_shared_tun_reader(router:Arc<SharedTunReader>,recycle_recv:Receiver<Vec<u
             // Only the existing fair-flow identity is borrowed during admission.
             // L1 transfers the buffer already filled by TUN; ordinary frames
             // no longer copy from scratch to an intermediate Vec.
-            let delta=if owned_ingress{
+            let mut record=|delta:SharedTunDispatchDelta,pending:&HashMap<[u8;4],PendingSharedTunRoute>|{
+                if lease_diag_enabled{
+                    let stats=lease_diag.entry(key).or_default();
+                    stats.offered+=1;
+                    stats.direct_delivered+=delta.delivered;
+                    stats.downstream_full+=delta.backpressure;
+                    stats.pending_overflow+=delta.overflow+delta.flow_evicted;
+                    stats.flow_evicted+=delta.flow_evicted;
+                    stats.pending_byte_limit+=delta.byte_limit;
+                    if let Some(q)=pending.get(&key){
+                        stats.pending_peak_packets=stats.pending_peak_packets.max(q.packets.len());
+                        stats.pending_peak_bytes=stats.pending_peak_bytes.max(q.queued_bytes);
+                    }
+                }
+                router.note_dispatch(delta);
+            };
+            if owned_ingress{
                 let mut header=[0u8;64];
                 let hlen=len.min(header.len());
                 header[..hlen].copy_from_slice(&scratch[i][..hlen]);
                 let fair_ip=(route.flow_fair||route.send.is_work()).then_some(&header[..hlen]);
-                enqueue_shared_tun_flow(&mut pending,key,route,len,fair_ip,||{
+                record(enqueue_shared_tun_flow(&mut pending,key,route,len,fair_ip,||{
                     OriginalTunIngress::Shared(SharedTunPacket{
                         bytes:std::mem::take(&mut scratch[i]),recycle:router.recycle_send.clone(),
                     })
-                })
+                }),&pending);
             }else{
-                let fair_ip=(route.flow_fair||route.send.is_work()).then_some(&scratch[i][..len]);
-                enqueue_shared_tun_flow(&mut pending,key,route,len,fair_ip,||{
-                    let mut bytes=recycle_recv.try_recv()
-                        .unwrap_or_else(|_|Vec::with_capacity(2048));
-                    bytes.clear();
-                    bytes.extend_from_slice(&scratch[i][..len]);
-                    OriginalTunIngress::Shared(SharedTunPacket{
-                        bytes,recycle:router.recycle_send.clone(),
-                    })
-                })
-            };
-            if lease_diag_enabled{
-                let stats=lease_diag.entry(key).or_default();
-                stats.offered+=1;
-                stats.direct_delivered+=delta.delivered;
-                stats.downstream_full+=delta.backpressure;
-                stats.pending_overflow+=delta.overflow+delta.flow_evicted;
-                stats.flow_evicted+=delta.flow_evicted;
-                stats.pending_byte_limit+=delta.byte_limit;
-                if let Some(q)=pending.get(&key){
-                    stats.pending_peak_packets=stats.pending_peak_packets.max(q.packets.len());
-                    stats.pending_peak_bytes=stats.pending_peak_bytes.max(q.queued_bytes);
-                }
+                let mut dispatch=|packet:&[u8],route:SharedTunRoute|{
+                    let fair_ip=(route.flow_fair||route.send.is_work()).then_some(packet);
+                    record(enqueue_shared_tun_flow(&mut pending,key,route,packet.len(),fair_ip,||{
+                        let mut bytes=recycle_recv.try_recv()
+                            .unwrap_or_else(|_|Vec::with_capacity(2048));
+                        bytes.clear();
+                        bytes.extend_from_slice(packet);
+                        OriginalTunIngress::Shared(SharedTunPacket{
+                            bytes,recycle:router.recycle_send.clone(),
+                        })
+                    }),&pending);
+                };
+                if gso && layouts[i].aggregated(){
+                    aggregates+=1;
+                    // Pin the authenticated route once for this entire skb.
+                    // Admission still checks its live flag for every segment.
+                    layouts[i].visit(&mut scratch[i][..len],|packet|{
+                        segments+=1;
+                        dispatch(packet,route.clone());
+                    });
+                }else{dispatch(&scratch[i][..len],route);}
             }
-            router.note_dispatch(delta);
         }
     }
+    if gso{eprintln!("WBD_P1_TUN_RX_STOP frames={frames} aggregates={aggregates} segments={segments} rejected={rejected}");}
     if lease_diag_enabled{
         for (ip,st) in lease_diag{
             eprintln!("M0_SHARED_TUN_LEASE_QUEUE_DIAG ip={}.{}.{}.{} offered={} direct_delivered={} downstream_full={} pending_overflow={} pending_byte_limit={} pending_peak_packets={} pending_peak_bytes={} flow_evicted={}",

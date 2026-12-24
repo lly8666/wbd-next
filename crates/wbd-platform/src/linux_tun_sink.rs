@@ -3,6 +3,9 @@
 //! configuration. Not a RAW carrier, TLS authority, route manager or netem.
 //! Synchronous kernel write copy completion is NOT application receipt.
 #![cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+#[path="linux_tun_ingress.rs"]
+mod ingress;
+pub use ingress::IngressLayout;
 use std::io;
 use std::net::UdpSocket;
 use std::os::fd::{AsRawFd,OwnedFd};
@@ -106,7 +109,7 @@ impl ScopedTunSink {
     }
     // VNET metadata belongs only to the owned local TUN file ABI. It is
     // never included in the IP slice passed to a caller or encrypted record.
-    fn read_datagram(&self,out:&mut [u8])->Result<usize,TunError>{
+    fn read_datagram(&self,out:&mut [u8],layout:Option<&mut IngressLayout>)->Result<usize,TunError>{
         let mut hdr=[0u8;VNET_LEN];
         let n=if self.vnet{
             let iov=[IoVec::writable(&mut hdr),IoVec::writable(out)];
@@ -114,7 +117,10 @@ impl ScopedTunSink {
         }else{unsafe{read(self.fd.as_raw_fd(),out.as_mut_ptr().cast(),out.len())}};
         if n<0{return Err(TunError::Kernel(io::Error::last_os_error().raw_os_error().unwrap_or(5)))}
         if !self.vnet{return Ok(n as usize)}
-        if n<VNET_LEN as isize||hdr[0]&1!=0||hdr[1]!=0{return Err(TunError::InvalidPacket)}
+        if n<VNET_LEN as isize{return Err(TunError::InvalidPacket)}
+        if let Some(dst)=layout {
+            *dst=IngressLayout::parse(&hdr,&mut out[..n as usize-VNET_LEN]).ok_or(TunError::InvalidPacket)?;
+        }else if hdr[0]&1!=0||hdr[1]!=0{return Err(TunError::InvalidPacket)}
         Ok(n as usize-VNET_LEN)
     }
     fn write_datagram(&self,packet:&[u8])->isize{
@@ -210,7 +216,7 @@ impl ScopedTunSink {
             if ready==0{return Err(TunError::TimedOut)}
             if pfd.revents&POLLIN==0{return Err(TunError::InvalidFd)}
             // SAFETY: owned fd and live original M1 writable buffer.
-            let n=self.read_datagram(out)?;
+            let n=self.read_datagram(out,None)?;
             if n>=40 && out[0]>>4==6 {continue} // unsupported IPv6 control
             if n<20 || n>65535 || out[0]>>4!=4 || out[0]&0x0f<5 {
                 return Err(TunError::InvalidPacket)
@@ -404,6 +410,17 @@ impl ScopedTunSink{
     pub fn read_ready_batch(&self,generation:u32,slots:&mut [&mut [u8]])
         ->Result<TunReadyReads,TunError>
     {
+        self.read_ingress_batch(generation,slots,None)
+    }
+
+    /// The shared reader supplies one layout per full-size scratch buffer.
+    /// When present, consume each packet via IngressLayout::visit before routing.
+    pub fn read_ingress_batch(&self,generation:u32,slots:&mut [&mut [u8]],mut layouts:Option<&mut [IngressLayout]>)
+        ->Result<TunReadyReads,TunError>
+    {
+        if let Some(meta)=layouts.as_ref(){
+            if !self.vnet||meta.len()!=slots.len()||slots.iter().any(|s|s.len()<65535){return Err(TunError::TooLarge)}
+        }
         if generation!=self.generation{return Err(TunError::InvalidScope)}
         if self.is_stopping(){return Err(TunError::Stopped)}
         let mut out=TunReadyReads::new(slots.len());
@@ -425,7 +442,7 @@ impl ScopedTunSink{
             // Unlike read_ipv4_into's legacy readiness API, batch callers
             // explicitly accept WouldBlock and never wait for missing DATA.
             // SAFETY: caller-exclusive frame buffer and scoped nonblocking FD.
-            let size=match self.read_datagram(slot){
+            let size=match self.read_datagram(slot,layouts.as_deref_mut().map(|m|&mut m[i])){
                 Ok(0)=>{out.status=TunReadyStatus::WouldBlock;break},
                 Ok(n)=>n,
                 Err(TunError::Kernel(11))=>{out.status=TunReadyStatus::WouldBlock;break},
@@ -437,6 +454,8 @@ impl ScopedTunSink{
             out.entries[i]=if ipv4_contract(&slot[..size]){
                 TunReadyEntry::UntrustedIpv4{len:size}
             }else{TunReadyEntry::Rejected};
+            // Limit a turn to at most one aggregate, never wait for more input.
+            if layouts.as_ref().is_some_and(|m|m[i].aggregated()){break}
         }
         if out.observed==MAX_READY_TUN && slots.len()>MAX_READY_TUN{
             out.status=TunReadyStatus::AtCap

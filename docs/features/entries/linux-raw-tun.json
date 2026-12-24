@@ -9,7 +9,8 @@
   "available_on": [
     "integration/w168-freeze-windows-adapter-20261026",
     "main",
-    "experiment/m0-dual-rust-tcp"
+    "experiment/m0-dual-rust-tcp",
+    "experiment/m0-linux-tun-gso-p1"
   ],
   "defaults": {
     "--tun-name": "wbdv40",
@@ -17,7 +18,7 @@
     "IPv6": "在owned Linux V4 TUN禁用",
     "--tun-txqlen-packets": "2048（只对本进程原始 Go 新建 Linux V4 TUN 生效；显式 500 回退）",
     "native carrier": "H2963 routed L4 AF_XDP TX; kernel automatic zero-copy when supported, COPY otherwise; actual XDP_OPTIONS readback. No RAW fallback.",
-    "local TUN offload": "Linux client ready-only GSO to kernel default ON; kernel-to-Rust GSO explicitly disabled (existing ABI); no change."
+    "local TUN offload": "Linux client ready-only GSO to kernel default ON. P1 branch only: WBD_LINUX_TUN_RX_GSO=1 opts shared VNET client into TCPv4 ingress GSO; default OFF."
   },
   "usage": {
     "cli": "Linux --raw-interface --local-ip --tun-ipv4 --tun-name；需要CAP_NET_RAW和/dev/net/tun；Linux --tun-txqlen-packets 2048|500：只修改已绑定的自身 TUN H2206 server --raw-interface eth0 --local-ip 0.0.0.0（或省略本参数）从网卡冷解析唯一IPv4；NAT网关TCP443映射需手动配置。多个IPv4要求显式地址，客户端拒绝零地址。",
@@ -34,7 +35,8 @@
     "r0/go_overlay/internal/realityfront/bridge_v4_linux_server_product.go",
     "crates/wbd-engine/src/v4_embedded_go.rs",
     "r0/go_overlay/internal/v4productcli/server_nat_bind_linux_test.go",
-    "crates/wbd-engine/src/v4_game_public_kernel.rs"
+    "crates/wbd-engine/src/v4_game_public_kernel.rs",
+    "crates/wbd-platform/src/linux_tun_ingress.rs"
   ],
   "doc_refs": [
     "docs/devlog/M0/20261216-H2961-FEATURE-CARDS-ARCHIVE-A.json",
@@ -45,7 +47,8 @@
     "docs/devlog/M0/20261214-M0-H2890-L4-NEIGHBOR-RETIREMENT.md",
     "docs/devlog/M0/20261214-M0-H2891-PARALLEL-QUALIFICATION.md",
     "docs/evidence/M0/20261216-H2960-DELIVERY-RESULT.json",
-    "docs/evidence/M0/20261216-H2958-FROZEN-PRACTICAL-RESULT.json"
+    "docs/evidence/M0/20261216-H2958-FROZEN-PRACTICAL-RESULT.json",
+    "docs/devlog/M0/P1-LINUX-TUN-GSO.md"
   ],
   "verification": [
     {

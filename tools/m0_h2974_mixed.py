@@ -23,7 +23,7 @@ def shape(loss):
         if loss:args+=["delay","200ms","20ms","50%","distribution","paretonormal","loss","gemodel",f"{25*(loss-.1)/(90-loss):.8f}%","25%","90%","0.1%"]
         else:args+=["delay","0ms"]
         h.ns(h.R,*args,"limit","262144")
-def arm(index,variant,loss,certs):
+def arm(index,variant,loss,certs,*,tun_gso=None):
     root=ROOTS[variant];dest=h.O/f"{index:02}-{variant}-ge{loss}";dest.mkdir()
     row={"arm":variant,"mode":MODE,"direction":DIRECTION,"loss_profile":loss,"source":json.loads((root/"manifest.json").read_text())["source_sha"],
          "udp_target_mbps":RATE/1e6,"source_seconds":SECONDS,"status":"INCOMPLETE"}
@@ -34,11 +34,13 @@ def arm(index,variant,loss,certs):
         shape(0)
         game=MODE.startswith("game")
         common=["--server-name","wbd-h2228.example.test","--route-key-hex-file",certs/"route-key.hex",
-                "--mode",MODE[:5] if game else "fec-"+MODE,"--outer-mtu","1460"]
+                "--mode",MODE[:5] if game else ("normal" if MODE=="normal" else "fec-"+MODE),"--outer-mtu","1460"]
         common+=(["--game-fec","fixed6"] if game else ["--fec-profile","6"] if MODE=="fixed" else [])
         env=["env","-u","WBD_FEC_MAX_PIPELINE","LD_LIBRARY_PATH="+str(root)]
         s=spawn(h.S,"server.log",*env,root/"wbd-v4-server","--raw-interface","wan0","--local-ip","10.248.82.2","--local-port","443","--tun-name","wbds0","--tun-ipv4","10.66.0.1/24","--users-file",certs/"users.json","--lease-pool","10.66.0.128/25","--tls-cert",certs/"cert.pem","--tls-key",certs/"key.pem",*common)
         h.until(s,lambda:("V4_PUBLIC_GAME_MULTI_SERVER_READY role=server port=443" if game else "V4_PUBLIC_MULTI_SERVER_READY role=server port=443") in s.fixture_log.read_text())
+        if tun_gso is not None:
+            env.append("WBD_LINUX_TUN_RX_GSO="+str(int(tun_gso)))
         c=spawn(h.C,"client.log",*env,root/"wbd-v4-client","--raw-interface","wan0","--local-ip","10.248.81.2","--local-port",str(44100+index*16),"--peer-ip","10.248.82.2","--peer-port","443","--tun-name","wbdc0","--username","bench","--password","DUAL-TCP-FIXTURE","--auto-ip","--installation-id-file",certs/f"install-{index}","--rotation-interval","0s",*common)
         h.until(c,lambda:("V4_ORIGINAL_GO_GAME_NATIVE_READY role=client" if game else "V4_ORIGINAL_GO_CLIENT_NATIVE_READY role=client") in c.fixture_log.read_text())
         h.until(s,lambda:"WBD_DUAL_RUST_TCP_OWNER_START" in s.fixture_log.read_text())
