@@ -1,6 +1,6 @@
 # WBD Next｜main 接续
 
-> **教学项目说明**：维护者指定本项目供高中生 AI 课程相关实验使用；不承诺防攻击、防篡改或数据包安全，未经独立安全审计。详见[项目章程的教学定位与保证范围](PROJECT_CHARTER.md)。这不改变现有机制、功能正确性要求或历史证据。
+> **教学项目说明**：维护者指定本项目供高中生 AI 课程相关实验使用；不承诺防攻击、防篡改或数据包安全，
 
 **M0 当前入口（任务发布；真实进度须刷新远端）**　先读[根约束](AGENTS.md)、[永久接班提示词](docs/prompts/M0.md)、[分配](.governance/registry.json)与[游标](.governance/workstreams/M0/cursor.json)。本次用户授权[双端 Rust TCP 与 Windows 简化施工方案](docs/decisions/M0-DUAL-RUST-TCP-CONSTRUCTION-20261126.md)；指定实验分支 `experiment/m0-dual-rust-tcp`。每次接班先主动核实际HEAD/PR/Actions，不以旧记录代替当前事实。以下为历史资格索引。
 
