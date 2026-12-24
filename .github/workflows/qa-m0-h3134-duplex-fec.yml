@@ -1,4 +1,4 @@
-name: H3144 ARM64 Fixed3 and Fixed4 symmetric queue and pair comparison
+name: H3145 ARM64 Fixed6 symmetric stronger pressure holdout
 on:
   push:
     branches: [experiment/m0-win-android-integration-h3085]
@@ -9,8 +9,8 @@ on:
   workflow_dispatch:
 permissions: {contents: read, actions: read}
 env:
-  H3134_BUNDLE_RUN: '51393071718'
-  H3134_BINARY_SOURCE: 27b6cf722478f3ea174f793088494c7b2293cbde
+  H3134_BUNDLE_RUN: '51496049620'
+  H3134_BINARY_SOURCE: ef1865177d315d8b4bd0d7d27029f3e74e677696
 jobs:
   arm64-build:
     if: github.ref == 'refs/heads/experiment/m0-win-android-integration-h3085' && !contains(github.event.head_commit.message, '[h3134-reuse-bundle]')
@@ -99,7 +99,7 @@ jobs:
     needs: arm64-build
     if: ${{ !cancelled() && (needs.arm64-build.result == 'success' || (needs.arm64-build.result == 'skipped' && contains(github.event.head_commit.message, '[h3134-reuse-bundle]'))) }}
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 55
+    timeout-minutes: 38
     strategy:
       fail-fast: false
       matrix: {replica: [1, 2, 3]}
@@ -153,8 +153,7 @@ jobs:
           lscpu >live-evidence/lscpu.txt
           clang -O2 -g -Wall -Werror -target bpf -I/usr/include/aarch64-linux-gnu -c tools/h3134_pair_loss_tc.bpf.c -o "$RUNNER_TEMP/h3136-pair.o"
           sha256sum "$RUNNER_TEMP/h3136-pair.o" tools/h3134_pair_loss_tc.bpf.c | tee live-evidence/fixture-sha256.txt
-          grades="3 4"
-          if test "$REPLICA" = 2; then grades="4 3"; fi
+          grades="6"
           for grade in $grades; do
             mkdir -p "live-evidence/grade$grade"
             sudo -n env GITHUB_ACTIONS=true H3134_BPFTOOL="$bpftool_path" H3144_PROFILE="$grade" python3 -u tools/h3134_duplex_fec.py \
@@ -164,7 +163,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: h3144-grade-pressure-arm-${{ matrix.replica }}
+          name: h3145-grade6-pressure-arm-${{ matrix.replica }}
           path: live-evidence/
           if-no-files-found: warn
           retention-days: 21

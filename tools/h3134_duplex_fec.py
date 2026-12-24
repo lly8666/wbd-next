@@ -233,7 +233,8 @@ def runner(binary, obj, evidence, sha, replica, seconds):
     compact=os.environ.get("H3137_COMPACT")=="1"
     grade=os.environ.get("H3144_PROFILE")
     graded=grade is not None
-    if graded and grade not in ("3","4"):raise ValueError("expected Fixed3 or Fixed4")
+    if graded and grade not in ("3","4","6"):raise ValueError("expected Fixed3, Fixed4 or Fixed6")
+    grade6=grade=="6"
     symmetric=graded or os.environ.get("H3143_SYMMETRIC")=="1"
     fair=symmetric or os.environ.get("H3142_FAIR")=="1"
     fill=fair or os.environ.get("H3141_FILL")=="1"
@@ -249,7 +250,7 @@ def runner(binary, obj, evidence, sha, replica, seconds):
     order="ABCCBA" if confirm and not sweep else ORDER
     # Rotate the forward half across hosts; reverse the second half to balance its time position.
     if objects_on or equal:
-        base="ABCD" if graded else "ABC" if symmetric else ORDER[:4] if equal or combo or not (compact or dense) else "ABC"
+        base="ABC" if grade6 else "ABCD" if graded else "ABC" if symmetric else ORDER[:4] if equal or combo or not (compact or dense) else "ABC"
         offset=(replica-1)%len(base)
         shifted=base[offset:]+base[:offset]
         order=shifted+shifted[::-1]
@@ -450,7 +451,7 @@ def runner(binary, obj, evidence, sha, replica, seconds):
                 index=si*len(order)+leg
                 port=43000+index
                 policy,label,fec=modes[variant]
-                seed=(0x31440000 if graded else 0x31430000 if symmetric else 0x31420000 if fair else 0x31410000 if fill else 0x31400000 if equal else 0x31390000 if combo else 0x31380000 if dense else 0x31370000 if compact else 0x31360000 if sweep else (0x31350000 if confirm else 0x31340000))+replica*1000+(
+                seed=(0x31450000 if grade6 else 0x31440000 if graded else 0x31430000 if symmetric else 0x31420000 if fair else 0x31410000 if fill else 0x31400000 if equal else 0x31390000 if combo else 0x31380000 if dense else 0x31370000 if compact else 0x31360000 if sweep else (0x31350000 if confirm else 0x31340000))+replica*1000+(
                     0 if confirm or objects_on or equal else si*10)+int(leg>=len(order)//2)
                 attempt={"scenario":name,"leg":leg,"variant":variant,"policy":label,"profile":fec,
                          "seed":seed,"stage":"start","client_port":port,"endpoint_cpus":cpu}
@@ -652,7 +653,7 @@ def runner(binary, obj, evidence, sha, replica, seconds):
                         if symmetric:
                             for key in ("applied_policy_verified","client_tx_repair","client_tx_copies","server_rx_recovery","server_rx_capacity"):
                                 summary[key]=attempt.get(key)
-                    prefix="H3144_LIVE_LEG " if graded else "H3143_LIVE_LEG " if symmetric else "H3142_LIVE_LEG " if fair else "H3141_LIVE_LEG " if fill else "H3140_LIVE_LEG " if equal else "H3139_LIVE_LEG " if combo else "H3138_LIVE_LEG " if dense else "H3137_LIVE_LEG " if compact else "H3136_LIVE_LEG " if sweep else "H3134_LIVE_LEG "
+                    prefix="H3145_LIVE_LEG " if grade6 else "H3144_LIVE_LEG " if graded else "H3143_LIVE_LEG " if symmetric else "H3142_LIVE_LEG " if fair else "H3141_LIVE_LEG " if fill else "H3140_LIVE_LEG " if equal else "H3139_LIVE_LEG " if combo else "H3138_LIVE_LEG " if dense else "H3137_LIVE_LEG " if compact else "H3136_LIVE_LEG " if sweep else "H3134_LIVE_LEG "
                     print(prefix+json.dumps(summary,separators=(",",":")),flush=True)
                 if "failure" in attempt:
                     raise RuntimeError(f"{name} {variant} {leg}: {attempt['failure']}")
@@ -677,7 +678,7 @@ def runner(binary, obj, evidence, sha, replica, seconds):
                 if dense:
                     metrics[label]["mixed"]=summarize_objects([r for c in pairs for r in c["mixed_objects"]])
             batches[scene]=metrics
-            prefix="H3144_LIVE_SUMMARY " if graded else "H3143_LIVE_SUMMARY " if symmetric else "H3142_LIVE_SUMMARY " if fair else "H3141_LIVE_SUMMARY " if fill else "H3140_LIVE_SUMMARY " if equal else "H3139_LIVE_SUMMARY " if combo else "H3138_LIVE_SUMMARY " if dense else "H3137_LIVE_SUMMARY " if compact else "H3136_LIVE_SUMMARY " if sweep else "H3134_LIVE_SUMMARY "
+            prefix="H3145_LIVE_SUMMARY " if grade6 else "H3144_LIVE_SUMMARY " if graded else "H3143_LIVE_SUMMARY " if symmetric else "H3142_LIVE_SUMMARY " if fair else "H3141_LIVE_SUMMARY " if fill else "H3140_LIVE_SUMMARY " if equal else "H3139_LIVE_SUMMARY " if combo else "H3138_LIVE_SUMMARY " if dense else "H3137_LIVE_SUMMARY " if compact else "H3136_LIVE_SUMMARY " if sweep else "H3134_LIVE_SUMMARY "
             print(prefix+json.dumps({"scene":scene,"results":metrics},separators=(",",":")),flush=True)
         result["summary"]=batches;result["phase"]="done"
     except BaseException as exc:
