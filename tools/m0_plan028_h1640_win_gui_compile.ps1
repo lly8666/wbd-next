@@ -245,17 +245,6 @@ $view=Join-Path $PSScriptRoot 'windows-gui'
 . (Join-Path $view 'ApplyView.ps1')
 $sourceText=Set-H3114WindowsView $sourceText $IncludeUplink.IsPresent
 $source+=@('UiDpi.cs','MainView.cs'|ForEach-Object {Join-Path $view $_})
-# H3153: ordinary OS gateway diagnostics; no native protocol or driver change.
-$qualityDir=Join-Path $PSScriptRoot 'windows-quality'
-$source+=@('QualityProbe.cs','QualityView.cs'|ForEach-Object {Join-Path $qualityDir $_})
-$qualityViewAnchor='                    AddWide(fields, quality);'
-$qualityTickAnchor='        void Drain() {'
-foreach($anchor in @($qualityViewAnchor,$qualityTickAnchor)){
-  if(([regex]::Matches($sourceText,[regex]::Escape($anchor))).Count -ne 1){throw 'quality presentation anchor changed'}
-}
-$sourceText=$sourceText.Replace($qualityViewAnchor,$qualityViewAnchor+[Environment]::NewLine+'                    BuildGatewayQuality(fields);')
-$sourceText=$sourceText.Replace($qualityTickAnchor,$qualityTickAnchor+[Environment]::NewLine+'            TickGatewayQuality();')
-
 [IO.File]::WriteAllText($derivedMain,$sourceText,[Text.UTF8Encoding]::new($false))
 # Run the source-donor GUI field-by-field / actual Go --check-config regression
 # with the 029B/H2202 additions: stale test fixture must not be mistaken for
