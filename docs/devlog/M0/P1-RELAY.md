@@ -26,3 +26,5 @@ Builds passed with the same product source. Both bundles are for Linux CI.
 Start x86 AB with the same harness as ARM BA (2747ce82). Qualification is pending.
 
 The first combined harness stores multiple independent witness lines under a single role and can overwrite prior observations. Merge distinct fields per role, keep all activation assertions and reverse pair order for GE20 only. Retain original workflow dispositions and use raw logs for separate analysis. No binary change. Both native build logs show 8 platform and 11 engine targeted tests passing on each ISA.
+
+Repeat x86_64 GE20 in BA order using the same repaired evidence collection.
