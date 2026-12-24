@@ -20,6 +20,7 @@ def main():
     assert trial in (*flags,"gso","combined")
     loss = 20 if mixed.MODE=="fixed" else 0
     if loss:
+        os.environ["WBD_P1_GE20_BOUNDED_WRITER"]="1"
         os.environ["WBD_M0_ACK_PROBE"]="2"  # one snapshot per second in both arms
     enabled = set(flags) if trial=="combined" else {trial}
     if mixed.DIRECTION=="up": enabled.discard("socket")
@@ -84,6 +85,9 @@ def main():
                 summary={k:r[k] for k in ("source","arm","tcp_window_mbps","udp_window_mbps","udp_missing",
                      "tcp_zero_seconds","max_full_gap_s","endpoint_cpu_s_per_gib","host_cpu_s_per_gib","tcp_exact")}
                 summary.update(udp_p99_ms=r["udp_rx"]["sample_oneway_p99_ms"],tun=r.get("tun"))
+                if loss:
+                    summary["app_sndbuf"]=r["tcp_tx"]["socket_sndbuf"]
+                    assert 0 < summary["app_sndbuf"] <= 262144
                 ticks={k:r["memory_after"][k]["ticks"]-r["memory_before"][k]["ticks"] for k in ("server","client")}
                 for k in ticks:
                     summary[k+"_cpu_s_per_gib"]=summary["endpoint_cpu_s_per_gib"]*ticks[k]/sum(ticks.values())

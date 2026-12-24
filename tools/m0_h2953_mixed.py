@@ -27,7 +27,9 @@ def peer(role,direction):
     def work(s):
         with s:
             s.setsockopt(socket.SOL_SOCKET,socket.SO_RCVBUF,67108864)
-            s.setsockopt(socket.SOL_SOCKET,socket.SO_SNDBUF,16777216)
+            # Linux P1 GE20 only. Bound fixture write-ahead, never the tunnel or its pace.
+            sndbuf = 131072 if os.getenv("WBD_P1_GE20_BOUNDED_WRITER")=="1" else 16777216
+            s.setsockopt(socket.SOL_SOCKET,socket.SO_SNDBUF,sndbuf)
             s.settimeout(40)
             if client:
                 s.sendall(b"L");assert s.recv(1)==b"R"

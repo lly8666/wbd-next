@@ -28,3 +28,7 @@ Start x86 AB with the same harness as ARM BA (2747ce82). Qualification is pendin
 The first combined harness stores multiple independent witness lines under a single role and can overwrite prior observations. Merge distinct fields per role, keep all activation assertions and reverse pair order for GE20 only. Retain original workflow dispositions and use raw logs for separate analysis. No binary change. Both native build logs show 8 platform and 11 engine targeted tests passing on each ISA.
 
 Repeat x86_64 GE20 in BA order using the same repaired evidence collection.
+
+## Fixed6 GE20 write-ahead control
+
+Early A and B logs show SO_SNDBUF 8388608 at the synthetic TCP writer. Both can out-queue the 65s drain window at about 0.6Mbps. Preserve failures. Repeat with the same unlimited sender and 128KiB SO_SNDBUF request only at the fixture, read back effective bytes. Keep 60s business / 65s drain, both directions GE20 with jitter, exact hash and EOF, original UDP cross traffic. This measures a different application queue and must remain a separate comparison. No product change.
