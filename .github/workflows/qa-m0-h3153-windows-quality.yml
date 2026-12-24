@@ -46,8 +46,20 @@ jobs:
           foreach($key in $m.files.Keys){
             if((Get-FileHash "portable/$key").Hash.ToLowerInvariant() -cne $m.files[$key]){throw "original file hash differs $key"}
           }
-          python tools/prepare_windows_wiring.py
-          if($LASTEXITCODE -ne 0){throw 'WinForms donor assembly failed'}
+          # Native H3147 is the exact immutable donor for this repackage.
+          # Later Linux/Android overlay changes need not match its manifest.
+          $frozen=Join-Path $env:RUNNER_TEMP 'h3147-native-source'
+          $legacy=(Resolve-Path legacy).Path
+          $eventSha=$env:GITHUB_SHA
+          try {
+            git worktree add --detach $frozen $env:NATIVE_SOURCE
+            if($LASTEXITCODE -ne 0){throw 'frozen donor checkout failed'}
+            $env:GITHUB_SHA=$env:NATIVE_SOURCE
+            python (Join-Path $frozen 'tools/prepare_windows_wiring.py') --legacy-root $legacy
+            if($LASTEXITCODE -ne 0){throw 'frozen WinForms donor assembly failed'}
+          } finally {
+            $env:GITHUB_SHA=$eventSha
+          }
       - name: Build and test actual WinForms package using ordinary Windows ICMP only
         shell: pwsh
         run: |
