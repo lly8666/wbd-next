@@ -15,7 +15,7 @@ static class QualityFixture {
         yield return control;
         foreach(Control child in control.Controls)foreach(Control nested in All(child))yield return nested;
     }
-    static void Check(bool b,string name){if(!b)throw new InvalidOperationException(name);checks++;Console.WriteLine("PASS "+name);}
+    static void Check(bool b,string name){if(!b){Console.Error.WriteLine("FAIL "+name);throw new InvalidOperationException(name);}checks++;Console.WriteLine("PASS "+name);}
     sealed class Session:IClientSession {
         public bool Active {get;set;}
         public event Action<string> Line {add{} remove{}}
@@ -67,8 +67,14 @@ static class QualityFixture {
                 DateTime deadline=DateTime.UtcNow.AddSeconds(4);
                 while(!label.Text.Contains("不可用")&&DateTime.UtcNow<deadline){Application.DoEvents();Thread.Sleep(25);}
                 Check(label.Text.Contains("不可用")&&button.Enabled,"ready form has actual active diagnostic entry; missing route reported unknown");
-                button.PerformClick();tick.Invoke(form,null);
+                var scroll=All(tabs.SelectedTab).OfType<Panel>().First(p=>p.AutoScroll);
+                scroll.ScrollControlIntoView(button);
+                for(int i=0;i<5;i++){Application.DoEvents();Thread.Sleep(40);}
+                Check(button.Visible&&button.CanSelect,"active diagnostic button is visible and selectable");
                 var active=form.Controls.Find("ActiveGatewayQuality",true).OfType<Label>().Single();
+                button.PerformClick();
+                Check(active.Text.Contains("准备中"),"click starts active diagnostics");
+                tick.Invoke(form,null);
                 deadline=DateTime.UtcNow.AddSeconds(4);
                 while(!active.Text.Contains("不可测")&&DateTime.UtcNow<deadline){Application.DoEvents();Thread.Sleep(25);}
                 Check(active.Text.Contains("不可测"),"real active button reports absent path without invented loss");

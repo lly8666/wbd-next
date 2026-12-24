@@ -30,9 +30,8 @@ namespace Wbd.Gui {
             });
             activeQualityButton.Name="TestGatewayQuality";
             activeQualityButton.Enabled=false;
-            var row=new FlowLayoutPanel{AutoSize=true,Dock=DockStyle.Fill,Margin=Padding.Empty};
-            row.Controls.Add(activeQualityButton);
-            AddWide(fields,row);
+            activeQualityButton.Anchor=AnchorStyles.Left;
+            AddWide(fields,activeQualityButton);
             AddWide(fields,activeQuality);
             AddWide(fields,Note("目标：自有隧道网关 10.66.0.1。RTT波动和往返探测丢包不是外层单向数据丢包。"));
             AddWide(fields,Note("原生首发损失上界目前仅 Auto 提供上行估算；下行暂无独立样本。"));
