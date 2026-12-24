@@ -67,6 +67,21 @@ def counters(down,up):
             return out
         yield snap
 
+@contextmanager
+def stock_collision(down):
+    # Explicit compatibility model only on the disposable fixture: the
+    # same reserved skb bit is already present on ordinary downstream DNS.
+    # The experiment neither claims an OEM observed this bit nor changes
+    # the actual resolver, packet contents, or phone security policy.
+    with ExitStack() as undo:
+        for proto in ("udp","tcp"):
+            a=("-i",down,"-d",LOCAL_DNS,"-p",proto,"--dport","53",
+               "-m","comment","--comment","h3148-owned-stock-mark",
+               "-j","MARK","--set-xmark","0x4000000/0x4000000")
+            f.guest("iptables","-w","2","-t","mangle","-I","PREROUTING","1",*a)
+            undo.callback(f.guest,"iptables","-w","2","-t","mangle","-D","PREROUTING",*a)
+        yield
+
 def query(ns,server,domain,rr,proto,expected):
     opts=["dig","-4","@"+server,"+noall","+comments","+answer","+time=3","+tries=1",
           "+tcp" if proto=="tcp" else "+notcp",domain,rr]
@@ -145,6 +160,9 @@ def main(report):
                     report["stage"]="BASELINE"
                     assert cases(report,"before",client,zone,read),"baseline did not qualify"
                     report["before_state"]=snapshot()
+                    if os.environ.get("H3148_MARK_TEST")=="1":
+                        with stock_collision(down):
+                            assert cases(report,"marked_before",client,zone,read),"owned marked baseline failed without WBD"
                     t.typed_roster(guest,down,"Wi-Fi",True)
                     t.snap(snapfile,uid,down,index,False,16,2)
                     with t.carrier_reset(4),ExitStack() as conn:
@@ -160,6 +178,25 @@ def main(report):
                             f.wait_for(lambda:"V4_PUBLIC_ANDROID_TETHER_AUTO_OFF" in log.read_text(),12,"missing opt-out receipt")
                             report["active_state"]=snapshot()
                             unmanaged=cases(report,"unmanaged",client,zone,read)
+                            if os.environ.get("H3148_MARK_TEST")=="1":
+                                with stock_collision(down):
+                                    marked=cases(report,"marked_unmanaged",client,zone,read)
+                                if os.environ.get("H3148_EXPECT_MARK_FAILURE")=="1":
+                                    assert not marked,"baseline did not reproduce the suspected mark-only route"
+                                    for key,x in report["marked_unmanaged"].items():
+                                        if not key.startswith("explicit_other"):
+                                            assert x["pass"],(key,x)
+                                            continue
+                                        proto=key.split("_")[2];v=x["path"]
+                                        assert not x["pass"] and v["marked_"+proto]>0 and v["local_"+proto]>0 and v["forward_"+proto]==0 and v["authority_"+proto]==0,(key,x)
+                                    report["marked_collision"]="REPRODUCED_UNMANAGED_LOCAL_STEER_NO_FORWARD"
+                                else:
+                                    assert marked,"scoped compatibility candidate did not preserve the marked ordinary downstream path"
+                                    for key,x in report["marked_unmanaged"].items():
+                                        if key.startswith("explicit_other"):
+                                            proto=key.split("_")[2];v=x["path"]
+                                            assert v["marked_"+proto]>0 and v["local_"+proto]==0 and v["forward_"+proto]>0 and v["authority_"+proto]>0,(key,x)
+                                    report["marked_collision"]="FIXED_EXACT_PHYSICAL_FORWARD_AND_REPLY"
                             if direct6:assert t.ping(client,t.OUTER6)
                             # Real ordinary App DNS remains managed (IPv4 answer and
                             # AAAA empty; UDP and TCP); no downstream rule changes.
@@ -177,6 +214,9 @@ def main(report):
                             if direct6:assert t.ping(client,t.OUTER6)
                     report["stage"]="STOP"
                     stopped=cases(report,"stopped",client,zone,read)
+                    if os.environ.get("H3148_MARK_TEST")=="1":
+                        with stock_collision(down):
+                            assert cases(report,"marked_stopped",client,zone,read),"marked downstream after Stop failed"
                     if direct6:assert t.ping(client,t.OUTER6)
                     report["stop_state"]=snapshot()
                     assert not any(re.match(r"^(836[0-9]|837[0-5]|838[2-9]|839[0-6]):",x) for x in report["stop_state"]["rules"])

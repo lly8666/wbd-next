@@ -11,6 +11,8 @@ env:
   PRODUCT_RUN: '51517839935'
   H3148_APK_VERSION: '3147'
   NDK: '27.2.12479018'
+  H3148_MARK_TEST: '1'
+  H3148_EXPECT_MARK_FAILURE: '1'
 jobs:
   baseline:
     if: contains(github.event.head_commit.message, '[h3148-baseline]')
