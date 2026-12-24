@@ -1,0 +1,104 @@
+name: H3147 exact Android remaining mode acceptance
+on:
+  push:
+    branches: [experiment/m0-win-android-integration-h3085]
+    paths: [.github/workflows/qa-m0-h3147-android-acceptance.yml]
+permissions:
+  contents: read
+  actions: read
+env:
+  PRODUCT_SOURCE: 62dc741bd9e62e7205d374c563356237a35f1011
+  PRODUCT_RUN: '51517839935'
+jobs:
+  android-modes:
+    if: contains(github.event.head_commit.message, '[h3147-android-accept]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 22
+    strategy:
+      fail-fast: false
+      matrix: {case: [normal-auto, normal-fixed-reprobe, game4]}
+    env:
+      CASE: ${{ matrix.case }}
+      WBD_H3147_FEC_VERIFY: '1'
+      WBD_ANDROID_ARTIFACT_SOURCE: ${{ env.PRODUCT_SOURCE }}
+      WBD_ANDROID_OWNER_PKG: org.wbdnext.rootclient.h3125rxaux
+      WBD_ANDROID_FIXTURE_FOREGROUND: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {ref: '${{ env.PRODUCT_SOURCE }}', persist-credentials: false}
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
+        with: {distribution: temurin, java-version: '17'}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: h3147-android-native-amd64
+          run-id: ${{ env.PRODUCT_RUN }}
+          github-token: ${{ github.token }}
+          path: android-root-native
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: h3147-android-amd64
+          run-id: ${{ env.PRODUCT_RUN }}
+          github-token: ${{ github.token }}
+          path: android-apk
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: h3147-linux-x64-peer
+          run-id: ${{ env.PRODUCT_RUN }}
+          github-token: ${{ github.token }}
+          path: android-root-peer
+      - name: Stock Android API36 and exact immutable native bytes
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$PRODUCT_SOURCE"
+          sdk="${ANDROID_HOME:?}"
+          "$sdk/cmdline-tools/latest/bin/sdkmanager" --install 'platform-tools' 'emulator' 'platforms;android-35' 'build-tools;35.0.0' 'system-images;android-36;default;x86_64'
+          echo "$sdk/platform-tools" >> "$GITHUB_PATH"
+          test -c /dev/kvm
+          test -c /dev/net/tun
+          if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm; fi
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq iproute2 iptables iputils-ping openssl nftables libpulse0 dnsmasq-base
+          mkdir linux-peer
+          tar -xf android-root-peer/linux-bundle.tar -C linux-peer
+          (cd linux-peer && sha256sum -c SHA256SUMS)
+          (cd android-root-native && sha256sum -c SHA256SUMS)
+          (cd android-apk && sha256sum -c SHA256SUMS)
+          cp android-apk/WBD-Root-0.3147-amd64.apk android-root-native/wbd-root-debug.apk
+          "$sdk/build-tools/35.0.0/apksigner" verify --verbose android-root-native/wbd-root-debug.apk
+          test "$(unzip -p android-root-native/wbd-root-debug.apk assets/native-amd64/SOURCE)" = "$PRODUCT_SOURCE"
+          unzip -p android-root-native/wbd-root-debug.apk assets/native-amd64/wbd-v4-client-amd64 | cmp - android-root-native/wbd-v4-client
+          unzip -p android-root-native/wbd-root-debug.apk assets/native-amd64/libwbd_engine-amd64.so | cmp - android-root-native/libwbd_engine.so
+          (cd android-root-native && sha256sum wbd-root-debug.apk > APK_SHA256)
+      - name: Retry actual original qualified mode on a fresh stock emulator
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: |
+          set -euo pipefail
+          mkdir result
+          printf 'actual_checkout=%s\nworkflow=%s\n' "$PRODUCT_SOURCE" "$GITHUB_SHA" > result/source-binding.txt
+          # The fixture and binaries are the exact frozen source. Supply its
+          # actual checkout identity for the existing fresh qualification gate.
+          GITHUB_SHA="$PRODUCT_SOURCE" python3 -u tools/m0_android_root_fixture.py --qualification-group "$CASE" --medium wifi --classic-wifi --android-api 36 --android-native android-root-native --linux-native linux-peer --out result
+          python3 - "$CASE" <<'PY'
+          import pathlib,json,sys
+          root=pathlib.Path("result")
+          case=sys.argv[1]
+          r=json.loads((root/"result.json").read_text())
+          assert r["status"]=="PASS_SCOPED",r
+          expected={"normal-auto":["normal-auto4"],"normal-fixed-reprobe":["normal-fixed4"],"game4":["game4-off4","game4-fixed4"]}[case]
+          assert sorted(r["direct_cli_business"])==sorted(expected)
+          for name in expected:
+              folder=root/name
+              for f in (folder/"android-root-client.log",folder/"linux-server.log"):
+                  t=f.read_text()
+                  if "off" in name:
+                      assert "WBD_GAME_FEC_PIPELINE_START" not in t
+                  elif case=="game4":
+                      assert "WBD_GAME_FEC_PIPELINE_START depth=2 lanes=4 pressure=graded" in t and "WBD_FEC_PRODUCT_RX mode=game active_limit=896" in t,(name,f)
+                  else:
+                      assert "WBD_FEC_PRODUCT_PRESSURE mode=normal policy=FillFairGraded" in t and "WBD_FEC_PRODUCT_RX mode=normal active_limit=896" in t,(name,f)
+          print("H3147_ANDROID_EXACT_MODE_PASS",case,expected)
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with: {name: 'h3147-android-remaining-${{ matrix.case }}', path: result/, if-no-files-found: warn}
