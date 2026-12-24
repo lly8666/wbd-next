@@ -1,0 +1,14 @@
+name: P1 relay up
+run-name: P1 relay up ${{ contains(github.event.head_commit.message, '[p1-arm]') && 'aarch64' || 'x86_64' }}
+on:
+  push:
+    branches: [experiment/m0-linux-tun-gso-p1]
+permissions: {contents: read, actions: read}
+jobs:
+  pair:
+    if: contains(github.event.head_commit.message, '[p1-x86]') || contains(github.event.head_commit.message, '[p1-arm]')
+    uses: ./.github/workflows/p1-linux-measure.yml
+    with:
+      arch: ${{ contains(github.event.head_commit.message, '[p1-arm]') && 'aarch64' || 'x86_64' }}
+      trial: relay
+      direction: up

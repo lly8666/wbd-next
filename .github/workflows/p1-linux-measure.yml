@@ -1,0 +1,54 @@
+name: P1 Linux isolated pair
+on:
+  workflow_call:
+    inputs:
+      arch: {required: true, type: string}
+      trial: {required: true, type: string}
+      direction: {required: true, type: string}
+      mode: {default: normal, type: string}
+permissions: {contents: read, actions: read}
+jobs:
+  measure:
+    runs-on: ${{ inputs.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 10
+    env:
+      PRODUCT_SOURCE: 95e0d8f41a1a7edcf6f7970c91f9daed293b248f
+      ARCH: ${{ inputs.arch }}
+      DIRECTION: ${{ inputs.direction }}
+      TRIAL: ${{ inputs.trial }}
+      MODE: ${{ inputs.mode }}
+      P1_ORDER: ${{ inputs.arch == 'aarch64' && 'BA' || 'AB' }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - name: Verify completed native build, archive and inner hashes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = "$ARCH"
+          if [[ $ARCH == aarch64 ]]; then run=51603261619; else run=51603261553; fi
+          root="repos/$GITHUB_REPOSITORY/actions"
+          gh api "$root/runs/$run" | jq -e --arg source "$PRODUCT_SOURCE" '.head_sha==$source and .conclusion=="success"'
+          gh api "$root/runs/$run/artifacts" | jq -er --arg name "p1-bundle-$ARCH" '.artifacts[]|select(.name==$name and .expired==false)|[.id,.digest]|@tsv' > artifact
+          read -r id digest < artifact
+          cat artifact
+          gh api "$root/artifacts/$id/zip" > frozen.zip
+          echo "${digest#sha256:}  frozen.zip" | sha256sum -c -
+          mkdir live-bundle
+          unzip -p frozen.zip p1.tar.gz | tar -C live-bundle -xzf -
+          (cd live-bundle && sha256sum -c SHA256SUMS)
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq iproute2 iptables ethtool iputils-ping openssl
+      - name: One real TCP plus UDP pair on one host
+        run: |
+          set -euo pipefail
+          lscpu
+          cat /proc/pressure/cpu
+          sudo env GITHUB_SHA="$PRODUCT_SOURCE" P1_CASE="$TRIAL" P1_ORDER="$P1_ORDER" GITHUB_RUN_ID="$GITHUB_RUN_ID" DUAL_TCP_OUT=p1-out \
+            H2849_MODE="$MODE" H2831_DIRECTION="$DIRECTION" H2947_UDP_MBPS=2 H2947_TCP_MBPS=0 H2953_UDP_SIZE=192 H2953_UDP_BURST=1 \
+            python3 -u tools/m0_linux_tun_p1.py
+          cat /proc/pressure/cpu
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with: {name: 'p1-out-${{ inputs.arch }}', path: p1-out/, retention-days: 7, if-no-files-found: warn}

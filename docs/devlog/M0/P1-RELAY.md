@@ -13,3 +13,8 @@ Build once per architecture with focused tests. Measure each switch independentl
 ```feature-impact
 {"kind":"updated","ids":["linux-raw-tun","dual-rust-tcp"],"reason":"Opt-in Linux relay, IPv4 storage and bounded origin read trials."}
 ```
+
+## Paired checks
+
+Pin both build run IDs to 95e0d8f41a1a7edcf6f7970c91f9daed293b248f. Check GH archive digests, inner hashes, manifest source and real switch readbacks. A is default and B is opt-in on identical binaries. ARM64 BA and x86 AB are separate native hosts. Each workflow runs one scenario, both arms sequentially. No change to system pace limits.
+In addition to four isolated healthy tests, run both directions with fixed6 and the H2974 GE20 model on both router interfaces, 200ms each plus 20ms correlated jitter per direction. Apply impairment after setup. Full TCP plus 2Mbps 192B UDP, 60s. Combined B enables ready relay and headroom, plus direct socket receive on downloads. No GSO ingress in this set. Read back qdisc, actual loss, profile, hashes, EOF, CPU per delivered GiB, UDP p99 and last observed TCP counters. A single randomized pair cannot establish a performance gain.
