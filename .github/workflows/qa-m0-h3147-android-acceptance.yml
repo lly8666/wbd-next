@@ -20,7 +20,7 @@ jobs:
     env:
       CASE: ${{ matrix.case }}
       WBD_H3147_FEC_VERIFY: '1'
-      WBD_ANDROID_ARTIFACT_SOURCE: ${{ env.PRODUCT_SOURCE }}
+      WBD_ANDROID_ARTIFACT_SOURCE: 62dc741bd9e62e7205d374c563356237a35f1011
       WBD_ANDROID_OWNER_PKG: org.wbdnext.rootclient.h3125rxaux
       WBD_ANDROID_FIXTURE_FOREGROUND: '1'
     steps:
