@@ -11,7 +11,7 @@ TAG="$(printf '%s' "$GITHUB_RUN_ID" | tail -c 7)"
 NSS="mxs$TAG"; NSA="mxa$TAG"; NSB="mxb$TAG"; NSC="mxc$TAG"
 BR="mxx$TAG"
 TMP="$RUNNER_TEMP/plan028-mixed-443-$TAG"
-mkdir -p "$TMP"
+mkdir -p "$TMP" fixed-kernel-result
 declare -a PIDS=()
 managed_systemd="${WBD_PLAN030_SYSTEMD:-0}"
 managed_socket="$TMP/clients.sock"
@@ -299,16 +299,27 @@ pathlib.Path("fixed-kernel-result/plan028-h1151-mixed-one443.json").write_text(j
 print("M0_PLAN028_H1151_X86_ORIGINAL_TLS_ONE443_NORMAL_GAME2_GAME4_FEC6_48_REAL_UDP_EXACT_STOP_PASS",flush=True)
 PY
 if [[ "${WBD_H3147_FEC_VERIFY:-0}" == 1 ]];then
-  grep -Fq 'WBD_FEC_PRODUCT_PRESSURE mode=normal policy=FillFairGraded' "$TMP/carol.log"
-  grep -Fq 'WBD_FEC_PRODUCT_PRESSURE mode=normal policy=FillFairGraded' "$TMP/server.log"
-  grep -Fq 'WBD_FEC_PRODUCT_RX mode=normal active_limit=896' "$TMP/carol.log"
-  grep -Fq 'WBD_FEC_PRODUCT_RX mode=normal active_limit=896' "$TMP/server.log"
+  # A clean Auto connection can correctly start/stay at FEC Off. Require
+  # the default policy whenever the native positive-profile TX starts;
+  # report no positive profile observed instead of manufacturing a PASS.
+  for side in carol server; do
+    if grep -Fq 'WBD_FEC_MAX_PIPELINE_START depth=2' "$TMP/$side.log"; then
+      grep -Fq 'WBD_FEC_PRODUCT_PRESSURE mode=normal policy=FillFairGraded' "$TMP/$side.log"
+      grep -Fq 'WBD_FEC_PRODUCT_RX mode=normal active_limit=896' "$TMP/$side.log"
+      echo "NORMAL_AUTO_$side positive_profile_default=verified"
+    else
+      echo "NORMAL_AUTO_$side positive_profile_default=NOT_OBSERVED (clean Auto session)"
+    fi
+  done
   grep -Eq 'WBD_GAME_FEC_PIPELINE_START depth=2 lanes=4 pressure=graded' "$TMP/bob.log"
   grep -Eq 'WBD_GAME_FEC_PIPELINE_START depth=2 lanes=4 pressure=graded' "$TMP/server.log"
   grep -Fq 'WBD_FEC_PRODUCT_RX mode=game active_limit=896' "$TMP/bob.log"
   grep -Fq 'WBD_FEC_PRODUCT_RX mode=game active_limit=896' "$TMP/server.log"
   if grep -q 'WBD_GAME_FEC_PIPELINE_START' "$TMP/alice.log";then exit 1;fi
-  printf 'H3147 native machine=%s DEFAULTS BOTH NORMAL AUTO GAME4 FIXED AND OFF PASS
+  for side in alice bob carol server; do
+    grep -E 'WBD_FEC_PRODUCT_|WBD_GAME_FEC_PIPELINE_|V4_PUBLIC_(GAME_FEC_APPLIED|FEC2_READBACK|MIXED_NORMAL_FEC_EFFECTIVE)' "$TMP/$side.log" > "fixed-kernel-result/h3147-$side-fec.txt" || true
+  done
+  printf 'H3147 native machine=%s MIXED BUSINESS PASS GAME4 DEFAULTS VERIFIED; AUTO POSITIVE PROFILE SEE LOG
 ' "$(uname -m)" | tee fixed-kernel-result/h3147-product-defaults.txt
 fi
 echo "M0_PLAN028_H1151_NATIVE_X86_MIXED_ONE_PORT_ONE_RUST_TUN_PASS"

@@ -1,0 +1,122 @@
+name: H3147 exact ARM64 mixed and paired-erasure acceptance
+on:
+  push:
+    branches: [experiment/m0-win-android-integration-h3085]
+    paths: [.github/workflows/qa-m0-h3147-arm64-acceptance.yml]
+permissions:
+  contents: read
+  actions: read
+env:
+  PRODUCT_SOURCE: 62dc741bd9e62e7205d374c563356237a35f1011
+  PRODUCT_TREE: 07b68b4a578547d97afd26fc1c8525b56ff74a58
+  PRODUCT_RUN: '51517839935'
+jobs:
+  arm-package-and-mixed:
+    if: contains(github.event.head_commit.message, '[h3147-arm-accept]')
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {ref: '${{ env.PRODUCT_SOURCE }}', path: product, persist-credentials: false}
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {ref: '${{ github.sha }}', path: validation, persist-credentials: false}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: h3147-linux-arm64-peer
+          run-id: ${{ env.PRODUCT_RUN }}
+          github-token: ${{ github.token }}
+          path: artifact
+      - name: Exact frozen product and native installation
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = aarch64
+          test "$(git -C product rev-parse HEAD)" = "$PRODUCT_SOURCE"
+          test "$(git -C product rev-parse 'HEAD^{tree}')" = "$PRODUCT_TREE"
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq iproute2 iputils-ping iptables nftables openssl binutils
+          cd product
+          mkdir linux-plan029-public-bundle
+          tar -xf ../artifact/arm64-peer.tar -C linux-plan029-public-bundle
+          (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS)
+          jq -e --arg sha "$PRODUCT_SOURCE" '.source_sha==$sha and .architecture=="aarch64" and .build_glibc=="glibc 2.31"' linux-plan029-public-bundle/manifest.json
+          GITHUB_SHA="$PRODUCT_SOURCE" python3 tools/plan030_package.py
+          tar -xzf wbd-next-plan030-server.tar.gz
+          (cd wbd-next && sha256sum -c SHA256SUMS)
+          for f in wbd-v4-server libwbd_engine.so; do readelf -h "wbd-next/$f" | grep -E 'Machine:[[:space:]]+AArch64'; done
+          bash tools/plan030_systemd_smoke.sh "$PWD/wbd-next"
+      - name: Actual concurrent Normal Auto and Game2/4 traffic with original defaults
+        run: |
+          set -euo pipefail
+          cd product
+          WBD_H3147_FEC_VERIFY=1 bash ../validation/tools/m0-plan028-mixed-normal-game-native.sh linux-plan029-public-bundle
+      - name: Prepare exact user ARM package and receipt
+        run: |
+          set -euo pipefail
+          cd product
+          mkdir delivery
+          cp wbd-next-plan030-server.tar.gz delivery/WBD-Linux-ARM64-H3147-server.tar.gz
+          (cd delivery && sha256sum WBD-Linux-ARM64-H3147-server.tar.gz > SHA256SUMS)
+          python3 - <<'PY'
+          import json,os
+          from pathlib import Path
+          m=json.loads(Path('wbd-next/manifest.json').read_text())
+          assert m['source_sha']==os.environ['PRODUCT_SOURCE'] and m['architecture']=='aarch64'
+          assert m['build_glibc']=='glibc 2.31' and m['rust_native_fec_acceleration'] is True
+          d=Path('delivery')
+          result={"source_sha":m['source_sha'],"source_tree":os.environ["PRODUCT_TREE"],"validation_source":os.environ["GITHUB_SHA"],"original_product_run":os.environ["PRODUCT_RUN"],"arch":"aarch64","build_glibc":m['build_glibc'],"elf_version_needs":m["elf_version_needs"],"sha256":(d/"SHA256SUMS").read_text().split()[0],"archive_bytes":next(d.glob("*.tar.gz")).stat().st_size,"signature":"no product signing; SHA256 only","native_systemd":"install, Ready, config/restart, Stop, reinstall, uninstall PASS","mixed_business":"48 real UDP echoes, three peers and owned Stop PASS","physical":"NOT_RUN"}
+          (d/"receipt.json").write_text(json.dumps(result,indent=2)+"\n")
+          print(json.dumps(result))
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with: {name: h3147-arm64-mixed-evidence, path: product/fixed-kernel-result/, if-no-files-found: warn}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with: {name: h3147-linux-arm64-server, path: product/delivery/, if-no-files-found: error}
+  paired-erasure-default:
+    if: contains(github.event.head_commit.message, '[h3147-arm-accept]')
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {grade: 4, rtt: 400}
+          - {grade: 6, rtt: 500}
+    env:
+      GRADE: ${{ matrix.grade }}
+      RTT: ${{ matrix.rtt }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {ref: '${{ env.PRODUCT_SOURCE }}', path: product, persist-credentials: false}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: h3147-linux-arm64-peer
+          run-id: ${{ env.PRODUCT_RUN }}
+          github-token: ${{ github.token }}
+          path: artifact
+      - name: Frozen default isolated ordinary synthetic erasure validation
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = aarch64
+          test -c /dev/net/tun
+          test "$(git -C product rev-parse HEAD)" = "$PRODUCT_SOURCE"
+          mkdir arm-peer live-evidence
+          tar -xf artifact/arm64-peer.tar -C arm-peer
+          (cd arm-peer && sha256sum -c SHA256SUMS)
+          jq -e --arg sha "$PRODUCT_SOURCE" '.source_sha==$sha and .architecture=="aarch64"' arm-peer/manifest.json
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq iproute2 iptables openssl clang libbpf-dev linux-tools-common linux-tools-generic
+          bpftool_path=
+          for p in "$(command -v bpftool || true)" /usr/lib/linux-tools/*/bpftool; do
+            if test -x "$p" && sudo "$p" version >/dev/null 2>&1; then bpftool_path="$p";break;fi
+          done
+          test -n "$bpftool_path"
+          clang -O2 -g -Wall -Werror -target bpf -I/usr/include/aarch64-linux-gnu -c product/tools/h3134_pair_loss_tc.bpf.c -o "$RUNNER_TEMP/h3147-pair.o"
+          sudo -n env GITHUB_ACTIONS=true H3134_BPFTOOL="$bpftool_path" H3144_PROFILE="$GRADE" H3147_DEFAULT_FEC=1 H3146_RTT="$RTT" python3 -u product/tools/h3134_duplex_fec.py \
+            "$PWD/arm-peer" "$RUNNER_TEMP/h3147-pair.o" "$PWD/live-evidence" "$PRODUCT_SOURCE" 1 48
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h3147-arm64-default-${{ matrix.grade }}-${{ matrix.rtt }}
+          path: live-evidence/
+          if-no-files-found: warn
