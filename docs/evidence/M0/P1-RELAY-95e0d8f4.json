@@ -1,0 +1,2515 @@
+{
+  "source": "95e0d8f41a1a7edcf6f7970c91f9daed293b248f",
+  "builds": [
+    51603261553,
+    51603261619
+  ],
+  "scope": "Linux native. A default. B opt-in. Same binary per host. See P1-RELAY.md for switches and scope. tcp_mbps uses 60s window, CPU/GiB includes drain. Middle counters are last observed samples.",
+  "results": [
+    {
+      "run": 51603895594,
+      "title": "P1 buffer up aarch64",
+      "head": "2747ce828fc977f99a4391e01d0839a2b5a19896",
+      "action": "success",
+      "artifact": 17775353816,
+      "sha256": "f8ec32f0ce68332b3aeefc83ca6a062c07965cc13cd31b39a3a7e907d4990771",
+      "arms": {
+        "B": {
+          "status": "MEASURED",
+          "ge_from_business_syn": false,
+          "tcp_mbps": 495.717,
+          "tcp_sent": 3724673024,
+          "tcp_received": 3724673024,
+          "tx_end": "eof",
+          "rx_end": "eof",
+          "hash_match": true,
+          "tcp_exact": true,
+          "app_sndbuf": 8388608,
+          "max_tcp_gap_ms": 5.81,
+          "zero_s": 0,
+          "udp_sent": 78125,
+          "udp_missing": 0,
+          "udp_loss_pct": 0.0,
+          "udp_p99_ms": 0.843,
+          "udp_socket_drops": 0,
+          "endpoint_cpu_s_gib": 27.159,
+          "host_cpu_s_gib": 32.462,
+          "drop_pct": {
+            "rc0": 0.0,
+            "rs0": 0.0
+          },
+          "witness": [
+            "client WBD_P13_BUFFER hit=1 headroom=20 payload_bytes=1",
+            "server WBD_P13_BUFFER hit=1 headroom=20 payload_bytes=1"
+          ],
+          "client_peak_kib": 48884,
+          "client_queue_full": 0,
+          "server_peak_kib": 25712,
+          "server_queue_full": 0
+        },
+        "A": {
+          "status": "MEASURED",
+          "ge_from_business_syn": false,
+          "tcp_mbps": 496.36,
+          "tcp_sent": 3729457152,
+          "tcp_received": 3729457152,
+          "tx_end": "eof",
+          "rx_end": "eof",
+          "hash_match": true,
+          "tcp_exact": true,
+          "app_sndbuf": 8388608,
+          "max_tcp_gap_ms": 5.86,
+          "zero_s": 0,
+          "udp_sent": 78125,
+          "udp_missing": 0,
+          "udp_loss_pct": 0.0,
+          "udp_p99_ms": 0.889,
+          "udp_socket_drops": 0,
+          "endpoint_cpu_s_gib": 27.055,
+          "host_cpu_s_gib": 31.993,
+          "drop_pct": {
+            "rc0": 0.0,
+            "rs0": 0.0
+          },
+          "witness": [],
+          "client_peak_kib": 48612,
+          "client_queue_full": 0,
+          "server_peak_kib": 25676,
+          "server_queue_full": 0
+        }
+      },
+      "delta_pct_B_vs_A": {
+        "tcp_window_mbps": -0.13,
+        "client_cpu_s_per_gib": 0.68,
+        "server_cpu_s_per_gib": -0.09,
+        "endpoint_cpu_s_per_gib": 0.38,
+        "host_cpu_s_per_gib": 1.47
+      },
+      "scenario": "healthy"
+    },
+    {
+      "run": 51603895682,
+      "title": "P1 socket down aarch64",
+      "head": "2747ce828fc977f99a4391e01d0839a2b5a19896",
+      "action": "success",
+      "artifact": 17775906996,
+      "sha256": "329d00ca1e25d799c203d4b9fb6a3191f8338deb34af669e382a12d3dfa31adb",
+      "arms": {
+        "B": {
+          "status": "MEASURED",
+          "ge_from_business_syn": false,
+          "tcp_mbps": 497.708,
+          "tcp_sent": 3739025408,
+          "tcp_received": 3739025408,
+          "tx_end": "eof",
+          "rx_end": "eof",
+          "hash_match": true,
+          "tcp_exact": true,
+          "app_sndbuf": 8388608,
+          "max_tcp_gap_ms": 3.88,
+          "zero_s": 0,
+          "udp_sent": 78125,
+          "udp_missing": 0,
+          "udp_loss_pct": 0.0,
+          "udp_p99_ms": 0.858,
+          "udp_socket_drops": 0,
+          "endpoint_cpu_s_gib": 31.077,
+          "host_cpu_s_gib": 36.731,
+          "drop_pct": {
+            "rc0": 0.0,
+            "rs0": 0.0
+          },
+          "witness": [
+            "server WBD_P14_SOCKET active=1 bytes=1"
+          ],
+          "client_peak_kib": 44184,
+          "client_queue_full": 0,
+          "server_peak_kib": 46516,
+          "server_queue_full": 0
+        },
+        "A": {
+          "status": "MEASURED",
+          "ge_from_business_syn": false,
+          "tcp_mbps": 496.839,
+          "tcp_sent": 3732733952,
+          "tcp_received": 3732733952,
+          "tx_end": "eof",
+          "rx_end": "eof",
+          "hash_match": true,
+          "tcp_exact": true,
+          "app_sndbuf": 8388608,
+          "max_tcp_gap_ms": 3.45,
+          "zero_s": 0,
+          "udp_sent": 78125,
+          "udp_missing": 0,
+          "udp_loss_pct": 0.0,
+          "udp_p99_ms": 0.694,
+          "udp_socket_drops": 0,
+          "endpoint_cpu_s_gib": 30.831,
+          "host_cpu_s_gib": 35.733,
+          "drop_pct": {
+            "rc0": 0.0,
+            "rs0": 0.0
+          },
+          "witness": [],
+          "client_peak_kib": 44140,
+          "client_queue_full": 0,
+          "server_peak_kib": 46208,
+          "server_queue_full": 0
+        }
+      },
+      "delta_pct_B_vs_A": {
+        "tcp_window_mbps": 0.17,
+        "client_cpu_s_per_gib": 0.77,
+        "server_cpu_s_per_gib": 0.82,
+        "endpoint_cpu_s_per_gib": 0.8,
+        "host_cpu_s_per_gib": 2.79
+      },
+      "scenario": "healthy"
+    },
+    {
+      "run": 51603895569,
+      "title": "P1 relay down aarch64",
+      "head": "2747ce828fc977f99a4391e01d0839a2b5a19896",
+      "action": "success",
+      "artifact": 17776025917,
+      "sha256": "106f21a73f61853f9b0e6cbe93bf6706f00666341cb4c359b0db07eb2a3ebedb",
+      "arms": {
+        "B": {
+          "status": "MEASURED",
+          "ge_from_business_syn": false,
+          "tcp_mbps": 496.693,
+          "tcp_sent": 3731619840,
+          "tcp_received": 3731619840,
+          "tx_end": "eof",
+          "rx_end": "eof",
+          "hash_match": true,
+          "tcp_exact": true,
+          "app_sndbuf": 8388608,
+          "max_tcp_gap_ms": 4.21,
+          "zero_s": 0,
+          "udp_sent": 78125,
+          "udp_missing": 0,
+          "udp_loss_pct": 0.0,
+          "udp_p99_ms": 0.519,
+          "udp_socket_drops": 0,
+          "endpoint_cpu_s_gib": 28.994,
+          "host_cpu_s_gib": 34.442,
+          "drop_pct": {
+            "rc0": 0.0,
+            "rs0": 0.0
+          },
+          "witness": [
+            "client WBD_P11_RELAY local_runs=0 local_frames=0 middle_runs=585204 middle_frames=2356131"
+          ],
+          "client_peak_kib": 38932,
+          "client_queue_full": 0,
+          "server_peak_kib": 46472,
+          "server_queue_full": 0
+        },
+        "A": {
+          "status": "MEASURED",
+          "ge_from_business_syn": false,
+          "tcp_mbps": 496.916,
+          "tcp_sent": 3733258240,
+          "tcp_received": 3733258240,
+          "tx_end": "eof",
+          "rx_end": "eof",
+          "hash_match": true,
+          "tcp_exact": true,
+          "app_sndbuf": 8388608,
+          "max_tcp_gap_ms": 3.9,
+          "zero_s": 0,
+          "udp_sent": 78125,
+          "udp_missing": 0,
+          "udp_loss_pct": 0.0,
+          "udp_p99_ms": 0.586,
+          "udp_socket_drops": 0,
+          "endpoint_cpu_s_gib": 30.322,
+          "host_cpu_s_gib": 35.484,
+          "drop_pct": {
+            "rc0": 0.0,
+            "rs0": 0.0
+          },
+          "witness": [],
+          "client_peak_kib": 44140,
+          "client_queue_full": 0,
+          "server_peak_kib": 46664,
+          "server_queue_full": 0
+        }
+      },
+      "delta_pct_B_vs_A": {
+        "tcp_window_mbps": -0.04,
+        "client_cpu_s_per_gib": -6.25,
+        "server_cpu_s_per_gib": -2.55,
+        "endpoint_cpu_s_per_gib": -4.38,
+        "host_cpu_s_per_gib": -2.94
+      },
+      "scenario": "healthy"
+    },
+    {
+      "run": 51603895633,
+      "title": "P1 GE20 FEC6 up aarch64",
+      "head": "2747ce828fc977f99a4391e01d0839a2b5a19896",
+      "action": "failure",
+      "artifact": 17775603630,
+      "sha256": "fb099bc4758ae1a0f575af9d8bf593b96e4c23d119202c68cd2c598ff702de1b",
+      "arms": {
+        "B": {
+          "status": "MEASURED",
+          "ge_from_business_syn": false,
+          "tcp_mbps": 1.407,
+          "tcp_sent": 17367040,
+          "tcp_received": 17367040,
+          "tx_end": "eof",
+          "rx_end": "eof",
+          "hash_match": true,
+          "tcp_exact": true,
+          "app_sndbuf": 8388608,
+          "max_tcp_gap_ms": 485.15,
+          "zero_s": 0,
+          "udp_sent": 78125,
+          "udp_missing": 412,
+          "udp_loss_pct": 0.5274,
+          "udp_p99_ms": 225.365,
+          "udp_socket_drops": 0,
+          "endpoint_cpu_s_gib": 182.571,
+          "host_cpu_s_gib": 314.262,
+          "drop_pct": {
+            "rc0": 19.589,
+            "rs0": 19.812
+          },
+          "witness": [
+            "client WBD_P13_BUFFER hit=1 headroom=20 payload_bytes=1",
+            "client WBD_P11_RELAY local_runs=3762 local_frames=15393 middle_runs=0 middle_frames=0",
+            "server WBD_P13_BUFFER hit=1 headroom=20 payload_bytes=1"
+          ],
+          "client_peak_kib": 27872,
+          "client_queue_full": 0,
+          "middle_last": {
+            "bytes_sent": 22185407,
+            "bytes_retrans": 4818366,
+            "bytes_acked": 17367041,
+            "total_retrans": 3642,
+            "timeouts": 1,
+            "recoveries": 825
+          },
+          "middle_observed": {
+            "samples": 57,
+            "recovery_samples": 33,
+            "cwnd_median": 99225,
+            "in_flight_median": 55566,
+            "pacing_rate_median": 192442,
+            "bbr_min_rtt_at_samples_0_10_30_55": [
+              "108.689µs",
+              "108.689µs",
+              "353.391384ms",
+              "352.394015ms"
+            ],
+            "tcp_info_min_rtt_first": [
+              "108.689µs"
+            ],
+            "dsack_dups_at_last_sample": 1751,
+            "total_retrans_at_last_sample": 2425
+          },
+          "server_peak_kib": 23156,
+          "server_queue_full": 0
+        },
+        "A": {
+          "status": "MEASURED_TCP_INTEGRITY_FAILURE",
+          "ge_from_business_syn": false,
+          "tcp_mbps": 0.581,
+          "tcp_sent": 11141120,
+          "tcp_received": 8931573,
+          "tx_end": "timeout",
+          "rx_end": "timeout",
+          "hash_match": false,
+          "tcp_exact": false,
+          "app_sndbuf": 8388608,
+          "max_tcp_gap_ms": 528.58,
+          "zero_s": 0,
+          "udp_sent": 78125,
+          "udp_missing": 339,
+          "udp_loss_pct": 0.4339,
+          "udp_p99_ms": 225.174,
+          "udp_socket_drops": 0,
+          "endpoint_cpu_s_gib": 214.6,
+          "host_cpu_s_gib": 357.667,
+          "drop_pct": {
+            "rc0": 20.313,
+            "rs0": 19.908
+          },
+          "witness": [],
+          "client_peak_kib": 26848,
+          "client_queue_full": 0,
+          "middle_last": {
+            "bytes_sent": 10689841,
+            "bytes_retrans": 1677564,
+            "bytes_acked": 8926282,
+            "total_retrans": 1268,
+            "timeouts": 3,
+            "recoveries": 408
+          },
+          "middle_observed": {
+            "samples": 57,
+            "recovery_samples": 35,
+            "cwnd_median": 37044,
+            "in_flight_median": 27783,
+            "pacing_rate_median": 88958,
+            "bbr_min_rtt_at_samples_0_10_30_55": [
+              "105.958µs",
+              "372.3327ms",
+              "358.855069ms",
+              "356.625411ms"
+            ],
+            "tcp_info_min_rtt_first": [
+              "105.958µs"
+            ],
+            "dsack_dups_at_last_sample": 393,
+            "total_retrans_at_last_sample": 619
+          },
+          "server_peak_kib": 21856,
+          "server_queue_full": 0
+        }
+      },
+      "scenario": "transition_8MiB"
+    },
+    {
+      "run": 51603895540,
+      "title": "P1 relay up aarch64",
+      "head": "2747ce828fc977f99a4391e01d0839a2b5a19896",
+      "action": "success",
+      "artifact": 17775332589,
+      "sha256": "8de679e565911bd1b0f95687458d30c6ff89d6d1079b1ba3ce437941f0b45939",
+      "arms": {
+        "B": {
+          "status": "MEASURED",
+          "ge_from_business_syn": false,
+          "tcp_mbps": 497.358,
+          "tcp_sent": 3736928256,
+          "tcp_received": 3736928256,
+          "tx_end": "eof",
+          "rx_end": "eof",
+          "hash_match": true,
+          "tcp_exact": true,
+          "app_sndbuf": 8388608,
+          "max_tcp_gap_ms": 5.96,
+          "zero_s": 0,
+          "udp_sent": 78125,
+          "udp_missing": 0,
+          "udp_loss_pct": 0.0,
+          "udp_p99_ms": 0.95,
+          "udp_socket_drops": 0,
+          "endpoint_cpu_s_gib": 27.302,
+          "host_cpu_s_gib": 32.814,
+          "drop_pct": {
+            "rc0": 0.0,
+            "rs0": 0.0
+          },
+          "witness": [
+            "client WBD_P11_RELAY local_runs=391210 local_frames=1896828 middle_runs=0 middle_frames=0"
+          ],
+          "client_peak_kib": 48820,
+          "client_queue_full": 0,
+          "server_peak_kib": 25384,
+          "server_queue_full": 0
+        },
+        "A": {
+          "status": "MEASURED",
+          "ge_from_business_syn": false,
+          "tcp_mbps": 495.595,
+          "tcp_sent": 3723689984,
+          "tcp_received": 3723689984,
+          "tx_end": "eof",
+          "rx_end": "eof",
+          "hash_match": true,
+          "tcp_exact": true,
+          "app_sndbuf": 8388608,
+          "max_tcp_gap_ms": 4.16,
+          "zero_s": 0,
+          "udp_sent": 78125,
+          "udp_missing": 0,
+          "udp_loss_pct": 0.0,
+          "udp_p99_ms": 0.944,
+          "udp_socket_drops": 0,
+          "endpoint_cpu_s_gib": 27.209,
+          "host_cpu_s_gib": 32.209,
+          "drop_pct": {
+            "rc0": 0.0,
+            "rs0": 0.0
+          },
+          "witness": [],
+          "client_peak_kib": 48272,
+          "client_queue_full": 0,
+          "server_peak_kib": 25480,
+          "server_queue_full": 0
+        }
+      },
+      "delta_pct_B_vs_A": {
+        "tcp_window_mbps": 0.36,
+        "client_cpu_s_per_gib": 0.15,
+        "server_cpu_s_per_gib": 0.65,
+        "endpoint_cpu_s_per_gib": 0.34,
+        "host_cpu_s_per_gib": 1.88
+      },
+      "scenario": "healthy"
+    },
+    {
+      "run": 51603895543,
+      "title": "P1 GE20 FEC6 down aarch64",
+      "head": "2747ce828fc977f99a4391e01d0839a2b5a19896",
+      "action": "failure",
+      "artifact": 17773799846,
+      "sha256": "492c43b6514e59c8552b4af828515e7ce5f93354a7f870c1a8a873b8663867f2",
+      "arms": {
+        "B": {
+          "status": "MEASURED_TCP_INTEGRITY_FAILURE",
+          "ge_from_business_syn": false,
+          "tcp_mbps": 0.556,
+          "tcp_sent": 10420224,
+          "tcp_received": 8784720,
+          "tx_end": "timeout",
+          "rx_end": "timeout",
+          "hash_match": false,
+          "tcp_exact": false,
+          "app_sndbuf": 8388608,
+          "max_tcp_gap_ms": 657.04,
+          "zero_s": 0,
+          "udp_sent": 78125,
+          "udp_missing": 431,
+          "udp_loss_pct": 0.5517,
+          "udp_p99_ms": 218.634,
+          "udp_socket_drops": 0,
+          "endpoint_cpu_s_gib": 432.179,
+          "host_cpu_s_gib": 669.108,
+          "drop_pct": {
+            "rc0": 19.753,
+            "rs0": 20.816
+          },
+          "witness": [
+            "client WBD_P13_BUFFER hit=1 headroom=20 payload_bytes=1",
+            "client WBD_P11_RELAY local_runs=0 local_frames=0 middle_runs=308 middle_frames=666",
+            "server WBD_P14_SOCKET active=1 bytes=1",
+            "server WBD_P13_BUFFER hit=1 headroom=20 payload_bytes=1"
+          ],
+          "client_peak_kib": 21712,
+          "client_queue_full": 0,
+          "server_peak_kib": 24520,
+          "server_queue_full": 0,
+          "middle_last": {
+            "bytes_sent": 10243990,
+            "bytes_retrans": 1432809,
+            "bytes_acked": 8784721,
+            "total_retrans": 1083,
+            "timeouts": 1,
+            "recoveries": 451
+          },
+          "middle_observed": {
+            "samples": 57,
+            "recovery_samples": 32,
+            "cwnd_median": 43659,
+            "in_flight_median": 30429,
+            "pacing_rate_median": 85484,
+            "bbr_min_rtt_at_samples_0_10_30_55": [
+              "142.72µs",
+              "373.242279ms",
+              "367.756548ms",
+              "361.99767ms"
+            ],
+            "tcp_info_min_rtt_first": [
+              "142.72µs"
+            ],
+            "dsack_dups_at_last_sample": 320,
+            "total_retrans_at_last_sample": 478
+          }
+        }
+      },
+      "scenario": "transition_8MiB"
+    },
+    {
+      "run": 51603999029,
+      "title": "P1 relay down x86_64",
+      "head": "ec03e73bd870d9fda9542c54225d21b28d20402e",
+      "action": "success",
+      "artifact": 17775229501,
+      "sha256": "79828fde6c548f8be4323d97775ce0ddc1f8ed8ce8a390b04d8041a88e1febad",
+      "arms": {
+        "A": {
+          "status": "MEASURED",
+          "ge_from_business_syn": false,
+          "tcp_mbps": 499.386,
+          "tcp_sent": 3751739392,
+          "tcp_received": 3751739392,
+          "tx_end": "eof",
+          "rx_end": "eof",
+          "hash_match": true,
+          "tcp_exact": true,
+          "app_sndbuf": 8388608,
+          "max_tcp_gap_ms": 3.35,
+          "zero_s": 0,
+          "udp_sent": 78125,
+          "udp_missing": 0,
+          "udp_loss_pct": 0.0,
+          "udp_p99_ms": 0.184,
+          "udp_socket_drops": 0,
+          "endpoint_cpu_s_gib": 26.271,
+          "host_cpu_s_gib": 30.216,
+          "drop_pct": {
+            "rc0": 0.0,
+            "rs0": 0.0
+          },
+          "witness": [],
+          "client_peak_kib": 45744,
+          "client_queue_full": 0,
+          "server_peak_kib": 48976,
+          "server_queue_full": 0
+        },
+        "B": {
+          "status": "MEASURED",
+          "ge_from_business_syn": false,
+          "tcp_mbps": 499.51,
+          "tcp_sent": 3755409408,
+          "tcp_received": 3755409408,
+          "tx_end": "eof",
+          "rx_end": "eof",
+          "hash_match": true,
+          "tcp_exact": true,
+          "app_sndbuf": 8388608,
+          "max_tcp_gap_ms": 3.5,
+          "zero_s": 0,
+          "udp_sent": 78125,
+          "udp_missing": 0,
+          "udp_loss_pct": 0.0,
+          "udp_p99_ms": 0.196,
+          "udp_socket_drops": 0,
+          "endpoint_cpu_s_gib": 26.134,
+          "host_cpu_s_gib": 30.19,
+          "drop_pct": {
+            "rc0": 0.0,
+            "rs0": 0.0
+          },
+          "witness": [
+            "client WBD_P11_RELAY local_runs=0 local_frames=0 middle_runs=870176 middle_frames=2483899"
+          ],
+          "client_peak_kib": 43756,
+          "client_queue_full": 0,
+          "server_peak_kib": 48920,
+          "server_queue_full": 0
+        }
+      },
+      "delta_pct_B_vs_A": {
+        "tcp_window_mbps": 0.02,
+        "client_cpu_s_per_gib": 0.98,
+        "server_cpu_s_per_gib": -2.47,
+        "endpoint_cpu_s_per_gib": -0.52,
+        "host_cpu_s_per_gib": -0.09
+      },
+      "scenario": "healthy"
+    },
+    {
+      "run": 51603999018,
+      "title": "P1 buffer up x86_64",
+      "head": "ec03e73bd870d9fda9542c54225d21b28d20402e",
+      "action": "success",
+      "artifact": 17774419946,
+      "sha256": "3e2f009f308b75b52148f4a3008685926ac64983da0d0edf4c76f8041b33eda2",
+      "arms": {
+        "A": {
+          "status": "MEASURED",
+          "ge_from_business_syn": false,
+          "tcp_mbps": 444.435,
+          "tcp_sent": 3338862592,
+          "tcp_received": 3338862592,
+          "tx_end": "eof",
+          "rx_end": "eof",
+          "hash_match": true,
+          "tcp_exact": true,
+          "app_sndbuf": 8388608,
+          "max_tcp_gap_ms": 7.31,
+          "zero_s": 0,
+          "udp_sent": 78125,
+          "udp_missing": 0,
+          "udp_loss_pct": 0.0,
+          "udp_p99_ms": 0.933,
+          "udp_socket_drops": 0,
+          "endpoint_cpu_s_gib": 41.572,
+          "host_cpu_s_gib": 49.62,
+          "drop_pct": {
+            "rc0": 0.0,
+            "rs0": 0.0
+          },
+          "witness": [],
+          "client_peak_kib": 57572,
+          "client_queue_full": 59,
+          "server_peak_kib": 31192,
+          "server_queue_full": 0
+        },
+        "B": {
+          "status": "MEASURED",
+          "ge_from_business_syn": false,
+          "tcp_mbps": 445.1,
+          "tcp_sent": 3343843328,
+          "tcp_received": 3343843328,
+          "tx_end": "eof",
+          "rx_end": "eof",
+          "hash_match": true,
+          "tcp_exact": true,
+          "app_sndbuf": 8388608,
+          "max_tcp_gap_ms": 9.29,
+          "zero_s": 0,
+          "udp_sent": 78125,
+          "udp_missing": 0,
+          "udp_loss_pct": 0.0,
+          "udp_p99_ms": 0.963,
+          "udp_socket_drops": 0,
+          "endpoint_cpu_s_gib": 42.095,
+          "host_cpu_s_gib": 49.876,
+          "drop_pct": {
+            "rc0": 0.0,
+            "rs0": 0.0
+          },
+          "witness": [
+            "client WBD_P13_BUFFER hit=1 headroom=20 payload_bytes=1",
+            "server WBD_P13_BUFFER hit=1 headroom=20 payload_bytes=1"
+          ],
+          "client_peak_kib": 58892,
+          "client_queue_full": 57,
+          "server_peak_kib": 31144,
+          "server_queue_full": 0
+        }
+      },
+      "delta_pct_B_vs_A": {
+        "tcp_window_mbps": 0.15,
+        "client_cpu_s_per_gib": 0.23,
+        "server_cpu_s_per_gib": 2.6,
+        "endpoint_cpu_s_per_gib": 1.26,
+        "host_cpu_s_per_gib": 0.52
+      },
+      "scenario": "healthy"
+    },
+    {
+      "run": 51603999034,
+      "title": "P1 socket down x86_64",
+      "head": "ec03e73bd870d9fda9542c54225d21b28d20402e",
+      "action": "success",
+      "artifact": 17775806002,
+      "sha256": "080b308afb962535b0b5c1634e10688305b0d32fd777840b424c8502d79e8390",
+      "arms": {
+        "A": {
+          "status": "MEASURED",
+          "ge_from_business_syn": false,
+          "tcp_mbps": 498.389,
+          "tcp_sent": 3743875072,
+          "tcp_received": 3743875072,
+          "tx_end": "eof",
+          "rx_end": "eof",
+          "hash_match": true,
+          "tcp_exact": true,
+          "app_sndbuf": 8388608,
+          "max_tcp_gap_ms": 5.88,
+          "zero_s": 0,
+          "udp_sent": 78125,
+          "udp_missing": 0,
+          "udp_loss_pct": 0.0,
+          "udp_p99_ms": 0.393,
+          "udp_socket_drops": 0,
+          "endpoint_cpu_s_gib": 34.41,
+          "host_cpu_s_gib": 39.292,
+          "drop_pct": {
+            "rc0": 0.0,
+            "rs0": 0.0
+          },
+          "witness": [],
+          "client_peak_kib": 45608,
+          "client_queue_full": 0,
+          "server_peak_kib": 48740,
+          "server_queue_full": 0
+        },
+        "B": {
+          "status": "MEASURED",
+          "ge_from_business_syn": false,
+          "tcp_mbps": 497.811,
+          "tcp_sent": 3739942912,
+          "tcp_received": 3739942912,
+          "tx_end": "eof",
+          "rx_end": "eof",
+          "hash_match": true,
+          "tcp_exact": true,
+          "app_sndbuf": 8388608,
+          "max_tcp_gap_ms": 3.77,
+          "zero_s": 0,
+          "udp_sent": 78125,
+          "udp_missing": 0,
+          "udp_loss_pct": 0.0,
+          "udp_p99_ms": 0.422,
+          "udp_socket_drops": 0,
+          "endpoint_cpu_s_gib": 34.426,
+          "host_cpu_s_gib": 39.161,
+          "drop_pct": {
+            "rc0": 0.0,
+            "rs0": 0.0
+          },
+          "witness": [
+            "server WBD_P14_SOCKET active=1 bytes=1"
+          ],
+          "client_peak_kib": 45668,
+          "client_queue_full": 0,
+          "server_peak_kib": 48456,
+          "server_queue_full": 0
+        }
+      },
+      "delta_pct_B_vs_A": {
+        "tcp_window_mbps": -0.12,
+        "client_cpu_s_per_gib": 1.47,
+        "server_cpu_s_per_gib": -1.4,
+        "endpoint_cpu_s_per_gib": 0.05,
+        "host_cpu_s_per_gib": -0.33
+      },
+      "scenario": "healthy"
+    },
+    {
+      "run": 51603999009,
+      "title": "P1 GE20 FEC6 up x86_64",
+      "head": "ec03e73bd870d9fda9542c54225d21b28d20402e",
+      "action": "failure",
+      "artifact": 17775082481,
+      "sha256": "f3a1c9252b6731a3cce994da253ebe4344029cb21360cbc9f57cf1f1a51602f8",
+      "arms": {
+        "A": {
+          "status": "MEASURED_TCP_INTEGRITY_FAILURE",
+          "ge_from_business_syn": false,
+          "tcp_mbps": 0.555,
+          "tcp_sent": 10944512,
+          "tcp_received": 9094302,
+          "tx_end": "timeout",
+          "rx_end": "timeout",
+          "hash_match": false,
+          "tcp_exact": false,
+          "app_sndbuf": 8388608,
+          "max_tcp_gap_ms": 614.7,
+          "zero_s": 0,
+          "udp_sent": 78125,
+          "udp_missing": 371,
+          "udp_loss_pct": 0.4749,
+          "udp_p99_ms": 222.593,
+          "udp_socket_drops": 0,
+          "endpoint_cpu_s_gib": 681.618,
+          "host_cpu_s_gib": 926.107,
+          "drop_pct": {
+            "rc0": 19.378,
+            "rs0": 19.866
+          },
+          "witness": [],
+          "client_peak_kib": 28208,
+          "client_queue_full": 0,
+          "middle_last": {
+            "bytes_sent": 10884322,
+            "bytes_retrans": 1640520,
+            "bytes_acked": 9090334,
+            "total_retrans": 1240,
+            "timeouts": 1,
+            "recoveries": 427
+          },
+          "middle_observed": {
+            "samples": 57,
+            "recovery_samples": 33,
+            "cwnd_median": 37056,
+            "in_flight_median": 29106,
+            "pacing_rate_median": 84987,
+            "bbr_min_rtt_at_samples_0_10_30_55": [
+              "220.799µs",
+              "220.799µs",
+              "359.943904ms",
+              "359.642938ms"
+            ],
+            "tcp_info_min_rtt_first": [
+              "220.799µs"
+            ],
+            "dsack_dups_at_last_sample": 338,
+            "total_retrans_at_last_sample": 529
+          },
+          "server_peak_kib": 23164,
+          "server_queue_full": 0
+        }
+      },
+      "scenario": "transition_8MiB"
+    },
+    {
+      "run": 51603999032,
+      "title": "P1 relay up x86_64",
+      "head": "ec03e73bd870d9fda9542c54225d21b28d20402e",
+      "action": "success",
+      "artifact": 17775013547,
+      "sha256": "071232e995145808631763675629d35839125edf39b725c02757caca8d737faf",
+      "arms": {
+        "A": {
+          "status": "MEASURED",
+          "ge_from_business_syn": false,
+          "tcp_mbps": 499.594,
+          "tcp_sent": 3753771008,
+          "tcp_received": 3753771008,
+          "tx_end": "eof",
+          "rx_end": "eof",
+          "hash_match": true,
+          "tcp_exact": true,
+          "app_sndbuf": 8388608,
+          "max_tcp_gap_ms": 3.35,
+          "zero_s": 0,
+          "udp_sent": 78125,
+          "udp_missing": 0,
+          "udp_loss_pct": 0.0,
+          "udp_p99_ms": 0.179,
+          "udp_socket_drops": 0,
+          "endpoint_cpu_s_gib": 28.092,
+          "host_cpu_s_gib": 32.701,
+          "drop_pct": {
+            "rc0": 0.0,
+            "rs0": 0.0
+          },
+          "witness": [],
+          "client_peak_kib": 51176,
+          "client_queue_full": 0,
+          "server_peak_kib": 38756,
+          "server_queue_full": 0
+        },
+        "B": {
+          "status": "MEASURED",
+          "ge_from_business_syn": false,
+          "tcp_mbps": 499.624,
+          "tcp_sent": 3758227456,
+          "tcp_received": 3758227456,
+          "tx_end": "eof",
+          "rx_end": "eof",
+          "hash_match": true,
+          "tcp_exact": true,
+          "app_sndbuf": 8388608,
+          "max_tcp_gap_ms": 3.2,
+          "zero_s": 0,
+          "udp_sent": 78125,
+          "udp_missing": 0,
+          "udp_loss_pct": 0.0,
+          "udp_p99_ms": 0.17,
+          "udp_socket_drops": 0,
+          "endpoint_cpu_s_gib": 27.996,
+          "host_cpu_s_gib": 32.21,
+          "drop_pct": {
+            "rc0": 0.0,
+            "rs0": 0.0
+          },
+          "witness": [
+            "client WBD_P11_RELAY local_runs=703029 local_frames=3120282 middle_runs=0 middle_frames=0"
+          ],
+          "client_peak_kib": 55528,
+          "client_queue_full": 0,
+          "server_peak_kib": 39020,
+          "server_queue_full": 0
+        }
+      },
+      "delta_pct_B_vs_A": {
+        "tcp_window_mbps": 0.01,
+        "client_cpu_s_per_gib": -0.59,
+        "server_cpu_s_per_gib": 0.11,
+        "endpoint_cpu_s_per_gib": -0.34,
+        "host_cpu_s_per_gib": -1.5
+      },
+      "scenario": "healthy"
+    },
+    {
+      "run": 51603999014,
+      "title": "P1 GE20 FEC6 down x86_64",
+      "head": "ec03e73bd870d9fda9542c54225d21b28d20402e",
+      "action": "failure",
+      "artifact": 17775736069,
+      "sha256": "0a9e086d2a9a87a3bf66b526b44685eeaefca5f7d7ffae5d8a4c7acc5111c877",
+      "arms": {
+        "A": {
+          "status": "MEASURED_TCP_INTEGRITY_FAILURE",
+          "ge_from_business_syn": false,
+          "tcp_mbps": 0.727,
+          "tcp_sent": 11796480,
+          "tcp_received": 10843683,
+          "tx_end": "timeout",
+          "rx_end": "timeout",
+          "hash_match": false,
+          "tcp_exact": false,
+          "app_sndbuf": 8388608,
+          "max_tcp_gap_ms": 617.01,
+          "zero_s": 0,
+          "udp_sent": 78125,
+          "udp_missing": 345,
+          "udp_loss_pct": 0.4416,
+          "udp_p99_ms": 223.596,
+          "udp_socket_drops": 0,
+          "endpoint_cpu_s_gib": 394.466,
+          "host_cpu_s_gib": 525.261,
+          "drop_pct": {
+            "rc0": 19.7,
+            "rs0": 20.495
+          },
+          "witness": [],
+          "client_peak_kib": 24076,
+          "client_queue_full": 0,
+          "server_peak_kib": 26672,
+          "server_queue_full": 0,
+          "middle_last": {
+            "bytes_sent": 12842737,
+            "bytes_retrans": 1965978,
+            "bytes_acked": 10842361,
+            "total_retrans": 1486,
+            "timeouts": 1,
+            "recoveries": 589
+          },
+          "middle_observed": {
+            "samples": 57,
+            "recovery_samples": 29,
+            "cwnd_median": 64827,
+            "in_flight_median": 30429,
+            "pacing_rate_median": 90104,
+            "bbr_min_rtt_at_samples_0_10_30_55": [
+              "117.536µs",
+              "364.342014ms",
+              "362.168829ms",
+              "365.052841ms"
+            ],
+            "tcp_info_min_rtt_first": [
+              "117.536µs"
+            ],
+            "dsack_dups_at_last_sample": 555,
+            "total_retrans_at_last_sample": 788
+          }
+        }
+      },
+      "scenario": "transition_8MiB"
+    },
+    {
+      "run": 51604208774,
+      "title": "P1 GE20 FEC6 down x86_64",
+      "head": "19e26479dcd2668b1630914d188053e78d7927ea",
+      "action": "failure",
+      "artifact": 17775612309,
+      "sha256": "dbb465d51adb48be130b7c4d64b83354485fdfec54f89446b1b92320fa296865",
+      "arms": {
+        "B": {
+          "status": "MEASURED",
+          "ge_from_business_syn": false,
+          "tcp_mbps": 0.509,
+          "tcp_sent": 10223616,
+          "tcp_received": 10223616,
+          "tx_end": "eof",
+          "rx_end": "eof",
+          "hash_match": true,
+          "tcp_exact": true,
+          "app_sndbuf": 8388608,
+          "max_tcp_gap_ms": 611.42,
+          "zero_s": 0,
+          "udp_sent": 78125,
+          "udp_missing": 402,
+          "udp_loss_pct": 0.5146,
+          "udp_p99_ms": 222.214,
+          "udp_socket_drops": 0,
+          "endpoint_cpu_s_gib": 396.679,
+          "host_cpu_s_gib": 543.566,
+          "drop_pct": {
+            "rc0": 19.768,
+            "rs0": 20.213
+          },
+          "witness": [
+            "client WBD_P13_BUFFER hit=1 headroom=20 payload_bytes=1",
+            "client WBD_P11_RELAY local_runs=0 local_frames=0 middle_runs=1038 middle_frames=3108",
+            "server WBD_P14_SOCKET active=1 bytes=1",
+            "server WBD_P13_BUFFER hit=1 headroom=20 payload_bytes=1"
+          ],
+          "client_peak_kib": 25204,
+          "client_queue_full": 0,
+          "server_peak_kib": 26148,
+          "server_queue_full": 0,
+          "middle_last": {
+            "bytes_sent": 13345199,
+            "bytes_retrans": 3121582,
+            "bytes_acked": 10223617,
+            "total_retrans": 2360,
+            "timeouts": 1,
+            "recoveries": 405
+          },
+          "middle_observed": {
+            "samples": 57,
+            "recovery_samples": 36,
+            "cwnd_median": 31764,
+            "in_flight_median": 23814,
+            "pacing_rate_median": 66474,
+            "bbr_min_rtt_at_samples_0_10_30_55": [
+              "145.856µs",
+              "364.408703ms",
+              "352.882764ms",
+              "357.192188ms"
+            ],
+            "tcp_info_min_rtt_first": [
+              "145.856µs"
+            ],
+            "dsack_dups_at_last_sample": 279,
+            "total_retrans_at_last_sample": 449
+          }
+        },
+        "A": {
+          "status": "MEASURED_TCP_INTEGRITY_FAILURE",
+          "ge_from_business_syn": false,
+          "tcp_mbps": 0.653,
+          "tcp_sent": 11272192,
+          "tcp_received": 9230373,
+          "tx_end": "timeout",
+          "rx_end": "timeout",
+          "hash_match": false,
+          "tcp_exact": false,
+          "app_sndbuf": 8388608,
+          "max_tcp_gap_ms": 727.81,
+          "zero_s": 0,
+          "udp_sent": 78125,
+          "udp_missing": 370,
+          "udp_loss_pct": 0.4736,
+          "udp_p99_ms": 220.517,
+          "udp_socket_drops": 0,
+          "endpoint_cpu_s_gib": 481.775,
+          "host_cpu_s_gib": 626.663,
+          "drop_pct": {
+            "rc0": 20.025,
+            "rs0": 19.85
+          },
+          "witness": [],
+          "client_peak_kib": 23188,
+          "client_queue_full": 0,
+          "server_peak_kib": 26484,
+          "server_queue_full": 0,
+          "middle_last": {
+            "bytes_sent": 10817026,
+            "bytes_retrans": 1554900,
+            "bytes_acked": 9229051,
+            "total_retrans": 1176,
+            "timeouts": 1,
+            "recoveries": 469
+          },
+          "middle_observed": {
+            "samples": 57,
+            "recovery_samples": 29,
+            "cwnd_median": 42336,
+            "in_flight_median": 31752,
+            "pacing_rate_median": 96850,
+            "bbr_min_rtt_at_samples_0_10_30_55": [
+              "146.331µs",
+              "373.037894ms",
+              "361.209898ms",
+              "359.913505ms"
+            ],
+            "tcp_info_min_rtt_first": [
+              "146.331µs"
+            ],
+            "dsack_dups_at_last_sample": 415,
+            "total_retrans_at_last_sample": 620
+          }
+        }
+      },
+      "scenario": "transition_8MiB"
+    },
+    {
+      "run": 51604208638,
+      "title": "P1 GE20 FEC6 up x86_64",
+      "head": "19e26479dcd2668b1630914d188053e78d7927ea",
+      "action": "success",
+      "artifact": 17776075982,
+      "sha256": "7824327e8d9ea223976e07404a62d661cc2300dfe03dec5a9b9a8079b0da047f",
+      "arms": {
+        "B": {
+          "status": "MEASURED",
+          "ge_from_business_syn": false,
+          "tcp_mbps": 0.848,
+          "tcp_sent": 13107200,
+          "tcp_received": 13107200,
+          "tx_end": "eof",
+          "rx_end": "eof",
+          "hash_match": true,
+          "tcp_exact": true,
+          "app_sndbuf": 8388608,
+          "max_tcp_gap_ms": 564.35,
+          "zero_s": 0,
+          "udp_sent": 78125,
+          "udp_missing": 414,
+          "udp_loss_pct": 0.5299,
+          "udp_p99_ms": 223.995,
+          "udp_socket_drops": 0,
+          "endpoint_cpu_s_gib": 549.749,
+          "host_cpu_s_gib": 748.961,
+          "drop_pct": {
+            "rc0": 19.929,
+            "rs0": 19.905
+          },
+          "witness": [
+            "client WBD_P13_BUFFER hit=1 headroom=20 payload_bytes=1",
+            "client WBD_P11_RELAY local_runs=2768 local_frames=11655 middle_runs=0 middle_frames=0",
+            "server WBD_P13_BUFFER hit=1 headroom=20 payload_bytes=1"
+          ],
+          "client_peak_kib": 28324,
+          "client_queue_full": 0,
+          "middle_last": {
+            "bytes_sent": 15987372,
+            "bytes_retrans": 2880171,
+            "bytes_acked": 13107201,
+            "total_retrans": 2178,
+            "timeouts": 1,
+            "recoveries": 733
+          },
+          "middle_observed": {
+            "samples": 57,
+            "recovery_samples": 31,
+            "cwnd_median": 64827,
+            "in_flight_median": 35721,
+            "pacing_rate_median": 103838,
+            "bbr_min_rtt_at_samples_0_10_30_55": [
+              "213.769µs",
+              "364.588817ms",
+              "363.452971ms",
+              "358.924264ms"
+            ],
+            "tcp_info_min_rtt_first": [
+              "213.769µs"
+            ],
+            "dsack_dups_at_last_sample": 642,
+            "total_retrans_at_last_sample": 1001
+          },
+          "server_peak_kib": 23644,
+          "server_queue_full": 0
+        },
+        "A": {
+          "status": "MEASURED",
+          "ge_from_business_syn": false,
+          "tcp_mbps": 0.617,
+          "tcp_sent": 11403264,
+          "tcp_received": 11403264,
+          "tx_end": "eof",
+          "rx_end": "eof",
+          "hash_match": true,
+          "tcp_exact": true,
+          "app_sndbuf": 8388608,
+          "max_tcp_gap_ms": 736.22,
+          "zero_s": 0,
+          "udp_sent": 78125,
+          "udp_missing": 434,
+          "udp_loss_pct": 0.5555,
+          "udp_p99_ms": 224.67,
+          "udp_socket_drops": 0,
+          "endpoint_cpu_s_gib": 573.588,
+          "host_cpu_s_gib": 764.921,
+          "drop_pct": {
+            "rc0": 19.952,
+            "rs0": 19.814
+          },
+          "witness": [],
+          "client_peak_kib": 28140,
+          "client_queue_full": 0,
+          "middle_last": {
+            "bytes_sent": 13752913,
+            "bytes_retrans": 2349648,
+            "bytes_acked": 11403265,
+            "total_retrans": 1776,
+            "timeouts": 1,
+            "recoveries": 522
+          },
+          "middle_observed": {
+            "samples": 57,
+            "recovery_samples": 33,
+            "cwnd_median": 50286,
+            "in_flight_median": 26460,
+            "pacing_rate_median": 86786,
+            "bbr_min_rtt_at_samples_0_10_30_55": [
+              "251.963µs",
+              "377.162858ms",
+              "364.681379ms",
+              "358.602879ms"
+            ],
+            "tcp_info_min_rtt_first": [
+              "251.963µs"
+            ],
+            "dsack_dups_at_last_sample": 400,
+            "total_retrans_at_last_sample": 685
+          },
+          "server_peak_kib": 23716,
+          "server_queue_full": 0
+        }
+      },
+      "delta_pct_B_vs_A": {
+        "tcp_window_mbps": 37.52,
+        "client_cpu_s_per_gib": -4.42,
+        "server_cpu_s_per_gib": -3.82,
+        "endpoint_cpu_s_per_gib": -4.16,
+        "host_cpu_s_per_gib": -2.09
+      },
+      "scenario": "transition_8MiB"
+    },
+    {
+      "run": 51604204435,
+      "title": "P1 GE20 FEC6 up aarch64",
+      "head": "e57737bca708776e71ba751dc110cf957f8b2ded",
+      "action": "failure",
+      "artifact": 17775462760,
+      "sha256": "ad4c1647c518a56d05524ab94b7ba6bddde94b7756b5c60136f5eeada9ffac74",
+      "arms": {
+        "A": {
+          "status": "MEASURED",
+          "ge_from_business_syn": false,
+          "tcp_mbps": 3.087,
+          "tcp_sent": 30081024,
+          "tcp_received": 30081024,
+          "tx_end": "eof",
+          "rx_end": "eof",
+          "hash_match": true,
+          "tcp_exact": true,
+          "app_sndbuf": 8388608,
+          "max_tcp_gap_ms": 626.32,
+          "zero_s": 0,
+          "udp_sent": 78125,
+          "udp_missing": 368,
+          "udp_loss_pct": 0.471,
+          "udp_p99_ms": 222.27,
+          "udp_socket_drops": 0,
+          "endpoint_cpu_s_gib": 354.015,
+          "host_cpu_s_gib": 507.405,
+          "drop_pct": {
+            "rc0": 20.104,
+            "rs0": 19.873
+          },
+          "witness": [],
+          "client_peak_kib": 41940,
+          "client_queue_full": 0,
+          "middle_last": {
+            "bytes_sent": 43709248,
+            "bytes_retrans": 13628223,
+            "bytes_acked": 30081025,
+            "total_retrans": 10301,
+            "timeouts": 1,
+            "recoveries": 657
+          },
+          "middle_observed": {
+            "samples": 57,
+            "recovery_samples": 42,
+            "cwnd_median": 59547,
+            "in_flight_median": 35721,
+            "pacing_rate_median": 99556,
+            "bbr_min_rtt_at_samples_0_10_30_55": [
+              "196.927µs",
+              "196.927µs",
+              "359.216929ms",
+              "350.009745ms"
+            ],
+            "tcp_info_min_rtt_first": [
+              "196.927µs"
+            ],
+            "dsack_dups_at_last_sample": 3999,
+            "total_retrans_at_last_sample": 8178
+          },
+          "server_peak_kib": 33856,
+          "server_queue_full": 0
+        },
+        "B": {
+          "status": "MEASURED_TCP_INTEGRITY_FAILURE",
+          "ge_from_business_syn": false,
+          "tcp_mbps": 0.964,
+          "tcp_sent": 14024704,
+          "tcp_received": 12889989,
+          "tx_end": "timeout",
+          "rx_end": "timeout",
+          "hash_match": false,
+          "tcp_exact": false,
+          "app_sndbuf": 8388608,
+          "max_tcp_gap_ms": 636.36,
+          "zero_s": 0,
+          "udp_sent": 78125,
+          "udp_missing": 357,
+          "udp_loss_pct": 0.457,
+          "udp_p99_ms": 223.253,
+          "udp_socket_drops": 0,
+          "endpoint_cpu_s_gib": 495.547,
+          "host_cpu_s_gib": 723.252,
+          "drop_pct": {
+            "rc0": 19.732,
+            "rs0": 19.824
+          },
+          "witness": [
+            "client WBD_P13_BUFFER hit=1 headroom=20 payload_bytes=1",
+            "client WBD_P11_RELAY local_runs=3018 local_frames=12529 middle_runs=0 middle_frames=0",
+            "server WBD_P13_BUFFER hit=1 headroom=20 payload_bytes=1"
+          ],
+          "client_peak_kib": 27076,
+          "client_queue_full": 0,
+          "middle_last": {
+            "bytes_sent": 15574357,
+            "bytes_retrans": 2647323,
+            "bytes_acked": 12888667,
+            "total_retrans": 2001,
+            "timeouts": 1,
+            "recoveries": 611
+          },
+          "middle_observed": {
+            "samples": 57,
+            "recovery_samples": 36,
+            "cwnd_median": 54255,
+            "in_flight_median": 39690,
+            "pacing_rate_median": 110082,
+            "bbr_min_rtt_at_samples_0_10_30_55": [
+              "219.528µs",
+              "374.163138ms",
+              "361.502262ms",
+              "361.236157ms"
+            ],
+            "tcp_info_min_rtt_first": [
+              "219.528µs"
+            ],
+            "dsack_dups_at_last_sample": 850,
+            "total_retrans_at_last_sample": 1220
+          },
+          "server_peak_kib": 22464,
+          "server_queue_full": 0
+        }
+      },
+      "scenario": "transition_8MiB"
+    },
+    {
+      "run": 51604204518,
+      "title": "P1 GE20 FEC6 down aarch64",
+      "head": "e57737bca708776e71ba751dc110cf957f8b2ded",
+      "action": "failure",
+      "artifact": 17774818277,
+      "sha256": "f8792773c4fe64be71ad755c2ff9f100e1de63be5ef6a234975a4d3dea3a7752",
+      "arms": {
+        "A": {
+          "status": "MEASURED_TCP_INTEGRITY_FAILURE",
+          "ge_from_business_syn": false,
+          "tcp_mbps": 0.655,
+          "tcp_sent": 11141120,
+          "tcp_received": 9157806,
+          "tx_end": "timeout",
+          "rx_end": "timeout",
+          "hash_match": false,
+          "tcp_exact": false,
+          "app_sndbuf": 8388608,
+          "max_tcp_gap_ms": 736.44,
+          "zero_s": 0,
+          "udp_sent": 78125,
+          "udp_missing": 376,
+          "udp_loss_pct": 0.4813,
+          "udp_p99_ms": 221.854,
+          "udp_socket_drops": 0,
+          "endpoint_cpu_s_gib": 201.503,
+          "host_cpu_s_gib": 358.871,
+          "drop_pct": {
+            "rc0": 20.233,
+            "rs0": 19.876
+          },
+          "witness": [],
+          "client_peak_kib": 21884,
+          "client_queue_full": 0,
+          "server_peak_kib": 24828,
+          "server_queue_full": 0,
+          "middle_last": {
+            "bytes_sent": 10700425,
+            "bytes_retrans": 1501605,
+            "bytes_acked": 9144577,
+            "total_retrans": 1135,
+            "timeouts": 1,
+            "recoveries": 438
+          },
+          "middle_observed": {
+            "samples": 57,
+            "recovery_samples": 30,
+            "cwnd_median": 51597,
+            "in_flight_median": 35721,
+            "pacing_rate_median": 99705,
+            "bbr_min_rtt_at_samples_0_10_30_55": [
+              "124.129µs",
+              "365.593635ms",
+              "359.608776ms",
+              "354.87301ms"
+            ],
+            "tcp_info_min_rtt_first": [
+              "124.129µs"
+            ],
+            "dsack_dups_at_last_sample": 391,
+            "total_retrans_at_last_sample": 610
+          }
+        }
+      },
+      "scenario": "transition_8MiB"
+    },
+    {
+      "run": 51604571034,
+      "title": "P1 GE20 FEC6 down x86_64",
+      "head": "863d96ec7c34730e3dc8f936eec1c3f1e88fc083",
+      "action": "success",
+      "artifact": 17776247016,
+      "sha256": "4a15c3a7f5a41136422789e6e70eb36ae8ed357c891cfc1ce653cb1c5920e7c9",
+      "arms": {
+        "B": {
+          "status": "MEASURED",
+          "ge_from_business_syn": false,
+          "tcp_mbps": 0.537,
+          "tcp_sent": 5111808,
+          "tcp_received": 5111808,
+          "tx_end": "eof",
+          "rx_end": "eof",
+          "hash_match": true,
+          "tcp_exact": true,
+          "app_sndbuf": 262144,
+          "max_tcp_gap_ms": 598.13,
+          "zero_s": 0,
+          "udp_sent": 78125,
+          "udp_missing": 356,
+          "udp_loss_pct": 0.4557,
+          "udp_p99_ms": 220.34,
+          "udp_socket_drops": 0,
+          "endpoint_cpu_s_gib": 443.03,
+          "host_cpu_s_gib": 628.92,
+          "drop_pct": {
+            "rc0": 19.822,
+            "rs0": 20.834
+          },
+          "witness": [
+            "client WBD_P13_BUFFER hit=1 headroom=20 payload_bytes=1",
+            "client WBD_P11_RELAY local_runs=0 local_frames=0 middle_runs=257 middle_frames=549",
+            "server WBD_P14_SOCKET active=1 bytes=1",
+            "server WBD_P13_BUFFER hit=1 headroom=20 payload_bytes=1"
+          ],
+          "client_peak_kib": 23272,
+          "client_queue_full": 0,
+          "server_peak_kib": 25128,
+          "server_queue_full": 0,
+          "middle_last": {
+            "bytes_sent": 5864596,
+            "bytes_retrans": 752787,
+            "bytes_acked": 5111809,
+            "total_retrans": 569,
+            "timeouts": 1,
+            "recoveries": 253
+          },
+          "middle_observed": {
+            "samples": 57,
+            "recovery_samples": 34,
+            "cwnd_median": 41013,
+            "in_flight_median": 27783,
+            "pacing_rate_median": 84305,
+            "bbr_min_rtt_at_samples_0_10_30_55": [
+              "160.417µs",
+              "368.565617ms",
+              "353.408186ms",
+              "362.059867ms"
+            ],
+            "tcp_info_min_rtt_first": [
+              "160.417µs"
+            ],
+            "dsack_dups_at_last_sample": 287,
+            "total_retrans_at_last_sample": 418
+          }
+        },
+        "A": {
+          "status": "MEASURED",
+          "ge_from_business_syn": false,
+          "tcp_mbps": 0.563,
+          "tcp_sent": 5242880,
+          "tcp_received": 5242880,
+          "tx_end": "eof",
+          "rx_end": "eof",
+          "hash_match": true,
+          "tcp_exact": true,
+          "app_sndbuf": 262144,
+          "max_tcp_gap_ms": 599.73,
+          "zero_s": 0,
+          "udp_sent": 78125,
+          "udp_missing": 430,
+          "udp_loss_pct": 0.5504,
+          "udp_p99_ms": 218.439,
+          "udp_socket_drops": 0,
+          "endpoint_cpu_s_gib": 410.636,
+          "host_cpu_s_gib": 589.59,
+          "drop_pct": {
+            "rc0": 19.878,
+            "rs0": 20.799
+          },
+          "witness": [],
+          "client_peak_kib": 23956,
+          "client_queue_full": 0,
+          "server_peak_kib": 25384,
+          "server_queue_full": 0,
+          "middle_last": {
+            "bytes_sent": 6113427,
+            "bytes_retrans": 870546,
+            "bytes_acked": 5242881,
+            "total_retrans": 659,
+            "timeouts": 1,
+            "recoveries": 258
+          },
+          "middle_observed": {
+            "samples": 57,
+            "recovery_samples": 34,
+            "cwnd_median": 44982,
+            "in_flight_median": 29106,
+            "pacing_rate_median": 86622,
+            "bbr_min_rtt_at_samples_0_10_30_55": [
+              "120.92µs",
+              "371.040069ms",
+              "365.49007ms",
+              "375.794745ms"
+            ],
+            "tcp_info_min_rtt_first": [
+              "120.92µs"
+            ],
+            "dsack_dups_at_last_sample": 343,
+            "total_retrans_at_last_sample": 504
+          }
+        }
+      },
+      "delta_pct_B_vs_A": {
+        "tcp_window_mbps": -4.72,
+        "client_cpu_s_per_gib": 9.32,
+        "server_cpu_s_per_gib": 6.92,
+        "endpoint_cpu_s_per_gib": 7.89,
+        "host_cpu_s_per_gib": 6.67
+      },
+      "scenario": "transition_256KiB"
+    },
+    {
+      "run": 51604571019,
+      "title": "P1 GE20 FEC6 up x86_64",
+      "head": "863d96ec7c34730e3dc8f936eec1c3f1e88fc083",
+      "action": "success",
+      "artifact": 17775709524,
+      "sha256": "d5b3ce321d651b31f9fe485203d6ce415aa517b54802374fe58470d876834bef",
+      "arms": {
+        "B": {
+          "status": "MEASURED",
+          "ge_from_business_syn": false,
+          "tcp_mbps": 0.73,
+          "tcp_sent": 7012352,
+          "tcp_received": 7012352,
+          "tx_end": "eof",
+          "rx_end": "eof",
+          "hash_match": true,
+          "tcp_exact": true,
+          "app_sndbuf": 262144,
+          "max_tcp_gap_ms": 532.02,
+          "zero_s": 0,
+          "udp_sent": 78125,
+          "udp_missing": 347,
+          "udp_loss_pct": 0.4442,
+          "udp_p99_ms": 225.551,
+          "udp_socket_drops": 0,
+          "endpoint_cpu_s_gib": 528.413,
+          "host_cpu_s_gib": 747.118,
+          "drop_pct": {
+            "rc0": 19.607,
+            "rs0": 19.855
+          },
+          "witness": [
+            "client WBD_P13_BUFFER hit=1 headroom=20 payload_bytes=1",
+            "client WBD_P11_RELAY local_runs=1433 local_frames=6202 middle_runs=0 middle_frames=0",
+            "server WBD_P13_BUFFER hit=1 headroom=20 payload_bytes=1"
+          ],
+          "client_peak_kib": 28416,
+          "client_queue_full": 0,
+          "middle_last": {
+            "bytes_sent": 8708439,
+            "bytes_retrans": 1696086,
+            "bytes_acked": 7012353,
+            "total_retrans": 1282,
+            "timeouts": 1,
+            "recoveries": 335
+          },
+          "middle_observed": {
+            "samples": 57,
+            "recovery_samples": 40,
+            "cwnd_median": 50274,
+            "in_flight_median": 31752,
+            "pacing_rate_median": 109699,
+            "bbr_min_rtt_at_samples_0_10_30_55": [
+              "235.61µs",
+              "235.61µs",
+              "357.380051ms",
+              "355.030846ms"
+            ],
+            "tcp_info_min_rtt_first": [
+              "235.61µs"
+            ],
+            "dsack_dups_at_last_sample": 585,
+            "total_retrans_at_last_sample": 825
+          },
+          "server_peak_kib": 23068,
+          "server_queue_full": 0
+        },
+        "A": {
+          "status": "MEASURED",
+          "ge_from_business_syn": false,
+          "tcp_mbps": 0.734,
+          "tcp_sent": 6946816,
+          "tcp_received": 6946816,
+          "tx_end": "eof",
+          "rx_end": "eof",
+          "hash_match": true,
+          "tcp_exact": true,
+          "app_sndbuf": 262144,
+          "max_tcp_gap_ms": 757.93,
+          "zero_s": 0,
+          "udp_sent": 78125,
+          "udp_missing": 467,
+          "udp_loss_pct": 0.5978,
+          "udp_p99_ms": 220.578,
+          "udp_socket_drops": 0,
+          "endpoint_cpu_s_gib": 542.836,
+          "host_cpu_s_gib": 758.005,
+          "drop_pct": {
+            "rc0": 19.97,
+            "rs0": 19.961
+          },
+          "witness": [],
+          "client_peak_kib": 27392,
+          "client_queue_full": 0,
+          "middle_last": {
+            "bytes_sent": 8203667,
+            "bytes_retrans": 1256850,
+            "bytes_acked": 6946817,
+            "total_retrans": 950,
+            "timeouts": 1,
+            "recoveries": 357
+          },
+          "middle_observed": {
+            "samples": 57,
+            "recovery_samples": 34,
+            "cwnd_median": 66150,
+            "in_flight_median": 37044,
+            "pacing_rate_median": 108607,
+            "bbr_min_rtt_at_samples_0_10_30_55": [
+              "217.515µs",
+              "217.515µs",
+              "356.277307ms",
+              "352.641975ms"
+            ],
+            "tcp_info_min_rtt_first": [
+              "217.515µs"
+            ],
+            "dsack_dups_at_last_sample": 496,
+            "total_retrans_at_last_sample": 726
+          },
+          "server_peak_kib": 23144,
+          "server_queue_full": 0
+        }
+      },
+      "delta_pct_B_vs_A": {
+        "tcp_window_mbps": -0.43,
+        "client_cpu_s_per_gib": -2.42,
+        "server_cpu_s_per_gib": -2.98,
+        "endpoint_cpu_s_per_gib": -2.66,
+        "host_cpu_s_per_gib": -1.44
+      },
+      "scenario": "transition_256KiB"
+    },
+    {
+      "run": 51604567412,
+      "title": "P1 GE20 FEC6 down aarch64",
+      "head": "1ebc0c0cef3bbd8506f57af1f3111ee197be5f81",
+      "action": "success",
+      "artifact": 17776565954,
+      "sha256": "99293dda2056234308bd0e6049bfc8239c0adfddf6cd948451c3294276ce1fb6",
+      "arms": {
+        "A": {
+          "status": "MEASURED",
+          "ge_from_business_syn": false,
+          "tcp_mbps": 0.664,
+          "tcp_sent": 6946816,
+          "tcp_received": 6946816,
+          "tx_end": "eof",
+          "rx_end": "eof",
+          "hash_match": true,
+          "tcp_exact": true,
+          "app_sndbuf": 262144,
+          "max_tcp_gap_ms": 1063.42,
+          "zero_s": 0,
+          "udp_sent": 78125,
+          "udp_missing": 380,
+          "udp_loss_pct": 0.4864,
+          "udp_p99_ms": 229.116,
+          "udp_socket_drops": 0,
+          "endpoint_cpu_s_gib": 464.862,
+          "host_cpu_s_gib": 785.407,
+          "drop_pct": {
+            "rc0": 19.805,
+            "rs0": 19.413
+          },
+          "witness": [],
+          "client_peak_kib": 21852,
+          "client_queue_full": 0,
+          "server_peak_kib": 23948,
+          "server_queue_full": 0,
+          "middle_last": {
+            "bytes_sent": 8186468,
+            "bytes_retrans": 1239651,
+            "bytes_acked": 6946817,
+            "total_retrans": 937,
+            "timeouts": 1,
+            "recoveries": 385
+          },
+          "middle_observed": {
+            "samples": 57,
+            "recovery_samples": 33,
+            "cwnd_median": 56070,
+            "in_flight_median": 33075,
+            "pacing_rate_median": 92517,
+            "bbr_min_rtt_at_samples_0_10_30_55": [
+              "216.043µs",
+              "374.951951ms",
+              "361.230241ms",
+              "356.021751ms"
+            ],
+            "tcp_info_min_rtt_first": [
+              "216.043µs"
+            ],
+            "dsack_dups_at_last_sample": 487,
+            "total_retrans_at_last_sample": 687
+          }
+        },
+        "B": {
+          "status": "MEASURED",
+          "ge_from_business_syn": false,
+          "tcp_mbps": 0.641,
+          "tcp_sent": 5832704,
+          "tcp_received": 5832704,
+          "tx_end": "eof",
+          "rx_end": "eof",
+          "hash_match": true,
+          "tcp_exact": true,
+          "app_sndbuf": 262144,
+          "max_tcp_gap_ms": 727.35,
+          "zero_s": 0,
+          "udp_sent": 78125,
+          "udp_missing": 427,
+          "udp_loss_pct": 0.5466,
+          "udp_p99_ms": 222.461,
+          "udp_socket_drops": 0,
+          "endpoint_cpu_s_gib": 445.005,
+          "host_cpu_s_gib": 707.869,
+          "drop_pct": {
+            "rc0": 20.116,
+            "rs0": 19.923
+          },
+          "witness": [
+            "client WBD_P13_BUFFER hit=1 headroom=20 payload_bytes=1",
+            "client WBD_P11_RELAY local_runs=0 local_frames=0 middle_runs=427 middle_frames=1030",
+            "server WBD_P14_SOCKET active=1 bytes=1",
+            "server WBD_P13_BUFFER hit=1 headroom=20 payload_bytes=1"
+          ],
+          "client_peak_kib": 22292,
+          "client_queue_full": 0,
+          "server_peak_kib": 24576,
+          "server_queue_full": 0,
+          "middle_last": {
+            "bytes_sent": 7011498,
+            "bytes_retrans": 1178793,
+            "bytes_acked": 5832705,
+            "total_retrans": 892,
+            "timeouts": 2,
+            "recoveries": 269
+          },
+          "middle_observed": {
+            "samples": 57,
+            "recovery_samples": 34,
+            "cwnd_median": 37056,
+            "in_flight_median": 27783,
+            "pacing_rate_median": 81106,
+            "bbr_min_rtt_at_samples_0_10_30_55": [
+              "147.552µs",
+              "368.04641ms",
+              "358.246298ms",
+              "355.802235ms"
+            ],
+            "tcp_info_min_rtt_first": [
+              "147.552µs"
+            ],
+            "dsack_dups_at_last_sample": 457,
+            "total_retrans_at_last_sample": 654
+          }
+        }
+      },
+      "delta_pct_B_vs_A": {
+        "tcp_window_mbps": -3.49,
+        "client_cpu_s_per_gib": -6.9,
+        "server_cpu_s_per_gib": -2.6,
+        "endpoint_cpu_s_per_gib": -4.27,
+        "host_cpu_s_per_gib": -9.87
+      },
+      "scenario": "transition_256KiB"
+    },
+    {
+      "run": 51604567404,
+      "title": "P1 GE20 FEC6 up aarch64",
+      "head": "1ebc0c0cef3bbd8506f57af1f3111ee197be5f81",
+      "action": "success",
+      "artifact": 17776170947,
+      "sha256": "1dbaf6f0fdd00ca6df39e51ae7f9437db4e6f18a33dfdbc98b242ed474bb5732",
+      "arms": {
+        "A": {
+          "status": "MEASURED",
+          "ge_from_business_syn": false,
+          "tcp_mbps": 0.802,
+          "tcp_sent": 7405568,
+          "tcp_received": 7405568,
+          "tx_end": "eof",
+          "rx_end": "eof",
+          "hash_match": true,
+          "tcp_exact": true,
+          "app_sndbuf": 262144,
+          "max_tcp_gap_ms": 568.02,
+          "zero_s": 0,
+          "udp_sent": 78125,
+          "udp_missing": 388,
+          "udp_loss_pct": 0.4966,
+          "udp_p99_ms": 228.056,
+          "udp_socket_drops": 0,
+          "endpoint_cpu_s_gib": 488.522,
+          "host_cpu_s_gib": 741.438,
+          "drop_pct": {
+            "rc0": 20.624,
+            "rs0": 20.05
+          },
+          "witness": [],
+          "client_peak_kib": 26208,
+          "client_queue_full": 0,
+          "middle_last": {
+            "bytes_sent": 9085779,
+            "bytes_retrans": 1680210,
+            "bytes_acked": 7405569,
+            "total_retrans": 1270,
+            "timeouts": 1,
+            "recoveries": 411
+          },
+          "middle_observed": {
+            "samples": 57,
+            "recovery_samples": 40,
+            "cwnd_median": 58740,
+            "in_flight_median": 37044,
+            "pacing_rate_median": 125231,
+            "bbr_min_rtt_at_samples_0_10_30_55": [
+              "229.217µs",
+              "229.217µs",
+              "359.753557ms",
+              "363.361619ms"
+            ],
+            "tcp_info_min_rtt_first": [
+              "229.217µs"
+            ],
+            "dsack_dups_at_last_sample": 616,
+            "total_retrans_at_last_sample": 945
+          },
+          "server_peak_kib": 21740,
+          "server_queue_full": 0
+        },
+        "B": {
+          "status": "MEASURED",
+          "ge_from_business_syn": false,
+          "tcp_mbps": 0.387,
+          "tcp_sent": 4325376,
+          "tcp_received": 4325376,
+          "tx_end": "eof",
+          "rx_end": "eof",
+          "hash_match": true,
+          "tcp_exact": true,
+          "app_sndbuf": 262144,
+          "max_tcp_gap_ms": 991.67,
+          "zero_s": 0,
+          "udp_sent": 78125,
+          "udp_missing": 340,
+          "udp_loss_pct": 0.4352,
+          "udp_p99_ms": 226.426,
+          "udp_socket_drops": 0,
+          "endpoint_cpu_s_gib": 479.446,
+          "host_cpu_s_gib": 747.602,
+          "drop_pct": {
+            "rc0": 20.291,
+            "rs0": 19.722
+          },
+          "witness": [
+            "client WBD_P13_BUFFER hit=1 headroom=20 payload_bytes=1",
+            "client WBD_P11_RELAY local_runs=829 local_frames=3729 middle_runs=0 middle_frames=0",
+            "server WBD_P13_BUFFER hit=1 headroom=20 payload_bytes=1"
+          ],
+          "client_peak_kib": 26468,
+          "client_queue_full": 0,
+          "middle_last": {
+            "bytes_sent": 4980262,
+            "bytes_retrans": 654885,
+            "bytes_acked": 4325377,
+            "total_retrans": 496,
+            "timeouts": 1,
+            "recoveries": 233
+          },
+          "middle_observed": {
+            "samples": 57,
+            "recovery_samples": 28,
+            "cwnd_median": 33087,
+            "in_flight_median": 15876,
+            "pacing_rate_median": 40261,
+            "bbr_min_rtt_at_samples_0_10_30_55": [
+              "206.467µs",
+              "390.97129ms",
+              "362.498989ms",
+              "366.655886ms"
+            ],
+            "tcp_info_min_rtt_first": [
+              "206.467µs"
+            ],
+            "dsack_dups_at_last_sample": 190,
+            "total_retrans_at_last_sample": 302
+          },
+          "server_peak_kib": 20856,
+          "server_queue_full": 0
+        }
+      },
+      "delta_pct_B_vs_A": {
+        "tcp_window_mbps": -51.71,
+        "client_cpu_s_per_gib": 2.33,
+        "server_cpu_s_per_gib": -7.8,
+        "endpoint_cpu_s_per_gib": -1.86,
+        "host_cpu_s_per_gib": 0.83
+      },
+      "scenario": "transition_256KiB"
+    },
+    {
+      "run": 51605070235,
+      "title": "P1 GE20 FEC6 up x86_64",
+      "head": "4dd1ed156798b98214b42e38c871ad6f10adee0e",
+      "action": "success",
+      "artifact": 17775951592,
+      "sha256": "af86867611355ff16fb35f8bc2aa667ae4ba0fe97e224bd5383469ccd3838b25",
+      "arms": {
+        "B": {
+          "status": "MEASURED",
+          "ge_from_business_syn": true,
+          "tcp_mbps": 133.894,
+          "tcp_sent": 1009909760,
+          "tcp_received": 1009909760,
+          "tx_end": "eof",
+          "rx_end": "eof",
+          "hash_match": true,
+          "tcp_exact": true,
+          "app_sndbuf": 262144,
+          "max_tcp_gap_ms": 787.57,
+          "zero_s": 0,
+          "udp_sent": 78125,
+          "udp_missing": 80,
+          "udp_loss_pct": 0.1024,
+          "udp_p99_ms": 219.132,
+          "udp_socket_drops": 0,
+          "endpoint_cpu_s_gib": 114.195,
+          "host_cpu_s_gib": 124.693,
+          "drop_pct": {
+            "rc0": 19.992,
+            "rs0": 19.989
+          },
+          "witness": [
+            "client WBD_P13_BUFFER hit=1 headroom=20 payload_bytes=1",
+            "client WBD_P11_RELAY local_runs=131494 local_frames=777722 middle_runs=0 middle_frames=0",
+            "server WBD_P13_BUFFER hit=1 headroom=20 payload_bytes=1"
+          ],
+          "client_peak_kib": 101544,
+          "client_queue_full": 0,
+          "middle_last": {
+            "bytes_sent": 1010286816,
+            "bytes_retrans": 377055,
+            "bytes_acked": 1009909761,
+            "total_retrans": 285,
+            "timeouts": 1,
+            "recoveries": 26
+          },
+          "middle_observed": {
+            "samples": 57,
+            "recovery_samples": 17,
+            "cwnd_median": 14906610,
+            "in_flight_median": 6972210,
+            "pacing_rate_median": 20994704,
+            "bbr_min_rtt_at_samples_0_10_30_55": [
+              "377.968518ms",
+              "349.07313ms",
+              "348.9743ms",
+              "340.98213ms"
+            ],
+            "tcp_info_min_rtt_first": [
+              "364.442204ms"
+            ],
+            "dsack_dups_at_last_sample": 27,
+            "total_retrans_at_last_sample": 277
+          },
+          "server_peak_kib": 79560,
+          "server_queue_full": 0
+        },
+        "A": {
+          "status": "MEASURED",
+          "ge_from_business_syn": true,
+          "tcp_mbps": 131.137,
+          "tcp_sent": 989069312,
+          "tcp_received": 989069312,
+          "tx_end": "eof",
+          "rx_end": "eof",
+          "hash_match": true,
+          "tcp_exact": true,
+          "app_sndbuf": 262144,
+          "max_tcp_gap_ms": 764.34,
+          "zero_s": 0,
+          "udp_sent": 78125,
+          "udp_missing": 64,
+          "udp_loss_pct": 0.0819,
+          "udp_p99_ms": 219.39,
+          "udp_socket_drops": 0,
+          "endpoint_cpu_s_gib": 114.811,
+          "host_cpu_s_gib": 123.805,
+          "drop_pct": {
+            "rc0": 20.063,
+            "rs0": 20.003
+          },
+          "witness": [],
+          "client_peak_kib": 103860,
+          "client_queue_full": 0,
+          "middle_last": {
+            "bytes_sent": 989283639,
+            "bytes_retrans": 214326,
+            "bytes_acked": 989069313,
+            "total_retrans": 162,
+            "timeouts": 2,
+            "recoveries": 19
+          },
+          "middle_observed": {
+            "samples": 57,
+            "recovery_samples": 9,
+            "cwnd_median": 14794470,
+            "in_flight_median": 7054236,
+            "pacing_rate_median": 25206569,
+            "bbr_min_rtt_at_samples_0_10_30_55": [
+              "384.545462ms",
+              "349.905059ms",
+              "351.823117ms",
+              "349.959216ms"
+            ],
+            "tcp_info_min_rtt_first": [],
+            "dsack_dups_at_last_sample": 20,
+            "total_retrans_at_last_sample": 139
+          },
+          "server_peak_kib": 77480,
+          "server_queue_full": 0
+        }
+      },
+      "delta_pct_B_vs_A": {
+        "tcp_window_mbps": 2.1,
+        "client_cpu_s_per_gib": -0.68,
+        "server_cpu_s_per_gib": -0.33,
+        "endpoint_cpu_s_per_gib": -0.54,
+        "host_cpu_s_per_gib": 0.72
+      },
+      "scenario": "sustained_ge20"
+    },
+    {
+      "run": 51605070168,
+      "title": "P1 GE20 FEC6 down x86_64",
+      "head": "4dd1ed156798b98214b42e38c871ad6f10adee0e",
+      "action": "success",
+      "artifact": 17775978553,
+      "sha256": "9104ce4a97f1a50adac699790f565d4ef44bec6b79bc6c9810b874d46fb72c27",
+      "arms": {
+        "B": {
+          "status": "MEASURED",
+          "ge_from_business_syn": true,
+          "tcp_mbps": 267.855,
+          "tcp_sent": 2044854272,
+          "tcp_received": 2044854272,
+          "tx_end": "eof",
+          "rx_end": "eof",
+          "hash_match": true,
+          "tcp_exact": true,
+          "app_sndbuf": 262144,
+          "max_tcp_gap_ms": 860.52,
+          "zero_s": 0,
+          "udp_sent": 78125,
+          "udp_missing": 121,
+          "udp_loss_pct": 0.1549,
+          "udp_p99_ms": 219.566,
+          "udp_socket_drops": 0,
+          "endpoint_cpu_s_gib": 53.144,
+          "host_cpu_s_gib": 58.784,
+          "drop_pct": {
+            "rc0": 20.099,
+            "rs0": 19.932
+          },
+          "witness": [
+            "client WBD_P13_BUFFER hit=1 headroom=20 payload_bytes=1",
+            "client WBD_P11_RELAY local_runs=0 local_frames=0 middle_runs=235250 middle_frames=1176358",
+            "server WBD_P14_SOCKET active=1 bytes=1",
+            "server WBD_P13_BUFFER hit=1 headroom=20 payload_bytes=1"
+          ],
+          "client_peak_kib": 151756,
+          "client_queue_full": 0,
+          "server_peak_kib": 155216,
+          "server_queue_full": 0,
+          "middle_last": {
+            "bytes_sent": 2046313542,
+            "bytes_retrans": 1459269,
+            "bytes_acked": 2044854273,
+            "total_retrans": 1104,
+            "timeouts": 0,
+            "recoveries": 43
+          },
+          "middle_observed": {
+            "samples": 57,
+            "recovery_samples": 40,
+            "cwnd_median": 27757863,
+            "in_flight_median": 14686623,
+            "pacing_rate_median": 42770317,
+            "bbr_min_rtt_at_samples_0_10_30_55": [
+              "372.928723ms",
+              "349.503653ms",
+              "346.534557ms",
+              "349.179549ms"
+            ],
+            "tcp_info_min_rtt_first": [
+              "375.418405ms"
+            ],
+            "dsack_dups_at_last_sample": 100,
+            "total_retrans_at_last_sample": 1060
+          }
+        },
+        "A": {
+          "status": "MEASURED",
+          "ge_from_business_syn": true,
+          "tcp_mbps": 262.064,
+          "tcp_sent": 1992818688,
+          "tcp_received": 1992818688,
+          "tx_end": "eof",
+          "rx_end": "eof",
+          "hash_match": true,
+          "tcp_exact": true,
+          "app_sndbuf": 262144,
+          "max_tcp_gap_ms": 756.11,
+          "zero_s": 0,
+          "udp_sent": 78125,
+          "udp_missing": 98,
+          "udp_loss_pct": 0.1254,
+          "udp_p99_ms": 220.986,
+          "udp_socket_drops": 0,
+          "endpoint_cpu_s_gib": 53.553,
+          "host_cpu_s_gib": 58.998,
+          "drop_pct": {
+            "rc0": 20.022,
+            "rs0": 19.971
+          },
+          "witness": [],
+          "client_peak_kib": 164084,
+          "client_queue_full": 2,
+          "server_peak_kib": 150296,
+          "server_queue_full": 0,
+          "middle_last": {
+            "bytes_sent": 1994434072,
+            "bytes_retrans": 1615383,
+            "bytes_acked": 1992818689,
+            "total_retrans": 1222,
+            "timeouts": 0,
+            "recoveries": 45
+          },
+          "middle_observed": {
+            "samples": 57,
+            "recovery_samples": 37,
+            "cwnd_median": 27715527,
+            "in_flight_median": 14440545,
+            "pacing_rate_median": 41082048,
+            "bbr_min_rtt_at_samples_0_10_30_55": [
+              "365.490962ms",
+              "349.45458ms",
+              "348.731993ms",
+              "348.265503ms"
+            ],
+            "tcp_info_min_rtt_first": [
+              "365.943436ms"
+            ],
+            "dsack_dups_at_last_sample": 113,
+            "total_retrans_at_last_sample": 1190
+          }
+        }
+      },
+      "delta_pct_B_vs_A": {
+        "tcp_window_mbps": 2.21,
+        "client_cpu_s_per_gib": -1.0,
+        "server_cpu_s_per_gib": -0.59,
+        "endpoint_cpu_s_per_gib": -0.76,
+        "host_cpu_s_per_gib": -0.36
+      },
+      "scenario": "sustained_ge20"
+    },
+    {
+      "run": 51605062750,
+      "title": "P1 GE20 FEC6 up aarch64",
+      "head": "c89b625f9c645b80233e639fe0eee4f9aef29a90",
+      "action": "success",
+      "artifact": 17774589503,
+      "sha256": "fb094d7790a55753fb14783956023dc53a48bbedb718790d3e92f900534e3895",
+      "arms": {
+        "A": {
+          "status": "MEASURED",
+          "ge_from_business_syn": true,
+          "tcp_mbps": 196.223,
+          "tcp_sent": 1481244672,
+          "tcp_received": 1481244672,
+          "tx_end": "eof",
+          "rx_end": "eof",
+          "hash_match": true,
+          "tcp_exact": true,
+          "app_sndbuf": 262144,
+          "max_tcp_gap_ms": 1150.22,
+          "zero_s": 0,
+          "udp_sent": 78125,
+          "udp_missing": 106,
+          "udp_loss_pct": 0.1357,
+          "udp_p99_ms": 217.345,
+          "udp_socket_drops": 0,
+          "endpoint_cpu_s_gib": 78.947,
+          "host_cpu_s_gib": 87.336,
+          "drop_pct": {
+            "rc0": 19.962,
+            "rs0": 19.923
+          },
+          "witness": [],
+          "client_peak_kib": 125044,
+          "client_queue_full": 0,
+          "middle_last": {
+            "bytes_sent": 1481662741,
+            "bytes_retrans": 418068,
+            "bytes_acked": 1481244673,
+            "total_retrans": 317,
+            "timeouts": 1,
+            "recoveries": 32
+          },
+          "middle_observed": {
+            "samples": 57,
+            "recovery_samples": 17,
+            "cwnd_median": 21488160,
+            "in_flight_median": 10529757,
+            "pacing_rate_median": 30509069,
+            "bbr_min_rtt_at_samples_0_10_30_55": [
+              "379.926172ms",
+              "349.404599ms",
+              "348.760091ms",
+              "347.416006ms"
+            ],
+            "tcp_info_min_rtt_first": [
+              "378.935968ms"
+            ],
+            "dsack_dups_at_last_sample": 20,
+            "total_retrans_at_last_sample": 257
+          },
+          "server_peak_kib": 93896,
+          "server_queue_full": 0
+        },
+        "B": {
+          "status": "MEASURED",
+          "ge_from_business_syn": true,
+          "tcp_mbps": 201.661,
+          "tcp_sent": 1519910912,
+          "tcp_received": 1519910912,
+          "tx_end": "eof",
+          "rx_end": "eof",
+          "hash_match": true,
+          "tcp_exact": true,
+          "app_sndbuf": 262144,
+          "max_tcp_gap_ms": 761.78,
+          "zero_s": 0,
+          "udp_sent": 78125,
+          "udp_missing": 87,
+          "udp_loss_pct": 0.1114,
+          "udp_p99_ms": 221.676,
+          "udp_socket_drops": 0,
+          "endpoint_cpu_s_gib": 77.993,
+          "host_cpu_s_gib": 85.472,
+          "drop_pct": {
+            "rc0": 19.93,
+            "rs0": 19.989
+          },
+          "witness": [
+            "client WBD_P13_BUFFER hit=1 headroom=20 payload_bytes=1",
+            "client WBD_P11_RELAY local_runs=198979 local_frames=1164104 middle_runs=0 middle_frames=0",
+            "server WBD_P13_BUFFER hit=1 headroom=20 payload_bytes=1"
+          ],
+          "client_peak_kib": 123588,
+          "client_queue_full": 0,
+          "middle_last": {
+            "bytes_sent": 1520339565,
+            "bytes_retrans": 428652,
+            "bytes_acked": 1519910913,
+            "total_retrans": 324,
+            "timeouts": 0,
+            "recoveries": 30
+          },
+          "middle_observed": {
+            "samples": 57,
+            "recovery_samples": 15,
+            "cwnd_median": 21853950,
+            "in_flight_median": 10982223,
+            "pacing_rate_median": 30666823,
+            "bbr_min_rtt_at_samples_0_10_30_55": [
+              "399.048974ms",
+              "342.938111ms",
+              "347.593046ms",
+              "352.093028ms"
+            ],
+            "tcp_info_min_rtt_first": [
+              "373.397014ms"
+            ],
+            "dsack_dups_at_last_sample": 14,
+            "total_retrans_at_last_sample": 285
+          },
+          "server_peak_kib": 132604,
+          "server_queue_full": 0
+        }
+      },
+      "delta_pct_B_vs_A": {
+        "tcp_window_mbps": 2.77,
+        "client_cpu_s_per_gib": -1.78,
+        "server_cpu_s_per_gib": -0.38,
+        "endpoint_cpu_s_per_gib": -1.21,
+        "host_cpu_s_per_gib": -2.13
+      },
+      "scenario": "sustained_ge20"
+    },
+    {
+      "run": 51605062858,
+      "title": "P1 GE20 FEC6 down aarch64",
+      "head": "c89b625f9c645b80233e639fe0eee4f9aef29a90",
+      "action": "success",
+      "artifact": 17776955045,
+      "sha256": "bd2e09fe594faa40c5701c38782dc5182f6d1100458912729c87e4c1ff2c1296",
+      "arms": {
+        "A": {
+          "status": "MEASURED",
+          "ge_from_business_syn": true,
+          "tcp_mbps": 238.03,
+          "tcp_sent": 1813381120,
+          "tcp_received": 1813381120,
+          "tx_end": "eof",
+          "rx_end": "eof",
+          "hash_match": true,
+          "tcp_exact": true,
+          "app_sndbuf": 262144,
+          "max_tcp_gap_ms": 759.88,
+          "zero_s": 0,
+          "udp_sent": 78125,
+          "udp_missing": 81,
+          "udp_loss_pct": 0.1037,
+          "udp_p99_ms": 219.789,
+          "udp_socket_drops": 0,
+          "endpoint_cpu_s_gib": 67.413,
+          "host_cpu_s_gib": 74.9,
+          "drop_pct": {
+            "rc0": 19.96,
+            "rs0": 19.929
+          },
+          "witness": [],
+          "client_peak_kib": 144588,
+          "client_queue_full": 0,
+          "server_peak_kib": 134756,
+          "server_queue_full": 0,
+          "middle_last": {
+            "bytes_sent": 1813873277,
+            "bytes_retrans": 492156,
+            "bytes_acked": 1813381121,
+            "total_retrans": 372,
+            "timeouts": 0,
+            "recoveries": 30
+          },
+          "middle_observed": {
+            "samples": 57,
+            "recovery_samples": 22,
+            "cwnd_median": 25490490,
+            "in_flight_median": 13079178,
+            "pacing_rate_median": 36812235,
+            "bbr_min_rtt_at_samples_0_10_30_55": [
+              "356.66798ms",
+              "350.033404ms",
+              "348.625992ms",
+              "347.70194ms"
+            ],
+            "tcp_info_min_rtt_first": [
+              "367.746272ms"
+            ],
+            "dsack_dups_at_last_sample": 37,
+            "total_retrans_at_last_sample": 359
+          }
+        },
+        "B": {
+          "status": "MEASURED",
+          "ge_from_business_syn": true,
+          "tcp_mbps": 239.66,
+          "tcp_sent": 1806565376,
+          "tcp_received": 1806565376,
+          "tx_end": "eof",
+          "rx_end": "eof",
+          "hash_match": true,
+          "tcp_exact": true,
+          "app_sndbuf": 262144,
+          "max_tcp_gap_ms": 769.01,
+          "zero_s": 0,
+          "udp_sent": 78125,
+          "udp_missing": 91,
+          "udp_loss_pct": 0.1165,
+          "udp_p99_ms": 220.151,
+          "udp_socket_drops": 0,
+          "endpoint_cpu_s_gib": 66.952,
+          "host_cpu_s_gib": 73.966,
+          "drop_pct": {
+            "rc0": 20.128,
+            "rs0": 20.211
+          },
+          "witness": [
+            "client WBD_P13_BUFFER hit=1 headroom=20 payload_bytes=1",
+            "client WBD_P11_RELAY local_runs=0 local_frames=0 middle_runs=230351 middle_frames=1138954",
+            "server WBD_P14_SOCKET active=1 bytes=1",
+            "server WBD_P13_BUFFER hit=1 headroom=20 payload_bytes=1"
+          ],
+          "client_peak_kib": 137244,
+          "client_queue_full": 0,
+          "server_peak_kib": 132952,
+          "server_queue_full": 0,
+          "middle_last": {
+            "bytes_sent": 1807279797,
+            "bytes_retrans": 714420,
+            "bytes_acked": 1806565377,
+            "total_retrans": 540,
+            "timeouts": 0,
+            "recoveries": 35
+          },
+          "middle_observed": {
+            "samples": 57,
+            "recovery_samples": 23,
+            "cwnd_median": 25191450,
+            "in_flight_median": 12862206,
+            "pacing_rate_median": 35751249,
+            "bbr_min_rtt_at_samples_0_10_30_55": [
+              "409.913244ms",
+              "349.112626ms",
+              "344.600343ms",
+              "343.137421ms"
+            ],
+            "tcp_info_min_rtt_first": [
+              "375.714203ms"
+            ],
+            "dsack_dups_at_last_sample": 36,
+            "total_retrans_at_last_sample": 531
+          }
+        }
+      },
+      "delta_pct_B_vs_A": {
+        "tcp_window_mbps": 0.68,
+        "client_cpu_s_per_gib": -1.5,
+        "server_cpu_s_per_gib": 0.0,
+        "endpoint_cpu_s_per_gib": -0.68,
+        "host_cpu_s_per_gib": -1.25
+      },
+      "scenario": "sustained_ge20"
+    }
+  ]
+}
