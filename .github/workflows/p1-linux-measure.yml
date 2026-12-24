@@ -17,7 +17,7 @@ jobs:
       DIRECTION: ${{ inputs.direction }}
       TRIAL: ${{ inputs.trial }}
       MODE: ${{ inputs.mode }}
-      P1_ORDER: ${{ inputs.arch == 'aarch64' && 'BA' || 'AB' }}
+      P1_ORDER: ${{ (inputs.arch == 'aarch64' && !contains(github.event.head_commit.message, '[ge-arm]') || contains(github.event.head_commit.message, '[ge-x86]')) && 'BA' || 'AB' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with: {persist-credentials: false}

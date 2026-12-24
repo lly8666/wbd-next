@@ -72,7 +72,7 @@ def main():
                         if name+" " in log:
                             assert arm=="B" and key in enabled
                             line=next(line for line in log.splitlines() if name+" " in line)
-                            witness[role]=dict((k,int(v)) for k,v in re.findall(r"(\w+)=(\d+)",line))
+                            witness.setdefault(role,{}).update((k,int(v)) for k,v in re.findall(r"(\w+)=(\d+)",line))
                     if role=="client" and gso:
                         assert match, "candidate did not run"
                         frames,groups,segs,rejects=map(int,match.groups())

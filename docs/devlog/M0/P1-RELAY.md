@@ -24,3 +24,5 @@ Builds passed with the same product source. Both bundles are for Linux CI.
 - x86_64 run 51603261553 artifact 17776000174 SHA256 f5598f4ca1d0f17e41a12ee259c27f192a46d6fc9a1399964b42ca831aa945af
 
 Start x86 AB with the same harness as ARM BA (2747ce82). Qualification is pending.
+
+The first combined harness stores multiple independent witness lines under a single role and can overwrite prior observations. Merge distinct fields per role, keep all activation assertions and reverse pair order for GE20 only. Retain original workflow dispositions and use raw logs for separate analysis. No binary change. Both native build logs show 8 platform and 11 engine targeted tests passing on each ISA.
