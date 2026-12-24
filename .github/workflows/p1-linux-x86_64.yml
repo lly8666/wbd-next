@@ -2,6 +2,7 @@ name: P1 Linux TUN x86_64 upload
 on:
   push:
     branches: [experiment/m0-linux-tun-gso-p1]
+    paths: [.github/p1-requests/p1-linux-x86_64.txt]
 permissions: {contents: read}
 jobs:
   native:

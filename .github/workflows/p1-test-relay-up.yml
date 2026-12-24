@@ -3,6 +3,7 @@ run-name: P1 relay up ${{ contains(github.event.head_commit.message, '[p1-arm]')
 on:
   push:
     branches: [experiment/m0-linux-tun-gso-p1]
+    paths: [.github/p1-requests/p1-test-relay-up.txt]
 permissions: {contents: read, actions: read}
 jobs:
   pair:

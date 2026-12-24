@@ -2,6 +2,7 @@ name: P1 Linux TUN aarch64 upload
 on:
   push:
     branches: [experiment/m0-linux-tun-gso-p1]
+    paths: [.github/p1-requests/p1-linux-aarch64.txt]
 permissions: {contents: read}
 jobs:
   native:

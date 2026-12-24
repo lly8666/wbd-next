@@ -3,6 +3,7 @@ run-name: P1 GE20 FEC6 down ${{ (contains(github.event.head_commit.message, '[p1
 on:
   push:
     branches: [experiment/m0-linux-tun-gso-p1]
+    paths: [.github/p1-requests/p1-test-ge20-down.txt]
 permissions: {contents: read, actions: read}
 jobs:
   pair:

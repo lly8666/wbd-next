@@ -34,3 +34,7 @@ Repeat x86_64 GE20 in BA order using the same repaired evidence collection.
 Early A and B logs show SO_SNDBUF 8388608 at the synthetic TCP writer. Both can out-queue the 65s drain window at about 0.6Mbps. Preserve failures. Repeat with the same unlimited sender and 128KiB SO_SNDBUF request only at the fixture, read back effective bytes. Keep 60s business / 65s drain, both directions GE20 with jitter, exact hash and EOF, original UDP cross traffic. This measures a different application queue and must remain a separate comparison. No product change.
 
 Run the identical bounded writer on x86, retaining the same order as the x86 reverse run.
+
+## Explicit CI scope
+
+All eight P1 push callers now require a change to their own .github/p1-requests/<workflow-stem>.txt AND their existing commit marker on the P1 branch. Create the file or replace its contents with a unique request ID only when intentionally starting that case. E.g. .github/p1-requests/p1-test-ge20-up.txt with [ge-arm] runs only that ARM64 pair. Neither a docs edit nor a product push triggers an unsolicited P1 workflow. Shared runners remain workflow_call only. Repository governance is unchanged.
