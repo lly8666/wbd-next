@@ -20,7 +20,8 @@ use wbd_types::{ConfigRevision,MonoNs};
 #[derive(Clone,Copy,Debug,Eq,PartialEq)]
 pub enum DriverProof { Copied, NotSent, Uncertain, Staged }
 #[derive(Clone,Copy,Debug,Eq,PartialEq)]
-pub(crate) enum IdleRepairTiming { Original, First, Window, Hybrid, Compact, PairAware, PairHold }
+pub(crate) enum IdleRepairTiming { Original, First, Window, Hybrid, Compact, PairAware, PairHold,
+    Fill, FillPair, FillPairLong }
 impl IdleRepairTiming {
     fn window(self, rows:u8)->bool{
         self==Self::Window||self==Self::Hybrid&&rows>=3
@@ -28,7 +29,9 @@ impl IdleRepairTiming {
     fn first(self, rows:u8)->bool{
         self==Self::First||self==Self::Hybrid&&rows==2
     }
-    fn pair(self)->bool{matches!(self,Self::PairAware|Self::PairHold)}
+    fn pair(self)->bool{matches!(self,Self::PairAware|Self::PairHold|Self::FillPair|Self::FillPairLong)}
+    fn fill(self)->bool{matches!(self,Self::Fill|Self::FillPair|Self::FillPairLong)}
+    pub(crate) fn equal_experiment(self)->bool{self.pair()||self.fill()}
 }
 const PAIR_GAP_NS:u64=1_000_000;
 const PAIR_LIFETIME_NS:u64=32_000_000;
@@ -47,12 +50,13 @@ struct PipelineFlight{
     job:ParityJob,prepared:StagedParity,rows:[Vec<u8>;MAX_BATCH_ROWS],
     next:usize,end:usize,copied:u8,staged:u8,known:bool,
     repair_window:Option<RepairWindow>,
-    pair_due:Option<u64>,
+    pair_due:Option<u64>,idle_turn:Option<u64>,
 }
 impl PipelineFlight{
     fn remaining(&self)->usize{self.prepared.remaining_rows()+self.end-self.next}
     fn final_turn(&self,pressure:bool)->u64{
-        let normal=self.job.expire_at.0.saturating_sub(1_000_000);
+        let mut normal=self.job.expire_at.0.saturating_sub(1_000_000);
+        if let Some(idle)=self.idle_turn{normal=normal.min(idle);}
         if pressure{normal.min(self.job.closed_at.0.saturating_add(9_000_000))}else{normal}
     }
     fn next_repair_turn(&self,pressure:bool)->u64{
@@ -90,7 +94,7 @@ struct MaxPipeline{
     depth:usize,flights:[Option<PipelineFlight>;2],cursor:usize,phase:usize,
     idle_repair_timing:IdleRepairTiming,
     last_symbol:Option<(u64,u64)>,pair_credit:usize,observe_pair_order:bool,
-    close_pairs:u64,same_close_pairs:u64,deferred_turns:u64,terminal_collisions:u64,
+    close_pairs:u64,same_close_pairs:u64,deferred_turns:u64,terminal_collisions:u64,after_sources_rows:u64,
     staged_slots:Vec<usize>,copied_sources:u64,copied_repairs:u64,
     mixed_turns:u64,kind_switches:u64,
     generated_rows:u64,expired_flight_rows:u64,
@@ -102,7 +106,7 @@ impl MaxPipeline{
         Self{depth,flights:std::array::from_fn(|_|None),cursor:0,phase:0,
             idle_repair_timing:IdleRepairTiming::Original,last_symbol:None,pair_credit:0,
             observe_pair_order:std::env::var_os("WBD_FEC_RECOVERY_OBSERVE").as_deref()==Some(std::ffi::OsStr::new("1")),
-            close_pairs:0,same_close_pairs:0,deferred_turns:0,terminal_collisions:0,
+            close_pairs:0,same_close_pairs:0,deferred_turns:0,terminal_collisions:0,after_sources_rows:0,
             staged_slots:Vec::with_capacity(32),copied_sources:0,copied_repairs:0,
             mixed_turns:0,kind_switches:0,generated_rows:0,expired_flight_rows:0,
             source_workspace:std::array::from_fn(|_|Vec::new()),
@@ -142,7 +146,7 @@ impl MaxPipeline{
     }
     fn waiting_for_slot(&self,owner:&Fec2Owner)->bool{
         matches!(self.idle_repair_timing,IdleRepairTiming::Window|IdleRepairTiming::Hybrid|
-            IdleRepairTiming::Compact|IdleRepairTiming::PairHold)&&owner.has_ready_parity()&&
+            IdleRepairTiming::Compact|IdleRepairTiming::PairHold|IdleRepairTiming::FillPairLong)&&owner.has_ready_parity()&&
             self.flights[..self.depth].iter().all(Option::is_some)
     }
     fn next_deadline(&self,owner:&Fec2Owner)->Option<MonoNs>{
@@ -234,7 +238,18 @@ impl FixedStream {
     }
     /// Cold opt-in for ordinary short-block repair scheduling.
     pub(crate) fn set_idle_repair_timing(&mut self,choice:IdleRepairTiming){
-        if let Some(p)=self.pipeline.as_mut(){p.idle_repair_timing=choice;}
+        if let Some(p)=self.pipeline.as_mut(){
+            if choice==IdleRepairTiming::FillPairLong&&!self.owner.extend_normal_repair_horizon(){return}
+            p.idle_repair_timing=choice;
+        }
+    }
+    pub(crate) fn fill_after_sources(&self)->bool{
+        self.pipeline.as_ref().is_some_and(|p|p.idle_repair_timing.fill())
+    }
+    pub(crate) fn note_after_sources_rows(&mut self,rows:usize){
+        if let Some(p)=self.pipeline.as_mut(){
+            if p.track_order()||p.idle_repair_timing.fill(){p.after_sources_rows+=rows as u64;}
+        }
     }
     /// Optional Normal Fixed6 shape, on an empty authenticated owner.
     pub(crate) fn set_dense_full_repair_profile(&mut self,index:u8)->Option<()>{
@@ -503,8 +518,12 @@ impl FixedStream {
                         job.expire_at.0=job.expire_at.0.max(job.closed_at.0.saturating_add(PAIR_LIFETIME_NS));
                         Some(job.closed_at.0.saturating_add(PAIR_GAP_NS))
                     }else{None};
+                    // A longer repair lifetime does not force idle delay.
+                    // Keep the original nine-ms opportunity for quiet tails.
+                    let idle_turn=(p.idle_repair_timing==IdleRepairTiming::FillPairLong)
+                        .then_some(job.closed_at.0.saturating_add(9_000_000));
                     *slot=Some(PipelineFlight{job,prepared,rows:std::mem::take(&mut p.row_workspace[i]),
-                        next:0,end:0,copied:0,staged:0,known:true,repair_window,pair_due});
+                        next:0,end:0,copied:0,staged:0,known:true,repair_window,pair_due,idle_turn});
                 }
             }
             let slots=||(0..p.depth).map(|i|(p.cursor+i)%p.depth);
@@ -641,9 +660,9 @@ impl FixedStream {
         if let Some(mut p)=self.pipeline.take(){
             eprintln!("WBD_FEC_MAX_PIPELINE_STOP depth={} source_copied={} repair_copied={} mixed_turns={} kind_switches={}",
                 p.depth,p.copied_sources,p.copied_repairs,p.mixed_turns,p.kind_switches);
-            if p.track_order(){
-                eprintln!("WBD_FEC_PAIR_ORDER staged_close_adjacent={} same_staged_block={} deferred_turns={} terminal_collisions={}",
-                    p.close_pairs,p.same_close_pairs,p.deferred_turns,p.terminal_collisions);
+            if p.track_order()||p.idle_repair_timing.fill(){
+                eprintln!("WBD_FEC_PAIR_ORDER staged_close_adjacent={} same_staged_block={} deferred_turns={} terminal_collisions={} after_sources_rows={}",
+                    p.close_pairs,p.same_close_pairs,p.deferred_turns,p.terminal_collisions,p.after_sources_rows);
             }
             let report=self.owner.report();
             let trimmed=self.owner.trimmed_full_mtu_blocks();

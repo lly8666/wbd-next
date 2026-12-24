@@ -155,6 +155,7 @@ pub struct Fec2Owner {
     next_block: u64, open: [Option<Open>;6], open_bytes: usize,
     interleave_depth:usize, class_turn:[usize;3],
     dense_full_repair_profile:Option<Profile>, trimmed_full_mtu_blocks:u64,
+    normal_repair_lifetime_ns:u64,
     rate: [Rate;3], pending: VecDeque<ParityJob>,
     ledger: Arc<Charge>, stats: [ClassStats;3],
     stopping: bool, last_clock: MonoNs,
@@ -167,6 +168,7 @@ impl Fec2Owner {
             next_block: 1, open: std::array::from_fn(|_| None),
             interleave_depth:1,class_turn:[0;3],
             dense_full_repair_profile:None,trimmed_full_mtu_blocks:0,
+            normal_repair_lifetime_ns:10_000_000,
             open_bytes: 0, rate: std::array::from_fn(|_| Rate::default()),
             pending: VecDeque::with_capacity(limits.pending_jobs),
             ledger: Arc::new(Charge::default()),
@@ -230,10 +232,19 @@ impl Fec2Owner {
             class==Class::Mtu&&usize::from(k)==SOURCE_MAX)
     }
     pub(crate) fn trimmed_full_mtu_blocks(&self)->u64{self.trimmed_full_mtu_blocks}
+    // A single bounded horizon for an unsealed repair job, whether it
+    // is still pending or in an existing parity flight. Keep the prior
+    // idle deadline and the existing byte/job admission bounds.
+    pub(crate) fn extend_normal_repair_horizon(&mut self)->bool{
+        if self.next_block!=1||self.mode!=FecMode::Normal||self.profile!=Profile::Maximum{return false}
+        self.normal_repair_lifetime_ns=32_000_000;
+        true
+    }
     pub(crate) fn pipeline_deadline(&self,include_pending:bool)->Option<MonoNs>{
         self.open.iter().filter_map(|o|o.as_ref().map(|b|b.deadline))
             .chain(self.pending.front().filter(|_|include_pending)
-                .map(|b|MonoNs(b.expire_at.0.saturating_sub(1_000_000))))
+                .map(|b|MonoNs(b.expire_at.0.saturating_sub(1_000_000)
+                    .min(b.closed_at.0.saturating_add(9_000_000)))))
             .min_by_key(|t|t.0)
     }
     fn new_id(&mut self) -> Result<u64,FecError> {
@@ -287,7 +298,7 @@ impl Fec2Owner {
         }
         self.ledger.bytes.fetch_add(open.charge, Ordering::AcqRel);
         self.ledger.jobs.fetch_add(1, Ordering::AcqRel);
-        let age = match self.mode { FecMode::Game => 5_000_000, _ => 10_000_000 };
+        let age = match self.mode { FecMode::Game => 5_000_000, _ => self.normal_repair_lifetime_ns };
         self.pending.push_back(ParityJob {
             block_id: open.block_id, class, first: open.first,
             closed_at: now, expire_at: MonoNs(now.0.saturating_add(age)),

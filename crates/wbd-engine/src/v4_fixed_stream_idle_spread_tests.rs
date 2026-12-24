@@ -446,3 +446,63 @@ fn h3140_equal_parity_pair_order_schedule(){
         }
     }
 }
+
+#[test]
+fn h3141_unused_tail_and_common_lifetime_preserve_planned_rows(){
+    // Two fully formed Maximum blocks. No fictitious carrier copies in
+    // advance; use the actual original row encoder when a slot is offered.
+    let setup=|timing|{
+        let (mut stream,mut arena)=build(6,timing);
+        let mut wire=Vec::new();
+        for i in 0..32usize{
+            let at=i as u64*30_000;
+            let mut slab=arena.allocate().unwrap();
+            slab.writable()[14..14+FRAME].fill(i as u8);
+            assert!(stream.offer_source(slab,14..14+FRAME,MonoNs(at),|t,body|{
+                wire.push(Symbol{at,block:t.block_id,index:t.index,repair:false,wire:body.to_vec()});
+                true
+            }).unwrap().source_enqueued);
+        }
+        assert_eq!(stream.report().classes[2].r_planned,40);
+        (stream,arena,wire)
+    };
+    let key=|wire:&[Symbol]|wire.iter()
+        .map(|s|((s.block,s.index,s.repair),s.wire.clone()))
+        .collect::<BTreeMap<_,_>>();
+    let (mut original,mut a,mut gold)=setup(IdleRepairTiming::Original);
+    drain(&mut original,1_000_000,2,true,&mut gold);
+    assert_eq!(gold.len(),32);
+    drain(&mut original,9_950_000,31,true,&mut gold);
+    drain(&mut original,9_950_000,31,true,&mut gold);
+    assert_eq!(gold.len(),72);
+    original.stop();a.stop();a.drain_returns();
+
+    for timing in [IdleRepairTiming::Fill,IdleRepairTiming::FillPair,IdleRepairTiming::FillPairLong]{
+        let (mut s,mut arena,mut wire)=setup(timing);
+        // After reserving/processing all fresh sources, two vacant
+        // carrier slots may take exactly two existing rows now.
+        assert!(s.fill_after_sources());
+        drain(&mut s,1_000_000,2,false,&mut wire);
+        assert_eq!(wire.len(),34);
+        drain(&mut s,9_950_000,31,true,&mut wire);
+        drain(&mut s,9_950_000,31,true,&mut wire);
+        assert_eq!(key(&wire),key(&gold));
+        s.stop();arena.stop();arena.drain_returns();
+    }
+    let (mut expired,mut a,mut lost)=setup(IdleRepairTiming::Original);
+    drain(&mut expired,15_000_000,31,true,&mut lost);
+    assert_eq!((lost.len(),expired.report().classes[2].expired_jobs),(32,2));
+    expired.stop();a.stop();a.drain_returns();
+
+    let (mut delayed,mut a,mut survived)=setup(IdleRepairTiming::FillPairLong);
+    drain(&mut delayed,15_000_000,31,true,&mut survived);
+    drain(&mut delayed,15_000_000,31,true,&mut survived);
+    assert_eq!(key(&survived),key(&gold));
+    assert_eq!(delayed.report().classes[2].expired_jobs,0);
+    delayed.stop();a.stop();a.drain_returns();
+
+    let (mut old,mut a,mut beyond_bound)=setup(IdleRepairTiming::FillPairLong);
+    drain(&mut old,40_000_000,31,true,&mut beyond_bound);
+    assert_eq!((beyond_bound.len(),old.report().classes[2].expired_jobs),(32,2));
+    old.stop();a.stop();a.drain_returns();
+}

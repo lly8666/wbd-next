@@ -7106,12 +7106,15 @@ fn original_fixed_stage_source(e:&mut Entry,
                         Some("4") if profile==6=>IdleRepairTiming::Compact,
                         Some("5") if profile==6=>IdleRepairTiming::PairAware,
                         Some("6") if profile==6=>IdleRepairTiming::PairHold,
+                        Some("7") if profile==6=>IdleRepairTiming::Fill,
+                        Some("8") if profile==6=>IdleRepairTiming::FillPair,
+                        Some("9") if profile==6=>IdleRepairTiming::FillPairLong,
                         _=>IdleRepairTiming::Original,
                     };
                     // The two equal-redundancy modes deliberately keep
                     // all rows, even if an old experiment's dense flag
                     // remains set in the server environment.
-                    if profile==6&&!matches!(timing,IdleRepairTiming::PairAware|IdleRepairTiming::PairHold){
+                    if profile==6&&!timing.equal_experiment(){
                         let dense=std::env::var_os("WBD_FEC_FIXED6_DENSE_PROFILE");
                         let selected=match dense.as_deref().and_then(std::ffi::OsStr::to_str){
                             Some("4")=>4,Some("5")=>5,_=>6,
@@ -7737,11 +7740,19 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
             }
             let budget=e.tx_route.as_ref().ok_or(BAD_STAGE)?.scoped.frame;
             let before=e.fec2_staged_pns.len();
+            // All fresh sources for this exact bounded native turn have
+            // already been processed. Use otherwise vacant carrier slots
+            // for the original outstanding rows rather than waiting for
+            // their last millisecond. The due helper still reserves the
+            // existing feedback slot and the same kernel batch maximum.
+            let fill=turn_sources!=0&&e.fec2_live_tx.as_ref().is_some_and(|s|s.fill_after_sources());
             if original_fixed_stage_due(e,budget,loop_now(),turn,
-                carrier_slots.saturating_sub(accepted),None).is_err(){
+                carrier_slots.saturating_sub(accepted),fill.then_some(usize::MAX)).is_err(){
                 failed=true
             }
-            accepted+=e.fec2_staged_pns.len().saturating_sub(before);
+            let after_sources=e.fec2_staged_pns.len().saturating_sub(before);
+            if let Some(s)=e.fec2_live_tx.as_mut(){s.note_after_sources_rows(after_sources);}
+            accepted+=after_sources;
         }
         // A jumbo is eligible for a new <=32-frame turn even without new
         // TUN readiness. Preserve small packet priority within this turn,

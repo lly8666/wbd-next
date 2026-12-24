@@ -22,7 +22,7 @@
   },
   "usage": {
     "cli": "Windows isolated candidate --native-v4-product --lanes 1 --fec-mode fixed --fec-parity 4 --fec.mode fixed --fec.profile light|mild|medium|balanced|high|strong|maximum; original carrier fixed4 separate from Rust FEC2 selection. Fixed profile6 native two-OS functional PASS at precise source4977f; other profiles and real WinForms remain unverified.",
-    "config": "Existing Windows original Rust Fixed readback H723 now exposes actual installed profile/revision independently from optional Quality maturity; new SOURCE native proof pending. Legacy Go carrier fixed4 is not FEC2 profile6 and GUI actual Applied remains NOT_RUN. H3132: optional WBD_FEC_IDLE_REPAIR_SPREAD=1 at Linux server startup only for Normal Fixed P2; no default change. See H3132 engineering record. H3133: =2 bounded short repair window; =1 prior early first-row. Default unaffected. H3134 =3 hybrid: first-row advance for two-row blocks, window where eligible for three or more. H3137 =4 compact spacing for at most five source rows on the Linux server Fixed6 P2; original lifetime. H3138: optional WBD_FEC_FIXED6_DENSE_PROFILE=4 or 5 on the Linux Fixed6 P2 server changes only complete MTU-class blocks; shorter blocks retain Fixed6. Both policies off by default. H3140 optional =5 (PairAware) or =6 (PairHold) on WBD_FEC_IDLE_REPAIR_SPREAD for cold Linux Fixed6 P2; no dense-profile override, no fewer rows.",
+    "config": "Existing Windows original Rust Fixed readback H723 now exposes actual installed profile/revision independently from optional Quality maturity; new SOURCE native proof pending. Legacy Go carrier fixed4 is not FEC2 profile6 and GUI actual Applied remains NOT_RUN. H3132: optional WBD_FEC_IDLE_REPAIR_SPREAD=1 at Linux server startup only for Normal Fixed P2; no default change. See H3132 engineering record. H3133: =2 bounded short repair window; =1 prior early first-row. Default unaffected. H3134 =3 hybrid: first-row advance for two-row blocks, window where eligible for three or more. H3137 =4 compact spacing for at most five source rows on the Linux server Fixed6 P2; original lifetime. H3138: optional WBD_FEC_FIXED6_DENSE_PROFILE=4 or 5 on the Linux Fixed6 P2 server changes only complete MTU-class blocks; shorter blocks retain Fixed6. Both policies off by default. H3140 optional =5 (PairAware) or =6 (PairHold) on WBD_FEC_IDLE_REPAIR_SPREAD for cold Linux Fixed6 P2; no dense-profile override, no fewer rows. H3141 experimental =7 Fill, =8 FillPair, =9 FillPairLong use remaining native send slots for existing rows; =9 uses a common bounded 32ms pending/active repair age. No default change.",
     "gui": "H2960实编译GUI配置、自检、原Go check-config通过；当前包真实按钮逐模式业务资格单独记录，非自检推断。"
   },
   "code_refs": [
@@ -39,6 +39,7 @@
     "crates/wbd-engine/src/v4_windows_fec2_owner.rs"
   ],
   "doc_refs": [
+    "docs/devlog/M0/H3141-COMPLETE-REPAIR.md",
     "docs/devlog/M0/H3140-EQUAL-REP-AWARE.md",
     "docs/devlog/M0/H3138-FULL-BLOCK-REPAIR.md",
     "docs/devlog/M0/H3137-COMPACT-REPAIR.md",
