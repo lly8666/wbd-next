@@ -477,7 +477,7 @@ fn h3141_unused_tail_and_common_lifetime_preserve_planned_rows(){
     assert_eq!(gold.len(),72);
     original.stop();a.stop();a.drain_returns();
 
-    for timing in [IdleRepairTiming::Fill,IdleRepairTiming::FillPair,IdleRepairTiming::FillPairLong]{
+    for timing in [IdleRepairTiming::Fill,IdleRepairTiming::FillPair,IdleRepairTiming::FillPairLong,IdleRepairTiming::FillFair,IdleRepairTiming::FillFair16]{
         let (mut s,mut arena,mut wire)=setup(timing);
         // After reserving/processing all fresh sources, two vacant
         // carrier slots may take exactly two existing rows now.
@@ -505,4 +505,44 @@ fn h3141_unused_tail_and_common_lifetime_preserve_planned_rows(){
     drain(&mut old,40_000_000,31,true,&mut beyond_bound);
     assert_eq!((beyond_bound.len(),old.report().classes[2].expired_jobs),(32,2));
     old.stop();a.stop();a.drain_returns();
+}
+
+
+#[test]
+fn h3142_one_queued_repair_opportunity_and_bounded_horizon(){
+    let execute=|timing:IdleRepairTiming, delayed:bool|{
+        let (mut stream,mut arena)=build(6,timing);
+        let fair=timing.fair();
+        let mut wire=Vec::new();
+        assert_eq!(stream.pipeline_source_cap(),13);
+        // Four full groups. Two active flights and two queued jobs.
+        for i in 0..64usize{
+            let at=i as u64*30_000;
+            let mut slab=arena.allocate().unwrap();
+            slab.writable()[14..14+FRAME].fill(i as u8);
+            assert!(stream.offer_source(slab,14..14+FRAME,MonoNs(at),|t,body|{
+                wire.push(Symbol{at,block:t.block_id,index:t.index,repair:false,wire:body.to_vec()});
+                true
+            }).unwrap().source_enqueued);
+        }
+        assert_eq!(stream.report().classes[2].r_planned,80);
+        // Pending-only isn't two occupied flights.
+        assert_eq!(stream.pipeline_source_cap(),13);
+        drain(&mut stream,2_000_000,2,false,&mut wire);
+        assert_eq!(stream.pipeline_source_cap(),if fair{12}else{13});
+        assert_eq!(stream.pipeline_source_cap_for_slots(4),1);
+        let at=if delayed{13_000_000}else{8_000_000};
+        for _ in 0..4 {drain(&mut stream,at,31,false,&mut wire);}
+        assert_eq!(stream.pipeline_source_cap(),13);
+        let rows=wire.iter().filter(|s|s.repair).count();
+        if !delayed||timing==IdleRepairTiming::FillFair16{assert_eq!(rows,80);}
+        stream.stop();arena.stop();arena.drain_returns();
+        wire.into_iter().map(|s|((s.block,s.index,s.repair),s.wire))
+            .collect::<BTreeMap<_,_>>()
+    };
+    let gold=execute(IdleRepairTiming::Fill,false);
+    assert_eq!(execute(IdleRepairTiming::FillFair,false),gold);
+    assert_eq!(execute(IdleRepairTiming::FillFair16,false),gold);
+    assert_eq!(execute(IdleRepairTiming::FillFair16,true),gold);
+    assert!(execute(IdleRepairTiming::FillFair,true).len()<gold.len());
 }

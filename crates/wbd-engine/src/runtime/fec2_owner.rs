@@ -235,9 +235,9 @@ impl Fec2Owner {
     // A single bounded horizon for an unsealed repair job, whether it
     // is still pending or in an existing parity flight. Keep the prior
     // idle deadline and the existing byte/job admission bounds.
-    pub(crate) fn extend_normal_repair_horizon(&mut self)->bool{
+    pub(crate) fn extend_normal_repair_horizon(&mut self,ns:u64)->bool{
         if self.next_block!=1||self.mode!=FecMode::Normal||self.profile!=Profile::Maximum{return false}
-        self.normal_repair_lifetime_ns=32_000_000;
+        self.normal_repair_lifetime_ns=ns;
         true
     }
     pub(crate) fn pipeline_deadline(&self,include_pending:bool)->Option<MonoNs>{

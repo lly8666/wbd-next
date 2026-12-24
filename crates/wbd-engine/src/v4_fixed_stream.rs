@@ -21,7 +21,7 @@ use wbd_types::{ConfigRevision,MonoNs};
 pub enum DriverProof { Copied, NotSent, Uncertain, Staged }
 #[derive(Clone,Copy,Debug,Eq,PartialEq)]
 pub(crate) enum IdleRepairTiming { Original, First, Window, Hybrid, Compact, PairAware, PairHold,
-    Fill, FillPair, FillPairLong }
+    Fill, FillPair, FillPairLong, FillFair, FillFair16 }
 impl IdleRepairTiming {
     fn window(self, rows:u8)->bool{
         self==Self::Window||self==Self::Hybrid&&rows>=3
@@ -30,7 +30,13 @@ impl IdleRepairTiming {
         self==Self::First||self==Self::Hybrid&&rows==2
     }
     fn pair(self)->bool{matches!(self,Self::PairAware|Self::PairHold|Self::FillPair|Self::FillPairLong)}
-    fn fill(self)->bool{matches!(self,Self::Fill|Self::FillPair|Self::FillPairLong)}
+    fn fill(self)->bool{matches!(self,Self::Fill|Self::FillPair|Self::FillPairLong|Self::FillFair|Self::FillFair16)}
+    fn fair(self)->bool{matches!(self,Self::FillFair|Self::FillFair16)}
+    fn horizon(self)->Option<u64>{match self{
+        Self::FillPairLong=>Some(32_000_000),
+        Self::FillFair16=>Some(16_000_000),
+        _=>None,
+    }}
     pub(crate) fn equal_experiment(self)->bool{self.pair()||self.fill()}
 }
 const PAIR_GAP_NS:u64=1_000_000;
@@ -146,8 +152,15 @@ impl MaxPipeline{
     }
     fn waiting_for_slot(&self,owner:&Fec2Owner)->bool{
         matches!(self.idle_repair_timing,IdleRepairTiming::Window|IdleRepairTiming::Hybrid|
-            IdleRepairTiming::Compact|IdleRepairTiming::PairHold|IdleRepairTiming::FillPairLong)&&owner.has_ready_parity()&&
+            IdleRepairTiming::Compact|IdleRepairTiming::PairHold|IdleRepairTiming::FillPairLong|IdleRepairTiming::FillFair16)&&owner.has_ready_parity()&&
             self.flights[..self.depth].iter().all(Option::is_some)
+    }
+    // A single existing source opportunity can be deferred only when
+    // both parity flights still have rows and a completed group waits.
+    // Never reserve work for a hypothetical future repair.
+    fn fair_backlog(&self,owner:&Fec2Owner)->bool{
+        self.idle_repair_timing.fair()&&self.depth==2&&owner.has_ready_parity()&&
+            self.flights[..self.depth].iter().all(|slot|slot.as_ref().is_some_and(|f|f.remaining()>0))
     }
     fn next_deadline(&self,owner:&Fec2Owner)->Option<MonoNs>{
         let pressure=self.waiting_for_slot(owner);
@@ -239,7 +252,7 @@ impl FixedStream {
     /// Cold opt-in for ordinary short-block repair scheduling.
     pub(crate) fn set_idle_repair_timing(&mut self,choice:IdleRepairTiming){
         if let Some(p)=self.pipeline.as_mut(){
-            if choice==IdleRepairTiming::FillPairLong&&!self.owner.extend_normal_repair_horizon(){return}
+            if let Some(ns)=choice.horizon(){if !self.owner.extend_normal_repair_horizon(ns){return}}
             p.idle_repair_timing=choice;
         }
     }
@@ -284,7 +297,12 @@ impl FixedStream {
     }
     pub(crate) fn pipeline_source_cap_for_slots(&self,slots:usize)->usize{
         let (n,d)=self.profile.ratio();
-        slots*d/(n+d)
+        let normal=slots*d/(n+d);
+        // Supply one extra opportunity to already-planned repair only
+        // under real backlog. The same total native slot budget applies.
+        if normal>1&&self.pipeline.as_ref().is_some_and(|p|p.fair_backlog(&self.owner)){
+            normal-1
+        }else{normal}
     }
     pub(crate) fn pipeline_source_quota(&mut self)->usize{
         let Some(p)=self.pipeline.as_mut()else{return 0};
@@ -520,7 +538,7 @@ impl FixedStream {
                     }else{None};
                     // A longer repair lifetime does not force idle delay.
                     // Keep the original nine-ms opportunity for quiet tails.
-                    let idle_turn=(p.idle_repair_timing==IdleRepairTiming::FillPairLong)
+                    let idle_turn=p.idle_repair_timing.horizon().is_some()
                         .then_some(job.closed_at.0.saturating_add(9_000_000));
                     *slot=Some(PipelineFlight{job,prepared,rows:std::mem::take(&mut p.row_workspace[i]),
                         next:0,end:0,copied:0,staged:0,known:true,repair_window,pair_due,idle_turn});

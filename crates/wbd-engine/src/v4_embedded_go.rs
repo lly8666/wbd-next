@@ -7109,9 +7109,11 @@ fn original_fixed_stage_source(e:&mut Entry,
                         Some("7") if profile==6=>IdleRepairTiming::Fill,
                         Some("8") if profile==6=>IdleRepairTiming::FillPair,
                         Some("9") if profile==6=>IdleRepairTiming::FillPairLong,
+                        Some("10") if profile==6=>IdleRepairTiming::FillFair,
+                        Some("11") if profile==6=>IdleRepairTiming::FillFair16,
                         _=>IdleRepairTiming::Original,
                     };
-                    // The two equal-redundancy modes deliberately keep
+                    // The equal-redundancy modes deliberately keep
                     // all rows, even if an old experiment's dense flag
                     // remains set in the server environment.
                     if profile==6&&!timing.equal_experiment(){

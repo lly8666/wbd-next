@@ -1,4 +1,4 @@
-name: H3141 ARM64 equal-grade complete repair under full load
+name: H3142 ARM64 equal-grade queued repair fairness under full load
 on:
   push:
     branches: [experiment/m0-win-android-integration-h3085]
@@ -153,13 +153,13 @@ jobs:
           lscpu >live-evidence/lscpu.txt
           clang -O2 -g -Wall -Werror -target bpf -I/usr/include/aarch64-linux-gnu -c tools/h3134_pair_loss_tc.bpf.c -o "$RUNNER_TEMP/h3136-pair.o"
           sha256sum "$RUNNER_TEMP/h3136-pair.o" tools/h3134_pair_loss_tc.bpf.c | tee live-evidence/fixture-sha256.txt
-          sudo -n env GITHUB_ACTIONS=true H3134_BPFTOOL="$bpftool_path" H3141_FILL=1 python3 -u tools/h3134_duplex_fec.py \
+          sudo -n env GITHUB_ACTIONS=true H3134_BPFTOOL="$bpftool_path" H3142_FAIR=1 python3 -u tools/h3134_duplex_fec.py \
             "$RUNNER_TEMP/live-bundle" "$RUNNER_TEMP/h3136-pair.o" "$GITHUB_WORKSPACE/live-evidence" \
             "$binary_source" "$REPLICA" 48 2>&1 | tee live-evidence/live.log
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: h3141-complete-repair-arm-${{ matrix.replica }}
+          name: h3142-fair-repair-arm-${{ matrix.replica }}
           path: live-evidence/
           if-no-files-found: warn
           retention-days: 21
