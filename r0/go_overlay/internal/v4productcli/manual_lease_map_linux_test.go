@@ -60,8 +60,8 @@ func TestPLAN028SimpleSharedServerAutoAndManualDefaults(t *testing.T){
   "--manual-client-leases-file",static}
  c,e:=parse("server",args)
  if e!=nil{t.Fatal(e)}
- if c.localPort!=443||!c.mixedModes||c.tunCIDR!="10.66.0.1/24"||
-  !c.leasePool.IsValid()||len(c.manualClientLeases4)!=1{t.Fatal("invalid simple shared default")}
+ if c.localPort!=443||!c.mixedModes||c.tunCIDR!="10.66.0.1/15"||
+  c.leasePool.String()!="10.66.128.0/17"||!c.privatePeerTCP||len(c.manualClientLeases4)!=1{t.Fatal("invalid simple shared default")}
  if c.leasePool.Contains(netip.MustParseAddr("10.66.0.1"))||
   c.leasePool.Contains(netip.MustParseAddr("10.66.0.2")){t.Fatal("default pool steals reserved/server IP")}
  manual:=realityfront.AdmissionRequest{Username:"alice",TunnelID:append([]byte{1},make([]byte,15)...)}
@@ -98,7 +98,6 @@ func TestAutomaticPoolAndDeviceReservationTogether(t *testing.T){
   RouteKeyFile:put("fixture-route-key.hex",strings.Repeat("15",32)),
   TLSCert:"fixture-cert.pem",TLSKey:"fixture-key.pem",
   Users:[]managedUser{{Username:"alice",Password:"fixture-a"},{Username:"bob",Password:"fixture-b"}},
-  TunIPv4:"10.66.0.1/15",LeasePool:"10.66.128.0/17",
   AutomaticClientReservations:[]automaticClientReservationConfig{
    {Username:"alice",InstallationID:"01000000000000000000000000000000",Lease4:"10.67.0.42/32"},
   },
@@ -167,8 +166,6 @@ func TestExpectedClientLease4CLIAndOSBoundary(t *testing.T){
 // Replay the actual authenticated allocation callback, with no listener or OS
 // setup. The same ID can move to the pool after a distinct cold epoch.
 func replayH3128ThreeClientOffers(t *testing.T, server managedServerConfig) {
-	server.TunIPv4 = "10.67.0.1/15"
-	server.LeasePool = "10.66.0.0/16"
 	args, cleanup, err := managedArgs(server)
 	if err != nil { t.Fatal(err) }
 	defer cleanup()

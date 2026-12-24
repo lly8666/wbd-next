@@ -1,0 +1,93 @@
+name: H3152 managed automatic private LAN ARM64 release
+on:
+  push:
+    branches: [experiment/m0-win-android-integration-h3085]
+    paths: [.github/workflows/qa-m0-h3152-private-lan-release.yml]
+permissions:
+  contents: read
+env:
+  PRODUCT_SOURCE: ${{ github.sha }}
+jobs:
+  linux-arm64-server:
+    if: contains(github.event.head_commit.message, '[h3152-lan-release]')
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 40
+    env:
+      CGO_ENABLED: '1'
+      GOTOOLCHAIN: local
+      WBD_PLAN029_LINUX_EXPECTED_ARCH: aarch64
+      WBD_LINUX_GLIBC_BUILD_BASELINE: '2.31'
+      WBD_RUST_TOOLCHAIN: '1.85.1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ env.PRODUCT_SOURCE }}
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with: {go-version: '1.23.12', cache: false}
+      - name: Build the exact original ARM64 PLAN029/030 server with the glibc 2.31 baseline
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$PRODUCT_SOURCE"
+          printf 'PRODUCT_TREE=%s\n' "$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_ENV"
+          test "$(uname -m)" = aarch64
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq iproute2 iputils-ping iptables nftables openssl binutils jq
+          export GITHUB_SHA="$PRODUCT_SOURCE"
+          bash tools/m0_plan029_linux_dual_native_build.sh > "$RUNNER_TEMP/arm64-build.log" 2>&1 || { tail -n 160 "$RUNNER_TEMP/arm64-build.log"; exit 1; }
+          tail -n 12 "$RUNNER_TEMP/arm64-build.log"
+          (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS)
+          python3 tools/plan030_package.py
+          tar -xzf wbd-next-plan030-server.tar.gz
+          (cd wbd-next && sha256sum -c SHA256SUMS)
+          for f in wbd-v4-server libwbd_engine.so; do readelf -h "wbd-next/$f" | grep -E 'Machine:[[:space:]]+AArch64'; done
+          test -x wbd-next/wbd-next && test -x wbd-next/wbd-v4-server
+      - name: Installed server Ready and owned Stop on the native hosted runner
+        shell: bash
+        timeout-minutes: 8
+        run: |
+          set -euo pipefail
+          WBD_H3152_DEFAULT_LAN=1 bash tools/plan030_systemd_smoke.sh "$PWD/wbd-next" > "$RUNNER_TEMP/arm64-install.log" 2>&1 || { tail -n 110 "$RUNNER_TEMP/arm64-install.log"; exit 1; }
+          grep -F 'H3152_MANAGED_DEFAULT_LAN_AND_FORWARD_PASS' "$RUNNER_TEMP/arm64-install.log"
+          grep -F 'H3152_REINSTALL_ACTIVATES_NEW_PROCESS_PASS' "$RUNNER_TEMP/arm64-install.log"
+          grep -F 'PLAN030_NATIVE_SYSTEMD_INSTALL_READY_CONFIG_STOP_REINSTALL_UNINSTALL_PASS' "$RUNNER_TEMP/arm64-install.log"
+      - name: Authenticated private 10.66 to 10.67 LAN under a default-deny forwarding policy
+        run: |
+          set -euo pipefail
+          sudo apt-get install -y -qq tcpdump
+          mkdir -p peer-evidence
+          sudo env GITHUB_ACTIONS=true WBD_H3152_PRIVATE_LAN=1 python3 -u tools/h3152_private_lan_acceptance.py "$PWD/linux-plan029-public-bundle" "$PWD/peer-evidence" "$PRODUCT_SOURCE"
+          jq -e '.result=="PEER_PASS" and .private_rule_present and .default_drop_preserved and .guard_removed and .phase=="complete" and ([.tests[]|.[]]|length==18) and ([.tests[]|.[]]|all(.=="PASS"))' peer-evidence/receipt.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with: {name: h3152-private-lan-evidence, path: peer-evidence/, if-no-files-found: warn, retention-days: 14}
+      - name: Prepare the exact portable Linux service archive and checksum
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir delivery
+          cp wbd-next-plan030-server.tar.gz delivery/WBD-Linux-ARM64-H3152-server.tar.gz
+          (cd delivery && sha256sum WBD-Linux-ARM64-H3152-server.tar.gz > SHA256SUMS)
+          python3 - <<'PY'
+          import json,os
+          from pathlib import Path
+          m=json.loads(Path('wbd-next/manifest.json').read_text())
+          assert m['source_sha']==os.environ['PRODUCT_SOURCE'] and m['architecture']=='aarch64'
+          assert m['build_glibc']=='glibc 2.31' and m['rust_native_fec_acceleration'] is True
+          d=Path("delivery")
+          result={"source_sha":m['source_sha'],"source_tree":os.environ["PRODUCT_TREE"],"workflow_sha":os.environ["GITHUB_SHA"],
+              "run_id":os.environ["GITHUB_RUN_ID"],"arch":"aarch64","build_glibc":m['build_glibc'],"elf_version_needs":m["elf_version_needs"],
+              "sha256":(d/"SHA256SUMS").read_text().split()[0],"archive_bytes":next(d.glob("*.tar.gz")).stat().st_size,
+              "signature":"no product signing; SHA256 only","native_systemd":"install, Ready, config/restart, Stop, reinstall, uninstall PASS","private_lan":"18/18 HTTP UDP ICMP, scoped forwarding and cleanup, isolated native ARM64","physical":"NOT_RUN"}
+          (d/"receipt.json").write_text(json.dumps(result,indent=2)+"\n")
+          print(json.dumps(result))
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: h3152-linux-arm64-server
+          path: delivery/
+          if-no-files-found: error
+          retention-days: 14
+

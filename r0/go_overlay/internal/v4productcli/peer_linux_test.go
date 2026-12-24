@@ -103,7 +103,7 @@ func TestNativeOuterIPv6ServerSelectionAndManagedStatus(t *testing.T) {
 	}
 	defer clean()
 	server, err := parse("server", args)
-	if err != nil || server.localIP != ip || server.localPort != 443 || server.outerMTU != 1500 || !server.mixedModes || server.tunCIDR != "10.66.0.1/24" {
+	if err != nil || server.localIP != ip || server.localPort != 443 || server.outerMTU != 1500 || !server.mixedModes || server.tunCIDR != "10.66.0.1/15" || server.leasePool.String() != "10.66.128.0/17" || !server.privatePeerTCP {
 		t.Fatalf("managed exact IPv6: %v", err)
 	}
 	if managedRSTTool(ip) != "ip6tables" || managedRSTTool(netip.MustParseAddr("192.0.2.1")) != "iptables" {

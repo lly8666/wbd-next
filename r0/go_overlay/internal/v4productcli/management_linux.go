@@ -42,12 +42,10 @@ type managedServerConfig struct{
  Users []managedUser `json:"users"`
  RawInterface string `json:"raw-interface,omitempty"`
  TunName string `json:"tun-name,omitempty"`
- TunIPv4 string `json:"tun-ipv4,omitempty"`
  OuterMTU int `json:"outer-mtu,omitempty"`
  QoSEgressFq bool `json:"qos-egress-fq,omitempty"`
  FullCone *bool `json:"full-cone,omitempty"` // nil inherits the server default
  PrivatePeerTCP *bool `json:"private-peer-tcp,omitempty"` // nil follows the dedicated LAN default
- LeasePool string `json:"lease-pool,omitempty"`
  ManualClientLeases map[string]string `json:"manual-client-leases,omitempty"`
  AutomaticClientReservations []automaticClientReservationConfig `json:"auto-client-reservations,omitempty"`
  PeerPersona string `json:"peer-persona,omitempty"`
@@ -139,12 +137,10 @@ func managedArgs(c managedServerConfig)([]string,func(),error){
  args:=[]string{"--mode","shared","--raw-interface",iface,"--local-port",port,"--server-name",c.ServerName,"--route-key-hex-file",c.RouteKeyFile,"--tls-cert",c.TLSCert,"--tls-key",c.TLSKey,"--users-file",path}
  if host!=""{args=append(args,"--local-ip",host)}
  if c.TunName!=""{args=append(args,"--tun-name",c.TunName)}
- if c.TunIPv4!=""{args=append(args,"--tun-ipv4",c.TunIPv4)}
  if c.OuterMTU!=0{args=append(args,"--outer-mtu",strconv.Itoa(c.OuterMTU))}
  if c.QoSEgressFq{args=append(args,"--qos-egress-fq")}
  if c.FullCone!=nil{args=append(args,"--full-cone="+strconv.FormatBool(*c.FullCone))}
  if c.PrivatePeerTCP!=nil{args=append(args,"--private-peer-tcp="+strconv.FormatBool(*c.PrivatePeerTCP))}
- if c.LeasePool!=""{args=append(args,"--lease-pool",c.LeasePool)}
  if len(c.ManualClientLeases)>0{
   b,e:=json.Marshal(c.ManualClientLeases);if e!=nil{clean();return nil,noop,e}
   p:=filepath.Join(tmp,"manual-leases.json");if e=os.WriteFile(p,b,0600);e!=nil{clean();return nil,noop,e}
@@ -470,7 +466,10 @@ func installManaged(r *bufio.Reader,args []string)error{
  if e=writeManagedFile(managedUnit,[]byte(unitContent),0644);e!=nil{return e}
  if e=copyManagedFile(managedOpt+"/wbd-next","/usr/local/bin/wbd-next",0755);e!=nil{return e}
  if e=systemctl("daemon-reload");e!=nil{return e}
- if e=systemctl("enable","--now","wbd-next.service");e!=nil{return e}
+ // Installing updated executable/configuration must activate it, even if
+ // an older instance was already running.
+ if e=systemctl("enable","wbd-next.service");e!=nil{return e}
+ if e=systemctl("restart","wbd-next.service");e!=nil{return e}
  return showManagedStatus(false)
 }
 func uninstallManaged(r *bufio.Reader,args []string)error{

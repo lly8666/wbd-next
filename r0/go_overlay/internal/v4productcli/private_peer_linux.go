@@ -54,29 +54,53 @@ func privatePeerGuardRule(tun, tag string) []string {
 		"-p", "tcp", "-m", "comment", "--comment", tag, "-j", "DROP"}
 }
 
+// Permit ordinary forwarding within the dedicated authenticated TUN only.
+// No public/device ingress, global firewall policy, or unrelated chain is changed.
+func privatePeerForwardRule(tun, tag string) []string {
+	return []string{"FORWARD", "-i", tun, "-o", tun, "-s", privatePeerPrefix.String(), "-d", privatePeerPrefix.String(),
+		"-m", "comment", "--comment", tag, "-j", "ACCEPT"}
+}
+
 func installPrivatePeerGuard(c config) (func() error, error) {
 	var token [8]byte
 	if _, err := rand.Read(token[:]); err != nil {
 		return nil, err
 	}
-	r := serverRuleReceipt{Kind: "private-peer", Device: c.tunName, Tag: "wbd-next-peer-" + hex.EncodeToString(token[:])}
-	tool, table, rule, err := r.command()
-	if err != nil {
-		return nil, err
+	id := hex.EncodeToString(token[:])
+	receipts := []serverRuleReceipt{
+		{Kind: "private-peer", Device: c.tunName, Tag: "wbd-next-peer-" + id},
+		{Kind: "private-peer-forward", Device: c.tunName, Tag: "wbd-next-peer-forward-" + id},
 	}
 	owner := c.serviceNet()
-	if err = owner.rule(r, true); err != nil {
-		return nil, err
-	}
-	closeRule := func() error {
-		if err := removeServiceIPRule(serviceNetworkExec, tool, table, rule); err != nil {
-			return err
+	var installed []serverRuleReceipt
+	closeRules := func() error {
+		var result error
+		for i := len(installed) - 1; i >= 0; i-- {
+			r := installed[i]
+			tool, table, rule, err := r.command()
+			if err == nil {
+				err = removeServiceIPRule(serviceNetworkExec, tool, table, rule)
+			}
+			if err == nil {
+				err = owner.rule(r, false)
+			}
+			result = errors.Join(result, err)
 		}
-		return owner.rule(r, false)
+		return result
 	}
-	args := append([]string{"-w", "3", "-t", table, "-I"}, rule...)
-	if _, err = serviceNetworkExec(tool, args...); err != nil {
-		return nil, errors.Join(fmt.Errorf("start private-peer TCP forwarding boundary: %w", err), closeRule())
+	for _, r := range receipts {
+		tool, table, rule, err := r.command()
+		if err != nil {
+			return nil, errors.Join(err, closeRules())
+		}
+		if err = owner.rule(r, true); err != nil {
+			return nil, errors.Join(err, closeRules())
+		}
+		installed = append(installed, r)
+		args := append([]string{"-w", "3", "-t", table, "-I"}, rule...)
+		if _, err = serviceNetworkExec(tool, args...); err != nil {
+			return nil, errors.Join(fmt.Errorf("start private-peer forwarding boundary: %w", err), closeRules())
+		}
 	}
-	return closeRule, nil
+	return closeRules, nil
 }

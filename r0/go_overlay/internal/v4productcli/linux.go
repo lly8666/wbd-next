@@ -159,16 +159,23 @@ type config struct{
 // remains sole owner of 7-day device lease allocation, renewal and expiry.
 func defaultV4ServerLeasePool(tun netip.Prefix,statics map[string]string)(netip.Prefix,error){
  if !tun.IsValid()||!tun.Addr().Is4()||tun.Bits()>29{return netip.Prefix{},fmt.Errorf("server TUN too small for disjoint automatic IPv4 pool")}
- lo:=uint64(binary.BigEndian.Uint32(tun.Masked().Addr().AsSlice()))
- end:=lo+(uint64(1)<<uint(32-tun.Bits()))
+ // The dedicated LAN reserves 10.67 for explicit client requests.
+ // Choose the largest disjoint automatic pool inside 10.66 only.
+ // Preserve the explicit alternate-TUN CLI path for isolated/custom use.
+ space:=tun.Masked()
+ bits:=24
+ if space==privatePeerPrefix{
+  space=netip.MustParsePrefix("10.66.0.0/16")
+  bits=16
+ }else if tun.Bits()>=bits{bits=tun.Bits()+1}
+ lo:=uint64(binary.BigEndian.Uint32(space.Addr().AsSlice()))
+ end:=lo+(uint64(1)<<uint(32-space.Bits()))
  blocked:=[]uint64{uint64(binary.BigEndian.Uint32(tun.Addr().AsSlice()))}
  for _,v:=range statics{
   fixed,e:=netip.ParsePrefix(v)
   if e!=nil||!fixed.Addr().Is4()||fixed.Bits()!=32{return netip.Prefix{},fmt.Errorf("invalid fixed /32")}
   blocked=append(blocked,uint64(binary.BigEndian.Uint32(fixed.Addr().AsSlice())))
  }
- bits:=24
- if tun.Bits()>=bits{bits=tun.Bits()+1}
  for ;bits<=30;bits++{
   size:=uint64(1)<<uint(32-bits)
   for i:=uint64(0);i<4096&&size*(i+1)<=end-lo;i++{
@@ -227,8 +234,8 @@ func parse(role string,args []string)(config,error){
     remotePort:=flags.Uint("peer-port",0,"remote FakeTCP port (client)")
     tunName:=flags.String("tun-name","wbdv40","owned original Linux TUN name")
     defaultTun:=""
-    if role=="server"{defaultTun="10.66.0.1/24"}
-    tunCIDR:=flags.String("tun-ipv4",defaultTun,"owned real TUN IPv4 CIDR (server default 10.66.0.1/24)")
+    if role=="server"{defaultTun="10.66.0.1/15"}
+    tunCIDR:=flags.String("tun-ipv4",defaultTun,"owned real TUN IPv4 CIDR (server default 10.66.0.1/15)")
     name:=flags.String("server-name","","original TLS recognized SNI")
     decoy:=flags.String("decoy","","server-only ordinary TLS target host:port; per-visitor random 15..45s cutoff, max8 concurrent splices")
     route:=flags.String("route-key-hex","","legacy/expert pre-shared 32-byte route key hex (64 characters)")
@@ -251,7 +258,7 @@ func parse(role string,args []string)(config,error){
         flags.StringVar(&requestedLease4,"request-lease4","","optional 10.67 IPv4 host to request; blank uses the automatic pool")
     }
     installPath:=flags.String("installation-id-file",".wbd-next-installation-id","portable 0600 installation identity")
-    leasePool:=flags.String("lease-pool","","server memory-only 7-day IPv4 pool CIDR")
+    leasePool:=flags.String("lease-pool","","optional server IPv4 pool CIDR; dedicated LAN defaults within 10.66")
     manualLease:=flags.String("manual-client-lease4","","server-verified fixed client /32 for manual TLS generation replacement; requires tunnel-id, not a user inner MTU")
     usersFile:=flags.String("users-file","","server: 0600 JSON object username->password")
     manualLeasesFile:=flags.String("manual-client-leases-file","","server mode-0600 JSON username->unique /32 bound only after protected auth")
@@ -595,7 +602,7 @@ func parse(role string,args []string)(config,error){
     if role=="server"&&c.leasePool.IsValid(){
         if tunPrefix.Masked()==netip.MustParsePrefix("10.66.0.0/15")&&
             (c.leasePool.Bits()<16||!netip.MustParsePrefix("10.66.0.0/16").Contains(c.leasePool.Addr())){
-            return c,fmt.Errorf("10.66.0.0/15 needs an explicit automatic lease-pool inside 10.66.0.0/16")
+            return c,fmt.Errorf("10.66.0.0/15 needs an automatic lease-pool inside 10.66.0.0/16")
         }
         if !tunPrefix.Contains(c.leasePool.Addr())||
            tunPrefix.Bits()>c.leasePool.Bits()||

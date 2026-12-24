@@ -146,6 +146,11 @@ func (r serverRuleReceipt) command() (tool, table string, args []string, err err
             break
         }
         return "iptables", "filter", privatePeerGuardRule(r.Device,r.Tag), nil
+	case "private-peer-forward":
+		if !strings.HasPrefix(r.Tag, "wbd-next-peer-forward-") || !serviceID.MatchString(strings.TrimPrefix(r.Tag, "wbd-next-peer-forward-")) {
+			break
+		}
+		return "iptables", "filter", privatePeerForwardRule(r.Device,r.Tag), nil
 	case "rst":
 		if !strings.HasPrefix(r.Tag, "wbd-next-managed-") || !serviceID.MatchString(strings.TrimPrefix(r.Tag, "wbd-next-managed-")) || r.Port == 0 {
 			break

@@ -166,7 +166,7 @@ func TestPLAN030WatchCountersAndNegotiatedBudget(t *testing.T){
 func TestPLAN030ManualAccountLeaseUsesOriginalParser(t *testing.T){
  dir:=t.TempDir();c:=defaultManagedConfig()
  c.ServerName="wbd.example.test";c.RawInterface="lo"
- c.TunIPv4="10.66.0.1/24";c.LeasePool="10.66.0.128/25"
+ if e:=json.Unmarshal([]byte(`{"tun-ipv4":"10.66.0.1/24","lease-pool":"10.66.0.128/25"}`),&c);e!=nil{t.Fatal(e)}
  c.RouteKeyFile=filepath.Join(dir,"route.hex");c.TLSCert=filepath.Join(dir,"cert.pem");c.TLSKey=filepath.Join(dir,"key.pem")
  c.Users=[]managedUser{{"one","password"}}
  c.ManualClientLeases=map[string]string{"one":"10.66.0.2/32"}
@@ -174,5 +174,5 @@ func TestPLAN030ManualAccountLeaseUsesOriginalParser(t *testing.T){
  if e:=managedMaterial(c);e!=nil{t.Fatal(e)}
  args,clean,e:=managedArgs(c);if e!=nil{t.Fatal(e)};defer clean()
  cfg,e:=parse("server",args);if e!=nil{t.Fatal(e)}
- if cfg.manualClientLeases4["one"]!="10.66.0.2/32"||!cfg.mixedModes{t.Fatal("manual account not routed through original parser")}
+ if cfg.manualClientLeases4["one"]!="10.66.0.2/32"||!cfg.mixedModes||cfg.tunCIDR!="10.66.0.1/15"||cfg.leasePool.String()!="10.66.128.0/17"||!cfg.privatePeerTCP{t.Fatal("managed automatic private LAN / account lease policy mismatch")}
 }

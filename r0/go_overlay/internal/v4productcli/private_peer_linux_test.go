@@ -76,3 +76,27 @@ func TestManagedPrivatePeerTCPInheritsOrKeepsExplicitValue(t *testing.T) {
 		}
 	}
 }
+
+func TestH3152DefaultDedicatedLANPool(t *testing.T) {
+	for _, tc := range []struct{
+		gateway, want string
+		statics map[string]string
+	}{
+		{"10.66.0.1/15","10.66.128.0/17",nil},
+		{"10.67.0.1/15","10.66.0.0/16",nil},
+		{"10.66.0.1/15","10.66.192.0/18",map[string]string{"one":"10.66.128.7/32"}},
+		{"10.66.0.1/24","10.66.0.128/25",nil},
+	}{
+		got,err:=defaultV4ServerLeasePool(netip.MustParsePrefix(tc.gateway),tc.statics)
+		if err!=nil||got.String()!=tc.want{t.Fatalf("gateway %s: got %s, %v; want %s",tc.gateway,got,err,tc.want)}
+	}
+}
+func TestH3152PrivateForwardOwnedRule(t *testing.T) {
+	tag:="wbd-next-peer-forward-0123456789abcdef"
+	r:=serverRuleReceipt{Kind:"private-peer-forward",Device:"wbdpeer0",Tag:tag}
+	tool,table,args,err:=r.command()
+	want:=[]string{"FORWARD","-i","wbdpeer0","-o","wbdpeer0","-s","10.66.0.0/15","-d","10.66.0.0/15","-m","comment","--comment",tag,"-j","ACCEPT"}
+	if err!=nil||tool!="iptables"||table!="filter"||!slices.Equal(args,want){t.Fatalf("unexpected owned LAN rule %v: %v",args,err)}
+	bad:=r;bad.Tag="unowned"
+	if _,_,_,err=bad.command();err==nil{t.Fatal("unowned receipt accepted")}
+}

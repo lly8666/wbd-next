@@ -14,7 +14,7 @@ for name in ("wbd-v4-server","libwbd_engine.so"):
     shutil.copy2(bundle/name,out/name)
 shutil.copy2(root/"deploy/plan030/wbd-next",out/"wbd-next")
 (out/"wbd-next").chmod(0o755)
-(out/"README.txt").write_text("WBD Next PLAN030\n解压后 sudo ./wbd-next；首次安装按菜单设置账号。\n自动化：sudo ./wbd-next install --config /path/server.json\n启动后 sudo wbd-next status / clients；sudo wbd-next uninstall --yes。\nSOURCE及架构见manifest.json。尚未通过相应功能测试的包不作正式交付。\n")
+(out/"README.txt").write_text("WBD Next PLAN030\n解压后 sudo ./wbd-next；首次安装按菜单设置账号。\n自动化：sudo ./wbd-next install --config /path/server.json\n默认私网：10.66.0.1/15；10.66 自动租约池、10.67 固定申请；无需 tun-ipv4 或 lease-pool。安装/升级会启动或重启服务。\n启动后 sudo wbd-next status / clients；sudo wbd-next uninstall --yes。\nSOURCE及架构见manifest.json。尚未通过相应功能测试的包不作正式交付。\n")
 names=("wbd-next","wbd-v4-server","libwbd_engine.so","README.txt")
 m["sha256"]={n:hashlib.sha256((out/n).read_bytes()).hexdigest() for n in names}
 m["scope"]="PLAN030_NATIVE_SERVER_PACKAGE_CANDIDATE"

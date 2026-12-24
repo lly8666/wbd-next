@@ -31,6 +31,17 @@ grep -q "wbd-next install" "$T/non-tty.log"
 sudo "$PKG/wbd-next" install --config "$T/config.json"
 sudo systemctl is-active --quiet wbd-next.service
 sudo systemctl is-enabled --quiet wbd-next.service
+if [[ "${WBD_H3152_DEFAULT_LAN:-0}" == 1 ]]; then
+  sudo ip -4 -o addr show dev wbd030tun | grep -F '10.66.0.1/15'
+  test "$(cat /proc/sys/net/ipv4/ip_forward)" = 1
+  sudo iptables -S FORWARD | grep 'wbd-next-peer-forward-' | grep -F -- '-s 10.66.0.0/15 -d 10.66.0.0/15' | grep -F -- '-i wbd030tun -o wbd030tun' | grep -F -- '-j ACCEPT'
+  sudo python3 - <<'PY2'
+import json
+d=json.load(open('/etc/wbd-next/server.json'))
+assert 'tun-ipv4' not in d and 'lease-pool' not in d
+PY2
+  echo 'H3152_MANAGED_DEFAULT_LAN_AND_FORWARD_PASS'
+fi
 sudo wbd-next status --json >"$T/status.json"
 sudo wbd-next clients --json >"$T/clients.json"
 python3 - "$T" <<'PY'
@@ -113,7 +124,7 @@ sudo wbd-next stop
 sudo systemctl is-enabled --quiet wbd-next.service
 ! sudo ip link show wbd030tun
 test "$(cat /proc/sys/net/ipv4/ip_forward)" = "$original_forward"
-! sudo iptables-save | grep -E 'wbd-next-managed|wbd-v4-'
+! sudo iptables-save | grep -E 'wbd-next-managed|wbd-v4-|wbd-next-peer-'
 sudo wbd-next start
 sudo wbd-next restart
 sudo wbd-next status --json >"$T/after-restart.json"
@@ -121,6 +132,8 @@ python3 - "$T/config.json" "$T/changed.json" "$T/invalid.json" <<'PY'
 import json,sys
 d=json.load(open(sys.argv[1]))
 d["listen"]="198.18.30.1:444"
+if __import__("os").environ.get("WBD_H3152_DEFAULT_LAN")=="1":
+ d["tun-ipv4"]="10.66.0.1/24";d["lease-pool"]="10.66.0.128/25"
 json.dump(d,open(sys.argv[2],"w"))
 d["listen"]="198.18.30.1:99999"
 json.dump(d,open(sys.argv[3],"w"))
@@ -139,7 +152,14 @@ python3 - "$T/new-listen.json" <<'PY'
 import json,sys
 s=json.load(open(sys.argv[1]));assert s["listen"]=="198.18.30.1:444",s
 PY
+before_reinstall="$(sudo systemctl show -p MainPID --value wbd-next.service)"
 sudo "$PKG/wbd-next" install --config "$T/config.json"
+if [[ "${WBD_H3152_DEFAULT_LAN:-0}" == 1 ]]; then
+  after_reinstall="$(sudo systemctl show -p MainPID --value wbd-next.service)"
+  test "$after_reinstall" -gt 1 && test "$before_reinstall" != "$after_reinstall"
+  sudo ip -4 -o addr show dev wbd030tun | grep -F '10.66.0.1/15'
+  echo 'H3152_REINSTALL_ACTIVATES_NEW_PROCESS_PASS'
+fi
 sudo sha256sum -c "$T/material.sha"
 sudo wbd-next clients --json >"$T/reinstall-listen.json"
 cmp "$T/new-listen.json" "$T/reinstall-listen.json"
@@ -148,7 +168,7 @@ sudo systemctl is-active --quiet wbd-next.service
 sudo wbd-next uninstall --yes
 for p in /opt/wbd-next /etc/wbd-next /var/lib/wbd-next /run/wbd-next /usr/local/bin/wbd-next /etc/systemd/system/wbd-next.service;do test ! -e "$p";done
 test "$(cat /proc/sys/net/ipv4/ip_forward)" = "$original_forward"
-! sudo iptables-save | grep -E 'wbd-next-managed|wbd-v4-'
+! sudo iptables-save | grep -E 'wbd-next-managed|wbd-v4-|wbd-next-peer-'
 sudo "$PKG/wbd-next" install --config "$T/config.json"
 sudo wbd-next status --json >"$T/fresh-status.json"
 sudo wbd-next uninstall --yes
