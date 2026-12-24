@@ -2,9 +2,25 @@
 $script:WbdHvFeatures = @('Microsoft-Hyper-V-Hypervisor','Microsoft-Hyper-V-Services','Microsoft-Hyper-V-Management-PowerShell')
 $script:WbdUpKey = 'HKLM:\SOFTWARE\WBD-Uplink-Setup'
 $script:WbdRestorableBindings = @('ms_tcpip','ms_tcpip6')
+$script:WbdLegacyUpKey = ''
+$script:WbdStateKey = $script:WbdUpKey
+function Read-UoTransaction([string]$Key) {
+    if (Test-Path -LiteralPath $Key) {
+        Get-ItemProperty -LiteralPath $Key -Name Transaction -ErrorAction SilentlyContinue
+    }
+}
 function Get-UoState {
-    if (-not (Test-Path -LiteralPath $script:WbdUpKey)) { return }
-    $rec = Get-ItemProperty -LiteralPath $script:WbdUpKey -Name Transaction -ErrorAction SilentlyContinue
+    $script:WbdStateKey = $script:WbdUpKey
+    $rec = Read-UoTransaction $script:WbdStateKey
+    # The integrated client can finish old standalone WBD transactions
+    # in their original namespace. No ownership is inferred from a name.
+    if ($null -eq $rec -and $script:WbdLegacyUpKey) {
+        $legacy = Read-UoTransaction $script:WbdLegacyUpKey
+        if ($null -ne $legacy) {
+            $rec = $legacy
+            $script:WbdStateKey = $script:WbdLegacyUpKey
+        }
+    }
     if ($null -eq $rec) { return }
     $state = $rec.Transaction | ConvertFrom-Json -ErrorAction Stop
     $phases=@('creating','configuring','active')
@@ -38,16 +54,16 @@ function Get-UoState {
     }
     return $state
 }
-function Ensure-UoRegistry {
+function Ensure-UoRegistry([string]$Key=$script:WbdUpKey) {
     # Registry New-Item -Force truncates an existing key. The selection and transaction must coexist.
-    if (!(Test-Path -LiteralPath $script:WbdUpKey)) { $null = New-Item -Path $script:WbdUpKey -ErrorAction Stop }
+    if (!(Test-Path -LiteralPath $Key)) { $null = New-Item -Path $Key -ErrorAction Stop }
 }
 function Set-UoState($State) {
-    Ensure-UoRegistry
+    Ensure-UoRegistry $script:WbdStateKey
     $value = $State | ConvertTo-Json -Depth 5 -Compress
-    $null = New-ItemProperty -LiteralPath $script:WbdUpKey -Name Transaction -PropertyType String -Value $value -Force
+    $null = New-ItemProperty -LiteralPath $script:WbdStateKey -Name Transaction -PropertyType String -Value $value -Force
 }
-function Clear-UoState { Remove-ItemProperty -LiteralPath $script:WbdUpKey -Name Transaction -ErrorAction Stop }
+function Clear-UoState { Remove-ItemProperty -LiteralPath $script:WbdStateKey -Name Transaction -ErrorAction Stop }
 function Get-UoAdapterList {
     @(Get-NetAdapter -IncludeHidden -ErrorAction Stop)
 }
@@ -412,11 +428,30 @@ function Restore-UoPhysical($State) {
     return '已撤销自己的交换机；原物理网卡链路已恢复，未确认默认路由。'
 }
 function Assert-UoOwnedIdentity($State,$Switch) {
-    if ($Switch.Notes -cne $State.Marker -or !$Switch.AllowManagementOS) {
-        throw '交换机所有权标记或宿主共享已变化，未删除。'
+    # After creation the exact recorded switch ID (not the editable Notes
+    # or AllowManagementOS flag) identifies the object. Keep the original
+    # Notes marker requirement for recovery before an ID was recorded.
+    if (!$State.Owned -or !$State.SwitchId -or [string]$Switch.Id -ne $State.SwitchId -or
+        $Switch.Name -ne $State.Name -or $Switch.SwitchType -ne 'External') {
+        throw '交换机身份与 WBD 记录不符，未修改。'
     }
-    if ($State.Version -eq 2 -and (!$State.UplinkKey -or (Get-UoSwitchTargetKey $Switch) -cne $State.UplinkKey)) {
-        throw '外部物理连接身份已变化或不可读，未删除。'
+    if ($State.Version -eq 2) {
+        if (!$State.UplinkKey -or (Get-UoSwitchTargetKey $Switch) -cne $State.UplinkKey) {
+            throw '外部物理连接身份已变化或不可读，未修改。'
+        }
+    } elseif ($Switch.Notes -cne $State.Marker) {
+        # V1 did not persist the exact Hyper-V target key. If Notes
+        # changed, require the live target to match its recorded NIC.
+        $nic=Resolve-UoAdapter $State.AdapterId
+        $target=Get-UoSwitchTargetKey $Switch
+        $id=([guid]$nic.InterfaceGuid).ToString('D')
+        $desc=[string]$nic.InterfaceDescription
+        $same=$target -ceq ('id:'+$id)
+        if ($target.StartsWith('desc:') -and $desc) {
+            $same=$target -ceq ('desc:'+$desc) -and
+                @(Get-UoPhysical | Where-Object {$_.InterfaceDescription -eq $desc}).Count -eq 1
+        }
+        if (!$same) { throw '旧版交换机的物理出口无法与原记录核对，未修改。' }
     }
 }
 function Undo-Uo($State) {
@@ -460,7 +495,8 @@ function Undo-Uo($State) {
         if (@(Get-UoOwnedGuests $sw).Count) { throw '此交换机已经接入虚拟机；为避免中断，未删除。' }
         if (@(Get-UoExtraHosts $sw).Count) { throw '此交换机已有额外宿主网卡，未删除。' }
         $v=Get-UoHost $sw
-        if ($State.VnicId -and (!$v -or ([guid]$v.InterfaceGuid).ToString('D') -ne $State.VnicId)) {
+        if ($State.VnicId -and (($v -and ([guid]$v.InterfaceGuid).ToString('D') -ne $State.VnicId) -or
+            (!$v -and $sw.AllowManagementOS))) {
             throw '宿主网卡身份已变化，未删除交换机。'
         }
         if ($v) {
@@ -612,7 +648,7 @@ function Invoke-WbdUplink {
                     Id=([guid]$_.InterfaceGuid).ToString('D');Name=[string]$_.Name;Description=[string]$_.InterfaceDescription;
                     Status=[string]$_.Status;Index=[int]$_.ifIndex
                 } })
-                $resume=Get-UoResumeAdapter
+                $resume=if ($statePresent) { [string]$state.AdapterId } else { Get-UoResumeAdapter }
                 if ($statePresent) { $message="已有记录：$($state.Name)。可以检查或撤销。" }
                 else { $message='选择已联网的物理网卡，然后配置。也可先只读检查 Hyper-V／HCN 兼容性。' }
             }
@@ -653,7 +689,7 @@ function Invoke-WbdUplink {
                 if ($state) { Assert-UoChange $Local $Confirmed }
                 $message=Undo-Uo $state
                 if ($state) { $removed=$state.VnicId }
-                $statePresent=$false
+                $statePresent=$null -ne (Get-UoState)
             }
         }
     } catch {

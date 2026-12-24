@@ -1,0 +1,9 @@
+# H3150 — recorded WBD uplink compatibility
+
+User can select and use an existing external switch but gets "交换机所有权标记或宿主共享已变化，未删除" on reconfiguration/removal. The previous WBD bridge coupled editable Notes and host sharing to already-recorded ownership. Selection alone is not ownership; the current and historical standalone tools persisted precise WBD transaction identities.
+
+For a WBD-owned switch with recorded GUID, name and external link, use those stable facts instead of treating editable Notes/AllowManagementOS as immutable identity. V2 retains exact external target comparison; V1 without a target snapshot requires the original marker or a verified unique direct physical adapter match. Marker still required to resolve a creation interrupted before an ID was written. Apply still requires a usable host-shared exit. Undo can remove an exact idle recorded switch if host sharing is disabled and its host adapter is absent; actual guest attachments, unrelated host adapters/changes and mismatched physical target remain untouched.
+
+Integrated tool now recognizes a valid standalone WBD transaction in its historical registry namespace when no current transaction exists, finishes it in that original location and resumes the recorded adapter. Current namespace has priority. Read-only selection of a borrowed switch still does not acquire deletion rights; no inferred ownership by switch name alone. No changes to protocol, WBD engine, driver, networking policies, or user host.
+
+Acceptance: real Windows PowerShell hosted receipt regressions plus simulated transaction cases for changed Notes, existing switch reuse, host sharing off, V1 compatibility, physical retarget rejection, and legacy/current registry namespace separation. Actual compiled helper read-only qualification; package contains previous H3147 unchanged WBD/driver bytes and a newly compiled helper. No physical AX200 manipulation.

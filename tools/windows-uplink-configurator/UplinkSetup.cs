@@ -29,9 +29,9 @@ internal static class UplinkProgram
         {
             string backend=ReadResource("Wbd.Uplink.Backend");
 #if WBD_CLIENT_UPLINK
-            // This client namespace is stable across future builds. Do not migrate or
-            // mutate a pre-integration standalone tool's transaction.
-            backend+="\r\n$script:WbdUpKey = 'HKLM:\\SOFTWARE\\WBD-Windows-Client-Uplink'\r\n";
+            // Current transactions take priority; an older standalone WBD
+            // transaction can be explicitly finished in its own namespace.
+            backend+="\r\n$script:WbdLegacyUpKey = $script:WbdUpKey\r\n$script:WbdUpKey = 'HKLM:\\SOFTWARE\\WBD-Windows-Client-Uplink'\r\n";
 #endif
             ps.AddScript(backend, false).Invoke();
             if (ps.Streams.Error.Count != 0) throw new InvalidOperationException(ps.Streams.Error[0].ToString());
@@ -394,7 +394,7 @@ internal sealed class UplinkForm : Form
             if(change && !undoOnExit)
             {
                 string text=(operation=="Undo"?
-                    "撤销本工具的网络改动？已有交换机和 Hyper-V 组件会保留。":
+                    "撤销 WBD 已记录的网络改动？WBD 创建的交换机会注销，只借用的交换机和 Hyper-V 组件会保留。":
                     "准备配置 "+(a==null?"":a.Name)+"，可能短暂断网。")
                     +"\r\n\r\n请确认你在这台电脑旁，且 WBD 已断开。";
                 if(operation=="Apply"&&want)text+="\r\n其他程序的默认出口也可能切换。";

@@ -1,6 +1,9 @@
 ﻿# Run with Windows PowerShell, replacing all mutating/physical calls with local fixtures.
 $ErrorActionPreference='Stop'
 . "$PSScriptRoot\Backend.ps1"
+$realGetState=(Get-Command Get-UoState).ScriptBlock
+$realSetState=(Get-Command Set-UoState).ScriptBlock
+$realClearState=(Get-Command Clear-UoState).ScriptBlock
 function A([bool]$value,[string]$message) { if(!$value){throw "H3093 FAIL: $message"} }
 function New-S {
     [pscustomobject]@{Id=[guid]::NewGuid();Name='Existing';SwitchType='External';
@@ -47,7 +50,7 @@ function New-UoSwitch($Adapter,$Name,$Marker) {
     if($script:failCreate){throw 'partial switch commit fixture'}
     $script:switch
 }
-function Get-UoHost($Switch) { $script:vnic }
+function Get-UoHost($Switch) { if ($Switch.AllowManagementOS) { $script:vnic } }
 function Get-UoOwnedGuests($Switch) { if($script:vm){[pscustomobject]@{Name='foreign VM'}} }
 function Get-UoExtraHosts($Switch) { if($script:extraVnic){[pscustomobject]@{Name='foreign host vNIC'}} }
 function Remove-UoSwitch($Switch) {
@@ -213,12 +216,32 @@ Case 'Unknown bridge after removal prevents even exact binding repair' {
     $u=Undo-Mock
     A (!$u.Ok -and $u.State -and $script:removed -eq 1 -and !$script:rebinds.Count -and !$script:renew) 'external bridge kept'
 }
-Case 'Changing notes, then the external target under the same GUID must not delete' {
+Case 'Recorded same switch can be reconfigured and removed despite changed Notes' {
     A (Apply-Mock).Ok 'initial apply'
-    $notes=$script:switch.Notes;$script:switch.Notes='external notes'
-    A (!(Undo-Mock).Ok -and !$script:removed) 'notes marker must still be ours'
-    $script:switch.Notes=$notes;$script:switch.NetAdapterInterfaceDescription='other external uplink'
-    A (!(Undo-Mock).Ok -and !$script:removed) 'switch retarget preserved'
+    $script:switch.Notes=''
+    A ((Apply-Mock).Ok -and $script:new -eq 1) 'exact recorded switch reused; no second switch'
+    $u=Undo-Mock
+    A ($u.Ok -and !$u.State -and $script:removed -eq 1) 'editable Notes no longer block exact owned cleanup'
+}
+Case 'External target change under the same GUID is not the original configuration' {
+    A (Apply-Mock).Ok 'initial apply'
+    $script:switch.Notes='changed notes';$script:switch.NetAdapterInterfaceDescription='other external uplink'
+    A (!(Apply-Mock).Ok -and !(Undo-Mock).Ok -and !$script:removed) 'switch retarget preserved'
+}
+Case 'Host sharing turned off can still remove exact recorded idle WBD switch' {
+    A (Apply-Mock).Ok 'initial apply'
+    $script:switch.AllowManagementOS=$false;$script:switch.Notes=''
+    A (!(Apply-Mock).Ok -and !$script:removed) 'not a usable host exit without sharing'
+    $u=Undo-Mock
+    A ($u.Ok -and !$u.State -and $script:removed -eq 1) 'remove exact recorded switch; no absent host to reconfigure'
+}
+Case 'Legacy V1 lost Notes still recognized by exact recorded physical target' {
+    A (Apply-Mock).Ok 'initial apply'
+    $s=Get-UoState;$s.Version=1;$s.PSObject.Properties.Remove('Physical');$s.PSObject.Properties.Remove('UplinkKey');Set-UoState $s
+    $script:switch.Notes=''
+    A ((Apply-Mock).Ok -and $script:new -eq 1) 'V1 same physical target reused'
+    $u=Undo-Mock
+    A ($u.Ok -and !$u.State -and $script:removed -eq 1) 'V1 exact target cleanup without inventing snapshot'
 }
 Case 'Later manual configuration on the owned host vNIC blocks deletion' {
     A (Apply-Mock).Ok 'initial apply'
@@ -237,5 +260,36 @@ Case 'Home direct configuration call cannot reach an optional feature or switch 
     $r=Apply-Mock
     A (!$r.Ok -and !$script:new -and !$script:state -and !$script:renew) 'Home cannot enter Apply even via backend'
 }
-if($failures -or $done -ne 20){throw "$failures H3109 fixtures failed"}
-Write-Output "H3109_BACKEND_PASS cases=$done"
+# Real registry selection/serialization functions, with a private in-memory
+# provider instead of touching any Windows registry key.
+function Read-UoTransaction([string]$Key) {
+    if ($script:records.ContainsKey($Key)) { [pscustomobject]@{Transaction=$script:records[$Key]} }
+}
+function Ensure-UoRegistry([string]$Key) { A ($Key -in @('mock-current','mock-legacy')) 'only fixture keys' }
+function New-ItemProperty($LiteralPath,$Name,$PropertyType,$Value,[switch]$Force) {
+    A ($Name -eq 'Transaction') 'only transaction'
+    $script:records[$LiteralPath]=$Value
+}
+function Remove-ItemProperty($LiteralPath,$Name,$ErrorAction) {
+    A ($Name -eq 'Transaction' -and $script:records.ContainsKey($LiteralPath)) 'only exact transaction'
+    $script:records.Remove($LiteralPath)
+}
+Case 'Current and standalone legacy transactions retain their original namespace' {
+    A (Apply-Mock).Ok 'create fixture state'
+    $saved=$script:state
+    $script:WbdUpKey='mock-current';$script:WbdLegacyUpKey='mock-legacy'
+    $script:records=@{'mock-legacy'=$saved}
+    $old=& $realGetState
+    A ($old.SwitchId -eq (Get-UoState).SwitchId -and $script:WbdStateKey -eq 'mock-legacy') 'read legacy record'
+    $old.Phase='configuring';& $realSetState $old
+    A (!$script:records.ContainsKey('mock-current') -and ($script:records['mock-legacy'] | ConvertFrom-Json).Phase -eq 'configuring') 'update legacy in original key'
+    & $realClearState
+    A (!$script:records.Count) 'clear original legacy key only'
+    $script:records=@{'mock-current'=$saved;'mock-legacy'=$saved}
+    $now=& $realGetState;A ($now -and $script:WbdStateKey -eq 'mock-current') 'current wins when both exist'
+    & $realClearState
+    A (!$script:records.ContainsKey('mock-current') -and $script:records.ContainsKey('mock-legacy')) 'preserve distinct legacy record'
+    $next=& $realGetState;A ($next -and $script:WbdStateKey -eq 'mock-legacy') 'legacy remains available'
+}
+if($failures -or $done -ne 24){throw "$failures H3150 fixtures failed; passed $done"}
+Write-Output "H3150_BACKEND_PASS cases=$done"
