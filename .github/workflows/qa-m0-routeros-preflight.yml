@@ -1,0 +1,74 @@
+name: RouterOS ordinary container compatibility preflight
+on:
+  push:
+    branches: [experiment/m0-linux-tun-gso-p1]
+    paths: [.github/workflows/qa-m0-routeros-preflight.yml]
+permissions:
+  contents: read
+  actions: read
+env:
+  PRODUCT_SOURCE: 95e0d8f41a1a7edcf6f7970c91f9daed293b248f
+jobs:
+  container:
+    if: contains(github.event.head_commit.message, '[ros-preflight]')
+    name: Standard container ABI and configuration - ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+            run: 51603261553
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+            run: 51603261619
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {fetch-depth: 0, persist-credentials: false}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: p1-bundle-${{ matrix.arch }}
+          run-id: ${{ matrix.run }}
+          github-token: ${{ github.token }}
+          path: original
+      - name: Freeze actual native server and build ordinary qualification image
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = "${{ matrix.arch }}"
+          git diff --exit-code "$PRODUCT_SOURCE" HEAD -- crates r0 Cargo.lock Cargo.toml rust-toolchain.toml android
+          mkdir -p image ros-preflight-evidence
+          python3 tools/routeros-preflight/validate_bundle.py original/p1.tar.gz image "${{ matrix.arch }}" "$PRODUCT_SOURCE" | tee ros-preflight-evidence/bundle.json
+          cp tools/routeros-preflight/{Dockerfile,check.sh} image/
+          docker build --pull --tag ros-preflight image/ | tee ros-preflight-evidence/image-build.log
+          docker image inspect ubuntu:24.04 >ros-preflight-evidence/base-image.json
+          docker run --rm --network none --cap-drop ALL ros-preflight | tee ros-preflight-evidence/docker-preflight.txt
+          grep -q ROS_PREFLIGHT_HELP_PASS ros-preflight-evidence/docker-preflight.txt
+          grep -q ROS_PREFLIGHT_CONFIG_PASS ros-preflight-evidence/docker-preflight.txt
+      - name: Prepare ordinary CHR qualification image
+        if: matrix.arch == 'x86_64'
+        run: docker build --build-arg HOLD=1 --tag ros-preflight-chr image/
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        if: matrix.arch == 'x86_64'
+        with: {bun-version: '1.4.4'}
+      - name: Install pinned ordinary CHR lab tooling
+        if: matrix.arch == 'x86_64'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq qemu-system-x86 qemu-utils socat
+          if test -e /dev/kvm; then sudo chmod a+rw /dev/kvm; fi
+          bun install -g @tikoci/quickchr@0.7.0
+          echo "$HOME/.bun/bin" >> "$GITHUB_PATH"
+      - name: Real CHR container import, ABI/configuration and ordinary stop
+        if: matrix.arch == 'x86_64'
+        timeout-minutes: 12
+        run: bash tools/routeros-preflight/chr.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: ros-preflight-${{ matrix.arch }}
+          path: ros-preflight-evidence/
+          if-no-files-found: warn
+          retention-days: 14
