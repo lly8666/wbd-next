@@ -8976,19 +8976,20 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
             // symbols distinguish capacity pressure from genuine codec fail.
             #[cfg(feature="fec2_product_record")]
             if let Some(c)=original_rx.fec2_capacity_report(){
-                eprintln!("V4_PUBLIC_FEC2_RX_CAP role={} peak_active={} peak_bytes={} pressure_evicted={} age_evicted={} reorder_evicted={} invalid_retired={} refused_bytes={} reject_invalid={} reject_capacity={} reject_conflict={} reject_codec={}",
+                eprintln!("V4_PUBLIC_FEC2_RX_CAP role={} peak_active={} peak_bytes={} pressure_evicted={} age_evicted={} reorder_evicted={} invalid_retired={} refused_bytes={} reject_invalid={} reject_capacity={} reject_conflict={} reject_codec={} active_limit={}",
                     if rx_server_side{"server"}else{"client"},
                     c.peak_active,c.peak_stored_bytes,c.evicted_pressure,c.evicted_age,
                     c.evicted_reorder,c.invalid_retired,
                     c.refused_bytes,c.rejected_invalid,c.rejected_capacity,
-                    c.rejected_conflict,c.rejected_codec);
+                    c.rejected_conflict,c.rejected_codec,c.active_limit);
                 if c.recovery.enabled{
                     let r=c.recovery;
-                    eprintln!("WBD_FEC_RECOVERY_SAMPLE role={} full_blocks={} full_missing={} partial_blocks={} partial_symbols={} partial_missing={} unknown_k_blocks={} active_at_snapshot={} non_age_full_missing={} recovered_symbols={} decode_age_bins={:?}",
+                    eprintln!("WBD_FEC_RECOVERY_SAMPLE role={} full_blocks={} full_missing={} partial_blocks={} partial_symbols={} partial_missing={} unknown_k_blocks={} active_at_snapshot={} non_age_full_missing={} recovered_symbols={} decode_age_bins={:?} pressure_complete={} pressure_incomplete={} pressure_unknown={} pressure_full_missing={}",
                         if rx_server_side{"server"}else{"client"},
                         r.full_blocks,r.full_missing,r.partial_blocks,r.partial_symbols,r.partial_missing,
                         r.unknown_k_blocks,r.active_at_snapshot,r.non_age_full_missing,
-                        r.recovered_symbols,r.decode_age_bins);
+                        r.recovered_symbols,r.decode_age_bins,r.pressure_complete,r.pressure_incomplete,
+                        r.pressure_unknown,r.pressure_full_missing);
                 }
             }
             if native_tcp_rx.is_some(){

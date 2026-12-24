@@ -19,6 +19,7 @@ use wbd_types::MonoNs;
 // Retire with a monotonic touched-time index rather than O(live blocks)
 // scans on every authenticated source/parity symbol.
 const MAX_ACTIVE:usize=640;
+const NORMAL_ACTIVE_TRIAL:usize=896;
 const MAX_STORED_BYTES:usize=48*1024*1024;
 const MAX_BLOCK_AGE_NS:u64=150_000_000;
 const BLOCK_REORDER_SPAN:u64=1024;
@@ -42,12 +43,15 @@ pub(crate) struct RecoveryObservation{
     pub partial_blocks:u64,pub partial_symbols:u64,pub partial_missing:u64,
     pub unknown_k_blocks:u64,pub active_at_snapshot:u64,
     pub non_age_full_missing:u64,pub recovered_symbols:u64,
+    pub pressure_complete:u64,pub pressure_incomplete:u64,pub pressure_unknown:u64,
+    pub pressure_full_missing:u64,
     // From first observed symbol in this block, not network trip time.
     // Buckets upper bound 1,2,4,8,16,32,64,>64 ms.
     pub decode_age_bins:[u64;8],
 }
 #[derive(Clone,Copy,Debug,Default,PartialEq,Eq)]
 pub(crate) struct Fec2RxCapacityReport {
+    pub active_limit:u64,
     pub peak_active:u64,
     pub peak_stored_bytes:u64,
     pub evicted_age:u64,
@@ -85,7 +89,7 @@ pub(crate) struct Fec2LiveRx {
     // owner keeps the *one* moved opener and supplies AEAD-admitted frames.
     opener:Option<ReplayProtectedLaneRx>,
     rs:Rs16,budget:usize,stopped:bool,backend:BackendChoice,
-    highest_block:u64,
+    highest_block:u64,max_active:usize,
     blocks:BTreeMap<u64,LiveBlock>,retired:BTreeMap<u64,(u16,Option<u8>)>,
     // One (last genuine receive ns, block id) entry per live block.
     // O(log n) update / amortized oldest-only expiration at 350Mbps.
@@ -120,19 +124,26 @@ impl Fec2LiveRx{
         if budget<32||budget>2048{return Err(ReceiveError::Invalid)}
         Ok(Self{credential:verified,opener:None,rs:Rs16::new(),budget,
             stopped:false,backend:BackendChoice::default(),
-            highest_block:0,blocks:BTreeMap::new(),retired:BTreeMap::new(),
+            highest_block:0,max_active:MAX_ACTIVE,blocks:BTreeMap::new(),retired:BTreeMap::new(),
             touched_order:BTreeSet::new(),stored:0,evicted:0,
             capacity_report:Fec2RxCapacityReport{recovery:RecoveryObservation{
                 enabled:std::env::var_os("WBD_FEC_RECOVERY_OBSERVE").as_deref()==Some(std::ffi::OsStr::new("1")),
                 ..RecoveryObservation::default()},..Fec2RxCapacityReport::default()}})
     }
     pub(crate) fn configure_backend(&mut self,choice:BackendChoice){self.backend=choice;}
+    /// Cold, explicit Normal-owner count-only comparison. The original
+    /// byte, age, block-ID and authenticated delivery rules are unchanged.
+    pub(crate) fn enable_normal_active_trial(&mut self){
+        debug_assert!(self.blocks.is_empty()&&self.retired.is_empty());
+        self.max_active=NORMAL_ACTIVE_TRIAL;
+    }
     pub(crate) fn active_blocks(&self)->usize{self.blocks.len()}
     pub(crate) fn stored_bytes(&self)->usize{self.stored}
     /// Lost/expired old blocks are never counted as delivered or credited.
     pub(crate) fn evicted_blocks(&self)->u64{self.evicted}
     pub(crate) fn capacity_report(&self)->Fec2RxCapacityReport{
         let mut result=self.capacity_report;
+        result.active_limit=self.max_active as u64;
         if result.recovery.enabled{result.recovery.active_at_snapshot=self.blocks.len() as u64;}
         result
     }
@@ -165,6 +176,11 @@ impl Fec2LiveRx{
                 if let Some(k)=k{
                     let mask=u16::MAX>>(16-k);
                     let missing=u64::from((mask&!block.delivered).count_ones());
+                    if reason==2{
+                        if missing==0{report.pressure_complete+=1;}
+                        else{report.pressure_incomplete+=1;}
+                        if k==16{report.pressure_full_missing+=missing;}
+                    }
                     if k==16{
                         report.full_blocks+=1;report.full_missing+=missing;
                         if reason!=0{report.non_age_full_missing+=missing;}
@@ -172,7 +188,10 @@ impl Fec2LiveRx{
                         report.partial_blocks+=1;report.partial_symbols+=u64::from(k);
                         report.partial_missing+=missing;
                     }
-                }else{report.unknown_k_blocks+=1;}
+                }else{
+                    report.unknown_k_blocks+=1;
+                    if reason==2{report.pressure_unknown+=1;}
+                }
             }
             match reason{
                 0=>self.capacity_report.evicted_age+=1,
@@ -261,10 +280,10 @@ impl Fec2LiveRx{
             self.capacity_report.invalid_retired+=1;
             return Err(ReceiveError::Invalid)
         }
-        if !self.blocks.contains_key(&id)&&self.blocks.len()>=MAX_ACTIVE{
+        if !self.blocks.contains_key(&id)&&self.blocks.len()>=self.max_active{
             // Never allow old incomplete parity/source work to block a
-            // freshly authenticated source. Evict ONE oldest incomplete
-            // block; this is a censored drop, not successful recovery.
+            // freshly authenticated source. Evict ONE oldest
+            // block; a completed group may be retired too.
             let oldest=self.touched_order.first().map(|(_,id)|*id)
                 .ok_or(ReceiveError::Capacity)?;
             self.retire_one(oldest,2);
@@ -780,4 +799,63 @@ mod tests {
                 Err(ReceiveError::Stopped));
         }
     }
+
+    #[test]
+    fn h3146_count_only_preserves_late_repair_and_single_delivery(){
+        let frames=[vec![0x21;128],vec![0x43;128]];
+        let refs=frames.iter().map(Vec::as_slice).collect::<Vec<_>>();
+        let first=fec_v2::source_owned(1,0,&frames[0],1369).unwrap();
+        let second=fec_v2::source_owned(1,1,&frames[1],1369).unwrap();
+        let parity=Rs16::new().encode_owned(1,&refs,fec_v2::Profile::Balanced,
+            0,1,1369,BackendChoice::Scalar).unwrap().0.remove(0);
+        for expanded in [false,true]{
+            let suite=RecordSuite::ChaCha20Poly1305;
+            let mut tx=LaneTxCrypto::new_for_suite(keys(),1400,suite).unwrap();
+            let mut rx=Fec2LiveRx::from_original_owner(epoch(),opened(suite),1400).unwrap();
+            rx.capacity_report.recovery.enabled=true;
+            if expanded{rx.enable_normal_active_trial();}
+            let limit=if expanded{896}else{640};
+            assert_eq!(rx.capacity_report().active_limit,limit as u64);
+            assert_eq!(rx.consume(epoch(),&mut seal(&mut tx,2,&first),MonoNs(1)).unwrap()[0].frame,frames[0]);
+            for id in 2..=701u64{
+                let src=fec_v2::source_owned(id,0,&[0x55;32],1369).unwrap();
+                assert_eq!(rx.consume(epoch(),&mut seal(&mut tx,2,&src),MonoNs(id)).unwrap().len(),1);
+            }
+            assert_eq!(rx.active_blocks(),701.min(limit));
+            assert_eq!(rx.capacity_report().evicted_pressure,701u64.saturating_sub(limit as u64));
+            let result=rx.consume(epoch(),&mut seal(&mut tx,3,&parity),MonoNs(702));
+            if expanded{
+                let out=result.unwrap();assert_eq!(out.len(),1);
+                assert!(out[0].recovered);assert_eq!(out[0].frame,frames[1]);
+            }else{
+                assert_eq!(result,Err(ReceiveError::Invalid));
+                let out=rx.consume(epoch(),&mut seal(&mut tx,2,&second),MonoNs(703)).unwrap();
+                assert_eq!(out.len(),1);assert_eq!(out[0].frame,frames[1]);assert!(!out[0].recovered);
+            }
+            assert!(rx.consume(epoch(),&mut seal(&mut tx,2,&second),MonoNs(704)).is_err());
+            // The count does not extend the old block-ID or age limits.
+            let later=fec_v2::source_owned(2048,0,b"later",1369).unwrap();
+            assert_eq!(rx.consume(epoch(),&mut seal(&mut tx,2,&later),MonoNs(150_001_000)).unwrap().len(),1);
+            assert_eq!(rx.active_blocks(),1);
+            assert!(rx.consume(epoch(),&mut seal(&mut tx,2,&first),MonoNs(150_001_001)).is_err());
+            assert!(rx.stored_bytes()<=MAX_STORED_BYTES);
+            rx.stop();assert_eq!(rx.active_blocks(),0);
+        }
+    }
+
+    #[test]
+    fn h3146_pressure_counters_distinguish_complete_incomplete_and_unknown(){
+        let mut rx=Fec2LiveRx::from_authenticated_scope(epoch(),1400).unwrap();
+        rx.capacity_report.recovery.enabled=true;
+        for (id,k,delivered) in [(1,Some(16),u16::MAX),(2,Some(16),0x7fff),(3,None,1)]{
+            let mut b=LiveBlock::new(MonoNs(id));
+            b.actual_k=k;b.delivered=delivered;rx.blocks.insert(id,b);
+            rx.retire_one(id,2);
+        }
+        let cap=rx.capacity_report();
+        assert_eq!(cap.evicted_pressure,3);
+        let r=cap.recovery;
+        assert_eq!((r.pressure_complete,r.pressure_incomplete,r.pressure_unknown,r.pressure_full_missing),(1,1,1,1));
+    }
+
 }

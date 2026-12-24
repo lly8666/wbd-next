@@ -415,7 +415,13 @@ impl ProtectedBackgroundRx{
         }
         // Does NOT allocate its own replay opener. The existing rx field
         // owns every normal+FEC PN admission in this Go generation.
-        let blocks=Fec2LiveRx::from_authenticated_scope(exact,wire_limit)?;
+        let mut blocks=Fec2LiveRx::from_authenticated_scope(exact,wire_limit)?;
+        // Only an explicit Linux Normal experiment, before any receive
+        // work. Game/Windows/default and all existing owner rules stay as-is.
+        if cfg!(target_os="linux")&&std::env::var_os("WBD_FEC_RX_ACTIVE_BLOCKS").as_deref()
+            ==Some(std::ffi::OsStr::new("896")){
+            blocks.enable_normal_active_trial();
+        }
         self.fec2=Some((blocks,exact,admit));
         Ok(())
     }
