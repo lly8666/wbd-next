@@ -6192,6 +6192,66 @@ fn loop_now()->MonoNs{
     static START:OnceLock<Instant>=OnceLock::new();
     MonoNs(START.get_or_init(Instant::now).elapsed().as_nanos().min(u64::MAX as u128) as u64)
 }
+
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+mod stage_probe {
+    use super::{Instant,OnceLock,owner_thread_cpu_ns};
+    use std::cell::{RefCell,Cell};
+    #[derive(Clone,Copy)]
+    pub(super) enum Stage { RxReceive,RxConsume,RxOffer,Queue,QueuePrefix,Middle,MiddleBatch,Service,OwnerFlush,StageOutput,TxSeal,FecSource,FecDue,TxDriver,TxSettle,Receipt,Repair }
+    const N:usize=17;
+    const NAMES:[&str;N]=["rx_receive","rx_consume","rx_offer","queue","queue_prefix","middle","middle_batch","service","owner_flush","stage_output","tx_seal_inclusive","fec_source","fec_due","tx_driver","tx_settle","receipt","repair"];
+    #[derive(Clone,Copy,Default)]
+    struct Stat{calls:u64,inputs:u64,outputs:u64,samples:u64,sample_inputs:u64,wall_ns:u64,cpu_ns:u64,max_wall_ns:u64}
+    thread_local!{static TOTAL:RefCell<[Stat;N]>=RefCell::new([Stat::default();N]);static LAST_REPORT:Cell<Option<Instant>>=Cell::new(None);}
+    fn enabled()->bool{
+        static ENABLED:OnceLock<bool>=OnceLock::new();
+        *ENABLED.get_or_init(||std::env::var_os("WBD_M0_STAGE_PROBE").as_deref()==Some(std::ffi::OsStr::new("1")))
+    }
+    pub(super) struct Scope{index:Option<usize>,start:Option<(Instant,u64,usize)>,output:usize}
+    impl Scope{
+        pub(super) fn new(stage:Stage,input:usize)->Self{
+            if !enabled(){return Self{index:None,start:None,output:0}}
+            let index=stage as usize;
+            // Sample a deterministic sparse phase; report the true sample population.
+            let sampled=TOTAL.with(|t|{let mut t=t.borrow_mut();let v=&mut t[index];
+                v.calls+=1;v.inputs=v.inputs.saturating_add(input as u64);
+                let n=v.calls-1;let phase=(n>>5).wrapping_mul(13)&31;
+                n&31==phase});
+            let start=sampled.then(||(Instant::now(),owner_thread_cpu_ns(),input));
+            Self{index:Some(index),start,output:0}
+        }
+        pub(super) fn finish(mut self,output:usize){self.output=output;}
+    }
+    impl Drop for Scope{
+        fn drop(&mut self){
+            let Some(index)=self.index else{return};
+            let measured=self.start.take().map(|(w,c,i)|(w.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64,owner_thread_cpu_ns().saturating_sub(c),i));
+            TOTAL.with(|t|{let mut t=t.borrow_mut();let v=&mut t[index];
+                v.outputs=v.outputs.saturating_add(self.output as u64);
+                if let Some((wall,cpu,input))=measured{
+                    v.samples+=1;v.sample_inputs=v.sample_inputs.saturating_add(input as u64);
+                    v.wall_ns=v.wall_ns.saturating_add(wall);v.cpu_ns=v.cpu_ns.saturating_add(cpu);
+                    v.max_wall_ns=v.max_wall_ns.max(wall);
+                }
+            });
+        }
+    }
+    pub(super) fn maybe_report(role:&str,generation:u32,thread:&str,thread_cpu:u64){
+        if !enabled(){return}
+        let now=Instant::now();let due=LAST_REPORT.with(|last|{if last.get().is_none_or(|t|now.duration_since(t)>=std::time::Duration::from_secs(1)){last.set(Some(now));true}else{false}});
+        if due{report(role,generation,thread,"live",thread_cpu);}
+    }
+    pub(super) fn report(role:&str,generation:u32,thread:&str,phase:&str,thread_cpu:u64){
+        if !enabled(){return}
+        let clock=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos();
+        TOTAL.with(|t|{for (name,v) in NAMES.iter().zip(t.borrow().iter()){
+            if v.calls!=0{eprintln!("WBD_M0_STAGE role={} generation={} thread={} phase={} clock_ns={} thread_cpu_ns={} stage={} calls={} inputs={} outputs={} samples={} sample_inputs={} wall_ns={} cpu_ns={} max_wall_ns={}",
+                role,generation,thread,phase,clock,thread_cpu,name,v.calls,v.inputs,v.outputs,v.samples,v.sample_inputs,v.wall_ns,v.cpu_ns,v.max_wall_ns);}
+        }});
+    }
+}
+
 // Bounded M1 arena return servicing inside one authenticated DATA turn.
 // Only Stop/report/quiescence/control paths may drain every outstanding item;
 // an arbitrarily long backlog must not monopolize the per-session TX/RX lock.
@@ -6428,6 +6488,7 @@ fn background_raw_once(
     }
     #[cfg(not(feature="fec2_product_record"))]
     let sack_negotiated=false;
+    let stage=stage_probe::Scope::new(stage_probe::Stage::RxReceive,slot_count);
     let batch=if flow.is_ipv6(){
         raw.receive_kernel_multimsg_ipv6(generation,&mut slots[..slot_count],
             flow.ipv6_tuple(!server_side),sack_negotiated)
@@ -6435,6 +6496,7 @@ fn background_raw_once(
         raw.receive_kernel_multimsg_with_sack(generation,&mut slots[..slot_count],
             flow.ipv4_tuple(!server_side),peer_persona,sack_negotiated)
     }.map_err(|_|INVALID)?;
+    stage.finish(batch.observed);
     drop(slots);
     *raw_batch_receipt=(batch.observed,batch.status==wbd_platform::linux_raw_carrier::RawReadyStatus::WouldBlock);
     if stop.load(Ordering::Acquire){return Err(BAD_STAGE)}
@@ -6510,9 +6572,11 @@ fn background_raw_once(
         };
         // Exactly one actual M3 opener and unique replay PN bitmap.
         let when=loop_now();
+        let stage=stage_probe::Scope::new(stage_probe::Stage::RxConsume,1);
         let receipt=owner.consume_original(
             slab,len,tun,when,authenticated_client_ip,
             native_tcp.as_mut().map(|f| &mut **f as &mut dyn FnMut(Vec<u8>)->bool));
+        stage.finish((receipt.delivered+receipt.native_tcp_admitted) as usize);
         // Do not let a replay-unique, AEAD-valid but retired WBC4
         // Receipt share a frame with Health/Quality and then update
         // authenticated activity, window grades or outer ACK shadows.
@@ -7521,6 +7585,7 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
     // Route validation and original M1/M3 AEAD/PN/queue admission occur
     // under the current generation's owner. M4's real sendmmsg follows
     // OUTSIDE Entry lock with an immutable original LoanBatch.
+    let stage=stage_probe::Scope::new(stage_probe::Stage::TxSeal,pending.len());
     let (batch,raw,flow,server_side,generation,admitted,seal_failed,jumbo_staged,fec_scope)={
         let mut guard=cell.lock().map_err(|_|BAD_STAGE)?;
         let e:&mut Entry=&mut guard;
@@ -7633,7 +7698,10 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
                 if n>budget.record_payload_mtu.saturating_sub(14){
                     e.counters.fec_m1_stage[4].fetch_add(1,Ordering::Relaxed);
                 }
-                match original_fixed_stage_source(e,slab,n,budget,loop_now(),turn){
+                let stage=stage_probe::Scope::new(stage_probe::Stage::FecSource,1);
+                let source=original_fixed_stage_source(e,slab,n,budget,loop_now(),turn);
+                stage.finish(usize::from(matches!(source,Ok(true))));
+                match source{
                     Ok(true)=>{
                         if let Some(i)=native_receipt {
                             // The synchronous source callback just staged one kind2 PN.
@@ -7649,7 +7717,9 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
                         let slots=carrier_slots.saturating_sub(accepted+turn_sources-_source_index-1);
                         if quota!=0&&slots>1{
                             let before=e.fec2_staged_pns.len();
+                            let stage=stage_probe::Scope::new(stage_probe::Stage::FecDue,quota);
                             if original_fixed_stage_due(e,budget,loop_now(),turn,slots,Some(quota)).is_err(){failed=true}
+                            stage.finish(e.fec2_staged_pns.len().saturating_sub(before));
                             accepted+=e.fec2_staged_pns.len().saturating_sub(before);
                         }
                     }
@@ -7898,6 +7968,8 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
         let fec_scope=false;
         (batch,raw,flow,e.server_side,e.generation,ready_records.len(),failed,jumbo_staged,fec_scope)
     };
+    stage.finish(admitted);
+    let stage=stage_probe::Scope::new(stage_probe::Stage::TxDriver,admitted);
     let m4_submit_at=if native_m4_clock&&!native_clock_receipts.is_empty(){Some(Instant::now())}else{None};
     let report=if stop.load(Ordering::Acquire)||admitted==0{None}else{
         Some(if flow.is_ipv6(){
@@ -7908,6 +7980,8 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
             raw.send_kernel_multimsg_at(generation,ready_records.as_slice(),flow.ipv4_tuple(server_side),presentations.as_slice(),None)
         })
     };
+    stage.finish(report.as_ref().map_or(0,|r|r.outcome.accepted_prefix.min(admitted)));
+    let stage=stage_probe::Scope::new(stage_probe::Stage::TxSettle,admitted);
     if let Some(at)=m4_submit_at{
         let copied=report.as_ref().map_or(0,|r|r.outcome.accepted_prefix.min(admitted));
         for receipt in native_clock_receipts.iter_mut(){receipt.settle(actual_firstsend,copied,at);}
@@ -8216,6 +8290,7 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
     // Even when the tail failed, the definite prefix remains copied and
     // accounted. Dropped/uncertain immutable records are only released
     // after synchronous M4 sendmmsg completes; never reseal/reuse PN.
+    stage.finish(finish.copied as usize);
     Ok(finish)
 }
 #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
@@ -8884,8 +8959,9 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                         delivered_legacy);
                 }
                 if last_cpu_sample.elapsed()>=Duration::from_millis(100){
-                    stats_rx.rx_thread_cpu_ns.store(
-                        owner_thread_cpu_ns().saturating_sub(cpu_origin),Ordering::Relaxed);
+                    let thread_cpu=owner_thread_cpu_ns().saturating_sub(cpu_origin);
+                    stats_rx.rx_thread_cpu_ns.store(thread_cpu,Ordering::Relaxed);
+                    stage_probe::maybe_report(if rx_server_side{"server"}else{"client"},generation,"rx",thread_cpu);
                     last_cpu_sample=Instant::now();
                 }
                 let followup=rx_followup;
@@ -8918,6 +8994,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                     let at=(middle_diag&&middle_offered&127==0).then(Instant::now);
                     #[cfg(all(target_os="linux",feature="m0_v4_probe"))]
                     let witness=crate::v4_rust_tcp::head_trace::ingress(&bytes);
+                    let stage=stage_probe::Scope::new(stage_probe::Stage::RxOffer,1);
                     let admitted=match sender.try_send(OriginalTunIngress::MiddleTcp(bytes,at)){
                         Ok(())=>{
                             if admitted_this_batch==0{wake.signal();}
@@ -8927,6 +9004,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                         Err(TrySendError::Full(_))=>{middle_full+=1;false},
                         Err(TrySendError::Disconnected(_))=>{middle_closed+=1;false},
                     };
+                    stage.finish(usize::from(admitted));
                     #[cfg(all(target_os="linux",feature="m0_v4_probe"))]
                     if let Some(w)=witness{w.record(admitted);}
                     if let Some(now)=at{
@@ -9026,6 +9104,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                     }
                 }
             }
+            stage_probe::report(if rx_server_side{"server"}else{"client"},generation,"rx","stop",owner_thread_cpu_ns().saturating_sub(cpu_origin));
             // No outstanding kernel borrow after the synchronous call,
             // and STOP joins this thread before retiring original drivers.
             rx_pending.clear();
@@ -9275,7 +9354,11 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                 }
                 if let Some(owner)=native_tcp_owner.as_mut(){
                     if tcp_out.is_empty()&&!native_ingress_first{
-                        match owner.service_sharded(split.as_ref(),Duration::ZERO,None){
+                        match {
+                            let stage=stage_probe::Scope::new(stage_probe::Stage::Service,0);
+                            let out=owner.service_sharded(split.as_ref(),Duration::ZERO,None);
+                            stage.finish(out.as_ref().map_or(0,|o|o.tunnel.len()+o.local.len()));out
+                        }{
                             Ok(out)=>publish_tcp(owner,out,&mut tcp_out,&mut local_ready,None),
                             Err(_)=>{stats.tx_error.fetch_add(1,Ordering::Relaxed);break}
                         }
@@ -9382,6 +9465,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                         // read falls straight through to the existing owner.
                         let direct_source_due=direct_ready_first&&input_turns==0&&!direct_empty&&!direct_raw_blocked;
                         if let Some(frame)=tcp_out.front().filter(|_|output_first&&!direct_source_due){
+                            let _stage=stage_probe::Scope::new(stage_probe::Stage::StageOutput,1);
                             let loan=if let Some(slab)=tx_prefetched.pop(){Ok(slab)}else{let Ok(mut e)=tx_cell.lock()else{break};
                                 if e.phase!=PH_ACTIVE{break}
                                 #[cfg(feature="fec2_product_record")]
@@ -9424,7 +9508,11 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                                 native_service_done=true;
                                 ingress_first_service_turns+=1;
                                 let owner=native_tcp_owner.as_mut().expect("native ingress owner");
-                                match owner.service_sharded(split.as_ref(),Duration::ZERO,None){
+                                match {
+                            let stage=stage_probe::Scope::new(stage_probe::Stage::Service,0);
+                            let out=owner.service_sharded(split.as_ref(),Duration::ZERO,None);
+                            stage.finish(out.as_ref().map_or(0,|o|o.tunnel.len()+o.local.len()));out
+                        }{
                                     Ok(out)=>publish_tcp(owner,out,&mut tcp_out,&mut local_ready,None),
                                     Err(_)=>{stats.tx_error.fetch_add(1,Ordering::Relaxed);break 'native_tx}
                                 }
@@ -9432,6 +9520,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                             }
                             break
                         }
+                        let stage=stage_probe::Scope::new(stage_probe::Stage::Queue,1);
                         let next=if let Some(middle)=middle_ingress.as_ref(){
                             // Preserve FIFO within each producer; when one is empty,
                             // spend its unused turn on the other immediately.
@@ -9457,6 +9546,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                         }else if let Some(packet)=wakeup_shared.take(){
                             Some(Ok(packet))
                         }else{Some(ingress_recv.as_ref().unwrap().try_recv())};
+                        stage.finish(usize::from(matches!(&next,Some(Ok(_)))));
                         input_turns+=1;
                         if matches!(&next,Some(Ok(_))){
                             ingress_turn_peak=ingress_turn_peak.max(input_turns);
@@ -9496,6 +9586,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                                     if cap>1{
                                         if let (Some(helper),Some(lane),Some(rx))=(split.as_ref(),owner.shard_lane(&frame),ingress_recv.as_ref()){
                                             let mut inputs=Vec::with_capacity(cap);inputs.push((lane,frame));
+                                            let prefix_stage=stage_probe::Scope::new(stage_probe::Stage::QueuePrefix,cap-1);
                                             while inputs.len()<cap{
                                                 let mut picked=None;
                                                 let next=rx.try_recv_if(|item|{
@@ -9514,7 +9605,11 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                                                     middle_dwell_samples+=1;middle_dwell_total_us=middle_dwell_total_us.saturating_add(us);middle_dwell_max_us=middle_dwell_max_us.max(us);
                                                 }
                                             }
-                                            match owner.shard_middle_batch(helper,inputs){
+                                            prefix_stage.finish(inputs.len()-1);
+                                            let middle_stage=stage_probe::Scope::new(stage_probe::Stage::MiddleBatch,inputs.len());
+                                            let result=owner.shard_middle_batch(helper,inputs);
+                                            middle_stage.finish(result.as_ref().map_or(0,|r|r.outputs.iter().map(|o|o.tunnel.len()+o.local.len()).sum()));
+                                            match result{
                                                 Ok(result)=>{
                                                     if result.errors!=0{stats.tx_error.fetch_add(result.errors,Ordering::Relaxed);}
                                                     for out in result.outputs{publish_tcp(owner,out,&mut tcp_out,&mut local_ready,None);}
@@ -9577,7 +9672,10 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                                                         middle_dwell_samples+=1;middle_dwell_total_us=middle_dwell_total_us.saturating_add(us);middle_dwell_max_us=middle_dwell_max_us.max(us);
                                                     }
                                                 }
-                                                match owner.parallel_middle_batch(helper,inputs){
+                                                let middle_stage=stage_probe::Scope::new(stage_probe::Stage::MiddleBatch,inputs.len());
+                                                let result=owner.parallel_middle_batch(helper,inputs);
+                                                middle_stage.finish(result.as_ref().map_or(0,|r|r.outputs.iter().map(|o|o.tunnel.len()+o.local.len()).sum()));
+                                                match result{
                                                     Ok(result)=>{
                                                         if result.errors!=0{stats.tx_error.fetch_add(result.errors,Ordering::Relaxed);}
                                                         for out in result.outputs{publish_tcp(owner,out,&mut tcp_out,&mut local_ready,None);}
@@ -9593,7 +9691,10 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                                         }
                                     }
                                 }
-                                match owner.middle(&frame){Ok(out)=>publish_tcp(owner,out,&mut tcp_out,&mut local_ready,group),Err(_)=>{stats.tx_error.fetch_add(1,Ordering::Relaxed);}}
+                                let stage=stage_probe::Scope::new(stage_probe::Stage::Middle,1);
+                                let middle=owner.middle(&frame);
+                                stage.finish(middle.as_ref().map_or(0,|o|o.tunnel.len()+o.local.len()));
+                                match middle{Ok(out)=>publish_tcp(owner,out,&mut tcp_out,&mut local_ready,group),Err(_)=>{stats.tx_error.fetch_add(1,Ordering::Relaxed);}}
                             },
                             Some(Ok(OriginalTunIngress::Shared(buf)))=>{
                                 if let Some(owner)=native_tcp_owner.as_mut(){
@@ -9728,7 +9829,11 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                                     native_service_done=true;
                                     ingress_first_service_turns+=1;
                                     let owner=native_tcp_owner.as_mut().expect("native ingress owner");
-                                    match owner.service_sharded(split.as_ref(),Duration::ZERO,None){
+                                    match {
+                            let stage=stage_probe::Scope::new(stage_probe::Stage::Service,0);
+                            let out=owner.service_sharded(split.as_ref(),Duration::ZERO,None);
+                            stage.finish(out.as_ref().map_or(0,|o|o.tunnel.len()+o.local.len()));out
+                        }{
                                         Ok(out)=>publish_tcp(owner,out,&mut tcp_out,&mut local_ready,None),
                                         Err(_)=>{stats.tx_error.fetch_add(1,Ordering::Relaxed);break 'native_tx}
                                     }
@@ -9769,18 +9874,24 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                     if (input_turns==32||cap_service||split_service)&&native_ingress_first&&!native_service_done&&tcp_out.len()<64 {
                         ingress_first_service_turns+=1;
                         let owner=native_tcp_owner.as_mut().expect("native ingress owner");
-                        match owner.service_sharded(split.as_ref(),Duration::ZERO,None){
+                        match {
+                            let stage=stage_probe::Scope::new(stage_probe::Stage::Service,0);
+                            let out=owner.service_sharded(split.as_ref(),Duration::ZERO,None);
+                            stage.finish(out.as_ref().map_or(0,|o|o.tunnel.len()+o.local.len()));out
+                        }{
                             Ok(out)=>publish_tcp(owner,out,&mut tcp_out,&mut local_ready,None),
                             Err(_)=>{stats.tx_error.fetch_add(1,Ordering::Relaxed);break 'native_tx}
                         }
                     }
                 }
                 if let Some(owner)=native_tcp_owner.as_mut(){
+                    let _stage=stage_probe::Scope::new(stage_probe::Stage::OwnerFlush,0);
                     if owner.finish_middle_turn().is_err(){stats.tx_error.fetch_add(1,Ordering::Relaxed);break 'native_tx}
                 }
                 if last_cpu_sample.elapsed()>=Duration::from_millis(100){
-                    stats.tx_thread_cpu_ns.store(
-                        owner_thread_cpu_ns().saturating_sub(cpu_origin),Ordering::Relaxed);
+                    let thread_cpu=owner_thread_cpu_ns().saturating_sub(cpu_origin);
+                    stats.tx_thread_cpu_ns.store(thread_cpu,Ordering::Relaxed);
+                    stage_probe::maybe_report(if tx_server_side{"server"}else{"client"},generation,"tx",thread_cpu);
                     last_cpu_sample=Instant::now();
                 }
                 // Snapshot actual FEC close / pending parity and authentic
@@ -9901,7 +10012,11 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                     if credit_fd.is_some(){credit_ring_wait+=1}else{credit_cq_wait+=1}
                     let wait=Duration::from_millis(1);
                     if let Some(owner)=native_tcp_owner.as_mut().filter(|_|tcp_out.len()<64){
-                        match owner.service_sharded(split.as_ref(),wait,credit_fd.map(|fd|(fd,4))){
+                        match {
+                            let stage=stage_probe::Scope::new(stage_probe::Stage::Service,0);
+                            let out=owner.service_sharded(split.as_ref(),wait,credit_fd.map(|fd|(fd,4)));
+                            stage.finish(out.as_ref().map_or(0,|o|o.tunnel.len()+o.local.len()));out
+                        }{
                             Ok(out)=>publish_tcp(owner,out,&mut tcp_out,&mut local_ready,None),
                             Err(_)=>{stats.tx_error.fetch_add(1,Ordering::Relaxed);break}
                         }
@@ -9911,7 +10026,11 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                 if !tun_ready && active_jumbo.is_none() &&
                     jumbo_queue.is_empty()&&!fec_due&&!feedback_due{
                     #[cfg(feature="fec2_product_record")]
-                    if background_original_repair_once(&tx_cell,&stop_tx).is_err(){
+                    if {
+                        let stage=stage_probe::Scope::new(stage_probe::Stage::Repair,0);
+                        let out=background_original_repair_once(&tx_cell,&stop_tx);
+                        stage.finish(0);out
+                    }.is_err(){
                         stats.tx_error.fetch_add(1,Ordering::Relaxed);
                     }
                     // The older worker blocks for 10ms inside tun poll.
@@ -9931,7 +10050,11 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                         let input=if let Some(raw)=blocked_raw.as_ref(){Some((raw.tx_readiness_fd(),4))}
                             else if !direct_raw_blocked&&direct_can_wait{direct_tun.as_ref().map(|r|(r.tun.readiness_fd(),1))}
                             else{None};
-                        match owner.service_sharded(split.as_ref(),Duration::from_nanos(wait),input){
+                        match {
+                            let stage=stage_probe::Scope::new(stage_probe::Stage::Service,0);
+                            let out=owner.service_sharded(split.as_ref(),Duration::from_nanos(wait),input);
+                            stage.finish(out.as_ref().map_or(0,|o|o.tunnel.len()+o.local.len()));out
+                        }{
                             Ok(out)=>publish_tcp(owner,out,&mut tcp_out,&mut local_ready,None),
                             Err(_)=>{stats.tx_error.fetch_add(1,Ordering::Relaxed);break}
                         }
@@ -10030,6 +10153,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                 // unsent suffix settles the inner TCP attempt, never an
                 // outer re-seal/retry. A copied PN alone is a positive M4 receipt.
                 if let Some(owner)=native_tcp_owner.as_mut(){
+                    let stage=stage_probe::Scope::new(stage_probe::Stage::Receipt,native_clock_receipts.len());
                     for receipt in native_clock_receipts.drain(..){
                         #[cfg(all(target_os="linux",feature="m0_v4_probe"))]
                         if let Some(head)=receipt.ack_witness{
@@ -10089,7 +10213,11 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                     }
                 }
                 #[cfg(feature="fec2_product_record")]
-                if background_original_repair_once(&tx_cell,&stop_tx).is_err(){
+                if {
+                        let stage=stage_probe::Scope::new(stage_probe::Stage::Repair,0);
+                        let out=background_original_repair_once(&tx_cell,&stop_tx);
+                        stage.finish(0);out
+                    }.is_err(){
                     stats.tx_error.fetch_add(1,Ordering::Relaxed);
                 }
                 // Deterministic developer probe: the first real kernel
@@ -10145,6 +10273,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                     }
                 }
             }
+            stage_probe::report(if tx_server_side{"server"}else{"client"},generation,"tx","stop",owner_thread_cpu_ns().saturating_sub(cpu_origin));
             stats.tx_thread_cpu_ns.store(
                 owner_thread_cpu_ns().saturating_sub(cpu_origin),Ordering::Relaxed);
         })

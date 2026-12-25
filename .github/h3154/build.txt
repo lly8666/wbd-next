@@ -1,1 +1,1 @@
-H3176 actual socket readiness not wake-only
+H3178 exact stage profiling diagnostic
