@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Real Wintun/L4 mixed load, fixture only. TCP stays active during UDP ramp."""
-import concurrent.futures, contextlib, hashlib, json, os, pathlib, re, socket, struct, subprocess, sys, time
+import concurrent.futures, contextlib, hashlib, json, os, pathlib, re, signal, socket, struct, subprocess, sys, time
 from m0_winxdp_pressure_tcp import exchange
 import m0_udp_up_capacity as udp_fixture
 from m0_udp_up_capacity import receive_bound
@@ -267,6 +267,109 @@ def gateway_ping(seconds,start,output):
     output.write_text(json.dumps(result,indent=2)+"\n")
     return result
 
+def sample_router_child(gate_path,out_path):
+    # Root of the isolated fixture WSL router, not the native endpoint.
+    # One local process and at most two tc readbacks per second.
+    gate=pathlib.Path(gate_path);path=pathlib.Path(out_path)
+    assert not gate.exists() and not path.exists()
+    def read(dev):
+        t0=time.monotonic_ns()
+        rows=json.loads(subprocess.check_output(["tc","-s","-j","qdisc","show","dev",dev],text=True,timeout=3))
+        t1=time.monotonic_ns()
+        q,=[v for v in rows if v.get("kind")=="netem" and v.get("handle")=="42:" and v.get("parent")=="41:2"]
+        return {"t0_ns":t0,"t1_ns":t1,**{k:q[k] for k in ("bytes","packets","drops","backlog","qlen","overlimits","requeues")}}
+    print("H3220_TC_SAMPLE_READY",flush=True)
+    deadline=time.monotonic()+100
+    while not gate.exists():
+        if time.monotonic()>deadline:raise RuntimeError("tc sample missing original gate")
+        time.sleep(.005)
+    gate_seen=time.monotonic_ns()
+    result={"gate_mtime_ns":gate.stat().st_mtime_ns,"gate_seen_ns":gate_seen,"business_start_estimate_ns":gate_seen+250000000,"period_s":1,"samples":[]}
+    try:
+        for i in range(41):
+            due=gate_seen+250000000+i*1000000000
+            time.sleep(max(0,(due-time.monotonic_ns())/1e9))
+            result["samples"].append({"i":i,"wall_ns":time.time_ns(),"due_ns":due,"up":read("l4router0"),"down":read("eth0")})
+    finally:
+        path.write_text(json.dumps(result,indent=2)+"\n")
+    assert len(result["samples"])==41
+    print("H3220_TC_SAMPLE_COMPLETE",flush=True)
+
+@contextlib.contextmanager
+def sample_router_window(root,out,unix,ready,gate):
+    if os.environ.get("WBD_H3220_WIRE_TEST")!="1":
+        yield
+        return
+    script=root/"tools"/"m0_h2955_wl_mixed.py"
+    log=out/"h3220-router-1hz.log";result=out/"h3220-router-1hz.json"
+    with log.open("w") as f:
+        p=subprocess.Popen(["wsl.exe","-d","Ubuntu","-u","root","--","python3","-u",unix(script),
+            "--tc-sample",unix(gate),unix(result)],stdout=f,stderr=subprocess.STDOUT)
+        try:
+            ready(log,"H3220_TC_SAMPLE_READY",p,15)
+            yield
+        finally:
+            try:assert p.wait(timeout=55)==0,"router 1Hz sampler failed"
+            except subprocess.TimeoutExpired:p.terminate();raise
+    sample=json.loads(result.read_text())
+    assert len(sample["samples"])==41 and "H3220_TC_SAMPLE_COMPLETE" in log.read_text(),sample
+
+def capture_icmp_child(stop_path):
+    assert os.name!="nt"
+    links=subprocess.check_output(["ip","-4","-o","addr","show","dev","wbdwl4"],text=True,timeout=5)
+    assert re.search(r"\binet 10\.66\.0\.1/",links),links
+    stop=pathlib.Path(stop_path)
+    assert not stop.exists()
+    with subprocess.Popen(["tcpdump","-n","-l","-tt","-s","96","-c","256","-i","wbdwl4",
+        "icmp and ((src host 10.66.0.2 and dst host 10.66.0.1 and icmp[0] = 8) or (src host 10.66.0.1 and dst host 10.66.0.2 and icmp[0] = 0))"]) as p:
+        deadline=time.monotonic()+220
+        try:
+            while not stop.exists() and p.poll() is None and time.monotonic()<deadline:
+                time.sleep(.05)
+            assert stop.exists() and p.poll() is None,"capture ended before owned Stop"
+        finally:
+            if p.poll() is None:
+                p.send_signal(signal.SIGINT)
+                try:p.wait(timeout=5)
+                except subprocess.TimeoutExpired:p.kill();p.wait()
+        assert p.returncode==0,p.returncode
+    print("H3220_ICMP_CAPTURE_OWNED_STOP",flush=True)
+
+@contextlib.contextmanager
+def capture_icmp(root,out,server_cmd,unix,ready,tag):
+    if os.environ.get("WBD_H3220_WIRE_TEST")!="1":
+        yield
+        return
+    assert tag in ("clean","idle","load")
+    script=root/"tools"/"m0_h2955_wl_mixed.py"
+    log=out/("h3220-icmp-"+tag+".log")
+    stop=out/("h3220-icmp-"+tag+".stop")
+    assert not stop.exists()
+    subprocess.check_call(server_cmd("sh","-c","command -v tcpdump"),timeout=10)
+    with log.open("w") as f:
+        p=subprocess.Popen(server_cmd("python3","-u",unix(script),"--icmp-witness",unix(stop)),stdout=f,stderr=subprocess.STDOUT)
+        try:
+            ready(log,"listening on wbdwl4",p,15)
+            yield
+        finally:
+            stop.touch()
+            try:
+                assert p.wait(timeout=15)==0,"owned ICMP capture unsuccessful"
+            except subprocess.TimeoutExpired:
+                p.terminate()
+                raise
+            finally:
+                if p.poll()==0:stop.unlink(missing_ok=True)
+    text=log.read_text(errors="replace")
+    requests=[l for l in text.splitlines() if "10.66.0.2 > 10.66.0.1: ICMP echo request" in l]
+    replies=[l for l in text.splitlines() if "10.66.0.1 > 10.66.0.2: ICMP echo reply" in l]
+    drops=re.search(r"(\d+) packets? dropped by kernel",text)
+    assert "H3220_ICMP_CAPTURE_OWNED_STOP" in text and drops is not None,text[-1000:]
+    receipt={"scope":"server-owned wbdwl4 exact echo tuple","requests":len(requests),"replies":len(replies),
+             "capture_kernel_drops":int(drops[1]),"owned_stop":True,"requests_raw":requests,"replies_raw":replies}
+    (out/("h3220-icmp-"+tag+".json")).write_text(json.dumps(receipt,indent=2)+"\n")
+    assert receipt["capture_kernel_drops"]==0,receipt
+
 def last_json(path):
     for line in reversed(path.read_text(errors="replace").splitlines()):
         if line.startswith("{"):return json.loads(line)
@@ -305,7 +408,8 @@ def _run_mode(root,out,server_cmd,unix,ready,w,s,linux_app4):
         route,=routes["route"]; source,=routes["source"]
         assert route["InterfaceAlias"]=="WBDWLMAIN" and route["InterfaceIndex"]==source["InterfaceIndex"] and source["IPAddress"]=="10.66.0.2",routes
         (out/"h3217-ping-route.json").write_text(json.dumps(routes,indent=2))
-        idle=gateway_ping(12,time.monotonic()+.1,out/"h3217-idle-ping.json")
+        with capture_icmp(root,out,server_cmd,unix,ready,"idle"):
+            idle=gateway_ping(12,time.monotonic()+.1,out/"h3217-idle-ping.json")
         assert idle["received"]>0,"tunnel gateway did not reply before load"
     for scenario,direction in ((a,b) for a in scenarios for b in directions):
         setup(scenario)
@@ -325,7 +429,7 @@ def _run_mode(root,out,server_cmd,unix,ready,w,s,linux_app4):
                 processes.append(win)
                 ready(lp,"H2947_LOAD_READY",linux,90 if scenario.startswith("weak-up") else 35);ready(wp,"H2947_LOAD_READY",win,90 if scenario.startswith("weak-up") else 35)
                 if scenario.startswith("weak-up"):
-                    with concurrent.futures.ThreadPoolExecutor(max_workers=1) as probe_pool:
+                    with capture_icmp(root,out,server_cmd,unix,ready,"load"), sample_router_window(root,out,unix,ready,gate), concurrent.futures.ThreadPoolExecutor(max_workers=1) as probe_pool:
                         gate.write_text(token)
                         ping=probe_pool.submit(gateway_ping,SECONDS,time.monotonic()+.25,out/"h3217-load-ping.json")
                         assert win.wait(timeout=190)==0 and linux.wait(timeout=30)==0
@@ -384,6 +488,7 @@ def _run_mode(root,out,server_cmd,unix,ready,w,s,linux_app4):
     return {"ramp":[r for r in rows if r["scenario"]=="ramp"],"practical":[r for r in rows if r["scenario"]!="ramp"]}
 
 def run_mode(root,out,server_cmd,unix,ready,w,s,linux_app4):
+    if os.environ.get("WBD_H3220_WIRE_TEST")=="1":assert os.environ.get("WBD_H3217_WEAK_UP")=="1" and os.environ.get("WBD_H3219_ROUTE_UP")=="1"
     if os.environ.get("WBD_H3217_WEAK_UP")!="1":
         return _run_mode(root,out,server_cmd,unix,ready,w,s,linux_app4)
     assert os.name=="nt" and os.environ.get("GITHUB_ACTIONS")=="true"
@@ -397,11 +502,29 @@ def run_mode(root,out,server_cmd,unix,ready,w,s,linux_app4):
         if isinstance(routes,dict):routes=[routes]
         assert len(routes)==1 and routes[0]["DestinationPrefix"]=="10.248.82.2/32" and int(routes[0]["InterfaceIndex"])==int(os.environ["WBD_PLAN024_NATIVE_VERIFIED_IFINDEX"]) and routes[0]["NextHop"]==os.environ["WBD_W3_ROUTED_GATEWAY"], routes
         (out/"h3219-route-post-ready.json").write_text(json.dumps(routes,indent=2)+"\n")
+        wire_test=os.environ.get("WBD_H3220_WIRE_TEST")=="1"
+        if wire_test:
+            assert os.environ.get("WBD_H3219_APP_CAP","0")=="0" and os.environ.get("WBD_H3208_WIN_PPS","0")=="0"
+            assert os.environ.get("WBD_H3220_UPLINK_WIRE_MBIT") in ("0","45")
+            ps="$r=@(Find-NetRoute -RemoteIPAddress '10.66.0.1' | Where-Object {$_.DestinationPrefix}); $a=@(Get-NetIPAddress -AddressFamily IPv4 -InterfaceAlias 'WBDWLMAIN' | Where-Object {$_.IPAddress -eq '10.66.0.2'}); ConvertTo-Json -InputObject @{route=@($r | Select-Object InterfaceAlias,InterfaceIndex); source=@($a | Select-Object IPAddress,InterfaceIndex)} -Depth 3 -Compress"
+            clean_routes=json.loads(subprocess.check_output(["powershell.exe","-NoProfile","-NonInteractive","-Command",ps],timeout=15,text=True))
+            route,=clean_routes["route"];source,=clean_routes["source"]
+            assert route["InterfaceAlias"]=="WBDWLMAIN" and route["InterfaceIndex"]==source["InterfaceIndex"] and source["IPAddress"]=="10.66.0.2",clean_routes
+            (out/"h3220-clean-route.json").write_text(json.dumps(clean_routes,indent=2)+"\n")
+            with impairment(out,["wsl.exe","-d","Ubuntu","-u","root","--"],"l4router0","eth0",topo["host"],topo["endpoint"],profile_override="clean") as clean:
+                assert all(all(h=="0:" for _,h in roots) for roots in clean["root_before"].values()),clean
+                with capture_icmp(root,out,server_cmd,unix,ready,"clean"):
+                    ping=gateway_ping(6,time.monotonic()+.1,out/"h3220-clean-ping.json")
+                witness=json.loads((out/"h3220-icmp-clean.json").read_text())
+                assert ping["received"]==6 and witness["requests"]>=6 and witness["replies"]>=6,(ping,witness)
+            (out/"h3220-clean-router.json").write_text(json.dumps(clean,indent=2)+"\n")
         receipt={}
         try:
-            with impairment(out,["wsl.exe","-d","Ubuntu","-u","root","--"],"l4router0","eth0",topo["host"],topo["endpoint"],profile_override="h3219-up50-ge20") as receipt:
+            with impairment(out,["wsl.exe","-d","Ubuntu","-u","root","--"],"l4router0","eth0",topo["host"],topo["endpoint"],profile_override="h3220-up50-ge5" if wire_test else "h3219-up50-ge20") as receipt:
                 result=_run_mode(root,out,server_cmd,unix,ready,w,s,linux_app4)
-            assert receipt["restored"] and all(x["packets"]>100 and x["drops"]>0 for x in receipt["observed"].values())
+            assert receipt["restored"] and all(x["packets"]>100 for x in receipt["observed"].values())
+            assert receipt["observed"]["up"]["drops"]>0
+            if not wire_test:assert receipt["observed"]["down"]["drops"]>0
             assert receipt["observed"]["up"]["bytes"]>1000000
             return result
         finally:
@@ -420,4 +543,6 @@ if __name__=="__main__":
     if len(sys.argv)==3 and sys.argv[1]=="--scenario-probe":
         print(json.dumps(scenario_spec(sys.argv[2]),sort_keys=True),flush=True)
     else:
-        child(*sys.argv[1:])
+        if len(sys.argv)==3 and sys.argv[1]=="--icmp-witness":capture_icmp_child(sys.argv[2])
+        elif len(sys.argv)==4 and sys.argv[1]=="--tc-sample":sample_router_child(*sys.argv[2:])
+        else:child(*sys.argv[1:])

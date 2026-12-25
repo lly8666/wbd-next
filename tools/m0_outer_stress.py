@@ -210,15 +210,20 @@ def impairment(out, prefix, up, down, client, server, profile_override=None):
         assert all(not any(q["kind"] == "netem" for q in qdisc(dev)) for dev, *_ in sides.values())
         yield row
         return
-    assert profile in ("ge20","delay400","h3219-up50-ge20")
+    assert profile in ("ge20","delay400","h3219-up50-ge20","h3220-up50-ge5")
     if profile == "delay400":
         assert os.environ.get("WBD_H3058_BROWSER_UPLOAD")=="1"
         args=("delay","200ms")
         row.update(nominal_one_way_delay_ms=200,jitter_ms=0,configured_loss_pct=0)
-    elif profile=="h3219-up50-ge20":
+    elif profile in ("h3219-up50-ge20","h3220-up50-ge5"):
         assert os.environ.get("WBD_H3219_ROUTE_UP")=="1" and os.environ.get("GITHUB_ACTIONS")=="true" and family==4 and (up,down,server)==("l4router0","eth0","10.248.82.2") and not seeded
-        row.update(nominal_added_rtt_ms=100,configured_loss_pct=20,up_rate_mbit=50,down_rate_mbit=250)
-        args=("delay","50ms","loss","gemodel","7.10714%","25%","90%","0.1%")
+        if profile=="h3220-up50-ge5":
+            assert os.environ.get("WBD_H3220_WIRE_TEST")=="1"
+            row.update(nominal_added_rtt_ms=100,configured_up_loss_pct=5,configured_down_loss_pct=0,up_rate_mbit=50,down_rate_mbit=250)
+            args=("delay","50ms","loss","gemodel","1.441176%","25%","90%","0.1%")
+        else:
+            row.update(nominal_added_rtt_ms=100,configured_loss_pct=20,up_rate_mbit=50,down_rate_mbit=250)
+            args=("delay","50ms","loss","gemodel","7.10714%","25%","90%","0.1%")
     else:
         ge = ge_params(20.)
         transition = ge["transition_good_bad_pct"]
@@ -241,8 +246,10 @@ def impairment(out, prefix, up, down, client, server, profile_override=None):
                "priomap", *(["0"]*16))
             qdiscs.callback(clear, dev, previous)
             exact_seed=row.get("direction_seed",{}).get(side)
+            side_args=("delay","50ms") if profile=="h3220-up50-ge5" and side=="down" else args
+            limited=profile in ("h3219-up50-ge20","h3220-up50-ge5")
             tc("qdisc", "add", "dev", dev, "parent", "41:2", "handle", "42:", "netem",
-               *args, "limit", (("512" if side=="up" else "4096") if profile=="h3219-up50-ge20" else "262144"), *(() if exact_seed is None else ("seed",str(exact_seed))), *(("rate", "50mbit" if side=="up" else "250mbit") if profile=="h3219-up50-ge20" else ()))
+               *side_args, "limit", (("512" if side=="up" else "4096") if limited else "262144"), *(() if exact_seed is None else ("seed",str(exact_seed))), *(("rate", "50mbit" if side=="up" else "250mbit") if limited else ()))
             if exact_seed is not None:
                 observed=netem(dev)["options"].get("seed")
                 assert observed is not None and int(str(observed),0)==exact_seed, ("seed not acknowledged/read back",side,observed,exact_seed)
@@ -256,10 +263,14 @@ def impairment(out, prefix, up, down, client, server, profile_override=None):
             if profile == "delay400":
                 assert spec["delay"] == {"delay": .2, "jitter": 0, "correlation": 0}, spec
                 assert spec["limit"]==262144 and not any(k.startswith("loss") for k in spec), spec
-            elif profile=="h3219-up50-ge20":
+            elif profile in ("h3219-up50-ge20","h3220-up50-ge5"):
                 assert spec["delay"]=={"delay":.05,"jitter":0,"correlation":0},spec
                 assert spec["limit"]==(512 if side=="up" else 4096) and spec["rate"]["rate"]==(6250000 if side=="up" else 31250000),spec
-                assert all(math.isclose(spec["loss-gemodel"][k],v,abs_tol=1e-6) for k,v in {"p":.0710714,"r":.25,"1-h":.9,"1-k":.001}.items()),spec
+                if profile=="h3220-up50-ge5" and side=="down":
+                    assert not any(k.startswith("loss") for k in spec),spec
+                else:
+                    p=.0144117647 if profile=="h3220-up50-ge5" else .0710714
+                    assert all(math.isclose(spec["loss-gemodel"][k],v,abs_tol=1e-6) for k,v in {"p":p,"r":.25,"1-h":.9,"1-k":.001}.items()),spec
             else:
                 expected_jitter={"delay":.2,"jitter":0,"correlation":0} if seeded else {"delay":.2,"jitter":.02,"correlation":.5}
                 assert spec["delay"]==expected_jitter,spec

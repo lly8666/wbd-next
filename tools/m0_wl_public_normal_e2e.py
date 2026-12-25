@@ -242,9 +242,9 @@ if outer_gui and not (os.name=="nt" and os.environ.get("GITHUB_ACTIONS")=="true"
 windows_qos=windows_qos_request(os.environ)
 h3218_weak_qos=(os.name=="nt" and os.environ.get("GITHUB_ACTIONS")=="true" and
     os.environ.get("GITHUB_REF")=="refs/heads/experiment/m0-win-android-integration-h3085" and
-    os.environ.get("GITHUB_WORKFLOW")=="H3218 frozen Windows weak uplink low-latency scheduling comparison" and
+    os.environ.get("GITHUB_WORKFLOW") in ("H3218 frozen Windows weak uplink low-latency scheduling comparison","H3220 exact Windows Normal actual wire-budget routed qualification") and
     os.environ.get("WBD_H3217_WEAK_UP")=="1" and os.environ.get("WBD_WL_PUBLIC_MODE")=="fixed" and
-    os.environ.get("GITHUB_SHA") in ("2cb0534bb08e278fbe0b8ba8c1168a009f37d845","5affa3e3e91bf5fa45dcee38d70bdc833854957d") and
+    os.environ.get("GITHUB_SHA") in ("2cb0534bb08e278fbe0b8ba8c1168a009f37d845","5affa3e3e91bf5fa45dcee38d70bdc833854957d","06cdcb753ba84a7c8ac528e65808c618f9214468") and
     os.environ.get("WIN_PRODUCT_SOURCE")==os.environ.get("GITHUB_SHA") and
     os.environ.get("LINUX_BINARY_SRC")==os.environ.get("GITHUB_SHA") and not (p029_gui or h2962_gui))
 if windows_qos and not h3218_weak_qos and (os.name!="nt" or os.environ.get("GITHUB_ACTIONS")!="true" or not outer_smoke or
