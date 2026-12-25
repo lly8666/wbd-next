@@ -209,7 +209,7 @@ def measure(idx,variant,certs):
             row.setdefault("kick_markers",{})[role]=[l for l in log.splitlines() if "H3196_KICK_SITE " in l]
             if KICK=="1":
                 assert row["kick_markers"][role],role
-                assert any("site=publish" in l and re.search(r"\bsyscalls=[1-9]",l) for l in row["kick_markers"][role]),role
+                assert any("site=publish" in l and re.search(r"\bchecks=[1-9]",l) and re.search(r"\bring_published=[1-9]",l) for l in row["kick_markers"][role]),role
             else:assert not row["kick_markers"][role],role
         row.update(fec_mode=MODE,kick_profile=KICK,token=TOKEN,checksum=CHECKSUM,driver_profile=DRIVER,fec_helper=FEC_HELPER,fec_profile=FEC_PROFILE,rotation=ROTATION)
         witness=re.findall(r"H3178_ATTEMPT lane=(\d+) matched=(\d+) stale=(\d+) changed=(\d+) unclosed=(\d+)",log)

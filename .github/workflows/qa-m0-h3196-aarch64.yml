@@ -1,0 +1,10 @@
+name: H3196 kick aarch64
+on:
+  push:
+    branches: [experiment/m0-win-android-integration-h3085]
+    paths: [.github/h3196/aarch64.txt]
+permissions: {contents: read, actions: read}
+jobs:
+  compare:
+    uses: ./.github/workflows/qa-m0-h3196-reusable.yml
+    with: {arch: aarch64, case_name: kick}
