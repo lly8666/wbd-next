@@ -392,6 +392,11 @@ def run_mode(root,out,server_cmd,unix,ready,w,s,linux_app4):
         from m0_outer_stress import impairment
         topo=json.loads((out/"h3219-topology.json").read_text())
         assert topo["namespace"]=="h228node" and topo["server_interface"]=="wan0"
+        route_cmd="$r=@(Find-NetRoute -RemoteIPAddress '10.248.82.2' | Where-Object {$_.DestinationPrefix}); ConvertTo-Json -InputObject @($r|Select-Object DestinationPrefix,InterfaceIndex,NextHop) -Compress"
+        routes=json.loads(subprocess.check_output(["powershell.exe","-NoProfile","-NonInteractive","-Command",route_cmd],text=True,timeout=15))
+        if isinstance(routes,dict):routes=[routes]
+        assert len(routes)==1 and routes[0]["DestinationPrefix"]=="10.248.82.2/32" and int(routes[0]["InterfaceIndex"])==int(os.environ["WBD_PLAN024_NATIVE_VERIFIED_IFINDEX"]) and routes[0]["NextHop"]==os.environ["WBD_W3_ROUTED_GATEWAY"], routes
+        (out/"h3219-route-post-ready.json").write_text(json.dumps(routes,indent=2)+"\n")
         receipt={}
         try:
             with impairment(out,["wsl.exe","-d","Ubuntu","-u","root","--"],"l4router0","eth0",topo["host"],topo["endpoint"],profile_override="h3219-up50-ge20") as receipt:

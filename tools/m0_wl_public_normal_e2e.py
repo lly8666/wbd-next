@@ -244,7 +244,7 @@ h3218_weak_qos=(os.name=="nt" and os.environ.get("GITHUB_ACTIONS")=="true" and
     os.environ.get("GITHUB_REF")=="refs/heads/experiment/m0-win-android-integration-h3085" and
     os.environ.get("GITHUB_WORKFLOW")=="H3218 frozen Windows weak uplink low-latency scheduling comparison" and
     os.environ.get("WBD_H3217_WEAK_UP")=="1" and os.environ.get("WBD_WL_PUBLIC_MODE")=="fixed" and
-    os.environ.get("GITHUB_SHA")=="2cb0534bb08e278fbe0b8ba8c1168a009f37d845" and
+    os.environ.get("GITHUB_SHA") in ("2cb0534bb08e278fbe0b8ba8c1168a009f37d845","5affa3e3e91bf5fa45dcee38d70bdc833854957d") and
     os.environ.get("WIN_PRODUCT_SOURCE")==os.environ.get("GITHUB_SHA") and
     os.environ.get("LINUX_BINARY_SRC")==os.environ.get("GITHUB_SHA") and not (p029_gui or h2962_gui))
 if windows_qos and not h3218_weak_qos and (os.name!="nt" or os.environ.get("GITHUB_ACTIONS")!="true" or not outer_smoke or
@@ -5077,6 +5077,7 @@ finally:
   try:
    if routed_owner.wait(timeout=12)==0 and "WBD_ROUTED_GAME2_OWNER_REMOVED" in router_log.read_text(errors="replace"):
     report[game_mode+"_router_cleanup"]="OWNED_REMOVED"
+    if weak_routed:report["h3219_router_cleanup"]="OWNED_REMOVED"
    else:report[game_mode+"_router_cleanup"]="INCOMPLETE"
   except subprocess.TimeoutExpired:
    report[game_mode+"_router_cleanup"]="INCOMPLETE";routed_owner.terminate()
