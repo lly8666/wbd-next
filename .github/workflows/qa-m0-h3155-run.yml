@@ -49,14 +49,16 @@ jobs:
           trap 'sudo chown -R "$(id -u):$(id -g)" evidence' EXIT
           offset=0
           if [[ "$ARCH" == aarch64 ]]; then offset=1; fi
-          if (( (GITHUB_RUN_ATTEMPT + offset) % 2 == 1 )); then
+          replicate="$(cat ".github/h3155/$ARCH-2-ge20.txt")"
+          [[ "$replicate" =~ ^[123]$ ]]
+          if (( (replicate + offset) % 2 == 1 )); then
             order="low high"
             mode_order="base,A"
           else
             order="high low"
             mode_order="A,base"
           fi
-          printf '%s\n%s\n' "$order" "$mode_order" > evidence/order.txt
+          printf '%s\n%s\n%s\n' "$replicate" "$order" "$mode_order" > evidence/order.txt
           failed=0
           for name in $order; do
             if [[ "$name" == low ]]; then source="$LOW_SOURCE"; else source="$HIGH_SOURCE"; fi
