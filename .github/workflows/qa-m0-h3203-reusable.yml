@@ -30,7 +30,7 @@ jobs:
             local name="$1" source="$2" build="$3" id digest
             mkdir -p "evidence/$name"
             gh api "$base/runs/$build" | jq -e --arg sha "$source" '.head_sha==$sha and .conclusion=="success"'
-            gh api "$base/runs/$build/jobs" | jq -e --arg t "build ($ARCH)" '.jobs[] | select(.name==$t and .conclusion=="success") | .id'
+            gh api "$base/runs/$build/attempts/1/jobs" | jq -e --arg t "build ($ARCH)" '.jobs[] | select(.name==$t and .conclusion=="success") | .id'
             gh api "$base/runs/$build/artifacts" | jq -er --arg n "h3154-$ARCH" '.artifacts[]|select(.name==$n and .expired==false)|[.id,.digest]|@tsv' > "evidence/$name/frozen"
             read -r id digest < "evidence/$name/frozen"
             timeout 90 gh api "$base/artifacts/$id/zip" > "peer-$name.zip"
