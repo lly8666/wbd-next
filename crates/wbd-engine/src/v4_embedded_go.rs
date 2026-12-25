@@ -9355,6 +9355,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                         // A: keep the remaining ingress quantum for the helper once
                         // there is enough output for a useful overlap. Never wait to fill.
                         let parallel=split.is_some()&&native_m4_clock&&middle_ingress.is_none()
+                            &&native_tcp_owner.as_ref().is_none_or(|o|!o.shards_active())
                             &&wakeup_shared.is_none()&&deferred_shared.is_none()
                             &&!split_pressure&&input_turns<32&&tx_pending.len()+tcp_out.len()>=8;
                         split_budget=if parallel{(32-input_turns).min(16)}else{0};

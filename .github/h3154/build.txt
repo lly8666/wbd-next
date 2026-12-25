@@ -1,1 +1,1 @@
-H3174 stable dual flow partitions
+H3174 corrected whole-overlap predicate and event budget

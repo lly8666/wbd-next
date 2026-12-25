@@ -567,7 +567,7 @@ impl Owner{
         let mut out=ClientOutput::default();
         if ready_limit<64{self.budget_turns+=1;}
         let mut events=[Event{events:0,token:0};32];
-        let n=unsafe{epoll_wait(self.ep.as_raw_fd(),events.as_mut_ptr(),32,0)};
+        let n=unsafe{epoll_wait(self.ep.as_raw_fd(),events.as_mut_ptr(),due_limit as i32,0)};
         if n<0{
             let e=io::Error::last_os_error();if e.kind()!=io::ErrorKind::Interrupted{return Err(e)}
         }
