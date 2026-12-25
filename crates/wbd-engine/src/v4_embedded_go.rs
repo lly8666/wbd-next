@@ -9366,6 +9366,11 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
             let h3174_shards=tx_server_side&&std::env::var_os("WBD_H3174_SHARDS").as_deref()==Some(std::ffi::OsStr::new("1"));
             let h3187_child=tx_server_side&&cfg!(target_os="linux")&&std::env::var_os("WBD_H3187_CHILD_M4").as_deref()==Some(std::ffi::OsStr::new("1"));
             let mut h3187_gates=[0u64;9];
+            let h3192_fence=h3187_child&&std::env::var_os("WBD_H3192_CHILD_FENCE").as_deref()==Some(std::ffi::OsStr::new("1"));
+            let mut h3192_gates=[0u64;11];let mut h3192_inventory=[0u64;5];let mut h3192_blocked_hist=[0u64;5];
+            let mut h3192_front_classes=[0u64;9];
+            // Metadata scratch only: no extra packet queue or credit.
+            let mut h3192_seen=Vec::<AttemptToken>::with_capacity(if h3192_fence{96}else{0});
             let h3179_all=h3174_shards&&std::env::var_os("WBD_H3179_ALL_MIDDLE").as_deref()==Some(std::ffi::OsStr::new("1"));
             let h3179_batch=h3174_shards&&(h3179_all||std::env::var_os("WBD_H3179_MAILBOX_BATCH").as_deref()==Some(std::ffi::OsStr::new("1")));
             let mut shard_prefix=Vec::<(u8,OriginalTunIngress)>::with_capacity(if h3179_batch{8}else{0});
@@ -10114,7 +10119,33 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                         // Only the original tail service opportunity, with
                         // an imminent actual carrier turn. The child job is
                         // never allowed to process ACKs or a second ready turn.
-                        let gate=if h3187_child{
+                        let mut h3192_gate_partial=false;
+                        let gate=if h3192_fence{
+                            h3192_gates[0]+=1;h3192_seen.clear();
+                            let reason=if !native_m4_clock||split.is_none()||!owner.attempt_tokens_enabled(){1}
+                                else if tx_pending.is_empty()||carrier_slots==0||!jumbo_queue.is_empty()||active_jumbo.is_some(){2}
+                                else if let Some((blocked,unblocked,pending))=owner.child_fence_snapshot(){
+                                    h3192_inventory[0]+=1;h3192_inventory[1]+=blocked as u64;h3192_inventory[2]+=unblocked as u64;h3192_inventory[3]+=pending as u64;
+                                    h3192_gate_partial=blocked!=0&&unblocked!=0;
+                                    h3192_front_classes[if blocked==0{0}else if unblocked==0{2}else{1}]+=1;
+                                    h3192_blocked_hist[if blocked==0{0}else if blocked==1{1}else if blocked<=4{2}else if blocked<=8{3}else{4}]+=1;
+                                    if unblocked==0{4}else{
+                                        // Existing native output locations must account for every
+                                        // outstanding live child token exactly once, not guess from
+                                        // the current tuple or permit any tokenless TCP control.
+                                        let mut known=|ip:&[u8],token:Option<AttemptToken>|{
+                                            if h3187_root_or_nontcp(ip,token){return true}
+                                            let Some(t)=token else{return false};
+                                            if !owner.child_has_exact_pending(t)||h3192_seen.len()>=96||h3192_seen.contains(&t){return false}
+                                            h3192_seen.push(t);true
+                                        };
+                                        if !tcp_out.iter().all(|f|known(&f.bytes,f.token)){5}
+                                        else if !tx_pending.iter_mut().all(|(slab,n,token)|known(&slab.writable()[14..14+*n],*token)){6}
+                                        else if h3192_seen.len()!=pending{7}else{h3192_inventory[4]+=pending as u64;8}
+                                    }
+                                }else{3};
+                            h3192_seen.clear();h3192_gates[reason]+=1;if reason==8{h3192_front_classes[if h3192_gate_partial{4}else{3}]+=1;}reason==8
+                        }else if h3187_child{
                             h3187_gates[0]+=1;
                             let reason=if !native_m4_clock||split.is_none()||!owner.attempt_tokens_enabled(){1}
                                 else if tx_pending.is_empty()||carrier_slots==0||!jumbo_queue.is_empty()||active_jumbo.is_some(){2}
@@ -10126,13 +10157,14 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                         }else{false};
                         match {
                             let stage=stage_probe::Scope::new(stage_probe::Stage::Service,0);
-                            let out=if gate{owner.service_sharded_for_carrier(split.as_ref().unwrap())}
+                            let out=if gate&&h3192_fence{owner.service_sharded_for_carrier_fenced(split.as_ref().unwrap())}
+                                else if gate{owner.service_sharded_for_carrier(split.as_ref().unwrap())}
                                 else{owner.service_sharded(split.as_ref(),Duration::ZERO,None).map(|o|(o,false))};
                             stage.finish(out.as_ref().map_or(0,|(o,_)|o.tunnel.len()+o.local.len()));out
                         }{
                             Ok((out,loaned))=>{
                                 child_m4_borrowed=loaned;
-                                if gate{h3187_gates[if loaned{7}else{8}]+=1;}
+                                if gate{if h3192_fence{h3192_gates[if loaned{9}else{10}]+=1;h3192_front_classes[match (loaned,h3192_gate_partial){(true,false)=>5,(true,true)=>6,(false,false)=>7,(false,true)=>8}]+=1;}else{h3187_gates[if loaned{7}else{8}]+=1;}}
                                 publish_tcp(owner,out,&mut tcp_out,&mut local_ready,None)
                             },
                             Err(_)=>{
@@ -10557,6 +10589,8 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                 eprintln!("WBD_M0_TCP_PUBLISH calls={} local_batch_max={} middle_batch_max={} pending_peak={} local_write_failed={} ingress_first={} ingress_turn_peak={} ingress_with_pending={} admission_drain_before_service={} ingress_first_service_turns={}",publish_calls,local_batch_max,middle_batch_max,pending_peak,local_write_failed,fair_native_turn,ingress_turn_peak,ingress_with_pending,native_round_robin,ingress_first_service_turns);
             }
             if h3190_wide{eprintln!("H3190_WIDE_OFF copied_gt32_turns={} copied_in_gt32_turns={} ready_gt32_turns={} pending_peak={}",h3190_turns,h3190_copied,h3190_ready_wide,h3190_pending_peak);}
+            if h3192_fence{eprintln!("H3192_GATES checked={} flags_or_helper={} no_m1_or_jumbo={} child_state={} all_blocked={} queued_unknown={} staged_unknown={} ledger_mismatch={} eligible={} launched={} sync_fallback={} inventory_checks={} blocked_sum={} unblocked_sum={} pending_sum={} exact_eligible_pending_sum={} blocked_hist={:?}",h3192_gates[0],h3192_gates[1],h3192_gates[2],h3192_gates[3],h3192_gates[4],h3192_gates[5],h3192_gates[6],h3192_gates[7],h3192_gates[8],h3192_gates[9],h3192_gates[10],h3192_inventory[0],h3192_inventory[1],h3192_inventory[2],h3192_inventory[3],h3192_inventory[4],h3192_blocked_hist);}
+            if h3192_fence{eprintln!("H3192_FRONT_CLASS inventory_clear={} inventory_partial={} inventory_all_blocked={} eligible_clear={} eligible_partial={} launched_clear={} launched_partial={} fallback_clear={} fallback_partial={}",h3192_front_classes[0],h3192_front_classes[1],h3192_front_classes[2],h3192_front_classes[3],h3192_front_classes[4],h3192_front_classes[5],h3192_front_classes[6],h3192_front_classes[7],h3192_front_classes[8]);}
             if h3187_child{eprintln!("H3187_GATES checked={} flags_or_helper={} no_m1_or_jumbo={} child_state={} queued_unknown={} staged_unknown={} eligible={} launched={} sync_fallback={}",h3187_gates[0],h3187_gates[1],h3187_gates[2],h3187_gates[3],h3187_gates[4],h3187_gates[5],h3187_gates[6],h3187_gates[7],h3187_gates[8]);}
             if let Some(logical)=&native_tcp_logical{
                 if let Some(owner)=native_tcp_owner.take(){

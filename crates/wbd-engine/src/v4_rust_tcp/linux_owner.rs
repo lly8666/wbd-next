@@ -113,7 +113,7 @@ pub(crate) enum OwnerHelperJob{
     Whole(Box<Owner>,Vec<Vec<u8>>),
     Flows(Vec<AckFlowTask>,PrivatePeerTcp),
     ShardReady(Box<Owner>,usize,usize,usize),
-    CarrierReady(Box<Owner>,usize,usize,usize),
+    CarrierReady(Box<Owner>,usize,usize,usize,bool),
     ShardFrames(Box<Owner>,Vec<(usize,Vec<u8>)>),
 }
 pub(crate) enum OwnerHelperReply{
@@ -168,10 +168,10 @@ pub(crate) fn start_owner_helper(init:impl FnOnce()->bool+Send+'static)->Option<
         }
         OwnerHelperJob::Flows(tasks,private_peer)=>OwnerHelperReply::Flows(execute_ack_tasks(tasks,private_peer,&mut scratch)),
         OwnerHelperJob::ShardReady(mut o,ready,timer,due)=>{let begin=Instant::now();let out=o.ready_turn_limited(true,ready,timer,due);OwnerHelperReply::ShardReady(o,out,begin,Instant::now())},
-        OwnerHelperJob::CarrierReady(mut o,ready,timer,due)=>{
+        OwnerHelperJob::CarrierReady(mut o,ready,timer,due,fenced)=>{
             #[cfg(all(feature="m0_v4_embedded_go",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
             let cpu=crate::v4_embedded_go::owner_thread_cpu_ns();
-            let begin=Instant::now();let out=o.ready_turn_limited(true,ready,timer,due);let end=Instant::now();
+            let begin=Instant::now();let out=o.ready_turn_limited_mode(true,ready,timer,due,fenced);let end=Instant::now();
             #[cfg(all(feature="m0_v4_embedded_go",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
             let cpu=crate::v4_embedded_go::owner_thread_cpu_ns().saturating_sub(cpu);
             #[cfg(not(all(feature="m0_v4_embedded_go",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android"))))]
@@ -194,6 +194,7 @@ pub(crate) struct Owner{
     // One current ready flow; reconcile before M4/service, not per input.
     pending_refresh:Option<u64>,
     token_epoch:Option<[u8;16]>,token_matched:u64,token_stale:u64,token_changed:u64,
+    fence_jobs:u64,fence_active_jobs:u64,fence_blocked_start:u64,fence_unblocked_start:u64,fence_epoll_skipped:u64,fence_epoll_served:u64,fence_due_skipped:u64,fence_due_eligible:u64,fence_due_served:u64,fence_due_skipped_hist:[u64;5],fence_due_eligible_hist:[u64;5],
     carrier_child_jobs:u64,carrier_child_overlap_jobs:u64,carrier_child_overlap_ns:u64,carrier_child_cpu_ns:u64,carrier_main_cpu_ns:u64,carrier_child_join_max_ns:u64,carrier_child_outputs:u64,carrier_child_output_peak:usize,carrier_child_issued:Option<Instant>,carrier_child_start_max_ns:u64,carrier_driver_jobs:u64,carrier_driver_overlap_jobs:u64,carrier_driver_overlap_ns:u64,carrier_driver_copied:u64,carrier_driver_overlap_copied:u64,
     secondary:Option<Box<Owner>>,shard_index:u8,id_stride:u64,
     shard_skip_wake_only:bool,shard_wake_skipped:u64,
@@ -230,7 +231,7 @@ impl Owner{
             flows:HashMap::new(),deadlines:BTreeSet::new(),scratch:vec![0;65536],
             local_in:Default::default(),local_out:Default::default(),middle_in:Default::default(),middle_out:Default::default(),
             probe_next:std::env::var_os("WBD_M0_ACK_PROBE").map(|_|Instant::now()),
-            parity:std::env::var_os("WBD_M0_LINUX_PARITY").as_deref()!=Some(std::ffi::OsStr::new("0")),parse_scratch:Segment::default(),pending_refresh:None,token_epoch:None,token_matched:0,token_stale:0,token_changed:0,carrier_child_jobs:0,carrier_child_overlap_jobs:0,carrier_child_overlap_ns:0,carrier_child_cpu_ns:0,carrier_main_cpu_ns:0,carrier_child_join_max_ns:0,carrier_child_outputs:0,carrier_child_output_peak:0,carrier_child_issued:None,carrier_child_start_max_ns:0,carrier_driver_jobs:0,carrier_driver_overlap_jobs:0,carrier_driver_overlap_ns:0,carrier_driver_copied:0,carrier_driver_overlap_copied:0,
+            parity:std::env::var_os("WBD_M0_LINUX_PARITY").as_deref()!=Some(std::ffi::OsStr::new("0")),parse_scratch:Segment::default(),pending_refresh:None,token_epoch:None,token_matched:0,token_stale:0,token_changed:0,fence_jobs:0,fence_active_jobs:0,fence_blocked_start:0,fence_unblocked_start:0,fence_epoll_skipped:0,fence_epoll_served:0,fence_due_skipped:0,fence_due_eligible:0,fence_due_served:0,fence_due_skipped_hist:[0;5],fence_due_eligible_hist:[0;5],carrier_child_jobs:0,carrier_child_overlap_jobs:0,carrier_child_overlap_ns:0,carrier_child_cpu_ns:0,carrier_main_cpu_ns:0,carrier_child_join_max_ns:0,carrier_child_outputs:0,carrier_child_output_peak:0,carrier_child_issued:None,carrier_child_start_max_ns:0,carrier_driver_jobs:0,carrier_driver_overlap_jobs:0,carrier_driver_overlap_ns:0,carrier_driver_copied:0,carrier_driver_overlap_copied:0,
             secondary:None,shard_index:0,id_stride:1,shard_skip_wake_only:false,shard_wake_skipped:0,shard_all_inputs:0,shard_all_nonack:0,shard_ready_jobs:0,shard_ack_jobs:0,shard_ack_inputs:0,shard_serial_inputs:0,shard_overlap_jobs:0,shard_overlap_ns:0,shard_join_peak:0,shard_output_peak:0,shard_flows_peak:[0;2],shard_actual_ready:0,shard_actual_due:0,shard_wake_only:0,parallel_ack,budget,ingress_debt:false,parallel_poisoned:false,
             parallel_jobs:0,parallel_inputs:0,parallel_fallback:0,parallel_overlap_jobs:0,parallel_overlap_ns:0,
             parallel_main_ns:0,parallel_helper_ns:0,parallel_join_max_ns:0,parallel_output_peak:0,parallel_distinct_peak:0,budget_turns:0,budget_early:0})
@@ -596,12 +597,31 @@ impl Owner{
             !s.flows.is_empty()&&s.token_epoch==self.token_epoch&&s.flows.len()<=64&&
             s.flows.values().all(|e|e.pending_attempts.is_empty()))
     }
-    fn offer_carrier_child(&mut self,helper:&OwnerHelper,ready:usize,timer:usize,due:usize)->bool{
+    // H3192: bounded live flow inventory. The carrier caller separately
+    // proves the exact pending child token set remains in its two existing
+    // output locations (not an extra hidden worker mailbox).
+    pub(crate) fn child_fence_snapshot(&self)->Option<(usize,usize,usize)>{
+        if self.token_epoch.is_none()||self.parallel_poisoned{return None}
+        let child=self.secondary.as_ref()?;
+        if child.token_epoch!=self.token_epoch||child.flows.is_empty()||child.flows.len()>64{return None}
+        let mut blocked=0;let mut pending=0;
+        for e in child.flows.values(){
+            let n=e.pending_attempts.len();
+            if n!=0{blocked+=1;pending+=n;}
+        }
+        Some((blocked,child.flows.len()-blocked,pending))
+    }
+    pub(crate) fn child_has_exact_pending(&self,token:AttemptToken)->bool{
+        self.secondary.as_ref().is_some_and(|s|s.token_epoch==Some(token.flow.epoch)&&
+            s.shard_index==token.flow.shard&&s.flows.get(&token.flow.incarnation).is_some_and(|e|
+                e.identity==Some(token.flow)&&e.pending_attempts.iter().any(|t|*t==token)))
+    }
+    fn offer_carrier_child(&mut self,helper:&OwnerHelper,ready:usize,timer:usize,due:usize,fenced:bool)->bool{
         let child=self.secondary.take().expect("checked child");
         let issued=Instant::now();
-        match helper.offer(OwnerHelperJob::CarrierReady(child,ready,timer,due)){
+        match helper.offer(OwnerHelperJob::CarrierReady(child,ready,timer,due,fenced)){
             Ok(())=>{self.carrier_child_issued=Some(issued);true},
-            Err(OwnerHelperJob::CarrierReady(child,_,_,_))=>{self.secondary=Some(child);false}
+            Err(OwnerHelperJob::CarrierReady(child,_,_,_,_))=>{self.secondary=Some(child);false}
             Err(_)=>unreachable!("carrier child offer returned another job"),
         }
     }
@@ -633,14 +653,17 @@ impl Owner{
         Ok(out)
     }
     pub(crate) fn service_sharded(&mut self,helper:Option<&OwnerHelper>,wait:Duration,input:Option<(RawFd,i16)>)->io::Result<ClientOutput>{
-        self.service_sharded_phase(helper,wait,input,false).map(|(out,loaned)|{debug_assert!(!loaned);out})
+        self.service_sharded_phase(helper,wait,input,false,false).map(|(out,loaned)|{debug_assert!(!loaned);out})
     }
     pub(crate) fn service_sharded_for_carrier(&mut self,helper:&OwnerHelper)->io::Result<(ClientOutput,bool)>{
-        self.service_sharded_phase(Some(helper),Duration::ZERO,None,true)
+        self.service_sharded_phase(Some(helper),Duration::ZERO,None,true,false)
     }
-    fn service_sharded_phase(&mut self,helper:Option<&OwnerHelper>,wait:Duration,input:Option<(RawFd,i16)>,defer:bool)->io::Result<(ClientOutput,bool)>{
+    pub(crate) fn service_sharded_for_carrier_fenced(&mut self,helper:&OwnerHelper)->io::Result<(ClientOutput,bool)>{
+        self.service_sharded_phase(Some(helper),Duration::ZERO,None,true,true)
+    }
+    fn service_sharded_phase(&mut self,helper:Option<&OwnerHelper>,wait:Duration,input:Option<(RawFd,i16)>,defer:bool,fenced:bool)->io::Result<(ClientOutput,bool)>{
         if !self.shards_active(){return self.service_with_input(wait,input).map(|out|(out,false))}
-        let defer=defer&&helper.is_some()&&self.child_carrier_eligible();
+        let defer=defer&&helper.is_some()&&if fenced{self.child_fence_snapshot().is_some_and(|(_,unblocked,_)|unblocked!=0)}else{self.child_carrier_eligible()};
         self.finish_middle_turn()?;
         let now=Instant::now();
         let root_deadline=self.deadlines.first().map(|(d,_)|*d);
@@ -665,7 +688,7 @@ impl Owner{
         if !root_ready||self.flows.is_empty(){
             // Clear the root wake even if its final local flow has retired.
             let mut out=if root_ready{self.ready_turn_limited(true,ready_limit,64,32)?}else{self.probe(now);ClientOutput::default()};
-            if defer&&self.offer_carrier_child(helper.unwrap(),ready_limit,64,32){return Ok((out,true))}
+            if defer&&self.offer_carrier_child(helper.unwrap(),ready_limit,64,32,fenced){return Ok((out,true))}
             let part=self.secondary.as_mut().unwrap().ready_turn_limited(true,ready_limit,64,32)?;
             out.append(part);return Ok((out,false))
         }
@@ -684,14 +707,14 @@ impl Owner{
             if !self.shard_root_has_real_ready(&root_events[..n],root_deadline.is_some_and(|d|d<=Instant::now())){
                 for ev in &root_events[..n]{if ev.token==0{self.wake.clear();self.shard_wake_only+=1;}}
                 self.shard_wake_skipped+=1;self.probe(Instant::now());
-                if defer&&self.offer_carrier_child(helper.unwrap(),ready_limit,64,32){return Ok((ClientOutput::default(),true))}
+                if defer&&self.offer_carrier_child(helper.unwrap(),ready_limit,64,32,fenced){return Ok((ClientOutput::default(),true))}
                 let out=self.secondary.as_mut().unwrap().ready_turn_limited(true,ready_limit,64,32)?;
                 self.shard_output_peak=self.shard_output_peak.max(out.tunnel.len()+out.local.len());return Ok((out,false))
             }
             Some(n)
         }else{None};
         let root_service=|owner:&mut Owner|if let Some(n)=root_n{owner.ready_turn_events(true,cap,32,16,&root_events[..n])}else{owner.ready_turn_limited(true,cap,32,16)};
-        if defer&&self.offer_carrier_child(helper.unwrap(),cap,32,16){
+        if defer&&self.offer_carrier_child(helper.unwrap(),cap,32,16,fenced){
             return match root_service(self){
                 Ok(out)=>Ok((out,true)),
                 Err(e)=>{let _=self.finish_carrier_child(helper.unwrap(),None);Err(e)}
@@ -754,20 +777,38 @@ impl Owner{
         self.ready_turn_limited(timers,self.ready_limit(),64,32)
     }
     fn ready_turn_limited(&mut self,timers:bool,ready_limit:usize,timer_limit:usize,due_limit:usize)->io::Result<ClientOutput>{
+        self.ready_turn_limited_mode(timers,ready_limit,timer_limit,due_limit,false)
+    }
+    fn ready_turn_limited_mode(&mut self,timers:bool,ready_limit:usize,timer_limit:usize,due_limit:usize,fenced:bool)->io::Result<ClientOutput>{
+        if fenced{
+            assert!(self.shard_index==1&&self.client.is_none()&&self.token_epoch.is_some()&&self.flows.len()<=64);
+            let blocked=self.flows.values().filter(|e|!e.pending_attempts.is_empty()).count();
+            self.fence_jobs+=1;self.fence_active_jobs+=u64::from(blocked!=0);
+            self.fence_blocked_start+=blocked as u64;self.fence_unblocked_start+=(self.flows.len()-blocked) as u64;
+        }
         let mut events=[Event{events:0,token:0};32];
         let n=unsafe{epoll_wait(self.ep.as_raw_fd(),events.as_mut_ptr(),due_limit as i32,0)};
         if n<0{
             let e=io::Error::last_os_error();if e.kind()!=io::ErrorKind::Interrupted{return Err(e)}
         }
-        self.ready_turn_events(timers,ready_limit,timer_limit,due_limit,&events[..n.max(0) as usize])
+        self.ready_turn_events_mode(timers,ready_limit,timer_limit,due_limit,&events[..n.max(0) as usize],fenced)
     }
     fn ready_turn_events(&mut self,timers:bool,ready_limit:usize,timer_limit:usize,due_limit:usize,events:&[Event])->io::Result<ClientOutput>{
+        self.ready_turn_events_mode(timers,ready_limit,timer_limit,due_limit,events,false)
+    }
+    fn ready_turn_events_mode(&mut self,timers:bool,ready_limit:usize,timer_limit:usize,due_limit:usize,events:&[Event],fenced:bool)->io::Result<ClientOutput>{
         let mut out=ClientOutput::default();
         if ready_limit<64{self.budget_turns+=1;}
         for ev in events{
             let id=ev.token;let bits=ev.events;
             if id==0{self.wake.clear();if self.id_stride==2{self.shard_wake_only+=1;}continue}
             let Some(e)=self.flows.get_mut(&id)else{continue};
+            // epoll is level-triggered (IN/RDHUP/OUT; no ET or ONESHOT).
+            // Do not read/write the socket, refresh its interest, close it,
+            // or otherwise consume its state while the old token is pending.
+            // The readiness remains observable in the next owner turn.
+            if fenced&&!e.pending_attempts.is_empty(){self.fence_epoll_skipped+=1;continue}
+            if fenced{self.fence_epoll_served+=1;}
             if self.id_stride==2{self.shard_actual_ready+=1;}
             let f=&mut e.flow;
             let packets=f.on_socket_ready(bits&(IN|RDHUP|HUP|ERR)!=0,bits&(OUT|HUP|ERR)!=0,bits&(ERR|HUP)!=0,&mut self.scratch)?;e.append_output(&mut out,packets)?;
@@ -784,9 +825,26 @@ impl Owner{
         if let Some(c)=self.client.as_mut(){return c.service(now).map(Into::into)}
         // Each due connection at most once this turn; the next deadline
         // may legitimately be immediately ready and is served next turn.
-        let due:Vec<_>=self.deadlines.range(..=(now,u64::MAX)).take(due_limit).copied().collect();
+        let due:Vec<_>=if fenced{
+            // At most 64 live child flows. Scan only already-due entries;
+            // blocked deadlines stay untouched, and cannot consume the
+            // original 16/32 due-service grant ahead of an unblocked flow.
+            let mut runnable=Vec::with_capacity(due_limit);
+            for &(deadline,id) in self.deadlines.range(..=(now,u64::MAX)){
+                let Some(e)=self.flows.get(&id)else{continue};
+                let late=now.saturating_duration_since(deadline).as_micros();
+                let bucket=if late<=100{0}else if late<=1000{1}else if late<=5000{2}else if late<=20_000{3}else{4};
+                if !e.pending_attempts.is_empty(){self.fence_due_skipped+=1;self.fence_due_skipped_hist[bucket]+=1;}
+                else{
+                    self.fence_due_eligible+=1;self.fence_due_eligible_hist[bucket]+=1;
+                    if runnable.len()<due_limit{runnable.push((deadline,id));}
+                }
+            }
+            runnable
+        }else{self.deadlines.range(..=(now,u64::MAX)).take(due_limit).copied().collect()};
         for (_,id) in due{
             let Some(e)=self.flows.get_mut(&id)else{continue};
+            if fenced{debug_assert!(e.pending_attempts.is_empty());if !e.pending_attempts.is_empty(){continue}self.fence_due_served+=1;}
             if self.id_stride==2{self.shard_actual_due+=1;}
             let packets=e.flow.tick(now)?;e.append_output(&mut out,packets)?;
             self.refresh(id)?;
@@ -800,6 +858,7 @@ impl Owner{
 impl Drop for Owner{
     fn drop(&mut self){
         if self.client.is_some(){return}
+        if self.fence_jobs!=0{eprintln!("H3192_FENCE lane={} jobs={} active_jobs={} blocked_start={} unblocked_start={} epoll_skipped={} epoll_served={} due_skipped={} due_eligible={} due_served={} due_skipped_hist={:?} due_eligible_hist={:?}",self.shard_index,self.fence_jobs,self.fence_active_jobs,self.fence_blocked_start,self.fence_unblocked_start,self.fence_epoll_skipped,self.fence_epoll_served,self.fence_due_skipped,self.fence_due_eligible,self.fence_due_served,self.fence_due_skipped_hist,self.fence_due_eligible_hist);}
         if self.carrier_child_jobs!=0||self.parallel_poisoned&&self.token_epoch.is_some(){eprintln!("H3187_CARRIER_CHILD jobs={} overlap_jobs={} overlap_ns={} child_cpu_ns={} main_m4_cpu_ns={} join_max_ns={} outputs={} output_peak={} start_max_ns={} driver_jobs={} driver_overlap_jobs={} driver_overlap_ns={} driver_copied={} driver_overlap_copied={}",self.carrier_child_jobs,self.carrier_child_overlap_jobs,self.carrier_child_overlap_ns,self.carrier_child_cpu_ns,self.carrier_main_cpu_ns,self.carrier_child_join_max_ns,self.carrier_child_outputs,self.carrier_child_output_peak,self.carrier_child_start_max_ns,self.carrier_driver_jobs,self.carrier_driver_overlap_jobs,self.carrier_driver_overlap_ns,self.carrier_driver_copied,self.carrier_driver_overlap_copied);}
         if self.token_epoch.is_some(){eprintln!("H3178_ATTEMPT lane={} matched={} stale={} changed={} unclosed={}",self.shard_index,self.token_matched,self.token_stale,self.token_changed,self.flows.values().map(|e|e.pending_attempts.len()).sum::<usize>());}
         if self.secondary.is_some(){eprintln!("H3174_SHARDS ready_jobs={} ack_jobs={} ack_inputs={} serial_inputs={} overlap_jobs={} overlap_ns={} join_peak_ns={} output_peak={} root_peak={} child_peak={} real_ready={} wake_skipped={} all_inputs={} all_nonack={} poisoned={}",self.shard_ready_jobs,self.shard_ack_jobs,self.shard_ack_inputs,self.shard_serial_inputs,self.shard_overlap_jobs,self.shard_overlap_ns,self.shard_join_peak,self.shard_output_peak,self.shard_flows_peak[0].max(self.flows.len()),self.shard_flows_peak[1],self.shard_skip_wake_only,self.shard_wake_skipped,self.shard_all_inputs,self.shard_all_nonack,self.parallel_poisoned);}
@@ -944,6 +1003,114 @@ mod ready_refresh_tests{
         assert!(owner.parallel_poisoned());assert!(owner.secondary.is_none());
     }
     #[test]
+    fn h3192_pending_child_ready_and_real_due_are_untouched(){
+        use std::io::Write;
+        let listener=std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let std::net::SocketAddr::V4(dst)=listener.local_addr().unwrap() else{panic!()};
+        let mut owner=Owner::new_lane(true,1389,1389,Wake::new().unwrap()).unwrap();
+        owner.enable_second_shard(1389,1389).unwrap();owner.enable_attempt_tokens([3;16]);
+        let helper=start_owner_helper(||true).unwrap();
+        let mut peers=Vec::new();let mut tuples=Vec::new();let mut acks=Vec::new();
+        for port in [5600,5601,5602,5603]{
+            let tuple=Tuple{src:SocketAddrV4::new(Ipv4Addr::new(10,66,0,2),port),dst};
+            let syn=ipv4::encode(tuple,Segment{src_port:port,dst_port:dst.port(),seq:100,flags:flags::SYN,window:65535,..Segment::default()}.marshal(),IpEcn::NOT_ECT,1389).unwrap();
+            let out=owner.middle(&syn).unwrap();
+            let synack=out.tunnel.iter().find_map(|p|Packet::parse(p).ok().flatten().filter(|p|p.segment.has_flag(flags::SYN))).unwrap();
+            let ack=ipv4::encode(tuple,Segment{src_port:port,dst_port:dst.port(),seq:101,ack:synack.segment.seq.wrapping_add(1),flags:flags::ACK,window:65535,..Segment::default()}.marshal(),IpEcn::NOT_ECT,1389).unwrap();
+            owner.middle(&ack).unwrap();
+            peers.push(listener.accept().unwrap().0);tuples.push(tuple);acks.push(ack);
+        }
+        for _ in 0..20{
+            owner.service_sharded(Some(&helper),Duration::from_millis(1),None).unwrap();
+            if acks.iter().all(|a|owner.shard_lane(a).is_some()){break}
+        }
+        assert_eq!(owner.shard_lane(&acks[1]),Some(1));assert_eq!(owner.shard_lane(&acks[3]),Some(1));
+        let a=owner.secondary.as_ref().unwrap().keys[&tuples[1]];
+        let b=owner.secondary.as_ref().unwrap().keys[&tuples[3]];
+        // Each real origin first sends DATA. Clock those attempts but do
+        // not deliver cumulative ACKs, leaving ordinary real TCP timers.
+        peers[1].write_all(&[11u8;128]).unwrap();peers[3].write_all(&[22u8;128]).unwrap();
+        let mut first_a=None;let mut first_b=None;
+        for _ in 0..50{
+            let out=owner.service_sharded(Some(&helper),Duration::from_millis(1),None).unwrap();
+            for (_,t) in out.tokens{
+                if t.flow.incarnation==a{assert!(first_a.replace(t).is_none());}
+                else if t.flow.incarnation==b{assert!(first_b.replace(t).is_none());}
+            }
+            if first_a.is_some()&&first_b.is_some(){break}
+        }
+        owner.admit_attempt_token(first_a.expect("real A DATA"),Instant::now()).unwrap();
+        // Preserve a real stagger between the original attempts so A's
+        // due index is ahead of B's; no artificial deadline insertion.
+        std::thread::sleep(Duration::from_millis(20));
+        owner.admit_attempt_token(first_b.expect("real B DATA"),Instant::now()).unwrap();
+        peers[1].write_all(&[33u8;128]).unwrap();
+        let mut pending=None;
+        for _ in 0..50{
+            let out=owner.service_sharded(Some(&helper),Duration::from_millis(1),None).unwrap();
+            for (_,t) in out.tokens{
+                if t.flow.incarnation==a{assert!(pending.replace(t).is_none());}
+                else{owner.admit_attempt_token(t,Instant::now()).unwrap();}
+            }
+            if pending.is_some(){break}
+        }
+        let pending=pending.expect("real second A DATA");assert!(owner.child_has_exact_pending(pending));
+        let mut wrong=pending;wrong.len+=1;assert!(!owner.child_has_exact_pending(wrong));
+        let child=owner.secondary.as_ref().unwrap();
+        let ea=&child.flows[&a];let eb=&child.flows[&b];
+        let da=ea.deadline.expect("real A timer");let db=eb.deadline.expect("real B timer");
+        assert_eq!(ea.flow.next_deadline(),Some(da));assert_eq!(eb.flow.next_deadline(),Some(db));
+        assert!(da<=db,"real A due timer must precede B for the bounded scan proof");
+        let interest=ea.interest;
+        let wait=da.max(db).saturating_duration_since(Instant::now());assert!(wait<=Duration::from_secs(3));
+        peers[1].write_all(&[77u8;128]).unwrap();
+        std::thread::sleep(wait+Duration::from_millis(5));
+        let readable=|owner:&Owner|{
+            let fd=owner.secondary.as_ref().unwrap().flows[&a].flow.socket().as_raw_fd();
+            let mut p=PollFd{fd,events:1,revents:0};let ts=Timespec{sec:0,nsec:0};
+            (unsafe{ppoll(&mut p,1,&ts,std::ptr::null())})>0&&p.revents&1!=0
+        };
+        assert!(readable(&owner),"A socket really level-ready before worker");
+        assert_eq!(owner.child_fence_snapshot(),Some((1,1,1)));
+        // One existing readiness event and one due-flow grant. A is
+        // earlier in the actual due index, so it must not consume B's
+        // sole grant. No actual driver is fabricated in this unit.
+        assert!(owner.offer_carrier_child(&helper,64,64,1,true));
+        let out=owner.finish_carrier_child(&helper,None).unwrap();
+        let child=owner.secondary.as_ref().unwrap();
+        assert_eq!(child.fence_active_jobs,1);assert_eq!(child.fence_epoll_skipped,1);
+        assert!(child.fence_due_skipped>=1);assert_eq!(child.fence_due_served,1);
+        assert!(child.fence_due_skipped_hist.iter().sum::<u64>()>=1);
+        assert!(child.fence_due_eligible_hist.iter().sum::<u64>()>=1);
+        assert_eq!(child.flows[&a].deadline,Some(da));assert_eq!(child.flows[&a].flow.next_deadline(),Some(da));
+        assert_eq!(child.flows[&a].interest,interest);
+        assert_eq!(child.flows[&a].pending_attempts.front(),Some(&pending));
+        assert!(child.deadlines.contains(&(da,a)));
+        assert!(readable(&owner),"A socket readiness still observable after skip");
+        assert!(out.tokens.iter().all(|(_,t)|t.flow.incarnation!=a));
+        // B's real due service may emit a retransmit or simply advance its
+        // actual timer. Either way it executed while A remained untouched.
+        assert!(child.flows.get(&b).is_none_or(|e|e.deadline!=Some(db))||out.tokens.iter().any(|(_,t)|t.flow.incarnation==b));
+        // Only after join apply old exact A receipt and any newly returned B
+        // attempt. A's original socket becomes serviceable again.
+        for (_,t) in out.tokens{owner.admit_attempt_token(t,Instant::now()).unwrap();}
+        owner.admit_attempt_token(pending,Instant::now()).unwrap();
+        assert!(owner.secondary.as_ref().unwrap().flows[&a].pending_attempts.is_empty());
+        assert!(readable(&owner));
+        let restored_due=owner.secondary.as_ref().unwrap().flows[&a].deadline.expect("old A timer after actual receipt");
+        assert!(restored_due<=Instant::now());
+        let before_ready=owner.secondary.as_ref().unwrap().shard_actual_ready;let before_due=owner.secondary.as_ref().unwrap().shard_actual_due;
+        for _ in 0..20{
+            let out=owner.service_sharded(Some(&helper),Duration::from_millis(1),None).unwrap();
+            for (_,t) in out.tokens{owner.admit_attempt_token(t,Instant::now()).unwrap();}
+            if !readable(&owner){break}
+        }
+        assert!(!readable(&owner),"A real socket re-observed after its receipt");
+        assert!(owner.secondary.as_ref().unwrap().shard_actual_ready>before_ready);
+        assert!(owner.secondary.as_ref().unwrap().shard_actual_due>before_due);
+        assert!(owner.secondary.as_ref().unwrap().flows[&a].deadline!=Some(restored_due));
+    }
+    #[test]
     fn h3187_carrier_child_loan_keeps_root_receipt_and_child_fence(){
         use std::io::Write;
         let listener=std::net::TcpListener::bind("127.0.0.1:0").unwrap();
@@ -998,7 +1165,7 @@ mod ready_refresh_tests{
         // On abnormal helper loss the root is explicitly poisoned, never
         // handed off as an intact two-shard owner.
         let failed=OwnerHelper::start("wbd-carrier-child-fault",||true,|_|panic!("injected child fault")).unwrap();
-        assert!(owner.offer_carrier_child(&failed,32,64,32));
+        assert!(owner.offer_carrier_child(&failed,32,64,32,false));
         assert!(owner.finish_carrier_child(&failed,None).is_err());
         assert!(owner.parallel_poisoned());assert!(owner.secondary.is_none());
     }

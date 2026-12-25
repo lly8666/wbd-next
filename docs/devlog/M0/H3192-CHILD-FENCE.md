@@ -1,0 +1,9 @@
+# H3192 bounded per-flow child pending fence
+
+H3187 actual 72176 gates, 161 loans, only 6 actual driver overlaps and all uncapped zero. Dominant whole-child no-pending gate. Experimental Linux Normal server `WBD_H3192_CHILD_FENCE=1` plus H3187 child and H3181 token. Child can now own live pending DATA; every old token must appear exactly once in original queued/staged native output, match live original flow/identity/ordinal, no unknown/duplicate/missing or tokenless TCP. No new packet queue; bounded temporary metadata 96. A child worker one existing readiness/timer turn ONLY operates unblocked flows. Level-triggered epoll for blocked flow is not consumed/read/write/modified; remains observable after exact previous receipt. Due scan bounded by <=64 live child entries skips blocked real deadlines in place without consuming original limited independent due grant. Only actual root/child known original M1/FEC/M4 records admitted; return child before resolving earlier receipts and next input/turn/rotation. This does not refactor historical synchronous owner ACK/receipt behavior, and is not a permanent asynchronous actor.
+
+Stop exact inventory/partial/all-blocked/gate/fallback, actual worker epoll/due skip/eligible/event/overdue hist, original H3187 main/driver overlap. Targeted real loopback timer+level-triggered socket test with blocked A, independent B due, then exact old receipt and reobserve. No defaults, budgets, wire, FEC or crypto change. Independent detached source 6369cae98cc925461a1970b91b690a9ad8941458 merged into current product. Native qualification pending.
+
+```feature-impact
+{"kind":"updated","ids":["dual-rust-tcp"],"reason":"Experimental bounded exact per-flow child pending fence enabling independent readiness while existing M4 works, no new queue or default."}
+```
