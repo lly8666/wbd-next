@@ -21,6 +21,8 @@ mod v4_game_lane;
 // No per-record receipt and no modification to original outer repair policy.
 #[cfg(any(feature="m0_v4_embedded_go",test))]
 mod v4_ingress_fair;
+#[cfg(any(feature="m0_v4_embedded_go",test))]
+mod v4_uplink_wire_budget;
 #[cfg(feature="fec2_product_record")]
 mod v4_presentation_ack;
 #[cfg(feature="fec2_product_record")]

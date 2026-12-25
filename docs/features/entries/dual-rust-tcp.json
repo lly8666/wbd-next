@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "dual-rust-tcp",
   "name": "Dual native Rust TCP",
-  "summary": "H3218 上行稀疏包调度试验默认关；H3013 IPv4/6、填充、多端证据保留。不合 main、不宣称实机或最大吞吐。",
+  "summary": "H3218/H3220 上行调度/实际字节预算试验默认关；历史证据保留，不合 main、不宣称实机。",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-dual-rust-tcp",

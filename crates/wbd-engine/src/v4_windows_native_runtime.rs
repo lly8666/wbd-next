@@ -601,13 +601,19 @@ pub(super) fn native_ready_scheduler_receipt(carrier:&str,small_strict:bool){
         carrier,if small_strict{"small-strict"}else{"flow-fair"});
     let _=std::io::Write::write_all(&mut std::io::stderr().lock(),line.as_bytes());
 }
+// A policy cap is NOT evidence of scarce driver descriptors. When it
+// is the binding limit, never overread into the pressure path.
+fn wire_source_admission(credit:usize,source_cap:usize,wire_cap:Option<usize>)->(usize,bool){
+    let physical=credit.min(source_cap);
+    (physical.min(wire_cap.unwrap_or(usize::MAX)),wire_cap.is_some_and(|cap|cap<=physical))
+}
 fn stage_sources(
      cfg:&NormalConfig,
      lane:&Arc<Mutex<Entry>>,tun:&mut WintunRx,npf:&mut NativeTx,
      counters:&Counters,ip_id:&mut u16,fixed:bool,
      split:&mut Option<NativeSplitWorker>,now_ms:u64,
      sources:&mut [[u8;MAX_IPV4];BATCH],frames:&mut SourceFrames,
-     cipher_outside_lock:bool,tcp:&mut Option<NormalTcp>,pipeline:bool,source_cap:usize,trace_source:bool,
+     cipher_outside_lock:bool,tcp:&mut Option<NormalTcp>,pipeline:bool,source_cap:usize,wire_cap:Option<usize>,trace_source:bool,
      ready_scheduler:&mut NativeReadyScheduler,
  )->Result<StageWork,i32>{
      // One bounded Wintun drain, ONE Entry lock to seal ALL ready sources,
@@ -628,7 +634,7 @@ fn stage_sources(
      let credit=npf.credit(BATCH).map_err(|_|BAD_STAGE)?;
      #[cfg(not(feature="winxdp_tx_trial"))]
      let credit=BATCH;
-     let admitted=credit.min(source_cap);
+     let (admitted,wire_binding)=wire_source_admission(credit,source_cap,wire_cap);
      let credit_limited=credit<source_cap.min(BATCH);
      let mut pressure_overflow=false;
      // No Wintun loan is consumed without a physical descriptor. Use
@@ -638,7 +644,7 @@ fn stage_sources(
      let mut pressure_scratch=[0u8;MAX_IPV4];
      loop {
          let room=count<admitted;
-         if !room&&(admitted==0||captured==BATCH||
+         if !room&&(wire_binding||admitted==0||captured==BATCH||
              !(tcp_consumed>0||generated[..count].iter().any(Option::is_some))||
              !tcp.as_ref().is_some_and(|t|t.pressure_scan_allowed(count))){break}
          if counters.stopping.load(Ordering::Acquire){break}
@@ -1321,6 +1327,57 @@ fn stage_sources(
              counters.startup_pad_npf_bytes.load(Ordering::Relaxed));
      }
  }
+ // H3220 is only a fresh-source admission governor. Existing driver proof
+ // counters (Ethernet bytes) are debited after actual sends, including due
+ // FEC/control. Cold candidate TLS packets are outside these counters.
+ fn wire_accounted_bytes(c:&Counters)->u64{
+     c.fresh_outer_bytes.load(Ordering::Relaxed)
+         .saturating_add(c.feedback_outer_bytes.load(Ordering::Relaxed))
+         .saturating_add(c.repair_outer_bytes.load(Ordering::Relaxed))
+         .saturating_add(c.repair_uncertain_bytes.load(Ordering::Relaxed))
+         .saturating_add(c.pure_ack_outer_bytes.load(Ordering::Relaxed))
+ }
+ #[derive(Default)]
+ struct WireGenerationTotal{retired:u64,active:u64}
+ impl WireGenerationTotal{
+     fn observe(&mut self,active:u64)->u64{
+         self.active=self.active.max(active);
+         self.retired.saturating_add(self.active)
+     }
+     fn rotate(&mut self){
+         self.retired=self.retired.saturating_add(self.active);
+         self.active=0;
+     }
+ }
+ struct WinWireBudget{
+     budget:crate::v4_uplink_wire_budget::WireSourceBudget,
+     totals:WireGenerationTotal,rate:u32,paused_stages:u64,paused_waits:u64,limited_stages:u64,rotations:u64,
+ }
+ impl WinWireBudget{
+     fn from_env(c:&Counters)->Option<Self>{
+         let rate=crate::v4_uplink_wire_budget::configured_rate()?;
+         let mut totals=WireGenerationTotal::default();
+         let total=totals.observe(wire_accounted_bytes(c));
+         let budget=crate::v4_uplink_wire_budget::WireSourceBudget::new(rate,m2_clock().0,total);
+         eprintln!("WBD_H3220_WIN_WIRE_START rate_mbit={} scope=normal_native source_admission_only=1",rate);
+         Some(Self{budget,totals,rate,paused_stages:0,paused_waits:0,limited_stages:0,rotations:0})
+     }
+     fn refresh(&mut self,c:&Counters){
+         let total=self.totals.observe(wire_accounted_bytes(c));
+         self.budget.refresh(m2_clock().0,total);
+     }
+     fn rotate(&mut self){self.totals.rotate();self.rotations+=1;}
+     fn cap(&mut self,max:usize,frame_est:usize)->usize{self.budget.source_cap(max,frame_est).min(max)}
+ }
+ impl Drop for WinWireBudget{
+     fn drop(&mut self){
+         self.budget.stop_log("client","normal");
+         eprintln!("WBD_H3220_WIN_WIRE_STOP rate_mbit={} settled_accounted_bytes={} paused_stages={} limited_stages={} paused_waits={} rotations={} scope=normal_native source_admission_only=1 cold_handshake_excluded=1 uncertain_repair_debited=1",self.rate,self.totals.retired.saturating_add(self.totals.active),self.paused_stages,self.limited_stages,self.paused_waits,self.rotations);
+     }
+ }
+ // Cap is estimated from the negotiated physical L3 MTU plus Ethernet
+ // header; actual raw frame bytes (not this estimate) settle the budget.
+ fn wire_frame_est(path_mtu:u32)->usize{(path_mtu as usize).saturating_add(14).clamp(1,MAX_LINK)}
  fn tx_loop(mut cfg:NormalConfig,mut lane:Arc<Mutex<Entry>>,
      mut tun:WintunRx,mut npf:NativeTx,stop:Arc<WakeEvent>,
      notify:Arc<WakeEvent>,mut counters:Arc<Counters>,fixed:bool,auto:bool,
@@ -1331,6 +1388,7 @@ fn stage_sources(
      mut tcp:Option<NormalTcp>,mut rx:RxOwner,
      #[cfg(feature="winxdp_native_trial")] rotation:Option<Arc<rotation::NormalRotation>>)->i32{
      let root_counters=Arc::clone(&counters);
+     let mut wire_budget=WinWireBudget::from_env(&counters);
      let mut ready_scheduler=NativeReadyScheduler::new("normal",cfg.small_strict);
      let trace_source=std::env::var("WBD_M0_ARCH_UDP_TRACE").ok().as_deref()==Some("1");
      let mut extra_rx_used=false;
@@ -1370,6 +1428,7 @@ fn stage_sources(
      #[cfg(feature="winxdp_tx_trial")]
      let mut frames=();
      loop {
+         if let Some(w)=wire_budget.as_mut(){w.refresh(&counters);}
          if root_counters.stopping.load(Ordering::Acquire){
              log_padding_driver_receipt(&split,&counters);
              return OK
@@ -1383,7 +1442,13 @@ fn stage_sources(
          let rotation_progress=if let Some(r)=rotation.as_ref(){
              match r.tx_turn(&mut npf,&mut ip_id,&direct_notify){
                  Ok((next,progress))=>{
-                     if let Some(p)=next{cfg=p.cfg;lane=p.lane;counters=p.counters;sack_negotiated=p.sack;last_pure_ack=None;}
+                     if let Some(p)=next{
+                         // TX publication follows settled old sends. Do not
+                         // restart the budget or reread folded root totals.
+                         if let Some(w)=wire_budget.as_mut(){w.refresh(&counters);w.rotate();}
+                         cfg=p.cfg;lane=p.lane;counters=p.counters;sack_negotiated=p.sack;last_pure_ack=None;
+                         if let Some(w)=wire_budget.as_mut(){w.refresh(&counters);}
+                     }
                      progress
                  },
                  Err(e)=>return e,
@@ -1457,6 +1522,8 @@ fn stage_sources(
                      .map_err(|rc|{eprintln!("WBD_WINDOWS_NATIVE_TX_FAILURE stage=tcp_pump rc={rc}");rc})?;
              }
              let mut still_ready=false;
+             let mut source_still_ready=false;
+             let mut wire_stage_blocked=false;
              let now_ms=m2_clock().0/1_000_000;
              if let Some(owner)=split.as_mut(){
                  direct_progress|=owner.tick(now_ms);
@@ -1539,17 +1606,23 @@ fn stage_sources(
              }
              for _ in 0..RX_WAKE_BATCH/BATCH {
                  if counters.stopping.load(Ordering::Acquire){return Ok(true)}
+                 let wire_cap=if let Some(w)=wire_budget.as_mut(){
+                     w.refresh(&counters);
+                     let cap=w.cap(source_cap,wire_frame_est(cfg.path_mtu));
+                     if cap==0{w.paused_stages+=1;wire_stage_blocked=true;break}
+                     if cap<source_cap{w.limited_stages+=1;wire_stage_blocked=true;Some(cap)}else{None}
+                 }else{None};
                  let staged=stage_sources(&cfg,&lane,&mut tun,&mut npf,
                      &counters,&mut ip_id,fixed,&mut split,now_ms,
-                     &mut sources,&mut frames,lab_cipher_outside_lock,&mut tcp,pipeline,source_cap,trace_source,
+                     &mut sources,&mut frames,lab_cipher_outside_lock,&mut tcp,pipeline,source_cap,wire_cap,trace_source,
                      &mut ready_scheduler)
                      .map_err(|rc|{eprintln!("WBD_WINDOWS_NATIVE_TX_FAILURE stage=source rc={rc}");rc})?;
                  work+=staged.tunnel;
                  direct_progress|=staged.direct>0||staged.tcp>0;
                  // Exact exhaustion is a conservative next-turn hint.
-                 still_ready|=staged.quantum_full()||tcp.as_ref().is_some_and(|t|t.has_pressure_deferred());
+                 source_still_ready|=staged.quantum_full()||tcp.as_ref().is_some_and(|t|t.has_pressure_deferred());
                  let pipeline_full=pipeline&&staged.tunnel==source_cap;
-                 still_ready|=pipeline_full;
+                 source_still_ready|=pipeline_full;
                  if !staged.quantum_full()&&!pipeline_full{break}
              }
              // W1Q: an actual full RX batch is evidence of remaining
@@ -1583,7 +1656,7 @@ fn stage_sources(
                  let mut sent=early_parity;
                  // Only a drained source turn may borrow the existing
                  // idle opportunity. Busy turns retain the old deadline.
-                 let deadline_only=!early_idle_parity||still_ready;
+                 let deadline_only=!early_idle_parity||still_ready||source_still_ready||wire_stage_blocked;
                  for _ in 0..(10-usize::from(early_parity)){
                      if !send_fixed_parity(&cfg,&lane,&mut npf,&counters,&mut ip_id,deadline_only)
                          .map_err(|rc|{eprintln!("WBD_WINDOWS_NATIVE_TX_FAILURE stage=parity rc={rc}");rc})?{break}
@@ -1634,7 +1707,15 @@ fn stage_sources(
              // Original authenticated Tunnel ACK semantics use Tunnel
              // work only. Direct socket progress keeps scheduling fair
              // without waiting for the 10ms poll; WouldBlock falls through.
-             if active||direct_progress||still_ready||rotation_progress||rx_progress{return Ok(false)}
+             let wire_wait=wire_budget.as_mut().and_then(|w|{
+                 w.refresh(&counters);
+                 let frame=wire_frame_est(cfg.path_mtu);
+                 (w.cap(1,frame)==0).then(||w.budget.wait_ms(frame).max(1))
+             });
+             // A deferred packet or full old quantum is not runnable if
+             // the wire governor denied source seats. Independent due work
+             // and genuine RX/Direct/rotation progress remain unchanged.
+             if active||direct_progress||still_ready||(source_still_ready&&wire_wait.is_none())||rotation_progress||rx_progress{return Ok(false)}
              #[cfg(feature="winxdp_tx_trial")]
              let (carrier_blocked,parity_blocked,completion)={
                  let required=if fixed{4}else{1};
@@ -1694,6 +1775,10 @@ fn stage_sources(
              let next_tcp_due=split.as_ref()
                  .and_then(|owner|owner.next_tcp_cleanup_due_ms());
              let timeout=timeout.min(closed_tcp_cleanup_wait_ms(now_ms,next_tcp_due));
+             let timeout=if let Some(ms)=wire_wait{
+                 if let Some(w)=wire_budget.as_mut(){w.paused_waits+=1;}
+                 timeout.min(ms)
+             }else{timeout};
              // 3 old owner events + 16 existing TCP shards + at most
              // 16 ordinary Direct UDP FD_READ events = 35 (<64 WAIT_ANY).
              // Overflow UDP keeps its old timed scan. No per-flow thread.
@@ -1745,7 +1830,7 @@ fn stage_sources(
              // If no credits, a permanently ready Wintun event would
              // spin. Replace only that event; preserve Direct and Stop.
              if carrier_blocked{handles[1]=completion.unwrap();}
-             if !carrier_blocked&&tcp.as_ref().is_some_and(|t|t.local_blocked()){
+             if !carrier_blocked&&(wire_wait.is_some()||tcp.as_ref().is_some_and(|t|t.local_blocked())){
                  let i=order[..n].iter().position(|&v|v==1).expect("Wintun wait slot");
                  order.copy_within(i+1..n,i);n-=1;
              }
@@ -1796,6 +1881,9 @@ fn stage_sources(
                  Err(_)=>Err(BAD_STAGE),
              }
          })();
+         if !matches!(result,Ok(false)){
+             if let Some(w)=wire_budget.as_mut(){w.refresh(&counters);}
+         }
          match result {
              Ok(true)=>{
                  log_padding_driver_receipt(&split,&counters);
@@ -2294,6 +2382,32 @@ fn stage_sources(
      assert_eq!(strict.order::<3>(3,|i|all_large[i]),[0,2,1]);
      assert_eq!((strict.reordered_turns,strict.reordered_sources),(1,3));
      assert_eq!((fair.reordered_turns,fair.reordered_sources),(0,0));
+ }
+ #[cfg(test)]
+ #[test]
+ fn h3220_actual_counter_generation_and_source_admission(){
+     let c=Counters::new(0,0);
+     c.fresh_outer_bytes.store(1500,Ordering::Relaxed);
+     c.repair_outer_bytes.store(800,Ordering::Relaxed);
+     c.repair_uncertain_bytes.store(400,Ordering::Relaxed);
+     c.feedback_outer_bytes.store(100,Ordering::Relaxed);
+     c.pure_ack_outer_bytes.store(64,Ordering::Relaxed);
+     c.startup_pad_npf_bytes.store(123,Ordering::Relaxed); // already in fresh
+     assert_eq!(wire_accounted_bytes(&c),2864);
+     let mut gen=WireGenerationTotal::default();
+     assert_eq!(gen.observe(wire_accounted_bytes(&c)),2864);
+     assert_eq!(gen.observe(3000),3000);
+     gen.rotate();
+     assert_eq!(gen.observe(200),3200);
+     assert_eq!(gen.observe(190),3200);
+     gen.rotate();
+     assert_eq!(gen.observe(50),3250);
+     assert_eq!(wire_source_admission(16,7,None),(7,false));
+     assert_eq!(wire_source_admission(16,7,Some(0)),(0,true));
+     assert_eq!(wire_source_admission(16,7,Some(3)),(3,true));
+     assert_eq!(wire_source_admission(3,7,Some(3)),(3,true));
+     assert_eq!(wire_source_admission(2,7,Some(3)),(2,false));
+     assert_eq!(wire_frame_est(1500),1514);
  }
  #[cfg(test)]
  #[test]
