@@ -11,6 +11,10 @@ PROFILES = {
                        "offered_mbps":250.0,"duration_s":60},
 }
 def get_profile(name, side=None, configfile=None):
+    if name == "h3217-up50-ge20":
+        if side not in ("windows","linux"):raise ValueError("exact weak-up direction required")
+        return {"delay_ms":50,"loss_pct":20,"ge20":True,"tc_mbit":50 if side=="windows" else 250,
+                "limit":512 if side=="windows" else 4096,"offered_mbps":0.0,"duration_s":40}
     if name == "v2":
         if side not in ("windows", "linux") or not configfile:
             raise ValueError("V2 requires exact side and scenario file")

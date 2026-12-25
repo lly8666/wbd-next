@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Real Wintun/L4 mixed load, fixture only. TCP stays active during UDP ramp."""
-import concurrent.futures, json, os, pathlib, socket, struct, subprocess, sys, time
+import concurrent.futures, contextlib, hashlib, json, os, pathlib, re, socket, struct, subprocess, sys, time
 from m0_winxdp_pressure_tcp import exchange
 import m0_udp_up_capacity as udp_fixture
 from m0_udp_up_capacity import receive_bound
@@ -15,6 +15,7 @@ SCENARIOS={
 # child processes: wsl.exe does not inherit arbitrary Windows environment
 # variables. The explicit scenario argv is the data contract; only run_mode's
 # host-side opt-in below can schedule this extra scenario automatically.
+SCENARIOS["weak-up"]=(40,0,192,[("weak-up",0,40,2,1)])
 SCENARIOS["pps64"]=(40,0,64,[
     ("tcp-only",0,5,0,1),
     ("pps31250",5,15,16,32),
@@ -27,7 +28,7 @@ def scenario_spec(scenario):
     setup(scenario)
     return {"scenario":scenario,"seconds":SECONDS,"tcp_rate":TCP_RATE,
             "udp_size":SIZE,"max_udp_rate_bps":RATE,"sample_stride":STRIDE,
-            "phases":[list(phase) for phase in PHASES]}
+            "phases":[list(phase) for phase in PHASES],"tcp_flows":4 if scenario=="weak-up" else 1}
 
 def h3208_windows_process_affinity(proc,out):
     """Constrain ONLY the original test-owned Go+Rust process, not the host."""
@@ -131,35 +132,82 @@ def clock_sync(u,windows,marker):
         offset,uncertainty=struct.unpack("!qQ",u.recv(16));u.send(marker)
     return offset,uncertainty
 
+def clock_sync_tcp(t,windows,marker):
+    # One additional control-only TCP socket; never counted as a business flow.
+    # Original UDP timestamp handshake is not reliable on real GE20.
+    def exact(n):
+        data=b""
+        while len(data)<n:
+            x=t.recv(n-len(data))
+            if not x:raise RuntimeError("clock control EOF")
+            data+=x
+        return data
+    bounds=[]
+    for i in range(2):
+        request=marker+bytes([i])
+        if windows:
+            t1=time.perf_counter_ns();t.sendall(request)
+            reply=exact(len(request)+16);t4=time.perf_counter_ns()
+            assert reply[:-16]==request
+            t2,t3=struct.unpack("!QQ",reply[-16:])
+            lo,hi=t3-t4,t2-t1
+            assert lo<=hi
+            bounds.append((lo,hi))
+        else:
+            assert exact(len(request))==request
+            t2=time.perf_counter_ns();t3=time.perf_counter_ns()
+            t.sendall(request+struct.pack("!QQ",t2,t3))
+    if windows:
+        lo,hi=min(bounds,key=lambda p:p[1]-p[0])
+        offset=(lo+hi)//2;uncertainty=(hi-lo+1)//2
+        t.sendall(struct.pack("!qQ",offset,uncertainty));assert exact(len(marker))==marker
+    else:
+        offset,uncertainty=struct.unpack("!qQ",exact(16));t.sendall(marker)
+    return offset,uncertainty
+
 def child(role,direction,local,remote,gate,token,scenario):
     setup(scenario)
     windows=role=="windows"
     sending=(direction=="up")==windows
     listener=None
+    flow_count=4 if scenario=="weak-up" else 1
+    tcp_sockets=[]
+    control=None
     with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as u:
         u.setsockopt(socket.SOL_SOCKET,socket.SO_RCVBUF,4*1024*1024)
         u.setsockopt(socket.SOL_SOCKET,socket.SO_SNDBUF,1024*1024)
         u.bind((local,45901))
         u.settimeout(25)
         if windows:
-            t=socket.socket(socket.AF_INET,socket.SOCK_STREAM)
-            t.settimeout(30);t.bind((local,0));t.connect((remote,45902))
+            for _ in range(flow_count+(1 if scenario=="weak-up" else 0)):
+                t=socket.socket(socket.AF_INET,socket.SOCK_STREAM)
+                t.settimeout(30);t.bind((local,0));t.connect((remote,45902));tcp_sockets.append(t)
             u.connect((remote,45901))
-            marker=token.encode();u.send(marker);assert u.recv(128)==marker
+            marker=token.encode()
+            if scenario!="weak-up":u.send(marker);assert u.recv(128)==marker
         else:
             listener=socket.socket(socket.AF_INET,socket.SOCK_STREAM)
             listener.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)
-            listener.bind((local,45902));listener.listen(1);listener.settimeout(30)
+            listener.bind((local,45902));listener.listen(flow_count+1);listener.settimeout(30)
             print("H2947_SERVER_LISTEN",flush=True)
-            t,_=listener.accept();listener.close()
-            data,peer=u.recvfrom(128);marker=token.encode();assert data==marker
-            u.connect(peer);u.send(marker)
-        offset,uncertainty=clock_sync(u,windows,marker+b"-pre")
-        with t:
-            t.setsockopt(socket.SOL_SOCKET,socket.SO_SNDBUF,16*1024*1024)
-            t.setsockopt(socket.SOL_SOCKET,socket.SO_RCVBUF,64*1024*1024)
+            for _ in range(flow_count+(1 if scenario=="weak-up" else 0)):
+                t,_=listener.accept();tcp_sockets.append(t)
+            listener.close()
+            marker=token.encode()
+            if scenario=="weak-up":u.connect((remote,45901))
+            else:
+                data,peer=u.recvfrom(128);assert data==marker
+                u.connect(peer);u.send(marker)
+        if scenario=="weak-up":control=tcp_sockets.pop();control.settimeout(30)
+        offset,uncertainty=(clock_sync_tcp(control,windows,marker+b"-pre") if control else clock_sync(u,windows,marker+b"-pre"))
+        with contextlib.ExitStack() as stack:
+            if control:stack.enter_context(control)
+            for t in tcp_sockets:
+                stack.enter_context(t)
+                t.setsockopt(socket.SOL_SOCKET,socket.SO_SNDBUF,16*1024*1024)
+                t.setsockopt(socket.SOL_SOCKET,socket.SO_RCVBUF,64*1024*1024)
             print("H2947_LOAD_READY",flush=True)
-            until=time.monotonic()+40
+            until=time.monotonic()+(100 if scenario=="weak-up" else 40)
             while not pathlib.Path(gate).exists():
                 assert time.monotonic()<until,"gate timeout"
                 time.sleep(.01)
@@ -167,9 +215,11 @@ def child(role,direction,local,remote,gate,token,scenario):
             time.sleep(max(0,start-time.monotonic()))
             u.settimeout(2 if sending else .5)
             os.environ["WBD_W3_WEAK_MATRIX"]="1"
-            with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+            with concurrent.futures.ThreadPoolExecutor(max_workers=flow_count+1) as pool:
                 fut=pool.submit(udp_send,u,start) if sending else pool.submit(receive_bound,u,local,count_limit=RATE*SECONDS//(8*SIZE),routed_window=(start,SECONDS,RATE,12),sample_stride=STRIDE,clock_offset_ns=(-offset if windows else offset),sample_clock_ns=time.perf_counter_ns)
-                tcp=exchange(t,SECONDS,TCP_RATE,sending,not sending,windows,app_pacing=TCP_RATE>0,on_window_start=lambda _:None)
+                jobs=[pool.submit(exchange,t,SECONDS,TCP_RATE,sending,not sending,windows,app_pacing=TCP_RATE>0,on_window_start=lambda _:None) for t in tcp_sockets]
+                flows=[j.result(timeout=170) for j in jobs]
+                tcp=flows[0] if flow_count==1 else aggregate_tcp(flows)
                 udp=fut.result(timeout=30)
             # Both data loops must have finished before any post-calibration
             # packet can reach the business receiver.
@@ -180,15 +230,48 @@ def child(role,direction,local,remote,gate,token,scenario):
                 assert time.monotonic()<until,"post-clock gate timeout"
                 time.sleep(.01)
             u.settimeout(10)
-            post_offset,post_uncertainty=clock_sync(u,windows,marker+b"-post")
+            post_offset,post_uncertainty=(clock_sync_tcp(control,windows,marker+b"-post") if control else clock_sync(u,windows,marker+b"-post"))
             print(json.dumps({"role":role,"direction":direction,"scenario":scenario,"start_epoch":epoch,"tcp":tcp,"udp":udp,"clock_offset_server_minus_windows_ns":offset,"clock_uncertainty_ns":uncertainty,"post_clock_offset_ns":post_offset,"post_clock_uncertainty_ns":post_uncertainty,"clock_resolution_s":time.get_clock_info("perf_counter").resolution}),flush=True)
+
+def aggregate_tcp(flows):
+    def digest(key):
+        return hashlib.sha256("".join(x[key] for x in flows).encode()).hexdigest()
+    return {"flows":flows,"sent":sum(x["sent"] for x in flows),"received":sum(x["received"] for x in flows),
+            "tx_sha256":digest("tx_sha256"),"rx_sha256":digest("rx_sha256"),
+            "rx_end":"eof" if all(x["rx_end"]=="eof" for x in flows) else "incomplete",
+            "errors":[e for x in flows for e in x["errors"]],
+            "rx_bytes_per_second":[sum(x["rx_bytes_per_second"][i] for x in flows) for i in range(SECONDS)]}
+
+def gateway_ping(seconds,start,output):
+    samples=[]
+    for i in range(seconds):
+        time.sleep(max(0,start+i-time.monotonic()))
+        ts=time.monotonic()
+        try:
+            p=subprocess.run(["ping.exe","-4","-n","1","-w","900","10.66.0.1"],
+                capture_output=True,text=True,errors="replace",timeout=2.0)
+            line=next((l for l in p.stdout.splitlines() if re.search(r"TTL=\d+",l,re.I)),"")
+            m=re.search(r"time([=<])\s*(\d+)ms",line,re.I)
+            success=bool(m) and "10.66.0.1" in line
+            samples.append({"i":i,"offset_s":ts-start,"rtt_ms":int(m[2]) if success else None,
+                            "lt":bool(success and m[1]=="<"),"rc":p.returncode,"raw":p.stdout[-700:]})
+        except subprocess.TimeoutExpired:
+            samples.append({"i":i,"offset_s":ts-start,"rtt_ms":None,"timeout":True})
+    vals=sorted(x["rtt_ms"] for x in samples if x["rtt_ms"] is not None)
+    def percentile(q):
+        return vals[max(0,(q*len(vals)+99)//100-1)] if vals else None
+    result={"sent":len(samples),"received":len(vals),"loss":len(samples)-len(vals),
+            "p50_ms":percentile(50),"p95_ms":percentile(95),"p99_ms":percentile(99),
+            "samples":samples,"source":"10.66.0.2","destination":"10.66.0.1"}
+    output.write_text(json.dumps(result,indent=2)+"\n")
+    return result
 
 def last_json(path):
     for line in reversed(path.read_text(errors="replace").splitlines()):
         if line.startswith("{"):return json.loads(line)
     raise AssertionError("missing measurement "+str(path))
 
-def run_mode(root,out,server_cmd,unix,ready,w,s,linux_app4):
+def _run_mode(root,out,server_cmd,unix,ready,w,s,linux_app4):
     script=root/"tools"/"m0_h2955_wl_mixed.py"
     rows=[]
     mode=os.environ.get("WBD_WL_PUBLIC_MODE","")
@@ -210,6 +293,19 @@ def run_mode(root,out,server_cmd,unix,ready,w,s,linux_app4):
         if observed!=expected:raise RuntimeError("H3210 host/WSL PPS scenario mismatch")
         (out/"h3210-pps-scenario-readback.json").write_text(json.dumps({"host":expected,"wsl_without_host_gate":observed},indent=2)+"\n")
         print("H3210_PPS_SCENARIO_READBACK "+json.dumps(observed,sort_keys=True),flush=True)
+    if os.environ.get("WBD_H3217_WEAK_UP")=="1":
+        assert mode=="fixed" and os.environ.get("GITHUB_ACTIONS")=="true"
+        scenarios=["weak-up"];directions=("up",)
+        expected=scenario_spec("weak-up")
+        observed=json.loads(subprocess.check_output(server_cmd("python3","-u",unix(script),"--scenario-probe","weak-up"),timeout=20,text=True).splitlines()[-1])
+        assert observed==expected
+        route_script="$r=@(Find-NetRoute -RemoteIPAddress '10.66.0.1' | Where-Object {$_.DestinationPrefix}); $a=@(Get-NetIPAddress -AddressFamily IPv4 -InterfaceAlias 'WBDWLMAIN' | Where-Object {$_.IPAddress -eq '10.66.0.2'}); ConvertTo-Json -InputObject @{route=@($r | Select-Object InterfaceAlias,InterfaceIndex); source=@($a | Select-Object IPAddress,InterfaceIndex)} -Depth 3 -Compress"
+        routes=json.loads(subprocess.check_output(["powershell.exe","-NoProfile","-NonInteractive","-Command",route_script],timeout=15,text=True))
+        route,=routes["route"]; source,=routes["source"]
+        assert route["InterfaceAlias"]=="WBDWLMAIN" and route["InterfaceIndex"]==source["InterfaceIndex"] and source["IPAddress"]=="10.66.0.2",routes
+        (out/"h3217-ping-route.json").write_text(json.dumps(routes,indent=2))
+        idle=gateway_ping(12,time.monotonic()+.1,out/"h3217-idle-ping.json")
+        assert idle["received"]>0,"tunnel gateway did not reply before load"
     for scenario,direction in ((a,b) for a in scenarios for b in directions):
         setup(scenario)
         tag=direction if scenario=="ramp" else scenario+"-"+direction
@@ -226,9 +322,16 @@ def run_mode(root,out,server_cmd,unix,ready,w,s,linux_app4):
                 processes.append(linux);ready(lp,"H2947_SERVER_LISTEN",linux,30)
                 win=subprocess.Popen([sys.executable,"-u",str(script),"windows",direction,"10.66.0.2",linux_app4,str(gate),token,scenario],stdout=wf,stderr=subprocess.STDOUT)
                 processes.append(win)
-                ready(lp,"H2947_LOAD_READY",linux,35);ready(wp,"H2947_LOAD_READY",win,35)
-                gate.write_text(token)
-                assert win.wait(timeout=190)==0 and linux.wait(timeout=30)==0
+                ready(lp,"H2947_LOAD_READY",linux,90 if scenario=="weak-up" else 35);ready(wp,"H2947_LOAD_READY",win,90 if scenario=="weak-up" else 35)
+                if scenario=="weak-up":
+                    with concurrent.futures.ThreadPoolExecutor(max_workers=1) as probe_pool:
+                        gate.write_text(token)
+                        ping=probe_pool.submit(gateway_ping,SECONDS,time.monotonic()+.25,out/"h3217-load-ping.json")
+                        assert win.wait(timeout=190)==0 and linux.wait(timeout=30)==0
+                        ping.result()
+                else:
+                    gate.write_text(token)
+                    assert win.wait(timeout=190)==0 and linux.wait(timeout=30)==0
                 assert w.poll() is None and s.poll() is None
             finally:
                 for p in processes:
@@ -240,6 +343,11 @@ def run_mode(root,out,server_cmd,unix,ready,w,s,linux_app4):
         t,u=tx["tcp"],rx["tcp"]
         attempt={"direction":direction,"windows":a,"linux":b,"status":"UNQUALIFIED"}
         (out/("h2955-"+tag+"-attempt.json")).write_text(json.dumps(attempt,indent=2))
+        if scenario=="weak-up":
+            assert len(t["flows"])==len(u["flows"])==4
+            for sf,rf in zip(t["flows"],u["flows"]):
+                assert sf["sent"]>0 and sf["sent"]==rf["received"] and sf["tx_sha256"]==rf["rx_sha256"]
+                assert sf["rx_end"]==rf["rx_end"]=="eof" and not sf["errors"] and not rf["errors"]
         assert t["sent"]==u["received"] and t["tx_sha256"]==u["rx_sha256"], ("TCP byte/hash mismatch",direction,t["sent"],u["received"])
         assert t["rx_end"]==u["rx_end"]=="eof" and not t["errors"] and not u["errors"], ("TCP EOF",direction,t["rx_end"],u["rx_end"],t["errors"],u["errors"])
         assert abs(a["start_epoch"]-b["start_epoch"])<2
@@ -273,6 +381,21 @@ def run_mode(root,out,server_cmd,unix,ready,w,s,linux_app4):
         rows.append({"scenario":scenario,"direction":direction,"udp_size":SIZE,"tcp_offer_mbps":TCP_RATE,"clock_status":clock_status,"clock_bound_ms":bound,"phases":phases,"windows":a,"linux":b,"missing":missing,"max_missing_run":max_missing,"status":"MEASURED" if all(p["offer_qualified"] for p in phases) else "MEASURED_GENERATOR_LIMITED"})
         (out/"h2955-mixed-result.json").write_text(json.dumps(rows,indent=2))
     return {"ramp":[r for r in rows if r["scenario"]=="ramp"],"practical":[r for r in rows if r["scenario"]!="ramp"]}
+
+def run_mode(root,out,server_cmd,unix,ready,w,s,linux_app4):
+    if os.environ.get("WBD_H3217_WEAK_UP")!="1":
+        return _run_mode(root,out,server_cmd,unix,ready,w,s,linux_app4)
+    assert os.name=="nt" and os.environ.get("GITHUB_ACTIONS")=="true"
+    assert os.environ.get("WBD_WL_PUBLIC_MODE")=="fixed"
+    profile="h3217-up50-ge20"
+    ctl=lambda action:subprocess.run(["wsl.exe","-d","Ubuntu","-u","root","--","python3",
+        unix(root/"tools"/"m0_wl_netem.py"),action,unix(out),profile],check=True,timeout=40)
+    ctl("arm")
+    try:
+        return _run_mode(root,out,server_cmd,unix,ready,w,s,linux_app4)
+    finally:
+        try:ctl("snapshot")
+        finally:ctl("cleanup")
 
 if __name__=="__main__":
     if len(sys.argv)==3 and sys.argv[1]=="--scenario-probe":

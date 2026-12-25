@@ -101,8 +101,9 @@ if action == "arm":
         state["ifb_created"] = True; persist(state)
         call("ip", "link", "set", iface, "up")
         def native_netem(d):
-            args=["netem","delay",f'{d["delay_ms"]}ms',
-                  "loss",f'{d["loss_pct"]}%',"limit","32768"]
+            args=["netem","delay",f'{d["delay_ms"]}ms']
+            args += (["loss","gemodel","7.10714%","25%","90%","0.1%"] if d.get("ge20") else ["loss",f'{d["loss_pct"]}%'])
+            args += ["limit",str(d.get("limit",32768))]
             if d["tc_mbit"] is not None:
                 args += ["rate",f'{d["tc_mbit"]}mbit']
             return args
@@ -135,7 +136,7 @@ if action == "arm":
         snapshot["requested_kernel_profile"] = profile
         snapshot["requested_linux_egress_profile"] = egress_profile
         (out / "wl-n0-netem-before.json").write_text(json.dumps(snapshot, indent=2) + "\n")
-        marker=("WL_ROTATION_GENUINE_KERNEL_200MS_LOSS0_BOTH_DIRECTIONS_CONFIGURED" if profile_name=="rotation-400ms-loss0"
+        marker=("WL_H3218_GENUINE_KERNEL_GE20_UP50_DOWN250_RTT100_CONFIGURED" if profile_name=="h3217-up50-ge20" else "WL_ROTATION_GENUINE_KERNEL_200MS_LOSS0_BOTH_DIRECTIONS_CONFIGURED" if profile_name=="rotation-400ms-loss0"
                 else "WL_N0_GENUINE_KERNEL_300MS_BOTH_DIRECTIONS_CONFIGURED" if profile_name=="n0"
                 else "WL_V2_GENUINE_KERNEL_BIDIRECTIONAL_SCENE_CONFIGURED" if profile_name=="v2"
                 else "WL_P200_GENUINE_KERNEL_200MS_30PCT_250MBIT_BOTH_DIRECTIONS_CONFIGURED")
