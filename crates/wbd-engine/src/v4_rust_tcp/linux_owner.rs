@@ -59,14 +59,6 @@ impl Wake{
         self.armed.store(false,Ordering::Release);
     }
 }
-// A failed refresh leaves the failed ID and untouched suffix in their
-// original order, so an exceptional handoff/Stop cannot silently discard them.
-fn flush_dirty_ids(ids:&mut Vec<u64>,mut apply:impl FnMut(u64)->io::Result<()>)->io::Result<()>{
-    for i in 0..ids.len(){
-        if let Err(e)=apply(ids[i]){ids.drain(..i);return Err(e)}
-    }
-    ids.clear();Ok(())
-}
 struct Entry{flow:ServerFlow,tuple:Tuple,deadline:Option<Instant>,interest:u32}
 impl Entry{
     fn deadline(&self)->Option<Instant>{self.flow.next_deadline()}
@@ -83,27 +75,16 @@ pub(crate) struct Owner{
     parity:bool,parse_scratch:Segment,
     // One current ready flow; reconcile before M4/service, not per input.
     pending_refresh:Option<u64>,
-    // Optional H3165: retain dirty flow IDs only until the existing turn boundary.
-    batch_refresh:Option<Vec<u64>>,pressure_budget:bool,ingress_debt:bool,owner_diag:bool,origin_readgate:bool,origin_pending:usize,
-    readgate_turns:u64,readgate_limited:u64,
-    refresh_calls:u64,batch_turns:u64,batch_ids:u64,batch_peak:usize,budget_turns:u64,budget_early:u64,
 }
 impl Owner{
     pub(crate) fn new(server:bool,local_mtu:u16,middle_mtu:u16,wake:Arc<Wake>)->io::Result<Self>{
         let ep=owned(unsafe{epoll_create1(CE)})?;
         change(ep.as_raw_fd(),1,wake.fd.as_raw_fd(),0,IN)?;
-        let trial=if server{std::env::var("WBD_H3165_OWNER_MODE").unwrap_or_default()}else{String::new()};
-        let batch_refresh=matches!(trial.as_str(),"refresh"|"combined").then(||Vec::with_capacity(32));
-        let pressure_budget=matches!(trial.as_str(),"budget"|"combined");
-        let origin_readgate=matches!(trial.as_str(),"readgate"|"combined");
-        let owner_diag=server&&(!trial.is_empty()||std::env::var_os("WBD_H3165_QUEUE_DIAG").as_deref()==Some(std::ffi::OsStr::new("1")));
         Ok(Self{client:(!server).then(||ClientOwner::new(local_mtu,middle_mtu)),middle_mtu,private_peer:PrivatePeerTcp::default(),ep,wake,next_id:1,keys:HashMap::new(),
             flows:HashMap::new(),deadlines:BTreeSet::new(),scratch:vec![0;65536],
             local_in:Default::default(),local_out:Default::default(),middle_in:Default::default(),middle_out:Default::default(),
             probe_next:std::env::var_os("WBD_M0_ACK_PROBE").map(|_|Instant::now()),
-            parity:std::env::var_os("WBD_M0_LINUX_PARITY").as_deref()!=Some(std::ffi::OsStr::new("0")),parse_scratch:Segment::default(),pending_refresh:None,batch_refresh,pressure_budget,ingress_debt:false,owner_diag,
-            refresh_calls:0,batch_turns:0,batch_ids:0,batch_peak:0,budget_turns:0,budget_early:0,
-            origin_readgate,origin_pending:0,readgate_turns:0,readgate_limited:0})
+            parity:std::env::var_os("WBD_M0_LINUX_PARITY").as_deref()!=Some(std::ffi::OsStr::new("0")),parse_scratch:Segment::default(),pending_refresh:None})
     }
     pub(crate) fn bind_private_peer(&mut self,authenticated_lease:[u8;4]){
         let policy=PrivatePeerTcp::configured(authenticated_lease);
@@ -126,8 +107,6 @@ impl Owner{
     }
     fn refresh(&mut self,id:u64)->io::Result<()>{
         if self.pending_refresh==Some(id){self.pending_refresh=None;}
-        if let Some(batch)=self.batch_refresh.as_mut(){if !batch.is_empty(){batch.retain(|&v|v!=id);}}
-        if self.owner_diag{self.refresh_calls+=1;}
         let e=self.flows.get_mut(&id).unwrap();
         if e.finished(){
             if let Some(d)=e.deadline.take(){self.deadlines.remove(&(d,id));}
@@ -174,16 +153,13 @@ impl Owner{
         let mut out=ClientOutput::default();
         let tuple=p.tuple;
         let current=self.keys.get(&tuple).copied();
-        if (self.batch_refresh.is_none()&&self.pending_refresh!=current)||(self.batch_refresh.is_some()&&current.is_none()){self.finish_middle_turn()?;}
+        if self.pending_refresh!=current{self.finish_middle_turn()?;}
         if let Some(id)=current{
             let e=self.flows.get_mut(&id).unwrap();
             out.tunnel=e.flow.on_packet(&p)?;
             // Retire closed flows immediately; ordinary same-flow inputs
             // need only one OS readiness/deadline reconciliation per turn.
-            if e.finished(){self.refresh(id)?;}
-            else if let Some(batch)=self.batch_refresh.as_mut(){
-                if batch.last().copied()!=Some(id)&&!batch.contains(&id){batch.push(id);}
-            }else{self.pending_refresh=Some(id);}
+            if e.finished(){self.refresh(id)?;}else{self.pending_refresh=Some(id);}
         }else if p.initial_syn(){
             match ServerFlow::open(&p,self.middle_mtu){
                 Ok((f,packets))=>{self.insert(tuple,f)?;out.tunnel=packets;}
@@ -240,22 +216,8 @@ impl Owner{
         }
     }
     pub(crate) fn finish_middle_turn(&mut self)->io::Result<()>{
-        if let Some(batch)=self.batch_refresh.as_mut(){
-            if batch.is_empty(){return Ok(())}
-            let mut ids=std::mem::take(batch);
-            self.batch_turns+=1;self.batch_ids+=ids.len() as u64;self.batch_peak=self.batch_peak.max(ids.len());
-            let result=flush_dirty_ids(&mut ids,|id|self.refresh(id));
-            *self.batch_refresh.as_mut().unwrap()=ids;
-            return result
-        }
         if let Some(id)=self.pending_refresh{self.refresh(id)?;}Ok(())
     }
-    // Only affects the soft number of existing ready events gathered by
-    // one server service call. Per-flow grants and due-timer service remain.
-    pub(crate) fn set_ingress_debt(&mut self,debt:bool){self.ingress_debt=debt;}
-    fn ready_limit(&self)->usize{if self.pressure_budget&&self.ingress_debt&&self.flows.len()>1{32}else{64}}
-    pub(crate) fn set_origin_pending(&mut self,frames:usize){self.origin_pending=frames;}
-    fn origin_gate_active(&self)->bool{self.origin_readgate&&self.ingress_debt&&self.origin_pending>=32&&self.flows.len()>1}
     pub(crate) fn has_service_work(&self)->bool{
         self.client.as_ref().map_or(!self.flows.is_empty(),|c|c.next_deadline().is_some())
     }
@@ -286,10 +248,6 @@ impl Owner{
     // and wire receipts are still serialized at the normal TX boundary.
     pub(crate) fn ready_turn(&mut self, timers:bool)->io::Result<ClientOutput>{
         let mut out=ClientOutput::default();
-        let ready_limit=self.ready_limit();
-        if ready_limit<64{self.budget_turns+=1;}
-        let origin_gate=self.origin_gate_active();
-        if origin_gate{self.readgate_turns+=1;}
         let mut events=[Event{events:0,token:0};32];
         let n=unsafe{epoll_wait(self.ep.as_raw_fd(),events.as_mut_ptr(),32,0)};
         if n<0{
@@ -300,25 +258,9 @@ impl Owner{
             if id==0{self.wake.clear();continue}
             let Some(e)=self.flows.get_mut(&id)else{continue};
             let f=&mut e.flow;
-            // Existing generated data already occupies one actual carrier-sized
-            // batch. While shared ingress is in debt, reduce only new ordinary
-            // established origin reads to one quarter of the existing byte
-            // turn, never zero. All event bits/lifecycle and writes remain.
-            let limited=origin_gate&&bits&IN!=0&&bits&(RDHUP|HUP|ERR)==0&&f.origin_read_deferrable();
-            if limited{self.readgate_limited+=1;}
-            let readable=bits&(IN|RDHUP|HUP|ERR)!=0;
-            let writable=bits&(OUT|HUP|ERR)!=0;
-            let error_ready=bits&(ERR|HUP)!=0;
-            if limited{
-                out.tunnel.extend(f.on_socket_ready_read_budget(readable,writable,error_ready,&mut self.scratch,16*1024)?);
-            }else{
-                out.tunnel.extend(f.on_socket_ready(readable,writable,error_ready,&mut self.scratch)?);
-            }
+            out.tunnel.extend(f.on_socket_ready(bits&(IN|RDHUP|HUP|ERR)!=0,bits&(OUT|HUP|ERR)!=0,bits&(ERR|HUP)!=0,&mut self.scratch)?);
             self.refresh(id)?;
-            if self.parity&&out.tunnel.len()+out.local.len()>=ready_limit{
-                if ready_limit<64&&out.tunnel.len()+out.local.len()<64{self.budget_early+=1;}
-                break;
-            }
+            if self.parity&&out.tunnel.len()+out.local.len()>=64{break;}
         }
         if !timers{
             self.local_out.output(&out.local); self.middle_out.output(&out.tunnel);
@@ -333,7 +275,6 @@ impl Owner{
             let Some(e)=self.flows.get_mut(&id)else{continue};
             out.tunnel.extend(e.flow.tick(now)?);
             self.refresh(id)?;
-            // The existing due-timer gather threshold is unchanged.
             if self.parity&&out.tunnel.len()+out.local.len()>=64{break;}
         }
         self.local_out.output(&out.local);self.middle_out.output(&out.tunnel);
@@ -344,7 +285,6 @@ impl Owner{
 impl Drop for Owner{
     fn drop(&mut self){
         if self.client.is_some(){return}
-        if self.owner_diag{eprintln!("H3165_OWNER refresh_calls={} batch_turns={} batch_ids={} batch_peak={} budget_turns={} budget_early={} readgate_turns={} readgate_limited={}",self.refresh_calls,self.batch_turns,self.batch_ids,self.batch_peak,self.budget_turns,self.budget_early,self.readgate_turns,self.readgate_limited);}
         if self.probe_next.is_some(){
             let wall_ns=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos();
             for (&id,entry) in &self.flows{
@@ -363,37 +303,6 @@ impl Drop for Owner{
 mod ready_refresh_tests{
     use super::*;
     use super::super::pktkit::vtcp::ecn::IpEcn;
-    #[test]
-    fn h3166_dirty_refresh_failure_preserves_suffix(){
-        let mut ids=vec![1,2,3];let mut attempted=Vec::new();
-        assert!(flush_dirty_ids(&mut ids,|id|{attempted.push(id);if id==2{Err(io::ErrorKind::Other.into())}else{Ok(())}}).is_err());
-        assert_eq!(attempted,vec![1,2]);assert_eq!(ids,vec![2,3]);
-        flush_dirty_ids(&mut ids,|id|{attempted.push(id);Ok(())}).unwrap();
-        assert_eq!(attempted,vec![1,2,2,3]);assert!(ids.is_empty());
-    }
-    #[test]
-    fn h3165_multi_flow_dirty_refresh_at_existing_boundary(){
-        let listener=std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        let std::net::SocketAddr::V4(dst)=listener.local_addr().unwrap() else{panic!()};
-        let mut owner=Owner::new(true,1389,1389,Wake::new().unwrap()).unwrap();
-        owner.batch_refresh=Some(Vec::with_capacity(32));owner.pressure_budget=true;
-        let syn=|port:u16|{
-            let tuple=Tuple{src:SocketAddrV4::new(Ipv4Addr::new(10,66,0,2),port),dst};
-            ipv4::encode(tuple,Segment{src_port:port,dst_port:dst.port(),seq:100,flags:flags::SYN,..Segment::default()}.marshal(),IpEcn::NOT_ECT,1389).unwrap()
-        };
-        let a=syn(5402);let b=syn(5403);
-        owner.middle(&a).unwrap();owner.middle(&b).unwrap();
-        owner.middle(&a).unwrap();owner.middle(&b).unwrap();owner.middle(&a).unwrap();
-        assert_eq!(owner.batch_refresh.as_deref(),Some(&[1,2][..]));
-        owner.finish_middle_turn().unwrap();
-        assert!(owner.batch_refresh.as_ref().unwrap().is_empty());
-        assert_eq!(owner.batch_ids,2);assert_eq!(owner.batch_peak,2);
-        for id in [1,2]{assert_eq!(owner.flows[&id].deadline,owner.flows[&id].flow.next_deadline());}
-        assert_eq!(owner.ready_limit(),64);owner.set_ingress_debt(true);assert_eq!(owner.ready_limit(),32);
-        owner.origin_readgate=true;owner.set_origin_pending(31);assert!(!owner.origin_gate_active());
-        owner.set_origin_pending(32);assert!(owner.origin_gate_active());
-        owner.set_ingress_debt(false);assert_eq!(owner.ready_limit(),64);assert!(!owner.origin_gate_active());
-    }
     #[test]
     fn rust_tcp_owner_ready_refresh_before_service(){
         let listener=std::net::TcpListener::bind("127.0.0.1:0").unwrap();

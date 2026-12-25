@@ -105,45 +105,13 @@ impl ServiceTurn{
 #[cfg(all(any(target_os="linux",target_os="android"),any(feature="m0_v4_embedded_go",test)))]
 pub(crate) mod mailbox{
     use super::*;
-    use std::{collections::VecDeque,sync::{Arc,Mutex,Condvar,atomic::{AtomicBool,AtomicUsize,Ordering},mpsc::{self,TrySendError,TryRecvError,RecvTimeoutError}},time::{Duration,Instant}};
+    use std::{collections::VecDeque,sync::{Arc,Mutex,Condvar,atomic::{AtomicBool,AtomicUsize,Ordering},mpsc::{self,TrySendError,TryRecvError,RecvTimeoutError}},time::Duration};
     #[derive(Clone,Copy,Debug,Eq,PartialEq)]
     pub(crate) enum OfferError{Full,Disconnected}
     struct Item<T>{meta:WorkMeta,packet:T}
-    // H3165 measurement only. No timer, worker or per-packet log; the
-    // existing mutex boundaries count real admission and dequeue activity.
-    struct QueuePulse{
-        origin:Instant,last:Instant,ops:u64,peak:usize,class_peak:[usize;3],
-        rows:Vec<(u64,usize,usize,[usize;3],[usize;3],[u64;3],[u64;3],[u64;3],u64)>,truncated:u64,
-    }
-    impl QueuePulse{
-        fn new()->Self{let now=Instant::now();Self{origin:now,last:now,ops:0,peak:0,class_peak:[0;3],rows:Vec::with_capacity(16000),truncated:0}}
-        fn print(self){
-            eprintln!("H3165_QUEUE_ORIGIN origin={:?} rows={} truncated={}",self.origin,self.rows.len(),self.truncated);
-            for (us,count,peak,classes,class_peak,admitted,served,refused,evicted) in self.rows{
-                eprintln!("H3165_QUEUE_PULSE us={} count={} peak={} classes={:?} class_peak={:?} admitted={:?} served={:?} refused={:?} evicted={}",us,count,peak,classes,class_peak,admitted,served,refused,evicted);
-            }
-        }
-    }
     struct State<T>{
         ready:[VecDeque<Item<T>>;3],count:usize,live:bool,turn:ServiceTurn,
-        peak:usize,admitted:[u64;3],served:[u64;3],refused:[u64;3],evicted:u64,pulse:Option<QueuePulse>,
-    }
-    impl<T> State<T>{
-        fn note_pulse(&mut self,force:bool){
-            let Some(p)=self.pulse.as_mut()else{return};
-            let classes=std::array::from_fn(|i|self.ready[i].len());
-            p.peak=p.peak.max(self.count);
-            for i in 0..3{p.class_peak[i]=p.class_peak[i].max(classes[i]);}
-            p.ops+=1;
-            if !force&&p.ops&31!=0{return}
-            let now=Instant::now();
-            if !force&&now.duration_since(p.last)<Duration::from_millis(5){return}
-            p.last=now;
-            if p.rows.len()<16000{
-                p.rows.push((now.duration_since(p.origin).as_micros() as u64,self.count,p.peak,classes,p.class_peak,self.admitted,self.served,self.refused,self.evicted));
-            }else{p.truncated+=1}
-            p.peak=self.count;p.class_peak=classes;
-        }
+        peak:usize,admitted:[u64;3],served:[u64;3],refused:[u64;3],evicted:u64,
     }
     pub(crate) struct Shared<T>{
         capacity:usize,meta:fn(&T)->WorkMeta,state:Mutex<State<T>>,senders:AtomicUsize,wake:Condvar,
@@ -180,14 +148,14 @@ pub(crate) mod mailbox{
                         }
                     }
                 }
-                if victim.is_none(){s.refused[i]+=1;s.note_pulse(false);return Err(OfferError::Full)}
+                if victim.is_none(){s.refused[i]+=1;return Err(OfferError::Full)}
                 s.count-=1;s.evicted+=1;
             }
             let empty=s.count==0;
             let first_elastic=meta.class==WorkClass::Elastic&&s.ready[i].is_empty();
             s.ready[i].push_back(Item{meta,packet:make()});
             if first_elastic{self.elastic_ready.store(true,Ordering::Relaxed);}
-            s.count+=1;s.peak=s.peak.max(s.count);s.admitted[i]+=1;s.note_pulse(false);
+            s.count+=1;s.peak=s.peak.max(s.count);s.admitted[i]+=1;
             drop(s);drop(victim);
             if empty{self.wake.notify_one();}
             Ok(())
@@ -197,7 +165,7 @@ pub(crate) mod mailbox{
             let i=class as usize;
             let item=s.ready[i].pop_front().unwrap();
             if class==WorkClass::Elastic&&s.ready[i].is_empty(){self.elastic_ready.store(false,Ordering::Relaxed);}
-            s.count-=1;s.served[i]+=1;s.turn.charge(item.meta);s.note_pulse(false);
+            s.count-=1;s.served[i]+=1;s.turn.charge(item.meta);
             Some(item.packet)
         }
     }
@@ -212,7 +180,7 @@ pub(crate) mod mailbox{
     pub(crate) fn channel<T>(cap:usize,meta:fn(&T)->WorkMeta)->(WorkTx<T>,WorkRx<T>){
         assert!(cap>=8);
         let s=Arc::new(Shared{capacity:cap,meta,senders:AtomicUsize::new(1),wake:Condvar::new(),elastic_ready:AtomicBool::new(false),
-            state:Mutex::new(State{ready:std::array::from_fn(|_|VecDeque::new()),count:0,live:true,turn:ServiceTurn::default(),peak:0,admitted:[0;3],served:[0;3],refused:[0;3],evicted:0,pulse:(std::env::var_os("WBD_H3165_QUEUE_DIAG").as_deref()==Some(std::ffi::OsStr::new("1"))).then(QueuePulse::new)})});
+            state:Mutex::new(State{ready:std::array::from_fn(|_|VecDeque::new()),count:0,live:true,turn:ServiceTurn::default(),peak:0,admitted:[0;3],served:[0;3],refused:[0;3],evicted:0})});
         (WorkTx::Work(s.clone()),WorkRx::Work(s))
     }
     impl<T> Clone for WorkTx<T>{
@@ -277,10 +245,8 @@ pub(crate) mod mailbox{
             let mut q=s.state.lock().unwrap();q.live=false;
             eprintln!("WBD_M0_WORK_CREDIT_STOP capacity={} peak={} admitted={:?} served={:?} refused={:?} udp_evicted={} pending={} work={:?}",
                 s.capacity,q.peak,q.admitted,q.served,q.refused,q.evicted,q.count,q.turn.work());
-            q.note_pulse(true);let pulse=q.pulse.take();
             for list in &mut q.ready{list.clear();}
             q.count=0;s.elastic_ready.store(false,Ordering::Relaxed);
-            drop(q);if let Some(pulse)=pulse{pulse.print();}
         }}
     }
 
@@ -288,20 +254,6 @@ pub(crate) mod mailbox{
     mod tests{
         use super::*;
         fn meta(v:&(WorkClass,u32))->WorkMeta{WorkMeta::packet(v.0,1200,None)}
-        #[test]
-        fn pulse_observes_refusal_and_service_without_changing_mailbox(){
-            let (t,r)=channel(16,meta);
-            let WorkRx::Work(shared)=&r else{panic!("work mailbox")};
-            shared.state.lock().unwrap().pulse=Some(QueuePulse::new());
-            for i in 0..12{t.try_send((WorkClass::Middle,i)).unwrap();}
-            let _=t.try_send((WorkClass::Middle,12));
-            let _=t.try_send((WorkClass::Middle,13));
-            let _=t.try_send((WorkClass::Middle,14));
-            for i in 0..8{assert_eq!(r.try_recv().unwrap(),(WorkClass::Middle,i));}
-            let mut q=shared.state.lock().unwrap();q.note_pulse(true);
-            let row=q.pulse.as_ref().unwrap().rows.last().unwrap();
-            assert_eq!(row.1,q.count);assert_eq!(row.5,q.admitted);assert_eq!(row.6,q.served);assert_eq!(row.7,q.refused);
-        }
         #[test]
         fn mixed_credit_preserves_fifo_and_all_classes_progress(){
             let (t,r)=channel(128,meta);
