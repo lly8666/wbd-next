@@ -491,6 +491,16 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net,r
                         failure=err
             if diagnose:
                 route_snapshot(out,"after-app-attempt",net["uid"],owned_table)
+            # Qualification only: preserve the exact terminal FEC applied/pending
+            # assertion below. A short application can end before asynchronous
+            # protected feedback; independently test a bounded still-live drain.
+            if (os.environ.get("WBD_H3216_FEC_SETTLE_SECONDS")=="35" and
+                failure is None and not game and fec.startswith("fixed") and outer_mtu is not None):
+                phase("H3216_FEC_STILL_LIVE_SETTLE_35S")
+                deadline=time.monotonic()+35
+                while time.monotonic()<deadline:
+                    assert client.poll() is None and server.poll() is None,"native endpoint exited before FEC settle"
+                    time.sleep(.25)
             phase("OWNED_STOP")
             if system_vpn:
                 route_case.stop()
