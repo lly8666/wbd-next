@@ -64,6 +64,67 @@ impl Entry{
     fn deadline(&self)->Option<Instant>{self.flow.next_deadline()}
     fn finished(&self)->bool{self.flow.finished()}
 }
+// The existing A4 physical helper executes exactly one job. Whole-owner
+// overlap and independent per-flow ACK work use the same worker, never
+// recursively borrow it and never add another runnable lane.
+pub(crate) struct AckFlowTask{id:u64,index:usize,entry:Entry,frame:Vec<u8>}
+struct AckFlowResult{id:u64,index:usize,entry:Entry,input:Option<(u8,usize)>,output:io::Result<ClientOutput>}
+pub(crate) struct AckFlowReply{results:Vec<AckFlowResult>,start:Instant,end:Instant}
+pub(crate) enum OwnerHelperJob{
+    Whole(Box<Owner>,Vec<Vec<u8>>),
+    Flows(Vec<AckFlowTask>,PrivatePeerTcp),
+}
+pub(crate) enum OwnerHelperReply{
+    Whole(Box<Owner>,Vec<Vec<u8>>,ClientOutput,io::Result<ClientOutput>,u64,bool),
+    Flows(AckFlowReply),
+}
+pub(crate) type OwnerHelper=crate::h3154_worker::Helper<OwnerHelperJob,OwnerHelperReply>;
+pub(crate) struct AckBatchOutput{pub(crate) outputs:Vec<ClientOutput>,pub(crate) errors:u64}
+
+fn execute_ack_tasks(tasks:Vec<AckFlowTask>,private_peer:PrivatePeerTcp,scratch:&mut Segment)->AckFlowReply{
+    let start=Instant::now();
+    let results=tasks.into_iter().map(|AckFlowTask{id,index,mut entry,frame}|{
+        let mut input=None;
+        // Selection only peeked the header; verify the original IP/TCP
+        // checksum, options, fragment/port semantics exactly once here.
+        let output=match Packet::parse_reuse(&frame,scratch){
+            Ok(Some(p))=>{
+                let out=if p.tuple!=entry.tuple||p.segment.flags!=flags::ACK||!p.segment.payload.is_empty(){
+                    Err(io::ErrorKind::InvalidData.into())
+                }else if private_peer.from_client(&p){
+                    Ok(ClientOutput{local:vec![frame],tunnel:Vec::new()})
+                }else{
+                    input=Some((p.segment.flags,p.segment.payload.len()));
+                    entry.flow.on_packet(&p).map(|packets|ClientOutput{local:Vec::new(),tunnel:packets})
+                };
+                *scratch=p.segment;out
+            }
+            Ok(None)=>Err(io::ErrorKind::InvalidData.into()),
+            Err(e)=>Err(e),
+        };
+        AckFlowResult{id,index,entry,input,output}
+    }).collect();
+    AckFlowReply{results,start,end:Instant::now()}
+}
+pub(crate) fn start_owner_helper(init:impl FnOnce()->bool+Send+'static)->Option<OwnerHelper>{
+    let mut scratch=Segment::default();
+    OwnerHelper::start("wbd-tcp-ready",init,move|job|match job{
+        OwnerHelperJob::Whole(mut o,mut frames)=>{
+            let mut out=ClientOutput::default();let mut errors=0u64;
+            for frame in frames.drain(..){
+                match o.middle(&frame){
+                    Ok(mut part)=>{out.tunnel.append(&mut part.tunnel);out.local.append(&mut part.local);}
+                    Err(_)=>errors+=1,
+                }
+            }
+            let skip_ready=out.tunnel.len()+out.local.len()>=32;
+            let result=o.finish_middle_turn().and_then(|_|if skip_ready{Ok(ClientOutput::default())}else{o.ready_turn(false)});
+            OwnerHelperReply::Whole(o,frames,out,result,errors,skip_ready)
+        }
+        OwnerHelperJob::Flows(tasks,private_peer)=>OwnerHelperReply::Flows(execute_ack_tasks(tasks,private_peer,&mut scratch)),
+    })
+}
+
 use super::{client_owner::{ClientOwner,TcpWireCount},private_peer::PrivatePeerTcp};
 pub(crate) struct Owner{
     client:Option<ClientOwner>,middle_mtu:u16,private_peer:PrivatePeerTcp,
@@ -75,16 +136,23 @@ pub(crate) struct Owner{
     parity:bool,parse_scratch:Segment,
     // One current ready flow; reconcile before M4/service, not per input.
     pending_refresh:Option<u64>,
+    parallel_ack:bool,budget:bool,ingress_debt:bool,parallel_poisoned:bool,
+    parallel_jobs:u64,parallel_inputs:u64,parallel_fallback:u64,parallel_overlap_jobs:u64,parallel_overlap_ns:u64,
+    parallel_main_ns:u64,parallel_helper_ns:u64,parallel_join_max_ns:u64,parallel_output_peak:usize,parallel_distinct_peak:usize,budget_turns:u64,budget_early:u64,
 }
 impl Owner{
     pub(crate) fn new(server:bool,local_mtu:u16,middle_mtu:u16,wake:Arc<Wake>)->io::Result<Self>{
         let ep=owned(unsafe{epoll_create1(CE)})?;
         change(ep.as_raw_fd(),1,wake.fd.as_raw_fd(),0,IN)?;
+        let parallel_ack=server&&std::env::var_os("WBD_H3171_ACK_PARALLEL").as_deref()==Some(std::ffi::OsStr::new("1"));
+        let budget=server&&std::env::var_os("WBD_H3171_BUDGET").as_deref()==Some(std::ffi::OsStr::new("1"));
         Ok(Self{client:(!server).then(||ClientOwner::new(local_mtu,middle_mtu)),middle_mtu,private_peer:PrivatePeerTcp::default(),ep,wake,next_id:1,keys:HashMap::new(),
             flows:HashMap::new(),deadlines:BTreeSet::new(),scratch:vec![0;65536],
             local_in:Default::default(),local_out:Default::default(),middle_in:Default::default(),middle_out:Default::default(),
             probe_next:std::env::var_os("WBD_M0_ACK_PROBE").map(|_|Instant::now()),
-            parity:std::env::var_os("WBD_M0_LINUX_PARITY").as_deref()!=Some(std::ffi::OsStr::new("0")),parse_scratch:Segment::default(),pending_refresh:None})
+            parity:std::env::var_os("WBD_M0_LINUX_PARITY").as_deref()!=Some(std::ffi::OsStr::new("0")),parse_scratch:Segment::default(),pending_refresh:None,parallel_ack,budget,ingress_debt:false,parallel_poisoned:false,
+            parallel_jobs:0,parallel_inputs:0,parallel_fallback:0,parallel_overlap_jobs:0,parallel_overlap_ns:0,
+            parallel_main_ns:0,parallel_helper_ns:0,parallel_join_max_ns:0,parallel_output_peak:0,parallel_distinct_peak:0,budget_turns:0,budget_early:0})
     }
     pub(crate) fn bind_private_peer(&mut self,authenticated_lease:[u8;4]){
         let policy=PrivatePeerTcp::configured(authenticated_lease);
@@ -218,6 +286,103 @@ impl Owner{
     pub(crate) fn finish_middle_turn(&mut self)->io::Result<()>{
         if let Some(id)=self.pending_refresh{self.refresh(id)?;}Ok(())
     }
+    pub(crate) fn set_ingress_debt(&mut self,debt:bool){self.ingress_debt=debt;}
+    pub(crate) fn parallel_ready(&self)->bool{
+        self.parallel_ack&&self.ingress_debt&&self.flows.len()>=4&&!self.parallel_poisoned
+    }
+    pub(crate) fn parallel_poisoned(&self)->bool{self.parallel_poisoned}
+    fn ready_limit(&self)->usize{if self.budget&&self.ingress_debt&&self.flows.len()>1{32}else{64}}
+    // Header selection only. No effect on validation; full parse remains in
+    // execute_ack_tasks or the ordinary middle() path. No per-flow scan.
+    pub(crate) fn parallel_ack_id(&self,ip:&[u8])->Option<u64>{
+        if ip.len()<40||ip[0]>>4!=4||ip[9]!=6{return None}
+        let h=usize::from(ip[0]&15)*4;
+        if h<20||ip.len()<h+20||u16::from_be_bytes([ip[6],ip[7]])&0xbfff!=0{return None}
+        let th=usize::from(ip[h+12]>>4)*4;
+        if th<20||h+th!=ip.len()||ip[h+13]!=flags::ACK{return None}
+        let tuple=Tuple{src:SocketAddrV4::new(Ipv4Addr::new(ip[12],ip[13],ip[14],ip[15]),u16::from_be_bytes([ip[h],ip[h+1]])),
+                        dst:SocketAddrV4::new(Ipv4Addr::new(ip[16],ip[17],ip[18],ip[19]),u16::from_be_bytes([ip[h+2],ip[h+3]]))};
+        let id=*self.keys.get(&tuple)?;
+        self.flows.get(&id).is_some_and(|e|e.flow.parallel_ack_eligible()).then_some(id)
+    }
+    fn serial_ack_batch(&mut self,inputs:Vec<(u64,Vec<u8>)>)->AckBatchOutput{
+        let mut outputs=Vec::new();let mut errors=0;
+        for (_,frame) in inputs{match self.middle(&frame){Ok(out)=>outputs.push(out),Err(_)=>errors+=1}}
+        AckBatchOutput{outputs,errors}
+    }
+    // Only distinct, currently established entries in this existing ingress
+    // turn. The manager owns keys, IDs, epoll and actual receipts throughout.
+    // While entries are lent, neither readiness/timers nor M4 may use them.
+    pub(crate) fn parallel_middle_batch(&mut self,helper:&OwnerHelper,inputs:Vec<(u64,Vec<u8>)>)->io::Result<AckBatchOutput>{
+        if inputs.len()<2||inputs.len()>4{return Ok(self.serial_ack_batch(inputs))}
+        self.finish_middle_turn()?;
+        if inputs.iter().enumerate().any(|(i,(id,frame))|self.parallel_ack_id(frame)!=Some(*id)||inputs[..i].iter().any(|(prior,_)|prior==id)){
+            return Ok(self.serial_ack_batch(inputs))
+        }
+        let mut tasks:Vec<_>=inputs.into_iter().enumerate().map(|(index,(id,frame))|AckFlowTask{id,index,entry:self.flows.remove(&id).expect("checked distinct owner entry"),frame}).collect();
+        let count=tasks.len() as u64;
+        let other=tasks.split_off(tasks.len()/2);
+        let policy=self.private_peer;
+        let mut results;
+        match helper.offer(OwnerHelperJob::Flows(other,policy)){
+            Ok(())=>{
+                let main=execute_ack_tasks(tasks,policy,&mut self.parse_scratch);
+                let join_start=Instant::now();
+                let reply=helper.take();
+                let join_ns=join_start.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64;
+                self.parallel_join_max_ns=self.parallel_join_max_ns.max(join_ns);
+                match reply{
+                    Ok(OwnerHelperReply::Flows(other))=>{
+                        self.parallel_jobs+=1;self.parallel_inputs+=count;self.parallel_distinct_peak=self.parallel_distinct_peak.max(count as usize);
+                        let main_ns=main.end.duration_since(main.start).as_nanos() as u64;
+                        let other_ns=other.end.duration_since(other.start).as_nanos() as u64;
+                        self.parallel_main_ns=self.parallel_main_ns.saturating_add(main_ns);
+                        self.parallel_helper_ns=self.parallel_helper_ns.saturating_add(other_ns);
+                        let overlap=main.end.min(other.end).saturating_duration_since(main.start.max(other.start)).as_nanos() as u64;
+                        if overlap!=0{self.parallel_overlap_jobs+=1;self.parallel_overlap_ns=self.parallel_overlap_ns.saturating_add(overlap);}
+                        results=main.results;results.extend(other.results);
+                    }
+                    _=>{
+                        // The in-flight helper's state cannot be replayed.
+                        // Reclaim the local side and mark the logical owner
+                        // unusable; the TX path must fail-close, never put it
+                        // into a new active generation with missing entries.
+                        for event in main.results{self.flows.insert(event.id,event.entry);}
+                        self.parallel_poisoned=true;
+                        return Err(io::ErrorKind::BrokenPipe.into())
+                    }
+                }
+            }
+            Err(OwnerHelperJob::Flows(other,_))=>{
+                self.parallel_fallback+=1;
+                let main=execute_ack_tasks(tasks,policy,&mut self.parse_scratch);
+                let other=execute_ack_tasks(other,policy,&mut self.parse_scratch);
+                results=main.results;results.extend(other.results);
+            }
+            Err(OwnerHelperJob::Whole(..))=>unreachable!("flow job offer returned a different variant"),
+        }
+        results.sort_unstable_by_key(|r|r.index);
+        let mut events=Vec::with_capacity(results.len());
+        // Reinsert every owned entry before doing any fallible epoll or
+        // deadline refresh, then publish the original input-order results.
+        for event in results{
+            self.flows.insert(event.id,event.entry);
+            events.push((event.id,event.input,event.output));
+        }
+        let mut outputs=Vec::with_capacity(events.len());let mut errors=0;
+        for (id,input,out) in events{
+            if let Some((flags,len))=input{self.middle_in.add(flags,len);}
+            match out{
+                Ok(out)=>{
+                    if input.is_some(){self.local_out.output(&out.local);self.middle_out.output(&out.tunnel);self.refresh(id)?;}
+                    outputs.push(out);
+                }
+                Err(_)=>errors+=1,
+            }
+        }
+        self.parallel_output_peak=self.parallel_output_peak.max(outputs.iter().map(|o|o.tunnel.len()+o.local.len()).sum());
+        Ok(AckBatchOutput{outputs,errors})
+    }
     pub(crate) fn has_service_work(&self)->bool{
         self.client.as_ref().map_or(!self.flows.is_empty(),|c|c.next_deadline().is_some())
     }
@@ -248,6 +413,7 @@ impl Owner{
     // and wire receipts are still serialized at the normal TX boundary.
     pub(crate) fn ready_turn(&mut self, timers:bool)->io::Result<ClientOutput>{
         let mut out=ClientOutput::default();
+        let ready_limit=self.ready_limit();if ready_limit<64{self.budget_turns+=1;}
         let mut events=[Event{events:0,token:0};32];
         let n=unsafe{epoll_wait(self.ep.as_raw_fd(),events.as_mut_ptr(),32,0)};
         if n<0{
@@ -260,7 +426,9 @@ impl Owner{
             let f=&mut e.flow;
             out.tunnel.extend(f.on_socket_ready(bits&(IN|RDHUP|HUP|ERR)!=0,bits&(OUT|HUP|ERR)!=0,bits&(ERR|HUP)!=0,&mut self.scratch)?);
             self.refresh(id)?;
-            if self.parity&&out.tunnel.len()+out.local.len()>=64{break;}
+            if self.parity&&out.tunnel.len()+out.local.len()>=ready_limit{
+                if ready_limit<64&&out.tunnel.len()+out.local.len()<64{self.budget_early+=1;}break;
+            }
         }
         if !timers{
             self.local_out.output(&out.local); self.middle_out.output(&out.tunnel);
@@ -285,6 +453,7 @@ impl Owner{
 impl Drop for Owner{
     fn drop(&mut self){
         if self.client.is_some(){return}
+        if self.parallel_ack||self.budget{eprintln!("H3171_OWNER jobs={} inputs={} fallback={} overlap_jobs={} overlap_ns={} main_ns={} helper_ns={} join_max_ns={} output_peak={} distinct_peak={} budget_turns={} budget_early={} poisoned={}",self.parallel_jobs,self.parallel_inputs,self.parallel_fallback,self.parallel_overlap_jobs,self.parallel_overlap_ns,self.parallel_main_ns,self.parallel_helper_ns,self.parallel_join_max_ns,self.parallel_output_peak,self.parallel_distinct_peak,self.budget_turns,self.budget_early,self.parallel_poisoned);}
         if self.probe_next.is_some(){
             let wall_ns=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos();
             for (&id,entry) in &self.flows{
@@ -303,6 +472,44 @@ impl Drop for Owner{
 mod ready_refresh_tests{
     use super::*;
     use super::super::pktkit::vtcp::ecn::IpEcn;
+    #[test]
+    fn h3171_distinct_established_ack_entries_return_to_original_manager(){
+        let listener=std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let std::net::SocketAddr::V4(dst)=listener.local_addr().unwrap() else{panic!()};
+        let mut owner=Owner::new(true,1389,1389,Wake::new().unwrap()).unwrap();
+        owner.parallel_ack=true;owner.budget=true;owner.set_ingress_debt(true);
+        let mut acknowledgments=Vec::new();let mut peers=Vec::new();
+        for idx in 0..4u16{
+            let port=5402+idx;
+            let tuple=Tuple{src:SocketAddrV4::new(Ipv4Addr::new(10,66,0,2),port),dst};
+            let syn=ipv4::encode(tuple,Segment{src_port:port,dst_port:dst.port(),seq:100,flags:flags::SYN,window:65535,..Segment::default()}.marshal(),IpEcn::NOT_ECT,1389).unwrap();
+            let out=owner.middle(&syn).unwrap();
+            let synack=out.tunnel.iter().find_map(|p|Packet::parse(p).ok().flatten().filter(|p|p.segment.has_flag(flags::SYN))).expect("middle SYNACK");
+            let ack=ipv4::encode(tuple,Segment{src_port:port,dst_port:dst.port(),seq:101,ack:synack.segment.seq.wrapping_add(1),flags:flags::ACK,window:65535,..Segment::default()}.marshal(),IpEcn::NOT_ECT,1389).unwrap();
+            owner.middle(&ack).unwrap();
+            peers.push(listener.accept().unwrap().0);
+            acknowledgments.push(ack);
+        }
+        for _ in 0..20{
+            owner.service(Duration::from_millis(1)).unwrap();
+            if acknowledgments.iter().all(|a|owner.parallel_ack_id(a).is_some()){break}
+        }
+        assert!(owner.parallel_ready());assert_eq!(owner.ready_limit(),32);
+        let ids:Vec<_>=acknowledgments.iter().map(|a|owner.parallel_ack_id(a).expect("established flow")).collect();
+        let helper=start_owner_helper(||true).expect("worker");
+        let result=owner.parallel_middle_batch(&helper,vec![(ids[0],acknowledgments[0].clone()),(ids[1],acknowledgments[1].clone())]).unwrap();
+        assert_eq!(result.errors,0);assert_eq!(result.outputs.len(),2);assert_eq!(owner.parallel_jobs,1);assert_eq!(owner.parallel_inputs,2);
+        // A corrupted header still peeks to the same flow, but original
+        // packet verification rejects it, without replaying the other event.
+        let mut corrupt=acknowledgments[2].clone();corrupt[36]^=1;
+        assert_eq!(owner.parallel_ack_id(&corrupt),Some(ids[2]));
+        let result=owner.parallel_middle_batch(&helper,vec![(ids[2],corrupt),(ids[3],acknowledgments[3].clone())]).unwrap();
+        assert_eq!(result.errors,1);assert_eq!(result.outputs.len(),1);
+        assert_eq!(owner.flows.len(),4);
+        for id in ids{assert!(owner.flows.contains_key(&id));}
+        owner.set_ingress_debt(false);assert!(!owner.parallel_ready());assert_eq!(owner.ready_limit(),64);
+        drop(peers);drop(helper);
+    }
     #[test]
     fn rust_tcp_owner_ready_refresh_before_service(){
         let listener=std::net::TcpListener::bind("127.0.0.1:0").unwrap();

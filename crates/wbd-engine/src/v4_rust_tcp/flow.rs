@@ -366,6 +366,14 @@ impl ServerFlow {
     }
     pub(crate) fn next_deadline(&self) -> Option<Instant> { self.middle.deadline() }
     pub(crate) fn finished(&self) -> bool { self.middle.conn.is_closed() }
+    // Only established, ordinary server traffic. Handshake/FIN/socket
+    // lifecycle and all non-ACK work remain on the manager's original path.
+    #[cfg(any(target_os="linux",target_os="android"))]
+    pub(crate) fn parallel_ack_eligible(&self)->bool{
+        self.connected&&!self.origin_eof&&!self.origin_write_closed&&!self.middle.conn.is_closed()
+            &&self.middle.conn.state()==super::pktkit::vtcp::State::Established
+    }
+
     #[cfg(target_os="windows")]
     pub(super) fn direct_abnormal_end(&self)->bool{self.middle.conn.abnormal_end()}
     #[cfg(target_os="windows")]

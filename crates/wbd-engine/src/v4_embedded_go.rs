@@ -13,7 +13,7 @@ use std::collections::{BTreeMap,VecDeque};
 #[cfg(any(target_os="linux",target_os="android"))]
 use std::collections::HashMap;
 #[cfg(any(target_os="linux",target_os="android"))]
-use crate::v4_rust_tcp::{linux_owner::{Owner as NativeTcpOwner,Wake as NativeTcpWake},ClientOutput as NativeTcpOutput};
+use crate::v4_rust_tcp::{linux_owner::{Owner as NativeTcpOwner,Wake as NativeTcpWake,OwnerHelperJob,OwnerHelperReply,start_owner_helper},ClientOutput as NativeTcpOutput};
 #[cfg(any(target_os="linux",target_os="android"))]
 use std::sync::mpsc::{self,Receiver,SyncSender,TrySendError};
 use crate::v4_ingress_fair::{self as fair,WorkClass,WorkMeta,ServiceTurn,mailbox::{self as work_mailbox,WorkTx,WorkRx,OfferError}};
@@ -9064,30 +9064,14 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
     let tx_cpu=e.shared_tun.as_ref().and_then(|sh|sh.tx_cpu.clone());
     let Ok(tx)=thread::Builder::new().name("wbd-original-m4-tx".into())
         .spawn(move||{
-            let split=tx_cpu.as_ref().and_then(|cpu|cpu.helper("A")).and_then(|init|
-                crate::h3154_worker::Helper::start("wbd-tcp-ready",init,|(mut o,mut frames):(Box<NativeTcpOwner>,Vec<Vec<u8>>)|{
-                    let mut out=NativeTcpOutput::default();
-                    let mut errors=0;
-                    for frame in frames.drain(..){
-                        match o.middle(&frame){
-                            Ok(mut part)=>{
-                                out.tunnel.append(&mut part.tunnel);
-                                out.local.append(&mut part.local);
-                            }
-                            Err(_)=>errors+=1,
-                        }
-                    }
-                    // Do not generate a second ready batch when this actual ingress work
-                    // already supplied at least one original carrier-sized output batch.
-                    // Finish state reconciliation even if origin readiness stays for next turn.
-                    let skip_ready=out.tunnel.len()+out.local.len()>=32;
-                    let result=o.finish_middle_turn().and_then(|_|if skip_ready{Ok(NativeTcpOutput::default())}else{o.ready_turn(false)});
-                    (o,frames,out,result,errors,skip_ready)
-                }));
+            let split=tx_cpu.as_ref().and_then(|cpu|cpu.helper("A")).and_then(start_owner_helper);
             let mut split_work=0usize;
             let mut split_inputs=0usize;
             let mut split_pressure=false;
             let mut split_pressure_turns=0u64;
+            let h3171_ack=tx_server_side&&std::env::var_os("WBD_H3171_ACK_PARALLEL").as_deref()==Some(std::ffi::OsStr::new("1"));
+            let h3171_budget=tx_server_side&&std::env::var_os("WBD_H3171_BUDGET").as_deref()==Some(std::ffi::OsStr::new("1"));
+            let mut h3171_debt=false;let mut h3171_failed=false;
             let mut split_skipped_ready=0u64;
             let mut split_frames=Vec::<Vec<u8>>::new();
             let mut cpu=tx_cpu.map(|a|a.pin(generation,"normal"));
@@ -9329,10 +9313,16 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                 // A4: actual existing work debt, only on the optional split path.
                 // Reuse the original inline ordering before saturation and keep it
                 // until one input turn or less remains. No new data queue or timer.
-                if split.is_some(){
+                if split.is_some()||h3171_ack||h3171_budget{
                     let pending=ingress_recv.as_ref().map_or(0,|r|r.queued_work());
-                    split_pressure=if split_pressure{pending>32}else{pending>=4*32};
-                    split_pressure_turns+=u64::from(split_pressure);
+                    if split.is_some(){
+                        split_pressure=if split_pressure{pending>32}else{pending>=4*32};
+                        split_pressure_turns+=u64::from(split_pressure);
+                    }
+                    if h3171_ack||h3171_budget{
+                        h3171_debt=if h3171_debt{pending>32}else{pending>=4*32};
+                        if let Some(owner)=native_tcp_owner.as_mut(){owner.set_ingress_debt(h3171_debt);}
+                    }
                 }
                 if split_ingress&&(!dual_tcp||native_tcp_owner.is_some()) {
                     // The per-client TX remains the SOLE consumer of its
@@ -9482,6 +9472,71 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                                         middle_dwell_last=now;
                                         eprintln!("WBD_M0_TCP_INGRESS_SERVICE generation={} at={:?} dequeued={} samples={} dwell_total_us={} dwell_max_us={} pending={}",
                                             generation,now,middle_dequeued,middle_dwell_samples,middle_dwell_total_us,middle_dwell_max_us,tcp_out.len());
+                                    }
+                                }
+                                // Synchronous distinct-flow ACK batch: no wait-to-fill,
+                                // no extra admission credit, no speculative carrier output.
+                                // The head predicate does not remove any nonmatching packet.
+                                // Restrict actual output headroom and original 32-input turn.
+                                if h3171_ack&&owner.parallel_ready()&&middle_ingress.is_none()
+                                    &&wakeup_shared.is_none()&&deferred_shared.is_none()&&input_turns<32{
+                                    let cap=(if tcp_out.len()<16{4}else if tcp_out.len()<32{2}else{1})
+                                        .min(33usize.saturating_sub(input_turns));
+                                    if cap>1{
+                                        if let (Some(helper),Some(id),Some(rx))=(split.as_ref(),owner.parallel_ack_id(&frame),ingress_recv.as_ref()){
+                                            let mut seen=[0u64;4];seen[0]=id;
+                                            let mut chosen=None;
+                                            let second=rx.try_recv_if(|item|{
+                                                if let OriginalTunIngress::MiddleTcp(f,_)=item{
+                                                    if let Some(other)=owner.parallel_ack_id(f).filter(|&v|v!=id){chosen=Some(other);return true}
+                                                }
+                                                false
+                                            });
+                                            if let Some(OriginalTunIngress::MiddleTcp(f,at))=second{
+                                                let mut inputs=Vec::with_capacity(cap);inputs.push((id,frame));
+                                                let second_id=chosen.expect("conditional ACK head");
+                                                seen[1]=second_id;inputs.push((second_id,f));
+                                                input_turns+=1;middle_dequeued+=1;
+                                                ingress_turn_peak=ingress_turn_peak.max(input_turns);
+                                                ingress_with_pending+=u64::from(!tcp_out.is_empty());
+                                                if let Some(at)=at{
+                                                    let us=Instant::now().saturating_duration_since(at).as_micros() as u64;
+                                                    middle_dwell_samples+=1;middle_dwell_total_us=middle_dwell_total_us.saturating_add(us);middle_dwell_max_us=middle_dwell_max_us.max(us);
+                                                }
+                                                while inputs.len()<cap{
+                                                    let mut picked=None;
+                                                    let n=inputs.len();
+                                                    let next=rx.try_recv_if(|item|{
+                                                        if let OriginalTunIngress::MiddleTcp(f,_)=item{
+                                                            if let Some(other)=owner.parallel_ack_id(f).filter(|v|!seen[..n].contains(v)){picked=Some(other);return true}
+                                                        }
+                                                        false
+                                                    });
+                                                    let Some(OriginalTunIngress::MiddleTcp(f,at))=next else{break};
+                                                    let other=picked.expect("conditional ACK head");
+                                                    seen[n]=other;inputs.push((other,f));
+                                                    input_turns+=1;middle_dequeued+=1;
+                                                    ingress_turn_peak=ingress_turn_peak.max(input_turns);
+                                                    ingress_with_pending+=u64::from(!tcp_out.is_empty());
+                                                    if let Some(at)=at{
+                                                        let us=Instant::now().saturating_duration_since(at).as_micros() as u64;
+                                                        middle_dwell_samples+=1;middle_dwell_total_us=middle_dwell_total_us.saturating_add(us);middle_dwell_max_us=middle_dwell_max_us.max(us);
+                                                    }
+                                                }
+                                                match owner.parallel_middle_batch(helper,inputs){
+                                                    Ok(result)=>{
+                                                        if result.errors!=0{stats.tx_error.fetch_add(result.errors,Ordering::Relaxed);}
+                                                        for out in result.outputs{publish_tcp(owner,out,&mut tcp_out,&mut local_ready,None);}
+                                                    }
+                                                    Err(e)=>{
+                                                        eprintln!("H3171_ACK_BATCH_FAIL error={:?}",e);
+                                                        stats.tx_error.fetch_add(1,Ordering::Relaxed);h3171_failed=true;
+                                                        stop_tx.store(true,Ordering::Release);break 'native_tx
+                                                    }
+                                                }
+                                                continue
+                                            }
+                                        }
                                     }
                                 }
                                 match owner.middle(&frame){Ok(out)=>publish_tcp(owner,out,&mut tcp_out,&mut local_ready,group),Err(_)=>{stats.tx_error.fetch_add(1,Ordering::Relaxed);}}
@@ -9869,16 +9924,20 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                         middle_dequeued+=split_frames.len() as u64;
                         split_inputs+=split_frames.len();
                         let o=native_tcp_owner.take().unwrap();
-                        if let Err((mut o,frames))=helper.offer((o,std::mem::take(&mut split_frames))){
-                            split_frames=frames;
-                            for frame in split_frames.drain(..){
-                                match o.middle(&frame){
-                                    Ok(out)=>publish_tcp(&mut o,out,&mut tcp_out,&mut local_ready,None),
-                                    Err(_)=>{stats.tx_error.fetch_add(1,Ordering::Relaxed);}
+                        match helper.offer(OwnerHelperJob::Whole(o,std::mem::take(&mut split_frames))){
+                            Ok(())=>{},
+                            Err(OwnerHelperJob::Whole(mut o,frames))=>{
+                                split_frames=frames;
+                                for frame in split_frames.drain(..){
+                                    match o.middle(&frame){
+                                        Ok(out)=>publish_tcp(&mut o,out,&mut tcp_out,&mut local_ready,None),
+                                        Err(_)=>{stats.tx_error.fetch_add(1,Ordering::Relaxed);}
+                                    }
                                 }
+                                if o.finish_middle_turn().is_err(){stats.tx_error.fetch_add(1,Ordering::Relaxed);break 'native_tx}
+                                native_tcp_owner=Some(o);
                             }
-                            if o.finish_middle_turn().is_err(){stats.tx_error.fetch_add(1,Ordering::Relaxed);break 'native_tx}
-                            native_tcp_owner=Some(o);
+                            Err(OwnerHelperJob::Flows(..))=>unreachable!("whole owner offer returned a different variant"),
                         }
                     }
                 }
@@ -9896,7 +9955,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                     fec_ingress_on
                 );
                 if borrowed{
-                    let Ok((owner,frames,out,output,errors,skip_ready))=overlap.unwrap().take() else{
+                    let Ok(OwnerHelperReply::Whole(owner,frames,out,output,errors,skip_ready))=overlap.unwrap().take() else{
                         stats.tx_error.fetch_add(1,Ordering::Relaxed);break 'native_tx
                     };
                     native_tcp_owner=Some(owner);
@@ -10012,6 +10071,11 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
             }
             if let Some(logical)=&native_tcp_logical{
                 if let Some(owner)=native_tcp_owner.take(){
+                    if h3171_failed||owner.parallel_poisoned(){
+                        logical.retire(generation);
+                        eprintln!("H3171_ACK_OWNER_ABORT generation={} no_logical_handoff=1",generation);
+                        drop(owner);drop(ingress_recv.take());drop(middle_ingress.take());
+                    }else{
                         // Only unsealed local M1 loans are carried over; frozen
                         // records/FEC/repair remain with the retiring carrier.
                         let mut output=VecDeque::new();
@@ -10025,6 +10089,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                             output,ready:NativeTcpOutput{local:std::mem::take(&mut local_ready),tunnel:Vec::new()},
                             wakeup:wakeup_shared.take(),deferred:deferred_shared.take()});
                     }
+                }
             }
             stats.tx_thread_cpu_ns.store(
                 owner_thread_cpu_ns().saturating_sub(cpu_origin),Ordering::Relaxed);

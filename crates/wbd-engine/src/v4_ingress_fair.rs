@@ -224,6 +224,16 @@ pub(crate) mod mailbox{
         pub(crate) fn queued_work(&self)->usize{match self{
             Self::Fifo(_)=>0,Self::Work(s)=>s.state.lock().unwrap().count
         }}
+        // Extra synchronous service can inspect ONLY the already-selected
+        // head under the existing mailbox lock. A mismatch neither pops nor
+        // advances service credit; no side queue, eviction or reordering.
+        pub(crate) fn try_recv_if(&self,accept:impl FnOnce(&T)->bool)->Option<T>{
+            let Self::Work(s)=self else{return None};
+            let mut q=s.state.lock().unwrap();
+            let class=q.turn.choose(std::array::from_fn(|i|!q.ready[i].is_empty()))?;
+            if !accept(&q.ready[class as usize].front()?.packet){return None}
+            s.pop(&mut q)
+        }
         pub(crate) fn try_recv(&self)->Result<T,TryRecvError>{match self{
             Self::Fifo(r)=>r.try_recv(),
             Self::Work(s)=>{
@@ -254,6 +264,17 @@ pub(crate) mod mailbox{
     mod tests{
         use super::*;
         fn meta(v:&(WorkClass,u32))->WorkMeta{WorkMeta::packet(v.0,1200,None)}
+        #[test]
+        fn h3171_conditional_pop_preserves_nonmatching_selected_head(){
+            let (t,r)=channel(128,meta);
+            t.try_send((WorkClass::Middle,1)).unwrap();
+            t.try_send((WorkClass::Middle,2)).unwrap();
+            t.try_send((WorkClass::Elastic,3)).unwrap();
+            assert!(r.try_recv_if(|p|p.1==2).is_none());assert_eq!(r.queued_work(),3);
+            assert_eq!(r.try_recv_if(|p|p.1==1),Some((WorkClass::Middle,1)));
+            assert_eq!(r.try_recv().unwrap(),(WorkClass::Middle,2));
+            assert_eq!(r.try_recv().unwrap(),(WorkClass::Elastic,3));
+        }
         #[test]
         fn mixed_credit_preserves_fifo_and_all_classes_progress(){
             let (t,r)=channel(128,meta);
