@@ -1,0 +1,7 @@
+# H3199 P3a — observe natural Game flush batches
+
+Opt-in Linux WBD_H3199_GAME_FLUSH_OBS=1 only. Actual existing natural Stage/ready lane and per-lane M4 copy proof distribution before existing publication, no added waiting, no record movement or new scheduling, no policy/protocol/default/AEAD/FEC changes. Separate source and parity-stage flush count and exact lane/total histograms, actual per-lane requested and accepted prefix/partial/zero/error. Real XSK ring fd and existing QoS rank snapshots on initial lane or rekey, same-ring multilane read-only conservative seat/free credit under existing ring lock; no reap, wake, reservation or mutation. Candidate potential requires ≤32 total natural records, ≥2 nonempty lanes, same actual ring and rank, no mixed QoS, existing conservative credit ≥ total; actual all-copied clean tracked separately. Snapshot not a guaranteed reservation; route/generation/MTU preflight not performed by the observer. Measure actual observer CPU/wall and same-host on/off perturbation before selecting grouped publication. Single-lane/singleton and original future-due Game copies never delayed or advanced. Independent P3a source fa0ac9f289eef1c9064a1cfd52ffb3f9fadbc1bf, merged on P2 candidate for efficient native build. No runtime proof yet.
+
+```feature-impact
+{"kind":"updated","ids":["dual-rust-tcp"],"reason":"Default-off pure Game natural flush and actual shared-XSK conservative credit observation to qualify grouping without changing sending semantics."}
+```

@@ -136,6 +136,7 @@ cargo +"$WBD_RUST_TOOLCHAIN" test --release --locked -p wbd-platform --lib h3197
 cargo +"$WBD_RUST_TOOLCHAIN" test --release --locked -p wbd-engine --features "$features" --lib h3197_root_m4_fence
 cargo +"$WBD_RUST_TOOLCHAIN" test --release --locked -p wbd-engine --features "$features" --lib h3197_existing_service_seat
 cargo +"$WBD_RUST_TOOLCHAIN" test --release --locked -p wbd-engine --features "$features" --lib h3198_actor_scope_allows_staged_proof_only_after_original_turn
+cargo +"$WBD_RUST_TOOLCHAIN" test --release --locked -p wbd-engine --features "$features" --lib h3199_game_flush_audit_natural_group_and_actual_lane_prefix
 cargo +"$WBD_RUST_TOOLCHAIN" test --release --locked -p wbd-platform --lib h3190_explicit_wide_prefix_and_original_limit
 cargo +"$WBD_RUST_TOOLCHAIN" test --release --locked -p wbd-platform --lib h3182_checksum_microbenchmark -- --ignored --nocapture
 cargo +"$WBD_RUST_TOOLCHAIN" test --release --locked -p wbd-codec --lib h3185_one_block_exact_against_stream_and_full_wire

@@ -42,6 +42,69 @@ fn unpack_game_sack(packed:u64)->Option<SackRange32>{
     })
 }
 use wbd_platform::r1::StopResult;
+#[derive(Clone,Copy)]
+struct GameFlushTurn{total:usize,multi:bool,potential:bool,all_copied:bool,all_clean:bool}
+struct GameFlushAudit{
+    flushes:u64,empty:u64,nonempty:[u64;5],joint:[[u64;33];5],lane_ready:[[u64;33];4],
+    lane_calls:[u64;4],lane_records:[u64;4],lane_copied:[u64;4],lane_partial:[u64;4],lane_zero:[u64;4],lane_uncertain:[u64;4],lane_error:[u64;4],
+    multilane:u64,same_ring:u64,same_rank:u64,mixed:u64,credit_known:u64,credit_enough:u64,potential:u64,potential_records:u64,
+    potential_hist:[u64;33],all_copied_multi:u64,all_clean_multi:u64,potential_all_copied:u64,potential_all_clean:u64,
+    observe_ns:u64,observe_cpu_ns:u64,
+}
+impl GameFlushAudit{
+    fn new()->Self{Self{flushes:0,empty:0,nonempty:[0;5],joint:[[0;33];5],lane_ready:[[0;33];4],
+        lane_calls:[0;4],lane_records:[0;4],lane_copied:[0;4],lane_partial:[0;4],lane_zero:[0;4],lane_uncertain:[0;4],lane_error:[0;4],
+        multilane:0,same_ring:0,same_rank:0,mixed:0,credit_known:0,credit_enough:0,potential:0,potential_records:0,
+        potential_hist:[0;33],all_copied_multi:0,all_clean_multi:0,potential_all_copied:0,potential_all_clean:0,observe_ns:0,observe_cpu_ns:0}}
+    fn begin(&mut self,counts:[usize;4],lanes:usize,same_ring:bool,same_rank:bool,mixed:bool,credit:Option<usize>)->GameFlushTurn{
+        let total=counts.iter().sum::<usize>();let count=counts.iter().filter(|&&n|n!=0).count();
+        let bucket=total.min(32);
+        self.flushes+=1;self.empty+=u64::from(count==0);self.nonempty[count]+=1;self.joint[count][bucket]+=1;
+        for i in 0..lanes{self.lane_ready[i][counts[i].min(32)]+=1;}
+        let multi=count>=2;let mut potential=false;
+        if multi{
+            self.multilane+=1;self.same_ring+=u64::from(same_ring);self.same_rank+=u64::from(same_ring&&same_rank);
+            self.mixed+=u64::from(mixed);
+            if let Some(c)=credit{self.credit_known+=1;self.credit_enough+=u64::from(c>=total);}
+            // This is only a conservative *potential*: no reservation or
+            // route/record preflight has happened under a grouped driver.
+            potential=total<=32&&same_ring&&same_rank&&!mixed&&credit.is_some_and(|c|c>=total);
+            if potential{self.potential+=1;self.potential_records+=total as u64;self.potential_hist[bucket]+=1;}
+        }
+        GameFlushTurn{total,multi,potential,all_copied:true,all_clean:true}
+    }
+    fn lane(&mut self,turn:&mut GameFlushTurn,i:usize,requested:usize,copied:usize,uncertain:bool,error:bool){
+        self.lane_calls[i]+=1;self.lane_records[i]+=requested as u64;self.lane_copied[i]+=copied as u64;
+        self.lane_partial[i]+=u64::from(copied!=0&&copied<requested);self.lane_zero[i]+=u64::from(copied==0);
+        self.lane_uncertain[i]+=u64::from(uncertain);self.lane_error[i]+=u64::from(error);
+        turn.all_copied&=copied==requested&&!uncertain;turn.all_clean&=copied==requested&&!uncertain&&!error;
+    }
+    fn finish(&mut self,turn:GameFlushTurn){
+        if turn.multi{
+            self.all_copied_multi+=u64::from(turn.all_copied);self.all_clean_multi+=u64::from(turn.all_clean);
+            if turn.potential{self.potential_all_copied+=u64::from(turn.all_copied);self.potential_all_clean+=u64::from(turn.all_clean);}
+        }
+    }
+    fn report(&self,server:bool,generation:u32,n:usize,fec:bool,phase:&str){
+        eprintln!("H3199_GAME_FLUSH server={} generation={} mode=game{} fec={} phase={} flushes={} empty={} nonempty={:?} multilane={} same_ring={} same_rank={} mixed={} credit_known={} credit_enough={} potential={} potential_records={} all_copied_multi={} all_clean_multi={} potential_all_copied={} potential_all_clean={} observe_ns={} observe_cpu_ns={}",server,generation,n,fec,phase,self.flushes,self.empty,self.nonempty,self.multilane,self.same_ring,self.same_rank,self.mixed,self.credit_known,self.credit_enough,self.potential,self.potential_records,self.all_copied_multi,self.all_clean_multi,self.potential_all_copied,self.potential_all_clean,self.observe_ns,self.observe_cpu_ns);
+        eprintln!("H3199_GAME_FLUSH_HIST server={} generation={} mode=game{} fec={} phase={} joint={:?} lane_ready={:?} potential={:?}",server,generation,n,fec,phase,self.joint,self.lane_ready,self.potential_hist);
+        eprintln!("H3199_GAME_FLUSH_M4 server={} generation={} mode=game{} fec={} phase={} lane_calls={:?} lane_records={:?} lane_copied={:?} lane_partial={:?} lane_zero={:?} lane_uncertain={:?} lane_error={:?}",server,generation,n,fec,phase,self.lane_calls,self.lane_records,self.lane_copied,self.lane_partial,self.lane_zero,self.lane_uncertain,self.lane_error);
+    }
+}
+#[cfg(test)]
+#[test]
+fn h3199_game_flush_audit_natural_group_and_actual_lane_prefix(){
+    let mut a=GameFlushAudit::new();
+    let mut t=a.begin([1,2,0,0],4,true,true,false,Some(3));
+    assert_eq!(t.total,3);assert!(t.potential);
+    a.lane(&mut t,0,1,1,false,false);a.lane(&mut t,1,2,1,false,true);a.finish(t);
+    assert_eq!(a.joint[2][3],1);assert_eq!(a.potential,1);assert_eq!(a.potential_all_copied,0);
+    assert_eq!(a.lane_partial[1],1);assert_eq!(a.lane_error[1],1);
+    for (same,rank,mixed,credit) in [(false,true,false,Some(32)),(true,false,false,Some(32)),(true,true,true,Some(32)),(true,true,false,Some(2)),(true,true,false,None)]{
+        let t=a.begin([1,2,0,0],4,same,rank,mixed,credit);assert!(!t.potential);
+    }
+}
+
 
 struct TxLane{
     key:LaneKey,flow:GoFlow,seq:u64,raw:Arc<ScopedRawIpv4Tx>,
@@ -402,6 +465,10 @@ impl GameKernelOwner{
                 let mut lane_copied=[0u64;4];
                 let mut lane_first_ns=[0u64;4];
                 let mut lane_last_ns=[0u64;4];
+                let h3199_obs=cfg!(target_os="linux")&&std::env::var_os("WBD_H3199_GAME_FLUSH_OBS").as_deref()==Some(std::ffi::OsStr::new("1"));
+                let mut flush_source_audit=GameFlushAudit::new();let mut flush_parity_audit=GameFlushAudit::new();
+                // Identity/rank read only at original lane creation/rekey.
+                let mut audit_ring:[Option<(i32,Option<u8>)>;4]=std::array::from_fn(|i|if h3199_obs{lanes.get(i).and_then(|l|l.raw.xsk_observe_ready_credit()).map(|(fd,rank,_,_)|(fd,rank))}else{None});
                 while !tx_stop.load(Ordering::Acquire){
                     if logical.is_active(generation){
                         if native_tcp.is_none(){
@@ -438,6 +505,7 @@ impl GameKernelOwner{
                                         change.prepared){
                                         Ok((actual,opener)) if actual==slot=>{
                                             lanes[slot].raw=change.raw;
+                                            if h3199_obs{audit_ring[slot]=lanes[slot].raw.xsk_observe_ready_credit().map(|(fd,rank,_,_)|(fd,rank));}
                                             lanes[slot].flow=change.flow;
                                             lanes[slot].seq=change.seq;
                                             lanes[slot].last_initial_id=None;
@@ -641,7 +709,7 @@ impl GameKernelOwner{
                     }
                     // Single TX owner first drains source copies to M4 before
                     // any FEC parity quantum can enqueue additional work.
-                    let mut flush=|game:&mut GameAdapter,due_now:MonoNs|{
+                    let mut flush=|game:&mut GameAdapter,due_now:MonoNs,parity_phase:bool|{
                         // The existing adapter's native staging path already
                         // separates immutable ciphertext from actual M4 proof.
                         // The historical method name is shared with Windows.
@@ -688,6 +756,24 @@ impl GameKernelOwner{
                             last_id[index]=Some(id.0);
                             true
                         });
+                        let audit=if parity_phase{&mut flush_parity_audit}else{&mut flush_source_audit};
+                        let mut audit_turn=if h3199_obs{
+                            let start=Instant::now();let cpu=crate::v4_embedded_go::owner_thread_cpu_ns();
+                            let counts:[usize;4]=std::array::from_fn(|i|ready_records[i].len());
+                            let first=(0..lanes.len()).find(|&i|counts[i]!=0);
+                            let id=first.and_then(|i|audit_ring[i]);
+                            let same_ring=id.is_some_and(|(fd,_)|(0..lanes.len()).all(|i|counts[i]==0||audit_ring[i].is_some_and(|(other,_)|other==fd)));
+                            let same_rank=id.is_some_and(|(_,rank)|(0..lanes.len()).all(|i|counts[i]==0||audit_ring[i].is_some_and(|(_,other)|other==rank)));
+                            let credit=if same_ring&&counts.iter().filter(|&&n|n!=0).count()>=2{
+                                first.and_then(|i|lanes[i].raw.xsk_observe_ready_credit()).and_then(|(fd,rank,seats,free)|
+                                    (id==Some((fd,rank))).then_some(seats.min(free)))
+                            }else{None};
+                            let mixed=qos_l4_mixed.as_ref().is_some_and(|s|s.load(Ordering::Relaxed));
+                            let turn=audit.begin(counts,lanes.len(),same_ring,same_rank,mixed,credit);
+                            audit.observe_ns=audit.observe_ns.saturating_add(start.elapsed().as_nanos() as u64);
+                            audit.observe_cpu_ns=audit.observe_cpu_ns.saturating_add(crate::v4_embedded_go::owner_thread_cpu_ns().saturating_sub(cpu));
+                            Some(turn)
+                        }else{None};
                         for (index,item) in lanes.iter_mut().enumerate(){
                             let records=&mut ready_records[index];
                             let ids=&mut ready_ids[index];
@@ -705,6 +791,7 @@ impl GameKernelOwner{
                                     f.ipv4_tuple(server),presentations.as_slice())
                             };
                             let copied=report.outcome.accepted_prefix.min(records.len());
+                            if let Some(turn)=audit_turn.as_mut(){audit.lane(turn,index,records.len(),copied,report.outcome.uncertain_index.is_some(),report.outcome.error.is_some()||!matches!(report.signal,KernelSendSignal::None));}
                             if copied!=0{
                                 if let Some(worker)=cpu.as_mut(){worker.copied();}
                             }
@@ -762,10 +849,11 @@ impl GameKernelOwner{
                             }
                             records.clear();ids.clear();presentations.clear();
                         }
+                        if let Some(turn)=audit_turn{audit.finish(turn);}
                         game.settle_windows_native_m4_batch();
                         arena.drain_returns();
                     };
-                    flush(&mut game,MonoNs(start.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64));
+                    flush(&mut game,MonoNs(start.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64),false);
                     let mut parity_ready=false;
                     #[cfg(feature="fec2_product_record")]
                     if fec_enabled{
@@ -791,7 +879,7 @@ impl GameKernelOwner{
                                     parity_ready=true;
                                     let flush_now=MonoNs(start.elapsed().as_nanos()
                                         .min(u128::from(u64::MAX)) as u64);
-                                    flush(&mut game,flush_now);
+                                    flush(&mut game,flush_now,true);
                                 }
                                 Err(_)=>{
                                     tx_rejected.fetch_add(1,Ordering::Relaxed);
@@ -995,6 +1083,7 @@ impl GameKernelOwner{
                             output:std::mem::take(&mut tcp_out).into_iter().map(NativeTxFrame::plain).collect(),ready:std::mem::take(&mut native_pending),
                             wakeup:wakeup_shared.take(),deferred:None});
                     }
+                if h3199_obs{flush_source_audit.report(server,generation,n,fec_enabled,"source");flush_parity_audit.report(server,generation,n,fec_enabled,"parity");}
                 if tx_sample_enabled{
                     for i in 0..n{
                         eprintln!("WBD_M0_GAME_TX_LANE_SAMPLE lane={} copied={} first_submit_ns={} last_submit_ns={}",

@@ -1252,6 +1252,14 @@ impl ScopedRawIpv4Tx {
         self.xsk_tx.as_ref().ok_or(RawTxError::UnsupportedOptions)?.lock().map_err(|_|RawTxError::InvalidInterface)?.owner_credit()
     }
     // Readiness after real M4 backpressure, not a fabricated packet credit.
+    // Observation only: no reap, kick, reservation, route repair or QoS
+    // credit mutation. Free UMEM excludes not-yet-reaped CQ entries, so
+    // this is a conservative instantaneous physical-credit witness.
+    pub fn xsk_observe_ready_credit(&self)->Option<(i32,Option<u8>,usize,usize)>{
+        let endpoint=self.xsk_tx.as_ref()?.lock().ok()?;
+        let ring=endpoint.ring.lock().ok()?;
+        Some((ring.fd.as_raw_fd(),endpoint.qos.map(|o|o.rank),ring.seats(),ring.free.len()))
+    }
     pub fn tx_readiness_fd(&self)->i32{self.xsk_tx.as_ref().map_or_else(||self.raw_fd(),|x|x.lock().unwrap().readiness_fd())}
     pub fn tx_is_writable(&self)->Result<bool,RawTxError>{
         if let Some(xsk)=&self.xsk_tx{return Ok(xsk.lock().unwrap().owner_credit()?.0>0)}
