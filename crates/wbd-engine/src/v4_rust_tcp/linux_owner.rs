@@ -143,6 +143,7 @@ pub(crate) struct Owner{
     // One current ready flow; reconcile before M4/service, not per input.
     pending_refresh:Option<u64>,
     secondary:Option<Box<Owner>>,shard_index:u8,id_stride:u64,
+    shard_skip_wake_only:bool,shard_wake_skipped:u64,
     shard_ready_jobs:u64,shard_ack_jobs:u64,shard_ack_inputs:u64,shard_serial_inputs:u64,shard_overlap_jobs:u64,shard_overlap_ns:u64,shard_join_peak:u64,shard_output_peak:usize,shard_flows_peak:[usize;2],shard_actual_ready:u64,shard_actual_due:u64,shard_wake_only:u64,
     parallel_ack:bool,budget:bool,ingress_debt:bool,parallel_poisoned:bool,
     parallel_jobs:u64,parallel_inputs:u64,parallel_fallback:u64,parallel_overlap_jobs:u64,parallel_overlap_ns:u64,
@@ -163,7 +164,8 @@ impl Owner{
         // Separate epoll readiness; only the root consumes the shared ingress wake.
         let mut child=Self::new_lane(true,local_mtu,middle_mtu,Wake::new()?)?;
         child.shard_index=1;child.next_id=2;child.id_stride=2;child.parallel_ack=false;
-        self.id_stride=2;self.parallel_ack=false;self.secondary=Some(Box::new(child));Ok(())
+        self.id_stride=2;self.parallel_ack=false;self.secondary=Some(Box::new(child));
+        self.shard_skip_wake_only=std::env::var_os("WBD_H3176_REAL_READY").as_deref()==Some(std::ffi::OsStr::new("1"));Ok(())
     }
     fn new_lane(server:bool,local_mtu:u16,middle_mtu:u16,wake:Arc<Wake>)->io::Result<Self>{
         let ep=owned(unsafe{epoll_create1(CE)})?;
@@ -175,7 +177,7 @@ impl Owner{
             local_in:Default::default(),local_out:Default::default(),middle_in:Default::default(),middle_out:Default::default(),
             probe_next:std::env::var_os("WBD_M0_ACK_PROBE").map(|_|Instant::now()),
             parity:std::env::var_os("WBD_M0_LINUX_PARITY").as_deref()!=Some(std::ffi::OsStr::new("0")),parse_scratch:Segment::default(),pending_refresh:None,
-            secondary:None,shard_index:0,id_stride:1,shard_ready_jobs:0,shard_ack_jobs:0,shard_ack_inputs:0,shard_serial_inputs:0,shard_overlap_jobs:0,shard_overlap_ns:0,shard_join_peak:0,shard_output_peak:0,shard_flows_peak:[0;2],shard_actual_ready:0,shard_actual_due:0,shard_wake_only:0,parallel_ack,budget,ingress_debt:false,parallel_poisoned:false,
+            secondary:None,shard_index:0,id_stride:1,shard_skip_wake_only:false,shard_wake_skipped:0,shard_ready_jobs:0,shard_ack_jobs:0,shard_ack_inputs:0,shard_serial_inputs:0,shard_overlap_jobs:0,shard_overlap_ns:0,shard_join_peak:0,shard_output_peak:0,shard_flows_peak:[0;2],shard_actual_ready:0,shard_actual_due:0,shard_wake_only:0,parallel_ack,budget,ingress_debt:false,parallel_poisoned:false,
             parallel_jobs:0,parallel_inputs:0,parallel_fallback:0,parallel_overlap_jobs:0,parallel_overlap_ns:0,
             parallel_main_ns:0,parallel_helper_ns:0,parallel_join_max_ns:0,parallel_output_peak:0,parallel_distinct_peak:0,budget_turns:0,budget_early:0})
     }
@@ -479,6 +481,9 @@ impl Owner{
         self.shard_output_peak=self.shard_output_peak.max(outputs.iter().map(|o|o.local.len()+o.tunnel.len()).sum());
         Ok(AckBatchOutput{outputs,errors})
     }
+    fn shard_root_has_real_ready(&self,events:&[Event],due:bool)->bool{
+        due||events.iter().any(|ev|{let id=ev.token;id!=0&&self.flows.contains_key(&id)})
+    }
     pub(crate) fn service_sharded(&mut self,helper:Option<&OwnerHelper>,wait:Duration,input:Option<(RawFd,i16)>)->io::Result<ClientOutput>{
         if !self.shards_active(){return self.service_with_input(wait,input)}
         self.finish_middle_turn()?;
@@ -511,11 +516,29 @@ impl Owner{
         // Partition the existing soft output/timer/due gather budget only
         // when both lanes are ready. No extra kernel reads/queue capacity.
         let cap=ready_limit/2;
+        // Only the root epoll includes the shared ingress Wake. A ready
+        // epoll descriptor alone does not prove runnable socket/timer work.
+        // Read its already selected events once; if only Wake/stale entries,
+        // keep the actual ready child work-conserving at the full soft budget.
+        let mut root_events=[Event{events:0,token:0};32];
+        let root_n=if self.shard_skip_wake_only{
+            let n=unsafe{epoll_wait(self.ep.as_raw_fd(),root_events.as_mut_ptr(),16,0)};
+            if n<0&&io::Error::last_os_error().kind()!=io::ErrorKind::Interrupted{return Err(io::Error::last_os_error())}
+            let n=n.max(0) as usize;
+            if !self.shard_root_has_real_ready(&root_events[..n],root_deadline.is_some_and(|d|d<=Instant::now())){
+                for ev in &root_events[..n]{if ev.token==0{self.wake.clear();self.shard_wake_only+=1;}}
+                self.shard_wake_skipped+=1;self.probe(Instant::now());
+                let out=self.secondary.as_mut().unwrap().ready_turn_limited(true,ready_limit,64,32)?;
+                self.shard_output_peak=self.shard_output_peak.max(out.tunnel.len()+out.local.len());return Ok(out)
+            }
+            Some(n)
+        }else{None};
+        let root_service=|owner:&mut Owner|if let Some(n)=root_n{owner.ready_turn_events(true,cap,32,16,&root_events[..n])}else{owner.ready_turn_limited(true,cap,32,16)};
         let mut child=self.secondary.take().unwrap();
         let (out,other)=if let Some(helper)=helper{
             match helper.offer(OwnerHelperJob::ShardReady(child,cap,32,16)){
                 Ok(())=>{
-                    let begin=Instant::now();let out=self.ready_turn_limited(true,cap,32,16);let end=Instant::now();let join=Instant::now();
+                    let begin=Instant::now();let out=root_service(self);let end=Instant::now();let join=Instant::now();
                     match helper.take(){
                         Ok(OwnerHelperReply::ShardReady(o,other,ob,oe))=>{
                             self.secondary=Some(o);self.shard_ready_jobs+=1;self.shard_overlap(begin,end,ob,oe,join);(out,other)
@@ -524,12 +547,12 @@ impl Owner{
                     }
                 }
                 Err(OwnerHelperJob::ShardReady(mut o,_,_,_))=>{
-                    let out=self.ready_turn_limited(true,cap,32,16);let other=o.ready_turn_limited(true,cap,32,16);self.secondary=Some(o);(out,other)
+                    let out=root_service(self);let other=o.ready_turn_limited(true,cap,32,16);self.secondary=Some(o);(out,other)
                 }
                 Err(_)=>unreachable!()
             }
         }else{
-            let out=self.ready_turn_limited(true,cap,32,16);let other=child.ready_turn_limited(true,cap,32,16);self.secondary=Some(child);(out,other)
+            let out=root_service(self);let other=child.ready_turn_limited(true,cap,32,16);self.secondary=Some(child);(out,other)
         };
         let mut out=out?;let mut other=other?;
         out.tunnel.append(&mut other.tunnel);out.local.append(&mut other.local);
@@ -568,14 +591,17 @@ impl Owner{
         self.ready_turn_limited(timers,self.ready_limit(),64,32)
     }
     fn ready_turn_limited(&mut self,timers:bool,ready_limit:usize,timer_limit:usize,due_limit:usize)->io::Result<ClientOutput>{
-        let mut out=ClientOutput::default();
-        if ready_limit<64{self.budget_turns+=1;}
         let mut events=[Event{events:0,token:0};32];
         let n=unsafe{epoll_wait(self.ep.as_raw_fd(),events.as_mut_ptr(),due_limit as i32,0)};
         if n<0{
             let e=io::Error::last_os_error();if e.kind()!=io::ErrorKind::Interrupted{return Err(e)}
         }
-        for ev in events.iter().take(n.max(0) as usize){
+        self.ready_turn_events(timers,ready_limit,timer_limit,due_limit,&events[..n.max(0) as usize])
+    }
+    fn ready_turn_events(&mut self,timers:bool,ready_limit:usize,timer_limit:usize,due_limit:usize,events:&[Event])->io::Result<ClientOutput>{
+        let mut out=ClientOutput::default();
+        if ready_limit<64{self.budget_turns+=1;}
+        for ev in events{
             let id=ev.token;let bits=ev.events;
             if id==0{self.wake.clear();if self.id_stride==2{self.shard_wake_only+=1;}continue}
             let Some(e)=self.flows.get_mut(&id)else{continue};
@@ -611,7 +637,7 @@ impl Owner{
 impl Drop for Owner{
     fn drop(&mut self){
         if self.client.is_some(){return}
-        if self.secondary.is_some(){eprintln!("H3174_SHARDS ready_jobs={} ack_jobs={} ack_inputs={} serial_inputs={} overlap_jobs={} overlap_ns={} join_peak_ns={} output_peak={} root_peak={} child_peak={} poisoned={}",self.shard_ready_jobs,self.shard_ack_jobs,self.shard_ack_inputs,self.shard_serial_inputs,self.shard_overlap_jobs,self.shard_overlap_ns,self.shard_join_peak,self.shard_output_peak,self.shard_flows_peak[0].max(self.flows.len()),self.shard_flows_peak[1],self.parallel_poisoned);}
+        if self.secondary.is_some(){eprintln!("H3174_SHARDS ready_jobs={} ack_jobs={} ack_inputs={} serial_inputs={} overlap_jobs={} overlap_ns={} join_peak_ns={} output_peak={} root_peak={} child_peak={} real_ready={} wake_skipped={} poisoned={}",self.shard_ready_jobs,self.shard_ack_jobs,self.shard_ack_inputs,self.shard_serial_inputs,self.shard_overlap_jobs,self.shard_overlap_ns,self.shard_join_peak,self.shard_output_peak,self.shard_flows_peak[0].max(self.flows.len()),self.shard_flows_peak[1],self.shard_skip_wake_only,self.shard_wake_skipped,self.parallel_poisoned);}
         if self.parallel_ack||self.budget{eprintln!("H3171_OWNER jobs={} inputs={} fallback={} overlap_jobs={} overlap_ns={} main_ns={} helper_ns={} join_max_ns={} output_peak={} distinct_peak={} budget_turns={} budget_early={} poisoned={}",self.parallel_jobs,self.parallel_inputs,self.parallel_fallback,self.parallel_overlap_jobs,self.parallel_overlap_ns,self.parallel_main_ns,self.parallel_helper_ns,self.parallel_join_max_ns,self.parallel_output_peak,self.parallel_distinct_peak,self.budget_turns,self.budget_early,self.parallel_poisoned);}
         if self.probe_next.is_some(){
             let wall_ns=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos();
@@ -694,6 +720,9 @@ mod ready_refresh_tests{
             if packets.iter().all(|(_,a)|owner.shard_lane(a).is_some()){break}
         }
         assert!(owner.shard_batch_ready());
+        assert!(!owner.shard_root_has_real_ready(&[Event{events:IN,token:0}],false));
+        assert!(owner.shard_root_has_real_ready(&[],true));
+        let id=owner.keys[&packets[0].0];assert!(owner.shard_root_has_real_ready(&[Event{events:IN,token:id}],false));
         assert_eq!(owner.flows.len(),2);assert_eq!(owner.secondary.as_ref().unwrap().flows.len(),2);
         for (idx,(tuple,ack)) in packets.iter().enumerate(){
             let lane=(idx%2) as u8;assert_eq!(owner.shard_lane(ack),Some(lane));

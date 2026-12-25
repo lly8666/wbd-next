@@ -1,1 +1,1 @@
-H3175 SACK compression deadline ceiling comparison
+H3176 actual socket readiness not wake-only
