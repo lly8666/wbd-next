@@ -1,0 +1,11 @@
+name: H3168 budget anchor aarch64
+on:
+  push:
+    branches: [experiment/m0-win-android-integration-h3085]
+    paths: [.github/h3168/anchor-aarch64.txt]
+permissions: {contents: read, actions: read}
+jobs:
+  test:
+    if: contains(github.event.head_commit.message, '[h3168-anchor]')
+    uses: ./.github/workflows/qa-m0-h3168-anchors.yml
+    with: {arch: aarch64}
