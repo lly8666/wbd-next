@@ -52,14 +52,84 @@ struct InFlight {
 }
 // Only the optional Fixed High/Maximum scheduler uses these flights. Each keeps one
 // native <=4-row quantum; a row is sealed only at its actual M4 position.
+type Rows=[Vec<u8>;MAX_BATCH_ROWS];
+struct Tail {
+    data: Option<StagedParity>,
+    batches:[Rows;4],
+}
+impl Tail {
+    fn empty()->Box<Self>{
+        Box::new(Self{data:None,batches:Default::default()})
+    }
+}
+impl Drop for Tail {
+    fn drop(&mut self){
+        if let Some(data)=self.data.take(){data.into_workspace().fill(0)}
+        for row in self.batches.iter_mut().flatten(){row.fill(0)}
+    }
+}
+struct Encoder {
+    helper:crate::h3154_worker::Helper<Box<Tail>,Result<Box<Tail>,CodecError>>,
+    active:Option<(usize,u64,ConfigRevision)>,
+    pool:[Option<Box<Tail>>;2],
+    ready:u64,late:u64,
+}
+impl Encoder {
+    fn new(budget:usize,init:impl FnOnce()->bool+Send+'static)->Option<Box<Self>>{
+        let codec=Rs16::new();
+        let helper=crate::h3154_worker::Helper::start("wbd-fec-tail",init,move |mut tail:Box<Tail>|{
+            let data=tail.data.as_mut().unwrap();
+            for rows in &mut tail.batches{
+                data.next_quantum_reuse(&codec,budget,BackendChoice::default(),rows)?;
+            }
+            Ok(tail)
+        })?;
+        Some(Box::new(Self{helper,active:None,pool:[Some(Tail::empty()),Some(Tail::empty())],ready:0,late:0}))
+    }
+    // Only unsealed math leaves this stream. Do not hold up a new source,
+    // spin for results or change expiry. Discard a retired flight's return.
+    fn collect(&mut self,flights:&mut [Option<PipelineFlight>;2])->Result<(),StreamError>{
+        let Some((i,id,revision))=self.active else{return Ok(())};
+        let mut tail=match self.helper.ready(){
+            Ok(result)=>result.map_err(StreamError::Codec)?,
+            Err(std::sync::mpsc::TryRecvError::Empty)=>return Ok(()),
+            Err(_)=>return Err(StreamError::Invalid),
+        };
+        self.active=None;
+        if let Some(f)=flights[i].as_mut().filter(|f|f.job.block_id==id&&f.job.revision==revision&&f.prepared.is_none()){
+            f.prepared=tail.data.take();
+            f.end=20;
+            f.tail=Some(tail);
+            self.ready+=1;
+        }else{
+            self.late+=1;
+            if let Some(data)=tail.data.take(){data.into_workspace().fill(0)}
+            self.pool[i]=Some(tail);
+        }
+        Ok(())
+    }
+    fn launch(&mut self,i:usize,f:&mut PipelineFlight){
+        if self.active.is_some()||f.job.k!=16||f.job.r!=20||f.prepared.as_ref().unwrap().remaining_rows()!=16{return}
+        let Some(mut tail)=self.pool[i].take()else{return};
+        tail.data=f.prepared.take();
+        match self.helper.offer(tail){
+            Ok(())=>self.active=Some((i,f.job.block_id,f.job.revision)),
+            Err(mut tail)=>{f.prepared=tail.data.take();self.pool[i]=Some(tail);}
+        }
+    }
+}
+impl Drop for Encoder{
+    fn drop(&mut self){eprintln!("H3154_FEC ready_blocks={} retired_returns={}",self.ready,self.late);}
+}
 struct PipelineFlight{
-    job:ParityJob,prepared:StagedParity,rows:[Vec<u8>;MAX_BATCH_ROWS],
+    tail:Option<Box<Tail>>,
+    job:ParityJob,prepared:Option<StagedParity>,rows:[Vec<u8>;MAX_BATCH_ROWS],
     next:usize,end:usize,copied:u8,staged:u8,known:bool,
     repair_window:Option<RepairWindow>,
     pair_due:Option<u64>,idle_turn:Option<u64>,
 }
 impl PipelineFlight{
-    fn remaining(&self)->usize{self.prepared.remaining_rows()+self.end-self.next}
+    fn remaining(&self)->usize{self.prepared.as_ref().map_or(16,StagedParity::remaining_rows)+self.end-self.next}
     fn final_turn(&self,pressure:bool)->u64{
         let mut normal=self.job.expire_at.0.saturating_sub(1_000_000);
         if let Some(idle)=self.idle_turn{normal=normal.min(idle);}
@@ -97,6 +167,7 @@ impl RepairWindow{
     }
 }
 struct MaxPipeline{
+    encoder:Option<Box<Encoder>>,
     depth:usize,flights:[Option<PipelineFlight>;2],cursor:usize,phase:usize,
     idle_repair_timing:IdleRepairTiming,
     last_symbol:Option<(u64,u64)>,pair_credit:usize,observe_pair_order:bool,
@@ -110,7 +181,7 @@ struct MaxPipeline{
 }
 impl MaxPipeline{
     fn new(depth:usize)->Self{
-        Self{depth,flights:std::array::from_fn(|_|None),cursor:0,phase:0,
+        Self{encoder:None,depth,flights:std::array::from_fn(|_|None),cursor:0,phase:0,
             idle_repair_timing:IdleRepairTiming::Original,last_symbol:None,pair_credit:0,
             observe_pair_order:std::env::var_os("WBD_FEC_RECOVERY_OBSERVE").as_deref()==Some(std::ffi::OsStr::new("1")),
             close_pairs:0,same_close_pairs:0,deferred_turns:0,terminal_collisions:0,after_sources_rows:0,
@@ -142,7 +213,8 @@ impl MaxPipeline{
                 if !complete{self.expired_flight_rows+=f.remaining() as u64;}
                 // Return precisely this settled slot's buffers. Neither
                 // encoded rows awaiting M4 nor another flight can borrow them.
-                self.source_workspace[i]=f.prepared.into_workspace();
+                if let Some(data)=f.prepared{self.source_workspace[i]=data.into_workspace();}
+                if let (Some(enc),Some(tail))=(&mut self.encoder,f.tail){enc.pool[i]=Some(tail);}
                 self.row_workspace[i]=f.rows;
                 owner.finish_parity(f.job,f.copied,f.known&&complete);
             }
@@ -264,6 +336,9 @@ impl FixedStream {
     }
     /// Production P2 default; keep all original rows and source/repair
     /// deadlines. Historic standalone/P1/P0 comparisons remain selectable.
+    pub(crate) fn trial_encoder(&mut self,init:impl FnOnce()->bool+Send+'static){
+        if let Some(p)=&mut self.pipeline{p.encoder=Encoder::new(self.record_payload_budget,init)}
+    }
     pub(crate) fn enable_product_pressure(&mut self){
         if let Some(p)=self.pipeline.as_mut(){
             if p.depth==2{p.idle_repair_timing=IdleRepairTiming::FillFairGraded;}
@@ -569,12 +644,17 @@ impl FixedStream {
                     // Keep the original nine-ms opportunity for quiet tails.
                     let idle_turn=p.idle_repair_timing.horizon().is_some()
                         .then_some(job.closed_at.0.saturating_add(9_000_000));
-                    *slot=Some(PipelineFlight{job,prepared,rows:std::mem::take(&mut p.row_workspace[i]),
+                    *slot=Some(PipelineFlight{job,tail:None,prepared:Some(prepared),rows:std::mem::take(&mut p.row_workspace[i]),
                         next:0,end:0,copied:0,staged:0,known:true,repair_window,pair_due,idle_turn});
                 }
             }
             let slots=||(0..p.depth).map(|i|(p.cursor+i)%p.depth);
-            let eligible=|f:&PipelineFlight|f.remaining()>0&&now.0<=f.job.expire_at.0;
+            if let Some(enc)=&mut p.encoder{
+                if enc.active.is_some_and(|(i,_,_)|p.flights[i].as_ref().is_none_or(|f|f.next==f.end||f.prepared.is_some())){
+                    enc.collect(&mut p.flights)?;
+                }
+            }
+            let eligible=|f:&PipelineFlight|(f.next<f.end||f.prepared.is_some())&&f.remaining()>0&&now.0<=f.job.expire_at.0;
             // If both flights are occupied and another block needs room,
             // use the original terminal turn instead of expanding its wait.
             let pressure=p.waiting_for_slot(&self.owner);
@@ -621,15 +701,21 @@ impl FixedStream {
             }
             let f=p.flights[slot].as_mut().unwrap();
             if f.next==f.end{
-                let (count,_)=f.prepared.next_quantum_reuse(&self.codec,self.record_payload_budget,
+                let (count,_)=f.prepared.as_mut().ok_or(StreamError::Invalid)?.next_quantum_reuse(&self.codec,self.record_payload_budget,
                     BackendChoice::default(),&mut f.rows).map_err(StreamError::Codec)?
                     .ok_or(StreamError::Invalid)?;
                 p.generated_rows+=count as u64;
                 f.next=0;f.end=count;
+                if !deadline_only&&now.0<f.final_turn(false){
+                    if let Some(enc)=&mut p.encoder{enc.launch(slot,f);}
+                }
             }
             let row=(usize::from(f.job.r)-f.remaining()) as u8;
             let block=f.job.block_id;
-            let proof=on_parity(&f.rows[f.next],block,row,f.job.revision);
+            let wire=if f.next<MAX_BATCH_ROWS{&f.rows[f.next]}else{
+                &f.tail.as_ref().ok_or(StreamError::Invalid)?.batches[f.next/4-1][f.next%4]
+            };
+            let proof=on_parity(wire,block,row,f.job.revision);
             match proof{
                 DriverProof::Copied=>{f.copied+=1;copied_now+=1;}
                 DriverProof::NotSent=>{},
@@ -725,7 +811,7 @@ impl FixedStream {
             eprintln!("WBD_H3066_FIXED_REPAIR_STOP planned={} generated={} driver_copied={} expired_pending_jobs={} expired_flight_rows={} pressure_jobs={} stop_flight_rows={} stop_queued_jobs={}",
                 planned,p.generated_rows,p.copied_repairs,expired_jobs,p.expired_flight_rows,pressure_jobs,stop_rows,report.queued_jobs);
             for f in p.flights.iter_mut().filter_map(Option::take){
-                let mut scratch=f.prepared.into_workspace();scratch.fill(0);
+                if let Some(data)=f.prepared{data.into_workspace().fill(0)}
                 for mut row in f.rows{row.fill(0)}
                 self.owner.finish_parity(f.job,f.copied,false);
             }
@@ -761,6 +847,32 @@ mod tests{
                 true
             }).unwrap();
         assert!(r.fec_retained&&r.source_enqueued);
+    }
+    #[test]
+    fn h3154_tail_matches_all_twenty_rows(){
+        let mut s=FixedStream::new(6,1,1400).unwrap();
+        s.enable_max_pipeline(2).unwrap();
+        s.trial_encoder(||true);
+        let mut arena=Arena::new(700,128,2048,128,512*1024).unwrap();
+        let mut src=Vec::new();
+        for n in 0..32 {push(&mut s,&mut arena,&[n as u8;1000],n*1000,&mut src);}
+        let mut seen=std::collections::BTreeSet::new();
+        let codec=Rs16::new();
+        let stop=std::time::Instant::now()+std::time::Duration::from_secs(2);
+        while seen.len()<40&&std::time::Instant::now()<stop{
+            s.poll_pipeline_rows(MonoNs(100_000),32,false,|wire,id,row,_|{
+                let refs:Vec<_>=src.iter().filter(|x|x.0==id).map(|x|x.2.as_slice()).collect();
+                let expected=codec.encode_owned(id,&refs,CodecProfile::Maximum,
+                    row as usize,1,1400,BackendChoice::Scalar).unwrap();
+                assert_eq!(wire,expected.0[0].as_slice());
+                assert!(seen.insert((id,row)));
+                DriverProof::Copied
+            }).unwrap();
+            std::thread::yield_now();
+        }
+        assert_eq!(seen.len(),40);
+        assert!(s.pipeline.as_ref().unwrap().encoder.as_ref().unwrap().ready>0);
+        s.stop();
     }
     #[test]
     fn m0_max_pipeline_one_and_two_exact_rows_and_m4_proof(){

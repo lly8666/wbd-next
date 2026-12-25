@@ -241,6 +241,12 @@ impl Owner{
             let n=unsafe{ppoll(fds.as_mut_ptr(),1+usize::from(input.is_some()),&ts,std::ptr::null())};
             if n<0&&io::Error::last_os_error().kind()!=io::ErrorKind::Interrupted{return Err(io::Error::last_os_error())}
         }
+        self.ready_turn(true)
+    }
+
+    // Only readiness on the originating side. ACK processing, deadlines,
+    // and wire receipts are still serialized at the normal TX boundary.
+    pub(crate) fn ready_turn(&mut self, timers:bool)->io::Result<ClientOutput>{
         let mut out=ClientOutput::default();
         let mut events=[Event{events:0,token:0};32];
         let n=unsafe{epoll_wait(self.ep.as_raw_fd(),events.as_mut_ptr(),32,0)};
@@ -255,6 +261,10 @@ impl Owner{
             out.tunnel.extend(f.on_socket_ready(bits&(IN|RDHUP|HUP|ERR)!=0,bits&(OUT|HUP|ERR)!=0,bits&(ERR|HUP)!=0,&mut self.scratch)?);
             self.refresh(id)?;
             if self.parity&&out.tunnel.len()+out.local.len()>=64{break;}
+        }
+        if !timers{
+            self.local_out.output(&out.local); self.middle_out.output(&out.tunnel);
+            return Ok(out)
         }
         let now=Instant::now();
         if let Some(c)=self.client.as_mut(){return c.service(now)}

@@ -7096,6 +7096,11 @@ fn original_fixed_stage_source(e:&mut Entry,
             if depth!=0{
                 stream.enable_max_pipeline(depth).ok_or(INVALID)?;
                 stream.enable_product_pressure();
+                if depth==2&&profile==6&&e.server_side{
+                    if let Some(init)=e.shared_tun.as_ref().and_then(|sh|sh.tx_cpu.as_ref()).and_then(|cpu|cpu.helper("B")){
+                        stream.trial_encoder(init);
+                    }
+                }
                 eprintln!("WBD_FEC_MAX_PIPELINE_START depth={} generation={}",depth,e.generation);
                 if cfg!(target_os="linux")&&depth==2&&
                     e.original_public_feedback_armed&&!e.auto_low_rate_mode{
@@ -8607,7 +8612,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
         match shared_tun_reader(sh.router){Ok(r)=>Some(r),Err(rc)=>return rc}
     }else{None};
     let native_tcp_rx=native_tcp_logical.as_ref().map(|tcp|(tcp.middle_sender.as_ref().unwrap_or(&tcp.sender).clone(),Arc::clone(&tcp.wake)));
-    let mut native_tcp_owner:Option<NativeTcpOwner>=None;
+    let mut native_tcp_owner:Option<Box<NativeTcpOwner>>=None;
     // Build the independent RX arena and move the exact protected opener
     // only after both original raw/TUN devices have been installed. Never
     // allocate a second crypto instance or credential authority.
@@ -9059,6 +9064,12 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
     let tx_cpu=e.shared_tun.as_ref().and_then(|sh|sh.tx_cpu.clone());
     let Ok(tx)=thread::Builder::new().name("wbd-original-m4-tx".into())
         .spawn(move||{
+            let split=tx_cpu.as_ref().and_then(|cpu|cpu.helper("A")).and_then(|init|
+                crate::h3154_worker::Helper::start("wbd-tcp-ready",init,|mut o:Box<NativeTcpOwner>|{
+                    let output=o.ready_turn(false);
+                    (o,output)
+                }));
+            let mut split_work=0usize;
             let mut cpu=tx_cpu.map(|a|a.pin(generation,"normal"));
             let cpu_origin=owner_thread_cpu_ns();
             let mut last_cpu_sample=Instant::now();
@@ -9187,7 +9198,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                     if logical.is_active(generation){
                         if native_tcp_owner.is_none(){
                             if let Some(run)=logical.take(generation,native_tcp_mtu){
-                                native_tcp_owner=Some(run.owner);
+                                native_tcp_owner=Some(Box::new(run.owner));
                                 ingress_recv=Some(run.ingress);
                                 middle_ingress=run.middle_ingress;
                                 tcp_out=run.output;
@@ -9207,7 +9218,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                         output.append(&mut jumbo_queue);
                         output.append(&mut tcp_out);
                         tx_prefetched.clear();
-                        logical.put(generation,NativeTcpRun{owner,ingress:ingress_recv.take().unwrap(),middle_ingress:middle_ingress.take(),
+                        logical.put(generation,NativeTcpRun{owner:*owner,ingress:ingress_recv.take().unwrap(),middle_ingress:middle_ingress.take(),
                             output,ready:NativeTcpOutput{local:std::mem::take(&mut local_ready),tunnel:Vec::new()},
                             wakeup:wakeup_shared.take(),deferred:deferred_shared.take()});
                     }
@@ -9804,6 +9815,14 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                 let slice_start=Instant::now();
                 // Unused ready loans return before sealing, same original owner rule.
                 tx_prefetched.clear();native_clock_receipts.clear();
+                // Overlap only real server socket readiness with a substantial
+                // carrier batch. Never transfer control of PN, FEC, or M4.
+                let overlap=split.as_ref().filter(|_|tx_pending.len()>=8 && tcp_out.len()<32
+                    && native_m4_clock && native_tcp_owner.as_ref().is_some_and(|o|o.has_service_work()));
+                let borrowed=overlap.is_some_and(|helper|{
+                    let o=native_tcp_owner.take().unwrap();
+                    if let Err(o)=helper.offer(o){native_tcp_owner=Some(o);false}else{true}
+                });
                 let result=background_tun_once(
                     &tx_cell,&tun,&stop_tx,ifindex,&tx_ifname,&mut tx_storage,
                     split_ingress,&mut tx_pending,&mut tx_prefetched,
@@ -9816,6 +9835,19 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                     #[cfg(feature="fec2_product_record")]
                     fec_ingress_on
                 );
+                if borrowed{
+                    let Ok((owner,output))=overlap.unwrap().take() else{
+                        stats.tx_error.fetch_add(1,Ordering::Relaxed);break 'native_tx
+                    };
+                    native_tcp_owner=Some(owner);
+                    match output{
+                        Ok(out)=>{
+                            split_work+=out.tunnel.len();
+                            publish_tcp(native_tcp_owner.as_mut().unwrap(),out,&mut tcp_out,&mut local_ready,None);
+                        }
+                        Err(_)=>{stats.tx_error.fetch_add(1,Ordering::Relaxed);stop_tx.store(true,Ordering::Release);}
+                    }
+                }
                 // No Entry lock is held. Even a failed seal or definite
                 // unsent suffix settles the inner TCP attempt, never an
                 // outer re-seal/retry. A copied PN alone is a positive M4 receipt.
@@ -9902,6 +9934,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
             if direct_tun.is_some(){eprintln!("WBD_M0_ARCH_L3_STOP reads={} turns={} no_credit={} sole_source_reader=1",direct_reads,direct_turns,direct_no_credit);}
             if direct_ready_first{eprintln!("WBD_M0_ARCH_L6_STOP reads_with_generated_output={}",direct_with_output);}
             if xsk_credit_enabled{eprintln!("WBD_M0_ARCH_L7_STOP min_credit={} limited_turns={} zero_turns={} ring_wait={} cq_wait={} source_limited={}",credit_min,credit_limited,credit_zero,credit_ring_wait,credit_cq_wait,credit_source_limited);}
+            if split.is_some(){eprintln!("H3154_TCP output_frames={split_work}");}
             if dual_tcp{
                 eprintln!("WBD_M0_WORK_SOURCE_STOP carrier=normal work={:?}",source_turn.work());
             if h2836_split_ingress(){eprintln!("WBD_M0_H2836_SPLIT_STOP middle_dequeued={} local_dequeued={} generated_staged={}",split_middle_dequeued,split_local_dequeued,split_generated_staged);}
@@ -9923,7 +9956,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                         output.append(&mut jumbo_queue);
                         output.append(&mut tcp_out);
                         tx_prefetched.clear();
-                        logical.put(generation,NativeTcpRun{owner,ingress:ingress_recv.take().unwrap(),middle_ingress:middle_ingress.take(),
+                        logical.put(generation,NativeTcpRun{owner:*owner,ingress:ingress_recv.take().unwrap(),middle_ingress:middle_ingress.take(),
                             output,ready:NativeTcpOutput{local:std::mem::take(&mut local_ready),tunnel:Vec::new()},
                             wakeup:wakeup_shared.take(),deferred:deferred_shared.take()});
                     }

@@ -27,7 +27,8 @@
     "middle-nodelay": "H2989 selected branch default: NODELAY both Middle endpoints only; local Linux-parity Nagle unchanged. H2988 A/B and H2989 committed-source B/A scoped HTTP passed; no main/physical promotion.",
     "game-pn-window": "4096 for Game initial and rekey (shared Windows/Linux Rust); age150ms unchanged; H2992 20/20 actual crossover qualified, exact candidate source; committed default new source runtime not yet qualified.",
     "outer_family": "H3005 scoped functional: native IPv4 and IPv6 use the same authenticated Rust owners and inner IPv4 endpoint; no additional outer stream.",
-    "linux_server_tx_cpu": "H3014 candidate: actual authenticated per-lease owner TX affinity within allowed Linux cpuset; RX/shared TUN unchanged. Concurrency evidence pending."
+    "linux_server_tx_cpu": "H3014 candidate: actual authenticated per-lease owner TX affinity within allowed Linux cpuset; RX/shared TUN unchanged. Concurrency evidence pending.",
+    "H3154": "Off. Experimental Linux Normal server WBD_H3154=A overlaps bounded socket work with carrier submission. Requires two allowed CPUs. No public configuration or wire change."
   },
   "usage": {
     "cli": "Linux client auto-IP, server verified lease routing. Native Rust TCP is the only public business TCP path in all modes. No tcp-proxy-cc/port; --dual-rust-tcp=false retired.",
@@ -54,7 +55,8 @@
     "crates/wbd-engine/src/v4_windows_game_native_runtime.rs",
     "crates/wbd-engine/src/v4_protected_handoff.rs",
     "crates/wbd-engine/src/v4_windows_carrier.rs",
-    "crates/wbd-platform/src/ipv6_tcp.rs"
+    "crates/wbd-platform/src/ipv6_tcp.rs",
+    "crates/wbd-engine/src/h3154_worker.rs"
   ],
   "doc_refs": [
     "docs/devlog/M0/H3070-WINDOWS-DEFAULT-MSS-AND-GAME-FEC.md",

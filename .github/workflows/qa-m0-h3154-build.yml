@@ -1,0 +1,43 @@
+name: H3154 native dual-core build
+on:
+  push:
+    branches: [experiment/m0-win-android-integration-h3085]
+    paths: [.github/workflows/qa-m0-h3154-build.yml, .github/h3154/build.txt]
+permissions: {contents: read}
+jobs:
+  build:
+    if: contains(github.event.head_commit.message, '[h3154-build]')
+    strategy:
+      fail-fast: false
+      matrix: {arch: [aarch64,x86_64]}
+    runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 32
+    env:
+      WBD_PLAN029_LINUX_EXPECTED_ARCH: ${{ matrix.arch }}
+      WBD_LINUX_GLIBC_BUILD_BASELINE: '2.31'
+      WBD_RUST_TOOLCHAIN: '1.85.1'
+      GOTOOLCHAIN: local
+      CGO_ENABLED: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with: {go-version: '1.23.12', cache: false}
+      - name: Build and verify native 2.31 peers
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = "$WBD_PLAN029_LINUX_EXPECTED_ARCH"
+          bash tools/m0_plan029_linux_dual_native_build.sh >"$RUNNER_TEMP/build.log" 2>&1 || { tail -100 "$RUNNER_TEMP/build.log"; exit 1; }
+          cd linux-plan029-public-bundle
+          sha256sum -c SHA256SUMS
+          jq -e --arg sha "$GITHUB_SHA" --arg a "$(uname -m)" '.source_sha==$sha and .architecture==$a and .build_glibc=="glibc 2.31" and .rust_native_fec_acceleration==true' manifest.json
+          tar -czf ../peer.tgz .
+      - name: Native FEC oracle and TCP tests on exact build
+        run: |
+          set -euo pipefail
+          testbin=$(find target/debug/deps -name 'wbd_engine-*' -type f -executable | head -1)
+          test -n "$testbin"
+          "$testbin" --list | grep 'h3154_tail_matches_all_twenty_rows'
+          "$testbin" --nocapture v4_fixed_stream::tests v4_rust_tcp::linux_owner:: h3154_tail
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with: {name: 'h3154-${{ matrix.arch }}', path: peer.tgz, retention-days: 7, if-no-files-found: error}

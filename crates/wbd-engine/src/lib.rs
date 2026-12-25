@@ -8,6 +8,7 @@
 pub mod runtime;
 /// Staged M0 M1→M3 FEC2 parity batches; wire kinds and capability remain disabled.
 pub mod fec2_staged;
+mod h3154_worker;
 /// M0 continuous original-owner Fixed source-first/parity composition.
 /// Independent Go TLS/M4 integration still gates all real product capability.
 mod v4_fixed_stream;

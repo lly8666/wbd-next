@@ -76,6 +76,19 @@ pub(crate) struct ServerCpu {
 }
 
 impl ServerCpu {
+    pub(super) fn helper(self:&Arc<Self>,mode:&str)->Option<impl FnOnce()->bool+Send+'static>{
+        if !cfg!(target_os="linux")||self.allowed<2||std::env::var("WBD_H3154").as_deref()!=Ok(mode){return None}
+        let mask=self.mask.clone()?;
+        let main=self.cpu?;
+        let other=mask.cpus().find(|&c|c!=main)?;
+        Some(move||{
+            if mask.pin_current(other).is_err(){return false}
+            let actual=linux_cpu_affinity::current_cpu();
+            eprintln!("H3154_PIN main={main} helper={other} actual={actual}");
+            actual==other as i32
+        })
+    }
+
     // Must run INSIDE the pre-existing Rust TX thread, before it polls a
     // mailbox, epoll, AF_XDP or a carrier. Do not narrow the parent thread.
     pub(crate) fn pin(self: Arc<Self>, generation: u32, carrier: &'static str) -> WorkerCpu {

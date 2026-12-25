@@ -18,7 +18,8 @@
     "--fec-profile": "1（可选0..6）",
     "production": "FEC OFF",
     "native data path": "Windows WinXDP W1Q / Linux routed L4; steady Rust owner",
-    "FEC P2": "H2963 default depth2 for Fixed/Auto and Game Fixed; FEC OFF unchanged; existing WBD_FEC_MAX_PIPELINE lab override retained (Game 0/1 single flight)."
+    "FEC P2": "H2963 default depth2 for Fixed/Auto and Game Fixed; FEC OFF unchanged; existing WBD_FEC_MAX_PIPELINE lab override retained (Game 0/1 single flight).",
+    "H3154": "Off. Experimental Linux Normal server WBD_H3154=B moves 16 residual Fixed6 rows of full blocks to a second CPU. Requires two allowed CPUs. No public configuration or wire change."
   },
   "usage": {
     "cli": "Windows isolated candidate --native-v4-product --lanes 1 --fec-mode fixed --fec-parity 4 --fec.mode fixed --fec.profile light|mild|medium|balanced|high|strong|maximum; original carrier fixed4 separate from Rust FEC2 selection. Fixed profile6 native two-OS functional PASS at precise source4977f; other profiles and real WinForms remain unverified.",
@@ -36,7 +37,8 @@
     "crates/wbd-engine/src/v4_windows_owner.rs",
     "r0/go_overlay/internal/runtimeentry/r0_fec2_product_adapter.go",
     "r0/go_overlay/cmd/wbd-client/m0_native_v4_peer_windows.go",
-    "crates/wbd-engine/src/v4_windows_fec2_owner.rs"
+    "crates/wbd-engine/src/v4_windows_fec2_owner.rs",
+    "crates/wbd-engine/src/h3154_worker.rs"
   ],
   "doc_refs": [
     "docs/devlog/M0/H3141-COMPLETE-REPAIR.md",
