@@ -26,7 +26,7 @@
     "FEC P2": "H2963 default depth2 for Fixed/Auto and Game Fixed; FEC OFF unchanged; existing WBD_FEC_MAX_PIPELINE lab override retained (Game 0/1 single flight).",
     "middle-nodelay": "H2989 selected branch default: NODELAY both Middle endpoints only; local Linux-parity Nagle unchanged. H2988 A/B and H2989 committed-source B/A scoped HTTP passed; no main/physical promotion.",
     "game-pn-window": "4096 for Game initial and rekey (shared Windows/Linux Rust); age150ms unchanged; H2992 20/20 actual crossover qualified, exact candidate source; committed default new source runtime not yet qualified.",
-    "outer_family": "H3005 scoped functional: native IPv4 and IPv6 use the same authenticated Rust owners and inner IPv4 endpoint; no additional outer stream.",
+    "outer_family": "H3216: both Windows outer families derive Wintun from authenticated min peer MSS/record caps (Normal/Game), before owned Apply. H3005 IPv6 native.",
     "linux_server_tx_cpu": "H3014 candidate: actual authenticated per-lease owner TX affinity within allowed Linux cpuset; RX/shared TUN unchanged. Concurrency evidence pending.",
     "H3154": "H3205 A4 automatic eligible Linux Normal server; A/B/base/0 explicit. A2 remains reverted, original rates.",
     "H3155": "Original Middle BBR1 seed600 / default ceiling500 Mbps retained. 700/600 judged not selected (paired A1 median throughput +0.27%, server CPU/GiB +1.25%). Evidence H3155-A1-RATE-RESULT.json.",

@@ -94,6 +94,10 @@ def windows_qos_receipt(client,server,lanes,qos,gui,mixed=None):
 root=pathlib.Path.cwd();out=root/"result"/"wl-public";out.mkdir(parents=True,exist_ok=True)
 mode=os.environ.get("WBD_WL_PUBLIC_MODE","normal")
 unified_shared=os.environ.get("WBD_H2881_UNIFIED_SHARED")=="1"
+h3216_peer_outer=os.environ.get("WBD_H3216_PEER_OUTER","")
+if h3216_peer_outer:
+ assert os.environ.get("GITHUB_ACTIONS")=="true" and os.environ.get("GITHUB_REF")=="refs/heads/experiment/m0-win-android-integration-h3085"
+ assert unified_shared and h3216_peer_outer in ("1280","1300","1400") and mode in ("normal","fixed","auto","game2","game4","game2-fec","game4-fec")
 outer_smoke=os.environ.get("WBD_WL_NATIVE_OUTER_FAMILY","")
 outer_mixed_qos=os.environ.get("WBD_OUTER_MIXED_QOS")=="1"
 outer_win_starvation=os.environ.get("WBD_OUTER_WIN_STARVATION")=="1"
@@ -1003,7 +1007,7 @@ try:
   cfg_local.unlink()
   linux.write_bytes(("#!/bin/sh\nset -eu\necho $$ > '"+result+"/linux-server.pid'\nexec env LD_LIBRARY_PATH='"+server+"' '"+server+"/wbd-v4-server' --manage serve --config '"+cfg_guest+"' --socket '"+sock_guest+"'\n").encode("utf-8"))
  else:
-  linux.write_bytes(("#!/bin/sh\nset -eu\necho $$ > '"+result+"/linux-server.pid'\nexec env LD_LIBRARY_PATH='"+server+"' WBD_WL_RX_TUPLE_DIAG=1"+egress_diag+server_rx_diag+game_copy_env+" '"+server+"/wbd-v4-server' --raw-interface "+("wan0" if routed_topology else "eth0")+" --local-ip "+peer+" --local-port 443 --tun-name wbdwl4 --tun-ipv4 10.66.0.1/24 --server-name wbd-v4.example.test --route-key-hex-file "+route_guest+(" --users-file "+route_guest+".qos-users --manual-client-leases-file "+route_guest+".qos-leases --tunnel-id "+tunnel if outer_mixed_qos else " --username "+user+" --password "+password+" --tunnel-id "+tunnel+(" --manual-client-lease4 10.66.0.2/32" if (unified_shared or plan028_owned_switch or p029_gui_reconnect or p029b_b4 or timed_rotation or game2_manual_lease or game4_native_origin_tcp) else ""))+" --tls-cert '"+result+"/cert.pem' --tls-key '"+result+"/key.pem' --mode "+server_mode+" --outer-repair "+outer_repair+peer_persona+h2441_flags+(" --outer-mtu "+str(configured_mtu) if native_outer in ("1280","1460","1500") else "")+"\n").encode("utf-8"))
+  linux.write_bytes(("#!/bin/sh\nset -eu\necho $$ > '"+result+"/linux-server.pid'\nexec env LD_LIBRARY_PATH='"+server+"' WBD_WL_RX_TUPLE_DIAG=1"+egress_diag+server_rx_diag+game_copy_env+" '"+server+"/wbd-v4-server' --raw-interface "+("wan0" if routed_topology else "eth0")+" --local-ip "+peer+" --local-port 443 --tun-name wbdwl4 --tun-ipv4 10.66.0.1/24 --server-name wbd-v4.example.test --route-key-hex-file "+route_guest+(" --users-file "+route_guest+".qos-users --manual-client-leases-file "+route_guest+".qos-leases --tunnel-id "+tunnel if outer_mixed_qos else " --username "+user+" --password "+password+" --tunnel-id "+tunnel+(" --manual-client-lease4 10.66.0.2/32" if (unified_shared or plan028_owned_switch or p029_gui_reconnect or p029b_b4 or timed_rotation or game2_manual_lease or game4_native_origin_tcp) else ""))+" --tls-cert '"+result+"/cert.pem' --tls-key '"+result+"/key.pem' --mode "+server_mode+" --outer-repair "+outer_repair+peer_persona+h2441_flags+(" --outer-mtu "+h3216_peer_outer if h3216_peer_outer else " --outer-mtu "+str(configured_mtu) if native_outer in ("1280","1460","1500") else "")+"\n").encode("utf-8"))
  log=(out/"server.log").open("w");logs.append(log)
  s=subprocess.Popen(server_cmd("sh",unix(linux)),stdout=log,stderr=subprocess.STDOUT)
  if p029_direct or p029_p1_policy or p029_game4_cn or p029b_b2 or p029b_b4 or p029b_game_case or h3119_dns:
@@ -1893,7 +1897,38 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
           else "plan029_actual_windows_two_generation_os_inner_mtu"]=per_gen_inner
   else:
    windows_inner=verified_native_windows_inner_mtu(winlog,configured_mtu)
-  if mode=="normal":
+  if h3216_peer_outer:
+   # A real asymmetric outer budget: Windows remains configured at
+   # 1460, only the original Linux peer advertises the narrower MSS.
+   # All historical symmetric checks remain unchanged in their arms.
+   assert native_outer=="default1460" and configured_mtu==1460 and not outer_smoke
+   peer_outer=int(h3216_peer_outer); peer_mss=peer_outer-40
+   lanes_expected=2 if mode.startswith("game2") else 4 if mode.startswith("game4") else 1
+   room={"normal":31,"fixed":45,"auto":45,"game2":47,"game4":47,"game2-fec":62,"game4-fec":62}[mode]
+   expected=peer_mss-room
+   rec=re.findall(r"WBD_WINDOWS_AUTHENTICATED_INNER_MTU_V1 family=ipv4 mode=\S+ lanes=(\d+) effective_outer_mtu=(\d+) peer_mss_min=(\d+) record_cap=(\d+) cold_inner=(\d+) planned=(\d+)",winlog)
+   if len(rec)!=1:raise RuntimeError("H3216 authenticated IPv4 MTU receipt missing/duplicate")
+   lane_count,effective,peer_seen,cap,cold_inner,planned=map(int,rec[0])
+   linux_log=(out/"server.log").read_text(errors="replace")
+   real_synack=re.findall(r"V4_PUBLIC_ACTUAL_HANDSHAKE_MSS_V1[^\n]*side=server[^\n]*local_advertised_mss=(\d+) tcp_option_bytes=([0-9a-fA-F]+)",linux_log)
+   wire_option="0204"+format(peer_mss,"04x")
+   if len(real_synack)<lanes_expected or any(int(m)!=peer_mss or b.lower()!=wire_option for m,b in real_synack):
+    raise RuntimeError("H3216 real Linux SYNACK MSS not exact: "+repr(real_synack))
+   if (lane_count!=lanes_expected or effective!=1460 or peer_seen!=peer_mss or cap<peer_mss or
+       cold_inner!=1460-40-room or planned!=expected or windows_inner!=expected or
+       winlog.index("WBD_WINDOWS_AUTHENTICATED_INNER_MTU_V1")>winlog.index("WBD_WINDOWS_INNER_OS_MTU_APPLIED_V1")):
+    raise RuntimeError("H3216 actual authenticated peer/planned/OS mismatch: "+repr((rec,windows_inner,expected)))
+   # Independent readback from the live Windows IP interface, not just
+   # requested config or an emulated receipt.
+   os_read=run(["powershell.exe","-NoProfile","-Command",
+    "$a=@(Get-NetIPInterface -AddressFamily IPv4 -InterfaceAlias 'WBDWLMAIN'); if($a.Count -ne 1){throw 'Wintun IPv4 interface ambiguous'}; [int]$a[0].NlMtu"],timeout=15)
+   if int(os_read.strip())!=expected:raise RuntimeError("H3216 Win32 independent Wintun NlMtu mismatch "+os_read)
+   report["h3216_asymmetric_ipv4_mtu"]={"windows_outer":configured_mtu,"server_outer":peer_outer,
+     "actual_peer_synack_mss":peer_seen,"real_peer_synack_options":real_synack,
+     "authenticated_record_cap":cap,"pre_tls_inner":cold_inner,"post_tls_inner":planned,
+     "actual_windows_os_inner":int(os_read.strip()),"lanes":lane_count}
+   print("H3216_ACTUAL_IPV4_PEER_MSS_OS_PASS "+json.dumps(report["h3216_asymmetric_ipv4_mtu"],sort_keys=True),flush=True)
+  elif mode=="normal":
    from m0_wl_public_mss_contract import verified_current_v4_mss,verified_plan028_shared_manual_two_generation_v4_mss
    linux_log=(out/"server.log").read_text(errors="replace")
    if timed_rotation or unified_shared:
@@ -1994,6 +2029,9 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
   report["plan027a_linux_actual_inner_os_mtu"]=inner
   if not 576<=inner<=configured_mtu:
    raise RuntimeError("PLAN027A Linux OS inner MTU exceeds outer IP cap")
+  if h3216_peer_outer and inner!=report["h3216_asymmetric_ipv4_mtu"]["post_tls_inner"]:
+   raise RuntimeError("H3216 real Linux TUN differs from authenticated Windows MTU")
+  if h3216_peer_outer:report["h3216_asymmetric_ipv4_mtu"]["actual_linux_os_inner"]=inner
   print("PLAN027A_LINUX_INNER_OS_READBACK",inner,"outer",configured_mtu,"selector",native_outer,flush=True)
   # H981: green alone does not qualify Fixed: old H978 1333/1333 was
   # FEC1's 56B reserve, not V4 FEC2's 14B. Check wire, peer, record,
@@ -2038,7 +2076,7 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
       "expected_mss":expected,"actual_windows_os_inner":windows_inner,"actual_linux_os_inner":inner}
    if not valid:raise RuntimeError("PLAN028_SHARED_FIXED6_AUTHENTIC_TWO_GENERATION_MSS_RECORD_M4_OS_MISSING")
    print("M0_PLAN028_SHARED_WINDOWS_FIXED6_TWO_REAL_TLS_SYN_SYNACK_MSS_RECORD_AND_M4_OS_PASS",flush=True)
-  if mode=="fixed" and (timed_rotation or unified_shared) and native_outer in ("default1460","1500"):
+  if not h3216_peer_outer and mode=="fixed" and (timed_rotation or unified_shared) and native_outer in ("default1460","1500"):
    # Shared manual-lease Linux server: use actual SYNACK and M4 READY,
    # not the unavailable singleton decoded-peer-SYN log.
    from m0_wl_public_mss_contract import verified_plan028_shared_manual_two_generation_v4_mss
@@ -2052,7 +2090,7 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
     raise RuntimeError("FIXED_TIMER_SERVER_AUTHENTIC_FEC6_MISSING")
    report["fixed_timer_initial_shared_mss"]=proof
    print("FIXED_TIMER_INITIAL_SHARED_MSS_OS_PASS",flush=True)
-  if mode=="fixed" and not plan028_owned_switch and not timed_rotation and not unified_shared and native_outer in ("default1460","1500"):
+  if not h3216_peer_outer and mode=="fixed" and not plan028_owned_switch and not timed_rotation and not unified_shared and native_outer in ("default1460","1500"):
    linuxlog=(out/"server.log").read_text(errors="replace")
    winlimit=re.findall(r"WBD_WINDOWS_COLD_MSS_BUDGET_V1[^\n]*physical_outer_mtu=(\d+)[^\n]*effective_outer_mtu=(\d+)",winlog)
    linlimit=re.findall(r"V4_PUBLIC_MTU_PREPARE[^\n]*role=server[^\n]*interface=(\d+)[^\n]*advertised_mss=(\d+)",linuxlog)
@@ -3963,6 +4001,12 @@ print(json.dumps(result),flush=True)
   else:
    from m0_h2947_wl_mixed import run_mode
    report["work_credit_mixed"]=run_mode(root,out,server_cmd,unix,ready,w,s,linux_app4)
+ if h3216_peer_outer:
+  from m0_outer_business import exchange
+  # Actual ordinary UDP right up to the derived interface boundary and
+  # independently hashed TCP bytes/EOF in both directions.
+  report["h3216_near_mtu_app"]=exchange(out,server_cmd,lambda *a:list(a),unix,
+     "10.66.0.2","10.66.0.1","10.66.0.2",windows_inner)
  if outer_smoke and not h3119_dns:
   from m0_outer_wire import inner_mtu
   from m0_outer_business import exchange

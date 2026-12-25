@@ -1190,11 +1190,11 @@ func runM0NativeV4WindowsGeneration(ctx context.Context,o m0NativeV4Options,
  if e!=nil||snapshot.Cipher()!=o.RecordCipher{
   return fmt.Errorf("%w: protected Windows per-client record cipher mismatch: %v",windowsclient.ErrN4NativeGuard,e)
  }
- if ipv6{
-  clientCap,serverCap:=snapshot.RecordLimits()
-  o.TunnelMTU,e=m0WindowsAuthenticatedIPv6InnerMTU(o,cold,min(clientCap,serverCap),assoc)
-  if e!=nil{return e}
- }
+ // Both outer families use the authenticated peer's actual MSS and
+ // negotiated record ceiling BEFORE creating/applying the owned Wintun.
+ clientCap,serverCap:=snapshot.RecordLimits()
+ o.TunnelMTU,e=m0WindowsAuthenticatedInnerMTU(o,cold,min(clientCap,serverCap),assoc)
+ if e!=nil{return e}
  if o.AutoLease{
   assigned,parseErr:=netip.ParsePrefix(trustedLease)
   if parseErr!=nil||!assigned.IsValid()||!assigned.Addr().Is4()||

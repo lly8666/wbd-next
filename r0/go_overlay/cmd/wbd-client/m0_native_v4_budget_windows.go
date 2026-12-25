@@ -134,23 +134,48 @@ func m0WindowsOuterStartupInnerMTU(library string,outer,recordCap uint32,
  return m0WindowsOuterInnerMTU(library,outer,recordCap,outer-ipHeader-20,mode,gameFEC,ipv6)
 }
 
-// Narrow a physical generation after original TLS. A single Wintun must
-// fit every authenticated Game lane, including the smallest peer MSS.
-func m0WindowsAuthenticatedIPv6InnerMTU(o m0NativeV4Options,cold m0RustColdBudgetOutput,
- recordCap uint16,assocs ...*faketcp.ClientAssociation)(uint32,error){
- peer:=uint32(1440)
- for _,a:=range assocs{
-  profile:=a.PeerTCPProfile()
-  if !profile.AdvertisedMSS||profile.MSS<1220||profile.MSS>1440{
-   return 0,fmt.Errorf("IPv6 peer MSS invalid: %d",profile.MSS)
+// The authenticated original association contains the peer's real raw
+// SYN/SYNACK MSS. Keep that separate from the TLS record agreement and
+// local physical ceiling; do not derive the receiving OS MTU from a
+// configured local outer MTU alone. A Game group shares one Wintun, so
+// even its smallest authenticated lane must fit.
+func m0WindowsAuthenticatedMTULimits(ipv6 bool,cold m0RustColdBudgetOutput,
+ recordCap uint16,profiles ...faketcp.PeerTCPProfile)(peer,cap uint32,err error){
+ minMSS,maxMSS:=uint32(536),uint32(1460)
+ if ipv6{minMSS,maxMSS=1220,1440}
+ if len(profiles)==0{return 0,0,fmt.Errorf("authenticated Windows peer MSS missing")}
+ peer=maxMSS
+ for _,profile:=range profiles{
+  n:=uint32(profile.MSS)
+  if !profile.AdvertisedMSS||n<minMSS||n>maxMSS{
+   return 0,0,fmt.Errorf("authenticated Windows peer MSS invalid family_ipv6=%t mss=%d advertised=%t",ipv6,n,profile.AdvertisedMSS)
   }
-  peer=min(peer,uint32(profile.MSS))
+  peer=min(peer,n)
  }
+ cap=min(uint32(recordCap),cold.AdvertisedSynMSS)
+ if cap<51{return 0,0,fmt.Errorf("authenticated Windows record cap invalid: %d",cap)}
+ return peer,cap,nil
+}
+func m0WindowsAuthenticatedInnerMTU(o m0NativeV4Options,cold m0RustColdBudgetOutput,
+ recordCap uint16,assocs ...*faketcp.ClientAssociation)(uint32,error){
+ ipv6:=o.ServerIP.Is6()
+ profiles:=make([]faketcp.PeerTCPProfile,0,len(assocs))
+ for _,a:=range assocs{
+  if a==nil{return 0,fmt.Errorf("authenticated Windows association missing")}
+  profiles=append(profiles,a.PeerTCPProfile())
+ }
+ peer,cap,err:=m0WindowsAuthenticatedMTULimits(ipv6,cold,recordCap,profiles...)
+ if err!=nil{return 0,err}
  gameFEC:=(o.Mode==m0WinModeGame2||o.Mode==m0WinModeGame4)&&o.FEC2Mode=="fixed"
  inner,err:=m0WindowsOuterInnerMTU(filepath.Join(windowsExecutableDir(),"wbd_engine.dll"),
-  cold.EffectiveOuterIPMTU,min(uint32(recordCap),cold.AdvertisedSynMSS),peer,o.Mode,gameFEC,true)
- if err!=nil{return 0,err}
- return min(o.TunnelMTU,uint32(inner)),nil
+  cold.EffectiveOuterIPMTU,cap,peer,o.Mode,gameFEC,ipv6)
+ if err!=nil{return 0,fmt.Errorf("authenticated Windows inner MTU rejected peer_mss=%d record_cap=%d: %w",peer,cap,err)}
+ planned:=min(o.TunnelMTU,uint32(inner))
+ family:="ipv4"
+ if ipv6{family="ipv6"}
+ fmt.Printf("WBD_WINDOWS_AUTHENTICATED_INNER_MTU_V1 family=%s mode=%v lanes=%d effective_outer_mtu=%d peer_mss_min=%d record_cap=%d cold_inner=%d planned=%d\n",
+  family,o.Mode,len(assocs),cold.EffectiveOuterIPMTU,peer,cap,o.TunnelMTU,planned)
+ return planned,nil
 }
 
 func m0WindowsOuterInnerMTU(library string,outer,recordCap,peerMSS uint32,

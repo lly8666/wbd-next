@@ -141,6 +141,7 @@ cargo +"$WBD_RUST_TOOLCHAIN" test --release --locked -p wbd-platform --lib h3206
 cargo +"$WBD_RUST_TOOLCHAIN" test --release --locked -p wbd-engine --features "$features" --lib h3206_inner_large_payload_checksum_corruption_and_independent_oracle
 WBD_H3182_CHECKSUM=0 cargo +"$WBD_RUST_TOOLCHAIN" test --release --locked -p wbd-engine --features "$features" --lib h3206_inner_large_payload_checksum_corruption_and_independent_oracle
 cargo +"$WBD_RUST_TOOLCHAIN" test --release --locked -p wbd-engine --features "$features" --lib h3213_inner_default_preserves_explicit_scalar_override
+cargo +"$WBD_RUST_TOOLCHAIN" test --release --locked -p wbd-engine --features "$features" --lib v4_mtu_budget_ffi
 cargo +"$WBD_RUST_TOOLCHAIN" test --release --locked -p wbd-engine --features "$features" --lib h3205_
 cargo +"$WBD_RUST_TOOLCHAIN" test --release --locked -p wbd-engine --features "$features" --lib h3212_normal_shared_bidirectional_default_game_explicit_only
 cargo +"$WBD_RUST_TOOLCHAIN" test --release --locked -p wbd-engine --features "$features" --lib server_cpu::tests

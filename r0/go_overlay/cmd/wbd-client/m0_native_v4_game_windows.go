@@ -252,12 +252,12 @@ func runM0NativeV4WindowsGame(
    if e!=nil{result=errors.Join(result,m0WindowsOwnedStopResult(e))}
   }
  }()
- if o.ServerIP.Is6(){
-  cap,e:=group.AuthenticatedRecordCap()
-  if e!=nil{return e}
-  o.TunnelMTU,e=m0WindowsAuthenticatedIPv6InnerMTU(o,cold,cap,assocs...)
-  if e!=nil{return e}
- }
+ // The same Wintun must fit every authenticated lane on either
+ // outer family. Derive before any owned OS mutation or native Join.
+ cap,e:=group.AuthenticatedRecordCap()
+ if e!=nil{return e}
+ o.TunnelMTU,e=m0WindowsAuthenticatedInnerMTU(o,cold,cap,assocs...)
+ if e!=nil{return e}
  trustedLease,appliedCipher,selectionErr:=group.AuthenticatedNetworkSelection()
  if selectionErr!=nil||appliedCipher!=o.RecordCipher{
   return fmt.Errorf("%w: Game protected group network selection invalid: %v",windowsclient.ErrN4NativeGuard,selectionErr)

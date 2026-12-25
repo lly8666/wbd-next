@@ -1715,7 +1715,7 @@
       "kind": "create",
       "path": "cmd/wbd-client/m0_native_v4_windows.go",
       "overlay_path": "r0/go_overlay/cmd/wbd-client/m0_native_v4_windows.go",
-      "result_blob": "bca2e59a29c573b6af93b04d3a80ba2235479fd9"
+      "result_blob": "d7997bab6577203513481afc38855198b8d3c3e3"
     },
     {
       "kind": "create",
@@ -1793,7 +1793,7 @@
       "kind": "create",
       "path": "cmd/wbd-client/m0_native_v4_game_windows.go",
       "overlay_path": "r0/go_overlay/cmd/wbd-client/m0_native_v4_game_windows.go",
-      "result_blob": "76a5eebc5851d7a34cb33cae816d2df3371249cf"
+      "result_blob": "d5febd0b29eb322f629c8f47d6e3f3cf62096ef9"
     },
     {
       "kind": "create",
@@ -1955,7 +1955,7 @@
       "kind": "create",
       "path": "cmd/wbd-client/m0_native_v4_budget_windows.go",
       "overlay_path": "r0/go_overlay/cmd/wbd-client/m0_native_v4_budget_windows.go",
-      "result_blob": "955fb7f11bb6066bb8db899569eee7e2a086f2f6"
+      "result_blob": "03b9d7491682171a429f4770f34a91ac1e36b948"
     },
     {
       "kind": "replace",
@@ -2541,6 +2541,12 @@
       "path": "cmd/wbd-client/m0_private_peer_default_windows_test.go",
       "overlay_path": "r0/go_overlay/cmd/wbd-client/m0_private_peer_default_windows_test.go",
       "result_blob": "c8369955d9da2832aa56bfeec625c8fc1dede797"
+    },
+    {
+      "kind": "create",
+      "path": "cmd/wbd-client/m0_native_v4_budget_windows_test.go",
+      "overlay_path": "r0/go_overlay/cmd/wbd-client/m0_native_v4_budget_windows_test.go",
+      "result_blob": "6b591b7c5d0e67938ed7e1280218049eecd76e7e"
     }
   ],
   "windows_donor_source": "6ec6b5836c2b70a85f2ef89c2f5ea4525c6ed340"

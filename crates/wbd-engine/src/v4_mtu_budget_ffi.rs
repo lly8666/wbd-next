@@ -117,6 +117,23 @@ mod tests {
         assert_eq!(derive(input(3)).unwrap().single_inner_ip_cap,1398);
     }
     #[test]
+    fn h3216_asymmetric_ipv4_authenticated_mss_and_record_cap_all_modes(){
+        for (mode,want) in [(0,1329),(1,1315),(2,1313),(3,1298)]{
+            let mut i=input(mode);
+            i.configured_outer_ip_mtu=1460;
+            i.peer_advertised_mss=1360;
+            i.agreed_record_wire_cap=1420;
+            let b=derive(i).unwrap();
+            assert_eq!((b.effective_outer_ip_ceiling,b.local_syn_advertised_mss,b.record_wire_cap,b.single_inner_ip_cap),(1460,1420,1360,want));
+            i.agreed_record_wire_cap=1250;
+            let cap=derive(i).unwrap();
+            assert_eq!(cap.record_wire_cap,1250);
+            assert_eq!(cap.single_inner_ip_cap,want-110);
+        }
+        let mut i=input(0);i.configured_outer_ip_mtu=1460;i.peer_advertised_mss=536;
+        assert_eq!(derive(i).unwrap().single_inner_ip_cap,505);
+    }
+    #[test]
     fn cold_ffi_golden_mode_mss_and_version() {
         for (mode,want) in [(0,1429),(1,1415),(2,1413),(3,1398)] {
             let b=derive(input(mode)).unwrap();
