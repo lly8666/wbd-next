@@ -1,0 +1,265 @@
+{
+  "source_android": "4885da74769a28c76da5fcc4d6b52b886857cf08",
+  "run_android": 51784714025,
+  "native_artifacts": {
+    "arm64": 17849055173,
+    "amd64": 17848067775
+  },
+  "android_cli": [
+    {
+      "profile": "Normal Off",
+      "artifact": 17849195204,
+      "client": {
+        "jobs": 5,
+        "inputs": 16,
+        "outputs": 31,
+        "main": 0,
+        "helper": 1
+      },
+      "server": {
+        "jobs": 7,
+        "inputs": 27,
+        "outputs": 69,
+        "main": 0,
+        "helper": 2
+      },
+      "queue_peak": [
+        34,
+        20
+      ]
+    },
+    {
+      "profile": "Normal Fixed1",
+      "artifact": 17848623095,
+      "client": {
+        "jobs": 6,
+        "inputs": 16,
+        "outputs": 27,
+        "main": 0,
+        "helper": 1
+      },
+      "server": {
+        "jobs": 6,
+        "inputs": 34,
+        "outputs": 64,
+        "main": 0,
+        "helper": 2
+      },
+      "queue_peak": [
+        30,
+        17
+      ],
+      "applied": 1
+    },
+    {
+      "profile": "Normal Auto",
+      "artifact": 17848995492,
+      "client": {
+        "jobs": 6,
+        "inputs": 26,
+        "outputs": 41,
+        "main": 0,
+        "helper": 1
+      },
+      "server": {
+        "jobs": 4,
+        "inputs": 17,
+        "outputs": 49,
+        "main": 0,
+        "helper": 1
+      },
+      "queue_peak": [
+        33,
+        15
+      ],
+      "applied": 5
+    },
+    {
+      "profile": "Game2 Off",
+      "artifact": 17848741124,
+      "client": {
+        "helper_jobs": 0
+      },
+      "server": {
+        "helper_jobs": 0
+      },
+      "queue_peak": [
+        52,
+        27
+      ]
+    },
+    {
+      "profile": "Game2 Fixed1",
+      "artifact": 17848741124,
+      "client": {
+        "helper_jobs": 0
+      },
+      "server": {
+        "helper_jobs": 0
+      },
+      "queue_peak": [
+        39,
+        12
+      ],
+      "applied": 1
+    },
+    {
+      "profile": "Game4 Off",
+      "artifact": 17849315135,
+      "client": {
+        "helper_jobs": 0
+      },
+      "server": {
+        "helper_jobs": 0
+      },
+      "queue_peak": [
+        40,
+        13
+      ]
+    },
+    {
+      "profile": "Game4 Fixed1",
+      "artifact": 17849315135,
+      "client": {
+        "helper_jobs": 0
+      },
+      "server": {
+        "helper_jobs": 0
+      },
+      "queue_peak": [
+        47,
+        26
+      ],
+      "applied": 1
+    }
+  ],
+  "android_all_cli": {
+    "source_locked": true,
+    "passed": true,
+    "physical_phone": "NOT_RUN",
+    "reserve_extra": 32,
+    "peak_extra": 1,
+    "protected_offers": 4,
+    "shared_both_endpoints": true,
+    "refused": [
+      0,
+      0,
+      0
+    ],
+    "evicted": 0,
+    "pending": 0,
+    "reader_joined": 1,
+    "normal_client_allowed2_main_actual0_helper_actual1": true,
+    "game_helper_not_implemented": true
+  },
+  "apk_switch": {
+    "artifact": 17848867155,
+    "pass": true,
+    "modes": [
+      "Off",
+      "Stop",
+      "Off",
+      "Fixed6",
+      "Off"
+    ],
+    "udp_sizes": [
+      47,
+      1200,
+      1232
+    ],
+    "tcp_hash_eof": true,
+    "owned_stop_dns_restoration": true,
+    "fixed6_applied": true,
+    "source_seen_accepted": 21,
+    "parity_seen_accepted": 30,
+    "systematic_tun6": true,
+    "decoder_tun_failed": 0,
+    "raw_cpu_logs_available": false,
+    "mtu": [
+      1279,
+      1265,
+      1279
+    ]
+  },
+  "source_windows": "b600b5a6bd812929fd0ea1d36c342c0cee3866bb",
+  "run_windows": 51786343455,
+  "windows_build": {
+    "windows": 160097239268,
+    "linux": 160097239629,
+    "pass": true
+  },
+  "windows_functional": [
+    {
+      "mode": "normal",
+      "artifact": 17849556029,
+      "extra_calls": 0,
+      "extra_worked": 0
+    },
+    {
+      "mode": "fixed",
+      "artifact": 17848877889,
+      "extra_calls": 0,
+      "extra_worked": 0
+    },
+    {
+      "mode": "auto",
+      "artifact": 17848994488,
+      "extra_calls": 0,
+      "extra_worked": 0
+    },
+    {
+      "mode": "game2",
+      "artifact": 17849745291,
+      "extra_calls": 0,
+      "extra_worked": 0
+    },
+    {
+      "mode": "game2-fec",
+      "artifact": 17849666092,
+      "extra_calls": 7,
+      "extra_worked": 7,
+      "pump_service": 7,
+      "actual_rx_ns": 159100,
+      "extra_middle_net": 5,
+      "source_local_calls": 7,
+      "source_m4_calls": 13,
+      "process_cpu_pct_one_core": 25.139
+    },
+    {
+      "mode": "game4",
+      "artifact": 17848629259,
+      "extra_calls": 0,
+      "extra_worked": 0
+    },
+    {
+      "mode": "game4-fec",
+      "artifact": 17849830085,
+      "extra_calls": 0,
+      "extra_worked": 0
+    }
+  ],
+  "windows_all_functional": {
+    "pass": true,
+    "real_win_xdp_wsl2": true,
+    "physical_nic": "NOT_RUN",
+    "two_end_tcp_hash_eof": true,
+    "udp_business": true,
+    "owned_stop": true,
+    "ingress_full": 0,
+    "parse_errors": 0,
+    "pending": 0,
+    "pressure_scans": 0,
+    "udp_drops": 0,
+    "pressure_deferrals": 0,
+    "residual_budget_room_turns": 0,
+    "known_prefix_turns": 0,
+    "clean_worked": 0
+  },
+  "windows_pressure_old": {
+    "run": 51786343455,
+    "fixture_before_pressure": true,
+    "error": "WSL setup KeyError pps64",
+    "six_excluded": true
+  },
+  "note": "Exact native RX/inner candidate explicit1 functional; later selectors H3213 default true, no platform performance claim from short function tests."
+}
