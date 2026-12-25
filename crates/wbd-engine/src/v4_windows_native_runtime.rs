@@ -516,10 +516,12 @@ type SourceFrames=();
 pub(super) struct NativeReadyScheduler{
     carrier:&'static str,small_strict:bool,
     reordered_turns:u64,reordered_sources:u64,
+    h3218_priority:bool,h3218_reordered_turns:u64,
 }
 impl NativeReadyScheduler{
     pub(super) fn new(carrier:&'static str,small_strict:bool)->Self{
-        Self{carrier,small_strict,reordered_turns:0,reordered_sources:0}
+        Self{carrier,small_strict,reordered_turns:0,reordered_sources:0,
+            h3218_priority:self::rust_tcp::h3218_uplink_priority(),h3218_reordered_turns:0}
     }
     // Schedule the same already-admitted slots once, without waiting.
     #[inline]
@@ -543,10 +545,41 @@ impl NativeReadyScheduler{
         }
         // With no meaningful size distinction, retain the ordinary fair
         // pass. Each turn classifies keys in at most one scheduler.
-        if count==N{
+        let mut order=if count==N{
             ready_order(std::array::from_fn(|i|flow_key(source(i))),count)
-        }else{std::array::from_fn(|i|i)}
+        }else{std::array::from_fn(|i|i)};
+        if self.h3218_priority&&!self.small_strict&&count>1&&h3218_promote_ready(&mut order[..count],&source){
+            self.h3218_reordered_turns=self.h3218_reordered_turns.saturating_add(1);
+        }
+        order
     }
+}
+// Exactly one existing flow head may move, before PN/FEC or sealing. Treat
+// unknown/fragment predecessors as barriers unless both have strict,
+// disjoint identities. UDP must be sparse in the whole original batch.
+fn h3218_promote_ready<'a>(order:&mut [usize],source:&impl Fn(usize)->&'a [u8])->bool{
+    use crate::v4_ingress_fair::{flow_key,h3218_priority_key};
+    for at in 0..order.len(){
+        let ip=source(order[at]);
+        let Some(key)=h3218_priority_key(ip) else{continue};
+        let original=flow_key(ip);
+        if ip[9]==17{
+            let Some(flow)=original else{continue};
+            if order.iter().filter(|&&i|flow_key(source(i))==Some(flow)).count()!=1{continue}
+        }
+        if order[..at].iter().any(|&i|{
+            let prior=source(i);
+            let old=flow_key(prior);
+            let strict=h3218_priority_key(prior);
+            (original.is_some()&&old==original)||strict==Some(key)||(old.is_none()&&strict.is_none())
+        }){continue}
+        // Already at head: no further small flow gets a second priority seat.
+        if at==0{return false}
+        if !order[..at].iter().any(|&i|source(i).len()>256){return false}
+        order[..=at].rotate_right(1);
+        return true
+    }
+    false
 }
 impl Drop for NativeReadyScheduler{
     fn drop(&mut self){
@@ -556,6 +589,9 @@ impl Drop for NativeReadyScheduler{
             self.carrier,if self.small_strict{"small-strict"}else{"flow-fair"},
             self.reordered_turns,self.reordered_sources);
         let _=std::io::Write::write_all(&mut std::io::stderr().lock(),line.as_bytes());
+        if self.h3218_priority{
+            eprintln!("WBD_H3218_WIN_READY_STOP carrier={} small_strict={} promoted_turns={} promoted_sources={} stage=ready_before_seal",self.carrier,self.small_strict,self.h3218_reordered_turns,self.h3218_reordered_turns);
+        }
     }
 }
 pub(super) fn native_ready_scheduler_receipt(carrier:&str,small_strict:bool){
@@ -607,6 +643,11 @@ fn stage_sources(
              !tcp.as_ref().is_some_and(|t|t.pressure_scan_allowed(count))){break}
          if counters.stopping.load(Ordering::Acquire){break}
          if let Some(t)=tcp.as_mut(){
+             if captured<BATCH{if let Some(p)=t.take_priority_deferred(count,room){
+                 let len=p.len();sources[count][..len].copy_from_slice(&p);
+                 if trace_source{source_sample[count]=sampled_udp_source(&p).map(|id|(id,trace_wall_ns()));}
+                 source_len[count]=len;count+=1;continue
+             }}
              if room&&(captured==BATCH||!t.source_local_first(count)){
                  if let Some(p)=t.pop_tunnel(){
                      source_len[count]=p.len();generated[count]=Some(p);count+=1;
@@ -2242,7 +2283,7 @@ fn stage_sources(
      let (large_a,small_a,small_b,large_c)=(udp::<1400>(1),udp::<64>(1),udp::<64>(2),udp::<1400>(3));
      let ready=[large_a.as_slice(),small_a.as_slice(),small_b.as_slice(),large_c.as_slice()];
      let mut strict=NativeReadyScheduler::new("test",true);
-     let mut fair=NativeReadyScheduler::new("test",false);
+     let mut fair=NativeReadyScheduler::new("test",false);fair.h3218_priority=false;
      assert_eq!(strict.order::<16>(4,|i|ready[i])[..4],[2,0,1,3]);
      assert_eq!((strict.reordered_turns,strict.reordered_sources),(1,3));
      let one_flow=[large_a.as_slice(),small_a.as_slice()];
@@ -2253,6 +2294,32 @@ fn stage_sources(
      assert_eq!(strict.order::<3>(3,|i|all_large[i]),[0,2,1]);
      assert_eq!((strict.reordered_turns,strict.reordered_sources),(1,3));
      assert_eq!((fair.reordered_turns,fair.reordered_sources),(0,0));
+ }
+ #[cfg(test)]
+ #[test]
+ fn h3218_single_sparse_head_after_fair_order_and_unknown_barrier(){
+     let echo=[69,0,0,28,0,1,64,0,64,1,182,220,192,0,2,2,192,0,2,1,8,0,247,253,0,1,0,1];
+     let mut tcp=[0u8;1400];
+     tcp[0]=0x45;tcp[9]=6;tcp[2..4].copy_from_slice(&1400u16.to_be_bytes());
+     let mut large_udp=tcp;large_udp[9]=17;
+     let unknown=[0;64];
+     let mut q=NativeReadyScheduler::new("test",false);q.h3218_priority=true;
+     let ready=[tcp.as_slice(),large_udp.as_slice(),echo.as_slice(),echo.as_slice()];
+     assert_eq!(q.order::<16>(4,|i|ready[i])[..4],[2,0,1,3]);
+     assert_eq!(q.h3218_reordered_turns,1);
+     let udp=[69,0,0,32,0,1,64,0,64,17,182,200,192,0,2,2,192,0,2,1,18,52,1,187,0,12,99,221,1,2,3,4];
+     let sparse=[tcp.as_slice(),udp.as_slice(),large_udp.as_slice()];
+     assert_eq!(q.order::<16>(3,|i|sparse[i])[..3],[1,0,2]);
+     let repeated=[tcp.as_slice(),udp.as_slice(),udp.as_slice()];
+     assert_eq!(q.order::<16>(3,|i|repeated[i])[..3],[0,1,2]);
+     assert_eq!(q.h3218_reordered_turns,2);
+     let blocked=[tcp.as_slice(),unknown.as_slice(),echo.as_slice()];
+     assert_eq!(q.order::<16>(3,|i|blocked[i])[..3],[0,1,2]);
+     let one=[echo.as_slice(),tcp.as_slice(),echo.as_slice()];
+     assert_eq!(q.order::<16>(3,|i|one[i])[..3],[0,1,2]);
+     q.h3218_priority=false;
+     assert_eq!(q.order::<16>(4,|i|ready[i])[..4],[0,1,2,3]);
+     assert_eq!(q.h3218_reordered_turns,2);
  }
  #[cfg(feature="m0_v4_probe")]
  #[no_mangle]

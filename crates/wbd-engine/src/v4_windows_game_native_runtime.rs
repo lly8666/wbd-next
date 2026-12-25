@@ -696,6 +696,10 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
                 !(tcp_consumed>0||generated[..count].iter().any(Option::is_some))||
                 !tcp.pressure_scan_allowed(count)){break}
             if c.stop.load(Ordering::Acquire){return OK}
+            if captured<BATCH{if let Some(p)=tcp.take_priority_deferred(count,room){
+                let len=p.len();sources[count][..len].copy_from_slice(&p);
+                lengths[count]=len;count+=1;continue
+            }}
             if room&&(captured==BATCH||!tcp.source_local_first(count)){
                 if let Some(p)=tcp.pop_tunnel(){
                     lengths[count]=p.len();generated[count]=Some(p);count+=1;continue

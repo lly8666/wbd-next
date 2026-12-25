@@ -153,12 +153,16 @@ pub(crate) struct NormalTcp{
     middle_ready:VecDeque<Vec<u8>>,local_ready:VecDeque<Vec<u8>>,tunnel_ready:VecDeque<Vec<u8>>,
     source_turn:ServiceTurn,pressure_deferred:Option<Vec<u8>>,pressure_udp_drops:u64,pressure_scans:u64,
     pressure_rounds:crate::v4_ingress_fair::PressureRounds,pressure_deferrals:u64,pressure_qualified_turns:u64,
+    h3218_priority:bool,h3218_carry_promoted:u64,
     timer:DeadlineTimer,generation:u64,carrier:&'static str,
     local_attempts:u64,middle_attempts:u64,middle_copied:u64,parse_errors:u64,
     local_peak:usize,tunnel_peak:usize,
     middle_ack_attempts:u64,middle_ack_copied:u64,middle_batch_count:u64,middle_batch_packets:u64,middle_batch_max:usize,
     probe_next:Option<Instant>,
     mss_probe:Option<(u16,[u64;4],u64)>,rx_overlap:Option<RxOverlapAudit>,
+}
+pub(crate) fn h3218_uplink_priority()->bool{
+    std::env::var_os("WBD_H3218_UPLINK_PRIORITY").as_deref()==Some(std::ffi::OsStr::new("1"))
 }
 impl NormalTcp{
     #[cfg(test)]
@@ -185,6 +189,7 @@ impl NormalTcp{
         Ok((Self{owner,direct:None,mtu,inbox:Arc::clone(&inbox),
             middle_ready:VecDeque::new(),local_ready:VecDeque::new(),tunnel_ready:VecDeque::new(),source_turn:ServiceTurn::default(),pressure_deferred:None,pressure_udp_drops:0,pressure_scans:0,
             pressure_rounds:crate::v4_ingress_fair::PressureRounds::default(),pressure_deferrals:0,pressure_qualified_turns:0,
+            h3218_priority:h3218_uplink_priority(),h3218_carry_promoted:0,
             timer,generation,carrier,local_attempts:0,middle_attempts:0,middle_copied:0,parse_errors:0,
             local_peak:0,tunnel_peak:0,middle_ack_attempts:0,middle_ack_copied:0,middle_batch_count:0,middle_batch_packets:0,middle_batch_max:0,
             probe_next:std::env::var_os("WBD_M0_ACK_PROBE").map(|_|Instant::now()),mss_probe,
@@ -222,6 +227,18 @@ impl NormalTcp{
     // No new queue, timer or extra Wintun read at zero physical credit.
     pub(crate) fn pressure_scan_allowed(&self,staged:usize)->bool{
         self.pressure_deferred.is_none()&&self.can_accept()&&!self.settle_before_local(staged)
+    }
+    // Only an already-read, unchanged Tunnel datagram may take the first
+    // original source seat ahead of generated Middle. Never scan Wintun,
+    // bypass real source credit, or change the existing settle fence.
+    pub(crate) fn take_priority_deferred(&mut self,staged:usize,room:bool)->Option<Vec<u8>>{
+        if !self.h3218_priority||!room||staged!=0||!self.can_accept()||self.settle_before_local(staged)||
+            self.tunnel_ready.is_empty()||self.source_local_first(staged){return None}
+        crate::v4_ingress_fair::h3218_priority_key(self.pressure_deferred.as_deref()?)?;
+        let p=self.pressure_deferred.take()?;
+        self.source_turn.charge_promoted(WorkMeta::packet(WorkClass::Elastic,p.len(),None));
+        self.h3218_carry_promoted=self.h3218_carry_promoted.saturating_add(1);
+        Some(p)
     }
     pub(crate) fn take_pressure_deferred(&mut self)->Option<Vec<u8>>{self.pressure_deferred.take()}
     pub(crate) fn has_pressure_deferred(&self)->bool{self.pressure_deferred.is_some()}
@@ -422,6 +439,7 @@ impl Drop for NormalTcp{
             self.generation,self.local_attempts,self.middle_attempts,self.middle_copied,q.dropped,self.parse_errors,
             self.local_peak,self.tunnel_peak,self.local_ready.len(),self.tunnel_ready.len(),self.middle_ready.len()+q.middle.len());
         eprintln!("WBD_M0_WORK_SOURCE_STOP carrier={} work={:?} pressure_scans={} udp_drops={} deferred={} pressure_deferrals={} pressure_qualified_turns={}",self.carrier,self.source_turn.work(),self.pressure_scans,self.pressure_udp_drops,u8::from(self.pressure_deferred.is_some()),self.pressure_deferrals,self.pressure_qualified_turns);
+        if self.h3218_priority{eprintln!("WBD_H3218_WIN_CARRY_STOP carrier={} promoted={} stage=source_before_seal",self.carrier,self.h3218_carry_promoted);}
         eprintln!("WBD_WIN_TCP_SERVICE_STOP ack_attempts={} ack_copied={} batches={} packets={} batch_max={}",
             self.middle_ack_attempts,self.middle_ack_copied,self.middle_batch_count,self.middle_batch_packets,self.middle_batch_max);
         if let Some((_,b,bytes))=self.mss_probe {
@@ -565,6 +583,28 @@ mod tests{
         owner.middle_ready.clear();
         assert!(!owner.settle_before_local(BATCH));
         assert_eq!(owner.parse_errors,0);
+    }
+    #[test]
+    fn h3218_carry_preserves_credit_fence_and_bulk_turn(){
+        let echo=vec![69,0,0,28,0,1,64,0,64,1,182,220,192,0,2,2,192,0,2,1,8,0,247,253,0,1,0,1];
+        let (mut owner,_)=NormalTcp::new(1389,1).unwrap();
+        owner.h3218_priority=true;
+        owner.pressure_deferred=Some(echo.clone());
+        owner.tunnel_ready.push_back(vec![0;1400]);
+        assert!(owner.take_priority_deferred(0,false).is_none());
+        assert!(owner.take_priority_deferred(1,true).is_none());
+        owner.local_ready.resize(LOCAL_SOFT,vec![]);
+        assert!(owner.take_priority_deferred(0,true).is_none());
+        owner.local_ready.clear();
+        owner.h3218_priority=false;
+        assert!(owner.take_priority_deferred(0,true).is_none());
+        owner.h3218_priority=true;
+        assert_eq!(owner.take_priority_deferred(0,true),Some(echo));
+        assert!(!owner.source_local_first(1));
+        assert!(owner.take_priority_deferred(0,true).is_none());
+        assert_eq!(owner.h3218_carry_promoted,1);
+        assert_eq!(owner.pop_tunnel().unwrap().len(),1400);
+        assert_eq!(owner.source_turn.work(),[3,0,2]);
     }
     #[test]
     fn native_one_shot_timer_signals_real_deadline(){

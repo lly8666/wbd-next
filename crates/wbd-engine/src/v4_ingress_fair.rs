@@ -10,6 +10,31 @@ pub(crate) fn flow_key(ip:&[u8])->Option<[u8;13]>{
     Some(k)
 }
 
+
+// H3218: strict structural recognition only for optional uplink scheduling.
+// No new admission authority/checksum policy: the original TUN/state/FEC
+// paths still perform their existing validation. Unknown/options/fragments
+// conservatively stop a priority scan. UDP key matches original flow_key.
+fn h3218_order_key(ip:&[u8])->Option<[u8;13]>{
+    if ip.len()<20||ip[0]!=0x45||usize::from(u16::from_be_bytes([ip[2],ip[3]]))!=ip.len()
+        ||u16::from_be_bytes([ip[6],ip[7]])&0xbfff!=0{return None}
+    let p=&ip[20..];
+    match ip[9]{
+        17 if p.len()>=8&&usize::from(u16::from_be_bytes([p[4],p[5]]))==p.len()=>flow_key(ip),
+        6 if p.len()>=20&&usize::from(p[12]>>4)*4>=20&&usize::from(p[12]>>4)*4<=p.len()=>flow_key(ip),
+        1 if p.len()>=8&&matches!(p[0],0|8)&&p[1]==0=>{
+            let mut k=[0;13];k[0]=1;k[1..9].copy_from_slice(&ip[12..20]);
+            k[9..11].copy_from_slice(&p[..2]);k[11..13].copy_from_slice(&p[4..6]);
+            Some(k)
+        }
+        _=>None
+    }
+}
+pub(crate) fn h3218_priority_key(ip:&[u8])->Option<[u8;13]>{
+    if ip.len()>256||!matches!(ip.get(9).copied(),Some(1|17)){return None}
+    h3218_order_key(ip)
+}
+
 // Wintun owns the unread ring, so only already-ready packets can be
 // reordered. At a full service quantum, interleave flows by occurrence
 // rank; preserve each flow's FIFO. No drop, waiting, allocation or priority
@@ -73,12 +98,24 @@ pub(crate) fn source_class(ip:&[u8])->WorkClass{
     if ip.len()>=20&&ip[0]>>4==4&&ip[0]&15>=5&&ip[9]==17{WorkClass::Elastic}else{WorkClass::Local}
 }
 #[derive(Clone,Copy,Debug)]
-pub(crate) struct WorkMeta{pub(crate) class:WorkClass,pub(crate) cost:usize,key:Option<[u8;13]>}
+pub(crate) struct WorkMeta{pub(crate) class:WorkClass,pub(crate) cost:usize,key:Option<[u8;13]>,h3218_flags:u8}
 impl WorkMeta{
+    fn h3218_order(self)->Option<[u8;13]>{if self.h3218_flags&1!=0{self.key}else{None}}
+    fn h3218_small(self)->bool{self.h3218_flags&2!=0}
     pub(crate) fn packet(class:WorkClass,len:usize,key:Option<[u8;13]>)->Self{
-        Self{class,cost:1+len.div_ceil(1024),key}
+        Self{class,cost:1+len.div_ceil(1024),key,h3218_flags:0}
     }
     pub(crate) fn source(ip:&[u8])->Self{Self::packet(source_class(ip),ip.len(),flow_key(ip))}
+    pub(crate) fn h3218_source(ip:&[u8])->Self{
+        let mut meta=Self::source(ip);
+        if let Some(k)=h3218_order_key(ip){
+            // Only Local ICMP gets a new identity; the pre-existing UDP
+            // admission key is unchanged, even for malformed UDP.
+            meta.key=Some(k);
+            meta.h3218_flags=1+2*u8::from(ip.len()<=256&&matches!(k[0],1|17));
+        }
+        meta
+    }
 }
 // A class consumes a bounded quantum of actual service work, then rotates.
 // Empty classes lend their entire unused service immediately. One jumbo
@@ -99,6 +136,9 @@ impl ServiceTurn{
         self.spent+=meta.cost;
         if self.spent>=24{self.next=(i+1)%3;self.spent=0;}
     }
+    // A single already-read promoted Windows source consumes real work but
+    // cannot move the original service-turn cursor or reset its debt.
+    pub(crate) fn charge_promoted(&mut self,meta:WorkMeta){self.work[meta.class as usize]+=meta.cost as u64;}
     pub(crate) fn work(&self)->[u64;3]{self.work}
 }
 
@@ -135,6 +175,7 @@ pub(crate) mod mailbox{
         ready:[VecDeque<Item<T>>;3],middle_fair:Option<MiddleFair<T>>,count:usize,live:bool,turn:ServiceTurn,
         peak:usize,admitted:[u64;3],served:[u64;3],refused:[u64;3],evicted:u64,prefix_calls:u64,prefix_items:u64,
         elastic_extra_peak:usize,elastic_extra_offers:u64,
+        priority_next:[u64;3],priority_scans:u64,priority_pops:[u64;3],priority_bypass_max:usize,
     }
     impl<T> State<T>{
         fn class_ready(&self,i:usize)->bool{if i==WorkClass::Middle as usize{if let Some(f)=self.middle_fair.as_ref(){return f.ready()}}!self.ready[i].is_empty()}
@@ -147,7 +188,7 @@ pub(crate) mod mailbox{
         capacity:usize,elastic_extra:usize,meta:fn(&T)->WorkMeta,state:Mutex<State<T>>,senders:AtomicUsize,wake:Condvar,
         elastic_ready:AtomicBool,
         // Only scheduling hint; exact queue count remains under original lock.
-        count_hint:Option<AtomicUsize>,
+        count_hint:Option<AtomicUsize>,priority:bool,
     }
     impl<T> Shared<T>{
         fn offer(&self,meta:WorkMeta,make:impl FnOnce()->T)->Result<(),OfferError>{
@@ -203,11 +244,44 @@ pub(crate) mod mailbox{
         }
         fn pop(&self,s:&mut State<T>)->Option<T>{
             let class=s.turn.choose(s.ready_flags())?;
+            let i=class as usize;
+            // Only the ORIGINAL selected class, at most one inspection/
+            // expedited dequeue per 24 actual work of that class. Unknown
+            // or fragment is a conservative barrier; no scan beyond 32.
+            if self.priority&&class!=WorkClass::Middle&&s.ready[i].len()>1&&s.turn.work()[i]>=s.priority_next[i]{
+                s.priority_next[i]=s.turn.work()[i].saturating_add(24);
+                s.priority_scans+=1;
+                let q=&s.ready[i];
+                let eligible=q.iter().take(32).take_while(|p|p.meta.h3218_order().is_some()).count();
+                // If the head itself is latency-sensitive, do not bypass it.
+                if eligible>1&&(class==WorkClass::Elastic||!q[0].meta.h3218_small()){
+                    let head=q[0].meta.h3218_order().unwrap();
+                    let selected=(1..eligible).find(|&j|{
+                        let m=q[j].meta;
+                        let k=m.h3218_order().unwrap();
+                        if !m.h3218_small()||k==head||q.iter().take(j).any(|p|p.meta.h3218_order()==Some(k)){return false}
+                        // Elastic UDP: only a singleton observed flow-head
+                        // behind a repeatedly represented head in this window.
+                        if class==WorkClass::Elastic{
+                            q.iter().take(eligible).filter(|p|p.meta.h3218_order()==Some(k)).count()==1&&
+                            q.iter().take(eligible).filter(|p|p.meta.h3218_order()==Some(head)).count()>=2
+                        }else{k[0]==1}
+                    });
+                    if let Some(j)=selected{
+                        let item=s.ready[i].remove(j).unwrap();
+                        s.priority_pops[i]+=1;s.priority_bypass_max=s.priority_bypass_max.max(j);
+                        return Some(self.finish_pop(s,class,item));
+                    }
+                }
+            }
             Some(self.pop_selected(s,class))
         }
         fn pop_selected(&self,s:&mut State<T>,class:WorkClass)->T{
-            let i=class as usize;
             let item=s.pop(class).unwrap();
+            self.finish_pop(s,class,item)
+        }
+        fn finish_pop(&self,s:&mut State<T>,class:WorkClass,item:Item<T>)->T{
+            let i=class as usize;
             if class==WorkClass::Elastic&&s.ready[i].is_empty(){self.elastic_ready.store(false,Ordering::Relaxed);}
             s.count-=1;s.served[i]+=1;s.turn.charge(item.meta);
             if let Some(hint)=&self.count_hint{hint.store(s.count,Ordering::Relaxed);}
@@ -225,11 +299,14 @@ pub(crate) mod mailbox{
     pub(crate) fn channel<T>(cap:usize,meta:fn(&T)->WorkMeta)->(WorkTx<T>,WorkRx<T>){channel_with_middle_fair(cap,meta,false)}
     pub(crate) fn channel_with_middle_fair<T>(cap:usize,meta:fn(&T)->WorkMeta,fair:bool)->(WorkTx<T>,WorkRx<T>){channel_with_elastic_reserve(cap,meta,fair,0)}
     pub(crate) fn channel_with_elastic_reserve<T>(cap:usize,meta:fn(&T)->WorkMeta,fair:bool,elastic_extra:usize)->(WorkTx<T>,WorkRx<T>){
+        channel_with_uplink_priority(cap,meta,fair,elastic_extra,false)
+    }
+    pub(crate) fn channel_with_uplink_priority<T>(cap:usize,meta:fn(&T)->WorkMeta,fair:bool,elastic_extra:usize,priority:bool)->(WorkTx<T>,WorkRx<T>){
         assert!(cap>=8);
         assert!(elastic_extra<=128);
         let use_hint=std::env::var_os("WBD_H3179_MAILBOX_BATCH").as_deref()==Some(std::ffi::OsStr::new("1"))||std::env::var_os("WBD_H3179_ALL_MIDDLE").as_deref()==Some(std::ffi::OsStr::new("1"));
-        let s=Arc::new(Shared{capacity:cap,elastic_extra,meta,senders:AtomicUsize::new(1),wake:Condvar::new(),elastic_ready:AtomicBool::new(false),count_hint:use_hint.then(||AtomicUsize::new(0)),
-            state:Mutex::new(State{ready:std::array::from_fn(|_|VecDeque::new()),middle_fair:fair.then(MiddleFair::new),count:0,live:true,turn:ServiceTurn::default(),peak:0,admitted:[0;3],served:[0;3],refused:[0;3],evicted:0,prefix_calls:0,prefix_items:0,elastic_extra_peak:0,elastic_extra_offers:0})});
+        let s=Arc::new(Shared{capacity:cap,elastic_extra,meta,senders:AtomicUsize::new(1),wake:Condvar::new(),elastic_ready:AtomicBool::new(false),count_hint:use_hint.then(||AtomicUsize::new(0)),priority,
+            state:Mutex::new(State{ready:std::array::from_fn(|_|VecDeque::new()),middle_fair:fair.then(MiddleFair::new),count:0,live:true,turn:ServiceTurn::default(),peak:0,admitted:[0;3],served:[0;3],refused:[0;3],evicted:0,prefix_calls:0,prefix_items:0,elastic_extra_peak:0,elastic_extra_offers:0,priority_next:[0;3],priority_scans:0,priority_pops:[0;3],priority_bypass_max:0})});
         (WorkTx::Work(s.clone()),WorkRx::Work(s))
     }
     impl<T> Clone for WorkTx<T>{
@@ -247,6 +324,10 @@ pub(crate) mod mailbox{
     }
     impl<T> WorkTx<T>{
         pub(crate) fn is_work(&self)->bool{matches!(self,Self::Work(_))}
+        pub(crate) fn source_meta(&self,ip:&[u8],bytes:usize)->WorkMeta{
+            let mut meta=if matches!(self,Self::Work(s) if s.priority){WorkMeta::h3218_source(ip)}else{WorkMeta::source(ip)};
+            meta.cost=1+bytes.div_ceil(1024);meta
+        }
         pub(crate) fn offer(&self,meta:WorkMeta,make:impl FnOnce()->T)->Result<(),OfferError>{
             match self{Self::Work(s)=>s.offer(meta,make),Self::Fifo(_)=>unreachable!("work admission on legacy FIFO")}
         }
@@ -317,6 +398,7 @@ pub(crate) mod mailbox{
             let mut q=s.state.lock().unwrap();q.live=false;
             eprintln!("WBD_M0_WORK_CREDIT_STOP capacity={} peak={} admitted={:?} served={:?} refused={:?} udp_evicted={} pending={} work={:?}",
                 s.capacity+s.elastic_extra,q.peak,q.admitted,q.served,q.refused,q.evicted,q.count,q.turn.work());
+            if s.priority{eprintln!("H3218_UPLINK_SHARED_PRIORITY_STOP scans={} pops={:?} max_bypass={}",q.priority_scans,q.priority_pops,q.priority_bypass_max);}
             if s.elastic_extra!=0{eprintln!("H3188_ELASTIC_RESERVE base={} extra={} peak_extra={} protected_offers={}",s.capacity,s.elastic_extra,q.elastic_extra_peak,q.elastic_extra_offers);}
             if let Some(hint)=&s.count_hint{eprintln!("H3179_MAILBOX count_hint=true prefix_calls={} prefix_items={}",q.prefix_calls,q.prefix_items);hint.store(0,Ordering::Relaxed);}
             if let Some(f)=q.middle_fair.take(){eprintln!("H3180_MIDDLE_FAIR peak_flows={} peak_depth={} pops={} multi_pops={} pending_flows={}",f.peak_flows,f.peak_depth,f.pops,f.multi_pops,f.active.len());drop(f);}
@@ -540,5 +622,73 @@ mod qos_ready_tests{
         let mut x=[row(1,1400,0),row(1,1400,1),row(2,100,2),row(2,100,3),row(3,1000,4)];
         schedule_ready(&mut x,false,|p|p.0);
         assert_eq!(x.map(|p|p.1),[0,2,4,3,1]);
+    }
+}
+
+#[cfg(test)]
+mod h3218_priority_tests{
+    use super::*;
+    fn packet(proto:u8,n:usize,id:u8,seq:u8)->Vec<u8>{
+        let mut p=vec![0u8;n];p[0]=0x45;p[2..4].copy_from_slice(&(n as u16).to_be_bytes());p[8]=64;p[9]=proto;p[12]=10;p[16]=20;
+        match proto{
+            1=>{p[20]=8;p[24]=id;p[27]=seq;},
+            17=>{p[20]=id;p[22]=1;p[24..26].copy_from_slice(&((n-20) as u16).to_be_bytes());p[28]=seq;},
+            6=>{p[20]=id;p[22]=1;p[32]=0x50;},
+            _=>{},
+        }
+        p
+    }
+    #[test]
+    fn promoted_work_does_not_advance_normal_cursor(){
+        let mut t=ServiceTurn::default();
+        t.charge(WorkMeta::packet(WorkClass::Middle,1024,None));
+        let before=t.choose([true,true,true]);let spent=t.spent;
+        t.charge_promoted(WorkMeta::packet(WorkClass::Elastic,64,None));
+        assert_eq!(t.choose([true,true,true]),before);assert_eq!(t.spent,spent);
+        assert_eq!(t.work(),[2,0,2]);
+    }
+    #[test]
+    fn exact_priority_keys_reject_uncertain_and_preserve_udp_identity(){
+        let u=packet(17,64,3,1);assert_eq!(h3218_priority_key(&u),flow_key(&u));
+        let a=packet(1,84,3,1);let b=packet(1,84,3,2);
+        assert_eq!(h3218_priority_key(&a),h3218_priority_key(&b));
+        assert_ne!(h3218_priority_key(&a),h3218_priority_key(&packet(1,84,4,2)));
+        assert_ne!(h3218_priority_key(&a),h3218_priority_key(&u));
+        assert!(h3218_priority_key(&packet(6,64,3,1)).is_none());
+        assert!(h3218_priority_key(&packet(17,300,3,1)).is_none());
+        let mut bad=u.clone();bad[6]=0x20;assert!(h3218_priority_key(&bad).is_none());
+        bad=u.clone();bad[25]=0;assert!(h3218_priority_key(&bad).is_none());
+        bad=u.clone();bad[3]=63;assert!(h3218_priority_key(&bad).is_none());
+        bad=a.clone();bad[21]=1;assert!(h3218_priority_key(&bad).is_none());
+        bad=a.clone();bad[20]=3;assert!(h3218_priority_key(&bad).is_none());
+        bad=a.clone();bad[0]=0x46;assert!(h3218_priority_key(&bad).is_none());
+        for n in 0..28{assert!(h3218_priority_key(&a[..n]).is_none());}
+    }
+    #[cfg(any(target_os="linux",target_os="android"))]
+    #[test]
+    fn original_class_quantum_and_fifo_safe_priority(){
+        use super::mailbox::channel_with_uplink_priority;
+        fn meta(p:&Vec<u8>)->WorkMeta{WorkMeta::h3218_source(p)}
+        // Default remains original class FIFO even if metadata supplied.
+        let bulk=packet(6,500,1,0);let ping=packet(1,84,4,1);
+        for enabled in [false,true]{
+            let (t,r)=channel_with_uplink_priority(64,meta,false,32,enabled);
+            t.try_send(bulk.clone()).unwrap();t.try_send(ping.clone()).unwrap();
+            assert_eq!(r.try_recv().unwrap(),if enabled{ping.clone()}else{bulk.clone()});
+            assert_eq!(r.try_recv().unwrap(),if enabled{bulk.clone()}else{ping.clone()});
+        }
+        // Unknown barrier and earlier same-flow large datagram cannot be skipped.
+        let (t,r)=channel_with_uplink_priority(64,meta,false,32,true);
+        t.try_send(bulk.clone()).unwrap();t.try_send(packet(2,64,1,0)).unwrap();
+        t.try_send(ping.clone()).unwrap();assert_eq!(r.try_recv().unwrap(),bulk);
+        let (t,r)=channel_with_uplink_priority(64,meta,false,32,true);
+        t.try_send(packet(1,500,4,0)).unwrap();t.try_send(ping.clone()).unwrap();
+        assert_eq!(r.try_recv().unwrap().len(),500);
+        // Same-flow UDP order and one singleton promotion under real competition.
+        let (t,r)=channel_with_uplink_priority(64,meta,false,32,true);
+        for i in 0..16{t.try_send(packet(17,64,1,i)).unwrap();}
+        t.try_send(packet(17,64,2,99)).unwrap();t.try_send(packet(17,64,1,16)).unwrap();
+        assert_eq!(r.try_recv().unwrap()[28],99);
+        for i in 0..17{assert_eq!(r.try_recv().unwrap()[28],i);}
     }
 }

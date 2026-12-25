@@ -3503,7 +3503,8 @@ pub extern "C" fn wbd_m0_embedded_go_game_group_shared_tun_bind(
     let inbox_slots=shared_tun_product_inbox_slots();
     eprintln!("M0_PLAN029_NATIVE_INBOX_BOUND role={} generation={} slots={} probe_only=0 flow_fair=1",if g.server{"server"}else{"client"},generation,inbox_slots);
     let elastic_extra=h3206_shared_elastic_reserve(false);
-    let (sender,receiver)=if elastic_extra!=0{work_mailbox::channel_with_elastic_reserve(inbox_slots,ingress_work_meta,false,elastic_extra)}else{work_mailbox::channel(inbox_slots,ingress_work_meta)};
+    let priority=!g.server&&std::env::var_os("WBD_H3218_UPLINK_PRIORITY").as_deref()==Some(std::ffi::OsStr::new("1"));
+    let (sender,receiver)=if priority{eprintln!("H3218_UPLINK_SHARED_PRIORITY_START carrier=game role=client");work_mailbox::channel_with_uplink_priority(inbox_slots,ingress_work_meta_uplink_priority,false,elastic_extra,true)}else if elastic_extra!=0{work_mailbox::channel_with_elastic_reserve(inbox_slots,ingress_work_meta,false,elastic_extra)}else{work_mailbox::channel(inbox_slots,ingress_work_meta)};
     g.shared_tun=Some(SharedTunSession{
         router:router_handle,generation,ip,authenticated_lease:lease,
         alive:Arc::new(AtomicBool::new(true)),sender,
@@ -4638,6 +4639,14 @@ fn ingress_work_meta(p:&OriginalTunIngress)->WorkMeta{
     }
 }
 #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+fn ingress_work_meta_uplink_priority(p:&OriginalTunIngress)->WorkMeta{
+    match p{
+        OriginalTunIngress::Shared(p)=>WorkMeta::h3218_source(p.as_slice()),
+        OriginalTunIngress::Jumbo(bytes)=>WorkMeta::h3218_source(bytes),
+        _=>ingress_work_meta(p),
+    }
+}
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 fn ingress_work_meta_middle_fair(p:&OriginalTunIngress)->WorkMeta{
     if let OriginalTunIngress::MiddleTcp(bytes,_)=p{
         WorkMeta::packet(WorkClass::Middle,bytes.len(),crate::v4_ingress_fair::flow_key(bytes))
@@ -4982,7 +4991,7 @@ fn enqueue_shared_tun_flow<F:FnOnce()->OriginalTunIngress>(
     // Classify before the closure copies or transfers a TUN buffer.
     if route.send.is_work(){
         if let Some(old)=pending.remove(&key){d.retired+=old.packets.len() as u64;}
-        let meta=fair_ip.map(|ip|WorkMeta::packet(fair::source_class(ip),bytes,fair::flow_key(ip)))
+        let meta=fair_ip.map(|ip|route.send.source_meta(ip,bytes))
             .unwrap_or_else(||WorkMeta::packet(WorkClass::Local,bytes,None));
         match route.send.offer(meta,make){
             Ok(())=>{d.delivered+=1;if let Some(w)=&route.native_tcp{w.wake.signal()}},
@@ -6119,7 +6128,8 @@ pub extern "C" fn wbd_m0_embedded_go_shared_tun_bind(
         if e.server_side{"server"}else{"client"},e.generation,inbox_slots);
     let middle_fair=e.server_side&&cfg!(target_os="linux")&&std::env::var_os("WBD_H3180_FLOW_FAIR").as_deref()==Some(std::ffi::OsStr::new("1"))&&std::env::var_os("WBD_H3174_SHARDS").as_deref()==Some(std::ffi::OsStr::new("1"))&&server_cpu::owner_split_mode_is("A");
     let elastic_extra=h3206_shared_elastic_reserve(true);
-    let (sender,receiver)=if elastic_extra!=0{work_mailbox::channel_with_elastic_reserve(inbox_slots,if middle_fair{ingress_work_meta_middle_fair}else{ingress_work_meta},middle_fair,elastic_extra)}
+    let priority=!e.server_side&&std::env::var_os("WBD_H3218_UPLINK_PRIORITY").as_deref()==Some(std::ffi::OsStr::new("1"));
+    let (sender,receiver)=if priority{eprintln!("H3218_UPLINK_SHARED_PRIORITY_START carrier=normal role=client");work_mailbox::channel_with_uplink_priority(inbox_slots,ingress_work_meta_uplink_priority,false,elastic_extra,true)}else if elastic_extra!=0{work_mailbox::channel_with_elastic_reserve(inbox_slots,if middle_fair{ingress_work_meta_middle_fair}else{ingress_work_meta},middle_fair,elastic_extra)}
         else if middle_fair{work_mailbox::channel_with_middle_fair(inbox_slots,ingress_work_meta_middle_fair,true)}else{work_mailbox::channel(inbox_slots,ingress_work_meta)};
     e.shared_tun=Some(SharedTunSession{
         router:router_handle,generation:e.generation,ip,authenticated_lease:lease,

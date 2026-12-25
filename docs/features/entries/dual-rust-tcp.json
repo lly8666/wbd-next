@@ -198,7 +198,8 @@
     "完整旧卡与历史验证见 docs/devlog/M0/20261216-H2960-CORE-FEATURE-CARDS-ARCHIVE.json；当前完整 GUI 资格须单独验收。",
     "H2963 new defaults and Game two-flight candidate NOT_RUN at commit; actual native modes, P2 copied rows and Linux XDP_OPTIONS require new-source evidence. Physical zero-copy unverified. docs/devlog/M0/20261216-M0-H2963-P2-ZEROCOPY-DEFAULT.md",
     "H2989 exact committed source native builds and reverse HTTP A/B NOT_RUN at freeze; no physical Speedtest or sustained weak-network/CPU qualification.",
-    "H3005 仅受控功能 23+1；外层原生 IPv6、内层 IPv4。非物理网卡、在线切换或性能证明。"
+    "H3005 仅受控功能 23+1；外层原生 IPv6、内层 IPv4。非物理网卡、在线切换或性能证明。",
+    "H3218 client uplink bounded sparse source service is an explicit experimental opt-in only; unit and actual weak-link performance qualification pending. No default promotion. docs/devlog/M0/H3218-BOUNDED-CLIENT-UPLINK-PRIORITY.md"
   ],
   "promotion": null
 }
