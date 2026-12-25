@@ -1,0 +1,8 @@
+# H3162 A5 overlap in naturally granted output under debt
+H3161 monitored evaluation: H3159 highPPS hint was not selected (eight same-run pairs, actual 39.06kpps), H3160 actual two-lease physical-role handoff passed four paired functional receipts, separate frozen source, no unconditional throughput claim. Exact raw evidence stored H3161-CPU-EVAL-RESULT.json. A4 1/2/4/8/16-flow ladder exposes severe local GE20 work admission pressure at 4+ flows. A4 helper work drops below 1% core; main CPU and kernel busy, no FEC pressure or L4 full in the scoped rows. This does not isolate inner TCP state cost; do not duplicate the state owner or change shared wire/FEC/PN/ACK/timing semantics on that assumption.
+
+A5 starts from exact A4 product code (restore separate physical-role candidate; hint already separate). On actual ingress debt, retain the original fair inline/output choice and do not break the turn early. If this choice naturally already staged ready output, helper may consume the unused original bounded TCP prefix while carrier works; same original 16-event cap and A4 extra readiness skip. Low-pressure A4 unchanged, default off, no extra queue, threads, rate or protocol change. Count actual debt overlap jobs. Four paired independent native GE20 N8 Actions with A4 base, A4 on, A5 on, plus capped 8x20 and 2x80 Mbps A4 comparison to separate count from total offered load. Same business-window CPU monitoring, all data retained and actual send pacing/flow overlap checked. No claim of per-flow worker sharding or qualification before evidence.
+
+```feature-impact
+{"kind":"updated","ids":["dual-rust-tcp"],"reason":"Record H3159/H3160/H3161 scope and trial A5 optional original-order overlap under observed high flow-count debt."}
+```

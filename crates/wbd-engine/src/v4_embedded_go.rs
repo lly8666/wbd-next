@@ -9064,8 +9064,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
     let tx_cpu=e.shared_tun.as_ref().and_then(|sh|sh.tx_cpu.clone());
     let Ok(tx)=thread::Builder::new().name("wbd-original-m4-tx".into())
         .spawn(move||{
-            let split_role=tx_cpu.clone();
-            let mut split=tx_cpu.as_ref().and_then(|cpu|cpu.helper("A")).and_then(|init|
+            let split=tx_cpu.as_ref().and_then(|cpu|cpu.helper("A")).and_then(|init|
                 crate::h3154_worker::Helper::start("wbd-tcp-ready",init,|(mut o,mut frames):(Box<NativeTcpOwner>,Vec<Vec<u8>>)|{
                     let mut out=NativeTcpOutput::default();
                     let mut errors=0;
@@ -9085,14 +9084,12 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                     let result=o.finish_middle_turn().and_then(|_|if skip_ready{Ok(NativeTcpOutput::default())}else{o.ready_turn(false)});
                     (o,frames,out,result,errors,skip_ready)
                 }));
-            if split.is_none(){if let Some(role)=split_role.as_ref(){role.release_helper();}}
-            let split_started=split.is_some();
-            let mut split_revoked=false;
             let mut split_work=0usize;
             let mut split_inputs=0usize;
             let mut split_pressure=false;
             let mut split_pressure_turns=0u64;
             let mut split_skipped_ready=0u64;
+            let mut split_debt_overlap_jobs=0u64;
             let mut split_frames=Vec::<Vec<u8>>::new();
             let mut cpu=tx_cpu.map(|a|a.pin(generation,"normal"));
             let cpu_origin=owner_thread_cpu_ns();
@@ -9218,12 +9215,6 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                 pending_peak=pending_peak.max(pending.len());
             };
             'native_tx: while !stop_tx.load(Ordering::Acquire){
-                // No exclusive helper job is in flight at this existing turn boundary.
-                // A newly placed primary may reclaim only a speculative helper core.
-                if split.is_some()&&split_role.as_ref().is_some_and(|role|!role.helper_permitted()){
-                    split.take();split_revoked=true;
-                    eprintln!("H3154_HELPER_REVOKED role=primary_reclaimed");
-                }
                 if let Some(logical)=&native_tcp_logical{
                     if logical.is_active(generation){
                         if native_tcp_owner.is_none(){
@@ -9365,10 +9356,10 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                         // A failed try_recv immediately falls through to output.
                         // A: keep the remaining ingress quantum for the helper once
                         // there is enough output for a useful overlap. Never wait to fill.
-                        let parallel=split.is_some()&&native_m4_clock&&middle_ingress.is_none()
+                        let overlap_ready=split.is_some()&&native_m4_clock&&middle_ingress.is_none()
                             &&wakeup_shared.is_none()&&deferred_shared.is_none()
-                            &&!split_pressure&&input_turns<32&&tx_pending.len()+tcp_out.len()>=8;
-                        split_budget=if parallel{(32-input_turns).min(16)}else{0};
+                            &&input_turns<32&&tx_pending.len()+tcp_out.len()>=8;
+                        let parallel=overlap_ready&&!split_pressure;
                         let output_first = parallel||if middle_ingress.is_some(){
                             // Alternate actual ready work, not a priority or a rate cap.
                             prefer_generated||input_empty||input_turns>=32||tcp_out.len()>=64
@@ -9384,6 +9375,11 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                                 (elastic_turn&&!tcp_out.is_empty()&&source_turn.choose([true,false,true])==Some(WorkClass::Middle))||
                                 (trial_ready4&&input_turns==0&&staged_tcp<4)
                         };
+                        // A5: on debt, do NOT override the original fair source order
+                        // or break the inline turn early. If that original order has
+                        // naturally chosen already-ready output, the helper may use
+                        // remaining original ingress seats while the carrier works.
+                        split_budget=if overlap_ready&&output_first{(32-input_turns).min(16)}else{0};
                         // L6: one existing ready TUN quantum at the start
                         // of the owner turn, even with generated TCP output.
                         // Do not create a queue or wait for a packet. An empty
@@ -9893,6 +9889,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                     }
                 }
                 let borrowed=overlap.is_some()&&native_tcp_owner.is_none();
+                if borrowed&&split_pressure{split_debt_overlap_jobs+=1;}
                 let result=background_tun_once(
                     &tx_cell,&tun,&stop_tx,ifindex,&tx_ifname,&mut tx_storage,
                     split_ingress,&mut tx_pending,&mut tx_prefetched,
@@ -10009,7 +10006,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
             if direct_tun.is_some(){eprintln!("WBD_M0_ARCH_L3_STOP reads={} turns={} no_credit={} sole_source_reader=1",direct_reads,direct_turns,direct_no_credit);}
             if direct_ready_first{eprintln!("WBD_M0_ARCH_L6_STOP reads_with_generated_output={}",direct_with_output);}
             if xsk_credit_enabled{eprintln!("WBD_M0_ARCH_L7_STOP min_credit={} limited_turns={} zero_turns={} ring_wait={} cq_wait={} source_limited={}",credit_min,credit_limited,credit_zero,credit_ring_wait,credit_cq_wait,credit_source_limited);}
-            if split_started{eprintln!("H3154_TCP output_frames={split_work} inputs={split_inputs} pressure_turns={split_pressure_turns} skipped_ready={split_skipped_ready} role_revoked={}",u8::from(split_revoked));}
+            if split.is_some(){eprintln!("H3154_TCP output_frames={split_work} inputs={split_inputs} pressure_turns={split_pressure_turns} skipped_ready={split_skipped_ready} debt_overlap_jobs={split_debt_overlap_jobs}");}
             if dual_tcp{
                 eprintln!("WBD_M0_WORK_SOURCE_STOP carrier=normal work={:?}",source_turn.work());
             if h2836_split_ingress(){eprintln!("WBD_M0_H2836_SPLIT_STOP middle_dequeued={} local_dequeued={} generated_staged={}",split_middle_dequeued,split_local_dequeued,split_generated_staged);}
