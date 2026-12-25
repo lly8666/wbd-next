@@ -1,0 +1,8 @@
+# H3197 P1 real results — original full actor not selected
+
+Exact source 77469c1e0face45ffd96111d3cf344b331b05c17; native dual build 51770525073 success. Four same-runner action IDs 51771177908, 51771177880, 51771182927, 51771182842 all completed success. 32/32 exact application bytes/hash/EOF, valid UDP offers/socket counters, paired A4+reserve32, native token clocks. Actor real pin and copied M4 receipts on every candidate, no stale/unclosed token, worker faults or error, actual 15s rekey on all 4 rotation pairs (generation 1→2). Full per-run evidence docs/evidence/M0/20261225-H3197-P1-M4.json.
+
+- Single TCP median -0.07% steady TCP, CPU/GiB +6.805%, P99 +0.165ms, zero UDP loss; 54–65k actual worker calls per 24s, zero independently overlapping service seats. Main core median busy 74.04→64.29%, helper 41.1→57.33%. M4 CPU actually moved, but no throughput benefit.
+- Eight TCP uncap all four throughput declines: -5.32%, -5.06%, -7.07%, -3.13% (median -5.19%); CPU/GiB +1.785%, zero UDP loss, P99 +0.05ms. Actual service overlap 23.65–24.59% of measured driver wall; main core busy median 84.47→75.4%, helper 64.96→73.35%; same helper CPU as A4. Genuine parallel movement, not throughput gain.
+- High 60Mbps UDP192B (39kpps) + 8x20Mbps TCP Off GE0: full offered TCP and almost no UDP loss both arms, median CPU/GiB +0.43%, P99 +1.955ms, true driver overlap only ~7.87%, 139–196k actor jobs per24s. Original actor is too expensive on little work.
+- Actual rotation/Stop functional; same throughput capped, CPU/GiB +8.025% median. No production promotion. P1 evidence shows real offload, not speedup. Next H3200 trials reduce no-seat dispatch and same-kernel helper contention without changing original budgets or protocol.

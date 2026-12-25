@@ -1,1 +1,1 @@
-H3198 P2 fixture correction to actual closed Fixed6 two-flight + H3199 Game audit native rebuild
+H3200 real-seat-only and helper-local M4 experimental candidates, native dual build

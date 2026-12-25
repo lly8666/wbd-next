@@ -7562,6 +7562,7 @@ struct H3197Stats{
     overlap_jobs:u64,overlap_ns:u64,overlap_copied:u64,
     fixed_scope_checks:u64,fixed_scope_eligible:u64,fixed_async:u64,fixed_driver_calls:u64,fixed_driver_copied:u64,
     fixed_overlap_jobs:u64,fixed_overlap_copied:u64,fixed_ready_source:u64,fixed_ready_repair:u64,fixed_copied_source:u64,fixed_copied_repair:u64,
+    actor_dispatch_ns:u64,actor_wake_ns:u64,actor_reply_ns:u64,actor_seat_skips:u64,
 }
 #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 struct H3197Service{begin:Instant,end:Instant,cpu:u64,outputs:usize}
@@ -8392,13 +8393,16 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
                     (report,records,presents,begin,end,cpu)
                 };
                 let mut service_sample=None;let mut was_async=false;let mut ticketed=false;
+                let dispatch_started=Instant::now();let mut wait_window=None;
                 let outcome=match worker.try_dispatch(job){
                     Ok(ticket)=>{
                         ticketed=true;turn.stats.tickets+=1;was_async=ticket.is_async();
+                        turn.stats.actor_dispatch_ns=turn.stats.actor_dispatch_ns.saturating_add(dispatch_started.elapsed().as_nanos() as u64);
                         if was_async{turn.stats.async_tickets+=1;if fec_scope{turn.stats.fixed_async+=1;}if stop.load(Ordering::Acquire){turn.cancel_service()}else{service_sample=turn.service(true);}}
                         else{turn.stats.inline_tickets+=1;}
-                        let wait=Instant::now();let result=ticket.wait();
-                        let ns=wait.elapsed().as_nanos() as u64;
+                        let wait=Instant::now();let result=ticket.wait();let returned=Instant::now();
+                        wait_window=Some((wait,returned));
+                        let ns=returned.duration_since(wait).as_nanos() as u64;
                         turn.stats.wait_ns=turn.stats.wait_ns.saturating_add(ns);turn.stats.wait_max_ns=turn.stats.wait_max_ns.max(ns);
                         result
                     }
@@ -8420,6 +8424,10 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
                         *ready_records=records;*presentations=presents;
                         if native_m4_clock&&!native_clock_receipts.is_empty(){m4_submit_at=Some(begin);}
                         if ticketed&&report.is_some(){
+                            if was_async{
+                                turn.stats.actor_wake_ns=turn.stats.actor_wake_ns.saturating_add(begin.saturating_duration_since(dispatch_started).as_nanos() as u64);
+                                if let Some((wait,returned))=wait_window{turn.stats.actor_reply_ns=turn.stats.actor_reply_ns.saturating_add(returned.saturating_duration_since(end.max(wait)).as_nanos() as u64);}
+                            }
                             let copied=report.as_ref().unwrap().outcome.accepted_prefix.min(admitted);
                             turn.stats.driver_calls+=1;turn.stats.driver_copied+=copied as u64;
                             if fec_scope&&was_async{turn.stats.fixed_driver_calls+=1;turn.stats.fixed_driver_copied+=copied as u64;p2_async_report=true;}
@@ -9705,6 +9713,10 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
             let h3197_requested=tx_server_side&&cfg!(target_os="linux")&&std::env::var_os("WBD_H3197_M4_WORKER").as_deref()==Some(std::ffi::OsStr::new("1"));
             let h3197_enabled=h3197_requested&&!h3187_child&&!h319x_wide;
             let h3198_fixed=h3197_enabled&&std::env::var_os("WBD_H3198_FIXED_M4").as_deref()==Some(std::ffi::OsStr::new("1"));
+            // H3200 variants isolate actual independent-service eligibility
+            // and the A4 helper/actor same-core competition. Both opt-in.
+            let h3200_seat_only=h3197_enabled&&std::env::var_os("WBD_H3200_M4_SEAT_ONLY").as_deref()==Some(std::ffi::OsStr::new("1"));
+            let h3200_local_service=h3197_enabled&&std::env::var_os("WBD_H3200_M4_LOCAL_SERVICE").as_deref()==Some(std::ffi::OsStr::new("1"));
             let mut h3197_stats=H3197Stats::default();let mut h3197_cache=H3197Cache::default();
             let mut h3197_seen=Vec::<AttemptToken>::with_capacity(if h3197_enabled{96}else{0});
             let mut h3193_encoded=0u64;let mut h3193_records=0u64;
@@ -10812,7 +10824,9 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                 let mut child_driver_window=None;
                 if h319x_wide{h3190_pending_peak=h3190_pending_peak.max(tx_pending.len());h3190_ready_wide+=u64::from(carrier_slots>32&&tx_pending.len()>32);}
                 let mut wide_fec_counts=[0usize;5];
-                let p1_driver_allowed=h3197_enabled&&native_m4_clock&&native_tcp_owner.is_some()&&native_tcp_logical.as_ref().is_some_and(|l|l.tokenized)&&!borrowed&&!child_m4_borrowed&&jumbo_queue.is_empty()&&active_jumbo.is_none()&&carrier_slots<=32;
+                let p1_driver_possible=h3197_enabled&&native_m4_clock&&native_tcp_owner.is_some()&&native_tcp_logical.as_ref().is_some_and(|l|l.tokenized)&&!borrowed&&!child_m4_borrowed&&jumbo_queue.is_empty()&&active_jumbo.is_none()&&carrier_slots<=32;
+                let p1_driver_allowed=p1_driver_possible&&(!h3200_seat_only||p1_deferred_service);
+                if p1_driver_possible&&!p1_driver_allowed{h3197_stats.actor_seat_skips+=1;}
                 if h3197_requested&&!p1_driver_allowed{h3197_stats.outer_skip+=1;}
                 let p1_active=p1_driver_allowed||p1_deferred_service;
                 let mut p1_fatal=false;
@@ -10821,7 +10835,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                         let begin=Instant::now();let cpu=owner_thread_cpu_ns();
                         let owner=native_tcp_owner.as_mut().ok_or(BAD_STAGE)?;
                         let stage=stage_probe::Scope::new(stage_probe::Stage::Service,0);
-                        let out=if fenced{owner.service_m4_fenced(split.as_ref())}else{owner.service_sharded(split.as_ref(),Duration::ZERO,None)};
+                        let out=if fenced{owner.service_m4_fenced(if h3200_local_service{None}else{split.as_ref()})}else{owner.service_sharded(split.as_ref(),Duration::ZERO,None)};
                         let outputs=out.as_ref().map_or(0,|o|o.tunnel.len()+o.local.len());stage.finish(outputs);
                         let out=out.map_err(|_|BAD_STAGE)?;
                         publish_tcp(owner,out,&mut tcp_out,&mut local_ready,None);
@@ -10997,6 +11011,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                 h3193_encoded,h3193_records,h3190_turns,h3190_copied,h3190_pending_peak,h3193_fec_wide[0],h3193_fec_wide[1],h3193_fec_wide[2],h3193_fec_wide[3],h3193_fec_wide[4],h3193_fec_wide[5],h3193_control_only_wide);}
             if h3190_wide{eprintln!("H3190_WIDE_OFF copied_gt32_turns={} copied_in_gt32_turns={} ready_gt32_turns={} pending_peak={}",h3190_turns,h3190_copied,h3190_ready_wide,h3190_pending_peak);}
             h3197_cache.clear();
+            if h3197_requested{eprintln!("H3200_M4 seat_only={} local_service={} seat_skips={} dispatch_ns={} wake_ns={} reply_ns={}",h3200_seat_only,h3200_local_service,h3197_stats.actor_seat_skips,h3197_stats.actor_dispatch_ns,h3197_stats.actor_wake_ns,h3197_stats.actor_reply_ns);}
             if h3198_fixed{eprintln!("H3198_FIXED_M4 scope_checks={} eligible={} async={} driver_calls={} driver_copied={} overlap_jobs={} overlap_copied={} ready_source={} ready_repair={} copied_source={} copied_repair={}",h3197_stats.fixed_scope_checks,h3197_stats.fixed_scope_eligible,h3197_stats.fixed_async,h3197_stats.fixed_driver_calls,h3197_stats.fixed_driver_copied,h3197_stats.fixed_overlap_jobs,h3197_stats.fixed_overlap_copied,h3197_stats.fixed_ready_source,h3197_stats.fixed_ready_repair,h3197_stats.fixed_copied_source,h3197_stats.fixed_copied_repair);}
             if h3197_requested{eprintln!("H3197_M4 enabled={} scope_checks={} scope_skip={} outer_skip={} no_cpu={} no_worker={} busy={} cache_hits={} cache_misses={} cache_resets={} lookup_ns={} tickets={} async={} inline={} worker_faults={} fault_records={} driver_calls={} driver_copied={} driver_wall_ns={} driver_cpu_ns={} wait_ns={} wait_max_ns={} service_checks={} service_skip={:?} deferred={} fenced={} fallback={} cancel={} service_error={} service_outputs={} service_cpu_ns={} service_wall_ns={} blocked={} unblocked={} pending={} overlap_jobs={} overlap_ns={} overlap_copied={}",h3197_enabled,h3197_stats.scope_checks,h3197_stats.scope_skip,h3197_stats.outer_skip,h3197_stats.no_cpu,h3197_stats.no_worker,h3197_stats.busy,h3197_stats.cache_hits,h3197_stats.cache_misses,h3197_stats.cache_resets,h3197_stats.lookup_ns,h3197_stats.tickets,h3197_stats.async_tickets,h3197_stats.inline_tickets,h3197_stats.worker_faults,h3197_stats.fault_records,h3197_stats.driver_calls,h3197_stats.driver_copied,h3197_stats.driver_wall_ns,h3197_stats.driver_cpu_ns,h3197_stats.wait_ns,h3197_stats.wait_max_ns,h3197_stats.service_checks,h3197_stats.service_skip,h3197_stats.service_deferred,h3197_stats.service_fenced,h3197_stats.service_fallback,h3197_stats.service_cancel,h3197_stats.service_error,h3197_stats.service_outputs,h3197_stats.service_cpu_ns,h3197_stats.service_wall_ns,h3197_stats.blocked,h3197_stats.unblocked,h3197_stats.pending,h3197_stats.overlap_jobs,h3197_stats.overlap_ns,h3197_stats.overlap_copied);}
             if h3192_fence{eprintln!("H3192_GATES checked={} flags_or_helper={} no_m1_or_jumbo={} child_state={} all_blocked={} queued_unknown={} staged_unknown={} ledger_mismatch={} eligible={} launched={} sync_fallback={} inventory_checks={} blocked_sum={} unblocked_sum={} pending_sum={} exact_eligible_pending_sum={} blocked_hist={:?}",h3192_gates[0],h3192_gates[1],h3192_gates[2],h3192_gates[3],h3192_gates[4],h3192_gates[5],h3192_gates[6],h3192_gates[7],h3192_gates[8],h3192_gates[9],h3192_gates[10],h3192_inventory[0],h3192_inventory[1],h3192_inventory[2],h3192_inventory[3],h3192_inventory[4],h3192_blocked_hist);}
