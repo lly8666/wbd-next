@@ -708,6 +708,18 @@ impl GameAdapter{
         #[cfg(not(feature="fec2_product_record"))]
         {false}
     }
+    // Reads the actual installed TLS-authorized sender, not env grade or
+    // a requested profile. No configuration or fallback is applied.
+    pub(crate) fn has_game_fixed6_depth_two(&self)->bool{
+        #[cfg(feature="fec2_product_record")]
+        {self.fec.as_ref().is_some_and(GameFecTx::is_maximum_depth_two)}
+        #[cfg(not(feature="fec2_product_record"))]
+        {false}
+    }
+    #[cfg(feature="fec2_product_record")]
+    pub(crate) fn game_actual_parity_copied(&self)->u64{
+        self.fec.as_ref().map_or(0,GameFecTx::actual_parity_copied)
+    }
     /// Only the original Go TLS-protected BOTH-endpoint fixed profile may
     /// call this BEFORE the network workers start. Game Auto is excluded.
     /// TX and RX FEC remain independent owners, both use one logical FEC
@@ -834,28 +846,41 @@ impl GameAdapter{
     /// report the actual Npcap syscall result by scoped Game logical ID.
     pub fn drain<F>(&mut self,now:MonoNs,mut kernel_copy:F)->usize
     where F:FnMut(LaneKey,LogicalPacketId,u64,&[u8])->bool{
-        self.drain_dispatch(now,32,true,|lane,id,pn,wire,_pad|
+        self.drain_dispatch(now,32,true,false,|lane,id,pn,wire,_pad,_kind|
             kernel_copy(lane,id,pn,wire))
     }
     // The real Linux Game M4 raw send callback receives the actual sealed
     // per-lane padding length; only a successful kernel send is a receipt.
     // Existing public drain() and Windows staging ABI remain unchanged.
     #[cfg(any(target_os="linux",target_os="android"))]
-    pub(crate) fn drain_for_linux_native<F>(&mut self,now:MonoNs,kernel_copy:F)->usize
+    pub(crate) fn drain_for_linux_native<F>(&mut self,now:MonoNs,mut kernel_copy:F)->usize
     where F:FnMut(LaneKey,LogicalPacketId,u64,&[u8],usize)->bool{
-        self.drain_dispatch(now,32,true,kernel_copy)
+        self.drain_dispatch(now,32,true,false,|lane,id,pn,wire,pad,_|kernel_copy(lane,id,pn,wire,pad))
     }
     #[cfg(feature="fec2_product_record")]
-    pub(crate) fn stage_for_windows_native<F>(&mut self,now:MonoNs,stage:F)->usize
+    pub(crate) fn stage_for_windows_native<F>(&mut self,now:MonoNs,mut stage:F)->usize
     where F:FnMut(LaneKey,LogicalPacketId,u64,&[u8],usize)->bool{
-        self.drain_dispatch(now,32,false,stage)
+        self.drain_dispatch(now,32,false,false,|lane,id,pn,wire,pad,_|stage(lane,id,pn,wire,pad))
     }
     #[cfg(feature="fec2_product_record")]
-    pub(crate) fn stage_for_windows_native_with_credit<F>(&mut self,now:MonoNs,credit:usize,stage:F)->usize
+    pub(crate) fn stage_for_windows_native_with_credit<F>(&mut self,now:MonoNs,credit:usize,mut stage:F)->usize
     where F:FnMut(LaneKey,LogicalPacketId,u64,&[u8],usize)->bool{
         // Apply credit BEFORE dequeue or PN allocation, not as a callback
         // failure after the original scheduler has popped an entry.
-        self.drain_dispatch(now,credit,false,stage)
+        self.drain_dispatch(now,credit,false,false,|lane,id,pn,wire,pad,_|stage(lane,id,pn,wire,pad))
+    }
+    /// H3203 observation only: kind is read from the original logical
+    /// envelope before AEAD, never inferred from the natural flush phase.
+    /// 0 unknown, 1 source, 2 repair (physical copy, not logical receipt).
+    #[cfg(feature="fec2_product_record")]
+    pub(crate) fn stage_for_windows_native_with_kind<F>(&mut self,now:MonoNs,audit_kind:bool,stage:F)->usize
+    where F:FnMut(LaneKey,LogicalPacketId,u64,&[u8],usize,u8)->bool{
+        self.drain_dispatch(now,32,false,audit_kind,stage)
+    }
+    fn fec_copy_kind(payload:&[u8],mtu:usize)->u8{
+        match wbd_codec::decode_game(payload,mtu+16).ok().and_then(|(_,body)|body.first().copied()){
+            Some(2)=>1,Some(3)=>2,_=>0
+        }
     }
     // Game logical sources carry a 16B envelope. FEC wraps the original
     // IPv4 within a typed source symbol; parity has no business flow key.
@@ -869,8 +894,8 @@ impl GameAdapter{
             .ok().map(|source|source.frame)
     }
     fn drain_dispatch<F>(&mut self,now:MonoNs,budget:usize,
-        copied_by_native_kernel:bool,mut kernel_copy:F)->usize
-    where F:FnMut(LaneKey,LogicalPacketId,u64,&[u8],usize)->bool{
+        copied_by_native_kernel:bool,audit_kind:bool,mut kernel_copy:F)->usize
+    where F:FnMut(LaneKey,LogicalPacketId,u64,&[u8],usize,u8)->bool{
         if self.stopped{return 0}
         #[cfg(any(target_os="windows",any(target_os="linux",target_os="android"),test))]
         if let Some(p)=self.startup_padding.as_mut(){
@@ -880,6 +905,7 @@ impl GameAdapter{
                 p.expire_coarse(ms); // existing TX tick, no new timer
             }
         }
+        let audit_mtu=self.inner_mtu;
         let lanes=&mut self.lanes;
         let scratch=&mut self.wire_scratch;
         #[cfg(any(target_os="windows",any(target_os="linux",target_os="android"),test))]
@@ -918,7 +944,8 @@ impl GameAdapter{
             wire[14..14+len].copy_from_slice(view.common_payload);
             let Ok((pn,n))=lane.tx.seal_in_place(1,wire,len,pad)
             else{return DispatchOutcome::PressureDrop};
-            if kernel_copy(view.lane,id,pn,&wire[..n],pad){
+            let kind=if audit_kind{Self::fec_copy_kind(view.common_payload,audit_mtu)}else{0};
+            if kernel_copy(view.lane,id,pn,&wire[..n],pad,kind){
                 #[cfg(feature="fec2_product_record")]
                 if copied_by_native_kernel {
                     if let Some(f)=fec.as_mut(){f.copied(id);}
@@ -964,6 +991,16 @@ impl GameAdapter{
         {self.startup_padding=None;self.startup_pad_wire_limit=0;}
         if let Ok(mut receiver)=self.rx_owner.lock(){receiver.stop();}
     }
+}
+#[cfg(test)]
+#[test]
+fn h3203_kind_is_original_envelope_not_phase(){
+    let id=LogicalPacketId(7);
+    let source=wbd_codec::encode_game(id,&[2,0],64).unwrap();
+    let repair=wbd_codec::encode_game(id,&[3,0],64).unwrap();
+    assert_eq!(GameAdapter::fec_copy_kind(&source,64),1);
+    assert_eq!(GameAdapter::fec_copy_kind(&repair,64),2);
+    assert_eq!(GameAdapter::fec_copy_kind(&[],64),0);
 }
 #[cfg(test)]
 mod tests{

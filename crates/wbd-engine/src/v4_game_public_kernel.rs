@@ -42,6 +42,15 @@ fn unpack_game_sack(packed:u64)->Option<SackRange32>{
     })
 }
 use wbd_platform::r1::StopResult;
+// original_calls counts nonempty natural lane batches; actual_calls counts
+// actual M4 API submissions (one successful group publication or original
+// per-lane submission). This is not a kick syscall counter; original M4
+// can return preflight failures, captured separately as error_lanes.
+#[derive(Default)]
+struct FixedGroupAudit{
+    attempts:u64,groups:u64,original_calls:u64,actual_calls:u64,error_lanes:u64,group_error_lanes:u64,uncertain_lanes:u64,
+    copied:[u64;3],group_copied:[u64;3],repair_logical:u64,group_repair_logical:u64,
+}
 #[derive(Clone,Copy)]
 struct GameFlushTurn{total:usize,multi:bool,potential:bool,all_copied:bool,all_clean:bool}
 struct GameFlushAudit{
@@ -382,10 +391,10 @@ impl GameKernelOwner{
         let tx_outer_first_bytes=Arc::clone(&outer_first_wire_bytes);
         let tx_outer_repair_bytes=Arc::clone(&outer_repair_wire_bytes);
         #[allow(unused_variables)]
-        let (inner_mtu,rx_owner,fec_enabled,health_origin,health_rx)={
+        let (inner_mtu,rx_owner,fec_enabled,fixed6_depth2,health_origin,health_rx)={
             let mut game=adapter.lock().map_err(|_|())?;
             let (origin,evidence)=game.health_context();
-            (game.business_mtu(carrier_wire_mtu).map_err(|_|())?,game.receiver_handle(),game.has_game_fec(),origin,evidence)
+            (game.business_mtu(carrier_wire_mtu).map_err(|_|())?,game.receiver_handle(),game.has_game_fec(),game.has_game_fixed6_depth_two(),origin,evidence)
         };
         // Take the ORIGINAL per-lane replay state exactly once, before
         // either TX or RX worker starts. Failed admission cannot create an
@@ -423,7 +432,7 @@ impl GameKernelOwner{
                 // Original one TX owner reuses fixed per-lane ready lists; at most
                 // 32 total staged copies per adapter turn, no new queue/worker.
                 let mut ready_records:[Vec<FrozenRecord>;4]=std::array::from_fn(|_|Vec::with_capacity(32));
-                let mut ready_ids:[Vec<(LogicalPacketId,usize)>;4]=std::array::from_fn(|_|Vec::with_capacity(32));
+                let mut ready_ids:[Vec<(LogicalPacketId,usize,u8)>;4]=std::array::from_fn(|_|Vec::with_capacity(32));
                 let mut ready_presentations:[Vec<Presentation>;4]=std::array::from_fn(|_|Vec::with_capacity(32));
                 // One bounded exceptional datagram; ordinary small IP goes
                 // first on every loop, then at most 4 IP fragments per turn.
@@ -467,6 +476,10 @@ impl GameKernelOwner{
                 let mut lane_last_ns=[0u64;4];
                 let h3199_obs=cfg!(target_os="linux")&&std::env::var_os("WBD_H3199_GAME_FLUSH_OBS").as_deref()==Some(std::ffi::OsStr::new("1"));
                 let h3201_group=cfg!(target_os="linux")&&!fec_enabled&&std::env::var_os("WBD_H3201_GAME_GROUP_OFF").as_deref()==Some(std::ffi::OsStr::new("1"));
+                let h3203_group=cfg!(target_os="linux")&&fixed6_depth2&&std::env::var_os("WBD_H3203_GAME_GROUP_FIXED6").as_deref()==Some(std::ffi::OsStr::new("1"));
+                let h3203_observe=cfg!(target_os="linux")&&fixed6_depth2&&
+                    (h3203_group||std::env::var_os("WBD_H3203_GAME_GROUP_OBS").as_deref()==Some(std::ffi::OsStr::new("1")));
+                let mut fixed_group_audit:[FixedGroupAudit;2]=std::array::from_fn(|_|FixedGroupAudit::default());
                 let mut group_attempts=0u64;let mut group_success=0u64;let mut group_lanes=0u64;let mut group_records=0u64;let mut group_errors=0u64;
                 let mut flush_source_audit=GameFlushAudit::new();let mut flush_parity_audit=GameFlushAudit::new();
                 // Identity/rank read only at original lane creation/rekey.
@@ -719,7 +732,7 @@ impl GameKernelOwner{
                             lanes.get(i).map_or(0,|l|l.seq));
                         let mut last_id:[Option<u64>;4]=std::array::from_fn(|i|
                             lanes.get(i).and_then(|l|l.last_initial_id));
-                        game.stage_for_windows_native(due_now,|lane,id,pn,wire,pad|{
+                        game.stage_for_windows_native_with_kind(due_now,h3203_observe,|lane,id,pn,wire,pad,kind|{
                             let Some(index)=lane.slot.checked_sub(1).map(|v|v as usize)else{
                                 tx_rejected.fetch_add(1,Ordering::Relaxed);return false
                             };
@@ -748,7 +761,7 @@ impl GameKernelOwner{
                                 tx_rejected.fetch_add(1,Ordering::Relaxed);return false
                             };
                             ready_records[index].push(frozen);
-                            ready_ids[index].push((id,pad));
+                            ready_ids[index].push((id,pad,kind));
                             ready_presentations[index].push(Presentation{
                                 ack32:tx_ack[index].load(Ordering::Acquire),
                                 advertised_window:65_535,ip_id:(pn as u16).wrapping_add(75),
@@ -776,12 +789,15 @@ impl GameKernelOwner{
                             audit.observe_cpu_ns=audit.observe_cpu_ns.saturating_add(crate::v4_embedded_go::owner_thread_cpu_ns().saturating_sub(cpu));
                             Some(turn)
                         }else{None};
-                        // Only the existing staged natural Off flush, no
+                        // Only the existing staged natural Off/Fixed6 flush, no
                         // waiting or additional copy/FEC/deadline changes.
-                        let mut grouped=if h3201_group&&!parity_phase&&
+                        let phase=&mut fixed_group_audit[usize::from(parity_phase)];
+                        let repair_before=if h3203_observe{game.game_actual_parity_copied()}else{0};
+                        let mut grouped=if ((h3201_group&&!parity_phase)||h3203_group)&&
                             ready_records.iter().filter(|r|!r.is_empty()).count()>=2&&
                             lanes.iter().all(|l|!l.flow.is_ipv6()){
                             group_attempts+=1;
+                            if h3203_group{phase.attempts+=1;}
                             let batch=std::array::from_fn(|i|{
                                 let item=lanes.get(i)?;
                                 (!ready_records[i].is_empty()).then(||GameRingLane{
@@ -792,6 +808,7 @@ impl GameKernelOwner{
                             let result=send_game_same_ring_group(&batch);
                             if let Some(group)=result.as_ref(){
                                 group_success+=1;
+                                if h3203_group{phase.groups+=1;phase.actual_calls+=1;}
                                 for lane in group.lanes.iter().flatten(){
                                     group_lanes+=1;group_records+=lane.outcome.accepted_prefix as u64;
                                     group_errors+=u64::from(lane.outcome.error.is_some());
@@ -808,6 +825,10 @@ impl GameKernelOwner{
                             // Same ready lane batches, no fill wait. Only the
                             // chosen carrier's definite prefix earns credit.
                             let submit_at=grouped.as_ref().map_or_else(Instant::now,|g|g.submit_at);
+                            if h3203_observe{
+                                phase.original_calls+=1;
+                                if grouped.is_none(){phase.actual_calls+=1;}
+                            }
                             let grouped_report=grouped.as_mut().and_then(|g|g.lanes[index].take());
                             // Once any group publishes, its report owns all
                             // nonempty lanes. Never retry a published prefix.
@@ -821,6 +842,12 @@ impl GameKernelOwner{
                                     f.ipv4_tuple(server),presentations.as_slice())
                             };
                             let copied=report.outcome.accepted_prefix.min(records.len());
+                            if h3203_observe{
+                                let err=report.outcome.error.is_some()||report.signal!=KernelSendSignal::None;
+                                phase.error_lanes+=u64::from(err);
+                                phase.uncertain_lanes+=u64::from(report.outcome.uncertain_index.is_some());
+                                if grouped.is_some(){phase.group_error_lanes+=u64::from(err);}
+                            }
                             if let Some(turn)=audit_turn.as_mut(){audit.lane(turn,index,records.len(),copied,report.outcome.uncertain_index.is_some(),report.outcome.error.is_some()||!matches!(report.signal,KernelSendSignal::None));}
                             if copied!=0{
                                 if let Some(worker)=cpu.as_mut(){worker.copied();}
@@ -834,13 +861,14 @@ impl GameKernelOwner{
                             // Same-turn receipts for the existing ready TCP source quantum.
                             // No new logical job, no waiting for delayed copies or parity.
                             if !native_clocks.is_empty(){
-                                for (i,(record,(id,_))) in records.iter().zip(ids.iter()).enumerate(){
+                                for (i,(record,(id,_,_))) in records.iter().zip(ids.iter()).enumerate(){
                                     if let Some((_,clock))=native_clocks.iter_mut().find(|(logical,_)|logical==id){
                                         clock.observe_game_attempt(record.metadata().pn,submit_at,i<copied);
                                     }
                                 }
                             }
-                            for (frozen,&(id,pad)) in records.iter().zip(ids.iter()).take(copied){
+                            for (frozen,&(id,pad,kind)) in records.iter().zip(ids.iter()).take(copied){
+                                if h3203_observe{phase.copied[kind as usize]+=1;if grouped.is_some(){phase.group_copied[kind as usize]+=1;}}
                                 let meta=frozen.metadata();
                                 let wire=frozen.bytes();
                                 tx_outer_first_bytes.fetch_add(wire.len() as u64+outer_header_bytes,Ordering::Relaxed);
@@ -880,6 +908,11 @@ impl GameKernelOwner{
                             records.clear();ids.clear();presentations.clear();
                         }
                         if let Some(turn)=audit_turn{audit.finish(turn);}
+                        if h3203_observe{
+                            let actual=game.game_actual_parity_copied().saturating_sub(repair_before);
+                            phase.repair_logical+=actual;
+                            if grouped.is_some(){phase.group_repair_logical+=actual;}
+                        }
                         game.settle_windows_native_m4_batch();
                         arena.drain_returns();
                     };
@@ -1113,6 +1146,9 @@ impl GameKernelOwner{
                             output:std::mem::take(&mut tcp_out).into_iter().map(NativeTxFrame::plain).collect(),ready:std::mem::take(&mut native_pending),
                             wakeup:wakeup_shared.take(),deferred:None});
                     }
+                if h3203_observe{for (index,a) in fixed_group_audit.iter().enumerate(){
+                    eprintln!("H3203_GAME_GROUP server={} generation={} mode=game{} profile=6 depth=2 enabled={} phase={} attempts={} groups={} fallback={} original_calls={} actual_calls={} error_lanes={} group_error_lanes={} uncertain_lanes={} physical_unknown_source_repair={:?} group_physical_unknown_source_repair={:?} actual_repair_logical={} group_actual_repair_logical={}",server,generation,n,h3203_group,if index==0{"source_flush"}else{"parity_flush"},a.attempts,a.groups,a.attempts-a.groups,a.original_calls,a.actual_calls,a.error_lanes,a.group_error_lanes,a.uncertain_lanes,a.copied,a.group_copied,a.repair_logical,a.group_repair_logical);
+                }}
                 if h3201_group{eprintln!("H3201_GAME_GROUP server={} generation={} mode=game{} attempts={} success={} fallback={} lanes={} records={} errors={}",server,generation,n,group_attempts,group_success,group_attempts-group_success,group_lanes,group_records,group_errors);}
                 if h3199_obs{flush_source_audit.report(server,generation,n,fec_enabled,"source");flush_parity_audit.report(server,generation,n,fec_enabled,"parity");}
                 if tx_sample_enabled{

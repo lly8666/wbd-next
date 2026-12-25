@@ -47,6 +47,10 @@ pub(crate) struct GameFecTx{
     budget:usize,lanes:usize,backend:BackendChoice,counters:GameFecCounters,
 }
 impl GameFecTx{
+    pub(crate) fn is_maximum_depth_two(&self)->bool{
+        matches!(self.profile,CodecProfile::Maximum)&&self.depth==2
+    }
+    pub(crate) fn actual_parity_copied(&self)->u64{self.counters.parity_kernel_copied}
     pub(crate) fn new(profile:u8,scope:VerifiedReceiveEpoch,
         game_inner_mtu:usize,lanes:usize,depth:usize)->Option<Self>{
         if !matches!(lanes,2|4)||game_inner_mtu<=32 {return None}
@@ -345,7 +349,26 @@ impl GameFecRx{
         assert_eq!(c.rx_state,0);
         fec.stop();
     }
-    pub(crate) fn stop(&mut self){self.rx.stop();}
+    pub(crate) fn stop(&mut self){
+        // Same recovery observation and retirement snapshot as Normal.
+        // Read before the original Stop; do not retire active blocks,
+        // synthesize missing symbols or change the existing RX lifecycle.
+        let c=self.rx.capacity_report();
+        if c.recovery.enabled{
+            let r=c.recovery;
+            eprintln!("H3203_GAME_FEC_RECOVERY role={} generation={} full_blocks={} full_missing={} partial_blocks={} partial_symbols={} partial_missing={} unknown_k_blocks={} active_at_snapshot={} non_age_full_missing={} recovered_symbols={} decode_age_bins={:?} pressure_complete={} pressure_incomplete={} pressure_unknown={} pressure_full_missing={} peak_active={} peak_bytes={} pressure_evicted={} age_evicted={} reorder_evicted={} invalid_retired={} refused_bytes={} reject_invalid={} reject_capacity={} reject_conflict={} reject_codec={} active_limit={} rx_state={} rx_frame={}",
+                if self.scope.direction_s2c{"client"}else{"server"},self.scope.generation,
+                r.full_blocks,r.full_missing,r.partial_blocks,r.partial_symbols,r.partial_missing,
+                r.unknown_k_blocks,r.active_at_snapshot,r.non_age_full_missing,
+                r.recovered_symbols,r.decode_age_bins,r.pressure_complete,r.pressure_incomplete,
+                r.pressure_unknown,r.pressure_full_missing,
+                c.peak_active,c.peak_stored_bytes,c.evicted_pressure,c.evicted_age,
+                c.evicted_reorder,c.invalid_retired,c.refused_bytes,c.rejected_invalid,
+                c.rejected_capacity,c.rejected_conflict,c.rejected_codec,c.active_limit,
+                self.counters.rx_state,self.counters.rx_frame);
+        }
+        self.rx.stop();
+    }
 }
 
 #[cfg(test)]
@@ -363,6 +386,9 @@ fn h3147_game_all_profiles_graded_pressure_is_local_and_bounded(){
     for lanes in [2,4]{
         for profile in 0..=6{
             let mut tx=GameFecTx::new(profile,scope,1353,lanes,2).unwrap();
+            assert_eq!(tx.is_maximum_depth_two(),profile==6);
+            let single=GameFecTx::new(profile,scope,1353,lanes,1).unwrap();
+            assert!(!single.is_maximum_depth_two());drop(single);
             let mut id=0u64;
             let mut offered=Vec::new();
             let mut submit=|p:&[u8]|{id+=1;offered.push((LogicalPacketId(id),p.to_vec()));Ok(LogicalPacketId(id))};
