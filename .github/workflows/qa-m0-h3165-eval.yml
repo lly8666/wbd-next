@@ -83,16 +83,16 @@ jobs:
               run_eval h3165 budget 8 20 "$profile" budget 0
             fi
           elif [[ "$CASE" == diag ]]; then
+            # Off-path diagnostic only. The corrected H3166 candidates have
+            # independent frozen source/build and separate performance runs.
             if ((reverse)); then
-              run_eval h3165 budget 8 20 phase64 budget 1
-              run_eval h3165 refresh 8 20 phase64 refresh 1
+              run_eval h3165 off-eight-same 8 20 same64 "" 1
               run_eval h3165 off-eight 8 20 phase64 "" 1
               run_eval h3165 off-two 2 80 same64 "" 1
             else
               run_eval h3165 off-two 2 80 same64 "" 1
               run_eval h3165 off-eight 8 20 phase64 "" 1
-              run_eval h3165 refresh 8 20 phase64 refresh 1
-              run_eval h3165 budget 8 20 phase64 budget 1
+              run_eval h3165 off-eight-same 8 20 same64 "" 1
             fi
           else exit 1; fi
           cat /proc/pressure/cpu > evidence/pressure-after.txt
