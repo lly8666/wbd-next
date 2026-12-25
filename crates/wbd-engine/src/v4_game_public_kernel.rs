@@ -29,7 +29,7 @@ use crate::v4_presentation_ack::{NativePresentationAck,presentation_game_ack_due
 use crate::memory::{Arena,FrozenRecord};
 use wbd_types::{MonoNs,RecordPn,SeqOffset,LaneKey,TunnelKey,LogicalPacketId};
 use wbd_types::buffer_contract::{FrozenMetadata,UniqueSealable,FrozenRecordHandle};
-use wbd_platform::linux_raw_carrier::{ScopedRawIpv4Tx,ScopedRawIpv4Rx};
+use wbd_platform::linux_raw_carrier::{ScopedRawIpv4Tx,ScopedRawIpv4Rx,GameRingLane,send_game_same_ring_group};
 use wbd_platform::linux_batch::KernelSendSignal;
 use wbd_platform::linux_tun_sink::ScopedTunSink;
 use wbd_platform::ipv4_tcp::{PacketPersona,Presentation,SackRange32};
@@ -466,6 +466,8 @@ impl GameKernelOwner{
                 let mut lane_first_ns=[0u64;4];
                 let mut lane_last_ns=[0u64;4];
                 let h3199_obs=cfg!(target_os="linux")&&std::env::var_os("WBD_H3199_GAME_FLUSH_OBS").as_deref()==Some(std::ffi::OsStr::new("1"));
+                let h3201_group=cfg!(target_os="linux")&&!fec_enabled&&std::env::var_os("WBD_H3201_GAME_GROUP_OFF").as_deref()==Some(std::ffi::OsStr::new("1"));
+                let mut group_attempts=0u64;let mut group_success=0u64;let mut group_lanes=0u64;let mut group_records=0u64;let mut group_errors=0u64;
                 let mut flush_source_audit=GameFlushAudit::new();let mut flush_parity_audit=GameFlushAudit::new();
                 // Identity/rank read only at original lane creation/rekey.
                 let mut audit_ring:[Option<(i32,Option<u8>)>;4]=std::array::from_fn(|i|if h3199_obs{lanes.get(i).and_then(|l|l.raw.xsk_observe_ready_credit()).map(|(fd,rank,_,_)|(fd,rank))}else{None});
@@ -774,6 +776,29 @@ impl GameKernelOwner{
                             audit.observe_cpu_ns=audit.observe_cpu_ns.saturating_add(crate::v4_embedded_go::owner_thread_cpu_ns().saturating_sub(cpu));
                             Some(turn)
                         }else{None};
+                        // Only the existing staged natural Off flush, no
+                        // waiting or additional copy/FEC/deadline changes.
+                        let mut grouped=if h3201_group&&!parity_phase&&
+                            ready_records.iter().filter(|r|!r.is_empty()).count()>=2&&
+                            lanes.iter().all(|l|!l.flow.is_ipv6()){
+                            group_attempts+=1;
+                            let batch=std::array::from_fn(|i|{
+                                let item=lanes.get(i)?;
+                                (!ready_records[i].is_empty()).then(||GameRingLane{
+                                    raw:&item.raw,generation,records:ready_records[i].as_slice(),
+                                    tuple:item.flow.ipv4_tuple(server),presentations:ready_presentations[i].as_slice(),
+                                })
+                            });
+                            let result=send_game_same_ring_group(&batch);
+                            if let Some(group)=result.as_ref(){
+                                group_success+=1;
+                                for lane in group.lanes.iter().flatten(){
+                                    group_lanes+=1;group_records+=lane.outcome.accepted_prefix as u64;
+                                    group_errors+=u64::from(lane.outcome.error.is_some());
+                                }
+                            }
+                            result
+                        }else{None};
                         for (index,item) in lanes.iter_mut().enumerate(){
                             let records=&mut ready_records[index];
                             let ids=&mut ready_ids[index];
@@ -782,8 +807,13 @@ impl GameKernelOwner{
                             let f=item.flow;
                             // Same ready lane batches, no fill wait. Only the
                             // chosen carrier's definite prefix earns credit.
-                            let submit_at=Instant::now();
-                            let report=if f.is_ipv6(){
+                            let submit_at=grouped.as_ref().map_or_else(Instant::now,|g|g.submit_at);
+                            let grouped_report=grouped.as_mut().and_then(|g|g.lanes[index].take());
+                            // Once any group publishes, its report owns all
+                            // nonempty lanes. Never retry a published prefix.
+                            let report=if let Some(report)=grouped_report{report}
+                            else if grouped.is_some(){unreachable!("grouped nonempty lane without real report")}
+                            else if f.is_ipv6(){
                                 item.raw.send_kernel_multimsg_ipv6(generation,records.as_slice(),
                                     f.ipv6_tuple(server),presentations.as_slice())
                             }else{
@@ -1083,6 +1113,7 @@ impl GameKernelOwner{
                             output:std::mem::take(&mut tcp_out).into_iter().map(NativeTxFrame::plain).collect(),ready:std::mem::take(&mut native_pending),
                             wakeup:wakeup_shared.take(),deferred:None});
                     }
+                if h3201_group{eprintln!("H3201_GAME_GROUP server={} generation={} mode=game{} attempts={} success={} fallback={} lanes={} records={} errors={}",server,generation,n,group_attempts,group_success,group_attempts-group_success,group_lanes,group_records,group_errors);}
                 if h3199_obs{flush_source_audit.report(server,generation,n,fec_enabled,"source");flush_parity_audit.report(server,generation,n,fec_enabled,"parity");}
                 if tx_sample_enabled{
                     for i in 0..n{

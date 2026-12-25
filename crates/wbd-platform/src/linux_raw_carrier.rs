@@ -2181,6 +2181,10 @@ impl ScopedRawIpv4Tx {
             stage.finish(out.outcome.accepted_prefix);out
         };
         if txtimes.is_some()&&result.outcome.accepted_prefix>0{self.txtime_submitted.store(true,Ordering::Release);}
+        self.finish_scoped_batch(generation,tuple,limit,game,fec,&result);
+        result
+    }
+    fn finish_scoped_batch(&self,generation:u32,tuple:Ipv4Tuple<'_>,limit:usize,game:bool,fec:bool,result:&KernelSendReport){
         if result.signal.invalidates_path(){
             // A definite copied prefix earns exactly its existing credit.
             // No suffix replay: only a later fresh submission may reobserve.
@@ -2190,9 +2194,124 @@ impl ScopedRawIpv4Tx {
             }
             if recover{self.budget.require_same_scope_reobservation()}else{self.budget.invalidate()}
         }
-        result
+    }
+
+}
+/// One already-due Game lane. The original RAW/XSK scope remains the
+/// provenance owner, including its own tuple, MTU, borrow and Stop fence.
+pub struct GameRingLane<'a,H:FrozenRecordHandle>{
+    pub raw:&'a ScopedRawIpv4Tx,
+    pub generation:u32,
+    pub records:&'a [H],
+    pub tuple:Ipv4Tuple<'a>,
+    pub presentations:&'a [Presentation],
+}
+pub struct GameRingGroupReport{
+    pub submit_at:Instant,
+    pub lanes:[Option<KernelSendReport>;4],
+}
+fn game_group_shape(counts:[usize;4])->Option<usize>{
+    let n=counts.iter().filter(|&&n|n>0).count();
+    let total=counts.into_iter().try_fold(0usize,|a,b|a.checked_add(b))?;
+    (n>=2&&total<=MAX_READY_RAW).then_some(total)
+}
+fn game_group_lane_report(n:usize,signal:KernelSendSignal)->KernelSendReport{
+    // Publication is irreversible even if the common kick failed.
+    // Every staged lane transferred its entire immutable prefix.
+    KernelSendReport{outcome:if signal==KernelSendSignal::None{TxBatchOutcome::copied_all(n)}
+        else{TxBatchOutcome{accepted_prefix:n,uncertain_index:None,error:Some(TxError::IoFailed)}},signal}
+}
+/// None means no publication and no frame ownership transfer; callers
+/// must run the original per-lane path, including its real failure handling.
+/// All potentially failing validation/lock/credit checks precede staging.
+pub fn send_game_same_ring_group<H:FrozenRecordHandle>(
+    lanes:&[Option<GameRingLane<'_,H>>;4],
+)->Option<GameRingGroupReport>{
+    if !cfg!(target_os="linux"){return None}
+    let counts=std::array::from_fn(|i|lanes[i].as_ref().map_or(0,|l|l.records.len()));
+    let total=game_group_shape(counts)?;
+    // No blocking acquisition of multiple scopes. In any contention case,
+    // release all accumulated guards and let each original call arbitrate.
+    let mut loans=std::array::from_fn::<_,4,_>(|_|None);
+    let mut serial=std::array::from_fn::<_,4,_>(|_|None);
+    let mut endpoints:[Option<std::sync::MutexGuard<'_,XskEndpoint>>;4]=std::array::from_fn(|_|None);
+    let mut headers=[[0u8;80];MAX_READY_RAW];let mut sizes=[0usize;MAX_READY_RAW];
+    let mut at=0;let mut first:Option<usize>=None;
+    for (i,slot) in lanes.iter().enumerate(){
+        let Some(l)=slot else{continue};
+        if l.records.is_empty()||l.presentations.len()<l.records.len()||
+            l.generation!=l.raw.generation||l.raw.is_stopping(){return None}
+        if lanes[..i].iter().flatten().any(|old|std::ptr::eq(old.raw,l.raw)){return None}
+        loans[i]=Some(l.raw.borrow.try_enter_ready().ok()?);
+        serial[i]=Some(l.raw.serialize.try_lock().ok()?);
+        let dest=checked_destination(l.tuple).ok()?;
+        let mtu=l.raw.budget.send_budget(dest).ok()?;
+        for (j,record) in l.records.iter().enumerate(){
+            sizes[at]=ipv4_tcp::build_scatter_header(l.tuple,l.presentations[j],record,None,mtu,&mut headers[at]).ok()?;
+            let payload=wbd_types::buffer_contract::driver_read(record);
+            if 14+sizes[at]+payload.wire.len()>XSK_FRAME{return None}
+            at+=1;
+        }
+        let mut ep=l.raw.xsk_tx.as_ref()?.try_lock().ok()?;
+        ep.refresh(dest.into()).ok()?;
+        if let Some(f)=first{
+            let prev:&XskEndpoint=endpoints[f].as_deref()?;
+            if !Arc::ptr_eq(&prev.ring,&ep.ring)||prev.qos.map(|o|o.rank)!=ep.qos.map(|o|o.rank){return None}
+        }else{first=Some(i);}
+        endpoints[i]=Some(ep);
+    }
+    let first=first?;
+    let ep:&XskEndpoint=endpoints[first].as_deref()?;
+    let mut ring=ep.ring.try_lock().ok()?;
+    if ring.qos.mixed.load(Ordering::Acquire)||ring.seats()<total||ring.free.len()<total{return None}
+    // Recheck Stop and route revision after preflight. Original borrow
+    // guards establish ownership until the copied-prefix report is handled.
+    for (i,l) in lanes.iter().enumerate(){
+        if let Some(l)=l{
+            let ep:&XskEndpoint=endpoints[i].as_deref()?;
+            if l.raw.is_stopping()||ep.routed.events.ethernet_revision()!=ep.routed.revision{return None}
+        }
+    }
+    // No allocation, route lookup or fallible check from here to publication.
+    let submit_at=Instant::now();
+    let stage=driver_probe::Scope::new(driver_probe::Stage::Copy,total);
+    at=0;
+    for (i,l) in lanes.iter().enumerate(){
+        if let Some(l)=l{
+            let ep=endpoints[i].as_ref().unwrap();
+            for record in l.records{
+                let payload=wbd_types::buffer_contract::driver_read(record);
+                ring.stage_frame(&ep.eth,&headers[at][..sizes[at]],payload.wire,ep.qos);
+                at+=1;
+            }
+        }
+    }
+    stage.finish(total);
+    let report=ring.publish(total,total);
+    drop(ring);
+    drop(endpoints);
+    let reports=std::array::from_fn(|i|lanes[i].as_ref().map(|l|{
+        let out=game_group_lane_report(l.records.len(),report.signal);
+        l.raw.finish_scoped_batch(l.generation,l.tuple,l.records.len(),true,false,&out);
+        out
+    }));
+    Some(GameRingGroupReport{submit_at,lanes:reports})
+}
+#[cfg(test)]
+#[test]
+fn h3201_group_shape_and_irreversible_lane_reports(){
+    assert_eq!(game_group_shape([0,1,0,0]),None);
+    assert_eq!(game_group_shape([1,0,31,0]),Some(32));
+    assert_eq!(game_group_shape([1,0,32,0]),None);
+    assert_eq!(game_group_shape([usize::MAX,1,0,0]),None);
+    for signal in [KernelSendSignal::None,KernelSendSignal::OtherErrno(5)]{
+        let r=game_group_lane_report(3,signal);
+        assert_eq!(r.outcome.accepted_prefix,3);
+        assert!(r.outcome.uncertain_index.is_none());
+        assert_eq!(r.outcome.error.is_some(),signal!=KernelSendSignal::None);
     }
 }
+
 /// Optional presentation-only ACK/SACK for true authenticated future
 /// ciphertext ranges. Does not allocate a PN or mark any business delivered.
 /// The same scoped raw FD/borrow fence, route/MTU and Stop guard owns TX.
