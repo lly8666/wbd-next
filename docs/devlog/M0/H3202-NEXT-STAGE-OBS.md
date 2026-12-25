@@ -5,3 +5,5 @@ Default off WBD_H3202_NEXT_STAGE_OBS=1. No packet/driver/seal/PN/queue/service c
 ```feature-impact
 {"kind":"updated","ids":["dual-rust-tcp"],"reason":"Default-off pure conservative existing next FIFO and real ring pre-driver credit observation for potential genuine prepare/driver overlap; no send or scheduling changes."}
 ```
+
+Conservative refinement from fbc6218c119bda69f1f9e81f90de37dd55562e37: bound next packet by actual min(link frame, single business payload MTU), reject residual FEC staging, recheck actual mixed rank after previous return. This is stricter observation only; no driver/test semantics changed.

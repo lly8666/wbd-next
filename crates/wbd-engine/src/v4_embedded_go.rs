@@ -7678,7 +7678,7 @@ fn h3202_scope(e:&Entry)->bool{
     if !cfg!(target_os="linux")||!e.server_side||e.auto_low_rate_mode||e.flow.is_ipv6()||
         !e.raw_tx.as_ref().is_some_and(|r|r.uses_l4()){return false}
     #[cfg(feature="fec2_product_record")]
-    if e.fixed_pending.is_some()||e.fixed_applied.is_some()||e.fec2_live_tx.is_some(){return false}
+    if e.fixed_pending.is_some()||e.fixed_applied.is_some()||e.fec2_live_tx.is_some()||!e.fec2_staged_pns.is_empty(){return false}
     true
 }
 #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
@@ -8511,7 +8511,7 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
         let p1_scope=p1.as_ref().is_some_and(|t|t.allow_driver)&&(p2_scope||!fec_scope&&h3190_wide_off(e))&&!jumbo_staged&&first_batch.is_none()&&ready_records.len()<=32;
         if let Some(obs)=next_obs.as_deref_mut(){
             obs.seen=true;obs.old=ready_records.len();obs.scope_ok=h3202_scope(e)&&!jumbo_staged&&first_batch.is_none();
-            obs.route=h3202_route_stamp(e,events);obs.frame_mtu=e.tx_route.as_ref().map_or(0,|r|r.scoped.frame.link_frame_mtu);
+            obs.route=h3202_route_stamp(e,events);obs.frame_mtu=e.tx_route.as_ref().map_or(0,|r|r.scoped.frame.link_frame_mtu.min(r.scoped.frame.single_business_payload_mtu));
             obs.control_ok=h3202_control_clear(e,loop_now());obs.pad_ok=e.normal_startup_padding.is_none()&&e.normal_pad_staged.is_empty();
             obs.stop_ok=e.phase==PH_ACTIVE&&!stop.load(Ordering::Acquire);
         }
@@ -11053,7 +11053,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                         if let Some(owner)=native_tcp_owner.as_ref(){
                             let (route_post,control_post,pad_post)=tx_cell.lock().ok().map_or((false,false,false),|e|{
                                 (e.phase==PH_ACTIVE&&h3202_turn.route.is_some()&&h3202_route_stamp(&e,&tx_events)==h3202_turn.route&&h3202_scope(&e),h3202_control_clear(&e,loop_now()),e.normal_startup_padding.is_none()&&e.normal_pad_staged.is_empty())});
-                            h3202_stats.observe(&h3202_turn,&result,owner,&mut tx_pending,&tcp_out,&native_clock_receipts,route_post,control_post,pad_post,!stop_tx.load(Ordering::Acquire),mixed);
+                            h3202_stats.observe(&h3202_turn,&result,owner,&mut tx_pending,&tcp_out,&native_clock_receipts,route_post,control_post,pad_post,!stop_tx.load(Ordering::Acquire),mixed||qos_l4_mixed.as_ref().is_some_and(|q|q.load(Ordering::Relaxed)));
                         }else{h3202_stats.excluded+=1;}
                     }else{h3202_stats.excluded+=1;}
                 }
