@@ -11,6 +11,59 @@ SCENARIOS={
     "daily100":(30,100,512,[("daily100-paced",0,15,5,1),("daily100-burst",15,30,5,32)]),
     "game-small":(30,0,128,[("small-paced",0,15,1,1),("small-burst",15,30,1,32)]),
 }
+# Isolated H3208 source-pressure observation. The historical four scenarios
+# and source order remain byte-identical when the new fixture is disabled.
+if os.environ.get("WBD_H3208_WIN_PPS")=="1":
+    SCENARIOS["pps64"]=(40,0,64,[
+        ("tcp-only",0,5,0,1),
+        ("pps31250",5,15,16,32),
+        ("pps62500",15,25,32,32),
+        ("pps93750",25,35,48,32),
+        ("recovery",35,40,0,1),
+    ])
+
+def h3208_windows_process_affinity(proc,out):
+    """Constrain ONLY the original test-owned Go+Rust process, not the host."""
+    if os.environ.get("WBD_H3208_WIN_PPS")!="1":return
+    import ctypes
+    from ctypes import wintypes
+    if os.name!="nt" or proc.poll() is not None:raise RuntimeError("H3208 affinity needs original live Windows product process")
+    wanted=os.environ.get("WBD_H3208_WIN_CORES","all")
+    if wanted not in ("all","1"):raise RuntimeError("unsupported H3208 Windows core arm")
+    kernel=ctypes.WinDLL("kernel32",use_last_error=True)
+    get=kernel.GetProcessAffinityMask
+    get.argtypes=[ctypes.c_void_p,ctypes.POINTER(ctypes.c_size_t),ctypes.POINTER(ctypes.c_size_t)]
+    get.restype=wintypes.BOOL
+    set_mask=kernel.SetProcessAffinityMask
+    set_mask.argtypes=[ctypes.c_void_p,ctypes.c_size_t]
+    set_mask.restype=wintypes.BOOL
+    # Existing subprocess handle, same as the native 1Hz sampler. Never
+    # enumerate/modify unrelated app, WSL, generator or host processes.
+    handle=ctypes.c_void_p(int(proc._handle))
+    def read():
+        proc_mask,sys_mask=ctypes.c_size_t(),ctypes.c_size_t()
+        if not get(handle,ctypes.byref(proc_mask),ctypes.byref(sys_mask)):
+            raise ctypes.WinError(ctypes.get_last_error())
+        if not proc_mask.value or not sys_mask.value:raise RuntimeError("H3208 no single processor-group mask")
+        return proc_mask.value,sys_mask.value
+    before,system=read()
+    allowed=before&system
+    if not allowed:raise RuntimeError("H3208 no allowed logical processor")
+    requested=before
+    if wanted=="1":
+        # Highest eligible bit keeps processor zero available to the host.
+        requested=1 << (allowed.bit_length()-1)
+        if not set_mask(handle,requested):raise ctypes.WinError(ctypes.get_last_error())
+    observed,system_after=read()
+    if observed!=requested or system_after!=system:raise RuntimeError("H3208 process mask readback mismatch")
+    receipt={"scope":"ORIGINAL_TEST_GO_RUST_PROCESS_ONLY","pid":proc.pid,
+        "arm":wanted,"original_mask":hex(before),"requested_mask":hex(requested),
+        "observed_mask":hex(observed),"system_mask":hex(system),
+        "original_logical_cpus":before.bit_count(),"observed_logical_cpus":observed.bit_count(),
+        "monotonic_s":time.monotonic()}
+    (out/"h3208-windows-affinity.json").write_text(json.dumps(receipt,indent=2)+"\n")
+    print("H3208_WINDOWS_AFFINITY "+json.dumps(receipt,sort_keys=True),flush=True)
+
 def setup(scenario):
     global SECONDS,TCP_RATE,SIZE,PHASES,RATE,PADDING,STRIDE
     SECONDS,TCP_RATE,SIZE,PHASES=SCENARIOS[scenario]
@@ -133,7 +186,14 @@ def run_mode(root,out,server_cmd,unix,ready,w,s,linux_app4):
     rows=[]
     mode=os.environ.get("WBD_WL_PUBLIC_MODE","")
     scenarios=["ramp"]+(["daily50","daily100","game-small"] if mode in ("normal","fixed","game4-fec") else [])
-    for scenario,direction in ((a,b) for a in scenarios for b in ("up","down")):
+    directions=("up","down")
+    if os.environ.get("WBD_H3208_WIN_PPS")=="1":
+        scenarios=["pps64"]
+        requested_direction=os.environ.get("WBD_H3208_WIN_DIRECTION","up")
+        if requested_direction not in ("up","down","both"):
+            raise ValueError("unsupported H3208 direction")
+        directions=("up","down") if requested_direction=="both" else (requested_direction,)
+    for scenario,direction in ((a,b) for a in scenarios for b in directions):
         setup(scenario)
         tag=direction if scenario=="ramp" else scenario+"-"+direction
         gate=out/("h2955-"+tag+".gate")
@@ -188,6 +248,11 @@ def run_mode(root,out,server_cmd,unix,ready,w,s,linux_app4):
             samples=sorted(v for group in received["sample_oneway_by_local_s"][lo:hi] for v in group)
             p99=samples[(99*len(samples)+99)//100-1] if samples else None
             phases.append({"burst":burst,"sample_oneway_p99_estimate_ms":p99 if clock_valid and p99 is not None and p99>=0 else None,"raw_sample_oneway_p99_ms":p99,"latency_samples":len(samples),"clock_status":clock_status,"clock_bound_ms":bound,"phase":name,"tcp_mbps":tcp,"udp_mbps":udp,"total_mbps":tcp+udp,"udp_offered_mbps":offer,"udp_target_mbps":target,"tcp_zero_seconds":sum(v==0 for v in u["rx_bytes_per_second"][lo:hi]),"offer_qualified":not target or offer>=.95*target})
+        if scenario=="pps64":
+            for phase in phases:
+                phase["udp_target_pps"]=phase["udp_target_mbps"]*1_000_000/(8*SIZE)
+                phase["udp_actual_offer_pps"]=phase["udp_offered_mbps"]*1_000_000/(8*SIZE)
+                phase["udp_actual_receive_pps"]=phase["udp_mbps"]*1_000_000/(8*SIZE)
         rows.append({"scenario":scenario,"direction":direction,"udp_size":SIZE,"tcp_offer_mbps":TCP_RATE,"clock_status":clock_status,"clock_bound_ms":bound,"phases":phases,"windows":a,"linux":b,"missing":missing,"max_missing_run":max_missing,"status":"MEASURED" if all(p["offer_qualified"] for p in phases) else "MEASURED_GENERATOR_LIMITED"})
         (out/"h2955-mixed-result.json").write_text(json.dumps(rows,indent=2))
     return {"ramp":[r for r in rows if r["scenario"]=="ramp"],"practical":[r for r in rows if r["scenario"]!="ramp"]}

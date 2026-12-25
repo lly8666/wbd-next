@@ -1283,6 +1283,10 @@ try:
  if iid_active:report["game_iid"]["owner_clock"]["launch"]=time.monotonic()
  w=subprocess.Popen(args,stdin=subprocess.PIPE,stdout=log,stderr=subprocess.STDOUT,
                     text=True,env=client_env)
+ if os.environ.get("WBD_H3208_WIN_PPS")=="1":
+  if p029_gui or packaged_gui:raise RuntimeError("H3208 requires the original CLI process, not a GUI parent")
+  from m0_h2955_wl_mixed import h3208_windows_process_affinity
+  h3208_windows_process_affinity(w,out)
  game_cold_stage("COLD_CLIENT_SPAWNED")
  if not (p029_gui or packaged_gui):
   resource_worker=threading.Thread(
