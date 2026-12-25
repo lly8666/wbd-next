@@ -116,7 +116,6 @@ pub(crate) mod mailbox{
     pub(crate) struct Shared<T>{
         capacity:usize,meta:fn(&T)->WorkMeta,state:Mutex<State<T>>,senders:AtomicUsize,wake:Condvar,
         elastic_ready:AtomicBool,
-        overlap_track:bool,overlap_pressure:AtomicBool,
     }
     impl<T> Shared<T>{
         fn offer(&self,meta:WorkMeta,make:impl FnOnce()->T)->Result<(),OfferError>{
@@ -157,7 +156,6 @@ pub(crate) mod mailbox{
             s.ready[i].push_back(Item{meta,packet:make()});
             if first_elastic{self.elastic_ready.store(true,Ordering::Relaxed);}
             s.count+=1;s.peak=s.peak.max(s.count);s.admitted[i]+=1;
-            if self.overlap_track&&s.count==4*32{self.overlap_pressure.store(true,Ordering::Relaxed);}
             drop(s);drop(victim);
             if empty{self.wake.notify_one();}
             Ok(())
@@ -168,7 +166,6 @@ pub(crate) mod mailbox{
             let item=s.ready[i].pop_front().unwrap();
             if class==WorkClass::Elastic&&s.ready[i].is_empty(){self.elastic_ready.store(false,Ordering::Relaxed);}
             s.count-=1;s.served[i]+=1;s.turn.charge(item.meta);
-            if self.overlap_track&&s.count==32{self.overlap_pressure.store(false,Ordering::Relaxed);}
             Some(item.packet)
         }
     }
@@ -181,12 +178,8 @@ pub(crate) mod mailbox{
         let (t,r)=mpsc::sync_channel(cap);(WorkTx::Fifo(t),WorkRx::Fifo(r))
     }
     pub(crate) fn channel<T>(cap:usize,meta:fn(&T)->WorkMeta)->(WorkTx<T>,WorkRx<T>){
-        let overlap_track=cfg!(target_os="linux")&&std::env::var_os("WBD_H3154").as_deref()==Some(std::ffi::OsStr::new("A"));
-        channel_with_overlap_pressure(cap,meta,overlap_track)
-    }
-    fn channel_with_overlap_pressure<T>(cap:usize,meta:fn(&T)->WorkMeta,overlap_track:bool)->(WorkTx<T>,WorkRx<T>){
         assert!(cap>=8);
-        let s=Arc::new(Shared{capacity:cap,meta,senders:AtomicUsize::new(1),wake:Condvar::new(),elastic_ready:AtomicBool::new(false),overlap_track,overlap_pressure:AtomicBool::new(false),
+        let s=Arc::new(Shared{capacity:cap,meta,senders:AtomicUsize::new(1),wake:Condvar::new(),elastic_ready:AtomicBool::new(false),
             state:Mutex::new(State{ready:std::array::from_fn(|_|VecDeque::new()),count:0,live:true,turn:ServiceTurn::default(),peak:0,admitted:[0;3],served:[0;3],refused:[0;3],evicted:0})});
         (WorkTx::Work(s.clone()),WorkRx::Work(s))
     }
@@ -227,10 +220,9 @@ pub(crate) mod mailbox{
         pub(crate) fn elastic_ready(&self)->bool{match self{
             Self::Fifo(_)=>false,Self::Work(s)=>s.elastic_ready.load(Ordering::Relaxed)
         }}
-        // Scheduling hint only, using the original A4 high/low boundaries.
-        // Admission, count and class fairness remain under the existing mutex.
-        pub(crate) fn overlap_pressure(&self)->bool{match self{
-            Self::Fifo(_)=>false,Self::Work(s)=>s.overlap_pressure.load(Ordering::Relaxed)
+        // A snapshot for optional bounded overlap only; a later pop/offer remains authoritative.
+        pub(crate) fn queued_work(&self)->usize{match self{
+            Self::Fifo(_)=>0,Self::Work(s)=>s.state.lock().unwrap().count
         }}
         pub(crate) fn try_recv(&self)->Result<T,TryRecvError>{match self{
             Self::Fifo(r)=>r.try_recv(),
@@ -291,7 +283,9 @@ pub(crate) mod mailbox{
         fn elastic_hint_clears_after_last_actual_datagram(){
             let (t,r)=channel(128,meta);
             assert!(!r.elastic_ready());
+            assert_eq!(r.queued_work(),0);
             t.try_send((WorkClass::Middle,1)).unwrap();
+            assert_eq!(r.queued_work(),1);
             assert!(!r.elastic_ready());
             t.try_send((WorkClass::Elastic,2)).unwrap();
             assert!(r.elastic_ready());
@@ -299,21 +293,7 @@ pub(crate) mod mailbox{
             assert!(r.elastic_ready());
             assert_eq!(r.try_recv().unwrap(),(WorkClass::Elastic,2));
             assert!(!r.elastic_ready());
-        }
-        #[test]
-        fn overlap_pressure_tracks_actual_high_low_boundaries(){
-            let (t,r)=channel_with_overlap_pressure(1024,meta,true);
-            for i in 0..127{t.try_send((WorkClass::Middle,i)).unwrap();}
-            assert!(!r.overlap_pressure());
-            t.try_send((WorkClass::Middle,127)).unwrap();
-            assert!(r.overlap_pressure());
-            for _ in 0..95{r.try_recv().unwrap();}
-            assert!(r.overlap_pressure());
-            r.try_recv().unwrap();
-            assert!(!r.overlap_pressure());
-            let (t,r)=channel_with_overlap_pressure(1024,meta,false);
-            for i in 0..128{t.try_send((WorkClass::Middle,i)).unwrap();}
-            assert!(!r.overlap_pressure());
+            assert_eq!(r.queued_work(),0);
         }
         #[test]
         fn sparse_udp_can_replace_bulk_only_under_pressure(){

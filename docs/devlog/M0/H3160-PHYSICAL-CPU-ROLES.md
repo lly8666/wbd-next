@@ -1,0 +1,5 @@
+# H3160 physical CPU and optional helper role placement
+User requested physical core/role-aware cold allocation. Source starts from selected exact A4 (restore H3159 pressure-hint candidate files; H3159 remains separately frozen). Main per authenticated lease spreads distinct physical groups first; topology read once, unknown topology logical fallback. Optional A helper uses only an otherwise unallocated distinct physical group; primary arrival has precedence and can revoke a speculative helper, which finishes its current exclusive turn and releases at existing TX boundary. No flow migration, new packet queues, thread per flow, network/protocol/auth/FEC/rate/default-mode change; B historical probe unchanged. Unit tests synthetic physical sibling topology, independent leases, helper revocation and no false helper on one core. Actual multi-client controlled validation and single-stream comparison pending. Do not claim performance from placement unit tests.
+```feature-impact
+{"kind":"updated","ids":["dual-rust-tcp"],"reason":"Cold physical-core-aware main/helper role allocation and bounded helper release without packet path changes. H3159 separately tested."}
+```

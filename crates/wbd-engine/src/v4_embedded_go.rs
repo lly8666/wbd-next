@@ -9064,7 +9064,8 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
     let tx_cpu=e.shared_tun.as_ref().and_then(|sh|sh.tx_cpu.clone());
     let Ok(tx)=thread::Builder::new().name("wbd-original-m4-tx".into())
         .spawn(move||{
-            let split=tx_cpu.as_ref().and_then(|cpu|cpu.helper("A")).and_then(|init|
+            let split_role=tx_cpu.clone();
+            let mut split=tx_cpu.as_ref().and_then(|cpu|cpu.helper("A")).and_then(|init|
                 crate::h3154_worker::Helper::start("wbd-tcp-ready",init,|(mut o,mut frames):(Box<NativeTcpOwner>,Vec<Vec<u8>>)|{
                     let mut out=NativeTcpOutput::default();
                     let mut errors=0;
@@ -9084,8 +9085,12 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                     let result=o.finish_middle_turn().and_then(|_|if skip_ready{Ok(NativeTcpOutput::default())}else{o.ready_turn(false)});
                     (o,frames,out,result,errors,skip_ready)
                 }));
+            if split.is_none(){if let Some(role)=split_role.as_ref(){role.release_helper();}}
+            let split_started=split.is_some();
+            let mut split_revoked=false;
             let mut split_work=0usize;
             let mut split_inputs=0usize;
+            let mut split_pressure=false;
             let mut split_pressure_turns=0u64;
             let mut split_skipped_ready=0u64;
             let mut split_frames=Vec::<Vec<u8>>::new();
@@ -9213,6 +9218,12 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                 pending_peak=pending_peak.max(pending.len());
             };
             'native_tx: while !stop_tx.load(Ordering::Acquire){
+                // No exclusive helper job is in flight at this existing turn boundary.
+                // A newly placed primary may reclaim only a speculative helper core.
+                if split.is_some()&&split_role.as_ref().is_some_and(|role|!role.helper_permitted()){
+                    split.take();split_revoked=true;
+                    eprintln!("H3154_HELPER_REVOKED role=primary_reclaimed");
+                }
                 if let Some(logical)=&native_tcp_logical{
                     if logical.is_active(generation){
                         if native_tcp_owner.is_none(){
@@ -9325,11 +9336,14 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                     }
                 }else{None};
                 let mut split_budget=0usize;
-                // A4 thresholds and authoritative admission are unchanged; observe
-                // hysteresis at the existing mailbox boundaries instead of locking
-                // the same mailbox once more per optional overlap turn.
-                let split_pressure=split.is_some()&&ingress_recv.as_ref().is_some_and(|r|r.overlap_pressure());
-                split_pressure_turns+=u64::from(split_pressure);
+                // A4: actual existing work debt, only on the optional split path.
+                // Reuse the original inline ordering before saturation and keep it
+                // until one input turn or less remains. No new data queue or timer.
+                if split.is_some(){
+                    let pending=ingress_recv.as_ref().map_or(0,|r|r.queued_work());
+                    split_pressure=if split_pressure{pending>32}else{pending>=4*32};
+                    split_pressure_turns+=u64::from(split_pressure);
+                }
                 if split_ingress&&(!dual_tcp||native_tcp_owner.is_some()) {
                     // The per-client TX remains the SOLE consumer of its
                     // source ingress; shared packets take original M1 loans.
@@ -9995,7 +10009,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
             if direct_tun.is_some(){eprintln!("WBD_M0_ARCH_L3_STOP reads={} turns={} no_credit={} sole_source_reader=1",direct_reads,direct_turns,direct_no_credit);}
             if direct_ready_first{eprintln!("WBD_M0_ARCH_L6_STOP reads_with_generated_output={}",direct_with_output);}
             if xsk_credit_enabled{eprintln!("WBD_M0_ARCH_L7_STOP min_credit={} limited_turns={} zero_turns={} ring_wait={} cq_wait={} source_limited={}",credit_min,credit_limited,credit_zero,credit_ring_wait,credit_cq_wait,credit_source_limited);}
-            if split.is_some(){eprintln!("H3154_TCP output_frames={split_work} inputs={split_inputs} pressure_turns={split_pressure_turns} skipped_ready={split_skipped_ready}");}
+            if split_started{eprintln!("H3154_TCP output_frames={split_work} inputs={split_inputs} pressure_turns={split_pressure_turns} skipped_ready={split_skipped_ready} role_revoked={}",u8::from(split_revoked));}
             if dual_tcp{
                 eprintln!("WBD_M0_WORK_SOURCE_STOP carrier=normal work={:?}",source_turn.work());
             if h2836_split_ingress(){eprintln!("WBD_M0_H2836_SPLIT_STOP middle_dequeued={} local_dequeued={} generated_staged={}",split_middle_dequeued,split_local_dequeued,split_generated_staged);}
