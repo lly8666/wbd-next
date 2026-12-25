@@ -112,7 +112,7 @@ pub(crate) struct AckFlowReply{results:Vec<AckFlowResult>,start:Instant,end:Inst
 pub(crate) enum OwnerHelperJob{
     Whole(Box<Owner>,Vec<Vec<u8>>),
     Flows(Vec<AckFlowTask>,PrivatePeerTcp),
-    ShardReady(Box<Owner>,usize,usize,usize),
+    ShardReady(Box<Owner>,usize,usize,usize,bool),
     CarrierReady(Box<Owner>,usize,usize,usize,bool),
     ShardFrames(Box<Owner>,Vec<(usize,Vec<u8>)>),
 }
@@ -167,7 +167,7 @@ pub(crate) fn start_owner_helper(init:impl FnOnce()->bool+Send+'static)->Option<
             OwnerHelperReply::Whole(o,frames,out,result,errors,skip_ready)
         }
         OwnerHelperJob::Flows(tasks,private_peer)=>OwnerHelperReply::Flows(execute_ack_tasks(tasks,private_peer,&mut scratch)),
-        OwnerHelperJob::ShardReady(mut o,ready,timer,due)=>{let begin=Instant::now();let out=o.ready_turn_limited(true,ready,timer,due);OwnerHelperReply::ShardReady(o,out,begin,Instant::now())},
+        OwnerHelperJob::ShardReady(mut o,ready,timer,due,fenced)=>{let begin=Instant::now();let out=o.ready_turn_limited_mode(true,ready,timer,due,fenced);OwnerHelperReply::ShardReady(o,out,begin,Instant::now())},
         OwnerHelperJob::CarrierReady(mut o,ready,timer,due,fenced)=>{
             #[cfg(all(feature="m0_v4_embedded_go",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
             let cpu=crate::v4_embedded_go::owner_thread_cpu_ns();
@@ -616,6 +616,29 @@ impl Owner{
             s.shard_index==token.flow.shard&&s.flows.get(&token.flow.incarnation).is_some_and(|e|
                 e.identity==Some(token.flow)&&e.pending_attempts.iter().any(|t|*t==token)))
     }
+    // All root/child native DATA loans must be accounted for by the current
+    // output queues before a real external M4 ticket can overlap service.
+    pub(crate) fn m4_fence_snapshot(&self)->Option<(usize,usize,usize)>{
+        if self.token_epoch.is_none()||self.client.is_some()||self.parallel_poisoned||self.flows.len()>64{return None}
+        let mut blocked=0;let mut unblocked=0;let mut pending=0;
+        for e in self.flows.values(){let n=e.pending_attempts.len();pending+=n;if n==0{unblocked+=1}else{blocked+=1}}
+        if let Some(child)=self.secondary.as_ref(){
+            let (b,u,p)=child.m4_fence_snapshot()?;blocked+=b;unblocked+=u;pending+=p;
+        }
+        Some((blocked,unblocked,pending))
+    }
+    pub(crate) fn m4_has_exact_pending(&self,t:AttemptToken)->bool{
+        if self.token_epoch!=Some(t.flow.epoch){return false}
+        if self.shard_index!=t.flow.shard{return self.secondary.as_ref().is_some_and(|s|s.m4_has_exact_pending(t))}
+        self.flows.get(&t.flow.incarnation).is_some_and(|e|e.identity==Some(t.flow)&&e.pending_attempts.iter().any(|x|*x==t))
+    }
+    fn m4_fence_clean(&self)->bool{
+        self.pending_refresh.is_none()&&self.secondary.as_ref().is_none_or(|s|s.m4_fence_clean())
+    }
+    pub(crate) fn service_m4_fenced(&mut self,helper:Option<&OwnerHelper>)->io::Result<ClientOutput>{
+        if !self.m4_fence_clean()||self.m4_fence_snapshot().is_none(){return Err(io::ErrorKind::InvalidData.into())}
+        self.service_sharded_phase(helper,Duration::ZERO,None,false,false,true).map(|(out,loaned)|{debug_assert!(!loaned);out})
+    }
     fn offer_carrier_child(&mut self,helper:&OwnerHelper,ready:usize,timer:usize,due:usize,fenced:bool)->bool{
         let child=self.secondary.take().expect("checked child");
         let issued=Instant::now();
@@ -653,18 +676,21 @@ impl Owner{
         Ok(out)
     }
     pub(crate) fn service_sharded(&mut self,helper:Option<&OwnerHelper>,wait:Duration,input:Option<(RawFd,i16)>)->io::Result<ClientOutput>{
-        self.service_sharded_phase(helper,wait,input,false,false).map(|(out,loaned)|{debug_assert!(!loaned);out})
+        self.service_sharded_phase(helper,wait,input,false,false,false).map(|(out,loaned)|{debug_assert!(!loaned);out})
     }
     pub(crate) fn service_sharded_for_carrier(&mut self,helper:&OwnerHelper)->io::Result<(ClientOutput,bool)>{
-        self.service_sharded_phase(Some(helper),Duration::ZERO,None,true,false)
+        self.service_sharded_phase(Some(helper),Duration::ZERO,None,true,false,false)
     }
     pub(crate) fn service_sharded_for_carrier_fenced(&mut self,helper:&OwnerHelper)->io::Result<(ClientOutput,bool)>{
-        self.service_sharded_phase(Some(helper),Duration::ZERO,None,true,true)
+        self.service_sharded_phase(Some(helper),Duration::ZERO,None,true,true,false)
     }
-    fn service_sharded_phase(&mut self,helper:Option<&OwnerHelper>,wait:Duration,input:Option<(RawFd,i16)>,defer:bool,fenced:bool)->io::Result<(ClientOutput,bool)>{
-        if !self.shards_active(){return self.service_with_input(wait,input).map(|out|(out,false))}
+    fn service_sharded_phase(&mut self,helper:Option<&OwnerHelper>,wait:Duration,input:Option<(RawFd,i16)>,defer:bool,fenced:bool,m4_fenced:bool)->io::Result<(ClientOutput,bool)>{
+        if !self.shards_active(){
+            let out=if m4_fenced{self.ready_turn_limited_mode(true,self.ready_limit(),64,32,true)}else{self.service_with_input(wait,input)};
+            return out.map(|out|(out,false))
+        }
         let defer=defer&&helper.is_some()&&if fenced{self.child_fence_snapshot().is_some_and(|(_,unblocked,_)|unblocked!=0)}else{self.child_carrier_eligible()};
-        self.finish_middle_turn()?;
+        if m4_fenced{if !self.m4_fence_clean(){return Err(io::ErrorKind::InvalidData.into())}}else{self.finish_middle_turn()?;}
         let now=Instant::now();
         let root_deadline=self.deadlines.first().map(|(d,_)|*d);
         let other_deadline=self.secondary.as_ref().and_then(|s|s.deadlines.first().map(|(d,_)|*d));
@@ -683,13 +709,13 @@ impl Owner{
         let ready_limit=if self.budget&&self.ingress_debt&&total>1{32}else{64};
         if !other_ready{
             self.secondary.as_mut().unwrap().probe(now);
-            return self.ready_turn_limited(true,ready_limit,64,32).map(|out|(out,false))
+            return self.ready_turn_limited_mode(true,ready_limit,64,32,m4_fenced).map(|out|(out,false))
         }
         if !root_ready||self.flows.is_empty(){
             // Clear the root wake even if its final local flow has retired.
-            let mut out=if root_ready{self.ready_turn_limited(true,ready_limit,64,32)?}else{self.probe(now);ClientOutput::default()};
+            let mut out=if root_ready{self.ready_turn_limited_mode(true,ready_limit,64,32,m4_fenced)?}else{self.probe(now);ClientOutput::default()};
             if defer&&self.offer_carrier_child(helper.unwrap(),ready_limit,64,32,fenced){return Ok((out,true))}
-            let part=self.secondary.as_mut().unwrap().ready_turn_limited(true,ready_limit,64,32)?;
+            let part=self.secondary.as_mut().unwrap().ready_turn_limited_mode(true,ready_limit,64,32,m4_fenced)?;
             out.append(part);return Ok((out,false))
         }
         // Partition the existing soft output/timer/due gather budget only
@@ -708,12 +734,12 @@ impl Owner{
                 for ev in &root_events[..n]{if ev.token==0{self.wake.clear();self.shard_wake_only+=1;}}
                 self.shard_wake_skipped+=1;self.probe(Instant::now());
                 if defer&&self.offer_carrier_child(helper.unwrap(),ready_limit,64,32,fenced){return Ok((ClientOutput::default(),true))}
-                let out=self.secondary.as_mut().unwrap().ready_turn_limited(true,ready_limit,64,32)?;
+                let out=self.secondary.as_mut().unwrap().ready_turn_limited_mode(true,ready_limit,64,32,m4_fenced)?;
                 self.shard_output_peak=self.shard_output_peak.max(out.tunnel.len()+out.local.len());return Ok((out,false))
             }
             Some(n)
         }else{None};
-        let root_service=|owner:&mut Owner|if let Some(n)=root_n{owner.ready_turn_events(true,cap,32,16,&root_events[..n])}else{owner.ready_turn_limited(true,cap,32,16)};
+        let root_service=|owner:&mut Owner|if let Some(n)=root_n{owner.ready_turn_events_mode(true,cap,32,16,&root_events[..n],m4_fenced)}else{owner.ready_turn_limited_mode(true,cap,32,16,m4_fenced)};
         if defer&&self.offer_carrier_child(helper.unwrap(),cap,32,16,fenced){
             return match root_service(self){
                 Ok(out)=>Ok((out,true)),
@@ -722,7 +748,7 @@ impl Owner{
         }
         let mut child=self.secondary.take().unwrap();
         let (out,other)=if let Some(helper)=helper{
-            match helper.offer(OwnerHelperJob::ShardReady(child,cap,32,16)){
+            match helper.offer(OwnerHelperJob::ShardReady(child,cap,32,16,m4_fenced)){
                 Ok(())=>{
                     let begin=Instant::now();let out=root_service(self);let end=Instant::now();let join=Instant::now();
                     match helper.take(){
@@ -732,13 +758,13 @@ impl Owner{
                         _=>{self.parallel_poisoned=true;return Err(io::ErrorKind::BrokenPipe.into())}
                     }
                 }
-                Err(OwnerHelperJob::ShardReady(mut o,_,_,_))=>{
-                    let out=root_service(self);let other=o.ready_turn_limited(true,cap,32,16);self.secondary=Some(o);(out,other)
+                Err(OwnerHelperJob::ShardReady(mut o,_,_,_,_))=>{
+                    let out=root_service(self);let other=o.ready_turn_limited_mode(true,cap,32,16,m4_fenced);self.secondary=Some(o);(out,other)
                 }
                 Err(_)=>unreachable!()
             }
         }else{
-            let out=root_service(self);let other=child.ready_turn_limited(true,cap,32,16);self.secondary=Some(child);(out,other)
+            let out=root_service(self);let other=child.ready_turn_limited_mode(true,cap,32,16,m4_fenced);self.secondary=Some(child);(out,other)
         };
         let mut out=out?;let mut other=other?;
         out.append(other);
@@ -780,12 +806,6 @@ impl Owner{
         self.ready_turn_limited_mode(timers,ready_limit,timer_limit,due_limit,false)
     }
     fn ready_turn_limited_mode(&mut self,timers:bool,ready_limit:usize,timer_limit:usize,due_limit:usize,fenced:bool)->io::Result<ClientOutput>{
-        if fenced{
-            assert!(self.shard_index==1&&self.client.is_none()&&self.token_epoch.is_some()&&self.flows.len()<=64);
-            let blocked=self.flows.values().filter(|e|!e.pending_attempts.is_empty()).count();
-            self.fence_jobs+=1;self.fence_active_jobs+=u64::from(blocked!=0);
-            self.fence_blocked_start+=blocked as u64;self.fence_unblocked_start+=(self.flows.len()-blocked) as u64;
-        }
         let mut events=[Event{events:0,token:0};32];
         let n=unsafe{epoll_wait(self.ep.as_raw_fd(),events.as_mut_ptr(),due_limit as i32,0)};
         if n<0{
@@ -797,6 +817,12 @@ impl Owner{
         self.ready_turn_events_mode(timers,ready_limit,timer_limit,due_limit,events,false)
     }
     fn ready_turn_events_mode(&mut self,timers:bool,ready_limit:usize,timer_limit:usize,due_limit:usize,events:&[Event],fenced:bool)->io::Result<ClientOutput>{
+        if fenced{
+            assert!(self.client.is_none()&&self.token_epoch.is_some()&&self.flows.len()<=64);
+            let blocked=self.flows.values().filter(|e|!e.pending_attempts.is_empty()).count();
+            self.fence_jobs+=1;self.fence_active_jobs+=u64::from(blocked!=0);
+            self.fence_blocked_start+=blocked as u64;self.fence_unblocked_start+=(self.flows.len()-blocked) as u64;
+        }
         let mut out=ClientOutput::default();
         if ready_limit<64{self.budget_turns+=1;}
         for ev in events{
@@ -1001,6 +1027,66 @@ mod ready_refresh_tests{
         let failed=OwnerHelper::start("wbd-shard-fault",||true,|_|panic!("injected helper fault")).unwrap();
         assert!(owner.shard_middle_batch(&failed,vec![(0,packets[0].1.clone()),(1,packets[1].1.clone())]).is_err());
         assert!(owner.parallel_poisoned());assert!(owner.secondary.is_none());
+    }
+    #[test]
+    fn h3197_root_m4_fence_skips_pending_socket_and_reobserves_next_turn(){
+        use std::io::Write;
+        let listener=std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let std::net::SocketAddr::V4(dst)=listener.local_addr().unwrap() else{panic!()};
+        let mut owner=Owner::new_lane(true,1389,1389,Wake::new().unwrap()).unwrap();
+        owner.enable_attempt_tokens([8;16]);
+        let mut peers=Vec::new();let mut acks=Vec::new();
+        for port in [5700,5701]{
+            let tuple=Tuple{src:SocketAddrV4::new(Ipv4Addr::new(10,66,0,2),port),dst};
+            let syn=ipv4::encode(tuple,Segment{src_port:port,dst_port:dst.port(),seq:100,flags:flags::SYN,window:65535,..Segment::default()}.marshal(),IpEcn::NOT_ECT,1389).unwrap();
+            let out=owner.middle(&syn).unwrap();
+            let synack=out.tunnel.iter().find_map(|p|Packet::parse(p).ok().flatten().filter(|p|p.segment.has_flag(flags::SYN))).unwrap();
+            let ack=ipv4::encode(tuple,Segment{src_port:port,dst_port:dst.port(),seq:101,ack:synack.segment.seq.wrapping_add(1),flags:flags::ACK,window:65535,..Segment::default()}.marshal(),IpEcn::NOT_ECT,1389).unwrap();
+            owner.middle(&ack).unwrap();peers.push(listener.accept().unwrap().0);acks.push(ack);
+        }
+        for _ in 0..20{
+            owner.service(Duration::from_millis(1)).unwrap();
+            if acks.iter().all(|a|owner.parallel_ack_id(a).is_some()){break}
+        }
+        peers[0].write_all(&[11u8;128]).unwrap();
+        let mut old=None;
+        for _ in 0..50{
+            let out=owner.service(Duration::from_millis(1)).unwrap();
+            if let Some(&(_,t))=out.tokens.first(){old=Some(t);break}
+        }
+        let old=old.expect("root old real DATA");
+        assert_eq!(owner.m4_fence_snapshot(),Some((1,1,1)));
+        assert!(owner.m4_has_exact_pending(old));let mut wrong=old;wrong.ordinal+=1;assert!(!owner.m4_has_exact_pending(wrong));
+        let id=old.flow.incarnation;let deadline=owner.flows[&id].deadline;let interest=owner.flows[&id].interest;
+        peers[0].write_all(&[77u8;128]).unwrap();peers[1].write_all(&[88u8;128]).unwrap();
+        // The old token's socket is genuinely readable. This call is the
+        // one original fenced service seat, not a fabricated M4 driver.
+        let readable=|o:&Owner|{
+            let fd=o.flows[&id].flow.socket().as_raw_fd();let mut p=PollFd{fd,events:1,revents:0};
+            let ts=Timespec{sec:0,nsec:0};(unsafe{ppoll(&mut p,1,&ts,std::ptr::null())})>0&&p.revents&1!=0
+        };
+        assert!(readable(&owner));
+        let mut other=Vec::new();
+        for _ in 0..20{
+            let out=owner.service_m4_fenced(None).unwrap();
+            assert!(out.tokens.iter().all(|(_,t)|t.flow.incarnation!=id));
+            other.extend(out.tokens.into_iter().map(|(_,t)|t));
+            if !other.is_empty(){break}
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        assert!(!other.is_empty());assert!(owner.fence_epoll_skipped>0&&owner.fence_epoll_served>0);
+        assert_eq!(owner.flows[&id].deadline,deadline);assert_eq!(owner.flows[&id].interest,interest);
+        assert_eq!(owner.flows[&id].pending_attempts.front(),Some(&old));assert!(readable(&owner));
+        // In product this is after real ticket.wait/receipt. The next
+        // original service may now observe the preserved level readiness.
+        owner.admit_attempt_token(old,Instant::now()).unwrap();
+        for t in other{owner.admit_attempt_token(t,Instant::now()).unwrap();}
+        for _ in 0..20{
+            let out=owner.service(Duration::from_millis(1)).unwrap();
+            for (_,t) in out.tokens{owner.admit_attempt_token(t,Instant::now()).unwrap();}
+            if !readable(&owner){break}
+        }
+        assert!(!readable(&owner));
     }
     #[test]
     fn h3192_pending_child_ready_and_real_due_are_untouched(){

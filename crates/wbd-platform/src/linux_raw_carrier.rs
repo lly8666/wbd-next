@@ -719,7 +719,7 @@ mod h3197_m4_worker_tests{
         let panic_ticket=worker.try_dispatch(||->usize{panic!("expected injected panic")}).ok().unwrap();
         assert_eq!(panic_ticket.wait(),Err(XskM4Error::Panicked));
         assert!(worker.is_failed());
-        let rejected=worker.try_dispatch(||->usize{panic!("must not execute")}.ok().unwrap();
+        let rejected=worker.try_dispatch(||->usize{panic!("must not execute")}).ok().unwrap();
         assert!(!rejected.is_async());assert_eq!(rejected.wait(),Err(XskM4Error::Failed));
     }
     #[test]

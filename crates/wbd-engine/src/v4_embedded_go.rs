@@ -7540,8 +7540,100 @@ fn h3190_drain_first(e:&mut Entry,now:MonoNs,storage:&mut Vec<TxDispatch>)
     Ok(loan)
 }
 #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+#[derive(Default)]
+struct H3197Stats{
+    scope_checks:u64,scope_skip:u64,no_cpu:u64,no_worker:u64,busy:u64,outer_skip:u64,cache_hits:u64,cache_misses:u64,cache_resets:u64,lookup_ns:u64,
+    tickets:u64,async_tickets:u64,inline_tickets:u64,worker_faults:u64,fault_records:u64,
+    driver_calls:u64,driver_copied:u64,driver_wall_ns:u64,driver_cpu_ns:u64,wait_ns:u64,wait_max_ns:u64,
+    service_checks:u64,service_skip:[u64;7],service_deferred:u64,service_fenced:u64,service_fallback:u64,service_cancel:u64,service_error:u64,
+    service_outputs:u64,service_cpu_ns:u64,service_wall_ns:u64,unblocked:u64,blocked:u64,pending:u64,
+    overlap_jobs:u64,overlap_ns:u64,overlap_copied:u64,
+}
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+struct H3197Service{begin:Instant,end:Instant,cpu:u64,outputs:usize}
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+#[derive(Default)]
+struct H3197Cache{
+    scope:Option<(std::sync::Weak<ScopedRawIpv4Tx>,u32)>,
+    worker:Option<Arc<wbd_platform::linux_raw_carrier::XskM4Worker>>,tried:bool,
+}
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+impl H3197Cache{
+    fn clear(&mut self){self.scope=None;self.worker=None;self.tried=false;}
+    fn scope(&mut self,raw:&Arc<ScopedRawIpv4Tx>,generation:u32)->bool{
+        let ptr=Arc::downgrade(raw);
+        if self.scope.as_ref().is_some_and(|(old,g)|*g==generation&&std::sync::Weak::ptr_eq(old,&ptr)){return false}
+        self.clear();self.scope=Some((ptr,generation));true
+    }
+}
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+struct H3197Turn<'a>{
+    cpu:Option<&'a Arc<server_cpu::ServerCpu>>,cache:&'a mut H3197Cache,
+    stats:&'a mut H3197Stats,
+    service:&'a mut dyn FnMut(bool)->Result<H3197Service,i32>,
+    deferred:bool, fatal:bool, allow_driver:bool,
+}
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+impl H3197Turn<'_>{
+    fn service(&mut self,fenced:bool)->Option<H3197Service>{
+        if !self.deferred{return None}
+        self.deferred=false;
+        if fenced{self.stats.service_fenced+=1}else{self.stats.service_fallback+=1}
+        match std::panic::catch_unwind(std::panic::AssertUnwindSafe(||(self.service)(fenced))){
+            Ok(Ok(s))=>{
+                self.stats.service_outputs+=s.outputs as u64;self.stats.service_cpu_ns=self.stats.service_cpu_ns.saturating_add(s.cpu);
+                self.stats.service_wall_ns=self.stats.service_wall_ns.saturating_add(s.end.duration_since(s.begin).as_nanos() as u64);
+                Some(s)
+            }
+            _=>{self.stats.service_error+=1;self.fatal=true;None}
+        }
+    }
+    fn cancel_service(&mut self){if self.deferred{self.deferred=false;self.stats.service_cancel+=1}}
+    fn worker(&mut self,raw:&Arc<ScopedRawIpv4Tx>,generation:u32)->Option<Arc<wbd_platform::linux_raw_carrier::XskM4Worker>>{
+        if self.cache.scope(raw,generation){self.stats.cache_resets+=1;}
+        if self.cache.tried{self.stats.cache_hits+=1;return self.cache.worker.clone()}
+        self.cache.tried=true;self.stats.cache_misses+=1;
+        let begin=Instant::now();
+        self.cache.worker=if let Some(init)=self.cpu.and_then(|cpu|cpu.m4_helper()){
+            raw.xsk_m4_worker_with_init(init)
+        }else{self.stats.no_cpu+=1;None};
+        self.stats.lookup_ns=self.stats.lookup_ns.saturating_add(begin.elapsed().as_nanos() as u64);
+        self.cache.worker.clone()
+    }
+}
+#[cfg(all(test,any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[test]
+fn h3197_existing_service_seat_consumed_once_and_failure_sticky(){
+    let calls=std::cell::Cell::new(0);
+    let mut stats=H3197Stats::default();let mut cache=H3197Cache::default();
+    let mut service=|fenced:bool|{
+        calls.set(calls.get()+1);assert!(fenced);
+        let begin=Instant::now();
+        Ok(H3197Service{begin,end:Instant::now(),cpu:0,outputs:1})
+    };
+    {
+        let mut turn=H3197Turn{cpu:None,cache:&mut cache,stats:&mut stats,service:&mut service,deferred:true,fatal:false,allow_driver:true};
+        assert!(turn.service(true).is_some());
+        assert!(turn.service(false).is_none());assert!(!turn.fatal);
+    }
+    assert_eq!(calls.get(),1);assert_eq!(stats.service_fenced,1);assert_eq!(stats.service_outputs,1);
+    let mut failure=|_:bool|->Result<H3197Service,i32>{panic!("injected service unwind")};
+    {
+        let mut turn=H3197Turn{cpu:None,cache:&mut cache,stats:&mut stats,service:&mut failure,deferred:true,fatal:false,allow_driver:true};
+        assert!(turn.service(true).is_none());assert!(turn.fatal);
+        assert!(turn.service(false).is_none());
+    }
+    assert_eq!(stats.service_error,1);
+    let mut forbidden=|_:bool|->Result<H3197Service,i32>{panic!("cancelled service must not execute")};
+    {
+        let mut turn=H3197Turn{cpu:None,cache:&mut cache,stats:&mut stats,service:&mut forbidden,deferred:true,fatal:false,allow_driver:false};
+        turn.cancel_service();assert!(turn.service(false).is_none());assert!(!turn.fatal);
+    }
+    assert_eq!(stats.service_cancel,1);
+}
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
-    stop:&AtomicBool,ifindex:u32,ifname:&str,tx_storage:&mut Vec<TxDispatch>,
+    stop:&Arc<AtomicBool>,ifindex:u32,ifname:&str,tx_storage:&mut Vec<TxDispatch>,
     tx_storage_extra:&mut Vec<TxDispatch>,dedicated_ingress:bool,
     pending:&mut Vec<(crate::memory::UniqueBuffer,usize,Option<AttemptToken>)>,
     prefetched:&mut Vec<crate::memory::UniqueBuffer>,
@@ -7554,7 +7646,7 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
     active_jumbo:&mut Option<PendingOriginalJumbo>,
     native_m4_clock:bool,tokenized:bool,token_fault:&mut bool,native_clock_receipts:&mut Vec<NativeM4Clock>,
     mut child_driver_window:Option<&mut Option<(Instant,Instant,usize)>>,
-    carrier_slots:usize,wide_off_enabled:bool,wide_fixed_enabled:bool,
+    mut p1:Option<&mut H3197Turn<'_>>,carrier_slots:usize,wide_off_enabled:bool,wide_fixed_enabled:bool,
     wide_fec_counts:&mut [usize;5],
     #[cfg(feature="fec2_product_record")]
     ingress:&LoopCounts,
@@ -7783,7 +7875,7 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
     // under the current generation's owner. M4's real sendmmsg follows
     // OUTSIDE Entry lock with an immutable original LoanBatch.
     let stage=stage_probe::Scope::new(stage_probe::Stage::TxSeal,pending.len());
-    let (batch,first_batch,raw,flow,server_side,generation,admitted,seal_failed,jumbo_staged,fec_scope)={
+    let (batch,first_batch,raw,flow,server_side,generation,admitted,seal_failed,jumbo_staged,fec_scope,p1_scope)={
         let mut guard=cell.lock().map_err(|_|BAD_STAGE)?;
         let e:&mut Entry=&mut guard;
         if e.phase!=PH_ACTIVE||stop.load(Ordering::Acquire){return Err(BAD_STAGE)}
@@ -8245,12 +8337,102 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
         let fec_scope=e.protected_features==7&&(e.fixed_pending.is_some()||e.fixed_applied.is_some());
         #[cfg(not(feature="fec2_product_record"))]
         let fec_scope=false;
-        (batch,first_batch,raw,flow,e.server_side,e.generation,ready_records.len(),failed,jumbo_staged,fec_scope)
+        let p1_scope=p1.as_ref().is_some_and(|t|t.allow_driver)&&h3190_wide_off(e)&&!jumbo_staged&&first_batch.is_none()&&ready_records.len()<=32;
+        (batch,first_batch,raw,flow,e.server_side,e.generation,ready_records.len(),failed,jumbo_staged,fec_scope,p1_scope)
     };
     stage.finish(admitted);
     let stage=stage_probe::Scope::new(stage_probe::Stage::TxDriver,admitted);
-    let m4_submit_at=if native_m4_clock&&!native_clock_receipts.is_empty(){Some(Instant::now())}else{None};
-    let report=if stop.load(Ordering::Acquire)||admitted==0{None}else{
+    let mut m4_submit_at=if native_m4_clock&&!native_clock_receipts.is_empty(){Some(Instant::now())}else{None};
+    // Only the original checked <=32-record immutable Off L4 batch may
+    // leave this TX stack. Its M1 loan stays owned until actual completion.
+    // No packet copy: the recycled Vec allocations move to the ring worker
+    // and return alongside the actual driver report.
+    let mut p1_handled=false;
+    let mut p1_report=None;
+    if let Some(turn)=p1.as_deref_mut(){
+        if turn.cache.scope(&raw,generation){turn.stats.cache_resets+=1;}
+        turn.stats.scope_checks+=1;
+        if !p1_scope||admitted==0||stop.load(Ordering::Acquire){
+            turn.stats.scope_skip+=1;
+        }else{
+            if let Some(worker)=turn.worker(&raw,generation){
+                let records=std::mem::take(ready_records);let presents=std::mem::take(presentations);
+                let driver=Arc::clone(&raw);let stop_job=Arc::clone(stop);
+                let job=move||{
+                    let cpu_origin=owner_thread_cpu_ns();let begin=Instant::now();
+                    let report=if stop_job.load(Ordering::Acquire){None}else{
+                        Some(driver.send_kernel_multimsg_at(generation,records.as_slice(),flow.ipv4_tuple(server_side),presents.as_slice(),None))
+                    };
+                    let end=Instant::now();let cpu=owner_thread_cpu_ns().saturating_sub(cpu_origin);
+                    (report,records,presents,begin,end,cpu)
+                };
+                let mut service_sample=None;let mut was_async=false;let mut ticketed=false;
+                let outcome=match worker.try_dispatch(job){
+                    Ok(ticket)=>{
+                        ticketed=true;turn.stats.tickets+=1;was_async=ticket.is_async();
+                        if was_async{turn.stats.async_tickets+=1;if stop.load(Ordering::Acquire){turn.cancel_service()}else{service_sample=turn.service(true);}}
+                        else{turn.stats.inline_tickets+=1;}
+                        let wait=Instant::now();let result=ticket.wait();
+                        let ns=wait.elapsed().as_nanos() as u64;
+                        turn.stats.wait_ns=turn.stats.wait_ns.saturating_add(ns);turn.stats.wait_max_ns=turn.stats.wait_max_ns.max(ns);
+                        result
+                    }
+                    Err(job)=>{
+                        // Busy means no work was ever executed. Preserve the
+                        // original service/send order; never replay a ticket.
+                        turn.stats.busy+=1;if stop.load(Ordering::Acquire){turn.cancel_service()}else{turn.service(false);}
+                        if turn.fatal{
+                            drop(job);native_clock_receipts.clear();ready_records.clear();presentations.clear();
+                            *tx_storage=batch.recycle();if let Some(first)=first_batch{*tx_storage_extra=first.recycle();}
+                            return Err(BAD_STAGE)
+                        }
+                        Ok(job())
+                    }
+                };
+                match outcome{
+                    Ok((report,records,presents,begin,end,cpu))=>{
+                        if ticketed&&!was_async{if stop.load(Ordering::Acquire){turn.cancel_service()}else{turn.service(false);}}
+                        *ready_records=records;*presentations=presents;
+                        if native_m4_clock&&!native_clock_receipts.is_empty(){m4_submit_at=Some(begin);}
+                        if ticketed&&report.is_some(){
+                            let copied=report.as_ref().unwrap().outcome.accepted_prefix.min(admitted);
+                            turn.stats.driver_calls+=1;turn.stats.driver_copied+=copied as u64;
+                            turn.stats.driver_wall_ns=turn.stats.driver_wall_ns.saturating_add(end.duration_since(begin).as_nanos() as u64);
+                            turn.stats.driver_cpu_ns=turn.stats.driver_cpu_ns.saturating_add(cpu);
+                            if was_async{
+                                if let Some(service)=service_sample{
+                                    let overlap=end.min(service.end).saturating_duration_since(begin.max(service.begin)).as_nanos() as u64;
+                                    if overlap!=0{turn.stats.overlap_jobs+=1;turn.stats.overlap_ns=turn.stats.overlap_ns.saturating_add(overlap);turn.stats.overlap_copied+=copied as u64;}
+                                }
+                            }
+                        }
+                        p1_report=report;p1_handled=true;
+                    }
+                    Err(_)=>{
+                        // Worker may have panicked after a real driver call.
+                        // There is no authenticated actual prefix to settle;
+                        // never invent one or replay these frozen records.
+                        turn.stats.worker_faults+=1;turn.stats.fault_records+=admitted as u64;turn.fatal=true;turn.cancel_service();
+                        native_clock_receipts.clear();ready_records.clear();presentations.clear();
+                        *tx_storage=batch.recycle();if let Some(first)=first_batch{*tx_storage_extra=first.recycle();}
+                        return Err(BAD_STAGE)
+                    }
+                }
+            }else{turn.stats.no_worker+=1;}
+        }
+        if !p1_handled{
+            if stop.load(Ordering::Acquire){turn.cancel_service()}else{turn.service(false);}
+            if turn.fatal{
+                native_clock_receipts.clear();ready_records.clear();presentations.clear();
+                *tx_storage=batch.recycle();if let Some(first)=first_batch{*tx_storage_extra=first.recycle();}
+                return Err(BAD_STAGE)
+            }
+            // Match the ordinary driver's actual call boundary even when
+            // the deferred service had to run synchronously.
+            if native_m4_clock&&!native_clock_receipts.is_empty(){m4_submit_at=Some(Instant::now());}
+        }
+    }
+    let report=if p1_handled{p1_report}else if stop.load(Ordering::Acquire)||admitted==0{None}else{
         let driver_begin=child_driver_window.as_ref().map(|_|Instant::now());
         let report=if flow.is_ipv6(){
             raw.send_kernel_multimsg_ipv6(generation,ready_records.as_slice(),flow.ipv6_tuple(server_side),presentations.as_slice())
@@ -9476,6 +9658,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
             let mut h3171_debt=false;let mut h3171_failed=false;
             let mut split_skipped_ready=0u64;
             let mut split_frames=Vec::<Vec<u8>>::new();
+            let p1_cpu=tx_cpu.clone();
             let mut cpu=tx_cpu.map(|a|a.pin(generation,"normal"));
             let cpu_origin=owner_thread_cpu_ns();
             let mut last_cpu_sample=Instant::now();
@@ -9486,6 +9669,10 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
             let h3190_wide=tx_server_side&&cfg!(target_os="linux")&&std::env::var_os("WBD_H3190_WIDE_OFF").as_deref()==Some(std::ffi::OsStr::new("1"));
             let h3193_wide=tx_server_side&&cfg!(target_os="linux")&&std::env::var_os("WBD_H3193_WIDE_FIXED6").as_deref()==Some(std::ffi::OsStr::new("1"));
             let h319x_wide=h3190_wide||h3193_wide;
+            let h3197_requested=tx_server_side&&cfg!(target_os="linux")&&std::env::var_os("WBD_H3197_M4_WORKER").as_deref()==Some(std::ffi::OsStr::new("1"));
+            let h3197_enabled=h3197_requested&&!h3187_child&&!h319x_wide;
+            let mut h3197_stats=H3197Stats::default();let mut h3197_cache=H3197Cache::default();
+            let mut h3197_seen=Vec::<AttemptToken>::with_capacity(if h3197_enabled{96}else{0});
             let mut h3193_encoded=0u64;let mut h3193_records=0u64;
             let mut h3193_fec_wide=[0u64;6];let mut h3193_control_only_wide=0u64;
             let mut h3190_turns=0u64;let mut h3190_copied=0u64;
@@ -9630,6 +9817,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                         }
                     }else{
                         if let Some(owner)=native_tcp_owner.take(){
+                        h3197_cache.clear();
                         // Only unsealed local M1 loans are carried over; frozen
                         // records/FEC/repair remain with the retiring carrier.
                         let mut output=VecDeque::new();
@@ -9726,6 +9914,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                 let source_stage_slots=if fixed_wide_ready&&carrier_slots>32{28}else{carrier_slots};
                 let mut tcp_input_exhausted=false;
                 let mut child_m4_borrowed=false;
+                let mut p1_deferred_service=false;
                 let mut direct_empty=false;
                 let mut direct_can_wait=true;
                 // RAW has no exact descriptor credit. Only an actual
@@ -10221,6 +10410,31 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                     if (input_turns==32||cap_service||split_service)&&native_ingress_first&&!native_service_done&&tcp_out.len()<64 {
                         ingress_first_service_turns+=1;
                         let owner=native_tcp_owner.as_mut().expect("native ingress owner");
+                        // P1 defers only this existing tail service seat, and
+                        // only when its old output tokens are exactly accounted.
+                        if h3197_enabled{
+                            h3197_stats.service_checks+=1;h3197_seen.clear();
+                            let reason=if !native_m4_clock||!owner.attempt_tokens_enabled()||p1_cpu.is_none(){Some(0)}
+                                else if tx_pending.is_empty()||carrier_slots==0||carrier_slots>32||!jumbo_queue.is_empty()||active_jumbo.is_some(){Some(1)}
+                                else if split_budget!=0&&!owner.shards_active(){Some(2)}
+                                else if !tx_cell.lock().ok().is_some_and(|e|h3190_wide_off(&e)){Some(3)}
+                                else if let Some((blocked,unblocked,pending))=owner.m4_fence_snapshot(){
+                                    h3197_stats.blocked+=blocked as u64;h3197_stats.unblocked+=unblocked as u64;h3197_stats.pending+=pending as u64;
+                                    if unblocked==0{Some(4)}else{
+                                        let mut known=|ip:&[u8],token:Option<AttemptToken>|{
+                                            if let Some(t)=token{
+                                                if !owner.m4_has_exact_pending(t)||h3197_seen.len()>=96||h3197_seen.contains(&t){return false}
+                                                h3197_seen.push(t);true
+                                            }else{ip.len()>=20&&ip[0]>>4==4&&ip[9]!=6}
+                                        };
+                                        if !tcp_out.iter().all(|f|known(&f.bytes,f.token))||!tx_pending.iter_mut().all(|(slab,n,t)|known(&slab.writable()[14..14+*n],*t)){Some(5)}
+                                        else if h3197_seen.len()!=pending{Some(6)}else{None}
+                                    }
+                                }else{Some(4)};
+                            h3197_seen.clear();
+                            if let Some(i)=reason{h3197_stats.service_skip[i]+=1;}else{p1_deferred_service=true;h3197_stats.service_deferred+=1;}
+                        }
+                        if !p1_deferred_service{
                         // Only the original tail service opportunity, with
                         // an imminent actual carrier turn. The child job is
                         // never allowed to process ACKs or a second ready turn.
@@ -10278,11 +10492,13 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                                 break 'native_tx
                             }
                         }
+                        }
                     }
                 }
                 if let Some(owner)=native_tcp_owner.as_mut(){
                     let _stage=stage_probe::Scope::new(stage_probe::Stage::OwnerFlush,0);
                     if owner.finish_middle_turn().is_err(){
+                        if p1_deferred_service{h3197_stats.service_cancel+=1;h3171_failed=true;stop_tx.store(true,Ordering::Release);}
                         if child_m4_borrowed{let _=owner.finish_carrier_child(split.as_ref().unwrap(),None);h3171_failed=true;stop_tx.store(true,Ordering::Release);}
                         stats.tx_error.fetch_add(1,Ordering::Relaxed);break 'native_tx
                     }
@@ -10398,6 +10614,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                 #[cfg(not(feature="fec2_product_record"))]
                 let dead_decision=false;
                 if dead_decision{
+                    if p1_deferred_service{h3197_stats.service_cancel+=1;}
                     if child_m4_borrowed{
                         let owner=native_tcp_owner.as_mut().expect("borrowed child root");
                         match owner.finish_carrier_child(split.as_ref().unwrap(),None){
@@ -10412,6 +10629,14 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                     break
                 }
                 if carrier_slots==0{
+                    if p1_deferred_service{
+                        p1_deferred_service=false;h3197_stats.service_fallback+=1;
+                        let owner=native_tcp_owner.as_mut().expect("deferred native service");
+                        match owner.service_sharded(split.as_ref(),Duration::ZERO,None){
+                            Ok(out)=>publish_tcp(owner,out,&mut tcp_out,&mut local_ready,None),
+                            Err(_)=>{h3197_stats.service_error+=1;h3171_failed=true;stop_tx.store(true,Ordering::Release);break 'native_tx}
+                        }
+                    }
                     if child_m4_borrowed{
                         let owner=native_tcp_owner.as_mut().expect("borrowed child root");
                         match owner.finish_carrier_child(split.as_ref().unwrap(),None){
@@ -10439,6 +10664,14 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                 }
                 if !tun_ready && active_jumbo.is_none() &&
                     jumbo_queue.is_empty()&&!fec_due&&!feedback_due{
+                    if p1_deferred_service{
+                        p1_deferred_service=false;h3197_stats.service_fallback+=1;
+                        let owner=native_tcp_owner.as_mut().expect("deferred native service");
+                        match owner.service_sharded(split.as_ref(),Duration::ZERO,None){
+                            Ok(out)=>publish_tcp(owner,out,&mut tcp_out,&mut local_ready,None),
+                            Err(_)=>{h3197_stats.service_error+=1;h3171_failed=true;stop_tx.store(true,Ordering::Release);break 'native_tx}
+                        }
+                    }
                     if child_m4_borrowed{
                         let owner=native_tcp_owner.as_mut().expect("borrowed child root");
                         match owner.finish_carrier_child(split.as_ref().unwrap(),None){
@@ -10508,7 +10741,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                 // Only consume an already queued prefix, before sealing. Do
                 // not let a new ACK race the corresponding carrier receipts.
                 // Keep any first non-TCP item at the existing FIFO head.
-                let overlap=split.as_ref().filter(|_|!child_m4_borrowed&&split_budget>0&&tx_pending.len()>=8
+                let overlap=split.as_ref().filter(|_|!p1_deferred_service&&!child_m4_borrowed&&split_budget>0&&tx_pending.len()>=8
                     &&tcp_out.len()<32&&native_tcp_owner.as_ref().is_some_and(|o|!o.shards_active()));
                 if let Some(helper)=overlap{
                     for _ in 0..split_budget{
@@ -10545,18 +10778,39 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                 let mut child_driver_window=None;
                 if h319x_wide{h3190_pending_peak=h3190_pending_peak.max(tx_pending.len());h3190_ready_wide+=u64::from(carrier_slots>32&&tx_pending.len()>32);}
                 let mut wide_fec_counts=[0usize;5];
-                let result=background_tun_once(
+                let p1_driver_allowed=h3197_enabled&&native_m4_clock&&native_tcp_owner.is_some()&&native_tcp_logical.as_ref().is_some_and(|l|l.tokenized)&&!borrowed&&!child_m4_borrowed&&jumbo_queue.is_empty()&&active_jumbo.is_none()&&carrier_slots<=32;
+                if h3197_requested&&!p1_driver_allowed{h3197_stats.outer_skip+=1;}
+                let p1_active=p1_driver_allowed||p1_deferred_service;
+                let mut p1_fatal=false;
+                let result={
+                    let mut p1_service=|fenced:bool|->Result<H3197Service,i32>{
+                        let begin=Instant::now();let cpu=owner_thread_cpu_ns();
+                        let owner=native_tcp_owner.as_mut().ok_or(BAD_STAGE)?;
+                        let stage=stage_probe::Scope::new(stage_probe::Stage::Service,0);
+                        let out=if fenced{owner.service_m4_fenced(split.as_ref())}else{owner.service_sharded(split.as_ref(),Duration::ZERO,None)};
+                        let outputs=out.as_ref().map_or(0,|o|o.tunnel.len()+o.local.len());stage.finish(outputs);
+                        let out=out.map_err(|_|BAD_STAGE)?;
+                        publish_tcp(owner,out,&mut tcp_out,&mut local_ready,None);
+                        Ok(H3197Service{begin,end:Instant::now(),cpu:owner_thread_cpu_ns().saturating_sub(cpu),outputs})
+                    };
+                    let mut p1=H3197Turn{cpu:p1_cpu.as_ref(),cache:&mut h3197_cache,stats:&mut h3197_stats,service:&mut p1_service,deferred:p1_deferred_service,fatal:false,allow_driver:p1_driver_allowed};
+                    let result=background_tun_once(
                     &tx_cell,&tun,&stop_tx,ifindex,&tx_ifname,&mut tx_storage,&mut tx_storage_extra,
                     split_ingress,&mut tx_pending,&mut tx_prefetched,
                     &mut tx_records,&mut tx_presentations,
                     &mut tx_actual_firstsend,&mut settle_reuse,&tx_events,&mut jumbo_read,&mut jumbo_queue,&mut active_jumbo,
                     native_m4_clock,native_tcp_logical.as_ref().is_some_and(|l|l.tokenized),&mut token_fault,&mut native_clock_receipts,
-                    if child_m4_borrowed{Some(&mut child_driver_window)}else{None},carrier_slots,h3190_wide,h3193_wide,&mut wide_fec_counts,
+                    if child_m4_borrowed{Some(&mut child_driver_window)}else{None},if p1_active{Some(&mut p1)}else{None},carrier_slots,h3190_wide,h3193_wide,&mut wide_fec_counts,
                     #[cfg(feature="fec2_product_record")]
                     &stats,
                     #[cfg(feature="fec2_product_record")]
                     fec_ingress_on
-                );
+                    );
+                    // Early route/credit/Stop exit before the driver must not
+                    // silently lose the original tail service opportunity.
+                    if p1.deferred{if stop_tx.load(Ordering::Acquire){p1.cancel_service()}else{p1.service(false);}}
+                    p1_fatal=p1.fatal;result
+                };
                 let mut child_m4_failed=false;
                 if let Some((begin,cpu))=child_m4_begin{
                     let end=Instant::now();let cpu=owner_thread_cpu_ns().saturating_sub(cpu);
@@ -10625,6 +10879,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                         }else if !owner.attempt_tokens_enabled()&&owner.admit_header_at(false,&receipt.header,receipt.len,receipt.at,None).is_err(){stats.tx_error.fetch_add(1,Ordering::Relaxed);}
                     }
                 }
+                if p1_fatal{eprintln!("H3197_M4_FATAL");h3171_failed=true;stop_tx.store(true,Ordering::Release);break 'native_tx}
                 if child_m4_failed{eprintln!("H3187_CHILD_M4_FAIL");h3171_failed=true;stop_tx.store(true,Ordering::Release);break 'native_tx}
                 if token_fault{eprintln!("H3178_TOKEN_CLOCK_MISSING");h3171_failed=true;stop_tx.store(true,Ordering::Release);break 'native_tx}
                 match result{
@@ -10707,6 +10962,8 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
             if h3193_wide{eprintln!("H3193_WIDE_FIXED6 encoded_gt32_turns={} encoded_in_gt32_turns={} copied_gt32_turns={} copied_in_gt32_turns={} pending_peak={} fec_encoded_gt32_turns={} fec_encoded_source={} fec_encoded_repair={} fec_copied_gt32_turns={} fec_copied_source={} fec_copied_repair={} control_only_gt32_turns={}",
                 h3193_encoded,h3193_records,h3190_turns,h3190_copied,h3190_pending_peak,h3193_fec_wide[0],h3193_fec_wide[1],h3193_fec_wide[2],h3193_fec_wide[3],h3193_fec_wide[4],h3193_fec_wide[5],h3193_control_only_wide);}
             if h3190_wide{eprintln!("H3190_WIDE_OFF copied_gt32_turns={} copied_in_gt32_turns={} ready_gt32_turns={} pending_peak={}",h3190_turns,h3190_copied,h3190_ready_wide,h3190_pending_peak);}
+            h3197_cache.clear();
+            if h3197_requested{eprintln!("H3197_M4 enabled={} scope_checks={} scope_skip={} outer_skip={} no_cpu={} no_worker={} busy={} cache_hits={} cache_misses={} cache_resets={} lookup_ns={} tickets={} async={} inline={} worker_faults={} fault_records={} driver_calls={} driver_copied={} driver_wall_ns={} driver_cpu_ns={} wait_ns={} wait_max_ns={} service_checks={} service_skip={:?} deferred={} fenced={} fallback={} cancel={} service_error={} service_outputs={} service_cpu_ns={} service_wall_ns={} blocked={} unblocked={} pending={} overlap_jobs={} overlap_ns={} overlap_copied={}",h3197_enabled,h3197_stats.scope_checks,h3197_stats.scope_skip,h3197_stats.outer_skip,h3197_stats.no_cpu,h3197_stats.no_worker,h3197_stats.busy,h3197_stats.cache_hits,h3197_stats.cache_misses,h3197_stats.cache_resets,h3197_stats.lookup_ns,h3197_stats.tickets,h3197_stats.async_tickets,h3197_stats.inline_tickets,h3197_stats.worker_faults,h3197_stats.fault_records,h3197_stats.driver_calls,h3197_stats.driver_copied,h3197_stats.driver_wall_ns,h3197_stats.driver_cpu_ns,h3197_stats.wait_ns,h3197_stats.wait_max_ns,h3197_stats.service_checks,h3197_stats.service_skip,h3197_stats.service_deferred,h3197_stats.service_fenced,h3197_stats.service_fallback,h3197_stats.service_cancel,h3197_stats.service_error,h3197_stats.service_outputs,h3197_stats.service_cpu_ns,h3197_stats.service_wall_ns,h3197_stats.blocked,h3197_stats.unblocked,h3197_stats.pending,h3197_stats.overlap_jobs,h3197_stats.overlap_ns,h3197_stats.overlap_copied);}
             if h3192_fence{eprintln!("H3192_GATES checked={} flags_or_helper={} no_m1_or_jumbo={} child_state={} all_blocked={} queued_unknown={} staged_unknown={} ledger_mismatch={} eligible={} launched={} sync_fallback={} inventory_checks={} blocked_sum={} unblocked_sum={} pending_sum={} exact_eligible_pending_sum={} blocked_hist={:?}",h3192_gates[0],h3192_gates[1],h3192_gates[2],h3192_gates[3],h3192_gates[4],h3192_gates[5],h3192_gates[6],h3192_gates[7],h3192_gates[8],h3192_gates[9],h3192_gates[10],h3192_inventory[0],h3192_inventory[1],h3192_inventory[2],h3192_inventory[3],h3192_inventory[4],h3192_blocked_hist);}
             if h3192_fence{eprintln!("H3192_FRONT_CLASS inventory_clear={} inventory_partial={} inventory_all_blocked={} eligible_clear={} eligible_partial={} launched_clear={} launched_partial={} fallback_clear={} fallback_partial={}",h3192_front_classes[0],h3192_front_classes[1],h3192_front_classes[2],h3192_front_classes[3],h3192_front_classes[4],h3192_front_classes[5],h3192_front_classes[6],h3192_front_classes[7],h3192_front_classes[8]);}
             if h3187_child{eprintln!("H3187_GATES checked={} flags_or_helper={} no_m1_or_jumbo={} child_state={} queued_unknown={} staged_unknown={} eligible={} launched={} sync_fallback={}",h3187_gates[0],h3187_gates[1],h3187_gates[2],h3187_gates[3],h3187_gates[4],h3187_gates[5],h3187_gates[6],h3187_gates[7],h3187_gates[8]);}
