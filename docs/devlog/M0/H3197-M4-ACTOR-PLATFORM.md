@@ -1,0 +1,9 @@
+# H3197 P1 platform: physical-ring persistent M4 actor
+
+Experimental Linux L4 `WBD_H3197_M4_WORKER=1` only. One actual existing shared XSK ring (netns inode + ifindex, queue0 currently bound) lazily owns at most one persistent worker. Worker never owns cryptography, PN, FEC or logical TCP state; generic owned original driver job, exact report back. Actor holds one unresolved publication permit, no extra persistent packet queue. Busy returns unexecuted original closure; poisoned/failed channel returns explicit failed ticket (not alternate synchronous/fake proof). Ticket receive or actual abandoned result destruction/drain before permit release; original driver route/MTU/ScopedRaw generation, BorrowFence, serialize and physical ring mutex remain authoritative, no reinterpretation of descriptor release or NEED_WAKEUP. Worker cold init executed in worker; init failed -> no async creation, default off. ServerCpu original eligible CPU mask m4_helper selects distinct core and actual readback; one-core no async. Existing shared worker placement multi-client future qualification. Scope owner must not publish next same-scope batch until actual driver result and original settlement. No packet queue growth or wire/key/FEC/default changes.
+
+Independent platform detached 66e119de0fe0d71d821d41deec82241285832125 and ba06af15e1d57724954343ce69e27445388fcc63 on H3196. Real worker startup/Busy/Drop/poison/selfwait unit tests. This commit is platform primitive only; no engine driver dispatch integration yet. Native and actual qualification pending.
+
+```feature-impact
+{"kind":"updated","ids":["dual-rust-tcp"],"reason":"Experimental single-in-flight persistent actual-ring driver actor primitive and distinct-core initializer; preserve existing real ownership/driver/proof/default semantics."}
+```

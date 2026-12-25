@@ -9,7 +9,7 @@ use std::ffi::{c_int,c_void,CString};
 use std::io;
 use std::net::{IpAddr,Ipv4Addr,Ipv6Addr};
 use std::os::fd::{FromRawFd,AsRawFd,OwnedFd};
-use std::sync::{Arc,Mutex,OnceLock,Weak,atomic::{AtomicBool,Ordering}};
+use std::sync::{Arc,Mutex,OnceLock,Weak,atomic::{AtomicBool,AtomicU64,Ordering}};
 use std::os::unix::fs::MetadataExt;
 use std::collections::BTreeMap;
 use std::time::{Instant,Duration};
@@ -513,12 +513,239 @@ fn h3196_kick_audit_preserves_checks_syscalls_errno_and_hist_population(){
     assert_eq!((a.published,a.credit_min,a.pending_max,a.samples),(32,0,42,1));
     assert_eq!(a.wall_hist[7],1);assert_eq!(a.cpu_hist[6],1);assert_eq!(a.publish_hist[6],1);
 }
+// An execution worker belongs to the actual shared physical ring. It owns
+// no fd, crypto, PN, route, or records independently: each dispatched job
+// calls the existing scoped driver and returns its actual result. The
+// original ring mutex and per-scope BorrowFence remain the sole publishers.
+//
+// The single permit is held through result consumption, not just execution.
+// Busy returns the original unstarted job. Failed/poisoned returns a failed
+// ticket, never an apparently safe synchronous fallback.
+#[derive(Clone,Copy,Debug,Eq,PartialEq)]
+pub enum XskM4Error{Panicked,Disconnected,SelfWait,Failed}
+impl std::fmt::Display for XskM4Error{
+    fn fmt(&self,f:&mut std::fmt::Formatter<'_>)->std::fmt::Result{write!(f,"XSK M4 worker {:?}",self)}
+}
+impl std::error::Error for XskM4Error{}
+struct XskM4State{
+    busy:AtomicBool,failed:AtomicBool,jobs:AtomicU64,cpu_ns:AtomicU64,
+}
+type XskM4Job=Box<dyn FnOnce(&XskM4State)+Send+'static>;
+pub struct XskM4Worker{
+    state:Arc<XskM4State>,
+    sender:Option<std::sync::mpsc::SyncSender<XskM4Job>>,
+    join:Option<std::thread::JoinHandle<()>>,
+    thread_id:std::thread::ThreadId,
+}
+pub struct XskM4Ticket<R>{
+    worker:Option<Arc<XskM4Worker>>,
+    receiver:Option<std::sync::mpsc::Receiver<Result<R,XskM4Error>>>,
+    immediate:Option<XskM4Error>,
+    asynchronous:bool,
+}
+impl XskM4Worker{
+    fn start(init:impl FnOnce()->bool+Send+'static)->Option<Arc<Self>>{
+        let (sender,rx)=std::sync::mpsc::sync_channel::<XskM4Job>(1);
+        let (ready_tx,ready_rx)=std::sync::mpsc::sync_channel(1);
+        let state=Arc::new(XskM4State{busy:AtomicBool::new(false),failed:AtomicBool::new(false),
+            jobs:AtomicU64::new(0),cpu_ns:AtomicU64::new(0)});
+        // The thread owns State and receiver, NEVER the worker/sender Arc.
+        // Last owner can shut it down even when the originating scope retires.
+        let child=Arc::clone(&state);
+        let join=std::thread::Builder::new().name("wbd-xsk-m4".into()).spawn(move||{
+            let initialized=std::panic::catch_unwind(std::panic::AssertUnwindSafe(init)).unwrap_or(false);
+            if ready_tx.send(initialized).is_err()||!initialized{return}
+            let origin=driver_probe::cpu_ns();
+            while let Ok(job)=rx.recv(){
+                // Also catch unexpected execution wrapper failures. The
+                // abandoned result channel is a failure, never a copy proof.
+                if std::panic::catch_unwind(std::panic::AssertUnwindSafe(||job(&child))).is_err(){
+                    child.failed.store(true,Ordering::Release);
+                }
+                let jobs=child.jobs.fetch_add(1,Ordering::Relaxed)+1;
+                if jobs&31==1{child.cpu_ns.store(driver_probe::cpu_ns().saturating_sub(origin),Ordering::Relaxed);}
+                if child.failed.load(Ordering::Acquire){break}
+            }
+            let cpu=driver_probe::cpu_ns().saturating_sub(origin);
+            child.cpu_ns.store(cpu,Ordering::Release);
+            eprintln!("H3197_M4_WORKER jobs={} cpu_ns={} failed={}",child.jobs.load(Ordering::Relaxed),cpu,child.failed.load(Ordering::Acquire));
+        }).ok()?;
+        if !matches!(ready_rx.recv(),Ok(true)){let _=join.join();return None}
+        let thread_id=join.thread().id();
+        Some(Arc::new(Self{state,sender:Some(sender),join:Some(join),thread_id}))
+    }
+    pub fn is_failed(&self)->bool{self.state.failed.load(Ordering::Acquire)}
+    // Actual worker thread CPU, sampled every 32 completed jobs (and on exit).
+    pub fn counters(&self)->(u64,u64){
+        (self.state.jobs.load(Ordering::Relaxed),self.state.cpu_ns.load(Ordering::Acquire))
+    }
+    pub fn try_dispatch<F,R>(self:&Arc<Self>,job:F)->Result<XskM4Ticket<R>,F>
+    where F:FnOnce()->R+Send+'static,R:Send+'static{
+        if self.is_failed(){return Ok(XskM4Ticket::failed(XskM4Error::Failed))}
+        if self.state.busy.compare_exchange(false,true,Ordering::AcqRel,Ordering::Acquire).is_err(){
+            return if self.is_failed(){Ok(XskM4Ticket::failed(XskM4Error::Failed))}else{Err(job)}
+        }
+        if self.is_failed(){
+            self.state.busy.store(false,Ordering::Release);
+            return Ok(XskM4Ticket::failed(XskM4Error::Failed))
+        }
+        let (send,receiver)=std::sync::mpsc::sync_channel(1);
+        let task:XskM4Job=Box::new(move |state|{
+            let result=std::panic::catch_unwind(std::panic::AssertUnwindSafe(job)).map_err(|_|{
+                state.failed.store(true,Ordering::Release);XskM4Error::Panicked
+            });
+            if send.send(result).is_err(){
+                // Only abnormal self-wait/abandonment can close this
+                // receiver while work is in flight. Finish before releasing.
+                state.failed.store(true,Ordering::Release);
+                state.busy.store(false,Ordering::Release);
+            }
+        });
+        if self.sender.as_ref().unwrap().try_send(task).is_err(){
+            self.state.failed.store(true,Ordering::Release);
+            self.state.busy.store(false,Ordering::Release);
+            return Ok(XskM4Ticket::failed(XskM4Error::Disconnected))
+        }
+        Ok(XskM4Ticket{worker:Some(Arc::clone(self)),receiver:Some(receiver),immediate:None,asynchronous:true})
+    }
+}
+impl Drop for XskM4Worker{
+    fn drop(&mut self){
+        self.sender.take();
+        if let Some(join)=self.join.take(){
+            // A task's final owning scope may be released on this worker.
+            // Never self-join; receiver exits when this last sender closes.
+            if std::thread::current().id()!=self.thread_id{let _=join.join();}
+        }
+    }
+}
+// Keep the shared execution permit until the consumed result has actually
+// been handed to the waiter or destroyed by an abandoned ticket. A
+// panicking result destructor also fails closed before permit release.
+struct XskM4Permit(Option<Arc<XskM4Worker>>);
+impl Drop for XskM4Permit{
+    fn drop(&mut self){
+        if let Some(worker)=self.0.take(){
+            if std::thread::panicking(){worker.state.failed.store(true,Ordering::Release);}
+            worker.state.busy.store(false,Ordering::Release);
+        }
+    }
+}
+impl<R> XskM4Ticket<R>{
+    fn failed(error:XskM4Error)->Self{Self{worker:None,receiver:None,immediate:Some(error),asynchronous:false}}
+    pub fn is_async(&self)->bool{self.asynchronous}
+    fn receive(&mut self)->(XskM4Permit,Result<R,XskM4Error>){
+        if let Some(error)=self.immediate.take(){return (XskM4Permit(None),Err(error))}
+        let Some(worker)=self.worker.take()else{return (XskM4Permit(None),Err(XskM4Error::Disconnected))};
+        let Some(receiver)=self.receiver.take()else{
+            worker.state.failed.store(true,Ordering::Release);
+            return (XskM4Permit(Some(worker)),Err(XskM4Error::Disconnected))
+        };
+        if std::thread::current().id()==worker.thread_id{
+            // Waiting for our own callback would deadlock. Fail closed;
+            // closing its receiver lets the running job release only after
+            // it actually returns. No new job is authorized.
+            worker.state.failed.store(true,Ordering::Release);
+            drop(receiver);
+            return (XskM4Permit(None),Err(XskM4Error::SelfWait))
+        }
+        let result=receiver.recv().unwrap_or(Err(XskM4Error::Disconnected));
+        if result.is_err(){worker.state.failed.store(true,Ordering::Release);}
+        (XskM4Permit(Some(worker)),result)
+    }
+    pub fn wait(mut self)->Result<R,XskM4Error>{
+        let (_permit,result)=self.receive();result
+    }
+}
+impl<R> Drop for XskM4Ticket<R>{
+    fn drop(&mut self){
+        if self.worker.is_some(){
+            let (_permit,result)=self.receive();
+            drop(result); // owned buffers released before the permit guard
+        }
+    }
+}
+fn xsk_m4_worker_requested(value:Option<&std::ffi::OsStr>)->bool{
+    cfg!(target_os="linux")&&value==Some(std::ffi::OsStr::new("1"))
+}
+#[cfg(test)]
+mod h3197_m4_worker_tests{
+    use super::*;
+    #[test]
+    fn h3197_gate_startup_and_init_failure(){
+        assert!(!xsk_m4_worker_requested(None));assert!(!xsk_m4_worker_requested(Some(std::ffi::OsStr::new("0"))));
+        assert_eq!(xsk_m4_worker_requested(Some(std::ffi::OsStr::new("1"))),cfg!(target_os="linux"));
+        assert!(XskM4Worker::start(||false).is_none());
+        let caller=std::thread::current().id();
+        let worker=XskM4Worker::start(move||std::thread::current().id()!=caller).unwrap();
+        let ticket=worker.try_dispatch(move||std::thread::current().id()!=caller).ok().unwrap();
+        assert!(ticket.is_async());assert_eq!(ticket.wait(),Ok(true));assert!(!worker.is_failed());
+    }
+    #[test]
+    fn h3197_busy_returns_original_job_and_drop_drains(){
+        let worker=XskM4Worker::start(||true).unwrap();
+        let (go,rx)=std::sync::mpsc::sync_channel(1);
+        let done=Arc::new(AtomicBool::new(false));let witness=Arc::clone(&done);
+        let ticket=worker.try_dispatch(move||{rx.recv().unwrap();witness.store(true,Ordering::Release);7usize}).ok().unwrap();
+        let returned=worker.try_dispatch(||11usize).err().expect("busy original");
+        assert_eq!(returned(),11);
+        let release=std::thread::spawn(move||{go.send(()).unwrap();});
+        drop(ticket);release.join().unwrap();
+        assert!(done.load(Ordering::Acquire));
+        assert_eq!(worker.try_dispatch(||9usize).ok().unwrap().wait(),Ok(9));
+        assert!(!worker.is_failed());
+    }
+    #[test]
+    fn h3197_abandoned_result_destructor_finishes_before_permit_reuse(){
+        struct OwnedResult{entered:std::sync::mpsc::SyncSender<()>,leave:std::sync::mpsc::Receiver<()>}
+        impl Drop for OwnedResult{
+            fn drop(&mut self){self.entered.send(()).unwrap();self.leave.recv().unwrap();}
+        }
+        let worker=XskM4Worker::start(||true).unwrap();
+        let (entered,rx)=std::sync::mpsc::sync_channel(1);
+        let (leave,wait)=std::sync::mpsc::sync_channel(1);
+        let ticket=worker.try_dispatch(move||OwnedResult{entered,leave:wait}).ok().unwrap();
+        let disposer=std::thread::spawn(move||drop(ticket));
+        rx.recv_timeout(Duration::from_secs(2)).expect("destructor entered");
+        let returned=worker.try_dispatch(||13usize).err().expect("permit retained through result destructor");
+        assert_eq!(returned(),13);
+        leave.send(()).unwrap();disposer.join().unwrap();
+        assert_eq!(worker.try_dispatch(||17usize).ok().unwrap().wait(),Ok(17));
+    }
+    #[test]
+    fn h3197_plain_result_is_preserved_panic_fail_closed(){
+        let worker=XskM4Worker::start(||true).unwrap();
+        assert_eq!(worker.try_dispatch(||Err::<usize,_>("actual driver err")).ok().unwrap().wait(),Ok(Err("actual driver err")));
+        let panic_ticket=worker.try_dispatch(||->usize{panic!("expected injected panic")}).ok().unwrap();
+        assert_eq!(panic_ticket.wait(),Err(XskM4Error::Panicked));
+        assert!(worker.is_failed());
+        let rejected=worker.try_dispatch(||->usize{panic!("must not execute")}.ok().unwrap();
+        assert!(!rejected.is_async());assert_eq!(rejected.wait(),Err(XskM4Error::Failed));
+    }
+    #[test]
+    fn h3197_self_wait_fails_closed_without_self_join(){
+        let worker=XskM4Worker::start(||true).unwrap();
+        let (tx,rx)=std::sync::mpsc::sync_channel::<XskM4Ticket<()>>(1);
+        let (done_tx,done_rx)=std::sync::mpsc::sync_channel(1);
+        let ticket=worker.try_dispatch(move||{
+            let ticket=rx.recv().unwrap();
+            assert_eq!(ticket.wait(),Err(XskM4Error::SelfWait));
+            done_tx.send(()).unwrap();
+        }).ok().unwrap();
+        tx.send(ticket).unwrap_or_else(|_|panic!("ticket handoff"));
+        // The ticket now owns the final worker Arc. Its destructor runs on
+        // this very worker and must not join itself.
+        drop(worker);
+        done_rx.recv_timeout(Duration::from_secs(2)).expect("no self-wait deadlock");
+    }
+}
 struct XskTx{
     // Close the socket before unmapping registered UMEM.
     fd:OwnedFd, tx:XskMapping,cq:XskMapping,umem:XskMapping,
     to:XskOffset,co:XskOffset,producer:u32,cq_consumer:u32,count:usize,
     free:Vec<u64>,zerocopy:bool,
     published:u64,completed:u64,full:u64,kicks:u64,qos:XskQos,kick_audit:Option<Box<KickAudit>>,
+    m4_worker:Option<Arc<XskM4Worker>>,m4_worker_unavailable:bool,
 }
 unsafe impl Send for XskTx{}
 impl XskTx{
@@ -560,7 +787,7 @@ impl XskTx{
         let zerocopy=actual&1!=0; // XDP_OPTIONS_ZEROCOPY, actual kernel result
         eprintln!("WBD_M0_L4_RING_OPEN slots={} ifindex={} actual_zerocopy={}",count,ifindex,u8::from(zerocopy));
         Ok(Self{fd,tx,cq,umem,to:offsets.tx,co:offsets.cq,producer:0,cq_consumer:0,count,
-            free:(0..count).rev().map(|i|(i*XSK_FRAME) as u64).collect(),zerocopy,published:0,completed:0,full:0,kicks:0,qos:XskQos::new(count),kick_audit:KickAudit::new(ifindex)})
+            free:(0..count).rev().map(|i|(i*XSK_FRAME) as u64).collect(),zerocopy,published:0,completed:0,full:0,kicks:0,qos:XskQos::new(count),kick_audit:KickAudit::new(ifindex),m4_worker:None,m4_worker_unavailable:false})
     }
     fn reap(&mut self){
         let p=self.cq.atomic(self.co.producer).load(Ordering::Acquire);
@@ -935,6 +1162,21 @@ impl ScopedRawIpv4Tx {
     }
     fn raw_fd(&self)->i32{self.fd.as_ref().expect("RAW probe owner").as_raw_fd()}
     pub fn uses_l4(&self)->bool{self.xsk_tx.is_some()}
+    pub fn xsk_m4_worker(&self)->Option<Arc<XskM4Worker>>{self.xsk_m4_worker_with_init(||true)}
+    /// Lazily create exactly one execution worker on the real shared ring.
+    /// Init executes once on the new thread (e.g. caller's verified CPU pin).
+    /// No worker is created for RAW, disabled, stopping or failed init.
+    /// Existing poisoned workers remain visible and return failed tickets.
+    pub fn xsk_m4_worker_with_init(&self,init:impl FnOnce()->bool+Send+'static)->Option<Arc<XskM4Worker>>{
+        static ENABLED:OnceLock<bool>=OnceLock::new();
+        if !*ENABLED.get_or_init(||xsk_m4_worker_requested(std::env::var_os("WBD_H3197_M4_WORKER").as_deref()))||self.is_stopping(){return None}
+        let endpoint=self.xsk_tx.as_ref()?.lock().ok()?;
+        let mut ring=endpoint.ring.lock().ok()?;
+        if let Some(worker)=ring.m4_worker.as_ref(){return Some(Arc::clone(worker))}
+        if ring.m4_worker_unavailable{return None}
+        let Some(worker)=XskM4Worker::start(init)else{ring.m4_worker_unavailable=true;return None};
+        ring.m4_worker=Some(Arc::clone(&worker));Some(worker)
+    }
     pub fn uses_raw_ipv4(&self)->bool{self.fd.is_some()&&self.raw_ipv6_route.is_none()}
     pub fn ipv6_route_matches(&self,source:Ipv6Addr,peer:Ipv6Addr)->bool{
         self.raw_ipv6_route==Some((source,peer))||self.l4_route_matches_ipv6(source,peer)

@@ -89,6 +89,26 @@ impl ServerCpu {
         })
     }
 
+    // Cold initializer for the first real physical-ring M4 dispatcher.
+    // Use the pre-existing allowed process cpuset, not the inherited
+    // already narrowed main TX mask. Same two-core resource budget; a
+    // one-core lease returns None and retains the original synchronous TX.
+    // Single-scope P1 only: shared multi-lease ring placement is separately
+    // tested before promotion, never repin an existing ring worker per lease.
+    pub(super) fn m4_helper(self:&Arc<Self>)->Option<impl FnOnce()->bool+Send+'static>{
+        if !cfg!(target_os="linux")||self.allowed<2{return None}
+        let mask=self.mask.clone()?;
+        let main=self.cpu?;
+        let driver=mask.cpus().find(|&c|c!=main)?;
+        Some(move||{
+            if mask.pin_current(driver).is_err(){return false}
+            let actual=linux_cpu_affinity::current_cpu();
+            let tid=linux_cpu_affinity::current_tid();
+            eprintln!("H3197_M4_PIN main={main} driver={driver} actual={actual} tid={tid}");
+            actual==driver as i32&&actual!=main as i32
+        })
+    }
+
     // Existing A owner helper remains on its original CPU. This optional
     // third lane handles only unsealed FEC tail rows and shares no owner state.
     pub(super) fn extra_fec_helper(self:&Arc<Self>)->Option<impl FnOnce()->bool+Send+'static>{
