@@ -9086,7 +9086,6 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                 }));
             let mut split_work=0usize;
             let mut split_inputs=0usize;
-            let mut split_pressure=false;
             let mut split_pressure_turns=0u64;
             let mut split_skipped_ready=0u64;
             let mut split_frames=Vec::<Vec<u8>>::new();
@@ -9326,14 +9325,11 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                     }
                 }else{None};
                 let mut split_budget=0usize;
-                // A4: actual existing work debt, only on the optional split path.
-                // Reuse the original inline ordering before saturation and keep it
-                // until one input turn or less remains. No new data queue or timer.
-                if split.is_some(){
-                    let pending=ingress_recv.as_ref().map_or(0,|r|r.queued_work());
-                    split_pressure=if split_pressure{pending>32}else{pending>=4*32};
-                    split_pressure_turns+=u64::from(split_pressure);
-                }
+                // A4 thresholds and authoritative admission are unchanged; observe
+                // hysteresis at the existing mailbox boundaries instead of locking
+                // the same mailbox once more per optional overlap turn.
+                let split_pressure=split.is_some()&&ingress_recv.as_ref().is_some_and(|r|r.overlap_pressure());
+                split_pressure_turns+=u64::from(split_pressure);
                 if split_ingress&&(!dual_tcp||native_tcp_owner.is_some()) {
                     // The per-client TX remains the SOLE consumer of its
                     // source ingress; shared packets take original M1 loans.

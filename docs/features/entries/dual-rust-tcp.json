@@ -31,7 +31,8 @@
     "H3154": "Off; A2 reverted to exact A1 product code. H3155 6/6 paired Actions, 24/24 legs, zero server UDP admission refusal/eviction; no physical/default-mode promotion.",
     "H3155": "Original Middle BBR1 seed600 / default ceiling500 Mbps retained. 700/600 judged not selected (paired A1 median throughput +0.27%, server CPU/GiB +1.25%). Evidence H3155-A1-RATE-RESULT.json.",
     "H3156": "A3 not selected: 6/6 scoped Actions, one residual local admission failure; median TCP vs A2 -3.78%. H3156-A3-RESULT.json.",
-    "H3157": "Off; A4 selected optional Linux Normal experiment. H3157 six paired GE20 dual Actions +9.80% median TCP vs base, zero local UDP refusal/eviction. H3158 six other prior anchors: single GE20 +22.66/+24.24%, GE0 zero UDP loss, no major observed regression. Original 600/500 retained. Evidence H3157/H3158; not default-on/physical."
+    "H3157": "Off; A4 selected optional Linux Normal experiment. H3157 six paired GE20 dual Actions +9.80% median TCP vs base, zero local UDP refusal/eviction. H3158 six other prior anchors: single GE20 +22.66/+24.24%, GE0 zero UDP loss, no major observed regression. Original 600/500 retained. Evidence H3157/H3158; not default-on/physical.",
+    "H3159": "Off. A4 pressure-hint only: original high/low boundaries observed at existing mailbox transitions, no extra lock per overlap turn. No changed admission. High-PPS match pending."
   },
   "usage": {
     "cli": "Linux client auto-IP, server verified lease routing. Native Rust TCP is the only public business TCP path in all modes. No tcp-proxy-cc/port; --dual-rust-tcp=false retired.",
