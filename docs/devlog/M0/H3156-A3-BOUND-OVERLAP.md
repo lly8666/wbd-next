@@ -6,3 +6,7 @@ A3 is an optional variation of A2, not a default-mode change: preserve the exist
 ```feature-impact
 {"kind":"updated","ids":["dual-rust-tcp"],"reason":"Optional A3 CPU overlap candidate restores existing ingress service opportunity and uses actual bounded mailbox backlog protection; default off."}
 ```
+
+## Completed and not selected
+
+6/6 exact native Actions, 24/24 business legs pass; six ZIP hashes/CRC and raw work-credit counters audited in `docs/evidence/M0/H3156-A3-RESULT.json`. A3 reduces local UDP admission loss from 10145 (A2) to 1591 across the six same-run comparisons, but one x86 leg still hits 1016/1024 with UDP 3.56% and sampled TCP ingress dwell max 1.216s. A3 median TCP +5.38% vs base but -3.78% vs A2, CPU/GiB +2.96% vs A2. ARM A3 pressure_turns=0 on all three yet lower throughput than A2; always-on intervention costs useful work overlap even when not pressure-limited. Do not select A3; next isolated A4 uses A2 original low-pressure behavior, bounds unnecessary generated readiness when output already sufficient, and uses actual earlier backlog hysteresis.

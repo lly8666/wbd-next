@@ -9077,12 +9077,18 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                             Err(_)=>errors+=1,
                         }
                     }
-                    let result=o.finish_middle_turn().and_then(|_|o.ready_turn(false));
-                    (o,frames,out,result,errors)
+                    // Do not generate a second ready batch when this actual ingress work
+                    // already supplied at least one original carrier-sized output batch.
+                    // Finish state reconciliation even if origin readiness stays for next turn.
+                    let skip_ready=out.tunnel.len()+out.local.len()>=32;
+                    let result=o.finish_middle_turn().and_then(|_|if skip_ready{Ok(NativeTcpOutput::default())}else{o.ready_turn(false)});
+                    (o,frames,out,result,errors,skip_ready)
                 }));
             let mut split_work=0usize;
             let mut split_inputs=0usize;
+            let mut split_pressure=false;
             let mut split_pressure_turns=0u64;
+            let mut split_skipped_ready=0u64;
             let mut split_frames=Vec::<Vec<u8>>::new();
             let mut cpu=tx_cpu.map(|a|a.pin(generation,"normal"));
             let cpu_origin=owner_thread_cpu_ns();
@@ -9320,11 +9326,14 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                     }
                 }else{None};
                 let mut split_budget=0usize;
-                // A3: a snapshot of the existing ingress queue, only on the optional split path.
-                // Once eight original input turns are pending, use the qualified inline order
-                // until the actual backlog falls; no separate queue or changed admission limit.
-                let split_pressure=split.is_some()&&ingress_recv.as_ref().is_some_and(|r|r.queued_work()>=8*32);
-                split_pressure_turns+=u64::from(split_pressure);
+                // A4: actual existing work debt, only on the optional split path.
+                // Reuse the original inline ordering before saturation and keep it
+                // until one input turn or less remains. No new data queue or timer.
+                if split.is_some(){
+                    let pending=ingress_recv.as_ref().map_or(0,|r|r.queued_work());
+                    split_pressure=if split_pressure{pending>32}else{pending>=4*32};
+                    split_pressure_turns+=u64::from(split_pressure);
+                }
                 if split_ingress&&(!dual_tcp||native_tcp_owner.is_some()) {
                     // The per-client TX remains the SOLE consumer of its
                     // source ingress; shared packets take original M1 loans.
@@ -9348,10 +9357,8 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                         // there is enough output for a useful overlap. Never wait to fill.
                         let parallel=split.is_some()&&native_m4_clock&&middle_ingress.is_none()
                             &&wakeup_shared.is_none()&&deferred_shared.is_none()
-                            &&!split_pressure&&input_turns<32&&tx_pending.len()+tcp_out.len()>=8
-                            &&(!elastic_turn||source_turn.choose([true,false,true])==Some(WorkClass::Middle));
-                        // Do not halve the existing ingress-turn allowance on the split path.
-                        split_budget=if parallel{32-input_turns}else{0};
+                            &&!split_pressure&&input_turns<32&&tx_pending.len()+tcp_out.len()>=8;
+                        split_budget=if parallel{(32-input_turns).min(16)}else{0};
                         let output_first = parallel||if middle_ingress.is_some(){
                             // Alternate actual ready work, not a priority or a rate cap.
                             prefer_generated||input_empty||input_turns>=32||tcp_out.len()>=64
@@ -9889,11 +9896,12 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                     fec_ingress_on
                 );
                 if borrowed{
-                    let Ok((owner,frames,out,output,errors))=overlap.unwrap().take() else{
+                    let Ok((owner,frames,out,output,errors,skip_ready))=overlap.unwrap().take() else{
                         stats.tx_error.fetch_add(1,Ordering::Relaxed);break 'native_tx
                     };
                     native_tcp_owner=Some(owner);
                     split_frames=frames;
+                    split_skipped_ready+=u64::from(skip_ready);
                     if errors!=0{stats.tx_error.fetch_add(errors,Ordering::Relaxed);}
                     split_work+=out.tunnel.len();
                     publish_tcp(native_tcp_owner.as_mut().unwrap(),out,&mut tcp_out,&mut local_ready,None);
@@ -9991,7 +9999,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
             if direct_tun.is_some(){eprintln!("WBD_M0_ARCH_L3_STOP reads={} turns={} no_credit={} sole_source_reader=1",direct_reads,direct_turns,direct_no_credit);}
             if direct_ready_first{eprintln!("WBD_M0_ARCH_L6_STOP reads_with_generated_output={}",direct_with_output);}
             if xsk_credit_enabled{eprintln!("WBD_M0_ARCH_L7_STOP min_credit={} limited_turns={} zero_turns={} ring_wait={} cq_wait={} source_limited={}",credit_min,credit_limited,credit_zero,credit_ring_wait,credit_cq_wait,credit_source_limited);}
-            if split.is_some(){eprintln!("H3154_TCP output_frames={split_work} inputs={split_inputs} pressure_turns={split_pressure_turns}");}
+            if split.is_some(){eprintln!("H3154_TCP output_frames={split_work} inputs={split_inputs} pressure_turns={split_pressure_turns} skipped_ready={split_skipped_ready}");}
             if dual_tcp{
                 eprintln!("WBD_M0_WORK_SOURCE_STOP carrier=normal work={:?}",source_turn.work());
             if h2836_split_ingress(){eprintln!("WBD_M0_H2836_SPLIT_STOP middle_dequeued={} local_dequeued={} generated_staged={}",split_middle_dequeued,split_local_dequeued,split_generated_staged);}
