@@ -152,6 +152,10 @@ def main():
                 "-out",d/"cert.pem","-keyout",d/"key.pem","-subj","/CN=wbd-h2228.example.test",
                 "-addext","subjectAltName=DNS:wbd-h2228.example.test")
             order=["base","A","B"] if os.uname().machine=="x86_64" else ["B","A","base"]
+            requested=os.environ.get("TRIAL_ORDER")
+            if requested is not None:
+                assert N==2 and GE==20 and requested in ("base,A","A,base")
+                order=requested.split(",")
             rows=[measure(i,v,d) for i,v in enumerate(order)]
             h.save(h.O/"summary.json",dict(source=m["source_sha"],arch=m["architecture"],rows=rows))
             assert all(r["ok"] for r in rows)

@@ -28,8 +28,8 @@
     "game-pn-window": "4096 for Game initial and rekey (shared Windows/Linux Rust); age150ms unchanged; H2992 20/20 actual crossover qualified, exact candidate source; committed default new source runtime not yet qualified.",
     "outer_family": "H3005 scoped functional: native IPv4 and IPv6 use the same authenticated Rust owners and inner IPv4 endpoint; no additional outer stream.",
     "linux_server_tx_cpu": "H3014 candidate: actual authenticated per-lease owner TX affinity within allowed Linux cpuset; RX/shared TUN unchanged. Concurrency evidence pending.",
-    "H3154": "Off. H3154 A2 ingress-overlap revision reverted to frozen A1 product code for controlled comparison; default and protocol unchanged.",
-    "H3155": "Temporary scoped native bundle for 700 Mbps BBR1 initial model seed and 600 Mbps default Middle pacing ceiling versus frozen 600/500 A1; not selected for default promotion. Explicit 500 and other lab selections retained."
+    "H3154": "Off. H3154 A2 ingress overlap reverted to exact frozen A1 product blob; original-rate control 3c2e2ad875c7d6b55084a59bba74075940fc98d0; scoped rollback comparison pending.",
+    "H3155": "Original branch-default Middle seed 600 Mbps / ceiling 500 Mbps retained. Temporary frozen trial source 7b91f82a1a0d5d7c160c0100e35823ea09270c62 has 700/600, not selected. Paired same-runner GE20 dual TCP+UDP tests pending."
   },
   "usage": {
     "cli": "Linux client auto-IP, server verified lease routing. Native Rust TCP is the only public business TCP path in all modes. No tcp-proxy-cc/port; --dual-rust-tcp=false retired.",

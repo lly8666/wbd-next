@@ -5,3 +5,5 @@ User requested controlled trials reverting H3154 A2 ingress overlap to exact A1 
 ```feature-impact
 {"kind":"updated","ids":["dual-rust-tcp"],"reason":"Revert H3154 A2 product experiment for A1 control and freeze a separate temporary 700/600 Middle pacing trial."}
 ```
+
+Temporary high-rate source frozen at `7b91f82a1a0d5d7c160c0100e35823ea09270c62`, build run 51713825569. Restore exact original flow.rs on the working branch while that source builds. Separate paired test reuses the same native harness, two modes (base/A1), both rate bundles, alternating per-run attempt order. Three independent runner attempts per architecture. Retain all outcomes, including admission/UDP regression. No high-rate default on the working branch pending selection.
