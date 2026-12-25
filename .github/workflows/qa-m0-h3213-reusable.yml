@@ -1,0 +1,96 @@
+name: H3213 exact unset all native checksum scope
+on:
+  workflow_call:
+    inputs:
+      arch: {type: string, required: true}
+      case_name: {type: string, required: true}
+permissions: {contents: read, actions: read}
+jobs:
+  compare:
+    timeout-minutes: 65
+    runs-on: ${{ inputs.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    env:
+      H3213_SOURCE: 5d21bd4a6ecadb891093845067e08b35c7f9b92d
+      H3213_BUILD: '51787682534'
+      ARCH: ${{ inputs.arch }}
+      CASE: normal
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - name: Authenticate exact native bundle and fixture syntax
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = "$ARCH"
+          python3 -c 'import pathlib; compile(pathlib.Path("tools/h3213_default_checksum.py").read_text(),"tools/h3213_default_checksum.py","exec")'
+          base="repos/$GITHUB_REPOSITORY/actions"
+          mkdir -p peers/peer evidence
+          fetch_peer() {
+            local name="$1" source="$2" build="$3" id digest
+            mkdir -p "evidence/$name"
+            for attempt in $(seq 1 60);do
+              status="$(gh api "$base/runs/$build" | jq -r .status)"
+              [[ "$status" == completed ]] && break
+              sleep 10
+            done
+            gh api "$base/runs/$build" | jq -e --arg sha "$source" '.head_sha==$sha and .conclusion=="success"'
+            gh api "$base/runs/$build/attempts/1/jobs" | jq -e --arg t "build ($ARCH)" '.jobs[] | select(.name==$t and .conclusion=="success") | .id'
+            gh api "$base/runs/$build/artifacts" | jq -er --arg n "h3154-$ARCH" '.artifacts[]|select(.name==$n and .expired==false)|[.id,.digest]|@tsv' > "evidence/$name/frozen"
+            read -r id digest < "evidence/$name/frozen"
+            timeout 90 gh api "$base/artifacts/$id/zip" > "peer-$name.zip"
+            echo "${digest#sha256:}  peer-$name.zip" | sha256sum -c -
+            unzip -p "peer-$name.zip" peer.tgz | tar -C "peers/$name" -xzf -
+            (cd "peers/$name" && sha256sum -c SHA256SUMS && jq -e --arg sha "$source" --arg a "$ARCH" '.source_sha==$sha and .architecture==$a and .build_glibc=="glibc 2.31" and .rust_native_fec_acceleration==true' manifest.json)
+          }
+          fetch_peer peer "$H3213_SOURCE" "$H3213_BUILD"
+
+      - name: Actual same-runner matched business arms
+        run: |
+          set -euo pipefail
+          if ! command -v nft || ! command -v ethtool || ! command -v iptables || ! command -v tc; then
+            sudo apt-get -o Acquire::Retries=1 -o Acquire::https::Timeout=15 update -qq
+            sudo apt-get install -y -qq nftables iproute2 iptables ethtool iputils-ping openssl
+          fi
+          lscpu > evidence/cpu.txt
+          lscpu -e > evidence/cpu-topology.txt
+          { uname -a; nproc; grep -E 'Cpus_allowed_list|Mems_allowed_list' /proc/self/status; cat /sys/fs/cgroup/cpu.max /sys/fs/cgroup/cpuset.cpus.effective 2>/dev/null || true; } > evidence/runner.txt
+          cat /proc/pressure/cpu > evidence/pressure-before.txt
+          trap 'sudo chown -R "$(id -u):$(id -g)" evidence' EXIT
+          replicate="$(cat ".github/h3213/$ARCH.txt")"
+          [[ "$replicate" =~ ^[12]$ ]]
+          offset=0; if [[ "$ARCH" == aarch64 ]]; then offset=1; fi
+          reverse=0; if (( (replicate+offset)%2==0 )); then reverse=1; fi
+          echo "$reverse" > evidence/order.txt
+
+          cases=(off_eight high_pps fixed_weak auto_up game4_fixed_up)
+          arms=(scalar default)
+          if ((reverse));then
+            mapfile -t cases < <(printf '%s\n' "${cases[@]}" | tac)
+            arms=(default scalar)
+          fi
+          failed=0
+          for scope in "${cases[@]}";do
+            udp=2;rate=0;flows=8;ge=0;mode=off;dir=down;cores=2
+            case "$scope" in
+              off_eight) ;;
+              high_pps) rate=20;udp=60;;
+              fixed_weak) mode=fixed;ge=20;cores=1;flows=4;;
+              auto_up) mode=auto;dir=up;flows=2;rate=20;;
+              game4_fixed_up) mode=game4-fec;ge=20;dir=up;flows=4;;
+              *) exit 1;;
+            esac
+            for arm in "${arms[@]}";do
+              checksum=default; [[ "$arm" == scalar ]] && checksum=0
+              mkdir -p "evidence/$arm/$scope"
+              test ! -e linux-plan029-public-bundle
+              ln -s peers/peer linux-plan029-public-bundle
+              sudo env -u WBD_M0_NATIVE_PACE_MBPS -u WBD_M0_BBR1_INITIAL_600M PRODUCT_SOURCE="$H3213_SOURCE" GITHUB_RUN_ID="$GITHUB_RUN_ID" DUAL_TCP_OUT="evidence/$arm/$scope" TRIAL_FLOWS="$flows" TRIAL_GE="$ge" TRIAL_ORDER=default TRIAL_SERVER_CORES="$cores" TRIAL_BATCH=0 TRIAL_ALL=0 TRIAL_FAIR=0 TRIAL_DIRECTION="$dir" TRIAL_FEC_MODE="$mode" TRIAL_RESERVE=default TRIAL_CHECKSUM="$checksum" H2849_MODE="$mode" H2831_DIRECTION="$dir" H2947_UDP_MBPS="$udp" H2947_TCP_MBPS="$rate" H2953_UDP_SIZE=192 H2953_UDP_BURST=1 python3 -u tools/h3213_default_checksum.py || failed=1
+              rm linux-plan029-public-bundle
+            done
+          done
+          cat /proc/pressure/cpu > evidence/pressure-after.txt
+          exit "$failed"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with: {name: 'h3213-checksum-default-${{ inputs.arch }}', path: evidence/, retention-days: 7, if-no-files-found: error}
