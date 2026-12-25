@@ -4,6 +4,8 @@ H3184 actual sendto NEED_WAKEUP costs ~22% server TX CPU (netns veth, not physic
 
 Independent detached commits a763b8177ca466e96b72f8fef622b6dadd91537d and f1f492fc282e0bc685677b22f5924e6544dbd72a, default-semantics correction before merge. Tests exact original two 32 loans/ordered64+Stop and actual prefix boundary. Fixed6 P2 further work distinct; no claim here. No default or security change.
 
+Native build first failure E0308: original RAW `submit_scatter_fd` requires exact 32-array references. Checked array conversion only in RAW path preserves old 32 and rejects wide; wide always L4. No other kernel operation changed.
+
 ```feature-impact
 {"kind":"updated","ids":["dual-rust-tcp"],"reason":"Optional bounded actual already-ready IPv4 Normal Off wide L4 publication, original M1 scoped loan/crypto/ring/Stop proof and other default32 modes unchanged."}
 ```

@@ -1,1 +1,1 @@
-H3192 per-flow pending exact child fence while actual root/child M4 is in flight
+H3192 corrected H3190 RAW exact 32-array compile boundary
