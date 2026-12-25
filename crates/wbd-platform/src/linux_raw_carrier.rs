@@ -36,7 +36,7 @@ mod driver_probe{
     #[derive(Clone,Copy,Default)]struct Stat{calls:u64,inputs:u64,outputs:u64,samples:u64,cpu:u64,wall:u64,max_wall:u64}
     thread_local!{static TOTAL:RefCell<[Stat;N]>=RefCell::new([Stat::default();N]);static LAST:Cell<Option<Instant>>=Cell::new(None);}
     fn enabled()->bool{static ENABLED:OnceLock<bool>=OnceLock::new();*ENABLED.get_or_init(||cfg!(target_os="linux")&&std::env::var_os("WBD_H3182_DRIVER_PROFILE").as_deref()==Some(std::ffi::OsStr::new("1")))}
-    fn cpu_ns()->u64{let mut ts=RawTimespec{sec:0,nsec:0};if unsafe{clock_gettime(3,&mut ts)}!=0{return 0} (ts.sec.max(0) as u64).saturating_mul(1_000_000_000).saturating_add(ts.nsec.max(0) as u64)}
+    pub(super) fn cpu_ns()->u64{let mut ts=RawTimespec{sec:0,nsec:0};if unsafe{clock_gettime(3,&mut ts)}!=0{return 0} (ts.sec.max(0) as u64).saturating_mul(1_000_000_000).saturating_add(ts.nsec.max(0) as u64)}
     pub(super) struct Scope{idx:Option<usize>,start:Option<(Instant,u64)>,outputs:usize}
     impl Scope{
         pub(super) fn new(stage:Stage,inputs:usize)->Self{
@@ -443,12 +443,82 @@ fn h3190_explicit_wide_prefix_and_original_limit(){
     assert_eq!(xsk_ready_prefix(64,63,63,true),32);
     assert_eq!(xsk_ready_prefix(64,0,63,false),0);
 }
+// Physical-ring counters (one real shared ring mutex, no per-packet log or
+// second observation authority). All queue values are diagnostic snapshots;
+// only the existing CQ reap and producer release remain ownership proofs.
+#[derive(Clone,Copy)]
+enum KickSite{OwnerCredit,PreSubmit,Publish,Stop}
+const KICK_SITES:[&str;4]=["owner_credit","pre_submit","publish","stop"];
+#[derive(Clone,Copy,Default)]
+struct KickStats{
+    checks:u64,syscalls:u64,ok:u64,errno:[u64;5],last_fatal:i32,
+    requested:u64,published:u64,pending:u64,credit:u64,cq_ready:u64,
+    pending_max:usize,credit_min:usize,reaped_after:u64,
+    samples:u64,cpu_ns:u64,wall_ns:u64,max_wall_ns:u64,
+    wall_hist:[u64;32],cpu_hist:[u64;32],publish_hist:[u64;10],
+}
+impl KickStats{
+    fn note_check(&mut self,requested:usize,published:usize,pending:usize,credit:usize,cq:usize){
+        if self.checks==0{self.credit_min=credit}else{self.credit_min=self.credit_min.min(credit)}
+        self.checks+=1;self.requested+=requested as u64;self.published+=published as u64;
+        self.pending+=pending as u64;self.credit+=credit as u64;self.cq_ready+=cq as u64;
+        self.pending_max=self.pending_max.max(pending);
+        if requested!=0||published!=0{
+            let bin=match published{0|1=>0,2..=4=>1,5..=8=>2,9..=16=>3,17..=24=>4,25..=31=>5,32=>6,33..=48=>7,49..=64=>8,_=>9};
+            self.publish_hist[bin]+=1;
+        }
+    }
+    fn note_syscall(&mut self)->bool{
+        let n=self.syscalls;self.syscalls+=1;n&31==((n>>5).wrapping_mul(13)&31)
+    }
+    fn note_outcome(&mut self,error:Option<i32>,sample:Option<(u64,u64)>){
+        if let Some(e)=error{
+            let i=match e{4=>0,11=>1,16=>2,105=>3,_=>4};self.errno[i]+=1;
+            if i==4{self.last_fatal=e}
+        }else{self.ok+=1;}
+        if let Some((wall,cpu))=sample{
+            self.samples+=1;self.wall_ns+=wall;self.cpu_ns+=cpu;self.max_wall_ns=self.max_wall_ns.max(wall);
+            let bin=|v:u64|((63-v.max(1).leading_zeros())as usize).min(31);
+            self.wall_hist[bin(wall)]+=1;self.cpu_hist[bin(cpu)]+=1;
+        }
+    }
+}
+struct KickAudit{ifindex:u32,stats:[KickStats;4]}
+impl KickAudit{
+    fn new(ifindex:u32)->Option<Box<Self>>{
+        (cfg!(target_os="linux")&&std::env::var_os("WBD_H3196_KICK_PROFILE").as_deref()==Some(std::ffi::OsStr::new("1")))
+            .then(||Box::new(Self{ifindex,stats:[KickStats::default();4]}))
+    }
+    fn report(&self,published:u64,completed:u64,kicks:u64,pending:usize){
+        for (name,s) in KICK_SITES.iter().zip(self.stats.iter()){
+            eprintln!("H3196_KICK_SITE ifindex={} site={} checks={} syscalls={} ok={} errno4={} errno11={} errno16={} errno105={} errno_other={} last_fatal={} requested={} published={} pending_sum={} pending_max={} credit_sum={} credit_min={} cq_ready_sum={} reaped_after_site={} samples={} cpu_ns={} wall_ns={} max_wall_ns={} wall_hist_log2={:?} cpu_hist_log2={:?} publish_hist_0_1_4_8_16_24_31_32_48_64_plus={:?} ring_published={} ring_completed={} ring_kicks={} ring_pending={}",
+                self.ifindex,name,s.checks,s.syscalls,s.ok,s.errno[0],s.errno[1],s.errno[2],s.errno[3],s.errno[4],s.last_fatal,
+                s.requested,s.published,s.pending,s.pending_max,s.credit,s.credit_min,s.cq_ready,s.reaped_after,s.samples,s.cpu_ns,s.wall_ns,s.max_wall_ns,s.wall_hist,s.cpu_hist,s.publish_hist,published,completed,kicks,pending);
+        }
+    }
+}
+#[cfg(test)]
+#[test]
+fn h3196_kick_audit_preserves_checks_syscalls_errno_and_hist_population(){
+    let mut a=KickStats::default();
+    a.note_check(32,32,42,90,5);a.note_check(64,0,42,0,0);
+    assert!(a.note_syscall());a.note_outcome(Some(11),Some((128,64)));
+    assert!(!a.note_syscall());a.note_outcome(Some(4),None);
+    assert!(!a.note_syscall());a.note_outcome(Some(16),None);
+    assert!(!a.note_syscall());a.note_outcome(Some(105),None);
+    assert!(!a.note_syscall());a.note_outcome(Some(19),None);
+    assert!(!a.note_syscall());a.note_outcome(None,None);
+    assert_eq!((a.checks,a.syscalls,a.ok,a.last_fatal),(2,6,1,19));
+    assert_eq!(a.errno,[1,1,1,1,1]);
+    assert_eq!((a.published,a.credit_min,a.pending_max,a.samples),(32,0,42,1));
+    assert_eq!(a.wall_hist[7],1);assert_eq!(a.cpu_hist[6],1);assert_eq!(a.publish_hist[6],1);
+}
 struct XskTx{
     // Close the socket before unmapping registered UMEM.
     fd:OwnedFd, tx:XskMapping,cq:XskMapping,umem:XskMapping,
     to:XskOffset,co:XskOffset,producer:u32,cq_consumer:u32,count:usize,
     free:Vec<u64>,zerocopy:bool,
-    published:u64,completed:u64,full:u64,kicks:u64,qos:XskQos,
+    published:u64,completed:u64,full:u64,kicks:u64,qos:XskQos,kick_audit:Option<Box<KickAudit>>,
 }
 unsafe impl Send for XskTx{}
 impl XskTx{
@@ -490,7 +560,7 @@ impl XskTx{
         let zerocopy=actual&1!=0; // XDP_OPTIONS_ZEROCOPY, actual kernel result
         eprintln!("WBD_M0_L4_RING_OPEN slots={} ifindex={} actual_zerocopy={}",count,ifindex,u8::from(zerocopy));
         Ok(Self{fd,tx,cq,umem,to:offsets.tx,co:offsets.cq,producer:0,cq_consumer:0,count,
-            free:(0..count).rev().map(|i|(i*XSK_FRAME) as u64).collect(),zerocopy,published:0,completed:0,full:0,kicks:0,qos:XskQos::new(count)})
+            free:(0..count).rev().map(|i|(i*XSK_FRAME) as u64).collect(),zerocopy,published:0,completed:0,full:0,kicks:0,qos:XskQos::new(count),kick_audit:KickAudit::new(ifindex)})
     }
     fn reap(&mut self){
         let p=self.cq.atomic(self.co.producer).load(Ordering::Acquire);
@@ -513,18 +583,35 @@ impl XskTx{
     fn owner_credit(&mut self)->Result<(usize,Option<i32>),RawTxError>{
         self.reap();
         if self.free.is_empty()||self.seats()==0{
-            self.kick().map_err(RawTxError::Kernel)?;
-            self.reap();
+            self.kick(KickSite::OwnerCredit,0,0).map_err(RawTxError::Kernel)?;
+            self.reap_after(KickSite::OwnerCredit);
         }
         let seats=self.seats();
         Ok((seats.min(self.free.len()),(seats==0).then_some(self.fd.as_raw_fd())))
     }
-    fn kick(&mut self)->Result<(),i32>{
-        if self.tx.atomic(self.to.flags).load(Ordering::Acquire)&1==0{return Ok(())}
+    fn reap_after(&mut self,site:KickSite){
+        let before=self.completed;self.reap();
+        if let Some(a)=self.kick_audit.as_mut(){a.stats[site as usize].reaped_after+=self.completed-before;}
+    }
+    fn kick(&mut self,site:KickSite,requested:usize,published:usize)->Result<(),i32>{
+        // One authoritative NEED_WAKEUP check, unchanged. Additional credit
+        // snapshots exist only when cold opt-in is enabled.
+        let need=self.tx.atomic(self.to.flags).load(Ordering::Acquire)&1!=0;
+        if self.kick_audit.is_some(){
+            let pending=self.pending();let credit=self.seats().min(self.free.len());
+            let cq=self.cq.atomic(self.co.producer).load(Ordering::Acquire).wrapping_sub(self.cq_consumer) as usize;
+            self.kick_audit.as_mut().unwrap().stats[site as usize].note_check(requested,published,pending,credit,cq);
+        }
+        if !need{return Ok(())}
         self.kicks+=1;
         let stage=driver_probe::Scope::new(driver_probe::Stage::Kick,1);
+        let sampled=self.kick_audit.as_mut().is_some_and(|a|a.stats[site as usize].note_syscall());
+        let start=sampled.then(||(Instant::now(),driver_probe::cpu_ns()));
         let rc=unsafe{sendto(self.fd.as_raw_fd(),std::ptr::null(),0,MSG_DONTWAIT,std::ptr::null(),0)};
+        // Capture errno adjacent to syscall before any clock/probe/TLS.
         let error=(rc<0).then(errno);
+        let cost=start.map(|(at,cpu)|(at.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64,driver_probe::cpu_ns().saturating_sub(cpu)));
+        if let Some(a)=self.kick_audit.as_mut(){a.stats[site as usize].note_outcome(error,cost);}
         stage.finish(usize::from(rc>=0));
         if let Some(e)=error{if !matches!(e,4|11|16|105){return Err(e)}}
         Ok(())
@@ -533,8 +620,8 @@ impl XskTx{
         let limit=records.len().min(ready_limit);
         self.reap();
         if self.pending()!=0 && self.free.len()<limit{
-            if let Err(e)=self.kick(){return raw_batch_failure(0,RawTxError::Kernel(e))}
-            self.reap();
+            if let Err(e)=self.kick(KickSite::PreSubmit,limit,0){return raw_batch_failure(0,RawTxError::Kernel(e))}
+            self.reap_after(KickSite::PreSubmit);
         }
         let seats=self.seats();
         let n=xsk_ready_prefix(limit,seats,self.free.len(),limit>MAX_READY_RAW&&self.qos.mixed.load(Ordering::Acquire));
@@ -581,21 +668,21 @@ impl XskTx{
         let stage=driver_probe::Scope::new(driver_probe::Stage::Publish,n);
         self.tx.atomic(self.to.producer).store(self.producer,Ordering::Release);
         self.published+=n as u64;stage.finish(n);
-        if let Err(e)=self.kick(){
+        if let Err(e)=self.kick(KickSite::Publish,limit,n){
             return KernelSendReport{outcome:TxBatchOutcome{accepted_prefix:n,uncertain_index:None,error:Some(TxError::IoFailed)},signal:KernelSendSignal::OtherErrno(e)}
         }
-        self.reap();
+        self.reap_after(KickSite::Publish);
         if n==limit{return KernelSendReport{outcome:TxBatchOutcome::copied_all(n),signal:KernelSendSignal::None}}
         self.full+=1;
         KernelSendReport{outcome:TxBatchOutcome{accepted_prefix:n,uncertain_index:None,error:Some(TxError::WouldBlock)},signal:KernelSendSignal::Backpressure}
     }
     fn drain_until(&mut self,deadline:Instant)->StopResult{
         loop{
-            self.reap();
+            self.reap_after(KickSite::Stop);
             let pending=self.pending();
             if pending==0{return StopResult::Drained}
             let left=deadline.saturating_duration_since(Instant::now());
-            if left.is_zero()||self.kick().is_err(){return StopResult::Pending{outstanding:pending}}
+            if left.is_zero()||self.kick(KickSite::Stop,0,0).is_err(){return StopResult::Pending{outstanding:pending}}
             std::thread::sleep(left.min(Duration::from_millis(1)));
         }
     }
@@ -604,6 +691,7 @@ impl Drop for XskTx{
     fn drop(&mut self){
         self.reap();
         self.qos.stop_receipt();
+        if let Some(a)=self.kick_audit.as_ref(){a.report(self.published,self.completed,self.kicks,self.pending());}
         // Go and Rust share the process log fd. Emit the complete short
         // Stop record in one write, not one formatting write per field.
         let line=format!("WBD_M0_ARCH_L4_STOP published={} completed={} full={} kicks={} pending={}\n",self.published,self.completed,self.full,self.kicks,self.pending());

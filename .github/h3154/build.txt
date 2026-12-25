@@ -1,1 +1,1 @@
-H3193 stable Fixed6 P2 optional ready-only wide actual L4 proof
+H3196 actual shared-ring kick sites P0 diagnostics
