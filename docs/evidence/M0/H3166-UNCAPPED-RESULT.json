@@ -1,0 +1,3004 @@
+{
+  "scope": "H3166 isolated eight-flow uncap performance, no pulse diagnostics. All exact same-runner legs, original A4 and new source off controls, 3 independent activated candidates.",
+  "source": "7f43f2decb3abf52d02c4f28714fdf8c13aa4f7f",
+  "build": 51731027147,
+  "pairs": [
+    {
+      "run": 51731508723,
+      "cpu": "Neoverse-N2",
+      "mode": "off",
+      "vs_a4": {
+        "tcp": 0.6767413557282609,
+        "cpu": 1.4038034010614986,
+        "udp": -2.182399999999994,
+        "tcp_ref": -1.1430635838150294,
+        "udp_local": -4.306635776931989,
+        "output_peak": 0,
+        "all_overlap": [
+          20,
+          31
+        ],
+        "main_core": [
+          92.83313626721464,
+          94.14509048465078
+        ]
+      },
+      "vs_off": {
+        "tcp": 0,
+        "cpu": 0,
+        "udp": 0,
+        "tcp_ref": 0,
+        "udp_local": 0,
+        "output_peak": 0,
+        "all_overlap": [
+          31,
+          31
+        ],
+        "main_core": [
+          94.14509048465078,
+          94.14509048465078
+        ]
+      },
+      "activation": [],
+      "base_loss": 49.5168,
+      "loss": 49.5168,
+      "mbps": 271.33642044444446,
+      "queue_peak": 1016
+    },
+    {
+      "run": 51731508723,
+      "cpu": "Neoverse-N2",
+      "mode": "refresh",
+      "vs_a4": {
+        "tcp": 0.3212578054403892,
+        "cpu": -1.845136099232958,
+        "udp": -0.3029333333333284,
+        "tcp_ref": 4.053106936416184,
+        "udp_local": -0.6660599040211768,
+        "output_peak": 0.5291005291005346,
+        "all_overlap": [
+          20,
+          23
+        ],
+        "main_core": [
+          92.83313626721464,
+          93.75789305995505
+        ]
+      },
+      "vs_off": {
+        "tcp": -0.35309401704989307,
+        "cpu": -3.203962170377972,
+        "udp": 1.8794666666666657,
+        "tcp_ref": 5.25625283222968,
+        "udp_local": 3.804418313086333,
+        "output_peak": 0.5291005291005346,
+        "all_overlap": [
+          31,
+          23
+        ],
+        "main_core": [
+          94.14509048465078,
+          93.75789305995505
+        ]
+      },
+      "activation": [
+        {
+          "refresh_calls": 208846,
+          "batch_turns": 41020,
+          "batch_ids": 80608,
+          "batch_peak": 8,
+          "budget_turns": 0,
+          "budget_early": 0,
+          "readgate_turns": 0,
+          "readgate_limited": 0
+        }
+      ],
+      "base_loss": 49.5168,
+      "loss": 51.39626666666667,
+      "mbps": 270.3783477777778,
+      "queue_peak": 1016
+    },
+    {
+      "run": 51731508723,
+      "cpu": "Neoverse-N2",
+      "mode": "budget",
+      "vs_a4": {
+        "tcp": 1.5558807315921408,
+        "cpu": -0.526432986191927,
+        "udp": -1.6469333333333296,
+        "tcp_ref": 2.676300578034674,
+        "udp_local": -3.239285123283142,
+        "output_peak": -16.402116402116405,
+        "all_overlap": [
+          20,
+          29
+        ],
+        "main_core": [
+          92.83313626721464,
+          93.69071500394996
+        ]
+      },
+      "vs_off": {
+        "tcp": 0.8732298682151196,
+        "cpu": -1.9035147820039455,
+        "udp": 0.5354666666666645,
+        "tcp_ref": 3.8635267289391706,
+        "udp_local": 1.1153862781548618,
+        "output_peak": -16.402116402116405,
+        "all_overlap": [
+          31,
+          29
+        ],
+        "main_core": [
+          94.14509048465078,
+          93.69071500394996
+        ]
+      },
+      "activation": [
+        {
+          "refresh_calls": 246894,
+          "batch_turns": 0,
+          "batch_ids": 0,
+          "batch_peak": 0,
+          "budget_turns": 12893,
+          "budget_early": 4195,
+          "readgate_turns": 0,
+          "readgate_limited": 0
+        }
+      ],
+      "base_loss": 49.5168,
+      "loss": 50.05226666666667,
+      "mbps": 273.7058111111111,
+      "queue_peak": 1016
+    },
+    {
+      "run": 51731508723,
+      "cpu": "Neoverse-N2",
+      "mode": "readgate",
+      "vs_a4": {
+        "tcp": -3.0987663133321464,
+        "cpu": 1.9989930378872423,
+        "udp": -9.241599999999998,
+        "tcp_ref": -18.079479768786122,
+        "udp_local": -17.90915108389872,
+        "output_peak": -13.756613756613756,
+        "all_overlap": [
+          20,
+          27
+        ],
+        "main_core": [
+          92.83313626721464,
+          94.09435816695445
+        ]
+      },
+      "vs_off": {
+        "tcp": -3.750128995256352,
+        "cpu": 0.586950012586529,
+        "udp": -7.059200000000004,
+        "tcp_ref": -17.132248680729145,
+        "udp_local": -14.214690242531669,
+        "output_peak": -13.756613756613756,
+        "all_overlap": [
+          31,
+          27
+        ],
+        "main_core": [
+          94.14509048465078,
+          94.09435816695445
+        ]
+      },
+      "activation": [
+        {
+          "refresh_calls": 280563,
+          "batch_turns": 0,
+          "batch_ids": 0,
+          "batch_peak": 0,
+          "budget_turns": 0,
+          "budget_early": 0,
+          "readgate_turns": 13920,
+          "readgate_limited": 77450
+        }
+      ],
+      "base_loss": 49.5168,
+      "loss": 42.4576,
+      "mbps": 261.16095466666667,
+      "queue_peak": 1016
+    },
+    {
+      "run": 51731508485,
+      "cpu": "Intel(R) Xeon(R) 6975P-C",
+      "mode": "off",
+      "vs_a4": {
+        "tcp": -1.9455469279937687,
+        "cpu": 1.1034353960082344,
+        "udp": -4.153599999999997,
+        "tcp_ref": -7.267956559167277,
+        "udp_local": -8.178270692133903,
+        "output_peak": -7.446808510638303,
+        "all_overlap": [
+          20,
+          18
+        ],
+        "main_core": [
+          93.29143412913622,
+          92.58905245063315
+        ]
+      },
+      "vs_off": {
+        "tcp": 0,
+        "cpu": 0,
+        "udp": 0,
+        "tcp_ref": 0,
+        "udp_local": 0,
+        "output_peak": 0,
+        "all_overlap": [
+          18,
+          18
+        ],
+        "main_core": [
+          92.58905245063315,
+          92.58905245063315
+        ]
+      },
+      "activation": [],
+      "base_loss": 47.995733333333334,
+      "loss": 47.995733333333334,
+      "mbps": 292.126914,
+      "queue_peak": 1016
+    },
+    {
+      "run": 51731508485,
+      "cpu": "Intel(R) Xeon(R) 6975P-C",
+      "mode": "refresh",
+      "vs_a4": {
+        "tcp": -0.5050816352624832,
+        "cpu": 1.9661881934911696,
+        "udp": -5.397333333333329,
+        "tcp_ref": -5.480100895807416,
+        "udp_local": -10.2444033682481,
+        "output_peak": 0,
+        "all_overlap": [
+          20,
+          28
+        ],
+        "main_core": [
+          93.29143412913622,
+          92.49014925587912
+        ]
+      },
+      "vs_off": {
+        "tcp": 1.4690462774530788,
+        "cpu": 0.8533367774335776,
+        "udp": -1.2437333333333314,
+        "tcp_ref": 1.9279804445381243,
+        "udp_local": -2.250156571530826,
+        "output_peak": 8.045977011494255,
+        "all_overlap": [
+          18,
+          28
+        ],
+        "main_core": [
+          92.58905245063315,
+          92.49014925587912
+        ]
+      },
+      "activation": [
+        {
+          "refresh_calls": 255937,
+          "batch_turns": 48555,
+          "batch_ids": 90988,
+          "batch_peak": 8,
+          "budget_turns": 0,
+          "budget_early": 0,
+          "readgate_turns": 0,
+          "readgate_limited": 0
+        }
+      ],
+      "base_loss": 47.995733333333334,
+      "loss": 46.752,
+      "mbps": 296.41839355555555,
+      "queue_peak": 1016
+    },
+    {
+      "run": 51731508485,
+      "cpu": "Intel(R) Xeon(R) 6975P-C",
+      "mode": "budget",
+      "vs_a4": {
+        "tcp": -0.17770197975641722,
+        "cpu": 0.4161268422677278,
+        "udp": -5.422933333333333,
+        "tcp_ref": -5.310562858764667,
+        "udp_local": -10.38817005545286,
+        "output_peak": -15.957446808510634,
+        "all_overlap": [
+          20,
+          11
+        ],
+        "main_core": [
+          93.29143412913622,
+          91.23533928458218
+        ]
+      },
+      "vs_off": {
+        "tcp": 1.802921634715693,
+        "cpu": -0.6798073191562781,
+        "udp": -1.2693333333333356,
+        "tcp_ref": 2.1108061763477792,
+        "udp_local": -2.4067281023530507,
+        "output_peak": -9.195402298850574,
+        "all_overlap": [
+          18,
+          11
+        ],
+        "main_core": [
+          92.58905245063315,
+          91.23533928458218
+        ]
+      },
+      "activation": [
+        {
+          "refresh_calls": 241120,
+          "batch_turns": 0,
+          "batch_ids": 0,
+          "batch_peak": 0,
+          "budget_turns": 13242,
+          "budget_early": 4897,
+          "readgate_turns": 0,
+          "readgate_limited": 0
+        }
+      ],
+      "base_loss": 47.995733333333334,
+      "loss": 46.7264,
+      "mbps": 297.39373333333333,
+      "queue_peak": 1016
+    },
+    {
+      "run": 51731508485,
+      "cpu": "Intel(R) Xeon(R) 6975P-C",
+      "mode": "readgate",
+      "vs_a4": {
+        "tcp": -1.8761074691440394,
+        "cpu": 2.6527379624103897,
+        "udp": -12.138666666666666,
+        "tcp_ref": -22.860193145550845,
+        "udp_local": -23.21626617375231,
+        "output_peak": -1.0638297872340385,
+        "all_overlap": [
+          20,
+          28
+        ],
+        "main_core": [
+          93.29143412913622,
+          91.65366466599092
+        ]
+      },
+      "vs_off": {
+        "tcp": 0.0708172415165409,
+        "cpu": 1.5323935930898536,
+        "udp": -7.985066666666668,
+        "tcp_ref": -16.814292026609046,
+        "udp_local": -16.377382124004647,
+        "output_peak": 6.896551724137923,
+        "all_overlap": [
+          18,
+          28
+        ],
+        "main_core": [
+          92.58905245063315,
+          91.65366466599092
+        ]
+      },
+      "activation": [
+        {
+          "refresh_calls": 282489,
+          "batch_turns": 0,
+          "batch_ids": 0,
+          "batch_peak": 0,
+          "budget_turns": 0,
+          "budget_early": 0,
+          "readgate_turns": 14028,
+          "readgate_limited": 81925
+        }
+      ],
+      "base_loss": 47.995733333333334,
+      "loss": 40.010666666666665,
+      "mbps": 292.3337902222222,
+      "queue_peak": 1016
+    },
+    {
+      "run": 51731513985,
+      "cpu": "Neoverse-V3",
+      "mode": "off",
+      "vs_a4": {
+        "tcp": -2.469592068409465,
+        "cpu": 0.962743648424147,
+        "udp": 1.1456000000000017,
+        "tcp_ref": -10.044446269284856,
+        "udp_local": 2.4267858772009765,
+        "output_peak": 0,
+        "all_overlap": [
+          34,
+          32
+        ],
+        "main_core": [
+          92.35972098667592,
+          91.64200424441259
+        ]
+      },
+      "vs_off": {
+        "tcp": 0,
+        "cpu": 0,
+        "udp": 0,
+        "tcp_ref": 0,
+        "udp_local": 0,
+        "output_peak": 0,
+        "all_overlap": [
+          32,
+          32
+        ],
+        "main_core": [
+          91.64200424441259,
+          91.64200424441259
+        ]
+      },
+      "activation": [],
+      "base_loss": 48.064,
+      "loss": 48.064,
+      "mbps": 476.99307466666664,
+      "queue_peak": 1016
+    },
+    {
+      "run": 51731513985,
+      "cpu": "Neoverse-V3",
+      "mode": "refresh",
+      "vs_a4": {
+        "tcp": -5.748192009777231,
+        "cpu": 2.3072944522694927,
+        "udp": 1.5957333333333352,
+        "tcp_ref": -0.43912503464345054,
+        "udp_local": 3.4485904570750847,
+        "output_peak": -1.0526315789473717,
+        "all_overlap": [
+          34,
+          32
+        ],
+        "main_core": [
+          92.35972098667592,
+          91.36077517950926
+        ]
+      },
+      "vs_off": {
+        "tcp": -3.361618197749605,
+        "cpu": 1.3317296611187635,
+        "udp": 0.4501333333333335,
+        "tcp_ref": 10.67785237962655,
+        "udp_local": 0.9975950832813663,
+        "output_peak": -1.0526315789473717,
+        "all_overlap": [
+          32,
+          32
+        ],
+        "main_core": [
+          91.64200424441259,
+          91.36077517950926
+        ]
+      },
+      "activation": [
+        {
+          "refresh_calls": 310401,
+          "batch_turns": 71213,
+          "batch_ids": 126540,
+          "batch_peak": 8,
+          "budget_turns": 0,
+          "budget_early": 0,
+          "readgate_turns": 0,
+          "readgate_limited": 0
+        }
+      ],
+      "base_loss": 48.064,
+      "loss": 48.514133333333334,
+      "mbps": 460.9583886666666,
+      "queue_peak": 1016
+    },
+    {
+      "run": 51731513985,
+      "cpu": "Neoverse-V3",
+      "mode": "budget",
+      "vs_a4": {
+        "tcp": -3.770029382887563,
+        "cpu": 1.8496942625158885,
+        "udp": -4.422399999999996,
+        "tcp_ref": -11.401032631568143,
+        "udp_local": -10.195237660797375,
+        "output_peak": -16.84210526315789,
+        "all_overlap": [
+          34,
+          34
+        ],
+        "main_core": [
+          92.35972098667592,
+          91.47238450864465
+        ]
+      },
+      "vs_off": {
+        "tcp": -1.3333660158483585,
+        "cpu": 0.8784929787371221,
+        "udp": -5.567999999999998,
+        "tcp_ref": -1.508062933328469,
+        "udp_local": -12.322971408212346,
+        "output_peak": -16.84210526315789,
+        "all_overlap": [
+          32,
+          34
+        ],
+        "main_core": [
+          91.64200424441259,
+          91.47238450864465
+        ]
+      },
+      "activation": [
+        {
+          "refresh_calls": 391396,
+          "batch_turns": 0,
+          "batch_ids": 0,
+          "batch_peak": 0,
+          "budget_turns": 14594,
+          "budget_early": 9043,
+          "readgate_turns": 0,
+          "readgate_limited": 0
+        }
+      ],
+      "base_loss": 48.064,
+      "loss": 42.496,
+      "mbps": 470.6330111111111,
+      "queue_peak": 1016
+    },
+    {
+      "run": 51731513985,
+      "cpu": "Neoverse-V3",
+      "mode": "readgate",
+      "vs_a4": {
+        "tcp": -8.664422353300782,
+        "cpu": 7.306334067577858,
+        "udp": -38.7776,
+        "tcp_ref": -81.30587860933474,
+        "udp_local": -82.75248608703585,
+        "output_peak": -2.631578947368418,
+        "all_overlap": [
+          34,
+          24
+        ],
+        "main_core": [
+          92.35972098667592,
+          91.32167927922605
+        ]
+      },
+      "vs_off": {
+        "tcp": -6.351691145633764,
+        "cpu": 6.2831002703765515,
+        "udp": -39.9232,
+        "tcp_ref": -79.21849111548275,
+        "udp_local": -83.16112942014786,
+        "output_peak": -2.631578947368418,
+        "all_overlap": [
+          32,
+          24
+        ],
+        "main_core": [
+          91.64200424441259,
+          91.32167927922605
+        ]
+      },
+      "activation": [
+        {
+          "refresh_calls": 631461,
+          "batch_turns": 0,
+          "batch_ids": 0,
+          "batch_peak": 0,
+          "budget_turns": 0,
+          "budget_early": 0,
+          "readgate_turns": 21605,
+          "readgate_limited": 118633
+        }
+      ],
+      "base_loss": 48.064,
+      "loss": 8.1408,
+      "mbps": 446.69594777777775,
+      "queue_peak": 1016
+    },
+    {
+      "run": 51731514207,
+      "cpu": "AMD EPYC 9V74 80-Core Processor",
+      "mode": "off",
+      "vs_a4": {
+        "tcp": 1.358019092158269,
+        "cpu": -0.2086162571828365,
+        "udp": 1.8794666666666657,
+        "tcp_ref": 3.738250366974838,
+        "udp_local": 3.98593200468933,
+        "output_peak": 5.084745762711873,
+        "all_overlap": [
+          19,
+          27
+        ],
+        "main_core": [
+          93.93423800404969,
+          93.77423624578611
+        ]
+      },
+      "vs_off": {
+        "tcp": 0,
+        "cpu": 0,
+        "udp": 0,
+        "tcp_ref": 0,
+        "udp_local": 0,
+        "output_peak": 0,
+        "all_overlap": [
+          27,
+          27
+        ],
+        "main_core": [
+          93.77423624578611,
+          93.77423624578611
+        ]
+      },
+      "activation": [],
+      "base_loss": 49.35466666666667,
+      "loss": 49.35466666666667,
+      "mbps": 223.10195199999998,
+      "queue_peak": 1016
+    },
+    {
+      "run": 51731514207,
+      "cpu": "AMD EPYC 9V74 80-Core Processor",
+      "mode": "refresh",
+      "vs_a4": {
+        "tcp": 0.5303297535950158,
+        "cpu": -0.09379610557765927,
+        "udp": 3.1914666666666633,
+        "tcp_ref": 6.081223764518029,
+        "udp_local": 6.808549012534937,
+        "output_peak": 5.084745762711873,
+        "all_overlap": [
+          19,
+          15
+        ],
+        "main_core": [
+          93.93423800404969,
+          93.30636557053948
+        ]
+      },
+      "vs_off": {
+        "tcp": -0.8165997579438367,
+        "cpu": 0.1150601858584066,
+        "udp": 1.3119999999999976,
+        "tcp_ref": 2.2585433909429797,
+        "udp_local": 2.714421992888738,
+        "output_peak": 0,
+        "all_overlap": [
+          27,
+          15
+        ],
+        "main_core": [
+          93.77423624578611,
+          93.30636557053948
+        ]
+      },
+      "activation": [
+        {
+          "refresh_calls": 202438,
+          "batch_turns": 37013,
+          "batch_ids": 68089,
+          "batch_peak": 8,
+          "budget_turns": 0,
+          "budget_early": 0,
+          "readgate_turns": 0,
+          "readgate_limited": 0
+        }
+      ],
+      "base_loss": 49.35466666666667,
+      "loss": 50.666666666666664,
+      "mbps": 221.280102,
+      "queue_peak": 1016
+    },
+    {
+      "run": 51731514207,
+      "cpu": "AMD EPYC 9V74 80-Core Processor",
+      "mode": "budget",
+      "vs_a4": {
+        "tcp": -0.25669891366789654,
+        "cpu": -0.2675656603686405,
+        "udp": -2.8970666666666673,
+        "tcp_ref": -6.421158352862399,
+        "udp_local": -6.118676165569481,
+        "output_peak": -10.73446327683616,
+        "all_overlap": [
+          19,
+          24
+        ],
+        "main_core": [
+          93.93423800404969,
+          91.50331903076996
+        ]
+      },
+      "vs_off": {
+        "tcp": -1.5930836260306114,
+        "cpu": -0.05907263831287368,
+        "udp": -4.776533333333333,
+        "tcp_ref": -9.79331026299196,
+        "udp_local": -9.71728384355216,
+        "output_peak": -15.053763440860212,
+        "all_overlap": [
+          27,
+          24
+        ],
+        "main_core": [
+          93.77423624578611,
+          91.50331903076996
+        ]
+      },
+      "activation": [
+        {
+          "refresh_calls": 261168,
+          "batch_turns": 0,
+          "batch_ids": 0,
+          "batch_peak": 0,
+          "budget_turns": 12674,
+          "budget_early": 2055,
+          "readgate_turns": 0,
+          "readgate_limited": 0
+        }
+      ],
+      "base_loss": 49.35466666666667,
+      "loss": 44.578133333333334,
+      "mbps": 219.5477513333333,
+      "queue_peak": 1016
+    },
+    {
+      "run": 51731514207,
+      "cpu": "AMD EPYC 9V74 80-Core Processor",
+      "mode": "readgate",
+      "vs_a4": {
+        "tcp": -1.3979676032802257,
+        "cpu": 1.1799023545935317,
+        "udp": -1.0218666666666678,
+        "tcp_ref": -6.003965903530684,
+        "udp_local": -2.2274325908558046,
+        "output_peak": -10.73446327683616,
+        "all_overlap": [
+          19,
+          17
+        ],
+        "main_core": [
+          93.93423800404969,
+          93.614687448029
+        ]
+      },
+      "vs_off": {
+        "tcp": -2.719061323537364,
+        "cpu": 1.391421342903576,
+        "udp": -2.9013333333333335,
+        "tcp_ref": -9.391151514549712,
+        "udp_local": -5.975197294250279,
+        "output_peak": -15.053763440860212,
+        "all_overlap": [
+          27,
+          17
+        ],
+        "main_core": [
+          93.77423624578611,
+          93.614687448029
+        ]
+      },
+      "activation": [
+        {
+          "refresh_calls": 236012,
+          "batch_turns": 0,
+          "batch_ids": 0,
+          "batch_peak": 0,
+          "budget_turns": 0,
+          "budget_early": 0,
+          "readgate_turns": 12107,
+          "readgate_limited": 65330
+        }
+      ],
+      "base_loss": 49.35466666666667,
+      "loss": 46.45333333333333,
+      "mbps": 217.0356731111111,
+      "queue_peak": 1016
+    }
+  ],
+  "summary": {
+    "off": {
+      "vs_a4": {
+        "tcp": -0.6344027861327539,
+        "cpu": 1.0330895222161907,
+        "udp": -0.5183999999999962,
+        "tcp_ref": -4.205510071491153,
+        "udp_local": -0.9399249498655062,
+        "output_peak": 0
+      },
+      "vs_off": {
+        "tcp": 0,
+        "cpu": 0,
+        "udp": 0,
+        "tcp_ref": 0,
+        "udp_local": 0,
+        "output_peak": 0
+      }
+    },
+    "refresh": {
+      "vs_a4": {
+        "tcp": -0.091911914911047,
+        "cpu": 0.9361960439567552,
+        "udp": 0.6464000000000034,
+        "tcp_ref": 1.8069909508863669,
+        "udp_local": 1.391265276526954,
+        "output_peak": 0.2645502645502673
+      },
+      "vs_off": {
+        "tcp": -0.5848468874968649,
+        "cpu": 0.4841984816459921,
+        "udp": 0.8810666666666656,
+        "tcp_ref": 3.7573981115863297,
+        "udp_local": 1.8560085380850522,
+        "output_peak": 0.2645502645502673
+      }
+    },
+    "budget": {
+      "vs_a4": {
+        "tcp": -0.21720044671215688,
+        "cpu": 0.07428059094954365,
+        "udp": -3.6597333333333317,
+        "tcp_ref": -5.865860605813533,
+        "udp_local": -8.156956913183429,
+        "output_peak": -16.17978160531352
+      },
+      "vs_off": {
+        "tcp": -0.23006807381661942,
+        "cpu": -0.3694399787345759,
+        "udp": -3.0229333333333344,
+        "tcp_ref": 0.30137162150965513,
+        "udp_local": -6.062005972952605,
+        "output_peak": -15.727939921488309
+      }
+    },
+    "readgate": {
+      "vs_a4": {
+        "tcp": -2.487436891238093,
+        "cpu": 2.325865500148816,
+        "udp": -10.690133333333332,
+        "tcp_ref": -20.469836457168483,
+        "udp_local": -20.562708628825515,
+        "output_peak": -6.683021112102288
+      },
+      "vs_off": {
+        "tcp": -3.234595159396858,
+        "cpu": 1.4619074679967148,
+        "udp": -7.522133333333336,
+        "tcp_ref": -16.973270353669093,
+        "udp_local": -15.296036183268157,
+        "output_peak": -8.194096351991087
+      }
+    }
+  },
+  "audited": [
+    {
+      "run": 51731508723,
+      "id": 17827108407,
+      "digest": "sha256:fdb82a1171821cd0c9ba5a37a3cd28eeeec1d49d1fb6d4d63ad6dbe209425a28",
+      "name": "h3166-uncap-aarch64",
+      "cpu_model": "Neoverse-N2",
+      "runner": [
+        "Linux runnervm0bzw9 7.0.0-1020-azure #21~24.04.2-Ubuntu SMP PREEMPT Tue Nov 10 01:19:17 UTC 2026 aarch64 aarch64 aarch64 GNU/Linux",
+        "4",
+        "Cpus_allowed_list:\t0-3",
+        "Mems_allowed_list:\t0",
+        "0-3"
+      ],
+      "rows": [
+        {
+          "profile": "a4",
+          "scope": "control",
+          "variant": "A",
+          "source": "0455cb0ee2accc4066b40439857b7d55611083cf",
+          "flows": 8,
+          "ge": 20,
+          "seconds": 36,
+          "mbps": 269.51251777777776,
+          "sent_mbps": 282.02325333333334,
+          "min_flow_mbps": 28.457142222222224,
+          "max_flow_mbps": 42.447525111111105,
+          "flow_target_mbps": 0,
+          "target_reached": true,
+          "overlap_s": 20,
+          "offer_mbps": 1.999997087059801,
+          "offer_pps": 1302.0814368878912,
+          "offer_qualified": true,
+          "udp_missing": 24234,
+          "udp_sent": 46875,
+          "udp_loss": 51.6992,
+          "udp_p99": 226.413301,
+          "socket_drop": 0,
+          "server_cpu_gib": 33.99678993378274,
+          "total_cpu_gib": 65.94466618852054,
+          "server_queue": {
+            "peak": 1016,
+            "cap": 1024,
+            "tcp_ref": 276800,
+            "other_ref": 0,
+            "udp_ref": 24147,
+            "udp_ev": 25,
+            "pending": 0
+          },
+          "client_queue": {
+            "peak": 1016,
+            "cap": 1024,
+            "tcp_ref": 302,
+            "other_ref": 14,
+            "udp_ref": 0,
+            "udp_ev": 0,
+            "pending": 0
+          },
+          "dwell_us": 905749,
+          "helper": [
+            {
+              "output_frames": 16941,
+              "inputs": 8492,
+              "pressure_turns": 76775,
+              "skipped_ready": 124
+            }
+          ],
+          "helper_jobs": 1718,
+          "fec_pressure": 0,
+          "driver_full": 0,
+          "business_cpu": {
+            "main_cpu": 0,
+            "n": 35,
+            "core_busy_avg": 92.83313626721464,
+            "core_busy_ge95": 29,
+            "softirq_avg": 39.053000625135724,
+            "steal_avg": 0,
+            "tx_avg": 90.33076662103387,
+            "tx_ge95": 28,
+            "helper_avg": 0.25667502772491907,
+            "client_max_avg": 58.05340201477974,
+            "app_max_avg": 7.328071856496153,
+            "app_sum_avg": 22.326894070987407
+          },
+          "ok": true,
+          "mode": "",
+          "write_profile": null,
+          "offer_5ms": null,
+          "middle_offer": [
+            {
+              "offered": 384922,
+              "full": 276800,
+              "disconnected": 0
+            }
+          ],
+          "tcp_publish": [
+            {
+              "calls": 67247,
+              "local_batch_max": 0,
+              "middle_batch_max": 136,
+              "pending_peak": 189,
+              "local_write_failed": 0,
+              "ingress_first": "true",
+              "ingress_turn_peak": 32,
+              "ingress_with_pending": 98922,
+              "admission_drain_before_service": "true",
+              "ingress_first_service_turns": 38710
+            }
+          ],
+          "owner": []
+        },
+        {
+          "profile": "h3166",
+          "scope": "budget",
+          "variant": "A",
+          "source": "7f43f2decb3abf52d02c4f28714fdf8c13aa4f7f",
+          "flows": 8,
+          "ge": 20,
+          "seconds": 36,
+          "mbps": 273.7058111111111,
+          "sent_mbps": 289.2030862222222,
+          "min_flow_mbps": 28.12156622222222,
+          "max_flow_mbps": 41.315694444444446,
+          "flow_target_mbps": 0,
+          "target_reached": true,
+          "overlap_s": 29,
+          "offer_mbps": 1.9999965496170657,
+          "offer_pps": 1302.0810869902773,
+          "offer_qualified": true,
+          "udp_missing": 23462,
+          "udp_sent": 46875,
+          "udp_loss": 50.05226666666667,
+          "udp_p99": 221.756161,
+          "socket_drop": 0,
+          "server_cpu_gib": 33.817819617324936,
+          "total_cpu_gib": 66.22142455578289,
+          "server_queue": {
+            "peak": 1016,
+            "cap": 1024,
+            "tcp_ref": 284208,
+            "other_ref": 0,
+            "udp_ref": 23378,
+            "udp_ev": 11,
+            "pending": 0
+          },
+          "client_queue": {
+            "peak": 905,
+            "cap": 1024,
+            "tcp_ref": 0,
+            "other_ref": 0,
+            "udp_ref": 0,
+            "udp_ev": 0,
+            "pending": 0
+          },
+          "dwell_us": 754642,
+          "helper": [
+            {
+              "output_frames": 21573,
+              "inputs": 11526,
+              "pressure_turns": 77386,
+              "skipped_ready": 138
+            }
+          ],
+          "helper_jobs": 2518,
+          "fec_pressure": 0,
+          "driver_full": 0,
+          "business_cpu": {
+            "main_cpu": 0,
+            "n": 35,
+            "core_busy_avg": 93.69071500394996,
+            "core_busy_ge95": 29,
+            "softirq_avg": 38.77472043455983,
+            "steal_avg": 0,
+            "tx_avg": 91.35270599298823,
+            "tx_ge95": 27,
+            "helper_avg": 0.39909348391548705,
+            "client_max_avg": 61.1576037173907,
+            "app_max_avg": 7.384759820203711,
+            "app_sum_avg": 23.40793513886704
+          },
+          "ok": true,
+          "mode": "budget",
+          "write_profile": null,
+          "offer_5ms": null,
+          "middle_offer": [
+            {
+              "offered": 405001,
+              "full": 284208,
+              "disconnected": 0
+            }
+          ],
+          "tcp_publish": [
+            {
+              "calls": 76563,
+              "local_batch_max": 0,
+              "middle_batch_max": 118,
+              "pending_peak": 158,
+              "local_write_failed": 0,
+              "ingress_first": "true",
+              "ingress_turn_peak": 32,
+              "ingress_with_pending": 109485,
+              "admission_drain_before_service": "true",
+              "ingress_first_service_turns": 38452
+            }
+          ],
+          "owner": [
+            {
+              "refresh_calls": 246894,
+              "batch_turns": 0,
+              "batch_ids": 0,
+              "batch_peak": 0,
+              "budget_turns": 12893,
+              "budget_early": 4195,
+              "readgate_turns": 0,
+              "readgate_limited": 0
+            }
+          ]
+        },
+        {
+          "profile": "h3166",
+          "scope": "off",
+          "variant": "A",
+          "source": "7f43f2decb3abf52d02c4f28714fdf8c13aa4f7f",
+          "flows": 8,
+          "ge": 20,
+          "seconds": 36,
+          "mbps": 271.33642044444446,
+          "sent_mbps": 284.7757653333333,
+          "min_flow_mbps": 26.748216,
+          "max_flow_mbps": 45.26959711111111,
+          "flow_target_mbps": 0,
+          "target_reached": true,
+          "overlap_s": 31,
+          "offer_mbps": 1.9999965766725265,
+          "offer_pps": 1302.0811046045094,
+          "offer_qualified": true,
+          "udp_missing": 23211,
+          "udp_sent": 46875,
+          "udp_loss": 49.5168,
+          "udp_p99": 231.42917,
+          "socket_drop": 0,
+          "server_cpu_gib": 34.47403802712492,
+          "total_cpu_gib": 66.5351438697405,
+          "server_queue": {
+            "peak": 1016,
+            "cap": 1024,
+            "tcp_ref": 273636,
+            "other_ref": 0,
+            "udp_ref": 23080,
+            "udp_ev": 51,
+            "pending": 0
+          },
+          "client_queue": {
+            "peak": 675,
+            "cap": 1024,
+            "tcp_ref": 0,
+            "other_ref": 0,
+            "udp_ref": 0,
+            "udp_ev": 0,
+            "pending": 0
+          },
+          "dwell_us": 718893,
+          "helper": [
+            {
+              "output_frames": 13073,
+              "inputs": 9967,
+              "pressure_turns": 76599,
+              "skipped_ready": 43
+            }
+          ],
+          "helper_jobs": 2329,
+          "fec_pressure": 0,
+          "driver_full": 0,
+          "business_cpu": {
+            "main_cpu": 0,
+            "n": 35,
+            "core_busy_avg": 94.14509048465078,
+            "core_busy_ge95": 30,
+            "softirq_avg": 39.35228617289043,
+            "steal_avg": 0,
+            "tx_avg": 91.82872121431137,
+            "tx_ge95": 28,
+            "helper_avg": 0.5419391985067326,
+            "client_max_avg": 58.841775395875395,
+            "app_max_avg": 7.27003081953492,
+            "app_sum_avg": 22.693148980188997
+          },
+          "ok": true,
+          "mode": "",
+          "write_profile": null,
+          "offer_5ms": null,
+          "middle_offer": [
+            {
+              "offered": 397707,
+              "full": 273636,
+              "disconnected": 0
+            }
+          ],
+          "tcp_publish": [
+            {
+              "calls": 78317,
+              "local_batch_max": 0,
+              "middle_batch_max": 127,
+              "pending_peak": 189,
+              "local_write_failed": 0,
+              "ingress_first": "true",
+              "ingress_turn_peak": 32,
+              "ingress_with_pending": 116304,
+              "admission_drain_before_service": "true",
+              "ingress_first_service_turns": 35889
+            }
+          ],
+          "owner": []
+        },
+        {
+          "profile": "h3166",
+          "scope": "readgate",
+          "variant": "A",
+          "source": "7f43f2decb3abf52d02c4f28714fdf8c13aa4f7f",
+          "flows": 8,
+          "ge": 20,
+          "seconds": 36,
+          "mbps": 261.16095466666667,
+          "sent_mbps": 282.41646933333334,
+          "min_flow_mbps": 27.175366444444442,
+          "max_flow_mbps": 36.93740755555555,
+          "flow_target_mbps": 0,
+          "target_reached": true,
+          "overlap_s": 27,
+          "offer_mbps": 1.9999948693465002,
+          "offer_pps": 1302.0799930641276,
+          "offer_qualified": true,
+          "udp_missing": 19902,
+          "udp_sent": 46875,
+          "udp_loss": 42.4576,
+          "udp_p99": 242.91858,
+          "socket_drop": 0,
+          "server_cpu_gib": 34.67638339766421,
+          "total_cpu_gib": 67.04717857621655,
+          "server_queue": {
+            "peak": 1016,
+            "cap": 1024,
+            "tcp_ref": 226756,
+            "other_ref": 0,
+            "udp_ref": 19760,
+            "udp_ev": 83,
+            "pending": 0
+          },
+          "client_queue": {
+            "peak": 681,
+            "cap": 1024,
+            "tcp_ref": 0,
+            "other_ref": 0,
+            "udp_ref": 0,
+            "udp_ev": 0,
+            "pending": 0
+          },
+          "dwell_us": 703166,
+          "helper": [
+            {
+              "output_frames": 24796,
+              "inputs": 14759,
+              "pressure_turns": 75787,
+              "skipped_ready": 124
+            }
+          ],
+          "helper_jobs": 3108,
+          "fec_pressure": 0,
+          "driver_full": 0,
+          "business_cpu": {
+            "main_cpu": 0,
+            "n": 35,
+            "core_busy_avg": 94.09435816695445,
+            "core_busy_ge95": 31,
+            "softirq_avg": 39.3957265785378,
+            "steal_avg": 0,
+            "tx_avg": 91.86390544381089,
+            "tx_ge95": 28,
+            "helper_avg": 0.399194834366101,
+            "client_max_avg": 58.31611430931362,
+            "app_max_avg": 7.353775387629563,
+            "app_sum_avg": 22.944291988775692
+          },
+          "ok": true,
+          "mode": "readgate",
+          "write_profile": null,
+          "offer_5ms": null,
+          "middle_offer": [
+            {
+              "offered": 384137,
+              "full": 226756,
+              "disconnected": 0
+            }
+          ],
+          "tcp_publish": [
+            {
+              "calls": 72945,
+              "local_batch_max": 0,
+              "middle_batch_max": 104,
+              "pending_peak": 163,
+              "local_write_failed": 0,
+              "ingress_first": "true",
+              "ingress_turn_peak": 32,
+              "ingress_with_pending": 148807,
+              "admission_drain_before_service": "true",
+              "ingress_first_service_turns": 37574
+            }
+          ],
+          "owner": [
+            {
+              "refresh_calls": 280563,
+              "batch_turns": 0,
+              "batch_ids": 0,
+              "batch_peak": 0,
+              "budget_turns": 0,
+              "budget_early": 0,
+              "readgate_turns": 13920,
+              "readgate_limited": 77450
+            }
+          ]
+        },
+        {
+          "profile": "h3166",
+          "scope": "refresh",
+          "variant": "A",
+          "source": "7f43f2decb3abf52d02c4f28714fdf8c13aa4f7f",
+          "flows": 8,
+          "ge": 20,
+          "seconds": 36,
+          "mbps": 270.3783477777778,
+          "sent_mbps": 291.9847253333333,
+          "min_flow_mbps": 26.029609999999998,
+          "max_flow_mbps": 41.26256866666667,
+          "flow_target_mbps": 0,
+          "target_reached": true,
+          "overlap_s": 23,
+          "offer_mbps": 1.9999967394497629,
+          "offer_pps": 1302.081210579273,
+          "offer_qualified": true,
+          "udp_missing": 24092,
+          "udp_sent": 46875,
+          "udp_loss": 51.39626666666667,
+          "udp_p99": 230.405876,
+          "socket_drop": 0,
+          "server_cpu_gib": 33.36950289013412,
+          "total_cpu_gib": 65.15075753433803,
+          "server_queue": {
+            "peak": 1016,
+            "cap": 1024,
+            "tcp_ref": 288019,
+            "other_ref": 0,
+            "udp_ref": 23950,
+            "udp_ev": 61,
+            "pending": 0
+          },
+          "client_queue": {
+            "peak": 847,
+            "cap": 1024,
+            "tcp_ref": 0,
+            "other_ref": 0,
+            "udp_ref": 0,
+            "udp_ev": 0,
+            "pending": 0
+          },
+          "dwell_us": 800949,
+          "helper": [
+            {
+              "output_frames": 13675,
+              "inputs": 6322,
+              "pressure_turns": 80204,
+              "skipped_ready": 111
+            }
+          ],
+          "helper_jobs": 1363,
+          "fec_pressure": 0,
+          "driver_full": 0,
+          "business_cpu": {
+            "main_cpu": 0,
+            "n": 35,
+            "core_busy_avg": 93.75789305995505,
+            "core_busy_ge95": 28,
+            "softirq_avg": 39.261982257079296,
+            "steal_avg": 0,
+            "tx_avg": 91.40044997900198,
+            "tx_ge95": 27,
+            "helper_avg": 0.2567112694832947,
+            "client_max_avg": 60.08778535684101,
+            "app_max_avg": 7.300680311160049,
+            "app_sum_avg": 22.729126691814514
+          },
+          "ok": true,
+          "mode": "refresh",
+          "write_profile": null,
+          "offer_5ms": null,
+          "middle_offer": [
+            {
+              "offered": 401968,
+              "full": 288019,
+              "disconnected": 0
+            }
+          ],
+          "tcp_publish": [
+            {
+              "calls": 72479,
+              "local_batch_max": 0,
+              "middle_batch_max": 127,
+              "pending_peak": 190,
+              "local_write_failed": 0,
+              "ingress_first": "true",
+              "ingress_turn_peak": 32,
+              "ingress_with_pending": 109179,
+              "admission_drain_before_service": "true",
+              "ingress_first_service_turns": 36174
+            }
+          ],
+          "owner": [
+            {
+              "refresh_calls": 208846,
+              "batch_turns": 41020,
+              "batch_ids": 80608,
+              "batch_peak": 8,
+              "budget_turns": 0,
+              "budget_early": 0,
+              "readgate_turns": 0,
+              "readgate_limited": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "run": 51731508485,
+      "id": 17826733490,
+      "digest": "sha256:5ea3be1cae9486c968715af7af827f306daeaf2d940659b04d792a85d3ae4943",
+      "name": "h3166-uncap-x86_64",
+      "cpu_model": "Intel(R) Xeon(R) 6975P-C",
+      "runner": [
+        "Linux ip-10-0-133-96 7.0.0-1018-aws #19~24.04.1-Ubuntu SMP PREEMPT Thu Nov 12 17:17:32 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux",
+        "4",
+        "Cpus_allowed_list:\t0-3",
+        "Mems_allowed_list:\t0",
+        "0-3"
+      ],
+      "rows": [
+        {
+          "profile": "a4",
+          "scope": "control",
+          "variant": "A",
+          "source": "0455cb0ee2accc4066b40439857b7d55611083cf",
+          "flows": 8,
+          "ge": 20,
+          "seconds": 36,
+          "mbps": 297.92314866666663,
+          "sent_mbps": 320.92251022222223,
+          "min_flow_mbps": 26.803148666666665,
+          "max_flow_mbps": 47.85965733333333,
+          "flow_target_mbps": 0,
+          "target_reached": true,
+          "overlap_s": 20,
+          "offer_mbps": 1.999996697227676,
+          "offer_pps": 1302.081183090935,
+          "offer_qualified": true,
+          "udp_missing": 24445,
+          "udp_sent": 46875,
+          "udp_loss": 52.14933333333333,
+          "udp_p99": 257.682825,
+          "socket_drop": 0,
+          "server_cpu_gib": 29.800260425940902,
+          "total_cpu_gib": 53.83320676944846,
+          "server_queue": {
+            "peak": 1016,
+            "cap": 1024,
+            "tcp_ref": 266017,
+            "other_ref": 0,
+            "udp_ref": 24209,
+            "udp_ev": 136,
+            "pending": 0
+          },
+          "client_queue": {
+            "peak": 831,
+            "cap": 1024,
+            "tcp_ref": 0,
+            "other_ref": 0,
+            "udp_ref": 0,
+            "udp_ev": 0,
+            "pending": 0
+          },
+          "dwell_us": 837936,
+          "helper": [
+            {
+              "output_frames": 17914,
+              "inputs": 9880,
+              "pressure_turns": 86757,
+              "skipped_ready": 99
+            }
+          ],
+          "helper_jobs": 2181,
+          "fec_pressure": 0,
+          "driver_full": 0,
+          "business_cpu": {
+            "main_cpu": 0,
+            "n": 35,
+            "core_busy_avg": 93.29143412913622,
+            "core_busy_ge95": 30,
+            "softirq_avg": 46.950540462960966,
+            "steal_avg": 0,
+            "tx_avg": 90.60302734902199,
+            "tx_ge95": 27,
+            "helper_avg": 0.34239120014367264,
+            "client_max_avg": 44.36026853794648,
+            "app_max_avg": 3.737166764030279,
+            "app_sum_avg": 13.778935627225865
+          },
+          "ok": true,
+          "mode": "",
+          "write_profile": null,
+          "offer_5ms": null,
+          "middle_offer": [
+            {
+              "offered": 373966,
+              "full": 266017,
+              "disconnected": 0
+            }
+          ],
+          "tcp_publish": [
+            {
+              "calls": 78391,
+              "local_batch_max": 0,
+              "middle_batch_max": 125,
+              "pending_peak": 188,
+              "local_write_failed": 0,
+              "ingress_first": "true",
+              "ingress_turn_peak": 32,
+              "ingress_with_pending": 99214,
+              "admission_drain_before_service": "true",
+              "ingress_first_service_turns": 39428
+            }
+          ],
+          "owner": []
+        },
+        {
+          "profile": "h3166",
+          "scope": "budget",
+          "variant": "A",
+          "source": "7f43f2decb3abf52d02c4f28714fdf8c13aa4f7f",
+          "flows": 8,
+          "ge": 20,
+          "seconds": 36,
+          "mbps": 297.39373333333333,
+          "sent_mbps": 312.9416817777778,
+          "min_flow_mbps": 11.536946222222221,
+          "max_flow_mbps": 45.33084644444445,
+          "flow_target_mbps": 0,
+          "target_reached": true,
+          "overlap_s": 11,
+          "offer_mbps": 1.9999964243952797,
+          "offer_pps": 1302.081005465677,
+          "offer_qualified": true,
+          "udp_missing": 21903,
+          "udp_sent": 46875,
+          "udp_loss": 46.7264,
+          "udp_p99": 231.272387,
+          "socket_drop": 0,
+          "server_cpu_gib": 29.924267308638928,
+          "total_cpu_gib": 54.41535759196631,
+          "server_queue": {
+            "peak": 1016,
+            "cap": 1024,
+            "tcp_ref": 251890,
+            "other_ref": 0,
+            "udp_ref": 21695,
+            "udp_ev": 121,
+            "pending": 0
+          },
+          "client_queue": {
+            "peak": 1016,
+            "cap": 1024,
+            "tcp_ref": 110,
+            "other_ref": 15,
+            "udp_ref": 0,
+            "udp_ev": 0,
+            "pending": 0
+          },
+          "dwell_us": 742152,
+          "helper": [
+            {
+              "output_frames": 18110,
+              "inputs": 9910,
+              "pressure_turns": 83458,
+              "skipped_ready": 113
+            }
+          ],
+          "helper_jobs": 2147,
+          "fec_pressure": 0,
+          "driver_full": 0,
+          "business_cpu": {
+            "main_cpu": 0,
+            "n": 35,
+            "core_busy_avg": 91.23533928458218,
+            "core_busy_ge95": 28,
+            "softirq_avg": 45.329281372127475,
+            "steal_avg": 0,
+            "tx_avg": 88.19450819874395,
+            "tx_ge95": 28,
+            "helper_avg": 0.3138394684233144,
+            "client_max_avg": 44.382752857081336,
+            "app_max_avg": 3.6796256121546023,
+            "app_sum_avg": 14.119579793134822
+          },
+          "ok": true,
+          "mode": "budget",
+          "write_profile": null,
+          "offer_5ms": null,
+          "middle_offer": [
+            {
+              "offered": 376298,
+              "full": 251890,
+              "disconnected": 0
+            }
+          ],
+          "tcp_publish": [
+            {
+              "calls": 80670,
+              "local_batch_max": 0,
+              "middle_batch_max": 100,
+              "pending_peak": 158,
+              "local_write_failed": 0,
+              "ingress_first": "true",
+              "ingress_turn_peak": 32,
+              "ingress_with_pending": 114037,
+              "admission_drain_before_service": "true",
+              "ingress_first_service_turns": 45643
+            }
+          ],
+          "owner": [
+            {
+              "refresh_calls": 241120,
+              "batch_turns": 0,
+              "batch_ids": 0,
+              "batch_peak": 0,
+              "budget_turns": 13242,
+              "budget_early": 4897,
+              "readgate_turns": 0,
+              "readgate_limited": 0
+            }
+          ]
+        },
+        {
+          "profile": "h3166",
+          "scope": "off",
+          "variant": "A",
+          "source": "7f43f2decb3abf52d02c4f28714fdf8c13aa4f7f",
+          "flows": 8,
+          "ge": 20,
+          "seconds": 36,
+          "mbps": 292.126914,
+          "sent_mbps": 314.2378382222222,
+          "min_flow_mbps": 10.081848666666666,
+          "max_flow_mbps": 52.64494355555556,
+          "flow_target_mbps": 0,
+          "target_reached": true,
+          "overlap_s": 18,
+          "offer_mbps": 1.9999967852829448,
+          "offer_pps": 1302.081240418584,
+          "offer_qualified": true,
+          "udp_missing": 22498,
+          "udp_sent": 46875,
+          "udp_loss": 47.995733333333334,
+          "udp_p99": 262.591241,
+          "socket_drop": 0,
+          "server_cpu_gib": 30.129087047583365,
+          "total_cpu_gib": 54.407939408459384,
+          "server_queue": {
+            "peak": 1016,
+            "cap": 1024,
+            "tcp_ref": 246683,
+            "other_ref": 0,
+            "udp_ref": 22241,
+            "udp_ev": 113,
+            "pending": 0
+          },
+          "client_queue": {
+            "peak": 908,
+            "cap": 1024,
+            "tcp_ref": 0,
+            "other_ref": 0,
+            "udp_ref": 0,
+            "udp_ev": 0,
+            "pending": 0
+          },
+          "dwell_us": 799137,
+          "helper": [
+            {
+              "output_frames": 12631,
+              "inputs": 7877,
+              "pressure_turns": 85909,
+              "skipped_ready": 70
+            }
+          ],
+          "helper_jobs": 1797,
+          "fec_pressure": 0,
+          "driver_full": 0,
+          "business_cpu": {
+            "main_cpu": 0,
+            "n": 35,
+            "core_busy_avg": 92.58905245063315,
+            "core_busy_ge95": 29,
+            "softirq_avg": 46.51057213132699,
+            "steal_avg": 0,
+            "tx_avg": 89.51097603467548,
+            "tx_ge95": 28,
+            "helper_avg": 0.3421862313172131,
+            "client_max_avg": 43.971315071757665,
+            "app_max_avg": 3.64997633960836,
+            "app_sum_avg": 13.630168066528087
+          },
+          "ok": true,
+          "mode": "",
+          "write_profile": null,
+          "offer_5ms": null,
+          "middle_offer": [
+            {
+              "offered": 367957,
+              "full": 246683,
+              "disconnected": 0
+            }
+          ],
+          "tcp_publish": [
+            {
+              "calls": 82217,
+              "local_batch_max": 0,
+              "middle_batch_max": 126,
+              "pending_peak": 174,
+              "local_write_failed": 0,
+              "ingress_first": "true",
+              "ingress_turn_peak": 32,
+              "ingress_with_pending": 114798,
+              "admission_drain_before_service": "true",
+              "ingress_first_service_turns": 46446
+            }
+          ],
+          "owner": []
+        },
+        {
+          "profile": "h3166",
+          "scope": "readgate",
+          "variant": "A",
+          "source": "7f43f2decb3abf52d02c4f28714fdf8c13aa4f7f",
+          "flows": 8,
+          "ge": 20,
+          "seconds": 36,
+          "mbps": 292.3337902222222,
+          "sent_mbps": 305.96573866666665,
+          "min_flow_mbps": 29.093259111111113,
+          "max_flow_mbps": 43.28123844444444,
+          "flow_target_mbps": 0,
+          "target_reached": true,
+          "overlap_s": 28,
+          "offer_mbps": 1.999996492172819,
+          "offer_pps": 1302.0810495916792,
+          "offer_qualified": true,
+          "udp_missing": 18755,
+          "udp_sent": 46875,
+          "udp_loss": 40.010666666666665,
+          "udp_p99": 231.820787,
+          "socket_drop": 0,
+          "server_cpu_gib": 30.590783247157,
+          "total_cpu_gib": 55.425403369341076,
+          "server_queue": {
+            "peak": 1016,
+            "cap": 1024,
+            "tcp_ref": 205205,
+            "other_ref": 0,
+            "udp_ref": 18572,
+            "udp_ev": 121,
+            "pending": 0
+          },
+          "client_queue": {
+            "peak": 493,
+            "cap": 1024,
+            "tcp_ref": 0,
+            "other_ref": 0,
+            "udp_ref": 0,
+            "udp_ev": 0,
+            "pending": 0
+          },
+          "dwell_us": 604297,
+          "helper": [
+            {
+              "output_frames": 20217,
+              "inputs": 10196,
+              "pressure_turns": 82744,
+              "skipped_ready": 118
+            }
+          ],
+          "helper_jobs": 2228,
+          "fec_pressure": 0,
+          "driver_full": 0,
+          "business_cpu": {
+            "main_cpu": 0,
+            "n": 35,
+            "core_busy_avg": 91.65366466599092,
+            "core_busy_ge95": 27,
+            "softirq_avg": 46.14329818588733,
+            "steal_avg": 0,
+            "tx_avg": 88.39023396548599,
+            "tx_ge95": 26,
+            "helper_avg": 0.2852697035395734,
+            "client_max_avg": 43.89600383439823,
+            "app_max_avg": 3.6224844424217735,
+            "app_sum_avg": 13.833886233883918
+          },
+          "ok": true,
+          "mode": "readgate",
+          "write_profile": null,
+          "offer_5ms": null,
+          "middle_offer": [
+            {
+              "offered": 370532,
+              "full": 205205,
+              "disconnected": 0
+            }
+          ],
+          "tcp_publish": [
+            {
+              "calls": 73198,
+              "local_batch_max": 0,
+              "middle_batch_max": 125,
+              "pending_peak": 186,
+              "local_write_failed": 0,
+              "ingress_first": "true",
+              "ingress_turn_peak": 32,
+              "ingress_with_pending": 154314,
+              "admission_drain_before_service": "true",
+              "ingress_first_service_turns": 47183
+            }
+          ],
+          "owner": [
+            {
+              "refresh_calls": 282489,
+              "batch_turns": 0,
+              "batch_ids": 0,
+              "batch_peak": 0,
+              "budget_turns": 0,
+              "budget_early": 0,
+              "readgate_turns": 14028,
+              "readgate_limited": 81925
+            }
+          ]
+        },
+        {
+          "profile": "h3166",
+          "scope": "refresh",
+          "variant": "A",
+          "source": "7f43f2decb3abf52d02c4f28714fdf8c13aa4f7f",
+          "flows": 8,
+          "ge": 20,
+          "seconds": 36,
+          "mbps": 296.41839355555555,
+          "sent_mbps": 312.72322844444443,
+          "min_flow_mbps": 9.166088888888888,
+          "max_flow_mbps": 52.39982555555555,
+          "flow_target_mbps": 0,
+          "target_reached": true,
+          "overlap_s": 28,
+          "offer_mbps": 1.9999984845011471,
+          "offer_pps": 1302.0823466804343,
+          "offer_qualified": true,
+          "udp_missing": 21915,
+          "udp_sent": 46875,
+          "udp_loss": 46.752,
+          "udp_p99": 243.465026,
+          "socket_drop": 0,
+          "server_cpu_gib": 30.38618962806537,
+          "total_cpu_gib": 55.19853616369533,
+          "server_queue": {
+            "peak": 1016,
+            "cap": 1024,
+            "tcp_ref": 251439,
+            "other_ref": 0,
+            "udp_ref": 21735,
+            "udp_ev": 116,
+            "pending": 0
+          },
+          "client_queue": {
+            "peak": 860,
+            "cap": 1024,
+            "tcp_ref": 0,
+            "other_ref": 0,
+            "udp_ref": 0,
+            "udp_ev": 0,
+            "pending": 0
+          },
+          "dwell_us": 740054,
+          "helper": [
+            {
+              "output_frames": 27382,
+              "inputs": 12734,
+              "pressure_turns": 82619,
+              "skipped_ready": 193
+            }
+          ],
+          "helper_jobs": 2725,
+          "fec_pressure": 0,
+          "driver_full": 0,
+          "business_cpu": {
+            "main_cpu": 0,
+            "n": 35,
+            "core_busy_avg": 92.49014925587912,
+            "core_busy_ge95": 27,
+            "softirq_avg": 45.92320184685249,
+            "steal_avg": 0,
+            "tx_avg": 89.54908111743568,
+            "tx_ge95": 27,
+            "helper_avg": 0.4849062745565833,
+            "client_max_avg": 44.93155376460217,
+            "app_max_avg": 3.67803707321765,
+            "app_sum_avg": 14.11246754495813
+          },
+          "ok": true,
+          "mode": "refresh",
+          "write_profile": null,
+          "offer_5ms": null,
+          "middle_offer": [
+            {
+              "offered": 379711,
+              "full": 251439,
+              "disconnected": 0
+            }
+          ],
+          "tcp_publish": [
+            {
+              "calls": 88469,
+              "local_batch_max": 0,
+              "middle_batch_max": 127,
+              "pending_peak": 188,
+              "local_write_failed": 0,
+              "ingress_first": "true",
+              "ingress_turn_peak": 32,
+              "ingress_with_pending": 116499,
+              "admission_drain_before_service": "true",
+              "ingress_first_service_turns": 47452
+            }
+          ],
+          "owner": [
+            {
+              "refresh_calls": 255937,
+              "batch_turns": 48555,
+              "batch_ids": 90988,
+              "batch_peak": 8,
+              "budget_turns": 0,
+              "budget_early": 0,
+              "readgate_turns": 0,
+              "readgate_limited": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "run": 51731513985,
+      "id": 17827451588,
+      "digest": "sha256:415a0408dbbec7aebd4c484f7997e3408f5a71e0d7d04c759a803c7503bff6bc",
+      "name": "h3166-uncap-aarch64",
+      "cpu_model": "Neoverse-V3",
+      "runner": [
+        "Linux runnervm0bzw9 7.0.0-1020-azure #21~24.04.2-Ubuntu SMP PREEMPT Tue Nov 10 01:19:17 UTC 2026 aarch64 aarch64 aarch64 GNU/Linux",
+        "4",
+        "Cpus_allowed_list:\t0-3",
+        "Mems_allowed_list:\t0",
+        "0-3"
+      ],
+      "rows": [
+        {
+          "profile": "a4",
+          "scope": "control",
+          "variant": "A",
+          "source": "0455cb0ee2accc4066b40439857b7d55611083cf",
+          "flows": 8,
+          "ge": 20,
+          "seconds": 36,
+          "mbps": 489.07113666666663,
+          "sent_mbps": 504.1611662222222,
+          "min_flow_mbps": 47.40241555555556,
+          "max_flow_mbps": 72.57158711111111,
+          "flow_target_mbps": 0,
+          "target_reached": true,
+          "overlap_s": 34,
+          "offer_mbps": 1.9999967574497017,
+          "offer_pps": 1302.0812222979828,
+          "offer_qualified": true,
+          "udp_missing": 21993,
+          "udp_sent": 46875,
+          "udp_loss": 46.9184,
+          "udp_p99": 232.352365,
+          "socket_drop": 0,
+          "server_cpu_gib": 18.47107757185262,
+          "total_cpu_gib": 36.120378744446135,
+          "server_queue": {
+            "peak": 1016,
+            "cap": 1024,
+            "tcp_ref": 487105,
+            "other_ref": 0,
+            "udp_ref": 21919,
+            "udp_ev": 3,
+            "pending": 0
+          },
+          "client_queue": {
+            "peak": 1016,
+            "cap": 1024,
+            "tcp_ref": 107,
+            "other_ref": 0,
+            "udp_ref": 0,
+            "udp_ev": 0,
+            "pending": 0
+          },
+          "dwell_us": 421494,
+          "helper": [
+            {
+              "output_frames": 29772,
+              "inputs": 20926,
+              "pressure_turns": 132913,
+              "skipped_ready": 110
+            }
+          ],
+          "helper_jobs": 4825,
+          "fec_pressure": 0,
+          "driver_full": 0,
+          "business_cpu": {
+            "main_cpu": 0,
+            "n": 35,
+            "core_busy_avg": 92.35972098667592,
+            "core_busy_ge95": 27,
+            "softirq_avg": 35.803914735496875,
+            "steal_avg": 0,
+            "tx_avg": 90.31381648290008,
+            "tx_ge95": 26,
+            "helper_avg": 0.4845208624023764,
+            "client_max_avg": 52.00312018216968,
+            "app_max_avg": 2.652945596009245,
+            "app_sum_avg": 19.34085129709712
+          },
+          "ok": true,
+          "mode": "",
+          "write_profile": null,
+          "offer_5ms": null,
+          "middle_offer": [
+            {
+              "offered": 682160,
+              "full": 487105,
+              "disconnected": 0
+            }
+          ],
+          "tcp_publish": [
+            {
+              "calls": 113597,
+              "local_batch_max": 0,
+              "middle_batch_max": 138,
+              "pending_peak": 190,
+              "local_write_failed": 0,
+              "ingress_first": "true",
+              "ingress_turn_peak": 32,
+              "ingress_with_pending": 157959,
+              "admission_drain_before_service": "true",
+              "ingress_first_service_turns": 50600
+            }
+          ],
+          "owner": []
+        },
+        {
+          "profile": "h3166",
+          "scope": "budget",
+          "variant": "A",
+          "source": "7f43f2decb3abf52d02c4f28714fdf8c13aa4f7f",
+          "flows": 8,
+          "ge": 20,
+          "seconds": 36,
+          "mbps": 470.6330111111111,
+          "sent_mbps": 489.18983111111106,
+          "min_flow_mbps": 46.03859355555555,
+          "max_flow_mbps": 72.1133511111111,
+          "flow_target_mbps": 0,
+          "target_reached": true,
+          "overlap_s": 34,
+          "offer_mbps": 1.9999966280056858,
+          "offer_pps": 1302.081138024535,
+          "offer_qualified": true,
+          "udp_missing": 19920,
+          "udp_sent": 46875,
+          "udp_loss": 42.496,
+          "udp_p99": 230.052651,
+          "socket_drop": 0,
+          "server_cpu_gib": 18.81273603392404,
+          "total_cpu_gib": 36.696027530217584,
+          "server_queue": {
+            "peak": 1016,
+            "cap": 1024,
+            "tcp_ref": 431570,
+            "other_ref": 0,
+            "udp_ref": 19679,
+            "udp_ev": 8,
+            "pending": 0
+          },
+          "client_queue": {
+            "peak": 1016,
+            "cap": 1024,
+            "tcp_ref": 31,
+            "other_ref": 4,
+            "udp_ref": 0,
+            "udp_ev": 0,
+            "pending": 0
+          },
+          "dwell_us": 420971,
+          "helper": [
+            {
+              "output_frames": 48594,
+              "inputs": 27832,
+              "pressure_turns": 124855,
+              "skipped_ready": 180
+            }
+          ],
+          "helper_jobs": 6410,
+          "fec_pressure": 0,
+          "driver_full": 0,
+          "business_cpu": {
+            "main_cpu": 0,
+            "n": 35,
+            "core_busy_avg": 91.47238450864465,
+            "core_busy_ge95": 28,
+            "softirq_avg": 35.67327871571242,
+            "steal_avg": 0,
+            "tx_avg": 89.50197451784975,
+            "tx_ge95": 28,
+            "helper_avg": 0.6848275874450581,
+            "client_max_avg": 51.441680237228844,
+            "app_max_avg": 2.5963445243145045,
+            "app_sum_avg": 18.20303889835449
+          },
+          "ok": true,
+          "mode": "budget",
+          "write_profile": null,
+          "offer_5ms": null,
+          "middle_offer": [
+            {
+              "offered": 639232,
+              "full": 431570,
+              "disconnected": 0
+            }
+          ],
+          "tcp_publish": [
+            {
+              "calls": 126576,
+              "local_batch_max": 0,
+              "middle_batch_max": 123,
+              "pending_peak": 158,
+              "local_write_failed": 0,
+              "ingress_first": "true",
+              "ingress_turn_peak": 32,
+              "ingress_with_pending": 168414,
+              "admission_drain_before_service": "true",
+              "ingress_first_service_turns": 57913
+            }
+          ],
+          "owner": [
+            {
+              "refresh_calls": 391396,
+              "batch_turns": 0,
+              "batch_ids": 0,
+              "batch_peak": 0,
+              "budget_turns": 14594,
+              "budget_early": 9043,
+              "readgate_turns": 0,
+              "readgate_limited": 0
+            }
+          ]
+        },
+        {
+          "profile": "h3166",
+          "scope": "off",
+          "variant": "A",
+          "source": "7f43f2decb3abf52d02c4f28714fdf8c13aa4f7f",
+          "flows": 8,
+          "ge": 20,
+          "seconds": 36,
+          "mbps": 476.99307466666664,
+          "sent_mbps": 492.0734151111111,
+          "min_flow_mbps": 44.006774444444446,
+          "max_flow_mbps": 74.12068355555556,
+          "flow_target_mbps": 0,
+          "target_reached": true,
+          "overlap_s": 32,
+          "offer_mbps": 1.9999839893503935,
+          "offer_pps": 1302.072909733329,
+          "offer_qualified": true,
+          "udp_missing": 22530,
+          "udp_sent": 46875,
+          "udp_loss": 48.064,
+          "udp_p99": 223.669854,
+          "socket_drop": 0,
+          "server_cpu_gib": 18.648906697971128,
+          "total_cpu_gib": 36.33004449620323,
+          "server_queue": {
+            "peak": 1016,
+            "cap": 1024,
+            "tcp_ref": 438178,
+            "other_ref": 0,
+            "udp_ref": 22453,
+            "udp_ev": 1,
+            "pending": 0
+          },
+          "client_queue": {
+            "peak": 1016,
+            "cap": 1024,
+            "tcp_ref": 341,
+            "other_ref": 14,
+            "udp_ref": 0,
+            "udp_ev": 0,
+            "pending": 0
+          },
+          "dwell_us": 487727,
+          "helper": [
+            {
+              "output_frames": 22977,
+              "inputs": 15855,
+              "pressure_turns": 131738,
+              "skipped_ready": 99
+            }
+          ],
+          "helper_jobs": 3713,
+          "fec_pressure": 0,
+          "driver_full": 0,
+          "business_cpu": {
+            "main_cpu": 0,
+            "n": 35,
+            "core_busy_avg": 91.64200424441259,
+            "core_busy_ge95": 29,
+            "softirq_avg": 35.81576633194916,
+            "steal_avg": 0,
+            "tx_avg": 89.6365327417841,
+            "tx_ge95": 27,
+            "helper_avg": 0.342383896024269,
+            "client_max_avg": 50.95198256635405,
+            "app_max_avg": 2.567607308462039,
+            "app_sum_avg": 17.174328036826058
+          },
+          "ok": true,
+          "mode": "",
+          "write_profile": null,
+          "offer_5ms": null,
+          "middle_offer": [
+            {
+              "offered": 617134,
+              "full": 438178,
+              "disconnected": 0
+            }
+          ],
+          "tcp_publish": [
+            {
+              "calls": 102803,
+              "local_batch_max": 0,
+              "middle_batch_max": 127,
+              "pending_peak": 190,
+              "local_write_failed": 0,
+              "ingress_first": "true",
+              "ingress_turn_peak": 32,
+              "ingress_with_pending": 143545,
+              "admission_drain_before_service": "true",
+              "ingress_first_service_turns": 50874
+            }
+          ],
+          "owner": []
+        },
+        {
+          "profile": "h3166",
+          "scope": "readgate",
+          "variant": "A",
+          "source": "7f43f2decb3abf52d02c4f28714fdf8c13aa4f7f",
+          "flows": 8,
+          "ge": 20,
+          "seconds": 36,
+          "mbps": 446.69594777777775,
+          "sent_mbps": 460.07728355555554,
+          "min_flow_mbps": 23.636422444444445,
+          "max_flow_mbps": 72.90080933333333,
+          "flow_target_mbps": 0,
+          "target_reached": true,
+          "overlap_s": 24,
+          "offer_mbps": 1.999997605447311,
+          "offer_pps": 1302.0817743797597,
+          "offer_qualified": true,
+          "udp_missing": 3816,
+          "udp_sent": 46875,
+          "udp_loss": 8.1408,
+          "udp_p99": 220.703789,
+          "socket_drop": 0,
+          "server_cpu_gib": 19.820636205133624,
+          "total_cpu_gib": 38.73211630599216,
+          "server_queue": {
+            "peak": 1016,
+            "cap": 1024,
+            "tcp_ref": 91060,
+            "other_ref": 0,
+            "udp_ref": 3759,
+            "udp_ev": 22,
+            "pending": 0
+          },
+          "client_queue": {
+            "peak": 1001,
+            "cap": 1024,
+            "tcp_ref": 0,
+            "other_ref": 0,
+            "udp_ref": 0,
+            "udp_ev": 0,
+            "pending": 0
+          },
+          "dwell_us": 259552,
+          "helper": [
+            {
+              "output_frames": 16538,
+              "inputs": 7250,
+              "pressure_turns": 131296,
+              "skipped_ready": 127
+            }
+          ],
+          "helper_jobs": 1860,
+          "fec_pressure": 0,
+          "driver_full": 0,
+          "business_cpu": {
+            "main_cpu": 0,
+            "n": 35,
+            "core_busy_avg": 91.32167927922605,
+            "core_busy_ge95": 28,
+            "softirq_avg": 35.444296590399624,
+            "steal_avg": 0,
+            "tx_avg": 89.23476091887272,
+            "tx_ge95": 28,
+            "helper_avg": 0.14264986776164318,
+            "client_max_avg": 50.92197865121811,
+            "app_max_avg": 2.6245909844327238,
+            "app_sum_avg": 18.77139915749994
+          },
+          "ok": true,
+          "mode": "readgate",
+          "write_profile": null,
+          "offer_5ms": null,
+          "middle_offer": [
+            {
+              "offered": 623126,
+              "full": 91060,
+              "disconnected": 0
+            }
+          ],
+          "tcp_publish": [
+            {
+              "calls": 64307,
+              "local_batch_max": 0,
+              "middle_batch_max": 127,
+              "pending_peak": 185,
+              "local_write_failed": 0,
+              "ingress_first": "true",
+              "ingress_turn_peak": 32,
+              "ingress_with_pending": 526722,
+              "admission_drain_before_service": "true",
+              "ingress_first_service_turns": 60749
+            }
+          ],
+          "owner": [
+            {
+              "refresh_calls": 631461,
+              "batch_turns": 0,
+              "batch_ids": 0,
+              "batch_peak": 0,
+              "budget_turns": 0,
+              "budget_early": 0,
+              "readgate_turns": 21605,
+              "readgate_limited": 118633
+            }
+          ]
+        },
+        {
+          "profile": "h3166",
+          "scope": "refresh",
+          "variant": "A",
+          "source": "7f43f2decb3abf52d02c4f28714fdf8c13aa4f7f",
+          "flows": 8,
+          "ge": 20,
+          "seconds": 36,
+          "mbps": 460.9583886666666,
+          "sent_mbps": 486.9907342222222,
+          "min_flow_mbps": 31.400178888888888,
+          "max_flow_mbps": 76.40772866666666,
+          "flow_target_mbps": 0,
+          "target_reached": true,
+          "overlap_s": 32,
+          "offer_mbps": 1.9999965722280968,
+          "offer_pps": 1302.0811017110007,
+          "offer_qualified": true,
+          "udp_missing": 22741,
+          "udp_sent": 46875,
+          "udp_loss": 48.514133333333334,
+          "udp_p99": 231.709241,
+          "socket_drop": 0,
+          "server_cpu_gib": 18.897259719942372,
+          "total_cpu_gib": 37.11979192595149,
+          "server_queue": {
+            "peak": 1016,
+            "cap": 1024,
+            "tcp_ref": 484966,
+            "other_ref": 0,
+            "udp_ref": 22677,
+            "udp_ev": 1,
+            "pending": 0
+          },
+          "client_queue": {
+            "peak": 1016,
+            "cap": 1024,
+            "tcp_ref": 117,
+            "other_ref": 1,
+            "udp_ref": 0,
+            "udp_ev": 0,
+            "pending": 0
+          },
+          "dwell_us": 492729,
+          "helper": [
+            {
+              "output_frames": 12766,
+              "inputs": 10740,
+              "pressure_turns": 131962,
+              "skipped_ready": 46
+            }
+          ],
+          "helper_jobs": 2710,
+          "fec_pressure": 0,
+          "driver_full": 0,
+          "business_cpu": {
+            "main_cpu": 0,
+            "n": 35,
+            "core_busy_avg": 91.36077517950926,
+            "core_busy_ge95": 27,
+            "softirq_avg": 35.89031889117304,
+            "steal_avg": 0,
+            "tx_avg": 89.16216862425225,
+            "tx_ge95": 27,
+            "helper_avg": 0.2853164575145361,
+            "client_max_avg": 52.013501544014545,
+            "app_max_avg": 2.5964028386329194,
+            "app_sum_avg": 19.258838669743774
+          },
+          "ok": true,
+          "mode": "refresh",
+          "write_profile": null,
+          "offer_5ms": null,
+          "middle_offer": [
+            {
+              "offered": 660630,
+              "full": 484966,
+              "disconnected": 0
+            }
+          ],
+          "tcp_publish": [
+            {
+              "calls": 100047,
+              "local_batch_max": 0,
+              "middle_batch_max": 127,
+              "pending_peak": 188,
+              "local_write_failed": 0,
+              "ingress_first": "true",
+              "ingress_turn_peak": 32,
+              "ingress_with_pending": 145658,
+              "admission_drain_before_service": "true",
+              "ingress_first_service_turns": 54409
+            }
+          ],
+          "owner": [
+            {
+              "refresh_calls": 310401,
+              "batch_turns": 71213,
+              "batch_ids": 126540,
+              "batch_peak": 8,
+              "budget_turns": 0,
+              "budget_early": 0,
+              "readgate_turns": 0,
+              "readgate_limited": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "run": 51731514207,
+      "id": 17827702151,
+      "digest": "sha256:c2e67490980d7337dd206ec45db2f4e19884ac82fca5bb8c8ae9bfb3d82954a4",
+      "name": "h3166-uncap-x86_64",
+      "cpu_model": "AMD EPYC 9V74 80-Core Processor",
+      "runner": [
+        "Linux runnervmdxvd2 7.0.0-1020-azure #21~24.04.2-Ubuntu SMP PREEMPT Tue Nov 10 01:36:36 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux",
+        "4",
+        "Cpus_allowed_list:\t0-3",
+        "Mems_allowed_list:\t0",
+        "0-3"
+      ],
+      "rows": [
+        {
+          "profile": "a4",
+          "scope": "control",
+          "variant": "A",
+          "source": "0455cb0ee2accc4066b40439857b7d55611083cf",
+          "flows": 8,
+          "ge": 20,
+          "seconds": 36,
+          "mbps": 220.11277844444442,
+          "sent_mbps": 238.7112391111111,
+          "min_flow_mbps": 19.147516666666668,
+          "max_flow_mbps": 36.16558666666666,
+          "flow_target_mbps": 0,
+          "target_reached": true,
+          "overlap_s": 19,
+          "offer_mbps": 1.999993348633232,
+          "offer_pps": 1302.0790030164271,
+          "offer_qualified": true,
+          "udp_missing": 22254,
+          "udp_sent": 46875,
+          "udp_loss": 47.4752,
+          "udp_p99": 236.374142,
+          "socket_drop": 0,
+          "server_cpu_gib": 41.05172738304285,
+          "total_cpu_gib": 74.29118664591877,
+          "server_queue": {
+            "peak": 1016,
+            "cap": 1024,
+            "tcp_ref": 194155,
+            "other_ref": 0,
+            "udp_ref": 22002,
+            "udp_ev": 176,
+            "pending": 0
+          },
+          "client_queue": {
+            "peak": 515,
+            "cap": 1024,
+            "tcp_ref": 0,
+            "other_ref": 0,
+            "udp_ref": 0,
+            "udp_ev": 0,
+            "pending": 0
+          },
+          "dwell_us": 913144,
+          "helper": [
+            {
+              "output_frames": 27260,
+              "inputs": 17385,
+              "pressure_turns": 60911,
+              "skipped_ready": 87
+            }
+          ],
+          "helper_jobs": 3726,
+          "fec_pressure": 0,
+          "driver_full": 0,
+          "business_cpu": {
+            "main_cpu": 0,
+            "n": 35,
+            "core_busy_avg": 93.93423800404969,
+            "core_busy_ge95": 30,
+            "softirq_avg": 50.24089637699796,
+            "steal_avg": 0,
+            "tx_avg": 91.02055698909524,
+            "tx_ge95": 26,
+            "helper_avg": 0.6262728471259768,
+            "client_max_avg": 46.179289233453346,
+            "app_max_avg": 4.527153515940795,
+            "app_sum_avg": 14.377884615225803
+          },
+          "ok": true,
+          "mode": "",
+          "write_profile": null,
+          "offer_5ms": null,
+          "middle_offer": [
+            {
+              "offered": 302266,
+              "full": 194155,
+              "disconnected": 0
+            }
+          ],
+          "tcp_publish": [
+            {
+              "calls": 74095,
+              "local_batch_max": 0,
+              "middle_batch_max": 118,
+              "pending_peak": 177,
+              "local_write_failed": 0,
+              "ingress_first": "true",
+              "ingress_turn_peak": 32,
+              "ingress_with_pending": 94565,
+              "admission_drain_before_service": "true",
+              "ingress_first_service_turns": 38401
+            }
+          ],
+          "owner": []
+        },
+        {
+          "profile": "h3166",
+          "scope": "budget",
+          "variant": "A",
+          "source": "7f43f2decb3abf52d02c4f28714fdf8c13aa4f7f",
+          "flows": 8,
+          "ge": 20,
+          "seconds": 36,
+          "mbps": 219.5477513333333,
+          "sent_mbps": 233.06057955555553,
+          "min_flow_mbps": 21.097996888888886,
+          "max_flow_mbps": 34.97854533333333,
+          "flow_target_mbps": 0,
+          "target_reached": true,
+          "overlap_s": 24,
+          "offer_mbps": 1.9999965678392237,
+          "offer_pps": 1302.0810988536612,
+          "offer_qualified": true,
+          "udp_missing": 20896,
+          "udp_sent": 46875,
+          "udp_loss": 44.578133333333334,
+          "udp_p99": 231.698316,
+          "socket_drop": 0,
+          "server_cpu_gib": 40.94188705757768,
+          "total_cpu_gib": 74.43516300537704,
+          "server_queue": {
+            "peak": 1016,
+            "cap": 1024,
+            "tcp_ref": 181688,
+            "other_ref": 0,
+            "udp_ref": 20620,
+            "udp_ev": 201,
+            "pending": 0
+          },
+          "client_queue": {
+            "peak": 1016,
+            "cap": 1024,
+            "tcp_ref": 103,
+            "other_ref": 21,
+            "udp_ref": 0,
+            "udp_ev": 0,
+            "pending": 0
+          },
+          "dwell_us": 815139,
+          "helper": [
+            {
+              "output_frames": 25483,
+              "inputs": 17109,
+              "pressure_turns": 58502,
+              "skipped_ready": 81
+            }
+          ],
+          "helper_jobs": 3461,
+          "fec_pressure": 0,
+          "driver_full": 0,
+          "business_cpu": {
+            "main_cpu": 0,
+            "n": 35,
+            "core_busy_avg": 91.50331903076996,
+            "core_busy_ge95": 27,
+            "softirq_avg": 47.78390783143717,
+            "steal_avg": 0,
+            "tx_avg": 88.05485250822348,
+            "tx_ge95": 25,
+            "helper_avg": 0.5126772976414666,
+            "client_max_avg": 45.84877974690594,
+            "app_max_avg": 4.4690377542042174,
+            "app_sum_avg": 14.003573375480673
+          },
+          "ok": true,
+          "mode": "budget",
+          "write_profile": null,
+          "offer_5ms": null,
+          "middle_offer": [
+            {
+              "offered": 295427,
+              "full": 181688,
+              "disconnected": 0
+            }
+          ],
+          "tcp_publish": [
+            {
+              "calls": 78728,
+              "local_batch_max": 0,
+              "middle_batch_max": 101,
+              "pending_peak": 158,
+              "local_write_failed": 0,
+              "ingress_first": "true",
+              "ingress_turn_peak": 32,
+              "ingress_with_pending": 93344,
+              "admission_drain_before_service": "true",
+              "ingress_first_service_turns": 49099
+            }
+          ],
+          "owner": [
+            {
+              "refresh_calls": 261168,
+              "batch_turns": 0,
+              "batch_ids": 0,
+              "batch_peak": 0,
+              "budget_turns": 12674,
+              "budget_early": 2055,
+              "readgate_turns": 0,
+              "readgate_limited": 0
+            }
+          ]
+        },
+        {
+          "profile": "h3166",
+          "scope": "off",
+          "variant": "A",
+          "source": "7f43f2decb3abf52d02c4f28714fdf8c13aa4f7f",
+          "flows": 8,
+          "ge": 20,
+          "seconds": 36,
+          "mbps": 223.10195199999998,
+          "sent_mbps": 239.01707377777777,
+          "min_flow_mbps": 21.717737333333332,
+          "max_flow_mbps": 34.68238755555555,
+          "flow_target_mbps": 0,
+          "target_reached": true,
+          "overlap_s": 27,
+          "offer_mbps": 1.9999964550618399,
+          "offer_pps": 1302.0810254308853,
+          "offer_qualified": true,
+          "udp_missing": 23135,
+          "udp_sent": 46875,
+          "udp_loss": 49.35466666666667,
+          "udp_p99": 234.809259,
+          "socket_drop": 0,
+          "server_cpu_gib": 40.96608680586745,
+          "total_cpu_gib": 74.5163277594716,
+          "server_queue": {
+            "peak": 1016,
+            "cap": 1024,
+            "tcp_ref": 201413,
+            "other_ref": 0,
+            "udp_ref": 22915,
+            "udp_ev": 147,
+            "pending": 0
+          },
+          "client_queue": {
+            "peak": 819,
+            "cap": 1024,
+            "tcp_ref": 0,
+            "other_ref": 0,
+            "udp_ref": 0,
+            "udp_ev": 0,
+            "pending": 0
+          },
+          "dwell_us": 865621,
+          "helper": [
+            {
+              "output_frames": 24391,
+              "inputs": 11846,
+              "pressure_turns": 62547,
+              "skipped_ready": 184
+            }
+          ],
+          "helper_jobs": 2324,
+          "fec_pressure": 0,
+          "driver_full": 0,
+          "business_cpu": {
+            "main_cpu": 0,
+            "n": 35,
+            "core_busy_avg": 93.77423624578611,
+            "core_busy_ge95": 28,
+            "softirq_avg": 50.07778627556792,
+            "steal_avg": 0,
+            "tx_avg": 90.95969060713482,
+            "tx_ge95": 27,
+            "helper_avg": 0.3989351226884064,
+            "client_max_avg": 47.558450587465344,
+            "app_max_avg": 4.442756677801503,
+            "app_sum_avg": 14.125343685227794
+          },
+          "ok": true,
+          "mode": "",
+          "write_profile": null,
+          "offer_5ms": null,
+          "middle_offer": [
+            {
+              "offered": 302579,
+              "full": 201413,
+              "disconnected": 0
+            }
+          ],
+          "tcp_publish": [
+            {
+              "calls": 74235,
+              "local_batch_max": 0,
+              "middle_batch_max": 124,
+              "pending_peak": 186,
+              "local_write_failed": 0,
+              "ingress_first": "true",
+              "ingress_turn_peak": 32,
+              "ingress_with_pending": 94400,
+              "admission_drain_before_service": "true",
+              "ingress_first_service_turns": 40173
+            }
+          ],
+          "owner": []
+        },
+        {
+          "profile": "h3166",
+          "scope": "readgate",
+          "variant": "A",
+          "source": "7f43f2decb3abf52d02c4f28714fdf8c13aa4f7f",
+          "flows": 8,
+          "ge": 20,
+          "seconds": 36,
+          "mbps": 217.0356731111111,
+          "sent_mbps": 234.4586808888889,
+          "min_flow_mbps": 19.534179333333334,
+          "max_flow_mbps": 32.709886222222224,
+          "flow_target_mbps": 0,
+          "target_reached": true,
+          "overlap_s": 17,
+          "offer_mbps": 1.999996139896339,
+          "offer_pps": 1302.0808202450123,
+          "offer_qualified": true,
+          "udp_missing": 21775,
+          "udp_sent": 46875,
+          "udp_loss": 46.45333333333333,
+          "udp_p99": 234.677087,
+          "socket_drop": 0,
+          "server_cpu_gib": 41.53609768103669,
+          "total_cpu_gib": 75.32216738012384,
+          "server_queue": {
+            "peak": 1016,
+            "cap": 1024,
+            "tcp_ref": 182498,
+            "other_ref": 0,
+            "udp_ref": 21538,
+            "udp_ev": 146,
+            "pending": 0
+          },
+          "client_queue": {
+            "peak": 1016,
+            "cap": 1024,
+            "tcp_ref": 66,
+            "other_ref": 4,
+            "udp_ref": 0,
+            "udp_ev": 0,
+            "pending": 0
+          },
+          "dwell_us": 835454,
+          "helper": [
+            {
+              "output_frames": 20901,
+              "inputs": 12723,
+              "pressure_turns": 62115,
+              "skipped_ready": 111
+            }
+          ],
+          "helper_jobs": 2475,
+          "fec_pressure": 0,
+          "driver_full": 0,
+          "business_cpu": {
+            "main_cpu": 0,
+            "n": 35,
+            "core_busy_avg": 93.614687448029,
+            "core_busy_ge95": 29,
+            "softirq_avg": 49.63293294711353,
+            "steal_avg": 0,
+            "tx_avg": 90.52322738333253,
+            "tx_ge95": 27,
+            "helper_avg": 0.313321875157169,
+            "client_max_avg": 46.51523022602226,
+            "app_max_avg": 4.4721678687965385,
+            "app_sum_avg": 14.128164450287285
+          },
+          "ok": true,
+          "mode": "readgate",
+          "write_profile": null,
+          "offer_5ms": null,
+          "middle_offer": [
+            {
+              "offered": 301312,
+              "full": 182498,
+              "disconnected": 0
+            }
+          ],
+          "tcp_publish": [
+            {
+              "calls": 65419,
+              "local_batch_max": 0,
+              "middle_batch_max": 102,
+              "pending_peak": 158,
+              "local_write_failed": 0,
+              "ingress_first": "true",
+              "ingress_turn_peak": 32,
+              "ingress_with_pending": 109112,
+              "admission_drain_before_service": "true",
+              "ingress_first_service_turns": 41601
+            }
+          ],
+          "owner": [
+            {
+              "refresh_calls": 236012,
+              "batch_turns": 0,
+              "batch_ids": 0,
+              "batch_peak": 0,
+              "budget_turns": 0,
+              "budget_early": 0,
+              "readgate_turns": 12107,
+              "readgate_limited": 65330
+            }
+          ]
+        },
+        {
+          "profile": "h3166",
+          "scope": "refresh",
+          "variant": "A",
+          "source": "7f43f2decb3abf52d02c4f28714fdf8c13aa4f7f",
+          "flows": 8,
+          "ge": 20,
+          "seconds": 36,
+          "mbps": 221.280102,
+          "sent_mbps": 237.19662933333333,
+          "min_flow_mbps": 19.08089177777778,
+          "max_flow_mbps": 38.12486533333333,
+          "flow_target_mbps": 0,
+          "target_reached": true,
+          "overlap_s": 15,
+          "offer_mbps": 1.9999962149516082,
+          "offer_pps": 1302.08086910912,
+          "offer_qualified": true,
+          "udp_missing": 23750,
+          "udp_sent": 46875,
+          "udp_loss": 50.666666666666664,
+          "udp_p99": 242.010449,
+          "socket_drop": 0,
+          "server_cpu_gib": 41.0132224614852,
+          "total_cpu_gib": 74.44290574286676,
+          "server_queue": {
+            "peak": 1016,
+            "cap": 1024,
+            "tcp_ref": 205962,
+            "other_ref": 0,
+            "udp_ref": 23534,
+            "udp_ev": 154,
+            "pending": 0
+          },
+          "client_queue": {
+            "peak": 1016,
+            "cap": 1024,
+            "tcp_ref": 476,
+            "other_ref": 50,
+            "udp_ref": 0,
+            "udp_ev": 0,
+            "pending": 0
+          },
+          "dwell_us": 1082733,
+          "helper": [
+            {
+              "output_frames": 12728,
+              "inputs": 7160,
+              "pressure_turns": 62862,
+              "skipped_ready": 89
+            }
+          ],
+          "helper_jobs": 1629,
+          "fec_pressure": 0,
+          "driver_full": 0,
+          "business_cpu": {
+            "main_cpu": 0,
+            "n": 35,
+            "core_busy_avg": 93.30636557053948,
+            "core_busy_ge95": 28,
+            "softirq_avg": 49.912209083881265,
+            "steal_avg": 0,
+            "tx_avg": 90.42907366724648,
+            "tx_ge95": 26,
+            "helper_avg": 0.2847433360065366,
+            "client_max_avg": 46.824071914299466,
+            "app_max_avg": 4.500232852012491,
+            "app_sum_avg": 14.098964618153138
+          },
+          "ok": true,
+          "mode": "refresh",
+          "write_profile": null,
+          "offer_5ms": null,
+          "middle_offer": [
+            {
+              "offered": 303515,
+              "full": 205962,
+              "disconnected": 0
+            }
+          ],
+          "tcp_publish": [
+            {
+              "calls": 66854,
+              "local_batch_max": 0,
+              "middle_batch_max": 124,
+              "pending_peak": 186,
+              "local_write_failed": 0,
+              "ingress_first": "true",
+              "ingress_turn_peak": 32,
+              "ingress_with_pending": 91238,
+              "admission_drain_before_service": "true",
+              "ingress_first_service_turns": 42258
+            }
+          ],
+          "owner": [
+            {
+              "refresh_calls": 202438,
+              "batch_turns": 37013,
+              "batch_ids": 68089,
+              "batch_peak": 8,
+              "budget_turns": 0,
+              "budget_early": 0,
+              "readgate_turns": 0,
+              "readgate_limited": 0
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "decision": "Readgate UDP reduction has real TCP throughput cost, V3 largest reduction but -6.35% TCP. Budget reduced internal generated peak consistently, median TCP close and UDP somewhat better, ingress queue still saturated. Refresh rejected. Preserve all capacity rows."
+}
