@@ -38,6 +38,6 @@ jobs:
           testbin=$(find target/debug/deps -name 'wbd_engine-*' -type f -executable | head -1)
           test -n "$testbin"
           "$testbin" --list | grep 'h3154_tail_matches_all_twenty_rows'
-          "$testbin" --nocapture v4_fixed_stream::tests v4_rust_tcp::linux_owner:: h3154_tail v4_ingress_fair:: v4_linux_server_cpu::tests h3172_historical_recovery urgent_recovery_delay_tracks_blocked_tail window_pressure_shortens_only_live_attempt_alarm progress_rto_consumes_witness early_region_anchor_is_not_rearmed_by_later_sack
+          "$testbin" --nocapture v4_fixed_stream::tests v4_rust_tcp::linux_owner:: h3154_tail v4_ingress_fair:: v4_linux_server_cpu::tests h3172_historical_recovery urgent_recovery_delay_tracks_blocked_tail window_pressure_shortens_only_live_attempt_alarm progress_rto_consumes_witness early_region_anchor_is_not_rearmed_by_later_sack h3175_two_ms_sack middle_sack_compression_keeps_three_gap_acks linux_sack_flushes_before
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with: {name: 'h3154-${{ matrix.arch }}', path: peer.tgz, retention-days: 7, if-no-files-found: error}

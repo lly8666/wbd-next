@@ -805,6 +805,8 @@ pub struct Conn {
     /// unless something we send first carries it.
     delack_deadline: std::option::Option<Instant>,
     ack_timeout: Duration,
+    // H3175 experiment: only the existing compression deadline ceiling.
+    sack_delay_cap:Duration,
     sack_ack_base: Option<u32>,
     sack_ack_immediate: u8,
     sack_ack_pending: u8,
@@ -1092,6 +1094,7 @@ impl Conn {
             pace_late: Duration::ZERO,
             delack_deadline: None,
             ack_timeout: DELAYED_ACK,
+            sack_delay_cap:Duration::from_millis(if cfg.middle_sack_compress&&cfg.middle_sack_linux&&cfg.linux_parity&&std::env::var_os("WBD_H3175_SACK2MS").as_deref()==Some(std::ffi::OsStr::new("1")){2}else{1}),
             sack_ack_base: None,
             sack_ack_immediate: 0,
             sack_ack_pending: 0,
@@ -1418,7 +1421,7 @@ impl Conn {
         #[cfg(feature="m0_v4_probe")]
         if self.cfg.middle_sack_sample { crate::v4_rust_tcp::probe_record!("WBD_M0_SACK_SAMPLE event=live leg={} id={} pending={} skipped={} pruned_bytes={}",v0=leg,v1=id,v2=self.m0_sack_samples.len(),v3=self.m0_sack_sample_skipped,v4=self.recv_buf.as_ref().map_or(0,|r|r.m0_pruned())); }
         #[cfg(feature="m0_v4_probe")]
-        crate::v4_rust_tcp::probe_record!("WBD_M0_SACK_MERGE wall_ns={} leg={} id={} linux={} deferred={} saved_equivalent={} flush_new={} flush_promote={} flush_timer={} max_pending={} pending={} no_reregister={} suppressed={} tail_timer={} tail_due={} ack_ratio={} limit=44 delay_cap_us=1000 expected_blocks={}",v0=wall_ns,v1=leg,v2=id,v3=self.cfg.middle_sack_linux,v4=self.sack_ack_deferred,v5=self.m0_sack_merge[0],v6=self.m0_sack_merge[1],v7=self.m0_sack_merge[2],v8=self.m0_sack_merge[3],v9=self.m0_sack_merge[4],v10=self.sack_ack_pending,v11=self.cfg.middle_sack_no_reregister,v12=self.m0_sack_merge[5],v13=self.m0_sack_merge[6],v14=self.sack_tail_due,v15=self.middle_ack_ratio(),v16=if self.cfg.middle_sack_no_reregister&&!self.cfg.middle_sack_rotate {if self.ts_ok {3}else{4}}else{2});
+        crate::v4_rust_tcp::probe_record!("WBD_M0_SACK_MERGE wall_ns={} leg={} id={} linux={} deferred={} saved_equivalent={} flush_new={} flush_promote={} flush_timer={} max_pending={} pending={} no_reregister={} suppressed={} tail_timer={} tail_due={} ack_ratio={} limit=44 delay_cap_us={} expected_blocks={}",v0=wall_ns,v1=leg,v2=id,v3=self.cfg.middle_sack_linux,v4=self.sack_ack_deferred,v5=self.m0_sack_merge[0],v6=self.m0_sack_merge[1],v7=self.m0_sack_merge[2],v8=self.m0_sack_merge[3],v9=self.m0_sack_merge[4],v10=self.sack_ack_pending,v11=self.cfg.middle_sack_no_reregister,v12=self.m0_sack_merge[5],v13=self.m0_sack_merge[6],v14=self.sack_tail_due,v15=self.middle_ack_ratio(),v16=self.sack_delay_cap.as_micros(),v17=if self.cfg.middle_sack_no_reregister&&!self.cfg.middle_sack_rotate {if self.ts_ok {3}else{4}}else{2});
         #[cfg(feature="m0_v4_probe")]
         crate::v4_rust_tcp::probe_record!("WBD_M0_PAWS wall_ns={} leg={} id={} pure_seen={} pure_rejected={} other_rejected={} pure_valid_ack={} pure_with_sack={} pure_new_sack_record={} pure_cumulative_advance={} pure_new_sack_or_cumulative={} max_old_ms={} exception_enabled={} eligible={} admitted={} admitted_delivery_events={} admitted_delivery_bytes={} admitted_delivery_packets={} eligible_rejected_new_record={}",v0=wall_ns,v1=leg,v2=id,v3=self.m0_paws[0],v4=self.m0_paws[1],v5=self.m0_paws[2],v6=self.m0_paws[3],v7=self.m0_paws[4],v8=self.m0_paws[5],v9=self.m0_paws[6],v10=self.m0_paws[7],v11=self.m0_paws[8],v12=self.cfg.middle_paws_disordered_ack,v13=self.m0_paws[9],v14=self.m0_paws[10],v15=self.m0_paws[11],v16=self.m0_paws[12],v17=self.m0_paws[13],v18=self.m0_paws[14]);
         #[cfg(feature="m0_v4_probe")]
@@ -3379,7 +3382,7 @@ impl Conn {
             rx_rtt.map_or(srtt, |r| if srtt.is_zero() { r } else { r.min(srtt) })
         } else { rx_rtt.unwrap_or(srtt) };
         if self.cfg.linux_parity { rtt * 33 / 100 } else { rtt / 20 }
-            .min(Duration::from_millis(1))
+            .min(self.sack_delay_cap)
     }
 
     /// New data of `len` bytes came in (Linux's `tcp_event_data_recv`
@@ -11794,6 +11797,30 @@ mod tests {
         assert_eq!(acks_in(&filled), [parse(&segs[2]).seq]);
         // A duplicate is answered at once too.
         assert_eq!(deliver(&mut server, &segs[0..1]).len(), 1, "duplicate");
+    }
+
+    #[test]
+    fn h3175_two_ms_sack_ceiling_preserves_gap_and_hole_feedback(){
+        let (_client,mut server,segs)=delack_pair(40715,8);
+        server.cfg.middle_sack_compress=true;
+        server.cfg.middle_sack_linux=true;
+        server.rcv_space.measure_ts(Duration::from_millis(400));
+        server.sack_delay_cap=Duration::from_millis(2);
+        assert_eq!(server.sack_ack_delay(),Duration::from_millis(2));
+        for i in 1..4{assert_eq!(deliver(&mut server,&segs[i..i+1]).len(),1);}
+        assert!(deliver(&mut server,&segs[4..5]).is_empty());
+        let due=server.delack_deadline.unwrap();
+        assert_eq!(due,server.now+Duration::from_millis(2));
+        assert!(deliver(&mut server,&segs[5..6]).is_empty());
+        assert_eq!(server.delack_deadline,Some(due));
+        let ack=delack_expired(&mut server);
+        assert_eq!(ack.len(),1);
+        assert_eq!(get_sack_blocks(&parse(&ack[0]).options)[0].right,parse(&segs[6]).seq);
+        assert!(deliver(&mut server,&segs[6..7]).is_empty());
+        let fill=deliver(&mut server,&segs[0..1]);
+        assert_eq!(fill.len(),1);assert_eq!(parse(&fill[0]).ack,parse(&segs[7]).seq);
+        assert_eq!(server.delack_deadline,None);
+        assert_eq!(deliver(&mut server,&segs[0..1]).len(),1);
     }
 
     #[test]
