@@ -1,1 +1,1 @@
-H3183 third core tail and pure FEC math stage
+H3186 exact ready index and reusable settlement scratch; optional ChaCha header-protection core

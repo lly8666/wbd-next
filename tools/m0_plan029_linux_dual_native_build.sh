@@ -132,6 +132,9 @@ cargo +"$WBD_RUST_TOOLCHAIN" build --release --locked -p wbd-engine --features "
 cargo +"$WBD_RUST_TOOLCHAIN" test --release --locked -p wbd-platform --lib ipv4_tcp::tests
 WBD_H3182_CHECKSUM=1 cargo +"$WBD_RUST_TOOLCHAIN" test --release --locked -p wbd-platform --lib ipv4_tcp::tests
 cargo +"$WBD_RUST_TOOLCHAIN" test --release --locked -p wbd-platform --lib h3182_checksum_microbenchmark -- --ignored --nocapture
+cargo +"$WBD_RUST_TOOLCHAIN" test --release --locked -p wbd-codec --lib h3185_one_block_exact_against_stream_and_full_wire
+WBD_H3185_HP_CORE=1 cargo +"$WBD_RUST_TOOLCHAIN" test --release --locked -p wbd-codec --lib h3185_one_block_exact_against_stream_and_full_wire
+cargo +"$WBD_RUST_TOOLCHAIN" test --release --locked -p wbd-codec --lib h3185_hp_core_microbenchmark -- --ignored --nocapture
 cargo +"$WBD_RUST_TOOLCHAIN" test --locked -p wbd-engine --features "$features" --lib v4_game_lane::tests
 cargo +"$WBD_RUST_TOOLCHAIN" test --locked -p wbd-engine --features "$features" --lib ownership_transfer_refreshes_new_flow_budget_without_rebuilding_owner
 cargo +"$WBD_RUST_TOOLCHAIN" test --locked -p wbd-engine --features "$features" --lib v4_fec2_live_rx::tests

@@ -182,20 +182,39 @@ fn chacha_hp_mask(hp_key: &[u8; 32], ciphertext_and_tag: &[u8]) -> Result<[u8; 8
     // last legal u32 counter. The 0.9.1 streaming wrapper rejects that last
     // block to prevent continuing after wrap. Generate that block only and
     // discard its core immediately; never reuse a wrapped stream state.
-    if counter == u32::MAX {
-        let mut core = ChaChaCore::<U10>::new(hp_key.into(), (&nonce).into());
-        core.set_block_pos(counter);
-        let mut block = Block::<ChaChaCore<U10>>::default();
-        core.write_keystream_block(&mut block);
-        let mut mask = [0u8; 8];
-        mask.copy_from_slice(&block[..8]);
-        return Ok(mask);
+    #[cfg(target_os="linux")]
+    {
+        static DIRECT:std::sync::OnceLock<bool>=std::sync::OnceLock::new();
+        if *DIRECT.get_or_init(||std::env::var_os("WBD_H3185_HP_CORE").as_deref()==Some(std::ffi::OsStr::new("1"))) {
+            return Ok(chacha_hp_one_block(hp_key,&nonce,counter));
+        }
     }
-    let mut cipher = ChaCha20::new(hp_key.into(), (&nonce).into());
-    cipher.seek(u64::from(counter) * 64);
-    let mut mask = [0u8; 8];
+    if counter == u32::MAX {
+        return Ok(chacha_hp_one_block(hp_key,&nonce,counter));
+    }
+    Ok(chacha_hp_stream(hp_key,&nonce,counter))
+}
+
+// The existing terminal-counter implementation is also valid for every
+// ordinary counter. It invokes the identical ChaCha20 core once, without
+// maintaining or seeking an independent streaming wrapper.
+#[inline]
+fn chacha_hp_one_block(hp_key:&[u8;32],nonce:&[u8;12],counter:u32)->[u8;8]{
+    let mut core=ChaChaCore::<U10>::new(hp_key.into(),nonce.into());
+    core.set_block_pos(counter);
+    let mut block=Block::<ChaChaCore<U10>>::default();
+    core.write_keystream_block(&mut block);
+    let mut mask=[0u8;8];
+    mask.copy_from_slice(&block[..8]);
+    mask
+}
+#[inline]
+fn chacha_hp_stream(hp_key:&[u8;32],nonce:&[u8;12],counter:u32)->[u8;8]{
+    let mut cipher=ChaCha20::new(hp_key.into(),nonce.into());
+    cipher.seek(u64::from(counter)*64);
+    let mut mask=[0u8;8];
     cipher.apply_keystream(&mut mask);
-    Ok(mask)
+    mask
 }
 
 impl LaneTxCrypto {
@@ -379,6 +398,57 @@ impl LaneRxCrypto {
 #[cfg(test)]
 mod h2437_hp_counter_boundary {
     use super::*;
+    #[test]
+    fn h3185_one_block_exact_against_stream_and_full_wire() {
+        let mut rng=0xf452_ab08_51d0_34cd_u64;
+        let mut next=||{rng^=rng<<13;rng^=rng>>7;rng^=rng<<17;rng};
+        for i in 0..8192 {
+            let key:[u8;32]=std::array::from_fn(|_|next() as u8);
+            let nonce:[u8;12]=std::array::from_fn(|_|next() as u8);
+            let counter=match i{0=>0,1=>1,2=>u32::MAX-1,_=>(next() as u32).min(u32::MAX-1)};
+            assert_eq!(chacha_hp_one_block(&key,&nonce,counter),chacha_hp_stream(&key,&nonce,counter));
+        }
+        // Actual lane seal+open uses the selected HP path, never a second
+        // PN allocator or wire mode. Include tiny nonce sample/tag overlap,
+        // odd/even payloads and padding.
+        let key=[7u8;32];let hp=[9u8;32];let iv=[3u8;12];
+        let keys=||DirectionKeys{aead_key:key,iv,hp_key:hp};
+        let mut tx=LaneTxCrypto::new(keys(),2048).unwrap();
+        let rx=LaneRxCrypto::new(keys(),2048).unwrap();
+        for (i,n) in [0,1,2,3,15,16,17,63,64,65,127,128,511,512,1199,1200,1399,1400].into_iter().enumerate(){
+            let mut wire=vec![0xa5;2048];
+            let bytes:Vec<u8>=(0..n).map(|_|next() as u8).collect();
+            wire[14..14+n].copy_from_slice(&bytes);
+            let (pn,used)=tx.seal_in_place(AUTHENTICATED_LINK_KIND,&mut wire,n,i%17).unwrap();
+            assert_eq!(pn,i as u64);
+            let got=rx.open_in_place(&mut wire[..used]).unwrap();
+            assert_eq!(got.pn,pn);assert_eq!(got.kind,AUTHENTICATED_LINK_KIND);assert_eq!(got.payload,&bytes[..]);
+        }
+    }
+    #[test]
+    #[ignore = "release microbenchmark; run explicitly on a quiet native CPU"]
+    fn h3185_hp_core_microbenchmark(){
+        use std::{hint::black_box,time::Instant};
+        let hp:[u8;32]=std::array::from_fn(|i|(i*7) as u8);
+        let nonce:[u8;12]=std::array::from_fn(|i|(i*11) as u8);
+        let iters=200_000usize;
+        for round in 0..4 {
+            for direct in if round%2==0{[false,true]}else{[true,false]} {
+                let start=Instant::now();let mut witness=0u64;
+                for i in 0..iters {
+                    let counter=(i as u32).wrapping_mul(65537).min(u32::MAX-1);
+                    let out=if direct {
+                        chacha_hp_one_block(black_box(&hp),black_box(&nonce),black_box(counter))
+                    }else{
+                        chacha_hp_stream(black_box(&hp),black_box(&nonce),black_box(counter))
+                    };
+                    witness^=u64::from_le_bytes(black_box(out));
+                }
+                eprintln!("H3185_HP_MICRO round={} direct={} calls={} ns={} witness={}",round,direct,iters,start.elapsed().as_nanos(),witness);
+                black_box(witness);
+            }
+        }
+    }
     #[test]
     fn terminal_block_regression_and_independent_vectors() {
         let key: [u8;32]=std::array::from_fn(|i|i as u8);

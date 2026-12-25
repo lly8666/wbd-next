@@ -6891,6 +6891,38 @@ pub(crate) struct NativeM4Clock{
     ack_witness:Option<u32>,
 }
 #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+struct ReadyPnIndex<'a>{ready:&'a [(wbd_types::RecordPn,u64)],sorted:bool}
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+impl<'a> ReadyPnIndex<'a>{
+    fn new(ready:&'a [(wbd_types::RecordPn,u64)],optimized:bool)->Self{
+        // Use binary lookup only for an observed ordered ready list, never
+        // infer monotonicity across priority/eviction/rotation. Return the
+        // original first matching position even if duplicate PNs appear.
+        Self{ready,sorted:optimized&&ready.len()>=8&&ready.windows(2).all(|w|w[0].0.0<=w[1].0.0)}
+    }
+    fn find(&self,pn:u64)->Option<usize>{
+        if !self.sorted{return self.ready.iter().position(|x|x.0.0==pn)}
+        let i=self.ready.partition_point(|x|x.0.0<pn);
+        self.ready.get(i).is_some_and(|x|x.0.0==pn).then_some(i)
+    }
+}
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+struct NativeSettleReuse{
+    enabled:bool,batches:u64,indexed:u64,records:u64,
+    #[cfg(feature="fec2_product_record")]
+    fec_sources:Vec<(wbd_types::RecordPn,u64)>,
+}
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+impl NativeSettleReuse{
+    fn new(enabled:bool)->Self{Self{enabled,batches:0,indexed:0,records:0,
+        #[cfg(feature="fec2_product_record")]
+        fec_sources:Vec::with_capacity(if enabled{32}else{0})}}
+    fn observe(&mut self,index:&ReadyPnIndex<'_>){
+        if self.enabled{self.batches+=1;self.indexed+=u64::from(index.sorted);self.records+=index.ready.len() as u64;}
+    }
+    fn report(&self){if self.enabled{eprintln!("H3186_SETTLE batches={} indexed={} records={}",self.batches,self.indexed,self.records);}}
+}
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 impl NativeM4Clock{
     pub(crate) fn from_inner(ip:&[u8],at:Instant)->Option<Self>{
         if ip.len()<40||ip[0]!=0x45||ip[9]!=6||ip[33]&0x07!=0||20+usize::from(ip[32]>>4)*4>=ip.len(){return None}
@@ -6913,9 +6945,33 @@ impl NativeM4Clock{
     }
     pub(crate) fn attempted(&self)->bool{self.pn.is_some()}
     fn settle(&mut self,ready:&[(wbd_types::RecordPn,u64)],copied:usize,at:Instant){
+        self.settle_indexed(&ReadyPnIndex::new(ready,false),copied,at);
+    }
+    fn settle_indexed(&mut self,index:&ReadyPnIndex<'_>,copied:usize,at:Instant){
         if let Some(pn)=self.pn{
-            if let Some(i)=ready.iter().position(|(p,_)|*p==pn){self.at=at;self.copied=i<copied;}
+            if let Some(i)=index.find(pn.0){self.at=at;self.copied=i<copied;}
         }
+    }
+}
+#[cfg(all(test,any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[test]
+fn h3186_ready_index_exact_first_prefix(){
+    fn oracle(v:&[(wbd_types::RecordPn,u64)]){
+        for enabled in [false,true]{
+            let index=ReadyPnIndex::new(v,enabled);
+            for pn in 0..80{
+                let exact=v.iter().position(|x|x.0.0==pn);
+                assert_eq!(index.find(pn),exact);
+                for copied in 0..=v.len(){
+                    assert_eq!(index.find(pn).is_some_and(|i|i<copied),exact.is_some_and(|i|i<copied));
+                }
+            }
+        }
+    }
+    for n in 0..=32{
+        let mut v=(0..n).map(|i|(wbd_types::RecordPn((i*2+3) as u64),i as u64)).collect::<Vec<_>>();
+        oracle(&v);
+        if n>=2{v[1].0=v[0].0;oracle(&v);v.swap(0,n-1);oracle(&v);}
     }
 }
 #[cfg(all(test,any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
@@ -7398,6 +7454,7 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
     ready_records:&mut Vec<crate::memory::FrozenRecord>,
     presentations:&mut Vec<Presentation>,
     actual_firstsend:&mut Vec<(wbd_types::RecordPn,u64)>,
+    settle_reuse:&mut NativeSettleReuse,
     events:&wbd_platform::linux_route_events::RouteEvents,
     jumbo_read:&mut [u8],jumbo_queue:&mut VecDeque<Vec<u8>>,
     active_jumbo:&mut Option<PendingOriginalJumbo>,
@@ -8035,14 +8092,16 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
     };
     stage.finish(report.as_ref().map_or(0,|r|r.outcome.accepted_prefix.min(admitted)));
     let stage=stage_probe::Scope::new(stage_probe::Stage::TxSettle,admitted);
+    let pn_index=ReadyPnIndex::new(actual_firstsend,settle_reuse.enabled);
+    settle_reuse.observe(&pn_index);
     if let Some(at)=m4_submit_at{
         let copied=report.as_ref().map_or(0,|r|r.outcome.accepted_prefix.min(admitted));
-        for receipt in native_clock_receipts.iter_mut(){receipt.settle(actual_firstsend,copied,at);}
+        for receipt in native_clock_receipts.iter_mut(){receipt.settle_indexed(&pn_index,copied,at);}
     }
     // Hold only immutable Arc frozen records until the actual synchronous
     // M4 syscall returns. No reserve/ACK is inferred from queue acceptance.
     #[cfg(feature="fec2_product_record")]
-    let frozen_for_outer=ready_records.clone();
+    let mut frozen_for_outer=if settle_reuse.enabled{std::mem::take(ready_records)}else{ready_records.clone()};
     ready_records.clear();
     presentations.clear();
     *tx_storage=batch.recycle();
@@ -8055,8 +8114,7 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
     let finish=classify_tx_turn(report.as_ref(),admitted,seal_failed);
     #[cfg(any(target_os="linux",target_os="android"))]
     for (pn,pad) in e.normal_pad_staged.drain(..){
-        if actual_firstsend.iter().take(finish.copied as usize)
-            .any(|(copied,_)|copied.0==pn){
+        if pn_index.find(pn).is_some_and(|i|i<finish.copied as usize){
             e.normal_pad_copied.0=e.normal_pad_copied.0.saturating_add(1);
             e.normal_pad_copied.1=e.normal_pad_copied.1.saturating_add(u64::from(pad));
         }
@@ -8067,7 +8125,7 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
     #[cfg(feature="fec2_product_record")]
     let feedback_last=if let Some((_,pn,_))=e.feedback_queued.as_ref(){
         let last=actual_firstsend.last().is_some_and(|x|x.0.0==*pn);
-        if !last && actual_firstsend.iter().any(|x|x.0.0==*pn){
+        if !last && pn_index.find(*pn).is_some(){
             return Err(BAD_STAGE) // never allow reordered control
         }
         last
@@ -8214,12 +8272,13 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
         let mut parity_proofs=[DriverProof::NotSent;32];
         let mut proof_count=0usize;
         let mut copied_kinds=[0u8;32];
-        let mut actual_fec_sources=Vec::new();
+        let mut local_fec_sources=Vec::new();
+        let actual_fec_sources=if settle_reuse.enabled{settle_reuse.fec_sources.clear();&mut settle_reuse.fec_sources}else{&mut local_fec_sources};
         let mut source_copied=0u32;
         let mut source_uncertain=0u32;
         let newly_applied_rev=e.fec2_live_tx.as_ref().map(|s|s.revision().0);
         for (pn,kind,emitted_rev) in e.fec2_staged_pns.drain(..){
-            let idx=actual_firstsend.iter().position(|x|x.0.0==pn);
+            let idx=pn_index.find(pn);
             let copied=idx.is_some_and(|i|i<finish.copied as usize);
             let uncertain=idx.is_some_and(|i|
                 finish.uncertain==1&&i==finish.copied as usize);
@@ -8280,7 +8339,7 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
                 };
                 match first.lock(){
                     Ok(mut observer)=>observer.on_real_kernel_turn(
-                        &actual_fec_sources,observation,loop_now()),
+                        actual_fec_sources.as_slice(),observation,loop_now()),
                     Err(_)=>return Err(BAD_STAGE)
                 }
             }
@@ -8343,6 +8402,10 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
     // Even when the tail failed, the definite prefix remains copied and
     // accounted. Dropped/uncertain immutable records are only released
     // after synchronous M4 sendmmsg completes; never reseal/reuse PN.
+    // Preserve the original release boundary after arena drain; reuse
+    // the vector capacity without an extra clone/drop of every Arc.
+    #[cfg(feature="fec2_product_record")]
+    if settle_reuse.enabled{frozen_for_outer.clear();*ready_records=frozen_for_outer;}
     stage.finish(finish.copied as usize);
     Ok(finish)
 }
@@ -9232,6 +9295,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
             let mut tx_records=Vec::<crate::memory::FrozenRecord>::with_capacity(32);
             let mut tx_presentations=Vec::<Presentation>::with_capacity(32);
             let mut tx_actual_firstsend=Vec::<(wbd_types::RecordPn,u64)>::with_capacity(32);
+            let mut settle_reuse=NativeSettleReuse::new(tx_server_side&&cfg!(target_os="linux")&&std::env::var("WBD_H3186_SETTLE_REUSE").as_deref()==Ok("1"));
             let mut native_clock_receipts=Vec::<NativeM4Clock>::with_capacity(32);
             let mut native_m4_counts=[0u64;3];
             // One reusable TUN read slot, not 128 enlarged M1 owner slabs.
@@ -10199,7 +10263,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                     &tx_cell,&tun,&stop_tx,ifindex,&tx_ifname,&mut tx_storage,
                     split_ingress,&mut tx_pending,&mut tx_prefetched,
                     &mut tx_records,&mut tx_presentations,
-                    &mut tx_actual_firstsend,&tx_events,&mut jumbo_read,&mut jumbo_queue,&mut active_jumbo,
+                    &mut tx_actual_firstsend,&mut settle_reuse,&tx_events,&mut jumbo_read,&mut jumbo_queue,&mut active_jumbo,
                     native_m4_clock,native_tcp_logical.as_ref().is_some_and(|l|l.tokenized),&mut token_fault,&mut native_clock_receipts,
                     carrier_slots,
                     #[cfg(feature="fec2_product_record")]
@@ -10355,6 +10419,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                     }
                 }
             }
+            settle_reuse.report();
             stage_probe::report(if tx_server_side{"server"}else{"client"},generation,"tx","stop",owner_thread_cpu_ns().saturating_sub(cpu_origin));
             wbd_platform::linux_raw_carrier::report_driver_profile(if tx_server_side{"server"}else{"client"},generation,"stop",owner_thread_cpu_ns().saturating_sub(cpu_origin));
             stats.tx_thread_cpu_ns.store(
