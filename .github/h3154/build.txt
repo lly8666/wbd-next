@@ -1,1 +1,1 @@
-H3205 default A4 physical-role fallback + reserve32 + exact checksum native qualification
+H3206 lab shared endpoint reserve128 and independent native receive/inner checksum exact

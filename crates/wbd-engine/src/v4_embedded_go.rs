@@ -3502,7 +3502,8 @@ pub extern "C" fn wbd_m0_embedded_go_game_group_shared_tun_bind(
     let generation=(group>>32) as u32;
     let inbox_slots=shared_tun_product_inbox_slots();
     eprintln!("M0_PLAN029_NATIVE_INBOX_BOUND role={} generation={} slots={} probe_only=0 flow_fair=1",if g.server{"server"}else{"client"},generation,inbox_slots);
-    let (sender,receiver)=work_mailbox::channel(inbox_slots,ingress_work_meta);
+    let elastic_extra=h3206_shared_elastic_reserve(false);
+    let (sender,receiver)=if elastic_extra!=0{work_mailbox::channel_with_elastic_reserve(inbox_slots,ingress_work_meta,false,elastic_extra)}else{work_mailbox::channel(inbox_slots,ingress_work_meta)};
     g.shared_tun=Some(SharedTunSession{
         router:router_handle,generation,ip,authenticated_lease:lease,
         alive:Arc::new(AtomicBool::new(true)),sender,
@@ -6074,8 +6075,17 @@ fn m0_plan029_linux_game_default_128(){
 fn h3205_elastic_reserve(server:bool,linux:bool,value:Option<&std::ffi::OsStr>)->usize{
     if !server||!linux{return 0}
     match value.unwrap_or_else(||std::ffi::OsStr::new("32")).to_str(){
-        Some("32")=>32,Some("64")=>64,_=>0,
+        Some("32")=>32,Some("64")=>64,Some("128")=>128,_=>0,
     }
+}
+// H3206 lab only: both actual shared-TUN endpoints in Normal and Game
+// reuse the existing classified mailbox. Dedicated FIFO and RX delivery
+// are not equivalent and must not grow a second queue.
+fn h3206_shared_elastic_reserve(normal_server:bool)->usize{
+    let all=std::env::var_os("WBD_H3206_ELASTIC_ALL_SHARED").as_deref()==Some(std::ffi::OsStr::new("1"));
+    let linux=cfg!(target_os="linux");
+    let android=cfg!(target_os="android");
+    h3205_elastic_reserve(normal_server&&linux||all&&(linux||android),true,std::env::var_os("WBD_H3188_ELASTIC_RESERVE").as_deref())
 }
 #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 #[no_mangle]
@@ -6107,7 +6117,7 @@ pub extern "C" fn wbd_m0_embedded_go_shared_tun_bind(
     eprintln!("M0_PLAN029_NATIVE_INBOX_BOUND role={} generation={} slots={} probe_only=0 flow_fair=1",
         if e.server_side{"server"}else{"client"},e.generation,inbox_slots);
     let middle_fair=e.server_side&&cfg!(target_os="linux")&&std::env::var_os("WBD_H3180_FLOW_FAIR").as_deref()==Some(std::ffi::OsStr::new("1"))&&std::env::var_os("WBD_H3174_SHARDS").as_deref()==Some(std::ffi::OsStr::new("1"))&&server_cpu::owner_split_mode_is("A");
-    let elastic_extra=h3205_elastic_reserve(e.server_side,cfg!(target_os="linux"),std::env::var_os("WBD_H3188_ELASTIC_RESERVE").as_deref());
+    let elastic_extra=h3206_shared_elastic_reserve(e.server_side);
     let (sender,receiver)=if elastic_extra!=0{work_mailbox::channel_with_elastic_reserve(inbox_slots,if middle_fair{ingress_work_meta_middle_fair}else{ingress_work_meta},middle_fair,elastic_extra)}
         else if middle_fair{work_mailbox::channel_with_middle_fair(inbox_slots,ingress_work_meta_middle_fair,true)}else{work_mailbox::channel(inbox_slots,ingress_work_meta)};
     e.shared_tun=Some(SharedTunSession{
@@ -12163,6 +12173,7 @@ mod tests{
         assert_eq!(h3205_elastic_reserve(true,true,Some(OsStr::new("0"))),0);
         assert_eq!(h3205_elastic_reserve(true,true,Some(OsStr::new("32"))),32);
         assert_eq!(h3205_elastic_reserve(true,true,Some(OsStr::new("64"))),64);
+        assert_eq!(h3205_elastic_reserve(true,true,Some(OsStr::new("128"))),128);
         assert_eq!(h3205_elastic_reserve(true,true,Some(OsStr::new("invalid"))),0);
         for (server,linux) in [(false,true),(true,false),(false,false)]{
             assert_eq!(h3205_elastic_reserve(server,linux,None),0);

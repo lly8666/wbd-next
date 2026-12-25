@@ -226,7 +226,7 @@ pub(crate) mod mailbox{
     pub(crate) fn channel_with_middle_fair<T>(cap:usize,meta:fn(&T)->WorkMeta,fair:bool)->(WorkTx<T>,WorkRx<T>){channel_with_elastic_reserve(cap,meta,fair,0)}
     pub(crate) fn channel_with_elastic_reserve<T>(cap:usize,meta:fn(&T)->WorkMeta,fair:bool,elastic_extra:usize)->(WorkTx<T>,WorkRx<T>){
         assert!(cap>=8);
-        assert!(elastic_extra<=64);
+        assert!(elastic_extra<=128);
         let use_hint=std::env::var_os("WBD_H3179_MAILBOX_BATCH").as_deref()==Some(std::ffi::OsStr::new("1"))||std::env::var_os("WBD_H3179_ALL_MIDDLE").as_deref()==Some(std::ffi::OsStr::new("1"));
         let s=Arc::new(Shared{capacity:cap,elastic_extra,meta,senders:AtomicUsize::new(1),wake:Condvar::new(),elastic_ready:AtomicBool::new(false),count_hint:use_hint.then(||AtomicUsize::new(0)),
             state:Mutex::new(State{ready:std::array::from_fn(|_|VecDeque::new()),middle_fair:fair.then(MiddleFair::new),count:0,live:true,turn:ServiceTurn::default(),peak:0,admitted:[0;3],served:[0;3],refused:[0;3],evicted:0,prefix_calls:0,prefix_items:0,elastic_extra_peak:0,elastic_extra_offers:0})});
@@ -354,20 +354,22 @@ pub(crate) mod mailbox{
         }
         #[test]
         fn h3188_elastic_extra_preserves_shared_credit_and_original_service(){
-            let (t,r)=channel_with_elastic_reserve(128,meta,false,32);
+            for extra in [32,64,128]{
+            let (t,r)=channel_with_elastic_reserve(128,meta,false,extra);
             for i in 0..112 {t.try_send((WorkClass::Middle,i)).unwrap();}
             assert!(matches!(t.try_send((WorkClass::Middle,1000)),Err(TrySendError::Full(_))));
-            for i in 0..32 {t.try_send((WorkClass::Elastic,2000+i)).unwrap();}
+            for i in 0..extra as u32 {t.try_send((WorkClass::Elastic,2000+i)).unwrap();}
             for i in 112..120 {t.try_send((WorkClass::Middle,i)).unwrap();}
             assert!(matches!(t.try_send((WorkClass::Middle,1001)),Err(TrySendError::Full(_))));
             for i in 0..8 {t.try_send((WorkClass::Local,3000+i)).unwrap();}
-            assert_eq!(r.queued_work(),160);
+            assert_eq!(r.queued_work(),128+extra);
             assert!(matches!(t.try_send((WorkClass::Middle,1002)),Err(TrySendError::Full(_))));
             let mut observed=[Vec::new(),Vec::new(),Vec::new()];
             while let Ok((class,i))=r.try_recv(){observed[class as usize].push(i);}
             assert_eq!(observed[0],(0..120).collect::<Vec<_>>());
             assert_eq!(observed[1],(3000..3008).collect::<Vec<_>>());
-            assert_eq!(observed[2],(2000..2032).collect::<Vec<_>>());
+            assert_eq!(observed[2],(2000..2000+extra as u32).collect::<Vec<_>>());
+            }
         }
         #[test]
         fn h3180_middle_round_robin_retains_tuple_fifo_class_budget_and_capacity(){

@@ -121,17 +121,23 @@ fn check_tuple(tuple: Ipv4Tuple<'_>) -> Result<(), PacketError> {
     Ok(())
 }
 
-pub(crate) fn sum_words(bytes: &[u8]) -> u64 {
+/// Exact unfolded Internet word sum for a standalone checksum-covered
+/// even-start byte slice; an odd last byte is high-order, zero padded.
+pub fn sum_words(bytes: &[u8]) -> u64 {
     // Short headers retain the original scalar path (no environment lookup).
     // H3205 default changes arithmetic only, never validation or wire coverage.
     #[cfg(any(target_os="linux",target_os="windows",target_os="android"))]
     if bytes.len() >= 64 {
-        static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-        if *ENABLED.get_or_init(|| selected_checksum(std::env::var_os("WBD_H3182_CHECKSUM").as_deref())) {
+        if checksum_wide_enabled() {
             return sum_words_swar(bytes);
         }
     }
     sum_words_scalar(bytes)
+}
+#[cfg(any(target_os="linux",target_os="windows",target_os="android"))]
+pub(crate) fn checksum_wide_enabled()->bool{
+    static ENABLED:std::sync::OnceLock<bool>=std::sync::OnceLock::new();
+    *ENABLED.get_or_init(||selected_checksum(std::env::var_os("WBD_H3182_CHECKSUM").as_deref()))
 }
 #[cfg(any(target_os="linux",target_os="windows",target_os="android",test))]
 fn selected_checksum(value:Option<&std::ffi::OsStr>)->bool{

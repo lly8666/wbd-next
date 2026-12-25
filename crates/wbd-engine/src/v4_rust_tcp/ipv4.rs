@@ -23,6 +23,13 @@ fn invalid() -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, "invalid inner IPv4/TCP")
 }
 fn sum(bytes: &[u8]) -> u64 {
+    #[cfg(any(target_os="linux",target_os="windows",target_os="android"))]
+    if bytes.len()>=64{
+        static INNER:std::sync::OnceLock<bool>=std::sync::OnceLock::new();
+        if *INNER.get_or_init(||std::env::var_os("WBD_H3206_CHECKSUM_INNER").as_deref()==Some(std::ffi::OsStr::new("1"))){
+            return wbd_platform::ipv4_tcp::sum_words(bytes)
+        }
+    }
     let mut words = bytes.chunks_exact(2);
     let n: u64 = words.by_ref().map(|w| u16::from_be_bytes([w[0], w[1]]) as u64).sum();
     n + words.remainder().first().map_or(0, |b| (*b as u64) << 8)
@@ -112,6 +119,22 @@ pub(crate) fn reset_for(packet: &Packet, mtu: u16) -> io::Result<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn h3206_inner_large_payload_checksum_corruption_and_independent_oracle(){
+        let tuple=Tuple{src:"10.66.0.2:43210".parse().unwrap(),dst:"192.0.2.1:443".parse().unwrap()};
+        let oracle=|d:&[u8]|d.iter().enumerate().map(|(i,b)|u64::from(*b)<<if i&1==0{8}else{0}).sum::<u64>();
+        for len in [0,1,43,44,45,63,64,65,511,1200,1201,1400]{
+            let body=(0..len).map(|i|(i*37+7) as u8).collect::<Vec<_>>();
+            let tcp=Segment{src_port:43210,dst_port:443,seq:9,ack:3,flags:flags::ACK,payload:body.clone(),..Default::default()}.marshal();
+            let mut ip=encode(tuple,tcp,IpEcn::CE,1500).unwrap();
+            assert_eq!(checksum(oracle(&ip[..20])),0);
+            let pseudo=oracle(&ip[12..20])+6+(ip.len()-20) as u64+oracle(&ip[20..]);
+            assert_eq!(checksum(pseudo),0);
+            assert_eq!(Packet::parse(&ip).unwrap().unwrap().segment.payload,body);
+            *ip.last_mut().unwrap()^=1;
+            assert!(Packet::parse(&ip).is_err());
+        }
+    }
     #[test]
     fn real_tcp_checksum_odd_payload_ecn_mtu_and_corruption() {
         let tuple = Tuple { src:"10.66.0.2:43210".parse().unwrap(),

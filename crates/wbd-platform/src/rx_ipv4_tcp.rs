@@ -126,14 +126,38 @@ pub(crate) fn valid_options(opts: &[u8]) -> bool {
 pub(crate) fn be16(b: &[u8]) -> u16 { u16::from_be_bytes([b[0], b[1]]) }
 pub(crate) fn be32(b: &[u8]) -> u32 { u32::from_be_bytes([b[0], b[1], b[2], b[3]]) }
 
-/// Independent receive-side Internet checksum implementation: byte-wise
-/// carry-folding, rather than reusing the outbound word-chunk checksum.
-/// A complete checksum-covered byte slice must fold to 0.
-pub(crate) fn add_bytes(mut acc: u64, data: &[u8]) -> u64 {
-    for (index, &byte) in data.iter().enumerate() {
-        acc += u64::from(byte) << if index & 1 == 0 { 8 } else { 0 };
+/// Independent receive-side Internet checksum. The experimental wide
+/// receive sum extracts four network-order words, not the TX SWAR pair
+/// reducer. Both accumulate the same exact unfolded sum; verification
+/// and all parser/drop gates remain unchanged.
+pub(crate) fn add_bytes(acc:u64,data:&[u8])->u64{
+    #[cfg(any(target_os="linux",target_os="windows",target_os="android"))]
+    if data.len()>=64{
+        static WIDE:std::sync::OnceLock<bool>=std::sync::OnceLock::new();
+        if *WIDE.get_or_init(||std::env::var_os("WBD_H3206_CHECKSUM_RX").as_deref()==Some(std::ffi::OsStr::new("1"))&&crate::ipv4_tcp::checksum_wide_enabled()){
+            return add_bytes_wide(acc,data)
+        }
+    }
+    add_bytes_scalar(acc,data)
+}
+fn add_bytes_scalar(mut acc:u64,data:&[u8])->u64{
+    for (index,&byte) in data.iter().enumerate(){
+        acc+=u64::from(byte)<<if index&1==0{8}else{0};
     }
     acc
+}
+#[cfg(any(target_os="linux",target_os="windows",target_os="android",test))]
+fn add_bytes_wide(acc:u64,data:&[u8])->u64{
+    let mut parts=[0u64;4];
+    let mut chunks=data.chunks_exact(8);
+    for bytes in &mut chunks{
+        let word=u64::from_be_bytes(bytes.try_into().expect("exact 8-byte chunk"));
+        parts[0]+=word>>48;
+        parts[1]+=(word>>32)&0xffff;
+        parts[2]+=(word>>16)&0xffff;
+        parts[3]+=word&0xffff;
+    }
+    add_bytes_scalar(acc+parts.into_iter().sum::<u64>(),chunks.remainder())
 }
 pub(crate) fn checksum_is_valid(mut acc: u64) -> bool {
     while acc >> 16 != 0 { acc = (acc & 0xffff) + (acc >> 16); }
@@ -384,6 +408,45 @@ mod tests {
         assert_eq!(independent_sum(&pseudo),0);
     }
 
+    #[test]
+    fn h3206_rx_wide_exact_independent_seed_alignment_and_odd_tail(){
+        let mut rng=0x867dba961a54abfeu64;
+        let mut raw=vec![0u8;131105];
+        for b in &mut raw{rng^=rng<<13;rng^=rng>>7;rng^=rng<<17;*b=rng as u8}
+        for off in 0..32{
+            for len in (0..=260).chain([511,512,513,1199,1200,1201,1459,1460,1461,65535,65536,131071]){
+                let data=&raw[off..off+len];
+                let expected=add_bytes_scalar(0x12345678,data);
+                assert_eq!(add_bytes_wide(0x12345678,data),expected);
+                assert_eq!(add_bytes(0x12345678,data),expected);
+                assert_eq!(checksum_is_valid(expected),checksum_is_valid(add_bytes_wide(0x12345678,data)));
+            }
+        }
+        for fill in [0,0xff,0x80,1]{
+            raw.fill(fill);
+            for len in [63,64,65,1400,65535,131071]{
+                assert_eq!(add_bytes_wide(0,&raw[1..1+len]),add_bytes_scalar(0,&raw[1..1+len]));
+            }
+        }
+    }
+    #[test]
+    #[ignore="native release microbenchmark only"]
+    fn h3206_rx_wide_microbenchmark(){
+        use std::{hint::black_box,time::Instant};
+        let raw=(0..1501).map(|x|(x*17+31) as u8).collect::<Vec<_>>();
+        for len in [64,128,512,1200,1460]{
+            for round in 0..4{
+                for wide in if round%2==0{[false,true]}else{[true,false]}{
+                    let t=Instant::now();let mut witness=0u64;let calls=100_000u64;
+                    for _ in 0..calls{
+                        let bytes=black_box(&raw[1..1+len]);
+                        witness=witness.wrapping_add(black_box(if wide{add_bytes_wide(0,bytes)}else{add_bytes_scalar(0,bytes)}));
+                    }
+                    eprintln!("H3206_RX_MICRO n={len} round={round} wide={wide} calls={calls} ns={} witness={witness}",t.elapsed().as_nanos());
+                }
+            }
+        }
+    }
     #[test]
     fn r1_rx_ipv4_tcp_round_trip_real_tx_bytes_even_odd_and_immutable() {
         for body in [b"abc".as_slice(), b"abcd", &[0,255,0,1,2]] {
