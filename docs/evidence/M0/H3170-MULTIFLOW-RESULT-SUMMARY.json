@@ -1,0 +1,2521 @@
+{
+  "scope": "H3164-H3169 exact matched experiments; 30 test Actions (29 succeeded, 1 candidate functional failure); 157/158 actual business legs exact. Separate native builds. No physical/WAN/other-platform qualification.",
+  "summary": {
+    "cap": {
+      "pooled_budget": [
+        {
+          "run": 51731508480,
+          "cpu": "AMD EPYC 9V74 80-Core Processor",
+          "cmp": {
+            "tcp": 0.35431235751206547,
+            "cpu": 1.7180503167759875,
+            "cpu_total": 2.3631952027290737,
+            "udp_pp": 0.2666666666666666,
+            "udp_p99_ms": 5.069794999999999,
+            "tcp_ref_b": 7108,
+            "tcp_ref_c": 8868,
+            "udp_local_b": 566,
+            "udp_local_c": 741,
+            "peak_b": 186,
+            "peak_c": 161,
+            "peak_pct": -13.440860215053762,
+            "minflow_b": 19.476177777777778,
+            "minflow_c": 19.061886444444443,
+            "overlap_b": 36,
+            "overlap_c": 36,
+            "mainbusy_b": 74.05551739852521,
+            "mainbusy_c": 74.69530982513943,
+            "ok": true
+          }
+        },
+        {
+          "run": 51731508551,
+          "cpu": "Neoverse-N2",
+          "cmp": {
+            "tcp": 0.891348547858728,
+            "cpu": -3.1887822784145037,
+            "cpu_total": -1.5458775570242334,
+            "udp_pp": -0.8618666666666666,
+            "udp_p99_ms": 0.2134929999999997,
+            "tcp_ref_b": 12440,
+            "tcp_ref_c": 7272,
+            "udp_local_b": 812,
+            "udp_local_c": 428,
+            "peak_b": 186,
+            "peak_c": 154,
+            "peak_pct": -17.204301075268813,
+            "minflow_b": 18.780757555555553,
+            "minflow_c": 19.417265999999998,
+            "overlap_b": 36,
+            "overlap_c": 36,
+            "mainbusy_b": 75.03584990501668,
+            "mainbusy_c": 73.19146532485496,
+            "ok": true
+          }
+        },
+        {
+          "run": 51731513840,
+          "cpu": "Neoverse-N2",
+          "cmp": {
+            "tcp": -0.3626554222080136,
+            "cpu": 0.8817298471682777,
+            "cpu_total": 2.1054511228143946,
+            "udp_pp": -0.1770666666666667,
+            "udp_p99_ms": -2.3419039999999995,
+            "tcp_ref_b": 11489,
+            "tcp_ref_c": 9788,
+            "udp_local_b": 681,
+            "udp_local_c": 567,
+            "peak_b": 173,
+            "peak_c": 155,
+            "peak_pct": -10.404624277456643,
+            "minflow_b": 19.519280444444444,
+            "minflow_c": 19.407876444444444,
+            "overlap_b": 36,
+            "overlap_c": 36,
+            "mainbusy_b": 70.05284823432197,
+            "mainbusy_c": 70.18157090119792,
+            "ok": true
+          }
+        },
+        {
+          "run": 51731513925,
+          "cpu": "Intel(R) Xeon(R) 6975P-C",
+          "cmp": {
+            "tcp": 0.058301394911919324,
+            "cpu": 4.489079961885323,
+            "cpu_total": 3.124933350626069,
+            "udp_pp": -0.31999999999999995,
+            "udp_p99_ms": -6.014432999999997,
+            "tcp_ref_b": 695,
+            "tcp_ref_c": 96,
+            "udp_local_b": 128,
+            "udp_local_c": 3,
+            "peak_b": 176,
+            "peak_c": 147,
+            "peak_pct": -16.47727272727273,
+            "minflow_b": 19.503890444444444,
+            "minflow_c": 19.444110666666667,
+            "overlap_b": 36,
+            "overlap_c": 36,
+            "mainbusy_b": 56.54037785459376,
+            "mainbusy_c": 58.24094946184854,
+            "ok": true
+          }
+        },
+        {
+          "run": 51734083337,
+          "cpu": "AMD EPYC 9V74 80-Core Processor",
+          "cmp": {
+            "tcp": 0.4120709259123556,
+            "cpu": 2.973938749809779,
+            "cpu_total": 1.495657771575365,
+            "udp_pp": 0.6165333333333329,
+            "udp_p99_ms": -4.235141999999996,
+            "tcp_ref_b": 17478,
+            "tcp_ref_c": 19021,
+            "udp_local_b": 1443,
+            "udp_local_c": 1706,
+            "peak_b": 183,
+            "peak_c": 161,
+            "peak_pct": -12.02185792349727,
+            "minflow_b": 19.205118,
+            "minflow_c": 19.36952888888889,
+            "overlap_b": 36,
+            "overlap_c": 36,
+            "mainbusy_b": 75.54954305654938,
+            "mainbusy_c": 77.35008982727877,
+            "ok": true
+          }
+        },
+        {
+          "run": 51734083304,
+          "cpu": "Neoverse-V3",
+          "cmp": {
+            "tcp": 0.08854783124840893,
+            "cpu": 1.2730763036878923,
+            "cpu_total": 1.0350688849166456,
+            "udp_pp": 0.12586666666666668,
+            "udp_p99_ms": -3.3208270000000084,
+            "tcp_ref_b": 64,
+            "tcp_ref_c": 744,
+            "udp_local_b": 1,
+            "udp_local_c": 12,
+            "peak_b": 170,
+            "peak_c": 166,
+            "peak_pct": -2.352941176470591,
+            "minflow_b": 19.819959555555556,
+            "minflow_c": 19.888367333333335,
+            "overlap_b": 36,
+            "overlap_c": 36,
+            "mainbusy_b": 41.21223129284372,
+            "mainbusy_c": 41.34517950895635,
+            "ok": true
+          }
+        },
+        {
+          "run": 51734090118,
+          "cpu": "Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz",
+          "cmp": {
+            "tcp": -0.2441975983862088,
+            "cpu": -2.0411788289906974,
+            "cpu_total": -0.7310331020689009,
+            "udp_pp": 0.5013333333333336,
+            "udp_p99_ms": -0.10195100000001389,
+            "tcp_ref_b": 15693,
+            "tcp_ref_c": 20427,
+            "udp_local_b": 1600,
+            "udp_local_c": 1789,
+            "peak_b": 187,
+            "peak_c": 156,
+            "peak_pct": -16.577540106951872,
+            "minflow_b": 19.865277777777777,
+            "minflow_c": 19.654829555555555,
+            "overlap_b": 35,
+            "overlap_c": 36,
+            "mainbusy_b": 81.0795417042871,
+            "mainbusy_c": 79.99868503341304,
+            "ok": true
+          }
+        },
+        {
+          "run": 51734090064,
+          "cpu": "Neoverse-N2",
+          "cmp": {
+            "tcp": 0.4717279390325846,
+            "cpu": 0.5926150182386181,
+            "cpu_total": 1.5657402437501577,
+            "udp_pp": -0.6719999999999999,
+            "udp_p99_ms": 1.2039780000000064,
+            "tcp_ref_b": 11228,
+            "tcp_ref_c": 4537,
+            "udp_local_b": 631,
+            "udp_local_c": 282,
+            "peak_b": 178,
+            "peak_c": 143,
+            "peak_pct": -19.66292134831461,
+            "minflow_b": 19.481015999999997,
+            "minflow_c": 19.87925333333333,
+            "overlap_b": 36,
+            "overlap_c": 36,
+            "mainbusy_b": 67.26786002496198,
+            "mainbusy_c": 68.01334716054588,
+            "ok": true
+          }
+        }
+      ],
+      "budget_summary": {
+        "n": 8,
+        "tcp_median": 0.2214300943802372,
+        "tcp_range": [
+          -0.3626554222080136,
+          0.891348547858728
+        ],
+        "cpu_med": 1.077403075428085,
+        "cpu_total_med": 1.5306990076627613,
+        "udp_delta_med": -0.02560000000000001,
+        "udp_better": 4,
+        "peak_pct_med": -14.959066471163247,
+        "peak_better": 8,
+        "udp_p99_med": -1.2219275000000067
+      },
+      "h3169": [
+        {
+          "run": 51734083337,
+          "cpu": "AMD EPYC 9V74 80-Core Processor",
+          "vs_a4": {
+            "tcp": 0.48538869759322534,
+            "cpu": 4.162030875488432,
+            "cpu_total": 3.062007250564913,
+            "udp_pp": -0.3605333333333336,
+            "udp_p99_ms": -0.9219929999999863,
+            "tcp_ref_b": 17478,
+            "tcp_ref_c": 13815,
+            "udp_local_b": 1443,
+            "udp_local_c": 1270,
+            "peak_b": 183,
+            "peak_c": 151,
+            "peak_pct": -17.486338797814206,
+            "minflow_b": 19.205118,
+            "minflow_c": 19.47633377777778,
+            "overlap_b": 36,
+            "overlap_c": 36,
+            "mainbusy_b": 75.54954305654938,
+            "mainbusy_c": 77.84842113781401,
+            "ok": true
+          },
+          "vs_budget": {
+            "tcp": 0.0730168903049222,
+            "cpu": 1.1537794320612527,
+            "cpu_total": 1.5432674790036183,
+            "udp_pp": -0.9770666666666665,
+            "udp_p99_ms": 3.31314900000001,
+            "tcp_ref_b": 19021,
+            "tcp_ref_c": 13815,
+            "udp_local_b": 1706,
+            "udp_local_c": 1270,
+            "peak_b": 161,
+            "peak_c": 151,
+            "peak_pct": -6.211180124223603,
+            "minflow_b": 19.36952888888889,
+            "minflow_c": 19.47633377777778,
+            "overlap_b": 36,
+            "overlap_c": 36,
+            "mainbusy_b": 77.35008982727877,
+            "mainbusy_c": 77.84842113781401,
+            "ok": true
+          }
+        },
+        {
+          "run": 51734083304,
+          "cpu": "Neoverse-V3",
+          "vs_a4": {
+            "tcp": 0.08307335597017573,
+            "cpu": -0.44803210097605906,
+            "cpu_total": -0.5694738022537171,
+            "udp_pp": 0.059733333333333305,
+            "udp_p99_ms": -1.7481330000000241,
+            "tcp_ref_b": 64,
+            "tcp_ref_c": 1245,
+            "udp_local_b": 1,
+            "udp_local_c": 23,
+            "peak_b": 170,
+            "peak_c": 170,
+            "peak_pct": 0,
+            "minflow_b": 19.819959555555556,
+            "minflow_c": 19.88866133333333,
+            "overlap_b": 36,
+            "overlap_c": 36,
+            "mainbusy_b": 41.21223129284372,
+            "mainbusy_c": 41.090915022745385,
+            "ok": true
+          },
+          "vs_budget": {
+            "tcp": -0.005469632037702343,
+            "cpu": -1.699472818918668,
+            "cpu_total": -1.588104709462812,
+            "udp_pp": -0.06613333333333338,
+            "udp_p99_ms": 1.5726939999999843,
+            "tcp_ref_b": 744,
+            "tcp_ref_c": 1245,
+            "udp_local_b": 12,
+            "udp_local_c": 23,
+            "peak_b": 166,
+            "peak_c": 170,
+            "peak_pct": 2.4096385542168752,
+            "minflow_b": 19.888367333333335,
+            "minflow_c": 19.88866133333333,
+            "overlap_b": 36,
+            "overlap_c": 36,
+            "mainbusy_b": 41.34517950895635,
+            "mainbusy_c": 41.090915022745385,
+            "ok": true
+          }
+        },
+        {
+          "run": 51734090118,
+          "cpu": "Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz",
+          "vs_a4": {
+            "tcp": -0.2094096184969918,
+            "cpu": 0.6298682330567296,
+            "cpu_total": -0.00005269484976144767,
+            "udp_pp": -0.004266666666666641,
+            "udp_p99_ms": -3.601911000000001,
+            "tcp_ref_b": 15693,
+            "tcp_ref_c": 16238,
+            "udp_local_b": 1600,
+            "udp_local_c": 1609,
+            "peak_b": 187,
+            "peak_c": 150,
+            "peak_pct": -19.786096256684495,
+            "minflow_b": 19.865277777777777,
+            "minflow_c": 19.475589777777778,
+            "overlap_b": 35,
+            "overlap_c": 36,
+            "mainbusy_b": 81.0795417042871,
+            "mainbusy_c": 81.13834931415893,
+            "ok": true
+          },
+          "vs_budget": {
+            "tcp": 0.03487313925776281,
+            "cpu": 2.7267039661333703,
+            "cpu_total": 0.7363634679211861,
+            "udp_pp": -0.5056000000000003,
+            "udp_p99_ms": -3.4999599999999873,
+            "tcp_ref_b": 20427,
+            "tcp_ref_c": 16238,
+            "udp_local_b": 1789,
+            "udp_local_c": 1609,
+            "peak_b": 156,
+            "peak_c": 150,
+            "peak_pct": -3.8461538461538436,
+            "minflow_b": 19.654829555555555,
+            "minflow_c": 19.475589777777778,
+            "overlap_b": 36,
+            "overlap_c": 36,
+            "mainbusy_b": 79.99868503341304,
+            "mainbusy_c": 81.13834931415893,
+            "ok": true
+          }
+        },
+        {
+          "run": 51734090064,
+          "cpu": "Neoverse-N2",
+          "vs_a4": {
+            "tcp": -0.40110352293786233,
+            "cpu": 1.2786365501359809,
+            "cpu_total": 1.1469428869035347,
+            "udp_pp": -0.27306666666666657,
+            "udp_p99_ms": -0.21929399999999077,
+            "tcp_ref_b": 11228,
+            "tcp_ref_c": 8432,
+            "udp_local_b": 631,
+            "udp_local_c": 471,
+            "peak_b": 178,
+            "peak_c": 159,
+            "peak_pct": -10.67415730337079,
+            "minflow_b": 19.481015999999997,
+            "minflow_c": 19.573367555555553,
+            "overlap_b": 36,
+            "overlap_c": 36,
+            "mainbusy_b": 67.26786002496198,
+            "mainbusy_c": 68.07090779196555,
+            "ok": true
+          },
+          "vs_budget": {
+            "tcp": -0.8687334037890682,
+            "cpu": 0.6819800159017175,
+            "cpu_total": -0.4123411652802611,
+            "udp_pp": 0.39893333333333336,
+            "udp_p99_ms": -1.4232719999999972,
+            "tcp_ref_b": 4537,
+            "tcp_ref_c": 8432,
+            "udp_local_b": 282,
+            "udp_local_c": 471,
+            "peak_b": 143,
+            "peak_c": 159,
+            "peak_pct": 11.188811188811187,
+            "minflow_b": 19.87925333333333,
+            "minflow_c": 19.573367555555553,
+            "overlap_b": 36,
+            "overlap_c": 36,
+            "mainbusy_b": 68.01334716054588,
+            "mainbusy_c": 68.07090779196555,
+            "ok": true
+          }
+        }
+      ],
+      "h3169_passing_vs_a4_summary": {
+        "n": 4,
+        "tcp_median": -0.06316813126340803,
+        "tcp_range": [
+          -0.40110352293786233,
+          0.48538869759322534
+        ],
+        "cpu_med": 0.9542523915963552,
+        "cpu_total_med": 0.5734450960268866,
+        "udp_delta_med": -0.1386666666666666,
+        "udp_better": 3,
+        "peak_pct_med": -14.080248050592498,
+        "peak_better": 3,
+        "udp_p99_med": -1.3350630000000052
+      },
+      "h3169_passing_vs_budget_summary": {
+        "n": 4,
+        "tcp_median": 0.014701753610030233,
+        "tcp_range": [
+          -0.8687334037890682,
+          0.0730168903049222
+        ],
+        "cpu_med": 0.9178797239814851,
+        "cpu_total_med": 0.1620111513204625,
+        "udp_delta_med": -0.2858666666666668,
+        "udp_better": 3,
+        "peak_pct_med": -0.7182576459684842,
+        "peak_better": 2,
+        "udp_p99_med": 0.07471099999999353
+      }
+    },
+    "uncap": {
+      "pooled_budget": [
+        {
+          "run": 51731508723,
+          "cpu": "Neoverse-N2",
+          "cmp": {
+            "tcp": 1.5558807315921408,
+            "cpu": -0.526432986191927,
+            "cpu_total": 0.4196827177366469,
+            "udp_pp": -1.6469333333333296,
+            "udp_p99_ms": -4.657139999999998,
+            "tcp_ref_b": 276800,
+            "tcp_ref_c": 284208,
+            "udp_local_b": 24172,
+            "udp_local_c": 23389,
+            "peak_b": 189,
+            "peak_c": 158,
+            "peak_pct": -16.402116402116405,
+            "minflow_b": 28.457142222222224,
+            "minflow_c": 28.12156622222222,
+            "overlap_b": 20,
+            "overlap_c": 29,
+            "mainbusy_b": 92.83313626721464,
+            "mainbusy_c": 93.69071500394996,
+            "ok": true
+          }
+        },
+        {
+          "run": 51731508485,
+          "cpu": "Intel(R) Xeon(R) 6975P-C",
+          "cmp": {
+            "tcp": -0.17770197975641722,
+            "cpu": 0.4161268422677278,
+            "cpu_total": 1.081397259150907,
+            "udp_pp": -5.422933333333333,
+            "udp_p99_ms": -26.41043799999997,
+            "tcp_ref_b": 266017,
+            "tcp_ref_c": 251890,
+            "udp_local_b": 24345,
+            "udp_local_c": 21816,
+            "peak_b": 188,
+            "peak_c": 158,
+            "peak_pct": -15.957446808510634,
+            "minflow_b": 26.803148666666665,
+            "minflow_c": 11.536946222222221,
+            "overlap_b": 20,
+            "overlap_c": 11,
+            "mainbusy_b": 93.29143412913622,
+            "mainbusy_c": 91.23533928458218,
+            "ok": true
+          }
+        },
+        {
+          "run": 51731513985,
+          "cpu": "Neoverse-V3",
+          "cmp": {
+            "tcp": -3.770029382887563,
+            "cpu": 1.8496942625158885,
+            "cpu_total": 1.593695320428945,
+            "udp_pp": -4.422399999999996,
+            "udp_p99_ms": -2.2997139999999945,
+            "tcp_ref_b": 487105,
+            "tcp_ref_c": 431570,
+            "udp_local_b": 21922,
+            "udp_local_c": 19687,
+            "peak_b": 190,
+            "peak_c": 158,
+            "peak_pct": -16.84210526315789,
+            "minflow_b": 47.40241555555556,
+            "minflow_c": 46.03859355555555,
+            "overlap_b": 34,
+            "overlap_c": 34,
+            "mainbusy_b": 92.35972098667592,
+            "mainbusy_c": 91.47238450864465,
+            "ok": true
+          }
+        },
+        {
+          "run": 51731514207,
+          "cpu": "AMD EPYC 9V74 80-Core Processor",
+          "cmp": {
+            "tcp": -0.25669891366789654,
+            "cpu": -0.2675656603686405,
+            "cpu_total": 0.19380005349016738,
+            "udp_pp": -2.8970666666666673,
+            "udp_p99_ms": -4.675826000000001,
+            "tcp_ref_b": 194155,
+            "tcp_ref_c": 181688,
+            "udp_local_b": 22178,
+            "udp_local_c": 20821,
+            "peak_b": 177,
+            "peak_c": 158,
+            "peak_pct": -10.73446327683616,
+            "minflow_b": 19.147516666666668,
+            "minflow_c": 21.097996888888886,
+            "overlap_b": 19,
+            "overlap_c": 24,
+            "mainbusy_b": 93.93423800404969,
+            "mainbusy_c": 91.50331903076996,
+            "ok": true
+          }
+        },
+        {
+          "run": 51734083337,
+          "cpu": "AMD EPYC 9V74 80-Core Processor",
+          "cmp": {
+            "tcp": 3.756476053963853,
+            "cpu": -0.6645845077986601,
+            "cpu_total": -0.1757603298611965,
+            "udp_pp": -1.4591999999999956,
+            "udp_p99_ms": -14.773485999999991,
+            "tcp_ref_b": 189124,
+            "tcp_ref_c": 187406,
+            "udp_local_b": 22489,
+            "udp_local_c": 21808,
+            "peak_b": 178,
+            "peak_c": 156,
+            "peak_pct": -12.35955056179775,
+            "minflow_b": 16.64533622222222,
+            "minflow_c": 20.817393111111112,
+            "overlap_b": 23,
+            "overlap_c": 22,
+            "mainbusy_b": 94.33501191269873,
+            "mainbusy_c": 92.74938920158257,
+            "ok": true
+          }
+        },
+        {
+          "run": 51734083304,
+          "cpu": "Neoverse-V3",
+          "cmp": {
+            "tcp": -1.0764297615782792,
+            "cpu": 1.3236087657859885,
+            "cpu_total": 1.4627147505175575,
+            "udp_pp": -4.876800000000003,
+            "udp_p99_ms": -5.919731000000013,
+            "tcp_ref_b": 455701,
+            "tcp_ref_c": 417681,
+            "udp_local_b": 22351,
+            "udp_local_c": 20062,
+            "peak_b": 189,
+            "peak_c": 160,
+            "peak_pct": -15.343915343915349,
+            "minflow_b": 26.90089777777778,
+            "minflow_c": 34.36458422222222,
+            "overlap_b": 18,
+            "overlap_c": 21,
+            "mainbusy_b": 93.05910036381789,
+            "mainbusy_c": 93.17794452485893,
+            "ok": true
+          }
+        },
+        {
+          "run": 51734090118,
+          "cpu": "Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz",
+          "cmp": {
+            "tcp": -2.1247419690697655,
+            "cpu": -1.6089094100133705,
+            "cpu_total": -1.2936925032200453,
+            "udp_pp": -0.21333333333333115,
+            "udp_p99_ms": -2.2993370000000084,
+            "tcp_ref_b": 172453,
+            "tcp_ref_c": 179976,
+            "udp_local_b": 21113,
+            "udp_local_c": 21078,
+            "peak_b": 167,
+            "peak_c": 155,
+            "peak_pct": -7.185628742514972,
+            "minflow_b": 15.233705777777779,
+            "minflow_c": 14.543488,
+            "overlap_b": 22,
+            "overlap_c": 22,
+            "mainbusy_b": 93.73775118254514,
+            "mainbusy_c": 92.28948810332929,
+            "ok": true
+          }
+        },
+        {
+          "run": 51734090064,
+          "cpu": "Neoverse-N2",
+          "cmp": {
+            "tcp": -0.09428963433835147,
+            "cpu": -0.059574932195982644,
+            "cpu_total": 0.04151681040782673,
+            "udp_pp": -6.2933333333333294,
+            "udp_p99_ms": 3.8507199999999955,
+            "tcp_ref_b": 317121,
+            "tcp_ref_c": 288694,
+            "udp_local_b": 25013,
+            "udp_local_c": 22131,
+            "peak_b": 190,
+            "peak_c": 154,
+            "peak_pct": -18.947368421052634,
+            "minflow_b": 24.329603777777777,
+            "minflow_c": 28.196544444444445,
+            "overlap_b": 29,
+            "overlap_c": 34,
+            "mainbusy_b": 94.27615345118609,
+            "mainbusy_c": 93.32946572541907,
+            "ok": true
+          }
+        }
+      ],
+      "budget_summary": {
+        "n": 8,
+        "tcp_median": -0.21720044671215688,
+        "tcp_range": [
+          -3.770029382887563,
+          3.756476053963853
+        ],
+        "cpu_med": -0.16357029628231157,
+        "cpu_total_med": 0.30674138561340714,
+        "udp_delta_med": -3.6597333333333317,
+        "udp_better": 8,
+        "peak_pct_med": -15.65068107621299,
+        "peak_better": 8,
+        "udp_p99_med": -4.6664829999999995
+      },
+      "h3169": [
+        {
+          "run": 51734083337,
+          "cpu": "AMD EPYC 9V74 80-Core Processor",
+          "vs_a4": {
+            "tcp": 4.056593096901784,
+            "cpu": -0.969095091498684,
+            "cpu_total": -0.7684181183155614,
+            "udp_pp": -1.6085333333333338,
+            "udp_p99_ms": -20.18662599999999,
+            "tcp_ref_b": 189124,
+            "tcp_ref_c": 182561,
+            "udp_local_b": 22489,
+            "udp_local_c": 21753,
+            "peak_b": 178,
+            "peak_c": 158,
+            "peak_pct": -11.23595505617978,
+            "minflow_b": 16.64533622222222,
+            "minflow_c": 20.681423555555554,
+            "overlap_b": 23,
+            "overlap_c": 19,
+            "mainbusy_b": 94.33501191269873,
+            "mainbusy_c": 93.44119892888307,
+            "ok": true
+          },
+          "vs_budget": {
+            "tcp": 0.28925138396358463,
+            "cpu": -0.30654785324165656,
+            "cpu_total": -0.5937012797820995,
+            "udp_pp": -0.1493333333333382,
+            "udp_p99_ms": -5.4131399999999985,
+            "tcp_ref_b": 187406,
+            "tcp_ref_c": 182561,
+            "udp_local_b": 21808,
+            "udp_local_c": 21753,
+            "peak_b": 156,
+            "peak_c": 158,
+            "peak_pct": 1.2820512820512775,
+            "minflow_b": 20.817393111111112,
+            "minflow_c": 20.681423555555554,
+            "overlap_b": 22,
+            "overlap_c": 19,
+            "mainbusy_b": 92.74938920158257,
+            "mainbusy_c": 93.44119892888307,
+            "ok": true
+          }
+        },
+        {
+          "run": 51734083304,
+          "cpu": "Neoverse-V3",
+          "vs_a4": {
+            "tcp": -3.2365221593747218,
+            "cpu": 2.6001836872656225,
+            "cpu_total": 3.16344197868359,
+            "udp_pp": -13.205333333333336,
+            "udp_p99_ms": 1.8049699999999973,
+            "tcp_ref_b": 455701,
+            "tcp_ref_c": 378237,
+            "udp_local_b": 22351,
+            "udp_local_c": 16173,
+            "peak_b": 189,
+            "peak_c": 182,
+            "peak_pct": -3.703703703703709,
+            "minflow_b": 26.90089777777778,
+            "minflow_c": 17.444586444444443,
+            "overlap_b": 18,
+            "overlap_c": 16,
+            "mainbusy_b": 93.05910036381789,
+            "mainbusy_c": 91.77851428042821,
+            "ok": false
+          },
+          "vs_budget": {
+            "tcp": -2.1835972888870403,
+            "cpu": 1.2598987906465853,
+            "cpu_total": 1.6762090708373867,
+            "udp_pp": -8.328533333333333,
+            "udp_p99_ms": 7.72470100000001,
+            "tcp_ref_b": 417681,
+            "tcp_ref_c": 378237,
+            "udp_local_b": 20062,
+            "udp_local_c": 16173,
+            "peak_b": 160,
+            "peak_c": 182,
+            "peak_pct": 13.749999999999996,
+            "minflow_b": 34.36458422222222,
+            "minflow_c": 17.444586444444443,
+            "overlap_b": 21,
+            "overlap_c": 16,
+            "mainbusy_b": 93.17794452485893,
+            "mainbusy_c": 91.77851428042821,
+            "ok": false
+          }
+        },
+        {
+          "run": 51734090118,
+          "cpu": "Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz",
+          "vs_a4": {
+            "tcp": -2.0423463822598964,
+            "cpu": -2.2412263691183654,
+            "cpu_total": -2.691996925753004,
+            "udp_pp": -1.7770666666666628,
+            "udp_p99_ms": 18.05092300000001,
+            "tcp_ref_b": 172453,
+            "tcp_ref_c": 173767,
+            "udp_local_b": 21113,
+            "udp_local_c": 20341,
+            "peak_b": 167,
+            "peak_c": 149,
+            "peak_pct": -10.77844311377245,
+            "minflow_b": 15.233705777777779,
+            "minflow_c": 20.32348177777778,
+            "overlap_b": 22,
+            "overlap_c": 23,
+            "mainbusy_b": 93.73775118254514,
+            "mainbusy_c": 93.29114129688875,
+            "ok": true
+          },
+          "vs_budget": {
+            "tcp": 0.08418428565861724,
+            "cpu": -0.6426567236051617,
+            "cpu_total": -1.4166312751376808,
+            "udp_pp": -1.5637333333333316,
+            "udp_p99_ms": 20.35026000000002,
+            "tcp_ref_b": 179976,
+            "tcp_ref_c": 173767,
+            "udp_local_b": 21078,
+            "udp_local_c": 20341,
+            "peak_b": 155,
+            "peak_c": 149,
+            "peak_pct": -3.8709677419354827,
+            "minflow_b": 14.543488,
+            "minflow_c": 20.32348177777778,
+            "overlap_b": 22,
+            "overlap_c": 23,
+            "mainbusy_b": 92.28948810332929,
+            "mainbusy_c": 93.29114129688875,
+            "ok": true
+          }
+        },
+        {
+          "run": 51734090064,
+          "cpu": "Neoverse-N2",
+          "vs_a4": {
+            "tcp": -1.2452373259270177,
+            "cpu": 0.2167232577367617,
+            "cpu_total": 0.023389060645118143,
+            "udp_pp": -4.505600000000001,
+            "udp_p99_ms": 2.872875999999991,
+            "tcp_ref_b": 317121,
+            "tcp_ref_c": 303321,
+            "udp_local_b": 25013,
+            "udp_local_c": 22954,
+            "peak_b": 190,
+            "peak_c": 161,
+            "peak_pct": -15.263157894736846,
+            "minflow_b": 24.329603777777777,
+            "minflow_c": 30.49842755555555,
+            "overlap_b": 29,
+            "overlap_c": 31,
+            "mainbusy_b": 94.27615345118609,
+            "mainbusy_c": 92.89950403254863,
+            "ok": true
+          },
+          "vs_budget": {
+            "tcp": -1.1520339401783208,
+            "cpu": 0.2764628925135071,
+            "cpu_total": -0.018120226822493368,
+            "udp_pp": 1.7877333333333283,
+            "udp_p99_ms": -0.9778440000000046,
+            "tcp_ref_b": 288694,
+            "tcp_ref_c": 303321,
+            "udp_local_b": 22131,
+            "udp_local_c": 22954,
+            "peak_b": 154,
+            "peak_c": 161,
+            "peak_pct": 4.545454545454541,
+            "minflow_b": 28.196544444444445,
+            "minflow_c": 30.49842755555555,
+            "overlap_b": 34,
+            "overlap_c": 31,
+            "mainbusy_b": 93.32946572541907,
+            "mainbusy_c": 92.89950403254863,
+            "ok": true
+          }
+        }
+      ],
+      "h3169_passing_vs_a4_summary": {
+        "n": 3,
+        "tcp_median": -1.2452373259270177,
+        "tcp_range": [
+          -2.0423463822598964,
+          4.056593096901784
+        ],
+        "cpu_med": -0.969095091498684,
+        "cpu_total_med": -0.7684181183155614,
+        "udp_delta_med": -1.7770666666666628,
+        "udp_better": 3,
+        "peak_pct_med": -11.23595505617978,
+        "peak_better": 3,
+        "udp_p99_med": 2.872875999999991
+      },
+      "h3169_passing_vs_budget_summary": {
+        "n": 3,
+        "tcp_median": 0.08418428565861724,
+        "tcp_range": [
+          -1.1520339401783208,
+          0.28925138396358463
+        ],
+        "cpu_med": -0.30654785324165656,
+        "cpu_total_med": -0.5937012797820995,
+        "udp_delta_med": -0.1493333333333382,
+        "udp_better": 2,
+        "peak_pct_med": 1.2820512820512775,
+        "peak_better": 1,
+        "udp_p99_med": -0.9778440000000046
+      }
+    },
+    "anchors": [
+      {
+        "run": 51734083456,
+        "cpu": "Neoverse-V3",
+        "scope": "single-ge0",
+        "cmp": {
+          "tcp": 0.00006232916551773826,
+          "cpu": 0.6630750103605587,
+          "cpu_total": 0.5754212905877409,
+          "udp_pp": 0,
+          "udp_p99_ms": 0.056064999999999976,
+          "tcp_ref_b": 0,
+          "tcp_ref_c": 0,
+          "udp_local_b": 0,
+          "udp_local_c": 0,
+          "peak_b": 32,
+          "peak_c": 32,
+          "peak_pct": 0,
+          "minflow_b": 573.83516,
+          "minflow_c": 573.8355176666666,
+          "overlap_b": 24,
+          "overlap_c": 24,
+          "mainbusy_b": 81.15390753011523,
+          "mainbusy_c": 81.82937273861349,
+          "ok": true
+        },
+        "activation": {
+          "budget_turns": 0,
+          "budget_early": 0,
+          "readgate_turns": 0,
+          "readgate_limited": 0
+        }
+      },
+      {
+        "run": 51734083456,
+        "cpu": "Neoverse-V3",
+        "scope": "single-ge20",
+        "cmp": {
+          "tcp": -6.848756289618985,
+          "cpu": 1.3394195564778277,
+          "cpu_total": 0.8901078274722751,
+          "udp_pp": -0.042666666666666686,
+          "udp_p99_ms": -1.6312339999999779,
+          "tcp_ref_b": 0,
+          "tcp_ref_c": 0,
+          "udp_local_b": 0,
+          "udp_local_c": 0,
+          "peak_b": 38,
+          "peak_c": 32,
+          "peak_pct": -15.789473684210531,
+          "minflow_b": 401.6455535555555,
+          "minflow_c": 374.13782844444444,
+          "overlap_b": 36,
+          "overlap_c": 36,
+          "mainbusy_b": 78.38464785254035,
+          "mainbusy_c": 75.32689037275583,
+          "ok": true
+        },
+        "activation": {
+          "budget_turns": 0,
+          "budget_early": 0,
+          "readgate_turns": 0,
+          "readgate_limited": 0
+        }
+      },
+      {
+        "run": 51734083456,
+        "cpu": "Neoverse-V3",
+        "scope": "dual-ge20",
+        "cmp": {
+          "tcp": 2.9038455749701875,
+          "cpu": 0.2564603728194337,
+          "cpu_total": 0.5094015303519273,
+          "udp_pp": -0.012799999999999992,
+          "udp_p99_ms": 1.6980379999999968,
+          "tcp_ref_b": 0,
+          "tcp_ref_c": 0,
+          "udp_local_b": 0,
+          "udp_local_c": 0,
+          "peak_b": 93,
+          "peak_c": 64,
+          "peak_pct": -31.182795698924725,
+          "minflow_b": 235.6314111111111,
+          "minflow_c": 248.7821668888889,
+          "overlap_b": 36,
+          "overlap_c": 36,
+          "mainbusy_b": 86.86505558794285,
+          "mainbusy_c": 89.42133414507632,
+          "ok": true
+        },
+        "activation": {
+          "budget_turns": 0,
+          "budget_early": 0,
+          "readgate_turns": 0,
+          "readgate_limited": 0
+        }
+      },
+      {
+        "run": 51734083340,
+        "cpu": "Intel(R) Xeon(R) 6975P-C",
+        "scope": "single-ge0",
+        "cmp": {
+          "tcp": -0.002965775563412709,
+          "cpu": 0.5032239809446448,
+          "cpu_total": 0.4183438545596774,
+          "udp_pp": 0,
+          "udp_p99_ms": 0.61719,
+          "tcp_ref_b": 0,
+          "tcp_ref_c": 0,
+          "udp_local_b": 0,
+          "udp_local_c": 0,
+          "peak_b": 32,
+          "peak_c": 32,
+          "peak_pct": 0,
+          "minflow_b": 573.8352853333333,
+          "minflow_c": 573.8182666666667,
+          "overlap_b": 24,
+          "overlap_c": 24,
+          "mainbusy_b": 84.29129005298383,
+          "mainbusy_c": 84.84591123044774,
+          "ok": true
+        },
+        "activation": {
+          "budget_turns": 0,
+          "budget_early": 0,
+          "readgate_turns": 0,
+          "readgate_limited": 0
+        }
+      },
+      {
+        "run": 51734083340,
+        "cpu": "Intel(R) Xeon(R) 6975P-C",
+        "scope": "single-ge20",
+        "cmp": {
+          "tcp": 17.99881338925924,
+          "cpu": 0.2590869348048308,
+          "cpu_total": 0.27162603422534737,
+          "udp_pp": -0.032,
+          "udp_p99_ms": 0.991406000000012,
+          "tcp_ref_b": 0,
+          "tcp_ref_c": 0,
+          "udp_local_b": 0,
+          "udp_local_c": 0,
+          "peak_b": 33,
+          "peak_c": 36,
+          "peak_pct": 9.090909090909083,
+          "minflow_b": 264.4978586666667,
+          "minflow_c": 312.10433466666666,
+          "overlap_b": 34,
+          "overlap_c": 36,
+          "mainbusy_b": 75.12228191060305,
+          "mainbusy_c": 85.90398988250331,
+          "ok": true
+        },
+        "activation": {
+          "budget_turns": 0,
+          "budget_early": 0,
+          "readgate_turns": 0,
+          "readgate_limited": 0
+        }
+      },
+      {
+        "run": 51734083340,
+        "cpu": "Intel(R) Xeon(R) 6975P-C",
+        "scope": "dual-ge20",
+        "cmp": {
+          "tcp": -2.246359279450827,
+          "cpu": 0.898276602491821,
+          "cpu_total": 0.5520067537682083,
+          "udp_pp": 0.012799999999999992,
+          "udp_p99_ms": 0.9191730000000007,
+          "tcp_ref_b": 0,
+          "tcp_ref_c": 0,
+          "udp_local_b": 0,
+          "udp_local_c": 0,
+          "peak_b": 89,
+          "peak_c": 67,
+          "peak_pct": -24.71910112359551,
+          "minflow_b": 150.77888555555555,
+          "minflow_c": 145.03003577777775,
+          "overlap_b": 36,
+          "overlap_c": 36,
+          "mainbusy_b": 87.55532877790482,
+          "mainbusy_c": 84.55313447061523,
+          "ok": true
+        },
+        "activation": {
+          "budget_turns": 0,
+          "budget_early": 0,
+          "readgate_turns": 0,
+          "readgate_limited": 0
+        }
+      },
+      {
+        "run": 51734089927,
+        "cpu": "AMD EPYC 9V74 80-Core Processor",
+        "scope": "single-ge0",
+        "cmp": {
+          "tcp": -1.3568480084043988,
+          "cpu": 0.4268017871485785,
+          "cpu_total": 0.5351490933624303,
+          "udp_pp": 0,
+          "udp_p99_ms": -0.01710199999999995,
+          "tcp_ref_b": 0,
+          "tcp_ref_c": 0,
+          "udp_local_b": 0,
+          "udp_local_c": 0,
+          "peak_b": 32,
+          "peak_c": 32,
+          "peak_pct": 0,
+          "minflow_b": 440.83903499999997,
+          "minflow_c": 434.8575193333333,
+          "overlap_b": 24,
+          "overlap_c": 24,
+          "mainbusy_b": 98.82603477739079,
+          "mainbusy_c": 98.6068087418377,
+          "ok": true
+        },
+        "activation": {
+          "budget_turns": 0,
+          "budget_early": 0,
+          "readgate_turns": 0,
+          "readgate_limited": 0
+        }
+      },
+      {
+        "run": 51734089927,
+        "cpu": "AMD EPYC 9V74 80-Core Processor",
+        "scope": "single-ge20",
+        "cmp": {
+          "tcp": 3.9447906001724764,
+          "cpu": 0.24185791023996206,
+          "cpu_total": 0.7268356699703604,
+          "udp_pp": 0.029866666666666652,
+          "udp_p99_ms": 1.1287489999999991,
+          "tcp_ref_b": 0,
+          "tcp_ref_c": 0,
+          "udp_local_b": 0,
+          "udp_local_c": 0,
+          "peak_b": 32,
+          "peak_c": 33,
+          "peak_pct": 3.125,
+          "minflow_b": 230.67445511111112,
+          "minflow_c": 239.7740793333333,
+          "overlap_b": 36,
+          "overlap_c": 36,
+          "mainbusy_b": 87.1032286365249,
+          "mainbusy_c": 89.18015947183139,
+          "ok": true
+        },
+        "activation": {
+          "budget_turns": 0,
+          "budget_early": 0,
+          "readgate_turns": 0,
+          "readgate_limited": 0
+        }
+      },
+      {
+        "run": 51734089927,
+        "cpu": "AMD EPYC 9V74 80-Core Processor",
+        "scope": "dual-ge20",
+        "cmp": {
+          "tcp": 0.25847195309935955,
+          "cpu": 0.8730262253236587,
+          "cpu_total": 0.9277754599306354,
+          "udp_pp": -0.04053333333333334,
+          "udp_p99_ms": -1.4728240000000028,
+          "tcp_ref_b": 0,
+          "tcp_ref_c": 0,
+          "udp_local_b": 0,
+          "udp_local_c": 0,
+          "peak_b": 64,
+          "peak_c": 64,
+          "peak_pct": 0,
+          "minflow_b": 110.42929111111111,
+          "minflow_c": 108.72784133333333,
+          "overlap_b": 36,
+          "overlap_c": 36,
+          "mainbusy_b": 90.49147198209947,
+          "mainbusy_c": 90.09502695302743,
+          "ok": true
+        },
+        "activation": {
+          "budget_turns": 0,
+          "budget_early": 0,
+          "readgate_turns": 0,
+          "readgate_limited": 0
+        }
+      },
+      {
+        "run": 51734090024,
+        "cpu": "Neoverse-V3",
+        "scope": "single-ge0",
+        "cmp": {
+          "tcp": 0.001769396466211326,
+          "cpu": 0.37783375314861534,
+          "cpu_total": 0.6813958290315947,
+          "udp_pp": 0,
+          "udp_p99_ms": 0.04915300000000006,
+          "tcp_ref_b": 0,
+          "tcp_ref_c": 0,
+          "udp_local_b": 0,
+          "udp_local_c": 0,
+          "peak_b": 32,
+          "peak_c": 32,
+          "peak_pct": 0,
+          "minflow_b": 573.8303159999999,
+          "minflow_c": 573.8404693333333,
+          "overlap_b": 24,
+          "overlap_c": 24,
+          "mainbusy_b": 80.21746904190242,
+          "mainbusy_c": 80.44947892462973,
+          "ok": true
+        },
+        "activation": {
+          "budget_turns": 0,
+          "budget_early": 0,
+          "readgate_turns": 0,
+          "readgate_limited": 0
+        }
+      },
+      {
+        "run": 51734090024,
+        "cpu": "Neoverse-V3",
+        "scope": "single-ge20",
+        "cmp": {
+          "tcp": -4.699598226243085,
+          "cpu": 0.41507333445685024,
+          "cpu_total": 0.48606681184257816,
+          "udp_pp": -0.0896,
+          "udp_p99_ms": -1.9904650000000004,
+          "tcp_ref_b": 0,
+          "tcp_ref_c": 0,
+          "udp_local_b": 0,
+          "udp_local_c": 0,
+          "peak_b": 32,
+          "peak_c": 35,
+          "peak_pct": 9.375,
+          "minflow_b": 390.65225022222216,
+          "minflow_c": 372.29316399999993,
+          "overlap_b": 36,
+          "overlap_c": 36,
+          "mainbusy_b": 77.18466786206136,
+          "mainbusy_c": 73.6006187088024,
+          "ok": true
+        },
+        "activation": {
+          "budget_turns": 0,
+          "budget_early": 0,
+          "readgate_turns": 0,
+          "readgate_limited": 0
+        }
+      },
+      {
+        "run": 51734090024,
+        "cpu": "Neoverse-V3",
+        "scope": "dual-ge20",
+        "cmp": {
+          "tcp": -0.9037105913271337,
+          "cpu": 1.6425159452422733,
+          "cpu_total": 1.544936950729725,
+          "udp_pp": 0.05120000000000001,
+          "udp_p99_ms": 3.993183999999985,
+          "tcp_ref_b": 0,
+          "tcp_ref_c": 0,
+          "udp_local_b": 0,
+          "udp_local_c": 0,
+          "peak_b": 64,
+          "peak_c": 64,
+          "peak_pct": 0,
+          "minflow_b": 251.26403422222222,
+          "minflow_c": 254.8900704444444,
+          "overlap_b": 36,
+          "overlap_c": 36,
+          "mainbusy_b": 89.97251800402363,
+          "mainbusy_c": 90.57487412606807,
+          "ok": true
+        },
+        "activation": {
+          "budget_turns": 0,
+          "budget_early": 0,
+          "readgate_turns": 0,
+          "readgate_limited": 0
+        }
+      }
+    ]
+  },
+  "capped_timing": [
+    {
+      "run": 51731508480,
+      "profile": "a4",
+      "scope": "control",
+      "samples": 36,
+      "full_by_6s": 7108,
+      "total_full": 7108,
+      "last_full_increase": 4.031,
+      "sample_trajectory": [
+        [
+          0.768,
+          128,
+          0,
+          0
+        ],
+        [
+          1.901,
+          768,
+          0,
+          0
+        ],
+        [
+          3.023,
+          4096,
+          0,
+          0
+        ],
+        [
+          4.031,
+          13952,
+          2472,
+          0
+        ],
+        [
+          5.038,
+          24448,
+          7108,
+          0
+        ],
+        [
+          6.041,
+          35712,
+          7108,
+          0
+        ],
+        [
+          7.057,
+          45184,
+          7108,
+          0
+        ]
+      ]
+    },
+    {
+      "run": 51731508480,
+      "profile": "h3166",
+      "scope": "budget",
+      "samples": 37,
+      "full_by_6s": 8868,
+      "total_full": 8868,
+      "last_full_increase": 4.04,
+      "sample_trajectory": [
+        [
+          0.763,
+          128,
+          0,
+          0
+        ],
+        [
+          1.907,
+          896,
+          0,
+          0
+        ],
+        [
+          3.036,
+          4736,
+          0,
+          0
+        ],
+        [
+          4.04,
+          16384,
+          6583,
+          0
+        ],
+        [
+          5.04,
+          24832,
+          8868,
+          0
+        ],
+        [
+          6.046,
+          34560,
+          8868,
+          0
+        ],
+        [
+          7.057,
+          42752,
+          8868,
+          0
+        ]
+      ]
+    },
+    {
+      "run": 51731508480,
+      "profile": "h3166",
+      "scope": "off",
+      "samples": 37,
+      "full_by_6s": 8843,
+      "total_full": 8843,
+      "last_full_increase": 4.037,
+      "sample_trajectory": [
+        [
+          0.766,
+          128,
+          0,
+          0
+        ],
+        [
+          1.91,
+          1024,
+          0,
+          0
+        ],
+        [
+          3.033,
+          5504,
+          0,
+          0
+        ],
+        [
+          4.037,
+          16896,
+          6293,
+          0
+        ],
+        [
+          5.046,
+          24832,
+          8843,
+          0
+        ],
+        [
+          6.055,
+          35584,
+          8843,
+          0
+        ],
+        [
+          7.058,
+          43392,
+          8843,
+          0
+        ]
+      ]
+    },
+    {
+      "run": 51731508480,
+      "profile": "h3166",
+      "scope": "readgate",
+      "samples": 36,
+      "full_by_6s": 5019,
+      "total_full": 7024,
+      "last_full_increase": 5.056,
+      "sample_trajectory": [
+        [
+          0.765,
+          128,
+          0,
+          0
+        ],
+        [
+          1.909,
+          896,
+          0,
+          0
+        ],
+        [
+          3.032,
+          4736,
+          0,
+          0
+        ],
+        [
+          4.053,
+          15488,
+          2468,
+          0
+        ],
+        [
+          5.056,
+          25344,
+          5019,
+          0
+        ],
+        [
+          6.058,
+          35328,
+          7024,
+          0
+        ],
+        [
+          7.076,
+          44288,
+          7024,
+          0
+        ]
+      ]
+    },
+    {
+      "run": 51731508480,
+      "profile": "h3166",
+      "scope": "refresh",
+      "samples": 36,
+      "full_by_6s": 9334,
+      "total_full": 9334,
+      "last_full_increase": 4.026,
+      "sample_trajectory": [
+        [
+          0.758,
+          128,
+          0,
+          0
+        ],
+        [
+          1.887,
+          1024,
+          0,
+          0
+        ],
+        [
+          3.016,
+          5248,
+          0,
+          0
+        ],
+        [
+          4.026,
+          16128,
+          4967,
+          0
+        ],
+        [
+          5.035,
+          24704,
+          9334,
+          0
+        ],
+        [
+          6.042,
+          34176,
+          9334,
+          0
+        ],
+        [
+          7.049,
+          43136,
+          9334,
+          0
+        ]
+      ]
+    },
+    {
+      "run": 51731508551,
+      "profile": "a4",
+      "scope": "control",
+      "samples": 36,
+      "full_by_6s": 11986,
+      "total_full": 12440,
+      "last_full_increase": 5.047,
+      "sample_trajectory": [
+        [
+          0.769,
+          128,
+          0,
+          0
+        ],
+        [
+          1.905,
+          896,
+          0,
+          0
+        ],
+        [
+          3.034,
+          4736,
+          0,
+          0
+        ],
+        [
+          4.04,
+          17280,
+          6834,
+          0
+        ],
+        [
+          5.047,
+          30336,
+          11986,
+          0
+        ],
+        [
+          6.059,
+          41472,
+          12440,
+          0
+        ],
+        [
+          7.07,
+          49536,
+          12440,
+          0
+        ]
+      ]
+    },
+    {
+      "run": 51731508551,
+      "profile": "h3166",
+      "scope": "budget",
+      "samples": 36,
+      "full_by_6s": 7272,
+      "total_full": 7272,
+      "last_full_increase": 4.037,
+      "sample_trajectory": [
+        [
+          0.763,
+          128,
+          0,
+          0
+        ],
+        [
+          1.907,
+          1024,
+          0,
+          0
+        ],
+        [
+          3.034,
+          4992,
+          0,
+          0
+        ],
+        [
+          4.037,
+          17152,
+          5194,
+          0
+        ],
+        [
+          5.043,
+          31488,
+          7272,
+          0
+        ],
+        [
+          6.046,
+          41600,
+          7272,
+          0
+        ],
+        [
+          7.052,
+          50432,
+          7272,
+          0
+        ]
+      ]
+    },
+    {
+      "run": 51731508551,
+      "profile": "h3166",
+      "scope": "off",
+      "samples": 36,
+      "full_by_6s": 9857,
+      "total_full": 9857,
+      "last_full_increase": 4.032,
+      "sample_trajectory": [
+        [
+          0.759,
+          128,
+          0,
+          0
+        ],
+        [
+          1.895,
+          896,
+          0,
+          0
+        ],
+        [
+          3.022,
+          4736,
+          0,
+          0
+        ],
+        [
+          4.032,
+          17536,
+          7048,
+          0
+        ],
+        [
+          5.039,
+          30336,
+          9857,
+          0
+        ],
+        [
+          6.041,
+          41344,
+          9857,
+          0
+        ],
+        [
+          7.044,
+          50304,
+          9857,
+          0
+        ]
+      ]
+    },
+    {
+      "run": 51731508551,
+      "profile": "h3166",
+      "scope": "readgate",
+      "samples": 37,
+      "full_by_6s": 5693,
+      "total_full": 5838,
+      "last_full_increase": 5.047,
+      "sample_trajectory": [
+        [
+          0.761,
+          128,
+          0,
+          0
+        ],
+        [
+          1.899,
+          1024,
+          0,
+          0
+        ],
+        [
+          3.039,
+          4608,
+          0,
+          0
+        ],
+        [
+          4.046,
+          15360,
+          2030,
+          0
+        ],
+        [
+          5.047,
+          28800,
+          5693,
+          0
+        ],
+        [
+          6.051,
+          40192,
+          5838,
+          0
+        ],
+        [
+          7.054,
+          49152,
+          5838,
+          0
+        ]
+      ]
+    },
+    {
+      "run": 51731508551,
+      "profile": "h3166",
+      "scope": "refresh",
+      "samples": 36,
+      "full_by_6s": 7612,
+      "total_full": 7612,
+      "last_full_increase": 4.044,
+      "sample_trajectory": [
+        [
+          0.761,
+          128,
+          0,
+          0
+        ],
+        [
+          1.905,
+          1024,
+          0,
+          0
+        ],
+        [
+          3.035,
+          4992,
+          0,
+          0
+        ],
+        [
+          4.044,
+          16768,
+          6285,
+          0
+        ],
+        [
+          5.049,
+          29568,
+          7612,
+          0
+        ],
+        [
+          6.06,
+          40576,
+          7612,
+          0
+        ],
+        [
+          7.069,
+          49024,
+          7612,
+          0
+        ]
+      ]
+    },
+    {
+      "run": 51731513840,
+      "profile": "a4",
+      "scope": "control",
+      "samples": 36,
+      "full_by_6s": 11489,
+      "total_full": 11489,
+      "last_full_increase": 4.04,
+      "sample_trajectory": [
+        [
+          0.767,
+          128,
+          0,
+          0
+        ],
+        [
+          1.914,
+          896,
+          0,
+          0
+        ],
+        [
+          3.033,
+          4608,
+          0,
+          0
+        ],
+        [
+          4.04,
+          17408,
+          6727,
+          0
+        ],
+        [
+          5.048,
+          32256,
+          11489,
+          0
+        ],
+        [
+          6.051,
+          42496,
+          11489,
+          0
+        ],
+        [
+          7.057,
+          50560,
+          11489,
+          0
+        ]
+      ]
+    },
+    {
+      "run": 51731513840,
+      "profile": "h3166",
+      "scope": "budget",
+      "samples": 36,
+      "full_by_6s": 9788,
+      "total_full": 9788,
+      "last_full_increase": 4.041,
+      "sample_trajectory": [
+        [
+          0.754,
+          128,
+          0,
+          0
+        ],
+        [
+          1.903,
+          896,
+          0,
+          0
+        ],
+        [
+          3.036,
+          4608,
+          0,
+          0
+        ],
+        [
+          4.041,
+          16896,
+          5632,
+          0
+        ],
+        [
+          5.048,
+          30976,
+          9788,
+          0
+        ],
+        [
+          6.056,
+          40832,
+          9788,
+          0
+        ],
+        [
+          7.058,
+          49408,
+          9788,
+          0
+        ]
+      ]
+    },
+    {
+      "run": 51731513840,
+      "profile": "h3166",
+      "scope": "off",
+      "samples": 36,
+      "full_by_6s": 8170,
+      "total_full": 8170,
+      "last_full_increase": 4.051,
+      "sample_trajectory": [
+        [
+          0.774,
+          128,
+          0,
+          0
+        ],
+        [
+          1.921,
+          896,
+          0,
+          0
+        ],
+        [
+          3.045,
+          4224,
+          0,
+          0
+        ],
+        [
+          4.051,
+          16768,
+          6177,
+          0
+        ],
+        [
+          5.062,
+          29696,
+          8170,
+          0
+        ],
+        [
+          6.073,
+          39680,
+          8170,
+          0
+        ],
+        [
+          7.077,
+          48256,
+          8170,
+          0
+        ]
+      ]
+    },
+    {
+      "run": 51731513840,
+      "profile": "h3166",
+      "scope": "readgate",
+      "samples": 36,
+      "full_by_6s": 7165,
+      "total_full": 7165,
+      "last_full_increase": 4.046,
+      "sample_trajectory": [
+        [
+          0.772,
+          128,
+          0,
+          0
+        ],
+        [
+          1.912,
+          896,
+          0,
+          0
+        ],
+        [
+          3.044,
+          4736,
+          0,
+          0
+        ],
+        [
+          4.046,
+          17408,
+          3131,
+          0
+        ],
+        [
+          5.047,
+          31360,
+          7165,
+          0
+        ],
+        [
+          6.051,
+          42240,
+          7165,
+          0
+        ],
+        [
+          7.053,
+          49280,
+          7165,
+          0
+        ]
+      ]
+    },
+    {
+      "run": 51731513840,
+      "profile": "h3166",
+      "scope": "refresh",
+      "samples": 37,
+      "full_by_6s": 7362,
+      "total_full": 7362,
+      "last_full_increase": 4.053,
+      "sample_trajectory": [
+        [
+          0.766,
+          128,
+          0,
+          0
+        ],
+        [
+          1.916,
+          1024,
+          0,
+          0
+        ],
+        [
+          3.042,
+          5120,
+          55,
+          0
+        ],
+        [
+          4.053,
+          15872,
+          3061,
+          0
+        ],
+        [
+          5.054,
+          28416,
+          7362,
+          0
+        ],
+        [
+          6.06,
+          37248,
+          7362,
+          0
+        ],
+        [
+          7.061,
+          45440,
+          7362,
+          0
+        ]
+      ]
+    },
+    {
+      "run": 51731513925,
+      "profile": "a4",
+      "scope": "control",
+      "samples": 36,
+      "full_by_6s": 695,
+      "total_full": 695,
+      "last_full_increase": 3.039,
+      "sample_trajectory": [
+        [
+          0.774,
+          128,
+          0,
+          0
+        ],
+        [
+          1.911,
+          768,
+          0,
+          0
+        ],
+        [
+          3.039,
+          3840,
+          0,
+          0
+        ],
+        [
+          4.055,
+          15488,
+          695,
+          0
+        ],
+        [
+          5.056,
+          26624,
+          695,
+          0
+        ],
+        [
+          6.065,
+          35840,
+          695,
+          0
+        ],
+        [
+          7.066,
+          44416,
+          695,
+          0
+        ]
+      ]
+    },
+    {
+      "run": 51731513925,
+      "profile": "h3166",
+      "scope": "budget",
+      "samples": 36,
+      "full_by_6s": 96,
+      "total_full": 96,
+      "last_full_increase": 3.95,
+      "sample_trajectory": [
+        [
+          0.766,
+          128,
+          0,
+          0
+        ],
+        [
+          1.909,
+          896,
+          0,
+          0
+        ],
+        [
+          2.944,
+          4096,
+          0,
+          0
+        ],
+        [
+          3.95,
+          11136,
+          0,
+          0
+        ],
+        [
+          4.954,
+          22272,
+          96,
+          0
+        ],
+        [
+          5.962,
+          31104,
+          96,
+          0
+        ],
+        [
+          6.979,
+          38528,
+          96,
+          0
+        ],
+        [
+          7.983,
+          48128,
+          96,
+          0
+        ]
+      ]
+    },
+    {
+      "run": 51731513925,
+      "profile": "h3166",
+      "scope": "off",
+      "samples": 36,
+      "full_by_6s": 5559,
+      "total_full": 5559,
+      "last_full_increase": 3.041,
+      "sample_trajectory": [
+        [
+          0.772,
+          128,
+          0,
+          0
+        ],
+        [
+          1.919,
+          896,
+          0,
+          0
+        ],
+        [
+          3.041,
+          4224,
+          0,
+          0
+        ],
+        [
+          4.044,
+          17920,
+          5559,
+          0
+        ],
+        [
+          5.055,
+          28416,
+          5559,
+          0
+        ],
+        [
+          6.071,
+          37504,
+          5559,
+          0
+        ],
+        [
+          7.09,
+          45440,
+          5559,
+          0
+        ]
+      ]
+    },
+    {
+      "run": 51731513925,
+      "profile": "h3166",
+      "scope": "readgate",
+      "samples": 36,
+      "full_by_6s": 1340,
+      "total_full": 1340,
+      "last_full_increase": 3.966,
+      "sample_trajectory": [
+        [
+          0.764,
+          128,
+          0,
+          0
+        ],
+        [
+          1.897,
+          896,
+          0,
+          0
+        ],
+        [
+          2.965,
+          4224,
+          0,
+          0
+        ],
+        [
+          3.966,
+          16128,
+          706,
+          0
+        ],
+        [
+          4.988,
+          26240,
+          1340,
+          0
+        ],
+        [
+          6.001,
+          34816,
+          1340,
+          0
+        ],
+        [
+          7.019,
+          42624,
+          1340,
+          0
+        ]
+      ]
+    },
+    {
+      "run": 51731513925,
+      "profile": "h3166",
+      "scope": "refresh",
+      "samples": 36,
+      "full_by_6s": 5712,
+      "total_full": 5712,
+      "last_full_increase": 4.038,
+      "sample_trajectory": [
+        [
+          0.765,
+          128,
+          0,
+          0
+        ],
+        [
+          1.914,
+          896,
+          0,
+          0
+        ],
+        [
+          3.032,
+          4480,
+          0,
+          0
+        ],
+        [
+          4.038,
+          18560,
+          5299,
+          0
+        ],
+        [
+          5.04,
+          28800,
+          5712,
+          0
+        ],
+        [
+          6.04,
+          37632,
+          5712,
+          0
+        ],
+        [
+          7.044,
+          46336,
+          5712,
+          0
+        ]
+      ]
+    }
+  ],
+  "uncapped_timing": [
+    {
+      "run": 51731508723,
+      "profile": "a4",
+      "scope": "control",
+      "full_by_6s": 17476,
+      "total_full": 276800,
+      "after6_pct": 93.7,
+      "last_full_increase": 35.256
+    },
+    {
+      "run": 51731508723,
+      "profile": "h3166",
+      "scope": "budget",
+      "full_by_6s": 16851,
+      "total_full": 284208,
+      "after6_pct": 94.1,
+      "last_full_increase": 35.202
+    },
+    {
+      "run": 51731508723,
+      "profile": "h3166",
+      "scope": "off",
+      "full_by_6s": 30350,
+      "total_full": 273636,
+      "after6_pct": 88.9,
+      "last_full_increase": 37.112
+    },
+    {
+      "run": 51731508723,
+      "profile": "h3166",
+      "scope": "readgate",
+      "full_by_6s": 9382,
+      "total_full": 226756,
+      "after6_pct": 95.9,
+      "last_full_increase": 35.206
+    },
+    {
+      "run": 51731508723,
+      "profile": "h3166",
+      "scope": "refresh",
+      "full_by_6s": 21195,
+      "total_full": 288019,
+      "after6_pct": 92.6,
+      "last_full_increase": 35.236
+    },
+    {
+      "run": 51731508485,
+      "profile": "a4",
+      "scope": "control",
+      "full_by_6s": 16548,
+      "total_full": 266017,
+      "after6_pct": 93.8,
+      "last_full_increase": 35.26
+    },
+    {
+      "run": 51731508485,
+      "profile": "h3166",
+      "scope": "budget",
+      "full_by_6s": 11718,
+      "total_full": 251890,
+      "after6_pct": 95.3,
+      "last_full_increase": 35.486
+    },
+    {
+      "run": 51731508485,
+      "profile": "h3166",
+      "scope": "off",
+      "full_by_6s": 14567,
+      "total_full": 246683,
+      "after6_pct": 94.1,
+      "last_full_increase": 35.226
+    },
+    {
+      "run": 51731508485,
+      "profile": "h3166",
+      "scope": "readgate",
+      "full_by_6s": 3369,
+      "total_full": 205205,
+      "after6_pct": 98.4,
+      "last_full_increase": 35.287
+    },
+    {
+      "run": 51731508485,
+      "profile": "h3166",
+      "scope": "refresh",
+      "full_by_6s": 16168,
+      "total_full": 251439,
+      "after6_pct": 93.6,
+      "last_full_increase": 35.259
+    },
+    {
+      "run": 51731513985,
+      "profile": "a4",
+      "scope": "control",
+      "full_by_6s": 23809,
+      "total_full": 487105,
+      "after6_pct": 95.1,
+      "last_full_increase": 36.136
+    },
+    {
+      "run": 51731513985,
+      "profile": "h3166",
+      "scope": "budget",
+      "full_by_6s": 14940,
+      "total_full": 431570,
+      "after6_pct": 96.5,
+      "last_full_increase": 35.15
+    },
+    {
+      "run": 51731513985,
+      "profile": "h3166",
+      "scope": "off",
+      "full_by_6s": 21639,
+      "total_full": 438178,
+      "after6_pct": 95.1,
+      "last_full_increase": 36.158
+    },
+    {
+      "run": 51731513985,
+      "profile": "h3166",
+      "scope": "readgate",
+      "full_by_6s": 2962,
+      "total_full": 91060,
+      "after6_pct": 96.7,
+      "last_full_increase": 36.126
+    },
+    {
+      "run": 51731513985,
+      "profile": "h3166",
+      "scope": "refresh",
+      "full_by_6s": 20327,
+      "total_full": 484966,
+      "after6_pct": 95.8,
+      "last_full_increase": 36.163
+    },
+    {
+      "run": 51731514207,
+      "profile": "a4",
+      "scope": "control",
+      "full_by_6s": 12203,
+      "total_full": 194155,
+      "after6_pct": 93.7,
+      "last_full_increase": 34.272
+    },
+    {
+      "run": 51731514207,
+      "profile": "h3166",
+      "scope": "budget",
+      "full_by_6s": 10174,
+      "total_full": 181688,
+      "after6_pct": 94.4,
+      "last_full_increase": 33.659
+    },
+    {
+      "run": 51731514207,
+      "profile": "h3166",
+      "scope": "off",
+      "full_by_6s": 12131,
+      "total_full": 201413,
+      "after6_pct": 94,
+      "last_full_increase": 35.337
+    },
+    {
+      "run": 51731514207,
+      "profile": "h3166",
+      "scope": "readgate",
+      "full_by_6s": 4359,
+      "total_full": 182498,
+      "after6_pct": 97.6,
+      "last_full_increase": 35.263
+    },
+    {
+      "run": 51731514207,
+      "profile": "h3166",
+      "scope": "refresh",
+      "full_by_6s": 11010,
+      "total_full": 205962,
+      "after6_pct": 94.7,
+      "last_full_increase": 35.294
+    }
+  ],
+  "evidence": [
+    "H3164-SOURCE-PULSE-RESULT.json",
+    "H3165-QUEUE-STARTUP-RESULT.json",
+    "H3166-CAPPED-RESULT.json",
+    "H3166-UNCAPPED-RESULT.json",
+    "H3167-DEBT-PREFIX-RESULT.json",
+    "H3168-BUDGET-ANCHOR-RESULT.json",
+    "H3169-MULTIFLOW-RESULT.json"
+  ],
+  "decision": "A4 exact product restored, default off, rate 600/500 unchanged. Independent H3166 budget is best measured bounded output-watermark candidate, not a general ingress fix or selected branch default; preserve exact frozen tested source. H3169 failed business integrity and is rejected. No claimed guarantee of zero local queue overload under arbitrary input."
+}
