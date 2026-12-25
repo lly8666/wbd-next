@@ -1,1 +1,1 @@
-H3165 owner refresh/budget and queue diagnostics
+H3166 corrected owner trials and nonzero origin read budget
