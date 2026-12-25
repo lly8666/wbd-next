@@ -1,0 +1,86 @@
+name: H3199 actual Game lane flush and real ring credit P3a
+on:
+  workflow_call:
+    inputs:
+      arch: {type: string, required: true}
+      case_name: {type: string, required: true}
+permissions: {contents: read, actions: read}
+jobs:
+  compare:
+    timeout-minutes: 40
+    runs-on: ${{ inputs.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    env:
+      H3199_SOURCE: 93920ccf9c5a720924ee98d35d55db865c29fe33
+      H3199_BUILD: '51771711635'
+      ARCH: ${{ inputs.arch }}
+      CASE: ${{ inputs.case_name }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - name: Authenticate exact native bundle and fixture syntax
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = "$ARCH"
+          python3 -c 'import pathlib; compile(pathlib.Path("tools/h3199_p3a.py").read_text(),"tools/h3199_p3a.py","exec")'
+          base="repos/$GITHUB_REPOSITORY/actions"
+          mkdir -p peers/peer evidence
+          fetch_peer() {
+            local name="$1" source="$2" build="$3" id digest
+            mkdir -p "evidence/$name"
+            gh api "$base/runs/$build" | jq -e --arg sha "$source" '.head_sha==$sha and .conclusion=="success"'
+            gh api "$base/runs/$build/jobs" | jq -e --arg t "build ($ARCH)" '.jobs[] | select(.name==$t and .conclusion=="success") | .id'
+            gh api "$base/runs/$build/artifacts" | jq -er --arg n "h3154-$ARCH" '.artifacts[]|select(.name==$n and .expired==false)|[.id,.digest]|@tsv' > "evidence/$name/frozen"
+            read -r id digest < "evidence/$name/frozen"
+            timeout 90 gh api "$base/artifacts/$id/zip" > "peer-$name.zip"
+            echo "${digest#sha256:}  peer-$name.zip" | sha256sum -c -
+            unzip -p "peer-$name.zip" peer.tgz | tar -C "peers/$name" -xzf -
+            (cd "peers/$name" && sha256sum -c SHA256SUMS && jq -e --arg sha "$source" --arg a "$ARCH" '.source_sha==$sha and .architecture==$a and .build_glibc=="glibc 2.31" and .rust_native_fec_acceleration==true' manifest.json)
+          }
+          fetch_peer peer "$H3199_SOURCE" "$H3199_BUILD"
+      - name: Natural Game lane flush and real CPU observation
+        run: |
+          set -euo pipefail
+          if ! command -v nft || ! command -v ethtool || ! command -v iptables || ! command -v tc; then
+            sudo apt-get -o Acquire::Retries=1 -o Acquire::https::Timeout=15 update -qq
+            sudo apt-get install -y -qq nftables iproute2 iptables ethtool iputils-ping openssl
+          fi
+          lscpu > evidence/cpu.txt
+          lscpu -e > evidence/cpu-topology.txt
+          { uname -a; nproc; grep -E 'Cpus_allowed_list|Mems_allowed_list' /proc/self/status; cat /sys/fs/cgroup/cpu.max /sys/fs/cgroup/cpuset.cpus.effective 2>/dev/null || true; } > evidence/runner.txt
+          cat /proc/pressure/cpu > evidence/pressure-before.txt
+          trap 'sudo chown -R "$(id -u):$(id -g)" evidence' EXIT
+          replicate="$(cat ".github/h3199/$ARCH.txt")"
+          [[ "$replicate" =~ ^[12]$ ]]
+          offset=0; if [[ "$ARCH" == aarch64 ]]; then offset=1; fi
+          reverse=0; if (( (replicate+offset)%2==0 )); then reverse=1; fi
+          echo "$reverse" > evidence/order.txt
+          failed=0
+          if ((reverse));then cases=(game4_fixed5 game4_fixed20 game2_fixed20 game4_uncap game2_uncap game4_off20 game2_off20);else cases=(game2_off20 game4_off20 game2_uncap game4_uncap game2_fixed20 game4_fixed20 game4_fixed5);fi
+          for scope in "${cases[@]}";do
+            udp=2;rate=20;ge=0;mode=game2;arms=(on)
+            case "$scope" in
+              game2_off20) ;;
+              game4_off20) mode=game4; if ((reverse));then arms=(on off);else arms=(off on);fi;;
+              game2_uncap) rate=0;;
+              game4_uncap) mode=game4;rate=0;;
+              game2_fixed20) mode=game2-fec;ge=20;;
+              game4_fixed20) mode=game4-fec;ge=20; if ((reverse));then arms=(off on);else arms=(on off);fi;;
+              game4_fixed5) mode=game4-fec;ge=20;rate=5;;
+              *) exit 1;;
+            esac
+            for arm in "${arms[@]}";do
+              obs=0; if [[ "$arm" == on ]];then obs=1;fi
+              mkdir -p "evidence/$arm/$scope"
+              test ! -e linux-plan029-public-bundle
+              ln -s peers/peer linux-plan029-public-bundle
+              sudo env -u WBD_M0_NATIVE_PACE_MBPS -u WBD_M0_BBR1_INITIAL_600M PRODUCT_SOURCE="$H3199_SOURCE" GITHUB_RUN_ID="$GITHUB_RUN_ID" DUAL_TCP_OUT="evidence/$arm/$scope" TRIAL_FLOWS=1 TRIAL_GE="$ge" TRIAL_ORDER=base TRIAL_SERVER_CORES=2 TRIAL_ALLOW_IDLE_HELPER=1 TRIAL_SHARDS=0 TRIAL_BUDGET=0 TRIAL_REAL_READY=1 TRIAL_BATCH=0 TRIAL_ALL=0 TRIAL_FAIR=0 TRIAL_DIRECTION=down TRIAL_FEC_MODE="$mode" TRIAL_RESERVE=0 TRIAL_KICK_PROFILE=1 TRIAL_GAME_OBS="$obs" H2849_MODE="$mode" H2831_DIRECTION=down H2947_UDP_MBPS="$udp" H2947_TCP_MBPS="$rate" H2953_UDP_SIZE=192 H2953_UDP_BURST=1 python3 -u tools/h3199_p3a.py || failed=1
+              rm linux-plan029-public-bundle
+            done
+          done
+          cat /proc/pressure/cpu > evidence/pressure-after.txt
+          exit "$failed"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with: {name: 'h3199-game-${{ inputs.arch }}', path: evidence/, retention-days: 7, if-no-files-found: error}
