@@ -96,12 +96,12 @@ impl Endpoint {
                     Some("80")=>Some(10_000_000),
                     Some("0")=>None,
                     _ if std::env::var_os("WBD_M0_NATIVE_PACE80").as_deref()==Some(std::ffi::OsStr::new("1"))=>Some(10_000_000),
-                    None=>Some(62_500_000),
+                    None=>Some(75_000_000),
                     _=>None,
                 }
             }else{None},
             gentle_bbr1_startup:middle&&parity&&std::env::var_os("WBD_M0_BBR1_STARTUP15").as_deref()==Some(std::ffi::OsStr::new("1")),
-            bbr_initial_pacing_rate:if middle&&((matches!(cc,CongestionKind::Bbr1)&&selected("WBD_M0_BBR1_INITIAL_600M",parity))||(matches!(cc,CongestionKind::Bbr)&&std::env::var_os("WBD_M0_BBR3_INITIAL_600M").as_deref()==Some(std::ffi::OsStr::new("1")))){Some(75_000_000)}else{None},
+            bbr_initial_pacing_rate:if middle&&matches!(cc,CongestionKind::Bbr1)&&selected("WBD_M0_BBR1_INITIAL_600M",parity){Some(87_500_000)}else if middle&&matches!(cc,CongestionKind::Bbr)&&std::env::var_os("WBD_M0_BBR3_INITIAL_600M").as_deref()==Some(std::ffi::OsStr::new("1")){Some(75_000_000)}else{None},
             native_bounded_pacing: parity || std::env::var_os("WBD_M0_BOUNDED_PACE").as_deref() == Some(std::ffi::OsStr::new("1")),
             mtu_probing: MtuProbing::Off,
             ..ConnConfig::default()

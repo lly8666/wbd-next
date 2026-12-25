@@ -1,1 +1,1 @@
-A2 real middle TCP prefix, no idle epoll handoff
+H3155 exact A1 rollback, temporary 700 Mbps seed / 600 Mbps ceiling frozen trial
