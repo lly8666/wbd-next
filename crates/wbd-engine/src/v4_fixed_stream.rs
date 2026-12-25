@@ -1060,10 +1060,12 @@ mod tests{
         assert!(!stream.h3198_actor_scope(true));
         stream.enable_max_pipeline(2).unwrap();
         assert!(stream.h3198_actor_scope(true));
-        let mut arena=Arena::new(719,64,2048,64,256*1024).unwrap();
+        let mut arena=Arena::new(719,128,2048,128,512*1024).unwrap();
         let mut src=Vec::new();
-        for i in 0..16u64{push(&mut stream,&mut arena,&vec![i as u8;1000],i*100_000,&mut src);}
-        let now=MonoNs(1_600_000);
+        // Fixed6 distributes full sources across two flights. Use the same
+        // complete real 32-input fixture as the existing qualified two-P2 test.
+        for i in 0..32u64{push(&mut stream,&mut arena,&vec![i as u8;1000],i*100_000,&mut src);}
+        let now=MonoNs(3_200_000);
         let (n,c)=stream.poll_pipeline_rows(now,4,false,|_,_,_,_|DriverProof::Staged).unwrap();
         assert_eq!((n,c),(4,0));assert!(!stream.h3198_actor_scope(true));assert!(stream.h3198_actor_scope(false));
         assert_eq!(stream.report().classes[2].r_sent,0);

@@ -13,3 +13,5 @@ Before selection, compare exact same-runner Fixed6 GE0/GE20 under original 32 li
 ```feature-impact
 {"kind":"updated","ids":["dual-rust-tcp"],"reason":"Opt-in same original 32-record frozen M4 actor trial for stable Fixed6 P2 with real per-PN proof and independent age observation; default unchanged."}
 ```
+
+Build 51771283020 native product compiled but new isolated unit setup did not reach an actually closed full FEC block: 16 interleaved inputs produced no ready rows. Correct new unit to use existing qualified 32-input/two-flight setup, no product changes. Keep failed build receipt; build and runtime still pending.
