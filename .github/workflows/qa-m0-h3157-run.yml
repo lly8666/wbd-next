@@ -1,0 +1,84 @@
+name: H3157 matched A1 A2 A4 comparison
+on:
+  workflow_call:
+    inputs:
+      arch: {type: string, required: true}
+permissions: {contents: read, actions: read}
+jobs:
+  compare:
+    timeout-minutes: 16
+    runs-on: ${{ inputs.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    env:
+      A1_SOURCE: 3c2e2ad875c7d6b55084a59bba74075940fc98d0
+      A1_BUILD: '51705219740'
+      A2_SOURCE: ae1d25e659f9785c4a2ccbb77937e85f19b0db2d
+      A2_BUILD: '51706448676'
+      A4_SOURCE: 0455cb0ee2accc4066b40439857b7d55611083cf
+      A4_BUILD: '51720655492'
+      ARCH: ${{ inputs.arch }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - name: Authenticate independent frozen native bundles
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = "$ARCH"
+          base="repos/$GITHUB_REPOSITORY/actions"
+          mkdir -p peers/{a1,a2,a4} evidence/{a1,a2,a4}
+          fetch_peer() {
+            local name="$1" source="$2" build="$3" id digest
+            gh api "$base/runs/$build" | jq -e --arg sha "$source" '.head_sha==$sha and .conclusion=="success"'
+            gh api "$base/runs/$build/jobs" | jq -e --arg t "build ($ARCH)" '.jobs[] | select(.name==$t and .conclusion=="success") | .id'
+            gh api "$base/runs/$build/artifacts" | jq -er --arg n "h3154-$ARCH" '.artifacts[]|select(.name==$n and .expired==false)|[.id,.digest]|@tsv' > "evidence/$name/frozen"
+            read -r id digest < "evidence/$name/frozen"
+            timeout 90 gh api "$base/artifacts/$id/zip" > "peer-$name.zip"
+            echo "${digest#sha256:}  peer-$name.zip" | sha256sum -c -
+            unzip -p "peer-$name.zip" peer.tgz | tar -C "peers/$name" -xzf -
+            (cd "peers/$name" && sha256sum -c SHA256SUMS && jq -e --arg sha "$source" --arg a "$ARCH" '.source_sha==$sha and .architecture==$a and .build_glibc=="glibc 2.31" and .rust_native_fec_acceleration==true' manifest.json)
+          }
+          fetch_peer a1 "$A1_SOURCE" "$A1_BUILD"
+          fetch_peer a2 "$A2_SOURCE" "$A2_BUILD"
+          fetch_peer a4 "$A4_SOURCE" "$A4_BUILD"
+      - name: Matched GE20 dual TCP download with concurrent UDP
+        run: |
+          set -euo pipefail
+          if ! command -v nft || ! command -v ethtool || ! command -v iptables || ! command -v tc; then
+            sudo apt-get -o Acquire::Retries=1 -o Acquire::https::Timeout=15 update -qq
+            sudo apt-get install -y -qq nftables iproute2 iptables ethtool iputils-ping openssl
+          fi
+          lscpu > evidence/cpu.txt
+          trap 'sudo chown -R "$(id -u):$(id -g)" evidence' EXIT
+          replicate="$(cat ".github/h3157/$ARCH-2-ge20.txt")"
+          [[ "$replicate" =~ ^[123]$ ]]
+          offset=0
+          if [[ "$ARCH" == aarch64 ]]; then offset=1; fi
+          case "$(( (replicate + offset - 1) % 3 ))" in
+            0) order="a1 a2 a4" ;;
+            1) order="a2 a4 a1" ;;
+            2) order="a4 a1 a2" ;;
+          esac
+          a1_order="base,A"
+          if (( (replicate + offset) % 2 == 0 )); then a1_order="A,base"; fi
+          printf '%s\n%s\n%s\n' "$replicate" "$order" "$a1_order" > evidence/order.txt
+          failed=0
+          for name in $order; do
+            case "$name" in
+              a1) source="$A1_SOURCE"; mode_order="$a1_order" ;;
+              a2) source="$A2_SOURCE"; mode_order="A" ;;
+              a4) source="$A4_SOURCE"; mode_order="A" ;;
+            esac
+            test ! -e linux-plan029-public-bundle
+            ln -s "peers/$name" linux-plan029-public-bundle
+            cat /proc/pressure/cpu > "evidence/$name/before.txt"
+            sudo env -u WBD_M0_NATIVE_PACE_MBPS -u WBD_M0_BBR1_INITIAL_600M PRODUCT_SOURCE="$source" GITHUB_RUN_ID="$GITHUB_RUN_ID" DUAL_TCP_OUT="evidence/$name" TRIAL_FLOWS=2 TRIAL_GE=20 TRIAL_ORDER="$mode_order" \
+              H2849_MODE=fixed H2831_DIRECTION=down H2947_UDP_MBPS=2 H2947_TCP_MBPS=0 H2953_UDP_SIZE=192 H2953_UDP_BURST=1 \
+              python3 -u tools/h3154_dual_core.py || failed=1
+            cat /proc/pressure/cpu > "evidence/$name/after.txt"
+            rm linux-plan029-public-bundle
+          done
+          exit "$failed"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with: {name: 'h3157-${{ inputs.arch }}-2-ge20', path: evidence/, retention-days: 7, if-no-files-found: error}
