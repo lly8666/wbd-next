@@ -1,0 +1,832 @@
+{
+  "schema_version": 1,
+  "result": "PASS_SCOPED_A4_GE20_DUAL_STREAM_SELECTED_OPTIONAL",
+  "scope": "Native Linux Normal Fixed6, two concurrent TCP downloads, 400ms RTT GE20 both directions and 2Mbps 192-byte UDP; 3 independent same-runner four-leg paired comparisons per ISA, original 600/500 rates. No physical, Windows, Android or default-mode claim.",
+  "sources": {
+    "a1": "3c2e2ad875c7d6b55084a59bba74075940fc98d0",
+    "a2": "ae1d25e659f9785c4a2ccbb77937e85f19b0db2d",
+    "a4": "0455cb0ee2accc4066b40439857b7d55611083cf"
+  },
+  "build_run": 51720655492,
+  "actions": 6,
+  "legs": 24,
+  "audit": "Six original ZIP SHA256/CRC, exact per-bundle SOURCE summary and per-leg JSON membership, exact TCP bytes/hash/EOF, valid own Stop, UDP receiver socket drops zero and raw server admission counters; all 24 valid. Paired comparisons only.",
+  "runs": [
+    {
+      "arch": "x86",
+      "rep": 1,
+      "run": 51721136120,
+      "id": 17822634757,
+      "digest": "sha256:c8e7e36288b2210a5ce57fd731799bc09b120c15805aff9a8133f6418180682e",
+      "order": [
+        "1",
+        "a1 a2 a4",
+        "base,A"
+      ],
+      "rows": [
+        {
+          "src": "a1",
+          "variant": "base",
+          "mbps": 211.85516333333334,
+          "udp_missing": 52,
+          "udp_sent": 46875,
+          "udp_loss_pct": 0.11093333333333333,
+          "udp_p99_ms": 222.369448,
+          "server_cpu_s_gib": 40.53019742410529,
+          "total_cpu_s_gib": 70.83274245451707,
+          "peak": 181,
+          "capacity": 1024,
+          "tcp_refused": 0,
+          "udp_refused": 0,
+          "udp_evicted": 0,
+          "tcp_ingress_dwell_max_us": 17516,
+          "helper": null,
+          "source": "3c2e2ad875c7d6b55084a59bba74075940fc98d0",
+          "ok": true
+        },
+        {
+          "src": "a1",
+          "variant": "A",
+          "mbps": 208.8146331111111,
+          "udp_missing": 82,
+          "udp_sent": 46875,
+          "udp_loss_pct": 0.17493333333333333,
+          "udp_p99_ms": 222.219148,
+          "server_cpu_s_gib": 41.24526639739796,
+          "total_cpu_s_gib": 71.77291298546142,
+          "peak": 112,
+          "capacity": 1024,
+          "tcp_refused": 0,
+          "udp_refused": 0,
+          "udp_evicted": 0,
+          "tcp_ingress_dwell_max_us": 11592,
+          "helper": [
+            "52507",
+            null,
+            null,
+            null
+          ],
+          "source": "3c2e2ad875c7d6b55084a59bba74075940fc98d0",
+          "ok": true
+        },
+        {
+          "src": "a2",
+          "variant": "A",
+          "mbps": 228.00013488888888,
+          "udp_missing": 3680,
+          "udp_sent": 46875,
+          "udp_loss_pct": 7.850666666666666,
+          "udp_p99_ms": 268.013763,
+          "server_cpu_s_gib": 39.73804779433896,
+          "total_cpu_s_gib": 69.18378895688744,
+          "peak": 1016,
+          "capacity": 1024,
+          "tcp_refused": 36686,
+          "udp_refused": 2202,
+          "udp_evicted": 1415,
+          "tcp_ingress_dwell_max_us": 159819,
+          "helper": [
+            "191024",
+            "150183",
+            null,
+            null
+          ],
+          "source": "ae1d25e659f9785c4a2ccbb77937e85f19b0db2d",
+          "ok": true
+        },
+        {
+          "src": "a4",
+          "variant": "A",
+          "mbps": 225.5502771111111,
+          "udp_missing": 97,
+          "udp_sent": 46875,
+          "udp_loss_pct": 0.20693333333333333,
+          "udp_p99_ms": 223.312998,
+          "server_cpu_s_gib": 40.0124914958,
+          "total_cpu_s_gib": 69.71983034313331,
+          "peak": 219,
+          "capacity": 1024,
+          "tcp_refused": 0,
+          "udp_refused": 0,
+          "udp_evicted": 0,
+          "tcp_ingress_dwell_max_us": 37701,
+          "helper": [
+            "210251",
+            "111836",
+            "2805",
+            "429"
+          ],
+          "source": "0455cb0ee2accc4066b40439857b7d55611083cf",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "arch": "ARM",
+      "rep": 1,
+      "run": 51721136036,
+      "id": 17823053875,
+      "digest": "sha256:7cb7f64fce11451e3b703903ef1bffdd2167adaf71c0770da5a71a700077ef41",
+      "order": [
+        "1",
+        "a2 a4 a1",
+        "A,base"
+      ],
+      "rows": [
+        {
+          "src": "a1",
+          "variant": "A",
+          "mbps": 457.587224,
+          "udp_missing": 42,
+          "udp_sent": 46875,
+          "udp_loss_pct": 0.0896,
+          "udp_p99_ms": 217.320452,
+          "server_cpu_s_gib": 19.57778686739646,
+          "total_cpu_s_gib": 36.42689083894411,
+          "peak": 174,
+          "capacity": 1024,
+          "tcp_refused": 0,
+          "udp_refused": 0,
+          "udp_evicted": 0,
+          "tcp_ingress_dwell_max_us": 7682,
+          "helper": [
+            "177338",
+            null,
+            null,
+            null
+          ],
+          "source": "3c2e2ad875c7d6b55084a59bba74075940fc98d0",
+          "ok": true
+        },
+        {
+          "src": "a1",
+          "variant": "base",
+          "mbps": 434.1997455555555,
+          "udp_missing": 37,
+          "udp_sent": 46875,
+          "udp_loss_pct": 0.07893333333333333,
+          "udp_p99_ms": 219.380563,
+          "server_cpu_s_gib": 19.28592850213103,
+          "total_cpu_s_gib": 36.26077786252625,
+          "peak": 181,
+          "capacity": 1024,
+          "tcp_refused": 0,
+          "udp_refused": 0,
+          "udp_evicted": 0,
+          "tcp_ingress_dwell_max_us": 5516,
+          "helper": null,
+          "source": "3c2e2ad875c7d6b55084a59bba74075940fc98d0",
+          "ok": true
+        },
+        {
+          "src": "a2",
+          "variant": "A",
+          "mbps": 499.9912006666667,
+          "udp_missing": 36,
+          "udp_sent": 46875,
+          "udp_loss_pct": 0.0768,
+          "udp_p99_ms": 218.657322,
+          "server_cpu_s_gib": 18.680343179697452,
+          "total_cpu_s_gib": 34.96288295200345,
+          "peak": 991,
+          "capacity": 1024,
+          "tcp_refused": 0,
+          "udp_refused": 0,
+          "udp_evicted": 0,
+          "tcp_ingress_dwell_max_us": 2002,
+          "helper": [
+            "896454",
+            "458960",
+            null,
+            null
+          ],
+          "source": "ae1d25e659f9785c4a2ccbb77937e85f19b0db2d",
+          "ok": true
+        },
+        {
+          "src": "a4",
+          "variant": "A",
+          "mbps": 475.80408088888885,
+          "udp_missing": 28,
+          "udp_sent": 46875,
+          "udp_loss_pct": 0.05973333333333333,
+          "udp_p99_ms": 216.496588,
+          "server_cpu_s_gib": 18.987026314264277,
+          "total_cpu_s_gib": 35.299687095108325,
+          "peak": 191,
+          "capacity": 1024,
+          "tcp_refused": 0,
+          "udp_refused": 0,
+          "udp_evicted": 0,
+          "tcp_ingress_dwell_max_us": 11956,
+          "helper": [
+            "857499",
+            "396315",
+            "335",
+            "2736"
+          ],
+          "source": "0455cb0ee2accc4066b40439857b7d55611083cf",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "arch": "x86",
+      "rep": 2,
+      "run": 51721143647,
+      "id": 17822518990,
+      "digest": "sha256:7382d3a79cef9fcff29d3d1689aab679d4f9a229a93bac5da9d51c1f73289818",
+      "order": [
+        "2",
+        "a2 a4 a1",
+        "A,base"
+      ],
+      "rows": [
+        {
+          "src": "a1",
+          "variant": "A",
+          "mbps": 232.49906444444443,
+          "udp_missing": 75,
+          "udp_sent": 46875,
+          "udp_loss_pct": 0.16,
+          "udp_p99_ms": 224.390769,
+          "server_cpu_s_gib": 35.67300954551152,
+          "total_cpu_s_gib": 60.29825602401975,
+          "peak": 128,
+          "capacity": 1024,
+          "tcp_refused": 0,
+          "udp_refused": 0,
+          "udp_evicted": 0,
+          "tcp_ingress_dwell_max_us": 11696,
+          "helper": [
+            "57926",
+            null,
+            null,
+            null
+          ],
+          "source": "3c2e2ad875c7d6b55084a59bba74075940fc98d0",
+          "ok": true
+        },
+        {
+          "src": "a1",
+          "variant": "base",
+          "mbps": 227.4520504444444,
+          "udp_missing": 90,
+          "udp_sent": 46875,
+          "udp_loss_pct": 0.192,
+          "udp_p99_ms": 217.975242,
+          "server_cpu_s_gib": 34.87724032205458,
+          "total_cpu_s_gib": 59.701688333878344,
+          "peak": 138,
+          "capacity": 1024,
+          "tcp_refused": 0,
+          "udp_refused": 0,
+          "udp_evicted": 0,
+          "tcp_ingress_dwell_max_us": 10538,
+          "helper": null,
+          "source": "3c2e2ad875c7d6b55084a59bba74075940fc98d0",
+          "ok": true
+        },
+        {
+          "src": "a2",
+          "variant": "A",
+          "mbps": 259.71355155555557,
+          "udp_missing": 1037,
+          "udp_sent": 46875,
+          "udp_loss_pct": 2.212266666666667,
+          "udp_p99_ms": 228.691772,
+          "server_cpu_s_gib": 33.691309335120884,
+          "total_cpu_s_gib": 57.509707509766784,
+          "peak": 1016,
+          "capacity": 1024,
+          "tcp_refused": 9291,
+          "udp_refused": 500,
+          "udp_evicted": 463,
+          "tcp_ingress_dwell_max_us": 143812,
+          "helper": [
+            "247562",
+            "190474",
+            null,
+            null
+          ],
+          "source": "ae1d25e659f9785c4a2ccbb77937e85f19b0db2d",
+          "ok": true
+        },
+        {
+          "src": "a4",
+          "variant": "A",
+          "mbps": 251.66332177777778,
+          "udp_missing": 64,
+          "udp_sent": 46875,
+          "udp_loss_pct": 0.13653333333333334,
+          "udp_p99_ms": 223.863846,
+          "server_cpu_s_gib": 34.755045785269445,
+          "total_cpu_s_gib": 59.482495813311,
+          "peak": 252,
+          "capacity": 1024,
+          "tcp_refused": 0,
+          "udp_refused": 0,
+          "udp_evicted": 0,
+          "tcp_ingress_dwell_max_us": 31852,
+          "helper": [
+            "236415",
+            "126855",
+            "2475",
+            "485"
+          ],
+          "source": "0455cb0ee2accc4066b40439857b7d55611083cf",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "arch": "ARM",
+      "rep": 2,
+      "run": 51721143604,
+      "id": 17823293737,
+      "digest": "sha256:38349bdaa946340ec16f2b260718da80b445cab7e4fb56fc4f9cdbdb132f21e0",
+      "order": [
+        "2",
+        "a4 a1 a2",
+        "base,A"
+      ],
+      "rows": [
+        {
+          "src": "a1",
+          "variant": "base",
+          "mbps": 226.07888400000002,
+          "udp_missing": 69,
+          "udp_sent": 46875,
+          "udp_loss_pct": 0.1472,
+          "udp_p99_ms": 221.87221,
+          "server_cpu_s_gib": 36.191780779735424,
+          "total_cpu_s_gib": 65.29206476966722,
+          "peak": 162,
+          "capacity": 1024,
+          "tcp_refused": 0,
+          "udp_refused": 0,
+          "udp_evicted": 0,
+          "tcp_ingress_dwell_max_us": 8340,
+          "helper": null,
+          "source": "3c2e2ad875c7d6b55084a59bba74075940fc98d0",
+          "ok": true
+        },
+        {
+          "src": "a1",
+          "variant": "A",
+          "mbps": 248.65344,
+          "udp_missing": 76,
+          "udp_sent": 46875,
+          "udp_loss_pct": 0.16213333333333332,
+          "udp_p99_ms": 218.107467,
+          "server_cpu_s_gib": 36.219277057009066,
+          "total_cpu_s_gib": 65.40845785492428,
+          "peak": 165,
+          "capacity": 1024,
+          "tcp_refused": 0,
+          "udp_refused": 0,
+          "udp_evicted": 0,
+          "tcp_ingress_dwell_max_us": 7518,
+          "helper": [
+            "77052",
+            null,
+            null,
+            null
+          ],
+          "source": "3c2e2ad875c7d6b55084a59bba74075940fc98d0",
+          "ok": true
+        },
+        {
+          "src": "a2",
+          "variant": "A",
+          "mbps": 258.47866844444445,
+          "udp_missing": 1939,
+          "udp_sent": 46875,
+          "udp_loss_pct": 4.136533333333333,
+          "udp_p99_ms": 232.749511,
+          "server_cpu_s_gib": 34.78650813621841,
+          "total_cpu_s_gib": 62.94825834159042,
+          "peak": 1016,
+          "capacity": 1024,
+          "tcp_refused": 47933,
+          "udp_refused": 1536,
+          "udp_evicted": 318,
+          "tcp_ingress_dwell_max_us": 210333,
+          "helper": [
+            "205496",
+            "185533",
+            null,
+            null
+          ],
+          "source": "ae1d25e659f9785c4a2ccbb77937e85f19b0db2d",
+          "ok": true
+        },
+        {
+          "src": "a4",
+          "variant": "A",
+          "mbps": 270.2210271111111,
+          "udp_missing": 50,
+          "udp_sent": 46875,
+          "udp_loss_pct": 0.10666666666666667,
+          "udp_p99_ms": 220.772837,
+          "server_cpu_s_gib": 34.24328511179296,
+          "total_cpu_s_gib": 62.99415141934532,
+          "peak": 262,
+          "capacity": 1024,
+          "tcp_refused": 0,
+          "udp_refused": 0,
+          "udp_evicted": 0,
+          "tcp_ingress_dwell_max_us": 24423,
+          "helper": [
+            "245095",
+            "147263",
+            "2638",
+            "439"
+          ],
+          "source": "0455cb0ee2accc4066b40439857b7d55611083cf",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "arch": "x86",
+      "rep": 3,
+      "run": 51721150107,
+      "id": 17822997674,
+      "digest": "sha256:a3ebb22e1ad290c2f401e8df8272f0755c83beddbf856c42df764f3edd41c5e2",
+      "order": [
+        "3",
+        "a4 a1 a2",
+        "base,A"
+      ],
+      "rows": [
+        {
+          "src": "a1",
+          "variant": "base",
+          "mbps": 147.03821444444446,
+          "udp_missing": 67,
+          "udp_sent": 46875,
+          "udp_loss_pct": 0.14293333333333333,
+          "udp_p99_ms": 219.398439,
+          "server_cpu_s_gib": 59.32276980867511,
+          "total_cpu_s_gib": 105.27354037010387,
+          "peak": 129,
+          "capacity": 1024,
+          "tcp_refused": 0,
+          "udp_refused": 0,
+          "udp_evicted": 0,
+          "tcp_ingress_dwell_max_us": 8884,
+          "helper": null,
+          "source": "3c2e2ad875c7d6b55084a59bba74075940fc98d0",
+          "ok": true
+        },
+        {
+          "src": "a1",
+          "variant": "A",
+          "mbps": 149.11180199999998,
+          "udp_missing": 48,
+          "udp_sent": 46875,
+          "udp_loss_pct": 0.1024,
+          "udp_p99_ms": 220.547258,
+          "server_cpu_s_gib": 61.08604526053786,
+          "total_cpu_s_gib": 107.5021841971435,
+          "peak": 87,
+          "capacity": 1024,
+          "tcp_refused": 0,
+          "udp_refused": 0,
+          "udp_evicted": 0,
+          "tcp_ingress_dwell_max_us": 7703,
+          "helper": [
+            "23251",
+            null,
+            null,
+            null
+          ],
+          "source": "3c2e2ad875c7d6b55084a59bba74075940fc98d0",
+          "ok": true
+        },
+        {
+          "src": "a2",
+          "variant": "A",
+          "mbps": 159.27759977777777,
+          "udp_missing": 2752,
+          "udp_sent": 46875,
+          "udp_loss_pct": 5.870933333333333,
+          "udp_p99_ms": 295.582351,
+          "server_cpu_s_gib": 57.87994156581667,
+          "total_cpu_s_gib": 101.76081442451644,
+          "peak": 1016,
+          "capacity": 1024,
+          "tcp_refused": 5729,
+          "udp_refused": 966,
+          "udp_evicted": 1455,
+          "tcp_ingress_dwell_max_us": 210471,
+          "helper": [
+            "184975",
+            "136023",
+            null,
+            null
+          ],
+          "source": "ae1d25e659f9785c4a2ccbb77937e85f19b0db2d",
+          "ok": true
+        },
+        {
+          "src": "a4",
+          "variant": "A",
+          "mbps": 161.77987777777776,
+          "udp_missing": 22,
+          "udp_sent": 46875,
+          "udp_loss_pct": 0.046933333333333334,
+          "udp_p99_ms": 223.774786,
+          "server_cpu_s_gib": 58.53126216013609,
+          "total_cpu_s_gib": 104.13633615878119,
+          "peak": 206,
+          "capacity": 1024,
+          "tcp_refused": 0,
+          "udp_refused": 0,
+          "udp_evicted": 0,
+          "tcp_ingress_dwell_max_us": 32040,
+          "helper": [
+            "130277",
+            "81888",
+            "3419",
+            "114"
+          ],
+          "source": "0455cb0ee2accc4066b40439857b7d55611083cf",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "arch": "ARM",
+      "rep": 3,
+      "run": 51721150080,
+      "id": 17823336807,
+      "digest": "sha256:329d9daad6e741048e31b8923840eb842e852f2a12337b50d8d1a1ea6936f679",
+      "order": [
+        "3",
+        "a1 a2 a4",
+        "A,base"
+      ],
+      "rows": [
+        {
+          "src": "a1",
+          "variant": "A",
+          "mbps": 249.9191711111111,
+          "udp_missing": 57,
+          "udp_sent": 46875,
+          "udp_loss_pct": 0.1216,
+          "udp_p99_ms": 217.589202,
+          "server_cpu_s_gib": 34.55603236177953,
+          "total_cpu_s_gib": 62.97671821346604,
+          "peak": 160,
+          "capacity": 1024,
+          "tcp_refused": 0,
+          "udp_refused": 0,
+          "udp_evicted": 0,
+          "tcp_ingress_dwell_max_us": 8297,
+          "helper": [
+            "78421",
+            null,
+            null,
+            null
+          ],
+          "source": "3c2e2ad875c7d6b55084a59bba74075940fc98d0",
+          "ok": true
+        },
+        {
+          "src": "a1",
+          "variant": "base",
+          "mbps": 247.39091377777777,
+          "udp_missing": 45,
+          "udp_sent": 46875,
+          "udp_loss_pct": 0.096,
+          "udp_p99_ms": 218.318825,
+          "server_cpu_s_gib": 34.6687048041533,
+          "total_cpu_s_gib": 63.746574375543304,
+          "peak": 124,
+          "capacity": 1024,
+          "tcp_refused": 0,
+          "udp_refused": 0,
+          "udp_evicted": 0,
+          "tcp_ingress_dwell_max_us": 3261,
+          "helper": null,
+          "source": "3c2e2ad875c7d6b55084a59bba74075940fc98d0",
+          "ok": true
+        },
+        {
+          "src": "a2",
+          "variant": "A",
+          "mbps": 276.4984904444444,
+          "udp_missing": 1466,
+          "udp_sent": 46875,
+          "udp_loss_pct": 3.127466666666667,
+          "udp_p99_ms": 228.376625,
+          "server_cpu_s_gib": 32.95357321920819,
+          "total_cpu_s_gib": 60.94027952844184,
+          "peak": 1016,
+          "capacity": 1024,
+          "tcp_refused": 76779,
+          "udp_refused": 1225,
+          "udp_evicted": 149,
+          "tcp_ingress_dwell_max_us": 226323,
+          "helper": [
+            "197186",
+            "188978",
+            null,
+            null
+          ],
+          "source": "ae1d25e659f9785c4a2ccbb77937e85f19b0db2d",
+          "ok": true
+        },
+        {
+          "src": "a4",
+          "variant": "A",
+          "mbps": 269.5496966666667,
+          "udp_missing": 36,
+          "udp_sent": 46875,
+          "udp_loss_pct": 0.0768,
+          "udp_p99_ms": 224.241425,
+          "server_cpu_s_gib": 33.561320452470035,
+          "total_cpu_s_gib": 61.75146117911154,
+          "peak": 217,
+          "capacity": 1024,
+          "tcp_refused": 0,
+          "udp_refused": 0,
+          "udp_evicted": 0,
+          "tcp_ingress_dwell_max_us": 25699,
+          "helper": [
+            "222356",
+            "148816",
+            "3445",
+            "329"
+          ],
+          "source": "0455cb0ee2accc4066b40439857b7d55611083cf",
+          "ok": true
+        }
+      ]
+    }
+  ],
+  "summary": {
+    "pairs": [
+      {
+        "arch": "x86",
+        "rep": 1,
+        "run": 51721136120,
+        "a1_vs_base_pct": -1.4351928810147796,
+        "a2_vs_base_pct": 7.620759060827331,
+        "a4_vs_base_pct": 6.464375737791128,
+        "a4_vs_a2_pct": -1.074498389648626,
+        "a4_vs_a1_pct": 8.01459349407514,
+        "a4_cpu_vs_a2_pct": 0.6906320684936462,
+        "a4_cpu_vs_base_pct": -1.2773338429320935
+      },
+      {
+        "arch": "ARM",
+        "rep": 1,
+        "run": 51721136036,
+        "a1_vs_base_pct": 5.386340891222852,
+        "a2_vs_base_pct": 15.152347688949352,
+        "a4_vs_base_pct": 9.581842402993779,
+        "a4_vs_a2_pct": -4.837509089265534,
+        "a4_vs_a1_pct": 3.9810676376945464,
+        "a4_cpu_vs_a2_pct": 1.6417425077079884,
+        "a4_cpu_vs_base_pct": -1.5498459814041299
+      },
+      {
+        "arch": "x86",
+        "rep": 2,
+        "run": 51721143647,
+        "a1_vs_base_pct": 2.218935371274111,
+        "a2_vs_base_pct": 14.183869104750535,
+        "a4_vs_base_pct": 10.644560594650265,
+        "a4_vs_a2_pct": -3.0996571913790794,
+        "a4_vs_a1_pct": 8.242724494021637,
+        "a4_cpu_vs_a2_pct": 3.1573021979282023,
+        "a4_cpu_vs_base_pct": -0.3503560937069605
+      },
+      {
+        "arch": "ARM",
+        "rep": 2,
+        "run": 51721143604,
+        "a1_vs_base_pct": 9.985256296647304,
+        "a2_vs_base_pct": 14.331185589382356,
+        "a4_vs_base_pct": 19.52510660443241,
+        "a4_vs_a2_pct": 4.542873397380731,
+        "a4_vs_a1_pct": 8.673753763917812,
+        "a4_cpu_vs_a2_pct": -1.5615911269342586,
+        "a4_cpu_vs_base_pct": -5.383807113004712
+      },
+      {
+        "arch": "x86",
+        "rep": 3,
+        "run": 51721150107,
+        "a1_vs_base_pct": 1.4102371709219685,
+        "a2_vs_base_pct": 8.323948559615912,
+        "a4_vs_base_pct": 10.025736091145987,
+        "a4_vs_a2_pct": 1.5710168934559121,
+        "a4_vs_a1_pct": 8.49568954828792,
+        "a4_cpu_vs_a2_pct": 1.1252958740098018,
+        "a4_cpu_vs_base_pct": -1.3342391986951307
+      },
+      {
+        "arch": "ARM",
+        "rep": 3,
+        "run": 51721150080,
+        "a1_vs_base_pct": 1.0219685495823638,
+        "a2_vs_base_pct": 11.76582285185015,
+        "a4_vs_base_pct": 8.956991407046333,
+        "a4_vs_a2_pct": -2.5131398607667665,
+        "a4_vs_a1_pct": 7.854749785012727,
+        "a4_cpu_vs_a2_pct": 1.8442529106603711,
+        "a4_cpu_vs_base_pct": -3.1941901433554576
+      }
+    ],
+    "medians": {
+      "ARM": {
+        "a1_vs_base_pct": 5.386340891222852,
+        "a2_vs_base_pct": 14.331185589382356,
+        "a4_vs_base_pct": 9.581842402993779,
+        "a4_vs_a2_pct": -2.5131398607667665,
+        "a4_vs_a1_pct": 7.854749785012727,
+        "a4_cpu_vs_a2_pct": 1.6417425077079884,
+        "a4_cpu_vs_base_pct": -3.1941901433554576
+      },
+      "x86": {
+        "a1_vs_base_pct": 1.4102371709219685,
+        "a2_vs_base_pct": 8.323948559615912,
+        "a4_vs_base_pct": 10.025736091145987,
+        "a4_vs_a2_pct": -1.074498389648626,
+        "a4_vs_a1_pct": 8.242724494021637,
+        "a4_cpu_vs_a2_pct": 1.1252958740098018,
+        "a4_cpu_vs_base_pct": -1.2773338429320935
+      },
+      "all": {
+        "a1_vs_base_pct": 1.8145862710980398,
+        "a2_vs_base_pct": 12.974845978300342,
+        "a4_vs_base_pct": 9.803789247069883,
+        "a4_vs_a2_pct": -1.7938191252076963,
+        "a4_vs_a1_pct": 8.128658994048388,
+        "a4_cpu_vs_a2_pct": 1.383519190858895,
+        "a4_cpu_vs_base_pct": -1.4420425900496303
+      }
+    },
+    "admission": {
+      "a1": {
+        "udp_refused": 0,
+        "udp_evicted": 0,
+        "tcp_refused": 0,
+        "missing": 740,
+        "sent": 562500,
+        "peak_min": 87,
+        "peak_max": 181,
+        "dwell_max_us": 17516,
+        "udp_loss_range": [
+          0.07893333333333333,
+          0.192
+        ],
+        "udp_p99_range": [
+          217.320452,
+          224.390769
+        ]
+      },
+      "a2": {
+        "udp_refused": 6429,
+        "udp_evicted": 3800,
+        "tcp_refused": 176418,
+        "missing": 10910,
+        "sent": 281250,
+        "peak_min": 991,
+        "peak_max": 1016,
+        "dwell_max_us": 226323,
+        "udp_loss_range": [
+          0.0768,
+          7.850666666666666
+        ],
+        "udp_p99_range": [
+          218.657322,
+          295.582351
+        ]
+      },
+      "a4": {
+        "udp_refused": 0,
+        "udp_evicted": 0,
+        "tcp_refused": 0,
+        "missing": 297,
+        "sent": 281250,
+        "peak_min": 191,
+        "peak_max": 262,
+        "dwell_max_us": 37701,
+        "udp_loss_range": [
+          0.046933333333333334,
+          0.20693333333333333
+        ],
+        "udp_p99_range": [
+          216.496588,
+          224.241425
+        ]
+      }
+    }
+  },
+  "decision": "A4 removes A2 local admission regression in observed target: all 6 A4 legs UDP refused/evicted and TCP refused zero, peak191–262, max sampled ingress dwell37.701ms. Paired median TCP +9.80% vs base, +8.13% vs A1 A, -1.79% vs A2; 6/6 A4 vs base positive. CPU/GiB median -1.44% vs base. Select A4 only as optional scoped experiment; retain original rates and mode default off. Broader anchors separate."
+}

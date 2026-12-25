@@ -31,7 +31,7 @@
     "H3154": "Off; A2 reverted to exact A1 product code. H3155 6/6 paired Actions, 24/24 legs, zero server UDP admission refusal/eviction; no physical/default-mode promotion.",
     "H3155": "Original Middle BBR1 seed600 / default ceiling500 Mbps retained. 700/600 judged not selected (paired A1 median throughput +0.27%, server CPU/GiB +1.25%). Evidence H3155-A1-RATE-RESULT.json.",
     "H3156": "A3 not selected: 6/6 scoped Actions, one residual local admission failure; median TCP vs A2 -3.78%. H3156-A3-RESULT.json.",
-    "H3157": "Off. A4 optional A2 variation avoids generating a second ready batch when ingress already supplied an output batch, and uses actual backlog hysteresis on existing mailbox. No queue/rate/wire/crypto changes; paired proof pending."
+    "H3157": "Off; A4 selected optional Linux Normal GE20 dual-flow experiment: 6/6 Actions, 0 local TCP/UDP refusals and UDP evictions, paired median TCP +9.80% vs base and -1.79% vs A2. Original 600/500 retained. H3157-A4-RESULT.json; broader anchors pending."
   },
   "usage": {
     "cli": "Linux client auto-IP, server verified lease routing. Native Rust TCP is the only public business TCP path in all modes. No tcp-proxy-cc/port; --dual-rust-tcp=false retired.",

@@ -1,0 +1,11 @@
+name: H3158 x86_64 1 TCP GE0 A2 A4 anchor
+on:
+  push:
+    branches: [experiment/m0-win-android-integration-h3085]
+    paths: [.github/h3158/x86_64-1-ge0.txt]
+permissions: {contents: read, actions: read}
+jobs:
+  test:
+    if: contains(github.event.head_commit.message, '[h3158-test]')
+    uses: ./.github/workflows/qa-m0-h3158-run.yml
+    with: {arch: x86_64, flows: 1, ge: 0}
