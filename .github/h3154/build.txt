@@ -1,1 +1,1 @@
-H3206 lab shared endpoint reserve128 and independent native receive/inner checksum exact
+H3207 Normal Linux Android client A4 and pin-only trial

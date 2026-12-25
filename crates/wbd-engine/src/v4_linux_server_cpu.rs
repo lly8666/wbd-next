@@ -63,6 +63,16 @@ impl ServerCpuPool {
             &&std::env::var_os("WBD_M0_NATIVE_M4_CLOCK").as_deref()!=Some(std::ffi::OsStr::new("0"));
         self.reserve_with_helper(lease,want_helper)
     }
+    // Independent opt-in client trial: same bounded driver/owner contract
+    // on Linux/Android. Pin-only isolates the scheduler placement cost.
+    pub(crate) fn reserve_client(&self,lease:[u8;4])->Option<Arc<ServerCpu>>{
+        let choice=std::env::var("WBD_H3207_A4_CLIENT").ok()?;
+        if !cfg!(any(target_os="linux",target_os="android"))||!matches!(choice.as_str(),"1"|"pin")
+            ||std::env::var_os("WBD_M0_DUAL_RUST_TCP").as_deref()!=Some(std::ffi::OsStr::new("1"))
+            ||std::env::var_os("WBD_M0_LINUX_PARITY").as_deref()==Some(std::ffi::OsStr::new("0"))
+            ||std::env::var_os("WBD_M0_NATIVE_M4_CLOCK").as_deref()==Some(std::ffi::OsStr::new("0")){return None}
+        Some(self.reserve_with_helper(lease,choice=="1"&&owner_split_mode_is("A")))
+    }
     // Game has a separate inline owner pipeline, never reserve its A4 seat.
     pub(crate) fn reserve_game(&self,lease:[u8;4])->Arc<ServerCpu>{
         self.reserve_with_helper(lease,false)
@@ -129,7 +139,8 @@ pub(crate) struct ServerCpu {
 
 impl ServerCpu {
     pub(super) fn helper(self:&Arc<Self>,mode:&str)->Option<impl FnOnce()->bool+Send+'static>{
-        if !cfg!(target_os="linux")||self.allowed<2||!owner_split_mode_is(mode){return None}
+        let platform=cfg!(target_os="linux")||(cfg!(target_os="android")&&mode=="A"&&std::env::var_os("WBD_H3207_A4_CLIENT").as_deref()==Some(std::ffi::OsStr::new("1")));
+        if !platform||self.allowed<2||!owner_split_mode_is(mode){return None}
         let mask=self.mask.clone()?;
         let main=self.cpu?;
         let managed=mode=="A";
@@ -232,8 +243,8 @@ impl WorkerCpu {
         // Go and Rust share the diagnostics FD. Format first, so a single
         // short write cannot be torn by a concurrent FEC/admission log.
         let line = format!(
-            "WBD_LINUX_SERVER_CPU phase={} lease={}/32 generation={} carrier={} worker=tx tid={} allowed={} chosen_cpu={} actual_cpu={} status={} errno={}\n",
-            phase, Ipv4Addr::from(self.owner.lease), self.generation, self.carrier,
+            "{} phase={} lease={}/32 generation={} carrier={} worker=tx tid={} allowed={} chosen_cpu={} actual_cpu={} status={} errno={}\n",
+            if self.carrier=="normal-client"{"H3207_NATIVE_CLIENT_CPU"}else{"WBD_LINUX_SERVER_CPU"},phase, Ipv4Addr::from(self.owner.lease), self.generation, self.carrier,
             self.tid, self.owner.allowed, self.owner.cpu.map_or(-1, |cpu| cpu as i32),
             linux_cpu_affinity::current_cpu(), self.status, self.errno,
         );

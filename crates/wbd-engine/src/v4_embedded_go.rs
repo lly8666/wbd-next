@@ -6124,7 +6124,7 @@ pub extern "C" fn wbd_m0_embedded_go_shared_tun_bind(
         router:router_handle,generation:e.generation,ip,authenticated_lease:lease,
         alive:Arc::new(AtomicBool::new(true)),
         sender,receiver:Some(receiver),native_tcp:None,
-        tx_cpu:e.server_side.then(||router.cpu_pool.reserve(lease)),qos_small:e.qos_small,publish_pending:false,
+        tx_cpu:if e.server_side{Some(router.cpu_pool.reserve(lease))}else{router.cpu_pool.reserve_client(lease)},qos_small:e.qos_small,publish_pending:false,
     });
     // Cold bind itself is not active authority. The exact native loop's
     // successful startup publishes this mapping atomically. Server uses
@@ -9997,7 +9997,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
     let Ok(tx)=thread::Builder::new().name("wbd-original-m4-tx".into())
         .spawn(move||{
             let p1_cpu=tx_cpu.clone();
-            let mut cpu=tx_cpu.clone().map(|a|a.pin(generation,"normal"));
+            let mut cpu=tx_cpu.clone().map(|a|a.pin(generation,if tx_server_side{"normal"}else{"normal-client"}));
             let split_role=tx_cpu.clone();
             let mut split=if cpu.as_ref().is_some_and(|c|c.independent_helper_eligible()){
                 tx_cpu.as_ref().and_then(|c|c.helper("A")).and_then(start_owner_helper)
@@ -11122,6 +11122,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                 // not let a new ACK race the corresponding carrier receipts.
                 // Keep any first non-TCP item at the existing FIFO head.
                 let overlap=split.as_ref().filter(|_|!p1_deferred_service&&!child_m4_borrowed&&split_budget>0&&tx_pending.len()>=8
+                    &&(tx_server_side||local_ready.is_empty())
                     &&tcp_out.len()<32&&native_tcp_owner.as_ref().is_some_and(|o|!o.shards_active()));
                 if let Some(helper)=overlap{
                     for _ in 0..split_budget{
