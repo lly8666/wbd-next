@@ -136,6 +136,7 @@ def measure(idx,variant,certs):
     return row
 
 def main():
+    os.umask(0o077)  # owner-only ephemeral identity and TLS input
     assert len(MASK)>=4 and N in (1,2) and GE in (0,20)
     assert app.UDP_SIZE==192 and app.UDP_RATE==2000000
     m=json.loads((ROOT/"manifest.json").read_text())
