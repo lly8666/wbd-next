@@ -4768,6 +4768,7 @@ impl SharedTunSession{
             .get(&self.ip).and_then(|r|r.native_tcp.clone())
             .filter(|tcp|tcp.epoch==epoch);
         let logical=if let Some(tcp)=existing{
+            if tcp.failed(){return Err(BAD_STAGE)}
             // Authenticated same epoch and existing protected lease route.
             // No new business owner, receiver or socket on a lane candidate.
             self.sender=tcp.sender.clone();
@@ -4777,6 +4778,7 @@ impl SharedTunSession{
         }else{
             let wake=NativeTcpWake::new().map_err(|_|INVALID)?;
             let mut owner=NativeTcpOwner::new(server,mtu,mtu,Arc::clone(&wake)).map_err(|_|INVALID)?;
+            if carrier=="normal"{owner.enable_normal_shards_if_configured().map_err(|_|INVALID)?;}
             owner.bind_private_peer(self.authenticated_lease);
             let ingress=self.receiver.take().ok_or(BAD_STAGE)?;
             // Same total admission capacity, two existing producers. Lab only.

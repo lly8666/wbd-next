@@ -143,17 +143,21 @@ pub(crate) struct Owner{
     // One current ready flow; reconcile before M4/service, not per input.
     pending_refresh:Option<u64>,
     secondary:Option<Box<Owner>>,shard_index:u8,id_stride:u64,
-    shard_ready_jobs:u64,shard_ack_jobs:u64,shard_ack_inputs:u64,shard_serial_inputs:u64,shard_overlap_jobs:u64,shard_overlap_ns:u64,shard_join_peak:u64,shard_output_peak:usize,shard_flows_peak:[usize;2],
+    shard_ready_jobs:u64,shard_ack_jobs:u64,shard_ack_inputs:u64,shard_serial_inputs:u64,shard_overlap_jobs:u64,shard_overlap_ns:u64,shard_join_peak:u64,shard_output_peak:usize,shard_flows_peak:[usize;2],shard_actual_ready:u64,shard_actual_due:u64,shard_wake_only:u64,
     parallel_ack:bool,budget:bool,ingress_debt:bool,parallel_poisoned:bool,
     parallel_jobs:u64,parallel_inputs:u64,parallel_fallback:u64,parallel_overlap_jobs:u64,parallel_overlap_ns:u64,
     parallel_main_ns:u64,parallel_helper_ns:u64,parallel_join_max_ns:u64,parallel_output_peak:usize,parallel_distinct_peak:usize,budget_turns:u64,budget_early:u64,
 }
 impl Owner{
     pub(crate) fn new(server:bool,local_mtu:u16,middle_mtu:u16,wake:Arc<Wake>)->io::Result<Self>{
-        let enabled=server&&cfg!(target_os="linux")&&std::env::var_os("WBD_H3174_SHARDS").as_deref()==Some(std::ffi::OsStr::new("1"))&&std::env::var_os("WBD_H3154").as_deref()==Some(std::ffi::OsStr::new("A"));
-        let mut root=Self::new_lane(server,local_mtu,middle_mtu,wake.clone())?;
-        if enabled{root.enable_second_shard(local_mtu,middle_mtu)?;}
-        Ok(root)
+        Self::new_lane(server,local_mtu,middle_mtu,wake)
+    }
+    // Called only from the authenticated Normal attach path, not Game.
+    pub(crate) fn enable_normal_shards_if_configured(&mut self)->io::Result<()>{
+        if self.client.is_none()&&cfg!(target_os="linux")&&std::env::var_os("WBD_H3174_SHARDS").as_deref()==Some(std::ffi::OsStr::new("1"))&&std::env::var_os("WBD_H3154").as_deref()==Some(std::ffi::OsStr::new("A")){
+            self.enable_second_shard(self.middle_mtu,self.middle_mtu)?;
+        }
+        Ok(())
     }
     fn enable_second_shard(&mut self,local_mtu:u16,middle_mtu:u16)->io::Result<()>{
         // Separate epoll readiness; only the root consumes the shared ingress wake.
@@ -171,7 +175,7 @@ impl Owner{
             local_in:Default::default(),local_out:Default::default(),middle_in:Default::default(),middle_out:Default::default(),
             probe_next:std::env::var_os("WBD_M0_ACK_PROBE").map(|_|Instant::now()),
             parity:std::env::var_os("WBD_M0_LINUX_PARITY").as_deref()!=Some(std::ffi::OsStr::new("0")),parse_scratch:Segment::default(),pending_refresh:None,
-            secondary:None,shard_index:0,id_stride:1,shard_ready_jobs:0,shard_ack_jobs:0,shard_ack_inputs:0,shard_serial_inputs:0,shard_overlap_jobs:0,shard_overlap_ns:0,shard_join_peak:0,shard_output_peak:0,shard_flows_peak:[0;2],parallel_ack,budget,ingress_debt:false,parallel_poisoned:false,
+            secondary:None,shard_index:0,id_stride:1,shard_ready_jobs:0,shard_ack_jobs:0,shard_ack_inputs:0,shard_serial_inputs:0,shard_overlap_jobs:0,shard_overlap_ns:0,shard_join_peak:0,shard_output_peak:0,shard_flows_peak:[0;2],shard_actual_ready:0,shard_actual_due:0,shard_wake_only:0,parallel_ack,budget,ingress_debt:false,parallel_poisoned:false,
             parallel_jobs:0,parallel_inputs:0,parallel_fallback:0,parallel_overlap_jobs:0,parallel_overlap_ns:0,
             parallel_main_ns:0,parallel_helper_ns:0,parallel_join_max_ns:0,parallel_output_peak:0,parallel_distinct_peak:0,budget_turns:0,budget_early:0})
     }
@@ -236,7 +240,7 @@ impl Owner{
     /// Caller is the same generation's post-authentication LINK path.
     pub(crate) fn middle(&mut self,ip:&[u8])->io::Result<ClientOutput>{
         if let Some(c)=self.client.as_mut(){return c.middle(ip)}
-        if let Some(tuple)=Self::shard_tuple(ip){
+        if let Some(tuple)=self.secondary.as_ref().and_then(|_|Self::shard_tuple(ip)){
             if self.secondary.as_ref().is_some_and(|other|other.keys.contains_key(&tuple)||(!self.keys.contains_key(&tuple)&&other.flows.len()<self.flows.len())){
                 let other=self.secondary.as_mut().unwrap();let out=other.middle(ip);
                 self.shard_flows_peak[0]=self.shard_flows_peak[0].max(self.flows.len());self.shard_flows_peak[1]=self.shard_flows_peak[1].max(other.flows.len());return out
@@ -573,8 +577,9 @@ impl Owner{
         }
         for ev in events.iter().take(n.max(0) as usize){
             let id=ev.token;let bits=ev.events;
-            if id==0{self.wake.clear();continue}
+            if id==0{self.wake.clear();if self.id_stride==2{self.shard_wake_only+=1;}continue}
             let Some(e)=self.flows.get_mut(&id)else{continue};
+            if self.id_stride==2{self.shard_actual_ready+=1;}
             let f=&mut e.flow;
             out.tunnel.extend(f.on_socket_ready(bits&(IN|RDHUP|HUP|ERR)!=0,bits&(OUT|HUP|ERR)!=0,bits&(ERR|HUP)!=0,&mut self.scratch)?);
             self.refresh(id)?;
@@ -593,6 +598,7 @@ impl Owner{
         let due:Vec<_>=self.deadlines.range(..=(now,u64::MAX)).take(due_limit).copied().collect();
         for (_,id) in due{
             let Some(e)=self.flows.get_mut(&id)else{continue};
+            if self.id_stride==2{self.shard_actual_due+=1;}
             out.tunnel.extend(e.flow.tick(now)?);
             self.refresh(id)?;
             if self.parity&&out.tunnel.len()+out.local.len()>=timer_limit{break;}
@@ -616,7 +622,7 @@ impl Drop for Owner{
                 }
             }
         }
-        if self.id_stride==2{eprintln!("H3174_SHARD_WIRE lane={} local_in={:?} local_out={:?} middle_in={:?} middle_out={:?}",self.shard_index,self.local_in,self.local_out,self.middle_in,self.middle_out);}
+        if self.id_stride==2{eprintln!("H3174_SHARD_WIRE lane={} ready={} due={} wake_events={} local_in={:?} local_out={:?} middle_in={:?} middle_out={:?}",self.shard_index,self.shard_actual_ready,self.shard_actual_due,self.shard_wake_only,self.local_in,self.local_out,self.middle_in,self.middle_out);}
         eprintln!("WBD_DUAL_TCP_WIRE role={} local_in={:?} local_out={:?} middle_in={:?} middle_out={:?}",
             "server",self.local_in,self.local_out,self.middle_in,self.middle_out);
     }
@@ -705,7 +711,11 @@ mod ready_refresh_tests{
                 if p.segment.payload.is_empty(){continue}
                 let idx=packets.iter().position(|(t,_)|t.reverse()==p.tuple).unwrap();
                 data[idx]=true;
+                let lane=if idx%2==0{&owner}else{owner.secondary.as_ref().unwrap()};
+                let expected=lane.keys[&packets[idx].0];
+                assert_eq!(owner.edt_info(&f,f.len()).map(|x|x.0),Some(expected));
                 owner.admit(false,&f,Instant::now()).unwrap();
+                assert!(owner.edt_info(&f,f.len()).is_none(),"real selected partition receipt settled");
             }
             if data.iter().all(|x|*x){break}
         }
