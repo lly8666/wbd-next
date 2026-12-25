@@ -1,0 +1,3798 @@
+{
+  "source": "5771af7a8080906a2093f94089ae97f291c6253c",
+  "build": 51771959630,
+  "runs": [
+    {
+      "rep": 1,
+      "id": 51772568949,
+      "name": "H3200 M4 real-seat variants x86_64",
+      "status": "in_progress",
+      "conclusion": null
+    },
+    {
+      "rep": 1,
+      "id": 51772568947,
+      "name": "H3200 M4 real-seat variants aarch64",
+      "status": "in_progress",
+      "conclusion": null
+    },
+    {
+      "rep": 2,
+      "id": 51772572055,
+      "name": "H3200 M4 real-seat variants x86_64",
+      "status": "in_progress",
+      "conclusion": null
+    },
+    {
+      "rep": 2,
+      "id": 51772572073,
+      "name": "H3200 M4 real-seat variants aarch64",
+      "status": "in_progress",
+      "conclusion": null
+    }
+  ],
+  "artifacts": [
+    {
+      "run": 51772568949,
+      "artifacts": [
+        {
+          "id": 17844155695,
+          "name": "h3200-m4-x86_64",
+          "size": 1541287
+        }
+      ]
+    },
+    {
+      "run": 51772568947,
+      "artifacts": [
+        {
+          "id": 17842794471,
+          "name": "h3200-m4-aarch64",
+          "size": 1543708
+        }
+      ]
+    },
+    {
+      "run": 51772572055,
+      "artifacts": [
+        {
+          "id": 17843921933,
+          "name": "h3200-m4-x86_64",
+          "size": 1536737
+        }
+      ]
+    },
+    {
+      "run": 51772572073,
+      "artifacts": [
+        {
+          "id": 17842464472,
+          "name": "h3200-m4-aarch64",
+          "size": 1559331
+        }
+      ]
+    }
+  ],
+  "rows": [
+    {
+      "run": 51772568949,
+      "cpu": "Intel(R) Xeon(R) 6975P-C",
+      "arm": "local",
+      "scope": "eight",
+      "mbps": 853.454762,
+      "p99": 1.895691,
+      "loss": 0,
+      "offer": 1302.080151537726,
+      "exact": true,
+      "cpu_gib": 22.72010232172975,
+      "main": 86.52813573883162,
+      "help": 69.189852700491,
+      "main_s": 17.73,
+      "helper_s": [
+        3.3
+      ],
+      "client_busy": {
+        "cpu2": 75.75757575757575,
+        "cpu3": 72.6828231292517
+      },
+      "gates": [
+        {
+          "seat_only": "true",
+          "local_service": "true",
+          "seat_skips": 42999,
+          "dispatch_ns": 100679561,
+          "wake_ns": 285319256,
+          "reply_ns": 216436405
+        }
+      ],
+      "m4_s": [
+        2.51
+      ],
+      "ok": true,
+      "qualification": "OFFER_AND_SOCKET_QUALIFIED",
+      "socket_drops": 0,
+      "token": [
+        [
+          0,
+          1019472,
+          0,
+          43544,
+          0
+        ],
+        [
+          1,
+          938937,
+          0,
+          40599,
+          0
+        ]
+      ],
+      "pins": [
+        [
+          0,
+          1,
+          1,
+          3955
+        ]
+      ],
+      "stats": [
+        {
+          "enabled": "true",
+          "scope_checks": 19797,
+          "scope_skip": 0,
+          "outer_skip": 42999,
+          "no_cpu": 0,
+          "no_worker": 0,
+          "busy": 0,
+          "cache_hits": 19796,
+          "cache_misses": 1,
+          "cache_resets": 1,
+          "lookup_ns": 207846,
+          "tickets": 19797,
+          "async": 19797,
+          "inline": 0,
+          "worker_faults": 0,
+          "fault_records": 0,
+          "driver_calls": 19797,
+          "driver_copied": 633504,
+          "driver_wall_ns": 2861265223,
+          "driver_cpu_ns": 2347336319,
+          "wait_ns": 1548761218,
+          "wait_max_ns": 3094359,
+          "service_checks": 24263,
+          "deferred": 19797,
+          "fenced": 19797,
+          "fallback": 0,
+          "cancel": 0,
+          "service_error": 0,
+          "service_outputs": 169088,
+          "service_cpu_ns": 1886725444,
+          "service_wall_ns": 2025889131,
+          "blocked": 159535,
+          "unblocked": 34569,
+          "pending": 2196857,
+          "overlap_jobs": 17888,
+          "overlap_ns": 1524805564,
+          "overlap_copied": 572416,
+          "service_skip": [
+            0,
+            0,
+            0,
+            0,
+            4457,
+            9,
+            0
+          ]
+        }
+      ],
+      "worker": [
+        {
+          "jobs": 19797,
+          "cpu_ns": 2522504097,
+          "failed": "false"
+        }
+      ],
+      "generations": [
+        1
+      ],
+      "tx_generations": [
+        1
+      ],
+      "udp_sent": 31250,
+      "udp_missing": 0,
+      "middle_refused": {
+        "client": null,
+        "server": null
+      }
+    },
+    {
+      "run": 51772568949,
+      "cpu": "Intel(R) Xeon(R) 6975P-C",
+      "arm": "local",
+      "scope": "high",
+      "mbps": 160.08260266666665,
+      "p99": 1.248989,
+      "loss": 0,
+      "offer": 39062.39448899229,
+      "exact": true,
+      "cpu_gib": 38.754059063046036,
+      "main": 52.1286231884058,
+      "help": 32.78786430960344,
+      "main_s": 8.39,
+      "helper_s": [
+        0.06
+      ],
+      "client_busy": {
+        "cpu2": 34.40860215053764,
+        "cpu3": 35.135609071779285
+      },
+      "gates": [
+        {
+          "seat_only": "true",
+          "local_service": "true",
+          "seat_skips": 271374,
+          "dispatch_ns": 95630859,
+          "wake_ns": 259773102,
+          "reply_ns": 276421266
+        }
+      ],
+      "m4_s": [
+        1.3
+      ],
+      "ok": true,
+      "qualification": "OFFER_AND_SOCKET_QUALIFIED",
+      "socket_drops": 0,
+      "token": [
+        [
+          0,
+          184334,
+          0,
+          13062,
+          0
+        ],
+        [
+          1,
+          183297,
+          0,
+          12781,
+          0
+        ]
+      ],
+      "pins": [
+        [
+          0,
+          1,
+          1,
+          4848
+        ]
+      ],
+      "stats": [
+        {
+          "enabled": "true",
+          "scope_checks": 11257,
+          "scope_skip": 0,
+          "outer_skip": 271374,
+          "no_cpu": 0,
+          "no_worker": 0,
+          "busy": 0,
+          "cache_hits": 11256,
+          "cache_misses": 1,
+          "cache_resets": 1,
+          "lookup_ns": 359803,
+          "tickets": 11257,
+          "async": 11257,
+          "inline": 0,
+          "worker_faults": 0,
+          "fault_records": 0,
+          "driver_calls": 11257,
+          "driver_copied": 360224,
+          "driver_wall_ns": 1413007418,
+          "driver_cpu_ns": 1220285250,
+          "wait_ns": 1518362036,
+          "wait_max_ns": 2544310,
+          "service_checks": 11260,
+          "deferred": 11257,
+          "fenced": 11257,
+          "fallback": 0,
+          "cancel": 0,
+          "service_error": 0,
+          "service_outputs": 188283,
+          "service_cpu_ns": 309439469,
+          "service_wall_ns": 342566504,
+          "blocked": 34432,
+          "unblocked": 55648,
+          "pending": 622351,
+          "overlap_jobs": 6749,
+          "overlap_ns": 216521139,
+          "overlap_copied": 215968,
+          "service_skip": [
+            0,
+            0,
+            0,
+            0,
+            3,
+            0,
+            0
+          ]
+        }
+      ],
+      "worker": [
+        {
+          "jobs": 11257,
+          "cpu_ns": 1309191076,
+          "failed": "false"
+        }
+      ],
+      "generations": [
+        1
+      ],
+      "tx_generations": [
+        1
+      ],
+      "udp_sent": 937498,
+      "udp_missing": 0,
+      "middle_refused": {
+        "client": null,
+        "server": null
+      }
+    },
+    {
+      "run": 51772568949,
+      "cpu": "Intel(R) Xeon(R) 6975P-C",
+      "arm": "local",
+      "scope": "single",
+      "mbps": 573.8288853333332,
+      "p99": 0.41235,
+      "loss": 0,
+      "offer": 1302.079320216367,
+      "exact": true,
+      "cpu_gib": 16.615983958195947,
+      "main": 46.391752577319586,
+      "help": 23.71134020618557,
+      "main_s": 10.43,
+      "helper_s": [
+        0.01
+      ],
+      "client_busy": {
+        "cpu2": 32.47236394557823,
+        "cpu3": 35.56547619047619
+      },
+      "gates": [
+        {
+          "seat_only": "true",
+          "local_service": "true",
+          "seat_skips": 74948,
+          "dispatch_ns": 0,
+          "wake_ns": 0,
+          "reply_ns": 0
+        }
+      ],
+      "m4_s": [],
+      "ok": true,
+      "qualification": "OFFER_AND_SOCKET_QUALIFIED",
+      "socket_drops": 0,
+      "token": [
+        [
+          0,
+          1319684,
+          0,
+          79510,
+          0
+        ],
+        [
+          1,
+          0,
+          0,
+          0,
+          0
+        ]
+      ],
+      "pins": [],
+      "stats": [
+        {
+          "enabled": "true",
+          "scope_checks": 0,
+          "scope_skip": 0,
+          "outer_skip": 75807,
+          "no_cpu": 0,
+          "no_worker": 0,
+          "busy": 0,
+          "cache_hits": 0,
+          "cache_misses": 0,
+          "cache_resets": 0,
+          "lookup_ns": 0,
+          "tickets": 0,
+          "async": 0,
+          "inline": 0,
+          "worker_faults": 0,
+          "fault_records": 0,
+          "driver_calls": 0,
+          "driver_copied": 0,
+          "driver_wall_ns": 0,
+          "driver_cpu_ns": 0,
+          "wait_ns": 0,
+          "wait_max_ns": 0,
+          "service_checks": 7,
+          "deferred": 0,
+          "fenced": 0,
+          "fallback": 0,
+          "cancel": 0,
+          "service_error": 0,
+          "service_outputs": 0,
+          "service_cpu_ns": 0,
+          "service_wall_ns": 0,
+          "blocked": 0,
+          "unblocked": 0,
+          "pending": 0,
+          "overlap_jobs": 0,
+          "overlap_ns": 0,
+          "overlap_copied": 0,
+          "service_skip": [
+            0,
+            0,
+            7,
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      ],
+      "worker": [],
+      "generations": [
+        1
+      ],
+      "tx_generations": [
+        1
+      ],
+      "udp_sent": 31250,
+      "udp_missing": 0,
+      "middle_refused": {
+        "client": null,
+        "server": null
+      }
+    },
+    {
+      "run": 51772568949,
+      "cpu": "Intel(R) Xeon(R) 6975P-C",
+      "arm": "ref",
+      "scope": "eight",
+      "mbps": 843.6256209999999,
+      "p99": 1.732185,
+      "loss": 0,
+      "offer": 1302.0792727448695,
+      "exact": true,
+      "cpu_gib": 22.834305899363386,
+      "main": 86.73469387755102,
+      "help": 67.74193548387098,
+      "main_s": 18.38,
+      "helper_s": [
+        4.79
+      ],
+      "client_busy": {
+        "cpu2": 77.04363219827138,
+        "cpu3": 73.84809593940669
+      },
+      "gates": [],
+      "m4_s": [],
+      "ok": true,
+      "qualification": "OFFER_AND_SOCKET_QUALIFIED",
+      "socket_drops": 0,
+      "token": [
+        [
+          0,
+          950272,
+          0,
+          50413,
+          0
+        ],
+        [
+          1,
+          978185,
+          0,
+          51248,
+          0
+        ]
+      ],
+      "pins": [],
+      "stats": [],
+      "worker": [],
+      "generations": [
+        1
+      ],
+      "tx_generations": [
+        1
+      ],
+      "udp_sent": 31250,
+      "udp_missing": 0,
+      "middle_refused": {
+        "client": null,
+        "server": null
+      }
+    },
+    {
+      "run": 51772568949,
+      "cpu": "Intel(R) Xeon(R) 6975P-C",
+      "arm": "ref",
+      "scope": "high",
+      "mbps": 160.08260266666665,
+      "p99": 1.227276,
+      "loss": 0,
+      "offer": 39062.39435412687,
+      "exact": true,
+      "cpu_gib": 38.47757046372504,
+      "main": 53.191489361702125,
+      "help": 32.25806451612904,
+      "main_s": 9.27,
+      "helper_s": [
+        0.24
+      ],
+      "client_busy": {
+        "cpu2": 34.391801075268816,
+        "cpu3": 34.78260869565217
+      },
+      "gates": [],
+      "m4_s": [],
+      "ok": true,
+      "qualification": "OFFER_AND_SOCKET_QUALIFIED",
+      "socket_drops": 0,
+      "token": [
+        [
+          0,
+          183451,
+          0,
+          10768,
+          0
+        ],
+        [
+          1,
+          183844,
+          0,
+          11466,
+          0
+        ]
+      ],
+      "pins": [],
+      "stats": [],
+      "worker": [],
+      "generations": [
+        1
+      ],
+      "tx_generations": [
+        1
+      ],
+      "udp_sent": 937500,
+      "udp_missing": 0,
+      "middle_refused": {
+        "client": null,
+        "server": null
+      }
+    },
+    {
+      "run": 51772568949,
+      "cpu": "Intel(R) Xeon(R) 6975P-C",
+      "arm": "ref",
+      "scope": "single",
+      "mbps": 573.843848,
+      "p99": 0.420173,
+      "loss": 0,
+      "offer": 1302.0795963106384,
+      "exact": true,
+      "cpu_gib": 16.52924876974899,
+      "main": 46.875,
+      "help": 22.680412371134018,
+      "main_s": 10.31,
+      "helper_s": [
+        0.01
+      ],
+      "client_busy": {
+        "cpu2": 32.98969072164949,
+        "cpu3": 36.22305529522025
+      },
+      "gates": [],
+      "m4_s": [],
+      "ok": true,
+      "qualification": "OFFER_AND_SOCKET_QUALIFIED",
+      "socket_drops": 0,
+      "token": [
+        [
+          0,
+          1320843,
+          0,
+          79498,
+          0
+        ],
+        [
+          1,
+          0,
+          0,
+          0,
+          0
+        ]
+      ],
+      "pins": [],
+      "stats": [],
+      "worker": [],
+      "generations": [
+        1
+      ],
+      "tx_generations": [
+        1
+      ],
+      "udp_sent": 31250,
+      "udp_missing": 0,
+      "middle_refused": {
+        "client": null,
+        "server": null
+      }
+    },
+    {
+      "run": 51772568949,
+      "cpu": "Intel(R) Xeon(R) 6975P-C",
+      "arm": "seat",
+      "scope": "eight",
+      "mbps": 823.1248693333333,
+      "p99": 1.405337,
+      "loss": 0,
+      "offer": 1302.0794999027776,
+      "exact": true,
+      "cpu_gib": 22.92340100881016,
+      "main": 85.41666666666666,
+      "help": 69.43071965628357,
+      "main_s": 16.46,
+      "helper_s": [
+        4.21
+      ],
+      "client_busy": {
+        "cpu2": 70.83333333333333,
+        "cpu3": 69.0688775510204
+      },
+      "gates": [
+        {
+          "seat_only": "true",
+          "local_service": "false",
+          "seat_skips": 39166,
+          "dispatch_ns": 96269063,
+          "wake_ns": 431090343,
+          "reply_ns": 124137670
+        }
+      ],
+      "m4_s": [
+        2.66
+      ],
+      "ok": true,
+      "qualification": "OFFER_AND_SOCKET_QUALIFIED",
+      "socket_drops": 0,
+      "token": [
+        [
+          0,
+          984916,
+          0,
+          44101,
+          0
+        ],
+        [
+          1,
+          908719,
+          0,
+          41668,
+          0
+        ]
+      ],
+      "pins": [
+        [
+          0,
+          1,
+          1,
+          3648
+        ]
+      ],
+      "stats": [
+        {
+          "enabled": "true",
+          "scope_checks": 21060,
+          "scope_skip": 0,
+          "outer_skip": 39166,
+          "no_cpu": 0,
+          "no_worker": 0,
+          "busy": 0,
+          "cache_hits": 21059,
+          "cache_misses": 1,
+          "cache_resets": 1,
+          "lookup_ns": 480037,
+          "tickets": 21060,
+          "async": 21060,
+          "inline": 0,
+          "worker_faults": 0,
+          "fault_records": 0,
+          "driver_calls": 21060,
+          "driver_copied": 673920,
+          "driver_wall_ns": 3163923018,
+          "driver_cpu_ns": 2501931010,
+          "wait_ns": 637839483,
+          "wait_max_ns": 5798735,
+          "service_checks": 25994,
+          "deferred": 21060,
+          "fenced": 21060,
+          "fallback": 0,
+          "cancel": 0,
+          "service_error": 0,
+          "service_outputs": 253239,
+          "service_cpu_ns": 1271883843,
+          "service_wall_ns": 3912103451,
+          "blocked": 171024,
+          "unblocked": 36928,
+          "pending": 2325901,
+          "overlap_jobs": 20604,
+          "overlap_ns": 2630146456,
+          "overlap_copied": 659328,
+          "service_skip": [
+            0,
+            0,
+            0,
+            0,
+            4929,
+            5,
+            0
+          ]
+        }
+      ],
+      "worker": [
+        {
+          "jobs": 21060,
+          "cpu_ns": 2673300711,
+          "failed": "false"
+        }
+      ],
+      "generations": [
+        1
+      ],
+      "tx_generations": [
+        1
+      ],
+      "udp_sent": 31250,
+      "udp_missing": 0,
+      "middle_refused": {
+        "client": null,
+        "server": null
+      }
+    },
+    {
+      "run": 51772568949,
+      "cpu": "Intel(R) Xeon(R) 6975P-C",
+      "arm": "seat",
+      "scope": "high",
+      "mbps": 160.08260266666665,
+      "p99": 2.451378,
+      "loss": 0,
+      "offer": 39062.39390793937,
+      "exact": true,
+      "cpu_gib": 39.388305098907885,
+      "main": 52.63157894736843,
+      "help": 34.78260869565217,
+      "main_s": 8.41,
+      "helper_s": [
+        0.43
+      ],
+      "client_busy": {
+        "cpu2": 34.04255319148937,
+        "cpu3": 35.483870967741936
+      },
+      "gates": [
+        {
+          "seat_only": "true",
+          "local_service": "false",
+          "seat_skips": 264067,
+          "dispatch_ns": 72963185,
+          "wake_ns": 347725236,
+          "reply_ns": 181676839
+        }
+      ],
+      "m4_s": [
+        1.25
+      ],
+      "ok": true,
+      "qualification": "OFFER_AND_SOCKET_QUALIFIED",
+      "socket_drops": 0,
+      "token": [
+        [
+          0,
+          183247,
+          0,
+          12642,
+          0
+        ],
+        [
+          1,
+          183688,
+          0,
+          12580,
+          0
+        ]
+      ],
+      "pins": [
+        [
+          0,
+          1,
+          1,
+          4554
+        ]
+      ],
+      "stats": [
+        {
+          "enabled": "true",
+          "scope_checks": 10739,
+          "scope_skip": 0,
+          "outer_skip": 264067,
+          "no_cpu": 0,
+          "no_worker": 0,
+          "busy": 0,
+          "cache_hits": 10738,
+          "cache_misses": 1,
+          "cache_resets": 1,
+          "lookup_ns": 166688,
+          "tickets": 10739,
+          "async": 10739,
+          "inline": 0,
+          "worker_faults": 0,
+          "fault_records": 0,
+          "driver_calls": 10739,
+          "driver_copied": 343648,
+          "driver_wall_ns": 1424768832,
+          "driver_cpu_ns": 1175401672,
+          "wait_ns": 1060176196,
+          "wait_max_ns": 2496621,
+          "service_checks": 10743,
+          "deferred": 10739,
+          "fenced": 10739,
+          "fallback": 0,
+          "cancel": 0,
+          "service_error": 0,
+          "service_outputs": 275650,
+          "service_cpu_ns": 309110674,
+          "service_wall_ns": 1051148722,
+          "blocked": 36430,
+          "unblocked": 49514,
+          "pending": 636937,
+          "overlap_jobs": 7193,
+          "overlap_ns": 576237074,
+          "overlap_copied": 230176,
+          "service_skip": [
+            0,
+            0,
+            0,
+            0,
+            4,
+            0,
+            0
+          ]
+        }
+      ],
+      "worker": [
+        {
+          "jobs": 10739,
+          "cpu_ns": 1258232406,
+          "failed": "false"
+        }
+      ],
+      "generations": [
+        1
+      ],
+      "tx_generations": [
+        1
+      ],
+      "udp_sent": 937498,
+      "udp_missing": 0,
+      "middle_refused": {
+        "client": null,
+        "server": null
+      }
+    },
+    {
+      "run": 51772568949,
+      "cpu": "Intel(R) Xeon(R) 6975P-C",
+      "arm": "seat",
+      "scope": "single",
+      "mbps": 573.8396293333333,
+      "p99": 0.407616,
+      "loss": 0,
+      "offer": 1302.0795536676592,
+      "exact": true,
+      "cpu_gib": 16.59120247578253,
+      "main": 47.1807279612876,
+      "help": 22.10526315789474,
+      "main_s": 10.39,
+      "helper_s": [
+        0.01
+      ],
+      "client_busy": {
+        "cpu2": 34.35724805386072,
+        "cpu3": 35.051546391752574
+      },
+      "gates": [
+        {
+          "seat_only": "true",
+          "local_service": "false",
+          "seat_skips": 74934,
+          "dispatch_ns": 0,
+          "wake_ns": 0,
+          "reply_ns": 0
+        }
+      ],
+      "m4_s": [],
+      "ok": true,
+      "qualification": "OFFER_AND_SOCKET_QUALIFIED",
+      "socket_drops": 0,
+      "token": [
+        [
+          0,
+          1320749,
+          0,
+          79503,
+          0
+        ],
+        [
+          1,
+          0,
+          0,
+          0,
+          0
+        ]
+      ],
+      "pins": [],
+      "stats": [
+        {
+          "enabled": "true",
+          "scope_checks": 0,
+          "scope_skip": 0,
+          "outer_skip": 75788,
+          "no_cpu": 0,
+          "no_worker": 0,
+          "busy": 0,
+          "cache_hits": 0,
+          "cache_misses": 0,
+          "cache_resets": 0,
+          "lookup_ns": 0,
+          "tickets": 0,
+          "async": 0,
+          "inline": 0,
+          "worker_faults": 0,
+          "fault_records": 0,
+          "driver_calls": 0,
+          "driver_copied": 0,
+          "driver_wall_ns": 0,
+          "driver_cpu_ns": 0,
+          "wait_ns": 0,
+          "wait_max_ns": 0,
+          "service_checks": 10,
+          "deferred": 0,
+          "fenced": 0,
+          "fallback": 0,
+          "cancel": 0,
+          "service_error": 0,
+          "service_outputs": 0,
+          "service_cpu_ns": 0,
+          "service_wall_ns": 0,
+          "blocked": 0,
+          "unblocked": 0,
+          "pending": 0,
+          "overlap_jobs": 0,
+          "overlap_ns": 0,
+          "overlap_copied": 0,
+          "service_skip": [
+            0,
+            0,
+            10,
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      ],
+      "worker": [],
+      "generations": [
+        1
+      ],
+      "tx_generations": [
+        1
+      ],
+      "udp_sent": 31250,
+      "udp_missing": 0,
+      "middle_refused": {
+        "client": null,
+        "server": null
+      }
+    },
+    {
+      "run": 51772568947,
+      "cpu": "Neoverse-N2",
+      "arm": "local",
+      "scope": "eight",
+      "mbps": 474.47571,
+      "p99": 2.172916,
+      "loss": 0,
+      "offer": 1302.0738993739074,
+      "exact": true,
+      "cpu_gib": 34.93887548641607,
+      "main": 80.41237113402062,
+      "help": 66.8384879725086,
+      "main_s": 14.54,
+      "helper_s": [
+        4.41
+      ],
+      "client_busy": {
+        "cpu2": 67.51185322613894,
+        "cpu3": 64.28571428571428
+      },
+      "gates": [
+        {
+          "seat_only": "true",
+          "local_service": "true",
+          "seat_skips": 25081,
+          "dispatch_ns": 120511062,
+          "wake_ns": 268104034,
+          "reply_ns": 383579627
+        }
+      ],
+      "m4_s": [
+        1.79
+      ],
+      "ok": true,
+      "qualification": "OFFER_AND_SOCKET_QUALIFIED",
+      "socket_drops": 0,
+      "token": [
+        [
+          0,
+          453578,
+          0,
+          17980,
+          0
+        ],
+        [
+          1,
+          647278,
+          0,
+          26404,
+          0
+        ]
+      ],
+      "pins": [
+        [
+          0,
+          1,
+          1,
+          3491
+        ]
+      ],
+      "stats": [
+        {
+          "enabled": "true",
+          "scope_checks": 10417,
+          "scope_skip": 0,
+          "outer_skip": 25081,
+          "no_cpu": 0,
+          "no_worker": 0,
+          "busy": 0,
+          "cache_hits": 10416,
+          "cache_misses": 1,
+          "cache_resets": 1,
+          "lookup_ns": 198766,
+          "tickets": 10417,
+          "async": 10417,
+          "inline": 0,
+          "worker_faults": 0,
+          "fault_records": 0,
+          "driver_calls": 10417,
+          "driver_copied": 333344,
+          "driver_wall_ns": 2010370451,
+          "driver_cpu_ns": 1636321592,
+          "wait_ns": 2073369828,
+          "wait_max_ns": 5217218,
+          "service_checks": 22332,
+          "deferred": 10417,
+          "fenced": 10417,
+          "fallback": 0,
+          "cancel": 0,
+          "service_error": 0,
+          "service_outputs": 28422,
+          "service_cpu_ns": 504930608,
+          "service_wall_ns": 536850931,
+          "blocked": 164144,
+          "unblocked": 14512,
+          "pending": 2024781,
+          "overlap_jobs": 8522,
+          "overlap_ns": 350686317,
+          "overlap_copied": 272704,
+          "service_skip": [
+            0,
+            0,
+            0,
+            0,
+            11910,
+            5,
+            0
+          ]
+        }
+      ],
+      "worker": [
+        {
+          "jobs": 10417,
+          "cpu_ns": 1799805184,
+          "failed": "false"
+        }
+      ],
+      "generations": [
+        1
+      ],
+      "tx_generations": [
+        1
+      ],
+      "udp_sent": 31250,
+      "udp_missing": 0,
+      "middle_refused": {
+        "client": null,
+        "server": null
+      }
+    },
+    {
+      "run": 51772568947,
+      "cpu": "Neoverse-N2",
+      "arm": "local",
+      "scope": "high",
+      "mbps": 160.08260266666665,
+      "p99": 6.207121,
+      "loss": 0,
+      "offer": 39062.40584638026,
+      "exact": true,
+      "cpu_gib": 56.1389055332081,
+      "main": 82.65125481620326,
+      "help": 60.75393154486587,
+      "main_s": 13.7,
+      "helper_s": [
+        0.37
+      ],
+      "client_busy": {
+        "cpu2": 51.546391752577314,
+        "cpu3": 48.44812925170068
+      },
+      "gates": [
+        {
+          "seat_only": "true",
+          "local_service": "true",
+          "seat_skips": 235931,
+          "dispatch_ns": 225247032,
+          "wake_ns": 729445379,
+          "reply_ns": 672782760
+        }
+      ],
+      "m4_s": [
+        2.3
+      ],
+      "ok": true,
+      "qualification": "OFFER_AND_SOCKET_QUALIFIED",
+      "socket_drops": 0,
+      "token": [
+        [
+          0,
+          183243,
+          0,
+          12727,
+          0
+        ],
+        [
+          1,
+          183490,
+          0,
+          11543,
+          0
+        ]
+      ],
+      "pins": [
+        [
+          0,
+          1,
+          1,
+          2611
+        ]
+      ],
+      "stats": [
+        {
+          "enabled": "true",
+          "scope_checks": 15169,
+          "scope_skip": 0,
+          "outer_skip": 235931,
+          "no_cpu": 0,
+          "no_worker": 0,
+          "busy": 0,
+          "cache_hits": 15168,
+          "cache_misses": 1,
+          "cache_resets": 1,
+          "lookup_ns": 244489,
+          "tickets": 15169,
+          "async": 15169,
+          "inline": 0,
+          "worker_faults": 0,
+          "fault_records": 0,
+          "driver_calls": 15169,
+          "driver_copied": 485408,
+          "driver_wall_ns": 2509910545,
+          "driver_cpu_ns": 2110610408,
+          "wait_ns": 3148668204,
+          "wait_max_ns": 2570392,
+          "service_checks": 15171,
+          "deferred": 15169,
+          "fenced": 15169,
+          "fallback": 0,
+          "cancel": 0,
+          "service_error": 0,
+          "service_outputs": 243104,
+          "service_cpu_ns": 532606880,
+          "service_wall_ns": 591985244,
+          "blocked": 31571,
+          "unblocked": 89797,
+          "pending": 527168,
+          "overlap_jobs": 8003,
+          "overlap_ns": 321016212,
+          "overlap_copied": 256096,
+          "service_skip": [
+            0,
+            0,
+            0,
+            0,
+            2,
+            0,
+            0
+          ]
+        }
+      ],
+      "worker": [
+        {
+          "jobs": 15169,
+          "cpu_ns": 2317250608,
+          "failed": "false"
+        }
+      ],
+      "generations": [
+        1
+      ],
+      "tx_generations": [
+        1
+      ],
+      "udp_sent": 937498,
+      "udp_missing": 0,
+      "middle_refused": {
+        "client": null,
+        "server": null
+      }
+    },
+    {
+      "run": 51772568947,
+      "cpu": "Neoverse-N2",
+      "arm": "local",
+      "scope": "single",
+      "mbps": 573.829976,
+      "p99": 1.317994,
+      "loss": 0,
+      "offer": 1302.0790344108939,
+      "exact": true,
+      "cpu_gib": 25.729374115729968,
+      "main": 74.22680412371135,
+      "help": 41.97099892588614,
+      "main_s": 16.18,
+      "helper_s": [
+        0.07
+      ],
+      "client_busy": {
+        "cpu2": 56.122448979591844,
+        "cpu3": 53.6462289744981
+      },
+      "gates": [
+        {
+          "seat_only": "true",
+          "local_service": "true",
+          "seat_skips": 69051,
+          "dispatch_ns": 0,
+          "wake_ns": 0,
+          "reply_ns": 0
+        }
+      ],
+      "m4_s": [],
+      "ok": true,
+      "qualification": "OFFER_AND_SOCKET_QUALIFIED",
+      "socket_drops": 0,
+      "token": [
+        [
+          0,
+          1323874,
+          0,
+          79354,
+          0
+        ],
+        [
+          1,
+          0,
+          0,
+          0,
+          0
+        ]
+      ],
+      "pins": [],
+      "stats": [
+        {
+          "enabled": "true",
+          "scope_checks": 0,
+          "scope_skip": 0,
+          "outer_skip": 71157,
+          "no_cpu": 0,
+          "no_worker": 0,
+          "busy": 0,
+          "cache_hits": 0,
+          "cache_misses": 0,
+          "cache_resets": 0,
+          "lookup_ns": 0,
+          "tickets": 0,
+          "async": 0,
+          "inline": 0,
+          "worker_faults": 0,
+          "fault_records": 0,
+          "driver_calls": 0,
+          "driver_copied": 0,
+          "driver_wall_ns": 0,
+          "driver_cpu_ns": 0,
+          "wait_ns": 0,
+          "wait_max_ns": 0,
+          "service_checks": 126,
+          "deferred": 0,
+          "fenced": 0,
+          "fallback": 0,
+          "cancel": 0,
+          "service_error": 0,
+          "service_outputs": 0,
+          "service_cpu_ns": 0,
+          "service_wall_ns": 0,
+          "blocked": 0,
+          "unblocked": 0,
+          "pending": 0,
+          "overlap_jobs": 0,
+          "overlap_ns": 0,
+          "overlap_copied": 0,
+          "service_skip": [
+            0,
+            0,
+            126,
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      ],
+      "worker": [],
+      "generations": [
+        1
+      ],
+      "tx_generations": [
+        1
+      ],
+      "udp_sent": 31250,
+      "udp_missing": 0,
+      "middle_refused": {
+        "client": null,
+        "server": null
+      }
+    },
+    {
+      "run": 51772568947,
+      "cpu": "Neoverse-N2",
+      "arm": "ref",
+      "scope": "eight",
+      "mbps": 452.57720466666666,
+      "p99": 2.65866,
+      "loss": 0,
+      "offer": 1302.0795841036768,
+      "exact": true,
+      "cpu_gib": 36.13679724059595,
+      "main": 81.15131578947368,
+      "help": 63.26530612244898,
+      "main_s": 15.59,
+      "helper_s": [
+        5.17
+      ],
+      "client_busy": {
+        "cpu2": 66.49659863945578,
+        "cpu3": 65.28464017185823
+      },
+      "gates": [],
+      "m4_s": [],
+      "ok": true,
+      "qualification": "OFFER_AND_SOCKET_QUALIFIED",
+      "socket_drops": 0,
+      "token": [
+        [
+          0,
+          542166,
+          0,
+          17997,
+          0
+        ],
+        [
+          1,
+          513328,
+          0,
+          18247,
+          0
+        ]
+      ],
+      "pins": [],
+      "stats": [],
+      "worker": [],
+      "generations": [
+        1
+      ],
+      "tx_generations": [
+        1
+      ],
+      "udp_sent": 31250,
+      "udp_missing": 0,
+      "middle_refused": {
+        "client": null,
+        "server": null
+      }
+    },
+    {
+      "run": 51772568947,
+      "cpu": "Neoverse-N2",
+      "arm": "ref",
+      "scope": "high",
+      "mbps": 160.07992099999998,
+      "p99": 4.827266,
+      "loss": 0,
+      "offer": 39062.03828129001,
+      "exact": true,
+      "cpu_gib": 56.15531522180495,
+      "main": 87.18177992846623,
+      "help": 58.198924731182785,
+      "main_s": 15.74,
+      "helper_s": [
+        0.34
+      ],
+      "client_busy": {
+        "cpu2": 47.916666666666664,
+        "cpu3": 45.875850340136054
+      },
+      "gates": [],
+      "m4_s": [],
+      "ok": true,
+      "qualification": "OFFER_AND_SOCKET_QUALIFIED",
+      "socket_drops": 0,
+      "token": [
+        [
+          0,
+          183206,
+          0,
+          10462,
+          0
+        ],
+        [
+          1,
+          183603,
+          0,
+          10518,
+          0
+        ]
+      ],
+      "pins": [],
+      "stats": [],
+      "worker": [],
+      "generations": [
+        1
+      ],
+      "tx_generations": [
+        1
+      ],
+      "udp_sent": 937489,
+      "udp_missing": 0,
+      "middle_refused": {
+        "client": null,
+        "server": null
+      }
+    },
+    {
+      "run": 51772568947,
+      "cpu": "Neoverse-N2",
+      "arm": "ref",
+      "scope": "single",
+      "mbps": 573.8265973333333,
+      "p99": 0.654978,
+      "loss": 0,
+      "offer": 1302.0792635218356,
+      "exact": true,
+      "cpu_gib": 25.94621208684736,
+      "main": 75,
+      "help": 41.05263157894738,
+      "main_s": 16.44,
+      "helper_s": [
+        0.04
+      ],
+      "client_busy": {
+        "cpu2": 54.639175257731964,
+        "cpu3": 54.16666666666667
+      },
+      "gates": [],
+      "m4_s": [],
+      "ok": true,
+      "qualification": "OFFER_AND_SOCKET_QUALIFIED",
+      "socket_drops": 0,
+      "token": [
+        [
+          0,
+          1324130,
+          0,
+          79442,
+          0
+        ],
+        [
+          1,
+          0,
+          0,
+          0,
+          0
+        ]
+      ],
+      "pins": [],
+      "stats": [],
+      "worker": [],
+      "generations": [
+        1
+      ],
+      "tx_generations": [
+        1
+      ],
+      "udp_sent": 31250,
+      "udp_missing": 0,
+      "middle_refused": {
+        "client": null,
+        "server": null
+      }
+    },
+    {
+      "run": 51772568947,
+      "cpu": "Neoverse-N2",
+      "arm": "seat",
+      "scope": "eight",
+      "mbps": 473.2528463333333,
+      "p99": 2.263957,
+      "loss": 0,
+      "offer": 1302.0788005257618,
+      "exact": true,
+      "cpu_gib": 34.81994233459609,
+      "main": 79.18729372937293,
+      "help": 65.46556122448979,
+      "main_s": 14.63,
+      "helper_s": [
+        4.37
+      ],
+      "client_busy": {
+        "cpu2": 65.64078282828282,
+        "cpu3": 64.28571428571428
+      },
+      "gates": [
+        {
+          "seat_only": "true",
+          "local_service": "false",
+          "seat_skips": 24682,
+          "dispatch_ns": 123392675,
+          "wake_ns": 309782268,
+          "reply_ns": 113537828
+        }
+      ],
+      "m4_s": [
+        1.86
+      ],
+      "ok": true,
+      "qualification": "OFFER_AND_SOCKET_QUALIFIED",
+      "socket_drops": 0,
+      "token": [
+        [
+          0,
+          557369,
+          0,
+          27384,
+          0
+        ],
+        [
+          1,
+          550234,
+          0,
+          27455,
+          0
+        ]
+      ],
+      "pins": [
+        [
+          0,
+          1,
+          1,
+          3790
+        ]
+      ],
+      "stats": [
+        {
+          "enabled": "true",
+          "scope_checks": 11009,
+          "scope_skip": 0,
+          "outer_skip": 24682,
+          "no_cpu": 0,
+          "no_worker": 0,
+          "busy": 0,
+          "cache_hits": 11008,
+          "cache_misses": 1,
+          "cache_resets": 1,
+          "lookup_ns": 438245,
+          "tickets": 11009,
+          "async": 11009,
+          "inline": 0,
+          "worker_faults": 0,
+          "fault_records": 0,
+          "driver_calls": 11009,
+          "driver_copied": 352288,
+          "driver_wall_ns": 2109398345,
+          "driver_cpu_ns": 1741014368,
+          "wait_ns": 576498162,
+          "wait_max_ns": 3214932,
+          "service_checks": 22595,
+          "deferred": 11009,
+          "fenced": 11009,
+          "fallback": 0,
+          "cancel": 0,
+          "service_error": 0,
+          "service_outputs": 33535,
+          "service_cpu_ns": 426190832,
+          "service_wall_ns": 2402059812,
+          "blocked": 165297,
+          "unblocked": 15463,
+          "pending": 2042394,
+          "overlap_jobs": 10725,
+          "overlap_ns": 1632209723,
+          "overlap_copied": 343200,
+          "service_skip": [
+            0,
+            0,
+            0,
+            0,
+            11579,
+            7,
+            0
+          ]
+        }
+      ],
+      "worker": [
+        {
+          "jobs": 11009,
+          "cpu_ns": 1864773536,
+          "failed": "false"
+        }
+      ],
+      "generations": [
+        1
+      ],
+      "tx_generations": [
+        1
+      ],
+      "udp_sent": 31250,
+      "udp_missing": 0,
+      "middle_refused": {
+        "client": null,
+        "server": null
+      }
+    },
+    {
+      "run": 51772568947,
+      "cpu": "Neoverse-N2",
+      "arm": "seat",
+      "scope": "high",
+      "mbps": 160.08260266666665,
+      "p99": 6.233732,
+      "loss": 0,
+      "offer": 39062.40356611307,
+      "exact": true,
+      "cpu_gib": 56.43163447283666,
+      "main": 81.63265306122449,
+      "help": 60.102040816326536,
+      "main_s": 13.36,
+      "helper_s": [
+        0.69
+      ],
+      "client_busy": {
+        "cpu2": 50,
+        "cpu3": 47.6696735395189
+      },
+      "gates": [
+        {
+          "seat_only": "true",
+          "local_service": "false",
+          "seat_skips": 226472,
+          "dispatch_ns": 227884896,
+          "wake_ns": 849104476,
+          "reply_ns": 471811960
+        }
+      ],
+      "m4_s": [
+        2.38
+      ],
+      "ok": true,
+      "qualification": "OFFER_AND_SOCKET_QUALIFIED",
+      "socket_drops": 0,
+      "token": [
+        [
+          0,
+          183432,
+          0,
+          13513,
+          0
+        ],
+        [
+          1,
+          183206,
+          0,
+          12168,
+          0
+        ]
+      ],
+      "pins": [
+        [
+          0,
+          1,
+          1,
+          2909
+        ]
+      ],
+      "stats": [
+        {
+          "enabled": "true",
+          "scope_checks": 15704,
+          "scope_skip": 0,
+          "outer_skip": 226472,
+          "no_cpu": 0,
+          "no_worker": 0,
+          "busy": 0,
+          "cache_hits": 15703,
+          "cache_misses": 1,
+          "cache_resets": 1,
+          "lookup_ns": 208106,
+          "tickets": 15704,
+          "async": 15704,
+          "inline": 0,
+          "worker_faults": 0,
+          "fault_records": 0,
+          "driver_calls": 15704,
+          "driver_copied": 502528,
+          "driver_wall_ns": 2720049422,
+          "driver_cpu_ns": 2183452496,
+          "wait_ns": 2811889879,
+          "wait_max_ns": 2275468,
+          "service_checks": 15723,
+          "deferred": 15704,
+          "fenced": 15704,
+          "fallback": 0,
+          "cancel": 0,
+          "service_error": 0,
+          "service_outputs": 249404,
+          "service_cpu_ns": 414935272,
+          "service_wall_ns": 1473141976,
+          "blocked": 33662,
+          "unblocked": 92122,
+          "pending": 542752,
+          "overlap_jobs": 8408,
+          "overlap_ns": 647263239,
+          "overlap_copied": 269056,
+          "service_skip": [
+            0,
+            0,
+            0,
+            0,
+            19,
+            0,
+            0
+          ]
+        }
+      ],
+      "worker": [
+        {
+          "jobs": 15704,
+          "cpu_ns": 2385983288,
+          "failed": "false"
+        }
+      ],
+      "generations": [
+        1
+      ],
+      "tx_generations": [
+        1
+      ],
+      "udp_sent": 937498,
+      "udp_missing": 0,
+      "middle_refused": {
+        "client": null,
+        "server": null
+      }
+    },
+    {
+      "run": 51772568947,
+      "cpu": "Neoverse-N2",
+      "arm": "seat",
+      "scope": "single",
+      "mbps": 573.8296933333332,
+      "p99": 0.685224,
+      "loss": 0,
+      "offer": 1302.079055949381,
+      "exact": true,
+      "cpu_gib": 25.401019473752196,
+      "main": 72.91666666666667,
+      "help": 39.1545352743561,
+      "main_s": 15.97,
+      "helper_s": [
+        0.04
+      ],
+      "client_busy": {
+        "cpu2": 54.124149659863946,
+        "cpu3": 52.60444926749865
+      },
+      "gates": [
+        {
+          "seat_only": "true",
+          "local_service": "false",
+          "seat_skips": 70137,
+          "dispatch_ns": 0,
+          "wake_ns": 0,
+          "reply_ns": 0
+        }
+      ],
+      "m4_s": [],
+      "ok": true,
+      "qualification": "OFFER_AND_SOCKET_QUALIFIED",
+      "socket_drops": 0,
+      "token": [
+        [
+          0,
+          1321943,
+          0,
+          79432,
+          0
+        ],
+        [
+          1,
+          0,
+          0,
+          0,
+          0
+        ]
+      ],
+      "pins": [],
+      "stats": [
+        {
+          "enabled": "true",
+          "scope_checks": 0,
+          "scope_skip": 0,
+          "outer_skip": 71502,
+          "no_cpu": 0,
+          "no_worker": 0,
+          "busy": 0,
+          "cache_hits": 0,
+          "cache_misses": 0,
+          "cache_resets": 0,
+          "lookup_ns": 0,
+          "tickets": 0,
+          "async": 0,
+          "inline": 0,
+          "worker_faults": 0,
+          "fault_records": 0,
+          "driver_calls": 0,
+          "driver_copied": 0,
+          "driver_wall_ns": 0,
+          "driver_cpu_ns": 0,
+          "wait_ns": 0,
+          "wait_max_ns": 0,
+          "service_checks": 94,
+          "deferred": 0,
+          "fenced": 0,
+          "fallback": 0,
+          "cancel": 0,
+          "service_error": 0,
+          "service_outputs": 0,
+          "service_cpu_ns": 0,
+          "service_wall_ns": 0,
+          "blocked": 0,
+          "unblocked": 0,
+          "pending": 0,
+          "overlap_jobs": 0,
+          "overlap_ns": 0,
+          "overlap_copied": 0,
+          "service_skip": [
+            0,
+            0,
+            94,
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      ],
+      "worker": [],
+      "generations": [
+        1
+      ],
+      "tx_generations": [
+        1
+      ],
+      "udp_sent": 31250,
+      "udp_missing": 0,
+      "middle_refused": {
+        "client": null,
+        "server": null
+      }
+    },
+    {
+      "run": 51772572055,
+      "cpu": "Intel(R) Xeon(R) 6975P-C",
+      "arm": "local",
+      "scope": "eight",
+      "mbps": 832.1327403333333,
+      "p99": 1.328779,
+      "loss": 0,
+      "offer": 1302.0795435765676,
+      "exact": true,
+      "cpu_gib": 23.06250308570693,
+      "main": 86.5979381443299,
+      "help": 69.47368421052632,
+      "main_s": 17.49,
+      "helper_s": [
+        3.34
+      ],
+      "client_busy": {
+        "cpu2": 74.22680412371135,
+        "cpu3": 73.33263202188093
+      },
+      "gates": [
+        {
+          "seat_only": "true",
+          "local_service": "true",
+          "seat_skips": 42083,
+          "dispatch_ns": 100278946,
+          "wake_ns": 287780332,
+          "reply_ns": 241752111
+        }
+      ],
+      "m4_s": [
+        2.48
+      ],
+      "ok": true,
+      "qualification": "OFFER_AND_SOCKET_QUALIFIED",
+      "socket_drops": 0,
+      "token": [
+        [
+          0,
+          961502,
+          0,
+          40605,
+          0
+        ],
+        [
+          1,
+          948150,
+          0,
+          39995,
+          0
+        ]
+      ],
+      "pins": [
+        [
+          0,
+          1,
+          1,
+          3528
+        ]
+      ],
+      "stats": [
+        {
+          "enabled": "true",
+          "scope_checks": 19206,
+          "scope_skip": 0,
+          "outer_skip": 42083,
+          "no_cpu": 0,
+          "no_worker": 0,
+          "busy": 0,
+          "cache_hits": 19205,
+          "cache_misses": 1,
+          "cache_resets": 1,
+          "lookup_ns": 1545651,
+          "tickets": 19206,
+          "async": 19206,
+          "inline": 0,
+          "worker_faults": 0,
+          "fault_records": 0,
+          "driver_calls": 19206,
+          "driver_copied": 614592,
+          "driver_wall_ns": 2792096538,
+          "driver_cpu_ns": 2321730471,
+          "wait_ns": 1662409603,
+          "wait_max_ns": 2716649,
+          "service_checks": 23898,
+          "deferred": 19206,
+          "fenced": 19206,
+          "fallback": 0,
+          "cancel": 0,
+          "service_error": 0,
+          "service_outputs": 143297,
+          "service_cpu_ns": 1694810204,
+          "service_wall_ns": 1807265956,
+          "blocked": 158536,
+          "unblocked": 32648,
+          "pending": 2166586,
+          "overlap_jobs": 16961,
+          "overlap_ns": 1374228889,
+          "overlap_copied": 542752,
+          "service_skip": [
+            0,
+            0,
+            0,
+            0,
+            4683,
+            9,
+            0
+          ]
+        }
+      ],
+      "worker": [
+        {
+          "jobs": 19206,
+          "cpu_ns": 2496829823,
+          "failed": "false"
+        }
+      ],
+      "generations": [
+        1
+      ],
+      "tx_generations": [
+        1
+      ],
+      "udp_sent": 31250,
+      "udp_missing": 0,
+      "middle_refused": {
+        "client": null,
+        "server": null
+      }
+    },
+    {
+      "run": 51772572055,
+      "cpu": "Intel(R) Xeon(R) 6975P-C",
+      "arm": "local",
+      "scope": "high",
+      "mbps": 160.08260266666665,
+      "p99": 2.476048,
+      "loss": 0,
+      "offer": 39062.393099022636,
+      "exact": true,
+      "cpu_gib": 39.64850860079993,
+      "main": 53.68421052631579,
+      "help": 34.05212716222535,
+      "main_s": 8.78,
+      "helper_s": [
+        0.22
+      ],
+      "client_busy": {
+        "cpu2": 34.921612541993284,
+        "cpu3": 35.32435306628855
+      },
+      "gates": [
+        {
+          "seat_only": "true",
+          "local_service": "true",
+          "seat_skips": 266879,
+          "dispatch_ns": 65518402,
+          "wake_ns": 258756848,
+          "reply_ns": 262219755
+        }
+      ],
+      "m4_s": [
+        1.15
+      ],
+      "ok": true,
+      "qualification": "OFFER_AND_SOCKET_QUALIFIED",
+      "socket_drops": 0,
+      "token": [
+        [
+          0,
+          183829,
+          0,
+          12397,
+          0
+        ],
+        [
+          1,
+          183238,
+          0,
+          12023,
+          0
+        ]
+      ],
+      "pins": [
+        [
+          0,
+          1,
+          1,
+          2632
+        ]
+      ],
+      "stats": [
+        {
+          "enabled": "true",
+          "scope_checks": 9672,
+          "scope_skip": 0,
+          "outer_skip": 266879,
+          "no_cpu": 0,
+          "no_worker": 0,
+          "busy": 0,
+          "cache_hits": 9671,
+          "cache_misses": 1,
+          "cache_resets": 1,
+          "lookup_ns": 163832,
+          "tickets": 9672,
+          "async": 9672,
+          "inline": 0,
+          "worker_faults": 0,
+          "fault_records": 0,
+          "driver_calls": 9672,
+          "driver_copied": 309504,
+          "driver_wall_ns": 1271920584,
+          "driver_cpu_ns": 1082292918,
+          "wait_ns": 1290373463,
+          "wait_max_ns": 2468484,
+          "service_checks": 9674,
+          "deferred": 9672,
+          "fenced": 9672,
+          "fallback": 0,
+          "cancel": 0,
+          "service_error": 0,
+          "service_outputs": 277386,
+          "service_cpu_ns": 427203403,
+          "service_wall_ns": 456349242,
+          "blocked": 29977,
+          "unblocked": 47415,
+          "pending": 540092,
+          "overlap_jobs": 6135,
+          "overlap_ns": 291288289,
+          "overlap_copied": 196320,
+          "service_skip": [
+            0,
+            0,
+            0,
+            0,
+            2,
+            0,
+            0
+          ]
+        }
+      ],
+      "worker": [
+        {
+          "jobs": 9672,
+          "cpu_ns": 1161189112,
+          "failed": "false"
+        }
+      ],
+      "generations": [
+        1
+      ],
+      "tx_generations": [
+        1
+      ],
+      "udp_sent": 937498,
+      "udp_missing": 0,
+      "middle_refused": {
+        "client": null,
+        "server": null
+      }
+    },
+    {
+      "run": 51772572055,
+      "cpu": "Intel(R) Xeon(R) 6975P-C",
+      "arm": "local",
+      "scope": "single",
+      "mbps": 573.8013733333333,
+      "p99": 0.395749,
+      "loss": 0,
+      "offer": 1302.0796360239497,
+      "exact": true,
+      "cpu_gib": 16.61724067162815,
+      "main": 46.391752577319586,
+      "help": 22.84065141207999,
+      "main_s": 10.35,
+      "helper_s": [
+        0.01
+      ],
+      "client_busy": {
+        "cpu2": 34.183673469387756,
+        "cpu3": 35.416666666666664
+      },
+      "gates": [
+        {
+          "seat_only": "true",
+          "local_service": "true",
+          "seat_skips": 75166,
+          "dispatch_ns": 0,
+          "wake_ns": 0,
+          "reply_ns": 0
+        }
+      ],
+      "m4_s": [],
+      "ok": true,
+      "qualification": "OFFER_AND_SOCKET_QUALIFIED",
+      "socket_drops": 0,
+      "token": [
+        [
+          0,
+          1321879,
+          0,
+          79511,
+          0
+        ],
+        [
+          1,
+          0,
+          0,
+          0,
+          0
+        ]
+      ],
+      "pins": [],
+      "stats": [
+        {
+          "enabled": "true",
+          "scope_checks": 0,
+          "scope_skip": 0,
+          "outer_skip": 76026,
+          "no_cpu": 0,
+          "no_worker": 0,
+          "busy": 0,
+          "cache_hits": 0,
+          "cache_misses": 0,
+          "cache_resets": 0,
+          "lookup_ns": 0,
+          "tickets": 0,
+          "async": 0,
+          "inline": 0,
+          "worker_faults": 0,
+          "fault_records": 0,
+          "driver_calls": 0,
+          "driver_copied": 0,
+          "driver_wall_ns": 0,
+          "driver_cpu_ns": 0,
+          "wait_ns": 0,
+          "wait_max_ns": 0,
+          "service_checks": 5,
+          "deferred": 0,
+          "fenced": 0,
+          "fallback": 0,
+          "cancel": 0,
+          "service_error": 0,
+          "service_outputs": 0,
+          "service_cpu_ns": 0,
+          "service_wall_ns": 0,
+          "blocked": 0,
+          "unblocked": 0,
+          "pending": 0,
+          "overlap_jobs": 0,
+          "overlap_ns": 0,
+          "overlap_copied": 0,
+          "service_skip": [
+            0,
+            0,
+            5,
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      ],
+      "worker": [],
+      "generations": [
+        1
+      ],
+      "tx_generations": [
+        1
+      ],
+      "udp_sent": 31250,
+      "udp_missing": 0,
+      "middle_refused": {
+        "client": null,
+        "server": null
+      }
+    },
+    {
+      "run": 51772572055,
+      "cpu": "Intel(R) Xeon(R) 6975P-C",
+      "arm": "ref",
+      "scope": "eight",
+      "mbps": 849.2333923333333,
+      "p99": 1.051736,
+      "loss": 0,
+      "offer": 1302.0786680397257,
+      "exact": true,
+      "cpu_gib": 22.69003816508159,
+      "main": 87.5,
+      "help": 68.74660879001627,
+      "main_s": 18.49,
+      "helper_s": [
+        4.22
+      ],
+      "client_busy": {
+        "cpu2": 74.61331901181525,
+        "cpu3": 72.3069640227225
+      },
+      "gates": [],
+      "m4_s": [],
+      "ok": true,
+      "qualification": "OFFER_AND_SOCKET_QUALIFIED",
+      "socket_drops": 0,
+      "token": [
+        [
+          0,
+          1056520,
+          0,
+          38921,
+          0
+        ],
+        [
+          1,
+          889561,
+          0,
+          34473,
+          0
+        ]
+      ],
+      "pins": [],
+      "stats": [],
+      "worker": [],
+      "generations": [
+        1
+      ],
+      "tx_generations": [
+        1
+      ],
+      "udp_sent": 31250,
+      "udp_missing": 0,
+      "middle_refused": {
+        "client": null,
+        "server": null
+      }
+    },
+    {
+      "run": 51772572055,
+      "cpu": "Intel(R) Xeon(R) 6975P-C",
+      "arm": "ref",
+      "scope": "high",
+      "mbps": 160.08260266666665,
+      "p99": 1.99432,
+      "loss": 0,
+      "offer": 39062.45044109057,
+      "exact": true,
+      "cpu_gib": 38.57515793783646,
+      "main": 52.68941584731059,
+      "help": 32.4211670895252,
+      "main_s": 9.29,
+      "helper_s": [
+        0.28
+      ],
+      "client_busy": {
+        "cpu2": 34.04255319148937,
+        "cpu3": 34.40860215053764
+      },
+      "gates": [],
+      "m4_s": [],
+      "ok": true,
+      "qualification": "OFFER_AND_SOCKET_QUALIFIED",
+      "socket_drops": 0,
+      "token": [
+        [
+          0,
+          183222,
+          0,
+          10668,
+          0
+        ],
+        [
+          1,
+          184195,
+          0,
+          10606,
+          0
+        ]
+      ],
+      "pins": [],
+      "stats": [],
+      "worker": [],
+      "generations": [
+        1
+      ],
+      "tx_generations": [
+        1
+      ],
+      "udp_sent": 937499,
+      "udp_missing": 0,
+      "middle_refused": {
+        "client": null,
+        "server": null
+      }
+    },
+    {
+      "run": 51772572055,
+      "cpu": "Intel(R) Xeon(R) 6975P-C",
+      "arm": "ref",
+      "scope": "single",
+      "mbps": 573.8167833333333,
+      "p99": 0.380458,
+      "loss": 0,
+      "offer": 1302.0800536649404,
+      "exact": true,
+      "cpu_gib": 16.56085184722072,
+      "main": 46.391752577319586,
+      "help": 22.44897959183674,
+      "main_s": 10.4,
+      "helper_s": [
+        0.01
+      ],
+      "client_busy": {
+        "cpu2": 33.673469387755105,
+        "cpu3": 34.5360824742268
+      },
+      "gates": [],
+      "m4_s": [],
+      "ok": true,
+      "qualification": "OFFER_AND_SOCKET_QUALIFIED",
+      "socket_drops": 0,
+      "token": [
+        [
+          0,
+          1320820,
+          0,
+          79511,
+          0
+        ],
+        [
+          1,
+          0,
+          0,
+          0,
+          0
+        ]
+      ],
+      "pins": [],
+      "stats": [],
+      "worker": [],
+      "generations": [
+        1
+      ],
+      "tx_generations": [
+        1
+      ],
+      "udp_sent": 31250,
+      "udp_missing": 0,
+      "middle_refused": {
+        "client": null,
+        "server": null
+      }
+    },
+    {
+      "run": 51772572055,
+      "cpu": "Intel(R) Xeon(R) 6975P-C",
+      "arm": "seat",
+      "scope": "eight",
+      "mbps": 830.4858806666666,
+      "p99": 1.237293,
+      "loss": 0,
+      "offer": 1302.0797285798621,
+      "exact": true,
+      "cpu_gib": 22.735916687946588,
+      "main": 84.97743391360413,
+      "help": 69.79166666666667,
+      "main_s": 16.44,
+      "helper_s": [
+        4.21
+      ],
+      "client_busy": {
+        "cpu2": 72.3069640227225,
+        "cpu3": 69.0721649484536
+      },
+      "gates": [
+        {
+          "seat_only": "true",
+          "local_service": "false",
+          "seat_skips": 40165,
+          "dispatch_ns": 96344678,
+          "wake_ns": 424184149,
+          "reply_ns": 116890481
+        }
+      ],
+      "m4_s": [
+        2.58
+      ],
+      "ok": true,
+      "qualification": "OFFER_AND_SOCKET_QUALIFIED",
+      "socket_drops": 0,
+      "token": [
+        [
+          0,
+          944403,
+          0,
+          41985,
+          0
+        ],
+        [
+          1,
+          966531,
+          0,
+          42146,
+          0
+        ]
+      ],
+      "pins": [
+        [
+          0,
+          1,
+          1,
+          3826
+        ]
+      ],
+      "stats": [
+        {
+          "enabled": "true",
+          "scope_checks": 20583,
+          "scope_skip": 0,
+          "outer_skip": 40165,
+          "no_cpu": 0,
+          "no_worker": 0,
+          "busy": 0,
+          "cache_hits": 20582,
+          "cache_misses": 1,
+          "cache_resets": 1,
+          "lookup_ns": 2363501,
+          "tickets": 20583,
+          "async": 20583,
+          "inline": 0,
+          "worker_faults": 0,
+          "fault_records": 0,
+          "driver_calls": 20583,
+          "driver_copied": 658656,
+          "driver_wall_ns": 3077380239,
+          "driver_cpu_ns": 2429135617,
+          "wait_ns": 608327178,
+          "wait_max_ns": 2252845,
+          "service_checks": 25540,
+          "deferred": 20583,
+          "fenced": 20583,
+          "fallback": 0,
+          "cancel": 0,
+          "service_error": 0,
+          "service_outputs": 228183,
+          "service_cpu_ns": 1201388466,
+          "service_wall_ns": 3858210885,
+          "blocked": 168371,
+          "unblocked": 35949,
+          "pending": 2291773,
+          "overlap_jobs": 20176,
+          "overlap_ns": 2566906868,
+          "overlap_copied": 645632,
+          "service_skip": [
+            0,
+            0,
+            0,
+            0,
+            4951,
+            6,
+            0
+          ]
+        }
+      ],
+      "worker": [
+        {
+          "jobs": 20583,
+          "cpu_ns": 2590262650,
+          "failed": "false"
+        }
+      ],
+      "generations": [
+        1
+      ],
+      "tx_generations": [
+        1
+      ],
+      "udp_sent": 31250,
+      "udp_missing": 0,
+      "middle_refused": {
+        "client": null,
+        "server": null
+      }
+    },
+    {
+      "run": 51772572055,
+      "cpu": "Intel(R) Xeon(R) 6975P-C",
+      "arm": "seat",
+      "scope": "high",
+      "mbps": 160.08260266666665,
+      "p99": 2.620284,
+      "loss": 0,
+      "offer": 39062.407019979044,
+      "exact": true,
+      "cpu_gib": 39.843649640682685,
+      "main": 53.191489361702125,
+      "help": 34.94449583718779,
+      "main_s": 8.53,
+      "helper_s": [
+        0.48
+      ],
+      "client_busy": {
+        "cpu2": 35.1063829787234,
+        "cpu3": 35.483870967741936
+      },
+      "gates": [
+        {
+          "seat_only": "true",
+          "local_service": "false",
+          "seat_skips": 260878,
+          "dispatch_ns": 63373568,
+          "wake_ns": 329553547,
+          "reply_ns": 167106492
+        }
+      ],
+      "m4_s": [
+        1.2
+      ],
+      "ok": true,
+      "qualification": "OFFER_AND_SOCKET_QUALIFIED",
+      "socket_drops": 0,
+      "token": [
+        [
+          0,
+          183493,
+          0,
+          12401,
+          0
+        ],
+        [
+          1,
+          183421,
+          0,
+          12626,
+          0
+        ]
+      ],
+      "pins": [
+        [
+          0,
+          1,
+          1,
+          2928
+        ]
+      ],
+      "stats": [
+        {
+          "enabled": "true",
+          "scope_checks": 10196,
+          "scope_skip": 0,
+          "outer_skip": 260878,
+          "no_cpu": 0,
+          "no_worker": 0,
+          "busy": 0,
+          "cache_hits": 10195,
+          "cache_misses": 1,
+          "cache_resets": 1,
+          "lookup_ns": 141939,
+          "tickets": 10196,
+          "async": 10196,
+          "inline": 0,
+          "worker_faults": 0,
+          "fault_records": 0,
+          "driver_calls": 10196,
+          "driver_copied": 326272,
+          "driver_wall_ns": 1361567995,
+          "driver_cpu_ns": 1129444001,
+          "wait_ns": 1022783529,
+          "wait_max_ns": 2479739,
+          "service_checks": 10208,
+          "deferred": 10196,
+          "fenced": 10196,
+          "fallback": 0,
+          "cancel": 0,
+          "service_error": 0,
+          "service_outputs": 275435,
+          "service_cpu_ns": 308620573,
+          "service_wall_ns": 986691130,
+          "blocked": 34914,
+          "unblocked": 46750,
+          "pending": 610410,
+          "overlap_jobs": 6668,
+          "overlap_ns": 539512871,
+          "overlap_copied": 213376,
+          "service_skip": [
+            0,
+            0,
+            0,
+            0,
+            12,
+            0,
+            0
+          ]
+        }
+      ],
+      "worker": [
+        {
+          "jobs": 10196,
+          "cpu_ns": 1208241614,
+          "failed": "false"
+        }
+      ],
+      "generations": [
+        1
+      ],
+      "tx_generations": [
+        1
+      ],
+      "udp_sent": 937499,
+      "udp_missing": 0,
+      "middle_refused": {
+        "client": null,
+        "server": null
+      }
+    },
+    {
+      "run": 51772572055,
+      "cpu": "Intel(R) Xeon(R) 6975P-C",
+      "arm": "seat",
+      "scope": "single",
+      "mbps": 573.8346773333333,
+      "p99": 0.393345,
+      "loss": 0,
+      "offer": 1302.0794565002532,
+      "exact": true,
+      "cpu_gib": 16.758477482073094,
+      "main": 46.391752577319586,
+      "help": 22.680412371134018,
+      "main_s": 10.47,
+      "helper_s": [
+        0.01
+      ],
+      "client_busy": {
+        "cpu2": 34.34343434343434,
+        "cpu3": 36.08630952380952
+      },
+      "gates": [
+        {
+          "seat_only": "true",
+          "local_service": "false",
+          "seat_skips": 74910,
+          "dispatch_ns": 0,
+          "wake_ns": 0,
+          "reply_ns": 0
+        }
+      ],
+      "m4_s": [],
+      "ok": true,
+      "qualification": "OFFER_AND_SOCKET_QUALIFIED",
+      "socket_drops": 0,
+      "token": [
+        [
+          0,
+          1320611,
+          0,
+          79514,
+          0
+        ],
+        [
+          1,
+          0,
+          0,
+          0,
+          0
+        ]
+      ],
+      "pins": [],
+      "stats": [
+        {
+          "enabled": "true",
+          "scope_checks": 0,
+          "scope_skip": 0,
+          "outer_skip": 75784,
+          "no_cpu": 0,
+          "no_worker": 0,
+          "busy": 0,
+          "cache_hits": 0,
+          "cache_misses": 0,
+          "cache_resets": 0,
+          "lookup_ns": 0,
+          "tickets": 0,
+          "async": 0,
+          "inline": 0,
+          "worker_faults": 0,
+          "fault_records": 0,
+          "driver_calls": 0,
+          "driver_copied": 0,
+          "driver_wall_ns": 0,
+          "driver_cpu_ns": 0,
+          "wait_ns": 0,
+          "wait_max_ns": 0,
+          "service_checks": 5,
+          "deferred": 0,
+          "fenced": 0,
+          "fallback": 0,
+          "cancel": 0,
+          "service_error": 0,
+          "service_outputs": 0,
+          "service_cpu_ns": 0,
+          "service_wall_ns": 0,
+          "blocked": 0,
+          "unblocked": 0,
+          "pending": 0,
+          "overlap_jobs": 0,
+          "overlap_ns": 0,
+          "overlap_copied": 0,
+          "service_skip": [
+            0,
+            0,
+            5,
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      ],
+      "worker": [],
+      "generations": [
+        1
+      ],
+      "tx_generations": [
+        1
+      ],
+      "udp_sent": 31250,
+      "udp_missing": 0,
+      "middle_refused": {
+        "client": null,
+        "server": null
+      }
+    },
+    {
+      "run": 51772572073,
+      "cpu": "Neoverse-N2",
+      "arm": "local",
+      "scope": "eight",
+      "mbps": 471.31673133333334,
+      "p99": 1.92038,
+      "loss": 0,
+      "offer": 1302.0783954180317,
+      "exact": true,
+      "cpu_gib": 34.68087317361631,
+      "main": 81.44329896907216,
+      "help": 65.26315789473685,
+      "main_s": 14.77,
+      "helper_s": [
+        4.06
+      ],
+      "client_busy": {
+        "cpu2": 64.28571428571428,
+        "cpu3": 63.91752577319587
+      },
+      "gates": [
+        {
+          "seat_only": "true",
+          "local_service": "true",
+          "seat_skips": 24670,
+          "dispatch_ns": 109635754,
+          "wake_ns": 239660299,
+          "reply_ns": 399733694
+        }
+      ],
+      "m4_s": [
+        1.84
+      ],
+      "ok": true,
+      "qualification": "OFFER_AND_SOCKET_QUALIFIED",
+      "socket_drops": 0,
+      "token": [
+        [
+          0,
+          567332,
+          0,
+          19999,
+          0
+        ],
+        [
+          1,
+          531318,
+          0,
+          19829,
+          0
+        ]
+      ],
+      "pins": [
+        [
+          0,
+          1,
+          1,
+          3938
+        ]
+      ],
+      "stats": [
+        {
+          "enabled": "true",
+          "scope_checks": 10929,
+          "scope_skip": 0,
+          "outer_skip": 24670,
+          "no_cpu": 0,
+          "no_worker": 0,
+          "busy": 0,
+          "cache_hits": 10928,
+          "cache_misses": 1,
+          "cache_resets": 1,
+          "lookup_ns": 331315,
+          "tickets": 10929,
+          "async": 10929,
+          "inline": 0,
+          "worker_faults": 0,
+          "fault_records": 0,
+          "driver_calls": 10929,
+          "driver_copied": 349728,
+          "driver_wall_ns": 2052891186,
+          "driver_cpu_ns": 1697047464,
+          "wait_ns": 2102607455,
+          "wait_max_ns": 2195539,
+          "service_checks": 22321,
+          "deferred": 10929,
+          "fenced": 10929,
+          "fallback": 0,
+          "cancel": 0,
+          "service_error": 0,
+          "service_outputs": 30016,
+          "service_cpu_ns": 518879168,
+          "service_wall_ns": 553627396,
+          "blocked": 163416,
+          "unblocked": 15152,
+          "pending": 2021482,
+          "overlap_jobs": 9468,
+          "overlap_ns": 365593602,
+          "overlap_copied": 302976,
+          "service_skip": [
+            0,
+            0,
+            0,
+            0,
+            11381,
+            11,
+            0
+          ]
+        }
+      ],
+      "worker": [
+        {
+          "jobs": 10929,
+          "cpu_ns": 1857355384,
+          "failed": "false"
+        }
+      ],
+      "generations": [
+        1
+      ],
+      "tx_generations": [
+        1
+      ],
+      "udp_sent": 31250,
+      "udp_missing": 0,
+      "middle_refused": {
+        "client": null,
+        "server": null
+      }
+    },
+    {
+      "run": 51772572073,
+      "cpu": "Neoverse-N2",
+      "arm": "local",
+      "scope": "high",
+      "mbps": 160.08260266666665,
+      "p99": 5.645591,
+      "loss": 0,
+      "offer": 39062.40243655894,
+      "exact": true,
+      "cpu_gib": 56.57799894265093,
+      "main": 84.1875,
+      "help": 63.1578947368421,
+      "main_s": 13.71,
+      "helper_s": [
+        0.38
+      ],
+      "client_busy": {
+        "cpu2": 48.97916666666667,
+        "cpu3": 46.42819952098303
+      },
+      "gates": [
+        {
+          "seat_only": "true",
+          "local_service": "true",
+          "seat_skips": 235074,
+          "dispatch_ns": 241515757,
+          "wake_ns": 782025175,
+          "reply_ns": 701564359
+        }
+      ],
+      "m4_s": [
+        2.34
+      ],
+      "ok": true,
+      "qualification": "OFFER_AND_SOCKET_QUALIFIED",
+      "socket_drops": 0,
+      "token": [
+        [
+          0,
+          183630,
+          0,
+          12668,
+          0
+        ],
+        [
+          1,
+          183234,
+          0,
+          12278,
+          0
+        ]
+      ],
+      "pins": [
+        [
+          0,
+          1,
+          1,
+          4829
+        ]
+      ],
+      "stats": [
+        {
+          "enabled": "true",
+          "scope_checks": 15664,
+          "scope_skip": 0,
+          "outer_skip": 235074,
+          "no_cpu": 0,
+          "no_worker": 0,
+          "busy": 0,
+          "cache_hits": 15663,
+          "cache_misses": 1,
+          "cache_resets": 1,
+          "lookup_ns": 908381,
+          "tickets": 15664,
+          "async": 15664,
+          "inline": 0,
+          "worker_faults": 0,
+          "fault_records": 0,
+          "driver_calls": 15664,
+          "driver_copied": 501248,
+          "driver_wall_ns": 2538279933,
+          "driver_cpu_ns": 2144185576,
+          "wait_ns": 3161005699,
+          "wait_max_ns": 3151980,
+          "service_checks": 15667,
+          "deferred": 15664,
+          "fenced": 15664,
+          "fallback": 0,
+          "cancel": 0,
+          "service_error": 0,
+          "service_outputs": 260374,
+          "service_cpu_ns": 624227288,
+          "service_wall_ns": 702351946,
+          "blocked": 33529,
+          "unblocked": 91807,
+          "pending": 562578,
+          "overlap_jobs": 8448,
+          "overlap_ns": 378899461,
+          "overlap_copied": 270336,
+          "service_skip": [
+            0,
+            0,
+            0,
+            0,
+            3,
+            0,
+            0
+          ]
+        }
+      ],
+      "worker": [
+        {
+          "jobs": 15664,
+          "cpu_ns": 2351885984,
+          "failed": "false"
+        }
+      ],
+      "generations": [
+        1
+      ],
+      "tx_generations": [
+        1
+      ],
+      "udp_sent": 937498,
+      "udp_missing": 0,
+      "middle_refused": {
+        "client": null,
+        "server": null
+      }
+    },
+    {
+      "run": 51772572073,
+      "cpu": "Neoverse-N2",
+      "arm": "local",
+      "scope": "single",
+      "mbps": 573.7988153333333,
+      "p99": 0.668732,
+      "loss": 0,
+      "offer": 1302.0798875959242,
+      "exact": true,
+      "cpu_gib": 25.18608625285922,
+      "main": 73.60338074623789,
+      "help": 39.28459856294908,
+      "main_s": 16.07,
+      "helper_s": [
+        0.03
+      ],
+      "client_busy": {
+        "cpu2": 52.04081632653062,
+        "cpu3": 52.06207482993197
+      },
+      "gates": [
+        {
+          "seat_only": "true",
+          "local_service": "true",
+          "seat_skips": 70500,
+          "dispatch_ns": 0,
+          "wake_ns": 0,
+          "reply_ns": 0
+        }
+      ],
+      "m4_s": [],
+      "ok": true,
+      "qualification": "OFFER_AND_SOCKET_QUALIFIED",
+      "socket_drops": 0,
+      "token": [
+        [
+          0,
+          1325975,
+          0,
+          79479,
+          0
+        ],
+        [
+          1,
+          0,
+          0,
+          0,
+          0
+        ]
+      ],
+      "pins": [],
+      "stats": [
+        {
+          "enabled": "true",
+          "scope_checks": 0,
+          "scope_skip": 0,
+          "outer_skip": 71575,
+          "no_cpu": 0,
+          "no_worker": 0,
+          "busy": 0,
+          "cache_hits": 0,
+          "cache_misses": 0,
+          "cache_resets": 0,
+          "lookup_ns": 0,
+          "tickets": 0,
+          "async": 0,
+          "inline": 0,
+          "worker_faults": 0,
+          "fault_records": 0,
+          "driver_calls": 0,
+          "driver_copied": 0,
+          "driver_wall_ns": 0,
+          "driver_cpu_ns": 0,
+          "wait_ns": 0,
+          "wait_max_ns": 0,
+          "service_checks": 31,
+          "deferred": 0,
+          "fenced": 0,
+          "fallback": 0,
+          "cancel": 0,
+          "service_error": 0,
+          "service_outputs": 0,
+          "service_cpu_ns": 0,
+          "service_wall_ns": 0,
+          "blocked": 0,
+          "unblocked": 0,
+          "pending": 0,
+          "overlap_jobs": 0,
+          "overlap_ns": 0,
+          "overlap_copied": 0,
+          "service_skip": [
+            0,
+            0,
+            31,
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      ],
+      "worker": [],
+      "generations": [
+        1
+      ],
+      "tx_generations": [
+        1
+      ],
+      "udp_sent": 31250,
+      "udp_missing": 0,
+      "middle_refused": {
+        "client": null,
+        "server": null
+      }
+    },
+    {
+      "run": 51772572073,
+      "cpu": "Neoverse-N2",
+      "arm": "ref",
+      "scope": "eight",
+      "mbps": 468.77671166666664,
+      "p99": 2.469971,
+      "loss": 0,
+      "offer": 1302.0707860909622,
+      "exact": true,
+      "cpu_gib": 35.1585890814201,
+      "main": 84.6149800126236,
+      "help": 62.5,
+      "main_s": 16.15,
+      "helper_s": [
+        4.94
+      ],
+      "client_busy": {
+        "cpu2": 63.91752577319587,
+        "cpu3": 64.28571428571428
+      },
+      "gates": [],
+      "m4_s": [],
+      "ok": true,
+      "qualification": "OFFER_AND_SOCKET_QUALIFIED",
+      "socket_drops": 0,
+      "token": [
+        [
+          0,
+          571460,
+          0,
+          17776,
+          0
+        ],
+        [
+          1,
+          517778,
+          0,
+          17593,
+          0
+        ]
+      ],
+      "pins": [],
+      "stats": [],
+      "worker": [],
+      "generations": [
+        1
+      ],
+      "tx_generations": [
+        1
+      ],
+      "udp_sent": 31250,
+      "udp_missing": 0,
+      "middle_refused": {
+        "client": null,
+        "server": null
+      }
+    },
+    {
+      "run": 51772572073,
+      "cpu": "Neoverse-N2",
+      "arm": "ref",
+      "scope": "high",
+      "mbps": 160.08260266666665,
+      "p99": 5.660331,
+      "loss": 0,
+      "offer": 39062.40459963883,
+      "exact": true,
+      "cpu_gib": 55.7648629992383,
+      "main": 86.29847359735973,
+      "help": 55.26374113475177,
+      "main_s": 15.25,
+      "helper_s": [
+        0.7
+      ],
+      "client_busy": {
+        "cpu2": 48.190118152524164,
+        "cpu3": 45.833333333333336
+      },
+      "gates": [],
+      "m4_s": [],
+      "ok": true,
+      "qualification": "OFFER_AND_SOCKET_QUALIFIED",
+      "socket_drops": 0,
+      "token": [
+        [
+          0,
+          183398,
+          0,
+          11205,
+          0
+        ],
+        [
+          1,
+          183277,
+          0,
+          10616,
+          0
+        ]
+      ],
+      "pins": [],
+      "stats": [],
+      "worker": [],
+      "generations": [
+        1
+      ],
+      "tx_generations": [
+        1
+      ],
+      "udp_sent": 937498,
+      "udp_missing": 0,
+      "middle_refused": {
+        "client": null,
+        "server": null
+      }
+    },
+    {
+      "run": 51772572073,
+      "cpu": "Neoverse-N2",
+      "arm": "ref",
+      "scope": "single",
+      "mbps": 573.8004483333333,
+      "p99": 0.696892,
+      "loss": 0,
+      "offer": 1302.0771983796003,
+      "exact": true,
+      "cpu_gib": 25.19228209203581,
+      "main": 72.54027926960258,
+      "help": 40.001051967178626,
+      "main_s": 15.74,
+      "helper_s": [
+        0.05
+      ],
+      "client_busy": {
+        "cpu2": 52.60444926749865,
+        "cpu3": 53.851010101010104
+      },
+      "gates": [],
+      "m4_s": [],
+      "ok": true,
+      "qualification": "OFFER_AND_SOCKET_QUALIFIED",
+      "socket_drops": 0,
+      "token": [
+        [
+          0,
+          1326705,
+          0,
+          79399,
+          0
+        ],
+        [
+          1,
+          0,
+          0,
+          0,
+          0
+        ]
+      ],
+      "pins": [],
+      "stats": [],
+      "worker": [],
+      "generations": [
+        1
+      ],
+      "tx_generations": [
+        1
+      ],
+      "udp_sent": 31250,
+      "udp_missing": 0,
+      "middle_refused": {
+        "client": null,
+        "server": null
+      }
+    },
+    {
+      "run": 51772572073,
+      "cpu": "Neoverse-N2",
+      "arm": "seat",
+      "scope": "eight",
+      "mbps": 475.3540893333333,
+      "p99": 1.871776,
+      "loss": 0,
+      "offer": 1302.0786589252007,
+      "exact": true,
+      "cpu_gib": 34.76935584599634,
+      "main": 81.44329896907216,
+      "help": 66.66666666666667,
+      "main_s": 14.54,
+      "helper_s": [
+        4.62
+      ],
+      "client_busy": {
+        "cpu2": 64.79745912735603,
+        "cpu3": 64.10526315789474
+      },
+      "gates": [
+        {
+          "seat_only": "true",
+          "local_service": "false",
+          "seat_skips": 24456,
+          "dispatch_ns": 112613408,
+          "wake_ns": 282358549,
+          "reply_ns": 109340629
+        }
+      ],
+      "m4_s": [
+        1.85
+      ],
+      "ok": true,
+      "qualification": "OFFER_AND_SOCKET_QUALIFIED",
+      "socket_drops": 0,
+      "token": [
+        [
+          0,
+          583864,
+          0,
+          19321,
+          0
+        ],
+        [
+          1,
+          519488,
+          0,
+          18483,
+          0
+        ]
+      ],
+      "pins": [
+        [
+          0,
+          1,
+          1,
+          3633
+        ]
+      ],
+      "stats": [
+        {
+          "enabled": "true",
+          "scope_checks": 11351,
+          "scope_skip": 0,
+          "outer_skip": 24456,
+          "no_cpu": 0,
+          "no_worker": 0,
+          "busy": 0,
+          "cache_hits": 11350,
+          "cache_misses": 1,
+          "cache_resets": 1,
+          "lookup_ns": 204011,
+          "tickets": 11351,
+          "async": 11351,
+          "inline": 0,
+          "worker_faults": 0,
+          "fault_records": 0,
+          "driver_calls": 11351,
+          "driver_copied": 363232,
+          "driver_wall_ns": 2088627886,
+          "driver_cpu_ns": 1746203512,
+          "wait_ns": 529533015,
+          "wait_max_ns": 887407,
+          "service_checks": 22333,
+          "deferred": 11351,
+          "fenced": 11351,
+          "fallback": 0,
+          "cancel": 0,
+          "service_error": 0,
+          "service_outputs": 28008,
+          "service_cpu_ns": 472443592,
+          "service_wall_ns": 2454177237,
+          "blocked": 163178,
+          "unblocked": 15486,
+          "pending": 2024099,
+          "overlap_jobs": 11076,
+          "overlap_ns": 1652238239,
+          "overlap_copied": 354432,
+          "service_skip": [
+            0,
+            0,
+            0,
+            0,
+            10972,
+            10,
+            0
+          ]
+        }
+      ],
+      "worker": [
+        {
+          "jobs": 11351,
+          "cpu_ns": 1863002144,
+          "failed": "false"
+        }
+      ],
+      "generations": [
+        1
+      ],
+      "tx_generations": [
+        1
+      ],
+      "udp_sent": 31250,
+      "udp_missing": 0,
+      "middle_refused": {
+        "client": null,
+        "server": null
+      }
+    },
+    {
+      "run": 51772572073,
+      "cpu": "Neoverse-N2",
+      "arm": "seat",
+      "scope": "high",
+      "mbps": 160.08260266666665,
+      "p99": 5.983875,
+      "loss": 0,
+      "offer": 39062.48566406773,
+      "exact": true,
+      "cpu_gib": 55.56967805348625,
+      "main": 83.50515463917526,
+      "help": 59.375,
+      "main_s": 12.96,
+      "helper_s": [
+        0.64
+      ],
+      "client_busy": {
+        "cpu2": 47.42268041237113,
+        "cpu3": 45.36082474226804
+      },
+      "gates": [
+        {
+          "seat_only": "true",
+          "local_service": "false",
+          "seat_skips": 208941,
+          "dispatch_ns": 234485574,
+          "wake_ns": 841346546,
+          "reply_ns": 500550855
+        }
+      ],
+      "m4_s": [
+        2.33
+      ],
+      "ok": true,
+      "qualification": "OFFER_AND_SOCKET_QUALIFIED",
+      "socket_drops": 0,
+      "token": [
+        [
+          0,
+          183602,
+          0,
+          12833,
+          0
+        ],
+        [
+          1,
+          183205,
+          0,
+          12129,
+          0
+        ]
+      ],
+      "pins": [
+        [
+          0,
+          1,
+          1,
+          4531
+        ]
+      ],
+      "stats": [
+        {
+          "enabled": "true",
+          "scope_checks": 15731,
+          "scope_skip": 0,
+          "outer_skip": 208941,
+          "no_cpu": 0,
+          "no_worker": 0,
+          "busy": 0,
+          "cache_hits": 15730,
+          "cache_misses": 1,
+          "cache_resets": 1,
+          "lookup_ns": 201395,
+          "tickets": 15731,
+          "async": 15731,
+          "inline": 0,
+          "worker_faults": 0,
+          "fault_records": 0,
+          "driver_calls": 15731,
+          "driver_copied": 503392,
+          "driver_wall_ns": 2616589156,
+          "driver_cpu_ns": 2146647072,
+          "wait_ns": 2784832811,
+          "wait_max_ns": 3000213,
+          "service_checks": 15737,
+          "deferred": 15731,
+          "fenced": 15731,
+          "fallback": 0,
+          "cancel": 0,
+          "service_error": 0,
+          "service_outputs": 239425,
+          "service_cpu_ns": 402940192,
+          "service_wall_ns": 1414091690,
+          "blocked": 32180,
+          "unblocked": 93716,
+          "pending": 532060,
+          "overlap_jobs": 8605,
+          "overlap_ns": 589347097,
+          "overlap_copied": 275360,
+          "service_skip": [
+            0,
+            0,
+            0,
+            0,
+            6,
+            0,
+            0
+          ]
+        }
+      ],
+      "worker": [
+        {
+          "jobs": 15731,
+          "cpu_ns": 2339432736,
+          "failed": "false"
+        }
+      ],
+      "generations": [
+        1
+      ],
+      "tx_generations": [
+        1
+      ],
+      "udp_sent": 937500,
+      "udp_missing": 0,
+      "middle_refused": {
+        "client": null,
+        "server": null
+      }
+    },
+    {
+      "run": 51772572073,
+      "cpu": "Neoverse-N2",
+      "arm": "seat",
+      "scope": "single",
+      "mbps": 571.120763,
+      "p99": 0.65281,
+      "loss": 0,
+      "offer": 1302.0797567915083,
+      "exact": true,
+      "cpu_gib": 25.259251485255778,
+      "main": 72.44897959183673,
+      "help": 38.541666666666664,
+      "main_s": 15.9,
+      "helper_s": [
+        0.03
+      ],
+      "client_busy": {
+        "cpu2": 51.82685977616853,
+        "cpu3": 52.08333333333333
+      },
+      "gates": [
+        {
+          "seat_only": "true",
+          "local_service": "false",
+          "seat_skips": 71091,
+          "dispatch_ns": 0,
+          "wake_ns": 0,
+          "reply_ns": 0
+        }
+      ],
+      "m4_s": [],
+      "ok": true,
+      "qualification": "OFFER_AND_SOCKET_QUALIFIED",
+      "socket_drops": 0,
+      "token": [
+        [
+          0,
+          1318169,
+          0,
+          80738,
+          0
+        ],
+        [
+          1,
+          0,
+          0,
+          0,
+          0
+        ]
+      ],
+      "pins": [],
+      "stats": [
+        {
+          "enabled": "true",
+          "scope_checks": 0,
+          "scope_skip": 0,
+          "outer_skip": 72302,
+          "no_cpu": 0,
+          "no_worker": 0,
+          "busy": 0,
+          "cache_hits": 0,
+          "cache_misses": 0,
+          "cache_resets": 0,
+          "lookup_ns": 0,
+          "tickets": 0,
+          "async": 0,
+          "inline": 0,
+          "worker_faults": 0,
+          "fault_records": 0,
+          "driver_calls": 0,
+          "driver_copied": 0,
+          "driver_wall_ns": 0,
+          "driver_cpu_ns": 0,
+          "wait_ns": 0,
+          "wait_max_ns": 0,
+          "service_checks": 34,
+          "deferred": 0,
+          "fenced": 0,
+          "fallback": 0,
+          "cancel": 0,
+          "service_error": 0,
+          "service_outputs": 0,
+          "service_cpu_ns": 0,
+          "service_wall_ns": 0,
+          "blocked": 0,
+          "unblocked": 0,
+          "pending": 0,
+          "overlap_jobs": 0,
+          "overlap_ns": 0,
+          "overlap_copied": 0,
+          "service_skip": [
+            0,
+            0,
+            34,
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      ],
+      "worker": [],
+      "generations": [
+        1
+      ],
+      "tx_generations": [
+        1
+      ],
+      "udp_sent": 31250,
+      "udp_missing": 0,
+      "middle_refused": {
+        "client": null,
+        "server": null
+      }
+    }
+  ]
+}
