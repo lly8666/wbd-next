@@ -4636,6 +4636,12 @@ fn ingress_work_meta(p:&OriginalTunIngress)->WorkMeta{
         OriginalTunIngress::Small(_,n)=>WorkMeta::packet(WorkClass::Local,*n,None),
     }
 }
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+fn ingress_work_meta_middle_fair(p:&OriginalTunIngress)->WorkMeta{
+    if let OriginalTunIngress::MiddleTcp(bytes,_)=p{
+        WorkMeta::packet(WorkClass::Middle,bytes.len(),crate::v4_ingress_fair::flow_key(bytes))
+    }else{ingress_work_meta(p)}
+}
 // PLAN028 real Linux process TUN ingress: exactly ONE kernel reader in this
 // process, independent of every session's duplicated Rust TUN *writer*.
 // Only original-Go verified AUTO /32 owners may bind: on server route
@@ -6073,7 +6079,8 @@ pub extern "C" fn wbd_m0_embedded_go_shared_tun_bind(
     }else{h2836_native_inbox_slots()};
     eprintln!("M0_PLAN029_NATIVE_INBOX_BOUND role={} generation={} slots={} probe_only=0 flow_fair=1",
         if e.server_side{"server"}else{"client"},e.generation,inbox_slots);
-    let (sender,receiver)=work_mailbox::channel(inbox_slots,ingress_work_meta);
+    let middle_fair=e.server_side&&cfg!(target_os="linux")&&std::env::var_os("WBD_H3180_FLOW_FAIR").as_deref()==Some(std::ffi::OsStr::new("1"))&&std::env::var_os("WBD_H3174_SHARDS").as_deref()==Some(std::ffi::OsStr::new("1"))&&std::env::var_os("WBD_H3154").as_deref()==Some(std::ffi::OsStr::new("A"));
+    let (sender,receiver)=if middle_fair{work_mailbox::channel_with_middle_fair(inbox_slots,ingress_work_meta_middle_fair,true)}else{work_mailbox::channel(inbox_slots,ingress_work_meta)};
     e.shared_tun=Some(SharedTunSession{
         router:router_handle,generation:e.generation,ip,authenticated_lease:lease,
         alive:Arc::new(AtomicBool::new(true)),

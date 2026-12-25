@@ -105,13 +105,42 @@ impl ServiceTurn{
 #[cfg(all(any(target_os="linux",target_os="android"),any(feature="m0_v4_embedded_go",test)))]
 pub(crate) mod mailbox{
     use super::*;
-    use std::{collections::VecDeque,sync::{Arc,Mutex,Condvar,atomic::{AtomicBool,AtomicUsize,Ordering},mpsc::{self,TrySendError,TryRecvError,RecvTimeoutError}},time::Duration};
+    use std::{collections::{VecDeque,HashMap},sync::{Arc,Mutex,Condvar,atomic::{AtomicBool,AtomicUsize,Ordering},mpsc::{self,TrySendError,TryRecvError,RecvTimeoutError}},time::Duration};
     #[derive(Clone,Copy,Debug,Eq,PartialEq)]
     pub(crate) enum OfferError{Full,Disconnected}
     struct Item<T>{meta:WorkMeta,packet:T}
+    // Same global admission slots, no added lane capacity. One active
+    // tuple occurrence in the round-robin ring. FIFO within each tuple;
+    // unknown/fragment identity shares one conservative FIFO.
+    struct MiddleFair<T>{flows:HashMap<Option<[u8;13]>,VecDeque<Item<T>>>,active:VecDeque<Option<[u8;13]>>,pool:Vec<VecDeque<Item<T>>>,peak_flows:usize,peak_depth:usize,pops:u64,multi_pops:u64}
+    impl<T> MiddleFair<T>{
+        fn new()->Self{Self{flows:HashMap::new(),active:VecDeque::new(),pool:Vec::new(),peak_flows:0,peak_depth:0,pops:0,multi_pops:0}}
+        fn ready(&self)->bool{!self.active.is_empty()}
+        fn front(&self)->Option<&Item<T>>{let key=self.active.front()?;self.flows.get(key)?.front()}
+        fn push(&mut self,item:Item<T>){
+            let key=item.meta.key;
+            if let Some(q)=self.flows.get_mut(&key){q.push_back(item);self.peak_depth=self.peak_depth.max(q.len());return}
+            let mut q=self.pool.pop().unwrap_or_default();debug_assert!(q.is_empty());q.push_back(item);
+            self.flows.insert(key,q);self.active.push_back(key);self.peak_flows=self.peak_flows.max(self.active.len());self.peak_depth=self.peak_depth.max(1);
+        }
+        fn pop(&mut self)->Option<Item<T>>{
+            let key=self.active.pop_front()?;self.pops+=1;self.multi_pops+=u64::from(!self.active.is_empty());
+            let q=self.flows.get_mut(&key).expect("one active tuple head");let item=q.pop_front().unwrap();
+            if q.is_empty(){let q=self.flows.remove(&key).unwrap();if q.capacity()<=64&&self.pool.len()<8{self.pool.push(q);}}
+            else{self.active.push_back(key);}
+            Some(item)
+        }
+    }
     struct State<T>{
-        ready:[VecDeque<Item<T>>;3],count:usize,live:bool,turn:ServiceTurn,
+        ready:[VecDeque<Item<T>>;3],middle_fair:Option<MiddleFair<T>>,count:usize,live:bool,turn:ServiceTurn,
         peak:usize,admitted:[u64;3],served:[u64;3],refused:[u64;3],evicted:u64,prefix_calls:u64,prefix_items:u64,
+    }
+    impl<T> State<T>{
+        fn class_ready(&self,i:usize)->bool{if i==WorkClass::Middle as usize{if let Some(f)=self.middle_fair.as_ref(){return f.ready()}}!self.ready[i].is_empty()}
+        fn ready_flags(&self)->[bool;3]{std::array::from_fn(|i|self.class_ready(i))}
+        fn front(&self,class:WorkClass)->Option<&Item<T>>{if class==WorkClass::Middle{if let Some(f)=self.middle_fair.as_ref(){return f.front()}}self.ready[class as usize].front()}
+        fn push(&mut self,item:Item<T>){let class=item.meta.class;if class==WorkClass::Middle{if let Some(f)=self.middle_fair.as_mut(){f.push(item);return}}self.ready[class as usize].push_back(item);}
+        fn pop(&mut self,class:WorkClass)->Option<Item<T>>{if class==WorkClass::Middle{if let Some(f)=self.middle_fair.as_mut(){return f.pop()}}self.ready[class as usize].pop_front()}
     }
     pub(crate) struct Shared<T>{
         capacity:usize,meta:fn(&T)->WorkMeta,state:Mutex<State<T>>,senders:AtomicUsize,wake:Condvar,
@@ -128,7 +157,7 @@ pub(crate) mod mailbox{
             // not arrived yet. Not a permanent half-pool split. Every
             // active class shares the same total existing slot budget.
             let reserve=(self.capacity/16).clamp(1,8);
-            let missing=(0..3).filter(|&j|j!=i&&s.ready[j].is_empty()).count();
+            let missing=(0..3).filter(|&j|j!=i&&!s.class_ready(j)).count();
             let limit=self.capacity.saturating_sub(reserve*missing).max(1);
             let mut victim=None;
             if s.count>=limit{
@@ -155,7 +184,7 @@ pub(crate) mod mailbox{
             }
             let empty=s.count==0;
             let first_elastic=meta.class==WorkClass::Elastic&&s.ready[i].is_empty();
-            s.ready[i].push_back(Item{meta,packet:make()});
+            s.push(Item{meta,packet:make()});
             if first_elastic{self.elastic_ready.store(true,Ordering::Relaxed);}
             s.count+=1;s.peak=s.peak.max(s.count);s.admitted[i]+=1;
             if let Some(hint)=&self.count_hint{hint.store(s.count,Ordering::Relaxed);}
@@ -164,12 +193,12 @@ pub(crate) mod mailbox{
             Ok(())
         }
         fn pop(&self,s:&mut State<T>)->Option<T>{
-            let class=s.turn.choose(std::array::from_fn(|i|!s.ready[i].is_empty()))?;
+            let class=s.turn.choose(s.ready_flags())?;
             Some(self.pop_selected(s,class))
         }
         fn pop_selected(&self,s:&mut State<T>,class:WorkClass)->T{
             let i=class as usize;
-            let item=s.ready[i].pop_front().unwrap();
+            let item=s.pop(class).unwrap();
             if class==WorkClass::Elastic&&s.ready[i].is_empty(){self.elastic_ready.store(false,Ordering::Relaxed);}
             s.count-=1;s.served[i]+=1;s.turn.charge(item.meta);
             if let Some(hint)=&self.count_hint{hint.store(s.count,Ordering::Relaxed);}
@@ -184,11 +213,12 @@ pub(crate) mod mailbox{
     pub(crate) fn fifo<T>(cap:usize)->(WorkTx<T>,WorkRx<T>){
         let (t,r)=mpsc::sync_channel(cap);(WorkTx::Fifo(t),WorkRx::Fifo(r))
     }
-    pub(crate) fn channel<T>(cap:usize,meta:fn(&T)->WorkMeta)->(WorkTx<T>,WorkRx<T>){
+    pub(crate) fn channel<T>(cap:usize,meta:fn(&T)->WorkMeta)->(WorkTx<T>,WorkRx<T>){channel_with_middle_fair(cap,meta,false)}
+    pub(crate) fn channel_with_middle_fair<T>(cap:usize,meta:fn(&T)->WorkMeta,fair:bool)->(WorkTx<T>,WorkRx<T>){
         assert!(cap>=8);
         let use_hint=std::env::var_os("WBD_H3179_MAILBOX_BATCH").as_deref()==Some(std::ffi::OsStr::new("1"))||std::env::var_os("WBD_H3179_ALL_MIDDLE").as_deref()==Some(std::ffi::OsStr::new("1"));
         let s=Arc::new(Shared{capacity:cap,meta,senders:AtomicUsize::new(1),wake:Condvar::new(),elastic_ready:AtomicBool::new(false),count_hint:use_hint.then(||AtomicUsize::new(0)),
-            state:Mutex::new(State{ready:std::array::from_fn(|_|VecDeque::new()),count:0,live:true,turn:ServiceTurn::default(),peak:0,admitted:[0;3],served:[0;3],refused:[0;3],evicted:0,prefix_calls:0,prefix_items:0})});
+            state:Mutex::new(State{ready:std::array::from_fn(|_|VecDeque::new()),middle_fair:fair.then(MiddleFair::new),count:0,live:true,turn:ServiceTurn::default(),peak:0,admitted:[0;3],served:[0;3],refused:[0;3],evicted:0,prefix_calls:0,prefix_items:0})});
         (WorkTx::Work(s.clone()),WorkRx::Work(s))
     }
     impl<T> Clone for WorkTx<T>{
@@ -238,8 +268,8 @@ pub(crate) mod mailbox{
         pub(crate) fn try_recv_if(&self,accept:impl FnOnce(&T)->bool)->Option<T>{
             let Self::Work(s)=self else{return None};
             let mut q=s.state.lock().unwrap();
-            let class=q.turn.choose(std::array::from_fn(|i|!q.ready[i].is_empty()))?;
-            if !accept(&q.ready[class as usize].front()?.packet){return None}
+            let class=q.turn.choose(q.ready_flags())?;
+            if !accept(&q.front(class)?.packet){return None}
             Some(s.pop_selected(&mut q,class))
         }
         // One lock for a bounded prefix of the originally selected heads.
@@ -249,8 +279,8 @@ pub(crate) mod mailbox{
             let Self::Work(s)=self else{return 0};
             let mut q=s.state.lock().unwrap();let start=out.len();q.prefix_calls+=1;
             for _ in 0..max.min(32){
-                let Some(class)=q.turn.choose(std::array::from_fn(|i|!q.ready[i].is_empty()))else{break};
-                let Some(mapped)=map(&q.ready[class as usize].front().unwrap().packet)else{break};
+                let Some(class)=q.turn.choose(q.ready_flags())else{break};
+                let Some(mapped)=map(&q.front(class).unwrap().packet)else{break};
                 out.push((mapped,s.pop_selected(&mut q,class)));
             }
             let n=out.len()-start;q.prefix_items+=n as u64;n
@@ -277,6 +307,7 @@ pub(crate) mod mailbox{
             eprintln!("WBD_M0_WORK_CREDIT_STOP capacity={} peak={} admitted={:?} served={:?} refused={:?} udp_evicted={} pending={} work={:?}",
                 s.capacity,q.peak,q.admitted,q.served,q.refused,q.evicted,q.count,q.turn.work());
             if let Some(hint)=&s.count_hint{eprintln!("H3179_MAILBOX count_hint=true prefix_calls={} prefix_items={}",q.prefix_calls,q.prefix_items);hint.store(0,Ordering::Relaxed);}
+            if let Some(f)=q.middle_fair.take(){eprintln!("H3180_MIDDLE_FAIR peak_flows={} peak_depth={} pops={} multi_pops={} pending_flows={}",f.peak_flows,f.peak_depth,f.pops,f.multi_pops,f.active.len());drop(f);}
             for list in &mut q.ready{list.clear();}
             q.count=0;s.elastic_ready.store(false,Ordering::Relaxed);
         }}
@@ -308,6 +339,23 @@ pub(crate) mod mailbox{
             assert_eq!(r.try_recv().unwrap(),(WorkClass::Elastic,99));
             assert_eq!(r.queued_work(),7);
             assert_eq!(r.try_recv().unwrap(),(WorkClass::Middle,8));
+        }
+        #[test]
+        fn h3180_middle_round_robin_retains_tuple_fifo_class_budget_and_capacity(){
+            fn keyed(v:&(WorkClass,u8,u32))->WorkMeta{WorkMeta::packet(v.0,1200,Some([v.1;13]))}
+            let (t,r)=channel_with_middle_fair(128,keyed,true);
+            for (flow,n) in [(1,8),(2,3),(3,2)]{for i in 0..n{t.try_send((WorkClass::Middle,flow,i)).unwrap();}}
+            t.try_send((WorkClass::Elastic,9,99)).unwrap();
+            let first=(0..8).map(|_|r.try_recv().unwrap()).collect::<Vec<_>>();
+            assert_eq!(first.iter().map(|x|(x.1,x.2)).collect::<Vec<_>>(),vec![(1,0),(2,0),(3,0),(1,1),(2,1),(3,1),(1,2),(2,2)]);
+            assert_eq!(r.try_recv().unwrap(),(WorkClass::Elastic,9,99));
+            assert_eq!(r.try_recv().unwrap(),(WorkClass::Middle,1,3));
+            while r.try_recv().is_ok(){}
+            for i in 0..112{t.try_send((WorkClass::Middle,(i%5)as u8,i)).unwrap();}
+            assert!(matches!(t.try_send((WorkClass::Middle,3,113)),Err(TrySendError::Full(_))));
+            assert_eq!(r.queued_work(),112);
+            // Sparse UDP still receives original dynamic missing-class credit.
+            assert!(t.try_send((WorkClass::Elastic,9,1)).is_ok());assert_eq!(r.queued_work(),113);
         }
         #[test]
         fn mixed_credit_preserves_fifo_and_all_classes_progress(){
