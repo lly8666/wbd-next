@@ -9,3 +9,9 @@ Base e91ab9dd on experiment/m0-win-android-integration-h3085. Existing glibc 2.3
 ```feature-impact
 {"kind":"updated","ids":["dual-rust-tcp","fec-fixed"],"reason":"Isolated Linux CPU overlap experiments for server socket readiness and Fixed6 repair tails, default off."}
 ```
+
+## Frozen comparison harness
+
+Reuse native run 51705219740, product 3c2e2ad875c7d6b55084a59bba74075940fc98d0. Server and client receive disjoint CPU masks, two logical CPUs for server, remaining guest CPUs for client. The actual transport server TX remains pinned to one CPU in the baseline and both candidates. Verify a separate allowed helper CPU and nonzero work. The kernel, apps and IRQs are not isolated. Measure process CPU per delivered GiB, helper CPU, host busy, short UDP delivery, profile and real TCP integrity. Shared setup, new processes and connections each leg.
+
+Fixed6, down, one or two TCP flows concurrently plus 2 Mbps UDP in one tunnel. One case per Action. Healthy 24s without per-flow pace ceiling, GE20 36s at existing default pace, router impairment from before first TCP SYN (200ms each direction plus correlated 20ms jitter and 20% GE). No order comparison across hosts. x86_64 sequence base-A-B and ARM64 B-A-base. This is a screening experiment only.

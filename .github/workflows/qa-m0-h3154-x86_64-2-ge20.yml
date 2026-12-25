@@ -1,0 +1,11 @@
+name: H3154 x86_64 2 TCP GE20
+on:
+  push:
+    branches: [experiment/m0-win-android-integration-h3085]
+    paths: [.github/h3154/h3154-x86_64-2-ge20.txt]
+permissions: {contents: read, actions: read}
+jobs:
+  test:
+    if: contains(github.event.head_commit.message, '[h3154-test]')
+    uses: ./.github/workflows/qa-m0-h3154-run.yml
+    with: {arch: x86_64, flows: 2, ge: 20}
