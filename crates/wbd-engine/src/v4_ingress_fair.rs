@@ -111,11 +111,13 @@ pub(crate) mod mailbox{
     struct Item<T>{meta:WorkMeta,packet:T}
     struct State<T>{
         ready:[VecDeque<Item<T>>;3],count:usize,live:bool,turn:ServiceTurn,
-        peak:usize,admitted:[u64;3],served:[u64;3],refused:[u64;3],evicted:u64,
+        peak:usize,admitted:[u64;3],served:[u64;3],refused:[u64;3],evicted:u64,prefix_calls:u64,prefix_items:u64,
     }
     pub(crate) struct Shared<T>{
         capacity:usize,meta:fn(&T)->WorkMeta,state:Mutex<State<T>>,senders:AtomicUsize,wake:Condvar,
         elastic_ready:AtomicBool,
+        // Only scheduling hint; exact queue count remains under original lock.
+        count_hint:Option<AtomicUsize>,
     }
     impl<T> Shared<T>{
         fn offer(&self,meta:WorkMeta,make:impl FnOnce()->T)->Result<(),OfferError>{
@@ -156,17 +158,22 @@ pub(crate) mod mailbox{
             s.ready[i].push_back(Item{meta,packet:make()});
             if first_elastic{self.elastic_ready.store(true,Ordering::Relaxed);}
             s.count+=1;s.peak=s.peak.max(s.count);s.admitted[i]+=1;
+            if let Some(hint)=&self.count_hint{hint.store(s.count,Ordering::Relaxed);}
             drop(s);drop(victim);
             if empty{self.wake.notify_one();}
             Ok(())
         }
         fn pop(&self,s:&mut State<T>)->Option<T>{
             let class=s.turn.choose(std::array::from_fn(|i|!s.ready[i].is_empty()))?;
+            Some(self.pop_selected(s,class))
+        }
+        fn pop_selected(&self,s:&mut State<T>,class:WorkClass)->T{
             let i=class as usize;
             let item=s.ready[i].pop_front().unwrap();
             if class==WorkClass::Elastic&&s.ready[i].is_empty(){self.elastic_ready.store(false,Ordering::Relaxed);}
             s.count-=1;s.served[i]+=1;s.turn.charge(item.meta);
-            Some(item.packet)
+            if let Some(hint)=&self.count_hint{hint.store(s.count,Ordering::Relaxed);}
+            item.packet
         }
     }
     // Historical FIFO tests and the non-product legacy raw worker keep
@@ -179,8 +186,9 @@ pub(crate) mod mailbox{
     }
     pub(crate) fn channel<T>(cap:usize,meta:fn(&T)->WorkMeta)->(WorkTx<T>,WorkRx<T>){
         assert!(cap>=8);
-        let s=Arc::new(Shared{capacity:cap,meta,senders:AtomicUsize::new(1),wake:Condvar::new(),elastic_ready:AtomicBool::new(false),
-            state:Mutex::new(State{ready:std::array::from_fn(|_|VecDeque::new()),count:0,live:true,turn:ServiceTurn::default(),peak:0,admitted:[0;3],served:[0;3],refused:[0;3],evicted:0})});
+        let use_hint=std::env::var_os("WBD_H3179_MAILBOX_BATCH").as_deref()==Some(std::ffi::OsStr::new("1"))||std::env::var_os("WBD_H3179_ALL_MIDDLE").as_deref()==Some(std::ffi::OsStr::new("1"));
+        let s=Arc::new(Shared{capacity:cap,meta,senders:AtomicUsize::new(1),wake:Condvar::new(),elastic_ready:AtomicBool::new(false),count_hint:use_hint.then(||AtomicUsize::new(0)),
+            state:Mutex::new(State{ready:std::array::from_fn(|_|VecDeque::new()),count:0,live:true,turn:ServiceTurn::default(),peak:0,admitted:[0;3],served:[0;3],refused:[0;3],evicted:0,prefix_calls:0,prefix_items:0})});
         (WorkTx::Work(s.clone()),WorkRx::Work(s))
     }
     impl<T> Clone for WorkTx<T>{
@@ -222,7 +230,7 @@ pub(crate) mod mailbox{
         }}
         // A snapshot for optional bounded overlap only; a later pop/offer remains authoritative.
         pub(crate) fn queued_work(&self)->usize{match self{
-            Self::Fifo(_)=>0,Self::Work(s)=>s.state.lock().unwrap().count
+            Self::Fifo(_)=>0,Self::Work(s)=>s.count_hint.as_ref().map_or_else(||s.state.lock().unwrap().count,|h|h.load(Ordering::Relaxed))
         }}
         // Extra synchronous service can inspect ONLY the already-selected
         // head under the existing mailbox lock. A mismatch neither pops nor
@@ -232,7 +240,20 @@ pub(crate) mod mailbox{
             let mut q=s.state.lock().unwrap();
             let class=q.turn.choose(std::array::from_fn(|i|!q.ready[i].is_empty()))?;
             if !accept(&q.ready[class as usize].front()?.packet){return None}
-            s.pop(&mut q)
+            Some(s.pop_selected(&mut q,class))
+        }
+        // One lock for a bounded prefix of the originally selected heads.
+        // Each head is still charged to original WorkTurn; no unselected
+        // class or same-flow item is skipped, no speculative second queue.
+        pub(crate) fn try_recv_mapped_prefix<M>(&self,max:usize,mut map:impl FnMut(&T)->Option<M>,out:&mut Vec<(M,T)>)->usize{
+            let Self::Work(s)=self else{return 0};
+            let mut q=s.state.lock().unwrap();let start=out.len();q.prefix_calls+=1;
+            for _ in 0..max.min(32){
+                let Some(class)=q.turn.choose(std::array::from_fn(|i|!q.ready[i].is_empty()))else{break};
+                let Some(mapped)=map(&q.ready[class as usize].front().unwrap().packet)else{break};
+                out.push((mapped,s.pop_selected(&mut q,class)));
+            }
+            let n=out.len()-start;q.prefix_items+=n as u64;n
         }
         pub(crate) fn try_recv(&self)->Result<T,TryRecvError>{match self{
             Self::Fifo(r)=>r.try_recv(),
@@ -255,6 +276,7 @@ pub(crate) mod mailbox{
             let mut q=s.state.lock().unwrap();q.live=false;
             eprintln!("WBD_M0_WORK_CREDIT_STOP capacity={} peak={} admitted={:?} served={:?} refused={:?} udp_evicted={} pending={} work={:?}",
                 s.capacity,q.peak,q.admitted,q.served,q.refused,q.evicted,q.count,q.turn.work());
+            if let Some(hint)=&s.count_hint{eprintln!("H3179_MAILBOX count_hint=true prefix_calls={} prefix_items={}",q.prefix_calls,q.prefix_items);hint.store(0,Ordering::Relaxed);}
             for list in &mut q.ready{list.clear();}
             q.count=0;s.elastic_ready.store(false,Ordering::Relaxed);
         }}
@@ -274,6 +296,18 @@ pub(crate) mod mailbox{
             assert_eq!(r.try_recv_if(|p|p.1==1),Some((WorkClass::Middle,1)));
             assert_eq!(r.try_recv().unwrap(),(WorkClass::Middle,2));
             assert_eq!(r.try_recv().unwrap(),(WorkClass::Elastic,3));
+        }
+        #[test]
+        fn h3179_mapped_prefix_preserves_fifo_and_work_turn_boundary(){
+            let (t,r)=channel(128,meta);
+            for i in 0..15{t.try_send((WorkClass::Middle,i)).unwrap();}
+            t.try_send((WorkClass::Elastic,99)).unwrap();
+            let mut batch=Vec::with_capacity(16);
+            assert_eq!(r.try_recv_mapped_prefix(16,|x|(x.0==WorkClass::Middle).then_some(2u8),&mut batch),8);
+            assert_eq!(batch.iter().map(|(m,(_,i))|(*m,*i)).collect::<Vec<_>>(),(0..8).map(|i|(2,i)).collect::<Vec<_>>());
+            assert_eq!(r.try_recv().unwrap(),(WorkClass::Elastic,99));
+            assert_eq!(r.queued_work(),7);
+            assert_eq!(r.try_recv().unwrap(),(WorkClass::Middle,8));
         }
         #[test]
         fn mixed_credit_preserves_fifo_and_all_classes_progress(){

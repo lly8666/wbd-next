@@ -144,6 +144,7 @@ pub(crate) struct Owner{
     pending_refresh:Option<u64>,
     secondary:Option<Box<Owner>>,shard_index:u8,id_stride:u64,
     shard_skip_wake_only:bool,shard_wake_skipped:u64,
+    shard_all_inputs:u64,shard_all_nonack:u64,
     shard_ready_jobs:u64,shard_ack_jobs:u64,shard_ack_inputs:u64,shard_serial_inputs:u64,shard_overlap_jobs:u64,shard_overlap_ns:u64,shard_join_peak:u64,shard_output_peak:usize,shard_flows_peak:[usize;2],shard_actual_ready:u64,shard_actual_due:u64,shard_wake_only:u64,
     parallel_ack:bool,budget:bool,ingress_debt:bool,parallel_poisoned:bool,
     parallel_jobs:u64,parallel_inputs:u64,parallel_fallback:u64,parallel_overlap_jobs:u64,parallel_overlap_ns:u64,
@@ -177,7 +178,7 @@ impl Owner{
             local_in:Default::default(),local_out:Default::default(),middle_in:Default::default(),middle_out:Default::default(),
             probe_next:std::env::var_os("WBD_M0_ACK_PROBE").map(|_|Instant::now()),
             parity:std::env::var_os("WBD_M0_LINUX_PARITY").as_deref()!=Some(std::ffi::OsStr::new("0")),parse_scratch:Segment::default(),pending_refresh:None,
-            secondary:None,shard_index:0,id_stride:1,shard_skip_wake_only:false,shard_wake_skipped:0,shard_ready_jobs:0,shard_ack_jobs:0,shard_ack_inputs:0,shard_serial_inputs:0,shard_overlap_jobs:0,shard_overlap_ns:0,shard_join_peak:0,shard_output_peak:0,shard_flows_peak:[0;2],shard_actual_ready:0,shard_actual_due:0,shard_wake_only:0,parallel_ack,budget,ingress_debt:false,parallel_poisoned:false,
+            secondary:None,shard_index:0,id_stride:1,shard_skip_wake_only:false,shard_wake_skipped:0,shard_all_inputs:0,shard_all_nonack:0,shard_ready_jobs:0,shard_ack_jobs:0,shard_ack_inputs:0,shard_serial_inputs:0,shard_overlap_jobs:0,shard_overlap_ns:0,shard_join_peak:0,shard_output_peak:0,shard_flows_peak:[0;2],shard_actual_ready:0,shard_actual_due:0,shard_wake_only:0,parallel_ack,budget,ingress_debt:false,parallel_poisoned:false,
             parallel_jobs:0,parallel_inputs:0,parallel_fallback:0,parallel_overlap_jobs:0,parallel_overlap_ns:0,
             parallel_main_ns:0,parallel_helper_ns:0,parallel_join_max_ns:0,parallel_output_peak:0,parallel_distinct_peak:0,budget_turns:0,budget_early:0})
     }
@@ -433,6 +434,31 @@ impl Owner{
         if self.parallel_ack_id(ip).is_some(){return Some(0)}
         self.secondary.as_ref()?.parallel_ack_id(ip).map(|_|1)
     }
+    // Map the already admitted, contiguous Middle prefix outside the shared
+    // intake lock. Known tuples retain the real owner; unknown tuples get
+    // a small batch-local assignment so even SYN+DATA/FIN/reopen for the
+    // same tuple cannot appear in both lanes. Full Packet::parse_reuse in
+    // each actual lane still validates all bytes and private-peer policy.
+    pub(crate) fn plan_shard_frames(&mut self,inputs:&mut [(u8,Vec<u8>)]){
+        let Some(other)=self.secondary.as_ref()else{return};
+        let mut counts=[self.flows.len(),other.flows.len()];
+        let mut provisional:Vec<(Tuple,u8,bool)>=Vec::new();let mut nonack=0u64;
+        for (lane,frame) in inputs.iter_mut(){
+            let Some(tuple)=Self::shard_tuple(frame)else{*lane=0;nonack+=1;continue};
+            let h=usize::from(frame[0]&15)*4;let flags=frame[h+13];let th=usize::from(frame[h+12]>>4)*4;
+            if flags!=flags::ACK||th<20||h+th!=frame.len(){nonack+=1;}
+            let opening=flags&(flags::SYN|flags::ACK|flags::RST|flags::FIN)==flags::SYN;
+            if self.keys.contains_key(&tuple){*lane=0;continue}
+            if other.keys.contains_key(&tuple){*lane=1;continue}
+            if let Some((_,assigned,opened))=provisional.iter_mut().find(|(t,_,_)|*t==tuple){
+                *lane=*assigned;if opening&&!*opened{*opened=true;counts[*assigned as usize]+=1;}continue
+            }
+            *lane=u8::from(counts[1]<counts[0]);
+            if opening{counts[*lane as usize]+=1;}
+            provisional.push((tuple,*lane,opening));
+        }
+        self.shard_all_inputs+=inputs.len() as u64;self.shard_all_nonack+=nonack;
+    }
     fn shard_frames(&mut self,frames:Vec<(usize,Vec<u8>)>)->(Vec<(usize,io::Result<ClientOutput>)>,io::Result<()>){
         let out=frames.into_iter().map(|(idx,frame)|(idx,self.middle(&frame))).collect();
         (out,self.finish_middle_turn())
@@ -442,8 +468,9 @@ impl Owner{
         if overlap!=0{self.shard_overlap_jobs+=1;self.shard_overlap_ns=self.shard_overlap_ns.saturating_add(overlap);}
         self.shard_join_peak=self.shard_join_peak.max(join.elapsed().as_nanos() as u64);
     }
-    // Both stable lanes keep their own maps, epoll and timer heaps. Batch only
-    // existing ready Middle ACKs; same-flow order is serial within the lane.
+    // Both stable lanes keep their own maps, epoll and timer heaps. Batch
+    // only existing ready Middle heads (original ACK subset or H3179 all);
+    // same-flow order is serial within the lane.
     // Aggregate generated outputs in original input order; no receipt in flight.
     pub(crate) fn shard_middle_batch(&mut self,helper:&OwnerHelper,inputs:Vec<(u8,Vec<u8>)>)->io::Result<AckBatchOutput>{
         if !inputs.iter().any(|(lane,_)|*lane==0)||!inputs.iter().any(|(lane,_)|*lane==1){
@@ -637,7 +664,7 @@ impl Owner{
 impl Drop for Owner{
     fn drop(&mut self){
         if self.client.is_some(){return}
-        if self.secondary.is_some(){eprintln!("H3174_SHARDS ready_jobs={} ack_jobs={} ack_inputs={} serial_inputs={} overlap_jobs={} overlap_ns={} join_peak_ns={} output_peak={} root_peak={} child_peak={} real_ready={} wake_skipped={} poisoned={}",self.shard_ready_jobs,self.shard_ack_jobs,self.shard_ack_inputs,self.shard_serial_inputs,self.shard_overlap_jobs,self.shard_overlap_ns,self.shard_join_peak,self.shard_output_peak,self.shard_flows_peak[0].max(self.flows.len()),self.shard_flows_peak[1],self.shard_skip_wake_only,self.shard_wake_skipped,self.parallel_poisoned);}
+        if self.secondary.is_some(){eprintln!("H3174_SHARDS ready_jobs={} ack_jobs={} ack_inputs={} serial_inputs={} overlap_jobs={} overlap_ns={} join_peak_ns={} output_peak={} root_peak={} child_peak={} real_ready={} wake_skipped={} all_inputs={} all_nonack={} poisoned={}",self.shard_ready_jobs,self.shard_ack_jobs,self.shard_ack_inputs,self.shard_serial_inputs,self.shard_overlap_jobs,self.shard_overlap_ns,self.shard_join_peak,self.shard_output_peak,self.shard_flows_peak[0].max(self.flows.len()),self.shard_flows_peak[1],self.shard_skip_wake_only,self.shard_wake_skipped,self.shard_all_inputs,self.shard_all_nonack,self.parallel_poisoned);}
         if self.parallel_ack||self.budget{eprintln!("H3171_OWNER jobs={} inputs={} fallback={} overlap_jobs={} overlap_ns={} main_ns={} helper_ns={} join_max_ns={} output_peak={} distinct_peak={} budget_turns={} budget_early={} poisoned={}",self.parallel_jobs,self.parallel_inputs,self.parallel_fallback,self.parallel_overlap_jobs,self.parallel_overlap_ns,self.parallel_main_ns,self.parallel_helper_ns,self.parallel_join_max_ns,self.parallel_output_peak,self.parallel_distinct_peak,self.budget_turns,self.budget_early,self.parallel_poisoned);}
         if self.probe_next.is_some(){
             let wall_ns=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos();
@@ -698,7 +725,7 @@ mod ready_refresh_tests{
     }
     #[test]
     fn h3174_two_stable_shards_route_and_service_real_sockets(){
-        use std::io::Write;
+        use std::io::{Read,Write};
         let listener=std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let std::net::SocketAddr::V4(dst)=listener.local_addr().unwrap() else{panic!()};
         let mut owner=Owner::new_lane(true,1389,1389,Wake::new().unwrap()).unwrap();
@@ -731,6 +758,20 @@ mod ready_refresh_tests{
         }
         let out=owner.shard_middle_batch(&helper,vec![(0,packets[0].1.clone()),(0,packets[2].1.clone()),(1,packets[1].1.clone()),(0,packets[0].1.clone())]).unwrap();
         assert_eq!(out.errors,0);assert_eq!(out.outputs.len(),4);assert_eq!(owner.shard_ack_inputs,4);
+        // Real non-ACK input from two independent established TCP flows.
+        // The original parsed payload reaches the correct origin sockets.
+        let mut upload=Vec::new();
+        for idx in 0..2usize{
+            let mut p=Packet::parse(&packets[idx].1).unwrap().unwrap();
+            p.segment.flags|=flags::PSH;p.segment.payload=vec![idx as u8+10;16];
+            upload.push((0,ipv4::encode(p.tuple,p.segment.marshal(),IpEcn::NOT_ECT,1389).unwrap()));
+        }
+        owner.plan_shard_frames(&mut upload);assert_eq!((upload[0].0,upload[1].0),(0,1));
+        let out=owner.shard_middle_batch(&helper,upload).unwrap();assert_eq!(out.errors,0);assert_eq!(owner.shard_all_nonack,2);
+        for idx in 0..2usize{
+            peers[idx].set_read_timeout(Some(Duration::from_secs(1))).unwrap();let mut got=[0u8;16];
+            peers[idx].read_exact(&mut got).unwrap();assert_eq!(got,[idx as u8+10;16]);
+        }
         for (idx,p) in peers.iter_mut().enumerate(){p.write_all(&vec![idx as u8;1024]).unwrap();}
         let mut data=[false;4];
         for _ in 0..50{

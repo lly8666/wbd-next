@@ -1,1 +1,1 @@
-H3178 exact stage profiling diagnostic
+H3179 full Middle and one-lock prefix

@@ -9158,6 +9158,9 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
             let mut split_pressure=false;
             let mut split_pressure_turns=0u64;
             let h3174_shards=tx_server_side&&std::env::var_os("WBD_H3174_SHARDS").as_deref()==Some(std::ffi::OsStr::new("1"));
+            let h3179_all=h3174_shards&&std::env::var_os("WBD_H3179_ALL_MIDDLE").as_deref()==Some(std::ffi::OsStr::new("1"));
+            let h3179_batch=h3174_shards&&(h3179_all||std::env::var_os("WBD_H3179_MAILBOX_BATCH").as_deref()==Some(std::ffi::OsStr::new("1")));
+            let mut shard_prefix=Vec::<(u8,OriginalTunIngress)>::with_capacity(if h3179_batch{8}else{0});
             let h3171_ack=tx_server_side&&std::env::var_os("WBD_H3171_ACK_PARALLEL").as_deref()==Some(std::ffi::OsStr::new("1"));
             let h3171_budget=tx_server_side&&std::env::var_os("WBD_H3171_BUDGET").as_deref()==Some(std::ffi::OsStr::new("1"));
             let mut h3171_debt=false;let mut h3171_failed=false;
@@ -9584,10 +9587,21 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                                     let cap=(if tcp_out.len()<16{8}else if tcp_out.len()<48{4}else if tcp_out.len()<64{2}else{1})
                                         .min(33usize.saturating_sub(input_turns));
                                     if cap>1{
-                                        if let (Some(helper),Some(lane),Some(rx))=(split.as_ref(),owner.shard_lane(&frame),ingress_recv.as_ref()){
+                                        if let (Some(helper),Some(lane),Some(rx))=(split.as_ref(),if h3179_all{Some(0)}else{owner.shard_lane(&frame)},ingress_recv.as_ref()){
                                             let mut inputs=Vec::with_capacity(cap);inputs.push((lane,frame));
                                             let prefix_stage=stage_probe::Scope::new(stage_probe::Stage::QueuePrefix,cap-1);
-                                            while inputs.len()<cap{
+                                            if h3179_batch{
+                                                rx.try_recv_mapped_prefix(cap-1,|item|{
+                                                    if let OriginalTunIngress::MiddleTcp(f,_)=item{if h3179_all{Some(0)}else{owner.shard_lane(f)}}else{None}
+                                                },&mut shard_prefix);
+                                                for (picked,item) in shard_prefix.drain(..){
+                                                    let OriginalTunIngress::MiddleTcp(f,at)=item else{unreachable!("mapped existing Middle prefix")};
+                                                    inputs.push((picked,f));input_turns+=1;middle_dequeued+=1;
+                                                    ingress_turn_peak=ingress_turn_peak.max(input_turns);
+                                                    ingress_with_pending+=u64::from(!tcp_out.is_empty());
+                                                    if let Some(at)=at{let us=Instant::now().saturating_duration_since(at).as_micros() as u64;middle_dwell_samples+=1;middle_dwell_total_us=middle_dwell_total_us.saturating_add(us);middle_dwell_max_us=middle_dwell_max_us.max(us);}
+                                                }
+                                            }else{while inputs.len()<cap{
                                                 let mut picked=None;
                                                 let next=rx.try_recv_if(|item|{
                                                     if let OriginalTunIngress::MiddleTcp(f,_)=item{
@@ -9604,9 +9618,10 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                                                     let us=Instant::now().saturating_duration_since(at).as_micros() as u64;
                                                     middle_dwell_samples+=1;middle_dwell_total_us=middle_dwell_total_us.saturating_add(us);middle_dwell_max_us=middle_dwell_max_us.max(us);
                                                 }
-                                            }
+                                            }}
                                             prefix_stage.finish(inputs.len()-1);
                                             let middle_stage=stage_probe::Scope::new(stage_probe::Stage::MiddleBatch,inputs.len());
+                                            if h3179_all{owner.plan_shard_frames(&mut inputs);}
                                             let result=owner.shard_middle_batch(helper,inputs);
                                             middle_stage.finish(result.as_ref().map_or(0,|r|r.outputs.iter().map(|o|o.tunnel.len()+o.local.len()).sum()));
                                             match result{
