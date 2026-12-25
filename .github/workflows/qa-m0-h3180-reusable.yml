@@ -1,0 +1,93 @@
+name: H3180 bounded full Middle and tuple fairness matched down/up
+on:
+  workflow_call:
+    inputs:
+      arch: {type: string, required: true}
+      case_name: {type: string, required: true}
+permissions: {contents: read, actions: read}
+jobs:
+  compare:
+    timeout-minutes: 40
+    runs-on: ${{ inputs.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    env:
+      H3180_SOURCE: 6eb95a82ae403fe8e3ff739ea0e601ba8f3a1a8a
+      H3180_BUILD: '51749690848'
+      ARCH: ${{ inputs.arch }}
+      CASE: ${{ inputs.case_name }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - name: Authenticate exact native bundle and fixture syntax
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = "$ARCH"
+          python3 -c 'import pathlib; [compile(pathlib.Path(p).read_text(),p,"exec") for p in ("tools/h3164_tcp_pulse.py","tools/h3180_capped.py","tools/h3180_uncapped.py")]'
+          base="repos/$GITHUB_REPOSITORY/actions"
+          mkdir -p peers/h3180 evidence
+          fetch_peer() {
+            local name="$1" source="$2" build="$3" id digest
+            mkdir -p "evidence/$name"
+            gh api "$base/runs/$build" | jq -e --arg sha "$source" '.head_sha==$sha and .conclusion=="success"'
+            gh api "$base/runs/$build/jobs" | jq -e --arg t "build ($ARCH)" '.jobs[] | select(.name==$t and .conclusion=="success") | .id'
+            gh api "$base/runs/$build/artifacts" | jq -er --arg n "h3154-$ARCH" '.artifacts[]|select(.name==$n and .expired==false)|[.id,.digest]|@tsv' > "evidence/$name/frozen"
+            read -r id digest < "evidence/$name/frozen"
+            timeout 90 gh api "$base/artifacts/$id/zip" > "peer-$name.zip"
+            echo "${digest#sha256:}  peer-$name.zip" | sha256sum -c -
+            unzip -p "peer-$name.zip" peer.tgz | tar -C "peers/$name" -xzf -
+            (cd "peers/$name" && sha256sum -c SHA256SUMS && jq -e --arg sha "$source" --arg a "$ARCH" '.source_sha==$sha and .architecture==$a and .build_glibc=="glibc 2.31" and .rust_native_fec_acceleration==true' manifest.json)
+          }
+          fetch_peer h3180 "$H3180_SOURCE" "$H3180_BUILD"
+      - name: Matched multi-flow performance and CPU observation
+        run: |
+          set -euo pipefail
+          if ! command -v nft || ! command -v ethtool || ! command -v iptables || ! command -v tc; then
+            sudo apt-get -o Acquire::Retries=1 -o Acquire::https::Timeout=15 update -qq
+            sudo apt-get install -y -qq nftables iproute2 iptables ethtool iputils-ping openssl
+          fi
+          lscpu > evidence/cpu.txt
+          lscpu -e > evidence/cpu-topology.txt
+          { uname -a; nproc; grep -E 'Cpus_allowed_list|Mems_allowed_list' /proc/self/status; cat /sys/fs/cgroup/cpu.max /sys/fs/cgroup/cpuset.cpus.effective 2>/dev/null || true; } > evidence/runner.txt
+          cat /proc/pressure/cpu > evidence/pressure-before.txt
+          trap 'sudo chown -R "$(id -u):$(id -g)" evidence' EXIT
+          replicate="$(cat ".github/h3180/$CASE-$ARCH.txt")"
+          [[ "$replicate" =~ ^[12]$ ]]
+          offset=0; if [[ "$ARCH" == aarch64 ]]; then offset=1; fi
+          reverse=0; if (( (replicate+offset)%2==0 )); then reverse=1; fi
+          echo "$reverse" > evidence/order.txt
+          failed=0
+          profile=same64; if ((replicate==2)); then profile=phase64; fi
+          capped=tools/h3180_capped.py
+          uncapped=tools/h3180_uncapped.py
+          run_eval() {
+            local arm="$1" scope="$2" rate="$3" fixture="$4" dir="$5" ge="$6" batch=0 all=0 fair=0
+            case "$arm" in
+              ref) ;;
+              batch) batch=1;;
+              all) all=1;;
+              fair) all=1;fair=1;;
+              *) exit 1;;
+            esac
+            mkdir -p "evidence/$arm/$scope"
+            test ! -e linux-plan029-public-bundle
+            ln -s peers/h3180 linux-plan029-public-bundle
+            sudo env -u WBD_M0_NATIVE_PACE_MBPS -u WBD_M0_BBR1_INITIAL_600M PRODUCT_SOURCE="$H3180_SOURCE" GITHUB_RUN_ID="$GITHUB_RUN_ID" DUAL_TCP_OUT="evidence/$arm/$scope" TRIAL_FLOWS=8 TRIAL_GE="$ge" TRIAL_ORDER=A TRIAL_SERVER_CORES=2 TRIAL_ALLOW_IDLE_HELPER=1 TRIAL_WRITE_PROFILE="$profile" TRIAL_SHARDS=1 TRIAL_BUDGET=1 TRIAL_REAL_READY=1 TRIAL_BATCH="$batch" TRIAL_ALL="$all" TRIAL_FAIR="$fair" TRIAL_DIRECTION="$dir" H2849_MODE=fixed H2831_DIRECTION="$dir" H2947_UDP_MBPS=2 H2947_TCP_MBPS="$rate" H2953_UDP_SIZE=192 H2953_UDP_BURST=1 python3 -u "$fixture" || failed=1
+            rm linux-plan029-public-bundle
+          }
+          if ((reverse));then order=(fair all batch ref);else order=(ref batch all fair);fi
+          if [[ "$CASE" == down ]];then
+            if ((reverse));then scopes=(uncap cap);else scopes=(cap uncap);fi
+            for scope in "${scopes[@]}";do
+              if [[ "$scope" == cap ]];then rate=20;fixture="$capped";else rate=0;fixture="$uncapped";fi
+              for arm in "${order[@]}";do run_eval "$arm" "$scope" "$rate" "$fixture" down 20;done
+            done
+          elif [[ "$CASE" == up ]];then
+            if ((reverse));then scopes=(ge0 ge20);else scopes=(ge20 ge0);fi
+            for scope in "${scopes[@]}";do ge="${scope#ge}";for arm in "${order[@]}";do run_eval "$arm" "$scope" 0 "$uncapped" up "$ge";done;done
+          else exit 1;fi
+          cat /proc/pressure/cpu > evidence/pressure-after.txt
+          exit "$failed"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with: {name: 'h3180-${{ inputs.case_name }}-${{ inputs.arch }}', path: evidence/, retention-days: 7, if-no-files-found: error}
