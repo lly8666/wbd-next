@@ -3504,7 +3504,12 @@ pub extern "C" fn wbd_m0_embedded_go_game_group_shared_tun_bind(
     eprintln!("M0_PLAN029_NATIVE_INBOX_BOUND role={} generation={} slots={} probe_only=0 flow_fair=1",if g.server{"server"}else{"client"},generation,inbox_slots);
     let elastic_extra=h3206_shared_elastic_reserve(false);
     let priority=!g.server&&std::env::var_os("WBD_H3218_UPLINK_PRIORITY").as_deref()==Some(std::ffi::OsStr::new("1"));
-    let (sender,receiver)=if priority{eprintln!("H3218_UPLINK_SHARED_PRIORITY_START carrier=game role=client");work_mailbox::channel_with_uplink_priority(inbox_slots,ingress_work_meta_uplink_priority,false,elastic_extra,true)}else if elastic_extra!=0{work_mailbox::channel_with_elastic_reserve(inbox_slots,ingress_work_meta,false,elastic_extra)}else{work_mailbox::channel(inbox_slots,ingress_work_meta)};
+    let sparse=!g.server&&std::env::var_os("WBD_H3221_SPARSE_UDP_ADMISSION").as_deref()==Some(std::ffi::OsStr::new("1"));
+    let (sender,receiver)=if priority||sparse{
+        if priority{eprintln!("H3218_UPLINK_SHARED_PRIORITY_START carrier=game role=client");}
+        if sparse{eprintln!("H3221_SPARSE_UDP_ADMISSION_START carrier=game role=client");}
+        work_mailbox::channel_with_uplink_options(inbox_slots,ingress_work_meta_uplink_priority,false,elastic_extra,priority,sparse)
+    }else if elastic_extra!=0{work_mailbox::channel_with_elastic_reserve(inbox_slots,ingress_work_meta,false,elastic_extra)}else{work_mailbox::channel(inbox_slots,ingress_work_meta)};
     g.shared_tun=Some(SharedTunSession{
         router:router_handle,generation,ip,authenticated_lease:lease,
         alive:Arc::new(AtomicBool::new(true)),sender,
@@ -6129,7 +6134,12 @@ pub extern "C" fn wbd_m0_embedded_go_shared_tun_bind(
     let middle_fair=e.server_side&&cfg!(target_os="linux")&&std::env::var_os("WBD_H3180_FLOW_FAIR").as_deref()==Some(std::ffi::OsStr::new("1"))&&std::env::var_os("WBD_H3174_SHARDS").as_deref()==Some(std::ffi::OsStr::new("1"))&&server_cpu::owner_split_mode_is("A");
     let elastic_extra=h3206_shared_elastic_reserve(true);
     let priority=!e.server_side&&std::env::var_os("WBD_H3218_UPLINK_PRIORITY").as_deref()==Some(std::ffi::OsStr::new("1"));
-    let (sender,receiver)=if priority{eprintln!("H3218_UPLINK_SHARED_PRIORITY_START carrier=normal role=client");work_mailbox::channel_with_uplink_priority(inbox_slots,ingress_work_meta_uplink_priority,false,elastic_extra,true)}else if elastic_extra!=0{work_mailbox::channel_with_elastic_reserve(inbox_slots,if middle_fair{ingress_work_meta_middle_fair}else{ingress_work_meta},middle_fair,elastic_extra)}
+    let sparse=!e.server_side&&std::env::var_os("WBD_H3221_SPARSE_UDP_ADMISSION").as_deref()==Some(std::ffi::OsStr::new("1"));
+    let (sender,receiver)=if priority||sparse{
+        if priority{eprintln!("H3218_UPLINK_SHARED_PRIORITY_START carrier=normal role=client");}
+        if sparse{eprintln!("H3221_SPARSE_UDP_ADMISSION_START carrier=normal role=client");}
+        work_mailbox::channel_with_uplink_options(inbox_slots,ingress_work_meta_uplink_priority,false,elastic_extra,priority,sparse)
+    }else if elastic_extra!=0{work_mailbox::channel_with_elastic_reserve(inbox_slots,if middle_fair{ingress_work_meta_middle_fair}else{ingress_work_meta},middle_fair,elastic_extra)}
         else if middle_fair{work_mailbox::channel_with_middle_fair(inbox_slots,ingress_work_meta_middle_fair,true)}else{work_mailbox::channel(inbox_slots,ingress_work_meta)};
     e.shared_tun=Some(SharedTunSession{
         router:router_handle,generation:e.generation,ip,authenticated_lease:lease,

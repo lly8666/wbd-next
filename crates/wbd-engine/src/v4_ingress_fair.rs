@@ -171,11 +171,88 @@ pub(crate) mod mailbox{
             Some(item)
         }
     }
+    // Opt-in exact live occupancy of structurally known IPv4 UDP flows.
+    // The existing Ether/Local/Middle credits and original tail victim rule
+    // remain authoritative. No entry for unknown/fragment or another class.
+    struct SparseAdmission{
+        counts:HashMap<[u8;13],usize>,known:usize,peak_known:usize,peak_flows:usize,peak_flow:usize,
+        attempts:u64,sparse_evictions:u64,sparse_refused:u64,invariant_errors:u64,max_bypass:usize,
+        protected_sparse_tail:u64,protected_tail_max_bypass:usize,
+    }
+    impl SparseAdmission{
+        fn new(cap:usize)->Self{Self{counts:HashMap::with_capacity(cap),known:0,peak_known:0,peak_flows:0,peak_flow:0,
+            attempts:0,sparse_evictions:0,sparse_refused:0,invariant_errors:0,max_bypass:0,protected_sparse_tail:0,protected_tail_max_bypass:0}}
+        fn key(meta:WorkMeta)->Option<[u8;13]>{if meta.class==WorkClass::Elastic{meta.h3218_order().filter(|k|k[0]==17)}else{None}}
+        fn inserted(&mut self,meta:WorkMeta){
+            let Some(k)=Self::key(meta)else{return};
+            let n=self.counts.entry(k).or_insert(0);*n+=1;self.peak_flow=self.peak_flow.max(*n);
+            self.known+=1;self.peak_known=self.peak_known.max(self.known);self.peak_flows=self.peak_flows.max(self.counts.len());
+        }
+        fn removed(&mut self,meta:WorkMeta){
+            let Some(k)=Self::key(meta)else{return};
+            if let Some(n)=self.counts.get_mut(&k){
+                if *n!=0&&self.known!=0{
+                    *n-=1;self.known-=1;
+                    if *n==0{self.counts.remove(&k);}
+                    return
+                }
+            }
+            // Disable additional eviction on any accounting inconsistency;
+            // original admission still runs unchanged.
+            self.invariant_errors+=1;
+        }
+        fn additional_victim<T>(&mut self,meta:WorkMeta,udp:&VecDeque<Item<T>>)->Option<usize>{
+            if self.invariant_errors!=0||!meta.h3218_small(){return None}
+            let incoming=Self::key(meta)?;
+            let own=self.counts.get(&incoming).copied().unwrap_or(0);
+            if own>=16{return None}
+            self.attempts+=1;
+            let best=self.bulk_victim(incoming,own,udp);
+            if let Some(idx)=best{
+                self.sparse_evictions+=1;self.max_bypass=self.max_bypass.max(udp.len()-1-idx);
+            }else{self.sparse_refused+=1;}
+            best
+        }
+        fn bulk_victim<T>(&self,protected:[u8;13],own:usize,udp:&VecDeque<Item<T>>)->Option<usize>{
+            let mut best=None;let mut best_count=0;
+            // Newest-to-oldest. The first visited member of a selected flow
+            // is its LAST live item (even with VecDeque wraparound), so only
+            // an unprocessed UDP tail is evicted; surviving FIFO is intact.
+            for (idx,item) in udp.iter().enumerate().rev().take(32){
+                let Some(key)=Self::key(item.meta)else{continue};
+                if key==protected{continue}
+                let n=self.counts.get(&key).copied().unwrap_or(0);
+                if n>=8&&n>=own+2&&n>best_count{best=Some(idx);best_count=n;}
+            }
+            best
+        }
+        // Called ONLY after the original non-Elastic rule has authorized
+        // one UDP eviction. Admission never changes: we may choose a
+        // different UDP flow tail, or fall straight back to pop_back().
+        fn protected_tail_victim<T>(&mut self,udp:&VecDeque<Item<T>>)->Option<usize>{
+            if self.invariant_errors!=0{return None}
+            let meta=udp.back()?.meta;
+            if !meta.h3218_small(){return None}
+            let tail=Self::key(meta)?;
+            let own=self.counts.get(&tail).copied()?;
+            if !(1..=16).contains(&own){return None}
+            let best=self.bulk_victim(tail,own,udp)?;
+            self.protected_sparse_tail+=1;
+            self.protected_tail_max_bypass=self.protected_tail_max_bypass.max(udp.len()-1-best);
+            Some(best)
+        }
+        fn consistent<T>(&self,udp:&VecDeque<Item<T>>)->bool{
+            let mut observed=HashMap::new();
+            for item in udp{if let Some(k)=Self::key(item.meta){*observed.entry(k).or_insert(0usize)+=1;}}
+            self.known==observed.values().sum::<usize>()&&self.counts==observed&&self.invariant_errors==0
+        }
+    }
     struct State<T>{
         ready:[VecDeque<Item<T>>;3],middle_fair:Option<MiddleFair<T>>,count:usize,live:bool,turn:ServiceTurn,
         peak:usize,admitted:[u64;3],served:[u64;3],refused:[u64;3],evicted:u64,prefix_calls:u64,prefix_items:u64,
         elastic_extra_peak:usize,elastic_extra_offers:u64,
         priority_next:[u64;3],priority_scans:u64,priority_pops:[u64;3],priority_bypass_max:usize,
+        sparse:Option<SparseAdmission>,
     }
     impl<T> State<T>{
         fn class_ready(&self,i:usize)->bool{if i==WorkClass::Middle as usize{if let Some(f)=self.middle_fair.as_ref(){return f.ready()}}!self.ready[i].is_empty()}
@@ -188,7 +265,7 @@ pub(crate) mod mailbox{
         capacity:usize,elastic_extra:usize,meta:fn(&T)->WorkMeta,state:Mutex<State<T>>,senders:AtomicUsize,wake:Condvar,
         elastic_ready:AtomicBool,
         // Only scheduling hint; exact queue count remains under original lock.
-        count_hint:Option<AtomicUsize>,priority:bool,
+        count_hint:Option<AtomicUsize>,priority:bool,sparse_enabled:bool,
     }
     impl<T> Shared<T>{
         fn offer(&self,meta:WorkMeta,make:impl FnOnce()->T)->Result<(),OfferError>{
@@ -211,9 +288,11 @@ pub(crate) mod mailbox{
             if !protected&&s.count.saturating_sub(used_extra)>=limit{
                 // Only discard an unprocessed UDP source. Never evict
                 // authenticated TCP or an already sealed/committed record.
-                let udp=&mut s.ready[WorkClass::Elastic as usize];
+                let state=&mut *s;
+                let udp=&mut state.ready[WorkClass::Elastic as usize];
                 if meta.class!=WorkClass::Elastic&&udp.len()>reserve.saturating_add(self.elastic_extra){
-                    victim=udp.pop_back();
+                    let alternate=state.sparse.as_mut().and_then(|sparse|sparse.protected_tail_victim(udp));
+                    victim=if let Some(idx)=alternate{udp.remove(idx)}else{udp.pop_back()};
                 }else if meta.class==WorkClass::Elastic{
                     // The existing flow identity protects a sparse datagram
                     // against a repeatedly represented bulk flow, only on
@@ -227,12 +306,19 @@ pub(crate) mod mailbox{
                         }
                     }
                 }
-                if victim.is_none(){s.refused[i]+=1;return Err(OfferError::Full)}
-                s.count-=1;s.evicted+=1;
+                if victim.is_none()&&meta.class==WorkClass::Elastic{
+                    if let Some(sparse)=state.sparse.as_mut(){
+                        if let Some(idx)=sparse.additional_victim(meta,udp){victim=udp.remove(idx);}
+                    }
+                }
+                if victim.is_none(){state.refused[i]+=1;return Err(OfferError::Full)}
+                if let (Some(sparse),Some(old))=(state.sparse.as_mut(),victim.as_ref()){sparse.removed(old.meta);}
+                state.count-=1;state.evicted+=1;
             }
             let empty=s.count==0;
             let first_elastic=meta.class==WorkClass::Elastic&&s.ready[i].is_empty();
             s.push(Item{meta,packet:make()});
+            if let Some(sparse)=s.sparse.as_mut(){sparse.inserted(meta);}
             if first_elastic{self.elastic_ready.store(true,Ordering::Relaxed);}
             s.count+=1;s.peak=s.peak.max(s.count);s.admitted[i]+=1;
             if protected{s.elastic_extra_offers+=1;}
@@ -282,6 +368,7 @@ pub(crate) mod mailbox{
         }
         fn finish_pop(&self,s:&mut State<T>,class:WorkClass,item:Item<T>)->T{
             let i=class as usize;
+            if let Some(sparse)=s.sparse.as_mut(){sparse.removed(item.meta);}
             if class==WorkClass::Elastic&&s.ready[i].is_empty(){self.elastic_ready.store(false,Ordering::Relaxed);}
             s.count-=1;s.served[i]+=1;s.turn.charge(item.meta);
             if let Some(hint)=&self.count_hint{hint.store(s.count,Ordering::Relaxed);}
@@ -302,11 +389,14 @@ pub(crate) mod mailbox{
         channel_with_uplink_priority(cap,meta,fair,elastic_extra,false)
     }
     pub(crate) fn channel_with_uplink_priority<T>(cap:usize,meta:fn(&T)->WorkMeta,fair:bool,elastic_extra:usize,priority:bool)->(WorkTx<T>,WorkRx<T>){
+        channel_with_uplink_options(cap,meta,fair,elastic_extra,priority,false)
+    }
+    pub(crate) fn channel_with_uplink_options<T>(cap:usize,meta:fn(&T)->WorkMeta,fair:bool,elastic_extra:usize,priority:bool,sparse_enabled:bool)->(WorkTx<T>,WorkRx<T>){
         assert!(cap>=8);
         assert!(elastic_extra<=128);
         let use_hint=std::env::var_os("WBD_H3179_MAILBOX_BATCH").as_deref()==Some(std::ffi::OsStr::new("1"))||std::env::var_os("WBD_H3179_ALL_MIDDLE").as_deref()==Some(std::ffi::OsStr::new("1"));
-        let s=Arc::new(Shared{capacity:cap,elastic_extra,meta,senders:AtomicUsize::new(1),wake:Condvar::new(),elastic_ready:AtomicBool::new(false),count_hint:use_hint.then(||AtomicUsize::new(0)),priority,
-            state:Mutex::new(State{ready:std::array::from_fn(|_|VecDeque::new()),middle_fair:fair.then(MiddleFair::new),count:0,live:true,turn:ServiceTurn::default(),peak:0,admitted:[0;3],served:[0;3],refused:[0;3],evicted:0,prefix_calls:0,prefix_items:0,elastic_extra_peak:0,elastic_extra_offers:0,priority_next:[0;3],priority_scans:0,priority_pops:[0;3],priority_bypass_max:0})});
+        let s=Arc::new(Shared{capacity:cap,elastic_extra,meta,senders:AtomicUsize::new(1),wake:Condvar::new(),elastic_ready:AtomicBool::new(false),count_hint:use_hint.then(||AtomicUsize::new(0)),priority,sparse_enabled,
+            state:Mutex::new(State{ready:std::array::from_fn(|_|VecDeque::new()),middle_fair:fair.then(MiddleFair::new),count:0,live:true,turn:ServiceTurn::default(),peak:0,admitted:[0;3],served:[0;3],refused:[0;3],evicted:0,prefix_calls:0,prefix_items:0,elastic_extra_peak:0,elastic_extra_offers:0,priority_next:[0;3],priority_scans:0,priority_pops:[0;3],priority_bypass_max:0,sparse:sparse_enabled.then(||SparseAdmission::new(cap+elastic_extra))})});
         (WorkTx::Work(s.clone()),WorkRx::Work(s))
     }
     impl<T> Clone for WorkTx<T>{
@@ -325,7 +415,7 @@ pub(crate) mod mailbox{
     impl<T> WorkTx<T>{
         pub(crate) fn is_work(&self)->bool{matches!(self,Self::Work(_))}
         pub(crate) fn source_meta(&self,ip:&[u8],bytes:usize)->WorkMeta{
-            let mut meta=if matches!(self,Self::Work(s) if s.priority){WorkMeta::h3218_source(ip)}else{WorkMeta::source(ip)};
+            let mut meta=if matches!(self,Self::Work(s) if s.priority||s.sparse_enabled){WorkMeta::h3218_source(ip)}else{WorkMeta::source(ip)};
             meta.cost=1+bytes.div_ceil(1024);meta
         }
         pub(crate) fn offer(&self,meta:WorkMeta,make:impl FnOnce()->T)->Result<(),OfferError>{
@@ -398,6 +488,11 @@ pub(crate) mod mailbox{
             let mut q=s.state.lock().unwrap();q.live=false;
             eprintln!("WBD_M0_WORK_CREDIT_STOP capacity={} peak={} admitted={:?} served={:?} refused={:?} udp_evicted={} pending={} work={:?}",
                 s.capacity+s.elastic_extra,q.peak,q.admitted,q.served,q.refused,q.evicted,q.count,q.turn.work());
+            if let Some(sparse)=q.sparse.take(){
+                eprintln!("H3221_SPARSE_UDP_ADMISSION_STOP attempts={} sparse_evictions={} sparse_refused={} peak_known={} peak_flows={} peak_flow={} pending_known={} map_consistent={} invariant_errors={} max_bypass={} protected_sparse_tail={} protected_tail_max_bypass={}",
+                    sparse.attempts,sparse.sparse_evictions,sparse.sparse_refused,sparse.peak_known,sparse.peak_flows,sparse.peak_flow,sparse.known,
+                    sparse.consistent(&q.ready[WorkClass::Elastic as usize]),sparse.invariant_errors,sparse.max_bypass,sparse.protected_sparse_tail,sparse.protected_tail_max_bypass);
+            }
             if s.priority{eprintln!("H3218_UPLINK_SHARED_PRIORITY_STOP scans={} pops={:?} max_bypass={}",q.priority_scans,q.priority_pops,q.priority_bypass_max);}
             if s.elastic_extra!=0{eprintln!("H3188_ELASTIC_RESERVE base={} extra={} peak_extra={} protected_offers={}",s.capacity,s.elastic_extra,q.elastic_extra_peak,q.elastic_extra_offers);}
             if let Some(hint)=&s.count_hint{eprintln!("H3179_MAILBOX count_hint=true prefix_calls={} prefix_items={}",q.prefix_calls,q.prefix_items);hint.store(0,Ordering::Relaxed);}
@@ -411,6 +506,123 @@ pub(crate) mod mailbox{
     mod tests{
         use super::*;
         fn meta(v:&(WorkClass,u32))->WorkMeta{WorkMeta::packet(v.0,1200,None)}
+        fn h3221_packet(flow:u8,seq:u8,bytes:usize)->Vec<u8>{
+            let mut ip=vec![0u8;bytes];ip[0]=0x45;ip[2..4].copy_from_slice(&(bytes as u16).to_be_bytes());
+            ip[8]=64;ip[9]=17;ip[12]=10;ip[16]=20;
+            ip[20]=flow;ip[22]=7;ip[24..26].copy_from_slice(&((bytes-20) as u16).to_be_bytes());ip[28]=seq;
+            ip
+        }
+        fn h3221_meta(p:&Vec<u8>)->WorkMeta{WorkMeta::h3218_source(p)}
+        fn h3221_state(r:&WorkRx<Vec<u8>>)->(u64,u64,u64,usize,bool){
+            let WorkRx::Work(owner)=r else{panic!("expected classified mailbox")};
+            let state=owner.state.lock().unwrap();
+            let sparse=state.sparse.as_ref().unwrap();
+            (sparse.sparse_evictions,sparse.sparse_refused,state.evicted,sparse.known,sparse.consistent(&state.ready[WorkClass::Elastic as usize]))
+        }
+        #[test]
+        fn h3221_protects_sparse_udp_when_original_tail_is_singleton_only(){
+            for enabled in [false,true]{
+                let (t,r)=channel_with_uplink_options(64,h3221_meta,false,0,false,enabled);
+                // 56 existing shared seats: 2 missing classes reserve 4 each.
+                // Original rule sees a singleton tail and cannot evict.
+                for i in 0..40{t.try_send(h3221_packet(1,i,1200)).unwrap();}
+                for i in 0..15{t.try_send(h3221_packet(2,i,1200)).unwrap();}
+                t.try_send(h3221_packet(90,90,64)).unwrap();
+                assert_eq!(r.queued_work(),56);
+                let offer=t.try_send(h3221_packet(91,91,64));
+                assert_eq!(offer.is_ok(),enabled);
+                assert_eq!(r.queued_work(),56);
+                if enabled{
+                    assert_eq!(h3221_state(&r),(1,0,1,56,true));
+                }
+                let mut got=Vec::new();while let Ok(ip)=r.try_recv(){got.push((ip[20],ip[28]));}
+                let end:u8=if enabled{39}else{40};
+                let expected=(0u8..end).map(|i|(1u8,i))
+                    .chain((0..15).map(|i|(2,i))).chain([(90,90)])
+                    .chain(if enabled{Some((91,91))}else{None}).collect::<Vec<_>>();
+                assert_eq!(got,expected);
+                if enabled{assert_eq!(h3221_state(&r),(1,0,1,0,true));}
+            }
+        }
+        #[test]
+        fn h3221_nonelastic_eviction_preserves_admission_but_protects_sparse_tail(){
+            fn mixed_meta(p:&Vec<u8>)->WorkMeta{
+                if p[9]==6{WorkMeta::packet(WorkClass::Middle,p.len(),None)}
+                else{WorkMeta::h3218_source(p)}
+            }
+            for enabled in [false,true]{
+                let (t,r)=channel_with_uplink_options(64,mixed_meta,false,0,false,enabled);
+                for i in 0..55{t.try_send(h3221_packet(3,i,1200)).unwrap();}
+                t.try_send(h3221_packet(4,100,64)).unwrap();
+                assert_eq!(r.queued_work(),56);
+                // Consume the unchanged missing-class reservations first.
+                for i in 0..4{let mut p=h3221_packet(7,i,64);p[9]=6;t.try_send(p).unwrap();}
+                for i in 0..4{let mut p=h3221_packet(8,i,64);p[9]=1;t.try_send(p).unwrap();}
+                assert_eq!(r.queued_work(),64);
+                // A new TCP Middle must succeed in both variants by the
+                // original legal UDP eviction. The optional path only
+                // changes which existing unprocessed UDP tail is removed.
+                let mut tcp=h3221_packet(7,99,64);tcp[9]=6;
+                t.try_send(tcp).unwrap();
+                assert_eq!(r.queued_work(),64);
+                if enabled{
+                    assert_eq!(h3221_state(&r),(0,0,1,55,true));
+                    let WorkRx::Work(owner)=&r else{panic!("classified mailbox")};
+                    let state=owner.state.lock().unwrap();let sparse=state.sparse.as_ref().unwrap();
+                    assert_eq!(sparse.protected_sparse_tail,1);
+                    assert_eq!(sparse.protected_tail_max_bypass,1);
+                }
+                let mut udp=Vec::new();let mut tcp=0;let mut local=0;
+                while let Ok(ip)=r.try_recv(){
+                    match ip[9]{17=>udp.push((ip[20],ip[28])),6=>tcp+=1,1=>local+=1,_=>panic!("unexpected class")}
+                }
+                assert_eq!((tcp,local),(5,4));
+                let end:u8=if enabled{54}else{55};
+                let expected=(0u8..end).map(|i|(3u8,i))
+                    .chain(if enabled{Some((4,100))}else{None}).collect::<Vec<_>>();
+                assert_eq!(udp,expected);
+                if enabled{assert_eq!(h3221_state(&r),(0,0,1,0,true));}
+            }
+        }
+        #[test]
+        fn h3221_original_victim_and_wrapped_occupancy_remain_exact(){
+            let (t,r)=channel_with_uplink_options(64,h3221_meta,false,0,false,true);
+            for i in 0..56{t.try_send(h3221_packet(3,i,1200)).unwrap();}
+            // Existing tail rule already protects this independent flow;
+            // additional policy must not replace or count its victim.
+            t.try_send(h3221_packet(4,100,64)).unwrap();
+            assert_eq!(h3221_state(&r),(0,0,1,56,true));
+            for i in 0..20{assert_eq!(r.try_recv().unwrap()[28],i);}
+            // Refill at tail after pops, causing VecDeque wrap. All original
+            // credits and source dequeue counts are still exact.
+            for i in 56..75{t.try_send(h3221_packet(3,i,1200)).unwrap();}
+            t.try_send(h3221_packet(95,95,64)).unwrap();
+            assert_eq!(h3221_state(&r),(0,0,1,56,true));
+            // A malformed small UDP must not invoke the extra policy.
+            let mut bad=h3221_packet(96,96,64);bad[25]=0;
+            assert!(t.try_send(bad).is_err());assert_eq!(h3221_state(&r),(0,0,1,56,true));
+            // Last member of the dominant flow in the tail window is seq74.
+            t.try_send(h3221_packet(96,96,64)).unwrap();
+            assert_eq!(h3221_state(&r),(1,0,2,56,true));
+            let mut got=Vec::new();while let Ok(ip)=r.try_recv(){got.push((ip[20],ip[28]));}
+            assert_eq!(got.len(),56);assert!(!got.contains(&(3,74)));assert!(got.contains(&(96,96)));
+            assert_eq!(h3221_state(&r),(1,0,2,0,true));
+        }
+        #[test]
+        fn h3221_both_switches_account_for_expedited_pop_and_reject_non_sparse(){
+            let (t,r)=channel_with_uplink_options(64,h3221_meta,false,0,true,true);
+            for i in 0..16{t.try_send(h3221_packet(7,i,1200)).unwrap();}
+            t.try_send(h3221_packet(8,88,64)).unwrap();
+            assert_eq!(r.try_recv().unwrap()[28],88);
+            assert_eq!(h3221_state(&r),(0,0,0,16,true));
+            while r.try_recv().is_ok(){}
+            for flow in 1..=7{for i in 0..8{t.try_send(h3221_packet(flow,i,1200)).unwrap();}}
+            // Incoming already occupies eight; no candidate meets own+2,
+            // and incoming is the tail flow so original rule refuses too.
+            assert!(t.try_send(h3221_packet(7,99,64)).is_err());
+            assert_eq!(h3221_state(&r),(0,1,0,56,true));
+        }
+
         #[test]
         fn h3171_conditional_pop_preserves_nonmatching_selected_head(){
             let (t,r)=channel(128,meta);
