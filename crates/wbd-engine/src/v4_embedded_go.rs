@@ -7468,6 +7468,53 @@ fn original_fixed_stage_due(e:&mut Entry,
     Ok(result.map_err(|_|BAD_STAGE)?.0)
 }
 #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+fn h3193_wide_fixed6(e:&Entry)->bool{
+    if !cfg!(target_os="linux")||!e.server_side||e.auto_low_rate_mode||e.flow.is_ipv6()
+        ||!e.raw_tx.as_ref().is_some_and(|r|r.uses_l4()){return false}
+    #[cfg(feature="fec2_product_record")]
+    {e.protected_features==7&&e.fixed_pending.is_none()&&e.fixed_applied.is_some_and(|(p,_)|p==6)
+        &&!e.native_retire_notice_due&&!e.native_retire_notice_inflight&&!e.native_retire_notice_sent
+        &&e.feedback_queued.is_none()&&e.fec2_staged_pns.is_empty()
+        &&e.fec2_live_tx.as_ref().is_some_and(|st|st.h3193_wide_start())}
+    #[cfg(not(feature="fec2_product_record"))]
+    {false}
+}
+#[cfg(all(feature="fec2_product_record",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+fn h3193_continue(e:&Entry,now:MonoNs)->bool{
+    e.fec2_live_tx.as_ref().is_some_and(|st|st.h3193_wide_continue(now))
+}
+#[cfg(all(feature="fec2_product_record",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+fn h3193_stage_due(e:&mut Entry,budget:wbd_codec::path_budget::FrameBudget,now:MonoNs,turn:FirstSendTurn,
+    slots:usize,pipeline_rows:Option<usize>,first:&mut Option<crate::runtime::generation::LoanBatch<TxDispatch>>,
+    storage:&mut Vec<TxDispatch>,stopped:&mut bool)->Result<usize,i32>{
+    // Never ask the codec for a row that cannot be staged in this original
+    // 32-slot M1 queue. A NotSent callback consumes a row, not a pause.
+    let total=slots.saturating_sub(1);
+    let mut remaining=pipeline_rows.unwrap_or(total).min(total);
+    if remaining==0{return original_fixed_stage_due(e,budget,now,turn,slots,pipeline_rows)}
+    let mut emitted=0;
+    while remaining!=0{
+        let staged=e.fec2_staged_pns.len();
+        if staged>=31&&!h3193_continue(e,loop_now()){*stopped=true;break}
+        if staged>=32{
+            if first.is_none(){
+                if staged!=32{return Err(BAD_STAGE)}
+                *first=Some(h3190_drain_first(e,turn.ready_at(),storage)?);
+            }
+        }
+        // At 31, recheck extension before taking the last old-domain
+        // slot; this preserves room for control if extension is declined.
+        let boundary=if first.is_none(){if staged<31{31usize}else{32usize}}else{63usize};
+        let count=remaining.min(boundary.saturating_sub(staged));
+        if count==0{break}
+        // Re-evaluate actual deadlines on each natural call (no extension).
+        let n=original_fixed_stage_due(e,budget,loop_now(),turn,count+1,pipeline_rows.map(|_|count))?;
+        emitted+=n;remaining=remaining.saturating_sub(n);
+        if n<count{break}
+    }
+    Ok(emitted)
+}
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 fn h3190_wide_off(e:&Entry)->bool{
     if !cfg!(target_os="linux")||!e.server_side||e.auto_low_rate_mode||e.flow.is_ipv6()
         ||!e.raw_tx.as_ref().is_some_and(|r|r.uses_l4()){return false}
@@ -7507,7 +7554,8 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
     active_jumbo:&mut Option<PendingOriginalJumbo>,
     native_m4_clock:bool,tokenized:bool,token_fault:&mut bool,native_clock_receipts:&mut Vec<NativeM4Clock>,
     mut child_driver_window:Option<&mut Option<(Instant,Instant,usize)>>,
-    carrier_slots:usize,
+    carrier_slots:usize,wide_off_enabled:bool,wide_fixed_enabled:bool,
+    wide_fec_counts:&mut [usize;5],
     #[cfg(feature="fec2_product_record")]
     ingress:&LoopCounts,
     #[cfg(feature="fec2_product_record")]
@@ -7520,6 +7568,7 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
     // across a route/coalescing abort. Never silently clear a kernel-consumed
     // packet on the next owner turn; it still belongs to this generation.
     let requested_wide=carrier_slots>32;
+    *wide_fec_counts=[0;5];
     let mut carrier_slots=carrier_slots;
     let recovered_small=!pending.is_empty();
     // Do not carry speculative ownership across turns/generation changes.
@@ -7550,7 +7599,9 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
             (e.fixed_pending.is_some()||e.fixed_applied.is_some()){
             let now=loop_now();
             let stream=e.fec2_live_tx.as_ref();
-            if let Some(st)=stream.filter(|st|st.pipeline_has_work()){
+            if requested_wide&&wide_fixed_enabled&&h3193_wide_fixed6(&e){
+                stream.map_or(0,|st|st.pipeline_source_cap_for_slots(63))
+            }else if let Some(st)=stream.filter(|st|st.pipeline_has_work()){
                 st.pipeline_source_cap()
             }else{original_fec_tx_data_cap(true,
                 stream.is_some_and(|st|st.immediate_parity()),
@@ -7808,11 +7859,15 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
         // Only ready ordinary IPv4 Off sources. Recheck the live scoped
         // driver and current policy after taking Entry; any transition or
         // jumbo leaves the original first 32 opportunity unchanged.
+        let mut fixed_wide=requested_wide&&wide_fixed_enabled&&h3193_wide_fixed6(e);
+        let mut fixed_wide_stopped=false;
         if requested_wide{
-            let valid_frame=e.tx_route.as_ref().is_some_and(|route|
-                pending.iter().all(|(_,n,_)|*n!=0&&*n<=route.scoped.frame.link_frame_mtu));
-            if !h3190_wide_off(e)||pending.len()<=32||!jumbo_queue.is_empty()||
-                active_jumbo.is_some()||!valid_frame{carrier_slots=32;}
+            let valid_frame=e.tx_route.as_ref().is_some_and(|route|{
+                let limit=if fixed_wide{route.scoped.frame.record_payload_mtu.saturating_sub(14).min(route.scoped.frame.link_frame_mtu)}else{route.scoped.frame.link_frame_mtu};
+                pending.iter().all(|(_,n,_)|*n!=0&&*n<=limit)
+            });
+            if !(fixed_wide||wide_off_enabled&&h3190_wide_off(e)&&pending.len()>32)||
+                !jumbo_queue.is_empty()||active_jumbo.is_some()||!valid_frame{carrier_slots=32;fixed_wide=false;}
         }
         let mut first_batch=None;
         // Preserve the exact old scheduler's 32-source domains. In a
@@ -7832,11 +7887,23 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
                 }){e.qos_ready_turns+=1;}
             }
         }
+        // A policy/route transition may invalidate an earlier wide credit
+        // snapshot. Recover the old Fixed source cap, not the wide cap.
+        let mut effective_read_cap=read_cap;
+        #[cfg(feature="fec2_product_record")]
+        if requested_wide&&carrier_slots<=32&&fec_ingress_on&&
+            (e.fixed_pending.is_some()||e.fixed_applied.is_some()){
+            let now=loop_now();let stream=e.fec2_live_tx.as_ref();
+            effective_read_cap=if let Some(st)=stream.filter(|st|st.pipeline_has_work()){
+                st.pipeline_source_cap()
+            }else{original_fec_tx_data_cap(true,stream.is_some_and(|st|st.immediate_parity()),stream.and_then(|st|st.next_deadline()),now)};
+            effective_read_cap=effective_read_cap.min(carrier_slots);
+        }
         // Extra turn reserves a real control opportunity at the final slot;
         // no new timer, waiting, or change to original feedback state.
         let turn_sources=if requested_wide {
             let cap=if carrier_slots>32{carrier_slots-1}else{32};
-            pending.len().min(read_cap).min(cap)
+            pending.len().min(effective_read_cap).min(cap)
         }else{pending.len().min(read_cap)};
         // All M1 admissions in this synchronous native first-send turn
         // are drained as one loan. FEC/health deadlines use real time below.
@@ -7845,6 +7912,15 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
         let source_result=(||->Result<(),i32>{
         for _source_index in 0..turn_sources{
             if stop.load(Ordering::Acquire){failed=true;break}
+            #[cfg(feature="fec2_product_record")]
+            if fixed_wide&&(fixed_wide_stopped||accepted>=31&&!h3193_continue(e,loop_now())){
+                fixed_wide_stopped=true;
+                // With exactly 32 already staged, retain one independent
+                // control opportunity after the first real loan drain; no
+                // further source/repair is allowed by fixed_wide_stopped.
+                if first_batch.is_none()&&accepted<32{carrier_slots=32;}
+                break
+            }
             if carrier_slots>32&&accepted==32&&first_batch.is_none(){
                 first_batch=Some(h3190_drain_first(e,turn.ready_at(),tx_storage_extra)?);
             }
@@ -7899,7 +7975,9 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
                         if quota!=0&&slots>1{
                             let before=e.fec2_staged_pns.len();
                             let stage=stage_probe::Scope::new(stage_probe::Stage::FecDue,quota);
-                            if original_fixed_stage_due(e,budget,loop_now(),turn,slots,Some(quota)).is_err(){failed=true}
+                            let due=if fixed_wide{h3193_stage_due(e,budget,loop_now(),turn,slots,Some(quota),&mut first_batch,tx_storage_extra,&mut fixed_wide_stopped)}
+                                else{original_fixed_stage_due(e,budget,loop_now(),turn,slots,Some(quota))};
+                            if due.is_err(){failed=true;if fixed_wide{fixed_wide_stopped=true;}}
                             stage.finish(e.fec2_staged_pns.len().saturating_sub(before));
                             accepted+=e.fec2_staged_pns.len().saturating_sub(before);
                         }
@@ -8011,7 +8089,7 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
         // Tokenized unsealed suffix was never attempted. Preserve exact
         // bytes+identity for the next turn or logical handoff, even on Stop.
         // Default retains original drain suffix disposition.
-        if tokenized{
+        if tokenized||requested_wide{
             let remainder:Vec<_>=source_loans.collect();
             if !remainder.is_empty(){pending.splice(0..0,remainder);}
         }else{drop(source_loans);}
@@ -8032,10 +8110,13 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
             // their last millisecond. The due helper still reserves the
             // existing feedback slot and the same kernel batch maximum.
             let fill=turn_sources!=0&&e.fec2_live_tx.as_ref().is_some_and(|s|s.fill_after_sources());
-            if original_fixed_stage_due(e,budget,loop_now(),turn,
-                carrier_slots.saturating_sub(accepted),fill.then_some(usize::MAX)).is_err(){
-                failed=true
+            if !fixed_wide_stopped{
+                let slots=carrier_slots.saturating_sub(accepted);
+                let due=if fixed_wide{h3193_stage_due(e,budget,loop_now(),turn,slots,fill.then_some(usize::MAX),&mut first_batch,tx_storage_extra,&mut fixed_wide_stopped)}
+                    else{original_fixed_stage_due(e,budget,loop_now(),turn,slots,fill.then_some(usize::MAX))};
+                if due.is_err(){failed=true;if fixed_wide{fixed_wide_stopped=true;}}
             }
+            if fixed_wide_stopped&&first_batch.is_none()&&accepted<32{carrier_slots=32;}
             let after_sources=e.fec2_staged_pns.len().saturating_sub(before);
             if let Some(s)=e.fec2_live_tx.as_mut(){s.note_after_sources_rows(after_sources);}
             accepted+=after_sources;
@@ -8093,6 +8174,10 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
                 }
             }
         }
+        // Whether the FEC extension stopped at 32 or merely exhausted
+        // existing work, all source/repair staging is now over. Drain the
+        // original first loan to leave the single real control opportunity.
+        // This is not permission to stage a second FEC or source record.
         if carrier_slots>32&&accepted==32&&first_batch.is_none(){
             first_batch=Some(h3190_drain_first(e,turn.ready_at(),tx_storage_extra)?);
         }
@@ -8169,6 +8254,8 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
         let driver_begin=child_driver_window.as_ref().map(|_|Instant::now());
         let report=if flow.is_ipv6(){
             raw.send_kernel_multimsg_ipv6(generation,ready_records.as_slice(),flow.ipv6_tuple(server_side),presentations.as_slice())
+        }else if admitted>32&&fec_scope{
+            raw.send_fec_multimsg_wide_at(generation,ready_records.as_slice(),flow.ipv4_tuple(server_side),presentations.as_slice())
         }else if admitted>32&&!fec_scope{
             raw.send_kernel_multimsg_wide_at(generation,ready_records.as_slice(),flow.ipv4_tuple(server_side),presentations.as_slice())
         }else if fec_scope{
@@ -8359,19 +8446,25 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
         let mut parity_uncertain=0u8;
         let pipeline=e.fec2_live_tx.as_ref().is_some_and(|s|s.pipeline_enabled());
         use crate::v4_fixed_stream::DriverProof;
-        let mut parity_proofs=[DriverProof::NotSent;32];
+        let mut parity_proofs=[DriverProof::NotSent;64];
         let mut proof_count=0usize;
-        let mut copied_kinds=[0u8;32];
+        let mut copied_kinds=[0u8;64];
         let mut local_fec_sources=Vec::new();
         let actual_fec_sources=if settle_reuse.enabled{settle_reuse.fec_sources.clear();&mut settle_reuse.fec_sources}else{&mut local_fec_sources};
         let mut source_copied=0u32;
         let mut source_uncertain=0u32;
         let newly_applied_rev=e.fec2_live_tx.as_ref().map(|s|s.revision().0);
+        if wide_fixed_enabled&&requested_wide&&fec_scope{wide_fec_counts[4]=usize::from(feedback_last);}
         for (pn,kind,emitted_rev) in e.fec2_staged_pns.drain(..){
             let idx=pn_index.find(pn);
             let copied=idx.is_some_and(|i|i<finish.copied as usize);
             let uncertain=idx.is_some_and(|i|
                 finish.uncertain==1&&i==finish.copied as usize);
+            if wide_fixed_enabled&&requested_wide&&fec_scope&&idx.is_some(){
+                let k=usize::from(kind==3);
+                wide_fec_counts[k]+=1;
+                if copied{wide_fec_counts[2+k]+=1;}
+            }
             if pipeline{
                 if copied{copied_kinds[idx.unwrap()]=kind;}
                 if kind==3{
@@ -8436,8 +8529,12 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
         }
         if pipeline{
             let stream=e.fec2_live_tx.as_mut().ok_or(BAD_STAGE)?;
-            stream.observe_pipeline_copy(&copied_kinds[..(finish.copied as usize).min(32)]);
-            if proof_count>0{stream.settle_pipeline(&parity_proofs[..proof_count]).map_err(|_|BAD_STAGE)?;}
+            let cap=if requested_wide&&wide_fixed_enabled{64}else{32};
+            stream.observe_pipeline_copy(&copied_kinds[..(finish.copied as usize).min(cap)]);
+            if proof_count>0{
+                let timing=(wide_fixed_enabled&&fec_scope).then(loop_now);
+                stream.settle_pipeline_timed(&parity_proofs[..proof_count],timing).map_err(|_|BAD_STAGE)?;
+            }
         }else if parity_copied+parity_not_sent+parity_uncertain>0{
             let stream=e.fec2_live_tx.as_mut().ok_or(BAD_STAGE)?;
             stream.settle_staged(parity_copied,parity_not_sent,parity_uncertain)
@@ -9387,17 +9484,21 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
             #[cfg(feature="fec2_product_record")]
             let mut diag_turn_err=[0u64;4]; // aggregate only in explicit opt-in
             let h3190_wide=tx_server_side&&cfg!(target_os="linux")&&std::env::var_os("WBD_H3190_WIDE_OFF").as_deref()==Some(std::ffi::OsStr::new("1"));
+            let h3193_wide=tx_server_side&&cfg!(target_os="linux")&&std::env::var_os("WBD_H3193_WIDE_FIXED6").as_deref()==Some(std::ffi::OsStr::new("1"));
+            let h319x_wide=h3190_wide||h3193_wide;
+            let mut h3193_encoded=0u64;let mut h3193_records=0u64;
+            let mut h3193_fec_wide=[0u64;6];let mut h3193_control_only_wide=0u64;
             let mut h3190_turns=0u64;let mut h3190_copied=0u64;
             let mut h3190_ready_wide=0u64;let mut h3190_pending_peak=0usize;
             let mut tx_storage=Vec::<TxDispatch>::with_capacity(32);
-            let mut tx_storage_extra=Vec::<TxDispatch>::with_capacity(if h3190_wide{32}else{0});
-            let mut tx_pending=Vec::<(crate::memory::UniqueBuffer,usize,Option<AttemptToken>)>::with_capacity(if h3190_wide{64}else{32});
+            let mut tx_storage_extra=Vec::<TxDispatch>::with_capacity(if h319x_wide{32}else{0});
+            let mut tx_pending=Vec::<(crate::memory::UniqueBuffer,usize,Option<AttemptToken>)>::with_capacity(if h319x_wide{64}else{32});
             let mut tx_prefetched=Vec::<crate::memory::UniqueBuffer>::with_capacity(8);
-            let mut tx_records=Vec::<crate::memory::FrozenRecord>::with_capacity(if h3190_wide{64}else{32});
-            let mut tx_presentations=Vec::<Presentation>::with_capacity(if h3190_wide{64}else{32});
-            let mut tx_actual_firstsend=Vec::<(wbd_types::RecordPn,u64)>::with_capacity(if h3190_wide{64}else{32});
+            let mut tx_records=Vec::<crate::memory::FrozenRecord>::with_capacity(if h319x_wide{64}else{32});
+            let mut tx_presentations=Vec::<Presentation>::with_capacity(if h319x_wide{64}else{32});
+            let mut tx_actual_firstsend=Vec::<(wbd_types::RecordPn,u64)>::with_capacity(if h319x_wide{64}else{32});
             let mut settle_reuse=NativeSettleReuse::new(tx_server_side&&cfg!(target_os="linux")&&std::env::var("WBD_H3186_SETTLE_REUSE").as_deref()==Ok("1"));
-            let mut native_clock_receipts=Vec::<NativeM4Clock>::with_capacity(if h3190_wide{64}else{32});
+            let mut native_clock_receipts=Vec::<NativeM4Clock>::with_capacity(if h319x_wide{64}else{32});
             let mut native_m4_counts=[0u64;3];
             // One reusable TUN read slot, not 128 enlarged M1 owner slabs.
             let mut jumbo_read=vec![0u8;M0_TUN_IPV4_MAX];
@@ -9603,8 +9704,9 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                     if let Some(raw)=tx_cell.lock().ok().and_then(|e|e.raw_tx.clone()){raw.xsk_qos_clear_ready();}
                 }
                 qos_ready=active_qos;
-                let wide_ready=h3190_wide&&split_ingress&&!mixed&&jumbo_queue.is_empty()&&active_jumbo.is_none()&&native_tcp_owner.is_some()
-                    &&tx_cell.lock().ok().is_some_and(|e|h3190_wide_off(&e));
+                let (wide_ready,fixed_wide_ready)=if h319x_wide&&split_ingress&&!mixed&&jumbo_queue.is_empty()&&active_jumbo.is_none()&&native_tcp_owner.is_some(){
+                    tx_cell.lock().ok().map_or((false,false),|e|{let fixed=h3193_wide&&h3193_wide_fixed6(&e);(fixed||h3190_wide&&h3190_wide_off(&e),fixed)})
+                }else{(false,false)};
                 let (carrier_slots,credit_fd)=if (xsk_credit_enabled||active_qos||wide_ready)&&native_tcp_owner.is_some(){
                     let raw=tx_cell.lock().ok().and_then(|e|e.raw_tx.as_ref().cloned());
                     let Some(raw)=raw else{stats.tx_error.fetch_add(1,Ordering::Relaxed);break};
@@ -9619,6 +9721,9 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                     direct_raw_blocked=seats==0;
                     (seats,fd)
                 }else{(32,None)};
+                // Fixed6 needs at most 28 raw sources in a 63-slot ratio;
+                // the other existing ready records are actual staged repair.
+                let source_stage_slots=if fixed_wide_ready&&carrier_slots>32{28}else{carrier_slots};
                 let mut tcp_input_exhausted=false;
                 let mut child_m4_borrowed=false;
                 let mut direct_empty=false;
@@ -9659,7 +9764,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                     let mut staged_tcp=0usize;
                     let mut elastic_turn=ingress_recv.as_ref().is_some_and(|r|r.elastic_ready());
                     loop {
-                        if tx_pending.len()+jumbo_queue.len()>=carrier_slots ||
+                        if tx_pending.len()+jumbo_queue.len()>=source_stage_slots ||
                             jumbo_queue.len()>=M0_MAX_PENDING_JUMBO{break}
                         // Existing owner queue only. Give already-ready ingress a
                         // bounded chance before staging more generated output.
@@ -10108,7 +10213,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                     // Service only real active TCP work, once in this actual
                     // turn; no new timer, wake, queue or sleep.
                     let cap_service=(elastic_turn||trial_cap_service)&&input_turns>0&&carrier_slots>0&&
-                        (tx_pending.len()+jumbo_queue.len()>=carrier_slots||jumbo_queue.len()>=M0_MAX_PENDING_JUMBO)&&
+                        (tx_pending.len()+jumbo_queue.len()>=source_stage_slots||jumbo_queue.len()>=M0_MAX_PENDING_JUMBO)&&
                         native_tcp_owner.as_ref().is_some_and(|o|o.has_service_work());
                     // Under split admission, actual input work at a staging exit
                     // also earns the original service opportunity. No new wake or timer.
@@ -10438,14 +10543,15 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                 let mut token_fault=false;
                 let child_m4_begin=child_m4_borrowed.then(||(Instant::now(),owner_thread_cpu_ns()));
                 let mut child_driver_window=None;
-                if h3190_wide{h3190_pending_peak=h3190_pending_peak.max(tx_pending.len());h3190_ready_wide+=u64::from(carrier_slots>32&&tx_pending.len()>32);}
+                if h319x_wide{h3190_pending_peak=h3190_pending_peak.max(tx_pending.len());h3190_ready_wide+=u64::from(carrier_slots>32&&tx_pending.len()>32);}
+                let mut wide_fec_counts=[0usize;5];
                 let result=background_tun_once(
                     &tx_cell,&tun,&stop_tx,ifindex,&tx_ifname,&mut tx_storage,&mut tx_storage_extra,
                     split_ingress,&mut tx_pending,&mut tx_prefetched,
                     &mut tx_records,&mut tx_presentations,
                     &mut tx_actual_firstsend,&mut settle_reuse,&tx_events,&mut jumbo_read,&mut jumbo_queue,&mut active_jumbo,
                     native_m4_clock,native_tcp_logical.as_ref().is_some_and(|l|l.tokenized),&mut token_fault,&mut native_clock_receipts,
-                    if child_m4_borrowed{Some(&mut child_driver_window)}else{None},carrier_slots,
+                    if child_m4_borrowed{Some(&mut child_driver_window)}else{None},carrier_slots,h3190_wide,h3193_wide,&mut wide_fec_counts,
                     #[cfg(feature="fec2_product_record")]
                     &stats,
                     #[cfg(feature="fec2_product_record")]
@@ -10523,6 +10629,16 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                 if token_fault{eprintln!("H3178_TOKEN_CLOCK_MISSING");h3171_failed=true;stop_tx.store(true,Ordering::Release);break 'native_tx}
                 match result{
                     Ok(done)=>{
+                        let actual_ready=done.copied+done.definitely_unsent+done.uncertain;
+                        if h3193_wide&&actual_ready>32{
+                            h3193_encoded+=1;h3193_records+=u64::from(actual_ready);
+                            if wide_fec_counts[0]+wide_fec_counts[1]>32{
+                                h3193_fec_wide[0]+=1;h3193_fec_wide[1]+=wide_fec_counts[0] as u64;h3193_fec_wide[2]+=wide_fec_counts[1] as u64;
+                            }else if actual_ready==33&&wide_fec_counts[4]==1&&wide_fec_counts[0]+wide_fec_counts[1]==32{h3193_control_only_wide+=1;}
+                            if wide_fec_counts[2]+wide_fec_counts[3]>32{
+                                h3193_fec_wide[3]+=1;h3193_fec_wide[4]+=wide_fec_counts[2] as u64;h3193_fec_wide[5]+=wide_fec_counts[3] as u64;
+                            }
+                        }
                         if done.copied>32{h3190_turns+=1;h3190_copied+=u64::from(done.copied);}
                         if direct_tun.is_some(){direct_raw_blocked=done.backpressure;}
                         #[cfg(feature="fec2_product_record")]
@@ -10588,6 +10704,8 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                     generation,middle_dequeued,middle_dwell_samples,middle_dwell_total_us,middle_dwell_max_us);
                 eprintln!("WBD_M0_TCP_PUBLISH calls={} local_batch_max={} middle_batch_max={} pending_peak={} local_write_failed={} ingress_first={} ingress_turn_peak={} ingress_with_pending={} admission_drain_before_service={} ingress_first_service_turns={}",publish_calls,local_batch_max,middle_batch_max,pending_peak,local_write_failed,fair_native_turn,ingress_turn_peak,ingress_with_pending,native_round_robin,ingress_first_service_turns);
             }
+            if h3193_wide{eprintln!("H3193_WIDE_FIXED6 encoded_gt32_turns={} encoded_in_gt32_turns={} copied_gt32_turns={} copied_in_gt32_turns={} pending_peak={} fec_encoded_gt32_turns={} fec_encoded_source={} fec_encoded_repair={} fec_copied_gt32_turns={} fec_copied_source={} fec_copied_repair={} control_only_gt32_turns={}",
+                h3193_encoded,h3193_records,h3190_turns,h3190_copied,h3190_pending_peak,h3193_fec_wide[0],h3193_fec_wide[1],h3193_fec_wide[2],h3193_fec_wide[3],h3193_fec_wide[4],h3193_fec_wide[5],h3193_control_only_wide);}
             if h3190_wide{eprintln!("H3190_WIDE_OFF copied_gt32_turns={} copied_in_gt32_turns={} ready_gt32_turns={} pending_peak={}",h3190_turns,h3190_copied,h3190_ready_wide,h3190_pending_peak);}
             if h3192_fence{eprintln!("H3192_GATES checked={} flags_or_helper={} no_m1_or_jumbo={} child_state={} all_blocked={} queued_unknown={} staged_unknown={} ledger_mismatch={} eligible={} launched={} sync_fallback={} inventory_checks={} blocked_sum={} unblocked_sum={} pending_sum={} exact_eligible_pending_sum={} blocked_hist={:?}",h3192_gates[0],h3192_gates[1],h3192_gates[2],h3192_gates[3],h3192_gates[4],h3192_gates[5],h3192_gates[6],h3192_gates[7],h3192_gates[8],h3192_gates[9],h3192_gates[10],h3192_inventory[0],h3192_inventory[1],h3192_inventory[2],h3192_inventory[3],h3192_inventory[4],h3192_blocked_hist);}
             if h3192_fence{eprintln!("H3192_FRONT_CLASS inventory_clear={} inventory_partial={} inventory_all_blocked={} eligible_clear={} eligible_partial={} launched_clear={} launched_partial={} fallback_clear={} fallback_partial={}",h3192_front_classes[0],h3192_front_classes[1],h3192_front_classes[2],h3192_front_classes[3],h3192_front_classes[4],h3192_front_classes[5],h3192_front_classes[6],h3192_front_classes[7],h3192_front_classes[8]);}

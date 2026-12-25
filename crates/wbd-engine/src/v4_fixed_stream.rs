@@ -203,6 +203,7 @@ struct MaxPipeline{
     close_pairs:u64,same_close_pairs:u64,deferred_turns:u64,terminal_collisions:u64,after_sources_rows:u64,
     repair_backlog_samples:[u64;4],
     staged_slots:Vec<usize>,copied_sources:u64,copied_repairs:u64,
+    wide_audit:bool,wide_staged:u64,wide_max_stage_age_ns:u64,wide_settled:u64,wide_max_settle_age_ns:u64,wide_expired_settle:u64,
     mixed_turns:u64,kind_switches:u64,
     generated_rows:u64,expired_flight_rows:u64,
     source_workspace:[Vec<u8>;2],
@@ -216,6 +217,8 @@ impl MaxPipeline{
             close_pairs:0,same_close_pairs:0,deferred_turns:0,terminal_collisions:0,after_sources_rows:0,
             repair_backlog_samples:[0;4],
             staged_slots:Vec::with_capacity(32),copied_sources:0,copied_repairs:0,
+            wide_audit:cfg!(target_os="linux")&&std::env::var_os("WBD_H3193_WIDE_FIXED6").as_deref()==Some(std::ffi::OsStr::new("1")),
+            wide_staged:0,wide_max_stage_age_ns:0,wide_settled:0,wide_max_settle_age_ns:0,wide_expired_settle:0,
             mixed_turns:0,kind_switches:0,generated_rows:0,expired_flight_rows:0,
             source_workspace:std::array::from_fn(|_|Vec::new()),
             row_workspace:std::array::from_fn(|_|std::array::from_fn(|_|Vec::new()))}
@@ -419,6 +422,22 @@ impl FixedStream {
     }
     // Existing 32-record M4 turn, with one authentic feedback slot.
     // Use the selected codec's ratio, not Maximum's quota for High.
+    // Conservative wide eligibility: same already-live P2 Maximum profile;
+    // control transitions and unfinished prior driver proofs stay on old turns.
+    pub(crate) fn h3193_wide_start(&self)->bool{
+        !self.stopped&&self.profile==CodecProfile::Maximum&&self.prior_profile.is_none()
+            &&self.pipeline.as_ref().is_some_and(|p|p.depth==2&&p.staged_slots.is_empty())
+    }
+    // A staged complete job cannot recycle a P2 flight until the real M4
+    // prefix settles. If a next job is waiting or a deadline has expired,
+    // publish the existing prefix now rather than delaying that boundary.
+    pub(crate) fn h3193_wide_continue(&self,now:MonoNs)->bool{
+        if self.stopped||self.profile!=CodecProfile::Maximum||self.prior_profile.is_some(){return false}
+        let Some(p)=self.pipeline.as_ref()else{return false};
+        p.depth==2&&!p.flights[..2].iter().flatten().any(|f|
+            f.staged>0&&f.remaining()<=1||now.0>=f.job.expire_at.0)
+            &&!(p.flights[..2].iter().all(Option::is_some)&&self.owner.has_ready_parity())
+    }
     pub(crate) fn pipeline_source_cap(&self)->usize{
         self.pipeline_source_cap_for_slots(31)
     }
@@ -756,7 +775,9 @@ impl FixedStream {
                 DriverProof::Copied=>{f.copied+=1;copied_now+=1;}
                 DriverProof::NotSent=>{},
                 DriverProof::Uncertain=>f.known=false,
-                DriverProof::Staged=>{f.staged+=1;p.staged_slots.push(slot);}
+                DriverProof::Staged=>{f.staged+=1;p.staged_slots.push(slot);
+                    if p.wide_audit{p.wide_staged+=1;p.wide_max_stage_age_ns=p.wide_max_stage_age_ns.max(now.0.saturating_sub(f.job.closed_at.0));}
+                }
             }
             if let Some(w)=f.repair_window.as_mut(){w.due=now.0.saturating_add(w.spacing);}
             if let Some(due)=f.pair_due.as_mut(){*due=now.0.saturating_add(PAIR_GAP_NS);}
@@ -770,11 +791,18 @@ impl FixedStream {
     // caused by a locally retired record. Counts alone cannot attribute
     // a mixed batch to the two distinct RS jobs.
     pub(crate) fn settle_pipeline(&mut self,proofs:&[DriverProof])->Result<(),StreamError>{
+        self.settle_pipeline_timed(proofs,None)
+    }
+    pub(crate) fn settle_pipeline_timed(&mut self,proofs:&[DriverProof],now:Option<MonoNs>)->Result<(),StreamError>{
         let p=self.pipeline.as_mut().ok_or(StreamError::Invalid)?;
         if proofs.len()!=p.staged_slots.len(){return Err(StreamError::Invalid)}
         for (slot,proof) in p.staged_slots.drain(..).zip(proofs.iter().copied()){
             let f=p.flights[slot].as_mut().ok_or(StreamError::Invalid)?;
             f.staged-=1;
+            if p.wide_audit {if let Some(now)=now{
+                p.wide_settled+=1;p.wide_max_settle_age_ns=p.wide_max_settle_age_ns.max(now.0.saturating_sub(f.job.closed_at.0));
+                p.wide_expired_settle+=u64::from(now.0>f.job.expire_at.0);
+            }}
             match proof{
                 DriverProof::Copied=>f.copied+=1,
                 DriverProof::NotSent=>{},
@@ -847,6 +875,7 @@ impl FixedStream {
             let stop_rows:usize=p.flights.iter().flatten().map(|f|f.remaining()).sum();
             eprintln!("WBD_H3066_FIXED_REPAIR_STOP planned={} generated={} driver_copied={} expired_pending_jobs={} expired_flight_rows={} pressure_jobs={} stop_flight_rows={} stop_queued_jobs={}",
                 planned,p.generated_rows,p.copied_repairs,expired_jobs,p.expired_flight_rows,pressure_jobs,stop_rows,report.queued_jobs);
+            if p.wide_audit{eprintln!("H3193_FEC_AGE staged={} stage_max_ns={} settled={} settle_max_ns={} settle_after_expiry={}",p.wide_staged,p.wide_max_stage_age_ns,p.wide_settled,p.wide_max_settle_age_ns,p.wide_expired_settle);}
             for f in p.flights.iter_mut().filter_map(Option::take){
                 if let Some(data)=f.prepared{data.into_workspace().fill(0)}
                 for mut row in f.rows{row.fill(0)}
@@ -1013,6 +1042,30 @@ mod tests{
         }).unwrap();
         assert_eq!((n,c),(39,39));
         assert_eq!(stream.report().classes[2].r_sent,40);
+        stream.stop();assert_eq!(stream.report().charged_bytes,0);
+    }
+    #[test]
+    fn h3193_two_p2_flights_keep_actual_staged_proof_until_single_settle(){
+        let mut stream=FixedStream::new(6,1,1400).unwrap();
+        stream.enable_max_pipeline(2).unwrap();
+        let mut arena=Arena::new(718,128,2048,128,512*1024).unwrap();
+        let mut src=Vec::new();
+        for i in 0..32u64{push(&mut stream,&mut arena,&vec![i as u8;1000],i*100_000,&mut src);}
+        assert!(stream.h3193_wide_start());
+        assert_eq!(stream.pipeline_source_cap_for_slots(63),28);
+        let mut rows=Vec::new();
+        let now=MonoNs(3_200_000);
+        let (n,c)=stream.poll_pipeline_rows(now,32,false,|_,id,row,_|{rows.push((id,row));DriverProof::Staged}).unwrap();
+        assert_eq!((n,c),(32,0));assert!(stream.h3193_wide_continue(now));
+        let (n,c)=stream.poll_pipeline_rows(now,8,false,|_,id,row,_|{rows.push((id,row));DriverProof::Staged}).unwrap();
+        assert_eq!((n,c),(8,0));assert_eq!(rows.len(),40);
+        assert!(!stream.h3193_wide_continue(now)); // both flights need real retirement
+        assert_eq!(stream.report().classes[2].r_sent,0);
+        assert!(matches!(stream.quiescent_change(0,2,now),Err(StreamError::Busy)));
+        let mut proofs=vec![DriverProof::NotSent;40];proofs[..35].fill(DriverProof::Copied);
+        stream.settle_pipeline(&proofs).unwrap();
+        assert_eq!(stream.report().classes[2].r_sent,35);
+        assert!(stream.h3193_wide_start());
         stream.stop();assert_eq!(stream.report().charged_bytes,0);
     }
     #[test]

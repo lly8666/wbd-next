@@ -349,6 +349,27 @@ mod tests {
         assert_eq!(a.report().loaned,0);
     }
     #[test]
+    fn h3193_full_first_loan_leaves_exactly_one_independent_control_loan(){
+        let mut a=arena();
+        let limits=QueueLimits{slots:32,bytes:32,max_age_ns:10};
+        let mut s=ScopedOwner::new(7,1,lane(1),TxOwner::new(limits,limits).unwrap(),RxOwner::new(limits).unwrap()).unwrap();
+        let t=s.token();
+        for i in 0..32u8{s.offer_fresh(&t,packet(&mut a,i,1),MonoNs(0)).unwrap();}
+        let first=s.drain_tx(&t,MonoNs(0),Vec::with_capacity(32)).unwrap_or_else(|_|panic!("unexpected first rejection"));
+        assert_eq!(first.len(),32);
+        // The manager has stopped staging DATA/repair. A real, separately
+        // staged final control may still use the original owner's free slot.
+        s.offer_fresh(&t,packet(&mut a,32,1),MonoNs(0)).unwrap();
+        let control=s.drain_tx(&t,MonoNs(0),Vec::with_capacity(32)).unwrap_or_else(|_|panic!("unexpected control rejection"));
+        assert_eq!(control.len(),1);
+        assert_eq!(s.checked_tx_ready(&t,&first).unwrap()[31].record.metadata().pn,RecordPn(31));
+        assert_eq!(s.checked_tx_ready(&t,&control).unwrap()[0].record.metadata().pn,RecordPn(32));
+        let retired=s.stop(&t).unwrap();
+        assert_eq!(retired.borrowed(),Borrowed{tx_batches:2,rx_batches:0});
+        drop(first);drop(control);assert!(retired.batch_handles_released());
+        assert_eq!(a.report().loaned,0);
+    }
+    #[test]
     fn r1_scope_33_split_32_plus_one_both_directions_no_tail_loss() {
         let mut a=arena();let mut s=scope(1);let t=s.token();
         for i in 0..33u8 {

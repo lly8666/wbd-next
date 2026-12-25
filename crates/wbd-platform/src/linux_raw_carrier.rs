@@ -1767,6 +1767,16 @@ impl ScopedRawIpv4Tx {
         }
         self.send_kernel_multimsg_scoped::<64,H>(generation,records,tuple,presentations,None,false,false)
     }
+    /// Same original Fixed FEC M4 semantics, one larger already-ready L4
+    /// record prefix; no new retry, no separate publication or route scope.
+    pub fn send_fec_multimsg_wide_at<H:FrozenRecordHandle>(
+        &self,generation:u32,records:&[H],tuple:Ipv4Tuple<'_>,presentations:&[Presentation],
+    )->KernelSendReport{
+        if self.xsk_tx.is_none()||!cfg!(target_os="linux")||records.len()>64{
+            return raw_batch_failure(0,RawTxError::UnsupportedOptions)
+        }
+        self.send_kernel_multimsg_scoped::<64,H>(generation,records,tuple,presentations,None,false,true)
+    }
     fn send_kernel_multimsg_scoped<const N:usize,H:FrozenRecordHandle>(
         &self,generation:u32,records:&[H],tuple:Ipv4Tuple<'_>,
         presentations:&[Presentation],txtimes:Option<&[u64]>,game:bool,fec:bool,
@@ -1826,10 +1836,8 @@ impl ScopedRawIpv4Tx {
             xsk.lock().unwrap().submit(&headers,&sizes,records,dest.into(),N)
         }else{
             let stage=driver_probe::Scope::new(driver_probe::Stage::RawSubmit,limit);
-            // RAW is permanently the original 32-slot path. The explicit
-            // 64-slot caller only permits L4; do not widen raw sendmmsg.
-            let raw_headers:&[[u8;80];MAX_READY_RAW]=match headers.as_slice().try_into(){Ok(x)=>x,Err(_)=>return raw_batch_failure(0,RawTxError::UnsupportedOptions)};
-            let raw_sizes:&[usize;MAX_READY_RAW]=match sizes.as_slice().try_into(){Ok(x)=>x,Err(_)=>return raw_batch_failure(0,RawTxError::UnsupportedOptions)};
+            let raw_headers:&[[u8;80];MAX_READY_RAW]=match headers.as_slice().try_into(){Ok(v)=>v,Err(_)=>return raw_batch_failure(0,RawTxError::UnsupportedOptions)};
+            let raw_sizes:&[usize;MAX_READY_RAW]=match sizes.as_slice().try_into(){Ok(v)=>v,Err(_)=>return raw_batch_failure(0,RawTxError::UnsupportedOptions)};
             let out=linux_batch::submit_scatter_fd(self.raw_fd(),std::net::SocketAddrV4::new(dest,0),
                 raw_headers,raw_sizes,records,txtimes);
             stage.finish(out.outcome.accepted_prefix);out
