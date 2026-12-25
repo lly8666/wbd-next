@@ -9065,11 +9065,24 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
     let Ok(tx)=thread::Builder::new().name("wbd-original-m4-tx".into())
         .spawn(move||{
             let split=tx_cpu.as_ref().and_then(|cpu|cpu.helper("A")).and_then(|init|
-                crate::h3154_worker::Helper::start("wbd-tcp-ready",init,|mut o:Box<NativeTcpOwner>|{
-                    let output=o.ready_turn(false);
-                    (o,output)
+                crate::h3154_worker::Helper::start("wbd-tcp-ready",init,|(mut o,mut frames):(Box<NativeTcpOwner>,Vec<Vec<u8>>)|{
+                    let mut out=NativeTcpOutput::default();
+                    let mut errors=0;
+                    for frame in frames.drain(..){
+                        match o.middle(&frame){
+                            Ok(mut part)=>{
+                                out.tunnel.append(&mut part.tunnel);
+                                out.local.append(&mut part.local);
+                            }
+                            Err(_)=>errors+=1,
+                        }
+                    }
+                    let result=o.finish_middle_turn().and_then(|_|o.ready_turn(false));
+                    (o,frames,out,result,errors)
                 }));
             let mut split_work=0usize;
+            let mut split_inputs=0usize;
+            let mut split_frames=Vec::<Vec<u8>>::new();
             let mut cpu=tx_cpu.map(|a|a.pin(generation,"normal"));
             let cpu_origin=owner_thread_cpu_ns();
             let mut last_cpu_sample=Instant::now();
@@ -9305,6 +9318,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                         other=>other,
                     }
                 }else{None};
+                let mut split_budget=0usize;
                 if split_ingress&&(!dual_tcp||native_tcp_owner.is_some()) {
                     // The per-client TX remains the SOLE consumer of its
                     // source ingress; shared packets take original M1 loans.
@@ -9324,7 +9338,13 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                         // Above the soft watermark, drain output first; one
                         // normal owner event may exceed it, never drop frames.
                         // A failed try_recv immediately falls through to output.
-                        let output_first = if middle_ingress.is_some(){
+                        // A: keep the remaining ingress quantum for the helper once
+                        // there is enough output for a useful overlap. Never wait to fill.
+                        let parallel=split.is_some()&&native_m4_clock&&middle_ingress.is_none()
+                            &&wakeup_shared.is_none()&&deferred_shared.is_none()
+                            &&input_turns<32&&tx_pending.len()+tcp_out.len()>=8;
+                        split_budget=if parallel{(32-input_turns).min(16)}else{0};
+                        let output_first = parallel||if middle_ingress.is_some(){
                             // Alternate actual ready work, not a priority or a rate cap.
                             prefer_generated||input_empty||input_turns>=32||tcp_out.len()>=64
                         }else if native_round_robin&&!native_ingress_first {
@@ -9372,6 +9392,8 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                             if middle_ingress.is_some(){prefer_generated=false;split_generated_staged+=1;}
                             continue
                         }
+                        if parallel&&tx_pending.len()>=8{break}
+                        split_budget=0;
                         if input_turns==32{
                             if !local_ready.is_empty(){
                                 let owner=native_tcp_owner.as_mut().expect("native local ready owner");
@@ -9815,14 +9837,37 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                 let slice_start=Instant::now();
                 // Unused ready loans return before sealing, same original owner rule.
                 tx_prefetched.clear();native_clock_receipts.clear();
-                // Overlap only real server socket readiness with a substantial
-                // carrier batch. Never transfer control of PN, FEC, or M4.
-                let overlap=split.as_ref().filter(|_|tx_pending.len()>=8 && tcp_out.len()<32
-                    && native_m4_clock && native_tcp_owner.as_ref().is_some_and(|o|o.has_service_work()));
-                let borrowed=overlap.is_some_and(|helper|{
-                    let o=native_tcp_owner.take().unwrap();
-                    if let Err(o)=helper.offer(o){native_tcp_owner=Some(o);false}else{true}
-                });
+                // Only consume an already queued prefix, before sealing. Do
+                // not let a new ACK race the corresponding carrier receipts.
+                // Keep any first non-TCP item at the existing FIFO head.
+                let overlap=split.as_ref().filter(|_|split_budget>0&&tx_pending.len()>=8
+                    &&tcp_out.len()<32&&native_tcp_owner.is_some());
+                if let Some(helper)=overlap{
+                    for _ in 0..split_budget{
+                        match ingress_recv.as_ref().unwrap().try_recv(){
+                            Ok(OriginalTunIngress::MiddleTcp(frame,_))=>split_frames.push(frame),
+                            Ok(next)=>{wakeup_shared=Some(next);break}
+                            Err(_)=>break,
+                        }
+                    }
+                    if !split_frames.is_empty(){
+                        middle_dequeued+=split_frames.len() as u64;
+                        split_inputs+=split_frames.len();
+                        let o=native_tcp_owner.take().unwrap();
+                        if let Err((mut o,frames))=helper.offer((o,std::mem::take(&mut split_frames))){
+                            split_frames=frames;
+                            for frame in split_frames.drain(..){
+                                match o.middle(&frame){
+                                    Ok(out)=>publish_tcp(&mut o,out,&mut tcp_out,&mut local_ready,None),
+                                    Err(_)=>{stats.tx_error.fetch_add(1,Ordering::Relaxed);}
+                                }
+                            }
+                            if o.finish_middle_turn().is_err(){stats.tx_error.fetch_add(1,Ordering::Relaxed);break 'native_tx}
+                            native_tcp_owner=Some(o);
+                        }
+                    }
+                }
+                let borrowed=overlap.is_some()&&native_tcp_owner.is_none();
                 let result=background_tun_once(
                     &tx_cell,&tun,&stop_tx,ifindex,&tx_ifname,&mut tx_storage,
                     split_ingress,&mut tx_pending,&mut tx_prefetched,
@@ -9836,10 +9881,14 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                     fec_ingress_on
                 );
                 if borrowed{
-                    let Ok((owner,output))=overlap.unwrap().take() else{
+                    let Ok((owner,frames,out,output,errors))=overlap.unwrap().take() else{
                         stats.tx_error.fetch_add(1,Ordering::Relaxed);break 'native_tx
                     };
                     native_tcp_owner=Some(owner);
+                    split_frames=frames;
+                    if errors!=0{stats.tx_error.fetch_add(errors,Ordering::Relaxed);}
+                    split_work+=out.tunnel.len();
+                    publish_tcp(native_tcp_owner.as_mut().unwrap(),out,&mut tcp_out,&mut local_ready,None);
                     match output{
                         Ok(out)=>{
                             split_work+=out.tunnel.len();
@@ -9934,7 +9983,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
             if direct_tun.is_some(){eprintln!("WBD_M0_ARCH_L3_STOP reads={} turns={} no_credit={} sole_source_reader=1",direct_reads,direct_turns,direct_no_credit);}
             if direct_ready_first{eprintln!("WBD_M0_ARCH_L6_STOP reads_with_generated_output={}",direct_with_output);}
             if xsk_credit_enabled{eprintln!("WBD_M0_ARCH_L7_STOP min_credit={} limited_turns={} zero_turns={} ring_wait={} cq_wait={} source_limited={}",credit_min,credit_limited,credit_zero,credit_ring_wait,credit_cq_wait,credit_source_limited);}
-            if split.is_some(){eprintln!("H3154_TCP output_frames={split_work}");}
+            if split.is_some(){eprintln!("H3154_TCP output_frames={split_work} inputs={split_inputs}");}
             if dual_tcp{
                 eprintln!("WBD_M0_WORK_SOURCE_STOP carrier=normal work={:?}",source_turn.work());
             if h2836_split_ingress(){eprintln!("WBD_M0_H2836_SPLIT_STOP middle_dequeued={} local_dequeued={} generated_staged={}",split_middle_dequeued,split_local_dequeued,split_generated_staged);}

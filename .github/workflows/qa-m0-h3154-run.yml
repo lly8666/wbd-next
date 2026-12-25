@@ -48,6 +48,7 @@ jobs:
           cp frozen evidence/
           lscpu >evidence/cpu.txt
           cat /proc/pressure/cpu >evidence/before.txt
+          trap 'sudo chown -R "$(id -u):$(id -g)" evidence' EXIT
           sudo env PRODUCT_SOURCE="$PRODUCT_SOURCE" GITHUB_RUN_ID="$GITHUB_RUN_ID" DUAL_TCP_OUT=evidence TRIAL_FLOWS="$FLOWS" TRIAL_GE="$GE" \
             H2849_MODE=fixed H2831_DIRECTION=down H2947_UDP_MBPS=2 H2947_TCP_MBPS=0 H2953_UDP_SIZE=192 H2953_UDP_BURST=1 \
             python3 -u tools/h3154_dual_core.py
