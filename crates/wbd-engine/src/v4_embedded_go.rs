@@ -4702,7 +4702,7 @@ pub(crate) struct NativeTcpRun{
 #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 pub(crate) struct NativeTcpLogical{
     epoch:[u8;16],first_generation:u32,carrier:&'static str,
-    active:AtomicU32,
+    active:AtomicU32,failed:AtomicBool,
     pub(crate) wake:Arc<NativeTcpWake>,
     pub(crate) sender:WorkTx<OriginalTunIngress>,
     pub(crate) middle_sender:Option<WorkTx<OriginalTunIngress>>,
@@ -4711,11 +4711,17 @@ pub(crate) struct NativeTcpLogical{
 #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 impl NativeTcpLogical{
     pub(crate) fn is_active(&self,generation:u32)->bool{
-        self.active.load(Ordering::Acquire)==generation
+        !self.failed.load(Ordering::Acquire)&&self.active.load(Ordering::Acquire)==generation
     }
+    fn failed(&self)->bool{self.failed.load(Ordering::Acquire)}
     fn activate(&self,generation:u32){
-        self.active.store(generation,Ordering::Release);
+        if !self.failed(){self.active.store(generation,Ordering::Release);}
+        if self.failed(){self.active.store(0,Ordering::Release);}
         self.wake.signal();
+    }
+    fn abort(&self){
+        self.failed.store(true,Ordering::Release);self.active.store(0,Ordering::Release);
+        self.state.lock().unwrap().take();self.wake.signal();
     }
     fn retire(&self,generation:u32){
         let _=self.active.compare_exchange(generation,0,Ordering::AcqRel,Ordering::Acquire);
@@ -4736,6 +4742,7 @@ impl NativeTcpLogical{
     }
     pub(crate) fn put(&self,generation:u32,run:NativeTcpRun){
         let mut slot=self.state.lock().unwrap();
+        if self.failed(){return}
         assert!(slot.is_none());
         *slot=Some(run);
         eprintln!("WBD_DUAL_RUST_TCP_OWNER_RELEASE logical_generation={} generation={}",self.first_generation,generation);
@@ -4784,7 +4791,7 @@ impl SharedTunSession{
             }
             eprintln!("WBD_DUAL_RUST_TCP_OWNER_START generation={} server={} mtu={} carrier={}",self.generation,server,mtu,carrier);
             Arc::new(NativeTcpLogical{epoch,first_generation:self.generation,carrier,
-                active:AtomicU32::new(0),wake,sender:self.sender.clone(),middle_sender,
+                active:AtomicU32::new(0),failed:AtomicBool::new(false),wake,sender:self.sender.clone(),middle_sender,
                 state:Mutex::new(Some(NativeTcpRun{owner,ingress,middle_ingress,output:VecDeque::new(),
                     ready:NativeTcpOutput::default(),wakeup:None,deferred:None}))})
         };
@@ -9069,6 +9076,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
             let mut split_inputs=0usize;
             let mut split_pressure=false;
             let mut split_pressure_turns=0u64;
+            let h3174_shards=tx_server_side&&std::env::var_os("WBD_H3174_SHARDS").as_deref()==Some(std::ffi::OsStr::new("1"));
             let h3171_ack=tx_server_side&&std::env::var_os("WBD_H3171_ACK_PARALLEL").as_deref()==Some(std::ffi::OsStr::new("1"));
             let h3171_budget=tx_server_side&&std::env::var_os("WBD_H3171_BUDGET").as_deref()==Some(std::ffi::OsStr::new("1"));
             let mut h3171_debt=false;let mut h3171_failed=false;
@@ -9199,6 +9207,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
             };
             'native_tx: while !stop_tx.load(Ordering::Acquire){
                 if let Some(logical)=&native_tcp_logical{
+                    if logical.failed(){stop_tx.store(true,Ordering::Release);break 'native_tx}
                     if logical.is_active(generation){
                         if native_tcp_owner.is_none(){
                             if let Some(run)=logical.take(generation,native_tcp_mtu){
@@ -9264,7 +9273,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                 }
                 if let Some(owner)=native_tcp_owner.as_mut(){
                     if tcp_out.is_empty()&&!native_ingress_first{
-                        match owner.service(Duration::ZERO){
+                        match owner.service_sharded(split.as_ref(),Duration::ZERO,None){
                             Ok(out)=>publish_tcp(owner,out,&mut tcp_out,&mut local_ready,None),
                             Err(_)=>{stats.tx_error.fetch_add(1,Ordering::Relaxed);break}
                         }
@@ -9313,13 +9322,13 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                 // A4: actual existing work debt, only on the optional split path.
                 // Reuse the original inline ordering before saturation and keep it
                 // until one input turn or less remains. No new data queue or timer.
-                if split.is_some()||h3171_ack||h3171_budget{
+                if split.is_some()||h3171_ack||h3171_budget||h3174_shards{
                     let pending=ingress_recv.as_ref().map_or(0,|r|r.queued_work());
                     if split.is_some(){
                         split_pressure=if split_pressure{pending>32}else{pending>=4*32};
                         split_pressure_turns+=u64::from(split_pressure);
                     }
-                    if h3171_ack||h3171_budget{
+                    if h3171_ack||h3171_budget||h3174_shards{
                         h3171_debt=if h3171_debt{pending>32}else{pending>=4*32};
                         if let Some(owner)=native_tcp_owner.as_mut(){owner.set_ingress_debt(h3171_debt);}
                     }
@@ -9412,7 +9421,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                                 native_service_done=true;
                                 ingress_first_service_turns+=1;
                                 let owner=native_tcp_owner.as_mut().expect("native ingress owner");
-                                match owner.service(Duration::ZERO){
+                                match owner.service_sharded(split.as_ref(),Duration::ZERO,None){
                                     Ok(out)=>publish_tcp(owner,out,&mut tcp_out,&mut local_ready,None),
                                     Err(_)=>{stats.tx_error.fetch_add(1,Ordering::Relaxed);break 'native_tx}
                                 }
@@ -9472,6 +9481,48 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                                         middle_dwell_last=now;
                                         eprintln!("WBD_M0_TCP_INGRESS_SERVICE generation={} at={:?} dequeued={} samples={} dwell_total_us={} dwell_max_us={} pending={}",
                                             generation,now,middle_dequeued,middle_dwell_samples,middle_dwell_total_us,middle_dwell_max_us,tcp_out.len());
+                                    }
+                                }
+                                // Two stable flow partitions, one shared ingress budget.
+                                // Pack existing consecutive established ACKs, preserving
+                                // per-lane order even for repeated same-flow records.
+                                if h3174_shards&&owner.shard_batch_ready()&&middle_ingress.is_none()
+                                    &&wakeup_shared.is_none()&&deferred_shared.is_none()&&input_turns<32{
+                                    let cap=(if tcp_out.len()<16{8}else if tcp_out.len()<48{4}else if tcp_out.len()<64{2}else{1})
+                                        .min(33usize.saturating_sub(input_turns));
+                                    if cap>1{
+                                        if let (Some(helper),Some(lane),Some(rx))=(split.as_ref(),owner.shard_lane(&frame),ingress_recv.as_ref()){
+                                            let mut inputs=Vec::with_capacity(cap);inputs.push((lane,frame));
+                                            while inputs.len()<cap{
+                                                let mut picked=None;
+                                                let next=rx.try_recv_if(|item|{
+                                                    if let OriginalTunIngress::MiddleTcp(f,_)=item{
+                                                        if let Some(l)=owner.shard_lane(f){picked=Some(l);return true}
+                                                    }
+                                                    false
+                                                });
+                                                let Some(OriginalTunIngress::MiddleTcp(f,at))=next else{break};
+                                                inputs.push((picked.expect("conditional shard ACK head"),f));
+                                                input_turns+=1;middle_dequeued+=1;
+                                                ingress_turn_peak=ingress_turn_peak.max(input_turns);
+                                                ingress_with_pending+=u64::from(!tcp_out.is_empty());
+                                                if let Some(at)=at{
+                                                    let us=Instant::now().saturating_duration_since(at).as_micros() as u64;
+                                                    middle_dwell_samples+=1;middle_dwell_total_us=middle_dwell_total_us.saturating_add(us);middle_dwell_max_us=middle_dwell_max_us.max(us);
+                                                }
+                                            }
+                                            match owner.shard_middle_batch(helper,inputs){
+                                                Ok(result)=>{
+                                                    if result.errors!=0{stats.tx_error.fetch_add(result.errors,Ordering::Relaxed);}
+                                                    for out in result.outputs{publish_tcp(owner,out,&mut tcp_out,&mut local_ready,None);}
+                                                }
+                                                Err(e)=>{
+                                                    eprintln!("H3174_SHARD_BATCH_FAIL error={:?}",e);
+                                                    stats.tx_error.fetch_add(1,Ordering::Relaxed);h3171_failed=true;stop_tx.store(true,Ordering::Release);break 'native_tx
+                                                }
+                                            }
+                                            continue
+                                        }
                                     }
                                 }
                                 // Synchronous distinct-flow ACK batch: no wait-to-fill,
@@ -9674,7 +9725,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                                     native_service_done=true;
                                     ingress_first_service_turns+=1;
                                     let owner=native_tcp_owner.as_mut().expect("native ingress owner");
-                                    match owner.service(Duration::ZERO){
+                                    match owner.service_sharded(split.as_ref(),Duration::ZERO,None){
                                         Ok(out)=>publish_tcp(owner,out,&mut tcp_out,&mut local_ready,None),
                                         Err(_)=>{stats.tx_error.fetch_add(1,Ordering::Relaxed);break 'native_tx}
                                     }
@@ -9715,7 +9766,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                     if (input_turns==32||cap_service||split_service)&&native_ingress_first&&!native_service_done&&tcp_out.len()<64 {
                         ingress_first_service_turns+=1;
                         let owner=native_tcp_owner.as_mut().expect("native ingress owner");
-                        match owner.service(Duration::ZERO){
+                        match owner.service_sharded(split.as_ref(),Duration::ZERO,None){
                             Ok(out)=>publish_tcp(owner,out,&mut tcp_out,&mut local_ready,None),
                             Err(_)=>{stats.tx_error.fetch_add(1,Ordering::Relaxed);break 'native_tx}
                         }
@@ -9847,7 +9898,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                     if credit_fd.is_some(){credit_ring_wait+=1}else{credit_cq_wait+=1}
                     let wait=Duration::from_millis(1);
                     if let Some(owner)=native_tcp_owner.as_mut().filter(|_|tcp_out.len()<64){
-                        match owner.service_with_input(wait,credit_fd.map(|fd|(fd,4))){
+                        match owner.service_sharded(split.as_ref(),wait,credit_fd.map(|fd|(fd,4))){
                             Ok(out)=>publish_tcp(owner,out,&mut tcp_out,&mut local_ready,None),
                             Err(_)=>{stats.tx_error.fetch_add(1,Ordering::Relaxed);break}
                         }
@@ -9877,7 +9928,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                         let input=if let Some(raw)=blocked_raw.as_ref(){Some((raw.tx_readiness_fd(),4))}
                             else if !direct_raw_blocked&&direct_can_wait{direct_tun.as_ref().map(|r|(r.tun.readiness_fd(),1))}
                             else{None};
-                        match owner.service_with_input(Duration::from_nanos(wait),input){
+                        match owner.service_sharded(split.as_ref(),Duration::from_nanos(wait),input){
                             Ok(out)=>publish_tcp(owner,out,&mut tcp_out,&mut local_ready,None),
                             Err(_)=>{stats.tx_error.fetch_add(1,Ordering::Relaxed);break}
                         }
@@ -9911,7 +9962,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                 // not let a new ACK race the corresponding carrier receipts.
                 // Keep any first non-TCP item at the existing FIFO head.
                 let overlap=split.as_ref().filter(|_|split_budget>0&&tx_pending.len()>=8
-                    &&tcp_out.len()<32&&native_tcp_owner.is_some());
+                    &&tcp_out.len()<32&&native_tcp_owner.as_ref().is_some_and(|o|!o.shards_active()));
                 if let Some(helper)=overlap{
                     for _ in 0..split_budget{
                         match ingress_recv.as_ref().unwrap().try_recv(){
@@ -9937,7 +9988,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                                 if o.finish_middle_turn().is_err(){stats.tx_error.fetch_add(1,Ordering::Relaxed);break 'native_tx}
                                 native_tcp_owner=Some(o);
                             }
-                            Err(OwnerHelperJob::Flows(..))=>unreachable!("whole owner offer returned a different variant"),
+                            Err(_)=>unreachable!("whole owner offer returned a different variant"),
                         }
                     }
                 }
@@ -10071,8 +10122,8 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
             }
             if let Some(logical)=&native_tcp_logical{
                 if let Some(owner)=native_tcp_owner.take(){
-                    if h3171_failed||owner.parallel_poisoned(){
-                        logical.retire(generation);
+                    if h3171_failed||owner.parallel_poisoned()||logical.failed(){
+                        logical.abort();
                         eprintln!("H3171_ACK_OWNER_ABORT generation={} no_logical_handoff=1",generation);
                         drop(owner);drop(ingress_recv.take());drop(middle_ingress.take());
                     }else{
