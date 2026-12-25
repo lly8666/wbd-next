@@ -89,6 +89,22 @@ impl ServerCpu {
         })
     }
 
+    // Existing A owner helper remains on its original CPU. This optional
+    // third lane handles only unsealed FEC tail rows and shares no owner state.
+    pub(super) fn extra_fec_helper(self:&Arc<Self>)->Option<impl FnOnce()->bool+Send+'static>{
+        if !cfg!(target_os="linux")||self.allowed<3||std::env::var("WBD_H3154").as_deref()!=Ok("A")||std::env::var("WBD_H3183_FEC_HELPER").as_deref()!=Ok("1"){return None}
+        let mask=self.mask.clone()?;
+        let main=self.cpu?;
+        let owner_helper=mask.cpus().find(|&c|c!=main)?;
+        let fec_helper=mask.cpus().find(|&c|c!=main&&c!=owner_helper)?;
+        Some(move||{
+            if mask.pin_current(fec_helper).is_err(){return false}
+            let actual=linux_cpu_affinity::current_cpu();
+            eprintln!("H3183_FEC_PIN main={main} owner_helper={owner_helper} fec_helper={fec_helper} actual={actual}");
+            actual==fec_helper as i32
+        })
+    }
+
     // Must run INSIDE the pre-existing Rust TX thread, before it polls a
     // mailbox, epoll, AF_XDP or a carrier. Do not narrow the parent thread.
     pub(crate) fn pin(self: Arc<Self>, generation: u32, carrier: &'static str) -> WorkerCpu {

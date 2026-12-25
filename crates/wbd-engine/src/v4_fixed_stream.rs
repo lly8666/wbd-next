@@ -166,7 +166,36 @@ impl RepairWindow{
         Some(Self{spacing,due:job.closed_at.0.saturating_add(spacing)})
     }
 }
+// Experimental rotating 1/32 thread CPU/wall samples; no timing or FEC
+// policy uses these observations. Report on the original stream Stop.
+#[derive(Default)]
+struct FecMathSample { calls:u64,samples:u64,cpu_ns:u64,wall_ns:u64 }
+fn fec_math_thread_cpu()->u64{
+    #[cfg(all(feature="m0_v4_embedded_go",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+    { crate::v4_embedded_go::owner_thread_cpu_ns() }
+    #[cfg(not(all(feature="m0_v4_embedded_go",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android"))))]
+    { 0 }
+}
+impl FecMathSample{
+    fn begin(&mut self,enabled:bool)->Option<(std::time::Instant,u64)>{
+        if !enabled{return None}
+        self.calls+=1;
+        if self.calls%32!=(self.calls/32)%32{return None}
+        Some((std::time::Instant::now(),fec_math_thread_cpu()))
+    }
+    fn finish(&mut self,start:Option<(std::time::Instant,u64)>){
+        if let Some((wall,cpu))=start{
+            self.samples+=1;
+            self.cpu_ns=self.cpu_ns.saturating_add(fec_math_thread_cpu().saturating_sub(cpu));
+            self.wall_ns=self.wall_ns.saturating_add(wall.elapsed().as_nanos().min(u64::MAX as u128) as u64);
+        }
+    }
+    fn report(&self,stage:&str){
+        eprintln!("H3183_FEC_MATH stage={stage} calls={} samples={} cpu_ns={} wall_ns={}",self.calls,self.samples,self.cpu_ns,self.wall_ns);
+    }
+}
 struct MaxPipeline{
+    math_profile:bool,math_pack:FecMathSample,math_quantum:FecMathSample,math_callback:FecMathSample,
     encoder:Option<Box<Encoder>>,
     depth:usize,flights:[Option<PipelineFlight>;2],cursor:usize,phase:usize,
     idle_repair_timing:IdleRepairTiming,
@@ -181,7 +210,7 @@ struct MaxPipeline{
 }
 impl MaxPipeline{
     fn new(depth:usize)->Self{
-        Self{encoder:None,depth,flights:std::array::from_fn(|_|None),cursor:0,phase:0,
+        Self{math_profile:std::env::var("WBD_H3183_FEC_PROFILE").as_deref()==Ok("1"),math_pack:FecMathSample::default(),math_quantum:FecMathSample::default(),math_callback:FecMathSample::default(),encoder:None,depth,flights:std::array::from_fn(|_|None),cursor:0,phase:0,
             idle_repair_timing:IdleRepairTiming::Original,last_symbol:None,pair_credit:0,
             observe_pair_order:std::env::var_os("WBD_FEC_RECOVERY_OBSERVE").as_deref()==Some(std::ffi::OsStr::new("1")),
             close_pairs:0,same_close_pairs:0,deferred_turns:0,terminal_collisions:0,after_sources_rows:0,
@@ -624,9 +653,12 @@ impl FixedStream {
                             self.owner.finish_parity(job,0,false);return Err(StreamError::Invalid)
                         };
                     let profile=Self::job_codec_profile(&self.owner,&job,profile);
-                    let prepared=match StagedParity::from_owner_job_with_workspace(
+                    let pack_start=p.math_pack.begin(p.math_profile);
+                    let packed=StagedParity::from_owner_job_with_workspace(
                         &mut job,profile,self.record_payload_budget,
-                        std::mem::take(&mut p.source_workspace[i])){
+                        std::mem::take(&mut p.source_workspace[i]));
+                    p.math_pack.finish(pack_start);
+                    let prepared=match packed{
                         Ok(x)=>x,Err(err)=>{
                             self.owner.finish_parity(job,0,false);return Err(StreamError::Codec(err))
                         }
@@ -701,9 +733,11 @@ impl FixedStream {
             }
             let f=p.flights[slot].as_mut().unwrap();
             if f.next==f.end{
-                let (count,_)=f.prepared.as_mut().ok_or(StreamError::Invalid)?.next_quantum_reuse(&self.codec,self.record_payload_budget,
-                    BackendChoice::default(),&mut f.rows).map_err(StreamError::Codec)?
-                    .ok_or(StreamError::Invalid)?;
+                let math_start=p.math_quantum.begin(p.math_profile);
+                let quantum=f.prepared.as_mut().ok_or(StreamError::Invalid)?.next_quantum_reuse(&self.codec,self.record_payload_budget,
+                    BackendChoice::default(),&mut f.rows);
+                p.math_quantum.finish(math_start);
+                let (count,_)=quantum.map_err(StreamError::Codec)?.ok_or(StreamError::Invalid)?;
                 p.generated_rows+=count as u64;
                 f.next=0;f.end=count;
                 if !deadline_only&&now.0<f.final_turn(false){
@@ -715,7 +749,9 @@ impl FixedStream {
             let wire=if f.next<MAX_BATCH_ROWS{&f.rows[f.next]}else{
                 &f.tail.as_ref().ok_or(StreamError::Invalid)?.batches[f.next/4-1][f.next%4]
             };
+            let callback_start=p.math_callback.begin(p.math_profile);
             let proof=on_parity(wire,block,row,f.job.revision);
+            p.math_callback.finish(callback_start);
             match proof{
                 DriverProof::Copied=>{f.copied+=1;copied_now+=1;}
                 DriverProof::NotSent=>{},
@@ -791,6 +827,7 @@ impl FixedStream {
             self.owner.finish_parity(flight.job,flight.copied,false);
         }
         if let Some(mut p)=self.pipeline.take(){
+            if p.math_profile{p.math_pack.report("pack");p.math_quantum.report("quantum");p.math_callback.report("callback");}
             eprintln!("WBD_FEC_MAX_PIPELINE_STOP depth={} source_copied={} repair_copied={} mixed_turns={} kind_switches={}",
                 p.depth,p.copied_sources,p.copied_repairs,p.mixed_turns,p.kind_switches);
             if p.track_order()||p.idle_repair_timing.fill(){

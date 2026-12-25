@@ -7208,8 +7208,9 @@ fn original_fixed_stage_source(e:&mut Entry,
                 stream.enable_max_pipeline(depth).ok_or(INVALID)?;
                 stream.enable_product_pressure();
                 if depth==2&&profile==6&&e.server_side{
-                    if let Some(init)=e.shared_tun.as_ref().and_then(|sh|sh.tx_cpu.as_ref()).and_then(|cpu|cpu.helper("B")){
-                        stream.trial_encoder(init);
+                    if let Some(cpu)=e.shared_tun.as_ref().and_then(|sh|sh.tx_cpu.as_ref()){
+                        if let Some(init)=cpu.helper("B"){stream.trial_encoder(init);}
+                        else if let Some(init)=cpu.extra_fec_helper(){stream.trial_encoder(init);}
                     }
                 }
                 eprintln!("WBD_FEC_MAX_PIPELINE_START depth={} generation={}",depth,e.generation);

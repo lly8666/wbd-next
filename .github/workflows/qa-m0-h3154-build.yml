@@ -28,6 +28,7 @@ jobs:
           set -euo pipefail
           test "$(uname -m)" = "$WBD_PLAN029_LINUX_EXPECTED_ARCH"
           bash tools/m0_plan029_linux_dual_native_build.sh >"$RUNNER_TEMP/build.log" 2>&1 || { tail -100 "$RUNNER_TEMP/build.log"; exit 1; }
+          grep -E "H3182_CHECKSUM_MICRO" "$RUNNER_TEMP/build.log" || true
           cd linux-plan029-public-bundle
           sha256sum -c SHA256SUMS
           jq -e --arg sha "$GITHUB_SHA" --arg a "$(uname -m)" '.source_sha==$sha and .architecture==$a and .build_glibc=="glibc 2.31" and .rust_native_fec_acceleration==true' manifest.json
