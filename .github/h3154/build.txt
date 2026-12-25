@@ -1,1 +1,1 @@
-H3188 bounded extra elastic-only admission slots, shared credit unchanged
+H3190 optional ready-only wide Off one actual XSK publication

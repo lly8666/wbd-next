@@ -131,6 +131,7 @@ cargo +"$WBD_RUST_TOOLCHAIN" build --release --locked -p wbd-engine --features "
 # H3182: independent exact byte oracle and native release-only microbenchmark.
 cargo +"$WBD_RUST_TOOLCHAIN" test --release --locked -p wbd-platform --lib ipv4_tcp::tests
 WBD_H3182_CHECKSUM=1 cargo +"$WBD_RUST_TOOLCHAIN" test --release --locked -p wbd-platform --lib ipv4_tcp::tests
+cargo +"$WBD_RUST_TOOLCHAIN" test --release --locked -p wbd-platform --lib h3190_explicit_wide_prefix_and_original_limit
 cargo +"$WBD_RUST_TOOLCHAIN" test --release --locked -p wbd-platform --lib h3182_checksum_microbenchmark -- --ignored --nocapture
 cargo +"$WBD_RUST_TOOLCHAIN" test --release --locked -p wbd-codec --lib h3185_one_block_exact_against_stream_and_full_wire
 WBD_H3185_HP_CORE=1 cargo +"$WBD_RUST_TOOLCHAIN" test --release --locked -p wbd-codec --lib h3185_one_block_exact_against_stream_and_full_wire

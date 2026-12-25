@@ -324,6 +324,31 @@ mod tests {
         assert_eq!(a.report().loaned,0);
     }
     #[test]
+    fn h3190_two_original_32_slot_loans_preserve_64_order_and_stop(){
+        let mut a=arena();
+        let limits=QueueLimits{slots:32,bytes:32,max_age_ns:10};
+        let mut s=ScopedOwner::new(7,1,lane(1),TxOwner::new(limits,limits).unwrap(),RxOwner::new(limits).unwrap()).unwrap();
+        let t=s.token();
+        for i in 0..32u8{s.offer_fresh(&t,packet(&mut a,i,1),MonoNs(0)).unwrap();}
+        let first=s.drain_tx(&t,MonoNs(0),Vec::with_capacity(64)).unwrap_or_else(|_|panic!("unexpected first rejection"));
+        // Default owner drain cap remains 32, even with an oversized carrier vector.
+        assert_eq!(first.len(),32);
+        for i in 32..64u8{s.offer_fresh(&t,packet(&mut a,i,1),MonoNs(0)).unwrap();}
+        let second=s.drain_tx(&t,MonoNs(0),Vec::with_capacity(32)).unwrap_or_else(|_|panic!("unexpected second rejection"));
+        assert_eq!(second.len(),32);
+        let x=s.checked_tx_ready(&t,&first).unwrap();let y=s.checked_tx_ready(&t,&second).unwrap();
+        for (i,entry) in x.iter().chain(y.iter()).enumerate(){
+            assert_eq!(entry.record.metadata().pn,RecordPn(i as u64));
+            assert_eq!(entry.record.bytes(),&[i as u8]);
+        }
+        let retired=s.stop(&t).unwrap();
+        assert_eq!(retired.borrowed(),Borrowed{tx_batches:2,rx_batches:0});
+        assert_eq!(a.report().loaned,64);
+        drop(first);assert_eq!(a.report().loaned,32);
+        drop(second);assert!(retired.batch_handles_released());
+        assert_eq!(a.report().loaned,0);
+    }
+    #[test]
     fn r1_scope_33_split_32_plus_one_both_directions_no_tail_loss() {
         let mut a=arena();let mut s=scope(1);let t=s.token();
         for i in 0..33u8 {

@@ -427,6 +427,22 @@ fn l4_qos_same_rank_fast_path_and_only_its_owner_can_clear_demand(){
     q.clear_ready(a);
     assert_eq!(q.offered_credit(low,now,32,16,16),16);
 }
+// The explicit 64-record caller still obeys actual physical seats/UMEM.
+// A newly contended mixed-rank ring reverts to the original maximum; the
+// real accepted prefix (not a guessed all-copy) is returned to the caller.
+fn xsk_ready_prefix(limit:usize,seats:usize,free:usize,mixed:bool)->usize{
+    limit.min(seats).min(free).min(if mixed{MAX_READY_RAW}else{limit})
+}
+#[cfg(test)]
+#[test]
+fn h3190_explicit_wide_prefix_and_original_limit(){
+    assert_eq!(xsk_ready_prefix(32,256,256,false),32);
+    assert_eq!(xsk_ready_prefix(64,256,256,false),64);
+    assert_eq!(xsk_ready_prefix(64,47,63,false),47);
+    assert_eq!(xsk_ready_prefix(64,63,33,false),33);
+    assert_eq!(xsk_ready_prefix(64,63,63,true),32);
+    assert_eq!(xsk_ready_prefix(64,0,63,false),0);
+}
 struct XskTx{
     // Close the socket before unmapping registered UMEM.
     fd:OwnedFd, tx:XskMapping,cq:XskMapping,umem:XskMapping,
@@ -508,19 +524,20 @@ impl XskTx{
         self.kicks+=1;
         let stage=driver_probe::Scope::new(driver_probe::Stage::Kick,1);
         let rc=unsafe{sendto(self.fd.as_raw_fd(),std::ptr::null(),0,MSG_DONTWAIT,std::ptr::null(),0)};
+        let error=(rc<0).then(errno);
         stage.finish(usize::from(rc>=0));
-        if rc<0{let e=errno();if !matches!(e,4|11|16|105){return Err(e)}}
+        if let Some(e)=error{if !matches!(e,4|11|16|105){return Err(e)}}
         Ok(())
     }
-    fn submit<H:FrozenRecordHandle>(&mut self,headers:&[[u8;80]],sizes:&[usize],records:&[H],eth:&[u8;14],owner:Option<XskQosOwner>)->KernelSendReport{
-        let limit=records.len().min(MAX_READY_RAW);
+    fn submit<H:FrozenRecordHandle>(&mut self,headers:&[[u8;80]],sizes:&[usize],records:&[H],eth:&[u8;14],owner:Option<XskQosOwner>,ready_limit:usize)->KernelSendReport{
+        let limit=records.len().min(ready_limit);
         self.reap();
         if self.pending()!=0 && self.free.len()<limit{
             if let Err(e)=self.kick(){return raw_batch_failure(0,RawTxError::Kernel(e))}
             self.reap();
         }
         let seats=self.seats();
-        let n=limit.min(seats).min(self.free.len());
+        let n=xsk_ready_prefix(limit,seats,self.free.len(),limit>MAX_READY_RAW&&self.qos.mixed.load(Ordering::Acquire));
         let stage=driver_probe::Scope::new(driver_probe::Stage::Precheck,n);
         for i in 0..n{
             let payload=wbd_types::buffer_contract::driver_read(&records[i]);
@@ -690,11 +707,11 @@ impl XskEndpoint{
         if !route.valid{return Err(RawTxError::RouteUnavailable)}
         Ok(())
     }
-    fn submit<H:FrozenRecordHandle>(&mut self,headers:&[[u8;80]],sizes:&[usize],records:&[H],dest:IpAddr)->KernelSendReport{
+    fn submit<H:FrozenRecordHandle>(&mut self,headers:&[[u8;80]],sizes:&[usize],records:&[H],dest:IpAddr,ready_limit:usize)->KernelSendReport{
         let stage=driver_probe::Scope::new(driver_probe::Stage::EndpointLock,records.len());
         if let Err(e)=self.refresh(dest){return raw_batch_failure(0,e)}
         let mut ring=self.ring.lock().unwrap();stage.finish(records.len());
-        ring.submit(headers,sizes,records,&self.eth,self.qos)
+        ring.submit(headers,sizes,records,&self.eth,self.qos,ready_limit)
     }
     fn submit_packet(&mut self,dest:IpAddr,packet:&[u8])->Result<usize,RawTxError>{
         self.refresh(dest)?;
@@ -1725,7 +1742,7 @@ impl ScopedRawIpv4Tx {
         &self,generation:u32,records:&[H],tuple:Ipv4Tuple<'_>,
         presentations:&[Presentation],txtimes:Option<&[u64]>,
     )->KernelSendReport {
-        self.send_kernel_multimsg_scoped(generation,records,tuple,presentations,txtimes,false,false)
+        self.send_kernel_multimsg_scoped::<MAX_READY_RAW,H>(generation,records,tuple,presentations,txtimes,false,false)
     }
     /// Original authenticated Fixed/Auto owner only. A positive partial
     /// kernel result loses errno; retain the same fd but require a fresh
@@ -1734,14 +1751,23 @@ impl ScopedRawIpv4Tx {
         &self,generation:u32,records:&[H],tuple:Ipv4Tuple<'_>,
         presentations:&[Presentation],txtimes:Option<&[u64]>,
     )->KernelSendReport {
-        self.send_kernel_multimsg_scoped(generation,records,tuple,presentations,txtimes,false,true)
+        self.send_kernel_multimsg_scoped::<MAX_READY_RAW,H>(generation,records,tuple,presentations,txtimes,false,true)
     }
     pub fn send_game_multimsg<H:FrozenRecordHandle>(
         &self,generation:u32,records:&[H],tuple:Ipv4Tuple<'_>,presentations:&[Presentation],
     )->KernelSendReport{
-        self.send_kernel_multimsg_scoped(generation,records,tuple,presentations,None,true,false)
+        self.send_kernel_multimsg_scoped::<MAX_READY_RAW,H>(generation,records,tuple,presentations,None,true,false)
     }
-    fn send_kernel_multimsg_scoped<H:FrozenRecordHandle>(
+    /// Explicit ready-only experimental IPv4 L4 call; no fallback to RAW or other modes.
+    pub fn send_kernel_multimsg_wide_at<H:FrozenRecordHandle>(
+        &self,generation:u32,records:&[H],tuple:Ipv4Tuple<'_>,presentations:&[Presentation],
+    )->KernelSendReport{
+        if self.xsk_tx.is_none()||!cfg!(target_os="linux")||records.len()>64{
+            return raw_batch_failure(0,RawTxError::UnsupportedOptions)
+        }
+        self.send_kernel_multimsg_scoped::<64,H>(generation,records,tuple,presentations,None,false,false)
+    }
+    fn send_kernel_multimsg_scoped<const N:usize,H:FrozenRecordHandle>(
         &self,generation:u32,records:&[H],tuple:Ipv4Tuple<'_>,
         presentations:&[Presentation],txtimes:Option<&[u64]>,game:bool,fec:bool,
     )->KernelSendReport {
@@ -1751,7 +1777,7 @@ impl ScopedRawIpv4Tx {
         if self.is_stopping() {
             return raw_batch_failure(0,RawTxError::Stopped)
         }
-        let limit=records.len().min(MAX_READY_RAW);
+        let limit=records.len().min(N);
         if presentations.len()<limit {
             return raw_batch_failure(0,RawTxError::InvalidPacket)
         }
@@ -1781,8 +1807,8 @@ impl ScopedRawIpv4Tx {
         };
         stage.finish(limit);
         let stage=driver_probe::Scope::new(driver_probe::Stage::Header,limit);
-        let mut headers=[[0u8;80];MAX_READY_RAW];
-        let mut sizes=[0usize;MAX_READY_RAW];
+        let mut headers=[[0u8;80];N];
+        let mut sizes=[0usize;N];
         // Validate ALL submitted frames before first possible kernel send.
         // The 33rd unsent record is not read, touched or resealed.
         for i in 0..limit{
@@ -1797,7 +1823,7 @@ impl ScopedRawIpv4Tx {
         stage.finish(limit);
         let result=if let Some(xsk)=&self.xsk_tx{
             if txtimes.is_some(){return raw_batch_failure(0,RawTxError::UnsupportedOptions)}
-            xsk.lock().unwrap().submit(&headers,&sizes,records,dest.into())
+            xsk.lock().unwrap().submit(&headers,&sizes,records,dest.into(),N)
         }else{
             let stage=driver_probe::Scope::new(driver_probe::Stage::RawSubmit,limit);
             let out=linux_batch::submit_scatter_fd(self.raw_fd(),std::net::SocketAddrV4::new(dest,0),
@@ -2009,7 +2035,7 @@ impl ScopedRawIpv4Tx {
             };
         }
         let result=if let Some(xsk)=&self.xsk_tx{
-            xsk.lock().unwrap().submit(&headers,&sizes,records,dest.into())
+            xsk.lock().unwrap().submit(&headers,&sizes,records,dest.into(),MAX_READY_RAW)
         }else{
             let target=std::net::SocketAddrV6::new(dest,0,0,SockAddrIn6::raw(dest,self.ifindex).scope);
             linux_batch::submit_scatter_fd(self.raw_fd(),target,&headers,&sizes,records,None)
