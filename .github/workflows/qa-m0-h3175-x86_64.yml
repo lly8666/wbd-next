@@ -1,0 +1,10 @@
+name: H3175 SACK ceiling x86_64
+on:
+  push:
+    branches: [experiment/m0-win-android-integration-h3085]
+    paths: [.github/h3175/x86_64.txt]
+permissions: {contents: read, actions: read}
+jobs:
+  compare:
+    uses: ./.github/workflows/qa-m0-h3175-reusable.yml
+    with: {arch: x86_64, case_name: multi}
