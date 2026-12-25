@@ -7647,6 +7647,154 @@ fn h3197_existing_service_seat_consumed_once_and_failure_sticky(){
     assert_eq!(stats.service_cancel,1);
 }
 #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+// Pure read-only opportunity witness. A physical credit snapshot is not a
+// reservation. Neither token validation nor the existing ready prefix is
+// authority to change original scheduling or send anything.
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+#[derive(Default)]
+struct H3202TurnObs{
+    seen:bool,old:usize,scope_ok:bool,route:Option<(u32,u64,u64)>,frame_mtu:usize,
+    control_ok:bool,pad_ok:bool,stop_ok:bool,credit:Option<(usize,usize)>,
+}
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+struct H3202Stats{
+    calls:u64,actual_batches:u64,actual_records:u64,excluded:u64,observed:u64,old_hist:[u64;33],
+    scope_ok:u64,route_pre_ok:u64,route_post_ok:u64,control_pre_ok:u64,control_post_ok:u64,pad_ok:u64,pad_post_ok:u64,
+    stop_pre_ok:u64,stop_post_ok:u64,old_ok:u64,credit_observed:u64,credit_old_ok:u64,
+    credit_seats_sum:u64,credit_free_sum:u64,credit_spare_sum:u64,credit_full_prefix_ok:u64,joint_full_prefix_ok:u64,
+    prefix_hist:[u64;32],prefix_bytes:u64,prefix_pending:u64,prefix_tcp:u64,prefix_udp:u64,
+    prefix_ge:[u64;3],credit_ge:[u64;3],joint_ge:[u64;3],prefix_end:[u64;8],
+}
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+impl Default for H3202Stats{
+    fn default()->Self{Self{calls:0,actual_batches:0,actual_records:0,excluded:0,observed:0,old_hist:[0;33],
+        scope_ok:0,route_pre_ok:0,route_post_ok:0,control_pre_ok:0,control_post_ok:0,pad_ok:0,pad_post_ok:0,
+        stop_pre_ok:0,stop_post_ok:0,old_ok:0,credit_observed:0,credit_old_ok:0,
+        credit_seats_sum:0,credit_free_sum:0,credit_spare_sum:0,credit_full_prefix_ok:0,joint_full_prefix_ok:0,prefix_hist:[0;32],prefix_bytes:0,prefix_pending:0,prefix_tcp:0,prefix_udp:0,
+        prefix_ge:[0;3],credit_ge:[0;3],joint_ge:[0;3],prefix_end:[0;8]}}
+}
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+fn h3202_scope(e:&Entry)->bool{
+    if !cfg!(target_os="linux")||!e.server_side||e.auto_low_rate_mode||e.flow.is_ipv6()||
+        !e.raw_tx.as_ref().is_some_and(|r|r.uses_l4()){return false}
+    #[cfg(feature="fec2_product_record")]
+    if e.fixed_pending.is_some()||e.fixed_applied.is_some()||e.fec2_live_tx.is_some(){return false}
+    true
+}
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+fn h3202_control_clear(e:&Entry,now:MonoNs)->bool{
+    #[cfg(feature="fec2_product_record")]
+    {
+        if e.feedback_queued.is_some()||e.native_retire_notice_due||e.native_retire_notice_inflight||e.native_retire_notice_sent||
+            e.native_health.as_ref().is_some_and(|h|h.tx_due(now.0))||
+            e.quality_tx.as_ref().is_some_and(|tx|tx.due(now)){return false}
+        // No blocking diagnostic acquisition or consumption of control data.
+        if let Some(q)=e.quality_rx.as_ref(){
+            let Ok(rx)=q.try_lock()else{return false};
+            if !rx.reports.is_empty()||rx.has_report()||rx.next_deadline().is_some_and(|d|d<=now){return false}
+        }
+        if let Some(f)=e.rx_feedback.as_ref(){
+            let Ok(rx)=f.try_lock()else{return false};
+            if rx.next_deadline().is_some_and(|d|d.0<=now.0){return false}
+        }
+    }
+    #[cfg(not(feature="fec2_product_record"))]
+    {let _=(e,now);}
+    true
+}
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+fn h3202_route_stamp(e:&Entry,events:&wbd_platform::linux_route_events::RouteEvents)->Option<(u32,u64,u64)>{
+    let route=e.tx_route.as_ref()?;
+    (route.route_event_revision==e.flow.route_event(events).revision&&route.observed_at.elapsed()<Duration::from_secs(1))
+        .then_some((e.generation,route.revision,route.route_event_revision))
+}
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+fn h3202_prefix_kind(ip:&[u8],token:Option<AttemptToken>,old:&[NativeM4Clock],
+    seen:&mut [Option<AttemptToken>;31],n:usize,owner:&NativeTcpOwner,mtu:usize)->Result<bool,usize>{
+    // Result true TCP DATA, false UDP; all other heads stop permanently.
+    if ip.len()<20||ip.len()>mtu||ip[0]>>4!=4{return Err(4)}
+    let hdr=usize::from(ip[0]&15)*4;
+    if hdr<20||hdr>ip.len()||usize::from(u16::from_be_bytes([ip[2],ip[3]]))!=ip.len()||
+        u16::from_be_bytes([ip[6],ip[7]])&0x3fff!=0{return Err(4)}
+    if let Some(t)=token{
+        if old.iter().any(|r|r.token.is_some_and(|o|o.flow==t.flow)){return Err(1)}
+        if seen[..n].contains(&Some(t)){return Err(5)}
+        if !owner.m4_has_exact_pending(t){return Err(3)}
+        if ip[9]!=6||hdr!=20||ip.len()<40||ip[33]&0x07!=0||
+            ip[32]>>4<5||20+usize::from(ip[32]>>4)*4>=ip.len(){return Err(4)}
+        seen[n]=Some(t);Ok(true)
+    }else{
+        if ip[9]==6{return Err(2)}
+        if ip[9]!=17{return Err(6)}
+        if ip.len()<hdr+8||usize::from(u16::from_be_bytes([ip[hdr+4],ip[hdr+5]]))!=ip.len()-hdr{return Err(4)}
+        Ok(false)
+    }
+}
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+impl H3202Stats{
+    fn observe(&mut self,obs:&H3202TurnObs,result:&Result<TxTurnCompletion,i32>,
+        owner:&NativeTcpOwner,pending:&mut [(crate::memory::UniqueBuffer,usize,Option<AttemptToken>)],
+        tcp_out:&VecDeque<NativeTxFrame>,old:&[NativeM4Clock],
+        route_post:bool,control_post:bool,pad_post:bool,stop_post:bool,mixed:bool){
+        self.observed+=1;self.old_hist[obs.old.min(32)]+=1;
+        self.scope_ok+=u64::from(obs.scope_ok&&!mixed);self.route_pre_ok+=u64::from(obs.route.is_some());
+        self.route_post_ok+=u64::from(route_post);self.control_pre_ok+=u64::from(obs.control_ok);
+        self.control_post_ok+=u64::from(control_post);self.pad_ok+=u64::from(obs.pad_ok);self.pad_post_ok+=u64::from(pad_post);
+        self.stop_pre_ok+=u64::from(obs.stop_ok);self.stop_post_ok+=u64::from(stop_post);
+        let old_ok=result.as_ref().is_ok_and(|r|!r.failed&&r.copied as usize==obs.old&&r.uncertain==0);
+        self.old_ok+=u64::from(old_ok);
+        if let Some((seat,free))=obs.credit{
+            self.credit_observed+=1;self.credit_seats_sum+=seat as u64;self.credit_free_sum+=free as u64;
+            self.credit_old_ok+=u64::from(seat.min(free)>=obs.old);
+            self.credit_spare_sum+=seat.min(free).saturating_sub(obs.old) as u64;
+        }
+        // Caller ensures neither actor service nor an outstanding owner
+        // borrow can have changed these queues since the frozen old batch.
+        // Read only the original remaining pending prefix, then tcp_out.
+        // The UniqueBuffer accessor is mutable by API, but bytes are not written.
+        let mut n=0usize;let mut bytes=0u64;let mut tcp=0u64;let mut pending_n=0u64;
+        let mut end=0usize;let mut seen=[None;31];
+        if obs.frame_mtu==0{end=4}else{
+            for (slab,len,token) in pending.iter_mut(){
+                if n==31{end=7;break}
+                let Some(hi)=(*len).checked_add(14)else{end=4;break};
+                let Some(ip)=slab.writable().get(14..hi)else{end=4;break};
+                match h3202_prefix_kind(ip,*token,old,&mut seen,n,owner,obs.frame_mtu){
+                    Ok(t)=>{n+=1;bytes+=ip.len() as u64;tcp+=u64::from(t);pending_n+=1;}
+                    Err(reason)=>{end=reason;break}
+                }
+            }
+            if end==0{
+                for frame in tcp_out.iter(){
+                    if n==31{end=7;break}
+                    match h3202_prefix_kind(&frame.bytes,frame.token,old,&mut seen,n,owner,obs.frame_mtu){
+                        Ok(t)=>{n+=1;bytes+=frame.bytes.len() as u64;tcp+=u64::from(t);}
+                        Err(reason)=>{end=reason;break}
+                    }
+                }
+            }
+        }
+        if n==31{end=7;}
+        self.prefix_hist[n]+=1;self.prefix_bytes+=bytes;self.prefix_pending+=pending_n;
+        self.prefix_tcp+=tcp;self.prefix_udp+=n as u64-tcp;self.prefix_end[end]+=1;
+        let qualifies=obs.scope_ok&&!mixed&&obs.old!=0&&obs.old<=32&&obs.route.is_some()&&route_post&&
+            obs.control_ok&&control_post&&obs.pad_ok&&pad_post&&obs.stop_ok&&stop_post&&old_ok;
+        let full_credit=n!=0&&obs.credit.is_some_and(|(seat,free)|seat.min(free)>=obs.old+n);
+        self.credit_full_prefix_ok+=u64::from(full_credit);self.joint_full_prefix_ok+=u64::from(qualifies&&full_credit);
+        for (i,threshold) in [8usize,16,31].into_iter().enumerate(){
+            if n>=threshold{self.prefix_ge[i]+=1;}
+            let credit=obs.credit.is_some_and(|(seat,free)|seat.min(free)>=obs.old+threshold);
+            if credit{self.credit_ge[i]+=1;}
+            if qualifies&&n>=threshold&&credit{self.joint_ge[i]+=1;}
+        }
+    }
+    fn report(&self){
+        eprintln!("H3202_NEXT_STAGE calls={} actual_batches={} actual_records={} excluded={} observed={} old_hist={:?} scope_ok={} route_pre_ok={} route_post_ok={} control_pre_ok={} control_post_ok={} pad_ok={} pad_post_ok={} stop_pre_ok={} stop_post_ok={} old_ok={} credit_observed={} credit_old_ok={} credit_seats_sum={} credit_free_sum={} credit_spare_sum={} credit_full_prefix_ok={} joint_full_prefix_ok={} prefix_hist={:?} prefix_bytes={} prefix_pending={} prefix_tcp={} prefix_udp={} prefix_ge_8_16_31={:?} credit_ge_8_16_31={:?} joint_ge_8_16_31={:?} prefix_end_empty_oldflow_tokenless_unknown_invalid_duplicate_other_cap={:?}",
+            self.calls,self.actual_batches,self.actual_records,self.excluded,self.observed,self.old_hist,self.scope_ok,self.route_pre_ok,self.route_post_ok,self.control_pre_ok,self.control_post_ok,self.pad_ok,self.pad_post_ok,self.stop_pre_ok,self.stop_post_ok,self.old_ok,self.credit_observed,self.credit_old_ok,self.credit_seats_sum,self.credit_free_sum,self.credit_spare_sum,self.credit_full_prefix_ok,self.joint_full_prefix_ok,self.prefix_hist,self.prefix_bytes,self.prefix_pending,self.prefix_tcp,self.prefix_udp,self.prefix_ge,self.credit_ge,self.joint_ge,self.prefix_end);
+    }
+}
+
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
     stop:&Arc<AtomicBool>,ifindex:u32,ifname:&str,tx_storage:&mut Vec<TxDispatch>,
     tx_storage_extra:&mut Vec<TxDispatch>,dedicated_ingress:bool,
@@ -7662,7 +7810,7 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
     native_m4_clock:bool,tokenized:bool,token_fault:&mut bool,native_clock_receipts:&mut Vec<NativeM4Clock>,
     mut child_driver_window:Option<&mut Option<(Instant,Instant,usize)>>,
     mut p1:Option<&mut H3197Turn<'_>>,carrier_slots:usize,wide_off_enabled:bool,wide_fixed_enabled:bool,
-    wide_fec_counts:&mut [usize;5],
+    wide_fec_counts:&mut [usize;5],mut next_obs:Option<&mut H3202TurnObs>,
     #[cfg(feature="fec2_product_record")]
     ingress:&LoopCounts,
     #[cfg(feature="fec2_product_record")]
@@ -8361,9 +8509,16 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
         #[cfg(not(feature="fec2_product_record"))]
         let p2_scope=false;
         let p1_scope=p1.as_ref().is_some_and(|t|t.allow_driver)&&(p2_scope||!fec_scope&&h3190_wide_off(e))&&!jumbo_staged&&first_batch.is_none()&&ready_records.len()<=32;
+        if let Some(obs)=next_obs.as_deref_mut(){
+            obs.seen=true;obs.old=ready_records.len();obs.scope_ok=h3202_scope(e)&&!jumbo_staged&&first_batch.is_none();
+            obs.route=h3202_route_stamp(e,events);obs.frame_mtu=e.tx_route.as_ref().map_or(0,|r|r.scoped.frame.link_frame_mtu);
+            obs.control_ok=h3202_control_clear(e,loop_now());obs.pad_ok=e.normal_startup_padding.is_none()&&e.normal_pad_staged.is_empty();
+            obs.stop_ok=e.phase==PH_ACTIVE&&!stop.load(Ordering::Acquire);
+        }
         (batch,first_batch,raw,flow,e.server_side,e.generation,ready_records.len(),failed,jumbo_staged,fec_scope,p1_scope)
     };
     stage.finish(admitted);
+    if let Some(obs)=next_obs.as_deref_mut(){obs.credit=raw.xsk_observe_ready_credit().map(|(_,_,seat,free)|(seat,free));}
     let stage=stage_probe::Scope::new(stage_probe::Stage::TxDriver,admitted);
     let mut m4_submit_at=if native_m4_clock&&!native_clock_receipts.is_empty(){Some(Instant::now())}else{None};
     // Only an original checked <=32-record immutable Off or eligible Fixed6 P2 L4 batch may
@@ -9717,6 +9872,8 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
             // and the A4 helper/actor same-core competition. Both opt-in.
             let h3200_seat_only=h3197_enabled&&std::env::var_os("WBD_H3200_M4_SEAT_ONLY").as_deref()==Some(std::ffi::OsStr::new("1"));
             let h3200_local_service=h3197_enabled&&std::env::var_os("WBD_H3200_M4_LOCAL_SERVICE").as_deref()==Some(std::ffi::OsStr::new("1"));
+            let h3202_obs=tx_server_side&&cfg!(target_os="linux")&&std::env::var_os("WBD_H3202_NEXT_STAGE_OBS").as_deref()==Some(std::ffi::OsStr::new("1"));
+            let mut h3202_stats=H3202Stats::default();
             let mut h3197_stats=H3197Stats::default();let mut h3197_cache=H3197Cache::default();
             let mut h3197_seen=Vec::<AttemptToken>::with_capacity(if h3197_enabled{96}else{0});
             let mut h3193_encoded=0u64;let mut h3193_records=0u64;
@@ -10829,6 +10986,8 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                 if p1_driver_possible&&!p1_driver_allowed{h3197_stats.actor_seat_skips+=1;}
                 if h3197_requested&&!p1_driver_allowed{h3197_stats.outer_skip+=1;}
                 let p1_active=p1_driver_allowed||p1_deferred_service;
+                let mut h3202_turn=H3202TurnObs::default();
+                let h3202_stable=h3202_obs&&!p1_active&&!borrowed&&!child_m4_borrowed&&native_tcp_owner.is_some()&&native_m4_clock&&native_tcp_logical.as_ref().is_some_and(|l|l.tokenized)&&split_ingress&&jumbo_queue.is_empty()&&active_jumbo.is_none()&&carrier_slots<=32;
                 let mut p1_fatal=false;
                 let result={
                     let mut p1_service=|fenced:bool|->Result<H3197Service,i32>{
@@ -10848,7 +11007,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                     &mut tx_records,&mut tx_presentations,
                     &mut tx_actual_firstsend,&mut settle_reuse,&tx_events,&mut jumbo_read,&mut jumbo_queue,&mut active_jumbo,
                     native_m4_clock,native_tcp_logical.as_ref().is_some_and(|l|l.tokenized),&mut token_fault,&mut native_clock_receipts,
-                    if child_m4_borrowed{Some(&mut child_driver_window)}else{None},if p1_active{Some(&mut p1)}else{None},carrier_slots,h3190_wide,h3193_wide,&mut wide_fec_counts,
+                    if child_m4_borrowed{Some(&mut child_driver_window)}else{None},if p1_active{Some(&mut p1)}else{None},carrier_slots,h3190_wide,h3193_wide,&mut wide_fec_counts,if h3202_stable{Some(&mut h3202_turn)}else{None},
                     #[cfg(feature="fec2_product_record")]
                     &stats,
                     #[cfg(feature="fec2_product_record")]
@@ -10886,6 +11045,17 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                         }
                         Err(_)=>{stats.tx_error.fetch_add(1,Ordering::Relaxed);stop_tx.store(true,Ordering::Release);}
                     }
+                }
+                if h3202_obs{
+                    h3202_stats.calls+=1;
+                    if let Ok(done)=result.as_ref(){let old=done.copied+done.definitely_unsent+done.uncertain;if old!=0{h3202_stats.actual_batches+=1;h3202_stats.actual_records+=u64::from(old);}}
+                    if h3202_stable&&h3202_turn.seen{
+                        if let Some(owner)=native_tcp_owner.as_ref(){
+                            let (route_post,control_post,pad_post)=tx_cell.lock().ok().map_or((false,false,false),|e|{
+                                (e.phase==PH_ACTIVE&&h3202_turn.route.is_some()&&h3202_route_stamp(&e,&tx_events)==h3202_turn.route&&h3202_scope(&e),h3202_control_clear(&e,loop_now()),e.normal_startup_padding.is_none()&&e.normal_pad_staged.is_empty())});
+                            h3202_stats.observe(&h3202_turn,&result,owner,&mut tx_pending,&tcp_out,&native_clock_receipts,route_post,control_post,pad_post,!stop_tx.load(Ordering::Acquire),mixed);
+                        }else{h3202_stats.excluded+=1;}
+                    }else{h3202_stats.excluded+=1;}
                 }
                 // No Entry lock is held. Even a failed seal or definite
                 // unsent suffix settles the inner TCP attempt, never an
@@ -11011,6 +11181,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                 h3193_encoded,h3193_records,h3190_turns,h3190_copied,h3190_pending_peak,h3193_fec_wide[0],h3193_fec_wide[1],h3193_fec_wide[2],h3193_fec_wide[3],h3193_fec_wide[4],h3193_fec_wide[5],h3193_control_only_wide);}
             if h3190_wide{eprintln!("H3190_WIDE_OFF copied_gt32_turns={} copied_in_gt32_turns={} ready_gt32_turns={} pending_peak={}",h3190_turns,h3190_copied,h3190_ready_wide,h3190_pending_peak);}
             h3197_cache.clear();
+            if h3202_obs{h3202_stats.report();}
             if h3197_requested{eprintln!("H3200_M4 seat_only={} local_service={} seat_skips={} dispatch_ns={} wake_ns={} reply_ns={}",h3200_seat_only,h3200_local_service,h3197_stats.actor_seat_skips,h3197_stats.actor_dispatch_ns,h3197_stats.actor_wake_ns,h3197_stats.actor_reply_ns);}
             if h3198_fixed{eprintln!("H3198_FIXED_M4 scope_checks={} eligible={} async={} driver_calls={} driver_copied={} overlap_jobs={} overlap_copied={} ready_source={} ready_repair={} copied_source={} copied_repair={}",h3197_stats.fixed_scope_checks,h3197_stats.fixed_scope_eligible,h3197_stats.fixed_async,h3197_stats.fixed_driver_calls,h3197_stats.fixed_driver_copied,h3197_stats.fixed_overlap_jobs,h3197_stats.fixed_overlap_copied,h3197_stats.fixed_ready_source,h3197_stats.fixed_ready_repair,h3197_stats.fixed_copied_source,h3197_stats.fixed_copied_repair);}
             if h3197_requested{eprintln!("H3197_M4 enabled={} scope_checks={} scope_skip={} outer_skip={} no_cpu={} no_worker={} busy={} cache_hits={} cache_misses={} cache_resets={} lookup_ns={} tickets={} async={} inline={} worker_faults={} fault_records={} driver_calls={} driver_copied={} driver_wall_ns={} driver_cpu_ns={} wait_ns={} wait_max_ns={} service_checks={} service_skip={:?} deferred={} fenced={} fallback={} cancel={} service_error={} service_outputs={} service_cpu_ns={} service_wall_ns={} blocked={} unblocked={} pending={} overlap_jobs={} overlap_ns={} overlap_copied={}",h3197_enabled,h3197_stats.scope_checks,h3197_stats.scope_skip,h3197_stats.outer_skip,h3197_stats.no_cpu,h3197_stats.no_worker,h3197_stats.busy,h3197_stats.cache_hits,h3197_stats.cache_misses,h3197_stats.cache_resets,h3197_stats.lookup_ns,h3197_stats.tickets,h3197_stats.async_tickets,h3197_stats.inline_tickets,h3197_stats.worker_faults,h3197_stats.fault_records,h3197_stats.driver_calls,h3197_stats.driver_copied,h3197_stats.driver_wall_ns,h3197_stats.driver_cpu_ns,h3197_stats.wait_ns,h3197_stats.wait_max_ns,h3197_stats.service_checks,h3197_stats.service_skip,h3197_stats.service_deferred,h3197_stats.service_fenced,h3197_stats.service_fallback,h3197_stats.service_cancel,h3197_stats.service_error,h3197_stats.service_outputs,h3197_stats.service_cpu_ns,h3197_stats.service_wall_ns,h3197_stats.blocked,h3197_stats.unblocked,h3197_stats.pending,h3197_stats.overlap_jobs,h3197_stats.overlap_ns,h3197_stats.overlap_copied);}
