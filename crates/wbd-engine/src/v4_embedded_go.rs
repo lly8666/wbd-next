@@ -9065,7 +9065,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
     let Ok(tx)=thread::Builder::new().name("wbd-original-m4-tx".into())
         .spawn(move||{
             let split=tx_cpu.as_ref().and_then(|cpu|cpu.helper("A")).and_then(|init|
-                crate::h3154_worker::Helper::start("wbd-tcp-ready",init,|(mut o,mut frames,debt_only):(Box<NativeTcpOwner>,Vec<Vec<u8>>,bool)|{
+                crate::h3154_worker::Helper::start("wbd-tcp-ready",init,|(mut o,mut frames):(Box<NativeTcpOwner>,Vec<Vec<u8>>)|{
                     let mut out=NativeTcpOutput::default();
                     let mut errors=0;
                     for frame in frames.drain(..){
@@ -9080,7 +9080,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                     // Do not generate a second ready batch when this actual ingress work
                     // already supplied at least one original carrier-sized output batch.
                     // Finish state reconciliation even if origin readiness stays for next turn.
-                    let skip_ready=debt_only||out.tunnel.len()+out.local.len()>=32;
+                    let skip_ready=out.tunnel.len()+out.local.len()>=32;
                     let result=o.finish_middle_turn().and_then(|_|if skip_ready{Ok(NativeTcpOutput::default())}else{o.ready_turn(false)});
                     (o,frames,out,result,errors,skip_ready)
                 }));
@@ -9088,9 +9088,9 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
             let mut split_inputs=0usize;
             let mut split_pressure=false;
             let mut split_pressure_turns=0u64;
+            let h3169_gate=tx_server_side&&std::env::var_os("WBD_H3169_MULTI_GATE").as_deref()==Some(std::ffi::OsStr::new("1"));
+            let mut h3169_debt=false;
             let mut split_skipped_ready=0u64;
-            let h3167_prefix=tx_server_side&&std::env::var_os("WBD_H3167_DEBT_PREFIX").as_deref()==Some(std::ffi::OsStr::new("1"));
-            let mut h3167_opportunities=0u64;let mut h3167_jobs=0u64;let mut h3167_inputs=0u64;
             let mut split_frames=Vec::<Vec<u8>>::new();
             let mut cpu=tx_cpu.map(|a|a.pin(generation,"normal"));
             let cpu_origin=owner_thread_cpu_ns();
@@ -9282,6 +9282,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                 }
                 if let Some(owner)=native_tcp_owner.as_mut(){
                     if tcp_out.is_empty()&&!native_ingress_first{
+                        if h3169_gate{owner.set_origin_pending(tcp_out.len());}
                         match owner.service(Duration::ZERO){
                             Ok(out)=>publish_tcp(owner,out,&mut tcp_out,&mut local_ready,None),
                             Err(_)=>{stats.tx_error.fetch_add(1,Ordering::Relaxed);break}
@@ -9331,10 +9332,16 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                 // A4: actual existing work debt, only on the optional split path.
                 // Reuse the original inline ordering before saturation and keep it
                 // until one input turn or less remains. No new data queue or timer.
-                if split.is_some(){
+                if split.is_some()||h3169_gate{
                     let pending=ingress_recv.as_ref().map_or(0,|r|r.queued_work());
-                    split_pressure=if split_pressure{pending>32}else{pending>=4*32};
-                    split_pressure_turns+=u64::from(split_pressure);
+                    if split.is_some(){
+                        split_pressure=if split_pressure{pending>32}else{pending>=4*32};
+                        split_pressure_turns+=u64::from(split_pressure);
+                    }
+                    if h3169_gate{
+                        h3169_debt=if h3169_debt{pending>32}else{pending>=4*32};
+                        if let Some(owner)=native_tcp_owner.as_mut(){owner.set_ingress_debt(h3169_debt);}
+                    }
                 }
                 if split_ingress&&(!dual_tcp||native_tcp_owner.is_some()) {
                     // The per-client TX remains the SOLE consumer of its
@@ -9424,6 +9431,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                                 native_service_done=true;
                                 ingress_first_service_turns+=1;
                                 let owner=native_tcp_owner.as_mut().expect("native ingress owner");
+                                if h3169_gate{owner.set_origin_pending(tcp_out.len());}
                                 match owner.service(Duration::ZERO){
                                     Ok(out)=>publish_tcp(owner,out,&mut tcp_out,&mut local_ready,None),
                                     Err(_)=>{stats.tx_error.fetch_add(1,Ordering::Relaxed);break 'native_tx}
@@ -9621,6 +9629,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                                     native_service_done=true;
                                     ingress_first_service_turns+=1;
                                     let owner=native_tcp_owner.as_mut().expect("native ingress owner");
+                                    if h3169_gate{owner.set_origin_pending(tcp_out.len());}
                                     match owner.service(Duration::ZERO){
                                         Ok(out)=>publish_tcp(owner,out,&mut tcp_out,&mut local_ready,None),
                                         Err(_)=>{stats.tx_error.fetch_add(1,Ordering::Relaxed);break 'native_tx}
@@ -9662,6 +9671,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                     if (input_turns==32||cap_service||split_service)&&native_ingress_first&&!native_service_done&&tcp_out.len()<64 {
                         ingress_first_service_turns+=1;
                         let owner=native_tcp_owner.as_mut().expect("native ingress owner");
+                        if h3169_gate{owner.set_origin_pending(tcp_out.len());}
                         match owner.service(Duration::ZERO){
                             Ok(out)=>publish_tcp(owner,out,&mut tcp_out,&mut local_ready,None),
                             Err(_)=>{stats.tx_error.fetch_add(1,Ordering::Relaxed);break 'native_tx}
@@ -9794,6 +9804,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                     if credit_fd.is_some(){credit_ring_wait+=1}else{credit_cq_wait+=1}
                     let wait=Duration::from_millis(1);
                     if let Some(owner)=native_tcp_owner.as_mut().filter(|_|tcp_out.len()<64){
+                        if h3169_gate{owner.set_origin_pending(0);}
                         match owner.service_with_input(wait,credit_fd.map(|fd|(fd,4))){
                             Ok(out)=>publish_tcp(owner,out,&mut tcp_out,&mut local_ready,None),
                             Err(_)=>{stats.tx_error.fetch_add(1,Ordering::Relaxed);break}
@@ -9824,6 +9835,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                         let input=if let Some(raw)=blocked_raw.as_ref(){Some((raw.tx_readiness_fd(),4))}
                             else if !direct_raw_blocked&&direct_can_wait{direct_tun.as_ref().map(|r|(r.tun.readiness_fd(),1))}
                             else{None};
+                        if h3169_gate{owner.set_origin_pending(tcp_out.len());}
                         match owner.service_with_input(Duration::from_nanos(wait),input){
                             Ok(out)=>publish_tcp(owner,out,&mut tcp_out,&mut local_ready,None),
                             Err(_)=>{stats.tx_error.fetch_add(1,Ordering::Relaxed);break}
@@ -9857,26 +9869,12 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                 // Only consume an already queued prefix, before sealing. Do
                 // not let a new ACK race the corresponding carrier receipts.
                 // Keep any first non-TCP item at the existing FIFO head.
-                // H3167: do NOT alter the original fair staging/input turn.
-                // Under actual debt, spend extra CPU only after that completed
-                // turn already staged useful carrier work. Take a smaller
-                // existing FIFO prefix than A4's 16 and never add new origin
-                // readiness generation from the debt helper. Real receipt
-                // processing stays at the same joined owner fence.
-                let debt_prefix=h3167_prefix&&split.is_some()&&split_pressure&&split_budget==0&&native_m4_clock
-                    &&middle_ingress.is_none()&&wakeup_shared.is_none()&&deferred_shared.is_none()
-                    &&tx_pending.len()>=8&&tcp_out.len()<32&&native_tcp_owner.is_some()
-                    &&ingress_recv.as_ref().is_some_and(|r|r.queued_work()>=4*32);
-                if debt_prefix{h3167_opportunities+=1;split_budget=8;}
                 let overlap=split.as_ref().filter(|_|split_budget>0&&tx_pending.len()>=8
                     &&tcp_out.len()<32&&native_tcp_owner.is_some());
                 if let Some(helper)=overlap{
                     for _ in 0..split_budget{
                         match ingress_recv.as_ref().unwrap().try_recv(){
-                            Ok(OriginalTunIngress::MiddleTcp(frame,at))=>{
-                                if h3167_prefix{if let Some(at)=at{let us=Instant::now().saturating_duration_since(at).as_micros() as u64;middle_dwell_samples+=1;middle_dwell_total_us=middle_dwell_total_us.saturating_add(us);middle_dwell_max_us=middle_dwell_max_us.max(us);}}
-                                split_frames.push(frame)
-                            },
+                            Ok(OriginalTunIngress::MiddleTcp(frame,_))=>split_frames.push(frame),
                             Ok(next)=>{wakeup_shared=Some(next);break}
                             Err(_)=>break,
                         }
@@ -9885,8 +9883,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                         middle_dequeued+=split_frames.len() as u64;
                         split_inputs+=split_frames.len();
                         let o=native_tcp_owner.take().unwrap();
-                        let debt_count=split_frames.len() as u64;
-                        if let Err((mut o,frames,_))=helper.offer((o,std::mem::take(&mut split_frames),debt_prefix)){
+                        if let Err((mut o,frames))=helper.offer((o,std::mem::take(&mut split_frames))){
                             split_frames=frames;
                             for frame in split_frames.drain(..){
                                 match o.middle(&frame){
@@ -9896,7 +9893,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                             }
                             if o.finish_middle_turn().is_err(){stats.tx_error.fetch_add(1,Ordering::Relaxed);break 'native_tx}
                             native_tcp_owner=Some(o);
-                        }else if debt_prefix{h3167_jobs+=1;h3167_inputs+=debt_count;}
+                        }
                     }
                 }
                 let borrowed=overlap.is_some()&&native_tcp_owner.is_none();
@@ -10017,7 +10014,6 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
             if direct_ready_first{eprintln!("WBD_M0_ARCH_L6_STOP reads_with_generated_output={}",direct_with_output);}
             if xsk_credit_enabled{eprintln!("WBD_M0_ARCH_L7_STOP min_credit={} limited_turns={} zero_turns={} ring_wait={} cq_wait={} source_limited={}",credit_min,credit_limited,credit_zero,credit_ring_wait,credit_cq_wait,credit_source_limited);}
             if split.is_some(){eprintln!("H3154_TCP output_frames={split_work} inputs={split_inputs} pressure_turns={split_pressure_turns} skipped_ready={split_skipped_ready}");}
-            if h3167_prefix{eprintln!("H3167_DEBT_PREFIX opportunities={} jobs={} inputs={}",h3167_opportunities,h3167_jobs,h3167_inputs);}
             if dual_tcp{
                 eprintln!("WBD_M0_WORK_SOURCE_STOP carrier=normal work={:?}",source_turn.work());
             if h2836_split_ingress(){eprintln!("WBD_M0_H2836_SPLIT_STOP middle_dequeued={} local_dequeued={} generated_staged={}",split_middle_dequeued,split_local_dequeued,split_generated_staged);}

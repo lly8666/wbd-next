@@ -1,0 +1,9 @@
+# H3169 moderate combined congestion-only gate
+
+H3166 independently measured pressure-ready aggregation 64→32: internal peak median -13.7% capped / -15.7% uncapped vs identical off; median TCP -0.23% both, UDP -0.32/-3.02 points. H3168 actual 12 single/dual pairs show zero local loss and no actual early budget break (single budget turns 0); GE0 single median TCP +0.008%, GE20 single -0.016%. H3166 READGATE16 capped refused Middle median -30.7%, but unrestricted TCP median -3.23% (V3 -6.35%, UDP 48.06→8.14%). H3167 completed-turn additional helper opportunities too rare (capped jobs 8/1/0/0, uncapped 0/0/0/6); not selected. All prior evidence retained. 
+
+H3169 independent exact A4 starting point, no H3165 diagnostic or failed refresh/helper trial source. One optional server-only selector WBD_H3169_MULTI_GATE=1. Same existing actual ingress 128/32 hysteresis, explicit >=4 established flow threshold, soft socket-ready aggregation32 under debt (timer gather original64). If actual generated output already has >=32 records at service, new ordinary established origin read budget is one half existing 64KiB, 32KiB rather than H3166's 16KiB; never zero, no changed write/connect/error/HUP/RDHUP/ACK/receipt/timer logic, no changed per-flow send grant/rate/default/auth/FEC/capacity. This tests practical combined moderate shaping rather than an unsupported guarantee. Source off unchanged policy. Compare exact A4 and exact H3166 budget still independent; all source offers, bytes/hash, per-flow fairness, UDP raw and CPU controls required. Default off, qualification pending.
+
+```feature-impact
+{"kind":"updated","ids":["dual-rust-tcp"],"reason":"Moderate congestion-only combined multi-flow readiness and origin read budget, exclude fewer than four live server flows; reject sparse H3167 helper."}
+```
