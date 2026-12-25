@@ -1515,7 +1515,12 @@ fn stage_sources(
              // receive pressure. Service one more bounded RX turn before
              // the existing parity service; retain every TX/FEC quota.
              if rx_full{
-                     match rx(RxCommand::Drive,&mut []){
+                     let observe=tcp.as_mut().and_then(|t|t.observe_extra_rx_begin());
+                     let extra=rx(RxCommand::Drive,&mut []);
+                     if let Some(t)=tcp.as_mut(){
+                         t.observe_extra_rx_end(observe,matches!(&extra,Ok(RxStep::Progress{worked:true,..})));
+                     }
+                     match extra{
                          Ok(RxStep::Stop)=>return Ok(true),
                          Ok(RxStep::Progress{worked,..})=>{
                              direct_progress|=worked;

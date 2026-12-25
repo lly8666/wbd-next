@@ -114,7 +114,7 @@ def hosted():
                    os.environ.get("PRODUCT")=="d1e7a77c125f7a9ce3529507fee4f4d1f9ed774a"))
     h3147_fec=(selected_ref=="refs/heads/experiment/m0-win-android-integration-h3085" and
                os.environ.get("GITHUB_EVENT_NAME")=="push" and
-               os.environ.get("GITHUB_WORKFLOW")=="H3147 cross-platform FEC defaults release" and
+               os.environ.get("GITHUB_WORKFLOW") in ("H3147 cross-platform FEC defaults release","H3208 cross-platform native optimization qualification") and
                os.environ.get("WBD_H3147_FEC_VERIFY")=="1" and
                os.environ.get("WBD_ANDROID_ARTIFACT_SOURCE")==os.environ.get("GITHUB_SHA"))
     assert (h3147_fec or h3147_frozen_replay() or selected_ref==REF or integration_replay or h3089_system_dns or h3090_game

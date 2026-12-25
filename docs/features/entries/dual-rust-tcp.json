@@ -37,7 +37,7 @@
     "H3162": "Off. A5 optional A4 debt-path overlap only when existing fair order naturally sends output; original 16-event helper bound, no per-flow state sharding. Exact paired proof pending.",
     "H3176": "Off; Normal shards+budget+real-ready. Uncap8 UDP 4/4 lower, TCP median +1.35%; slow capped worse. See H3177 decision.",
     "H3180": "H3180/H3174/M4 ID off; reserve32 default Linux Normal server; H3206 all shared/128 lab.",
-    "H3182": "H3205 exact TX checksum default native Linux/Win/Android; H3206 RX/inner opt-in; H3207 client A4 opt-in."
+    "H3182": "H3205 TX checksum default; H3206 RX/inner and H3207 client A4 opt-in. H3208 Windows RX seat obs only."
   },
   "usage": {
     "cli": "Linux client auto-IP, server verified lease routing. Native Rust TCP is the only public business TCP path in all modes. No tcp-proxy-cc/port; --dual-rust-tcp=false retired.",

@@ -796,7 +796,10 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
         }
         // Same Game RX turn; one extra bounded read only after a real full batch.
         if rx_full{
-                match rx(GameRxCommand::Drive,&mut []){
+                let observe=tcp.observe_extra_rx_begin();
+                let extra=rx(GameRxCommand::Drive,&mut []);
+                tcp.observe_extra_rx_end(observe,matches!(&extra,Ok(GameRxStep::Progress{worked:true,..})));
+                match extra{
                     Ok(GameRxStep::Progress{worked,wait_ms,..})=>{
                         did_work|=worked;rx_wait=rx_wait.min(wait_ms);
                         if worked&&!extra_rx_used{

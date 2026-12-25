@@ -1,0 +1,5 @@
+# H3208 Windows and Android actual native qualification
+No new Windows scheduler or queue. Optional WBD_A4_WIN_RX_SEAT_OBS=1 observes existing real RX-full extra Drive, exact already-ready Middle prefix, remaining original input/output credit and actual local receipt changes; does not move ClientOwner, consume inputs, or claim a safe future dispatch. Qualification builds current exact Windows x64 native WinXDP, Android x64 and ARM64 and same-source Linux x64 peer, runs all seven Windows modes with native RX/inner checksum trial and original hosted real WSL business. Android stock API36 x64 owned direct native CLI exercises opt-in shared queue, native receive/inner checksum and Normal client A4; signed existing version APK app switch uses default product untouched. No physical Windows/Android saturation or speedup claim. Windows pressure enlargement deferred unless actual current local drops qualify.
+```feature-impact
+{"kind":"updated","ids":["dual-rust-tcp"],"reason":"Opt-in Windows existing real RX seat observation and source-locked cross-platform native qualification; no new scheduler."}
+```

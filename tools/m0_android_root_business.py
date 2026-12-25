@@ -375,9 +375,18 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net,r
         with rst(family,server_address=dst if fixture_routed_ipv6 else None,server_interface=server_dev), \
                 (out/"linux-server.log").open("w") as lf, (out/"android-root-client.log").open("w") as af:
             common=["--server-name",TLS_NAME]
+            # Only the named, same-source hosted qualification opts into the
+            # existing native trial switches. Real ADB and WSL processes do
+            # not inherit arbitrary host settings from the test shell.
+            opt=(os.environ.get("WBD_H3208_OPT_QUAL")=="1" and
+                 os.environ.get("GITHUB_ACTIONS")=="true" and
+                 os.environ.get("GITHUB_WORKFLOW")=="H3208 cross-platform native optimization qualification" and
+                 os.environ.get("WBD_ANDROID_ARTIFACT_SOURCE")==os.environ.get("GITHUB_SHA"))
+            optimization=["WBD_H3206_CHECKSUM_RX=1","WBD_H3206_CHECKSUM_INNER=1","WBD_H3206_ELASTIC_ALL_SHARED=1","WBD_H3188_ELASTIC_RESERVE=32"] if opt else []
+            client_optimization=optimization+(["WBD_H3207_A4_CLIENT=1"] if opt and not game else [])
             phase("WAIT_ORIGINAL_SERVER")
             server=subprocess.Popen(["sudo","-n","ip","netns","exec",SERVER,
-                "env","LD_LIBRARY_PATH="+str(linux),str(linux/"wbd-v4-server"),
+                "env","LD_LIBRARY_PATH="+str(linux),*optimization,str(linux/"wbd-v4-server"),
                 "--raw-interface",server_dev,"--local-ip",dst,"--local-port",str(PORT),
                 "--tun-name",SERVER_TUN,"--tun-ipv4","10.66.0.1/24","--lease-pool",LEASES,
                 "--route-key-hex-file",str(private/"route-key.hex"),"--users-file",str(private/"users.json"),
@@ -391,7 +400,7 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net,r
             wait_for(lambda:listening in (out/"linux-server.log").read_text(),18,"native Linux server never ready")
             phase("SPAWN_ORIGINAL_CLIENT")
             source_args=[] if ipv6_bootstrap or unpinned_ipv6_literal else ["--local-ip",src]
-            command=["env",f"LD_LIBRARY_PATH={guest_dir}",f"{guest_dir}/wbd-v4-client",
+            command=["env",f"LD_LIBRARY_PATH={guest_dir}",*client_optimization,f"{guest_dir}/wbd-v4-client",
                 "--raw-interface",dev,*source_args,"--local-port","44100",*(bootstrap.client_peer_args if bootstrap else ("--peer-ip",dst)),"--peer-port",str(PORT),
                 "--tun-name",TUN,"--auto-ip","--username","bench","--password-file",guest_dir+"/password",
                 "--route-key-hex-file",guest_dir+"/route-key.hex","--installation-id-file",guest_dir+"/install",

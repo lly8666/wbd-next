@@ -130,6 +130,24 @@ impl DeadlineTimer{
 }
 impl Drop for DeadlineTimer{fn drop(&mut self){unsafe{CloseHandle(self.0)};}}
 
+// A4 follow-up: only observe the EXISTING W1Q extra RX opportunity.
+// No new source/Middle dequeue, wait, worker, timer or receipt ordering.
+// "clean_after" is a retrospective upper bound, not a safety permission.
+#[derive(Default)]
+struct RxOverlapAudit{
+    pump_consumed:usize,pump_receipts:usize,pump_service:bool,
+    source_local:u64,source_m4:u64,
+    turns:u64,worked:u64,pump_full:u64,pump_service_turns:u64,
+    residual_turns:u64,remaining_turns:u64,room_turns:u64,
+    known_prefix_turns:u64,known_prefix_packets:u64,
+    clean_before:u64,clean_after:u64,clean_worked:u64,
+    pre_local_receipts:u64,pump_local_receipts:u64,extra_local_receipts:u64,
+    extra_middle_net:u64,extra_middle_refused:u64,source_local_calls:u64,source_m4_calls:u64,
+    actual_rx_ns:u64,clean_rx_ns:u64,
+}
+pub(crate) struct RxOverlapStamp{
+    at:Instant,inq_middle:usize,inq_local:usize,inq_dropped:u64,clean_before:bool,
+}
 pub(crate) struct NormalTcp{
     owner:ClientOwner,direct:Option<DirectOwner>,mtu:u16,inbox:SharedInbox,
     middle_ready:VecDeque<Vec<u8>>,local_ready:VecDeque<Vec<u8>>,tunnel_ready:VecDeque<Vec<u8>>,
@@ -140,7 +158,7 @@ pub(crate) struct NormalTcp{
     local_peak:usize,tunnel_peak:usize,
     middle_ack_attempts:u64,middle_ack_copied:u64,middle_batch_count:u64,middle_batch_packets:u64,middle_batch_max:usize,
     probe_next:Option<Instant>,
-    mss_probe:Option<(u16,[u64;4],u64)>,
+    mss_probe:Option<(u16,[u64;4],u64)>,rx_overlap:Option<RxOverlapAudit>,
 }
 impl NormalTcp{
     #[cfg(test)]
@@ -169,7 +187,8 @@ impl NormalTcp{
             pressure_rounds:crate::v4_ingress_fair::PressureRounds::default(),pressure_deferrals:0,pressure_qualified_turns:0,
             timer,generation,carrier,local_attempts:0,middle_attempts:0,middle_copied:0,parse_errors:0,
             local_peak:0,tunnel_peak:0,middle_ack_attempts:0,middle_ack_copied:0,middle_batch_count:0,middle_batch_packets:0,middle_batch_max:0,
-            probe_next:std::env::var_os("WBD_M0_ACK_PROBE").map(|_|Instant::now()),mss_probe},TcpRx{inbox:Some(inbox),middle:Vec::new(),local:Vec::new(),trace_udp:std::env::var_os("WBD_M0_ARCH_UDP_TRACE").as_deref()==Some(std::ffi::OsStr::new("1"))}))
+            probe_next:std::env::var_os("WBD_M0_ACK_PROBE").map(|_|Instant::now()),mss_probe,
+            rx_overlap:(std::env::var_os("WBD_A4_WIN_RX_SEAT_OBS").as_deref()==Some(std::ffi::OsStr::new("1"))).then(RxOverlapAudit::default)},TcpRx{inbox:Some(inbox),middle:Vec::new(),local:Vec::new(),trace_udp:std::env::var_os("WBD_M0_ARCH_UDP_TRACE").as_deref()==Some(std::ffi::OsStr::new("1"))}))
     }
     pub(crate) fn bind_private_peer(&mut self,lease:Option<[u8;4]>){
         if let Some(ip)=lease{
@@ -229,6 +248,7 @@ impl NormalTcp{
         staged!=0&&!self.middle_ready.is_empty()
     }
     pub(crate) fn local(&mut self,ip:&[u8])->bool{
+        if let Some(a)=self.rx_overlap.as_mut(){a.source_local+=1;}
         match self.owner.local(ip){
             Ok(Some(out))=>{self.output(out);true},
             Ok(None)=>false,
@@ -260,6 +280,7 @@ impl NormalTcp{
         }
     }
     pub(crate) fn note_middle(&mut self,ip:&[u8],at:Instant,copied:bool)->Result<(),i32>{
+        if let Some(a)=self.rx_overlap.as_mut(){a.source_m4+=1;}
         // Generated inner ACK records have no DATA admission receipt. Count
         // actual attempts separately so a core-generated ACK is not confused
         // with a descriptor submitted to the carrier.
@@ -293,6 +314,7 @@ impl NormalTcp{
         Ok(moved!=0)
     }
     pub(crate) fn pump(&mut self,send:&ReturnTx,wake:&WakeEvent)->Result<bool,i32>{
+        if let Some(a)=self.rx_overlap.as_mut(){a.pump_consumed=0;a.pump_receipts=0;a.pump_service=false;a.source_local=0;a.source_m4=0;}
         let mut progressed=self.flush_local(send,wake)?;
         // One batch ownership transfer, not one lock/notification per packet.
         let (receipts,ingress_len,ingress_peak,ingress_full)={
@@ -303,6 +325,7 @@ impl NormalTcp{
             self.middle_ready.extend(inq.middle.drain(..n));
             (std::mem::take(&mut inq.local),inq.middle.len(),inq.peak,inq.dropped)
         };
+        if let Some(a)=self.rx_overlap.as_mut(){a.pump_receipts=receipts.len();}
         for a in receipts{
             self.local_attempts+=1;
             let direct=if let Some(d)=self.direct.as_mut(){d.admit(&a.header,a.len,a.at).map_err(|_|BAD_STAGE)?}else{false};
@@ -317,7 +340,9 @@ impl NormalTcp{
             consumed+=n;
             progressed=true;
         }
+        if let Some(a)=self.rx_overlap.as_mut(){a.pump_consumed=consumed;}
         if self.can_accept(){
+            if let Some(a)=self.rx_overlap.as_mut(){a.pump_service=true;}
             let now=Instant::now();
             let out=self.owner.service(now).map_err(|_|BAD_STAGE)?;
             progressed|=!out.local.is_empty()||!out.tunnel.is_empty();
@@ -338,6 +363,45 @@ impl NormalTcp{
         }
         Ok(progressed)
     }
+    // The caller invokes this ONLY before the already-existing extra RX drive.
+    // It measures the leftover original pump budget and prefix, not a new seat.
+    pub(crate) fn observe_extra_rx_begin(&mut self)->Option<RxOverlapStamp>{
+        let a=self.rx_overlap.as_ref()?;
+        let remaining=INPUT_TURN.saturating_sub(a.pump_consumed);
+        let residual=self.middle_ready.len();
+        let room=self.can_accept();
+        let prefix=self.middle_ready.iter().take(remaining.min(4))
+            .take_while(|p|self.owner.observe_known_middle_shape(p)).count();
+        let (inq_middle,inq_local,inq_dropped)={
+            let q=self.inbox.lock().ok()?;
+            (q.middle.len(),q.local.len(),q.dropped)
+        };
+        let clean_before=prefix!=0&&room&&!a.pump_service&&a.source_local==0&&a.source_m4==0&&inq_local==0;
+        let a=self.rx_overlap.as_mut().unwrap();
+        a.turns+=1;a.pump_full+=u64::from(remaining==0);
+        a.pump_service_turns+=u64::from(a.pump_service);
+        a.residual_turns+=u64::from(residual!=0);a.remaining_turns+=u64::from(residual!=0&&remaining!=0);
+        a.room_turns+=u64::from(residual!=0&&remaining!=0&&room);
+        a.known_prefix_turns+=u64::from(prefix!=0);a.known_prefix_packets+=prefix as u64;
+        a.clean_before+=u64::from(clean_before);a.pre_local_receipts+=inq_local as u64;
+        a.pump_local_receipts+=a.pump_receipts as u64;
+        a.source_local_calls+=a.source_local;a.source_m4_calls+=a.source_m4;
+        Some(RxOverlapStamp{at:Instant::now(),inq_middle,inq_local,inq_dropped,clean_before})
+    }
+    pub(crate) fn observe_extra_rx_end(&mut self,stamp:Option<RxOverlapStamp>,worked:bool){
+        let Some(s)=stamp else{return};
+        let elapsed=s.at.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64;
+        let Ok(q)=self.inbox.lock()else{return};
+        let a=self.rx_overlap.as_mut().unwrap();
+        let new_local=q.local.len().saturating_sub(s.inq_local);
+        let clean_after=s.clean_before&&new_local==0;
+        a.worked+=u64::from(worked);a.extra_local_receipts+=new_local as u64;
+        a.extra_middle_net+=q.middle.len().saturating_sub(s.inq_middle) as u64;
+        a.extra_middle_refused+=q.dropped.saturating_sub(s.inq_dropped);
+        a.actual_rx_ns=a.actual_rx_ns.saturating_add(elapsed);
+        a.clean_after+=u64::from(clean_after);a.clean_worked+=u64::from(clean_after&&worked);
+        if clean_after&&worked{a.clean_rx_ns=a.clean_rx_ns.saturating_add(elapsed);}
+    }
     pub(crate) fn wait_event(&self)->Result<Option<usize>,i32>{
         // If a real output slot is blocked, its existing native completion or
         // Wintun writer credit wakes us; never spin on an expired deadline.
@@ -350,6 +414,10 @@ impl NormalTcp{
 impl Drop for NormalTcp{
     fn drop(&mut self){
         let q=self.inbox.lock().unwrap();
+        if let Some(a)=self.rx_overlap.as_ref(){
+            eprintln!("WBD_A4_WIN_RX_SEAT_OBS generation={} carrier={} extra_calls={} extra_worked={} pump_full={} pump_service={} residual_turns={} residual_budget_turns={} residual_budget_room_turns={} known_prefix_turns={} known_prefix_packets={} retrospective_clean_before={} retrospective_clean_after={} clean_worked={} pump_local_receipts={} pre_local_receipts={} extra_local_receipts={} extra_middle_net={} extra_middle_refused={} source_local_calls={} source_m4_calls={} actual_rx_ns={} clean_rx_ns={}",
+                self.generation,self.carrier,a.turns,a.worked,a.pump_full,a.pump_service_turns,a.residual_turns,a.remaining_turns,a.room_turns,a.known_prefix_turns,a.known_prefix_packets,a.clean_before,a.clean_after,a.clean_worked,a.pump_local_receipts,a.pre_local_receipts,a.extra_local_receipts,a.extra_middle_net,a.extra_middle_refused,a.source_local_calls,a.source_m4_calls,a.actual_rx_ns,a.clean_rx_ns);
+        }
         eprintln!("WBD_WIN_RUST_TCP_STOP generation={} local_attempts={} middle_attempts={} middle_copied={} ingress_full={} parse_errors={} local_peak={} tunnel_peak={} pending_local={} pending_tunnel={} pending_middle={}",
             self.generation,self.local_attempts,self.middle_attempts,self.middle_copied,q.dropped,self.parse_errors,
             self.local_peak,self.tunnel_peak,self.local_ready.len(),self.tunnel_ready.len(),self.middle_ready.len()+q.middle.len());

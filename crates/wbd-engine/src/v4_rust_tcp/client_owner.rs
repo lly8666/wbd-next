@@ -131,6 +131,23 @@ impl ClientOwner{
         self.local_out.output(&out.local);self.middle_out.output(&out.tunnel);
         Ok(out)
     }
+    // Observation-only conservative candidate shape. This is not a
+    // packet acceptance or actual helper gate: the original parser remains
+    // authoritative. An ordinary exact tuple must already belong to this owner.
+    #[cfg(any(target_os="windows",test))]
+    pub(crate) fn observe_known_middle_shape(&self,ip:&[u8])->bool{
+        if ip.len()<40||ip[0]!=0x45||ip[9]!=6||
+            usize::from(u16::from_be_bytes([ip[2],ip[3]]))!=ip.len()||
+            u16::from_be_bytes([ip[6],ip[7]])&0xbfff!=0||
+            !matches!(ip[33],0x10|0x18){return false}
+        let tcp=usize::from(ip[32]>>4)*4;
+        if tcp<20||20+tcp>ip.len(){return false}
+        let tuple=Tuple{
+            src:SocketAddrV4::new(Ipv4Addr::new(ip[12],ip[13],ip[14],ip[15]),u16::from_be_bytes([ip[20],ip[21]])),
+            dst:SocketAddrV4::new(Ipv4Addr::new(ip[16],ip[17],ip[18],ip[19]),u16::from_be_bytes([ip[22],ip[23]]))
+        };
+        self.keys.contains_key(&tuple.reverse())
+    }
     // Existing ready FIFO only. Same-flow ordinary DATA can share a relay
     // read, like ServerFlow's socket-ready read_to. No wait for more DATA,
     // no ACK discard and no postponement across a different flow/control.
@@ -279,6 +296,9 @@ mod tests{
         assert!(segments.len()>1);
         let n=segments.len();
         let mut ready:VecDeque<_>=segments.into_iter().map(|p|encode(tuple.reverse(),p)).collect();
+        assert!(ready.iter().all(|p|owner.observe_known_middle_shape(p)));
+        assert!(!owner.observe_known_middle_shape(&control));
+        assert!(!owner.observe_known_middle_shape(&[]));
         ready.push_back(control.clone());
         let (out,consumed,errors)=owner.middle_ready_run(&mut ready,32,16);
         assert_eq!((consumed,errors),(n,0));
