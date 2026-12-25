@@ -13,7 +13,7 @@ use std::collections::{BTreeMap,VecDeque};
 #[cfg(any(target_os="linux",target_os="android"))]
 use std::collections::HashMap;
 #[cfg(any(target_os="linux",target_os="android"))]
-use crate::v4_rust_tcp::{linux_owner::{Owner as NativeTcpOwner,Wake as NativeTcpWake,OwnerHelperJob,OwnerHelperReply,start_owner_helper},ClientOutput as NativeTcpOutput};
+use crate::v4_rust_tcp::{linux_owner::{Owner as NativeTcpOwner,Wake as NativeTcpWake,OwnerHelperJob,OwnerHelperReply,start_owner_helper,OwnerOutput as NativeTcpOutput},native_attempt_fence::AttemptToken};
 #[cfg(any(target_os="linux",target_os="android"))]
 use std::sync::mpsc::{self,Receiver,SyncSender,TrySendError};
 use crate::v4_ingress_fair::{self as fair,WorkClass,WorkMeta,ServiceTurn,mailbox::{self as work_mailbox,WorkTx,WorkRx,OfferError}};
@@ -4696,18 +4696,31 @@ pub(crate) struct SharedTunSession{
 // generation borrows them. The mutex is used at cold take/return, never on
 // an ordinary DATA/ACK turn. Both authentic RX incarnations use the same
 // already-existing ingress during the original retirement grace.
+pub(crate) struct NativeTxFrame{
+    pub(crate) bytes:Vec<u8>,pub(crate) token:Option<AttemptToken>,
+}
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+impl NativeTxFrame{
+    pub(crate) fn plain(bytes:Vec<u8>)->Self{Self{bytes,token:None}}
+}
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+impl std::ops::Deref for NativeTxFrame{
+    type Target=[u8];
+    fn deref(&self)->&[u8]{&self.bytes}
+}
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 pub(crate) struct NativeTcpRun{
     pub(crate) owner:NativeTcpOwner,
     pub(crate) ingress:WorkRx<OriginalTunIngress>,
     pub(crate) middle_ingress:Option<WorkRx<OriginalTunIngress>>,
-    pub(crate) output:VecDeque<Vec<u8>>,
+    pub(crate) output:VecDeque<NativeTxFrame>,
     pub(crate) ready:NativeTcpOutput,
     pub(crate) wakeup:Option<OriginalTunIngress>,
     pub(crate) deferred:Option<SharedTunPacket>,
 }
 #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 pub(crate) struct NativeTcpLogical{
-    epoch:[u8;16],first_generation:u32,carrier:&'static str,
+    epoch:[u8;16],first_generation:u32,carrier:&'static str,tokenized:bool,
     active:AtomicU32,failed:AtomicBool,
     pub(crate) wake:Arc<NativeTcpWake>,
     pub(crate) sender:WorkTx<OriginalTunIngress>,
@@ -4774,7 +4787,7 @@ impl SharedTunSession{
             .get(&self.ip).and_then(|r|r.native_tcp.clone())
             .filter(|tcp|tcp.epoch==epoch);
         let logical=if let Some(tcp)=existing{
-            if tcp.failed(){return Err(BAD_STAGE)}
+            if tcp.failed()||(tcp.tokenized&&(carrier!="normal"||usize::from(mtu)>M0_SMALL_ARENA_PAYLOAD)){return Err(BAD_STAGE)}
             // Authenticated same epoch and existing protected lease route.
             // No new business owner, receiver or socket on a lane candidate.
             self.sender=tcp.sender.clone();
@@ -4785,6 +4798,11 @@ impl SharedTunSession{
             let wake=NativeTcpWake::new().map_err(|_|INVALID)?;
             let mut owner=NativeTcpOwner::new(server,mtu,mtu,Arc::clone(&wake)).map_err(|_|INVALID)?;
             if carrier=="normal"{owner.enable_normal_shards_if_configured().map_err(|_|INVALID)?;}
+            let tokenized=server&&carrier=="normal"&&cfg!(target_os="linux")&&std::env::var_os("WBD_H3178_M4_TOKEN").as_deref()==Some(std::ffi::OsStr::new("1"));
+            if tokenized{
+                if usize::from(mtu)>M0_SMALL_ARENA_PAYLOAD||std::env::var_os("WBD_M0_LINUX_PARITY").as_deref()==Some(std::ffi::OsStr::new("0"))||std::env::var_os("WBD_M0_NATIVE_M4_CLOCK").as_deref()==Some(std::ffi::OsStr::new("0")){return Err(INVALID)}
+                owner.enable_attempt_tokens(epoch);
+            }
             owner.bind_private_peer(self.authenticated_lease);
             let ingress=self.receiver.take().ok_or(BAD_STAGE)?;
             // Same total admission capacity, two existing producers. Lab only.
@@ -4798,7 +4816,7 @@ impl SharedTunSession{
                 eprintln!("WBD_M0_H2836_SPLIT active={} local_slots={} middle_slots={}",u8::from(active),if active{slots/2}else{slots},if active{slots/2}else{0});
             }
             eprintln!("WBD_DUAL_RUST_TCP_OWNER_START generation={} server={} mtu={} carrier={}",self.generation,server,mtu,carrier);
-            Arc::new(NativeTcpLogical{epoch,first_generation:self.generation,carrier,
+            Arc::new(NativeTcpLogical{epoch,first_generation:self.generation,carrier,tokenized,
                 active:AtomicU32::new(0),failed:AtomicBool::new(false),wake,sender:self.sender.clone(),middle_sender,
                 state:Mutex::new(Some(NativeTcpRun{owner,ingress,middle_ingress,output:VecDeque::new(),
                     ready:NativeTcpOutput::default(),wakeup:None,deferred:None}))})
@@ -6868,7 +6886,7 @@ struct TxTurnCompletion{
 }
 #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 pub(crate) struct NativeM4Clock{
-    pub(crate) header:[u8;40],pub(crate) len:usize,pn:Option<wbd_types::RecordPn>,pub(crate) at:Instant,pub(crate) copied:bool,
+    pub(crate) header:[u8;40],pub(crate) len:usize,pn:Option<wbd_types::RecordPn>,pub(crate) at:Instant,pub(crate) copied:bool,token:Option<AttemptToken>,
     #[cfg(all(target_os="linux",feature="m0_v4_probe"))]
     ack_witness:Option<u32>,
 }
@@ -6876,14 +6894,14 @@ pub(crate) struct NativeM4Clock{
 impl NativeM4Clock{
     pub(crate) fn from_inner(ip:&[u8],at:Instant)->Option<Self>{
         if ip.len()<40||ip[0]!=0x45||ip[9]!=6||ip[33]&0x07!=0||20+usize::from(ip[32]>>4)*4>=ip.len(){return None}
-        Some(Self{header:ip[..40].try_into().unwrap(),len:ip.len(),pn:None,at,copied:false,
+        Some(Self{header:ip[..40].try_into().unwrap(),len:ip.len(),pn:None,at,copied:false,token:None,
             #[cfg(all(target_os="linux",feature="m0_v4_probe"))]
             ack_witness:None})
     }
     #[cfg(all(target_os="linux",feature="m0_v4_probe"))]
     fn from_ack_witness(ip:&[u8],at:Instant)->Option<Self>{
         let head=crate::v4_rust_tcp::head_trace::ack_m4_head(ip)?;
-        Some(Self{header:ip[..40].try_into().unwrap(),len:ip.len(),pn:None,at,copied:false,ack_witness:Some(head)})
+        Some(Self{header:ip[..40].try_into().unwrap(),len:ip.len(),pn:None,at,copied:false,token:None,ack_witness:Some(head)})
     }
     // A Game logical source can have multiple independent physical PNs.
     // First successful actual copy wins; an all-failed attempt still starts
@@ -6910,6 +6928,19 @@ fn native_m4_clock_only_counts_actual_copied_prefix(){
     a.settle(&ready,1,later);b.settle(&ready,1,later);
     assert!(a.copied);assert!(!b.copied);assert_eq!(a.at,later);assert_eq!(b.at,later);
     let mut missing=NativeM4Clock::from_inner(&ip,now).unwrap();missing.pn=Some(wbd_types::RecordPn(4));missing.settle(&ready,1,later);assert!(!missing.copied);assert_eq!(missing.at,now);
+}
+#[cfg(all(test,any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[test]
+fn h3178_m4_clock_retains_exact_generated_token_and_failed_attempt(){
+    use crate::v4_rust_tcp::native_attempt_fence::FlowIdentity;
+    let started=Instant::now();let mut ip=[0u8;41];ip[0]=0x45;ip[9]=6;ip[32]=0x50;ip[33]=0x10;
+    let token=AttemptToken{flow:FlowIdentity{epoch:[4;16],shard:1,incarnation:6},ordinal:9,seq:100,len:1};
+    let mut clock=NativeM4Clock::from_inner(&ip,started).unwrap();clock.token=Some(token);
+    let later=started+Duration::from_millis(1);
+    clock.settle(&[],0,later);assert_eq!(clock.token,Some(token));assert!(!clock.copied);assert_eq!(clock.at,started);
+    clock.pn=Some(wbd_types::RecordPn(7));clock.settle(&[(wbd_types::RecordPn(7),99)],0,later);
+    assert_eq!(clock.token,Some(token));assert!(!clock.copied);assert_eq!(clock.at,later);
+    clock.settle(&[(wbd_types::RecordPn(7),99)],1,later);assert_eq!(clock.token,Some(token));assert!(clock.copied);
 }
 #[cfg(all(test,any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
 #[test]
@@ -7361,7 +7392,7 @@ fn original_fixed_stage_due(e:&mut Entry,
 fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
     stop:&AtomicBool,ifindex:u32,ifname:&str,tx_storage:&mut Vec<TxDispatch>,
     dedicated_ingress:bool,
-    pending:&mut Vec<(crate::memory::UniqueBuffer,usize)>,
+    pending:&mut Vec<(crate::memory::UniqueBuffer,usize,Option<AttemptToken>)>,
     prefetched:&mut Vec<crate::memory::UniqueBuffer>,
     ready_records:&mut Vec<crate::memory::FrozenRecord>,
     presentations:&mut Vec<Presentation>,
@@ -7369,7 +7400,7 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
     events:&wbd_platform::linux_route_events::RouteEvents,
     jumbo_read:&mut [u8],jumbo_queue:&mut VecDeque<Vec<u8>>,
     active_jumbo:&mut Option<PendingOriginalJumbo>,
-    native_m4_clock:bool,native_clock_receipts:&mut Vec<NativeM4Clock>,
+    native_m4_clock:bool,tokenized:bool,token_fault:&mut bool,native_clock_receipts:&mut Vec<NativeM4Clock>,
     carrier_slots:usize,
     #[cfg(feature="fec2_product_record")]
     ingress:&LoopCounts,
@@ -7529,7 +7560,7 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
                         // kernel TUN consumption. No post-read slot failure.
                         reserved.writable()[14..14+len]
                             .copy_from_slice(&jumbo_read[..len]);
-                        pending.push((reserved,len));
+                        pending.push((reserved,len,None));
                         #[cfg(feature="fec2_product_record")]
                         if fec_ingress_on{
                             ingress.fec_m1_ingress[1].fetch_add(1,Ordering::Relaxed);
@@ -7675,17 +7706,22 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
         // All M1 admissions in this synchronous native first-send turn
         // are drained as one loan. FEC/health deadlines use real time below.
         let turn=FirstSendTurn::new(loop_now());
-        for (_source_index,(mut slab,n)) in pending.drain(..turn_sources).enumerate(){
+        let mut source_loans=pending.drain(..turn_sources);
+        let source_result=(||->Result<(),i32>{
+        for _source_index in 0..turn_sources{
             if stop.load(Ordering::Acquire){failed=true;break}
+            let (mut slab,n,token)=source_loans.next().expect("bounded M1 source loan");
             let native_receipt=if native_m4_clock{
                 let ip=&slab.writable()[14..14+n];
                 let r=NativeM4Clock::from_inner(ip,started);
                 #[cfg(all(target_os="linux",feature="m0_v4_probe"))]
                 let r=r.or_else(||NativeM4Clock::from_ack_witness(ip,started));
-                r.map(|r|{
+                r.map(|mut r|{
+                    r.token=token;
                     let i=native_clock_receipts.len();native_clock_receipts.push(r);i
                 })
             }else{None};
+            if token.is_some()&&native_receipt.is_none(){*token_fault=true;return Err(INVALID)}
             // The NORMAL small-packet path stays unchanged: no LINK20, no
             // packet copy and no extra timer. One oversized real TUN IPv4
             // packet is slow-path fragmented using M3's immutable single-
@@ -7833,6 +7869,15 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
                 if result.is_ok(){accepted+=1}else{failed=true;break}
             }
         }
+        Ok(())})();
+        // Tokenized unsealed suffix was never attempted. Preserve exact
+        // bytes+identity for the next turn or logical handoff, even on Stop.
+        // Default retains original drain suffix disposition.
+        if tokenized{
+            let remainder:Vec<_>=source_loans.collect();
+            if !remainder.is_empty(){pending.splice(0..0,remainder);}
+        }else{drop(source_loans);}
+        source_result?;
         #[cfg(feature="fec2_product_record")]
         if e.protected_features==7 &&
             (e.fixed_pending.is_some()||e.fixed_applied.is_some()){
@@ -9181,7 +9226,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
             #[cfg(feature="fec2_product_record")]
             let mut diag_turn_err=[0u64;4]; // aggregate only in explicit opt-in
             let mut tx_storage=Vec::<TxDispatch>::with_capacity(32);
-            let mut tx_pending=Vec::<(crate::memory::UniqueBuffer,usize)>::with_capacity(32);
+            let mut tx_pending=Vec::<(crate::memory::UniqueBuffer,usize,Option<AttemptToken>)>::with_capacity(32);
             let mut tx_prefetched=Vec::<crate::memory::UniqueBuffer>::with_capacity(8);
             let mut tx_records=Vec::<crate::memory::FrozenRecord>::with_capacity(32);
             let mut tx_presentations=Vec::<Presentation>::with_capacity(32);
@@ -9208,7 +9253,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
             let mut active_jumbo=None::<PendingOriginalJumbo>;
             let mut deferred_shared=None::<SharedTunPacket>;
             let mut wakeup_shared=None::<OriginalTunIngress>;
-            let mut tcp_out=VecDeque::<Vec<u8>>::new();
+            let mut tcp_out=VecDeque::<NativeTxFrame>::new();
             let mut source_turn=ServiceTurn::default();
             let mut middle_ingress:Option<WorkRx<OriginalTunIngress>>=None;
             let mut prefer_middle=true;
@@ -9257,7 +9302,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
             let mut local_ready_joins=0u64;let mut local_ready_flushes=0u64;let mut local_ready_segments=0u64;
             // Actual local TCP replies use the existing generation TUN writer;
             // middle segments use the original M1 slab / M3 / RAW sender.
-            let mut publish_tcp=|owner:&mut NativeTcpOwner,mut out:NativeTcpOutput,pending:&mut VecDeque<Vec<u8>>,held:&mut Vec<Vec<u8>>,group:Option<[u8;12]>|{
+            let mut publish_tcp=|owner:&mut NativeTcpOwner,mut out:NativeTcpOutput,pending:&mut VecDeque<NativeTxFrame>,held:&mut Vec<Vec<u8>>,group:Option<[u8;12]>|{
                 if out.local.is_empty()&&out.tunnel.is_empty()&&held.is_empty(){return}
                 publish_calls+=1;
                 local_batch_max=local_batch_max.max(out.local.len());
@@ -9293,7 +9338,12 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                         write_local(held);held.clear();
                     }
                 }else{write_local(&out.local);}
-                pending.extend(out.tunnel);
+                let mut tokens=out.tokens.into_iter().peekable();
+                for (index,bytes) in out.tunnel.into_iter().enumerate(){
+                    let token=if tokens.peek().is_some_and(|(i,_)|*i==index){Some(tokens.next().unwrap().1)}else{None};
+                    pending.push_back(NativeTxFrame{bytes,token});
+                }
+                assert!(tokens.next().is_none(),"native output token index");
                 pending_peak=pending_peak.max(pending.len());
             };
             'native_tx: while !stop_tx.load(Ordering::Acquire){
@@ -9316,14 +9366,14 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                         // Only unsealed local M1 loans are carried over; frozen
                         // records/FEC/repair remain with the retiring carrier.
                         let mut output=VecDeque::new();
-                        for (mut slab,n) in tx_pending.drain(..){
-                            output.push_back(slab.writable()[14..14+n].to_vec());
+                        for (mut slab,n,token) in tx_pending.drain(..){
+                            output.push_back(NativeTxFrame{bytes:slab.writable()[14..14+n].to_vec(),token});
                         }
-                        output.append(&mut jumbo_queue);
+                        output.extend(jumbo_queue.drain(..).map(NativeTxFrame::plain));
                         output.append(&mut tcp_out);
                         tx_prefetched.clear();
                         logical.put(generation,NativeTcpRun{owner:*owner,ingress:ingress_recv.take().unwrap(),middle_ingress:middle_ingress.take(),
-                            output,ready:NativeTcpOutput{local:std::mem::take(&mut local_ready),tunnel:Vec::new()},
+                            output,ready:NativeTcpOutput{local:std::mem::take(&mut local_ready),..Default::default()},
                             wakeup:wakeup_shared.take(),deferred:deferred_shared.take()});
                     }
                     }
@@ -9492,14 +9542,15 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                             let n=frame.len();
                             source_turn.charge(WorkMeta::packet(WorkClass::Middle,n,None));
                             if n>M0_SMALL_ARENA_PAYLOAD{
+                                if frame.token.is_some(){eprintln!("H3178_TOKEN_UNSUPPORTED_JUMBO");h3171_failed=true;stop_tx.store(true,Ordering::Release);break 'native_tx}
                                 if native_round_robin&&frame.len()>40&&frame.len()>20+usize::from(frame[32]>>4)*4{if let Some(owner)=native_tcp_owner.as_mut(){if owner.admit(false,frame,Instant::now()).is_err(){stats.tx_error.fetch_add(1,Ordering::Relaxed);}}}
-                                jumbo_queue.push_back(tcp_out.pop_front().unwrap());staged_tcp+=1;
+                                jumbo_queue.push_back(tcp_out.pop_front().unwrap().bytes);staged_tcp+=1;
                                 if middle_ingress.is_some(){prefer_generated=false;split_generated_staged+=1;}
                                 continue
                             }
                             slab.writable()[14..14+n].copy_from_slice(frame);
                             if native_round_robin&&!native_m4_clock&&frame.len()>40&&frame.len()>20+usize::from(frame[32]>>4)*4{if let Some(owner)=native_tcp_owner.as_mut(){if owner.admit(false,frame,Instant::now()).is_err(){stats.tx_error.fetch_add(1,Ordering::Relaxed);}}}
-                            tcp_out.pop_front();tx_pending.push((slab,n));staged_tcp+=1;
+                            let token=tcp_out.pop_front().unwrap().token;tx_pending.push((slab,n,token));staged_tcp+=1;
                             if middle_ingress.is_some(){prefer_generated=false;split_generated_staged+=1;}
                             continue
                         }
@@ -9570,7 +9621,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                             publish_tcp(owner,NativeTcpOutput::default(),&mut tcp_out,&mut local_ready,None);
                         }
                         match next{
-                            Some(Ok(OriginalTunIngress::Small(buf,n)))=>tx_pending.push((buf,n)),
+                            Some(Ok(OriginalTunIngress::Small(buf,n)))=>tx_pending.push((buf,n,None)),
                             Some(Ok(OriginalTunIngress::Jumbo(buf)))=>jumbo_queue.push_back(buf),
                             Some(Ok(OriginalTunIngress::MiddleTcp(frame,queued_at)))=>{
                                 let Some(owner)=native_tcp_owner.as_mut()else{continue};
@@ -9752,7 +9803,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                                     elastic_turn|=meta.class==WorkClass::Elastic;
                                     source_turn.charge(meta);
                                             slab.writable()[14..14+n].copy_from_slice(buf.as_slice());
-                                            tx_pending.push((slab,n));
+                                            tx_pending.push((slab,n,None));
                                         },
                                         Err(_)=>{deferred_shared=Some(buf);break}
                                     }
@@ -9835,7 +9886,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                                                         Err(_)=>{stats.tx_error.fetch_add(1,Ordering::Relaxed);continue}
                                                     }
                                                     if len>M0_SMALL_ARENA_PAYLOAD{jumbo_queue.push_back(frame.to_vec());}
-                                                    else{slab.writable()[14..14+len].copy_from_slice(frame);tx_pending.push((slab,len));}
+                                                    else{slab.writable()[14..14+len].copy_from_slice(frame);tx_pending.push((slab,len,None));}
                                                 }
                                                 router.delivered.fetch_add(batch.observed as u64,Ordering::Relaxed);
                                                 if batch.observed!=0{continue}
@@ -10141,12 +10192,13 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                     }
                 }
                 let borrowed=overlap.is_some()&&native_tcp_owner.is_none();
+                let mut token_fault=false;
                 let result=background_tun_once(
                     &tx_cell,&tun,&stop_tx,ifindex,&tx_ifname,&mut tx_storage,
                     split_ingress,&mut tx_pending,&mut tx_prefetched,
                     &mut tx_records,&mut tx_presentations,
                     &mut tx_actual_firstsend,&tx_events,&mut jumbo_read,&mut jumbo_queue,&mut active_jumbo,
-                    native_m4_clock,&mut native_clock_receipts,
+                    native_m4_clock,native_tcp_logical.as_ref().is_some_and(|l|l.tokenized),&mut token_fault,&mut native_clock_receipts,
                     carrier_slots,
                     #[cfg(feature="fec2_product_record")]
                     &stats,
@@ -10155,6 +10207,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                 );
                 if borrowed{
                     let Ok(OwnerHelperReply::Whole(owner,frames,out,output,errors,skip_ready))=overlap.unwrap().take() else{
+                        if let Some(logical)=native_tcp_logical.as_ref().filter(|l|l.tokenized){logical.abort();stop_tx.store(true,Ordering::Release);}
                         stats.tx_error.fetch_add(1,Ordering::Relaxed);break 'native_tx
                     };
                     native_tcp_owner=Some(owner);
@@ -10204,9 +10257,14 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                                 eprintln!("WBD_M0_RETRANS_TRACE event=m4 seq={} len={} src={} dst={} at={:?} copied={} edt={:?} pn={:?}",seq,len,src,dst,receipt.at,receipt.copied,None::<Instant>,receipt.pn);
                             }
                         }
-                        if owner.admit_header_at(false,&receipt.header,receipt.len,receipt.at,None).is_err(){stats.tx_error.fetch_add(1,Ordering::Relaxed);}
+                        if let Some(token)=receipt.token{
+                            if owner.admit_attempt_token(token,receipt.at).is_err(){
+                                eprintln!("H3178_ATTEMPT_ORDER_FAIL token={:?}",token);stats.tx_error.fetch_add(1,Ordering::Relaxed);h3171_failed=true;stop_tx.store(true,Ordering::Release);break 'native_tx
+                            }
+                        }else if !owner.attempt_tokens_enabled()&&owner.admit_header_at(false,&receipt.header,receipt.len,receipt.at,None).is_err(){stats.tx_error.fetch_add(1,Ordering::Relaxed);}
                     }
                 }
+                if token_fault{eprintln!("H3178_TOKEN_CLOCK_MISSING");h3171_failed=true;stop_tx.store(true,Ordering::Release);break 'native_tx}
                 match result{
                     Ok(done)=>{
                         if direct_tun.is_some(){direct_raw_blocked=done.backpressure;}
@@ -10283,14 +10341,14 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                         // Only unsealed local M1 loans are carried over; frozen
                         // records/FEC/repair remain with the retiring carrier.
                         let mut output=VecDeque::new();
-                        for (mut slab,n) in tx_pending.drain(..){
-                            output.push_back(slab.writable()[14..14+n].to_vec());
+                        for (mut slab,n,token) in tx_pending.drain(..){
+                            output.push_back(NativeTxFrame{bytes:slab.writable()[14..14+n].to_vec(),token});
                         }
-                        output.append(&mut jumbo_queue);
+                        output.extend(jumbo_queue.drain(..).map(NativeTxFrame::plain));
                         output.append(&mut tcp_out);
                         tx_prefetched.clear();
                         logical.put(generation,NativeTcpRun{owner:*owner,ingress:ingress_recv.take().unwrap(),middle_ingress:middle_ingress.take(),
-                            output,ready:NativeTcpOutput{local:std::mem::take(&mut local_ready),tunnel:Vec::new()},
+                            output,ready:NativeTcpOutput{local:std::mem::take(&mut local_ready),..Default::default()},
                             wakeup:wakeup_shared.take(),deferred:deferred_shared.take()});
                     }
                 }

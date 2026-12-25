@@ -1,7 +1,8 @@
 //! Linux Normal business TCP owned by the existing native TX thread.
 use std::{collections::{BTreeSet,HashMap},io,os::fd::{AsRawFd,FromRawFd,OwnedFd,RawFd},
     sync::{Arc,atomic::{AtomicBool,Ordering}},time::{Duration,Instant}};
-use super::{flow::{ClientOutput,ServerFlow},ipv4::{self,Packet,Tuple}};
+use super::{flow::{ClientOutput as FlowOutput,ServerFlow},ipv4::{self,Packet,Tuple},native_attempt_fence::{AttemptToken,FlowIdentity}};
+use std::collections::VecDeque;
 use super::pktkit::vtcp::{flags,Segment};
 use std::net::{Ipv4Addr,SocketAddrV4};
 
@@ -59,10 +60,48 @@ impl Wake{
         self.armed.store(false,Ordering::Release);
     }
 }
-struct Entry{flow:ServerFlow,tuple:Tuple,deadline:Option<Instant>,interest:u32}
+// Linux-native owner output carries a sparse, local-only token at its exact
+// generated tunnel index. The shared portable ClientOutput is unchanged.
+#[derive(Default)]
+pub(crate) struct OwnerOutput {
+    pub(crate) local:Vec<Vec<u8>>, pub(crate) tunnel:Vec<Vec<u8>>,
+    pub(crate) tokens:Vec<(usize,AttemptToken)>,
+}
+type ClientOutput=OwnerOutput;
+impl From<FlowOutput> for OwnerOutput{
+    fn from(o:FlowOutput)->Self{Self{local:o.local,tunnel:o.tunnel,tokens:Vec::new()}}
+}
+impl OwnerOutput{
+    fn append(&mut self,mut other:Self){
+        let base=self.tunnel.len();
+        self.tokens.extend(other.tokens.drain(..).map(|(i,t)|(base+i,t)));
+        self.tunnel.append(&mut other.tunnel);self.local.append(&mut other.local);
+    }
+}
+struct Entry{flow:ServerFlow,tuple:Tuple,deadline:Option<Instant>,interest:u32,
+    identity:Option<FlowIdentity>,next_attempt:u64,pending_attempts:VecDeque<AttemptToken>}
+
 impl Entry{
     fn deadline(&self)->Option<Instant>{self.flow.next_deadline()}
     fn finished(&self)->bool{self.flow.finished()}
+    fn append_output(&mut self,out:&mut OwnerOutput,packets:Vec<Vec<u8>>)->io::Result<()>{
+        let base=out.tunnel.len();
+        if let Some(flow)=self.identity{
+            for (i,ip) in packets.iter().enumerate(){
+                // Exactly the existing NativeM4Clock::from_inner DATA
+                // predicate; SYN/FIN/RST and pure ACK remain untagged.
+                if ip.len()<40||ip[0]!=0x45||ip[9]!=6||ip[33]&0x07!=0{continue}
+                let h=20+usize::from(ip[32]>>4)*4;
+                if h>=ip.len(){continue}
+                let ordinal=self.next_attempt;
+                self.next_attempt=ordinal.checked_add(1).ok_or(io::ErrorKind::InvalidData)?;
+                let token=AttemptToken{flow,ordinal,seq:u32::from_be_bytes(ip[24..28].try_into().unwrap()),len:(ip.len()-h) as u32};
+                self.pending_attempts.push_back(token);
+                out.tokens.push((base+i,token));
+            }
+        }
+        out.tunnel.extend(packets);Ok(())
+    }
 }
 // The existing A4 physical helper executes exactly one job. Whole-owner
 // overlap and independent per-flow ACK work use the same worker, never
@@ -96,10 +135,10 @@ fn execute_ack_tasks(tasks:Vec<AckFlowTask>,private_peer:PrivatePeerTcp,scratch:
                 let out=if p.tuple!=entry.tuple||p.segment.flags!=flags::ACK||!p.segment.payload.is_empty(){
                     Err(io::ErrorKind::InvalidData.into())
                 }else if private_peer.from_client(&p){
-                    Ok(ClientOutput{local:vec![frame],tunnel:Vec::new()})
+                    Ok(ClientOutput{local:vec![frame],..Default::default()})
                 }else{
                     input=Some((p.segment.flags,p.segment.payload.len()));
-                    entry.flow.on_packet(&p).map(|packets|ClientOutput{local:Vec::new(),tunnel:packets})
+                    entry.flow.on_packet(&p).and_then(|packets|{let mut out=ClientOutput::default();entry.append_output(&mut out,packets)?;Ok(out)})
                 };
                 *scratch=p.segment;out
             }
@@ -117,7 +156,7 @@ pub(crate) fn start_owner_helper(init:impl FnOnce()->bool+Send+'static)->Option<
             let mut out=ClientOutput::default();let mut errors=0u64;
             for frame in frames.drain(..){
                 match o.middle(&frame){
-                    Ok(mut part)=>{out.tunnel.append(&mut part.tunnel);out.local.append(&mut part.local);}
+                    Ok(part)=>out.append(part),
                     Err(_)=>errors+=1,
                 }
             }
@@ -142,6 +181,7 @@ pub(crate) struct Owner{
     parity:bool,parse_scratch:Segment,
     // One current ready flow; reconcile before M4/service, not per input.
     pending_refresh:Option<u64>,
+    token_epoch:Option<[u8;16]>,token_matched:u64,token_stale:u64,token_changed:u64,
     secondary:Option<Box<Owner>>,shard_index:u8,id_stride:u64,
     shard_skip_wake_only:bool,shard_wake_skipped:u64,
     shard_all_inputs:u64,shard_all_nonack:u64,
@@ -177,10 +217,33 @@ impl Owner{
             flows:HashMap::new(),deadlines:BTreeSet::new(),scratch:vec![0;65536],
             local_in:Default::default(),local_out:Default::default(),middle_in:Default::default(),middle_out:Default::default(),
             probe_next:std::env::var_os("WBD_M0_ACK_PROBE").map(|_|Instant::now()),
-            parity:std::env::var_os("WBD_M0_LINUX_PARITY").as_deref()!=Some(std::ffi::OsStr::new("0")),parse_scratch:Segment::default(),pending_refresh:None,
+            parity:std::env::var_os("WBD_M0_LINUX_PARITY").as_deref()!=Some(std::ffi::OsStr::new("0")),parse_scratch:Segment::default(),pending_refresh:None,token_epoch:None,token_matched:0,token_stale:0,token_changed:0,
             secondary:None,shard_index:0,id_stride:1,shard_skip_wake_only:false,shard_wake_skipped:0,shard_all_inputs:0,shard_all_nonack:0,shard_ready_jobs:0,shard_ack_jobs:0,shard_ack_inputs:0,shard_serial_inputs:0,shard_overlap_jobs:0,shard_overlap_ns:0,shard_join_peak:0,shard_output_peak:0,shard_flows_peak:[0;2],shard_actual_ready:0,shard_actual_due:0,shard_wake_only:0,parallel_ack,budget,ingress_debt:false,parallel_poisoned:false,
             parallel_jobs:0,parallel_inputs:0,parallel_fallback:0,parallel_overlap_jobs:0,parallel_overlap_ns:0,
             parallel_main_ns:0,parallel_helper_ns:0,parallel_join_max_ns:0,parallel_output_peak:0,parallel_distinct_peak:0,budget_turns:0,budget_early:0})
+    }
+    // Cold attach only, for authenticated Normal Linux server. Both lanes
+    // keep this same logical epoch across physical generation handoff.
+    pub(crate) fn enable_attempt_tokens(&mut self,epoch:[u8;16]){
+        assert!(self.client.is_none()&&self.flows.is_empty());
+        self.token_epoch=Some(epoch);
+        if let Some(s)=self.secondary.as_mut(){s.enable_attempt_tokens(epoch);}
+    }
+    pub(crate) fn attempt_tokens_enabled(&self)->bool{self.token_epoch.is_some()}
+    pub(crate) fn admit_attempt_token(&mut self,token:AttemptToken,now:Instant)->io::Result<()>{
+        if self.token_epoch!=Some(token.flow.epoch){self.token_stale+=1;return Ok(())}
+        if token.flow.shard!=self.shard_index{
+            return if let Some(s)=self.secondary.as_mut(){s.admit_attempt_token(token,now)}else{self.token_stale+=1;Ok(())}
+        }
+        let id=token.flow.incarnation;
+        let Some(e)=self.flows.get_mut(&id)else{self.token_stale+=1;return Ok(())};
+        if e.identity!=Some(token.flow)||e.pending_attempts.front()!=Some(&token){
+            return Err(io::ErrorKind::InvalidData.into())
+        }
+        let changed=e.flow.admit_at(token.seq,token.len,now,None);
+        e.pending_attempts.pop_front();self.token_matched+=1;
+        if changed{self.token_changed+=1;self.refresh(id)?;}
+        Ok(())
     }
     pub(crate) fn bind_private_peer(&mut self,authenticated_lease:[u8;4]){
         if let Some(shard)=self.secondary.as_mut(){shard.bind_private_peer(authenticated_lease);}
@@ -200,7 +263,7 @@ impl Owner{
     fn insert(&mut self,tuple:Tuple,flow:ServerFlow)->io::Result<()>{
         let id=self.next_id;self.next_id+=self.id_stride;
         self.keys.insert(tuple,id);
-        self.flows.insert(id,Entry{flow,tuple,deadline:None,interest:0});
+        self.flows.insert(id,Entry{flow,tuple,deadline:None,interest:0,identity:self.token_epoch.map(|epoch|FlowIdentity{epoch,shard:self.shard_index,incarnation:id}),next_attempt:1,pending_attempts:VecDeque::new()});
         if self.secondary.is_some(){self.shard_flows_peak[0]=self.shard_flows_peak[0].max(self.flows.len());}
         self.refresh(id)
     }
@@ -238,11 +301,11 @@ impl Owner{
     }
     /// Returns None for non-TCP or for server's normal TUN output.
     pub(crate) fn local(&mut self,ip:&[u8])->io::Result<Option<ClientOutput>>{
-        match self.client.as_mut(){Some(c)=>c.local(ip),None=>Ok(None)}
+        match self.client.as_mut(){Some(c)=>c.local(ip).map(|x|x.map(Into::into)),None=>Ok(None)}
     }
     /// Caller is the same generation's post-authentication LINK path.
     pub(crate) fn middle(&mut self,ip:&[u8])->io::Result<ClientOutput>{
-        if let Some(c)=self.client.as_mut(){return c.middle(ip)}
+        if let Some(c)=self.client.as_mut(){return c.middle(ip).map(Into::into)}
         if let Some(tuple)=self.secondary.as_ref().and_then(|_|Self::shard_tuple(ip)){
             if self.secondary.as_ref().is_some_and(|other|other.keys.contains_key(&tuple)||(!self.keys.contains_key(&tuple)&&other.flows.len()<self.flows.len())){
                 let other=self.secondary.as_mut().unwrap();let out=other.middle(ip);
@@ -252,7 +315,7 @@ impl Owner{
         let Some(p)=Packet::parse_reuse(ip,&mut self.parse_scratch)? else{return Err(io::ErrorKind::InvalidData.into())};
         if self.private_peer.from_client(&p){
             self.parse_scratch=p.segment;
-            return Ok(ClientOutput{local:vec![ip.to_vec()],tunnel:Vec::new()})
+            return Ok(ClientOutput{local:vec![ip.to_vec()],..Default::default()})
         }
         self.middle_in.add(p.segment.flags,p.segment.payload.len());
         let mut out=ClientOutput::default();
@@ -261,13 +324,13 @@ impl Owner{
         if self.pending_refresh!=current{self.finish_middle_turn()?;}
         if let Some(id)=current{
             let e=self.flows.get_mut(&id).unwrap();
-            out.tunnel=e.flow.on_packet(&p)?;
+            let packets=e.flow.on_packet(&p)?;e.append_output(&mut out,packets)?;
             // Retire closed flows immediately; ordinary same-flow inputs
             // need only one OS readiness/deadline reconciliation per turn.
             if e.finished(){self.refresh(id)?;}else{self.pending_refresh=Some(id);}
         }else if p.initial_syn(){
             match ServerFlow::open(&p,self.middle_mtu){
-                Ok((f,packets))=>{self.insert(tuple,f)?;out.tunnel=packets;}
+                Ok((f,packets))=>{self.insert(tuple,f)?;let id=self.keys[&tuple];self.flows.get_mut(&id).unwrap().append_output(&mut out,packets)?;}
                 Err(_)=>out.tunnel.push(ipv4::reset_for(&p,self.middle_mtu)?),
             }
         }else if !p.segment.has_flag(flags::RST){
@@ -538,7 +601,7 @@ impl Owner{
             // Clear the root wake even if its final local flow has retired.
             let mut out=if root_ready{self.ready_turn_limited(true,ready_limit,64,32)?}else{self.probe(now);ClientOutput::default()};
             let mut part=self.secondary.as_mut().unwrap().ready_turn_limited(true,ready_limit,64,32)?;
-            out.tunnel.append(&mut part.tunnel);out.local.append(&mut part.local);return Ok(out)
+            out.append(part);return Ok(out)
         }
         // Partition the existing soft output/timer/due gather budget only
         // when both lanes are ready. No extra kernel reads/queue capacity.
@@ -582,7 +645,7 @@ impl Owner{
             let out=root_service(self);let other=child.ready_turn_limited(true,cap,32,16);self.secondary=Some(child);(out,other)
         };
         let mut out=out?;let mut other=other?;
-        out.tunnel.append(&mut other.tunnel);out.local.append(&mut other.local);
+        out.append(other);
         self.shard_output_peak=self.shard_output_peak.max(out.tunnel.len()+out.local.len());
         Ok(out)
     }
@@ -634,7 +697,7 @@ impl Owner{
             let Some(e)=self.flows.get_mut(&id)else{continue};
             if self.id_stride==2{self.shard_actual_ready+=1;}
             let f=&mut e.flow;
-            out.tunnel.extend(f.on_socket_ready(bits&(IN|RDHUP|HUP|ERR)!=0,bits&(OUT|HUP|ERR)!=0,bits&(ERR|HUP)!=0,&mut self.scratch)?);
+            let packets=f.on_socket_ready(bits&(IN|RDHUP|HUP|ERR)!=0,bits&(OUT|HUP|ERR)!=0,bits&(ERR|HUP)!=0,&mut self.scratch)?;e.append_output(&mut out,packets)?;
             self.refresh(id)?;
             if self.parity&&out.tunnel.len()+out.local.len()>=ready_limit{
                 if ready_limit<64&&out.tunnel.len()+out.local.len()<64{self.budget_early+=1;}break;
@@ -645,14 +708,14 @@ impl Owner{
             return Ok(out)
         }
         let now=Instant::now();
-        if let Some(c)=self.client.as_mut(){return c.service(now)}
+        if let Some(c)=self.client.as_mut(){return c.service(now).map(Into::into)}
         // Each due connection at most once this turn; the next deadline
         // may legitimately be immediately ready and is served next turn.
         let due:Vec<_>=self.deadlines.range(..=(now,u64::MAX)).take(due_limit).copied().collect();
         for (_,id) in due{
             let Some(e)=self.flows.get_mut(&id)else{continue};
             if self.id_stride==2{self.shard_actual_due+=1;}
-            out.tunnel.extend(e.flow.tick(now)?);
+            let packets=e.flow.tick(now)?;e.append_output(&mut out,packets)?;
             self.refresh(id)?;
             if self.parity&&out.tunnel.len()+out.local.len()>=timer_limit{break;}
         }
@@ -664,6 +727,7 @@ impl Owner{
 impl Drop for Owner{
     fn drop(&mut self){
         if self.client.is_some(){return}
+        if self.token_epoch.is_some(){eprintln!("H3178_ATTEMPT lane={} matched={} stale={} changed={} unclosed={}",self.shard_index,self.token_matched,self.token_stale,self.token_changed,self.flows.values().map(|e|e.pending_attempts.len()).sum::<usize>());}
         if self.secondary.is_some(){eprintln!("H3174_SHARDS ready_jobs={} ack_jobs={} ack_inputs={} serial_inputs={} overlap_jobs={} overlap_ns={} join_peak_ns={} output_peak={} root_peak={} child_peak={} real_ready={} wake_skipped={} all_inputs={} all_nonack={} poisoned={}",self.shard_ready_jobs,self.shard_ack_jobs,self.shard_ack_inputs,self.shard_serial_inputs,self.shard_overlap_jobs,self.shard_overlap_ns,self.shard_join_peak,self.shard_output_peak,self.shard_flows_peak[0].max(self.flows.len()),self.shard_flows_peak[1],self.shard_skip_wake_only,self.shard_wake_skipped,self.shard_all_inputs,self.shard_all_nonack,self.parallel_poisoned);}
         if self.parallel_ack||self.budget{eprintln!("H3171_OWNER jobs={} inputs={} fallback={} overlap_jobs={} overlap_ns={} main_ns={} helper_ns={} join_max_ns={} output_peak={} distinct_peak={} budget_turns={} budget_early={} poisoned={}",self.parallel_jobs,self.parallel_inputs,self.parallel_fallback,self.parallel_overlap_jobs,self.parallel_overlap_ns,self.parallel_main_ns,self.parallel_helper_ns,self.parallel_join_max_ns,self.parallel_output_peak,self.parallel_distinct_peak,self.budget_turns,self.budget_early,self.parallel_poisoned);}
         if self.probe_next.is_some(){
@@ -804,6 +868,58 @@ mod ready_refresh_tests{
         let failed=OwnerHelper::start("wbd-shard-fault",||true,|_|panic!("injected helper fault")).unwrap();
         assert!(owner.shard_middle_batch(&failed,vec![(0,packets[0].1.clone()),(1,packets[1].1.clone())]).is_err());
         assert!(owner.parallel_poisoned());assert!(owner.secondary.is_none());
+    }
+    #[test]
+    fn h3178_generated_attempt_identity_rejects_old_tuple_incarnation(){
+        use std::io::Write;
+        let listener=std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let std::net::SocketAddr::V4(dst)=listener.local_addr().unwrap() else{panic!()};
+        let tuple=Tuple{src:"10.66.0.2:5509".parse().unwrap(),dst};
+        let mut owner=Owner::new_lane(true,1389,1389,Wake::new().unwrap()).unwrap();
+        owner.enable_attempt_tokens([9;16]);
+        let open=|owner:&mut Owner|{
+            let syn=ipv4::encode(tuple,Segment{src_port:tuple.src.port(),dst_port:tuple.dst.port(),seq:100,flags:flags::SYN,window:65535,..Segment::default()}.marshal(),IpEcn::NOT_ECT,1389).unwrap();
+            let out=owner.middle(&syn).unwrap();assert!(out.tokens.is_empty());
+            let synack=out.tunnel.iter().find_map(|p|Packet::parse(p).ok().flatten().filter(|p|p.segment.has_flag(flags::SYN))).unwrap();
+            let ack=ipv4::encode(tuple,Segment{src_port:tuple.src.port(),dst_port:tuple.dst.port(),seq:101,ack:synack.segment.seq.wrapping_add(1),flags:flags::ACK,window:65535,..Segment::default()}.marshal(),IpEcn::NOT_ECT,1389).unwrap();
+            owner.middle(&ack).unwrap();
+            listener.accept().unwrap().0
+        };
+        let generate=|owner:&mut Owner,peer:&mut std::net::TcpStream|{
+            peer.write_all(&[23u8;128]).unwrap();
+            for _ in 0..50{
+                let out=owner.service(Duration::from_millis(1)).unwrap();
+                if let Some(&(index,token))=out.tokens.first(){
+                    assert_eq!(out.tokens.len(),1);
+                    let packet=Packet::parse(&out.tunnel[index]).unwrap().unwrap();
+                    assert_eq!(packet.segment.seq,token.seq);
+                    assert_eq!(packet.segment.payload.len(),token.len as usize);
+                    return token
+                }
+            }
+            panic!("no generated token")
+        };
+        let mut first=open(&mut owner);
+        let old=generate(&mut owner,&mut first);
+        let old_id=owner.keys[&tuple];
+        assert_eq!(old.flow.incarnation,old_id);
+        // Simulate exact old-flow retirement with an already-generated
+        // unsealed token retained by the outer TX manager.
+        let old_entry=owner.flows.remove(&old_id).unwrap();
+        owner.keys.remove(&tuple);
+        if let Some(d)=old_entry.deadline{owner.deadlines.remove(&(d,old_id));}
+        drop(old_entry);drop(first);
+        let mut second=open(&mut owner);
+        let new=generate(&mut owner,&mut second);
+        assert_ne!(old.flow,new.flow);
+        owner.admit_attempt_token(old,Instant::now()).unwrap();
+        assert_eq!(owner.token_stale,1);
+        assert_eq!(owner.flows[&new.flow.incarnation].pending_attempts.front(),Some(&new));
+        assert_eq!(owner.token_changed,0);
+        owner.admit_attempt_token(new,Instant::now()).unwrap();
+        assert_eq!(owner.token_matched,1);assert_eq!(owner.token_changed,1);
+        assert!(owner.flows[&new.flow.incarnation].pending_attempts.is_empty());
+        assert!(owner.admit_attempt_token(new,Instant::now()).is_err());
     }
     #[test]
     fn rust_tcp_owner_ready_refresh_before_service(){

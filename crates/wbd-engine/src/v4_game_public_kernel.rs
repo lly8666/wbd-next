@@ -14,11 +14,11 @@ use std::sync::mpsc::{self,Receiver,SyncSender};
 // overflowed despite bounded 4-source drain while FEC parity was polled.
 // The native TUN reader already reads up to eight packets per batch.
 const GAME4_FEC_SHARED_TUN_MAX_SOURCES_PER_TURN:usize=8;
-use crate::v4_embedded_go::{OriginalTunIngress,NativeM4Clock,NativeTcpRun,SharedTunSession,SharedTunPacket};
+use crate::v4_embedded_go::{OriginalTunIngress,NativeM4Clock,NativeTcpRun,NativeTxFrame,SharedTunSession,SharedTunPacket};
 use crate::v4_ingress_fair::{ServiceTurn,WorkClass,WorkMeta,mailbox::{WorkTx,WorkRx}};
 use wbd_codec::path_budget::{FrameBudget,FrameBudgetInput,FecReservation,MAX_CONNECTION_MTU};
 use wbd_platform::linux_packet_preflight::observe_outer_route_mtu;
-use crate::v4_rust_tcp::{linux_owner::{Owner as NativeTcpOwner,Wake as NativeTcpWake},ClientOutput as NativeTcpOutput};
+use crate::v4_rust_tcp::{linux_owner::{Owner as NativeTcpOwner,Wake as NativeTcpWake,OwnerOutput as NativeTcpOutput}};
 use std::time::{Instant,Duration};
 use crate::v4_game_lane::{GameAdapter,GameLaneOpener,OriginalGameLaneRekey,Error as GameAdapterError};
 use crate::v4_game_cosmetic_outer::CosmeticOuter;
@@ -409,7 +409,7 @@ impl GameKernelOwner{
                                 native_tcp=Some(run.owner);
                                 shared_ingress=Some(run.ingress);
                                 middle_ingress=run.middle_ingress;
-                                tcp_out=run.output;
+                                tcp_out=run.output.into_iter().map(|f|{assert!(f.token.is_none(),"Game cannot borrow tokenized Normal output");f.bytes}).collect();
                                 native_pending=run.ready;
                                 wakeup_shared=run.wakeup.or_else(||run.deferred.map(OriginalTunIngress::Shared));
                             }
@@ -417,7 +417,7 @@ impl GameKernelOwner{
                     }else{
                         if let Some(owner)=native_tcp.take(){
                         logical.put(generation,NativeTcpRun{owner,ingress:shared_ingress.take().unwrap(),middle_ingress:middle_ingress.take(),
-                            output:std::mem::take(&mut tcp_out),ready:std::mem::take(&mut native_pending),
+                            output:std::mem::take(&mut tcp_out).into_iter().map(NativeTxFrame::plain).collect(),ready:std::mem::take(&mut native_pending),
                             wakeup:wakeup_shared.take(),deferred:None});
                     }
                     }
@@ -992,7 +992,7 @@ impl GameKernelOwner{
                 }
                 if let Some(owner)=native_tcp.take(){
                         logical.put(generation,NativeTcpRun{owner,ingress:shared_ingress.take().unwrap(),middle_ingress:middle_ingress.take(),
-                            output:std::mem::take(&mut tcp_out),ready:std::mem::take(&mut native_pending),
+                            output:std::mem::take(&mut tcp_out).into_iter().map(NativeTxFrame::plain).collect(),ready:std::mem::take(&mut native_pending),
                             wakeup:wakeup_shared.take(),deferred:None});
                     }
                 if tx_sample_enabled{

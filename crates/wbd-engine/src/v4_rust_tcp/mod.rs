@@ -3,6 +3,8 @@
 mod pktkit;
 mod ipv4;
 mod flow;
+#[cfg(any(target_os="linux",target_os="android"))]
+pub(crate) mod native_attempt_fence;
 #[cfg(all(target_os="linux",feature="m0_v4_probe"))]
 pub(crate) mod head_trace;
 pub(crate) mod client_owner;
