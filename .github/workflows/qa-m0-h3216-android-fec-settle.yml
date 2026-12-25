@@ -1,4 +1,5 @@
 name: H3216 three-platform exact release and native acceptance
+# Frozen qualification retry includes the local monotonic-clock import.
 on:
   push:
     branches: [experiment/m0-win-android-integration-h3085]
