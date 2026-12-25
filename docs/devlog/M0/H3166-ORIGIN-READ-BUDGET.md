@@ -4,6 +4,8 @@ H3165 built both native architectures; independent source review found a failure
  
 Unit tests: dirty reconciliation failure retains suffix; existing two-flow refresh and actual origin read bound/real half-close. Performance each mode independent with exact A4, new source off, and actual activation; test diagnostics separate from uninstrumented comparisons. Selection requires no lower actual offered/received throughput from time masking, no UDP loss tradeoff, and no single-flow regression.
  
+Exact frozen H3166 product source 7f43f2decb3abf52d02c4f28714fdf8c13aa4f7f, native build 51731027147. Earlier feature catalog failure was missing same-commit card update, not native result; this receipt updates the card and devlog together. Independent cap and uncap 4-run paired matrices, source shape varied across repeats. Two off-only diagnosis Actions use prior H3165 build, no rejected candidate activated.
+
 ```feature-impact
 {"kind":"updated","ids":["dual-rust-tcp"],"reason":"Keep original due timers, retain dirty failure suffix, and isolate nonzero ordinary origin read budget under demonstrated multi-flow output and ingress debt."}
 ```
