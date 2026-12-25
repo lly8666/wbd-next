@@ -42,10 +42,10 @@ jobs:
         with: {ref: "${{ env.PRODUCT_SOURCE }}", persist-credentials: false, fetch-depth: 0}
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with: {ref: "${{ github.sha }}", path: qualification-harness, persist-credentials: false, fetch-depth: 1}
-      - name: Overlay only three weak-uplink qualification fixtures
+      - name: Overlay only four weak-uplink qualification fixtures
         shell: pwsh
         run: |
-          $paths=@('tools/m0_h2955_wl_mixed.py','tools/m0_wl_impairment_profile.py','tools/m0_wl_netem.py')
+          $paths=@('tools/m0_h2955_wl_mixed.py','tools/m0_wl_impairment_profile.py','tools/m0_wl_netem.py','tools/m0_wl_public_normal_e2e.py')
           foreach($path in $paths){Copy-Item ("qualification-harness/"+$path) $path -Force}
           Remove-Item qualification-harness -Recurse -Force
           if(((git diff --name-only | Sort-Object) -join ',') -ne (($paths | Sort-Object) -join ',')){throw 'qualification-only fixture diff incorrect'}

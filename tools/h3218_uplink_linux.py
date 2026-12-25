@@ -171,6 +171,7 @@ def launch(idx,variant,d,certs,procs):
     for p in (sender,receiver): wait(p,"LOAD_READY")
     # Already impaired at the first real TCP SYN. Never reset netem after the preface.
     shape_weak(GE)
+    h.ns(h.C,"ip","route","replace","10.66.0.1/32","dev","wbdc0")
     route=json.loads(h.ns(h.C,"ip","-j","route","get","10.66.0.1"))[0]
     assert route["dev"]=="wbdc0",route
     h.save(d/"h3218-gateway-route.json",route)

@@ -240,9 +240,16 @@ if outer_gui and not (os.name=="nt" and os.environ.get("GITHUB_ACTIONS")=="true"
     outer_smoke=="6" and native_outer=="default1460" and not (p029_gui or h2962_gui)):
  raise RuntimeError("native outer GUI is limited to the dedicated IPv6 Windows Actions fixture")
 windows_qos=windows_qos_request(os.environ)
-if windows_qos and (os.name!="nt" or os.environ.get("GITHUB_ACTIONS")!="true" or not outer_smoke or
+h3218_weak_qos=(os.name=="nt" and os.environ.get("GITHUB_ACTIONS")=="true" and
+    os.environ.get("GITHUB_REF")=="refs/heads/experiment/m0-win-android-integration-h3085" and
+    os.environ.get("GITHUB_WORKFLOW")=="H3218 frozen Windows weak uplink low-latency scheduling comparison" and
+    os.environ.get("WBD_H3217_WEAK_UP")=="1" and os.environ.get("WBD_WL_PUBLIC_MODE")=="fixed" and
+    os.environ.get("GITHUB_SHA")=="2cb0534bb08e278fbe0b8ba8c1168a009f37d845" and
+    os.environ.get("WIN_PRODUCT_SOURCE")==os.environ.get("GITHUB_SHA") and
+    os.environ.get("LINUX_BINARY_SRC")==os.environ.get("GITHUB_SHA") and not (p029_gui or h2962_gui))
+if windows_qos and not h3218_weak_qos and (os.name!="nt" or os.environ.get("GITHUB_ACTIONS")!="true" or not outer_smoke or
     os.environ.get("GITHUB_REF")!="refs/heads/experiment/m0-dual-rust-tcp" or p029_gui or h2962_gui):
- raise RuntimeError("native Windows QoS is limited to the source-locked outer CLI/WinForms fixture")
+ raise RuntimeError("native Windows QoS is limited to the source-locked original CLI/WinForms qualification fixture")
 p029_gui_padding=os.environ.get("WBD_PLAN029_GUI_PADDING_EFFECTIVE_SCENE")=="1"
 p029_gui_reconnect=os.environ.get("WBD_PLAN029_GUI_NORMAL_RECONNECT_SCENE")=="1"
 p029_boot_tc=os.environ.get("WBD_PLAN029_BOOTSTRAP_TC_SCENE")=="1"

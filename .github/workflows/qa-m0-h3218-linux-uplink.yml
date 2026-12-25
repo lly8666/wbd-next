@@ -1,4 +1,5 @@
 name: H3218 Linux current native client weak uplink same host scheduler comparison
+# Correct isolated namespace gateway /32 route for the original product.
 on:
   push:
     branches: [experiment/m0-win-android-integration-h3085]
