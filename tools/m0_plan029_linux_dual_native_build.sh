@@ -138,6 +138,7 @@ WBD_H3206_CHECKSUM_RX=1 cargo +"$WBD_RUST_TOOLCHAIN" test --release --locked -p 
 cargo +"$WBD_RUST_TOOLCHAIN" test --release --locked -p wbd-platform --lib h3206_rx_wide_microbenchmark -- --ignored --nocapture
 WBD_H3206_CHECKSUM_INNER=1 cargo +"$WBD_RUST_TOOLCHAIN" test --release --locked -p wbd-engine --features "$features" --lib h3206_inner_large_payload_checksum_corruption_and_independent_oracle
 cargo +"$WBD_RUST_TOOLCHAIN" test --release --locked -p wbd-engine --features "$features" --lib h3205_
+cargo +"$WBD_RUST_TOOLCHAIN" test --release --locked -p wbd-engine --features "$features" --lib h3212_normal_shared_bidirectional_default_game_explicit_only
 cargo +"$WBD_RUST_TOOLCHAIN" test --release --locked -p wbd-engine --features "$features" --lib server_cpu::tests
 cargo +"$WBD_RUST_TOOLCHAIN" test --release --locked -p wbd-engine --features "$features" --lib v4_ingress_fair::
 cargo +"$WBD_RUST_TOOLCHAIN" test --release --locked -p wbd-platform --lib h3196_kick_audit_preserves_checks_syscalls_errno_and_hist_population

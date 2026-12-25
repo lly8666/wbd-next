@@ -6069,23 +6069,24 @@ fn m0_plan029_linux_game_default_128(){
     assert_eq!(shared_tun_product_inbox_slots(),128);
 }
 
-// H3205: only the existing Linux Normal shared-TUN server admission
-// receives 32 elastic-exclusive seats. Preserve explicit override and base
-// TCP credits; Game and all other endpoints retain their original queues.
-fn h3205_elastic_reserve(server:bool,linux:bool,value:Option<&std::ffi::OsStr>)->usize{
-    if !server||!linux{return 0}
+// H3205/H3212: 32 elastic-exclusive seats where the existing shared-TUN
+// classified admission has qualified. Preserve explicit override and original
+// shared TCP credits. Dedicated FIFO, direct RX delivery and Windows differ.
+fn h3205_elastic_reserve(eligible:bool,platform:bool,value:Option<&std::ffi::OsStr>)->usize{
+    if !eligible||!platform{return 0}
     match value.unwrap_or_else(||std::ffi::OsStr::new("32")).to_str(){
         Some("32")=>32,Some("64")=>64,Some("128")=>128,_=>0,
     }
 }
-// H3206 lab only: both actual shared-TUN endpoints in Normal and Game
-// reuse the existing classified mailbox. Dedicated FIFO and RX delivery
-// are not equivalent and must not grow a second queue.
-fn h3206_shared_elastic_reserve(normal_server:bool)->usize{
+// H3212: measured Normal shared-TUN uplink and downlink improvement plus
+// exact Android native qualification permits the same default on both ends.
+// Game width remains independently opt-in after its real CPU/FEC tradeoff.
+fn h3212_elastic_scope(normal:bool,platform:bool,all:bool,value:Option<&std::ffi::OsStr>)->usize{
+    h3205_elastic_reserve(normal||all,platform,value)
+}
+fn h3206_shared_elastic_reserve(normal:bool)->usize{
     let all=std::env::var_os("WBD_H3206_ELASTIC_ALL_SHARED").as_deref()==Some(std::ffi::OsStr::new("1"));
-    let linux=cfg!(target_os="linux");
-    let android=cfg!(target_os="android");
-    h3205_elastic_reserve(normal_server&&linux||all&&(linux||android),true,std::env::var_os("WBD_H3188_ELASTIC_RESERVE").as_deref())
+    h3212_elastic_scope(normal,cfg!(any(target_os="linux",target_os="android")),all,std::env::var_os("WBD_H3188_ELASTIC_RESERVE").as_deref())
 }
 #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 #[no_mangle]
@@ -6117,7 +6118,7 @@ pub extern "C" fn wbd_m0_embedded_go_shared_tun_bind(
     eprintln!("M0_PLAN029_NATIVE_INBOX_BOUND role={} generation={} slots={} probe_only=0 flow_fair=1",
         if e.server_side{"server"}else{"client"},e.generation,inbox_slots);
     let middle_fair=e.server_side&&cfg!(target_os="linux")&&std::env::var_os("WBD_H3180_FLOW_FAIR").as_deref()==Some(std::ffi::OsStr::new("1"))&&std::env::var_os("WBD_H3174_SHARDS").as_deref()==Some(std::ffi::OsStr::new("1"))&&server_cpu::owner_split_mode_is("A");
-    let elastic_extra=h3206_shared_elastic_reserve(e.server_side);
+    let elastic_extra=h3206_shared_elastic_reserve(true);
     let (sender,receiver)=if elastic_extra!=0{work_mailbox::channel_with_elastic_reserve(inbox_slots,if middle_fair{ingress_work_meta_middle_fair}else{ingress_work_meta},middle_fair,elastic_extra)}
         else if middle_fair{work_mailbox::channel_with_middle_fair(inbox_slots,ingress_work_meta_middle_fair,true)}else{work_mailbox::channel(inbox_slots,ingress_work_meta)};
     e.shared_tun=Some(SharedTunSession{
@@ -12168,7 +12169,7 @@ pub unsafe extern "C" fn wbd_m0_embedded_go_observed_tx_ipv4_mtu(
 mod tests{
     use super::*;
     #[test]
-    fn h3205_default_elastic_reserve_is_linux_server_only(){
+    fn h3205_elastic_reserve_exact_value_and_scope(){
         use std::ffi::OsStr;
         assert_eq!(h3205_elastic_reserve(true,true,None),32);
         assert_eq!(h3205_elastic_reserve(true,true,Some(OsStr::new("0"))),0);
@@ -12180,6 +12181,18 @@ mod tests{
             assert_eq!(h3205_elastic_reserve(server,linux,None),0);
             assert_eq!(h3205_elastic_reserve(server,linux,Some(OsStr::new("64"))),0);
         }
+    }
+    #[test]
+    fn h3212_normal_shared_bidirectional_default_game_explicit_only(){
+        use std::ffi::OsStr;
+        assert_eq!(h3212_elastic_scope(true,true,false,None),32);
+        assert_eq!(h3212_elastic_scope(true,true,false,Some(OsStr::new("0"))),0);
+        assert_eq!(h3212_elastic_scope(true,true,false,Some(OsStr::new("128"))),128);
+        assert_eq!(h3212_elastic_scope(false,true,false,None),0);
+        assert_eq!(h3212_elastic_scope(false,true,false,Some(OsStr::new("128"))),0);
+        assert_eq!(h3212_elastic_scope(false,true,true,None),32);
+        assert_eq!(h3212_elastic_scope(false,true,true,Some(OsStr::new("128"))),128);
+        assert_eq!(h3212_elastic_scope(true,false,true,Some(OsStr::new("128"))),0);
     }
     #[test]
     fn m0_h2213_linux_native_32_lane_limit_33rd_denied(){
