@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "dual-rust-tcp",
   "name": "Dual native Rust TCP",
-  "summary": "H3013：原生 IPv6、IPv4 回归、启动填充修复及多端受控压力。原 H2958/H3005 证据独立；不合 main、不宣称实机或最大吞吐。",
+  "summary": "H3218 上行稀疏包调度试验默认关；H3013 IPv4/6、填充、多端证据保留。不合 main、不宣称实机或最大吞吐。",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-dual-rust-tcp",
@@ -198,8 +198,7 @@
     "完整旧卡与历史验证见 docs/devlog/M0/20261216-H2960-CORE-FEATURE-CARDS-ARCHIVE.json；当前完整 GUI 资格须单独验收。",
     "H2963 new defaults and Game two-flight candidate NOT_RUN at commit; actual native modes, P2 copied rows and Linux XDP_OPTIONS require new-source evidence. Physical zero-copy unverified. docs/devlog/M0/20261216-M0-H2963-P2-ZEROCOPY-DEFAULT.md",
     "H2989 exact committed source native builds and reverse HTTP A/B NOT_RUN at freeze; no physical Speedtest or sustained weak-network/CPU qualification.",
-    "H3005 仅受控功能 23+1；外层原生 IPv6、内层 IPv4。非物理网卡、在线切换或性能证明。",
-    "H3218 client uplink bounded sparse source service is an explicit experimental opt-in only; unit and actual weak-link performance qualification pending. No default promotion. docs/devlog/M0/H3218-BOUNDED-CLIENT-UPLINK-PRIORITY.md"
+    "H3005 仅受控功能 23+1；外层原生 IPv6、内层 IPv4。非物理网卡、在线切换或性能证明。"
   ],
   "promotion": null
 }
