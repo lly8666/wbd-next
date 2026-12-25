@@ -148,6 +148,7 @@ cargo +"$WBD_RUST_TOOLCHAIN" test --release --locked -p wbd-engine --features "$
 cargo +"$WBD_RUST_TOOLCHAIN" test --release --locked -p wbd-engine --features "$features" --lib h3199_game_flush_audit_natural_group_and_actual_lane_prefix
 cargo +"$WBD_RUST_TOOLCHAIN" test --release --locked -p wbd-platform --lib h3201_group_shape_and_irreversible_lane_reports
 cargo +"$WBD_RUST_TOOLCHAIN" test --release --locked -p wbd-engine --features "$features" --lib h3203_kind_is_original_envelope_not_phase
+cargo +"$WBD_RUST_TOOLCHAIN" test --release --locked -p wbd-engine --features "$features" --lib a4_game_seat_requires_prior_source_actual_copied_id
 cargo +"$WBD_RUST_TOOLCHAIN" test --release --locked -p wbd-engine --features "$features" --lib h3147_game_all_profiles_graded_pressure_is_local_and_bounded
 cargo +"$WBD_RUST_TOOLCHAIN" test --release --locked -p wbd-platform --lib h3190_explicit_wide_prefix_and_original_limit
 cargo +"$WBD_RUST_TOOLCHAIN" test --release --locked -p wbd-platform --lib h3182_checksum_microbenchmark -- --ignored --nocapture

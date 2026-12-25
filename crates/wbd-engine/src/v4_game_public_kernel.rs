@@ -180,6 +180,150 @@ enum GameQosSource {
 impl GameQosSource {
     fn ip(&self)->&[u8]{match self{Self::Shared(p,_)=>p.as_slice(),Self::Tcp(p)=>p}}
 }
+// A4 Game study: read-only same-turn source identity witness. A pointer is
+// only a transient equality key for the original still-owned source Vec/slab;
+// never dereferenced or logged. Every observation expires before next turn.
+#[derive(Clone,Copy,Eq,PartialEq)]
+struct GameSeatKey{ptr:usize,len:usize}
+impl GameSeatKey{fn of(ip:&[u8])->Self{Self{ptr:ip.as_ptr() as usize,len:ip.len()}}}
+fn game_seat_tuple(ip:&[u8])->Option<([u8;6],[u8;6])>{
+    if ip.len()<40||ip[0]!=0x45||ip[9]!=6||
+        usize::from(u16::from_be_bytes([ip[2],ip[3]]))!=ip.len()||
+        u16::from_be_bytes([ip[6],ip[7]])&0xbfff!=0{return None}
+    let h=usize::from(ip[32]>>4)*4;if h<20||20+h>ip.len(){return None}
+    let a=[ip[12],ip[13],ip[14],ip[15],ip[20],ip[21]];
+    let b=[ip[16],ip[17],ip[18],ip[19],ip[22],ip[23]];
+    Some(if a<=b{(a,b)}else{(b,a)})
+}
+struct GameSeatSource{key:GameSeatKey,kind:usize,events:u8,offered:bool,id:Option<LogicalPacketId>,ambiguous:bool,physical:[u64;2]}
+#[derive(Default)]
+struct GameSeatAudit{
+    sources:Vec<GameSeatSource>,event_count:u8,success_mask:u8,
+    turns:u64,middle_events:u64,middle_ok:u64,invalid_middle:u64,middle_control:u64,
+    no_prior_source:u64,same_tuple:u64,unknown_tuple:u64,unknown_nontcp:u64,
+    truncated:u64,ambiguous:u64,capacity_skips:u64,abandoned:u64,
+    potential_events:[u64;2],offered_events:[u64;2],witness_events:[u64;2],
+    potential_sources:[u64;2],offered_sources:[u64;2],witness_sources:[u64;2],
+    physical_copies:[[u64;2];2],observe_ns:u64,observe_cpu_ns:u64,
+}
+impl GameSeatAudit{
+    fn new()->Self{Self{sources:Vec::with_capacity(32),..Default::default()}}
+    fn clock()->(Instant,u64){(Instant::now(),crate::v4_embedded_go::owner_thread_cpu_ns())}
+    fn cost(&mut self,(at,cpu):(Instant,u64)){
+        self.observe_ns=self.observe_ns.saturating_add(at.elapsed().as_nanos() as u64);
+        self.observe_cpu_ns=self.observe_cpu_ns.saturating_add(crate::v4_embedded_go::owner_thread_cpu_ns().saturating_sub(cpu));
+    }
+    fn begin(&mut self){
+        if self.event_count!=0{self.abandoned+=u64::from(self.event_count);}
+        self.sources.clear();self.event_count=0;self.success_mask=0;
+    }
+    fn prior(&mut self,ip:&[u8],generated:bool,middle:Option<([u8;6],[u8;6])>,event:u8){
+        let kind=if generated{
+            let Some(t)=game_seat_tuple(ip)else{self.unknown_tuple+=1;return};
+            match middle{Some(m) if m!=t=>1,Some(_)=>{self.same_tuple+=1;return},None=>{self.unknown_tuple+=1;return}}
+        }else{
+            if ip.len()<20||ip[0]>>4!=4||ip[9]==6{self.unknown_nontcp+=1;return}0
+        };
+        let key=GameSeatKey::of(ip);
+        if let Some(s)=self.sources.iter_mut().find(|s|s.key==key){
+            if s.events&event!=0||s.kind!=kind{s.ambiguous=true;}
+            s.events|=event;return
+        }
+        if self.sources.len()>=32{self.capacity_skips+=1;return}
+        self.sources.push(GameSeatSource{key,kind,events:event,offered:false,id:None,ambiguous:false,physical:[0;2]});
+    }
+    fn middle(&mut self,ip:&[u8],qos:&[GameQosSource],tcp:&VecDeque<Vec<u8>>,fragments:&VecDeque<Vec<u8>>)->u8{
+        let clock=Self::clock();
+        self.middle_events+=1;
+        if self.event_count>=8{self.capacity_skips+=1;self.cost(clock);return 0}
+        let event=1u8<<self.event_count;self.event_count+=1;
+        let tuple=game_seat_tuple(ip);
+        if tuple.is_none(){self.invalid_middle+=1;}
+        let ordinary=tuple.is_some()&&matches!(ip[33],0x10|0x18);
+        if !ordinary{self.middle_control+=1;}
+        if qos.is_empty()&&tcp.is_empty()&&fragments.is_empty(){self.no_prior_source+=1;}
+        if tcp.len()>8||fragments.len()>4{self.truncated+=1;}
+        // TCP disjoint candidates only ordinary Middle shapes. Non-TCP
+        // source evidence can still be identified before other Middle
+        // events, but is not a proof the Middle was valid/established.
+        let candidate=if ordinary{tuple}else{None};
+        for source in qos{self.prior(source.ip(),matches!(source,GameQosSource::Tcp(_)),candidate,event);}
+        for source in tcp.iter().take(8){self.prior(source,true,candidate,event);}
+        for source in fragments.iter().take(4){self.prior(source,false,candidate,event);}
+        self.cost(clock);event
+    }
+    fn middle_ok(&mut self,event:u8){self.middle_ok+=1;self.success_mask|=event;}
+    fn offer(&mut self,ip:&[u8],id:Option<LogicalPacketId>){
+        if self.sources.is_empty(){return}
+        let clock=Self::clock();let key=GameSeatKey::of(ip);
+        if let Some(index)=self.sources.iter().position(|s|s.key==key){
+            let mut collision=false;
+            if let Some(id)=id{
+                for (i,other) in self.sources.iter_mut().enumerate(){
+                    if i!=index&&other.id==Some(id){other.ambiguous=true;collision=true;}
+                }
+            }
+            let s=&mut self.sources[index];
+            if s.offered||collision{s.ambiguous=true;}
+            s.offered=true;s.id=id;
+        }
+        self.cost(clock);
+    }
+    fn copied(&mut self,ids:&[(LogicalPacketId,usize,u8)],copied:usize,parity:bool){
+        if self.sources.is_empty()||copied==0{return}
+        let clock=Self::clock();
+        for (id,_,_) in ids.iter().take(copied){
+            for s in self.sources.iter_mut().filter(|s|s.id==Some(*id)){
+                s.physical[usize::from(parity)]+=1;
+            }
+        }
+        self.cost(clock);
+    }
+    fn finish(&mut self){
+        if self.event_count==0{return}
+        let clock=Self::clock();
+        self.turns+=1;let mut potential=[0u8;2];let mut offered=[0u8;2];let mut copied=[0u8;2];
+        for s in &self.sources{
+            let events=s.events&self.success_mask;
+            if s.ambiguous{self.ambiguous+=1;continue}
+            if events==0{continue}
+            let k=s.kind;potential[k]|=events;self.potential_sources[k]+=1;
+            if s.id.is_some(){offered[k]|=events;self.offered_sources[k]+=1;}
+            if s.physical.iter().any(|&n|n!=0){
+                copied[k]|=events;self.witness_sources[k]+=1;
+                for phase in 0..2{self.physical_copies[k][phase]+=s.physical[phase];}
+            }
+        }
+        for k in 0..2{
+            self.potential_events[k]+=u64::from(potential[k].count_ones());
+            self.offered_events[k]+=u64::from(offered[k].count_ones());
+            self.witness_events[k]+=u64::from(copied[k].count_ones());
+        }
+        self.sources.clear();self.event_count=0;self.success_mask=0;self.cost(clock);
+    }
+    fn report(&self,server:bool,generation:u32,n:usize,fec:bool){
+        eprintln!("WBD_A4_GAME_SEAT_OBS server={} generation={} mode=game{} fec={} turns={} middle_events={} middle_ok={} invalid_middle={} middle_control={} no_prior_source={} same_tuple={} unknown_tuple={} unknown_nontcp={} truncated={} ambiguous={} capacity_skips={} abandoned={} potential_events_non_tcp_disjoint_tcp={:?} offered_events={:?} actual_non_tcp_copy_events={} disjoint_tcp_copy_potential_events={} potential_sources={:?} offered_sources={:?} actual_non_tcp_copy_sources={} disjoint_tcp_copy_potential_sources={} physical_copies_by_kind_and_flush={:?} observe_ns={} observe_cpu_ns={}",
+            server,generation,n,fec,self.turns,self.middle_events,self.middle_ok,self.invalid_middle,self.middle_control,self.no_prior_source,self.same_tuple,self.unknown_tuple,self.unknown_nontcp,self.truncated,self.ambiguous,self.capacity_skips,self.abandoned+u64::from(self.event_count),
+            self.potential_events,self.offered_events,self.witness_events[0],self.witness_events[1],self.potential_sources,self.offered_sources,self.witness_sources[0],self.witness_sources[1],self.physical_copies,self.observe_ns,self.observe_cpu_ns);
+    }
+}
+#[cfg(test)]
+#[test]
+fn a4_game_seat_requires_prior_source_actual_copied_id(){
+    let mut a=GameSeatAudit::new();let ip=vec![0x45;20];let mut udp=ip.clone();udp[9]=17;
+    a.event_count=1;a.success_mask=1;a.prior(&udp,false,None,1);
+    a.offer(&udp,Some(LogicalPacketId(7)));
+    a.copied(&[(LogicalPacketId(8),0,0),(LogicalPacketId(7),0,0)],1,false);
+    a.finish();assert_eq!(a.potential_events,[1,0]);assert_eq!(a.offered_events,[1,0]);assert_eq!(a.witness_events,[0,0]);
+    a.event_count=1;a.success_mask=1;a.prior(&udp,false,None,1);
+    a.offer(&udp,Some(LogicalPacketId(9)));
+    a.copied(&[(LogicalPacketId(9),0,0)],1,true);
+    a.finish();assert_eq!(a.witness_events,[1,0]);assert_eq!(a.physical_copies[0],[0,1]);
+    // Duplicate live identity is ambiguous, never a witnessed source.
+    a.event_count=1;a.success_mask=1;a.prior(&udp,false,None,1);a.prior(&udp,false,None,1);
+    a.offer(&udp,Some(LogicalPacketId(10)));a.copied(&[(LogicalPacketId(10),0,0)],1,false);
+    a.finish();assert_eq!(a.witness_events,[1,0]);assert_eq!(a.ambiguous,1);
+}
 pub(crate) struct GameKernelOwner{
     stop:Arc<AtomicBool>,threads:Vec<JoinHandle<()>>,
     tun:Arc<ScopedTunSink>,
@@ -482,10 +626,12 @@ impl GameKernelOwner{
                     (h3203_group||std::env::var_os("WBD_H3203_GAME_GROUP_OBS").as_deref()==Some(std::ffi::OsStr::new("1")));
                 let mut fixed_group_audit:[FixedGroupAudit;2]=std::array::from_fn(|_|FixedGroupAudit::default());
                 let mut group_attempts=0u64;let mut group_success=0u64;let mut group_lanes=0u64;let mut group_records=0u64;let mut group_errors=0u64;
+                let mut a4_seat=(std::env::var_os("WBD_A4_GAME_SEAT_OBS").as_deref()==Some(std::ffi::OsStr::new("1"))).then(GameSeatAudit::new);
                 let mut flush_source_audit=GameFlushAudit::new();let mut flush_parity_audit=GameFlushAudit::new();
                 // Identity/rank read only at original lane creation/rekey.
                 let mut audit_ring:[Option<(i32,Option<u8>)>;4]=std::array::from_fn(|i|if h3199_obs{lanes.get(i).and_then(|l|l.raw.xsk_observe_ready_credit()).map(|(fd,rank,_,_)|(fd,rank))}else{None});
                 while !tx_stop.load(Ordering::Acquire){
+                    if let Some(a)=a4_seat.as_mut(){a.begin();}
                     if logical.is_active(generation){
                         if native_tcp.is_none(){
                             if let Some(run)=logical.take(generation,mtu){
@@ -612,8 +758,12 @@ impl GameKernelOwner{
                         match packet{
                             OriginalTunIngress::MiddleTcp(frame,_)=>{
                                 native_admitted+=1;
+                                let seat_event=a4_seat.as_mut().map_or(0,|a|a.middle(&frame,&qos_sources,&tcp_out,&pending_ip_fragments));
                                 match native_tcp.middle(&frame){
-                                    Ok(out)=>publish_game_tcp(native_tcp,&tx_tun,generation,out,&mut tcp_out,&tx_rejected,&mut local_gso),
+                                    Ok(out)=>{
+                                        if let Some(a)=a4_seat.as_mut(){a.middle_ok(seat_event);}
+                                        publish_game_tcp(native_tcp,&tx_tun,generation,out,&mut tcp_out,&tx_rejected,&mut local_gso)
+                                    },
                                     Err(_)=>{tx_rejected.fetch_add(1,Ordering::Relaxed);}
                                 }
                             },
@@ -685,6 +835,7 @@ impl GameKernelOwner{
                                 let at=MonoNs(start.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64);
                                 let sent=game.offer(packet.as_slice(),at);
                                 if let Some(t)=sampled{tx_sample_worker.observe(t.elapsed(),true);}
+                                if let Some(a)=a4_seat.as_mut(){a.offer(packet.as_slice(),sent.as_ref().ok().copied());}
                                 if sent.is_ok(){did_business=true;extra_accepted+=u64::from(turn!=0);}
                                 else{tx_fail.offer.fetch_add(1,Ordering::Relaxed);tx_rejected.fetch_add(1,Ordering::Relaxed);}
                                 continue
@@ -692,7 +843,9 @@ impl GameKernelOwner{
                         };
                         let at=Instant::now();
                         let due=MonoNs(at.duration_since(start).as_nanos().min(u128::from(u64::MAX)) as u64);
-                        match game.offer(&frame,due){Ok(id)=>{
+                        let offered=game.offer(&frame,due);
+                        if let Some(a)=a4_seat.as_mut(){a.offer(&frame,offered.as_ref().ok().copied());}
+                        match offered{Ok(id)=>{
                                 did_business=true;source_admitted+=1;
                                 if let Some(clock)=NativeM4Clock::from_inner(&frame,at){native_clocks.push((id,clock));}
                             },
@@ -714,7 +867,9 @@ impl GameKernelOwner{
                     for _ in 0..fragment_limit {
                         let Some(part)=pending_ip_fragments.pop_front()else{break};
                         source_turn.charge(WorkMeta::source(&part));
-                        if game.offer(&part,now).is_err(){
+                        let offered=game.offer(&part,now);
+                        if let Some(a)=a4_seat.as_mut(){a.offer(&part,offered.as_ref().ok().copied());}
+                        if offered.is_err(){
                             tx_fail.offer.fetch_add(1,Ordering::Relaxed);
                             tx_rejected.fetch_add(1,Ordering::Relaxed);
                             // No speculative retry of an already partially
@@ -846,6 +1001,7 @@ impl GameKernelOwner{
                                     f.ipv4_tuple(server),presentations.as_slice())
                             };
                             let copied=report.outcome.accepted_prefix.min(records.len());
+                            if let Some(a)=a4_seat.as_mut(){a.copied(ids.as_slice(),copied,parity_phase);}
                             if h3203_observe{
                                 let err=report.outcome.error.is_some()||report.signal!=KernelSendSignal::None;
                                 phase.error_lanes+=u64::from(err);
@@ -959,7 +1115,8 @@ impl GameKernelOwner{
                         .min(u128::from(u64::MAX)) as u64;
                     let copy_due=game.game4_next_due_ns();
                     let fec_due=game.game_fec_next_due_ns(MonoNs(clock_ns));
-                    drop(flush); // release mutable cosmetic capture
+                    drop(flush); // release mutable cosmetic and observer capture
+                    if let Some(a)=a4_seat.as_mut(){a.finish();}
                     let cosmetic_due=if outer_repair_enabled{
                         cosmetic.next_due()
                     }else{None};
@@ -1150,6 +1307,7 @@ impl GameKernelOwner{
                             output:std::mem::take(&mut tcp_out).into_iter().map(NativeTxFrame::plain).collect(),ready:std::mem::take(&mut native_pending),
                             wakeup:wakeup_shared.take(),deferred:None});
                     }
+                if let Some(a)=a4_seat.as_ref(){a.report(server,generation,n,fec_enabled);}
                 if h3203_observe{for (index,a) in fixed_group_audit.iter().enumerate(){
                     eprintln!("H3203_GAME_GROUP server={} generation={} mode=game{} profile=6 depth=2 enabled={} phase={} attempts={} groups={} fallback={} original_calls={} actual_calls={} error_lanes={} group_error_lanes={} uncertain_lanes={} physical_unknown_source_repair={:?} group_physical_unknown_source_repair={:?} actual_repair_logical={} group_actual_repair_logical={}",server,generation,n,h3203_group,if index==0{"source_flush"}else{"parity_flush"},a.attempts,a.groups,a.attempts-a.groups,a.original_calls,a.actual_calls,a.error_lanes,a.group_error_lanes,a.uncertain_lanes,a.copied,a.group_copied,a.repair_logical,a.group_repair_logical);
                 }}

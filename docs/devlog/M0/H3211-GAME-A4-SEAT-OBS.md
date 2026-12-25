@@ -1,0 +1,5 @@
+# H3211 Game actual original source seat observation
+No scheduling change, off by default WBD_A4_GAME_SEAT_OBS=1. Existing 8-source input turn observes prior already-owned non-TCP source and disjoint ordinary generated TCP potential before actual Middle input; bounded 32 transient identity equality keys and 8 existing event bits, no new business queue/credits/owner dispatch. Match only actual original offer logical ID and subsequent actual copied lane prefix within original turn; unknown/reused identity excluded. Non-TCP copy events are actual source copy witnesses, not claimed safe asynchronous dispatch; disjoint TCP copy inventory explicitly potential. Stop counts, original M4, TLS, PN, FEC and timer ordering untouched. Explicit tests no incorrect source copy/ambiguous ID inference. Need real same-host observer off/on in Game Off and Fixed6 with both directions; retain all A4 Game switches off until safe actual seat and throughput proof.
+```feature-impact
+{"kind":"updated","ids":["dual-rust-tcp"],"reason":"Read-only actual Game physical source-copy seat witness, no scheduling; H3207 measured results and H3210 source-lock devlog receipt."}
+```
