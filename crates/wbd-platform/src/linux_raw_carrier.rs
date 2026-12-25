@@ -24,6 +24,43 @@ use crate::ipv6_tcp::{self,Ipv6Tuple};
 use crate::rx_ipv4_tcp::{parse_data_packet_fast,parse_ack_packet,TrustedRx,RxError};
 use wbd_types::buffer_contract::FrozenRecordHandle;
 
+// Local sampled driver cost, independent of receipt semantics. Scope
+// only measures actual existing work; default off avoids extra clocks.
+mod driver_probe{
+    use super::{Instant,OnceLock,RawTimespec,clock_gettime};
+    use std::cell::{Cell,RefCell};
+    #[derive(Clone,Copy)]
+    pub(super) enum Stage{RouteLock,Header,EndpointLock,Precheck,Copy,CqReap,Kick,Publish,RawSubmit}
+    const N:usize=9;
+    const NAMES:[&str;N]=["route_lock","header_checksum","endpoint_lock","frame_precheck","umem_copy_descriptor","cq_reap","kick_syscall","publish_release","raw_submit"];
+    #[derive(Clone,Copy,Default)]struct Stat{calls:u64,inputs:u64,outputs:u64,samples:u64,cpu:u64,wall:u64,max_wall:u64}
+    thread_local!{static TOTAL:RefCell<[Stat;N]>=RefCell::new([Stat::default();N]);static LAST:Cell<Option<Instant>>=Cell::new(None);}
+    fn enabled()->bool{static ENABLED:OnceLock<bool>=OnceLock::new();*ENABLED.get_or_init(||cfg!(target_os="linux")&&std::env::var_os("WBD_H3182_DRIVER_PROFILE").as_deref()==Some(std::ffi::OsStr::new("1")))}
+    fn cpu_ns()->u64{let mut ts=RawTimespec{sec:0,nsec:0};if unsafe{clock_gettime(3,&mut ts)}!=0{return 0} (ts.sec.max(0) as u64).saturating_mul(1_000_000_000).saturating_add(ts.nsec.max(0) as u64)}
+    pub(super) struct Scope{idx:Option<usize>,start:Option<(Instant,u64)>,outputs:usize}
+    impl Scope{
+        pub(super) fn new(stage:Stage,inputs:usize)->Self{
+            if !enabled(){return Self{idx:None,start:None,outputs:0}}
+            let idx=stage as usize;
+            let sample=TOTAL.with(|t|{let mut t=t.borrow_mut();let s=&mut t[idx];s.calls+=1;s.inputs+=inputs as u64;let n=s.calls-1;n&31==((n>>5).wrapping_mul(13)&31)});
+            Self{idx:Some(idx),start:sample.then(||(Instant::now(),cpu_ns())),outputs:0}
+        }
+        pub(super) fn finish(mut self,outputs:usize){self.outputs=outputs;}
+    }
+    impl Drop for Scope{
+        fn drop(&mut self){let Some(idx)=self.idx else{return};let cost=self.start.take().map(|(at,cpu)|(at.elapsed().as_nanos().min(u128::from(u64::MAX))as u64,cpu_ns().saturating_sub(cpu)));
+            TOTAL.with(|t|{let mut t=t.borrow_mut();let s=&mut t[idx];s.outputs+=self.outputs as u64;if let Some((wall,cpu))=cost{s.samples+=1;s.wall+=wall;s.cpu+=cpu;s.max_wall=s.max_wall.max(wall);}});
+        }
+    }
+    pub(super) fn report(role:&str,generation:u32,phase:&str,thread_cpu:u64){
+        if !enabled(){return}
+        if phase=="live"{let now=Instant::now();if !LAST.with(|l|{if l.get().is_none_or(|at|now.duration_since(at)>=std::time::Duration::from_secs(1)){l.set(Some(now));true}else{false}}){return}}
+        let clock=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos();
+        TOTAL.with(|t|for (name,s) in NAMES.iter().zip(t.borrow().iter()){if s.calls!=0{eprintln!("H3182_DRIVER_STAGE role={} generation={} phase={} clock_ns={} thread_cpu_ns={} stage={} calls={} inputs={} outputs={} samples={} wall_ns={} cpu_ns={} max_wall_ns={}",role,generation,phase,clock,thread_cpu,name,s.calls,s.inputs,s.outputs,s.samples,s.wall,s.cpu,s.max_wall);}});
+    }
+}
+pub fn report_driver_profile(role:&str,generation:u32,phase:&str,thread_cpu:u64){driver_probe::report(role,generation,phase,thread_cpu);}
+
 const AF_INET:c_int=2;
 const AF_INET6:c_int=10;
 const AF_PACKET:c_int=17;
@@ -442,6 +479,8 @@ impl XskTx{
     fn reap(&mut self){
         let p=self.cq.atomic(self.co.producer).load(Ordering::Acquire);
         if self.cq_consumer==p{return}
+        let n=p.wrapping_sub(self.cq_consumer) as usize;
+        let stage=driver_probe::Scope::new(driver_probe::Stage::CqReap,n);
         while self.cq_consumer!=p{
             let off=self.co.desc as usize+(self.cq_consumer as usize&(self.count-1))*8;
             let a=unsafe{self.cq.ptr(off).cast::<u64>().read()};
@@ -449,6 +488,7 @@ impl XskTx{
             self.free.push(a);self.cq_consumer=self.cq_consumer.wrapping_add(1);self.completed+=1;
         }
         self.cq.atomic(self.co.consumer).store(self.cq_consumer,Ordering::Release);
+        stage.finish(n);
     }
     fn pending(&self)->usize{self.count-self.free.len()}
     fn seats(&self)->usize{self.count-self.producer.wrapping_sub(self.tx.atomic(self.to.consumer).load(Ordering::Acquire)) as usize}
@@ -466,7 +506,9 @@ impl XskTx{
     fn kick(&mut self)->Result<(),i32>{
         if self.tx.atomic(self.to.flags).load(Ordering::Acquire)&1==0{return Ok(())}
         self.kicks+=1;
+        let stage=driver_probe::Scope::new(driver_probe::Stage::Kick,1);
         let rc=unsafe{sendto(self.fd.as_raw_fd(),std::ptr::null(),0,MSG_DONTWAIT,std::ptr::null(),0)};
+        stage.finish(usize::from(rc>=0));
         if rc<0{let e=errno();if !matches!(e,4|11|16|105){return Err(e)}}
         Ok(())
     }
@@ -479,14 +521,18 @@ impl XskTx{
         }
         let seats=self.seats();
         let n=limit.min(seats).min(self.free.len());
+        let stage=driver_probe::Scope::new(driver_probe::Stage::Precheck,n);
         for i in 0..n{
             let payload=wbd_types::buffer_contract::driver_read(&records[i]);
             if 14+sizes[i]+payload.wire.len()>XSK_FRAME{return raw_batch_failure(0,RawTxError::PacketExceedsBudget)}
         }
+        stage.finish(n);
+        let stage=driver_probe::Scope::new(driver_probe::Stage::Copy,n);
         for i in 0..n{
             let payload=wbd_types::buffer_contract::driver_read(&records[i]);
             self.stage_frame(eth,&headers[i][..sizes[i]],payload.wire,owner);
         }
+        stage.finish(n);
         self.publish(n,limit)
     }
     fn stage_frame(&mut self,eth:&[u8;14],header:&[u8],payload:&[u8],owner:Option<XskQosOwner>){
@@ -515,8 +561,9 @@ impl XskTx{
     fn publish(&mut self,n:usize,limit:usize)->KernelSendReport{
         // Ownership transfers at release publication, like WinXDP TX.
         // Never replay a published descriptor or borrow caller memory.
+        let stage=driver_probe::Scope::new(driver_probe::Stage::Publish,n);
         self.tx.atomic(self.to.producer).store(self.producer,Ordering::Release);
-        self.published+=n as u64;
+        self.published+=n as u64;stage.finish(n);
         if let Err(e)=self.kick(){
             return KernelSendReport{outcome:TxBatchOutcome{accepted_prefix:n,uncertain_index:None,error:Some(TxError::IoFailed)},signal:KernelSendSignal::OtherErrno(e)}
         }
@@ -644,8 +691,10 @@ impl XskEndpoint{
         Ok(())
     }
     fn submit<H:FrozenRecordHandle>(&mut self,headers:&[[u8;80]],sizes:&[usize],records:&[H],dest:IpAddr)->KernelSendReport{
+        let stage=driver_probe::Scope::new(driver_probe::Stage::EndpointLock,records.len());
         if let Err(e)=self.refresh(dest){return raw_batch_failure(0,e)}
-        self.ring.lock().unwrap().submit(headers,sizes,records,&self.eth,self.qos)
+        let mut ring=self.ring.lock().unwrap();stage.finish(records.len());
+        ring.submit(headers,sizes,records,&self.eth,self.qos)
     }
     fn submit_packet(&mut self,dest:IpAddr,packet:&[u8])->Result<usize,RawTxError>{
         self.refresh(dest)?;
@@ -1706,6 +1755,7 @@ impl ScopedRawIpv4Tx {
         if presentations.len()<limit {
             return raw_batch_failure(0,RawTxError::InvalidPacket)
         }
+        let stage=driver_probe::Scope::new(driver_probe::Stage::RouteLock,limit);
         let _loan=match self.borrow.try_enter_ready(){
             Ok(g)=>g,
             Err(BorrowError::Stopping)=>return raw_batch_failure(0,RawTxError::Stopped),
@@ -1729,6 +1779,8 @@ impl ScopedRawIpv4Tx {
                 return raw_batch_failure(0,RawTxError::RouteUnavailable),
             Err(_)=>return raw_batch_failure(0,RawTxError::RouteStale)
         };
+        stage.finish(limit);
+        let stage=driver_probe::Scope::new(driver_probe::Stage::Header,limit);
         let mut headers=[[0u8;80];MAX_READY_RAW];
         let mut sizes=[0usize;MAX_READY_RAW];
         // Validate ALL submitted frames before first possible kernel send.
@@ -1742,12 +1794,15 @@ impl ScopedRawIpv4Tx {
                 Err(_)=>return raw_batch_failure(0,RawTxError::InvalidPacket)
             };
         }
+        stage.finish(limit);
         let result=if let Some(xsk)=&self.xsk_tx{
             if txtimes.is_some(){return raw_batch_failure(0,RawTxError::UnsupportedOptions)}
             xsk.lock().unwrap().submit(&headers,&sizes,records,dest.into())
         }else{
-            linux_batch::submit_scatter_fd(self.raw_fd(),std::net::SocketAddrV4::new(dest,0),
-                &headers,&sizes,records,txtimes)
+            let stage=driver_probe::Scope::new(driver_probe::Stage::RawSubmit,limit);
+            let out=linux_batch::submit_scatter_fd(self.raw_fd(),std::net::SocketAddrV4::new(dest,0),
+                &headers,&sizes,records,txtimes);
+            stage.finish(out.outcome.accepted_prefix);out
         };
         if txtimes.is_some()&&result.outcome.accepted_prefix>0{self.txtime_submitted.store(true,Ordering::Release);}
         if result.signal.invalidates_path(){

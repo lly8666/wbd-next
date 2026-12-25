@@ -9965,6 +9965,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                     let thread_cpu=owner_thread_cpu_ns().saturating_sub(cpu_origin);
                     stats.tx_thread_cpu_ns.store(thread_cpu,Ordering::Relaxed);
                     stage_probe::maybe_report(if tx_server_side{"server"}else{"client"},generation,"tx",thread_cpu);
+                    wbd_platform::linux_raw_carrier::report_driver_profile(if tx_server_side{"server"}else{"client"},generation,"live",thread_cpu);
                     last_cpu_sample=Instant::now();
                 }
                 // Snapshot actual FEC close / pending parity and authentic
@@ -10354,6 +10355,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                 }
             }
             stage_probe::report(if tx_server_side{"server"}else{"client"},generation,"tx","stop",owner_thread_cpu_ns().saturating_sub(cpu_origin));
+            wbd_platform::linux_raw_carrier::report_driver_profile(if tx_server_side{"server"}else{"client"},generation,"stop",owner_thread_cpu_ns().saturating_sub(cpu_origin));
             stats.tx_thread_cpu_ns.store(
                 owner_thread_cpu_ns().saturating_sub(cpu_origin),Ordering::Relaxed);
         })

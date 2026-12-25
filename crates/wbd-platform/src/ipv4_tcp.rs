@@ -122,6 +122,19 @@ fn check_tuple(tuple: Ipv4Tuple<'_>) -> Result<(), PacketError> {
 }
 
 pub(crate) fn sum_words(bytes: &[u8]) -> u64 {
+    // Short headers retain the original scalar path (no environment lookup).
+    // The opt-in changes arithmetic only, never validation or wire coverage.
+    #[cfg(target_os="linux")]
+    if bytes.len() >= 64 {
+        static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        if *ENABLED.get_or_init(|| std::env::var_os("WBD_H3182_CHECKSUM")
+            .as_deref() == Some(std::ffi::OsStr::new("1"))) {
+            return sum_words_swar(bytes);
+        }
+    }
+    sum_words_scalar(bytes)
+}
+fn sum_words_scalar(bytes: &[u8]) -> u64 {
     let mut sum = 0u64;
     let mut chunks = bytes.chunks_exact(2);
     for word in &mut chunks {
@@ -131,6 +144,36 @@ pub(crate) fn sum_words(bytes: &[u8]) -> u64 {
         sum += u64::from(*odd) << 8;
     }
     sum
+}
+// Portable SWAR: each big-endian u64 contains four network-order words.
+// Sum adjacent words in two independent 32-bit lanes (each <= 131070),
+// then reduce the lanes to a scalar u64. No inter-lane carry, no folded
+// approximation, no alignment requirement or out-of-bounds speculative load.
+// The returned value is exactly the original *unfolded* word sum: callers
+// can add independently computed pseudoheader and scatter payload terms.
+#[cfg(any(target_os="linux",test))]
+fn sum_words_swar(bytes: &[u8]) -> u64 {
+    const MASK: u64 = 0x0000_ffff_0000_ffff;
+    #[inline]
+    fn pairs(chunk: &[u8]) -> u64 {
+        let x = u64::from_be_bytes(chunk.try_into().expect("8-byte exact chunk"));
+        let pair = (x & MASK) + ((x >> 16) & MASK);
+        (pair & 0xffff_ffff) + (pair >> 32)
+    }
+    // Four independent accumulators expose instruction-level parallelism;
+    // scalar tails preserve network byte order including an odd final byte.
+    let mut totals = [0u64;4];
+    let mut chunks = bytes.chunks_exact(32);
+    for block in &mut chunks {
+        totals[0] += pairs(&block[..8]);
+        totals[1] += pairs(&block[8..16]);
+        totals[2] += pairs(&block[16..24]);
+        totals[3] += pairs(&block[24..32]);
+    }
+    let mut rest = chunks.remainder().chunks_exact(8);
+    let mut tail = 0;
+    for block in &mut rest { tail += pairs(block); }
+    totals.into_iter().sum::<u64>() + tail + sum_words_scalar(rest.remainder())
 }
 pub(crate) fn finish_checksum(mut sum: u64) -> u16 {
     while sum >> 16 != 0 { sum = (sum & 0xffff) + (sum >> 16); }
@@ -461,6 +504,66 @@ mod tests {
         }
         while accumulator > 65535 { accumulator = (accumulator & 65535) + (accumulator >> 16); }
         !(accumulator as u16)
+    }
+    #[test]
+    fn h3182_exact_unfolded_checksum_random_alignment_and_boundaries() {
+        // Deterministic independent byte-wise sum, including odd byte padding.
+        let mut rng = 0x9274_abf1_6e09_3d51u64;
+        let mut next = || {rng ^= rng << 13; rng ^= rng >> 7; rng ^= rng << 17; rng};
+        let mut raw = vec![0u8; 131_104];
+        for b in &mut raw { *b = next() as u8; }
+        let check = |data: &[u8]| {
+            let expected: u64 = data.iter().enumerate().map(|(i,b)|
+                u64::from(*b) << if i & 1 == 0 {8} else {0}).sum();
+            assert_eq!(sum_words_scalar(data),expected,"scalar len={}",data.len());
+            assert_eq!(sum_words_swar(data),expected,"swar len={}",data.len());
+            assert_eq!(sum_words(data),expected,"selected len={}",data.len());
+            assert_eq!(finish_checksum(sum_words_swar(data)),oracle_cksum(data));
+        };
+        for offset in 0..32 {
+            for n in 0..=260 {check(&raw[offset..offset+n]);}
+            for n in [511,512,513,1023,1024,1025,1199,1200,1201,1231,1232,1233,
+                1399,1400,1401,1459,1460,1461,1499,1500,1501,8999,9000,9001,
+                65534,65535,65536,65537,131071] {
+                check(&raw[offset..offset+n]);
+            }
+        }
+        for _ in 0..1024 {
+            let offset=(next() as usize)&31;
+            let n=(next() as usize)%8193;
+            check(&raw[offset..offset+n]);
+        }
+        for fill in [0,0xff,0x80,0x01] {
+            raw.fill(fill);
+            for offset in [0,1,3,7,15,31] {for n in [0,1,7,8,31,32,33,64,65,1400,65535,131071] {
+                check(&raw[offset..offset+n]);
+            }}
+        }
+    }
+
+    #[test]
+    #[ignore = "release microbenchmark; run explicitly on an otherwise idle core"]
+    fn h3182_checksum_microbenchmark() {
+        use std::{hint::black_box,time::Instant};
+        let data:Vec<u8>=(0..4096usize).map(|i| (i.wrapping_mul(79)^i.rotate_left(7)) as u8).collect();
+        let count=200_000usize;
+        for n in [64,128,192,512,1200,1399,1460,1500] {
+            for round in 0..4 {
+                for swar in if round%2==0 {[false,true]}else{[true,false]} {
+                    let start=Instant::now();
+                    let mut witness=0u64;
+                    for i in 0..count {
+                        let offset=i&31;
+                        let slice=black_box(&data[offset..offset+n]);
+                        witness=witness.wrapping_add(black_box(if swar{sum_words_swar(slice)}else{sum_words_scalar(slice)}));
+                    }
+                    let elapsed=start.elapsed();
+                    eprintln!("H3182_CHECKSUM_MICRO n={} round={} swar={} calls={} ns={} ns_per_byte={} witness={}",
+                        n,round,swar,count,elapsed.as_nanos(),elapsed.as_nanos() as f64/(n*count) as f64,witness);
+                    black_box(witness);
+                }
+            }
+        }
     }
     fn check_packet(wire: &[u8]) {
         assert_eq!(oracle_cksum(&wire[..20]), 0, "IPv4 checksum");
