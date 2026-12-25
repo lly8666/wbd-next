@@ -11,8 +11,8 @@ jobs:
     timeout-minutes: 13
     runs-on: ${{ inputs.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     env:
-      PRODUCT_SOURCE: 3c2e2ad875c7d6b55084a59bba74075940fc98d0
-      BUILD_RUN: '51705219740'
+      PRODUCT_SOURCE: ae1d25e659f9785c4a2ccbb77937e85f19b0db2d
+      BUILD_RUN: '51706448676'
       ARCH: ${{ inputs.arch }}
       FLOWS: ${{ inputs.flows }}
       GE: ${{ inputs.ge }}

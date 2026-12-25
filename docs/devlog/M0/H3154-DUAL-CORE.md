@@ -25,3 +25,5 @@ ARM64 build passed on the same source and glibc 2.31. Start reverse B-A-base on 
 Native x86 51705693261/51705693072/51705693091/51705693087 and ARM 51705904608/51705904974/51705904426/51705904407 all ended red. Logs show both healthy single streams had zero helper output despite real wakes, so they failed the activation assertion. Every artifact upload also failed due to the fixture umask applying to root-owned output. Trial lines are diagnostic only. B produced rows but no large healthy win.
 
 A2 gives the same exclusive TCP owner a prefix of already authenticated TCP inputs before sealing. Use only remaining slots of the 32-input turn, max 16, after staging at least 8 outputs. Never wake an empty helper. Preserve first other packet at the existing FIFO head. Process readiness after these inputs, still no timer, M4 receipt or sealing in the worker. All other paths stay inline. Restore runner ownership only on the evidence directory at exit.
+
+A2 native build 51706448676 on ae1d25e659f9785c4a2ccbb77937e85f19b0db2d. Both targets passed 17 focused tests. Repeat the eight cases on the frozen A2 binaries with B unchanged.
