@@ -17,3 +17,5 @@ Reuse native run 51705219740, product 3c2e2ad875c7d6b55084a59bba74075940fc98d0. 
 Fixed6, down, one or two TCP flows concurrently plus 2 Mbps UDP in one tunnel. One case per Action. Healthy 24s without per-flow pace ceiling, GE20 36s at existing default pace, router impairment from before first TCP SYN (200ms each direction plus correlated 20ms jitter and 20% GE). No order comparison across hosts. x86_64 sequence base-A-B and ARM64 B-A-base. This is a screening experiment only.
 
 First x86 harness (4e166f89, 51705610276, 51705610169, 51705610320, 51705610093) rejected temporary fixture key permissions before any business. Fixed fixture creation mask 0077. No product change.
+
+ARM64 build passed on the same source and glibc 2.31. Start reverse B-A-base on native ARM.
