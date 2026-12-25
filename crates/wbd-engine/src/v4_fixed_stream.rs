@@ -203,7 +203,7 @@ struct MaxPipeline{
     close_pairs:u64,same_close_pairs:u64,deferred_turns:u64,terminal_collisions:u64,after_sources_rows:u64,
     repair_backlog_samples:[u64;4],
     staged_slots:Vec<usize>,copied_sources:u64,copied_repairs:u64,
-    wide_audit:bool,wide_staged:u64,wide_max_stage_age_ns:u64,wide_settled:u64,wide_max_settle_age_ns:u64,wide_expired_settle:u64,
+    wide_audit:bool,actor_age_audit:bool,wide_staged:u64,wide_max_stage_age_ns:u64,wide_settled:u64,wide_max_settle_age_ns:u64,wide_expired_settle:u64,
     mixed_turns:u64,kind_switches:u64,
     generated_rows:u64,expired_flight_rows:u64,
     source_workspace:[Vec<u8>;2],
@@ -218,6 +218,7 @@ impl MaxPipeline{
             repair_backlog_samples:[0;4],
             staged_slots:Vec::with_capacity(32),copied_sources:0,copied_repairs:0,
             wide_audit:cfg!(target_os="linux")&&std::env::var_os("WBD_H3193_WIDE_FIXED6").as_deref()==Some(std::ffi::OsStr::new("1")),
+            actor_age_audit:cfg!(target_os="linux")&&std::env::var_os("WBD_H3198_FEC_AGE").as_deref()==Some(std::ffi::OsStr::new("1")),
             wide_staged:0,wide_max_stage_age_ns:0,wide_settled:0,wide_max_settle_age_ns:0,wide_expired_settle:0,
             mixed_turns:0,kind_switches:0,generated_rows:0,expired_flight_rows:0,
             source_workspace:std::array::from_fn(|_|Vec::new()),
@@ -424,6 +425,14 @@ impl FixedStream {
     // Use the selected codec's ratio, not Maximum's quota for High.
     // Conservative wide eligibility: same already-live P2 Maximum profile;
     // control transitions and unfinished prior driver proofs stay on old turns.
+    // The existing P2 flights may contain real Staged proof after sealing
+    // a single ordinary M4 turn. They must be empty BEFORE that turn, not
+    // after it: actor execution does not require a fictitious settlement.
+    pub(crate) fn h3198_actor_scope(&self,before:bool)->bool{
+        !self.stopped&&self.profile==CodecProfile::Maximum&&self.prior_profile.is_none()
+            &&self.pipeline.as_ref().is_some_and(|p|p.depth==2&&(!before||p.staged_slots.is_empty()))
+    }
+    pub(crate) fn h3198_age_enabled(&self)->bool{self.pipeline.as_ref().is_some_and(|p|p.actor_age_audit)}
     pub(crate) fn h3193_wide_start(&self)->bool{
         !self.stopped&&self.profile==CodecProfile::Maximum&&self.prior_profile.is_none()
             &&self.pipeline.as_ref().is_some_and(|p|p.depth==2&&p.staged_slots.is_empty())
@@ -776,7 +785,7 @@ impl FixedStream {
                 DriverProof::NotSent=>{},
                 DriverProof::Uncertain=>f.known=false,
                 DriverProof::Staged=>{f.staged+=1;p.staged_slots.push(slot);
-                    if p.wide_audit{p.wide_staged+=1;p.wide_max_stage_age_ns=p.wide_max_stage_age_ns.max(now.0.saturating_sub(f.job.closed_at.0));}
+                    if p.wide_audit||p.actor_age_audit{p.wide_staged+=1;p.wide_max_stage_age_ns=p.wide_max_stage_age_ns.max(now.0.saturating_sub(f.job.closed_at.0));}
                 }
             }
             if let Some(w)=f.repair_window.as_mut(){w.due=now.0.saturating_add(w.spacing);}
@@ -799,7 +808,7 @@ impl FixedStream {
         for (slot,proof) in p.staged_slots.drain(..).zip(proofs.iter().copied()){
             let f=p.flights[slot].as_mut().ok_or(StreamError::Invalid)?;
             f.staged-=1;
-            if p.wide_audit {if let Some(now)=now{
+            if p.wide_audit||p.actor_age_audit {if let Some(now)=now{
                 p.wide_settled+=1;p.wide_max_settle_age_ns=p.wide_max_settle_age_ns.max(now.0.saturating_sub(f.job.closed_at.0));
                 p.wide_expired_settle+=u64::from(now.0>f.job.expire_at.0);
             }}
@@ -876,6 +885,7 @@ impl FixedStream {
             eprintln!("WBD_H3066_FIXED_REPAIR_STOP planned={} generated={} driver_copied={} expired_pending_jobs={} expired_flight_rows={} pressure_jobs={} stop_flight_rows={} stop_queued_jobs={}",
                 planned,p.generated_rows,p.copied_repairs,expired_jobs,p.expired_flight_rows,pressure_jobs,stop_rows,report.queued_jobs);
             if p.wide_audit{eprintln!("H3193_FEC_AGE staged={} stage_max_ns={} settled={} settle_max_ns={} settle_after_expiry={}",p.wide_staged,p.wide_max_stage_age_ns,p.wide_settled,p.wide_max_settle_age_ns,p.wide_expired_settle);}
+            if p.actor_age_audit{eprintln!("H3198_FEC_AGE staged={} stage_max_ns={} settled={} settle_max_ns={} settle_after_expiry={}",p.wide_staged,p.wide_max_stage_age_ns,p.wide_settled,p.wide_max_settle_age_ns,p.wide_expired_settle);}
             for f in p.flights.iter_mut().filter_map(Option::take){
                 if let Some(data)=f.prepared{data.into_workspace().fill(0)}
                 for mut row in f.rows{row.fill(0)}
@@ -1042,6 +1052,24 @@ mod tests{
         }).unwrap();
         assert_eq!((n,c),(39,39));
         assert_eq!(stream.report().classes[2].r_sent,40);
+        stream.stop();assert_eq!(stream.report().charged_bytes,0);
+    }
+    #[test]
+    fn h3198_actor_scope_allows_staged_proof_only_after_original_turn(){
+        let mut stream=FixedStream::new(6,1,1400).unwrap();
+        assert!(!stream.h3198_actor_scope(true));
+        stream.enable_max_pipeline(2).unwrap();
+        assert!(stream.h3198_actor_scope(true));
+        let mut arena=Arena::new(719,64,2048,64,256*1024).unwrap();
+        let mut src=Vec::new();
+        for i in 0..16u64{push(&mut stream,&mut arena,&vec![i as u8;1000],i*100_000,&mut src);}
+        let now=MonoNs(1_600_000);
+        let (n,c)=stream.poll_pipeline_rows(now,4,false,|_,_,_,_|DriverProof::Staged).unwrap();
+        assert_eq!((n,c),(4,0));assert!(!stream.h3198_actor_scope(true));assert!(stream.h3198_actor_scope(false));
+        assert_eq!(stream.report().classes[2].r_sent,0);
+        assert!(matches!(stream.quiescent_change(0,2,now),Err(StreamError::Busy)));
+        stream.settle_pipeline(&[DriverProof::Copied,DriverProof::NotSent,DriverProof::Copied,DriverProof::Uncertain]).unwrap();
+        assert!(stream.h3198_actor_scope(true));
         stream.stop();assert_eq!(stream.report().charged_bytes,0);
     }
     #[test]
