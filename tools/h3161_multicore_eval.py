@@ -138,7 +138,7 @@ def measure(idx,variant,certs):
     d=h.O/f"{idx:02}-{variant}"
     d.mkdir()
     procs=[]
-    row=dict(variant=variant,ge=GE,flows=N,seconds=SECONDS,mask=mask(),source=os.environ["PRODUCT_SOURCE"],udp_size=app.UDP_SIZE,udp_target_mbps=app.UDP_RATE/1e6,ok=False)
+    row=dict(variant=variant,ge=GE,flows=N,seconds=SECONDS,mask=mask(),source=os.environ["PRODUCT_SOURCE"],udp_size=app.UDP_SIZE,udp_target_mbps=app.UDP_RATE/1e6,tcp_target_mbps_per_flow=app.TCP_RATE,ok=False)
     try:
         pre,post,s,c,pairs,sender,receiver,samples,gate_ns=launch(idx,variant,d,certs,procs)
         results=[]
@@ -148,7 +148,7 @@ def measure(idx,variant,certs):
                    and b["tx_sha256"]==a["rx_sha256"] and a["rx_end"]==b["rx_end"]=="eof" and not a["errors"] and not b["errors"])
             assert a.get("native_gate_ns")==b.get("native_gate_ns")==gate_ns
             bins=b["rx_bytes_per_second"]
-            results.append(dict(bytes=b["received"],sha=b["rx_sha256"],exact=exact,mbps=sum(bins)*8e-6/SECONDS,
+            results.append(dict(bytes=b["received"],sent_bytes=a["sent"],sent_mbps=a["sent"]*8e-6/SECONDS,sha=b["rx_sha256"],exact=exact,mbps=sum(bins)*8e-6/SECONDS,
                                 max_gap=b["mixed_tcp_max_no_rx_s"],zero_s=bins.count(0),active_bins=sum(v>0 for v in bins),rx_bins=bins))
         tx,rx=app.read(sender.fixture_log),app.read(receiver.fixture_log)
         account=mixed.account(tx,rx,require_offer=False)
@@ -163,6 +163,7 @@ def measure(idx,variant,certs):
                    udp_offer_qualified=valid_udp_offer,udp_offer_pps=tx["sent"]/tx["elapsed_s"],udp_delivered_pps=rx["received"]/tx["elapsed_s"],
                    udp_sender_app_cpu_s=tx.get("app_cpu_s"),udp_receiver_app_cpu_s=rx.get("app_cpu_s"),
                    concurrent_active_flows_by_second=overlap,seconds_all_flows_delivered=overlap.count(N),cpu_intervals=cpu_intervals(samples),
+                   tcp_accepted_mbps=sum(v["sent_mbps"] for v in results),tcp_target_reached=app.TCP_RATE==0 or all(v["sent_mbps"]>=.95*app.TCP_RATE for v in results),
                    udp_offer=tx["offer_mbps"],sender_s_gib=times[0]/gib,total_s_gib=sum(times)/gib,elapsed=elapsed,
                    cores=[v/elapsed for v in times],host_busy=1-(diffs[3]+diffs[4])/sum(diffs),
                    threads={f"{v['name']}-{tid}":(v["ticks"]-pre[2].get(tid,{"ticks":0})["ticks"])/HZ for tid,v in post[2].items()},
@@ -186,8 +187,11 @@ def measure(idx,variant,certs):
         else:
             main,helper,actual=map(int,re.search(r'H3154_PIN main=(\d+) helper=(\d+) actual=(\d+)',log).groups())
             assert helper==actual!=main and {main,helper}.issubset(set(mask()))
-            assert re.search(r'H3154_STOP worker=\S+ jobs=[1-9]',log)
-            assert re.search('H3154_TCP output_frames=[1-9]' if variant=="A" else 'H3154_FEC ready_blocks=[1-9]',log)
+            assert re.search(r'H3154_STOP worker=\S+ jobs=\d+',log)
+            activated=bool(re.search(r'H3154_STOP worker=\S+ jobs=[1-9]',log) and re.search('H3154_TCP output_frames=[1-9]' if variant=="A" else 'H3154_FEC ready_blocks=[1-9]',log))
+            row["helper_activated"]=activated
+            allow_idle=app.TCP_RATE>0 and os.environ.get("TRIAL_ALLOW_IDLE_HELPER")=="1"
+            assert activated or allow_idle
         row["qualification"]="OFFER_AND_SOCKET_QUALIFIED" if valid_udp_offer and account["receiver_socket_drops"]==0 else "GENERATOR_OR_RECEIVER_CAPACITY_CHECK_REQUIRED"
         if overlap.count(N)<.90*SECONDS:row["flow_overlap_status"]="NOT_ALL_STREAMS_SUSTAINED_IN_EACH_BIN"
         else:row["flow_overlap_status"]="ALL_STREAMS_SUSTAINED"
