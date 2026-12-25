@@ -1,0 +1,3902 @@
+{
+  "source": "d7e50335a6c875b881a84ad4a7e1fe43787e373b",
+  "build": 51774068675,
+  "runs": [
+    {
+      "rep": 1,
+      "id": 51774776864,
+      "name": "H3202 next FIFO opportunity aarch64",
+      "status": "in_progress",
+      "conclusion": null
+    },
+    {
+      "rep": 1,
+      "id": 51774776894,
+      "name": "H3202 next FIFO opportunity x86_64",
+      "status": "in_progress",
+      "conclusion": null
+    },
+    {
+      "rep": 2,
+      "id": 51774782904,
+      "name": "H3202 next FIFO opportunity x86_64",
+      "status": "in_progress",
+      "conclusion": null
+    },
+    {
+      "rep": 2,
+      "id": 51774782910,
+      "name": "H3202 next FIFO opportunity aarch64",
+      "status": "in_progress",
+      "conclusion": null
+    }
+  ],
+  "artifacts": [
+    {
+      "run": 51774776864,
+      "artifacts": [
+        {
+          "id": 17844047582,
+          "name": "h3202-next-aarch64",
+          "size": 1808212
+        }
+      ]
+    },
+    {
+      "run": 51774776894,
+      "artifacts": [
+        {
+          "id": 17843843905,
+          "name": "h3202-next-x86_64",
+          "size": 1750534
+        }
+      ]
+    },
+    {
+      "run": 51774782904,
+      "artifacts": [
+        {
+          "id": 17844179555,
+          "name": "h3202-next-x86_64",
+          "size": 1856475
+        }
+      ]
+    },
+    {
+      "run": 51774782910,
+      "artifacts": [
+        {
+          "id": 17844356712,
+          "name": "h3202-next-aarch64",
+          "size": 1800038
+        }
+      ]
+    }
+  ],
+  "rows": [
+    {
+      "run": 51774776864,
+      "cpu": "Neoverse-N2",
+      "arm": "obs",
+      "scope": "eight",
+      "mbps": 513.969918,
+      "p99": 2.25055,
+      "loss": 0,
+      "offer": 1302.0794619798264,
+      "exact": true,
+      "cpu_gib": 32.49745268693622,
+      "main": 84.21052631578947,
+      "help": 62.5,
+      "main_s": 16.26,
+      "helper_s": [
+        4.63
+      ],
+      "client_busy": {
+        "cpu2": 65.14749413085639,
+        "cpu3": 65.46556122448979
+      },
+      "gates": [
+        {
+          "calls": 38530,
+          "actual_batches": 38530,
+          "actual_records": 1224095,
+          "excluded": 0,
+          "observed": 38530,
+          "scope_ok": 38530,
+          "route_pre_ok": 38526,
+          "route_post_ok": 38524,
+          "control_pre_ok": 37458,
+          "control_post_ok": 37461,
+          "pad_ok": 38530,
+          "pad_post_ok": 38530,
+          "stop_pre_ok": 38530,
+          "stop_post_ok": 38530,
+          "old_ok": 38530,
+          "credit_observed": 38530,
+          "credit_old_ok": 38530,
+          "credit_seats_sum": 9863680,
+          "credit_free_sum": 9863680,
+          "credit_spare_sum": 8639585,
+          "credit_full_prefix_ok": 2846,
+          "joint_full_prefix_ok": 2759,
+          "prefix_bytes": 22216208,
+          "prefix_pending": 0,
+          "prefix_tcp": 16000,
+          "prefix_udp": 0,
+          "old_hist": [
+            0,
+            105,
+            15,
+            20,
+            10,
+            7,
+            11,
+            8,
+            11,
+            9,
+            8,
+            7,
+            13,
+            7,
+            13,
+            10,
+            29,
+            25,
+            15,
+            8,
+            9,
+            15,
+            12,
+            7,
+            11,
+            13,
+            15,
+            10,
+            14,
+            9,
+            9,
+            5,
+            38070
+          ],
+          "prefix_hist": [
+            35684,
+            124,
+            982,
+            136,
+            599,
+            121,
+            240,
+            73,
+            103,
+            41,
+            67,
+            24,
+            39,
+            25,
+            71,
+            16,
+            20,
+            10,
+            14,
+            11,
+            7,
+            15,
+            16,
+            6,
+            9,
+            5,
+            3,
+            1,
+            15,
+            2,
+            3,
+            48
+          ],
+          "prefix_ge_8_16_31": [
+            571,
+            185,
+            48
+          ],
+          "credit_ge_8_16_31": [
+            38530,
+            38530,
+            38530
+          ],
+          "joint_ge_8_16_31": [
+            555,
+            182,
+            48
+          ],
+          "prefix_end_empty_oldflow_tokenless_unknown_invalid_duplicate_other_cap": [
+            753,
+            37729,
+            0,
+            0,
+            0,
+            0,
+            0,
+            48
+          ]
+        }
+      ],
+      "m4_s": [],
+      "ok": true,
+      "qualification": "OFFER_AND_SOCKET_QUALIFIED",
+      "socket_drops": 0,
+      "token": [
+        [
+          0,
+          686370,
+          0,
+          31298,
+          0
+        ],
+        [
+          1,
+          506436,
+          0,
+          18940,
+          0
+        ]
+      ],
+      "pins": [],
+      "stats": [],
+      "worker": [],
+      "generations": [
+        1
+      ],
+      "tx_generations": [
+        1
+      ],
+      "udp_sent": 31250,
+      "udp_missing": 0,
+      "middle_refused": {
+        "client": null,
+        "server": null
+      }
+    },
+    {
+      "run": 51774776864,
+      "cpu": "Neoverse-N2",
+      "arm": "obs",
+      "scope": "high",
+      "mbps": 160.08260266666665,
+      "p99": 4.665349,
+      "loss": 0,
+      "offer": 39062.40279972103,
+      "exact": true,
+      "cpu_gib": 53.81330543722154,
+      "main": 86.08718766613504,
+      "help": 52.35745614035088,
+      "main_s": 14.84,
+      "helper_s": [
+        0.53
+      ],
+      "client_busy": {
+        "cpu2": 44.976478494623656,
+        "cpu3": 43.98178626289226
+      },
+      "gates": [
+        {
+          "calls": 280067,
+          "actual_batches": 280067,
+          "actual_records": 1304171,
+          "excluded": 0,
+          "observed": 280067,
+          "scope_ok": 280067,
+          "route_pre_ok": 280065,
+          "route_post_ok": 280054,
+          "control_pre_ok": 280045,
+          "control_post_ok": 280049,
+          "pad_ok": 280067,
+          "pad_post_ok": 280067,
+          "stop_pre_ok": 280067,
+          "stop_post_ok": 280067,
+          "old_ok": 280067,
+          "credit_observed": 280067,
+          "credit_old_ok": 280067,
+          "credit_seats_sum": 71697152,
+          "credit_free_sum": 71697152,
+          "credit_spare_sum": 70392981,
+          "credit_full_prefix_ok": 734,
+          "joint_full_prefix_ok": 733,
+          "prefix_bytes": 28800744,
+          "prefix_pending": 0,
+          "prefix_tcp": 21207,
+          "prefix_udp": 0,
+          "old_hist": [
+            0,
+            105432,
+            81815,
+            37603,
+            17618,
+            3502,
+            1783,
+            1205,
+            1108,
+            810,
+            582,
+            510,
+            898,
+            636,
+            564,
+            596,
+            608,
+            487,
+            457,
+            436,
+            1003,
+            313,
+            330,
+            357,
+            326,
+            274,
+            265,
+            300,
+            258,
+            265,
+            233,
+            239,
+            19254
+          ],
+          "prefix_hist": [
+            279333,
+            3,
+            1,
+            2,
+            1,
+            2,
+            1,
+            1,
+            2,
+            1,
+            1,
+            0,
+            2,
+            1,
+            1,
+            0,
+            0,
+            2,
+            72,
+            4,
+            1,
+            0,
+            0,
+            2,
+            3,
+            1,
+            0,
+            2,
+            1,
+            2,
+            1,
+            624
+          ],
+          "prefix_ge_8_16_31": [
+            723,
+            715,
+            624
+          ],
+          "credit_ge_8_16_31": [
+            280067,
+            280067,
+            280067
+          ],
+          "joint_ge_8_16_31": [
+            722,
+            714,
+            623
+          ],
+          "prefix_end_empty_oldflow_tokenless_unknown_invalid_duplicate_other_cap": [
+            264923,
+            14520,
+            0,
+            0,
+            0,
+            0,
+            0,
+            624
+          ]
+        }
+      ],
+      "m4_s": [],
+      "ok": true,
+      "qualification": "OFFER_AND_SOCKET_QUALIFIED",
+      "socket_drops": 0,
+      "token": [
+        [
+          0,
+          183210,
+          0,
+          10679,
+          0
+        ],
+        [
+          1,
+          183423,
+          0,
+          10790,
+          0
+        ]
+      ],
+      "pins": [],
+      "stats": [],
+      "worker": [],
+      "generations": [
+        1
+      ],
+      "tx_generations": [
+        1
+      ],
+      "udp_sent": 937500,
+      "udp_missing": 0,
+      "middle_refused": {
+        "client": null,
+        "server": null
+      }
+    },
+    {
+      "run": 51774776864,
+      "cpu": "Neoverse-N2",
+      "arm": "obs",
+      "scope": "single",
+      "mbps": 573.838664,
+      "p99": 0.582914,
+      "loss": 0,
+      "offer": 1302.0798749549317,
+      "exact": true,
+      "cpu_gib": 24.335415729975274,
+      "main": 69.38775510204081,
+      "help": 36.458333333333336,
+      "main_s": 15.21,
+      "helper_s": [
+        0.01
+      ],
+      "client_busy": {
+        "cpu2": 51.79360403955397,
+        "cpu3": 50.7733619763695
+      },
+      "gates": [
+        {
+          "calls": 72110,
+          "actual_batches": 72110,
+          "actual_records": 1353903,
+          "excluded": 806,
+          "observed": 71304,
+          "scope_ok": 71304,
+          "route_pre_ok": 71296,
+          "route_post_ok": 71293,
+          "control_pre_ok": 71299,
+          "control_post_ok": 71304,
+          "pad_ok": 71304,
+          "pad_post_ok": 71304,
+          "stop_pre_ok": 71304,
+          "stop_post_ok": 71304,
+          "old_ok": 71304,
+          "credit_observed": 71304,
+          "credit_old_ok": 71304,
+          "credit_seats_sum": 18253824,
+          "credit_free_sum": 18253824,
+          "credit_spare_sum": 16919140,
+          "credit_full_prefix_ok": 0,
+          "joint_full_prefix_ok": 0,
+          "prefix_bytes": 0,
+          "prefix_pending": 0,
+          "prefix_tcp": 0,
+          "prefix_udp": 0,
+          "old_hist": [
+            0,
+            19071,
+            5,
+            2,
+            8,
+            17,
+            2,
+            1,
+            1,
+            0,
+            2,
+            0,
+            3,
+            2,
+            1,
+            0,
+            1,
+            1755,
+            13107,
+            11122,
+            16,
+            3,
+            2,
+            0,
+            1,
+            1,
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            26180
+          ],
+          "prefix_hist": [
+            71304,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "prefix_ge_8_16_31": [
+            0,
+            0,
+            0
+          ],
+          "credit_ge_8_16_31": [
+            71304,
+            71304,
+            71304
+          ],
+          "joint_ge_8_16_31": [
+            0,
+            0,
+            0
+          ],
+          "prefix_end_empty_oldflow_tokenless_unknown_invalid_duplicate_other_cap": [
+            71265,
+            39,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      ],
+      "m4_s": [],
+      "ok": true,
+      "qualification": "OFFER_AND_SOCKET_QUALIFIED",
+      "socket_drops": 0,
+      "token": [
+        [
+          0,
+          1322643,
+          0,
+          79485,
+          0
+        ],
+        [
+          1,
+          0,
+          0,
+          0,
+          0
+        ]
+      ],
+      "pins": [],
+      "stats": [],
+      "worker": [],
+      "generations": [
+        1
+      ],
+      "tx_generations": [
+        1
+      ],
+      "udp_sent": 31250,
+      "udp_missing": 0,
+      "middle_refused": {
+        "client": null,
+        "server": null
+      }
+    },
+    {
+      "run": 51774776864,
+      "cpu": "Neoverse-N2",
+      "arm": "obs",
+      "scope": "sixteen",
+      "mbps": 445.0325443333333,
+      "p99": 4.510976,
+      "loss": 0,
+      "offer": 1302.0750387898177,
+      "exact": true,
+      "cpu_gib": 35.82104551310466,
+      "main": 86.52813573883162,
+      "help": 67.19484882418813,
+      "main_s": 15.5,
+      "helper_s": [
+        4.98
+      ],
+      "client_busy": {
+        "cpu2": 68.36734693877551,
+        "cpu3": 68.55867346938776
+      },
+      "gates": [
+        {
+          "calls": 35338,
+          "actual_batches": 35338,
+          "actual_records": 1111486,
+          "excluded": 0,
+          "observed": 35338,
+          "scope_ok": 35338,
+          "route_pre_ok": 35336,
+          "route_post_ok": 35325,
+          "control_pre_ok": 34617,
+          "control_post_ok": 34623,
+          "pad_ok": 35338,
+          "pad_post_ok": 35338,
+          "stop_pre_ok": 35338,
+          "stop_post_ok": 35338,
+          "old_ok": 35338,
+          "credit_observed": 35338,
+          "credit_old_ok": 35338,
+          "credit_seats_sum": 9046528,
+          "credit_free_sum": 9046528,
+          "credit_spare_sum": 7935042,
+          "credit_full_prefix_ok": 5192,
+          "joint_full_prefix_ok": 5072,
+          "prefix_bytes": 29915856,
+          "prefix_pending": 0,
+          "prefix_tcp": 21548,
+          "prefix_udp": 0,
+          "old_hist": [
+            0,
+            141,
+            38,
+            101,
+            48,
+            51,
+            51,
+            32,
+            32,
+            28,
+            25,
+            23,
+            22,
+            17,
+            17,
+            20,
+            19,
+            19,
+            22,
+            18,
+            14,
+            10,
+            19,
+            11,
+            13,
+            13,
+            16,
+            13,
+            15,
+            12,
+            12,
+            15,
+            34451
+          ],
+          "prefix_hist": [
+            30146,
+            528,
+            1998,
+            382,
+            888,
+            220,
+            460,
+            133,
+            203,
+            60,
+            90,
+            26,
+            31,
+            15,
+            15,
+            11,
+            10,
+            7,
+            10,
+            12,
+            7,
+            6,
+            9,
+            3,
+            3,
+            6,
+            1,
+            4,
+            2,
+            0,
+            1,
+            51
+          ],
+          "prefix_ge_8_16_31": [
+            583,
+            132,
+            51
+          ],
+          "credit_ge_8_16_31": [
+            35338,
+            35338,
+            35338
+          ],
+          "joint_ge_8_16_31": [
+            568,
+            132,
+            51
+          ],
+          "prefix_end_empty_oldflow_tokenless_unknown_invalid_duplicate_other_cap": [
+            1019,
+            34267,
+            1,
+            0,
+            0,
+            0,
+            0,
+            51
+          ]
+        }
+      ],
+      "m4_s": [],
+      "ok": true,
+      "qualification": "OFFER_AND_SOCKET_QUALIFIED",
+      "socket_drops": 0,
+      "token": [
+        [
+          0,
+          468887,
+          0,
+          31511,
+          0
+        ],
+        [
+          1,
+          611278,
+          0,
+          38739,
+          0
+        ]
+      ],
+      "pins": [],
+      "stats": [],
+      "worker": [],
+      "generations": [
+        1
+      ],
+      "tx_generations": [
+        1
+      ],
+      "udp_sent": 31250,
+      "udp_missing": 0,
+      "middle_refused": {
+        "client": null,
+        "server": null
+      }
+    },
+    {
+      "run": 51774776864,
+      "cpu": "Neoverse-N2",
+      "arm": "ref",
+      "scope": "eight",
+      "mbps": 495.1589256666666,
+      "p99": 2.164222,
+      "loss": 0,
+      "offer": 1302.0732041261072,
+      "exact": true,
+      "cpu_gib": 33.77798516239114,
+      "main": 82.6530612244898,
+      "help": 64.58333333333333,
+      "main_s": 16.07,
+      "helper_s": [
+        4.95
+      ],
+      "client_busy": {
+        "cpu2": 65.80219072164948,
+        "cpu3": 65.44407894736842
+      },
+      "gates": [],
+      "m4_s": [],
+      "ok": true,
+      "qualification": "OFFER_AND_SOCKET_QUALIFIED",
+      "socket_drops": 0,
+      "token": [
+        [
+          0,
+          649170,
+          0,
+          20843,
+          0
+        ],
+        [
+          1,
+          497155,
+          0,
+          19152,
+          0
+        ]
+      ],
+      "pins": [],
+      "stats": [],
+      "worker": [],
+      "generations": [
+        1
+      ],
+      "tx_generations": [
+        1
+      ],
+      "udp_sent": 31250,
+      "udp_missing": 0,
+      "middle_refused": {
+        "client": null,
+        "server": null
+      }
+    },
+    {
+      "run": 51774776864,
+      "cpu": "Neoverse-N2",
+      "arm": "ref",
+      "scope": "high",
+      "mbps": 160.08260266666665,
+      "p99": 4.585766,
+      "loss": 0,
+      "offer": 39062.16722202993,
+      "exact": true,
+      "cpu_gib": 53.797152237259084,
+      "main": 84.6938775510204,
+      "help": 52.40219629375429,
+      "main_s": 14.73,
+      "helper_s": [
+        0.62
+      ],
+      "client_busy": {
+        "cpu2": 45.08055853920516,
+        "cpu3": 43.45799517438035
+      },
+      "gates": [],
+      "m4_s": [],
+      "ok": true,
+      "qualification": "OFFER_AND_SOCKET_QUALIFIED",
+      "socket_drops": 0,
+      "token": [
+        [
+          0,
+          183354,
+          0,
+          11550,
+          0
+        ],
+        [
+          1,
+          183397,
+          0,
+          10567,
+          0
+        ]
+      ],
+      "pins": [],
+      "stats": [],
+      "worker": [],
+      "generations": [
+        1
+      ],
+      "tx_generations": [
+        1
+      ],
+      "udp_sent": 937493,
+      "udp_missing": 0,
+      "middle_refused": {
+        "client": null,
+        "server": null
+      }
+    },
+    {
+      "run": 51774776864,
+      "cpu": "Neoverse-N2",
+      "arm": "ref",
+      "scope": "single",
+      "mbps": 573.8323893333333,
+      "p99": 0.610899,
+      "loss": 0,
+      "offer": 1302.0798372489694,
+      "exact": true,
+      "cpu_gib": 24.347806471181983,
+      "main": 69.47368421052632,
+      "help": 37.373905332003105,
+      "main_s": 15.26,
+      "helper_s": [
+        0.02
+      ],
+      "client_busy": {
+        "cpu2": 51.546391752577314,
+        "cpu3": 51.546391752577314
+      },
+      "gates": [],
+      "m4_s": [],
+      "ok": true,
+      "qualification": "OFFER_AND_SOCKET_QUALIFIED",
+      "socket_drops": 0,
+      "token": [
+        [
+          0,
+          1324474,
+          0,
+          79481,
+          0
+        ],
+        [
+          1,
+          0,
+          0,
+          0,
+          0
+        ]
+      ],
+      "pins": [],
+      "stats": [],
+      "worker": [],
+      "generations": [
+        1
+      ],
+      "tx_generations": [
+        1
+      ],
+      "udp_sent": 31250,
+      "udp_missing": 0,
+      "middle_refused": {
+        "client": null,
+        "server": null
+      }
+    },
+    {
+      "run": 51774776864,
+      "cpu": "Neoverse-N2",
+      "arm": "ref",
+      "scope": "sixteen",
+      "mbps": 432.4571526666667,
+      "p99": 2.098898,
+      "loss": 0,
+      "offer": 1302.0799387024274,
+      "exact": true,
+      "cpu_gib": 36.52229912850445,
+      "main": 85.56701030927836,
+      "help": 66.66666666666667,
+      "main_s": 15.31,
+      "helper_s": [
+        5.07
+      ],
+      "client_busy": {
+        "cpu2": 67.51185322613894,
+        "cpu3": 68.5271078128221
+      },
+      "gates": [],
+      "m4_s": [],
+      "ok": true,
+      "qualification": "OFFER_AND_SOCKET_QUALIFIED",
+      "socket_drops": 0,
+      "token": [
+        [
+          0,
+          566226,
+          0,
+          32275,
+          0
+        ],
+        [
+          1,
+          484673,
+          0,
+          31557,
+          0
+        ]
+      ],
+      "pins": [],
+      "stats": [],
+      "worker": [],
+      "generations": [
+        1
+      ],
+      "tx_generations": [
+        1
+      ],
+      "udp_sent": 31250,
+      "udp_missing": 0,
+      "middle_refused": {
+        "client": null,
+        "server": null
+      }
+    },
+    {
+      "run": 51774776894,
+      "cpu": "Intel(R) Xeon(R) 6975P-C",
+      "arm": "obs",
+      "scope": "eight",
+      "mbps": 816.278241,
+      "p99": 1.074273,
+      "loss": 0,
+      "offer": 1302.0798719710074,
+      "exact": true,
+      "cpu_gib": 23.46603669079208,
+      "main": 87.5,
+      "help": 67.74193548387098,
+      "main_s": 18.27,
+      "helper_s": [
+        4.65
+      ],
+      "client_busy": {
+        "cpu2": 73.84809593940669,
+        "cpu3": 73.82127192982456
+      },
+      "gates": [
+        {
+          "calls": 60107,
+          "actual_batches": 60107,
+          "actual_records": 1899458,
+          "excluded": 0,
+          "observed": 60107,
+          "scope_ok": 60107,
+          "route_pre_ok": 60106,
+          "route_post_ok": 60099,
+          "control_pre_ok": 58436,
+          "control_post_ok": 58440,
+          "pad_ok": 60107,
+          "pad_post_ok": 60107,
+          "stop_pre_ok": 60107,
+          "stop_post_ok": 60107,
+          "old_ok": 60107,
+          "credit_observed": 60107,
+          "credit_old_ok": 60107,
+          "credit_seats_sum": 15387392,
+          "credit_free_sum": 15387392,
+          "credit_spare_sum": 13487934,
+          "credit_full_prefix_ok": 3979,
+          "joint_full_prefix_ok": 3863,
+          "prefix_bytes": 30183339,
+          "prefix_pending": 0,
+          "prefix_tcp": 21734,
+          "prefix_udp": 0,
+          "old_hist": [
+            0,
+            233,
+            26,
+            6,
+            27,
+            13,
+            16,
+            8,
+            16,
+            4,
+            6,
+            4,
+            23,
+            8,
+            52,
+            13,
+            454,
+            180,
+            42,
+            17,
+            17,
+            11,
+            9,
+            2,
+            11,
+            9,
+            10,
+            10,
+            16,
+            11,
+            12,
+            17,
+            58824
+          ],
+          "prefix_hist": [
+            56128,
+            119,
+            1396,
+            97,
+            1044,
+            97,
+            388,
+            69,
+            193,
+            52,
+            101,
+            35,
+            69,
+            17,
+            51,
+            18,
+            43,
+            11,
+            12,
+            10,
+            16,
+            2,
+            13,
+            3,
+            9,
+            4,
+            8,
+            4,
+            9,
+            4,
+            13,
+            72
+          ],
+          "prefix_ge_8_16_31": [
+            769,
+            233,
+            72
+          ],
+          "credit_ge_8_16_31": [
+            60107,
+            60107,
+            60107
+          ],
+          "joint_ge_8_16_31": [
+            745,
+            231,
+            72
+          ],
+          "prefix_end_empty_oldflow_tokenless_unknown_invalid_duplicate_other_cap": [
+            1583,
+            58452,
+            0,
+            0,
+            0,
+            0,
+            0,
+            72
+          ]
+        }
+      ],
+      "m4_s": [],
+      "ok": true,
+      "qualification": "OFFER_AND_SOCKET_QUALIFIED",
+      "socket_drops": 0,
+      "token": [
+        [
+          0,
+          925110,
+          0,
+          35266,
+          0
+        ],
+        [
+          1,
+          943061,
+          0,
+          35616,
+          0
+        ]
+      ],
+      "pins": [],
+      "stats": [],
+      "worker": [],
+      "generations": [
+        1
+      ],
+      "tx_generations": [
+        1
+      ],
+      "udp_sent": 31250,
+      "udp_missing": 0,
+      "middle_refused": {
+        "client": null,
+        "server": null
+      }
+    },
+    {
+      "run": 51774776894,
+      "cpu": "Intel(R) Xeon(R) 6975P-C",
+      "arm": "obs",
+      "scope": "high",
+      "mbps": 160.08260266666665,
+      "p99": 2.068762,
+      "loss": 0,
+      "offer": 39062.40470868802,
+      "exact": true,
+      "cpu_gib": 39.30699150456663,
+      "main": 54.639175257731964,
+      "help": 33.333333333333336,
+      "main_s": 9.62,
+      "helper_s": [
+        0.21
+      ],
+      "client_busy": {
+        "cpu2": 34.921612541993284,
+        "cpu3": 35.483870967741936
+      },
+      "gates": [
+        {
+          "calls": 287518,
+          "actual_batches": 287518,
+          "actual_records": 1304515,
+          "excluded": 0,
+          "observed": 287518,
+          "scope_ok": 287518,
+          "route_pre_ok": 287516,
+          "route_post_ok": 287513,
+          "control_pre_ok": 287505,
+          "control_post_ok": 287508,
+          "pad_ok": 287518,
+          "pad_post_ok": 287518,
+          "stop_pre_ok": 287518,
+          "stop_post_ok": 287518,
+          "old_ok": 287518,
+          "credit_observed": 287518,
+          "credit_old_ok": 287518,
+          "credit_seats_sum": 73604608,
+          "credit_free_sum": 73604608,
+          "credit_spare_sum": 72300093,
+          "credit_full_prefix_ok": 680,
+          "joint_full_prefix_ok": 679,
+          "prefix_bytes": 25556505,
+          "prefix_pending": 0,
+          "prefix_tcp": 18814,
+          "prefix_udp": 0,
+          "old_hist": [
+            0,
+            55359,
+            57837,
+            46675,
+            96383,
+            11545,
+            694,
+            396,
+            349,
+            207,
+            109,
+            100,
+            300,
+            199,
+            185,
+            184,
+            221,
+            128,
+            111,
+            190,
+            465,
+            91,
+            73,
+            71,
+            53,
+            42,
+            43,
+            32,
+            29,
+            46,
+            52,
+            66,
+            15283
+          ],
+          "prefix_hist": [
+            286838,
+            0,
+            4,
+            4,
+            37,
+            4,
+            1,
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            2,
+            1,
+            0,
+            60,
+            0,
+            0,
+            1,
+            1,
+            0,
+            0,
+            1,
+            5,
+            1,
+            0,
+            2,
+            1,
+            554
+          ],
+          "prefix_ge_8_16_31": [
+            629,
+            627,
+            554
+          ],
+          "credit_ge_8_16_31": [
+            287518,
+            287518,
+            287518
+          ],
+          "joint_ge_8_16_31": [
+            628,
+            626,
+            553
+          ],
+          "prefix_end_empty_oldflow_tokenless_unknown_invalid_duplicate_other_cap": [
+            272653,
+            14311,
+            0,
+            0,
+            0,
+            0,
+            0,
+            554
+          ]
+        }
+      ],
+      "m4_s": [],
+      "ok": true,
+      "qualification": "OFFER_AND_SOCKET_QUALIFIED",
+      "socket_drops": 0,
+      "token": [
+        [
+          0,
+          183240,
+          0,
+          10915,
+          0
+        ],
+        [
+          1,
+          183740,
+          0,
+          10062,
+          0
+        ]
+      ],
+      "pins": [],
+      "stats": [],
+      "worker": [],
+      "generations": [
+        1
+      ],
+      "tx_generations": [
+        1
+      ],
+      "udp_sent": 937498,
+      "udp_missing": 0,
+      "middle_refused": {
+        "client": null,
+        "server": null
+      }
+    },
+    {
+      "run": 51774776894,
+      "cpu": "Intel(R) Xeon(R) 6975P-C",
+      "arm": "obs",
+      "scope": "single",
+      "mbps": 573.4113653333333,
+      "p99": 0.4614,
+      "loss": 0,
+      "offer": 1302.0802080695676,
+      "exact": true,
+      "cpu_gib": 17.012963343437633,
+      "main": 47.395550732501356,
+      "help": 23.469387755102044,
+      "main_s": 10.63,
+      "helper_s": [
+        0.01
+      ],
+      "client_busy": {
+        "cpu2": 34.51865594722737,
+        "cpu3": 36.36363636363637
+      },
+      "gates": [
+        {
+          "calls": 77238,
+          "actual_batches": 77238,
+          "actual_records": 1350632,
+          "excluded": 817,
+          "observed": 76421,
+          "scope_ok": 76421,
+          "route_pre_ok": 76419,
+          "route_post_ok": 76418,
+          "control_pre_ok": 76415,
+          "control_post_ok": 76420,
+          "pad_ok": 76421,
+          "pad_post_ok": 76421,
+          "stop_pre_ok": 76421,
+          "stop_post_ok": 76421,
+          "old_ok": 76421,
+          "credit_observed": 76421,
+          "credit_old_ok": 76421,
+          "credit_seats_sum": 19563776,
+          "credit_free_sum": 19563776,
+          "credit_spare_sum": 18229531,
+          "credit_full_prefix_ok": 0,
+          "joint_full_prefix_ok": 0,
+          "prefix_bytes": 0,
+          "prefix_pending": 0,
+          "prefix_tcp": 0,
+          "prefix_udp": 0,
+          "old_hist": [
+            0,
+            22517,
+            68,
+            1,
+            1916,
+            101,
+            1,
+            1,
+            3,
+            1,
+            2,
+            1,
+            2,
+            1,
+            1,
+            2,
+            2,
+            3041,
+            15742,
+            6715,
+            83,
+            5,
+            2,
+            1,
+            2,
+            0,
+            0,
+            0,
+            1,
+            1,
+            0,
+            1,
+            26207
+          ],
+          "prefix_hist": [
+            76421,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "prefix_ge_8_16_31": [
+            0,
+            0,
+            0
+          ],
+          "credit_ge_8_16_31": [
+            76421,
+            76421,
+            76421
+          ],
+          "joint_ge_8_16_31": [
+            0,
+            0,
+            0
+          ],
+          "prefix_end_empty_oldflow_tokenless_unknown_invalid_duplicate_other_cap": [
+            76399,
+            22,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      ],
+      "m4_s": [],
+      "ok": true,
+      "qualification": "OFFER_AND_SOCKET_QUALIFIED",
+      "socket_drops": 0,
+      "token": [
+        [
+          0,
+          1319372,
+          0,
+          83013,
+          0
+        ],
+        [
+          1,
+          0,
+          0,
+          0,
+          0
+        ]
+      ],
+      "pins": [],
+      "stats": [],
+      "worker": [],
+      "generations": [
+        1
+      ],
+      "tx_generations": [
+        1
+      ],
+      "udp_sent": 31250,
+      "udp_missing": 0,
+      "middle_refused": {
+        "client": null,
+        "server": null
+      }
+    },
+    {
+      "run": 51774776894,
+      "cpu": "Intel(R) Xeon(R) 6975P-C",
+      "arm": "obs",
+      "scope": "sixteen",
+      "mbps": 745.2011836666667,
+      "p99": 2.168076,
+      "loss": 0,
+      "offer": 1302.0792050369594,
+      "exact": true,
+      "cpu_gib": 24.829816824051694,
+      "main": 86.93434343434345,
+      "help": 69.47368421052632,
+      "main_s": 18.1,
+      "helper_s": [
+        4.62
+      ],
+      "client_busy": {
+        "cpu2": 73.82127192982456,
+        "cpu3": 74.22406462585033
+      },
+      "gates": [
+        {
+          "calls": 56084,
+          "actual_batches": 56084,
+          "actual_records": 1783928,
+          "excluded": 0,
+          "observed": 56084,
+          "scope_ok": 56084,
+          "route_pre_ok": 56082,
+          "route_post_ok": 56072,
+          "control_pre_ok": 54214,
+          "control_post_ok": 54218,
+          "pad_ok": 56084,
+          "pad_post_ok": 56084,
+          "stop_pre_ok": 56084,
+          "stop_post_ok": 56084,
+          "old_ok": 56084,
+          "credit_observed": 56084,
+          "credit_old_ok": 56084,
+          "credit_seats_sum": 14357504,
+          "credit_free_sum": 14357504,
+          "credit_spare_sum": 12573576,
+          "credit_full_prefix_ok": 8873,
+          "joint_full_prefix_ok": 8583,
+          "prefix_bytes": 63907654,
+          "prefix_pending": 0,
+          "prefix_tcp": 46021,
+          "prefix_udp": 0,
+          "old_hist": [
+            0,
+            132,
+            27,
+            17,
+            14,
+            17,
+            12,
+            14,
+            16,
+            15,
+            13,
+            14,
+            15,
+            13,
+            19,
+            10,
+            10,
+            13,
+            11,
+            10,
+            19,
+            10,
+            8,
+            6,
+            12,
+            5,
+            14,
+            7,
+            14,
+            12,
+            12,
+            7,
+            55566
+          ],
+          "prefix_hist": [
+            47211,
+            547,
+            2810,
+            581,
+            1823,
+            364,
+            878,
+            217,
+            483,
+            162,
+            241,
+            87,
+            120,
+            56,
+            59,
+            36,
+            49,
+            20,
+            40,
+            18,
+            15,
+            15,
+            21,
+            11,
+            16,
+            15,
+            9,
+            8,
+            11,
+            14,
+            7,
+            140
+          ],
+          "prefix_ge_8_16_31": [
+            1653,
+            409,
+            140
+          ],
+          "credit_ge_8_16_31": [
+            56084,
+            56084,
+            56084
+          ],
+          "joint_ge_8_16_31": [
+            1606,
+            405,
+            139
+          ],
+          "prefix_end_empty_oldflow_tokenless_unknown_invalid_duplicate_other_cap": [
+            814,
+            55126,
+            4,
+            0,
+            0,
+            0,
+            0,
+            140
+          ]
+        }
+      ],
+      "m4_s": [],
+      "ok": true,
+      "qualification": "OFFER_AND_SOCKET_QUALIFIED",
+      "socket_drops": 0,
+      "token": [
+        [
+          0,
+          950767,
+          0,
+          78422,
+          0
+        ],
+        [
+          1,
+          801841,
+          0,
+          60197,
+          0
+        ]
+      ],
+      "pins": [],
+      "stats": [],
+      "worker": [],
+      "generations": [
+        1
+      ],
+      "tx_generations": [
+        1
+      ],
+      "udp_sent": 31250,
+      "udp_missing": 0,
+      "middle_refused": {
+        "client": null,
+        "server": null
+      }
+    },
+    {
+      "run": 51774776894,
+      "cpu": "Intel(R) Xeon(R) 6975P-C",
+      "arm": "ref",
+      "scope": "eight",
+      "mbps": 817.1183226666666,
+      "p99": 1.417381,
+      "loss": 0,
+      "offer": 1302.0796845262837,
+      "exact": true,
+      "cpu_gib": 23.474488994538444,
+      "main": 86.5979381443299,
+      "help": 69.0721649484536,
+      "main_s": 18.37,
+      "helper_s": [
+        4.48
+      ],
+      "client_busy": {
+        "cpu2": 75.75757575757575,
+        "cpu3": 74.74747474747474
+      },
+      "gates": [],
+      "m4_s": [],
+      "ok": true,
+      "qualification": "OFFER_AND_SOCKET_QUALIFIED",
+      "socket_drops": 0,
+      "token": [
+        [
+          0,
+          946026,
+          0,
+          36401,
+          0
+        ],
+        [
+          1,
+          925574,
+          0,
+          36265,
+          0
+        ]
+      ],
+      "pins": [],
+      "stats": [],
+      "worker": [],
+      "generations": [
+        1
+      ],
+      "tx_generations": [
+        1
+      ],
+      "udp_sent": 31250,
+      "udp_missing": 0,
+      "middle_refused": {
+        "client": null,
+        "server": null
+      }
+    },
+    {
+      "run": 51774776894,
+      "cpu": "Intel(R) Xeon(R) 6975P-C",
+      "arm": "ref",
+      "scope": "high",
+      "mbps": 160.08260266666665,
+      "p99": 2.123974,
+      "loss": 0,
+      "offer": 39062.40465507901,
+      "exact": true,
+      "cpu_gib": 39.453344501345384,
+      "main": 53.965053763440864,
+      "help": 33.333333333333336,
+      "main_s": 9.47,
+      "helper_s": [
+        0.31
+      ],
+      "client_busy": {
+        "cpu2": 35.1063829787234,
+        "cpu3": 35.86956521739131
+      },
+      "gates": [],
+      "m4_s": [],
+      "ok": true,
+      "qualification": "OFFER_AND_SOCKET_QUALIFIED",
+      "socket_drops": 0,
+      "token": [
+        [
+          0,
+          183511,
+          0,
+          10440,
+          0
+        ],
+        [
+          1,
+          183209,
+          0,
+          10755,
+          0
+        ]
+      ],
+      "pins": [],
+      "stats": [],
+      "worker": [],
+      "generations": [
+        1
+      ],
+      "tx_generations": [
+        1
+      ],
+      "udp_sent": 937499,
+      "udp_missing": 0,
+      "middle_refused": {
+        "client": null,
+        "server": null
+      }
+    },
+    {
+      "run": 51774776894,
+      "cpu": "Intel(R) Xeon(R) 6975P-C",
+      "arm": "ref",
+      "scope": "single",
+      "mbps": 573.8309413333333,
+      "p99": 0.403985,
+      "loss": 0,
+      "offer": 1302.0801586991468,
+      "exact": true,
+      "cpu_gib": 16.950533970777073,
+      "main": 47.93792517006803,
+      "help": 23.07490006311803,
+      "main_s": 10.63,
+      "helper_s": [
+        0.01
+      ],
+      "client_busy": {
+        "cpu2": 35.051546391752574,
+        "cpu3": 35.75187969924812
+      },
+      "gates": [],
+      "m4_s": [],
+      "ok": true,
+      "qualification": "OFFER_AND_SOCKET_QUALIFIED",
+      "socket_drops": 0,
+      "token": [
+        [
+          0,
+          1320395,
+          0,
+          79474,
+          0
+        ],
+        [
+          1,
+          0,
+          0,
+          0,
+          0
+        ]
+      ],
+      "pins": [],
+      "stats": [],
+      "worker": [],
+      "generations": [
+        1
+      ],
+      "tx_generations": [
+        1
+      ],
+      "udp_sent": 31250,
+      "udp_missing": 0,
+      "middle_refused": {
+        "client": null,
+        "server": null
+      }
+    },
+    {
+      "run": 51774776894,
+      "cpu": "Intel(R) Xeon(R) 6975P-C",
+      "arm": "ref",
+      "scope": "sixteen",
+      "mbps": 751.281783,
+      "p99": 1.355466,
+      "loss": 0,
+      "offer": 1302.077106746356,
+      "exact": true,
+      "cpu_gib": 24.44841604672507,
+      "main": 87.62886597938144,
+      "help": 68.9110824742268,
+      "main_s": 17.82,
+      "helper_s": [
+        4.88
+      ],
+      "client_busy": {
+        "cpu2": 73.60338074623789,
+        "cpu3": 73.19302721088435
+      },
+      "gates": [],
+      "m4_s": [],
+      "ok": true,
+      "qualification": "OFFER_AND_SOCKET_QUALIFIED",
+      "socket_drops": 0,
+      "token": [
+        [
+          0,
+          879563,
+          0,
+          71462,
+          0
+        ],
+        [
+          1,
+          887350,
+          0,
+          74059,
+          0
+        ]
+      ],
+      "pins": [],
+      "stats": [],
+      "worker": [],
+      "generations": [
+        1
+      ],
+      "tx_generations": [
+        1
+      ],
+      "udp_sent": 31250,
+      "udp_missing": 0,
+      "middle_refused": {
+        "client": null,
+        "server": null
+      }
+    },
+    {
+      "run": 51774782904,
+      "cpu": "AMD EPYC 9V45 96-Core Processor",
+      "arm": "obs",
+      "scope": "eight",
+      "mbps": 663.7208776666666,
+      "p99": 2.937824,
+      "loss": 0,
+      "offer": 1302.0800029382044,
+      "exact": true,
+      "cpu_gib": 30.032169772026094,
+      "main": 86.5979381443299,
+      "help": 69.68307866440294,
+      "main_s": 19.24,
+      "helper_s": [
+        4.01
+      ],
+      "client_busy": {
+        "cpu1": 68.3859875349237,
+        "cpu3": 76.65979381443299
+      },
+      "gates": [
+        {
+          "calls": 49321,
+          "actual_batches": 49321,
+          "actual_records": 1558533,
+          "excluded": 0,
+          "observed": 49321,
+          "scope_ok": 49321,
+          "route_pre_ok": 49320,
+          "route_post_ok": 49309,
+          "control_pre_ok": 48324,
+          "control_post_ok": 48329,
+          "pad_ok": 49321,
+          "pad_post_ok": 49321,
+          "stop_pre_ok": 49321,
+          "stop_post_ok": 49321,
+          "old_ok": 49321,
+          "credit_observed": 49321,
+          "credit_old_ok": 49321,
+          "credit_seats_sum": 12626176,
+          "credit_free_sum": 12626176,
+          "credit_spare_sum": 11067643,
+          "credit_full_prefix_ok": 3551,
+          "joint_full_prefix_ok": 3492,
+          "prefix_bytes": 26520471,
+          "prefix_pending": 0,
+          "prefix_tcp": 19096,
+          "prefix_udp": 0,
+          "old_hist": [
+            0,
+            181,
+            29,
+            15,
+            17,
+            13,
+            19,
+            12,
+            29,
+            11,
+            28,
+            18,
+            35,
+            20,
+            43,
+            32,
+            97,
+            109,
+            65,
+            34,
+            34,
+            33,
+            43,
+            32,
+            27,
+            20,
+            16,
+            18,
+            33,
+            29,
+            26,
+            20,
+            48183
+          ],
+          "prefix_hist": [
+            45770,
+            203,
+            1299,
+            134,
+            795,
+            106,
+            279,
+            58,
+            152,
+            59,
+            69,
+            23,
+            52,
+            19,
+            31,
+            25,
+            28,
+            16,
+            31,
+            16,
+            15,
+            10,
+            9,
+            8,
+            13,
+            8,
+            13,
+            5,
+            12,
+            6,
+            3,
+            54
+          ],
+          "prefix_ge_8_16_31": [
+            677,
+            247,
+            54
+          ],
+          "credit_ge_8_16_31": [
+            49321,
+            49321,
+            49321
+          ],
+          "joint_ge_8_16_31": [
+            664,
+            242,
+            53
+          ],
+          "prefix_end_empty_oldflow_tokenless_unknown_invalid_duplicate_other_cap": [
+            1387,
+            47876,
+            4,
+            0,
+            0,
+            0,
+            0,
+            54
+          ]
+        }
+      ],
+      "m4_s": [],
+      "ok": true,
+      "qualification": "OFFER_AND_SOCKET_QUALIFIED",
+      "socket_drops": 0,
+      "token": [
+        [
+          0,
+          850369,
+          0,
+          40947,
+          0
+        ],
+        [
+          1,
+          676874,
+          0,
+          26829,
+          0
+        ]
+      ],
+      "pins": [],
+      "stats": [],
+      "worker": [],
+      "generations": [
+        1
+      ],
+      "tx_generations": [
+        1
+      ],
+      "udp_sent": 31250,
+      "udp_missing": 0,
+      "middle_refused": {
+        "client": null,
+        "server": null
+      }
+    },
+    {
+      "run": 51774782904,
+      "cpu": "AMD EPYC 9V45 96-Core Processor",
+      "arm": "obs",
+      "scope": "high",
+      "mbps": 160.08260266666665,
+      "p99": 3.884936,
+      "loss": 0,
+      "offer": 39062.405792669466,
+      "exact": true,
+      "cpu_gib": 53.82959945391624,
+      "main": 78.94736842105263,
+      "help": 44.69413233458177,
+      "main_s": 14.57,
+      "helper_s": [
+        0.37
+      ],
+      "client_busy": {
+        "cpu1": 43.244506778868626,
+        "cpu3": 40.75977785655205
+      },
+      "gates": [
+        {
+          "calls": 339346,
+          "actual_batches": 339346,
+          "actual_records": 1305525,
+          "excluded": 0,
+          "observed": 339346,
+          "scope_ok": 339346,
+          "route_pre_ok": 339343,
+          "route_post_ok": 339334,
+          "control_pre_ok": 339342,
+          "control_post_ok": 339346,
+          "pad_ok": 339346,
+          "pad_post_ok": 339346,
+          "stop_pre_ok": 339346,
+          "stop_post_ok": 339346,
+          "old_ok": 339346,
+          "credit_observed": 339346,
+          "credit_old_ok": 339346,
+          "credit_seats_sum": 86872576,
+          "credit_free_sum": 86872576,
+          "credit_spare_sum": 85567051,
+          "credit_full_prefix_ok": 534,
+          "joint_full_prefix_ok": 534,
+          "prefix_bytes": 20780748,
+          "prefix_pending": 0,
+          "prefix_tcp": 15322,
+          "prefix_udp": 0,
+          "old_hist": [
+            0,
+            71088,
+            191080,
+            17473,
+            34149,
+            1723,
+            561,
+            365,
+            268,
+            180,
+            122,
+            107,
+            569,
+            322,
+            349,
+            355,
+            465,
+            250,
+            206,
+            275,
+            868,
+            204,
+            209,
+            154,
+            182,
+            149,
+            118,
+            144,
+            131,
+            119,
+            124,
+            139,
+            16898
+          ],
+          "prefix_hist": [
+            338812,
+            2,
+            1,
+            1,
+            0,
+            1,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            1,
+            0,
+            2,
+            3,
+            56,
+            2,
+            2,
+            2,
+            8,
+            1,
+            3,
+            6,
+            2,
+            3,
+            1,
+            0,
+            1,
+            434
+          ],
+          "prefix_ge_8_16_31": [
+            528,
+            526,
+            434
+          ],
+          "credit_ge_8_16_31": [
+            339346,
+            339346,
+            339346
+          ],
+          "joint_ge_8_16_31": [
+            528,
+            526,
+            434
+          ],
+          "prefix_end_empty_oldflow_tokenless_unknown_invalid_duplicate_other_cap": [
+            324200,
+            14712,
+            0,
+            0,
+            0,
+            0,
+            0,
+            434
+          ]
+        }
+      ],
+      "m4_s": [],
+      "ok": true,
+      "qualification": "OFFER_AND_SOCKET_QUALIFIED",
+      "socket_drops": 0,
+      "token": [
+        [
+          0,
+          183867,
+          0,
+          11042,
+          0
+        ],
+        [
+          1,
+          184123,
+          0,
+          10372,
+          0
+        ]
+      ],
+      "pins": [],
+      "stats": [],
+      "worker": [],
+      "generations": [
+        1
+      ],
+      "tx_generations": [
+        1
+      ],
+      "udp_sent": 937498,
+      "udp_missing": 0,
+      "middle_refused": {
+        "client": null,
+        "server": null
+      }
+    },
+    {
+      "run": 51774782904,
+      "cpu": "AMD EPYC 9V45 96-Core Processor",
+      "arm": "obs",
+      "scope": "single",
+      "mbps": 573.836608,
+      "p99": 0.682574,
+      "loss": 0,
+      "offer": 1302.0801326033536,
+      "exact": true,
+      "cpu_gib": 25.7789370805568,
+      "main": 68.55867346938776,
+      "help": 42.16339410939691,
+      "main_s": 15.5,
+      "helper_s": [
+        0.28
+      ],
+      "client_busy": {
+        "cpu1": 50,
+        "cpu3": 51.03103741496599
+      },
+      "gates": [
+        {
+          "calls": 80325,
+          "actual_batches": 80325,
+          "actual_records": 1437350,
+          "excluded": 23213,
+          "observed": 57112,
+          "scope_ok": 57112,
+          "route_pre_ok": 57111,
+          "route_post_ok": 57109,
+          "control_pre_ok": 57107,
+          "control_post_ok": 57112,
+          "pad_ok": 57112,
+          "pad_post_ok": 57112,
+          "stop_pre_ok": 57112,
+          "stop_post_ok": 57112,
+          "old_ok": 57112,
+          "credit_observed": 57112,
+          "credit_old_ok": 57112,
+          "credit_seats_sum": 14620672,
+          "credit_free_sum": 14620672,
+          "credit_spare_sum": 13661228,
+          "credit_full_prefix_ok": 0,
+          "joint_full_prefix_ok": 0,
+          "prefix_bytes": 0,
+          "prefix_pending": 0,
+          "prefix_tcp": 0,
+          "prefix_udp": 0,
+          "old_hist": [
+            0,
+            26877,
+            23,
+            29,
+            33,
+            39,
+            27,
+            18,
+            24,
+            4,
+            6,
+            7,
+            9,
+            2,
+            14,
+            9,
+            12,
+            29,
+            339,
+            992,
+            434,
+            108,
+            49,
+            18,
+            16,
+            15,
+            78,
+            141,
+            154,
+            268,
+            202,
+            176,
+            26960
+          ],
+          "prefix_hist": [
+            57112,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "prefix_ge_8_16_31": [
+            0,
+            0,
+            0
+          ],
+          "credit_ge_8_16_31": [
+            57112,
+            57112,
+            57112
+          ],
+          "joint_ge_8_16_31": [
+            0,
+            0,
+            0
+          ],
+          "prefix_end_empty_oldflow_tokenless_unknown_invalid_duplicate_other_cap": [
+            56716,
+            396,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      ],
+      "m4_s": [],
+      "ok": true,
+      "qualification": "OFFER_AND_SOCKET_QUALIFIED",
+      "socket_drops": 0,
+      "token": [
+        [
+          0,
+          1406090,
+          0,
+          79544,
+          0
+        ],
+        [
+          1,
+          0,
+          0,
+          0,
+          0
+        ]
+      ],
+      "pins": [],
+      "stats": [],
+      "worker": [],
+      "generations": [
+        1
+      ],
+      "tx_generations": [
+        1
+      ],
+      "udp_sent": 31250,
+      "udp_missing": 0,
+      "middle_refused": {
+        "client": null,
+        "server": null
+      }
+    },
+    {
+      "run": 51774782904,
+      "cpu": "AMD EPYC 9V45 96-Core Processor",
+      "arm": "obs",
+      "scope": "sixteen",
+      "mbps": 633.5256929999999,
+      "p99": 4.043848,
+      "loss": 0,
+      "offer": 1302.0800827446603,
+      "exact": true,
+      "cpu_gib": 30.751841179357672,
+      "main": 85.07425742574257,
+      "help": 70.15792937047598,
+      "main_s": 19.23,
+      "helper_s": [
+        4.27
+      ],
+      "client_busy": {
+        "cpu1": 76.02083333333333,
+        "cpu3": 75.38396802019777
+      },
+      "gates": [
+        {
+          "calls": 48329,
+          "actual_batches": 48329,
+          "actual_records": 1531008,
+          "excluded": 0,
+          "observed": 48329,
+          "scope_ok": 48329,
+          "route_pre_ok": 48326,
+          "route_post_ok": 48312,
+          "control_pre_ok": 46545,
+          "control_post_ok": 46549,
+          "pad_ok": 48329,
+          "pad_post_ok": 48329,
+          "stop_pre_ok": 48329,
+          "stop_post_ok": 48329,
+          "old_ok": 48329,
+          "credit_observed": 48329,
+          "credit_old_ok": 48329,
+          "credit_seats_sum": 12372224,
+          "credit_free_sum": 12372224,
+          "credit_spare_sum": 10841216,
+          "credit_full_prefix_ok": 7442,
+          "joint_full_prefix_ok": 7158,
+          "prefix_bytes": 47321755,
+          "prefix_pending": 0,
+          "prefix_tcp": 34082,
+          "prefix_udp": 0,
+          "old_hist": [
+            0,
+            388,
+            20,
+            17,
+            7,
+            8,
+            6,
+            0,
+            1,
+            5,
+            5,
+            8,
+            7,
+            10,
+            7,
+            5,
+            10,
+            6,
+            5,
+            8,
+            6,
+            6,
+            7,
+            4,
+            8,
+            11,
+            3,
+            2,
+            2,
+            4,
+            4,
+            8,
+            47741
+          ],
+          "prefix_hist": [
+            40887,
+            784,
+            2460,
+            466,
+            1420,
+            256,
+            768,
+            155,
+            360,
+            103,
+            179,
+            54,
+            93,
+            37,
+            57,
+            22,
+            37,
+            14,
+            23,
+            11,
+            10,
+            9,
+            6,
+            8,
+            5,
+            5,
+            5,
+            3,
+            11,
+            9,
+            4,
+            68
+          ],
+          "prefix_ge_8_16_31": [
+            1133,
+            228,
+            68
+          ],
+          "credit_ge_8_16_31": [
+            48329,
+            48329,
+            48329
+          ],
+          "joint_ge_8_16_31": [
+            1089,
+            224,
+            68
+          ],
+          "prefix_end_empty_oldflow_tokenless_unknown_invalid_duplicate_other_cap": [
+            628,
+            47631,
+            2,
+            0,
+            0,
+            0,
+            0,
+            68
+          ]
+        }
+      ],
+      "m4_s": [],
+      "ok": true,
+      "qualification": "OFFER_AND_SOCKET_QUALIFIED",
+      "socket_drops": 0,
+      "token": [
+        [
+          0,
+          622982,
+          0,
+          56392,
+          0
+        ],
+        [
+          1,
+          876706,
+          0,
+          64290,
+          0
+        ]
+      ],
+      "pins": [],
+      "stats": [],
+      "worker": [],
+      "generations": [
+        1
+      ],
+      "tx_generations": [
+        1
+      ],
+      "udp_sent": 31250,
+      "udp_missing": 0,
+      "middle_refused": {
+        "client": null,
+        "server": null
+      }
+    },
+    {
+      "run": 51774782904,
+      "cpu": "AMD EPYC 9V45 96-Core Processor",
+      "arm": "ref",
+      "scope": "eight",
+      "mbps": 649.701019,
+      "p99": 1.729842,
+      "loss": 0,
+      "offer": 1302.0787280978843,
+      "exact": true,
+      "cpu_gib": 30.26429053484067,
+      "main": 85.56701030927836,
+      "help": 70.58924485125858,
+      "main_s": 18.86,
+      "helper_s": [
+        4.17
+      ],
+      "client_busy": {
+        "cpu1": 70.05154639175257,
+        "cpu3": 75.25262835561907
+      },
+      "gates": [],
+      "m4_s": [],
+      "ok": true,
+      "qualification": "OFFER_AND_SOCKET_QUALIFIED",
+      "socket_drops": 0,
+      "token": [
+        [
+          0,
+          754712,
+          0,
+          27821,
+          0
+        ],
+        [
+          1,
+          742285,
+          0,
+          27034,
+          0
+        ]
+      ],
+      "pins": [],
+      "stats": [],
+      "worker": [],
+      "generations": [
+        1
+      ],
+      "tx_generations": [
+        1
+      ],
+      "udp_sent": 31250,
+      "udp_missing": 0,
+      "middle_refused": {
+        "client": null,
+        "server": null
+      }
+    },
+    {
+      "run": 51774782904,
+      "cpu": "AMD EPYC 9V45 96-Core Processor",
+      "arm": "ref",
+      "scope": "high",
+      "mbps": 160.05757433333332,
+      "p99": 3.910697,
+      "loss": 0,
+      "offer": 39062.49296875126,
+      "exact": true,
+      "cpu_gib": 53.325424154925784,
+      "main": 78.83538633818588,
+      "help": 43.749192819320676,
+      "main_s": 14.38,
+      "helper_s": [
+        0.37
+      ],
+      "client_busy": {
+        "cpu1": 42.708333333333336,
+        "cpu3": 40.43836598184424
+      },
+      "gates": [],
+      "m4_s": [],
+      "ok": true,
+      "qualification": "OFFER_AND_SOCKET_QUALIFIED",
+      "socket_drops": 0,
+      "token": [
+        [
+          0,
+          183547,
+          0,
+          11192,
+          0
+        ],
+        [
+          1,
+          184147,
+          0,
+          11178,
+          0
+        ]
+      ],
+      "pins": [],
+      "stats": [],
+      "worker": [],
+      "generations": [
+        1
+      ],
+      "tx_generations": [
+        1
+      ],
+      "udp_sent": 937500,
+      "udp_missing": 0,
+      "middle_refused": {
+        "client": null,
+        "server": null
+      }
+    },
+    {
+      "run": 51774782904,
+      "cpu": "AMD EPYC 9V45 96-Core Processor",
+      "arm": "ref",
+      "scope": "single",
+      "mbps": 573.790272,
+      "p99": 0.59042,
+      "loss": 0,
+      "offer": 1302.0785611068998,
+      "exact": true,
+      "cpu_gib": 26.071105339732433,
+      "main": 68.71843434343434,
+      "help": 42.62422360248448,
+      "main_s": 15.65,
+      "helper_s": [
+        0.27
+      ],
+      "client_busy": {
+        "cpu1": 51.05274822695036,
+        "cpu3": 51.04166666666667
+      },
+      "gates": [],
+      "m4_s": [],
+      "ok": true,
+      "qualification": "OFFER_AND_SOCKET_QUALIFIED",
+      "socket_drops": 0,
+      "token": [
+        [
+          0,
+          1410637,
+          0,
+          79658,
+          0
+        ],
+        [
+          1,
+          0,
+          0,
+          0,
+          0
+        ]
+      ],
+      "pins": [],
+      "stats": [],
+      "worker": [],
+      "generations": [
+        1
+      ],
+      "tx_generations": [
+        1
+      ],
+      "udp_sent": 31250,
+      "udp_missing": 0,
+      "middle_refused": {
+        "client": null,
+        "server": null
+      }
+    },
+    {
+      "run": 51774782904,
+      "cpu": "AMD EPYC 9V45 96-Core Processor",
+      "arm": "ref",
+      "scope": "sixteen",
+      "mbps": 607.8583053333333,
+      "p99": 4.70683,
+      "loss": 0,
+      "offer": 1302.080021438545,
+      "exact": true,
+      "cpu_gib": 31.899624480257344,
+      "main": 86.73469387755102,
+      "help": 71.64805954279637,
+      "main_s": 19.23,
+      "helper_s": [
+        4.6
+      ],
+      "client_busy": {
+        "cpu1": 70.52631578947368,
+        "cpu3": 75.63904349618635
+      },
+      "gates": [],
+      "m4_s": [],
+      "ok": true,
+      "qualification": "OFFER_AND_SOCKET_QUALIFIED",
+      "socket_drops": 0,
+      "token": [
+        [
+          0,
+          749825,
+          0,
+          42666,
+          0
+        ],
+        [
+          1,
+          690005,
+          0,
+          37843,
+          0
+        ]
+      ],
+      "pins": [],
+      "stats": [],
+      "worker": [],
+      "generations": [
+        1
+      ],
+      "tx_generations": [
+        1
+      ],
+      "udp_sent": 31250,
+      "udp_missing": 0,
+      "middle_refused": {
+        "client": null,
+        "server": null
+      }
+    },
+    {
+      "run": 51774782910,
+      "cpu": "Neoverse-N2",
+      "arm": "obs",
+      "scope": "eight",
+      "mbps": 490.027927,
+      "p99": 2.237797,
+      "loss": 0,
+      "offer": 1302.078179111114,
+      "exact": true,
+      "cpu_gib": 33.71341782421789,
+      "main": 83.85801128962223,
+      "help": 62.17508055853921,
+      "main_s": 16,
+      "helper_s": [
+        4.68
+      ],
+      "client_busy": {
+        "cpu2": 64.97629354772212,
+        "cpu3": 64.64646464646464
+      },
+      "gates": [
+        {
+          "calls": 36882,
+          "actual_batches": 36882,
+          "actual_records": 1171299,
+          "excluded": 0,
+          "observed": 36882,
+          "scope_ok": 36882,
+          "route_pre_ok": 36878,
+          "route_post_ok": 36869,
+          "control_pre_ok": 35698,
+          "control_post_ok": 35703,
+          "pad_ok": 36882,
+          "pad_post_ok": 36882,
+          "stop_pre_ok": 36882,
+          "stop_post_ok": 36882,
+          "old_ok": 36882,
+          "credit_observed": 36882,
+          "credit_old_ok": 36882,
+          "credit_seats_sum": 9441792,
+          "credit_free_sum": 9441792,
+          "credit_spare_sum": 8270493,
+          "credit_full_prefix_ok": 2622,
+          "joint_full_prefix_ok": 2533,
+          "prefix_bytes": 18945436,
+          "prefix_pending": 0,
+          "prefix_tcp": 13649,
+          "prefix_udp": 0,
+          "old_hist": [
+            0,
+            143,
+            18,
+            9,
+            6,
+            8,
+            9,
+            2,
+            7,
+            4,
+            7,
+            8,
+            3,
+            5,
+            10,
+            8,
+            40,
+            31,
+            12,
+            10,
+            9,
+            5,
+            9,
+            5,
+            9,
+            9,
+            8,
+            8,
+            4,
+            3,
+            6,
+            9,
+            36458
+          ],
+          "prefix_hist": [
+            34260,
+            150,
+            863,
+            157,
+            609,
+            98,
+            191,
+            62,
+            118,
+            55,
+            62,
+            26,
+            30,
+            26,
+            21,
+            16,
+            21,
+            8,
+            13,
+            9,
+            8,
+            6,
+            7,
+            5,
+            6,
+            2,
+            3,
+            3,
+            5,
+            2,
+            4,
+            36
+          ],
+          "prefix_ge_8_16_31": [
+            492,
+            138,
+            36
+          ],
+          "credit_ge_8_16_31": [
+            36882,
+            36882,
+            36882
+          ],
+          "joint_ge_8_16_31": [
+            474,
+            135,
+            36
+          ],
+          "prefix_end_empty_oldflow_tokenless_unknown_invalid_duplicate_other_cap": [
+            504,
+            36342,
+            0,
+            0,
+            0,
+            0,
+            0,
+            36
+          ]
+        }
+      ],
+      "m4_s": [],
+      "ok": true,
+      "qualification": "OFFER_AND_SOCKET_QUALIFIED",
+      "socket_drops": 0,
+      "token": [
+        [
+          0,
+          632912,
+          0,
+          29363,
+          0
+        ],
+        [
+          1,
+          507099,
+          0,
+          17547,
+          0
+        ]
+      ],
+      "pins": [],
+      "stats": [],
+      "worker": [],
+      "generations": [
+        1
+      ],
+      "tx_generations": [
+        1
+      ],
+      "udp_sent": 31250,
+      "udp_missing": 0,
+      "middle_refused": {
+        "client": null,
+        "server": null
+      }
+    },
+    {
+      "run": 51774782910,
+      "cpu": "Neoverse-N2",
+      "arm": "obs",
+      "scope": "high",
+      "mbps": 160.08260266666665,
+      "p99": 5.05555,
+      "loss": 0,
+      "offer": 39062.166948595,
+      "exact": true,
+      "cpu_gib": 54.447661937830546,
+      "main": 84.6149800126236,
+      "help": 57.29166666666667,
+      "main_s": 14.72,
+      "helper_s": [
+        0.61
+      ],
+      "client_busy": {
+        "cpu2": 47.42268041237113,
+        "cpu3": 45.833333333333336
+      },
+      "gates": [
+        {
+          "calls": 287995,
+          "actual_batches": 287995,
+          "actual_records": 1304480,
+          "excluded": 0,
+          "observed": 287995,
+          "scope_ok": 287995,
+          "route_pre_ok": 287993,
+          "route_post_ok": 287984,
+          "control_pre_ok": 287990,
+          "control_post_ok": 287994,
+          "pad_ok": 287995,
+          "pad_post_ok": 287995,
+          "stop_pre_ok": 287995,
+          "stop_post_ok": 287995,
+          "old_ok": 287995,
+          "credit_observed": 287995,
+          "credit_old_ok": 287995,
+          "credit_seats_sum": 73726720,
+          "credit_free_sum": 73726720,
+          "credit_spare_sum": 72422240,
+          "credit_full_prefix_ok": 611,
+          "joint_full_prefix_ok": 611,
+          "prefix_bytes": 23311695,
+          "prefix_pending": 0,
+          "prefix_tcp": 17181,
+          "prefix_udp": 0,
+          "old_hist": [
+            0,
+            104075,
+            91427,
+            45252,
+            11777,
+            3097,
+            1372,
+            882,
+            829,
+            618,
+            408,
+            295,
+            855,
+            609,
+            531,
+            589,
+            663,
+            468,
+            518,
+            408,
+            1059,
+            273,
+            312,
+            332,
+            316,
+            236,
+            232,
+            265,
+            251,
+            215,
+            242,
+            264,
+            19325
+          ],
+          "prefix_hist": [
+            287384,
+            6,
+            2,
+            0,
+            1,
+            0,
+            0,
+            2,
+            1,
+            1,
+            0,
+            1,
+            0,
+            1,
+            1,
+            1,
+            1,
+            8,
+            70,
+            3,
+            5,
+            2,
+            5,
+            2,
+            7,
+            2,
+            1,
+            6,
+            2,
+            10,
+            6,
+            464
+          ],
+          "prefix_ge_8_16_31": [
+            600,
+            594,
+            464
+          ],
+          "credit_ge_8_16_31": [
+            287995,
+            287995,
+            287995
+          ],
+          "joint_ge_8_16_31": [
+            600,
+            594,
+            464
+          ],
+          "prefix_end_empty_oldflow_tokenless_unknown_invalid_duplicate_other_cap": [
+            273353,
+            14178,
+            0,
+            0,
+            0,
+            0,
+            0,
+            464
+          ]
+        }
+      ],
+      "m4_s": [],
+      "ok": true,
+      "qualification": "OFFER_AND_SOCKET_QUALIFIED",
+      "socket_drops": 0,
+      "token": [
+        [
+          0,
+          183740,
+          0,
+          10895,
+          0
+        ],
+        [
+          1,
+          183209,
+          0,
+          11368,
+          0
+        ]
+      ],
+      "pins": [],
+      "stats": [],
+      "worker": [],
+      "generations": [
+        1
+      ],
+      "tx_generations": [
+        1
+      ],
+      "udp_sent": 937493,
+      "udp_missing": 0,
+      "middle_refused": {
+        "client": null,
+        "server": null
+      }
+    },
+    {
+      "run": 51774782910,
+      "cpu": "Neoverse-N2",
+      "arm": "obs",
+      "scope": "single",
+      "mbps": 573.829976,
+      "p99": 0.58847,
+      "loss": 0,
+      "offer": 1302.0795386937843,
+      "exact": true,
+      "cpu_gib": 24.118577758857878,
+      "main": 68.36734693877551,
+      "help": 36.977753662506785,
+      "main_s": 15.05,
+      "helper_s": [
+        0.01
+      ],
+      "client_busy": {
+        "cpu2": 50.51546391752577,
+        "cpu3": 50.252525252525245
+      },
+      "gates": [
+        {
+          "calls": 72267,
+          "actual_batches": 72267,
+          "actual_records": 1354567,
+          "excluded": 842,
+          "observed": 71425,
+          "scope_ok": 71425,
+          "route_pre_ok": 71421,
+          "route_post_ok": 71415,
+          "control_pre_ok": 71420,
+          "control_post_ok": 71424,
+          "pad_ok": 71425,
+          "pad_post_ok": 71425,
+          "stop_pre_ok": 71425,
+          "stop_post_ok": 71425,
+          "old_ok": 71425,
+          "credit_observed": 71425,
+          "credit_old_ok": 71425,
+          "credit_seats_sum": 18284800,
+          "credit_free_sum": 18284800,
+          "credit_spare_sum": 16949568,
+          "credit_full_prefix_ok": 0,
+          "joint_full_prefix_ok": 0,
+          "prefix_bytes": 0,
+          "prefix_pending": 0,
+          "prefix_tcp": 0,
+          "prefix_udp": 0,
+          "old_hist": [
+            0,
+            19203,
+            10,
+            6,
+            6,
+            2,
+            1,
+            5,
+            2,
+            2,
+            1,
+            2,
+            2,
+            3,
+            9,
+            4,
+            5,
+            1753,
+            12879,
+            11020,
+            307,
+            5,
+            1,
+            1,
+            3,
+            1,
+            1,
+            0,
+            1,
+            0,
+            1,
+            1,
+            26188
+          ],
+          "prefix_hist": [
+            71425,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "prefix_ge_8_16_31": [
+            0,
+            0,
+            0
+          ],
+          "credit_ge_8_16_31": [
+            71425,
+            71425,
+            71425
+          ],
+          "joint_ge_8_16_31": [
+            0,
+            0,
+            0
+          ],
+          "prefix_end_empty_oldflow_tokenless_unknown_invalid_duplicate_other_cap": [
+            71383,
+            42,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      ],
+      "m4_s": [],
+      "ok": true,
+      "qualification": "OFFER_AND_SOCKET_QUALIFIED",
+      "socket_drops": 0,
+      "token": [
+        [
+          0,
+          1323308,
+          0,
+          79463,
+          0
+        ],
+        [
+          1,
+          0,
+          0,
+          0,
+          0
+        ]
+      ],
+      "pins": [],
+      "stats": [],
+      "worker": [],
+      "generations": [
+        1
+      ],
+      "tx_generations": [
+        1
+      ],
+      "udp_sent": 31250,
+      "udp_missing": 0,
+      "middle_refused": {
+        "client": null,
+        "server": null
+      }
+    },
+    {
+      "run": 51774782910,
+      "cpu": "Neoverse-N2",
+      "arm": "obs",
+      "scope": "sixteen",
+      "mbps": 451.24418499999996,
+      "p99": 4.105478,
+      "loss": 0,
+      "offer": 1302.0659341517703,
+      "exact": true,
+      "cpu_gib": 36.06004245187882,
+      "main": 85.64064801178205,
+      "help": 66.31578947368422,
+      "main_s": 16.11,
+      "helper_s": [
+        4.62
+      ],
+      "client_busy": {
+        "cpu2": 68.36405290013536,
+        "cpu3": 69.79166666666667
+      },
+      "gates": [
+        {
+          "calls": 35444,
+          "actual_batches": 35444,
+          "actual_records": 1122406,
+          "excluded": 0,
+          "observed": 35444,
+          "scope_ok": 35444,
+          "route_pre_ok": 35440,
+          "route_post_ok": 35432,
+          "control_pre_ok": 34308,
+          "control_post_ok": 34313,
+          "pad_ok": 35444,
+          "pad_post_ok": 35444,
+          "stop_pre_ok": 35444,
+          "stop_post_ok": 35444,
+          "old_ok": 35444,
+          "credit_observed": 35444,
+          "credit_old_ok": 35444,
+          "credit_seats_sum": 9073664,
+          "credit_free_sum": 9073664,
+          "credit_spare_sum": 7951258,
+          "credit_full_prefix_ok": 5675,
+          "joint_full_prefix_ok": 5560,
+          "prefix_bytes": 34949240,
+          "prefix_pending": 0,
+          "prefix_tcp": 25167,
+          "prefix_udp": 0,
+          "old_hist": [
+            0,
+            143,
+            26,
+            49,
+            33,
+            28,
+            15,
+            29,
+            18,
+            12,
+            7,
+            13,
+            12,
+            7,
+            5,
+            8,
+            8,
+            4,
+            4,
+            3,
+            7,
+            2,
+            4,
+            4,
+            4,
+            5,
+            5,
+            6,
+            5,
+            6,
+            4,
+            1,
+            34967
+          ],
+          "prefix_hist": [
+            29769,
+            585,
+            2077,
+            378,
+            1087,
+            183,
+            516,
+            118,
+            239,
+            54,
+            106,
+            35,
+            41,
+            21,
+            22,
+            8,
+            16,
+            12,
+            12,
+            9,
+            7,
+            6,
+            12,
+            12,
+            10,
+            14,
+            13,
+            5,
+            5,
+            4,
+            7,
+            61
+          ],
+          "prefix_ge_8_16_31": [
+            731,
+            205,
+            61
+          ],
+          "credit_ge_8_16_31": [
+            35444,
+            35444,
+            35444
+          ],
+          "joint_ge_8_16_31": [
+            718,
+            202,
+            59
+          ],
+          "prefix_end_empty_oldflow_tokenless_unknown_invalid_duplicate_other_cap": [
+            507,
+            34873,
+            3,
+            0,
+            0,
+            0,
+            0,
+            61
+          ]
+        }
+      ],
+      "m4_s": [],
+      "ok": true,
+      "qualification": "OFFER_AND_SOCKET_QUALIFIED",
+      "socket_drops": 0,
+      "token": [
+        [
+          0,
+          686946,
+          0,
+          53526,
+          0
+        ],
+        [
+          1,
+          404140,
+          0,
+          34304,
+          0
+        ]
+      ],
+      "pins": [],
+      "stats": [],
+      "worker": [],
+      "generations": [
+        1
+      ],
+      "tx_generations": [
+        1
+      ],
+      "udp_sent": 31250,
+      "udp_missing": 0,
+      "middle_refused": {
+        "client": null,
+        "server": null
+      }
+    },
+    {
+      "run": 51774782910,
+      "cpu": "Neoverse-N2",
+      "arm": "ref",
+      "scope": "eight",
+      "mbps": 493.0004776666666,
+      "p99": 2.318536,
+      "loss": 0,
+      "offer": 1302.076516745755,
+      "exact": true,
+      "cpu_gib": 33.528149399782144,
+      "main": 83.33333333333334,
+      "help": 63.1578947368421,
+      "main_s": 15.59,
+      "helper_s": [
+        5.07
+      ],
+      "client_busy": {
+        "cpu2": 65.625,
+        "cpu3": 63.95876288659794
+      },
+      "gates": [],
+      "m4_s": [],
+      "ok": true,
+      "qualification": "OFFER_AND_SOCKET_QUALIFIED",
+      "socket_drops": 0,
+      "token": [
+        [
+          0,
+          538486,
+          0,
+          19887,
+          0
+        ],
+        [
+          1,
+          605621,
+          0,
+          18674,
+          0
+        ]
+      ],
+      "pins": [],
+      "stats": [],
+      "worker": [],
+      "generations": [
+        1
+      ],
+      "tx_generations": [
+        1
+      ],
+      "udp_sent": 31250,
+      "udp_missing": 0,
+      "middle_refused": {
+        "client": null,
+        "server": null
+      }
+    },
+    {
+      "run": 51774782910,
+      "cpu": "Neoverse-N2",
+      "arm": "ref",
+      "scope": "high",
+      "mbps": 160.08260266666665,
+      "p99": 4.781495,
+      "loss": 0,
+      "offer": 39062.45443848112,
+      "exact": true,
+      "cpu_gib": 54.51261779410954,
+      "main": 85.64064801178205,
+      "help": 52.93983070235644,
+      "main_s": 15.08,
+      "helper_s": [
+        0.53
+      ],
+      "client_busy": {
+        "cpu2": 45.78900709219859,
+        "cpu3": 44.38717067583047
+      },
+      "gates": [],
+      "m4_s": [],
+      "ok": true,
+      "qualification": "OFFER_AND_SOCKET_QUALIFIED",
+      "socket_drops": 0,
+      "token": [
+        [
+          0,
+          183670,
+          0,
+          10806,
+          0
+        ],
+        [
+          1,
+          183208,
+          0,
+          11307,
+          0
+        ]
+      ],
+      "pins": [],
+      "stats": [],
+      "worker": [],
+      "generations": [
+        1
+      ],
+      "tx_generations": [
+        1
+      ],
+      "udp_sent": 937499,
+      "udp_missing": 0,
+      "middle_refused": {
+        "client": null,
+        "server": null
+      }
+    },
+    {
+      "run": 51774782910,
+      "cpu": "Neoverse-N2",
+      "arm": "ref",
+      "scope": "single",
+      "mbps": 573.8304586666667,
+      "p99": 0.671568,
+      "loss": 0,
+      "offer": 1302.0794071298933,
+      "exact": true,
+      "cpu_gib": 23.958404075272178,
+      "main": 67.8747852233677,
+      "help": 36.596513605442176,
+      "main_s": 15.05,
+      "helper_s": [
+        0.04
+      ],
+      "client_busy": {
+        "cpu2": 50.76793604039554,
+        "cpu3": 49.74226804123711
+      },
+      "gates": [],
+      "m4_s": [],
+      "ok": true,
+      "qualification": "OFFER_AND_SOCKET_QUALIFIED",
+      "socket_drops": 0,
+      "token": [
+        [
+          0,
+          1323166,
+          0,
+          79408,
+          0
+        ],
+        [
+          1,
+          0,
+          0,
+          0,
+          0
+        ]
+      ],
+      "pins": [],
+      "stats": [],
+      "worker": [],
+      "generations": [
+        1
+      ],
+      "tx_generations": [
+        1
+      ],
+      "udp_sent": 31250,
+      "udp_missing": 0,
+      "middle_refused": {
+        "client": null,
+        "server": null
+      }
+    },
+    {
+      "run": 51774782910,
+      "cpu": "Neoverse-N2",
+      "arm": "ref",
+      "scope": "sixteen",
+      "mbps": 422.19742966666666,
+      "p99": 3.216769,
+      "loss": 0,
+      "offer": 1302.0794925786024,
+      "exact": true,
+      "cpu_gib": 37.72362942690406,
+      "main": 85.64064801178205,
+      "help": 66.31578947368422,
+      "main_s": 15.42,
+      "helper_s": [
+        5.13
+      ],
+      "client_busy": {
+        "cpu2": 67.69255050505049,
+        "cpu3": 68.02061855670104
+      },
+      "gates": [],
+      "m4_s": [],
+      "ok": true,
+      "qualification": "OFFER_AND_SOCKET_QUALIFIED",
+      "socket_drops": 0,
+      "token": [
+        [
+          0,
+          513073,
+          0,
+          29536,
+          0
+        ],
+        [
+          1,
+          513734,
+          0,
+          29754,
+          0
+        ]
+      ],
+      "pins": [],
+      "stats": [],
+      "worker": [],
+      "generations": [
+        1
+      ],
+      "tx_generations": [
+        1
+      ],
+      "udp_sent": 31250,
+      "udp_missing": 0,
+      "middle_refused": {
+        "client": null,
+        "server": null
+      }
+    }
+  ]
+}
