@@ -768,6 +768,16 @@ mod ready_refresh_tests{
         }
         owner.plan_shard_frames(&mut upload);assert_eq!((upload[0].0,upload[1].0),(0,1));
         let out=owner.shard_middle_batch(&helper,upload).unwrap();assert_eq!(out.errors,0);assert_eq!(owner.shard_all_nonack,2);
+        // ServerFlow relays received DATA only on real writable origin
+        // readiness; on_packet itself advances state, not the socket write.
+        let root_id=owner.keys[&packets[0].0];let child_id=owner.secondary.as_ref().unwrap().keys[&packets[1].0];
+        assert!(owner.flows[&root_id].flow.interest().write);
+        assert!(owner.secondary.as_ref().unwrap().flows[&child_id].flow.interest().write);
+        for _ in 0..20{
+            owner.service_sharded(Some(&helper),Duration::from_millis(1),None).unwrap();
+            if !owner.flows[&root_id].flow.interest().write&&!owner.secondary.as_ref().unwrap().flows[&child_id].flow.interest().write{break}
+        }
+        assert!(!owner.flows[&root_id].flow.interest().write&&!owner.secondary.as_ref().unwrap().flows[&child_id].flow.interest().write);
         for idx in 0..2usize{
             peers[idx].set_read_timeout(Some(Duration::from_secs(1))).unwrap();let mut got=[0u8;16];
             peers[idx].read_exact(&mut got).unwrap();assert_eq!(got,[idx as u8+10;16]);
