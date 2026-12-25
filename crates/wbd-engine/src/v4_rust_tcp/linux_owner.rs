@@ -113,12 +113,14 @@ pub(crate) enum OwnerHelperJob{
     Whole(Box<Owner>,Vec<Vec<u8>>),
     Flows(Vec<AckFlowTask>,PrivatePeerTcp),
     ShardReady(Box<Owner>,usize,usize,usize),
+    CarrierReady(Box<Owner>,usize,usize,usize),
     ShardFrames(Box<Owner>,Vec<(usize,Vec<u8>)>),
 }
 pub(crate) enum OwnerHelperReply{
     Whole(Box<Owner>,Vec<Vec<u8>>,ClientOutput,io::Result<ClientOutput>,u64,bool),
     Flows(AckFlowReply),
     ShardReady(Box<Owner>,io::Result<ClientOutput>,Instant,Instant),
+    CarrierReady(Box<Owner>,io::Result<ClientOutput>,Instant,Instant,u64),
     ShardFrames(Box<Owner>,Vec<(usize,io::Result<ClientOutput>)>,io::Result<()>,Instant,Instant),
 }
 pub(crate) type OwnerHelper=crate::h3154_worker::Helper<OwnerHelperJob,OwnerHelperReply>;
@@ -166,6 +168,16 @@ pub(crate) fn start_owner_helper(init:impl FnOnce()->bool+Send+'static)->Option<
         }
         OwnerHelperJob::Flows(tasks,private_peer)=>OwnerHelperReply::Flows(execute_ack_tasks(tasks,private_peer,&mut scratch)),
         OwnerHelperJob::ShardReady(mut o,ready,timer,due)=>{let begin=Instant::now();let out=o.ready_turn_limited(true,ready,timer,due);OwnerHelperReply::ShardReady(o,out,begin,Instant::now())},
+        OwnerHelperJob::CarrierReady(mut o,ready,timer,due)=>{
+            #[cfg(all(feature="m0_v4_embedded_go",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+            let cpu=crate::v4_embedded_go::owner_thread_cpu_ns();
+            let begin=Instant::now();let out=o.ready_turn_limited(true,ready,timer,due);let end=Instant::now();
+            #[cfg(all(feature="m0_v4_embedded_go",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+            let cpu=crate::v4_embedded_go::owner_thread_cpu_ns().saturating_sub(cpu);
+            #[cfg(not(all(feature="m0_v4_embedded_go",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android"))))]
+            let cpu=0;
+            OwnerHelperReply::CarrierReady(o,out,begin,end,cpu)
+        },
         OwnerHelperJob::ShardFrames(mut o,frames)=>{let begin=Instant::now();let (out,done)=o.shard_frames(frames);OwnerHelperReply::ShardFrames(o,out,done,begin,Instant::now())},
     })
 }
@@ -182,6 +194,7 @@ pub(crate) struct Owner{
     // One current ready flow; reconcile before M4/service, not per input.
     pending_refresh:Option<u64>,
     token_epoch:Option<[u8;16]>,token_matched:u64,token_stale:u64,token_changed:u64,
+    carrier_child_jobs:u64,carrier_child_overlap_jobs:u64,carrier_child_overlap_ns:u64,carrier_child_cpu_ns:u64,carrier_main_cpu_ns:u64,carrier_child_join_max_ns:u64,carrier_child_outputs:u64,carrier_child_output_peak:usize,carrier_child_issued:Option<Instant>,carrier_child_start_max_ns:u64,carrier_driver_jobs:u64,carrier_driver_overlap_jobs:u64,carrier_driver_overlap_ns:u64,carrier_driver_copied:u64,carrier_driver_overlap_copied:u64,
     secondary:Option<Box<Owner>>,shard_index:u8,id_stride:u64,
     shard_skip_wake_only:bool,shard_wake_skipped:u64,
     shard_all_inputs:u64,shard_all_nonack:u64,
@@ -217,7 +230,7 @@ impl Owner{
             flows:HashMap::new(),deadlines:BTreeSet::new(),scratch:vec![0;65536],
             local_in:Default::default(),local_out:Default::default(),middle_in:Default::default(),middle_out:Default::default(),
             probe_next:std::env::var_os("WBD_M0_ACK_PROBE").map(|_|Instant::now()),
-            parity:std::env::var_os("WBD_M0_LINUX_PARITY").as_deref()!=Some(std::ffi::OsStr::new("0")),parse_scratch:Segment::default(),pending_refresh:None,token_epoch:None,token_matched:0,token_stale:0,token_changed:0,
+            parity:std::env::var_os("WBD_M0_LINUX_PARITY").as_deref()!=Some(std::ffi::OsStr::new("0")),parse_scratch:Segment::default(),pending_refresh:None,token_epoch:None,token_matched:0,token_stale:0,token_changed:0,carrier_child_jobs:0,carrier_child_overlap_jobs:0,carrier_child_overlap_ns:0,carrier_child_cpu_ns:0,carrier_main_cpu_ns:0,carrier_child_join_max_ns:0,carrier_child_outputs:0,carrier_child_output_peak:0,carrier_child_issued:None,carrier_child_start_max_ns:0,carrier_driver_jobs:0,carrier_driver_overlap_jobs:0,carrier_driver_overlap_ns:0,carrier_driver_copied:0,carrier_driver_overlap_copied:0,
             secondary:None,shard_index:0,id_stride:1,shard_skip_wake_only:false,shard_wake_skipped:0,shard_all_inputs:0,shard_all_nonack:0,shard_ready_jobs:0,shard_ack_jobs:0,shard_ack_inputs:0,shard_serial_inputs:0,shard_overlap_jobs:0,shard_overlap_ns:0,shard_join_peak:0,shard_output_peak:0,shard_flows_peak:[0;2],shard_actual_ready:0,shard_actual_due:0,shard_wake_only:0,parallel_ack,budget,ingress_debt:false,parallel_poisoned:false,
             parallel_jobs:0,parallel_inputs:0,parallel_fallback:0,parallel_overlap_jobs:0,parallel_overlap_ns:0,
             parallel_main_ns:0,parallel_helper_ns:0,parallel_join_max_ns:0,parallel_output_peak:0,parallel_distinct_peak:0,budget_turns:0,budget_early:0})
@@ -574,8 +587,60 @@ impl Owner{
     fn shard_root_has_real_ready(&self,events:&[Event],due:bool)->bool{
         due||events.iter().any(|ev|{let id=ev.token;id!=0&&self.flows.contains_key(&id)})
     }
+    // Only one existing service grant may be loaned across the existing
+    // M4 turn. No child flow may have an outstanding generated DATA token.
+    // The TX caller separately proves all staged and queued output belongs
+    // to root/non-TCP; tokenless TCP and jumbo are conservatively rejected.
+    pub(crate) fn child_carrier_eligible(&self)->bool{
+        self.token_epoch.is_some()&&!self.parallel_poisoned&&self.secondary.as_ref().is_some_and(|s|
+            !s.flows.is_empty()&&s.token_epoch==self.token_epoch&&s.flows.len()<=64&&
+            s.flows.values().all(|e|e.pending_attempts.is_empty()))
+    }
+    fn offer_carrier_child(&mut self,helper:&OwnerHelper,ready:usize,timer:usize,due:usize)->bool{
+        let child=self.secondary.take().expect("checked child");
+        let issued=Instant::now();
+        match helper.offer(OwnerHelperJob::CarrierReady(child,ready,timer,due)){
+            Ok(())=>{self.carrier_child_issued=Some(issued);true},
+            Err(OwnerHelperJob::CarrierReady(child,_,_,_))=>{self.secondary=Some(child);false}
+            Err(_)=>unreachable!("carrier child offer returned another job"),
+        }
+    }
+    pub(crate) fn finish_carrier_child(&mut self,helper:&OwnerHelper,m4:Option<(Instant,Instant,u64,Option<(Instant,Instant,usize)>)>)->io::Result<ClientOutput>{
+        assert!(self.secondary.is_none());
+        let join=Instant::now();
+        let issued=self.carrier_child_issued.take().expect("one carrier child loan");
+        let reply=helper.take();
+        self.carrier_child_join_max_ns=self.carrier_child_join_max_ns.max(join.elapsed().as_nanos() as u64);
+        let Ok(OwnerHelperReply::CarrierReady(child,out,begin,end,cpu))=reply else{
+            self.parallel_poisoned=true;return Err(io::ErrorKind::BrokenPipe.into())
+        };
+        self.secondary=Some(child);
+        self.carrier_child_start_max_ns=self.carrier_child_start_max_ns.max(begin.saturating_duration_since(issued).as_nanos() as u64);
+        self.carrier_child_jobs+=1;self.carrier_child_cpu_ns=self.carrier_child_cpu_ns.saturating_add(cpu);
+        if let Some((m4_begin,m4_end,main_cpu,driver))=m4{
+            self.carrier_main_cpu_ns=self.carrier_main_cpu_ns.saturating_add(main_cpu);
+            let overlap=end.min(m4_end).saturating_duration_since(begin.max(m4_begin)).as_nanos() as u64;
+            if overlap!=0{self.carrier_child_overlap_jobs+=1;self.carrier_child_overlap_ns=self.carrier_child_overlap_ns.saturating_add(overlap);}
+            if let Some((driver_begin,driver_end,copied))=driver{
+                self.carrier_driver_jobs+=1;self.carrier_driver_copied+=copied as u64;
+                let overlap=end.min(driver_end).saturating_duration_since(begin.max(driver_begin)).as_nanos() as u64;
+                if overlap!=0{self.carrier_driver_overlap_jobs+=1;self.carrier_driver_overlap_ns=self.carrier_driver_overlap_ns.saturating_add(overlap);self.carrier_driver_overlap_copied+=copied as u64;}
+            }
+        }
+        let out=out?;
+        self.carrier_child_outputs+=out.tunnel.len() as u64;
+        self.carrier_child_output_peak=self.carrier_child_output_peak.max(out.tunnel.len()+out.local.len());
+        Ok(out)
+    }
     pub(crate) fn service_sharded(&mut self,helper:Option<&OwnerHelper>,wait:Duration,input:Option<(RawFd,i16)>)->io::Result<ClientOutput>{
-        if !self.shards_active(){return self.service_with_input(wait,input)}
+        self.service_sharded_phase(helper,wait,input,false).map(|(out,loaned)|{debug_assert!(!loaned);out})
+    }
+    pub(crate) fn service_sharded_for_carrier(&mut self,helper:&OwnerHelper)->io::Result<(ClientOutput,bool)>{
+        self.service_sharded_phase(Some(helper),Duration::ZERO,None,true)
+    }
+    fn service_sharded_phase(&mut self,helper:Option<&OwnerHelper>,wait:Duration,input:Option<(RawFd,i16)>,defer:bool)->io::Result<(ClientOutput,bool)>{
+        if !self.shards_active(){return self.service_with_input(wait,input).map(|out|(out,false))}
+        let defer=defer&&helper.is_some()&&self.child_carrier_eligible();
         self.finish_middle_turn()?;
         let now=Instant::now();
         let root_deadline=self.deadlines.first().map(|(d,_)|*d);
@@ -595,13 +660,14 @@ impl Owner{
         let ready_limit=if self.budget&&self.ingress_debt&&total>1{32}else{64};
         if !other_ready{
             self.secondary.as_mut().unwrap().probe(now);
-            return self.ready_turn_limited(true,ready_limit,64,32)
+            return self.ready_turn_limited(true,ready_limit,64,32).map(|out|(out,false))
         }
         if !root_ready||self.flows.is_empty(){
             // Clear the root wake even if its final local flow has retired.
             let mut out=if root_ready{self.ready_turn_limited(true,ready_limit,64,32)?}else{self.probe(now);ClientOutput::default()};
-            let mut part=self.secondary.as_mut().unwrap().ready_turn_limited(true,ready_limit,64,32)?;
-            out.append(part);return Ok(out)
+            if defer&&self.offer_carrier_child(helper.unwrap(),ready_limit,64,32){return Ok((out,true))}
+            let part=self.secondary.as_mut().unwrap().ready_turn_limited(true,ready_limit,64,32)?;
+            out.append(part);return Ok((out,false))
         }
         // Partition the existing soft output/timer/due gather budget only
         // when both lanes are ready. No extra kernel reads/queue capacity.
@@ -618,12 +684,19 @@ impl Owner{
             if !self.shard_root_has_real_ready(&root_events[..n],root_deadline.is_some_and(|d|d<=Instant::now())){
                 for ev in &root_events[..n]{if ev.token==0{self.wake.clear();self.shard_wake_only+=1;}}
                 self.shard_wake_skipped+=1;self.probe(Instant::now());
+                if defer&&self.offer_carrier_child(helper.unwrap(),ready_limit,64,32){return Ok((ClientOutput::default(),true))}
                 let out=self.secondary.as_mut().unwrap().ready_turn_limited(true,ready_limit,64,32)?;
-                self.shard_output_peak=self.shard_output_peak.max(out.tunnel.len()+out.local.len());return Ok(out)
+                self.shard_output_peak=self.shard_output_peak.max(out.tunnel.len()+out.local.len());return Ok((out,false))
             }
             Some(n)
         }else{None};
         let root_service=|owner:&mut Owner|if let Some(n)=root_n{owner.ready_turn_events(true,cap,32,16,&root_events[..n])}else{owner.ready_turn_limited(true,cap,32,16)};
+        if defer&&self.offer_carrier_child(helper.unwrap(),cap,32,16){
+            return match root_service(self){
+                Ok(out)=>Ok((out,true)),
+                Err(e)=>{let _=self.finish_carrier_child(helper.unwrap(),None);Err(e)}
+            }
+        }
         let mut child=self.secondary.take().unwrap();
         let (out,other)=if let Some(helper)=helper{
             match helper.offer(OwnerHelperJob::ShardReady(child,cap,32,16)){
@@ -647,7 +720,7 @@ impl Owner{
         let mut out=out?;let mut other=other?;
         out.append(other);
         self.shard_output_peak=self.shard_output_peak.max(out.tunnel.len()+out.local.len());
-        Ok(out)
+        Ok((out,false))
     }
     pub(crate) fn has_service_work(&self)->bool{
         self.client.as_ref().map_or(!self.flows.is_empty()||self.secondary.as_ref().is_some_and(|s|!s.flows.is_empty()),|c|c.next_deadline().is_some())
@@ -727,6 +800,7 @@ impl Owner{
 impl Drop for Owner{
     fn drop(&mut self){
         if self.client.is_some(){return}
+        if self.carrier_child_jobs!=0||self.parallel_poisoned&&self.token_epoch.is_some(){eprintln!("H3187_CARRIER_CHILD jobs={} overlap_jobs={} overlap_ns={} child_cpu_ns={} main_m4_cpu_ns={} join_max_ns={} outputs={} output_peak={} start_max_ns={} driver_jobs={} driver_overlap_jobs={} driver_overlap_ns={} driver_copied={} driver_overlap_copied={}",self.carrier_child_jobs,self.carrier_child_overlap_jobs,self.carrier_child_overlap_ns,self.carrier_child_cpu_ns,self.carrier_main_cpu_ns,self.carrier_child_join_max_ns,self.carrier_child_outputs,self.carrier_child_output_peak,self.carrier_child_start_max_ns,self.carrier_driver_jobs,self.carrier_driver_overlap_jobs,self.carrier_driver_overlap_ns,self.carrier_driver_copied,self.carrier_driver_overlap_copied);}
         if self.token_epoch.is_some(){eprintln!("H3178_ATTEMPT lane={} matched={} stale={} changed={} unclosed={}",self.shard_index,self.token_matched,self.token_stale,self.token_changed,self.flows.values().map(|e|e.pending_attempts.len()).sum::<usize>());}
         if self.secondary.is_some(){eprintln!("H3174_SHARDS ready_jobs={} ack_jobs={} ack_inputs={} serial_inputs={} overlap_jobs={} overlap_ns={} join_peak_ns={} output_peak={} root_peak={} child_peak={} real_ready={} wake_skipped={} all_inputs={} all_nonack={} poisoned={}",self.shard_ready_jobs,self.shard_ack_jobs,self.shard_ack_inputs,self.shard_serial_inputs,self.shard_overlap_jobs,self.shard_overlap_ns,self.shard_join_peak,self.shard_output_peak,self.shard_flows_peak[0].max(self.flows.len()),self.shard_flows_peak[1],self.shard_skip_wake_only,self.shard_wake_skipped,self.shard_all_inputs,self.shard_all_nonack,self.parallel_poisoned);}
         if self.parallel_ack||self.budget{eprintln!("H3171_OWNER jobs={} inputs={} fallback={} overlap_jobs={} overlap_ns={} main_ns={} helper_ns={} join_max_ns={} output_peak={} distinct_peak={} budget_turns={} budget_early={} poisoned={}",self.parallel_jobs,self.parallel_inputs,self.parallel_fallback,self.parallel_overlap_jobs,self.parallel_overlap_ns,self.parallel_main_ns,self.parallel_helper_ns,self.parallel_join_max_ns,self.parallel_output_peak,self.parallel_distinct_peak,self.budget_turns,self.budget_early,self.parallel_poisoned);}
@@ -867,6 +941,65 @@ mod ready_refresh_tests{
         assert_eq!(owner.flows.len(),2);assert_eq!(owner.secondary.as_ref().unwrap().flows.len(),2);
         let failed=OwnerHelper::start("wbd-shard-fault",||true,|_|panic!("injected helper fault")).unwrap();
         assert!(owner.shard_middle_batch(&failed,vec![(0,packets[0].1.clone()),(1,packets[1].1.clone())]).is_err());
+        assert!(owner.parallel_poisoned());assert!(owner.secondary.is_none());
+    }
+    #[test]
+    fn h3187_carrier_child_loan_keeps_root_receipt_and_child_fence(){
+        use std::io::Write;
+        let listener=std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let std::net::SocketAddr::V4(dst)=listener.local_addr().unwrap() else{panic!()};
+        let mut owner=Owner::new_lane(true,1389,1389,Wake::new().unwrap()).unwrap();
+        owner.enable_second_shard(1389,1389).unwrap();owner.enable_attempt_tokens([2;16]);
+        let helper=start_owner_helper(||true).unwrap();
+        let mut peers=Vec::new();let mut acks=Vec::new();
+        for port in [5508,5509]{
+            let tuple=Tuple{src:SocketAddrV4::new(Ipv4Addr::new(10,66,0,2),port),dst};
+            let syn=ipv4::encode(tuple,Segment{src_port:port,dst_port:dst.port(),seq:100,flags:flags::SYN,window:65535,..Segment::default()}.marshal(),IpEcn::NOT_ECT,1389).unwrap();
+            let out=owner.middle(&syn).unwrap();
+            let synack=out.tunnel.iter().find_map(|p|Packet::parse(p).ok().flatten().filter(|p|p.segment.has_flag(flags::SYN))).unwrap();
+            let ack=ipv4::encode(tuple,Segment{src_port:port,dst_port:dst.port(),seq:101,ack:synack.segment.seq.wrapping_add(1),flags:flags::ACK,window:65535,..Segment::default()}.marshal(),IpEcn::NOT_ECT,1389).unwrap();
+            owner.middle(&ack).unwrap();
+            peers.push(listener.accept().unwrap().0);acks.push(ack);
+        }
+        for _ in 0..20{
+            owner.service_sharded(Some(&helper),Duration::from_millis(1),None).unwrap();
+            if acks.iter().all(|a|owner.shard_lane(a).is_some()){break}
+        }
+        assert_eq!(owner.shard_lane(&acks[0]),Some(0));assert_eq!(owner.shard_lane(&acks[1]),Some(1));
+        peers[0].write_all(&[31u8;128]).unwrap();
+        let mut root=None;
+        for _ in 0..50{
+            let out=owner.service_sharded(Some(&helper),Duration::from_millis(1),None).unwrap();
+            if let Some(&(_,token))=out.tokens.first(){root=Some(token);break}
+        }
+        let root=root.expect("real root generated DATA");assert_eq!(root.flow.shard,0);
+        assert!(owner.child_carrier_eligible());
+        peers[1].write_all(&[32u8;128]).unwrap();
+        let mut loaned=false;
+        for _ in 0..50{
+            let (out,loan)=owner.service_sharded_for_carrier(&helper).unwrap();
+            assert!(out.tokens.is_empty()); // child output is still owned by helper
+            if loan{loaned=true;break}
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        assert!(loaned);assert!(owner.secondary.is_none());
+        // The main carrier can operate on the existing root loan while
+        // child readiness is in flight. No new receipt is applied until join.
+        assert_eq!(owner.flows[&root.flow.incarnation].pending_attempts.front(),Some(&root));
+        let out=owner.finish_carrier_child(&helper,None).unwrap();
+        assert!(owner.secondary.is_some());assert_eq!(owner.carrier_child_jobs,1);
+        assert_eq!(owner.carrier_driver_jobs,0); // this unit has no real M4
+        let child=out.tokens.first().expect("real child generated DATA").1;
+        assert_eq!(child.flow.shard,1);assert!(!owner.child_carrier_eligible());
+        owner.admit_attempt_token(root,Instant::now()).unwrap();
+        owner.admit_attempt_token(child,Instant::now()).unwrap();
+        assert!(owner.child_carrier_eligible());
+        assert_eq!(owner.token_matched,1);assert_eq!(owner.secondary.as_ref().unwrap().token_matched,1);
+        // On abnormal helper loss the root is explicitly poisoned, never
+        // handed off as an intact two-shard owner.
+        let failed=OwnerHelper::start("wbd-carrier-child-fault",||true,|_|panic!("injected child fault")).unwrap();
+        assert!(owner.offer_carrier_child(&failed,32,64,32));
+        assert!(owner.finish_carrier_child(&failed,None).is_err());
         assert!(owner.parallel_poisoned());assert!(owner.secondary.is_none());
     }
     #[test]

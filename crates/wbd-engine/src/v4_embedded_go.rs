@@ -6953,6 +6953,26 @@ impl NativeM4Clock{
         }
     }
 }
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+fn h3187_root_or_nontcp(ip:&[u8],token:Option<AttemptToken>)->bool{
+    match token{
+        Some(t)=>t.flow.shard==0,
+        // Tokenless TCP can be child SYN/FIN/ACK or stale control with the
+        // same tuple; no tuple lookup can certify its generated origin.
+        None=>ip.len()>=20&&ip[0]>>4==4&&ip[9]!=6,
+    }
+}
+#[cfg(all(test,any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[test]
+fn h3187_root_only_gate_never_guesses_tokenless_tcp(){
+    use crate::v4_rust_tcp::native_attempt_fence::FlowIdentity;
+    let mut ip=[0u8;40];ip[0]=0x45;ip[9]=6;
+    let mut token=AttemptToken{flow:FlowIdentity{epoch:[9;16],shard:0,incarnation:1},ordinal:1,seq:1,len:1};
+    assert!(!h3187_root_or_nontcp(&ip,None));
+    assert!(h3187_root_or_nontcp(&ip,Some(token)));
+    token.flow.shard=1;assert!(!h3187_root_or_nontcp(&ip,Some(token)));
+    ip[9]=17;assert!(h3187_root_or_nontcp(&ip,None));
+}
 #[cfg(all(test,any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
 #[test]
 fn h3186_ready_index_exact_first_prefix(){
@@ -7459,6 +7479,7 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
     jumbo_read:&mut [u8],jumbo_queue:&mut VecDeque<Vec<u8>>,
     active_jumbo:&mut Option<PendingOriginalJumbo>,
     native_m4_clock:bool,tokenized:bool,token_fault:&mut bool,native_clock_receipts:&mut Vec<NativeM4Clock>,
+    mut child_driver_window:Option<&mut Option<(Instant,Instant,usize)>>,
     carrier_slots:usize,
     #[cfg(feature="fec2_product_record")]
     ingress:&LoopCounts,
@@ -8082,13 +8103,16 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
     let stage=stage_probe::Scope::new(stage_probe::Stage::TxDriver,admitted);
     let m4_submit_at=if native_m4_clock&&!native_clock_receipts.is_empty(){Some(Instant::now())}else{None};
     let report=if stop.load(Ordering::Acquire)||admitted==0{None}else{
-        Some(if flow.is_ipv6(){
+        let driver_begin=child_driver_window.as_ref().map(|_|Instant::now());
+        let report=if flow.is_ipv6(){
             raw.send_kernel_multimsg_ipv6(generation,ready_records.as_slice(),flow.ipv6_tuple(server_side),presentations.as_slice())
         }else if fec_scope{
             raw.send_fec_multimsg_at(generation,ready_records.as_slice(),flow.ipv4_tuple(server_side),presentations.as_slice(),None)
         }else{
             raw.send_kernel_multimsg_at(generation,ready_records.as_slice(),flow.ipv4_tuple(server_side),presentations.as_slice(),None)
-        })
+        };
+        if let (Some(begin),Some(window))=(driver_begin,child_driver_window.as_mut()){**window=Some((begin,Instant::now(),report.outcome.accepted_prefix.min(admitted)));}
+        Some(report)
     };
     stage.finish(report.as_ref().map_or(0,|r|r.outcome.accepted_prefix.min(admitted)));
     let stage=stage_probe::Scope::new(stage_probe::Stage::TxSettle,admitted);
@@ -9274,6 +9298,8 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
             let mut split_pressure=false;
             let mut split_pressure_turns=0u64;
             let h3174_shards=tx_server_side&&std::env::var_os("WBD_H3174_SHARDS").as_deref()==Some(std::ffi::OsStr::new("1"));
+            let h3187_child=tx_server_side&&cfg!(target_os="linux")&&std::env::var_os("WBD_H3187_CHILD_M4").as_deref()==Some(std::ffi::OsStr::new("1"));
+            let mut h3187_gates=[0u64;9];
             let h3179_all=h3174_shards&&std::env::var_os("WBD_H3179_ALL_MIDDLE").as_deref()==Some(std::ffi::OsStr::new("1"));
             let h3179_batch=h3174_shards&&(h3179_all||std::env::var_os("WBD_H3179_MAILBOX_BATCH").as_deref()==Some(std::ffi::OsStr::new("1")));
             let mut shard_prefix=Vec::<(u8,OriginalTunIngress)>::with_capacity(if h3179_batch{8}else{0});
@@ -9517,6 +9543,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                     (seats,fd)
                 }else{(32,None)};
                 let mut tcp_input_exhausted=false;
+                let mut child_m4_borrowed=false;
                 let mut direct_empty=false;
                 let mut direct_can_wait=true;
                 // RAW has no exact descriptor credit. Only an actual
@@ -10012,19 +10039,44 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                     if (input_turns==32||cap_service||split_service)&&native_ingress_first&&!native_service_done&&tcp_out.len()<64 {
                         ingress_first_service_turns+=1;
                         let owner=native_tcp_owner.as_mut().expect("native ingress owner");
+                        // Only the original tail service opportunity, with
+                        // an imminent actual carrier turn. The child job is
+                        // never allowed to process ACKs or a second ready turn.
+                        let gate=if h3187_child{
+                            h3187_gates[0]+=1;
+                            let reason=if !native_m4_clock||split.is_none()||!owner.attempt_tokens_enabled(){1}
+                                else if tx_pending.is_empty()||carrier_slots==0||!jumbo_queue.is_empty()||active_jumbo.is_some(){2}
+                                else if !owner.child_carrier_eligible(){3}
+                                else if !tcp_out.iter().all(|f|h3187_root_or_nontcp(&f.bytes,f.token)){4}
+                                else if !tx_pending.iter_mut().all(|(slab,n,token)|h3187_root_or_nontcp(&slab.writable()[14..14+*n],*token)){5}
+                                else{6};
+                            h3187_gates[reason]+=1;reason==6
+                        }else{false};
                         match {
                             let stage=stage_probe::Scope::new(stage_probe::Stage::Service,0);
-                            let out=owner.service_sharded(split.as_ref(),Duration::ZERO,None);
-                            stage.finish(out.as_ref().map_or(0,|o|o.tunnel.len()+o.local.len()));out
+                            let out=if gate{owner.service_sharded_for_carrier(split.as_ref().unwrap())}
+                                else{owner.service_sharded(split.as_ref(),Duration::ZERO,None).map(|o|(o,false))};
+                            stage.finish(out.as_ref().map_or(0,|(o,_)|o.tunnel.len()+o.local.len()));out
                         }{
-                            Ok(out)=>publish_tcp(owner,out,&mut tcp_out,&mut local_ready,None),
-                            Err(_)=>{stats.tx_error.fetch_add(1,Ordering::Relaxed);break 'native_tx}
+                            Ok((out,loaned))=>{
+                                child_m4_borrowed=loaned;
+                                if gate{h3187_gates[if loaned{7}else{8}]+=1;}
+                                publish_tcp(owner,out,&mut tcp_out,&mut local_ready,None)
+                            },
+                            Err(_)=>{
+                                stats.tx_error.fetch_add(1,Ordering::Relaxed);
+                                if gate{h3171_failed=true;stop_tx.store(true,Ordering::Release);}
+                                break 'native_tx
+                            }
                         }
                     }
                 }
                 if let Some(owner)=native_tcp_owner.as_mut(){
                     let _stage=stage_probe::Scope::new(stage_probe::Stage::OwnerFlush,0);
-                    if owner.finish_middle_turn().is_err(){stats.tx_error.fetch_add(1,Ordering::Relaxed);break 'native_tx}
+                    if owner.finish_middle_turn().is_err(){
+                        if child_m4_borrowed{let _=owner.finish_carrier_child(split.as_ref().unwrap(),None);h3171_failed=true;stop_tx.store(true,Ordering::Release);}
+                        stats.tx_error.fetch_add(1,Ordering::Relaxed);break 'native_tx
+                    }
                 }
                 if last_cpu_sample.elapsed()>=Duration::from_millis(100){
                     let thread_cpu=owner_thread_cpu_ns().saturating_sub(cpu_origin);
@@ -10137,6 +10189,13 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                 #[cfg(not(feature="fec2_product_record"))]
                 let dead_decision=false;
                 if dead_decision{
+                    if child_m4_borrowed{
+                        let owner=native_tcp_owner.as_mut().expect("borrowed child root");
+                        match owner.finish_carrier_child(split.as_ref().unwrap(),None){
+                            Ok(out)=>publish_tcp(owner,out,&mut tcp_out,&mut local_ready,None),
+                            Err(_)=>{h3171_failed=true;stats.tx_error.fetch_add(1,Ordering::Relaxed);}
+                        }
+                    }
                     eprintln!("WBD_M0_NATIVE_HEALTH_TIMEOUT side=tx reason=authenticated_dead_or_peer_retired");
                     stats.tx_error.fetch_add(1,Ordering::Relaxed);
                     stats.authenticated_peer_dead.store(true,Ordering::Release);
@@ -10144,6 +10203,13 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                     break
                 }
                 if carrier_slots==0{
+                    if child_m4_borrowed{
+                        let owner=native_tcp_owner.as_mut().expect("borrowed child root");
+                        match owner.finish_carrier_child(split.as_ref().unwrap(),None){
+                            Ok(out)=>publish_tcp(owner,out,&mut tcp_out,&mut local_ready,None),
+                            Err(_)=>{h3171_failed=true;stop_tx.store(true,Ordering::Release);break 'native_tx}
+                        }
+                    }
                     // Actual zero credit only. A full TX ring can use the
                     // real XSK fd; if only CQ is outstanding, POLLOUT is
                     // not a completion event. Reuse the existing bounded
@@ -10164,6 +10230,13 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                 }
                 if !tun_ready && active_jumbo.is_none() &&
                     jumbo_queue.is_empty()&&!fec_due&&!feedback_due{
+                    if child_m4_borrowed{
+                        let owner=native_tcp_owner.as_mut().expect("borrowed child root");
+                        match owner.finish_carrier_child(split.as_ref().unwrap(),None){
+                            Ok(out)=>publish_tcp(owner,out,&mut tcp_out,&mut local_ready,None),
+                            Err(_)=>{h3171_failed=true;stop_tx.store(true,Ordering::Release);break 'native_tx}
+                        }
+                    }
                     #[cfg(feature="fec2_product_record")]
                     if {
                         let stage=stage_probe::Scope::new(stage_probe::Stage::Repair,0);
@@ -10226,7 +10299,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                 // Only consume an already queued prefix, before sealing. Do
                 // not let a new ACK race the corresponding carrier receipts.
                 // Keep any first non-TCP item at the existing FIFO head.
-                let overlap=split.as_ref().filter(|_|split_budget>0&&tx_pending.len()>=8
+                let overlap=split.as_ref().filter(|_|!child_m4_borrowed&&split_budget>0&&tx_pending.len()>=8
                     &&tcp_out.len()<32&&native_tcp_owner.as_ref().is_some_and(|o|!o.shards_active()));
                 if let Some(helper)=overlap{
                     for _ in 0..split_budget{
@@ -10259,18 +10332,29 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                 }
                 let borrowed=overlap.is_some()&&native_tcp_owner.is_none();
                 let mut token_fault=false;
+                let child_m4_begin=child_m4_borrowed.then(||(Instant::now(),owner_thread_cpu_ns()));
+                let mut child_driver_window=None;
                 let result=background_tun_once(
                     &tx_cell,&tun,&stop_tx,ifindex,&tx_ifname,&mut tx_storage,
                     split_ingress,&mut tx_pending,&mut tx_prefetched,
                     &mut tx_records,&mut tx_presentations,
                     &mut tx_actual_firstsend,&mut settle_reuse,&tx_events,&mut jumbo_read,&mut jumbo_queue,&mut active_jumbo,
                     native_m4_clock,native_tcp_logical.as_ref().is_some_and(|l|l.tokenized),&mut token_fault,&mut native_clock_receipts,
-                    carrier_slots,
+                    if child_m4_borrowed{Some(&mut child_driver_window)}else{None},carrier_slots,
                     #[cfg(feature="fec2_product_record")]
                     &stats,
                     #[cfg(feature="fec2_product_record")]
                     fec_ingress_on
                 );
+                let mut child_m4_failed=false;
+                if let Some((begin,cpu))=child_m4_begin{
+                    let end=Instant::now();let cpu=owner_thread_cpu_ns().saturating_sub(cpu);
+                    let owner=native_tcp_owner.as_mut().expect("borrowed child root");
+                    match owner.finish_carrier_child(split.as_ref().unwrap(),Some((begin,end,cpu,child_driver_window))){
+                        Ok(out)=>publish_tcp(owner,out,&mut tcp_out,&mut local_ready,None),
+                        Err(_)=>{child_m4_failed=true;stats.tx_error.fetch_add(1,Ordering::Relaxed);}
+                    }
+                }
                 if borrowed{
                     let Ok(OwnerHelperReply::Whole(owner,frames,out,output,errors,skip_ready))=overlap.unwrap().take() else{
                         if let Some(logical)=native_tcp_logical.as_ref().filter(|l|l.tokenized){logical.abort();stop_tx.store(true,Ordering::Release);}
@@ -10330,6 +10414,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                         }else if !owner.attempt_tokens_enabled()&&owner.admit_header_at(false,&receipt.header,receipt.len,receipt.at,None).is_err(){stats.tx_error.fetch_add(1,Ordering::Relaxed);}
                     }
                 }
+                if child_m4_failed{eprintln!("H3187_CHILD_M4_FAIL");h3171_failed=true;stop_tx.store(true,Ordering::Release);break 'native_tx}
                 if token_fault{eprintln!("H3178_TOKEN_CLOCK_MISSING");h3171_failed=true;stop_tx.store(true,Ordering::Release);break 'native_tx}
                 match result{
                     Ok(done)=>{
@@ -10397,6 +10482,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                     generation,middle_dequeued,middle_dwell_samples,middle_dwell_total_us,middle_dwell_max_us);
                 eprintln!("WBD_M0_TCP_PUBLISH calls={} local_batch_max={} middle_batch_max={} pending_peak={} local_write_failed={} ingress_first={} ingress_turn_peak={} ingress_with_pending={} admission_drain_before_service={} ingress_first_service_turns={}",publish_calls,local_batch_max,middle_batch_max,pending_peak,local_write_failed,fair_native_turn,ingress_turn_peak,ingress_with_pending,native_round_robin,ingress_first_service_turns);
             }
+            if h3187_child{eprintln!("H3187_GATES checked={} flags_or_helper={} no_m1_or_jumbo={} child_state={} queued_unknown={} staged_unknown={} eligible={} launched={} sync_fallback={}",h3187_gates[0],h3187_gates[1],h3187_gates[2],h3187_gates[3],h3187_gates[4],h3187_gates[5],h3187_gates[6],h3187_gates[7],h3187_gates[8]);}
             if let Some(logical)=&native_tcp_logical{
                 if let Some(owner)=native_tcp_owner.take(){
                     if h3171_failed||owner.parallel_poisoned()||logical.failed(){
