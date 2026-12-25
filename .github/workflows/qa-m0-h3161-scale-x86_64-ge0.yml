@@ -1,0 +1,11 @@
+name: H3161 scale x86_64 GE0
+on:
+  push:
+    branches: [experiment/m0-win-android-integration-h3085]
+    paths: [.github/h3161/scale-x86_64-ge0.txt]
+permissions: {contents: read, actions: read}
+jobs:
+  test:
+    if: contains(github.event.head_commit.message, '[h3161-test]')
+    uses: ./.github/workflows/qa-m0-h3161-eval.yml
+    with: {arch: x86_64, case_name: scale, ge: 0}

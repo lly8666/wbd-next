@@ -1,0 +1,107 @@
+name: H3161 monitored native CPU evaluation
+on:
+  workflow_call:
+    inputs:
+      arch: {type: string, required: true}
+      case_name: {type: string, required: true}
+      ge: {type: number, required: true}
+permissions: {contents: read, actions: read}
+jobs:
+  compare:
+    timeout-minutes: 24
+    runs-on: ${{ inputs.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    env:
+      A4_SOURCE: 0455cb0ee2accc4066b40439857b7d55611083cf
+      A4_BUILD: '51720655492'
+      HINT_SOURCE: 2efe4e60e401e549fd88ac0331ad552397361f63
+      HINT_BUILD: '51724707486'
+      ROLES_SOURCE: 2e25f91c2c0e10afc2635d64085aed7a5f8559ff
+      ROLES_BUILD: '51725031789'
+      ARCH: ${{ inputs.arch }}
+      CASE: ${{ inputs.case_name }}
+      GE: ${{ inputs.ge }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - name: Authenticate exact native bundle and fixture syntax
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = "$ARCH"
+          python3 -c 'import pathlib; [compile(pathlib.Path(p).read_text(),p,"exec") for p in ["tools/h3161_multicore_eval.py","tools/h3160_cpu_roles.py"]]'
+          base="repos/$GITHUB_REPOSITORY/actions"
+          mkdir -p peers/{a4,hint,roles} evidence
+          fetch_peer() {
+            local name="$1" source="$2" build="$3" id digest
+            mkdir -p "evidence/$name"
+            gh api "$base/runs/$build" | jq -e --arg sha "$source" '.head_sha==$sha and .conclusion=="success"'
+            gh api "$base/runs/$build/jobs" | jq -e --arg t "build ($ARCH)" '.jobs[] | select(.name==$t and .conclusion=="success") | .id'
+            gh api "$base/runs/$build/artifacts" | jq -er --arg n "h3154-$ARCH" '.artifacts[]|select(.name==$n and .expired==false)|[.id,.digest]|@tsv' > "evidence/$name/frozen"
+            read -r id digest < "evidence/$name/frozen"
+            timeout 90 gh api "$base/artifacts/$id/zip" > "peer-$name.zip"
+            echo "${digest#sha256:}  peer-$name.zip" | sha256sum -c -
+            unzip -p "peer-$name.zip" peer.tgz | tar -C "peers/$name" -xzf -
+            (cd "peers/$name" && sha256sum -c SHA256SUMS && jq -e --arg sha "$source" --arg a "$ARCH" '.source_sha==$sha and .architecture==$a and .build_glibc=="glibc 2.31" and .rust_native_fec_acceleration==true' manifest.json)
+          }
+          fetch_peer a4 "$A4_SOURCE" "$A4_BUILD"
+          if [[ "$CASE" == hint ]]; then fetch_peer hint "$HINT_SOURCE" "$HINT_BUILD"; fi
+          if [[ "$CASE" == roles ]]; then fetch_peer roles "$ROLES_SOURCE" "$ROLES_BUILD"; fi
+      - name: Real scoped native traffic and CPU observations
+        run: |
+          set -euo pipefail
+          if ! command -v nft || ! command -v ethtool || ! command -v iptables || ! command -v tc || ! command -v tcpdump; then
+            sudo apt-get -o Acquire::Retries=1 -o Acquire::https::Timeout=15 update -qq
+            sudo apt-get install -y -qq nftables iproute2 iptables ethtool iputils-ping openssl tcpdump
+          fi
+          lscpu > evidence/cpu.txt
+          lscpu -e > evidence/cpu-topology.txt
+          { uname -a; nproc; grep -E 'Cpus_allowed_list|Mems_allowed_list' /proc/self/status; cat /sys/fs/cgroup/cpu.max /sys/fs/cgroup/cpuset.cpus.effective 2>/dev/null || true; } > evidence/runner.txt
+          cat /proc/pressure/cpu > evidence/pressure-before.txt
+          trap 'sudo chown -R "$(id -u):$(id -g)" evidence' EXIT
+          replicate="$(cat ".github/h3161/$CASE-$ARCH-ge$GE.txt")"
+          [[ "$replicate" =~ ^[12]$ ]]
+          offset=0; if [[ "$ARCH" == aarch64 ]]; then offset=1; fi
+          reverse=0; if (( (replicate+offset)%2==0 )); then reverse=1; fi
+          failed=0
+          run_eval() {
+            local name="$1" scope="$2" flows="$3" ge="$4" rate="$5" size="$6" burst="$7" cores="$8" source
+            case "$name" in
+              a4) source="$A4_SOURCE" ;;
+              hint) source="$HINT_SOURCE" ;;
+              roles) source="$ROLES_SOURCE" ;;
+            esac
+            mkdir -p "evidence/$name/$scope"
+            test ! -e linux-plan029-public-bundle
+            ln -s "peers/$name" linux-plan029-public-bundle
+            sudo env -u WBD_M0_NATIVE_PACE_MBPS -u WBD_M0_BBR1_INITIAL_600M PRODUCT_SOURCE="$source" GITHUB_RUN_ID="$GITHUB_RUN_ID" DUAL_TCP_OUT="evidence/$name/$scope" TRIAL_FLOWS="$flows" TRIAL_GE="$ge" TRIAL_ORDER=A TRIAL_SERVER_CORES="$cores" H2849_MODE=fixed H2831_DIRECTION=down H2947_UDP_MBPS="$rate" H2947_TCP_MBPS=0 H2953_UDP_SIZE="$size" H2953_UDP_BURST="$burst" python3 -u tools/h3161_multicore_eval.py || failed=1
+            rm linux-plan029-public-bundle
+          }
+          if [[ "$CASE" == hint ]]; then
+            order="a4 hint"; if ((reverse)); then order="hint a4"; fi
+            echo "$order" > evidence/order.txt
+            for p in $order; do
+              run_eval "$p" "highpps" 2 "$GE" 40 128 32 2
+            done
+          elif [[ "$CASE" == roles ]]; then
+            order="a4 roles"; if ((reverse)); then order="roles a4"; fi
+            echo "$order" > evidence/order.txt
+            for p in $order; do
+              expected=old; source="$A4_SOURCE"; if [[ "$p" == roles ]]; then expected=new; source="$ROLES_SOURCE"; fi
+              mkdir -p "evidence/$p/role-placement"
+              sudo env GITHUB_ACTIONS=true H3160_ROLE_EXPECT="$expected" WBD_H3152_PRIVATE_LAN=1 python3 -u tools/h3160_cpu_roles.py "peers/$p" "evidence/$p/role-placement" "$source" || failed=1
+              run_eval "$p" "single-weak" 1 20 2 192 1 2
+            done
+          elif [[ "$CASE" == scale ]]; then
+            order="1 2 4 8 16"; if ((reverse)); then order="16 8 4 2 1"; fi
+            echo "$order" > evidence/order.txt
+            for n in $order; do run_eval a4 "flows-$n" "$n" "$GE" 2 192 1 2; done
+            if (( $(nproc) >= 6 )); then
+              run_eval a4 "flows-16-four-server-cores" 16 "$GE" 2 192 1 4
+            else printf 'insufficient distinct runner CPU capacity for optional 4-server-core arm\n' > evidence/extra-core-unavailable.txt; fi
+          else exit 1; fi
+          cat /proc/pressure/cpu > evidence/pressure-after.txt
+          exit "$failed"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with: {name: 'h3161-${{ inputs.case_name }}-${{ inputs.arch }}-ge${{ inputs.ge }}', path: evidence/, retention-days: 7, if-no-files-found: error}
