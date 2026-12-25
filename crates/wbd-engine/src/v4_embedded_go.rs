@@ -6098,7 +6098,9 @@ pub extern "C" fn wbd_m0_embedded_go_shared_tun_bind(
     eprintln!("M0_PLAN029_NATIVE_INBOX_BOUND role={} generation={} slots={} probe_only=0 flow_fair=1",
         if e.server_side{"server"}else{"client"},e.generation,inbox_slots);
     let middle_fair=e.server_side&&cfg!(target_os="linux")&&std::env::var_os("WBD_H3180_FLOW_FAIR").as_deref()==Some(std::ffi::OsStr::new("1"))&&std::env::var_os("WBD_H3174_SHARDS").as_deref()==Some(std::ffi::OsStr::new("1"))&&std::env::var_os("WBD_H3154").as_deref()==Some(std::ffi::OsStr::new("A"));
-    let (sender,receiver)=if middle_fair{work_mailbox::channel_with_middle_fair(inbox_slots,ingress_work_meta_middle_fair,true)}else{work_mailbox::channel(inbox_slots,ingress_work_meta)};
+    let elastic_extra=if e.server_side&&cfg!(target_os="linux"){match std::env::var("WBD_H3188_ELASTIC_RESERVE").as_deref(){Ok("32")=>32,Ok("64")=>64,_=>0}}else{0};
+    let (sender,receiver)=if elastic_extra!=0{work_mailbox::channel_with_elastic_reserve(inbox_slots,if middle_fair{ingress_work_meta_middle_fair}else{ingress_work_meta},middle_fair,elastic_extra)}
+        else if middle_fair{work_mailbox::channel_with_middle_fair(inbox_slots,ingress_work_meta_middle_fair,true)}else{work_mailbox::channel(inbox_slots,ingress_work_meta)};
     e.shared_tun=Some(SharedTunSession{
         router:router_handle,generation:e.generation,ip,authenticated_lease:lease,
         alive:Arc::new(AtomicBool::new(true)),

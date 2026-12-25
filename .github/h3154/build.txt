@@ -1,1 +1,1 @@
-H3187 bounded child ready job across root-only existing M1/FEC/M4
+H3188 bounded extra elastic-only admission slots, shared credit unchanged

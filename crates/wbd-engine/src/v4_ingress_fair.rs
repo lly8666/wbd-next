@@ -134,6 +134,7 @@ pub(crate) mod mailbox{
     struct State<T>{
         ready:[VecDeque<Item<T>>;3],middle_fair:Option<MiddleFair<T>>,count:usize,live:bool,turn:ServiceTurn,
         peak:usize,admitted:[u64;3],served:[u64;3],refused:[u64;3],evicted:u64,prefix_calls:u64,prefix_items:u64,
+        elastic_extra_peak:usize,elastic_extra_offers:u64,
     }
     impl<T> State<T>{
         fn class_ready(&self,i:usize)->bool{if i==WorkClass::Middle as usize{if let Some(f)=self.middle_fair.as_ref(){return f.ready()}}!self.ready[i].is_empty()}
@@ -143,7 +144,7 @@ pub(crate) mod mailbox{
         fn pop(&mut self,class:WorkClass)->Option<Item<T>>{if class==WorkClass::Middle{if let Some(f)=self.middle_fair.as_mut(){return f.pop()}}self.ready[class as usize].pop_front()}
     }
     pub(crate) struct Shared<T>{
-        capacity:usize,meta:fn(&T)->WorkMeta,state:Mutex<State<T>>,senders:AtomicUsize,wake:Condvar,
+        capacity:usize,elastic_extra:usize,meta:fn(&T)->WorkMeta,state:Mutex<State<T>>,senders:AtomicUsize,wake:Condvar,
         elastic_ready:AtomicBool,
         // Only scheduling hint; exact queue count remains under original lock.
         count_hint:Option<AtomicUsize>,
@@ -159,12 +160,18 @@ pub(crate) mod mailbox{
             let reserve=(self.capacity/16).clamp(1,8);
             let missing=(0..3).filter(|&j|j!=i&&!s.class_ready(j)).count();
             let limit=self.capacity.saturating_sub(reserve*missing).max(1);
+            // Optional bounded slots belong exclusively to Elastic. The
+            // original shared admission count/rate/quantum is unchanged;
+            // no TCP can occupy or evict these extra seats.
+            let elastic_count=s.ready[WorkClass::Elastic as usize].len();
+            let used_extra=elastic_count.min(self.elastic_extra);
+            let protected=meta.class==WorkClass::Elastic&&elastic_count<self.elastic_extra;
             let mut victim=None;
-            if s.count>=limit{
+            if !protected&&s.count.saturating_sub(used_extra)>=limit{
                 // Only discard an unprocessed UDP source. Never evict
                 // authenticated TCP or an already sealed/committed record.
                 let udp=&mut s.ready[WorkClass::Elastic as usize];
-                if meta.class!=WorkClass::Elastic&&udp.len()>reserve{
+                if meta.class!=WorkClass::Elastic&&udp.len()>reserve.saturating_add(self.elastic_extra){
                     victim=udp.pop_back();
                 }else if meta.class==WorkClass::Elastic{
                     // The existing flow identity protects a sparse datagram
@@ -187,6 +194,8 @@ pub(crate) mod mailbox{
             s.push(Item{meta,packet:make()});
             if first_elastic{self.elastic_ready.store(true,Ordering::Relaxed);}
             s.count+=1;s.peak=s.peak.max(s.count);s.admitted[i]+=1;
+            if protected{s.elastic_extra_offers+=1;}
+            if self.elastic_extra!=0{s.elastic_extra_peak=s.elastic_extra_peak.max(s.ready[WorkClass::Elastic as usize].len().min(self.elastic_extra));}
             if let Some(hint)=&self.count_hint{hint.store(s.count,Ordering::Relaxed);}
             drop(s);drop(victim);
             if empty{self.wake.notify_one();}
@@ -214,11 +223,13 @@ pub(crate) mod mailbox{
         let (t,r)=mpsc::sync_channel(cap);(WorkTx::Fifo(t),WorkRx::Fifo(r))
     }
     pub(crate) fn channel<T>(cap:usize,meta:fn(&T)->WorkMeta)->(WorkTx<T>,WorkRx<T>){channel_with_middle_fair(cap,meta,false)}
-    pub(crate) fn channel_with_middle_fair<T>(cap:usize,meta:fn(&T)->WorkMeta,fair:bool)->(WorkTx<T>,WorkRx<T>){
+    pub(crate) fn channel_with_middle_fair<T>(cap:usize,meta:fn(&T)->WorkMeta,fair:bool)->(WorkTx<T>,WorkRx<T>){channel_with_elastic_reserve(cap,meta,fair,0)}
+    pub(crate) fn channel_with_elastic_reserve<T>(cap:usize,meta:fn(&T)->WorkMeta,fair:bool,elastic_extra:usize)->(WorkTx<T>,WorkRx<T>){
         assert!(cap>=8);
+        assert!(elastic_extra<=64);
         let use_hint=std::env::var_os("WBD_H3179_MAILBOX_BATCH").as_deref()==Some(std::ffi::OsStr::new("1"))||std::env::var_os("WBD_H3179_ALL_MIDDLE").as_deref()==Some(std::ffi::OsStr::new("1"));
-        let s=Arc::new(Shared{capacity:cap,meta,senders:AtomicUsize::new(1),wake:Condvar::new(),elastic_ready:AtomicBool::new(false),count_hint:use_hint.then(||AtomicUsize::new(0)),
-            state:Mutex::new(State{ready:std::array::from_fn(|_|VecDeque::new()),middle_fair:fair.then(MiddleFair::new),count:0,live:true,turn:ServiceTurn::default(),peak:0,admitted:[0;3],served:[0;3],refused:[0;3],evicted:0,prefix_calls:0,prefix_items:0})});
+        let s=Arc::new(Shared{capacity:cap,elastic_extra,meta,senders:AtomicUsize::new(1),wake:Condvar::new(),elastic_ready:AtomicBool::new(false),count_hint:use_hint.then(||AtomicUsize::new(0)),
+            state:Mutex::new(State{ready:std::array::from_fn(|_|VecDeque::new()),middle_fair:fair.then(MiddleFair::new),count:0,live:true,turn:ServiceTurn::default(),peak:0,admitted:[0;3],served:[0;3],refused:[0;3],evicted:0,prefix_calls:0,prefix_items:0,elastic_extra_peak:0,elastic_extra_offers:0})});
         (WorkTx::Work(s.clone()),WorkRx::Work(s))
     }
     impl<T> Clone for WorkTx<T>{
@@ -305,7 +316,8 @@ pub(crate) mod mailbox{
         fn drop(&mut self){if let Self::Work(s)=self{
             let mut q=s.state.lock().unwrap();q.live=false;
             eprintln!("WBD_M0_WORK_CREDIT_STOP capacity={} peak={} admitted={:?} served={:?} refused={:?} udp_evicted={} pending={} work={:?}",
-                s.capacity,q.peak,q.admitted,q.served,q.refused,q.evicted,q.count,q.turn.work());
+                s.capacity+s.elastic_extra,q.peak,q.admitted,q.served,q.refused,q.evicted,q.count,q.turn.work());
+            if s.elastic_extra!=0{eprintln!("H3188_ELASTIC_RESERVE base={} extra={} peak_extra={} protected_offers={}",s.capacity,s.elastic_extra,q.elastic_extra_peak,q.elastic_extra_offers);}
             if let Some(hint)=&s.count_hint{eprintln!("H3179_MAILBOX count_hint=true prefix_calls={} prefix_items={}",q.prefix_calls,q.prefix_items);hint.store(0,Ordering::Relaxed);}
             if let Some(f)=q.middle_fair.take(){eprintln!("H3180_MIDDLE_FAIR peak_flows={} peak_depth={} pops={} multi_pops={} pending_flows={}",f.peak_flows,f.peak_depth,f.pops,f.multi_pops,f.active.len());drop(f);}
             for list in &mut q.ready{list.clear();}
@@ -339,6 +351,23 @@ pub(crate) mod mailbox{
             assert_eq!(r.try_recv().unwrap(),(WorkClass::Elastic,99));
             assert_eq!(r.queued_work(),7);
             assert_eq!(r.try_recv().unwrap(),(WorkClass::Middle,8));
+        }
+        #[test]
+        fn h3188_elastic_extra_preserves_shared_credit_and_original_service(){
+            let (t,r)=channel_with_elastic_reserve(128,meta,false,32);
+            for i in 0..112 {t.try_send((WorkClass::Middle,i)).unwrap();}
+            assert!(matches!(t.try_send((WorkClass::Middle,1000)),Err(TrySendError::Full(_))));
+            for i in 0..32 {t.try_send((WorkClass::Elastic,2000+i)).unwrap();}
+            for i in 112..120 {t.try_send((WorkClass::Middle,i)).unwrap();}
+            assert!(matches!(t.try_send((WorkClass::Middle,1001)),Err(TrySendError::Full(_))));
+            for i in 0..8 {t.try_send((WorkClass::Local,3000+i)).unwrap();}
+            assert_eq!(r.queued_work(),160);
+            assert!(matches!(t.try_send((WorkClass::Middle,1002)),Err(TrySendError::Full(_))));
+            let mut observed=[Vec::new(),Vec::new(),Vec::new()];
+            while let Ok((class,i))=r.try_recv(){observed[class as usize].push(i);}
+            assert_eq!(observed[0],(0..120).collect::<Vec<_>>());
+            assert_eq!(observed[1],(3000..3008).collect::<Vec<_>>());
+            assert_eq!(observed[2],(2000..2032).collect::<Vec<_>>());
         }
         #[test]
         fn h3180_middle_round_robin_retains_tuple_fifo_class_budget_and_capacity(){
