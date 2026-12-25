@@ -1912,8 +1912,19 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
    linux_log=(out/"server.log").read_text(errors="replace")
    real_synack=re.findall(r"V4_PUBLIC_ACTUAL_HANDSHAKE_MSS_V1[^\n]*side=server[^\n]*local_advertised_mss=(\d+) tcp_option_bytes=([0-9a-fA-F]+)",linux_log)
    wire_option="0204"+format(peer_mss,"04x")
-   if len(real_synack)<lanes_expected or any(int(m)!=peer_mss or b.lower()!=wire_option for m,b in real_synack):
-    raise RuntimeError("H3216 real Linux SYNACK MSS not exact: "+repr(real_synack))
+   # Shared Normal logs the actual encoded SYNACK option. Game's existing
+   # server log instead reports MTU preparation; its authenticated Windows
+   # receipt is calculated from EVERY received actual PeerTCPProfile.
+   # Never represent the server config/preparation receipt as a wire capture.
+   prep=re.findall(r"V4_PUBLIC_MTU_PREPARE role=server[^\n]*outer_config=(\d+) interface=(\d+) advertised_mss=(\d+) record_offer=(\d+) tun_planned=(\d+)",linux_log)
+   if real_synack:
+    if len(real_synack)<lanes_expected or any(int(m)!=peer_mss or b.lower()!=wire_option for m,b in real_synack):
+     raise RuntimeError("H3216 real Linux SYNACK MSS not exact: "+repr(real_synack))
+    peer_mss_source="real Linux encoded SYNACK MSS plus authenticated actual Windows PeerTCPProfile minimum"
+   elif mode.startswith("game") and any(int(o)==peer_outer and int(a)==peer_mss and int(r)==peer_mss for o,_,a,r,_ in prep):
+    peer_mss_source="server MTU preparation plus authenticated actual Windows per-lane PeerTCPProfile minimum (no server wire-option marker in Game)"
+   else:
+    raise RuntimeError("H3216 peer MTU preparation/actual MSS evidence missing: "+repr((real_synack,prep)))
    if (lane_count!=lanes_expected or effective!=1460 or peer_seen!=peer_mss or cap<peer_mss or
        cold_inner!=1460-40-room or planned!=expected or windows_inner!=expected or
        winlog.index("WBD_WINDOWS_AUTHENTICATED_INNER_MTU_V1")>winlog.index("WBD_WINDOWS_INNER_OS_MTU_APPLIED_V1")):
@@ -1924,7 +1935,7 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
     "$a=@(Get-NetIPInterface -AddressFamily IPv4 -InterfaceAlias 'WBDWLMAIN'); if($a.Count -ne 1){throw 'Wintun IPv4 interface ambiguous'}; [int]$a[0].NlMtu"],timeout=15)
    if int(os_read.strip())!=expected:raise RuntimeError("H3216 Win32 independent Wintun NlMtu mismatch "+os_read)
    report["h3216_asymmetric_ipv4_mtu"]={"windows_outer":configured_mtu,"server_outer":peer_outer,
-     "actual_peer_synack_mss":peer_seen,"real_peer_synack_options":real_synack,
+     "actual_peer_synack_mss":peer_seen,"real_peer_synack_options":real_synack,"peer_mss_source":peer_mss_source,"server_mtu_preparation":prep,
      "authenticated_record_cap":cap,"pre_tls_inner":cold_inner,"post_tls_inner":planned,
      "actual_windows_os_inner":int(os_read.strip()),"lanes":lane_count}
    print("H3216_ACTUAL_IPV4_PEER_MSS_OS_PASS "+json.dumps(report["h3216_asymmetric_ipv4_mtu"],sort_keys=True),flush=True)
