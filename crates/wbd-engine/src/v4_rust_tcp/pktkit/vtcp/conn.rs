@@ -718,6 +718,8 @@ pub struct Conn {
     recovery_sparse_counts: [u64; 3],
     recovery_pressure_counts: [u64; 3],
     recovery_early_head: Option<u32>,
+    // H3172 trial: exact H2931 thresholds only; no change to BBR gain or ordinary RTO.
+    recovery_h2931: bool,
     recovery_early_armed: u64,
     // Mode5: new admitted DATA earns 10% extra-repair credit. Ordinary TCP
     // retransmission is not charged to this incremental budget.
@@ -1053,6 +1055,7 @@ impl Conn {
             recovery_sparse_counts: [0; 3],
             recovery_pressure_counts: [0; 3],
             recovery_early_head: None,
+            recovery_h2931: cfg.middle_recovery && std::env::var_os("WBD_H3172_H2931").as_deref()==Some(std::ffi::OsStr::new("1")),
             recovery_early_armed: 0,
             recovery_first_bytes: 0,
             recovery_extra_bytes: 0,
@@ -1405,8 +1408,8 @@ impl Conn {
                 v0=leg,v1=id,v2=self.recovery_pressure_counts[0],v3=self.recovery_pressure_counts[1],v4=self.recovery_pressure_counts[2]);
         }
         if self.cfg.middle_recovery {
-            crate::v4_rust_tcp::probe_record!("WBD_M0_RECOVERY_PROGRESS leg={} id={} first={} extra={} deferred={} converted={}",
-                v0=leg,v1=id,v2=self.recovery_first_bytes,v3=self.recovery_extra_bytes,v4=self.recovery_progress_counts[0],v5=self.recovery_progress_counts[1]);
+            crate::v4_rust_tcp::probe_record!("WBD_M0_RECOVERY_PROGRESS leg={} id={} first={} extra={} deferred={} converted={} h2931={}",
+                v0=leg,v1=id,v2=self.recovery_first_bytes,v3=self.recovery_extra_bytes,v4=self.recovery_progress_counts[0],v5=self.recovery_progress_counts[1],v6=self.recovery_h2931);
         }
         let now=wall_clock();
         let delay=|d:Option<Instant>|d.map(|t|if t>=now{t.duration_since(now).as_micros() as i64}else{-(now.duration_since(t).as_micros() as i64)});
@@ -5672,7 +5675,7 @@ impl Conn {
         if !self.cfg.middle_recovery || self.recovery_probe.is_some()
             || self.ca==LossState::Open || self.frto!=Frto::Off
             || !self.state.is_synchronized() || !self.score.recovery_head_evidence()
-            || self.score.sacked_bytes()<u32::from(self.mss)*8 {return}
+            || self.score.sacked_bytes()<(if self.recovery_h2931 {self.mss.saturating_mul(32) as u32}else{u32::from(self.mss)*8}) {return}
         let Some((seq,len,false))=self.score.head(self.send_mss() as u32) else{return};
         if self.recovery_early_head==Some(seq) || self.snd_wnd<len || !self.recovery_budget_allows(len) {return}
         let delay=self.recovery_head_delay();
@@ -5690,7 +5693,10 @@ impl Conn {
     // the existing native owner attempt and base interval.
     fn recovery_head_delay(&self)->Duration {
         let rtt=self.rto.srtt();
-        let divisor=if self.score.sacked_bytes()>=u32::from(self.mss)*64 {16}else{8};
+        let divisor=if self.recovery_h2931 {
+            // Preserve historical u16 saturation, not the nominal 256 MSS value.
+            if self.score.sacked_bytes()>=self.mss.saturating_mul(256) as u32 {4}else{2}
+        } else if self.score.sacked_bytes()>=u32::from(self.mss)*64 {16}else{8};
         (rtt/divisor).max(CLOCK_TICK)
     }
 
@@ -5701,11 +5707,11 @@ impl Conn {
     fn recovery_window_pressure(&self)->bool {
         self.cfg.middle_recovery && self.ca==LossState::Recovery
             && self.frto==Frto::Off && self.snd_wnd!=0
-            && self.score.sacked_bytes()>=u32::from(self.mss)*64
+            && self.score.sacked_bytes()>=(if self.recovery_h2931 {self.mss.saturating_mul(256) as u32}else{u32::from(self.mss)*64})
             && u64::from(self.score.sacked_bytes())*4>=u64::from(self.snd_wnd)*3
     }
     fn recovery_wave_interval(&self)->Duration {
-        if self.recovery_window_pressure(){(self.rto.srtt()/16).max(CLOCK_TICK)}
+        if self.recovery_window_pressure(){(self.rto.srtt()/(if self.recovery_h2931{4}else{16})).max(CLOCK_TICK)}
         else{((self.rto.srtt()+(self.rto.rttvar()*4).max(super::rto::MIN_RTO))/2).max(CLOCK_TICK)}
     }
     // Newly delivered SACK data can cross the pressure threshold after
@@ -5781,15 +5787,15 @@ impl Conn {
     fn recovery_region_wave(&mut self, head_len:u32) {
         let age=self.rto.srtt()+(self.rto.rttvar()*4).max(super::rto::MIN_RTO);
         let room=self.send_mss() as u32;
-        let wide=self.score.sacked_bytes()>=room.saturating_mul(64);
-        let (span,limit)=if wide{(128,31)}else{(32,15)};
+        let wide=self.score.sacked_bytes()>=room.saturating_mul(if self.recovery_h2931{256}else{64});
+        let (span,limit)=if self.recovery_h2931 {if wide{(128,15)}else{(32,7)}}else if wide{(128,31)}else{(32,15)};
         let sparse=self.ca==LossState::Loss && self.retries>0 && self.score.sacked_bytes()>0;
         // True RTO may leave a single head in flight and hundreds of KB
         // of proven LOST beyond a long SACK run. Use the existing loss
         // index to fill this wave, rather than repeatedly hitting only
         // the head. Pre-RTO regional behaviour is unchanged.
         let neighbours=if sparse {
-            self.score.recovery_sparse_lost(room,self.snd_wnd,self.native_credit.min(limit))
+            self.score.recovery_sparse_lost(room,self.snd_wnd,self.native_credit.min(if self.recovery_h2931{15}else{limit}))
         } else {
             self.score.recovery_neighbours(room,self.snd_wnd,self.now,age,self.native_credit.min(limit),span)
         };
@@ -7003,6 +7009,34 @@ mod tests {
         c.arm_early_region();
         assert!(c.recovery_probe.is_none(),"same exhausted head must not rearm on ACK");
         assert_eq!(c.recovery_early_armed,1);
+    }
+
+    #[test]
+    fn h3172_historical_recovery_exact_threshold_and_cadence(){
+        let (mut c,_)=established(40497);
+        c.cfg.middle_recovery=true;c.recovery_h2931=true;c.ca=LossState::Recovery;
+        let now=c.now;let una=c.send_buf.as_ref().unwrap().una();let mss=c.mss as u32;
+        c.recovery_first_bytes=100*u64::from(mss);c.snd_wnd=64*mss;
+        c.score=Scoreboard::new(una,now);
+        for i in 0..100 {c.score.on_send(una.wrapping_add(i*mss),mss,false,now,0);}
+        c.score.begin_ack();
+        c.score.sack(&[SackBlock{left:una.wrapping_add(mss),right:una.wrapping_add(32*mss)}],now,None);
+        c.rto_deadline=Some(now+Duration::from_secs(10));
+        assert!(c.score.mark_head_lost());
+        c.arm_early_region();assert!(c.recovery_probe.is_none());
+        c.score.sack(&[SackBlock{left:una.wrapping_add(mss),right:una.wrapping_add(33*mss)}],now,None);
+        c.arm_early_region();assert!(c.recovery_probe.is_some());
+        assert_eq!(c.recovery_head_delay(),(c.rto.srtt()/2).max(CLOCK_TICK));
+        let old_wide=c.mss.saturating_mul(256) as u32;
+        assert_eq!(old_wide,65535);
+        c.score.sack(&[SackBlock{left:una.wrapping_add(mss),right:una.wrapping_add(64*mss)}],now,None);
+        assert!(c.score.sacked_bytes()>=old_wide);
+        assert!(c.recovery_window_pressure());
+        assert_eq!(c.recovery_head_delay(),(c.rto.srtt()/4).max(CLOCK_TICK));
+        assert_eq!(c.recovery_wave_interval(),(c.rto.srtt()/4).max(CLOCK_TICK));
+        c.recovery_h2931=false;
+        assert!(!c.recovery_window_pressure());
+        assert_eq!(c.recovery_head_delay(),(c.rto.srtt()/8).max(CLOCK_TICK));
     }
 
     #[test]
