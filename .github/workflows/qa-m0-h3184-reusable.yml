@@ -61,12 +61,12 @@ jobs:
           cat /proc/pressure/cpu > evidence/pressure-before.txt
           trap 'sudo chown -R "$(id -u):$(id -g)" evidence' EXIT
           replicate="$(cat ".github/h3184/$CASE-$ARCH.txt")"
-          [[ "$replicate" =~ ^[12]$ ]]
+          [[ "$replicate" =~ ^[12]$ ]] || [[ "$CASE" == token && "$replicate" =~ ^[34]$ ]]
           offset=0; if [[ "$ARCH" == aarch64 ]]; then offset=1; fi
           reverse=0; if (( (replicate+offset)%2==0 )); then reverse=1; fi
           echo "$reverse" > evidence/order.txt
           failed=0
-          profile=same64; if ((replicate==2)); then profile=phase64; fi
+          profile=same64; if ((replicate%2==0)); then profile=phase64; fi
           capped=tools/h3184_capped.py
           uncapped=tools/h3184_uncapped.py
           run_eval() {
@@ -102,6 +102,7 @@ jobs:
           case "$CASE" in
             token)
               if ((reverse));then order=(token ref);scopes=(rotate off fixed);else order=(ref token);scopes=(fixed off rotate);fi
+              if ((replicate>=3));then scopes=(off);fi
               for scope in "${scopes[@]}";do
                 ge=20;mode=fixed;rate=0;fixture="$uncapped"
                 if [[ "$scope" == off ]];then mode=off;ge=0;fi

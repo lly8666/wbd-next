@@ -85,7 +85,7 @@ def launch(idx,variant,d,certs,procs):
             if pending:time.sleep(.05)
     mixed.shape(0)
     common=["--server-name","wbd-h2228.example.test","--route-key-hex-file",certs/"route-key.hex",
-            "--mode","fec-"+MODE,"--outer-mtu","1460"]+(["--fec-profile","6"] if MODE=="fixed" else [])
+            "--mode","fec-fixed" if MODE=="fixed" else "normal","--outer-mtu","1460"]+(["--fec-profile","6"] if MODE=="fixed" else [])
     env=["env","-u","WBD_FEC_MAX_PIPELINE","LD_LIBRARY_PATH="+str(ROOT),"WBD_M0_ACK_PROBE=2","WBD_H3182_CHECKSUM="+CHECKSUM]
     if not GE: env.append("WBD_M0_NATIVE_PACE_MBPS=0")
     server_env=env+["WBD_H3171_ACK_PARALLEL=0","WBD_H3174_SHARDS="+os.environ.get("TRIAL_SHARDS","0"),"WBD_H3171_BUDGET="+os.environ.get("TRIAL_BUDGET","0"),"WBD_H3176_REAL_READY=1","WBD_H3179_MAILBOX_BATCH="+os.environ["TRIAL_BATCH"],"WBD_H3179_ALL_MIDDLE="+os.environ["TRIAL_ALL"],"WBD_H3180_FLOW_FAIR="+os.environ["TRIAL_FAIR"],"WBD_H3178_M4_TOKEN="+TOKEN,"WBD_H3182_DRIVER_PROFILE="+DRIVER,"WBD_H3183_FEC_HELPER="+FEC_HELPER,"WBD_H3183_FEC_PROFILE="+FEC_PROFILE]
@@ -195,7 +195,7 @@ def measure(idx,variant,certs):
             log=proc.fixture_log.read_text(errors="replace")
             assert "V4_PUBLIC_SHARED_TUN_STOP" in log and "reader_joined=1" in log
             if MODE=="fixed":assert any(all(k in l for k in ("mode=fixed","profile=6","applied=1","pending=false")) for l in log.splitlines()),role
-            else:assert "mode=off" in log or "mode=fec-off" in log,role
+            else:assert "mode=off" in log or "mode=normal" in log or "mode=fec-off" in log,role
             row["middle"][role]=app.tcp_last(log,role)
         row.update(fec_mode=MODE,token=TOKEN,checksum=CHECKSUM,driver_profile=DRIVER,fec_helper=FEC_HELPER,fec_profile=FEC_PROFILE,rotation=ROTATION)
         witness=re.findall(r"H3178_ATTEMPT lane=(\d+) matched=(\d+) stale=(\d+) changed=(\d+) unclosed=(\d+)",log)
