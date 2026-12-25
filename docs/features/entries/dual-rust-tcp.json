@@ -31,7 +31,7 @@
     "H3154": "Off; A2 reverted to exact A1 product code. H3155 6/6 paired Actions, 24/24 legs, zero server UDP admission refusal/eviction; no physical/default-mode promotion.",
     "H3155": "Original Middle BBR1 seed600 / default ceiling500 Mbps retained. 700/600 judged not selected (paired A1 median throughput +0.27%, server CPU/GiB +1.25%). Evidence H3155-A1-RATE-RESULT.json.",
     "H3156": "A3 not selected: 6/6 scoped Actions, one residual local admission failure; median TCP vs A2 -3.78%. H3156-A3-RESULT.json.",
-    "H3157": "Off; optional A4: H3157 six GE20 dual pairs median TCP +9.80%, zero local UDP drop; H3158 six anchors pass. H3161/62 found severe 4+ flow admission loss, no new promotion; H3159/A5 not selected, H3160 role-only frozen. 600/500 retained. See H3162-CPU-DEBT-RESULT.json.",
+    "H3157": "Off; optional A4: H3157 dual GE20 median +9.80%, zero local UDP drop. H3161/62 severe 4+ flow admission; no promotion. H3165 isolated bounded owner-ready and refresh batch trial, diagnostics opt-in. 600/500 retained. See H3162-CPU-DEBT-RESULT.json.",
     "H3159": "Not selected: eight matched high-PPS trials, actual 39.06kpps; clean median TCP -0.10%, CPU/GiB +0.18%; no proven benefit.",
     "H3160": "Cold physical role candidate: four real two-lease revocation/peer tests PASS, single-flow median ~0%, one x86 -6%. Separately frozen, not throughput promotion.",
     "H3162": "Off. A5 optional A4 debt-path overlap only when existing fair order naturally sends output; original 16-event helper bound, no per-flow state sharding. Exact paired proof pending."

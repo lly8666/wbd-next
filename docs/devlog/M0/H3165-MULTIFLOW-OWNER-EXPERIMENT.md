@@ -1,0 +1,10 @@
+# H3165 pressure mechanism trial
+ 
+H3162 raw server receipts at equal ~721MB generated data and ~550k data segments: 2 streams 153746–160730 actual authenticated Middle offers, internal generated queue peak 64–65, max output batch 64; 8 streams 264166–280394 offers, queue peak 179–189, max output batch 121–127. Accepted records overwhelmingly pure ACK. Exact time-shape H3164 source controls are independent.
+ 
+H3165 supports two independent opt-in server-only candidates. REFRESH: batch dirty flow readiness/deadline reconciliation until the existing owner turn fence, preserving input sequence per flow, immediate finished flow and cold lifecycle, actual wire receipt and due timer processing, no second owner or changed ACK reduction. BUDGET: when actual shared mailbox existing 128/32 debt indication and >1 flow, lower only the service-call soft gather watermark from 64 to 32; no per-flow grant/timing/rate limit, no queue expansion, no change to due timer guarantee or origin lifecycle. One event may still exceed the soft bound. Both modes disabled by default and experiment only. Combined mode diagnostic, do not infer benefit in advance.
+ 
+Optional H3165_QUEUE_DIAG records bounded mailbox pulse rows at existing offer/pop boundaries (clock sample every 32 operations; 5ms minimum, exact cumulative counters and interval maxima, slotted duration not guaranteed), no timer or new thread. RX actual offered ACK/data/control counts (including refusals), bounded 64-flow counts, and existing TX stage exit/wait and owner-refresh counters. Diagnostic runs excluded from promotion unless paired uninstrumented crossover. No changes to authentication/PN/FEC, packet data/checks, transport clocks or configured rates. Build and compare with exact A4; preserve all loss and CPU capacity rows. 
+```feature-impact
+{"kind":"updated","ids":["dual-rust-tcp"],"reason":"Trial optional batched per-flow deadline/interest refresh and debt-aware bounded readiness, plus opt-in measured queue attribution."}
+```
