@@ -1,0 +1,63 @@
+name: H3215 exact default two-lease physical role revocation
+on:
+  push:
+    branches: [experiment/m0-win-android-integration-h3085]
+    paths: [.github/workflows/qa-m0-h3215-default-roles.yml]
+permissions: {contents: read, actions: read}
+jobs:
+  compare:
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix: {arch: [x86_64, aarch64], rep: [1, 2]}
+    runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    env:
+      H3213_SOURCE: 5d21bd4a6ecadb891093845067e08b35c7f9b92d
+      H3213_BUILD: '51787682534'
+      ARCH: ${{ matrix.arch }}
+      REP: ${{ matrix.rep }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - name: Authenticate exact native bundle and fixture syntax
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = "$ARCH"
+          python3 -c 'import pathlib; compile(pathlib.Path("tools/h3215_default_roles.py").read_text(),"tools/h3215_default_roles.py","exec")'
+          base="repos/$GITHUB_REPOSITORY/actions"
+          mkdir -p peers/peer evidence
+          fetch_peer() {
+            local name="$1" source="$2" build="$3" id digest
+            mkdir -p "evidence/$name"
+            for attempt in $(seq 1 60);do
+              status="$(gh api "$base/runs/$build" | jq -r .status)"
+              [[ "$status" == completed ]] && break
+              sleep 10
+            done
+            gh api "$base/runs/$build" | jq -e --arg sha "$source" '.head_sha==$sha and .conclusion=="success"'
+            gh api "$base/runs/$build/attempts/1/jobs" | jq -e --arg t "build ($ARCH)" '.jobs[] | select(.name==$t and .conclusion=="success") | .id'
+            gh api "$base/runs/$build/artifacts" | jq -er --arg n "h3154-$ARCH" '.artifacts[]|select(.name==$n and .expired==false)|[.id,.digest]|@tsv' > "evidence/$name/frozen"
+            read -r id digest < "evidence/$name/frozen"
+            timeout 90 gh api "$base/artifacts/$id/zip" > "peer-$name.zip"
+            echo "${digest#sha256:}  peer-$name.zip" | sha256sum -c -
+            unzip -p "peer-$name.zip" peer.tgz | tar -C "peers/$name" -xzf -
+            (cd "peers/$name" && sha256sum -c SHA256SUMS && jq -e --arg sha "$source" --arg a "$ARCH" '.source_sha==$sha and .architecture==$a and .build_glibc=="glibc 2.31" and .rust_native_fec_acceleration==true' manifest.json)
+          }
+          fetch_peer peer "$H3213_SOURCE" "$H3213_BUILD"
+
+      - name: Real two authenticated leases with all default knobs absent
+        run: |
+          set -euo pipefail
+          if ! command -v nft || ! command -v ethtool || ! command -v iptables || ! command -v tc; then
+            sudo apt-get -o Acquire::Retries=1 -o Acquire::https::Timeout=15 update -qq
+            sudo apt-get install -y -qq nftables iproute2 iptables ethtool iputils-ping openssl
+          fi
+          lscpu > evidence/cpu.txt
+          lscpu -e > evidence/cpu-topology.txt
+          trap 'sudo chown -R "$(id -u):$(id -g)" evidence' EXIT
+          sudo env -u WBD_H3154 -u WBD_H3188_ELASTIC_RESERVE -u WBD_H3182_CHECKSUM -u WBD_H3206_CHECKSUM_RX -u WBD_H3206_CHECKSUM_INNER GITHUB_ACTIONS=true H3160_ROLE_EXPECT=new WBD_H3152_PRIVATE_LAN=1 python3 -u tools/h3215_default_roles.py peers/peer evidence/default-role-placement "$H3213_SOURCE"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with: {name: 'h3215-roles-${{ matrix.arch }}-${{ matrix.rep }}', path: evidence/, retention-days: 7, if-no-files-found: error}
