@@ -126,7 +126,7 @@ pub(crate) fn valid_options(opts: &[u8]) -> bool {
 pub(crate) fn be16(b: &[u8]) -> u16 { u16::from_be_bytes([b[0], b[1]]) }
 pub(crate) fn be32(b: &[u8]) -> u32 { u32::from_be_bytes([b[0], b[1], b[2], b[3]]) }
 
-/// Independent receive-side Internet checksum. The experimental wide
+/// Independent receive-side Internet checksum. The default wide
 /// receive sum extracts four network-order words, not the TX SWAR pair
 /// reducer. Both accumulate the same exact unfolded sum; verification
 /// and all parser/drop gates remain unchanged.
@@ -134,7 +134,7 @@ pub(crate) fn add_bytes(acc:u64,data:&[u8])->u64{
     #[cfg(any(target_os="linux",target_os="windows",target_os="android"))]
     if data.len()>=64{
         static WIDE:std::sync::OnceLock<bool>=std::sync::OnceLock::new();
-        if *WIDE.get_or_init(||std::env::var_os("WBD_H3206_CHECKSUM_RX").as_deref()==Some(std::ffi::OsStr::new("1"))&&crate::ipv4_tcp::checksum_wide_enabled()){
+        if *WIDE.get_or_init(||crate::ipv4_tcp::selected_checksum(std::env::var_os("WBD_H3206_CHECKSUM_RX").as_deref())&&crate::ipv4_tcp::checksum_wide_enabled()){
             return add_bytes_wide(acc,data)
         }
     }

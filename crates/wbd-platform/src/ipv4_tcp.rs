@@ -134,13 +134,15 @@ pub fn sum_words(bytes: &[u8]) -> u64 {
     }
     sum_words_scalar(bytes)
 }
+/// Process-cold master choice for native exact wider checksum arithmetic.
+/// Explicit 0 retains all original scalar send/receive implementations.
 #[cfg(any(target_os="linux",target_os="windows",target_os="android"))]
-pub(crate) fn checksum_wide_enabled()->bool{
+pub fn checksum_wide_enabled()->bool{
     static ENABLED:std::sync::OnceLock<bool>=std::sync::OnceLock::new();
     *ENABLED.get_or_init(||selected_checksum(std::env::var_os("WBD_H3182_CHECKSUM").as_deref()))
 }
 #[cfg(any(target_os="linux",target_os="windows",target_os="android",test))]
-fn selected_checksum(value:Option<&std::ffi::OsStr>)->bool{
+pub(crate) fn selected_checksum(value:Option<&std::ffi::OsStr>)->bool{
     value.unwrap_or_else(||std::ffi::OsStr::new("1"))==std::ffi::OsStr::new("1")
 }
 fn sum_words_scalar(bytes: &[u8]) -> u64 {

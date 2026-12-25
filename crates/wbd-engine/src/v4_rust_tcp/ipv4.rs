@@ -26,13 +26,17 @@ fn sum(bytes: &[u8]) -> u64 {
     #[cfg(any(target_os="linux",target_os="windows",target_os="android"))]
     if bytes.len()>=64{
         static INNER:std::sync::OnceLock<bool>=std::sync::OnceLock::new();
-        if *INNER.get_or_init(||std::env::var_os("WBD_H3206_CHECKSUM_INNER").as_deref()==Some(std::ffi::OsStr::new("1"))){
+        if *INNER.get_or_init(||h3213_inner_enabled(std::env::var_os("WBD_H3206_CHECKSUM_INNER").as_deref())&&wbd_platform::ipv4_tcp::checksum_wide_enabled()){
             return wbd_platform::ipv4_tcp::sum_words(bytes)
         }
     }
     let mut words = bytes.chunks_exact(2);
     let n: u64 = words.by_ref().map(|w| u16::from_be_bytes([w[0], w[1]]) as u64).sum();
     n + words.remainder().first().map_or(0, |b| (*b as u64) << 8)
+}
+#[cfg(any(target_os="linux",target_os="windows",target_os="android",test))]
+fn h3213_inner_enabled(value:Option<&std::ffi::OsStr>)->bool{
+    value.unwrap_or_else(||std::ffi::OsStr::new("1"))==std::ffi::OsStr::new("1")
 }
 fn checksum(mut n: u64) -> u16 {
     while n >> 16 != 0 { n = (n & 0xffff) + (n >> 16); }
@@ -119,6 +123,13 @@ pub(crate) fn reset_for(packet: &Packet, mtu: u16) -> io::Result<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn h3213_inner_default_preserves_explicit_scalar_override(){
+        use std::ffi::OsStr;
+        assert!(h3213_inner_enabled(None));
+        assert!(h3213_inner_enabled(Some(OsStr::new("1"))));
+        for v in ["0","invalid",""]{assert!(!h3213_inner_enabled(Some(OsStr::new(v))));}
+    }
     #[test]
     fn h3206_inner_large_payload_checksum_corruption_and_independent_oracle(){
         let tuple=Tuple{src:"10.66.0.2:43210".parse().unwrap(),dst:"192.0.2.1:443".parse().unwrap()};

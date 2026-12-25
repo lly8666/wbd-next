@@ -1,1 +1,1 @@
-H3212 Normal shared both endpoint default reserve32 with original Game and explicit width controls
+H3213 native exact checksum TX/RX/inner default, explicit original scalar master/subscope proof

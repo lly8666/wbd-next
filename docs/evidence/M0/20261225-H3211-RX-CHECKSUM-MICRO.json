@@ -1,0 +1,61 @@
+{
+  "source": "9f4e36176d8650e1133944b8ad99c1fb09abbe2a",
+  "build": 51786806399,
+  "x86_job": 160098714323,
+  "arm_job": 160098714684,
+  "metric": "median ns/call, four alternating paired rounds 100k calls, exact identical unfolded witness",
+  "x86": {
+    "64": {
+      "scalar": 11.469545,
+      "wide": 6.25124,
+      "all_witness_equal": true
+    },
+    "128": {
+      "scalar": 25.23366,
+      "wide": 11.18247,
+      "all_witness_equal": true
+    },
+    "512": {
+      "scalar": 115.84268499999999,
+      "wide": 40.637950000000004,
+      "all_witness_equal": true
+    },
+    "1200": {
+      "scalar": 267.99413,
+      "wide": 92.60694000000001,
+      "all_witness_equal": true
+    },
+    "1460": {
+      "scalar": 328.03021,
+      "wide": 112.233765,
+      "all_witness_equal": true
+    }
+  },
+  "arm": {
+    "64": {
+      "scalar": 50.157695000000004,
+      "wide": 9.31343,
+      "all_witness_equal": true
+    },
+    "128": {
+      "scalar": 97.38909,
+      "wide": 15.113990000000001,
+      "all_witness_equal": true
+    },
+    "512": {
+      "scalar": 380.37445,
+      "wide": 52.850505,
+      "all_witness_equal": true
+    },
+    "1200": {
+      "scalar": 887.3699899999999,
+      "wide": 124.133995,
+      "all_witness_equal": true
+    },
+    "1460": {
+      "scalar": 1077.55622,
+      "wide": 154.15693,
+      "all_witness_equal": true
+    }
+  }
+}
