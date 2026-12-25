@@ -7657,13 +7657,156 @@ struct H3202TurnObs{
     control_ok:bool,pad_ok:bool,stop_ok:bool,credit:Option<(usize,usize)>,
 }
 #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+// H3204 observes only queues already owned by this TX turn. Their existing
+// service limits are not hard length caps; never silently truncate the witness.
+// Raw exact records are an upper bound; ordered records additionally stop
+// each flow at its first unassignable packet, keeping original per-flow order.
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+#[derive(Default)]
+struct H3204Stats{
+    batches:u64,qualifies:u64,queue_sum:u64,queue_peak:usize,pending_sum:u64,tcp_out_sum:u64,
+    raw_sum:u64,raw_peak:usize,ordered_sum:u64,ordered_peak:usize,
+    behind_head_raw:u64,behind_head_ordered:u64,behind_head_batches:u64,
+    raw_tcp:u64,raw_udp:u64,ordered_tcp:u64,ordered_udp:u64,
+    raw_hist:[u64;32],ordered_hist:[u64;32],flow_hist:[u64;32],lane_hist:[u64;8],
+    raw_ge:[u64;4],ordered_ge:[u64;4],joint_raw_ge:[u64;4],joint_ordered_ge:[u64;4],
+    joint_behind_ge:[u64;4],joint_new_ge:[u64;4],flow_sum:u64,flow_peak:usize,lane_sum:u64,lane_peak:usize,
+    raw_flow_sum:u64,raw_flow_peak:usize,raw_lane_sum:u64,raw_lane_peak:usize,
+    per_flow_hist:[u64;32],per_flow_max:usize,ordered_blocked:u64,
+    reasons:[u64;7],
+}
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+fn h3204_tuple(ip:&[u8])->Option<[u8;13]>{
+    if ip.len()<20||ip[0]>>4!=4||!matches!(ip[9],6|17){return None}
+    let hdr=usize::from(ip[0]&15)*4;
+    if hdr<20||hdr+4>ip.len()||u16::from_be_bytes([ip[6],ip[7]])&0x1fff!=0{return None}
+    let mut key=[0u8;13];key[0]=ip[9];key[1..9].copy_from_slice(&ip[12..20]);key[9..].copy_from_slice(&ip[hdr..hdr+4]);Some(key)
+}
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+fn h3204_kind(ip:&[u8],token:Option<AttemptToken>,old:&[NativeM4Clock],seen:&[AttemptToken],
+    owner:&NativeTcpOwner,mtu:usize)->Result<bool,usize>{
+    if ip.len()<20||ip.len()>mtu||ip[0]>>4!=4{return Err(4)}
+    let hdr=usize::from(ip[0]&15)*4;
+    if hdr<20||hdr>ip.len()||usize::from(u16::from_be_bytes([ip[2],ip[3]]))!=ip.len()||
+        u16::from_be_bytes([ip[6],ip[7]])&0x3fff!=0{return Err(4)}
+    if let Some(t)=token{
+        if old.iter().any(|r|r.token.is_some_and(|o|o.flow==t.flow)){return Err(1)}
+        if seen.contains(&t){return Err(5)}
+        if !owner.m4_has_exact_pending(t){return Err(3)}
+        if ip[9]!=6||hdr!=20||ip.len()<40||ip[33]&0x07!=0||
+            ip[32]>>4<5||20+usize::from(ip[32]>>4)*4>=ip.len(){return Err(4)}
+        Ok(true)
+    }else{
+        if ip[9]==6{return Err(2)}
+        if ip[9]!=17{return Err(6)}
+        if ip.len()<hdr+8||usize::from(u16::from_be_bytes([ip[hdr+4],ip[hdr+5]]))!=ip.len()-hdr{return Err(4)}
+        Ok(false)
+    }
+}
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+impl H3204Stats{
+    fn observe(&mut self,obs:&H3202TurnObs,owner:&NativeTcpOwner,
+        pending:&mut [(crate::memory::UniqueBuffer,usize,Option<AttemptToken>)],
+        tcp_out:&VecDeque<NativeTxFrame>,old:&[NativeM4Clock],prefix:usize,qualifies:bool){
+        use crate::v4_rust_tcp::native_attempt_fence::FlowIdentity;
+        self.batches+=1;self.qualifies+=u64::from(qualifies);
+        let len=pending.len()+tcp_out.len();
+        self.queue_sum+=len as u64;self.queue_peak=self.queue_peak.max(len);
+        self.pending_sum+=pending.len() as u64;self.tcp_out_sum+=tcp_out.len() as u64;
+        let mut seen=Vec::<AttemptToken>::with_capacity(len);
+        let mut blocked_flows=Vec::<FlowIdentity>::new();
+        let mut blocked_keys=Vec::<[u8;13]>::new();
+        let mut flows=Vec::<(FlowIdentity,usize)>::new();
+        let mut all_flows=Vec::<FlowIdentity>::new();
+        let mut lanes=[false;256];let mut raw_lanes=[false;256];
+        let mut global_block=false;
+        let mut raw=0usize;let mut ordered=0usize;let mut index=0usize;
+        let mut behind_raw=0usize;let mut behind_ordered=0usize;
+        let mut visit=|ip:&[u8],token:Option<AttemptToken>|{
+            let key=h3204_tuple(ip);
+            match h3204_kind(ip,token,old,&seen,owner,obs.frame_mtu){
+                Ok(tcp)=>{
+                    raw+=1;self.raw_tcp+=u64::from(tcp);self.raw_udp+=u64::from(!tcp);
+                    if prefix<31&&index>=prefix{behind_raw+=1;}
+                    if let Some(t)=token{
+                        // Strictly increasing ordinals are necessary for a same-flow
+                        // candidate; no assumption about pending-head completeness.
+                        if seen.iter().rev().find(|p|p.flow==t.flow).is_some_and(|p|p.ordinal>=t.ordinal)&&!blocked_flows.contains(&t.flow){
+                            blocked_flows.push(t.flow);
+                        }
+                        seen.push(t);
+                        if !all_flows.contains(&t.flow){all_flows.push(t.flow);}
+                        raw_lanes[usize::from(t.flow.shard)]=true;
+                    }
+                    let blocked=global_block||token.is_some_and(|t|blocked_flows.contains(&t.flow))||
+                        key.is_some_and(|k|blocked_keys.contains(&k));
+                    if !blocked{
+                        ordered+=1;self.ordered_tcp+=u64::from(tcp);self.ordered_udp+=u64::from(!tcp);
+                        if prefix<31&&index>=prefix{behind_ordered+=1;}
+                        if let Some(t)=token{
+                            lanes[usize::from(t.flow.shard)]=true;
+                            if let Some((_,count))=flows.iter_mut().find(|(f,_)|*f==t.flow){*count+=1;}
+                            else{flows.push((t.flow,1));}
+                        }
+                    }else{
+                        self.ordered_blocked+=1;
+                        if let Some(t)=token{if !blocked_flows.contains(&t.flow){blocked_flows.push(t.flow);}}
+                        if let Some(k)=key{if !blocked_keys.contains(&k){blocked_keys.push(k);}}
+                    }
+                }
+                Err(reason)=>{
+                    self.reasons[reason]+=1;
+                    // An excluded record may not be passed by a later packet of
+                    // that flow. Tokenless TCP is identifiable only by tuple.
+                    if let Some(t)=token{if !blocked_flows.contains(&t.flow){blocked_flows.push(t.flow);}}
+                    if let Some(k)=key{if !blocked_keys.contains(&k){blocked_keys.push(k);}}
+                    else if token.is_none(){global_block=true;}
+                }
+            }
+            index+=1;
+        };
+        for (slab,n,token) in pending.iter_mut(){
+            let ip=match (*n).checked_add(14){Some(hi)=>slab.writable().get(14..hi).unwrap_or(&[]),None=>&[]};
+            visit(ip,*token);
+        }
+        for frame in tcp_out{visit(&frame.bytes,frame.token);}
+        drop(visit);
+        self.raw_sum+=raw as u64;self.raw_peak=self.raw_peak.max(raw);
+        self.ordered_sum+=ordered as u64;self.ordered_peak=self.ordered_peak.max(ordered);
+        self.behind_head_raw+=behind_raw as u64;self.behind_head_ordered+=behind_ordered as u64;
+        self.behind_head_batches+=u64::from(behind_ordered!=0);
+        self.raw_hist[raw.min(31)]+=1;self.ordered_hist[ordered.min(31)]+=1;
+        self.flow_hist[flows.len().min(31)]+=1;
+        let lane_count=lanes.iter().filter(|&&present|present).count();
+        self.lane_hist[lane_count.min(7)]+=1;
+        self.flow_sum+=flows.len() as u64;self.flow_peak=self.flow_peak.max(flows.len());
+        self.lane_sum+=lane_count as u64;self.lane_peak=self.lane_peak.max(lane_count);
+        for (_,n) in flows{self.per_flow_hist[n.min(31)]+=1;self.per_flow_max=self.per_flow_max.max(n);}
+        self.raw_flow_sum+=all_flows.len() as u64;self.raw_flow_peak=self.raw_flow_peak.max(all_flows.len());
+        let raw_lane_count=raw_lanes.iter().filter(|&&present|present).count();
+        self.raw_lane_sum+=raw_lane_count as u64;self.raw_lane_peak=self.raw_lane_peak.max(raw_lane_count);
+        for (i,threshold) in [1usize,8,16,31].into_iter().enumerate(){
+            self.raw_ge[i]+=u64::from(raw>=threshold);self.ordered_ge[i]+=u64::from(ordered>=threshold);
+            let credit=obs.credit.is_some_and(|(seat,free)|seat.min(free)>=obs.old+threshold);
+            self.joint_raw_ge[i]+=u64::from(qualifies&&credit&&raw>=threshold);
+            self.joint_ordered_ge[i]+=u64::from(qualifies&&credit&&ordered>=threshold);
+            self.joint_behind_ge[i]+=u64::from(qualifies&&credit&&ordered>=threshold&&behind_ordered!=0);
+            self.joint_new_ge[i]+=u64::from(qualifies&&credit&&ordered>=threshold&&prefix<threshold);
+        }
+    }
+    fn report(&self){
+        eprintln!("H3204_FLOW_READY batches={} qualifies={} queue_sum={} queue_peak={} pending_sum={} tcp_out_sum={} raw_sum={} raw_peak={} ordered_sum={} ordered_peak={} behind_head_raw={} behind_head_ordered={} behind_head_batches={} raw_tcp={} raw_udp={} ordered_tcp={} ordered_udp={} raw_hist_31plus={:?} ordered_hist_31plus={:?} flow_hist_31plus={:?} lane_hist_7plus={:?} raw_ge_1_8_16_31={:?} ordered_ge_1_8_16_31={:?} joint_raw_ge_1_8_16_31={:?} joint_ordered_ge_1_8_16_31={:?} joint_behind_ge_1_8_16_31={:?} joint_new_ge_1_8_16_31={:?} raw_flow_sum={} raw_flow_peak={} raw_lane_sum={} raw_lane_peak={} flow_sum={} flow_peak={} lane_sum={} lane_peak={} per_flow_hist_31plus={:?} per_flow_max={} ordered_blocked={} reasons_unused_oldflow_tokenless_unknown_invalid_duplicate_other={:?}",
+            self.batches,self.qualifies,self.queue_sum,self.queue_peak,self.pending_sum,self.tcp_out_sum,self.raw_sum,self.raw_peak,self.ordered_sum,self.ordered_peak,self.behind_head_raw,self.behind_head_ordered,self.behind_head_batches,self.raw_tcp,self.raw_udp,self.ordered_tcp,self.ordered_udp,self.raw_hist,self.ordered_hist,self.flow_hist,self.lane_hist,self.raw_ge,self.ordered_ge,self.joint_raw_ge,self.joint_ordered_ge,self.joint_behind_ge,self.joint_new_ge,self.raw_flow_sum,self.raw_flow_peak,self.raw_lane_sum,self.raw_lane_peak,self.flow_sum,self.flow_peak,self.lane_sum,self.lane_peak,self.per_flow_hist,self.per_flow_max,self.ordered_blocked,self.reasons);
+    }
+}
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 struct H3202Stats{
     calls:u64,actual_batches:u64,actual_records:u64,excluded:u64,observed:u64,old_hist:[u64;33],
     scope_ok:u64,route_pre_ok:u64,route_post_ok:u64,control_pre_ok:u64,control_post_ok:u64,pad_ok:u64,pad_post_ok:u64,
     stop_pre_ok:u64,stop_post_ok:u64,old_ok:u64,credit_observed:u64,credit_old_ok:u64,
     credit_seats_sum:u64,credit_free_sum:u64,credit_spare_sum:u64,credit_full_prefix_ok:u64,joint_full_prefix_ok:u64,
     prefix_hist:[u64;32],prefix_bytes:u64,prefix_pending:u64,prefix_tcp:u64,prefix_udp:u64,
-    prefix_ge:[u64;3],credit_ge:[u64;3],joint_ge:[u64;3],prefix_end:[u64;8],
+    flow_ready:Option<H3204Stats>,prefix_ge:[u64;3],credit_ge:[u64;3],joint_ge:[u64;3],prefix_end:[u64;8],
 }
 #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 impl Default for H3202Stats{
@@ -7671,7 +7814,7 @@ impl Default for H3202Stats{
         scope_ok:0,route_pre_ok:0,route_post_ok:0,control_pre_ok:0,control_post_ok:0,pad_ok:0,pad_post_ok:0,
         stop_pre_ok:0,stop_post_ok:0,old_ok:0,credit_observed:0,credit_old_ok:0,
         credit_seats_sum:0,credit_free_sum:0,credit_spare_sum:0,credit_full_prefix_ok:0,joint_full_prefix_ok:0,prefix_hist:[0;32],prefix_bytes:0,prefix_pending:0,prefix_tcp:0,prefix_udp:0,
-        prefix_ge:[0;3],credit_ge:[0;3],joint_ge:[0;3],prefix_end:[0;8]}}
+        flow_ready:None,prefix_ge:[0;3],credit_ge:[0;3],joint_ge:[0;3],prefix_end:[0;8]}}
 }
 #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 fn h3202_scope(e:&Entry)->bool{
@@ -7779,6 +7922,7 @@ impl H3202Stats{
         self.prefix_tcp+=tcp;self.prefix_udp+=n as u64-tcp;self.prefix_end[end]+=1;
         let qualifies=obs.scope_ok&&!mixed&&obs.old!=0&&obs.old<=32&&obs.route.is_some()&&route_post&&
             obs.control_ok&&control_post&&obs.pad_ok&&pad_post&&obs.stop_ok&&stop_post&&old_ok;
+        if let Some(stats)=self.flow_ready.as_mut(){stats.observe(obs,owner,pending,tcp_out,old,n,qualifies);}
         let full_credit=n!=0&&obs.credit.is_some_and(|(seat,free)|seat.min(free)>=obs.old+n);
         self.credit_full_prefix_ok+=u64::from(full_credit);self.joint_full_prefix_ok+=u64::from(qualifies&&full_credit);
         for (i,threshold) in [8usize,16,31].into_iter().enumerate(){
@@ -9872,8 +10016,10 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
             // and the A4 helper/actor same-core competition. Both opt-in.
             let h3200_seat_only=h3197_enabled&&std::env::var_os("WBD_H3200_M4_SEAT_ONLY").as_deref()==Some(std::ffi::OsStr::new("1"));
             let h3200_local_service=h3197_enabled&&std::env::var_os("WBD_H3200_M4_LOCAL_SERVICE").as_deref()==Some(std::ffi::OsStr::new("1"));
-            let h3202_obs=tx_server_side&&cfg!(target_os="linux")&&std::env::var_os("WBD_H3202_NEXT_STAGE_OBS").as_deref()==Some(std::ffi::OsStr::new("1"));
+            let h3204_obs=tx_server_side&&cfg!(target_os="linux")&&std::env::var_os("WBD_H3204_FLOW_READY_OBS").as_deref()==Some(std::ffi::OsStr::new("1"));
+             let h3202_obs=h3204_obs||(tx_server_side&&cfg!(target_os="linux")&&std::env::var_os("WBD_H3202_NEXT_STAGE_OBS").as_deref()==Some(std::ffi::OsStr::new("1")));
             let mut h3202_stats=H3202Stats::default();
+             if h3204_obs{h3202_stats.flow_ready=Some(H3204Stats::default());}
             let mut h3197_stats=H3197Stats::default();let mut h3197_cache=H3197Cache::default();
             let mut h3197_seen=Vec::<AttemptToken>::with_capacity(if h3197_enabled{96}else{0});
             let mut h3193_encoded=0u64;let mut h3193_records=0u64;
@@ -11181,7 +11327,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                 h3193_encoded,h3193_records,h3190_turns,h3190_copied,h3190_pending_peak,h3193_fec_wide[0],h3193_fec_wide[1],h3193_fec_wide[2],h3193_fec_wide[3],h3193_fec_wide[4],h3193_fec_wide[5],h3193_control_only_wide);}
             if h3190_wide{eprintln!("H3190_WIDE_OFF copied_gt32_turns={} copied_in_gt32_turns={} ready_gt32_turns={} pending_peak={}",h3190_turns,h3190_copied,h3190_ready_wide,h3190_pending_peak);}
             h3197_cache.clear();
-            if h3202_obs{h3202_stats.report();}
+            if h3202_obs{h3202_stats.report();if let Some(stats)=h3202_stats.flow_ready.as_ref(){stats.report();}}
             if h3197_requested{eprintln!("H3200_M4 seat_only={} local_service={} seat_skips={} dispatch_ns={} wake_ns={} reply_ns={}",h3200_seat_only,h3200_local_service,h3197_stats.actor_seat_skips,h3197_stats.actor_dispatch_ns,h3197_stats.actor_wake_ns,h3197_stats.actor_reply_ns);}
             if h3198_fixed{eprintln!("H3198_FIXED_M4 scope_checks={} eligible={} async={} driver_calls={} driver_copied={} overlap_jobs={} overlap_copied={} ready_source={} ready_repair={} copied_source={} copied_repair={}",h3197_stats.fixed_scope_checks,h3197_stats.fixed_scope_eligible,h3197_stats.fixed_async,h3197_stats.fixed_driver_calls,h3197_stats.fixed_driver_copied,h3197_stats.fixed_overlap_jobs,h3197_stats.fixed_overlap_copied,h3197_stats.fixed_ready_source,h3197_stats.fixed_ready_repair,h3197_stats.fixed_copied_source,h3197_stats.fixed_copied_repair);}
             if h3197_requested{eprintln!("H3197_M4 enabled={} scope_checks={} scope_skip={} outer_skip={} no_cpu={} no_worker={} busy={} cache_hits={} cache_misses={} cache_resets={} lookup_ns={} tickets={} async={} inline={} worker_faults={} fault_records={} driver_calls={} driver_copied={} driver_wall_ns={} driver_cpu_ns={} wait_ns={} wait_max_ns={} service_checks={} service_skip={:?} deferred={} fenced={} fallback={} cancel={} service_error={} service_outputs={} service_cpu_ns={} service_wall_ns={} blocked={} unblocked={} pending={} overlap_jobs={} overlap_ns={} overlap_copied={}",h3197_enabled,h3197_stats.scope_checks,h3197_stats.scope_skip,h3197_stats.outer_skip,h3197_stats.no_cpu,h3197_stats.no_worker,h3197_stats.busy,h3197_stats.cache_hits,h3197_stats.cache_misses,h3197_stats.cache_resets,h3197_stats.lookup_ns,h3197_stats.tickets,h3197_stats.async_tickets,h3197_stats.inline_tickets,h3197_stats.worker_faults,h3197_stats.fault_records,h3197_stats.driver_calls,h3197_stats.driver_copied,h3197_stats.driver_wall_ns,h3197_stats.driver_cpu_ns,h3197_stats.wait_ns,h3197_stats.wait_max_ns,h3197_stats.service_checks,h3197_stats.service_skip,h3197_stats.service_deferred,h3197_stats.service_fenced,h3197_stats.service_fallback,h3197_stats.service_cancel,h3197_stats.service_error,h3197_stats.service_outputs,h3197_stats.service_cpu_ns,h3197_stats.service_wall_ns,h3197_stats.blocked,h3197_stats.unblocked,h3197_stats.pending,h3197_stats.overlap_jobs,h3197_stats.overlap_ns,h3197_stats.overlap_copied);}

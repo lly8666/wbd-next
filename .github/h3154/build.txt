@@ -1,1 +1,1 @@
-H3203 actual group Fixed6 depth2, true physical/logical FEC proof and read-only RX residual
+H3204 pure full existing FIFO per-flow independent true-token readiness observer; native dual build
