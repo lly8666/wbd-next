@@ -11,16 +11,23 @@ SCENARIOS={
     "daily100":(30,100,512,[("daily100-paced",0,15,5,1),("daily100-burst",15,30,5,32)]),
     "game-small":(30,0,128,[("small-paced",0,15,1,1),("small-burst",15,30,1,32)]),
 }
-# Isolated H3208 source-pressure observation. The historical four scenarios
-# and source order remain byte-identical when the new fixture is disabled.
-if os.environ.get("WBD_H3208_WIN_PPS")=="1":
-    SCENARIOS["pps64"]=(40,0,64,[
-        ("tcp-only",0,5,0,1),
-        ("pps31250",5,15,16,32),
-        ("pps62500",15,25,32,32),
-        ("pps93750",25,35,48,32),
-        ("recovery",35,40,0,1),
-    ])
+# H3208 source-pressure observation. Definition must be available to both
+# child processes: wsl.exe does not inherit arbitrary Windows environment
+# variables. The explicit scenario argv is the data contract; only run_mode's
+# host-side opt-in below can schedule this extra scenario automatically.
+SCENARIOS["pps64"]=(40,0,64,[
+    ("tcp-only",0,5,0,1),
+    ("pps31250",5,15,16,32),
+    ("pps62500",15,25,32,32),
+    ("pps93750",25,35,48,32),
+    ("recovery",35,40,0,1),
+])
+
+def scenario_spec(scenario):
+    setup(scenario)
+    return {"scenario":scenario,"seconds":SECONDS,"tcp_rate":TCP_RATE,
+            "udp_size":SIZE,"max_udp_rate_bps":RATE,"sample_stride":STRIDE,
+            "phases":[list(phase) for phase in PHASES]}
 
 def h3208_windows_process_affinity(proc,out):
     """Constrain ONLY the original test-owned Go+Rust process, not the host."""
@@ -193,6 +200,16 @@ def run_mode(root,out,server_cmd,unix,ready,w,s,linux_app4):
         if requested_direction not in ("up","down","both"):
             raise ValueError("unsupported H3208 direction")
         directions=("up","down") if requested_direction=="both" else (requested_direction,)
+        # No network activity in this preflight. Use the very same WSL path
+        # and script as the actual child, deliberately without the host gate.
+        # Fail before any business socket binds if either child cannot parse.
+        expected=scenario_spec("pps64")
+        probe=server_cmd("env","-u","WBD_H3208_WIN_PPS","python3","-u",unix(script),"--scenario-probe","pps64")
+        payload=subprocess.check_output(probe,timeout=20,text=True,stderr=subprocess.STDOUT)
+        observed=json.loads(next(line for line in reversed(payload.splitlines()) if line.startswith("{")))
+        if observed!=expected:raise RuntimeError("H3210 host/WSL PPS scenario mismatch")
+        (out/"h3210-pps-scenario-readback.json").write_text(json.dumps({"host":expected,"wsl_without_host_gate":observed},indent=2)+"\n")
+        print("H3210_PPS_SCENARIO_READBACK "+json.dumps(observed,sort_keys=True),flush=True)
     for scenario,direction in ((a,b) for a in scenarios for b in directions):
         setup(scenario)
         tag=direction if scenario=="ramp" else scenario+"-"+direction
@@ -258,4 +275,7 @@ def run_mode(root,out,server_cmd,unix,ready,w,s,linux_app4):
     return {"ramp":[r for r in rows if r["scenario"]=="ramp"],"practical":[r for r in rows if r["scenario"]!="ramp"]}
 
 if __name__=="__main__":
-    child(*sys.argv[1:])
+    if len(sys.argv)==3 and sys.argv[1]=="--scenario-probe":
+        print(json.dumps(scenario_spec(sys.argv[2]),sort_keys=True),flush=True)
+    else:
+        child(*sys.argv[1:])
