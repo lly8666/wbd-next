@@ -220,6 +220,10 @@ pub(crate) mod mailbox{
         pub(crate) fn elastic_ready(&self)->bool{match self{
             Self::Fifo(_)=>false,Self::Work(s)=>s.elastic_ready.load(Ordering::Relaxed)
         }}
+        // A snapshot for optional bounded overlap only; a later pop/offer remains authoritative.
+        pub(crate) fn queued_work(&self)->usize{match self{
+            Self::Fifo(_)=>0,Self::Work(s)=>s.state.lock().unwrap().count
+        }}
         pub(crate) fn try_recv(&self)->Result<T,TryRecvError>{match self{
             Self::Fifo(r)=>r.try_recv(),
             Self::Work(s)=>{
@@ -279,7 +283,9 @@ pub(crate) mod mailbox{
         fn elastic_hint_clears_after_last_actual_datagram(){
             let (t,r)=channel(128,meta);
             assert!(!r.elastic_ready());
+            assert_eq!(r.queued_work(),0);
             t.try_send((WorkClass::Middle,1)).unwrap();
+            assert_eq!(r.queued_work(),1);
             assert!(!r.elastic_ready());
             t.try_send((WorkClass::Elastic,2)).unwrap();
             assert!(r.elastic_ready());
@@ -287,6 +293,7 @@ pub(crate) mod mailbox{
             assert!(r.elastic_ready());
             assert_eq!(r.try_recv().unwrap(),(WorkClass::Elastic,2));
             assert!(!r.elastic_ready());
+            assert_eq!(r.queued_work(),0);
         }
         #[test]
         fn sparse_udp_can_replace_bulk_only_under_pressure(){

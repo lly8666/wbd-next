@@ -29,7 +29,8 @@
     "outer_family": "H3005 scoped functional: native IPv4 and IPv6 use the same authenticated Rust owners and inner IPv4 endpoint; no additional outer stream.",
     "linux_server_tx_cpu": "H3014 candidate: actual authenticated per-lease owner TX affinity within allowed Linux cpuset; RX/shared TUN unchanged. Concurrency evidence pending.",
     "H3154": "Off; A2 reverted to exact A1 product code. H3155 6/6 paired Actions, 24/24 legs, zero server UDP admission refusal/eviction; no physical/default-mode promotion.",
-    "H3155": "Original Middle BBR1 seed600 / default ceiling500 Mbps retained. 700/600 judged not selected (paired A1 median throughput +0.27%, server CPU/GiB +1.25%). Evidence H3155-A1-RATE-RESULT.json."
+    "H3155": "Original Middle BBR1 seed600 / default ceiling500 Mbps retained. 700/600 judged not selected (paired A1 median throughput +0.27%, server CPU/GiB +1.25%). Evidence H3155-A1-RATE-RESULT.json.",
+    "H3156": "Off. A3 experimental bounded CPU overlap preserves original mixed service order and full ingress budget, pauses speculative overlap on actual existing mailbox backlog. No default or wire change; paired acceptance pending."
   },
   "usage": {
     "cli": "Linux client auto-IP, server verified lease routing. Native Rust TCP is the only public business TCP path in all modes. No tcp-proxy-cc/port; --dual-rust-tcp=false retired.",

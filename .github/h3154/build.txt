@@ -1,1 +1,1 @@
-H3155 exact A1 rollback, temporary 700 Mbps seed / 600 Mbps ceiling frozen trial
+H3156 A3 bounded original ingress budget and mixed fairness snapshot
