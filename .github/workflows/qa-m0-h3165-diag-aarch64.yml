@@ -1,0 +1,11 @@
+name: H3165 diag aarch64
+on:
+  push:
+    branches: [experiment/m0-win-android-integration-h3085]
+    paths: [.github/h3165/diag-aarch64.txt]
+permissions: {contents: read, actions: read}
+jobs:
+  test:
+    if: contains(github.event.head_commit.message, '[h3165-test]')
+    uses: ./.github/workflows/qa-m0-h3165-eval.yml
+    with: {arch: aarch64, case_name: diag}
