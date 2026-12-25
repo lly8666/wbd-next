@@ -123,16 +123,19 @@ fn check_tuple(tuple: Ipv4Tuple<'_>) -> Result<(), PacketError> {
 
 pub(crate) fn sum_words(bytes: &[u8]) -> u64 {
     // Short headers retain the original scalar path (no environment lookup).
-    // The opt-in changes arithmetic only, never validation or wire coverage.
-    #[cfg(target_os="linux")]
+    // H3205 default changes arithmetic only, never validation or wire coverage.
+    #[cfg(any(target_os="linux",target_os="windows",target_os="android"))]
     if bytes.len() >= 64 {
         static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-        if *ENABLED.get_or_init(|| std::env::var_os("WBD_H3182_CHECKSUM")
-            .as_deref() == Some(std::ffi::OsStr::new("1"))) {
+        if *ENABLED.get_or_init(|| selected_checksum(std::env::var_os("WBD_H3182_CHECKSUM").as_deref())) {
             return sum_words_swar(bytes);
         }
     }
     sum_words_scalar(bytes)
+}
+#[cfg(any(target_os="linux",target_os="windows",target_os="android",test))]
+fn selected_checksum(value:Option<&std::ffi::OsStr>)->bool{
+    value.unwrap_or_else(||std::ffi::OsStr::new("1"))==std::ffi::OsStr::new("1")
 }
 fn sum_words_scalar(bytes: &[u8]) -> u64 {
     let mut sum = 0u64;
@@ -151,7 +154,7 @@ fn sum_words_scalar(bytes: &[u8]) -> u64 {
 // approximation, no alignment requirement or out-of-bounds speculative load.
 // The returned value is exactly the original *unfolded* word sum: callers
 // can add independently computed pseudoheader and scatter payload terms.
-#[cfg(any(target_os="linux",test))]
+#[cfg(any(target_os="linux",target_os="windows",target_os="android",test))]
 fn sum_words_swar(bytes: &[u8]) -> u64 {
     const MASK: u64 = 0x0000_ffff_0000_ffff;
     #[inline]
@@ -504,6 +507,13 @@ mod tests {
         }
         while accumulator > 65535 { accumulator = (accumulator & 65535) + (accumulator >> 16); }
         !(accumulator as u16)
+    }
+    #[test]
+    fn h3205_default_checksum_preserves_explicit_scalar_override(){
+        use std::ffi::OsStr;
+        assert!(selected_checksum(None));
+        assert!(selected_checksum(Some(OsStr::new("1"))));
+        for v in ["0","invalid",""]{assert!(!selected_checksum(Some(OsStr::new(v))));}
     }
     #[test]
     fn h3182_exact_unfolded_checksum_random_alignment_and_boundaries() {

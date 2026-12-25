@@ -1,1 +1,1 @@
-H3204 pure full existing FIFO per-flow independent true-token readiness observer; native dual build
+H3205 default A4 physical-role fallback + reserve32 + exact checksum native qualification

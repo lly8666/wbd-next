@@ -3507,7 +3507,7 @@ pub extern "C" fn wbd_m0_embedded_go_game_group_shared_tun_bind(
         router:router_handle,generation,ip,authenticated_lease:lease,
         alive:Arc::new(AtomicBool::new(true)),sender,
         receiver:Some(receiver),native_tcp:None,
-        tx_cpu:g.server.then(||router.cpu_pool.reserve(lease)),qos_small:g.qos_small,publish_pending:false,
+        tx_cpu:g.server.then(||router.cpu_pool.reserve_game(lease)),qos_small:g.qos_small,publish_pending:false,
     });
     OK
 }
@@ -6068,6 +6068,15 @@ fn m0_plan029_linux_game_default_128(){
     assert_eq!(shared_tun_product_inbox_slots(),128);
 }
 
+// H3205: only the existing Linux Normal shared-TUN server admission
+// receives 32 elastic-exclusive seats. Preserve explicit override and base
+// TCP credits; Game and all other endpoints retain their original queues.
+fn h3205_elastic_reserve(server:bool,linux:bool,value:Option<&std::ffi::OsStr>)->usize{
+    if !server||!linux{return 0}
+    match value.unwrap_or_else(||std::ffi::OsStr::new("32")).to_str(){
+        Some("32")=>32,Some("64")=>64,_=>0,
+    }
+}
 #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 #[no_mangle]
 pub extern "C" fn wbd_m0_embedded_go_shared_tun_bind(
@@ -6097,8 +6106,8 @@ pub extern "C" fn wbd_m0_embedded_go_shared_tun_bind(
     }else{h2836_native_inbox_slots()};
     eprintln!("M0_PLAN029_NATIVE_INBOX_BOUND role={} generation={} slots={} probe_only=0 flow_fair=1",
         if e.server_side{"server"}else{"client"},e.generation,inbox_slots);
-    let middle_fair=e.server_side&&cfg!(target_os="linux")&&std::env::var_os("WBD_H3180_FLOW_FAIR").as_deref()==Some(std::ffi::OsStr::new("1"))&&std::env::var_os("WBD_H3174_SHARDS").as_deref()==Some(std::ffi::OsStr::new("1"))&&std::env::var_os("WBD_H3154").as_deref()==Some(std::ffi::OsStr::new("A"));
-    let elastic_extra=if e.server_side&&cfg!(target_os="linux"){match std::env::var("WBD_H3188_ELASTIC_RESERVE").as_deref(){Ok("32")=>32,Ok("64")=>64,_=>0}}else{0};
+    let middle_fair=e.server_side&&cfg!(target_os="linux")&&std::env::var_os("WBD_H3180_FLOW_FAIR").as_deref()==Some(std::ffi::OsStr::new("1"))&&std::env::var_os("WBD_H3174_SHARDS").as_deref()==Some(std::ffi::OsStr::new("1"))&&server_cpu::owner_split_mode_is("A");
+    let elastic_extra=h3205_elastic_reserve(e.server_side,cfg!(target_os="linux"),std::env::var_os("WBD_H3188_ELASTIC_RESERVE").as_deref());
     let (sender,receiver)=if elastic_extra!=0{work_mailbox::channel_with_elastic_reserve(inbox_slots,if middle_fair{ingress_work_meta_middle_fair}else{ingress_work_meta},middle_fair,elastic_extra)}
         else if middle_fair{work_mailbox::channel_with_middle_fair(inbox_slots,ingress_work_meta_middle_fair,true)}else{work_mailbox::channel(inbox_slots,ingress_work_meta)};
     e.shared_tun=Some(SharedTunSession{
@@ -9977,7 +9986,15 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
     let tx_cpu=e.shared_tun.as_ref().and_then(|sh|sh.tx_cpu.clone());
     let Ok(tx)=thread::Builder::new().name("wbd-original-m4-tx".into())
         .spawn(move||{
-            let split=tx_cpu.as_ref().and_then(|cpu|cpu.helper("A")).and_then(start_owner_helper);
+            let p1_cpu=tx_cpu.clone();
+            let mut cpu=tx_cpu.clone().map(|a|a.pin(generation,"normal"));
+            let split_role=tx_cpu.clone();
+            let mut split=if cpu.as_ref().is_some_and(|c|c.independent_helper_eligible()){
+                tx_cpu.as_ref().and_then(|c|c.helper("A")).and_then(start_owner_helper)
+            }else{None};
+            if split.is_none(){if let Some(role)=split_role.as_ref(){role.release_helper();}}
+            let split_started=split.is_some();
+            let mut split_revoked=false;
             let mut split_work=0usize;
             let mut split_inputs=0usize;
             let mut split_pressure=false;
@@ -9998,8 +10015,6 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
             let mut h3171_debt=false;let mut h3171_failed=false;
             let mut split_skipped_ready=0u64;
             let mut split_frames=Vec::<Vec<u8>>::new();
-            let p1_cpu=tx_cpu.clone();
-            let mut cpu=tx_cpu.map(|a|a.pin(generation,"normal"));
             let cpu_origin=owner_thread_cpu_ns();
             let mut last_cpu_sample=Instant::now();
             #[cfg(feature="fec2_product_record")]
@@ -10150,6 +10165,12 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                 pending_peak=pending_peak.max(pending.len());
             };
             'native_tx: while !stop_tx.load(Ordering::Acquire){
+                // H3160: prior exclusive helper job has settled at this
+                // original boundary. A new primary has priority to its core.
+                if split.is_some()&&split_role.as_ref().is_some_and(|role|!role.helper_permitted()){
+                    drop(split.take());split_revoked=true;
+                    eprintln!("H3154_HELPER_REVOKED role=primary_reclaimed");
+                }
                 if let Some(logical)=&native_tcp_logical{
                     if logical.failed(){stop_tx.store(true,Ordering::Release);break 'native_tx}
                     if logical.is_active(generation){
@@ -11312,7 +11333,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
             if direct_tun.is_some(){eprintln!("WBD_M0_ARCH_L3_STOP reads={} turns={} no_credit={} sole_source_reader=1",direct_reads,direct_turns,direct_no_credit);}
             if direct_ready_first{eprintln!("WBD_M0_ARCH_L6_STOP reads_with_generated_output={}",direct_with_output);}
             if xsk_credit_enabled{eprintln!("WBD_M0_ARCH_L7_STOP min_credit={} limited_turns={} zero_turns={} ring_wait={} cq_wait={} source_limited={}",credit_min,credit_limited,credit_zero,credit_ring_wait,credit_cq_wait,credit_source_limited);}
-            if split.is_some(){eprintln!("H3154_TCP output_frames={split_work} inputs={split_inputs} pressure_turns={split_pressure_turns} skipped_ready={split_skipped_ready}");}
+            if split_started{eprintln!("H3154_TCP output_frames={split_work} inputs={split_inputs} pressure_turns={split_pressure_turns} skipped_ready={split_skipped_ready} role_revoked={}",u8::from(split_revoked));}
             if dual_tcp{
                 eprintln!("WBD_M0_WORK_SOURCE_STOP carrier=normal work={:?}",source_turn.work());
             if h2836_split_ingress(){eprintln!("WBD_M0_H2836_SPLIT_STOP middle_dequeued={} local_dequeued={} generated_staged={}",split_middle_dequeued,split_local_dequeued,split_generated_staged);}
@@ -12135,6 +12156,19 @@ pub unsafe extern "C" fn wbd_m0_embedded_go_observed_tx_ipv4_mtu(
 #[cfg(test)]
 mod tests{
     use super::*;
+    #[test]
+    fn h3205_default_elastic_reserve_is_linux_server_only(){
+        use std::ffi::OsStr;
+        assert_eq!(h3205_elastic_reserve(true,true,None),32);
+        assert_eq!(h3205_elastic_reserve(true,true,Some(OsStr::new("0"))),0);
+        assert_eq!(h3205_elastic_reserve(true,true,Some(OsStr::new("32"))),32);
+        assert_eq!(h3205_elastic_reserve(true,true,Some(OsStr::new("64"))),64);
+        assert_eq!(h3205_elastic_reserve(true,true,Some(OsStr::new("invalid"))),0);
+        for (server,linux) in [(false,true),(true,false),(false,false)]{
+            assert_eq!(h3205_elastic_reserve(server,linux,None),0);
+            assert_eq!(h3205_elastic_reserve(server,linux,Some(OsStr::new("64"))),0);
+        }
+    }
     #[test]
     fn m0_h2213_linux_native_32_lane_limit_33rd_denied(){
         assert_eq!(MAX_SESSIONS,32);

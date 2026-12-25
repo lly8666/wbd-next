@@ -416,6 +416,7 @@ impl GameKernelOwner{
         let lane_activity=Arc::new(GameLaneActivity::new(n,epoch_clock));
         let tx_health_rx=Arc::clone(&health_rx);
         let tx_cpu=shared.tx_cpu.clone();
+        let tx_role=tx_cpu.clone();
         let tx_worker=thread::Builder::new().name("wbd-v4-game-tx".into())
             .spawn(move||{
                 let mut cpu=tx_cpu.map(|a|a.pin(generation,"game"));
@@ -488,6 +489,9 @@ impl GameKernelOwner{
                     if logical.is_active(generation){
                         if native_tcp.is_none(){
                             if let Some(run)=logical.take(generation,mtu){
+                                // Only an actual active Game owner, never a failed
+                                // cold candidate, releases any inherited Normal A4 role.
+                                if let Some(role)=tx_role.as_ref(){role.release_helper();}
                                 native_tcp=Some(run.owner);
                                 shared_ingress=Some(run.ingress);
                                 middle_ingress=run.middle_ingress;

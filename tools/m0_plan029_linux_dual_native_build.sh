@@ -130,7 +130,12 @@ features=m0_v4_probe,m0_v4_embedded_go,m0_fec2_owner_probe,fec2_product_record,n
 cargo +"$WBD_RUST_TOOLCHAIN" build --release --locked -p wbd-engine --features "$features"
 # H3182: independent exact byte oracle and native release-only microbenchmark.
 cargo +"$WBD_RUST_TOOLCHAIN" test --release --locked -p wbd-platform --lib ipv4_tcp::tests
-WBD_H3182_CHECKSUM=1 cargo +"$WBD_RUST_TOOLCHAIN" test --release --locked -p wbd-platform --lib ipv4_tcp::tests
+WBD_H3182_CHECKSUM=0 cargo +"$WBD_RUST_TOOLCHAIN" test --release --locked -p wbd-platform --lib ipv4_tcp::tests
+cargo +"$WBD_RUST_TOOLCHAIN" test --release --locked -p wbd-platform --lib ipv6_tcp::tests
+WBD_H3182_CHECKSUM=0 cargo +"$WBD_RUST_TOOLCHAIN" test --release --locked -p wbd-platform --lib ipv6_tcp::tests
+cargo +"$WBD_RUST_TOOLCHAIN" test --release --locked -p wbd-engine --features "$features" --lib h3205_
+cargo +"$WBD_RUST_TOOLCHAIN" test --release --locked -p wbd-engine --features "$features" --lib server_cpu::tests
+cargo +"$WBD_RUST_TOOLCHAIN" test --release --locked -p wbd-engine --features "$features" --lib v4_ingress_fair::
 cargo +"$WBD_RUST_TOOLCHAIN" test --release --locked -p wbd-platform --lib h3196_kick_audit_preserves_checks_syscalls_errno_and_hist_population
 cargo +"$WBD_RUST_TOOLCHAIN" test --release --locked -p wbd-platform --lib h3197_m4_worker_tests
 cargo +"$WBD_RUST_TOOLCHAIN" test --release --locked -p wbd-engine --features "$features" --lib h3197_root_m4_fence
