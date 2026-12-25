@@ -594,6 +594,8 @@ h3070=False
 routed_owner=routed_topology=None
 h2975_capture=None
 h2975_audit=os.environ.get('WBD_H2975_WIN_AUDIT')=='1'
+weak_routed=os.environ.get('WBD_H3219_ROUTE_UP')=='1'
+if weak_routed and not (os.environ.get('GITHUB_ACTIONS')=='true' and mode=='fixed' and os.environ.get('WBD_H3217_WEAK_UP')=='1' and not h2975_audit):raise RuntimeError('exclusive routed weak upload qualification only')
 wsl_base=["wsl.exe","-d","Ubuntu","-u","root","--"]
 def server_cmd(*a):
  prefix=["ip","netns","exec",routed_topology["namespace"]] if routed_topology else []
@@ -791,8 +793,8 @@ try:
   if routed_topology["endpoint"]!=peer or routed_topology["namespace"]!="h228node":
    raise RuntimeError("native outer held topology mismatch")
   report["outer_topology"]=routed_topology
- elif h2975_audit:
-  router_log=out/"h2975-router.log"
+ elif h2975_audit or weak_routed:
+  router_log=out/("h3219-router.log" if weak_routed else "h2975-router.log")
   routelog=router_log.open("w");logs.append(routelog)
   routed_owner=subprocess.Popen([*wsl_base,"python3","-u",unix(root/"tools"/"m0_w3_wsl_l4_path.py"),
      "hold",os.environ["WBD_PLAN024_NATIVE_VERIFIED_HOST_IP4"]],stdin=subprocess.PIPE,
@@ -801,9 +803,14 @@ try:
   topology_line,=[v.split(" ",1)[1] for v in router_log.read_text().splitlines() if v.startswith("WBD_ROUTED_GAME2_TOPOLOGY ")]
   routed_topology=json.loads(topology_line);peer=routed_topology["endpoint"]
   report["h2975_topology"]=routed_topology
-  from m0_h2975_wl_audit import Capture
-  h2975_capture=Capture(out,unix,routed_topology)
-  h2975_capture.start(ready)
+  if weak_routed:
+   if peer!="10.248.82.2" or routed_topology["server_interface"]!="wan0":raise RuntimeError("wrong isolated native endpoint")
+   report["h3219_topology"]=routed_topology
+   (out/"h3219-topology.json").write_text(json.dumps(routed_topology,indent=2)+"\n")
+  else:
+   from m0_h2975_wl_audit import Capture
+   h2975_capture=Capture(out,unix,routed_topology)
+   h2975_capture.start(ready)
  elif routed_game:
   h3070=(os.environ.get("WBD_H3070_GAME_DEFAULT")=="1" and
          os.environ.get("GITHUB_ACTIONS")=="true" and

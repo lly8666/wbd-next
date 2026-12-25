@@ -16,6 +16,7 @@ SCENARIOS={
 # variables. The explicit scenario argv is the data contract; only run_mode's
 # host-side opt-in below can schedule this extra scenario automatically.
 SCENARIOS["weak-up"]=(40,0,192,[("weak-up",0,40,2,1)])
+SCENARIOS["weak-up-cap4"]=(40,4,192,[("weak-up-cap4",0,40,2,1)])
 SCENARIOS["pps64"]=(40,0,64,[
     ("tcp-only",0,5,0,1),
     ("pps31250",5,15,16,32),
@@ -28,7 +29,7 @@ def scenario_spec(scenario):
     setup(scenario)
     return {"scenario":scenario,"seconds":SECONDS,"tcp_rate":TCP_RATE,
             "udp_size":SIZE,"max_udp_rate_bps":RATE,"sample_stride":STRIDE,
-            "phases":[list(phase) for phase in PHASES],"tcp_flows":4 if scenario=="weak-up" else 1}
+            "phases":[list(phase) for phase in PHASES],"tcp_flows":4 if scenario.startswith("weak-up") else 1}
 
 def h3208_windows_process_affinity(proc,out):
     """Constrain ONLY the original test-owned Go+Rust process, not the host."""
@@ -170,7 +171,7 @@ def child(role,direction,local,remote,gate,token,scenario):
     windows=role=="windows"
     sending=(direction=="up")==windows
     listener=None
-    flow_count=4 if scenario=="weak-up" else 1
+    flow_count=4 if scenario.startswith("weak-up") else 1
     tcp_sockets=[]
     control=None
     with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as u:
@@ -179,26 +180,26 @@ def child(role,direction,local,remote,gate,token,scenario):
         u.bind((local,45901))
         u.settimeout(25)
         if windows:
-            for _ in range(flow_count+(1 if scenario=="weak-up" else 0)):
+            for _ in range(flow_count+(1 if scenario.startswith("weak-up") else 0)):
                 t=socket.socket(socket.AF_INET,socket.SOCK_STREAM)
                 t.settimeout(30);t.bind((local,0));t.connect((remote,45902));tcp_sockets.append(t)
             u.connect((remote,45901))
             marker=token.encode()
-            if scenario!="weak-up":u.send(marker);assert u.recv(128)==marker
+            if not scenario.startswith("weak-up"):u.send(marker);assert u.recv(128)==marker
         else:
             listener=socket.socket(socket.AF_INET,socket.SOCK_STREAM)
             listener.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)
             listener.bind((local,45902));listener.listen(flow_count+1);listener.settimeout(30)
             print("H2947_SERVER_LISTEN",flush=True)
-            for _ in range(flow_count+(1 if scenario=="weak-up" else 0)):
+            for _ in range(flow_count+(1 if scenario.startswith("weak-up") else 0)):
                 t,_=listener.accept();tcp_sockets.append(t)
             listener.close()
             marker=token.encode()
-            if scenario=="weak-up":u.connect((remote,45901))
+            if scenario.startswith("weak-up"):u.connect((remote,45901))
             else:
                 data,peer=u.recvfrom(128);assert data==marker
                 u.connect(peer);u.send(marker)
-        if scenario=="weak-up":control=tcp_sockets.pop();control.settimeout(30)
+        if scenario.startswith("weak-up"):control=tcp_sockets.pop();control.settimeout(30)
         offset,uncertainty=(clock_sync_tcp(control,windows,marker+b"-pre") if control else clock_sync(u,windows,marker+b"-pre"))
         with contextlib.ExitStack() as stack:
             if control:stack.enter_context(control)
@@ -207,7 +208,7 @@ def child(role,direction,local,remote,gate,token,scenario):
                 t.setsockopt(socket.SOL_SOCKET,socket.SO_SNDBUF,16*1024*1024)
                 t.setsockopt(socket.SOL_SOCKET,socket.SO_RCVBUF,64*1024*1024)
             print("H2947_LOAD_READY",flush=True)
-            until=time.monotonic()+(100 if scenario=="weak-up" else 40)
+            until=time.monotonic()+(100 if scenario.startswith("weak-up") else 40)
             while not pathlib.Path(gate).exists():
                 assert time.monotonic()<until,"gate timeout"
                 time.sleep(.01)
@@ -295,9 +296,9 @@ def _run_mode(root,out,server_cmd,unix,ready,w,s,linux_app4):
         print("H3210_PPS_SCENARIO_READBACK "+json.dumps(observed,sort_keys=True),flush=True)
     if os.environ.get("WBD_H3217_WEAK_UP")=="1":
         assert mode=="fixed" and os.environ.get("GITHUB_ACTIONS")=="true"
-        scenarios=["weak-up"];directions=("up",)
-        expected=scenario_spec("weak-up")
-        observed=json.loads(subprocess.check_output(server_cmd("python3","-u",unix(script),"--scenario-probe","weak-up"),timeout=20,text=True).splitlines()[-1])
+        scenarios=["weak-up-cap4" if os.environ.get("WBD_H3219_APP_CAP")=="1" else "weak-up"];directions=("up",)
+        expected=scenario_spec(scenarios[0])
+        observed=json.loads(subprocess.check_output(server_cmd("python3","-u",unix(script),"--scenario-probe",scenarios[0]),timeout=20,text=True).splitlines()[-1])
         assert observed==expected
         route_script="$r=@(Find-NetRoute -RemoteIPAddress '10.66.0.1' | Where-Object {$_.DestinationPrefix}); $a=@(Get-NetIPAddress -AddressFamily IPv4 -InterfaceAlias 'WBDWLMAIN' | Where-Object {$_.IPAddress -eq '10.66.0.2'}); ConvertTo-Json -InputObject @{route=@($r | Select-Object InterfaceAlias,InterfaceIndex); source=@($a | Select-Object IPAddress,InterfaceIndex)} -Depth 3 -Compress"
         routes=json.loads(subprocess.check_output(["powershell.exe","-NoProfile","-NonInteractive","-Command",route_script],timeout=15,text=True))
@@ -322,8 +323,8 @@ def _run_mode(root,out,server_cmd,unix,ready,w,s,linux_app4):
                 processes.append(linux);ready(lp,"H2947_SERVER_LISTEN",linux,30)
                 win=subprocess.Popen([sys.executable,"-u",str(script),"windows",direction,"10.66.0.2",linux_app4,str(gate),token,scenario],stdout=wf,stderr=subprocess.STDOUT)
                 processes.append(win)
-                ready(lp,"H2947_LOAD_READY",linux,90 if scenario=="weak-up" else 35);ready(wp,"H2947_LOAD_READY",win,90 if scenario=="weak-up" else 35)
-                if scenario=="weak-up":
+                ready(lp,"H2947_LOAD_READY",linux,90 if scenario.startswith("weak-up") else 35);ready(wp,"H2947_LOAD_READY",win,90 if scenario.startswith("weak-up") else 35)
+                if scenario.startswith("weak-up"):
                     with concurrent.futures.ThreadPoolExecutor(max_workers=1) as probe_pool:
                         gate.write_text(token)
                         ping=probe_pool.submit(gateway_ping,SECONDS,time.monotonic()+.25,out/"h3217-load-ping.json")
@@ -343,7 +344,7 @@ def _run_mode(root,out,server_cmd,unix,ready,w,s,linux_app4):
         t,u=tx["tcp"],rx["tcp"]
         attempt={"direction":direction,"windows":a,"linux":b,"status":"UNQUALIFIED"}
         (out/("h2955-"+tag+"-attempt.json")).write_text(json.dumps(attempt,indent=2))
-        if scenario=="weak-up":
+        if scenario.startswith("weak-up"):
             assert len(t["flows"])==len(u["flows"])==4
             for sf,rf in zip(t["flows"],u["flows"]):
                 assert sf["sent"]>0 and sf["sent"]==rf["received"] and sf["tx_sha256"]==rf["rx_sha256"]
@@ -387,6 +388,19 @@ def run_mode(root,out,server_cmd,unix,ready,w,s,linux_app4):
         return _run_mode(root,out,server_cmd,unix,ready,w,s,linux_app4)
     assert os.name=="nt" and os.environ.get("GITHUB_ACTIONS")=="true"
     assert os.environ.get("WBD_WL_PUBLIC_MODE")=="fixed"
+    if os.environ.get("WBD_H3219_ROUTE_UP")=="1":
+        from m0_outer_stress import impairment
+        topo=json.loads((out/"h3219-topology.json").read_text())
+        assert topo["namespace"]=="h228node" and topo["server_interface"]=="wan0"
+        receipt={}
+        try:
+            with impairment(out,["wsl.exe","-d","Ubuntu","-u","root","--"],"l4router0","eth0",topo["host"],topo["endpoint"],profile_override="h3219-up50-ge20") as receipt:
+                result=_run_mode(root,out,server_cmd,unix,ready,w,s,linux_app4)
+            assert receipt["restored"] and all(x["packets"]>100 and x["drops"]>0 for x in receipt["observed"].values())
+            assert receipt["observed"]["up"]["bytes"]>1000000
+            return result
+        finally:
+            (out/"h3219-router-tc.json").write_text(json.dumps(receipt,indent=2)+"\n")
     profile="h3217-up50-ge20"
     ctl=lambda action:subprocess.run(["wsl.exe","-d","Ubuntu","-u","root","--","python3",
         unix(root/"tools"/"m0_wl_netem.py"),action,unix(out),profile],check=True,timeout=40)

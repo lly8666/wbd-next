@@ -172,7 +172,7 @@ def endpoint(role, direction, local, remote, udp_peer, path, token, datagram_byt
 
 
 @contextmanager
-def impairment(out, prefix, up, down, client, server):
+def impairment(out, prefix, up, down, client, server, profile_override=None):
     """Classify only the authentic outer tuple, downstream of both raw owners."""
     seeded = os.environ.get("WBD_H3069_GET_SEEDED")=="1"
     tc_command=os.environ["WBD_H3069_TC_PATH"] if seeded else "tc"
@@ -202,7 +202,7 @@ def impairment(out, prefix, up, down, client, server):
         tc("qdisc", "del", "dev", dev, "root", "handle", "41:")
         assert roots(dev) == previous, ("non-restored root qdisc", dev)
 
-    profile = os.environ["WBD_OUTER_STRESS"]
+    profile = profile_override or os.environ["WBD_OUTER_STRESS"]
     row = {"profile": profile, "family": family, "scope": "independent_router_outer_tcp443",
            "nominal_added_rtt_ms": 400 if profile in ("delay400","ge20") else 0,
            "root_before": {d: sorted(roots(d)) for d, *_ in sides.values()}}
@@ -210,11 +210,15 @@ def impairment(out, prefix, up, down, client, server):
         assert all(not any(q["kind"] == "netem" for q in qdisc(dev)) for dev, *_ in sides.values())
         yield row
         return
-    assert profile in ("ge20","delay400")
+    assert profile in ("ge20","delay400","h3219-up50-ge20")
     if profile == "delay400":
         assert os.environ.get("WBD_H3058_BROWSER_UPLOAD")=="1"
         args=("delay","200ms")
         row.update(nominal_one_way_delay_ms=200,jitter_ms=0,configured_loss_pct=0)
+    elif profile=="h3219-up50-ge20":
+        assert os.environ.get("WBD_H3219_ROUTE_UP")=="1" and os.environ.get("GITHUB_ACTIONS")=="true" and family==4 and (up,down,server)==("l4router0","eth0","10.248.82.2") and not seeded
+        row.update(nominal_added_rtt_ms=100,configured_loss_pct=20,up_rate_mbit=50,down_rate_mbit=250)
+        args=("delay","50ms","loss","gemodel","7.10714%","25%","90%","0.1%")
     else:
         ge = ge_params(20.)
         transition = ge["transition_good_bad_pct"]
@@ -238,7 +242,7 @@ def impairment(out, prefix, up, down, client, server):
             qdiscs.callback(clear, dev, previous)
             exact_seed=row.get("direction_seed",{}).get(side)
             tc("qdisc", "add", "dev", dev, "parent", "41:2", "handle", "42:", "netem",
-               *args, "limit", "262144", *(() if exact_seed is None else ("seed",str(exact_seed))))
+               *args, "limit", (("512" if side=="up" else "4096") if profile=="h3219-up50-ge20" else "262144"), *(() if exact_seed is None else ("seed",str(exact_seed))), *(("rate", "50mbit" if side=="up" else "250mbit") if profile=="h3219-up50-ge20" else ()))
             if exact_seed is not None:
                 observed=netem(dev)["options"].get("seed")
                 assert observed is not None and int(str(observed),0)==exact_seed, ("seed not acknowledged/read back",side,observed,exact_seed)
@@ -252,6 +256,10 @@ def impairment(out, prefix, up, down, client, server):
             if profile == "delay400":
                 assert spec["delay"] == {"delay": .2, "jitter": 0, "correlation": 0}, spec
                 assert spec["limit"]==262144 and not any(k.startswith("loss") for k in spec), spec
+            elif profile=="h3219-up50-ge20":
+                assert spec["delay"]=={"delay":.05,"jitter":0,"correlation":0},spec
+                assert spec["limit"]==(512 if side=="up" else 4096) and spec["rate"]["rate"]==(6250000 if side=="up" else 31250000),spec
+                assert all(math.isclose(spec["loss-gemodel"][k],v,abs_tol=1e-6) for k,v in {"p":.0710714,"r":.25,"1-h":.9,"1-k":.001}.items()),spec
             else:
                 expected_jitter={"delay":.2,"jitter":0,"correlation":0} if seeded else {"delay":.2,"jitter":.02,"correlation":.5}
                 assert spec["delay"]==expected_jitter,spec
@@ -264,6 +272,7 @@ def impairment(out, prefix, up, down, client, server):
         finally:
             after = {side: netem(dev) for side, (dev, *_) in sides.items()}
             row["after"] = after
+            row["filters_after"]={side:tc("-s","filter","show","dev",dev,"parent","41:") for side,(dev,*_) in sides.items()}
             row["observed"] = {}
             for side, q in after.items():
                 d = {k: q[k]-before[side][k] for k in ("bytes", "packets", "drops")}
