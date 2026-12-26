@@ -327,8 +327,30 @@ pub(crate) struct AuthenticatedActivity {
     hint_at_ns:std::sync::atomic::AtomicU64,
     hint_idle_ns:std::sync::atomic::AtomicU64,
     peer_retire_at:std::sync::atomic::AtomicU64,
+    #[cfg(target_os="windows")]
+    mapped_win_game_health_rx:std::sync::atomic::AtomicU64,
+    #[cfg(target_os="windows")]
+    mapped_win_game_health_log_at:std::sync::atomic::AtomicU64,
 }
 impl AuthenticatedActivity {
+    // Only Windows Game's replay-unique authenticated kind0 parser calls
+    // this; ordinary DATA/ACK activity never changes these counters.
+    #[cfg(target_os="windows")]
+    pub(crate) fn record_windows_game_health(&self,at:u64){
+        use std::sync::atomic::Ordering;
+        let count=self.mapped_win_game_health_rx.fetch_add(1,Ordering::Relaxed).saturating_add(1);
+        let stamp=at.saturating_add(1);
+        let last=self.mapped_win_game_health_log_at.load(Ordering::Relaxed);
+        if (last==0||stamp.saturating_sub(last)>=SECOND_NS)&&
+            self.mapped_win_game_health_log_at.compare_exchange(last,stamp,Ordering::Relaxed,Ordering::Relaxed).is_ok(){
+            eprintln!("H3285_HEALTH_RX carrier=game mono_ms={} kind=health received={} quality_received=0 retire_received=0 source=authenticated_unique_kind0",
+                at/1_000_000,count);
+        }
+    }
+    #[cfg(target_os="windows")]
+    pub(crate) fn windows_game_health_received(&self)->u64{
+        self.mapped_win_game_health_rx.load(std::sync::atomic::Ordering::Relaxed)
+    }
     pub(crate) fn record_batch(&self,authenticated_ns:u64,business_ns:u64,
         hint:Option<(u64,u64)>){
         use std::sync::atomic::Ordering;
