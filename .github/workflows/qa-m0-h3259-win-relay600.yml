@@ -15,7 +15,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {mode: fixed, order: up-first}
+          - {mode: fixed, order: up-first, rep: 2}
+          - {mode: fixed, order: up-first, rep: 3}
+          - {mode: fixed, order: up-first, rep: 4}
     runs-on: windows-2025
     timeout-minutes: 60
     env:
@@ -325,7 +327,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: h3259-win-fixed-relay600
+          name: h3259-win-fixed-relay600-${{ matrix.rep }}
           path: |
             result/pair-*/*-report.json
             result/pair-*/report.json
