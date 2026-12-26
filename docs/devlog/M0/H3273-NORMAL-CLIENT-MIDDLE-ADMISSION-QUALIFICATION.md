@@ -39,5 +39,5 @@ x64 Off clear active-pressure example: client early offers155504, sparse occupie
 Decision by integrating owner: accept **eligible Linux Normal both-role default** (server H3272 unchanged and H3273 client). This is Linux selection, not Android functional/physical qualification. Android exact candidate results are separate and pending. No central change from this branch, no packages or unqualified physical claims.
 
 ```feature-impact
-{"kind":"updated","ids":["dual-rust-tcp"],"reason":"H3273 qualified same-capacity original Normal Linux client Middle admission with existing echo and sparse UDP protections, preserving the H3272 server default. Six exact same-host pairs; preserve Off pressure short-tail benefit and actual FixedUP tail/FixedDOWN CPU caveats. Android candidate separately qualified."}
+{"kind":"updated","ids":["dual-rust-tcp"],"reason":"H3273 qualified same-capacity original Normal Linux client Middle admission with existing echo and sparse UDP protections, preserving the H3272 server default. Six exact same-host pairs; preserve Off pressure short-tail benefit and actual FixedUP tail/FixedDOWN CPU caveats. Android candidate awaits separate AVD qualification."}
 ```
