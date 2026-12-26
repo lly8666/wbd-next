@@ -63,6 +63,17 @@ def h3147_frozen_replay():
             and os.environ.get("WBD_H3147_FEC_VERIFY")=="1"
             and os.environ.get("WBD_ANDROID_ARTIFACT_SOURCE")=="62dc741bd9e62e7205d374c563356237a35f1011")
 
+def h3284_scope():
+    return (os.environ.get("GITHUB_ACTIONS")=="true" and
+            os.environ.get("GITHUB_EVENT_NAME")=="push" and
+            os.environ.get("GITHUB_REF")=="refs/heads/experiment/h3284-android-strong-purge" and
+            os.environ.get("GITHUB_WORKFLOW")=="H3284 Android strong purge API34 paired qualification" and
+            os.environ.get("WBD_H3284_ANDROID_MEMORY")=="1" and
+            re.fullmatch(r"[0-9a-f]{40}",os.environ.get("PRODUCT_SOURCE","")) is not None and
+            os.environ.get("WBD_ANDROID_ARTIFACT_SOURCE")==os.environ.get("PRODUCT_SOURCE") and
+            os.environ.get("BASELINE_PRODUCT_SOURCE")=="5715585dd3c9738f6aac12fa77f8e6893c3c3043" and
+            os.environ.get("BASELINE_CENTRAL_SOURCE")=="01e342643a977b1f77404994044e3cba8abd5f47")
+
 def h3261_scope():
     return (os.environ.get("GITHUB_ACTIONS")=="true" and os.environ.get("GITHUB_EVENT_NAME")=="push"
             and os.environ.get("GITHUB_WORKFLOW")==os.environ.get("H3261_EXPECTED_WORKFLOW") and os.environ.get("H3261_EXPECTED_WORKFLOW","").startswith("H3261")
@@ -132,7 +143,7 @@ def hosted():
                os.environ.get("GITHUB_WORKFLOW") in ("H3147 cross-platform FEC defaults release","H3208 cross-platform native optimization qualification","H3216 three-platform exact release and native acceptance") and
                os.environ.get("WBD_H3147_FEC_VERIFY")=="1" and
                os.environ.get("WBD_ANDROID_ARTIFACT_SOURCE")==os.environ.get("GITHUB_SHA"))
-    assert (h3261_scope() or h3246_frozen_replay() or h3147_fec or h3147_frozen_replay() or selected_ref==REF or integration_replay or h3089_system_dns or h3090_game
+    assert (h3284_scope() or h3261_scope() or h3246_frozen_replay() or h3147_fec or h3147_frozen_replay() or selected_ref==REF or integration_replay or h3089_system_dns or h3090_game
             or h3090_system or h3090_game_candidate or h3092_stall or h3095_tether or h3106_performance or h3108_matrix)
     assert os.environ.get("GITHUB_SHA")==run("git","rev-parse","HEAD").strip()
 
@@ -619,7 +630,7 @@ def witness_links(diagnostic,dhcp=None,require_ipv6=True,medium="ethernet"):
             "host_fixture_nat":False,"guest_ipv4_source":"isolated_dhcp_readback" if dhcp else "manual_link_qualification_only"}
 
 
-def native_products(android, linux, source, *, h3045_replay_inputs=None, replay_inputs=None):
+def native_products(android, linux, source, *, h3045_replay_inputs=None, replay_inputs=None, only_android=False):
     assert h3045_replay_inputs is None or replay_inputs is None
     inputs=h3045_replay_inputs or replay_inputs
     if inputs is None:
@@ -638,10 +649,9 @@ def native_products(android, linux, source, *, h3045_replay_inputs=None, replay_
                       b"tools/m0_android_root_native_build.sh",b"tools/m0_plan029_linux_dual_native_build.sh"}
             assert required<=paths, "incomplete trusted replay product input set"
     result={}
-    for label,base,files in (
-        ("android",android,("wbd-v4-client","libwbd_engine.so")),
-        ("linux",linux,("wbd-v4-server","libwbd_engine.so")),
-    ):
+    products=[("android",android,("wbd-v4-client","libwbd_engine.so"))]
+    if not only_android:products.append(("linux",linux,("wbd-v4-server","libwbd_engine.so")))
+    for label,base,files in products:
         manifest=json.loads((base/"manifest.json").read_text())
         assert manifest.get("source_sha",manifest.get("source"))==source,(label,manifest)
         checks={}
@@ -659,7 +669,7 @@ def native_products(android, linux, source, *, h3045_replay_inputs=None, replay_
             assert "ELF64" in h and "Advanced Micro Devices X86-64" in h,(label,name,h)
             result[label][name]=digest
     assert "/system/bin/linker64" in run("readelf","-l",android/"wbd-v4-client")
-    assert "/system/bin/linker64" not in run("readelf","-l",linux/"wbd-v4-server")
+    if not only_android:assert "/system/bin/linker64" not in run("readelf","-l",linux/"wbd-v4-server")
     return result
 
 
@@ -673,6 +683,8 @@ def main():
     cli.add_argument("--check-clean-ui",action="store_true")
     cli.add_argument("--android-native",type=Path)
     cli.add_argument("--linux-native",type=Path)
+    cli.add_argument("--baseline-android-native",type=Path)
+    cli.add_argument("--baseline-linux-native",type=Path)
     business=cli.add_mutually_exclusive_group()
     business.add_argument("--business",action="append",choices=tuple(PROFILES))
     business.add_argument("--business-group",choices=tuple(MATRIX_GROUPS))
@@ -704,6 +716,7 @@ def main():
         else:
             opts.business=MATRIX_GROUPS[opts.qualification_group]
     assert bool(opts.business)==bool(opts.android_native)==bool(opts.linux_native)
+    assert bool(opts.baseline_android_native)==bool(opts.baseline_linux_native)==h3284_scope()
     assert not opts.check_profile or opts.apk
     assert not opts.check_clean_ui or (bool(opts.apk) and opts.check_profile)
     assert not opts.business or len(opts.business)==len(set(opts.business))
@@ -721,6 +734,9 @@ def main():
     if opts.replay_hostname_bootstrap_v6:
         assert not h3045_replay and opts.hostname_bootstrap and opts.business==["normal6-default"]
         assert opts.medium=="wifi" and opts.classic_wifi and product!=harness
+    elif h3284_scope():
+        assert product==os.environ["PRODUCT_SOURCE"] and product!=harness
+        assert opts.business in (["normal4"],["normal-fixed4"],["game4-fixed4"])
     elif h3261_scope():
         assert product==os.environ["PRODUCT_SOURCE"]
         assert opts.business and all(p in ("normal4","normal-fixed4","normal-auto4","game4-off4") for p in opts.business)
@@ -811,9 +827,22 @@ def main():
                 if opts.business:
                     record["fixture_stage"]="NATIVE_PROVENANCE"
                     android,linux=opts.android_native.resolve(),opts.linux_native.resolve()
-                    record["native_sha256"]=native_products(android,linux,product,
+                    record["native_sha256"]=native_products(android,linux,product,only_android=h3284_scope(),
                         h3045_replay_inputs=opts.out if h3045_replay else None,
-                        replay_inputs=opts.out if (opts.replay_hostname_bootstrap_v6 or h3147_frozen_replay() or h3246_frozen_replay() or (h3261_scope() and product!=harness)) else None)
+                        replay_inputs=opts.out if (h3284_scope() or opts.replay_hostname_bootstrap_v6 or h3147_frozen_replay() or h3246_frozen_replay() or (h3261_scope() and product!=harness)) else None)
+                    if h3284_scope():
+                        # Independent frozen baseline build provenance. Temporarily
+                        # match native_products' exact replay source check only;
+                        # restore candidate scope before either runtime arm.
+                        old_src=os.environ["WBD_ANDROID_ARTIFACT_SOURCE"]
+                        baseline_source=os.environ["BASELINE_PRODUCT_SOURCE"]
+                        try:
+                            os.environ["WBD_ANDROID_ARTIFACT_SOURCE"]=baseline_source
+                            record["baseline_native_sha256"]=native_products(
+                                opts.baseline_android_native.resolve(),opts.baseline_linux_native.resolve(),baseline_source,
+                                replay_inputs=opts.out/"baseline-provenance")
+                        finally:os.environ["WBD_ANDROID_ARTIFACT_SOURCE"]=old_src
+                        record["baseline_source_sha"]=baseline_source
                     if opts.business_group:
                         assert record["native_sha256"]==gate["native_sha256"],"matrix artifacts differ from successful Normal4"
                     device=record["tap"]["guest_iface"]
@@ -826,6 +855,34 @@ def main():
                         from m0_android_root_route_qualification import qualify_routes
                         record["direct_cli_business"]=qualify_routes(opts.out,linux,android,device,
                                                                       record["ordinary_app_network"])
+                    elif h3284_scope():
+                        errors={}
+                        plan=os.environ["H3284_ARM_ORDER"].split(",")
+                        assert sorted(plan)==["baseline","candidate"]
+                        profile=opts.business[0]
+                        for arm in plan:
+                            tag=profile+"-"+arm
+                            record["active_business_profile"]=tag
+                            case=opts.out/tag;case.mkdir()
+                            use_android=opts.baseline_android_native.resolve() if arm=="baseline" else android
+                            use_linux=opts.baseline_linux_native.resolve() # Same frozen H3282 Linux peer in both arms.
+                            os.environ["H3284_ARM"]=arm
+                            os.environ["H3284_ARM_SOURCE"]=os.environ["BASELINE_PRODUCT_SOURCE"] if arm=="baseline" else product
+                            try:
+                                record["direct_cli_business"][tag]=qualified_service(
+                                    case,use_linux,use_android/"wbd-v4-client",use_android/"libwbd_engine.so",
+                                    device,profile,record["ordinary_app_network"])
+                                record["direct_cli_business"][tag]["source_sha"]=os.environ["H3284_ARM_SOURCE"]
+                                record["direct_cli_business"][tag]["server_source_sha"]=os.environ["BASELINE_PRODUCT_SOURCE"]
+                            except Exception as exc:
+                                errors[tag]=repr(exc)
+                                record["direct_cli_business"][tag]={"error":repr(exc),"source_sha":os.environ["H3284_ARM_SOURCE"]}
+                                print("H3284_LEG_FAIL",tag,repr(exc),flush=True)
+                                assert "wbdc0" not in guest("ip","-o","link","show") and "wbds0" not in ns(SERVER,"ip","-o","link","show"),errors
+                            finally:
+                                os.environ.pop("H3284_ARM",None)
+                                os.environ.pop("H3284_ARM_SOURCE",None)
+                        assert not errors,errors
                     elif h3261_scope():
                         errors={}
                         plan=[tuple(x.split(":")) for x in os.environ["H3261_PLAN"].split(",")]

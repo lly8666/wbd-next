@@ -1,0 +1,138 @@
+name: H3284 Android strong purge API34 paired qualification
+on:
+  push:
+    branches: [experiment/h3284-android-strong-purge]
+    paths: [.github/workflows/qa-m0-h3284-android-strong-purge.yml]
+permissions:
+  contents: read
+  actions: read
+env:
+  PRODUCT_SOURCE: 9bf70aecbdc0c1e9cde0e8f28d1bf498107f7e30
+  WBD_ANDROID_ARTIFACT_SOURCE: 9bf70aecbdc0c1e9cde0e8f28d1bf498107f7e30
+  BASELINE_PRODUCT_SOURCE: 5715585dd3c9738f6aac12fa77f8e6893c3c3043
+  BASELINE_CENTRAL_SOURCE: 01e342643a977b1f77404994044e3cba8abd5f47
+  WBD_H3284_ANDROID_MEMORY: '1'
+  WBD_ANDROID_FIXTURE_FOREGROUND: '1'
+  WBD_ANDROID_OWNER_PKG: org.wbdnext.rootclient.h3125rxaux
+  BASELINE_BUILD_RUN: '51924040223'
+  PROFILE: normal-fixed4
+  H3284_ARM_ORDER: 'baseline,candidate'
+  LEGACY: a7a82db31fe736ffedee330795a3234d358f1984
+  NDK_VERSION: '27.2.12479018'
+  GOTOOLCHAIN: local
+jobs:
+  android-strong-paired:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {ref: '${{ github.sha }}', persist-credentials: false}
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {ref: '${{ env.PRODUCT_SOURCE }}', path: candidate-product, persist-credentials: false}
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {ref: '${{ env.BASELINE_PRODUCT_SOURCE }}', path: baseline-product, persist-credentials: false}
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {ref: '${{ env.BASELINE_CENTRAL_SOURCE }}', path: baseline-central, persist-credentials: false}
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with: {go-version: '1.23.12', check-latest: false, cache: false}
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
+        with: {distribution: temurin, java-version: '17'}
+      - name: Exact inputs and frozen H3282 Android plus common Linux baseline
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git -C candidate-product rev-parse HEAD)" = "$PRODUCT_SOURCE"
+          test "$(git -C baseline-product rev-parse HEAD)" = "$BASELINE_PRODUCT_SOURCE"
+          test "$(git -C baseline-central rev-parse HEAD)" = "$BASELINE_CENTRAL_SOURCE"
+          mkdir -p result/baseline-provenance baseline-android baseline-linux-zip baseline-linux
+          paths=(android/root-app crates r0 Cargo.toml Cargo.lock tools/m0_android_root_native_build.sh tools/m0_plan029_linux_dual_native_build.sh)
+          git ls-tree HEAD -- "${paths[@]}" > result/product-inputs-current.log
+          git -C candidate-product ls-tree HEAD -- "${paths[@]}" > result/product-inputs-replayed.log
+          cmp result/product-inputs-current.log result/product-inputs-replayed.log
+          git -C baseline-central ls-tree HEAD -- "${paths[@]}" > result/baseline-provenance/product-inputs-current.log
+          git -C baseline-product ls-tree HEAD -- "${paths[@]}" > result/baseline-provenance/product-inputs-replayed.log
+          cmp result/baseline-provenance/product-inputs-current.log result/baseline-provenance/product-inputs-replayed.log
+          download() {
+            local artifact="$1" dest="$2"
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BASELINE_BUILD_RUN/artifacts" | jq -er --arg a "$artifact" '.artifacts[]|select(.name==$a and .expired==false)|[.id,.digest]|@tsv' > "result/frozen-$dest"
+            read -r id digest < "result/frozen-$dest"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$dest.zip"
+            echo "${digest#sha256:}  $dest.zip" | sha256sum -c -
+            unzip -q "$dest.zip" -d "$dest"
+          }
+          download h3281-android-x64 baseline-android
+          download h3281-linux-x64-peer baseline-linux-zip
+          tar -xf baseline-linux-zip/linux-bundle.tar -C baseline-linux
+          for dest in baseline-android baseline-linux; do
+            (cd "$dest" && sha256sum -c SHA256SUMS)
+            jq -e --arg s "$BASELINE_PRODUCT_SOURCE" '.source_sha==$s' "$dest/manifest.json"
+            cp "$dest/manifest.json" "result/$dest-manifest.json"
+          done
+          python3 -m py_compile tools/m0_android_root_fixture.py tools/m0_android_root_business.py tools/h3284_android_memory.py
+      - name: Official NDK 27.2 and exact candidate x64 native build only
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:?}"
+          "$sdk/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION" 'platform-tools' 'emulator' 'platforms;android-35' 'build-tools;35.0.0' 'system-images;android-36;default;x86_64'
+          echo "$sdk/platform-tools" >> "$GITHUB_PATH"
+          header="$sdk/ndk/$NDK_VERSION/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/include/malloc.h"
+          grep -E '^#define M_PURGE[[:space:]]+\(?-101\)?' "$header" | tee result/ndk-mallopt-header.txt
+          grep -E '^#define M_PURGE_ALL[[:space:]]+\(?-104\)?' "$header" | tee -a result/ndk-mallopt-header.txt
+          test -c /dev/kvm && test -c /dev/net/tun
+          if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm; fi
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq nasm iproute2 iptables iputils-ping openssl nftables libpulse0 dnsmasq-base tcpdump
+          rustup toolchain install 1.85.1 --profile minimal
+          rustup target add --toolchain 1.85.1 x86_64-linux-android
+          git init --quiet legacy
+          git -C legacy remote add origin https://github.com/lly8666/wobuzhidao.git
+          git -C legacy fetch --quiet --depth 1 --no-tags origin "$LEGACY"
+          git -C legacy checkout --quiet --detach FETCH_HEAD
+          test "$(git -C legacy rev-parse HEAD)" = "$LEGACY"
+          (cd candidate-product && WBD_ANDROID_NDK="$sdk/ndk/$NDK_VERSION" WBD_ANDROID_SOURCE_SHA="$PRODUCT_SOURCE" bash tools/m0_android_root_native_build.sh amd64 "$GITHUB_WORKSPACE/legacy" "$GITHUB_WORKSPACE/candidate-android") > result/candidate-native-build.log 2>&1 || { tail -n 120 result/candidate-native-build.log; exit 1; }
+          (cd candidate-android && sha256sum -c SHA256SUMS)
+          jq -e --arg s "$PRODUCT_SOURCE" '.source_sha==$s and .go_arch=="amd64" and .android_api==26' candidate-android/manifest.json
+          cp candidate-android/manifest.json result/candidate-android-manifest.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with: {name: h3284-android-strong-x64, path: candidate-android/, if-no-files-found: error, retention-days: 14}
+      - name: One Normal Fixed6 old/new same-AVD real pressure and 120s final idle
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: |
+          set -euo pipefail
+          test -z "${WBD_H3284_MEMORY_RECLAIM+x}"
+          python3 -u tools/m0_android_root_fixture.py --business "$PROFILE" --medium wifi --classic-wifi --android-api 36 --android-native candidate-android --linux-native baseline-linux --baseline-android-native baseline-android --baseline-linux-native baseline-linux --out result
+          python3 - <<'PY'
+          import json,os,pathlib,statistics
+          p=pathlib.Path("result");j=json.loads((p/"result.json").read_text())
+          assert j["status"]=="PASS_SCOPED" and j["source_sha"]==os.environ["PRODUCT_SOURCE"]
+          out={}
+          for arm,source in (("baseline",os.environ["BASELINE_PRODUCT_SOURCE"]),("candidate",os.environ["PRODUCT_SOURCE"])):
+              d=p/(os.environ["PROFILE"]+"-"+arm)/"h3284-memory"
+              q=json.loads((d/"summary.json").read_text());s=json.loads((d/"after-stop.json").read_text())
+              curve=json.loads((d/"curve.json").read_text())
+              assert q["arm"]==arm and q["source_sha"]==source and q["server_source_sha"]==os.environ["BASELINE_PRODUCT_SOURCE"]
+              assert q["selector"]=={"client":"unset","server":"unset"}
+              assert len(q["cycles"])==3 and all(x["business"]["tcp_exact"] for x in q["cycles"])
+              assert s["client_process"]==s["server_process"]=="absent"
+              end=next(x for x in curve["boundaries"] if x["kind"]=="cooldown_end" and x["cycle"]==3)
+              rows=[x for x in curve["samples"] if "client" in x and x["cycle"]==3 and x["phase"]=="cooldown" and end["t_s"]-5<=x["t_s"]<=end["t_s"]]
+              out[arm]=dict(cold_pss_kib=statistics.median(x["client"]["rollup_kib"]["Pss"] for x in rows),cold_anon_kib=statistics.median(x["client"]["rollup_kib"]["Anonymous"] for x in rows),events=s["connected_idle_calls"],delta_kib=s["anon_released_kib"],policy=s["policy"],business=[x["business"]["tcp_mbps"] for x in q["cycles"]])
+              if arm=="baseline":assert not s["connected_idle_calls"]
+              else:
+                  assert any(all(k in line for k in ("enabled=1","quiet_ms=25000","floor_anon_kib=24576","delta_anon_kib=0","tick_ms=5000","android_pressure_ms=3000")) for line in s["policy"]),s
+                  assert s["connected_idle_calls"] and s["physical_reclaim_observed"],s
+                  for line in s["connected_idle_calls"]:assert "busy_owners=0" in line and "result=1" in line.split(),line
+              print("H3284_STRONG_MEMORY_ARM",arm,out[arm])
+          pss=out["baseline"]["cold_pss_kib"]-out["candidate"]["cold_pss_kib"]
+          anon=out["baseline"]["cold_anon_kib"]-out["candidate"]["cold_anon_kib"]
+          out["selection"]=dict(pss_reduction_kib=pss,anon_reduction_kib=anon,meaningful_pss_and_anon=pss>=8192 and anon>=8192)
+          (p/"strong-selection.json").write_text(json.dumps(out,indent=2))
+          print("H3284_STRONG_MEMORY_SELECTION",json.dumps(out["selection"]),flush=True)
+          assert out["selection"]["meaningful_pss_and_anon"],out["selection"]
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with: {name: h3284-android-strong-paired-fixed6, path: result/, if-no-files-found: warn, retention-days: 14}
