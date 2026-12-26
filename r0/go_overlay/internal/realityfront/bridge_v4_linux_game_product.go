@@ -138,16 +138,17 @@ func (p *V4LinuxGameProduct) commitGroupedOwnerLocked()error{
     if p.cfg.GameFecEnabled{
         if err=p.native.configureFixedFEC(p.cfg.GameFecProfile);err!=nil{return err}
     }
-    if selectedPadding!=0{
-        // This native readback is the physical interface itself, not the
-        // inner TUN; the authenticated Game seal cannot exceed either cap.
+    if p.cfg.OuterIPMTU!=0{
+        // The existing authenticated cold setter also pins the independent
+        // local TX outer ceiling, even when startup padding is Off.  The
+        // native kernel start observes each actual lane's physical/route
+        // MTU and narrows this configured ceiling before sealing records;
+        // no inner TUN or inbound record cap is altered here.
         iface,err:=net.InterfaceByName(p.cfg.NetworkInterface)
         if err!=nil||iface==nil||iface.MTU<576{return ErrAdmissionParams}
-        effective:=p.cfg.OuterIPMTU
-        if effective<576||effective>1500{return ErrAdmissionParams}
-        if iface.MTU<effective{effective=iface.MTU}
-        if err=p.native.configureStartupPadding(selectedPadding,effective);err!=nil{return err}
-    }
+        if p.cfg.OuterIPMTU<576||p.cfg.OuterIPMTU>1500{return ErrAdmissionParams}
+        if err=p.native.configureStartupPadding(selectedPadding,p.cfg.OuterIPMTU);err!=nil{return err}
+    }else if selectedPadding!=0{return ErrAdmissionParams}
     if !p.server&&p.cfg.KeepaliveMax!=0{
         if err=p.native.configureKeepaliveRange(p.cfg.KeepaliveMin,p.cfg.KeepaliveMax);err!=nil{return err}
     }
