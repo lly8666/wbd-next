@@ -1,0 +1,81 @@
+name: H3232 combined Linux exact-product single weak uplink smoke
+on:
+  push:
+    branches: [experiment/h3232-linux-smoke]
+    paths: [.github/workflows/qa-m0-h3232-linux-smoke.yml]
+permissions:
+  contents: read
+  actions: read
+env:
+  PRODUCT_SOURCE: 2cff6e1bad8ea9f6956af0410e0eea39d8885577
+jobs:
+  combined-smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {ref: '${{ github.sha }}', fetch-depth: 8, persist-credentials: false}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: h3232-integrated-candidate-linux-x64-peer, path: frozen, run-id: 51878403115, github-token: '${{ github.token }}'}
+      - name: Validate exact integrated source and unchanged product
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git merge-base --is-ancestor "$PRODUCT_SOURCE" HEAD
+          git diff --name-only "$PRODUCT_SOURCE" HEAD
+          test "$(git diff --name-only "$PRODUCT_SOURCE" HEAD | LC_ALL=C sort)" = "$(printf '%s\n' .github/workflows/qa-m0-h3232-linux-smoke.yml tools/h3232_linux_combined_smoke.py)"
+          mkdir -p linux-plan029-public-bundle evidence
+          tar -xf frozen/linux-bundle.tar -C linux-plan029-public-bundle
+          (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS &&
+           jq -e --arg s "$PRODUCT_SOURCE" '.source_sha==$s and .architecture=="x86_64" and .build_glibc=="glibc 2.31" and .rust_native_fec_acceleration' manifest.json)
+          cp linux-plan029-public-bundle/{manifest.json,SHA256SUMS} evidence/
+          python3 -m py_compile tools/h3232_linux_combined_smoke.py
+          if ! command -v nft || ! command -v ethtool || ! command -v iptables || ! command -v tc || ! command -v ping; then
+            sudo apt-get -o Acquire::Retries=1 -o Acquire::https::Timeout=15 update -qq
+            sudo apt-get install -y -qq nftables iproute2 iptables ethtool iputils-ping openssl
+          fi
+          lscpu > evidence/cpu.txt
+          lscpu -e > evidence/cpu-topology.txt
+          { uname -a; nproc; grep -E 'Cpus_allowed_list|Mems_allowed_list' /proc/self/status; cat /sys/fs/cgroup/cpu.max /sys/fs/cgroup/cpuset.cpus.effective 2>/dev/null || true; } > evidence/runner.txt
+      - name: One real same-host OFF and manual45, sparse genuinely unset both
+        run: |
+          set -euo pipefail
+          trap 'sudo chown -R "$(id -u):$(id -g)" evidence' EXIT
+          printf '%s\n' 0 1 > evidence/order.txt
+          failed=0
+          for arm in 0 1;do
+            mkdir -p "evidence/$arm"
+            [[ "$arm" == 1 ]] && budget=45 || budget=0
+            sudo env -u WBD_H3221_SPARSE_UDP_ADMISSION -u WBD_M0_NATIVE_PACE_MBPS -u WBD_M0_BBR1_INITIAL_600M PRODUCT_SOURCE="$PRODUCT_SOURCE" GITHUB_RUN_ID="$GITHUB_RUN_ID" DUAL_TCP_OUT="evidence/$arm" H3218_PACKET_SCHEDULER=flow-fair WBD_H3218_UPLINK_PRIORITY=0 WBD_H3227_WIRE_OBSERVE=1 WBD_H3227_UPLINK_WIRE_MBIT="$budget" H3218_UP_RATE=50 H3218_DOWN_RATE=250 H3218_BULK_UDP_MBPS=0 TRIAL_FLOWS=4 TRIAL_GE=20 TRIAL_ORDER=default TRIAL_SERVER_CORES=3 TRIAL_BATCH=0 TRIAL_ALL=0 TRIAL_FAIR=0 TRIAL_DIRECTION=up TRIAL_FEC_MODE=fixed TRIAL_RESERVE=32 TRIAL_CHECKSUM=default TRIAL_RX=1 TRIAL_INNER=1 TRIAL_ALL_SHARED=1 TRIAL_CLIENT_A4=0 H2849_MODE=fixed H2831_DIRECTION=up H2947_UDP_MBPS=2 H2947_TCP_MBPS=0 H2953_UDP_SIZE=192 H2953_UDP_BURST=1 python3 -u tools/h3232_linux_combined_smoke.py || failed=1
+          done
+          sudo chown -R "$(id -u):$(id -g)" evidence
+          if [[ "$failed" == 0 ]]; then
+            python3 - <<'PY'
+          import pathlib,re,json
+          for arm in [0,1]:
+              root=pathlib.Path('evidence')/str(arm)
+              client=list(root.rglob('client.log'));server=list(root.rglob('server.log'))
+              assert len(client)==len(server)==1,(client,server)
+              c=client[0].read_text();s=server[0].read_text()
+              assert len(re.findall(r'H3221_SPARSE_UDP_ADMISSION_START carrier=normal role=client',c))==1
+              sparse=re.findall(r'H3221_SPARSE_UDP_ADMISSION_STOP .*',c)
+              assert len(sparse)==1 and 'map_consistent=true' in sparse[0] and 'invariant_errors=0' in sparse[0],sparse
+              assert 'H3221_SPARSE_UDP_ADMISSION_' not in s
+              pattern=r'H3227_WIRE_STOP carrier=(\S+) generation=(\d+) accepted_packets=(\d+) accepted_l3_bytes=(\d+) uncertain_packets=(\d+) uncertain_l3_bytes=(\d+)'
+              found=re.findall(pattern,c)
+              assert not re.findall(pattern,s)
+              assert len(found)==1 and int(found[0][2])>0 and int(found[0][3])>0,found
+              print('H3232_COMBINED_WIRE',arm,found)
+              print('H3232_COMBINED_SPARSE_UNSET',arm,sparse)
+              gate=re.findall(r'H3227_RELAY_STOP rate_mbit=(\d+) fixed=(\w+) accepted_payload=(\d+) grants=(\d+) gated=(\d+) debt_bytes=(\d+)',c)
+              if arm:assert len(gate)==1 and gate[0][0]=='45' and int(gate[0][2])>0 and int(gate[0][4])>0,gate
+              else:assert not gate,gate
+              print('H3232_COMBINED_GATE',arm,gate)
+              result=json.loads(next(root.rglob('result.json')).read_text())
+              assert result['ok'] and result['qualification']=='OFFER_AND_SOCKET_QUALIFIED' and result['sparse_admission_optin']=='unset'
+          PY
+          fi
+          exit "$failed"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with: {name: h3232-linux-combined-smoke, path: evidence/, if-no-files-found: error, retention-days: 14}
