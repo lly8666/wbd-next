@@ -70,12 +70,17 @@ extern int32_t wbd_m0_embedded_go_loop_firstsend_m2(uint64_t,uint64_t *,uint64_t
 extern int32_t wbd_m0_embedded_go_loop_firstsend_m2_coverage(uint64_t,uint64_t *,uint64_t *,uint64_t *,uint32_t *);
 #if defined(__ANDROID__)
 // The desktop-only fixture barrier is not linked on Android.
-static int32_t wbd_m0_embedded_go_loop_debug_pause_jumbo(uint64_t a,uint32_t b,uint32_t *c,uint32_t *d) {
+static int32_t wbd_m0_embedded_go_loop_debug_pause_jumbo_optional(uint64_t a,uint32_t b,uint32_t *c,uint32_t *d) {
     (void)a; (void)b; (void)c; (void)d;
     return -1;
 }
 #else
-extern int32_t wbd_m0_embedded_go_loop_debug_pause_jumbo(uint64_t,uint32_t,uint32_t *,uint32_t *);
+// Probe builds export this barrier; release builds deliberately omit it.
+extern int32_t wbd_m0_embedded_go_loop_debug_pause_jumbo(uint64_t,uint32_t,uint32_t *,uint32_t *) __attribute__((weak));
+static int32_t wbd_m0_embedded_go_loop_debug_pause_jumbo_optional(uint64_t a,uint32_t b,uint32_t *c,uint32_t *d) {
+    if (!wbd_m0_embedded_go_loop_debug_pause_jumbo) return -1;
+    return wbd_m0_embedded_go_loop_debug_pause_jumbo(a,b,c,d);
+}
 #endif
 extern int32_t wbd_m0_embedded_go_loop_thread_cpu(uint64_t,uint64_t *,uint64_t *);
 extern int32_t wbd_m0_embedded_go_loop_route_refresh(uint64_t,uint64_t *);
@@ -741,7 +746,7 @@ func (b *v4EmbeddedNativeBridge) rustOwnerDebugJumboPause(enabled bool)(bool,uin
     var on C.uint32_t
     if enabled {on=1}
     var paused,loaned C.uint32_t
-    rc:=C.wbd_m0_embedded_go_loop_debug_pause_jumbo(
+    rc:=C.wbd_m0_embedded_go_loop_debug_pause_jumbo_optional(
         C.uint64_t(b.handle),on,&paused,&loaned)
     if rc!=0{return false,0,fmt.Errorf("%w: jumbo turn barrier=%d",errV4Embedded,int(rc))}
     return paused!=0,uint32(loaned),nil

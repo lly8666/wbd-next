@@ -2850,7 +2850,7 @@ impl Conn {
             if !accept {
                 return self.take_outgoing();
             }
-            if self.cfg.native_owner_turn{crate::v4_rust_tcp::probe_record!("WBD_M0_TCP_RESET_ACCEPT state={:?} local={:?} remote={:?} seq={} ack={} native_pending={}",v0=self.state,v1=self.cfg.local_addr,v2=self.cfg.remote_addr,v3=seg.seq,v4=seg.ack,v5=self.score.native_pending());}
+            if self.cfg.native_owner_turn&&crate::v4_rust_tcp::m0_ack_probe_enabled(){crate::v4_rust_tcp::probe_record!("WBD_M0_TCP_RESET_ACCEPT state={:?} local={:?} remote={:?} seq={} ack={} native_pending={}",v0=self.state,v1=self.cfg.local_addr,v2=self.cfg.remote_addr,v3=seg.seq,v4=seg.ack,v5=self.score.native_pending());}
             self.tear_down(State::Closed);
             return self.take_outgoing();
         }

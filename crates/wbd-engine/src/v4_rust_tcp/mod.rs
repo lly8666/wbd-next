@@ -17,16 +17,52 @@ pub(crate) mod windows_direct_owner;
 // survive the turn. Linux retains the historical research sink.
 macro_rules! probe_record {
     ($fmt:literal, $($name:ident=$value:expr),* $(,)?) => {{
-        #[cfg(target_os="windows")]
+        #[cfg(all(feature="m0_v4_probe",target_os="windows"))]
         crate::v4_rust_tcp::monitor::record(|| {
             $(let $name=$value;)*
             move || eprintln!($fmt,$($name),*)
         });
-        #[cfg(not(target_os="windows"))]
+        #[cfg(all(feature="m0_v4_probe",not(target_os="windows")))]
         eprintln!($fmt,$($value),*);
     }};
 }
 pub(crate) use probe_record;
+// H3285: an imported process environment is not permission for a product
+// binary to enter the causal ACK experiment. The measurement build itself
+// must explicitly include the test-only feature. Only documented experimental modes are accepted.
+fn ack_probe_choice(probe_build:bool,value:Option<&std::ffi::OsStr>)->Option<&std::ffi::OsStr>{
+    if !probe_build{return None}
+    value.filter(|v|matches!(v.to_str(),Some("1"|"2"|"3"|"4"|"8")))
+}
+pub(crate) fn m0_ack_probe_mode()->Option<std::ffi::OsString>{
+    if !cfg!(feature="m0_v4_probe"){return None}
+    let value=std::env::var_os("WBD_M0_ACK_PROBE");
+    ack_probe_choice(true,value.as_deref()).map(std::ffi::OsStr::to_os_string)
+}
+pub(crate) fn m0_ack_probe_enabled()->bool{m0_ack_probe_mode().is_some()}
+pub(crate) fn m0_ack_probe_port()->Option<u16>{
+    if !m0_ack_probe_enabled(){return None}
+    std::env::var("WBD_M0_ACK_PROBE_PORT").ok().and_then(|s|s.parse().ok())
+}
+#[cfg(test)]
+#[test]
+fn h3285_ack_measurement_requires_probe_build_and_explicit_nonzero(){
+    use std::ffi::OsStr;
+    for v in [None,Some(OsStr::new("")),Some(OsStr::new("0")),Some(OsStr::new("2")),Some(OsStr::new("4")),Some(OsStr::new("8"))]{
+        assert_eq!(ack_probe_choice(false,v),None);
+    }
+    assert_eq!(ack_probe_choice(true,None),None);
+    assert_eq!(ack_probe_choice(true,Some(OsStr::new("0"))),None);
+    assert_eq!(ack_probe_choice(true,Some(OsStr::new(""))),None);
+    for v in ["off","OFF","false","False","no"," "," 2","2 ","unknown","7"]{assert_eq!(ack_probe_choice(true,Some(OsStr::new(v))),None);}
+    for v in ["1","2","3","4","8"]{assert_eq!(ack_probe_choice(true,Some(OsStr::new(v))),Some(OsStr::new(v)));}
+    if !cfg!(feature="m0_v4_probe"){
+        // Release builder deliberately supplies an inherited probe value to
+        // this single isolated test; actual product access must ignore it.
+        assert!(!m0_ack_probe_enabled());assert!(m0_ack_probe_port().is_none());
+    }
+}
+
 #[cfg(any(target_os="linux",target_os="android"))]
 mod linux_socket;
 #[cfg(any(target_os="linux",target_os="android"))]

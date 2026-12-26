@@ -1,0 +1,69 @@
+{
+  "idle-rotation-keepalive": [
+    {
+      "platform": "linux/amd64",
+      "scope": "实际V4长期rotation/idle/keepalive/黑洞断续",
+      "status": "NOT_RUN",
+      "source_sha": null,
+      "evidence": null
+    },
+    {
+      "platform": "windows/x64",
+      "scope": "V4断线重连与失联恢复",
+      "status": "NOT_RUN",
+      "source_sha": null,
+      "evidence": null
+    },
+    {
+      "platform": "physical",
+      "scope": "旧80秒中断专项",
+      "status": "NOT_RUN",
+      "source_sha": null,
+      "evidence": null
+    },
+    {
+      "platform": "linux/amd64 current-source Rust M2/Health component",
+      "scope": "PLAN026 source7e984 compiled Rust native authenticated Health/Quality + 15s/90s keepalive clock: 9/9 posi…（完整量化/否定条件见原evidence；原项4）",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "7e9842f6e99769d9919e75a4b15da8d6d88e7257",
+      "evidence": "docs/evidence/M0/PLAN026-LINUX-AUTO-KEEPALIVE-SOURCE7E984-20261029.json"
+    },
+    {
+      "platform": "linux/amd64 original Go TLS + Rust native raw/TUN two netns",
+      "scope": "True product binary SOURCE7e984 / harness SOURCE7147: Auto 64 genuine app echo then 100s ZERO business th…（完整量化/否定条件见原evidence；原项5）",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "7147c1b66103269aa8c59a6e559be3f9a83cec52",
+      "evidence": "docs/evidence/M0/PLAN026-LINUX-REAL-KEEPALIVE-IDLE100-PRODUCT7E984-HARNESS7147-20261029.json"
+    }
+  ],
+  "android-root-client": [
+    {
+      "platform": "Stock API35 x86_64 local emulator",
+      "scope": "Actual menu, profile Save and relaunch IPv6 readback, no root or native WBD",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "e56a554da65bc2d5799fa9c3c67ba0c957e3096e",
+      "evidence": "docs/evidence/M0/20261217-H3037-ANDROID-ROOT-LOCAL-UI.json"
+    },
+    {
+      "platform": "Stock API35 x86_64, actual private Wi-Fi TAP, independent original Linux L4",
+      "scope": "Native auth, route/Stop passed; TUN-bound ordinary app UDP got EPERM, no business. Not handset or APK Manager.",
+      "status": "FAIL",
+      "source_sha": "885c078a71269f4c0ec4044da215096f4fc3c02a",
+      "evidence": "docs/evidence/M0/20261217-H3038-ANDROID-ROOT-AUTH-STOP-APP-EPERM.json"
+    },
+    {
+      "platform": "Stock API35 x86_64 private Wi-Fi / original Linux L4",
+      "scope": "Controlled route/lease, TCP/UDP hash/EOF and Stop on ordinary Wi-Fi app; includes foreground contrast. No actual device manager.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "885c078a71269f4c0ec4044da215096f4fc3c02a",
+      "evidence": "docs/evidence/M0/20261217-H3038-ANDROID-ROOT-NORMAL4-BUSINESS-PASS.json"
+    },
+    {
+      "platform": "Stock API35 x86_64 Normal/FEC/Game against Linux L4",
+      "scope": "Same-source three independent IPv4 jobs, six additional modes exact TCP/UDP and owned Stop; IPv6 lane tracked separately.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "885c078a71269f4c0ec4044da215096f4fc3c02a",
+      "evidence": "docs/evidence/M0/20261217-H3039-ANDROID-ROOT-MATRIX-IPV4-PASS-IPV6-TX-MISSING.json"
+    }
+  ]
+}

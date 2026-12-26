@@ -35,6 +35,9 @@ use wbd_platform::ipv4_tcp::{SackRange32 as WireSack,PacketPersona};
  #[cfg(feature="winxdp_native_trial")]
  #[path="v4_windows_normal_rotation.rs"]
  mod rotation;
+ #[path="v4_windows_health_tx.rs"]
+ pub(super) mod health_tx;
+ use self::health_tx::{carrier_wait_ms,finish_same_generation,HealthPriorityProgress,PriorityOutcome};
 
  // std::thread::Builder::name is only a Rust thread name on some
  // Windows runtimes. Expose the actual OS thread description once so that
@@ -96,6 +99,22 @@ const DIRECT_RETURN_QUANTUM:usize=RX_WAKE_BATCH;
  const IDLE_WAIT:u32=u32::MAX;
  // Rust HealthClock only: never coalesce authenticated dead with BAD_STAGE=3.
  const AUTHENTICATED_PEER_DEAD:i32=6;
+
+// Local accepted old-generation retirement and peer-authenticated
+// retirement are terminal even if a new authentic RX races afterward.
+fn log_health_terminal(m:&WindowsOriginalM2,now:u64)->i32{
+    let cause=if m.health.peer_retired(){"authenticated_peer_retire"}
+        else if m.retire_notice_sent{"local_retire_accepted"}
+        else{"no_authenticated_inbound_90s"};
+    let last_auth_age=m.health.last_authenticated_age_ns(now)
+        .map(|ns|(ns/1_000_000).to_string()).unwrap_or_else(||"never".into());
+    eprintln!("WBD_WINDOWS_RUST_NATIVE_HEALTH_TIMEOUT cause={} last_authenticated_rx_age_ms={} attached_age_ms={} local_business_age_ms={} peer_retired={} retire_notice_sent={} retire_notice_attempts={} source=rust_aead_unique_pn_health_clock",
+        cause,last_auth_age,m.health.attached_age_ns(now)/1_000_000,
+        m.health.local_business_age_ns(now)/1_000_000,u8::from(m.health.peer_retired()),
+        u8::from(m.retire_notice_sent),m.retire_notice_attempts);
+    AUTHENTICATED_PEER_DEAD
+}
+
 
  // This diagnostic is compiled out of ordinary Windows production
  // builds. At most 1/64 owner-lock attempts per direction reads a clock.
@@ -1123,17 +1142,37 @@ fn stage_sources(
      if outcome.error.is_some()||native_tx_failed(npf){return Err(BAD_STAGE)}
      Ok(true)
  }
- fn send_control(
+ #[inline]
+ fn native_control_credit(npf:&mut NativeTx)->Result<bool,i32>{
+     #[cfg(feature="winxdp_tx_trial")]
+     {Ok(npf.credit(1).map_err(|_|BAD_STAGE)?>0)}
+     #[cfg(not(feature="winxdp_tx_trial"))]
+     {let _=npf;Ok(true)}
+ }
+ // Only call after a genuine carrier credit check. Return the actual
+ // original driver acceptance separately from merely staging a control.
+ fn send_feedback_control(
      cfg:&NormalConfig,lane:&Arc<Mutex<Entry>>,
      npf:&mut NativeTx,counters:&Counters,ip_id:&mut u16,
- )->Result<bool,i32>{
-     #[cfg(feature="winxdp_tx_trial")]
-     if npf.credit(1).map_err(|_|BAD_STAGE)?==0{return Ok(false)}
+ )->Result<Option<(bool,bool)>,i32>{
      let mut wire=[0u8;MAX_IPV4];
      let ack=counters.ack.load(Ordering::Acquire);
-     let feedback={
+     let (feedback,actual_retire)={
          let mut e=lock_owner(lane,counters,LockDirection::Tx)?;
-         m2_next_feedback_entry(&mut e,cfg.epoch,cfg.luid,cfg.ifindex,&mut wire)?
+         if let Some(m)=e.m2.as_ref(){
+             if m.health.peer_retired()||m.retire_notice_sent{
+                 return Err(log_health_terminal(m,m2_clock().0));
+             }
+         }
+         // A newer unique authenticated RX may have refreshed the clock
+         // since the original due decision. Do not seal an obsolete retire.
+         if let Some(m)=e.m2.as_mut(){
+             if m.retire_notice_due&&!m.health.unhealthy(m2_clock().0)&&!m.retire_notice_sent{
+                 m.retire_notice_due=false;m.retire_notice_attempts=0;
+             }
+         }
+         let packet=m2_next_feedback_entry(&mut e,cfg.epoch,cfg.luid,cfg.ifindex,&mut wire)?;
+         (packet,e.m2.as_ref().is_some_and(|m|m.retire_notice_inflight))
      };
      if let Some((used,seq,pn))=feedback{
          let mut frame=[0u8;MAX_LINK];
@@ -1151,8 +1190,24 @@ fn stage_sources(
          m2_finish_feedback_entry(&mut e,cfg.epoch,cfg.luid,cfg.ifindex,
              pn,u32::from(accepted))?;
          if outcome.error.is_some()||native_tx_failed(npf){return Err(BAD_STAGE)}
+         return Ok(Some((accepted,actual_retire)))
+     }
+     Ok(None)
+ }
+ fn send_control(
+     cfg:&NormalConfig,lane:&Arc<Mutex<Entry>>,
+     npf:&mut NativeTx,counters:&Counters,ip_id:&mut u16,
+ )->Result<bool,i32>{
+     if !native_control_credit(npf)?{return Ok(false)}
+     if let Some((accepted,retire))=send_feedback_control(cfg,lane,npf,counters,ip_id)?{
+         if accepted&&retire{
+             let e=lock_owner(lane,counters,LockDirection::Tx)?;
+             return Err(log_health_terminal(e.m2.as_ref().ok_or(BAD_STAGE)?,m2_clock().0))
+         }
          return Ok(true)
      }
+     let mut wire=[0u8;MAX_IPV4];
+     let ack=counters.ack.load(Ordering::Acquire);
      let repair={
          let mut e=lock_owner(lane,counters,LockDirection::Tx)?;
          m2_next_repair_entry(&mut e,cfg.epoch,cfg.luid,cfg.ifindex,&mut wire)?
@@ -1406,6 +1461,7 @@ fn stage_sources(
      if counters.sentinel.is_some()&&sentinel_worker.is_none(){eprintln!("H3274_SENTINEL_DISABLED reason=worker_start wire_budget={} tcp={}",wire_budget.is_some(),tcp.is_some());}
      if sentinel_worker.is_some(){if let Some(t)=tcp.as_mut(){t.h3274_enable(m2_clock().0);}}
      let mut ready_scheduler=NativeReadyScheduler::new("normal",cfg.small_strict);
+     let mut health_priority=HealthPriorityProgress::new("normal");
      let trace_source=std::env::var("WBD_M0_ARCH_UDP_TRACE").ok().as_deref()==Some("1");
      let mut extra_rx_used=false;
      let mut ip_id=1u16;
@@ -1426,7 +1482,7 @@ fn stage_sources(
      let early_idle_parity=cfg!(feature="winxdp_tx_trial") &&
          (!cfg!(feature="m0_v4_probe") || std::env::var("WBD_H3066_FEC_IDLE_EARLY").ok().as_deref()!=Some("0"));
      #[cfg(feature="fec2_product_record")]
-     if cfg!(feature="m0_v4_probe") && std::env::var_os("WBD_M0_ACK_PROBE").is_some() {
+     if crate::v4_rust_tcp::m0_ack_probe_enabled() {
          eprintln!("WBD_H3066_FIXED_IDLE_POLICY early={}",early_idle_parity);
      }
      let mut next_auto_check=m2_clock().0.saturating_add(2_000_000_000);
@@ -1454,7 +1510,7 @@ fn stage_sources(
              log_padding_driver_receipt(&split,&counters);
              return OK
          }
-         let (rx_progress,rx_wait,rx_full)=match rx(RxCommand::Drive,&mut []){
+         let (mut rx_progress,mut rx_wait,rx_full)=match rx(RxCommand::Drive,&mut []){
              Ok(RxStep::Stop)=>return OK,
              Ok(RxStep::Progress{worked,wait_ms,full})=>(worked,wait_ms,full),
              Ok(_)=>unreachable!(),Err(e)=>return e,
@@ -1481,7 +1537,8 @@ fn stage_sources(
          let result=(||->Result<bool,i32>{
              let mut pipeline=false;
              let mut source_cap=BATCH;
-             {
+             let mut terminal_rx_checked=false;
+             let (priority_now,priority_retire,priority_due)=loop {
                  let mut e=lock_owner(&lane,&counters,LockDirection::Tx)?;
                  #[cfg(feature="fec2_product_record")]
                  if let Some(stream)=e.fec2_tx.as_ref(){
@@ -1500,30 +1557,48 @@ fn stage_sources(
                  #[cfg(feature="fec2_product_record")]
                  if let Some(rx)=e.fec2_rx.as_mut(){rx.maintain_idle(MonoNs(now));}
                  let m=e.m2.as_mut().ok_or(BAD_STAGE)?;
-                 if m.health.unhealthy(now){
-                     if m.health.peer_retired() || m.retire_notice_sent ||
-                         m.retire_notice_attempts>=3{
-                         // This line executes only at real owned terminal
-                         // transition. Do not emit per packet/tick, infer
-                         // network loss or change dead90/reset semantics.
-                         let cause=if m.health.peer_retired(){
-                             "authenticated_peer_retire"
-                         }else{
-                             "no_authenticated_inbound_90s"
-                         };
-                         let last_auth_age=m.health.last_authenticated_age_ns(now)
-                             .map(|ns|(ns/1_000_000).to_string())
-                             .unwrap_or_else(||"never".into());
-                         eprintln!("WBD_WINDOWS_RUST_NATIVE_HEALTH_TIMEOUT cause={} last_authenticated_rx_age_ms={} attached_age_ms={} local_business_age_ms={} peer_retired={} retire_notice_sent={} retire_notice_attempts={} source=rust_aead_unique_pn_health_clock",
-                             cause,last_auth_age,m.health.attached_age_ns(now)/1_000_000,
-                             m.health.local_business_age_ns(now)/1_000_000,
-                             u8::from(m.health.peer_retired()),u8::from(m.retire_notice_sent),
-                             m.retire_notice_attempts);
-                         return Err(AUTHENTICATED_PEER_DEAD)
+                 if m.health.unhealthy(now)||m.retire_notice_sent{
+                     // At the dead boundary, service the already-budgeted
+                     // extra ready RX batch once before committing local
+                     // retire. A verified peer retire itself is terminal.
+                     if rx_full&&!terminal_rx_checked&&!m.health.peer_retired()&&!m.retire_notice_sent{
+                         drop(e);terminal_rx_checked=true;
+                         match rx(RxCommand::Drive,&mut [])?{
+                             RxStep::Stop=>return Ok(true),
+                             RxStep::Progress{worked,wait_ms,..}=>{rx_progress|=worked;rx_wait=rx_wait.min(wait_ms);},
+                             _=>unreachable!(),
+                         }
+                         continue
+                     }
+                     if finish_same_generation(m.health.peer_retired(),m.retire_notice_sent,
+                         m.health.unhealthy(now),m.retire_notice_attempts){
+                         return Err(log_health_terminal(m,now))
                      }
                      m.retire_notice_due=true;
+                 }else if m.retire_notice_due&&!m.retire_notice_sent{
+                     // Fresh authenticated RX won before any retire copy.
+                     m.retire_notice_due=false;m.retire_notice_attempts=0;
                  }
-             }
+                 break (now,m.retire_notice_due,m.retire_notice_due||m.health.tx_due(now))
+             };
+             // A genuinely due Health/retire gets ONE existing control
+             // opportunity ahead of DATA/FEC. No permanently reserved seat,
+             // no repair fallback, and no seal/PN before real credit.
+             let mut early_control=false;
+             if priority_due{
+                 let (outcome,actual_retire)=if native_control_credit(&mut npf)?{
+                     match send_feedback_control(&cfg,&lane,&mut npf,&counters,&mut ip_id)?{
+                         Some((true,retire))=>{early_control=true;(PriorityOutcome::Accepted,retire)},
+                         Some((false,retire))=>{early_control=true;(PriorityOutcome::NotAccepted,retire)},
+                         None=>(PriorityOutcome::NoFeedback,priority_retire),
+                     }
+                 }else{(PriorityOutcome::NoCredit,priority_retire)};
+                 health_priority.observe(priority_now,actual_retire,outcome);
+                 if outcome==PriorityOutcome::Accepted&&actual_retire{
+                     let e=lock_owner(&lane,&counters,LockDirection::Tx)?;
+                     return Err(log_health_terminal(e.m2.as_ref().ok_or(BAD_STAGE)?,m2_clock().0))
+                 }
+             }else{health_priority.not_due(priority_now);}
              // One bounded COLD command per original authenticated TX
              // turn. No per-DATA Go call, 2nd Wintun, OS timer or lock.
              if let (Some(commands),Some(owner))=(tcp_control.as_ref(),split.as_mut()){
@@ -1606,11 +1681,10 @@ fn stage_sources(
              // Lab candidate: a constrained alternating turn gives feedback
              // and one due parity quantum first access to the SAME credit.
              // The remainder follows the original service order and bounds.
-             let mut early_control=false;
              #[allow(unused_mut)]
              let mut early_parity=false;
              #[cfg(feature="winxdp_tx_trial")]
-             if lab_feedback_first{
+             if lab_feedback_first&&!early_control{
                  let credit=npf.credit(77).map_err(|_|BAD_STAGE)?;
                  if credit<77&&credit>0{
                      lab_pressure_turn=!lab_pressure_turn;
@@ -1654,7 +1728,7 @@ fn stage_sources(
              // W1Q: an actual full RX batch is evidence of remaining
              // receive pressure. Service one more bounded RX turn before
              // the existing parity service; retain every TX/FEC quota.
-             if rx_full{
+             if rx_full&&!terminal_rx_checked{
                      let observe=tcp.as_mut().and_then(|t|t.observe_extra_rx_begin());
                      let extra=rx(RxCommand::Drive,&mut []);
                      if let Some(t)=tcp.as_mut(){
@@ -1791,13 +1865,15 @@ fn stage_sources(
                       // An expired send deadline cannot make a full ring
                       // ready. Wait for a genuine completion, Direct/Stop,
                       // or the unchanged authenticated 90s peer deadline.
-                      if m.health.unhealthy(now.0){return Err(AUTHENTICATED_PEER_DEAD)}
+                      // A lost completion notification only delays the next
+                      // real credit read by 100ms while truly zero credit.
+                      if m.health.unhealthy(now.0)||m.retire_notice_sent{return Err(log_health_terminal(m,now.0))}
                       let age=m.health.last_authenticated_age_ns(now.0)
                           .unwrap_or_else(||m.health.attached_age_ns(now.0));
                       let dead=m.health.policy().dead_ns().saturating_sub(age);
                       dead.div_ceil(1_000_000).min(u64::from(u32::MAX-1)) as u32
                   }else{m2_wake_timeout_ms(now,receipt_due,next)};
-                  tx_wait.min(rx_idle_due.map_or(u32::MAX,|due|due.0.saturating_sub(now.0)
+                  carrier_wait_ms(tx_wait,carrier_blocked).min(rx_idle_due.map_or(u32::MAX,|due|due.0.saturating_sub(now.0)
                       .div_ceil(1_000_000).max(1).min(u64::from(u32::MAX-1)) as u32))
              };
              // Only non-event UDP overflow and DNS retain <=10ms poll.

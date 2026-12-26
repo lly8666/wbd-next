@@ -290,7 +290,7 @@ impl NormalTcp{
             h3218_priority:h3218_uplink_priority(),h3218_carry_promoted:0,
             timer,generation,carrier,local_attempts:0,middle_attempts:0,middle_copied:0,parse_errors:0,
             local_peak:0,tunnel_peak:0,middle_ack_attempts:0,middle_ack_copied:0,middle_batch_count:0,middle_batch_packets:0,middle_batch_max:0,
-            probe_next:std::env::var_os("WBD_M0_ACK_PROBE").map(|_|Instant::now()),mss_probe,
+            probe_next:crate::v4_rust_tcp::m0_ack_probe_enabled().then(Instant::now),mss_probe,
             rx_overlap:(std::env::var_os("WBD_A4_WIN_RX_SEAT_OBS").as_deref()==Some(std::ffi::OsStr::new("1"))).then(RxOverlapAudit::default)},TcpRx{inbox:Some(inbox),middle:Vec::new(),local:Vec::new(),trace_udp:std::env::var_os("WBD_M0_ARCH_UDP_TRACE").as_deref()==Some(std::ffi::OsStr::new("1"))}))
     }
     pub(crate) fn bind_private_peer(&mut self,lease:Option<[u8;4]>){

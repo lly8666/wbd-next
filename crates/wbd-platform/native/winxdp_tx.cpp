@@ -13,6 +13,7 @@
 #include <cstdio>
 #include <cstring>
 #include <cstddef>
+#include "winxdp_tx_stall.hpp"
 
 namespace {
 // Original NPF sends <=16 ready frames/64KiB. XDP is asynchronous:
@@ -41,6 +42,7 @@ struct TxOwner {
     UINT32 free_count,reserved_index,reserved_count;
     UINT64 published,completed,pokes,credit_limited,completion_waits;
     bool reported;
+    WbdXdpTxStall stall;
 #ifdef WBD_XDP_PRESSURE_LAB
     UINT32 slots,peak_pending,peak_unreclaimed;
     UINT64 samples,zero_credit,partial_credit,credit_calls;
@@ -67,6 +69,38 @@ bool reclaim(TxOwner* o,bool poke=true) {
             XSK_NOTIFY_RESULT_FLAGS result{};++o->pokes;
             HRESULT hr=XskNotifySocket(o->socket,XSK_NOTIFY_FLAG_POKE_TX,0,&result);
             if(FAILED(hr)){std::fprintf(stderr,"WBD_XDP_TX_COMPLETION_POKE_FAILED hr=0x%08lx\n",(unsigned long)hr);return false;}
+        }
+    }
+    return true;
+}
+// A pending WAIT_TX carries no ownership and is NOT evidence of progress.
+// If completion credit remains truly zero, periodically observe the
+// existing SDK NEED_POKE flag, even while the SAME notification is pending.
+// Never cancel/re-arm it here and never turn a peek into new credit.
+bool service_zero_credit(TxOwner* o){
+    if(o->free_count){
+        if(o->stall.active)o->stall.recovered(GetTickCount64());
+        return true;
+    }
+    const UINT64 now=GetTickCount64();
+    const auto decision=o->stall.blocked(now,o->published,o->completed);
+    const bool need=(decision.check||decision.log)&&XskRingProducerNeedPoke(&o->tx);
+    if(decision.log){
+        const UINT32 tx_pending=ReadUInt32Acquire(o->tx.SharedProducer)-ReadUInt32Acquire(o->tx.SharedConsumer);
+        const UINT32 completion_ready=ReadUInt32Acquire(o->completion.SharedProducer)-ReadUInt32Acquire(o->completion.SharedConsumer);
+        const DWORD event_state=o->completion_event?WaitForSingleObject(o->completion_event,0):MAXDWORD;
+        std::fprintf(stderr,"H3285_XDP_TX_STALL elapsed_ms=%llu free=%u published=%llu completed=%llu tx_pending=%u completion_ready=%u need_poke=%u async_pending=%u event_state=%lu checks=%llu repokes=%llu\n",
+            now-o->stall.since_ms,o->free_count,o->published,o->completed,tx_pending,completion_ready,
+            need?1u:0u,o->completion_pending?1u:0u,(unsigned long)event_state,o->stall.checks,o->stall.repokes);
+    }
+    // Check at <=10Hz only during real zero-credit/no-progress. The
+    // original publish/reclaim/initial async poke remain primary.
+    if(decision.check&&need&&o->published>o->completed){
+        XSK_NOTIFY_RESULT_FLAGS result{};++o->pokes;++o->stall.repokes;
+        HRESULT hr=XskNotifySocket(o->socket,XSK_NOTIFY_FLAG_POKE_TX,0,&result);
+        if(FAILED(hr)){
+            std::fprintf(stderr,"H3285_XDP_TX_STALL_POKE_FAILED hr=0x%08lx\n",(unsigned long)hr);
+            return false;
         }
     }
     return true;
@@ -164,6 +198,7 @@ extern "C" int wbd_xdp_tx_credit(void* raw,UINT32 wanted){
         ++o->credit_limited;
         if(XskRingError(&o->tx)||XskRingError(&o->completion))return -1;
     }
+    if((!o->free_count||o->stall.active)&&!service_zero_credit(o))return -1;
 #ifdef WBD_XDP_PRESSURE_LAB
     if(!o->free_count)++o->zero_credit;
     else if(o->free_count<wanted)++o->partial_credit;
@@ -189,7 +224,13 @@ extern "C" uintptr_t wbd_xdp_tx_completion_event(void* raw){
     }
     if(o->completion_pending){
         DWORD state=WaitForSingleObject(o->completion_event,0);
-        if(state==WAIT_TIMEOUT)return reinterpret_cast<uintptr_t>(o->completion_event);
+        if(state==WAIT_TIMEOUT){
+            // Do not replace a live OVERLAPPED. An existing unsignaled
+            // wait cannot suppress a newly asserted, bounded NEED_POKE.
+            if(XskRingError(&o->tx)||XskRingError(&o->completion)||
+               !service_zero_credit(o))return 0;
+            return reinterpret_cast<uintptr_t>(o->completion_event);
+        }
         if(state!=WAIT_OBJECT_0)return 0;
         XSK_NOTIFY_RESULT_FLAGS result{};
         HRESULT hr=XskGetNotifyAsyncResult(&o->completion_ov,&result);
@@ -264,6 +305,9 @@ extern "C" void wbd_xdp_tx_report(void* raw){
     if(o->reported)return;
     o->reported=true;
     reclaim(o,false);
+    if(o->stall.active)o->stall.recovered(GetTickCount64());
+    std::fprintf(stderr,"H3285_XDP_TX_STALL_STOP episodes=%llu checks=%llu repokes=%llu max_zero_credit_ms=%llu\n",
+        o->stall.episodes,o->stall.checks,o->stall.repokes,o->stall.longest_ms);
 #ifdef WBD_XDP_PRESSURE_LAB
     std::fprintf(stderr,"WBD_XDP_TX_RECLAIM_LAB enabled=%u calls=%llu batches=%llu early=%llu reclaim_pokes=%llu publish_mode=%u\n",o->early_reclaim?1u:0u,o->reclaim_calls,o->reclaim_batches,o->early_reclaims,o->reclaim_pokes,o->publish_reclaim?1u:0u);
     std::fprintf(stderr,"WBD_XDP_TX_LAB slots=%u samples=%llu peak_pending_sampled=%u peak_unreclaimed_sampled=%u credit_calls=%llu zero_credit=%llu partial_credit=%llu\n",o->slots,o->samples,o->peak_pending,o->peak_unreclaimed,o->credit_calls,o->zero_credit,o->partial_credit);

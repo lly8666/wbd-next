@@ -32,7 +32,7 @@ jobs:
           sudo apt-get update -qq
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq autoconf automake libtool make gcc
           test "$(go version | awk '{print $3}')" = go1.23.12
-          bash tools/arm64_public_go_rust_bundle.sh
+          WBD_PRODUCT_RELEASE=1 bash tools/arm64_public_go_rust_bundle.sh
       - name: Verify product parity maximum row 0..19 on native ARM64
         if: github.ref_name == 'experiment/network-matrix-tuning'
         shell: bash

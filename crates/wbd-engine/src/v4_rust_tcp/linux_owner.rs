@@ -265,7 +265,7 @@ impl Owner{
         Ok(Self{relay_gate:None,client:(!server).then(||ClientOwner::new(local_mtu,middle_mtu)),middle_mtu,private_peer:PrivatePeerTcp::default(),ep,wake,next_id:1,keys:HashMap::new(),
             flows:HashMap::new(),deadlines:BTreeSet::new(),scratch:vec![0;65536],
             local_in:Default::default(),local_out:Default::default(),middle_in:Default::default(),middle_out:Default::default(),
-            probe_next:std::env::var_os("WBD_M0_ACK_PROBE").map(|_|Instant::now()),
+            probe_next:crate::v4_rust_tcp::m0_ack_probe_enabled().then(Instant::now),
             parity:std::env::var_os("WBD_M0_LINUX_PARITY").as_deref()!=Some(std::ffi::OsStr::new("0")),parse_scratch:Segment::default(),pending_refresh:None,token_epoch:None,token_matched:0,token_stale:0,token_changed:0,fence_jobs:0,fence_active_jobs:0,fence_blocked_start:0,fence_unblocked_start:0,fence_epoll_skipped:0,fence_epoll_served:0,fence_due_skipped:0,fence_due_eligible:0,fence_due_served:0,fence_due_skipped_hist:[0;5],fence_due_eligible_hist:[0;5],carrier_child_jobs:0,carrier_child_overlap_jobs:0,carrier_child_overlap_ns:0,carrier_child_cpu_ns:0,carrier_main_cpu_ns:0,carrier_child_join_max_ns:0,carrier_child_outputs:0,carrier_child_output_peak:0,carrier_child_issued:None,carrier_child_start_max_ns:0,carrier_driver_jobs:0,carrier_driver_overlap_jobs:0,carrier_driver_overlap_ns:0,carrier_driver_copied:0,carrier_driver_overlap_copied:0,
             secondary:None,shard_index:0,id_stride:1,shard_skip_wake_only:false,shard_wake_skipped:0,shard_all_inputs:0,shard_all_nonack:0,shard_ready_jobs:0,shard_ack_jobs:0,shard_ack_inputs:0,shard_serial_inputs:0,shard_overlap_jobs:0,shard_overlap_ns:0,shard_join_peak:0,shard_output_peak:0,shard_flows_peak:[0;2],shard_actual_ready:0,shard_actual_due:0,shard_wake_only:0,parallel_ack,budget,ingress_debt:false,parallel_poisoned:false,
             parallel_jobs:0,parallel_inputs:0,parallel_fallback:0,parallel_overlap_jobs:0,parallel_overlap_ns:0,
@@ -414,7 +414,7 @@ impl Owner{
                 Err(_)=>out.tunnel.push(ipv4::reset_for(&p,self.middle_mtu)?),
             }
         }else if !p.segment.has_flag(flags::RST){
-            if self.parity{eprintln!("WBD_M0_TCP_RESET_NO_FLOW leg=middle tuple={:?} flags={} seq={} ack={}",p.tuple,p.segment.flags,p.segment.seq,p.segment.ack);}
+            if self.parity&&self.probe_next.is_some(){eprintln!("WBD_M0_TCP_RESET_NO_FLOW leg=middle tuple={:?} flags={} seq={} ack={}",p.tuple,p.segment.flags,p.segment.seq,p.segment.ack);}
             out.tunnel.push(ipv4::reset_for(&p,self.middle_mtu)?);
         }
         self.parse_scratch=p.segment;

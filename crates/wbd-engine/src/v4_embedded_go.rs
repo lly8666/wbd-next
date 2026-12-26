@@ -981,6 +981,8 @@ struct Entry{
     #[cfg(feature="fec2_product_record")]
     native_retire_notice_attempts:u8,
     #[cfg(feature="fec2_product_record")]
+    native_retire_retry_not_before_ns:u64,
+    #[cfg(feature="fec2_product_record")]
     original_outer:Option<Arc<Mutex<OriginalOuterRepair>>>,
     // One authenticated, immutable-per-worker public policy. V3 ON remains
     // unchanged; OFF cannot hold repair ciphertext or send outer DATA copies.
@@ -1324,6 +1326,8 @@ fn prepare_side(cold:&[u8],command:&[u8],server_side:bool)->Result<u64,i32>{
         native_retire_notice_sent:false,
         #[cfg(feature="fec2_product_record")]
         native_retire_notice_attempts:0,
+        #[cfg(feature="fec2_product_record")]
+        native_retire_retry_not_before_ns:0,
         #[cfg(feature="fec2_product_record")]
         original_outer:None,
         #[cfg(feature="fec2_product_record")]
@@ -4598,6 +4602,10 @@ struct LoopCounts {
     // A local driver partial/NotSent is NOT an authenticated peer death.
     // Only the native HealthClock 90s terminal decision sets this bit.
     authenticated_peer_dead:AtomicBool,
+    #[cfg(feature="fec2_product_record")]
+    h3285_health_tx:[AtomicU64;3], // definite copied, failed, actual zero credit
+    #[cfg(feature="fec2_product_record")]
+    h3285_health_rx:[AtomicU64;2], // authenticated Health hint, peer retire
     tx_dropped:AtomicU64,tx_uncertain:AtomicU64,tx_backpressure:AtomicU64,
     route_refresh:AtomicU64,
     rx_thread_cpu_ns:AtomicU64,tx_thread_cpu_ns:AtomicU64,
@@ -4630,7 +4638,10 @@ struct LoopCounts {
     tx_chain:[AtomicU64;8],
     // M0 developer-only deterministic barrier between 32-slot real kernel
     // turns. Never compiled into ordinary FEC2-OFF production builds.
-    debug_pause_jumbo:AtomicBool,debug_jumbo_paused:AtomicBool,
+    #[cfg(feature="m0_v4_probe")]
+    debug_pause_jumbo:AtomicBool,
+    #[cfg(feature="m0_v4_probe")]
+    debug_jumbo_paused:AtomicBool,
 }
 // Small packet storage recycles after the original per-generation M1 loan
 // has copied it. A full recycler drops the buffer; it never waits on TX.
@@ -6572,7 +6583,9 @@ mod stage_probe {
     #[derive(Clone,Copy,Default)]
     struct Stat{calls:u64,inputs:u64,outputs:u64,samples:u64,sample_inputs:u64,wall_ns:u64,cpu_ns:u64,max_wall_ns:u64}
     thread_local!{static TOTAL:RefCell<[Stat;N]>=RefCell::new([Stat::default();N]);static LAST_REPORT:Cell<Option<Instant>>=Cell::new(None);}
+    #[inline]
     fn enabled()->bool{
+        if !cfg!(feature="m0_v4_probe"){return false}
         static ENABLED:OnceLock<bool>=OnceLock::new();
         *ENABLED.get_or_init(||std::env::var_os("WBD_M0_STAGE_PROBE").as_deref()==Some(std::ffi::OsStr::new("1")))
     }
@@ -6896,6 +6909,8 @@ fn background_raw_once(
     let mut outer_sack_count=0usize;
     #[cfg(feature="fec2_product_record")]
     let(mut authenticated_at,mut business_at,mut peer_idle_hint,mut peer_retire_at)=(0u64,0u64,None,0u64);
+    #[cfg(feature="fec2_product_record")]
+    let(mut health_seen,mut retire_seen)=(0u64,0u64);
     // Unused preposted original M1 slabs persist in this RX worker; used
     // ones return through the same bounded per-arena return path.
     for (i,slab) in rx_pending.drain(..batch.observed).enumerate(){
@@ -7003,9 +7018,11 @@ fn background_raw_once(
             }
             if let Some(idle)=receipt.authenticated_health_hint{
                 peer_idle_hint=Some((when.0,idle));
+                health_seen+=1;
             }
             if receipt.authenticated_peer_retire&&receipt.authenticated_control{
                 peer_retire_at=peer_retire_at.max(when.0);
+                retire_seen+=1;
             }
         }
         pending_valid |=receipt.pending>0 || receipt.native_tcp_admitted>0;
@@ -7044,6 +7061,20 @@ fn background_raw_once(
         authenticated_control|=receipt.authenticated_control;
         if receipt.failed==0{
             delivered_total=delivered_total.saturating_add(receipt.delivered);
+        }
+    }
+    #[cfg(feature="fec2_product_record")]
+    if let Some(activity)=activity{
+        // Publish real AEAD/unique-PN activity before any cosmetic TX
+        // lock, driver ACK or outer feedback. Same batch, same timestamps.
+        activity.record_batch(authenticated_at,business_at,peer_idle_hint);
+        if peer_retire_at!=0{activity.record_peer_retire(peer_retire_at)}
+        if health_seen!=0||retire_seen!=0{
+            fec_stats.h3285_health_rx[0].fetch_add(health_seen,Ordering::Relaxed);
+            fec_stats.h3285_health_rx[1].fetch_add(retire_seen,Ordering::Relaxed);
+            eprintln!("H3285_HEALTH_RX_SEEN carrier=normal generation={} role={} lane=0 count={} retire_seen={} at_ns={}",
+                generation,if server_side{"server"}else{"client"},health_seen,retire_seen,
+                peer_idle_hint.map_or(peer_retire_at,|(at,_)|at));
         }
     }
     #[cfg(feature="fec2_product_record")]
@@ -7094,12 +7125,6 @@ fn background_raw_once(
         if n>0{dst.fetch_add(n,Ordering::Relaxed);}
     }
     #[cfg(feature="fec2_product_record")]
-    if let Some(activity)=activity{
-        // Exactly once per native RX batch; no per-packet cross-thread lock.
-        activity.record_batch(authenticated_at,business_at,peer_idle_hint);
-        if peer_retire_at!=0{activity.record_peer_retire(peer_retire_at)}
-    }
-    #[cfg(feature="fec2_product_record")]
     if let (Some(outer),Some(ack32))=(outer,outer_hint){
         if let Ok(mut own)=outer.lock(){
             let lane=own.route.outbound_lane();
@@ -7133,6 +7158,86 @@ fn background_raw_once(
 // and M4 sendmmsg dispatch carries this kind1 receipt, including idle time.
 // The queued draft is terminally settled ONLY from actual kernel copied /
 // uncertain / definitely-not-sent evidence. Never fabricate a peer ACK.
+// Linux/Android Normal's original owner decides hard retirement only from
+// its authenticated clock and the exact local M4 retirement disposition.
+#[cfg(feature="fec2_product_record")]
+#[derive(Clone,Copy,Debug,Eq,PartialEq)]
+enum H3285Retire{Live,Notice,Retry,InFlight,StopCopied,StopPeer,StopExhausted}
+#[cfg(feature="fec2_product_record")]
+fn h3285_retire_action(clock:&crate::v4_native_health::HealthClock,now:MonoNs,
+    sent:bool,inflight:bool,attempts:u8)->H3285Retire{
+    if sent{return H3285Retire::StopCopied}
+    if clock.peer_retired(){return H3285Retire::StopPeer}
+    if inflight{return H3285Retire::InFlight}
+    if !clock.unhealthy(now.0){return H3285Retire::Live}
+    if attempts>=3{return H3285Retire::StopExhausted}
+    H3285Retire::Notice
+}
+#[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+fn h3285_refresh_retire(e:&mut Entry)->H3285Retire{
+    let Some(clock)=e.native_health.as_mut()else{return H3285Retire::Live};
+    if let Some(evidence)=e.native_health_evidence.as_ref(){evidence.absorb(clock)}
+    // Sample AFTER absorbing the latest authenticated activity.
+    let now=loop_now();
+    let mut action=h3285_retire_action(clock,now,e.native_retire_notice_sent,
+        e.native_retire_notice_inflight,e.native_retire_notice_attempts);
+    if action==H3285Retire::Notice&&now.0<e.native_retire_retry_not_before_ns{
+        action=H3285Retire::Retry;
+    }
+    e.native_retire_notice_due=action==H3285Retire::Notice;
+    if action==H3285Retire::Live{
+        e.native_retire_notice_attempts=0;
+        e.native_retire_retry_not_before_ns=0;
+    }
+    action
+}
+#[cfg(feature="fec2_product_record")]
+fn h3285_control_urgent(e:&Entry,now:MonoNs)->bool{
+    e.feedback_queued.is_none()&&(e.native_retire_notice_due||
+        e.native_health.as_ref().is_some_and(|h|h.tx_due(now.0)
+            &&now.0>=e.native_retire_retry_not_before_ns))
+}
+#[cfg(feature="fec2_product_record")]
+fn h3285_control_priority(credit:usize,due:bool)->bool{credit>0&&due}
+// No physical seat or an explicit driver credit error means definite NOT
+// submitted. Charge a bounded failed opportunity without spending PN or
+// claiming copy; only a real zero is counted as blocked.
+#[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+fn h3285_control_not_submitted(e:&mut Entry,now:MonoNs,actual_zero:bool){
+    if !h3285_control_urgent(e,now){return}
+    if actual_zero{e.counters.h3285_health_tx[2].fetch_add(1,Ordering::Relaxed);}
+    e.counters.h3285_health_tx[1].fetch_add(1,Ordering::Relaxed);
+    if e.native_retire_notice_due{
+        e.native_retire_notice_due=false;
+        e.native_retire_notice_attempts=e.native_retire_notice_attempts.saturating_add(1);
+        e.native_retire_retry_not_before_ns=now.0.saturating_add(1_000_000_000);
+    }
+    if let Some(h)=e.native_health.as_mut(){h.on_health_send_result(now.0,false);}
+}
+#[cfg(all(test,feature="fec2_product_record"))]
+#[test]
+fn h3285_linux_control_uses_one_real_seat_only_when_due(){
+    assert!(!h3285_control_priority(0,true));
+    assert!(h3285_control_priority(1,true));
+    assert!(h3285_control_priority(32,true));
+    assert!(!h3285_control_priority(1,false));
+    assert!(!h3285_control_priority(32,false));
+}
+#[cfg(all(test,feature="fec2_product_record"))]
+#[test]
+fn h3285_linux_retire_requires_fresh_evidence_and_commits_definite_copy(){
+    use crate::v4_native_health::{HealthClock,HealthPolicy};
+    let mut h=HealthClock::new(HealthPolicy::default_connected(),0);
+    let dead=MonoNs(90_000_000_000);
+    assert_eq!(h3285_retire_action(&h,dead,false,false,0),H3285Retire::Notice);
+    assert_eq!(h3285_retire_action(&h,dead,false,false,3),H3285Retire::StopExhausted);
+    h.on_authenticated_control(dead.0);
+    assert_eq!(h3285_retire_action(&h,dead,false,false,2),H3285Retire::Live);
+    assert_eq!(h3285_retire_action(&h,dead,true,false,1),H3285Retire::StopCopied);
+    assert_eq!(h3285_retire_action(&h,dead,false,true,1),H3285Retire::InFlight);
+    h.on_authenticated_peer_retire(dead.0);
+    assert_eq!(h3285_retire_action(&h,dead,false,false,0),H3285Retire::StopPeer);
+}
 #[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 fn stage_original_reverse_feedback(e:&mut Entry,now:MonoNs,turn:FirstSendTurn)->Result<bool,i32>{
     if e.feedback_queued.is_some(){return Ok(false)}
@@ -7141,10 +7246,9 @@ fn stage_original_reverse_feedback(e:&mut Entry,now:MonoNs,turn:FirstSendTurn)->
         while let Some(report)=inbox.reports.pop_front(){tx.accept_report(report,now);}
         tx.advance(now);
     }
-    if let (Some(clock),Some(evidence))=(
-        e.native_health.as_mut(),e.native_health_evidence.as_ref()
-    ){evidence.absorb(clock)}
-    let retire=e.native_retire_notice_due;
+    let action=h3285_refresh_retire(e);
+    if matches!(action,H3285Retire::StopCopied|H3285Retire::StopPeer|H3285Retire::StopExhausted|H3285Retire::InFlight){return Ok(false)}
+    let retire=action==H3285Retire::Notice;
     let next=if e.quality_tx.is_some(){
         Some(e.owner.next_original_record_pn().ok_or(BAD_STAGE)?)
     }else{None};
@@ -7157,10 +7261,16 @@ fn stage_original_reverse_feedback(e:&mut Entry,now:MonoNs,turn:FirstSendTurn)->
     }else{None};
     // All live modes retire old per-record M2 drafts.
     let draft:Option<wbd_recovery::FeedbackDraft>=None;
-    let health_due=e.native_health.as_ref().is_some_and(|h|h.tx_due(now.0));
+    let now=loop_now();
+    let health_due=e.native_health.as_ref().is_some_and(|h|h.tx_due(now.0)
+        &&now.0>=e.native_retire_retry_not_before_ns);
     if !retire&&draft.is_none()&&!health_due&&quality.is_none()&&signal.is_none(){
         return Ok(false)
     }
+    // Recheck immediately before encoding/AEAD, after optional quality
+    // work. A recovered generation must not emit a stale unsent notice.
+    if retire&&h3285_refresh_retire(e)!=H3285Retire::Notice{return Ok(false)}
+    let now=loop_now();
     let attempt=(||->Result<u64,i32>{
         let budget=e.tx_route.as_ref().ok_or(BAD_STAGE)?.scoped.frame;
         let idle=e.native_health.as_ref().ok_or(BAD_STAGE)?
@@ -7202,6 +7312,7 @@ fn stage_original_reverse_feedback(e:&mut Entry,now:MonoNs,turn:FirstSendTurn)->
             if retire{
                 e.native_retire_notice_due=false;
                 e.native_retire_notice_attempts=e.native_retire_notice_attempts.saturating_add(1);
+                e.native_retire_retry_not_before_ns=now.0.saturating_add(1_000_000_000);
             }
             if let Some(signal)=signal{
                 if signal.kind==crate::v4_native_health::QualitySignalKind::Start{
@@ -7209,7 +7320,10 @@ fn stage_original_reverse_feedback(e:&mut Entry,now:MonoNs,turn:FirstSendTurn)->
                         .complete_signal(signal,false,now)?;
                 }
             }
-            if health_due{
+            if health_due||retire||quality.is_some()||signal.is_some(){
+                e.counters.h3285_health_tx[1].fetch_add(1,Ordering::Relaxed);
+            }
+            if health_due||retire{
                 if let Some(h)=e.native_health.as_mut(){
                     h.on_health_send_result(now.0,false);
                 }
@@ -8432,6 +8546,8 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
         }else{read_cap.min(carrier_slots)};
         #[cfg(not(feature="fec2_product_record"))]
         let read_cap=read_cap.min(carrier_slots);
+        #[cfg(feature="fec2_product_record")]
+        let read_cap=if h3285_control_urgent(&e,loop_now()){0}else{read_cap};
         (e.generation,defer_route,read_cap)
     };
     if defer_route{
@@ -8450,7 +8566,7 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
     let mut tx_trace=[0u64;8];
     if jumbo_read.len()<M0_TUN_IPV4_MAX{return Err(INVALID)}
     loop {
-        if recovered_small||dedicated_ingress{break}
+        if recovered_small||dedicated_ingress||read_cap==0{break}
         if stop.load(Ordering::Acquire){return Err(BAD_STAGE)}
         // A full-size, reusable TUN scratch is necessary: Linux TUN read()
         // truncates a packet irreversibly if called with the 2034B small slab.
@@ -8581,7 +8697,7 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
                 e.rx_feedback.as_ref().is_some_and(|f|
                     f.lock().ok().and_then(|rx|rx.next_deadline())
                     .is_some_and(|d|d.0<=loop_now().0)) ||
-                e.native_health.as_ref().is_some_and(|h|h.tx_due(loop_now().0))||
+                h3285_control_urgent(&e,loop_now())||
                 e.quality_rx.as_ref().is_some_and(|q|
                     q.lock().ok().and_then(|rx|rx.next_deadline())
                     .is_some_and(|d|d<=loop_now())));
@@ -8669,6 +8785,39 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
             // new turn may allocate new encrypted FEC PNs.
             if !e.fec2_staged_pns.is_empty(){return Err(BAD_STAGE)}
         }
+        let mut actual_turn=None;
+        let mut first_batch=None;
+        #[cfg(feature="fec2_product_record")]
+        let control_only=if h3285_control_priority(carrier_slots,h3285_control_urgent(e,loop_now())){
+            // Recheck real physical credit just before sealing, including a
+            // cold/retiring carrier without an assigned native TCP owner.
+            let raw=e.raw_tx.as_ref().ok_or(BAD_STAGE)?;
+            if raw.uses_l4(){
+                match raw.xsk_owner_credit(){
+                    Ok((0,_))=>{
+                        h3285_control_not_submitted(e,loop_now(),true);
+                        return Ok(TxTurnCompletion{backpressure:true,..Default::default()})
+                    },
+                    Ok((_positive,_))=>{},
+                    Err(_)=>{
+                        h3285_control_not_submitted(e,loop_now(),false);
+                        return Err(BAD_STAGE)
+                    },
+                }
+            }
+            let turn=FirstSendTurn::new(loop_now());
+            match stage_original_reverse_feedback(e,loop_now(),turn){
+                Ok(true)=>{accepted=1;actual_turn=Some(turn);true},
+                Ok(false)=>false,
+                Err(_)=>{failed=true;false},
+            }
+        }else{false};
+        #[cfg(not(feature="fec2_product_record"))]
+        let control_only=false;
+        // An actual due authenticated control gets the first real carrier
+        // opportunity, even when only one descriptor is free. Already
+        // admitted source loans and original FEC/jumbo state stay untouched.
+        if !control_only{
         // Shared/native TCP ingress has already loaned up to 32 sources.
         // Apply the same existing FEC source budget at the actual seal turn;
         // excess unsealed loans stay in the original pending FIFO.
@@ -8685,7 +8834,6 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
             if !(fixed_wide||wide_off_enabled&&h3190_wide_off(e)&&pending.len()>32)||
                 !jumbo_queue.is_empty()||active_jumbo.is_some()||!valid_frame{carrier_slots=32;fixed_wide=false;}
         }
-        let mut first_batch=None;
         // Preserve the exact old scheduler's 32-source domains. In a
         // wide turn the second already-ready prefix is scheduled separately.
         if pending.len()<=32{
@@ -8793,7 +8941,9 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
         }
         // All M1 admissions in this synchronous native first-send turn
         // are drained as one loan. FEC/health deadlines use real time below.
+        // Ordinary data keeps its original timestamp after normalization.
         let turn=FirstSendTurn::new(loop_now());
+        actual_turn=Some(turn);
         let mut source_loans=pending.drain(..turn_sources);
         let source_result=(||->Result<(),i32>{
         for _source_index in 0..turn_sources{
@@ -9082,6 +9232,8 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
                 Err(_)=>failed=true,
             }
         }
+        } // original DATA/FEC turn; never run it after a sealed control-only turn
+        let turn=actual_turn.ok_or(BAD_STAGE)?;
         if accepted==0{
             #[cfg(feature="fec2_product_record")]
             for (slot,count) in ingress.tx_chain.iter().zip(tx_trace) {
@@ -9145,7 +9297,7 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
         let p2_scope=p2_pre_scope&&fec_scope&&h3198_fixed_scope(e,false)&&e.fec2_staged_pns.iter().any(|(pn,_,_)|actual_firstsend.iter().any(|(p,_)|p.0==*pn));
         #[cfg(not(feature="fec2_product_record"))]
         let p2_scope=false;
-        let p1_scope=p1.as_ref().is_some_and(|t|t.allow_driver)&&(p2_scope||!fec_scope&&h3190_wide_off(e))&&!jumbo_staged&&first_batch.is_none()&&ready_records.len()<=32;
+        let p1_scope=!control_only&&p1.as_ref().is_some_and(|t|t.allow_driver)&&(p2_scope||!fec_scope&&h3190_wide_off(e))&&!jumbo_staged&&first_batch.is_none()&&ready_records.len()<=32;
         if let Some(obs)=next_obs.as_deref_mut(){
             obs.seen=true;obs.old=ready_records.len();obs.scope_ok=h3202_scope(e)&&!jumbo_staged&&first_batch.is_none();
             obs.route=h3202_route_stamp(e,events);obs.frame_mtu=e.tx_route.as_ref().map_or(0,|r|r.scoped.frame.link_frame_mtu.min(r.scoped.frame.single_business_payload_mtu));
@@ -9416,10 +9568,24 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
             // M1 age eviction or no driver: no authenticated peer receipt.
             wbd_recovery::FeedbackSendResult::NotSent
         };
-        if e.native_retire_notice_inflight{
+        let retire=e.native_retire_notice_inflight;
+        if has_health||retire{
+            let accepted=matches!(status,wbd_recovery::FeedbackSendResult::Accepted);
+            e.counters.h3285_health_tx[if accepted{0}else{1}].fetch_add(1,Ordering::Relaxed);
+            if accepted{
+                eprintln!("H3285_HEALTH_TX_COPY carrier=normal generation={} role={} lane=0 at_ns={} retire={}",
+                    e.generation,if e.server_side{"server"}else{"client"},loop_now().0,u8::from(retire));
+            }
+        }
+        if retire{
             e.native_retire_notice_inflight=false;
             e.native_retire_notice_attempts=e.native_retire_notice_attempts.saturating_add(1);
             e.native_retire_notice_sent=matches!(status,wbd_recovery::FeedbackSendResult::Accepted);
+            if !e.native_retire_notice_sent{
+                let at=loop_now().0;
+                e.native_retire_retry_not_before_ns=at.saturating_add(1_000_000_000);
+                if let Some(h)=e.native_health.as_mut(){h.on_health_send_result(at,false);}
+            }
         }
         if let Some(signal)=e.quality_signal_queued.take(){
             if let Some(tx)=e.quality_tx.as_mut(){
@@ -10245,7 +10411,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
             let mut middle_closed=0u64;
             // Existing opt-in research probe only; one timestamp per 128
             // authenticated inputs, no production clock call per packet.
-            let middle_diag=rx_server_side&&std::env::var_os("WBD_M0_ACK_PROBE").is_some();
+            let middle_diag=rx_server_side&&crate::v4_rust_tcp::m0_ack_probe_enabled();
             let mut middle_diag_last=Instant::now();
             #[cfg(feature="fec2_product_record")]
             let mut rx_presentation_ack=OriginalPresentationAck::new(rx_anchor);
@@ -10447,6 +10613,9 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                     }
                 }
             }
+            #[cfg(feature="fec2_product_record")]
+            eprintln!("H3285_HEALTH_RX_STOP carrier=normal generation={} role={} lane=0 seen={} retire_seen={}",generation,
+                if rx_server_side{"server"}else{"client"},stats_rx.h3285_health_rx[0].load(Ordering::Relaxed),stats_rx.h3285_health_rx[1].load(Ordering::Relaxed));
             stage_probe::report(if rx_server_side{"server"}else{"client"},generation,"rx","stop",owner_thread_cpu_ns().saturating_sub(cpu_origin));
             // No outstanding kernel borrow after the synchronous call,
             // and STOP joins this thread before retiring original drivers.
@@ -11504,7 +11673,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                             .chain(feedback_deadline).chain(low_due).chain(low_next)
                             .chain(low_close).chain(quality_deadline)
                             .chain(e.native_health.as_ref()
-                                .and_then(|h|h.next_tx_deadline()).map(MonoNs))
+                                .and_then(|h|h.next_tx_deadline()).map(|d|MonoNs(d.max(e.native_retire_retry_not_before_ns))))
                             .min_by_key(|x|x.0);
                         let wait=original_fec_tun_wait_ns(queued,earliest,now);
                         (wait,queued||earliest.is_some_and(|d|d<=now))
@@ -11521,7 +11690,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                     {loop_readiness(tun_fd,&stop_tx,(wait_ns/1_000_000) as c_int)}
                 };
                 #[cfg(feature="fec2_product_record")]
-                let (fec_due,feedback_due)=tx_cell.lock().ok().map_or(
+                let (fec_due,mut feedback_due)=tx_cell.lock().ok().map_or(
                     (initial_due,false),|mut guard|{
                         let e:&mut Entry=&mut guard;
                         if let (Some(clock),Some(evidence))=(
@@ -11541,7 +11710,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                             e.rx_feedback.as_ref().is_some_and(|f|
                                 f.lock().ok().and_then(|rx|rx.next_deadline())
                                 .is_some_and(|d|d<=now)) ||
-                            e.native_health.as_ref().is_some_and(|h|h.tx_due(now.0))||
+                            h3285_control_urgent(e,now)||
                             e.quality_rx.as_ref().is_some_and(|q|
                                 q.lock().ok().and_then(|rx|rx.next_deadline())
                                 .is_some_and(|d|d<=now)));
@@ -11553,16 +11722,21 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                 // ordinary zero-business idle. Expired health never implies
                 // DORMANT; Stop is owned by the existing joined workers.
                 #[cfg(feature="fec2_product_record")]
-                let dead_decision=tx_cell.lock().ok().map(|mut e|{
-                    let dead=e.native_health.as_ref().is_some_and(|h|h.unhealthy(loop_now().0));
-                    if !dead{return false}
-                    let remote_retired=e.native_health.as_ref().is_some_and(|h|h.peer_retired());
-                    if remote_retired||e.native_retire_notice_sent||e.native_retire_notice_attempts>=3{
-                        return true
+                let (dead_decision,health_due)=tx_cell.lock().ok().map(|mut e|{
+                    let action=h3285_refresh_retire(&mut e);
+                    let now=loop_now();
+                    let terminal=matches!(action,H3285Retire::StopCopied|H3285Retire::StopPeer|H3285Retire::StopExhausted);
+                    if terminal{
+                        if let Some(h)=e.native_health.as_ref(){
+                            eprintln!("H3285_HEALTH_TERMINAL carrier=normal generation={} role={} cause={:?} last_authenticated_age_ns={:?} local_business_age_ns={} retire_notice_sent={} retire_notice_attempts={}",
+                                e.generation,if e.server_side{"server"}else{"client"},action,h.last_authenticated_age_ns(now.0),
+                                h.local_business_age_ns(now.0),e.native_retire_notice_sent,e.native_retire_notice_attempts);
+                        }
                     }
-                    e.native_retire_notice_due=true;
-                    false
-                }).unwrap_or(false);
+                    (terminal,h3285_control_urgent(&e,now))
+                }).unwrap_or((false,false));
+                #[cfg(feature="fec2_product_record")]
+                {feedback_due|=health_due;}
                 // Without the optional FEC2 product feature, no native
                 // retirement notice exists; preserve the old non-FEC clock.
                 #[cfg(not(feature="fec2_product_record"))]
@@ -11583,6 +11757,15 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                     break
                 }
                 if carrier_slots==0{
+                    #[cfg(feature="fec2_product_record")]
+                    if health_due{
+                        if let Ok(mut e)=tx_cell.lock(){
+                            // Another authenticated activity may have
+                            // recovered while the original credit turn ran.
+                            let _=h3285_refresh_retire(&mut e);
+                            h3285_control_not_submitted(&mut e,loop_now(),true);
+                        }
+                    }
                     if p1_deferred_service{
                         p1_deferred_service=false;h3197_stats.service_fallback+=1;
                         let owner=native_tcp_owner.as_mut().expect("deferred native service");
@@ -11914,6 +12097,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                 // sendmmsg has COMPLETED and loans returned, but the next
                 // 65KiB LINK turn has not sealed any fresh AEAD/PN. Stop
                 // always overrides the barrier; no lock is held here.
+                #[cfg(feature="m0_v4_probe")]
                 if active_jumbo.as_ref().is_some_and(
                     |p|p.issued>0 && !p.done()
                 ) && stats.debug_pause_jumbo.load(Ordering::Acquire){
@@ -11977,6 +12161,10 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
             }
             mtu_slow.report(generation);
             settle_reuse.report();
+            #[cfg(feature="fec2_product_record")]
+            eprintln!("H3285_HEALTH_TX_STOP carrier=normal generation={} role={} accepted={} failed={} blocked={}",generation,
+                if tx_server_side{"server"}else{"client"},stats.h3285_health_tx[0].load(Ordering::Relaxed),
+                stats.h3285_health_tx[1].load(Ordering::Relaxed),stats.h3285_health_tx[2].load(Ordering::Relaxed));
             stage_probe::report(if tx_server_side{"server"}else{"client"},generation,"tx","stop",owner_thread_cpu_ns().saturating_sub(cpu_origin));
             wbd_platform::linux_raw_carrier::report_driver_profile(if tx_server_side{"server"}else{"client"},generation,"stop",owner_thread_cpu_ns().saturating_sub(cpu_origin));
             stats.tx_thread_cpu_ns.store(

@@ -7,7 +7,9 @@ static TX:AtomicU64=AtomicU64::new(0);
 static RX:AtomicU64=AtomicU64::new(0);
 // One advancing ACK selected by the existing watched head; no payload retained.
 static ACK:AtomicU64=AtomicU64::new(0);
+#[inline]
 pub(crate) fn enabled()->bool{
+    if !cfg!(feature="m0_v4_probe"){return false}
     static ON:OnceLock<bool>=OnceLock::new();
     *ON.get_or_init(||std::env::var_os("WBD_M0_INNER_STALL_TRACE").as_deref()==Some(std::ffi::OsStr::new("1")))
 }
@@ -18,26 +20,26 @@ fn after(a:u32,b:u32)->bool{(a.wrapping_sub(b) as i32)>0}
 fn covers(seq:u32,len:usize,head:u32)->bool{(head.wrapping_sub(seq) as usize)<len}
 fn port(src:u16,dst:u16)->bool{src==PORT||dst==PORT}
 pub(crate) fn tx_rto(src:u16,dst:u16,seq:u32,len:u32,retries:u32){
-    if !port(src,dst)||!enabled(){return}
+    if !enabled()||!port(src,dst){return}
     put(&TX,seq);
     eprintln!("WBD_H2872_HEAD stage=rto head={} len={} retries={} wall_ns={}",seq,len,retries,wall());
 }
-pub(crate) fn tx_data(src:u16,dst:u16,seq:u32)->bool{port(src,dst)&&get(&TX)==Some(seq)}
-pub(crate) fn tx_ack(src:u16,dst:u16,ack:u32)->Option<u32>{if !port(src,dst){return None}get(&TX).filter(|&h|!after(h,ack))}
-pub(crate) fn tx_progress(head:u32,una:u32){if after(una,head){TX.store(0,Ordering::Relaxed)}}
+pub(crate) fn tx_data(src:u16,dst:u16,seq:u32)->bool{enabled()&&port(src,dst)&&get(&TX)==Some(seq)}
+pub(crate) fn tx_ack(src:u16,dst:u16,ack:u32)->Option<u32>{if !enabled()||!port(src,dst){return None}get(&TX).filter(|&h|!after(h,ack))}
+pub(crate) fn tx_progress(head:u32,una:u32){if enabled()&&after(una,head){TX.store(0,Ordering::Relaxed)}}
 pub(crate) fn rx_watch(src:u16,dst:u16,nxt:u32,ooo:bool){
-    if !port(src,dst)||!enabled(){return}
+    if !enabled()||!port(src,dst){return}
     if ooo{put(&RX,nxt);eprintln!("WBD_H2872_HEAD stage=watch head={} wall_ns={}",nxt,wall());}
     else{RX.store(0,Ordering::Relaxed)}
 }
 pub(crate) fn rx_data(src:u16,dst:u16,seq:u32,len:usize)->Option<u32>{
-    if !port(src,dst){return None}get(&RX).filter(|&h|covers(seq,len,h))
+    if !enabled()||!port(src,dst){return None}get(&RX).filter(|&h|covers(seq,len,h))
 }
 pub(crate) fn rx_ack(src:u16,dst:u16,ack:u32)->Option<u32>{
-    if !port(src,dst){return None}get(&RX).filter(|&h|!after(h,ack))
+    if !enabled()||!port(src,dst){return None}get(&RX).filter(|&h|!after(h,ack))
 }
 pub(crate) fn rx_progress(head:u32,ack:u32){
-    if after(ack,head){
+    if enabled()&&after(ack,head){
         ACK.store((u64::from(head)<<32)|u64::from(ack),Ordering::Relaxed);
         RX.store(0,Ordering::Relaxed)
     }
@@ -45,6 +47,7 @@ pub(crate) fn rx_progress(head:u32,ack:u32){
 // Only the selected advancing pure ACK is eligible for a diagnostic M4
 // receipt. Existing DATA admission/accounting must not receive this ACK.
 pub(crate) fn ack_m4_head(ip:&[u8])->Option<u32>{
+    if !enabled(){return None}
     let watched=ACK.load(Ordering::Relaxed);
     if watched==0||ip.len()<40||ip[0]!=0x45||ip[9]!=6||ip[33]!=0x10||
         20+usize::from(ip[32]>>4)*4!=ip.len(){return None}

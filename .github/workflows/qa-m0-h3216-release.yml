@@ -91,13 +91,15 @@ jobs:
           $env:WBD_ISAL_PREFIX=$archive.Directory.FullName
           $env:WBD_ISAL_SOURCE_SHA='c387163fcbca62701d646149564c550c78a4f985'
           $features='m0_v4_embedded_go,m0_v4_probe,fec2_product_record,native_fec_acceleration,winxdp_native_trial'
+          $releaseFeatures='m0_v4_embedded_go,fec2_product_record,native_fec_acceleration,winxdp_native_trial'
           $vs=& "${env:ProgramFiles(x86)}/Microsoft Visual Studio/Installer/vswhere.exe" -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
           New-Item -ItemType Directory -Force xdp-build | Out-Null
           $env:WBD_XDP_PRESSURE_LAB='0'
-          $cmd='call "'+$vs+'\VC\Auxiliary\Build\vcvars64.bat" && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$features+' v4_fixed_stream && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$features+' v4_fec2_live_rx && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$features+' v4_game && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$features+' ipv6 && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$features+' v4_mtu_budget_ffi && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$features+' windows_qos && cargo +1.85.1 test --locked -p wbd-platform --lib --features winxdp_native_trial ipv6 && cargo +1.85.1 test --release --locked -p wbd-platform --lib ipv4_tcp::tests && set WBD_H3206_CHECKSUM_RX=1&& cargo +1.85.1 test --release --locked -p wbd-platform --lib rx_ipv4_tcp::tests && set WBD_H3206_CHECKSUM_INNER=1&& cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$features+' h3206_inner_large_payload_checksum_corruption_and_independent_oracle && cargo +1.85.1 build --locked -p wbd-engine --release --features '+$features+' && copy /Y target\release\wbd_engine.dll xdp-build\wbd_engine.dll'
+          $cmd='call "'+$vs+'\VC\Auxiliary\Build\vcvars64.bat" && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$features+' v4_fixed_stream && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$features+' v4_fec2_live_rx && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$features+' v4_game && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$features+' ipv6 && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$features+' v4_mtu_budget_ffi && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$features+' windows_qos && cargo +1.85.1 test --locked -p wbd-platform --lib --features winxdp_native_trial ipv6 && cargo +1.85.1 test --release --locked -p wbd-platform --lib ipv4_tcp::tests && set WBD_H3206_CHECKSUM_RX=1&& cargo +1.85.1 test --release --locked -p wbd-platform --lib rx_ipv4_tcp::tests && set WBD_H3206_CHECKSUM_INNER=1&& cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$features+' h3206_inner_large_payload_checksum_corruption_and_independent_oracle && cargo +1.85.1 build --locked -p wbd-engine --release --features '+$releaseFeatures+' && dumpbin /exports target\release\wbd_engine.dll > xdp-build\current-dll-exports.txt && copy /Y target\release\wbd_engine.dll xdp-build\wbd_engine.dll'
           cmd.exe /d /s /c $cmd
           if($LASTEXITCODE -ne 0){throw 'native Windows family test or release build failed'}
-          [ordered]@{source_sha=(git rev-parse HEAD).Trim();lab=$false;features=$features;dll=(Get-FileHash xdp-build/wbd_engine.dll).Hash.ToLowerInvariant()} | ConvertTo-Json | Set-Content xdp-build/current-dll-manifest.json
+          if(Select-String -Path xdp-build/current-dll-exports.txt -Pattern 'wbd_m0_test_probe_|wbd_m0_embedded_go_fec2_probe_|wbd_m0_embedded_go_bind_fec2_probe_|wbd_m0_embedded_go_loop_debug_pause_jumbo' -Quiet){throw 'H3285 test-only native export in release DLL'}
+          [ordered]@{source_sha=(git rev-parse HEAD).Trim();lab=$false;features=$releaseFeatures;production_release=$true;test_probe_exports=$false;dll=(Get-FileHash xdp-build/wbd_engine.dll).Hash.ToLowerInvariant()} | ConvertTo-Json | Set-Content xdp-build/current-dll-manifest.json
 
       - name: Assemble complete Windows GUI package and verify installed contents
         shell: pwsh
@@ -201,9 +203,9 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           sudo apt-get update -qq
           sudo apt-get install -y -qq iproute2 iptables ethtool iputils-ping autoconf automake libtool make gcc g++ nasm openssl
-          bash tools/m0_plan029_linux_dual_native_build.sh >linux-build.log 2>&1 || { tail -n 150 linux-build.log; exit 1; }
+          WBD_PRODUCT_RELEASE=1 bash tools/m0_plan029_linux_dual_native_build.sh >linux-build.log 2>&1 || { tail -n 150 linux-build.log; exit 1; }
           (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS)
-          jq -e --arg sha "$GITHUB_SHA" '.source_sha==$sha and .architecture=="x86_64"' linux-plan029-public-bundle/manifest.json
+          jq -e --arg sha "$GITHUB_SHA" '.source_sha==$sha and .architecture=="x86_64" and .production_release==true and .test_probe_exports==false' linux-plan029-public-bundle/manifest.json
           tar -cf linux-bundle.tar -C linux-plan029-public-bundle .
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with: {name: h3216-linux-x64-peer, path: linux-bundle.tar, if-no-files-found: error, retention-days: 14}
@@ -714,7 +716,7 @@ jobs:
           test "$(uname -m)" = aarch64
           sudo apt-get update -qq
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq iproute2 iputils-ping iptables nftables openssl binutils jq
-          export GITHUB_SHA="$PRODUCT_SOURCE"
+          export GITHUB_SHA="$PRODUCT_SOURCE" WBD_PRODUCT_RELEASE=1
           bash tools/m0_plan029_linux_dual_native_build.sh > "$RUNNER_TEMP/arm64-build.log" 2>&1 || { tail -n 160 "$RUNNER_TEMP/arm64-build.log"; exit 1; }
           tail -n 12 "$RUNNER_TEMP/arm64-build.log"
           (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS)

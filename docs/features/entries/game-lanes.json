@@ -17,7 +17,7 @@
     "game-fec": "off（默认）",
     "game2-copies": "immediate",
     "--outer-repair": "on (default), off for genuine Rust Game2/4 outer DATA only",
-    "native data path": "Windows WinXDP W1Q / Linux routed L4; steady Rust owner"
+    "native data path": "Windows WinXDP W1Q / Linux routed L4; steady Rust owner; H3285 due Health uses real credit first; actual failed steady lane attempt can rotate, cold lane proof remains strict."
   },
   "usage": {
     "cli": "Windows native --lanes 2|4 --fec.mode off|fixed；Fixed按原7档选择；Linux Game2/4；--outer-repair仅控制外层。",
@@ -56,7 +56,8 @@
     "docs/devlog/M0/20261207-M0-H2779-NORMAL-FEC-COLD-CAPACITY.md",
     "docs/evidence/M0/20261216-H2960-DELIVERY-RESULT.json",
     "docs/evidence/M0/20261216-H2958-FROZEN-PRACTICAL-RESULT.json",
-    "docs/devlog/M0/H3106-ANDROID-PERFORMANCE-RECOVERY.md"
+    "docs/devlog/M0/H3106-ANDROID-PERFORMANCE-RECOVERY.md",
+    "docs/devlog/M0/H3285-NATIVE-HEALTH-PROGRESS-CANDIDATE.md"
   ],
   "verification": [
     {
@@ -93,12 +94,20 @@
       "status": "FUNCTIONAL_PASS",
       "source_sha": "354b3acbf6780dbda4af8c65c8e02c1f75a5b5d7",
       "evidence": "https://github.com/lly8666/wbd-next/actions/runs/50763258016/artifacts/17421298217"
+    },
+    {
+      "platform": "H3285 combined candidate",
+      "scope": "Games 2/4 share the control mechanism; representative pressure and native mode qualification pending.",
+      "status": "NOT_RUN",
+      "source_sha": null,
+      "evidence": "docs/devlog/M0/H3285-NATIVE-HEALTH-PROGRESS-CANDIDATE.md"
     }
   ],
   "limitations": [
     "完整历史及旧限制见 docs/devlog/M0/20261216-H2961-FEATURE-CARDS-ARCHIVE-A.json。",
     "H2953/H2958只按实际测试范围定级；物理网络、main集成与所有性能条件不推断通过。",
-    "H3106 Android Game2/4 Off/Fixed6 accepts a client-local random keepalive interval (1 to 30 seconds), using the same authenticated clock and existing server timeout."
+    "H3106 Android Game2/4 Off/Fixed6 accepts a client-local random keepalive interval (1 to 30 seconds), using the same authenticated clock and existing server timeout.",
+    "H3285 frozen combined product actual business/package qualification is recorded separately; source inspection alone not PASS."
   ],
   "promotion": null
 }

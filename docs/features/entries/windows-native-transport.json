@@ -19,7 +19,7 @@
     "native-entry": "--native-v4-product=true（CLI默认；GUI显式加同一开关）",
     "record-cipher": "chacha20-poly1305（AES128/256均需显式选择）",
     "lease4": "留空=原始TLS按设备身份申请自动 /32；显式 IPv4/32=手动；OS仅使用TLS鉴权后的 /32",
-    "native TX": "就绪批量16帧、直接 UMEM、completion 回收；Game 共用接口级 pool",
+    "native TX": "就绪批量16帧、直接 UMEM、completion 回收；Game 共用接口级 pool; H3285 true-zero-credit progress wait bounded 100ms and real NEED_POKE recovery; release excludes test-only m0_v4_probe and pressure laboratory.",
     "native WinXDP owner": "Single bidirectional W1Q owner; no Npcap production fallback; shared bounded fair work credit.",
     "FEC P2": "H2963 default depth2 for Fixed/Auto and Game Fixed; FEC OFF unchanged; existing WBD_FEC_MAX_PIPELINE lab override retained (Game 0/1 single flight)."
   },
@@ -61,7 +61,8 @@
     "docs/devlog/M0/20261214-M0-H2882-WIN-W1Q-WORKER-RECEIPT.md",
     "docs/devlog/M0/20261214-M0-H2895-SINGLE-WINDOWS-OWNER.md",
     "docs/devlog/M0/20261214-M0-H2902-OWNER-QUALIFICATION.md",
-    "docs/evidence/M0/20261216-H2960-DELIVERY-RESULT.json"
+    "docs/evidence/M0/20261216-H2960-DELIVERY-RESULT.json",
+    "docs/devlog/M0/H3285-NATIVE-HEALTH-PROGRESS-CANDIDATE.md"
   ],
   "verification": [
     {
@@ -91,13 +92,21 @@
       "status": "FUNCTIONAL_PASS",
       "source_sha": "498fdc2a450ed7560bae60b7fd7e6237c97535a2",
       "evidence": "docs/evidence/M0/20261216-H2958-FROZEN-PRACTICAL-RESULT.json"
+    },
+    {
+      "platform": "H3285 combined candidate",
+      "scope": "Win actual SDK, no-probe package and sustained business acceptance pending combined frozen candidate.",
+      "status": "NOT_RUN",
+      "source_sha": null,
+      "evidence": "docs/devlog/M0/H3285-NATIVE-HEALTH-PROGRESS-CANDIDATE.md"
     }
   ],
   "limitations": [
     "The H3085 cross-platform experiment requires fresh shared-source verification; earlier platform-only evidence does not qualify this merge.",
     "旧记录、精确源及限制完整归档：docs/devlog/M0/20261216-H2961-FEATURE-CARDS-ARCHIVE-B.json。",
     "H2960 GUI实际编译及配置自检不等于所有选项真实网络/物理验证。",
-    "H2963 new defaults and Game two-flight candidate NOT_RUN at commit; actual native modes, P2 copied rows and Linux XDP_OPTIONS require new-source evidence. Physical zero-copy unverified. docs/devlog/M0/20261216-M0-H2963-P2-ZEROCOPY-DEFAULT.md"
+    "H2963 new defaults and Game two-flight candidate NOT_RUN at commit; actual native modes, P2 copied rows and Linux XDP_OPTIONS require new-source evidence. Physical zero-copy unverified. docs/devlog/M0/20261216-M0-H2963-P2-ZEROCOPY-DEFAULT.md",
+    "H3285 frozen combined product actual business/package qualification is recorded separately; source inspection alone not PASS."
   ],
   "promotion": null,
   "legacy_branch_reason": "旧M4/集成分支为冻结历史；M0现只在main接线和验收，旧SOURCE原始证据均保留。",

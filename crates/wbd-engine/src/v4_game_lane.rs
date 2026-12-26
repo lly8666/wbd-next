@@ -115,6 +115,8 @@ fn read_game_health(wire:&[u8],now:u64,evidence:&AuthenticatedActivity)
     let idle=value.peer_idle_ns.ok_or(Error::Invalid)?;
     if value.receipt.is_some()||value.quality{return Err(Error::Invalid)}
     evidence.record_batch(now,0,Some((now,idle)));
+    #[cfg(target_os="windows")]
+    if !value.peer_retire{evidence.record_windows_game_health(now);}
     Ok(())
 }
 #[derive(Debug,PartialEq,Eq)]
@@ -1254,6 +1256,8 @@ mod tests{
         let mut guard=receiver.lock().unwrap();
         let lane=LaneKey{tunnel:TunnelKey{slot:4,generation:7},slot:1,generation:7};
         assert!(!activity.has_verified_peer_health());
+        #[cfg(target_os="windows")]
+        let mut replay=wire;
         let mut bad=wire;
         bad[size-1]^=1; // original AEAD tag, not a permitted fake ACK.
         assert!(guard.prepare_receive(lane,&mut bad[..size]).is_err());
@@ -1262,6 +1266,12 @@ mod tests{
         // Genuine unique AEAD kind0 Health is a proven remote M4 TX
         // even with NO user IPv4, FEC symbol or TUN delivery.
         assert!(activity.has_verified_peer_health());
+        #[cfg(target_os="windows")]
+        {
+            assert_eq!(activity.windows_game_health_received(),1);
+            assert!(guard.prepare_receive(lane,&mut replay[..size]).is_err());
+            assert_eq!(activity.windows_game_health_received(),1);
+        }
         let mut clock=crate::v4_native_health::HealthClock::new(
             crate::v4_native_health::HealthPolicy::default_connected(),0);
         activity.absorb(&mut clock);

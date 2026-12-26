@@ -1,6 +1,7 @@
 use std::{env,path::PathBuf,process::Command};
 fn main(){
     println!("cargo:rerun-if-changed=native/winxdp_tx.cpp");
+    println!("cargo:rerun-if-changed=native/winxdp_tx_stall.hpp");
     println!("cargo:rerun-if-env-changed=WBD_XDP_SDK_INCLUDE");
     println!("cargo:rerun-if-env-changed=WBD_XDP_PRESSURE_LAB");
     if env::var_os("CARGO_FEATURE_WINXDP_TX_TRIAL").is_none()||

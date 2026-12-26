@@ -166,6 +166,21 @@ cargo +"$WBD_RUST_TOOLCHAIN" test --locked -p wbd-engine --features "$features" 
 cargo +"$WBD_RUST_TOOLCHAIN" test --locked -p wbd-engine --features "$features" --lib v4_fec2_live_rx::tests
 # Shared Linux protocol/core and bounded source policy, no Windows GUI/Direct claim.
 cargo +"$WBD_RUST_TOOLCHAIN" test --locked -p wbd-engine --features "$features" --lib v4_client_startup_padding::tests
+# H3285: lab tests above may deliberately compile the test-only ABI.
+# For a release build, rebuild the actual artifact without either probe
+# feature BEFORE linking the genuine Go binaries. Keep test artifacts in
+# cargo's isolated fingerprint directories; never package them as release.
+case "${WBD_PRODUCT_RELEASE:-0}" in
+  0) export WBD_PRODUCT_RELEASE=0;;
+  1)
+    export WBD_PRODUCT_RELEASE=1
+    features=m0_v4_embedded_go,fec2_product_record,native_fec_acceleration
+    WBD_M0_ACK_PROBE=8 WBD_M0_ACK_PROBE_PORT=5402 cargo +"$WBD_RUST_TOOLCHAIN" test --locked -p wbd-engine --features "$features" --lib h3285_ack_measurement_requires_probe_build_and_explicit_nonzero
+    cargo +"$WBD_RUST_TOOLCHAIN" build --release --locked -p wbd-engine --features "$features"
+    ;;
+  *) echo 'WBD_PRODUCT_RELEASE must be 0 or 1' >&2; exit 2;;
+esac
+export WBD_PACKAGED_RUST_FEATURES="$features"
 test -s target/release/libwbd_engine.so
 mkdir -p linux-plan029-public-bundle
 export CGO_ENABLED=1 GOOS=linux GOARCH="$GO_ARCH" GOTOOLCHAIN=local
@@ -188,6 +203,22 @@ export LD_LIBRARY_PATH="$GITHUB_WORKSPACE/target/release:${LD_LIBRARY_PATH:-}"
 (cd legacy && go build -trimpath -buildvcs=false -tags wbd_v4_embedded_go,wbd_v4_fec2_product -o "$GITHUB_WORKSPACE/linux-plan029-public-bundle/wbd-v4-client" ./cmd/wbd-v4-client)
 (cd legacy && go build -trimpath -buildvcs=false -tags wbd_v4_embedded_go,wbd_v4_fec2_product -o "$GITHUB_WORKSPACE/linux-plan029-public-bundle/wbd-v4-server" ./cmd/wbd-v4-server)
 cp target/release/libwbd_engine.so linux-plan029-public-bundle/libwbd_engine.so
+# Dynamic exports are from the actual copied ELF, not inferred from a
+# passed build flag. Ordinary native owner APIs remain available.
+if [ "$WBD_PRODUCT_RELEASE" = 1 ]; then
+  nm -D --defined-only linux-plan029-public-bundle/libwbd_engine.so > "$RUNNER_TEMP/h3285-native-release-exports.txt"
+  if grep -E ' (wbd_m0_test_probe_|wbd_m0_embedded_go_fec2_probe_|wbd_m0_embedded_go_bind_fec2_probe_|wbd_m0_embedded_go_loop_debug_pause_jumbo)' "$RUNNER_TEMP/h3285-native-release-exports.txt"; then
+    echo 'H3285_TEST_PROBE_EXPORT_IN_RELEASE' >&2; exit 1
+  fi
+  grep -E ' wbd_m0_embedded_go_loop_start$' "$RUNNER_TEMP/h3285-native-release-exports.txt"
+  for app in wbd-v4-client wbd-v4-server; do
+    readelf -d "linux-plan029-public-bundle/$app" | grep -F libwbd_engine.so
+    LD_LIBRARY_PATH="$GITHUB_WORKSPACE/linux-plan029-public-bundle" ldd -r "linux-plan029-public-bundle/$app" > "$RUNNER_TEMP/h3285-$app-ldd.txt" 2>&1
+    if grep -Ei 'undefined symbol|not found' "$RUNNER_TEMP/h3285-$app-ldd.txt"; then exit 1; fi
+  done
+  echo H3285_RELEASE_NO_TEST_PROBE_EXPORTS_AND_REAL_GO_LINK_PASS
+fi
+
 (cd linux-plan029-public-bundle && sha256sum wbd-v4-client wbd-v4-server libwbd_engine.so > SHA256SUMS)
 if [[ "${WBD_LINUX_GLIBC_BUILD_BASELINE:-}" == 2.31-inner ]]; then
   python3 tools/m0_linux_glibc_abi.py linux-plan029-public-bundle 2.31
@@ -211,6 +242,10 @@ d={"schema_version":1,"source_sha":os.environ["GITHUB_SHA"],
    "elf_version_needs":json.loads((p/"glibc-abi.json").read_text()),
    "architecture":platform.machine(),"sha256":hashes,
    "rust_native_fec_acceleration":True,
+   "rust_features":os.environ["WBD_PACKAGED_RUST_FEATURES"].split(","),
+   "production_release":os.environ["WBD_PRODUCT_RELEASE"]=="1",
+   "test_probe_exports":False if os.environ["WBD_PRODUCT_RELEASE"]=="1" else None,
+
    "original_go_faketcp":"13-source-locked-records",
    "original_go_native_client_and_server":"all-current-v4productcli-overlay-files",
    "native_server_cold_cohort":"exact protected epoch PLUS original adjacent 5tuple",

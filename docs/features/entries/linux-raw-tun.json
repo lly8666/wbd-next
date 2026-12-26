@@ -16,7 +16,7 @@
     "--tun-fq-maxrate-mbps": "0 (H2586/H2587 frozen selected profile; 600 explicit comparison)",
     "IPv6": "在owned Linux V4 TUN禁用",
     "--tun-txqlen-packets": "2048（只对本进程原始 Go 新建 Linux V4 TUN 生效；显式 500 回退）",
-    "native carrier": "H2963 routed L4 AF_XDP TX; kernel automatic zero-copy when supported, COPY otherwise; actual XDP_OPTIONS readback. No RAW fallback.",
+    "native carrier": "H2963 routed L4 AF_XDP TX; kernel automatic zero-copy when supported, COPY otherwise; actual XDP_OPTIONS readback. No RAW fallback.; H3285 true-credit due control turn, FEC/data unchanged otherwise; clean release without test-only probe ABI.",
     "local TUN offload": "Linux client ready-only GSO to kernel default ON; kernel-to-Rust GSO explicitly disabled (existing ABI); no change."
   },
   "usage": {
@@ -45,7 +45,8 @@
     "docs/devlog/M0/20261214-M0-H2890-L4-NEIGHBOR-RETIREMENT.md",
     "docs/devlog/M0/20261214-M0-H2891-PARALLEL-QUALIFICATION.md",
     "docs/evidence/M0/20261216-H2960-DELIVERY-RESULT.json",
-    "docs/evidence/M0/20261216-H2958-FROZEN-PRACTICAL-RESULT.json"
+    "docs/evidence/M0/20261216-H2958-FROZEN-PRACTICAL-RESULT.json",
+    "docs/devlog/M0/H3285-NATIVE-HEALTH-PROGRESS-CANDIDATE.md"
   ],
   "verification": [
     {
@@ -68,12 +69,20 @@
       "status": "FUNCTIONAL_PASS",
       "source_sha": "97716f71c9e973c53cbac2bd5834c28668fdb85e",
       "evidence": "docs/evidence/M0/20261214-H2881-AUTO-AND-GAME-AUDIT.json"
+    },
+    {
+      "platform": "H3285 combined candidate",
+      "scope": "Linux/Android shared native owner; real release Go/Rust linkage and bidirectional business pending.",
+      "status": "NOT_RUN",
+      "source_sha": null,
+      "evidence": "docs/devlog/M0/H3285-NATIVE-HEALTH-PROGRESS-CANDIDATE.md"
     }
   ],
   "limitations": [
     "完整历史及旧限制见 docs/devlog/M0/20261216-H2961-FEATURE-CARDS-ARCHIVE-A.json。",
     "H2953/H2958只按实际测试范围定级；物理网络、main集成与所有性能条件不推断通过。",
-    "H2963 new defaults and Game two-flight candidate NOT_RUN at commit; actual native modes, P2 copied rows and Linux XDP_OPTIONS require new-source evidence. Physical zero-copy unverified. docs/devlog/M0/20261216-M0-H2963-P2-ZEROCOPY-DEFAULT.md"
+    "H2963 new defaults and Game two-flight candidate NOT_RUN at commit; actual native modes, P2 copied rows and Linux XDP_OPTIONS require new-source evidence. Physical zero-copy unverified. docs/devlog/M0/20261216-M0-H2963-P2-ZEROCOPY-DEFAULT.md",
+    "H3285 frozen combined product actual business/package qualification is recorded separately; source inspection alone not PASS."
   ],
   "promotion": null
 }

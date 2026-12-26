@@ -38,6 +38,7 @@ impl Endpoint {
             _ if parity => CongestionKind::Bbr1,
             _ => cc,
         }} else {cc};
+        let ack_probe=crate::v4_rust_tcp::m0_ack_probe_mode();
         let quantum_mss=if middle&&parity&&std::env::var_os("WBD_M0_NATIVE_PACE_QUANTUM8").as_deref()==Some(std::ffi::OsStr::new("1")){8}else{32};
         if quantum_mss==8{eprintln!("WBD_M0_TCP_PACE_QUANTUM mss=8");}
         let conn = Conn::new(ConnConfig {
@@ -53,9 +54,9 @@ impl Endpoint {
             send_buf_max: max_buf,
             recv_buf_max: max_buf,
             // Temporary causal experiment: both variants use the same instrumented build.
-            middle_ack_three: !parity && middle && std::env::var_os("WBD_M0_ACK_PROBE").as_deref() != Some(std::ffi::OsStr::new("2")),
+            middle_ack_three: !parity && middle && ack_probe.as_deref() != Some(std::ffi::OsStr::new("2")),
             middle_ack_ratio:if parity&&middle{
-                match std::env::var_os("WBD_M0_ACK_PROBE").as_deref().and_then(|v|v.to_str()){
+                match ack_probe.as_deref().and_then(|v|v.to_str()){
                     Some("4")=>4,Some("8")=>8,_=>0,
                 }
             }else{0},
@@ -68,7 +69,7 @@ impl Endpoint {
                 }
             } else { parity },
             middle_sack_rotate: middle && std::env::var_os("WBD_M0_SACK_ROTATE").as_deref()==Some(std::ffi::OsStr::new("1")),
-            middle_sack_sample: middle && std::env::var_os("WBD_M0_SACK_SAMPLE").as_deref()==Some(std::ffi::OsStr::new("1")),
+            middle_sack_sample: middle && cfg!(feature="m0_v4_probe") && std::env::var_os("WBD_M0_SACK_SAMPLE").as_deref()==Some(std::ffi::OsStr::new("1")),
             middle_sack_linux: middle && selected("WBD_M0_SACK_LINUX",parity),
             middle_sack_no_reregister: middle && selected("WBD_M0_SACK_NO_REREGISTER",parity),
             middle_paws_disordered_ack: middle && parity && selected("WBD_M0_PAWS_DISORDERED_ACK",true),

@@ -356,6 +356,27 @@ pub(crate) struct GameKernelOwner{
     lane_activity:Arc<GameLaneActivity>,
     reclaim_registration:Option<crate::v4_allocator_reclaim::Registration>,
 }
+// Cold proof must remain on its authenticated replacement lane. Steady
+// Health may try an available sibling, but no candidate is tried twice.
+fn h3285_game_health_slot(lanes:usize,cold:bool,hot:usize,steady:usize,
+    mut ready:impl FnMut(usize)->bool)->Option<usize>{
+    if lanes==0{return None}
+    if cold{return (hot<lanes&&ready(hot)).then_some(hot)}
+    (0..lanes).map(|step|(steady+step)%lanes).find(|&slot|ready(slot))
+}
+#[cfg(test)]
+#[test]
+fn h3285_game_health_slot_cold_exact_steady_uses_available_sibling(){
+    let mut calls=Vec::new();
+    assert_eq!(h3285_game_health_slot(4,true,2,0,|i|{calls.push(i);i!=2}),None);
+    assert_eq!(calls,[2]);
+    calls.clear();
+    assert_eq!(h3285_game_health_slot(4,false,2,2,|i|{calls.push(i);i==0}),Some(0));
+    assert_eq!(calls,[2,3,0]);
+    calls.clear();
+    assert_eq!(h3285_game_health_slot(2,false,0,1,|i|{calls.push(i);false}),None);
+    assert_eq!(calls,[1,0]);
+}
 // Each lane FIFO delivers the first independent AEAD copy of a logical
 // source or parity symbol. Reappearance cannot become outer DATA repair.
 fn game_first_lane_copy(last:Option<u64>,id:u64)->bool{
@@ -586,6 +607,7 @@ impl GameKernelOwner{
                 let mut cold_receipt_armed=false;
                 let mut hot_health_slot=0usize;
                 let mut steady_health_slot=0usize;
+                let mut health_tx_counts=[0u64;3]; // definite copied, failed, zero credit
                 // Original one TX owner reuses fixed per-lane ready lists; at most
                 // 32 total staged copies per adapter turn, no new queue/worker.
                 let mut ready_records:[Vec<FrozenRecord>;4]=std::array::from_fn(|_|Vec::with_capacity(32));
@@ -731,6 +753,110 @@ impl GameKernelOwner{
                     // No old direct TUN reader, no TCP bypass, no wait to fill.
                     let now=MonoNs(start.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64);
                     let Ok(mut game)=tx_adapter.lock()else{break};
+                    // Reuse the same monotonic cohort clock and adapter, but
+                    // consider the original low-frequency Health before business
+                    // and parity can consume the last real carrier descriptor.
+                    tx_health_rx.absorb(&mut health);
+                    let health_now=health_origin.elapsed().as_nanos()
+                        .min(u128::from(u64::MAX)) as u64;
+                    // Do not send an early "Ready" from a local TLS lane.
+                    // Client B sends a bounded five-copy cold kind0 burst
+                    // only AFTER its full RAW RX/TX workers start; server B
+                    // keeps its existing 3-copy cold proof. No new record
+                    // kind, steady Health rate or Go/data pump.
+                    // Existing AEAD/PN kind0 Health is the bounded cold
+                    // receipt; never a new framing or a Go DATA pump.
+                    if !cold_receipt_armed&&
+                        tx_cold_group_committed.load(Ordering::Acquire){
+                        health.arm_server_cold_commit(health_now);
+                        cold_receipt_armed=true;
+                    }
+                    match health.control_due(health_now){
+                        ControlDue::DeadPeer=>{
+                            eprintln!("M0_GAME_M4_HEALTH_DEAD authenticated_idle_ns={} threshold_ns={}",
+                                health_now,health.policy().dead_ns());
+                            eprintln!("H3285_HEALTH_TERMINAL carrier=game generation={} role={} cause=authenticated_dead last_authenticated_age_ns={:?} local_business_age_ns={}",
+                                generation,if server{"server"}else{"client"},
+                                health.last_authenticated_age_ns(health_now),health.local_business_age_ns(health_now));
+                            if let Some(a)=a4_seat.as_mut(){a.finish();}
+                            tx_stop.store(true,Ordering::Release);
+                            break
+                        },
+                        ControlDue::Health=>{
+                            let cold_receipt=health.cold_receipts_pending();
+                            let mut actual_zero=false;
+                            let mut credit_error=false;
+                            let health_slot=h3285_game_health_slot(lanes.len(),cold_receipt,
+                                hot_health_slot,steady_health_slot,|slot|{
+                                    let raw=&lanes[slot].raw;
+                                    if !raw.uses_l4(){return true} // synchronous RAW proof below
+                                    match raw.xsk_qos_ready_credit_for(1){
+                                        Ok((0,_))=>{actual_zero=true;raw.xsk_qos_clear_ready();false},
+                                        Ok((_positive,_))=>true,
+                                        Err(_)=>{credit_error=true;false},
+                                    }
+                                });
+                            let mut copied=false;
+                            if let Some(slot)=health_slot{
+                                let lane=&mut lanes[slot];
+                                // Borrow a genuine slab BEFORE spending a PN.
+                                if let Ok(mut slab)=arena.allocate(){
+                                    let mut wire=[0u8;512];
+                                    if let Ok((pn,n))=game.seal_native_health(lane.key.slot,
+                                        health.local_idle_ns(health_now),&mut wire){
+                                        slab.writable()[..n].copy_from_slice(&wire[..n]);
+                                        if let Ok(frozen)=slab.freeze(0..n,FrozenMetadata{
+                                            lane:lane.key,seq:SeqOffset(lane.seq),
+                                            pn:RecordPn(pn),carrier_snapshot:1,
+                                        }){
+                                            let presentation=Presentation{
+                                                ack32:tx_ack[slot].load(Ordering::Acquire),advertised_window:65_535,
+                                                ip_id:(pn as u16).wrapping_add(75),persona:peer_persona,
+                                            };
+                                            copied=lane.flow.send_one(&lane.raw,generation,server,
+                                                &frozen,presentation,true);
+                                            if copied{
+                                                if outer_repair_enabled&&cosmetic.on_health_copy(slot,lane.seq,n).is_err(){
+                                                    eprintln!("WBD_GAME_NORMAL_OUTER_HINT_DROP lane={} reason=health_seq",slot+1);
+                                                }
+                                                lane.seq=lane.seq.saturating_add(n as u64);
+                                                tx_copy.fetch_add(1,Ordering::Relaxed);
+                                                health_tx_counts[0]+=1;
+                                                eprintln!("H3285_HEALTH_TX_COPY carrier=game generation={} role={} lane={} at_ns={} retire=0",
+                                                    generation,if server{"server"}else{"client"},slot+1,
+                                                    health_origin.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64);
+                                            }
+                                        }
+                                    }
+                                }
+                                // The one-record ready declaration is not
+                                // a reservation; release it even on failure.
+                                if lane.raw.uses_l4(){lane.raw.xsk_qos_clear_ready();}
+                                if !cold_receipt||copied{steady_health_slot=(slot+1)%lanes.len();}
+                            }else{
+                                // A driver error is a failed attempt, not a
+                                // fabricated physical zero-credit report.
+                                if actual_zero{health_tx_counts[2]+=1;}
+                                if credit_error{eprintln!("H3285_HEALTH_TX_CREDIT_ERROR carrier=game generation={} role={} at_ns={}",generation,if server{"server"}else{"client"},health_now);}
+                                if !cold_receipt{steady_health_slot=(steady_health_slot+1)%lanes.len();}
+                            }
+                            // Schedule from the actual completed driver
+                            // attempt, never the earlier due observation.
+                            let settled_at=health_origin.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64;
+                            health.on_health_send_result(settled_at,copied);
+                            if custom_health&&!health_witnessed&&!cold_receipt&&copied{
+                                let (low,high)=health.policy().range_ns();
+                                eprintln!("M0_GAME_M4_HEALTH_STEADY_COPY lanes={} min_seconds={} max_seconds={}",
+                                    lanes.len(),low/1_000_000_000,high/1_000_000_000);
+                                health_witnessed=true;
+                            }
+                            if !copied{
+                                health_tx_counts[1]+=1;
+                                tx_rejected.fetch_add(1,Ordering::Relaxed);
+                            }
+                        },
+                        ControlDue::None=>{},
+                    }
                     let mut did_business=false;
                     let mut native_turn=false;
                     if let Some(native_tcp)=native_tcp.as_mut(){
@@ -1144,10 +1270,9 @@ impl GameKernelOwner{
                     }else{None};
                     let next_due=copy_due.into_iter().chain(fec_due)
                         .chain(cosmetic_due).min();
-                    // One authenticated Health on the existing TX worker,
-                    // every ~15s after REAL copied control. Never a Game
-                    // logical source/FEC symbol or new Go packet pump.
-                    tx_health_rx.absorb(&mut health);
+                    // Reclaim observes current time and original local
+                    // business copy state; Health absorption was already
+                    // performed at the start of this owner turn.
                     let health_now=health_origin.elapsed().as_nanos()
                         .min(u128::from(u64::MAX)) as u64;
                     if reclaim_tx.due(health_now){
@@ -1162,75 +1287,6 @@ impl GameKernelOwner{
                             middle_ingress.as_ref().is_some_and(|r|r.queued_work()!=0);
                         let pending=!busy&&age>=20_000_000_000&&native_tcp.as_ref().is_some_and(|o|o.reclaim_busy());
                         reclaim_tx.observe(busy||pending);reclaim_source_work=work;reclaim_native_admitted=native_admitted;
-                    }
-                    // Do not send an early "Ready" from a local TLS lane.
-                    // Client B sends a bounded five-copy cold kind0 burst
-                    // only AFTER its full RAW RX/TX workers start; server B
-                    // keeps its existing 3-copy cold proof. No new record
-                    // kind, steady Health rate or Go/data pump.
-                    // Existing AEAD/PN kind0 Health is the bounded cold
-                    // receipt; never a new framing or a Go DATA pump.
-                    if !cold_receipt_armed&&
-                        tx_cold_group_committed.load(Ordering::Acquire){
-                        health.arm_server_cold_commit(health_now);
-                        cold_receipt_armed=true;
-                    }
-                    match health.control_due(health_now){
-                        ControlDue::DeadPeer=>{
-                            eprintln!("M0_GAME_M4_HEALTH_DEAD authenticated_idle_ns={} threshold_ns={}",
-                                health_now,health.policy().dead_ns());
-                            tx_stop.store(true,Ordering::Release);
-                            break
-                        },
-                        ControlDue::Health=>{
-                            let cold_receipt=health.cold_receipts_pending();
-                            let health_slot=if cold_receipt{hot_health_slot}else{steady_health_slot};
-                            let copied=if let Some(lane)=lanes.get_mut(health_slot){
-                                let mut wire=[0u8;512];
-                                match game.seal_native_health(lane.key.slot,
-                                    health.local_idle_ns(health_now),&mut wire){
-                                    Ok((pn,n))=>{
-                                        let mut accepted=false;
-                                        if let Ok(mut slab)=arena.allocate(){
-                                            slab.writable()[..n].copy_from_slice(&wire[..n]);
-                                            if let Ok(frozen)=slab.freeze(0..n,FrozenMetadata{
-                                                lane:lane.key,seq:SeqOffset(lane.seq),
-                                                pn:RecordPn(pn),carrier_snapshot:1,
-                                            }){
-                                                let f=lane.flow;
-                                                let presentation=Presentation{
-                                                    ack32:tx_ack[health_slot].load(Ordering::Acquire),advertised_window:65_535,
-                                                    ip_id:(pn as u16).wrapping_add(75),
-                                                    persona:peer_persona,
-                                                };
-                                                accepted=f.send_one(&lane.raw,generation,server,
-                                                    &frozen,presentation,true);
-                                                if accepted{
-                                                    if outer_repair_enabled &&
-                                                        cosmetic.on_health_copy(health_slot,lane.seq,n).is_err(){
-                                                        eprintln!("WBD_GAME_NORMAL_OUTER_HINT_DROP lane={} reason=health_seq",health_slot+1);
-                                                    }
-                                                    lane.seq=lane.seq.saturating_add(n as u64);
-                                                    tx_copy.fetch_add(1,Ordering::Relaxed);
-                                                }
-                                            }
-                                        }
-                                        accepted
-                                    },
-                                    Err(_)=>false,
-                                }
-                            }else{false};
-                            health.on_health_send_result(health_now,copied);
-                            if copied{steady_health_slot=(health_slot+1)%lanes.len();}
-                            if custom_health&&!health_witnessed&&!cold_receipt&&copied{
-                                let (low,high)=health.policy().range_ns();
-                                eprintln!("M0_GAME_M4_HEALTH_STEADY_COPY lanes={} min_seconds={} max_seconds={}",
-                                    lanes.len(),low/1_000_000_000,high/1_000_000_000);
-                                health_witnessed=true;
-                            }
-                            if !copied{tx_rejected.fetch_add(1,Ordering::Relaxed);}
-                        },
-                        ControlDue::None=>{},
                     }
                     drop(game);
                     // Same Normal attempt settlement, outside the Game adapter lock.
@@ -1324,7 +1380,9 @@ impl GameKernelOwner{
                     }
                     // Only the actual nearest TCP/origin or Game/FEC deadline.
                     // Never round a due record into a 1ms sleep or poll a second TUN reader.
-                    let remain=next_due.map_or(10_000_000,|due|due.saturating_sub(start.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64));
+                    let remain=next_due.map_or(10_000_000,|due|due.saturating_sub(start.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64))
+                        .min(health.next_deadline().map_or(10_000_000,|due|
+                            due.saturating_sub(health_origin.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64)));
                     if tcp_out.is_empty(){
                         let wait=if native_turn||did_business||parity_ready||wakeup_shared.is_some()||!pending_ip_fragments.is_empty(){Duration::ZERO}
                             else{Duration::from_nanos(remain.min(10_000_000))};
@@ -1358,6 +1416,8 @@ impl GameKernelOwner{
                     let line=format!("WBD_CLIENT_QOS_READY_STOP server={} generation={} small={} reordered_turns={} carrier=game{}\n",server,generation,qos_small,qos_ready_turns,n);
                     let _=std::io::Write::write_all(&mut std::io::stderr().lock(),line.as_bytes());
                 }
+                eprintln!("H3285_HEALTH_TX_STOP carrier=game generation={} role={} accepted={} failed={} blocked={}",
+                    generation,if server{"server"}else{"client"},health_tx_counts[0],health_tx_counts[1],health_tx_counts[2]);
                 eprintln!("WBD_M0_TCP_M4_CLOCK carrier=game copied={} not_proven_copied={} no_same_turn_m4={}",native_m4_counts[0],native_m4_counts[1],native_m4_counts[2]);
                 eprintln!("WBD_M0_WORK_SOURCE_STOP carrier=game work={:?}",source_turn.work());
                 eprintln!("WBD_M0_GAME_TCP_OWNER admitted_middle={} source_admitted={} source_rejected={} local_gso_groups={} local_gso_segments={}",native_admitted,source_admitted,source_rejected,local_gso.0,local_gso.1);
@@ -1419,6 +1479,7 @@ impl GameKernelOwner{
                 let mut sampled_sequence=0u64;
                 let mut reclaim_rx_business=false;
                 let mut tcp_ingress_counts=[0u64;3];
+                let mut health_seen=0u64;
                 let mut ack_ledger=NativePresentationAck::new(rx_initial);
                 while !rx_stop.load(Ordering::Acquire){
                     // The very same lane worker receives the replacement
@@ -1508,6 +1569,13 @@ impl GameKernelOwner{
                     let opened=lane_opener.open(&mut wire[..len]);
                     let now_ns=if opened.is_ok(){rx_start.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64}else{0};
                     if opened.is_ok(){rx_lane_activity.record_at(i,now_ns/1_000_000);}
+                    // GameLaneOpener returns Ok(None) ONLY for canonical,
+                    // uniquely authenticated kind0 Health; DATA is Some.
+                    if matches!(&opened,Ok(None)){
+                        health_seen+=1;
+                        eprintln!("H3285_HEALTH_RX_SEEN carrier=game generation={} role={} lane={} count=1 retire_seen=0 at_ns={}",
+                            generation,if server{"server"}else{"client"},i+1,now_ns);
+                    }
                     // Actual authenticated DATA/parity, excluding kind0 Health.
                     reclaim_rx_business|=matches!(&opened,Ok(Some(_)));
                     if now_ns!=0&&reclaim_rx.due(now_ns){
@@ -1718,6 +1786,8 @@ impl GameKernelOwner{
                         }
                     }
                 }
+                eprintln!("H3285_HEALTH_RX_STOP carrier=game generation={} role={} lane={} seen={} retire_seen=0",
+                    generation,if server{"server"}else{"client"},i+1,health_seen);
                 eprintln!("WBD_M0_GAME_TCP_INGRESS lane={} offered={} full={} disconnected={}",i+1,tcp_ingress_counts[0],tcp_ingress_counts[1],tcp_ingress_counts[2]);
             });
             match worker{

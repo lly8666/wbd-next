@@ -104,8 +104,8 @@ impl ClientOwner{
             uplink_observe:(std::env::var_os("WBD_H3230_UPLINK_OBSERVE").as_deref()==Some(std::ffi::OsStr::new("1"))).then(||UplinkOwnerObserve::new(Instant::now())),align_plain_syn:false,private_peer:PrivatePeerTcp::default(),keys:HashMap::new(),flows:HashMap::new(),
             deadlines:BTreeSet::new(),parse_scratch:Segment::default(),
             local_in:Default::default(),local_out:Default::default(),middle_in:Default::default(),middle_out:Default::default(),
-            probe_next:std::env::var_os("WBD_M0_ACK_PROBE").map(|_|Instant::now()),
-            probe_port:std::env::var("WBD_M0_ACK_PROBE_PORT").ok().and_then(|s|s.parse().ok()),
+            probe_next:crate::v4_rust_tcp::m0_ack_probe_enabled().then(Instant::now),
+            probe_port:crate::v4_rust_tcp::m0_ack_probe_port(),
             parity:std::env::var_os("WBD_M0_LINUX_PARITY").as_deref()!=Some(std::ffi::OsStr::new("0"))}
     }
     pub(crate) fn set_private_peer(&mut self, peer:PrivatePeerTcp) {self.private_peer=peer;}
@@ -184,7 +184,7 @@ impl ClientOwner{
             let (f,o)=ClientFlow::open_with_local_mss_alignment(&p,self.local_mtu,self.middle_mtu,self.align_plain_syn)?;
             self.insert(p.tuple,f)?;out=o;
         }else if !p.segment.has_flag(flags::RST){
-            if self.parity{crate::v4_rust_tcp::probe_record!("WBD_M0_TCP_RESET_NO_FLOW leg=local tuple={:?} flags={} seq={} ack={}",v0=p.tuple,v1=p.segment.flags,v2=p.segment.seq,v3=p.segment.ack);}
+            if self.parity&&self.probe_next.is_some(){crate::v4_rust_tcp::probe_record!("WBD_M0_TCP_RESET_NO_FLOW leg=local tuple={:?} flags={} seq={} ack={}",v0=p.tuple,v1=p.segment.flags,v2=p.segment.seq,v3=p.segment.ack);}
             out.local.push(ipv4::reset_for(&p,self.local_mtu)?);
         }
         self.parse_scratch=p.segment;
@@ -243,7 +243,7 @@ impl ClientOwner{
             *out=f.on_middle_limited(p,&mut self.uplink_relay_credit)?;
             self.refresh(id)?;
         }else if !p.segment.has_flag(flags::RST){
-            if self.parity{crate::v4_rust_tcp::probe_record!("WBD_M0_TCP_RESET_NO_FLOW leg=middle tuple={:?} flags={} seq={} ack={}",v0=p.tuple,v1=p.segment.flags,v2=p.segment.seq,v3=p.segment.ack);}
+            if self.parity&&self.probe_next.is_some(){crate::v4_rust_tcp::probe_record!("WBD_M0_TCP_RESET_NO_FLOW leg=middle tuple={:?} flags={} seq={} ack={}",v0=p.tuple,v1=p.segment.flags,v2=p.segment.seq,v3=p.segment.ack);}
             out.tunnel.push(ipv4::reset_for(p,self.middle_mtu)?);
         }
         Ok(None)

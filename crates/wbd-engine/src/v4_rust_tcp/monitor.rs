@@ -6,7 +6,8 @@ const CAP:usize=32768;
 struct History{rows:Vec<Box<dyn FnOnce()>>,skipped:u64}
 thread_local!{static HISTORY:RefCell<Option<History>>=const{RefCell::new(None)};}
 pub(crate) fn begin(){
-    if ["WBD_M0_ACK_PROBE","WBD_M0_TRACE_RETRANS","WBD_M0_SACK_SAMPLE"].iter().any(|k|std::env::var_os(k).is_some()){
+    if cfg!(feature="m0_v4_probe") && (super::m0_ack_probe_enabled() ||
+        ["WBD_M0_TRACE_RETRANS","WBD_M0_SACK_SAMPLE"].iter().any(|k|std::env::var_os(k).as_deref()==Some(std::ffi::OsStr::new("1")))){
         HISTORY.with(|h|*h.borrow_mut()=Some(History{rows:Vec::with_capacity(CAP),skipped:0}));
     }
 }

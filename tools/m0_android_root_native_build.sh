@@ -174,6 +174,10 @@ export CGO_LDFLAGS="-L$rust_dir -lwbd_engine ${page_flags[*]}"
 "$tool/llvm-readelf" --program-headers "$stage/wbd-v4-client" | grep -F /system/bin/linker64
 test -z "$("$tool/llvm-readelf" --dynamic-table "$engine" "$stage/wbd-v4-client" | grep -E 'libc\.so\.6|ld-linux' || :)"
 symbols="$("$tool/llvm-nm" -D --defined-only "$engine")"
+if grep -E ' (wbd_m0_test_probe_|wbd_m0_embedded_go_fec2_probe_|wbd_m0_embedded_go_bind_fec2_probe_|wbd_m0_embedded_go_loop_debug_pause_jumbo)' <<<"$symbols"; then
+    echo "H3285 test-only native export in Android product" >&2
+    exit 1
+fi
 for name in commit abort attach_raw_rx_on_interface attach_tun loop_start stop; do
     grep -Eq "[[:space:]]wbd_m0_embedded_go_${name}$" <<<"$symbols"
 done
@@ -245,6 +249,9 @@ manifest = {
     "ndk": "27.2.12479018",
     "go": "1.23.12",
     "rust": "1.85.1",
+    "rust_features": ["m0_v4_embedded_go", "fec2_product_record", "native_fec_acceleration"],
+    "production_release": True,
+    "test_probe_exports": False,
     "isa_l": {"source": os.environ["WBD_ISAL_SOURCE_SHA"], "target": os.environ["WBD_ISAL_ARTIFACT_TARGET"],
               "archive_sha256": os.environ["WBD_ANDROID_ISAL_SHA256"], "unit": "erasure_code", "native_preferred": True},
     "sha256": hashes,

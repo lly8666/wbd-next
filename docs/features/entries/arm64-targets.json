@@ -30,7 +30,8 @@
     "docs/evidence/M0/PLAN028-H1361-SOURCE24E1-ARM64-ONEWAY-30PCT125MS-ORIGINAL-PASS-20261108.json",
     "docs/evidence/M0/PLAN028-H1363-H1362-SOURCE24E1-ARM64-TRUE-ONEWAY-AUTH-ROTATION-OFFLINE-PASS-20261108.json",
     "docs/testing/PLAN028_M0_ACCEPTANCE_COVERAGE.md",
-    "docs/devlog/M0/20261111-PLAN028-H1580-WINDOWS-AUTO-CIPHER-RECOVERY.md"
+    "docs/devlog/M0/20261111-PLAN028-H1580-WINDOWS-AUTO-CIPHER-RECOVERY.md",
+    "docs/devlog/M0/H3285-NATIVE-HEALTH-PROGRESS-CANDIDATE.md"
   ],
   "verification": [
     {
@@ -81,12 +82,20 @@
       "status": "FUNCTIONAL_PASS",
       "source_sha": "e174235872d32cca69bf921fb59904f9bcaee889",
       "evidence": "docs/evidence/M0/PLAN029-H2186-LINUX-X86-ARM64-EIGHT-CROSSPLATFORM-NATIVE-PASS-20261118.json"
+    },
+    {
+      "platform": "H3285 combined candidate",
+      "scope": "H3285 ARM64 public release builder explicitly excludes test-only m0_v4_probe and m0_fec2_owner_probe; actual generated ELF export/Go linkage gate pending.",
+      "status": "NOT_RUN",
+      "source_sha": null,
+      "evidence": "docs/devlog/M0/H3285-NATIVE-HEALTH-PROGRESS-CANDIDATE.md"
     }
   ],
   "limitations": [
     "hosted ARM64读回不能替代真实OpenWrt/Android或完整弱网矩阵。",
     "本卡审阅产品SOURCE为 fcf33b14489b46d37aa29d5d9304d1e5a3fe010b；verification已注明的旧Action/旧SHA不代表本次HEAD重测，未列PASS的平台和模式保持未验证。",
-    "SOURCE813 ARM64正式 Go+Rust 编译已通过；过去source24e 180s/1800s authentic test不当作新源码已完成全量长测。"
+    "SOURCE813 ARM64正式 Go+Rust 编译已通过；过去source24e 180s/1800s authentic test不当作新源码已完成全量长测。",
+    "H3285 frozen combined product actual business/package qualification is recorded separately; source inspection alone not PASS."
   ],
   "promotion": null
 }
