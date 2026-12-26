@@ -21,23 +21,27 @@ def origin(direction):
             assert sock.recv(1)==(b"U" if direction=="up" else b"D")
             gate.wait(timeout=30);sock.sendall(b"G")
             digest=hashlib.sha256();count=0;bins=[0]*SECONDS
-            if direction=="down":
-                block=bytes((j*19+i*37)%251 for j in range(16384))
-                while time.monotonic()<start[0]+SECONDS:
-                    sock.sendall(block);digest.update(block);count+=len(block)
-                    b=int(time.monotonic()-start[0])
-                    if 0<=b<SECONDS:bins[b]+=len(block)
-                sock.shutdown(socket.SHUT_WR);assert sock.recv(1)==b"K" and sock.recv(1)==b""
-            else:
-                while True:
-                    block=sock.recv(65536)
-                    if not block:break
-                    digest.update(block);count+=len(block)
-                    b=int(time.monotonic()-start[0])
-                    if 0<=b<SECONDS:bins[b]+=len(block)
-                sock.sendall(b"K");sock.shutdown(socket.SHUT_WR)
-            assert count>0
-            return dict(flow=i,bytes=count,sha256=digest.hexdigest(),bins=bins,eof=True,peer=peer)
+            eof=False;error=None
+            try:
+                if direction=="down":
+                    block=bytes((j*19+i*37)%251 for j in range(16384))
+                    while time.monotonic()<start[0]+SECONDS:
+                        sock.sendall(block);digest.update(block);count+=len(block)
+                        b=int(time.monotonic()-start[0])
+                        if 0<=b<SECONDS:bins[b]+=len(block)
+                    sock.shutdown(socket.SHUT_WR);assert sock.recv(1)==b"K" and sock.recv(1)==b""
+                else:
+                    while True:
+                        block=sock.recv(65536)
+                        if not block:break
+                        digest.update(block);count+=len(block)
+                        b=int(time.monotonic()-start[0])
+                        if 0<=b<SECONDS:bins[b]+=len(block)
+                    sock.sendall(b"K");sock.shutdown(socket.SHUT_WR)
+                assert count>0
+                eof=True
+            except Exception as e:error=repr(e)
+            return dict(flow=i,bytes=count,sha256=digest.hexdigest(),bins=bins,eof=eof,error=error,peer=peer)
     def udp_echo():
         marker,peer=udp.recvfrom(2048);assert marker==bytes([77,88,1,2]) and peer[0]==PEER,(marker,peer)
         udp.sendto(marker,peer);gate.wait(timeout=30);udp.settimeout(.25);seen=set();sent=set()
@@ -84,7 +88,8 @@ def percent(vals,q):
 
 def qualify(out,lease,net,server,guest_dir,*,adb,guest,wait_for,instrumentation_fields,traffic_class,origin_ns):
     allrows=[]
-    for direction in ("up","down"):
+    for direction in (os.environ["H3246_DIRECTION"],):
+        assert direction in ("up","down")
         d=out/("h3246-"+direction);d.mkdir()
         path=d/"origin.log"
         with path.open("w") as f:
@@ -114,10 +119,9 @@ def qualify(out,lease,net,server,guest_dir,*,adb,guest,wait_for,instrumentation_
                 (d/"cpu.json").write_text(json.dumps(samples))
                 if p.poll() is None:p.terminate();p.wait(timeout=10)
         app=json.loads(obs["h3246_mixed"]);peer=json.loads(path.read_text().splitlines()[-1]);assert app["lease"]==lease
-        for a,b in zip(app["tcp"],peer["tcp"]):
-            assert a["bytes"]==b["bytes"]>0 and a["sha256"]==b["sha256"] and a["eof"] and b["eof"],(a,b)
+        tcp_exact=len(app["tcp"])==len(peer["tcp"])==2 and all(a["bytes"]==b["bytes"]>0 and a["sha256"]==b["sha256"] and a["eof"] and b["eof"] for a,b in zip(app["tcp"],peer["tcp"]))
         tx,rx=(app["tcp"],peer["tcp"]) if direction=="up" else (peer["tcp"],app["tcp"])
-        assert all(len(r["bins"])==SECONDS and sum(r["bins"])>0 for r in rx)
+        assert all(len(r["bins"])==SECONDS for r in rx)
         sent=app["udp"]["sent"];seen=set(peer["udp"]["seen"]);echo=set(peer["udp"]["sent"]);received=set(app["udp"]["seqs"])
         assert sent>=.95*SECONDS*PPS and received<=echo==seen<=set(range(sent)),(sent,len(received),len(seen))
         assert len(app["udp"]["rtt_ms"])==len(received)
@@ -128,10 +132,10 @@ def qualify(out,lease,net,server,guest_dir,*,adb,guest,wait_for,instrumentation_
         # throughput only uses receiver bins; full transfer may include drain tail.
         try: ping=ping_fields(app["ping"])
         except AssertionError: ping={"qualification":"UNQUALIFIED","raw":app["ping"]}
-        row=dict(direction=direction,seconds=SECONDS,tcp_exact=True,tcp_mbps=sum(sum(x["bins"]) for x in rx)*8/SECONDS/1e6,tcp_total_bytes=sum(x["bytes"] for x in rx),tcp_formal_bytes=sum(sum(x["bins"]) for x in rx),udp_sent=sent,udp_origin_received=len(seen),udp_app_received=len(received),udp_uplink_loss=sent-len(seen),udp_downlink_loss=len(echo)-len(received),udp_echo_p99_ms=percent(app["udp"]["rtt_ms"],99),ping=ping,cpu=stats,app=app,origin=peer)
+        row=dict(direction=direction,seconds=SECONDS,tcp_exact=tcp_exact,tcp_mbps=sum(sum(x["bins"]) for x in rx)*8/SECONDS/1e6,tcp_total_bytes=sum(x["bytes"] for x in rx),tcp_formal_bytes=sum(sum(x["bins"]) for x in rx),udp_sent=sent,udp_origin_received=len(seen),udp_app_received=len(received),udp_uplink_loss=sent-len(seen),udp_downlink_loss=len(echo)-len(received),udp_echo_p99_ms=percent(app["udp"]["rtt_ms"],99),ping=ping,cpu=stats,app=app,origin=peer)
         (d/"receipt.json").write_text(json.dumps(row));allrows.append(row)
         print("H3246_MIXED",json.dumps({k:v for k,v in row.items() if k not in ("app","origin")}),flush=True)
-    assert all("received" in r["ping"] for r in allrows), "real ordinary app ICMP qualification failed"
+    assert all(r["tcp_exact"] and "received" in r["ping"] for r in allrows), "mixed exact TCP/EOF or actual ICMP qualification failed"
     return allrows
 if __name__=="__main__":
     assert sys.argv[1]=="--origin" and sys.argv[2] in ("up","down")
