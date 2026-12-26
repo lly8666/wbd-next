@@ -1172,6 +1172,7 @@ pub struct ScopedRawIpv4Tx {
     raw_ipv6_route:Option<(Ipv6Addr,Ipv6Addr)>,
     wire_ledger:OnceLock<Arc<ScopedWireLedger>>,
     h3256_diag:Option<H3256RawBatchDiag>,
+    h3257_android_off_reobserve:bool,
 }
 impl ScopedRawIpv4Tx {
     /// Open only after authenticated Go V4 Detach/Commit in the SAME
@@ -1238,7 +1239,8 @@ impl ScopedRawIpv4Tx {
         Ok(Self{
             fd,ifindex:actual,ifname:ifname.to_owned(),generation,
             mtu:observed.kernel_mtu as usize,budget,stopped:AtomicBool::new(false),
-            borrow:BorrowFence::default(),serialize:Mutex::new(()),txtime_submitted:AtomicBool::new(false),game_fault_reported:AtomicBool::new(false),xsk_tx,raw_ipv6_route,wire_ledger:OnceLock::new(),h3256_diag:(cfg!(target_os="android")&&std::env::var_os("WBD_H3256_RAW_BATCH_DIAG").as_deref()==Some(std::ffi::OsStr::new("1"))).then(H3256RawBatchDiag::default)
+            borrow:BorrowFence::default(),serialize:Mutex::new(()),txtime_submitted:AtomicBool::new(false),game_fault_reported:AtomicBool::new(false),xsk_tx,raw_ipv6_route,wire_ledger:OnceLock::new(),h3256_diag:(cfg!(target_os="android")&&std::env::var_os("WBD_H3256_RAW_BATCH_DIAG").as_deref()==Some(std::ffi::OsStr::new("1"))).then(H3256RawBatchDiag::default),
+            h3257_android_off_reobserve:cfg!(target_os="android")&&route.is_none()&&raw_ipv6_route.is_none()&&std::env::var_os("WBD_H3257_OFF_PARTIAL_REOBSERVE").map_or(true,|v|v==std::ffi::OsStr::new("1"))
         })
     }
     /// Actual per-owner L4 egress; no process-level MAC/peer configuration.
@@ -2153,6 +2155,21 @@ mod raw_tuple_tests{
 // Only an actual positive partial result lacks errno. For Fixed/Auto use
 // the existing same-scope fresh observation; definitive route/device/MTU
 // errors, other errno and ambiguous completion retain the prior rule.
+// Android raw Normal Off only: positive partial means known copied prefix,
+// errno unavailable for suffix. Reobserve a *new* route/MTU snapshot before
+// the next fresh batch; never replay a prior sealed suffix or revive a
+// permanently invalid scope. Definitive errno and legacy path policy stay.
+fn h3257_android_off_partial(requested:bool,game:bool,fec:bool,signal:KernelSendSignal)->bool{
+    requested&&!game&&!fec&&signal==KernelSendSignal::PartialErrnoUnavailable
+}
+#[cfg(test)]
+#[test]
+fn h3257_partial_only_off_and_never_definitive(){
+    use KernelSendSignal as S;
+    assert!(h3257_android_off_partial(true,false,false,S::PartialErrnoUnavailable));
+    for (requested,game,fec) in [(false,false,false),(true,true,false),(true,false,true)]{assert!(!h3257_android_off_partial(requested,game,fec,S::PartialErrnoUnavailable));}
+    for s in [S::RouteUnavailable,S::DeviceUnavailable,S::MtuExceeded,S::OtherErrno(105),S::AmbiguousCompletion,S::Backpressure,S::Interrupted,S::Stopping,S::None]{assert!(!h3257_android_off_partial(true,false,false,s));}
+}
 fn raw_batch_same_scope_reobserve(game:bool,fec:bool,signal:KernelSendSignal)->bool{
     (game&&matches!(signal,KernelSendSignal::RouteUnavailable|KernelSendSignal::PartialErrnoUnavailable))
         ||(fec&&signal==KernelSendSignal::PartialErrnoUnavailable)
@@ -2294,7 +2311,7 @@ impl ScopedRawIpv4Tx {
         if let Some(diag)=&self.h3256_diag{
             diag.add(fec,true,H3256RawBatchDiag::signal_id(result.signal),limit,&result);
             if result.signal.invalidates_path()&&!diag.first_invalid.swap(true,Ordering::Relaxed){
-                let recover=(self.uses_l4()&&result.signal==KernelSendSignal::RouteUnavailable)||raw_batch_same_scope_reobserve(game,fec,result.signal);
+                let recover=(self.uses_l4()&&result.signal==KernelSendSignal::RouteUnavailable)||raw_batch_same_scope_reobserve(game,fec,result.signal)||h3257_android_off_partial(self.h3257_android_off_reobserve,game,fec,result.signal);
                 eprintln!("H3256_RAW_FIRST_INVALIDATING generation={} ifindex={} mtu={} fec={} signal={:?} submitted={} accepted={} uncertain={:?} same_scope_reobserve={}",generation,self.ifindex,mtu,fec,result.signal,limit,result.outcome.accepted_prefix,result.outcome.uncertain_index,recover);
             }
         }
@@ -2307,7 +2324,7 @@ impl ScopedRawIpv4Tx {
         if result.signal.invalidates_path(){
             // A definite copied prefix earns exactly its existing credit.
             // No suffix replay: only a later fresh submission may reobserve.
-            let recover=(self.uses_l4()&&result.signal==KernelSendSignal::RouteUnavailable)||raw_batch_same_scope_reobserve(game,fec,result.signal);
+            let recover=(self.uses_l4()&&result.signal==KernelSendSignal::RouteUnavailable)||raw_batch_same_scope_reobserve(game,fec,result.signal)||h3257_android_off_partial(self.h3257_android_off_reobserve,game,fec,result.signal);
             if game&&!self.game_fault_reported.swap(true,Ordering::Relaxed){
                 eprintln!("WBD_GAME_RAW_FIRST_KERNEL_FAULT generation={} port={} kind=batch signal={:?} submitted={} copied={} uncertain={:?} reobserve={}",generation,tuple.src_port,result.signal,limit,result.outcome.accepted_prefix,result.outcome.uncertain_index,recover);
             }
