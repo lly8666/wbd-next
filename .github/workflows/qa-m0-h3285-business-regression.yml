@@ -642,7 +642,7 @@ jobs:
           git ls-tree "$WBD_ANDROID_ARTIFACT_SOURCE" -- android/root-app crates r0 Cargo.toml Cargo.lock tools/m0_android_root_native_build.sh tools/m0_plan029_linux_dual_native_build.sh > result/product-inputs-replayed.log
           cmp result/product-inputs-{current,replayed}.log
           jq -e --arg s "$WBD_ANDROID_ARTIFACT_SOURCE" '.source_sha==$s and .production_release==true and .test_probe_exports==false and .rust_features==["m0_v4_embedded_go","fec2_product_record","native_fec_acceleration"]' linux-peer/manifest.json
-          jq -e --arg s "$WBD_ANDROID_ARTIFACT_SOURCE" '.source_sha==$s' android-root-native/manifest.json
+          jq -e --arg s "$WBD_ANDROID_ARTIFACT_SOURCE" '.source_sha==$s and .go_arch=="amd64" and .production_release==true and .test_probe_exports==false and .rust_features==["m0_v4_embedded_go","fec2_product_record","native_fec_acceleration"]' android-root-native/manifest.json
       - name: Stock Android Native actual two-flow mixed TCP UDP and ICMP both directions
         env:
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
