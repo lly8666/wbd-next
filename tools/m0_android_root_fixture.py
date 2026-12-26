@@ -63,12 +63,12 @@ def h3147_frozen_replay():
             and os.environ.get("WBD_H3147_FEC_VERIFY")=="1"
             and os.environ.get("WBD_ANDROID_ARTIFACT_SOURCE")=="62dc741bd9e62e7205d374c563356237a35f1011")
 
-def h3256_frozen_replay():
-    return (os.environ.get("GITHUB_REF")=="refs/heads/experiment/h3256-android-raw-diag"
+def h3257_frozen_replay():
+    return (os.environ.get("GITHUB_REF")=="refs/heads/experiment/h3257-android-off-reobserve"
             and os.environ.get("GITHUB_EVENT_NAME")=="push"
-            and os.environ.get("GITHUB_WORKFLOW")=="H3256 Android raw batch signal diagnostics"
-            and os.environ.get("WBD_H3256_DIAG")=="1"
-            and os.environ.get("WBD_ANDROID_ARTIFACT_SOURCE")=="3727c58c5edf64ca899fa1f48acfde35967b3094")
+            and os.environ.get("GITHUB_WORKFLOW")=="H3257 Android Off fresh reobserve actual comparison"
+            and os.environ.get("WBD_H3257_QUAL")=="1"
+            and os.environ.get("WBD_ANDROID_ARTIFACT_SOURCE")=="7aa68bf4cc9ec528319286ea7a2f21ad4f541921")
 
 def hosted():
     assert os.environ.get("GITHUB_ACTIONS")=="true" and os.environ.get("RUNNER_ENVIRONMENT")=="github-hosted"
@@ -124,7 +124,7 @@ def hosted():
                os.environ.get("GITHUB_WORKFLOW") in ("H3147 cross-platform FEC defaults release","H3208 cross-platform native optimization qualification","H3216 three-platform exact release and native acceptance") and
                os.environ.get("WBD_H3147_FEC_VERIFY")=="1" and
                os.environ.get("WBD_ANDROID_ARTIFACT_SOURCE")==os.environ.get("GITHUB_SHA"))
-    assert (h3256_frozen_replay() or h3147_fec or h3147_frozen_replay() or selected_ref==REF or integration_replay or h3089_system_dns or h3090_game
+    assert (h3257_frozen_replay() or h3147_fec or h3147_frozen_replay() or selected_ref==REF or integration_replay or h3089_system_dns or h3090_game
             or h3090_system or h3090_game_candidate or h3092_stall or h3095_tether or h3106_performance or h3108_matrix)
     assert os.environ.get("GITHUB_SHA")==run("git","rev-parse","HEAD").strip()
 
@@ -635,7 +635,7 @@ def native_products(android, linux, source, *, h3045_replay_inputs=None, replay_
         ("linux",linux,("wbd-v4-server","libwbd_engine.so")),
     ):
         manifest=json.loads((base/"manifest.json").read_text())
-        expected=("1769f1f27cd1254264ccee7cb06d5440a265211b" if h3256_frozen_replay() and label=="linux" else source)
+        expected=("1769f1f27cd1254264ccee7cb06d5440a265211b" if h3257_frozen_replay() and label=="linux" else source)
         assert manifest.get("source_sha",manifest.get("source"))==expected,(label,manifest)
         checks={}
         for line in (base/"SHA256SUMS").read_text().splitlines():
@@ -714,9 +714,9 @@ def main():
     if opts.replay_hostname_bootstrap_v6:
         assert not h3045_replay and opts.hostname_bootstrap and opts.business==["normal6-default"]
         assert opts.medium=="wifi" and opts.classic_wifi and product!=harness
-    elif h3256_frozen_replay():
-        assert product=="3727c58c5edf64ca899fa1f48acfde35967b3094" and product!=harness
-        assert opts.business and all(p in ("normal4","normal-fixed4") for p in opts.business)
+    elif h3257_frozen_replay():
+        assert product=="7aa68bf4cc9ec528319286ea7a2f21ad4f541921" and product!=harness
+        assert opts.business and all(p=="normal4" for p in opts.business)
     elif h3147_frozen_replay():
         assert product=="62dc741bd9e62e7205d374c563356237a35f1011" and product!=harness
         assert opts.qualification_group in ("normal-auto","normal-fixed-reprobe","game4")
@@ -803,7 +803,7 @@ def main():
                     android,linux=opts.android_native.resolve(),opts.linux_native.resolve()
                     record["native_sha256"]=native_products(android,linux,product,
                         h3045_replay_inputs=opts.out if h3045_replay else None,
-                        replay_inputs=opts.out if (opts.replay_hostname_bootstrap_v6 or h3147_frozen_replay() or h3256_frozen_replay()) else None)
+                        replay_inputs=opts.out if (opts.replay_hostname_bootstrap_v6 or h3147_frozen_replay() or h3257_frozen_replay()) else None)
                     if opts.business_group:
                         assert record["native_sha256"]==gate["native_sha256"],"matrix artifacts differ from successful Normal4"
                     device=record["tap"]["guest_iface"]
@@ -816,28 +816,31 @@ def main():
                         from m0_android_root_route_qualification import qualify_routes
                         record["direct_cli_business"]=qualify_routes(opts.out,linux,android,device,
                                                                       record["ordinary_app_network"])
-                    elif h3256_frozen_replay():
+                    elif h3257_frozen_replay():
                         errors={}
                         for profile in opts.business:
                             for direction in ("up",):
-                                tag=profile+"-"+direction
-                                record["active_business_profile"]=tag
-                                case=opts.out/tag
-                                case.mkdir()
-                                os.environ["H3246_DIRECTION"]=direction
-                                try:
-                                    record["direct_cli_business"][tag]=qualified_service(
-                                        case,linux,android/"wbd-v4-client",android/"libwbd_engine.so",
-                                        device,profile,record["ordinary_app_network"],
-                                        outer_mtu=1350,fixed_profile=6 if profile=="normal-fixed4" else None)
-                                except Exception as exc:
-                                    errors[tag]=repr(exc)
-                                    record["direct_cli_business"][tag]={"error":repr(exc)}
-                                    print("H3246_LEG_FAIL",tag,repr(exc),flush=True)
-                                    # No contaminated session may enter the next leg.
-                                    assert "wbdc0" not in guest("ip","-o","link","show") and "wbds0" not in ns(SERVER,"ip","-o","link","show"),errors
-                                finally:
-                                    os.environ.pop("H3246_DIRECTION",None)
+                                for arm in ("control","default"):
+                                    tag=profile+"-"+direction+"-"+arm
+                                    record["active_business_profile"]=tag
+                                    case=opts.out/tag
+                                    case.mkdir()
+                                    os.environ["H3246_DIRECTION"]=direction
+                                    os.environ["H3257_ARM"]=arm
+                                    try:
+                                        record["direct_cli_business"][tag]=qualified_service(
+                                            case,linux,android/"wbd-v4-client",android/"libwbd_engine.so",
+                                            device,profile,record["ordinary_app_network"],
+                                            outer_mtu=1350,fixed_profile=6 if profile=="normal-fixed4" else None)
+                                    except Exception as exc:
+                                        errors[tag]=repr(exc)
+                                        record["direct_cli_business"][tag]={"error":repr(exc)}
+                                        print("H3246_LEG_FAIL",tag,repr(exc),flush=True)
+                                        # No contaminated session may enter the next leg.
+                                        assert "wbdc0" not in guest("ip","-o","link","show") and "wbds0" not in ns(SERVER,"ip","-o","link","show"),errors
+                                    finally:
+                                        os.environ.pop("H3246_DIRECTION",None)
+                                        os.environ.pop("H3257_ARM",None)
                         assert not errors,errors
                     else:
                         for profile in opts.business:
@@ -848,8 +851,8 @@ def main():
                                 case,linux,android/"wbd-v4-client",android/"libwbd_engine.so",
                                 device,profile,record["ordinary_app_network"],
                                 bootstrap=fixed_bootstrap if profile=="normal-fixed4" else bootstrap,
-                                outer_mtu=1350 if (opts.qualification_group or h3256_frozen_replay()) else None,connected_dns=connected_dns,
-                                fixed_profile=6 if h3256_frozen_replay() and profile=="normal-fixed4" else None)
+                                outer_mtu=1350 if (opts.qualification_group or h3257_frozen_replay()) else None,connected_dns=connected_dns,
+                                fixed_profile=6 if h3257_frozen_replay() and profile=="normal-fixed4" else None)
                         record["active_business_profile"]=None
                     record["business_qualification"]="PASS_SCOPED_STOCK_ROOTED_CLI"
             record.update(adbd_uid_after=2000,status="PASS_SCOPED" if opts.business else "PASS_LINK_ONLY",
