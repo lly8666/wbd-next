@@ -1,0 +1,39 @@
+name: H3238 isolated TUN GSO RX kernel oracle
+on:
+  push:
+    branches: [experiment/h3238-tun-gso-rx-oracle]
+    paths: [.github/workflows/qa-m0-h3238-tun-gso-oracle.yml]
+permissions:
+  contents: read
+jobs:
+  kernel-oracle:
+    if: contains(github.event.head_commit.message, '[h3238-oracle]')
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: ubuntu-24.04, arch: x64, machine: x86_64}
+          - {runner: ubuntu-24.04-arm, arch: arm64, machine: aarch64}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {ref: '${{ github.sha }}', persist-credentials: false}
+      - name: Exact kernel and isolated oracle
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(uname -m)" = "${{ matrix.machine }}"
+          if ! command -v ethtool || ! command -v ip || ! command -v ping; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq iproute2 ethtool iputils-ping
+          fi
+          mkdir -p evidence
+          { uname -a; python3 --version; git rev-parse HEAD; } > evidence/kernel.txt
+          python3 -m py_compile tools/h3238_tun_gso_rx_oracle.py
+          python3 tools/h3238_tun_gso_rx_oracle.py --unit-only
+          trap 'sudo chown -R "$(id -u):$(id -g)" evidence' EXIT
+          sudo python3 -u tools/h3238_tun_gso_rx_oracle.py --out evidence | tee evidence/oracle.log
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with: {name: 'h3238-kernel-oracle-${{ matrix.arch }}', path: evidence/, if-no-files-found: error, retention-days: 14}
