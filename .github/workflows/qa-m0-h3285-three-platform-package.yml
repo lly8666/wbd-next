@@ -1,0 +1,456 @@
+name: H3285 exact three-platform portable delivery
+on:
+  push:
+    branches: [experiment/h3285-three-platform-package]
+    paths: [.github/workflows/qa-m0-h3285-three-platform-package.yml]
+permissions:
+  contents: read
+  actions: read
+env:
+  PRODUCT_SOURCE: 4cf2d1d3e55f898922994fb534f79262e29547f9
+  PRODUCT_RUN: ${{ github.run_id }}
+jobs:
+  windows-x64:
+    runs-on: windows-2025
+    timeout-minutes: 45
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ env.PRODUCT_SOURCE }}
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: lly8666/wobuzhidao
+          ref: a7a82db31fe736ffedee330795a3234d358f1984
+          path: legacy
+          persist-credentials: false
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with: {go-version: "1.23.12", cache: false}
+      - name: Assemble and compile exact original Go cold client
+        shell: pwsh
+        run: |
+          if((git rev-parse HEAD).Trim() -cne $env:PRODUCT_SOURCE){throw 'exact product source mismatch'}
+          ("PRODUCT_TREE="+(git rev-parse 'HEAD^{tree}').Trim()) | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          $env:GITHUB_SHA=$env:PRODUCT_SOURCE
+          python tools/prepare_windows_wiring.py
+          if($LASTEXITCODE -ne 0){throw 'original Go assembly failed'}
+          New-Item -ItemType Directory -Force xdp-build | Out-Null
+          Push-Location legacy
+          try{
+            go test -v -count=1 -tags wbd_v4_embedded_go -run 'IPv6|AAAA|TestM0WindowsNativeRotationBounds|TestM0WindowsClientQoS|TestWindowsNativeQoSColdOptions|TestM0WindowsAuthenticatedMTULimits' ./internal/faketcp ./internal/windowsclient ./internal/realityfront ./cmd/wbd-client
+            if($LASTEXITCODE -ne 0){throw 'original Windows cold association, DNS or client unit failed'}
+            go build -trimpath -tags wbd_v4_embedded_go -o ../xdp-build/wbd-client-embedded.exe ./cmd/wbd-client
+            if($LASTEXITCODE -ne 0){throw 'original Go client build failed'}
+          }finally{Pop-Location}
+          [ordered]@{source_sha=$env:PRODUCT_SOURCE;exe=(Get-FileHash xdp-build/wbd-client-embedded.exe).Hash.ToLowerInvariant()} | ConvertTo-Json | Set-Content xdp-build/timer-go-manifest.json
+      - name: H1394 pin official ISA-L Win64 static prerequisite
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          choco install nasm -y --no-progress
+          if($LASTEXITCODE -ne 0){throw 'native ISA-L NASM prerequisite failed'}
+          $nasm=@('C:\Program Files\NASM','C:\ProgramData\chocolatey\bin') |
+            Where-Object {Test-Path (Join-Path $_ 'nasm.exe')} | Select-Object -First 1
+          if(-not $nasm){throw 'ISA-L NASM missing after install'}
+          Add-Content -Path $env:GITHUB_PATH -Value $nasm
+          git clone --quiet https://github.com/intel/isa-l.git isa-l
+          if($LASTEXITCODE -ne 0){throw 'official ISA-L clone failed'}
+          git -C isa-l checkout --quiet c387163fcbca62701d646149564c550c78a4f985
+          if((git -C isa-l rev-parse HEAD).Trim() -ne 'c387163fcbca62701d646149564c550c78a4f985'){throw 'official pinned ISA-L source mismatch'}
+      - name: H1394 build official static ISA-L for real MSVC release DLL
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          # The actual Windows native runner can have a different VS edition/year.
+          # Require the installed x64 MSVC tools, not a hard-coded Enterprise path.
+          $vswhere=Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          if(-not (Test-Path -LiteralPath $vswhere)){throw 'VS installer vswhere missing: cannot build pinned native ISA-L'}
+          $vsroot=& $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath |
+            Select-Object -First 1
+          if([string]::IsNullOrWhiteSpace($vsroot)){throw 'No installed native MSVC x64 toolchain'}
+          $vcvars=Join-Path $vsroot 'VC\Auxiliary\Build\vcvars64.bat'
+          if(-not (Test-Path -LiteralPath $vcvars)){throw 'Installed MSVC lacks vcvars64.bat'}
+          $nativeBuild='call "'+$vcvars+'" && where nmake && cd isa-l && nmake /f Makefile.nmake'
+          & cmd.exe /d /s /c $nativeBuild
+          if($LASTEXITCODE -ne 0){throw 'Native ISA-L MSVC static build failed'}
+          Write-Output 'H1396_WIN_NATIVE_ISAL_VSWHERE_MSVC_BUILD_PASS'
+      - name: Build current release WinXDP DLL with native ISA-L
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          rustup toolchain install 1.85.1 --profile minimal --no-self-update
+          if($LASTEXITCODE -ne 0){throw 'Rust toolchain'}
+          nuget install Microsoft.XDP-for-Windows.Sdk -Version 1.4.0 -OutputDirectory xdp-packages -NonInteractive
+          if($LASTEXITCODE -ne 0){throw 'official XDP SDK unavailable'}
+          $env:WBD_XDP_SDK_INCLUDE=(Get-ChildItem xdp-packages -Recurse -Filter xdpapi.h | Where-Object {$_.Directory.Name -eq 'include'} | Select-Object -First 1).Directory.FullName
+          $archive=Get-ChildItem isa-l -Recurse -Filter isa-l_static.lib -File | Select-Object -First 1
+          if(-not $archive){throw 'ISA-L archive missing'}
+          $env:WBD_ISAL_PREFIX=$archive.Directory.FullName
+          $env:WBD_ISAL_SOURCE_SHA='c387163fcbca62701d646149564c550c78a4f985'
+          $features='m0_v4_embedded_go,m0_v4_probe,fec2_product_record,native_fec_acceleration,winxdp_native_trial'
+          $releaseFeatures='m0_v4_embedded_go,fec2_product_record,native_fec_acceleration,winxdp_native_trial'
+          $vs=& "${env:ProgramFiles(x86)}/Microsoft Visual Studio/Installer/vswhere.exe" -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          New-Item -ItemType Directory -Force xdp-build | Out-Null
+          $env:WBD_XDP_PRESSURE_LAB='0'
+          $oracle='call "'+$vs+'\VC\Auxiliary\Build\vcvars64.bat" && cl /nologo /std:c++17 /EHsc /W4 /WX crates\wbd-platform\native\winxdp_tx_stall_test.cpp /Fe:xdp-build\winxdp_tx_stall_test.exe && xdp-build\winxdp_tx_stall_test.exe'
+          cmd.exe /d /s /c $oracle
+          if($LASTEXITCODE -ne 0){throw 'H3285 native C++ zero-credit oracle failed'}
+          $cmd='call "'+$vs+'\VC\Auxiliary\Build\vcvars64.bat" && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$features+' v4_fixed_stream && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$features+' v4_fec2_live_rx && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$features+' v4_game && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$features+' ipv6 && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$features+' v4_mtu_budget_ffi && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$features+' windows_qos && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$features+' h3218_ && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$features+' h3220_ && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$features+' v4_uplink_wire_budget && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$features+' h3274_ && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$features+' h3273_ && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$features+' h3280_ && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$features+' h3285_ && cargo +1.85.1 test --locked -p wbd-platform --lib --features winxdp_native_trial ipv6 && cargo +1.85.1 test --release --locked -p wbd-platform --lib ipv4_tcp::tests && set WBD_H3206_CHECKSUM_RX=1&& cargo +1.85.1 test --release --locked -p wbd-platform --lib rx_ipv4_tcp::tests && set WBD_H3206_CHECKSUM_INNER=1&& cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$features+' h3206_inner_large_payload_checksum_corruption_and_independent_oracle && set WBD_H3206_CHECKSUM_RX=&& set WBD_H3206_CHECKSUM_INNER=&& cargo +1.85.1 build --locked -p wbd-engine --release --features '+$releaseFeatures+' && dumpbin /exports target\release\wbd_engine.dll > xdp-build\dll-exports.txt && copy /Y target\release\wbd_engine.dll xdp-build\wbd_engine.dll'
+          cmd.exe /d /s /c $cmd
+          if($LASTEXITCODE -ne 0){throw 'native Windows family test or release build failed'}
+          if(Select-String -Path xdp-build/dll-exports.txt -Pattern 'wbd_m0_test_probe_|wbd_m0_embedded_go_fec2_probe_|wbd_m0_embedded_go_bind_fec2_probe_|wbd_m0_embedded_go_loop_debug_pause_jumbo|wbd_m0_win_plan029_owned_udp_trial_v1' -Quiet){throw 'probe export in release DLL'}
+          [ordered]@{source_sha=(git rev-parse HEAD).Trim();lab=$false;features=$releaseFeatures;probe_features=$false;dll=(Get-FileHash xdp-build/wbd_engine.dll).Hash.ToLowerInvariant()} | ConvertTo-Json | Set-Content xdp-build/current-dll-manifest.json
+
+      - name: Assemble complete Windows GUI package and verify installed contents
+        shell: pwsh
+        timeout-minutes: 12
+        run: |
+          $ErrorActionPreference='Stop'
+          $s=$env:PRODUCT_SOURCE
+          $runtimeKeys=@('WBD_H3273_WIN_MIDDLE_ADMISSION','WBD_H3274_SENTINEL_GATE','WBD_H3274_SENTINEL_TARGET','WBD_H3271_MIDDLE_ADMISSION','WBD_H3218_UPLINK_PRIORITY','WBD_H3220_UPLINK_WIRE_MBIT','WBD_H3225_UPLINK_WIRE_MBIT','WBD_H3227_UPLINK_WIRE_MBIT','WBD_H3233_GAME_UPLINK_WIRE_MBIT','WBD_H3240_TUN_RX_GSO','WBD_H3239_LOCAL_RELAY_READY','WBD_M0_ACK_PROBE','WBD_M0_ACK_PROBE_PORT','WBD_H3206_CHECKSUM_RX','WBD_H3206_CHECKSUM_INNER')
+          if(Get-ChildItem Env: | Where-Object {$_.Name -match '^WBD_H[0-9]+_'}){throw 'unexpected H-series runtime override'}
+          foreach($key in $runtimeKeys){if(Test-Path ('Env:'+$key)){throw "unexpected runtime experiment env: $key"}}
+          if((git rev-parse HEAD).Trim() -cne $s){throw 'package source mismatch'}
+          $b=Get-Content xdp-build/current-dll-manifest.json -Raw | ConvertFrom-Json
+          $g=Get-Content xdp-build/timer-go-manifest.json -Raw | ConvertFrom-Json
+          if($b.source_sha -cne $s -or $g.source_sha -cne $s -or $b.lab -ne $false -or $b.probe_features -ne $false -or $b.features -match 'm0_v4_probe|m0_fec2_owner_probe'){throw 'native build source/feature mismatch'}
+          if((Get-FileHash xdp-build/wbd_engine.dll).Hash.ToLowerInvariant() -cne $b.dll -or (Get-FileHash xdp-build/wbd-client-embedded.exe).Hash.ToLowerInvariant() -cne $g.exe){throw 'native build file hash mismatch'}
+          [ordered]@{source_sha=$s;go_source_sha=$s;features=$b.features;native_fec_acceleration=$true;lab=$false;dll=$b.dll;exe=$g.exe} | ConvertTo-Json | Set-Content xdp-build/manifest.json
+          $include=(Get-ChildItem xdp-packages -Recurse -Filter xdpapi.h | Where-Object {$_.Directory.Name -eq 'include'} | Select-Object -First 1).Directory.FullName
+          if(!$include){throw 'Microsoft SDK missing'}
+          & ./tools/m0_winxdp_release_package.ps1 -SourceSHA $s -UplinkSdkInclude $include -IntegratedVersion H3285
+          if($LASTEXITCODE -ne 0){throw 'portable package compilation failed'}
+          $out=Join-Path $PWD 'delivery'
+          New-Item -ItemType Directory -Force $out | Out-Null
+          $zip=Join-Path $out 'WBD-Windows-x64-H3285.zip'
+          Copy-Item xdp-build/WBD-Windows-amd64-WinXDP.zip $zip
+          $expanded=Join-Path $PWD 'verify-portable'
+          Expand-Archive $zip $expanded
+          $m=Get-Content "$expanded/package-manifest.json" -Raw | ConvertFrom-Json -AsHashtable
+          if($m.source_sha -cne $s -or $m.arch -cne 'windows-amd64'){throw 'portable package provenance mismatch'}
+          Copy-Item "$expanded/package-manifest.json" (Join-Path $out 'package-manifest.json')
+          Copy-Item xdp-build/current-dll-manifest.json (Join-Path $out 'native-dll-manifest.json')
+          Copy-Item xdp-build/dll-exports.txt (Join-Path $out 'dll-exports.txt')
+          Copy-Item xdp-build/timer-go-manifest.json (Join-Path $out 'native-go-manifest.json')
+          foreach($k in $m.files.Keys){
+            if((Get-FileHash (Join-Path $expanded $k) -Algorithm SHA256).Hash.ToLowerInvariant() -cne $m.files[$k]){throw "package content mismatch: $k"}
+          }
+          if($m.files['wbd-client.exe'] -cne $g.exe -or $m.files['wbd_engine.dll'] -cne $b.dll){throw 'package did not preserve same-source Go/Rust bytes'}
+          foreach($p in @('WBD.exe','WBD-Uplink-Setup.exe','WBD-XDP-Bind.exe','wbd-client.exe','wbd_engine.dll','wintun.dll','drivers/winxdp/xdp.sys','drivers/winxdp/xdpapi.dll')){
+            $f=[IO.File]::OpenRead((Join-Path $expanded $p))
+            try {
+              $reader=[IO.BinaryReader]::new($f)
+              if($reader.ReadUInt16() -ne 0x5a4d){throw "missing PE magic: $p"}
+              $f.Position=0x3c
+              $f.Position=$reader.ReadInt32()
+              if($reader.ReadUInt32() -ne 0x4550 -or $reader.ReadUInt16() -ne 0x8664){throw "wrong Windows architecture: $p"}
+            } finally {$f.Dispose()}
+          }
+          foreach($required in @('drivers/winxdp/xdp.inf','drivers/winxdp/xdp.cat','drivers/winxdp/xdppcw.man','licenses/WinXDP-MIT.txt','licenses/Wintun.txt','README-安装.txt')){
+            if(!(Test-Path -LiteralPath (Join-Path $expanded $required))){throw "missing portable component: $required"}
+          }
+          if(Get-ChildItem $expanded -Recurse -File | Where-Object {$_.Name -match '^(npcap|wpcap|packet)\.(dll|sys|exe)$'}){throw 'unexpected Npcap dependency'}
+          $signature=[ordered]@{}
+          foreach($name in @('WBD.exe','WBD-Uplink-Setup.exe','WBD-XDP-Bind.exe','wbd-client.exe','wbd_engine.dll','wintun.dll','drivers/winxdp/xdp.sys','drivers/winxdp/xdp.cat','drivers/winxdp/xdpapi.dll')){
+            $a=Get-AuthenticodeSignature (Join-Path $expanded $name)
+            $signature[$name]=[ordered]@{status=[string]$a.Status;subject=$a.SignerCertificate.Subject;thumbprint=$a.SignerCertificate.Thumbprint}
+          }
+          foreach($name in @('wintun.dll','drivers/winxdp/xdp.sys','drivers/winxdp/xdp.cat')){
+            if($signature[$name].status -cne 'Valid'){throw "invalid official runtime signing: $name"}
+          }
+          $proc=Start-Process (Join-Path $expanded 'WBD.exe') -WorkingDirectory $expanded -ArgumentList '--self-test' -Wait -PassThru
+          $v=Get-Content "$expanded/gui-test-result.json" -Raw | ConvertFrom-Json
+          Copy-Item "$expanded/gui-test-result.json" (Join-Path $out 'gui-test-result.json')
+          Write-Output ('GUI self-test exit='+$proc.ExitCode+' source='+$v.source_sha+' result='+$v.result+' checks='+@($v.checks).Count)
+          if($proc.ExitCode -ne 0 -or $v.source_sha -cne $s -or $v.result -cne 'PASS' -or @($v.checks).Count -lt 463){
+            Get-Content "$expanded/gui-test-result.json" -Raw | Write-Output
+            throw 'bundled Windows GUI self-test did not pass'
+          }
+          $probeProof=Join-Path $out 'uplink-chooser.json'
+          $probe=Start-Process (Join-Path $expanded 'WBD-Uplink-Setup.exe') -WorkingDirectory $expanded -ArgumentList '--self-test' -Wait -PassThru -RedirectStandardOutput $probeProof
+          $chooser=Get-Content $probeProof -Raw | ConvertFrom-Json
+          if($probe.ExitCode -ne 0 -or $chooser.result -cne 'PASS' -or $chooser.configuration_changed){throw 'packaged Hyper-V chooser failed'}
+          if(!(($v.checks|ConvertTo-Json -Compress).Contains('uplink choices visible in Windows network page'))){throw 'packaged Windows network entry not exercised'}
+          $digest=(Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          $receipt=[ordered]@{source_sha=$s;source_tree=$env:PRODUCT_TREE;workflow_sha=$env:GITHUB_SHA;run_id=$env:GITHUB_RUN_ID;arch='windows-amd64';version='H3285';runtime_experiment_env='UNSET';sha256=$digest;size=(Get-Item $zip).Length;gui_self_test=$v.result;gui_checks=@($v.checks).Count;signatures=$signature;physical_nic='NOT_RUN'}
+          $receipt | ConvertTo-Json -Depth 8 | Set-Content "$out/receipt.json"
+          "$digest  WBD-Windows-x64-H3285.zip" | Set-Content -Encoding ascii "$out/SHA256SUMS"
+          $receipt | ConvertTo-Json -Depth 8 -Compress
+          Write-Output ('PORTABLE_ZIP '+(Split-Path $zip -Leaf)+' bytes='+$receipt.size+' sha256='+$digest+' version=H3285 source='+$s)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h3285-windows-build-evidence
+          path: |
+            delivery/gui-test-result.json
+            delivery/uplink-chooser.json
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: WBD-Windows-x64-H3285
+          path: delivery/
+          if-no-files-found: error
+          retention-days: 30
+
+
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 34
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [arm64]
+    env:
+      ARCH: ${{ matrix.arch }}
+      LEGACY: a7a82db31fe736ffedee330795a3234d358f1984
+      NDK_VERSION: '27.2.12479018'
+      GOTOOLCHAIN: local
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {ref: '${{ env.PRODUCT_SOURCE }}', fetch-depth: 64, persist-credentials: false}
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with: {go-version: '1.23.12', check-latest: false, cache: false}
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
+        with: {distribution: temurin, java-version: '17'}
+      - name: SDK and pinned Go legacy origin
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:?}"
+          "$sdk/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION" 'platforms;android-35' 'build-tools;35.0.0'
+          git init --quiet legacy
+          git -C legacy remote add origin https://github.com/lly8666/wobuzhidao.git
+          git -C legacy fetch --quiet --depth 1 --no-tags origin "$LEGACY"
+          git -C legacy checkout --quiet --detach FETCH_HEAD
+          test "$(git -C legacy rev-parse HEAD)" = "$LEGACY"
+      - name: Unit tests, Android native payload and signed APK
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$PRODUCT_SOURCE"
+          ! env | grep -E '^WBD_(H[0-9]+_|M0_ACK_PROBE|M0_STAGE_PROBE)' 
+          sdk="${ANDROID_HOME:?}"
+          mkdir -p "$RUNNER_TEMP/client-java-check"
+          find android/root-app/src -name '*.java' -print0 | xargs -0 javac -encoding UTF-8 -source 8 -target 8 -classpath "$sdk/platforms/android-35/android.jar" -d "$RUNNER_TEMP/client-java-check"
+          case "$ARCH" in
+            amd64) target=x86_64-linux-android;;
+            arm64) target=aarch64-linux-android;;
+          esac
+          if [[ "$ARCH" == amd64 ]]; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq nasm
+            (cd r0/go_overlay/internal/v4productcli/dnsnative && GO111MODULE=off go test -count=1 .)
+            mkdir -p "$RUNNER_TEMP/dns-tests"
+            cp legacy/{go.mod,go.sum} "$RUNNER_TEMP/dns-tests"
+            cp -r r0/go_overlay/internal/v4productcli/{rootjournal,dnsnative} "$RUNNER_TEMP/dns-tests"
+            (cd "$RUNNER_TEMP/dns-tests" && go test -count=1 ./rootjournal)
+          fi
+          rustup toolchain install 1.85.1 --profile minimal
+          rustup target add --toolchain 1.85.1 "$target"
+          WBD_ANDROID_NDK="$sdk/ndk/$NDK_VERSION" WBD_ANDROID_SOURCE_SHA="$PRODUCT_SOURCE"             bash tools/m0_android_root_native_build.sh "$ARCH" legacy payload
+          (cd payload && sha256sum -c SHA256SUMS)
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib, shutil
+          arch=os.environ['ARCH']; src=os.environ['PRODUCT_SOURCE']
+          native=pathlib.Path('payload')
+          original=json.loads((native/'manifest.json').read_text())
+          assert original['source_sha']==src and original['go_arch']==arch
+          assert original['production_release'] is True and original['test_probe_exports'] is False
+          assert set(original['rust_features'])=={'m0_v4_embedded_go','fec2_product_record','native_fec_acceleration'}
+          isa=original["isa_l"]
+          assert isa["source"]=="c387163fcbca62701d646149564c550c78a4f985" and isa["native_preferred"]
+          assert isa["target"]=={"arm64":"aarch64-linux-android","amd64":"x86_64-linux-android"}[arch]
+          out=pathlib.Path('apk-assets')/f'native-{arch}'
+          out.mkdir(parents=True)
+          artifacts={}
+          for old,new in (('wbd-v4-client',f'wbd-v4-client-{arch}'),('libwbd_engine.so',f'libwbd_engine-{arch}.so')):
+              data=(native/old).read_bytes()
+              digest=hashlib.sha256(data).hexdigest()
+              assert original['sha256'][old]==digest
+              shutil.copyfile(native/old,out/new)
+              artifacts[new]={'sha256':digest,'bytes':len(data)}
+          (out/'SOURCE').write_text(src+'\n')
+          (out/'manifest.json').write_text(json.dumps({'source':src,'go_os':'android',
+            'android_abis':['arm64' if arch=='arm64' else 'x86_64'],'release':False,'artifacts':artifacts}))
+          PY
+          ndk="$sdk/ndk/$NDK_VERSION/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          "$ndk/${target}28-clang" -std=c11 -O2 -Wall -Wextra -Werror -fPIE -pie             -Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384             android/root-app/diagnostic/app_trace.c -o "$RUNNER_TEMP/libwbd_apptrace.so"
+          # Isolated packaging script only: exact original script, version bump only.
+          sed 's/3216/3285/g' android/root-app/ci/build-m0-root-apk.sh > android/root-app/ci/package-h3285-version-only.sh
+          diff -u android/root-app/ci/build-m0-root-apk.sh android/root-app/ci/package-h3285-version-only.sh > "$RUNNER_TEMP/version-diff" || test "$?" = 1
+          grep -F 'version_code=3285' android/root-app/ci/package-h3285-version-only.sh
+          test -z "$(git status --porcelain --untracked-files=no)"
+          mkdir dist
+          apk="dist/WBD-Root-0.3285-$ARCH.apk"
+          EXPECTED_SOURCE="$PRODUCT_SOURCE" WBD_ANDROID_APK_MODE=ipv6-cellular-l3-native             WBD_ANDROID_APP_TRACE_BUILD=1 WBD_ANDROID_SYSTEM_DNS_BUILD=1 WBD_ANDROID_ROOT_SYSTEM_BUILD=1 WBD_ANDROID_TETHER_BUILD=26             WBD_ANDROID_ISAL_LICENSE="$PWD/payload/isa-l-LICENSE.txt"             WBD_ANDROID_APP_TRACE_HELPER="$RUNNER_TEMP/libwbd_apptrace.so"             WBD_ANDROID_NATIVE_ASSETS="$PWD/apk-assets" bash android/root-app/ci/package-h3285-version-only.sh "$apk"
+          "$sdk/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$apk" >dist/signature.txt
+          grep -F 'Verified using v3 scheme (APK Signature Scheme v3): true' dist/signature.txt
+          "$sdk/build-tools/35.0.0/aapt2" dump badging "$apk" >dist/badging.txt
+          grep -F "package: name='org.wbdnext.rootclient.h3125rxaux' versionCode='3285' versionName='0.3285'" dist/badging.txt
+          grep -F "minSdkVersion:'28'" dist/badging.txt
+          unzip -t "$apk"
+          unzip -p "$apk" assets/licenses/isa-l-LICENSE.txt | cmp - payload/isa-l-LICENSE.txt
+          "$sdk/build-tools/35.0.0/aapt2" dump resources "$apk" >"$RUNNER_TEMP/client-resources.txt"
+          grep -F 'mipmap/ic_launcher' "$RUNNER_TEMP/client-resources.txt"
+          test "$(unzip -p "$apk" assets/native-arm64/SOURCE)" = "$PRODUCT_SOURCE"
+          unzip -p "$apk" assets/native-arm64/wbd-v4-client-arm64 | cmp - payload/wbd-v4-client
+          unzip -p "$apk" assets/native-arm64/libwbd_engine-arm64.so | cmp - payload/libwbd_engine.so
+          unzip -p "$apk" lib/arm64-v8a/libwbd_apptrace.so | cmp - "$RUNNER_TEMP/libwbd_apptrace.so"
+          for f in payload/wbd-v4-client payload/libwbd_engine.so "$RUNNER_TEMP/libwbd_apptrace.so"; do
+            "$ndk/llvm-readelf" -h "$f" | grep -F AArch64
+            "$ndk/llvm-readelf" -h "$f" | grep -F ELF64
+          done
+          python3 - "$apk" <<'PY'
+          import zipfile,sys
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              assert not any(n.startswith(('assets/native-amd64/','lib/x86_64/')) for n in z.namelist())
+              assert not any(n.endswith(('.p12','.jks','.keystore','.env')) for n in z.namelist())
+          PY
+          grep -F "launchable-activity: name='org.wbdnext.rootclient.RootClientActivity'" dist/badging.txt
+          grep -F "native-code: 'arm64-v8a'" dist/badging.txt
+          "$sdk/build-tools/35.0.0/zipalign" -c 4 "$apk"
+          cp "$RUNNER_TEMP/version-diff" dist/version-only.diff
+          cp payload/manifest.json dist/source.json
+          "$ndk/llvm-nm" -D --defined-only payload/libwbd_engine.so >dist/native-exports.txt
+          ! grep -E 'wbd_m0_test_probe_|wbd_m0_embedded_go_fec2_probe_|wbd_m0_embedded_go_bind_fec2_probe_|wbd_m0_embedded_go_loop_debug_pause_jumbo|wbd_m0_win_plan029_owned_udp_trial_v1' dist/native-exports.txt
+          python3 - <<'PY'
+          import pathlib,json
+          s=pathlib.Path("tools/m0_android_root_native_build.sh").read_text()
+          expected="--features m0_v4_embedded_go,fec2_product_record,native_fec_acceleration"
+          assert s.count(expected)==1 and "m0_v4_probe" not in s and "m0_fec2_owner_probe" not in s
+          pathlib.Path("dist/release-feature-receipt.json").write_text(json.dumps(dict(rust_features=expected.split()[1].split(","),test_probe_exports=False,qualification_signature=True),indent=2)+"\n")
+          PY
+          test -z "$(git status --porcelain --untracked-files=no)"
+          ls -lh "$apk"
+          cat dist/signature.txt dist/badging.txt
+          stat -c '%s bytes %n' "$apk"
+          (cd dist && sha256sum *.apk > SHA256SUMS && cat SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: h3285-android-${{ matrix.arch }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: h3285-android-native-${{ matrix.arch }}
+          path: payload/
+          if-no-files-found: error
+          retention-days: 14
+
+  arm64-server-delivery:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    env:
+      WBD_PLAN029_LINUX_EXPECTED_ARCH: aarch64
+      WBD_PRODUCT_RELEASE: '1'
+      WBD_RUST_TOOLCHAIN: '1.85.1'
+      GOTOOLCHAIN: local
+      CGO_ENABLED: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {ref: '${{ env.PRODUCT_SOURCE }}', persist-credentials: false}
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with: {go-version: '1.23.12', cache: false}
+      - name: Native exact source build with original PLAN029 selftests
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$PRODUCT_SOURCE"
+          test "$(uname -m)" = aarch64
+          ! env | grep -E '^WBD_(H[0-9]+_|M0_ACK_PROBE|M0_STAGE_PROBE)'
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq autoconf automake libtool make gcc g++ nasm python3 iproute2 iputils-ping iptables nftables openssl ethtool binutils file jq
+          rustup toolchain install 1.85.1 --profile minimal
+          rustc +1.85.1 --test --edition=2021 crates/wbd-engine/src/v4_ingress_fair.rs -o "$RUNNER_TEMP/h3285-mailbox-tests"
+          "$RUNNER_TEMP/h3285-mailbox-tests" --nocapture
+          GITHUB_SHA="$PRODUCT_SOURCE" bash tools/m0_plan029_linux_dual_native_build.sh >h3285-native-build.log 2>&1 || { tail -n 180 h3285-native-build.log; exit 1; }
+          (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS)
+          jq -e --arg s "$PRODUCT_SOURCE" '.source_sha==$s and .architecture=="aarch64" and .build_glibc=="glibc 2.31" and .rust_native_fec_acceleration and .production_release==true and .test_probe_exports==false and (.rust_features|sort)==(["m0_v4_embedded_go","fec2_product_record","native_fec_acceleration"]|sort)' linux-plan029-public-bundle/manifest.json
+          tar -cf linux-bundle.tar -C linux-plan029-public-bundle .
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with: {name: h3285-linux-arm64-peer, path: linux-bundle.tar, if-no-files-found: error, retention-days: 14}
+      - name: Official PLAN030 deployment package, exact manifest, ELF and contents
+        run: |
+          set -euo pipefail
+          GITHUB_SHA="$PRODUCT_SOURCE" python3 tools/plan030_package.py
+          mkdir -p delivery "$RUNNER_TEMP/h3285-verify"
+          archive="delivery/wbd-next-H3285-linux-arm64-server-4cf2d1d3e55f.tar.gz"
+          mv wbd-next-plan030-server.tar.gz "$archive"
+          tar -tzvf "$archive" | tee h3285-package-list.txt
+          python3 - "$archive" <<'PY'
+          import pathlib,sys,tarfile
+          expected={"wbd-next","wbd-next/wbd-next","wbd-next/wbd-v4-server","wbd-next/libwbd_engine.so","wbd-next/README.txt","wbd-next/manifest.json","wbd-next/SHA256SUMS"}
+          with tarfile.open(sys.argv[1],"r:gz") as t:
+              names={m.name.rstrip("/") for m in t.getmembers()}
+              assert names==expected,(names,expected)
+              for m in t.getmembers():
+                  assert m.isdir() or m.isfile(),m
+                  if m.name.endswith(("/wbd-next","/wbd-v4-server")):assert m.mode & 0o111,m
+          print("H3285_ORIGINAL_PLAN030_ARCHIVE_STRUCTURE_PASS")
+          PY
+          tar -xzf "$archive" -C "$RUNNER_TEMP/h3285-verify"
+          pkg="$RUNNER_TEMP/h3285-verify/wbd-next"
+          (cd "$pkg" && sha256sum -c SHA256SUMS)
+          jq -e --arg s "$PRODUCT_SOURCE" '.source_sha==$s and .architecture=="aarch64" and .build_glibc=="glibc 2.31" and .rust_native_fec_acceleration and .production_release==true and .test_probe_exports==false and (.rust_features|sort)==(["m0_v4_embedded_go","fec2_product_record","native_fec_acceleration"]|sort)' "$pkg/manifest.json"
+          for name in wbd-v4-server libwbd_engine.so;do
+            cmp "$pkg/$name" "linux-plan029-public-bundle/$name"
+            file "$pkg/$name"
+            LC_ALL=C readelf -h "$pkg/$name" | tee -a h3285-elf.txt | grep -F AArch64
+            LC_ALL=C readelf -h "$pkg/$name" | grep -F ELF64
+            LD_LIBRARY_PATH="$pkg" ldd "$pkg/$name" | tee -a h3285-elf.txt
+          done
+          ! grep -F 'not found' h3285-elf.txt
+          ! nm -D --defined-only "$pkg/libwbd_engine.so" | grep -E 'wbd_m0_test_probe_|wbd_m0_embedded_go_fec2_probe_|wbd_m0_embedded_go_bind_fec2_probe_|wbd_m0_embedded_go_loop_debug_pause_jumbo'
+          cmp "$pkg/wbd-next" deploy/plan030/wbd-next
+          sh -n "$pkg/wbd-next"
+          "$pkg/wbd-next" --help | tee h3285-management-help.txt
+          (cd delivery && sha256sum wbd-next-H3285-linux-arm64-server-4cf2d1d3e55f.tar.gz > SHA256SUMS)
+          cat delivery/SHA256SUMS
+      - name: Real original PLAN030 service install and ALL_CLI selftest
+        run: |
+          set -euo pipefail
+          pkg="$RUNNER_TEMP/h3285-verify/wbd-next"
+          # Original systemd smoke, add only exact installed SOURCE assertion to a temporary test copy.
+          python3 - "$RUNNER_TEMP/h3285-plan030-smoke.sh" <<'PY'
+          import pathlib,sys
+          s=pathlib.Path("tools/plan030_systemd_smoke.sh").read_text()
+          needle='assert len(s["source_sha"])==40 and s["dormant_devices"] is None,s'
+          assert s.count(needle)==1
+          s=s.replace(needle,'assert s["source_sha"]==__import__("os").environ["PRODUCT_SOURCE"] and s["dormant_devices"] is None,s\nprint("H3285_INSTALLED_SOURCE_EXACT_PASS",s["source_sha"])')
+          anchor='sudo systemctl is-active --quiet wbd-next.service'
+          assert anchor in s
+          check='sudo python3 - "$(sudo systemctl show -p MainPID --value wbd-next.service)" <<\'WBD_H3285_ENV_PY\'\nimport pathlib,re,sys\nkeys=[x.split(b"=",1)[0] for x in pathlib.Path("/proc/"+sys.argv[1]+"/environ").read_bytes().split(b"\\0") if x]\nassert not any(re.match(rb"WBD_(H[0-9]+_|M0_ACK_PROBE|M0_STAGE_PROBE)",k) for k in keys),keys\nprint("H3285_INSTALLED_RUNTIME_EXPERIMENT_OVERRIDES_UNSET")\nWBD_H3285_ENV_PY'
+          s=s.replace(anchor,anchor+'\n'+check,1)
+          pathlib.Path(sys.argv[1]).write_text(s)
+          PY
+          WBD_H3152_DEFAULT_LAN=1 WBD_PLAN030_ALL_CLI=1 bash "$RUNNER_TEMP/h3285-plan030-smoke.sh" "$pkg" 2>&1 | tee h3285-systemd-selftest.log
+          grep -F "H3285_INSTALLED_SOURCE_EXACT_PASS $PRODUCT_SOURCE" h3285-systemd-selftest.log
+          grep -F H3285_INSTALLED_RUNTIME_EXPERIMENT_OVERRIDES_UNSET h3285-systemd-selftest.log
+          grep -F PLAN030_NATIVE_SYSTEMD_INSTALL_READY_CONFIG_STOP_REINSTALL_UNINSTALL_PASS h3285-systemd-selftest.log
+          (cd delivery && sha256sum -c SHA256SUMS)
+          python3 - <<'PY'
+          import pathlib,json,hashlib,os
+          p=pathlib.Path("delivery/wbd-next-H3285-linux-arm64-server-4cf2d1d3e55f.tar.gz")
+          m=json.loads(pathlib.Path(os.environ["RUNNER_TEMP"]+"/h3285-verify/wbd-next/manifest.json").read_text())
+          h=hashlib.sha256(p.read_bytes()).hexdigest()
+          receipt={"package":p.name,"source_sha":m["source_sha"],"version_source":m["source_sha"],"architecture":m["architecture"],"build_glibc":m["build_glibc"],"bytes":p.stat().st_size,"sha256":h,"native_build_and_selftests":"PASS","rust_features":m["rust_features"],"production_release":m["production_release"],"test_probe_exports":m["test_probe_exports"],"official_PLAN030_archive_and_SHA256SUMS":"PASS","ELF64_AArch64_and_shared_dependencies":"PASS","original_systemd_install_ALL_CLI_scope_default_LAN_stop_reinstall_uninstall":"PASS"}
+          pathlib.Path("delivery/H3285-package-receipt.json").write_text(json.dumps(receipt,indent=2)+"\n")
+          print("H3285_PACKAGE_RECEIPT",json.dumps(receipt),flush=True)
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: success()
+        with: {name: wbd-next-H3285-linux-arm64-server-4cf2d1d3e55f, path: delivery/, if-no-files-found: error, retention-days: 30}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h3285-arm64-packaging-verification
+          path: |
+            h3285-native-build.log
+            h3285-package-list.txt
+            h3285-elf.txt
+            h3285-management-help.txt
+            h3285-systemd-selftest.log
+          if-no-files-found: warn
+          retention-days: 30
