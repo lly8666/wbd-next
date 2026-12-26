@@ -162,6 +162,7 @@ impl ClientOwner{
     pub(crate) fn uplink_relay_credit(&self)->Option<usize>{self.uplink_relay_credit}
     pub(crate) fn next_deadline(&self)->Option<Instant>{self.deadlines.first().map(|(d,_)|*d)}
     pub(crate) fn local(&mut self,ip:&[u8])->io::Result<Option<ClientOutput>>{
+        if self.private_peer.from_client_fragment(ip){return Ok(None)}
         let Some(p)=Packet::parse_reuse(ip,&mut self.parse_scratch)? else{return Ok(None)};
         if self.private_peer.from_client(&p){
             self.parse_scratch=p.segment;
@@ -241,6 +242,7 @@ impl ClientOwner{
         Ok(None)
     }
     pub(crate) fn middle(&mut self,ip:&[u8])->io::Result<ClientOutput>{
+        if self.private_peer.to_client_fragment(ip){return Ok(ClientOutput{local:vec![ip.to_vec()],..Default::default()})}
         let Some(p)=Packet::parse_reuse(ip,&mut self.parse_scratch)? else{return Err(io::ErrorKind::InvalidData.into())};
         let mut out=ClientOutput::default();
         let result=self.middle_parsed(&p,ip,&mut out,false);
@@ -272,7 +274,7 @@ impl ClientOwner{
     pub(crate) fn middle_ready_run(&mut self,ready:&mut VecDeque<Vec<u8>>,limit:usize,tunnel_room:usize)
         ->(ClientOutput,usize,u64){
         fn key(ip:&[u8])->Option<[u8;12]>{
-            if ip.len()<40||ip[0]!=0x45||ip[9]!=6||!matches!(ip[33],0x10|0x18)||
+            if ip.len()<40||ip[0]!=0x45||ip[9]!=6||u16::from_be_bytes([ip[6],ip[7]])&0xbfff!=0||!matches!(ip[33],0x10|0x18)||
                 20+usize::from(ip[32]>>4)*4>=ip.len(){return None}
             Some(ip[12..24].try_into().unwrap())
         }
@@ -314,7 +316,7 @@ impl ClientOwner{
         self.admit_header(local,ip,ip.len(),now)
     }
     fn native_data(&self,local:bool,ip:&[u8],packet_len:usize)->Option<(u64,u32,u32)>{
-        if !self.parity||ip.len()<40||ip[9]!=6{return None}
+        if !self.parity||ip.len()<40||ip[9]!=6||u16::from_be_bytes([ip[6],ip[7]])&0xbfff!=0{return None}
         let h=20+usize::from(ip[32]>>4)*4;
         if h>=packet_len||ip[33]&(flags::SYN|flags::FIN|flags::RST)!=0{return None}
         let tuple=Tuple{src:SocketAddrV4::new(Ipv4Addr::new(ip[12],ip[13],ip[14],ip[15]),u16::from_be_bytes([ip[20],ip[21]])),dst:SocketAddrV4::new(Ipv4Addr::new(ip[16],ip[17],ip[18],ip[19]),u16::from_be_bytes([ip[22],ip[23]]))};

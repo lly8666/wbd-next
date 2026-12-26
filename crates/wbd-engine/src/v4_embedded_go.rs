@@ -7315,7 +7315,7 @@ fn game_native_m4_clock_first_copied_wins(){
 // existing authenticated/locally generated IPv4, not an admission check.
 #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 fn native_ready_data_key(ip:&[u8])->Option<[u8;12]>{
-    if ip.len()<40||ip[0]!=0x45||ip[9]!=6||!matches!(ip[33],0x10|0x18)||
+    if ip.len()<40||ip[0]!=0x45||ip[9]!=6||u16::from_be_bytes([ip[6],ip[7]])&0xbfff!=0||!matches!(ip[33],0x10|0x18)||
         20+usize::from(ip[32]>>4)*4>=ip.len(){return None}
     Some(ip[12..24].try_into().unwrap())
 }

@@ -14,7 +14,7 @@ impl PrivatePeerTcp {
         Self::new(Ipv4Addr::from(lease), enabled)
     }
 
-    fn new(lease: Ipv4Addr, enabled: bool) -> Self {
+    pub(super) fn new(lease: Ipv4Addr, enabled: bool) -> Self {
         Self((enabled && Self::in_lan(lease)).then_some(lease))
     }
 
@@ -22,6 +22,46 @@ impl PrivatePeerTcp {
         let [a, b, c, d] = ip.octets();
         a == 10 && (b == 66 || b == 67) && (b, c, d) != (66, 0, 0)
             && (b, c, d) != (67, 255, 255)
+    }
+
+    // The authenticated private-LAN passthrough has always delegated the
+    // final TCP validation to the OS; fragmented TCP has no independently
+    // valid transport checksum until reassembly. Admit ONLY valid IPv4
+    // fragment geometry for this exact existing authorized private peer.
+    // Never create a Rust TCP flow or bypass a non-private TCP proxy.
+    fn fragment_endpoints(packet:&[u8])->Option<(Ipv4Addr,Ipv4Addr)>{
+        if packet.len()<20||packet.len()>65535||packet[0]>>4!=4||packet[9]!=6||
+            usize::from(u16::from_be_bytes([packet[2],packet[3]]))!=packet.len()||packet[8]==0{return None}
+        let h=usize::from(packet[0]&15)*4;
+        if !(20..=60).contains(&h)||h>=packet.len(){return None}
+        let flags=u16::from_be_bytes([packet[6],packet[7]]);
+        if flags&0xc000!=0||flags&0x3fff==0{return None}
+        let offset=usize::from(flags&0x1fff)*8;
+        let n=packet.len()-h;
+        if (flags&0x2000!=0&&n%8!=0)||offset+n>65535-20{return None}
+        let mut sum=packet[..h].chunks_exact(2).map(|w|u32::from(u16::from_be_bytes([w[0],w[1]]))).sum::<u32>();
+        while sum>>16!=0{sum=(sum&65535)+(sum>>16)}
+        if sum!=65535{return None}
+        let mut at=20;
+        while at<h{
+            let kind=packet[at];
+            if kind==0{break}
+            if kind==1{at+=1;continue}
+            if at+1>=h{return None}
+            let len=usize::from(packet[at+1]);
+            if len<2||at+len>h||(offset!=0&&kind&0x80==0){return None}
+            at+=len;
+        }
+        Some((Ipv4Addr::new(packet[12],packet[13],packet[14],packet[15]),
+              Ipv4Addr::new(packet[16],packet[17],packet[18],packet[19])))
+    }
+    pub(super) fn from_client_fragment(self,packet:&[u8])->bool{
+        self.0.is_some_and(|own|Self::fragment_endpoints(packet)
+            .is_some_and(|(src,dst)|src==own&&dst!=own&&Self::in_lan(dst)))
+    }
+    pub(super) fn to_client_fragment(self,packet:&[u8])->bool{
+        self.0.is_some_and(|own|Self::fragment_endpoints(packet)
+            .is_some_and(|(src,dst)|dst==own&&src!=own&&Self::in_lan(src)))
     }
 
     /// Exact validated source and a different address in the dedicated /15.
@@ -83,6 +123,43 @@ mod tests {
         let regular = syn("10.66.53.72:41003","192.0.2.1:8080");
         let regular_wire = ipv4::encode(regular.tuple,regular.segment.marshal(),IpEcn::NOT_ECT,1300).unwrap();
         assert!(owner.local(&regular_wire).unwrap().is_some());
+    }
+
+    #[test]
+    fn h3281_private_fragment_exact_lease_and_no_public_proxy_bypass(){
+        use crate::v4_rust_tcp::client_owner::ClientOwner;
+        fn fragment(src:[u8;4],dst:[u8;4],flags:u16,n:usize)->Vec<u8>{
+            let mut p=vec![0u8;20+n];p[0]=0x45;p[8]=64;p[9]=6;
+            p[2..4].copy_from_slice(&((20+n) as u16).to_be_bytes());
+            p[4..6].copy_from_slice(&123u16.to_be_bytes());
+            p[6..8].copy_from_slice(&flags.to_be_bytes());
+            p[12..16].copy_from_slice(&src);p[16..20].copy_from_slice(&dst);
+            let mut s=p[..20].chunks_exact(2).map(|x|u32::from(u16::from_be_bytes([x[0],x[1]]))).sum::<u32>();
+            while s>>16!=0{s=(s&65535)+(s>>16)}
+            p[10..12].copy_from_slice(&(!(s as u16)).to_be_bytes());p
+        }
+        let own=[10,66,0,2];let peer=[10,67,0,3];let wan=[192,0,2,5];
+        let policy=PrivatePeerTcp::new(own.into(),true);
+        let mut c=ClientOwner::new(1300,1300);c.set_private_peer(policy);
+        let first=fragment(own,peer,0x2000,24);
+        let tail=fragment(peer,own,3,7); // <40 bytes: no TCP header to parse.
+        assert!(policy.from_client_fragment(&first));
+        assert!(policy.to_client_fragment(&tail));
+        assert!(c.local(&first).unwrap().is_none());
+        assert_eq!(c.middle(&tail).unwrap().local,[tail.clone()]);
+        let mut ready=std::collections::VecDeque::from([tail.clone(),tail.clone()]);
+        let (out,n,e)=c.middle_ready_run(&mut ready,32,32);
+        assert_eq!((n,e),(1,0));assert_eq!(out.local,[tail.clone()]);
+        assert!(c.local(&fragment(own,wan,0x2000,24)).is_err());
+        assert!(c.middle(&fragment(wan,own,3,7)).is_err());
+        assert!(c.middle(&fragment(peer,[10,66,0,4],3,7)).is_err());
+        assert!(c.local(&fragment([10,66,0,4],peer,0x2000,24)).is_err());
+        assert!(c.middle(&fragment(peer,own,0x6001,8)).is_err());
+        assert!(c.middle(&fragment(peer,own,0x2001,7)).is_err());
+        assert!(c.middle(&fragment(peer,own,0x1fff,8)).is_err());
+        let mut bad=tail.clone();bad[10]^=1;assert!(c.middle(&bad).is_err());
+        let mut disabled=ClientOwner::new(1300,1300);
+        assert!(disabled.middle(&tail).is_err());assert!(disabled.local(&first).is_err());
     }
 
     #[test]
