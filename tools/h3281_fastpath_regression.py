@@ -554,6 +554,8 @@ def measure(idx,variant,certs):
         row['window_cpu_seconds']={role:(b[role]['ticks']-a[role]['ticks'])/HZ for role in ('server','client')}
         row['window_cpu_s_gib']={role:seconds/(window_bytes/2**30) for role,seconds in row['window_cpu_seconds'].items()}
         row['window_cpu_s_gib']['total']=sum(row['window_cpu_s_gib'].values())
+        row['window_worker_cpu_s_gib']={role:{f"{v['name']}-{tid}":(v['ticks']-a[role]['threads'][tid]['ticks'])/HZ/(window_bytes/2**30) for tid,v in b[role]['threads'].items() if tid in a[role]['threads'] and v['ticks']>=a[role]['threads'][tid]['ticks']} for role in ('server','client')}
+        row['window_worker_cpu_s_gib_scope']='workers present in both actual sampled endpoints; process metric includes all threads'
         row['window_cpu_measured_s']=(b['ns']-a['ns'])/1e9
         row['window_bytes']=window_bytes
         row["physical_groups"]=physical_groups();row["physical_overlap"]=any(set(g).intersection(mask()) and set(g).difference(mask()) for g in physical_groups())
