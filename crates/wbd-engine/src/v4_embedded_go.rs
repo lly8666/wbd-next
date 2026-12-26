@@ -11465,6 +11465,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                             let work=source_turn.work();
                             let age=e.native_health.as_ref().map_or(0,|h|h.local_business_age_ns(now.0));
                             let busy=work!=reclaim_source_work||age<1_500_000_000||
+                                (dual_tcp&&native_tcp_owner.is_none())||
                                 e.native_health.as_ref().is_none_or(|h|h.cold_receipts_pending())||
                                 queued||fec_deadline.is_some()||!tx_pending.is_empty()||!tcp_out.is_empty()||
                                 !local_ready.is_empty()||!jumbo_queue.is_empty()||active_jumbo.is_some()||
