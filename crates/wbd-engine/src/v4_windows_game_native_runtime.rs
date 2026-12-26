@@ -572,6 +572,8 @@ fn game_client_health_clock(at:u64)->HealthClock{
     clock.arm_client_cold_ready(at);
     clock
 }
+#[path="v4_windows_game_sparse_pressure.rs"]
+mod sparse_pressure;
 fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
     group:Arc<Mutex<game::WinGameGroup>>,
     outer:Arc<Mutex<outer::GameOuter>>,
@@ -586,6 +588,10 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
 )->i32{
     let mut id=1u16;
     let mut ready_scheduler=super::native_runtime::NativeReadyScheduler::new("game",small_strict);
+    let mut sparse=sparse_pressure::enabled(small_strict,cfg.fec==1,lanes.len(),
+        std::env::var_os("WBD_H3290_WIN_GAME_SPARSE_PRESSURE").as_deref())
+        .then(sparse_pressure::SparsePressure::default);
+    if sparse.is_some(){eprintln!("H3290_WIN_GAME_SPARSE_START source_limit=existing keys=16 max_shed_per_turn=4");}
     // Resolve once at cold TX start; release defaults to original path.
     let lab_batch=cfg!(feature="winxdp_native_trial") &&
         option_env!("WBD_XDP_PRESSURE_LAB")==Some("1") &&
@@ -769,7 +775,9 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
             match group.lock(){Ok(mut g)=>game::native_game_source_cap(&mut g,source_limit),Err(_)=>return BAD_STAGE}
         }else{source_limit};
         let credit_limited=source_limit<game_source_limit(32,lanes.len(),cfg.fec==1);
+        if let Some(s)=sparse.as_mut(){s.begin(now_ms,credit_limited,source_limit);}
         let mut pressure_overflow=false;
+        let mut pressure_drained=false;
         let mut sources=[[0u8;MAX_IPV4];BATCH];
         let mut lengths=[0usize;BATCH];
         let mut count=0usize;
@@ -780,9 +788,20 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
         loop{
             let room=count<source_limit;
             if !room&&(source_limit==0||captured==BATCH||
-                !(tcp_consumed>0||generated[..count].iter().any(Option::is_some))||
+                !(tcp_consumed>0||generated[..count].iter().any(Option::is_some)||
+                    sparse.as_ref().is_some_and(|s|s.can_scan(now_ms,credit_limited,source_limit)))||
                 !tcp.pressure_scan_allowed(count)){break}
             if c.stop.load(Ordering::Acquire){return OK}
+            if captured<BATCH&&room&&count==0{
+                if let Some(s)=sparse.as_mut(){
+                    if tcp.pressure_deferred().is_some_and(|p|s.can_promote(p,now_ms,credit_limited,source_limit,tcp.sparse_source_work())){
+                        if let Some(p)=tcp.take_sparse_deferred(count,room){
+                            s.promoted(tcp.sparse_source_work());
+                            let len=p.len();sources[count][..len].copy_from_slice(&p);lengths[count]=len;count+=1;continue
+                        }
+                    }
+                }
+            }
             if captured<BATCH{if let Some(p)=tcp.take_priority_deferred(count,room){
                 let len=p.len();sources[count][..len].copy_from_slice(&p);
                 lengths[count]=len;count+=1;continue
@@ -828,7 +847,18 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
                         }
                     }
                     if tcp.local(&bytes[..n]){tcp_consumed+=1;did_work=true;continue}
-                    if !room{
+                    if let Some(s)=sparse.as_mut(){
+                        if !keep{s.observe(&bytes[..n],now_ms);}
+                        let shed=s.shed(&bytes[..n],now_ms,credit_limited,source_limit,room,keep);
+                        if room&&shed{
+                            tcp.note_sparse_room_drop();c.rejected.fetch_add(1,Ordering::Relaxed);did_work=true;continue
+                        }
+                        if !room{
+                            pressure_overflow=true;
+                            if tcp.pressure_source_decided(&bytes[..n],shed){c.rejected.fetch_add(1,Ordering::Relaxed);did_work=true;continue}
+                            break
+                        }
+                    }else if !room{
                         pressure_overflow=true;
                         if tcp.pressure_source(&bytes[..n],&pressure_keys,keep,credit_limited){c.rejected.fetch_add(1,Ordering::Relaxed);did_work=true;continue}
                         break
@@ -838,6 +868,7 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
                 },
                 Ok(ReadResult::NoPacket|ReadResult::EndOfStream)=>{
                     pressure_overflow=false; // drained capture queue
+                    pressure_drained=true;
                     if room{if let Some(p)=tcp.pop_tunnel(){
                         lengths[count]=p.len();generated[count]=Some(p);count+=1;continue
                     }}
@@ -853,6 +884,7 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
             }
         }
         tcp.finish_pressure_turn(pressure_overflow,credit_limited);
+        if let Some(s)=sparse.as_mut(){s.finish(now_ms,pressure_overflow,credit_limited,source_limit,pressure_drained);}
         if count>0{
             let source=|i:usize|generated[i].as_deref().unwrap_or(&sources[i][..lengths[i]]);
             let order=ready_scheduler.order::<BATCH>(count,&source);
@@ -980,6 +1012,16 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
         };
         #[cfg(not(feature="winxdp_native_trial"))]
         let (carrier_credit,completion)=(32,None::<usize>);
+        // A zero FEC source seat must not spin on a Wintun event whose
+        // head cannot be consumed. The original due/receipt turn above
+        // may have released seats without emitting rows: recheck before park.
+        let source_blocked=if cfg.fec==1&&source_limit==0&&carrier_credit>0{
+            let available=match group.lock(){
+                Ok(mut g)=>game::native_game_source_credit(&mut g),Err(_)=>return BAD_STAGE
+            };
+            if available>0{continue}
+            true
+        }else{false};
         let timeout={
             let group=match group.lock(){Ok(g)=>g,Err(_)=>return BAD_STAGE};
             let (now,due)=game::native_game_wait_deadline(&group);
@@ -1014,7 +1056,7 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
         // + <=16 Direct UDP socket FD_READ handles (<64 WAIT_ANY).
         let mut handles=vec![stop.handle(),wake.handle()];
         if let Some(event)=completion{handles.push(event);}
-        else if tcp.can_accept(){handles.push(tun.event());}
+        else if !source_blocked&&tcp.can_accept(){handles.push(tun.event());}
         let base=handles.len();
         let mut tcp_count=0usize;
         let mut udp_count=0usize;

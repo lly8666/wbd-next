@@ -735,6 +735,17 @@ impl GameAdapter{
         if let Some(fec)=self.fec.as_mut(){return fec.source_cap(baseline)}
         baseline
     }
+    // Native Windows only: cap BEFORE Wintun/generated sources are consumed.
+    // Linux retains its established mailbox/source admission contract.
+    #[cfg(all(feature="fec2_product_record",any(target_os="windows",test)))]
+    pub(crate) fn windows_game_fec_source_credit(&mut self,baseline:usize)->usize{
+        let Some(fec)=self.fec.as_mut()else{return baseline};
+        let max_bytes=self.inner_mtu.saturating_add(16);
+        let max_wire=max_bytes.saturating_add(31);
+        let actual=fec.available_source_credit(baseline);
+        if self.tx.staggered(){return actual}
+        self.tx.fresh_source_credit(self.arena.source_credit(actual),max_bytes,max_wire)
+    }
     pub(crate) fn has_game_fec(&self)->bool{
         #[cfg(feature="fec2_product_record")]
         {self.fec.is_some()}

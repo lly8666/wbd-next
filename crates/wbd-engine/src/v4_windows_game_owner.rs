@@ -51,6 +51,12 @@ pub(super) struct WinGameGroup {
     staged:Vec<WinGameStagedRecord>,
     #[cfg(feature="fec2_product_record")]
     pad_npf_records:u64,pad_npf_bytes:u64,
+    #[cfg(feature="fec2_product_record")]
+    source_capacity_turns:u64,
+    #[cfg(feature="fec2_product_record")]
+    source_capacity_zero:u64,
+    #[cfg(feature="fec2_product_record")]
+    source_refused:[u64;4],
 }
 #[repr(C)]
 #[derive(Clone,Copy)]
@@ -133,6 +139,12 @@ pub(super) fn join(
         staged:Vec::with_capacity(16),
         #[cfg(feature="fec2_product_record")]
         pad_npf_records:0,pad_npf_bytes:0,
+        #[cfg(feature="fec2_product_record")]
+        source_capacity_turns:0,
+        #[cfg(feature="fec2_product_record")]
+        source_capacity_zero:0,
+        #[cfg(feature="fec2_product_record")]
+        source_refused:[0;4],
     })));
     Ok(group)
 }
@@ -158,7 +170,13 @@ fn stopped_group(r:&mut Registry,h:u64)->i32{
     // This proves whether the release-linked ISA-L really encoded eligible
     // source blocks; valid tiny/k1 blocks may still fall back to scalar.
     #[cfg(feature="fec2_product_record")]
-    if let Some((tx,_))=game.adapter.game_fec_counters(){
+    if let Some((tx,owner))=game.adapter.game_fec_counters(){
+        eprintln!("H3289_WIN_GAME_SOURCE_STOP capacity_turns={} capacity_zero={} invalid_frame={} offer_capacity={} offer_invalid={} offer_other={} arena_refused={} owner_refused={} submit_refused={} source_not_ready={} parity_offered={} repair_copied={} expired={}",
+            game.source_capacity_turns,game.source_capacity_zero,
+            game.source_refused[0],game.source_refused[1],game.source_refused[2],game.source_refused[3],
+            tx.source_arena_refused,tx.source_owner_refused,tx.source_submit_refused,
+            owner.classes.iter().map(|c|c.source_not_ready).sum::<u64>(),
+            tx.parity_offered,tx.parity_kernel_copied,tx.expired);
         let rx=game.adapter.game_fec_rx_counters().unwrap_or_default();
         eprintln!("M0_WINDOWS_GAME_M4_FEC_BACKEND_READBACK group={} selected={} native_linked={} tx_native_quanta={} tx_scalar_quanta={} rx_native_decodes={} rx_scalar_decodes={}",
             h,
@@ -390,10 +408,19 @@ pub(super) fn native_game_offer_batch(
     if !group.staged.is_empty(){return Err(BAD_STAGE)}
     let mut accepted=0usize;
     for (&payload,id_slot) in frames.iter().zip(ids.iter_mut()){
-        if payload.len()<20||payload.len()>cap||payload[0]>>4!=4||payload[0]&15<5{continue}
+        if payload.len()<20||payload.len()>cap||payload[0]>>4!=4||payload[0]&15<5{
+            group.source_refused[0]+=1;continue
+        }
         group.tick=group.tick.checked_add(1).ok_or(FULL)?;
         let now=game_monotonic_now(group);
-        if let Ok(id)=group.adapter.offer(payload,now){accepted+=1;*id_slot=Some(id.0);}
+        match group.adapter.offer(payload,now){
+            Ok(id)=>{accepted+=1;*id_slot=Some(id.0);}
+            Err(crate::v4_game_lane::Error::Capacity|crate::v4_game_lane::Error::Game(
+                crate::runtime::game_shared::GameError::Capacity|crate::runtime::game_shared::GameError::ByteBudget|
+                crate::runtime::game_shared::GameError::NoLane))=>group.source_refused[1]+=1,
+            Err(crate::v4_game_lane::Error::Invalid)=>group.source_refused[2]+=1,
+            Err(_)=>group.source_refused[3]+=1,
+        }
     }
     let now=game_monotonic_now(group);
     let mut out=Vec::with_capacity(32);
@@ -436,7 +463,17 @@ pub(super) fn native_game_rx_idle_due(group:&WinGameGroup)->Result<Option<u64>,i
 }
 #[cfg(feature="fec2_product_record")]
 pub(super) fn native_game_source_cap(group:&mut WinGameGroup,baseline:usize)->usize{
-    group.adapter.game_fec_source_cap(baseline)
+    let graded=group.adapter.game_fec_source_cap(baseline);
+    let available=group.adapter.windows_game_fec_source_credit(graded);
+    if available<graded{
+        group.source_capacity_turns+=1;
+        if available==0{group.source_capacity_zero+=1;}
+    }
+    available
+}
+#[cfg(feature="fec2_product_record")]
+pub(super) fn native_game_source_credit(group:&mut WinGameGroup)->usize{
+    group.adapter.windows_game_fec_source_credit(1)
 }
 #[cfg(feature="fec2_product_record")]
 pub(super) fn native_game_has_fec(group:&WinGameGroup)->bool{

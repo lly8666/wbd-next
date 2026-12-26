@@ -476,3 +476,21 @@ fn r1_game_r5_open_index_swap_remove_pressure_and_external_loan(){
     drop(loan);
     assert_eq!(arena.report().loaned,0);
 }
+
+#[test]
+fn h3289_win_game_source_credit_bounds_jobs_bytes_and_real_lanes(){
+    let mut a=arena(16);
+    let mut tx=GameTx::new(snap(FlowDirection::Tx,1,&[1,2],128),limits(2,256)).unwrap();
+    assert_eq!(tx.fresh_source_credit(16,64,128),2);
+    assert_eq!(tx.fresh_source_credit(16,64,129),0);
+    for i in 0..2 {
+        tx.offer(input(&mut a,i),0..64,Mode::Game,128,None,MonoNs(0)).unwrap();
+    }
+    assert_eq!(tx.fresh_source_credit(16,64,128),0);
+    assert_eq!(tx.next_packet(),Some(LogicalPacketId(2)));
+    assert_eq!(dispatch_all(&mut tx).len(),4);
+    assert_eq!(tx.fresh_source_credit(16,64,128),2);
+    let mut stagger=GameTx::new(snap(FlowDirection::Tx,1,&[1,2,3,4],128),limits(2,256)).unwrap();
+    stagger.configure_game4_stagger().unwrap();
+    assert_eq!(stagger.fresh_source_credit(16,64,128),16);
+}
