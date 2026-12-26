@@ -190,13 +190,14 @@ impl ServiceTurn{
     pub(crate) fn work(&self)->[u64;3]{self.work}
 }
 
-#[cfg(any(test,all(any(target_os="linux",target_os="android"),feature="m0_v4_embedded_go")))]
+#[cfg(all(any(target_os="linux",target_os="android"),any(feature="m0_v4_embedded_go",test)))]
 #[derive(Clone,Copy,Debug,Default)]
 pub(crate) struct BulkPressureSnapshot{
     pub base_used:usize,pub base_capacity:usize,pub elastic_count:usize,pub base_peak_since_snapshot:usize,
     pub sparse_offered:u64,pub sparse_served:u64,pub sparse_refused:u64,pub sparse_evicted:u64,
     pub sparse_demand:bool,pub pressure_active:bool,
 }
+#[cfg(all(any(target_os="linux",target_os="android"),any(feature="m0_v4_embedded_go",test)))]
 pub(crate) mod mailbox{
     use super::*;
     use std::{collections::{VecDeque,HashMap},sync::{Arc,Mutex,Condvar,atomic::{AtomicBool,AtomicUsize,Ordering},mpsc::{self,TrySendError,TryRecvError,RecvTimeoutError}},time::Duration};
