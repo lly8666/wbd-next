@@ -41,7 +41,7 @@ FIXED_GROUP=os.environ.get("TRIAL_FIXED_GROUP","0")
 assert MODE in ("fixed","auto","off","game2","game4","game2-fec","game4-fec")
 SCHED=os.environ["H3218_PACKET_SCHEDULER"]
 assert SCHED=="flow-fair" and ((GE==20 and MODE=="fixed") or (GE==0 and MODE=="off"))
-assert N in (1,8) and SERVER_CORES==2
+assert N == 1 and SERVER_CORES==2 and DIRECTION=="up" and MODE=="fixed" and GE==20 and CLIENT_A4 in ("0","1")
 assert app.TCP_RATE==0 and "WBD_M0_NATIVE_PACE_MBPS" not in os.environ and "WBD_M0_BBR1_INITIAL_600M" not in os.environ
 assert "WBD_H3227_UPLINK_WIRE_MBIT" not in os.environ and "WBD_H3225_UPLINK_WIRE_MBIT" not in os.environ and "WBD_H3220_UPLINK_WIRE_MBIT" not in os.environ
 assert "WBD_H3221_SPARSE_UDP_ADMISSION" not in os.environ, "default sparse witness must use truly unset environment"
@@ -352,6 +352,7 @@ def measure(idx,variant,certs):
         window=[q for q in samples if a["ns"]<=q["ns"]<=b["ns"]]
         row["window_cpu_intervals"]=cpu_intervals(window);row["window_worker_intervals"]=worker_intervals(window)
         row["physical_groups"]=physical_groups();row["physical_overlap"]=any(set(g).intersection(mask()) and set(g).difference(mask()) for g in physical_groups())
+        assert not row["physical_overlap"] and len(MASK)==4 and len(row["physical_groups"])==4,("H3237 requires four genuine independent core groups",row["physical_groups"],MASK)
         row["window_qdisc"]={}
         for dev in ("rc0","rs0"):
             x=a["qdisc"][dev];y=b["qdisc"][dev];drops=y["drops"]-x["drops"];pkts=y["packets"]-x["packets"]
@@ -408,6 +409,16 @@ def measure(idx,variant,certs):
             row.setdefault("helper_jobs",{})[role]=sum(map(int,re.findall(r'H3154_STOP worker=\S+ jobs=(\d+)',log)))
             row.setdefault("helper_inputs",{})[role]=sum(map(int,re.findall(r'H3154_TCP output_frames=\d+ inputs=(\d+)',log)))
             row.setdefault("pin_count",{})[role]=len(pins)
+            if role=="client":
+                if CLIENT_A4=="1":
+                    assert len(pins)>=1 and row["helper_jobs"][role]>0 and row["helper_inputs"][role]>0,("H3237 no actual client A4 work",row["a4"][role])
+                    assert any("phase=start" in l and "status=pinned" in l for l in row["a4"][role] if "H3207_NATIVE_CLIENT_CPU" in l),row["a4"][role]
+                    for main,helper,actual in (tuple(map(int,p)) for p in pins):assert not any({main,helper}.issubset(set(g)) for g in row["physical_groups"]),pins
+                else:assert not pins and row["helper_jobs"][role]==0 and row["helper_inputs"][role]==0
+            repair=re.findall(r"WBD_H3066_FIXED_REPAIR_STOP planned=(\d+) generated=(\d+) driver_copied=(\d+) expired_pending_jobs=(\d+) expired_flight_rows=(\d+) pressure_jobs=(\d+) stop_flight_rows=(\d+) stop_queued_jobs=(\d+)",log)
+            assert repair,("missing actual Fixed6 repair receipts",role)
+            row.setdefault("actual_repair_receipts",{})[role]=[dict(zip(("planned","generated","copied","expired_pending_jobs","expired_flight_rows","pressure_jobs","stop_flight_rows","stop_queued_jobs"),map(int,v))) for v in repair]
+            assert all(v["planned"]>=v["generated"]>=v["copied"] and v["planned"]>0 for v in row["actual_repair_receipts"][role])
         assert all(v["exact"] for v in results) and all(p.returncode==0 for p in procs[2:] if p.fixture_log.name!="h3218-ping-loaded.log")
         assert all(p.returncode in (0,1) for p in procs[2:] if p.fixture_log.name=="h3218-ping-loaded.log") and 35<=row["ping_loaded"]["sent"]<=41
         assert c.returncode==s.returncode==0 and row["udp_p99"] is not None
