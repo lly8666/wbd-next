@@ -10163,7 +10163,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
             let mut pending_peak=0usize;
             let mut local_write_failed=0u64;
             let mut local_gso_groups=0u64;let mut local_gso_segments=0u64;
-            let h3239_relay_ready=!tx_server_side&&std::env::var_os("WBD_H3239_LOCAL_RELAY_READY").as_deref()==Some(std::ffi::OsStr::new("1"));
+            let h3239_relay_ready=!tx_server_side&&std::env::var_os("WBD_H3239_LOCAL_RELAY_READY").as_deref()==Some(std::ffi::OsStr::new("1"))&&std::env::var_os("WBD_H3218_UPLINK_PRIORITY").as_deref()!=Some(std::ffi::OsStr::new("1"));
             let mut h3239_groups=0u64;let mut h3239_packets=0u64;let mut h3239_bytes=0u64;
             let mut h3239_drive_saved=0u64;let mut h3239_max=0u64;let mut h3239_no_plan=0u64;let mut h3239_fallback=0u64;
             let local_ready_group=native_round_robin&&!tx_server_side&&std::env::var_os("WBD_M0_LOCAL_READY_GROUP").as_deref()!=Some(std::ffi::OsStr::new("0"));

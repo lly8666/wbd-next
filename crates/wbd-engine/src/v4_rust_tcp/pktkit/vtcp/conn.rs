@@ -6711,7 +6711,17 @@ mod tests {
         let ack=server.handle_segment(&second);
         assert!(server.local_relay_ready_room().is_none());
         for p in ack{let a=parse(&p);if a.has_flag(flags::ACK){assert_eq!(a.ack,nxt);}}
-        for (i,p) in wire.iter().enumerate(){if i!=1{server.handle_segment(&parse(p));}}
+        let mut replies=Vec::new();
+        for (i,p) in wire.iter().enumerate(){if i!=1{replies.extend(server.handle_segment(&parse(p)));}}
+        // Initial congestion window can send only two MSS; drive real ACKs
+        // to release the remaining queued application bytes.
+        for _ in 0..8{
+            if server.readable()==4096{break}
+            advance(Duration::from_millis(200));replies.extend(server.tick());
+            let mut more=Vec::new();
+            for p in replies.drain(..){more.extend(client.handle_segment(&parse(&p)));}
+            for p in more{replies.extend(server.handle_segment(&parse(&p)));}
+        }
         assert_eq!(server.readable(),4096);assert_eq!(server.rcv_wnd_bytes(),0);
         assert!(server.local_relay_ready_room().is_none());
         let mut copied=vec![0u8;4096];assert_eq!(server.read(&mut copied),4096);assert_eq!(copied,payload);

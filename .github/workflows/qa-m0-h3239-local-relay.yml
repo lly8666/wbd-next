@@ -1,4 +1,4 @@
-name: H3239 unlimited client relay candidate
+name: H3239 unlimited client relay candidate (zero-window fixture corrected)
 on:
   push:
     branches: [experiment/h3239-local-relay-ready]
