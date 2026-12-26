@@ -167,13 +167,53 @@ def owned_origin():
     assert not checked("ip","-4","route","show","exact",ORIGIN_NET).strip(),"owned origin route remains"
 
 
+def ipv4_fragments_from_pcap(path):
+    """Parse actual offline packet headers, independent of tcpdump's formatting."""
+    raw=path.read_bytes()
+    assert len(raw)>=24,"empty/malformed native PCAP"
+    endian={b"\xd4\xc3\xb2\xa1":"<",b"\xa1\xb2\xc3\xd4":">",b"\x4d\x3c\xb2\xa1":"<",b"\xa1\xb2\x3c\x4d":">"}.get(raw[:4])
+    assert endian is not None,("unknown PCAP format",raw[:4].hex())
+    linktype=struct.unpack_from(endian+"I",raw,20)[0]&0xffff
+    cursor=24;groups={};count=0
+    while cursor<len(raw):
+        assert cursor+16<=len(raw),"truncated PCAP frame header"
+        _,_,incl,original=struct.unpack_from(endian+"IIII",raw,cursor);cursor+=16
+        assert incl<=original and cursor+incl<=len(raw),"truncated native capture"
+        packet=raw[cursor:cursor+incl];cursor+=incl;count+=1
+        if linktype in (101,228):
+            at=0
+        elif linktype==113:
+            if len(packet)<16 or packet[14:16]!=b"\x08\x00":continue
+            at=16
+        elif linktype==276:
+            if len(packet)<20 or packet[:2]!=b"\x08\x00":continue
+            at=20
+        elif linktype==1:
+            if len(packet)<14 or packet[12:14]!=b"\x08\x00":continue
+            at=14
+        elif linktype in (0,108):
+            if len(packet)<4 or int.from_bytes(packet[:4],"little" if linktype==0 else "big")!=2:continue
+            at=4
+        else:
+            raise AssertionError(("unexpected native capture linktype",linktype))
+        ip=packet[at:]
+        if len(ip)<20 or ip[0]>>4!=4 or ip[9]!=17:continue
+        if ip[12:16]!=socket.inet_aton(LINUX) or ip[16:20]!=socket.inet_aton(WIN):continue
+        ihl=(ip[0]&15)*4
+        assert ihl==20 and len(ip)>=ihl,"fixture kernel UDP has unexpected IPv4 options"
+        total,ident,frag=struct.unpack_from("!HHH",ip,2)
+        assert total>=ihl and original>=at+total,(total,original,at)
+        groups.setdefault(ident,[]).append(((frag&0x1fff)*8,"+" if frag&0x2000 else "none",total))
+    return groups,{"linktype":linktype,"captured_frames":count,"pcap_bytes":len(raw)}
+
+
 def sender(token,small,large):
     # Scoped actual kernel capture on the existing server TUN. No packet
     # injection; only small snaplen private test datagrams, no PCAP artifact.
     with tempfile.TemporaryDirectory(prefix="h3281-tun-capture-") as td:
         cap=Path(td)/"tuples.pcap";err=Path(td)/"tcpdump.log"
         with err.open("w") as ef:
-            p=subprocess.Popen(["tcpdump","-i","wbdwl4","-nn","-s","80","-U","-w",str(cap),
+            p=subprocess.Popen(["tcpdump","--immediate-mode","-i","wbdwl4","-nn","-s","80","-U","-w",str(cap),
                 "ip and src host "+LINUX+" and dst host "+WIN+" and ip proto 17"],stdout=subprocess.DEVNULL,stderr=ef)
             try:
                 until=time.monotonic()+5
@@ -185,6 +225,9 @@ def sender(token,small,large):
                     result=json.loads(out.strip().splitlines()[-1])
                     result["native_origin_route"]=route
                 result["native_origin_cleanup"]="PASS"
+                # Preserve actual completed business independently of capture parsing.
+                print(json.dumps({"native_business_before_capture":result}),flush=True)
+                time.sleep(1.5)
             finally:
                 if p.poll() is None:
                     p.send_signal(signal.SIGINT)
@@ -192,13 +235,8 @@ def sender(token,small,large):
                     except subprocess.TimeoutExpired:p.kill();p.wait()
         receipt=err.read_text(errors="replace")
         assert p.returncode==0 and re.search(r"(?m)^0 packets dropped by kernel",receipt),receipt
-        lines=subprocess.check_output(["tcpdump","-nn","-tt","-v","-r",str(cap)],text=True,stderr=subprocess.DEVNULL).splitlines()
-        groups={}
-        for line in lines:
-            m=re.search(r"id (\d+), offset (\d+), flags \[([^]]+)\], proto UDP \(17\), length (\d+)",line)
-            if m:
-                ident,offset,flags,total=m.groups()
-                groups.setdefault(int(ident),[]).append((int(offset),flags,int(total)))
+        groups,capture_meta=ipv4_fragments_from_pcap(cap)
+        print(json.dumps({"native_capture_meta":capture_meta,"kernel_receipt":receipt,"fragment_groups":groups}),flush=True)
         matching=[]
         for ident,rows in groups.items():
             rows=sorted(rows)
@@ -214,6 +252,7 @@ def sender(token,small,large):
         assert len(matching)==1,("real server TUN exact 1472 fragment witness missing/ambiguous",groups)
         result["kernel_tun_df0_1472"]=matching[0]
         result["capture_kernel_drops"]=0
+        result["capture_meta"]=capture_meta
         print(json.dumps(result),flush=True)
 
 
