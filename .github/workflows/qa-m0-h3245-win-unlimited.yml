@@ -15,12 +15,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {mode: normal, order: up-first}
-          - {mode: fixed, order: down-first}
-          - {mode: game2, order: down-first}
-          - {mode: game2-fec, order: up-first}
-          - {mode: game4, order: up-first}
-          - {mode: game4-fec, order: down-first}
+          - {mode: normal, order: down-first}
+          - {mode: fixed, order: up-first}
+          - {mode: auto, order: down-first}
+          - {mode: game4-fec, order: up-first}
     runs-on: windows-2025
     timeout-minutes: 60
     env:
@@ -35,6 +33,7 @@ jobs:
       WBD_H3219_ROUTE_UP: '1'
       WBD_H3220_WIRE_TEST: '1'
       WBD_H3245_UNLIMITED: '1'
+      WBD_H3245_NO_PROBE: '1'
       WBD_H3240_TUN_RX_GSO: '0'
       WBD_H3239_LOCAL_RELAY_READY: '0'
       WBD_CLIENT_PRIORITY: normal
@@ -47,7 +46,6 @@ jobs:
       H2882_LINUX_SOURCE: 1769f1f27cd1254264ccee7cb06d5440a265211b
       WBD_H2881_UNIFIED_SHARED: '1'
       WBD_H2929_DEFAULT_RECOVERY: '1'
-      WBD_M0_ACK_PROBE: '2'
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with: {ref: "${{ env.PRODUCT_SOURCE }}", persist-credentials: false, fetch-depth: 0}
@@ -281,7 +279,9 @@ jobs:
               $log=Get-Content "$d/client.log" -Raw
               if($log -notmatch 'WBD_XDP_RX_READY' -or $log -notmatch 'WBD_XDP_TX_READY' -or $log -notmatch 'WBD_XDP_RX_STOP' -or $log -notmatch 'WBD_XDP_TX_STOP'){throw 'native XDP transport receipt missing'}
               $rows=@(Get-Content "$d/h2955-mixed-result.json" -Raw | ConvertFrom-Json)
-              if($rows.Count -ne 4 -or @($rows | Where-Object {$_.scenario -eq 'weak-up' -and $_.status -eq 'MEASURED'}).Count -ne 2){throw 'normal mixed offer/readback incomplete'}
+              $serverLog=Get-Content "$d/server.log" -Raw
+              if($log -match "WBD_M0_TCP_PROBE_COST|WBD_M0_TCP_OWNER wall_ns=" -or $serverLog -match "WBD_M0_TCP_PROBE_COST|WBD_M0_TCP_OWNER wall_ns="){throw "diagnostic probe still active"}
+              if($rows.Count -ne 2 -or @($rows | Where-Object {$_.scenario -eq 'weak-up' -and $_.status -eq 'MEASURED'}).Count -ne 2){throw 'normal mixed offer/readback incomplete'}
               foreach($row in $rows){
                 if($row.tcp_offer_mbps -ne 0 -or $row.ping.sent -ne 40){throw 'unlimited business/ping receipt absent'}
                 $sampler=Get-Content "$d/h3220-router-1hz-$($row.scenario)-$($row.direction).json" -Raw | ConvertFrom-Json
@@ -308,7 +308,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: h3245-unlimited-${{ matrix.mode }}
+          name: h3245-no-probe-${{ matrix.mode }}
           path: |
             result/pair-*/*-report.json
             result/pair-*/report.json
