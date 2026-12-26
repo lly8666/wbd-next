@@ -4,7 +4,7 @@ UTC 2026-12-26. Exact product source `1769f1f27cd1254264ccee7cb06d5440a265211b`,
 
 * H3239 receives every original packet through existing TCP state, with genuine advertised receive/window/sequence and Middle-room predicates, eligible natural prefix max4, performs payload relay drive once. Original Control/FIN/OOO fallback, ingress credit, actual M4 receipt, FEC and ordering preserved. Incompatible with manual gate, split/client A4 and H3218 priority trial.
 * H3240 only explicitly selected Linux owned-client Normal autoIPv4 VNET source uses CSUM|TSO4, verifies new TUN exclusive ownership, FD/ABI, binding role, complete strict IPv4/TCP/non-GSO TCP/UDP partial checksum normalization and one bounded raw carry, original logical packet/slot accounting and generation/Stop ownership. Unknown unsupported offload metadata immediately produces bounded classified diagnosis and closes logical use rather than silently dropping whole superpackets; caller can cold restart with flag disabled. Existing standard input path untouched. No claims for Android VPN/root hardware, Windows, server or Game.
-* Both flags remain **OFF by default** (`WBD_H3240_TUN_RX_GSO=1` and the H3239 relay opt-in for explicit Linux Normal experiments). Existing H3226 Linux/Android Normal shared-TUN sparse UDP default and H3232 manual gates still unchanged. No static cap, authentication/FEC downgrade or new permanent ingress capacity.
+* Both flags remain **OFF by default** (`WBD_H3240_TUN_RX_GSO=1` and `WBD_H3239_LOCAL_RELAY_READY=1` for explicit Linux Normal experiments). Existing H3226 Linux/Android Normal shared-TUN sparse UDP default and H3232 manual gates still unchanged. No static cap, authentication/FEC downgrade or new permanent ingress capacity.
 
 ## Qualification
 
