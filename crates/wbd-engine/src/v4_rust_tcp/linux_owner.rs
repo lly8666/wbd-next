@@ -5,6 +5,10 @@ use super::{flow::{ClientOutput as FlowOutput,ServerFlow},ipv4::{self,Packet,Tup
 use std::collections::VecDeque;
 use super::pktkit::vtcp::{flags,Segment};
 use std::net::{Ipv4Addr,SocketAddrV4};
+#[path="bulk_pressure.rs"]
+mod bulk_pressure;
+pub(crate) use bulk_pressure::BulkPressureInput;
+use bulk_pressure::{Gate as BulkGate,FlowPressure};
 
 const IN:u32=1; const OUT:u32=4; const ERR:u32=8; const HUP:u32=16; const RDHUP:u32=0x2000;
 const CE:i32=0x80000; const NB:i32=0x800;
@@ -79,7 +83,7 @@ impl OwnerOutput{
     }
 }
 struct Entry{flow:ServerFlow,tuple:Tuple,deadline:Option<Instant>,interest:u32,
-    identity:Option<FlowIdentity>,next_attempt:u64,pending_attempts:VecDeque<AttemptToken>}
+    identity:Option<FlowIdentity>,next_attempt:u64,pending_attempts:VecDeque<AttemptToken>,origin_pressure:FlowPressure}
 
 impl Entry{
     fn deadline(&self)->Option<Instant>{self.flow.next_deadline()}
@@ -218,7 +222,7 @@ impl LinuxRelayGate{
     }
 }
 pub(crate) struct Owner{
-    relay_gate:Option<LinuxRelayGate>,
+    relay_gate:Option<LinuxRelayGate>,bulk_gate:Option<BulkGate>,
     client:Option<ClientOwner>,middle_mtu:u16,private_peer:PrivatePeerTcp,
     ep:OwnedFd,wake:Arc<Wake>,next_id:u64,
     keys:HashMap<Tuple,u64>,flows:HashMap<u64,Entry>,
@@ -262,7 +266,7 @@ impl Owner{
         change(ep.as_raw_fd(),1,wake.fd.as_raw_fd(),0,IN)?;
         let parallel_ack=server&&std::env::var_os("WBD_H3171_ACK_PARALLEL").as_deref()==Some(std::ffi::OsStr::new("1"));
         let budget=server&&std::env::var_os("WBD_H3171_BUDGET").as_deref()==Some(std::ffi::OsStr::new("1"));
-        Ok(Self{relay_gate:None,client:(!server).then(||ClientOwner::new(local_mtu,middle_mtu)),middle_mtu,private_peer:PrivatePeerTcp::default(),ep,wake,next_id:1,keys:HashMap::new(),
+        Ok(Self{relay_gate:None,bulk_gate:None,client:(!server).then(||ClientOwner::new(local_mtu,middle_mtu)),middle_mtu,private_peer:PrivatePeerTcp::default(),ep,wake,next_id:1,keys:HashMap::new(),
             flows:HashMap::new(),deadlines:BTreeSet::new(),scratch:vec![0;65536],
             local_in:Default::default(),local_out:Default::default(),middle_in:Default::default(),middle_out:Default::default(),
             probe_next:crate::v4_rust_tcp::m0_ack_probe_enabled().then(Instant::now),
@@ -284,6 +288,33 @@ impl Owner{
     }
     pub(crate) fn refresh_linux_relay_gate(&mut self){
         if let (Some(gate),Some(client))=(self.relay_gate.as_mut(),self.client.as_mut()){gate.refresh(client);}
+    }
+    // H3288 is cold enabled exclusively by the authenticated Normal server
+    // small-strict fixture. No secondary/logical parallel owner policy.
+    pub(crate) fn configure_bulk_pressure(&mut self,enabled:bool)->io::Result<bool>{
+        let enabled=enabled&&cfg!(target_os="linux")&&self.client.is_none()&&self.secondary.is_none()&&!self.parallel_ack&&!self.budget;
+        if enabled==self.bulk_gate.is_some(){return Ok(enabled)}
+        if enabled{self.bulk_gate=Some(BulkGate::new(Instant::now(),self.middle_mtu));}
+        else{self.bulk_gate=None;self.refresh_bulk_interests()?;}
+        Ok(enabled)
+    }
+    pub(crate) fn bulk_pressure_sample_due(&self,now:Instant)->bool{self.bulk_gate.as_ref().is_some_and(|g|g.due(now))}
+    pub(crate) fn bulk_pressure_deadline(&self)->Option<Instant>{self.bulk_gate.as_ref().and_then(|g|g.deadline())}
+    pub(crate) fn bulk_pressure_update(&mut self,now:Instant,sample:BulkPressureInput)->io::Result<()>{
+        let changed=self.bulk_gate.as_mut().is_some_and(|g|{let changed=g.observe(now,sample);g.refill(now)||changed});
+        if changed{self.refresh_bulk_interests()?;}
+        Ok(())
+    }
+    fn refresh_bulk_interests(&mut self)->io::Result<()>{
+        // Only existing established origin-read interests, only on gate
+        // transitions/refill/exhaustion. No new polling queue or per-flow timer.
+        let ids:Vec<_>=self.flows.iter().filter(|(_,e)|e.flow.bulk_origin_eligible()).map(|(&id,_)|id).collect();
+        for id in ids{self.refresh(id)?;}
+        Ok(())
+    }
+    pub(crate) fn bulk_pressure_service(&mut self,now:Instant)->io::Result<()>{
+        if self.bulk_gate.as_mut().is_some_and(|g|g.refill(now)){self.refresh_bulk_interests()?;}
+        Ok(())
     }
     // Cold attach only, for authenticated Normal Linux server. Both lanes
     // keep this same logical epoch across physical generation handoff.
@@ -326,7 +357,7 @@ impl Owner{
     fn insert(&mut self,tuple:Tuple,flow:ServerFlow)->io::Result<()>{
         let id=self.next_id;self.next_id+=self.id_stride;
         self.keys.insert(tuple,id);
-        self.flows.insert(id,Entry{flow,tuple,deadline:None,interest:0,identity:self.token_epoch.map(|epoch|FlowIdentity{epoch,shard:self.shard_index,incarnation:id}),next_attempt:1,pending_attempts:VecDeque::new()});
+        self.flows.insert(id,Entry{flow,tuple,deadline:None,interest:0,identity:self.token_epoch.map(|epoch|FlowIdentity{epoch,shard:self.shard_index,incarnation:id}),next_attempt:1,pending_attempts:VecDeque::new(),origin_pressure:FlowPressure::default()});
         if self.secondary.is_some(){self.shard_flows_peak[0]=self.shard_flows_peak[0].max(self.flows.len());}
         self.refresh(id)
     }
@@ -352,7 +383,8 @@ impl Owner{
             if let Some(d)=next{self.deadlines.insert((d,id));}e.deadline=next;
         }
         {let f=&e.flow;
-            let i=f.interest();
+            let read_room=!f.bulk_origin_eligible()||self.bulk_gate.as_ref().is_none_or(|g|g.room(e.origin_pressure)!=0);
+            let i=f.interest_with_origin_room(read_room);
             let next=(if i.read{IN|RDHUP}else{0})|(if i.write{OUT}else{0});
             if next!=e.interest{
                 let op=if e.interest==0{1}else if next==0{2}else{3};
@@ -858,6 +890,7 @@ impl Owner{
         self.finish_middle_turn()?;
         let now=Instant::now();
         let deadline=self.client.as_ref().and_then(ClientOwner::next_deadline).or_else(||self.deadlines.first().map(|(d,_)|*d));
+        let deadline=deadline.into_iter().chain(self.bulk_pressure_deadline()).min();
         if self.parity&&self.client.is_some()&&wait.is_zero()&&deadline.is_none_or(|d|d>now){return Ok(ClientOutput::default());}
         let wait=deadline.map_or(wait,|d|wait.min(d.saturating_duration_since(now)));
         if !wait.is_zero(){
@@ -879,6 +912,7 @@ impl Owner{
         self.ready_turn_limited_mode(timers,ready_limit,timer_limit,due_limit,false)
     }
     fn ready_turn_limited_mode(&mut self,timers:bool,ready_limit:usize,timer_limit:usize,due_limit:usize,fenced:bool)->io::Result<ClientOutput>{
+        self.bulk_pressure_service(Instant::now())?;
         let mut events=[Event{events:0,token:0};32];
         let n=unsafe{epoll_wait(self.ep.as_raw_fd(),events.as_mut_ptr(),due_limit as i32,0)};
         if n<0{
@@ -898,6 +932,13 @@ impl Owner{
         }
         let mut out=ClientOutput::default();
         if ready_limit<64{self.budget_turns+=1;}
+        // Rotate only already-ready epoll entries under active admission.
+        // No per-flow queue, no synthetic socket readiness, no control reorder.
+        let mut ordered=[Event{events:0,token:0};32];
+        let events=if let Some(g)=self.bulk_gate.as_ref().filter(|g|g.active()&&events.len()<=32){
+            let last=g.last_id();let slice=&mut ordered[..events.len()];slice.copy_from_slice(events);
+            slice.sort_unstable_by_key(|e|{let id=e.token;(id!=0,id<=last,id)});&*slice
+        }else{events};
         for ev in events{
             let id=ev.token;let bits=ev.events;
             if id==0{self.wake.clear();if self.id_stride==2{self.shard_wake_only+=1;}continue}
@@ -910,8 +951,21 @@ impl Owner{
             if fenced{self.fence_epoll_served+=1;}
             if self.id_stride==2{self.shard_actual_ready+=1;}
             let f=&mut e.flow;
-            let packets=f.on_socket_ready(bits&(IN|RDHUP|HUP|ERR)!=0,bits&(OUT|HUP|ERR)!=0,bits&(ERR|HUP)!=0,&mut self.scratch)?;e.append_output(&mut out,packets)?;
+            let readable=bits&(IN|RDHUP|HUP|ERR)!=0;
+            let writable=bits&(OUT|HUP|ERR)!=0;
+            let error=bits&(ERR|HUP)!=0;
+            let (packets,exhausted)=if let Some(g)=self.bulk_gate.as_mut(){
+                let eligible=f.bulk_origin_eligible();
+                let room=if eligible{g.room(e.origin_pressure)}else{usize::MAX};
+                if eligible&&bits&IN!=0&&room==0{g.blocked();}
+                let mut accepted=0;
+                let packets=f.on_socket_ready_with_origin_room(readable,writable,error,&mut self.scratch,room,&mut accepted)?;
+                let exhausted=g.read(id,&mut e.origin_pressure,accepted,eligible);
+                (packets,exhausted)
+            }else{(f.on_socket_ready(readable,writable,error,&mut self.scratch)?,false)};
+            e.append_output(&mut out,packets)?;
             self.refresh(id)?;
+            if exhausted{self.refresh_bulk_interests()?;}
             if self.parity&&out.tunnel.len()+out.local.len()>=ready_limit{
                 if ready_limit<64&&out.tunnel.len()+out.local.len()<64{self.budget_early+=1;}break;
             }

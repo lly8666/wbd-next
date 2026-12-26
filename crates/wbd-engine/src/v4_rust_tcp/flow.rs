@@ -459,13 +459,17 @@ impl ServerFlow {
     }
     pub(crate) fn tuple(&self) -> Tuple { self.middle.tuple.reverse() }
     pub(crate) fn socket(&self) -> &TcpStream { &self.stream }
-    pub(crate) fn interest(&self) -> Interest {
+    pub(crate) fn interest(&self) -> Interest { self.interest_with_origin_room(true) }
+    pub(crate) fn interest_with_origin_room(&self,origin_room:bool) -> Interest {
         if self.middle.conn.is_closed() { return Interest { read: false, write: false } }
         if !self.connected { return Interest { read: false, write: true } }
         Interest {
-            read: !self.origin_eof && self.middle.conn.relay_send_available() != 0,
+            read: !self.origin_eof && origin_room && self.middle.conn.relay_send_available() != 0,
             write: !self.origin_write_closed && self.middle.conn.readable() != 0,
         }
+    }
+    pub(crate) fn bulk_origin_eligible(&self)->bool{
+        self.connected&&!self.origin_eof&&matches!(self.middle.conn.state(),super::pktkit::vtcp::State::Established|super::pktkit::vtcp::State::CloseWait)
     }
     pub(crate) fn middle_edt_rate(&self,seq:u32,len:u32)->Option<(u64,Option<Instant>)>{
         self.middle.conn.native_edt_rate(seq,len)
@@ -525,6 +529,12 @@ impl ServerFlow {
     pub(crate) fn on_socket_ready(
         &mut self, readable: bool, writable: bool, error_ready: bool, scratch: &mut [u8],
     ) -> io::Result<Packets> {
+        self.on_socket_ready_with_origin_room(readable,writable,error_ready,scratch,TURN_BYTES,&mut 0)
+    }
+    pub(crate) fn on_socket_ready_with_origin_room(
+        &mut self, readable: bool, writable: bool, error_ready: bool, scratch: &mut [u8],
+        origin_room:usize,accepted:&mut usize,
+    ) -> io::Result<Packets> {
         self.middle.conn.begin_native_turn();let mut out = Vec::new();
         if self.middle.conn.is_closed() { return Ok(out) }
         // Linux epoll reports EPOLLERR independently of its interest mask.
@@ -563,7 +573,7 @@ impl ServerFlow {
         }
         self.finish_write(&mut out)?;
         if readable && !self.origin_eof && !self.middle.conn.is_closed() {
-            let mut budget = TURN_BYTES;
+            let mut budget = TURN_BYTES.min(origin_room);
             while budget != 0 {
                 let n = self.middle.conn.relay_send_available().min(budget).min(scratch.len());
                 if n == 0 { break }
@@ -575,8 +585,9 @@ impl ServerFlow {
                         break
                     }
                     Ok(n) => {
-                        let (accepted, packets) = self.middle.conn.write(&scratch[..n]);
-                        assert_eq!(accepted, n);
+                        let (written, packets) = self.middle.conn.write(&scratch[..n]);
+                        assert_eq!(written, n);
+                        *accepted=accepted.saturating_add(n);
                         self.middle.emit(packets, &mut out)?;
                         budget -= n;
                     }
@@ -661,6 +672,47 @@ mod tests {
         assert_eq!(advertised(&base.local[0]),1335);
         assert_eq!(advertised(&b.local[0]),1323);
         assert_eq!(advertised(&b.tunnel[0]),1335);
+    }
+    #[test]
+    fn h3288_origin_credit_only_reads_new_data_and_keeps_reverse_write_fin(){
+        let listener=TcpListener::bind("127.0.0.1:0").unwrap();
+        let SocketAddr::V4(dst)=listener.local_addr().unwrap()else{panic!()};
+        let tuple=Tuple{src:"10.66.0.2:40207".parse().unwrap(),dst};
+        let mut app=Endpoint::new(tuple,1280,CongestionKind::Cubic,false).unwrap();
+        let mut syn=Vec::new();app.open(&mut syn).unwrap();
+        let (mut client,out)=ClientFlow::open(&parse(&syn[0]),1280,1100).unwrap();
+        let (mut server,reverse_syn)=ServerFlow::open(&parse(&out.tunnel[0]),1100).unwrap();
+        let (mut origin,_)=listener.accept().unwrap();
+        origin.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+        let mut scratch=[0;65536];
+        let ready=server.on_socket_ready(false,true,true,&mut scratch).unwrap();
+        let mut q=std::collections::VecDeque::new();
+        q.extend(out.local.into_iter().map(|p|(Leg::Local,p)));
+        q.extend(reverse_syn.into_iter().chain(ready).map(|p|(Leg::Down,p)));
+        pump(&mut app,&mut client,&mut server,q);
+        assert!(server.bulk_origin_eligible());
+        app.conn.begin_native_turn();
+        let request=b"request still reaches origin while down bulk gated";
+        let (n,data)=app.conn.write(request);assert_eq!(n,request.len());
+        let mut wire=Vec::new();app.emit(data,&mut wire).unwrap();
+        pump(&mut app,&mut client,&mut server,wire.into_iter().map(|p|(Leg::App,p)).collect());
+        let reply=b"actual origin payload, then real EOF";
+        origin.write_all(reply).unwrap();origin.shutdown(Shutdown::Write).unwrap();
+        let i=server.interest_with_origin_room(false);assert!(!i.read&&i.write);
+        let mut accepted=0;
+        let packets=server.on_socket_ready_with_origin_room(true,true,false,&mut scratch,0,&mut accepted).unwrap();
+        assert_eq!(accepted,0);assert!(!server.origin_eof);
+        pump(&mut app,&mut client,&mut server,packets.into_iter().map(|p|(Leg::Down,p)).collect());
+        let mut got=vec![0;request.len()];origin.read_exact(&mut got).unwrap();assert_eq!(got,request);
+        assert!(server.interest_with_origin_room(true).read);
+        let packets=server.on_socket_ready_with_origin_room(true,false,false,&mut scratch,7,&mut accepted).unwrap();
+        assert_eq!(accepted,7);assert!(!server.origin_eof);
+        pump(&mut app,&mut client,&mut server,packets.into_iter().map(|p|(Leg::Down,p)).collect());
+        let packets=server.on_socket_ready_with_origin_room(true,false,false,&mut scratch,65536,&mut accepted).unwrap();
+        assert_eq!(accepted,reply.len());assert!(server.origin_eof);
+        pump(&mut app,&mut client,&mut server,packets.into_iter().map(|p|(Leg::Down,p)).collect());
+        let mut got=vec![0;reply.len()];assert_eq!(app.conn.read(&mut got),reply.len());assert_eq!(got,reply);
+        assert!(app.conn.fin_received());assert!(!app.conn.abnormal_end());
     }
     #[test]
     fn dual_leg_wire_and_real_nonblocking_origin_bidirectional() {
