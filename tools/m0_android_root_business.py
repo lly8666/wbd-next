@@ -16,7 +16,7 @@ import tempfile
 import zipfile
 
 from m0_android_root_fixture import CLIENT4, CLIENT6, ORIGIN, ORIGIN4, SERVER, SERVER4, SERVER6
-from m0_android_root_fixture import SERIAL, adb, call, guest, ns, run, wait_for
+from m0_android_root_fixture import SERIAL, adb, call, guest, ns, run, wait_for, h3261_scope
 from m0_outer_listen_linux import NAME as TLS_NAME, keys
 
 LEASES="10.66.0.128/25"
@@ -82,7 +82,7 @@ def build_traffic_apk(tmp,package=TRAFFIC_PKG):
     classes.mkdir()
     dex.mkdir()
     run("javac","--release","8","-cp",android,"-d",classes,
-        HERE/"m0_android_root_traffic.java",HERE/"m0_android_root_dns_audit.java",
+        HERE/"m0_android_root_traffic.java",HERE/"H3246Mixed.java",HERE/"m0_android_root_dns_audit.java",
         HERE/"m0_android_root_owned_https.java", HERE/"m0_android_root_dns_v6.java",
         HERE/"m0_android_root_ipv6_privacy.java")
     run(bt/"d8","--min-api","26","--lib",android,"--output",dex,*classes.rglob("*.class"))
@@ -384,6 +384,15 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net,r
                  os.environ.get("WBD_ANDROID_ARTIFACT_SOURCE")==os.environ.get("GITHUB_SHA"))
             optimization=["WBD_H3206_CHECKSUM_RX=1","WBD_H3206_CHECKSUM_INNER=1","WBD_H3206_ELASTIC_ALL_SHARED=1","WBD_H3188_ELASTIC_RESERVE=32"] if opt else []
             client_optimization=optimization+(["WBD_H3207_A4_CLIENT=1"] if opt and not game else [])
+            if h3261_scope():
+                arm=os.environ["H3261_ARM"]
+                assert arm in ("default","echo0","raw0")
+                if arm=="echo0":
+                    assert not game
+                    optimization.append("WBD_H3247_ECHO_READY=0");client_optimization.append("WBD_H3247_ECHO_READY=0")
+                if arm=="raw0":
+                    assert profile=="normal4"
+                    client_optimization.append("WBD_H3257_OFF_PARTIAL_REOBSERVE=0")
             phase("WAIT_ORIGINAL_SERVER")
             server=subprocess.Popen(["sudo","-n","ip","netns","exec",SERVER,
                 "env","LD_LIBRARY_PATH="+str(linux),*optimization,str(linux/"wbd-v4-server"),
@@ -465,6 +474,27 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net,r
             else:
                 assert "V4_PUBLIC_ANDROID_UID_ROUTE_INSTALLED" in running,running[-3200:]
                 owned_route=next(l for l in running.splitlines() if "V4_PUBLIC_ANDROID_UID_ROUTE_INSTALLED" in l)
+            if h3261_scope():
+                # Read only the named non-secret experiment selectors from the
+                # actual guest PID, not the arbitrary process environment.
+                pid=guest("cat",guest_dir+"/pid").strip()
+                assert pid.isdecimal()
+                selected_keys=("WBD_H3247_ECHO_READY","WBD_H3257_OFF_PARTIAL_REOBSERVE","WBD_H3221_SPARSE_UDP_ADMISSION",
+                               "WBD_H3188_ELASTIC_RESERVE","WBD_M0_ACK_PROBE","WBD_H3227_UPLINK_WIRE_MBIT","WBD_H3220_UPLINK_WIRE_MBIT")
+                path="/proc/"+pid+"/environ"
+                query="test -r "+path+" || exit 43; envlines=$(tr '\\000' '\\n' < "+path+") || exit 44; printf '%s\\n' \"$envlines\" | grep -E '^("+("|".join(selected_keys))+")=' || true; printf 'H3261_ENV_READ_OK\\n'"
+                actual=guest("sh","-c",query)
+                assert actual.splitlines()[-1]=="H3261_ENV_READ_OK",actual
+                observed=dict(l.split("=",1) for l in actual.splitlines()[:-1] if "=" in l)
+                arm=os.environ["H3261_ARM"]
+                expected=({"WBD_H3247_ECHO_READY":"0"} if arm=="echo0" else {"WBD_H3257_OFF_PARTIAL_REOBSERVE":"0"} if arm=="raw0" else {})
+                assert observed==expected,(arm,observed,expected)
+                # The Linux server child inherits host environment only when
+                # explicitly passed; the workflow clears all relevant knobs.
+                server_selected={k:v for k,v in os.environ.items() if k in selected_keys}
+                server_selected.update(dict(x.split("=",1) for x in optimization if "=" in x and x.split("=",1)[0] in selected_keys))
+                assert server_selected==({"WBD_H3247_ECHO_READY":"0"} if arm=="echo0" else {}),(arm,server_selected)
+                (out/"h3261-selector.json").write_text(json.dumps(dict(arm=arm,client_pid=pid,client=observed,server_launch=server_selected,keys=list(selected_keys))))
             failure=None
             owned_table=None
             if diagnose:
@@ -475,6 +505,10 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net,r
             try:
                 phase("ORDINARY_APPLICATION_EXCHANGE")
                 outcome=route_case.exchange(out,lease,inner-28) if route_case else app_exchange(out,lease,inner-28,net,foreground=foreground)
+                h3246_run=(os.environ.get("GITHUB_ACTIONS")=="true" and os.environ.get("GITHUB_REF")=="refs/heads/experiment/h3246-android-unlimited" and os.environ.get("GITHUB_WORKFLOW")=="H3246 actual Android unlimited mixed qualification" and os.environ.get("WBD_ANDROID_ARTIFACT_SOURCE")=="1769f1f27cd1254264ccee7cb06d5440a265211b" and os.environ.get("WBD_H3246_MIXED")=="1")
+                if h3246_run or h3261_scope():
+                    from h3246_android_mixed import qualify
+                    qualify(out,lease,net,server,guest_dir,adb=adb,guest=guest,wait_for=wait_for,instrumentation_fields=instrumentation_fields,traffic_class=TRAFFIC_CLASS,origin_ns=ORIGIN)
                 if connected_dns:
                     dns_rules["connected"]=connected_dns.rule_snapshot(out,"connected")
                     connected["connected"]=connected_dns.exchange(out,profile,"connected",net["uid"],lease=lease)

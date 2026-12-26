@@ -3506,7 +3506,14 @@ pub extern "C" fn wbd_m0_embedded_go_game_group_shared_tun_bind(
     let generation=(group>>32) as u32;
     let inbox_slots=shared_tun_product_inbox_slots();
     eprintln!("M0_PLAN029_NATIVE_INBOX_BOUND role={} generation={} slots={} probe_only=0 flow_fair=1",if g.server{"server"}else{"client"},generation,inbox_slots);
-    let elastic_extra=h3206_shared_elastic_reserve(h3254_game_shared_default(g.handles.len(),g.server,cfg!(target_os="linux")));
+    // The authenticated Game FEC adapter is installed before this cold bind.
+    // Only inspect it for the Linux Game4 client; no data-path mutex or
+    // requested/env profile inference. Game4 Off keeps the original 128.
+    let actual_game_fec=if cfg!(target_os="linux")&&!g.server&&g.handles.len()==4{
+        let Ok(adapter)=g.adapter.lock()else{return BAD_STAGE};
+        adapter.has_game_fec()
+    }else{false};
+    let elastic_extra=h3206_shared_elastic_reserve(h3254_game_shared_default(g.handles.len(),g.server,cfg!(target_os="linux"),actual_game_fec));
     let priority=!g.server&&std::env::var_os("WBD_H3218_UPLINK_PRIORITY").as_deref()==Some(std::ffi::OsStr::new("1"));
     let sparse=!g.server&&std::env::var_os("WBD_H3221_SPARSE_UDP_ADMISSION").as_deref()==Some(std::ffi::OsStr::new("1"));
     let (sender,receiver)=if priority||sparse{
@@ -6182,32 +6189,37 @@ fn h3205_elastic_reserve(eligible:bool,platform:bool,value:Option<&std::ffi::OsS
 // H3212: measured Normal shared-TUN uplink and downlink improvement plus
 // exact Android native qualification permits the same default on both ends.
 // H3254: real no-probe Game2 allows the default reserve on both Linux
-// shared-TUN roles; Game4 upload protection only. Game4 server remains
-// explicit after the measured slower-runner downlink CPU/throughput tradeoff.
+// shared-TUN roles; H3261 narrows Game4 to the client with ACTUAL installed
+// authenticated fixed FEC. Off did not benefit in the no-probe guard.
+// Game4 server remains explicit after the measured downlink tradeoff.
 // Android Game and other scopes retain original explicit all-shared behavior.
-fn h3254_game_shared_default(lanes:usize,server:bool,linux:bool)->bool{
-    linux&&(lanes==2||lanes==4&&!server)
+fn h3254_game_shared_default(lanes:usize,server:bool,linux:bool,actual_game_fec:bool)->bool{
+    linux&&(lanes==2||lanes==4&&!server&&actual_game_fec)
 }
 #[cfg(test)]
 #[test]
 fn h3254_game_reserve_role_lane_and_platform_scope(){
     use std::ffi::OsStr;
-    assert!(h3254_game_shared_default(2,false,true));
-    assert!(h3254_game_shared_default(2,true,true));
-    assert!(h3254_game_shared_default(4,false,true));
-    assert!(!h3254_game_shared_default(4,true,true));
-    for server in [false,true]{
-        assert!(!h3254_game_shared_default(3,server,true));
-        assert!(!h3254_game_shared_default(2,server,false));
-        assert!(!h3254_game_shared_default(4,server,false));
+    for fixed in [false,true]{
+        assert!(h3254_game_shared_default(2,false,true,fixed));
+        assert!(h3254_game_shared_default(2,true,true,fixed));
+        assert!(!h3254_game_shared_default(4,true,true,fixed));
+        for server in [false,true]{
+            assert!(!h3254_game_shared_default(3,server,true,fixed));
+            assert!(!h3254_game_shared_default(2,server,false,fixed));
+            assert!(!h3254_game_shared_default(4,server,false,fixed));
+        }
     }
-    let eligible=h3254_game_shared_default(4,false,true);
+    assert!(h3254_game_shared_default(4,false,true,true));
+    assert!(!h3254_game_shared_default(4,false,true,false));
+    let eligible=h3254_game_shared_default(4,false,true,true);
     assert_eq!(h3212_elastic_scope(eligible,true,false,None),32);
     for (value,wanted) in [("0",0),("32",32),("64",64),("128",128)]{
         assert_eq!(h3212_elastic_scope(eligible,true,false,Some(OsStr::new(value))),wanted);
     }
-    assert_eq!(h3212_elastic_scope(h3254_game_shared_default(4,true,true),true,false,None),0);
-    assert_eq!(h3212_elastic_scope(h3254_game_shared_default(4,true,true),true,true,None),32);
+    assert_eq!(h3212_elastic_scope(h3254_game_shared_default(4,true,true,true),true,false,None),0);
+    assert_eq!(h3212_elastic_scope(h3254_game_shared_default(4,true,true,true),true,true,None),32);
+    assert_eq!(h3212_elastic_scope(h3254_game_shared_default(4,false,true,false),true,false,None),0);
 }
 fn h3212_elastic_scope(qualified_default:bool,platform:bool,all:bool,value:Option<&std::ffi::OsStr>)->usize{
     h3205_elastic_reserve(qualified_default||all,platform,value)
