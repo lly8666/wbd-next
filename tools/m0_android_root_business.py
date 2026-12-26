@@ -385,7 +385,7 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net,r
             optimization=["WBD_H3206_CHECKSUM_RX=1","WBD_H3206_CHECKSUM_INNER=1","WBD_H3206_ELASTIC_ALL_SHARED=1","WBD_H3188_ELASTIC_RESERVE=32"] if opt else []
             client_optimization=optimization+(["WBD_H3207_A4_CLIENT=1"] if opt and not game else [])
             sparse_qual=(os.environ.get("GITHUB_ACTIONS")=="true" and
-                         os.environ.get("GITHUB_REF")=="refs/heads/experiment/h3226-sparse-udp" and
+                         os.environ.get("GITHUB_REF")=="refs/heads/experiment/h3226-android-fixed-settle" and
                          os.environ.get("GITHUB_WORKFLOW")=="H3226 frozen Android sparse UDP actual qualification" and
                          os.environ.get("WBD_ANDROID_ARTIFACT_SOURCE")=="35c9852f239c2e6dd78986fae303d86a490a4e53" and
                          os.environ.get("WBD_H3226_ANDROID_QUAL")=="1")
