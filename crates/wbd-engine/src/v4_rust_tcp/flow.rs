@@ -241,15 +241,16 @@ impl ClientFlow {
         self.local.conn.m0_probe("client-local",id,wall_ns);
         self.middle.conn.m0_probe("client-middle",id,wall_ns);
     }
-    pub(super) fn h3262_snapshot(&self)->(u64,bool,bool,Option<u64>){
+    pub(super) fn h3262_snapshot(&self)->(u64,bool,bool,bool,Option<u64>){
         let (acked,pending,inflight,mss,srtt,minrtt,app)=self.middle.conn.h3262_uplink_snapshot();
         let established=self.middle.conn.state()==super::pktkit::vtcp::State::Established;
-        let demand=established&&(self.local.conn.readable()>=mss as usize*4||pending>=mss as usize*4||
+        let queued=established&&(self.local.conn.readable()>=mss as usize*4||pending>=mss as usize*4);
+        let demand=established&&(queued||
             (inflight>=mss.saturating_mul(8)&&app==Some(false)));
         let eligible=demand&&inflight>=mss.saturating_mul(4)&&app==Some(false);
         let excess=match (srtt,minrtt){(Some(s),Some(m)) if m!=0=>Some((s.saturating_sub(m),25_000u64.max(m/4))),_=>None};
         let elevated=excess.and_then(|(delta,limit)| (delta>limit).then_some(delta));
-        (acked,demand,eligible&&excess.is_some(),elevated)
+        (acked,demand,eligible&&excess.is_some(),queued&&inflight>=mss.saturating_mul(4)&&excess.is_some(),elevated)
     }
     pub(super) fn enable_uplink_observe(&mut self){self.uplink_observe=Some(UplinkObservation::default());}
     pub(super) fn uplink_sample(&mut self,now:Instant)->Option<UplinkSample>{
