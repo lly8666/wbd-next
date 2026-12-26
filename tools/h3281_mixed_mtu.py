@@ -205,10 +205,14 @@ def runner(root,out,sha,mode,strict):
         for n in under:
             pair("hub",n,"h"+n,"uplink")
             call("hub","ip","link","set","h"+n,"master","br-lab")
+            call("hub","ip","link","set","h"+n,"up")
             # Keep physical fixture at >=1460; explicit per-lease outer request
             # is the experimental variable, not lossy L2 bridge port oversize.
             call(n,"ip","addr","add",under[n]+"/24","dev","uplink")
             call(n,"iptables","-A","OUTPUT","-o","uplink","-s",under[n],"-p","tcp","--sport",str(ports[n])+":"+str(ports[n]+31),"--tcp-flags","RST","RST","-j","DROP")
+        r["underlay_bridge"]=call("hub","bridge","link","show").stdout
+        r["underlay_ping"]={n:call(n,"ping","-4","-n","-c","1","-W","2",under["s"]).stdout for n in "abc"}
+        for n in ("s","a","b","c"):capture("cold-"+n,n,"uplink","arp or ip")
         pair("s","o","lan","origin")
         for n,dev,ip in (("s","lan",GATE),("o","origin",HOST)):
             call(n,"ip","link","set",dev,"mtu",2000);call(n,"ip","addr","add",ip+"/24","dev",dev)
@@ -224,7 +228,7 @@ def runner(root,out,sha,mode,strict):
         call("s",root/"wbd-v4-server","--init-route-key-file",secret/"route.hex")
         start("server","s",root/"wbd-v4-server","--raw-interface","uplink","--local-ip",under["s"],"--local-port",443,
               "--tun-name",tun["s"],"--tun-ipv4",GW+"/24","--lease-pool","10.66.0.128/25","--users-file",secret/"users.json",
-              "--tls-cert",secret/"cert.pem","--tls-key",secret/"key.pem","--outer-mtu",1460,*common)
+              "--tls-cert",secret/"cert.pem","--tls-key",secret/"key.pem","--outer-mtu",1460,"--full-cone=false",*common)
         wait("server","V4_PUBLIC_GAME_MULTI_SERVER_READY role=server" if mode.startswith("game") else "V4_PUBLIC_MULTI_SERVER_READY role=server")
         active={n:connect(n,0) for n in "abc"}
         assert len(set(addr.values()))==3 and caps["a"]>caps["b"]>caps["c"],(addr,caps)
@@ -264,7 +268,7 @@ def runner(root,out,sha,mode,strict):
         if isinstance(e,sp.CalledProcessError):r["stderr"]=e.stderr;r["stdout"]=e.stdout
     finally:
         for key in list(procs):
-            if key.startswith("cap-"):stop(key,True)
+            if key.startswith(("cap-","cold-")):stop(key,True)
         if r.get("phase")=="complete":
             try:validate_packets(out,r)
             except Exception as e:r["errors"].append("pcap qualification: "+repr(e))
