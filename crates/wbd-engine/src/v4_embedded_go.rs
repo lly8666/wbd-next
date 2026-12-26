@@ -3516,7 +3516,16 @@ pub extern "C" fn wbd_m0_embedded_go_game_group_shared_tun_bind(
     let elastic_extra=h3206_shared_elastic_reserve(h3254_game_shared_default(g.handles.len(),g.server,cfg!(target_os="linux"),actual_game_fec));
     let priority=!g.server&&std::env::var_os("WBD_H3218_UPLINK_PRIORITY").as_deref()==Some(std::ffi::OsStr::new("1"));
     let sparse=!g.server&&std::env::var_os("WBD_H3221_SPARSE_UDP_ADMISSION").as_deref()==Some(std::ffi::OsStr::new("1"));
-    let (sender,receiver)=if priority||sparse{
+    // H3276 cold Game client experiment only. The existing authenticated
+    // logical owner keeps its mailbox through an epoch handoff; don't
+    // recreate it, borrow a server seat or alter Game lane/FEC scheduling.
+    let game_tcp_admission=cfg!(target_os="linux")&&!g.server&&!priority&&!sparse&&
+        std::env::var_os("WBD_H3276_GAME_TCP_ADMISSION").as_deref()==Some(std::ffi::OsStr::new("1"))&&
+        std::env::var_os("WBD_M0_DUAL_RUST_TCP").as_deref()==Some(std::ffi::OsStr::new("1"));
+    let (sender,receiver)=if game_tcp_admission{
+        eprintln!("H3276_GAME_TCP_ADMISSION_START carrier=game role=client margin=8 represented=8 min_class=32");
+        work_mailbox::channel_with_game_tcp_admission(inbox_slots,ingress_work_meta_game_tcp_admission,elastic_extra)
+    }else if priority||sparse{
         if priority{eprintln!("H3218_UPLINK_SHARED_PRIORITY_START carrier=game role=client");}
         if sparse{eprintln!("H3221_SPARSE_UDP_ADMISSION_START carrier=game role=client");}
         work_mailbox::channel_with_uplink_options(inbox_slots,ingress_work_meta_uplink_priority,false,elastic_extra,priority,sparse)
@@ -4679,6 +4688,15 @@ fn ingress_work_meta_middle_fair(p:&OriginalTunIngress)->WorkMeta{
 #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 fn ingress_work_meta_middle_admission(p:&OriginalTunIngress)->WorkMeta{
     if let OriginalTunIngress::MiddleTcp(bytes,_)=p{WorkMeta::h3271_middle(bytes)}else{ingress_work_meta(p)}
+}
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+fn ingress_work_meta_game_tcp_admission(p:&OriginalTunIngress)->WorkMeta{
+    match p{
+        OriginalTunIngress::MiddleTcp(bytes,_)=>WorkMeta::h3271_middle(bytes),
+        OriginalTunIngress::Shared(p)=>WorkMeta::h3276_game_source(p.as_slice()),
+        OriginalTunIngress::Jumbo(bytes)=>WorkMeta::h3276_game_source(bytes),
+        _=>ingress_work_meta(p),
+    }
 }
 #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 fn ingress_work_meta_client_middle_echo(p:&OriginalTunIngress)->WorkMeta{
