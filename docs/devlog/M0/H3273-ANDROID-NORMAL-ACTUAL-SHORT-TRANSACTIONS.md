@@ -1,0 +1,28 @@
+# H3273 Android Normal shared Middle admission actual validation
+
+Frozen **product** `234f54edc3d6e074df072af11d9545946fad3b0e` (experiment/h3273-normal-both-roles), independent fixture branch experiment/h3273-android-short, fixture `05b2a6b181dc5d1781185bf1f71b27053e9239c6`. No product changes in this Android branch. Android dual native build [51901433844](https://github.com/lly8666/wbd-next/actions/runs/51901433844) PASS x64/ARM64 artifacts17892849481/17893434137. Exact Linux x64 native peer from [51901638885](https://github.com/lly8666/wbd-next/actions/runs/51901638885). Actual Android [51901810581](https://github.com/lly8666/wbd-next/actions/runs/51901810581), job160466786939 SUCCESS, original artifact17893889832 independently inspected. Initial obsolete workflow trigger had missing Linux artifact run-id, corrected before actual qualified run, not a product measurement.
+
+## Real scope and business
+
+Stock Android API36 x64 emulator only, ordinary app same UID actual TCP/UDP sockets bound via product installed authenticated lease, actual gateway ICMP from same ordinary app source. 4 separate native owned sessions within one AVD (up control then default; down default then control). Normal Fixed6 only: fixture tag normal-fixed4 means IPv4, **real terminal FEC profile=6** confirmed both roles in every arm, requested1/applied1 client pending=false, no grade reduction. No WAN shaping, no relay wire budget, no diagnostic ACK probe. Each leg eight independent unlimited bulk TCP streams, receiver formal 20s window and lifetime exact SHA/EOF; independent 40 timed ordinary short applications every0.5s (128B nonce/request hash and halfclose FIN → exact origin read → 4096B reply hash/FIN); actual deadline 8s, 2/5s observational thresholds (not early cancellation). 32/32 bulk exact, 160/160 short transactions exact by8s, all real short offers qualified, all four actual UDP1000 offered (50pps, 192B) and gateway ping20 sent; owned native Stop verified.
+
+Actual selector receipt h3273-selector.json in each leg reads real guest process environment; defaults empty for all listed knobs, controls **only** WBD_H3271_MIDDLE_ADMISSION=0 in guest; Linux server launch selectors always empty. Android Normal client default enables H3271 Middle admission only in candidate's eligible shared path, explicit0 exactly restores prior client admission. Existing echo and UDP sparse features and reserve32 coexist. Android native server not a shipping path. Game and Windows not validated here.
+
+| Load | Client arm | TCP receiver Mbps | short exact 2/5/8s of 40 | short p50/p95/p99 ms | UDP offered/origin/echo | UDP echo P99 ms | Ping recv/20; p50/p95/p99 ms | host server/client raw ticks |
+|---|---|---:|---|---|---|---:|---|---|
+| UP | ctl0 |132.917|39/39/40|42/1032/5084|1000/969/969|27.94|19;3.56/25.5/25.5|824/1674|
+| UP | unset |129.840|40/40/40|32/288/1044|1000/973/973|26.79|20;3.99/21.3/22.6|829/1704|
+| DOWN | unset |154.460|40/40/40|31/650/1044|1000/1000/936|24.51|18;6.87/23.9/23.9|1119/1668|
+| DOWN | ctl0 |156.140|40/40/40|28/307/1031|1000/1000/946|24.15|20;8.11/15.4/17|1094/1670|
+
+Raw CPU ticks across ~26s incl drain; host HZ100 and Android raw ticks (typically100/sec, not a physical handset CPU claim). Both pairs small aggregate CPU variation (+1.4% UP, +0.8% DOWN), TCP formal ~−2.3% and −1.1% respectively. All short offers launched promptly (p95 1–3ms late); the one UP ctl0 late completion is 5084ms. No causal short improvement claimed.
+
+## Actual gate and ownership evidence
+
+Client unset two arms each H3271_MIDDLE_ADMISSION_START + STOP. Client explicit0 both absent; Linux server four arms always START/STOP. All six enabled role receipts **activations=0 scanned=0 early=0 low_occupancy_admitted=0 active=false known=0 peak_known=0 peak_flows=0 invariant_errors=0 consistent=true**. This does **not** mean entire Android system lightly loaded: UP client total mailbox peak1025/1056 both; Middle/Local refusals control91/316, default119/409, Elastic0 both; the Middle-specific near predicate did not activate (total near capacity alone insufficient, requires sufficient represented Middle occupancy). Thus the current feature is structurally correctly wired and dormant for these UDP/Local-heavy conditions, not an experimentally proved Android UP short-flow congestion fix. DOWN client peaks256→265/1056, zero refusals; server peaks94/96/97/118 and zero all-class refusals. No UDP eviction.
+
+Existing H3247 echo client-only in all four arms, offered20 served20 refused0 pending0 consistenttrue; promotions UP20/20 both, DOWN7 ctl0/11 unset. Sparse default consistent invariant0, reserve base1024 extra32 both roles; no grade changes. Actual M4 source-side pressure still present: Android UP TCP M4 nonproven65692 (ctl0)→68550 (unset), driver parity copied295750/390488 generated→284253/386035 generated; Android DOWN TCP M4 not_proven0 both. Server Fixed6 parity copied/generated matches closely; all server TCP M4 nonproven0. Not solved by H3273.
+
+## Recommendation
+
+Accept Android **Normal same shared path default scope** to match user requested consistent applicable clients/server, on evidence of all actual hard guards, unchanged original echo/sparse/elastic/FEC/owned Stop and negligible observed aggregate CPU difference while Middle map dormant. Keep explicit0 rollback and existing Android raw route recovery unchanged. The real Android x64 emulator test did not trigger Middle admission, so no causal speed, short latency or deep-Middle-load improvement and no actual Android ARM runtime, phone, cellular or physical device claim. Separate Linux and other platform pressure tests determine mechanism benefit. Do not generalize this to Android Game or Windows, or confuse ordinary short-flow with ICMP.
