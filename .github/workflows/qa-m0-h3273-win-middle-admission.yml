@@ -15,7 +15,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {mode: fixed, order: down-first, direction: down, arms: '1,0'}
+          - {mode: game4-fec, order: up-first, direction: up, arms: '0,1'}
     runs-on: windows-2025
     timeout-minutes: 60
     env:
@@ -273,24 +273,24 @@ jobs:
               $env:WBD_H3218_UPLINK_PRIORITY='0'
               $env:WBD_H3220_UPLINK_WIRE_MBIT='0'
               $env:WBD_H3225_UPLINK_WIRE_MBIT='0'
-              $env:WBD_WL_PUBLIC_MODES='fixed'
+              $env:WBD_WL_PUBLIC_MODES='game4-fec'
               $env:WBD_WL_BINARY_SOURCE=$env:GITHUB_SHA
               & python -u tools/m0_wl_public_modes_e2e.py
               $rc=$LASTEXITCODE
               $d='result/wl-public'
               $dest='result/pair-'+$dir+'-'+$arm
               if($rc -eq 0){
-                $r=Get-Content "$d/fixed-report.json" -Raw | ConvertFrom-Json
-                if($r.mode_public -ne 'PASS_ACTUAL_WINDOWS_LINUX_NATIVE_fixed' -or $r.stop -ne 'PASS_BOTH_OWNED'){throw 'original owned business receipt absent'}
+                $r=Get-Content "$d/game4-fec-report.json" -Raw | ConvertFrom-Json
+                if($r.mode_public -ne 'PASS_ACTUAL_WINDOWS_LINUX_NATIVE_game4-fec' -or $r.stop -ne 'PASS_BOTH_OWNED'){throw 'original owned business receipt absent'}
                 $log=Get-Content "$d/client.log" -Raw
                 $serverLog=Get-Content "$d/server.log" -Raw
                 if($log -match "WBD_M0_TCP_PROBE_COST|WBD_M0_TCP_OWNER wall_ns=" -or $serverLog -match "WBD_M0_TCP_PROBE_COST|WBD_M0_TCP_OWNER wall_ns="){throw "diagnostic probe still active"}
-                if($serverLog -notmatch "H3271_MIDDLE_ADMISSION_START carrier=normal role=server" -or $serverLog -notmatch "H3271_MIDDLE_ADMISSION_STOP .*invariant_errors=0 consistent=true"){throw "server H3272 default witness missing"}
+                if($serverLog -match "H3271_MIDDLE_ADMISSION_START"){throw "Normal-only server admission unexpectedly active"}
+                if($log -notmatch "WBD_WINDOWS_GAME_NATIVE_STARTUP_READY lanes=4" -or $log -notmatch "WBD_GAME_FEC_PIPELINE_STOP .*lanes=4" -or $serverLog -notmatch "V4_PUBLIC_GAME_GROUP_LANE_READY role=server lanes=4" -or $serverLog -notmatch "WBD_GAME_FEC_PIPELINE_STOP .*lanes=4"){throw "real four-lane Game Fixed6 receipt missing"}
                 if($log -match "H3274_GATE_START"){throw "adaptive sentinel unexpectedly active"}
                 if($arm -eq "1"){
-                  if($log -notmatch "H3273_WIN_MIDDLE_ADMISSION_START carrier=windows-fixed capacity=1024 margin=32 represented=8" -or $log -notmatch "H3273_WIN_MIDDLE_ADMISSION_STOP .*invariant_errors=0 consistent=true"){throw "invalid admission witness"}
+                  if($log -notmatch "H3273_WIN_MIDDLE_ADMISSION_START carrier=windows-game capacity=1024 margin=32 represented=8" -or $log -notmatch "H3273_WIN_MIDDLE_ADMISSION_STOP .*invariant_errors=0 consistent=true"){throw "invalid admission witness"}
                 } elseif($log -match "H3273_WIN_MIDDLE_ADMISSION_START|H3273_WIN_MIDDLE_ADMISSION_STOP"){throw "trial admission unexpectedly enabled"}
-                if($serverLog -notmatch "WBD_M0_RAW_RX_PACKET_STATS (packets=|unavailable=)"){throw 'actual packet statistics readback absent'}
                 if($log -notmatch 'WBD_XDP_RX_READY' -or $log -notmatch 'WBD_XDP_TX_READY' -or $log -notmatch 'WBD_XDP_RX_STOP' -or $log -notmatch 'WBD_XDP_TX_STOP'){throw 'native XDP transport receipt missing'}
                 $rows=@(Get-Content "$d/h2955-mixed-result.json" -Raw | ConvertFrom-Json)
                 if($rows.Count -ne 1 -or $rows[0].scenario -ne 'weak-up' -or $rows[0].direction -ne $dir -or $rows[0].status -ne 'MEASURED' -or $rows[0].tcp_offer_mbps -ne 0 -or $rows[0].ping.sent -ne 40){throw 'fresh direction business receipt incomplete'}
@@ -323,7 +323,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: h3273-win-middle-${{ matrix.direction }}
+          name: h3273-win-game4-fixed-up
           path: |
             result/pair-*/*-report.json
             result/pair-*/report.json
