@@ -1122,6 +1122,7 @@ fn h3227_wire_prefix_uncertain_and_shared_session(){
 struct H3256RawBatchDiag {
     rows:Mutex<BTreeMap<(bool,bool,u8,i32),[u64;5]>>,
     first_invalid:AtomicBool,
+    first_backpressure:AtomicBool,
     reported:AtomicBool,
 }
 impl H3256RawBatchDiag {
@@ -2293,6 +2294,9 @@ impl ScopedRawIpv4Tx {
         };
         if let Some(diag)=&self.h3256_diag{
             diag.add(fec,true,H3256RawBatchDiag::signal_id(result.signal),limit,&result);
+            if result.signal==KernelSendSignal::Backpressure&&!diag.first_backpressure.swap(true,Ordering::Relaxed){
+                eprintln!("H3258_RAW_FIRST_BACKPRESSURE generation={} ifindex={} fec={} submitted={} accepted={} socket={:?}",generation,self.ifindex,fec,limit,result.outcome.accepted_prefix,self.diagnostic_tx_socket());
+            }
             if result.signal.invalidates_path()&&!diag.first_invalid.swap(true,Ordering::Relaxed){
                 let recover=(self.uses_l4()&&result.signal==KernelSendSignal::RouteUnavailable)||raw_batch_same_scope_reobserve(game,fec,result.signal);
                 eprintln!("H3256_RAW_FIRST_INVALIDATING generation={} ifindex={} mtu={} fec={} signal={:?} submitted={} accepted={} uncertain={:?} same_scope_reobserve={}",generation,self.ifindex,mtu,fec,result.signal,limit,result.outcome.accepted_prefix,result.outcome.uncertain_index,recover);
