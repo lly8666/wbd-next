@@ -16,7 +16,7 @@ import tempfile
 import zipfile
 
 from m0_android_root_fixture import CLIENT4, CLIENT6, ORIGIN, ORIGIN4, SERVER, SERVER4, SERVER6
-from m0_android_root_fixture import SERIAL, adb, call, guest, ns, run, wait_for, h3261_scope
+from m0_android_root_fixture import SERIAL, adb, call, guest, ns, run, wait_for, h3261_scope, h3283_scope
 from m0_outer_listen_linux import NAME as TLS_NAME, keys
 
 LEASES="10.66.0.128/25"
@@ -506,6 +506,9 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net,r
                 phase("ORDINARY_APPLICATION_EXCHANGE")
                 outcome=route_case.exchange(out,lease,inner-28) if route_case else app_exchange(out,lease,inner-28,net,foreground=foreground)
                 h3246_run=(os.environ.get("GITHUB_ACTIONS")=="true" and os.environ.get("GITHUB_REF")=="refs/heads/experiment/h3246-android-unlimited" and os.environ.get("GITHUB_WORKFLOW")=="H3246 actual Android unlimited mixed qualification" and os.environ.get("WBD_ANDROID_ARTIFACT_SOURCE")=="1769f1f27cd1254264ccee7cb06d5440a265211b" and os.environ.get("WBD_H3246_MIXED")=="1")
+                if h3283_scope():
+                    from h3283_android_memory import qualify as memory_qualify
+                    memory_qualify(out,lease,net,server,guest_dir,adb=adb,guest=guest,wait_for=wait_for,instrumentation_fields=instrumentation_fields,traffic_class=TRAFFIC_CLASS,origin_ns=ORIGIN)
                 if h3246_run or h3261_scope():
                     from h3246_android_mixed import qualify
                     qualify(out,lease,net,server,guest_dir,adb=adb,guest=guest,wait_for=wait_for,instrumentation_fields=instrumentation_fields,traffic_class=TRAFFIC_CLASS,origin_ns=ORIGIN)
@@ -536,12 +539,18 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net,r
                 while time.monotonic()<deadline:
                     assert client.poll() is None and server.poll() is None,"native endpoint exited before FEC settle"
                     time.sleep(.25)
+            if h3283_scope():
+                from h3283_android_memory import before_stop
+                before_stop(out,server,guest_dir,guest=guest)
             phase("OWNED_STOP")
             if system_vpn:
                 route_case.stop()
                 client.wait(timeout=20)
             stop_client()
             terminate(server)
+            if h3283_scope():
+                from h3283_android_memory import after_stop
+                after_stop(out,server,client,guest_dir,guest=guest)
             if diagnose:
                 route_snapshot(out,"after-stop",net["uid"],owned_table)
                 try:

@@ -1,0 +1,95 @@
+name: H3283 Android native memory pressure and live cooldown
+on:
+  push:
+    branches: [experiment/h3283-android-memory]
+    paths: [.github/workflows/qa-m0-h3283-android-memory.yml, tools/h3283_android_memory.py]
+permissions:
+  contents: read
+  actions: read
+env:
+  PRODUCT_SOURCE: 5715585dd3c9738f6aac12fa77f8e6893c3c3043
+  CENTRAL_SOURCE: 01e342643a977b1f77404994044e3cba8abd5f47
+  WBD_ANDROID_ARTIFACT_SOURCE: 5715585dd3c9738f6aac12fa77f8e6893c3c3043
+  WBD_H3283_ANDROID_MEMORY: '1'
+  WBD_ANDROID_FIXTURE_FOREGROUND: '1'
+  WBD_ANDROID_OWNER_PKG: org.wbdnext.rootclient.h3125rxaux
+  BUILD_RUN: '51924040223'
+jobs:
+  android-memory:
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [normal4, normal-fixed4]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      PROFILE: ${{ matrix.profile }}
+      RUNNER_ENVIRONMENT: ${{ runner.environment }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {ref: '${{ github.sha }}', persist-credentials: false}
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {ref: '${{ env.PRODUCT_SOURCE }}', path: replay-product, persist-credentials: false}
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {ref: '${{ env.CENTRAL_SOURCE }}', path: central-product, persist-credentials: false}
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
+        with: {distribution: temurin, java-version: '17'}
+      - name: Exact central product inputs and immutable Android plus Linux native artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git -C replay-product rev-parse HEAD)" = "$PRODUCT_SOURCE"
+          test "$(git -C central-product rev-parse HEAD)" = "$CENTRAL_SOURCE"
+          mkdir -p result android-root-native android-root-peer linux-peer
+          paths=(android/root-app crates r0 Cargo.toml Cargo.lock tools/m0_android_root_native_build.sh tools/m0_plan029_linux_dual_native_build.sh)
+          git -C central-product ls-tree HEAD -- "${paths[@]}" > result/product-inputs-current.log
+          git -C replay-product ls-tree HEAD -- "${paths[@]}" > result/product-inputs-replayed.log
+          cmp result/product-inputs-current.log result/product-inputs-replayed.log
+          git ls-tree HEAD -- "${paths[@]}" > result/product-inputs-harness.log
+          cmp result/product-inputs-current.log result/product-inputs-harness.log
+          for spec in h3281-android-x64:android-root-native h3281-linux-x64-peer:android-root-peer; do
+            name="${spec%:*}"; dest="${spec#*:}"
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN/artifacts" | jq -er --arg a "$name" '.artifacts[]|select(.name==$a and .expired==false)|[.id,.digest]|@tsv' > "result/frozen-$name"
+            read -r id digest < "result/frozen-$name"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$name.zip"
+            echo "${digest#sha256:}  $name.zip" | sha256sum -c -
+            unzip -q "$name.zip" -d "$dest"
+          done
+          tar -xf android-root-peer/linux-bundle.tar -C linux-peer
+          (cd linux-peer && sha256sum -c SHA256SUMS)
+          (cd android-root-native && sha256sum -c SHA256SUMS)
+          jq -e --arg s "$PRODUCT_SOURCE" '.source_sha==$s' linux-peer/manifest.json
+          jq -e --arg s "$PRODUCT_SOURCE" '.source_sha==$s' android-root-native/manifest.json
+          cp linux-peer/manifest.json result/linux-manifest.json
+          cp android-root-native/manifest.json result/android-manifest.json
+          python3 -m py_compile tools/m0_android_root_fixture.py tools/m0_android_root_business.py tools/h3283_android_memory.py
+      - name: Stock rooted Android 16 Wi-Fi and fixture dependencies
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:?}"
+          "$sdk/cmdline-tools/latest/bin/sdkmanager" --install 'platform-tools' 'emulator' 'platforms;android-35' 'build-tools;35.0.0' 'system-images;android-36;default;x86_64'
+          echo "$sdk/platform-tools" >> "$GITHUB_PATH"
+          test -c /dev/kvm
+          test -c /dev/net/tun
+          if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm; fi
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq iproute2 iptables iputils-ping openssl nftables libpulse0 dnsmasq-base tcpdump
+      - name: Same native connection, 3 repeated pressure and full live cool-down cycles
+        run: |
+          set -euo pipefail
+          python3 -u tools/m0_android_root_fixture.py --business "$PROFILE" --medium wifi --classic-wifi --android-api 36 --android-native android-root-native --linux-native linux-peer --out result
+          python3 - <<'PY'
+          import json,os,pathlib
+          p=pathlib.Path("result");j=json.loads((p/"result.json").read_text())
+          assert j["status"]=="PASS_SCOPED" and j["source_sha"]==os.environ["PRODUCT_SOURCE"]
+          d=p/os.environ["PROFILE"]/"h3283-memory"
+          q=json.loads((d/"summary.json").read_text());s=json.loads((d/"after-stop.json").read_text())
+          assert len(q["cycles"])==3 and all(x["business"]["tcp_exact"] for x in q["cycles"])
+          assert s["client_process"]==s["server_process"]=="absent"
+          print("H3283_FINAL_MEMORY_QUALIFICATION",os.environ["PROFILE"],s)
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with: {name: 'h3283-android-memory-${{ matrix.profile }}', path: result/, if-no-files-found: warn, retention-days: 14}
