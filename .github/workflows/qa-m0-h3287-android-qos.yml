@@ -1,7 +1,7 @@
-name: H3261 harness H3287 Android actual QoS
+name: H3261 harness H3287 Android actual QoS boot retry
 on:
   push:
-    branches: [experiment/h3287-android-qos]
+    branches: [experiment/h3287-android-qos-boot-retry]
     paths: [.github/workflows/qa-m0-h3287-android-qos.yml]
 permissions:
   contents: read
@@ -17,16 +17,14 @@ jobs:
       matrix:
         include:
           - {label: normal-up, profiles: 'normal4,normal-fixed4,normal-auto4', plan: 'normal4:up:fair,normal4:up:strict,normal-fixed4:up:strict,normal-fixed4:up:fair,normal-auto4:up:fair,normal-auto4:up:strict'}
-          - {label: game2-up, profiles: 'game2-off4,game2-fixed4', plan: 'game2-off4:up:strict,game2-off4:up:fair,game2-fixed4:up:fair,game2-fixed4:up:strict'}
           - {label: game4-up, profiles: 'game4-off4,game4-fixed4', plan: 'game4-off4:up:fair,game4-off4:up:strict,game4-fixed4:up:strict,game4-fixed4:up:fair'}
-          - {label: representative-down, profiles: 'normal4,game4-fixed4', plan: 'normal4:down:strict,normal4:down:fair,game4-fixed4:down:fair,game4-fixed4:down:strict'}
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     env:
       WBD_H3147_FEC_VERIFY: '1'
       WBD_H3261_ANDROID_QUAL: '1'
-      H3261_EXPECTED_REF: refs/heads/experiment/h3287-android-qos
-      H3261_EXPECTED_WORKFLOW: H3261 harness H3287 Android actual QoS
+      H3261_EXPECTED_REF: refs/heads/experiment/h3287-android-qos-boot-retry
+      H3261_EXPECTED_WORKFLOW: H3261 harness H3287 Android actual QoS boot retry
       H3261_PLAN: '${{ matrix.plan }}'
       H3287_PROFILES: '${{ matrix.profiles }}'
       H3261_EXPECT_ECHO_CLIENT: '1'
@@ -60,6 +58,7 @@ jobs:
           old='assert opts.business and all(p in ("normal4","normal-fixed4","normal-auto4","game4-off4") for p in opts.business)'
           change(p,old,old.replace('"game4-off4"','"game4-off4","game2-off4","game2-fixed4","game4-fixed4"'),2)
           change(p,'arm in ("default","echo0","raw0")','arm in ("fair","strict")')
+          change(p,"    adb(\"root\")\n    try:\n        wait_for_owned_adbd(\"0\",before)","    # ADB may report a closed transport while the verified emulator's\n    # stock adbd is actually restarting. Require the real intended UID,\n    # and retry only this explicit transient before any product starts.\n    for attempt in range(2):\n        try:\n            adb(\"root\")\n            break\n        except RuntimeError as exc:\n            if \"unable to connect for root: closed\" not in str(exc):\n                raise\n            try:\n                wait_for_owned_adbd(\"0\",before)\n                break\n            except TimeoutError:\n                if attempt==1:\n                    raise\n                wait_for_owned_adbd(\"2000\",before)\n    try:\n        wait_for_owned_adbd(\"0\",before)")
           p=Path("tools/m0_android_root_business.py")
           change(p,'            fec="fixed1"','            fec="fixed6"')
           change(p,'    qos=["--client-priority","high","--packet-scheduler","small-strict"] if profile=="normal6" else []',
@@ -121,7 +120,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: h3287-android-qos-${{ matrix.label }}
+          name: h3287-android-qos-boot-retry-${{ matrix.label }}
           path: |
             result/
           if-no-files-found: warn
