@@ -102,6 +102,8 @@ pub(crate) struct WorkMeta{pub(crate) class:WorkClass,pub(crate) cost:usize,key:
 impl WorkMeta{
     fn h3218_order(self)->Option<[u8;13]>{if self.h3218_flags&1!=0{self.key}else{None}}
     fn h3218_small(self)->bool{self.h3218_flags&2!=0}
+    fn h3249_small_udp(self)->bool{self.class==WorkClass::Elastic&&self.h3218_small()}
+    fn h3249_local_data(self)->bool{self.class==WorkClass::Local&&self.h3218_flags&4!=0}
     pub(crate) fn packet(class:WorkClass,len:usize,key:Option<[u8;13]>)->Self{
         Self{class,cost:1+len.div_ceil(1024),key,h3218_flags:0}
     }
@@ -114,6 +116,14 @@ impl WorkMeta{
             meta.key=Some(k);
             meta.h3218_flags=1+2*u8::from(ip.len()<=256&&matches!(k[0],1|17));
         }
+        meta
+    }
+    pub(crate) fn h3249_source(ip:&[u8])->Self{
+        let mut meta=Self::h3218_source(ip);
+        // Only ordinary known IPv4 DATA+ACK is eligible for early refusal;
+        // preserve SYN, FIN, RST, URG, pure ACK, unknown and fragmented input.
+        if meta.h3218_order().is_some_and(|k|k[0]==6)&&ip[33]&0x37==0x10&&
+            ip.len()>20+usize::from(ip[32]>>4)*4{meta.h3218_flags|=4;}
         meta
     }
 }
@@ -263,12 +273,29 @@ pub(crate) mod mailbox{
             self.known==observed.values().sum::<usize>()&&self.counts==observed&&self.invariant_errors==0
         }
     }
+    #[derive(Default)]
+    struct SmallCredit{
+        active:bool,small_pending:usize,peak_small:usize,entries:u64,early_local:u64,pressure_offers:u64,
+    }
+    impl SmallCredit{
+        fn sample(&mut self,count:usize,base:usize){
+            if self.active{if count<=base/4{self.active=false;}}
+            else if count>=base*3/4{self.active=true;self.entries+=1;}
+        }
+        fn inserted(&mut self,meta:WorkMeta){
+            if meta.h3249_small_udp(){self.small_pending+=1;self.peak_small=self.peak_small.max(self.small_pending);}
+        }
+        fn removed(&mut self,meta:WorkMeta){if meta.h3249_small_udp(){self.small_pending-=1;}}
+        fn remaining(&self,carve:usize,extra:usize)->usize{
+            carve.saturating_sub(self.small_pending.saturating_sub(extra))
+        }
+    }
     struct State<T>{
         ready:[VecDeque<Item<T>>;3],middle_fair:Option<MiddleFair<T>>,count:usize,live:bool,turn:ServiceTurn,
         peak:usize,admitted:[u64;3],served:[u64;3],refused:[u64;3],evicted:u64,prefix_calls:u64,prefix_items:u64,
         elastic_extra_peak:usize,elastic_extra_offers:u64,
         priority_next:[u64;3],priority_scans:u64,priority_pops:[u64;3],priority_bypass_max:usize,
-        sparse:Option<SparseAdmission>,
+        sparse:Option<SparseAdmission>,small_credit:Option<SmallCredit>,
     }
     impl<T> State<T>{
         fn class_ready(&self,i:usize)->bool{if i==WorkClass::Middle as usize{if let Some(f)=self.middle_fair.as_ref(){return f.ready()}}!self.ready[i].is_empty()}
@@ -281,7 +308,7 @@ pub(crate) mod mailbox{
         capacity:usize,elastic_extra:usize,meta:fn(&T)->WorkMeta,state:Mutex<State<T>>,senders:AtomicUsize,wake:Condvar,
         elastic_ready:AtomicBool,
         // Only scheduling hint; exact queue count remains under original lock.
-        count_hint:Option<AtomicUsize>,priority:bool,sparse_enabled:bool,
+        count_hint:Option<AtomicUsize>,priority:bool,sparse_enabled:bool,small_carve:usize,
     }
     impl<T> Shared<T>{
         fn offer(&self,meta:WorkMeta,make:impl FnOnce()->T)->Result<(),OfferError>{
@@ -300,6 +327,20 @@ pub(crate) mod mailbox{
             let elastic_count=s.ready[WorkClass::Elastic as usize].len();
             let used_extra=elastic_count.min(self.elastic_extra);
             let protected=meta.class==WorkClass::Elastic&&elastic_count<self.elastic_extra;
+            let count=s.count;
+            if let Some(credit)=s.small_credit.as_mut(){
+                credit.sample(count,self.capacity);
+                if credit.active{
+                    credit.pressure_offers+=1;
+                    let remaining=credit.remaining(self.small_carve,self.elastic_extra);
+                    // Carve only from previously unused Local DATA admission,
+                    // not Middle, controls or committed packets. A full
+                    // Middle queue can still override this advisory reserve.
+                    if meta.h3249_local_data()&&remaining!=0&&count.saturating_sub(used_extra)>=limit.saturating_sub(remaining).max(1){
+                        credit.early_local+=1;s.refused[i]+=1;return Err(OfferError::Full)
+                    }
+                }
+            }
             let mut victim=None;
             if !protected&&s.count.saturating_sub(used_extra)>=limit{
                 // Only discard an unprocessed UDP source. Never evict
@@ -336,6 +377,7 @@ pub(crate) mod mailbox{
             let first_elastic=meta.class==WorkClass::Elastic&&s.ready[i].is_empty();
             s.push(Item{meta,packet:make()});
             if let Some(sparse)=s.sparse.as_mut(){sparse.inserted(meta);}
+            if let Some(credit)=s.small_credit.as_mut(){credit.inserted(meta);}
             if first_elastic{self.elastic_ready.store(true,Ordering::Relaxed);}
             s.count+=1;s.peak=s.peak.max(s.count);s.admitted[i]+=1;
             if protected{s.elastic_extra_offers+=1;}
@@ -389,6 +431,7 @@ pub(crate) mod mailbox{
             if let Some(sparse)=s.sparse.as_mut(){sparse.removed(item.meta);if elastic_drained{sparse.idle();}}
             if class==WorkClass::Elastic&&s.ready[i].is_empty(){self.elastic_ready.store(false,Ordering::Relaxed);}
             s.count-=1;s.served[i]+=1;s.turn.charge(item.meta);
+            let count=s.count;if let Some(credit)=s.small_credit.as_mut(){credit.removed(item.meta);credit.sample(count,self.capacity);}
             if let Some(hint)=&self.count_hint{hint.store(s.count,Ordering::Relaxed);}
             item.packet
         }
@@ -410,11 +453,15 @@ pub(crate) mod mailbox{
         channel_with_uplink_options(cap,meta,fair,elastic_extra,priority,false)
     }
     pub(crate) fn channel_with_uplink_options<T>(cap:usize,meta:fn(&T)->WorkMeta,fair:bool,elastic_extra:usize,priority:bool,sparse_enabled:bool)->(WorkTx<T>,WorkRx<T>){
+        channel_with_small_credit(cap,meta,fair,elastic_extra,priority,sparse_enabled,0)
+    }
+    pub(crate) fn channel_with_small_credit<T>(cap:usize,meta:fn(&T)->WorkMeta,fair:bool,elastic_extra:usize,priority:bool,sparse_enabled:bool,small_carve:usize)->(WorkTx<T>,WorkRx<T>){
         assert!(cap>=8);
         assert!(elastic_extra<=128);
+        assert!(small_carve<=64&&small_carve<=cap/4);
         let use_hint=std::env::var_os("WBD_H3179_MAILBOX_BATCH").as_deref()==Some(std::ffi::OsStr::new("1"))||std::env::var_os("WBD_H3179_ALL_MIDDLE").as_deref()==Some(std::ffi::OsStr::new("1"));
-        let s=Arc::new(Shared{capacity:cap,elastic_extra,meta,senders:AtomicUsize::new(1),wake:Condvar::new(),elastic_ready:AtomicBool::new(false),count_hint:use_hint.then(||AtomicUsize::new(0)),priority,sparse_enabled,
-            state:Mutex::new(State{ready:std::array::from_fn(|_|VecDeque::new()),middle_fair:fair.then(MiddleFair::new),count:0,live:true,turn:ServiceTurn::default(),peak:0,admitted:[0;3],served:[0;3],refused:[0;3],evicted:0,prefix_calls:0,prefix_items:0,elastic_extra_peak:0,elastic_extra_offers:0,priority_next:[0;3],priority_scans:0,priority_pops:[0;3],priority_bypass_max:0,sparse:sparse_enabled.then(||SparseAdmission::new(cap+elastic_extra))})});
+        let s=Arc::new(Shared{capacity:cap,elastic_extra,meta,senders:AtomicUsize::new(1),wake:Condvar::new(),elastic_ready:AtomicBool::new(false),count_hint:use_hint.then(||AtomicUsize::new(0)),priority,sparse_enabled,small_carve,
+            state:Mutex::new(State{ready:std::array::from_fn(|_|VecDeque::new()),middle_fair:fair.then(MiddleFair::new),count:0,live:true,turn:ServiceTurn::default(),peak:0,admitted:[0;3],served:[0;3],refused:[0;3],evicted:0,prefix_calls:0,prefix_items:0,elastic_extra_peak:0,elastic_extra_offers:0,priority_next:[0;3],priority_scans:0,priority_pops:[0;3],priority_bypass_max:0,sparse:sparse_enabled.then(||SparseAdmission::new(cap+elastic_extra)),small_credit:(small_carve!=0).then(SmallCredit::default)})});
         (WorkTx::Work(s.clone()),WorkRx::Work(s))
     }
     impl<T> Clone for WorkTx<T>{
@@ -433,7 +480,7 @@ pub(crate) mod mailbox{
     impl<T> WorkTx<T>{
         pub(crate) fn is_work(&self)->bool{matches!(self,Self::Work(_))}
         pub(crate) fn source_meta(&self,ip:&[u8],bytes:usize)->WorkMeta{
-            let mut meta=if matches!(self,Self::Work(s) if s.priority||s.sparse_enabled){WorkMeta::h3218_source(ip)}else{WorkMeta::source(ip)};
+            let mut meta=if matches!(self,Self::Work(s) if s.small_carve!=0){WorkMeta::h3249_source(ip)}else if matches!(self,Self::Work(s) if s.priority||s.sparse_enabled){WorkMeta::h3218_source(ip)}else{WorkMeta::source(ip)};
             meta.cost=1+bytes.div_ceil(1024);meta
         }
         pub(crate) fn offer(&self,meta:WorkMeta,make:impl FnOnce()->T)->Result<(),OfferError>{
@@ -511,6 +558,7 @@ pub(crate) mod mailbox{
                     sparse.attempts,sparse.sparse_evictions,sparse.sparse_refused,sparse.peak_known,sparse.peak_flows,sparse.peak_flow,sparse.known,
                     sparse.consistent(&q.ready[WorkClass::Elastic as usize]),sparse.invariant_errors,sparse.max_bypass,sparse.protected_sparse_tail,sparse.protected_tail_max_bypass,sparse.active,sparse.activations,sparse.activation_scanned);
             }
+            if let Some(credit)=q.small_credit.take(){eprintln!("H3249_SMALL_CREDIT_STOP carve={} entries={} pressure_offers={} early_local={} peak_small={} pending_small={} consistent={}",s.small_carve,credit.entries,credit.pressure_offers,credit.early_local,credit.peak_small,credit.small_pending,credit.small_pending==q.ready[WorkClass::Elastic as usize].iter().filter(|p|p.meta.h3249_small_udp()).count());}
             if s.priority{eprintln!("H3218_UPLINK_SHARED_PRIORITY_STOP scans={} pops={:?} max_bypass={}",q.priority_scans,q.priority_pops,q.priority_bypass_max);}
             if s.elastic_extra!=0{eprintln!("H3188_ELASTIC_RESERVE base={} extra={} peak_extra={} protected_offers={}",s.capacity,s.elastic_extra,q.elastic_extra_peak,q.elastic_extra_offers);}
             if let Some(hint)=&s.count_hint{eprintln!("H3179_MAILBOX count_hint=true prefix_calls={} prefix_items={}",q.prefix_calls,q.prefix_items);hint.store(0,Ordering::Relaxed);}
@@ -536,6 +584,37 @@ pub(crate) mod mailbox{
             let state=owner.state.lock().unwrap();
             let sparse=state.sparse.as_ref().unwrap();
             (sparse.sparse_evictions,sparse.sparse_refused,state.evicted,sparse.known,sparse.consistent(&state.ready[WorkClass::Elastic as usize]))
+        }
+
+        #[test]
+        fn h3249_carves_only_local_data_and_keeps_fixed_capacity(){
+            fn tagged(v:&(WorkClass,u8))->WorkMeta{
+                let mut m=WorkMeta::packet(v.0,64,None);
+                if v.1==1{m.h3218_flags=4;}else if v.1==2{m.h3218_flags=2;}m
+            }
+            for carve in [0,16]{
+                let (t,r)=channel_with_small_credit(64,tagged,false,8,false,false,carve);
+                for _ in 0..if carve==0{56}else{40}{t.try_send((WorkClass::Local,1)).unwrap();}
+                // Start pressure by admitting real existing work past 3/4.
+                // 40 local plus 8 original protected UDP.
+                for _ in 0..8{t.try_send((WorkClass::Elastic,2)).unwrap();}
+                if carve!=0{
+                    assert!(t.try_send((WorkClass::Local,1)).is_ok()); // missing Middle margin: 64-4-16=44
+                    for _ in 0..3{t.try_send((WorkClass::Local,1)).unwrap();}
+                    assert!(t.try_send((WorkClass::Local,1)).is_err());
+                    assert!(t.try_send((WorkClass::Local,0)).is_ok()); // control not carved
+                    assert!(t.try_send((WorkClass::Middle,0)).is_ok()); // Middle not carved
+                    while t.try_send((WorkClass::Elastic,2)).is_ok(){}
+                    if let WorkRx::Work(s)=&r{
+                        let q=s.state.lock().unwrap();let c=q.small_credit.as_ref().unwrap();
+                        assert!(q.count<=72&&c.early_local==1&&c.small_pending>8&&c.entries==1);
+                    }
+                }
+                while r.try_recv().is_ok(){}
+                if let WorkRx::Work(s)=&r{let q=s.state.lock().unwrap();
+                    if let Some(c)=&q.small_credit{assert_eq!(c.small_pending,0);assert!(!c.active);}
+                }
+            }
         }
         #[test]
         fn h3221_protects_sparse_udp_when_original_tail_is_singleton_only(){
