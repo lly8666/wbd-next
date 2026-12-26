@@ -24,7 +24,6 @@ jobs:
     timeout-minutes: 35
     env:
       PROFILE: ${{ matrix.profile }}
-      RUNNER_ENVIRONMENT: ${{ runner.environment }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with: {ref: '${{ github.sha }}', persist-credentials: false}
@@ -77,6 +76,8 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq iproute2 iptables iputils-ping openssl nftables libpulse0 dnsmasq-base tcpdump
       - name: Same native connection, 3 repeated pressure and full live cool-down cycles
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
         run: |
           set -euo pipefail
           python3 -u tools/m0_android_root_fixture.py --business "$PROFILE" --medium wifi --classic-wifi --android-api 36 --android-native android-root-native --linux-native linux-peer --out result
