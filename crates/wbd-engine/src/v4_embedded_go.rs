@@ -4684,6 +4684,7 @@ impl SharedTunRoute{
 struct SharedTunReader{
     generation:u32,
     tun:Arc<ScopedTunSink>,
+    gso_rx_mtu:Option<usize>,
     // Reserve only on original authenticated server bind. The ONE
     // physical TUN reader is not pinned and never calls the CPU pool.
     cpu_pool:server_cpu::ServerCpuPool,
@@ -5882,6 +5883,10 @@ fn run_shared_tun_reader(router:Arc<SharedTunReader>,recycle_recv:Receiver<Vec<u
     // Existing native nonblocking TUN batch API: at most 8 ready frames,
     // never wait to fill the batch. These kernel receive slots are reused.
     let owned_ingress=std::env::var_os("WBD_M0_ARCH_L1").as_deref()==Some(std::ffi::OsStr::new("1"));
+    #[cfg(target_os="linux")]
+    let mut gso_rx=router.gso_rx_mtu.map(|mtu|wbd_platform::linux_tun_sink::TunRxGso::new(mtu).expect("checked GSO MTU"));
+    #[cfg(target_os="linux")]
+    let mut gso_route:Option<SharedTunRoute>=None;
     let mut scratch:[Vec<u8>;8]=std::array::from_fn(|_|if owned_ingress{Vec::new()}else{vec![0u8;M0_TUN_IPV4_MAX]});
     let mut spill=if owned_ingress{vec![0u8;M0_TUN_IPV4_MAX-2048]}else{Vec::new()};
     if owned_ingress{eprintln!("WBD_M0_ARCH_L1 active=1 direct_owned_tun_read=1");}
@@ -5895,6 +5900,8 @@ fn run_shared_tun_reader(router:Arc<SharedTunReader>,recycle_recv:Receiver<Vec<u
     let fd=router.tun.readiness_fd();
     while !router.stop.load(Ordering::Acquire){
         if router.routes.lock().map_or(true,|routes|routes.is_empty()){
+            #[cfg(target_os="linux")]
+            if let Some(state)=gso_rx.as_mut(){router.retired_drops.fetch_add(state.discard() as u64,Ordering::Relaxed);gso_route=None;}
             let old=std::mem::take(&mut pending);
             router.retired_drops.fetch_add(
                 old.values().map(|q|q.packets.len() as u64).sum::<u64>(),Ordering::Relaxed);
@@ -5902,7 +5909,22 @@ fn run_shared_tun_reader(router:Arc<SharedTunReader>,recycle_recv:Receiver<Vec<u
             continue
         }
         router.note_dispatch(flush_shared_tun(&mut pending));
-        if !loop_readiness(fd,&router.stop,if pending.is_empty(){10}else{1}){continue}
+        #[cfg(target_os="linux")]
+        let carrying=if let Some(state)=gso_rx.as_mut(){
+            let active=router.routes.lock().ok().and_then(|r|r.get(&[0u8;4]).cloned()).filter(|r|r.alive.load(Ordering::Acquire)&&r.native_tcp.is_some());
+            if state.pending(){
+                if !active.as_ref().zip(gso_route.as_ref()).is_some_and(|(a,b)|a.generation==b.generation&&Arc::ptr_eq(&a.alive,&b.alive)){
+                    router.retired_drops.fetch_add(state.discard() as u64,Ordering::Relaxed);gso_route=None;continue
+                }
+            }else{
+                gso_route=active;
+                if gso_route.is_none(){thread::sleep(Duration::from_millis(1));continue}
+            }
+            state.pending()
+        }else{false};
+        #[cfg(not(target_os="linux"))]
+        let carrying=false;
+        if !carrying&&!loop_readiness(fd,&router.stop,if pending.is_empty(){10}else{1}){continue}
         let read=if owned_ingress{
             for slot in &mut scratch{
                 if slot.capacity()==0{*slot=recycle_recv.try_recv().unwrap_or_default();}
@@ -5914,7 +5936,11 @@ fn run_shared_tun_reader(router:Arc<SharedTunReader>,recycle_recv:Receiver<Vec<u
                 a.as_mut_slice(),b.as_mut_slice(),c.as_mut_slice(),d.as_mut_slice(),
                 e.as_mut_slice(),f.as_mut_slice(),g.as_mut_slice(),h.as_mut_slice(),
             ];
-            router.tun.read_ready_batch(router.generation,&mut slots)
+            #[cfg(target_os="linux")]
+            {if let Some(state)=gso_rx.as_mut(){router.tun.read_gso_ready_batch(router.generation,&mut slots,state)}
+            else{router.tun.read_ready_batch(router.generation,&mut slots)}}
+            #[cfg(not(target_os="linux"))]
+            {router.tun.read_ready_batch(router.generation,&mut slots)}
         };
         let batch=match read{
             Ok(batch)=>batch,
@@ -5933,8 +5959,16 @@ fn run_shared_tun_reader(router:Arc<SharedTunReader>,recycle_recv:Receiver<Vec<u
                 .or_else(||routes.get(&[0u8;4]).map(|r|([0u8;4],r.clone()))));
             let Some((key,route))=selected else{
                 router.unrouted.fetch_add(1,Ordering::Relaxed);
+                #[cfg(target_os="linux")]
+                if let Some(state)=gso_rx.as_mut(){router.retired_drops.fetch_add(state.discard() as u64,Ordering::Relaxed);gso_route=None;}
                 continue
             };
+            #[cfg(target_os="linux")]
+            if let Some(state)=gso_rx.as_mut(){
+                if key!=[0u8;4]||!gso_route.as_ref().is_some_and(|old|old.generation==route.generation&&Arc::ptr_eq(&old.alive,&route.alive)&&route.alive.load(Ordering::Acquire)){
+                    router.retired_drops.fetch_add(1+state.discard() as u64,Ordering::Relaxed);gso_route=None;continue
+                }
+            }
             // Only the existing fair-flow identity is borrowed during admission.
             // L1 transfers the buffer already filled by TUN; ordinary frames
             // no longer copy from scratch to an intermediate Vec.
@@ -5986,12 +6020,29 @@ fn run_shared_tun_reader(router:Arc<SharedTunReader>,recycle_recv:Receiver<Vec<u
     }
     let remaining:usize=pending.values().map(|q|q.packets.len()).sum();
     router.retired_drops.fetch_add(remaining as u64,Ordering::Relaxed);
+    #[cfg(target_os="linux")]
+    if let Some(mut state)=gso_rx{
+        router.retired_drops.fetch_add(state.discard() as u64,Ordering::Relaxed);
+        eprintln!("H3240_TUN_RX_GSO_STOP {:?}",state.stats);
+    }
 }
 #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 #[no_mangle]
 pub unsafe extern "C" fn wbd_m0_embedded_go_shared_tun_open(
     fd:i32,name:*const u8,name_len:usize,out:*mut u64
+)->i32{unsafe{shared_tun_open_impl(fd,name,name_len,out,None)}}
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+#[no_mangle]
+pub unsafe extern "C" fn wbd_m0_embedded_go_shared_tun_open_gso(
+    fd:i32,name:*const u8,name_len:usize,out:*mut u64,max_packet:u32
 )->i32{
+    if !cfg!(target_os="linux")||!(576..=65535).contains(&max_packet)||
+        std::env::var_os("WBD_H3240_TUN_RX_GSO").as_deref()!=Some(std::ffi::OsStr::new("1"))||
+        ["WBD_M0_ARCH_L1","WBD_M0_ARCH_L3"].iter().any(|key|std::env::var_os(key).as_deref()==Some(std::ffi::OsStr::new("1"))){return INVALID}
+    unsafe{shared_tun_open_impl(fd,name,name_len,out,Some(max_packet as usize))}
+}
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+unsafe fn shared_tun_open_impl(fd:i32,name:*const u8,name_len:usize,out:*mut u64,gso_rx_mtu:Option<usize>)->i32{
     if fd<3||name.is_null()||name_len==0||name_len>15||out.is_null(){
         return INVALID
     }
@@ -6007,10 +6058,12 @@ pub unsafe extern "C" fn wbd_m0_embedded_go_shared_tun_open(
     let gen=NEXT.fetch_add(1,Ordering::AcqRel);
     if gen==0||gen==u32::MAX{return FULL}
     let Ok(tun)=ScopedTunSink::from_owned_fd(owned,gen,name)else{return INVALID};
+    #[cfg(target_os="linux")]
+    if gso_rx_mtu.is_some()&&!tun.has_vnet_header(){return INVALID}
     let handle=(u64::from(gen)<<32)|0x5455u64;
     let (recycle_send,recycle_recv)=mpsc::sync_channel::<Vec<u8>>(128);
     let router=Arc::new(SharedTunReader{
-        generation:gen,tun:Arc::new(tun),
+        generation:gen,tun:Arc::new(tun),gso_rx_mtu,
         cpu_pool:server_cpu::ServerCpuPool::current(),
         routes:Mutex::new(HashMap::with_capacity(32)),
         stop:Arc::new(AtomicBool::new(false)),
