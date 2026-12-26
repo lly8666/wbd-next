@@ -29,6 +29,7 @@ extern int32_t wbd_m0_embedded_go_stage(uint64_t,uint32_t,const unsigned char *,
 extern int32_t wbd_m0_embedded_go_commit(uint64_t,uint32_t,uint32_t,uint32_t);
 extern int32_t wbd_m0_embedded_go_bind_authenticated_client_ipv4(uint64_t,const unsigned char *,size_t);
 extern int32_t wbd_m0_embedded_go_shared_tun_open(int32_t,const unsigned char *,size_t,uint64_t *);
+extern int32_t wbd_m0_embedded_go_shared_tun_open_gso(int32_t,const unsigned char *,size_t,uint64_t *,uint32_t);
 extern int32_t wbd_m0_embedded_go_shared_tun_bind(uint64_t,uint64_t);
 extern int32_t wbd_m0_embedded_go_client_qos_set(uint64_t,uint32_t,uint32_t);
 extern int32_t wbd_m0_embedded_go_client_shared_tun_promote_after_rx(uint64_t);
@@ -249,6 +250,17 @@ func NewV4LinuxSharedTun(f *os.File,name string)(*V4LinuxSharedTun,error){
         C.size_t(len(name)),&h)
     runtime.KeepAlive(f)
     if rc!=0||h==0{return nil,fmt.Errorf("%w: shared native TUN open=%d",errV4Embedded,int(rc))}
+    return &V4LinuxSharedTun{handle:uint64(h)},nil
+}
+// Explicit ABI: only the cold owner that successfully negotiated the owned
+// VNET TUN offload calls this. Existing callers keep legacy open unchanged.
+func NewV4LinuxSharedTunRxGSO(f *os.File,name string,maxPacket int)(*V4LinuxSharedTun,error){
+    if f==nil||name==""||len(name)>15||maxPacket<576||maxPacket>65535{return nil,errV4Embedded}
+    var h C.uint64_t
+    rc:=C.wbd_m0_embedded_go_shared_tun_open_gso(C.int32_t(f.Fd()),
+        (*C.uchar)(unsafe.Pointer(unsafe.StringData(name))),C.size_t(len(name)),&h,C.uint32_t(maxPacket))
+    runtime.KeepAlive(f)
+    if rc!=0||h==0{return nil,fmt.Errorf("%w: shared native GSO TUN open=%d",errV4Embedded,int(rc))}
     return &V4LinuxSharedTun{handle:uint64(h)},nil
 }
 func (r *V4LinuxSharedTun) Close()error{
