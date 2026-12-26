@@ -13,6 +13,8 @@
  #[path="v4_windows_rust_tcp.rs"]
  pub(super) mod rust_tcp;
  use self::rust_tcp::{NormalTcp,TcpRx,ReturnTx,ReturnRx,return_channel};
+ #[path="v4_windows_sentinel.rs"]
+ mod sentinel;
  use crate::v4_client_startup_padding::StartupMode;
  use std::time::Duration;
  use std::ffi::c_void;
@@ -211,6 +213,7 @@ const DIRECT_RETURN_QUANTUM:usize=RX_WAKE_BATCH;
      pub workers:u32,
  }
  struct Counters {
+     sentinel:Option<Arc<sentinel::Shared>>,
      tx_copied:AtomicU64,
      cipher_outside_lock:AtomicU64,
      rx_delivered:AtomicU64,
@@ -241,7 +244,7 @@ const DIRECT_RETURN_QUANTUM:usize=RX_WAKE_BATCH;
  }
  impl Counters {
      fn new(ack:u32,seq:u32)->Self{
-         Self{tx_copied:AtomicU64::new(0),cipher_outside_lock:AtomicU64::new(0),rx_delivered:AtomicU64::new(0),
+         Self{sentinel:None,tx_copied:AtomicU64::new(0),cipher_outside_lock:AtomicU64::new(0),rx_delivered:AtomicU64::new(0),
              rx_tx_notify_attempts:AtomicU64::new(0),
              tx_after_rx:AtomicU64::new(0),rejected:AtomicU64::new(0),
              skipped_ipv6:AtomicU64::new(0),
@@ -677,6 +680,7 @@ fn stage_sources(
          match tun.read(bytes){
              Ok(ReadResult::Frame(n))=>{
                  captured+=1;
+                 if let Some(p)=counters.sentinel.as_ref(){p.read(&bytes[..n]);}
                  let mut keep=false;
                  if let Some(s)=split.as_mut(){
                      if let Some(t)=tcp.as_mut(){
@@ -1015,6 +1019,7 @@ fn stage_sources(
              }
          }
      }
+     if let Some(p)=counters.sentinel.as_ref(){for (i,&j) in order[..count].iter().enumerate(){if source_slots[i]<result.accepted_prefix{p.copy(source(j));}}}
      if let (Some(t),Some(at))=(tcp.as_mut(),attempt_at){
          t.note_batch(generated.iter().filter(|p|p.is_some()).count());
          for (i,&j) in order[..count].iter().enumerate(){
@@ -1397,6 +1402,8 @@ fn stage_sources(
          Some(WinWireBudget{budget:crate::v4_uplink_wire_budget::WireSourceBudget::new(rate,m2_clock().0,total),totals,rate,paused_stages:0,paused_waits:0,limited_stages:0,rotations:0})
      }else{WinWireBudget::from_env(&counters)};
 
+     let mut sentinel_worker=if wire_budget.is_none()&&tcp.is_some(){counters.sentinel.as_ref().and_then(|s|sentinel::Worker::start(Arc::clone(s)))}else{None};
+     if sentinel_worker.is_some(){if let Some(t)=tcp.as_mut(){t.h3274_enable(m2_clock().0);}}
      let mut ready_scheduler=NativeReadyScheduler::new("normal",cfg.small_strict);
      let trace_source=std::env::var("WBD_M0_ARCH_UDP_TRACE").ok().as_deref()==Some("1");
      let mut extra_rx_used=false;
@@ -1436,6 +1443,7 @@ fn stage_sources(
      #[cfg(feature="winxdp_tx_trial")]
      let mut frames=();
      loop {
+         if sentinel_worker.is_some(){if let (Some(t),Some(s))=(tcp.as_mut(),counters.sentinel.as_ref()){t.h3274_refresh(m2_clock().0,s);}}
          if let Some(w)=wire_budget.as_mut(){w.refresh(&counters);}
          if let (Some(q),Some(t),Some(w))=(relay_forecast.as_mut(),tcp.as_mut(),wire_budget.as_ref()){
              q.settle(t.uplink_relay_credit().unwrap_or(0));
@@ -1455,6 +1463,7 @@ fn stage_sources(
              match r.tx_turn(&mut npf,&mut ip_id,&direct_notify){
                  Ok((next,progress))=>{
                      if let Some(p)=next{
+                         if sentinel_worker.is_some(){if let Some(t)=tcp.as_mut(){t.h3274_disable();}drop(sentinel_worker.take());}
                          // TX publication follows settled old sends. Do not
                          // restart the budget or reread folded root totals.
                          if let Some(w)=wire_budget.as_mut(){w.refresh(&counters);w.rotate();}
@@ -1952,6 +1961,7 @@ fn stage_sources(
                  Ok(frames)=>{
                      let ready_at=opened_at.map(|_|Instant::now());
                      for mut frame in frames{
+                         let sentinel_nonce=counters.sentinel.as_ref().and_then(|p|p.authenticated(&frame.frame));
                          let sample=opened_at.and_then(|_|sampled_udp(&frame.frame));
                          let accepted=owned_tunnel_dns_reply(&mut frame.frame,tunnel_dns)?&&
                              tcp_rx.deliver_owned(tun,frame.frame)?;
@@ -1959,7 +1969,7 @@ fn stage_sources(
                              let wall_ns=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos();
                              eprintln!("WBD_M0_ARCH_UDP_STAGE seq={} trigger_outer_seq={} wall_ns={} open_us={} ready_to_write_us={} accepted={}",id,seq,wall_ns,ready.duration_since(start).as_micros(),ready.elapsed().as_micros(),u8::from(accepted));
                          }
-                         if accepted{counters.rx_delivered.fetch_add(1,Ordering::Release);}
+                         if accepted{if let (Some(p),Some(nonce))=(counters.sentinel.as_ref(),sentinel_nonce){p.delivered(nonce);}counters.rx_delivered.fetch_add(1,Ordering::Release);}
                          else{counters.rejected.fetch_add(1,Ordering::Relaxed);}
                      }
                      counters.ack.store(ack.verified(seq,wire_len),Ordering::Release);
@@ -2591,7 +2601,15 @@ fn stage_sources(
      };
      let stop=match WakeEvent::new(){Ok(v)=>Arc::new(v),Err(_)=>return BAD_STAGE};
      let notify=match WakeEvent::new_auto(){Ok(v)=>Arc::new(v),Err(_)=>return BAD_STAGE};
-     let counters=Arc::new(Counters::new(config.initial_rx_seq,config.initial_tx_seq));
+     let mut counter_state=Counters::new(config.initial_rx_seq,config.initial_tx_seq);
+     #[cfg(feature="fec2_product_record")]
+     if fixed&&auto_policy.is_none()&&std::env::var_os("WBD_H3274_SENTINEL_GATE").as_deref()==Some(std::ffi::OsStr::new("1"))&&
+         lane.lock().ok().and_then(|e|e.fec2_tx.as_ref().map(|f|f.profile_index()))==Some(6){
+         if let (Some(s),Some(dst))=(split.as_ref(),std::env::var("WBD_H3274_SENTINEL_TARGET").ok().and_then(|v|v.parse::<std::net::Ipv4Addr>().ok())){
+             counter_state.sentinel=sentinel::Shared::new(s.authenticated_lease4(),dst.octets(),config.ifindex);
+         }
+     }
+     let counters=Arc::new(counter_state);
      #[cfg(feature="winxdp_native_trial")]
      let rotation=if unsafe{wbd_platform::windows_xdp_rx::is_rotatable(config.rx_capture)}{
          Some(Arc::new(rotation::NormalRotation::new(rotation::NormalPath{cfg:config,lane:Arc::clone(&lane),
