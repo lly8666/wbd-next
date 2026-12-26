@@ -250,7 +250,7 @@ h3218_weak_qos=(os.name=="nt" and os.environ.get("GITHUB_ACTIONS")=="true" and
 h3245_unlimited_qos=(os.name=="nt" and os.environ.get("GITHUB_ACTIONS")=="true" and
     os.environ.get("GITHUB_REF")=="refs/heads/experiment/h3245-win-unlimited" and
     os.environ.get("GITHUB_WORKFLOW")=="H3245 Windows unlimited routed direction qualification" and
-    os.environ.get("WBD_H3245_UNLIMITED")=="1" and mode in ("normal","fixed","game2","game2-fec","game4","game4-fec") and
+    os.environ.get("WBD_H3245_UNLIMITED")=="1" and mode in ("normal","fixed","auto","game2","game2-fec","game4","game4-fec") and
     os.environ.get("GITHUB_SHA")=="1769f1f27cd1254264ccee7cb06d5440a265211b" and
     os.environ.get("WIN_PRODUCT_SOURCE")==os.environ.get("LINUX_BINARY_SRC")==os.environ.get("GITHUB_SHA") and not (p029_gui or h2962_gui))
 if os.environ.get("WBD_H3245_UNLIMITED")=="1" and not h3245_unlimited_qos:raise RuntimeError("H3245 locked independent routed source only")
@@ -942,11 +942,11 @@ try:
  # no debug packet capture or new product thread in release defaults.
  server_rx_diag=" WBD_PLAN028_EXTERNAL_STAGE_DIAG=1" if p029_server_rx_diag else ""
  if h2975_capture is not None:server_rx_diag+=" WBD_H2968_TRACE_DIR=\'"+unix(h2975_capture.out/"server")+"\'"
- if os.environ.get("WBD_H2929_DEFAULT_RECOVERY")=="1":
+ if os.environ.get("WBD_H2929_DEFAULT_RECOVERY")=="1" and os.environ.get("WBD_H3245_NO_PROBE")!="1":
   server_rx_diag+=" WBD_M0_ACK_PROBE=2"
  elif os.environ.get("WBD_H2921_RECOVERY")=="1":
   server_rx_diag+=" WBD_M0_MIDDLE_RECOVERY_PROBE=9 WBD_M0_MIDDLE_HEAD_REPAIR=0 WBD_M0_ACK_PROBE=2"
- if os.environ.get("WBD_H2947_WORK_CREDIT")=="1":server_rx_diag+=" WBD_M0_ACK_PROBE_PORT=45902"
+ if os.environ.get("WBD_H2947_WORK_CREDIT")=="1" and os.environ.get("WBD_H3245_NO_PROBE")!="1":server_rx_diag+=" WBD_M0_ACK_PROBE_PORT=45902"
  if udp_down_offer==50:server_rx_diag+=" WBD_SHARED_TUN_ROUTE_DIAG=1"
  game_copy_env=""
  game4_copy=game4_native_origin_tcp and os.environ.get("WBD_WL_GAME4_LINUX_COPY")=="1"
@@ -1265,8 +1265,13 @@ try:
  if h2975_capture is not None:client_env['WBD_H2968_TRACE_DIR']=str(h2975_capture.out/'client')
  if os.environ.get("WBD_H2929_DEFAULT_RECOVERY")=="1":
   assert not any(k in client_env for k in ("WBD_M0_MIDDLE_RECOVERY_PROBE","WBD_M0_MIDDLE_HEAD_REPAIR","WBD_M0_LINUX_PARITY","WBD_M0_MIDDLE_CC"))
-  client_env["WBD_M0_ACK_PROBE"]="2"
-  if os.environ.get("WBD_H2947_WORK_CREDIT")=="1":client_env["WBD_M0_ACK_PROBE_PORT"]="45902"
+  if os.environ.get("WBD_H3245_NO_PROBE")=="1":
+   assert client_env.get("WBD_M0_LINUX_PARITY")!="0"
+   client_env.pop("WBD_M0_ACK_PROBE",None)
+   client_env.pop("WBD_M0_ACK_PROBE_PORT",None)
+  else:
+   client_env["WBD_M0_ACK_PROBE"]="2"
+   if os.environ.get("WBD_H2947_WORK_CREDIT")=="1":client_env["WBD_M0_ACK_PROBE_PORT"]="45902"
   report["recovery_selector"]="unset"
  elif os.environ.get("WBD_H2921_RECOVERY")=="1":
   client_env.update(WBD_M0_MIDDLE_RECOVERY_PROBE="9",WBD_M0_MIDDLE_HEAD_REPAIR="0",WBD_M0_ACK_PROBE="2")
