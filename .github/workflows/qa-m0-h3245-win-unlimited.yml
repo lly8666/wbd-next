@@ -32,6 +32,8 @@ jobs:
       WBD_H3245_UNLIMITED: '1'
       WBD_H3245_NO_PROBE: '1'
       WBD_H3245_PACKET_STATS: '1'
+      WBD_H3245_LINKTRACE: '1'
+      WBD_M0_ARCH_UDP_TRACE: '1'
       WBD_H3240_TUN_RX_GSO: '0'
       WBD_H3239_LOCAL_RELAY_READY: '0'
       WBD_CLIENT_PRIORITY: normal
@@ -312,7 +314,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: h3245-fresh-fixed-packet-stats
+          name: h3245-fresh-fixed-linktrace
           path: |
             result/pair-*/*-report.json
             result/pair-*/report.json
