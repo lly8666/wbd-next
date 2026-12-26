@@ -4656,6 +4656,14 @@ fn ingress_work_meta_uplink_priority(p:&OriginalTunIngress)->WorkMeta{
     }
 }
 #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+fn ingress_work_meta_echo_ready(p:&OriginalTunIngress)->WorkMeta{
+    match p{
+        OriginalTunIngress::Shared(p)=>WorkMeta::h3247_source(p.as_slice()),
+        OriginalTunIngress::Jumbo(bytes)=>WorkMeta::h3247_source(bytes),
+        _=>ingress_work_meta(p),
+    }
+}
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 fn ingress_work_meta_middle_fair(p:&OriginalTunIngress)->WorkMeta{
     if let OriginalTunIngress::MiddleTcp(bytes,_)=p{
         WorkMeta::packet(WorkClass::Middle,bytes.len(),crate::v4_ingress_fair::flow_key(bytes))
@@ -6215,7 +6223,21 @@ pub extern "C" fn wbd_m0_embedded_go_shared_tun_bind(
     let elastic_extra=h3206_shared_elastic_reserve(true);
     let priority=!e.server_side&&std::env::var_os("WBD_H3218_UPLINK_PRIORITY").as_deref()==Some(std::ffi::OsStr::new("1"));
     let sparse=!e.server_side&&std::env::var_os("WBD_H3221_SPARSE_UDP_ADMISSION").map_or(cfg!(any(target_os="linux",target_os="android")),|v|v==std::ffi::OsStr::new("1"));
-    let (sender,receiver)=if priority||sparse{
+    // H3247 scheduling-only candidate on original full shared metadata.
+    // Exclude legacy priority, Local prefix, owned/truncated metadata and
+    // alternative source ownership until separately qualified. No rate cap,
+    // no new credit, no physical queue or FEC policy change.
+    let echo_requested=std::env::var_os("WBD_H3247_ECHO_READY").as_deref()==Some(std::ffi::OsStr::new("1"));
+    let echo=echo_requested&&!middle_fair&&!priority&&
+        !["WBD_H3218_UPLINK_PRIORITY","WBD_H3239_LOCAL_RELAY_READY","WBD_M0_ARCH_L1","WBD_M0_ARCH_L3","WBD_H3240_TUN_RX_GSO","WBD_M0_H2836_SPLIT"]
+            .iter().any(|key|std::env::var_os(key).as_deref()==Some(std::ffi::OsStr::new("1")))&&
+        crate::v4_uplink_wire_budget::linux_relay_configured_rate().is_none();
+    if echo_requested&&!echo{eprintln!("H3247_ECHO_READY_EXCLUDED role={} carrier=normal",if e.server_side{"server"}else{"client"});}
+    let (sender,receiver)=if echo{
+        eprintln!("H3247_ECHO_READY_START carrier=normal role={}",if e.server_side{"server"}else{"client"});
+        if sparse{eprintln!("H3221_SPARSE_UDP_ADMISSION_START carrier=normal role=client");}
+        work_mailbox::channel_with_echo_ready(inbox_slots,ingress_work_meta_echo_ready,false,elastic_extra,false,sparse,true)
+    }else if priority||sparse{
         if priority{eprintln!("H3218_UPLINK_SHARED_PRIORITY_START carrier=normal role=client");}
         if sparse{eprintln!("H3221_SPARSE_UDP_ADMISSION_START carrier=normal role=client");}
         work_mailbox::channel_with_uplink_options(inbox_slots,ingress_work_meta_uplink_priority,false,elastic_extra,priority,sparse)
