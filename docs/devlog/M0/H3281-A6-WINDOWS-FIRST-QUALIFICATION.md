@@ -1,0 +1,20 @@
+# H3281-A6 first Windows real asymmetric qualification (partial evidence only)
+
+- Exact product `8e50ea34ecb814081940699e2db336f30029e3bd`, native package Action [51922619231](https://github.com/lly8666/wbd-next/actions/runs/51922619231), Windows artifact 17902810448, Linux x64 peer 17902252857.
+- Exact qualification-only fixture `af505c1a7acab9e7593d87b1656958aca969c326`, [Action 51923429152](https://github.com/lly8666/wbd-next/actions/runs/51923429152) **7/7 failed the final additional capture oracle**, not full PASS.
+- All seven original artifact ZIPs individually read. Actual WinXDP/Wintun lease OS MTU + actual WSL Linux shared TUN link MTU, authenticated Windows actual local MSS 1240 and peer MSS 1420; actual win outer 1280 vs server outer 1460. One Win lease per real mode, not simultaneous large sibling lease; separate A7 tests establish multi-lease routing, not this fixture.
+- Native WSL independent routed origin, Win ordinary kernel UDP. All seven Win logs have complete four rows with exact nonce-derived payload/hash (not just a size match), source 203.0.113.77 and bind 10.66.0.2. Sender reached final native capture assertion only after all four ACKs exact, DF1 accepted original overcap send, Linux connected socket asynchronous ICMP `EMSGSIZE / SO_EE_ORIGIN_ICMP / Type 3 / Code 4 / ee_info=small real MTU`, actual connected `IP_MTU` decreased to small, exact lower resend succeeded, and scoped origin cleanup passed. These assertions preceded the failure. The numeric raw extended error record was not emitted individually before the capture assertion, so this is source-sequence evidence, not independent archived ICMP receipt. Both Win and Linux native real TCP hashes and EOF matched in all seven; existing report marks formal Stop NOT_RUN because capture failed before ordered Stop.
+ 
+| mode | Artifact ID | Actual Win/server inner MTU | UDP bytes exact/over/1472/lower | SHA256 of actual 1472 Win received | TCP / Stop |
+|---|---:|---:|---|---|---|
+| normal | 17902317856 | 1209/1389 | 1181/1245/1472/1181 | `d9007627e13cbb8d414fc753d4e5a56742a19467ba76cceaea0323698a1022a7` | TCP hash + EOF PASS; Stop NOT_RUN |
+| fixed | 17902881500 | 1195/1375 | 1167/1231/1472/1167 | `6fee0830c100620411545eb671e1016db825aa2fd67867ecc78be2cbb0268457` | TCP hash + EOF PASS; Stop NOT_RUN |
+| auto | 17902891274 | 1195/1375 | 1167/1231/1472/1167 | `6fd4d8fd695a87f9f0e266e5f4ff22b1414d9ee0ef99c15eacc42b445790471b` | TCP hash + EOF PASS; Stop NOT_RUN |
+| game2 | 17902047936 | 1193/1373 | 1165/1229/1472/1165 | `6f8c4379a06e4380bf6dbf635e94db3b7c5a1a9deec7e3fa66f2989c66539d25` | TCP hash + EOF PASS; Stop NOT_RUN |
+| game4 | 17902139720 | 1193/1373 | 1165/1229/1472/1165 | `378397cd465dbf79fdcc87d260c324bbef0adce66298d3edaf1e0c4606e58b87` | TCP hash + EOF PASS; Stop NOT_RUN |
+| game2-fec | 17901914739 | 1178/1358 | 1150/1214/1472/1150 | `cfb352f1489987ea165ee0acfcae98e329b3c364ec44e588ecf08203aed14afe` | TCP hash + EOF PASS; Stop NOT_RUN |
+| game4-fec | 17902761945 | 1178/1358 | 1150/1214/1472/1150 | `d2d63df67cf0c9e9a7b672b6132e995287fb1738dae011eed3e01cedac6d8b2f` | TCP hash + EOF PASS; Stop NOT_RUN |
+
+The same final error occurred in all seven `real server TUN exact 1472 fragment witness missing/ambiguous, {}`. PCAP was not retained because its bounded temporary scope unwound. We cannot distinguish the original capture's delivery/flush issue from an output-format mismatch, nor claim its original fragment records. Final business receipt and clean ordered Stop remain unqualified.
+
+Fixture-only repair `f99ae8e6b00bb90adcd7efa74ac31f7c8d1f6ce5`: tcpdump immediate capture and 1.5s flush, binary parse explicit pcap endian/linktype and bounded actual IPv4 headers instead of text, emit native socket receipt and capture statistics before independent strict final assertions. 10 synthetic endian/linktype examples verified parser, not real fragment tests. Existing product, native data paths, security and business checks untouched. Requalification will use new exact candidate source/artifacts supplied by integrated owner; this historical action is not rewritten.
