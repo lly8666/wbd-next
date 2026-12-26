@@ -1,0 +1,24 @@
+# H3238 — isolated Linux TUN GSO RX kernel ABI oracle
+
+No WBD product change, no native build, no default offload change. Independent branch `experiment/h3238-tun-gso-rx-oracle`, frozen execution source `fbcc03b7475f4241b8e17134e9131ee7581e4fa3`, [Actions 51881134649](https://github.com/lly8666/wbd-next/actions/runs/51881134649). Actual native x64 job160400479277/artifact17885123201 and ARM64 job160400479060/artifact17884858827: both PASS, status `NORMALIZED_KERNEL_BUSINESS_PASS`. The earlier run51880972158 failed baseline first client fixture before GSO; corrected IPv4-only owned namespace startup and preserved error diagnostics. No product failure implied.
+
+Two temporary independent owned TUN VNET_HDR/NO_PI devices in isolated network namespaces (only 10.231.49.1/2 local route; no default route or external relay). IPv4-only per-owned-device startup. Source A ioctl TUNSETOFFLOAD=0 vs CSUM|TSO4=3, peer B always0. No TSO6/UFO/ECN request. Actual ethtool dump for each side/arm included in artifacts; source GSO positively witnessed, not inferred from flags. Script transfers each original kernel VNET packet unchanged only in raw oracle arm, or strictly normalizes to independent ordinary packet writes in normalized arm. No production driver, no permissions change, no user network. Each arm independent 1-flow then 4-flow real Linux TCP applications, 10,486,445 bytes payload total, exact per-flow SHA256/EOF on receiver and echoed ACK to sender, 48 exact odd-sized UDP echoed messages, 6/6 real ICMP replies. All cases passed.
+
+| Architecture | Arm | Source successful reads | Validated logical source segments | Source GSO reads | Source >32-segment reads | Max segments/read |
+|---|---|---:|---:|---:|---:|---:|
+| x64 | Off |7322|7322|0|0|1|
+| x64 | Raw-on |378|7321|269|115|45|
+| x64 | Normalized |730|7320|625|27|45|
+| ARM64 | Off |7321|7321|0|0|1|
+| ARM64 | Raw-on |349|7324|246|125|45|
+| ARM64 | Normalized |856|7321|744|15|45|
+
+Normalized successful source-read count falls 90.03% x64/88.31% ARM64, with essentially same logical-segment count and same exact delivered payload. Average 10.03/8.55 logical segments per successful read. Raw-on ACK generation and GSO grouping differ from normalized arm; do NOT infer product throughput/CPU from Python speed, successful read counts or raw-vs-normalized group distribution. Actual syscall attempts including EAGAIN not counted.
+
+Actual source VNET samples both architectures: TCPv4 GSO type1 / NEEDS_CSUM flags1 / hdr_len52 / gso_size1448 / csum_start20 / csum_offset16 / valid IPv4 total length and header checksum / documented pseudo-header seed matches exactly. Ordinary non-GSO NEEDS_CSUM packets actually occurred: normalized source x64 TCP50 UDP48, ARM64 TCP56 UDP48, normalizer succeeds. Sample TCP non-GSO len60 (flags classification not logged), UDP sample len65 and csum_offset6. Ordinary ICMP complete checksum. Normalized x64/ARM64 source short-tail GSO5/5. Zero normalization rejects in all six arms/both directions.
+
+Strict normalizer bounded max64 segments, actual max45; fixed IPv4 IHL, no fragmentation, TCP option bounds, real peer tuple, expected transport checksum offset/pseudo seed, explicit packet length, TCP sequence, flags (ACK/PSH/FIN, FIN/PSH last only), ordinary partial TCP/UDP normalized, full checksums computed and revalidated each output; test synthetic odd tail, wraparound and FIN/PSH, partial NONE TCP/UDP and eight malformed/corruption cases. Peer receives complete independent IPv4 segments and verifies payload. Legal atomic DF IDs chosen (zero retained or incremental); no bitwise claim for kernel unobservable TCP_FIXEDID internals. NEEDS_CSUM intentionally carries no full payload checksum; recomputing a complete checksum does NOT independently detect corruption within an intentionally incomplete payload. This oracle only accepts owned kernel TUN ABI, never applies to external tunnel/AEAD input. Actual GSO with FIN was not separately counted; last-FIN and sequence wrap are synthetic unit cases.
+
+## Next product design boundary
+
+Actual max45 exceeds existing owner 32-turn. Must read back a supported owned link gso_max_segs ceiling (and prove real kernel packets obey it), or retain only one bounded pre-existing read-slot carry across natural turns; never drop legal suffix, enlarge shared queue or count a superpacket as one ingress credit. Each segment must pass authentic original packet parser/classifier, original slot accounting, readiness ordering and full checksum. Support ordinary partial TCP/UDP before enabling any TUN_F_CSUM. Preserve existing external AEAD/FEC, no change other role/mode or unsupported FD. Unmeasured CPU cost of normalization/Vec/duplicate checksum scan may offset source reads avoided; main ClientOwner still needs per-segment processing. Product test only after explicit source freeze; Android root kernel and systemVPN, Windows not qualified.
