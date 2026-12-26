@@ -346,7 +346,14 @@ jobs:
             }
             Write-Output ('WBD_XDP_FUNCTIONAL_PASS mode='+$env:WBD_WL_PUBLIC_MODE+' no_npcap=true')
           } finally {
-            if($neighbor){& netsh.exe interface ipv4 delete neighbors "interface=$($nic[0].InterfaceIndex)" "address=$guestIP" "store=active" | Out-Null}
+            if($neighbor){
+              # Remove only this job's previously installed exact WSL neighbor.
+              # Native cold setup failure may leave the permanent entry behind.
+              $ours=@(Get-NetNeighbor -AddressFamily IPv4 -InterfaceIndex $nic[0].InterfaceIndex -IPAddress $guestIP -ErrorAction SilentlyContinue | Where-Object {$_.State -eq 'Permanent' -and $_.LinkLayerAddress.Replace('-',':') -eq $guestMAC})
+              foreach($entry in $ours){$entry | Remove-NetNeighbor -Confirm:$false -ErrorAction Stop}
+              $remaining=@(Get-NetNeighbor -AddressFamily IPv4 -InterfaceIndex $nic[0].InterfaceIndex -IPAddress $guestIP -ErrorAction SilentlyContinue | Where-Object {$_.State -eq 'Permanent' -and $_.LinkLayerAddress.Replace('-',':') -eq $guestMAC})
+              if($remaining.Count -ne 0){throw 'test-owned permanent neighbor removal did not settle'}
+            }
             Remove-NetFirewallHyperVRule -Name $name -ErrorAction SilentlyContinue
             Remove-NetFirewallHyperVRule -Name ($name+'-dns-UDP'),($name+'-dns-TCP') -ErrorAction SilentlyContinue
             Remove-NetFirewallRule -Name ($name+'-tcp'),($name+'-udp') -ErrorAction SilentlyContinue
@@ -564,7 +571,14 @@ jobs:
             }
             Write-Output ('WBD_XDP_FUNCTIONAL_PASS mode='+$env:WBD_WL_PUBLIC_MODE+' no_npcap=true')
           } finally {
-            if($neighbor){& netsh.exe interface ipv4 delete neighbors "interface=$($nic[0].InterfaceIndex)" "address=$guestIP" "store=active" | Out-Null}
+            if($neighbor){
+              # Remove only this job's previously installed exact WSL neighbor.
+              # Native cold setup failure may leave the permanent entry behind.
+              $ours=@(Get-NetNeighbor -AddressFamily IPv4 -InterfaceIndex $nic[0].InterfaceIndex -IPAddress $guestIP -ErrorAction SilentlyContinue | Where-Object {$_.State -eq 'Permanent' -and $_.LinkLayerAddress.Replace('-',':') -eq $guestMAC})
+              foreach($entry in $ours){$entry | Remove-NetNeighbor -Confirm:$false -ErrorAction Stop}
+              $remaining=@(Get-NetNeighbor -AddressFamily IPv4 -InterfaceIndex $nic[0].InterfaceIndex -IPAddress $guestIP -ErrorAction SilentlyContinue | Where-Object {$_.State -eq 'Permanent' -and $_.LinkLayerAddress.Replace('-',':') -eq $guestMAC})
+              if($remaining.Count -ne 0){throw 'test-owned permanent neighbor removal did not settle'}
+            }
             Remove-NetFirewallHyperVRule -Name $name -ErrorAction SilentlyContinue
             Remove-NetFirewallHyperVRule -Name ($name+'-dns-UDP'),($name+'-dns-TCP') -ErrorAction SilentlyContinue
             Remove-NetFirewallRule -Name ($name+'-tcp'),($name+'-udp') -ErrorAction SilentlyContinue
