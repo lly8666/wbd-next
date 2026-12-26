@@ -110,6 +110,10 @@ if outer_mixed_qos and (outer_smoke!="6" or mode!="normal" or not unified_shared
 # H3003's host-only Auto replay retains both original binary SHAs. Only the
 # harness changed and the workflow verifies product-tree identity before use.
 outer_source=os.environ.get("GITHUB_SHA")
+if outer_win_starvation:
+ assert os.environ.get("GITHUB_REF")=="refs/heads/experiment/h3288-win-voice-baseline"
+ assert os.environ.get("WIN_PRODUCT_SOURCE")==os.environ.get("LINUX_BINARY_SRC")==os.environ.get("WBD_WL_BINARY_SOURCE")=="3f55da5a1a6f9b73e65ae6e6cf38f9aefeec72f1"
+ outer_source=os.environ["WIN_PRODUCT_SOURCE"]
 h3058_browser=os.environ.get("WBD_H3058_BROWSER_UPLOAD")=="1"
 if h3058_browser:
  assert os.environ["GITHUB_ACTIONS"]=="true" and mode=="fixed" and outer_smoke=="4"
@@ -247,8 +251,9 @@ h3218_weak_qos=(os.name=="nt" and os.environ.get("GITHUB_ACTIONS")=="true" and
     os.environ.get("GITHUB_SHA") in ("2cb0534bb08e278fbe0b8ba8c1168a009f37d845","5affa3e3e91bf5fa45dcee38d70bdc833854957d","06cdcb753ba84a7c8ac528e65808c618f9214468") and
     os.environ.get("WIN_PRODUCT_SOURCE")==os.environ.get("GITHUB_SHA") and
     os.environ.get("LINUX_BINARY_SRC")==os.environ.get("GITHUB_SHA") and not (p029_gui or h2962_gui))
+h3287_qos_fixture=(outer_win_starvation and os.environ.get("GITHUB_REF")=="refs/heads/experiment/h3288-win-voice-baseline" and outer_source=="3f55da5a1a6f9b73e65ae6e6cf38f9aefeec72f1")
 if windows_qos and not h3218_weak_qos and (os.name!="nt" or os.environ.get("GITHUB_ACTIONS")!="true" or not outer_smoke or
-    os.environ.get("GITHUB_REF")!="refs/heads/experiment/m0-dual-rust-tcp" or p029_gui or h2962_gui):
+    (os.environ.get("GITHUB_REF")!="refs/heads/experiment/m0-dual-rust-tcp" and not h3287_qos_fixture) or p029_gui or h2962_gui):
  raise RuntimeError("native Windows QoS is limited to the source-locked original CLI/WinForms qualification fixture")
 p029_gui_padding=os.environ.get("WBD_PLAN029_GUI_PADDING_EFFECTIVE_SCENE")=="1"
 p029_gui_reconnect=os.environ.get("WBD_PLAN029_GUI_NORMAL_RECONNECT_SCENE")=="1"
@@ -4070,8 +4075,13 @@ print(json.dumps(result),flush=True)
     (out/"outer-stress.json").write_text(json.dumps(report["outer_stress"],indent=2)+"\n")
    elif outer_win_starvation:
     from m0_outer_win_starvation import run_case as starvation_run_case
+    from m0_h3058_browser_upload import linux_resource_sample,windows_resource_sample
+    def h3287_resources():
+     return {"windows_host":windows_resource_sample(w.pid),
+             "linux_guest":linux_resource_sample(int((out/"linux-server.pid").read_text().strip()),command=wsl_base),
+             "guest_proc_stat":subprocess.check_output([*wsl_base,"cat","/proc/stat"],text=True,timeout=8)}
     report["outer_starvation"]=starvation_run_case(out,server_cmd,unix,
-         "10.66.0.2","10.66.0.1",clean_or_impaired)
+         "10.66.0.2","10.66.0.1",clean_or_impaired,sample_resources=h3287_resources,win_pid=w.pid,wsl_base=wsl_base)
    else:
     from m0_outer_stress import run_case
     perf=os.environ.get("WBD_H3072_IPV6_PERF")=="1"
