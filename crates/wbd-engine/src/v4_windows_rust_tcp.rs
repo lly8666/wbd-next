@@ -205,6 +205,8 @@ impl NormalTcp{
         self.local_peak=self.local_peak.max(self.local_ready.len());
         self.tunnel_peak=self.tunnel_peak.max(self.tunnel_ready.len());
     }
+    pub(crate) fn set_uplink_relay_credit(&mut self,credit:Option<usize>){self.owner.set_uplink_relay_credit(credit);}
+    pub(crate) fn uplink_relay_credit(&self)->Option<usize>{self.owner.uplink_relay_credit()}
     pub(crate) fn can_accept(&self)->bool{
         self.tunnel_ready.len()<BATCH&&self.local_ready.len()<LOCAL_SOFT
     }
