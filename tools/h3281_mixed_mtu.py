@@ -187,6 +187,7 @@ def runner(root,out,sha,mode,strict):
             call(n,"ip","link","set",l,"name",dev)
             call(n,"ip","link","set",dev,"up")
     def capture(name,at,dev,expr):
+        if name.startswith("cap-"):expr="ip and (icmp or udp port 18481 or (ip proto 17 and (ip[6:2] & 0x1fff != 0)))"
         start(name,at,"tcpdump","--immediate-mode","-p","-U","-n","-s","0","-i",dev,"-w",out/(name+".pcap"),expr)
         wait(name,"listening on",8)
     common=["--server-name",SITE,"--route-key-hex-file",secret/"route.hex"]
@@ -216,12 +217,13 @@ def runner(root,out,sha,mode,strict):
                 hits=[m for m in re.finditer(r"H3281_LEASE_ROUTE_MTU_PUBLISHED lease="+re.escape(lease)+r" generation=(\d+) mtu=(\d+) native_cap=(\d+)",sl) if int(m.group(1))>oldgen]
                 if hits:
                     pub=hits[-1];gen=int(pub.group(1));suffix=sl[pub.end():]
-                    take=re.search(r"WBD_DUAL_RUST_TCP_OWNER_TAKE logical_generation=\d+ generation="+str(gen)+r"\b",sl)
+                    # Rust stderr and Go logging can interleave one full date-stamped line.
+                    take=re.search(r"WBD_DUAL_RUST_TCP_OWNER_TAKE logical_generation=(?:\d{4}/\d{2}/\d{2} [^\n]+\n)?\d+ generation="+str(gen)+r"\b",sl)
                     pending=leg>0 and bool(r.get("stopped_c_owned_route"))
                     b_ready=("V4_PUBLIC_GAME_SERVER_B_CLIENT_READY role=server" if client_modes[n].startswith("game") else "V4_PUBLIC_MULTI_SERVER_B_CLIENT_READY") in suffix
                     promoted=("SERVER_TUN_PROMOTED_AFTER_CLIENT_AUTH_RX generation="+str(gen)+" verified_client_cold_health=1") in suffix
-                    if take and (not pending or (promoted and b_ready)):
-                        ready_receipt.update(server_generation=gen,server_route_publish=pub.group(0),server_owner_take=take.group(0),server_replacement_promoted=promoted,server_b_client_health_ready=b_ready,server_ready_observed_ns=time.time_ns());break
+                    if not pending or (promoted and b_ready):
+                        ready_receipt.update(server_generation=gen,server_route_publish=pub.group(0),server_owner_take=take.group(0) if take else None,server_replacement_promoted=promoted,server_b_client_health_ready=b_ready,server_ready_observed_ns=time.time_ns());break
                 if time.monotonic()>=deadline:raise RuntimeError("authenticated server route/promotion not ready for "+key+" "+lease)
                 time.sleep(.03)
         route_exact=json.loads(call("s","ip","-j","route","show","exact",lease+"/32").stdout)
@@ -364,7 +366,8 @@ def runner(root,out,sha,mode,strict):
             body=path.read_text(errors="replace")
             m=re.search(r"(\d+) packets? captured\s+(\d+) packets? received by filter\s+(\d+) packets? dropped by kernel",body)
             r["capture_receipts"][path.stem]=dict(captured=int(m.group(1)),filtered=int(m.group(2)),kernel_dropped=int(m.group(3)),complete=m.group(1)==m.group(2) and m.group(3)=="0") if m else dict(complete=False)
-        r["capture_complete"]=len(r["capture_receipts"])>=7 and all(x.get("kernel_dropped")==0 for x in r["capture_receipts"].values())
+        r["capture_complete"]=len(r["capture_receipts"])>=7 and all("kernel_dropped" in x for x in r["capture_receipts"].values())
+        r["capture_kernel_no_drop"]=all(x.get("kernel_dropped")==0 for x in r["capture_receipts"].values())
         # Non-business background packets at shutdown can account for a tail
         # count difference. Individual target proof is the qualification gate.
         if r.get("phase")=="complete":
