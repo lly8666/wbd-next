@@ -29,7 +29,7 @@ use crate::v4_presentation_ack::{NativePresentationAck,presentation_game_ack_due
 use crate::memory::{Arena,FrozenRecord};
 use wbd_types::{MonoNs,RecordPn,SeqOffset,LaneKey,TunnelKey,LogicalPacketId};
 use wbd_types::buffer_contract::{FrozenMetadata,UniqueSealable,FrozenRecordHandle};
-use wbd_platform::linux_raw_carrier::{ScopedRawIpv4Tx,ScopedRawIpv4Rx,GameRingLane,send_game_same_ring_group};
+use wbd_platform::linux_raw_carrier::{ScopedRawIpv4Tx,ScopedRawIpv4Rx,GameRingLane,send_game_same_ring_group,RawReadyBatch,RawReadyEntry,RawReadyStatus,RawTxError};
 use wbd_platform::linux_batch::KernelSendSignal;
 use wbd_platform::linux_tun_sink::ScopedTunSink;
 use wbd_platform::ipv4_tcp::{PacketPersona,Presentation,SackRange32};
@@ -42,6 +42,92 @@ fn unpack_game_sack(packed:u64)->Option<SackRange32>{
     })
 }
 use wbd_platform::r1::StopResult;
+// H3289 diagnostic candidate: only already-ready records from the SAME
+// physical FD. Eight temporary synchronous scratch slots, no new credit,
+// queue, per-lane timer, thread, or cross-lane receiver.
+const H3289_GAME_RX_READY:usize=8;
+type GameRxMeta=(usize,u32,u32,[SackRange32;4],usize);
+enum GameReadyPick{Packet(usize,GameRxMeta),Empty,Skipped}
+struct GameReadyReceive{
+    buffers:Box<[[u8;2048];H3289_GAME_RX_READY]>,
+    batch:Option<RawReadyBatch>,next:usize,
+    calls:u64,observed:u64,data:u64,acks:u64,rejected:u64,truncated:u64,
+    skipped_acks:u64,empty:u64,peak:usize,abandoned_selected:usize,
+}
+impl GameReadyReceive{
+    fn new()->Self{Self{buffers:Box::new([[0;2048];H3289_GAME_RX_READY]),batch:None,next:0,
+        calls:0,observed:0,data:0,acks:0,rejected:0,truncated:0,skipped_acks:0,empty:0,peak:0,abandoned_selected:0}}
+    fn pending(&self)->bool{self.batch.as_ref().is_some_and(|b|self.next<b.observed)}
+    fn pending_count(&self)->usize{self.batch.as_ref().map_or(0,|b|b.observed.saturating_sub(self.next))}
+    fn take_ready(&mut self,outer_repair:bool)->GameReadyPick{
+        let Some(batch)=self.batch.as_ref()else{return GameReadyPick::Skipped};
+        let no_sacks=[SackRange32{start:0,end:0};4];
+        while self.next<batch.observed{
+            let slot=self.next;self.next+=1;
+            match batch.entry(slot){
+                Some(RawReadyEntry::Unauthenticated{cipher_len,seq32,ack32}) if cipher_len>0&&cipher_len<=2048=>{
+                    self.data+=1;return GameReadyPick::Packet(slot,(cipher_len,seq32,ack32,no_sacks,0))
+                },
+                Some(RawReadyEntry::PureAck{ack32}) if outer_repair=>{
+                    self.acks+=1;return GameReadyPick::Packet(slot,(0,0,ack32,no_sacks,0))
+                },
+                Some(RawReadyEntry::PureAckSack{ack32,sacks,count}) if outer_repair=>{
+                    self.acks+=1;return GameReadyPick::Packet(slot,(0,0,ack32,sacks,usize::from(count)))
+                },
+                Some(RawReadyEntry::PureAck{..}|RawReadyEntry::PureAckSack{..})=>self.skipped_acks+=1,
+                Some(RawReadyEntry::Truncated{..})=>self.truncated+=1,
+                _=>self.rejected+=1,
+            }
+        }
+        GameReadyPick::Skipped
+    }
+    fn next_or_refill(&mut self,raw:&ScopedRawIpv4Rx,generation:u32,flow:GoFlow,
+        server:bool,persona:PacketPersona,outer_repair:bool)->Result<GameReadyPick,RawTxError>{
+        // Never start a second batch while the old FD still owns observed
+        // slots. A skipped suffix returns to the outer rekey/Stop boundary.
+        if self.pending(){return Ok(self.take_ready(outer_repair))}
+        let mut slots:[&mut [u8];H3289_GAME_RX_READY]=self.buffers.each_mut().map(|b|&mut b[..]);
+        self.calls+=1;
+        let batch=if flow.is_ipv6(){
+            raw.receive_kernel_multimsg_ipv6(generation,&mut slots,flow.ipv6_tuple(!server),outer_repair)?
+        }else{
+            raw.receive_kernel_multimsg_with_sack(generation,&mut slots,flow.ipv4_tuple(!server),persona,outer_repair)?
+        };
+        drop(slots);
+        if batch.observed>H3289_GAME_RX_READY{return Err(RawTxError::InvalidPacket)}
+        self.observed+=batch.observed as u64;self.peak=self.peak.max(batch.observed);
+        self.next=0;self.batch=Some(batch);
+        if batch.observed==0{
+            return match batch.status{
+                RawReadyStatus::Empty|RawReadyStatus::WouldBlock=>{self.empty+=1;Ok(GameReadyPick::Empty)},
+                RawReadyStatus::Interrupted=>Ok(GameReadyPick::Skipped),
+                _=>Err(RawTxError::InvalidPacket),
+            }
+        }
+        Ok(self.take_ready(outer_repair))
+    }
+}
+#[cfg(test)]
+#[test]
+fn h3289_game_ready_cursor_exact_order_ack_guard_and_rekey_boundary(){
+    let mut r=GameReadyReceive::new();
+    let mut entries=[RawReadyEntry::Unused;32];
+    entries[0]=RawReadyEntry::Rejected;
+    entries[1]=RawReadyEntry::Unauthenticated{cipher_len:64,seq32:7,ack32:9};
+    entries[2]=RawReadyEntry::PureAck{ack32:17};
+    entries[3]=RawReadyEntry::Truncated{wire_len:2050,capacity:2048};
+    entries[4]=RawReadyEntry::Unauthenticated{cipher_len:96,seq32:71,ack32:19};
+    r.batch=Some(RawReadyBatch{requested:8,attempted:8,observed:5,status:RawReadyStatus::Ready,entries});
+    assert!(r.pending());
+    assert!(matches!(r.take_ready(false),GameReadyPick::Packet(1,(64,7,9,_,0))));
+    assert!(r.pending());assert_eq!(r.pending_count(),3);
+    assert!(matches!(r.take_ready(false),GameReadyPick::Packet(4,(96,71,19,_,0))));
+    assert!(!r.pending());assert_eq!((r.rejected,r.truncated,r.skipped_acks,r.data),(1,1,1,2));
+    r.next=2;
+    assert!(matches!(r.take_ready(true),GameReadyPick::Packet(2,(0,0,17,_,0))));
+    assert!(r.pending());assert_eq!(r.acks,1);
+}
+
 // Reuse the existing actual AF_PACKET kernel counter read. PACKET_STATISTICS
 // resets on read, so each retired receive FD is sampled exactly once, after
 // its old synchronous receive borrow has returned. This never feeds QoS/FEC.
@@ -1729,6 +1815,8 @@ impl GameKernelOwner{
             let builder=thread::Builder::new().name(format!("wbd-v4-game-rx-{}",i+1));
             let worker=builder.spawn(move||{
                 let mut wire=[0u8;2048];
+                let rx_batch_enabled=std::env::var_os("WBD_H3289_GAME_RX_BATCH").as_deref()==Some(std::ffi::OsStr::new("1"));
+                let mut rx_batch=rx_batch_enabled.then(GameReadyReceive::new);
                 let sample_lock=std::env::var("WBD_GAME_RX_LOCK_SAMPLE")
                     .as_deref()==Ok("1");
                 let mut sampled_sequence=0u64;
@@ -1737,11 +1825,14 @@ impl GameKernelOwner{
                 let mut health_seen=0u64;
                 let rx_packet_stats=std::env::var_os("WBD_M0_RX_PACKET_STATS").as_deref()==Some(std::ffi::OsStr::new("1"));
                 let mut rx_fd_incarnation=1u64;
+                let rx_cpu_origin=(rx_packet_stats||rx_batch_enabled).then(crate::v4_embedded_go::owner_thread_cpu_ns);
+                let rx_wall_origin=rx_cpu_origin.map(|_|Instant::now());
                 let mut ack_ledger=NativePresentationAck::new(rx_initial);
                 while !rx_stop.load(Ordering::Acquire){
                     // The very same lane worker receives the replacement
                     // protected tuple, per-lane replay owner and kernel
                     // socket. The other N-1 workers never stop.
+                    if !rx_batch.as_ref().is_some_and(GameReadyReceive::pending){
                     if let Ok(change)=rx_commands.try_recv(){
                         let old=std::mem::replace(&mut raw,change.raw);
                         if rx_packet_stats{
@@ -1757,13 +1848,27 @@ impl GameKernelOwner{
                         rx_ack[i].store(change.rx_seq,Ordering::Release);
                         let _=change.ready.send(old);
                     }
-                    let incoming=if flow.is_ipv6(){
+                    }
+                    // Reuse existing blocking read for genuinely empty
+                    // ready batches. No timeout/poll is added to the old
+                    // single-packet path, no wait to fill a fresh batch.
+                    let mut batch_slot=None;
+                    let mut single=||if flow.is_ipv6(){
                         raw.recv_one_ipv6_with_ack_control_into(generation,&mut wire,
                             flow.ipv6_tuple(!server),outer_repair_enabled)
                     }else{
                         raw.recv_one_with_ack_control_into(generation,&mut wire,
                             flow.ipv4_tuple(!server),peer_persona,outer_repair_enabled)
                     };
+                    let incoming=if let Some(batch)=rx_batch.as_mut(){
+                        match batch.next_or_refill(&raw,generation,flow,server,peer_persona,outer_repair_enabled){
+                            Ok(GameReadyPick::Packet(slot,data))=>{batch_slot=Some(slot);Ok(data)},
+                            Ok(GameReadyPick::Empty)=>single(),
+                            Ok(GameReadyPick::Skipped)=>continue,
+                            Err(e)=>Err(e),
+                        }
+                    }else{single()};
+                    drop(single);
                     let (len,seq32,ack32,peer_sack,peer_sack_count)=match incoming{
                         Ok(data)=>data,
                         Err(wbd_platform::linux_raw_carrier::RawTxError::Kernel(110))=>{
@@ -1802,7 +1907,10 @@ impl GameKernelOwner{
                             continue
                         }
                     };
-                    if rx_stop.load(Ordering::Acquire){break}
+                    if rx_stop.load(Ordering::Acquire){
+                        if batch_slot.is_some(){if let Some(b)=rx_batch.as_mut(){b.abandoned_selected+=1;}}
+                        break
+                    }
                     // Pure carrier ACK matches Normal's optional outer
                     // metadata: no AEAD open, delivery, Health or FEC credit.
                     if len==0{
@@ -1827,7 +1935,8 @@ impl GameKernelOwner{
                     // AEAD tag, unique PN/replay and logical Game header
                     // decode are done solely by THIS physical lane worker,
                     // with no shared GameReceiveOwner lock and no extra copy.
-                    let opened=lane_opener.open(&mut wire[..len]);
+                    let cipher=if let Some(slot)=batch_slot{&mut rx_batch.as_mut().unwrap().buffers[slot][..len]}else{&mut wire[..len]};
+                    let opened=lane_opener.open(cipher);
                     let now_ns=if opened.is_ok(){rx_start.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64}else{0};
                     if opened.is_ok(){rx_lane_activity.record_at(i,now_ns/1_000_000);}
                     // GameLaneOpener returns Ok(None) ONLY for canonical,
@@ -2048,6 +2157,11 @@ impl GameKernelOwner{
                     }
                 }
                 if rx_packet_stats{h3289_report_game_socket_rx(&raw,generation,server,i+1,rx_fd_incarnation,"stop");}
+                if let (Some(cpu),Some(wall))=(rx_cpu_origin,rx_wall_origin){
+                    let (calls,observed,data,acks,rejected,truncated,skipped,empty,peak,pending)=rx_batch.as_ref()
+                        .map_or((0,0,0,0,0,0,0,0,0,0),|b|(b.calls,b.observed,b.data,b.acks,b.rejected,b.truncated,b.skipped_acks,b.empty,b.peak,b.pending_count()+b.abandoned_selected));
+                    eprintln!("H3289_GAME_RX_BATCH_STOP generation={} role={} lane={} enabled={} slots={} calls={} observed={} data={} acks={} rejected={} truncated={} skipped_acks={} empty={} peak={} terminal_unprocessed={} cpu_ns={} wall_ns={}",generation,if server{"server"}else{"client"},i+1,u8::from(rx_batch_enabled),if rx_batch_enabled{H3289_GAME_RX_READY}else{0},calls,observed,data,acks,rejected,truncated,skipped,empty,peak,pending,crate::v4_embedded_go::owner_thread_cpu_ns().saturating_sub(cpu),wall.elapsed().as_nanos());
+                }
                 eprintln!("H3285_HEALTH_RX_STOP carrier=game generation={} role={} lane={} seen={} retire_seen=0",
                     generation,if server{"server"}else{"client"},i+1,health_seen);
                 eprintln!("WBD_M0_GAME_TCP_INGRESS lane={} offered={} full={} disconnected={}",i+1,tcp_ingress_counts[0],tcp_ingress_counts[1],tcp_ingress_counts[2]);
