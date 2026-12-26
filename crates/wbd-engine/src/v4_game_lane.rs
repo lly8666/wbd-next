@@ -52,6 +52,9 @@ impl WindowsGameLaneCandidate{
     pub(crate) fn seal_probe(&mut self,idle_ns:u64,wire:&mut [u8])
         ->Result<(u64,usize),Error>{
         if self.probe_pending.is_some(){return Err(Error::Invalid)}
+        // Limit only outgoing Health padding for the Linux cold carrier.
+        let wire_cap=wire.len().min(self.native_tx_record_wire_mtu.unwrap_or(usize::MAX));
+        let wire=&mut wire[..wire_cap];
         let body=encode_authenticated_health_live(idle_ns,None,None,
             wire.len().saturating_sub(31)).map_err(|_|Error::Invalid)?;
         if 14+body.len()>wire.len(){return Err(Error::Invalid)}
@@ -384,6 +387,11 @@ pub struct GameAdapter{
     tx:GameTx,rx_owner:Arc<Mutex<GameReceiveOwner>>,
     lanes:Vec<TxLane>,arena:Arena,stopped:bool,inner_mtu:usize,
     record_wire_mtu:usize,
+    // Native Linux Game has a separate TX ceiling. Keep the original
+    // authenticated receive/replay/FEC limits unchanged.
+    local_tx_outer_mtu:Option<u16>,
+    native_tx_record_wire_mtu:Option<usize>,
+    native_tx_business_mtu:Option<usize>,
     original_suite:RecordSuite,
     wire_scratch:[u8;2048],
     // Windows original Game native only: no table or parsing when OFF.
@@ -461,6 +469,7 @@ impl GameAdapter{
             fec:None
         }));
         Ok(Self{tx,rx_owner,lanes,arena,stopped:false,inner_mtu,record_wire_mtu,
+            local_tx_outer_mtu:None,native_tx_record_wire_mtu:None,native_tx_business_mtu:None,
             original_suite:suite,
             wire_scratch:[0u8;2048],
             #[cfg(any(target_os="windows",any(target_os="linux",target_os="android"),test))]
@@ -642,13 +651,28 @@ impl GameAdapter{
     }
     pub fn counters(&self)->GameCounters{self.tx.counters()}
     pub(crate) fn inner_mtu(&self)->usize{self.inner_mtu}
+    // Cold private original-Go bind before the first native Game worker.
+    // The existing group lane receive identities and original wire are unchanged.
+    #[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android")))]
+    pub(crate) fn bind_local_tx_outer_mtu(&mut self,mtu:u16,ipv6:bool)->Result<(),Error>{
+        if self.stopped||self.tx.in_use().0!=0||self.native_tx_record_wire_mtu.is_some()||
+            !((if ipv6{1280}else{576})..=1500).contains(&mtu)||
+            self.local_tx_outer_mtu.is_some_and(|old|old!=mtu){return Err(Error::Invalid)}
+        self.local_tx_outer_mtu=Some(mtu);Ok(())
+    }
+    #[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android")))]
+    pub(crate) fn local_tx_outer_mtu(&self)->Option<u16>{self.local_tx_outer_mtu}
     #[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android")))]
     pub(crate) fn business_mtu(&mut self,carrier_wire_mtu:usize)->Result<usize,Error>{
         use wbd_codec::path_budget::{FrameBudget,FecReservation};
         let fec=if self.fec.is_some(){FecReservation::V3Fec2Fixed}else{FecReservation::FixedOff};
         let wire=self.record_wire_mtu.min(carrier_wire_mtu);
+        let inner=FrameBudget::single_business_from_record(wire,fec,true).map_err(|_|Error::Invalid)?;
+        if self.native_tx_record_wire_mtu.is_some_and(|old|old!=wire){return Err(Error::Invalid)}
+        self.native_tx_record_wire_mtu=Some(wire);
+        self.native_tx_business_mtu=Some(inner);
         self.startup_pad_wire_limit=self.startup_pad_wire_limit.min(wire);
-        FrameBudget::single_business_from_record(wire,fec,true).map_err(|_|Error::Invalid)
+        Ok(inner)
     }
     // Only an already authenticated Windows or Linux Game native attach calls this
     // once before starting either kernel worker. No extra lane crypto/PN.
@@ -830,6 +854,7 @@ impl GameAdapter{
     pub fn game4_stagger_enabled(&self)->bool{self.tx.staggered()}
     pub fn offer(&mut self,data:&[u8],now:MonoNs)->Result<LogicalPacketId,Error>{
         if self.stopped{return Err(Error::Stopped)}
+        if self.native_tx_business_mtu.is_some_and(|cap|data.len()>cap){return Err(Error::Invalid)}
         #[cfg(feature="fec2_product_record")]
         if let Some(fec)=self.fec.as_mut(){
             let tx=&mut self.tx;
@@ -906,6 +931,7 @@ impl GameAdapter{
             }
         }
         let audit_mtu=self.inner_mtu;
+        let tx_wire_cap=self.native_tx_record_wire_mtu.unwrap_or(usize::MAX);
         let lanes=&mut self.lanes;
         let scratch=&mut self.wire_scratch;
         #[cfg(any(target_os="windows",any(target_os="linux",target_os="android"),test))]
@@ -928,13 +954,13 @@ impl GameAdapter{
             let Some(end)=31usize.checked_add(len)else{
                 return DispatchOutcome::PressureDrop
             };
-            if end>scratch.len(){return DispatchOutcome::PressureDrop}
+            if end>scratch.len()||end>tx_wire_cap{return DispatchOutcome::PressureDrop}
             // Only TUNNEL Game DATA may consume flow startup slots. Game4
             // copies count as genuine lane records; parity/health never do.
             // The 0-room proposal still advances the existing finite window.
             #[cfg(any(target_os="windows",any(target_os="linux",target_os="android"),test))]
             let pad=if let Some(state)=padding.as_mut(){
-                let room=pad_wire_limit.saturating_sub(end).min(scratch.len()-end);
+                let room=pad_wire_limit.min(tx_wire_cap).saturating_sub(end).min(scratch.len()-end);
                 Self::startup_source(view.common_payload,inner_mtu,fec_enabled)
                     .map_or(0,|ipv4|state.propose(ipv4,now.0/1_000_000,room))
             }else{0};
@@ -1017,6 +1043,25 @@ mod tests{
                 generation:7},mss:1400},
             tx:keys((i+1) as u8),rx:keys((i+1) as u8)
         }).collect(),RecordSuite::ChaCha20Poly1305).unwrap()
+    }
+    #[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android")))]
+    #[test]
+    fn h3281_game_native_tx_budget_does_not_narrow_receive(){
+        let mut game=build(2);
+        let rx_before=game.receiver_handle().lock().unwrap().inner_mtu;
+        game.bind_local_tx_outer_mtu(1300,false).unwrap();
+        assert_eq!(game.local_tx_outer_mtu(),Some(1300));
+        assert!(game.bind_local_tx_outer_mtu(1400,false).is_err());
+        // Explicit actual lane wire min after the configured outer cap.
+        let business=game.business_mtu(1260).unwrap();
+        assert_eq!(game.native_tx_record_wire_mtu,Some(1260));
+        assert!(game.offer(&vec![1;business+1],MonoNs(1)).is_err());
+        game.offer(&vec![1;business],MonoNs(1_000_000)).unwrap();
+        let mut wire=Vec::new();
+        assert!(game.drain(MonoNs(2_000_000),|_,_,_,w|{wire.push(w.len());true})>0);
+        assert!(wire.iter().all(|&n|n<=1260));
+        assert_eq!(game.receiver_handle().lock().unwrap().inner_mtu,rx_before);
+        assert_eq!(game.record_wire_mtu,1400);
     }
     fn rotation_cold(server:bool,lane:u8)->UntrustedColdV4{
         let mut a=[0u8;crate::cold_v4::COLD_V4_LEN];
