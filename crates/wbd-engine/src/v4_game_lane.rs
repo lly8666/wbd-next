@@ -1063,6 +1063,28 @@ mod tests{
         assert_eq!(game.receiver_handle().lock().unwrap().inner_mtu,rx_before);
         assert_eq!(game.record_wire_mtu,1400);
     }
+    #[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android")))]
+    #[test]
+    fn h3281_game_fixed6_source_and_repair_fit_actual_tx_cap(){
+        let mut game=build(2);
+        game.enable_game_fec_depth(6,false,1).unwrap();
+        game.bind_local_tx_outer_mtu(1300,false).unwrap();
+        let rx_before=game.receiver_handle().lock().unwrap().inner_mtu;
+        let business=game.business_mtu(1260).unwrap();
+        assert!(game.offer(&vec![1;business+1],MonoNs(1)).is_err());
+        let mut wires=Vec::new();
+        for i in 0..16u8{
+            let t=MonoNs(1000+u64::from(i));
+            game.offer(&vec![i;business],t).unwrap();
+            game.drain(t,|_,_,_,w|{wires.push(w.len());true});
+        }
+        assert!(game.poll_game_fec(MonoNs(1030)).unwrap()>0);
+        game.drain(MonoNs(1030),|_,_,_,w|{wires.push(w.len());true});
+        assert!(game.game_fec_counters().unwrap().0.parity_kernel_copied>0);
+        assert!(wires.iter().all(|&n|n<=1260));
+        assert_eq!(game.receiver_handle().lock().unwrap().inner_mtu,rx_before);
+        game.stop();
+    }
     fn rotation_cold(server:bool,lane:u8)->UntrustedColdV4{
         let mut a=[0u8;crate::cold_v4::COLD_V4_LEN];
         let len=a.len() as u16;
