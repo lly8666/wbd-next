@@ -1398,7 +1398,7 @@ fn stage_sources(
      }else{WinWireBudget::from_env(&counters)};
      #[cfg(feature="fec2_product_record")]
      let mut h3262_enabled=fixed&&!auto&&relay_rate.is_none()&&wire_budget.is_none()&&tcp.is_some()&&
-         std::env::var_os("WBD_H3262_ADAPTIVE_RELAY").as_deref()==Some(std::ffi::OsStr::new("1"))&&
+         std::env::var_os("WBD_H3263_ADAPTIVE_RELAY").as_deref()==Some(std::ffi::OsStr::new("1"))&&
          lane.lock().ok().and_then(|e|e.fec2_tx.as_ref().map(|f|f.profile_index()))==Some(6);
      #[cfg(not(feature="fec2_product_record"))]
      let mut h3262_enabled=false;
