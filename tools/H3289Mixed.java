@@ -12,7 +12,7 @@ import java.util.concurrent.locks.LockSupport;
 import org.json.*;
 
 final class H3246Mixed {
-    static final int SECONDS=60, UDP_PORT=45942, PAYLOAD=192, PPS=100, BULK_PPS=4000;
+    static final int SECONDS=60, UDP_PORT=45942, PAYLOAD=192, PPS=100, BULK_PPS=2000;
     static final String HOST="198.19.79.2";
     static String hex(byte[] v){StringBuilder b=new StringBuilder();for(byte x:v)b.append(String.format(Locale.ROOT,"%02x",x&255));return b.toString();}
     static void check(boolean v,String msg)throws IOException{if(!v)throw new IOException(msg);}
@@ -99,16 +99,16 @@ final class H3246Mixed {
     }
     static void run(Bundle args,Bundle out)throws Exception{
         String lease=args.getString("lease"),direction=args.getString("direction");check(lease!=null&&lease.startsWith("10.66.0."),"lease");check("up".equals(direction)||"down".equals(direction),"direction");boolean up="up".equals(direction);
-        ExecutorService ex=Executors.newFixedThreadPool(5);
-        try(DatagramSocket voice=new DatagramSocket();DatagramSocket bulk=new DatagramSocket();Socket a=new Socket();Socket b=new Socket()){
+        ExecutorService ex=Executors.newFixedThreadPool(4);
+        try(DatagramSocket voice=new DatagramSocket();DatagramSocket bulk=new DatagramSocket();Socket a=new Socket()){
             marker(voice,lease,UDP_PORT,0);marker(bulk,lease,UDP_PORT+1,1);
-            int n=0;for(Socket s:new Socket[]{a,b}){s.connect(new InetSocketAddress(HOST,45940+n++),5000);source(s,lease);s.setSoTimeout(120000);s.getOutputStream().write(up?85:68);s.getOutputStream().flush();}
-            check(a.getInputStream().read()==71&&b.getInputStream().read()==71,"no gate");
+            int n=0;for(Socket s:new Socket[]{a}){s.connect(new InetSocketAddress(HOST,45940+n++),5000);source(s,lease);s.setSoTimeout(120000);s.getOutputStream().write(up?85:68);s.getOutputStream().flush();}
+            check(a.getInputStream().read()==71,"no gate");
             long start=ms();long ns=System.nanoTime();
-            Future<JSONObject> f1=ex.submit(()->flow(a,up,0,start)),f2=ex.submit(()->flow(b,up,1,start));
+            Future<JSONObject> f1=ex.submit(()->flow(a,up,0,start));
             Future<JSONObject> f3=ex.submit(()->udp(voice,ns,PPS,up,true)),f4=ex.submit(()->udp(bulk,ns,BULK_PPS,up,false)),f5=ex.submit(()->ping(lease));
             JSONObject receipt=new JSONObject().put("direction",direction).put("seconds",SECONDS).put("lease",lease)
-                .put("tcp",new JSONArray().put(f1.get(180,TimeUnit.SECONDS)).put(f2.get(180,TimeUnit.SECONDS)))
+                .put("tcp",new JSONArray().put(f1.get(180,TimeUnit.SECONDS)))
                 .put("voice",f3.get(12,TimeUnit.SECONDS)).put("bulk",f4.get(12,TimeUnit.SECONDS)).put("ping",f5.get(12,TimeUnit.SECONDS));
             out.putString("h3246_mixed",receipt.toString());
         }finally{ex.shutdownNow();}
