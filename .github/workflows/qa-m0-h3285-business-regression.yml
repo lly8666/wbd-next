@@ -591,7 +591,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
   android-functional:
-    if: contains(github.event.head_commit.message, '[h3285-business-regression]')
+    if: contains(github.event.head_commit.message, '[h3285-business-regression]') || contains(github.event.head_commit.message, '[h3285-android-fixture-retry]')
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
@@ -615,7 +615,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with: {ref: '${{ env.PRODUCT_SOURCE }}', fetch-depth: 32, persist-credentials: false}
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af677262
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with: {ref: '${{ github.sha }}', path: qualification-harness, persist-credentials: false}
       - name: Only fixture overlays
         run: |
