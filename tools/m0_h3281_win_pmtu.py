@@ -9,6 +9,9 @@ import json
 import os
 from pathlib import Path
 import secrets
+import re
+import signal
+import tempfile
 import socket
 import struct
 import subprocess
@@ -85,7 +88,7 @@ def await_icmp_ptb(sock,small):
     raise RuntimeError("no authentic connected Linux ICMP3/code4 error-queue receipt "+repr(last))
 
 
-def sender(token,small,large):
+def sender_io(token,small,large):
     assert sys.platform.startswith("linux")
     plan=cases(small,large);rows=[]
     with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as sock:
@@ -111,9 +114,55 @@ def sender(token,small,large):
         tag,size=plan[-1];body=payload(token,tag,size)
         assert size+28==ptb["mtu"] and sock.send(body)==size
         rows.append(recv_ack(sock,tag,body))
-    print(json.dumps({"role":"sender","rows":rows,"df0_pmtudisc":IP_PMTUDISC_DONT,
+    return {"role":"sender","rows":rows,"df0_pmtudisc":IP_PMTUDISC_DONT,
        "df1_pmtudisc":IP_PMTUDISC_DO,"df1_original_udp_payload":over,"pre_ptb_kernel_pmtu":before,
-       "df1_oversize_accepted_by_linux_socket":True,"ptb":ptb}),flush=True)
+       "df1_oversize_accepted_by_linux_socket":True,"ptb":ptb}
+
+
+def sender(token,small,large):
+    # Scoped actual kernel capture on the existing server TUN. No packet
+    # injection; only small snaplen private test datagrams, no PCAP artifact.
+    with tempfile.TemporaryDirectory(prefix="h3281-tun-capture-") as td:
+        cap=Path(td)/"tuples.pcap";err=Path(td)/"tcpdump.log"
+        with err.open("w") as ef:
+            p=subprocess.Popen(["tcpdump","-i","wbdwl4","-nn","-s","80","-U","-w",str(cap),
+                "ip and src host "+LINUX+" and dst host "+WIN+" and ip proto 17"],stdout=subprocess.DEVNULL,stderr=ef)
+            try:
+                until=time.monotonic()+5
+                while time.monotonic()<until and p.poll() is None and "listening on" not in err.read_text(errors="replace"):
+                    time.sleep(.05)
+                assert p.poll() is None and "listening on" in err.read_text(errors="replace"),"actual TUN capture not ready"
+                result=sender_io(token,small,large)
+            finally:
+                if p.poll() is None:
+                    p.send_signal(signal.SIGINT)
+                    try:p.wait(timeout=5)
+                    except subprocess.TimeoutExpired:p.kill();p.wait()
+        receipt=err.read_text(errors="replace")
+        assert p.returncode==0 and re.search(r"(?m)^0 packets dropped by kernel",receipt),receipt
+        lines=subprocess.check_output(["tcpdump","-nn","-tt","-v","-r",str(cap)],text=True,stderr=subprocess.DEVNULL).splitlines()
+        groups={}
+        for line in lines:
+            m=re.search(r"id (\d+), offset (\d+), flags \[([^]]+)\], proto UDP \(17\), length (\d+)",line)
+            if m:
+                ident,offset,flags,total=m.groups()
+                groups.setdefault(int(ident),[]).append((int(offset),flags,int(total)))
+        matching=[]
+        for ident,rows in groups.items():
+            rows=sorted(rows)
+            if len(rows)<2 or rows[0][0]!=0:continue
+            offset=0;ok=True
+            for i,(at,flag,tot) in enumerate(rows):
+                if at!=offset or not 20<tot<=large or ((i+1<len(rows))!=("+" in flag)):
+                    ok=False;break
+                offset+=tot-20
+            # 1472 application bytes + UDP header. Kernel emitted native
+            # whole original fragment set under actual larger server TUN.
+            if ok and offset==1480:matching.append({"id":ident,"fragments":[list(x) for x in rows],"reassembled_udp_ip_payload_bytes":offset})
+        assert len(matching)==1,("real server TUN exact 1472 fragment witness missing/ambiguous",groups)
+        result["kernel_tun_df0_1472"]=matching[0]
+        result["capture_kernel_drops"]=0
+        print(json.dumps(result),flush=True)
 
 
 def tail_json(path):
@@ -141,6 +190,7 @@ def qualify(root,out,server_cmd,unix,ready,w,s,small,large):
         assert [(x["tag"],x["received"],x["sha256"]) for x in b["rows"]]==expected
         assert all(x["ack_exact"] for x in a["rows"])
         assert b["actual_bound"]==[WIN,PORT] and a["ptb"]["mtu"]==small and a["ptb"]["origin"]==SO_EE_ORIGIN_ICMP
+        assert a["capture_kernel_drops"]==0 and a["kernel_tun_df0_1472"]["reassembled_udp_ip_payload_bytes"]==1480
         result={"result":"PASS_REAL_NATIVE_DF0_OVERCAP_DF1_PTB","windows_inner":small,"server_inner":large,
                 "linux":a,"windows":b,"df0_1472_exact":True,"df1_lowered_exact":True}
         (out/"h3281-mtu-receipt.json").write_text(json.dumps(result,indent=2))
