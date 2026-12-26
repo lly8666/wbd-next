@@ -17,14 +17,27 @@ const QUIET_MS:u64=25_000;
 const STALE_MS:u64=3_500;
 const SAMPLE_NS:u64=1_000_000_000;
 const TICK:Duration=Duration::from_secs(5);
-const DELTA_KIB:u64=16*1024;
+const DELTA_KIB:u64=if cfg!(target_os="android"){0}else{16*1024};
+#[cfg(target_os="android")]
+const ANDROID_PRESSURE_MS:u64=3_000;
 const FLOOR_KIB:u64=if cfg!(target_os="android"){24*1024}else{32*1024};
 
 fn enabled()->bool{
     static ENABLED:OnceLock<bool>=OnceLock::new();
     *ENABLED.get_or_init(||{
-        let configured=cfg!(any(all(target_os="linux",target_env="gnu"),target_os="android")) &&
+        #[cfg(target_os="android")]
+        let configured=match std::env::var_os("WBD_H3284_MEMORY_RECLAIM").as_deref(){
+            None=>android::default_enabled(), // API >=34 strong-purge candidate only
+            Some(v) if v==std::ffi::OsStr::new("1")=>android::supported(),
+            _=>false,
+        };
+        #[cfg(not(target_os="android"))]
+        let configured=cfg!(all(target_os="linux",target_env="gnu")) &&
             std::env::var_os("WBD_H3284_MEMORY_RECLAIM").as_deref()!=Some(std::ffi::OsStr::new("0"));
+        #[cfg(target_os="android")]
+        eprintln!("H3284_MEMORY_RECLAIM_POLICY scope=process enabled={} quiet_ms={} floor_anon_kib={} delta_anon_kib={} tick_ms={} android_pressure_ms={}",
+            u8::from(configured),QUIET_MS,FLOOR_KIB,DELTA_KIB,TICK.as_millis(),ANDROID_PRESSURE_MS);
+        #[cfg(not(target_os="android"))]
         eprintln!("H3284_MEMORY_RECLAIM_POLICY scope=process enabled={} quiet_ms={} floor_anon_kib={} delta_anon_kib={} tick_ms={}",
             u8::from(configured),QUIET_MS,FLOOR_KIB,DELTA_KIB,TICK.as_millis());
         configured
@@ -42,10 +55,28 @@ struct Signal {
     // that worker's short busy sample. No process-global per-packet write.
     sample:AtomicU64,
     last_busy:AtomicU64,
+    #[cfg(target_os="android")]
+    busy_since:AtomicU64,
+    #[cfg(target_os="android")]
+    last_pressure:AtomicU64,
 }
 impl Signal {
     fn publish(&self,at:u64,busy:bool){
         if busy{self.last_busy.store(at,Ordering::Release)}
+        #[cfg(target_os="android")]
+        {
+            // Sampled only by this worker at existing ~1s cadence. A lone
+            // keepalive/ping plus the 1.5s busy grace is not a pressure
+            // epoch. A stale/missing busy sample cannot extend a streak.
+            let previous=self.sample.load(Ordering::Relaxed);
+            if busy{
+                if previous&1==0||at.saturating_sub(previous>>1)>STALE_MS||self.busy_since.load(Ordering::Relaxed)==0{
+                    self.busy_since.store(at,Ordering::Relaxed);
+                }else if at.saturating_sub(self.busy_since.load(Ordering::Relaxed))>=ANDROID_PRESSURE_MS{
+                    self.last_pressure.store(at,Ordering::Release);
+                }
+            }else{self.busy_since.store(0,Ordering::Relaxed);}
+        }
         self.sample.store((at<<1)|u64::from(busy),Ordering::Release);
     }
     fn read(&self,at:u64)->(bool,u64){
@@ -80,12 +111,17 @@ struct State{
     revision:u64,
     attempted:Option<(u64,u64)>,
     low_kib:Option<u64>,
+    #[cfg(target_os="android")]
+    android_attempted_pressure:u64,
     running:bool,
     unsupported:bool,
 }
 impl Default for State{
     fn default()->Self{
-        Self{owners:BTreeMap::new(),next_id:1,last_change:0,revision:0,attempted:None,low_kib:None,running:false,unsupported:false}
+        Self{owners:BTreeMap::new(),next_id:1,last_change:0,revision:0,attempted:None,low_kib:None,
+            #[cfg(target_os="android")]
+            android_attempted_pressure:0,
+            running:false,unsupported:false}
     }
 }
 impl State{
@@ -111,12 +147,28 @@ impl State{
     fn eligible(&self,at:u64)->Option<(u64,u64)>{
         self.epoch(at).filter(|epoch|Some(*epoch)!=self.attempted)
     }
+    #[cfg(target_os="android")]
+    fn latest_android_pressure(&self)->u64{
+        self.owners.values().flatten().map(|s|s.last_pressure.load(Ordering::Acquire)).max().unwrap_or(0)
+    }
     fn high(&self,anon:u64)->bool{
         // True final native retirement may free formerly-live objects
         // without increasing RSS at all. Give that distinct epoch one
         // absolute-floor-qualified chance even after a connected-idle trim.
-        anon>=FLOOR_KIB&&(self.owners.is_empty()||
-            !self.low_kib.is_some_and(|low|anon.saturating_sub(low)<DELTA_KIB))
+        #[cfg(target_os="android")]
+        {
+            // An Android busy-pressure streak may refill pages without a
+            // 16MiB delta from the previous purge. Admit once per distinct
+            // actually observed sustained pressure, still only after global
+            // quiet. A stale heartbeat/registration alone does not rearm it.
+            anon>=FLOOR_KIB&&(self.owners.is_empty()||
+                self.latest_android_pressure()>self.android_attempted_pressure)
+        }
+        #[cfg(not(target_os="android"))]
+        {
+            anon>=FLOOR_KIB&&(self.owners.is_empty()||
+                !self.low_kib.is_some_and(|low|anon.saturating_sub(low)<DELTA_KIB))
+        }
     }
 }
 struct Coordinator{state:Mutex<State>,wake:Condvar}
@@ -201,7 +253,10 @@ fn maintenance(){
             if s.eligible(now_ms())==Some(epoch){
                 s.attempted=Some(epoch);
                 if let Some(before)=before{
-                    if s.high(before){
+                    let high=s.high(before);
+                    #[cfg(target_os="android")]
+                    {s.android_attempted_pressure=s.android_attempted_pressure.max(s.latest_android_pressure());}
+                    if high{
                         let active=s.owners.len();
                         let reason=if active==0{"last_retire"}else{"connected_idle"};
                         let start=Instant::now();
@@ -254,6 +309,26 @@ mod tests{
         assert!(s.eligible(75_100).is_some());
         assert_eq!(s.eligible(80_000),None); // heartbeat stale, fail closed
     }
+    #[cfg(target_os="android")]
+    #[test]
+    fn h3284_android_new_pressure_requires_streak_not_sparse_or_stale(){
+        let a=Arc::new(Signal::default());let mut s=State::default();s.owners.insert(1,vec![a.clone()]);
+        s.changed(1);
+        a.publish(1_000,true);a.publish(2_000,true);a.publish(3_000,false);
+        assert!(!s.high(FLOOR_KIB)); // sparse busy grace is not pressure
+        a.publish(4_000,true);a.publish(5_000,true);a.publish(6_000,true);a.publish(7_000,true);
+        a.publish(8_000,false);
+        assert!(s.high(FLOOR_KIB));
+        s.android_attempted_pressure=s.latest_android_pressure();
+        assert!(!s.high(FLOOR_KIB+20*1024)); // no repeated trim for same pressure
+        s.changed(50_000);a.publish(50_001,false);
+        assert!(!s.high(FLOOR_KIB)); // registration/stale clock alone cannot rearm
+        a.publish(51_000,true);a.publish(55_000,true);a.publish(56_000,true); // stale gap reset
+        assert!(!s.high(FLOOR_KIB));
+        a.publish(57_000,true);a.publish(58_000,true);a.publish(59_000,false);
+        assert!(s.high(FLOOR_KIB)); // real new pressure with no growth requirement
+        assert!(!s.high(FLOOR_KIB-1));
+    }
     #[test]
     fn h3284_retirement_is_scoped_and_highwater_does_not_repeat(){
         let a=Arc::new(Signal::default());let b=Arc::new(Signal::default());
@@ -270,8 +345,11 @@ mod tests{
         assert!(!s.high(FLOOR_KIB-1));
         s.owners.insert(3,vec![Arc::new(Signal::default())]);
         assert!(!s.high(FLOOR_KIB));
-        s.low_kib=Some(FLOOR_KIB);
-        assert!(!s.high(FLOOR_KIB+DELTA_KIB-1));assert!(s.high(FLOOR_KIB+DELTA_KIB));
+        #[cfg(not(target_os="android"))]
+        {
+            s.low_kib=Some(FLOOR_KIB);
+            assert!(!s.high(FLOOR_KIB+DELTA_KIB-1));assert!(s.high(FLOOR_KIB+DELTA_KIB));
+        }
         assert_eq!(parse_kib("Rss: 99 kB\nAnonymous: 33 kB\n","Anonymous:"),Some(33));
     }
 }
