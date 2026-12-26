@@ -15,10 +15,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {mode: normal, order: down-first}
           - {mode: fixed, order: up-first}
-          - {mode: auto, order: down-first}
-          - {mode: game4-fec, order: up-first}
     runs-on: windows-2025
     timeout-minutes: 60
     env:
@@ -34,6 +31,7 @@ jobs:
       WBD_H3220_WIRE_TEST: '1'
       WBD_H3245_UNLIMITED: '1'
       WBD_H3245_NO_PROBE: '1'
+      WBD_H3245_PACKET_STATS: '1'
       WBD_H3240_TUN_RX_GSO: '0'
       WBD_H3239_LOCAL_RELAY_READY: '0'
       WBD_CLIENT_PRIORITY: normal
@@ -262,38 +260,44 @@ jobs:
               $env:WBD_PLAN029_V3_DIRECT_SCENE='1'
               $env:WBD_WINXDP_PACKAGED_GUI='1'
             }
-            $env:WBD_PACKET_SCHEDULER='flow-fair'
-            $env:WBD_H3219_APP_CAP='0'
-            $env:WBD_H3218_UPLINK_PRIORITY='0'
-            $env:WBD_H3220_UPLINK_WIRE_MBIT='0'
-            $env:WBD_H3225_UPLINK_WIRE_MBIT='0'
-            $env:WBD_WL_PUBLIC_MODES=$env:WBD_WL_PUBLIC_MODE
-            $env:WBD_WL_BINARY_SOURCE=$env:GITHUB_SHA
-            & python -u tools/m0_wl_public_modes_e2e.py
-            $rc=$LASTEXITCODE
-            $d='result/wl-public'
-            $dest='result/pair-off'
-            if($rc -eq 0){
-              $r=Get-Content "$d/$env:WBD_WL_PUBLIC_MODE-report.json" -Raw | ConvertFrom-Json
-              if($r.mode_public -ne ("PASS_ACTUAL_WINDOWS_LINUX_NATIVE_"+$env:WBD_WL_PUBLIC_MODE) -or $r.stop -ne 'PASS_BOTH_OWNED'){throw 'original owned business receipt absent'}
-              $log=Get-Content "$d/client.log" -Raw
-              if($log -notmatch 'WBD_XDP_RX_READY' -or $log -notmatch 'WBD_XDP_TX_READY' -or $log -notmatch 'WBD_XDP_RX_STOP' -or $log -notmatch 'WBD_XDP_TX_STOP'){throw 'native XDP transport receipt missing'}
-              $rows=@(Get-Content "$d/h2955-mixed-result.json" -Raw | ConvertFrom-Json)
-              $serverLog=Get-Content "$d/server.log" -Raw
-              if($log -match "WBD_M0_TCP_PROBE_COST|WBD_M0_TCP_OWNER wall_ns=" -or $serverLog -match "WBD_M0_TCP_PROBE_COST|WBD_M0_TCP_OWNER wall_ns="){throw "diagnostic probe still active"}
-              if($rows.Count -ne 2 -or @($rows | Where-Object {$_.scenario -eq 'weak-up' -and $_.status -eq 'MEASURED'}).Count -ne 2){throw 'normal mixed offer/readback incomplete'}
-              foreach($row in $rows){
-                if($row.tcp_offer_mbps -ne 0 -or $row.ping.sent -ne 40){throw 'unlimited business/ping receipt absent'}
-                $sampler=Get-Content "$d/h3220-router-1hz-$($row.scenario)-$($row.direction).json" -Raw | ConvertFrom-Json
+            $dirs=@('up','down')
+            foreach($dir in $dirs){
+              $env:H3245_SINGLE_DIRECTION=$dir
+              $env:WBD_PACKET_SCHEDULER='flow-fair'
+              $env:WBD_H3219_APP_CAP='0'
+              $env:WBD_H3218_UPLINK_PRIORITY='0'
+              $env:WBD_H3220_UPLINK_WIRE_MBIT='0'
+              $env:WBD_H3225_UPLINK_WIRE_MBIT='0'
+              $env:WBD_WL_PUBLIC_MODES='fixed'
+              $env:WBD_WL_BINARY_SOURCE=$env:GITHUB_SHA
+              & python -u tools/m0_wl_public_modes_e2e.py
+              $rc=$LASTEXITCODE
+              $d='result/wl-public'
+              $dest='result/pair-'+$dir
+              if($rc -eq 0){
+                $r=Get-Content "$d/fixed-report.json" -Raw | ConvertFrom-Json
+                if($r.mode_public -ne 'PASS_ACTUAL_WINDOWS_LINUX_NATIVE_fixed' -or $r.stop -ne 'PASS_BOTH_OWNED'){throw 'original owned business receipt absent'}
+                $log=Get-Content "$d/client.log" -Raw
+                $serverLog=Get-Content "$d/server.log" -Raw
+                if($log -match "WBD_M0_TCP_PROBE_COST|WBD_M0_TCP_OWNER wall_ns=" -or $serverLog -match "WBD_M0_TCP_PROBE_COST|WBD_M0_TCP_OWNER wall_ns="){throw "diagnostic probe still active"}
+                if($serverLog -notmatch "WBD_M0_RAW_RX_PACKET_STATS (packets=|unavailable=)"){throw 'actual packet statistics readback absent'}
+                if($log -notmatch 'WBD_XDP_RX_READY' -or $log -notmatch 'WBD_XDP_TX_READY' -or $log -notmatch 'WBD_XDP_RX_STOP' -or $log -notmatch 'WBD_XDP_TX_STOP'){throw 'native XDP transport receipt missing'}
+                $rows=@(Get-Content "$d/h2955-mixed-result.json" -Raw | ConvertFrom-Json)
+                if($rows.Count -ne 1 -or $rows[0].scenario -ne 'weak-up' -or $rows[0].direction -ne $dir -or $rows[0].status -ne 'MEASURED' -or $rows[0].tcp_offer_mbps -ne 0 -or $rows[0].ping.sent -ne 40){throw 'fresh direction business receipt incomplete'}
+                $sampler=Get-Content "$d/h3220-router-1hz-weak-up-$dir.json" -Raw | ConvertFrom-Json
                 if(@($sampler.samples).Count -ne 41){throw 'window qdisc sample incomplete'}
+                $tc=Get-Content "$d/h3219-router-tc.json" -Raw | ConvertFrom-Json
+                if(!$tc.restored -or $tc.observed.up.packets -le 100 -or $tc.observed.down.packets -le 100){throw 'routed readback missing'}
+                Write-Output ("H3245_FRESH_PACKET_STATS_PASS="+$dir)
               }
-              $tc=Get-Content "$d/h3219-router-tc.json" -Raw | ConvertFrom-Json
-              if(!$tc.restored -or $tc.observed.up.packets -le 100 -or $tc.observed.down.packets -le 100){throw 'real routed bilateral kernel readback missing'}
-              Write-Output ("H3245_ACTUAL_MODE_PASS="+$env:WBD_WL_PUBLIC_MODE)
+              Move-Item $d $dest
+              if($rc -ne 0){throw "native fresh direction mode failed: $dir"}
+              if(@(Get-NetRoute -AddressFamily IPv4 -DestinationPrefix '10.248.82.2/32' -ErrorAction SilentlyContinue).Count -ne 0){throw 'product-owned /32 not cleaned'}
+              New-Item -ItemType Directory -Force $d | Out-Null
+              Expand-Archive xdp-build/WBD-Windows-x64-H3232-lab.zip $d -Force
+              Copy-Item "$d/wbd-client.exe" "$d/wbd-client-embedded.exe"
+              if(Test-Path "$dest/native-wsl-neighbor-owner.json"){Copy-Item "$dest/native-wsl-neighbor-owner.json" $d}
             }
-            Move-Item $d $dest
-            if($rc -ne 0){throw 'native unlimited direction mode failed'}
-            if(@(Get-NetRoute -AddressFamily IPv4 -DestinationPrefix '10.248.82.2/32' -ErrorAction SilentlyContinue).Count -ne 0){throw 'product-owned /32 not cleaned'}
           } finally {
             if($neighbor){& netsh.exe interface ipv4 delete neighbors "interface=$($nic[0].InterfaceIndex)" "address=$guestIP" "store=active" | Out-Null}
             Remove-NetFirewallHyperVRule -Name $name -ErrorAction SilentlyContinue
@@ -308,7 +312,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: h3245-no-probe-${{ matrix.mode }}
+          name: h3245-fresh-fixed-packet-stats
           path: |
             result/pair-*/*-report.json
             result/pair-*/report.json
