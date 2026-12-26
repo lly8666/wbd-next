@@ -111,8 +111,9 @@ if outer_mixed_qos and (outer_smoke!="6" or mode!="normal" or not unified_shared
 # harness changed and the workflow verifies product-tree identity before use.
 outer_source=os.environ.get("GITHUB_SHA")
 if outer_win_starvation:
- assert os.environ.get("GITHUB_REF")=="refs/heads/experiment/h3289-win-game-voice-baseline"
- assert os.environ.get("WIN_PRODUCT_SOURCE")==os.environ.get("LINUX_BINARY_SRC")==os.environ.get("WBD_WL_BINARY_SOURCE")=="3f55da5a1a6f9b73e65ae6e6cf38f9aefeec72f1"
+ assert os.environ.get("GITHUB_REF")=="refs/heads/experiment/h3289-win-game-cap-pair"
+ assert os.environ.get("WIN_PRODUCT_SOURCE")==os.environ.get("WBD_WL_BINARY_SOURCE") in ("3f55da5a1a6f9b73e65ae6e6cf38f9aefeec72f1","c9bb05071e31398443ac14b1b189c970358c7adf")
+ assert os.environ.get("LINUX_BINARY_SRC")=="3f55da5a1a6f9b73e65ae6e6cf38f9aefeec72f1"
  outer_source=os.environ["WIN_PRODUCT_SOURCE"]
 h3058_browser=os.environ.get("WBD_H3058_BROWSER_UPLOAD")=="1"
 if h3058_browser:
@@ -185,7 +186,7 @@ if h3111_uplink:
  outer_source=os.environ["WIN_PRODUCT_SOURCE"]
 if outer_smoke and (not unified_shared or outer_smoke not in ("4","6") or
     not os.environ.get("GITHUB_SHA") or
-    any(os.environ.get(k)!=outer_source for k in (("WIN_PRODUCT_SOURCE","WBD_WL_BINARY_SOURCE") if h3091_dns or h3111_uplink else ("WIN_PRODUCT_SOURCE","LINUX_BINARY_SRC","WBD_WL_BINARY_SOURCE")))):
+    any(os.environ.get(k)!=outer_source for k in (("WIN_PRODUCT_SOURCE","WBD_WL_BINARY_SOURCE") if h3091_dns or h3111_uplink or outer_win_starvation else ("WIN_PRODUCT_SOURCE","LINUX_BINARY_SRC","WBD_WL_BINARY_SOURCE")))):
  raise RuntimeError("native outer smoke requires both products from this exact source")
 if unified_shared and (os.environ.get("GITHUB_ACTIONS")!="true" or os.environ.get("WIN_PRODUCT_SOURCE")!=os.environ.get("H2882_WIN_SOURCE","97716f71c9e973c53cbac2bd5834c28668fdb85e") or os.environ.get("LINUX_BINARY_SRC")!=os.environ.get("H2882_LINUX_SOURCE","97716f71c9e973c53cbac2bd5834c28668fdb85e")):
  raise RuntimeError("H2881/H2882 requires exact declared product pair")
@@ -251,7 +252,7 @@ h3218_weak_qos=(os.name=="nt" and os.environ.get("GITHUB_ACTIONS")=="true" and
     os.environ.get("GITHUB_SHA") in ("2cb0534bb08e278fbe0b8ba8c1168a009f37d845","5affa3e3e91bf5fa45dcee38d70bdc833854957d","06cdcb753ba84a7c8ac528e65808c618f9214468") and
     os.environ.get("WIN_PRODUCT_SOURCE")==os.environ.get("GITHUB_SHA") and
     os.environ.get("LINUX_BINARY_SRC")==os.environ.get("GITHUB_SHA") and not (p029_gui or h2962_gui))
-h3287_qos_fixture=(outer_win_starvation and os.environ.get("GITHUB_REF")=="refs/heads/experiment/h3289-win-game-voice-baseline" and outer_source=="3f55da5a1a6f9b73e65ae6e6cf38f9aefeec72f1")
+h3287_qos_fixture=(outer_win_starvation and os.environ.get("GITHUB_REF")=="refs/heads/experiment/h3289-win-game-cap-pair" and outer_source in ("3f55da5a1a6f9b73e65ae6e6cf38f9aefeec72f1","c9bb05071e31398443ac14b1b189c970358c7adf"))
 if windows_qos and not h3218_weak_qos and (os.name!="nt" or os.environ.get("GITHUB_ACTIONS")!="true" or not outer_smoke or
     (os.environ.get("GITHUB_REF")!="refs/heads/experiment/m0-dual-rust-tcp" and not h3287_qos_fixture) or p029_gui or h2962_gui):
  raise RuntimeError("native Windows QoS is limited to the source-locked original CLI/WinForms qualification fixture")
