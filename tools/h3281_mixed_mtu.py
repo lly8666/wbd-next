@@ -14,7 +14,7 @@ MODES=("normal","fixed","auto","game2","game2-fec","game4","game4-fec")
 IP_MTU_DISCOVER=10
 IP_RECVERR=11
 IP_PMTUDISC_PROBE=3
-IP_PMTUDISC_DONT=0
+IP_PMTUDISC_OMIT=5 # Ignore cached route PMTU, still honor interface MTU and allow kernel fragmentation.
 def digest(b):return hashlib.sha256(b).hexdigest()
 def payload(n, token):return hashlib.shake_256(token.encode()).digest(n)
 def serve(ip):
@@ -47,7 +47,7 @@ def probe(src,dst,n,df,token):
     r=dict(src=src,dst=dst,total=n,payload=len(b),df=df,sha=digest(b))
     with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as s:
         s.bind((src,0));s.connect((dst,UDP));r["sport"]=s.getsockname()[1]
-        s.setsockopt(socket.IPPROTO_IP,IP_MTU_DISCOVER,IP_PMTUDISC_PROBE if df else IP_PMTUDISC_DONT)
+        s.setsockopt(socket.IPPROTO_IP,IP_MTU_DISCOVER,IP_PMTUDISC_PROBE if df else IP_PMTUDISC_OMIT)
         s.setsockopt(socket.IPPROTO_IP,IP_RECVERR,1);s.settimeout(1.5)
         try:
             s.sendall(b);r["sent"]=True
@@ -95,6 +95,7 @@ def pcap_ipv4(path):
         yield row
 def validate_packets(out,r):
     origins=list(pcap_ipv4(out/"cap-origin.pcap"))
+    lan=list(pcap_ipv4(out/"cap-lan.pcap"))
     clients={n:sum([list(pcap_ipv4(path)) for path in out.glob("cap-"+n+"-*.pcap")],[]) for n in "abc"}
     for x in r["probe_rows"]:
         if x["direction"]!="down":continue
@@ -103,7 +104,8 @@ def validate_packets(out,r):
         x["origin_pcap_first"]=before
         if x["phase"]=="linux-prefragment-1388":
             x["origin_prefragment_proof"]=any(y["mf"] and y["total"]<=1388 and any(z["id"]==y["id"] and z["src"]==y["src"] and z["dst"]==y["dst"] and z["offset"]>0 for z in origins) for y in before)
-            x["pass"]=x["pass"] and x["origin_prefragment_proof"]
+            x["server_lan_prefragment_proof"]=any(y["mf"] and y["total"]<=1388 and any(z["id"]==y["id"] and z["src"]==y["src"] and z["dst"]==y["dst"] and z["offset"]>0 for z in lan) for y in lan if first(y))
+            x["pass"]=x["pass"] and x["origin_prefragment_proof"] and x["server_lan_prefragment_proof"]
         if x["df"] and x["total"]>x["cap"]:
             quotes=[y["icmp_quote"] for y in origins if "icmp_quote" in y and first(y["icmp_quote"])]
             x["icmp_pcap_quotes"]=quotes
@@ -245,7 +247,9 @@ def runner(root,out,sha,mode,strict):
         for n in "abc":
             for direction in ("down","up"):
                 src,dst,at=(HOST,addr[n],"o") if direction=="down" else (addr[n],HOST,n)
-                t=json.loads(call(at,sys.executable,SELF,"tcp",src,dst,tag+n+direction,timeout=35).stdout);t.update(client=n,direction=direction);r["tcp"].append(t)
+                try:t=json.loads(call(at,sys.executable,SELF,"tcp",src,dst,tag+n+direction,timeout=35).stdout)
+                except Exception as e:t=dict(exact=False,eof=False,error=repr(e))
+                t.update(client=n,direction=direction);r["tcp"].append(t)
         # Stop and reconnect one lease while the other two remain usable.
         old=active["c"];stop("cap-"+old,True);stop("app-"+old)
         r["stops"][old]=stop(old);assert r["stops"][old]==0
@@ -271,9 +275,9 @@ def runner(root,out,sha,mode,strict):
         r["namespace_cleanup"]={n:call(None,"ip","netns","del",ns[n],check=False).returncode==0 for n in reversed(created)}
         for l in links:call(None,"ip","link","del",l,check=False)
         tmp.cleanup()
-        r["fixture_complete"]=r.get("phase")=="complete" and not r["errors"] and all(v==0 for v in r["stops"].values()) and all(r["tun_removed"].values()) and all(r["namespace_cleanup"].values()) and all(x["exact"] and x["eof"] for x in r["tcp"]) and r.get("all_sessions_ready",False)
+        r["fixture_complete"]=r.get("phase")=="complete" and not r["errors"] and all(v==0 for v in r["stops"].values()) and all(r["tun_removed"].values()) and all(r["namespace_cleanup"].values()) and r.get("all_sessions_ready",False)
         r["violations"]=[x for x in r["probe_rows"] if not x["pass"]]
-        r["qualification_pass"]=r["fixture_complete"] and not r["violations"]
+        r["qualification_pass"]=r["fixture_complete"] and not r["violations"] and len(r["tcp"])==6 and all(x["exact"] and x["eof"] for x in r["tcp"])
         (out/"receipt.json").write_text(json.dumps(r,indent=2))
         print("H3281_RESULT",json.dumps({k:v for k,v in r.items() if k not in ("probe_rows","violations")}),"violations",len(r["violations"]),flush=True)
     return 0 if r["fixture_complete"] and (not strict or r["qualification_pass"]) else 1
