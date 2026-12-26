@@ -52,20 +52,26 @@ jobs:
           old='assert profile in opts.business and direction in ("up","down") and arm in ("default","echo0","raw0")'
           assert s.count(old)==1
           s=s.replace(old,'assert profile=="normal-fixed4" and direction=="up" and arm in ("baseline","candidate")',1)
-          old='''                            try:
-                                record["direct_cli_business"][tag]=qualified_service(
-                                    case,linux,android/"wbd-v4-client",android/"libwbd_engine.so",'''
-          assert s.count(old)==1
-          new='''                            pair_a,pair_l=(Path("baseline-android").resolve(),Path("baseline-linux").resolve()) if arm=="baseline" else (android,linux)
-                            pair_source=os.environ["BASE_SOURCE"] if arm=="baseline" else os.environ["PRODUCT_SOURCE"]
-                            assert json.loads((pair_a/"manifest.json").read_text())["source_sha"]==pair_source
-                            assert json.loads((pair_l/"manifest.json").read_text())["source_sha"]==pair_source
-                            binding={"source_sha":pair_source,"android":str(pair_a),"linux":str(pair_l)}
-                            (case/"h3285-pair-source.json").write_text(json.dumps(binding))
-                            try:
-                                record["direct_cli_business"][tag]=qualified_service(
-                                    case,pair_l,pair_a/"wbd-v4-client",pair_a/"libwbd_engine.so",'''
-          p.write_text(s.replace(old,new,1))
+          begin=s.rindex("elif h3261_scope():")
+          end=s.index("elif h3246_frozen_replay():",begin)
+          lines=s[begin:end].splitlines(keepends=True)
+          needle='case,linux,android/"wbd-v4-client",android/"libwbd_engine.so",'
+          hits=[i for i,l in enumerate(lines) if l.strip()==needle]
+          assert len(hits)==1,hits
+          k=hits[0]
+          assert lines[k-2].strip()=="try:"
+          indent=lines[k-2][:-len(lines[k-2].lstrip())]
+          inserts=[
+              'pair_a,pair_l=(Path("baseline-android").resolve(),Path("baseline-linux").resolve()) if arm=="baseline" else (android,linux)',
+              'pair_source=os.environ["BASE_SOURCE"] if arm=="baseline" else os.environ["PRODUCT_SOURCE"]',
+              'assert json.loads((pair_a/"manifest.json").read_text())["source_sha"]==pair_source',
+              'assert json.loads((pair_l/"manifest.json").read_text())["source_sha"]==pair_source',
+              'binding={"source_sha":pair_source,"android":str(pair_a),"linux":str(pair_l)}',
+              '(case/"h3285-pair-source.json").write_text(json.dumps(binding))',
+          ]
+          lines[k]=lines[k].replace(needle,'case,pair_l,pair_a/"wbd-v4-client",pair_a/"libwbd_engine.so",')
+          lines[k-2:k-2]=[indent+x+"\n" for x in inserts]
+          p.write_text(s[:begin]+"".join(lines)+s[end:])
           PY
           rm -rf qualification-harness
           git status --porcelain
