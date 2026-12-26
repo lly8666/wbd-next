@@ -115,6 +115,8 @@ fn read_game_health(wire:&[u8],now:u64,evidence:&AuthenticatedActivity)
     let idle=value.peer_idle_ns.ok_or(Error::Invalid)?;
     if value.receipt.is_some()||value.quality{return Err(Error::Invalid)}
     evidence.record_batch(now,0,Some((now,idle)));
+    #[cfg(target_os="windows")]
+    if !value.peer_retire{evidence.record_windows_game_health(now);}
     Ok(())
 }
 #[derive(Debug,PartialEq,Eq)]
