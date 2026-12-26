@@ -46,6 +46,22 @@ use wbd_platform::r1::StopResult;
 // physical FD. Eight temporary synchronous scratch slots, no new credit,
 // queue, per-lane timer, thread, or cross-lane receiver.
 const H3289_GAME_RX_READY:usize=8;
+// Selected only for the tested native Linux server Game4 with the
+// actually installed authenticated Fixed FEC adapter. Explicit opt-in
+// remains available to qualified experiments on other scopes.
+fn h3289_game_rx_batch_requested(linux:bool,server:bool,lanes:usize,fec_enabled:bool,requested:Option<&std::ffi::OsStr>)->bool{
+    requested.map_or(linux&&server&&lanes==4&&fec_enabled,|v|v==std::ffi::OsStr::new("1"))
+}
+#[cfg(test)]
+#[test]
+fn h3289_game_rx_batch_default_scope_and_explicit_override(){
+    for linux in [false,true]{for server in [false,true]{for lanes in [2,4]{for fec in [false,true]{
+        assert_eq!(h3289_game_rx_batch_requested(linux,server,lanes,fec,None),linux&&server&&lanes==4&&fec);
+        assert!(!h3289_game_rx_batch_requested(linux,server,lanes,fec,Some(std::ffi::OsStr::new("0"))));
+        assert!(h3289_game_rx_batch_requested(linux,server,lanes,fec,Some(std::ffi::OsStr::new("1"))));
+        assert!(!h3289_game_rx_batch_requested(linux,server,lanes,fec,Some(std::ffi::OsStr::new("invalid"))));
+    }}}}
+}
 type GameRxMeta=(usize,u32,u32,[SackRange32;4],usize);
 enum GameReadyPick{Packet(usize,GameRxMeta),Empty,Skipped}
 struct GameReadyReceive{
@@ -823,6 +839,12 @@ impl GameKernelOwner{
             eprintln!("H3281_LOCAL_TX_OUTER_GAME generation={} local_configured={:?} lane_wire_min={} tx_business_mtu={}",generation,local_tx_outer_mtu,carrier_wire_mtu,business);
             (business,game.receiver_handle(),game.has_game_fec(),game.has_game_fixed6_depth_two(),origin,evidence)
         };
+        let rx_batch_request=std::env::var_os("WBD_H3289_GAME_RX_BATCH");
+        let rx_batch_explicit=rx_batch_request.as_deref()==Some(std::ffi::OsStr::new("1"));
+        let rx_batch_enabled=h3289_game_rx_batch_requested(cfg!(target_os="linux"),server,n,fec_enabled,rx_batch_request.as_deref());
+        if rx_batch_enabled||rx_batch_request.is_some(){
+            eprintln!("H3289_GAME_RX_BATCH_SELECTED generation={} role={} lanes={} fec={} enabled={} explicit={}",generation,if server{"server"}else{"client"},n,u8::from(fec_enabled),u8::from(rx_batch_enabled),if rx_batch_request.is_some(){"1"}else{"0"});
+        }
         // Take the ORIGINAL per-lane replay state exactly once, before
         // either TX or RX worker starts. Failed admission cannot create an
         // unauthenticated receive window or a parallel duplicate PN acceptor.
@@ -1815,7 +1837,6 @@ impl GameKernelOwner{
             let builder=thread::Builder::new().name(format!("wbd-v4-game-rx-{}",i+1));
             let worker=builder.spawn(move||{
                 let mut wire=[0u8;2048];
-                let rx_batch_enabled=std::env::var_os("WBD_H3289_GAME_RX_BATCH").as_deref()==Some(std::ffi::OsStr::new("1"));
                 let mut rx_batch=rx_batch_enabled.then(GameReadyReceive::new);
                 let sample_lock=std::env::var("WBD_GAME_RX_LOCK_SAMPLE")
                     .as_deref()==Ok("1");
@@ -1825,7 +1846,7 @@ impl GameKernelOwner{
                 let mut health_seen=0u64;
                 let rx_packet_stats=std::env::var_os("WBD_M0_RX_PACKET_STATS").as_deref()==Some(std::ffi::OsStr::new("1"));
                 let mut rx_fd_incarnation=1u64;
-                let rx_cpu_origin=(rx_packet_stats||rx_batch_enabled).then(crate::v4_embedded_go::owner_thread_cpu_ns);
+                let rx_cpu_origin=(rx_packet_stats||rx_batch_explicit).then(crate::v4_embedded_go::owner_thread_cpu_ns);
                 let rx_wall_origin=rx_cpu_origin.map(|_|Instant::now());
                 let mut ack_ledger=NativePresentationAck::new(rx_initial);
                 while !rx_stop.load(Ordering::Acquire){
