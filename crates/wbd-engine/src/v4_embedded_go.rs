@@ -8341,8 +8341,11 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
             );
             if must_reopen{
                 let old=e.raw_tx.as_ref().ok_or(BAD_STAGE)?;
-                let fresh=flow.open_tx(ifname,ifindex,e.generation,e.server_side).map_err(|_|INVALID)?
+                #[allow(unused_mut)]
+                let mut fresh=flow.open_tx(ifname,ifindex,e.generation,e.server_side).map_err(|_|INVALID)?
                     .with_wire_ledger(old.wire_ledger());
+                #[cfg(all(target_os="android",feature="fec2_product_record"))]
+                if h3258_android_fixed6_observe(e){h3258_android_fixed6_cold(&mut fresh)?;}
                 if e.server_side{fresh.configure_client_priority(e.qos_priority).map_err(|_|INVALID)?;}
                 // One unique active TX loop: no asynchronous kernel data
                 // loan may remain when the old FD is retired. Failure keeps
@@ -9584,6 +9587,27 @@ fn background_original_repair_once(
     }
     Ok(repaired)
 }
+// H3258 test-only Android Normal Fixed6 original owner cold socket readback/set.
+// No global sysctl, SO_SNDBUFFORCE or mutation of a published raw owner.
+#[cfg(all(target_os="android",feature="fec2_product_record"))]
+fn h3258_android_fixed6_observe(e:&Entry)->bool{
+    !e.server_side&&!e.auto_low_rate_mode&&matches!(e.fixed_applied.or(e.fixed_pending),Some((6,_)))&&
+        std::env::var_os("WBD_H3258_RAW_SOCKET_OBSERVE").as_deref()==Some(std::ffi::OsStr::new("1"))
+}
+#[cfg(all(target_os="android",feature="fec2_product_record"))]
+fn h3258_android_fixed6_cold(raw:&mut ScopedRawIpv4Tx)->Result<(),i32>{
+    if raw.uses_l4(){return Err(BAD_STAGE)}
+    let before=raw.diagnostic_tx_socket().map_err(|_|BAD_STAGE)?;
+    let requested=match std::env::var_os("WBD_H3258_ANDROID_FIXED6_SNDBUF").as_deref(){
+        None=>0,Some(v) if v==std::ffi::OsStr::new("262144")=>262144,
+        Some(v) if v==std::ffi::OsStr::new("524288")=>524288,_=>return Err(INVALID)
+    };
+    let after=if requested!=0&&before.sndbuf_effective_bytes<requested*2{
+        raw.configure_cold_tx_sndbuf(requested).map_err(|_|INVALID)?
+    }else{before};
+    eprintln!("H3258_ANDROID_FIXED6_SNDBUF_COLD generation={} requested={} before={:?} after={:?}",raw.generation(),requested,before,after);
+    Ok(())
+}
 #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 fn start_loop(handle:u64,ifindex:u32)->i32{
     // One shared Linux link/route listener for all live owner sessions.
@@ -9613,24 +9637,10 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
         e.raw_tx=Some(Arc::new(tx));
     }
     if e.raw_tx_lease_mtu==0{return BAD_STAGE}
-    // H3258 test-only Android Normal Fixed6 raw socket cold readback/set.
-    // No global sysctl or forced buffer, no mutation after workers publish.
     #[cfg(all(target_os="android",feature="fec2_product_record"))]
-    if !e.server_side&&!e.auto_low_rate_mode&&matches!(e.fixed_applied.or(e.fixed_pending),Some((6,_)))&&
-        std::env::var_os("WBD_H3258_RAW_SOCKET_OBSERVE").as_deref()==Some(std::ffi::OsStr::new("1")){
-        let raw=e.raw_tx.as_mut().expect("cold raw owner");
-        if raw.uses_l4(){return BAD_STAGE}
-        let Ok(before)=raw.diagnostic_tx_socket()else{return BAD_STAGE};
-        let requested=match std::env::var_os("WBD_H3258_ANDROID_FIXED6_SNDBUF").as_deref(){
-            None=>0,Some(v) if v==std::ffi::OsStr::new("262144")=>262144,
-            Some(v) if v==std::ffi::OsStr::new("524288")=>524288,_=>return INVALID
-        };
-        let after=if requested!=0&&before.sndbuf_effective_bytes<requested*2{
-            let Some(owner)=Arc::get_mut(raw)else{return BAD_STAGE};
-            let Ok(state)=owner.configure_cold_tx_sndbuf(requested)else{return INVALID};
-            state
-        }else{before};
-        eprintln!("H3258_ANDROID_FIXED6_SNDBUF_COLD requested={} before={:?} after={:?}",requested,before,after);
+    if h3258_android_fixed6_observe(&e){
+        let Some(raw)=e.raw_tx.as_mut().and_then(Arc::get_mut)else{return BAD_STAGE};
+        if let Err(rc)=h3258_android_fixed6_cold(raw){return rc}
     }
     let qos_carrier=e.raw_tx.as_ref().unwrap();
     if e.server_side&&qos_carrier.configure_client_priority(e.qos_priority).is_err(){return INVALID}
