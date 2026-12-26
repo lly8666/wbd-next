@@ -65,7 +65,7 @@ def h3147_frozen_replay():
 
 def h3254_scope():
     return (os.environ.get("GITHUB_ACTIONS")=="true" and os.environ.get("GITHUB_EVENT_NAME")=="push"
-            and os.environ.get("GITHUB_WORKFLOW")=="H3254 integrated actual Android mixed qualification"
+            and os.environ.get("GITHUB_WORKFLOW")==os.environ.get("H3254_EXPECTED_WORKFLOW") and os.environ.get("H3254_EXPECTED_WORKFLOW","").startswith("H3254")
             and os.environ.get("GITHUB_REF")==os.environ.get("H3254_EXPECTED_REF")
             and os.environ.get("WBD_H3254_ANDROID_QUAL")=="1"
             and re.fullmatch(r"[0-9a-f]{40}",os.environ.get("PRODUCT_SOURCE","")) is not None
