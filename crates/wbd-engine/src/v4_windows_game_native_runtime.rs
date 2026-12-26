@@ -135,7 +135,8 @@ impl GameCounters{
             sack:std::array::from_fn(|_|std::array::from_fn(|_|AtomicU64::new(0))),
             first_due_entry:AtomicBool::new(false),first_send_failure:AtomicBool::new(false),
             #[cfg(feature="winxdp_native_trial")]
-            download_diag:std::env::var_os("WBD_XDP_GAME_DOWNLOAD_DIAG").is_some(),
+            download_diag:option_env!("WBD_XDP_PRESSURE_LAB")==Some("1")&&
+                std::env::var("WBD_XDP_GAME_DOWNLOAD_DIAG").ok().as_deref()==Some("1"),
             #[cfg(feature="winxdp_native_trial")]
             download_bp:std::array::from_fn(|_|AtomicU64::new(0)),
         }
@@ -749,7 +750,9 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
                 };
                 health.on_health_send_result(now_health,copied);
                 health_priority.observe(now_health,false,if copied{PriorityOutcome::Accepted}else{PriorityOutcome::NotAccepted});
-                if copied{health_slot_cursor=(index+1)%active.len();}
+                // A real attempted lane (including definitely not-copied)
+                // rotates retry choice; NoCredit never advances the cursor.
+                health_slot_cursor=(index+1)%active.len();
                 if !active.iter().any(|v|*v){return BAD_STAGE}
                 // A genuine failed control copy waits >=1s; fresh DATA and
                 // parity are independent, never blocked behind Health.
