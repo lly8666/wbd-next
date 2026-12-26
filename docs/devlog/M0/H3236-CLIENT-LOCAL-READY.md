@@ -1,2 +1,7 @@
-undefined
+# H3236 narrow client local-ready candidate (not selected)
+Default OFF, WBD_H3236_LOCAL_READY=1 experiment only. Shared TUN original Normal Linux path with established ungated ordinary DATA tuple and existing selected contiguous ready heads only. Limit four, original 32 input quantum, lower 16 generated-output room; no queue/worker increase or waiting. Only defer deadline reconciliation until end of actual prefix. Each Local Conn.receive, drive, ACK/window/OOO, native output publish and admission receipt remain unchanged, because collapsing drive itself changes advertised credit and per-turn output behavior. Any unmatched head remains queued. Invalid original TCP parser remains authoritative, and private-pass-through shape excluded. No current performance claim; unit and x64 native build pending. No capped link or additional mode matrix.
+```feature-impact
+{"kind":"updated","ids":["dual-rust-tcp"],"reason":"Opt-in sameflow local ready prefix deadline-reconcile experiment, no default behavior change."}
+```
+
 Separate H3236 WBD_H3236_PUBLISH_READY=1 leaves refresh on original path unless explicitly requested. Only aggregate existing pure ACK local outputs with exact packet order and no native DATA admit timestamps; TUN ready writer uses one lock, each ACK stays one datagram, never GSO. Tunnel outputs are append-only in sequence with no token; unexpected controls/payload/room flush previously staged output, then original publish. Max4 selected inputs, no A4 split concurrent, no rate limit. Two architecture same-host Off8 UP crosses pending, baseline and candidate use exact same build. No FEC or physical copy changes.
