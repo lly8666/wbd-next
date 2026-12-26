@@ -384,6 +384,14 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net,r
                  os.environ.get("WBD_ANDROID_ARTIFACT_SOURCE")==os.environ.get("GITHUB_SHA"))
             optimization=["WBD_H3206_CHECKSUM_RX=1","WBD_H3206_CHECKSUM_INNER=1","WBD_H3206_ELASTIC_ALL_SHARED=1","WBD_H3188_ELASTIC_RESERVE=32"] if opt else []
             client_optimization=optimization+(["WBD_H3207_A4_CLIENT=1"] if opt and not game else [])
+            h3232_smoke=(os.environ.get("GITHUB_ACTIONS")=="true" and
+                         os.environ.get("GITHUB_REF")=="refs/heads/experiment/h3232-android-smoke" and
+                         os.environ.get("GITHUB_WORKFLOW")=="H3232 integrated Android actual smoke" and
+                         os.environ.get("WBD_ANDROID_ARTIFACT_SOURCE")=="2cff6e1bad8ea9f6956af0410e0eea39d8885577" and
+                         os.environ.get("WBD_H3232_ANDROID_SMOKE")=="1")
+            if h3232_smoke:
+                assert profile=="normal-fixed4" and not game
+                client_optimization.append("WBD_H3227_UPLINK_WIRE_MBIT=45")
             phase("WAIT_ORIGINAL_SERVER")
             server=subprocess.Popen(["sudo","-n","ip","netns","exec",SERVER,
                 "env","LD_LIBRARY_PATH="+str(linux),*optimization,str(linux/"wbd-v4-server"),
