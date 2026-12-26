@@ -94,6 +94,13 @@ def windows_qos_receipt(client,server,lanes,qos,gui,mixed=None):
 root=pathlib.Path.cwd();out=root/"result"/"wl-public";out.mkdir(parents=True,exist_ok=True)
 mode=os.environ.get("WBD_WL_PUBLIC_MODE","normal")
 unified_shared=os.environ.get("WBD_H2881_UNIFIED_SHARED")=="1"
+h3281_win_mtu=os.environ.get("WBD_H3281_WIN_MTU")=="1"
+if h3281_win_mtu:
+ assert os.name=="nt" and os.environ.get("GITHUB_ACTIONS")=="true"
+ assert os.environ.get("GITHUB_REF")=="refs/heads/experiment/h3281-win-mtu-qualification"
+ assert unified_shared and mode in ("normal","fixed","auto","game2","game4","game2-fec","game4-fec")
+ assert all(os.environ.get(k)==os.environ.get("GITHUB_SHA") for k in ("WIN_PRODUCT_SOURCE","LINUX_BINARY_SRC","WBD_WL_BINARY_SOURCE"))
+ assert not os.environ.get("WBD_H3216_PEER_OUTER")
 h3216_peer_outer=os.environ.get("WBD_H3216_PEER_OUTER","")
 if h3216_peer_outer:
  assert os.environ.get("GITHUB_ACTIONS")=="true" and os.environ.get("GITHUB_REF")=="refs/heads/experiment/m0-win-android-integration-h3085"
@@ -1021,7 +1028,7 @@ try:
   cfg_local.unlink()
   linux.write_bytes(("#!/bin/sh\nset -eu\necho $$ > '"+result+"/linux-server.pid'\nexec env LD_LIBRARY_PATH='"+server+"' '"+server+"/wbd-v4-server' --manage serve --config '"+cfg_guest+"' --socket '"+sock_guest+"'\n").encode("utf-8"))
  else:
-  linux.write_bytes(("#!/bin/sh\nset -eu\necho $$ > '"+result+"/linux-server.pid'\nexec env LD_LIBRARY_PATH='"+server+"' WBD_WL_RX_TUPLE_DIAG=1"+egress_diag+server_rx_diag+game_copy_env+" '"+server+"/wbd-v4-server' --raw-interface "+("wan0" if routed_topology else "eth0")+" --local-ip "+peer+" --local-port 443 --tun-name wbdwl4 --tun-ipv4 10.66.0.1/24 --server-name wbd-v4.example.test --route-key-hex-file "+route_guest+(" --users-file "+route_guest+".qos-users --manual-client-leases-file "+route_guest+".qos-leases --tunnel-id "+tunnel if outer_mixed_qos else " --username "+user+" --password "+password+" --tunnel-id "+tunnel+(" --manual-client-lease4 10.66.0.2/32" if (unified_shared or plan028_owned_switch or p029_gui_reconnect or p029b_b4 or timed_rotation or game2_manual_lease or game4_native_origin_tcp) else ""))+" --tls-cert '"+result+"/cert.pem' --tls-key '"+result+"/key.pem' --mode "+server_mode+" --outer-repair "+outer_repair+peer_persona+h2441_flags+(" --outer-mtu "+h3216_peer_outer if h3216_peer_outer else " --outer-mtu "+str(configured_mtu) if native_outer in ("1280","1460","1500") else "")+"\n").encode("utf-8"))
+  linux.write_bytes(("#!/bin/sh\nset -eu\necho $$ > '"+result+"/linux-server.pid'\nexec env LD_LIBRARY_PATH='"+server+"' WBD_WL_RX_TUPLE_DIAG=1"+egress_diag+server_rx_diag+game_copy_env+" '"+server+"/wbd-v4-server' --raw-interface "+("wan0" if routed_topology else "eth0")+" --local-ip "+peer+" --local-port 443 --tun-name wbdwl4 --tun-ipv4 10.66.0.1/24 --server-name wbd-v4.example.test --route-key-hex-file "+route_guest+(" --users-file "+route_guest+".qos-users --manual-client-leases-file "+route_guest+".qos-leases --tunnel-id "+tunnel if outer_mixed_qos else " --username "+user+" --password "+password+" --tunnel-id "+tunnel+(" --manual-client-lease4 10.66.0.2/32" if (unified_shared or plan028_owned_switch or p029_gui_reconnect or p029b_b4 or timed_rotation or game2_manual_lease or game4_native_origin_tcp) else ""))+" --tls-cert '"+result+"/cert.pem' --tls-key '"+result+"/key.pem' --mode "+server_mode+" --outer-repair "+outer_repair+peer_persona+h2441_flags+(" --outer-mtu 1460" if h3281_win_mtu else " --outer-mtu "+h3216_peer_outer if h3216_peer_outer else " --outer-mtu "+str(configured_mtu) if native_outer in ("1280","1460","1500") else "")+"\n").encode("utf-8"))
  log=(out/"server.log").open("w");logs.append(log)
  s=subprocess.Popen(server_cmd("sh",unix(linux)),stdout=log,stderr=subprocess.STDOUT)
  if p029_direct or p029_p1_policy or p029_game4_cn or p029b_b2 or p029b_b4 or p029b_game_case or h3119_dns:
@@ -1953,7 +1960,7 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
      "authenticated_record_cap":cap,"pre_tls_inner":cold_inner,"post_tls_inner":planned,
      "actual_windows_os_inner":int(os_read.strip()),"lanes":lane_count}
    print("H3216_ACTUAL_IPV4_PEER_MSS_OS_PASS "+json.dumps(report["h3216_asymmetric_ipv4_mtu"],sort_keys=True),flush=True)
-  elif mode=="normal":
+  elif mode=="normal" and not h3281_win_mtu:
    from m0_wl_public_mss_contract import verified_current_v4_mss,verified_plan028_shared_manual_two_generation_v4_mss
    linux_log=(out/"server.log").read_text(errors="replace")
    if timed_rotation or unified_shared:
@@ -2052,8 +2059,28 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
    report["plan029_d5_real_default_outer1460"]["real_linux_auto_inner"]=inner
    print("PLAN029_H1791_REAL_DEFAULT_OUTER1460_TWO_OS_AUTO_INNER1389_PASS_PRE_STOP",flush=True)
   report["plan027a_linux_actual_inner_os_mtu"]=inner
-  if not 576<=inner<=configured_mtu:
-   raise RuntimeError("PLAN027A Linux OS inner MTU exceeds outer IP cap")
+  if not 576<=inner<=(1460 if h3281_win_mtu else configured_mtu):
+   raise RuntimeError("PLAN027A Linux OS inner MTU exceeds actual server outer IP cap")
+  if h3281_win_mtu:
+   assert configured_mtu==1280 and native_outer=="1280" and not outer_smoke
+   room={"normal":31,"fixed":45,"auto":45,"game2":47,"game4":47,"game2-fec":62,"game4-fec":62}[mode]
+   expected_win=1280-40-room
+   expected_server=1460-40-room
+   winlog=(out/"client.log").read_text(errors="replace")
+   linuxlog=(out/"server.log").read_text(errors="replace")
+   syn=re.findall(r"WBD_WINDOWS_ACTUAL_SYN_MSS_V1[^\n]*local_advertised_mss=(\d+) tcp_option_bytes=([0-9a-fA-F]+)",winlog)
+   peer_seen=re.findall(r"WBD_WINDOWS_PEER_SYNACK_MSS_V1[^\n]*peer_advertised_mss=(\d+)",winlog)
+   authenticated=re.findall(r"WBD_WINDOWS_AUTHENTICATED_INNER_MTU_V1 family=ipv4 mode=\S+ lanes=(\d+) effective_outer_mtu=(\d+) peer_mss_min=(\d+) record_cap=(\d+) cold_inner=(\d+) planned=(\d+)",winlog)
+   prep=re.findall(r"V4_PUBLIC_MTU_PREPARE role=server[^\n]*outer_config=(\d+) interface=(\d+) advertised_mss=(\d+) record_offer=(\d+) tun_planned=(\d+)",linuxlog)
+   os_read=run(["powershell.exe","-NoProfile","-Command","$a=@(Get-NetIPInterface -AddressFamily IPv4 -InterfaceAlias 'WBDWLMAIN'); if($a.Count -ne 1){throw 'Wintun IPv4 interface ambiguous'}; [int]$a[0].NlMtu"],timeout=15)
+   if not (windows_inner==expected_win==int(os_read.strip()) and inner==expected_server and
+     len(syn)>=lanes and all(int(m)==1240 and b.lower()=="020404d8" for m,b in syn) and
+     len(peer_seen)>=lanes and all(int(m)==1420 for m in peer_seen) and len(authenticated)==1 and
+     int(authenticated[0][0])==lanes and int(authenticated[0][1])==1280 and int(authenticated[0][2])==1420 and
+     int(authenticated[0][5])==expected_win and any(int(o)==1460 and int(m)==1420 and int(i)==expected_server for o,_,m,_,i in prep)):
+    raise RuntimeError("H3281 independent actual per-owner geometry mismatch "+repr((syn,peer_seen,authenticated,prep,windows_inner,inner,os_read)))
+   report["h3281_mtu_geometry"]={"windows_outer":1280,"server_outer":1460,"windows_inner":windows_inner,"server_inner":inner,"actual_windows_syn":syn,"actual_windows_peer_synack":peer_seen,"authenticated_windows":authenticated,"server_preparation":prep,"lanes":lanes}
+   print("H3281_REAL_SMALL_WINDOWS_LARGE_SERVER_GEOMETRY "+json.dumps(report["h3281_mtu_geometry"]),flush=True)
   if h3216_peer_outer and inner!=report["h3216_asymmetric_ipv4_mtu"]["post_tls_inner"]:
    raise RuntimeError("H3216 real Linux TUN differs from authenticated Windows MTU")
   if h3216_peer_outer:report["h3216_asymmetric_ipv4_mtu"]["actual_linux_os_inner"]=inner
@@ -4026,6 +4053,9 @@ print(json.dumps(result),flush=True)
   else:
    from m0_h2947_wl_mixed import run_mode
    report["work_credit_mixed"]=run_mode(root,out,server_cmd,unix,ready,w,s,linux_app4)
+ if h3281_win_mtu:
+  from m0_h3281_win_pmtu import qualify
+  report["h3281_mtu_business"]=qualify(root,out,server_cmd,unix,ready,w,s,windows_inner,inner)
  if h3216_peer_outer:
   from m0_outer_business import exchange
   # Actual ordinary UDP right up to the derived interface boundary and
