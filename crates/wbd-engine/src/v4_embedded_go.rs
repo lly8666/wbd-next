@@ -9,6 +9,9 @@
 #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 #[path="v4_linux_server_cpu.rs"]
 pub(crate) mod server_cpu;
+#[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[path="v4_lease_route_mtu.rs"]
+mod lease_route_mtu;
 use std::collections::{BTreeMap,VecDeque};
 #[cfg(any(target_os="linux",target_os="android"))]
 use std::collections::HashMap;
@@ -3531,7 +3534,7 @@ pub extern "C" fn wbd_m0_embedded_go_game_group_shared_tun_bind(
         work_mailbox::channel_with_uplink_options(inbox_slots,ingress_work_meta_uplink_priority,false,elastic_extra,priority,sparse)
     }else if elastic_extra!=0{work_mailbox::channel_with_elastic_reserve(inbox_slots,ingress_work_meta,false,elastic_extra)}else{work_mailbox::channel(inbox_slots,ingress_work_meta)};
     g.shared_tun=Some(SharedTunSession{
-        router:router_handle,generation,ip,authenticated_lease:lease,
+        router:router_handle,generation,ip,authenticated_lease:lease,business_mtu:None,
         alive:Arc::new(AtomicBool::new(true)),sender,
         receiver:Some(receiver),native_tcp:None,
         tx_cpu:g.server.then(||router.cpu_pool.reserve_game(lease)),qos_small:g.qos_small,publish_pending:false,
@@ -3756,7 +3759,7 @@ pub unsafe extern "C" fn wbd_m0_embedded_go_game_group_loop_start(
             ){
                 shared.publish_pending=true;
                 eprintln!("V4_PUBLIC_GAME_TUN_CANDIDATE_DEFERRED role={} generation={} old_route_preserved=1",if server{"server"}else{"client"},shared.generation);
-            }else if !shared_route_publish(&mut routes,shared.ip,candidate){
+            }else if !shared_tun_publish_owned_route(&router,&mut routes,shared,candidate){
                 return BAD_STAGE
             }
         }
@@ -3844,7 +3847,7 @@ pub extern "C" fn wbd_m0_embedded_go_game_group_server_promote_after_client_heal
         generation:shared.generation,alive:Arc::clone(&shared.alive),
         send:shared.sender.clone(),
     };
-    if !shared_route_publish(&mut routes,shared.ip,candidate){return BAD_STAGE}
+    if !shared_tun_publish_owned_route(&router,&mut routes,shared,candidate){return BAD_STAGE}
     shared.publish_pending=false;
     eprintln!("V4_PUBLIC_GAME_SERVER_TUN_PROMOTED_AFTER_CLIENT_AUTH_RX generation={} verified_client_cold_health=1 old_route_preserved_until_proof=1",shared.generation);
     OK
@@ -4734,6 +4737,8 @@ struct SharedTunReader{
     // physical TUN reader is not pinned and never calls the CPU pool.
     cpu_pool:server_cpu::ServerCpuPool,
     routes:Mutex<HashMap<[u8;4],SharedTunRoute>>,
+    #[cfg(target_os="linux")]
+    kernel_lease_mtu:Mutex<lease_route_mtu::KernelLeaseMtu>,
     stop:Arc<AtomicBool>,
     worker:Mutex<Option<JoinHandle<()>>>,
     delivered:AtomicU64,unrouted:AtomicU64,backpressure:AtomicU64,
@@ -4745,6 +4750,10 @@ struct SharedTunReader{
 pub(crate) struct SharedTunSession{
     qos_small:bool,
     router:u64,generation:u32,ip:[u8;4],authenticated_lease:[u8;4],
+    // Real server single-IP budget (cold native owner), not the shared
+    // device MTU or management estimate. Only published generation owns
+    // the kernel /32 route.
+    business_mtu:Option<u16>,
     alive:Arc<AtomicBool>,
     sender:WorkTx<OriginalTunIngress>,
     receiver:Option<WorkRx<OriginalTunIngress>>,
@@ -4890,6 +4899,7 @@ impl SharedTunSession{
                     ready:NativeTcpOutput::default(),wakeup:None,deferred:None}))})
         };
         self.native_tcp=Some(Arc::clone(&logical));
+        self.business_mtu=server.then_some(mtu);
         Ok(logical)
     }
 }
@@ -4926,6 +4936,33 @@ fn shared_route_publish(
     if let Some(tcp)=&route.native_tcp{tcp.activate(route.generation);}
     routes.insert(ip,route);
     true
+}
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+fn shared_tun_publish_owned_route(router:&SharedTunReader,
+    routes:&mut HashMap<[u8;4],SharedTunRoute>,session:&SharedTunSession,route:SharedTunRoute
+)->bool{
+    // Keep the exact existing ordering check ahead of kernel publication.
+    // No old candidate or stale TLS completion can alter another route.
+    if routes.get(&session.ip).is_some_and(|old|old.generation>=route.generation){
+        return shared_route_publish(routes,session.ip,route)
+    }
+    #[cfg(target_os="linux")]
+    if session.ip!=[0;4]{
+        let Ok(mut kernel)=router.kernel_lease_mtu.lock()else{return false};
+        if let Some(mtu)=session.business_mtu{
+            if kernel.install(router.tun.name(),session.ip,session.generation,mtu).is_err(){
+                eprintln!("H3281_LEASE_ROUTE_MTU_PUBLISH_FAILED lease={:?} generation={}",session.ip,session.generation);
+                return false
+            }
+        }else if kernel.has(session.ip){
+            // A legacy owner without native cap must never inherit or
+            // accidentally delete an unrelated prior route.
+            return false
+        }
+    }
+    // Holding the same routes lock from check through commit ensures no
+    // old Stop can delete a new kernel identity between publication steps.
+    shared_route_publish(routes,session.ip,route)
 }
 #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 fn shared_route_defer_live_replacement(
@@ -5868,6 +5905,16 @@ fn retire_shared_tun_session(session:&SharedTunSession){
     if let Some(tcp)=&session.native_tcp{tcp.retire(session.generation)}
     if let Ok(router)=shared_tun_reader(session.router){
         if let Ok(mut routes)=router.routes.lock(){
+            #[cfg(target_os="linux")]
+            if session.ip!=[0;4]{
+                if let Ok(mut kernel)=router.kernel_lease_mtu.lock(){
+                    if kernel.retire(session.ip,session.generation).is_err(){
+                        // Revoke data authority now; retry exact owned
+                        // residual route during final shared-reader Close.
+                        eprintln!("H3281_LEASE_ROUTE_MTU_RETIRE_PENDING lease={:?} generation={}",session.ip,session.generation);
+                    }
+                }
+            }
             shared_route_retire(&mut routes,session.ip,
                 session.generation,&session.alive);
         }
@@ -6130,6 +6177,8 @@ unsafe fn shared_tun_open_impl(fd:i32,name:*const u8,name_len:usize,out:*mut u64
         generation:gen,tun:Arc::new(tun),gso_rx_mtu,
         cpu_pool:server_cpu::ServerCpuPool::current(),
         routes:Mutex::new(HashMap::with_capacity(32)),
+        #[cfg(target_os="linux")]
+        kernel_lease_mtu:Mutex::new(lease_route_mtu::KernelLeaseMtu::new(gen)),
         stop:Arc::new(AtomicBool::new(false)),
         worker:Mutex::new(None),
         delivered:AtomicU64::new(0),unrouted:AtomicU64::new(0),
@@ -6168,6 +6217,11 @@ pub extern "C" fn wbd_m0_embedded_go_shared_tun_close(handle:u64)->i32{
     let Some(router)=registry.get(&handle).cloned()else{return UNKNOWN};
     let Ok(routes)=router.routes.lock()else{return BAD_STAGE};
     if !routes.is_empty(){return BAD_STAGE}
+    #[cfg(target_os="linux")]
+    {
+        let Ok(mut kernel)=router.kernel_lease_mtu.lock()else{return STOP_INCOMPLETE};
+        if kernel.close().is_err(){return STOP_INCOMPLETE}
+    }
     drop(routes);
     router.stop.store(true,Ordering::Release);
     let Ok(mut worker)=router.worker.lock()else{return STOP_INCOMPLETE};
@@ -6376,7 +6430,7 @@ pub extern "C" fn wbd_m0_embedded_go_shared_tun_bind(
     }else if elastic_extra!=0{work_mailbox::channel_with_elastic_reserve(inbox_slots,if middle_fair{ingress_work_meta_middle_fair}else{ingress_work_meta},middle_fair,elastic_extra)}
         else if middle_fair{work_mailbox::channel_with_middle_fair(inbox_slots,ingress_work_meta_middle_fair,true)}else{work_mailbox::channel(inbox_slots,ingress_work_meta)};
     e.shared_tun=Some(SharedTunSession{
-        router:router_handle,generation:e.generation,ip,authenticated_lease:lease,
+        router:router_handle,generation:e.generation,ip,authenticated_lease:lease,business_mtu:None,
         alive:Arc::new(AtomicBool::new(true)),
         sender,receiver:Some(receiver),native_tcp:None,
         tx_cpu:if e.server_side{Some(router.cpu_pool.reserve(lease))}else{router.cpu_pool.reserve_client(lease)},qos_small:e.qos_small,publish_pending:false,
@@ -11820,7 +11874,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                 sh.publish_pending=true;
                 eprintln!("V4_PUBLIC_NORMAL_TUN_CANDIDATE_DEFERRED role={} generation={} old_route_preserved=1",
                     if server{"server"}else{"client"},sh.generation);
-            }else if !shared_route_publish(&mut routes,sh.ip,new){
+            }else if !shared_tun_publish_owned_route(&router,&mut routes,sh,new){
                 return BAD_STAGE
             }
         }
@@ -11925,9 +11979,7 @@ pub extern "C" fn wbd_m0_embedded_go_server_shared_tun_promote_after_rx(handle:u
         generation:sh.generation,alive:Arc::clone(&sh.alive),
         send:sh.sender.clone(),
     };
-    if !shared_route_promote_authenticated_client(
-        &mut routes,sh.ip,next,u64::from(proof)
-    ){return BAD_STAGE}
+    if !proof||!shared_tun_publish_owned_route(&router,&mut routes,sh,next){return BAD_STAGE}
     sh.publish_pending=false;
     eprintln!("V4_PUBLIC_NORMAL_SERVER_TUN_PROMOTED_AFTER_CLIENT_AUTH_RX generation={} verified_client_cold_health=1 old_route_preserved_until_proof=1",sh.generation);
     OK
