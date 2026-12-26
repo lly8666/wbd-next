@@ -31,11 +31,13 @@ def compare(arms):
     qualified = min(offered) >= .97*max(offered) and all(
         d["probe"]["offer_qualified"] and d["bulk"]["offer_qualified"] and d["bulk"]["kernel_receiver_drops"] == 0
         for d in (fair, strict))
-    observed = strict["owners"]["server"]["reordered_turns"] > 0
+    transmitter = "client" if strict["offer"].get("direction")=="up" else "server"
+    observed = strict["owners"][transmitter]["reordered_turns"] > 0
+    assert all(fair["owners"][role]["reordered_turns"]==0 for role in ("client","server"))
     return {"status": ("STRICT_REORDER_OBSERVED" if observed and qualified else
                        "MEASURED_OFFER_LIMITED" if not qualified else "MEASURED_NO_STRICT_REORDER"),
-            "strict_reordered_real_server_ready_turn": observed, "comparable_offer": qualified,
-            "scope": "one same-runner pilot, not a latency or production-causal claim", "arms": data}
+            "strict_reordered_real_transmitter_ready_turn": observed, "transmitter":transmitter, "comparable_offer": qualified,
+            "scope": "one same-runner A/B, explicit real ready-source reordering and application receipts, no guaranteed latency/throughput ratio", "arms": data}
 
 
 def main():
@@ -51,10 +53,10 @@ def main():
         for policy in ORDER:
             directory = out/policy
             directory.mkdir()
-            env = dict(os.environ, DUAL_TCP_OUT=str(directory), DUAL_TCP_MODE_SMOKE="normal",
+            env = dict(os.environ, DUAL_TCP_OUT=str(directory), DUAL_TCP_MODE_SMOKE=os.environ["H3287_MODE"],
                        WBD_CLIENT_PRIORITY="high", WBD_PACKET_SCHEDULER=policy, WBD_OUTER_QOS_WORKLOAD="1")
             with (directory/"job.log").open("w") as log:
-                proc = subprocess.run([sys.executable, "-u", str(script), "normal", "6"],
+                proc = subprocess.run([sys.executable, "-u", str(script), os.environ["H3287_MODE"], "6"],
                                       env=env, stdout=log, stderr=subprocess.STDOUT, timeout=270)
             summary["returncodes"][policy] = proc.returncode
             if (directory/"result.json").is_file():
