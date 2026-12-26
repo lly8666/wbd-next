@@ -1,5 +1,5 @@
 name: H3281 exact four-platform MTU repair native build
-# Retry: correct test-local type and preserve existing non-RFC1918 authenticated lease configuration.
+# H3282: actual scoped local PMTU OUTPUT, retain exact multi-lease test source.
 on:
   push:
     branches: [experiment/h3281-mixed-mtu-candidate]
@@ -206,6 +206,7 @@ jobs:
           rustc +1.85.1 --test --edition=2021 crates/wbd-engine/src/v4_ingress_fair.rs -o "$RUNNER_TEMP/h3281-fair-tests"
           "$RUNNER_TEMP/h3281-fair-tests" --nocapture
           cargo +1.85.1 test --locked -p wbd-platform --lib ipv4_fragment::tests -- --nocapture
+          cargo +1.85.1 test --locked -p wbd-platform --lib linux_tun_sink::tests -- --nocapture
           cargo +1.85.1 test --locked -p wbd-engine --lib --features m0_v4_probe,m0_v4_embedded_go,m0_fec2_owner_probe,fec2_product_record h3281_ -- --nocapture
           bash tools/m0_plan029_linux_dual_native_build.sh >linux-build.log 2>&1 || { tail -n 150 linux-build.log; exit 1; }
           (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS)
@@ -237,6 +238,7 @@ jobs:
           rustc +1.85.1 --test --edition=2021 crates/wbd-engine/src/v4_ingress_fair.rs -o "$RUNNER_TEMP/h3281-fair-tests"
           "$RUNNER_TEMP/h3281-fair-tests" --nocapture
           cargo +1.85.1 test --locked -p wbd-platform --lib ipv4_fragment::tests -- --nocapture
+          cargo +1.85.1 test --locked -p wbd-platform --lib linux_tun_sink::tests -- --nocapture
           cargo +1.85.1 test --locked -p wbd-engine --lib --features m0_v4_probe,m0_v4_embedded_go,m0_fec2_owner_probe,fec2_product_record h3281_ -- --nocapture
           bash tools/m0_plan029_linux_dual_native_build.sh >linux-build.log 2>&1 || { tail -n 150 linux-build.log; exit 1; }
           (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS)

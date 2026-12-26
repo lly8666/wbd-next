@@ -22,7 +22,7 @@
     "local_syn_mss": "min(外 MTU,物理外 MTU) 扣 IP 和 TCP：IPv4 减 40，IPv6 减 60；不重复扣记录开销。",
     "windows_selected_physical_mtu_event": "H1347 Windows同网卡IPv4物理MTU1500→1280，重认证后Wintun内1389→1209，真UDP/TCP/Stop PASS；原hot同socket FAIL保留。",
     "default-1460-ipv6-example": "无其他约束时，外层 IPv6 1460 → 记录 1400，内层 Normal 1369 / FEC 1355 / Game 1353 / Game FEC 1338；仅算例。",
-    "h3281_mixed_mtu_candidate": "Candidate: shared Linux server installs one owned per-lease IPv4 /32 MTU on committed generation; actual local configured TX cap remains directional. Normal and Game ordinary over-cap IPv4 preserve the selected carrier/FEC with bounded DF0 re-fragment or DF1 PMTU; not selected until exact candidate business validation. Corrected scope preserves original authenticated valid unicast in actual TUN prefix (including CGNAT), not a new RFC1918 restriction."
+    "h3281_mixed_mtu_candidate": "Candidate: shared Linux server installs one owned per-lease IPv4 /32 MTU on committed generation; actual local configured TX cap remains directional. Normal and Game ordinary over-cap IPv4 preserve the selected carrier/FEC with bounded DF0 re-fragment or DF1 PMTU; not selected until exact candidate business validation. Corrected scope preserves original authenticated valid unicast in actual TUN prefix (including CGNAT), not a new RFC1918 restriction. H3282 replaces the old TUN-ingress locally sourced DF1 feedback with a bound trusted local ICMP kernel OUTPUT message (no accept_local or rp_filter change)."
   },
   "usage": {
     "cli": "Linux --outer-mtu / Windows --mtu 按完整外层 IP 报文配置，不是 TUN/Wintun MTU。",
@@ -52,7 +52,8 @@
     "crates/wbd-engine/src/v4_game_lane.rs",
     "r0/go_overlay/internal/windowsclient/native_ipv6_outer_plan_windows.go",
     "crates/wbd-platform/src/linux_packet_preflight.rs",
-    "crates/wbd-engine/src/v4_lease_route_mtu.rs"
+    "crates/wbd-engine/src/v4_lease_route_mtu.rs",
+    "crates/wbd-platform/src/linux_tun_sink.rs"
   ],
   "doc_refs": [
     "docs/devlog/M0/20261216-H2961-FEATURE-CARDS-ARCHIVE-B.json",
@@ -70,7 +71,8 @@
     "docs/devlog/M0/20261217-M0-H3016-IPV6-EXACT-HANDOFF-LIFECYCLE.md",
     "docs/devlog/M0/20261217-M0-H3017-IPV6-OWNED-STOP-CPU-RECEIPTS.md",
     "docs/devlog/M0/20261217-M0-H3018-IPV6-DUAL-STACK-ACCEPTANCE.md",
-    "docs/devlog/M0/H3281-MIXED-MTU-CANDIDATE.md"
+    "docs/devlog/M0/H3281-MIXED-MTU-CANDIDATE.md",
+    "docs/devlog/M0/H3282-LOCAL-PMTU-OUTPUT.md"
   ],
   "verification": [
     {
