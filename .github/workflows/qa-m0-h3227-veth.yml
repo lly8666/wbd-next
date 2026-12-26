@@ -1,0 +1,88 @@
+name: H3227 actual scoped driver wire vs lossless peer capture
+on:
+  push:
+    branches: [experiment/h3227-linux-uplink]
+    paths: [.github/workflows/qa-m0-h3227-veth.yml]
+permissions:
+  contents: read
+jobs:
+  veth:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {ref: '${{ github.sha }}', persist-credentials: false}
+      - name: Build scoped driver tests and run prefix contracts
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq iproute2 tcpdump
+          rustup toolchain install 1.85.1 --profile minimal
+          cargo +1.85.1 test --locked -p wbd-platform --lib h3227_wire_prefix_uncertain_and_shared_session
+          cargo +1.85.1 test --locked -p wbd-platform --lib --no-run --message-format=json >test-build.jsonl
+          python3 - <<'PY'
+          import json,pathlib
+          rows=[json.loads(x) for x in open('test-build.jsonl')]
+          bins=[x['executable'] for x in rows if x.get('reason')=='compiler-artifact' and x.get('executable')]
+          assert len(bins)==1,bins
+          pathlib.Path('test-exe').write_text(bins[0])
+          PY
+      - name: Real independent zero-loss peer Ethernet capture
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          trap 'sudo ip netns del h3227tx || true; sudo ip netns del h3227rx || true; sudo chown -R "$(id -u):$(id -g)" evidence' EXIT
+          sudo ip netns add h3227tx
+          sudo ip netns add h3227rx
+          sudo ip link add h3227tx0 type veth peer name h3227rx0
+          sudo ip link set h3227tx0 netns h3227tx
+          sudo ip link set h3227rx0 netns h3227rx
+          for role in tx rx;do
+            sudo ip -n h3227"$role" link set lo up
+            sudo ip -n h3227"$role" link set h3227"${role}"0 up
+          done
+          sudo ip -n h3227tx addr add 192.0.2.1/24 dev h3227tx0
+          sudo ip -n h3227rx addr add 192.0.2.2/24 dev h3227rx0
+          sudo ip -n h3227tx addr add 2001:db8:3227::1/64 dev h3227tx0 nodad
+          sudo ip -n h3227rx addr add 2001:db8:3227::2/64 dev h3227rx0 nodad
+          mac=$(sudo ip -n h3227rx -j link show h3227rx0 | python3 -c 'import json,sys;print(json.load(sys.stdin)[0]["address"])')
+          sudo ip -n h3227tx neigh replace 192.0.2.2 lladdr "$mac" dev h3227tx0 nud permanent
+          sudo ip -n h3227tx -6 neigh replace 2001:db8:3227::2 lladdr "$mac" dev h3227tx0 nud permanent
+          sudo ip netns exec h3227rx timeout 20 tcpdump --immediate-mode -U -n -i h3227rx0 -c 16 -s 0 -w "$PWD/evidence/peer.pcap" 'tcp dst port 443 and (src host 192.0.2.1 or src host 2001:db8:3227::1)' 2>evidence/capture.log &
+          cap=$!
+          for n in $(seq 1 60);do grep -q 'listening on' evidence/capture.log && break;sleep .1;done
+          grep -q 'listening on' evidence/capture.log
+          sudo ip netns exec h3227tx env WBD_H3227_TEST=1 "$(cat test-exe)" h3227_actual_veth_l3_ledger --ignored --nocapture |& tee evidence/test.log
+          wait "$cap"
+          grep -F '0 packets dropped by kernel' evidence/capture.log
+          python3 - <<'PY'
+          import pathlib,struct,collections
+          p=pathlib.Path('evidence/peer.pcap').read_bytes()
+          endian={b'\xd4\xc3\xb2\xa1':'<',b'\xa1\xb2\xc3\xd4':'>',b'\x4d\x3c\xb2\xa1':'<',b'\xa1\xb2\x3c\x4d':'>'}[p[:4]]
+          assert struct.unpack_from(endian+'I',p,20)[0]==1
+          at=24; lengths=[]; ports=collections.Counter()
+          while at<len(p):
+              _,_,inc,orig=struct.unpack_from(endian+'IIII',p,at);at+=16
+              f=p[at:at+inc];at+=inc
+              assert inc==orig
+              if f[12:14]==b'\x08\x00':
+                  head=(f[14]&15)*4; n=int.from_bytes(f[16:18],'big')
+              elif f[12:14]==b'\x86\xdd':
+                  head=40;n=40+int.from_bytes(f[18:20],'big')
+              else:raise AssertionError(f[:14])
+              assert len(f)>=14+n
+              port=int.from_bytes(f[14+head:16+head],'big')
+              ports[port]+=1;lengths.append(n)
+          assert len(lengths)==16 and sum(lengths)==4960,(lengths,ports)
+          assert ports=={40801:4,40802:4,40803:1,40804:1,40805:6},ports
+          print('H3227_REAL_PEER_CAPTURE_EXACT',len(lengths),sum(lengths),ports)
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with: {name: h3227-veth-${{ matrix.runner }}, path: evidence/, if-no-files-found: warn, retention-days: 14}
