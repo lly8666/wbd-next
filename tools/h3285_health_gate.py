@@ -21,13 +21,13 @@ def report(rows):
             if d.get("kind")=="health":
                 events[role]["due"].append(event)
                 if d.get("outcome")=="Accepted":events[role]["tx"].append(event)
-        elif "H3285_HEALTH_RX_SEEN " in l and d.get("retire") not in ("1","true"):events[role]["rx"].append(event)
+        elif ("H3285_HEALTH_RX_SEEN " in l or "H3285_HEALTH_RX " in l) and d.get("retire") not in ("1","true") and d.get("kind")!="retire":events[role]["rx"].append(event)
         elif "H3285_XDP_TX_STALL " in l:events[role]["stall"].append(event)
     directions={}
     for role,other in (("client","server"),("server","client")):
         sent,received=events[role]["tx"],events[other]["rx"]
         due=events[role]["due"]
-        directions[role]=dict(accepted=len(sent),peer_seen=len(received),due=len(due),status="actual_both" if sent and received else "due_or_copy_unqualified" if due or sent or received else "no_due_witness")
+        directions[role]=dict(accepted=len(sent),peer_seen=len(received),due=len(due),status="actual_both" if sent and received else "due_or_copy_unqualified" if due or sent else "rx_only_boundary" if received else "no_due_witness")
     return dict(events=events,directions=directions,actual_direction_count=sum(x["status"]=="actual_both" for x in directions.values()))
 def load_linux(root):
     rows=[]
