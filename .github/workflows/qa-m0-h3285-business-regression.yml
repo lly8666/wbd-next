@@ -7,8 +7,8 @@ permissions:
   contents: read
   actions: read
 env:
-  PRODUCT_SOURCE: UNSET_UNTIL_FROZEN
-  NATIVE_RUN: '0'
+  PRODUCT_SOURCE: 4cf2d1d3e55f898922994fb534f79262e29547f9
+  NATIVE_RUN: '51942194149'
   PACKAGE_RUN: '0'
   BASE_SOURCE: 5df8f4743b7e2fdcb7dcea145cb7db7d019d3632
 jobs:
@@ -197,6 +197,10 @@ jobs:
           $dir=Join-Path $PWD 'result/wl-public'
           New-Item -ItemType Directory -Force $dir | Out-Null
           Expand-Archive xdp-build/WBD-Windows-x64-H3285.zip $dir -Force
+          $native=Get-Content xdp-build/native-dll-manifest.json -Raw | ConvertFrom-Json
+          if($native.source_sha -ne $env:PRODUCT_SOURCE -or $native.lab -ne $false -or $native.probe_features -ne $false -or $native.features -cne 'm0_v4_embedded_go,fec2_product_record,native_fec_acceleration,winxdp_native_trial'){throw 'actual released DLL feature/source mismatch'}
+          if((Get-FileHash "$dir/wbd_engine.dll").Hash.ToLowerInvariant() -cne $native.dll){throw 'actual released DLL does not match native manifest'}
+          Copy-Item xdp-build/native-dll-manifest.json result/wl-public/h3285-native-dll-manifest.json
           $m=Get-Content "$dir/package-manifest.json" -Raw | ConvertFrom-Json -AsHashtable
           if($m.source_sha -ne $env:PRODUCT_SOURCE){throw 'package source mismatch'}
           foreach($key in $m.files.Keys){
