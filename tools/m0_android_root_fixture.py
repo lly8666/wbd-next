@@ -64,7 +64,7 @@ def h3147_frozen_replay():
             and os.environ.get("WBD_ANDROID_ARTIFACT_SOURCE")=="62dc741bd9e62e7205d374c563356237a35f1011")
 
 def h3226_frozen_replay():
-    return (os.environ.get("GITHUB_REF")=="refs/heads/experiment/h3226-sparse-udp"
+    return (os.environ.get("GITHUB_REF")=="refs/heads/experiment/h3226-android-fixed-settle"
             and os.environ.get("GITHUB_EVENT_NAME")=="push"
             and os.environ.get("GITHUB_WORKFLOW")=="H3226 frozen Android sparse UDP actual qualification"
             and os.environ.get("WBD_H3226_ANDROID_QUAL")=="1"
