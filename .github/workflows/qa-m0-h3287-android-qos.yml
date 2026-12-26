@@ -1,0 +1,132 @@
+name: H3261 harness H3287 Android actual QoS
+on:
+  push:
+    branches: [experiment/h3287-android-qos]
+    paths: [.github/workflows/qa-m0-h3287-android-qos.yml]
+permissions:
+  contents: read
+  actions: read
+env:
+  PRODUCT_SOURCE: 3f55da5a1a6f9b73e65ae6e6cf38f9aefeec72f1
+  NATIVE_RUN: '51956423565'
+jobs:
+  android-functional:
+    if: contains(github.event.head_commit.message, '[h3287-android-qos]')
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {label: normal-up, profiles: 'normal4,normal-fixed4,normal-auto4', plan: 'normal4:up:fair,normal4:up:strict,normal-fixed4:up:strict,normal-fixed4:up:fair,normal-auto4:up:fair,normal-auto4:up:strict'}
+          - {label: game2-up, profiles: 'game2-off4,game2-fixed4', plan: 'game2-off4:up:strict,game2-off4:up:fair,game2-fixed4:up:fair,game2-fixed4:up:strict'}
+          - {label: game4-up, profiles: 'game4-off4,game4-fixed4', plan: 'game4-off4:up:fair,game4-off4:up:strict,game4-fixed4:up:strict,game4-fixed4:up:fair'}
+          - {label: representative-down, profiles: 'normal4,game4-fixed4', plan: 'normal4:down:strict,normal4:down:fair,game4-fixed4:down:fair,game4-fixed4:down:strict'}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      WBD_H3147_FEC_VERIFY: '1'
+      WBD_H3261_ANDROID_QUAL: '1'
+      H3261_EXPECTED_REF: refs/heads/experiment/h3287-android-qos
+      H3261_EXPECTED_WORKFLOW: H3261 harness H3287 Android actual QoS
+      H3261_PLAN: '${{ matrix.plan }}'
+      H3287_PROFILES: '${{ matrix.profiles }}'
+      H3261_EXPECT_ECHO_CLIENT: '1'
+      H3261_EXPECT_ECHO_SERVER: '1'
+      H3261_EXPECT_GAME_RESERVE_CLIENT: '0'
+      H3261_EXPECT_GAME_RESERVE_SERVER: '0'
+      H3261_ANDROID_ARTIFACT: h3286-hybrid-android-x64
+      H3261_LINUX_ARTIFACT: h3286-hybrid-linux-x64-peer
+      WBD_H3216_FEC_SETTLE_SECONDS: '35'
+      
+      WBD_ANDROID_OWNER_PKG: org.wbdnext.rootclient.h3125rxaux
+      WBD_ANDROID_FIXTURE_FOREGROUND: '1'
+      WBD_ANDROID_MODE_CASE: normal-switch-drained
+      WBD_ANDROID_REQUIRE_BUDGET_TRANSITION: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {ref: '${{ env.PRODUCT_SOURCE }}', fetch-depth: 32, persist-credentials: false}
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {ref: '${{ github.sha }}', path: qualification-harness, persist-credentials: false}
+      - name: Only fixture overlays
+        run: |
+          set -euo pipefail
+          cp qualification-harness/tools/h3287_android_qos_summary.py "$RUNNER_TEMP/h3287_qos_summary.py"
+          python3 - <<'PY'
+          from pathlib import Path
+          def change(p,old,new,n=1):
+              s=p.read_text()
+              assert s.count(old)==n,(p,old,s.count(old))
+              p.write_text(s.replace(old,new,1))
+          p=Path("tools/m0_android_root_fixture.py")
+          old='assert opts.business and all(p in ("normal4","normal-fixed4","normal-auto4","game4-off4") for p in opts.business)'
+          change(p,old,old.replace('"game4-off4"','"game4-off4","game2-off4","game2-fixed4","game4-fixed4"'),2)
+          change(p,'arm in ("default","echo0","raw0")','arm in ("fair","strict")')
+          p=Path("tools/m0_android_root_business.py")
+          change(p,'            fec="fixed1"','            fec="fixed6"')
+          change(p,'    qos=["--client-priority","high","--packet-scheduler","small-strict"] if profile=="normal6" else []',
+                 '    qos=["--client-priority","high","--packet-scheduler",("small-strict" if os.environ.get("H3261_ARM")=="strict" else "flow-fair")] if h3261_scope() else (["--client-priority","high","--packet-scheduler","small-strict"] if profile=="normal6" else [])')
+          change(p,'                assert arm in ("default","echo0","raw0")','                assert arm in ("fair","strict")')
+          change(p,"            if qos:\n                assert \"WBD_CLIENT_QOS_APPLIED server=false priority=2 small=true carrier=normal\" in cls\n                assert \"WBD_CLIENT_QOS_APPLIED server=true priority=2 small=true carrier=normal\" in sls","            if h3261_scope():\n                strict=os.environ[\"H3261_ARM\"]==\"strict\"\n                small=str(strict).lower()\n                carrier=mode if game else \"normal\"\n                assert f\"WBD_CLIENT_QOS_APPLIED server=false priority=2 small={small} carrier={carrier}\" in cls\n                assert f\"WBD_CLIENT_QOS_APPLIED server=true priority=2 small={small} carrier={carrier}\" in sls\n                assert re.search(r\"V4_PUBLIC_CLIENT_QOS_AUTHENTICATED role=server[^\\n]+priority=2 scheduler=\"+str(int(strict))+r\"\\b\",sls)\n            elif qos:\n                assert \"WBD_CLIENT_QOS_APPLIED server=false priority=2 small=true carrier=normal\" in cls\n                assert \"WBD_CLIENT_QOS_APPLIED server=true priority=2 small=true carrier=normal\" in sls")
+          # Same existing two bulk TCP flows plus more actual small UDP
+          # opportunities, identical offer schedule across both arms.
+          change(Path("tools/h3246_android_mixed.py"),'PAYLOAD=192; PPS=50','PAYLOAD=192; PPS=250')
+          change(Path("tools/H3246Mixed.java"),'PAYLOAD=192, PPS=50','PAYLOAD=192, PPS=250')
+          PY
+          rm -rf qualification-harness
+          git status --porcelain
+          python3 -m py_compile tools/h3246_android_mixed.py tools/m0_android_root_fixture.py
+          echo "WBD_ANDROID_ARTIFACT_SOURCE=$PRODUCT_SOURCE" >>"$GITHUB_ENV"
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
+        with: {distribution: temurin, java-version: '17'}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: '${{ env.H3261_ANDROID_ARTIFACT }}', path: android-root-native, run-id: '${{ env.NATIVE_RUN }}', github-token: '${{ github.token }}'}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: '${{ env.H3261_LINUX_ARTIFACT }}', path: android-root-peer, run-id: '${{ env.NATIVE_RUN }}', github-token: '${{ github.token }}'}
+      - name: Stock Android 16 and immutable signed native bytes
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:?}"
+          "$sdk/cmdline-tools/latest/bin/sdkmanager" --install 'platform-tools' 'emulator' 'platforms;android-35' 'build-tools;35.0.0' 'system-images;android-36;default;x86_64'
+          echo "$sdk/platform-tools" >> "$GITHUB_PATH"
+          test -c /dev/kvm
+          test -c /dev/net/tun
+          if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm; fi
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq iproute2 iptables iputils-ping openssl nftables libpulse0 dnsmasq-base
+          mkdir linux-peer
+          tar -xf android-root-peer/linux-bundle.tar -C linux-peer
+          (cd linux-peer && sha256sum -c SHA256SUMS)
+          (cd android-root-native && sha256sum -c SHA256SUMS)
+          mkdir -p result
+          git ls-tree HEAD -- android/root-app crates r0 Cargo.toml Cargo.lock tools/m0_android_root_native_build.sh tools/m0_plan029_linux_dual_native_build.sh > result/product-inputs-current.log
+          git ls-tree "$WBD_ANDROID_ARTIFACT_SOURCE" -- android/root-app crates r0 Cargo.toml Cargo.lock tools/m0_android_root_native_build.sh tools/m0_plan029_linux_dual_native_build.sh > result/product-inputs-replayed.log
+          cmp result/product-inputs-{current,replayed}.log
+          jq -e --arg s "$WBD_ANDROID_ARTIFACT_SOURCE" '.source_sha==$s and .production_release==true and .test_probe_exports==false and .rust_features==["m0_v4_embedded_go","fec2_product_record","native_fec_acceleration"]' linux-peer/manifest.json
+          jq -e --arg s "$WBD_ANDROID_ARTIFACT_SOURCE" '.source_sha==$s and .go_arch=="amd64" and .production_release==true and .test_probe_exports==false and .rust_features==["m0_v4_embedded_go","fec2_product_record","native_fec_acceleration"]' android-root-native/manifest.json
+      - name: Stock Android Native actual two-flow mixed TCP UDP and ICMP both directions
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: |
+          set -euo pipefail
+          python3 -m py_compile tools/h3246_android_mixed.py tools/m0_android_root_business.py tools/m0_android_root_fixture.py
+          # Direct ordinary-app sockets. No physical rate shaping, and no
+          # experimental native wire budget, GSO, or relay fast-path override.
+          rc=0
+          args=()
+          IFS=, read -ra profiles <<< "$H3287_PROFILES"
+          for profile in "${profiles[@]}"; do args+=(--business "$profile"); done
+          env -u WBD_H3257_OFF_PARTIAL_REOBSERVE -u WBD_H3247_ECHO_READY -u WBD_H3188_ELASTIC_RESERVE -u WBD_M0_ACK_PROBE -u WBD_H3221_SPARSE_UDP_ADMISSION -u WBD_H3227_UPLINK_WIRE_MBIT -u WBD_H3220_UPLINK_WIRE_MBIT \
+            GITHUB_SHA="$PRODUCT_SOURCE" python3 -u tools/m0_android_root_fixture.py "${args[@]}" --medium wifi --classic-wifi --android-api 36 --android-native android-root-native --linux-native linux-peer --out result || rc=1
+          python3 "$RUNNER_TEMP/h3287_qos_summary.py" result || rc=1
+          exit "$rc"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h3287-android-qos-${{ matrix.label }}
+          path: |
+            result/
+          if-no-files-found: warn
+          retention-days: 14
+
+
+
+# Immutable qualified native artifacts; fixture-only replay.
