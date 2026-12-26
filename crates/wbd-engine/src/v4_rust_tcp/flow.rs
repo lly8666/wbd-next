@@ -459,13 +459,17 @@ impl ServerFlow {
     }
     pub(crate) fn tuple(&self) -> Tuple { self.middle.tuple.reverse() }
     pub(crate) fn socket(&self) -> &TcpStream { &self.stream }
-    pub(crate) fn interest(&self) -> Interest {
+    pub(crate) fn interest(&self) -> Interest { self.interest_with_origin_room(true) }
+    pub(crate) fn interest_with_origin_room(&self,origin_room:bool) -> Interest {
         if self.middle.conn.is_closed() { return Interest { read: false, write: false } }
         if !self.connected { return Interest { read: false, write: true } }
         Interest {
-            read: !self.origin_eof && self.middle.conn.relay_send_available() != 0,
+            read: !self.origin_eof && origin_room && self.middle.conn.relay_send_available() != 0,
             write: !self.origin_write_closed && self.middle.conn.readable() != 0,
         }
+    }
+    pub(crate) fn bulk_origin_eligible(&self)->bool{
+        self.connected&&!self.origin_eof&&matches!(self.middle.conn.state(),super::pktkit::vtcp::State::Established|super::pktkit::vtcp::State::CloseWait)
     }
     pub(crate) fn middle_edt_rate(&self,seq:u32,len:u32)->Option<(u64,Option<Instant>)>{
         self.middle.conn.native_edt_rate(seq,len)
@@ -525,6 +529,12 @@ impl ServerFlow {
     pub(crate) fn on_socket_ready(
         &mut self, readable: bool, writable: bool, error_ready: bool, scratch: &mut [u8],
     ) -> io::Result<Packets> {
+        self.on_socket_ready_with_origin_room(readable,writable,error_ready,scratch,TURN_BYTES,&mut 0)
+    }
+    pub(crate) fn on_socket_ready_with_origin_room(
+        &mut self, readable: bool, writable: bool, error_ready: bool, scratch: &mut [u8],
+        origin_room:usize,accepted:&mut usize,
+    ) -> io::Result<Packets> {
         self.middle.conn.begin_native_turn();let mut out = Vec::new();
         if self.middle.conn.is_closed() { return Ok(out) }
         // Linux epoll reports EPOLLERR independently of its interest mask.
@@ -563,7 +573,7 @@ impl ServerFlow {
         }
         self.finish_write(&mut out)?;
         if readable && !self.origin_eof && !self.middle.conn.is_closed() {
-            let mut budget = TURN_BYTES;
+            let mut budget = TURN_BYTES.min(origin_room);
             while budget != 0 {
                 let n = self.middle.conn.relay_send_available().min(budget).min(scratch.len());
                 if n == 0 { break }
@@ -575,8 +585,9 @@ impl ServerFlow {
                         break
                     }
                     Ok(n) => {
-                        let (accepted, packets) = self.middle.conn.write(&scratch[..n]);
-                        assert_eq!(accepted, n);
+                        let (written, packets) = self.middle.conn.write(&scratch[..n]);
+                        assert_eq!(written, n);
+                        *accepted=accepted.saturating_add(n);
                         self.middle.emit(packets, &mut out)?;
                         budget -= n;
                     }
