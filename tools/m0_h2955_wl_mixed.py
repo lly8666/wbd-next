@@ -166,6 +166,35 @@ def clock_sync_tcp(t,windows,marker):
         offset,uncertainty=struct.unpack("!qQ",exact(16));t.sendall(marker)
     return offset,uncertainty
 
+def read_exact(sock,n):
+    buf=bytearray()
+    while len(buf)<n:
+        chunk=sock.recv(n-len(buf))
+        if not chunk:raise RuntimeError("stream identity EOF")
+        buf.extend(chunk)
+    return bytes(buf)
+
+def flow_identity_preamble(marker,idx):
+    # Fixed length is derived from the shared per-run token; no business bytes.
+    return b"H3228-FLOW\x00"+marker+struct.pack("!I",idx)
+
+def accept_identified_flows(listener,marker,count):
+    by_id={}
+    for _ in range(count):
+        t,_=listener.accept()
+        t.settimeout(30)
+        try:
+            header=read_exact(t,len(flow_identity_preamble(marker,0)))
+            idx=struct.unpack("!I",header[-4:])[0]
+            assert idx<count and idx not in by_id and header==flow_identity_preamble(marker,idx),("invalid/duplicate TCP flow ID",idx)
+            t.sendall(header)
+            by_id[idx]=t
+        except BaseException:
+            t.close()
+            for opened in by_id.values():opened.close()
+            raise
+    return [by_id[idx] for idx in range(count)]
+
 def child(role,direction,local,remote,gate,token,scenario):
     setup(scenario)
     windows=role=="windows"
@@ -174,15 +203,22 @@ def child(role,direction,local,remote,gate,token,scenario):
     flow_count=4 if scenario.startswith("weak-up") else 1
     tcp_sockets=[]
     control=None
+    identified=scenario.startswith("weak-up")
+    marker=token.encode()
     with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as u:
         u.setsockopt(socket.SOL_SOCKET,socket.SO_RCVBUF,4*1024*1024)
         u.setsockopt(socket.SOL_SOCKET,socket.SO_SNDBUF,1024*1024)
         u.bind((local,45901))
         u.settimeout(25)
         if windows:
-            for _ in range(flow_count+(1 if scenario.startswith("weak-up") else 0)):
+            for idx in range(flow_count+(1 if identified else 0)):
                 t=socket.socket(socket.AF_INET,socket.SOCK_STREAM)
                 t.settimeout(30);t.bind((local,0));t.connect((remote,45902));tcp_sockets.append(t)
+                if identified:t.sendall(flow_identity_preamble(marker,idx))
+            if identified:
+                for idx,t in enumerate(tcp_sockets):
+                    header=flow_identity_preamble(marker,idx)
+                    assert read_exact(t,len(header))==header,("TCP identity not echoed",idx)
             u.connect((remote,45901))
             marker=token.encode()
             if not scenario.startswith("weak-up"):u.send(marker);assert u.recv(128)==marker
@@ -191,8 +227,10 @@ def child(role,direction,local,remote,gate,token,scenario):
             listener.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)
             listener.bind((local,45902));listener.listen(flow_count+1);listener.settimeout(30)
             print("H2947_SERVER_LISTEN",flush=True)
-            for _ in range(flow_count+(1 if scenario.startswith("weak-up") else 0)):
-                t,_=listener.accept();tcp_sockets.append(t)
+            if identified:tcp_sockets=accept_identified_flows(listener,marker,flow_count+1)
+            else:
+                for _ in range(flow_count):
+                    t,_=listener.accept();tcp_sockets.append(t)
             listener.close()
             marker=token.encode()
             if scenario.startswith("weak-up"):u.connect((remote,45901))
@@ -220,6 +258,8 @@ def child(role,direction,local,remote,gate,token,scenario):
                 fut=pool.submit(udp_send,u,start) if sending else pool.submit(receive_bound,u,local,count_limit=RATE*SECONDS//(8*SIZE),routed_window=(start,SECONDS,RATE,12),sample_stride=STRIDE,clock_offset_ns=(-offset if windows else offset),sample_clock_ns=time.perf_counter_ns)
                 jobs=[pool.submit(exchange,t,SECONDS,TCP_RATE,sending,not sending,windows,app_pacing=TCP_RATE>0,on_window_start=lambda _:None) for t in tcp_sockets]
                 flows=[j.result(timeout=170) for j in jobs]
+                if identified:
+                    for idx,flow in enumerate(flows):flow["flow_id"]=idx
                 tcp=flows[0] if flow_count==1 else aggregate_tcp(flows)
                 udp=fut.result(timeout=30)
             # Both data loops must have finished before any post-calibration
@@ -247,17 +287,17 @@ def gateway_ping(seconds,start,output):
     samples=[]
     for i in range(seconds):
         time.sleep(max(0,start+i-time.monotonic()))
-        ts=time.monotonic()
+        ts=time.monotonic();epoch=time.time()
         try:
             p=subprocess.run(["ping.exe","-4","-n","1","-w","900","10.66.0.1"],
                 capture_output=True,text=True,errors="replace",timeout=2.0)
             line=next((l for l in p.stdout.splitlines() if re.search(r"TTL=\d+",l,re.I)),"")
             m=re.search(r"time([=<])\s*(\d+)ms",line,re.I)
             success=bool(m) and "10.66.0.1" in line
-            samples.append({"i":i,"offset_s":ts-start,"rtt_ms":int(m[2]) if success else None,
+            samples.append({"i":i,"offset_s":ts-start,"send_epoch_s":epoch,"end_epoch_s":time.time(),"rtt_ms":int(m[2]) if success else None,
                             "lt":bool(success and m[1]=="<"),"rc":p.returncode,"raw":p.stdout[-700:]})
         except subprocess.TimeoutExpired:
-            samples.append({"i":i,"offset_s":ts-start,"rtt_ms":None,"timeout":True})
+            samples.append({"i":i,"offset_s":ts-start,"send_epoch_s":epoch,"end_epoch_s":time.time(),"rtt_ms":None,"timeout":True})
     vals=sorted(x["rtt_ms"] for x in samples if x["rtt_ms"] is not None)
     def percentile(q):
         return vals[max(0,(q*len(vals)+99)//100-1)] if vals else None
@@ -320,7 +360,7 @@ def capture_icmp_child(stop_path):
     assert re.search(r"\binet 10\.66\.0\.1/",links),links
     stop=pathlib.Path(stop_path)
     assert not stop.exists()
-    with subprocess.Popen(["tcpdump","-n","-l","-tt","-s","96","-c","256","-i","wbdwl4",
+    with subprocess.Popen(["tcpdump","--immediate-mode","-n","-l","-tt","-s","96","-c","256","-i","wbdwl4",
         "icmp and ((src host 10.66.0.2 and dst host 10.66.0.1 and icmp[0] = 8) or (src host 10.66.0.1 and dst host 10.66.0.2 and icmp[0] = 0))"]) as p:
         deadline=time.monotonic()+220
         try:
@@ -352,6 +392,10 @@ def capture_icmp(root,out,server_cmd,unix,ready,tag):
             ready(log,"listening on wbdwl4",p,15)
             yield
         finally:
+            # SIGINT immediately after the final Ping can race libpcap delivery.
+            # Immediate mode plus this short grace ensures final captured reply
+            # is written before stopping the owned process, not a retry.
+            time.sleep(1.0)
             stop.touch()
             try:
                 assert p.wait(timeout=15)==0,"owned ICMP capture unsuccessful"
@@ -365,8 +409,17 @@ def capture_icmp(root,out,server_cmd,unix,ready,tag):
     replies=[l for l in text.splitlines() if "10.66.0.1 > 10.66.0.2: ICMP echo reply" in l]
     drops=re.search(r"(\d+) packets? dropped by kernel",text)
     assert "H3220_ICMP_CAPTURE_OWNED_STOP" in text and drops is not None,text[-1000:]
+    def packet_rows(lines):
+        rows=[]
+        for line in lines:
+            m=re.match(r"(\d+(?:\.\d+)?)\s+IP\s+.*ICMP echo (?:request|reply), id (\d+), seq (\d+),",line)
+            assert m is not None,("unparsed exact echo tuple",line)
+            rows.append({"epoch_s":float(m[1]),"id":int(m[2]),"seq":int(m[3])})
+        return rows
+    request_rows,reply_rows=packet_rows(requests),packet_rows(replies)
     receipt={"scope":"server-owned wbdwl4 exact echo tuple","requests":len(requests),"replies":len(replies),
-             "capture_kernel_drops":int(drops[1]),"owned_stop":True,"requests_raw":requests,"replies_raw":replies}
+             "capture_kernel_drops":int(drops[1]),"owned_stop":True,"requests_raw":requests,"replies_raw":replies,
+             "requests_parsed":request_rows,"replies_parsed":reply_rows}
     (out/("h3220-icmp-"+tag+".json")).write_text(json.dumps(receipt,indent=2)+"\n")
     assert receipt["capture_kernel_drops"]==0,receipt
 
@@ -450,6 +503,7 @@ def _run_mode(root,out,server_cmd,unix,ready,w,s,linux_app4):
         (out/("h2955-"+tag+"-attempt.json")).write_text(json.dumps(attempt,indent=2))
         if scenario.startswith("weak-up"):
             assert len(t["flows"])==len(u["flows"])==4
+            assert [f["flow_id"] for f in t["flows"]]==[f["flow_id"] for f in u["flows"]]==list(range(4))
             for sf,rf in zip(t["flows"],u["flows"]):
                 assert sf["sent"]>0 and sf["sent"]==rf["received"] and sf["tx_sha256"]==rf["rx_sha256"]
                 assert sf["rx_end"]==rf["rx_end"]=="eof" and not sf["errors"] and not rf["errors"]
@@ -483,7 +537,7 @@ def _run_mode(root,out,server_cmd,unix,ready,w,s,linux_app4):
                 phase["udp_target_pps"]=phase["udp_target_mbps"]*1_000_000/(8*SIZE)
                 phase["udp_actual_offer_pps"]=phase["udp_offered_mbps"]*1_000_000/(8*SIZE)
                 phase["udp_actual_receive_pps"]=phase["udp_mbps"]*1_000_000/(8*SIZE)
-        rows.append({"scenario":scenario,"direction":direction,"udp_size":SIZE,"tcp_offer_mbps":TCP_RATE,"clock_status":clock_status,"clock_bound_ms":bound,"phases":phases,"windows":a,"linux":b,"missing":missing,"max_missing_run":max_missing,"status":"MEASURED" if all(p["offer_qualified"] for p in phases) else "MEASURED_GENERATOR_LIMITED"})
+        rows.append({"scenario":scenario,"direction":direction,"udp_size":SIZE,"tcp_offer_mbps":TCP_RATE,"tcp_rx_window_bytes":sum(u["rx_bytes_per_second"]),"tcp_rx_tail_bytes":u["received"]-sum(u["rx_bytes_per_second"]),"clock_status":clock_status,"clock_bound_ms":bound,"phases":phases,"windows":a,"linux":b,"missing":missing,"max_missing_run":max_missing,"status":"MEASURED" if all(p["offer_qualified"] for p in phases) else "MEASURED_GENERATOR_LIMITED"})
         (out/"h2955-mixed-result.json").write_text(json.dumps(rows,indent=2))
     return {"ramp":[r for r in rows if r["scenario"]=="ramp"],"practical":[r for r in rows if r["scenario"]!="ramp"]}
 
@@ -505,7 +559,9 @@ def run_mode(root,out,server_cmd,unix,ready,w,s,linux_app4):
         wire_test=os.environ.get("WBD_H3220_WIRE_TEST")=="1"
         if wire_test:
             assert os.environ.get("WBD_H3219_APP_CAP","0")=="0" and os.environ.get("WBD_H3208_WIN_PPS","0")=="0"
-            assert os.environ.get("WBD_H3220_UPLINK_WIRE_MBIT") in ("0","45")
+            assert os.environ.get("WBD_H3220_UPLINK_WIRE_MBIT","0") in ("0","45")
+            assert os.environ.get("WBD_H3225_UPLINK_WIRE_MBIT","0") in ("0","45")
+            assert not (os.environ.get("WBD_H3220_UPLINK_WIRE_MBIT")=="45" and os.environ.get("WBD_H3225_UPLINK_WIRE_MBIT")=="45"),"do not combine wire budget experiments"
             ps="$r=@(Find-NetRoute -RemoteIPAddress '10.66.0.1' | Where-Object {$_.DestinationPrefix}); $a=@(Get-NetIPAddress -AddressFamily IPv4 -InterfaceAlias 'WBDWLMAIN' | Where-Object {$_.IPAddress -eq '10.66.0.2'}); ConvertTo-Json -InputObject @{route=@($r | Select-Object InterfaceAlias,InterfaceIndex); source=@($a | Select-Object IPAddress,InterfaceIndex)} -Depth 3 -Compress"
             clean_routes=json.loads(subprocess.check_output(["powershell.exe","-NoProfile","-NonInteractive","-Command",ps],timeout=15,text=True))
             route,=clean_routes["route"];source,=clean_routes["source"]
@@ -516,7 +572,9 @@ def run_mode(root,out,server_cmd,unix,ready,w,s,linux_app4):
                 with capture_icmp(root,out,server_cmd,unix,ready,"clean"):
                     ping=gateway_ping(6,time.monotonic()+.1,out/"h3220-clean-ping.json")
                 witness=json.loads((out/"h3220-icmp-clean.json").read_text())
-                assert ping["received"]==6 and witness["requests"]>=6 and witness["replies"]>=6,(ping,witness)
+                req={(r["id"],r["seq"]) for r in witness["requests_parsed"]}
+                replies={(r["id"],r["seq"]) for r in witness["replies_parsed"]}
+                assert ping["received"]==6 and len(req)>=6 and len(req & replies)>=6,(ping,witness)
             (out/"h3220-clean-router.json").write_text(json.dumps(clean,indent=2)+"\n")
         receipt={}
         try:
