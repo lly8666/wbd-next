@@ -1,4 +1,4 @@
-name: H3283 Windows native three-cycle memory recovery (existing independent downlink fixture)
+name: H3283 final Fixed6 controlled native single-flow memory recovery
 on:
   push:
     branches: [experiment/h3283-win-memory]
@@ -15,9 +15,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {mode: normal, profile: memory}
           - {mode: fixed, profile: memory}
-          - {mode: game4-fec, profile: memory}
     runs-on: windows-2025
     timeout-minutes: 60
     env:
