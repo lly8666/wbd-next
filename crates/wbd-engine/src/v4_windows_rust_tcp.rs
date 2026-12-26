@@ -242,7 +242,7 @@ pub(crate) struct RxOverlapStamp{
     at:Instant,inq_middle:usize,inq_local:usize,inq_dropped:u64,clean_before:bool,
 }
 pub(crate) struct NormalTcp{
-    owner:ClientOwner,direct:Option<DirectOwner>,mtu:u16,inbox:SharedInbox,
+    owner:ClientOwner,h3274_gate:Option<super::sentinel::Gate>,direct:Option<DirectOwner>,mtu:u16,inbox:SharedInbox,
     middle_ready:VecDeque<Vec<u8>>,local_ready:VecDeque<Vec<u8>>,tunnel_ready:VecDeque<Vec<u8>>,
     source_turn:ServiceTurn,pressure_deferred:Option<Vec<u8>>,pressure_udp_drops:u64,pressure_scans:u64,
     pressure_rounds:crate::v4_ingress_fair::PressureRounds,pressure_deferrals:u64,pressure_qualified_turns:u64,
@@ -281,7 +281,7 @@ impl NormalTcp{
                 .and_then(|port|port.parse::<u16>().ok()).map(|port|(port,[0;4],0))
         }else{None};
         eprintln!("WBD_H3067_LOCAL_MSS_POLICY aligned={} carrier={}",align,carrier);
-        Ok((Self{owner,direct:None,mtu,inbox:Arc::clone(&inbox),
+        Ok((Self{owner,h3274_gate:None,direct:None,mtu,inbox:Arc::clone(&inbox),
             middle_ready:VecDeque::new(),local_ready:VecDeque::new(),tunnel_ready:VecDeque::new(),source_turn:ServiceTurn::default(),pressure_deferred:None,pressure_udp_drops:0,pressure_scans:0,
             pressure_rounds:crate::v4_ingress_fair::PressureRounds::default(),pressure_deferrals:0,pressure_qualified_turns:0,
             h3218_priority:h3218_uplink_priority(),h3218_carry_promoted:0,
@@ -299,6 +299,20 @@ impl NormalTcp{
         self.local_ready.extend(out.local);self.tunnel_ready.extend(out.tunnel);
         self.local_peak=self.local_peak.max(self.local_ready.len());
         self.tunnel_peak=self.tunnel_peak.max(self.tunnel_ready.len());
+    }
+    pub(crate) fn h3274_enable(&mut self,now:u64){
+        let _=self.owner.h3274_sample();self.h3274_gate=Some(super::sentinel::Gate::new(now));
+        eprintln!("H3274_GATE_START actual_fixed6=1 source_gate=relay_only");
+    }
+    pub(crate) fn h3274_refresh(&mut self,now:u64,shared:&super::sentinel::Shared){
+        if let Some(g)=self.h3274_gate.as_mut(){
+            g.settle(self.owner.uplink_relay_credit());
+            if g.due(now){let (acked,bulk)=self.owner.h3274_sample();shared.demand(bulk);g.observe(now,super::sentinel::Demand{acked,bulk},shared.sample());}
+            self.owner.set_uplink_relay_credit(g.grant(now));
+        }
+    }
+    pub(crate) fn h3274_disable(&mut self){
+        if let Some(mut g)=self.h3274_gate.take(){g.settle(self.owner.uplink_relay_credit());self.owner.set_uplink_relay_credit(None);}
     }
     pub(crate) fn set_uplink_relay_credit(&mut self,credit:Option<usize>){self.owner.set_uplink_relay_credit(credit);}
     pub(crate) fn uplink_relay_credit(&self)->Option<usize>{self.owner.uplink_relay_credit()}
@@ -527,14 +541,15 @@ impl NormalTcp{
 }
 impl Drop for NormalTcp{
     fn drop(&mut self){
+        self.h3274_disable();
         let q=self.inbox.lock().unwrap();
         if let Some(a)=self.rx_overlap.as_ref(){
             eprintln!("WBD_A4_WIN_RX_SEAT_OBS generation={} carrier={} extra_calls={} extra_worked={} pump_full={} pump_service={} residual_turns={} residual_budget_turns={} residual_budget_room_turns={} known_prefix_turns={} known_prefix_packets={} retrospective_clean_before={} retrospective_clean_after={} clean_worked={} pump_local_receipts={} pre_local_receipts={} extra_local_receipts={} extra_middle_net={} extra_middle_refused={} source_local_calls={} source_m4_calls={} actual_rx_ns={} clean_rx_ns={}",
                 self.generation,self.carrier,a.turns,a.worked,a.pump_full,a.pump_service_turns,a.residual_turns,a.remaining_turns,a.room_turns,a.known_prefix_turns,a.known_prefix_packets,a.clean_before,a.clean_after,a.clean_worked,a.pump_local_receipts,a.pre_local_receipts,a.extra_local_receipts,a.extra_middle_net,a.extra_middle_refused,a.source_local_calls,a.source_m4_calls,a.actual_rx_ns,a.clean_rx_ns);
         }
         if let Some(a)=q.admission.as_ref(){eprintln!("H3273_WIN_MIDDLE_ADMISSION_STOP carrier={} activations={} scanned={} early={} low_occupancy_admitted={} active={} known={} peak_known={} peak_flows={} invariant_errors={} consistent={} ingress_peak={}",self.carrier,a.activations,a.scanned,a.early,a.low_occupancy_admitted,a.active,a.known,a.peak_known,a.peak_flows,a.invariant_errors,a.consistent(&q.middle),q.peak);}
-        eprintln!("WBD_WIN_RUST_TCP_STOP generation={} local_attempts={} middle_attempts={} middle_copied={} ingress_full={} parse_errors={} local_peak={} tunnel_peak={} pending_local={} pending_tunnel={} pending_middle={}",
-            self.generation,self.local_attempts,self.middle_attempts,self.middle_copied,q.dropped,self.parse_errors,
+        eprintln!("WBD_WIN_RUST_TCP_STOP generation={} local_attempts={} middle_attempts={} middle_copied={} ingress_full={} ingress_peak={} parse_errors={} local_peak={} tunnel_peak={} pending_local={} pending_tunnel={} pending_middle={}",
+            self.generation,self.local_attempts,self.middle_attempts,self.middle_copied,q.dropped,q.peak,self.parse_errors,
             self.local_peak,self.tunnel_peak,self.local_ready.len(),self.tunnel_ready.len(),self.middle_ready.len()+q.middle.len());
         eprintln!("WBD_M0_WORK_SOURCE_STOP carrier={} work={:?} pressure_scans={} udp_drops={} deferred={} pressure_deferrals={} pressure_qualified_turns={}",self.carrier,self.source_turn.work(),self.pressure_scans,self.pressure_udp_drops,u8::from(self.pressure_deferred.is_some()),self.pressure_deferrals,self.pressure_qualified_turns);
         if self.h3218_priority{eprintln!("WBD_H3218_WIN_CARRY_STOP carrier={} promoted={} stage=source_before_seal",self.carrier,self.h3218_carry_promoted);}
