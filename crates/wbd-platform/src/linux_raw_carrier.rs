@@ -1421,6 +1421,7 @@ impl ScopedRawIpv4Tx {
             std::mem::size_of::<SockAddrIn>() as u32)};
         if n<0 {
             let e=errno();
+            if e==4{if let Some(l)=&self.wire_ledger{l.uncertain(packet.len());}}
             if matches!(e,90|19|100|101|113){
                 let recover=game&&matches!(e,100|101|113);
                 if game&&!self.game_fault_reported.swap(true,Ordering::Relaxed){
@@ -2402,7 +2403,7 @@ impl ScopedRawIpv4Tx {
         let n=unsafe{sendto(self.raw_fd(),packet.as_ptr().cast(),packet.len(),
             MSG_DONTWAIT,(&addr as *const SockAddrIn).cast(),
             std::mem::size_of::<SockAddrIn>() as u32)};
-        if n<0{return Err(RawTxError::Kernel(errno()))}
+        if n<0{let e=errno();if e==4{if let Some(l)=&self.wire_ledger{l.uncertain(packet.len());}}return Err(RawTxError::Kernel(e))}
         self.note_wire_one(packet.len(),n as usize);
         if n as usize!=packet.len(){return Err(RawTxError::ShortSend)}
         Ok(n as usize)
@@ -2596,6 +2597,7 @@ impl ScopedRawIpv4Tx {
             (&target as *const SockAddrIn6).cast(),std::mem::size_of::<SockAddrIn6>() as u32)};
         if n<0{
             let e=errno();
+            if e==4{if let Some(l)=&self.wire_ledger{l.uncertain(packet.len());}}
             if matches!(e,100|101|113){self.budget.require_same_scope_reobservation()}
             else if matches!(e,90|19){self.budget.invalidate()}
             return Err(RawTxError::Kernel(e))
@@ -2653,4 +2655,53 @@ fn ipv6_exact_filter_checks_each_address_word_and_both_ports(){
     assert_eq!(f[0].k,6);assert_eq!(f[1].k,6);
     for i in (1..22).step_by(2){assert_eq!(i+1+usize::from(f[i].jf),23);}
     assert_eq!(f[18].k,40);assert_eq!(f[19].k,1234);assert_eq!(f[20].k,42);assert_eq!(f[21].k,443);assert_eq!(f[22].k,u32::MAX);assert_eq!(f[23].k,0);
+}
+
+#[cfg(test)]
+#[test]
+#[ignore = "requires isolated H3227 synthetic veth peer; workflow runs in dedicated netns"]
+fn h3227_actual_veth_l3_ledger(){
+    use wbd_types::{BufferKey,LaneKey,TunnelKey,RecordPn,SeqOffset};
+    use wbd_types::buffer_contract::{BufferOrigin,FrozenMetadata};
+    #[derive(Clone)]
+    struct TestRecord(Vec<u8>);
+    impl FrozenRecordHandle for TestRecord{
+        fn origin(&self)->BufferOrigin{BufferOrigin{owner_arena:1,key:BufferKey{slot:1,generation:1}}}
+        fn metadata(&self)->FrozenMetadata{FrozenMetadata{lane:LaneKey{tunnel:TunnelKey{slot:1,generation:1},slot:1,generation:1},seq:SeqOffset(7),pn:RecordPn(8),carrier_snapshot:1}}
+        fn bytes(&self)->&[u8]{&self.0}
+    }
+    assert_eq!(std::env::var("WBD_H3227_TEST").as_deref(),Ok("1"));
+    let dev="h3227tx0";let index=interface_index(dev).unwrap();
+    let ledger=Arc::new(ScopedWireLedger::default());
+    let local=[192,0,2,1];let peer=[192,0,2,2];
+    let tuple=|port|Ipv4Tuple{src_ip:&local,dst_ip:&peer,src_port:port,dst_port:443};
+    let p=Presentation{ack32:24,advertised_window:4096,ip_id:23,persona:PacketPersona::Legacy};
+    let records=[TestRecord(vec![0x42;100]),TestRecord(vec![0x43;700])];
+    let raw=ScopedRawIpv4Tx::open(dev,index,1).unwrap().with_wire_ledger(Some(ledger.clone()));
+    assert_eq!(raw.send_one(1,&records[0],tuple(40801),p),Ok(140));
+    assert_eq!(raw.send_kernel_multimsg(1,&records,tuple(40801),&[p,p]).outcome.accepted_prefix,2);
+    assert_eq!(raw.send_presentation_ack_sack(1,tuple(40801),7,24,&[]),Ok(40));
+    let a=ScopedRawIpv4Tx::open_l4(dev,index,1,local.into(),peer.into()).unwrap().with_wire_ledger(Some(ledger.clone()));
+    let b=ScopedRawIpv4Tx::open_l4(dev,index,2,local.into(),peer.into()).unwrap().with_wire_ledger(Some(ledger.clone()));
+    assert_eq!(a.send_one(1,&records[0],tuple(40802),p),Ok(140));
+    assert_eq!(a.send_kernel_multimsg(1,&records,tuple(40802),&[p,p]).outcome.accepted_prefix,2);
+    assert_eq!(a.send_presentation_ack_sack(1,tuple(40802),7,24,&[]),Ok(40));
+    let lanes=[Some(GameRingLane{raw:&a,generation:1,records:&records[..1],tuple:tuple(40803),presentations:&[p]}),
+       Some(GameRingLane{raw:&b,generation:2,records:&records[1..],tuple:tuple(40804),presentations:&[p]}),None,None];
+    let group=send_game_same_ring_group(&lanes).expect("real grouped publish");
+    assert_eq!(group.lanes[0].as_ref().unwrap().outcome.accepted_prefix,1);
+    assert_eq!(group.lanes[1].as_ref().unwrap().outcome.accepted_prefix,1);
+    let local6:Ipv6Addr="2001:db8:3227::1".parse().unwrap();let peer6:Ipv6Addr="2001:db8:3227::2".parse().unwrap();
+    let local6_bytes=local6.octets();let peer6_bytes=peer6.octets();
+    let t6=Ipv6Tuple{src_ip:&local6_bytes,dst_ip:&peer6_bytes,src_port:40805,dst_port:443};
+    let six=ScopedRawIpv4Tx::open_l4_ipv6(dev,index,3,local6,peer6).unwrap().with_wire_ledger(Some(ledger.clone()));
+    assert_eq!(six.send_kernel_multimsg_ipv6(3,&records,t6,&[p,p]).outcome.accepted_prefix,2);
+    assert_eq!(six.send_presentation_ack_sack_ipv6(3,t6,7,24,&[]),Ok(60));
+    let raw6=ScopedRawIpv4Tx::open_android_raw_ipv6(dev,index,4,local6,peer6).unwrap().with_wire_ledger(Some(ledger.clone()));
+    assert_eq!(raw6.send_kernel_multimsg_ipv6(4,&records,t6,&[p,p]).outcome.accepted_prefix,2);
+    assert_eq!(raw6.send_presentation_ack_sack_ipv6(4,t6,7,24,&[]),Ok(60));
+    for scope in [&raw,&a,&b,&six,&raw6]{scope.begin_stop();assert!(scope.stop_until(Instant::now()+Duration::from_secs(2))==StopResult::Drained);}
+    // 4+4+2+3+3 frames, exact L3 lengths; no uncertain witness.
+    assert_eq!(ledger.snapshot(),[16,4960,0,0]);
+    ledger.report("veth-fixture",1);
 }
