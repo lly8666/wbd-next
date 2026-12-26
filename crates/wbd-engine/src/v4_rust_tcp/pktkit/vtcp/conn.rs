@@ -1317,6 +1317,16 @@ impl Conn {
     /// the window and what limits it, round-trip estimates, losses and
     /// how they were repaired, rates, buffers, and where the sender's time
     /// went. See [`TcpInfo`].
+    // H3262 numeric snapshot only, intentionally avoids full TCP_INFO
+    // chrono/formatting and optional per-flow probe logging.
+    pub(crate) fn h3262_uplink_snapshot(&self)->(u64,usize,u32,u32,Option<u64>,Option<u64>,Option<bool>){
+        let micros=|v:Duration|v.as_micros().min(u128::from(u64::MAX)) as u64;
+        let srtt=self.rto.srtt();
+        (self.stats.bytes_acked,self.send_buf.as_ref().map_or(0,|b|b.pending()),
+         self.in_flight(),u32::from(self.mss).max(1),
+         (!srtt.is_zero()).then(||micros(srtt)),self.score.min_rtt().map(micros),
+         self.stats.delivery_rate.map(|(_,app)|app))
+    }
     pub fn info(&self) -> TcpInfo {
         let mss = u32::from(self.mss).max(1);
         let cwnd = self.cc.cwnd();
