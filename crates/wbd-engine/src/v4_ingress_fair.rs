@@ -30,6 +30,15 @@ fn h3218_order_key(ip:&[u8])->Option<[u8;13]>{
         _=>None
     }
 }
+// H3247 is a scheduling hint only. Exact unfragmented IPv4 echo request/reply,
+// no IP options, <=256 bytes, original checksum policy untouched. A checksum
+// mismatch merely cannot receive the extra service opportunity.
+fn h3247_checksum_ok(bytes:&[u8])->bool{
+    let mut n=0u32;let mut chunks=bytes.chunks_exact(2);
+    for p in &mut chunks{n+=u32::from(u16::from_be_bytes([p[0],p[1]]));}
+    if let Some(b)=chunks.remainder().first(){n+=u32::from(*b)<<8;}
+    while n>>16!=0{n=(n&0xffff)+(n>>16);} n==0xffff
+}
 pub(crate) fn h3218_priority_key(ip:&[u8])->Option<[u8;13]>{
     if ip.len()>256||!matches!(ip.get(9).copied(),Some(1|17)){return None}
     h3218_order_key(ip)
@@ -75,6 +84,16 @@ mod tests{
         assert_eq!(ready_order([a,a,a,b,a,c],4),[0,1,2,3,4,5]);
     }
     #[test]
+    fn h3247_echo_classification_requires_strict_full_echo_not_control_fragment_or_corruption(){
+        fn checksum(p:&[u8])->u16{let mut n=0u32;for w in p.chunks(2){n+=u32::from(w[0])<<8|u32::from(*w.get(1).unwrap_or(&0));}while n>>16!=0{n=(n&65535)+(n>>16);}!(n as u16)}
+        let mut ip=[0u8;28];ip[0]=0x45;ip[2..4].copy_from_slice(&28u16.to_be_bytes());ip[8]=64;ip[9]=1;ip[12]=10;ip[16]=20;ip[20]=8;ip[24]=7;let c=checksum(&ip[20..]);ip[22..24].copy_from_slice(&c.to_be_bytes());let c=checksum(&ip[..20]);ip[10..12].copy_from_slice(&c.to_be_bytes());
+        assert!(WorkMeta::h3247_source(&ip).h3247_echo());
+        let mut bad=ip;bad[25]^=1;assert!(!WorkMeta::h3247_source(&bad).h3247_echo());assert!(WorkMeta::h3247_source(&bad).h3247_barrier());
+        let mut fragment=ip;fragment[6]=0x20;assert!(!WorkMeta::h3247_source(&fragment).h3247_echo());
+        assert!(!WorkMeta::h3247_source(&ip[..25]).h3247_echo());
+        let mut control=ip;control[20]=3;assert!(!WorkMeta::h3247_source(&control).h3247_echo());
+    }
+    #[test]
     fn fair_ready_key_distinguishes_ports_and_fragments(){
         let mut a=[0u8;40];a[0]=0x45;a[9]=6;a[12]=10;a[16]=20;
         let mut b=a;b[21]=1;
@@ -102,6 +121,8 @@ pub(crate) struct WorkMeta{pub(crate) class:WorkClass,pub(crate) cost:usize,key:
 impl WorkMeta{
     fn h3218_order(self)->Option<[u8;13]>{if self.h3218_flags&1!=0{self.key}else{None}}
     fn h3218_small(self)->bool{self.h3218_flags&2!=0}
+    fn h3247_echo(self)->bool{self.h3218_flags&4!=0}
+    fn h3247_barrier(self)->bool{self.h3218_order().is_none()||self.key.is_some_and(|k|k[0]==1&&!self.h3247_echo())}
     pub(crate) fn packet(class:WorkClass,len:usize,key:Option<[u8;13]>)->Self{
         Self{class,cost:1+len.div_ceil(1024),key,h3218_flags:0}
     }
@@ -113,6 +134,13 @@ impl WorkMeta{
             // admission key is unchanged, even for malformed UDP.
             meta.key=Some(k);
             meta.h3218_flags=1+2*u8::from(ip.len()<=256&&matches!(k[0],1|17));
+        }
+        meta
+    }
+    pub(crate) fn h3247_source(ip:&[u8])->Self{
+        let mut meta=Self::h3218_source(ip);
+        if meta.h3218_small()&&meta.h3218_order().is_some_and(|k|k[0]==1)&&h3247_checksum_ok(&ip[..20])&&h3247_checksum_ok(&ip[20..]){
+            meta.h3218_flags|=4;
         }
         meta
     }
@@ -263,12 +291,25 @@ pub(crate) mod mailbox{
             self.known==observed.values().sum::<usize>()&&self.counts==observed&&self.invariant_errors==0
         }
     }
+    #[derive(Default)]
+    struct EchoReady{
+        count:usize,peak:usize,next_work:u64,offered:u64,refused:u64,served:u64,
+        scans:u64,examined:u64,scan_cpu_ns:u64,promoted:u64,max_bypass:usize,
+    }
+    #[derive(Clone,Copy)]
+    struct EchoHead{class:WorkClass,index:usize,scanned:bool}
+    fn h3247_thread_cpu_ns()->u64{
+        #[cfg(all(feature="m0_v4_embedded_go",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+        {crate::v4_embedded_go::owner_thread_cpu_ns()}
+        #[cfg(not(all(feature="m0_v4_embedded_go",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android"))))]
+        {0}
+    }
     struct State<T>{
         ready:[VecDeque<Item<T>>;3],middle_fair:Option<MiddleFair<T>>,count:usize,live:bool,turn:ServiceTurn,
         peak:usize,admitted:[u64;3],served:[u64;3],refused:[u64;3],evicted:u64,prefix_calls:u64,prefix_items:u64,
         elastic_extra_peak:usize,elastic_extra_offers:u64,
         priority_next:[u64;3],priority_scans:u64,priority_pops:[u64;3],priority_bypass_max:usize,
-        sparse:Option<SparseAdmission>,
+        sparse:Option<SparseAdmission>,echo:Option<EchoReady>,
     }
     impl<T> State<T>{
         fn class_ready(&self,i:usize)->bool{if i==WorkClass::Middle as usize{if let Some(f)=self.middle_fair.as_ref(){return f.ready()}}!self.ready[i].is_empty()}
@@ -281,12 +322,13 @@ pub(crate) mod mailbox{
         capacity:usize,elastic_extra:usize,meta:fn(&T)->WorkMeta,state:Mutex<State<T>>,senders:AtomicUsize,wake:Condvar,
         elastic_ready:AtomicBool,
         // Only scheduling hint; exact queue count remains under original lock.
-        count_hint:Option<AtomicUsize>,priority:bool,sparse_enabled:bool,
+        count_hint:Option<AtomicUsize>,priority:bool,sparse_enabled:bool,echo_enabled:bool,
     }
     impl<T> Shared<T>{
         fn offer(&self,meta:WorkMeta,make:impl FnOnce()->T)->Result<(),OfferError>{
             let mut s=self.state.lock().unwrap();
             if !s.live{return Err(OfferError::Disconnected)}
+            if meta.h3247_echo(){if let Some(e)=s.echo.as_mut(){e.offered+=1;}}
             let i=meta.class as usize;
             // A small *dynamic* admission margin for a class which has
             // not arrived yet. Not a permanent half-pool split. Every
@@ -328,13 +370,14 @@ pub(crate) mod mailbox{
                         if let Some(idx)=sparse.additional_victim(meta,udp){victim=udp.remove(idx);}
                     }
                 }
-                if victim.is_none(){state.refused[i]+=1;return Err(OfferError::Full)}
+                if victim.is_none(){state.refused[i]+=1;if meta.h3247_echo(){if let Some(e)=state.echo.as_mut(){e.refused+=1;}}return Err(OfferError::Full)}
                 if let (Some(sparse),Some(old))=(state.sparse.as_mut(),victim.as_ref()){sparse.removed(old.meta);}
                 state.count-=1;state.evicted+=1;
             }
             let empty=s.count==0;
             let first_elastic=meta.class==WorkClass::Elastic&&s.ready[i].is_empty();
             s.push(Item{meta,packet:make()});
+            if meta.h3247_echo(){if let Some(e)=s.echo.as_mut(){e.count+=1;e.peak=e.peak.max(e.count);}}
             if let Some(sparse)=s.sparse.as_mut(){sparse.inserted(meta);}
             if first_elastic{self.elastic_ready.store(true,Ordering::Relaxed);}
             s.count+=1;s.peak=s.peak.max(s.count);s.admitted[i]+=1;
@@ -345,7 +388,47 @@ pub(crate) mod mailbox{
             if empty{self.wake.notify_one();}
             Ok(())
         }
+        // Peek computes the exact same candidate used by ordinary dequeue,
+        // conditional receive and prefix receive. No turn/credit mutation on
+        // a predicate mismatch; diagnostic scan CPU/count alone may accrue.
+        fn echo_head(&self,s:&mut State<T>)->Option<EchoHead>{
+            let class=s.turn.choose(s.ready_flags())?;
+            let mut h=EchoHead{class,index:0,scanned:false};
+            if !self.echo_enabled||class!=WorkClass::Local{return Some(h)}
+            let Some(e)=s.echo.as_ref()else{return Some(h)};
+            if e.count==0||s.turn.work()[class as usize]<e.next_work{return Some(h)}
+            let ready=&s.ready[class as usize];
+            if ready.front().is_some_and(|x|x.meta.h3247_echo()){return Some(h)}
+            let begin=h3247_thread_cpu_ns();let mut examined=0u64;
+            // At most the original Local queue length (<= capacity). Scan
+            // only when a real echo exists, stop at first unknown/fragment;
+            // never skip an earlier echo, even if another key is ready.
+            for (i,p) in ready.iter().enumerate(){
+                examined+=1;
+                if p.meta.h3247_barrier(){break}
+                if p.meta.h3247_echo(){h.index=i;break}
+            }
+            let cpu=h3247_thread_cpu_ns().saturating_sub(begin);
+            let e=s.echo.as_mut().unwrap();e.scans+=1;e.examined+=examined;e.scan_cpu_ns=e.scan_cpu_ns.saturating_add(cpu);
+            h.scanned=true;Some(h)
+        }
+        fn echo_packet<'a>(&self,s:&'a State<T>,h:EchoHead)->Option<&'a T>{
+            if h.index==0{s.front(h.class).map(|i|&i.packet)}else{s.ready[h.class as usize].get(h.index).map(|i|&i.packet)}
+        }
+        fn pop_echo_head(&self,s:&mut State<T>,h:EchoHead)->T{
+            // Reserve only the next actual Local work quantum following an
+            // actual dequeue; a rejected peek cannot advance the quota.
+            if h.scanned{
+                let work=s.turn.work()[WorkClass::Local as usize];
+                let e=s.echo.as_mut().unwrap();e.next_work=work.saturating_add(24);
+                if h.index!=0{e.promoted+=1;e.max_bypass=e.max_bypass.max(h.index);}
+            }
+            if h.index==0{return self.pop_selected(s,h.class)}
+            let item=s.ready[h.class as usize].remove(h.index).expect("selected echo remains under same lock");
+            self.finish_pop(s,h.class,item)
+        }
         fn pop(&self,s:&mut State<T>)->Option<T>{
+            if self.echo_enabled{let h=self.echo_head(s)?;return Some(self.pop_echo_head(s,h))}
             let class=s.turn.choose(s.ready_flags())?;
             let i=class as usize;
             // Only the ORIGINAL selected class, at most one inspection/
@@ -385,6 +468,7 @@ pub(crate) mod mailbox{
         }
         fn finish_pop(&self,s:&mut State<T>,class:WorkClass,item:Item<T>)->T{
             let i=class as usize;
+            if item.meta.h3247_echo(){if let Some(e)=s.echo.as_mut(){assert!(e.count>0);e.count-=1;e.served+=1;}}
             let elastic_drained=class==WorkClass::Elastic&&s.ready[i].is_empty();
             if let Some(sparse)=s.sparse.as_mut(){sparse.removed(item.meta);if elastic_drained{sparse.idle();}}
             if class==WorkClass::Elastic&&s.ready[i].is_empty(){self.elastic_ready.store(false,Ordering::Relaxed);}
@@ -410,11 +494,15 @@ pub(crate) mod mailbox{
         channel_with_uplink_options(cap,meta,fair,elastic_extra,priority,false)
     }
     pub(crate) fn channel_with_uplink_options<T>(cap:usize,meta:fn(&T)->WorkMeta,fair:bool,elastic_extra:usize,priority:bool,sparse_enabled:bool)->(WorkTx<T>,WorkRx<T>){
+        channel_with_echo_ready(cap,meta,fair,elastic_extra,priority,sparse_enabled,false)
+    }
+    pub(crate) fn channel_with_echo_ready<T>(cap:usize,meta:fn(&T)->WorkMeta,fair:bool,elastic_extra:usize,priority:bool,sparse_enabled:bool,echo_enabled:bool)->(WorkTx<T>,WorkRx<T>){
         assert!(cap>=8);
+        assert!(!(priority&&echo_enabled));
         assert!(elastic_extra<=128);
         let use_hint=std::env::var_os("WBD_H3179_MAILBOX_BATCH").as_deref()==Some(std::ffi::OsStr::new("1"))||std::env::var_os("WBD_H3179_ALL_MIDDLE").as_deref()==Some(std::ffi::OsStr::new("1"));
-        let s=Arc::new(Shared{capacity:cap,elastic_extra,meta,senders:AtomicUsize::new(1),wake:Condvar::new(),elastic_ready:AtomicBool::new(false),count_hint:use_hint.then(||AtomicUsize::new(0)),priority,sparse_enabled,
-            state:Mutex::new(State{ready:std::array::from_fn(|_|VecDeque::new()),middle_fair:fair.then(MiddleFair::new),count:0,live:true,turn:ServiceTurn::default(),peak:0,admitted:[0;3],served:[0;3],refused:[0;3],evicted:0,prefix_calls:0,prefix_items:0,elastic_extra_peak:0,elastic_extra_offers:0,priority_next:[0;3],priority_scans:0,priority_pops:[0;3],priority_bypass_max:0,sparse:sparse_enabled.then(||SparseAdmission::new(cap+elastic_extra))})});
+        let s=Arc::new(Shared{capacity:cap,elastic_extra,meta,senders:AtomicUsize::new(1),wake:Condvar::new(),elastic_ready:AtomicBool::new(false),count_hint:use_hint.then(||AtomicUsize::new(0)),priority,sparse_enabled,echo_enabled,
+            state:Mutex::new(State{ready:std::array::from_fn(|_|VecDeque::new()),middle_fair:fair.then(MiddleFair::new),count:0,live:true,turn:ServiceTurn::default(),peak:0,admitted:[0;3],served:[0;3],refused:[0;3],evicted:0,prefix_calls:0,prefix_items:0,elastic_extra_peak:0,elastic_extra_offers:0,priority_next:[0;3],priority_scans:0,priority_pops:[0;3],priority_bypass_max:0,sparse:sparse_enabled.then(||SparseAdmission::new(cap+elastic_extra)),echo:echo_enabled.then(EchoReady::default)})});
         (WorkTx::Work(s.clone()),WorkRx::Work(s))
     }
     impl<T> Clone for WorkTx<T>{
@@ -433,7 +521,7 @@ pub(crate) mod mailbox{
     impl<T> WorkTx<T>{
         pub(crate) fn is_work(&self)->bool{matches!(self,Self::Work(_))}
         pub(crate) fn source_meta(&self,ip:&[u8],bytes:usize)->WorkMeta{
-            let mut meta=if matches!(self,Self::Work(s) if s.priority||s.sparse_enabled){WorkMeta::h3218_source(ip)}else{WorkMeta::source(ip)};
+            let mut meta=if matches!(self,Self::Work(s) if s.echo_enabled){WorkMeta::h3247_source(ip)}else if matches!(self,Self::Work(s) if s.priority||s.sparse_enabled){WorkMeta::h3218_source(ip)}else{WorkMeta::source(ip)};
             meta.cost=1+bytes.div_ceil(1024);meta
         }
         pub(crate) fn offer(&self,meta:WorkMeta,make:impl FnOnce()->T)->Result<(),OfferError>{
@@ -468,6 +556,7 @@ pub(crate) mod mailbox{
         pub(crate) fn try_recv_if(&self,accept:impl FnOnce(&T)->bool)->Option<T>{
             let Self::Work(s)=self else{return None};
             let mut q=s.state.lock().unwrap();
+            if s.echo_enabled{let h=s.echo_head(&mut q)?;if !accept(s.echo_packet(&q,h)?){return None}return Some(s.pop_echo_head(&mut q,h))}
             let class=q.turn.choose(q.ready_flags())?;
             if !accept(&q.front(class)?.packet){return None}
             Some(s.pop_selected(&mut q,class))
@@ -479,6 +568,11 @@ pub(crate) mod mailbox{
             let Self::Work(s)=self else{return 0};
             let mut q=s.state.lock().unwrap();let start=out.len();q.prefix_calls+=1;
             for _ in 0..max.min(32){
+                if s.echo_enabled{
+                    let Some(h)=s.echo_head(&mut q)else{break};
+                    let Some(mapped)=s.echo_packet(&q,h).and_then(&mut map)else{break};
+                    out.push((mapped,s.pop_echo_head(&mut q,h)));continue
+                }
                 let Some(class)=q.turn.choose(q.ready_flags())else{break};
                 let Some(mapped)=map(&q.front(class).unwrap().packet)else{break};
                 out.push((mapped,s.pop_selected(&mut q,class)));
@@ -510,6 +604,10 @@ pub(crate) mod mailbox{
                 eprintln!("H3221_SPARSE_UDP_ADMISSION_STOP attempts={} sparse_evictions={} sparse_refused={} peak_known={} peak_flows={} peak_flow={} pending_known={} map_consistent={} invariant_errors={} max_bypass={} protected_sparse_tail={} protected_tail_max_bypass={} active={} activations={} activation_scanned={}",
                     sparse.attempts,sparse.sparse_evictions,sparse.sparse_refused,sparse.peak_known,sparse.peak_flows,sparse.peak_flow,sparse.known,
                     sparse.consistent(&q.ready[WorkClass::Elastic as usize]),sparse.invariant_errors,sparse.max_bypass,sparse.protected_sparse_tail,sparse.protected_tail_max_bypass,sparse.active,sparse.activations,sparse.activation_scanned);
+            }
+            if let Some(e)=q.echo.as_ref(){
+                let observed=q.ready[WorkClass::Local as usize].iter().filter(|p|p.meta.h3247_echo()).count();
+                eprintln!("H3247_ECHO_READY_STOP offered={} refused={} served={} pending={} peak={} scans={} examined={} promoted={} max_bypass={} scan_cpu_ns={} consistent={}",e.offered,e.refused,e.served,e.count,e.peak,e.scans,e.examined,e.promoted,e.max_bypass,e.scan_cpu_ns,observed==e.count&&e.offered==e.refused+e.served+e.count as u64);
             }
             if s.priority{eprintln!("H3218_UPLINK_SHARED_PRIORITY_STOP scans={} pops={:?} max_bypass={}",q.priority_scans,q.priority_pops,q.priority_bypass_max);}
             if s.elastic_extra!=0{eprintln!("H3188_ELASTIC_RESERVE base={} extra={} peak_extra={} protected_offers={}",s.capacity,s.elastic_extra,q.elastic_extra_peak,q.elastic_extra_offers);}
@@ -659,6 +757,48 @@ pub(crate) mod mailbox{
             let WorkRx::Work(owner)=&r else{panic!("mailbox")};let s=owner.state.lock().unwrap();
             let p=s.sparse.as_ref().unwrap();assert_eq!((p.activations,p.activation_scanned,p.sparse_evictions),(2,112,2));
         }
+        fn h3247_meta(p:&(u8,u32))->WorkMeta{
+            let mut m=WorkMeta::packet(WorkClass::Local,64,Some([6;13]));
+            match p.0{0=>m.h3218_flags=1,1=>{m.key=Some([1;13]);m.h3218_flags=7;},_=>{m.key=None;m.h3218_flags=0;}}
+            m
+        }
+        #[test]
+        fn h3247_actual_selected_prefix_quota_and_original_fifo(){
+            let (t,r)=channel_with_echo_ready(128,h3247_meta,false,32,false,true,true);
+            for i in 0..48{t.try_send((0,i)).unwrap();}
+            t.try_send((1,100)).unwrap();t.try_send((1,101)).unwrap();
+            let WorkRx::Work(owner)=&r else{panic!("mailbox")};
+            // Echo beyond old H3218 32-position scan. Both conditional
+            // interfaces see the same actual selected echo, not Local head.
+            assert!(r.try_recv_if(|p|p.0==0).is_none());
+            let mut prefix=Vec::new();
+            assert_eq!(r.try_recv_mapped_prefix(4,|p|(p.0==0).then_some(0u8),&mut prefix),0);
+            {let s=owner.state.lock().unwrap();let e=s.echo.as_ref().unwrap();
+             assert_eq!((s.count,s.turn.work(),e.count,e.promoted,e.next_work),(50,[0;3],2,0,0));}
+            assert_eq!(r.try_recv_if(|p|p.0==1),Some((1,100)));
+            for i in 0..11{assert_eq!(r.try_recv().unwrap(),(0,i));} // >=24 Local work inclusive first echo
+            assert_eq!(r.try_recv_mapped_prefix(4,|p|(p.0==1).then_some(7),&mut prefix),1);
+            assert_eq!(prefix,[(7,(1,101))]);
+            let mut normal=Vec::new();while let Ok(v)=r.try_recv(){normal.push(v);}
+            assert_eq!(normal,(11..48).map(|i|(0,i)).collect::<Vec<_>>());
+            {let s=owner.state.lock().unwrap();let e=s.echo.as_ref().unwrap();
+             assert_eq!((s.count,s.admitted,s.served,e.count,e.served,e.promoted),(0,[0,50,0],[0,50,0],0,2,2));assert!(e.max_bypass>=48);}
+            drop(t);assert!(matches!(r.try_recv(),Err(TryRecvError::Disconnected)));
+        }
+        #[test]
+        fn h3247_no_unknown_bypass_no_extra_capacity_and_stop(){
+            let (t,r)=channel_with_echo_ready(32,h3247_meta,false,32,false,false,true);
+            t.try_send((0,10)).unwrap();t.try_send((2,20)).unwrap();t.try_send((1,30)).unwrap();
+            assert_eq!(r.try_recv().unwrap(),(0,10));
+            assert_eq!(r.try_recv().unwrap(),(2,20));
+            assert_eq!(r.try_recv().unwrap(),(1,30));
+            for i in 0..28{t.try_send((0,i)).unwrap();}
+            assert!(matches!(t.try_send((1,99)),Err(TrySendError::Full(_)))); // original missing class margins
+            let WorkRx::Work(owner)=&r else{panic!("mailbox")};
+            {let s=owner.state.lock().unwrap();let e=s.echo.as_ref().unwrap();assert_eq!((e.promoted,e.offered,e.refused,e.served,e.count),(0,2,1,1,0));}
+            drop(r);assert!(matches!(t.try_send((1,100)),Err(TrySendError::Disconnected(_))));
+        }
+
         #[test]
         fn h3171_conditional_pop_preserves_nonmatching_selected_head(){
             let (t,r)=channel(128,meta);
