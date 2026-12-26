@@ -64,7 +64,7 @@ jobs:
           cmp result/product-inputs-{current,replayed}.log
           jq -e --arg s "$WBD_ANDROID_ARTIFACT_SOURCE" '.source_sha==$s' linux-peer/manifest.json
           jq -e --arg s "$WBD_ANDROID_ARTIFACT_SOURCE" '.source_sha==$s' android-root-native/manifest.json
-      - name: Real native Normal Off Fixed Auto through stock API36 Android
+      - name: Real supported Normal Fixed6 through stock API36 Android
         env:
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
         run: |
@@ -86,6 +86,8 @@ jobs:
               assert rows and all("map_consistent=true" in l and "invariant_errors=0" in l for l in rows)
               server=s.read_text()
               assert "H3221_SPARSE_UDP_ADMISSION_START" not in server
+              assert "V4_PUBLIC_FEC2_READBACK role=client mode=fixed requested=1 applied=1 profile=6 pending=false" in t
+              assert "V4_PUBLIC_MIXED_NORMAL_FEC_EFFECTIVE mode=fixed profile=6 requested=1 applied=1" in server
               assert "H3227_RELAY_START rate_mbit=45 fixed=true" in t
               a=re.findall(r"H3225_UPLINK_RELAY_STOP accepted_payload=(\d+) grants=(\d+) gated=(\d+) outstanding_grant=(\d+)",t)
               assert len(a)==1 and int(a[0][0])>0 and int(a[0][1])>0 and int(a[0][3])==0,a
