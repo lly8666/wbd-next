@@ -1,0 +1,23 @@
+# H3259: Windows Fixed6 true unlimited line, existing relay600 paired diagnostic
+
+UTC 2026-12-26, product `1769f1f27cd1254264ccee7cb06d5440a265211b`, immutable Win package [51886932474](https://github.com/lly8666/wbd-next/actions/runs/51886932474) and Linux peer [51883279232](https://github.com/lly8666/wbd-next/actions/runs/51883279232); no product changes, no native build. Isolated H3245 fixture only, first pair source `4646ee042859fb8ba384ee5d74d1343282440b50`, run [51890822114](https://github.com/lly8666/wbd-next/actions/runs/51890822114); exact same fixture + 3 independent runner matrix `8ccc28171124b9e832a4eeb7dbef1e3aae9561cc`, run [51891633760](https://github.com/lly8666/wbd-next/actions/runs/51891633760). All 4/4 pairs, 8/8 fresh native legs PASS. Frozen no-probe routed WSL test, actual normal Fixed6 (native profile6 both endpoints), 4 exact bulk TCP streams SHA/EOF and owned Stop, 2Mbps 192B UDP actual offers, raw ICMP 40× persistent 900ms monotonic deadline, two-way 50ms netem+GE20, no external line rate or app cap. Client baseline relay env genuinely unset vs explicit `WBD_H3225_UPLINK_WIRE_MBIT=600`, all other gates disabled. Same host within pair, fresh UP both arms. Fixed forecast gross600/3 caps new TCP payload ~200Mbps, not a physical line rate cap. No source gate for all TUN; all actual wire is accounted, all stage/wait/limited pause counters zero. No static default selection.
+
+| runner (baseline criterion UDP>1% or p50>150ms) | receiver TCP Mbps unset→600 | actual UDP missing/offered unset→600 | ping success/40, p50/95/99 ms unset→600 |
+|---|---:|---|---|
+| 1 healthy |259.136→196.928 (-24.01%)|74/52064 (0.1421%)→96/52064 (0.1844%)|40→40;109/110/125→110/125/125|
+| 2 pressure |389.743→196.235 (-49.65%)|1462/52064 (2.808%)→61/52063 (0.1172%)|38→40;203/250/266→109/109/109|
+| 3 pressure |351.683→189.769 (-46.04%)|1245/52063 (2.391%)→41/52063 (0.0788%)|39→40;203/265/265→109/140/187|
+| 4 pressure |253.486→194.221 (-23.38%)|3493/52063 (6.709%)→42/52064 (0.0807%)|39→40;234/359/375→110/125/125|
+
+Three pressure pairs: 6200 total missing→144 (−97.68%); pre-server ping failures 4→0; no observed missing reply after server. Healthy pair no QoS improvement and loses throughput. Result is conditional proof that suppressing bulk payload on congested local/virtual path can help; not evidence that 600 is optimal/default or every runner needs pacing. 190–197Mbps overlaps historical downlink range154–227, no same-host DOWN in this diagnostic. UDP absolute one-way timestamps unqualified cross-OS clocks; no OWD claim. All receiver socket drops/UDP bad/duplicates/outside0, all source UDP active drops0, native XDP TX published exactly completed (no credit-limited/invalid) and RX drops0 all. Raw 16 endpoint logs independently checked literal WBD_M0_TCP_INFO and WBD_M0_TCP_PROBE_COST zero.
+
+| rep | actual gate accepted payload B | grants / gated / outstanding | settled outer accounted B| whole route UP delivered pkts / AF pkts / AF drops unset → 600 |
+|---|---:|---|---:|---|
+|1|1058013702|435921/266808/0|2757675927|2319163/2317464/36 → 1620818/1621621/0|
+|2|1057423878|421255/122647/0|2756026470|3109556/2959835/1380 →1616194/1617190/0|
+|3|1023738374|314842/67691/0|2658099001|2789595/2674575/1387 →1548373/1549306/0|
+|4|1044578822|456524/66754/0|2719203722|2094130/1940502/0 →1588274/1589326/0|
+
+Whole impairment route and AF packet counters are different boundaries and include clean/Stop/control offsets (~1000); negative difference after gate not physical negative loss. Pressure baseline route-to-AF differences ~115k–154k greatly exceed AF socket drops in all, and disappear under lower load; cannot ascribe the gap exclusively to a physical network/driver. Actual injected qdisc drop ratio ~20% in both arms. Client fixed repair planned/copied rep1 1601622/1601622→1113125/1113125; rep2 2151570/2151517→1110103/1110083; rep3 1928878/1928872→1063229/1062848; rep4 1487344/1486774→1088836/1088836; no pressure jobs or changed profile. Server authenticated Middle refusal 171031→138, 47590→0, 40940→0, 2083→0. Windows whole-process CPU seconds (not driver or physical scheduler) 21.625→20.641,35.953→28.406,36.484→29.141,32.000→30.641; peak one-core pct 63.65→58.50,94.02→78.81,93.96→77.60,86.56→82.08. This is lifecycle CPU, not formal-window CPU/GiB. Real wire accounting witness paused_stages=limited_stages=paused_waits=0; gate only new relay accepted payload, ACK/UDP/ICMP/FEC continue.
+
+Raw artifacts rep1 17889494343; rep2 17889384718; rep3 17889809552; rep4 17889843513. No product changes or package/release. Do not run further static rates. Separate H3262 opt-in adaptive experiment is distinct; only actual new measured pressure-responsive effect could justify considering a different policy.
