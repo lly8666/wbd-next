@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "dual-rust-tcp",
   "name": "Dual native Rust TCP",
-  "summary": "H3218/H3220/H3221 上行调度/字节预算/UDP准入试验默认关；历史证据保留，不合 main。",
+  "summary": "H3226 Linux/Android Normal client sparse UDP default; H3225/H3227 manual gate opt-in; no main.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-dual-rust-tcp",

@@ -156,6 +156,45 @@ pub(crate) struct ClientOutput {
     pub(crate) tunnel: Packets,
 }
 
+// H3230 telemetry only: one optional per-flow record, updated at the
+// actual relay transfer boundary, sampled at existing owner service turns.
+#[derive(Default)]
+struct UplinkObservation {
+    relay_delta:u64, acked_previous:u64,
+    backlog_since:Option<Instant>, credit_since:Option<Instant>,
+    backlog_peak_ms:u64, credit_peak_ms:u64,
+}
+#[derive(Debug,Default)]
+pub(super) struct UplinkSample {
+    pub acked_delta:u64,pub relay_delta:u64,pub local_backlog:usize,
+    pub middle_pending:usize,pub middle_inflight:u32,pub middle_unacked:u32,pub middle_sacked:u32,pub middle_snd_wnd:u32,
+    pub middle_srtt_us:Option<u64>,pub rack_min_rtt_us:Option<u64>,
+    pub middle_rate_app_limited:Option<bool>,pub local_rcv_wnd_zero:bool,
+    pub backlog_longest_ms:u64,pub credit_blocked_longest_ms:u64,
+}
+impl UplinkObservation {
+    fn age(now:Instant,start:Instant)->u64{
+        now.saturating_duration_since(start).as_millis().min(u128::from(u64::MAX)) as u64
+    }
+    fn track(now:Instant,blocked:bool,start:&mut Option<Instant>,peak:&mut u64){
+        if let Some(s)=*start{*peak=(*peak).max(Self::age(now,s));}
+        if blocked{if start.is_none(){*start=Some(now);}}else{*start=None;}
+    }
+    fn observe_backlog(&mut self,now:Instant,backlog:bool,credit_blocked:bool){
+        Self::track(now,backlog,&mut self.backlog_since,&mut self.backlog_peak_ms);
+        Self::track(now,credit_blocked,&mut self.credit_since,&mut self.credit_peak_ms);
+    }
+    fn sample(&mut self,now:Instant,acked:u64)->(u64,u64,u64,u64){
+        let ack_delta=acked.saturating_sub(self.acked_previous);
+        self.acked_previous=acked;
+        let relay=std::mem::take(&mut self.relay_delta);
+        let backlog=self.backlog_peak_ms.max(self.backlog_since.map_or(0,|s|Self::age(now,s)));
+        let credit=self.credit_peak_ms.max(self.credit_since.map_or(0,|s|Self::age(now,s)));
+        self.backlog_peak_ms=0;self.credit_peak_ms=0;
+        (ack_delta,relay,backlog,credit)
+    }
+}
+
 /// One application 4-tuple, with distinct TCP sequence spaces for the
 /// local OS peer and middle peer. The original destination remains the
 /// middle IPv4 destination, protected by the existing session AEAD.
@@ -165,6 +204,7 @@ pub(crate) struct ClientFlow {
     local_fin_forwarded: bool,
     middle_fin_forwarded: bool,
     drive_due: Option<Instant>,
+    uplink_observe:Option<UplinkObservation>,
 }
 impl ClientFlow {
     #[cfg(test)]
@@ -189,7 +229,7 @@ impl ClientFlow {
             middle: Endpoint::new(syn.tuple, middle_mtu, CongestionKind::Bbr, true)?,
             local_fin_forwarded: false,
             middle_fin_forwarded: false,
-            drive_due:None,
+            drive_due:None,uplink_observe:None,
         };
         let mut out = ClientOutput::default();
         flow.local.accept(syn, &mut out.local)?;
@@ -199,6 +239,18 @@ impl ClientFlow {
     pub(crate) fn probe(&self, id:u64, wall_ns:u128) {
         self.local.conn.m0_probe("client-local",id,wall_ns);
         self.middle.conn.m0_probe("client-middle",id,wall_ns);
+    }
+    pub(super) fn enable_uplink_observe(&mut self){self.uplink_observe=Some(UplinkObservation::default());}
+    pub(super) fn uplink_sample(&mut self,now:Instant)->Option<UplinkSample>{
+        let obs=self.uplink_observe.as_mut()?;
+        let middle=self.middle.conn.info();let local=self.local.conn.info();
+        let (acked_delta,relay_delta,backlog_longest_ms,credit_blocked_longest_ms)=obs.sample(now,middle.bytes_acked);
+        let micros=|d:std::time::Duration|d.as_micros().min(u128::from(u64::MAX)) as u64;
+        Some(UplinkSample{acked_delta,relay_delta,local_backlog:local.recv_queued,
+            middle_pending:middle.send_queued,middle_inflight:middle.in_flight,middle_unacked:middle.unacked,middle_sacked:middle.sacked,middle_snd_wnd:middle.snd_wnd,
+            middle_srtt_us:middle.srtt.map(micros),rack_min_rtt_us:middle.min_rtt.map(micros),
+            middle_rate_app_limited:middle.delivery_rate.map(|_|middle.delivery_rate_app_limited),
+            local_rcv_wnd_zero:local.rcv_wnd==0,backlog_longest_ms,credit_blocked_longest_ms})
     }
     pub(crate) fn tuple(&self) -> Tuple { self.middle.tuple }
     fn begin_turn(&mut self){self.local.conn.begin_native_turn();self.middle.conn.begin_native_turn();}
@@ -212,15 +264,21 @@ impl ClientFlow {
         if local{self.local.conn.native_admit(seq,len,now)}else{self.middle.conn.native_admit_at(seq,len,now,edt)}
     }
     pub(crate) fn on_local(&mut self, p: &Packet) -> io::Result<ClientOutput> {
+        self.on_local_limited(p,&mut None)
+    }
+    pub(crate) fn on_local_limited(&mut self,p:&Packet,credit:&mut Option<usize>)->io::Result<ClientOutput>{
         self.begin_turn();let mut out = ClientOutput::default();
         self.local.receive(p, &mut out.local)?;
-        self.drive(&mut out)?;
+        self.drive(&mut out,credit)?;
         Ok(out)
     }
     pub(crate) fn on_middle(&mut self, p: &Packet) -> io::Result<ClientOutput> {
+        self.on_middle_limited(p,&mut None)
+    }
+    pub(crate) fn on_middle_limited(&mut self,p:&Packet,credit:&mut Option<usize>)->io::Result<ClientOutput>{
         let mut out = ClientOutput::default();
         self.receive_middle_ready(p,&mut out)?;
-        self.finish_middle_ready(&mut out)?;
+        self.finish_middle_ready_limited(&mut out,credit)?;
         Ok(out)
     }
     // Receive each TCP segment normally, including immediate ACK/SACK.
@@ -230,13 +288,19 @@ impl ClientFlow {
         self.middle.receive(p,&mut out.tunnel)
     }
     pub(crate) fn finish_middle_ready(&mut self,out:&mut ClientOutput)->io::Result<()>{
-        self.drive(out)
+        self.finish_middle_ready_limited(out,&mut None)
+    }
+    pub(crate) fn finish_middle_ready_limited(&mut self,out:&mut ClientOutput,credit:&mut Option<usize>)->io::Result<()>{
+        self.drive(out,credit)
     }
     pub(crate) fn tick(&mut self, now: Instant) -> io::Result<ClientOutput> {
+        self.tick_limited(now,&mut None)
+    }
+    pub(crate) fn tick_limited(&mut self,now:Instant,credit:&mut Option<usize>)->io::Result<ClientOutput>{
         self.begin_turn();let mut out = ClientOutput::default();
         self.local.tick(now, &mut out.local)?;
         self.middle.tick(now, &mut out.tunnel)?;
-        self.drive(&mut out)?;
+        self.drive(&mut out,credit)?;
         Ok(out)
     }
     pub(crate) fn next_deadline(&self) -> Option<Instant> {
@@ -245,7 +309,7 @@ impl ClientFlow {
     pub(crate) fn finished(&self) -> bool {
         self.local.conn.is_closed() && self.middle.conn.is_closed()
     }
-    fn drive(&mut self, out: &mut ClientOutput) -> io::Result<()> {
+    fn drive(&mut self, out: &mut ClientOutput,credit:&mut Option<usize>) -> io::Result<()> {
         self.drive_due=None;
         let bounded=self.local.conn.native_turn_enabled();
         if self.local.conn.abnormal_end() || self.middle.conn.abnormal_end() {
@@ -265,15 +329,27 @@ impl ClientFlow {
             // leave it until the peer leg accepts them. A ring wraps at
             // most once; the destination capacity is re-read each time.
             let mut budget=if bounded{TURN_BYTES}else{usize::MAX};
+            if up{if let Some(n)=credit.as_ref(){budget=budget.min(*n);}}
             while budget!=0&&from.conn.readable() != 0 && to.conn.relay_send_available() != 0 {
                 let (n, a, b) = transfer(&mut from.conn, &mut to.conn, TURN_BYTES.min(budget));
                 from.append(a, from_out)?;
                 to.append(b, to_out)?;
                 if n == 0 { break }
                 budget-=n;
+                if up{
+                    if let Some(left)=credit.as_mut(){*left=left.saturating_sub(n);}
+                    if let Some(obs)=self.uplink_observe.as_mut(){obs.relay_delta=obs.relay_delta.saturating_add(n as u64);}
+                }
             }
+            if up{if let Some(obs)=self.uplink_observe.as_mut(){
+                let backlog=from.conn.readable()!=0;
+                obs.observe_backlog(Instant::now(),backlog,backlog&&credit.as_ref()==Some(&0)&&to.conn.relay_send_available()!=0);
+            }}
             if from.conn.readable()==0 { to.conn.note_native_source_dry(); }
-            if bounded&&budget==0&&from.conn.readable()!=0&&to.conn.relay_send_available()!=0{self.drive_due=Some(Instant::now());}
+            if budget==0&&from.conn.readable()!=0&&to.conn.relay_send_available()!=0{
+                let due=if up&&credit.as_ref()==Some(&0){Instant::now()+std::time::Duration::from_millis(2)}else{Instant::now()};
+                if bounded||up&&credit.is_some(){self.drive_due=Some(self.drive_due.map_or(due,|d:Instant|d.min(due)));}
+            }
             if !*fin_forwarded && from.conn.fin_received() &&
                 from.conn.readable() == 0 && to.conn.is_established() {
                 to.close(to_out)?;
@@ -592,5 +668,21 @@ mod tests {
         let close = app.conn.close();
         assert!(close.iter().any(|p| super::super::pktkit::vtcp::Segment::parse(p)
             .unwrap().has_flag(flags::FIN)));
+    }
+}
+
+#[cfg(test)]
+mod h3230_tests{
+    use super::*;
+    #[test]
+    fn h3230_flow_delta_and_contiguous_blocked_age(){
+        let t=Instant::now();let mut o=UplinkObservation::default();
+        o.observe_backlog(t,true,true);o.relay_delta=17;
+        assert_eq!(o.sample(t+std::time::Duration::from_millis(100),10),(10,17,100,100));
+        o.observe_backlog(t+std::time::Duration::from_millis(210),true,false);o.relay_delta=3;
+        assert_eq!(o.sample(t+std::time::Duration::from_millis(240),12),(2,3,240,210));
+        o.observe_backlog(t+std::time::Duration::from_millis(300),false,false);
+        assert_eq!(o.sample(t+std::time::Duration::from_millis(400),12),(0,0,300,0));
+        assert_eq!(o.sample(t+std::time::Duration::from_millis(500),12),(0,0,0,0));
     }
 }

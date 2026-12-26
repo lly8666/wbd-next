@@ -1388,7 +1388,15 @@ fn stage_sources(
      mut tcp:Option<NormalTcp>,mut rx:RxOwner,
      #[cfg(feature="winxdp_native_trial")] rotation:Option<Arc<rotation::NormalRotation>>)->i32{
      let root_counters=Arc::clone(&counters);
-     let mut wire_budget=WinWireBudget::from_env(&counters);
+     let relay_rate=crate::v4_uplink_wire_budget::relay_configured_rate().filter(|_|tcp.is_some());
+     let mut relay_forecast=relay_rate.map(|r|crate::v4_uplink_wire_budget::RelayForecast::new(r,fixed,m2_clock().0));
+     let mut wire_budget=if let Some(rate)=relay_rate{
+         let mut totals=WireGenerationTotal::default();
+         let total=totals.observe(wire_accounted_bytes(&counters));
+         eprintln!("H3225_UPLINK_RELAY_START rate_mbit={} fixed={} source_gate=relay_only",rate,fixed);
+         Some(WinWireBudget{budget:crate::v4_uplink_wire_budget::WireSourceBudget::new(rate,m2_clock().0,total),totals,rate,paused_stages:0,paused_waits:0,limited_stages:0,rotations:0})
+     }else{WinWireBudget::from_env(&counters)};
+
      let mut ready_scheduler=NativeReadyScheduler::new("normal",cfg.small_strict);
      let trace_source=std::env::var("WBD_M0_ARCH_UDP_TRACE").ok().as_deref()==Some("1");
      let mut extra_rx_used=false;
@@ -1429,6 +1437,10 @@ fn stage_sources(
      let mut frames=();
      loop {
          if let Some(w)=wire_budget.as_mut(){w.refresh(&counters);}
+         if let (Some(q),Some(t),Some(w))=(relay_forecast.as_mut(),tcp.as_mut(),wire_budget.as_ref()){
+             q.settle(t.uplink_relay_credit().unwrap_or(0));
+             t.set_uplink_relay_credit(Some(q.grant(m2_clock().0,w.budget.debt_bytes())));
+         }
          if root_counters.stopping.load(Ordering::Acquire){
              log_padding_driver_receipt(&split,&counters);
              return OK
@@ -1606,7 +1618,7 @@ fn stage_sources(
              }
              for _ in 0..RX_WAKE_BATCH/BATCH {
                  if counters.stopping.load(Ordering::Acquire){return Ok(true)}
-                 let wire_cap=if let Some(w)=wire_budget.as_mut(){
+                 let wire_cap=if relay_forecast.is_some(){None}else if let Some(w)=wire_budget.as_mut(){
                      w.refresh(&counters);
                      let cap=w.cap(source_cap,wire_frame_est(cfg.path_mtu));
                      if cap==0{w.paused_stages+=1;wire_stage_blocked=true;break}
@@ -1707,7 +1719,7 @@ fn stage_sources(
              // Original authenticated Tunnel ACK semantics use Tunnel
              // work only. Direct socket progress keeps scheduling fair
              // without waiting for the 10ms poll; WouldBlock falls through.
-             let wire_wait=wire_budget.as_mut().and_then(|w|{
+             let wire_wait=wire_budget.as_mut().filter(|_|relay_forecast.is_none()).and_then(|w|{
                  w.refresh(&counters);
                  let frame=wire_frame_est(cfg.path_mtu);
                  (w.cap(1,frame)==0).then(||w.budget.wait_ms(frame).max(1))
@@ -1882,6 +1894,7 @@ fn stage_sources(
              }
          })();
          if !matches!(result,Ok(false)){
+             if let (Some(q),Some(t))=(relay_forecast.as_mut(),tcp.as_ref()){q.settle(t.uplink_relay_credit().unwrap_or(0));}
              if let Some(w)=wire_budget.as_mut(){w.refresh(&counters);}
          }
          match result {

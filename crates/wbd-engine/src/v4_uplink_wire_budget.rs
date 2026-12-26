@@ -9,6 +9,12 @@ const NS_PER_SEC:i128=1_000_000_000;
 pub(crate) const MAX_LINK:usize=2048;
 const MAX_BURST:u64=128*1024;
 const BURST_NS:i128=2_000_000;
+pub(crate) fn relay_configured_rate()->Option<u32>{
+    parse_rate(std::env::var_os("WBD_H3225_UPLINK_WIRE_MBIT").as_deref())
+}
+pub(crate) fn linux_relay_configured_rate()->Option<u32>{
+    parse_rate(std::env::var_os("WBD_H3227_UPLINK_WIRE_MBIT").as_deref())
+}
 pub(crate) const WIRE_BUDGET_ENV:&str="WBD_H3220_UPLINK_WIRE_MBIT";
 
 fn parse_rate(value:Option<&std::ffi::OsStr>)->Option<u32>{
@@ -114,10 +120,60 @@ impl WireSourceBudget{
     }
 }
 
+/// Separate conservative prospective business-payload ledger. Actual outer
+/// copied bytes remain in WireSourceBudget; this is not double settlement.
+/// Only accepted receive-ring -> Middle relay bytes consume this credit.
+pub(crate) struct RelayForecast {
+    rate_bytes_sec:i128, balance_fp:i128, burst_fp:i128,
+    last_ns:u64, outstanding:usize, used:u64, pub(crate) grants:u64,
+    pub(crate) gated:u64,
+}
+impl RelayForecast{
+    pub(crate) fn new(rate_mbit:u32,fixed:bool,now:u64)->Self{
+        // Conservative Fixed source envelope, not an exact parity count.
+        // Off leaves room for record headers, retransmissions and controls.
+        let gross=i128::from(rate_mbit)*125_000;
+        let rate_bytes_sec=if fixed{gross/3}else{gross*4/5};
+        let burst_fp=(rate_bytes_sec*4_000_000).max(2048*NS_PER_SEC);
+        Self{rate_bytes_sec,balance_fp:burst_fp,burst_fp,last_ns:now,outstanding:0,used:0,grants:0,gated:0}
+    }
+    pub(crate) fn settle(&mut self,remaining:usize){
+        let n=self.outstanding.saturating_sub(remaining);
+        self.balance_fp=self.balance_fp.saturating_sub((n as i128)*NS_PER_SEC);
+        self.used=self.used.saturating_add(n as u64);self.outstanding=0;
+    }
+    pub(crate) fn grant(&mut self,now:u64,wire_debt:u64)->usize{
+        let elapsed=now.saturating_sub(self.last_ns);self.last_ns=self.last_ns.max(now);
+        self.balance_fp=self.balance_fp.saturating_add(i128::from(elapsed)*self.rate_bytes_sec).min(self.burst_fp);
+        // Accommodate bounded already-committed parity/repair debt, not
+        // uncontrolled new application data. Do NOT gate due traffic.
+        let n=if wire_debt>32*1024{0}else{
+            usize::try_from((self.balance_fp/NS_PER_SEC).max(0)).unwrap_or(usize::MAX).min(32*1024)
+        };
+        let n=if n<1300{0}else{n};
+        self.outstanding=n;self.grants+=u64::from(n!=0);self.gated+=u64::from(n==0);n
+    }
+    pub(crate) fn used(&self)->u64{self.used}
+}
+impl Drop for RelayForecast{
+    fn drop(&mut self){
+        eprintln!("H3225_UPLINK_RELAY_STOP accepted_payload={} grants={} gated={} outstanding_grant={}",self.used,self.grants,self.gated,self.outstanding);
+    }
+}
 #[cfg(test)]
 mod tests{
     use super::*;
     use std::ffi::OsStr;
+    #[test]
+    fn relay_forecast_gate_and_exact_payload_settle(){
+        let mut q=RelayForecast::new(45,true,0);
+        let first=q.grant(0,0);assert_eq!(first,7500);
+        q.settle(first-3000);assert_eq!(q.used(),3000);
+        assert_eq!(q.grant(0,40_000),0);q.settle(0);
+        assert_eq!(q.grant(0,0),4500);q.settle(4500);
+        assert_eq!(q.grant(2_000_000,0),7500);q.settle(7500);
+        assert_eq!(q.used(),3000);
+    }
     #[test]
     fn disabled_default_and_exact_rate_range(){
         assert_eq!(parse_rate(None),None);

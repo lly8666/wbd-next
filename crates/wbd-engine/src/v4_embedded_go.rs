@@ -2956,6 +2956,10 @@ fn stop(handle:u64)->i32{
     if !drained{
         e.phase=PH_STOPPING;return STOP_INCOMPLETE
     }
+    #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+    if !e.shared_tun.as_ref().is_some_and(|s|s.native_tcp.is_some()){
+        if let Some(ledger)=e.raw_tx.as_ref().and_then(|raw|raw.wire_ledger()){ledger.report("normal",e.generation);}
+    }
     if e.qos_small||e.qos_ready_turns!=0{
         let line=format!("WBD_CLIENT_QOS_READY_STOP server={} generation={} small={} reordered_turns={}\n",
             e.server_side,e.generation,e.qos_small,e.qos_ready_turns);
@@ -4741,6 +4745,7 @@ pub(crate) struct NativeTcpLogical{
     pub(crate) sender:WorkTx<OriginalTunIngress>,
     pub(crate) middle_sender:Option<WorkTx<OriginalTunIngress>>,
     state:Mutex<Option<NativeTcpRun>>,
+    pub(crate) wire_ledger:Option<Arc<wbd_platform::linux_raw_carrier::ScopedWireLedger>>,
 }
 #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 impl NativeTcpLogical{
@@ -4790,6 +4795,7 @@ impl Drop for NativeTcpLogical{
         // Last route/session/worker reference: exact logical Stop, not a
         // candidate rejection or retiring physical incarnation.
         self.state.get_mut().unwrap().take();
+        if let Some(ledger)=&self.wire_ledger{ledger.report(self.carrier,self.first_generation);}
         eprintln!("WBD_DUAL_RUST_TCP_OWNER_STOP generation={} flows_and_sockets_dropped=1 carrier={}",self.first_generation,self.carrier);
     }
 }
@@ -4833,6 +4839,7 @@ impl SharedTunSession{
             eprintln!("WBD_DUAL_RUST_TCP_OWNER_START generation={} server={} mtu={} carrier={}",self.generation,server,mtu,carrier);
             Arc::new(NativeTcpLogical{epoch,first_generation:self.generation,carrier,tokenized,
                 active:AtomicU32::new(0),failed:AtomicBool::new(false),wake,sender:self.sender.clone(),middle_sender,
+                wire_ledger:if server{None}else{wbd_platform::linux_raw_carrier::ScopedWireLedger::enabled().or_else(||crate::v4_uplink_wire_budget::linux_relay_configured_rate().map(|_|Arc::new(wbd_platform::linux_raw_carrier::ScopedWireLedger::default())))},
                 state:Mutex::new(Some(NativeTcpRun{owner,ingress,middle_ingress,output:VecDeque::new(),
                     ready:NativeTcpOutput::default(),wakeup:None,deferred:None}))})
         };
@@ -6134,7 +6141,7 @@ pub extern "C" fn wbd_m0_embedded_go_shared_tun_bind(
     let middle_fair=e.server_side&&cfg!(target_os="linux")&&std::env::var_os("WBD_H3180_FLOW_FAIR").as_deref()==Some(std::ffi::OsStr::new("1"))&&std::env::var_os("WBD_H3174_SHARDS").as_deref()==Some(std::ffi::OsStr::new("1"))&&server_cpu::owner_split_mode_is("A");
     let elastic_extra=h3206_shared_elastic_reserve(true);
     let priority=!e.server_side&&std::env::var_os("WBD_H3218_UPLINK_PRIORITY").as_deref()==Some(std::ffi::OsStr::new("1"));
-    let sparse=!e.server_side&&std::env::var_os("WBD_H3221_SPARSE_UDP_ADMISSION").as_deref()==Some(std::ffi::OsStr::new("1"));
+    let sparse=!e.server_side&&std::env::var_os("WBD_H3221_SPARSE_UDP_ADMISSION").map_or(cfg!(any(target_os="linux",target_os="android")),|v|v==std::ffi::OsStr::new("1"));
     let (sender,receiver)=if priority||sparse{
         if priority{eprintln!("H3218_UPLINK_SHARED_PRIORITY_START carrier=normal role=client");}
         if sparse{eprintln!("H3221_SPARSE_UDP_ADMISSION_START carrier=normal role=client");}
@@ -8261,7 +8268,8 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
             );
             if must_reopen{
                 let old=e.raw_tx.as_ref().ok_or(BAD_STAGE)?;
-                let fresh=flow.open_tx(ifname,ifindex,e.generation,e.server_side).map_err(|_|INVALID)?;
+                let fresh=flow.open_tx(ifname,ifindex,e.generation,e.server_side).map_err(|_|INVALID)?
+                    .with_wire_ledger(old.wire_ledger());
                 if e.server_side{fresh.configure_client_priority(e.qos_priority).map_err(|_|INVALID)?;}
                 // One unique active TX loop: no asynchronous kernel data
                 // loan may remain when the old FD is retired. Failure keeps
@@ -9555,6 +9563,10 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
             Ok(tcp)=>(Some(tcp),mtu),Err(e)=>return e,
         }
     }else{(None,0)};
+    if !e.server_side{
+        let ledger=if let Some(logical)=&native_tcp_logical{logical.wire_ledger.clone()}else{wbd_platform::linux_raw_carrier::ScopedWireLedger::enabled()};
+        if let Some(ledger)=ledger{if e.raw_tx.as_ref().unwrap().bind_wire_ledger(ledger).is_err(){return BAD_STAGE}}
+    }
     let direct_tun=if std::env::var_os("WBD_M0_ARCH_L3").as_deref()==Some(std::ffi::OsStr::new("1")){
         if !dual_tcp||e.server_side{return BAD_STAGE}
         let Some(sh)=e.shared_tun.as_ref()else{return BAD_STAGE};
@@ -10014,6 +10026,13 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
     let diag_ifname=ifname.clone();
     let tx_ifname=ifname;
     let tx_server_side=e.server_side;
+    // Explicit experiment only. Auto and non-grade6 Fixed require a
+    // separate prospective liability contract; never enable silently.
+    #[cfg(feature="fec2_product_record")]
+    let relay_fixed=if e.auto_low_rate_mode{None}else{match e.fixed_applied.or(e.fixed_pending){None=>Some(false),Some((6,_))=>Some(true),_=>None}};
+    #[cfg(not(feature="fec2_product_record"))]
+    let relay_fixed=Some(false);
+    let relay_config=if e.server_side{None}else{crate::v4_uplink_wire_budget::linux_relay_configured_rate().zip(relay_fixed).and_then(|(rate,fixed)|native_tcp_logical.as_ref().and_then(|l|l.wire_ledger.clone()).map(|ledger|(rate,fixed,ledger)))};
     let tx_cpu=e.shared_tun.as_ref().and_then(|sh|sh.tx_cpu.clone());
     let Ok(tx)=thread::Builder::new().name("wbd-original-m4-tx".into())
         .spawn(move||{
@@ -10206,7 +10225,8 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                     if logical.failed(){stop_tx.store(true,Ordering::Release);break 'native_tx}
                     if logical.is_active(generation){
                         if native_tcp_owner.is_none(){
-                            if let Some(run)=logical.take(generation,native_tcp_mtu){
+                            if let Some(mut run)=logical.take(generation,native_tcp_mtu){
+                                run.owner.configure_linux_relay_gate(relay_config.clone());
                                 native_tcp_owner=Some(Box::new(run.owner));
                                 ingress_recv=Some(run.ingress);
                                 middle_ingress=run.middle_ingress;
@@ -10269,6 +10289,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                     }
                 }
                 if let Some(owner)=native_tcp_owner.as_mut(){
+                    owner.refresh_linux_relay_gate();
                     if tcp_out.is_empty()&&!native_ingress_first{
                         match {
                             let stage=stage_probe::Scope::new(stage_probe::Stage::Service,0);

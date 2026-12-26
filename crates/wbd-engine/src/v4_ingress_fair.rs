@@ -178,17 +178,32 @@ pub(crate) mod mailbox{
         counts:HashMap<[u8;13],usize>,known:usize,peak_known:usize,peak_flows:usize,peak_flow:usize,
         attempts:u64,sparse_evictions:u64,sparse_refused:u64,invariant_errors:u64,max_bypass:usize,
         protected_sparse_tail:u64,protected_tail_max_bypass:usize,
+        active:bool,capacity:usize,activations:u64,activation_scanned:u64,
     }
     impl SparseAdmission{
-        fn new(cap:usize)->Self{Self{counts:HashMap::with_capacity(cap),known:0,peak_known:0,peak_flows:0,peak_flow:0,
-            attempts:0,sparse_evictions:0,sparse_refused:0,invariant_errors:0,max_bypass:0,protected_sparse_tail:0,protected_tail_max_bypass:0}}
+        fn new(cap:usize)->Self{Self{counts:HashMap::new(),known:0,peak_known:0,peak_flows:0,peak_flow:0,
+            attempts:0,sparse_evictions:0,sparse_refused:0,invariant_errors:0,max_bypass:0,protected_sparse_tail:0,protected_tail_max_bypass:0,active:false,capacity:cap,activations:0,activation_scanned:0}}
         fn key(meta:WorkMeta)->Option<[u8;13]>{if meta.class==WorkClass::Elastic{meta.h3218_order().filter(|k|k[0]==17)}else{None}}
+        // Build exact occupancy once, immediately before the first existing
+        // admission-pressure decision. Under normal load there are no hash
+        // operations. Stay active until the original Elastic queue empties.
+        fn activate<T>(&mut self,udp:&VecDeque<Item<T>>){
+            if self.active{return}
+            self.active=true;self.activations+=1;self.activation_scanned+=udp.len() as u64;
+            if self.counts.capacity()<self.capacity{self.counts.reserve(self.capacity);}
+            for item in udp{self.inserted(item.meta);}
+        }
+        fn idle(&mut self){
+            if self.active&&self.known==0&&self.counts.is_empty(){self.active=false;}
+        }
         fn inserted(&mut self,meta:WorkMeta){
+            if !self.active{return}
             let Some(k)=Self::key(meta)else{return};
             let n=self.counts.entry(k).or_insert(0);*n+=1;self.peak_flow=self.peak_flow.max(*n);
             self.known+=1;self.peak_known=self.peak_known.max(self.known);self.peak_flows=self.peak_flows.max(self.counts.len());
         }
         fn removed(&mut self,meta:WorkMeta){
+            if !self.active{return}
             let Some(k)=Self::key(meta)else{return};
             if let Some(n)=self.counts.get_mut(&k){
                 if *n!=0&&self.known!=0{
@@ -242,6 +257,7 @@ pub(crate) mod mailbox{
             Some(best)
         }
         fn consistent<T>(&self,udp:&VecDeque<Item<T>>)->bool{
+            if !self.active{return self.known==0&&self.counts.is_empty()&&self.invariant_errors==0}
             let mut observed=HashMap::new();
             for item in udp{if let Some(k)=Self::key(item.meta){*observed.entry(k).or_insert(0usize)+=1;}}
             self.known==observed.values().sum::<usize>()&&self.counts==observed&&self.invariant_errors==0
@@ -290,6 +306,7 @@ pub(crate) mod mailbox{
                 // authenticated TCP or an already sealed/committed record.
                 let state=&mut *s;
                 let udp=&mut state.ready[WorkClass::Elastic as usize];
+                if !udp.is_empty(){if let Some(sparse)=state.sparse.as_mut(){sparse.activate(udp);}}
                 if meta.class!=WorkClass::Elastic&&udp.len()>reserve.saturating_add(self.elastic_extra){
                     let alternate=state.sparse.as_mut().and_then(|sparse|sparse.protected_tail_victim(udp));
                     victim=if let Some(idx)=alternate{udp.remove(idx)}else{udp.pop_back()};
@@ -368,7 +385,8 @@ pub(crate) mod mailbox{
         }
         fn finish_pop(&self,s:&mut State<T>,class:WorkClass,item:Item<T>)->T{
             let i=class as usize;
-            if let Some(sparse)=s.sparse.as_mut(){sparse.removed(item.meta);}
+            let elastic_drained=class==WorkClass::Elastic&&s.ready[i].is_empty();
+            if let Some(sparse)=s.sparse.as_mut(){sparse.removed(item.meta);if elastic_drained{sparse.idle();}}
             if class==WorkClass::Elastic&&s.ready[i].is_empty(){self.elastic_ready.store(false,Ordering::Relaxed);}
             s.count-=1;s.served[i]+=1;s.turn.charge(item.meta);
             if let Some(hint)=&self.count_hint{hint.store(s.count,Ordering::Relaxed);}
@@ -489,9 +507,9 @@ pub(crate) mod mailbox{
             eprintln!("WBD_M0_WORK_CREDIT_STOP capacity={} peak={} admitted={:?} served={:?} refused={:?} udp_evicted={} pending={} work={:?}",
                 s.capacity+s.elastic_extra,q.peak,q.admitted,q.served,q.refused,q.evicted,q.count,q.turn.work());
             if let Some(sparse)=q.sparse.take(){
-                eprintln!("H3221_SPARSE_UDP_ADMISSION_STOP attempts={} sparse_evictions={} sparse_refused={} peak_known={} peak_flows={} peak_flow={} pending_known={} map_consistent={} invariant_errors={} max_bypass={} protected_sparse_tail={} protected_tail_max_bypass={}",
+                eprintln!("H3221_SPARSE_UDP_ADMISSION_STOP attempts={} sparse_evictions={} sparse_refused={} peak_known={} peak_flows={} peak_flow={} pending_known={} map_consistent={} invariant_errors={} max_bypass={} protected_sparse_tail={} protected_tail_max_bypass={} active={} activations={} activation_scanned={}",
                     sparse.attempts,sparse.sparse_evictions,sparse.sparse_refused,sparse.peak_known,sparse.peak_flows,sparse.peak_flow,sparse.known,
-                    sparse.consistent(&q.ready[WorkClass::Elastic as usize]),sparse.invariant_errors,sparse.max_bypass,sparse.protected_sparse_tail,sparse.protected_tail_max_bypass);
+                    sparse.consistent(&q.ready[WorkClass::Elastic as usize]),sparse.invariant_errors,sparse.max_bypass,sparse.protected_sparse_tail,sparse.protected_tail_max_bypass,sparse.active,sparse.activations,sparse.activation_scanned);
             }
             if s.priority{eprintln!("H3218_UPLINK_SHARED_PRIORITY_STOP scans={} pops={:?} max_bypass={}",q.priority_scans,q.priority_pops,q.priority_bypass_max);}
             if s.elastic_extra!=0{eprintln!("H3188_ELASTIC_RESERVE base={} extra={} peak_extra={} protected_offers={}",s.capacity,s.elastic_extra,q.elastic_extra_peak,q.elastic_extra_offers);}
@@ -614,7 +632,7 @@ pub(crate) mod mailbox{
             for i in 0..16{t.try_send(h3221_packet(7,i,1200)).unwrap();}
             t.try_send(h3221_packet(8,88,64)).unwrap();
             assert_eq!(r.try_recv().unwrap()[28],88);
-            assert_eq!(h3221_state(&r),(0,0,0,16,true));
+            assert_eq!(h3221_state(&r),(0,0,0,0,true));
             while r.try_recv().is_ok(){}
             for flow in 1..=7{for i in 0..8{t.try_send(h3221_packet(flow,i,1200)).unwrap();}}
             // Incoming already occupies eight; no candidate meets own+2,
@@ -623,6 +641,24 @@ pub(crate) mod mailbox{
             assert_eq!(h3221_state(&r),(0,1,0,56,true));
         }
 
+        #[test]
+        fn h3226_sparse_map_dormant_until_pressure_then_rebuilds_exactly(){
+            let (t,r)=channel_with_uplink_options(64,h3221_meta,false,0,false,true);
+            for _ in 0..2{
+                for i in 0..40{t.try_send(h3221_packet(1,i,1200)).unwrap();}
+                for i in 0..15{t.try_send(h3221_packet(2,i,1200)).unwrap();}
+                t.try_send(h3221_packet(90,90,64)).unwrap();
+                {let WorkRx::Work(owner)=&r else{panic!("mailbox")};let s=owner.state.lock().unwrap();
+                 let p=s.sparse.as_ref().unwrap();assert!(!p.active);assert_eq!(p.known,0);}
+                t.try_send(h3221_packet(91,91,64)).unwrap();
+                assert_eq!(h3221_state(&r).3,56);assert!(h3221_state(&r).4);
+                while r.try_recv().is_ok(){}
+                {let WorkRx::Work(owner)=&r else{panic!("mailbox")};let s=owner.state.lock().unwrap();
+                 let p=s.sparse.as_ref().unwrap();assert!(!p.active);assert_eq!(p.known,0);}
+            }
+            let WorkRx::Work(owner)=&r else{panic!("mailbox")};let s=owner.state.lock().unwrap();
+            let p=s.sparse.as_ref().unwrap();assert_eq!((p.activations,p.activation_scanned,p.sparse_evictions),(2,112,2));
+        }
         #[test]
         fn h3171_conditional_pop_preserves_nonmatching_selected_head(){
             let (t,r)=channel(128,meta);

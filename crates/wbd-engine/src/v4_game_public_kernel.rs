@@ -555,6 +555,7 @@ impl GameKernelOwner{
         let mut lane_openers=lane_openers.into_iter();
         let mtu=u16::try_from(inner_mtu).map_err(|_|())?;
         let logical=shared.attach_native_tcp(server,epoch,mtu,"game").map_err(|_|())?;
+        if let Some(ledger)=&logical.wire_ledger{for scope in &tx{scope.bind_wire_ledger(ledger.clone()).map_err(|_|())?;}}
         let native_ingress=(logical.middle_sender.as_ref().unwrap_or(&logical.sender).clone(),Arc::clone(&logical.wake));
         let epoch_clock=Instant::now();
         let lane_activity=Arc::new(GameLaneActivity::new(n,epoch_clock));
@@ -634,7 +635,10 @@ impl GameKernelOwner{
                     if let Some(a)=a4_seat.as_mut(){a.begin();}
                     if logical.is_active(generation){
                         if native_tcp.is_none(){
-                            if let Some(run)=logical.take(generation,mtu){
+                            if let Some(mut run)=logical.take(generation,mtu){
+                                // No Game budget yet: each delayed lane-copy and
+                                // parity liability needs a separately measured contract.
+                                run.owner.configure_linux_relay_gate(None);
                                 // Only an actual active Game owner, never a failed
                                 // cold candidate, releases any inherited Normal A4 role.
                                 if let Some(role)=tx_role.as_ref(){role.release_helper();}
@@ -1705,7 +1709,7 @@ impl GameKernelOwner{
             Arc::clone(&self.tx[slot])
         }else{
             let raw=flow.open_tx(&self.physical_ifname,self.physical_ifindex,
-                self.physical_generation,self.server).map_err(|_|())?;
+                self.physical_generation,self.server).map_err(|_|())?.with_wire_ledger(self.tx[slot].wire_ledger());
             if self.server{raw.configure_client_priority(self.qos_priority).map_err(|_|())?;}
             Arc::new(raw)
         };

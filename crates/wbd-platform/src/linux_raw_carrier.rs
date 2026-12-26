@@ -1069,6 +1069,52 @@ fn l4_owner_ethernet_route_tokens_and_mac(){
     assert_eq!(parse_ethernet_mac("02:00:00:00:00:01"),Ok([2,0,0,0,0,1]));
     assert!(parse_ethernet_mac("02:00:00:00:00").is_err());
 }
+/// Optional per-logical-session L3 TX ledger. An accepted copy is not
+/// evidence of remote delivery. A short/uncertain copy is charged separately
+/// at its full planned L3 length, never silently classed as accepted.
+#[derive(Default)]
+pub struct ScopedWireLedger{
+    accepted_packets:AtomicU64,accepted_bytes:AtomicU64,
+    uncertain_packets:AtomicU64,uncertain_bytes:AtomicU64,
+}
+impl ScopedWireLedger{
+    pub fn enabled()->Option<Arc<Self>>{
+        (std::env::var_os("WBD_H3227_WIRE_OBSERVE").as_deref()==Some(std::ffi::OsStr::new("1"))).then(||Arc::new(Self::default()))
+    }
+    fn accepted(&self,n:usize){self.accepted_packets.fetch_add(1,Ordering::Relaxed);self.accepted_bytes.fetch_add(n as u64,Ordering::Relaxed);}
+    fn uncertain(&self,n:usize){self.uncertain_packets.fetch_add(1,Ordering::Relaxed);self.uncertain_bytes.fetch_add(n as u64,Ordering::Relaxed);}
+    fn batch(&self,limit:usize,out:&TxBatchOutcome,mut len:impl FnMut(usize)->usize){
+        let prefix=out.accepted_prefix.min(limit);
+        let bytes=(0..prefix).map(&mut len).sum::<usize>();
+        self.accepted_packets.fetch_add(prefix as u64,Ordering::Relaxed);
+        self.accepted_bytes.fetch_add(bytes as u64,Ordering::Relaxed);
+        if let Some(i)=out.uncertain_index{if i>=prefix&&i<limit{self.uncertain(len(i));}}
+    }
+    pub fn snapshot(&self)->[u64;4]{
+        [self.accepted_packets.load(Ordering::Relaxed),self.accepted_bytes.load(Ordering::Relaxed),
+        self.uncertain_packets.load(Ordering::Relaxed),self.uncertain_bytes.load(Ordering::Relaxed)]
+    }
+    pub fn report(&self,carrier:&str,generation:u32){
+        let [packets,bytes,uncertain_packets,uncertain_bytes]=self.snapshot();
+        eprintln!("H3227_WIRE_STOP carrier={} generation={} accepted_packets={} accepted_l3_bytes={} uncertain_packets={} uncertain_l3_bytes={}",carrier,generation,packets,bytes,uncertain_packets,uncertain_bytes);
+    }
+}
+#[cfg(test)]
+#[test]
+fn h3227_wire_prefix_uncertain_and_shared_session(){
+    let ledger=Arc::new(ScopedWireLedger::default());
+    let next=ledger.clone();
+    let isolated=Arc::new(ScopedWireLedger::default());
+    isolated.accepted(999);
+    ledger.batch(4,&TxBatchOutcome{accepted_prefix:2,uncertain_index:Some(2),error:Some(TxError::IoFailed)},|i|100+i);
+    next.accepted(60);
+    next.batch(2,&TxBatchOutcome::copied_all(2),|i|200+i);
+    assert_eq!(ledger.snapshot(),[5,662,1,102]);
+    next.batch(4,&TxBatchOutcome{accepted_prefix:0,uncertain_index:None,error:Some(TxError::IoFailed)},|_|panic!("not copied"));
+    assert_eq!(ledger.snapshot(),[5,662,1,102]);
+    assert_eq!(isolated.snapshot(),[1,999,0,0]);
+}
+
 pub struct ScopedRawIpv4Tx {
     fd:Option<OwnedFd>,
     ifindex:u32,
@@ -1083,6 +1129,7 @@ pub struct ScopedRawIpv4Tx {
     game_fault_reported:AtomicBool,
     xsk_tx:Option<Mutex<XskEndpoint>>,
     raw_ipv6_route:Option<(Ipv6Addr,Ipv6Addr)>,
+    wire_ledger:OnceLock<Arc<ScopedWireLedger>>,
 }
 impl ScopedRawIpv4Tx {
     /// Open only after authenticated Go V4 Detach/Commit in the SAME
@@ -1149,7 +1196,7 @@ impl ScopedRawIpv4Tx {
         Ok(Self{
             fd,ifindex:actual,ifname:ifname.to_owned(),generation,
             mtu:observed.kernel_mtu as usize,budget,stopped:AtomicBool::new(false),
-            borrow:BorrowFence::default(),serialize:Mutex::new(()),txtime_submitted:AtomicBool::new(false),game_fault_reported:AtomicBool::new(false),xsk_tx,raw_ipv6_route
+            borrow:BorrowFence::default(),serialize:Mutex::new(()),txtime_submitted:AtomicBool::new(false),game_fault_reported:AtomicBool::new(false),xsk_tx,raw_ipv6_route,wire_ledger:OnceLock::new()
         })
     }
     /// Actual per-owner L4 egress; no process-level MAC/peer configuration.
@@ -1159,6 +1206,20 @@ impl ScopedRawIpv4Tx {
     }
     pub fn open_l4_ipv6(ifname:&str,ifindex:u32,generation:u32,source:Ipv6Addr,peer:Ipv6Addr)->Result<Self,RawTxError>{
         Self::open_selected(ifname,ifindex,generation,Some((source.into(),peer.into())),None)
+    }
+    pub fn with_wire_ledger(self,ledger:Option<Arc<ScopedWireLedger>>)->Self{if let Some(l)=ledger{self.bind_wire_ledger(l).expect("new scope");}self}
+    pub fn bind_wire_ledger(&self,ledger:Arc<ScopedWireLedger>)->Result<(),RawTxError>{
+        if let Some(old)=self.wire_ledger.get(){return if Arc::ptr_eq(old,&ledger){Ok(())}else{Err(RawTxError::InvalidScope)}}
+        self.wire_ledger.set(ledger).map_err(|_|RawTxError::InvalidScope)
+    }
+    pub fn wire_ledger(&self)->Option<Arc<ScopedWireLedger>>{self.wire_ledger.get().cloned()}
+    fn note_wire_batch<H:FrozenRecordHandle>(&self,records:&[H],sizes:&[usize],limit:usize,out:&TxBatchOutcome){
+        if let Some(l)=self.wire_ledger.get(){
+            l.batch(limit,out,|i|sizes[i]+wbd_types::buffer_contract::driver_read(&records[i]).wire.len());
+        }
+    }
+    fn note_wire_one(&self,planned:usize,actual:usize){
+        if let Some(l)=self.wire_ledger.get(){if planned==actual{l.accepted(planned)}else{l.uncertain(planned)}}
     }
     fn raw_fd(&self)->i32{self.fd.as_ref().expect("RAW probe owner").as_raw_fd()}
     pub fn uses_l4(&self)->bool{self.xsk_tx.is_some()}
@@ -1354,7 +1415,7 @@ impl ScopedRawIpv4Tx {
             packet[16..20]!=tuple.dst_ip[..]{
             return Err(RawTxError::InvalidPacket)
         }
-        if let Some(xsk)=&self.xsk_tx{return xsk.lock().unwrap().submit_packet(dest_ip.into(),packet)}
+        if let Some(xsk)=&self.xsk_tx{let result=xsk.lock().unwrap().submit_packet(dest_ip.into(),packet);if let Ok(n)=result{self.note_wire_one(packet.len(),n);}return result}
         let dest=[tuple.dst_ip[0],tuple.dst_ip[1],tuple.dst_ip[2],tuple.dst_ip[3]];
         let addr=SockAddrIn{
             family:AF_INET as u16,port:0,
@@ -1367,6 +1428,7 @@ impl ScopedRawIpv4Tx {
             std::mem::size_of::<SockAddrIn>() as u32)};
         if n<0 {
             let e=errno();
+            if e==4{if let Some(l)=self.wire_ledger.get(){l.uncertain(packet.len());}}
             if matches!(e,90|19|100|101|113){
                 let recover=game&&matches!(e,100|101|113);
                 if game&&!self.game_fault_reported.swap(true,Ordering::Relaxed){
@@ -1376,6 +1438,7 @@ impl ScopedRawIpv4Tx {
             }
             return Err(RawTxError::Kernel(e))
         }
+        self.note_wire_one(packet.len(),n as usize);
         if n as usize!=packet.len(){self.budget.invalidate();return Err(RawTxError::ShortSend)}
         Ok(n as usize)
     }
@@ -2180,6 +2243,7 @@ impl ScopedRawIpv4Tx {
                 raw_headers,raw_sizes,records,txtimes);
             stage.finish(out.outcome.accepted_prefix);out
         };
+        self.note_wire_batch(records,&sizes,limit,&result.outcome);
         if txtimes.is_some()&&result.outcome.accepted_prefix>0{self.txtime_submitted.store(true,Ordering::Release);}
         self.finish_scoped_batch(generation,tuple,limit,game,fec,&result);
         result
@@ -2290,8 +2354,11 @@ pub fn send_game_same_ring_group<H:FrozenRecordHandle>(
     let report=ring.publish(total,total);
     drop(ring);
     drop(endpoints);
+    let mut offset=0;
     let reports=std::array::from_fn(|i|lanes[i].as_ref().map(|l|{
         let out=game_group_lane_report(l.records.len(),report.signal);
+        l.raw.note_wire_batch(l.records,&sizes[offset..],l.records.len(),&out.outcome);
+        offset+=l.records.len();
         l.raw.finish_scoped_batch(l.generation,l.tuple,l.records.len(),true,false,&out);
         out
     }));
@@ -2336,14 +2403,15 @@ impl ScopedRawIpv4Tx {
         let packet=ipv4_tcp::build_presentation_ack_sack(
             tuple,seq32,ack32,43,PacketPersona::Legacy,mtu,sacks,&mut wire
         ).map_err(|_|RawTxError::PacketExceedsBudget)?;
-        if let Some(xsk)=&self.xsk_tx{return xsk.lock().unwrap().submit_packet(dest.into(),packet)}
+        if let Some(xsk)=&self.xsk_tx{let result=xsk.lock().unwrap().submit_packet(dest.into(),packet);if let Ok(n)=result{self.note_wire_one(packet.len(),n);}return result}
         let addr=SockAddrIn{family:AF_INET as u16,port:0,
             ip_be:u32::from_ne_bytes(tuple.dst_ip.try_into()
                 .map_err(|_|RawTxError::InvalidPacket)?),zero:[0;8]};
         let n=unsafe{sendto(self.raw_fd(),packet.as_ptr().cast(),packet.len(),
             MSG_DONTWAIT,(&addr as *const SockAddrIn).cast(),
             std::mem::size_of::<SockAddrIn>() as u32)};
-        if n<0{return Err(RawTxError::Kernel(errno()))}
+        if n<0{let e=errno();if e==4{if let Some(l)=self.wire_ledger.get(){l.uncertain(packet.len());}}return Err(RawTxError::Kernel(e))}
+        self.note_wire_one(packet.len(),n as usize);
         if n as usize!=packet.len(){return Err(RawTxError::ShortSend)}
         Ok(n as usize)
     }
@@ -2509,6 +2577,7 @@ impl ScopedRawIpv4Tx {
             let target=std::net::SocketAddrV6::new(dest,0,0,SockAddrIn6::raw(dest,self.ifindex).scope);
             linux_batch::submit_scatter_fd(self.raw_fd(),target,&headers,&sizes,records,None)
         };
+        self.note_wire_batch(records,&sizes,limit,&result.outcome);
         if result.signal.invalidates_path(){
             if result.signal==KernelSendSignal::RouteUnavailable{self.budget.require_same_scope_reobservation()}else{self.budget.invalidate()}
         }
@@ -2526,17 +2595,21 @@ impl ScopedRawIpv4Tx {
         let mut wire=[0u8;ipv6_tcp::MAX_HEADER_LEN];
         let packet=ipv6_tcp::build_presentation_ack_sack(tuple,seq32,ack32,PacketPersona::Legacy,mtu,sacks,&mut wire).map_err(|_|RawTxError::PacketExceedsBudget)?;
         if let Some(xsk)=&self.xsk_tx{
-            return xsk.lock().unwrap().submit_packet(dest.into(),packet)
+            let result=xsk.lock().unwrap().submit_packet(dest.into(),packet);
+            if let Ok(n)=result{self.note_wire_one(packet.len(),n);}
+            return result
         }
         let target=SockAddrIn6::raw(dest,self.ifindex);
         let n=unsafe{sendto(self.raw_fd(),packet.as_ptr().cast(),packet.len(),MSG_DONTWAIT,
             (&target as *const SockAddrIn6).cast(),std::mem::size_of::<SockAddrIn6>() as u32)};
         if n<0{
             let e=errno();
+            if e==4{if let Some(l)=self.wire_ledger.get(){l.uncertain(packet.len());}}
             if matches!(e,100|101|113){self.budget.require_same_scope_reobservation()}
             else if matches!(e,90|19){self.budget.invalidate()}
             return Err(RawTxError::Kernel(e))
         }
+        self.note_wire_one(packet.len(),n as usize);
         if n as usize!=packet.len(){self.budget.invalidate();return Err(RawTxError::ShortSend)}
         Ok(n as usize)
     }
@@ -2589,4 +2662,54 @@ fn ipv6_exact_filter_checks_each_address_word_and_both_ports(){
     assert_eq!(f[0].k,6);assert_eq!(f[1].k,6);
     for i in (1..22).step_by(2){assert_eq!(i+1+usize::from(f[i].jf),23);}
     assert_eq!(f[18].k,40);assert_eq!(f[19].k,1234);assert_eq!(f[20].k,42);assert_eq!(f[21].k,443);assert_eq!(f[22].k,u32::MAX);assert_eq!(f[23].k,0);
+}
+
+#[cfg(test)]
+#[test]
+#[ignore = "requires isolated H3227 synthetic veth peer; workflow runs in dedicated netns"]
+fn h3227_actual_veth_l3_ledger(){
+    use wbd_types::{BufferKey,LaneKey,TunnelKey,RecordPn,SeqOffset};
+    use wbd_types::buffer_contract::{BufferOrigin,FrozenMetadata};
+    #[derive(Clone)]
+    struct TestRecord(Vec<u8>);
+    impl FrozenRecordHandle for TestRecord{
+        fn origin(&self)->BufferOrigin{BufferOrigin{owner_arena:1,key:BufferKey{slot:1,generation:1}}}
+        fn metadata(&self)->FrozenMetadata{FrozenMetadata{lane:LaneKey{tunnel:TunnelKey{slot:1,generation:1},slot:1,generation:1},seq:SeqOffset(7),pn:RecordPn(8),carrier_snapshot:1}}
+        fn bytes(&self)->&[u8]{&self.0}
+    }
+    assert_eq!(std::env::var("WBD_H3227_TEST").as_deref(),Ok("1"));
+    let dev="h3227tx0";let index=interface_index(dev).unwrap();
+    let ledger=Arc::new(ScopedWireLedger::default());
+    let local=[192,0,2,1];let peer=[192,0,2,2];
+    let tuple=|port|Ipv4Tuple{src_ip:&local,dst_ip:&peer,src_port:port,dst_port:443};
+    let p=Presentation{ack32:24,advertised_window:4096,ip_id:23,persona:PacketPersona::Legacy};
+    let records=[TestRecord(vec![0x42;100]),TestRecord(vec![0x43;700])];
+    let raw=ScopedRawIpv4Tx::open(dev,index,1).unwrap().with_wire_ledger(Some(ledger.clone()));
+    assert_eq!(raw.send_one(1,&records[0],tuple(40801),p),Ok(140));
+    assert_eq!(raw.send_kernel_multimsg(1,&records,tuple(40801),&[p,p]).outcome.accepted_prefix,2);
+    assert_eq!(raw.send_presentation_ack_sack(1,tuple(40801),7,24,&[]),Ok(40));
+    let a=ScopedRawIpv4Tx::open_l4(dev,index,1,local.into(),peer.into()).unwrap().with_wire_ledger(Some(ledger.clone()));
+    let b=ScopedRawIpv4Tx::open_l4(dev,index,2,local.into(),peer.into()).unwrap().with_wire_ledger(Some(ledger.clone()));
+    assert_eq!(a.send_one(1,&records[0],tuple(40802),p),Ok(140));
+    assert_eq!(a.send_kernel_multimsg(1,&records,tuple(40802),&[p,p]).outcome.accepted_prefix,2);
+    assert_eq!(a.send_presentation_ack_sack(1,tuple(40802),7,24,&[]),Ok(40));
+    let group_presentations=[p];
+    let lanes=[Some(GameRingLane{raw:&a,generation:1,records:&records[..1],tuple:tuple(40803),presentations:&group_presentations}),
+       Some(GameRingLane{raw:&b,generation:2,records:&records[1..],tuple:tuple(40804),presentations:&group_presentations}),None,None];
+    let group=send_game_same_ring_group(&lanes).expect("real grouped publish");
+    assert_eq!(group.lanes[0].as_ref().unwrap().outcome.accepted_prefix,1);
+    assert_eq!(group.lanes[1].as_ref().unwrap().outcome.accepted_prefix,1);
+    let local6:Ipv6Addr="2001:db8:3227::1".parse().unwrap();let peer6:Ipv6Addr="2001:db8:3227::2".parse().unwrap();
+    let local6_bytes=local6.octets();let peer6_bytes=peer6.octets();
+    let t6=Ipv6Tuple{src_ip:&local6_bytes,dst_ip:&peer6_bytes,src_port:40805,dst_port:443};
+    let six=ScopedRawIpv4Tx::open_l4_ipv6(dev,index,3,local6,peer6).unwrap().with_wire_ledger(Some(ledger.clone()));
+    assert_eq!(six.send_kernel_multimsg_ipv6(3,&records,t6,&[p,p]).outcome.accepted_prefix,2);
+    assert_eq!(six.send_presentation_ack_sack_ipv6(3,t6,7,24,&[]),Ok(60));
+    let raw6=ScopedRawIpv4Tx::open_android_raw_ipv6(dev,index,4,local6,peer6).unwrap().with_wire_ledger(Some(ledger.clone()));
+    assert_eq!(raw6.send_kernel_multimsg_ipv6(4,&records,t6,&[p,p]).outcome.accepted_prefix,2);
+    assert_eq!(raw6.send_presentation_ack_sack_ipv6(4,t6,7,24,&[]),Ok(60));
+    for scope in [&raw,&a,&b,&six,&raw6]{scope.begin_stop();assert!(scope.stop_until(Instant::now()+Duration::from_secs(2))==StopResult::Drained);}
+    // 4+4+2+3+3 frames, exact L3 lengths; no uncertain witness.
+    assert_eq!(ledger.snapshot(),[16,4960,0,0]);
+    ledger.report("veth-fixture",1);
 }
