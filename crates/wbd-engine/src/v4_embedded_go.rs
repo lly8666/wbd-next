@@ -2956,6 +2956,8 @@ fn stop(handle:u64)->i32{
     if !drained{
         e.phase=PH_STOPPING;return STOP_INCOMPLETE
     }
+    #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+    if let Some(ledger)=e.raw_tx.as_ref().and_then(|raw|raw.wire_ledger()){ledger.report("normal",e.generation);}
     if e.qos_small||e.qos_ready_turns!=0{
         let line=format!("WBD_CLIENT_QOS_READY_STOP server={} generation={} small={} reordered_turns={}\n",
             e.server_side,e.generation,e.qos_small,e.qos_ready_turns);
@@ -8261,7 +8263,8 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
             );
             if must_reopen{
                 let old=e.raw_tx.as_ref().ok_or(BAD_STAGE)?;
-                let fresh=flow.open_tx(ifname,ifindex,e.generation,e.server_side).map_err(|_|INVALID)?;
+                let fresh=flow.open_tx(ifname,ifindex,e.generation,e.server_side).map_err(|_|INVALID)?
+                    .with_wire_ledger(old.wire_ledger());
                 if e.server_side{fresh.configure_client_priority(e.qos_priority).map_err(|_|INVALID)?;}
                 // One unique active TX loop: no asynchronous kernel data
                 // loan may remain when the old FD is retired. Failure keeps
@@ -9528,7 +9531,8 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
         let Ok(observed)=wbd_platform::linux_packet_preflight::observe_interface_mtu(
             &ifname,ifindex) else{return INVALID};
         e.raw_tx_lease_mtu=observed.kernel_mtu;
-        e.raw_tx=Some(Arc::new(tx));
+        let wire_ledger=if e.server_side{None}else{wbd_platform::linux_raw_carrier::ScopedWireLedger::enabled()};
+        e.raw_tx=Some(Arc::new(tx.with_wire_ledger(wire_ledger)));
     }
     if e.raw_tx_lease_mtu==0{return BAD_STAGE}
     let qos_carrier=e.raw_tx.as_ref().unwrap();
