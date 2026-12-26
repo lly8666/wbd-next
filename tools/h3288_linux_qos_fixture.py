@@ -594,7 +594,7 @@ def runner(root,out,product,built,mode,condition,variant):
         for t in log_threads:t.join(timeout=3)
         secret.cleanup()
 
-        markers=("H3288_","H3271_MIDDLE_ADMISSION","H3221_SPARSE_UDP_ADMISSION","H3188_ELASTIC_RESERVE","WORK_MAILBOX","WORK_CREDIT","WORK_SOURCE","WORK_QUEUE","WBD_CLIENT_QOS","WBD_DUAL_RUST_TCP_OWNER","V4_PUBLIC_SHARED_TUN_STOP","V4_PUBLIC_MULTI_NATIVE_STOP_DRAINED","FEC_PRODUCT","FEC_EFFECTIVE","FEC2_READBACK","FEC_RECOVERY","M4_","RAW_STALL")
+        markers=("H3288_","H3271_MIDDLE_ADMISSION","H3221_SPARSE_UDP_ADMISSION","H3188_ELASTIC_RESERVE","WORK_MAILBOX","WORK_CREDIT","WORK_SOURCE","WORK_QUEUE","WBD_CLIENT_QOS","WBD_DUAL_RUST_TCP_OWNER","V4_PUBLIC_SHARED_TUN_STOP","V4_PUBLIC_MULTI_NATIVE_STOP_DRAINED","FEC_PRODUCT","FEC_EFFECTIVE","FEC2_READBACK","FEC_RECOVERY","FIXED_REPAIR_STOP","M4_","RAW_STALL")
         r["native_receipts"]={role:[l for l in log(role).splitlines() if any(k in l for k in markers)] for role in ("server","client")}
         phase_samples=[json.loads(l) for l in read(out/"samples.jsonl").splitlines() if l]
         q=r["cycles"][0] if len(r["cycles"])==1 else {}
@@ -625,7 +625,15 @@ def runner(root,out,product,built,mode,condition,variant):
             else:
                 ae=not any("enabled=1" in l for l in astart+astop)
                 be=not (bstart or bstop)
-            r["qos_witness"][role]={"applied":applied,"qos_exact":any(expect in l for l in applied),"a_state_exact":ae,"b_state_exact":be,
+            fec_lines=[l for l in rows if "WBD_FEC_PRODUCT_PRESSURE mode=normal" in l]
+            fec_exact=(any("profile=6" in l and "policy=FillFairGraded" in l for l in fec_lines) if mode=="fixed" else not any("profile=6" in l for l in fec_lines))
+            counters={}
+            for key,ls in (("a",astop),("b",bstop)):
+                counters[key]={}
+                for l in ls:
+                    for k,v in re.findall(r"\b(plans|consumed|priority_work|ordinary_work|forced_ordinary|tiny_backlog_ordinary|barriers|partial_plans|fallback_turns|activations|scans|strict_evicted|strict_protected)=(\d+)",l):
+                        counters[key][k]=counters[key].get(k,0)+int(v)
+            r["qos_witness"][role]={"applied":applied,"qos_exact":any(expect in l for l in applied),"a_state_exact":ae,"b_state_exact":be,"fec_exact":fec_exact,"mechanism_counters":counters,
                 "a_rows":[l for l in rows if "H3288" in l and ("READY_QOS" in l or "STRICT_READY" in l or "QOS_READY" in l)],
                 "b_rows":[l for l in rows if "H3288_STRICT_INGRESS_" in l],
                 "no_probes":"WBD_M0_TCP_INFO " not in text and "WBD_M0_TCP_PROBE_COST" not in text,
@@ -635,8 +643,9 @@ def runner(root,out,product,built,mode,condition,variant):
         integrity=bool(q) and all(f["exact"] and f["bytes"]>0 for f in q["flows"])
         business=bool(q) and all(v["received"]>0 and v["accepted"]>0 for v in q["udp"].values()) and all(v in (0,1) if k=="ping-load" else v==0 for k,v in q["app_returncodes"].items()) and (r["cold_warmup_ping"].get("received") or 0)>0 and (r["post_idle_warmup_ping"].get("received") or 0)>0
         closure=len(r["stop"])==2 and all(v==0 for v in r["stop"].values()) and len(r["tun_removed"])==2 and all(r["tun_removed"].values()) and len(r["ns_cleanup"])==4 and all(r["ns_cleanup"].values())
-        endpoints=all(x["qos_exact"] and x["a_state_exact"] and x["b_state_exact"] and x["no_probes"] and x["owner_start"]==x["owner_stop"]==1 for x in r["qos_witness"].values())
+        endpoints=all(x["qos_exact"] and x["a_state_exact"] and x["b_state_exact"] and x["fec_exact"] and x["no_probes"] and x["owner_start"]==x["owner_stop"]==1 for x in r["qos_witness"].values())
         r["business_qualification"]=bool(integrity and business and closure and endpoints and r["sample_qualification"] and r["sender_singlecore_qualified"] and not r["errors"] and r.get("phase")=="complete")
+        r["mechanism_qualified"]={role:{"a":("ACTIVE" if w["mechanism_counters"]["a"].get("priority_work",0)>0 else "NOT_CONTENDED_OR_DISABLED"),"b":("PRESSURE_OBSERVED" if w["mechanism_counters"]["b"].get("activations",0)>0 else "NOT_CONTENDED_OR_DISABLED")} for role,w in r["qos_witness"].items()}
         r["load_qualification"]={label:{"offer_qualified":u["offer_qualified"],"receiver_socket_drops":u["receiver_socket_drops"],"minimum_midwindow_offer_pct":(100*min(u["tx_by_s"][5:LOAD_S-5])/u["pps"] if u["kind"]=="bulk" else None)} for label,u in q.get("udp",{}).items()}
         r["qualification"]=r["business_qualification"]
         save(out/"receipt.json",r)
