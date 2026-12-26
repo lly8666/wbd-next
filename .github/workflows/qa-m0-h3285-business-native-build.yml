@@ -8,7 +8,7 @@ permissions:
   contents: read
   actions: read
 env:
-  PRODUCT_SOURCE: UNSET_UNTIL_FROZEN
+  PRODUCT_SOURCE: 4cf2d1d3e55f898922994fb534f79262e29547f9
 jobs:
   linux-x64-peer:
     if: contains(github.event.head_commit.message, '[h3285-business-build]')
