@@ -247,6 +247,13 @@ h3218_weak_qos=(os.name=="nt" and os.environ.get("GITHUB_ACTIONS")=="true" and
     os.environ.get("GITHUB_SHA") in ("2cb0534bb08e278fbe0b8ba8c1168a009f37d845","5affa3e3e91bf5fa45dcee38d70bdc833854957d","06cdcb753ba84a7c8ac528e65808c618f9214468") and
     os.environ.get("WIN_PRODUCT_SOURCE")==os.environ.get("GITHUB_SHA") and
     os.environ.get("LINUX_BINARY_SRC")==os.environ.get("GITHUB_SHA") and not (p029_gui or h2962_gui))
+h3218_weak_qos=h3218_weak_qos or (os.name=="nt" and os.environ.get("GITHUB_ACTIONS")=="true" and
+    os.environ.get("GITHUB_REF")=="refs/heads/experiment/h3224-win-return" and
+    os.environ.get("GITHUB_WORKFLOW")=="H3224 Windows Normal routed ICMP return diagnosis" and
+    os.environ.get("WBD_H3217_WEAK_UP")=="1" and os.environ.get("WBD_WL_PUBLIC_MODE")=="fixed" and
+    os.environ.get("GITHUB_SHA")=="5ed6414a805360e7a57038cac2e85a776b032e12" and
+    os.environ.get("WIN_PRODUCT_SOURCE")==os.environ.get("GITHUB_SHA") and
+    os.environ.get("LINUX_BINARY_SRC")==os.environ.get("GITHUB_SHA") and not (p029_gui or h2962_gui))
 if windows_qos and not h3218_weak_qos and (os.name!="nt" or os.environ.get("GITHUB_ACTIONS")!="true" or not outer_smoke or
     os.environ.get("GITHUB_REF")!="refs/heads/experiment/m0-dual-rust-tcp" or p029_gui or h2962_gui):
  raise RuntimeError("native Windows QoS is limited to the source-locked original CLI/WinForms qualification fixture")
@@ -934,6 +941,7 @@ try:
  # per *actual* source port, before tuple/AEAD. No unfiltered RX fallback,
  # no debug packet capture or new product thread in release defaults.
  server_rx_diag=" WBD_PLAN028_EXTERNAL_STAGE_DIAG=1" if p029_server_rx_diag else ""
+ if os.environ.get("WBD_H3224_ICMP_TRACE")=="1":server_rx_diag+=" WBD_H3224_ICMP_TRACE=1"
  if h2975_capture is not None:server_rx_diag+=" WBD_H2968_TRACE_DIR=\'"+unix(h2975_capture.out/"server")+"\'"
  if os.environ.get("WBD_H2929_DEFAULT_RECOVERY")=="1":
   server_rx_diag+=" WBD_M0_ACK_PROBE=2"
