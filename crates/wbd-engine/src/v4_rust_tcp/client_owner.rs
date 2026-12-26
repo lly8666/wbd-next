@@ -36,10 +36,12 @@ pub(crate) struct ClientOwner{
     probe_next:Option<Instant>,probe_port:Option<u16>,parity:bool,align_plain_syn:bool,
     private_peer:PrivatePeerTcp,
     uplink_relay_credit:Option<usize>,
+    h3231_local_recv_cap:Option<usize>,
 }
 impl ClientOwner{
     pub(crate) fn new(local_mtu:u16,middle_mtu:u16)->Self{
-        Self{local_mtu,middle_mtu,next_id:1,uplink_relay_credit:None,align_plain_syn:false,private_peer:PrivatePeerTcp::default(),keys:HashMap::new(),flows:HashMap::new(),
+        Self{local_mtu,middle_mtu,next_id:1,uplink_relay_credit:None,
+            h3231_local_recv_cap:(std::env::var_os("WBD_H3231_LOCAL_RECV_KIB").as_deref()==Some(std::ffi::OsStr::new("512"))).then_some(512*1024),align_plain_syn:false,private_peer:PrivatePeerTcp::default(),keys:HashMap::new(),flows:HashMap::new(),
             deadlines:BTreeSet::new(),parse_scratch:Segment::default(),
             local_in:Default::default(),local_out:Default::default(),middle_in:Default::default(),middle_out:Default::default(),
             probe_next:std::env::var_os("WBD_M0_ACK_PROBE").map(|_|Instant::now()),
@@ -94,7 +96,12 @@ impl ClientOwner{
             let f=&mut self.flows.get_mut(&id).unwrap().flow;
             out=f.on_local_limited(&p,&mut self.uplink_relay_credit)?;self.refresh(id)?;
         }else if p.initial_syn(){
-            let (f,o)=ClientFlow::open_with_local_mss_alignment(&p,self.local_mtu,self.middle_mtu,self.align_plain_syn)?;
+            // Some(0) is a live manual gate as well. The cap is immutable
+            // for this new connection; neither later gate changes nor
+            // rotations shrink a window already offered to the application.
+            let recv_cap=self.h3231_local_recv_cap.filter(|_|self.uplink_relay_credit.is_some());
+            let (f,o)=ClientFlow::open_with_local_recv_cap(&p,self.local_mtu,self.middle_mtu,self.align_plain_syn,recv_cap)?;
+            if let Some(bytes)=recv_cap{eprintln!("H3231_LOCAL_RECV_START kib={}",bytes/1024);}
             self.insert(p.tuple,f)?;out=o;
         }else if !p.segment.has_flag(flags::RST){
             if self.parity{crate::v4_rust_tcp::probe_record!("WBD_M0_TCP_RESET_NO_FLOW leg=local tuple={:?} flags={} seq={} ack={}",v0=p.tuple,v1=p.segment.flags,v2=p.segment.seq,v3=p.segment.ack);}
@@ -309,6 +316,41 @@ mod tests{
         assert_eq!(ready.len(),1);
         let delivered:Vec<_>=out.local.iter().flat_map(|p|Packet::parse(p).unwrap().unwrap().segment.payload).collect();
         assert_eq!(delivered,bytes);
+    }
+    #[test]
+    fn h3231_only_new_gated_local_leg_changes_buffer_and_scale(){
+        use super::super::pktkit::vtcp::{Conn,ConnConfig};
+        let mut owner=ClientOwner::new(1300,1300);
+        owner.h3231_local_recv_cap=Some(512*1024);
+        let make=|port:u16|{
+            let tuple=Tuple{src:SocketAddrV4::new(Ipv4Addr::new(10,66,0,2),port),dst:"192.0.2.1:443".parse().unwrap()};
+            let mut app=Conn::new(ConnConfig{local_port:port,remote_port:443,mss:1200,pacing:false,..ConnConfig::default()});
+            ipv4::encode(tuple,app.connect().remove(0),IpEcn::NOT_ECT,1300).unwrap()
+        };
+        let first=owner.local(&make(40001)).unwrap().unwrap();
+        let old=owner.flows.get(&1).unwrap().flow.buffer_sizes();
+        assert_eq!(old.0,1<<20);
+        owner.set_uplink_relay_credit(Some(0));
+        let second=owner.local(&make(40002)).unwrap().unwrap();
+        let new=owner.flows.get(&2).unwrap().flow.buffer_sizes();
+        assert_eq!(new,(512*1024,old.1,old.2,old.3));
+        assert_eq!(owner.flows.get(&1).unwrap().flow.buffer_sizes(),old);
+        let parse=|wire:&[u8]|Packet::parse(wire).unwrap().unwrap();
+        let a=parse(&first.local[0]);let b=parse(&second.local[0]);
+        assert_eq!(a.segment.window,b.segment.window);assert_eq!(b.segment.window,65535);
+        let t=parse(&first.tunnel[0]);let u=parse(&second.tunnel[0]);
+        // Middle offers exactly the original window and TCP option shape.
+        assert_eq!(t.segment.window,u.segment.window);
+        assert_eq!(super::super::pktkit::vtcp::options::get_wscale(&t.segment.options),super::super::pktkit::vtcp::options::get_wscale(&u.segment.options));
+        assert_eq!(super::super::pktkit::vtcp::options::get_wscale(&b.segment.options),Some(4));
+        owner.set_uplink_relay_credit(None);
+        owner.local(&make(40003)).unwrap().unwrap();
+        assert_eq!(owner.flows.get(&3).unwrap().flow.buffer_sizes(),old);
+        assert_eq!(owner.flows.get(&2).unwrap().flow.buffer_sizes(),new);
+        owner.h3231_local_recv_cap=None;
+        owner.set_uplink_relay_credit(Some(0));
+        owner.local(&make(40004)).unwrap().unwrap();
+        assert_eq!(owner.flows.get(&4).unwrap().flow.buffer_sizes(),old);
     }
     #[test]
     fn common_client_splits_syn_and_owns_both_sequence_spaces(){
