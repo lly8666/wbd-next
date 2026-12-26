@@ -72,14 +72,16 @@ def main():
         if pair["qualified"]:
             comparable=all(min(off[k]["sent"],on[k]["sent"])>=.9*max(off[k]["sent"],on[k]["sent"]) for k in ("voice","bulk"))
             continuous=min(off["tcp_positive_bins"],on["tcp_positive_bins"])>=45
-            pair.update(offer_comparable=comparable,tcp_continuous_45s=continuous,pressure_baseline=off["voice"]["loss_pct"]>0.5,
+            steady_offers=all(sum(n>=target for n in arm[k]["tx_bins"])>=45 for arm in (off,on) for k,target in (("voice",80),("bulk",2800)))
+            jitter_comparable=all(abs(off[k]["late_over_10ms"]/off[k]["sent"]-on[k]["late_over_10ms"]/on[k]["sent"])<=limit for k,limit in (("voice",.10),("bulk",.20)))
+            pair.update(offer_comparable=comparable,offer_steady_45s=steady_offers,offer_late_fraction_comparable=jitter_comparable,tcp_continuous_45s=continuous,pressure_baseline=off["voice"]["loss_pct"]>0.5,
                         tcp_mbps=[off["tcp_mbps"],on["tcp_mbps"]],voice_loss_pct=[off["voice"]["loss_pct"],on["voice"]["loss_pct"]],
                         voice_echo_p99_ms=[off["voice"]["echo_rtt_ms"]["99"],on["voice"]["echo_rtt_ms"]["99"]],
                         bulk_loss_pct=[off["bulk"]["loss_pct"],on["bulk"]["loss_pct"]])
             pair["qualified"] &= comparable
             pair["effect_classification"]=("UNQUALIFIED" if not comparable else
                 "HEALTHY_BASELINE_NO_LOSS_IMPROVEMENT_CLAIM" if not pair["pressure_baseline"] else
-                "ACTUAL_ACTIVE_PRESSURE_COMPARISON" if continuous and on["status"]=="D1_ACTIVE" else "NO_STEADY_ACTIVE_PRESSURE_WITNESS")
+                "ACTUAL_ACTIVE_PRESSURE_COMPARISON" if continuous and steady_offers and jitter_comparable and on["status"]=="D1_ACTIVE" else "NO_STEADY_ACTIVE_PRESSURE_WITNESS")
         pairs.append(pair);print("H3289_ANDROID_QOS_PAIR",json.dumps(pair),flush=True)
     (root/"h3289-android-qos-verdict.json").write_text(json.dumps(dict(rows=rows,pairs=pairs),indent=2))
     if not all(x["qualified"] for x in pairs):sys.exit(1)
