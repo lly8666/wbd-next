@@ -1,5 +1,4 @@
-name: H3283 A5 Linux glibc allocator attribution
-# Fix inherited fixture Python syntax and namespace identity cleanup before any native work.
+name: H3283 A5 Linux weak glibc allocator attribution
 on:
   push:
     branches: [experiment/h3283-glibc-memory-census]
@@ -20,7 +19,7 @@ jobs:
         arch: [x86_64]
         mode: [fixed]
     runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
-    timeout-minutes: 22
+    timeout-minutes: 25
     env:
       ARCH: ${{ matrix.arch }}
       MODE: ${{ matrix.mode }}
@@ -50,8 +49,8 @@ jobs:
           (cd peer && sha256sum -c SHA256SUMS)
           jq -e --arg sha "$BINARY_SOURCE" --arg a "$ARCH" '.source_sha==$sha and .architecture==$a and .rust_native_fec_acceleration==true' peer/manifest.json
           cp peer/{manifest.json,SHA256SUMS} evidence/
-          python3 -m py_compile tools/h3283_a5_memory.py
-          gcc -O2 -shared -fPIC -pthread -Wall -Wextra tools/h3283_malloc_census.c -o census.so
+          python3 -m py_compile tools/h3283_a5_weak_memory.py
+          gcc -O2 -shared -fPIC -pthread -Wall -Wextra tools/h3283_malloc_weak_census.c -o census.so
           ldd peer/wbd-v4-server > evidence/ldd-server.txt
           ldd peer/wbd-v4-client > evidence/ldd-client.txt
           ldd --version > evidence/glibc.txt
@@ -66,7 +65,7 @@ jobs:
         run: |
           set -euo pipefail
           trap 'sudo chown -R "$(id -u):$(id -g)" evidence' EXIT
-          sudo env GITHUB_ACTIONS=true python3 -u tools/h3283_a5_memory.py run peer evidence "$PRODUCT_SOURCE" "$BINARY_SOURCE" "$MODE"
+          sudo env GITHUB_ACTIONS=true python3 -u tools/h3283_a5_weak_memory.py run peer evidence "$PRODUCT_SOURCE" "$BINARY_SOURCE" "$MODE" weak
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
-        with: {name: 'h3283-a5-glibc-${{ matrix.arch }}-${{ matrix.mode }}', path: evidence/, if-no-files-found: error, retention-days: 14}
+        with: {name: 'h3283-a5-glibc-weak-${{ matrix.arch }}-${{ matrix.mode }}', path: evidence/, if-no-files-found: error, retention-days: 14}
