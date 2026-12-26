@@ -941,6 +941,7 @@ try:
  # per *actual* source port, before tuple/AEAD. No unfiltered RX fallback,
  # no debug packet capture or new product thread in release defaults.
  server_rx_diag=" WBD_PLAN028_EXTERNAL_STAGE_DIAG=1" if p029_server_rx_diag else ""
+ if os.environ.get("WBD_H3245_PACKET_STATS")=="1":server_rx_diag+=" WBD_M0_RX_PACKET_STATS=1"
  if h2975_capture is not None:server_rx_diag+=" WBD_H2968_TRACE_DIR=\'"+unix(h2975_capture.out/"server")+"\'"
  if os.environ.get("WBD_H2929_DEFAULT_RECOVERY")=="1" and os.environ.get("WBD_H3245_NO_PROBE")!="1":
   server_rx_diag+=" WBD_M0_ACK_PROBE=2"
