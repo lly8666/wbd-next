@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "dual-rust-tcp",
   "name": "Dual native Rust TCP",
-  "summary": "H3273 Linux Normal both-role Middle admission; H3261 echo client, Game reserve, Android Off recovery.",
+  "summary": "H3273 Normal Linux both roles/Android client Middle admission; H3261 echo, Game reserve, Off recovery.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-dual-rust-tcp",
