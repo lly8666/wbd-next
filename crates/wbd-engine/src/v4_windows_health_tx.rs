@@ -1,6 +1,21 @@
 //! Native Windows TX-owner health scheduling diagnostics.
 //! No wire/crypto state, no second worker and no new control deadline.
 pub(crate) const XDP_ZERO_CREDIT_RECHECK_MS:u32=100;
+// Once an authenticated retire is actually accepted for this generation,
+// a late valid RX cannot revoke it. Unsent local timeout intent may recover.
+#[inline]
+pub(crate) fn finish_same_generation(peer_retired:bool,retire_accepted:bool,
+    unhealthy:bool,retire_attempts:u8)->bool{
+    peer_retired||retire_accepted||(unhealthy&&retire_attempts>=3)
+}
+pub(crate) fn next_active_health_slot(active:&[bool],cursor:usize)->Option<usize>{
+    (0..active.len()).map(|i|(cursor+i)%active.len()).find(|&i|active[i])
+}
+// Advance on a selected genuine attempt; on zero-credit no slot selection
+// occurs. Successful copy counters remain independent of this retry choice.
+pub(crate) fn health_attempt_next_cursor(index:usize,lanes:usize)->usize{
+    (index+1)%lanes
+}
 const LOG_NS:u64=1_000_000_000;
 /// A lost completion wake must not defer the next genuine credit read to
 /// dead90. No periodic poll when carrier credit exists.
@@ -66,6 +81,27 @@ impl Drop for HealthPriorityProgress{
 #[cfg(test)]
 mod tests{
     use super::*;
+    #[test]
+    fn h3285_already_accepted_retire_is_terminal_even_after_fresh_authenticated_rx(){
+        assert!(!finish_same_generation(false,false,false,0));
+        assert!(!finish_same_generation(false,false,true,0)); // first retire still only intent
+        assert!(!finish_same_generation(false,false,false,2)); // fresh RX can clear unsent intent
+        assert!(finish_same_generation(false,false,true,3));
+        assert!(finish_same_generation(false,true,false,0)); // actual local retire beats late RX
+        assert!(finish_same_generation(true,false,false,0)); // authenticated peer retire
+    }
+    #[test]
+    fn h3285_definite_game_failure_advances_retry_without_fabricating_a_copy(){
+        let active=[true,false,true,true];
+        let first=next_active_health_slot(&active,0).unwrap();
+        let next=health_attempt_next_cursor(first,active.len());
+        // The prior actual attempt can have failed; choice still rotates.
+        assert_eq!(next_active_health_slot(&active,next),Some(2));
+        assert_eq!(next_active_health_slot(&active,3),Some(3));
+        assert_eq!(next_active_health_slot(&[false,false],0),None);
+        // All-zero active set is a real terminal path, not a fake lane.
+        assert_eq!(next_active_health_slot(&[],0),None);
+    }
     #[test]
     fn h3285_zero_credit_only_bounds_original_wait(){
         assert_eq!(carrier_wait_ms(u32::MAX,false),u32::MAX);
