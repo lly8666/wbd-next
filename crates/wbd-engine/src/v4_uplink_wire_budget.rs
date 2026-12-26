@@ -160,6 +160,132 @@ impl Drop for RelayForecast{
         eprintln!("H3225_UPLINK_RELAY_STOP accepted_payload={} grants={} gated={} outstanding_grant={}",self.used,self.grants,self.gated,self.outstanding);
     }
 }
+
+// H3262: optional aggregate NEW TCP payload governor. It deliberately
+// does not estimate line bandwidth, charge parity, or alter original FEC,
+// authenticated packets, congestion control, source reads or receipts.
+#[derive(Default,Debug,Clone,Copy)]
+pub(crate) struct AdaptiveSample{
+    pub(crate) acked:u64,pub(crate) eligible_acked:u64,pub(crate) elevated_acked:u64,
+    pub(crate) demand:bool,pub(crate) max_excess_us:u64,
+}
+pub(crate) struct AdaptiveRelay{
+    last_sample:u64,last_refill:u64,rate:Option<u64>,floor:u64,balance:i128,outstanding:usize,
+    hot:u8,clear:u8,invalid:u8,entered:u64,released:u64,rotated:u64,samples:u64,
+    valid_samples:u64,pressure_samples:u64,no_signal:u64,no_demand:u64,
+    min_rate:u64,max_rate:u64,max_excess_us:u64,acked:u64,accepted:u64,grants:u64,gated:u64,
+}
+impl AdaptiveRelay{
+    const PERIOD:u64=250_000_000;
+    const MIN_RATE:u64=512*1024;
+    pub(crate) fn new(now:u64)->Self{
+        Self{last_sample:now,last_refill:now,rate:None,floor:Self::MIN_RATE,balance:0,outstanding:0,
+            hot:0,clear:0,invalid:0,entered:0,released:0,rotated:0,samples:0,valid_samples:0,pressure_samples:0,no_signal:0,no_demand:0,
+            min_rate:0,max_rate:0,max_excess_us:0,acked:0,accepted:0,grants:0,gated:0}
+    }
+    pub(crate) fn sample_due(&self,now:u64)->bool{now.saturating_sub(self.last_sample)>=Self::PERIOD}
+    fn burst(rate:u64)->i128{(i128::from(rate)*4_000_000).max(2048*NS_PER_SEC)}
+    fn set_rate(&mut self,rate:u64,now:u64){
+        let rate=rate.max(Self::MIN_RATE);
+        if self.rate.is_none(){self.balance=Self::burst(rate);self.entered+=1;self.last_refill=now;}
+        else{self.balance=self.balance.min(Self::burst(rate));}
+        self.rate=Some(rate);self.min_rate=if self.min_rate==0{rate}else{self.min_rate.min(rate)};self.max_rate=self.max_rate.max(rate);
+    }
+    fn release(&mut self){
+        if self.rate.take().is_some(){self.released+=1;}
+        self.balance=0;self.outstanding=0;self.hot=0;self.clear=0;self.invalid=0;
+    }
+    pub(crate) fn settle(&mut self,remaining:Option<usize>){
+        if self.outstanding!=0{
+            let consumed=self.outstanding.saturating_sub(remaining.unwrap_or(0));
+            self.balance=self.balance.saturating_sub(consumed as i128*NS_PER_SEC);
+            self.accepted=self.accepted.saturating_add(consumed as u64);
+        }
+        self.outstanding=0;
+    }
+    pub(crate) fn observe(&mut self,now:u64,s:AdaptiveSample){
+        let span=now.saturating_sub(self.last_sample);self.last_sample=now;
+        if span<Self::PERIOD{return}
+        self.samples+=1;self.acked=self.acked.saturating_add(s.acked);self.max_excess_us=self.max_excess_us.max(s.max_excess_us);
+        if !s.demand{self.no_demand+=1;self.release();return}
+        // Long scheduling gaps and ACK-less/app-limited windows are not
+        // fresh congestion evidence. Never make the gate self sustaining.
+        let valid=span<=Self::PERIOD*4&&s.eligible_acked>=4096&&s.acked>=s.eligible_acked;
+        if !valid{
+            self.no_signal+=1;self.hot=0;self.clear=0;self.invalid=self.invalid.saturating_add(1);
+            if self.invalid>=3{self.release();}
+            else if let Some(rate)=self.rate{self.set_rate(rate.saturating_add(rate/10),now);}
+            return
+        }
+        self.valid_samples+=1;self.invalid=0;
+        let pressure=s.elevated_acked>=s.eligible_acked.div_ceil(2);
+        if pressure{
+            self.pressure_samples+=1;self.clear=0;self.hot=self.hot.saturating_add(1);
+            if self.hot<3{return}
+            self.hot=0;
+            if let Some(rate)=self.rate{
+                self.set_rate((rate-rate/10).max(self.floor),now);
+            }else{
+                let goodput=(u128::from(s.acked)*1_000_000_000/u128::from(span)).min(u128::from(u64::MAX)) as u64;
+                let target=(goodput-goodput*15/100).max(Self::MIN_RATE);
+                self.floor=(target/3).max(Self::MIN_RATE);
+                self.set_rate(target,now);
+            }
+        }else{
+            self.hot=0;self.clear=self.clear.saturating_add(1);
+            if let Some(rate)=self.rate{
+                if self.clear>=8{self.release();}
+                else{self.set_rate(rate.saturating_add(rate/12).max(Self::MIN_RATE),now);}
+            }
+        }
+    }
+    pub(crate) fn grant(&mut self,now:u64)->Option<usize>{
+        let rate=self.rate?;
+        let elapsed=now.saturating_sub(self.last_refill);self.last_refill=self.last_refill.max(now);
+        self.balance=self.balance.saturating_add(i128::from(elapsed)*i128::from(rate)).min(Self::burst(rate));
+        let n=usize::try_from((self.balance/NS_PER_SEC).max(0)).unwrap_or(usize::MAX).min(32*1024);
+        let n=if n<1300{0}else{n};self.outstanding=n;
+        self.grants+=u64::from(n!=0);self.gated+=u64::from(n==0);Some(n)
+    }
+    pub(crate) fn reset(&mut self,now:u64,remaining:Option<usize>){
+        self.settle(remaining);self.release();self.last_sample=now;self.last_refill=now;self.rotated+=1;
+    }
+}
+impl Drop for AdaptiveRelay{
+    fn drop(&mut self){
+        eprintln!("H3262_ADAPTIVE_STOP samples={} valid={} pressure={} no_signal={} no_demand={} entered={} released={} rotated={} active={} min_payload_Bps={} max_payload_Bps={} max_excess_us={} acked_bytes={} accepted_payload={} grants={} gated={} outstanding={}",
+            self.samples,self.valid_samples,self.pressure_samples,self.no_signal,self.no_demand,self.entered,self.released,self.rotated,self.rate.is_some(),self.min_rate,self.max_rate,self.max_excess_us,self.acked,self.accepted,self.grants,self.gated,self.outstanding);
+    }
+}
+#[cfg(test)]
+mod h3262_tests{
+    use super::*;
+    fn sample(pressure:bool)->AdaptiveSample{AdaptiveSample{acked:5_000_000,eligible_acked:5_000_000,elevated_acked:if pressure{5_000_000}else{0},demand:true,max_excess_us:if pressure{45_000}else{1_000}}}
+    #[test]
+    fn h3262_enter_retreat_recover_exact_credit(){
+        let mut g=AdaptiveRelay::new(0);
+        for i in 1..=2{g.observe(i*AdaptiveRelay::PERIOD,sample(true));assert_eq!(g.grant(i*AdaptiveRelay::PERIOD),None);}
+        g.observe(3*AdaptiveRelay::PERIOD,sample(true));let rate=g.rate.unwrap();assert_eq!(rate,17_000_000);
+        let n=g.grant(3*AdaptiveRelay::PERIOD).unwrap();assert_eq!(n,32*1024);g.settle(Some(n-3000));assert_eq!(g.accepted,3000);
+        for i in 4..=6{g.observe(i*AdaptiveRelay::PERIOD,sample(true));}
+        assert!(g.rate.unwrap()<rate&&g.rate.unwrap()>=g.floor);
+        for i in 7..=14{g.observe(i*AdaptiveRelay::PERIOD,sample(false));}
+        assert_eq!(g.grant(14*AdaptiveRelay::PERIOD),None);assert_eq!((g.entered,g.released),(1,1));
+    }
+    #[test]
+    fn h3262_no_ack_app_limited_idle_rotation_fail_open(){
+        let mut g=AdaptiveRelay::new(0);
+        for i in 1..=3{g.observe(i*AdaptiveRelay::PERIOD,sample(true));}
+        for i in 4..=6{g.observe(i*AdaptiveRelay::PERIOD,AdaptiveSample{demand:true,..Default::default()});}
+        assert!(g.rate.is_none());
+        for i in 7..=9{g.observe(i*AdaptiveRelay::PERIOD,sample(true));}
+        assert!(g.rate.is_some());g.observe(10*AdaptiveRelay::PERIOD,AdaptiveSample::default());assert!(g.rate.is_none());
+        for i in 11..=13{g.observe(i*AdaptiveRelay::PERIOD,sample(true));}
+        let n=g.grant(13*AdaptiveRelay::PERIOD).unwrap();g.reset(13*AdaptiveRelay::PERIOD,Some(n-123));
+        assert_eq!(g.accepted,123);assert!(g.rate.is_none()&&g.outstanding==0);assert_eq!(g.rotated,1);
+    }
+}
+
 #[cfg(test)]
 mod tests{
     use super::*;
