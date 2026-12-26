@@ -18,11 +18,16 @@ jobs:
       matrix:
         arch: [x86_64, aarch64]
         mode: [normal, fixed, auto, game4-fec]
+        condition: [clean]
+        include:
+          - {arch: x86_64, mode: fixed, condition: weak}
+          - {arch: aarch64, mode: fixed, condition: weak}
     runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 22
     env:
       ARCH: ${{ matrix.arch }}
       MODE: ${{ matrix.mode }}
+      CONDITION: ${{ matrix.condition }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with: {ref: '${{ github.sha }}', persist-credentials: false, fetch-depth: 0}
@@ -60,7 +65,7 @@ jobs:
         run: |
           set -euo pipefail
           trap 'sudo chown -R "$(id -u):$(id -g)" evidence' EXIT
-          sudo env GITHUB_ACTIONS=true python3 -u tools/h3283_linux_memory.py run peer evidence "$PRODUCT_SOURCE" "$BINARY_SOURCE" "$MODE"
+          sudo env GITHUB_ACTIONS=true python3 -u tools/h3283_linux_memory.py run peer evidence "$PRODUCT_SOURCE" "$BINARY_SOURCE" "$MODE" "$CONDITION"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
-        with: {name: 'h3283-${{ matrix.arch }}-${{ matrix.mode }}', path: evidence/, if-no-files-found: error, retention-days: 14}
+        with: {name: 'h3283-${{ matrix.arch }}-${{ matrix.mode }}-${{ matrix.condition }}', path: evidence/, if-no-files-found: error, retention-days: 14}
