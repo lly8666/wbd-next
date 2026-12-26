@@ -1,0 +1,29 @@
+name: H3281 exact IPv4 helper unit tests
+on:
+  push:
+    branches: [experiment/h3281-ipv4-refragment]
+    paths: [.github/workflows/qa-m0-h3281-ipv4-refragment.yml]
+permissions:
+  contents: read
+jobs:
+  fragment-unit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      PRODUCT: 1289060babf1b1c579ea858386c882d751ebe647
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ env.PRODUCT }}
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Source-locked exact helper direct and platform crate test
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$PRODUCT"
+          test "$(git hash-object crates/wbd-platform/src/ipv4_fragment.rs)" = 511911761fbee38e793e59ad913904a2165ae3a0
+          rustup toolchain install 1.85.1 --profile minimal
+          rustc +1.85.1 --edition=2021 --test crates/wbd-platform/src/ipv4_fragment.rs -o /tmp/wbd-h3281-ipv4-fragment
+          /tmp/wbd-h3281-ipv4-fragment --nocapture
+          cargo +1.85.1 test --locked -p wbd-platform --lib ipv4_fragment::tests -- --nocapture
