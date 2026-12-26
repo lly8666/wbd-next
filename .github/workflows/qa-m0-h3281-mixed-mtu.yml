@@ -34,8 +34,8 @@ permissions:
   actions: read
 env:
   PRODUCT_SOURCE: ${{ inputs.product_source || '0e9fa72486981273730217dc2af34055183e8489' }}
-  BUILD_RUN: ${{ inputs.build_run || '' }}
-  BUILD_ARTIFACT: ${{ inputs.artifact_name || '' }}
+  BUILD_RUN: ${{ inputs.build_run || '51921721381' }}
+  BUILD_ARTIFACT: ${{ inputs.artifact_name || 'h3281-baseline-native-ARCH' }}
   MODES: ${{ inputs.modes || 'fixed game4-fec' }}
   QUALIFICATION: ${{ inputs.qualification || 'baseline' }}
 jobs:
