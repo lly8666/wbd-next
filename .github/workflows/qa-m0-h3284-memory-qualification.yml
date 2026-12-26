@@ -71,19 +71,30 @@ jobs:
           uname -a > evidence/kernel.txt
           printf '%s\n' "$ORDER" > evidence/order.txt
           git rev-parse HEAD > evidence/fixture-source.txt
-      - name: Same-host exact paired default business and long connected idle
+      - name: First paired arm, exact immutable source
         run: |
           set -euo pipefail
           trap 'sudo chown -R "$(id -u):$(id -g)" evidence' EXIT
-          if [[ "$ORDER" == baseline-first ]];then roles=(baseline candidate);else roles=(candidate baseline);fi
-          bad=0
-          for role in "${roles[@]}";do
-            if [[ "$role" == baseline ]];then prod="$BASE_PRODUCT";bin="$BASE_BINARY";else prod="$CANDIDATE_SOURCE";bin="$CANDIDATE_SOURCE";fi
-            mkdir -p "evidence/$role"
-            sudo env GITHUB_ACTIONS=true python3 -u tools/h3284_linux_memory.py run "peer-$role" "evidence/$role" "$prod" "$bin" "$MODE" "$CONDITION" "$role" || bad=1
-            sleep 2
-          done
-          exit "$bad"
+          role=${ORDER%-first}
+          if [[ "$role" == baseline ]];then prod="$BASE_PRODUCT";bin="$BASE_BINARY";else prod="$CANDIDATE_SOURCE";bin="$CANDIDATE_SOURCE";fi
+          mkdir -p "evidence/$role"
+          rc=0
+          sudo env GITHUB_ACTIONS=true python3 -u tools/h3284_linux_memory.py run "peer-$role" "evidence/$role" "$prod" "$bin" "$MODE" "$CONDITION" "$role" || rc=$?
+          printf '%s %s\n' "$role" "$rc" > evidence/first-arm.rc
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with: {name: 'h3284-first-${{ matrix.arch }}-${{ matrix.mode }}-${{ matrix.condition }}', path: evidence/, retention-days: 14, if-no-files-found: warn}
+      - name: Second paired arm, same host with exact immutable source
+        run: |
+          set -euo pipefail
+          trap 'sudo chown -R "$(id -u):$(id -g)" evidence' EXIT
+          if [[ "$ORDER" == baseline-first ]];then role=candidate;else role=baseline;fi
+          if [[ "$role" == baseline ]];then prod="$BASE_PRODUCT";bin="$BASE_BINARY";else prod="$CANDIDATE_SOURCE";bin="$CANDIDATE_SOURCE";fi
+          mkdir -p "evidence/$role"
+          rc=0
+          sudo env GITHUB_ACTIONS=true python3 -u tools/h3284_linux_memory.py run "peer-$role" "evidence/$role" "$prod" "$bin" "$MODE" "$CONDITION" "$role" || rc=$?
+          printf '%s %s\n' "$role" "$rc" > evidence/second-arm.rc
+          test "$(awk '{print $2}' evidence/first-arm.rc)" = 0 && test "$rc" = 0
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with: {name: 'h3284-pair-${{ matrix.arch }}-${{ matrix.mode }}-${{ matrix.condition }}', path: evidence/, retention-days: 14, if-no-files-found: error}
