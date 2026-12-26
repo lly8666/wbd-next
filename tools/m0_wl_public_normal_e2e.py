@@ -248,8 +248,8 @@ h3218_weak_qos=(os.name=="nt" and os.environ.get("GITHUB_ACTIONS")=="true" and
     os.environ.get("WIN_PRODUCT_SOURCE")==os.environ.get("GITHUB_SHA") and
     os.environ.get("LINUX_BINARY_SRC")==os.environ.get("GITHUB_SHA") and not (p029_gui or h2962_gui))
 h3245_unlimited_qos=(os.name=="nt" and os.environ.get("GITHUB_ACTIONS")=="true" and
-    os.environ.get("GITHUB_REF")=="refs/heads/experiment/h3245-win-unlimited" and
-    os.environ.get("GITHUB_WORKFLOW")=="H3245 Windows unlimited routed direction qualification" and
+    os.environ.get("GITHUB_REF")=="refs/heads/experiment/h3259-win-fixed-relay600" and
+    os.environ.get("GITHUB_WORKFLOW")=="H3259 Windows Fixed6 relay600 unrestricted-link diagnostic" and
     os.environ.get("WBD_H3245_UNLIMITED")=="1" and mode in ("normal","fixed","auto","game2","game2-fec","game4","game4-fec") and
     os.environ.get("GITHUB_SHA")=="1769f1f27cd1254264ccee7cb06d5440a265211b" and
     os.environ.get("WIN_PRODUCT_SOURCE")==os.environ.get("LINUX_BINARY_SRC")==os.environ.get("GITHUB_SHA") and not (p029_gui or h2962_gui))
