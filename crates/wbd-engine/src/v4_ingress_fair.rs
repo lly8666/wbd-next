@@ -132,6 +132,13 @@ impl WorkMeta{
     pub(crate) fn h3271_middle(ip:&[u8])->Self{
         Self::packet(WorkClass::Middle,ip.len(),h3218_order_key(ip).filter(|k|k[0]==6))
     }
+    // H3276 Game local TCP only: use strict structural identities, keep
+    // the existing UDP key/class and all unknown/ICMP admission unchanged.
+    pub(crate) fn h3276_game_source(ip:&[u8])->Self{
+        let mut m=Self::source(ip);
+        if m.class==WorkClass::Local{m.key=h3218_order_key(ip).filter(|k|k[0]==6);}
+        m
+    }
     pub(crate) fn h3218_source(ip:&[u8])->Self{
         let mut meta=Self::source(ip);
         if let Some(k)=h3218_order_key(ip){
@@ -303,11 +310,14 @@ pub(crate) mod mailbox{
     const MIDDLE_REPRESENTED:usize=8;
     #[derive(Default)]
     struct MiddleAdmission{
+        game_class:Option<WorkClass>,
         counts:HashMap<[u8;13],usize>,known:usize,active:bool,activations:u64,scanned:u64,
         early:u64,low_occupancy_admitted:u64,peak_known:usize,peak_flows:usize,invariant_errors:u64,
     }
     impl MiddleAdmission{
-        fn key(meta:WorkMeta)->Option<[u8;13]>{if meta.class==WorkClass::Middle{meta.key.filter(|k|k[0]==6)}else{None}}
+        fn game(class:WorkClass)->Self{Self{game_class:Some(class),..Self::default()}}
+        fn class(&self)->WorkClass{self.game_class.unwrap_or(WorkClass::Middle)}
+        fn key(&self,meta:WorkMeta)->Option<[u8;13]>{if meta.class==self.class(){meta.key.filter(|k|k[0]==6)}else{None}}
         fn activate<T>(&mut self,q:&VecDeque<Item<T>>){
             if self.active||self.invariant_errors!=0{return}
             self.active=true;self.activations+=1;self.scanned+=q.len() as u64;
@@ -315,34 +325,41 @@ pub(crate) mod mailbox{
         }
         fn inserted(&mut self,meta:WorkMeta){
             if !self.active{return}
-            if let Some(k)=Self::key(meta){
+            if let Some(k)=self.key(meta){
                 *self.counts.entry(k).or_insert(0)+=1;self.known+=1;
                 self.peak_known=self.peak_known.max(self.known);self.peak_flows=self.peak_flows.max(self.counts.len());
             }
         }
         fn removed(&mut self,meta:WorkMeta){
             if !self.active{return}
-            let Some(k)=Self::key(meta)else{return};
+            let Some(k)=self.key(meta)else{return};
             if let Some(n)=self.counts.get_mut(&k){
                 if *n>0&&self.known>0{*n-=1;self.known-=1;if *n==0{self.counts.remove(&k);}return}
             }
             self.invariant_errors+=1;self.clear();
         }
         fn clear(&mut self){self.active=false;self.counts.clear();self.known=0;}
-        fn near(cap:usize,limit:usize,base_count:usize,middle_count:usize)->bool{
-            cap>=64&&middle_count>=cap/2&&base_count>=limit.saturating_sub(MIDDLE_MARGIN)
+        fn near(&self,cap:usize,limit:usize,base_count:usize,class_count:usize)->bool{
+            let (margin,min_class)=if self.game_class.is_some(){(8,cap/4)}else{(MIDDLE_MARGIN,cap/2)};
+            cap>=64&&class_count>=min_class&&base_count>=limit.saturating_sub(margin)
+        }
+        fn low(&self,cap:usize,total:usize,class_count:usize)->bool{
+            total<=cap/2||class_count<if self.game_class.is_some(){cap/8}else{cap/4}
         }
         fn represented(&self,meta:WorkMeta)->Option<bool>{
             if !self.active||self.invariant_errors!=0{return None}
-            let k=Self::key(meta)?;
+            let k=self.key(meta)?;
             Some(self.counts.get(&k).copied().unwrap_or(0)>=MIDDLE_REPRESENTED)
         }
         fn consistent<T>(&self,q:&VecDeque<Item<T>>)->bool{
             if !self.active{return self.counts.is_empty()&&self.known==0&&self.invariant_errors==0}
             let mut observed=HashMap::new();
-            for p in q{if let Some(k)=Self::key(p.meta){*observed.entry(k).or_insert(0usize)+=1;}}
+            for p in q{if let Some(k)=self.key(p.meta){*observed.entry(k).or_insert(0usize)+=1;}}
             observed==self.counts&&self.known==observed.values().sum::<usize>()&&self.invariant_errors==0
         }
+    }
+    fn log_h3276_game_tcp_stop<T>(m:&MiddleAdmission,q:&VecDeque<Item<T>>){
+        eprintln!("H3276_GAME_TCP_ADMISSION_STOP class={:?} activations={} scanned={} early={} low_occupancy_admitted={} active={} known={} peak_known={} peak_flows={} invariant_errors={} consistent={}",m.class(),m.activations,m.scanned,m.early,m.low_occupancy_admitted,m.active,m.known,m.peak_known,m.peak_flows,m.invariant_errors,m.consistent(q));
     }
     #[derive(Default)]
     struct EchoReady{
@@ -362,7 +379,7 @@ pub(crate) mod mailbox{
         peak:usize,admitted:[u64;3],served:[u64;3],refused:[u64;3],evicted:u64,prefix_calls:u64,prefix_items:u64,
         elastic_extra_peak:usize,elastic_extra_offers:u64,
         priority_next:[u64;3],priority_scans:u64,priority_pops:[u64;3],priority_bypass_max:usize,
-        sparse:Option<SparseAdmission>,echo:Option<EchoReady>,middle_admission:Option<MiddleAdmission>,
+        sparse:Option<SparseAdmission>,echo:Option<EchoReady>,middle_admission:Option<MiddleAdmission>,local_admission:Option<MiddleAdmission>,
     }
     impl<T> State<T>{
         fn class_ready(&self,i:usize)->bool{if i==WorkClass::Middle as usize{if let Some(f)=self.middle_fair.as_ref(){return f.ready()}}!self.ready[i].is_empty()}
@@ -395,18 +412,22 @@ pub(crate) mod mailbox{
             let elastic_count=s.ready[WorkClass::Elastic as usize].len();
             let used_extra=elastic_count.min(self.elastic_extra);
             let protected=meta.class==WorkClass::Elastic&&elastic_count<self.elastic_extra;
-            let mut middle_small_margin=false;
-            if s.middle_admission.is_some()&&meta.class==WorkClass::Middle&&MiddleAdmission::near(self.capacity,limit,s.count.saturating_sub(used_extra),s.ready[i].len()){
+            let mut tcp_small_margin=false;
+            {
                 let state=&mut *s;
-                if let Some(m)=state.middle_admission.as_mut(){
-                    m.activate(&state.ready[i]);
-                    match m.represented(meta){
-                        Some(true)=>{
-                            m.early+=1;state.refused[i]+=1;
-                            return Err(OfferError::Full)
+                let base_count=state.count.saturating_sub(used_extra);
+                let gate=match meta.class{WorkClass::Middle=>state.middle_admission.as_mut(),WorkClass::Local=>state.local_admission.as_mut(),WorkClass::Elastic=>None};
+                if let Some(m)=gate{
+                    if m.near(self.capacity,limit,base_count,state.ready[i].len()){
+                        m.activate(&state.ready[i]);
+                        match m.represented(meta){
+                            Some(true)=>{
+                                m.early+=1;state.refused[i]+=1;
+                                return Err(OfferError::Full)
+                            }
+                            Some(false)=>tcp_small_margin=true,
+                            None=>{}
                         }
-                        Some(false)=>middle_small_margin=true,
-                        None=>{}
                     }
                 }
             }
@@ -445,7 +466,8 @@ pub(crate) mod mailbox{
             let empty=s.count==0;
             let first_elastic=meta.class==WorkClass::Elastic&&s.ready[i].is_empty();
             s.push(Item{meta,packet:make()});
-            if let Some(m)=s.middle_admission.as_mut(){m.inserted(meta);if middle_small_margin{m.low_occupancy_admitted+=1;}}
+            let gate=match meta.class{WorkClass::Middle=>s.middle_admission.as_mut(),WorkClass::Local=>s.local_admission.as_mut(),WorkClass::Elastic=>None};
+            if let Some(m)=gate{m.inserted(meta);if tcp_small_margin{m.low_occupancy_admitted+=1;}}
             if meta.h3247_echo(){if let Some(e)=s.echo.as_mut(){e.count+=1;e.peak=e.peak.max(e.count);}}
             if let Some(sparse)=s.sparse.as_mut(){sparse.inserted(meta);}
             if first_elastic{self.elastic_ready.store(true,Ordering::Relaxed);}
@@ -543,8 +565,14 @@ pub(crate) mod mailbox{
             if class==WorkClass::Elastic&&s.ready[i].is_empty(){self.elastic_ready.store(false,Ordering::Relaxed);}
             s.count-=1;s.served[i]+=1;s.turn.charge(item.meta);
             let state=&mut *s;
-            let low=state.count<=self.capacity/2||state.ready[WorkClass::Middle as usize].len()<self.capacity/4;
-            if let Some(m)=state.middle_admission.as_mut(){m.removed(item.meta);if m.active&&low{m.clear();}}
+            if let Some(m)=state.middle_admission.as_mut(){
+                m.removed(item.meta);
+                if m.active&&m.low(self.capacity,state.count,state.ready[WorkClass::Middle as usize].len()){m.clear();}
+            }
+            if let Some(m)=state.local_admission.as_mut(){
+                m.removed(item.meta);
+                if m.active&&m.low(self.capacity,state.count,state.ready[WorkClass::Local as usize].len()){m.clear();}
+            }
             if let Some(hint)=&self.count_hint{hint.store(s.count,Ordering::Relaxed);}
             item.packet
         }
@@ -569,24 +597,27 @@ pub(crate) mod mailbox{
         channel_with_echo_ready(cap,meta,fair,elastic_extra,priority,sparse_enabled,false)
     }
     pub(crate) fn channel_with_echo_ready<T>(cap:usize,meta:fn(&T)->WorkMeta,fair:bool,elastic_extra:usize,priority:bool,sparse_enabled:bool,echo_enabled:bool)->(WorkTx<T>,WorkRx<T>){
-        channel_with_all_options(cap,meta,fair,elastic_extra,priority,sparse_enabled,echo_enabled,false)
+        channel_with_all_options(cap,meta,fair,elastic_extra,priority,sparse_enabled,echo_enabled,false,false)
     }
     pub(crate) fn channel_with_middle_admission<T>(cap:usize,meta:fn(&T)->WorkMeta,elastic_extra:usize,enabled:bool)->(WorkTx<T>,WorkRx<T>){
-        channel_with_all_options(cap,meta,false,elastic_extra,false,false,false,enabled)
+        channel_with_all_options(cap,meta,false,elastic_extra,false,false,false,enabled,false)
     }
     // Same protected Middle FIFO, coexist with existing client Local echo
     // and Elastic sparse admission. Neither feature owns an extra Middle slot.
     pub(crate) fn channel_with_client_middle_admission<T>(cap:usize,meta:fn(&T)->WorkMeta,elastic_extra:usize,sparse_enabled:bool,echo_enabled:bool)->(WorkTx<T>,WorkRx<T>){
-        channel_with_all_options(cap,meta,false,elastic_extra,false,sparse_enabled,echo_enabled,true)
+        channel_with_all_options(cap,meta,false,elastic_extra,false,sparse_enabled,echo_enabled,true,false)
     }
-    fn channel_with_all_options<T>(cap:usize,meta:fn(&T)->WorkMeta,fair:bool,elastic_extra:usize,priority:bool,sparse_enabled:bool,echo_enabled:bool,middle_admission:bool)->(WorkTx<T>,WorkRx<T>){
+    pub(crate) fn channel_with_game_tcp_admission<T>(cap:usize,meta:fn(&T)->WorkMeta,elastic_extra:usize)->(WorkTx<T>,WorkRx<T>){
+        channel_with_all_options(cap,meta,false,elastic_extra,false,false,false,true,true)
+    }
+    fn channel_with_all_options<T>(cap:usize,meta:fn(&T)->WorkMeta,fair:bool,elastic_extra:usize,priority:bool,sparse_enabled:bool,echo_enabled:bool,middle_admission:bool,game_tcp_admission:bool)->(WorkTx<T>,WorkRx<T>){
         assert!(cap>=8);
         assert!(!(priority&&echo_enabled));
         assert!(!(middle_admission&&(fair||priority)));
         assert!(elastic_extra<=128);
         let use_hint=std::env::var_os("WBD_H3179_MAILBOX_BATCH").as_deref()==Some(std::ffi::OsStr::new("1"))||std::env::var_os("WBD_H3179_ALL_MIDDLE").as_deref()==Some(std::ffi::OsStr::new("1"));
         let s=Arc::new(Shared{capacity:cap,elastic_extra,meta,senders:AtomicUsize::new(1),wake:Condvar::new(),elastic_ready:AtomicBool::new(false),count_hint:use_hint.then(||AtomicUsize::new(0)),priority,sparse_enabled,echo_enabled,
-            state:Mutex::new(State{ready:std::array::from_fn(|_|VecDeque::new()),middle_fair:fair.then(MiddleFair::new),count:0,live:true,turn:ServiceTurn::default(),peak:0,admitted:[0;3],served:[0;3],refused:[0;3],evicted:0,prefix_calls:0,prefix_items:0,elastic_extra_peak:0,elastic_extra_offers:0,priority_next:[0;3],priority_scans:0,priority_pops:[0;3],priority_bypass_max:0,sparse:sparse_enabled.then(||SparseAdmission::new(cap+elastic_extra)),echo:echo_enabled.then(EchoReady::default),middle_admission:middle_admission.then(MiddleAdmission::default)})});
+            state:Mutex::new(State{ready:std::array::from_fn(|_|VecDeque::new()),middle_fair:fair.then(MiddleFair::new),count:0,live:true,turn:ServiceTurn::default(),peak:0,admitted:[0;3],served:[0;3],refused:[0;3],evicted:0,prefix_calls:0,prefix_items:0,elastic_extra_peak:0,elastic_extra_offers:0,priority_next:[0;3],priority_scans:0,priority_pops:[0;3],priority_bypass_max:0,sparse:sparse_enabled.then(||SparseAdmission::new(cap+elastic_extra)),echo:echo_enabled.then(EchoReady::default),middle_admission:middle_admission.then(||if game_tcp_admission{MiddleAdmission::game(WorkClass::Middle)}else{MiddleAdmission::default()}),local_admission:game_tcp_admission.then(||MiddleAdmission::game(WorkClass::Local))})});
         (WorkTx::Work(s.clone()),WorkRx::Work(s))
     }
     impl<T> Clone for WorkTx<T>{
@@ -693,7 +724,11 @@ pub(crate) mod mailbox{
                 let observed=q.ready[WorkClass::Local as usize].iter().filter(|p|p.meta.h3247_echo()).count();
                 eprintln!("H3247_ECHO_READY_STOP offered={} refused={} served={} pending={} peak={} scans={} examined={} promoted={} max_bypass={} scan_cpu_ns={} consistent={}",e.offered,e.refused,e.served,e.count,e.peak,e.scans,e.examined,e.promoted,e.max_bypass,e.scan_cpu_ns,observed==e.count&&e.offered==e.refused+e.served+e.count as u64);
             }
-            if let Some(m)=q.middle_admission.take(){eprintln!("H3271_MIDDLE_ADMISSION_STOP activations={} scanned={} early={} low_occupancy_admitted={} active={} known={} peak_known={} peak_flows={} invariant_errors={} consistent={}",m.activations,m.scanned,m.early,m.low_occupancy_admitted,m.active,m.known,m.peak_known,m.peak_flows,m.invariant_errors,m.consistent(&q.ready[WorkClass::Middle as usize]));}
+            if let Some(m)=q.middle_admission.take(){
+                if m.game_class.is_some(){log_h3276_game_tcp_stop(&m,&q.ready[WorkClass::Middle as usize]);}
+                else{eprintln!("H3271_MIDDLE_ADMISSION_STOP activations={} scanned={} early={} low_occupancy_admitted={} active={} known={} peak_known={} peak_flows={} invariant_errors={} consistent={}",m.activations,m.scanned,m.early,m.low_occupancy_admitted,m.active,m.known,m.peak_known,m.peak_flows,m.invariant_errors,m.consistent(&q.ready[WorkClass::Middle as usize]));}
+            }
+            if let Some(m)=q.local_admission.take(){log_h3276_game_tcp_stop(&m,&q.ready[WorkClass::Local as usize]);}
             if s.priority{eprintln!("H3218_UPLINK_SHARED_PRIORITY_STOP scans={} pops={:?} max_bypass={}",q.priority_scans,q.priority_pops,q.priority_bypass_max);}
             if s.elastic_extra!=0{eprintln!("H3188_ELASTIC_RESERVE base={} extra={} peak_extra={} protected_offers={}",s.capacity,s.elastic_extra,q.elastic_extra_peak,q.elastic_extra_offers);}
             if let Some(hint)=&s.count_hint{eprintln!("H3179_MAILBOX count_hint=true prefix_calls={} prefix_items={}",q.prefix_calls,q.prefix_items);hint.store(0,Ordering::Relaxed);}
@@ -707,6 +742,77 @@ pub(crate) mod mailbox{
     mod tests{
         use super::*;
         fn meta(v:&(WorkClass,u32))->WorkMeta{WorkMeta::packet(v.0,1200,None)}
+        #[test]
+        fn h3276_game_two_class_live_occupancy_preserves_original_credits_and_fifo(){
+            fn key(v:u8)->[u8;13]{let mut k=[0;13];k[0]=6;k[12]=v;k}
+            fn m(v:&(WorkClass,Option<[u8;13]>,u32))->WorkMeta{WorkMeta::packet(v.0,64,v.1)}
+            let (tx,rx)=channel_with_game_tcp_admission(128,m,32);
+            let WorkRx::Work(shared)=&rx else{panic!("mailbox")};
+            let (a,b)=(key(1),key(2));
+            for n in 0..56{assert!(tx.try_send((WorkClass::Middle,Some(a),n)).is_ok());}
+            for n in 0..56{assert!(tx.try_send((WorkClass::Local,Some(b),100+n)).is_ok());}
+            {
+                let q=shared.state.lock().unwrap();
+                assert_eq!(q.count,112);assert_eq!(q.middle_admission.as_ref().unwrap().activations,0);
+                assert_eq!(q.local_admission.as_ref().unwrap().activations,0);
+            }
+            assert!(matches!(tx.try_send((WorkClass::Middle,Some(a),700)),Err(TrySendError::Full(_))));
+            assert!(matches!(tx.try_send((WorkClass::Local,Some(b),701)),Err(TrySendError::Full(_))));
+            // Same tuple in the other class is new, not represented.
+            assert!(tx.try_send((WorkClass::Middle,Some(b),56)).is_ok());
+            assert!(tx.try_send((WorkClass::Local,Some(a),156)).is_ok());
+            // Unknown/ICMP remains at original dynamic limit.
+            assert!(tx.try_send((WorkClass::Local,None,157)).is_ok());
+            let mut icmp=[0;13];icmp[0]=1;
+            assert!(tx.try_send((WorkClass::Local,Some(icmp),158)).is_ok());
+            for n in 57..61{assert!(tx.try_send((WorkClass::Middle,Some(b),n)).is_ok());}
+            assert!(matches!(tx.try_send((WorkClass::Local,None,702)),Err(TrySendError::Full(_))));
+            {
+                let q=shared.state.lock().unwrap();assert_eq!(q.count,120);
+                let mid=q.middle_admission.as_ref().unwrap();let local=q.local_admission.as_ref().unwrap();
+                assert_eq!((mid.early,local.early),(1,1));assert_eq!((mid.low_occupancy_admitted,local.low_occupancy_admitted),(5,1));
+                assert_eq!((mid.counts.get(&a),local.counts.get(&a)),(Some(&56),Some(&1)));
+                assert_eq!((mid.counts.get(&b),local.counts.get(&b)),(Some(&5),Some(&56)));
+                assert!(mid.consistent(&q.ready[0])&&local.consistent(&q.ready[1]));
+            }
+            // Original Elastic-only seats do not open TCP credit. All classes
+            // now present, so base expands to 128, exactly as before.
+            let mut udp=[0;13];udp[0]=17;
+            for n in 0..32{assert!(tx.try_send((WorkClass::Elastic,Some(udp),200+n)).is_ok());}
+            for n in 61..69{assert!(tx.try_send((WorkClass::Middle,None,n)).is_ok());}
+            let _=tx.try_send((WorkClass::Middle,None,703)).unwrap_err();
+            assert!(matches!(tx.try_send((WorkClass::Elastic,Some(udp),704)),Err(TrySendError::Full(_))));
+            {
+                let q=shared.state.lock().unwrap();assert_eq!(q.count,160);
+                assert_eq!(q.ready[2].len(),32);assert_eq!(q.evicted,0);
+                assert!(q.middle_admission.as_ref().unwrap().consistent(&q.ready[0]));
+                assert!(q.local_admission.as_ref().unwrap().consistent(&q.ready[1]));
+            }
+            // Prefix consumes the selected class without changing either FIFO.
+            let mut prefix=Vec::new();assert_eq!(rx.try_recv_mapped_prefix(2,|p|Some(p.2),&mut prefix),2);
+            let mut seen:[Vec<u32>;3]=std::array::from_fn(|_|Vec::new());
+            for (_,p) in prefix{seen[p.0 as usize].push(p.2);}
+            while let Ok(p)=rx.try_recv(){seen[p.0 as usize].push(p.2);}
+            assert_eq!(seen[0],(0..69).collect::<Vec<_>>());
+            assert_eq!(seen[1],(100..159).collect::<Vec<_>>());
+            assert_eq!(seen[2],(200..232).collect::<Vec<_>>());
+            let q=shared.state.lock().unwrap();
+            assert_eq!(q.count,0);
+            assert!(q.middle_admission.as_ref().unwrap().consistent(&q.ready[0]));
+            assert!(q.local_admission.as_ref().unwrap().consistent(&q.ready[1]));
+            assert!(!q.middle_admission.as_ref().unwrap().active&&!q.local_admission.as_ref().unwrap().active);
+        }
+        #[test]
+        fn h3276_game_source_preserves_udp_and_excludes_fragments_options_and_icmp(){
+            let mut p=vec![0u8;40];p[0]=0x45;p[2..4].copy_from_slice(&40u16.to_be_bytes());p[9]=6;p[32]=0x50;
+            assert_eq!(WorkMeta::h3276_game_source(&p).class,WorkClass::Local);
+            assert!(WorkMeta::h3276_game_source(&p).key.is_some());
+            p[6]=0x20;assert!(WorkMeta::h3276_game_source(&p).key.is_none());
+            p[6]=0;p[0]=0x46;assert!(WorkMeta::h3276_game_source(&p).key.is_none());p[0]=0x45;
+            p[9]=1;assert!(WorkMeta::h3276_game_source(&p).key.is_none());
+            p[9]=17;assert_eq!(WorkMeta::h3276_game_source(&p).key,WorkMeta::source(&p).key);
+            assert_eq!(WorkMeta::h3276_game_source(&p).class,WorkClass::Elastic);
+        }
         #[test]
         fn h3271_middle_keeps_capacity_fifo_and_sparse_opportunity(){
             fn m(p:&(Option<[u8;13]>,u32))->WorkMeta{WorkMeta::packet(WorkClass::Middle,64,p.0)}
