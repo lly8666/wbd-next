@@ -9,8 +9,9 @@
 //! round trip fires on any jitter (a delayed ACK alone adds 40 ms). The cap
 //! stays at 60 s, the least RFC 6298 §2.5 allows (Linux uses 120 s): with
 //! [`MAX_RETRIES`](super::conn::MAX_RETRIES) attempts and the clamped
-//! estimator bound ordinary retransmission; only handshake and zero-window
-//! probes retain exponential backoff.
+//! estimator bound ordinary retransmission. The first ten ordinary DATA/FIN
+//! intervals stay at the base, later intervals double to a 120 s cap;
+//! handshake and zero-window probes retain their original separate backoff.
 
 use crate::v4_rust_tcp::pktkit::time::Instant;
 use std::time::Duration;
@@ -37,6 +38,7 @@ pub struct RtoState {
     rto: Duration,
     base_rto: Duration,
     backoff_level: u32,
+    regular_backoff: bool,
     measured: bool,
     max_rto: Duration,
     linux: bool,
@@ -60,6 +62,7 @@ impl RtoState {
             rto: DEFAULT_RTO,
             base_rto: DEFAULT_RTO,
             backoff_level: 0,
+            regular_backoff: false,
             measured: false,
             max_rto: MAX_RTO,
             linux: false, linux_srtt8: 0, linux_mdev4: 0,
@@ -144,18 +147,40 @@ impl RtoState {
 
     /// Exponential backoff retained only for SYN and zero-window probes.
     pub fn backoff(&mut self) {
+        self.clear_regular_backoff();
         let old = self.rto;
         self.rto = self.rto.saturating_mul(2);
         self.clamp();
         if self.rto > old { self.backoff_level += 1; }
     }
 
-    /// Return to the latest clamped estimator after probe/handshake backoff.
+    /// Arm the interval following `timeouts` ordinary RTOs in this episode.
+    /// The tenth timeout itself arrives at base; only its next interval doubles.
+    /// The ordinary cap is 120s in both estimator variants, independent of
+    /// the original 60/120s handshake and zero-window probe cap.
+    pub fn regular_timeout(&mut self, timeouts: u32) {
+        const REGULAR_CAP: Duration = Duration::from_secs(120);
+        self.clear_backoff();
+        for _ in 0..timeouts.saturating_sub(9) {
+            if self.rto >= REGULAR_CAP { break; }
+            self.rto = self.rto.saturating_mul(2).min(REGULAR_CAP);
+            self.backoff_level += 1;
+        }
+        self.regular_backoff = self.backoff_level != 0;
+    }
+
+    /// Reset ordinary backoff only, never an active zero-window probe cycle.
+    pub fn clear_regular_backoff(&mut self) -> bool {
+        self.regular_backoff && self.clear_backoff()
+    }
+
+    /// Return to the latest clamped estimator after any backoff.
     pub fn clear_backoff(&mut self) -> bool {
-        if self.backoff_level == 0 { return false; }
+        let changed = self.rto != self.base_rto;
         self.rto = self.base_rto;
         self.backoff_level = 0;
-        true
+        self.regular_backoff = false;
+        changed
     }
 
     pub fn backoff_level(&self) -> u32 { self.backoff_level }
@@ -254,6 +279,7 @@ impl RtoState {
         self.clamp();
         self.base_rto = self.rto;
         self.backoff_level = 0;
+        self.regular_backoff = false;
     }
 
     fn clamp(&mut self) {

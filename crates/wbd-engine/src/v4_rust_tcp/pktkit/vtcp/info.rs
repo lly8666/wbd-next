@@ -117,8 +117,9 @@ pub struct TcpInfo {
     pub min_rtt: Option<Duration>,
     /// The retransmission timeout, backoff included.
     pub rto: Duration,
-    /// Applied RTO doubling steps (handshake/zero-window probes only;
-    /// clamped at the timer cap), not the ordinary retransmission count.
+    /// Applied RTO doubling steps (ordinary after ten intervals, or
+    /// handshake/zero-window probes), clamped at the applicable cap.
+    /// Not the consecutive retransmission count.
     pub backoff: u32,
     /// Consecutive ordinary retransmission timeouts (retry-limit count).
     pub consecutive_timeouts: u32,
