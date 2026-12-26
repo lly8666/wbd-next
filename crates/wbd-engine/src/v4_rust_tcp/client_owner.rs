@@ -35,10 +35,11 @@ pub(crate) struct ClientOwner{
     local_in:TcpWireCount,local_out:TcpWireCount,middle_in:TcpWireCount,middle_out:TcpWireCount,
     probe_next:Option<Instant>,probe_port:Option<u16>,parity:bool,align_plain_syn:bool,
     private_peer:PrivatePeerTcp,
+    uplink_relay_credit:Option<usize>,
 }
 impl ClientOwner{
     pub(crate) fn new(local_mtu:u16,middle_mtu:u16)->Self{
-        Self{local_mtu,middle_mtu,next_id:1,align_plain_syn:false,private_peer:PrivatePeerTcp::default(),keys:HashMap::new(),flows:HashMap::new(),
+        Self{local_mtu,middle_mtu,next_id:1,uplink_relay_credit:None,align_plain_syn:false,private_peer:PrivatePeerTcp::default(),keys:HashMap::new(),flows:HashMap::new(),
             deadlines:BTreeSet::new(),parse_scratch:Segment::default(),
             local_in:Default::default(),local_out:Default::default(),middle_in:Default::default(),middle_out:Default::default(),
             probe_next:std::env::var_os("WBD_M0_ACK_PROBE").map(|_|Instant::now()),
@@ -78,6 +79,8 @@ impl ClientOwner{
         }
         Ok(())
     }
+    pub(crate) fn set_uplink_relay_credit(&mut self,credit:Option<usize>){self.uplink_relay_credit=credit;}
+    pub(crate) fn uplink_relay_credit(&self)->Option<usize>{self.uplink_relay_credit}
     pub(crate) fn next_deadline(&self)->Option<Instant>{self.deadlines.first().map(|(d,_)|*d)}
     pub(crate) fn local(&mut self,ip:&[u8])->io::Result<Option<ClientOutput>>{
         let Some(p)=Packet::parse_reuse(ip,&mut self.parse_scratch)? else{return Ok(None)};
@@ -89,7 +92,7 @@ impl ClientOwner{
         let mut out=ClientOutput::default();
         if let Some(&id)=self.keys.get(&p.tuple){
             let f=&mut self.flows.get_mut(&id).unwrap().flow;
-            out=f.on_local(&p)?;self.refresh(id)?;
+            out=f.on_local_limited(&p,&mut self.uplink_relay_credit)?;self.refresh(id)?;
         }else if p.initial_syn(){
             let (f,o)=ClientFlow::open_with_local_mss_alignment(&p,self.local_mtu,self.middle_mtu,self.align_plain_syn)?;
             self.insert(p.tuple,f)?;out=o;
@@ -114,7 +117,7 @@ impl ClientOwner{
                 f.receive_middle_ready(p,out)?;
                 return Ok(Some(id))
             }
-            *out=f.on_middle(p)?;
+            *out=f.on_middle_limited(p,&mut self.uplink_relay_credit)?;
             self.refresh(id)?;
         }else if !p.segment.has_flag(flags::RST){
             if self.parity{crate::v4_rust_tcp::probe_record!("WBD_M0_TCP_RESET_NO_FLOW leg=middle tuple={:?} flags={} seq={} ack={}",v0=p.tuple,v1=p.segment.flags,v2=p.segment.seq,v3=p.segment.ack);}
@@ -184,7 +187,7 @@ impl ClientOwner{
             }
         }
         if let Some(id)=flow{
-            if self.flows.get_mut(&id).unwrap().flow.finish_middle_ready(&mut out).is_err(){errors+=1}
+            if self.flows.get_mut(&id).unwrap().flow.finish_middle_ready_limited(&mut out,&mut self.uplink_relay_credit).is_err(){errors+=1}
             if self.refresh(id).is_err(){errors+=1}
         }
         self.local_out.output(&out.local);self.middle_out.output(&out.tunnel);
@@ -242,7 +245,7 @@ impl ClientOwner{
         let due:Vec<_>=self.deadlines.range(..=(now,u64::MAX)).take(32).copied().collect();
         for (_,id) in due{
             let Some(e)=self.flows.get_mut(&id)else{continue};
-            let o=e.flow.tick(now)?;out.local.extend(o.local);out.tunnel.extend(o.tunnel);self.refresh(id)?;
+            let o=e.flow.tick_limited(now,&mut self.uplink_relay_credit)?;out.local.extend(o.local);out.tunnel.extend(o.tunnel);self.refresh(id)?;
             if self.parity&&out.tunnel.len()+out.local.len()>=64{break;}
         }
         self.local_out.output(&out.local);self.middle_out.output(&out.tunnel);
