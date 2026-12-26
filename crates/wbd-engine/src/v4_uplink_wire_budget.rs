@@ -227,7 +227,7 @@ impl AdaptiveRelay{
                 self.set_rate((rate-rate/10).max(self.floor),now);
             }else{
                 let goodput=(u128::from(s.acked)*1_000_000_000/u128::from(span)).min(u128::from(u64::MAX)) as u64;
-                let target=(goodput-goodput*15/100).max(Self::MIN_RATE);
+                let target=(goodput-goodput.saturating_mul(15)/100).max(Self::MIN_RATE);
                 self.floor=(target/3).max(Self::MIN_RATE);
                 self.set_rate(target,now);
             }
