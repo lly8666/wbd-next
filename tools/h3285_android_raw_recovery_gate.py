@@ -49,6 +49,7 @@ def run(root):
             "actual_health_both":h["actual_direction_count"]==2,"no_false_retire":not terminal,
             "owned_stop":any("V4_PUBLIC_NATIVE_STOP_DRAINED role=client" in l for l in stop["client"]) and any("V4_PUBLIC_MIXED_NORMAL_STOP_DRAINED" in l for l in stop["server"]),
             "default_selector":selector["arm"]=="default" and selector["client"]=={} and selector["server_launch"]=={},
+            "actual_selected_backend":bool(re.search(r"WBD_CLIENT_QOS_APPLIED server=false [^\n]*carrier=normal backend=raw",logs["client"])) and bool(re.search(r"WBD_CLIENT_QOS_APPLIED server=true [^\n]*carrier=normal backend=l4",logs["server"])),
             "actual_cpu_and_raw_samples":len(load_samples)>=90 and len(snapshots)>=18 and all(z["owned_raw"] for z in snapshots)}
     # Separate detection, actual fresh socket replacement and subsequent
     # genuine copy; a mere call or old backlog alone is not recovery.
