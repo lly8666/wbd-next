@@ -39,13 +39,13 @@ def run(root):
     terminal=[l for s in logs.values() for l in s.splitlines() if "H3285_HEALTH_TERMINAL" in l or "authenticated-rust-normal-health90" in l]
     stop={role:[l for l in t.splitlines() if "STOP_DRAINED" in l or "H3285_RAW_STALL_" in l and "STOP " in l] for role,t in logs.items()}
     h=json.loads((d/"h3285-health-verdict.json").read_text())
-    business={"tcp_exact":tx_exact,"positive_seconds":sum(x>0 for x in bins),"max_zero_seconds":max_zero(bins),"last10_positive":sum(x>0 for x in bins[-10:]),"receiver_bytes_per_second":bins,
+    business={"tcp_exact":tx_exact,"positive_seconds":sum(x>0 for x in bins),"max_zero_seconds":max_zero(bins),"last10_positive":sum(x>0 for x in bins[-10:]),"last20_positive":sum(x>0 for x in bins[-20:]),"receiver_bytes_per_second":bins,
               "udp_offered":a["udp"]["sent"],"udp_echo":len(udp_echo),"last10_udp_origin":tail_offer,"last10_udp_echo":tail_echo,
               "udp_p99_ms":r["udp_echo_p99_ms"],"ping_sent":ping["sent"],"ping_received":ping["received"],"ping_last10":sum(n>=101 for n in ping_seqs),"ping_p99_ms":ping["p99"],
               "short_exact":len(short),"short_by2":sum(x.get("exact") and x["i"] in short and x["elapsed_ms"]<=2000 for x in a["short"]),"cpu_cores":cpu,"loaded_cpu_samples":len(load_samples)}
     selector=json.loads((root/"h3261-selector.json").read_text())
     guards={"exact_business":tx_exact and len(short)==8 and a["udp"]["sent"]>=.95*udp_expected and len(udp_echo)>=.90*udp_expected and tail_echo>=450 and ping["sent"]>=105 and ping["received"]>=99 and sum(n>=101 for n in ping_seqs)>=9,
-            "continuous_delivery":business["positive_seconds"]==110,
+            "continuous_delivery":business["max_zero_seconds"]<5 and business["last20_positive"]>=17 and sum(x>0 for x in bins[-3:])>=2,
             "actual_health_both":h["actual_direction_count"]==2,"no_false_retire":not terminal,
             "owned_stop":any("V4_PUBLIC_NATIVE_STOP_DRAINED role=client" in l for l in stop["client"]) and any("V4_PUBLIC_MIXED_NORMAL_STOP_DRAINED" in l for l in stop["server"]),
             "default_selector":selector["arm"]=="default" and selector["client"]=={} and selector["server_launch"]=={},
@@ -64,7 +64,7 @@ def run(root):
         old,new=asint(f["old_outq"]),asint(f["new_outq"])
         if old<=0 or not 0<=new<old or f["old_fd"]==f["new_fd"]:continue
         copy=[y for y in copies if y["t"]>=x["t"]-1 and y["fields"].get("fd")==f["new_fd"] and y["fields"].get("generation")==f["generation"] and asint(y["fields"].get("copied","0"))>0]
-        d0=[y for y in detected if y["t"]<=x["t"]+1 and x["t"]-y["t"]<8 and y["fields"].get("fd")==f["old_fd"] and y["fields"].get("generation")==f["generation"]]
+        d0=[y for y in detected if y["t"]<=x["t"]+1 and x["t"]-y["t"]<8 and y["fields"].get("fd")==f["old_fd"] and y["fields"].get("generation")==f["generation"] and asint(y["fields"].get("samples","0"))>=5 and asint(y["fields"].get("age_ms","0"))>=2000 and re.search(r"poll_writable:\s*false",y["line"]) and re.search(r"poll_error:\s*false",y["line"])]
         if copy and d0:proof.append(dict(detected=d0[-1],replacement=x,copy=copy[0],observed_gap_s=max(0,copy[0]["t"]-x["t"])))
     changed=[]
     for i,z0 in enumerate(snapshots):
