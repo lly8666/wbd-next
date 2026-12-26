@@ -37,3 +37,5 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with: {name: 'h3238-kernel-oracle-${{ matrix.arch }}', path: evidence/, if-no-files-found: error, retention-days: 14}
+
+# IPv4-only namespace startup and explicit endpoint/relay diagnostic.
