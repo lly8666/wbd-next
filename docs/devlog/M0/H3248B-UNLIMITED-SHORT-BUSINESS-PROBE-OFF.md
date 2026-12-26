@@ -1,0 +1,27 @@
+# H3248B: real short TCP and sparse UDP, native no-probe directions
+
+UTC 2026-12-26. Corrects H3248 measurement contamination, not product behavior. Frozen product exact `1769f1f27cd1254264ccee7cb06d5440a265211b`, actual Linux x64/ARM artifacts reused from H3243 [51883279232](https://github.com/lly8666/wbd-next/actions/runs/51883279232). No product diffs, no new build. Fixture-only source `d15cec141199d3c5697f94f213bc9eb5c2ddbb9b`; corrected [51888085100](https://github.com/lly8666/wbd-next/actions/runs/51888085100) all 4/4 jobs and 8/8 legs PASS. Original H3248 [51887233481](https://github.com/lly8666/wbd-next/actions/runs/51887233481) remains historical diagnostic only: all-flow ACK probe with ~85 live/retired tuples sampled each second caused up to ~79ms synchronous pause and an artificial packet-loss burst. No default selection should use original H3248 as production baseline. H3249 early refusal candidate was commissioned before diagnosis, remains independent and unselected; do not promote.
+
+### Actual qualification
+
+8 sustained unlimited application TCP streams, 40s formal receiver window, exact each SHA/EOF; same host/physical mask crossed UP/DOWN; 2Mbps 192B UDP sequence accounting (all 52083 actually offered per leg, receiver socket drops0), ICMP gateway 10.66.0.1, independent real no-rate netem 50ms each direction (Off GE0; Fixed6 GE20). No external shaping rate, no manual rate gate, no app cap, exact normal defaults, FEC grade unchanged. Short business workload 80 fresh TCP connections every 0.5s under actual load, client initiates both directions; UP 4096B req/128B response, DOWN reverse 128/4096. Unique complete request and response deterministic payload verified byte-for-byte and EOF. Client raw socket monotonic total deadline 2s from scheduled start, failure counts distinct from success percentiles. Origin waits for request EOF (legitimate TCP half-close transaction); **not a claim about all HTTP/web workloads**. Schedule lag ≤3.56ms. No probe or port env in either native process. Frozen fixture checks no sampled middle INFO and PROBE_COST; independently streamed all four original artifact ZIPs, each UP/DOWN client/server log (16 total) literal WBD_M0_TCP_INFO and WBD_M0_TCP_PROBE_COST both zero. Reusable fixture hardened to also assert literal TCP_INFO absent, blob `809744cf52a65e2f222785cf2b44fd7aeaf4934b` in later commit `526ca18b200b8014de0cd815a7ffcb95b0beef16` (same logic; no rerun). Original ran fixture blob `8395106c2e393893108f5e2cd0706976ceb156fa`, workflow blob `3eab015993a21cebcb3556d752ef3b3da71426f1`.
+
+| same-host pair | bulk TCP Mbps UP/DOWN | small UDP missing/52083 UP/DOWN | UDP p99 ms UP/DOWN | Ping success/40 UP/DOWN; p50/95/99 ms | short TCP on-time/80 UP/DOWN; success p50/95/99 ms |
+|---|---:|---:|---:|---|---|
+| ARM Off | 637.15/770.28 | 0/0 | 51.21/57.14 | 40/39; 115/117/118 vs 103/106/107 | 80/56; 218/221/1275 vs 484/1811/1985 |
+| x64 Off | 1046.40/1103.30 | 0/0 | 50.72/55.18 | 40/40; 110/111/112 vs 102/105/105 | 80/25; 211/213/370 vs 333/1821/1848 |
+| ARM Fixed6 | 301.43/389.20 | 41/34 | 69.14/73.13 | 40/40; 133/148/148 vs 104/115/119 | 80/24; 247/271/541 vs 701/1906/1971 |
+| x64 Fixed6 | 485.61/555.32 | 44/28 | 68.16/70.80 | 40/40; 121/127/150 vs 103/116/119 | 79/21; 233/453/1327 vs 585/1819/1968 |
+
+All UP source Elastic admitted/served 52084 (includes warm-up marker), **refused=evicted=0**. DOWN respective source refused 0,0,17,6; evicted=0. UP reserve32 occupancy peak 7,5,14,22 (no need for 64 or extra premature TCP refusal in these conditions); DOWN peak16,12,32,32. UP client Middle refused150,92,4487,10882 and Local refused1437,3007,1000,2410; DOWN server Middle refused205492,1397337,362304,380150. Down short server sent69,42,44,38 vs only56,25,24,21 deadline-success; timeouts mostly response, two EOF across ARM. This is real remaining down-direction transaction impairment under bulk; isn't explained by instrumentation now. Exact location among Middle admission/send/receive, origin service, local response and FIN requires further independent qualification; do not equate raw Middle refusal count with unique user bytes/transactions. UP small UDP p99 slightly better than DOWN; gateway p50 still +8–29ms under saturation. UP 319/320 vs DOWN 126/320 short transactions on time, one UP timeout. No claim all platform/modes or constrained external link.
+
+| pair | UP client hottest M4 %) intervals>=95/40 | DOWN server hottest M4 %) intervals>=95/40 | aggregate CPU/GiB UP/DOWN |
+|---|---|---|---:|
+| ARM Off | 96.60;39 | 94.23;34 |25.44/21.79 |
+| x64 Off | 97.80;39 |94.90;35 |14.22/18.15 |
+| ARM Fixed6 |96.11;39 |95.19;36 |58.01/46.48 |
+| x64 Fixed6 |95.93;39 |95.67;38 |34.79/30.16 |
+
+Every pair CPU-pressure-tagged; no nonsaturated absolute capacity claim. Same-run comparison, not H3248 vs H3248B CPU causation (different runner). Artifact IDs ARM Off17889045778, x64 Off17889110219, ARM Fixed17888433692, x64 Fixed17888637744; each contains native logs, CPU/worker, offer/bin, raw short transactions, hashes and exact manifest.
+
+Conclusion: do not add small UDP capacity or Local early refusal from artificial H3248 findings; real probe-off normal Linux unlimited UP small UDP loss and p99 practically align with DOWN, genuine gateway headroom improvement remains possible. Short DOWN is unexpectedly worse under bulk, warrants precise follow-up not blind whole-system throttling. No product change. 
