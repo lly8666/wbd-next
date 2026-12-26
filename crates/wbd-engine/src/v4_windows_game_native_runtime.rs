@@ -955,6 +955,9 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
         let timeout={
             let group=match group.lock(){Ok(g)=>g,Err(_)=>return BAD_STAGE};
             let (now,due)=game::native_game_wait_deadline(&group);
+            // One shared RX cache, even across 2/4 lanes. Original idle
+            // wait only, no new DATA-path lock or permanent timer.
+            let rx_idle_due=match game::native_game_rx_idle_due(&group){Ok(d)=>d,Err(rc)=>return rc};
             let game_timeout=if carrier_credit==0{u32::MAX}else{game_wait_timeout_ms(now,due)};
             let health_wait=if carrier_credit==0{
                 let age=health.last_authenticated_age_ns(now_health)
@@ -971,6 +974,7 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
                 game_wait_timeout_ms(m2_clock().0,m.next_deadline())
             };
             game_timeout.min(health_wait).min(outer_wait)
+                .min(game_wait_timeout_ms(now,rx_idle_due))
         };
         let timeout=if split.as_ref().is_some_and(|s|s.needs_10ms_poll()){
             timeout.min(10)

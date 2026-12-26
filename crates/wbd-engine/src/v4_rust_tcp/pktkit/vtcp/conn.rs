@@ -1273,6 +1273,20 @@ impl Conn {
             self.recv_buf.as_ref().is_some_and(|rb|rb.nxt()==nxt&&rb.ooo_span()==0&&rb.readable()==bytes)
     }
 
+    /// H3284 cold observation on the existing owner thread only. No
+    /// mutation, buffer release, timer change or keepalive suppression.
+    pub(crate) fn reclaim_busy(&self)->bool{
+        let buffered=self.send_buf.as_ref().is_some_and(|s|s.pending()!=0||s.unacked()!=0)||
+            self.recv_buf.as_ref().is_some_and(|r|r.readable()!=0||r.has_ooo())||
+            self.score.native_pending_count()!=0||self.fin_pending;
+        if buffered{return true}
+        if self.closed||self.state==State::TimeWait{return false}
+        self.state!=State::Established||self.fin_queued||self.released.is_some()||
+            self.rto_deadline.is_some()||self.reo_deadline.is_some()||self.pto_deadline.is_some()||
+            self.native_resume.is_some()||self.persist_deadline.is_some()||self.delack_deadline.is_some()||
+            self.recovery_probe.is_some_and(|p|p.due.is_some())
+    }
+
     /// Exact write capacity for a single-owner stream relay.
     pub(crate) fn send_available(&self) -> usize {
         let early = self.state == State::SynReceived && self.tfo.accepted;

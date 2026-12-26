@@ -354,6 +354,7 @@ pub(crate) struct GameKernelOwner{
     // RX lane. Kept apart from successful inner IPv4 TUN deliveries.
     peer_health_evidence:Arc<crate::v4_native_health::AuthenticatedActivity>,
     lane_activity:Arc<GameLaneActivity>,
+    reclaim_registration:Option<crate::v4_allocator_reclaim::Registration>,
 }
 // Each lane FIFO delivers the first independent AEAD copy of a logical
 // source or parity symbol. Reappearance cannot become outer DATA repair.
@@ -568,6 +569,10 @@ impl GameKernelOwner{
         let tx_health_rx=Arc::clone(&health_rx);
         let tx_cpu=shared.tx_cpu.clone();
         let tx_role=tx_cpu.clone();
+        // One registration for the entire logical Game group; lane hot
+        // replacement never registers a second reclaim owner.
+        let reclaim_registration=crate::v4_allocator_reclaim::Registration::new(n+1);
+        let mut reclaim_tx=reclaim_registration.publisher(0);
         let tx_worker=thread::Builder::new().name("wbd-v4-game-tx".into())
             .spawn(move||{
                 let mut cpu=tx_cpu.map(|a|a.pin(generation,"game"));
@@ -603,6 +608,8 @@ impl GameKernelOwner{
                 let mut qos_ready_turns=0u64;
                 let mut qos_active=false;
                 let mut source_turn=ServiceTurn::default();
+                let mut reclaim_source_work=[0u64;3];
+                let mut reclaim_native_admitted=0u64;
                 let mut local_gso=(0u64,0u64);
                 let mut native_admitted=0u64;
                 let mut source_admitted=0u64;
@@ -1143,6 +1150,19 @@ impl GameKernelOwner{
                     tx_health_rx.absorb(&mut health);
                     let health_now=health_origin.elapsed().as_nanos()
                         .min(u128::from(u64::MAX)) as u64;
+                    if reclaim_tx.due(health_now){
+                        let work=source_turn.work();
+                        let age=health.local_business_age_ns(health_now);
+                        let busy=work!=reclaim_source_work||native_admitted!=reclaim_native_admitted||
+                            age<1_500_000_000||health.cold_receipts_pending()||native_tcp.is_none()||
+                            copy_due.is_some()||fec_due.is_some()||cosmetic_due.is_some()||parity_ready||
+                            !tcp_out.is_empty()||!native_pending.local.is_empty()||!native_pending.tunnel.is_empty()||
+                            !native_clocks.is_empty()||wakeup_shared.is_some()||!pending_ip_fragments.is_empty()||
+                            shared_ingress.as_ref().is_some_and(|r|r.queued_work()!=0)||
+                            middle_ingress.as_ref().is_some_and(|r|r.queued_work()!=0);
+                        let pending=!busy&&age>=20_000_000_000&&native_tcp.as_ref().is_some_and(|o|o.reclaim_busy());
+                        reclaim_tx.observe(busy||pending);reclaim_source_work=work;reclaim_native_admitted=native_admitted;
+                    }
                     // Do not send an early "Ready" from a local TLS lane.
                     // Client B sends a bounded five-copy cold kind0 burst
                     // only AFTER its full RAW RX/TX workers start; server B
@@ -1390,12 +1410,14 @@ impl GameKernelOwner{
             let lock_sample=Arc::clone(&rx_lock_sample);
             let rx_start=epoch_clock;
             let rx_lane_activity=Arc::clone(&lane_activity);
+            let mut reclaim_rx=reclaim_registration.publisher(i+1);
             let builder=thread::Builder::new().name(format!("wbd-v4-game-rx-{}",i+1));
             let worker=builder.spawn(move||{
                 let mut wire=[0u8;2048];
                 let sample_lock=std::env::var("WBD_GAME_RX_LOCK_SAMPLE")
                     .as_deref()==Ok("1");
                 let mut sampled_sequence=0u64;
+                let mut reclaim_rx_business=false;
                 let mut tcp_ingress_counts=[0u64;3];
                 let mut ack_ledger=NativePresentationAck::new(rx_initial);
                 while !rx_stop.load(Ordering::Acquire){
@@ -1424,6 +1446,19 @@ impl GameKernelOwner{
                         Ok(data)=>data,
                         Err(wbd_platform::linux_raw_carrier::RawTxError::Kernel(110))=>{
                             rx_err_timeout.fetch_add(1,Ordering::Relaxed);
+                            // Existing 750ms receive timeout: no new polling
+                            // or per-DATA lock. Any idle lane may retire aged
+                            // payload, under the original shared decoder lock.
+                            #[cfg(feature="fec2_product_record")]
+                            if fec_enabled{
+                                if let Ok(mut receiver)=receiver_owner.try_lock(){
+                                    let now=MonoNs(rx_start.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64);
+                                    receiver.maintain_fec_idle(now);
+                                }
+                            }
+                            if reclaim_rx.due(rx_start.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64){
+                                reclaim_rx.observe(reclaim_rx_business);reclaim_rx_business=false;
+                            }
                             continue
                         },
                         Err(reason)=>{
@@ -1473,6 +1508,11 @@ impl GameKernelOwner{
                     let opened=lane_opener.open(&mut wire[..len]);
                     let now_ns=if opened.is_ok(){rx_start.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64}else{0};
                     if opened.is_ok(){rx_lane_activity.record_at(i,now_ns/1_000_000);}
+                    // Actual authenticated DATA/parity, excluding kind0 Health.
+                    reclaim_rx_business|=matches!(&opened,Ok(Some(_)));
+                    if now_ns!=0&&reclaim_rx.due(now_ns){
+                        reclaim_rx.observe(reclaim_rx_business);reclaim_rx_business=false;
+                    }
                     if matches!(&opened,Ok(Some(_))){
                         // The original AEAD/PN accepted a physical lane
                         // ciphertext, even if another lane already delivered
@@ -1700,7 +1740,8 @@ impl GameKernelOwner{
             physical_ifname:ifname.to_string(),physical_ifindex:ifindex,qos_priority,
             physical_generation:generation,server,
             diagnostic_adapter:adapter,tx_work_sample,tx_shared_burst_extra,
-            cold_group_committed,peer_health_evidence:health_rx,lane_activity})
+            cold_group_committed,peer_health_evidence:health_rx,lane_activity,
+            reclaim_registration:Some(reclaim_registration)})
     }
     /// A NEW real original-Go TLS+Rust M1 lane has just committed while
     /// the remaining lanes of this GameAdapter stay LIVE. Reuse the existing
@@ -1894,6 +1935,7 @@ impl GameKernelOwner{
         if self.tun.stop_until(deadline)!=StopResult::Drained{return Err(())}
         for x in &self.tx{if x.stop_until(deadline)!=StopResult::Drained{return Err(())}}
         for x in &self.rx{if x.stop_until(deadline)!=StopResult::Drained{return Err(())}}
+        drop(self.reclaim_registration.take());
         Ok(())
     }
 }

@@ -1037,6 +1037,8 @@ struct Entry{
     next_link_packet_id:u32,
     #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
     workers:Option<LoopWorkers>,
+    #[cfg(all(feature="fec2_product_record",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+    reclaim_registration:Option<crate::v4_allocator_reclaim::Registration>,
     #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
     shared_tun:Option<SharedTunSession>,
     #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
@@ -1364,6 +1366,8 @@ fn prepare_side(cold:&[u8],command:&[u8],server_side:bool)->Result<u64,i32>{
         next_link_packet_id:1,
         #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
         workers:None,
+        #[cfg(all(feature="fec2_product_record",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+        reclaim_registration:None,
         #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
         shared_tun:None,
         #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
@@ -3003,6 +3007,8 @@ fn stop(handle:u64)->i32{
     }
     #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
     if let Some(sh)=e.shared_tun.as_mut(){sh.native_tcp.take();sh.tx_cpu.take();}
+    #[cfg(all(feature="fec2_product_record",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+    drop(e.reclaim_registration.take());
     e.phase=PH_STOPPED;OK
 }
 // A native Game group consumes only already COMMITTED original-Go credential
@@ -10192,6 +10198,13 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
     let stats_rx=Arc::clone(&stats);
     let raw_for_rx=Arc::clone(&raw);
     let tun_for_rx=Arc::clone(&tun);
+    // Whole native lease registration survives RX/TX/TUN-ingress joins.
+    #[cfg(feature="fec2_product_record")]
+    let reclaim_registration=crate::v4_allocator_reclaim::Registration::new(2);
+    #[cfg(feature="fec2_product_record")]
+    let mut reclaim_rx=reclaim_registration.publisher(1);
+    #[cfg(feature="fec2_product_record")]
+    let mut reclaim_tx=reclaim_registration.publisher(0);
     let Ok(rx)=thread::Builder::new().name("wbd-original-m4-rx".into())
         .spawn(move||{
             let cpu_origin=owner_thread_cpu_ns();
@@ -10212,6 +10225,8 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
             let mut rx_processing_max_ns=0u64;
             #[cfg(feature="fec2_product_record")]
             let mut rx_prev_loop_start=Instant::now();
+            #[cfg(feature="fec2_product_record")]
+            let(mut reclaim_rx_last,mut reclaim_rx_cpu)=([0u64;4],0u64);
             let mut rx_pending=Vec::<crate::memory::UniqueBuffer>::with_capacity(32);
             // NAPI-inspired bounded ready drain: only a successful full
             // existing 32-slot batch permits another nonblocking receive.
@@ -10278,6 +10293,15 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                 if last_cpu_sample.elapsed()>=Duration::from_millis(100){
                     let thread_cpu=owner_thread_cpu_ns().saturating_sub(cpu_origin);
                     stats_rx.rx_thread_cpu_ns.store(thread_cpu,Ordering::Relaxed);
+                    #[cfg(feature="fec2_product_record")]
+                    original_rx.maintain_fec2_idle(loop_now());
+                    #[cfg(feature="fec2_product_record")]
+                    if reclaim_rx.due(loop_now().0){
+                        let counts=[stats_rx.rx.load(Ordering::Relaxed),middle_offered,
+                            stats_rx.fec_rx[0].load(Ordering::Relaxed),stats_rx.fec_rx[2].load(Ordering::Relaxed)];
+                        reclaim_rx.observe(counts!=reclaim_rx_last||thread_cpu.saturating_sub(reclaim_rx_cpu)>200_000_000);
+                        reclaim_rx_last=counts;reclaim_rx_cpu=thread_cpu;
+                    }
                     stage_probe::maybe_report(if rx_server_side{"server"}else{"client"},generation,"rx",thread_cpu);
                     last_cpu_sample=Instant::now();
                 }
@@ -10388,6 +10412,8 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                     Err(_)=>{stats_rx.rx_error.fetch_add(1,Ordering::Relaxed);}
                 }
             }
+            #[cfg(feature="fec2_product_record")]
+            original_rx.report_fec2_idle_stop();
             // One numeric-only report on final Stop, never a hot-path log.
             // Bounded high water, age/active eviction, and typed rejected
             // symbols distinguish capacity pressure from genuine codec fail.
@@ -10565,6 +10591,8 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
             let mut wakeup_shared=None::<OriginalTunIngress>;
             let mut tcp_out=VecDeque::<NativeTxFrame>::new();
             let mut source_turn=ServiceTurn::default();
+            #[cfg(feature="fec2_product_record")]
+            let mut reclaim_source_work=[0u64;3];
             let mut middle_ingress:Option<WorkRx<OriginalTunIngress>>=None;
             let mut prefer_middle=true;
             let mut prefer_generated=false;
@@ -11436,6 +11464,22 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                             s.immediate_parity());
                         let fec_deadline=e.fec2_live_tx.as_ref()
                             .and_then(|s|s.next_deadline());
+                        // Same owner/timer, no extra Entry lock or per-packet atomic.
+                        if reclaim_tx.due(now.0){
+                            let work=source_turn.work();
+                            let age=e.native_health.as_ref().map_or(0,|h|h.local_business_age_ns(now.0));
+                            let busy=work!=reclaim_source_work||age<1_500_000_000||
+                                (dual_tcp&&native_tcp_owner.is_none())||
+                                e.native_health.as_ref().is_none_or(|h|h.cold_receipts_pending())||
+                                queued||fec_deadline.is_some()||!tx_pending.is_empty()||!tcp_out.is_empty()||
+                                !local_ready.is_empty()||!jumbo_queue.is_empty()||active_jumbo.is_some()||
+                                deferred_shared.is_some()||wakeup_shared.is_some()||
+                                ingress_recv.as_ref().is_some_and(|r|r.queued_work()!=0)||
+                                middle_ingress.as_ref().is_some_and(|r|r.queued_work()!=0)||
+                                child_m4_borrowed||p1_deferred_service;
+                            let pending= !busy&&age>=20_000_000_000&&native_tcp_owner.as_ref().is_some_and(|o|o.reclaim_busy());
+                            reclaim_tx.observe(busy||pending);reclaim_source_work=work;
+                        }
                         let feedback_deadline=if e.feedback_queued.is_none(){
                             e.rx_feedback.as_ref().and_then(|f|
                                 f.lock().ok().and_then(|rx|rx.next_deadline()))
@@ -12024,6 +12068,8 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
     }else{None};
     #[cfg(not(feature="fec2_product_record"))]
     let diagnostic=None;
+    #[cfg(feature="fec2_product_record")]
+    {e.reclaim_registration=Some(reclaim_registration);}
     e.workers=Some(LoopWorkers{shutdown,rx,tx,ingress,diagnostic,route_events:events});
     #[cfg(any(target_os="linux",target_os="android"))]
     {

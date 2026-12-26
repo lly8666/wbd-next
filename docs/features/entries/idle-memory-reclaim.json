@@ -1,0 +1,73 @@
+{
+  "schema_version": 1,
+  "id": "idle-memory-reclaim",
+  "name": "原生空闲后内存归还",
+  "summary": "H3284 default Linux GNU: process-wide idle return of freed allocator pages; shared native FEC >150ms expiry; Android allocator explicit-only after ineffective M_PURGE A/B.",
+  "owner": "M0 native runtime / Rust allocator",
+  "stage": "experimental",
+  "development_branch": "experiment/h3284-memory-reclaim-candidate",
+  "available_on": [
+    "experiment/h3284-memory-reclaim-candidate",
+    "experiment/m0-win-android-integration-h3085"
+  ],
+  "defaults": {
+    "Linux GNU": "Default ON unset; WBD_H3284_MEMORY_RECLAIM=0 rollback. 25s true process-wide quiet, 5s maintenance, 1s worker samples, anon floor32MiB, later connected +16MiB, true final retirement absolute floor.",
+    "Android native API28+": "Default OFF after real paired M_PURGE failed sustained resident improvement; explicit WBD_H3284_MEMORY_RECLAIM=1 remains experimental; unsupported API no-op. FEC RX expiry active.",
+    "Windows": "no process heap purge; underlying FEC idle expiry only",
+    "FEC receive": "original strict >150ms age; existing owner maintenance, no math/wire/profile change"
+  },
+  "usage": {
+    "cli": "No CLI change. Linux GNU automatic unset, =0 disables allocator reclaim. Android only explicit =1 experiment; FEC overdue cleanup independent.",
+    "config": "No protocol/configuration changes.",
+    "gui": "No new GUI setting; native runtime scope."
+  },
+  "code_refs": [
+    "crates/wbd-engine/src/v4_allocator_reclaim.rs",
+    "crates/wbd-engine/src/v4_android_memory_reclaim.rs",
+    "crates/wbd-engine/src/v4_embedded_go.rs",
+    "crates/wbd-engine/src/v4_game_public_kernel.rs",
+    "crates/wbd-engine/src/v4_fec2_live_rx.rs"
+  ],
+  "doc_refs": [
+    "docs/devlog/M0/H3284-FINAL-LINUX-WINDOWS-MEMORY-RESULT.md"
+  ],
+  "verification": [
+    {
+      "platform": "Linux x64/ARM64",
+      "scope": "Frozen candidate: 6 same-host weak/clean paired scopes 288/288 TCP, actual idle reclaim and two-lease no trim while active; overall wrapper red only gateway ping not sent, no physical or blanket performance PASS.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "5df8f4743b7e2fdcb7dcea145cb7db7d019d3632",
+      "evidence": "docs/devlog/M0/H3284-FINAL-LINUX-WINDOWS-MEMORY-RESULT.md"
+    },
+    {
+      "platform": "Windows x64 native",
+      "scope": "No-probe controlled Normal Fixed6/Game4 Fixed6 actual three cycles exact and final FEC cache empty; heap purge not selected; not full-rate.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "5df8f4743b7e2fdcb7dcea145cb7db7d019d3632",
+      "evidence": "docs/devlog/M0/H3284-FINAL-LINUX-WINDOWS-MEMORY-RESULT.md"
+    },
+    {
+      "platform": "Android x64 stock AVD",
+      "scope": "FEC Fixed6/Game4 genuine overdue cleanup final zero and native paired business.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "5df8f4743b7e2fdcb7dcea145cb7db7d019d3632",
+      "evidence": "docs/devlog/M0/H3284-FINAL-LINUX-WINDOWS-MEMORY-RESULT.md"
+    },
+    {
+      "platform": "Android x64 stock AVD",
+      "scope": "M_PURGE sustained resident improvement not attained; explicit-only default disabled.",
+      "status": "FAIL",
+      "source_sha": "5df8f4743b7e2fdcb7dcea145cb7db7d019d3632",
+      "evidence": "docs/devlog/M0/H3284-FINAL-LINUX-WINDOWS-MEMORY-RESULT.md"
+    }
+  ],
+  "limitations": [
+    "Active high-BDP in-use peak and whole-process hard memory cap are separate from allocator idle residency.",
+    "Do not infer released page amount from allocator API return code, or conflate working set and private commit.",
+    "No main/physical device performance claim, no package promotion until explicit qualification.",
+    "Old Windows all-flow probe-contaminated memory/traffic tests are limited evidence.",
+    "Pure quiet eligibility: ongoing sparse application traffic may postpone return; active TCP pressure and total hard process budget unchanged.",
+    "Strong Android API34+ M_PURGE_ALL separate experiment not selected at this commit."
+  ],
+  "promotion": null
+}

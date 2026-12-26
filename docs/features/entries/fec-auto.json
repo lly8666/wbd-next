@@ -18,7 +18,8 @@
     "startup": "strong（源码注释）",
     "production": "off",
     "native data path": "Windows WinXDP W1Q / Linux routed L4; steady Rust owner",
-    "FEC P2": "H2963 default depth2 for Fixed/Auto and Game Fixed; FEC OFF unchanged; existing WBD_FEC_MAX_PIPELINE lab override retained (Game 0/1 single flight)."
+    "FEC P2": "H2963 default depth2 for Fixed/Auto and Game Fixed; FEC OFF unchanged; existing WBD_FEC_MAX_PIPELINE lab override retained (Game 0/1 single flight).",
+    "H3284 RX idle": "Default native receive overdue maintenance, original strictly >150ms touched-time retirement even with no new FEC symbol; original repair/profile/delivery unchanged."
   },
   "usage": {
     "cli": "Windows native --native-v4-product --fec.mode auto --fec.auto_policy normal|aggressive --fec.auto_start_profile light|mild|medium|balanced|high|strong|maximum; source4977f Auto initial Strong duplex+Stop PASS, Linux FecV2Step dynamic adaptive applied revision NOT_RUN. Runtime Auto profile revisions now accept stdin `fec.profile=light|mild|medium|balanced|high|strong|maximum` on explicit --control-stdin, before `stop`; prints REQUESTED_NOT_APPLIED until the authenticated native M2 Applied readback; exact source a0c8eeb native Actions40457048399 operator-requested revision2 Light0 real two-OS UDP/M2-APPLIED/Stop FUNCTIONAL_PASS; natural 2s/8s network-driven auto up/down still NOT_RUN.",
@@ -35,7 +36,8 @@
     "crates/wbd-engine/src/v4_windows_rust_auto.rs",
     "crates/wbd-engine/src/v4_native_health.rs",
     "crates/wbd-recovery/src/quality_window.rs",
-    "crates/wbd-engine/src/v4_windows_owner.rs"
+    "crates/wbd-engine/src/v4_windows_owner.rs",
+    "crates/wbd-engine/src/v4_fec2_live_rx.rs"
   ],
   "doc_refs": [
     "docs/devlog/M0/20261216-H2961-FEATURE-CARDS-ARCHIVE-A.json",
@@ -46,7 +48,8 @@
     "docs/evidence/M0/20261207-H2780-NORMAL-FEC-CAPACITY-DEFAULT-RESULT.json",
     "docs/devlog/M0/20261207-M0-H2781-FINAL-NATIVE-AND-INTEGRATION-INVENTORY.md",
     "docs/evidence/M0/20261216-H2960-DELIVERY-RESULT.json",
-    "docs/evidence/M0/20261216-H2958-FROZEN-PRACTICAL-RESULT.json"
+    "docs/evidence/M0/20261216-H2958-FROZEN-PRACTICAL-RESULT.json",
+    "docs/devlog/M0/H3284-FINAL-LINUX-WINDOWS-MEMORY-RESULT.md"
   ],
   "verification": [
     {
@@ -69,6 +72,13 @@
       "status": "FUNCTIONAL_PASS",
       "source_sha": "1da7bb24c9c410ba9e521b7d308d147985f7ef77",
       "evidence": "docs/evidence/M0/20261207-H2780-NORMAL-FEC-CAPACITY-DEFAULT-RESULT.json"
+    },
+    {
+      "platform": "Linux x64/ARM64, WinXDP x64, Android x64 native",
+      "scope": "Shared Normal FEC expiry code and original receive regression; exact new Auto full business matrix not independently rerun.",
+      "status": "UNIT_PASS",
+      "source_sha": "5df8f4743b7e2fdcb7dcea145cb7db7d019d3632",
+      "evidence": "docs/devlog/M0/H3284-FINAL-LINUX-WINDOWS-MEMORY-RESULT.md"
     }
   ],
   "limitations": [

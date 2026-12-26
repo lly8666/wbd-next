@@ -39,6 +39,8 @@ mod v4_game_kernel_linux_tests;
 /// raw/TUN packet drivers with joined Stop. Opt-in, product gate pending.
 #[cfg(all(feature="fec2_product_record",feature="m0_v4_embedded_go",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 mod v4_game_public_kernel;
+#[cfg(all(feature="fec2_product_record",feature="m0_v4_embedded_go",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+mod v4_allocator_reclaim;
 /// Release-option original-owner persistent multi-block authenticated FEC RX
 /// component only: not a live Go/kernel product route or public enablement.
 #[cfg(feature="fec2_product_record")]

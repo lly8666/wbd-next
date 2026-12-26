@@ -16,7 +16,8 @@
     "alternatives": "fixed0..fixed6，Game Auto不支持",
     "--outer-repair": "on default; off skips only outer cosmetic DATA, not inner FEC",
     "native data path": "Windows WinXDP W1Q / Linux routed L4; steady Rust owner",
-    "P2": "H2963 default two interleaved blocks and two independently credited logical parity flights; all fixed grades, both Game2/4; OFF unchanged."
+    "P2": "H2963 default two interleaved blocks and two independently credited logical parity flights; all fixed grades, both Game2/4; OFF unchanged.",
+    "H3284 RX idle": "Default native receive overdue maintenance, original strictly >150ms touched-time retirement even with no new FEC symbol; original repair/profile/delivery unchanged."
   },
   "usage": {
     "cli": "Windows native --lanes 2|4 --fec.mode off|fixed；Fixed按原7档选择；Linux Game2/4；--outer-repair仅控制外层。",
@@ -42,7 +43,8 @@
     "crates/wbd-engine/src/v4_game_public_kernel.rs",
     "crates/wbd-engine/src/v4_windows_game_outer.rs",
     "crates/wbd-recovery/src/outer_ack.rs",
-    "crates/wbd-platform/src/linux_raw_carrier.rs"
+    "crates/wbd-platform/src/linux_raw_carrier.rs",
+    "crates/wbd-engine/src/v4_fec2_live_rx.rs"
   ],
   "doc_refs": [
     "docs/devlog/M0/20261216-H2961-FEATURE-CARDS-ARCHIVE-A.json",
@@ -53,7 +55,8 @@
     "docs/evidence/M0/20261207-H2778-UPLINK-AND-NORMAL-RESULT.json",
     "docs/devlog/M0/20261207-M0-H2779-NORMAL-FEC-COLD-CAPACITY.md",
     "docs/evidence/M0/20261216-H2960-DELIVERY-RESULT.json",
-    "docs/evidence/M0/20261216-H2958-FROZEN-PRACTICAL-RESULT.json"
+    "docs/evidence/M0/20261216-H2958-FROZEN-PRACTICAL-RESULT.json",
+    "docs/devlog/M0/H3284-FINAL-LINUX-WINDOWS-MEMORY-RESULT.md"
   ],
   "verification": [
     {
@@ -83,6 +86,13 @@
       "status": "FUNCTIONAL_PASS",
       "source_sha": "498fdc2a450ed7560bae60b7fd7e6237c97535a2",
       "evidence": "docs/evidence/M0/20261216-H2958-FROZEN-PRACTICAL-RESULT.json"
+    },
+    {
+      "platform": "Linux x64/ARM64, WinXDP x64, Android x64 native",
+      "scope": "Representative actual Fixed6 Normal and Game4 Fixed6 idle reclaimed positive bytes, final cache empty and business/Stop exact; not every profile/platform pressure condition.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "5df8f4743b7e2fdcb7dcea145cb7db7d019d3632",
+      "evidence": "docs/devlog/M0/H3284-FINAL-LINUX-WINDOWS-MEMORY-RESULT.md"
     }
   ],
   "limitations": [
