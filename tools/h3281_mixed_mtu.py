@@ -10,7 +10,7 @@ TCP=18480
 HOST="10.90.0.2"
 GATE="10.90.0.1"
 GW="10.66.0.1"
-MODES=("normal","fixed","auto","game2","game2-fec","game4","game4-fec")
+MODES=("normal","fixed","auto","game2","game2-fec","game4","game4-fec","shared")
 IP_MTU_DISCOVER=10
 IP_RECVERR=11
 IP_PMTUDISC_PROBE=3
@@ -37,7 +37,8 @@ def serve(ip):
                 v=c.recv(32768)
                 if not v:break
                 b.extend(v)
-            c.sendall(b);c.shutdown(socket.SHUT_WR)
+            print("TCP_RX "+json.dumps(dict(n=len(b),sha=digest(b))),flush=True)
+            c.sendall(payload(196613,digest(b)));c.shutdown(socket.SHUT_WR)
     threading.Thread(target=ud,daemon=True).start()
     print("READY_APP",flush=True)
     while True:
@@ -71,7 +72,8 @@ def tcp_probe(src,dst,token):
             v=s.recv(32768)
             if not v:break
             a+=v
-    print(json.dumps(dict(exact=a==b,bytes=len(a),sha=digest(a),expected=digest(b),eof=True)))
+    expected=payload(196613,digest(b))
+    print(json.dumps(dict(exact=a==expected,up_bytes=len(b),up_sha=digest(b),down_bytes=len(a),down_sha=digest(a),expected_down=digest(expected),eof=True)))
 def pcap_ipv4(path):
     """Classic libpcap, actual Ethernet/raw IPv4/Linux cooked TUN records."""
     data=path.read_bytes(); magic=data[:4]
@@ -124,7 +126,9 @@ def runner(root,out,sha,mode,strict):
     tag=secrets.token_hex(3)
     labels=("hub","s","a","b","c","o")
     ns={n:"h3281-"+n+"-"+tag for n in labels}
-    under={n:"10.25.0."+str(i) for i,n in enumerate(("s","a","b","c"),1)}
+    under={n:"10.25."+str(i)+".2" for i,n in enumerate(("s","a","b","c"),1)}
+    via={n:under[n][:-1]+"1" for n in under}
+    client_modes=dict(zip("abc",("normal","fixed","game4-fec"))) if mode=="shared" else {n:mode for n in "abc"}
     outer=dict(s=1460,a=1460,b=1350,c=1280)
     ports=dict(s=443,a=41032,b=42032,c=43032)
     tun=dict(s="wbds0",a="wbdca",b="wbdcb",c="wbdcc")
@@ -162,23 +166,25 @@ def runner(root,out,sha,mode,strict):
         start(name,at,"tcpdump","-p","-U","-n","-s","0","-i",dev,"-w",out/(name+".pcap"),expr)
         wait(name,"listening on",8)
     common=["--server-name",SITE,"--route-key-hex-file",secret/"route.hex"]
-    if mode.startswith("game"): common+=["--mode",mode[:5],"--game-fec","fixed6" if mode.endswith("-fec") else "off"]
-    else:common+=["--mode",{"normal":"normal","fixed":"fec-fixed","auto":"fec-auto"}[mode]]+(["--fec-profile","6"] if mode=="fixed" else [])
+    def mode_args(m):
+        if m.startswith("game"):return ["--mode",m[:5],"--game-fec","fixed6" if m.endswith("-fec") else "off"]
+        return ["--mode",{"normal":"normal","fixed":"fec-fixed","auto":"fec-auto","shared":"shared"}[m]]+(["--fec-profile","6"] if m=="fixed" else [])
     users={n:secrets.token_hex(20) for n in "abc"}
     def connect(n,leg):
         key=n+"-"+str(leg)
         start(key,n,root/"wbd-v4-client","--raw-interface","uplink","--local-ip",under[n],"--local-port",ports[n]+leg*8,
               "--peer-ip",under["s"],"--peer-port",443,"--tun-name",tun[n],"--username",n,"--password-file",secret/(n+".pw"),
               "--auto-ip","--installation-id-file",secret/(n+".install"),"--tls-ca-pem",secret/"cert.pem","--tls-verify-server",
-              "--rotation-interval","0s","--outer-mtu",outer[n],*common)
-        wait(key,"V4_ORIGINAL_GO_GAME_NATIVE_READY role=client" if mode.startswith("game") else "V4_ORIGINAL_GO_CLIENT_NATIVE_READY role=client")
+              "--rotation-interval","0s","--outer-mtu",outer[n],*common,*mode_args(client_modes[n]))
+        wait(key,"V4_ORIGINAL_GO_GAME_NATIVE_READY role=client" if client_modes[n].startswith("game") else "V4_ORIGINAL_GO_CLIENT_NATIVE_READY role=client")
         rows=json.loads(call(n,"ip","-j","-4","addr","show","dev",tun[n]).stdout)
         lease=next(x["local"] for x in rows[0]["addr_info"] if x["family"]=="inet")
         assert ipaddress.ip_address(lease) in ipaddress.ip_network("10.66.0.128/25")
         cap=json.loads(call(n,"ip","-j","link","show","dev",tun[n]).stdout)[0]["mtu"]
         call(n,"ip","route","replace",HOST+"/32","dev",tun[n])
         addr[n]=lease;caps[n]=cap
-        r.setdefault("lease_history",[]).append(dict(client=n,leg=leg,lease=lease,cap=cap,outer=outer[n],
+        route_exact=json.loads(call("s","ip","-j","route","show","exact",lease+"/32").stdout)
+        r.setdefault("lease_history",[]).append(dict(client=n,leg=leg,lease=lease,cap=cap,outer=outer[n],mode=client_modes[n],server_owned_route=route_exact,
               client_route=json.loads(call(n,"ip","-j","route","get",HOST).stdout),
               server_route=json.loads(call("s","ip","-j","route","get",lease).stdout)))
         start("app-"+key,n,sys.executable,"-u",SELF,"listen",lease);wait("app-"+key,"READY_APP",8)
@@ -201,18 +207,17 @@ def runner(root,out,sha,mode,strict):
     try:
         for n in labels:
             call(None,"ip","netns","add",ns[n]);created.append(n);call(n,"ip","link","set","lo","up")
-        call("hub","ip","link","add","br-lab","type","bridge");call("hub","ip","link","set","br-lab","up")
+        call("hub","sysctl","-qw","net.ipv4.ip_forward=1")
+        call("hub","iptables","-P","FORWARD","ACCEPT")
         for n in under:
             pair("hub",n,"h"+n,"uplink")
-            call("hub","ip","link","set","h"+n,"master","br-lab")
-            call("hub","ip","link","set","h"+n,"up")
-            # Keep physical fixture at >=1460; explicit per-lease outer request
-            # is the experimental variable, not lossy L2 bridge port oversize.
-            call(n,"ip","addr","add",under[n]+"/24","dev","uplink")
+            call("hub","ip","addr","add",via[n]+"/30","dev","h"+n)
+            call(n,"ip","addr","add",under[n]+"/30","dev","uplink")
+            call(n,"ip","route","add","10.25.0.0/16","via",via[n],"dev","uplink")
             call(n,"iptables","-A","OUTPUT","-o","uplink","-s",under[n],"-p","tcp","--sport",str(ports[n])+":"+str(ports[n]+31),"--tcp-flags","RST","RST","-j","DROP")
-        r["underlay_bridge"]=call("hub","bridge","link","show").stdout
-        r["underlay_ping"]={n:call(n,"ping","-4","-n","-c","1","-W","2",under["s"]).stdout for n in "abc"}
+        r["underlay_routes"]={n:call(n,"ip","route","show").stdout for n in ("hub","s","a","b","c")}
         for n in ("s","a","b","c"):capture("cold-"+n,n,"uplink","arp or ip")
+        r["underlay_ping"]={n:call(n,"ping","-4","-n","-c","2","-W","2",under["s"]).stdout for n in "abc"}
         pair("s","o","lan","origin")
         for n,dev,ip in (("s","lan",GATE),("o","origin",HOST)):
             call(n,"ip","link","set",dev,"mtu",2000);call(n,"ip","addr","add",ip+"/24","dev",dev)
@@ -228,11 +233,11 @@ def runner(root,out,sha,mode,strict):
         call("s",root/"wbd-v4-server","--init-route-key-file",secret/"route.hex")
         start("server","s",root/"wbd-v4-server","--raw-interface","uplink","--local-ip",under["s"],"--local-port",443,
               "--tun-name",tun["s"],"--tun-ipv4",GW+"/24","--lease-pool","10.66.0.128/25","--users-file",secret/"users.json",
-              "--tls-cert",secret/"cert.pem","--tls-key",secret/"key.pem","--outer-mtu",1460,"--full-cone=false",*common)
+              "--tls-cert",secret/"cert.pem","--tls-key",secret/"key.pem","--outer-mtu",1460,"--full-cone=false",*common,*mode_args(mode))
         wait("server","V4_PUBLIC_GAME_MULTI_SERVER_READY role=server" if mode.startswith("game") else "V4_PUBLIC_MULTI_SERVER_READY role=server")
         active={n:connect(n,0) for n in "abc"}
         assert len(set(addr.values()))==3 and caps["a"]>caps["b"]>caps["c"],(addr,caps)
-        r.update(leases=dict(addr),caps=dict(caps),phase="mixed")
+        r.update(leases=dict(addr),caps=dict(caps),phase="mixed",server_tun_mtu=json.loads(call("s","ip","-j","link","show","dev",tun["s"]).stdout)[0]["mtu"])
         capture("cap-origin","o","origin","ip");capture("cap-server","s",tun["s"],"ip");capture("cap-lan","s","lan","ip")
         start("origin","o",sys.executable,"-u",SELF,"listen",HOST);wait("origin","READY_APP")
         def batch(phase,clients,dirs,all_lengths):
@@ -249,17 +254,20 @@ def runner(root,out,sha,mode,strict):
         with cf.ThreadPoolExecutor(max_workers=3) as pool:r["probe_rows"].extend(pool.map(pre,"abc"))
         call("o","ip","link","set","origin","mtu",2000)
         for n in "abc":
-            for direction in ("down","up"):
-                src,dst,at=(HOST,addr[n],"o") if direction=="down" else (addr[n],HOST,n)
-                try:t=json.loads(call(at,sys.executable,SELF,"tcp",src,dst,tag+n+direction,timeout=35).stdout)
-                except Exception as e:t=dict(exact=False,eof=False,error=repr(e))
-                t.update(client=n,direction=direction);r["tcp"].append(t)
+            try:t=json.loads(call(n,sys.executable,SELF,"tcp",addr[n],HOST,tag+n,timeout=35).stdout)
+            except Exception as e:t=dict(exact=False,eof=False,error=repr(e))
+            t.update(client=n,direction="client-initiated-both");r["tcp"].append(t)
         # Stop and reconnect one lease while the other two remain usable.
         old=active["c"];stop("cap-"+old,True);stop("app-"+old)
         r["stops"][old]=stop(old);assert r["stops"][old]==0
         assert call("c","ip","link","show","dev",tun["c"],check=False).returncode!=0
+        time.sleep(.3)
+        r["stopped_c_owned_route"]=json.loads(call("s","ip","-j","route","show","exact",addr["c"]+"/32").stdout)
+        r["survivor_routes_stopped"]={n:json.loads(call("s","ip","-j","route","show","exact",addr[n]+"/32").stdout) for n in "ab"}
         batch("c-stopped","ab",("down",),False)
         active["c"]=connect("c",1)
+        r["survivor_routes_rejoined"]={n:json.loads(call("s","ip","-j","route","show","exact",addr[n]+"/32").stdout) for n in "ab"}
+        r["server_tun_mtu_rejoined"]=json.loads(call("s","ip","-j","link","show","dev",tun["s"]).stdout)[0]["mtu"]
         batch("c-new-generation","abc",("down","up"),False)
         r["all_sessions_ready"]=all(procs[active[n]].poll() is None for n in "abc")
         r["phase"]="complete"
@@ -283,7 +291,8 @@ def runner(root,out,sha,mode,strict):
         tmp.cleanup()
         r["fixture_complete"]=r.get("phase")=="complete" and not r["errors"] and all(v==0 for v in r["stops"].values()) and all(r["tun_removed"].values()) and all(r["namespace_cleanup"].values()) and r.get("all_sessions_ready",False)
         r["violations"]=[x for x in r["probe_rows"] if not x["pass"]]
-        r["qualification_pass"]=r["fixture_complete"] and not r["violations"] and len(r["tcp"])==6 and all(x["exact"] and x["eof"] for x in r["tcp"])
+        r["routes_pass"]=bool(r.get("lease_history")) and len(r["lease_history"])==4 and all(len(x["server_owned_route"])==1 and x["server_owned_route"][0].get("dev")==tun["s"] and x["server_owned_route"][0].get("metrics",{}).get("mtu",x["server_owned_route"][0].get("mtu"))==x["cap"] for x in r["lease_history"]) and not r.get("stopped_c_owned_route") and r.get("survivor_routes_stopped")==r.get("survivor_routes_rejoined")=={x["client"]:x["server_owned_route"] for x in r["lease_history"] if x["client"] in "ab"} and r.get("server_tun_mtu")==r.get("server_tun_mtu_rejoined")
+        r["qualification_pass"]=r["fixture_complete"] and r["routes_pass"] and not r["violations"] and len(r["tcp"])==3 and all(x["exact"] and x["eof"] for x in r["tcp"])
         (out/"receipt.json").write_text(json.dumps(r,indent=2))
         print("H3281_RESULT",json.dumps({k:v for k,v in r.items() if k not in ("probe_rows","violations")}),"violations",len(r["violations"]),flush=True)
     return 0 if r["fixture_complete"] and (not strict or r["qualification_pass"]) else 1
