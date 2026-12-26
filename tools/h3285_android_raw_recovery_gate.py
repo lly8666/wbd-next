@@ -76,9 +76,11 @@ def run(root):
     state="actual_recovered" if proof else "not_triggered" if not any(x.get("t") is not None and 0<=x["t"]<=110 for x in detected) else "trigger_or_copy_unproven"
     stop_rows=[kv(l) for l in logs["client"].splitlines() if "H3285_RAW_STALL_RECOVERY_STOP " in l and "role=client" in l]
     guards["recovery_stop_counter_consistent"]=bool(stop_rows) and all(0<=int(z.get("reopened","-1"))<=int(z.get("attempts","-1"))<=3 for z in stop_rows) and sum(int(z["reopened"]) for z in stop_rows)==sum("H3285_RAW_STALL_RECOVERY " in l and "result=reopened" in l for l in logs["client"].splitlines())
+    loaded_reopens=[x for x in replacements if x.get("t") is not None and 0<=x["t"]<=110 and x["fields"].get("result")=="reopened"]
+    guards["all_actual_loaded_reopens_proved"]=len(loaded_reopens)==len(proof)
     guards["actual_safe_fd_recovery"]=state=="actual_recovered"
     linked_changes=[y for y in changed if any(y["before"]["t"]-2<=p["replacement"]["t"]<=y["after"]["t"]+2 for p in proof)]
-    guards["independent_raw_inode_transition"]=bool(linked_changes) if proof else False
+    guards["independent_raw_inode_transition"]=bool(linked_changes) and all(any(y["before"]["t"]-2<=p["replacement"]["t"]<=y["after"]["t"]+2 for y in linked_changes) for p in proof) if proof else False
     profile=sys.argv[2] if len(sys.argv)>2 else "unknown"
     if profile=="normal-fixed4":
         cm=re.search(r"V4_PUBLIC_FEC2_READBACK role=client mode=fixed requested=(\d+) applied=(\d+) profile=6 pending=false",logs["client"])
@@ -87,7 +89,7 @@ def run(root):
     # No-trigger Off is honest if all business and control are healthy; Fixed6
     # is the recovery reproducer, so no trigger is unqualified mechanism.
     required=[v for k,v in guards.items() if k not in ("actual_safe_fd_recovery","independent_raw_inode_transition")]
-    qualified=all(required) and ((bool(proof) and bool(linked_changes)) or (profile=="normal4" and state=="not_triggered"))
+    qualified=all(required) and ((bool(proof) and guards["independent_raw_inode_transition"]) or (profile=="normal4" and state=="not_triggered"))
     out=dict(recovery_state=state,recovery_proofs=proof,raw_inode_transitions=changed,linked_raw_inode_transitions=linked_changes,qualification=qualified,recovery_stop=stop_rows,business=business,guards=guards,health=h["directions"],raw_events=raw_events,raw_snapshots=snapshots,terminal=terminal,stop=stop)
     (root/"h3285-recovery-verdict.json").write_text(json.dumps(out,indent=2)+"\n")
     print("H3285_ANDROID_RECOVERY_BUSINESS "+json.dumps({"business":{k:v for k,v in business.items() if k!="receiver_bytes_per_second"},"guards":guards,"recovery_state":state,"actual_recovered_events":len(proof),"inode_changes":len(changed),"qualification":qualified}),flush=True)
