@@ -44,15 +44,15 @@ def parse(root,profile,direction,arm):
     full=json.loads((root/"result.json").read_text()).get("direct_cli_business",{}).get(d.name,{})
     stop=full.get("stop",{})
     assert full.get("profile")==profile and stop.get("owned_tuns_removed",False),(profile,full)
-    assert m["tcp_exact"] and m["tcp_mbps"]>0 and m["seconds"]==60
-    assert m["voice"]["sent"]>=.95*60*100 and m["bulk"]["sent"]>=.75*60*4000
+    assert m["tcp_exact"] and m["tcp_mbps"]>0 and m["seconds"]==60 and len(m["app"]["tcp"])==len(m["origin"]["tcp"])==1
+    assert m["voice"]["sent"]>=.95*60*100 and m["bulk"]["sent"]>=.75*60*2000
     assert "received" in m["ping"],m["ping"]
     actual_rx=m["origin"]["tcp"] if direction=="up" else m["app"]["tcp"]
     bins=[sum(f["bins"][i] for f in actual_rx) for i in range(m["seconds"])]
     role="client" if direction=="up" else "server";w=(c if role=="client" else s)
     actual_active=bool(enabled and w["activations"] and (w["admitted"] or w["migrations"] or w["served"]))
     status=("D0_ACTUAL_BUSINESS" if not enabled else "D1_ACTIVE" if actual_active else "D1_ENABLED_DORMANT")
-    return dict(profile=profile,direction=direction,arm=arm,status=status,candidate_role=role,selectors=selectors,d_client=c,d_server=s,
+    return dict(profile=profile,direction=direction,arm=arm,status=status,workload="light_1tcp_2kpps",candidate_role=role,selectors=selectors,d_client=c,d_server=s,
                 tcp_mbps=m["tcp_mbps"],tcp_exact=m["tcp_exact"],tcp_positive_bins=sum(x>0 for x in bins),tcp_last5_bytes=sum(bins[-5:]),
                 seconds=m["seconds"],voice=m["voice"],bulk=m["bulk"],ping={k:v for k,v in m["ping"].items() if k!="raw"},cpu=m["cpu"],
                 configured_fec=full.get("configured_fec"),observed_fec=full.get("observed_fec"),stop=stop)
@@ -72,7 +72,7 @@ def main():
         if pair["qualified"]:
             comparable=all(min(off[k]["sent"],on[k]["sent"])>=.9*max(off[k]["sent"],on[k]["sent"]) for k in ("voice","bulk"))
             continuous=min(off["tcp_positive_bins"],on["tcp_positive_bins"])>=45
-            steady_offers=all(sum(n>=target for n in arm[k]["tx_bins"])>=45 for arm in (off,on) for k,target in (("voice",80),("bulk",2800)))
+            steady_offers=all(sum(n>=target for n in arm[k]["tx_bins"])>=45 for arm in (off,on) for k,target in (("voice",80),("bulk",1400)))
             jitter_comparable=all(abs(off[k]["late_over_10ms"]/off[k]["sent"]-on[k]["late_over_10ms"]/on[k]["sent"])<=limit for k,limit in (("voice",.10),("bulk",.20)))
             pair.update(offer_comparable=comparable,offer_steady_45s=steady_offers,offer_late_fraction_comparable=jitter_comparable,tcp_continuous_45s=continuous,pressure_baseline=off["voice"]["loss_pct"]>0.5,
                         tcp_mbps=[off["tcp_mbps"],on["tcp_mbps"]],voice_loss_pct=[off["voice"]["loss_pct"],on["voice"]["loss_pct"]],
