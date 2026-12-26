@@ -1,0 +1,76 @@
+name: H3285 final ARM native L4 actual sustained business
+on:
+  push:
+    branches: [experiment/h3285-health-regression]
+    paths: [.github/workflows/qa-m0-h3285-final-arm-l4-smoke.yml]
+permissions:
+  contents: read
+  actions: read
+env:
+  PRODUCT_SOURCE: 00a5f5657fc7eb97d7eecd18dd44d6636963852b
+  PACKAGE_RUN: '0'
+  PACKAGE_ARTIFACT: h3285-linux-arm64-peer
+jobs:
+  arm64-final-l4:
+    if: contains(github.event.head_commit.message, '[h3285-final-arm-l4-smoke]')
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {ref: '${{ github.sha }}', persist-credentials: false}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: '${{ env.PACKAGE_ARTIFACT }}', path: package-native, run-id: '${{ env.PACKAGE_RUN }}', github-token: '${{ github.token }}'}
+      - name: Exact final release ARM native product and fixture syntax
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq iproute2 iptables ethtool openssl iputils-ping
+          python3 -m py_compile tools/h3285_linux_health.py tools/h3285_health_gate.py
+          mkdir -p final-peer result/runner
+          tar -xf package-native/linux-bundle.tar -C final-peer
+          (cd final-peer && sha256sum -c SHA256SUMS)
+          jq -e --arg s "$PRODUCT_SOURCE" '.source_sha==$s and .architecture=="aarch64" and .production_release==true and .test_probe_exports==false and .rust_features==["m0_v4_embedded_go","fec2_product_record","native_fec_acceleration"]' final-peer/manifest.json
+          cp final-peer/{manifest.json,SHA256SUMS} result/runner/
+          lscpu > result/runner/lscpu.txt
+          lscpu -e > result/runner/cpu-topology.txt
+          cat /sys/fs/cgroup/cpu.max > result/runner/cpu.max || true
+      - name: Final ARM Normal Fixed6 clean actual L4 same-session 110s full-duplex
+        run: |
+          set -euo pipefail
+          trap 'sudo chown -R "$(id -u):$(id -g)" result' EXIT
+          rc=0
+          sudo env H3285_UP_FLOWS=4 GITHUB_ACTIONS=true python3 -u tools/h3285_linux_health.py run final-peer result/final "$PRODUCT_SOURCE" "$PRODUCT_SOURCE" fixed clean candidate || rc=1
+          sudo python3 tools/h3285_health_gate.py linux result/final required || rc=1
+          sudo python3 - <<'PY' || rc=1
+          import json,re,pathlib
+          d=pathlib.Path("result/final")
+          q=json.loads((d/"receipt.json").read_text())
+          h=json.loads((d/"h3285-health-verdict.json").read_text())
+          r=q["cycles"][0]
+          logs={role:(d/(role+".log")).read_text(errors="replace") for role in ("client","server")}
+          backend={role:any("carrier=normal backend=l4" in line and "WBD_CLIENT_QOS_APPLIED " in line and ("server=false" if role=="client" else "server=true") in line for line in s.splitlines()) for role,s in logs.items()}
+          raw={role:[l for l in s.splitlines() if "H3285_RAW_STALL_" in l] for role,s in logs.items()}
+          terminal={role:[l for l in s.splitlines() if "H3285_HEALTH_TERMINAL " in l or "authenticated-rust-normal-health90" in l] for role,s in logs.items()}
+          c=re.search(r"V4_PUBLIC_FEC2_READBACK role=client mode=fixed requested=(\d+) applied=(\d+) profile=6 pending=false",logs["client"])
+          t=re.search(r"V4_PUBLIC_MIXED_NORMAL_FEC_EFFECTIVE mode=fixed profile=6 requested=(\d+) applied=(\d+)",logs["server"])
+          positive={k:sum(n>0 for n in v) for k,v in q["load_progress"].items()}
+          guards={
+              "original_business":q["qualification"] and len(r["flows"])==8 and all(f["exact"] and f["bytes"]>0 for f in r["flows"]),
+              "both_l4":all(backend.values()),
+              "no_raw_stall_recovery":not any(raw.values()),
+              "no_false_retire":not any(terminal.values()),
+              "both_actual_health":h["actual_direction_count"]==2,
+              "actual_fixed6":bool(c and t and c[1]==c[2] and int(c[2])>0 and t[1]==t[2] and int(t[2])>0),
+              "continuous":all(n>=108 for n in positive.values()) and all(sum(x>0 for x in v[-20:])>=19 for v in q["load_progress"].values()),
+              "quality":all(u["offer_qualified"] and u["received"]>=.90*u["offered"] for u in r["udp"].values()) and r["ping"]["sent"]>=200 and r["ping"]["received"]>=.90*r["ping"]["sent"] and all(t["exact"]==8 for t in q["loaded_short"]),
+              "actual_owned_stop":q["stop"]=={"client":0,"server":0}
+          }
+          out=dict(guards=guards,qualification=all(guards.values()),actual_backends=backend,raw_events=raw,terminal=terminal,positive_seconds=positive,health=h["directions"])
+          (d/"h3285-final-l4-verdict.json").write_text(json.dumps(out,indent=2)+"\n")
+          print("H3285_FINAL_L4_ACTUAL",json.dumps(out),flush=True)
+          assert out["qualification"]
+          PY
+          exit "$rc"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with: {name: h3285-final-arm64-l4-fixed6, path: result/, if-no-files-found: warn, retention-days: 14}
