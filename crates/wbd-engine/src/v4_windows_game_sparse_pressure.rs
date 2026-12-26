@@ -62,10 +62,10 @@ impl Default for SparsePressure{
         low_qualified:0,untracked:0,shed_room:0,shed_overflow:0,carry:0,zero_turns:0,
     }}
 }
-pub(super) fn enabled(small_strict:bool,fec:bool,lanes:usize,value:Option<&std::ffi::OsStr>)->bool{
-    if !small_strict||!fec||!matches!(lanes,2|4){return false}
+pub(super) fn enabled(small_strict:bool,_fec:bool,lanes:usize,value:Option<&std::ffi::OsStr>)->bool{
+    if !small_strict||!matches!(lanes,2|4){return false}
     match value{
-        None=>lanes==2,
+        None=>true,
         Some(v)=>v==std::ffi::OsStr::new("1"),
     }
 }
@@ -170,14 +170,14 @@ mod tests{
         for _ in 0..n{s.observe(ip,at)}
     }
     #[test]
-    fn h3290_game_sparse_selector_is_exact_and_only_fixed_small_strict(){
+    fn h3290_game_sparse_selector_is_exact_all_game_small_strict(){
         use std::ffi::OsStr;
         for lanes in [0,1,2,3,4,5]{
             for small in [false,true]{
                 for fec in [false,true]{
-                    assert_eq!(enabled(small,fec,lanes,None),small&&fec&&lanes==2);
+                    assert_eq!(enabled(small,fec,lanes,None),small&&matches!(lanes,2|4));
                     assert_eq!(enabled(small,fec,lanes,Some(OsStr::new("1"))),
-                        small&&fec&&matches!(lanes,2|4));
+                        small&&matches!(lanes,2|4));
                     for v in ["0","false","off","", "TRUE"]{
                         assert!(!enabled(small,fec,lanes,Some(OsStr::new(v))));
                     }
