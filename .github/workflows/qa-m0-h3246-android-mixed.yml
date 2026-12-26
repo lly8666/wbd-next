@@ -63,17 +63,18 @@ jobs:
           import pathlib,json
           root=pathlib.Path("result")
           for profile in ("normal-fixed4","normal4","normal-auto4","game4-off4"):
-              c=root/profile/"android-root-client.log"
-              t=c.read_text()
-              server=c.with_name("linux-server.log").read_text()
-              assert "H3227_RELAY_START" not in t and "H3227_WIRE_STOP" not in t
-              if not profile.startswith("game"):
-                  assert "H3221_SPARSE_UDP_ADMISSION_START" in t
-                  assert "H3221_SPARSE_UDP_ADMISSION_STOP" in t and "map_consistent=true" in t and "invariant_errors=0" in t
-              else: assert "H3221_SPARSE_UDP_ADMISSION_START" not in t
-              assert "H3221_SPARSE_UDP_ADMISSION_START" not in server
               for direction in ("up","down"):
-                  j=json.loads((root/profile/("h3246-"+direction)/"receipt.json").read_text())
+                  d=root/(profile+"-"+direction)
+                  c=d/"android-root-client.log"
+                  t=c.read_text()
+                  server=c.with_name("linux-server.log").read_text()
+                  assert "H3227_RELAY_START" not in t and "H3227_WIRE_STOP" not in t
+                  if not profile.startswith("game"):
+                      assert "H3221_SPARSE_UDP_ADMISSION_START" in t
+                      assert "H3221_SPARSE_UDP_ADMISSION_STOP" in t and "map_consistent=true" in t and "invariant_errors=0" in t
+                  else: assert "H3221_SPARSE_UDP_ADMISSION_START" not in t
+                  assert "H3221_SPARSE_UDP_ADMISSION_START" not in server
+                  j=json.loads((d/("h3246-"+direction)/"receipt.json").read_text())
                   assert j["tcp_exact"] and j["ping"]["sent"]>=18
           PY
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
