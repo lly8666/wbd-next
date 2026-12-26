@@ -354,6 +354,17 @@ impl NormalTcp{
         self.h3218_carry_promoted=self.h3218_carry_promoted.saturating_add(1);
         Some(p)
     }
+    pub(crate) fn sparse_source_work(&self)->u64{
+        let work=self.source_turn.work();work[WorkClass::Middle as usize].saturating_add(work[WorkClass::Elastic as usize])
+    }
+    pub(crate) fn pressure_deferred(&self)->Option<&[u8]>{self.pressure_deferred.as_deref()}
+    pub(crate) fn take_sparse_deferred(&mut self,staged:usize,room:bool)->Option<Vec<u8>>{
+        if !room||staged!=0||!self.can_accept()||self.settle_before_local(staged)||
+            self.tunnel_ready.is_empty()||self.source_local_first(staged){return None}
+        let p=self.pressure_deferred.take()?;
+        self.source_turn.charge_promoted(WorkMeta::packet(WorkClass::Elastic,p.len(),None));
+        Some(p)
+    }
     pub(crate) fn take_pressure_deferred(&mut self)->Option<Vec<u8>>{self.pressure_deferred.take()}
     pub(crate) fn has_pressure_deferred(&self)->bool{self.pressure_deferred.is_some()}
     pub(crate) fn finish_pressure_turn(&mut self,overflow:bool,credit_limited:bool){
@@ -361,9 +372,13 @@ impl NormalTcp{
         self.pressure_rounds.finish(overflow,credit_limited);
     }
     pub(crate) fn pressure_source<const N:usize>(&mut self,ip:&[u8],keys:&[Option<[u8;13]>;N],keep:bool,credit_limited:bool)->bool{
-        self.pressure_scans+=1;
         let bulk=self.pressure_rounds.shedding(credit_limited)&&!keep&&crate::v4_ingress_fair::source_class(ip)==WorkClass::Elastic&&
             crate::v4_ingress_fair::flow_key(ip).is_some_and(|key|keys.iter().filter(|k|**k==Some(key)).count()>=2);
+        self.pressure_source_decided(ip,bulk)
+    }
+    pub(crate) fn note_sparse_room_drop(&mut self){self.pressure_udp_drops+=1;}
+    pub(crate) fn pressure_source_decided(&mut self,ip:&[u8],bulk:bool)->bool{
+        self.pressure_scans+=1;
         if bulk{self.pressure_udp_drops+=1;true}
         else{
             debug_assert!(self.pressure_deferred.is_none());

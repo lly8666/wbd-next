@@ -39,6 +39,10 @@ fn h3247_checksum_ok(bytes:&[u8])->bool{
     if let Some(b)=chunks.remainder().first(){n+=u32::from(*b)<<8;}
     while n>>16!=0{n=(n&0xffff)+(n>>16);} n==0xffff
 }
+#[cfg(any(target_os="windows",test))]
+pub(crate) fn verified_udp_key(ip:&[u8])->Option<[u8;13]>{
+    h3218_order_key(ip).filter(|k|k[0]==17)
+}
 pub(crate) fn h3218_priority_key(ip:&[u8])->Option<[u8;13]>{
     if ip.len()>256||!matches!(ip.get(9).copied(),Some(1|17)){return None}
     h3218_order_key(ip)
