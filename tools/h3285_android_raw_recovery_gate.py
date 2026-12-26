@@ -63,7 +63,8 @@ def run(root):
         def asint(v):
             m=re.search(r"-?\d+",v);return int(m.group()) if m else -1
         old,new=asint(f["old_outq"]),asint(f["new_outq"])
-        if old<=0 or not 0<=new<old or f["old_fd"]==f["new_fd"]:continue
+        old_buf,new_buf=asint(f.get("old_sndbuf","-1")),asint(f.get("new_sndbuf","-1"))
+        if old<=0 or new!=0 or old_buf<=0 or old_buf!=new_buf or old*10<old_buf*9 or asint(f.get("route_mtu","-1"))<=0 or f["old_fd"]==f["new_fd"]:continue
         copy=[y for y in copies if x["t"]-1<=y["t"]<=112 and y["fields"].get("fd")==f["new_fd"] and y["fields"].get("generation")==f["generation"] and asint(y["fields"].get("copied","0"))>0]
         d0=[y for y in detected if y["t"]<=x["t"]+1 and x["t"]-y["t"]<8 and y["fields"].get("fd")==f["old_fd"] and y["fields"].get("generation")==f["generation"] and asint(y["fields"].get("samples","0"))>=5 and asint(y["fields"].get("age_ms","0"))>=2000 and re.search(r"poll_writable:\s*false",y["line"]) and re.search(r"poll_error:\s*false",y["line"])]
         if copy and d0:proof.append(dict(detected=d0[-1],replacement=x,copy=copy[0],observed_gap_s=max(0,copy[0]["t"]-x["t"])))
