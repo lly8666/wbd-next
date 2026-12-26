@@ -144,3 +144,5 @@ jobs:
 
 
 # Source frozen, all used artifacts successfully complete; dispatch once.
+
+# Actual diagnostic native ZIP manifest and SHA256SUMS independently validated before dispatch.
