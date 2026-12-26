@@ -8,8 +8,9 @@
 //! steady delay RTTVAR decays towards zero, and an RTO that close to the
 //! round trip fires on any jitter (a delayed ACK alone adds 40 ms). The cap
 //! stays at 60 s, the least RFC 6298 §2.5 allows (Linux uses 120 s): with
-//! [`MAX_RETRIES`](super::conn::MAX_RETRIES) backoffs it bounds how long a
-//! connection keeps trying.
+//! [`MAX_RETRIES`](super::conn::MAX_RETRIES) attempts and the clamped
+//! estimator bound ordinary retransmission; only handshake and zero-window
+//! probes retain exponential backoff.
 
 use crate::v4_rust_tcp::pktkit::time::Instant;
 use std::time::Duration;
@@ -27,13 +28,15 @@ pub const MAX_RTO: Duration = Duration::from_secs(60);
 
 /// Computes the retransmission timeout per RFC 6298.
 ///
-/// Maintains SRTT and RTTVAR, exponential backoff on timeouts, and Karn's
+/// Maintains SRTT and RTTVAR, handshake/zero-window probe backoff, and Karn's
 /// algorithm to avoid sampling retransmitted segments.
 #[derive(Debug)]
 pub struct RtoState {
     srtt: Duration,
     rttvar: Duration,
     rto: Duration,
+    base_rto: Duration,
+    backoff_level: u32,
     measured: bool,
     max_rto: Duration,
     linux: bool,
@@ -55,6 +58,8 @@ impl RtoState {
             srtt: Duration::ZERO,
             rttvar: Duration::ZERO,
             rto: DEFAULT_RTO,
+            base_rto: DEFAULT_RTO,
+            backoff_level: 0,
             measured: false,
             max_rto: MAX_RTO,
             linux: false, linux_srtt8: 0, linux_mdev4: 0,
@@ -108,7 +113,7 @@ impl RtoState {
         self.srtt = Duration::from_micros((self.linux_srtt8 / 8).max(1) as u64);
         self.rttvar = Duration::from_micros((self.linux_var4 / 4) as u64);
         self.rto = self.srtt + Duration::from_micros(self.linux_var4.max(floor) as u64);
-        self.clamp();
+        self.commit_base();
     }
 
     /// Feed one of about `per_window` samples taken this round trip.
@@ -134,14 +139,26 @@ impl RtoState {
             self.srtt = (self.srtt * (8 * n - 1) + rtt) / (8 * n);
         }
         self.rto = self.srtt + (self.rttvar * 4).max(MIN_RTO);
-        self.clamp();
+        self.commit_base();
     }
 
-    /// Exponential backoff on timeout.
+    /// Exponential backoff retained only for SYN and zero-window probes.
     pub fn backoff(&mut self) {
+        let old = self.rto;
         self.rto = self.rto.saturating_mul(2);
         self.clamp();
+        if self.rto > old { self.backoff_level += 1; }
     }
+
+    /// Return to the latest clamped estimator after probe/handshake backoff.
+    pub fn clear_backoff(&mut self) -> bool {
+        if self.backoff_level == 0 { return false; }
+        self.rto = self.base_rto;
+        self.backoff_level = 0;
+        true
+    }
+
+    pub fn backoff_level(&self) -> u32 { self.backoff_level }
 
     /// The SYN timed out, and data transfer is about to begin: RFC 6298
     /// §5.7 re-initializes an RTO below 3 s to 3 s, since the handshake
@@ -149,6 +166,7 @@ impl RtoState {
     pub fn reset_after_syn_loss(&mut self) {
         if !self.measured {
             self.rto = SYN_LOSS_RTO;
+            self.commit_base();
         }
     }
 
@@ -191,7 +209,7 @@ impl RtoState {
             self.linux_round_end = None;
         }
         self.rto = self.srtt + (self.rttvar * 4).max(MIN_RTO);
-        self.clamp();
+        self.commit_base();
     }
 
     /// Mark a segment sent at `now` as in-flight for RTT measurement.
@@ -230,6 +248,12 @@ impl RtoState {
     /// Karn's algorithm: drop the current sample on retransmit.
     pub fn invalidate_timing(&mut self) {
         self.timing = false;
+    }
+
+    fn commit_base(&mut self) {
+        self.clamp();
+        self.base_rto = self.rto;
+        self.backoff_level = 0;
     }
 
     fn clamp(&mut self) {

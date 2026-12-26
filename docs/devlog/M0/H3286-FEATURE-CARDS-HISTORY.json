@@ -1,0 +1,25 @@
+{
+  "dual-rust-tcp": [
+    {
+      "platform": "Linux native x86_64/aarch64",
+      "scope": "H2830 12 exact RACK paired TCP arms; GE0 down +19.8%, GE5 Fixed ARM down +4.2%, x86 GE5 up high variance; no Windows/default promotion.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "c6f3423c210d4a3ceda78b3a2e8f9a5ef08423fb",
+      "evidence": "docs/evidence/M0/20261213-H2830-PARALLEL-RESULT.json"
+    },
+    {
+      "platform": "Linux native dual ISA",
+      "scope": "H2831 8 exact GE5 TCP300 RACK arms and 24 GE20 Recovery arms; scoped RACK retained, Recovery no default promotion.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "c6f3423c210d4a3ceda78b3a2e8f9a5ef08423fb",
+      "evidence": "docs/evidence/M0/20261213-H2831-PARALLEL-RESULT.json"
+    },
+    {
+      "platform": "Native Linux x86_64/aarch64 and Windows WinXDP + Linux WSL2",
+      "scope": "H2949 47/47, Linux88 exact crossover periods, 14 continuity jobs, seven paired Windows modes; mixed Linux zero620→4, total-5.3%, Windows pressure zero25→0 total+1.86%. Exact frozen source, no physical or main qualification.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "0bb12c42dcd77a0e70554cf1ba76cdf487407ad8",
+      "evidence": "docs/evidence/M0/20261216-H2949-WORK-CREDIT-RESULT.json"
+    }
+  ]
+}

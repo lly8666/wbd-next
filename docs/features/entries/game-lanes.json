@@ -17,7 +17,7 @@
     "game-fec": "off（默认）",
     "game2-copies": "immediate",
     "--outer-repair": "on (default), off for genuine Rust Game2/4 outer DATA only",
-    "native data path": "Windows WinXDP W1Q / Linux routed L4; steady Rust owner; H3285 due Health uses real credit first; actual failed steady lane attempt can rotate, cold lane proof remains strict."
+    "native data path": "Windows WinXDP W1Q / Linux routed L4; steady Rust owner; H3285 due Health uses real credit first; actual failed steady lane attempt can rotate, cold lane proof remains strict.; H3286 opt-free RAW stall physical-only lane socket recovery, existing real protected rekey separate"
   },
   "usage": {
     "cli": "Windows native --lanes 2|4 --fec.mode off|fixed；Fixed按原7档选择；Linux Game2/4；--outer-repair仅控制外层。",
@@ -58,7 +58,8 @@
     "docs/evidence/M0/20261216-H2958-FROZEN-PRACTICAL-RESULT.json",
     "docs/devlog/M0/H3106-ANDROID-PERFORMANCE-RECOVERY.md",
     "docs/devlog/M0/H3285-NATIVE-HEALTH-PROGRESS-CANDIDATE.md",
-    "docs/devlog/M0/H3285-FINAL-RAW-STALL-HEALTH-QUALIFICATION.md"
+    "docs/devlog/M0/H3285-FINAL-RAW-STALL-HEALTH-QUALIFICATION.md",
+    "docs/devlog/M0/H3286-GAME-RAW-CONSTANT-RTO-CANDIDATE.md"
   ],
   "verification": [
     {
@@ -109,6 +110,13 @@
       "status": "FUNCTIONAL_PASS",
       "source_sha": "628245895acdba15f9af87856b35b434be206618",
       "evidence": "docs/devlog/M0/H3285-FINAL-RAW-STALL-HEALTH-QUALIFICATION.md"
+    },
+    {
+      "platform": "Android Game RAW",
+      "scope": "H3286 per-lane stall and true current owner/Stop mapping; exact combined build/actual long UP pending; do not infer physical lane recovery merely from link health.",
+      "status": "NOT_RUN",
+      "source_sha": null,
+      "evidence": "docs/devlog/M0/H3286-GAME-RAW-CONSTANT-RTO-CANDIDATE.md"
     }
   ],
   "limitations": [

@@ -117,9 +117,11 @@ pub struct TcpInfo {
     pub min_rtt: Option<Duration>,
     /// The retransmission timeout, backoff included.
     pub rto: Duration,
-    /// Consecutive timeouts of the current segment (Linux's
-    /// `tcpi_backoff`).
+    /// Applied RTO doubling steps (handshake/zero-window probes only;
+    /// clamped at the timer cap), not the ordinary retransmission count.
     pub backoff: u32,
+    /// Consecutive ordinary retransmission timeouts (retry-limit count).
+    pub consecutive_timeouts: u32,
     /// The receiver's own estimate of the round trip, which receive buffer
     /// auto-tuning goes by (Linux's `tcpi_rcv_rtt`).
     pub rcv_rtt: Option<Duration>,

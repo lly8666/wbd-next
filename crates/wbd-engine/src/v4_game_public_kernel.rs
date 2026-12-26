@@ -115,15 +115,180 @@ fn h3199_game_flush_audit_natural_group_and_actual_lane_prefix(){
 }
 
 
+// Only the existing single Game TX worker publishes actual current lane
+// sockets. The cold supervisor and Stop read this slot; the ordinary data
+// path uses the worker's cached Arc, with no new per-packet mutex.
+struct GameTxPublication<T>{
+    current:Vec<Arc<T>>,
+    retiring:Vec<Arc<T>>,
+}
+impl<T> GameTxPublication<T>{
+    fn new(current:Vec<Arc<T>>)->Self{Self{retiring:Vec::with_capacity(current.len()),current}}
+    fn matches(&self,slot:usize,expected:&Arc<T>)->bool{
+        self.current.get(slot).is_some_and(|actual|Arc::ptr_eq(actual,expected))
+    }
+    fn replace(&mut self,slot:usize,expected:&Arc<T>,next:Arc<T>,retain_retired:bool)->Option<Arc<T>>{
+        if !self.matches(slot,expected)||(retain_retired&&self.retiring.len()>=self.current.len()){return None}
+        let old=std::mem::replace(&mut self.current[slot],next);
+        if retain_retired{self.retiring.push(Arc::clone(&old));}
+        Some(old)
+    }
+    fn release_drained(&mut self,old:&Arc<T>){self.retiring.retain(|r|!Arc::ptr_eq(r,old));}
+}
+#[derive(Clone,Copy,Debug,Eq,PartialEq)]
+struct GameRawRoute{
+    ifindex:u32,source:std::net::IpAddr,destination:std::net::IpAddr,interface_mtu:u32,route_mtu:u32,
+    record_wire_mtu:usize,
+}
+fn h3286_game_route(flow:GoFlow,server:bool,ifname:&str,ifindex:u32,peer_mss:u16,
+    local_tx_outer_mtu:Option<u16>)->Result<GameRawRoute,()>{
+    let destination=flow.destination(server);
+    let route=observe_outer_route_mtu(ifname,ifindex,destination).map_err(|_|())?;
+    let input=FrameBudgetInput{
+        connection_mtu:(route.route_mtu as usize).min(MAX_CONNECTION_MTU)
+            .min(local_tx_outer_mtu.map_or(usize::MAX,usize::from)),
+        local_packet_mtu:route.interface_mtu as usize,
+        ipv4_header_len:if flow.is_ipv6(){40}else{20},tcp_header_len:20,peer_mss:Some(peer_mss),
+        record_wire_limit:wbd_codec::record_frame::MAX_WIRE_LEN,
+        fec:FecReservation::FixedOff,game:false,
+    };
+    let frame=if flow.is_ipv6(){FrameBudget::derive_ipv6(input)}
+        else{FrameBudget::derive(input)}.map_err(|_|())?;
+    Ok(GameRawRoute{ifindex:route.ifindex,source:flow.source(server),destination,interface_mtu:route.interface_mtu,
+        route_mtu:route.route_mtu,record_wire_mtu:frame.record_wire_mtu})
+}
+#[derive(Default)]
+struct GameRawRecovery{attempts:u8,reopened:u8,last_attempt:Option<Instant>}
+impl GameRawRecovery{
+    fn can_begin(&self,now:Instant)->bool{
+        self.attempts<3&&self.last_attempt.is_none_or(|at|now.saturating_duration_since(at)>=Duration::from_secs(10))
+    }
+    fn begin(&mut self,now:Instant)->Option<u8>{
+        if !self.can_begin(now){return None}
+        self.attempts+=1;self.last_attempt=Some(now);Some(self.attempts)
+    }
+}
 struct TxLane{
     key:LaneKey,flow:GoFlow,seq:u64,raw:Arc<ScopedRawIpv4Tx>,
-    last_initial_id:Option<u64>
+    last_initial_id:Option<u64>,
+    raw_route:Option<GameRawRoute>,raw_recovery:GameRawRecovery,
 }
-// One command to the EXISTING Game4 TX worker, never a second scheduler.
+#[derive(Clone,Copy,Debug,Eq,PartialEq)]
+enum GameTxRekeyChoice{KeepCurrent,UseFresh}
+fn h3286_game_rekey_choice(current_matches:bool,fresh_matches:bool)->Option<GameTxRekeyChoice>{
+    if current_matches{Some(GameTxRekeyChoice::KeepCurrent)}
+    else if fresh_matches{Some(GameTxRekeyChoice::UseFresh)}else{None}
+}
+#[cfg(test)]
+#[test]
+fn h3286_game_published_slots_and_stale_cold_command_are_fenced(){
+    let old=Arc::new(1);let sibling=Arc::new(2);let recovered=Arc::new(3);
+    let mut p=GameTxPublication::new(vec![old.clone(),sibling.clone()]);
+    let r=p.replace(0,&old,recovered.clone(),false).unwrap();
+    assert!(Arc::ptr_eq(&r,&old));assert!(p.retiring.is_empty());
+    assert!(p.matches(0,&recovered)&&p.matches(1,&sibling));
+    assert!(p.replace(0,&old,Arc::new(4),false).is_none());
+    assert_eq!(h3286_game_rekey_choice(true,false),Some(GameTxRekeyChoice::KeepCurrent));
+    assert_eq!(h3286_game_rekey_choice(true,true),Some(GameTxRekeyChoice::KeepCurrent));
+    assert_eq!(h3286_game_rekey_choice(false,false),None);
+    assert_eq!(h3286_game_rekey_choice(false,true),Some(GameTxRekeyChoice::UseFresh));
+    let fresh=Arc::new(4);
+    let r=p.replace(0,&recovered,fresh.clone(),true).unwrap();
+    assert!(p.matches(0,&fresh)&&p.matches(1,&sibling));
+    assert!(Arc::ptr_eq(&p.retiring[0],&recovered));
+    p.release_drained(&r);assert!(p.retiring.is_empty());
+}
+#[cfg(test)]
+#[test]
+fn h3286_game_raw_recovery_cooldown_and_per_lane_bound(){
+    let at=Instant::now();let mut a=GameRawRecovery::default();let mut b=GameRawRecovery::default();
+    assert_eq!(a.begin(at),Some(1));assert_eq!(a.begin(at+Duration::from_secs(9)),None);
+    assert_eq!(b.begin(at),Some(1));
+    assert_eq!(a.begin(at+Duration::from_secs(10)),Some(2));
+    assert_eq!(a.begin(at+Duration::from_secs(20)),Some(3));
+    assert_eq!(a.begin(at+Duration::from_secs(100)),None);
+    assert_eq!(b.begin(at+Duration::from_secs(100)),Some(2));
+}
+// A scope-changing cold command may carry a genuinely fresh socket; a
+// same-scope/port-only rekey carries None, NEVER an Arc sampled before a
+// concurrent local RAW recovery. The TX worker resolves the current slot.
 struct TxLaneSwitch{
     slot:usize,flow:GoFlow,seq:u64,rx_seq:u32,prepared:OriginalGameLaneRekey,
-    raw:Arc<ScopedRawIpv4Tx>,
-    ready:SyncSender<Result<GameLaneOpener,()>>,
+    raw:Option<Arc<ScopedRawIpv4Tx>>,
+    ready:SyncSender<Result<GameTxLaneApplied,()>>,
+}
+struct GameTxLaneApplied{
+    opener:GameLaneOpener,
+    retired:Option<Arc<ScopedRawIpv4Tx>>,
+}
+// Cold or exceptional construction only. Preserve the original physical
+// owner scope, socket class, shared wire ledger and all Game crypto/FEC.
+fn h3286_game_fresh_tx(old:&ScopedRawIpv4Tx,flow:GoFlow,server:bool,ifname:&str,
+    ifindex:u32,generation:u32,qos_priority:u8)->Result<Arc<ScopedRawIpv4Tx>,()>{
+    let raw=flow.open_tx(ifname,ifindex,generation,server).map_err(|_|())?
+        .with_wire_ledger(old.wire_ledger());
+    if server{raw.configure_client_priority(qos_priority).map_err(|_|())?;}
+    Ok(Arc::new(raw))
+}
+// No lane rekey, packet counter reset, or retransmit occurs here. Called
+// only by the sole TX worker at the next settled natural turn boundary.
+fn h3286_game_recover_lane(lane:&mut TxLane,slot:usize,publication:&Mutex<GameTxPublication<ScopedRawIpv4Tx>>,
+    stop:&AtomicBool,still_active:impl Fn()->bool,server:bool,ifname:&str,ifindex:u32,generation:u32,qos_priority:u8,
+    peer_mss:u16,local_tx_outer_mtu:Option<u16>,carrier_wire_mtu:usize)->bool{
+    if stop.load(Ordering::Acquire)||!still_active()||!lane.raw.h3285_raw_stall_ready()||lane.raw.outstanding()!=0{return false}
+    let Some(scope)=lane.raw_route else{return false};
+    if scope.ifindex!=ifindex||scope.source!=lane.flow.source(server)
+        ||scope.destination!=lane.flow.destination(server)||scope.record_wire_mtu<carrier_wire_mtu
+        ||lane.raw.generation()!=generation||lane.raw.uses_l4()
+        ||!lane.flow.tx_matches(&lane.raw,server){return false}
+    let now=Instant::now();
+    if !lane.raw_recovery.can_begin(now){return false}
+    let old=Arc::clone(&lane.raw);
+    let Some(confirmed)=old.h3285_raw_stall_confirm()else{return false};
+    let Some(attempt)=lane.raw_recovery.begin(now)else{return false};
+    let role=if server{"server"}else{"client"};
+    let old_fd=old.tx_readiness_fd();
+    let old_outq=confirmed.outq_bytes.unwrap_or(-1);
+    let old_sndbuf=confirmed.sndbuf_effective_bytes;
+    let prepared=(||->Result<(Arc<ScopedRawIpv4Tx>,wbd_platform::linux_raw_carrier::RawTxSocketReadback),&'static str>{
+        let observed=h3286_game_route(lane.flow,server,ifname,ifindex,peer_mss,local_tx_outer_mtu)
+            .map_err(|_|"route_observe_failed")?;
+        if observed!=scope{return Err("scope_changed")}
+        let fresh=h3286_game_fresh_tx(&old,lane.flow,server,ifname,ifindex,generation,qos_priority)
+            .map_err(|_|"fresh_open_failed")?;
+        if fresh.uses_l4()||!lane.flow.tx_matches(&fresh,server)
+            ||!fresh.h3285_raw_replacement_route(scope.destination,scope.route_mtu){return Err("fresh_scope_mismatch")}
+        let readback=fresh.diagnostic_tx_socket().map_err(|_|"fresh_readback_failed")?;
+        if readback.sndbuf_effective_bytes!=old_sndbuf||readback.outq_bytes!=Some(0)
+            ||!readback.poll_writable||readback.poll_error{return Err("fresh_not_empty_writable")}
+        // The SINGLE worker is the only current-slot publisher. Do not
+        // hold the shared cold mutex during socket reads or fence waits.
+        if !publication.lock().map_err(|_|"publication_lock")?.matches(slot,&old)
+            ||stop.load(Ordering::Acquire)||!still_active()
+            ||old.outstanding()!=0||old.h3285_raw_stall_confirm()!=Some(confirmed){return Err("old_progress_or_owner_busy")}
+        // Only RAW synchronous loans are present. Drain does not imply
+        // previously copied kernel skb delivery; no old receipt is changed.
+        old.begin_stop();
+        if old.stop_until(Instant::now()+Duration::from_millis(20))!=StopResult::Drained{return Err("old_fence_pending")}
+        let mut published=publication.lock().map_err(|_|"publication_lock")?;
+        if stop.load(Ordering::Acquire)||!still_active(){return Err("owner_stopping")}
+        fresh.h3285_raw_mark_replacement();
+        let retired=published.replace(slot,&old,Arc::clone(&fresh),false)
+            .ok_or("publication_stale")?;
+        lane.raw=Arc::clone(&fresh);
+        drop(retired);
+        Ok((fresh,readback))
+    })();
+    match prepared{
+        Ok((fresh,readback))=>{
+            lane.raw_recovery.reopened+=1;
+            eprintln!("H3286_GAME_RAW_STALL_RECOVERY generation={} role={} lane={} attempt={} result=reopened old_fd={} new_fd={} old_outq={} new_outq={} old_sndbuf={} new_sndbuf={} route_mtu={} old_fence=drained",
+                generation,role,slot+1,attempt,old_fd,fresh.tx_readiness_fd(),old_outq,readback.outq_bytes.unwrap_or(-1),old_sndbuf,readback.sndbuf_effective_bytes,scope.route_mtu);
+        },
+        Err(reason)=>eprintln!("H3286_GAME_RAW_STALL_RECOVERY generation={} role={} lane={} attempt={} result={} old_fd={} new_fd=-1 old_outq={} new_outq=-1 old_sndbuf={} new_sndbuf=-1 route_mtu={}",
+            generation,role,slot+1,attempt,reason,old_fd,old_outq,old_sndbuf,scope.route_mtu),
+    }
+    true // at most one actual attempt per natural Game owner turn
 }
 struct RxLaneSwitch{
     flow:GoFlow,raw:Arc<ScopedRawIpv4Rx>,rx_seq:u32,opener:GameLaneOpener,
@@ -327,7 +492,7 @@ fn a4_game_seat_requires_prior_source_actual_copied_id(){
 pub(crate) struct GameKernelOwner{
     stop:Arc<AtomicBool>,threads:Vec<JoinHandle<()>>,
     tun:Arc<ScopedTunSink>,
-    tx:Vec<Arc<ScopedRawIpv4Tx>>,rx:Vec<Arc<ScopedRawIpv4Rx>>,
+    tx:Arc<Mutex<GameTxPublication<ScopedRawIpv4Tx>>>,rx:Vec<Arc<ScopedRawIpv4Rx>>,
     copied:Arc<AtomicU64>,delivered:Arc<AtomicU64>,rejected:Arc<AtomicU64>,
     padded_copied_records:Arc<AtomicU64>,padded_copied_bytes:Arc<AtomicU64>,
     raw_received:Arc<AtomicU64>,rx_reject:Arc<RxRejectReasons>,
@@ -447,6 +612,7 @@ impl GameKernelOwner{
         let mut tx=Vec::with_capacity(n);
         let mut rx=Vec::with_capacity(n);
         let mut carrier_wire_mtu=usize::MAX;
+        let mut lane_routes=Vec::with_capacity(n);
         // Cold local configured outer ceiling is TX-only. Every live lane
         // independently contributes its physical/route/MSS minimum below.
         let local_tx_outer_mtu=adapter.lock().map_err(|_|())?.local_tx_outer_mtu();
@@ -458,20 +624,12 @@ impl GameKernelOwner{
             let raw=f.open_tx(ifname,ifindex,generation,server).map_err(|_|())?;
             if server{raw.configure_client_priority(qos_priority).map_err(|_|())?;}
             tx.push(Arc::new(raw));
-            let route=observe_outer_route_mtu(ifname,ifindex,f.destination(server)).map_err(|_|())?;
-            let input=FrameBudgetInput{
-                connection_mtu:(route.route_mtu as usize).min(MAX_CONNECTION_MTU)
-                    .min(local_tx_outer_mtu.map_or(usize::MAX,usize::from)),
-                local_packet_mtu:route.interface_mtu as usize,
-                ipv4_header_len:if f.is_ipv6(){40}else{20},tcp_header_len:20,peer_mss:Some(peer_mss),
-                record_wire_limit:wbd_codec::record_frame::MAX_WIRE_LEN,
-                fec:FecReservation::FixedOff,game:false,
-            };
-            let frame=if f.is_ipv6(){FrameBudget::derive_ipv6(input)}
-                else{FrameBudget::derive(input)}.map_err(|_|())?;
-            carrier_wire_mtu=carrier_wire_mtu.min(frame.record_wire_mtu);
+            let route=h3286_game_route(f,server,ifname,ifindex,peer_mss,local_tx_outer_mtu)?;
+            carrier_wire_mtu=carrier_wire_mtu.min(route.record_wire_mtu);
+            lane_routes.push(route);
             rx.push(Arc::new(f.open_rx(ifname,ifindex,generation,server).map_err(|_|())?));
         }
+        let game_raw_recovery=!tx[0].uses_l4();
         let qos_l4_mixed=server.then(||tx[0].xsk_qos_contended_flag()).flatten();
         let line=format!("WBD_CLIENT_QOS_APPLIED server={} priority={} small={} carrier=game{} backend={}\n",server,qos_priority,qos_small,n,if tx[0].uses_l4(){"l4"}else{"raw"});
         let _=std::io::Write::write_all(&mut std::io::stderr().lock(),line.as_bytes());
@@ -510,7 +668,9 @@ impl GameKernelOwner{
                 key:LaneKey{tunnel:TunnelKey{slot:14,generation},
                     slot:i as u32+1,generation},
                 flow:flows[i],seq:seqs[i],raw:Arc::clone(&tx[i]),
-                last_initial_id:None
+                last_initial_id:None,
+                raw_route:(!tx[i].uses_l4()).then_some(lane_routes[i]),
+                raw_recovery:GameRawRecovery::default(),
             });
         }
         // Per-lane original outer ACK observed only AFTER real AEAD opened
@@ -584,6 +744,9 @@ impl GameKernelOwner{
         let mtu=u16::try_from(inner_mtu).map_err(|_|())?;
         let logical=shared.attach_native_tcp(server,epoch,mtu,"game").map_err(|_|())?;
         if let Some(ledger)=&logical.wire_ledger{for scope in &tx{scope.bind_wire_ledger(ledger.clone()).map_err(|_|())?;}}
+        let tx_publication=Arc::new(Mutex::new(GameTxPublication::new(tx)));
+        let worker_publication=Arc::clone(&tx_publication);
+        let tx_ifname=ifname.to_owned();
         let native_ingress=(logical.middle_sender.as_ref().unwrap_or(&logical.sender).clone(),Arc::clone(&logical.wake));
         let epoch_clock=Instant::now();
         let lane_activity=Arc::new(GameLaneActivity::new(n,epoch_clock));
@@ -698,49 +861,78 @@ impl GameKernelOwner{
                     // old AEAD while using the new raw source 4-tuple.
                     if let Ok(change)=tx_lane_commands.try_recv(){
                         let slot=change.slot;
-                        let answer=if slot>=lanes.len()||
-                            lanes[slot].key.slot!=slot as u32+1||
-                            change.seq==0{
-                            Err(())
-                        }else{
-                            match tx_adapter.lock(){
-                                Ok(mut game)=>{
-                                    match game.apply_original_game_lane_tx_rekey(
-                                        change.prepared){
-                                        Ok((actual,opener)) if actual==slot=>{
-                                            lanes[slot].raw=change.raw;
-                                            if h3199_obs{audit_ring[slot]=lanes[slot].raw.xsk_observe_ready_credit().map(|(fd,rank,_,_)|(fd,rank));}
-                                            lanes[slot].flow=change.flow;
-                                            lanes[slot].seq=change.seq;
-                                            lanes[slot].last_initial_id=None;
-                                            // Reset old appearance head only
-                                            // after the new protected cold lane
-                                            // has actually committed.
-                                            ack_sent[slot]=change.rx_seq;
-                                            ack_last_ns[slot]=0;
-                                            tx_ack[slot].store(change.rx_seq,Ordering::Release);
-                                            observed_hints[slot]=tx_hints[slot]
-                                                .load(Ordering::Acquire);
-                                            observed_future[slot]=tx_future[slot]
-                                                .load(Ordering::Acquire);
-                                            if cosmetic.rekey_one_lane(slot,
-                                                lanes[slot].key,change.seq,
-                                                feedback_epoch).is_ok(){
-                                                // Original same Health burst on the exact replaced slot.
-                                                // An idle sibling cannot prove the successor tuple.
-                                                hot_health_slot=slot;
-                                                let at=health_origin.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64;
-                                                if server{health.arm_server_cold_commit(at)}else{health.arm_client_cold_ready(at)}
-                                                Ok(opener)
-                                            }else{Err(())}
-                                        },
-                                        _=>Err(()),
-                                    }
-                                },
-                                Err(_)=>Err(()),
+                        let answer=(||->Result<GameTxLaneApplied,()>{
+                            if slot>=lanes.len()||lanes[slot].key.slot!=slot as u32+1||change.seq==0
+                                ||tx_stop.load(Ordering::Acquire)||!shared_alive.load(Ordering::Acquire){return Err(())}
+                            let lane=&mut lanes[slot];
+                            let old=Arc::clone(&lane.raw);
+                            let same_addresses=lane.flow.source(server)==change.flow.source(server)&&
+                                lane.flow.destination(server)==change.flow.destination(server);
+                            // RAWv4 tx_matches tests family, not addresses.
+                            // A real changed address needs a fresh owner
+                            // even if a port-only supervisor sent None.
+                            let current_matches=old.h3286_raw_scope_reusable()&&change.flow.tx_matches(&old,server)
+                                &&(old.uses_l4()||same_addresses);
+                            let mut candidate=change.raw.as_ref().cloned();
+                            if !current_matches&&candidate.is_none(){
+                                candidate=Some(h3286_game_fresh_tx(&old,change.flow,server,&tx_ifname,ifindex,generation,qos_priority)?);
                             }
-                        };
-                        let _=change.ready.send(answer);
+                            let fresh_matches=candidate.as_ref().is_some_and(|raw|
+                                raw.generation()==generation&&raw.h3286_raw_scope_reusable()&&change.flow.tx_matches(raw,server)&&!Arc::ptr_eq(raw,&old));
+                            let choice=h3286_game_rekey_choice(current_matches,fresh_matches).ok_or(())?;
+                            let next=match choice{
+                                GameTxRekeyChoice::KeepCurrent=>Arc::clone(&old),
+                                GameTxRekeyChoice::UseFresh=>candidate.ok_or(())?,
+                            };
+                            let next_route=if next.uses_l4(){None}
+                            else if choice==GameTxRekeyChoice::KeepCurrent&&same_addresses&&lane.raw_route.is_some(){lane.raw_route}
+                            else{
+                                let observed=h3286_game_route(change.flow,server,&tx_ifname,ifindex,peer_mss,local_tx_outer_mtu)?;
+                                if observed.ifindex!=ifindex||observed.record_wire_mtu<carrier_wire_mtu
+                                    ||!next.h3285_raw_replacement_route(observed.destination,observed.route_mtu){return Err(())}
+                                Some(observed)
+                            };
+                            // The actual worker publishes its decision; cold
+                            // commands cannot revive a sampled retired Arc.
+                            let mut published=worker_publication.lock().map_err(|_|())?;
+                            if tx_stop.load(Ordering::Acquire)||!shared_alive.load(Ordering::Acquire)
+                                ||!published.matches(slot,&old)
+                                ||(choice==GameTxRekeyChoice::UseFresh&&published.retiring.len()>=published.current.len()){return Err(())}
+                            let mut game=tx_adapter.lock().map_err(|_|())?;
+                            let (actual,opener)=game.apply_original_game_lane_tx_rekey(change.prepared).map_err(|_|())?;
+                            if actual!=slot||cosmetic.rekey_one_lane(slot,lane.key,change.seq,feedback_epoch).is_err(){
+                                tx_stop.store(true,Ordering::Release);return Err(())
+                            }
+                            if tx_stop.load(Ordering::Acquire){return Err(())}
+                            let retired=if choice==GameTxRekeyChoice::UseFresh{
+                                let Some(retired)=published.replace(slot,&old,Arc::clone(&next),true)else{
+                                    tx_stop.store(true,Ordering::Release);return Err(())
+                                };
+                                lane.raw=next;Some(retired)
+                            }else{None};
+                            // Actual protected rekey retains its original
+                            // AEAD, presentation, sequence and Health switch.
+                            // A local RAW recovery never executes this block.
+                            lane.raw_route=next_route;
+                            if h3199_obs{audit_ring[slot]=lane.raw.xsk_observe_ready_credit().map(|(fd,rank,_,_)|(fd,rank));}
+                            lane.flow=change.flow;
+                            lane.seq=change.seq;
+                            lane.last_initial_id=None;
+                            ack_sent[slot]=change.rx_seq;
+                            ack_last_ns[slot]=0;
+                            tx_ack[slot].store(change.rx_seq,Ordering::Release);
+                            observed_hints[slot]=tx_hints[slot].load(Ordering::Acquire);
+                            observed_future[slot]=tx_future[slot].load(Ordering::Acquire);
+                            hot_health_slot=slot;
+                            let at=health_origin.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64;
+                            if server{health.arm_server_cold_commit(at)}else{health.arm_client_cold_ready(at)}
+                            Ok(GameTxLaneApplied{opener,retired})
+                        })();
+                        let committed=answer.is_ok();
+                        // If the authenticated cold caller vanished after a
+                        // commit, RX cannot be switched coherently. Retired
+                        // objects stay in publication for actual Stop drain.
+                        if change.ready.send(answer).is_err()&&committed{tx_stop.store(true,Ordering::Release);}
                     }
                     // An A2 /32 publication revokes old A without waiting
                     // for old Rust Stop. Do not drain old A's queued ingress
@@ -748,6 +940,18 @@ impl GameKernelOwner{
                     if !shared_alive.load(Ordering::Acquire){
                         tx_stop.store(true,Ordering::Release);
                         break
+                    }
+                    // Exactly one completed natural TX turn. All old
+                    // M4 receipts and FEC settle were processed, so a
+                    // stalled RAW lane can swap without touching crypto,
+                    // pending FEC jobs, sequence, replay or logical work.
+                    if game_raw_recovery&&logical.is_active(generation)&&native_clocks.is_empty()
+                        &&ready_records.iter().all(|r|r.is_empty()){
+                        for (slot,lane) in lanes.iter_mut().enumerate(){
+                            if h3286_game_recover_lane(lane,slot,&worker_publication,&tx_stop,
+                                ||logical.is_active(generation)&&shared_alive.load(Ordering::Acquire),
+                                server,&tx_ifname,ifindex,generation,qos_priority,peer_mss,local_tx_outer_mtu,carrier_wire_mtu){break}
+                        }
                     }
                     // One generation inbox, one bounded ready turn, one TCP owner.
                     // No old direct TUN reader, no TCP bypass, no wait to fill.
@@ -1416,6 +1620,12 @@ impl GameKernelOwner{
                     let line=format!("WBD_CLIENT_QOS_READY_STOP server={} generation={} small={} reordered_turns={} carrier=game{}\n",server,generation,qos_small,qos_ready_turns,n);
                     let _=std::io::Write::write_all(&mut std::io::stderr().lock(),line.as_bytes());
                 }
+                for (slot,lane) in lanes.iter().enumerate(){
+                    if !lane.raw.uses_l4(){
+                        eprintln!("H3286_GAME_RAW_STALL_RECOVERY_STOP generation={} role={} lane={} attempts={} reopened={}",
+                            generation,if server{"server"}else{"client"},slot+1,lane.raw_recovery.attempts,lane.raw_recovery.reopened);
+                    }
+                }
                 eprintln!("H3285_HEALTH_TX_STOP carrier=game generation={} role={} accepted={} failed={} blocked={}",
                     generation,if server{"server"}else{"client"},health_tx_counts[0],health_tx_counts[1],health_tx_counts[2]);
                 eprintln!("WBD_M0_TCP_M4_CLOCK carrier=game copied={} not_proven_copied={} no_same_turn_m4={}",native_m4_counts[0],native_m4_counts[1],native_m4_counts[2]);
@@ -1799,7 +2009,7 @@ impl GameKernelOwner{
                 }
             }
         }
-        Ok(Self{stop,threads,tun,tx,rx,copied,delivered,rejected,
+        Ok(Self{stop,threads,tun,tx:tx_publication,rx,copied,delivered,rejected,
             padded_copied_records,padded_copied_bytes,
             raw_received,rx_reject,
             rx_driver_timeout,rx_driver_other,rx_mutex_acquired,
@@ -1826,28 +2036,31 @@ impl GameKernelOwner{
             prepared.slot!=slot{return Err(())}
         let new_raw=Arc::new(flow.open_rx(&self.physical_ifname,self.physical_ifindex,
             self.physical_generation,self.server).map_err(|_|())?);
-        // A port-only rekey retains the existing physical TX endpoint.
-        let new_tx=if flow.tx_matches(&self.tx[slot],self.server){
-            Arc::clone(&self.tx[slot])
-        }else{
-            let raw=flow.open_tx(&self.physical_ifname,self.physical_ifindex,
-                self.physical_generation,self.server).map_err(|_|())?.with_wire_ledger(self.tx[slot].wire_ledger());
-            if self.server{raw.configure_client_priority(self.qos_priority).map_err(|_|())?;}
-            Arc::new(raw)
-        };
+        // Scope-changing cold paths can prepare a new physical FD
+        // outside the TX worker. A port-only command carries None.
+        // Drop the sampled Arc before waiting so a local same-scope
+        // recovery cannot be held alive or reinstalled by this caller.
+        let current=self.tx.lock().map_err(|_|())?.current.get(slot).cloned().ok_or(())?;
+        let new_tx=if current.h3286_raw_scope_reusable()&&flow.tx_matches(&current,self.server){None}
+        else{Some(h3286_game_fresh_tx(&current,flow,self.server,&self.physical_ifname,
+            self.physical_ifindex,self.physical_generation,self.qos_priority)?)};
+        drop(current);
         let (tx_ack,tx_done)=mpsc::sync_channel(1);
         self.tx_lane_switch.try_send(TxLaneSwitch{
-            slot,flow,seq,rx_seq,prepared,raw:Arc::clone(&new_tx),ready:tx_ack
+            slot,flow,seq,rx_seq,prepared,raw:new_tx,ready:tx_ack
         }).map_err(|_|())?;
-        let opener=tx_done.recv_timeout(Duration::from_secs(2))
-            .map_err(|_|())??;
-        let old_tx=std::mem::replace(&mut self.tx[slot],new_tx);
-        if !Arc::ptr_eq(&old_tx,&self.tx[slot]){
+        let applied=tx_done.recv_timeout(Duration::from_secs(2)).map_err(|_|())??;
+        let opener=applied.opener;
+        // This is the actual old Arc returned by the single worker, not
+        // the supervisor's possibly stale pre-command sample. Publication
+        // retains it until a real fence drain, including failure/Stop.
+        if let Some(old_tx)=applied.retired{
             old_tx.begin_stop();
             if old_tx.stop_until(Instant::now()+Duration::from_secs(2))!=StopResult::Drained{
                 self.stop.store(true,Ordering::Release);
                 return Err(())
             }
+            self.tx.lock().map_err(|_|())?.release_drained(&old_tx);
         }
         let (rx_ack,rx_done)=mpsc::sync_channel(1);
         self.rx_lane_switch[slot].try_send(RxLaneSwitch{
@@ -1999,11 +2212,20 @@ impl GameKernelOwner{
                 self.rx_lock_sample.wait_max_ns.load(Ordering::Relaxed));
         }
         self.tun.begin_stop();
-        for x in &self.tx{x.begin_stop()}
+        // Stop flag was set before joining the SINGLE publisher, so no
+        // pending rekey/recovery can publish after this final snapshot.
+        // Include a genuine retired scope if a cold acknowledgement or
+        // its previous Stop drain failed; never drop pending loans.
+        let mut published=self.tx.lock().map_err(|_|())?;
+        for x in published.current.iter().chain(published.retiring.iter()){x.begin_stop()}
         for x in &self.rx{x.begin_stop()}
         let deadline=Instant::now()+Duration::from_secs(2);
         if self.tun.stop_until(deadline)!=StopResult::Drained{return Err(())}
-        for x in &self.tx{if x.stop_until(deadline)!=StopResult::Drained{return Err(())}}
+        for x in published.current.iter().chain(published.retiring.iter()){
+            if x.stop_until(deadline)!=StopResult::Drained{return Err(())}
+        }
+        published.retiring.clear();
+        drop(published);
         for x in &self.rx{if x.stop_until(deadline)!=StopResult::Drained{return Err(())}}
         drop(self.reclaim_registration.take());
         Ok(())

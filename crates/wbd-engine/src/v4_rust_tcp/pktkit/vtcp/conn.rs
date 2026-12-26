@@ -1371,7 +1371,8 @@ impl Conn {
             rttvar: measured.then(|| self.rto.rttvar()),
             min_rtt: self.score.min_rtt().or(st.min_rtt_before),
             rto: self.rto.rto(),
-            backoff: self.retries,
+            backoff: self.rto.backoff_level(),
+            consecutive_timeouts: self.retries,
             rcv_rtt,
             rcv_space,
             bytes_sent: st.bytes_sent,
@@ -3933,8 +3934,16 @@ impl Conn {
     }
 
     fn set_snd_wnd(&mut self, wnd: u32) {
+        let reopened = self.snd_wnd == 0 && wnd != 0 && self.state.is_synchronized();
         self.snd_wnd = wnd;
         self.max_snd_wnd = self.max_snd_wnd.max(wnd);
+        // A live window probe can have backed the timer off to its cap.
+        // Re-enter ordinary DATA/FIN with the latest estimator, not the
+        // probing period. Rearm only an already-armed real RTO; a native
+        // pending head still waits for its actual owner receipt.
+        if reopened && self.rto.clear_backoff() && self.rto_deadline.is_some() {
+            self.start_rto();
+        }
     }
 
     /// Process the ACK field. Returns false if the segment must be dropped
@@ -5785,7 +5794,7 @@ impl Conn {
     // not a dead path. Give a recent actual owner attempt its feedback
     // turn, or spend incremental credit on the known oldest hole instead
     // of immediately entering BBR timeout loss. Consume the witness: no
-    // fresh delivery means the ordinary RTO/backoff remains authoritative.
+    // fresh delivery means the ordinary estimator RTO remains authoritative.
     fn recovery_progress_rto(&mut self)->bool {
         if !self.cfg.middle_recovery || !self.state.is_synchronized()
             || self.ca==LossState::Open || self.frto!=Frto::Off || !self.sack_ok
@@ -5918,7 +5927,16 @@ impl Conn {
             }
         }
         self.stats.timeouts += 1;
-        self.rto.backoff();
+        // H3286: no exponential backoff for ordinary established DATA/FIN
+        // loss. Keep the latest measured and clamped base RTO through the
+        // episode. SYN/SYN-ACK and zero-window probes retain their distinct
+        // original backoff; retry counters and congestion recovery below
+        // are unchanged.
+        if zero_window || matches!(self.state, State::SynSent | State::SynReceived) {
+            self.rto.backoff();
+        } else {
+            self.rto.clear_backoff();
+        }
         self.rto.invalidate_timing();
         let synchronized = self.state.is_synchronized();
         let mut frto = false;
@@ -7214,6 +7232,133 @@ mod tests {
         c.pto_deadline = None;
         c.reo_deadline = None;
         c.tick()
+    }
+
+    // Drive the actual deadline/tick path, without the deliberate timer
+    // override in fire_rto(). Isolate ordinary RTO from early RACK/TLP.
+    fn h3286_due(c: &mut Conn) -> Vec<Vec<u8>> {
+        c.pto_deadline = None;
+        c.reo_deadline = None;
+        let due = c.rto_deadline.expect("actual RTO armed");
+        let now = test_now();
+        let wait = due.saturating_duration_since(now);
+        assert!(wait > Duration::ZERO);
+        let count = c.stats.timeouts;
+        advance(wait - Duration::from_micros(1));
+        c.tick();
+        assert_eq!(c.stats.timeouts,count,"early timeout");
+        advance(Duration::from_micros(1));
+        c.tick()
+    }
+
+    #[test]
+    fn h3286_regular_data_rto_has_constant_intervals_and_original_retry_limit() {
+        for parity in [false,true] {
+            for reverse in [false,true] {
+                let conf = |l,r| {let mut x=cfg(l,r);x.linux_parity=parity;x};
+                let (client,server)=rtt_pair(conf,41001,Duration::from_millis(100));
+                let mut c=if reverse {server}else{client};
+                let (_,data)=c.write(&[7;100]);
+                assert_eq!(data.len(),1);
+                let seq=parse(&data[0]).seq;
+                let base=c.rto.rto();
+                assert_eq!(c.rto_deadline,Some(test_now()+base));
+                let limit=if parity {15}else{MAX_RETRIES};
+                for n in 1..=limit {
+                    let out=h3286_due(&mut c);
+                    assert!(out.iter().any(|p|parse(p).seq==seq),"attempt {n}");
+                    assert!(!c.is_closed());
+                    assert_eq!(c.rto.rto(),base);
+                    assert_eq!(c.rto_deadline,Some(test_now()+base));
+                    assert_eq!(c.info().backoff,0);
+                    assert_eq!(c.info().consecutive_timeouts,n);
+                    let count=c.stats.timeouts;
+                    assert!(c.tick().is_empty(),"not due twice at same clock");
+                    assert_eq!(c.stats.timeouts,count);
+                }
+                h3286_due(&mut c);
+                assert!(c.is_closed());
+                assert_eq!(c.next_deadline(),None);
+                assert!(c.tick().is_empty());
+            }
+        }
+    }
+
+    #[test]
+    fn h3286_fresh_ack_updates_base_after_loss_and_abort_disarms() {
+        let (mut c,mut peer)=rtt_pair(cfg,41002,Duration::from_millis(100));
+        let (_,data)=c.write(&[4;100]);
+        assert_eq!(data.len(),1);
+        let old=c.rto.rto();
+        h3286_due(&mut c);
+        let resent=h3286_due(&mut c);
+        let mut acks=deliver(&mut peer,&resent);
+        acks.extend(delack_expired(&mut peer));
+        deliver(&mut c,&acks);
+        assert_eq!(c.send_buf.as_ref().unwrap().unacked(),0);
+        assert_eq!(c.info().consecutive_timeouts,0);
+        assert_eq!(c.rto.rto(),old,"Karn excludes retransmitted sample");
+        let (_,fresh)=c.write(&[5;100]);
+        assert!(!fresh.is_empty());
+        advance(Duration::from_millis(160));
+        let mut acks=deliver(&mut peer,&fresh);
+        acks.extend(delack_expired(&mut peer));
+        deliver(&mut c,&acks);
+        let updated=c.rto.rto();
+        assert_ne!(updated,old,"new valid RTT updates estimator");
+        c.write(&[6;100]);
+        h3286_due(&mut c);
+        assert_eq!(c.rto_deadline,Some(test_now()+updated));
+        c.abort();
+        assert!(c.is_closed());
+        assert_eq!(c.next_deadline(),None);
+        advance(updated*3);
+        assert!(c.tick().is_empty());
+    }
+
+    #[test]
+    fn h3286_fin_rto_is_constant_and_syn_backoff_is_unchanged() {
+        freeze();
+        let mut c=Conn::new(cfg(41003,80));
+        c.connect();
+        let base=c.rto.rto();
+        h3286_due(&mut c);
+        assert_eq!(c.rto.rto(),base*2);
+        h3286_due(&mut c);
+        assert_eq!(c.rto.rto(),base*4);
+        assert_eq!(c.info().backoff,2);
+        let (mut c,_)=established(41004);
+        let fin=c.close();
+        assert_eq!(fin.len(),1);
+        assert!(parse(&fin[0]).has_flag(flags::FIN));
+        let base=c.rto.rto();
+        for _ in 0..3 {
+            let out=h3286_due(&mut c);
+            assert!(out.iter().any(|p|parse(p).has_flag(flags::FIN)));
+            assert_eq!(c.rto_deadline,Some(test_now()+base));
+            assert_eq!(c.rto.rto(),base);
+        }
+    }
+
+    #[test]
+    fn h3286_zero_window_backoff_is_unchanged_but_does_not_leak_to_data() {
+        let (mut c,peer)=rtt_pair(cfg,41005,Duration::from_millis(100));
+        c.write(&[7;100]);
+        let una=c.send_buf.as_ref().unwrap().una();
+        c.handle_segment(&bare_ack(&c,&peer,una,0));
+        let base=c.rto.rto();
+        h3286_due(&mut c);
+        assert_eq!(c.rto.rto(),base*2);
+        h3286_due(&mut c);
+        assert_eq!(c.rto.rto(),base*4);
+        assert_eq!(c.info().backoff,2);
+        assert_eq!(c.info().consecutive_timeouts,0);
+        c.handle_segment(&bare_ack(&c,&peer,una,4096));
+        assert_eq!(c.rto.rto(),base);
+        assert_eq!(c.info().backoff,0);
+        assert_eq!(c.rto_deadline,Some(test_now()+base));
+        h3286_due(&mut c);
+        assert_eq!(c.rto.rto(),base);
     }
 
     fn read_all(c: &mut Conn) -> Vec<u8> {
