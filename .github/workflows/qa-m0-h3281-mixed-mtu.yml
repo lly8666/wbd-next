@@ -5,7 +5,7 @@ on:
       product_source:
         description: Exact full product SHA
         required: true
-        default: '8e50ea34ecb814081940699e2db336f30029e3bd'
+        default: '5715585dd3c9738f6aac12fa77f8e6893c3c3043'
       build_run:
         description: Optional immutable native artifact run ID (empty builds exact product)
         required: false
@@ -33,8 +33,8 @@ permissions:
   contents: read
   actions: read
 env:
-  PRODUCT_SOURCE: ${{ inputs.product_source || '8e50ea34ecb814081940699e2db336f30029e3bd' }}
-  BUILD_RUN: ${{ inputs.build_run || '51922619231' }}
+  PRODUCT_SOURCE: ${{ inputs.product_source || '5715585dd3c9738f6aac12fa77f8e6893c3c3043' }}
+  BUILD_RUN: ${{ inputs.build_run || '51924040223' }}
   BUILD_ARTIFACT: ${{ inputs.artifact_name || 'h3281-linux-LABEL-peer' }}
   QUALIFICATION: ${{ inputs.qualification || 'strict' }}
 jobs:
