@@ -5,7 +5,7 @@ from pathlib import Path
 from m0_winxdp_pressure_tcp import exchange
 WIN,LIN="10.66.0.2","10.66.0.1"
 PORT,UDP=46112,45901
-SECONDS,STREAMS,UDP_BYTES,UDP_PPS=25,4,1000,250
+SECONDS,STREAMS,UDP_BYTES,UDP_PPS=40,4,192,250
 
 def emit(f,row):f.write(json.dumps(row,sort_keys=True)+"\n");f.flush()
 
@@ -61,63 +61,6 @@ def windows_sample(p,phase_path,stop,out):
             row["host_system_bytes"]={k:int(getattr(q,k))*int(q.PageSize) for k in ("CommitTotal","CommitLimit","CommitPeak","PhysicalTotal","PhysicalAvailable","SystemCache","KernelTotal","KernelPaged","KernelNonpaged")}
             emit(f,row);stop.wait(1)
 
-def udp_work(sock,peer,start,tag):
-    prefix=tag.encode();sent=0;recv=set();bad=0;dup=0
-    def receiver():
-        nonlocal bad,dup
-        while time.monotonic()<start+SECONDS+3:
-            try:data,source=sock.recvfrom(2048)
-            except socket.timeout:continue
-            if source!=peer or len(data)!=UDP_BYTES or not data.startswith(prefix):bad+=1;continue
-            seq=struct.unpack_from("!I",data,len(prefix))[0]
-            if seq>=UDP_PPS*SECONDS or data[len(prefix)+4:]!=bytes([seq&255])*(UDP_BYTES-len(prefix)-4):bad+=1;continue
-            if seq in recv:dup+=1
-            recv.add(seq)
-    t=threading.Thread(target=receiver);t.start()
-    for seq in range(UDP_PPS*SECONDS):
-        due=start+seq/UDP_PPS; now=time.monotonic()
-        if due>now:time.sleep(due-now)
-        if time.monotonic()>=start+SECONDS:break
-        payload=prefix+struct.pack("!I",seq)+bytes([seq&255])*(UDP_BYTES-len(prefix)-4)
-        if sock.sendto(payload,peer)==len(payload):sent+=1
-    t.join(8);assert not t.is_alive() and not bad and not dup,(bad,dup)
-    return {"sent":sent,"received_unique":len(recv),"bad":bad,"duplicate":dup,"offered_mbps":sent*UDP_BYTES*8/SECONDS/1e6}
-
-def round_peer(side,round_id,gate,listener_ready,connected,tag):
-    windows=side=="windows";local,remote=(WIN,LIN) if windows else (LIN,WIN)
-    sockets=[];listener=None;udp=socket.socket(socket.AF_INET,socket.SOCK_DGRAM)
-    udp.bind((local,UDP));udp.settimeout(.1)
-    try:
-        if windows:
-            for i in range(STREAMS):
-                sock=socket.socket();sock.settimeout(35);sock.bind((local,0));sock.connect((remote,PORT));sock.sendall(bytes([i]));assert sock.recv(1)==b"R";sockets.append(sock)
-            connected.touch()
-        else:
-            listener=socket.socket();listener.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1);listener.bind((local,PORT));listener.listen(STREAMS);listener.settimeout(40)
-            listener_ready.touch()
-            for i in range(STREAMS):
-                sock,_=listener.accept();sock.settimeout(35);assert sock.recv(1)==bytes([i]);sock.sendall(b"R");sockets.append(sock)
-        until=time.monotonic()+45
-        while not gate.exists():
-            assert time.monotonic()<until,"load gate absent";time.sleep(.01)
-        start=time.monotonic();rows=[None]*STREAMS;u=[];errors=[]
-        def tcp(i,s):
-            try:
-                rows[i]=exchange(s,SECONDS,0,True,True,windows,on_window_start=lambda _:None)
-            except Exception as e:errors.append(repr(e))
-        def ud():
-            try:u.append(udp_work(udp,(remote,UDP),start,tag))
-            except Exception as e:errors.append(repr(e))
-        threads=[threading.Thread(target=tcp,args=(i,s)) for i,s in enumerate(sockets)]+[threading.Thread(target=ud)]
-        for t in threads:t.start()
-        for t in threads:t.join(max(0,start+SECONDS+85-time.monotonic()))
-        assert not errors and all(not t.is_alive() for t in threads) and all(x is not None for x in rows) and len(u)==1,(errors,rows)
-        return {"side":side,"round":round_id,"window_s":SECONDS,"start_monotonic_s":start,"duration_with_drain_s":time.monotonic()-start,"tcp":rows,"udp":u[0]}
-    finally:
-        for s in sockets:s.close()
-        udp.close()
-        if listener:listener.close()
-
 def json_tail(p):
     return json.loads(next(ln for ln in reversed(p.read_text().splitlines()) if ln.startswith("{")))
 
@@ -142,48 +85,51 @@ class MemoryRun:
             time.sleep(min(1,max(0,end-time.monotonic())))
     def run(self):
         import secrets
+        script=self.root/"tools"/"m0_h2955_wl_mixed.py"
+        scenario="weak-up" # exact existing four-flow 40s unlimited fixture; direction separately down
         self.idle("baseline_idle",30)
         for i in (1,2,3):
             self.phase_path.write_text("setup_"+str(i))
             stem=self.out/("h3283-memory-round-"+str(i))
-            gate=stem.with_suffix(".gate");ready=stem.with_suffix(".ready");connected=stem.with_suffix(".connected")
-            tag=secrets.token_hex(10)
+            gate=stem.with_suffix(".gate");token="H3283-"+secrets.token_hex(10)
             lp=stem.with_suffix(".linux.log");wp=stem.with_suffix(".win.log")
+            def observe(path,marker,proc,seconds):
+                until=time.monotonic()+seconds
+                while marker not in path.read_text(errors="replace"):
+                    assert proc.poll() is None and time.monotonic()<until,(marker,path.read_text(errors="replace")[-1600:])
+                    time.sleep(.1)
             with lp.open("w") as lf,wp.open("w") as wf:
-                l=subprocess.Popen(self.server_cmd("python3","-u",self.unix(self.helper),"peer","linux",str(i),*[self.unix(p) for p in (gate,ready,connected)],tag),stdout=lf,stderr=subprocess.STDOUT)
+                l=subprocess.Popen(self.server_cmd("python3","-u",self.unix(script),"linux","down",LIN,WIN,self.unix(gate),token,scenario),stdout=lf,stderr=subprocess.STDOUT)
                 p=None
                 try:
-                    until=time.monotonic()+20
-                    while not ready.exists():
-                        assert l.poll() is None and time.monotonic()<until,lp.read_text(errors="replace")[-1000:];time.sleep(.05)
-                    p=subprocess.Popen([sys.executable,"-u",str(self.helper),"peer","windows",str(i),*[str(p) for p in (gate,ready,connected)],tag],stdout=wf,stderr=subprocess.STDOUT)
-                    until=time.monotonic()+45
-                    while not connected.exists():
-                        assert p.poll() is None and l.poll() is None and time.monotonic()<until,(wp.read_text(errors="replace")[-1000:],lp.read_text(errors="replace")[-1000:]);time.sleep(.05)
-                    self.phase_path.write_text("load_"+str(i));gate.touch()
+                    observe(lp,"H2947_SERVER_LISTEN",l,30)
+                    p=subprocess.Popen([sys.executable,"-u",str(script),"windows","down",WIN,LIN,str(gate),token,scenario],stdout=wf,stderr=subprocess.STDOUT)
+                    observe(lp,"H2947_LOAD_READY",l,90);observe(wp,"H2947_LOAD_READY",p,90)
+                    self.phase_path.write_text("load_"+str(i));gate.write_text(token)
                     until=time.monotonic()+SECONDS
                     while time.monotonic()<until:
                         assert self.w.poll() is None and self.s.poll() is None
                         time.sleep(min(.2,max(0,until-time.monotonic())))
                     self.phase_path.write_text("drain_"+str(i))
-                    assert p.wait(timeout=90)==0,wp.read_text(errors="replace")[-1800:]
-                    assert l.wait(timeout=10)==0,lp.read_text(errors="replace")[-1800:]
+                    assert p.wait(timeout=190)==0,wp.read_text(errors="replace")[-1800:]
+                    assert l.wait(timeout=30)==0,lp.read_text(errors="replace")[-1800:]
                 finally:
                     for child in (p,l):
                         if child is not None and child.poll() is None:child.kill();child.wait(timeout=4)
             a,b=json_tail(wp),json_tail(lp)
-            for x,y in zip(a["tcp"],b["tcp"]):
-                assert not x["errors"] and not y["errors"] and x["rx_end"]==y["rx_end"]=="eof" and x["tx_end"]==y["tx_end"]=="deadline"
-                assert x["sent"]==y["received"]>0 and y["sent"]==x["received"]>0 and x["tx_sha256"]==y["rx_sha256"] and y["tx_sha256"]==x["rx_sha256"],(x,y)
-            assert a["udp"]["offered_mbps"]>=1.8 and b["udp"]["offered_mbps"]>=1.8
-            assert 0<=a["udp"]["received_unique"]<=b["udp"]["sent"] and 0<=b["udp"]["received_unique"]<=a["udp"]["sent"]
+            assert len(a["tcp"]["flows"])==len(b["tcp"]["flows"])==4
+            for x,y in zip(a["tcp"]["flows"],b["tcp"]["flows"]):
+                assert x["flow_id"]==y["flow_id"] and not x["errors"] and not y["errors"] and x["rx_end"]==y["rx_end"]=="eof",(x,y)
+                assert y["sent"]==x["received"]>0 and y["tx_sha256"]==x["rx_sha256"],(x,y)
+            assert b["udp"]["sent"]>=.9*2_000_000*SECONDS/(8*192),b["udp"]
+            assert a["udp"]["received"]<=b["udp"]["sent"] and not a["udp"]["bad"] and not a["udp"]["outside"],a["udp"]
             row={"round":i,"windows":a,"linux":b,"tcp_hash_eof_pass":True,
-                 "up_mbps":sum(sum(x["mixed_tcp_rx_window_bins"]) for x in b["tcp"])*8/SECONDS/1e6,
-                 "down_mbps":sum(sum(x["mixed_tcp_rx_window_bins"]) for x in a["tcp"])*8/SECONDS/1e6}
+                 "down_mbps":sum(a["tcp"]["rx_bytes_per_second"])*8/SECONDS/1e6}
             self.rounds.append(row);(self.out/"h3283-memory-rounds.json").write_text(json.dumps(self.rounds,indent=2))
+            print("H3283_MEMORY_ROUND_PRECHECK_PASS round="+str(i)+" down_mbps="+str(row["down_mbps"]),flush=True)
             self.idle("idle_"+str(i),120 if i==3 else 60)
         self.phase_path.write_text("stop_transition")
-        return {"rounds_completed":len(self.rounds),"client_pid":self.w.pid,"server_pid":self.pid,"same_process":True,"tcp_hash_eof_pass":True}
+        return {"rounds_completed":len(self.rounds),"client_pid":self.w.pid,"server_pid":self.pid,"same_process":True,"tcp_hash_eof_pass":True,"direction":"down","original_fixture":"m0_h2955_wl_mixed.py weak-up four-flow single-direction"}
     def finish_after_stop(self):
         assert self.w.poll() is not None and self.s.poll() is not None
         try:self.idle("post_stop",30,live=False)
@@ -192,7 +138,7 @@ class MemoryRun:
         rows_l=[json.loads(x) for x in self.lpath.read_text().splitlines()]
         for rows,n,pid in ((rows_w,"windows",self.w.pid),(rows_l,"linux",self.pid)):
             assert all(x["pid"]==pid for x in rows)
-            for key,secs in (("baseline_idle",30),("load_1",25),("idle_1",60),("load_2",25),("idle_2",60),("load_3",25),("idle_3",120)):
+            for key,secs in (("baseline_idle",30),("load_1",40),("idle_1",60),("load_2",40),("idle_2",60),("load_3",40),("idle_3",120)):
                 rr=[x for x in rows if x["phase"]==key and x["alive"]]
                 assert len(rr)>=secs*.85,(n,key,len(rr))
                 assert all(("private_bytes" if n=="windows" else "rollup_kib") in x for x in rr)
@@ -208,6 +154,3 @@ class MemoryRun:
 if __name__=="__main__":
     if sys.argv[1]=="linux_sample":
         linux_sample(int(sys.argv[2]),*[Path(p) for p in sys.argv[3:]])
-    elif sys.argv[1]=="peer":
-        side,i,gate,ready,connected,tag=sys.argv[2:]
-        print(json.dumps(round_peer(side,int(i),Path(gate),Path(ready),Path(connected),tag)),flush=True)
