@@ -1104,12 +1104,15 @@ impl ScopedWireLedger{
 fn h3227_wire_prefix_uncertain_and_shared_session(){
     let ledger=Arc::new(ScopedWireLedger::default());
     let next=ledger.clone();
+    let isolated=Arc::new(ScopedWireLedger::default());
+    isolated.accepted(999);
     ledger.batch(4,&TxBatchOutcome{accepted_prefix:2,uncertain_index:Some(2),error:Some(TxError::IoFailed)},|i|100+i);
     next.accepted(60);
     next.batch(2,&TxBatchOutcome::copied_all(2),|i|200+i);
     assert_eq!(ledger.snapshot(),[5,662,1,102]);
     next.batch(4,&TxBatchOutcome{accepted_prefix:0,uncertain_index:None,error:Some(TxError::IoFailed)},|_|panic!("not copied"));
     assert_eq!(ledger.snapshot(),[5,662,1,102]);
+    assert_eq!(isolated.snapshot(),[1,999,0,0]);
 }
 
 pub struct ScopedRawIpv4Tx {
@@ -1126,7 +1129,7 @@ pub struct ScopedRawIpv4Tx {
     game_fault_reported:AtomicBool,
     xsk_tx:Option<Mutex<XskEndpoint>>,
     raw_ipv6_route:Option<(Ipv6Addr,Ipv6Addr)>,
-    wire_ledger:Option<Arc<ScopedWireLedger>>,
+    wire_ledger:OnceLock<Arc<ScopedWireLedger>>,
 }
 impl ScopedRawIpv4Tx {
     /// Open only after authenticated Go V4 Detach/Commit in the SAME
@@ -1193,7 +1196,7 @@ impl ScopedRawIpv4Tx {
         Ok(Self{
             fd,ifindex:actual,ifname:ifname.to_owned(),generation,
             mtu:observed.kernel_mtu as usize,budget,stopped:AtomicBool::new(false),
-            borrow:BorrowFence::default(),serialize:Mutex::new(()),txtime_submitted:AtomicBool::new(false),game_fault_reported:AtomicBool::new(false),xsk_tx,raw_ipv6_route,wire_ledger:None
+            borrow:BorrowFence::default(),serialize:Mutex::new(()),txtime_submitted:AtomicBool::new(false),game_fault_reported:AtomicBool::new(false),xsk_tx,raw_ipv6_route,wire_ledger:OnceLock::new()
         })
     }
     /// Actual per-owner L4 egress; no process-level MAC/peer configuration.
@@ -1204,15 +1207,19 @@ impl ScopedRawIpv4Tx {
     pub fn open_l4_ipv6(ifname:&str,ifindex:u32,generation:u32,source:Ipv6Addr,peer:Ipv6Addr)->Result<Self,RawTxError>{
         Self::open_selected(ifname,ifindex,generation,Some((source.into(),peer.into())),None)
     }
-    pub fn with_wire_ledger(mut self,ledger:Option<Arc<ScopedWireLedger>>)->Self{self.wire_ledger=ledger;self}
-    pub fn wire_ledger(&self)->Option<Arc<ScopedWireLedger>>{self.wire_ledger.clone()}
+    pub fn with_wire_ledger(self,ledger:Option<Arc<ScopedWireLedger>>)->Self{if let Some(l)=ledger{self.bind_wire_ledger(l).expect("new scope");}self}
+    pub fn bind_wire_ledger(&self,ledger:Arc<ScopedWireLedger>)->Result<(),RawTxError>{
+        if let Some(old)=self.wire_ledger.get(){return if Arc::ptr_eq(old,&ledger){Ok(())}else{Err(RawTxError::InvalidScope)}}
+        self.wire_ledger.set(ledger).map_err(|_|RawTxError::InvalidScope)
+    }
+    pub fn wire_ledger(&self)->Option<Arc<ScopedWireLedger>>{self.wire_ledger.get().cloned()}
     fn note_wire_batch<H:FrozenRecordHandle>(&self,records:&[H],sizes:&[usize],limit:usize,out:&TxBatchOutcome){
-        if let Some(l)=&self.wire_ledger{
+        if let Some(l)=self.wire_ledger.get(){
             l.batch(limit,out,|i|sizes[i]+wbd_types::buffer_contract::driver_read(&records[i]).wire.len());
         }
     }
     fn note_wire_one(&self,planned:usize,actual:usize){
-        if let Some(l)=&self.wire_ledger{if planned==actual{l.accepted(planned)}else{l.uncertain(planned)}}
+        if let Some(l)=self.wire_ledger.get(){if planned==actual{l.accepted(planned)}else{l.uncertain(planned)}}
     }
     fn raw_fd(&self)->i32{self.fd.as_ref().expect("RAW probe owner").as_raw_fd()}
     pub fn uses_l4(&self)->bool{self.xsk_tx.is_some()}
@@ -1421,7 +1428,7 @@ impl ScopedRawIpv4Tx {
             std::mem::size_of::<SockAddrIn>() as u32)};
         if n<0 {
             let e=errno();
-            if e==4{if let Some(l)=&self.wire_ledger{l.uncertain(packet.len());}}
+            if e==4{if let Some(l)=self.wire_ledger.get(){l.uncertain(packet.len());}}
             if matches!(e,90|19|100|101|113){
                 let recover=game&&matches!(e,100|101|113);
                 if game&&!self.game_fault_reported.swap(true,Ordering::Relaxed){
@@ -2403,7 +2410,7 @@ impl ScopedRawIpv4Tx {
         let n=unsafe{sendto(self.raw_fd(),packet.as_ptr().cast(),packet.len(),
             MSG_DONTWAIT,(&addr as *const SockAddrIn).cast(),
             std::mem::size_of::<SockAddrIn>() as u32)};
-        if n<0{let e=errno();if e==4{if let Some(l)=&self.wire_ledger{l.uncertain(packet.len());}}return Err(RawTxError::Kernel(e))}
+        if n<0{let e=errno();if e==4{if let Some(l)=self.wire_ledger.get(){l.uncertain(packet.len());}}return Err(RawTxError::Kernel(e))}
         self.note_wire_one(packet.len(),n as usize);
         if n as usize!=packet.len(){return Err(RawTxError::ShortSend)}
         Ok(n as usize)
@@ -2597,7 +2604,7 @@ impl ScopedRawIpv4Tx {
             (&target as *const SockAddrIn6).cast(),std::mem::size_of::<SockAddrIn6>() as u32)};
         if n<0{
             let e=errno();
-            if e==4{if let Some(l)=&self.wire_ledger{l.uncertain(packet.len());}}
+            if e==4{if let Some(l)=self.wire_ledger.get(){l.uncertain(packet.len());}}
             if matches!(e,100|101|113){self.budget.require_same_scope_reobservation()}
             else if matches!(e,90|19){self.budget.invalidate()}
             return Err(RawTxError::Kernel(e))
