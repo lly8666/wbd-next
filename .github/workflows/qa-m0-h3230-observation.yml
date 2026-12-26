@@ -20,3 +20,5 @@ jobs:
           rustup toolchain install 1.85.1 --profile minimal --no-self-update
           cargo +1.85.1 test --locked -p wbd-engine --lib h3230_ -- --nocapture
           cargo +1.85.1 test --locked -p wbd-engine --lib v4_rust_tcp::client_owner::tests -- --nocapture
+
+# Second frozen candidate includes actual owner-relay and no-duplicate sample check.
