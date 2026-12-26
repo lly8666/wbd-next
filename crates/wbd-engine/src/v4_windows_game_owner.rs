@@ -178,6 +178,11 @@ fn stopped_group(r:&mut Registry,h:u64)->i32{
             game.adapter.game4_copy_schedule_mode(),c.scheduled,c.sent,c.abandoned,
             c.deadline_expired,c.capacity_evicted,c.dispatch_pressure,c.late_max_ns);
     }
+    // Joined original Game owner has no remaining RX worker: one true
+    // logical-generation total, not separate lane/presentation counts.
+    let (_,evidence)=game.adapter.health_context();
+    eprintln!("H3285_HEALTH_RX_STOP carrier=game generation={} received={} quality_received=0 retire_received=0 source=authenticated_unique_kind0",
+        game.generation,evidence.windows_game_health_received());
     game.adapter.stop();
     for lane in &game.lanes{
         let Ok(mut e)=lane.lock()else{return STOP_INCOMPLETE};
