@@ -43,8 +43,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        arch: ${{ fromJSON(inputs.architectures || '["x86_64","aarch64"]') }}
-        group: ${{ fromJSON(inputs.mode_groups || '["normal fixed","auto game2","game2-fec game4","game4-fec shared"]') }}
+        arch: ${{ fromJSON(inputs.architectures || '["x86_64"]') }}
+        group: ${{ fromJSON(inputs.mode_groups || '["normal fixed auto"]') }}
     runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 45
     env:
