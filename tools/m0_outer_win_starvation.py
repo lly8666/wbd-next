@@ -736,7 +736,15 @@ def paired():
                 print("H3289_GAME_RX_ARM "+json.dumps({"rx_batch":rx_batch,"policy":policy,"small_pps":row["small"]["accepted_pps"],
                      "large_pps":row["bulk"]["accepted_pps"],"tcp_mbps":row["tcp"]["business_mbps"],
                      "tcp_gap_s":row["tcp"]["max_silence_s"],"large_udp_gap_s":row["bulk"]["max_silence_s"],
-                     "turns":row["owned_runtime"]["preseal_reordered_turns"]}),flush=True)
+                     "turns":row["owned_runtime"]["preseal_reordered_turns"],
+                     "tcp_exact":row["tcp"]["exact_hash_and_eof"],
+                     "voice":{f:row[f]["phases"]["pressure"] for f in VOICE},
+                     "udp":{f:{k:row[f][k] for k in ("accepted_packets","received_total_packets","missing_packets","origin_socket_drops","received_window_mbps")} for f in UDP},
+                     "linux_game_rx":row["linux_game_rx"],"owned_runtime":row["owned_runtime"],
+                     "process_cpu":row.get("resources",{}).get("planes",{})}),flush=True)
+                for line in (dest/"runtime.log").read_text(encoding="utf-8").splitlines():
+                    if line.startswith(("M0_GAME_M4_RX_STAGE_BOUNDARY","M0_GAME_M4_TX_REJECT_BREAKDOWN","V4_PUBLIC_GAME_FEC_COUNTERS","WBD_M0_GAME_TCP_INGRESS")):
+                        print("H3289_GAME_RX_RAW arm="+rx_batch+" "+line,flush=True)
                 if i+1<len(RX_ARMS):
                     # Move only the fixture result directory, after owned
                     # Stop and WSL cleanup; retain this runner and driver.
