@@ -8273,7 +8273,7 @@ fn stage_normal_ip_fragments(arena:&mut Arena,original:&mut crate::memory::Uniqu
 #[cfg(all(test,any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
 #[test]
 fn h3281_normal_raw_fragments_allocate_before_changing_original(){
-    let mut arena=Arena::new(1,4,2048,64,1_000_000).unwrap();
+    let mut arena=Arena::new(1,4,2048,4,32_000).unwrap();
     let mut original=arena.allocate().unwrap();
     original.writable()[14..18].copy_from_slice(&[1,2,3,4]);
     let parts=vec![vec![0xaa;100],vec![0xbb;80],vec![0xcc;64]];
