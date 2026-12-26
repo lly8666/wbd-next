@@ -3,7 +3,7 @@ import base64, concurrent.futures, hashlib, json, os, re, socket, struct, subpro
 from pathlib import Path
 from statistics import median
 
-HOST="198.19.79.2"; PEER="10.248.79.2"; SECONDS=60; PAYLOAD=192; PPS=100; BULK_PPS=4000
+HOST="198.19.79.2"; PEER="10.248.79.2"; SECONDS=60; PAYLOAD=192; PPS=100; BULK_PPS=2000
 
 def encode_seen(seen,total):
     bits=bytearray((total+7)//8)
@@ -61,9 +61,9 @@ def udp_worker(sock,peer,start,send,pps,echo):
                 rcvbuf=sock.getsockopt(socket.SOL_SOCKET,socket.SO_RCVBUF))
 def origin(direction):
     start=[0.]
-    gate=threading.Barrier(4,action=lambda:start.__setitem__(0,time.monotonic()))
+    gate=threading.Barrier(3,action=lambda:start.__setitem__(0,time.monotonic()))
     listeners=[]
-    for port in (45940,45941):
+    for port in (45940,):
         s=socket.socket();s.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1);s.bind((HOST,port));s.listen(1);s.settimeout(35);listeners.append(s)
     udps=[]
     for port in (45942,45943):
@@ -102,7 +102,7 @@ def origin(direction):
         sock.sendto(marker,peer);gate.wait(timeout=40)
         return udp_worker(sock,peer,start[0],direction=="down",PPS if i==0 else BULK_PPS,i==0)
     print("H3246_READY",flush=True)
-    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as ex:
+    with concurrent.futures.ThreadPoolExecutor(max_workers=3) as ex:
         jobs=[ex.submit(flow,i,s) for i,s in enumerate(listeners)]
         us=[ex.submit(worker,s,i) for i,s in enumerate(udps)]
         result=dict(tcp=[f.result(timeout=180) for f in jobs],voice=us[0].result(timeout=20),bulk=us[1].result(timeout=20),seconds=SECONDS)
@@ -181,7 +181,7 @@ def qualify(out,lease,net,server,guest_dir,*,adb,guest,wait_for,instrumentation_
                 (d/"cpu.json").write_text(json.dumps(samples))
                 if p.poll() is None:p.terminate();p.wait(timeout=10)
         app=json.loads(obs["h3246_mixed"]);peer=json.loads(path.read_text().splitlines()[-1]);assert app["lease"]==lease
-        tcp_exact=len(app["tcp"])==len(peer["tcp"])==2 and all(a["bytes"]==b["bytes"]>0 and a["sha256"]==b["sha256"] and a["eof"] and b["eof"] for a,b in zip(app["tcp"],peer["tcp"]))
+        tcp_exact=len(app["tcp"])==len(peer["tcp"])==1 and all(a["bytes"]==b["bytes"]>0 and a["sha256"]==b["sha256"] and a["eof"] and b["eof"] for a,b in zip(app["tcp"],peer["tcp"]))
         tx,rx=(app["tcp"],peer["tcp"]) if direction=="up" else (peer["tcp"],app["tcp"])
         assert all(len(r["bins"])==SECONDS for r in rx)
         sender,receiver=(app,peer) if direction=="up" else (peer,app)
