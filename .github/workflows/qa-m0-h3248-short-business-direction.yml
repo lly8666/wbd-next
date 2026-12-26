@@ -1,0 +1,88 @@
+name: H3248 unrestricted external line direction comparison
+on:
+  push:
+    branches: [experiment/h3248-short-business-direction]
+    paths: [.github/workflows/qa-m0-h3248-short-business-direction.yml]
+permissions:
+  contents: read
+  actions: read
+env:
+  PRODUCT_SOURCE: 1769f1f27cd1254264ccee7cb06d5440a265211b
+jobs:
+  direction-pair:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: ubuntu-24.04, arch: x64, machine: x86_64, mode: off, ge: 0, flows: 8, order: down-first}
+          - {runner: ubuntu-24.04, arch: x64, machine: x86_64, mode: fixed, ge: 20, flows: 8, order: up-first}
+          - {runner: ubuntu-24.04-arm, arch: arm64, machine: aarch64, mode: off, ge: 0, flows: 8, order: up-first}
+          - {runner: ubuntu-24.04-arm, arch: arm64, machine: aarch64, mode: fixed, ge: 20, flows: 8, order: down-first}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    env:
+      ARCH: ${{ matrix.arch }}
+      MACHINE: ${{ matrix.machine }}
+      MODE: ${{ matrix.mode }}
+      GE: ${{ matrix.ge }}
+      FLOWS: ${{ matrix.flows }}
+      ORDER: ${{ matrix.order }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {ref: '${{ github.sha }}', fetch-depth: 8, persist-credentials: false}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: 'h3243-combined-linux-${{ matrix.arch }}-peer', path: frozen, run-id: 51883279232, github-token: '${{ github.token }}'}
+      - name: Verify frozen product unchanged and balanced runner evidence
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git merge-base --is-ancestor "$PRODUCT_SOURCE" HEAD
+          test "$(git diff --name-only "$PRODUCT_SOURCE" HEAD | LC_ALL=C sort)" = "$(printf '%s\n' .github/workflows/qa-m0-h3248-short-business-direction.yml tools/h3248_short_business_direction.py)"
+          mkdir -p linux-plan029-public-bundle evidence
+          tar -xf frozen/linux-bundle.tar -C linux-plan029-public-bundle
+          (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS &&
+           jq -e --arg s "$PRODUCT_SOURCE" --arg m "$MACHINE" '.source_sha==$s and .architecture==$m and .build_glibc=="glibc 2.31" and .rust_native_fec_acceleration' manifest.json)
+          cp linux-plan029-public-bundle/{manifest.json,SHA256SUMS} evidence/
+          python3 -m py_compile tools/h3248_short_business_direction.py
+          if ! command -v nft || ! command -v ethtool || ! command -v iptables || ! command -v tc || ! command -v ping; then
+            sudo apt-get -o Acquire::Retries=1 -o Acquire::https::Timeout=15 update -qq
+            sudo apt-get install -y -qq nftables iproute2 iptables ethtool iputils-ping openssl
+          fi
+          lscpu > evidence/cpu.txt
+          lscpu -e > evidence/cpu-topology.txt
+          { uname -a; nproc; grep -E 'Cpus_allowed_list|Mems_allowed_list' /proc/self/status; cat /sys/fs/cgroup/cpu.max /sys/fs/cgroup/cpuset.cpus.effective 2>/dev/null || true; } > evidence/runner.txt
+      - name: Same-host UP and DOWN with short TCP transactions, actual no-rate 100ms RTT pairs
+        run: |
+          set -euo pipefail
+          trap 'sudo chown -R "$(id -u):$(id -g)" evidence' EXIT
+          if [[ "$ORDER" == up-first ]];then dirs=(up down);else dirs=(down up);fi
+          printf '%s\n' "${dirs[@]}" > evidence/order.txt
+          failed=0
+          for dir in "${dirs[@]}";do
+            mkdir -p "evidence/$dir"
+            sudo env -u WBD_H3240_TUN_RX_GSO -u WBD_H3239_LOCAL_RELAY_READY -u WBD_H3221_SPARSE_UDP_ADMISSION -u WBD_H3227_WIRE_OBSERVE -u WBD_H3227_UPLINK_WIRE_MBIT -u WBD_H3225_UPLINK_WIRE_MBIT -u WBD_H3220_UPLINK_WIRE_MBIT -u WBD_M0_NATIVE_PACE_MBPS -u WBD_M0_BBR1_INITIAL_600M PRODUCT_SOURCE="$PRODUCT_SOURCE" GITHUB_RUN_ID="$GITHUB_RUN_ID" DUAL_TCP_OUT="evidence/$dir" H3218_PACKET_SCHEDULER=flow-fair WBD_H3218_UPLINK_PRIORITY=0 TRIAL_FLOWS="$FLOWS" TRIAL_GE="$GE" TRIAL_ORDER=default TRIAL_SERVER_CORES=2 TRIAL_BATCH=0 TRIAL_ALL=0 TRIAL_FAIR=0 TRIAL_DIRECTION="$dir" TRIAL_FEC_MODE="$MODE" TRIAL_RESERVE=default TRIAL_CHECKSUM=default TRIAL_RX=1 TRIAL_INNER=1 TRIAL_ALL_SHARED=1 TRIAL_CLIENT_A4=0 H2849_MODE="$MODE" H2831_DIRECTION="$dir" H2947_UDP_MBPS=2 H2947_TCP_MBPS=0 H2953_UDP_SIZE=192 H2953_UDP_BURST=1 python3 -u tools/h3248_short_business_direction.py || failed=1
+          done
+          sudo chown -R "$(id -u):$(id -g)" evidence
+          if [[ "$failed" == 0 ]]; then
+            python3 - <<'PY'
+          import pathlib,json
+          rows={}
+          for d in ['up','down']:
+              root=pathlib.Path('evidence')/d
+              result=json.loads(next(root.rglob('result.json')).read_text())
+              assert result['ok'] and result['qualification']=='OFFER_AND_SOCKET_QUALIFIED' and result['sparse_admission_optin']=='unset'
+              assert result['up_rate_mbit'] is None and result['down_rate_mbit'] is None
+              assert result['tcp_target_mbps_per_flow']==0 and result['direction']==d
+              assert all(v['exact'] for v in result['tcp'])
+              assert result['short_tcp']['attempts']==80
+              assert not any(result['queue_limit_pressure'].values()),result['queue_limit_pressure']
+              assert result['window_worker_intervals'].get('client') and result['window_worker_intervals'].get('server')
+              rows[d]=result
+          assert rows['up']['mask']==rows['down']['mask'] and rows['up']['client_mask']==rows['down']['client_mask']
+          print('H3248_DIRECTION_PAIR',json.dumps({d:{'mbps':r['mbps'],'tail':sum(x['bytes']-sum(x['rx_bins']) for x in r['tcp']),'cpu':r['cores'],'udp':r['udp']['loss_pct'],'ping':r['ping_loaded'],'short_tcp':r['short_tcp'],'udp_p99':r['udp_p99'],'qdisc':r['window_qdisc'],'core_ge95':r['cpu_ge95_evidence'],'helper_jobs':r['helper_jobs'],'physical_overlap':r['physical_overlap']} for d,r in rows.items()}))
+          PY
+          fi
+          exit "$failed"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with: {name: 'h3248-short-direction-${{ matrix.arch }}-${{ matrix.mode }}-${{ matrix.flows }}', path: evidence/, if-no-files-found: error, retention-days: 14}
