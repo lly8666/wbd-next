@@ -34,10 +34,10 @@ def run(root):
     dt=(load_samples[-1]["ns"]-load_samples[0]["ns"])/1e9 if len(load_samples)>1 else 0
     cpu={role:(load_samples[-1][field]-load_samples[0][field])/100/dt for role,field in (("server","server_ticks"),("client","client_ticks"))} if dt>0 else {}
     event_rows=json.loads((d/"h3285-health-events.json").read_text())
-    raw_events=[dict(t=x.get("t"),role=x["role"],fields=kv(x["line"]),line=x["line"]) for x in event_rows if "H3285_ANDROID_RAW_" in x["line"]]
+    raw_events=[dict(t=x.get("t"),role=x["role"],fields=kv(x["line"]),line=x["line"]) for x in event_rows if "H3285_ANDROID_RAW_" in x["line"] or "H3285_RAW_STALL_" in x["line"]]
     logs={role:(root/f).read_text(errors="replace") for role,f in (("client","android-root-client.log"),("server","linux-server.log"))}
     terminal=[l for s in logs.values() for l in s.splitlines() if "H3285_HEALTH_TERMINAL" in l or "authenticated-rust-normal-health90" in l]
-    stop={role:[l for l in t.splitlines() if "STOP_DRAINED" in l or "H3285_ANDROID_RAW_" in l and "STOP " in l] for role,t in logs.items()}
+    stop={role:[l for l in t.splitlines() if "STOP_DRAINED" in l or "H3285_RAW_STALL_" in l and "STOP " in l] for role,t in logs.items()}
     h=json.loads((d/"h3285-health-verdict.json").read_text())
     business={"tcp_exact":tx_exact,"positive_seconds":sum(x>0 for x in bins),"max_zero_seconds":max_zero(bins),"last10_positive":sum(x>0 for x in bins[-10:]),"receiver_bytes_per_second":bins,
               "udp_offered":a["udp"]["sent"],"udp_echo":len(udp_echo),"last10_udp_origin":tail_offer,"last10_udp_echo":tail_echo,
@@ -50,10 +50,42 @@ def run(root):
             "owned_stop":any("V4_PUBLIC_NATIVE_STOP_DRAINED role=client" in l for l in stop["client"]) and any("V4_PUBLIC_MIXED_NORMAL_STOP_DRAINED" in l for l in stop["server"]),
             "default_selector":selector["arm"]=="default" and selector["client"]=={} and selector["server_launch"]=={},
             "actual_cpu_and_raw_samples":len(load_samples)>=90 and len(snapshots)>=18 and all(z["owned_raw"] for z in snapshots)}
-    # Candidate-specific actual-recovery guard is supplied against exact marker ABI.
-    out=dict(business=business,guards=guards,health=h["directions"],raw_events=raw_events,raw_snapshots=snapshots,terminal=terminal,stop=stop)
+    # Separate detection, actual fresh socket replacement and subsequent
+    # genuine copy; a mere call or old backlog alone is not recovery.
+    detected=[x for x in raw_events if "H3285_RAW_STALL_DETECTED " in x["line"] and x["role"]=="android-root-client.log"]
+    replacements=[x for x in raw_events if "H3285_RAW_STALL_RECOVERY " in x["line"] and x["role"]=="android-root-client.log"]
+    copies=[x for x in raw_events if "H3285_RAW_STALL_RECOVERY_COPY " in x["line"] and x["role"]=="android-root-client.log"]
+    proof=[]
+    for x in replacements:
+        f=x["fields"]
+        if not all(k in f for k in ("old_fd","new_fd","generation","old_outq","new_outq")):continue
+        def asint(v):
+            m=re.search(r"-?\d+",v);return int(m.group()) if m else -1
+        old,new=asint(f["old_outq"]),asint(f["new_outq"])
+        if old<=0 or not 0<=new<old or f["old_fd"]==f["new_fd"]:continue
+        copy=[y for y in copies if y["t"]>=x["t"]-1 and y["fields"].get("fd")==f["new_fd"] and y["fields"].get("generation")==f["generation"] and asint(y["fields"].get("copied","0"))>0]
+        d0=[y for y in detected if y["t"]<=x["t"]+1 and x["t"]-y["t"]<8 and y["fields"].get("fd")==f["old_fd"] and y["fields"].get("generation")==f["generation"]]
+        if copy and d0:proof.append(dict(detected=d0[-1],replacement=x,copy=copy[0],observed_gap_s=max(0,copy[0]["t"]-x["t"])))
+    changed=[]
+    for z0,z1 in zip(snapshots,snapshots[1:]):
+        old=set(z0["owned_raw"]);new=set(z1["owned_raw"])
+        if old!=new and old-new and new-old:changed.append(dict(before=z0,after=z1))
+    state="actual_recovered" if proof else "not_triggered" if not detected else "trigger_or_copy_unproven"
+    guards["actual_safe_fd_recovery"]=state=="actual_recovered"
+    guards["independent_raw_inode_transition"]=bool(changed) if proof else False
+    profile=sys.argv[2] if len(sys.argv)>2 else "unknown"
+    if profile=="normal-fixed4":
+        cm=re.search(r"V4_PUBLIC_FEC2_READBACK role=client mode=fixed requested=(\d+) applied=(\d+) profile=6 pending=false",logs["client"])
+        sm=re.search(r"V4_PUBLIC_MIXED_NORMAL_FEC_EFFECTIVE mode=fixed profile=6 requested=(\d+) applied=(\d+)",logs["server"])
+        guards["actual_fec6"]=bool(cm and sm and cm[1]==cm[2] and int(cm[2])>0 and sm[1]==sm[2] and int(sm[2])>0)
+    # No-trigger Off is honest if all business and control are healthy; Fixed6
+    # is the recovery reproducer, so no trigger is unqualified mechanism.
+    required=[v for k,v in guards.items() if k not in ("actual_safe_fd_recovery","independent_raw_inode_transition")]
+    qualified=all(required) and ((bool(proof) and bool(changed)) or (profile=="normal4" and state=="not_triggered"))
+    out=dict(recovery_state=state,recovery_proofs=proof,raw_inode_transitions=changed,qualification=qualified,business=business,guards=guards,health=h["directions"],raw_events=raw_events,raw_snapshots=snapshots,terminal=terminal,stop=stop)
     (root/"h3285-recovery-verdict.json").write_text(json.dumps(out,indent=2)+"\n")
-    print("H3285_ANDROID_RECOVERY_BUSINESS "+json.dumps({"business":{k:v for k,v in business.items() if k!="receiver_bytes_per_second"},"guards":guards}),flush=True)
+    print("H3285_ANDROID_RECOVERY_BUSINESS "+json.dumps({"business":{k:v for k,v in business.items() if k!="receiver_bytes_per_second"},"guards":guards,"recovery_state":state,"actual_recovered_events":len(proof),"inode_changes":len(changed),"qualification":qualified}),flush=True)
+    assert qualified,"recovery/business actual qualification failed"
     return out
 if __name__=="__main__":
     run(Path(sys.argv[1]))
