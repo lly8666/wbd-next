@@ -2173,6 +2173,37 @@ fn h3257_partial_only_off_and_never_definitive(){
     for (requested,game,fec) in [(false,false,false),(true,true,false),(true,false,true)]{assert!(!h3257_android_off_partial(requested,game,fec,S::PartialErrnoUnavailable));}
     for s in [S::RouteUnavailable,S::DeviceUnavailable,S::MtuExceeded,S::OtherErrno(105),S::AmbiguousCompletion,S::Backpressure,S::Interrupted,S::Stopping,S::None]{assert!(!h3257_android_off_partial(true,false,false,s));}
 }
+// Only an actual native Android RAW syscall's typed negative resource
+// error. It is not evidence of a changed device/route or MTU. Preserve
+// the conservative uncertain record and untouched suffix exactly; no
+// sealed bytes are resubmitted and no invalid scope is revived.
+fn h3285_android_raw_resource_pressure(android_raw:bool,r:KernelSendReport)->Option<KernelSendReport>{
+    if android_raw&&matches!(r.signal,KernelSendSignal::OtherErrno(12|105))
+        &&r.outcome.accepted_prefix==0{
+        Some(KernelSendReport{outcome:r.outcome,signal:KernelSendSignal::Backpressure})
+    }else{None}
+}
+#[cfg(test)]
+#[test]
+fn h3285_android_raw_resource_pressure_is_not_path_poison_or_copy(){
+    use KernelSendSignal as S;
+    let original=TxBatchOutcome{accepted_prefix:0,uncertain_index:Some(0),error:Some(TxError::IoUncertain)};
+    for errno in [12,105]{
+        let r=KernelSendReport{outcome:original,signal:S::OtherErrno(errno)};
+        let got=h3285_android_raw_resource_pressure(true,r).unwrap();
+        assert_eq!(got.outcome,original);
+        assert_eq!(got.signal,S::Backpressure);
+        assert!(!got.signal.invalidates_path());
+        assert!(h3285_android_raw_resource_pressure(false,r).is_none());
+    }
+    for signal in [S::OtherErrno(5),S::OtherErrno(1),S::MtuExceeded,S::DeviceUnavailable,
+                   S::RouteUnavailable,S::AmbiguousCompletion,S::PartialErrnoUnavailable,
+                   S::PreflightRejected,S::Interrupted,S::Stopping,S::None,S::Backpressure]{
+        assert!(h3285_android_raw_resource_pressure(true,KernelSendReport{outcome:original,signal}).is_none());
+    }
+    let partial=KernelSendReport{outcome:TxBatchOutcome{accepted_prefix:1,uncertain_index:None,error:Some(TxError::IoFailed)},signal:S::OtherErrno(105)};
+    assert!(h3285_android_raw_resource_pressure(true,partial).is_none());
+}
 fn raw_batch_same_scope_reobserve(game:bool,fec:bool,signal:KernelSendSignal)->bool{
     (game&&matches!(signal,KernelSendSignal::RouteUnavailable|KernelSendSignal::PartialErrnoUnavailable))
         ||(fec&&signal==KernelSendSignal::PartialErrnoUnavailable)
@@ -2310,6 +2341,10 @@ impl ScopedRawIpv4Tx {
         };
         self.note_wire_batch(records,&sizes,limit,&result.outcome);
         if txtimes.is_some()&&result.outcome.accepted_prefix>0{self.txtime_submitted.store(true,Ordering::Release);}
+        if let Some(resource)=h3285_android_raw_resource_pressure(cfg!(target_os="android")&&self.xsk_tx.is_none(),result){
+            self.h3285_android_raw_report(true,"batch-syscall",tuple.src_port,format_args!("{:?}",result.signal),limit,result.outcome.accepted_prefix,result.outcome.uncertain_index,"resource_backpressure_no_poison");
+            return resource;
+        }
         self.finish_scoped_batch(generation,tuple,limit,game,fec,&result);
         result
     }
@@ -2652,6 +2687,10 @@ impl ScopedRawIpv4Tx {
             linux_batch::submit_scatter_fd(self.raw_fd(),target,&headers,&sizes,records,None)
         };
         self.note_wire_batch(records,&sizes,limit,&result.outcome);
+        if let Some(resource)=h3285_android_raw_resource_pressure(cfg!(target_os="android")&&self.xsk_tx.is_none(),result){
+            self.h3285_android_raw_report(true,"batch-syscall",tuple.src_port,format_args!("{:?}",result.signal),limit,result.outcome.accepted_prefix,result.outcome.uncertain_index,"resource_backpressure_no_poison");
+            return resource;
+        }
         if result.signal.invalidates_path(){
             let recover=result.signal==KernelSendSignal::RouteUnavailable;
             if recover{self.budget.require_same_scope_reobservation()}else{self.budget.invalidate()}
