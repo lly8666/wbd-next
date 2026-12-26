@@ -96,6 +96,10 @@ jobs:
           jq -e --arg sha "$PRODUCT_SOURCE" --arg a "$ARCH" '.source_sha==$sha and .architecture==$a and .rust_native_fec_acceleration==true' peer/manifest.json
           cp peer/{manifest.json,SHA256SUMS} evidence/
           lscpu > evidence/cpu.txt
+      - name: Preserve reusable exact native bundle before functional fixture
+        run: tar -cf linux-bundle.tar -C peer .
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with: {name: 'h3281-baseline-native-${{ matrix.arch }}', path: linux-bundle.tar, if-no-files-found: error, retention-days: 14}
       - name: Actual private simultaneous heterogeneous MTU lease qualification
         run: |
           set -euo pipefail
