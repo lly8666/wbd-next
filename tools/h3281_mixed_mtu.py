@@ -104,7 +104,7 @@ def validate_packets(out,r):
         def first(y):return y.get("sport")==x["sport"] and y.get("dport")==UDP and y["src"]==x["src"] and y["dst"]==x["dst"]
         before=[y for y in origins if first(y)]
         x["origin_pcap_first"]=before
-        if x["phase"]=="linux-prefragment-1388":
+        if x["phase"] in ("linux-prefragment-1388","foreign-prefragment-1388"):
             x["origin_prefragment_proof"]=any(y["mf"] and y["total"]<=1388 and any(z["id"]==y["id"] and z["src"]==y["src"] and z["dst"]==y["dst"] and z["offset"]>0 for z in origins) for y in before)
             x["server_lan_prefragment_proof"]=any(y["mf"] and y["total"]<=1388 and any(z["id"]==y["id"] and z["src"]==y["src"] and z["dst"]==y["dst"] and z["offset"]>0 for z in lan) for y in lan if first(y))
             x["pass"]=x["pass"] and x["origin_prefragment_proof"] and x["server_lan_prefragment_proof"]
@@ -274,6 +274,28 @@ def runner(root,out,sha,mode,strict):
         r["server_tun_mtu_rejoined"]=json.loads(call("s","ip","-j","link","show","dev",tun["s"]).stdout)[0]["mtu"]
         batch("c-new-generation","abc",("down","up"),False)
         r["all_sessions_ready"]=all(procs[active[n]].poll() is None for n in "abc")
+        # Representative isolated admin direct-route conflict: remove only the exact
+        # fixture-owned lease tuple then publish a deliberately higher static route.
+        # This is NOT normal product setup; prove Rust residual fragment/PTB fallback.
+        if strict and mode in ("fixed","game4-fec"):
+            own=r["lease_history"][-1]["server_owned_text"].split();attrs=dict(zip(own[1::2],own[2::2]));dest=addr["c"]+"/32"
+            assert attrs.get("proto")=="242" and attrs.get("dev")==tun["s"]
+            call("s","ip","route","del",dest,"dev",tun["s"],"proto","242","scope","link","metric",attrs["metric"],"mtu",attrs["mtu"])
+            call("s","ip","route","add",dest,"dev",tun["s"],"proto","static","scope","link","metric",12345,"mtu",r["server_tun_mtu"])
+            r["foreign_route_before"]=call("s","ip","-4","-o","-N","route","show","table","main","exact",dest).stdout.strip()
+            for length in sorted(set([caps["c"]+1,1347])):
+                for df in (0,1):r["probe_rows"].append(one("c","foreign-fallback","down",length,df))
+            call("o","ip","link","set","origin","mtu",1388)
+            r["probe_rows"].append(one("c","foreign-prefragment-1388","down",1472,0))
+            call("o","ip","link","set","origin","mtu",2000)
+            key=active["c"];stop("cap-"+key,True);stop("app-"+key)
+            r["stops"][key]=stop(key)
+            time.sleep(.3)
+            r["foreign_route_after_stop"]=call("s","ip","-4","-o","-N","route","show","table","main","exact",dest).stdout.strip()
+            r["foreign_route_survived_stop"]=r["foreign_route_before"]==r["foreign_route_after_stop"] and bool(r["foreign_route_before"])
+            if r["foreign_route_survived_stop"]:
+                call("s","ip","route","del",dest,"dev",tun["s"],"proto","static","scope","link","metric",12345,"mtu",r["server_tun_mtu"])
+            r["foreign_fixture_cleanup"]=not call("s","ip","-4","-o","-N","route","show","table","main","exact",dest).stdout.strip()
         r["phase"]="complete"
     except Exception as e:
         r["errors"].append(repr(e))
@@ -309,7 +331,9 @@ def runner(root,out,sha,mode,strict):
             if m=="auto":return bool(ls) and "mode=auto" in ls[-1]
             return True # normal native ready marker; no FEC applied is desired.
         r["fec_pass"]=len(r.get("lease_history",[]))==4 and all(actual_fec(x) for x in r["lease_history"])
-        r["qualification_pass"]=r["fixture_complete"] and r["routes_pass"] and r["fec_pass"] and not r["violations"] and len(r["tcp"])==3 and all(x["exact"] and x["eof"] for x in r["tcp"])
+        r["fallback_pass"]=not (strict and mode in ("fixed","game4-fec")) or (r.get("foreign_route_survived_stop") and r.get("foreign_fixture_cleanup") and all(x["pass"] for x in r["probe_rows"] if x["phase"].startswith("foreign")) and sum(x["phase"].startswith("foreign") for x in r["probe_rows"])==5)
+        r["fallback_counter_rows"]=[l for l in log("server").splitlines() if ("IP_MTU_STOP" in l or ("FRAGMENT" in l and "STOP" in l))] if (out/"server.log").exists() else []
+        r["qualification_pass"]=r["fixture_complete"] and r["routes_pass"] and r["fec_pass"] and r["fallback_pass"] and not r["violations"] and len(r["tcp"])==3 and all(x["exact"] and x["eof"] for x in r["tcp"])
         (out/"receipt.json").write_text(json.dumps(r,indent=2))
         print("H3281_RESULT",json.dumps({k:v for k,v in r.items() if k not in ("probe_rows","violations")}),"violations",len(r["violations"]),flush=True)
     return 0 if r["fixture_complete"] and (not strict or r["qualification_pass"]) else 1
