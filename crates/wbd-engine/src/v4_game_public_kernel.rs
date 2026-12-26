@@ -422,7 +422,6 @@ impl GameKernelOwner{
         // One actual cold Win32/Go-equivalent OS-address readback, not
         // a speculative use of public destination or carrier outer IP.
         let trusted_tun_router_ip=tun.owned_local_ipv4().ok();
-        let wire_ledger=if server{None}else{wbd_platform::linux_raw_carrier::ScopedWireLedger::enabled()};
         let mut tx=Vec::with_capacity(n);
         let mut rx=Vec::with_capacity(n);
         let mut carrier_wire_mtu=usize::MAX;
@@ -431,7 +430,7 @@ impl GameKernelOwner{
             if f.is_ipv6()!=flows[0].is_ipv6(){return Err(())}
             // Each authenticated lane owns its actual route, sharing the
             // existing per-interface COPY ring and per-generation checks.
-            let raw=f.open_tx(ifname,ifindex,generation,server).map_err(|_|())?.with_wire_ledger(wire_ledger.clone());
+            let raw=f.open_tx(ifname,ifindex,generation,server).map_err(|_|())?;
             if server{raw.configure_client_priority(qos_priority).map_err(|_|())?;}
             tx.push(Arc::new(raw));
             let route=observe_outer_route_mtu(ifname,ifindex,f.destination(server)).map_err(|_|())?;
@@ -556,6 +555,7 @@ impl GameKernelOwner{
         let mut lane_openers=lane_openers.into_iter();
         let mtu=u16::try_from(inner_mtu).map_err(|_|())?;
         let logical=shared.attach_native_tcp(server,epoch,mtu,"game").map_err(|_|())?;
+        if let Some(ledger)=&logical.wire_ledger{for scope in &tx{scope.bind_wire_ledger(ledger.clone()).map_err(|_|())?;}}
         let native_ingress=(logical.middle_sender.as_ref().unwrap_or(&logical.sender).clone(),Arc::clone(&logical.wake));
         let epoch_clock=Instant::now();
         let lane_activity=Arc::new(GameLaneActivity::new(n,epoch_clock));
@@ -1880,7 +1880,6 @@ impl GameKernelOwner{
         if self.tun.stop_until(deadline)!=StopResult::Drained{return Err(())}
         for x in &self.tx{if x.stop_until(deadline)!=StopResult::Drained{return Err(())}}
         for x in &self.rx{if x.stop_until(deadline)!=StopResult::Drained{return Err(())}}
-        if let Some(ledger)=self.tx.first().and_then(|tx|tx.wire_ledger()){ledger.report("game",self.physical_generation);}
         Ok(())
     }
 }
