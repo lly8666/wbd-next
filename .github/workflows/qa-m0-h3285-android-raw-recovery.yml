@@ -152,3 +152,5 @@ jobs:
 
 
 # Prepared only; exact recovery source/artifact will be locked before dispatch.
+
+# Exact candidate native artifact 17910934037 SHA/CRC/manifest verified independently before dispatch.
