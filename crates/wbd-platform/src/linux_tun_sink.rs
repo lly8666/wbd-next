@@ -488,6 +488,29 @@ fn h3240_complete_partial_gso_with_bounded_carry(){
     }
     assert_eq!(data,&s.raw[40..n]);assert_eq!(s.stats.logical_segments,3);
     s.load(v,n).unwrap();assert_eq!(s.discard(),3);assert!(!s.pending());
+    // Real oracle produced groups of 45 MSS segments. A bounded ready
+    // turn must drain the same carry, not truncate the suffix at 32.
+    let n=40+1448*44+101;let ip=&mut s.raw[..n];ip.fill(0);
+    ip[0]=0x45;ip[8]=64;ip[9]=6;ip[12..20].copy_from_slice(&[10,66,0,2,192,0,2,1]);
+    ip[2..4].copy_from_slice(&(n as u16).to_be_bytes());ip[6]=0x40;
+    ip[20..24].copy_from_slice(&[0x11,1,0x22,2]);ip[32]=0x50;ip[33]=0x18;
+    let c=!h3240_fold(h3240_sum(&ip[..20]));ip[10..12].copy_from_slice(&c.to_be_bytes());
+    let c=h3240_fold(h3240_pseudo(ip,20));ip[36..38].copy_from_slice(&c.to_be_bytes());
+    s.load([1,1,40,0,168,5,20,0,16,0],n).unwrap();
+    for i in 0..45{
+        let len=s.emit(&mut buf).unwrap();
+        assert_eq!(len,40+if i==44{101}else{1448});
+        assert_eq!(buf[33],if i==44{0x18}else{0x10});
+        assert_eq!(h3240_fold(h3240_pseudo(&buf[..len],20)+h3240_sum(&buf[20..len])),65535);
+        assert_eq!(s.pending(),i!=44);
+    }
+    // A real ordinary TCP partial datagram must take the same exact
+    // checksum completion path even when GSO type is NONE.
+    let n=141;s.raw[..n].copy_from_slice(&buf[..n]);
+    let c=h3240_fold(h3240_pseudo(&s.raw[..n],20));s.raw[36..38].copy_from_slice(&c.to_be_bytes());
+    s.load([1,0,0,0,0,0,20,0,16,0],n).unwrap();
+    let len=s.emit(&mut buf).unwrap();assert_eq!(len,n);
+    assert_eq!(h3240_fold(h3240_pseudo(&buf[..len],20)+h3240_sum(&buf[20..len])),65535);
     // Non-GSO partial UDP with an odd byte, exact pseudo seed and checksum.
     let udp=&mut s.raw[..31];udp.fill(0);udp[0]=0x45;udp[8]=64;udp[9]=17;
     udp[12..20].copy_from_slice(&[10,66,0,2,192,0,2,1]);udp[2..4].copy_from_slice(&31u16.to_be_bytes());
