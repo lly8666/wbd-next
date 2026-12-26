@@ -226,6 +226,10 @@ def tail_json(path):
 def qualify(root,out,server_cmd,unix,ready,w,s,small,large):
     assert os.name=="nt" and small<large and w.poll() is None and s.poll() is None
     tool=root/"tools"/"m0_h3281_win_pmtu.py"
+    route_cmd="$r=@(Find-NetRoute -RemoteIPAddress '203.0.113.77' | Where-Object {$_.DestinationPrefix}); $a=@(Get-NetIPAddress -AddressFamily IPv4 -InterfaceAlias 'WBDWLMAIN' | Where-Object {$_.IPAddress -eq '10.66.0.2'}); ConvertTo-Json -InputObject @{route=@($r | Select-Object InterfaceAlias,InterfaceIndex,DestinationPrefix); source=@($a | Select-Object IPAddress,InterfaceIndex)} -Depth 3 -Compress"
+    route=json.loads(subprocess.check_output(["powershell.exe","-NoProfile","-NonInteractive","-Command",route_cmd],text=True,timeout=15))
+    selected,=route["route"];source,=route["source"]
+    assert selected["InterfaceAlias"]=="WBDWLMAIN" and selected["InterfaceIndex"]==source["InterfaceIndex"] and source["IPAddress"]==WIN,route
     token=secrets.token_hex(20)
     winlog=out/"h3281-mtu-windows-app.log";linlog=out/"h3281-mtu-linux-origin-app.log"
     receiver_process=sender_process=None
@@ -245,7 +249,7 @@ def qualify(root,out,server_cmd,unix,ready,w,s,small,large):
         assert a["capture_kernel_drops"]==0 and a["kernel_tun_df0_1472"]["reassembled_udp_ip_payload_bytes"]==1480
         assert a["native_origin_cleanup"]=="PASS" and a["native_origin_route"]["source"]==LINUX
         result={"result":"PASS_REAL_NATIVE_DF0_OVERCAP_DF1_PTB","windows_inner":small,"server_inner":large,
-                "linux":a,"windows":b,"df0_1472_exact":True,"df1_lowered_exact":True}
+                "linux":a,"windows":b,"windows_origin_route":route,"df0_1472_exact":True,"df1_lowered_exact":True}
         (out/"h3281-mtu-receipt.json").write_text(json.dumps(result,indent=2))
         print("H3281_WIN_MTU_APP_PASS "+json.dumps(result),flush=True)
         assert w.poll() is None and s.poll() is None
