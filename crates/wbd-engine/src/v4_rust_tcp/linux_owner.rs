@@ -837,6 +837,13 @@ impl Owner{
         self.shard_output_peak=self.shard_output_peak.max(out.tunnel.len()+out.local.len());
         Ok((out,false))
     }
+    /// Only the existing sole owner, at a low-frequency idle sample.
+    pub(crate) fn reclaim_busy(&self)->bool{
+        self.pending_refresh.is_some()||self.carrier_child_issued.is_some()||
+            self.client.as_ref().is_some_and(|c|c.reclaim_busy())||
+            self.flows.values().any(|e|!e.pending_attempts.is_empty()||e.flow.reclaim_busy())||
+            self.secondary.as_ref().is_some_and(|s|s.reclaim_busy())
+    }
     pub(crate) fn has_service_work(&self)->bool{
         self.client.as_ref().map_or(!self.flows.is_empty()||self.secondary.as_ref().is_some_and(|s|!s.flows.is_empty()),|c|c.next_deadline().is_some())
     }

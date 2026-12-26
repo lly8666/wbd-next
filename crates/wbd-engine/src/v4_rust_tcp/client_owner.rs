@@ -160,6 +160,7 @@ impl ClientOwner{
     }
     pub(crate) fn set_uplink_relay_credit(&mut self,credit:Option<usize>){self.uplink_relay_credit=credit;}
     pub(crate) fn uplink_relay_credit(&self)->Option<usize>{self.uplink_relay_credit}
+    pub(crate) fn reclaim_busy(&self)->bool{self.flows.values().any(|e|e.flow.reclaim_busy())}
     pub(crate) fn next_deadline(&self)->Option<Instant>{self.deadlines.first().map(|(d,_)|*d)}
     // Game's shared-TUN source needs an explicit raw policy decision, not
     // a generic Ok(None) (server local None is also ordinary TUN output).

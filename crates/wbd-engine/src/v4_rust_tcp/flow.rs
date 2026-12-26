@@ -330,6 +330,9 @@ impl ClientFlow {
         self.drive(&mut out,credit)?;
         Ok(out)
     }
+    pub(crate) fn reclaim_busy(&self)->bool{
+        self.drive_due.is_some()||self.local.conn.reclaim_busy()||self.middle.conn.reclaim_busy()
+    }
     pub(crate) fn next_deadline(&self) -> Option<Instant> {
         self.local.deadline().into_iter().chain(self.middle.deadline()).chain(self.drive_due).min()
     }
@@ -474,6 +477,10 @@ impl ServerFlow {
         self.middle.receive(p, &mut out)?;
         self.finish_write(&mut out)?;
         Ok(out)
+    }
+    pub(crate) fn reclaim_busy(&self)->bool{
+        self.middle.conn.reclaim_busy()||(!self.middle.conn.is_closed()&&
+            (!self.connected||self.origin_eof||self.origin_write_closed))
     }
     pub(crate) fn next_deadline(&self) -> Option<Instant> { self.middle.deadline() }
     pub(crate) fn finished(&self) -> bool { self.middle.conn.is_closed() }
