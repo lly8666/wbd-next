@@ -530,6 +530,14 @@ fn tunnel_write_result(result:Result<(),io::NativeIoError>,dual_tcp:bool)->Resul
 mod tests{
     use super::*;
     #[test]
+    fn h3224_echo_trace_only_unfragmented_ipv4(){
+        let mut ip=[0u8;28];ip[0]=0x45;ip[9]=1;ip[20]=0;
+        ip[24..28].copy_from_slice(&[1,2,3,4]);
+        assert_eq!(h3224_icmp_key(&ip),Some((0,258,772)));
+        ip[6]=0x20;assert_eq!(h3224_icmp_key(&ip),None);
+        ip[6]=0;ip[9]=17;assert_eq!(h3224_icmp_key(&ip),None);
+    }
+    #[test]
     fn w2_ready_batch_preserves_credit_fifo(){
         let q=Arc::new(Mutex::new(ReturnBatch{packets:VecDeque::new(),borrowed:0}));
         let tx=ReturnTx::Batch(q.clone());
