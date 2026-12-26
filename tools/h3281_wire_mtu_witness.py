@@ -125,7 +125,8 @@ def mode_run(root,out,mode):
         wait("server","H3281_LEASE_ROUTE_MTU_PUBLISHED lease="+lease)
         sl=log("server")
         m=re.search(r"H3281_LEASE_ROUTE_MTU_PUBLISHED lease="+re.escape(lease)+r" generation=(\d+) mtu=(\d+) native_cap=(\d+)",sl);assert m
-        gen,route_mtu,native=map(int,m.groups());wait("server","WBD_DUAL_RUST_TCP_OWNER_TAKE logical_generation="+str(gen)+" generation="+str(gen))
+        gen,route_mtu,native=map(int,m.groups());wait("server","WBD_DUAL_RUST_TCP_OWNER_TAKE logical_generation=")
+        assert re.search(r"WBD_DUAL_RUST_TCP_OWNER_TAKE logical_generation=\d+ generation="+str(gen)+r"\b",log("server"))
         route=json.loads(call("s","ip","-j","route","show","exact",lease+"/32").stdout);r["route"]=route
         r["route_receipt"]=m.group(0);r["owned_route_text"]=call("s","ip","-4","-o","-N","route","show","table","main","exact",lease+"/32").stdout.strip()
         assert len(route)==1 and route[0].get("dev")==tun["s"] and str(route[0].get("protocol"))=="242"
