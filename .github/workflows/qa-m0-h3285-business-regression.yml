@@ -11,6 +11,7 @@ env:
   NATIVE_RUN: '51942194149'
   PACKAGE_RUN: '51942295688'
   BASE_SOURCE: 5df8f4743b7e2fdcb7dcea145cb7db7d019d3632
+  H3285_PEER_SOURCE: 4cf2d1d3e55f898922994fb534f79262e29547f9
 jobs:
   linux:
     if: contains(github.event.head_commit.message, '[h3285-business-regression]')
@@ -78,7 +79,7 @@ jobs:
         if: always()
         with: {name: 'h3285-linux-${{ matrix.arch }}-${{ matrix.mode }}', path: result/, if-no-files-found: warn, retention-days: 14}
   windows:
-    if: contains(github.event.head_commit.message, '[h3285-business-regression]')
+    if: contains(github.event.head_commit.message, '[h3285-business-regression]') || contains(github.event.head_commit.message, '[h3285-windows-abi-requalification]')
     strategy:
       fail-fast: false
       matrix:
@@ -202,7 +203,7 @@ jobs:
           mkdir linux-product
           tar -xf linux-build/linux-bundle.tar -C linux-product
           (cd linux-product && sha256sum -c SHA256SUMS)
-          python -c 'import json,os; d=json.load(open("linux-product/manifest.json")); assert d["source_sha"]==os.environ["PRODUCT_SOURCE"] and d["production_release"] and not d["test_probe_exports"] and d["rust_features"]==["m0_v4_embedded_go","fec2_product_record","native_fec_acceleration"]'
+          python -c 'import json,os; d=json.load(open("linux-product/manifest.json")); assert d["source_sha"]==os.environ["H3285_PEER_SOURCE"] and d["production_release"] and not d["test_probe_exports"] and d["rust_features"]==["m0_v4_embedded_go","fec2_product_record","native_fec_acceleration"]'
       - name: Extract final portable package and run the real bundled installer
         shell: pwsh
         timeout-minutes: 10
@@ -247,14 +248,14 @@ jobs:
         timeout-minutes: 45
         run: |
           $ErrorActionPreference='Stop'
-          $env:LINUX_BINARY_SRC=$env:PRODUCT_SOURCE
+          $env:LINUX_BINARY_SRC=$env:H3285_PEER_SOURCE
           $env:WIN_PRODUCT_SOURCE=$env:PRODUCT_SOURCE
           $env:H2882_WIN_SOURCE=$env:PRODUCT_SOURCE
-          $env:H2882_LINUX_SOURCE=$env:PRODUCT_SOURCE
+          $env:H2882_LINUX_SOURCE=$env:H3285_PEER_SOURCE
           $validation=$env:GITHUB_SHA
           $env:GITHUB_SHA=$env:PRODUCT_SOURCE
           if((git rev-parse HEAD).Trim() -cne $env:PRODUCT_SOURCE){throw 'fixture checkout differs'}
-          [ordered]@{product=$env:PRODUCT_SOURCE;workflow=$validation;product_run=$env:NATIVE_RUN} | ConvertTo-Json | Set-Content result/source-binding.json
+          [ordered]@{product=$env:PRODUCT_SOURCE;peer=$env:H3285_PEER_SOURCE;workflow=$validation;peer_run=$env:NATIVE_RUN;package_run=$env:PACKAGE_RUN} | ConvertTo-Json | Set-Content result/source-binding.json
           $guestText=(& python tools/m0_wl_windows_bounded_cmd.py 25 wsl.exe -d Ubuntu -u root -- ip -4 -o addr show dev eth0 | Out-String)
           $guestIP=[regex]::Match($guestText,'\binet\s+(\d{1,3}(?:\.\d{1,3}){3})/').Groups[1].Value
           if(-not $guestIP){throw 'WSL guest address absent'}
@@ -427,6 +428,7 @@ jobs:
         timeout-minutes: 10
         run: |
           $env:PRODUCT_SOURCE=$env:BASE_SOURCE
+          $env:H3285_PEER_SOURCE=$env:BASE_SOURCE
           $env:LINUX_BINARY_SRC=$env:BASE_SOURCE
           $env:WIN_PRODUCT_SOURCE=$env:BASE_SOURCE
           $env:H2882_WIN_SOURCE=$env:BASE_SOURCE
@@ -470,6 +472,7 @@ jobs:
         timeout-minutes: 45
         run: |
           $env:PRODUCT_SOURCE=$env:BASE_SOURCE
+          $env:H3285_PEER_SOURCE=$env:BASE_SOURCE
           $env:LINUX_BINARY_SRC=$env:BASE_SOURCE
           $env:WIN_PRODUCT_SOURCE=$env:BASE_SOURCE
           $env:H2882_WIN_SOURCE=$env:BASE_SOURCE
@@ -479,7 +482,7 @@ jobs:
           $validation=$env:GITHUB_SHA
           $env:GITHUB_SHA=$env:PRODUCT_SOURCE
           if((git rev-parse HEAD).Trim() -cne $env:PRODUCT_SOURCE){throw 'fixture checkout differs'}
-          [ordered]@{product=$env:PRODUCT_SOURCE;workflow=$validation;product_run=$env:NATIVE_RUN} | ConvertTo-Json | Set-Content result/source-binding.json
+          [ordered]@{product=$env:PRODUCT_SOURCE;peer=$env:H3285_PEER_SOURCE;workflow=$validation;peer_run=$env:NATIVE_RUN;package_run=$env:PACKAGE_RUN} | ConvertTo-Json | Set-Content result/source-binding.json
           $guestText=(& python tools/m0_wl_windows_bounded_cmd.py 25 wsl.exe -d Ubuntu -u root -- ip -4 -o addr show dev eth0 | Out-String)
           $guestIP=[regex]::Match($guestText,'\binet\s+(\d{1,3}(?:\.\d{1,3}){3})/').Groups[1].Value
           if(-not $guestIP){throw 'WSL guest address absent'}
