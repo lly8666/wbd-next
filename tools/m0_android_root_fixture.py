@@ -124,7 +124,12 @@ def hosted():
                os.environ.get("GITHUB_WORKFLOW") in ("H3147 cross-platform FEC defaults release","H3208 cross-platform native optimization qualification","H3216 three-platform exact release and native acceptance") and
                os.environ.get("WBD_H3147_FEC_VERIFY")=="1" and
                os.environ.get("WBD_ANDROID_ARTIFACT_SOURCE")==os.environ.get("GITHUB_SHA"))
-    assert (h3226_frozen_replay() or h3147_fec or h3147_frozen_replay() or selected_ref==REF or integration_replay or h3089_system_dns or h3090_game
+    h3226_default=(selected_ref=="refs/heads/experiment/h3226-sparse-udp" and
+                   os.environ.get("GITHUB_EVENT_NAME")=="push" and
+                   os.environ.get("GITHUB_WORKFLOW")=="H3226 Android Normal default actual native qualification" and
+                   os.environ.get("WBD_H3226_ANDROID_DEFAULT_QUAL")=="1" and
+                   os.environ.get("WBD_ANDROID_ARTIFACT_SOURCE")==os.environ.get("GITHUB_SHA"))
+    assert (h3226_default or h3226_frozen_replay() or h3147_fec or h3147_frozen_replay() or selected_ref==REF or integration_replay or h3089_system_dns or h3090_game
             or h3090_system or h3090_game_candidate or h3092_stall or h3095_tether or h3106_performance or h3108_matrix)
     assert os.environ.get("GITHUB_SHA")==run("git","rev-parse","HEAD").strip()
 
