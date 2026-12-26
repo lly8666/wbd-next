@@ -630,7 +630,7 @@ def witness_links(diagnostic,dhcp=None,require_ipv6=True,medium="ethernet"):
             "host_fixture_nat":False,"guest_ipv4_source":"isolated_dhcp_readback" if dhcp else "manual_link_qualification_only"}
 
 
-def native_products(android, linux, source, *, h3045_replay_inputs=None, replay_inputs=None):
+def native_products(android, linux, source, *, h3045_replay_inputs=None, replay_inputs=None, only_android=False):
     assert h3045_replay_inputs is None or replay_inputs is None
     inputs=h3045_replay_inputs or replay_inputs
     if inputs is None:
@@ -649,10 +649,9 @@ def native_products(android, linux, source, *, h3045_replay_inputs=None, replay_
                       b"tools/m0_android_root_native_build.sh",b"tools/m0_plan029_linux_dual_native_build.sh"}
             assert required<=paths, "incomplete trusted replay product input set"
     result={}
-    for label,base,files in (
-        ("android",android,("wbd-v4-client","libwbd_engine.so")),
-        ("linux",linux,("wbd-v4-server","libwbd_engine.so")),
-    ):
+    products=[("android",android,("wbd-v4-client","libwbd_engine.so"))]
+    if not only_android:products.append(("linux",linux,("wbd-v4-server","libwbd_engine.so")))
+    for label,base,files in products:
         manifest=json.loads((base/"manifest.json").read_text())
         assert manifest.get("source_sha",manifest.get("source"))==source,(label,manifest)
         checks={}
@@ -670,7 +669,7 @@ def native_products(android, linux, source, *, h3045_replay_inputs=None, replay_
             assert "ELF64" in h and "Advanced Micro Devices X86-64" in h,(label,name,h)
             result[label][name]=digest
     assert "/system/bin/linker64" in run("readelf","-l",android/"wbd-v4-client")
-    assert "/system/bin/linker64" not in run("readelf","-l",linux/"wbd-v4-server")
+    if not only_android:assert "/system/bin/linker64" not in run("readelf","-l",linux/"wbd-v4-server")
     return result
 
 
@@ -828,7 +827,7 @@ def main():
                 if opts.business:
                     record["fixture_stage"]="NATIVE_PROVENANCE"
                     android,linux=opts.android_native.resolve(),opts.linux_native.resolve()
-                    record["native_sha256"]=native_products(android,linux,product,
+                    record["native_sha256"]=native_products(android,linux,product,only_android=h3284_scope(),
                         h3045_replay_inputs=opts.out if h3045_replay else None,
                         replay_inputs=opts.out if (h3284_scope() or opts.replay_hostname_bootstrap_v6 or h3147_frozen_replay() or h3246_frozen_replay() or (h3261_scope() and product!=harness)) else None)
                     if h3284_scope():

@@ -1,0 +1,139 @@
+name: H3284 Android native paired idle reclaim qualification
+on:
+  push:
+    branches: [experiment/h3284-android-memory]
+    paths: [.github/workflows/qa-m0-h3284-android-memory.yml, tools/h3284_android_memory.py]
+permissions:
+  contents: read
+  actions: read
+env:
+  PRODUCT_SOURCE: 5df8f4743b7e2fdcb7dcea145cb7db7d019d3632
+  WBD_ANDROID_ARTIFACT_SOURCE: 5df8f4743b7e2fdcb7dcea145cb7db7d019d3632
+  BASELINE_PRODUCT_SOURCE: 5715585dd3c9738f6aac12fa77f8e6893c3c3043
+  BASELINE_CENTRAL_SOURCE: 01e342643a977b1f77404994044e3cba8abd5f47
+  WBD_H3284_ANDROID_MEMORY: '1'
+  WBD_ANDROID_FIXTURE_FOREGROUND: '1'
+  WBD_ANDROID_OWNER_PKG: org.wbdnext.rootclient.h3125rxaux
+  CANDIDATE_BUILD_RUN: '51933601711'
+  CANDIDATE_ANDROID_ARTIFACT: h3284-android-x64
+  BASELINE_BUILD_RUN: '51924040223'
+jobs:
+  android-memory:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {profile: normal4, order: 'baseline,candidate'}
+          - {profile: normal-fixed4, order: 'candidate,baseline'}
+          - {profile: game4-fixed4, order: 'baseline,candidate'}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      PROFILE: ${{ matrix.profile }}
+      H3284_ARM_ORDER: ${{ matrix.order }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {ref: '${{ github.sha }}', persist-credentials: false}
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {ref: '${{ env.PRODUCT_SOURCE }}', path: candidate-product, persist-credentials: false}
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {ref: '${{ env.BASELINE_PRODUCT_SOURCE }}', path: baseline-product, persist-credentials: false}
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {ref: '${{ env.BASELINE_CENTRAL_SOURCE }}', path: baseline-central, persist-credentials: false}
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
+        with: {distribution: temurin, java-version: '17'}
+      - name: Exact product input trees, frozen candidate and baseline archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git -C candidate-product rev-parse HEAD)" = "$PRODUCT_SOURCE"
+          test "$(git -C baseline-product rev-parse HEAD)" = "$BASELINE_PRODUCT_SOURCE"
+          test "$(git -C baseline-central rev-parse HEAD)" = "$BASELINE_CENTRAL_SOURCE"
+          mkdir -p result/baseline-provenance candidate-android baseline-android baseline-linux-zip baseline-linux
+          paths=(android/root-app crates r0 Cargo.toml Cargo.lock tools/m0_android_root_native_build.sh tools/m0_plan029_linux_dual_native_build.sh)
+          git ls-tree HEAD -- "${paths[@]}" > result/product-inputs-current.log
+          git -C candidate-product ls-tree HEAD -- "${paths[@]}" > result/product-inputs-replayed.log
+          cmp result/product-inputs-current.log result/product-inputs-replayed.log
+          git -C baseline-central ls-tree HEAD -- "${paths[@]}" > result/baseline-provenance/product-inputs-current.log
+          git -C baseline-product ls-tree HEAD -- "${paths[@]}" > result/baseline-provenance/product-inputs-replayed.log
+          cmp result/baseline-provenance/product-inputs-current.log result/baseline-provenance/product-inputs-replayed.log
+          download() {
+            local run="$1" artifact="$2" dest="$3"
+            # Bounded wait for only the exact named immutable artifact.
+            # Fail immediately if its originating run has terminated without it.
+            for attempt in $(seq 1 48); do
+              if gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts" | jq -er --arg a "$artifact" '.artifacts[]|select(.name==$a and .expired==false)|[.id,.digest]|@tsv' > "result/frozen-$dest"; then
+                break
+              fi
+              status="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq .status)"
+              if [[ "$status" == completed ]]; then echo "Missing exact artifact $artifact from completed run $run"; exit 1; fi
+              sleep 15
+            done
+            test -s "result/frozen-$dest"
+            read -r id digest < "result/frozen-$dest"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$dest.zip"
+            echo "${digest#sha256:}  $dest.zip" | sha256sum -c -
+            unzip -q "$dest.zip" -d "$dest"
+          }
+          download "$CANDIDATE_BUILD_RUN" "$CANDIDATE_ANDROID_ARTIFACT" candidate-android
+          download "$BASELINE_BUILD_RUN" h3281-android-x64 baseline-android
+          download "$BASELINE_BUILD_RUN" h3281-linux-x64-peer baseline-linux-zip
+          extract_peer() {
+            local src="$1" target="$2"
+            if [[ -f "$src/linux-bundle.tar" ]]; then tar -xf "$src/linux-bundle.tar" -C "$target"
+            elif [[ -f "$src/peer.tgz" ]]; then tar -xzf "$src/peer.tgz" -C "$target"
+            else cp -a "$src/." "$target/"; fi
+          }
+          extract_peer baseline-linux-zip baseline-linux
+          for dest in candidate-android baseline-android baseline-linux; do
+            (cd "$dest" && sha256sum -c SHA256SUMS)
+            case "$dest" in candidate-*) sha="$PRODUCT_SOURCE";; *) sha="$BASELINE_PRODUCT_SOURCE";; esac
+            jq -e --arg s "$sha" '.source_sha==$s' "$dest/manifest.json"
+            cp "$dest/manifest.json" "result/$dest-manifest.json"
+          done
+          python3 -m py_compile tools/m0_android_root_fixture.py tools/m0_android_root_business.py tools/h3284_android_memory.py
+      - name: Stock rooted Android 16 Wi-Fi and fixture dependencies
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:?}"
+          "$sdk/cmdline-tools/latest/bin/sdkmanager" --install 'platform-tools' 'emulator' 'platforms;android-35' 'build-tools;35.0.0' 'system-images;android-36;default;x86_64'
+          echo "$sdk/platform-tools" >> "$GITHUB_PATH"
+          test -c /dev/kvm
+          test -c /dev/net/tun
+          if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm; fi
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq iproute2 iptables iputils-ping openssl nftables libpulse0 dnsmasq-base tcpdump
+      - name: Actual same-AVD paired old and candidate default, 3 native pressure cycles per PID
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: |
+          set -euo pipefail
+          test -z "${WBD_H3284_MEMORY_RECLAIM+x}" # true default in both native processes
+          python3 -u tools/m0_android_root_fixture.py --business "$PROFILE" --medium wifi --classic-wifi --android-api 36 --android-native candidate-android --linux-native baseline-linux --baseline-android-native baseline-android --baseline-linux-native baseline-linux --out result
+          python3 - <<'PY'
+          import json,os,pathlib
+          p=pathlib.Path("result");j=json.loads((p/"result.json").read_text())
+          assert j["status"]=="PASS_SCOPED" and j["source_sha"]==os.environ["PRODUCT_SOURCE"]
+          for arm,source in (("baseline",os.environ["BASELINE_PRODUCT_SOURCE"]),("candidate",os.environ["PRODUCT_SOURCE"])):
+              d=p/(os.environ["PROFILE"]+"-"+arm)/"h3284-memory"
+              q=json.loads((d/"summary.json").read_text());s=json.loads((d/"after-stop.json").read_text())
+              assert q["arm"]==arm and q["source_sha"]==source and q["server_source_sha"]==os.environ["BASELINE_PRODUCT_SOURCE"]
+              assert q["selector"]=={"client":"unset","server":"unset"}
+              assert len(q["cycles"])==3 and all(x["business"]["tcp_exact"] for x in q["cycles"])
+              assert s["client_process"]==s["server_process"]=="absent"
+              if arm=="baseline":assert not s["connected_idle_calls"]
+              else:
+                  # Selection needs actual idle execution and memory delta,
+                  # not mere mallopt success. A no-call candidate must fail.
+                  assert any(all(k in line for k in ("enabled=1","quiet_ms=25000","floor_anon_kib=24576","delta_anon_kib=16384","tick_ms=5000")) for line in s["policy"]),s
+                  assert s["connected_idle_calls"],s
+                  assert s["physical_reclaim_observed"],s
+                  for line in s["connected_idle_calls"]:
+                      assert "busy_owners=0" in line and "result=1" in line.split(),line
+              print("H3284_FINAL_MEMORY_QUALIFICATION",os.environ["PROFILE"],arm,s)
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with: {name: 'h3284-android-memory-${{ matrix.profile }}', path: result/, if-no-files-found: warn, retention-days: 14}
