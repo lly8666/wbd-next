@@ -3,3 +3,22 @@ H3232 base exact 2cff6e1b. WBD_H3239_LOCAL_RELAY_READY=1, client Normal shared-T
 ```feature-impact
 {"kind":"updated","ids":["dual-rust-tcp"],"reason":"Optional ready contiguous Local relay batch experiment; no default or existing protocol/rate changes."}
 ```
+
+## H3239 measured true unrestricted upstream results
+Initial source aeec7bf3439f6593ac74eaf855142a47bb54adb1 ([51881701853](https://github.com/lly8666/wbd-next/actions/runs/51881701853)) common actual contiguous owner relay test passed; zero-window fixture failed because it fed only initial cwnd 2920/4096 bytes then asserted full. Fixed fixture drives actual ACK/timer delivery (same 4096B/zero/OOO/read recovery assertions), and guard explicitly excludes experimental H3218 priority (direct conditional pop would otherwise bypass promotion). Final exact source c67b09e9993d234b2b5b200c7707b02f5a61028f, [51881918664](https://github.com/lly8666/wbd-next/actions/runs/51881918664) all4 jobs successful: x64/ARM exact native builds, two focused actual same-host crossed pairs, 4 qualified legs. Common native owner OOO/zero/duplicate/FIN/credit/seq relay tests2/2 pass; full client_owner6/6 pass. No weakened gate.
+
+Both no external line rate limit (100ms nominal RTT via 50ms each netem, GE0, no queue cap pressure), Normal Off, eight TCP UP + 2Mbps UDP, identical binary each pair, either env WBD_H3239_LOCAL_RELAY_READY=0 or1, independent WBD_H3239_RELAY_OBSERVE=1 in both. H3236 not present, original per-input receive and publish preserved. Every TCP flow exact byte/hash/EOF, UDP receive socket/offer exact qualification, genuine gateway Ping and owned Stop. Formal 40s receiver window, not accepted app write or drain tail.
+
+| arch | TCP Mbps OFF→ON | CPU sec/GiB | tail bytes | Ping p50/p99 | client hot TX avg and ≥95% samples |
+|---|---:|---:|---:|---:|---:|
+| x64 | 1016.871→1039.263 (+2.20%) | 14.6395→14.3566 (−1.93%) | 52292030→52989651 | 110/116→110/112ms | 97.58%/39→97.83%/39 |
+| ARM64 | 1136.567→1160.880 (+2.14%) | 14.1897→13.7875 (−2.83%) | 52088165→52161279 | 109/110→109/110ms | 97.65%/39→97.48%/39 |
+
+All four UDP loss0 and Ping40/40. Both-direction qdisc drops0, queue pressure false, original delay and no-rate assertions. UP qdisc actual receive wire Mbps x64 1119.40→1144.11, ARM1250.18→1276.76. Up peak queue5335→5227 x64,5727→5719 ARM. Tail remains ~52MB baseline/candidate, no tail removal claim.
+
+| arch | drive calls OFF→ON | up transfer attempts and success OFF→ON | total relay bytes OFF→ON | per-relay-byte drive / transfer reduction |
+|---|---:|---:|---:|---:|
+| x64 | 4227151→3236720 | 3735444→2769282 | 5136646152→5249302536 | 25.07% / 27.46% |
+| ARM64 | 4863245→3634062 | 4178568→3017844 | 5734924296→5856559112 | 26.83% / 29.28% |
+
+Each transfer invokes actual read_to (destination write on nonempty offered payload); all counted attempts actually accepted >0. Scope counts full actual owner lifetime (not just formal window); normalization uses actual bytes, not throughput estimate. ON x64 prefix385903 groups/1455442 packets avg3.77 max4, 1945925733 accepted grouped bytes,1069539 avoided drive calls,64902 no-plan,0 abnormal fallback. ARM456905 groups/1716062 packets avg3.76 max4,2294374894 grouped bytes,1259157 avoided drives,74712 no-plan,0 fallback. Artifacts x64 17886397777, ARM64 17886477362. This yields consistent modest real improvement versus rejected H3236 publication batching, but single pair each and still hot TX CPU saturated. Keep opt-in pending any additional authorized mode validation, no main/central/default merge, no claim for Fixed, Game, Win, Android or physical NIC. Exact build/source/ABI validation only Linux x64+ARM.
