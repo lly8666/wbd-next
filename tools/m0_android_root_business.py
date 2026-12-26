@@ -481,9 +481,11 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net,r
                 assert pid.isdecimal()
                 selected_keys=("WBD_H3247_ECHO_READY","WBD_H3257_OFF_PARTIAL_REOBSERVE","WBD_H3221_SPARSE_UDP_ADMISSION",
                                "WBD_H3188_ELASTIC_RESERVE","WBD_M0_ACK_PROBE","WBD_H3227_UPLINK_WIRE_MBIT","WBD_H3220_UPLINK_WIRE_MBIT")
-                query="tr '\\000' '\\n' < /proc/"+pid+"/environ | grep -E '^("+("|".join(selected_keys))+")=' || true"
+                path="/proc/"+pid+"/environ"
+                query="test -r "+path+" || exit 43; envlines=$(tr '\\000' '\\n' < "+path+") || exit 44; printf '%s\\n' \"$envlines\" | grep -E '^("+("|".join(selected_keys))+")=' || true; printf 'H3261_ENV_READ_OK\\n'"
                 actual=guest("sh","-c",query)
-                observed=dict(l.split("=",1) for l in actual.splitlines() if "=" in l)
+                assert actual.splitlines()[-1]=="H3261_ENV_READ_OK",actual
+                observed=dict(l.split("=",1) for l in actual.splitlines()[:-1] if "=" in l)
                 arm=os.environ["H3261_ARM"]
                 expected=({"WBD_H3247_ECHO_READY":"0"} if arm=="echo0" else {"WBD_H3257_OFF_PARTIAL_REOBSERVE":"0"} if arm=="raw0" else {})
                 assert observed==expected,(arm,observed,expected)
