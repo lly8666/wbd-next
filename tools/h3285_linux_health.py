@@ -325,7 +325,7 @@ def runner(root,out,product,built,mode,condition,variant):
             gate=now()+3_000_000_000
             o=start("origin-"+str(i),"o",sys.executable,"-u",SELF,"app","origin",lease,gate,LOAD_S);wait("origin-"+str(i),"APP_READY",4)
             a=start("app-"+str(i),"c",sys.executable,"-u",SELF,"app","client",lease,gate,LOAD_S)
-            pping=start("ping-load-"+str(i),"c",sys.executable,"-u","-c","import os,sys,time; time.sleep(max(0,(int(sys.argv[1])-time.monotonic_ns())/1e9)); os.execvp(\"ping\",[\"ping\",\"-n\",\"-i\",\"0.5\",\"-c\",\"60\",\"-w\",\"35\",\"10.66.0.1\"])",gate)
+            pping=start("ping-load-"+str(i),"c",sys.executable,"-u","-c","import os,sys,time; time.sleep(max(0,(int(sys.argv[1])-time.monotonic_ns())/1e9)); os.execvp(\"ping\",[\"ping\",\"-n\",\"-i\",\"0.5\",\"-c\",\"220\",\"-w\",\"115\",\"10.66.0.1\"])",gate)
             mark(f"load-{i}-start",False)
             # Independently short transactions during rising, mid and late sustained load.
             for k,offset in enumerate((12,47,92)):
