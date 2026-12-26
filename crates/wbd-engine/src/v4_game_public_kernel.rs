@@ -422,6 +422,7 @@ impl GameKernelOwner{
         // One actual cold Win32/Go-equivalent OS-address readback, not
         // a speculative use of public destination or carrier outer IP.
         let trusted_tun_router_ip=tun.owned_local_ipv4().ok();
+        let wire_ledger=if server{None}else{wbd_platform::linux_raw_carrier::ScopedWireLedger::enabled()};
         let mut tx=Vec::with_capacity(n);
         let mut rx=Vec::with_capacity(n);
         let mut carrier_wire_mtu=usize::MAX;
@@ -430,7 +431,7 @@ impl GameKernelOwner{
             if f.is_ipv6()!=flows[0].is_ipv6(){return Err(())}
             // Each authenticated lane owns its actual route, sharing the
             // existing per-interface COPY ring and per-generation checks.
-            let raw=f.open_tx(ifname,ifindex,generation,server).map_err(|_|())?;
+            let raw=f.open_tx(ifname,ifindex,generation,server).map_err(|_|())?.with_wire_ledger(wire_ledger.clone());
             if server{raw.configure_client_priority(qos_priority).map_err(|_|())?;}
             tx.push(Arc::new(raw));
             let route=observe_outer_route_mtu(ifname,ifindex,f.destination(server)).map_err(|_|())?;
@@ -1705,7 +1706,7 @@ impl GameKernelOwner{
             Arc::clone(&self.tx[slot])
         }else{
             let raw=flow.open_tx(&self.physical_ifname,self.physical_ifindex,
-                self.physical_generation,self.server).map_err(|_|())?;
+                self.physical_generation,self.server).map_err(|_|())?.with_wire_ledger(self.tx[slot].wire_ledger());
             if self.server{raw.configure_client_priority(self.qos_priority).map_err(|_|())?;}
             Arc::new(raw)
         };
@@ -1879,6 +1880,7 @@ impl GameKernelOwner{
         if self.tun.stop_until(deadline)!=StopResult::Drained{return Err(())}
         for x in &self.tx{if x.stop_until(deadline)!=StopResult::Drained{return Err(())}}
         for x in &self.rx{if x.stop_until(deadline)!=StopResult::Drained{return Err(())}}
+        if let Some(ledger)=self.tx.first().and_then(|tx|tx.wire_ledger()){ledger.report("game",self.physical_generation);}
         Ok(())
     }
 }
