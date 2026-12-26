@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
-      PRODUCT_SOURCE: 2bf300f172e5c48dde32908c31a6929ff7f072fd
+      PRODUCT_SOURCE: b4c4a1c08a194e15b707607eca79dcec716b4ce4
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with: {ref: '${{ env.PRODUCT_SOURCE }}', persist-credentials: false}
