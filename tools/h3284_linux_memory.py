@@ -93,6 +93,48 @@ def app(role,lease,gate,seconds,port_offset=0):
             uf=pool.submit(udp_io,local,remote,gate,seconds,port_offset)
             fs=[pool.submit(task,i) for i in range(FLOWS)]
         print("APP_RESULT "+json.dumps(dict(role=role,flows=[f.result() for f in fs],udp=uf.result())),flush=True)
+def short_app(role,lease,token,count):
+    port=18501
+    def expected(i):return hashlib.shake_256((token+":"+str(i)).encode()).digest(128)
+    def response(b):return hashlib.shake_256(b+b"reply").digest(4096)
+    def receive_eof(s,n):
+        out=bytearray()
+        while len(out)<=n:
+            b=s.recv(n+1-len(out))
+            if not b:return bytes(out),True
+            out+=b
+        return bytes(out),False
+    if role=="origin":
+        with socket.socket() as listener:
+            listener.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1);listener.bind((HOST,port));listener.listen(count);listener.settimeout(.5)
+            print("SHORT_READY",flush=True);end=time.monotonic()+16;results=[]
+            def handle(s):
+                with s:
+                    s.settimeout(10)
+                    try:
+                        data,eof=receive_eof(s,128);i=next((i for i in range(count) if data==expected(i)),None)
+                        if i is None or not eof:return dict(exact=False)
+                        s.sendall(response(data));s.shutdown(socket.SHUT_WR);return dict(exact=True,i=i,sha=hashlib.sha256(data).hexdigest())
+                    except OSError as e:return dict(exact=False,error=repr(e))
+            with cf.ThreadPoolExecutor(max_workers=count) as pool:
+                fs=[]
+                while len(fs)<count and time.monotonic()<end:
+                    try:s,_=listener.accept()
+                    except socket.timeout:continue
+                    fs.append(pool.submit(handle,s))
+                results=[f.result() for f in fs]
+            print("SHORT_RESULT "+json.dumps(results),flush=True)
+    else:
+        origin=now()
+        def call(i):
+            sleep_until(origin+i*250_000_000);started=now()
+            try:
+                with socket.create_connection((HOST,port),timeout=10,source_address=(lease,0)) as s:
+                    s.settimeout(10);data=expected(i);s.sendall(data);s.shutdown(socket.SHUT_WR);got,eof=receive_eof(s,4096)
+                    return dict(i=i,exact=eof and got==response(data),elapsed_ns=now()-started,sha=hashlib.sha256(data).hexdigest())
+            except OSError as e:return dict(i=i,exact=False,error=repr(e),elapsed_ns=now()-started)
+        with cf.ThreadPoolExecutor(max_workers=count) as pool:results=list(pool.map(call,range(count)))
+        print("SHORT_RESULT "+json.dumps(results),flush=True)
 def read(p):
     try:return P(p).read_text(errors="replace")
     except OSError:return ""
@@ -187,6 +229,15 @@ def runner(root,out,product,built,mode,condition,variant):
     def ping_now(key):
         p=call("c","ping","-n","-c","5","-i","0.2","-w","8","10.66.0.1",timeout=12,check=False)
         (out/(key+".log")).write_text(p.stdout+p.stderr);return ping_summary(p.stdout)
+    def short_window(key,ip):
+        token=secrets.token_hex(8);count=8
+        o=start("short-origin-"+key,"o",sys.executable,"-u",SELF,"short","origin",ip,token,count);wait("short-origin-"+key,"SHORT_READY",4)
+        c=start("short-client-"+key,"c",sys.executable,"-u",SELF,"short","client",ip,token,count)
+        for p in (o,c):p.wait(timeout=32)
+        x,y=[json.loads(next(l[len("SHORT_RESULT "):] for l in log(n).splitlines() if l.startswith("SHORT_RESULT "))) for n in ("short-origin-"+key,"short-client-"+key)]
+        valid={q["i"]:q["sha"] for q in x if q.get("exact")}
+        exact=[q for q in y if q.get("exact") and valid.get(q["i"])==q["sha"]]
+        return dict(attempts=count,exact=len(exact),by_2s=sum(q["elapsed_ns"]<=2e9 for q in exact),by_5s=sum(q["elapsed_ns"]<=5e9 for q in exact),first_ms=next((q["elapsed_ns"]/1e6 for q in exact if q["i"]==0),None),**percentiles([q["elapsed_ns"] for q in exact]),client_rows=y,origin_rows=x)
     def stop(key):
         p=procs.get(key)
         if p is None:return None
@@ -282,6 +333,7 @@ def runner(root,out,product,built,mode,condition,variant):
             rr=dict(cycle=i,gate_ns=gate,seconds=LOAD_S,flows=flows,udp=udp,app_returncodes=[p.returncode for p in (o,a)],ping=ping_summary(log("ping-load-"+str(i))),tcp_mbps={d:sum(f["window_bytes"] for f in flows if f["direction"]==d)*8/LOAD_S/1e6 for d in ("up","down")})
             r["cycles"].append(rr);mark(f"idle-{i}-start");time.sleep(FINAL_IDLE_S if i==3 else IDLE_S);mark(f"idle-{i}-end")
         r["post_idle_warmup_ping"]=ping_now("post-idle-first-ping")
+        r["post_idle_short"]=short_window("post-idle",lease)
         mark("client-pre-stop");r["stop"]["client"]=stop("client");mark("remote-idle-start")
         end=time.monotonic()+RETIRE_S
         while time.monotonic()<end:
@@ -303,6 +355,7 @@ def runner(root,out,product,built,mode,condition,variant):
             time.sleep(.05)
         call("c","ip","route","replace",HOST+"/32","dev","wbdc0")
         r["rejoin_ping"]=ping_now("rejoin-first-ping")
+        r["rejoin_short"]=short_window("rejoin",r["rejoin_lease"])
         gate=now()+3_000_000_000
         oo=start("origin-rejoin","o",sys.executable,"-u",SELF,"app","origin",r["rejoin_lease"],gate,5);wait("origin-rejoin","APP_READY",4)
         aa=start("app-rejoin","c",sys.executable,"-u",SELF,"app","client",r["rejoin_lease"],gate,5)
@@ -338,12 +391,13 @@ def runner(root,out,product,built,mode,condition,variant):
         r["sample_counts"]=stage_counts
         r["sample_qualification"]=same_pid and stage_counts.get("server-cold:server",0)>=5 and all(stage_counts.get("connected-idle:"+role,0)>=12 for role in ("server","client")) and all(stage_counts.get(f"load-{i}-start:"+role,0)>=20 and stage_counts.get(f"idle-{i}-start:"+role,0)>=30 for i in range(1,4) for role in ("server","client")) and all(stage_counts.get("idle-3-start:"+role,0)>=100 for role in ("server","client")) and sum(stage_counts.get(k+":server",0) for k in ("remote-idle-start","remote-retire-observed"))>=90
         r["tcp_native_copy_witness"]={role:any(int(n)>0 for l in r["native_receipts"][role] for n in re.findall(r"WBD_M0_TCP_M4_CLOCK (?:carrier=game )?copied=(\d+)",l)) for role in ("server","client")}
-        r["qualification"]=r["sample_qualification"] and all(r["tcp_native_copy_witness"].values()) and len(r["tun_removed"])==2 and len(r["ns_cleanup"])==4 and r.get("phase")=="complete" and not r["errors"] and len(r["cycles"])==3 and all(all(f["exact"] for f in q["flows"]) and all(u["offer_qualified"] for u in q["udp"].values()) and q["app_returncodes"]==[0,0] for q in r["cycles"]) and r.get("server_same_pid_after") and not r.get("remote_route_after") and r.get("rejoin_exact") and all(v["received"]>0 for v in r.get("rejoin_udp",{}).values()) and (r.get("cold_warmup_ping",{}).get("received") or 0)>0 and (r.get("post_idle_warmup_ping",{}).get("received") or 0)>0 and (r.get("rejoin_ping",{}).get("received") or 0)>0 and all(v==0 for v in r["stop"].values()) and all(r["tun_removed"].values()) and all(r["ns_cleanup"].values())
+        r["qualification"]=r["sample_qualification"] and all(r["tcp_native_copy_witness"].values()) and len(r["tun_removed"])==2 and len(r["ns_cleanup"])==4 and r.get("phase")=="complete" and not r["errors"] and len(r["cycles"])==3 and all(all(f["exact"] for f in q["flows"]) and all(u["offer_qualified"] for u in q["udp"].values()) and q["app_returncodes"]==[0,0] for q in r["cycles"]) and r.get("server_same_pid_after") and not r.get("remote_route_after") and r.get("rejoin_exact") and r.get("post_idle_short",{}).get("exact")==8 and r.get("rejoin_short",{}).get("exact")==8 and all(v["received"]>0 for v in r.get("rejoin_udp",{}).values()) and (r.get("cold_warmup_ping",{}).get("received") or 0)>0 and (r.get("post_idle_warmup_ping",{}).get("received") or 0)>0 and (r.get("rejoin_ping",{}).get("received") or 0)>0 and all(v==0 for v in r["stop"].values()) and all(r["tun_removed"].values()) and all(r["ns_cleanup"].values())
         save(out/"receipt.json",r)
         print("H3284_RESULT",json.dumps({k:v for k,v in r.items() if k not in ("native_receipts","topology")}),flush=True)
     return 0 if r["qualification"] else 1
 if __name__=="__main__":
     if sys.argv[1]=="app":app(sys.argv[2],sys.argv[3],int(sys.argv[4]),int(sys.argv[5]),int(sys.argv[6]) if len(sys.argv)>6 else 0)
+    elif sys.argv[1]=="short":short_app(sys.argv[2],sys.argv[3],sys.argv[4],int(sys.argv[5]))
     else:
         assert os.geteuid()==0 and os.environ.get("GITHUB_ACTIONS")=="true"
         raise SystemExit(runner(P(sys.argv[2]).resolve(),P(sys.argv[3]).resolve(),sys.argv[4],sys.argv[5],sys.argv[6],sys.argv[7] if len(sys.argv)>7 else "clean",sys.argv[8] if len(sys.argv)>8 else "baseline"))
