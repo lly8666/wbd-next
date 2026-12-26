@@ -149,6 +149,14 @@ impl WorkMeta{
         }
         meta
     }
+    // Preserve the existing routing/admission identity. Only attach proof
+    // that this exact existing UDP tuple was structurally verified.
+    pub(crate) fn h3288_pressure_meta(mut self,ip:&[u8])->Self{
+        if self.class==WorkClass::Elastic&&h3218_order_key(ip).is_some_and(|key|key[0]==17&&self.key==Some(key)){
+            self.h3218_flags|=1+2*u8::from(ip.len()<=256);
+        }
+        self
+    }
     pub(crate) fn h3247_source(ip:&[u8])->Self{
         let mut meta=Self::h3218_source(ip);
         if meta.h3218_small()&&meta.h3218_order().is_some_and(|k|k[0]==1)&&h3247_checksum_ok(&ip[..20])&&h3247_checksum_ok(&ip[20..]){
@@ -183,6 +191,12 @@ impl ServiceTurn{
 }
 
 #[cfg(all(any(target_os="linux",target_os="android"),any(feature="m0_v4_embedded_go",test)))]
+#[derive(Clone,Copy,Debug,Default)]
+pub(crate) struct BulkPressureSnapshot{
+    pub base_used:usize,pub base_capacity:usize,pub elastic_count:usize,pub base_peak_since_snapshot:usize,
+    pub sparse_offered:u64,pub sparse_served:u64,pub sparse_refused:u64,pub sparse_evicted:u64,
+    pub sparse_demand:bool,pub pressure_active:bool,
+}
 pub(crate) mod mailbox{
     use super::*;
     use std::{collections::{VecDeque,HashMap},sync::{Arc,Mutex,Condvar,atomic::{AtomicBool,AtomicUsize,Ordering},mpsc::{self,TrySendError,TryRecvError,RecvTimeoutError}},time::Duration};
@@ -374,12 +388,86 @@ pub(crate) mod mailbox{
         #[cfg(not(all(feature="m0_v4_embedded_go",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android"))))]
         {0}
     }
+    // Fixed, pressure-only witness. An untracked tuple is not classified;
+    // never estimate its loss. New candidates acquire at most 16 one-time
+    // queue scans per pressure episode, and no packet clocks or new queue.
+    const C_SPARSE_KEYS:usize=16;
+    #[derive(Clone,Copy,Default)]
+    struct SparseSample{
+        key:[u8;13],live:usize,peak:usize,offered:u64,served:u64,refused:u64,evicted:u64,
+        large:bool,previous_low:bool,
+    }
+    #[derive(Default)]
+    struct BulkPressure{
+        active:bool,peak:usize,last_sample:Option<u64>,keys:[Option<SparseSample>;C_SPARSE_KEYS],
+        totals:[u64;4],activations:u64,qualified_windows:u64,unknown_candidates:u64,
+    }
+    impl BulkPressure{
+        fn observe(&mut self,base:usize,cap:usize){
+            self.peak=self.peak.max(base);
+            if !self.active&&base>=cap.div_ceil(4){
+                self.active=true;self.activations+=1;
+                self.keys=[None;C_SPARSE_KEYS];
+            }
+        }
+        fn key(meta:WorkMeta)->Option<[u8;13]>{
+            if meta.class!=WorkClass::Elastic{return None}meta.h3218_order().filter(|k|k[0]==17)
+        }
+        fn offer<T>(&mut self,meta:WorkMeta,queue:&VecDeque<Item<T>>){
+            if !self.active{return}
+            let Some(key)=Self::key(meta)else{return};
+            let mut idx=self.keys.iter().position(|p|p.is_some_and(|p|p.key==key));
+            if idx.is_none()&&meta.h3218_small(){
+                idx=self.keys.iter().position(Option::is_none);
+                if let Some(i)=idx{
+                    let live=queue.iter().filter(|p|Self::key(p.meta)==Some(key)).count();
+                    self.keys[i]=Some(SparseSample{key,live,peak:live,..SparseSample::default()});
+                }else{self.unknown_candidates+=1;}
+            }
+            if let Some(i)=idx{
+                let p=self.keys[i].as_mut().unwrap();p.offered+=1;p.large|=!meta.h3218_small();
+            }
+        }
+        fn event(&mut self,meta:WorkMeta,kind:u8){
+            if !self.active{return}
+            let Some(key)=Self::key(meta)else{return};
+            let Some(p)=self.keys.iter_mut().filter_map(Option::as_mut).find(|p|p.key==key)else{return};
+            match kind{
+                0=>{p.live+=1;p.peak=p.peak.max(p.live);}
+                1=>{p.refused+=1;}
+                2=>{p.evicted+=1;p.live=p.live.saturating_sub(1);}
+                _=>{p.served+=1;p.live=p.live.saturating_sub(1);}
+            }
+        }
+        fn snapshot(&mut self,now_ns:u64,base:usize,cap:usize,elastic:usize)->BulkPressureSnapshot{
+            let peak=self.peak.max(base);self.peak=base;
+            let elapsed=self.last_sample.replace(now_ns).map(|n|now_ns.saturating_sub(n));
+            let mut sparse_demand=false;
+            for p in self.keys.iter_mut().filter_map(Option::as_mut){
+                // Two consecutive real 50..500ms observations, <=300pps
+                // regardless of current live backlog; one-window startup bursts
+                // and same-size high PPS traffic cannot establish demand.
+                let low=elapsed.is_some_and(|ns|(50_000_000..=500_000_000).contains(&ns)&&
+                    p.offered>=2&&p.offered.saturating_mul(1_000_000_000)<=ns.saturating_mul(300))&&!p.large;
+                if low&&p.previous_low{
+                    sparse_demand=true;self.qualified_windows+=1;
+                    for (total,n) in self.totals.iter_mut().zip([p.offered,p.served,p.refused,p.evicted]){*total=total.saturating_add(n);}
+                }
+                p.previous_low=low;p.peak=p.live;p.offered=0;p.served=0;p.refused=0;p.evicted=0;p.large=false;
+            }
+            if self.active&&base<=cap/8&&peak<cap.div_ceil(4){self.active=false;self.keys=[None;C_SPARSE_KEYS];}
+            BulkPressureSnapshot{base_used:base,base_capacity:cap,elastic_count:elastic,base_peak_since_snapshot:peak,
+                sparse_offered:self.totals[0],sparse_served:self.totals[1],sparse_refused:self.totals[2],sparse_evicted:self.totals[3],
+                sparse_demand,pressure_active:self.active}
+        }
+    }
     struct State<T>{
         ready:[VecDeque<Item<T>>;3],middle_fair:Option<MiddleFair<T>>,count:usize,live:bool,turn:ServiceTurn,
         peak:usize,admitted:[u64;3],served:[u64;3],refused:[u64;3],evicted:u64,prefix_calls:u64,prefix_items:u64,
         elastic_extra_peak:usize,elastic_extra_offers:u64,
         priority_next:[u64;3],priority_scans:u64,priority_pops:[u64;3],priority_bypass_max:usize,
         sparse:Option<SparseAdmission>,echo:Option<EchoReady>,middle_admission:Option<MiddleAdmission>,local_admission:Option<MiddleAdmission>,
+        bulk_pressure:Option<BulkPressure>,cold_replaced:bool,
     }
     impl<T> State<T>{
         fn class_ready(&self,i:usize)->bool{if i==WorkClass::Middle as usize{if let Some(f)=self.middle_fair.as_ref(){return f.ready()}}!self.ready[i].is_empty()}
@@ -392,12 +480,19 @@ pub(crate) mod mailbox{
         capacity:usize,elastic_extra:usize,meta:fn(&T)->WorkMeta,state:Mutex<State<T>>,senders:AtomicUsize,wake:Condvar,
         elastic_ready:AtomicBool,
         // Only scheduling hint; exact queue count remains under original lock.
-        count_hint:Option<AtomicUsize>,priority:bool,sparse_enabled:bool,echo_enabled:bool,
+        count_hint:Option<AtomicUsize>,priority:bool,sparse_enabled:bool,echo_enabled:bool,bulk_pressure:bool,
     }
     impl<T> Shared<T>{
+        fn observe_bulk_pressure(&self,s:&mut State<T>){
+            if let Some(p)=s.bulk_pressure.as_mut(){
+                let base=s.count.saturating_sub(s.ready[2].len().min(self.elastic_extra));
+                p.observe(base,self.capacity);
+            }
+        }
         fn offer(&self,meta:WorkMeta,make:impl FnOnce()->T)->Result<(),OfferError>{
             let mut s=self.state.lock().unwrap();
             if !s.live{return Err(OfferError::Disconnected)}
+            if self.bulk_pressure{let state=&mut *s;self.observe_bulk_pressure(state);if let Some(p)=state.bulk_pressure.as_mut(){p.offer(meta,&state.ready[2]);}}
             if meta.h3247_echo(){if let Some(e)=s.echo.as_mut(){e.offered+=1;}}
             let i=meta.class as usize;
             // A small *dynamic* admission margin for a class which has
@@ -459,8 +554,9 @@ pub(crate) mod mailbox{
                         if let Some(idx)=sparse.additional_victim(meta,udp){victim=udp.remove(idx);}
                     }
                 }
-                if victim.is_none(){state.refused[i]+=1;if meta.h3247_echo(){if let Some(e)=state.echo.as_mut(){e.refused+=1;}}return Err(OfferError::Full)}
+                if victim.is_none(){if let Some(p)=state.bulk_pressure.as_mut(){p.event(meta,1);}state.refused[i]+=1;if meta.h3247_echo(){if let Some(e)=state.echo.as_mut(){e.refused+=1;}}return Err(OfferError::Full)}
                 if let (Some(sparse),Some(old))=(state.sparse.as_mut(),victim.as_ref()){sparse.removed(old.meta);}
+                if let (Some(p),Some(old))=(state.bulk_pressure.as_mut(),victim.as_ref()){p.event(old.meta,2);}
                 state.count-=1;state.evicted+=1;
             }
             let empty=s.count==0;
@@ -472,6 +568,7 @@ pub(crate) mod mailbox{
             if let Some(sparse)=s.sparse.as_mut(){sparse.inserted(meta);}
             if first_elastic{self.elastic_ready.store(true,Ordering::Relaxed);}
             s.count+=1;s.peak=s.peak.max(s.count);s.admitted[i]+=1;
+            if let Some(p)=s.bulk_pressure.as_mut(){p.event(meta,0);}if self.bulk_pressure{self.observe_bulk_pressure(&mut s);}
             if protected{s.elastic_extra_offers+=1;}
             if self.elastic_extra!=0{s.elastic_extra_peak=s.elastic_extra_peak.max(s.ready[WorkClass::Elastic as usize].len().min(self.elastic_extra));}
             if let Some(hint)=&self.count_hint{hint.store(s.count,Ordering::Relaxed);}
@@ -564,6 +661,7 @@ pub(crate) mod mailbox{
             if let Some(sparse)=s.sparse.as_mut(){sparse.removed(item.meta);if elastic_drained{sparse.idle();}}
             if class==WorkClass::Elastic&&s.ready[i].is_empty(){self.elastic_ready.store(false,Ordering::Relaxed);}
             s.count-=1;s.served[i]+=1;s.turn.charge(item.meta);
+            if let Some(p)=s.bulk_pressure.as_mut(){p.event(item.meta,3);}
             let state=&mut *s;
             if let Some(m)=state.middle_admission.as_mut(){
                 m.removed(item.meta);
@@ -611,13 +709,16 @@ pub(crate) mod mailbox{
         channel_with_all_options(cap,meta,false,elastic_extra,false,false,false,true,true)
     }
     fn channel_with_all_options<T>(cap:usize,meta:fn(&T)->WorkMeta,fair:bool,elastic_extra:usize,priority:bool,sparse_enabled:bool,echo_enabled:bool,middle_admission:bool,game_tcp_admission:bool)->(WorkTx<T>,WorkRx<T>){
+        channel_with_bulk_pressure_options(cap,meta,fair,elastic_extra,priority,sparse_enabled,echo_enabled,middle_admission,game_tcp_admission,false)
+    }
+    fn channel_with_bulk_pressure_options<T>(cap:usize,meta:fn(&T)->WorkMeta,fair:bool,elastic_extra:usize,priority:bool,sparse_enabled:bool,echo_enabled:bool,middle_admission:bool,game_tcp_admission:bool,bulk_pressure:bool)->(WorkTx<T>,WorkRx<T>){
         assert!(cap>=8);
         assert!(!(priority&&echo_enabled));
         assert!(!(middle_admission&&(fair||priority)));
         assert!(elastic_extra<=128);
         let use_hint=std::env::var_os("WBD_H3179_MAILBOX_BATCH").as_deref()==Some(std::ffi::OsStr::new("1"))||std::env::var_os("WBD_H3179_ALL_MIDDLE").as_deref()==Some(std::ffi::OsStr::new("1"));
-        let s=Arc::new(Shared{capacity:cap,elastic_extra,meta,senders:AtomicUsize::new(1),wake:Condvar::new(),elastic_ready:AtomicBool::new(false),count_hint:use_hint.then(||AtomicUsize::new(0)),priority,sparse_enabled,echo_enabled,
-            state:Mutex::new(State{ready:std::array::from_fn(|_|VecDeque::new()),middle_fair:fair.then(MiddleFair::new),count:0,live:true,turn:ServiceTurn::default(),peak:0,admitted:[0;3],served:[0;3],refused:[0;3],evicted:0,prefix_calls:0,prefix_items:0,elastic_extra_peak:0,elastic_extra_offers:0,priority_next:[0;3],priority_scans:0,priority_pops:[0;3],priority_bypass_max:0,sparse:sparse_enabled.then(||SparseAdmission::new(cap+elastic_extra)),echo:echo_enabled.then(EchoReady::default),middle_admission:middle_admission.then(||if game_tcp_admission{MiddleAdmission::game(WorkClass::Middle)}else{MiddleAdmission::default()}),local_admission:game_tcp_admission.then(||MiddleAdmission::game(WorkClass::Local))})});
+        let s=Arc::new(Shared{capacity:cap,elastic_extra,meta,senders:AtomicUsize::new(1),wake:Condvar::new(),elastic_ready:AtomicBool::new(false),count_hint:use_hint.then(||AtomicUsize::new(0)),priority,sparse_enabled,echo_enabled,bulk_pressure,
+            state:Mutex::new(State{ready:std::array::from_fn(|_|VecDeque::new()),middle_fair:fair.then(MiddleFair::new),count:0,live:true,turn:ServiceTurn::default(),peak:0,admitted:[0;3],served:[0;3],refused:[0;3],evicted:0,prefix_calls:0,prefix_items:0,elastic_extra_peak:0,elastic_extra_offers:0,priority_next:[0;3],priority_scans:0,priority_pops:[0;3],priority_bypass_max:0,sparse:sparse_enabled.then(||SparseAdmission::new(cap+elastic_extra)),echo:echo_enabled.then(EchoReady::default),middle_admission:middle_admission.then(||if game_tcp_admission{MiddleAdmission::game(WorkClass::Middle)}else{MiddleAdmission::default()}),local_admission:game_tcp_admission.then(||MiddleAdmission::game(WorkClass::Local)),bulk_pressure:bulk_pressure.then(BulkPressure::default),cold_replaced:false})});
         (WorkTx::Work(s.clone()),WorkRx::Work(s))
     }
     impl<T> Clone for WorkTx<T>{
@@ -634,9 +735,31 @@ pub(crate) mod mailbox{
         }}
     }
     impl<T> WorkTx<T>{
+        pub(crate) fn bulk_pressure_enabled(&self)->bool{matches!(self,Self::Work(s) if s.bulk_pressure)}
+        pub(crate) fn bulk_pressure_cold(&self,rx:&WorkRx<T>,plain_meta:fn(&T)->WorkMeta,middle_meta:fn(&T)->WorkMeta)->Result<Option<(WorkTx<T>,WorkRx<T>)>,()>{
+            let (Self::Work(s),WorkRx::Work(r))=(self,rx)else{return Ok(None)};
+            if !Arc::ptr_eq(s,r){return Err(())}
+            if s.bulk_pressure{return Ok(None)}
+            if Arc::strong_count(s)!=2||s.senders.load(Ordering::Acquire)!=1{return Err(())}
+            let mut q=s.state.lock().unwrap();
+            if !q.live||q.count!=0||q.peak!=0||q.admitted!=[0;3]||q.refused!=[0;3]||q.ready.iter().any(|v|!v.is_empty()){return Err(())}
+            if s.priority||s.sparse_enabled||s.echo_enabled||q.middle_fair.is_some()||q.local_admission.is_some(){return Ok(None)}
+            let middle=q.middle_admission.is_some();
+            let pair=channel_with_bulk_pressure_options(s.capacity,if middle{middle_meta}else{plain_meta},false,s.elastic_extra,false,false,false,middle,false,true);
+            q.live=false;q.cold_replaced=true;Ok(Some(pair))
+        }
+        pub(crate) fn bulk_pressure_discard_cold(&self,rx:&WorkRx<T>){
+            if let (Self::Work(s),WorkRx::Work(r))=(self,rx){
+                if s.bulk_pressure&&Arc::ptr_eq(s,r)&&Arc::strong_count(s)==2&&s.senders.load(Ordering::Acquire)==1{
+                    let mut q=s.state.lock().unwrap();
+                    if q.count==0&&q.peak==0&&q.admitted==[0;3]&&q.refused==[0;3]{q.live=false;q.cold_replaced=true;}
+                }
+            }
+        }
         pub(crate) fn is_work(&self)->bool{matches!(self,Self::Work(_))}
         pub(crate) fn source_meta(&self,ip:&[u8],bytes:usize)->WorkMeta{
             let mut meta=if matches!(self,Self::Work(s) if s.echo_enabled){WorkMeta::h3247_source(ip)}else if matches!(self,Self::Work(s) if s.priority||s.sparse_enabled){WorkMeta::h3218_source(ip)}else{WorkMeta::source(ip)};
+            if self.bulk_pressure_enabled(){meta=meta.h3288_pressure_meta(ip);}
             meta.cost=1+bytes.div_ceil(1024);meta
         }
         pub(crate) fn offer(&self,meta:WorkMeta,make:impl FnOnce()->T)->Result<(),OfferError>{
@@ -656,6 +779,11 @@ pub(crate) mod mailbox{
         }}
     }
     impl<T> WorkRx<T>{
+        pub(crate) fn bulk_pressure_snapshot(&self,now_ns:u64)->Option<BulkPressureSnapshot>{
+            let Self::Work(s)=self else{return None};if !s.bulk_pressure{return None}
+            let mut q=s.state.lock().unwrap();let elastic=q.ready[2].len();let base=q.count.saturating_sub(elastic.min(s.elastic_extra));
+            Some(q.bulk_pressure.as_mut()?.snapshot(now_ns,base,s.capacity,elastic))
+        }
         // Scheduling hint only: the queue lock remains the admission and
         // dequeue authority. No extra lock on the uncontended TCP path.
         pub(crate) fn elastic_ready(&self)->bool{match self{
@@ -712,7 +840,8 @@ pub(crate) mod mailbox{
     }
     impl<T> Drop for WorkRx<T>{
         fn drop(&mut self){if let Self::Work(s)=self{
-            let mut q=s.state.lock().unwrap();q.live=false;
+            let mut q=s.state.lock().unwrap();q.live=false;if q.cold_replaced{return}
+            if let Some(p)=q.bulk_pressure.as_ref(){eprintln!("H3288_BULK_PRESSURE_STOP activations={} qualified_windows={} sparse_offered={} sparse_served={} sparse_refused={} sparse_evicted={} unknown_candidates={}",p.activations,p.qualified_windows,p.totals[0],p.totals[1],p.totals[2],p.totals[3],p.unknown_candidates);}
             eprintln!("WBD_M0_WORK_CREDIT_STOP capacity={} peak={} admitted={:?} served={:?} refused={:?} udp_evicted={} pending={} work={:?}",
                 s.capacity+s.elastic_extra,q.peak,q.admitted,q.served,q.refused,q.evicted,q.count,q.turn.work());
             if let Some(sparse)=q.sparse.take(){
@@ -899,6 +1028,42 @@ pub(crate) mod mailbox{
             ip
         }
         fn h3221_meta(p:&Vec<u8>)->WorkMeta{WorkMeta::h3218_source(p)}
+        #[test]
+        fn h3288_bulk_witness_preserves_original_admission_and_no_cold_rebuild_after_work(){
+            let (t,r)=channel_with_middle_admission(64,h3221_meta,32,true);
+            let clone=t.clone();assert!(t.bulk_pressure_cold(&r,h3221_meta,h3221_meta).is_err());drop(clone);
+            let (ct,cr)=t.bulk_pressure_cold(&r,h3221_meta,h3221_meta).unwrap().unwrap();
+            let (ot,orr)=channel_with_middle_admission(64,h3221_meta,32,true);
+            assert!(ct.bulk_pressure_enabled());assert!(orr.bulk_pressure_snapshot(0).is_none());
+            assert!(cr.bulk_pressure_snapshot(0).is_some());
+            for n in 0..100{
+                let p=h3221_packet(if n%10==0{9}else{1},n,if n%10==0{64}else{1200});
+                assert_eq!(ct.try_send(p.clone()).is_ok(),ot.try_send(p).is_ok());
+            }
+            assert_eq!(cr.queued_work(),orr.queued_work());
+            while let Ok(p)=cr.try_recv(){assert_eq!(p,orr.try_recv().unwrap());}
+            assert!(orr.try_recv().is_err());
+            let (used_t,used_r)=channel(64,h3221_meta);used_t.try_send(h3221_packet(1,0,64)).unwrap();
+            assert!(used_t.bulk_pressure_cold(&used_r,h3221_meta,h3221_meta).is_err());
+        }
+        #[test]
+        fn h3288_bulk_witness_uses_offer_cadence_not_queue_occupancy(){
+            let (t,r)=channel_with_bulk_pressure_options(64,h3221_meta,false,0,false,false,false,false,false,true);
+            let first=r.bulk_pressure_snapshot(0).unwrap();assert!(!first.pressure_active);
+            for n in 0..40{t.try_send(h3221_packet(1,n,1200)).unwrap();}
+            let mut high_small=0u64;
+            for window in 1..=3{
+                // Real offered voice, even refused, and a same-sized high
+                // PPS flow. Never drain this queue; low-rate demand must
+                // still qualify and actual full queue must remain unchanged.
+                for n in 0..5{let _=t.try_send(h3221_packet(9,n,64));}
+                for n in 0..200{let _=t.try_send(h3221_packet(10,n,64));high_small+=1;}
+                let s=r.bulk_pressure_snapshot(window*100_000_000).unwrap();
+                assert!(s.pressure_active);assert!(s.base_peak_since_snapshot>=40);
+                if window==1{assert!(!s.sparse_demand);}else{assert!(s.sparse_demand);assert_eq!(s.sparse_offered,(window-1)*5);}
+                assert!(s.sparse_offered<high_small);
+            }
+        }
         fn h3221_state(r:&WorkRx<Vec<u8>>)->(u64,u64,u64,usize,bool){
             let WorkRx::Work(owner)=r else{panic!("expected classified mailbox")};
             let state=owner.state.lock().unwrap();
