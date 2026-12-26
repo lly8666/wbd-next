@@ -17,6 +17,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import threading
 
 import m0_outer_stress as work
 import m0_udp_up_capacity as bulk
@@ -35,6 +36,8 @@ APP = ("198.18.77.2", "198.18.77.3")
 RANKS = (("high", "low"), ("normal", "normal"), ("low", "high"))
 PRIORITY = {"normal": 0, "low": 1, "high": 2}
 SECONDS = 24
+DIRECTION = os.environ.get('H3287_QOS_DIRECTION','down')
+assert DIRECTION in ('up','down')
 TCP_OFFER_MBPS = 20
 UDP_OFFER = {"raw": 80_000_000, "l4": 360_000_000}
 BULK_PORT = 45931
@@ -53,7 +56,7 @@ def offered(profile, carrier):
     if profile == "no-contest":
         return 4, 8_000_000, 128
     assert profile == "scheduler"
-    return 40, 120_000_000, 128
+    return int(os.environ.get('H3287_SCHED_TCP_MBPS','40')), int(os.environ.get('H3287_SCHED_UDP_MBPS','120'))*1_000_000, 128
 
 
 @contextmanager
@@ -154,17 +157,18 @@ def child(role, kind, local, remote, gate, token, carrier, profile):
     tcp_mbps, udp_bps, probe_bytes = offered(profile, carrier)
     if kind == "mix":
         work.SECONDS, work.RATE_MBPS = SECONDS, tcp_mbps
-        work.endpoint(role, "down", local, remote, APP_GATEWAY, gate, token, str(probe_bytes))
+        work.endpoint(role, DIRECTION, local, remote, APP_GATEWAY, gate, token, str(probe_bytes))
         return
     assert kind == "load"
     # A separate socket/process gives the UDP bulk generator and small
     # kernel probes separate queues and permits independent loss accounting.
     bulk.PORT = BULK_PORT
     bulk.PADDING = hashlib.shake_256(bytes.fromhex(token)).digest(bulk.SIZE-8)
-    tx = role == "server"
-    report = bulk.routed_upload("sender" if tx else "receiver", local, APP_GATEWAY if tx else remote,
+    tx = role == ("server" if DIRECTION=="down" else "client")
+    other = APP_GATEWAY if role=="server" else remote
+    report = bulk.routed_upload("sender" if tx else "receiver", local, other,
                                 token, lambda: work.gate_start(Path(gate)),
-                                seconds=SECONDS, rate_bps=udp_bps, tail_s=8, down=True)
+                                seconds=SECONDS, rate_bps=udp_bps, tail_s=8, down=DIRECTION=="down")
     print(json.dumps(report), flush=True)
 
 
@@ -172,7 +176,7 @@ def run_apps(out, carrier, leases, before, row, profile="contention", clients=tu
     assert len(leases) == len(clients) == len(row["ranks"])
     tcp_mbps, udp_bps, udp_probe_bytes = offered(profile, carrier)
     work.SECONDS, work.RATE_MBPS = SECONDS, tcp_mbps
-    row["offer"] = {"profile": profile, "seconds": SECONDS, "tcp_mbps_each": tcp_mbps, "udp_bulk_mbps_each": udp_bps/1e6,
+    row["offer"] = {"direction": DIRECTION, "profile": profile, "seconds": SECONDS, "tcp_mbps_each": tcp_mbps, "udp_bulk_mbps_each": udp_bps/1e6,
                     "ipv4_udp_probe_bytes_including_headers": 20+8+udp_probe_bytes,
                     "ipv4_udp_bulk_bytes_including_headers": 20+8+bulk.SIZE}
     gate = out/"go"
@@ -192,7 +196,7 @@ def run_apps(out, carrier, leases, before, row, profile="contention", clients=tu
 
     try:
         for i in range(len(leases)):
-            for kind, marker in (("mix", "OUTER_STRESS_BOUND"), ("load", "UDP_ROUTED_SENDER_BOUND")):
+            for kind, marker in (("mix", "OUTER_STRESS_BOUND"), ("load", "UDP_ROUTED_SENDER_BOUND" if DIRECTION=="down" else "UDP_ROUTED_RECEIVER_BOUND")):
                 p = launch(i, "server", kind)
                 work.ready(p, p.fixture_log, marker)
         for i in range(len(leases)):
@@ -206,23 +210,38 @@ def run_apps(out, carrier, leases, before, row, profile="contention", clients=tu
             epoch = time.time_ns()+750_000_000
             pending.write_text(str(epoch))
             pending.replace(gate)
-            limit = time.monotonic()+SECONDS+90
-            for p in actors.values():
-                p.wait(timeout=max(1, limit-time.monotonic()))
-            row["cpu_after"] = before()
+            # Observable CPU headroom without hot product probes. Monitor the
+            # actual same-process endpoints and hosted per-core occupancy.
+            monitor_stop=threading.Event();samples=[];start_mono=time.monotonic()
+            def watch():
+                while not monitor_stop.is_set():
+                    try:
+                        cores={v[0]:list(map(int,v[1:9])) for l in Path("/proc/stat").read_text().splitlines() if re.match(r"^cpu\d+ ",l) for v in [l.split()]}
+                        samples.append(dict(t=time.monotonic()-start_mono,host=cores,product=before()))
+                    except (FileNotFoundError,ProcessLookupError):pass
+                    monitor_stop.wait(1)
+            monitor=threading.Thread(target=watch,daemon=True);monitor.start()
+            try:
+                limit = time.monotonic()+SECONDS+90
+                for p in actors.values():
+                    p.wait(timeout=max(1, limit-time.monotonic()))
+                row["cpu_after"] = before()
+            finally:
+                monitor_stop.set();monitor.join(3)
+                save(out/"cpu-samples.json",samples)
         assert all(p.returncode == 0 for p in actors.values()), {str(k): p.returncode for k,p in actors.items()}
         row["clients"] = []
         endpoints = {k: last_json(p) for k,p in actors.items()}
         for i in range(len(leases)):
             c, s = (endpoints[i,role,"mix"] for role in ("client","server"))
             assert all(w["gate"]["epoch_ns"] == epoch and abs(w["gate"]["release_skew_ms"]) <= 500 for w in (c,s))
-            mix = {"direction": "down", "profile": "clean"}
+            mix = {"direction": DIRECTION, "profile": "clean"}
             work.summarize(mix,c,s)
             assert mix["tcp"]["exact_hash_and_eof"], mix
-            source, sink = (endpoints[i,role,"load"] for role in ("server","client"))
+            source, sink = (endpoints[i,role,"load"] for role in (("server","client") if DIRECTION=="down" else ("client","server")))
             assert not source["error"] and 0 < sink["received"] <= source["sent"] and sink["max_seq"] < source["sent"]
             assert not any(sink[k] for k in ("bad","outside","duplicates")), sink
-            assert source["locator"]["peer"][0] == APP_GATEWAY and sink["locator"]["peer"][0] == clients[i][1]
+            assert (source["locator"]["peer"][0],sink["locator"]["peer"][0]) == ((APP_GATEWAY,clients[i][1]) if DIRECTION=="down" else (clients[i][1],APP_GATEWAY))
             row["clients"].append({"slot": i, "rank": row["ranks"][i], "lease": leases[i],
                                     "tcp": mix["tcp"], "udp_rtt": mix["udp"],
                                     "bulk": {"sent": source["sent"], "received": sink["received"],
@@ -412,7 +431,7 @@ def qualify(summary):
 
 
 def main(carrier):
-    assert carrier in UDP_OFFER and platform.machine()=="x86_64"
+    assert carrier in UDP_OFFER and platform.machine() in ("x86_64","aarch64") and DIRECTION=="down"
     assert os.environ.get("GITHUB_ACTIONS")=="true" and os.environ.get("RUNNER_ENVIRONMENT")=="github-hosted"
     # The shared receipt oracle and its child actors must use the same
     # bounded work window, not the original H3010 60-second default.
@@ -434,6 +453,7 @@ def main(carrier):
     control = os.environ.get("WBD_LIVE_QOS_NO_CONTEST") == "1"
     assert not only_control or control
     if control:
+        if not only_control:concepts.append((("normal", "normal"), "no-contest"))
         concepts.append((("high", "low"), "no-contest"))
     try:
         for i,(ranks,profile) in enumerate(concepts):
