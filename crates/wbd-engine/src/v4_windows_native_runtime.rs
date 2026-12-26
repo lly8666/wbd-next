@@ -37,7 +37,7 @@ use wbd_platform::ipv4_tcp::{SackRange32 as WireSack,PacketPersona};
  mod rotation;
  #[path="v4_windows_health_tx.rs"]
  pub(super) mod health_tx;
- use self::health_tx::{carrier_wait_ms,HealthPriorityProgress,PriorityOutcome};
+ use self::health_tx::{carrier_wait_ms,finish_same_generation,HealthPriorityProgress,PriorityOutcome};
 
  // std::thread::Builder::name is only a Rust thread name on some
  // Windows runtimes. Expose the actual OS thread description once so that
@@ -1570,8 +1570,8 @@ fn stage_sources(
                          }
                          continue
                      }
-                     if m.health.peer_retired() || m.retire_notice_sent ||
-                         m.retire_notice_attempts>=3{
+                     if finish_same_generation(m.health.peer_retired(),m.retire_notice_sent,
+                         m.health.unhealthy(now),m.retire_notice_attempts){
                          return Err(log_health_terminal(m,now))
                      }
                      m.retire_notice_due=true;
