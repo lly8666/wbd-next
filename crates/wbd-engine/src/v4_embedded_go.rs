@@ -6134,10 +6134,10 @@ pub extern "C" fn wbd_m0_embedded_go_shared_tun_bind(
     let middle_fair=e.server_side&&cfg!(target_os="linux")&&std::env::var_os("WBD_H3180_FLOW_FAIR").as_deref()==Some(std::ffi::OsStr::new("1"))&&std::env::var_os("WBD_H3174_SHARDS").as_deref()==Some(std::ffi::OsStr::new("1"))&&server_cpu::owner_split_mode_is("A");
     let elastic_extra=h3206_shared_elastic_reserve(true);
     let priority=!e.server_side&&std::env::var_os("WBD_H3218_UPLINK_PRIORITY").as_deref()==Some(std::ffi::OsStr::new("1"));
-    // H3226: exact lazy occupancy, selected only for Linux Normal clients.
-    // Android/Game remain explicit opt-in pending their full runtime scope;
+    // H3226: exact lazy occupancy, selected for Linux/Android Normal clients.
+    // Game remains explicit opt-in;
     // explicit zero (or another non-1 value) restores the old admission.
-    let sparse=!e.server_side&&std::env::var_os("WBD_H3221_SPARSE_UDP_ADMISSION").map_or(cfg!(target_os="linux"),|v|v==std::ffi::OsStr::new("1"));
+    let sparse=!e.server_side&&std::env::var_os("WBD_H3221_SPARSE_UDP_ADMISSION").map_or(cfg!(any(target_os="linux",target_os="android")),|v|v==std::ffi::OsStr::new("1"));
     let (sender,receiver)=if priority||sparse{
         if priority{eprintln!("H3218_UPLINK_SHARED_PRIORITY_START carrier=normal role=client");}
         if sparse{eprintln!("H3221_SPARSE_UDP_ADMISSION_START carrier=normal role=client");}
