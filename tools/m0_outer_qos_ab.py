@@ -33,7 +33,8 @@ def compare(arms):
         for d in (fair, strict))
     transmitter = "client" if strict["offer"].get("direction")=="up" else "server"
     observed = strict["owners"][transmitter]["reordered_turns"] > 0
-    assert all(fair["owners"][role]["reordered_turns"]==0 for role in ("client","server"))
+    # Flow-fair itself legitimately reorders eligible heads by byte offset.
+    assert all(not fair["owners"][role]["small"] and strict["owners"][role]["small"] for role in ("client","server"))
     return {"status": ("STRICT_REORDER_OBSERVED" if observed and qualified else
                        "MEASURED_OFFER_LIMITED" if not qualified else "MEASURED_NO_STRICT_REORDER"),
             "strict_reordered_real_transmitter_ready_turn": observed, "transmitter":transmitter, "comparable_offer": qualified,
