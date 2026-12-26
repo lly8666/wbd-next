@@ -4676,6 +4676,10 @@ fn ingress_work_meta_middle_fair(p:&OriginalTunIngress)->WorkMeta{
         WorkMeta::packet(WorkClass::Middle,bytes.len(),crate::v4_ingress_fair::flow_key(bytes))
     }else{ingress_work_meta(p)}
 }
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+fn ingress_work_meta_middle_admission(p:&OriginalTunIngress)->WorkMeta{
+    if let OriginalTunIngress::MiddleTcp(bytes,_)=p{WorkMeta::h3271_middle(bytes)}else{ingress_work_meta(p)}
+}
 // PLAN028 real Linux process TUN ingress: exactly ONE kernel reader in this
 // process, independent of every session's duplicated Rust TUN *writer*.
 // Only original-Go verified AUTO /32 owners may bind: on server route
@@ -6290,7 +6294,22 @@ pub extern "C" fn wbd_m0_embedded_go_shared_tun_bind(
             .iter().any(|key|std::env::var_os(key).as_deref()==Some(std::ffi::OsStr::new("1")))&&
         crate::v4_uplink_wire_budget::linux_relay_configured_rate().is_none();
     if echo_requested&&!echo{eprintln!("H3247_ECHO_READY_EXCLUDED role={} carrier=normal",if e.server_side{"server"}else{"client"});}
-    let (sender,receiver)=if echo{
+    // H3271 experiment is solely original Normal Linux server, shared
+    // authenticated Middle FIFO. Preserve original A4 owner and all credits.
+    let middle_admission_requested=e.server_side&&std::env::var_os("WBD_H3271_MIDDLE_ADMISSION").as_deref()==Some(std::ffi::OsStr::new("1"));
+    let middle_witness_requested=if e.server_side{std::env::var("WBD_H3271_MIDDLE_WITNESS_PORT").ok().and_then(|p|p.parse::<u16>().ok()).filter(|p|*p!=0)}else{None};
+    let middle_scope=e.server_side&&cfg!(target_os="linux")&&!echo&&!priority&&!sparse&&!middle_fair&&!h2836_split_ingress()&&
+        std::env::var_os("WBD_M0_DUAL_RUST_TCP").as_deref()==Some(std::ffi::OsStr::new("1"))&&
+        !["WBD_H3174_SHARDS","WBD_H3180_FLOW_FAIR","WBD_H3218_UPLINK_PRIORITY","WBD_M0_ARCH_L1","WBD_M0_ARCH_L3"]
+            .iter().any(|key|std::env::var_os(key).as_deref()==Some(std::ffi::OsStr::new("1")));
+    let middle_admission=middle_scope&&middle_admission_requested;
+    let middle_witness=if middle_scope{middle_witness_requested}else{None};
+    if !middle_scope&&(middle_admission_requested||middle_witness_requested.is_some()){eprintln!("H3271_MIDDLE_EXCLUDED role=server carrier=normal");}
+    let (sender,receiver)=if middle_admission||middle_witness.is_some(){
+        if middle_admission{eprintln!("H3271_MIDDLE_ADMISSION_START carrier=normal role=server margin=32 represented=8");}
+        if let Some(port)=middle_witness{eprintln!("H3271_MIDDLE_WITNESS_START carrier=normal role=server port={port}");}
+        work_mailbox::channel_with_middle_admission(inbox_slots,ingress_work_meta_middle_admission,elastic_extra,middle_admission,middle_witness)
+    }else if echo{
         eprintln!("H3247_ECHO_READY_START carrier=normal role={}",if e.server_side{"server"}else{"client"});
         if sparse{eprintln!("H3221_SPARSE_UDP_ADMISSION_START carrier=normal role=client");}
         work_mailbox::channel_with_echo_ready(inbox_slots,ingress_work_meta_echo_ready,false,elastic_extra,false,sparse,true)
