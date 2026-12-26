@@ -254,6 +254,14 @@ impl FrozenRecordHandle for FrozenRecord {
      pub fn capacity(&self) -> usize { self.slots.len() }
      pub fn peak_loaned(&self) -> usize { self.peak_loaned }
      pub fn charged_bytes(&self) -> usize { self.charged_bytes }
+     /// Producer-local preflight for a bounded source quantum. No loan is
+     /// created: returns can only increase this credit before allocation.
+     #[cfg(any(target_os="windows",test))]
+     pub(crate) fn source_credit(&mut self, limit:usize)->usize {
+         if self.stopping {return 0}
+         if self.free.len()<limit {self.drain_returns_bounded(64);}
+         self.free.len().min(limit)
+     }
      pub fn allocate(&mut self) -> Result<UniqueBuffer, BufferContractError> {
          self.allocate_preserving(0)
      }

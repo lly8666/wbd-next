@@ -182,6 +182,20 @@ impl GameTx {
             for &slot in &dropped[..count]{self.release(slot);}
         }
     }
+    // Non-staggered Game has no eviction contract. Guarantee a new job
+    // and at least one qualified lane can fit every frame of this quantum.
+    // Other lanes preserve their original independent copy admission.
+    #[cfg(any(target_os="windows",test))]
+    pub(crate) fn fresh_source_credit(&self,limit:usize,max_bytes:usize,max_wire:usize)->usize{
+        if self.stopped||max_bytes==0||max_wire==0{return 0}
+        if self.staggered{return limit}
+        let lanes=self.lanes.iter().filter(|l|l.active&&l.info.mss>=max_wire)
+            .map(|l|self.limits.lane_slots.saturating_sub(l.q.len())
+                .min(self.limits.lane_bytes.saturating_sub(l.bytes)/max_wire))
+            .max().unwrap_or(0);
+        limit.min(self.free.len()).min(self.limits.logical_bytes.saturating_sub(self.used)/max_bytes)
+            .min(lanes)
+    }
     pub fn in_use(&self)->(usize,usize){
         (self.limits.jobs-self.free.len(),self.used)
     }

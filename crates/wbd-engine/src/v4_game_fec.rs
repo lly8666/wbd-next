@@ -34,6 +34,8 @@ pub(crate) struct GameFecCounters{
     pub rx_native_decodes:u64,pub rx_scalar_decodes:u64,
     pub rx_late_complete_repair_skips:u64,
     pub pressure_turns:u64,pub pressure_reserved_sources:u64,
+    // Cold Stop diagnosis; increment only on an actual offer failure.
+    pub source_arena_refused:u64,pub source_owner_refused:u64,pub source_submit_refused:u64,
 }
 struct Flight{
     job:ParityJob,prepared:StagedParity,copied:u8,
@@ -100,6 +102,10 @@ impl GameFecTx{
         }
         allowed
     }
+    #[cfg(any(target_os="windows",test))]
+    pub(crate) fn available_source_credit(&mut self,limit:usize)->usize{
+        self.source_arena.source_credit(limit)
+    }
     pub(crate) fn max_original(&self)->usize{
         self.budget.saturating_sub(14)
     }
@@ -141,7 +147,10 @@ impl GameFecTx{
         if frame.is_empty()||frame.len()>self.max_original(){
             return Err(GameError::Invalid)
         }
-        let mut slab=self.source_arena.allocate().map_err(|_|GameError::Capacity)?;
+        let mut slab=match self.source_arena.allocate(){
+            Ok(s)=>s,
+            Err(_)=>{self.counters.source_arena_refused+=1;return Err(GameError::Capacity)}
+        };
         slab.writable()[..frame.len()].copy_from_slice(frame);
         let mut ready=None;
         let mut bad=None;
@@ -158,13 +167,17 @@ impl GameFecTx{
                 Err(e)=>{bad=Some(e);false},
             }
         }).map_err(|(e,_)|{
+            self.counters.source_owner_refused+=1;
             match e{
                 crate::runtime::fec2_owner::FecError::Stopped=>GameError::Stopped,
                 crate::runtime::fec2_owner::FecError::Exhausted=>GameError::Capacity,
                 _=>GameError::Invalid
             }
         })?;
-        if !accepted.source_enqueued {self.counters.failed+=1;}
+        if !accepted.source_enqueued {
+            self.counters.failed+=1;
+            self.counters.source_submit_refused+=1;
+        }
         let Some(id)=ready else{return Err(bad.unwrap_or(GameError::Capacity))};
         self.counters.source_offered+=1;
         Ok(id)
@@ -424,4 +437,30 @@ fn h3147_game_all_profiles_graded_pressure_is_local_and_bounded(){
             assert_eq!(rx.rx.capacity_report().active_limit,896);
         }
     }
+}
+
+#[cfg(test)]
+#[test]
+fn h3289_win_game_source_seat_zero_does_not_block_repair_due(){
+    let scope=VerifiedReceiveEpoch{generation:9,epoch:[9;16],negotiated_features:7,direction_s2c:true};
+    let mut tx=GameFecTx::new(6,scope,1353,2,2).unwrap();
+    let mut id=0u64;
+    let mut submit=|_:&[u8]|{id+=1;Ok(LogicalPacketId(id))};
+    // Two open groups, full under depth2, with real pending parity.
+    for i in 0..32{
+        tx.offer(&[7;1200],MonoNs(i*10_000),&mut submit).unwrap();
+    }
+    let mut held=Vec::new();
+    while let Ok(slab)=tx.source_arena.allocate(){held.push(slab);}
+    assert_eq!(tx.available_source_credit(16),0);
+    assert_eq!(tx.counters.source_offered,32);
+    assert!(tx.next_due_ns(MonoNs(320_000)).is_some());
+    // No new source consumed; existing parity still gets a bounded quantum.
+    assert!(tx.poll(MonoNs(320_000),false,&mut submit).unwrap()>0);
+    let returned=held.pop().unwrap();
+    drop(returned);
+    assert_eq!(tx.available_source_credit(1),1);
+    assert_eq!(tx.counters.source_arena_refused,0);
+    assert!(tx.offer(&[8;1200],MonoNs(330_000),&mut submit).is_ok());
+    assert_eq!(tx.counters.source_offered,33);
 }

@@ -980,6 +980,16 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
         };
         #[cfg(not(feature="winxdp_native_trial"))]
         let (carrier_credit,completion)=(32,None::<usize>);
+        // A zero FEC source seat must not spin on a Wintun event whose
+        // head cannot be consumed. The original due/receipt turn above
+        // may have released seats without emitting rows: recheck before park.
+        let source_blocked=if cfg.fec==1&&source_limit==0&&carrier_credit>0{
+            let available=match group.lock(){
+                Ok(mut g)=>game::native_game_source_credit(&mut g),Err(_)=>return BAD_STAGE
+            };
+            if available>0{continue}
+            true
+        }else{false};
         let timeout={
             let group=match group.lock(){Ok(g)=>g,Err(_)=>return BAD_STAGE};
             let (now,due)=game::native_game_wait_deadline(&group);
@@ -1014,7 +1024,7 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
         // + <=16 Direct UDP socket FD_READ handles (<64 WAIT_ANY).
         let mut handles=vec![stop.handle(),wake.handle()];
         if let Some(event)=completion{handles.push(event);}
-        else if tcp.can_accept(){handles.push(tun.event());}
+        else if !source_blocked&&tcp.can_accept(){handles.push(tun.event());}
         let base=handles.len();
         let mut tcp_count=0usize;
         let mut udp_count=0usize;
