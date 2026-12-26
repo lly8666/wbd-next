@@ -671,7 +671,7 @@ jobs:
           # Direct ordinary-app sockets. No physical rate shaping, and no
           # experimental native wire budget, GSO, or relay fast-path override.
           env -u WBD_H3257_OFF_PARTIAL_REOBSERVE -u WBD_H3247_ECHO_READY -u WBD_H3188_ELASTIC_RESERVE -u WBD_M0_ACK_PROBE -u WBD_H3221_SPARSE_UDP_ADMISSION -u WBD_H3227_UPLINK_WIRE_MBIT -u WBD_H3220_UPLINK_WIRE_MBIT \
-            python3 -u tools/m0_android_root_fixture.py --business normal4 --business normal-fixed4 --business normal-auto4 --business game4-fixed4 --medium wifi --classic-wifi --android-api 36 --android-native android-root-native --linux-native linux-peer --out result
+            GITHUB_SHA="$PRODUCT_SOURCE" python3 -u tools/m0_android_root_fixture.py --business normal4 --business normal-fixed4 --business normal-auto4 --business game4-fixed4 --medium wifi --classic-wifi --android-api 36 --android-native android-root-native --linux-native linux-peer --out result
           for ev in result/*/h3246-*/h3285-health-events.json; do
             if [[ "$ev" == *normal-fixed4-up-default* ]]; then python3 "$RUNNER_TEMP/h3285_health_gate.py" android "$ev" required; else python3 "$RUNNER_TEMP/h3285_health_gate.py" android "$ev"; fi
           done
