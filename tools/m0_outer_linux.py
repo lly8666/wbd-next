@@ -86,7 +86,7 @@ def session(out, keydir, mode, version, row):
         flags += ["--fec-profile", "6"]
     stress = os.environ.get("WBD_OUTER_STRESS")
     qos_workload = os.environ.get("WBD_OUTER_QOS_WORKLOAD")
-    outer = 1280 if mode == "fixed" and not stress and qos_workload != "starvation" else 1460
+    outer = 1280 if mode == "fixed" and not stress and not qos_workload else 1460
     if outer != 1460:
         flags += ["--outer-mtu", str(outer)]
     expected = inner_mtu(mode, version, outer)
@@ -112,7 +112,7 @@ def session(out, keydir, mode, version, row):
     qos_pair = qos_workload in ("1", "starvation")
     if qos_pair:
         assert qos is not None and version == 6 and not stress and not default_server
-        assert mode in (("normal", "fixed") if qos_workload == "starvation" else ("normal",))
+        assert mode in (("normal", "fixed") if qos_workload == "starvation" else ("normal","fixed","game2","game2-fec","game4","game4-fec"))
     if qos is not None:
         row["qos_requested"] = qos
     cmd = ["env", "LD_LIBRARY_PATH="+str(ROOT)]
