@@ -58,7 +58,7 @@ def run(root):
     proof=[]
     for x in replacements:
         f=x["fields"]
-        if not all(k in f for k in ("old_fd","new_fd","generation","old_outq","new_outq")):continue
+        if f.get("result")!="reopened" or f.get("old_fence")!="drained" or not all(k in f for k in ("old_fd","new_fd","generation","old_outq","new_outq")):continue
         def asint(v):
             m=re.search(r"-?\d+",v);return int(m.group()) if m else -1
         old,new=asint(f["old_outq"]),asint(f["new_outq"])
@@ -73,6 +73,8 @@ def run(root):
             if old-new and new-old and any(z0["owned_raw"][k]["tx_bytes"]>0 for k in old-new):
                 changed.append(dict(before=z0,after=z1));break
     state="actual_recovered" if proof else "not_triggered" if not detected else "trigger_or_copy_unproven"
+    stop_rows=[kv(l) for l in logs["client"].splitlines() if "H3285_RAW_STALL_RECOVERY_STOP " in l and "role=client" in l]
+    guards["recovery_stop_counter_consistent"]=bool(stop_rows) and all(0<=int(z.get("reopened","-1"))<=int(z.get("attempts","-1"))<=3 for z in stop_rows) and sum(int(z["reopened"]) for z in stop_rows)==sum(x["fields"].get("result")=="reopened" for x in replacements)
     guards["actual_safe_fd_recovery"]=state=="actual_recovered"
     linked_changes=[y for y in changed if any(y["before"]["t"]-2<=p["replacement"]["t"]<=y["after"]["t"]+2 for p in proof)]
     guards["independent_raw_inode_transition"]=bool(linked_changes) if proof else False
@@ -85,7 +87,7 @@ def run(root):
     # is the recovery reproducer, so no trigger is unqualified mechanism.
     required=[v for k,v in guards.items() if k not in ("actual_safe_fd_recovery","independent_raw_inode_transition")]
     qualified=all(required) and ((bool(proof) and bool(linked_changes)) or (profile=="normal4" and state=="not_triggered"))
-    out=dict(recovery_state=state,recovery_proofs=proof,raw_inode_transitions=changed,linked_raw_inode_transitions=linked_changes,qualification=qualified,business=business,guards=guards,health=h["directions"],raw_events=raw_events,raw_snapshots=snapshots,terminal=terminal,stop=stop)
+    out=dict(recovery_state=state,recovery_proofs=proof,raw_inode_transitions=changed,linked_raw_inode_transitions=linked_changes,qualification=qualified,recovery_stop=stop_rows,business=business,guards=guards,health=h["directions"],raw_events=raw_events,raw_snapshots=snapshots,terminal=terminal,stop=stop)
     (root/"h3285-recovery-verdict.json").write_text(json.dumps(out,indent=2)+"\n")
     print("H3285_ANDROID_RECOVERY_BUSINESS "+json.dumps({"business":{k:v for k,v in business.items() if k!="receiver_bytes_per_second"},"guards":guards,"recovery_state":state,"actual_recovered_events":len(proof),"inode_changes":len(changed),"qualification":qualified}),flush=True)
     assert qualified,"recovery/business actual qualification failed"
