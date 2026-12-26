@@ -1,0 +1,269 @@
+//! H3281: actual authenticated Linux server lease-local /32 kernel route MTU.
+//! Cold lifecycle only; no device/global MTU or per-packet subprocess.
+//! Never use route replace: add exclusive, verify exact own tuple, then
+//! remove the previous exact route. Existing foreign /32 routes fail closed.
+use std::{collections::HashMap,io,net::Ipv4Addr,process::Command};
+// Private numeric route protocol marker; not a BGP/OSPF built-in.
+const PROTO:u32=242;
+#[derive(Clone,Copy,Debug,Eq,PartialEq)]
+struct Owned{generation:u32,mtu:u16,metric:u32}
+trait Ops{
+    fn list(&self,ip:[u8;4])->io::Result<Vec<String>>;
+    fn add(&self,ip:[u8;4],r:Owned)->io::Result<()>;
+    fn del(&self,ip:[u8;4],r:Owned)->io::Result<()>;
+    fn matches(&self,line:&str,ip:[u8;4],r:Owned)->bool;
+}
+fn err(msg:&str)->io::Error{io::Error::new(io::ErrorKind::Other,msg)}
+fn dst(ip:[u8;4])->String{format!("{}/32",Ipv4Addr::from(ip))}
+struct Kernel{dev:String,ifindex:u32}
+impl Kernel{
+    fn new(dev:&str)->io::Result<Self>{
+        // ScopedTunSink already owns TUNGETIFF; additionally ensure cold
+        // route operations can't target a reused/renamed Linux interface.
+        if dev.is_empty()||dev.len()>15||!dev.bytes().all(|x|x.is_ascii_alphanumeric()||b"_-.".contains(&x)){return Err(err("invalid owned TUN name"))}
+        let ifindex=Self::read_index(dev)?;
+        Ok(Self{dev:dev.to_owned(),ifindex})
+    }
+    fn read_index(dev:&str)->io::Result<u32>{
+        std::fs::read_to_string(format!("/sys/class/net/{dev}/ifindex"))?.trim().parse().map_err(|_|err("owned TUN ifindex"))
+    }
+    fn device_mtu(&self)->io::Result<u16>{
+        self.check()?;
+        std::fs::read_to_string(format!("/sys/class/net/{}/mtu",self.dev))?.trim().parse().map_err(|_|err("owned TUN mtu"))
+    }
+    fn check(&self)->io::Result<()>{
+        if self.ifindex!=0&&Self::read_index(&self.dev)?==self.ifindex{Ok(())}else{Err(err("owned TUN identity changed"))}
+    }
+    fn exec(&self,args:&[&str])->io::Result<String>{
+        self.check()?;
+        let o=Command::new("ip").args(args).output()?;
+        if !o.status.success(){return Err(err("ip route kernel operation failed"))}
+        String::from_utf8(o.stdout).map_err(|_|err("non-UTF8 route readback"))
+    }
+    fn mutate(&self,action:&str,ip:[u8;4],r:Owned)->io::Result<()>{
+        let dest=dst(ip);let proto=PROTO.to_string();let metric=r.metric.to_string();let mtu=r.mtu.to_string();
+        self.exec(&["-4","route",action,&dest,"table","main","dev",&self.dev,
+            "proto",&proto,"scope","link","metric",&metric,"mtu",&mtu]).map(|_|())
+    }
+}
+fn line_matches(line:&str,dev:&str,ip:[u8;4],r:Owned)->bool{
+    let t:Vec<_>=line.split_whitespace().collect();
+    let host=Ipv4Addr::from(ip).to_string();let prefix=dst(ip);
+    if t.first().is_none_or(|v|*v!=host.as_str()&&*v!=prefix.as_str()){return false}
+    // We own precisely a scope-link unicast route with these attrs.
+    // No gateway, nexthop, src, encap, extra metrics or foreign options.
+    let mut seen=[false;5];let mut i=1;
+    while i<t.len(){
+        let Some(value)=t.get(i+1)else{return false};
+        let (slot,ok)=match t[i]{
+            "dev"=>(0,*value==dev),
+            "proto"=>(1,value.parse::<u32>()==Ok(PROTO)),
+            "scope"=>(2,matches!(*value,"link"|"253")),
+            "metric"=>(3,value.parse::<u32>()==Ok(r.metric)),
+            "mtu"=>(4,value.parse::<u16>()==Ok(r.mtu)),
+            _=>return false,
+        };
+        if !ok||seen[slot]{return false}
+        seen[slot]=true;i+=2;
+    }
+    seen.into_iter().all(|x|x)
+}
+impl Ops for Kernel{
+    fn list(&self,ip:[u8;4])->io::Result<Vec<String>>{
+        let d=dst(ip);
+        Ok(self.exec(&["-4","-o","-N","route","show","table","main","exact",&d])?.lines().filter(|s|!s.trim().is_empty()).map(str::to_owned).collect())
+    }
+    fn add(&self,ip:[u8;4],r:Owned)->io::Result<()>{self.mutate("add",ip,r)}
+    fn del(&self,ip:[u8;4],r:Owned)->io::Result<()>{self.mutate("del",ip,r)}
+    fn matches(&self,line:&str,ip:[u8;4],r:Owned)->bool{line_matches(line,&self.dev,ip,r)}
+}
+struct LeaseRoutes<O>{
+    ops:O,base_metric:u32,active:HashMap<[u8;4],Owned>,
+    // A successful add is tracked even if subsequent readback/rollback fails.
+    pending:HashMap<[u8;4],Owned>,
+}
+impl<O:Ops> LeaseRoutes<O>{
+    fn new(ops:O,base_metric:u32)->Self{Self{ops,base_metric,active:HashMap::new(),pending:HashMap::new()}}
+    fn exact(&self,ip:[u8;4],r:Owned,rows:&[String])->bool{rows.iter().any(|l|self.ops.matches(l,ip,r))}
+    fn only(&self,ip:[u8;4],rows:&[String],rs:&[Owned])->bool{
+        rows.len()==rs.len()&&rs.iter().all(|r|self.exact(ip,*r,rows))
+    }
+    // Exact del, no scope-wide delete. If an admin has removed/replaced
+    // the exact owned route, relinquish its identity and leave theirs alone.
+    fn remove_exact(&self,ip:[u8;4],r:Owned)->io::Result<()>{
+        let rows=self.ops.list(ip)?;
+        if !self.exact(ip,r,&rows){return Ok(())}
+        self.ops.del(ip,r)?;
+        if self.exact(ip,r,&self.ops.list(ip)?){return Err(err("owned route remained after delete"))}
+        Ok(())
+    }
+    fn cleanup_pending(&mut self,ip:[u8;4])->io::Result<()>{
+        if let Some(r)=self.pending.get(&ip).copied(){self.remove_exact(ip,r)?;self.pending.remove(&ip);}
+        Ok(())
+    }
+    fn rollback(&mut self,ip:[u8;4],old:Option<Owned>){
+        if self.cleanup_pending(ip).is_err(){return}
+        // Only restore an old route if its prefix is entirely free. Never
+        // overwrite a concurrent external route or claim it as ours.
+        if let Some(r)=old{
+            if let Ok(rows)=self.ops.list(ip){
+                if rows.is_empty(){let _=self.ops.add(ip,r);}
+            }
+        }
+    }
+    fn install(&mut self,ip:[u8;4],generation:u32,mtu:u16)->io::Result<()>{
+        if ip==[0;4]||!Ipv4Addr::from(ip).is_private()||generation==0||!(576..=1500).contains(&mtu){return Err(err("invalid authenticated lease MTU"))}
+        self.cleanup_pending(ip)?;
+        let old=self.active.get(&ip).copied();
+        if old.is_some_and(|r|r.generation>generation){return Err(err("stale lease route generation"))}
+        let rows=self.ops.list(ip)?;
+        let old_present=old.is_some_and(|r|self.only(ip,&rows,&[r]));
+        if !rows.is_empty()&&!old_present{return Err(err("foreign /32 route: not overwritten"))}
+        if let Some(mut r)=old.filter(|r|old_present&&r.mtu==mtu){
+            r.generation=generation;self.active.insert(ip,r);return Ok(())
+        }
+        let metric=old.map_or(self.base_metric,|r|self.base_metric+u32::from(r.metric==self.base_metric));
+        let next=Owned{generation,mtu,metric};
+        self.ops.add(ip,next)?;
+        self.pending.insert(ip,next);
+        let verified=(||->io::Result<()>{
+            let rows=self.ops.list(ip)?;
+            if old_present{
+                let previous=old.expect("checked old route");
+                if !self.only(ip,&rows,&[previous,next]){return Err(err("lease route add readback mismatch"))}
+                self.remove_exact(ip,previous)?;
+            }else if !self.only(ip,&rows,&[next]){return Err(err("lease route initial readback mismatch"))}
+            if !self.only(ip,&self.ops.list(ip)?,&[next]){return Err(err("lease route publication readback mismatch"))}
+            Ok(())
+        })();
+        if let Err(e)=verified{self.rollback(ip,old.filter(|_|old_present));return Err(e)}
+        self.pending.remove(&ip);
+        self.active.insert(ip,next);
+        Ok(())
+    }
+    fn retire(&mut self,ip:[u8;4],generation:u32)->io::Result<()>{
+        if let Some(r)=self.active.get(&ip).copied(){
+            if r.generation==generation{self.remove_exact(ip,r)?;self.active.remove(&ip);}
+        }
+        // Never let a stale Stop remove the replacement (including its pending).
+        if self.pending.get(&ip).is_some_and(|r|r.generation==generation){self.cleanup_pending(ip)?;}
+        Ok(())
+    }
+    fn close(&mut self)->io::Result<()>{
+        for ip in self.pending.keys().copied().collect::<Vec<_>>(){self.cleanup_pending(ip)?;}
+        for (ip,generation) in self.active.iter().map(|(ip,r)|(*ip,r.generation)).collect::<Vec<_>>(){self.retire(ip,generation)?;}
+        Ok(())
+    }
+}
+pub(super) struct KernelLeaseMtu{routes:Option<LeaseRoutes<Kernel>>,router_generation:u32}
+impl KernelLeaseMtu{
+    pub(super) fn new(router_generation:u32)->Self{Self{routes:None,router_generation}}
+    pub(super) fn install(&mut self,dev:&str,ip:[u8;4],generation:u32,mtu:u16)->io::Result<()>{
+        if self.routes.is_none(){
+            let cookie=0x6000_0000|((std::process::id()^self.router_generation.rotate_left(7))&0x0fff_fffe);
+            self.routes=Some(LeaseRoutes::new(Kernel::new(dev)?,cookie));
+        }
+        let routes=self.routes.as_mut().expect("route scope");
+        if routes.ops.dev!=dev{return Err(err("shared TUN scope changed"))}
+        let effective=mtu.min(routes.ops.device_mtu()?);
+        routes.install(ip,generation,effective)?;
+        eprintln!("H3281_LEASE_ROUTE_MTU_PUBLISHED lease={} generation={} mtu={} native_cap={}",Ipv4Addr::from(ip),generation,effective,mtu);
+        Ok(())
+    }
+    pub(super) fn has(&self,ip:[u8;4])->bool{
+        self.routes.as_ref().is_some_and(|r|r.active.contains_key(&ip)||r.pending.contains_key(&ip))
+    }
+    pub(super) fn retire(&mut self,ip:[u8;4],generation:u32)->io::Result<()>{
+        if let Some(routes)=self.routes.as_mut(){routes.retire(ip,generation)?;}
+        Ok(())
+    }
+    pub(super) fn close(&mut self)->io::Result<()>{
+        if let Some(routes)=self.routes.as_mut(){routes.close()?;}
+        Ok(())
+    }
+}
+#[cfg(test)]
+mod tests{
+    use super::*;
+    use std::cell::{RefCell,Cell};
+    #[derive(Default)]
+    struct Fake{rows:RefCell<HashMap<[u8;4],Vec<String>>>,fail_add:Cell<bool>,fail_del:Cell<bool>}
+    fn line(ip:[u8;4],r:Owned)->String{format!("{} dev tun1 proto {} scope link metric {} mtu {}",dst(ip),PROTO,r.metric,r.mtu)}
+    impl Ops for Fake{
+        fn list(&self,ip:[u8;4])->io::Result<Vec<String>>{Ok(self.rows.borrow().get(&ip).cloned().unwrap_or_default())}
+        fn add(&self,ip:[u8;4],r:Owned)->io::Result<()>{
+            if self.fail_add.replace(false){return Err(err("add failed"))}
+            let mut rows=self.rows.borrow_mut();let v=rows.entry(ip).or_default();
+            if v.iter().any(|l|l.contains(&format!("metric {} ",r.metric))){return Err(err("conflict"))}
+            v.push(line(ip,r));Ok(())
+        }
+        fn del(&self,ip:[u8;4],r:Owned)->io::Result<()>{
+            if self.fail_del.replace(false){return Err(err("del failed"))}
+            if let Some(v)=self.rows.borrow_mut().get_mut(&ip){v.retain(|l|!self.matches(l,ip,r));}
+            Ok(())
+        }
+        fn matches(&self,l:&str,ip:[u8;4],r:Owned)->bool{line_matches(l,"tun1",ip,r)}
+    }
+    #[test]
+    fn leases_independent_and_stale_stop_preserves_published_successor(){
+        let a=[10,66,0,2];let b=[10,66,0,3];
+        let mut m=LeaseRoutes::new(Fake::default(),1234);
+        m.install(a,1,1200).unwrap();m.install(b,2,1400).unwrap();
+        m.install(a,3,1250).unwrap();
+        m.retire(a,1).unwrap();
+        assert_eq!(m.active[&a].mtu,1250);assert_eq!(m.active[&b].mtu,1400);
+        assert!(m.install(a,2,1230).is_err());
+        m.install(a,4,1250).unwrap();assert_eq!(m.active[&a].generation,4);
+        m.close().unwrap();assert!(m.ops.list(a).unwrap().is_empty()&&m.ops.list(b).unwrap().is_empty());
+    }
+    #[test]
+    fn foreign_routes_and_failed_transition_are_preserved(){
+        let a=[10,66,0,2];let b=[10,66,0,3];
+        let mut m=LeaseRoutes::new(Fake::default(),1234);
+        let foreign=format!("{} dev ext proto 99 scope link metric 7 mtu 1400",dst(b));
+        m.ops.rows.borrow_mut().insert(b,vec![foreign.clone()]);
+        assert!(m.install(b,2,1320).is_err());assert_eq!(m.ops.list(b).unwrap(),vec![foreign.clone()]);
+        m.install(a,1,1200).unwrap();let old=m.active[&a];
+        m.ops.fail_add.set(true);assert!(m.install(a,3,1250).is_err());
+        assert_eq!(m.ops.list(a).unwrap(),vec![line(a,old)]);
+        m.ops.fail_del.set(true);assert!(m.install(a,3,1250).is_err());
+        assert_eq!(m.ops.list(a).unwrap(),vec![line(a,old)]);
+        assert_eq!(m.active[&a],old);
+        // A foreign replacement is never removed by our old Stop.
+        let replacement=format!("{} dev ext proto 99 scope link metric {} mtu 1300",dst(a),old.metric);
+        m.ops.rows.borrow_mut().insert(a,vec![replacement.clone()]);
+        m.retire(a,1).unwrap();m.close().unwrap();
+        assert_eq!(m.ops.list(a).unwrap(),vec![replacement]);assert_eq!(m.ops.list(b).unwrap(),vec![foreign]);
+    }
+    #[test]
+    #[ignore="requires isolated Linux test netns with owned test device and CAP_NET_ADMIN"]
+    fn real_kernel_routes_in_isolated_namespace(){
+        let dev=std::env::var("H3281_TEST_DEV").expect("isolated netns test device");
+        assert_eq!(dev,"wbdmtu-test");
+        let a=[10,76,0,2];let b=[10,76,0,3];let foreign=[10,76,0,4];
+        let mut m=KernelLeaseMtu::new(9);
+        m.install(&dev,a,1,1200).unwrap();m.install(&dev,b,2,1400).unwrap();
+        m.install(&dev,a,3,1250).unwrap();m.retire(a,1).unwrap();
+        {
+            let routes=m.routes.as_ref().unwrap();
+            assert_eq!(routes.active[&a].mtu,1250);assert_eq!(routes.active[&b].mtu,1400);
+            assert!(routes.only(a,&routes.ops.list(a).unwrap(),&[routes.active[&a]]));
+            assert!(routes.only(b,&routes.ops.list(b).unwrap(),&[routes.active[&b]]));
+            routes.ops.exec(&["-4","route","add",&dst(foreign),"dev",&dev,"proto","99","scope","link","metric","7","mtu","1300"]).unwrap();
+        }
+        let before=m.routes.as_ref().unwrap().ops.list(foreign).unwrap();
+        assert!(m.install(&dev,foreign,4,1100).is_err());
+        m.retire(foreign,4).unwrap();m.close().unwrap();
+        let routes=m.routes.as_ref().unwrap();
+        assert!(routes.ops.list(a).unwrap().is_empty()&&routes.ops.list(b).unwrap().is_empty());
+        assert_eq!(routes.ops.list(foreign).unwrap(),before);
+        routes.ops.exec(&["-4","route","del",&dst(foreign),"dev",&dev,"proto","99","metric","7"]).unwrap();
+    }
+    #[test]
+    fn strict_owned_readback_rejects_gateway_and_wrong_metric(){
+        let a=[10,66,0,2];let r=Owned{generation:1,mtu:1200,metric:1234};
+        assert!(line_matches(&line(a,r),"tun1",a,r));
+        assert!(!line_matches(&format!("{} via 10.0.0.1",line(a,r)),"tun1",a,r));
+        assert!(!line_matches(&line(a,r).replace("metric 1234","metric 1235"),"tun1",a,r));
+    }
+}
