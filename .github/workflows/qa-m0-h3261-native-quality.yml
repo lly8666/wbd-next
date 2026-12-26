@@ -160,7 +160,7 @@ jobs:
       H3261_ANDROID_ARTIFACT: h3261-android-x64
       H3261_LINUX_ARTIFACT: h3261-linux-x64-peer
       WBD_H3216_FEC_SETTLE_SECONDS: '35'
-      WBD_ANDROID_ARTIFACT_SOURCE: ${{ env.PRODUCT_SOURCE }}
+      WBD_ANDROID_ARTIFACT_SOURCE: ${{ github.sha }}
       WBD_ANDROID_OWNER_PKG: org.wbdnext.rootclient.h3125rxaux
       WBD_ANDROID_FIXTURE_FOREGROUND: '1'
       WBD_ANDROID_MODE_CASE: normal-switch-drained
