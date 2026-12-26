@@ -27,15 +27,14 @@ def parse(root,profile,direction,arm):
     e=json.loads((d/"h3261-selector.json").read_text());assert e["client"]==expected and e["server_actual"]==dict(expected,WBD_H3289_GAME_RX_BATCH="0")
     net=json.loads((d/"physical-network-current.json").read_text());assert net["network_is_active"]=="true"
     cw=witness(client,"client",lanes,fec,enabled)
-    # L4 server does not have a RAW packet socket; validate actual batch selection and Stop, not synthetic fd stats.
-    sw=[fields(x) for x in server.splitlines() if "H3289_GAME_RX_BATCH_SELECTED " in x and "role=server" in x]
-    assert sw and all(x["enabled"]=="0" and x["explicit"]=="1" for x in sw)
+    # L4 TX does not remove the actual Game raw RX lane sockets.
+    sw=witness(server,"server",lanes,fec,0)
     m=json.loads((d/"h3246-down/receipt.json").read_text());full=json.loads((root/"result.json").read_text())["direct_cli_business"][d.name]
     assert full["profile"]==profile and full["stop"]["owned_tuns_removed"]
     assert m["tcp_exact"] and m["seconds"]==60 and len(m["app"]["tcp"])==len(m["origin"]["tcp"])==1
     assert m["voice"]["sent"]>=5700 and m["bulk"]["sent"]>=90000 and "received" in m["ping"]
     rx=m["app"]["tcp"][0];bins=rx["bins"]
-    return dict(profile=profile,direction=direction,arm=arm,status="VALID",client_rx=cw,server_rx_selected=sw,selectors=e,network=net,tcp_mbps=m["tcp_mbps"],tcp_positive_bins=sum(x>0 for x in bins),tcp_last5_bytes=sum(bins[-5:]),tcp_total_bytes=m["tcp_total_bytes"],tcp_formal_bytes=m["tcp_formal_bytes"],voice=m["voice"],bulk=m["bulk"],ping=m["ping"],cpu=m["cpu"],configured_fec=full.get("configured_fec"),observed_fec=full.get("observed_fec"),stop=full["stop"])
+    return dict(profile=profile,direction=direction,arm=arm,status="VALID",client_rx=cw,server_rx=sw,selectors=e,network=net,tcp_mbps=m["tcp_mbps"],tcp_positive_bins=sum(x>0 for x in bins),tcp_last5_bytes=sum(bins[-5:]),tcp_total_bytes=m["tcp_total_bytes"],tcp_formal_bytes=m["tcp_formal_bytes"],voice=m["voice"],bulk=m["bulk"],ping=m["ping"],cpu=m["cpu"],configured_fec=full.get("configured_fec"),observed_fec=full.get("observed_fec"),stop=full["stop"])
 def main():
     root=Path(sys.argv[1]);rows=[]
     for case in os.environ["H3261_PLAN"].split(","):
