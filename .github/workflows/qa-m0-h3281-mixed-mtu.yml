@@ -21,7 +21,7 @@ on:
       modes:
         description: space separated native modes
         required: true
-        default: normal
+        default: 'fixed game4-fec'
       qualification:
         description: baseline reports violations, strict rejects them
         required: true
@@ -36,7 +36,7 @@ env:
   PRODUCT_SOURCE: ${{ inputs.product_source || '0e9fa72486981273730217dc2af34055183e8489' }}
   BUILD_RUN: ${{ inputs.build_run || '' }}
   BUILD_ARTIFACT: ${{ inputs.artifact_name || '' }}
-  MODES: ${{ inputs.modes || 'normal' }}
+  MODES: ${{ inputs.modes || 'fixed game4-fec' }}
   QUALIFICATION: ${{ inputs.qualification || 'baseline' }}
 jobs:
   real-mixed:
