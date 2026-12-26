@@ -635,7 +635,10 @@ impl GameKernelOwner{
                     if let Some(a)=a4_seat.as_mut(){a.begin();}
                     if logical.is_active(generation){
                         if native_tcp.is_none(){
-                            if let Some(run)=logical.take(generation,mtu){
+                            if let Some(mut run)=logical.take(generation,mtu){
+                                // No Game budget yet: each delayed lane-copy and
+                                // parity liability needs a separately measured contract.
+                                run.owner.configure_linux_relay_gate(None);
                                 // Only an actual active Game owner, never a failed
                                 // cold candidate, releases any inherited Normal A4 role.
                                 if let Some(role)=tx_role.as_ref(){role.release_helper();}
