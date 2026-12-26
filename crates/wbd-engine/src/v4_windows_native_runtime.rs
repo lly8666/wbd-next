@@ -1894,6 +1894,7 @@ fn stage_sources(
              }
          })();
          if !matches!(result,Ok(false)){
+             if let (Some(q),Some(t))=(relay_forecast.as_mut(),tcp.as_ref()){q.settle(t.uplink_relay_credit().unwrap_or(0));}
              if let Some(w)=wire_budget.as_mut(){w.refresh(&counters);}
          }
          match result {
