@@ -1,0 +1,37 @@
+name: H3281 actual configured outer TX wire witness
+on:
+  push:
+    branches: [experiment/h3281-wire-mtu-witness]
+    paths: [.github/workflows/qa-h3281-wire-mtu-witness.yml]
+permissions: {contents: read, actions: read}
+jobs:
+  wire-witness:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      PRODUCT_SOURCE: 5715585dd3c9738f6aac12fa77f8e6893c3c3043
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {ref: '${{ github.sha }}', persist-credentials: false}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: h3281-linux-x64-peer, path: frozen, run-id: 51924040223, github-token: '${{ github.token }}'}
+      - name: Verify final exact binary and isolated capture tools
+        run: |
+          set -euo pipefail
+          mkdir -p peer evidence
+          tar -xf frozen/linux-bundle.tar -C peer
+          (cd peer; sha256sum -c SHA256SUMS; jq -e --arg s "$PRODUCT_SOURCE" '.source_sha==$s and .architecture=="x86_64" and .rust_native_fec_acceleration==true' manifest.json)
+          cp peer/{manifest.json,SHA256SUMS} evidence/
+          python3 -m py_compile tools/h3281_wire_mtu_witness.py
+          if ! command -v tcpdump || ! command -v ethtool || ! command -v iptables || ! command -v nft; then
+            sudo apt-get -o Acquire::Retries=1 -o Acquire::https::Timeout=15 update -qq
+            sudo apt-get install -y -qq tcpdump ethtool nftables iproute2 iptables openssl
+          fi
+      - name: Actual source repair and eight-field outer size capture at server-facing hub
+        run: |
+          set -euo pipefail
+          trap 'sudo chown -R "$(id -u):$(id -g)" evidence' EXIT
+          sudo env -i PATH="$PATH" HOME=/root GITHUB_ACTIONS=true python3 -u tools/h3281_wire_mtu_witness.py run peer evidence
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with: {name: h3281-wire-mtu-normal-and-game4-fixed6, path: evidence/, if-no-files-found: error, retention-days: 14}
