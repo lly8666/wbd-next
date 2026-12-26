@@ -1,0 +1,24 @@
+name: H3286 ordinary TCP RTO no-backoff regression
+on:
+  push:
+    branches: [experiment/h3286-constant-rto]
+    paths: [.github/workflows/qa-m0-h3286-constant-rto.yml, crates/wbd-engine/src/v4_rust_tcp/pktkit/vtcp/conn.rs, crates/wbd-engine/src/v4_rust_tcp/pktkit/vtcp/rto.rs, crates/wbd-engine/src/v4_rust_tcp/pktkit/vtcp/info.rs]
+permissions:
+  contents: read
+jobs:
+  core:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - name: Real Conn clock/deadline/segment/retry regressions (no probe)
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          rustup toolchain install 1.85.1 --profile minimal
+          cargo +1.85.1 test --locked -p wbd-engine --lib --features m0_v4_embedded_go,fec2_product_record h3286 -- --nocapture
+          for filter in 'vtcp::rto::tests' zero_window persist_gives_up lost_syn native_edt_admission; do
+            cargo +1.85.1 test --locked -p wbd-engine --lib --features m0_v4_embedded_go,fec2_product_record "$filter" -- --nocapture
+          done
