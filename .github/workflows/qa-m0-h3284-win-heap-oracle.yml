@@ -1,0 +1,43 @@
+name: H3284 native Windows process heap decommit oracle
+on:
+  push:
+    branches: [experiment/h3284-win-heap-oracle]
+    paths: [.github/workflows/qa-m0-h3284-win-heap-oracle.yml]
+permissions:
+  contents: read
+jobs:
+  oracle:
+    runs-on: windows-2025
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - name: Exact product MSVC Rust toolchain standalone
+        shell: pwsh
+        run: |
+          rustup toolchain install 1.85.1 --profile minimal --no-self-update
+          if($LASTEXITCODE -ne 0){throw 'exact Rust toolchain'}
+          New-Item -ItemType Directory -Force result | Out-Null
+          rustc +1.85.1 -vV | Set-Content result/toolchain.txt
+          rustc +1.85.1 --edition=2021 --target x86_64-pc-windows-msvc -O tools/h3284_win_heap_oracle.rs -o "$env:RUNNER_TEMP/h3284-heap-oracle.exe"
+          if($LASTEXITCODE -ne 0){throw 'native MSVC ABI compile'}
+      - name: Same-runner control and documented process-heap optimize, live payload and PrivateUsage
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $order=@('control','optimize','optimize','control')
+          foreach($pattern in @('small','mixed')){
+            for($i=0;$i -lt $order.Count;$i++){
+              $arm=$order[$i]
+              & "$env:RUNNER_TEMP/h3284-heap-oracle.exe" $arm $pattern | Tee-Object -FilePath "result/$pattern-$i-$arm.jsonl"
+              if($LASTEXITCODE -ne 0){throw "oracle native process failed $pattern $arm"}
+            }
+          }
+          Get-FileHash "$env:RUNNER_TEMP/h3284-heap-oracle.exe" -Algorithm SHA256 | ConvertTo-Json | Set-Content result/executable-sha256.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h3284-native-heap-oracle
+          path: result/
+          if-no-files-found: error
+          retention-days: 14
