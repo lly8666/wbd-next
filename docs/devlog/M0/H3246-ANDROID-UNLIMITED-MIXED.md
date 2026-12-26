@@ -11,3 +11,20 @@ Frozen native source `1769f1f27cd1254264ccee7cb06d5440a265211b`, fixture branch 
 - Independent leg fixture-only correction makes every profile/direction own separate native Start/Stop in same emulator, retaining partial bytes/hash/bins/errors and independent UDP+ICMP receipts for TCP timeout, but keeps exact TCP/EOF and real ICMP as hard qualification. Confirm both owned TUN interfaces removed before proceeding to a next leg after exception. Same source and artifacts. [51888017328](https://github.com/lly8666/wbd-next/actions/runs/51888017328) in progress at recording.
 
 No product code changed or default promoted.
+
+## Independent session rerun (complete)
+
+[51888017328](https://github.com/lly8666/wbd-next/actions/runs/51888017328), job160422606232, original artifact17888866431. All eight real actual app legs pass. Each mode/direction separate owned client/server startup and Stop in same API36 emulator; no persistent bidirectional lifetime stall was tested, original failure not disproven.
+
+| Mode | Load | TCP receiver Mbps | UDP app sent/origin rx/app echo rx | UDP echo P99 ms | ICMP replies/20 | ICMP P50/P95/P99 ms | raw CPU ticks server/client (including tail ~26s) |
+|---|---|---:|---|---:|---:|---|---|
+| Fixed6 | Up |145.71|1000/983/983|14.47|20|2.55/7.51/51.4|765/1623|
+| Fixed6 | Down |191.04|1000/1000/957|15.38|20|7.13/12.6/13.9|892/1408|
+| Off | Up |275.47|1000/963/962|9.95|17|25.2/47.5/47.5|892/1683|
+| Off | Down |305.60|1000/1000/948|17.67|19|6.19/9.2/9.2|752/1352|
+| Auto | Up |162.50|1000/996/996|11.50|19|3.50/26.9/26.9|827/1684|
+| Auto | Down |204.13|1000/1000/956|16.84|19|7.38/11.4/11.4|875/1415|
+| Game4 Off | Up |91.16|1000/1000/989|147.22|20|17.8/21.5/156|813/1757|
+| Game4 Off | Down |64.58|1000/1000/994|146.43|20|6.16/17.2/56.5|759/1627|
+
+M4 actual copied / noncopy direction difference remains: Android fixed6 UP source accepted332116 / noncopy75360, parity generated415951 / copied304752 (noncopy111143), TCP M4 copied255763 / nonproven75246; Auto profile5 UP source367872 / noncopy64068, parity generated367800 / copied295244 (noncopy72550), TCP M4 copied302758 / nonproven64010; Off UP TCP copied589556 / nonproven68089. Normal DOWN Android TCP and both directions Linux server TCP M4 noncopy0, Android Normal Fixed6 and Auto DOWN source noncopy0. No FEC downgrade; Fixed6 terminal both profile6 requested1 applied1 pending=false, Auto profile5 both. Normal mailbox client cap1056 UP/DOWN peaks Fixed215/327, Auto273/263, Off1025/377; Fixed/Auto all no refuse/evict; Off UP Middle231/Local189 refused, UDP0, Down0. All Normal Linux server no refuse. Game4 original cap128 UP/DOWN client peaks128/120; UP Middle861/Local443 refused, DOWN Middle48/Local2 refused; UDP refuse/evict0 both. Game4 UP TCP M4 nonproof396, DOWN0; server0 both. Game4 Off both ends real FEC Off, no Fixed claim. Android default sparse scope actual Normal START/STOP map_consistent=true/errors0, Game remains unset off. No ACK_PROBE enabled or observed. Need cap-free RAW actual kernel signal diagnosis first before a change to retry/route authority. Physical mobile devices NOT_RUN.
