@@ -4839,7 +4839,7 @@ impl SharedTunSession{
             eprintln!("WBD_DUAL_RUST_TCP_OWNER_START generation={} server={} mtu={} carrier={}",self.generation,server,mtu,carrier);
             Arc::new(NativeTcpLogical{epoch,first_generation:self.generation,carrier,tokenized,
                 active:AtomicU32::new(0),failed:AtomicBool::new(false),wake,sender:self.sender.clone(),middle_sender,
-                wire_ledger:if server{None}else{wbd_platform::linux_raw_carrier::ScopedWireLedger::enabled()},
+                wire_ledger:if server{None}else{wbd_platform::linux_raw_carrier::ScopedWireLedger::enabled().or_else(||crate::v4_uplink_wire_budget::linux_relay_configured_rate().map(|_|Arc::new(wbd_platform::linux_raw_carrier::ScopedWireLedger::default())))},
                 state:Mutex::new(Some(NativeTcpRun{owner,ingress,middle_ingress,output:VecDeque::new(),
                     ready:NativeTcpOutput::default(),wakeup:None,deferred:None}))})
         };
@@ -10026,6 +10026,13 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
     let diag_ifname=ifname.clone();
     let tx_ifname=ifname;
     let tx_server_side=e.server_side;
+    // Explicit experiment only. Auto and non-grade6 Fixed require a
+    // separate prospective liability contract; never enable silently.
+    #[cfg(feature="fec2_product_record")]
+    let relay_fixed=if e.auto_low_rate_mode{None}else{match e.fixed_applied.or(e.fixed_pending){None=>Some(false),Some((6,_))=>Some(true),_=>None}};
+    #[cfg(not(feature="fec2_product_record"))]
+    let relay_fixed=Some(false);
+    let relay_config=if e.server_side{None}else{crate::v4_uplink_wire_budget::linux_relay_configured_rate().zip(relay_fixed).and_then(|(rate,fixed)|native_tcp_logical.as_ref().and_then(|l|l.wire_ledger.clone()).map(|ledger|(rate,fixed,ledger)))};
     let tx_cpu=e.shared_tun.as_ref().and_then(|sh|sh.tx_cpu.clone());
     let Ok(tx)=thread::Builder::new().name("wbd-original-m4-tx".into())
         .spawn(move||{
@@ -10218,7 +10225,8 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                     if logical.failed(){stop_tx.store(true,Ordering::Release);break 'native_tx}
                     if logical.is_active(generation){
                         if native_tcp_owner.is_none(){
-                            if let Some(run)=logical.take(generation,native_tcp_mtu){
+                            if let Some(mut run)=logical.take(generation,native_tcp_mtu){
+                                run.owner.configure_linux_relay_gate(relay_config.clone());
                                 native_tcp_owner=Some(Box::new(run.owner));
                                 ingress_recv=Some(run.ingress);
                                 middle_ingress=run.middle_ingress;
@@ -10281,6 +10289,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                     }
                 }
                 if let Some(owner)=native_tcp_owner.as_mut(){
+                    owner.refresh_linux_relay_gate();
                     if tcp_out.is_empty()&&!native_ingress_first{
                         match {
                             let stage=stage_probe::Scope::new(stage_probe::Stage::Service,0);
