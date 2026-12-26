@@ -1,0 +1,154 @@
+name: H3285 diagnostic Android x64 no-probe exact native and APK
+on:
+  push:
+    branches: [experiment/h3285-android-raw-diagnostic-package]
+    paths: [.github/workflows/qa-m0-h3285-android-raw-diagnostic-package.yml]
+permissions:
+  contents: read
+env:
+  PRODUCT_SOURCE: aa22adb9fb59ad6a32e95c6abdc18ef02a50c279
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 34
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64]
+    env:
+      ARCH: ${{ matrix.arch }}
+      LEGACY: a7a82db31fe736ffedee330795a3234d358f1984
+      NDK_VERSION: '27.2.12479018'
+      GOTOOLCHAIN: local
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {ref: '${{ env.PRODUCT_SOURCE }}', fetch-depth: 64, persist-credentials: false}
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with: {go-version: '1.23.12', check-latest: false, cache: false}
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
+        with: {distribution: temurin, java-version: '17'}
+      - name: SDK and pinned Go legacy origin
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:?}"
+          "$sdk/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION" 'platforms;android-35' 'build-tools;35.0.0'
+          git init --quiet legacy
+          git -C legacy remote add origin https://github.com/lly8666/wobuzhidao.git
+          git -C legacy fetch --quiet --depth 1 --no-tags origin "$LEGACY"
+          git -C legacy checkout --quiet --detach FETCH_HEAD
+          test "$(git -C legacy rev-parse HEAD)" = "$LEGACY"
+      - name: Unit tests, Android native payload and signed APK
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$PRODUCT_SOURCE"
+          ! env | grep -E '^WBD_(H[0-9]+_|M0_ACK_PROBE|M0_STAGE_PROBE)' 
+          sdk="${ANDROID_HOME:?}"
+          mkdir -p "$RUNNER_TEMP/client-java-check"
+          find android/root-app/src -name '*.java' -print0 | xargs -0 javac -encoding UTF-8 -source 8 -target 8 -classpath "$sdk/platforms/android-35/android.jar" -d "$RUNNER_TEMP/client-java-check"
+          case "$ARCH" in
+            amd64) target=x86_64-linux-android;;
+            arm64) target=aarch64-linux-android;;
+          esac
+          if [[ "$ARCH" == amd64 ]]; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq nasm
+            (cd r0/go_overlay/internal/v4productcli/dnsnative && GO111MODULE=off go test -count=1 .)
+            mkdir -p "$RUNNER_TEMP/dns-tests"
+            cp legacy/{go.mod,go.sum} "$RUNNER_TEMP/dns-tests"
+            cp -r r0/go_overlay/internal/v4productcli/{rootjournal,dnsnative} "$RUNNER_TEMP/dns-tests"
+            (cd "$RUNNER_TEMP/dns-tests" && go test -count=1 ./rootjournal)
+          fi
+          rustup toolchain install 1.85.1 --profile minimal
+          rustup target add --toolchain 1.85.1 "$target"
+          WBD_ANDROID_NDK="$sdk/ndk/$NDK_VERSION" WBD_ANDROID_SOURCE_SHA="$PRODUCT_SOURCE"             bash tools/m0_android_root_native_build.sh "$ARCH" legacy payload
+          (cd payload && sha256sum -c SHA256SUMS)
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib, shutil
+          arch=os.environ['ARCH']; src=os.environ['PRODUCT_SOURCE']
+          native=pathlib.Path('payload')
+          original=json.loads((native/'manifest.json').read_text())
+          assert original['source_sha']==src and original['go_arch']==arch
+          assert original['production_release'] is True and original['test_probe_exports'] is False
+          assert set(original['rust_features'])=={'m0_v4_embedded_go','fec2_product_record','native_fec_acceleration'}
+          isa=original["isa_l"]
+          assert isa["source"]=="c387163fcbca62701d646149564c550c78a4f985" and isa["native_preferred"]
+          assert isa["target"]=={"arm64":"aarch64-linux-android","amd64":"x86_64-linux-android"}[arch]
+          out=pathlib.Path('apk-assets')/f'native-{arch}'
+          out.mkdir(parents=True)
+          artifacts={}
+          for old,new in (('wbd-v4-client',f'wbd-v4-client-{arch}'),('libwbd_engine.so',f'libwbd_engine-{arch}.so')):
+              data=(native/old).read_bytes()
+              digest=hashlib.sha256(data).hexdigest()
+              assert original['sha256'][old]==digest
+              shutil.copyfile(native/old,out/new)
+              artifacts[new]={'sha256':digest,'bytes':len(data)}
+          (out/'SOURCE').write_text(src+'\n')
+          (out/'manifest.json').write_text(json.dumps({'source':src,'go_os':'android',
+            'android_abis':['arm64' if arch=='arm64' else 'x86_64'],'release':False,'artifacts':artifacts}))
+          PY
+          ndk="$sdk/ndk/$NDK_VERSION/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          "$ndk/${target}28-clang" -std=c11 -O2 -Wall -Wextra -Werror -fPIE -pie             -Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384             android/root-app/diagnostic/app_trace.c -o "$RUNNER_TEMP/libwbd_apptrace.so"
+          # Isolated packaging script only: exact original script, version bump only.
+          sed 's/3216/3285/g' android/root-app/ci/build-m0-root-apk.sh > android/root-app/ci/package-h3285-version-only.sh
+          diff -u android/root-app/ci/build-m0-root-apk.sh android/root-app/ci/package-h3285-version-only.sh > "$RUNNER_TEMP/version-diff" || test "$?" = 1
+          grep -F 'version_code=3285' android/root-app/ci/package-h3285-version-only.sh
+          test -z "$(git status --porcelain --untracked-files=no)"
+          mkdir dist
+          apk="dist/WBD-Root-0.3285-$ARCH.apk"
+          EXPECTED_SOURCE="$PRODUCT_SOURCE" WBD_ANDROID_APK_MODE=ipv6-cellular-l3-native             WBD_ANDROID_APP_TRACE_BUILD=1 WBD_ANDROID_SYSTEM_DNS_BUILD=1 WBD_ANDROID_ROOT_SYSTEM_BUILD=1 WBD_ANDROID_TETHER_BUILD=26             WBD_ANDROID_ISAL_LICENSE="$PWD/payload/isa-l-LICENSE.txt"             WBD_ANDROID_APP_TRACE_HELPER="$RUNNER_TEMP/libwbd_apptrace.so"             WBD_ANDROID_NATIVE_ASSETS="$PWD/apk-assets" bash android/root-app/ci/package-h3285-version-only.sh "$apk"
+          "$sdk/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$apk" >dist/signature.txt
+          grep -F 'Verified using v3 scheme (APK Signature Scheme v3): true' dist/signature.txt
+          "$sdk/build-tools/35.0.0/aapt2" dump badging "$apk" >dist/badging.txt
+          grep -F "package: name='org.wbdnext.rootclient.h3125rxaux' versionCode='3285' versionName='0.3285'" dist/badging.txt
+          grep -F "minSdkVersion:'28'" dist/badging.txt
+          unzip -t "$apk"
+          unzip -p "$apk" assets/licenses/isa-l-LICENSE.txt | cmp - payload/isa-l-LICENSE.txt
+          "$sdk/build-tools/35.0.0/aapt2" dump resources "$apk" >"$RUNNER_TEMP/client-resources.txt"
+          grep -F 'mipmap/ic_launcher' "$RUNNER_TEMP/client-resources.txt"
+          test "$(unzip -p "$apk" assets/native-amd64/SOURCE)" = "$PRODUCT_SOURCE"
+          unzip -p "$apk" assets/native-amd64/wbd-v4-client-amd64 | cmp - payload/wbd-v4-client
+          unzip -p "$apk" assets/native-amd64/libwbd_engine-amd64.so | cmp - payload/libwbd_engine.so
+          unzip -p "$apk" lib/x86_64/libwbd_apptrace.so | cmp - "$RUNNER_TEMP/libwbd_apptrace.so"
+          for f in payload/wbd-v4-client payload/libwbd_engine.so "$RUNNER_TEMP/libwbd_apptrace.so"; do
+            "$ndk/llvm-readelf" -h "$f" | grep -F 'Advanced Micro Devices X86-64'
+            "$ndk/llvm-readelf" -h "$f" | grep -F ELF64
+          done
+          python3 - "$apk" <<'PY'
+          import zipfile,sys
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              assert not any(n.startswith(('assets/native-arm64/','lib/arm64-v8a/')) for n in z.namelist())
+              assert not any(n.endswith(('.p12','.jks','.keystore','.env')) for n in z.namelist())
+          PY
+          grep -F "launchable-activity: name='org.wbdnext.rootclient.RootClientActivity'" dist/badging.txt
+          grep -F "native-code: 'x86_64'" dist/badging.txt
+          "$sdk/build-tools/35.0.0/zipalign" -c 4 "$apk"
+          cp "$RUNNER_TEMP/version-diff" dist/version-only.diff
+          cp payload/manifest.json dist/source.json
+          "$ndk/llvm-nm" -D --defined-only payload/libwbd_engine.so >dist/native-exports.txt
+          ! grep -E 'wbd_m0_test_probe_|wbd_m0_embedded_go_fec2_probe_|wbd_m0_embedded_go_bind_fec2_probe_|wbd_m0_embedded_go_loop_debug_pause_jumbo|wbd_m0_win_plan029_owned_udp_trial_v1' dist/native-exports.txt
+          python3 - <<'PY'
+          import pathlib,json
+          s=pathlib.Path("tools/m0_android_root_native_build.sh").read_text()
+          expected="--features m0_v4_embedded_go,fec2_product_record,native_fec_acceleration"
+          assert s.count(expected)==1 and "m0_v4_probe" not in s and "m0_fec2_owner_probe" not in s
+          pathlib.Path("dist/release-feature-receipt.json").write_text(json.dumps(dict(rust_features=expected.split()[1].split(","),test_probe_exports=False,qualification_signature=True),indent=2)+"\n")
+          PY
+          test -z "$(git status --porcelain --untracked-files=no)"
+          ls -lh "$apk"
+          cat dist/signature.txt dist/badging.txt
+          stat -c '%s bytes %n' "$apk"
+          (cd dist && sha256sum *.apk > SHA256SUMS && cat SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: h3285-diag-android-${{ matrix.arch }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: h3285-diag-android-native-${{ matrix.arch }}
+          path: payload/
+          if-no-files-found: error
+          retention-days: 14
+
