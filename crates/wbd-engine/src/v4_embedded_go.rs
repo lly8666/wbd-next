@@ -2957,7 +2957,9 @@ fn stop(handle:u64)->i32{
         e.phase=PH_STOPPING;return STOP_INCOMPLETE
     }
     #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
-    if let Some(ledger)=e.raw_tx.as_ref().and_then(|raw|raw.wire_ledger()){ledger.report("normal",e.generation);}
+    if !e.shared_tun.as_ref().is_some_and(|s|s.native_tcp.is_some()){
+        if let Some(ledger)=e.raw_tx.as_ref().and_then(|raw|raw.wire_ledger()){ledger.report("normal",e.generation);}
+    }
     if e.qos_small||e.qos_ready_turns!=0{
         let line=format!("WBD_CLIENT_QOS_READY_STOP server={} generation={} small={} reordered_turns={}\n",
             e.server_side,e.generation,e.qos_small,e.qos_ready_turns);
@@ -4743,6 +4745,7 @@ pub(crate) struct NativeTcpLogical{
     pub(crate) sender:WorkTx<OriginalTunIngress>,
     pub(crate) middle_sender:Option<WorkTx<OriginalTunIngress>>,
     state:Mutex<Option<NativeTcpRun>>,
+    pub(crate) wire_ledger:Option<Arc<wbd_platform::linux_raw_carrier::ScopedWireLedger>>,
 }
 #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 impl NativeTcpLogical{
@@ -4792,6 +4795,7 @@ impl Drop for NativeTcpLogical{
         // Last route/session/worker reference: exact logical Stop, not a
         // candidate rejection or retiring physical incarnation.
         self.state.get_mut().unwrap().take();
+        if let Some(ledger)=&self.wire_ledger{ledger.report(self.carrier,self.first_generation);}
         eprintln!("WBD_DUAL_RUST_TCP_OWNER_STOP generation={} flows_and_sockets_dropped=1 carrier={}",self.first_generation,self.carrier);
     }
 }
@@ -4835,6 +4839,7 @@ impl SharedTunSession{
             eprintln!("WBD_DUAL_RUST_TCP_OWNER_START generation={} server={} mtu={} carrier={}",self.generation,server,mtu,carrier);
             Arc::new(NativeTcpLogical{epoch,first_generation:self.generation,carrier,tokenized,
                 active:AtomicU32::new(0),failed:AtomicBool::new(false),wake,sender:self.sender.clone(),middle_sender,
+                wire_ledger:if server{None}else{wbd_platform::linux_raw_carrier::ScopedWireLedger::enabled()},
                 state:Mutex::new(Some(NativeTcpRun{owner,ingress,middle_ingress,output:VecDeque::new(),
                     ready:NativeTcpOutput::default(),wakeup:None,deferred:None}))})
         };
@@ -9531,8 +9536,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
         let Ok(observed)=wbd_platform::linux_packet_preflight::observe_interface_mtu(
             &ifname,ifindex) else{return INVALID};
         e.raw_tx_lease_mtu=observed.kernel_mtu;
-        let wire_ledger=if e.server_side{None}else{wbd_platform::linux_raw_carrier::ScopedWireLedger::enabled()};
-        e.raw_tx=Some(Arc::new(tx.with_wire_ledger(wire_ledger)));
+        e.raw_tx=Some(Arc::new(tx));
     }
     if e.raw_tx_lease_mtu==0{return BAD_STAGE}
     let qos_carrier=e.raw_tx.as_ref().unwrap();
@@ -9559,6 +9563,10 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
             Ok(tcp)=>(Some(tcp),mtu),Err(e)=>return e,
         }
     }else{(None,0)};
+    if !e.server_side{
+        let ledger=if let Some(logical)=&native_tcp_logical{logical.wire_ledger.clone()}else{wbd_platform::linux_raw_carrier::ScopedWireLedger::enabled()};
+        if let Some(ledger)=ledger{if e.raw_tx.as_ref().unwrap().bind_wire_ledger(ledger).is_err(){return BAD_STAGE}}
+    }
     let direct_tun=if std::env::var_os("WBD_M0_ARCH_L3").as_deref()==Some(std::ffi::OsStr::new("1")){
         if !dual_tcp||e.server_side{return BAD_STAGE}
         let Some(sh)=e.shared_tun.as_ref()else{return BAD_STAGE};
