@@ -62,8 +62,12 @@ impl Default for SparsePressure{
         low_qualified:0,untracked:0,shed_room:0,shed_overflow:0,carry:0,zero_turns:0,
     }}
 }
-pub(super) fn enabled(small_strict:bool,fec:bool,value:Option<&std::ffi::OsStr>)->bool{
-    small_strict&&fec&&value==Some(std::ffi::OsStr::new("1"))
+pub(super) fn enabled(small_strict:bool,fec:bool,lanes:usize,value:Option<&std::ffi::OsStr>)->bool{
+    if !small_strict||!fec||!matches!(lanes,2|4){return false}
+    match value{
+        None=>lanes==2,
+        Some(v)=>v==std::ffi::OsStr::new("1"),
+    }
 }
 impl SparsePressure{
     fn clear_epoch(&mut self){
@@ -168,12 +172,18 @@ mod tests{
     #[test]
     fn h3290_game_sparse_selector_is_exact_and_only_fixed_small_strict(){
         use std::ffi::OsStr;
-        for v in [None,Some(OsStr::new("0")),Some(OsStr::new("false")),Some(OsStr::new("off"))]{
-            assert!(!enabled(true,true,v));
+        for lanes in [0,1,2,3,4,5]{
+            for small in [false,true]{
+                for fec in [false,true]{
+                    assert_eq!(enabled(small,fec,lanes,None),small&&fec&&lanes==2);
+                    assert_eq!(enabled(small,fec,lanes,Some(OsStr::new("1"))),
+                        small&&fec&&matches!(lanes,2|4));
+                    for v in ["0","false","off","", "TRUE"]{
+                        assert!(!enabled(small,fec,lanes,Some(OsStr::new(v))));
+                    }
+                }
+            }
         }
-        assert!(!enabled(false,true,Some(OsStr::new("1"))));
-        assert!(!enabled(true,false,Some(OsStr::new("1"))));
-        assert!(enabled(true,true,Some(OsStr::new("1"))));
     }
     #[test]
     fn h3290_game_sparse_windows_require_two_full_buckets_and_sticky_low(){

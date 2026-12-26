@@ -588,7 +588,7 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
 )->i32{
     let mut id=1u16;
     let mut ready_scheduler=super::native_runtime::NativeReadyScheduler::new("game",small_strict);
-    let mut sparse=sparse_pressure::enabled(small_strict,cfg.fec==1,
+    let mut sparse=sparse_pressure::enabled(small_strict,cfg.fec==1,lanes.len(),
         std::env::var_os("WBD_H3290_WIN_GAME_SPARSE_PRESSURE").as_deref())
         .then(sparse_pressure::SparsePressure::default);
     if sparse.is_some(){eprintln!("H3290_WIN_GAME_SPARSE_START source_limit=existing keys=16 max_shed_per_turn=4");}
