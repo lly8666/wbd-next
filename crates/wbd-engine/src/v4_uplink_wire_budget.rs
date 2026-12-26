@@ -152,6 +152,11 @@ impl RelayForecast{
     }
     pub(crate) fn used(&self)->u64{self.used}
 }
+impl Drop for RelayForecast{
+    fn drop(&mut self){
+        eprintln!("H3225_UPLINK_RELAY_STOP accepted_payload={} grants={} gated={} outstanding_grant={}",self.used,self.grants,self.gated,self.outstanding);
+    }
+}
 #[cfg(test)]
 mod tests{
     use super::*;
