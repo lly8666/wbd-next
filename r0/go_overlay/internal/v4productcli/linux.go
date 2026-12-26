@@ -788,6 +788,9 @@ func openTunMode(name,cidr string,mtu int,vnet,rxGSO bool)(*ownedTun,error){
     copy(ifr[:16],[]byte(name))
     flags:=uint16(0x1001) // IFF_TUN | IFF_NO_PI
     if vnet { flags|=0x4000 } // IFF_VNET_HDR, local device only
+    // The new offload configuration must never modify an existing TUN,
+    // including an unattached persistent interface owned elsewhere.
+    if rxGSO { flags|=0x8000 } // IFF_TUN_EXCL; existing interface fails closed
     binary.NativeEndian.PutUint16(ifr[16:18],flags)
     _,_,errno:=syscall.Syscall(syscall.SYS_IOCTL,fd.Fd(),tunSetIFF,
         uintptr(unsafe.Pointer(&ifr[0])))
