@@ -32,7 +32,6 @@ jobs:
       H3287_SCHED_TCP_MBPS: ${{ matrix.tcp }}
       H3287_SCHED_UDP_MBPS: ${{ matrix.udp }}
       WBD_LIVE_QOS_L4_OFFER_MBPS: ${{ matrix.offer }}
-      RUNNER_ENVIRONMENT: ${{ runner.environment }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with: {persist-credentials: false, fetch-depth: 0}
@@ -59,6 +58,8 @@ jobs:
           lscpu -e > result/cpu-topology.txt
           cat /sys/fs/cgroup/cpu.max > result/cpu-max.txt || true
       - name: True rank competition or same-runner scheduler A/B
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
         run: |
           set -euo pipefail
           trap 'sudo chown -R "$(id -u):$(id -g)" result' EXIT
