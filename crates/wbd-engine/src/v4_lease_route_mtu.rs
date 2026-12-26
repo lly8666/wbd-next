@@ -12,7 +12,10 @@ trait Ops{
     fn add(&self,ip:[u8;4],r:Owned)->io::Result<()>;
     fn del(&self,ip:[u8;4],r:Owned)->io::Result<()>;
     fn matches(&self,line:&str,ip:[u8;4],r:Owned)->bool;
+    fn direct_on_device(&self,line:&str,ip:[u8;4])->bool;
 }
+#[derive(Clone,Copy,Debug,Eq,PartialEq)]
+enum InstallResult{Owned,ForeignSameDevice}
 fn err(msg:&str)->io::Error{io::Error::new(io::ErrorKind::Other,msg)}
 fn dst(ip:[u8;4])->String{format!("{}/32",Ipv4Addr::from(ip))}
 struct Kernel{dev:String,ifindex:u32}
@@ -68,6 +71,14 @@ fn line_matches(line:&str,dev:&str,ip:[u8;4],r:Owned)->bool{
     }
     seen.into_iter().all(|x|x)
 }
+fn direct_on_device(line:&str,dev:&str,ip:[u8;4])->bool{
+    let t:Vec<_>=line.split_whitespace().collect();
+    let host=Ipv4Addr::from(ip).to_string();let prefix=dst(ip);
+    if t.first().is_none_or(|v|*v!=host.as_str()&&*v!=prefix.as_str()){return false}
+    if t.iter().any(|x|matches!(*x,"via"|"nexthop"|"nhid"|"encap"|"onlink"|"dead"|"linkdown")){return false}
+    let devices=t.windows(2).filter(|p|p[0]=="dev").collect::<Vec<_>>();
+    devices.len()==1&&devices[0][1]==dev
+}
 impl Ops for Kernel{
     fn list(&self,ip:[u8;4])->io::Result<Vec<String>>{
         let d=dst(ip);
@@ -76,6 +87,7 @@ impl Ops for Kernel{
     fn add(&self,ip:[u8;4],r:Owned)->io::Result<()>{self.mutate("add",ip,r)}
     fn del(&self,ip:[u8;4],r:Owned)->io::Result<()>{self.mutate("del",ip,r)}
     fn matches(&self,line:&str,ip:[u8;4],r:Owned)->bool{line_matches(line,&self.dev,ip,r)}
+    fn direct_on_device(&self,line:&str,ip:[u8;4])->bool{direct_on_device(line,&self.dev,ip)}
 }
 struct LeaseRoutes<O>{
     ops:O,base_metric:u32,active:HashMap<[u8;4],Owned>,
@@ -111,16 +123,26 @@ impl<O:Ops> LeaseRoutes<O>{
             }
         }
     }
-    fn install(&mut self,ip:[u8;4],generation:u32,mtu:u16)->io::Result<()>{
+    fn install(&mut self,ip:[u8;4],generation:u32,mtu:u16)->io::Result<InstallResult>{
         if ip==[0;4]||!Ipv4Addr::from(ip).is_private()||generation==0||!(576..=1500).contains(&mtu){return Err(err("invalid authenticated lease MTU"))}
         self.cleanup_pending(ip)?;
         let old=self.active.get(&ip).copied();
         if old.is_some_and(|r|r.generation>generation){return Err(err("stale lease route generation"))}
         let rows=self.ops.list(ip)?;
         let old_present=old.is_some_and(|r|self.only(ip,&rows,&[r]));
-        if !rows.is_empty()&&!old_present{return Err(err("foreign /32 route: not overwritten"))}
+        if !rows.is_empty()&&!old_present{
+            // Preserve a legitimate administrator-created direct /32 on
+            // this exact owned TUN, including its MTU policy. Do not claim,
+            // replace, or retire that external route; existing native
+            // oversize handling remains responsible for the residual.
+            if rows.iter().all(|line|self.ops.direct_on_device(line,ip)){
+                if let Some(r)=old{self.remove_exact(ip,r)?;self.active.remove(&ip);}
+                return Ok(InstallResult::ForeignSameDevice)
+            }
+            return Err(err("foreign /32 route on other path: not overwritten"))
+        }
         if let Some(mut r)=old.filter(|r|old_present&&r.mtu==mtu){
-            r.generation=generation;self.active.insert(ip,r);return Ok(())
+            r.generation=generation;self.active.insert(ip,r);return Ok(InstallResult::Owned)
         }
         let metric=old.map_or(self.base_metric,|r|self.base_metric+u32::from(r.metric==self.base_metric));
         let next=Owned{generation,mtu,metric};
@@ -139,7 +161,7 @@ impl<O:Ops> LeaseRoutes<O>{
         if let Err(e)=verified{self.rollback(ip,old.filter(|_|old_present));return Err(e)}
         self.pending.remove(&ip);
         self.active.insert(ip,next);
-        Ok(())
+        Ok(InstallResult::Owned)
     }
     fn retire(&mut self,ip:[u8;4],generation:u32)->io::Result<()>{
         if let Some(r)=self.active.get(&ip).copied(){
@@ -155,9 +177,9 @@ impl<O:Ops> LeaseRoutes<O>{
         Ok(())
     }
 }
-pub(super) struct KernelLeaseMtu{routes:Option<LeaseRoutes<Kernel>>,router_generation:u32}
+pub(super) struct KernelLeaseMtu{routes:Option<LeaseRoutes<Kernel>>,router_generation:u32,foreign_conflicts:u64}
 impl KernelLeaseMtu{
-    pub(super) fn new(router_generation:u32)->Self{Self{routes:None,router_generation}}
+    pub(super) fn new(router_generation:u32)->Self{Self{routes:None,router_generation,foreign_conflicts:0}}
     pub(super) fn install(&mut self,dev:&str,ip:[u8;4],generation:u32,mtu:u16)->io::Result<()>{
         if self.routes.is_none(){
             let cookie=0x6000_0000|((std::process::id()^self.router_generation.rotate_left(7))&0x0fff_fffe);
@@ -166,8 +188,14 @@ impl KernelLeaseMtu{
         let routes=self.routes.as_mut().expect("route scope");
         if routes.ops.dev!=dev{return Err(err("shared TUN scope changed"))}
         let effective=mtu.min(routes.ops.device_mtu()?);
-        routes.install(ip,generation,effective)?;
-        eprintln!("H3281_LEASE_ROUTE_MTU_PUBLISHED lease={} generation={} mtu={} native_cap={}",Ipv4Addr::from(ip),generation,effective,mtu);
+        let result=routes.install(ip,generation,effective)?;
+        match result{
+            InstallResult::Owned=>eprintln!("H3281_LEASE_ROUTE_MTU_PUBLISHED lease={} generation={} mtu={} native_cap={}",Ipv4Addr::from(ip),generation,effective,mtu),
+            InstallResult::ForeignSameDevice=>{
+                self.foreign_conflicts=self.foreign_conflicts.saturating_add(1);
+                eprintln!("H3281_LEASE_ROUTE_MTU_CONFLICT lease={} generation={} native_cap={} same_owned_device=true external_route_preserved=1 total={}",Ipv4Addr::from(ip),generation,mtu,self.foreign_conflicts);
+            }
+        }
         Ok(())
     }
     pub(super) fn has(&self,ip:[u8;4])->bool{
@@ -203,6 +231,7 @@ mod tests{
             Ok(())
         }
         fn matches(&self,l:&str,ip:[u8;4],r:Owned)->bool{line_matches(l,"tun1",ip,r)}
+        fn direct_on_device(&self,l:&str,ip:[u8;4])->bool{direct_on_device(l,"tun1",ip)}
     }
     #[test]
     fn leases_independent_and_stale_stop_preserves_published_successor(){
@@ -230,6 +259,10 @@ mod tests{
         assert_eq!(m.ops.list(a).unwrap(),vec![line(a,old)]);
         assert_eq!(m.active[&a],old);
         // A foreign replacement is never removed by our old Stop.
+        let same=format!("{} dev tun1 proto 99 scope link metric 7 mtu 1300",dst(a));
+        m.ops.rows.borrow_mut().insert(a,vec![same.clone()]);
+        assert_eq!(m.install(a,5,1100).unwrap(),InstallResult::ForeignSameDevice);
+        m.retire(a,5).unwrap();assert_eq!(m.ops.list(a).unwrap(),vec![same]);
         let replacement=format!("{} dev ext proto 99 scope link metric {} mtu 1300",dst(a),old.metric);
         m.ops.rows.borrow_mut().insert(a,vec![replacement.clone()]);
         m.retire(a,1).unwrap();m.close().unwrap();
@@ -252,7 +285,7 @@ mod tests{
             routes.ops.exec(&["-4","route","add",&dst(foreign),"dev",&dev,"proto","99","scope","link","metric","7","mtu","1300"]).unwrap();
         }
         let before=m.routes.as_ref().unwrap().ops.list(foreign).unwrap();
-        assert!(m.install(&dev,foreign,4,1100).is_err());
+        m.install(&dev,foreign,4,1100).unwrap(); // external /32 same owned dev, unchanged
         m.retire(foreign,4).unwrap();m.close().unwrap();
         let routes=m.routes.as_ref().unwrap();
         assert!(routes.ops.list(a).unwrap().is_empty()&&routes.ops.list(b).unwrap().is_empty());
