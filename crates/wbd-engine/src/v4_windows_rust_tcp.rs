@@ -208,7 +208,7 @@ impl NormalTcp{
     pub(crate) fn h3262_enable(&mut self,now:u64){
         self.owner.h3262_reset_samples();
         self.adaptive=Some(crate::v4_uplink_wire_budget::AdaptiveRelay::new(now));
-        eprintln!("H3262_ADAPTIVE_START actual_fixed6=1 source_gate=relay_only sample_ms=250");
+        eprintln!("H3263_ADAPTIVE_START actual_fixed6=1 source_gate=relay_only sample_ms=250 trend_ms=1000");
     }
     pub(crate) fn h3262_refresh(&mut self,now:u64){
         if let Some(g)=self.adaptive.as_mut(){
