@@ -21,7 +21,8 @@ from m0_winxdp_pressure_tcp import exchange
 from m0_wl_mode_evidence import redact
 
 PRODUCT = "3f55da5a1a6f9b73e65ae6e6cf38f9aefeec72f1"
-BRANCH = "refs/heads/experiment/h3289-win-game-voice-baseline"
+PEER = "65176c94c210ff2d84b5d3f2abd466d057c00465"
+BRANCH = "refs/heads/experiment/h3289-game-rx-win-pair"
 SECONDS, UDP_DRAIN, TCP_RATE, TCP_PORT = 75, 5, 0, 45923
 PRE, POST = 15,10
 TOTAL=PRE+SECONDS+POST
@@ -32,6 +33,7 @@ VOICE={"voice50":(45931,50),"voice100":(45932,100),"direct":(45933,5)}
 # Bursts put already-ready packets in each path; there is no catch-up backlog.
 UDP = {"small": (45921, 128, 44000, 64), "bulk": (45922, 1152, 12000, 16)}
 POLICIES = ("small-strict",)
+RX_ARMS=("0","1")
 def configure_rates(mode):
     global UDP,TCP_RATE
     assert mode in ("game2","game2-fec","game4","game4-fec"),mode
@@ -69,17 +71,18 @@ def fixture_guard(env, *, paired=False):
         "WBD_WL_NATIVE_OUTER_MTU_REQUEST": "default1460", "WBD_H2881_UNIFIED_SHARED": "1",
         "WBD_CLIENT_PRIORITY": "high", "WBD_OUTER_STRESS": "clean",
         "WBD_OUTER_STRESS_DIRECTION": "up", "WIN_PRODUCT_SOURCE": PRODUCT,
-        "LINUX_BINARY_SRC": PRODUCT, "WBD_WL_BINARY_SOURCE": PRODUCT,
+        "LINUX_BINARY_SRC": PEER, "WBD_WL_BINARY_SOURCE": PRODUCT,
         "WBD_OUTER_PRODUCT_SOURCE": PRODUCT,
     }
     assert all(env.get(k) == v for k, v in expected.items()), {k: env.get(k) for k in expected}
-    assert env.get("WBD_WL_PUBLIC_MODE") in ("game2","game2-fec","game4","game4-fec")
+    assert env.get("WBD_WL_PUBLIC_MODE") == "game4-fec"
+    assert env.get("WBD_M0_RX_PACKET_STATS")=="1" and env.get("WBD_H3289_GAME_RX_BATCH") in RX_ARMS
     assert env.get("WBD_PACKET_SCHEDULER") in POLICIES
     assert not any(env.get(k) for k in ("WBD_M0_ACK_PROBE","WBD_M0_STAGE_PROBE","WBD_M0_ARCH_UDP_TRACE"))
     assert not any(env.get(k) == "1" for k in ("WBD_OUTER_MIXED_QOS", "WBD_M0_OUTER_GUI_LIVE"))
     assert not any(env.get(k) for k in ("WBD_OUTER_PADDING_MODE", "WBD_OUTER_STRESS_QOS_UDP_BYTES"))
     if paired:
-        assert env["WBD_PACKET_SCHEDULER"] == POLICIES[0]
+        assert env["WBD_PACKET_SCHEDULER"] == POLICIES[0] and env["WBD_H3289_GAME_RX_BATCH"]==RX_ARMS[0]
 
 
 def win_affinity(pid=None,mask=None):
@@ -544,7 +547,7 @@ def archive(src, dest, child_log):
     for role in ("client","server","outer-router"):
         p=src/(role+".log")
         if p.is_file():
-            keys=("WBD_M0_WORK_","WBD_M0_ARCH_WIN","WBD_WINDOWS_NATIVE_SOURCE","WBD_WINDOWS_NATIVE_PACKET_SCHEDULER","WBD_CLIENT_QOS_APPLIED","WBD_M0_ARCH_WIN","WBD_XDP_TX_STOP","WBD_XDP_RX_STOP","WBD_M0_ARCH_L4_STOP","WBD_WINDOWS_NATIVE_DISCONNECTED","WBD_WINDOWS_GAME_NATIVE_DISCONNECTED","WBD_DUAL_RUST_TCP_OWNER_","OUTER_WSL_ROUTE_", "WBD_GAME_FEC_PIPELINE_START","WBD_GAME_FEC_PIPELINE_STOP","WBD_FEC_PRODUCT_RX","WBD_PLAN029_GAME_PADDING_COLD_EFFECTIVE","M0_PLAN027_GAME_NATIVE_STOP_JOIN","M0_GAME_M4_TX_REJECT_BREAKDOWN","M0_GAME_M4_RX_STAGE_BOUNDARY")
+            keys=("WBD_M0_WORK_","WBD_M0_ARCH_WIN","WBD_WINDOWS_NATIVE_SOURCE","WBD_WINDOWS_NATIVE_PACKET_SCHEDULER","WBD_CLIENT_QOS_APPLIED","WBD_M0_ARCH_WIN","WBD_XDP_TX_STOP","WBD_XDP_RX_STOP","WBD_M0_ARCH_L4_STOP","WBD_WINDOWS_NATIVE_DISCONNECTED","WBD_WINDOWS_GAME_NATIVE_DISCONNECTED","WBD_DUAL_RUST_TCP_OWNER_","OUTER_WSL_ROUTE_", "WBD_GAME_FEC_PIPELINE_START","WBD_GAME_FEC_PIPELINE_STOP","WBD_FEC_PRODUCT_RX","WBD_PLAN029_GAME_PADDING_COLD_EFFECTIVE","M0_PLAN027_GAME_NATIVE_STOP_JOIN","M0_GAME_M4_TX_REJECT_BREAKDOWN","M0_GAME_M4_RX_STAGE_BOUNDARY","V4_PUBLIC_GAME_FEC_COUNTERS","WBD_M0_GAME_TCP_INGRESS","H3289_GAME_RAW_RX_PACKET_STATS","H3289_GAME_RX_BATCH_STOP","H3288_SPARSE_ISOLATION","H3288_BULK_PRESSURE_STOP","WBD_LINUX_RAW_RX_RCVBUF","H3285_HEALTH_RX_STOP")
             (dest/(role+"-lifecycle.log")).write_text("\n".join(redact(l)[:600] for l in p.read_text(errors="replace").splitlines() if l.startswith(keys) )+"\n",encoding="utf-8")
     keep=("WL_PUBLIC_REAL_MODE_","STARVE_PRESSURE_FAILED","WBD_WINDOWS_STARVATION_WORKLOAD",
           "Traceback","RuntimeError:","AssertionError:")
@@ -557,7 +560,7 @@ def manifests(out):
             for k,f in (("dll","current-dll-manifest.json"),("go","timer-go-manifest.json"))}
 
 
-def observed(out,dest,policy,pinned):
+def observed(out,dest,policy,pinned,rx_batch):
     def read(f): return json.loads((out/f).read_text())
     mode=os.environ["WBD_WL_PUBLIC_MODE"]
     report=read(mode+"-report.json")
@@ -570,8 +573,10 @@ def observed(out,dest,policy,pinned):
     assert work["tcp"]["exact_hash_and_eof"] and work["seconds"]==SECONDS and work["scheduler"]==policy
     assert len(work["flows"])==4 and work["direct"]["phases"]["idle"]["received"]>0
     assert work["final_win_product_affinity"]==work["affinity"]["win_product_mask"]
-    assert work["source"]==report["product_binary_source"]==report["linux_binary_source"]==qos["source"]==PRODUCT
+    assert work["source"]==report["product_binary_source"]==qos["source"]==PRODUCT
+    assert report["linux_binary_source"]==PEER
     assert work==report["outer_starvation"] and report["source"]==work["harness"]==os.environ["GITHUB_SHA"]
+    work["linux_binary_source"]=PEER;work["rx_batch"]=int(rx_batch)
     assert qos["stop"]==report["stop"]=="PASS_BOTH_OWNED" and manifests(out)==pinned
     lanes=int(mode[4]); fixed=mode.endswith("-fec")
     assert f"WBD_M0_ARCH_WIN_GAME_OWNER mode=w1q lanes={lanes} single_bidirectional_worker=1" in c
@@ -609,10 +614,34 @@ def observed(out,dest,policy,pinned):
     work["owned_runtime"]={"preseal_reordered_turns":turns,"preseal_moved_sources":moved,
           "winxdp_tx_published":p,"winxdp_tx_completed":n,"winxdp_credit_limited":limited,
           "winxdp_completion_waits":waits,"windows_native_owner":"w1q","lanes":lanes,"game_fixed6":fixed,"actual_fec":fec_rows,"xdp_ring_count":len(xdp),"linux_l4_published":int(lp),"linux_l4_ring_count":len(l4),"linux_l4_pending":0,"stop":report["stop"]}
+    # Actual Linux receive socket accounting is per FD incarnation; parse
+    # all retired and final owned FDs, never synthesize dropped app packets.
+    sockets=[dict(zip(("generation","lane","incarnation","reason","packets","drops"),
+        (int(g),int(l),int(i),reason,int(p),int(d)))) for g,l,i,reason,p,d in re.findall(
+        r"H3289_GAME_RAW_RX_PACKET_STATS generation=(\d+) role=server lane=(\d+) incarnation=(\d+) reason=(retire|stop) packets=(\d+) drops=(\d+)",s)]
+    assert not re.search(r"H3289_GAME_RAW_RX_PACKET_STATS [^\r\n]*unavailable=",s)
+    assert len(sockets)>=lanes and {r["lane"] for r in sockets if r["reason"]=="stop"}==set(range(1,lanes+1))
+    assert all(r["drops"]<=r["packets"] for r in sockets)
+    assert len({(r["generation"],r["lane"],r["incarnation"]) for r in sockets})==len(sockets)
+    names=("generation","lane","enabled","slots","calls","observed","data","acks","rejected","truncated","skipped_acks","empty","peak","terminal_unprocessed","cpu_ns","wall_ns")
+    batches=[dict(zip(names,map(int,row))) for row in re.findall(
+        r"H3289_GAME_RX_BATCH_STOP generation=(\d+) role=server lane=(\d+) enabled=(\d+) slots=(\d+) calls=(\d+) observed=(\d+) data=(\d+) acks=(\d+) rejected=(\d+) truncated=(\d+) skipped_acks=(\d+) empty=(\d+) peak=(\d+) terminal_unprocessed=(\d+) cpu_ns=(\d+) wall_ns=(\d+)",s)]
+    assert len(batches)==lanes and {r["lane"] for r in batches}==set(range(1,lanes+1))
+    assert all(r["enabled"]==int(rx_batch) and r["slots"]==8*int(rx_batch) and r["cpu_ns"]>0 and r["wall_ns"]>0 for r in batches)
+    if rx_batch=="1":
+        assert all(r["calls"]>0 and r["observed"]>0 and r["data"]>0 and 1<=r["peak"]<=8 and r["terminal_unprocessed"]<=8 for r in batches)
+        for r in batches:
+            classified=r["data"]+r["acks"]+r["rejected"]+r["truncated"]+r["skipped_acks"]
+            assert 0<=r["observed"]-classified<=r["terminal_unprocessed"]
+    else:
+        assert all(not any(r[k] for k in ("calls","observed","data","acks","rejected","truncated","skipped_acks","empty","peak","terminal_unprocessed")) for r in batches)
+    work["linux_game_rx"]={"sockets":sockets,"batch":batches,
+        "socket_packets":sum(r["packets"] for r in sockets),"socket_drops":sum(r["drops"] for r in sockets),
+        "lane_cpu_ns":sum(r["cpu_ns"] for r in batches),"batch_data":sum(r["data"] for r in batches),"batch_observed":sum(r["observed"] for r in batches)}
     work["short_business"]=report["outer_app"]
     prefixes=("WBD_M0_WORK_","WBD_M0_ARCH_WIN","WBD_WINDOWS_NATIVE_SOURCE","WBD_WINDOWS_NATIVE_PACKET_SCHEDULER","WBD_XDP_TX_STOP","WBD_XDP_RX_STOP",
               "WBD_WINDOWS_NATIVE_DISCONNECTED_V1","WBD_CLIENT_QOS_APPLIED","WBD_M0_ARCH_L4_STOP",
-              "WBD_M0_ARCH_WIN_OWNER","WBD_M0_ARCH_WIN_GAME_OWNER","WBD_CLIENT_QOS_READY_STOP","WBD_DUAL_RUST_TCP_OWNER_START","WBD_DUAL_RUST_TCP_OWNER_STOP","WBD_WINDOWS_GAME_NATIVE_DISCONNECTED","WBD_GAME_FEC_PIPELINE_START","WBD_GAME_FEC_PIPELINE_STOP","WBD_PLAN029_GAME_PADDING_COLD_EFFECTIVE","M0_PLAN027_GAME_NATIVE_STOP_JOIN","M0_GAME_M4_TX_REJECT_BREAKDOWN","M0_GAME_M4_RX_STAGE_BOUNDARY","M0_GAME_M4_HEALTH")
+              "WBD_M0_ARCH_WIN_OWNER","WBD_M0_ARCH_WIN_GAME_OWNER","WBD_CLIENT_QOS_READY_STOP","WBD_DUAL_RUST_TCP_OWNER_START","WBD_DUAL_RUST_TCP_OWNER_STOP","WBD_WINDOWS_GAME_NATIVE_DISCONNECTED","WBD_GAME_FEC_PIPELINE_START","WBD_GAME_FEC_PIPELINE_STOP","WBD_PLAN029_GAME_PADDING_COLD_EFFECTIVE","M0_PLAN027_GAME_NATIVE_STOP_JOIN","M0_GAME_M4_TX_REJECT_BREAKDOWN","M0_GAME_M4_RX_STAGE_BOUNDARY","M0_GAME_M4_HEALTH","V4_PUBLIC_GAME_FEC_COUNTERS","WBD_M0_GAME_TCP_INGRESS","H3289_GAME_RAW_RX_PACKET_STATS","H3289_GAME_RX_BATCH_STOP","H3288_SPARSE_ISOLATION","H3288_BULK_PRESSURE_STOP","WBD_LINUX_RAW_RX_RCVBUF","H3285_HEALTH_RX_STOP")
     (dest/"runtime.log").write_text("\n".join(redact(line) for log in (c,s)
          for line in log.splitlines() if line.startswith(prefixes))+"\n",encoding="utf-8")
     for f in UDP:
@@ -651,6 +680,21 @@ def compare(arms, out):
             "qualification_note":"actual offers and scheduler reorder; no claim that descriptor service stayed saturated","arms":arms}
 
 
+def compare_rx(arms,out):
+    a,b=arms
+    assert [r["rx_batch"] for r in arms]==[0,1]
+    assert all(a[k]==b[k] for k in ("source","harness","run","seconds","direction","family","mode","scheduler","linux_binary_source"))
+    equal={f:comparable_offers(a[f]["accepted_packets"],b[f]["accepted_packets"]) for f in UDP}
+    sustained={f:all(r[f]["sustained_offer_70pct"] for r in arms) for f in UDP}
+    sink=all(r[f]["origin_socket_drops"]==0 for r in arms for f in UDP)
+    spread=max(max(g["release_skew_ms"] for g in r["gates"].values())-
+               min(g["release_skew_ms"] for g in r["gates"].values()) for r in arms)
+    return {"status":"MEASURED_HELD_COMPETITION" if all(equal.values()) and all(sustained.values()) and sink and spread<=100 else "MEASURED_PRESSURE_LIMITED",
+            "comparable_udp_accepted_totals_within_7pct":equal,"sustained_udp_middle_50s_min_70pct_target":sustained,
+            "origin_receive_queue_drops_zero":sink,"pair_max_gate_spread_ms":spread,
+            "socket_drops":[r["linux_game_rx"]["socket_drops"] for r in arms],
+            "lane_cpu_ns":[r["linux_game_rx"]["lane_cpu_ns"] for r in arms]}
+
 def paired():
     fixture_guard(os.environ,paired=True)
     configure_rates(os.environ["WBD_WL_PUBLIC_MODE"])
@@ -664,45 +708,47 @@ def paired():
                        ("wbd-client-embedded.exe",candidate["go"]["exe"])):
         assert digest(out/name)==value
     linux=json.loads(Path("linux-product/manifest.json").read_text())
-    assert linux["source_sha"]==PRODUCT and linux["architecture"]=="x86_64" and linux["production_release"] and linux["test_probe_exports"] is False
+    assert linux["source_sha"]==PEER and linux["architecture"]=="x86_64" and linux["production_release"] and linux["test_probe_exports"] is False
     result={"status":"INCOMPLETE","source":PRODUCT,"harness":os.environ["GITHUB_SHA"],"run":os.environ["GITHUB_RUN_ID"],
-            "order":POLICIES,"windows_manifests":candidate,"linux_manifest":linux,"returncodes":{}}
+            "order":RX_ARMS,"windows_manifests":candidate,"linux_manifest":linux,"returncodes":{}}
     try:
         with tempfile.TemporaryDirectory(prefix=".held-starvation-",dir=out.parent) as private:
             tmp=Path(private)
             seed=tmp/"prepared"
             shutil.copytree(out,seed)
             arms=[]
-            for i,policy in enumerate(POLICIES):
-                dest=evidence/policy
+            for i,rx_batch in enumerate(RX_ARMS):
+                policy=POLICIES[0]
+                arm="rx-batch-"+rx_batch
+                dest=evidence/arm
                 dest.mkdir()
-                local=tmp/(policy+".log")
+                local=tmp/(arm+".log")
                 with local.open("w",encoding="utf-8") as log:
                     rc=subprocess.run(["pwsh","-NoProfile","-File","tools/m0_outer_windows.ps1"],
-                         env=dict(os.environ,WBD_PACKET_SCHEDULER=policy),stdout=log,stderr=subprocess.STDOUT).returncode
-                result["returncodes"][policy]=rc
+                         env=dict(os.environ,WBD_PACKET_SCHEDULER=policy,WBD_H3289_GAME_RX_BATCH=rx_batch),stdout=log,stderr=subprocess.STDOUT).returncode
+                result["returncodes"][arm]=rc
                 archive(out,dest,local)
                 if rc!=0:
                     print((dest/"fixture.log").read_text(encoding="utf-8"),flush=True)
-                    raise RuntimeError(f"original arm {policy} failed ({rc}); do not reuse a failed ownership/cleanup")
-                row=observed(out,dest,policy,candidate)
+                    raise RuntimeError(f"original arm {arm} failed ({rc}); do not reuse a failed ownership/cleanup")
+                row=observed(out,dest,policy,candidate,rx_batch)
                 arms.append(row)
-                print("H3288_WIN_VOICE_ARM "+json.dumps({"policy":policy,"small_pps":row["small"]["accepted_pps"],
+                print("H3289_GAME_RX_ARM "+json.dumps({"rx_batch":rx_batch,"policy":policy,"small_pps":row["small"]["accepted_pps"],
                      "large_pps":row["bulk"]["accepted_pps"],"tcp_mbps":row["tcp"]["business_mbps"],
                      "tcp_gap_s":row["tcp"]["max_silence_s"],"large_udp_gap_s":row["bulk"]["max_silence_s"],
                      "turns":row["owned_runtime"]["preseal_reordered_turns"]}),flush=True)
-                if i+1<len(POLICIES):
+                if i+1<len(RX_ARMS):
                     # Move only the fixture result directory, after owned
                     # Stop and WSL cleanup; retain this runner and driver.
                     out.rename(tmp/"first-arm")
                     shutil.copytree(seed,out)
-            result.update(status="MEASURED",arms=arms)
+            result.update(status="MEASURED",arms=arms,pair=compare_rx(arms,evidence))
     except Exception as exc:
         result["error_class"]=type(exc).__name__
         raise
     finally:
         dump(evidence/"result.json",result)
-        print("H3288_WIN_VOICE_BASELINE "+json.dumps({k:result[k] for k in ("run","status","returncodes")}),flush=True)
+        print("H3289_GAME_RX_PAIR "+json.dumps({k:result[k] for k in ("run","status","returncodes")}),flush=True)
 
 
 if __name__ == "__main__":

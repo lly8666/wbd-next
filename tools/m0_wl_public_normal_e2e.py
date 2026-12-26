@@ -111,8 +111,9 @@ if outer_mixed_qos and (outer_smoke!="6" or mode!="normal" or not unified_shared
 # harness changed and the workflow verifies product-tree identity before use.
 outer_source=os.environ.get("GITHUB_SHA")
 if outer_win_starvation:
- assert os.environ.get("GITHUB_REF")=="refs/heads/experiment/h3289-win-game-voice-baseline"
- assert os.environ.get("WIN_PRODUCT_SOURCE")==os.environ.get("LINUX_BINARY_SRC")==os.environ.get("WBD_WL_BINARY_SOURCE")=="3f55da5a1a6f9b73e65ae6e6cf38f9aefeec72f1"
+ assert os.environ.get("GITHUB_REF")=="refs/heads/experiment/h3289-game-rx-win-pair"
+ assert os.environ.get("WIN_PRODUCT_SOURCE")==os.environ.get("WBD_WL_BINARY_SOURCE")=="3f55da5a1a6f9b73e65ae6e6cf38f9aefeec72f1"
+ assert os.environ.get("LINUX_BINARY_SRC")=="65176c94c210ff2d84b5d3f2abd466d057c00465"
  outer_source=os.environ["WIN_PRODUCT_SOURCE"]
 h3058_browser=os.environ.get("WBD_H3058_BROWSER_UPLOAD")=="1"
 if h3058_browser:
@@ -185,7 +186,7 @@ if h3111_uplink:
  outer_source=os.environ["WIN_PRODUCT_SOURCE"]
 if outer_smoke and (not unified_shared or outer_smoke not in ("4","6") or
     not os.environ.get("GITHUB_SHA") or
-    any(os.environ.get(k)!=outer_source for k in (("WIN_PRODUCT_SOURCE","WBD_WL_BINARY_SOURCE") if h3091_dns or h3111_uplink else ("WIN_PRODUCT_SOURCE","LINUX_BINARY_SRC","WBD_WL_BINARY_SOURCE")))):
+    any(os.environ.get(k)!=outer_source for k in (("WIN_PRODUCT_SOURCE","WBD_WL_BINARY_SOURCE") if h3091_dns or h3111_uplink or outer_win_starvation else ("WIN_PRODUCT_SOURCE","LINUX_BINARY_SRC","WBD_WL_BINARY_SOURCE")))):
  raise RuntimeError("native outer smoke requires both products from this exact source")
 if unified_shared and (os.environ.get("GITHUB_ACTIONS")!="true" or os.environ.get("WIN_PRODUCT_SOURCE")!=os.environ.get("H2882_WIN_SOURCE","97716f71c9e973c53cbac2bd5834c28668fdb85e") or os.environ.get("LINUX_BINARY_SRC")!=os.environ.get("H2882_LINUX_SOURCE","97716f71c9e973c53cbac2bd5834c28668fdb85e")):
  raise RuntimeError("H2881/H2882 requires exact declared product pair")
@@ -939,6 +940,10 @@ try:
  # per *actual* source port, before tuple/AEAD. No unfiltered RX fallback,
  # no debug packet capture or new product thread in release defaults.
  server_rx_diag=" WBD_PLAN028_EXTERNAL_STAGE_DIAG=1" if p029_server_rx_diag else ""
+ if outer_win_starvation:
+  rx_batch=os.environ["WBD_H3289_GAME_RX_BATCH"]
+  assert rx_batch in ("0","1") and os.environ["WBD_M0_RX_PACKET_STATS"]=="1"
+  server_rx_diag+=" WBD_M0_RX_PACKET_STATS=1 WBD_H3289_GAME_RX_BATCH="+rx_batch
  if h2975_capture is not None:server_rx_diag+=" WBD_H2968_TRACE_DIR=\'"+unix(h2975_capture.out/"server")+"\'"
  if os.environ.get("WBD_H2929_DEFAULT_RECOVERY")=="1":
   server_rx_diag+=" WBD_M0_ACK_PROBE=2"
