@@ -1336,6 +1336,12 @@ impl ScopedRawIpv4Tx {
             eprintln!("H3285_RAW_STALL_DETECTED generation={} port={} fd={} samples={} age_ms={} socket={:?}",self.generation,port,self.raw_fd(),state.samples,state.stagnant_since.map_or(0,|at|now.saturating_duration_since(at).as_millis()),state.readback);
         }
     }
+    /// Cold Game authenticated scope selection only. A permanently
+    /// invalid RAW FD cannot be reinstalled by a later port-only command;
+    /// this does not relax the existing L4 path policy.
+    pub fn h3286_raw_scope_reusable(&self)->bool{
+        !self.is_stopping()&&(self.uses_l4()||!self.budget.is_invalid())
+    }
     pub fn h3285_raw_stall_ready(&self)->bool{
         self.h3285_raw_recovery_eligible()&&self.h3285_raw_stall_ready.load(Ordering::Acquire)&&!self.is_stopping()&&!self.budget.is_invalid()
     }
