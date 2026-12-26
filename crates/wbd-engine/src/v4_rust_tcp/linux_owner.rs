@@ -362,6 +362,15 @@ impl Owner{
         }
         Ok(())
     }
+    /// Game may send an unchanged local TCP IP only to/from the exact
+    /// existing authorized private peer. No new public direct-TCP route.
+    pub(crate) fn private_local_allowed(&self,ip:&[u8])->bool{
+        match self.client.as_ref(){
+            Some(c)=>c.private_local_allowed(ip),
+            None=>self.private_peer.to_client_fragment(ip)||
+                Packet::parse(ip).ok().flatten().is_some_and(|p|self.private_peer.to_client(&p)),
+        }
+    }
     /// Returns None for non-TCP or for server's normal TUN output.
     pub(crate) fn local(&mut self,ip:&[u8])->io::Result<Option<ClientOutput>>{
         match self.client.as_mut(){Some(c)=>c.local(ip).map(|x|x.map(Into::into)),None=>Ok(None)}
@@ -982,6 +991,10 @@ mod ready_refresh_tests{
         assert!(o.middle(&good).is_err());
         o.private_peer=PrivatePeerTcp::new(own.into(),true);
         let out=o.middle(&good).unwrap();assert_eq!(out.local,[good]);assert!(out.tunnel.is_empty());
+        assert!(o.private_local_allowed(&tail(peer,own)));
+        assert!(!o.private_local_allowed(&tail(own,peer)));
+        assert!(!o.private_local_allowed(&tail([192,0,2,8],own)));
+        assert!(!o.private_local_allowed(&tail(peer,[10,66,0,4])));
         assert!(o.middle(&tail(peer,own)).is_err());
         assert!(o.middle(&tail(own,[192,0,2,8])).is_err());
         assert!(o.flows.is_empty());

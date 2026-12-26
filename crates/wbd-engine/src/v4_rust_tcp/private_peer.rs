@@ -119,9 +119,11 @@ mod tests {
 
         let local_syn = syn("10.66.53.72:41002","10.67.0.42:8080");
         let local_wire = ipv4::encode(local_syn.tuple,local_syn.segment.marshal(),IpEcn::NOT_ECT,1300).unwrap();
+        assert!(owner.private_local_allowed(&local_wire));
         assert!(owner.local(&local_wire).unwrap().is_none());
         let regular = syn("10.66.53.72:41003","192.0.2.1:8080");
         let regular_wire = ipv4::encode(regular.tuple,regular.segment.marshal(),IpEcn::NOT_ECT,1300).unwrap();
+        assert!(!owner.private_local_allowed(&regular_wire));
         assert!(owner.local(&regular_wire).unwrap().is_some());
     }
 
@@ -145,6 +147,9 @@ mod tests {
         let tail=fragment(peer,own,3,7); // <40 bytes: no TCP header to parse.
         assert!(policy.from_client_fragment(&first));
         assert!(policy.to_client_fragment(&tail));
+        assert!(c.private_local_allowed(&first));
+        assert!(!c.private_local_allowed(&tail));
+        assert!(!c.private_local_allowed(&fragment(own,wan,0x2000,24)));
         assert!(c.local(&first).unwrap().is_none());
         assert_eq!(c.middle(&tail).unwrap().local,[tail.clone()]);
         let mut ready=std::collections::VecDeque::from([tail.clone(),tail.clone()]);

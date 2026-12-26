@@ -774,12 +774,17 @@ impl GameKernelOwner{
                             OriginalTunIngress::Shared(packet)=>{
                                 let bytes=packet.as_slice();
                                 if bytes.get(9)==Some(&6){
-                                    // Server TCP exits through the actual origin socket, never old TUN TCP.
+                                    // Public TCP still exits through the original proxy.
+                                    // Only the same explicitly authorized private peer
+                                    // raw source may enter ordinary Game business/PMTU.
                                     match native_tcp.local(bytes){
-                                        Ok(Some(out))=>publish_game_tcp(native_tcp,&tx_tun,generation,out,&mut tcp_out,&tx_rejected,&mut local_gso),
-                                        Ok(None)|Err(_)=>{tx_rejected.fetch_add(1,Ordering::Relaxed);}
+                                        Ok(Some(out))=>{
+                                            publish_game_tcp(native_tcp,&tx_tun,generation,out,&mut tcp_out,&tx_rejected,&mut local_gso);
+                                            continue
+                                        },
+                                        Ok(None) if native_tcp.private_local_allowed(bytes)=>{},
+                                        Ok(None)|Err(_)=>{tx_rejected.fetch_add(1,Ordering::Relaxed);continue}
                                     }
-                                    continue
                                 }
                                 if bytes.is_empty(){continue}
                                 if bytes.len()<=inner_mtu{

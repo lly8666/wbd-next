@@ -161,6 +161,12 @@ impl ClientOwner{
     pub(crate) fn set_uplink_relay_credit(&mut self,credit:Option<usize>){self.uplink_relay_credit=credit;}
     pub(crate) fn uplink_relay_credit(&self)->Option<usize>{self.uplink_relay_credit}
     pub(crate) fn next_deadline(&self)->Option<Instant>{self.deadlines.first().map(|(d,_)|*d)}
+    // Game's shared-TUN source needs an explicit raw policy decision, not
+    // a generic Ok(None) (server local None is also ordinary TUN output).
+    pub(super) fn private_local_allowed(&self,ip:&[u8])->bool{
+        self.private_peer.from_client_fragment(ip)||
+            Packet::parse(ip).ok().flatten().is_some_and(|p|self.private_peer.from_client(&p))
+    }
     pub(crate) fn local(&mut self,ip:&[u8])->io::Result<Option<ClientOutput>>{
         if self.private_peer.from_client_fragment(ip){return Ok(None)}
         let Some(p)=Packet::parse_reuse(ip,&mut self.parse_scratch)? else{return Ok(None)};
