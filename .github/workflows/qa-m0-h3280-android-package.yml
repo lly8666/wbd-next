@@ -64,7 +64,7 @@ jobs:
           (cd payload && sha256sum -c SHA256SUMS)
           python3 - <<'PY'
           import hashlib, json, os, pathlib, shutil
-          arch=os.environ['ARCH']; src=os.environ['GITHUB_SHA']
+          arch=os.environ['ARCH']; src=os.environ['PRODUCT_SOURCE']
           native=pathlib.Path('payload')
           original=json.loads((native/'manifest.json').read_text())
           assert original['source_sha']==src and original['go_arch']==arch
