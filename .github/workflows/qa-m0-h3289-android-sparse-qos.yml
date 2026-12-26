@@ -8,7 +8,7 @@ permissions:
   actions: read
 env:
   PRODUCT_SOURCE: 5bce1f1c651214d43ce312753cdd69fa97c50770
-  NATIVE_RUN: 'PENDING_NATIVE_RUN'
+  NATIVE_RUN: '52024411994'
 jobs:
   android-functional:
     if: contains(github.event.head_commit.message, '[h3294-android-rx]')
@@ -31,8 +31,8 @@ jobs:
       H3261_EXPECT_ECHO_SERVER: '1'
       H3261_EXPECT_GAME_RESERVE_CLIENT: '0'
       H3261_EXPECT_GAME_RESERVE_SERVER: '0'
-      H3261_ANDROID_ARTIFACT: PENDING_ANDROID_ARTIFACT
-      H3261_LINUX_ARTIFACT: PENDING_LINUX_ARTIFACT
+      H3261_ANDROID_ARTIFACT: h3294-android-x64
+      H3261_LINUX_ARTIFACT: h3294-linux-x64-peer
       WBD_H3216_FEC_SETTLE_SECONDS: '35'
       
       WBD_ANDROID_OWNER_PKG: org.wbdnext.rootclient.h3125rxaux
