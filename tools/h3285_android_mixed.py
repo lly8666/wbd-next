@@ -121,6 +121,12 @@ def qualify(out,lease,net,server,guest_dir,*,adb,guest,wait_for,instrumentation_
                 def snap():
                     try:
                         row=dict(ns=time.monotonic_ns(),server_ticks=proc_stat(Path(f"/proc/{server_pid}/stat").read_text()),client_ticks=proc_stat(guest("cat",f"/proc/{pid}/stat")),host_cores=cpu_core(Path("/proc/stat").read_text()),guest_cores=cpu_core(guest("cat","/proc/stat")))
+                        # Only low-rate read-only kernel counters every fifth CPU tick.
+                        # These are not a sendmsg errno oracle and do not enable any product probe.
+                        if len(samples)%5==0:
+                            try:
+                                row["android_kernel_raw_snapshot"]=guest("sh","-c","cat /proc/net/raw /proc/net/raw6 /proc/net/snmp; echo H3285_FDS; ls -l /proc/"+pid+"/fd; echo H3285_ROUTE; ip -4 route get 10.248.79.2")
+                            except Exception as e:row["kernel_snapshot_error"]=repr(e)
                         samples.append(row)
                         for name in positions:
                             with (out/name).open("rb") as f:
@@ -151,7 +157,7 @@ def qualify(out,lease,net,server,guest_dir,*,adb,guest,wait_for,instrumentation_
         sent=app["udp"]["sent"];seen=set(peer["udp"]["seen"]);echo=set(peer["udp"]["sent"]);received=set(app["udp"]["seqs"])
         assert sent>=.95*SECONDS*PPS and received<=echo==seen<=set(range(sent)),(sent,len(received),len(seen))
         assert len(app["udp"]["rtt_ms"])==len(received)
-        short={x["i"] for x in app["short"] if x.get("exact")} & {x["i"] for x in peer["short"] if x.get("exact")};assert len(short)==8,(app["short"],peer["short"])
+        short={x["i"] for x in app["short"] if x.get("exact")} & {x["i"] for x in peer["short"] if x.get("exact")}
         valid=[x for x in samples if "server_ticks" in x];assert len(valid)>=3 and valid[-1]["ns"]>valid[0]["ns"],samples
         elapsed=(valid[-1]["ns"]-valid[0]["ns"])/1e9
         stats=dict(elapsed=elapsed,server_ticks=valid[-1]["server_ticks"]-valid[0]["server_ticks"],client_ticks=valid[-1]["client_ticks"]-valid[0]["client_ticks"],host_hz=os.sysconf("SC_CLK_TCK"),android_hz="typically100; raw ticks retained")
@@ -162,7 +168,7 @@ def qualify(out,lease,net,server,guest_dir,*,adb,guest,wait_for,instrumentation_
         row=dict(short_exact=len(short),direction=direction,seconds=SECONDS,tcp_exact=tcp_exact,tcp_mbps=sum(sum(x["bins"]) for x in rx)*8/SECONDS/1e6,tcp_total_bytes=sum(x["bytes"] for x in rx),tcp_formal_bytes=sum(sum(x["bins"]) for x in rx),udp_sent=sent,udp_origin_received=len(seen),udp_app_received=len(received),udp_uplink_loss=sent-len(seen),udp_downlink_loss=len(echo)-len(received),udp_echo_p99_ms=percent(app["udp"]["rtt_ms"],99),ping=ping,cpu=stats,app=app,origin=peer)
         (d/"receipt.json").write_text(json.dumps(row));allrows.append(row)
         print("H3246_MIXED",json.dumps({k:v for k,v in row.items() if k not in ("app","origin")}),flush=True)
-    assert all(r["tcp_exact"] and "received" in r["ping"] for r in allrows), "mixed exact TCP/EOF or actual ICMP qualification failed"
+    assert all(r["tcp_exact"] and r["short_exact"]==8 and "received" in r["ping"] for r in allrows), "mixed exact TCP/EOF, short transactions or actual ICMP qualification failed"
     return allrows
 if __name__=="__main__":
     assert sys.argv[1]=="--origin" and sys.argv[2] in ("up","down")
