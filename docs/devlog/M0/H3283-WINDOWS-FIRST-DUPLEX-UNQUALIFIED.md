@@ -1,0 +1,9 @@
+# H3283 Windows first experimental duplex memory sampling — unqualified
+- Exact native product 5715585dd3c9738f6aac12fa77f8e6893c3c3043, [build 51924040223](https://github.com/lly8666/wbd-next/actions/runs/51924040223).
+- Fixture commit 055bdc86d4c5f60a77b7b0939c04b3b019d8c875, [Action 51928064431](https://github.com/lly8666/wbd-next/actions/runs/51928064431) **3/3 failed business preflight/repeated load integrity; no three-cycle recovery conclusion**.
+- Normal ZIP 17904532585: four true same-socket duplex TCP connections, round 1 Windows accepted 1.44–1.51MB/flow, Linux 2.03MB/flow, receiver totals much smaller and all eight RX paths timed out. Windows UDP 296/6250 versus Linux 6249/6249. This cannot qualify memory because the work could not drain.
+- Fixed ZIP 17904008929: first 4 duplex flows exact TCP bytes/SHA/EOF, UDP Windows 6250/6250 Linux6248/6248. Second round all eight RX paths timeout; Windows UDP67/6250, Linux6249/6249.
+- Game4 Fixed ZIP 17904577517: first four duplex flows exact TCP bytes/SHA/EOF, UDP Windows6062/6250 Linux6233/6248. Second-round setup failed before all sockets connected.
+- All three preserve original sampled memory and raw application logs in original artifacts; none establish repeated comparable completed loads. No product was modified, no claim that a specific product defect was localized by the unsuccessful synthetic duplex model.
+
+Parent-directed replacement fixture 5000ec1ce12a34a402fc4fb4dc061d6b711dcd40 reuses exact frozen H2955 independent 4-flow one-direction downlink with genuine sockets/identity/clock, application buffers, 40s TCP + 2Mbps UDP, repeat only after entire previous round hash/EOF verified. Same native products from frozen build, no product rebuild. [replacement Action 51928761361](https://github.com/lly8666/wbd-next/actions/runs/51928761361). This rerun is a distinct declared test, not rewriting the failed experiment.
