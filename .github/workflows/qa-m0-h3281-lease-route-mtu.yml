@@ -1,0 +1,34 @@
+name: H3281 A1 owned lease Linux route MTU focused kernel test
+on:
+  push:
+    branches: [experiment/h3281-lease-route-mtu]
+    paths: [.github/workflows/qa-m0-h3281-lease-route-mtu.yml]
+permissions:
+  contents: read
+jobs:
+  lease-route:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {ref: '${{ github.sha }}', persist-credentials: false}
+      - name: Same source unit tests
+        run: |
+          set -euo pipefail
+          rustup toolchain install 1.85.1 --profile minimal
+          printf '#[path="%s/crates/wbd-engine/src/v4_lease_route_mtu.rs"] mod lease_route_mtu;\n' "$GITHUB_WORKSPACE" > "$RUNNER_TEMP/h3281.rs"
+          rustc +1.85.1 --test --edition=2021 "$RUNNER_TEMP/h3281.rs" -o "$RUNNER_TEMP/h3281-unit"
+          "$RUNNER_TEMP/h3281-unit" --nocapture
+      - name: Real RTAX_MTU lifecycle in isolated Linux netns
+        run: |
+          set -euo pipefail
+          command -v ip
+          ns=wbd-mtu-$GITHUB_RUN_ID
+          sudo ip netns add "$ns"
+          trap 'sudo ip netns del "$ns"' EXIT
+          sudo ip netns exec "$ns" ip link add wbdmtu-test type dummy
+          sudo ip netns exec "$ns" ip link set dev wbdmtu-test mtu 1500 up
+          sudo ip netns exec "$ns" ip addr add 10.76.0.1/24 dev wbdmtu-test
+          sudo ip netns exec "$ns" env H3281_TEST_DEV=wbdmtu-test "$RUNNER_TEMP/h3281-unit" --ignored --nocapture
+          sudo ip netns exec "$ns" ip -4 route show
+          echo "H3281_REAL_KERN_NETNS_ROUTE_MTU_PASS"
