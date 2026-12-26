@@ -149,7 +149,7 @@ pub(crate) struct RxOverlapStamp{
     at:Instant,inq_middle:usize,inq_local:usize,inq_dropped:u64,clean_before:bool,
 }
 pub(crate) struct NormalTcp{
-    owner:ClientOwner,direct:Option<DirectOwner>,mtu:u16,inbox:SharedInbox,
+    owner:ClientOwner,adaptive:Option<crate::v4_uplink_wire_budget::AdaptiveRelay>,direct:Option<DirectOwner>,mtu:u16,inbox:SharedInbox,
     middle_ready:VecDeque<Vec<u8>>,local_ready:VecDeque<Vec<u8>>,tunnel_ready:VecDeque<Vec<u8>>,
     source_turn:ServiceTurn,pressure_deferred:Option<Vec<u8>>,pressure_udp_drops:u64,pressure_scans:u64,
     pressure_rounds:crate::v4_ingress_fair::PressureRounds,pressure_deferrals:u64,pressure_qualified_turns:u64,
@@ -186,7 +186,7 @@ impl NormalTcp{
                 .and_then(|port|port.parse::<u16>().ok()).map(|port|(port,[0;4],0))
         }else{None};
         eprintln!("WBD_H3067_LOCAL_MSS_POLICY aligned={} carrier={}",align,carrier);
-        Ok((Self{owner,direct:None,mtu,inbox:Arc::clone(&inbox),
+        Ok((Self{owner,adaptive:None,direct:None,mtu,inbox:Arc::clone(&inbox),
             middle_ready:VecDeque::new(),local_ready:VecDeque::new(),tunnel_ready:VecDeque::new(),source_turn:ServiceTurn::default(),pressure_deferred:None,pressure_udp_drops:0,pressure_scans:0,
             pressure_rounds:crate::v4_ingress_fair::PressureRounds::default(),pressure_deferrals:0,pressure_qualified_turns:0,
             h3218_priority:h3218_uplink_priority(),h3218_carry_promoted:0,
@@ -204,6 +204,26 @@ impl NormalTcp{
         self.local_ready.extend(out.local);self.tunnel_ready.extend(out.tunnel);
         self.local_peak=self.local_peak.max(self.local_ready.len());
         self.tunnel_peak=self.tunnel_peak.max(self.tunnel_ready.len());
+    }
+    pub(crate) fn h3262_enable(&mut self,now:u64){
+        self.owner.h3262_reset_samples();
+        self.adaptive=Some(crate::v4_uplink_wire_budget::AdaptiveRelay::new(now));
+        eprintln!("H3262_ADAPTIVE_START actual_fixed6=1 source_gate=relay_only sample_ms=250");
+    }
+    pub(crate) fn h3262_refresh(&mut self,now:u64){
+        if let Some(g)=self.adaptive.as_mut(){
+            g.settle(self.owner.uplink_relay_credit());
+            if g.sample_due(now){g.observe(now,self.owner.h3262_sample());}
+            self.owner.set_uplink_relay_credit(g.grant(now));
+        }
+    }
+    pub(crate) fn h3262_rotate(&mut self,now:u64,keep:bool){
+        if let Some(g)=self.adaptive.as_mut(){
+            g.reset(now,self.owner.uplink_relay_credit());
+            self.owner.set_uplink_relay_credit(None);
+            self.owner.h3262_reset_samples();
+        }
+        if !keep{self.adaptive=None;}
     }
     pub(crate) fn set_uplink_relay_credit(&mut self,credit:Option<usize>){self.owner.set_uplink_relay_credit(credit);}
     pub(crate) fn uplink_relay_credit(&self)->Option<usize>{self.owner.uplink_relay_credit()}
@@ -432,6 +452,7 @@ impl NormalTcp{
 }
 impl Drop for NormalTcp{
     fn drop(&mut self){
+        if let Some(mut g)=self.adaptive.take(){g.settle(self.owner.uplink_relay_credit());self.owner.set_uplink_relay_credit(None);drop(g);}
         let q=self.inbox.lock().unwrap();
         if let Some(a)=self.rx_overlap.as_ref(){
             eprintln!("WBD_A4_WIN_RX_SEAT_OBS generation={} carrier={} extra_calls={} extra_worked={} pump_full={} pump_service={} residual_turns={} residual_budget_turns={} residual_budget_room_turns={} known_prefix_turns={} known_prefix_packets={} retrospective_clean_before={} retrospective_clean_after={} clean_worked={} pump_local_receipts={} pre_local_receipts={} extra_local_receipts={} extra_middle_net={} extra_middle_refused={} source_local_calls={} source_m4_calls={} actual_rx_ns={} clean_rx_ns={}",
