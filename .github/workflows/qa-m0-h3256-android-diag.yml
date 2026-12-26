@@ -1,0 +1,99 @@
+name: H3256 Android raw batch signal diagnostics
+on:
+  push:
+    branches: [experiment/h3256-android-raw-diag]
+    paths: [.github/workflows/qa-m0-h3256-android-diag.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  android-functional:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      WBD_H3147_FEC_VERIFY: '1'
+      WBD_H3256_DIAG: '1'
+      WBD_H3216_FEC_SETTLE_SECONDS: '35'
+      WBD_ANDROID_ARTIFACT_SOURCE: 3727c58c5edf64ca899fa1f48acfde35967b3094
+      WBD_ANDROID_OWNER_PKG: org.wbdnext.rootclient.h3125rxaux
+      WBD_ANDROID_FIXTURE_FOREGROUND: '1'
+      WBD_ANDROID_MODE_CASE: normal-switch-drained
+      WBD_ANDROID_REQUIRE_BUDGET_TRANSITION: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {ref: '${{ github.sha }}', fetch-depth: 32, persist-credentials: false}
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
+        with: {distribution: temurin, java-version: '17'}
+      - name: Wait for the one immutable Android diagnostic payload
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for i in $(seq 1 60); do
+            names="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/51889216754/artifacts?per_page=100" --jq '.artifacts[].name')"
+            if grep -qx h3256-exact-android-native-amd64 <<<"$names"; then exit 0; fi
+            sleep 15
+          done
+          exit 1
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: h3256-exact-android-native-amd64, path: android-root-native, run-id: 51889216754, github-token: '${{ github.token }}'}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: h3243-combined-linux-x64-peer, path: android-root-peer, run-id: 51883279232, github-token: '${{ github.token }}'}
+      - name: Stock Android 16 and immutable signed native bytes
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:?}"
+          "$sdk/cmdline-tools/latest/bin/sdkmanager" --install 'platform-tools' 'emulator' 'platforms;android-35' 'build-tools;35.0.0' 'system-images;android-36;default;x86_64'
+          echo "$sdk/platform-tools" >> "$GITHUB_PATH"
+          test -c /dev/kvm
+          test -c /dev/net/tun
+          if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm; fi
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq iproute2 iptables iputils-ping openssl nftables libpulse0 dnsmasq-base
+          mkdir linux-peer
+          tar -xf android-root-peer/linux-bundle.tar -C linux-peer
+          (cd linux-peer && sha256sum -c SHA256SUMS)
+          (cd android-root-native && sha256sum -c SHA256SUMS)
+          mkdir -p result
+          git ls-tree HEAD -- android/root-app crates r0 Cargo.toml Cargo.lock tools/m0_android_root_native_build.sh tools/m0_plan029_linux_dual_native_build.sh > result/product-inputs-current.log
+          git ls-tree "$WBD_ANDROID_ARTIFACT_SOURCE" -- android/root-app crates r0 Cargo.toml Cargo.lock tools/m0_android_root_native_build.sh tools/m0_plan029_linux_dual_native_build.sh > result/product-inputs-replayed.log
+          cmp result/product-inputs-{current,replayed}.log
+          jq -e --arg s '1769f1f27cd1254264ccee7cb06d5440a265211b' '.source_sha==$s' linux-peer/manifest.json
+          test "$(git diff --name-only 1769f1f27cd1254264ccee7cb06d5440a265211b "$WBD_ANDROID_ARTIFACT_SOURCE" -- android/root-app crates r0 Cargo.toml Cargo.lock tools/m0_android_root_native_build.sh tools/m0_plan029_linux_dual_native_build.sh)" = crates/wbd-platform/src/linux_raw_carrier.rs
+          jq -e --arg s "$WBD_ANDROID_ARTIFACT_SOURCE" '.source_sha==$s' android-root-native/manifest.json
+      - name: Stock Android Native actual two-flow mixed TCP UDP and ICMP both directions
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: |
+          set -euo pipefail
+          python3 -m py_compile tools/h3246_android_mixed.py tools/m0_android_root_business.py tools/m0_android_root_fixture.py
+          # Direct ordinary-app sockets. No physical rate shaping, and no
+          # experimental native wire budget, GSO, or relay fast-path override.
+          env -u WBD_H3221_SPARSE_UDP_ADMISSION -u WBD_H3227_UPLINK_WIRE_MBIT -u WBD_H3220_UPLINK_WIRE_MBIT \
+            python3 -u tools/m0_android_root_fixture.py --business normal-fixed4 --business normal4 --medium wifi --classic-wifi --android-api 36 --android-native android-root-native --linux-native linux-peer --out result
+          python3 - <<'PY'
+          import pathlib,json,re
+          root=pathlib.Path("result")
+          for profile in ("normal-fixed4","normal4"):
+              d=root/(profile+"-up")
+              t=(d/"android-root-client.log").read_text()
+              server=(d/"linux-server.log").read_text()
+              assert "H3227_RELAY_START" not in t and "H3227_WIRE_STOP" not in t
+              assert "H3256_RAW_BATCH_STOP" in t and "H3256_RAW_BATCH_STOP" not in server
+              rows=re.findall(r"H3256_RAW_BATCH_STOP generation=(\d+) ifindex=(\d+) fec=(true|false) actual_kernel=(true|false) signal=(\w+) errno=(\d+) calls=(\d+) submitted=(\d+) accepted=(\d+) uncertain=(\d+) untouched=(\d+)",t)
+              assert rows and any(x[3]=="true" and int(x[8])>0 for x in rows),rows
+              for x in rows:assert int(x[7])==int(x[8])+int(x[9])+int(x[10]),x
+              print("H3256_RAW_SUMMARY",profile,rows,flush=True)
+              j=json.loads((d/"h3246-up"/"receipt.json").read_text())
+              assert j["tcp_exact"] and j["ping"]["sent"]>=18
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h3256-android-raw-diag
+          path: |
+            result/
+          if-no-files-found: warn
+          retention-days: 14
+
+
