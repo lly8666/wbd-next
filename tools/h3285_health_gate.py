@@ -31,11 +31,13 @@ def report(rows):
     return dict(events=events,directions=directions,actual_direction_count=sum(x["status"]=="actual_both" for x in directions.values()))
 def load_linux(root):
     rows=[]
+    receipt=json.loads((root/"receipt.json").read_text())
+    gate=receipt["cycles"][0]["gate_ns"]
     for role in ("client","server"):
         path=root/(role+"-events.jsonl")
         for line in path.read_text().splitlines():
             x=json.loads(line)
-            if x["phase"]=="load-1-start":rows.append(dict(role=role,line=x["line"]))
+            if x["phase"]=="load-1-start":rows.append(dict(role=role,line=x["line"],t=(x["monotonic_ns"]-gate)/1e9))
     return rows
 if __name__=="__main__":
     root=Path(sys.argv[2]);mode=sys.argv[1]
