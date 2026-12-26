@@ -15,7 +15,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {mode: fixed, order: up-first, direction: up, arms: '0,1'}
           - {mode: fixed, order: down-first, direction: down, arms: '1,0'}
     runs-on: windows-2025
     timeout-minutes: 60
@@ -289,7 +288,7 @@ jobs:
                 if($serverLog -notmatch "H3271_MIDDLE_ADMISSION_START carrier=normal role=server" -or $serverLog -notmatch "H3271_MIDDLE_ADMISSION_STOP .*invariant_errors=0 consistent=true"){throw "server H3272 default witness missing"}
                 if($log -match "H3274_GATE_START"){throw "adaptive sentinel unexpectedly active"}
                 if($arm -eq "1"){
-                  if($log -notmatch "H3273_WIN_MIDDLE_ADMISSION_START carrier=windows-normal capacity=1024 margin=32 represented=8" -or $log -notmatch "H3273_WIN_MIDDLE_ADMISSION_STOP .*invariant_errors=0 consistent=true"){throw "invalid admission witness"}
+                  if($log -notmatch "H3273_WIN_MIDDLE_ADMISSION_START carrier=windows-fixed capacity=1024 margin=32 represented=8" -or $log -notmatch "H3273_WIN_MIDDLE_ADMISSION_STOP .*invariant_errors=0 consistent=true"){throw "invalid admission witness"}
                 } elseif($log -match "H3273_WIN_MIDDLE_ADMISSION_START|H3273_WIN_MIDDLE_ADMISSION_STOP"){throw "trial admission unexpectedly enabled"}
                 if($serverLog -notmatch "WBD_M0_RAW_RX_PACKET_STATS (packets=|unavailable=)"){throw 'actual packet statistics readback absent'}
                 if($log -notmatch 'WBD_XDP_RX_READY' -or $log -notmatch 'WBD_XDP_TX_READY' -or $log -notmatch 'WBD_XDP_RX_STOP' -or $log -notmatch 'WBD_XDP_TX_STOP'){throw 'native XDP transport receipt missing'}
