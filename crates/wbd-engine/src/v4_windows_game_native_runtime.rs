@@ -25,6 +25,7 @@ use wbd_platform::ipv4_tcp::{build_bytes,Ipv4Tuple,Presentation};
 #[cfg(test)]
 use wbd_platform::rx_ipv4_tcp::{parse_data_packet,TrustedRx};
 use super::native_runtime::{RxCommand as GameRxCommand,RxStep as GameRxStep,RxOwner as GameRxOwner,WbdWinNativeAttachV1,WbdWinNativeStatsV1,rust_tcp::{NormalTcp,TcpRx,ReturnTx,ReturnRx,return_channel}};
+use super::native_runtime::health_tx::{carrier_wait_ms,HealthPriorityProgress,PriorityOutcome};
 const FRAME_CAP:usize=2304;
 #[cfg(feature="winxdp_native_trial")]
 use wbd_platform::{windows_xdp_tx::XdpTx,windows_xdp_rx::XdpRx};
@@ -603,6 +604,7 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
     let mut health=game_client_health_clock(
         health_origin.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64);
     let mut health_slot_cursor=0usize;
+    let mut health_priority=HealthPriorityProgress::new("game");
     let mut extra_rx_used=false;
     loop{
         if c.stop.load(Ordering::Acquire){return OK}
@@ -670,6 +672,90 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
         let Some(return_queue)=direct_return.as_ref()else{return BAD_STAGE};
         match tcp.pump(return_queue,&direct_wake){
             Ok(v)=>did_work|=v,Err(e)=>return e,
+        }
+        // Only unique AEAD-opened inbound Game records/Health refresh
+        // the live peer deadline. Raw presentation ACK cannot.
+        health_evidence.absorb(&mut health);
+        let mut now_health=health_origin.elapsed().as_nanos()
+            .min(u128::from(u64::MAX)) as u64;
+        let mut terminal_rx_checked=false;
+        // At the exact dead boundary the existing extra ready RX batch
+        // may contain authenticated proof. Give it its original one turn
+        // before local terminal decision, never defer a verified retire.
+        if health.unhealthy(now_health)&&!health.peer_retired()&&rx_full{
+            terminal_rx_checked=true;
+            match rx(GameRxCommand::Drive,&mut []){
+                Ok(GameRxStep::Progress{worked,wait_ms,..})=>{did_work|=worked;rx_wait=rx_wait.min(wait_ms);},
+                Ok(GameRxStep::Stop)=>return OK,
+                Err(rc)=>return rc,
+                _=>unreachable!(),
+            }
+            health_evidence.absorb(&mut health);
+            now_health=health_origin.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64;
+        }
+        // Genuinely due Health takes at most one actual available credit
+        // before the existing source/parity/repair/appearance-ACK turns.
+        // No reservation on ordinary traffic and no seal at zero credit.
+        match health.control_due(now_health){
+            ControlDue::DeadPeer=>{
+                eprintln!("M0_GAME_NATIVE_HEALTH_DEAD age_ns={} threshold_ns={}",
+                    now_health,health.policy().dead_ns());
+                return AUTHENTICATED_PEER_DEAD
+            },
+            ControlDue::Health=>{
+                #[cfg(feature="winxdp_native_trial")]
+                let health_credit=match npf.credit(1){Ok(n)=>n>0,Err(_)=>return BAD_STAGE};
+                #[cfg(not(feature="winxdp_native_trial"))]
+                let health_credit=true;
+                if !health_credit{health_priority.observe(now_health,false,PriorityOutcome::NoCredit);}else{
+                let Some(index)=(0..active.len()).map(|i|(health_slot_cursor+i)%active.len()).find(|&i|active[i])else{return BAD_STAGE};
+                let mut wire=[0u8;512];
+                let sealed={
+                    let mut g=match group.lock(){Ok(g)=>g,Err(_)=>return BAD_STAGE};
+                    game::native_game_seal_health(&mut g,(index+1) as u32,
+                        health.local_idle_ns(now_health),&mut wire)
+                };
+                let copied=match sealed{
+                    Ok((health_pn,n))=>{
+                        let mut scratch=[0u8;FRAME_CAP];
+                        let seq=c.tx_seq[index].load(Ordering::Acquire);
+                        let ack=c.ack[index].load(Ordering::Acquire);
+                        match wire_frame(&cfg.first,&lanes[index],seq,ack,
+                            &wire[..n],id,&mut scratch){
+                            Ok(frame)=>{
+                                id=id.wrapping_add(1);
+                                let result=send_lane(&mut npf,index,&[frame]);
+                                let copied=result.accepted_prefix==1;
+                                if copied{
+                                    // Health consumes real TCP sequence
+                                    // bytes, not an M2 DATA repair candidate.
+                                    if !outer.lock().is_ok_and(|mut m|
+                                        m.on_health_copy(index,health_pn,seq,n).is_ok()){
+                                        return BAD_STAGE
+                                    }
+                                    c.tx_seq[index].fetch_add(n as u32,Ordering::Release);
+                                    c.ack_sent[index].store(ack,Ordering::Release);
+                                    c.tx.fetch_add(1,Ordering::Relaxed);
+                                }
+                                if result.error.is_some()||result.uncertain_index.is_some(){
+                                    retire_tx_carrier(&mut active,index);
+                                }
+                                copied
+                            },
+                            Err(_)=>false,
+                        }
+                    },
+                    Err(_)=>false,
+                };
+                health.on_health_send_result(now_health,copied);
+                health_priority.observe(now_health,false,if copied{PriorityOutcome::Accepted}else{PriorityOutcome::NotAccepted});
+                if copied{health_slot_cursor=(index+1)%active.len();}
+                if !active.iter().any(|v|*v){return BAD_STAGE}
+                // A genuine failed control copy waits >=1s; fresh DATA and
+                // parity are independent, never blocked behind Health.
+                }
+            },
+            ControlDue::None=>health_priority.not_due(now_health),
         }
         // Credit caps the existing 32-ready dispatch BEFORE dequeue.
         // With a single available descriptor fresh DATA can still proceed.
@@ -799,7 +885,7 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
             did_work=true;
         }
         // Same Game RX turn; one extra bounded read only after a real full batch.
-        if rx_full{
+        if rx_full&&!terminal_rx_checked{
                 let observe=tcp.observe_extra_rx_begin();
                 let extra=rx(GameRxCommand::Drive,&mut []);
                 tcp.observe_extra_rx_end(observe,matches!(&extra,Ok(GameRxStep::Progress{worked:true,..})));
@@ -878,69 +964,10 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
             eprintln!("M0_PLAN026_GAME_NATIVE_FIRST_ERROR role=TX stage=send_ack rc={rc}");
             return rc
         }
-        // Only unique AEAD-opened inbound Game records/Health refresh
-        // the live peer deadline. Raw presentation ACK cannot.
+        // Any authenticated RX in the optional extra batch updates the
+        // original clock before we derive its next event deadline.
         health_evidence.absorb(&mut health);
-        let now_health=health_origin.elapsed().as_nanos()
-            .min(u128::from(u64::MAX)) as u64;
-        #[cfg(feature="winxdp_native_trial")]
-        let health_credit=match npf.credit(1){Ok(n)=>n>0,Err(_)=>return BAD_STAGE};
-        #[cfg(not(feature="winxdp_native_trial"))]
-        let health_credit=true;
-        match health.control_due(now_health){
-            ControlDue::DeadPeer=>{
-                eprintln!("M0_GAME_NATIVE_HEALTH_DEAD age_ns={} threshold_ns={}",
-                    now_health,health.policy().dead_ns());
-                return AUTHENTICATED_PEER_DEAD
-            },
-            ControlDue::Health if health_credit=>{
-                let Some(index)=(0..active.len()).map(|i|(health_slot_cursor+i)%active.len()).find(|&i|active[i])else{return BAD_STAGE};
-                let mut wire=[0u8;512];
-                let sealed={
-                    let mut g=match group.lock(){Ok(g)=>g,Err(_)=>return BAD_STAGE};
-                    game::native_game_seal_health(&mut g,(index+1) as u32,
-                        health.local_idle_ns(now_health),&mut wire)
-                };
-                let copied=match sealed{
-                    Ok((health_pn,n))=>{
-                        let mut scratch=[0u8;FRAME_CAP];
-                        let seq=c.tx_seq[index].load(Ordering::Acquire);
-                        let ack=c.ack[index].load(Ordering::Acquire);
-                        match wire_frame(&cfg.first,&lanes[index],seq,ack,
-                            &wire[..n],id,&mut scratch){
-                            Ok(frame)=>{
-                                id=id.wrapping_add(1);
-                                let result=send_lane(&mut npf,index,&[frame]);
-                                let copied=result.accepted_prefix==1;
-                                if copied{
-                                    // Health consumes real TCP sequence
-                                    // bytes, not an M2 DATA repair candidate.
-                                    if !outer.lock().is_ok_and(|mut m|
-                                        m.on_health_copy(index,health_pn,seq,n).is_ok()){
-                                        return BAD_STAGE
-                                    }
-                                    c.tx_seq[index].fetch_add(n as u32,Ordering::Release);
-                                    c.ack_sent[index].store(ack,Ordering::Release);
-                                    c.tx.fetch_add(1,Ordering::Relaxed);
-                                }
-                                if result.error.is_some()||result.uncertain_index.is_some(){
-                                    retire_tx_carrier(&mut active,index);
-                                }
-                                copied
-                            },
-                            Err(_)=>false,
-                        }
-                    },
-                    Err(_)=>false,
-                };
-                health.on_health_send_result(now_health,copied);
-                if copied{health_slot_cursor=(index+1)%active.len();}
-                if !active.iter().any(|v|*v){return BAD_STAGE}
-                // A genuine failed control copy waits >=1s; fresh DATA and
-                // parity are independent, never blocked behind Health.
-            },
-            ControlDue::Health|ControlDue::None=>{},
-        }
+        let now_health=health_origin.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64;
         if did_work{continue}
         #[cfg(feature="winxdp_native_trial")]
         let (carrier_credit,completion)={
@@ -973,7 +1000,7 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
                 let m=match outer.lock(){Ok(v)=>v,Err(_)=>return BAD_STAGE};
                 game_wait_timeout_ms(m2_clock().0,m.next_deadline())
             };
-            game_timeout.min(health_wait).min(outer_wait)
+            carrier_wait_ms(game_timeout.min(health_wait).min(outer_wait),carrier_credit==0)
                 .min(game_wait_timeout_ms(now,rx_idle_due))
         };
         let timeout=if split.as_ref().is_some_and(|s|s.needs_10ms_poll()){
