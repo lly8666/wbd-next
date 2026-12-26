@@ -2686,8 +2686,9 @@ fn h3227_actual_veth_l3_ledger(){
     assert_eq!(a.send_one(1,&records[0],tuple(40802),p),Ok(140));
     assert_eq!(a.send_kernel_multimsg(1,&records,tuple(40802),&[p,p]).outcome.accepted_prefix,2);
     assert_eq!(a.send_presentation_ack_sack(1,tuple(40802),7,24,&[]),Ok(40));
-    let lanes=[Some(GameRingLane{raw:&a,generation:1,records:&records[..1],tuple:tuple(40803),presentations:&[p]}),
-       Some(GameRingLane{raw:&b,generation:2,records:&records[1..],tuple:tuple(40804),presentations:&[p]}),None,None];
+    let group_presentations=[p];
+    let lanes=[Some(GameRingLane{raw:&a,generation:1,records:&records[..1],tuple:tuple(40803),presentations:&group_presentations}),
+       Some(GameRingLane{raw:&b,generation:2,records:&records[1..],tuple:tuple(40804),presentations:&group_presentations}),None,None];
     let group=send_game_same_ring_group(&lanes).expect("real grouped publish");
     assert_eq!(group.lanes[0].as_ref().unwrap().outcome.accepted_prefix,1);
     assert_eq!(group.lanes[1].as_ref().unwrap().outcome.accepted_prefix,1);
