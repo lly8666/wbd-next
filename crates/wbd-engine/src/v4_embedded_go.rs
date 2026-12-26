@@ -7081,6 +7081,26 @@ fn game_native_m4_clock_first_copied_wins(){
     c.observe_game_attempt(wbd_types::RecordPn(3),copied+Duration::from_millis(4),true);
     assert!(c.copied);assert_eq!(c.at,copied);
 }
+// H3233: use the existing full-32 receive quantum on the server too,
+// but never continue after an ingress refusal or disconnect in that batch.
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+fn h3233_server_rx_followup(enabled:bool,ok:bool,raw:usize,left:u8,pressure:bool)->bool{
+    enabled&&ok&&raw==32&&left!=0&&!pressure
+}
+#[cfg(all(test,any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[test]
+fn h3233_rx_followup_requires_full_ready_pressure_free_and_bounded(){
+    assert!(!h3233_server_rx_followup(false,true,32,3,false));
+    assert!(!h3233_server_rx_followup(true,false,32,3,false));
+    assert!(!h3233_server_rx_followup(true,true,31,3,false));
+    assert!(!h3233_server_rx_followup(true,true,0,3,false));
+    assert!(!h3233_server_rx_followup(true,true,32,3,true));
+    let mut left=3;let mut followups=0;
+    while h3233_server_rx_followup(true,true,32,left,false){
+        left-=1;followups+=1;
+    }
+    assert_eq!(followups,3);
+}
 // Same-flow, ordinary TCP DATA only. This is grouping eligibility on
 // existing authenticated/locally generated IPv4, not an admission check.
 #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
@@ -9779,6 +9799,9 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
             // wait; at most three follow-ups before checking readiness.
             let client_rx_drain=native_tcp_rx.is_some()&&!rx_server_side&&
                 std::env::var_os("WBD_M0_CLIENT_RX_DRAIN").as_deref()==Some(std::ffi::OsStr::new("1"));
+            let server_rx_drain=cfg!(target_os="linux")&&native_tcp_rx.is_some()&&rx_server_side&&
+                std::env::var_os("WBD_H3233_SERVER_RX_DRAIN").as_deref()==Some(std::ffi::OsStr::new("1"));
+            let mut server_rx_pressure_skips=0u64;
             let mut rx_followup=false;
             let mut rx_followup_budget=0u8;
             let mut rx_drain_skipped_polls=0u64;
@@ -9848,7 +9871,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                     rx_drain_skipped_polls+=1;
                     true
                 }else{
-                    rx_followup_budget=if client_rx_drain{3}else{0};
+                    rx_followup_budget=if client_rx_drain||server_rx_drain{3}else{0};
                     loop_readiness(raw_fd,&stop_rx,10)
                 };
                 #[cfg(feature="fec2_product_record")]
@@ -9865,6 +9888,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                 // the consumer may have cleared the eventfd meanwhile.
                 // No batching delay, no extra queue or change to admission.
                 let mut admitted_this_batch=0usize;
+                let pressure_before=(middle_full,middle_closed);
                 let mut native_tcp_input=|bytes:Vec<u8>|->bool{
                     let Some((sender,wake))=&native_tcp_rx else{return false};
                     middle_offered+=1;
@@ -9933,7 +9957,10 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                     if raw_batch_receipt.1{rx_drain_empty+=1;}
                     if raw_batch_receipt.0==32{rx_drain_full+=1;}
                 }
-                rx_followup=client_rx_drain&&result.is_ok()&&raw_batch_receipt.0==32&&rx_followup_budget!=0;
+                let pressure=pressure_before!=(middle_full,middle_closed);
+                if server_rx_drain&&result.is_ok()&&raw_batch_receipt.0==32&&rx_followup_budget!=0&&pressure{server_rx_pressure_skips+=1;}
+                rx_followup=(client_rx_drain&&result.is_ok()&&raw_batch_receipt.0==32&&rx_followup_budget!=0)||
+                    h3233_server_rx_followup(server_rx_drain,result.is_ok(),raw_batch_receipt.0,rx_followup_budget,pressure);
                 match result{
                     Ok(n)=>{
                         stats_rx.rx.fetch_add(u64::from(n),Ordering::Relaxed);
@@ -9971,7 +9998,11 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
             }
             if native_tcp_rx.is_some(){
                 eprintln!("WBD_M0_TCP_INGRESS offered={} full={} disconnected={}",middle_offered,middle_full,middle_closed);
-                eprintln!("WBD_M0_CLIENT_RX_DRAIN enabled={} skipped_polls={} packets={} full_batches={} empty={}",client_rx_drain,rx_drain_skipped_polls,rx_drain_packets,rx_drain_full,rx_drain_empty);
+                eprintln!("WBD_M0_CLIENT_RX_DRAIN enabled={} skipped_polls={} packets={} full_batches={} empty={}",client_rx_drain,
+                    if server_rx_drain{0}else{rx_drain_skipped_polls},if server_rx_drain{0}else{rx_drain_packets},
+                    if server_rx_drain{0}else{rx_drain_full},if server_rx_drain{0}else{rx_drain_empty});
+                if server_rx_drain{eprintln!("H3233_SERVER_RX_DRAIN enabled=1 skipped_polls={} packets={} full_batches={} empty={} pressure_skips={}",
+                    rx_drain_skipped_polls,rx_drain_packets,rx_drain_full,rx_drain_empty,server_rx_pressure_skips);}
                 // Fixture-only boundary receipt, once at existing RX Stop.
                 // It is not a delivery/controller input or periodic monitor.
                 if std::env::var_os("WBD_M0_RX_PACKET_STATS").as_deref()==Some(std::ffi::OsStr::new("1")){
