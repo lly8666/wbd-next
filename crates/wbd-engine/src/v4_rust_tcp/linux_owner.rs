@@ -285,6 +285,15 @@ impl Owner{
     pub(crate) fn refresh_linux_relay_gate(&mut self){
         if let (Some(gate),Some(client))=(self.relay_gate.as_mut(),self.client.as_mut()){gate.refresh(client);}
     }
+    // H3250 local-pressure credit cannot replace an active manual wire
+    // budget. Only ClientOwner new payload transfer consumes this credit.
+    pub(crate) fn local_pressure_credit(&self)->Option<usize>{
+        if self.relay_gate.is_some(){None}else{self.client.as_ref().and_then(ClientOwner::uplink_relay_credit)}
+    }
+    pub(crate) fn set_local_pressure_credit(&mut self,credit:Option<usize>)->bool{
+        if self.relay_gate.is_some(){return false}
+        if let Some(c)=self.client.as_mut(){c.set_uplink_relay_credit(credit);true}else{false}
+    }
     // Cold attach only, for authenticated Normal Linux server. Both lanes
     // keep this same logical epoch across physical generation handoff.
     pub(crate) fn enable_attempt_tokens(&mut self,epoch:[u8;16]){
