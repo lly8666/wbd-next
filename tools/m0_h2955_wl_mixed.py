@@ -359,6 +359,76 @@ def gateway_ping(seconds,start,output):
     output.write_text(json.dumps(result,indent=2)+"\n")
     return result
 
+def link_snapshot(out,label):
+    base=["wsl.exe","-d","Ubuntu","-u","root","--"]
+    def cmd(args):
+        return subprocess.check_output(args,text=True,stderr=subprocess.STDOUT,timeout=12)
+    rows={}
+    for dev,ns in (("eth0",[]),("l4router0",[]),("wan0",["ip","netns","exec","h228node"])):
+        rows[dev]={"link":json.loads(cmd(base+ns+["ip","-s","-j","link","show","dev",dev])),"offloads":cmd(base+ns+["ethtool","-k",dev])}
+    rows["softnet"]=cmd(base+["cat","/proc/net/softnet_stat"])
+    ps="$n=Get-NetAdapter -IncludeHidden | Where-Object {$_.ifIndex -eq "+str(int(os.environ["WBD_PLAN024_NATIVE_VERIFIED_IFINDEX"]))+" -or $_.Name -eq 'WBDWLMAIN'}; ConvertTo-Json -InputObject @($n | Get-NetAdapterStatistics) -Compress -Depth 4"
+    try:rows["windows"]=json.loads(cmd(["powershell.exe","-NoProfile","-NonInteractive","-Command",ps]))
+    except (subprocess.SubprocessError,ValueError) as e:rows["windows_error"]=str(e)
+    rows["wall_ns"]=time.time_ns()
+    (out/("h3245-link-"+label+".json")).write_text(json.dumps(rows,indent=2)+"\n")
+
+def sparse_udp_child(stop_path):
+    stop=pathlib.Path(stop_path)
+    with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as sk:
+        sk.bind(("10.66.0.1",5403));sk.settimeout(.1)
+        with subprocess.Popen(["tcpdump","--immediate-mode","-n","-l","-tt","-X","-s","96","-i","wbdwl4","udp dst port 5403 and src host 10.66.0.2 and dst host 10.66.0.1"]) as p:
+            deadline=time.monotonic()+180
+            try:
+                while not stop.exists() and time.monotonic()<deadline and p.poll() is None:
+                    try:data,addr=sk.recvfrom(2048)
+                    except socket.timeout:continue
+                    if len(data)==128 and data[8:16]==b"x"*8:
+                        print("H3245_UDP_APP "+json.dumps({"seq":struct.unpack("!Q",data[:8])[0],"nonce":data[16:32].hex(),"wall_ns":time.time_ns(),"source":addr}),flush=True)
+                assert stop.exists() and p.poll() is None
+            finally:
+                if p.poll() is None:
+                    p.send_signal(signal.SIGINT)
+                    p.wait(timeout=8)
+        assert p.returncode==0
+    print("H3245_UDP_TRACE_OWNED_STOP",flush=True)
+
+@contextlib.contextmanager
+def sparse_udp_capture(root,out,server_cmd,unix,ready,tag):
+    if os.environ.get("WBD_H3245_LINKTRACE")!="1":
+        yield
+        return
+    log=out/("h3245-udp-sparse-"+tag+".log")
+    stop=out/("h3245-udp-sparse-"+tag+".stop")
+    assert not stop.exists()
+    with log.open("w") as f:
+        p=subprocess.Popen(server_cmd("python3","-u",unix(root/"tools"/"m0_h2955_wl_mixed.py"),"--sparse-udp",unix(stop)),stdout=f,stderr=subprocess.STDOUT)
+        try:
+            ready(log,"listening on wbdwl4",p,15)
+            yield
+        finally:
+            time.sleep(1)
+            stop.touch()
+            try:assert p.wait(timeout=15)==0
+            except subprocess.TimeoutExpired:p.kill();p.wait();raise
+            finally:stop.unlink(missing_ok=True)
+
+def sparse_udp_send(seconds,start,path):
+    if os.environ.get("WBD_H3245_LINKTRACE")!="1":return
+    nonce=os.urandom(16)
+    base=int.from_bytes(os.urandom(6),"big")*128
+    rows=[]
+    with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as sk:
+        sk.bind(("10.66.0.2",0))
+        for i in range(seconds):
+            time.sleep(max(0,start+i-time.monotonic()))
+            seq=base+i*128
+            data=struct.pack("!Q",seq)+b"x"*8+nonce+b"x"*96
+            sent=time.time_ns()
+            assert sk.sendto(data,("10.66.0.1",5403))==128
+            rows.append({"seq":seq,"nonce":nonce.hex(),"send_wall_ns":sent,"return_wall_ns":time.time_ns()})
+    path.write_text(json.dumps(rows,indent=2)+"\n")
+
 def sample_router_child(gate_path,out_path):
     # Root of the isolated fixture WSL router, not the native endpoint.
     # One local process and at most two tc readbacks per second.
@@ -543,11 +613,12 @@ def _run_mode(root,out,server_cmd,unix,ready,w,s,linux_app4):
                 if scenario.startswith("weak-up"):
                     cap_tag="load-"+tag if unlimited else "load"
                     ping_path=out/("h3217-load-ping-"+tag+".json" if unlimited else "h3217-load-ping.json")
-                    with capture_icmp(root,out,server_cmd,unix,ready,cap_tag), sample_router_window(root,out,unix,ready,gate,tag if unlimited else ""), concurrent.futures.ThreadPoolExecutor(max_workers=1) as probe_pool:
+                    with capture_icmp(root,out,server_cmd,unix,ready,cap_tag), sample_router_window(root,out,unix,ready,gate,tag if unlimited else ""), sparse_udp_capture(root,out,server_cmd,unix,ready,tag), concurrent.futures.ThreadPoolExecutor(max_workers=2) as probe_pool:
                         gate.write_text(token)
                         ping=probe_pool.submit(gateway_ping,SECONDS,time.monotonic()+.25,ping_path)
+                        sparse=probe_pool.submit(sparse_udp_send,SECONDS,time.monotonic()+.25,out/("h3245-udp-sparse-"+tag+".json"))
                         assert win.wait(timeout=190)==0 and linux.wait(timeout=30)==0
-                        ping.result()
+                        ping.result();sparse.result()
                 else:
                     gate.write_text(token)
                     assert win.wait(timeout=190)==0 and linux.wait(timeout=30)==0
@@ -641,9 +712,11 @@ def run_mode(root,out,server_cmd,unix,ready,w,s,linux_app4):
         mode=os.environ["WBD_WL_PUBLIC_MODE"]
         profile="h3245-unlimited-fixed" if mode in ("fixed","auto") or mode.endswith("-fec") else "h3245-unlimited-off"
         receipt={}
+        if os.environ.get("WBD_H3245_LINKTRACE")=="1":link_snapshot(out,"before")
         try:
             with impairment(out,["wsl.exe","-d","Ubuntu","-u","root","--"],"l4router0","eth0",topo["host"],topo["endpoint"],profile_override=profile) as receipt:
                 result=_run_mode(root,out,server_cmd,unix,ready,w,s,linux_app4)
+            if os.environ.get("WBD_H3245_LINKTRACE")=="1":link_snapshot(out,"after")
             assert receipt["restored"] and all(v["packets"]>100 for v in receipt["observed"].values())
             if profile.endswith("-off"):assert all(v["drops"]==0 for v in receipt["observed"].values()),receipt
             else:assert all(v["drops"]>0 for v in receipt["observed"].values()),receipt
@@ -710,5 +783,6 @@ if __name__=="__main__":
         print(json.dumps(scenario_spec(sys.argv[2]),sort_keys=True),flush=True)
     else:
         if len(sys.argv)==3 and sys.argv[1]=="--icmp-witness":capture_icmp_child(sys.argv[2])
+        elif len(sys.argv)==3 and sys.argv[1]=="--sparse-udp":sparse_udp_child(sys.argv[2])
         elif len(sys.argv)==4 and sys.argv[1]=="--tc-sample":sample_router_child(*sys.argv[2:])
         else:child(*sys.argv[1:])
