@@ -790,6 +790,12 @@ public final class m0_android_root_traffic extends Instrumentation {
                 finish(Activity.RESULT_OK, out);
                 return;
             }
+            if ("h3246-mixed".equals(phase)) {
+                stage="h3246-foreground";enterForeground(out);
+                stage="h3246-owned-mixed";H3246Mixed.run(args,out);
+                if(!windowFocused()||importance()!=ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND)throw new IllegalStateException("mixed foreground lost");
+                out.putString("result","PASS");finishTraffic(Activity.RESULT_OK,out);return;
+            }
             if ("h3131-private-inbound".equals(phase)) {
                 stage="h3131-private-http";
                 receivePrivatePeerHttp(out);
