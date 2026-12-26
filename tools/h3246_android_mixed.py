@@ -58,6 +58,17 @@ def origin(direction):
 def proc_stat(text):
     a=text[text.rfind(")")+2:].split();return int(a[11])+int(a[12])
 
+def exact_server_pid(parent):
+    rows=[l.split(None,2) for l in subprocess.check_output(["sudo","-n","ps","-eo","pid=,ppid=,comm="],text=True).splitlines()]
+    descendants={parent}
+    while True:
+        more={int(a) for a,b,n in rows if int(b) in descendants}
+        if more<=descendants:break
+        descendants |= more
+    matches=[int(a) for a,b,n in rows if int(a) in descendants and n=="wbd-v4-server"]
+    assert len(matches)==1,(parent,matches)
+    return matches[0]
+
 def cpu_core(text):
     return {f[0]:[int(x) for x in f[1:9]] for l in text.splitlines() if re.match(r"^cpu\d+ ",l) for f in [l.split()]}
 
@@ -82,9 +93,10 @@ def qualify(out,lease,net,server,guest_dir,*,adb,guest,wait_for,instrumentation_
             try:
                 wait_for(lambda:"H3246_READY" in path.read_text(),10,"mixed origin no ready")
                 pid=guest("cat",guest_dir+"/pid").strip();assert pid.isdecimal()
+                server_pid=exact_server_pid(server.pid)
                 def snap():
                     try:
-                        row=dict(ns=time.monotonic_ns(),server_ticks=proc_stat(Path(f"/proc/{server.pid}/stat").read_text()),client_ticks=proc_stat(guest("cat",f"/proc/{pid}/stat")),host_cores=cpu_core(Path("/proc/stat").read_text()),guest_cores=cpu_core(guest("cat","/proc/stat")))
+                        row=dict(ns=time.monotonic_ns(),server_ticks=proc_stat(Path(f"/proc/{server_pid}/stat").read_text()),client_ticks=proc_stat(guest("cat",f"/proc/{pid}/stat")),host_cores=cpu_core(Path("/proc/stat").read_text()),guest_cores=cpu_core(guest("cat","/proc/stat")))
                         samples.append(row)
                     except Exception as e:samples.append({"error":repr(e)})
                 snap()
@@ -114,9 +126,12 @@ def qualify(out,lease,net,server,guest_dir,*,adb,guest,wait_for,instrumentation_
         stats=dict(elapsed=elapsed,server_ticks=valid[-1]["server_ticks"]-valid[0]["server_ticks"],client_ticks=valid[-1]["client_ticks"]-valid[0]["client_ticks"],host_hz=os.sysconf("SC_CLK_TCK"),android_hz="typically100; raw ticks retained")
         # Real app source and server peer addresses prove the data path; formal window
         # throughput only uses receiver bins; full transfer may include drain tail.
-        row=dict(direction=direction,seconds=SECONDS,tcp_exact=True,tcp_mbps=sum(sum(x["bins"]) for x in rx)*8/SECONDS/1e6,tcp_total_bytes=sum(x["bytes"] for x in rx),tcp_formal_bytes=sum(sum(x["bins"]) for x in rx),udp_sent=sent,udp_origin_received=len(seen),udp_app_received=len(received),udp_uplink_loss=sent-len(seen),udp_downlink_loss=len(echo)-len(received),udp_echo_p99_ms=percent(app["udp"]["rtt_ms"],99),ping=ping_fields(app["ping"]),cpu=stats,app=app,origin=peer)
+        try: ping=ping_fields(app["ping"])
+        except AssertionError: ping={"qualification":"UNQUALIFIED","raw":app["ping"]}
+        row=dict(direction=direction,seconds=SECONDS,tcp_exact=True,tcp_mbps=sum(sum(x["bins"]) for x in rx)*8/SECONDS/1e6,tcp_total_bytes=sum(x["bytes"] for x in rx),tcp_formal_bytes=sum(sum(x["bins"]) for x in rx),udp_sent=sent,udp_origin_received=len(seen),udp_app_received=len(received),udp_uplink_loss=sent-len(seen),udp_downlink_loss=len(echo)-len(received),udp_echo_p99_ms=percent(app["udp"]["rtt_ms"],99),ping=ping,cpu=stats,app=app,origin=peer)
         (d/"receipt.json").write_text(json.dumps(row));allrows.append(row)
         print("H3246_MIXED",json.dumps({k:v for k,v in row.items() if k not in ("app","origin")}),flush=True)
+    assert all("received" in r["ping"] for r in allrows), "real ordinary app ICMP qualification failed"
     return allrows
 if __name__=="__main__":
     assert sys.argv[1]=="--origin" and sys.argv[2] in ("up","down")
