@@ -42,6 +42,15 @@ fn unpack_game_sack(packed:u64)->Option<SackRange32>{
     })
 }
 use wbd_platform::r1::StopResult;
+// Reuse the existing actual AF_PACKET kernel counter read. PACKET_STATISTICS
+// resets on read, so each retired receive FD is sampled exactly once, after
+// its old synchronous receive borrow has returned. This never feeds QoS/FEC.
+fn h3289_report_game_socket_rx(raw:&ScopedRawIpv4Rx,generation:u32,server:bool,lane:usize,incarnation:u64,reason:&str){
+    match raw.diagnostic_packet_rx_counts(){
+        Ok((packets,drops))=>eprintln!("H3289_GAME_RAW_RX_PACKET_STATS generation={} role={} lane={} incarnation={} reason={} packets={} drops={}",generation,if server{"server"}else{"client"},lane,incarnation,reason,packets,drops),
+        Err(e)=>eprintln!("H3289_GAME_RAW_RX_PACKET_STATS generation={} role={} lane={} incarnation={} reason={} unavailable={:?}",generation,if server{"server"}else{"client"},lane,incarnation,reason,e),
+    }
+}
 // original_calls counts nonempty natural lane batches; actual_calls counts
 // actual M4 API submissions (one successful group publication or original
 // per-lane submission). This is not a kick syscall counter; original M4
@@ -1726,6 +1735,8 @@ impl GameKernelOwner{
                 let mut reclaim_rx_business=false;
                 let mut tcp_ingress_counts=[0u64;3];
                 let mut health_seen=0u64;
+                let rx_packet_stats=std::env::var_os("WBD_M0_RX_PACKET_STATS").as_deref()==Some(std::ffi::OsStr::new("1"));
+                let mut rx_fd_incarnation=1u64;
                 let mut ack_ledger=NativePresentationAck::new(rx_initial);
                 while !rx_stop.load(Ordering::Acquire){
                     // The very same lane worker receives the replacement
@@ -1733,6 +1744,10 @@ impl GameKernelOwner{
                     // socket. The other N-1 workers never stop.
                     if let Ok(change)=rx_commands.try_recv(){
                         let old=std::mem::replace(&mut raw,change.raw);
+                        if rx_packet_stats{
+                            h3289_report_game_socket_rx(&old,generation,server,i+1,rx_fd_incarnation,"retire");
+                            rx_fd_incarnation=rx_fd_incarnation.saturating_add(1);
+                        }
                         flow=change.flow;
                         lane_opener=change.opener;
                         rx_lane_activity.reset_at(i,rx_start.elapsed().as_millis() as u64);
@@ -2032,6 +2047,7 @@ impl GameKernelOwner{
                         }
                     }
                 }
+                if rx_packet_stats{h3289_report_game_socket_rx(&raw,generation,server,i+1,rx_fd_incarnation,"stop");}
                 eprintln!("H3285_HEALTH_RX_STOP carrier=game generation={} role={} lane={} seen={} retire_seen=0",
                     generation,if server{"server"}else{"client"},i+1,health_seen);
                 eprintln!("WBD_M0_GAME_TCP_INGRESS lane={} offered={} full={} disconnected={}",i+1,tcp_ingress_counts[0],tcp_ingress_counts[1],tcp_ingress_counts[2]);
