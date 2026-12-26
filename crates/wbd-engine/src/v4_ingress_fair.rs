@@ -241,11 +241,11 @@ pub(crate) mod mailbox{
         // Build exact occupancy once, immediately before the first existing
         // admission-pressure decision. Under normal load there are no hash
         // operations. Stay active until the original Elastic queue empties.
-        fn activate<T>(&mut self,udp:&VecDeque<Item<T>>){
+        fn activate<T>(&mut self,udp:&VecDeque<Item<T>>,protected:Option<&VecDeque<Item<T>>>){
             if self.active{return}
-            self.active=true;self.activations+=1;self.activation_scanned+=udp.len() as u64;
+            self.active=true;self.activations+=1;self.activation_scanned+=(udp.len()+protected.map_or(0,VecDeque::len)) as u64;
             if self.counts.capacity()<self.capacity{self.counts.reserve(self.capacity);}
-            for item in udp{self.inserted(item.meta);}
+            for item in udp.iter().chain(protected.into_iter().flat_map(|q|q.iter())){self.inserted(item.meta);}
         }
         fn idle(&mut self){
             if self.active&&self.known==0&&self.counts.is_empty(){self.active=false;}
@@ -310,10 +310,11 @@ pub(crate) mod mailbox{
             self.protected_tail_max_bypass=self.protected_tail_max_bypass.max(udp.len()-1-best);
             Some(best)
         }
-        fn consistent<T>(&self,udp:&VecDeque<Item<T>>)->bool{
+        fn consistent<T>(&self,udp:&VecDeque<Item<T>>)->bool{self.consistent_with(udp,None)}
+        fn consistent_with<T>(&self,udp:&VecDeque<Item<T>>,protected:Option<&VecDeque<Item<T>>>)->bool{
             if !self.active{return self.known==0&&self.counts.is_empty()&&self.invariant_errors==0}
             let mut observed=HashMap::new();
-            for item in udp{if let Some(k)=Self::key(item.meta){*observed.entry(k).or_insert(0usize)+=1;}}
+            for item in udp.iter().chain(protected.into_iter().flat_map(|q|q.iter())){if let Some(k)=Self::key(item.meta){*observed.entry(k).or_insert(0usize)+=1;}}
             self.known==observed.values().sum::<usize>()&&self.counts==observed&&self.invariant_errors==0
         }
     }
@@ -478,8 +479,10 @@ pub(crate) mod mailbox{
         admitted:u64,reclaimed:u64,refused:u64,served:u64,peak:usize,barriers:u64,invariant_errors:u64,
     }
     impl<T> SparseIsolation<T>{
-        fn new(extra:usize)->Self{
-            let cap=extra.min(32);
+        fn new(base:usize,extra:usize)->Self{
+            // No extra reserve: borrow only the original dynamic class margin.
+            // The base admission/eviction limit remains authoritative.
+            let cap=if extra==0{(base/16).clamp(1,8)}else{extra.min(32)};
             Self{active:false,cap,per_flow:cap.min(16),ready:VecDeque::with_capacity(cap),
                 unknown:0,next_service:0,activations:0,deactivations:0,migrated:0,migrations:0,
                 blocked_migration:0,demoted:0,admitted:0,reclaimed:0,refused:0,served:0,peak:0,
@@ -612,7 +615,7 @@ pub(crate) mod mailbox{
         }
     }
     pub(crate) struct Shared<T>{
-        capacity:usize,elastic_extra:usize,meta:fn(&T)->WorkMeta,state:Mutex<State<T>>,senders:AtomicUsize,wake:Condvar,
+        capacity:usize,elastic_extra:usize,meta:fn(&T)->WorkMeta,bulk_input_ip:Option<for<'a> fn(&'a T)->Option<&'a [u8]>>,state:Mutex<State<T>>,senders:AtomicUsize,wake:Condvar,
         elastic_ready:AtomicBool,
         // Only scheduling hint; exact queue count remains under original lock.
         count_hint:Option<AtomicUsize>,priority:bool,sparse_enabled:bool,echo_enabled:bool,bulk_pressure:bool,
@@ -701,7 +704,7 @@ pub(crate) mod mailbox{
                 let state=&mut *s;
                 let total_elastic=state.elastic_len();
                 let udp=&mut state.ready[WorkClass::Elastic as usize];
-                if !udp.is_empty(){if let Some(sparse)=state.sparse.as_mut(){sparse.activate(udp);}}
+                if total_elastic!=0{if let Some(sparse)=state.sparse.as_mut(){sparse.activate(udp,state.isolation.as_ref().map(|d|&d.ready));}}
                 if isolated{
                     // Reclaim exactly one borrowed seat from the ordinary
                     // unsealed UDP tail. No TCP eviction or capacity growth.
@@ -890,14 +893,17 @@ pub(crate) mod mailbox{
         channel_with_isolation_options(cap,meta,fair,elastic_extra,priority,sparse_enabled,echo_enabled,middle_admission,game_tcp_admission,bulk_pressure,false)
     }
     fn channel_with_isolation_options<T>(cap:usize,meta:fn(&T)->WorkMeta,fair:bool,elastic_extra:usize,priority:bool,sparse_enabled:bool,echo_enabled:bool,middle_admission:bool,game_tcp_admission:bool,bulk_pressure:bool,isolation:bool)->(WorkTx<T>,WorkRx<T>){
-        assert!(!isolation||(bulk_pressure&&elastic_extra!=0&&!fair&&!priority&&!sparse_enabled&&!echo_enabled&&!game_tcp_admission));
+        channel_with_isolation_input(cap,meta,fair,elastic_extra,priority,sparse_enabled,echo_enabled,middle_admission,game_tcp_admission,bulk_pressure,isolation,None)
+    }
+    fn channel_with_isolation_input<T>(cap:usize,meta:fn(&T)->WorkMeta,fair:bool,elastic_extra:usize,priority:bool,sparse_enabled:bool,echo_enabled:bool,middle_admission:bool,game_tcp_admission:bool,bulk_pressure:bool,isolation:bool,bulk_input_ip:Option<for<'a> fn(&'a T)->Option<&'a [u8]>>)->(WorkTx<T>,WorkRx<T>){
+        assert!(!isolation||(bulk_pressure&&!fair&&!priority));
         assert!(cap>=8);
         assert!(!(priority&&echo_enabled));
         assert!(!(middle_admission&&(fair||priority)));
         assert!(elastic_extra<=128);
         let use_hint=std::env::var_os("WBD_H3179_MAILBOX_BATCH").as_deref()==Some(std::ffi::OsStr::new("1"))||std::env::var_os("WBD_H3179_ALL_MIDDLE").as_deref()==Some(std::ffi::OsStr::new("1"));
-        let s=Arc::new(Shared{capacity:cap,elastic_extra,meta,senders:AtomicUsize::new(1),wake:Condvar::new(),elastic_ready:AtomicBool::new(false),count_hint:use_hint.then(||AtomicUsize::new(0)),priority,sparse_enabled,echo_enabled,bulk_pressure,
-            state:Mutex::new(State{ready:std::array::from_fn(|_|VecDeque::new()),middle_fair:fair.then(MiddleFair::new),count:0,live:true,turn:ServiceTurn::default(),peak:0,admitted:[0;3],served:[0;3],refused:[0;3],evicted:0,prefix_calls:0,prefix_items:0,elastic_extra_peak:0,elastic_extra_offers:0,priority_next:[0;3],priority_scans:0,priority_pops:[0;3],priority_bypass_max:0,sparse:sparse_enabled.then(||SparseAdmission::new(cap+elastic_extra)),echo:echo_enabled.then(EchoReady::default),middle_admission:middle_admission.then(||if game_tcp_admission{MiddleAdmission::game(WorkClass::Middle)}else{MiddleAdmission::default()}),local_admission:game_tcp_admission.then(||MiddleAdmission::game(WorkClass::Local)),bulk_pressure:bulk_pressure.then(BulkPressure::default),isolation:isolation.then(||SparseIsolation::new(elastic_extra)),cold_replaced:false})});
+        let s=Arc::new(Shared{capacity:cap,elastic_extra,meta,bulk_input_ip,senders:AtomicUsize::new(1),wake:Condvar::new(),elastic_ready:AtomicBool::new(false),count_hint:use_hint.then(||AtomicUsize::new(0)),priority,sparse_enabled,echo_enabled,bulk_pressure,
+            state:Mutex::new(State{ready:std::array::from_fn(|_|VecDeque::new()),middle_fair:fair.then(MiddleFair::new),count:0,live:true,turn:ServiceTurn::default(),peak:0,admitted:[0;3],served:[0;3],refused:[0;3],evicted:0,prefix_calls:0,prefix_items:0,elastic_extra_peak:0,elastic_extra_offers:0,priority_next:[0;3],priority_scans:0,priority_pops:[0;3],priority_bypass_max:0,sparse:sparse_enabled.then(||SparseAdmission::new(cap+elastic_extra)),echo:echo_enabled.then(EchoReady::default),middle_admission:middle_admission.then(||if game_tcp_admission{MiddleAdmission::game(WorkClass::Middle)}else{MiddleAdmission::default()}),local_admission:game_tcp_admission.then(||MiddleAdmission::game(WorkClass::Local)),bulk_pressure:bulk_pressure.then(BulkPressure::default),isolation:isolation.then(||SparseIsolation::new(cap,elastic_extra)),cold_replaced:false})});
         (WorkTx::Work(s.clone()),WorkRx::Work(s))
     }
     impl<T> Clone for WorkTx<T>{
@@ -918,16 +924,17 @@ pub(crate) mod mailbox{
         pub(crate) fn bulk_isolation_enabled(&self)->bool{
             if let Self::Work(s)=self{s.state.lock().unwrap().isolation.is_some()}else{false}
         }
-        pub(crate) fn bulk_pressure_cold(&self,rx:&WorkRx<T>,plain_meta:fn(&T)->WorkMeta,middle_meta:fn(&T)->WorkMeta,isolation:bool)->Result<Option<(WorkTx<T>,WorkRx<T>)>,()>{
+        pub(crate) fn bulk_pressure_cold(&self,rx:&WorkRx<T>,source_ip:for<'a> fn(&'a T)->Option<&'a [u8]>,isolation:bool)->Result<Option<(WorkTx<T>,WorkRx<T>)>,()>{
             let (Self::Work(s),WorkRx::Work(r))=(self,rx)else{return Ok(None)};
             if !Arc::ptr_eq(s,r){return Err(())}
             if s.bulk_pressure{return Ok(None)}
             if Arc::strong_count(s)!=2||s.senders.load(Ordering::Acquire)!=1{return Err(())}
             let mut q=s.state.lock().unwrap();
             if !q.live||q.count!=0||q.peak!=0||q.admitted!=[0;3]||q.refused!=[0;3]||q.ready.iter().any(|v|!v.is_empty()){return Err(())}
-            if s.priority||s.sparse_enabled||s.echo_enabled||q.middle_fair.is_some()||q.local_admission.is_some(){return Ok(None)}
+            if s.priority||q.middle_fair.is_some(){return Ok(None)}
             let middle=q.middle_admission.is_some();
-            let pair=channel_with_isolation_options(s.capacity,if middle{middle_meta}else{plain_meta},false,s.elastic_extra,false,false,false,middle,false,true,isolation&&s.elastic_extra!=0);
+            let game=q.local_admission.is_some();
+            let pair=channel_with_isolation_input(s.capacity,s.meta,false,s.elastic_extra,false,s.sparse_enabled,s.echo_enabled,middle,game,true,isolation,Some(source_ip));
             q.live=false;q.cold_replaced=true;Ok(Some(pair))
         }
         pub(crate) fn bulk_pressure_discard_cold(&self,rx:&WorkRx<T>){
@@ -950,7 +957,8 @@ pub(crate) mod mailbox{
         pub(crate) fn try_send(&self,p:T)->Result<(),TrySendError<T>>{match self{
             Self::Fifo(t)=>t.try_send(p),
             Self::Work(s)=>{
-                let meta=(s.meta)(&p);
+                let mut meta=(s.meta)(&p);
+                if let Some(ip)=s.bulk_input_ip.and_then(|source|source(&p)){meta=meta.h3288_pressure_meta(ip);}
                 let mut p=Some(p);
                 match s.offer(meta,||p.take().unwrap()){
                     Ok(())=>Ok(()),
@@ -1058,7 +1066,7 @@ pub(crate) mod mailbox{
             if let Some(sparse)=q.sparse.take(){
                 eprintln!("H3221_SPARSE_UDP_ADMISSION_STOP attempts={} sparse_evictions={} sparse_refused={} peak_known={} peak_flows={} peak_flow={} pending_known={} map_consistent={} invariant_errors={} max_bypass={} protected_sparse_tail={} protected_tail_max_bypass={} active={} activations={} activation_scanned={}",
                     sparse.attempts,sparse.sparse_evictions,sparse.sparse_refused,sparse.peak_known,sparse.peak_flows,sparse.peak_flow,sparse.known,
-                    sparse.consistent(&q.ready[WorkClass::Elastic as usize]),sparse.invariant_errors,sparse.max_bypass,sparse.protected_sparse_tail,sparse.protected_tail_max_bypass,sparse.active,sparse.activations,sparse.activation_scanned);
+                    sparse.consistent_with(&q.ready[WorkClass::Elastic as usize],q.isolation.as_ref().map(|d|&d.ready)),sparse.invariant_errors,sparse.max_bypass,sparse.protected_sparse_tail,sparse.protected_tail_max_bypass,sparse.active,sparse.activations,sparse.activation_scanned);
             }
             if let Some(e)=q.echo.as_ref(){
                 let observed=q.ready[WorkClass::Local as usize].iter().filter(|p|p.meta.h3247_echo()).count();
@@ -1240,11 +1248,12 @@ pub(crate) mod mailbox{
             ip
         }
         fn h3221_meta(p:&Vec<u8>)->WorkMeta{WorkMeta::h3218_source(p)}
+        fn h3289_test_ip(p:&Vec<u8>)->Option<&[u8]>{Some(p.as_slice())}
         #[test]
         fn h3288_bulk_witness_preserves_original_admission_and_no_cold_rebuild_after_work(){
             let (t,r)=channel_with_middle_admission(64,h3221_meta,32,true);
-            let clone=t.clone();assert!(t.bulk_pressure_cold(&r,h3221_meta,h3221_meta,false).is_err());drop(clone);
-            let (ct,cr)=t.bulk_pressure_cold(&r,h3221_meta,h3221_meta,false).unwrap().unwrap();
+            let clone=t.clone();assert!(t.bulk_pressure_cold(&r,h3289_test_ip,false).is_err());drop(clone);
+            let (ct,cr)=t.bulk_pressure_cold(&r,h3289_test_ip,false).unwrap().unwrap();
             let (ot,orr)=channel_with_middle_admission(64,h3221_meta,32,true);
             assert!(ct.bulk_pressure_enabled());assert!(orr.bulk_pressure_snapshot(0).is_none());
             assert!(cr.bulk_pressure_snapshot(0).is_some());
@@ -1256,7 +1265,7 @@ pub(crate) mod mailbox{
             while let Ok(p)=cr.try_recv(){assert_eq!(p,orr.try_recv().unwrap());}
             assert!(orr.try_recv().is_err());
             let (used_t,used_r)=channel(64,h3221_meta);used_t.try_send(h3221_packet(1,0,64)).unwrap();
-            assert!(used_t.bulk_pressure_cold(&used_r,h3221_meta,h3221_meta,false).is_err());
+            assert!(used_t.bulk_pressure_cold(&used_r,h3289_test_ip,false).is_err());
         }
         #[test]
         fn h3288_bulk_witness_uses_offer_cadence_not_queue_occupancy(){
@@ -1341,6 +1350,108 @@ pub(crate) mod mailbox{
             assert!(r.bulk_pressure_snapshot(500_000_000).unwrap().sparse_demand);
             assert!(!r.bulk_pressure_snapshot(600_000_000).unwrap().sparse_demand);
             assert!(r.bulk_isolation_set_active(false));assert!(owner.state.lock().unwrap().isolation.as_ref().unwrap().ready.is_empty());
+        }
+        #[test]
+        fn h3289_d_client_sparse_echo_middle_survive_cold_attach_and_migration(){
+            fn m(p:&(WorkMeta,Vec<u8>))->WorkMeta{p.0}
+            fn ip(p:&(WorkMeta,Vec<u8>))->Option<&[u8]>{Some(&p.1)}
+            fn packet(flow:u8,seq:u8,size:usize)->(WorkMeta,Vec<u8>){
+                let p=h3221_packet(flow,seq,size);(WorkMeta::h3218_source(&p),p)
+            }
+            let (old_t,old_r)=channel_with_client_middle_admission(128,m,32,true,true);
+            let (t,r)=old_t.bulk_pressure_cold(&old_r,ip,true).unwrap().unwrap();
+            assert!(r.bulk_isolation_set_active(true));
+            let WorkRx::Work(owner)=&r else{panic!("mailbox")};
+            r.bulk_pressure_snapshot(0).unwrap();
+            for n in 0..90{t.try_send(packet(1,n,1200)).unwrap();}
+            for w in 1..=2{
+                for n in 0..3{t.try_send(packet(9,w*3+n,64)).unwrap();}
+                r.bulk_pressure_snapshot(w as u64*100_000_000).unwrap();
+            }
+            {
+                let q=owner.state.lock().unwrap();let d=q.isolation.as_ref().unwrap();
+                assert_eq!(d.ready.len(),6);assert!(q.echo.is_some()&&q.sparse.is_some()&&q.middle_admission.is_some());
+                assert!(!q.sparse.as_ref().unwrap().active);
+            }
+            for n in 90..180{let _=t.try_send(packet(1,n,1200));}
+            // Activate the old H3221 map while D has already migrated
+            // inventory. It must count both queues, without moving items.
+            {
+                let q=owner.state.lock().unwrap();let d=q.isolation.as_ref().unwrap();let sp=q.sparse.as_ref().unwrap();
+                assert!(sp.active);assert!(sp.consistent_with(&q.ready[2],Some(&d.ready)));
+                assert!(q.count<=160);assert_eq!(d.ready.len(),6);
+            }
+            assert!(t.try_send(packet(9,50,64)).is_ok());
+            let mut k=[0;13];k[0]=1;
+            let mut echo=WorkMeta::packet(WorkClass::Local,64,Some(k));echo.h3218_flags=7;
+            let _=t.try_send((echo,vec![51]));
+            let mut tcp=[0;13];tcp[0]=6;
+            let _=t.try_send((WorkMeta::packet(WorkClass::Middle,64,Some(tcp)),vec![52]));
+            let mut new_voice=Vec::new();
+            while let Ok((m,p))=r.try_recv(){if m.class==WorkClass::Elastic&&p[20]==9{new_voice.push(p[28]);}}
+            assert_eq!(new_voice,vec![3,4,5,6,7,8,50]);
+            let q=owner.state.lock().unwrap();let d=q.isolation.as_ref().unwrap();
+            assert!(q.sparse.as_ref().unwrap().consistent_with(&q.ready[2],Some(&d.ready)));
+            assert!(q.middle_admission.as_ref().unwrap().consistent(&q.ready[0]));
+            assert_eq!(q.echo.as_ref().unwrap().count,0);
+            assert_eq!(q.admitted.iter().sum::<u64>(),q.served.iter().sum::<u64>()+q.evicted);
+            assert_eq!(d.admitted+d.migrated,d.served+d.demoted);
+            assert_eq!(d.invariant_errors,0);
+        }
+        #[test]
+        fn h3289_d_game_dual_tcp_base_only_credit_and_fifo(){
+            fn m(p:&(WorkMeta,Vec<u8>))->WorkMeta{p.0}
+            fn ip(p:&(WorkMeta,Vec<u8>))->Option<&[u8]>{Some(&p.1)}
+            fn packet(flow:u8,seq:u8,size:usize)->(WorkMeta,Vec<u8>){
+                let p=h3221_packet(flow,seq,size);(WorkMeta::h3276_game_source(&p),p)
+            }
+            let (old_t,old_r)=channel_with_game_tcp_admission(128,m,0);
+            let (t,r)=old_t.bulk_pressure_cold(&old_r,ip,true).unwrap().unwrap();
+            assert!(r.bulk_isolation_set_active(true));
+            let WorkRx::Work(owner)=&r else{panic!("mailbox")};
+            r.bulk_pressure_snapshot(0).unwrap();
+            for n in 0..76{t.try_send(packet(1,n,1200)).unwrap();}
+            for w in 1..=2{
+                for n in 0..3{t.try_send(packet(9,w*3+n,64)).unwrap();}
+                r.bulk_pressure_snapshot(w as u64*100_000_000).unwrap();
+            }
+            {
+                let q=owner.state.lock().unwrap();let d=q.isolation.as_ref().unwrap();
+                assert_eq!((d.cap,d.per_flow,d.ready.len()),(8,8,6));
+                assert!(q.middle_admission.as_ref().unwrap().game_class.is_some());
+                assert!(q.local_admission.as_ref().unwrap().game_class.is_some());
+            }
+            for n in 76..220{let _=t.try_send(packet(1,n,1200));}
+            let before=r.queued_work();assert!(t.try_send(packet(9,50,64)).is_ok());assert_eq!(r.queued_work(),before);
+            {
+                let q=owner.state.lock().unwrap();let d=q.isolation.as_ref().unwrap();
+                assert_eq!(d.reclaimed,1);assert_eq!(q.count,112);assert_eq!(d.ready.len(),7);
+            }
+            let mut bad=h3221_packet(9,51,64);bad[6]=0x20;
+            let _=t.try_send((WorkMeta::h3276_game_source(&bad),bad));
+            {
+                let q=owner.state.lock().unwrap();assert!(q.isolation.as_ref().unwrap().ready.is_empty());
+            }
+            // Both original TCP gates survive the cold reconstruction and
+            // can authorize only their old credits, not additional seats.
+            let mut tcp=[0;13];tcp[0]=6;tcp[12]=1;
+            for class in [WorkClass::Middle,WorkClass::Local]{
+                for n in 0..28{let _=t.try_send((WorkMeta::packet(class,64,Some(tcp)),vec![n]));}
+            }
+            let mut voice=Vec::new();let mut tcp_seen:[Vec<u8>;2]=std::array::from_fn(|_|Vec::new());
+            while let Ok((m,p))=r.try_recv(){
+                if m.class==WorkClass::Elastic{if p[20]==9{voice.push(p[28]);}}
+                else{tcp_seen[m.class as usize].push(p[0]);}
+            }
+            assert!(voice.windows(2).all(|w|w[0]<w[1]));
+            assert!(tcp_seen.iter().all(|x|!x.is_empty()&&x.windows(2).all(|w|w[0]<w[1])));
+            let q=owner.state.lock().unwrap();let d=q.isolation.as_ref().unwrap();
+            assert!(q.peak<=128&&d.peak<=8);
+            assert!(q.middle_admission.as_ref().unwrap().consistent(&q.ready[0]));
+            assert!(q.local_admission.as_ref().unwrap().consistent(&q.ready[1]));
+            assert_eq!(q.admitted.iter().sum::<u64>(),q.served.iter().sum::<u64>()+q.evicted);
+            assert_eq!(d.admitted+d.migrated,d.served+d.demoted);
+            assert_eq!(d.invariant_errors,0);
         }
         fn h3221_state(r:&WorkRx<Vec<u8>>)->(u64,u64,u64,usize,bool){
             let WorkRx::Work(owner)=r else{panic!("expected classified mailbox")};
