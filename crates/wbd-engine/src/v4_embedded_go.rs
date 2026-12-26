@@ -4680,6 +4680,14 @@ fn ingress_work_meta_middle_fair(p:&OriginalTunIngress)->WorkMeta{
 fn ingress_work_meta_middle_admission(p:&OriginalTunIngress)->WorkMeta{
     if let OriginalTunIngress::MiddleTcp(bytes,_)=p{WorkMeta::h3271_middle(bytes)}else{ingress_work_meta(p)}
 }
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+fn ingress_work_meta_client_middle_echo(p:&OriginalTunIngress)->WorkMeta{
+    if let OriginalTunIngress::MiddleTcp(bytes,_)=p{WorkMeta::h3271_middle(bytes)}else{ingress_work_meta_echo_ready(p)}
+}
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+fn ingress_work_meta_client_middle_sparse(p:&OriginalTunIngress)->WorkMeta{
+    if let OriginalTunIngress::MiddleTcp(bytes,_)=p{WorkMeta::h3271_middle(bytes)}else{ingress_work_meta_uplink_priority(p)}
+}
 // PLAN028 real Linux process TUN ingress: exactly ONE kernel reader in this
 // process, independent of every session's duplicated Rust TUN *writer*.
 // Only original-Go verified AUTO /32 owners may bind: on server route
@@ -6294,20 +6302,33 @@ pub extern "C" fn wbd_m0_embedded_go_shared_tun_bind(
             .iter().any(|key|std::env::var_os(key).as_deref()==Some(std::ffi::OsStr::new("1")))&&
         crate::v4_uplink_wire_budget::linux_relay_configured_rate().is_none();
     if echo_requested&&!echo{eprintln!("H3247_ECHO_READY_EXCLUDED role={} carrier=normal",if e.server_side{"server"}else{"client"});}
-    // H3272 candidate: only original Normal Linux server shared
-    // authenticated Middle FIFO. Explicit 0 restores exact original selector;
-    // no diagnostic port selection or packet-kind receipt in product path.
-    let middle_admission_requested=e.server_side&&cfg!(target_os="linux")&&
+    // H3273 original shared authenticated Middle FIFO on Linux server
+    // and Linux/Android clients. Server H3272 scope is unchanged. Client
+    // composition preserves validated Local echo and Elastic sparse metadata,
+    // service turn, reserve, and same logical-owner mailbox on handoff.
+    let middle_platform=if e.server_side{cfg!(target_os="linux")}else{cfg!(any(target_os="linux",target_os="android"))};
+    let middle_admission_requested=middle_platform&&
         std::env::var_os("WBD_H3271_MIDDLE_ADMISSION").map_or(true,|v|v==std::ffi::OsStr::new("1"));
-    let middle_scope=e.server_side&&cfg!(target_os="linux")&&!echo&&!priority&&!sparse&&!middle_fair&&!h2836_split_ingress()&&
+    let middle_common=middle_platform&&!priority&&!middle_fair&&!h2836_split_ingress()&&
         std::env::var_os("WBD_M0_DUAL_RUST_TCP").as_deref()==Some(std::ffi::OsStr::new("1"))&&
         !["WBD_H3174_SHARDS","WBD_H3180_FLOW_FAIR","WBD_H3218_UPLINK_PRIORITY","WBD_M0_ARCH_L1","WBD_M0_ARCH_L3"]
             .iter().any(|key|std::env::var_os(key).as_deref()==Some(std::ffi::OsStr::new("1")));
+    let middle_scope=middle_common&&if e.server_side{!echo&&!sparse}else{
+        router.gso_rx_mtu.is_none()&&crate::v4_uplink_wire_budget::linux_relay_configured_rate().is_none()&&
+        !["WBD_H3239_LOCAL_RELAY_READY","WBD_H3240_TUN_RX_GSO","WBD_M0_H2836_SPLIT"]
+            .iter().any(|key|std::env::var_os(key).as_deref()==Some(std::ffi::OsStr::new("1")))
+    };
     let middle_admission=middle_scope&&middle_admission_requested;
-    if !middle_scope&&middle_admission_requested{eprintln!("H3271_MIDDLE_ADMISSION_EXCLUDED role=server carrier=normal");}
-    let (sender,receiver)=if middle_admission{
+    if !middle_scope&&middle_admission_requested{eprintln!("H3271_MIDDLE_ADMISSION_EXCLUDED role={} carrier=normal",if e.server_side{"server"}else{"client"});}
+    let (sender,receiver)=if middle_admission&&e.server_side{
         eprintln!("H3271_MIDDLE_ADMISSION_START carrier=normal role=server margin=32 represented=8");
         work_mailbox::channel_with_middle_admission(inbox_slots,ingress_work_meta_middle_admission,elastic_extra,true)
+    }else if middle_admission{
+        eprintln!("H3271_MIDDLE_ADMISSION_START carrier=normal role=client margin=32 represented=8");
+        if echo{eprintln!("H3247_ECHO_READY_START carrier=normal role=client");}
+        if sparse{eprintln!("H3221_SPARSE_UDP_ADMISSION_START carrier=normal role=client");}
+        let meta=if echo{ingress_work_meta_client_middle_echo}else if sparse{ingress_work_meta_client_middle_sparse}else{ingress_work_meta_middle_admission};
+        work_mailbox::channel_with_client_middle_admission(inbox_slots,meta,elastic_extra,sparse,echo)
     }else if echo{
         eprintln!("H3247_ECHO_READY_START carrier=normal role={}",if e.server_side{"server"}else{"client"});
         if sparse{eprintln!("H3221_SPARSE_UDP_ADMISSION_START carrier=normal role=client");}
