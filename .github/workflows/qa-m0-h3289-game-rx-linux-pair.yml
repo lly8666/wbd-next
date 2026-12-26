@@ -3,7 +3,7 @@ name: H3289 Game4 Fixed x64 native RX single same-host pair
 on:
   push:
     branches: [experiment/h3289-game-rx-linux-pair]
-    paths: [.github/workflows/qa-m0-h3289-linux-qos-real.yml]
+    paths: [.github/workflows/qa-m0-h3289-game-rx-linux-pair.yml]
 permissions:
   contents: read
   actions: read
