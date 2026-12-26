@@ -39,7 +39,7 @@ impl Gate{
             blocked_total:0,granted_bulk:0,granted_short:0,min_target:u64::MAX,max_target:0}
     }
     pub(super) fn due(&self,now:Instant)->bool{now>=self.sample_at}
-    pub(super) fn deadline(&self)->Instant{self.refill_at.map_or(self.sample_at,|d|d.min(self.sample_at))}
+    pub(super) fn deadline(&self)->Option<Instant>{self.target.map(|_|self.refill_at.map_or(self.sample_at,|d|d.min(self.sample_at)))}
     pub(super) fn active(&self)->bool{self.target.is_some()}
     pub(super) fn last_id(&self)->u64{self.last_id}
     pub(super) fn room(&self,flow:FlowPressure)->usize{
@@ -61,7 +61,7 @@ impl Gate{
         let (original,next)=if was_large{let a=self.bulk_left;self.bulk_left=self.bulk_left.saturating_sub(n);(a,self.bulk_left)}
             else{let a=self.short_left;self.short_left=self.short_left.saturating_sub(n);(a,self.short_left)};
         if n!=0{self.last_id=id}
-        if next==0||n!=0&&was_large{self.blocked_sample+=u64::from(next==0);self.blocked_total+=u64::from(next==0);}
+        if n!=0&&next==0{self.blocked();}
         original!=0&&next==0
     }
     pub(super) fn blocked(&mut self){self.blocked_sample+=1;self.blocked_total+=1;}
@@ -99,16 +99,18 @@ impl Gate{
         let prev=self.previous.replace(s);
         let Some(p)=prev else{return false};
         let offered=s.sparse_offered.saturating_sub(p.sparse_offered);
+        let served=s.sparse_served.saturating_sub(p.sparse_served);
         let lost=s.sparse_refused.saturating_sub(p.sparse_refused).saturating_add(s.sparse_evicted.saturating_sub(p.sparse_evicted));
         let near=s.base_capacity!=0&&s.base_peak_since_snapshot.max(s.base_used)>=s.base_capacity.saturating_mul(3)/4;
         let pressure=s.sparse_demand&&offered!=0&&lost!=0&&near&&demand_bulk;
         if !self.active(){
-            if bulk!=0 {self.reference=if self.reference==0{bulk}else{self.reference.saturating_mul(3)/4+bulk/4};}
+            if bulk!=0 {self.reference=if self.reference==0{bulk}else{self.reference.saturating_mul(3)/4+bulk/4};self.quiet=0;}
+            else if !demand_bulk{self.quiet=self.quiet.saturating_add(1);if self.quiet>=2{self.reference=0;}}
             self.bad=if pressure&&bulk!=0{self.bad.saturating_add(1)}else{0};
             if self.bad>=2&&self.reference>self.floor{
                 self.activations+=1;self.entry_reference=self.reference;self.entry_loss=lost;
                 self.install_target(now,self.reference.saturating_mul(3)/4);
-                eprintln!("H3288_BULK_CONTROL_ENTER ref_sample_bytes={} target_sample_bytes={} sparse_offer={} sparse_loss={} mailbox_peak={} cap={}",self.reference,self.target.unwrap(),offered,lost,s.base_peak_since_snapshot,s.base_capacity);
+                eprintln!("H3288_BULK_CONTROL_ENTER ref_sample_bytes={} target_sample_bytes={} sparse_offer={} sparse_served={} sparse_loss={} mailbox_peak={} cap={} pressure_active={}",self.reference,self.target.unwrap(),offered,served,lost,s.base_peak_since_snapshot,s.base_capacity,s.pressure_active as u8);
                 return true
             }
             return false
@@ -172,6 +174,36 @@ mod tests{
         }
         assert!(g.observe(now+SAMPLE*6,input(150,8,false,false)));
         assert!(!g.active());assert_eq!(g.room(f),usize::MAX);
+    }
+    #[test]
+    fn h3288_controller_real_hold_retreat_short_and_slow_recovery(){
+        let now=Instant::now();let mut g=Gate::new(now,1400);let mut f=FlowPressure{bytes:SHORT_LIMIT};
+        g.observe(now,input(0,0,false,false));
+        for i in 1..=2{g.read(1,&mut f,1_000_000,true);g.observe(now+SAMPLE*i,input(u64::from(i)*10,u64::from(i)*2,true,true));}
+        assert_eq!(g.target,Some(750_000));
+        let t=now+SAMPLE*2;
+        g.refill(t);
+        let mut short=FlowPressure::default();assert_eq!(g.room(short),SHORT_GRANT);
+        g.read(2,&mut short,SHORT_GRANT,true);
+        assert_eq!(g.room(FlowPressure::default()),0,"no unlimited fresh-short bypass");
+        assert_eq!(g.room(f),BULK_TURN);
+        for i in 3..=5 {
+            // Actual bulk read progress under continued local pressure.
+            g.refill(now+SAMPLE*i);
+            for _ in 0..4{let n=g.room(f);g.read(1,&mut f,n,true);}
+            g.observe(now+SAMPLE*i,input(u64::from(i)*10,u64::from(i),true,true));
+        }
+        assert_eq!(g.retreats,1);assert!(g.target.unwrap()<750_000);
+        let low=g.target.unwrap();
+        for i in 6..=8{
+            g.refill(now+SAMPLE*i);
+            let n=g.room(f);g.read(1,&mut f,n,true);
+            g.observe(now+SAMPLE*i,input(u64::from(i)*10,5,false,true));
+        }
+        assert_eq!(g.probes,1);assert!(g.target.unwrap()>low&&g.target.unwrap()<g.reference);
+        assert!(g.active());
+        assert!(g.observe(now+SAMPLE*9,input(90,5,false,false)));
+        assert!(!g.active());
     }
     #[test]
     fn h3288_controller_zero_bulk_or_no_sparse_loss_never_limits(){
