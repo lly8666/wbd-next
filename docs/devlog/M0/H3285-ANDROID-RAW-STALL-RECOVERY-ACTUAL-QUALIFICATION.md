@@ -1,0 +1,36 @@
+# H3285 Normal RAW stalled-socket bounded recovery: actual Android Off and Fixed6
+
+Candidate exact `ce62a73de98c66d977a6354729362b93f428023e` on experiment/h3285-raw-stall-recovery. Single actual Android x64 production no-probe native build [51947231801](https://github.com/lly8666/wbd-next/actions/runs/51947231801) artifact [17910934037](https://github.com/lly8666/wbd-next/actions/runs/51947231801/artifacts/17910934037); ZIP digest/CRC, all SHA256SUMS, exact source, amd64, production_release=true, test_probe_exports=false, rust_features=[m0_v4_embedded_go,fec2_product_record,native_fec_acceleration] independently verified. Linux peer remains exact `4cf2d1d3e55f898922994fb534f79262e29547f9` [51942194149](https://github.com/lly8666/wbd-next/actions/runs/51942194149), actual selected Linux server backend=l4 (not the modified raw path), Android client backend=raw, exact two source bindings recorded. Frozen workflow dispatch `70b0c4643558d724b3be2118aa45df681ab2a0ec`, actual two independent stock API36 x64 AVD real ordinary-UID UP110s tests [51947638040](https://github.com/lly8666/wbd-next/actions/runs/51947638040), no repeat old baseline, no diagnostic override. Each two actual TCP bulk flows, UDP 50pps echo, real ICMP gateway, eight 128B request/4096B response transactions, actual hash and EOF, 1Hz CPU and 5s read-only owned raw inode/socket queue/route, actual selector default environment readback.
+
+The historical same-AVD Fixed6 old5df8/new4cf2 pair and aa22 actual kernel fault diagnostic established permanent cessation at 46/60/92 of 110s, EAGAIN-type kernel Backpressure, raw socket queue near effective 229376 and not draining, no route poison. See H3285-ANDROID-RAW-TX-STALL-ACTUAL-DIAGNOSTIC.md. The recovery candidate leaves crypto/PN/receipt/old copied records and actual route/MTU scope intact, detects only repeated true zero-EAGAIN with same non-writable no-error high raw outq for at least 2s and 5 samples; fresh same-scope fd is verified empty/writable, old fence drained; max3 attempts per lease, min10s between, no stale sealed replay or enlarged buffer. It is bounded workaround of stalled local RAW socket, **not a root fix of Linux/Android kernel driver/skb resource lifecycle**.
+
+## Actual business
+
+| Case | TCP exact hash/EOF | Formal receive Mbps | Positive seconds /110; max contiguous zero bucket | Last20 positive | UDP echo /5500 P99 | Last10 UDP echo /500 | Real ICMP /110 P99 | Last10 Ping | Short exact (≤2s) | Server/client cores | Actual result |
+|---|---|---:|---|---:|---|---|---|---|---|---|---|
+| Off UP |2/2|161.831|109;1s|20|5095;9.637ms|473|106;10ms|10/10|8/8 (7)|0.382/0.599|full strict PASS|
+| Normal Fixed6 UP |2/2|97.332|108;1s|19|5142;14.422ms|384|103;10.5ms|8/10|8/8 (8)|0.400/0.673|actual recovery and full TCP pass; strict tail quality red|
+
+Actual Health locally copied/peer unique authenticated seen both directions 7/7 both cases in loaded windows; no false-retirement, actual normal owned Stop drained, actual Fixed6 terminal requested=1/applied=1/profile=6/client pending=false, both no-probe roles. All hard mechanism guards true (selected real RAW/L4, actual no stale owner, same-scope FD recovery, actual copy, independent owned raw inode transition, no false-retirement, stop-count accounting, continuous receiver progress). Off overall actual CI green. Fixed6 actual CI red solely because second recovery occurs within last ten seconds and strict predeclared last-ten UDP>=450/500 and Ping>=9/10 were missed; no regrading, no rerun, no claim of all-quality PASS.
+
+## Independent actual scope and fresh FD proof
+
+Times are Linux-host observation timestamps relative to actual app/origin gate; sub-millisecond same-read timestamps do not measure exact system-call latency.
+
+| Case / recovery | Loaded observed t | Consecutive true zero EAGAIN high-outq samples, age | Old → fresh FD | Old→fresh outq | Effective sndbuf old/new | Route MTU | Independent owned RAW TX inode old→new | Genuine new FD M4 copy |
+|---|---:|---|---|---|---|---|---|---|
+| Off #1 |72.070s|20,2042ms|15→19|231552→0 B|229376/229376|1500|19586→230171|1 copied|
+| Fixed6 #1 |59.928s|20,2026ms|15→19|230464→0 B|229376/229376|1500|19317→257676|1 copied|
+| Fixed6 #2 |104.702s|21,2090ms|19→15 (integer reused, inode new)|230528→0 B|229376/229376|1500|257676→454489|1 copied|
+
+Every detection readback poll_writable=false/poll_error=false; every replacement result=reopened old_fence=drained with actual copied new authenticated M4 record. Independent /proc Linux guest reads old nonzero near-full inode queue then new inode; Off other raw socket inode19509 unchanged, Fixed6 other raw socket19260 unchanged, route always `10.248.79.2 dev wlan0 table wlan0 src 10.248.79.3 uid0 cache`. Last Fixed6 raw inode454489 queue0 at104.6s, 96768 at110s, 59904 at114.3s: real resumed transmission and resource release. Actual Stop attempts/reopened=1/1 Off,2/2 Fixed6. Off full M4 copied1838597/nonproven363256, Health TX accepted12/failed0; Fixed6 M4 copied883598/nonproven409345, Health TX accepted14/failed1. Local M4 copy is not same as peer delivery; actual TCP byte hash+FIN, UDP and Health separately prove real peer business.
+
+### Time-local quality impact, Fixed6
+
+- First recovery: 55–57s TCP average5.61M, UDP132/150, Ping3/3; 58–59s bulk one zero second, UDP7/100, Ping0/2; 60–64s post-recovery TCP105.44M, UDP244/250, Ping5/5.
+- Second recovery: 100–101s TCP19.62M UDP99/100 Ping2/2; 102–104s bulk one zero at103s, UDP46/150, Ping1/3; 105–109s post-recovery TCP average116.80M (95.28/108.96/117.72/130.64/131.38 per second), UDP239/250 (95.6%), Ping5/5. 104 of 116 last-ten UDP losses concentrated during 102–104s; two last-ten ICMP losses seq104/105. Candidate still delivered complete TCP and every short transaction, recovered actual second stalled socket rather than late sustained total disappearance. No tail quality guard changed.
+- UDP echo P99 and Ping P99 apply to delivered packets, not missing ones. The real 2s detection can lose sparse UDP/ICMP during those windows; not a transparent no-loss switch. Max contiguous zero bucket measured in receiver-second bins is 1s, not exact packet-to-packet stall duration.
+
+Exact raw artifact [Off 17912545780](https://github.com/lly8666/wbd-next/actions/runs/51947638040/artifacts/17912545780) SHA256 f5d1cf75f30590725f405e28ba93a5667d09c924603880259b88423fa167629e; [Fixed6 17912470718](https://github.com/lly8666/wbd-next/actions/runs/51947638040/artifacts/17912470718) SHA256 691ec76a092067431b1d54dcf47b8cb7396dd151042e60c0ec58cd7e09da3852. Both verified ZIP SHA/CRC. Raw per-leg verdict retained separately; unchanged strict CI red Fixed6 and actual mechanism pass.
+
+Scope: real Normal Android Off and Fixed6 stock AVD only; shared Normal RAW helper (eligible non-TXTIME actual fd, no XSK) may be used on other POSIX legacy raw Normal paths, but Linux/OpenWrt live raw socket recovery and physical device behavior were not verified here. Normal Auto uses shared Normal owner logic but no long UP recovery actual trial. Game lane ownership intentionally no auto replacement; prior Game4 DOWN actual Fixed1 only, not Fixed6 or UP, not a repair of Game TX. A 110s experiment with one/two recoveries does not prove indefinite uptime or behavior after max3/lease. No blind buffer enlargement, no further seed/performance test.
