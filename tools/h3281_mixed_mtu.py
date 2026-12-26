@@ -111,8 +111,9 @@ def validate_packets(out,r):
         if x["df"] and x["total"]>x["cap"]:
             quotes=[y["icmp_quote"] for y in origins if "icmp_quote" in y and first(y["icmp_quote"])]
             x["icmp_pcap_quotes"]=quotes
+            x["icmp_lan_quotes"]=[y["icmp_quote"] for y in lan if "icmp_quote" in y and first(y["icmp_quote"])]
             x["client_df1_absent"]=not any(first(y) for y in clients[x["client"]])
-            x["pass"]=x["pass"] and x["client_df1_absent"] and any(q["mtu"]==x["cap"] for q in quotes)
+            x["pass"]=x["pass"] and x["client_df1_absent"] and any(q["mtu"]==x["cap"] for q in quotes) and any(q["mtu"]==x["cap"] for q in x["icmp_lan_quotes"])
         elif not x["df"] and x["total"]>x["cap"]:
             packets=clients[x["client"]];starts=[y for y in packets if first(y)]
             x["client_fragment_proof"]=any(y["mf"] and y["total"]<=x["cap"] and any(z["id"]==y["id"] and z["src"]==y["src"] and z["dst"]==y["dst"] and z["offset"]>0 and z["total"]<=x["cap"] for z in packets) for y in starts)
@@ -150,9 +151,10 @@ def runner(root,out,sha,mode,strict):
             if procs[key].poll() is not None:raise RuntimeError(key+" exited: "+log(key)[-2000:])
             time.sleep(.1)
         raise RuntimeError(key+" timeout "+mark)
-    def stop(key,capture=False):
+    def stop(key,capture=False,drain=True):
         p=procs.pop(key,None)
         if p is None:return None
+        if capture and drain:time.sleep(1.25) # final libpcap read before SIGINT
         if p.poll() is None:p.send_signal(2 if capture else 15)
         try:return p.wait(timeout=15)
         except sp.TimeoutExpired:p.kill();p.wait();return "FORCED"
@@ -164,7 +166,7 @@ def runner(root,out,sha,mode,strict):
             call(n,"ip","link","set",l,"name",dev)
             call(n,"ip","link","set",dev,"up")
     def capture(name,at,dev,expr):
-        start(name,at,"tcpdump","-p","-U","-n","-s","0","-i",dev,"-w",out/(name+".pcap"),expr)
+        start(name,at,"tcpdump","--immediate-mode","-p","-U","-n","-s","0","-i",dev,"-w",out/(name+".pcap"),expr)
         wait(name,"listening on",8)
     common=["--server-name",SITE,"--route-key-hex-file",secret/"route.hex"]
     def mode_args(m):
@@ -184,8 +186,25 @@ def runner(root,out,sha,mode,strict):
         cap=json.loads(call(n,"ip","-j","link","show","dev",tun[n]).stdout)[0]["mtu"]
         call(n,"ip","route","replace",HOST+"/32","dev",tun[n])
         addr[n]=lease;caps[n]=cap
+        ready_receipt={"client_ready_observed_ns":time.time_ns()}
+        if strict:
+            oldgen=max((x.get("server_generation",0) for x in r.get("lease_history",[]) if x["lease"]==lease),default=0)
+            deadline=time.monotonic()+20
+            while True:
+                sl=log("server")
+                hits=[m for m in re.finditer(r"H3281_LEASE_ROUTE_MTU_PUBLISHED lease="+re.escape(lease)+r" generation=(\d+) mtu=(\d+) native_cap=(\d+)",sl) if int(m.group(1))>oldgen]
+                if hits:
+                    pub=hits[-1];gen=int(pub.group(1));suffix=sl[pub.end():]
+                    take=re.search(r"WBD_DUAL_RUST_TCP_OWNER_TAKE logical_generation=\d+ generation="+str(gen)+r"\b",sl)
+                    pending=leg>0 and bool(r.get("stopped_c_owned_route"))
+                    b_ready=("V4_PUBLIC_GAME_SERVER_B_CLIENT_READY role=server" if client_modes[n].startswith("game") else "V4_PUBLIC_MULTI_SERVER_B_CLIENT_READY") in suffix
+                    promoted=("SERVER_TUN_PROMOTED_AFTER_CLIENT_AUTH_RX generation="+str(gen)+" verified_client_cold_health=1") in suffix
+                    if take and (not pending or (promoted and b_ready)):
+                        ready_receipt.update(server_generation=gen,server_route_publish=pub.group(0),server_owner_take=take.group(0),server_replacement_promoted=promoted,server_b_client_health_ready=b_ready,server_ready_observed_ns=time.time_ns());break
+                if time.monotonic()>=deadline:raise RuntimeError("authenticated server route/promotion not ready for "+key+" "+lease)
+                time.sleep(.03)
         route_exact=json.loads(call("s","ip","-j","route","show","exact",lease+"/32").stdout)
-        r.setdefault("lease_history",[]).append(dict(client=n,leg=leg,lease=lease,cap=cap,outer=outer[n],mode=client_modes[n],server_owned_route=route_exact,server_owned_text=call("s","ip","-4","-o","-N","route","show","table","main","exact",lease+"/32").stdout.strip(),
+        r.setdefault("lease_history",[]).append(dict(client=n,leg=leg,lease=lease,cap=cap,outer=outer[n],mode=client_modes[n],**ready_receipt,server_owned_route=route_exact,server_owned_text=call("s","ip","-4","-o","-N","route","show","table","main","exact",lease+"/32").stdout.strip(),
               client_route=json.loads(call(n,"ip","-j","route","get",HOST).stdout),
               server_route=json.loads(call("s","ip","-j","route","get",lease).stdout)))
         start("app-"+key,n,sys.executable,"-u",SELF,"listen",lease);wait("app-"+key,"READY_APP",8)
@@ -194,8 +213,9 @@ def runner(root,out,sha,mode,strict):
     def one(n,phase,direction,length,df):
         src,dst,at=(HOST,addr[n],"o") if direction=="down" else (addr[n],HOST,n)
         tok=f"{tag}:{phase}:{n}:{direction}:{length}:{df}"
+        started=time.time_ns()
         row=json.loads(call(at,sys.executable,SELF,"probe",src,dst,length,df,tok,timeout=6).stdout)
-        row.update(client=n,phase=phase,direction=direction,cap=caps[n])
+        row.update(client=n,phase=phase,direction=direction,cap=caps[n],probe_started_ns=started,probe_finished_ns=time.time_ns())
         # Downstream strict expectation: DF0 always exact, DF1<=cap exact,
         # DF1>cap ICMP network fragmentation needed with affected lease MTU.
         err=row.get("errqueue",{})
@@ -262,11 +282,9 @@ def runner(root,out,sha,mode,strict):
         old=active["c"];stop("cap-"+old,True);stop("app-"+old)
         r["stops"][old]=stop(old);assert r["stops"][old]==0
         assert call("c","ip","link","show","dev",tun["c"],check=False).returncode!=0
-        deadline=time.monotonic()+8
-        while True:
-            r["stopped_c_owned_route"]=json.loads(call("s","ip","-j","route","show","exact",addr["c"]+"/32").stdout)
-            if not r["stopped_c_owned_route"] or time.monotonic()>=deadline:break
-            time.sleep(.1)
+        r["c_local_stop_ns"]=time.time_ns()
+        r["stopped_c_owned_route"]=json.loads(call("s","ip","-j","route","show","exact",addr["c"]+"/32").stdout)
+        r["c_local_stop_remote_route_state"]="grace_route_still_owned" if r["stopped_c_owned_route"] else "already_retired"
         r["survivor_routes_stopped"]={n:json.loads(call("s","ip","-j","route","show","exact",addr[n]+"/32").stdout) for n in "ab"}
         batch("c-stopped","ab",("down",),False)
         active["c"]=connect("c",1)
@@ -290,7 +308,23 @@ def runner(root,out,sha,mode,strict):
             call("o","ip","link","set","origin","mtu",2000)
             key=active["c"];stop("cap-"+key,True);stop("app-"+key)
             r["stops"][key]=stop(key)
-            time.sleep(.3)
+            # Two representative x86_64 modes wait concurrently on real remote
+            # retirement of another owned lease and the admin same-device route.
+            if os.uname().machine=="x86_64":
+                akey=active["a"];stop("cap-"+akey,True);stop("app-"+akey)
+                r["stops"][akey]=stop(akey)
+                gen_a=r["lease_history"][0]["server_generation"];gen_c=r["lease_history"][-1]["server_generation"]
+                start_wait=time.monotonic();deadline=start_wait+135
+                while True:
+                    a_routes=json.loads(call("s","ip","-j","route","show","exact",addr["a"]+"/32").stdout)
+                    server_log=log("server")
+                    a_retired=bool(re.search(r"WBD_LINUX_SERVER_CPU phase=stop lease="+re.escape(addr["a"])+r"/32 generation="+str(gen_a)+r"\b",server_log))
+                    c_retired=bool(re.search(r"WBD_LINUX_SERVER_CPU phase=stop lease="+re.escape(addr["c"])+r"/32 generation="+str(gen_c)+r"\b",server_log))
+                    if (a_retired and c_retired and not a_routes) or time.monotonic()>=deadline:break
+                    time.sleep(.5)
+                r["remote_retirement_witness"]=dict(a_generation=gen_a,c_generation=gen_c,a_worker_stopped=a_retired,c_worker_stopped=c_retired,a_route_after=a_routes,elapsed_s=time.monotonic()-start_wait)
+                r["probe_rows"].append(one("b","survivor-after-remote-retire","down",caps["b"],0))
+            else:time.sleep(.3)
             r["foreign_route_after_stop"]=call("s","ip","-4","-o","-N","route","show","table","main","exact",dest).stdout.strip()
             r["foreign_route_survived_stop"]=r["foreign_route_before"]==r["foreign_route_after_stop"] and bool(r["foreign_route_before"])
             if r["foreign_route_survived_stop"]:
@@ -301,8 +335,15 @@ def runner(root,out,sha,mode,strict):
         r["errors"].append(repr(e))
         if isinstance(e,sp.CalledProcessError):r["stderr"]=e.stderr;r["stdout"]=e.stdout
     finally:
+        time.sleep(1.25)
         for key in list(procs):
-            if key.startswith(("cap-","cold-")):stop(key,True)
+            if key.startswith(("cap-","cold-")):stop(key,True,drain=False)
+        r["capture_receipts"]={}
+        for path in out.glob("cap-*.log"):
+            body=path.read_text(errors="replace")
+            m=re.search(r"(\d+) packets? captured\s+(\d+) packets? received by filter\s+(\d+) packets? dropped by kernel",body)
+            r["capture_receipts"][path.stem]=dict(captured=int(m.group(1)),filtered=int(m.group(2)),kernel_dropped=int(m.group(3)),complete=m.group(1)==m.group(2) and m.group(3)=="0") if m else dict(complete=False)
+        r["capture_complete"]=len(r["capture_receipts"])>=7 and all(x["complete"] for x in r["capture_receipts"].values())
         if r.get("phase")=="complete":
             try:validate_packets(out,r)
             except Exception as e:r["errors"].append("pcap qualification: "+repr(e))
@@ -311,6 +352,8 @@ def runner(root,out,sha,mode,strict):
         for key in list(procs):
             if key!="server":r["stops"][key]=stop(key)
         if "server" in procs:r["stops"]["server"]=stop("server")
+        r["server_final_lease_routes"]={x:json.loads(call("s","ip","-j","route","show","exact",x+"/32",check=False).stdout or "[]") for x in set(addr.values())} if "s" in created else {}
+        r["server_final_owned_routes_absent"]=all(not any(str(q.get("protocol"))=="242" for q in rows) for rows in r["server_final_lease_routes"].values())
         r["tun_removed"]={n:call(n,"ip","link","show","dev",tun[n],check=False).returncode!=0 for n in tun if n in created}
         r["namespace_cleanup"]={n:call(None,"ip","netns","del",ns[n],check=False).returncode==0 for n in reversed(created)}
         for l in links:call(None,"ip","link","del",l,check=False)
@@ -319,7 +362,7 @@ def runner(root,out,sha,mode,strict):
         r["violations"]=[x for x in r["probe_rows"] if not x["pass"]]
         def exact_owned(x):
             row=x["server_owned_text"].split();pairs=dict(zip(row[1::2],row[2::2]));return len(x["server_owned_route"])==1 and row and row[0] in (x["lease"],x["lease"]+"/32") and pairs.get("dev")==tun["s"] and pairs.get("proto")=="242" and pairs.get("scope") in ("link","253") and pairs.get("mtu")==str(min(x["cap"],r["server_tun_mtu"])) and "metric" in pairs
-        r["routes_pass"]=bool(r.get("lease_history")) and len(r["lease_history"])==4 and all(exact_owned(x) for x in r["lease_history"]) and r["lease_history"][2]["lease"]==r["lease_history"][3]["lease"] and not r.get("stopped_c_owned_route") and r.get("survivor_routes_stopped")==r.get("survivor_routes_rejoined")=={x["client"]:x["server_owned_route"] for x in r["lease_history"] if x["client"] in "ab"} and r.get("server_tun_mtu")==r.get("server_tun_mtu_rejoined")
+        r["routes_pass"]=bool(r.get("lease_history")) and len(r["lease_history"])==4 and all(exact_owned(x) for x in r["lease_history"]) and r["lease_history"][2]["lease"]==r["lease_history"][3]["lease"] and (not r.get("stopped_c_owned_route") or r["stopped_c_owned_route"]==r["lease_history"][2]["server_owned_route"]) and (not strict or r["lease_history"][3]["server_generation"]>r["lease_history"][2]["server_generation"]) and r.get("survivor_routes_stopped")==r.get("survivor_routes_rejoined")=={x["client"]:x["server_owned_route"] for x in r["lease_history"] if x["client"] in "ab"} and r.get("server_tun_mtu")==r.get("server_tun_mtu_rejoined") and r["server_final_owned_routes_absent"]
         r["fec_receipts"]={}
         for x in r.get("lease_history",[]):
             n=x["client"];key=n+"-"+str(x["leg"]);ls=[l for l in log(key).splitlines() if "V4_PUBLIC_GAME_FEC_APPLIED" in l or "V4_PUBLIC_FEC2_READBACK" in l];r["fec_receipts"][key]=ls
@@ -338,7 +381,9 @@ def runner(root,out,sha,mode,strict):
             df0key,df1key=("df0_packets","df1_sent") if mode=="fixed" else ("df0_ip_fragments","icmp3_code4_kernel_sent")
             r["fallback_counter_pass"]=any(int(v)>0 for l in fc for v in re.findall(df0key+r"=(\d+)",l)) and any(int(v)>0 for l in fc for v in re.findall(df1key+r"=(\d+)",l))
         else:r["fallback_counter_pass"]=True
-        r["qualification_pass"]=r["fixture_complete"] and r["routes_pass"] and r["fec_pass"] and r["fallback_pass"] and r["fallback_counter_pass"] and not r["violations"] and len(r["tcp"])==3 and all(x["exact"] and x["eof"] for x in r["tcp"])
+        remote=r.get("remote_retirement_witness",{})
+        r["remote_retirement_pass"]=not (strict and os.uname().machine=="x86_64" and mode in ("fixed","game4-fec")) or (remote.get("a_worker_stopped") and remote.get("c_worker_stopped") and not remote.get("a_route_after"))
+        r["qualification_pass"]=r["fixture_complete"] and r["routes_pass"] and r["fec_pass"] and r["fallback_pass"] and r["fallback_counter_pass"] and r["remote_retirement_pass"] and r["capture_complete"] and not r["violations"] and len(r["tcp"])==3 and all(x["exact"] and x["eof"] for x in r["tcp"])
         (out/"receipt.json").write_text(json.dumps(r,indent=2))
         print("H3281_RESULT",json.dumps({k:v for k,v in r.items() if k not in ("probe_rows","violations")}),"violations",len(r["violations"]),flush=True)
     return 0 if r["fixture_complete"] and (not strict or r["qualification_pass"]) else 1
