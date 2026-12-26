@@ -72,6 +72,49 @@ def tcp_probe(src,dst,token):
             if not v:break
             a+=v
     print(json.dumps(dict(exact=a==b,bytes=len(a),sha=digest(a),expected=digest(b),eof=True)))
+def pcap_ipv4(path):
+    """Classic libpcap, actual Ethernet/raw IPv4/Linux cooked TUN records."""
+    data=path.read_bytes(); magic=data[:4]
+    endian="<" if magic in (b"\xd4\xc3\xb2\xa1",b"\x4d\x3c\xb2\xa1") else ">"
+    assert magic in (b"\xd4\xc3\xb2\xa1",b"\x4d\x3c\xb2\xa1",b"\xa1\xb2\xc3\xd4",b"\xa1\xb2\x3c\x4d")
+    link=struct.unpack_from(endian+"I",data,20)[0]&0xffff
+    off={1:14,101:0,113:16,228:0,276:20}[link]
+    pos=24
+    while pos+16<=len(data):
+        _,_,n,_=struct.unpack_from(endian+"IIII",data,pos);pos+=16
+        packet=data[pos:pos+n][off:];pos+=n
+        if len(packet)<20 or packet[0]>>4!=4:continue
+        ihl=(packet[0]&15)*4;total,ident,frag=struct.unpack_from("!HHH",packet,2)
+        src,dst=socket.inet_ntoa(packet[12:16]),socket.inet_ntoa(packet[16:20]);body=packet[ihl:total]
+        row=dict(src=src,dst=dst,proto=packet[9],total=total,id=ident,offset=(frag&8191)*8,mf=bool(frag&8192),df=bool(frag&16384))
+        if packet[9]==17 and not row["offset"] and len(body)>=8:row.update(sport=int.from_bytes(body[:2],"big"),dport=int.from_bytes(body[2:4],"big"))
+        if packet[9]==1 and len(body)>=36 and body[:2]==b"\x03\x04":
+            q=body[8:];h=(q[0]&15)*4
+            if len(q)>=h+8 and q[9]==17:
+                row["icmp_quote"]=dict(src=socket.inet_ntoa(q[12:16]),dst=socket.inet_ntoa(q[16:20]),sport=int.from_bytes(q[h:h+2],"big"),dport=int.from_bytes(q[h+2:h+4],"big"),mtu=int.from_bytes(body[6:8],"big"))
+        yield row
+def validate_packets(out,r):
+    origins=list(pcap_ipv4(out/"cap-origin.pcap"))
+    clients={n:sum([list(pcap_ipv4(path)) for path in out.glob("cap-"+n+"-*.pcap")],[]) for n in "abc"}
+    for x in r["probe_rows"]:
+        if x["direction"]!="down":continue
+        def first(y):return y.get("sport")==x["sport"] and y.get("dport")==UDP and y["src"]==x["src"] and y["dst"]==x["dst"]
+        before=[y for y in origins if first(y)]
+        x["origin_pcap_first"]=before
+        if x["phase"]=="linux-prefragment-1388":
+            x["origin_prefragment_proof"]=any(y["mf"] and y["total"]<=1388 and any(z["id"]==y["id"] and z["src"]==y["src"] and z["dst"]==y["dst"] and z["offset"]>0 for z in origins) for y in before)
+            x["pass"]=x["pass"] and x["origin_prefragment_proof"]
+        if x["df"] and x["total"]>x["cap"]:
+            quotes=[y["icmp_quote"] for y in origins if "icmp_quote" in y and first(y["icmp_quote"])]
+            x["icmp_pcap_quotes"]=quotes
+            x["pass"]=x["pass"] and any(q["mtu"]==x["cap"] for q in quotes)
+        elif not x["df"] and x["total"]>x["cap"]:
+            packets=clients[x["client"]];starts=[y for y in packets if first(y)]
+            x["client_fragment_proof"]=any(y["mf"] and y["total"]<=x["cap"] and any(z["id"]==y["id"] and z["src"]==y["src"] and z["dst"]==y["dst"] and z["offset"]>0 and z["total"]<=x["cap"] for z in packets) for y in starts)
+            x["pass"]=x["pass"] and x["client_fragment_proof"]
+        else:
+            x["client_pcap_exact"]=any(first(y) and y["total"]==x["total"] and not y["mf"] for y in clients[x["client"]])
+            x["pass"]=x["pass"] and x["client_pcap_exact"]
 def runner(root,out,sha,mode,strict):
     assert mode in MODES and re.fullmatch("[0-9a-f]{40}",sha)
     out.mkdir(parents=True,exist_ok=True)
@@ -216,6 +259,9 @@ def runner(root,out,sha,mode,strict):
     finally:
         for key in list(procs):
             if key.startswith("cap-"):stop(key,True)
+        if r.get("phase")=="complete":
+            try:validate_packets(out,r)
+            except Exception as e:r["errors"].append("pcap qualification: "+repr(e))
         for key in list(procs):
             if key.startswith("app-") or key=="origin":stop(key)
         for key in list(procs):
