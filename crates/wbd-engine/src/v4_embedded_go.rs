@@ -892,6 +892,12 @@ fn plan027_linux_auto_sender_window_real_kernel_census_and_matched_maturity(){
 }
 struct Entry{
     qos_priority:u8,qos_small:bool,qos_ready_turns:u64,
+    #[cfg(target_os="linux")]
+    h3288_ready_enabled:bool,
+    #[cfg(target_os="linux")]
+    h3288_ready_work:crate::v4_ingress_fair::BoundedReadyWork,
+    #[cfg(target_os="linux")]
+    h3288_ready_fallbacks:u64,
     generation:u32,
     server_side:bool,
     // Authenticated original TLS server-selected auto-IP /32. One field per
@@ -1247,6 +1253,9 @@ fn prepare_side(cold:&[u8],command:&[u8],server_side:bool)->Result<u64,i32>{
         .map_err(|_|FULL)?;
     r.entries.insert(handle,Arc::new(Mutex::new(Entry{
         generation,server_side,client_lease_ipv4:None,qos_priority:0,qos_small:false,qos_ready_turns:0,
+        #[cfg(target_os="linux")] h3288_ready_enabled:false,
+        #[cfg(target_os="linux")] h3288_ready_work:Default::default(),
+        #[cfg(target_os="linux")] h3288_ready_fallbacks:0,
         owner,normal:Some(normal),arena,phase:PH_PREPARED,rx_boundary:handoff.rx_boundary,
         #[cfg(feature="m0_fec2_owner_probe")]
         protected_fec2_features:handoff.negotiated_features,
@@ -2975,6 +2984,13 @@ fn stop(handle:u64)->i32{
     if !e.shared_tun.as_ref().is_some_and(|s|s.native_tcp.is_some()){
         if let Some(ledger)=e.raw_tx.as_ref().and_then(|raw|raw.wire_ledger()){ledger.report("normal",e.generation);}
     }
+    #[cfg(target_os="linux")]
+    if e.qos_small{
+        let q=&e.h3288_ready_work;
+        eprintln!("H3288_READY_QOS_STOP carrier=normal role={} generation={} enabled={} plans={} consumed={} priority_work={} ordinary_work={} forced_ordinary={} tiny_backlog_ordinary={} barriers={} partial_plans={} fallback_turns={}",
+            if e.server_side{"server"}else{"client"},e.generation,u8::from(e.h3288_ready_enabled),
+            q.turns,q.consumed,q.priority_work,q.ordinary_work,q.forced_ordinary,q.tiny_backlog_ordinary,q.barrier,q.partial,e.h3288_ready_fallbacks);
+    }
     if e.qos_small||e.qos_ready_turns!=0{
         let line=format!("WBD_CLIENT_QOS_READY_STOP server={} generation={} small={} reordered_turns={}\n",
             e.server_side,e.generation,e.qos_small,e.qos_ready_turns);
@@ -3300,9 +3316,39 @@ pub extern "C" fn wbd_m0_embedded_go_client_qos_set(handle:u64,priority:u32,sche
     let Ok(cell)=session(handle)else{return UNKNOWN};
     let Ok(mut e)=cell.lock()else{return BAD_STAGE};
     if e.phase!=PH_ACTIVE||e.workers.is_some()||priority>2||scheduler>1{return INVALID}
+    if let Some(shared)=e.shared_tun.as_ref(){if shared.sender.h3288_strict_enabled()&&scheduler!=1{return BAD_STAGE}}
     e.qos_priority=priority as u8;e.qos_small=scheduler==1;
+    #[cfg(target_os="linux")]
+    {
+        e.h3288_ready_enabled=e.qos_small&&match std::env::var_os("WBD_H3288_READY_QOS"){
+            None=>true,Some(v)=>v.as_os_str()==std::ffi::OsStr::new("1"),
+        };
+        e.h3288_ready_work=Default::default();
+        e.h3288_ready_fallbacks=0;
+        if e.qos_small{eprintln!("H3288_READY_QOS_START carrier=normal role={} generation={} enabled={} burst_work=8",
+            if e.server_side{"server"}else{"client"},e.generation,u8::from(e.h3288_ready_enabled));}
+    }
     if let Some(shared)=e.shared_tun.as_mut(){shared.qos_small=scheduler==1;}
-    OK
+    h3288_configure_normal_ingress(&mut e)
+}
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+fn h3288_configure_normal_ingress(e:&mut Entry)->i32{
+    if !cfg!(target_os="linux")||!e.qos_small||
+        !std::env::var_os("WBD_H3288_INGRESS_QOS").map_or(true,|v|v==std::ffi::OsStr::new("1")){return OK}
+    if h2836_split_ingress()||
+        std::env::var_os("WBD_M0_DUAL_RUST_TCP").as_deref()!=Some(std::ffi::OsStr::new("1"))||
+        ["WBD_H3174_SHARDS","WBD_H3180_FLOW_FAIR","WBD_H3218_UPLINK_PRIORITY","WBD_M0_ARCH_L1","WBD_M0_ARCH_L3","WBD_H3239_LOCAL_RELAY_READY","WBD_H3240_TUN_RX_GSO"]
+            .iter().any(|key|std::env::var_os(key).as_deref()==Some(std::ffi::OsStr::new("1")))||
+        crate::v4_uplink_wire_budget::linux_relay_configured_rate().is_some(){return OK}
+    let Some(shared)=e.shared_tun.as_mut()else{return OK};
+    if shared.sender.h3288_strict_enabled(){return OK}
+    if shared.native_tcp.is_some()||shared.publish_pending||!shared.alive.load(Ordering::Acquire){return BAD_STAGE}
+    let Some(rx)=shared.receiver.as_ref()else{return BAD_STAGE};
+    match shared.sender.h3288_rebuild_cold(rx,ingress_work_meta_client_middle_echo){
+        Ok(Some((tx,rx)))=>{shared.sender=tx;shared.receiver=Some(rx);OK}
+        Ok(None)=>OK,
+        Err(())=>BAD_STAGE,
+    }
 }
 #[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 #[no_mangle]
@@ -4890,10 +4936,12 @@ impl SharedTunSession{
         let existing=router.routes.lock().map_err(|_|BAD_STAGE)?
             .get(&self.ip).and_then(|r|r.native_tcp.clone())
             .filter(|tcp|tcp.epoch==epoch);
+        let inherited=existing.is_some();
         let logical=if let Some(tcp)=existing{
             if tcp.failed()||(tcp.tokenized&&(carrier!="normal"||usize::from(mtu)>M0_SMALL_ARENA_PAYLOAD)){return Err(BAD_STAGE)}
             // Authenticated same epoch and existing protected lease route.
             // No new business owner, receiver or socket on a lane candidate.
+            if let Some(rx)=self.receiver.as_ref(){self.sender.h3288_discard_cold(rx);}
             self.sender=tcp.sender.clone();
             self.receiver.take();
             eprintln!("WBD_DUAL_RUST_TCP_OWNER_ATTACH logical_generation={} generation={} server={} mtu={} carrier={}",tcp.first_generation,self.generation,server,mtu,carrier);
@@ -4926,6 +4974,9 @@ impl SharedTunSession{
                 state:Mutex::new(Some(NativeTcpRun{owner,ingress,middle_ingress,output:VecDeque::new(),
                     ready:NativeTcpOutput::default(),wakeup:None,deferred:None}))})
         };
+        if cfg!(target_os="linux")&&carrier=="normal"&&self.qos_small{
+            eprintln!("H3288_STRICT_INGRESS_START carrier=normal role={} enabled={} generation={} inherited={}",if server{"server"}else{"client"},u8::from(logical.sender.h3288_strict_enabled()),self.generation,inherited);
+        }
         self.native_tcp=Some(Arc::clone(&logical));
         self.business_mtu=server.then_some(mtu);
         Ok(logical)
@@ -6468,7 +6519,7 @@ pub extern "C" fn wbd_m0_embedded_go_shared_tun_bind(
     // its authenticated /32; client uses its one verified default route.
     // Failed worker startup never replaces a healthy old generation.
     drop(router);
-    OK
+    h3288_configure_normal_ingress(&mut e)
 }
 #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 fn original_tun_ingress_worker(
@@ -8935,6 +8986,11 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
             if !(fixed_wide||wide_off_enabled&&h3190_wide_off(e)&&pending.len()>32)||
                 !jumbo_queue.is_empty()||active_jumbo.is_some()||!valid_frame{carrier_slots=32;fixed_wide=false;}
         }
+        #[cfg(target_os="linux")]
+        let h3288_enabled=e.h3288_ready_enabled;
+        #[cfg(not(target_os="linux"))]
+        let h3288_enabled=false;
+        if !h3288_enabled{
         // Preserve the exact old scheduler's 32-source domains. In a
         // wide turn the second already-ready prefix is scheduled separately.
         if pending.len()<=32{
@@ -8951,6 +9007,7 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
                     let n=p.1;crate::v4_ingress_fair::QosReady::from_ip(&p.0.writable()[14..14+n])
                 }){e.qos_ready_turns+=1;}
             }
+        }
         }
         // A policy/route transition may invalidate an earlier wide credit
         // snapshot. Recover the old Fixed source cap, not the wide cap.
@@ -8985,6 +9042,49 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
             budget.record_payload_mtu.saturating_sub(14)
         }else{business_mtu};
         mtu_slow.new_flow_mtu=u16::try_from(future_mtu).ok().filter(|&v|v>=68);
+        // H3288-A: plan only after the actual original source credit is
+        // known. Keep the legacy 32-source domains, and never select from
+        // the second wide domain unless the original owner can consume it.
+        #[cfg(target_os="linux")]
+        let mut h3288_plan=None;
+        #[cfg(target_os="linux")]
+        if h3288_enabled&&turn_sources!=0{
+            let domain_count=pending.len().min(if carrier_slots>32{64}else{32});
+            // Any MTU exception can transform the selected inventory; leave
+            // that turn's original logic and debt entirely alone.
+            if pending.len()>64||turn_sources>domain_count||
+                pending[..domain_count].iter().any(|(_,n,_,_)|*n>business_mtu){
+                e.h3288_ready_fallbacks+=1;
+                if pending.len()<=32{
+                    if crate::v4_ingress_fair::schedule_ready(pending,true,|p|{
+                        let n=p.1;crate::v4_ingress_fair::QosReady::from_ip(&p.0.writable()[14..14+n])
+                    }){e.qos_ready_turns+=1;}
+                }else{
+                    let count=if carrier_slots>32{pending.len()}else{32};
+                    for chunk in pending[..count].chunks_mut(32){
+                        if crate::v4_ingress_fair::schedule_ready(chunk,true,|p|{
+                            let n=p.1;crate::v4_ingress_fair::QosReady::from_ip(&p.0.writable()[14..14+n])
+                        }){e.qos_ready_turns+=1;}
+                    }
+                }
+            }else{
+                let first_len=domain_count.min(32);
+                let mut preview=e.h3288_ready_work;
+                let first=preview.plan(&mut pending[..first_len],turn_sources.min(first_len),|p|{
+                    let n=p.1;crate::v4_ingress_fair::QosReady::bounded_from_ip(&p.0.writable()[14..14+n])
+                });
+                let second=if turn_sources>first_len{
+                    // Preview the first domain's consumption for selection
+                    // only. The actual owner is not charged until M1 takes
+                    // source_loans below (wide may stop before domain two).
+                    preview.commit(&first,first.len());
+                    Some(preview.plan(&mut pending[first_len..domain_count],turn_sources-first_len,|p|{
+                        let n=p.1;crate::v4_ingress_fair::QosReady::bounded_from_ip(&p.0.writable()[14..14+n])
+                    }))
+                }else{None};
+                h3288_plan=Some((first,second));
+            }
+        }
         // Ordinary hot traffic does not enter the exception allocator.
         // Normalize only this previously selected source prefix; retain
         // unprocessed original loans, and never increase carrier/FEC cap.
@@ -9230,6 +9330,18 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
             }
         }
         Ok(())})();
+        #[cfg(target_os="linux")]
+        if let Some((first,second))=h3288_plan.as_ref(){
+            let consumed=turn_sources.saturating_sub(source_loans.len());
+            let first_consumed=consumed.min(first.len());
+            e.h3288_ready_work.commit(first,first_consumed);
+            if first_consumed!=0&&first.moved{e.qos_ready_turns+=1;}
+            if let Some(second)=second{
+                let second_consumed=consumed.saturating_sub(first.len()).min(second.len());
+                e.h3288_ready_work.commit(second,second_consumed);
+                if second_consumed!=0&&second.moved{e.qos_ready_turns+=1;}
+            }
+        }
         // Tokenized unsealed suffix was never attempted. Preserve exact
         // bytes+identity for the next turn or logical handoff, even on Stop.
         // Default retains original drain suffix disposition.
