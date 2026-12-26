@@ -1,0 +1,65 @@
+# Job fragment for parent integrated workflow; no standalone trigger.
+# env.PRODUCT_SOURCE exact selected source; append these jobs under jobs:.
+  android-native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 34
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {arch: amd64, label: x64}
+          - {arch: arm64, label: arm64}
+    env:
+      ARCH: ${{ matrix.arch }}
+      LEGACY: a7a82db31fe736ffedee330795a3234d358f1984
+      NDK_VERSION: '27.2.12479018'
+      GOTOOLCHAIN: local
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {ref: '${{ env.PRODUCT_SOURCE }}', fetch-depth: 64, persist-credentials: false}
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with: {go-version: '1.23.12', check-latest: false, cache: false}
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
+        with: {distribution: temurin, java-version: '17'}
+      - name: SDK and pinned Go legacy origin
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:?}"
+          "$sdk/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION" 'platforms;android-35' 'build-tools;35.0.0'
+          git init --quiet legacy
+          git -C legacy remote add origin https://github.com/lly8666/wobuzhidao.git
+          git -C legacy fetch --quiet --depth 1 --no-tags origin "$LEGACY"
+          git -C legacy checkout --quiet --detach FETCH_HEAD
+          test "$(git -C legacy rev-parse HEAD)" = "$LEGACY"
+      - name: Unit tests, Android native payload and signed APK
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$PRODUCT_SOURCE"
+          sdk="${ANDROID_HOME:?}"
+          mkdir -p "$RUNNER_TEMP/client-java-check"
+          find android/root-app/src -name '*.java' -print0 | xargs -0 javac -encoding UTF-8 -source 8 -target 8 -classpath "$sdk/platforms/android-35/android.jar" -d "$RUNNER_TEMP/client-java-check"
+          case "$ARCH" in
+            amd64) target=x86_64-linux-android;;
+            arm64) target=aarch64-linux-android;;
+          esac
+          if [[ "$ARCH" == amd64 ]]; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq nasm
+            (cd r0/go_overlay/internal/v4productcli/dnsnative && GO111MODULE=off go test -count=1 .)
+            mkdir -p "$RUNNER_TEMP/dns-tests"
+            cp legacy/{go.mod,go.sum} "$RUNNER_TEMP/dns-tests"
+            cp -r r0/go_overlay/internal/v4productcli/{rootjournal,dnsnative} "$RUNNER_TEMP/dns-tests"
+            (cd "$RUNNER_TEMP/dns-tests" && go test -count=1 ./rootjournal)
+          fi
+          rustup toolchain install 1.85.1 --profile minimal
+          rustup target add --toolchain 1.85.1 "$target"
+          WBD_ANDROID_NDK="$sdk/ndk/$NDK_VERSION" WBD_ANDROID_SOURCE_SHA="$PRODUCT_SOURCE"             bash tools/m0_android_root_native_build.sh "$ARCH" legacy payload
+          (cd payload && sha256sum -c SHA256SUMS)
+          jq -e --arg s "$PRODUCT_SOURCE" --arg a "$ARCH" '.source_sha==$s and .go_arch==$a' payload/manifest.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: h3254-android-${{ matrix.label }}
+          path: payload/
+          if-no-files-found: error
+          retention-days: 14
+
