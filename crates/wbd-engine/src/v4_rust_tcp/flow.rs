@@ -205,6 +205,7 @@ pub(crate) struct ClientFlow {
     middle_fin_forwarded: bool,
     drive_due: Option<Instant>,
     uplink_observe:Option<UplinkObservation>,
+    h3239_observe:Option<[u64;4]>,
 }
 impl ClientFlow {
     #[cfg(test)]
@@ -229,7 +230,7 @@ impl ClientFlow {
             middle: Endpoint::new(syn.tuple, middle_mtu, CongestionKind::Bbr, true)?,
             local_fin_forwarded: false,
             middle_fin_forwarded: false,
-            drive_due:None,uplink_observe:None,
+            drive_due:None,uplink_observe:None,h3239_observe:(std::env::var_os("WBD_H3239_RELAY_OBSERVE").as_deref()==Some(std::ffi::OsStr::new("1"))).then_some([0;4]),
         };
         let mut out = ClientOutput::default();
         flow.local.accept(syn, &mut out.local)?;
@@ -281,6 +282,24 @@ impl ClientFlow {
         self.finish_middle_ready_limited(&mut out,credit)?;
         Ok(out)
     }
+    pub(super) fn local_relay_ready_room(&self)->Option<(u32,usize)>{
+        if self.local_fin_forwarded||self.middle_fin_forwarded||
+            self.middle.conn.state()!=super::pktkit::vtcp::State::Established||
+            self.middle.conn.readable()!=0{return None}
+        let (nxt,room)=self.local.conn.local_relay_ready_room()?;
+        let room=room.min(self.middle.conn.relay_send_available()).min(TURN_BYTES);
+        (room!=0).then_some((nxt,room))
+    }
+    pub(super) fn receive_local_ready(&mut self,p:&Packet,out:&mut ClientOutput,nxt:u32,bytes:usize)->io::Result<bool>{
+        self.begin_turn();
+        self.local.receive(p,&mut out.local)?;
+        Ok(self.local.conn.local_relay_received(nxt,bytes)&&self.local.conn.local_relay_reverse_idle()&&
+            self.middle.conn.state()==super::pktkit::vtcp::State::Established&&self.middle.conn.readable()==0&&
+            self.middle.conn.relay_send_available()>=bytes)
+    }
+    pub(super) fn finish_local_ready_limited(&mut self,out:&mut ClientOutput,credit:&mut Option<usize>)->io::Result<()>{
+        self.drive(out,credit)
+    }
     // Receive each TCP segment normally, including immediate ACK/SACK.
     // Only the relay read is moved to the end of the already-ready run.
     pub(crate) fn receive_middle_ready(&mut self,p:&Packet,out:&mut ClientOutput)->io::Result<()>{
@@ -311,6 +330,7 @@ impl ClientFlow {
     }
     fn drive(&mut self, out: &mut ClientOutput,credit:&mut Option<usize>) -> io::Result<()> {
         self.drive_due=None;
+        if let Some(obs)=self.h3239_observe.as_mut(){obs[0]+=1;}
         let bounded=self.local.conn.native_turn_enabled();
         if self.local.conn.abnormal_end() || self.middle.conn.abnormal_end() {
             self.local.abort(&mut out.local)?;
@@ -332,6 +352,7 @@ impl ClientFlow {
             if up{if let Some(n)=credit.as_ref(){budget=budget.min(*n);}}
             while budget!=0&&from.conn.readable() != 0 && to.conn.relay_send_available() != 0 {
                 let (n, a, b) = transfer(&mut from.conn, &mut to.conn, TURN_BYTES.min(budget));
+                if up{if let Some(obs)=self.h3239_observe.as_mut(){obs[1]+=1;obs[2]+=u64::from(n!=0);obs[3]=obs[3].saturating_add(n as u64);}}
                 from.append(a, from_out)?;
                 to.append(b, to_out)?;
                 if n == 0 { break }
@@ -357,6 +378,12 @@ impl ClientFlow {
             }
         }
         Ok(())
+    }
+}
+
+impl Drop for ClientFlow{
+    fn drop(&mut self){
+        if let Some(obs)=self.h3239_observe{eprintln!("H3239_RELAY_FLOW_STOP drives={} up_transfer_attempts={} up_transfer_success={} up_relay_bytes={}",obs[0],obs[1],obs[2],obs[3]);}
     }
 }
 

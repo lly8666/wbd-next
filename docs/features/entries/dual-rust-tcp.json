@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "dual-rust-tcp",
   "name": "Dual native Rust TCP",
-  "summary": "H3226 Linux/Android Normal client sparse UDP default; H3225/H3227 manual gate opt-in; no main.",
+  "summary": "H3239 optional Local relay ready prefix; H3226 defaults unchanged; no main.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-dual-rust-tcp",

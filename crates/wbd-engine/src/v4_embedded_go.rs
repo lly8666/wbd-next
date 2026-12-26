@@ -10163,6 +10163,9 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
             let mut pending_peak=0usize;
             let mut local_write_failed=0u64;
             let mut local_gso_groups=0u64;let mut local_gso_segments=0u64;
+            let h3239_relay_ready=!tx_server_side&&std::env::var_os("WBD_H3239_LOCAL_RELAY_READY").as_deref()==Some(std::ffi::OsStr::new("1"));
+            let mut h3239_groups=0u64;let mut h3239_packets=0u64;let mut h3239_bytes=0u64;
+            let mut h3239_drive_saved=0u64;let mut h3239_max=0u64;let mut h3239_no_plan=0u64;let mut h3239_fallback=0u64;
             let local_ready_group=native_round_robin&&!tx_server_side&&std::env::var_os("WBD_M0_LOCAL_READY_GROUP").as_deref()!=Some(std::ffi::OsStr::new("0"));
             // Only the current already-ready ingress turn, never across a
             // readiness wait, timer/service event, another flow or M4 send.
@@ -10656,6 +10659,48 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                             },
                             Some(Ok(OriginalTunIngress::Shared(buf)))=>{
                                 if let Some(owner)=native_tcp_owner.as_mut(){
+                                    // Only a selected contiguous Local DATA prefix. No wait,
+                                    // no new queue, no additional native credit. Receive/ACK
+                                    // and publish each input normally; defer only the relay drive.
+                                    if h3239_relay_ready&&native_ingress_first&&fair_native_turn&&!elastic_turn&&!parallel
+                                        &&split.is_none()&&middle_ingress.is_none()&&deferred_shared.is_none()&&wakeup_shared.is_none()
+                                        &&input_turns<32&&tcp_out.len()<16{
+                                        if let (Some(mut plan),Some(rx))=(owner.local_relay_plan(buf.as_slice()),ingress_recv.as_ref()){
+                                            match owner.local_relay_step(buf.as_slice(),&mut plan){
+                                                Ok(Some((out,mut more)))=>{
+                                                    publish_tcp(owner,out,&mut tcp_out,&mut local_ready,None);
+                                                    let mut count=1u64;
+                                                    if !more{h3239_fallback+=1;}
+                                                    while more&&count<4&&input_turns<32&&tcp_out.len()<16&&!rx.elastic_ready(){
+                                                        let Some(OriginalTunIngress::Shared(next_buf))=rx.try_recv_if(|item|{
+                                                            if let OriginalTunIngress::Shared(b)=item{plan.matches(b.as_slice())}else{false}
+                                                        })else{break};
+                                                        match owner.local_relay_step(next_buf.as_slice(),&mut plan){
+                                                            Ok(Some((out,accepted)))=>{
+                                                                count+=1;input_turns+=1;
+                                                                ingress_turn_peak=ingress_turn_peak.max(input_turns);
+                                                                ingress_with_pending+=u64::from(!tcp_out.is_empty());
+                                                                publish_tcp(owner,out,&mut tcp_out,&mut local_ready,None);
+                                                                more=accepted;
+                                                                if !more{h3239_fallback+=1;}
+                                                            },
+                                                            Ok(None)=>{h3239_fallback+=1;deferred_shared=Some(next_buf);break},
+                                                            Err(_)=>{h3239_fallback+=1;input_turns+=1;ingress_turn_peak=ingress_turn_peak.max(input_turns);stats.tx_error.fetch_add(1,Ordering::Relaxed);break}
+                                                        }
+                                                    }
+                                                    let accepted=plan.received() as u64;
+                                                    match owner.finish_local_relay(plan){
+                                                        Ok(out)=>publish_tcp(owner,out,&mut tcp_out,&mut local_ready,None),
+                                                        Err(_)=>{stats.tx_error.fetch_add(1,Ordering::Relaxed);}
+                                                    }
+                                                    if count>1{h3239_groups+=1;h3239_packets+=count;h3239_bytes+=accepted;h3239_drive_saved+=count-1;h3239_max=h3239_max.max(count);}
+                                                    continue
+                                                },
+                                                Err(_)=>{if let Ok(out)=owner.finish_local_relay(plan){publish_tcp(owner,out,&mut tcp_out,&mut local_ready,None);}h3239_fallback+=1;stats.tx_error.fetch_add(1,Ordering::Relaxed);continue},
+                                                Ok(None)=>{h3239_fallback+=1;}
+                                            }
+                                        }else{h3239_no_plan+=1;}
+                                    }
                                     match owner.local(buf.as_slice()){
                                         Ok(Some(out))=>{publish_tcp(owner,out,&mut tcp_out,&mut local_ready,None);continue},
                                         Ok(None)=>{},
@@ -11389,6 +11434,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
             if split_started{eprintln!("H3154_TCP output_frames={split_work} inputs={split_inputs} pressure_turns={split_pressure_turns} skipped_ready={split_skipped_ready} role_revoked={}",u8::from(split_revoked));}
             if dual_tcp{
                 eprintln!("WBD_M0_WORK_SOURCE_STOP carrier=normal work={:?}",source_turn.work());
+            if h3239_relay_ready{eprintln!("H3239_LOCAL_RELAY_STOP groups={} packets={} accepted_bytes={} drive_saved={} max_prefix={} no_plan={} fallback={}",h3239_groups,h3239_packets,h3239_bytes,h3239_drive_saved,h3239_max,h3239_no_plan,h3239_fallback);}
             if h2836_split_ingress(){eprintln!("WBD_M0_H2836_SPLIT_STOP middle_dequeued={} local_dequeued={} generated_staged={}",split_middle_dequeued,split_local_dequeued,split_generated_staged);}
                 if local_ready_group{eprintln!("WBD_M0_LOCAL_READY_GROUP joins={} flushes={} segments={}",local_ready_joins,local_ready_flushes,local_ready_segments);}
                 if native_m4_clock{eprintln!("WBD_M0_TCP_M4_CLOCK copied={} not_proven_copied={} no_normal_pn={}",native_m4_counts[0],native_m4_counts[1],native_m4_counts[2]);}

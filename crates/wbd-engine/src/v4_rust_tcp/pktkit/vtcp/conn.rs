@@ -1251,6 +1251,28 @@ impl Conn {
         self.recv_buf.as_ref().map_or(0, |rb| rb.readable())
     }
 
+    // H3239: the native owner may consume an already-selected Local DATA
+    // prefix only within the original promised and physically free window.
+    // This is observation, never a new advertised edge or receive credit.
+    pub(crate) fn local_relay_ready_room(&self)->Option<(u32,usize)>{
+        if self.closed||self.state!=State::Established||self.fin_pending||self.released.is_some()||!self.local_relay_reverse_idle(){return None}
+        let rb=self.recv_buf.as_ref()?;
+        if rb.readable()!=0||rb.ooo_span()!=0{return None}
+        let nxt=rb.nxt();
+        let promised=self.rcv_adv.filter(|&a|seq_after(a,nxt))?.wrapping_sub(nxt);
+        let room=promised.min(rb.window()) as usize;
+        (room!=0).then_some((nxt,room))
+    }
+    pub(crate) fn local_relay_reverse_idle(&self)->bool{
+        !self.closed&&self.state==State::Established&&
+            self.send_buf.as_ref().is_some_and(|s|s.pending()==0&&s.unacked()==0)&&
+            self.score.native_pending_count()==0
+    }
+    pub(crate) fn local_relay_received(&self,nxt:u32,bytes:usize)->bool{
+        !self.closed&&self.state==State::Established&&!self.fin_pending&&
+            self.recv_buf.as_ref().is_some_and(|rb|rb.nxt()==nxt&&rb.ooo_span()==0&&rb.readable()==bytes)
+    }
+
     /// Exact write capacity for a single-owner stream relay.
     pub(crate) fn send_available(&self) -> usize {
         let early = self.state == State::SynReceived && self.tfo.accepted;
@@ -6679,6 +6701,23 @@ mod tests {
         assert_eq!(server.state(), State::Established);
     }
 
+    #[test]
+    fn h3239_local_relay_room_zero_window_and_ooo_recovery(){
+        let mut client=Conn::new(cfg(40000,80));let mut server=Conn::new(cfg(80,40000));
+        drive_handshake(&mut client,&mut server);
+        let (nxt,room)=server.local_relay_ready_room().unwrap();assert_eq!(room,4096);
+        let payload=vec![0x5a;4096];let (n,wire)=client.write(&payload);assert_eq!(n,payload.len());assert!(wire.len()>=2);
+        let second=parse(&wire[1]);assert_ne!(second.seq,nxt);
+        let ack=server.handle_segment(&second);
+        assert!(server.local_relay_ready_room().is_none());
+        for p in ack{let a=parse(&p);if a.has_flag(flags::ACK){assert_eq!(a.ack,nxt);}}
+        for (i,p) in wire.iter().enumerate(){if i!=1{server.handle_segment(&parse(p));}}
+        assert_eq!(server.readable(),4096);assert_eq!(server.rcv_wnd_bytes(),0);
+        assert!(server.local_relay_ready_room().is_none());
+        let mut copied=vec![0u8;4096];assert_eq!(server.read(&mut copied),4096);assert_eq!(copied,payload);
+        let (end,room)=server.local_relay_ready_room().unwrap();
+        assert_eq!(end,nxt.wrapping_add(4096));assert!(room>0);
+    }
     #[test]
     fn three_way_handshake() {
         let mut client = Conn::new(cfg(40000, 80));

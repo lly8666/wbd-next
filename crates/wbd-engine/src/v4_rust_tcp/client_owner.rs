@@ -28,6 +28,27 @@ impl TcpWireCount{
 use super::private_peer::PrivatePeerTcp;
 
 struct Entry{flow:ClientFlow,tuple:Tuple,deadline:Option<Instant>}
+pub(crate) struct LocalRelayPlan{
+    id:u64,tuple:Tuple,next:u32,left:usize,received:usize,
+}
+impl LocalRelayPlan{
+    // Eligibility only; Packet::parse_reuse remains the real IPv4/TCP validation.
+    fn shape(ip:&[u8])->Option<(Tuple,u32,usize)>{
+        if ip.len()<41||ip[0]!=0x45||ip[9]!=6||
+            usize::from(u16::from_be_bytes([ip[2],ip[3]]))!=ip.len()||
+            u16::from_be_bytes([ip[6],ip[7]])&0xbfff!=0||!matches!(ip[33],0x10|0x18){return None}
+        let tcp=usize::from(ip[32]>>4)*4;if tcp<20||20+tcp>=ip.len(){return None}
+        // Never preselect potential existing private peer pass-through.
+        if ip[16]==10&&matches!(ip[17],66|67){return None}
+        let tuple=Tuple{src:SocketAddrV4::new(Ipv4Addr::new(ip[12],ip[13],ip[14],ip[15]),u16::from_be_bytes([ip[20],ip[21]])),dst:SocketAddrV4::new(Ipv4Addr::new(ip[16],ip[17],ip[18],ip[19]),u16::from_be_bytes([ip[22],ip[23]]))};
+        Some((tuple,u32::from_be_bytes(ip[24..28].try_into().unwrap()),ip.len()-20-tcp))
+    }
+    pub(crate) fn matches(&self,ip:&[u8])->bool{
+        Self::shape(ip).is_some_and(|(tuple,seq,len)|tuple==self.tuple&&seq==self.next&&len<=self.left)
+    }
+    pub(crate) fn received(&self)->usize{self.received}
+}
+
 // Deltas from short/retired flows are folded once into the following
 // session interval. Live-only gauges are not polluted by retired snapshots.
 #[derive(Debug,Default)]
@@ -152,6 +173,42 @@ impl ClientOwner{
         self.parse_scratch=p.segment;
         self.local_out.output(&out.local);self.middle_out.output(&out.tunnel);
         Ok(Some(out))
+    }
+    pub(crate) fn local_relay_plan(&self,ip:&[u8])->Option<LocalRelayPlan>{
+        if self.uplink_relay_credit.is_some(){return None}
+        let (tuple,seq,len)=LocalRelayPlan::shape(ip)?;
+        let id=*self.keys.get(&tuple)?;
+        let (next,left)=self.flows.get(&id)?.flow.local_relay_ready_room()?;
+        (seq==next&&len<=left).then_some(LocalRelayPlan{id,tuple,next,left,received:0})
+    }
+    // None means no flow mutation and the caller must flush and use the
+    // original Local path. An Err is the original parser/receive error.
+    pub(crate) fn local_relay_step(&mut self,ip:&[u8],plan:&mut LocalRelayPlan)->io::Result<Option<(ClientOutput,bool)>>{
+        if self.uplink_relay_credit.is_some()||!plan.matches(ip)||self.keys.get(&plan.tuple)!=Some(&plan.id){return Ok(None)}
+        let Some(p)=Packet::parse_reuse(ip,&mut self.parse_scratch)? else{return Ok(None)};
+        let len=p.segment.payload.len();
+        if self.private_peer.from_client(&p)||p.tuple!=plan.tuple||p.segment.seq!=plan.next||
+            len==0||len>plan.left||!matches!(p.segment.flags,0x10|0x18){
+            self.parse_scratch=p.segment;return Ok(None)
+        }
+        self.local_in.add(p.segment.flags,len);
+        let mut out=ClientOutput::default();
+        let next=plan.next.wrapping_add(len as u32);
+        let result=self.flows.get_mut(&plan.id).unwrap().flow.receive_local_ready(&p,&mut out,next,plan.received+len);
+        self.parse_scratch=p.segment;
+        let accepted=result?;
+        if accepted{plan.next=next;plan.left-=len;plan.received+=len;}
+        self.local_out.output(&out.local);self.middle_out.output(&out.tunnel);
+        Ok(Some((out,accepted)))
+    }
+    pub(crate) fn finish_local_relay(&mut self,plan:LocalRelayPlan)->io::Result<ClientOutput>{
+        let mut out=ClientOutput::default();
+        if let Some(e)=self.flows.get_mut(&plan.id){
+            let result=e.flow.finish_local_ready_limited(&mut out,&mut self.uplink_relay_credit);
+            self.refresh(plan.id)?;result?;
+        }
+        self.local_out.output(&out.local);self.middle_out.output(&out.tunnel);
+        Ok(out)
     }
     fn middle_parsed(&mut self,p:&Packet,wire:&[u8],out:&mut ClientOutput,defer_relay:bool)->io::Result<Option<u64>>{
         if self.private_peer.to_client(p){
@@ -434,6 +491,61 @@ mod tests{
         assert_eq!(ready.len(),1);
         let delivered:Vec<_>=out.local.iter().flat_map(|p|Packet::parse(p).unwrap().unwrap().segment.payload).collect();
         assert_eq!(delivered,bytes);
+    }
+    #[test]
+    fn h3239_contiguous_ready_relay_payload_ack_gate_and_control(){
+        use super::super::pktkit::vtcp::{Conn,ConnConfig};
+        let tuple=Tuple{src:"10.66.0.2:40002".parse().unwrap(),dst:"192.0.2.1:443".parse().unwrap()};
+        let mut owner=ClientOwner::new(1300,1300);
+        owner.uplink_observe=Some(UplinkOwnerObserve::new(Instant::now()));
+        let peer=|t:Tuple|Conn::new(ConnConfig{local_port:t.src.port(),remote_port:t.dst.port(),mss:1200,pacing:false,nodelay:true,..ConnConfig::default()});
+        let mut app=peer(tuple);let mut middle=peer(tuple.reverse());
+        let encode=|t,p|ipv4::encode(t,p,IpEcn::NOT_ECT,1300).unwrap();
+        let syn=encode(tuple,app.connect().remove(0));
+        assert!(owner.local_relay_plan(&syn).is_none());
+        let opened=owner.local(&syn).unwrap().unwrap();
+        for p in opened.local{
+            for ack in app.handle_segment(&Packet::parse(&p).unwrap().unwrap().segment){
+                let ack=encode(tuple,ack);assert!(owner.local_relay_plan(&ack).is_none());
+                owner.local(&ack).unwrap();
+            }
+        }
+        let syn=Packet::parse(&opened.tunnel[0]).unwrap().unwrap();
+        for p in middle.accept_syn(&syn.segment){
+            let o=owner.middle(&encode(tuple.reverse(),p)).unwrap();
+            for p in o.tunnel{middle.handle_segment(&Packet::parse(&p).unwrap().unwrap().segment);}
+        }
+        assert!(app.is_established()&&middle.is_established());
+        let bytes:Vec<u8>=(0..3600).map(|i|(i%251) as u8).collect();
+        let (accepted,segments)=app.write(&bytes);assert_eq!(accepted,bytes.len());assert!((2..=4).contains(&segments.len()));
+        let wire:Vec<_>=segments.into_iter().map(|p|encode(tuple,p)).collect();
+        assert!(owner.local_relay_plan(&wire[1]).is_none()); // OOO not a prefix
+        owner.set_uplink_relay_credit(Some(1));assert!(owner.local_relay_plan(&wire[0]).is_none());owner.set_uplink_relay_credit(None);
+        let mut plan=owner.local_relay_plan(&wire[0]).unwrap();
+        let initial=plan.next;
+        let mut acks=0;let mut seen=0;
+        for ip in &wire{
+            let packet=Packet::parse(ip).unwrap().unwrap();seen+=packet.segment.payload.len();
+            assert!(plan.matches(ip));
+            let (out,accepted)=owner.local_relay_step(ip,&mut plan).unwrap().unwrap();
+            assert!(accepted);assert!(out.tunnel.is_empty());assert!(!plan.matches(ip)); // duplicate
+            for p in out.local{
+                let pkt=Packet::parse(&p).unwrap().unwrap();
+                if pkt.segment.has_flag(flags::ACK){acks+=1;assert!(pkt.segment.ack.wrapping_sub(initial)<=seen as u32);}
+                app.handle_segment(&pkt.segment);
+            }
+        }
+        assert_eq!(plan.received(),bytes.len());assert!(acks>0);
+        let before=owner.flows.get_mut(&plan.id).unwrap().flow.uplink_sample(Instant::now()).unwrap();
+        assert_eq!(before.relay_delta,0);assert_eq!(before.local_backlog,bytes.len());
+        let out=owner.finish_local_relay(plan).unwrap();
+        let actual:Vec<_>=out.tunnel.iter().flat_map(|p|Packet::parse(p).unwrap().unwrap().segment.payload).collect();
+        assert!(!actual.is_empty());assert_eq!(actual,bytes[..actual.len()]);
+        let after=owner.flows.get_mut(&1).unwrap().flow.uplink_sample(Instant::now()).unwrap();
+        assert_eq!(after.relay_delta,bytes.len() as u64);assert_eq!(after.local_backlog,0);
+        let fin=encode(tuple,Segment{src_port:40002,dst_port:443,flags:flags::FIN|flags::ACK,..Default::default()}.marshal());
+        assert!(owner.local_relay_plan(&fin).is_none());
+        assert!(owner.uplink_relay_credit().is_none());
     }
     #[test]
     fn common_client_splits_syn_and_owns_both_sequence_spaces(){
