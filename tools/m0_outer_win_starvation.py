@@ -543,14 +543,24 @@ def archive(src, dest, child_log):
                 (dest/name).write_text(content if any("-"+f+"-" in name for f in VOICE) else content[-16000:],encoding="utf-8")
             else:
                 shutil.copyfile(a,dest/name)
+    # The actual e2e report previously was not retained when the outer
+    # verifier failed. Keep only the known test-owned proof fields.
+    mode=os.environ["WBD_WL_PUBLIC_MODE"]
+    report=src/(mode+"-report.json")
+    if not report.is_file():report=src/"mode-results"/mode/(mode+"-report.json")
+    if report.is_file():
+        raw=json.loads(report.read_text())
+        keys=("source","fixture_source","product_binary_source","linux_binary_source","mode_public","windows_ready","stop","app_duplex","tcp_duplex","plan027a_windows_os_inner_mtu_verified","plan027a_linux_actual_inner_os_mtu","windows_client_qos","outer_app")
+        dump(dest/"mode-report-receipt.json",{k:raw[k] for k in keys if k in raw})
     # Keep only allowlisted lifecycle/owner/error lines even when an arm fails.
     for role in ("client","server","outer-router"):
         p=src/(role+".log")
+        if not p.is_file():p=src/"mode-results"/mode/(role+".log")
         if p.is_file():
             keys=("WBD_M0_WORK_","WBD_M0_ARCH_WIN","WBD_WINDOWS_NATIVE_SOURCE","WBD_WINDOWS_NATIVE_PACKET_SCHEDULER","WBD_CLIENT_QOS_APPLIED","WBD_M0_ARCH_WIN","WBD_XDP_TX_STOP","WBD_XDP_RX_STOP","WBD_M0_ARCH_L4_STOP","WBD_WINDOWS_NATIVE_DISCONNECTED","WBD_WINDOWS_GAME_NATIVE_DISCONNECTED","WBD_DUAL_RUST_TCP_OWNER_","OUTER_WSL_ROUTE_", "WBD_GAME_FEC_PIPELINE_START","WBD_GAME_FEC_PIPELINE_STOP","WBD_FEC_PRODUCT_RX","WBD_PLAN029_GAME_PADDING_COLD_EFFECTIVE","M0_PLAN027_GAME_NATIVE_STOP_JOIN","M0_GAME_M4_TX_REJECT_BREAKDOWN","M0_GAME_M4_RX_STAGE_BOUNDARY","V4_PUBLIC_GAME_FEC_COUNTERS","WBD_M0_GAME_TCP_INGRESS","H3289_GAME_RAW_RX_PACKET_STATS","H3289_GAME_RX_BATCH_STOP","H3288_SPARSE_ISOLATION","H3288_BULK_PRESSURE_STOP","WBD_LINUX_RAW_RX_RCVBUF","H3285_HEALTH_RX_STOP")
-            (dest/(role+"-lifecycle.log")).write_text("\n".join(redact(l)[:600] for l in p.read_text(errors="replace").splitlines() if l.startswith(keys) )+"\n",encoding="utf-8")
+            (dest/(role+"-lifecycle.log")).write_text("\n".join(redact(l) for l in p.read_text(errors="replace").splitlines() if l.startswith(keys) )+"\n",encoding="utf-8")
     keep=("WL_PUBLIC_REAL_MODE_","STARVE_PRESSURE_FAILED","WBD_WINDOWS_STARVATION_WORKLOAD",
-          "Traceback","RuntimeError:","AssertionError:")
+          "Traceback","RuntimeError:","AssertionError")
     lines=child_log.read_text(encoding="utf-8",errors="replace").splitlines()
     (dest/"fixture.log").write_text("\n".join(redact(l)[:450] for l in lines if l.startswith(keep))+"\n",encoding="utf-8")
 
@@ -717,6 +727,7 @@ def paired():
             seed=tmp/"prepared"
             shutil.copytree(out,seed)
             arms=[]
+            completed=[]
             for i,rx_batch in enumerate(RX_ARMS):
                 policy=POLICIES[0]
                 arm="rx-batch-"+rx_batch
@@ -731,25 +742,44 @@ def paired():
                 if rc!=0:
                     print((dest/"fixture.log").read_text(encoding="utf-8"),flush=True)
                     raise RuntimeError(f"original arm {arm} failed ({rc}); do not reuse a failed ownership/cleanup")
-                row=observed(out,dest,policy,candidate,rx_batch)
-                arms.append(row)
-                print("H3289_GAME_RX_ARM "+json.dumps({"rx_batch":rx_batch,"policy":policy,"small_pps":row["small"]["accepted_pps"],
-                     "large_pps":row["bulk"]["accepted_pps"],"tcp_mbps":row["tcp"]["business_mbps"],
-                     "tcp_gap_s":row["tcp"]["max_silence_s"],"large_udp_gap_s":row["bulk"]["max_silence_s"],
-                     "turns":row["owned_runtime"]["preseal_reordered_turns"],
-                     "tcp_exact":row["tcp"]["exact_hash_and_eof"],
-                     "voice":{f:row[f]["phases"]["pressure"] for f in VOICE},
-                     "udp":{f:{k:row[f][k] for k in ("accepted_packets","received_total_packets","missing_packets","origin_socket_drops","received_window_mbps")} for f in UDP},
-                     "linux_game_rx":row["linux_game_rx"],"owned_runtime":row["owned_runtime"],
-                     "process_cpu":row.get("resources",{}).get("planes",{})}),flush=True)
-                for line in (dest/"runtime.log").read_text(encoding="utf-8").splitlines():
-                    if line.startswith(("M0_GAME_M4_RX_STAGE_BOUNDARY","M0_GAME_M4_TX_REJECT_BREAKDOWN","V4_PUBLIC_GAME_FEC_COUNTERS","WBD_M0_GAME_TCP_INGRESS")):
-                        print("H3289_GAME_RX_RAW arm="+rx_batch+" "+line,flush=True)
                 if i+1<len(RX_ARMS):
-                    # Move only the fixture result directory, after owned
-                    # Stop and WSL cleanup; retain this runner and driver.
-                    out.rename(tmp/"first-arm")
+                    # Preserve actual complete owned leg before resetting the
+                    # package/fixture for the same-runner second leg.
+                    archived=tmp/"first-arm"
+                    out.rename(archived)
+                    completed.append((archived,dest,policy,rx_batch))
                     shutil.copytree(seed,out)
+                else:
+                    completed.append((out,dest,policy,rx_batch))
+            # Data-analysis predicates cannot prevent the second genuine
+            # business leg. Hard source/business/Stop/owned teardown checks
+            # already succeeded inside each original PS subprocess.
+            result["analysis_errors"]={}
+            for actual_out,dest,policy,rx_batch in completed:
+                try:
+                    row=observed(actual_out,dest,policy,candidate,rx_batch)
+                    arms.append(row)
+                    print("H3289_GAME_RX_ARM "+json.dumps({"rx_batch":rx_batch,"policy":policy,"small_pps":row["small"]["accepted_pps"],
+                         "large_pps":row["bulk"]["accepted_pps"],"tcp_mbps":row["tcp"]["business_mbps"],
+                         "tcp_gap_s":row["tcp"]["max_silence_s"],"large_udp_gap_s":row["bulk"]["max_silence_s"],
+                         "turns":row["owned_runtime"]["preseal_reordered_turns"],
+                         "tcp_exact":row["tcp"]["exact_hash_and_eof"],
+                         "voice":{f:row[f]["phases"]["pressure"] for f in VOICE},
+                         "udp":{f:{k:row[f][k] for k in ("accepted_packets","received_total_packets","missing_packets","origin_socket_drops","received_window_mbps")} for f in UDP},
+                         "linux_game_rx":row["linux_game_rx"],"owned_runtime":row["owned_runtime"],
+                         "process_cpu":row.get("resources",{}).get("planes",{})}),flush=True)
+                    for line in (dest/"runtime.log").read_text(encoding="utf-8").splitlines():
+                        if line.startswith(("M0_GAME_M4_RX_STAGE_BOUNDARY","M0_GAME_M4_TX_REJECT_BREAKDOWN","V4_PUBLIC_GAME_FEC_COUNTERS","WBD_M0_GAME_TCP_INGRESS")):
+                            print("H3289_GAME_RX_RAW arm="+rx_batch+" "+line,flush=True)
+                except Exception as exc:
+                    import traceback
+                    loc=traceback.extract_tb(exc.__traceback__)[-1]
+                    result["analysis_errors"]["rx-batch-"+rx_batch]={"type":type(exc).__name__,"line":loc.lineno,"function":loc.name}
+                    print("H3289_GAME_RX_ANALYSIS_ERROR "+json.dumps(result["analysis_errors"]["rx-batch-"+rx_batch]),flush=True)
+            result["arms"]=arms
+            if result["analysis_errors"]:
+                result["status"]="MEASURED_WITH_ANALYSIS_ERROR"
+                raise RuntimeError("both actual legs retained; one or more analysis gates failed")
             result.update(status="MEASURED",arms=arms,pair=compare_rx(arms,evidence))
     except Exception as exc:
         result["error_class"]=type(exc).__name__

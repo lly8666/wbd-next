@@ -50,7 +50,7 @@ jobs:
         run: |
           $ErrorActionPreference='Stop'
           $diff=@(git diff --name-only $env:PRODUCT_SOURCE HEAD)
-          $expected=@('.github/workflows/qa-m0-h3288-win-voice-baseline.yml','.github/workflows/qa-m0-h3289-game-rx-win-pair.yml','tools/m0_outer_win_starvation.py','tools/m0_outer_windows.ps1','tools/m0_wl_public_normal_e2e.py')
+          $expected=@('.github/workflows/qa-m0-h3288-win-voice-baseline.yml','.github/workflows/qa-m0-h3289-game-rx-win-pair.yml','tools/m0_outer_win_starvation.py','tools/m0_outer_windows.ps1','tools/m0_outer_windows.py','tools/m0_wl_public_normal_e2e.py')
           if((($diff | Sort-Object) -join ',') -ne (($expected | Sort-Object) -join ',')){throw "product input scope differs"}
           if(Get-ChildItem Env: | Where-Object {$_.Name -match '^WBD_(M0_ACK_PROBE|M0_STAGE_PROBE|H3220_UPLINK_WIRE|H3225_UPLINK_WIRE|H3227_UPLINK_WIRE)'}){throw 'unexpected runtime probe/limiter'}
           python -m py_compile tools/m0_outer_win_starvation.py tools/m0_wl_public_normal_e2e.py tools/m0_outer_windows.py
@@ -211,4 +211,4 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
-# H3289 fixture-only retry: exact old Win and frozen Linux source, no product change.
+# Final H3289 fixture-only mixed-source verifier. Original product/Stop guards retained.

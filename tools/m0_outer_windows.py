@@ -147,6 +147,19 @@ def guest(path, family, mode, host4, guest4, padding="", stress="", v6_capture="
     print("OUTER_WSL_ROUTE_REMOVED", flush=True)
 
 
+def verify_h3289_rx_pair_source(report, env):
+    # A deliberately asymmetric, immutable package pair. Never relax
+    # the original same-source rule on any other workflow/branch.
+    assert env.get("GITHUB_ACTIONS")=="true" and env.get("GITHUB_EVENT_NAME")=="push" and env.get("RUNNER_ENVIRONMENT")=="github-hosted" and env.get("GITHUB_REF")=="refs/heads/experiment/h3289-game-rx-win-pair"
+    assert env.get("WBD_OUTER_WIN_STARVATION")=="1" and env.get("WBD_WL_PUBLIC_MODE")=="game4-fec" and env.get("WBD_WL_NATIVE_OUTER_FAMILY")=="6" and env.get("WBD_PACKET_SCHEDULER")=="small-strict" and env.get("WBD_CLIENT_PRIORITY")=="high"
+    assert env.get("WBD_M0_RX_PACKET_STATS")=="1" and env.get("WBD_H3289_GAME_RX_BATCH") in ("0","1")
+    assert env.get("WIN_PRODUCT_SOURCE")==env.get("WBD_WL_BINARY_SOURCE")=="3f55da5a1a6f9b73e65ae6e6cf38f9aefeec72f1"
+    assert env.get("LINUX_BINARY_SRC")==env.get("H2882_LINUX_SOURCE")=="65176c94c210ff2d84b5d3f2abd466d057c00465"
+    assert env.get("H2882_WIN_SOURCE")=="3f55da5a1a6f9b73e65ae6e6cf38f9aefeec72f1"
+    assert report["product_binary_source"]=="3f55da5a1a6f9b73e65ae6e6cf38f9aefeec72f1" and report["linux_binary_source"]=="65176c94c210ff2d84b5d3f2abd466d057c00465"
+    assert report["source"]==report["fixture_source"]==env["GITHUB_SHA"]
+
+
 def verify(out, mode, family):
     source = os.environ["WIN_PRODUCT_SOURCE"]
     report = json.loads((out/(mode+"-report.json")).read_text())
@@ -173,6 +186,8 @@ def verify(out, mode, family):
     elif os.environ.get("WBD_H3091_DNS")=="1" or os.environ.get("WBD_H3111_UPLINK")=="1":
         assert report["product_binary_source"]==source
         assert report["linux_binary_source"]=="0dcc8b0b4e0957bff367bed831cd64d398d15d7a"
+    elif os.environ.get("GITHUB_REF")=="refs/heads/experiment/h3289-game-rx-win-pair":
+        verify_h3289_rx_pair_source(report,os.environ)
     else:
         assert report["product_binary_source"] == report["linux_binary_source"] == source
     assert report["mode_public"] == "PASS_ACTUAL_WINDOWS_LINUX_NATIVE_"+mode
