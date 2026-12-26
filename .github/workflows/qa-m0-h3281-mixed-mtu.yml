@@ -1,0 +1,111 @@
+name: H3281 mixed authenticated lease IPv4 MTU qualification
+on:
+  workflow_dispatch:
+    inputs:
+      product_source:
+        description: Exact full product SHA
+        required: true
+        default: '0e9fa72486981273730217dc2af34055183e8489'
+      build_run:
+        description: Optional immutable native artifact run ID (empty builds exact product)
+        required: false
+        default: ''
+      artifact_name:
+        description: Optional native bundle artifact name pattern, replace ARCH with x86_64/aarch64
+        required: false
+        default: ''
+      architectures:
+        description: JSON array of runner architectures
+        required: true
+        default: '["x86_64"]'
+      modes:
+        description: space separated native modes
+        required: true
+        default: normal
+      qualification:
+        description: baseline reports violations, strict rejects them
+        required: true
+        default: baseline
+  push:
+    branches: [experiment/h3281-mixed-mtu-fixture]
+    paths: [.github/workflows/qa-m0-h3281-mixed-mtu.yml]
+permissions:
+  contents: read
+  actions: read
+env:
+  PRODUCT_SOURCE: ${{ inputs.product_source || '0e9fa72486981273730217dc2af34055183e8489' }}
+  BUILD_RUN: ${{ inputs.build_run || '' }}
+  BUILD_ARTIFACT: ${{ inputs.artifact_name || '' }}
+  MODES: ${{ inputs.modes || 'normal' }}
+  QUALIFICATION: ${{ inputs.qualification || 'baseline' }}
+jobs:
+  real-mixed:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[h3281-run]')
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: ${{ fromJSON(inputs.architectures || '["x86_64"]') }}
+    runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 45
+    env:
+      ARCH: ${{ matrix.arch }}
+      WBD_PLAN029_LINUX_EXPECTED_ARCH: ${{ matrix.arch }}
+      WBD_RUST_TOOLCHAIN: '1.85.1'
+      GOTOOLCHAIN: local
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {ref: '${{ github.sha }}', persist-credentials: false}
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {ref: '${{ env.PRODUCT_SOURCE }}', path: product, persist-credentials: false}
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with: {go-version: '1.23.12', cache: false}
+      - name: Source lock and fixture prerequisites
+        run: |
+          set -euo pipefail
+          [[ "$PRODUCT_SOURCE" =~ ^[0-9a-f]{40}$ ]]
+          test "$(git -C product rev-parse HEAD)" = "$PRODUCT_SOURCE"
+          test "$(uname -m)" = "$ARCH"
+          python3 -m py_compile tools/h3281_mixed_mtu.py
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq iproute2 iptables ethtool iputils-ping nftables tcpdump autoconf automake libtool make gcc g++ openssl nasm
+          mkdir -p evidence peer
+          printf '%s\n' "$PRODUCT_SOURCE" > evidence/PRODUCT_SOURCE
+          printf '%s\n' "$GITHUB_SHA" > evidence/FIXTURE_SOURCE
+      - name: Build immutable source or verify exact original native artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [[ -n "$BUILD_RUN" ]]; then
+            [[ "$BUILD_RUN" =~ ^[0-9]+$ ]] && test -n "$BUILD_ARTIFACT"
+            artifact="${BUILD_ARTIFACT//ARCH/$ARCH}"
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN/artifacts" | jq -er --arg a "$artifact" '.artifacts[]|select(.name==$a and .expired==false)|[.id,.digest]|@tsv' > evidence/frozen
+            read -r id digest < evidence/frozen
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > peer.zip
+            echo "${digest#sha256:}  peer.zip" | sha256sum -c -
+            if unzip -Z1 peer.zip | grep -Fxq linux-bundle.tar; then unzip -p peer.zip linux-bundle.tar | tar -C peer -xf -
+            elif unzip -Z1 peer.zip | grep -Fxq peer.tgz; then unzip -p peer.zip peer.tgz | tar -C peer -xzf -
+            else unzip -q peer.zip -d peer; fi
+          else
+            (cd product && GITHUB_SHA="$PRODUCT_SOURCE" GITHUB_WORKSPACE="$PWD" bash tools/m0_plan029_linux_dual_native_build.sh) > evidence/native-build.log 2>&1 || { tail -n 150 evidence/native-build.log; exit 1; }
+            cp -a product/linux-plan029-public-bundle/. peer/
+          fi
+          (cd peer && sha256sum -c SHA256SUMS)
+          jq -e --arg sha "$PRODUCT_SOURCE" --arg a "$ARCH" '.source_sha==$sha and .architecture==$a and .rust_native_fec_acceleration==true' peer/manifest.json
+          cp peer/{manifest.json,SHA256SUMS} evidence/
+          lscpu > evidence/cpu.txt
+      - name: Actual private simultaneous heterogeneous MTU lease qualification
+        run: |
+          set -euo pipefail
+          [[ "$QUALIFICATION" == baseline || "$QUALIFICATION" == strict ]]
+          trap 'sudo chown -R "$(id -u):$(id -g)" evidence' EXIT
+          failed=0
+          for mode in $MODES; do
+            case "$mode" in normal|fixed|auto|game2|game2-fec|game4|game4-fec) ;; *) exit 2;; esac
+            mkdir -p "evidence/$mode"
+            sudo env GITHUB_ACTIONS=true python3 -u tools/h3281_mixed_mtu.py run peer "evidence/$mode" "$PRODUCT_SOURCE" "$mode" "$QUALIFICATION" || failed=1
+          done
+          exit "$failed"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with: {name: 'h3281-mixed-${{ matrix.arch }}', path: evidence/, if-no-files-found: error, retention-days: 14}
