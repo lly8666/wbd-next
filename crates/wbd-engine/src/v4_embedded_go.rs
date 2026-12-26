@@ -3516,11 +3516,11 @@ pub extern "C" fn wbd_m0_embedded_go_game_group_shared_tun_bind(
     let elastic_extra=h3206_shared_elastic_reserve(h3254_game_shared_default(g.handles.len(),g.server,cfg!(target_os="linux"),actual_game_fec));
     let priority=!g.server&&std::env::var_os("WBD_H3218_UPLINK_PRIORITY").as_deref()==Some(std::ffi::OsStr::new("1"));
     let sparse=!g.server&&std::env::var_os("WBD_H3221_SPARSE_UDP_ADMISSION").as_deref()==Some(std::ffi::OsStr::new("1"));
-    // H3276 cold Game client experiment only. The existing authenticated
+    // H3277 cold actual-FEC Game4 client default, explicit1 experiment. The existing authenticated
     // logical owner keeps its mailbox through an epoch handoff; don't
     // recreate it, borrow a server seat or alter Game lane/FEC scheduling.
     let game_tcp_admission=cfg!(target_os="linux")&&!g.server&&!priority&&!sparse&&
-        std::env::var_os("WBD_H3276_GAME_TCP_ADMISSION").as_deref()==Some(std::ffi::OsStr::new("1"))&&
+        h3277_game_tcp_admission_requested(g.handles.len(),actual_game_fec,std::env::var_os("WBD_H3276_GAME_TCP_ADMISSION").as_deref())&&
         std::env::var_os("WBD_M0_DUAL_RUST_TCP").as_deref()==Some(std::ffi::OsStr::new("1"));
     let (sender,receiver)=if game_tcp_admission{
         eprintln!("H3276_GAME_TCP_ADMISSION_START carrier=game role=client margin=8 represented=8 min_class=32");
@@ -6223,6 +6223,24 @@ fn h3205_elastic_reserve(eligible:bool,platform:bool,value:Option<&std::ffi::OsS
 // authenticated fixed FEC. Off did not benefit in the no-probe guard.
 // Game4 server remains explicit after the measured downlink tradeoff.
 // Android Game and other scopes retain original explicit all-shared behavior.
+// Default only after the cold, TLS-authorized actual FEC adapter install.
+// Explicit1 preserves the prior Linux-client-only experiment; explicit0
+// (or invalid value) restores the original classified queue.
+fn h3277_game_tcp_admission_requested(lanes:usize,actual_game_fec:bool,value:Option<&std::ffi::OsStr>)->bool{
+    value.map_or(lanes==4&&actual_game_fec,|v|v==std::ffi::OsStr::new("1"))
+}
+#[cfg(test)]
+#[test]
+fn h3277_game_tcp_admission_default_scope_and_escape(){
+    use std::ffi::OsStr;
+    assert!(h3277_game_tcp_admission_requested(4,true,None));
+    assert!(!h3277_game_tcp_admission_requested(4,false,None));
+    assert!(!h3277_game_tcp_admission_requested(2,true,None));
+    assert!(!h3277_game_tcp_admission_requested(2,false,None));
+    assert!(!h3277_game_tcp_admission_requested(4,true,Some(OsStr::new("0"))));
+    assert!(!h3277_game_tcp_admission_requested(4,true,Some(OsStr::new("invalid"))));
+    assert!(h3277_game_tcp_admission_requested(2,false,Some(OsStr::new("1"))));
+}
 fn h3254_game_shared_default(lanes:usize,server:bool,linux:bool,actual_game_fec:bool)->bool{
     linux&&(lanes==2||lanes==4&&!server&&actual_game_fec)
 }
