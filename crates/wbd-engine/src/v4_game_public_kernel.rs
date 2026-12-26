@@ -46,17 +46,24 @@ use wbd_platform::r1::StopResult;
 // physical FD. Eight temporary synchronous scratch slots, no new credit,
 // queue, per-lane timer, thread, or cross-lane receiver.
 const H3289_GAME_RX_READY:usize=8;
-// Selected only for the tested native Linux server Game4 with the
-// actually installed authenticated Fixed FEC adapter. Explicit opt-in
-// remains available to qualified experiments on other scopes.
+// H3294: native Linux Game2 both roles and Android Game2 client, either
+// FEC mode and either scheduler. Keep the H3289 Linux Game4 server
+// default only with actually installed authenticated Fixed FEC. Other
+// Game4 scopes and unsupported Android server default to single receive;
+// explicit opt-in remains available for experiments.
 fn h3289_game_rx_batch_requested(linux:bool,server:bool,lanes:usize,fec_enabled:bool,requested:Option<&std::ffi::OsStr>)->bool{
-    requested.map_or(linux&&server&&lanes==4&&fec_enabled,|v|v==std::ffi::OsStr::new("1"))
+    requested.map_or((lanes==2&&(linux||!server))||(linux&&server&&lanes==4&&fec_enabled),|v|v==std::ffi::OsStr::new("1"))
 }
 #[cfg(test)]
 #[test]
 fn h3289_game_rx_batch_default_scope_and_explicit_override(){
     for linux in [false,true]{for server in [false,true]{for lanes in [2,4]{for fec in [false,true]{
-        assert_eq!(h3289_game_rx_batch_requested(linux,server,lanes,fec,None),linux&&server&&lanes==4&&fec);
+        let expected=match (linux,server,lanes,fec){
+            (true,_,2,_)|(false,false,2,_)|(true,true,4,true)=>true,
+            _=>false,
+        };
+        assert_eq!(h3289_game_rx_batch_requested(linux,server,lanes,fec,None),expected,
+            "linux={linux} server={server} lanes={lanes} fec={fec}");
         assert!(!h3289_game_rx_batch_requested(linux,server,lanes,fec,Some(std::ffi::OsStr::new("0"))));
         assert!(h3289_game_rx_batch_requested(linux,server,lanes,fec,Some(std::ffi::OsStr::new("1"))));
         assert!(!h3289_game_rx_batch_requested(linux,server,lanes,fec,Some(std::ffi::OsStr::new("invalid"))));
