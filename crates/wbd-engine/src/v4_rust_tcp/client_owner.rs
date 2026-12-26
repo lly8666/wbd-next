@@ -76,10 +76,11 @@ pub(crate) struct ClientOwner{
     private_peer:PrivatePeerTcp,
     uplink_relay_credit:Option<usize>,
     uplink_observe:Option<UplinkOwnerObserve>,
+    h3236_refresh_deferred:u64,h3236_finish_refresh:u64,
 }
 impl ClientOwner{
     pub(crate) fn new(local_mtu:u16,middle_mtu:u16)->Self{
-        Self{local_mtu,middle_mtu,next_id:1,uplink_relay_credit:None,
+        Self{local_mtu,middle_mtu,next_id:1,uplink_relay_credit:None,h3236_refresh_deferred:0,h3236_finish_refresh:0,
             uplink_observe:(std::env::var_os("WBD_H3230_UPLINK_OBSERVE").as_deref()==Some(std::ffi::OsStr::new("1"))).then(||UplinkOwnerObserve::new(Instant::now())),align_plain_syn:false,private_peer:PrivatePeerTcp::default(),keys:HashMap::new(),flows:HashMap::new(),
             deadlines:BTreeSet::new(),parse_scratch:Segment::default(),
             local_in:Default::default(),local_out:Default::default(),middle_in:Default::default(),middle_out:Default::default(),
@@ -148,7 +149,7 @@ impl ClientOwner{
         self.local_with_refresh(ip,(self.local_ready_id(ip)==Some(id)).then_some(id))
     }
     pub(crate) fn finish_local_ready(&mut self,id:u64)->io::Result<()>{
-        if self.flows.contains_key(&id){self.refresh(id)?;}Ok(())
+        if self.flows.contains_key(&id){self.h3236_finish_refresh+=1;self.refresh(id)?;}Ok(())
     }
     fn local_with_refresh(&mut self,ip:&[u8],defer:Option<u64>)->io::Result<Option<ClientOutput>>{
         let Some(p)=Packet::parse_reuse(ip,&mut self.parse_scratch)? else{return Ok(None)};
@@ -161,7 +162,7 @@ impl ClientOwner{
         if let Some(&id)=self.keys.get(&p.tuple){
             let f=&mut self.flows.get_mut(&id).unwrap().flow;
             out=f.on_local_limited(&p,&mut self.uplink_relay_credit)?;
-            if defer!=Some(id)||f.finished(){self.refresh(id)?;}
+            if defer!=Some(id)||f.finished(){self.refresh(id)?;}else{self.h3236_refresh_deferred+=1;}
         }else if p.initial_syn(){
             let (f,o)=ClientFlow::open_with_local_mss_alignment(&p,self.local_mtu,self.middle_mtu,self.align_plain_syn)?;
             self.insert(p.tuple,f)?;out=o;
@@ -339,6 +340,7 @@ impl ClientOwner{
 }
 impl Drop for ClientOwner{
     fn drop(&mut self){
+        if self.h3236_refresh_deferred!=0||self.h3236_finish_refresh!=0{eprintln!("H3236_REFRESH_STOP deferred={} final_refresh={} net_saved={}",self.h3236_refresh_deferred,self.h3236_finish_refresh,self.h3236_refresh_deferred.saturating_sub(self.h3236_finish_refresh));}
         if self.uplink_observe.is_some(){self.observe_uplink(Instant::now(),true);}
         if self.probe_next.is_some(){
             let wall_ns=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos();

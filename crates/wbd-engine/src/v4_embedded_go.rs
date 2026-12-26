@@ -7089,6 +7089,34 @@ fn native_ready_data_key(ip:&[u8])->Option<[u8;12]>{
         20+usize::from(ip[32]>>4)*4>=ip.len(){return None}
     Some(ip[12..24].try_into().unwrap())
 }
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+fn h3236_local_ack_only(ip:&[u8])->bool{
+    if ip.len()<40||ip[0]!=0x45||ip[9]!=6||ip[33]!=0x10||
+        usize::from(u16::from_be_bytes([ip[2],ip[3]]))!=ip.len()||
+        u16::from_be_bytes([ip[6],ip[7]])&0xbfff!=0{return false}
+    let h=20+usize::from(ip[32]>>4)*4;
+    h>=40&&h==ip.len()
+}
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+fn h3236_append_ack_output(held:&mut NativeTcpOutput,mut out:NativeTcpOutput,room:usize)->Result<(),NativeTcpOutput>{
+    if !out.tokens.is_empty()||held.local.len()+out.local.len()>32||
+        held.tunnel.len()+out.tunnel.len()>room||
+        !out.local.iter().all(|ip|h3236_local_ack_only(ip)){return Err(out)}
+    held.local.append(&mut out.local);held.tunnel.append(&mut out.tunnel);Ok(())
+}
+#[cfg(all(test,any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
+#[test]
+fn h3236_ack_publication_preserves_every_frame_and_control_boundary(){
+    let mut a=vec![0u8;40];a[0]=0x45;a[2..4].copy_from_slice(&40u16.to_be_bytes());a[9]=6;a[32]=0x50;a[33]=0x10;
+    let mut b=a.clone();b[31]=3;
+    let mut held=NativeTcpOutput::default();
+    assert!(h3236_append_ack_output(&mut held,NativeTcpOutput{local:vec![a.clone()],tunnel:vec![vec![1]],..Default::default()},2).is_ok());
+    assert!(h3236_append_ack_output(&mut held,NativeTcpOutput{local:vec![b.clone()],tunnel:vec![vec![2]],..Default::default()},2).is_ok());
+    assert_eq!(held.local,vec![a.clone(),b]);assert_eq!(held.tunnel,vec![vec![1],vec![2]]);
+    a[33]=0x11;
+    let control=h3236_append_ack_output(&mut held,NativeTcpOutput{local:vec![a.clone()],..Default::default()},2).err().unwrap();
+    assert_eq!(control.local,[a]);assert_eq!(held.local.len(),2);
+}
 #[cfg(all(test,any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl")))]
 #[test]
 fn native_ready_data_key_excludes_control_and_other_flow(){
@@ -10164,7 +10192,10 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
             let mut local_write_failed=0u64;
             let mut local_gso_groups=0u64;let mut local_gso_segments=0u64;
             let h3236_local_ready=!tx_server_side&&std::env::var_os("WBD_H3236_LOCAL_READY").as_deref()==Some(std::ffi::OsStr::new("1"));
+            let h3236_publish_ready=!tx_server_side&&std::env::var_os("WBD_H3236_PUBLISH_READY").as_deref()==Some(std::ffi::OsStr::new("1"));
             let mut h3236_prefixes=0u64;let mut h3236_input_packets=0u64;
+            let mut h3236_publish_batches=0u64;let mut h3236_acks=0u64;let mut h3236_tunnels=0u64;
+            let mut h3236_max_prefix=0u64;let mut h3236_publish_saved=0u64;let mut h3236_fallback=0u64;let mut h3236_no_shape=0u64;
             let local_ready_group=native_round_robin&&!tx_server_side&&std::env::var_os("WBD_M0_LOCAL_READY_GROUP").as_deref()!=Some(std::ffi::OsStr::new("0"));
             // Only the current already-ready ingress turn, never across a
             // readiness wait, timer/service event, another flow or M4 send.
@@ -10661,37 +10692,62 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                                     // No waiting/extra queue. Only share refresh work across a
                                     // selected consecutive local DATA prefix. Receive, relay drive,
                                     // ACK generation and actual publish/admit remain per frame.
-                                    if h3236_local_ready&&native_ingress_first&&fair_native_turn&&!elastic_turn&&!parallel
-                                        &&middle_ingress.is_none()&&deferred_shared.is_none()&&wakeup_shared.is_none()
+                                    if (h3236_local_ready||h3236_publish_ready)&&native_ingress_first&&fair_native_turn&&!elastic_turn&&!parallel
+                                        &&split.is_none()&&middle_ingress.is_none()&&deferred_shared.is_none()&&wakeup_shared.is_none()
                                         &&input_turns<32&&tcp_out.len()<16{
                                         if let (Some(id),Some(rx))=(owner.local_ready_id(buf.as_slice()),ingress_recv.as_ref()){
-                                            match owner.local_ready_step(buf.as_slice(),id){
+                                            let result=if h3236_local_ready{owner.local_ready_step(buf.as_slice(),id)}else{owner.local(buf.as_slice())};
+                                            match result{
                                                 Ok(Some(out))=>{
-                                                    publish_tcp(owner,out,&mut tcp_out,&mut local_ready,None);
+                                                    let mut held=NativeTcpOutput::default();
+                                                    let mut merged=0u64;
+                                                    let mut keep=true;
+                                                    let room=16usize.saturating_sub(tcp_out.len());
+                                                    if h3236_publish_ready{
+                                                        let nonempty=!out.local.is_empty()||!out.tunnel.is_empty();
+                                                        match h3236_append_ack_output(&mut held,out,room){
+                                                            Ok(())=>merged+=u64::from(nonempty),
+                                                            Err(out)=>{h3236_fallback+=1;publish_tcp(owner,out,&mut tcp_out,&mut local_ready,None);keep=false;}
+                                                        }
+                                                    }else{publish_tcp(owner,out,&mut tcp_out,&mut local_ready,None);}
                                                     let mut count=1;
-                                                    while count<4&&input_turns<32&&tcp_out.len()<16&&!rx.elastic_ready(){
+                                                    while keep&&count<4&&input_turns<32&&tcp_out.len()+held.tunnel.len()<16&&held.local.len()<32&&!rx.elastic_ready(){
                                                         let Some(OriginalTunIngress::Shared(next_buf))=rx.try_recv_if(|item|{
                                                             if let OriginalTunIngress::Shared(b)=item{owner.local_ready_id(b.as_slice())==Some(id)}else{false}
                                                         })else{break};
-                                                        match owner.local_ready_step(next_buf.as_slice(),id){
+                                                        let result=if h3236_local_ready{owner.local_ready_step(next_buf.as_slice(),id)}else{owner.local(next_buf.as_slice())};
+                                                        match result{
                                                             Ok(Some(out))=>{
                                                                 count+=1;input_turns+=1;
                                                                 ingress_turn_peak=ingress_turn_peak.max(input_turns);
-                                                                ingress_with_pending+=u64::from(!tcp_out.is_empty());
-                                                                publish_tcp(owner,out,&mut tcp_out,&mut local_ready,None);
+                                                                ingress_with_pending+=u64::from(!tcp_out.is_empty()||!held.tunnel.is_empty());
+                                                                if h3236_publish_ready{
+                                                                    let nonempty=!out.local.is_empty()||!out.tunnel.is_empty();
+                                                                    match h3236_append_ack_output(&mut held,out,room){
+                                                                        Ok(())=>merged+=u64::from(nonempty),
+                                                                        Err(out)=>{h3236_fallback+=1;
+                                                                            if merged>1{h3236_publish_batches+=1;h3236_publish_saved+=merged-1;h3236_acks+=held.local.len() as u64;h3236_tunnels+=held.tunnel.len() as u64;}
+                                                                            publish_tcp(owner,std::mem::take(&mut held),&mut tcp_out,&mut local_ready,None);
+                                                                            merged=0;
+                                                                            publish_tcp(owner,out,&mut tcp_out,&mut local_ready,None);break
+                                                                        }
+                                                                    }
+                                                                }else{publish_tcp(owner,out,&mut tcp_out,&mut local_ready,None);}
                                                             },
                                                             Ok(None)=>{deferred_shared=Some(next_buf);break},
                                                             Err(_)=>{count+=1;input_turns+=1;ingress_turn_peak=ingress_turn_peak.max(input_turns);stats.tx_error.fetch_add(1,Ordering::Relaxed);break}
                                                         }
                                                     }
-                                                    if owner.finish_local_ready(id).is_err(){stats.tx_error.fetch_add(1,Ordering::Relaxed);}
-                                                    if count>1{h3236_prefixes+=1;h3236_input_packets+=count;}
+                                                    if merged>1{h3236_publish_batches+=1;h3236_publish_saved+=merged-1;h3236_acks+=held.local.len() as u64;h3236_tunnels+=held.tunnel.len() as u64;}
+                                                    publish_tcp(owner,held,&mut tcp_out,&mut local_ready,None);
+                                                    if h3236_local_ready&&owner.finish_local_ready(id).is_err(){stats.tx_error.fetch_add(1,Ordering::Relaxed);}
+                                                    if count>1{h3236_prefixes+=1;h3236_input_packets+=count;h3236_max_prefix=h3236_max_prefix.max(count);}
                                                     continue
                                                 },
-                                                Err(_)=>{let _=owner.finish_local_ready(id);stats.tx_error.fetch_add(1,Ordering::Relaxed);continue},
-                                                Ok(None)=>{let _=owner.finish_local_ready(id);}
+                                                Err(_)=>{if h3236_local_ready{let _=owner.finish_local_ready(id);}stats.tx_error.fetch_add(1,Ordering::Relaxed);continue},
+                                                Ok(None)=>{if h3236_local_ready{let _=owner.finish_local_ready(id);}}
                                             }
-                                        }
+                                        }else{h3236_no_shape+=1;}
                                     }
                                     match owner.local(buf.as_slice()){
                                         Ok(Some(out))=>{publish_tcp(owner,out,&mut tcp_out,&mut local_ready,None);continue},
@@ -11426,7 +11482,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
             if split_started{eprintln!("H3154_TCP output_frames={split_work} inputs={split_inputs} pressure_turns={split_pressure_turns} skipped_ready={split_skipped_ready} role_revoked={}",u8::from(split_revoked));}
             if dual_tcp{
                 eprintln!("WBD_M0_WORK_SOURCE_STOP carrier=normal work={:?}",source_turn.work());
-            if h3236_local_ready{eprintln!("H3236_LOCAL_READY_STOP prefixes={} packets={}",h3236_prefixes,h3236_input_packets);}
+            if h3236_local_ready||h3236_publish_ready{eprintln!("H3236_LOCAL_READY_STOP refresh={} publish={} prefixes={} packets={} max_prefix={} no_shape_or_gate={} fallback={} publish_batches={} publish_saved={} ack_frames={} tunnel_frames={}",h3236_local_ready as u8,h3236_publish_ready as u8,h3236_prefixes,h3236_input_packets,h3236_max_prefix,h3236_no_shape,h3236_fallback,h3236_publish_batches,h3236_publish_saved,h3236_acks,h3236_tunnels);}
             if h2836_split_ingress(){eprintln!("WBD_M0_H2836_SPLIT_STOP middle_dequeued={} local_dequeued={} generated_staged={}",split_middle_dequeued,split_local_dequeued,split_generated_staged);}
                 if local_ready_group{eprintln!("WBD_M0_LOCAL_READY_GROUP joins={} flushes={} segments={}",local_ready_joins,local_ready_flushes,local_ready_segments);}
                 if native_m4_clock{eprintln!("WBD_M0_TCP_M4_CLOCK copied={} not_proven_copied={} no_normal_pn={}",native_m4_counts[0],native_m4_counts[1],native_m4_counts[2]);}
