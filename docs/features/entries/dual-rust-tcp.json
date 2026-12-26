@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "dual-rust-tcp",
   "name": "Dual native Rust TCP",
-  "summary": "H3273 Normal Linux/Android Middle; H3277 Linux Game4 FEC client dualclass; H3261 echo/reserve/Off.",
+  "summary": "H3280 Win Normal Middle; H3273 Linux/Android Normal; H3277 Linux Game4 FEC; sentinel opt-in only.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-dual-rust-tcp",

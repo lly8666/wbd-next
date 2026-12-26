@@ -27,7 +27,7 @@ impl TcpWireCount{
 
 use super::private_peer::PrivatePeerTcp;
 
-struct Entry{flow:ClientFlow,tuple:Tuple,deadline:Option<Instant>}
+struct Entry{flow:ClientFlow,tuple:Tuple,deadline:Option<Instant>,#[cfg(target_os="windows")] h3274_last_ack:u64}
 pub(crate) struct LocalRelayPlan{
     id:u64,tuple:Tuple,next:u32,left:usize,received:usize,
 }
@@ -120,7 +120,7 @@ impl ClientOwner{
         let id=self.next_id;self.next_id+=1;
         if self.uplink_observe.is_some(){flow.enable_uplink_observe();}
         self.keys.insert(tuple,id);
-        self.flows.insert(id,Entry{flow,tuple,deadline:None});
+        self.flows.insert(id,Entry{flow,tuple,deadline:None,#[cfg(target_os="windows")] h3274_last_ack:0});
         self.refresh(id)
     }
     fn refresh(&mut self,id:u64)->io::Result<()>{
@@ -148,6 +148,15 @@ impl ClientOwner{
         }
         if self.uplink_observe.is_some(){self.observe_uplink(Instant::now(),false);}
         Ok(())
+    }
+    #[cfg(target_os="windows")]
+    pub(crate) fn h3274_sample(&mut self)->(u64,bool){
+        if self.flows.len()>64{return (0,false)}
+        let mut acked=0u64;let mut bulk=false;
+        for e in self.flows.values_mut(){
+            let (a,b)=e.flow.h3274_snapshot();acked=acked.saturating_add(a.saturating_sub(e.h3274_last_ack));e.h3274_last_ack=a;bulk|=b;
+        }
+        (acked,bulk)
     }
     pub(crate) fn set_uplink_relay_credit(&mut self,credit:Option<usize>){self.uplink_relay_credit=credit;}
     pub(crate) fn uplink_relay_credit(&self)->Option<usize>{self.uplink_relay_credit}

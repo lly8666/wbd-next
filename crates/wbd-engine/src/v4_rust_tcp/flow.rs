@@ -241,6 +241,14 @@ impl ClientFlow {
         self.local.conn.m0_probe("client-local",id,wall_ns);
         self.middle.conn.m0_probe("client-middle",id,wall_ns);
     }
+    #[cfg(target_os="windows")]
+    pub(super) fn h3274_snapshot(&self)->(u64,bool){
+        let m=self.middle.conn.info();let mss=m.snd_mss.max(1) as usize;
+        let bulk=m.state==super::pktkit::vtcp::State::Established&&
+            (self.local.conn.readable()>=mss*4||m.send_queued>=mss*4||
+            (m.in_flight as usize>=mss*8&&m.delivery_rate.is_some()&&!m.delivery_rate_app_limited));
+        (m.bytes_acked,bulk)
+    }
     pub(super) fn enable_uplink_observe(&mut self){self.uplink_observe=Some(UplinkObservation::default());}
     pub(super) fn uplink_sample(&mut self,now:Instant)->Option<UplinkSample>{
         let obs=self.uplink_observe.as_mut()?;
