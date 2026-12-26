@@ -7978,6 +7978,18 @@ impl H3202Stats{
     }
 }
 
+pub(crate) fn h3224_icmp_key(ip:&[u8])->Option<(u8,u16,u16)>{
+ if ip.len()<28||ip[0]>>4!=4||ip[9]!=1{return None}
+ let h=usize::from(ip[0]&15)*4;
+ if h<20||ip.len()<h+8||u16::from_be_bytes([ip[6],ip[7]])&0x3fff!=0{return None}
+ let i=&ip[h..];if !matches!(i[0],0|8)||i[1]!=0{return None}
+ Some((i[0],u16::from_be_bytes([i[4],i[5]]),u16::from_be_bytes([i[6],i[7]])))
+}
+pub(crate) fn h3224_trace_enabled()->bool{
+ static ENABLED:std::sync::OnceLock<bool>=std::sync::OnceLock::new();
+ *ENABLED.get_or_init(||std::env::var_os("WBD_H3224_ICMP_TRACE").as_deref()==Some(std::ffi::OsStr::new("1")))
+}
+fn h3224_wall_ns()->u128{std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos()}
 #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
     stop:&Arc<AtomicBool>,ifindex:u32,ifname:&str,tx_storage:&mut Vec<TxDispatch>,
@@ -8016,6 +8028,8 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
     presentations.clear();
     actual_firstsend.clear();
     let started=Instant::now();
+    let h3224_trace=h3224_trace_enabled();
+    let mut h3224_pns:Vec<((u8,u16,u16),u64)>=Vec::new();
     let (generation,defer_route,read_cap)={
         let e=cell.lock().map_err(|_|BAD_STAGE)?;
         let observed_event=e.flow.route_event(events);
@@ -8396,7 +8410,13 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
                     e.counters.fec_m1_stage[4].fetch_add(1,Ordering::Relaxed);
                 }
                 let stage=stage_probe::Scope::new(stage_probe::Stage::FecSource,1);
+                let h3224_icmp=if h3224_trace&&e.server_side{h3224_icmp_key(&slab.writable()[14..14+n])}else{None};
                 let source=original_fixed_stage_source(e,slab,n,budget,loop_now(),turn);
+                if let Some((kind,id,seq))=h3224_icmp{
+                    let pn=if matches!(source,Ok(true)){e.fec2_staged_pns.last().filter(|p|p.1==2).map(|p|p.0)}else{None};
+                    eprintln!("H3224_ICMP stage=server_source kind={} id={} seq={} pn={:?} wall_ns={} at={:?}",kind,id,seq,pn,h3224_wall_ns(),Instant::now());
+                    if let Some(pn)=pn{h3224_pns.push(((kind,id,seq),pn));}
+                }
                 stage.finish(usize::from(matches!(source,Ok(true))));
                 match source{
                     Ok(true)=>{
@@ -8826,6 +8846,11 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
     let stage=stage_probe::Scope::new(stage_probe::Stage::TxSettle,admitted);
     let pn_index=ReadyPnIndex::new(actual_firstsend,settle_reuse.enabled);
     settle_reuse.observe(&pn_index);
+    for ((kind,id,seq),pn) in h3224_pns{
+        let idx=pn_index.find(pn);
+        let copied=idx.is_some_and(|i|i<report.as_ref().map_or(0,|r|r.outcome.accepted_prefix.min(admitted)));
+        eprintln!("H3224_ICMP stage=server_m4 kind={} id={} seq={} pn={} index={:?} copied={} wall_ns={} at={:?}",kind,id,seq,pn,idx,u8::from(copied),h3224_wall_ns(),Instant::now());
+    }
     if let Some(at)=m4_submit_at{
         let copied=report.as_ref().map_or(0,|r|r.outcome.accepted_prefix.min(admitted));
         for receipt in native_clock_receipts.iter_mut(){receipt.settle_indexed(&pn_index,copied,at);}
