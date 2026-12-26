@@ -1,7 +1,7 @@
-name: H3289 Windows Game original small-strict voice UP baseline
+name: H3289 Windows Game Fixed actual source-cap same-host pairs
 on:
   push:
-    branches: [experiment/h3289-win-game-voice-baseline]
+    branches: [experiment/h3289-win-game-cap-pair-v3]
     paths: [.github/workflows/qa-m0-h3288-win-voice-baseline.yml]
 permissions:
   contents: read
@@ -10,19 +10,26 @@ env:
   PRODUCT_SOURCE: 3f55da5a1a6f9b73e65ae6e6cf38f9aefeec72f1
   H3285_PEER_SOURCE: 3f55da5a1a6f9b73e65ae6e6cf38f9aefeec72f1
   PACKAGE_RUN: '51958589726'
+  CANDIDATE_RUN: '51977826848'
+  CANDIDATE_SOURCE: 4ab9f4b86efd85d7e97e73bee52caf8fea141868
   NATIVE_RUN: '51956423565'
 jobs:
   windows:
     strategy:
       fail-fast: false
       matrix:
-        mode: [game2, game2-fec, game4, game4-fec]
+        include:
+          - mode: game2-fec
+            order: 'baseline,candidate'
+          - mode: game4-fec
+            order: 'candidate,baseline' 
     runs-on: windows-2025
     timeout-minutes: 70
     env:
       GH_TOKEN: ${{ github.token }}
       PYTHONUTF8: '1'
       WBD_WL_PUBLIC_MODE: ${{ matrix.mode }}
+      H3289_PAIR_ORDER: ${{ matrix.order }}
       WBD_WL_NATIVE_OUTER_FAMILY: '6'
       WBD_WL_NATIVE_OUTER_MTU_REQUEST: default1460
       WBD_WL_TUN_MTU: '1460'
@@ -47,9 +54,9 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference='Stop'
-          $diff=@(git diff --name-only $env:PRODUCT_SOURCE HEAD)
+          $diff=@(git diff --name-only 84e230b90c4cdf57dd5e6453fe5f167ba5666163 HEAD)
           $expected=@('.github/workflows/qa-m0-h3288-win-voice-baseline.yml','tools/m0_outer_win_starvation.py','tools/m0_outer_windows.ps1','tools/m0_wl_public_normal_e2e.py')
-          if((($diff | Sort-Object) -join ',') -ne (($expected | Sort-Object) -join ',')){throw "product input scope differs"}
+          if((($diff | Sort-Object) -join ',') -ne (($expected | Sort-Object) -join ',')){throw "fixture input scope differs"}
           if(Get-ChildItem Env: | Where-Object {$_.Name -match '^WBD_(M0_ACK_PROBE|M0_STAGE_PROBE|H3220_UPLINK_WIRE|H3225_UPLINK_WIRE|H3227_UPLINK_WIRE)'}){throw 'unexpected runtime probe/limiter'}
           python -m py_compile tools/m0_outer_win_starvation.py tools/m0_wl_public_normal_e2e.py tools/m0_outer_windows.py
           if($LASTEXITCODE -ne 0){throw 'fixture syntax'}
@@ -119,7 +126,7 @@ jobs:
         run: |
           $ErrorActionPreference='Stop'
           for($i=0;$i -lt 110;$i++){
-            $jobs=(gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$env:PACKAGE_RUN/jobs" | ConvertFrom-Json).jobs
+            $jobs=(gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$env:CANDIDATE_RUN/jobs" | ConvertFrom-Json).jobs
             $win=@($jobs|Where-Object {$_.name -eq 'windows-x64'})
             if($win.Count -eq 1 -and $win[0].status -eq 'completed'){
               if($win[0].conclusion -ne 'success'){throw 'exact official Windows package build failed'}
@@ -130,6 +137,8 @@ jobs:
           if($win.Count -ne 1 -or $win[0].conclusion -ne 'success'){throw 'bounded exact package wait elapsed'}
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with: {name: WBD-Windows-x64-H3286, path: xdp-build, run-id: '${{ env.PACKAGE_RUN }}', github-token: '${{ github.token }}'}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: WBD-Windows-x64-H3289GameCap, path: xdp-candidate, run-id: '${{ env.CANDIDATE_RUN }}', github-token: '${{ github.token }}'}
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with: {name: h3286-hybrid-linux-x64-peer, path: linux-build, run-id: '${{ env.NATIVE_RUN }}', github-token: '${{ github.token }}'}
       - name: Exact no-probe Linux artifact
@@ -146,44 +155,41 @@ jobs:
         run: |
           $ErrorActionPreference='Stop'
           if(Get-Service npcap -ErrorAction SilentlyContinue){throw 'runner already has Npcap; no clean XDP-only proof'}
-          $dir=Join-Path $PWD 'result/wl-public'
-          New-Item -ItemType Directory -Force $dir | Out-Null
-          Expand-Archive xdp-build/WBD-Windows-x64-H3286.zip $dir -Force
-          $native=Get-Content xdp-build/native-dll-manifest.json -Raw | ConvertFrom-Json
-          if($native.source_sha -ne $env:PRODUCT_SOURCE -or $native.lab -ne $false -or $native.probe_features -ne $false -or $native.features -cne 'm0_v4_embedded_go,fec2_product_record,native_fec_acceleration,winxdp_native_trial'){throw 'actual released DLL feature/source mismatch'}
-          if((Get-FileHash "$dir/wbd_engine.dll").Hash.ToLowerInvariant() -cne $native.dll){throw 'actual released DLL does not match native manifest'}
-          Copy-Item xdp-build/native-dll-manifest.json result/wl-public/h3285-native-dll-manifest.json
-          Copy-Item xdp-build/native-dll-manifest.json result/wl-public/current-dll-manifest.json
-          Copy-Item xdp-build/native-go-manifest.json result/wl-public/timer-go-manifest.json
-          if(!(Test-Path xdp-build/abi-closure.json)){throw "actual release ABI closure receipt missing"}
-          Copy-Item xdp-build/abi-closure.json result/wl-public/h3285-abi-closure.json
-          $abi=Get-Content xdp-build/abi-closure.json -Raw | ConvertFrom-Json
-          if($abi.dll_sha256 -cne $native.dll -or $abi.required_count -lt 95 -or $abi.get_proc_address_resolved -ne $abi.required_count -or $abi.forbidden_test_exports -ne 0){throw 'ABI closure mismatch'}
-          $m=Get-Content "$dir/package-manifest.json" -Raw | ConvertFrom-Json -AsHashtable
-          if($m.source_sha -ne $env:PRODUCT_SOURCE){throw 'package source mismatch'}
-          foreach($key in $m.files.Keys){
-            if((Get-FileHash (Join-Path $dir $key)).Hash.ToLowerInvariant() -ne $m.files[$key]){throw "package bytes mismatch: $key"}
+          foreach($arm in @('baseline','candidate')){
+            $dir=Join-Path $PWD "result/seed-$arm"
+            $srcdir=if($arm -eq 'baseline'){'xdp-build'}else{'xdp-candidate'}
+            $source=if($arm -eq 'baseline'){$env:PRODUCT_SOURCE}else{$env:CANDIDATE_SOURCE}
+            $zip=if($arm -eq 'baseline'){'WBD-Windows-x64-H3286.zip'}else{'WBD-Windows-x64-H3289GameCap.zip'}
+            New-Item -ItemType Directory -Force $dir | Out-Null
+            Expand-Archive (Join-Path $srcdir $zip) $dir -Force
+            $native=Get-Content "$srcdir/native-dll-manifest.json" -Raw | ConvertFrom-Json
+            $go=Get-Content "$srcdir/native-go-manifest.json" -Raw | ConvertFrom-Json
+            if($native.source_sha -ne $source -or $go.source_sha -ne $source -or $native.lab -ne $false -or $native.probe_features -ne $false -or $native.features -cne 'm0_v4_embedded_go,fec2_product_record,native_fec_acceleration,winxdp_native_trial'){throw 'actual released DLL feature/source mismatch'}
+            if((Get-FileHash "$dir/wbd_engine.dll").Hash.ToLowerInvariant() -cne $native.dll -or (Get-FileHash "$dir/wbd-client.exe").Hash.ToLowerInvariant() -cne $go.exe){throw 'actual DLL/Go does not match native manifest'}
+            Copy-Item "$srcdir/native-dll-manifest.json" "$dir/h3285-native-dll-manifest.json"
+            Copy-Item "$srcdir/native-dll-manifest.json" "$dir/current-dll-manifest.json"
+            Copy-Item "$srcdir/native-go-manifest.json" "$dir/timer-go-manifest.json"
+            Copy-Item "$srcdir/abi-closure.json" "$dir/h3285-abi-closure.json"
+            $abi=Get-Content "$srcdir/abi-closure.json" -Raw | ConvertFrom-Json
+            if($abi.dll_sha256 -cne $native.dll -or $abi.required_count -lt 95 -or $abi.get_proc_address_resolved -ne $abi.required_count -or $abi.forbidden_test_exports -ne 0){throw 'ABI closure mismatch'}
+            $m=Get-Content "$dir/package-manifest.json" -Raw | ConvertFrom-Json -AsHashtable
+            if($m.source_sha -ne $source){throw 'package source mismatch'}
+            foreach($key in $m.files.Keys){
+              if((Get-FileHash (Join-Path $dir $key)).Hash.ToLowerInvariant() -ne $m.files[$key]){throw "package bytes mismatch: $key"}
+            }
+            Copy-Item "$dir/wbd-client.exe" "$dir/wbd-client-embedded.exe"
           }
+          foreach($file in @('wintun.dll','drivers/winxdp/xdp.sys','drivers/winxdp/xdpapi.dll','drivers/winxdp/xdp.cat','drivers/winxdp/xdp.inf')){
+            if((Get-FileHash "result/seed-baseline/$file").Hash -cne (Get-FileHash "result/seed-candidate/$file").Hash){throw "driver bytes differ: $file"}
+          }
+          $dir=Join-Path $PWD 'result/seed-baseline'
           $p=Start-Process "$dir/WBD.exe" -ArgumentList '--install-drivers' -WorkingDirectory $dir -Wait -PassThru
           Get-Content "$dir/driver-install-result.txt"
-          if($p.ExitCode -ne 0){throw 'bundled GUI driver setup failed'}
+          if($p.ExitCode -ne 0){throw 'bundled driver setup failed'}
           Copy-Item "$dir/driver-install-result.txt" result/driver-first-install.txt
           $p=Start-Process "$dir/WBD.exe" -ArgumentList '--install-drivers' -WorkingDirectory $dir -Wait -PassThru
-          Get-Content "$dir/driver-install-result.txt"
           if($p.ExitCode -ne 0){throw 'bundled driver repeat setup failed'}
           Copy-Item "$dir/driver-install-result.txt" result/driver-repeat-install.txt
-          # Original test harness expects the historical filename; same bytes.
-          Copy-Item "$dir/wbd-client.exe" "$dir/wbd-client-embedded.exe"
-          if($env:WBD_WL_PUBLIC_MODE -eq 'gui'){
-            # Exercise actual compiled original GUI controls and original Go check-config.
-            $p=Start-Process "$dir/WBD.exe" -ArgumentList '--self-test' -WorkingDirectory $dir -Wait -PassThru
-            $v=Get-Content "$dir/gui-test-result.json" -Raw | ConvertFrom-Json
-            Write-Output ('GUI_RECEIPT_STATUS='+$v.result+' checks='+@($v.checks).Count+' exit='+$p.ExitCode)
-            if($p.ExitCode -ne 0 -or $v.result -ne 'PASS'){
-              Write-Output ($v | ConvertTo-Json -Depth 5 -Compress)
-              throw 'actual WinForms self-test failed'
-            }
-          }
           if(Get-Service npcap -ErrorAction SilentlyContinue){throw 'unexpected Npcap dependency'}
       - name: Original CLI small-strict voice with true CPU-pressure mixed upload
         shell: pwsh
@@ -192,14 +198,14 @@ jobs:
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
         run: |
           $ErrorActionPreference='Stop'
-          [ordered]@{product=$env:PRODUCT_SOURCE;peer=$env:H3285_PEER_SOURCE;workflow=$env:GITHUB_SHA;peer_run=$env:NATIVE_RUN;package_run=$env:PACKAGE_RUN} | ConvertTo-Json | Set-Content result/source-binding.json
+          [ordered]@{baseline=$env:PRODUCT_SOURCE;candidate=$env:CANDIDATE_SOURCE;candidate_run=$env:CANDIDATE_RUN;order=$env:H3289_PAIR_ORDER;peer=$env:H3285_PEER_SOURCE;workflow=$env:GITHUB_SHA;peer_run=$env:NATIVE_RUN;package_run=$env:PACKAGE_RUN} | ConvertTo-Json | Set-Content result/source-binding.json
           python -u tools/m0_outer_win_starvation.py paired
           if($LASTEXITCODE -ne 0){throw 'original real QoS fixture failed; retain evidence'}
       - name: Curated actual QoS evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: h3289-win-game-voice-${{ matrix.mode }}
+          name: h3289-win-game-cap-${{ matrix.mode }}
           path: |
             result/outer-win-starvation/
             result/source-binding.json
