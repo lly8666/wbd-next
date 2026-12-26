@@ -8,7 +8,7 @@ permissions:
   actions: read
 env:
   PRODUCT_SOURCE: 00a5f5657fc7eb97d7eecd18dd44d6636963852b
-  PACKAGE_RUN: '0'
+  PACKAGE_RUN: '51948715917'
   PACKAGE_ARTIFACT: h3285-linux-arm64-peer
 jobs:
   arm64-final-l4:
