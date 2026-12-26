@@ -3395,6 +3395,12 @@ mod tests {
             assert!(m.retire_notice_sent);
             assert_eq!(m.retire_notice_attempts,1);
             assert_eq!(m.shadow.outstanding(),0);
+            // Healthy fresh inbound after actual local retire copy cannot
+            // revoke the already committed old-generation transition.
+            let now=m2_clock().0;
+            let m=e.m2.as_mut().unwrap();m.health.on_authenticated_control(now);
+            assert!(!m.health.unhealthy(now));
+            assert!(native_runtime::health_tx::finish_same_generation(m.health.peer_retired(),m.retire_notice_sent,false,m.retire_notice_attempts));
         }
         assert_eq!(quiesce_wintun(&mut r,h,ep,91,19),OK);
         assert_eq!(stop(&mut r,h),OK);
@@ -3417,6 +3423,8 @@ mod tests {
             let plain=crate::v4_native_health::parse_authenticated_control(&unchanged).unwrap();
             assert_eq!(m2_authenticated_kind1_entry(&mut e,1,&plain),Ok(0));
             assert!(!e.m2.as_ref().unwrap().health.peer_retired());
+            assert_eq!(e.m2.as_ref().unwrap().health_rx_count,1);
+            assert_eq!(e.m2.as_ref().unwrap().health_retire_rx_count,0);
             // One caller: the already-AEAD-opened M3 kind1 replay gate;
             // a synthetic raw wire alone NEVER calls this Rust function.
             let wire=crate::v4_native_health::encode_authenticated_retire_live(0,512).unwrap();
@@ -3425,6 +3433,9 @@ mod tests {
             assert_eq!(m2_authenticated_kind1_entry(&mut e,2,&control),Ok(0));
             assert!(e.m2.as_ref().unwrap().health.peer_retired());
             assert!(e.m2.as_ref().unwrap().health.unhealthy(m2_clock().0));
+            assert_eq!(e.m2.as_ref().unwrap().health_rx_count,1);
+            assert_eq!(e.m2.as_ref().unwrap().health_retire_rx_count,1);
+            assert_eq!(e.m2.as_ref().unwrap().health_quality_rx_count,0);
             assert!(e.m2.as_ref().unwrap().quality_due.is_empty());
         }
         assert_eq!(quiesce_wintun(&mut r,h,ep,91,19),OK);
