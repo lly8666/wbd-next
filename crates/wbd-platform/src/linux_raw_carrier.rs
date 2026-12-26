@@ -1115,6 +1115,33 @@ fn h3227_wire_prefix_uncertain_and_shared_session(){
     assert_eq!(isolated.snapshot(),[1,999,0,0]);
 }
 
+// H3256 diagnostic only: opt-in at scope open, one aggregate row per
+// actual kernel signal / preflight reason at drained Stop, one first
+// invalidating kernel report. No retries, new path authority or packet data.
+#[derive(Default)]
+struct H3256RawBatchDiag {
+    rows:Mutex<BTreeMap<(bool,bool,String),[u64;5]>>,
+    first_invalid:AtomicBool,
+    reported:AtomicBool,
+}
+impl H3256RawBatchDiag {
+    fn add(&self,fec:bool,kernel:bool,signal:String,n:usize,report:&KernelSendReport){
+        let accepted=report.outcome.accepted_prefix;
+        let uncertain=usize::from(report.outcome.uncertain_index.is_some());
+        let mut rows=self.rows.lock().unwrap();
+        let row=rows.entry((fec,kernel,signal)).or_default();
+        row[0]+=1;row[1]+=n as u64;row[2]+=accepted as u64;row[3]+=uncertain as u64;
+        row[4]+=n.saturating_sub(accepted+uncertain) as u64;
+    }
+    fn report(&self,generation:u32,ifindex:u32){
+        if self.reported.swap(true,Ordering::Relaxed){return}
+        for ((fec,kernel,signal),r) in self.rows.lock().unwrap().iter(){
+            eprintln!("H3256_RAW_BATCH_STOP generation={} ifindex={} fec={} actual_kernel={} signal={} calls={} submitted={} accepted={} uncertain={} untouched={}",
+                generation,ifindex,fec,kernel,signal,r[0],r[1],r[2],r[3],r[4]);
+        }
+    }
+}
+
 pub struct ScopedRawIpv4Tx {
     fd:Option<OwnedFd>,
     ifindex:u32,
@@ -1130,6 +1157,7 @@ pub struct ScopedRawIpv4Tx {
     xsk_tx:Option<Mutex<XskEndpoint>>,
     raw_ipv6_route:Option<(Ipv6Addr,Ipv6Addr)>,
     wire_ledger:OnceLock<Arc<ScopedWireLedger>>,
+    h3256_diag:Option<H3256RawBatchDiag>,
 }
 impl ScopedRawIpv4Tx {
     /// Open only after authenticated Go V4 Detach/Commit in the SAME
@@ -1196,7 +1224,7 @@ impl ScopedRawIpv4Tx {
         Ok(Self{
             fd,ifindex:actual,ifname:ifname.to_owned(),generation,
             mtu:observed.kernel_mtu as usize,budget,stopped:AtomicBool::new(false),
-            borrow:BorrowFence::default(),serialize:Mutex::new(()),txtime_submitted:AtomicBool::new(false),game_fault_reported:AtomicBool::new(false),xsk_tx,raw_ipv6_route,wire_ledger:OnceLock::new()
+            borrow:BorrowFence::default(),serialize:Mutex::new(()),txtime_submitted:AtomicBool::new(false),game_fault_reported:AtomicBool::new(false),xsk_tx,raw_ipv6_route,wire_ledger:OnceLock::new(),h3256_diag:(cfg!(target_os="android")&&std::env::var_os("WBD_H3256_RAW_BATCH_DIAG").as_deref()==Some(std::ffi::OsStr::new("1"))).then(H3256RawBatchDiag::default)
         })
     }
     /// Actual per-owner L4 egress; no process-level MAC/peer configuration.
@@ -1359,6 +1387,7 @@ impl ScopedRawIpv4Tx {
         self.begin_stop();
         let loans=self.borrow.wait_drained_until(deadline);
         if loans!=StopResult::Drained{return loans}
+        if let Some(diag)=&self.h3256_diag{diag.report(self.generation,self.ifindex);}
         if let Some(xsk)=&self.xsk_tx{
             let drained=xsk.lock().unwrap().drain_until(deadline);
             if drained!=StopResult::Drained{return drained}
@@ -2178,29 +2207,34 @@ impl ScopedRawIpv4Tx {
         }
         self.send_kernel_multimsg_scoped::<64,H>(generation,records,tuple,presentations,None,false,true)
     }
+    fn h3256_preflight(&self,n:usize,fec:bool,reason:RawTxError)->KernelSendReport{
+        let result=raw_batch_failure(0,reason);
+        if let Some(diag)=&self.h3256_diag{diag.add(fec,false,format!("{:?}",reason),n,&result);}
+        result
+    }
     fn send_kernel_multimsg_scoped<const N:usize,H:FrozenRecordHandle>(
         &self,generation:u32,records:&[H],tuple:Ipv4Tuple<'_>,
         presentations:&[Presentation],txtimes:Option<&[u64]>,game:bool,fec:bool,
     )->KernelSendReport {
         if generation!=self.generation {
-            return raw_batch_failure(0,RawTxError::InvalidScope)
+            return self.h3256_preflight(records.len().min(N),fec,RawTxError::InvalidScope)
         }
         if self.is_stopping() {
-            return raw_batch_failure(0,RawTxError::Stopped)
+            return self.h3256_preflight(records.len().min(N),fec,RawTxError::Stopped)
         }
         let limit=records.len().min(N);
         if presentations.len()<limit {
-            return raw_batch_failure(0,RawTxError::InvalidPacket)
+            return self.h3256_preflight(records.len().min(N),fec,RawTxError::InvalidPacket)
         }
         let stage=driver_probe::Scope::new(driver_probe::Stage::RouteLock,limit);
         let _loan=match self.borrow.try_enter_ready(){
             Ok(g)=>g,
-            Err(BorrowError::Stopping)=>return raw_batch_failure(0,RawTxError::Stopped),
-            Err(BorrowError::TooManyLoans)=>return raw_batch_failure(0,RawTxError::NoCapacity)
+            Err(BorrowError::Stopping)=>return self.h3256_preflight(records.len().min(N),fec,RawTxError::Stopped),
+            Err(BorrowError::TooManyLoans)=>return self.h3256_preflight(records.len().min(N),fec,RawTxError::NoCapacity)
         };
         let _lock=match self.serialize.lock(){
             Ok(g)=>g,
-            Err(_)=>return raw_batch_failure(0,RawTxError::InvalidInterface)
+            Err(_)=>return self.h3256_preflight(records.len().min(N),fec,RawTxError::InvalidInterface)
         };
         if limit==0{
             return KernelSendReport{outcome:TxBatchOutcome::copied_all(0),
@@ -2208,13 +2242,13 @@ impl ScopedRawIpv4Tx {
         }
         let dest=match checked_destination(tuple){
             Ok(d)=>d,
-            Err(e)=>return raw_batch_failure(0,e)
+            Err(e)=>return self.h3256_preflight(records.len().min(N),fec,e)
         };
         let mtu=match self.budget.send_budget(dest){
             Ok(m)=>m,
             Err(BudgetError::Unavailable)=>
-                return raw_batch_failure(0,RawTxError::RouteUnavailable),
-            Err(_)=>return raw_batch_failure(0,RawTxError::RouteStale)
+                return self.h3256_preflight(records.len().min(N),fec,RawTxError::RouteUnavailable),
+            Err(_)=>return self.h3256_preflight(records.len().min(N),fec,RawTxError::RouteStale)
         };
         stage.finish(limit);
         let stage=driver_probe::Scope::new(driver_probe::Stage::Header,limit);
@@ -2227,22 +2261,29 @@ impl ScopedRawIpv4Tx {
                 tuple,presentations[i],&records[i],None,mtu,&mut headers[i]){
                 Ok(n)=>n,
                 Err(ipv4_tcp::PacketError::MtuExceeded{..})=>
-                    return raw_batch_failure(0,RawTxError::PacketExceedsBudget),
-                Err(_)=>return raw_batch_failure(0,RawTxError::InvalidPacket)
+                    return self.h3256_preflight(records.len().min(N),fec,RawTxError::PacketExceedsBudget),
+                Err(_)=>return self.h3256_preflight(records.len().min(N),fec,RawTxError::InvalidPacket)
             };
         }
         stage.finish(limit);
         let result=if let Some(xsk)=&self.xsk_tx{
-            if txtimes.is_some(){return raw_batch_failure(0,RawTxError::UnsupportedOptions)}
+            if txtimes.is_some(){return self.h3256_preflight(records.len().min(N),fec,RawTxError::UnsupportedOptions)}
             xsk.lock().unwrap().submit(&headers,&sizes,records,dest.into(),N)
         }else{
             let stage=driver_probe::Scope::new(driver_probe::Stage::RawSubmit,limit);
-            let raw_headers:&[[u8;80];MAX_READY_RAW]=match headers.as_slice().try_into(){Ok(v)=>v,Err(_)=>return raw_batch_failure(0,RawTxError::UnsupportedOptions)};
-            let raw_sizes:&[usize;MAX_READY_RAW]=match sizes.as_slice().try_into(){Ok(v)=>v,Err(_)=>return raw_batch_failure(0,RawTxError::UnsupportedOptions)};
+            let raw_headers:&[[u8;80];MAX_READY_RAW]=match headers.as_slice().try_into(){Ok(v)=>v,Err(_)=>return self.h3256_preflight(records.len().min(N),fec,RawTxError::UnsupportedOptions)};
+            let raw_sizes:&[usize;MAX_READY_RAW]=match sizes.as_slice().try_into(){Ok(v)=>v,Err(_)=>return self.h3256_preflight(records.len().min(N),fec,RawTxError::UnsupportedOptions)};
             let out=linux_batch::submit_scatter_fd(self.raw_fd(),std::net::SocketAddrV4::new(dest,0),
                 raw_headers,raw_sizes,records,txtimes);
             stage.finish(out.outcome.accepted_prefix);out
         };
+        if let Some(diag)=&self.h3256_diag{
+            diag.add(fec,true,format!("{:?}",result.signal),limit,&result);
+            if result.signal.invalidates_path()&&!diag.first_invalid.swap(true,Ordering::Relaxed){
+                let recover=(self.uses_l4()&&result.signal==KernelSendSignal::RouteUnavailable)||raw_batch_same_scope_reobserve(game,fec,result.signal);
+                eprintln!("H3256_RAW_FIRST_INVALIDATING generation={} ifindex={} mtu={} fec={} signal={:?} submitted={} accepted={} uncertain={:?} same_scope_reobserve={}",generation,self.ifindex,mtu,fec,result.signal,limit,result.outcome.accepted_prefix,result.outcome.uncertain_index,recover);
+            }
+        }
         self.note_wire_batch(records,&sizes,limit,&result.outcome);
         if txtimes.is_some()&&result.outcome.accepted_prefix>0{self.txtime_submitted.store(true,Ordering::Release);}
         self.finish_scoped_batch(generation,tuple,limit,game,fec,&result);
