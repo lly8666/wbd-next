@@ -507,7 +507,7 @@ def _run_mode(root,out,server_cmd,unix,ready,w,s,linux_app4):
     if unlimited or os.environ.get("WBD_H3217_WEAK_UP")=="1":
         assert os.environ.get("GITHUB_ACTIONS")=="true" and (unlimited or mode=="fixed")
         if unlimited:
-            scenarios=["weak-up","weak-up-pps"]
+            scenarios=["weak-up"] if os.environ.get("WBD_H3245_NO_PROBE")=="1" else ["weak-up","weak-up-pps"]
             directions=("up","down") if os.environ["H3245_ORDER"]=="up-first" else ("down","up")
         else:scenarios=["weak-up-cap4" if os.environ.get("WBD_H3219_APP_CAP")=="1" else "weak-up"];directions=("up",)
         for scenario in scenarios:
@@ -638,7 +638,7 @@ def run_mode(root,out,server_cmd,unix,ready,w,s,linux_app4):
         expected={(p["id"],p["seq"]) for p in ping["samples"]}
         assert len(expected)==6 and ping["received"]==6 and expected<={(p["id"],p["seq"]) for p in cap["requests_parsed"]} and expected<={(p["id"],p["seq"]) for p in cap["replies_parsed"]},(ping,cap)
         mode=os.environ["WBD_WL_PUBLIC_MODE"]
-        profile="h3245-unlimited-fixed" if mode=="fixed" or mode.endswith("-fec") else "h3245-unlimited-off"
+        profile="h3245-unlimited-fixed" if mode in ("fixed","auto") or mode.endswith("-fec") else "h3245-unlimited-off"
         receipt={}
         try:
             with impairment(out,["wsl.exe","-d","Ubuntu","-u","root","--"],"l4router0","eth0",topo["host"],topo["endpoint"],profile_override=profile) as receipt:
