@@ -1,0 +1,114 @@
+name: H3280 exact ARM64 official server delivery
+on:
+  push:
+    branches: [experiment/h3280-arm64-server-package]
+    paths: [.github/workflows/qa-m0-h3280-arm64-server-package.yml]
+permissions:
+  contents: read
+  actions: read
+env:
+  PRODUCT_SOURCE: 0e9fa72486981273730217dc2af34055183e8489
+jobs:
+  arm64-server-delivery:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    env:
+      WBD_PLAN029_LINUX_EXPECTED_ARCH: aarch64
+      WBD_RUST_TOOLCHAIN: '1.85.1'
+      GOTOOLCHAIN: local
+      CGO_ENABLED: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {ref: '${{ env.PRODUCT_SOURCE }}', persist-credentials: false}
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with: {go-version: '1.23.12', cache: false}
+      - name: Native exact source build with original PLAN029 selftests
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$PRODUCT_SOURCE"
+          test "$(uname -m)" = aarch64
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq autoconf automake libtool make gcc g++ nasm python3 iproute2 iputils-ping iptables nftables openssl ethtool binutils file jq
+          rustup toolchain install 1.85.1 --profile minimal
+          rustc +1.85.1 --test --edition=2021 crates/wbd-engine/src/v4_ingress_fair.rs -o "$RUNNER_TEMP/h3280-mailbox-tests"
+          "$RUNNER_TEMP/h3280-mailbox-tests" --nocapture
+          GITHUB_SHA="$PRODUCT_SOURCE" bash tools/m0_plan029_linux_dual_native_build.sh >h3280-native-build.log 2>&1 || { tail -n 180 h3280-native-build.log; exit 1; }
+          (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS)
+          jq -e --arg s "$PRODUCT_SOURCE" '.source_sha==$s and .architecture=="aarch64" and .build_glibc=="glibc 2.31" and .rust_native_fec_acceleration' linux-plan029-public-bundle/manifest.json
+      - name: Official PLAN030 deployment package, exact manifest, ELF and contents
+        run: |
+          set -euo pipefail
+          GITHUB_SHA="$PRODUCT_SOURCE" python3 tools/plan030_package.py
+          mkdir -p delivery "$RUNNER_TEMP/h3280-verify"
+          archive="delivery/wbd-next-H3280-linux-arm64-server-0e9fa7248698.tar.gz"
+          mv wbd-next-plan030-server.tar.gz "$archive"
+          tar -tzvf "$archive" | tee h3280-package-list.txt
+          python3 - "$archive" <<'PY'
+          import pathlib,sys,tarfile
+          expected={"wbd-next","wbd-next/wbd-next","wbd-next/wbd-v4-server","wbd-next/libwbd_engine.so","wbd-next/README.txt","wbd-next/manifest.json","wbd-next/SHA256SUMS"}
+          with tarfile.open(sys.argv[1],"r:gz") as t:
+              names={m.name.rstrip("/") for m in t.getmembers()}
+              assert names==expected,(names,expected)
+              for m in t.getmembers():
+                  assert m.isdir() or m.isfile(),m
+                  if m.name.endswith(("/wbd-next","/wbd-v4-server")):assert m.mode & 0o111,m
+          print("H3280_ORIGINAL_PLAN030_ARCHIVE_STRUCTURE_PASS")
+          PY
+          tar -xzf "$archive" -C "$RUNNER_TEMP/h3280-verify"
+          pkg="$RUNNER_TEMP/h3280-verify/wbd-next"
+          (cd "$pkg" && sha256sum -c SHA256SUMS)
+          jq -e --arg s "$PRODUCT_SOURCE" '.source_sha==$s and .architecture=="aarch64" and .build_glibc=="glibc 2.31" and .rust_native_fec_acceleration' "$pkg/manifest.json"
+          for name in wbd-v4-server libwbd_engine.so;do
+            cmp "$pkg/$name" "linux-plan029-public-bundle/$name"
+            file "$pkg/$name"
+            LC_ALL=C readelf -h "$pkg/$name" | tee -a h3280-elf.txt | grep -F AArch64
+            LC_ALL=C readelf -h "$pkg/$name" | grep -F ELF64
+            LD_LIBRARY_PATH="$pkg" ldd "$pkg/$name" | tee -a h3280-elf.txt
+          done
+          ! grep -F 'not found' h3280-elf.txt
+          cmp "$pkg/wbd-next" deploy/plan030/wbd-next
+          sh -n "$pkg/wbd-next"
+          "$pkg/wbd-next" --help | tee h3280-management-help.txt
+          (cd delivery && sha256sum wbd-next-H3280-linux-arm64-server-0e9fa7248698.tar.gz > SHA256SUMS)
+          cat delivery/SHA256SUMS
+      - name: Real original PLAN030 service install and ALL_CLI selftest
+        run: |
+          set -euo pipefail
+          pkg="$RUNNER_TEMP/h3280-verify/wbd-next"
+          # Original systemd smoke, add only exact installed SOURCE assertion to a temporary test copy.
+          python3 - "$RUNNER_TEMP/h3280-plan030-smoke.sh" <<'PY'
+          import pathlib,sys
+          s=pathlib.Path("tools/plan030_systemd_smoke.sh").read_text()
+          needle='assert len(s["source_sha"])==40 and s["dormant_devices"] is None,s'
+          assert s.count(needle)==1
+          s=s.replace(needle,'assert s["source_sha"]==__import__("os").environ["PRODUCT_SOURCE"] and s["dormant_devices"] is None,s\nprint("H3280_INSTALLED_SOURCE_EXACT_PASS",s["source_sha"])')
+          pathlib.Path(sys.argv[1]).write_text(s)
+          PY
+          WBD_H3152_DEFAULT_LAN=1 WBD_PLAN030_ALL_CLI=1 bash "$RUNNER_TEMP/h3280-plan030-smoke.sh" "$pkg" 2>&1 | tee h3280-systemd-selftest.log
+          grep -F "H3280_INSTALLED_SOURCE_EXACT_PASS $PRODUCT_SOURCE" h3280-systemd-selftest.log
+          grep -F PLAN030_NATIVE_SYSTEMD_INSTALL_READY_CONFIG_STOP_REINSTALL_UNINSTALL_PASS h3280-systemd-selftest.log
+          (cd delivery && sha256sum -c SHA256SUMS)
+          python3 - <<'PY'
+          import pathlib,json,hashlib,os
+          p=pathlib.Path("delivery/wbd-next-H3280-linux-arm64-server-0e9fa7248698.tar.gz")
+          m=json.loads(pathlib.Path(os.environ["RUNNER_TEMP"]+"/h3280-verify/wbd-next/manifest.json").read_text())
+          h=hashlib.sha256(p.read_bytes()).hexdigest()
+          receipt={"package":p.name,"source_sha":m["source_sha"],"version_source":m["source_sha"],"architecture":m["architecture"],"build_glibc":m["build_glibc"],"bytes":p.stat().st_size,"sha256":h,"native_build_and_selftests":"PASS","official_PLAN030_archive_and_SHA256SUMS":"PASS","ELF64_AArch64_and_shared_dependencies":"PASS","original_systemd_install_ALL_CLI_scope_default_LAN_stop_reinstall_uninstall":"PASS"}
+          pathlib.Path("delivery/H3280-package-receipt.json").write_text(json.dumps(receipt,indent=2)+"\n")
+          print("H3280_PACKAGE_RECEIPT",json.dumps(receipt),flush=True)
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: success()
+        with: {name: wbd-next-H3280-linux-arm64-server-0e9fa7248698, path: delivery/, if-no-files-found: error, retention-days: 30}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h3280-arm64-packaging-verification
+          path: |
+            h3280-native-build.log
+            h3280-package-list.txt
+            h3280-elf.txt
+            h3280-management-help.txt
+            h3280-systemd-selftest.log
+          if-no-files-found: warn
+          retention-days: 30
