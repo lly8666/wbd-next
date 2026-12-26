@@ -1,0 +1,36 @@
+name: H3285 targeted native Windows TX and Health owner tests
+on:
+  push:
+    branches: [experiment/h3285-win-health-tx]
+    paths: [.github/workflows/qa-m0-h3285-win-health-tx-focused.yml]
+permissions:
+  contents: read
+jobs:
+  native-windows-unit:
+    runs-on: windows-2025
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - name: Exact SDK MSVC focused native owner compile and fault/unit tests
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          rustup toolchain install 1.85.1 --profile minimal --no-self-update
+          if($LASTEXITCODE -ne 0){throw 'Rust toolchain'}
+          nuget install Microsoft.XDP-for-Windows.Sdk -Version 1.4.0 -OutputDirectory xdp-packages -NonInteractive
+          if($LASTEXITCODE -ne 0){throw 'official XDP SDK unavailable'}
+          $env:WBD_XDP_SDK_INCLUDE=(Get-ChildItem xdp-packages -Recurse -Filter xdpapi.h | Where-Object {$_.Directory.Name -eq 'include'} | Select-Object -First 1).Directory.FullName
+          if(!$env:WBD_XDP_SDK_INCLUDE){throw 'SDK headers unavailable'}
+          Remove-Item Env:WBD_XDP_PRESSURE_LAB -ErrorAction SilentlyContinue
+          $vs=& "${env:ProgramFiles(x86)}/Microsoft Visual Studio/Installer/vswhere.exe" -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          $exe=Join-Path $env:RUNNER_TEMP 'h3285-stall-test.exe'
+          $cmd='call "'+$vs+'\VC\Auxiliary\Build\vcvars64.bat" && cl /nologo /EHsc /std:c++17 /O2 /Fe:"'+$exe+'" crates\wbd-platform\native\winxdp_tx_stall_test.cpp && "'+$exe+'"'
+          cmd.exe /d /s /c $cmd
+          if($LASTEXITCODE -ne 0){throw 'C++ native deterministic stall oracle failed'}
+          $features='m0_v4_embedded_go,m0_v4_probe,fec2_product_record,winxdp_native_trial'
+          foreach($filter in @('h3285','plan027_windows_retire_control_original_m4_driver_settlement','plan027_windows_receives_only_authenticated_old_generation_retire','game_health_kind0_has_authenticated_PN_but_no_game_delivery','native_game_idle_waits_for_event_and_stagger_deadline_not_fixed_10ms_poll','plan027_joined_non_health_worker_error_remains_fatal','h3284_idle')){
+            $cmd='call "'+$vs+'\VC\Auxiliary\Build\vcvars64.bat" && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$features+' '+$filter+' -- --nocapture'
+            cmd.exe /d /s /c $cmd
+            if($LASTEXITCODE -ne 0){throw "Windows original owner targeted unit failed: $filter"}
+          }
