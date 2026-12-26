@@ -76,7 +76,7 @@
     {
       "platform": "Linux x64/ARM64, WinXDP x64, Android x64 native",
       "scope": "Shared Normal FEC expiry code and original receive regression; exact new Auto full business matrix not independently rerun.",
-      "status": "UNIT_PASS",
+      "status": "BUILD_PASS",
       "source_sha": "5df8f4743b7e2fdcb7dcea145cb7db7d019d3632",
       "evidence": "docs/devlog/M0/H3284-FINAL-LINUX-WINDOWS-MEMORY-RESULT.md"
     }
