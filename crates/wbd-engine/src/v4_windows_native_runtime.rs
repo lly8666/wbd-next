@@ -1403,6 +1403,7 @@ fn stage_sources(
      }else{WinWireBudget::from_env(&counters)};
 
      let mut sentinel_worker=if wire_budget.is_none()&&tcp.is_some(){counters.sentinel.as_ref().and_then(|s|sentinel::Worker::start(Arc::clone(s)))}else{None};
+     if counters.sentinel.is_some()&&sentinel_worker.is_none(){eprintln!("H3274_SENTINEL_DISABLED reason=worker_start wire_budget={} tcp={}",wire_budget.is_some(),tcp.is_some());}
      if sentinel_worker.is_some(){if let Some(t)=tcp.as_mut(){t.h3274_enable(m2_clock().0);}}
      let mut ready_scheduler=NativeReadyScheduler::new("normal",cfg.small_strict);
      let trace_source=std::env::var("WBD_M0_ARCH_UDP_TRACE").ok().as_deref()==Some("1");
@@ -2603,11 +2604,16 @@ fn stage_sources(
      let notify=match WakeEvent::new_auto(){Ok(v)=>Arc::new(v),Err(_)=>return BAD_STAGE};
      let mut counter_state=Counters::new(config.initial_rx_seq,config.initial_tx_seq);
      #[cfg(feature="fec2_product_record")]
-     if fixed&&auto_policy.is_none()&&std::env::var_os("WBD_H3274_SENTINEL_GATE").as_deref()==Some(std::ffi::OsStr::new("1"))&&
-         lane.lock().ok().and_then(|e|e.fec2_tx.as_ref().map(|f|f.profile_index()))==Some(6){
-         if let (Some(s),Some(dst))=(split.as_ref(),std::env::var("WBD_H3274_SENTINEL_TARGET").ok().and_then(|v|v.parse::<std::net::Ipv4Addr>().ok())){
-             counter_state.sentinel=sentinel::Shared::new(s.authenticated_lease4(),dst.octets(),config.ifindex);
+     if std::env::var_os("WBD_H3274_SENTINEL_GATE").as_deref()==Some(std::ffi::OsStr::new("1")){
+         let actual_profile=lane.lock().ok().and_then(|e|e.fec2_tx.as_ref().map(|f|f.profile_index()));
+         let target=std::env::var("WBD_H3274_SENTINEL_TARGET").ok().and_then(|v|v.parse::<std::net::Ipv4Addr>().ok());
+         if fixed&&auto_policy.is_none()&&actual_profile==Some(6){
+             if let (Some(s),Some(dst))=(split.as_ref(),target){
+                 counter_state.sentinel=sentinel::Shared::new(s.authenticated_lease4(),dst.octets(),config.ifindex);
+             }
          }
+         eprintln!("H3274_SENTINEL_CONFIG requested=1 fixed={} auto={} profile={:?} split={} target_parsed={} ifindex={} lease_scope={}",
+             fixed,auto_policy.is_some(),actual_profile,split.is_some(),target.is_some(),config.ifindex,counter_state.sentinel.is_some());
      }
      let counters=Arc::new(counter_state);
      #[cfg(feature="winxdp_native_trial")]
