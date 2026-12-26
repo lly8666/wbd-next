@@ -67,6 +67,9 @@ pub const DEFAULT_RECV_BUF_MAX: usize = 16 << 20;
 
 /// Maximum retransmission attempts before declaring the connection dead.
 pub const MAX_RETRIES: u32 = 8;
+/// Established DATA/FIN retries, independent of estimator parity. A shorter
+/// limit than ten would make the negotiated ordinary backoff phase unreachable.
+const REGULAR_RETRIES: u32 = 15;
 /// Zero-window probes a [released](Conn::release) connection sends before
 /// giving up, answered or not (Linux's `tcp_orphan_retries`, 8 by default).
 /// A connection with an application behind it probes a peer that keeps
@@ -3934,15 +3937,18 @@ impl Conn {
     }
 
     fn set_snd_wnd(&mut self, wnd: u32) {
-        let reopened = self.snd_wnd == 0 && wnd != 0 && self.state.is_synchronized();
+        let wnd_phase_changed = (self.snd_wnd == 0) != (wnd == 0) && self.state.is_synchronized();
         self.snd_wnd = wnd;
         self.max_snd_wnd = self.max_snd_wnd.max(wnd);
-        // A live window probe can have backed the timer off to its cap.
-        // Re-enter ordinary DATA/FIN with the latest estimator, not the
-        // probing period. Rearm only an already-armed real RTO; a native
-        // pending head still waits for its actual owner receipt.
-        if reopened && self.rto.clear_backoff() && self.rto_deadline.is_some() {
-            self.start_rto();
+        if wnd_phase_changed {
+            // Probe and ordinary backoff are independent. Keep existing
+            // ordinary no-ACK count unless a cumulative ACK resets it below.
+            // Rearm only an existing real RTO: a native pending head still
+            // waits for its actual owner receipt.
+            let old = self.rto.rto();
+            if wnd == 0 { self.rto.clear_regular_backoff(); }
+            else { self.rto.regular_timeout(self.retries); }
+            if old != self.rto.rto() && self.rto_deadline.is_some() { self.start_rto(); }
         }
     }
 
@@ -4071,6 +4077,7 @@ impl Conn {
         let mut rtt = None;
         if advanced {
             self.retries = 0;
+            self.rto.clear_regular_backoff();
             self.recovery_probe = None;
             self.recovery_early_head = None;
             self.recovery_sack_progress = None;
@@ -4516,6 +4523,7 @@ impl Conn {
         self.frto = Frto::Off;
         self.reno_sacked = 0;
         self.retries = 0;
+        self.rto.clear_regular_backoff();
         true
     }
 
@@ -5918,24 +5926,26 @@ impl Conn {
             }
         } else {
             self.retries += 1;
-            let retry_limit = if self.cfg.linux_parity {
-                match self.state { State::SynSent => 6, State::SynReceived => 5, _ => 15 }
-            } else { MAX_RETRIES };
+            let retry_limit = match self.state {
+                State::SynSent if self.cfg.linux_parity => 6,
+                State::SynReceived if self.cfg.linux_parity => 5,
+                State::SynSent | State::SynReceived => MAX_RETRIES,
+                _ => REGULAR_RETRIES,
+            };
             if self.retries > retry_limit {
                 self.tear_down(State::Closed);
                 return;
             }
         }
         self.stats.timeouts += 1;
-        // H3286: no exponential backoff for ordinary established DATA/FIN
-        // loss. Keep the latest measured and clamped base RTO through the
-        // episode. SYN/SYN-ACK and zero-window probes retain their distinct
-        // original backoff; retry counters and congestion recovery below
-        // are unchanged.
+        // H3286: ten ordinary DATA/FIN timeout intervals at the measured
+        // base, then double the NEXT interval from the tenth timeout up to
+        // 120s. SYN/SYN-ACK and zero-window probes retain their original
+        // independent backoff and limits. Congestion recovery is unchanged.
         if zero_window || matches!(self.state, State::SynSent | State::SynReceived) {
             self.rto.backoff();
         } else {
-            self.rto.clear_backoff();
+            self.rto.regular_timeout(self.retries);
         }
         self.rto.invalidate_timing();
         let synchronized = self.state.is_synchronized();
@@ -7252,34 +7262,51 @@ mod tests {
     }
 
     #[test]
-    fn h3286_regular_data_rto_has_constant_intervals_and_original_retry_limit() {
+    fn h3286_regular_data_rto_ten_base_then_double_and_finite_limit() {
         for parity in [false,true] {
             for reverse in [false,true] {
-                let conf = |l,r| {let mut x=cfg(l,r);x.linux_parity=parity;x};
-                let (client,server)=rtt_pair(conf,41001,Duration::from_millis(100));
-                let mut c=if reverse {server}else{client};
-                let (_,data)=c.write(&[7;100]);
-                assert_eq!(data.len(),1);
-                let seq=parse(&data[0]).seq;
-                let base=c.rto.rto();
-                assert_eq!(c.rto_deadline,Some(test_now()+base));
-                let limit=if parity {15}else{MAX_RETRIES};
-                for n in 1..=limit {
-                    let out=h3286_due(&mut c);
-                    assert!(out.iter().any(|p|parse(p).seq==seq),"attempt {n}");
-                    assert!(!c.is_closed());
-                    assert_eq!(c.rto.rto(),base);
+                for high in [false,true] {
+                    let conf = |l,r| {let mut x=cfg(l,r);x.linux_parity=parity;x};
+                    let (client,server)=rtt_pair(conf,41001,Duration::from_millis(100));
+                    let mut c=if reverse {server}else{client};
+                    if high {
+                        // Controlled valid estimator sample; drive the same
+                        // real Conn deadline path at a base large enough to hit cap.
+                        c.rto=RtoState::new(test_now()).with_linux_parity(parity);
+                        c.rto.sample(Duration::from_secs(10));
+                    }
+                    let (_,data)=c.write(&[7;100]);
+                    assert_eq!(data.len(),1);
+                    let seq=parse(&data[0]).seq;
+                    let base=c.rto.rto();
+                    let cap=Duration::from_secs(120);
                     assert_eq!(c.rto_deadline,Some(test_now()+base));
-                    assert_eq!(c.info().backoff,0);
-                    assert_eq!(c.info().consecutive_timeouts,n);
-                    let count=c.stats.timeouts;
-                    assert!(c.tick().is_empty(),"not due twice at same clock");
-                    assert_eq!(c.stats.timeouts,count);
+                    let mut prev=base;
+                    let mut level=0;
+                    for n in 1..=REGULAR_RETRIES {
+                        // Initial through tenth scheduled interval is base,
+                        // including wait before the tenth physical timeout.
+                        assert_eq!(c.rto_deadline,Some(test_now()+prev));
+                        let out=h3286_due(&mut c);
+                        assert!(out.iter().any(|p|parse(p).seq==seq),"attempt {n}");
+                        assert!(!c.is_closed());
+                        let next=base.saturating_mul(1u32 << n.saturating_sub(9)).min(cap);
+                        if next>prev {level+=1;}
+                        assert_eq!(c.rto.rto(),next);
+                        assert_eq!(c.rto_deadline,Some(test_now()+next));
+                        assert_eq!(c.info().backoff,level);
+                        assert_eq!(c.info().consecutive_timeouts,n);
+                        let count=c.stats.timeouts;
+                        assert!(c.tick().is_empty(),"not due twice at same clock");
+                        assert_eq!(c.stats.timeouts,count);
+                        prev=next;
+                    }
+                    if high {assert_eq!(prev,cap);}
+                    h3286_due(&mut c);
+                    assert!(c.is_closed());
+                    assert_eq!(c.next_deadline(),None);
+                    assert!(c.tick().is_empty());
                 }
-                h3286_due(&mut c);
-                assert!(c.is_closed());
-                assert_eq!(c.next_deadline(),None);
-                assert!(c.tick().is_empty());
             }
         }
     }
@@ -7290,14 +7317,17 @@ mod tests {
         let (_,data)=c.write(&[4;100]);
         assert_eq!(data.len(),1);
         let old=c.rto.rto();
-        h3286_due(&mut c);
+        for _ in 0..10 {h3286_due(&mut c);}
+        assert_eq!(c.rto.rto(),old*2);
         let resent=h3286_due(&mut c);
+        assert_eq!(c.rto.rto(),old*4);
         let mut acks=deliver(&mut peer,&resent);
         acks.extend(delack_expired(&mut peer));
         deliver(&mut c,&acks);
         assert_eq!(c.send_buf.as_ref().unwrap().unacked(),0);
         assert_eq!(c.info().consecutive_timeouts,0);
-        assert_eq!(c.rto.rto(),old,"Karn excludes retransmitted sample");
+        assert_eq!(c.info().backoff,0);
+        assert_eq!(c.rto.rto(),old,"Karn excludes retransmitted sample and ACK clears phase");
         let (_,fresh)=c.write(&[5;100]);
         assert!(!fresh.is_empty());
         advance(Duration::from_millis(160));
@@ -7317,7 +7347,7 @@ mod tests {
     }
 
     #[test]
-    fn h3286_fin_rto_is_constant_and_syn_backoff_is_unchanged() {
+    fn h3286_fin_rto_ten_base_then_double_and_syn_backoff_is_unchanged() {
         freeze();
         let mut c=Conn::new(cfg(41003,80));
         c.connect();
@@ -7332,11 +7362,12 @@ mod tests {
         assert_eq!(fin.len(),1);
         assert!(parse(&fin[0]).has_flag(flags::FIN));
         let base=c.rto.rto();
-        for _ in 0..3 {
+        for n in 1u32..=12 {
             let out=h3286_due(&mut c);
             assert!(out.iter().any(|p|parse(p).has_flag(flags::FIN)));
-            assert_eq!(c.rto_deadline,Some(test_now()+base));
-            assert_eq!(c.rto.rto(),base);
+            let next=base*(1u32<<n.saturating_sub(9));
+            assert_eq!(c.rto_deadline,Some(test_now()+next));
+            assert_eq!(c.rto.rto(),next);
         }
     }
 
