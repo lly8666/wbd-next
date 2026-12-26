@@ -1,0 +1,221 @@
+name: H3226 Android Normal default actual native qualification
+on:
+  push:
+    branches: [experiment/h3226-sparse-udp]
+    paths: [.github/workflows/qa-m0-h3226-android-default-build-test.yml]
+permissions:
+  contents: read
+  actions: read
+env:
+  PRODUCT_SOURCE: ${{ github.sha }}
+jobs:
+  linux-x64-peer:
+    if: contains(github.event.head_commit.message, '[h3226-android-default-candidate]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      WBD_PLAN029_LINUX_EXPECTED_ARCH: x86_64
+      WBD_RUST_TOOLCHAIN: '1.85.1'
+      GOTOOLCHAIN: local
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {ref: '${{ github.sha }}', persist-credentials: false}
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with: {go-version: '1.23.12', cache: false}
+      - name: Exact current Linux native peer
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq iproute2 iptables ethtool iputils-ping autoconf automake libtool make gcc g++ nasm openssl
+          rustup toolchain install 1.85.1 --profile minimal
+          rustc +1.85.1 --test --edition=2021 crates/wbd-engine/src/v4_ingress_fair.rs -o "$RUNNER_TEMP/h3226-fair-tests"
+          "$RUNNER_TEMP/h3226-fair-tests" --nocapture
+          bash tools/m0_plan029_linux_dual_native_build.sh >linux-build.log 2>&1 || { tail -n 150 linux-build.log; exit 1; }
+          (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS)
+          jq -e --arg sha "$GITHUB_SHA" '.source_sha==$sha and .architecture=="x86_64"' linux-plan029-public-bundle/manifest.json
+          tar -cf linux-bundle.tar -C linux-plan029-public-bundle .
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with: {name: h3226-android-default-candidate-linux-x64-peer, path: linux-bundle.tar, if-no-files-found: error, retention-days: 14}
+
+  android:
+    if: contains(github.event.head_commit.message, '[h3226-android-default-candidate]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 34
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64]
+    env:
+      ARCH: ${{ matrix.arch }}
+      LEGACY: a7a82db31fe736ffedee330795a3234d358f1984
+      NDK_VERSION: '27.2.12479018'
+      GOTOOLCHAIN: local
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {ref: '${{ github.sha }}', fetch-depth: 64, persist-credentials: false}
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with: {go-version: '1.23.12', check-latest: false, cache: false}
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
+        with: {distribution: temurin, java-version: '17'}
+      - name: SDK and pinned Go legacy origin
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:?}"
+          "$sdk/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION" 'platforms;android-35' 'build-tools;35.0.0'
+          git init --quiet legacy
+          git -C legacy remote add origin https://github.com/lly8666/wobuzhidao.git
+          git -C legacy fetch --quiet --depth 1 --no-tags origin "$LEGACY"
+          git -C legacy checkout --quiet --detach FETCH_HEAD
+          test "$(git -C legacy rev-parse HEAD)" = "$LEGACY"
+      - name: Unit tests, Android native payload and signed APK
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          sdk="${ANDROID_HOME:?}"
+          mkdir -p "$RUNNER_TEMP/client-java-check"
+          find android/root-app/src -name '*.java' -print0 | xargs -0 javac -encoding UTF-8 -source 8 -target 8 -classpath "$sdk/platforms/android-35/android.jar" -d "$RUNNER_TEMP/client-java-check"
+          case "$ARCH" in
+            amd64) target=x86_64-linux-android;;
+            arm64) target=aarch64-linux-android;;
+          esac
+          if [[ "$ARCH" == amd64 ]]; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq nasm
+            (cd r0/go_overlay/internal/v4productcli/dnsnative && GO111MODULE=off go test -count=1 .)
+            mkdir -p "$RUNNER_TEMP/dns-tests"
+            cp legacy/{go.mod,go.sum} "$RUNNER_TEMP/dns-tests"
+            cp -r r0/go_overlay/internal/v4productcli/{rootjournal,dnsnative} "$RUNNER_TEMP/dns-tests"
+            (cd "$RUNNER_TEMP/dns-tests" && go test -count=1 ./rootjournal)
+          fi
+          rustup toolchain install 1.85.1 --profile minimal
+          rustup target add --toolchain 1.85.1 "$target"
+          WBD_ANDROID_NDK="$sdk/ndk/$NDK_VERSION" WBD_ANDROID_SOURCE_SHA="$GITHUB_SHA"             bash tools/m0_android_root_native_build.sh "$ARCH" legacy payload
+          (cd payload && sha256sum -c SHA256SUMS)
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib, shutil
+          arch=os.environ['ARCH']; src=os.environ['GITHUB_SHA']
+          native=pathlib.Path('payload')
+          original=json.loads((native/'manifest.json').read_text())
+          assert original['source_sha']==src and original['go_arch']==arch
+          isa=original["isa_l"]
+          assert isa["source"]=="c387163fcbca62701d646149564c550c78a4f985" and isa["native_preferred"]
+          assert isa["target"]=={"arm64":"aarch64-linux-android","amd64":"x86_64-linux-android"}[arch]
+          out=pathlib.Path('apk-assets')/f'native-{arch}'
+          out.mkdir(parents=True)
+          artifacts={}
+          for old,new in (('wbd-v4-client',f'wbd-v4-client-{arch}'),('libwbd_engine.so',f'libwbd_engine-{arch}.so')):
+              data=(native/old).read_bytes()
+              digest=hashlib.sha256(data).hexdigest()
+              assert original['sha256'][old]==digest
+              shutil.copyfile(native/old,out/new)
+              artifacts[new]={'sha256':digest,'bytes':len(data)}
+          (out/'SOURCE').write_text(src+'\n')
+          (out/'manifest.json').write_text(json.dumps({'source':src,'go_os':'android',
+            'android_abis':['arm64' if arch=='arm64' else 'x86_64'],'release':False,'artifacts':artifacts}))
+          PY
+          ndk="$sdk/ndk/$NDK_VERSION/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          "$ndk/${target}28-clang" -std=c11 -O2 -Wall -Wextra -Werror -fPIE -pie             -Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384             android/root-app/diagnostic/app_trace.c -o "$RUNNER_TEMP/libwbd_apptrace.so"
+          mkdir dist
+          apk="dist/WBD-Root-0.3216-$ARCH.apk"
+          EXPECTED_SOURCE="$GITHUB_SHA" WBD_ANDROID_APK_MODE=ipv6-cellular-l3-native             WBD_ANDROID_APP_TRACE_BUILD=1 WBD_ANDROID_SYSTEM_DNS_BUILD=1 WBD_ANDROID_ROOT_SYSTEM_BUILD=1 WBD_ANDROID_TETHER_BUILD=26             WBD_ANDROID_ISAL_LICENSE="$PWD/payload/isa-l-LICENSE.txt"             WBD_ANDROID_APP_TRACE_HELPER="$RUNNER_TEMP/libwbd_apptrace.so"             WBD_ANDROID_NATIVE_ASSETS="$PWD/apk-assets" bash android/root-app/ci/build-m0-root-apk.sh "$apk"
+          "$sdk/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$apk" >dist/signature.txt
+          grep -F 'Verified using v3 scheme (APK Signature Scheme v3): true' dist/signature.txt
+          "$sdk/build-tools/35.0.0/aapt2" dump badging "$apk" >dist/badging.txt
+          grep -F "package: name='org.wbdnext.rootclient.h3125rxaux' versionCode='3216' versionName='0.3216'" dist/badging.txt
+          grep -F "minSdkVersion:'28'" dist/badging.txt
+          unzip -t "$apk"
+          unzip -p "$apk" assets/licenses/isa-l-LICENSE.txt | cmp - payload/isa-l-LICENSE.txt
+          "$sdk/build-tools/35.0.0/aapt2" dump resources "$apk" >"$RUNNER_TEMP/client-resources.txt"
+          grep -F 'mipmap/ic_launcher' "$RUNNER_TEMP/client-resources.txt"
+          cp payload/manifest.json dist/source.json
+          (cd dist && sha256sum *.apk > SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: h3226-android-default-candidate-android-${{ matrix.arch }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: h3226-android-default-candidate-android-native-${{ matrix.arch }}
+          path: payload/
+          if-no-files-found: error
+          retention-days: 14
+
+  android-functional:
+    needs: [android, linux-x64-peer]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 28
+    strategy:
+      fail-fast: false
+      matrix: {case: [normal-fixed-reprobe]}
+    env:
+      CASE: ${{ matrix.case }}
+      WBD_H3147_FEC_VERIFY: '1'
+      WBD_H3226_ANDROID_DEFAULT_QUAL: '1'
+      WBD_ANDROID_ARTIFACT_SOURCE: ${{ github.sha }}
+      WBD_H3216_FEC_SETTLE_SECONDS: '35'
+      WBD_ANDROID_OWNER_PKG: org.wbdnext.rootclient.h3125rxaux
+      WBD_ANDROID_FIXTURE_FOREGROUND: '1'
+      WBD_ANDROID_MODE_CASE: normal-switch-drained
+      WBD_ANDROID_REQUIRE_BUDGET_TRANSITION: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {ref: '${{ github.sha }}', fetch-depth: 32, persist-credentials: false}
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
+        with: {distribution: temurin, java-version: '17'}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: h3226-android-default-candidate-android-native-amd64, path: android-root-native}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: h3226-android-default-candidate-linux-x64-peer, path: android-root-peer}
+      - name: Stock Android 16 and immutable signed native bytes
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:?}"
+          "$sdk/cmdline-tools/latest/bin/sdkmanager" --install 'platform-tools' 'emulator' 'platforms;android-35' 'build-tools;35.0.0' 'system-images;android-36;default;x86_64'
+          echo "$sdk/platform-tools" >> "$GITHUB_PATH"
+          test -c /dev/kvm
+          test -c /dev/net/tun
+          if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm; fi
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq iproute2 iptables iputils-ping openssl nftables libpulse0 dnsmasq-base
+          mkdir linux-peer
+          tar -xf android-root-peer/linux-bundle.tar -C linux-peer
+          (cd linux-peer && sha256sum -c SHA256SUMS)
+          (cd android-root-native && sha256sum -c SHA256SUMS)
+          jq -e --arg s "$WBD_ANDROID_ARTIFACT_SOURCE" '.source_sha==$s' linux-peer/manifest.json
+          jq -e --arg s "$WBD_ANDROID_ARTIFACT_SOURCE" '.source_sha==$s' android-root-native/manifest.json
+      - name: Real native Normal Off Fixed Auto through stock API36 Android
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: |
+          set -euo pipefail
+          if [[ "$CASE" == normal4-cli ]];then
+            python3 -u tools/m0_android_root_fixture.py --business normal4 --medium wifi --classic-wifi --android-api 36 --android-native android-root-native --linux-native linux-peer --out result
+          else
+            python3 -u tools/m0_android_root_fixture.py --qualification-group "$CASE" --medium wifi --classic-wifi --android-api 36 --android-native android-root-native --linux-native linux-peer --out result
+          fi
+          python3 - <<'PY'
+          import pathlib
+          clients=list(pathlib.Path("result").rglob("android-root-client.log"))
+          assert clients
+          for c in clients:
+              s=c.with_name("linux-server.log")
+              t=c.read_text()
+              assert "H3221_SPARSE_UDP_ADMISSION_START" in t
+              rows=[l for l in t.splitlines() if "H3221_SPARSE_UDP_ADMISSION_STOP" in l]
+              assert rows and all("map_consistent=true" in l and "invariant_errors=0" in l for l in rows)
+              assert "H3221_SPARSE_UDP_ADMISSION_START" not in s.read_text()
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h3226-android-default-mode-${{ matrix.case }}
+          path: |
+            result/
+          if-no-files-found: warn
+          retention-days: 14
+
+
