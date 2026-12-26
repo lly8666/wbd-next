@@ -299,7 +299,7 @@ impl Owner{
         Ok(enabled)
     }
     pub(crate) fn bulk_pressure_sample_due(&self,now:Instant)->bool{self.bulk_gate.as_ref().is_some_and(|g|g.due(now))}
-    pub(crate) fn bulk_pressure_deadline(&self)->Option<Instant>{self.bulk_gate.as_ref().map(|g|g.deadline())}
+    pub(crate) fn bulk_pressure_deadline(&self)->Option<Instant>{self.bulk_gate.as_ref().and_then(|g|g.deadline())}
     pub(crate) fn bulk_pressure_update(&mut self,now:Instant,sample:BulkPressureInput)->io::Result<()>{
         let changed=self.bulk_gate.as_mut().is_some_and(|g|{let changed=g.observe(now,sample);g.refill(now)||changed});
         if changed{self.refresh_bulk_interests()?;}
@@ -312,7 +312,7 @@ impl Owner{
         for id in ids{self.refresh(id)?;}
         Ok(())
     }
-    fn refill_bulk_pressure(&mut self,now:Instant)->io::Result<()>{
+    pub(crate) fn bulk_pressure_service(&mut self,now:Instant)->io::Result<()>{
         if self.bulk_gate.as_mut().is_some_and(|g|g.refill(now)){self.refresh_bulk_interests()?;}
         Ok(())
     }
@@ -912,7 +912,7 @@ impl Owner{
         self.ready_turn_limited_mode(timers,ready_limit,timer_limit,due_limit,false)
     }
     fn ready_turn_limited_mode(&mut self,timers:bool,ready_limit:usize,timer_limit:usize,due_limit:usize,fenced:bool)->io::Result<ClientOutput>{
-        self.refill_bulk_pressure(Instant::now())?;
+        self.bulk_pressure_service(Instant::now())?;
         let mut events=[Event{events:0,token:0};32];
         let n=unsafe{epoll_wait(self.ep.as_raw_fd(),events.as_mut_ptr(),due_limit as i32,0)};
         if n<0{
@@ -957,7 +957,7 @@ impl Owner{
             let (packets,exhausted)=if let Some(g)=self.bulk_gate.as_mut(){
                 let eligible=f.bulk_origin_eligible();
                 let room=if eligible{g.room(e.origin_pressure)}else{usize::MAX};
-                if eligible&&readable&&room==0{g.blocked();}
+                if eligible&&bits&IN!=0&&room==0{g.blocked();}
                 let mut accepted=0;
                 let packets=f.on_socket_ready_with_origin_room(readable,writable,error,&mut self.scratch,room,&mut accepted)?;
                 let exhausted=g.read(id,&mut e.origin_pressure,accepted,eligible);
