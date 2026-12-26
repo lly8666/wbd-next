@@ -1,0 +1,21 @@
+name: H3233 Linux server ready RX continuation unit
+on:
+  push:
+    branches: [experiment/h3233-server-rx-drain]
+    paths: [.github/workflows/qa-m0-h3233-server-rx-unit.yml]
+permissions:
+  contents: read
+jobs:
+  common-rx:
+    if: contains(github.event.head_commit.message, '[h3233-rx-unit]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {ref: '${{ github.sha }}', persist-credentials: false}
+      - name: Exact source and native RX ready-boundary unit
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          rustup toolchain install 1.85.1 --profile minimal --no-self-update
+          cargo +1.85.1 test --locked -p wbd-engine --lib --features m0_v4_embedded_go,fec2_product_record h3233_ -- --nocapture
