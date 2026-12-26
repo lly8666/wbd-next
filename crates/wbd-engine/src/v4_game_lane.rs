@@ -52,9 +52,6 @@ impl WindowsGameLaneCandidate{
     pub(crate) fn seal_probe(&mut self,idle_ns:u64,wire:&mut [u8])
         ->Result<(u64,usize),Error>{
         if self.probe_pending.is_some(){return Err(Error::Invalid)}
-        // Limit only outgoing Health padding for the Linux cold carrier.
-        let wire_cap=wire.len().min(self.native_tx_record_wire_mtu.unwrap_or(usize::MAX));
-        let wire=&mut wire[..wire_cap];
         let body=encode_authenticated_health_live(idle_ns,None,None,
             wire.len().saturating_sub(31)).map_err(|_|Error::Invalid)?;
         if 14+body.len()>wire.len(){return Err(Error::Invalid)}
@@ -711,6 +708,9 @@ impl GameAdapter{
         if self.stopped{return Err(Error::Stopped)}
         let idx=slot.checked_sub(1).and_then(|v|usize::try_from(v).ok())
             .filter(|&v|v<self.lanes.len()).ok_or(Error::Unauthorized)?;
+        // Limit only outgoing Health padding for the Linux cold carrier.
+        let wire_cap=wire.len().min(self.native_tx_record_wire_mtu.unwrap_or(usize::MAX));
+        let wire=&mut wire[..wire_cap];
         let body=encode_authenticated_health_live(idle_ns,None,None,
             wire.len().saturating_sub(31)).map_err(|_|Error::Invalid)?;
         if 14+body.len()>wire.len(){return Err(Error::Invalid)}
