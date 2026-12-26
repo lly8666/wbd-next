@@ -211,4 +211,4 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
-# H3287 fixture guard exact authorized branch and product source rebind.
+# H3289 fixture-only retry: exact old Win and frozen Linux source, no product change.
