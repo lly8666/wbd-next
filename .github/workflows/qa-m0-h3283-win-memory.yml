@@ -1,4 +1,4 @@
-name: H3283 Windows native same-process three-cycle memory recovery
+name: H3283 Windows native three-cycle memory recovery (existing independent downlink fixture)
 on:
   push:
     branches: [experiment/h3283-win-memory]
