@@ -1396,6 +1396,13 @@ fn stage_sources(
          eprintln!("H3225_UPLINK_RELAY_START rate_mbit={} fixed={} source_gate=relay_only",rate,fixed);
          Some(WinWireBudget{budget:crate::v4_uplink_wire_budget::WireSourceBudget::new(rate,m2_clock().0,total),totals,rate,paused_stages:0,paused_waits:0,limited_stages:0,rotations:0})
      }else{WinWireBudget::from_env(&counters)};
+     #[cfg(feature="fec2_product_record")]
+     let mut h3262_enabled=fixed&&!auto&&relay_rate.is_none()&&wire_budget.is_none()&&tcp.is_some()&&
+         std::env::var_os("WBD_H3262_ADAPTIVE_RELAY").as_deref()==Some(std::ffi::OsStr::new("1"))&&
+         lane.lock().ok().and_then(|e|e.fec2_tx.as_ref().map(|f|f.profile_index()))==Some(6);
+     #[cfg(not(feature="fec2_product_record"))]
+     let mut h3262_enabled=false;
+     if h3262_enabled{tcp.as_mut().unwrap().h3262_enable(m2_clock().0);}
 
      let mut ready_scheduler=NativeReadyScheduler::new("normal",cfg.small_strict);
      let trace_source=std::env::var("WBD_M0_ARCH_UDP_TRACE").ok().as_deref()==Some("1");
@@ -1436,6 +1443,7 @@ fn stage_sources(
      #[cfg(feature="winxdp_tx_trial")]
      let mut frames=();
      loop {
+         if h3262_enabled{tcp.as_mut().unwrap().h3262_refresh(m2_clock().0);}
          if let Some(w)=wire_budget.as_mut(){w.refresh(&counters);}
          if let (Some(q),Some(t),Some(w))=(relay_forecast.as_mut(),tcp.as_mut(),wire_budget.as_ref()){
              q.settle(t.uplink_relay_credit().unwrap_or(0));
@@ -1459,6 +1467,13 @@ fn stage_sources(
                          // restart the budget or reread folded root totals.
                          if let Some(w)=wire_budget.as_mut(){w.refresh(&counters);w.rotate();}
                          cfg=p.cfg;lane=p.lane;counters=p.counters;sack_negotiated=p.sack;last_pure_ack=None;
+                         if h3262_enabled{
+                             #[cfg(feature="fec2_product_record")]
+                             let keep=lane.lock().ok().and_then(|e|e.fec2_tx.as_ref().map(|f|f.profile_index()))==Some(6);
+                             #[cfg(not(feature="fec2_product_record"))]
+                             let keep=false;
+                             tcp.as_mut().unwrap().h3262_rotate(m2_clock().0,keep);h3262_enabled=keep;
+                         }
                          if let Some(w)=wire_budget.as_mut(){w.refresh(&counters);}
                      }
                      progress
