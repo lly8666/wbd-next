@@ -117,18 +117,6 @@ jobs:
           python -m py_compile tools/m0_wl_public_modes_e2e.py tools/m0_wl_public_normal_e2e.py tools/h3285_win_health.py
           if($LASTEXITCODE -ne 0){throw 'fixture syntax'}
           Get-CimInstance Win32_Processor | ConvertTo-Json -Depth 2 | Set-Content runner-cpu.json
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with: {name: WBD-Windows-x64-H3285, path: xdp-build, run-id: '${{ env.PACKAGE_RUN }}', github-token: '${{ github.token }}'}
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with: {name: h3285-linux-x64-peer, path: linux-build, run-id: '${{ env.NATIVE_RUN }}', github-token: '${{ github.token }}'}
-      - name: Exact no-probe Linux artifact
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir linux-product
-          tar -xf linux-build/linux-bundle.tar -C linux-product
-          (cd linux-product && sha256sum -c SHA256SUMS)
-          python -c 'import json,os; d=json.load(open("linux-product/manifest.json")); assert d["source_sha"]==os.environ["PRODUCT_SOURCE"] and d["production_release"] and not d["test_probe_exports"] and d["rust_features"]==["m0_v4_embedded_go","fec2_product_record","native_fec_acceleration"]'
       - name: WSL stage 1 - bounded distro inventory
         id: wsl_inventory
         shell: pwsh
@@ -188,6 +176,33 @@ jobs:
           if($LASTEXITCODE -ne 0){throw 'WSL prerequisites unavailable'}
           & python tools/m0_wl_windows_bounded_cmd.py 120 wsl.exe -d Ubuntu -u root --exec sh -c 'command -v tcpdump && command -v ethtool || (apt-get update -qq && apt-get install -y -qq tcpdump ethtool)'
           if($LASTEXITCODE -ne 0){throw 'H2480 ethtool/tcpdump prerequisites unavailable'}
+      - name: Bounded wait for one exact finished official Windows release
+        shell: pwsh
+        timeout-minutes: 25
+        run: |
+          $ErrorActionPreference='Stop'
+          for($i=0;$i -lt 110;$i++){
+            $jobs=(gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$env:PACKAGE_RUN/jobs" | ConvertFrom-Json).jobs
+            $win=@($jobs|Where-Object {$_.name -eq 'windows-x64'})
+            if($win.Count -eq 1 -and $win[0].status -eq 'completed'){
+              if($win[0].conclusion -ne 'success'){throw 'exact official Windows package build failed'}
+              break
+            }
+            Start-Sleep -Seconds 12
+          }
+          if($win.Count -ne 1 -or $win[0].conclusion -ne 'success'){throw 'bounded exact package wait elapsed'}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: WBD-Windows-x64-H3285, path: xdp-build, run-id: '${{ env.PACKAGE_RUN }}', github-token: '${{ github.token }}'}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: h3285-linux-x64-peer, path: linux-build, run-id: '${{ env.NATIVE_RUN }}', github-token: '${{ github.token }}'}
+      - name: Exact no-probe Linux artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir linux-product
+          tar -xf linux-build/linux-bundle.tar -C linux-product
+          (cd linux-product && sha256sum -c SHA256SUMS)
+          python -c 'import json,os; d=json.load(open("linux-product/manifest.json")); assert d["source_sha"]==os.environ["PRODUCT_SOURCE"] and d["production_release"] and not d["test_probe_exports"] and d["rust_features"]==["m0_v4_embedded_go","fec2_product_record","native_fec_acceleration"]'
       - name: Extract final portable package and run the real bundled installer
         shell: pwsh
         timeout-minutes: 10
