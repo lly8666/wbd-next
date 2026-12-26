@@ -201,10 +201,10 @@ def runner(root,out,sha,mode,strict):
     try:
         for n in labels:
             call(None,"ip","netns","add",ns[n]);created.append(n);call(n,"ip","link","set","lo","up")
-        call("hub","ip","link","add","br","type","bridge");call("hub","ip","link","set","br","up")
+        call("hub","ip","link","add","br-lab","type","bridge");call("hub","ip","link","set","br-lab","up")
         for n in under:
             pair("hub",n,"h"+n,"uplink")
-            call("hub","ip","link","set","h"+n,"master","br")
+            call("hub","ip","link","set","h"+n,"master","br-lab")
             # Keep physical fixture at >=1460; explicit per-lease outer request
             # is the experimental variable, not lossy L2 bridge port oversize.
             call(n,"ip","addr","add",under[n]+"/24","dev","uplink")
@@ -259,7 +259,9 @@ def runner(root,out,sha,mode,strict):
         batch("c-new-generation","abc",("down","up"),False)
         r["all_sessions_ready"]=all(procs[active[n]].poll() is None for n in "abc")
         r["phase"]="complete"
-    except Exception as e:r["errors"].append(repr(e))
+    except Exception as e:
+        r["errors"].append(repr(e))
+        if isinstance(e,sp.CalledProcessError):r["stderr"]=e.stderr;r["stdout"]=e.stdout
     finally:
         for key in list(procs):
             if key.startswith("cap-"):stop(key,True)
