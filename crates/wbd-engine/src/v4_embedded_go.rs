@@ -3306,24 +3306,66 @@ pub extern "C" fn wbd_m0_embedded_go_client_qos_set(handle:u64,priority:u32,sche
     h3288_configure_bulk_pressure(&mut e)
 }
 #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
-fn h3288_sparse_isolation_requested()->bool{
+pub(crate) fn h3288_sparse_isolation_requested()->bool{
     std::env::var_os("WBD_H3288_SPARSE_ISOLATION").map_or(true,|v|v==std::ffi::OsStr::new("1"))
 }
 #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 fn h3288_configure_bulk_pressure(e:&mut Entry)->i32{
-    if !cfg!(target_os="linux")||!e.server_side||!e.qos_small||!h3288_sparse_isolation_requested(){return OK}
+    if !cfg!(any(target_os="linux",target_os="android"))||!e.qos_small||!h3288_sparse_isolation_requested(){return OK}
     if h2836_split_ingress()||
         std::env::var_os("WBD_M0_DUAL_RUST_TCP").as_deref()!=Some(std::ffi::OsStr::new("1"))||
         ["WBD_H3174_SHARDS","WBD_H3180_FLOW_FAIR","WBD_H3218_UPLINK_PRIORITY","WBD_M0_ARCH_L1","WBD_M0_ARCH_L3","WBD_H3239_LOCAL_RELAY_READY","WBD_H3240_TUN_RX_GSO"]
             .iter().any(|key|std::env::var_os(key).as_deref()==Some(std::ffi::OsStr::new("1"))){return OK}
-    let Some(shared)=e.shared_tun.as_mut()else{return OK};
+    h3289_configure_shared_sparse_isolation(e.shared_tun.as_mut())
+}
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+fn h3289_configure_shared_sparse_isolation(shared:Option<&mut SharedTunSession>)->i32{
+    h3289_configure_shared_sparse_requested(shared,h3288_sparse_isolation_requested())
+}
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+fn h3289_configure_shared_sparse_requested(shared:Option<&mut SharedTunSession>,requested:bool)->i32{
+    let Some(shared)=shared else{return OK};
+    // Both Go Normal and authenticated Game group bind may precede the
+    // verified QoS setter. Only cold, unpublished shared owners qualify.
+    if !cfg!(any(target_os="linux",target_os="android"))||!shared.qos_small||!requested{return OK}
     if shared.sender.bulk_pressure_enabled(){return OK}
     if shared.native_tcp.is_some()||shared.publish_pending||!shared.alive.load(Ordering::Acquire){return BAD_STAGE}
     let Some(rx)=shared.receiver.as_ref()else{return BAD_STAGE};
-    match shared.sender.bulk_pressure_cold(rx,ingress_work_meta_pressure_plain,ingress_work_meta_pressure_middle,true){
+    match shared.sender.bulk_pressure_cold(rx,ingress_work_pressure_ip,true){
         Ok(Some((tx,rx)))=>{shared.sender=tx;shared.receiver=Some(rx);OK}
         Ok(None)=>OK,Err(())=>BAD_STAGE,
     }
+}
+#[cfg(all(test,any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+#[test]
+fn h3289_actual_cold_shared_qos_order_and_unpublished_guard(){
+    fn session(sender:WorkTx<OriginalTunIngress>,receiver:WorkRx<OriginalTunIngress>)->SharedTunSession{
+        SharedTunSession{qos_small:false,router:0,generation:1,ip:[10,66,0,2],authenticated_lease:[10,66,0,2],
+            business_mtu:None,alive:Arc::new(AtomicBool::new(true)),sender,receiver:Some(receiver),
+            native_tcp:None,tx_cpu:None,publish_pending:false}
+    }
+    // Normal client bind creates its old Echo/UDP/Middle mailbox first.
+    let (tx,rx)=work_mailbox::channel_with_client_middle_admission(1024,ingress_work_meta_client_middle_echo,32,true,true);
+    let mut normal=session(tx,rx);
+    assert_eq!(h3289_configure_shared_sparse_requested(Some(&mut normal),true),OK);
+    assert!(!normal.sender.bulk_isolation_enabled());
+    normal.qos_small=true;
+    assert_eq!(h3289_configure_shared_sparse_requested(Some(&mut normal),false),OK);
+    assert!(!normal.sender.bulk_isolation_enabled());
+    assert_eq!(h3289_configure_shared_sparse_requested(Some(&mut normal),true),OK);
+    assert!(normal.sender.bulk_isolation_enabled());
+    // Game no-reserve uses existing base capacity and original dual-class
+    // TCP admission. A published/producers-cloned owner cannot be rebuilt.
+    let (tx,rx)=work_mailbox::channel_with_game_tcp_admission(128,ingress_work_meta_game_tcp_admission,0);
+    let mut game=session(tx,rx);game.qos_small=true;
+    let external=game.sender.clone();
+    assert_eq!(h3289_configure_shared_sparse_requested(Some(&mut game),true),BAD_STAGE);
+    drop(external);
+    game.publish_pending=true;
+    assert_eq!(h3289_configure_shared_sparse_requested(Some(&mut game),true),BAD_STAGE);
+    game.publish_pending=false;
+    assert_eq!(h3289_configure_shared_sparse_requested(Some(&mut game),true),OK);
+    assert!(game.sender.bulk_isolation_enabled());
 }
 #[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 #[no_mangle]
@@ -3331,9 +3373,10 @@ pub extern "C" fn wbd_m0_embedded_go_game_group_qos_set(group:u64,priority:u32,s
     let Ok(mut r)=registry().lock()else{return BAD_STAGE};
     let Some(e)=r.game_groups.get_mut(&group)else{return UNKNOWN};
     if e.stopped||e.stopping||e.drivers.is_some()||priority>2||scheduler>1{return INVALID}
+    if let Some(shared)=e.shared_tun.as_ref(){if shared.sender.bulk_pressure_enabled()&&scheduler!=1{return BAD_STAGE}}
     e.qos_priority=priority as u8;e.qos_small=scheduler==1;
     if let Some(shared)=e.shared_tun.as_mut(){shared.qos_small=scheduler==1;}
-    OK
+    h3289_configure_shared_sparse_isolation(e.shared_tun.as_mut())
 }
 // PLAN029 Linux Game startup padding: only the already authenticated
 // original Go TLS group may configure this before the one Rust M4 begins.
@@ -3578,7 +3621,7 @@ pub extern "C" fn wbd_m0_embedded_go_game_group_shared_tun_bind(
         receiver:Some(receiver),native_tcp:None,
         tx_cpu:g.server.then(||router.cpu_pool.reserve_game(lease)),qos_small:g.qos_small,publish_pending:false,
     });
-    OK
+    h3289_configure_shared_sparse_isolation(g.shared_tun.as_mut())
 }
 #[cfg(feature="fec2_product_record")]
 #[no_mangle]
@@ -4739,16 +4782,14 @@ fn ingress_work_meta_middle_admission(p:&OriginalTunIngress)->WorkMeta{
     if let OriginalTunIngress::MiddleTcp(bytes,_)=p{WorkMeta::h3271_middle(bytes)}else{ingress_work_meta(p)}
 }
 #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
-fn ingress_work_meta_pressure_plain(p:&OriginalTunIngress)->WorkMeta{
-    let meta=ingress_work_meta(p);
+fn ingress_work_pressure_ip(p:&OriginalTunIngress)->Option<&[u8]>{
+    // Keep the original metadata function and identity for every role,
+    // including authenticated Middle and Game4 dual-class admission.
     match p{
-        OriginalTunIngress::Shared(p)=>meta.h3288_pressure_meta(p.as_slice()),
-        OriginalTunIngress::Jumbo(p)=>meta.h3288_pressure_meta(p),_=>meta,
+        OriginalTunIngress::Shared(p)=>Some(p.as_slice()),
+        OriginalTunIngress::Jumbo(p)=>Some(p.as_slice()),
+        _=>None,
     }
-}
-#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
-fn ingress_work_meta_pressure_middle(p:&OriginalTunIngress)->WorkMeta{
-    if let OriginalTunIngress::MiddleTcp(bytes,_)=p{WorkMeta::h3271_middle(bytes)}else{ingress_work_meta_pressure_plain(p)}
 }
 #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 fn ingress_work_meta_game_tcp_admission(p:&OriginalTunIngress)->WorkMeta{
@@ -4917,7 +4958,7 @@ impl Drop for NativeTcpLogical{
 }
 #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 impl SharedTunSession{
-    pub(crate) fn attach_native_tcp(&mut self,server:bool,epoch:[u8;16],mtu:u16,carrier:&'static str)
+    pub(crate) fn attach_native_tcp(&mut self,server:bool,epoch:[u8;16],mtu:u16,carrier:&'static str,qos_carrier:&'static str)
         ->Result<Arc<NativeTcpLogical>,i32>{
         let router=shared_tun_reader(self.router)?;
         let existing=router.routes.lock().map_err(|_|BAD_STAGE)?
@@ -4961,8 +5002,8 @@ impl SharedTunSession{
                 state:Mutex::new(Some(NativeTcpRun{owner,ingress,middle_ingress,output:VecDeque::new(),
                     ready:NativeTcpOutput::default(),wakeup:None,deferred:None}))})
         };
-        if cfg!(target_os="linux")&&carrier=="normal"&&server&&self.qos_small{
-            eprintln!("H3288_SPARSE_ISOLATION_START carrier=normal role=server enabled={} generation={} inherited={} witness={}",u8::from(h3288_sparse_isolation_requested()&&logical.sender.bulk_isolation_enabled()),self.generation,inherited,u8::from(logical.sender.bulk_pressure_enabled()));
+        if cfg!(any(target_os="linux",target_os="android"))&&self.qos_small{
+            eprintln!("H3288_SPARSE_ISOLATION_START carrier={} role={} enabled={} generation={} inherited={} witness={}",qos_carrier,if server{"server"}else{"client"},u8::from(h3288_sparse_isolation_requested()&&logical.sender.bulk_isolation_enabled()),self.generation,inherited,u8::from(logical.sender.bulk_pressure_enabled()));
         }
         self.native_tcp=Some(Arc::clone(&logical));
         self.business_mtu=server.then_some(mtu);
@@ -6609,7 +6650,7 @@ pub(crate) fn owner_thread_cpu_ns()->u64{
         .saturating_add(u64::try_from(sample.nanoseconds).unwrap_or(0))
 }
 #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
-fn loop_now()->MonoNs{
+pub(crate) fn loop_now()->MonoNs{
     static START:OnceLock<Instant>=OnceLock::new();
     MonoNs(START.get_or_init(Instant::now).elapsed().as_nanos().min(u64::MAX as u128) as u64)
 }
@@ -10310,7 +10351,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
         let server=e.server_side;
         let Some((_,epoch))=e.owner.normal_firstsend_identity()else{return BAD_STAGE};
         let Some(sh)=e.shared_tun.as_mut()else{return BAD_STAGE};
-        match sh.attach_native_tcp(server,epoch,mtu,"normal"){
+        match sh.attach_native_tcp(server,epoch,mtu,"normal","normal"){
             Ok(tcp)=>(Some(tcp),mtu),Err(e)=>return e,
         }
     }else{(None,0)};
@@ -10800,7 +10841,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
     let diag_ifname=ifname.clone();
     let tx_ifname=ifname;
     let tx_server_side=e.server_side;
-    let tx_sparse_isolation=cfg!(target_os="linux")&&e.server_side&&e.qos_small&&h3288_sparse_isolation_requested()&&native_tcp_logical.as_ref().is_some_and(|l|l.sender.bulk_isolation_enabled());
+    let tx_sparse_isolation=cfg!(any(target_os="linux",target_os="android"))&&e.qos_small&&h3288_sparse_isolation_requested()&&native_tcp_logical.as_ref().is_some_and(|l|l.sender.bulk_isolation_enabled());
     // Explicit experiment only. Auto and non-grade6 Fixed require a
     // separate prospective liability contract; never enable silently.
     #[cfg(feature="fec2_product_record")]
@@ -11015,7 +11056,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                                 if tx_sparse_isolation{
                                     isolation_active=run.ingress.bulk_isolation_set_active(true);
                                     if isolation_active{isolation_sample_at=Some(Instant::now());}
-                                    eprintln!("H3288_SPARSE_ISOLATION_OWNER_START generation={} enabled={}",generation,u8::from(isolation_active));
+                                    eprintln!("H3288_SPARSE_ISOLATION_OWNER_START generation={} enabled={} carrier=normal role={}",generation,u8::from(isolation_active),if tx_server_side{"server"}else{"client"});
                                 }
                                 native_tcp_owner=Some(Box::new(run.owner));
                                 ingress_recv=Some(run.ingress);
@@ -11028,7 +11069,9 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                         }
                     }else{
                         if let Some(owner)=native_tcp_owner.take(){
-                        if isolation_active{if let Some(rx)=ingress_recv.as_ref(){rx.bulk_isolation_set_active(false);}isolation_sample_at=None;isolation_active=false;}
+                        if isolation_active{if let Some(rx)=ingress_recv.as_ref(){rx.bulk_isolation_set_active(false);}
+                            eprintln!("H3288_SPARSE_ISOLATION_OWNER_STOP generation={} carrier=normal role={} reason=handoff",generation,if tx_server_side{"server"}else{"client"});
+                            isolation_sample_at=None;isolation_active=false;}
                         h3197_cache.clear();
                         // Only unsealed local M1 loans are carried over; frozen
                         // records/FEC/repair remain with the retiring carrier.
@@ -12303,7 +12346,8 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
             if h3187_child{eprintln!("H3187_GATES checked={} flags_or_helper={} no_m1_or_jumbo={} child_state={} queued_unknown={} staged_unknown={} eligible={} launched={} sync_fallback={}",h3187_gates[0],h3187_gates[1],h3187_gates[2],h3187_gates[3],h3187_gates[4],h3187_gates[5],h3187_gates[6],h3187_gates[7],h3187_gates[8]);}
             if let Some(logical)=&native_tcp_logical{
                 if let Some(owner)=native_tcp_owner.take(){
-                    if isolation_active{if let Some(rx)=ingress_recv.as_ref(){rx.bulk_isolation_set_active(false);}}
+                    if isolation_active{if let Some(rx)=ingress_recv.as_ref(){rx.bulk_isolation_set_active(false);}
+                        eprintln!("H3288_SPARSE_ISOLATION_OWNER_STOP generation={} carrier=normal role={} reason=stop",generation,if tx_server_side{"server"}else{"client"});}
                     if h3171_failed||owner.parallel_poisoned()||logical.failed(){
                         logical.abort();
                         eprintln!("H3171_ACK_OWNER_ABORT generation={} no_logical_handoff=1",generation);
