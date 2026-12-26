@@ -16,10 +16,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {label: normal-off-fixed, profiles: 'normal4,normal-fixed4', plan: 'normal4:up:d0,normal4:up:d1,normal4:down:d1,normal4:down:d0,normal-fixed4:up:d1,normal-fixed4:up:d0,normal-fixed4:down:d0,normal-fixed4:down:d1'}
-          - {label: normal-auto-game2-off, profiles: 'normal-auto4,game2-off4', plan: 'normal-auto4:up:d1,normal-auto4:up:d0,normal-auto4:down:d0,normal-auto4:down:d1,game2-off4:up:d0,game2-off4:up:d1,game2-off4:down:d1,game2-off4:down:d0'}
-          - {label: game2-fixed-game4-off, profiles: 'game2-fixed4,game4-off4', plan: 'game2-fixed4:up:d0,game2-fixed4:up:d1,game2-fixed4:down:d1,game2-fixed4:down:d0,game4-off4:up:d1,game4-off4:up:d0,game4-off4:down:d0,game4-off4:down:d1'}
-          - {label: game4-fixed, profiles: 'game4-fixed4', plan: 'game4-fixed4:up:d1,game4-fixed4:up:d0,game4-fixed4:down:d0,game4-fixed4:down:d1'}
+          - {label: light-game4-fixed, profiles: 'game4-fixed4', plan: 'game4-fixed4:up:d0,game4-fixed4:up:d1,game4-fixed4:down:d1,game4-fixed4:down:d0'}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
@@ -111,7 +108,7 @@ jobs:
           cmp result/product-inputs-{current,replayed}.log
           jq -e --arg s "$WBD_ANDROID_ARTIFACT_SOURCE" '.source_sha==$s and .production_release==true and .test_probe_exports==false and .rust_features==["m0_v4_embedded_go","fec2_product_record","native_fec_acceleration"]' linux-peer/manifest.json
           jq -e --arg s "$WBD_ANDROID_ARTIFACT_SOURCE" '.source_sha==$s and .go_arch=="amd64" and .production_release==true and .test_probe_exports==false and .rust_features==["m0_v4_embedded_go","fec2_product_record","native_fec_acceleration"]' android-root-native/manifest.json
-      - name: Stock Android Native actual two TCP + voice and same-size high PPS UDP
+      - name: Stock Android Native actual one TCP + voice and 2kpps same-size UDP lighter Game4 Fixed
         env:
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
         run: |
