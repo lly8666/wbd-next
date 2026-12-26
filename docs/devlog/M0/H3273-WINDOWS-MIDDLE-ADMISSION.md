@@ -54,4 +54,22 @@ Same package and peer, fixture c9d44caf, [51903748215](https://github.com/lly866
 
 Both Win pending0, actual XDP published/completed 4485139/4564729, RX drops0; Game FEC pipeline fields source_offered491000/519408, repair_copied604560/636109, pressure_turns21343/25073. Existing Game appearances/lanes complicate byte overhead accounting; no changes to FEC policy. Explicitly no H3274 adaptive start.
 
-**Decision:** candidate unit and real native scope qualified as opt-in, but all three paired direction/mode tests exhibited zero Windows Inbox activation and zero full refusals; no evidence for default Windows Normal or Game H3273. Normal Fixed6 UP has persistent UDP loss; Game4 UP has isolated multi-second short transaction tails despite healthy gateway/UDP. Neither symptom attributable to this particular authenticated Middle FIFO. Other modes/directions, physical NIC/public network not tested. Preserve branch experiment; no default production merge, no additional test matrix, no new build.
+**Decision:** candidate unit and real native scope qualified as opt-in, but all three paired direction/mode tests exhibited zero Windows Inbox activation and zero full refusals; no evidence for default Windows Normal or Game H3273. Normal Fixed6 UP has persistent UDP loss; Game4 UP has isolated multi-second short transaction tails despite healthy gateway/UDP. Neither symptom attributable to this particular authenticated Middle FIFO. Other modes/directions, physical NIC/public network not tested. Preserve branch experiment; no default production merge, no new build.
+
+
+## Final stronger receive-pressure witness: Normal Off DOWN eight flows
+
+User-directed final representative [51904532191](https://github.com/lly8666/wbd-next/actions/runs/51904532191), job160475476853, artifact17894824587, fixture66d6b99c. Same exact package/peer, no new build. True GE0 both qdisc drops0, RTT100ms, no rate cap, eight bulk TCP streams explicit per-role argv and exact independently echoed IDs/hash/EOF. 80 short128/4096 transactions, independent2Mbps UDP, raw gateway ping, adaptive0. Same-runner fresh OFF→ON, full workflow/hard gates SUCCESS.
+
+| Off DOWN8 | OFF | ON |
+|---|---:|---:|
+| short <=2/5/8s out of80 |80/80/80|80/80/80|
+| short P50/P99 ms |234/672|234/531|
+| TCP window Mbps |379.394|386.486|
+| UDP loss |0% (52083/52083)|0% (52083/52083)|
+| Ping success/P99 ms |40/40,125|40/40,125|
+| Win ingress peak/full |1024/222|289/0|
+| H3273 activations/early |disabled|0/0|
+| Windows process avg logical cores (whole session), max1hz% |0.19645,57.590|0.20179,58.202|
+
+Real old Windows FIFO **did hit full capacity** and refused222 in OFF; ON did not reach activation (peak289, scanned0, early0, invariant0 consistenttrue). Thus actual possibility of transient Windows admission pressure established, not an experimental demonstration that H3273 improved it. Variation across independent fresh traffic conditions; do not attribute higher throughput or better P99 to inactive feature. Both original stop pending0, parse errors0, XDP published/completed610965/648260, RX drop0; Linux AF_PACKET socket drops0, H3272 early31309/26260, invariant0 consistenttrue. All four actual candidate ON arms (Normal Fixed6 UP/DOWN, Game4 Fixed6 UP, Normal Off DOWN8) had zero activation. Candidate same-capacity pressure policy is code/unit proven and structurally applicable, but no real active performance evidence yet. No repeated experiments or further matrix requested; keep experimental unless explicit integration decision distinguishes mechanism qualification from measured benefit.
