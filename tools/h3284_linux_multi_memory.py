@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """H3284: actual two leases on one server; A idle/retire cannot reclaim B's busy process."""
-import hashlib,json,os,pathlib,re,secrets,socket,subprocess as sp,sys,tempfile,threading,time,traceback
+import hashlib,json,os,pathlib,re,secrets,socket,subprocess as sp,sys,tempfile,threading,time,traceback,statistics as st
 import h3284_linux_memory as h
 P=pathlib.Path
 HOST=h.HOST
@@ -137,6 +137,7 @@ def runner(root,out,product,binary):
         for p in (ob,ab):p.wait(timeout=B_SECONDS+h.DRAIN_TIMEOUT_S)
         r["B"]=account(out,"origin-b","app-b",B_SECONDS);r["b_actual_done_ns"]=h.now();mark("B-idle-start");time.sleep(B_IDLE);mark("B-idle-end");r["b_idle_end_ns"]=h.now()
         ping=call("b","ping","-n","-c","5","-i","0.2","-w","8","10.66.0.1",timeout=12,check=False);(out/"b-post-idle-ping.log").write_text(ping.stdout+ping.stderr);r["b_post_idle_ping_ok"]=ping.returncode==0 or bool(re.search(r"[1-5] received",ping.stdout))
+        time.sleep(2)
         r["stop"]["b"]=stop("b");mark("B-stop-remote-observe");time.sleep(RETIRE)
         r["b_remote_route_after"]=routes("b");mark("remote-idle-end")
         r["server_same_pid"]=h.proc_stat(f"/proc/{server.pid}/stat").get("starttime")==r["server_starttime"]
@@ -168,8 +169,21 @@ def runner(root,out,product,binary):
             udp=[sum(b["udp"][d]["rx_bins"][i] for d in ("up","down")) for i in range(B_SECONDS)]
             windows=[dict(start=i,bytes=sum(bins[i:min(hi,i+5)]),udp=sum(udp[i:min(hi,i+5)])) for i in range(lo,hi,5)]
             r["b_overlap_witness"]=dict(start_second=lo,end_second=hi,windows=windows,positive=bool(windows) and all(w["bytes"]>0 and w["udp"]>0 for w in windows))
-        r["native_m4"]={k:[l for l in log(k).splitlines() if "WBD_M0_TCP_M4_CLOCK" in l or "WBD_M0_WORK_CREDIT_STOP" in l or "H3284_MEMORY_RECLAIM" in l] for k in ("server","a","b")}
-        r["qualification"]=r.get("phase")=="complete" and not r["errors"] and all(all(f["exact"] for f in r[n]["flows"]) and all(q["offer_qualified"] for q in r[n]["udp"].values()) for n in ("A","B")) and r.get("b_running_at_a_retire") and r.get("b_overlap_witness",{}).get("positive") and not r.get("a_remote_route_after") and not r.get("b_remote_route_after") and r.get("b_route_during_a_retire")==r.get("owned_routes",{}).get("b") and not r.get("server_reclaim_during_b_load") and len(r.get("server_reclaim_during_b_idle",[]))==1 and r.get("server_same_pid") and r.get("b_post_idle_ping_ok") and len(r["tun_removed"])==3 and all(r["tun_removed"].values()) and len(r["cleanup"])==5 and all(r["cleanup"].values()) and len(r["stop"])==3 and all(v==0 for v in r["stop"].values())
+        samples=[json.loads(l) for l in h.read(out/"samples.jsonl").splitlines()]
+        def med(rows):return {k:round(st.median(p["smaps"].get(k,0) for p in rows)/1024,3) for k in ("Rss","Pss","Anonymous")} if rows else None
+        r["server_reclaim_independent"]=[]
+        for e in r.get("server_reclaim_during_b_idle",[]):
+            t=e["monotonic_ns"];pre=[];post=[]
+            for q in samples:
+                p=q.get("process",{}).get("server")
+                if not p or not p.get("smaps",{}).get("Rss"):continue
+                if t-6_000_000_000<=q["monotonic_ns"]<=t-850_000_000:pre.append(p)
+                if t+850_000_000<=q["monotonic_ns"]<=t+6_000_000_000:post.append(p)
+            x,y=med(pre),med(post);r["server_reclaim_independent"].append(dict(event=e,before=x,after=y,drop_mib={k:round(x[k]-y[k],3) for k in x} if x and y else None))
+        r["sample_counts"]={role:sum(bool(q.get("process",{}).get(role)) for q in samples) for role in ("server","a","b")}
+        r["sample_qualification"]=r["sample_counts"]["server"]>=350 and r["sample_counts"]["a"]>=80 and r["sample_counts"]["b"]>=300
+        r["native_m4"]={k:[l for l in log(k).splitlines() if "WBD_M0_TCP_M4_CLOCK" in l or "WBD_M0_WORK_CREDIT_STOP" in l or "H3284_MEMORY_RECLAIM" in l or "H3284_FEC_IDLE_STOP" in l] for k in ("server","a","b")}
+        r["qualification"]=r["sample_qualification"] and r.get("phase")=="complete" and not r["errors"] and all(all(f["exact"] for f in r[n]["flows"]) and all(q["offer_qualified"] for q in r[n]["udp"].values()) for n in ("A","B")) and r.get("b_running_at_a_retire") and r.get("b_overlap_witness",{}).get("positive") and not r.get("a_remote_route_after") and not r.get("b_remote_route_after") and r.get("b_route_during_a_retire")==r.get("owned_routes",{}).get("b") and not r.get("server_reclaim_during_b_load") and len(r.get("server_reclaim_during_b_idle",[]))==1 and r.get("server_same_pid") and r.get("b_post_idle_ping_ok") and len(r["tun_removed"])==3 and all(r["tun_removed"].values()) and len(r["cleanup"])==5 and all(r["cleanup"].values()) and len(r["stop"])==3 and all(v==0 for v in r["stop"].values())
         h.save(out/"receipt.json",r)
         print("H3284_MULTI_RESULT",json.dumps({k:v for k,v in r.items() if k not in ("A","B","native_m4","b_overlap_witness")}),flush=True)
     return 0 if r["qualification"] else 1
