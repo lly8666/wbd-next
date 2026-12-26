@@ -100,6 +100,22 @@ const DIRECT_RETURN_QUANTUM:usize=RX_WAKE_BATCH;
  // Rust HealthClock only: never coalesce authenticated dead with BAD_STAGE=3.
  const AUTHENTICATED_PEER_DEAD:i32=6;
 
+// Local accepted old-generation retirement and peer-authenticated
+// retirement are terminal even if a new authentic RX races afterward.
+fn log_health_terminal(m:&WindowsOriginalM2,now:u64)->i32{
+    let cause=if m.health.peer_retired(){"authenticated_peer_retire"}
+        else if m.retire_notice_sent{"local_retire_accepted"}
+        else{"no_authenticated_inbound_90s"};
+    let last_auth_age=m.health.last_authenticated_age_ns(now)
+        .map(|ns|(ns/1_000_000).to_string()).unwrap_or_else(||"never".into());
+    eprintln!("WBD_WINDOWS_RUST_NATIVE_HEALTH_TIMEOUT cause={} last_authenticated_rx_age_ms={} attached_age_ms={} local_business_age_ms={} peer_retired={} retire_notice_sent={} retire_notice_attempts={} source=rust_aead_unique_pn_health_clock",
+        cause,last_auth_age,m.health.attached_age_ns(now)/1_000_000,
+        m.health.local_business_age_ns(now)/1_000_000,u8::from(m.health.peer_retired()),
+        u8::from(m.retire_notice_sent),m.retire_notice_attempts);
+    AUTHENTICATED_PEER_DEAD
+}
+
+
  // This diagnostic is compiled out of ordinary Windows production
  // builds. At most 1/64 owner-lock attempts per direction reads a clock.
  #[derive(Clone,Copy)]
@@ -1138,11 +1154,16 @@ fn stage_sources(
  fn send_feedback_control(
      cfg:&NormalConfig,lane:&Arc<Mutex<Entry>>,
      npf:&mut NativeTx,counters:&Counters,ip_id:&mut u16,
- )->Result<Option<bool>,i32>{
+ )->Result<Option<(bool,bool)>,i32>{
      let mut wire=[0u8;MAX_IPV4];
      let ack=counters.ack.load(Ordering::Acquire);
-     let feedback={
+     let (feedback,actual_retire)={
          let mut e=lock_owner(lane,counters,LockDirection::Tx)?;
+         if let Some(m)=e.m2.as_ref(){
+             if m.health.peer_retired()||m.retire_notice_sent{
+                 return Err(log_health_terminal(m,m2_clock().0));
+             }
+         }
          // A newer unique authenticated RX may have refreshed the clock
          // since the original due decision. Do not seal an obsolete retire.
          if let Some(m)=e.m2.as_mut(){
@@ -1150,7 +1171,8 @@ fn stage_sources(
                  m.retire_notice_due=false;m.retire_notice_attempts=0;
              }
          }
-         m2_next_feedback_entry(&mut e,cfg.epoch,cfg.luid,cfg.ifindex,&mut wire)?
+         let packet=m2_next_feedback_entry(&mut e,cfg.epoch,cfg.luid,cfg.ifindex,&mut wire)?;
+         (packet,e.m2.as_ref().is_some_and(|m|m.retire_notice_inflight))
      };
      if let Some((used,seq,pn))=feedback{
          let mut frame=[0u8;MAX_LINK];
@@ -1168,7 +1190,7 @@ fn stage_sources(
          m2_finish_feedback_entry(&mut e,cfg.epoch,cfg.luid,cfg.ifindex,
              pn,u32::from(accepted))?;
          if outcome.error.is_some()||native_tx_failed(npf){return Err(BAD_STAGE)}
-         return Ok(Some(accepted))
+         return Ok(Some((accepted,actual_retire)))
      }
      Ok(None)
  }
@@ -1177,7 +1199,13 @@ fn stage_sources(
      npf:&mut NativeTx,counters:&Counters,ip_id:&mut u16,
  )->Result<bool,i32>{
      if !native_control_credit(npf)?{return Ok(false)}
-     if send_feedback_control(cfg,lane,npf,counters,ip_id)?.is_some(){return Ok(true)}
+     if let Some((accepted,retire))=send_feedback_control(cfg,lane,npf,counters,ip_id)?{
+         if accepted&&retire{
+             let e=lock_owner(lane,counters,LockDirection::Tx)?;
+             return Err(log_health_terminal(e.m2.as_ref().ok_or(BAD_STAGE)?,m2_clock().0))
+         }
+         return Ok(true)
+     }
      let mut wire=[0u8;MAX_IPV4];
      let ack=counters.ack.load(Ordering::Acquire);
      let repair={
@@ -1529,7 +1557,7 @@ fn stage_sources(
                  #[cfg(feature="fec2_product_record")]
                  if let Some(rx)=e.fec2_rx.as_mut(){rx.maintain_idle(MonoNs(now));}
                  let m=e.m2.as_mut().ok_or(BAD_STAGE)?;
-                 if m.health.unhealthy(now){
+                 if m.health.unhealthy(now)||m.retire_notice_sent{
                      // At the dead boundary, service the already-budgeted
                      // extra ready RX batch once before committing local
                      // retire. A verified peer retire itself is terminal.
@@ -1544,23 +1572,7 @@ fn stage_sources(
                      }
                      if m.health.peer_retired() || m.retire_notice_sent ||
                          m.retire_notice_attempts>=3{
-                         // This line executes only at real owned terminal
-                         // transition. Do not emit per packet/tick, infer
-                         // network loss or change dead90/reset semantics.
-                         let cause=if m.health.peer_retired(){
-                             "authenticated_peer_retire"
-                         }else{
-                             "no_authenticated_inbound_90s"
-                         };
-                         let last_auth_age=m.health.last_authenticated_age_ns(now)
-                             .map(|ns|(ns/1_000_000).to_string())
-                             .unwrap_or_else(||"never".into());
-                         eprintln!("WBD_WINDOWS_RUST_NATIVE_HEALTH_TIMEOUT cause={} last_authenticated_rx_age_ms={} attached_age_ms={} local_business_age_ms={} peer_retired={} retire_notice_sent={} retire_notice_attempts={} source=rust_aead_unique_pn_health_clock",
-                             cause,last_auth_age,m.health.attached_age_ns(now)/1_000_000,
-                             m.health.local_business_age_ns(now)/1_000_000,
-                             u8::from(m.health.peer_retired()),u8::from(m.retire_notice_sent),
-                             m.retire_notice_attempts);
-                         return Err(AUTHENTICATED_PEER_DEAD)
+                         return Err(log_health_terminal(m,now))
                      }
                      m.retire_notice_due=true;
                  }else if m.retire_notice_due&&!m.retire_notice_sent{
@@ -1574,14 +1586,18 @@ fn stage_sources(
              // no repair fallback, and no seal/PN before real credit.
              let mut early_control=false;
              if priority_due{
-                 let outcome=if native_control_credit(&mut npf)?{
+                 let (outcome,actual_retire)=if native_control_credit(&mut npf)?{
                      match send_feedback_control(&cfg,&lane,&mut npf,&counters,&mut ip_id)?{
-                         Some(true)=>{early_control=true;PriorityOutcome::Accepted},
-                         Some(false)=>{early_control=true;PriorityOutcome::NotAccepted},
-                         None=>PriorityOutcome::NoFeedback,
+                         Some((true,retire))=>{early_control=true;(PriorityOutcome::Accepted,retire)},
+                         Some((false,retire))=>{early_control=true;(PriorityOutcome::NotAccepted,retire)},
+                         None=>(PriorityOutcome::NoFeedback,priority_retire),
                      }
-                 }else{PriorityOutcome::NoCredit};
-                 health_priority.observe(priority_now,priority_retire,outcome);
+                 }else{(PriorityOutcome::NoCredit,priority_retire)};
+                 health_priority.observe(priority_now,actual_retire,outcome);
+                 if outcome==PriorityOutcome::Accepted&&actual_retire{
+                     let e=lock_owner(&lane,&counters,LockDirection::Tx)?;
+                     return Err(log_health_terminal(e.m2.as_ref().ok_or(BAD_STAGE)?,m2_clock().0))
+                 }
              }else{health_priority.not_due(priority_now);}
              // One bounded COLD command per original authenticated TX
              // turn. No per-DATA Go call, 2nd Wintun, OS timer or lock.
@@ -1851,7 +1867,7 @@ fn stage_sources(
                       // or the unchanged authenticated 90s peer deadline.
                       // A lost completion notification only delays the next
                       // real credit read by 100ms while truly zero credit.
-                      if m.health.unhealthy(now.0){return Err(AUTHENTICATED_PEER_DEAD)}
+                      if m.health.unhealthy(now.0)||m.retire_notice_sent{return Err(log_health_terminal(m,now.0))}
                       let age=m.health.last_authenticated_age_ns(now.0)
                           .unwrap_or_else(||m.health.attached_age_ns(now.0));
                       let dead=m.health.policy().dead_ns().saturating_sub(age);
