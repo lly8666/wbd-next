@@ -181,7 +181,7 @@ def run(root,out,server_cmd,unix,w,s):
                 time.sleep(.5)
             write(out/"h3285-health-events.json",events)
             assert p.returncode==l.returncode==0,(p.returncode,l.returncode)
-            ping.wait(timeout=15)
+            ping.wait(timeout=130)
         if shape=="weak":netem("snapshot")
         a,b=read_tail(wp),read_tail(lp)
         exact=[x["bytes"]==y["bytes"]>0 and x["sha256"]==y["sha256"] and x["eof"] and y["eof"] for x,y in zip(a["tcp"],b["tcp"])]
@@ -199,12 +199,12 @@ def run(root,out,server_cmd,unix,w,s):
     finally:
         for child in (l,p,ping):
             if child is not None and child.poll() is None:child.terminate();child.wait(timeout=5)
-        if shape=="weak":
-            try:netem("cleanup")
-            finally:finish.touch()
-        finish.touch();stop.set();wm.join(5);host.join(5)
-        try:lmon.wait(timeout=10)
-        except sp.TimeoutExpired:lmon.kill();lmon.wait()
+        try:
+            if shape=="weak":netem("cleanup")
+        finally:
+            finish.touch();stop.set();wm.join(5);host.join(5)
+            try:lmon.wait(timeout=10)
+            except sp.TimeoutExpired:lmon.kill();lmon.wait()
 if __name__=="__main__":
     if sys.argv[1]=="peer":peer(sys.argv[2],*[Path(x) for x in sys.argv[3:6]],int(sys.argv[6]))
     elif sys.argv[1]=="sample":linux_sample(int(sys.argv[2]),*[Path(x) for x in sys.argv[3:]])
