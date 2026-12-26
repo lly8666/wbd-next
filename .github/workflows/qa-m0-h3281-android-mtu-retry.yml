@@ -1,0 +1,85 @@
+name: H3281 exact four-platform MTU repair native build
+# Frozen Game4 AVD-only retry: original adb root closed before business. No build.
+on:
+  push:
+    branches: [experiment/h3281-mixed-mtu-candidate]
+    paths: [.github/workflows/qa-m0-h3281-android-mtu-retry.yml]
+permissions:
+  contents: read
+  actions: read
+env:
+  PRODUCT_SOURCE: 8e50ea34ecb814081940699e2db336f30029e3bd
+jobs:
+  android-real-mtu:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 38
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {case: game4, profiles: 'game4-off4 game4-fixed4'}
+    env:
+      PROFILES: ${{ matrix.profiles }}
+      WBD_H3281_ANDROID_MTU: '1'
+      WBD_ANDROID_ARTIFACT_SOURCE: 8e50ea34ecb814081940699e2db336f30029e3bd
+      WBD_ANDROID_FIXTURE_FOREGROUND: '1'
+      WBD_H3216_FEC_SETTLE_SECONDS: '35'
+      WBD_ANDROID_OWNER_PKG: org.wbdnext.rootclient.h3125rxaux
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {ref: '${{ env.PRODUCT_SOURCE }}', persist-credentials: false}
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
+        with: {distribution: temurin, java-version: '17'}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: h3281-android-x64, path: android-root-native, run-id: '51922619231', github-token: '${{ github.token }}'}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: h3281-linux-x64-peer, path: android-root-peer, run-id: '51922619231', github-token: '${{ github.token }}'}
+      - name: Stock Android 16 and exact native payload
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$PRODUCT_SOURCE"
+          sdk="${ANDROID_HOME:?}"
+          "$sdk/cmdline-tools/latest/bin/sdkmanager" --install 'platform-tools' 'emulator' 'platforms;android-35' 'build-tools;35.0.0' 'system-images;android-36;default;x86_64'
+          echo "$sdk/platform-tools" >> "$GITHUB_PATH"
+          test -c /dev/kvm
+          test -c /dev/net/tun
+          if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm; fi
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq iproute2 iptables iputils-ping openssl nftables libpulse0 dnsmasq-base tcpdump
+          mkdir linux-peer
+          tar -xf android-root-peer/linux-bundle.tar -C linux-peer
+          (cd linux-peer && sha256sum -c SHA256SUMS)
+          (cd android-root-native && sha256sum -c SHA256SUMS)
+          jq -e --arg s "$PRODUCT_SOURCE" '.source_sha==$s' linux-peer/manifest.json
+          jq -e --arg s "$PRODUCT_SOURCE" '.source_sha==$s' android-root-native/manifest.json
+      - name: Ordinary Android app downlink IPv4 fragments and Linux-origin DF1 PMTU with native TCP and Stop
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: |
+          set -euo pipefail
+          export GITHUB_SHA="$PRODUCT_SOURCE"
+          test "$(git rev-parse HEAD)" = "$PRODUCT_SOURCE"
+          python3 -m py_compile tools/m0_android_root_business.py tools/m0_android_root_fixture.py
+          args=()
+          for p in $PROFILES; do args+=(--business "$p"); done
+          python3 -u tools/m0_android_root_fixture.py "${args[@]}" --medium wifi --classic-wifi --android-api 36 --android-native android-root-native --linux-native linux-peer --out result
+          python3 - <<'PY'
+          import json,os,pathlib
+          j=json.loads(pathlib.Path("result/result.json").read_text())
+          assert j["status"]=="PASS_SCOPED" and j["source_sha"]==os.environ["PRODUCT_SOURCE"]
+          for p in os.environ["PROFILES"].split():
+              v=j["direct_cli_business"][p]
+              assert v["live_tun_mtu"]["android"]<v["live_tun_mtu"]["linux"]
+              app=v["tcp_udp"]["android"]; origin=v["tcp_udp"]["origin"]; mtu=v["inner_mtu"]
+              assert origin["h3281_fragment_down"] is True and origin["h3281_origin_ptb"]["next_hop_mtu"]==mtu
+              assert app["h3281_udp_down_sizes"]==f"47,512,{mtu-27},1472"
+              assert app["udp_down"]==origin["udp_down"] and app["tcp_eof"]=="true"
+              assert v["stop"]["owned_tuns_removed"] is True
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h3281-android-actual-${{ matrix.case }}-frozen-retry
+          path: result/
+          if-no-files-found: warn
+          retention-days: 14
