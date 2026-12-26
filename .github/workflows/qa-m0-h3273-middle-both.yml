@@ -31,7 +31,7 @@ jobs:
           rustup toolchain install 1.85.1 --profile minimal
           rustc +1.85.1 --test --edition=2021 crates/wbd-engine/src/v4_ingress_fair.rs -o "$RUNNER_TEMP/h3273-fair-tests"
           "$RUNNER_TEMP/h3273-fair-tests" --nocapture
-          bash tools/m0_plan029_linux_dual_native_build.sh >linux-build.log 2>&1 || { tail -n 150 linux-build.log; exit 1; }
+          GITHUB_SHA="$PRODUCT_SOURCE" bash tools/m0_plan029_linux_dual_native_build.sh >linux-build.log 2>&1 || { tail -n 150 linux-build.log; exit 1; }
           (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS)
           jq -e --arg sha "$PRODUCT_SOURCE" '.source_sha==$sha and .architecture=="x86_64"' linux-plan029-public-bundle/manifest.json
           tar -cf linux-bundle.tar -C linux-plan029-public-bundle .
@@ -60,7 +60,7 @@ jobs:
           rustup toolchain install 1.85.1 --profile minimal
           rustc +1.85.1 --test --edition=2021 crates/wbd-engine/src/v4_ingress_fair.rs -o "$RUNNER_TEMP/h3273-fair-tests"
           "$RUNNER_TEMP/h3273-fair-tests" --nocapture
-          bash tools/m0_plan029_linux_dual_native_build.sh >linux-build.log 2>&1 || { tail -n 150 linux-build.log; exit 1; }
+          GITHUB_SHA="$PRODUCT_SOURCE" bash tools/m0_plan029_linux_dual_native_build.sh >linux-build.log 2>&1 || { tail -n 150 linux-build.log; exit 1; }
           (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS)
           jq -e --arg sha "$PRODUCT_SOURCE" '.source_sha==$sha and .architecture=="aarch64"' linux-plan029-public-bundle/manifest.json
           tar -cf linux-bundle.tar -C linux-plan029-public-bundle .
