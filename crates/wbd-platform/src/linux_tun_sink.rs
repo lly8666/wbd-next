@@ -5,7 +5,7 @@
 #![cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 use std::io;
 use std::net::UdpSocket;
-use std::os::fd::{AsRawFd,OwnedFd};
+use std::os::fd::{AsRawFd,FromRawFd,OwnedFd};
 use std::sync::atomic::{AtomicBool,Ordering};
 use std::sync::Mutex;
 use crate::r1::{BorrowFence,BorrowError,StopResult};
@@ -14,6 +14,20 @@ use std::time::Instant;
 const TUNGETIFF:usize=0x800454d2;
 const SIOCGIFADDR:usize=0x8915; // Linux socket ioctl, cold only
 const AF_INET:u16=2;
+// Linux/Android x86_64 and aarch64 socket ABI.
+const SOCK_RAW:i32=3;
+const SOCK_CLOEXEC:i32=0x80000;
+const SOCK_NONBLOCK:i32=0x800;
+const IPPROTO_ICMP:i32=1;
+const MSG_DONTWAIT:i32=0x40;
+#[repr(C)]
+struct PmtuSockAddr4{family:u16,port:u16,addr:[u8;4],zero:[u8;8]}
+impl PmtuSockAddr4{
+    fn new(addr:[u8;4])->Self{Self{family:AF_INET,port:0,addr,zero:[0;8]}}
+}
+fn pmtu_kernel_error()->TunError{
+    TunError::Kernel(io::Error::last_os_error().raw_os_error().unwrap_or(5))
+}
 const IFF_TUN:i16=0x0001;
 const IFF_NO_PI:i16=0x1000;
 const IFF_VNET_HDR:i16=0x4000;
@@ -45,6 +59,9 @@ unsafe extern "C" {
     fn writev(fd:i32,iov:*const IoVec,count:i32)->isize;
     fn poll(fds:*mut PollFd,nfds:usize,timeout:i32)->i32;
     fn fcntl(fd:i32,cmd:i32,...)->i32;
+    fn socket(domain:i32,kind:i32,protocol:i32)->i32;
+    fn bind(fd:i32,addr:*const PmtuSockAddr4,len:u32)->i32;
+    fn sendto(fd:i32,ptr:*const std::ffi::c_void,len:usize,flags:i32,addr:*const PmtuSockAddr4,addrlen:u32)->isize;
 }
 #[derive(Debug,Clone,Copy,PartialEq,Eq)]
 pub enum TunError {
@@ -153,15 +170,42 @@ impl ScopedTunSink {
     /// Local RFC1191 feedback for one DF1 packet consumed from THIS genuine
     /// TUN owner. Input is untrusted TUN egress; the pure builder forbids
     /// malformed/header-error/error-to-error/multicast/nonfirst-fragment.
-    /// Reuses the original serialized kernel fd; does not authenticate
-    /// remote ciphertext or create a second packet pump.
+    /// The generated message originates here, not at a remote tunnel peer:
+    /// route it through normal kernel IPv4 OUTPUT. Injecting a local source
+    /// into TUN ingress fails Linux source validation (accept_local=0).
+    /// No spoofed IP header, sysctl changes or alternate data packet pump.
     pub fn write_owned_local_pmtu_icmp(&self,generation:u32,original:&[u8],
         router_ip:[u8;4],mtu:u16)->Result<usize,TunError>{
+        if generation!=self.generation{return Err(TunError::InvalidScope)}
+        if !self.started.load(Ordering::Acquire){return Err(TunError::Stopped)}
         let message=crate::ipv4_fragment::icmp_fragmentation_needed(
             original,router_ip,mtu).map_err(|_|TunError::InvalidPacket)?;
-        // The existing scoped TUN writer is a kernel submission primitive,
-        // not a claim that this locally built ICMP was authenticated remotely.
-        self.write_authenticated_ipv4(generation,&message)
+        let _loan=self.fence.try_enter_ready().map_err(|e|match e{
+            BorrowError::Stopping=>TunError::Stopped,
+            BorrowError::TooManyLoans=>TunError::TooLarge,
+        })?;
+        // Existing Normal/Game callers charge their bounded 20/s slow-path
+        // credit even on failure. Re-read current owned TUN IP here: neither
+        // an old source after reconfigure nor an arbitrary caller IP may bind.
+        if self.owned_local_ipv4()?!=router_ip{return Err(TunError::InvalidScope)}
+        let fd=unsafe{socket(i32::from(AF_INET),SOCK_RAW|SOCK_NONBLOCK|SOCK_CLOEXEC,IPPROTO_ICMP)};
+        if fd<0{return Err(pmtu_kernel_error())}
+        let fd=unsafe{OwnedFd::from_raw_fd(fd)};
+        let local=PmtuSockAddr4::new(router_ip);
+        let destination=PmtuSockAddr4::new([message[16],message[17],message[18],message[19]]);
+        const ADDRLEN:u32=std::mem::size_of::<PmtuSockAddr4>() as u32;
+        // Bind only the trusted local address, not the TUN output device:
+        // ordinary Linux routing must deliver the response to original src.
+        if unsafe{bind(fd.as_raw_fd(),&local,ADDRLEN)}<0{return Err(pmtu_kernel_error())}
+        // RAW IPPROTO_ICMP without IP_HDRINCL: kernel authors the IP header.
+        // Preserve exact validated ICMP quote and checksum, one nonblocking
+        // send, no retry on uncertain completion. Success = kernel accepted,
+        // never a claim of remote application receipt.
+        let body=&message[20..];
+        let n=unsafe{sendto(fd.as_raw_fd(),body.as_ptr().cast(),body.len(),MSG_DONTWAIT,&destination,ADDRLEN)};
+        if n<0{return Err(pmtu_kernel_error())}
+        if n as usize!=body.len(){return Err(TunError::ShortWrite)}
+        Ok(message.len())
     }
     /// Poll-only while the owning generation is alive.
     pub fn readiness_fd(&self)->i32{self.fd.as_raw_fd()}
@@ -258,6 +302,36 @@ mod tests {
     use super::*;
     use std::os::fd::FromRawFd;
     unsafe extern "C" {fn dup(fd:i32)->i32;}
+    #[test]
+    #[ignore="requires isolated real TUN and routed IPv4 origin"]
+    fn h3282_real_local_pmtu_output(){
+        let fd=std::fs::OpenOptions::new().read(true).write(true).open("/dev/net/tun").unwrap();
+        let name="wbdpmtu0";
+        let mut ifreq=[0u8;40];
+        ifreq[..name.len()].copy_from_slice(name.as_bytes());
+        ifreq[16..18].copy_from_slice(&(IFF_TUN|IFF_NO_PI).to_ne_bytes());
+        assert_eq!(unsafe{ioctl(fd.as_raw_fd(),0x400454ca as _,ifreq.as_mut_ptr())},0);
+        let tun=ScopedTunSink::from_owned_fd(fd.into(),7,name).unwrap();
+        let router=tun.owned_local_ipv4().unwrap();
+        assert_eq!(router,[10,66,0,1]);
+        eprintln!("H3282_TUN_READY");
+        let mut p=[0u8;2048];
+        for dst in 2..=5{
+            let n=tun.read_ipv4_into(7,&mut p).unwrap();
+            assert_eq!(&p[12..20],&[10,90,0,2,10,66,0,dst]);
+            assert_eq!(p[9],17);
+            assert_eq!(n,1347);
+            assert_eq!(tun.write_owned_local_pmtu_icmp(8,&p[..n],router,1195),Err(TunError::InvalidScope));
+            assert_eq!(tun.write_owned_local_pmtu_icmp(7,&p[..n],[10,66,0,2],1195),Err(TunError::InvalidScope));
+            assert_eq!(tun.write_owned_local_pmtu_icmp(7,&p[..n],router,1195).unwrap(),56);
+            let n=tun.read_ipv4_into(7,&mut p).unwrap();
+            assert_eq!(n,1195);
+            assert_eq!(&p[12..20],&[10,90,0,2,10,66,0,dst]);
+            eprintln!("H3282_TUN_CONSUMED_NEXT destination={} mtu={n}",dst);
+        }
+        tun.begin_stop();
+        assert_eq!(tun.write_owned_local_pmtu_icmp(7,&p[..1195],router,1000),Err(TunError::Stopped));
+    }
     #[test]
     fn r1_tun_reject_non_tun_fd_and_invalid_scope() {
         // This is only a negative contract. A privileged real FD positive

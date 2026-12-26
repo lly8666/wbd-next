@@ -36,12 +36,16 @@ fn parse_ipv4(packet:&[u8])->Result<(usize,u16),FragmentError>{
     if flags&0x8000!=0{return Err(FragmentError::Malformed)}
     Ok((ihl,flags))
 }
-fn later_fragment_options(original:&[u8])->Result<Vec<u8>,FragmentError>{
+fn later_fragment_options(original:&[u8],nonfirst:bool)->Result<Vec<u8>,FragmentError>{
     let mut copied=Vec::new();
     let mut at=0usize;
     while at<original.len(){
         match original[at]{
-            0=>break, // EOL; remaining bytes are padding, not copied
+            0=>{
+                // RFC791 header padding after EOL consists of zero octets.
+                if original[at..].iter().any(|v|*v!=0){return Err(FragmentError::Malformed)}
+                break
+            },
             1=>at+=1, // NOP belongs only to the original first header
             kind=>{
                 if at+2>original.len(){return Err(FragmentError::Malformed)}
@@ -50,6 +54,7 @@ fn later_fragment_options(original:&[u8])->Result<Vec<u8>,FragmentError>{
                     return Err(FragmentError::Malformed)
                 }
                 if kind&0x80!=0{copied.extend_from_slice(&original[at..at+count])}
+                else if nonfirst{return Err(FragmentError::Malformed)}
                 at+=count
             },
         }
@@ -58,23 +63,44 @@ fn later_fragment_options(original:&[u8])->Result<Vec<u8>,FragmentError>{
     if copied.len()>40{return Err(FragmentError::Malformed)}
     Ok(copied)
 }
-/// Split a single valid unfragmented DF0 IPv4 packet after a real TUN read.
-/// Packets <= MTU are outside this exception API; DF1/previously fragmented
-/// inputs are never silently converted into normal Game/FEC business.
+/// Split an original DF0 IPv4 packet or re-fragment a valid DF0 IP fragment.
+/// Preserve original datagram ID and absolute 8-byte offset; the original MF
+/// bit is inherited on the final output piece. No reassembly, packet format
+/// change, or relaxation of DF1/PMTU. At most 32 pieces, atomically returned.
 pub fn fragment_ipv4_df0(packet:&[u8],mtu:usize,max_fragments:usize)
     ->Result<Vec<Vec<u8>>,FragmentError>
 {
     let (first_ihl,flags)=parse_ipv4(packet)?;
     if flags&0x4000!=0{return Err(FragmentError::DfSet)}
-    if flags&0x3fff!=0{return Err(FragmentError::AlreadyFragmented)}
+    let original_offset=usize::from(flags&0x1fff)*8;
+    let original_more=flags&0x2000!=0;
+    let already_nonfirst=original_offset!=0;
+    let payload=&packet[first_ihl..];
+    // Every non-final IP fragment must carry a nonempty multiple of eight
+    // bytes. A nonfirst final fragment may have an odd-length tail.
+    if (original_more||already_nonfirst)&&payload.is_empty()||
+        original_more&&payload.len()%8!=0{
+        return Err(FragmentError::Malformed)
+    }
+    let copied=later_fragment_options(&packet[20..first_ihl],already_nonfirst)?;
+    // For an input with nonzero original offset all substantive options
+    // must already have their copy bit set. Preserve that legal header's
+    // alignment NOPs/padding verbatim on ALL subfragments.
+    let next_ihl=if already_nonfirst{first_ihl}else{20+copied.len()};
+    // The original datagram length includes its first IPv4 header. For a
+    // nonfirst input we do not know that header's exact length; its minimum
+    // is the fixed header plus the mandatory copied options.
+    let first_min=if already_nonfirst{20+copied.len()}else{first_ihl};
+    let end=original_offset.checked_add(payload.len()).ok_or(FragmentError::Malformed)?;
+    let max_payload=65_535usize-first_min;
+    if end>max_payload||original_more&&end==max_payload{
+        return Err(FragmentError::Malformed)
+    }
     if packet.len()<=mtu{return Err(FragmentError::NoFragmentNeeded)}
-    if mtu<68||mtu<first_ihl+8||max_fragments==0{
+    if mtu<68||mtu<first_ihl+8||max_fragments==0||mtu<next_ihl+8{
         return Err(FragmentError::TooSmall)
     }
-    let copied=later_fragment_options(&packet[20..first_ihl])?;
-    let next_ihl=20+copied.len();
-    if mtu<next_ihl+8{return Err(FragmentError::TooSmall)}
-    let payload=&packet[first_ihl..];
+    let max_fragments=max_fragments.min(32);
     let mut parts=Vec::with_capacity(4);
     let mut offset=0usize;
     while offset<payload.len(){
@@ -83,12 +109,15 @@ pub fn fragment_ipv4_df0(packet:&[u8],mtu:usize,max_fragments:usize)
         let room=mtu-hlen;
         let last=payload.len()-offset<=room;
         let chunk=if last{payload.len()-offset}else{room&!7};
+        let more=!last||original_more;
         if chunk==0||(!last&&chunk<8){return Err(FragmentError::TooSmall)}
+        if more&&chunk%8!=0{return Err(FragmentError::Malformed)}
         if parts.len()==max_fragments{return Err(FragmentError::TooManyFragments)}
-        if offset/8>0x1fff{return Err(FragmentError::Malformed)}
+        let absolute=original_offset.checked_add(offset).ok_or(FragmentError::Malformed)?;
+        if absolute%8!=0||absolute/8>0x1fff{return Err(FragmentError::Malformed)}
         let mut frame=vec![0u8;hlen+chunk];
         frame[..20].copy_from_slice(&packet[..20]);
-        if first{
+        if first||already_nonfirst{
             frame[20..first_ihl].copy_from_slice(&packet[20..first_ihl]);
         }else{
             frame[20..next_ihl].copy_from_slice(&copied);
@@ -96,7 +125,7 @@ pub fn fragment_ipv4_df0(packet:&[u8],mtu:usize,max_fragments:usize)
         frame[0]=(4<<4)|((hlen/4) as u8);
         frame[2..4].copy_from_slice(&((hlen+chunk) as u16).to_be_bytes());
         // Preserve original DF0 identification, not "repair" PN or LINK ID.
-        let fragment_flags=(offset/8) as u16|if last{0}else{0x2000};
+        let fragment_flags=(absolute/8) as u16|if more{0x2000}else{0};
         frame[6..8].copy_from_slice(&fragment_flags.to_be_bytes());
         frame[10..12].fill(0);
         let header_checksum=checksum(&frame[..hlen]);
@@ -226,4 +255,78 @@ mod tests{
         input=packet(2000,false,&[0x82,1,0,0]);
         assert_eq!(fragment_ipv4_df0(&input,1200,32),Err(FragmentError::Malformed));
     }
+    fn set_flags(mut input:Vec<u8>,flags:u16)->Vec<u8>{
+        let hlen=usize::from(input[0]&15)*4;
+        input[6..8].copy_from_slice(&flags.to_be_bytes());
+        input[10..12].fill(0);
+        let c=checksum(&input[..hlen]);
+        input[10..12].copy_from_slice(&c.to_be_bytes());
+        input
+    }
+    #[test]
+    fn h3281_original_shared_tun_1388_fragments_refragment_to_small_lease(){
+        let original=packet(4099,false,&[]);
+        let before=fragment_ipv4_df0(&original,1389,32).unwrap();
+        assert_eq!(before[0].len(),1388);
+        assert_eq!(be16(&before[0],6),0x2000);
+        assert_eq!(be16(&before[1],6)&0x1fff,171);
+        let mut after=Vec::new();
+        for fragment in &before{
+            if fragment.len()>1209{after.extend(fragment_ipv4_df0(fragment,1209,32).unwrap());}
+            else{after.push(fragment.clone());}
+        }
+        assert!(after.len()>before.len());
+        let mut recovered=Vec::new();
+        for (i,p) in after.iter().enumerate(){
+            let hlen=usize::from(p[0]&15)*4;
+            assert_eq!(checksum(&p[..hlen]),0);
+            assert_eq!(be16(p,4),0x2244);
+            assert_eq!(usize::from(be16(p,6)&0x1fff)*8,recovered.len());
+            assert_eq!(be16(p,6)&0x2000!=0,i+1!=after.len());
+            if i+1!=after.len(){assert_eq!((p.len()-hlen)%8,0);}
+            assert!(p.len()<=1209);
+            recovered.extend_from_slice(&p[hlen..]);
+        }
+        assert_eq!(recovered,&original[20..]);
+        // The last piece of the ORIGINAL first fragment remains MF=1.
+        let first_parts=fragment_ipv4_df0(&before[0],1209,32).unwrap();
+        assert_eq!(first_parts.len(),2);
+        assert_ne!(be16(first_parts.last().unwrap(),6)&0x2000,0);
+    }
+    #[test]
+    fn h3281_nonfirst_final_odd_tail_and_copied_option_alignment(){
+        let opts=[1,0x82,4,0xaa,0xbb,0,0,0];
+        let input=set_flags(packet(1403,false,&opts),171);
+        let parts=fragment_ipv4_df0(&input,900,32).unwrap();
+        assert_eq!(parts.len(),2);
+        let mut offset=171*8;
+        let mut recovered=Vec::new();
+        for (i,p) in parts.iter().enumerate(){
+            let hlen=usize::from(p[0]&15)*4;
+            assert_eq!(&p[20..hlen],&opts);
+            assert_eq!(be16(p,4),0x2244);
+            assert_eq!(checksum(&p[..hlen]),0);
+            assert_eq!(usize::from(be16(p,6)&0x1fff)*8,offset);
+            assert_eq!(be16(p,6)&0x2000!=0,i==0);
+            offset+=p.len()-hlen;recovered.extend_from_slice(&p[hlen..]);
+        }
+        assert_eq!(recovered,&input[28..]);
+        let first=set_flags(packet(1360,false,&[0x82,4,0xaa,0xbb,0x44,4,0xcc,0xdd]),0x2000);
+        let parts=fragment_ipv4_df0(&first,800,32).unwrap();
+        assert_eq!(&parts[0][20..28],&first[20..28]);
+        assert_eq!(&parts[1][20..24],&first[20..24]);
+        assert_eq!(be16(&parts[1],6)&0x2000,0x2000);
+    }
+    #[test]
+    fn h3281_reject_malformed_fragment_geometry_options_and_bound(){
+        assert_eq!(fragment_ipv4_df0(&set_flags(packet(1401,false,&[]),0x2000),900,32),Err(FragmentError::Malformed));
+        assert_eq!(fragment_ipv4_df0(&set_flags(packet(0,false,&[]),1),900,32),Err(FragmentError::Malformed));
+        assert_eq!(fragment_ipv4_df0(&set_flags(packet(8,false,&[]),0x1fff),900,32),Err(FragmentError::Malformed));
+        assert_eq!(fragment_ipv4_df0(&set_flags(packet(1400,false,&[0x44,4,1,2]),171),900,32),Err(FragmentError::Malformed));
+        assert_eq!(fragment_ipv4_df0(&packet(1400,false,&[0,1,0,0]),900,32),Err(FragmentError::Malformed));
+        assert_eq!(fragment_ipv4_df0(&set_flags(packet(1400,false,&[]),0x4001),900,32),Err(FragmentError::DfSet));
+        assert_eq!(fragment_ipv4_df0(&packet(2000,false,&[]),68,usize::MAX),Err(FragmentError::TooManyFragments));
+        assert_eq!(fragment_ipv4_df0(&set_flags(packet(80,false,&[]),0x2000|171),900,32),Err(FragmentError::NoFragmentNeeded));
+    }
+
 }

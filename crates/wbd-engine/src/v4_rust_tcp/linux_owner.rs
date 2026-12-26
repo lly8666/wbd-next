@@ -362,6 +362,15 @@ impl Owner{
         }
         Ok(())
     }
+    /// Game may send an unchanged local TCP IP only to/from the exact
+    /// existing authorized private peer. No new public direct-TCP route.
+    pub(crate) fn private_local_allowed(&self,ip:&[u8])->bool{
+        match self.client.as_ref(){
+            Some(c)=>c.private_local_allowed(ip),
+            None=>self.private_peer.to_client_fragment(ip)||
+                Packet::parse(ip).ok().flatten().is_some_and(|p|self.private_peer.to_client(&p)),
+        }
+    }
     /// Returns None for non-TCP or for server's normal TUN output.
     pub(crate) fn local(&mut self,ip:&[u8])->io::Result<Option<ClientOutput>>{
         match self.client.as_mut(){Some(c)=>c.local(ip).map(|x|x.map(Into::into)),None=>Ok(None)}
@@ -376,6 +385,7 @@ impl Owner{
     /// Caller is the same generation's post-authentication LINK path.
     pub(crate) fn middle(&mut self,ip:&[u8])->io::Result<ClientOutput>{
         if let Some(c)=self.client.as_mut(){return c.middle(ip).map(Into::into)}
+        if self.private_peer.from_client_fragment(ip){return Ok(ClientOutput{local:vec![ip.to_vec()],..Default::default()})}
         if let Some(tuple)=self.secondary.as_ref().and_then(|_|Self::shard_tuple(ip)){
             if self.secondary.as_ref().is_some_and(|other|other.keys.contains_key(&tuple)||(!self.keys.contains_key(&tuple)&&other.flows.len()<self.flows.len())){
                 let other=self.secondary.as_mut().unwrap();let out=other.middle(ip);
@@ -417,7 +427,7 @@ impl Owner{
         self.admit_header(local,ip,ip.len(),now)
     }
     fn native_data(&self,_local:bool,ip:&[u8],packet_len:usize)->Option<(u64,u32,u32)>{
-        if !self.parity||ip.len()<40{return None}
+        if !self.parity||ip.len()<40||ip[9]!=6||u16::from_be_bytes([ip[6],ip[7]])&0xbfff!=0{return None}
         let h=20+usize::from(ip[32]>>4)*4;
         if h>=packet_len||ip[33]&(flags::SYN|flags::FIN|flags::RST)!=0{return None}
         let tuple=Tuple{src:SocketAddrV4::new(Ipv4Addr::new(ip[12],ip[13],ip[14],ip[15]),u16::from_be_bytes([ip[20],ip[21]])),dst:SocketAddrV4::new(Ipv4Addr::new(ip[16],ip[17],ip[18],ip[19]),u16::from_be_bytes([ip[22],ip[23]]))};
@@ -964,6 +974,31 @@ impl Drop for Owner{
 mod ready_refresh_tests{
     use super::*;
     use super::super::pktkit::vtcp::ecn::IpEcn;
+    #[test]
+    fn h3281_private_fragment_server_middle_uses_exact_lease(){
+        fn tail(src:[u8;4],dst:[u8;4])->Vec<u8>{
+            let mut p=vec![0u8;27];p[0]=0x45;p[8]=64;p[9]=6;
+            p[2..4].copy_from_slice(&27u16.to_be_bytes());
+            p[6..8].copy_from_slice(&3u16.to_be_bytes());
+            p[12..16].copy_from_slice(&src);p[16..20].copy_from_slice(&dst);
+            let mut s=p[..20].chunks_exact(2).map(|x|u32::from(u16::from_be_bytes([x[0],x[1]]))).sum::<u32>();
+            while s>>16!=0{s=(s&65535)+(s>>16)}
+            p[10..12].copy_from_slice(&(!(s as u16)).to_be_bytes());p
+        }
+        let own=[10,66,0,2];let peer=[10,67,0,3];
+        let mut o=Owner::new(true,1300,1300,Wake::new().unwrap()).unwrap();
+        let good=tail(own,peer);
+        assert!(o.middle(&good).is_err());
+        o.private_peer=PrivatePeerTcp::new(own.into(),true);
+        let out=o.middle(&good).unwrap();assert_eq!(out.local,[good]);assert!(out.tunnel.is_empty());
+        assert!(o.private_local_allowed(&tail(peer,own)));
+        assert!(!o.private_local_allowed(&tail(own,peer)));
+        assert!(!o.private_local_allowed(&tail([192,0,2,8],own)));
+        assert!(!o.private_local_allowed(&tail(peer,[10,66,0,4])));
+        assert!(o.middle(&tail(peer,own)).is_err());
+        assert!(o.middle(&tail(own,[192,0,2,8])).is_err());
+        assert!(o.flows.is_empty());
+    }
     #[test]
     fn h3171_distinct_established_ack_entries_return_to_original_manager(){
         let listener=std::net::TcpListener::bind("127.0.0.1:0").unwrap();

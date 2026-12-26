@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "path-mtu-budget",
   "name": "MTU/MSS/record预算",
-  "summary": "H3005：外层 IP 默认 1460B（不含 L2），显式最大 1500B。内层由 Rust 在所选地址族上自动推导，OS 实际读回。",
+  "summary": "H3282: 外层IP默认1460B、显式最大1500B；共享服务端按认证租约独立路由MTU，Native普通IPv4超限有界分片及PMTU反馈，TX严格保留本机配置上限。",
   "owner": "M3/M4 + FEC实验",
   "stage": "experimental",
   "development_branch": "experiment/fec-network-tuning",
@@ -10,7 +10,9 @@
     "integration/w168-freeze-windows-adapter-20261026",
     "experiment/windows-wiring-arm64-native-parallel-20261028",
     "main",
-    "experiment/m0-dual-rust-tcp"
+    "experiment/m0-dual-rust-tcp",
+    "experiment/m0-win-android-integration-h3085",
+    "experiment/h3281-mixed-mtu-candidate"
   ],
   "defaults": {
     "--outer-mtu": "1460（完整外层 IP 报文上限，不含 L2；显式最大 1500）。",
@@ -21,7 +23,10 @@
     "default-1460-inner-golden": "物理不更小时外1460内层Normal1389/FEC Auto1375/Game1373/GameFEC1358 (IPv4/TCP20+20)。",
     "local_syn_mss": "min(外 MTU,物理外 MTU) 扣 IP 和 TCP：IPv4 减 40，IPv6 减 60；不重复扣记录开销。",
     "windows_selected_physical_mtu_event": "H1347 Windows同网卡IPv4物理MTU1500→1280，重认证后Wintun内1389→1209，真UDP/TCP/Stop PASS；原hot同socket FAIL保留。",
-    "default-1460-ipv6-example": "无其他约束时，外层 IPv6 1460 → 记录 1400，内层 Normal 1369 / FEC 1355 / Game 1353 / Game FEC 1338；仅算例。"
+    "default-1460-ipv6-example": "无其他约束时，外层 IPv6 1460 → 记录 1400，内层 Normal 1369 / FEC 1355 / Game 1353 / Game FEC 1338；仅算例。",
+    "h3282_lease_mtu": "Linux共享TUN保持启动MTU；每个认证租约按真实Native mode cap维护独立owned /32 route MTU绑定当前generation，Auto保留原FEC预算，不改其它客户或管理员route。",
+    "h3282_ipv4": "Normal/Game普通超限IPv4 DF0原ID/offset/MF有界分片/再分片；DF1原quote由受控本机IPv4 OUTPUT真实反馈，不降低FEC、不关闭accept_local/rp_filter。",
+    "h3282_native_tx": "Linux/Android Normal/Game实际TX由configured outer、物理、route、peer MSS和peer receive cap取最小；Windows已有本地TX约束，合法RX不缩小。"
   },
   "usage": {
     "cli": "Linux --outer-mtu / Windows --mtu 按完整外层 IP 报文配置，不是 TUN/Wintun MTU。",
@@ -50,7 +55,9 @@
     "r0/go_overlay/cmd/wbd-client/m0_native_v4_windows.go",
     "crates/wbd-engine/src/v4_game_lane.rs",
     "r0/go_overlay/internal/windowsclient/native_ipv6_outer_plan_windows.go",
-    "crates/wbd-platform/src/linux_packet_preflight.rs"
+    "crates/wbd-platform/src/linux_packet_preflight.rs",
+    "crates/wbd-engine/src/v4_lease_route_mtu.rs",
+    "crates/wbd-platform/src/linux_tun_sink.rs"
   ],
   "doc_refs": [
     "docs/devlog/M0/20261216-H2961-FEATURE-CARDS-ARCHIVE-B.json",
@@ -67,7 +74,8 @@
     "docs/devlog/M0/20261217-M0-H3015-IPV6-DUAL-SMOKE-REBUILD.md",
     "docs/devlog/M0/20261217-M0-H3016-IPV6-EXACT-HANDOFF-LIFECYCLE.md",
     "docs/devlog/M0/20261217-M0-H3017-IPV6-OWNED-STOP-CPU-RECEIPTS.md",
-    "docs/devlog/M0/20261217-M0-H3018-IPV6-DUAL-STACK-ACCEPTANCE.md"
+    "docs/devlog/M0/20261217-M0-H3018-IPV6-DUAL-STACK-ACCEPTANCE.md",
+    "docs/devlog/M0/H3282-FINAL-MIXED-MTU-RESULT.md"
   ],
   "verification": [
     {
@@ -111,13 +119,21 @@
       "status": "FUNCTIONAL_PASS",
       "source_sha": "b3c3b3eee003a7d19da0d28352d2bc088e6a0284",
       "evidence": "docs/evidence/M0/20261217-H3005-IPV6-SCOPED-ACCEPTANCE.json"
+    },
+    {
+      "platform": "Linux x64/ARM64, Win x64 Wintun/WinXDP WSL2, stock Android API36",
+      "scope": "H3282 exact 5715585d: Linux 16 mode/arch real target scopes 3830/3830 (13 original independently rejudged, retained unrelated pcap drop/fixture FAIL; three fixture-corrected same-source strict PASS), Win7 strict PASS, Android7 in 9/9 build/functional jobs. Forced fallback actual DF0/DF1, true route/Stop and actual 1400 server cap sample.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "5715585dd3c9738f6aac12fa77f8e6893c3c3043",
+      "evidence": "docs/devlog/M0/H3282-FINAL-MIXED-MTU-RESULT.md"
     }
   ],
   "limitations": [
     "旧记录、精确源及限制完整归档：docs/devlog/M0/20261216-H2961-FEATURE-CARDS-ARCHIVE-B.json。",
     "H2960 GUI实际编译及配置自检不等于所有选项真实网络/物理验证。",
     "H3005 仅受控功能 23+1；外层原生 IPv6、内层 IPv4。非物理网卡、在线切换或性能证明。",
-    "H3014 auto dual candidate derives distinct v4/v6 MSS and native record budgets on one shared Linux TUN MTU; acceptance pending."
+    "H3014 auto dual candidate derives distinct v4/v6 MSS and native record budgets on one shared Linux TUN MTU; acceptance pending.",
+    "H3282 controlled outer IPv4 namespaces/WinXDP WSL2/Android stock API36, no physical device/LAN/WAN claim; outer IPv6 local TX unit tested but mixed-MTU native IPv6 matrix not run. Existing inner TCP same-epoch midflight shrink/hot lane rekey unchanged. Profile and original FAIL boundaries archived."
   ],
   "promotion": null
 }
