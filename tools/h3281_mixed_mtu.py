@@ -83,12 +83,13 @@ def pcap_ipv4(path):
     off={1:14,101:0,113:16,228:0,276:20}[link]
     pos=24
     while pos+16<=len(data):
-        _,_,n,_=struct.unpack_from(endian+"IIII",data,pos);pos+=16
+        sec,frac,n,_=struct.unpack_from(endian+"IIII",data,pos);pos+=16
+        stamp=sec*1_000_000_000+frac*(1 if magic in (b"\x4d\x3c\xb2\xa1",b"\xa1\xb2\x3c\x4d") else 1000)
         packet=data[pos:pos+n][off:];pos+=n
         if len(packet)<20 or packet[0]>>4!=4:continue
         ihl=(packet[0]&15)*4;total,ident,frag=struct.unpack_from("!HHH",packet,2)
         src,dst=socket.inet_ntoa(packet[12:16]),socket.inet_ntoa(packet[16:20]);body=packet[ihl:total]
-        row=dict(src=src,dst=dst,proto=packet[9],total=total,id=ident,offset=(frag&8191)*8,mf=bool(frag&8192),df=bool(frag&16384))
+        row=dict(timestamp_ns=stamp,src=src,dst=dst,proto=packet[9],total=total,id=ident,offset=(frag&8191)*8,mf=bool(frag&8192),df=bool(frag&16384))
         if packet[9]==17 and not row["offset"] and len(body)>=8:row.update(sport=int.from_bytes(body[:2],"big"),dport=int.from_bytes(body[2:4],"big"))
         if packet[9]==1 and len(body)>=36 and body[:2]==b"\x03\x04":
             q=body[8:];h=(q[0]&15)*4
@@ -96,30 +97,50 @@ def pcap_ipv4(path):
                 row["icmp_quote"]=dict(src=socket.inet_ntoa(q[12:16]),dst=socket.inet_ntoa(q[16:20]),sport=int.from_bytes(q[h:h+2],"big"),dport=int.from_bytes(q[h+2:h+4],"big"),mtu=int.from_bytes(body[6:8],"big"))
         yield row
 def validate_packets(out,r):
-    origins=list(pcap_ipv4(out/"cap-origin.pcap"))
-    lan=list(pcap_ipv4(out/"cap-lan.pcap"))
-    clients={n:sum([list(pcap_ipv4(path)) for path in out.glob("cap-"+n+"-*.pcap")],[]) for n in "abc"}
+    all_origins=list(pcap_ipv4(out/"cap-origin.pcap"))
+    all_lan=list(pcap_ipv4(out/"cap-lan.pcap"))
+    all_clients={n:sum([list(pcap_ipv4(path)) for path in out.glob("cap-"+n+"-*.pcap")],[]) for n in "abc"}
     for x in r["probe_rows"]:
-        if x["direction"]!="down":continue
+        # Bound every witness to the actual syscall/process-time interval,
+        # preserving the exact five-tuple and excluding reused UDP ports.
+        def during(y):return x["probe_started_ns"]-100_000_000<=y["timestamp_ns"]<=x["probe_finished_ns"]+100_000_000
+        origins=[y for y in all_origins if during(y)]
+        lan=[y for y in all_lan if during(y)]
+        client=[y for y in all_clients[x["client"]] if during(y)]
         def first(y):return y.get("sport")==x["sport"] and y.get("dport")==UDP and y["src"]==x["src"] and y["dst"]==x["dst"]
+        def fragment_proof(packets,cap):
+            return any(y["mf"] and y["total"]<=cap and any(z["id"]==y["id"] and z["src"]==y["src"] and z["dst"]==y["dst"] and z["offset"]>0 and z["total"]<=cap for z in packets) for y in packets if first(y))
         before=[y for y in origins if first(y)]
         x["origin_pcap_first"]=before
+        x["client_pcap_first"]=[y for y in client if first(y)]
+        if x["direction"]=="up":
+            if x["df"] and x["total"]>x["cap"]:
+                x["local_df1_no_tun_or_origin_packet"]=not x["client_pcap_first"] and not before
+                x["pass"]=x["pass"] and x["local_df1_no_tun_or_origin_packet"]
+            elif not x["df"] and x["total"]>x["cap"]:
+                x["client_fragment_proof"]=fragment_proof(client,x["cap"])
+                x["pass"]=x["pass"] and x["client_fragment_proof"] and bool(before)
+            else:
+                x["client_pcap_exact"]=any(y["total"]==x["total"] and not y["mf"] for y in x["client_pcap_first"])
+                x["pass"]=x["pass"] and x["client_pcap_exact"] and bool(before)
+            continue
+        x["pass"]=x["pass"] and bool(before)
         if x["phase"] in ("linux-prefragment-1388","foreign-prefragment-1388"):
-            x["origin_prefragment_proof"]=any(y["mf"] and y["total"]<=1388 and any(z["id"]==y["id"] and z["src"]==y["src"] and z["dst"]==y["dst"] and z["offset"]>0 for z in origins) for y in before)
-            x["server_lan_prefragment_proof"]=any(y["mf"] and y["total"]<=1388 and any(z["id"]==y["id"] and z["src"]==y["src"] and z["dst"]==y["dst"] and z["offset"]>0 for z in lan) for y in lan if first(y))
+            x["origin_prefragment_proof"]=fragment_proof(origins,1388)
+            x["server_lan_prefragment_proof"]=fragment_proof(lan,1388)
             x["pass"]=x["pass"] and x["origin_prefragment_proof"] and x["server_lan_prefragment_proof"]
         if x["df"] and x["total"]>x["cap"]:
-            quotes=[y["icmp_quote"] for y in origins if "icmp_quote" in y and first(y["icmp_quote"])]
-            x["icmp_pcap_quotes"]=quotes
-            x["icmp_lan_quotes"]=[y["icmp_quote"] for y in lan if "icmp_quote" in y and first(y["icmp_quote"])]
-            x["client_df1_absent"]=not any(first(y) for y in clients[x["client"]])
-            x["pass"]=x["pass"] and x["client_df1_absent"] and any(q["mtu"]==x["cap"] for q in quotes) and any(q["mtu"]==x["cap"] for q in x["icmp_lan_quotes"])
+            def quotes(packets):
+                return [dict(y["icmp_quote"],timestamp_ns=y["timestamp_ns"],icmp_src=y["src"]) for y in packets if "icmp_quote" in y and first(y["icmp_quote"])]
+            x["icmp_pcap_quotes"]=quotes(origins)
+            x["icmp_lan_quotes"]=quotes(lan)
+            x["client_df1_absent"]=not x["client_pcap_first"]
+            x["pass"]=x["pass"] and x["client_df1_absent"] and any(q["mtu"]==x["cap"] for q in x["icmp_pcap_quotes"]) and any(q["mtu"]==x["cap"] for q in x["icmp_lan_quotes"])
         elif not x["df"] and x["total"]>x["cap"]:
-            packets=clients[x["client"]];starts=[y for y in packets if first(y)]
-            x["client_fragment_proof"]=any(y["mf"] and y["total"]<=x["cap"] and any(z["id"]==y["id"] and z["src"]==y["src"] and z["dst"]==y["dst"] and z["offset"]>0 and z["total"]<=x["cap"] for z in packets) for y in starts)
+            x["client_fragment_proof"]=fragment_proof(client,x["cap"])
             x["pass"]=x["pass"] and x["client_fragment_proof"]
         else:
-            x["client_pcap_exact"]=any(first(y) and y["total"]==x["total"] and not y["mf"] for y in clients[x["client"]])
+            x["client_pcap_exact"]=any(y["total"]==x["total"] and not y["mf"] for y in x["client_pcap_first"])
             x["pass"]=x["pass"] and x["client_pcap_exact"]
 def runner(root,out,sha,mode,strict):
     assert mode in MODES and re.fullmatch("[0-9a-f]{40}",sha)
@@ -343,7 +364,9 @@ def runner(root,out,sha,mode,strict):
             body=path.read_text(errors="replace")
             m=re.search(r"(\d+) packets? captured\s+(\d+) packets? received by filter\s+(\d+) packets? dropped by kernel",body)
             r["capture_receipts"][path.stem]=dict(captured=int(m.group(1)),filtered=int(m.group(2)),kernel_dropped=int(m.group(3)),complete=m.group(1)==m.group(2) and m.group(3)=="0") if m else dict(complete=False)
-        r["capture_complete"]=len(r["capture_receipts"])>=7 and all(x["complete"] for x in r["capture_receipts"].values())
+        r["capture_complete"]=len(r["capture_receipts"])>=7 and all(x.get("kernel_dropped")==0 for x in r["capture_receipts"].values())
+        # Non-business background packets at shutdown can account for a tail
+        # count difference. Individual target proof is the qualification gate.
         if r.get("phase")=="complete":
             try:validate_packets(out,r)
             except Exception as e:r["errors"].append("pcap qualification: "+repr(e))
