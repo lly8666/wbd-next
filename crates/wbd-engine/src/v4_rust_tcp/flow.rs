@@ -17,9 +17,10 @@ struct Endpoint {
 }
 impl Endpoint {
     fn new(tuple: Tuple, mtu: u16, cc: CongestionKind, middle: bool) -> io::Result<Self> {
-        Self::with_syn_mss(tuple,mtu,cc,middle,None)
+        Self::with_syn_mss(tuple,mtu,cc,middle,None,None)
     }
-    fn with_syn_mss(tuple:Tuple,mtu:u16,cc:CongestionKind,middle:bool,syn_advertised_mss:Option<u16>)->io::Result<Self>{
+    fn with_syn_mss(tuple:Tuple,mtu:u16,cc:CongestionKind,middle:bool,syn_advertised_mss:Option<u16>,local_recv_cap:Option<usize>)->io::Result<Self>{
+        debug_assert!(!middle||local_recv_cap.is_none());
         // IPv4/TCP options are subtracted from the MSS by pktkit itself.
         let mss = mtu.checked_sub(40).filter(|&v| v >= 64)
             .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "inner TCP MTU"))?;
@@ -40,6 +41,10 @@ impl Endpoint {
         }} else {cc};
         let quantum_mss=if middle&&parity&&std::env::var_os("WBD_M0_NATIVE_PACE_QUANTUM8").as_deref()==Some(std::ffi::OsStr::new("1")){8}else{32};
         if quantum_mss==8{eprintln!("WBD_M0_TCP_PACE_QUANTUM mss=8");}
+        // Only a new explicitly gated client local endpoint may set these.
+        // Both values must change: recv_max() floors max at initial size.
+        let default=ConnConfig::default();
+        let recv_cap=if middle{None}else{local_recv_cap};
         let conn = Conn::new(ConnConfig {
             local_addr: Some(SocketAddr::V4(tuple.src)),
             remote_addr: Some(SocketAddr::V4(tuple.dst)),
@@ -51,7 +56,8 @@ impl Endpoint {
             nodelay: middle || !parity,
             linux_parity: parity,
             send_buf_max: max_buf,
-            recv_buf_max: max_buf,
+            recv_buf_size: recv_cap.unwrap_or(default.recv_buf_size),
+            recv_buf_max: recv_cap.unwrap_or(max_buf),
             // Temporary causal experiment: both variants use the same instrumented build.
             middle_ack_three: !parity && middle && std::env::var_os("WBD_M0_ACK_PROBE").as_deref() != Some(std::ffi::OsStr::new("2")),
             middle_ack_ratio:if parity&&middle{
@@ -104,7 +110,7 @@ impl Endpoint {
             bbr_initial_pacing_rate:if middle&&((matches!(cc,CongestionKind::Bbr1)&&selected("WBD_M0_BBR1_INITIAL_600M",parity))||(matches!(cc,CongestionKind::Bbr)&&std::env::var_os("WBD_M0_BBR3_INITIAL_600M").as_deref()==Some(std::ffi::OsStr::new("1")))){Some(75_000_000)}else{None},
             native_bounded_pacing: parity || std::env::var_os("WBD_M0_BOUNDED_PACE").as_deref() == Some(std::ffi::OsStr::new("1")),
             mtu_probing: MtuProbing::Off,
-            ..ConnConfig::default()
+            ..default
         });
         Ok(Self { tuple, mtu, conn })
     }
@@ -174,6 +180,10 @@ impl ClientFlow {
     pub(crate) fn open_with_local_mss_alignment(syn:&Packet,local_mtu:u16,middle_mtu:u16,
         align_plain_syn:bool)->io::Result<(Self,ClientOutput)>
     {
+        Self::open_with_local_recv_cap(syn,local_mtu,middle_mtu,align_plain_syn,None)
+    }
+    pub(super) fn open_with_local_recv_cap(syn:&Packet,local_mtu:u16,middle_mtu:u16,
+        align_plain_syn:bool,local_recv_cap:Option<usize>)->io::Result<(Self,ClientOutput)>{
         if !syn.initial_syn() {
             return Err(io::Error::new(io::ErrorKind::InvalidInput, "TCP open requires SYN"));
         }
@@ -185,7 +195,7 @@ impl ClientFlow {
                 .filter(|mss|*mss>=super::pktkit::vtcp::options::MIN_MSS)
         } else {None};
         let mut flow = Self {
-            local: Endpoint::with_syn_mss(syn.tuple.reverse(),local_mtu,CongestionKind::Cubic,false,cap)?,
+            local: Endpoint::with_syn_mss(syn.tuple.reverse(),local_mtu,CongestionKind::Cubic,false,cap,local_recv_cap)?,
             middle: Endpoint::new(syn.tuple, middle_mtu, CongestionKind::Bbr, true)?,
             local_fin_forwarded: false,
             middle_fin_forwarded: false,
@@ -199,6 +209,11 @@ impl ClientFlow {
     pub(crate) fn probe(&self, id:u64, wall_ns:u128) {
         self.local.conn.m0_probe("client-local",id,wall_ns);
         self.middle.conn.m0_probe("client-middle",id,wall_ns);
+    }
+    #[cfg(test)]
+    pub(super) fn buffer_sizes(&self)->(usize,usize,usize,usize){
+        let local=self.local.conn.info();let middle=self.middle.conn.info();
+        (local.recv_buf,local.send_buf,middle.recv_buf,middle.send_buf)
     }
     pub(crate) fn tuple(&self) -> Tuple { self.middle.tuple }
     fn begin_turn(&mut self){self.local.conn.begin_native_turn();self.middle.conn.begin_native_turn();}
