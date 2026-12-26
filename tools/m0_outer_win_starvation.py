@@ -21,7 +21,7 @@ from m0_winxdp_pressure_tcp import exchange
 from m0_wl_mode_evidence import redact
 
 PRODUCT = "3f55da5a1a6f9b73e65ae6e6cf38f9aefeec72f1"
-BRANCH = "refs/heads/experiment/h3288-win-voice-baseline"
+BRANCH = "refs/heads/experiment/h3289-win-game-voice-baseline"
 SECONDS, UDP_DRAIN, TCP_RATE, TCP_PORT = 75, 5, 0, 45923
 PRE, POST = 15,10
 TOTAL=PRE+SECONDS+POST
@@ -34,12 +34,13 @@ UDP = {"small": (45921, 128, 44000, 64), "bulk": (45922, 1152, 12000, 16)}
 POLICIES = ("small-strict",)
 def configure_rates(mode):
     global UDP,TCP_RATE
-    assert mode in ("normal","fixed"),mode
-    UDP={"small":(45921,128,12000 if mode=="fixed" else 24000,32 if mode=="fixed" else 64),"bulk":(45922,1152,2000,8)}
+    assert mode in ("game2","game2-fec","game4","game4-fec"),mode
+    fixed=mode.endswith("-fec")
+    UDP={"small":(45921,128,12000 if fixed else 24000,32 if fixed else 64),"bulk":(45922,1152,2000,8)}
     TCP_RATE=0
 
 SECOND = 1_000_000_000
-SCOPE = "exact original small-strict Windows uplink underlay-controlled voice pilot; no cross-OS one-way clock assertion"
+SCOPE = "exact original small-strict Windows Game uplink underlay-controlled voice pilot; no cross-OS one-way clock assertion"
 EMPTY_HASH = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 
 
@@ -72,7 +73,7 @@ def fixture_guard(env, *, paired=False):
         "WBD_OUTER_PRODUCT_SOURCE": PRODUCT,
     }
     assert all(env.get(k) == v for k, v in expected.items()), {k: env.get(k) for k in expected}
-    assert env.get("WBD_WL_PUBLIC_MODE") in ("normal","fixed")
+    assert env.get("WBD_WL_PUBLIC_MODE") in ("game2","game2-fec","game4","game4-fec")
     assert env.get("WBD_PACKET_SCHEDULER") in POLICIES
     assert not any(env.get(k) for k in ("WBD_M0_ACK_PROBE","WBD_M0_STAGE_PROBE","WBD_M0_ARCH_UDP_TRACE"))
     assert not any(env.get(k) == "1" for k in ("WBD_OUTER_MIXED_QOS", "WBD_M0_OUTER_GUI_LIVE"))
@@ -543,7 +544,7 @@ def archive(src, dest, child_log):
     for role in ("client","server","outer-router"):
         p=src/(role+".log")
         if p.is_file():
-            keys=("WBD_M0_WORK_","WBD_M0_ARCH_WIN","WBD_WINDOWS_NATIVE_SOURCE","WBD_WINDOWS_NATIVE_PACKET_SCHEDULER","WBD_CLIENT_QOS_APPLIED","WBD_M0_ARCH_WIN","WBD_XDP_TX_STOP","WBD_XDP_RX_STOP","WBD_M0_ARCH_L4_STOP","WBD_WINDOWS_NATIVE_DISCONNECTED","WBD_WINDOWS_GAME_NATIVE_DISCONNECTED","WBD_DUAL_RUST_TCP_OWNER_","OUTER_WSL_ROUTE_", "WBD_GAME_FEC_PIPELINE_START","WBD_FEC_PRODUCT_RX")
+            keys=("WBD_M0_WORK_","WBD_M0_ARCH_WIN","WBD_WINDOWS_NATIVE_SOURCE","WBD_WINDOWS_NATIVE_PACKET_SCHEDULER","WBD_CLIENT_QOS_APPLIED","WBD_M0_ARCH_WIN","WBD_XDP_TX_STOP","WBD_XDP_RX_STOP","WBD_M0_ARCH_L4_STOP","WBD_WINDOWS_NATIVE_DISCONNECTED","WBD_WINDOWS_GAME_NATIVE_DISCONNECTED","WBD_DUAL_RUST_TCP_OWNER_","OUTER_WSL_ROUTE_", "WBD_GAME_FEC_PIPELINE_START","WBD_GAME_FEC_PIPELINE_STOP","WBD_FEC_PRODUCT_RX","WBD_PLAN029_GAME_PADDING_COLD_EFFECTIVE","M0_PLAN027_GAME_NATIVE_STOP_JOIN","M0_GAME_M4_TX_REJECT_BREAKDOWN","M0_GAME_M4_RX_STAGE_BOUNDARY")
             (dest/(role+"-lifecycle.log")).write_text("\n".join(redact(l)[:600] for l in p.read_text(errors="replace").splitlines() if l.startswith(keys) )+"\n",encoding="utf-8")
     keep=("WL_PUBLIC_REAL_MODE_","STARVE_PRESSURE_FAILED","WBD_WINDOWS_STARVATION_WORKLOAD",
           "Traceback","RuntimeError:","AssertionError:")
@@ -572,13 +573,28 @@ def observed(out,dest,policy,pinned):
     assert work["source"]==report["product_binary_source"]==report["linux_binary_source"]==qos["source"]==PRODUCT
     assert work==report["outer_starvation"] and report["source"]==work["harness"]==os.environ["GITHUB_SHA"]
     assert qos["stop"]==report["stop"]=="PASS_BOTH_OWNED" and manifests(out)==pinned
-    assert "WBD_M0_ARCH_WIN_OWNER mode=w1q single_bidirectional_worker=1" in c
+    lanes=int(mode[4]); fixed=mode.endswith("-fec")
+    assert f"WBD_M0_ARCH_WIN_GAME_OWNER mode=w1q lanes={lanes} single_bidirectional_worker=1" in c
+    assert f"WBD_WINDOWS_GAME_NATIVE_DISCONNECTED lanes={lanes} wal_restored=1 rust_stopped=1" in c
+    assert "M0_PLAN027_GAME_NATIVE_STOP_JOIN" in c
     assert report["windows_client_qos"]["server_native_backends"]==["l4"]
     assert report["windows_client_qos"]["packet_scheduler"]==policy and report["windows_client_qos"]["client_priority"]=="high"
     assert report["windows_client_qos"]["entry"]=="ORIGINAL_CLI_ARGV"
-    if mode=="fixed":
-        assert "WBD_WINDOWS_FEC2_INSTALLED mode=fec-fixed profile=6" in c and "V4_PUBLIC_PER_CLIENT_NORMAL_FEC_READY mode=fixed profile=6" in s
-    assert wire["version"]==6 and len(wire["lanes"])==1 and wire["configured_outer"]==1460
+    assert re.search(rf"WBD_PLAN029_GAME_PADDING_COLD_EFFECTIVE mode=\S+ lanes={lanes} fec={int(fixed)} original_authenticated_game_owner=1",c)
+    assert f"V4_PUBLIC_GAME_FEC_APPLIED role=server lanes={lanes} mode={'fixed' if fixed else 'off'} profile={6 if fixed else 0} auth_original_tls=1 original_M4=1" in s
+    fec_rows={}
+    for role,log in (("windows",c),("linux",s)):
+        starts=re.findall(r"WBD_GAME_FEC_PIPELINE_START depth=(\d+) lanes=(\d+) pressure=graded",log)
+        stops=[tuple(map(int,row)) for row in re.findall(
+            r"WBD_GAME_FEC_PIPELINE_STOP depth=(\d+) lanes=(\d+) peak_flights=(\d+) source_offered=(\d+) repair_copied=(\d+) pressure_turns=(\d+) pressure_reserved_sources=(\d+)",log)]
+        if fixed:
+            assert len(starts)==len(stops)==1 and list(map(int,starts[0]))==list(stops[0][:2]) and stops[0][1]==lanes, (role,starts,stops)
+            assert stops[0][3]>0
+            if role=="windows": assert stops[0][4]>0, "actual Win Game repair copies required"
+            fec_rows[role]=dict(zip(("depth","lanes","peak_flights","source_offered","repair_copied","pressure_turns","pressure_reserved_sources"),stops[0]))
+        else:
+            assert not starts and not stops,(role,starts,stops)
+    assert wire["version"]==6 and len(wire["lanes"])==lanes and wire["configured_outer"]==1460
     (turns,moved),=qos["actual_ready"]
     turns,moved=int(turns),int(moved)
     assert moved>=2*turns and bool(moved)==bool(turns)
@@ -592,11 +608,11 @@ def observed(out,dest,policy,pinned):
     assert "WBD_M0_TCP_PROBE_COST" not in c+s and "WBD_M0_TCP_INFO " not in c+s
     work["owned_runtime"]={"preseal_reordered_turns":turns,"preseal_moved_sources":moved,
           "winxdp_tx_published":p,"winxdp_tx_completed":n,"winxdp_credit_limited":limited,
-          "winxdp_completion_waits":waits,"windows_native_owner":"w1q","xdp_ring_count":len(xdp),"linux_l4_published":int(lp),"linux_l4_ring_count":len(l4),"linux_l4_pending":0,"stop":report["stop"]}
+          "winxdp_completion_waits":waits,"windows_native_owner":"w1q","lanes":lanes,"game_fixed6":fixed,"actual_fec":fec_rows,"xdp_ring_count":len(xdp),"linux_l4_published":int(lp),"linux_l4_ring_count":len(l4),"linux_l4_pending":0,"stop":report["stop"]}
     work["short_business"]=report["outer_app"]
     prefixes=("WBD_M0_WORK_","WBD_M0_ARCH_WIN","WBD_WINDOWS_NATIVE_SOURCE","WBD_WINDOWS_NATIVE_PACKET_SCHEDULER","WBD_XDP_TX_STOP","WBD_XDP_RX_STOP",
               "WBD_WINDOWS_NATIVE_DISCONNECTED_V1","WBD_CLIENT_QOS_APPLIED","WBD_M0_ARCH_L4_STOP",
-              "WBD_M0_ARCH_WIN_OWNER","WBD_M0_ARCH_WIN_GAME_OWNER","WBD_CLIENT_QOS_READY_STOP","WBD_DUAL_RUST_TCP_OWNER_START","WBD_DUAL_RUST_TCP_OWNER_STOP")
+              "WBD_M0_ARCH_WIN_OWNER","WBD_M0_ARCH_WIN_GAME_OWNER","WBD_CLIENT_QOS_READY_STOP","WBD_DUAL_RUST_TCP_OWNER_START","WBD_DUAL_RUST_TCP_OWNER_STOP","WBD_WINDOWS_GAME_NATIVE_DISCONNECTED","WBD_GAME_FEC_PIPELINE_START","WBD_GAME_FEC_PIPELINE_STOP","WBD_PLAN029_GAME_PADDING_COLD_EFFECTIVE","M0_PLAN027_GAME_NATIVE_STOP_JOIN","M0_GAME_M4_TX_REJECT_BREAKDOWN","M0_GAME_M4_RX_STAGE_BOUNDARY","M0_GAME_M4_HEALTH")
     (dest/"runtime.log").write_text("\n".join(redact(line) for log in (c,s)
          for line in log.splitlines() if line.startswith(prefixes))+"\n",encoding="utf-8")
     for f in UDP:

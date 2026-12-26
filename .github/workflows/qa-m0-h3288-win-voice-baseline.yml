@@ -1,7 +1,7 @@
-name: H3288 Windows original small-strict voice UP baseline
+name: H3289 Windows Game original small-strict voice UP baseline
 on:
   push:
-    branches: [experiment/h3288-win-voice-baseline]
+    branches: [experiment/h3289-win-game-voice-baseline]
     paths: [.github/workflows/qa-m0-h3288-win-voice-baseline.yml]
 permissions:
   contents: read
@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mode: [normal, fixed]
+        mode: [game2, game2-fec, game4, game4-fec]
     runs-on: windows-2025
     timeout-minutes: 70
     env:
@@ -199,7 +199,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: h3288-win-voice-${{ matrix.mode }}
+          name: h3289-win-game-voice-${{ matrix.mode }}
           path: |
             result/outer-win-starvation/
             result/source-binding.json
