@@ -1,0 +1,13 @@
+# H3284 — final Android strong-purge qualification not selected
+
+Separate Android experiment source `9bf70aecbdc0c1e9cde0e8f28d1bf498107f7e30` against central H3284 qualified-source baseline, [actual Action51936166581](https://github.com/lly8666/wbd-next/actions/runs/51936166581). Android x64 NDK API26 floor native ELF exact build succeeds (candidate artifact17907930713), NDK declaration receipt for M_PURGE=-101/M_PURGE_ALL=-104. Stock Android16 API36 same AVD, Normal Fixed6 old H3282 vs exact candidate, common same frozen H3282 Linux server, separate same-PID sessions with 3 actual 20s TCP pressure rounds and60/60/120s cold. Ordinary app data exact and owner Stop passed. This one final targeted experiment tests only Android; no unrelated Linux/Win recompile or suite rerun.
+
+Actual product candidate uses documented M_PURGE_ALL only at API34+, global quiet25s and real sustained-pressure epoch once after each pressure. No hidden forced trim or Java GC. All 3 calls active_owners=1 busy_owners=0 result=1. Anon KiB raw: 36264→28700 (-7564; 460µs),37188→29208 (-7980;499µs),36252→29660 (-6592;404µs). Thus actual strong operation releases some physical pages, not only returns success.
+
+Third 120s cold PSS old52024KiB → candidate46100 (-5924KiB=5.79MiB); anonymous35608→29680 (-5928KiB=5.79MiB). Pre-warm PSS33151→33543KiB across two distinct arms; candidate remains~12MiB above its own warm baseline. Formal TCP Mbps old166.33/167.01/171.73, new166.08/162.15/157.06; actual all six rounds TCP exact. Candidate final FEC true idle retired345 blocks/reclaimed6779810 bytes, remaining_active=0 bytes=0. Actual owned teardown and process Stop0. The Action selection FAILED only predeclared paired 120s cold requirement that both PSS and Anonymous drop by at least8192KiB; no claim that actual transport or ABI failed. Original artifact17907394391 SHA256 e07d368c14d1be537634b0631331131615291a8ceafb452905920068f33d6295 and CRC independently verified.
+
+**Decision:** Do not shift the declared threshold after the fact. There is a real partial improvement, but insufficient sustained return for this optimization objective; do not select stronger Android allocator default. The original M_PURGE candidate also lacked sustained benefit, so central H3284 continues Android allocator default OFF (explicit =1 only), keeps actual native FEC expiry on, and retains qualified default Linux GNU physical idle memory return. No ARM64 rebuild or more Android experiments in this task.
+
+```feature-impact
+{"kind":"updated","ids":["idle-memory-reclaim"],"reason":"Persist actual Android strong-purge qualification below predeclared sustained benefit threshold; do not select it or modify any product bytes."}
+```

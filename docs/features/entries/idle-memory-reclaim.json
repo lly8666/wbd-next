@@ -29,7 +29,8 @@
     "crates/wbd-engine/src/v4_fec2_live_rx.rs"
   ],
   "doc_refs": [
-    "docs/devlog/M0/H3284-FINAL-LINUX-WINDOWS-MEMORY-RESULT.md"
+    "docs/devlog/M0/H3284-FINAL-LINUX-WINDOWS-MEMORY-RESULT.md",
+    "docs/devlog/M0/H3284-ANDROID-STRONG-PURGE-NOT-SELECTED.md"
   ],
   "verification": [
     {
@@ -59,6 +60,13 @@
       "status": "FAIL",
       "source_sha": "5df8f4743b7e2fdcb7dcea145cb7db7d019d3632",
       "evidence": "docs/devlog/M0/H3284-FINAL-LINUX-WINDOWS-MEMORY-RESULT.md"
+    },
+    {
+      "platform": "Android API36 AVD x64 native",
+      "scope": "Separate API34+ M_PURGE_ALL + sustained pressure epoch: exact 3/3 rounds, real physical pages returned, but same-AVD 120s PSS/Anon both reduced only ~5.79MiB vs predeclared >=8MiB selection; no default promotion or ARM64 build.",
+      "status": "FAIL",
+      "source_sha": "9bf70aecbdc0c1e9cde0e8f28d1bf498107f7e30",
+      "evidence": "docs/devlog/M0/H3284-ANDROID-STRONG-PURGE-NOT-SELECTED.md"
     }
   ],
   "limitations": [
@@ -67,7 +75,7 @@
     "No main/physical device performance claim, no package promotion until explicit qualification.",
     "Old Windows all-flow probe-contaminated memory/traffic tests are limited evidence.",
     "Pure quiet eligibility: ongoing sparse application traffic may postpone return; active TCP pressure and total hard process budget unchanged.",
-    "Strong Android API34+ M_PURGE_ALL separate experiment not selected at this commit."
+    "API34+ strong-purge separate experiment returned 6.4–7.8MiB per actual idle call but did not attain sustained paired >=8MiB PSS/Anon goal, no default selected."
   ],
   "promotion": null
 }
