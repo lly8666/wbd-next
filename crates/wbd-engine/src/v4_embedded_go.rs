@@ -3492,7 +3492,7 @@ pub extern "C" fn wbd_m0_embedded_go_game_group_shared_tun_bind(
     group:u64,router_handle:u64,
 )->i32{
     let Ok(router)=shared_tun_reader(router_handle)else{return UNKNOWN};
-    if router.stop.load(Ordering::Acquire){return BAD_STAGE}
+    if router.gso_rx_mtu.is_some()||router.stop.load(Ordering::Acquire){return BAD_STAGE}
     let Ok(mut r)=registry().lock()else{return BAD_STAGE};
     let Some(g)=r.game_groups.get_mut(&group)else{return UNKNOWN};
     if g.stopped||g.stopping||g.drivers.is_some()||
@@ -5948,7 +5948,20 @@ fn run_shared_tun_reader(router:Arc<SharedTunReader>,recycle_recv:Receiver<Vec<u
         let batch=match read{
             Ok(batch)=>batch,
             Err(TunError::Stopped)=>break,
-            Err(_)=>continue,
+            Err(_)=>{
+                #[cfg(target_os="linux")]
+                if gso_rx.as_ref().is_some_and(|s|s.stats.fatal_offload){
+                    // A scoped opt-in driver incapable of this real kernel
+                    // metadata must not silently discard further skb groups.
+                    // Fail the logical client session and let normal owner
+                    // Stop release the FD. Disable opt-in and cold restart;
+                    // never toggle offload while partial packets are queued.
+                    eprintln!("H3240_TUN_RX_OFFLOAD_FATAL action=stop_shared_owner cold_restart_without_optin_required=1");
+                    if let Some(logical)=gso_route.as_ref().and_then(|r|r.native_tcp.as_ref()){logical.abort();}
+                    router.stop.store(true,Ordering::Release);break
+                }
+                continue
+            },
         };
         if h3240_observe{h3240_observed+=batch.observed as u64;}
         for i in 0..batch.observed{
@@ -6178,6 +6191,7 @@ pub extern "C" fn wbd_m0_embedded_go_shared_tun_bind(
     let Ok(mut e)=cell.lock()else{return BAD_STAGE};
     if e.phase!=PH_ACTIVE||e.workers.is_some()||
        e.shared_tun.is_some(){return BAD_STAGE}
+    if router.gso_rx_mtu.is_some()&&(e.server_side||std::env::var_os("WBD_M0_DUAL_RUST_TCP").as_deref()!=Some(std::ffi::OsStr::new("1"))){return BAD_STAGE}
     #[cfg(feature="fec2_product_record")]
     if e.game_joined{return BAD_STAGE}
     // Rust requires the verified original-Go /32 lease to have been bound
@@ -9590,6 +9604,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
     let raw_fd=raw.readiness_fd();
     let tun_fd=tun.readiness_fd();
     let dual_tcp=std::env::var("WBD_M0_DUAL_RUST_TCP").ok().as_deref()==Some("1");
+    if e.shared_tun.as_ref().and_then(|sh|shared_tun_reader(sh.router).ok()).is_some_and(|r|r.gso_rx_mtu.is_some())&&(!dual_tcp||e.server_side){return BAD_STAGE}
     if e.raw_tx.is_none(){
         let Ok(tx)=e.flow.open_tx(&ifname,ifindex,(handle>>32) as u32,e.server_side) else{return INVALID};
         let Ok(observed)=wbd_platform::linux_packet_preflight::observe_interface_mtu(
