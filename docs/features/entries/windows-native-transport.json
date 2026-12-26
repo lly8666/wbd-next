@@ -19,7 +19,7 @@
     "native-entry": "--native-v4-product=true（CLI默认；GUI显式加同一开关）",
     "record-cipher": "chacha20-poly1305（AES128/256均需显式选择）",
     "lease4": "留空=原始TLS按设备身份申请自动 /32；显式 IPv4/32=手动；OS仅使用TLS鉴权后的 /32",
-    "native TX": "就绪批量16帧、直接 UMEM、completion 回收；Game 共用接口级 pool; H3285 true-zero-credit progress wait bounded 100ms and real NEED_POKE recovery; release excludes test-only m0_v4_probe and pressure laboratory.",
+    "native TX": "就绪批量16帧、直接 UMEM、completion 回收；Game 共用接口级 pool; H3285 true-zero-credit progress wait bounded 100ms and real NEED_POKE recovery; release excludes test-only m0_v4_probe and pressure laboratory. Production Normal V3 and Game V4/V5 startup/control exports are real product ABI independent of lab probe, required by the clean Go package.",
     "native WinXDP owner": "Single bidirectional W1Q owner; no Npcap production fallback; shared bounded fair work credit.",
     "FEC P2": "H2963 default depth2 for Fixed/Auto and Game Fixed; FEC OFF unchanged; existing WBD_FEC_MAX_PIPELINE lab override retained (Game 0/1 single flight)."
   },
@@ -62,7 +62,8 @@
     "docs/devlog/M0/20261214-M0-H2895-SINGLE-WINDOWS-OWNER.md",
     "docs/devlog/M0/20261214-M0-H2902-OWNER-QUALIFICATION.md",
     "docs/evidence/M0/20261216-H2960-DELIVERY-RESULT.json",
-    "docs/devlog/M0/H3285-NATIVE-HEALTH-PROGRESS-CANDIDATE.md"
+    "docs/devlog/M0/H3285-NATIVE-HEALTH-PROGRESS-CANDIDATE.md",
+    "docs/devlog/M0/H3285-WINDOWS-CLEAN-ABI-CORRECTION.md"
   ],
   "verification": [
     {
@@ -99,6 +100,13 @@
       "status": "NOT_RUN",
       "source_sha": null,
       "evidence": "docs/devlog/M0/H3285-NATIVE-HEALTH-PROGRESS-CANDIDATE.md"
+    },
+    {
+      "platform": "Windows x64 WinXDP/WSL2",
+      "scope": "Rejected 4cf2d1d3 initial clean package actual Normal Fixed/Game4 Fixed cold startup missing native_v3_start/game_native_v5_start; required production TCP control exports also missing. No actual business. Corrective source separately requalified.",
+      "status": "FAIL",
+      "source_sha": "4cf2d1d3e55f898922994fb534f79262e29547f9",
+      "evidence": "docs/devlog/M0/H3285-WINDOWS-CLEAN-ABI-CORRECTION.md"
     }
   ],
   "limitations": [

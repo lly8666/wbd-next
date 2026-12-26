@@ -431,7 +431,6 @@ fn log_health_terminal(m:&WindowsOriginalM2,now:u64)->i32{
      Prepare(SyncSender<Result<u16,i32>>),
      Enable(u16,SyncSender<Result<u16,i32>>),
  }
- #[cfg(feature="m0_v4_probe")]
  #[repr(C)]
  #[derive(Clone,Copy)]
  pub struct WbdWinNativeTcpControlV1 {
@@ -2400,10 +2399,9 @@ fn stage_sources(
      pub reserved:u32,
      pub normal:WbdWinNativeAttachV1,
  }
- // Private explicit probe-scoped V3 handoff uses the SAME original
- // credential/GUID/LUID-checked V2 attachment. It cannot claim PLAN029
- // Ready: TCP, forced DNS and owned Defender lifecycle are not wired yet.
- #[cfg(feature="m0_v4_probe")]
+ // Production V3 cold handoff uses the SAME original credential/GUID/LUID-
+ // checked V2 attachment. Compiling without test probes must not remove
+ // this ABI or the original post-Apply owned Defender lifecycle.
  #[repr(C)]
  #[derive(Clone,Copy)]
  pub struct WbdWinNativeAttachV3 {
@@ -2411,7 +2409,7 @@ fn stage_sources(
      v2:WbdWinNativeAttachV2,
      split:ColdSplitSourceV1,
  }
- #[cfg(all(test,feature="m0_v4_probe"))]
+ #[cfg(test)]
  #[test]
  fn plan029_native_post_apply_tcp_cold_control_c_abi_and_unowned_reject(){
      use std::mem::{size_of,offset_of};
@@ -2427,7 +2425,7 @@ fn stage_sources(
      bad.operation=2;
      assert_eq!(unsafe{wbd_m0_win_native_tcp_control_v1(&mut bad)},INVALID);
  }
- #[cfg(all(test,feature="m0_v4_probe"))]
+ #[cfg(test)]
  #[test]
  fn plan029_rust_native_v3_cold_abi_exact_amd64_layout(){
      use std::mem::{size_of,offset_of};
@@ -2442,7 +2440,6 @@ fn stage_sources(
      assert_eq!(offset_of!(ColdSplitSourceV1,tcp_synthetic4),96);
      assert_eq!(offset_of!(ColdSplitSourceV1,tcp_owned),100);
  }
- #[cfg(feature="m0_v4_probe")]
  fn v3_cold_options(mode:u32,reserved:u32)->Result<(StartupMode,bool),i32>{
      if !matches!(mode,0|1|2)||reserved&!31!=0||
         (mode!=2&&reserved&1!=0){return Err(INVALID)}
@@ -2452,7 +2449,7 @@ fn stage_sources(
      };
      Ok((pad,reserved&16!=0))
  }
- #[cfg(all(test,feature="m0_v4_probe"))]
+ #[cfg(test)]
  #[test]
  fn ipv6_windows_v3_startup_padding_abi_for_normal_fixed_auto(){
      for mode in [0,1,2]{
@@ -2547,7 +2544,6 @@ fn stage_sources(
      assert_eq!(q.order::<16>(4,|i|ready[i])[..4],[0,1,2,3]);
      assert_eq!(q.h3218_reordered_turns,2);
  }
- #[cfg(feature="m0_v4_probe")]
  #[no_mangle]
  pub unsafe extern "C" fn wbd_m0_win_native_v3_start(
      cfg:*const WbdWinNativeAttachV3)->i32{
@@ -2796,7 +2792,6 @@ fn stage_sources(
  /// and return its real kernel port; NO Direct SYN is admitted yet.
  /// Only after an exact Defender Allow readback does Go request Enable.
  /// This FFI cannot itself mutate the OS firewall or mark product Ready.
- #[cfg(feature="m0_v4_probe")]
  #[no_mangle]
  pub unsafe extern "C" fn wbd_m0_win_native_tcp_control_v1(
      ptr:*mut WbdWinNativeTcpControlV1)->i32{

@@ -84,7 +84,6 @@ pub struct WbdWinGameNativeAttachV3{
     pub first:WbdWinNativeAttachV1,
     pub extra:[WbdWinGameExtraLaneV3;3],
 }
-#[cfg(feature="m0_v4_probe")]
 #[repr(C)]
 #[derive(Clone,Copy)]
 pub struct WbdWinGameNativeAttachV4 {
@@ -95,7 +94,6 @@ pub struct WbdWinGameNativeAttachV4 {
 // V5 extends the authenticated cold-only Game V4. Keep the same last
 // word: bits 0-1 are startup padding (0=off, 1=tls, 2=flows),
 // bit 2 selects authenticated small-strict. V3/V4 stay flow-fair.
-#[cfg(feature="m0_v4_probe")]
 #[repr(C)]
 #[derive(Clone,Copy)]
 pub struct WbdWinGameNativeAttachV5 {
@@ -1728,7 +1726,6 @@ pub unsafe extern "C" fn wbd_m0_win_game_native_v3_start(
     if ptr.is_null(){return INVALID}
     start_game_native(unsafe{*ptr},None,StartupMode::Off,false)
 }
-#[cfg(feature="m0_v4_probe")]
 #[no_mangle]
 pub unsafe extern "C" fn wbd_m0_win_game_native_v4_start(
     ptr:*const WbdWinGameNativeAttachV4,
@@ -1745,7 +1742,6 @@ pub unsafe extern "C" fn wbd_m0_win_game_native_v4_start(
     if split.set_wintun_ifindex(v4.game.first.ifindex).is_err(){return INVALID}
     start_game_native(v4.game,Some(split),StartupMode::Off,false)
 }
-#[cfg(feature="m0_v4_probe")]
 #[no_mangle]
 pub unsafe extern "C" fn wbd_m0_win_game_native_v5_start(
     ptr:*const WbdWinGameNativeAttachV5,
@@ -1765,7 +1761,6 @@ pub unsafe extern "C" fn wbd_m0_win_game_native_v5_start(
     if split.set_wintun_ifindex(v5.game.first.ifindex).is_err(){return INVALID}
     start_game_native(v5.game,Some(split),mode,small_strict)
 }
-#[cfg(feature="m0_v4_probe")]
 fn game_v5_cold_options(flags:u32)->Result<(StartupMode,bool),i32>{
     if flags&!7!=0{return Err(INVALID)}
     let mode=match flags&3{
@@ -1774,7 +1769,7 @@ fn game_v5_cold_options(flags:u32)->Result<(StartupMode,bool),i32>{
     };
     Ok((mode,flags&4!=0))
 }
-#[cfg(all(test,feature="m0_v4_probe"))]
+#[cfg(test)]
 #[test]
 fn windows_qos_game_v5_cold_options_keep_padding_and_strict_separate(){
     for (flags,mode) in [(0,StartupMode::Off),(1,StartupMode::Tls),(2,StartupMode::Flows)]{
@@ -1929,7 +1924,6 @@ fn start_game_native(cfg:WbdWinGameNativeAttachV3,
 // Same current-generation authenticated first Game lane and original
 // post-Apply owned Defender grant protocol as Normal. No Game per-packet
 // Go callback or second TCP stack.
-#[cfg(feature="m0_v4_probe")]
 #[no_mangle]
 pub unsafe extern "C" fn wbd_m0_win_game_native_v4_tcp_control(
     ptr:*mut super::native_runtime::WbdWinNativeTcpControlV1,
