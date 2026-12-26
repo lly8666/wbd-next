@@ -183,7 +183,42 @@ pub(crate) fn start_owner_helper(init:impl FnOnce()->bool+Send+'static)->Option<
 }
 
 use super::{client_owner::{ClientOwner,TcpWireCount},private_peer::PrivatePeerTcp};
+// Experimental H3227 Normal-only local payload credit. Retained with
+// the logical TCP owner during same-mode generation handoff. The real
+// wire charge includes all already-issued traffic, independent of admission.
+struct LinuxRelayGate{
+    rate:u32,fixed:bool,clock:Instant,ledger:Arc<wbd_platform::linux_raw_carrier::ScopedWireLedger>,
+    wire:crate::v4_uplink_wire_budget::WireSourceBudget,
+    forecast:crate::v4_uplink_wire_budget::RelayForecast,
+}
+impl LinuxRelayGate{
+    fn total(ledger:&wbd_platform::linux_raw_carrier::ScopedWireLedger)->u64{
+        let s=ledger.snapshot();s[1].saturating_add(s[3])
+    }
+    fn new(rate:u32,fixed:bool,ledger:Arc<wbd_platform::linux_raw_carrier::ScopedWireLedger>)->Self{
+        let total=Self::total(&ledger);
+        eprintln!("H3227_RELAY_START rate_mbit={} fixed={} initial_l3={}",rate,fixed,total);
+        Self{rate,fixed,clock:Instant::now(),ledger,
+            wire:crate::v4_uplink_wire_budget::WireSourceBudget::new(rate,0,total),
+            forecast:crate::v4_uplink_wire_budget::RelayForecast::new(rate,fixed,0)}
+    }
+    fn refresh(&mut self,client:&mut ClientOwner){
+        self.forecast.settle(client.uplink_relay_credit().unwrap_or(0));
+        let now=self.clock.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64;
+        self.wire.refresh(now,Self::total(&self.ledger));
+        client.set_uplink_relay_credit(Some(self.forecast.grant(now,self.wire.debt_bytes())));
+    }
+    fn finish(&mut self,client:&mut ClientOwner){
+        self.forecast.settle(client.uplink_relay_credit().unwrap_or(0));
+        client.set_uplink_relay_credit(None);
+        let now=self.clock.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64;
+        self.wire.refresh(now,Self::total(&self.ledger));
+        self.wire.stop_log("linux-client",if self.fixed{"fixed6"}else{"off"});
+        eprintln!("H3227_RELAY_STOP rate_mbit={} fixed={} accepted_payload={} grants={} gated={} debt_bytes={}",self.rate,self.fixed,self.forecast.used(),self.forecast.grants,self.forecast.gated,self.wire.debt_bytes());
+    }
+}
 pub(crate) struct Owner{
+    relay_gate:Option<LinuxRelayGate>,
     client:Option<ClientOwner>,middle_mtu:u16,private_peer:PrivatePeerTcp,
     ep:OwnedFd,wake:Arc<Wake>,next_id:u64,
     keys:HashMap<Tuple,u64>,flows:HashMap<u64,Entry>,
@@ -227,7 +262,7 @@ impl Owner{
         change(ep.as_raw_fd(),1,wake.fd.as_raw_fd(),0,IN)?;
         let parallel_ack=server&&std::env::var_os("WBD_H3171_ACK_PARALLEL").as_deref()==Some(std::ffi::OsStr::new("1"));
         let budget=server&&std::env::var_os("WBD_H3171_BUDGET").as_deref()==Some(std::ffi::OsStr::new("1"));
-        Ok(Self{client:(!server).then(||ClientOwner::new(local_mtu,middle_mtu)),middle_mtu,private_peer:PrivatePeerTcp::default(),ep,wake,next_id:1,keys:HashMap::new(),
+        Ok(Self{relay_gate:None,client:(!server).then(||ClientOwner::new(local_mtu,middle_mtu)),middle_mtu,private_peer:PrivatePeerTcp::default(),ep,wake,next_id:1,keys:HashMap::new(),
             flows:HashMap::new(),deadlines:BTreeSet::new(),scratch:vec![0;65536],
             local_in:Default::default(),local_out:Default::default(),middle_in:Default::default(),middle_out:Default::default(),
             probe_next:std::env::var_os("WBD_M0_ACK_PROBE").map(|_|Instant::now()),
@@ -235,6 +270,20 @@ impl Owner{
             secondary:None,shard_index:0,id_stride:1,shard_skip_wake_only:false,shard_wake_skipped:0,shard_all_inputs:0,shard_all_nonack:0,shard_ready_jobs:0,shard_ack_jobs:0,shard_ack_inputs:0,shard_serial_inputs:0,shard_overlap_jobs:0,shard_overlap_ns:0,shard_join_peak:0,shard_output_peak:0,shard_flows_peak:[0;2],shard_actual_ready:0,shard_actual_due:0,shard_wake_only:0,parallel_ack,budget,ingress_debt:false,parallel_poisoned:false,
             parallel_jobs:0,parallel_inputs:0,parallel_fallback:0,parallel_overlap_jobs:0,parallel_overlap_ns:0,
             parallel_main_ns:0,parallel_helper_ns:0,parallel_join_max_ns:0,parallel_output_peak:0,parallel_distinct_peak:0,budget_turns:0,budget_early:0})
+    }
+    pub(crate) fn configure_linux_relay_gate(&mut self,config:Option<(u32,bool,Arc<wbd_platform::linux_raw_carrier::ScopedWireLedger>)>){
+        let Some(client)=self.client.as_mut()else{return};
+        if let (Some(old),Some((rate,fixed,ledger)))=(&self.relay_gate,&config){
+            if old.rate==*rate&&old.fixed==*fixed&&Arc::ptr_eq(&old.ledger,ledger){return}
+        }
+        if let Some(mut old)=self.relay_gate.take(){old.finish(client);}
+        if let Some((rate,fixed,ledger))=config{
+            let mut gate=LinuxRelayGate::new(rate,fixed,ledger);
+            gate.refresh(client);self.relay_gate=Some(gate);
+        }else{client.set_uplink_relay_credit(None);}
+    }
+    pub(crate) fn refresh_linux_relay_gate(&mut self){
+        if let (Some(gate),Some(client))=(self.relay_gate.as_mut(),self.client.as_mut()){gate.refresh(client);}
     }
     // Cold attach only, for authenticated Normal Linux server. Both lanes
     // keep this same logical epoch across physical generation handoff.
@@ -883,7 +932,7 @@ impl Owner{
 }
 impl Drop for Owner{
     fn drop(&mut self){
-        if self.client.is_some(){return}
+        if let Some(client)=self.client.as_mut(){if let Some(mut gate)=self.relay_gate.take(){gate.finish(client);}return}
         if self.fence_jobs!=0{eprintln!("H3192_FENCE lane={} jobs={} active_jobs={} blocked_start={} unblocked_start={} epoll_skipped={} epoll_served={} due_skipped={} due_eligible={} due_served={} due_skipped_hist={:?} due_eligible_hist={:?}",self.shard_index,self.fence_jobs,self.fence_active_jobs,self.fence_blocked_start,self.fence_unblocked_start,self.fence_epoll_skipped,self.fence_epoll_served,self.fence_due_skipped,self.fence_due_eligible,self.fence_due_served,self.fence_due_skipped_hist,self.fence_due_eligible_hist);}
         if self.carrier_child_jobs!=0||self.parallel_poisoned&&self.token_epoch.is_some(){eprintln!("H3187_CARRIER_CHILD jobs={} overlap_jobs={} overlap_ns={} child_cpu_ns={} main_m4_cpu_ns={} join_max_ns={} outputs={} output_peak={} start_max_ns={} driver_jobs={} driver_overlap_jobs={} driver_overlap_ns={} driver_copied={} driver_overlap_copied={}",self.carrier_child_jobs,self.carrier_child_overlap_jobs,self.carrier_child_overlap_ns,self.carrier_child_cpu_ns,self.carrier_main_cpu_ns,self.carrier_child_join_max_ns,self.carrier_child_outputs,self.carrier_child_output_peak,self.carrier_child_start_max_ns,self.carrier_driver_jobs,self.carrier_driver_overlap_jobs,self.carrier_driver_overlap_ns,self.carrier_driver_copied,self.carrier_driver_overlap_copied);}
         if self.token_epoch.is_some(){eprintln!("H3178_ATTEMPT lane={} matched={} stale={} changed={} unclosed={}",self.shard_index,self.token_matched,self.token_stale,self.token_changed,self.flows.values().map(|e|e.pending_attempts.len()).sum::<usize>());}
