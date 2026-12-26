@@ -94,11 +94,20 @@ fn run(shared:Arc<Shared>){
     let mut idle:Vec<(u64,Instant)>=Vec::with_capacity(4);
     let mut next=Instant::now();
     let cold=next;
+    let mut route_verified=false;
     while !shared.stop.load(Ordering::Acquire){
         let now=Instant::now();
         if now<next{thread::park_timeout(next.duration_since(now).min(Duration::from_millis(200)));continue}
         if !shared.route_ok(){
-            idle.clear();shared.publish(Outcome::Route,0,0);next=Instant::now()+Duration::from_secs(1);continue
+            idle.clear();shared.publish(Outcome::Route,0,0);
+            if route_verified||now.duration_since(cold)>=Duration::from_secs(20){
+                eprintln!("H3274_SENTINEL_DISABLED reason=owned_route_unavailable after_verified={}",route_verified);break
+            }
+            next=Instant::now()+Duration::from_millis(250);continue
+        }
+        if !route_verified{
+            route_verified=true;
+            eprintln!("H3274_SENTINEL_START ordinary_os_icmp=1 actual_fixed6=1 route_verified=1 max_inflight=1 waited_ms={}",now.duration_since(cold).as_millis());
         }
         let demand=shared.demand.load(Ordering::Relaxed);
         let mut nonce=[0u8;PAYLOAD];
@@ -147,10 +156,9 @@ fn run(shared:Arc<Shared>){
 pub(super) struct Worker{shared:Arc<Shared>,join:Option<JoinHandle<()>>}
 impl Worker{
     pub(super) fn start(shared:Arc<Shared>)->Option<Self>{
-        if !shared.route_ok(){return None}
         let peer=Arc::clone(&shared);
         let join=thread::Builder::new().name("wbd-icmp-sentinel".into()).spawn(move||run(peer)).ok()?;
-        eprintln!("H3274_SENTINEL_START ordinary_os_icmp=1 actual_fixed6=1 route_verified=1 max_inflight=1");
+        eprintln!("H3274_SENTINEL_ARMED waiting_owned_route=1 no_probe_before_verified=1");
         Some(Self{shared,join:Some(join)})
     }
 }
