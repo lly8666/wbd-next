@@ -9613,6 +9613,25 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
         e.raw_tx=Some(Arc::new(tx));
     }
     if e.raw_tx_lease_mtu==0{return BAD_STAGE}
+    // H3258 test-only Android Normal Fixed6 raw socket cold readback/set.
+    // No global sysctl or forced buffer, no mutation after workers publish.
+    #[cfg(all(target_os="android",feature="fec2_product_record"))]
+    if !e.server_side&&!e.auto_low_rate_mode&&matches!(e.fixed_applied.or(e.fixed_pending),Some((6,_)))&&
+        std::env::var_os("WBD_H3258_RAW_SOCKET_OBSERVE").as_deref()==Some(std::ffi::OsStr::new("1")){
+        let raw=e.raw_tx.as_mut().expect("cold raw owner");
+        if raw.uses_l4(){return BAD_STAGE}
+        let Ok(before)=raw.diagnostic_tx_socket()else{return BAD_STAGE};
+        let requested=match std::env::var_os("WBD_H3258_ANDROID_FIXED6_SNDBUF").as_deref(){
+            None=>0,Some(v) if v==std::ffi::OsStr::new("262144")=>262144,
+            Some(v) if v==std::ffi::OsStr::new("524288")=>524288,_=>return INVALID
+        };
+        let after=if requested!=0&&before.sndbuf_effective_bytes<requested*2{
+            let Some(owner)=Arc::get_mut(raw)else{return BAD_STAGE};
+            let Ok(state)=owner.configure_cold_tx_sndbuf(requested)else{return INVALID};
+            state
+        }else{before};
+        eprintln!("H3258_ANDROID_FIXED6_SNDBUF_COLD requested={} before={:?} after={:?}",requested,before,after);
+    }
     let qos_carrier=e.raw_tx.as_ref().unwrap();
     if e.server_side&&qos_carrier.configure_client_priority(e.qos_priority).is_err(){return INVALID}
     let qos_l4_mixed=e.server_side.then(||qos_carrier.xsk_qos_contended_flag()).flatten();
