@@ -778,6 +778,10 @@ func localVnetNotSupported(e syscall.Errno) bool {
 
 // Original kernel-owned /dev/net/tun FD, never a synthetic traffic adapter.
 func openTun(name,cidr string,mtu int,vnet bool)(*ownedTun,error){
+    return openTunMode(name,cidr,mtu,vnet,false)
+}
+func openTunMode(name,cidr string,mtu int,vnet,rxGSO bool)(*ownedTun,error){
+    if rxGSO&&(!vnet||runtime.GOOS!="linux"){return nil,fmt.Errorf("H3240 requires owned Linux VNET TUN")}
     fd,err:=os.OpenFile("/dev/net/tun",os.O_RDWR,0)
     if err!=nil{return nil,err}
     var ifr [40]byte
@@ -793,24 +797,37 @@ func openTun(name,cidr string,mtu int,vnet bool)(*ownedTun,error){
         return nil,errno
     }
     if vnet {
-        // This candidate aggregates only Rust-to-OS delivery. Do not request
-        // kernel-to-Rust GSO/checksum-offloaded reads; those remain datagrams.
-        _,_,errno=syscall.Syscall(syscall.SYS_IOCTL,fd.Fd(),0x400454d0,0) // TUNSETOFFLOAD
+        // Default remains write-only GSO. H3240 opts in to owned Linux
+        // TUN IPv4 TCP source aggregation and deferred L4 checksum only.
+        var offloads uintptr
+        if rxGSO{offloads=3} // TUN_F_CSUM | TUN_F_TSO4, no ECN/TSO6/UFO/USO
+        _,_,errno=syscall.Syscall(syscall.SYS_IOCTL,fd.Fd(),0x400454d0,offloads) // TUNSETOFFLOAD
         if errno!=0{
             _=fd.Close()
             if runtime.GOOS=="android"&&localVnetNotSupported(errno){return nil,errAndroidLocalVnet}
             return nil,errno
         }
-        if runtime.GOOS=="android"{
+        if runtime.GOOS=="android"||rxGSO{
             var size int32
             _,_,errno=syscall.Syscall(syscall.SYS_IOCTL,fd.Fd(),0x800454d7,uintptr(unsafe.Pointer(&size))) // TUNGETVNETHDRSZ
             if errno!=0||size!=10{
                 _=fd.Close()
+                if rxGSO{return nil,fmt.Errorf("H3240 VNET header ABI mismatch: errno=%v size=%d",errno,size)}
                 if errno==0||localVnetNotSupported(errno){return nil,errAndroidLocalVnet}
                 return nil,errno
             }
         }
-        log.Printf("WBD_M0_LOCAL_TUN_VNET name=%s rx_gso=0",name)
+        if rxGSO{
+            // Bound the owned interface only, before it is brought up.
+            // Never rely on gso_max_segs: Rust has a one-record carry.
+            if err:=runIP("link","set","dev",name,"gso_max_size","65535");err!=nil{_ = fd.Close();return nil,err}
+            raw,err:=exec.Command("ip","-j","-d","link","show","dev",name).Output()
+            if err!=nil{_ = fd.Close();return nil,err}
+            var links []struct{GsoMaxSize int `json:"gso_max_size"`;GsoMaxSegs int `json:"gso_max_segs"`}
+            if err=json.Unmarshal(raw,&links);err!=nil||len(links)!=1||links[0].GsoMaxSize!=65535{_ = fd.Close();return nil,fmt.Errorf("H3240 GSO max size readback mismatch")}
+            log.Printf("H3240_TUN_RX_GSO_NEGOTIATED flags=%d hdr=10 gso_max_size=%d gso_max_segs=%d",offloads,links[0].GsoMaxSize,links[0].GsoMaxSegs)
+            log.Printf("WBD_M0_LOCAL_TUN_VNET name=%s rx_gso=1",name)
+        }else{log.Printf("WBD_M0_LOCAL_TUN_VNET name=%s rx_gso=0",name)}
     }
     device:=&ownedTun{f:fd,name:name,cidr:cidr,mtu:mtu}
     // This public TUN is IPv4-only. At MTU>=1280 Linux would otherwise create
@@ -1220,8 +1237,10 @@ func runManagedProduct(role string,args []string,management *serverManagement)(r
         return runSystemVPNNormal(cfg,uint32(iface.Index),publicMSS)
     }
     localGSO:=role=="client"&&os.Getenv("WBD_M0_LINUX_PARITY")!="0"&&os.Getenv("WBD_M0_LOCAL_TUN_GSO")!="0"
+    rxGSO:=runtime.GOOS=="linux"&&role=="client"&&cfg.gameLanes==0&&os.Getenv("WBD_H3240_TUN_RX_GSO")=="1"
+    if rxGSO&&(!localGSO||!cfg.autoIP||os.Getenv("WBD_M0_ARCH_L1")=="1"||os.Getenv("WBD_M0_ARCH_L3")=="1"){return fmt.Errorf("H3240 requires Normal auto-IP shared VNET reader without L1/L3")}
     androidStartupLog(role,"GO_TUN_OPEN_ATTEMPTED","")
-    tun,err:=openTun(cfg.tunName,cfg.tunCIDR,cfg.innerMTU,localGSO)
+    tun,err:=openTunMode(cfg.tunName,cfg.tunCIDR,cfg.innerMTU,localGSO,rxGSO)
     if runtime.GOOS=="android"&&localGSO&&errors.Is(err,errAndroidLocalVnet){
         // This is before route, DNS or generation ownership, so the original
         // datagram TUN is a safe compatibility path, not a late packet retry.
@@ -1291,7 +1310,9 @@ func runManagedProduct(role string,args []string,management *serverManagement)(r
     // reader, even while old A and new B independently own their raw
     // Game/Normal M4 drivers. No additional TUN fd or Go packet pump.
     if role=="client"&&cfg.autoIP{
-        shared,e:=realityfront.NewV4LinuxSharedTun(tun.f,cfg.tunName)
+        var shared *realityfront.V4LinuxSharedTun
+        var e error
+        if rxGSO{shared,e=realityfront.NewV4LinuxSharedTunRxGSO(tun.f,cfg.tunName,cfg.outerMTU)}else{shared,e=realityfront.NewV4LinuxSharedTun(tun.f,cfg.tunName)}
         if e!=nil{androidStartupLog(role,"PRE_TUN_FAILED","TUN_SHARED");return e}
         cfg.sharedTun=shared
         defer func(){
