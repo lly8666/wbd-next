@@ -35,7 +35,8 @@ jobs:
           "$RUNNER_TEMP/h3281-fair-tests" --nocapture
           cargo +1.85.1 test --locked -p wbd-platform --lib ipv4_fragment::tests -- --nocapture
           cargo +1.85.1 test --locked -p wbd-platform --lib linux_tun_sink::tests -- --nocapture
-          cargo +1.85.1 test --locked -p wbd-engine --lib --features m0_v4_embedded_go,fec2_product_record h3285_ -- --nocapture
+          cargo +1.85.1 test --locked -p wbd-platform --lib h3285_ -- --nocapture
+          cargo +1.85.1 test --locked -p wbd-engine --lib --features m0_v4_probe,m0_v4_embedded_go,m0_fec2_owner_probe,fec2_product_record h3285_ -- --nocapture
           cargo +1.85.1 test --locked -p wbd-engine --lib --features m0_v4_embedded_go,fec2_product_record h3284_ -- --nocapture
           cargo +1.85.1 test --locked -p wbd-engine --lib --features m0_v4_embedded_go,fec2_product_record v4_fec2_live_rx -- --nocapture
           WBD_PRODUCT_RELEASE=1 bash tools/m0_plan029_linux_dual_native_build.sh >linux-build.log 2>&1 || { tail -n 150 linux-build.log; exit 1; }
@@ -70,7 +71,8 @@ jobs:
           "$RUNNER_TEMP/h3281-fair-tests" --nocapture
           cargo +1.85.1 test --locked -p wbd-platform --lib ipv4_fragment::tests -- --nocapture
           cargo +1.85.1 test --locked -p wbd-platform --lib linux_tun_sink::tests -- --nocapture
-          cargo +1.85.1 test --locked -p wbd-engine --lib --features m0_v4_embedded_go,fec2_product_record h3285_ -- --nocapture
+          cargo +1.85.1 test --locked -p wbd-platform --lib h3285_ -- --nocapture
+          cargo +1.85.1 test --locked -p wbd-engine --lib --features m0_v4_probe,m0_v4_embedded_go,m0_fec2_owner_probe,fec2_product_record h3285_ -- --nocapture
           cargo +1.85.1 test --locked -p wbd-engine --lib --features m0_v4_embedded_go,fec2_product_record h3284_ -- --nocapture
           cargo +1.85.1 test --locked -p wbd-engine --lib --features m0_v4_embedded_go,fec2_product_record v4_fec2_live_rx -- --nocapture
           WBD_PRODUCT_RELEASE=1 bash tools/m0_plan029_linux_dual_native_build.sh >linux-build.log 2>&1 || { tail -n 150 linux-build.log; exit 1; }
