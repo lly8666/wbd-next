@@ -236,6 +236,20 @@ pub(crate) mod mailbox{
         fn idle(&mut self){
             if self.active&&self.known==0&&self.counts.is_empty(){self.active=false;}
         }
+        fn h3288_clear_pressure(&mut self){
+            self.active=false;self.counts.clear();self.known=0;
+        }
+        fn h3288_live(&self,key:[u8;13])->Option<usize>{
+            (self.active&&self.invariant_errors==0).then(||self.counts.get(&key).copied().unwrap_or(0))
+        }
+        fn h3288_sparse_head(&self,meta:WorkMeta)->Option<[u8;13]>{
+            let key=Self::key(meta)?;
+            (meta.h3218_small()&&self.h3288_live(key).is_some_and(|n|(1..=2).contains(&n))).then_some(key)
+        }
+        fn h3288_protected_tail<T>(&self,udp:&VecDeque<Item<T>>)->Option<usize>{
+            let key=self.h3288_sparse_head(udp.back()?.meta)?;
+            self.bulk_victim(key,self.h3288_live(key)?,udp)
+        }
         fn inserted(&mut self,meta:WorkMeta){
             if !self.active{return}
             let Some(k)=Self::key(meta)else{return};
@@ -368,6 +382,67 @@ pub(crate) mod mailbox{
     }
     #[derive(Clone,Copy)]
     struct EchoHead{class:WorkClass,index:usize,scanned:bool}
+    // H3288 pressure-only metadata and deterministic work credit. No
+    // extra queue, wall-clock rate, protocol/port tier or permanent seats.
+    // A busy small-packet flow still receives ordinary fair service; it
+    // cannot repeatedly consume the *additional* sparse opportunity.
+    const H3288_WORK_QUOTA:u64=24;
+    const H3288_FLOW_COOLDOWN:u64=48;
+    #[derive(Default)]
+    struct H3288KeyWork{slots:[Option<([u8;13],u64)>;8],next:usize}
+    impl H3288KeyWork{
+        fn eligible(&self,key:[u8;13],work:u64)->bool{
+            self.slots.iter().flatten().find(|(k,_)|*k==key)
+                .is_none_or(|(_,at)|work.saturating_sub(*at)>=H3288_FLOW_COOLDOWN)
+        }
+        fn charge(&mut self,key:[u8;13],work:u64){
+            if let Some(slot)=self.slots.iter_mut().find(|slot|slot.is_some_and(|(k,_)|k==key)){
+                *slot=Some((key,work));
+            }else{self.slots[self.next]=Some((key,work));self.next=(self.next+1)%self.slots.len();}
+        }
+    }
+    #[derive(Default)]
+    struct H3288StrictIngress{
+        active:bool,activations:u64,exits:u64,scans:u64,examined:u64,
+        promoted:[u64;2],ordinary_work:u64,max_bypass:usize,
+        next_service:u64,next_admit:u64,next_class:usize,
+        service_recent:H3288KeyWork,admit_recent:H3288KeyWork,
+        admission_attempts:u64,strict_evicted:u64,strict_protected:u64,
+        prevented_sparse_tail:u64,admission_miss:u64,
+    }
+    impl H3288StrictIngress{
+        fn observe(&mut self,base_count:usize,cap:usize){
+            let high=(cap/4).max(32).min(cap);
+            let low=(cap/8).max(16).min(high.saturating_sub(1));
+            if !self.active&&base_count>=high{
+                self.active=true;self.activations+=1;
+            }else if self.active&&base_count<=low{
+                self.active=false;self.exits+=1;
+                self.service_recent=H3288KeyWork::default();self.admit_recent=H3288KeyWork::default();
+            }
+        }
+        fn service_eligible(&self,key:[u8;13],work:u64)->bool{
+            self.active&&work>=self.next_service&&self.service_recent.eligible(key,work)
+        }
+        fn admit_eligible(&self,key:[u8;13],work:u64)->bool{
+            self.active&&work>=self.next_admit&&self.admit_recent.eligible(key,work)
+        }
+        fn admit(&mut self,key:[u8;13],work:u64){
+            self.strict_evicted+=1;self.next_admit=work.saturating_add(H3288_WORK_QUOTA);
+            self.admit_recent.charge(key,work);
+        }
+        fn promote(&mut self,key:[u8;13],class:WorkClass,idx:usize,work:u64){
+            let i=usize::from(class==WorkClass::Elastic);
+            self.promoted[i]+=1;self.max_bypass=self.max_bypass.max(idx);
+            self.next_class=(i+1)%2;self.next_service=work.saturating_add(H3288_WORK_QUOTA);
+            self.service_recent.charge(key,work);
+        }
+    }
+    #[derive(Clone,Copy)]
+    enum H3288Head{
+        Ordinary(WorkClass),Echo(EchoHead),
+        Promoted{class:WorkClass,index:usize,key:[u8;13],legacy_echo:bool},
+    }
     fn h3247_thread_cpu_ns()->u64{
         #[cfg(all(feature="m0_v4_embedded_go",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
         {crate::v4_embedded_go::owner_thread_cpu_ns()}
@@ -380,6 +455,7 @@ pub(crate) mod mailbox{
         elastic_extra_peak:usize,elastic_extra_offers:u64,
         priority_next:[u64;3],priority_scans:u64,priority_pops:[u64;3],priority_bypass_max:usize,
         sparse:Option<SparseAdmission>,echo:Option<EchoReady>,middle_admission:Option<MiddleAdmission>,local_admission:Option<MiddleAdmission>,
+        strict_ingress:Option<H3288StrictIngress>,cold_replaced:bool,
     }
     impl<T> State<T>{
         fn class_ready(&self,i:usize)->bool{if i==WorkClass::Middle as usize{if let Some(f)=self.middle_fair.as_ref(){return f.ready()}}!self.ready[i].is_empty()}
@@ -392,12 +468,28 @@ pub(crate) mod mailbox{
         capacity:usize,elastic_extra:usize,meta:fn(&T)->WorkMeta,state:Mutex<State<T>>,senders:AtomicUsize,wake:Condvar,
         elastic_ready:AtomicBool,
         // Only scheduling hint; exact queue count remains under original lock.
-        count_hint:Option<AtomicUsize>,priority:bool,sparse_enabled:bool,echo_enabled:bool,
+        count_hint:Option<AtomicUsize>,priority:bool,sparse_enabled:bool,echo_enabled:bool,strict_ingress:bool,
     }
     impl<T> Shared<T>{
+        fn actual_work(s:&State<T>)->u64{s.turn.work().into_iter().fold(0u64,u64::saturating_add)}
+        fn h3288_pressure(&self,s:&mut State<T>){
+            let Some(strict)=s.strict_ingress.as_mut()else{return};
+            let elastic=s.ready[WorkClass::Elastic as usize].len();
+            let base_count=s.count.saturating_sub(elastic.min(self.elastic_extra));
+            let was_active=strict.active;
+            strict.observe(base_count,self.capacity);
+            if strict.active&&elastic!=0{
+                if let Some(sparse)=s.sparse.as_mut(){sparse.activate(&s.ready[WorkClass::Elastic as usize]);}
+            }else if was_active&&!strict.active{
+                // Existing legacy H3221 re-activates from the original
+                // hard-pressure path if needed; no hash ops at low load.
+                if let Some(sparse)=s.sparse.as_mut(){sparse.h3288_clear_pressure();}
+            }
+        }
         fn offer(&self,meta:WorkMeta,make:impl FnOnce()->T)->Result<(),OfferError>{
             let mut s=self.state.lock().unwrap();
             if !s.live{return Err(OfferError::Disconnected)}
+            if self.strict_ingress{self.h3288_pressure(&mut s);}
             if meta.h3247_echo(){if let Some(e)=s.echo.as_mut(){e.offered+=1;}}
             let i=meta.class as usize;
             // A small *dynamic* admission margin for a class which has
@@ -435,28 +527,68 @@ pub(crate) mod mailbox{
             if !protected&&s.count.saturating_sub(used_extra)>=limit{
                 // Only discard an unprocessed UDP source. Never evict
                 // authenticated TCP or an already sealed/committed record.
+                let work=Self::actual_work(&s);
                 let state=&mut *s;
                 let udp=&mut state.ready[WorkClass::Elastic as usize];
+                let strict_active=state.strict_ingress.as_ref().is_some_and(|v|v.active);
                 if !udp.is_empty(){if let Some(sparse)=state.sparse.as_mut(){sparse.activate(udp);}}
+                let tail_sparse=strict_active&&udp.back().is_some_and(|p|
+                    state.sparse.as_ref().and_then(|sp|sp.h3288_sparse_head(p.meta)).is_some());
                 if meta.class!=WorkClass::Elastic&&udp.len()>reserve.saturating_add(self.elastic_extra){
-                    let alternate=state.sparse.as_mut().and_then(|sparse|sparse.protected_tail_victim(udp));
+                    let strict_alternate=if tail_sparse{
+                        state.sparse.as_ref().and_then(|sp|sp.h3288_protected_tail(udp))
+                    }else{None};
+                    if strict_alternate.is_some(){state.strict_ingress.as_mut().unwrap().strict_protected+=1;}
+                    let alternate=strict_alternate.or_else(||{
+                        if self.sparse_enabled{state.sparse.as_mut().and_then(|sp|sp.protected_tail_victim(udp))}else{None}
+                    });
                     victim=if let Some(idx)=alternate{udp.remove(idx)}else{udp.pop_back()};
                 }else if meta.class==WorkClass::Elastic{
-                    // The existing flow identity protects a sparse datagram
-                    // against a repeatedly represented bulk flow, only on
-                    // pressure. Bounded tail sample; no new flow table.
+                    // Preserve the original bounded tail sample for normal
+                    // flow-fair and old client sparse admission. Under B,
+                    // don't let a newly offered flow erase a proven low
+                    // occupancy small tail merely because it was newest.
                     if let (Some(incoming),Some(last))=(meta.key,udp.back().and_then(|p|p.meta.key)){
                         if incoming!=last{
                             let sample=udp.iter().rev().take(8);
                             let repeated=sample.clone().filter(|p|p.meta.key==Some(last)).count();
                             let own=sample.filter(|p|p.meta.key==Some(incoming)).count();
-                            if repeated>own+1{victim=udp.pop_back();}
+                            if repeated>own+1{
+                                if tail_sparse{state.strict_ingress.as_mut().unwrap().prevented_sparse_tail+=1;}
+                                else{victim=udp.pop_back();}
+                            }
                         }
                     }
                 }
                 if victim.is_none()&&meta.class==WorkClass::Elastic{
-                    if let Some(sparse)=state.sparse.as_mut(){
-                        if let Some(idx)=sparse.additional_victim(meta,udp){victim=udp.remove(idx);}
+                    if strict_active{
+                        // A new actual structurally valid <=256-byte head
+                        // may use an already-existing UDP tail, not a seat
+                        // from committed TCP or a new shared credit.
+                        let candidate=state.sparse.as_ref().and_then(|sp|{
+                            let key=SparseAdmission::key(meta)?;
+                            let own=sp.h3288_live(key)?;
+                            (meta.h3218_small()&&own<2).then_some((key,own))
+                        });
+                        if let Some((key,own))=candidate{
+                            let strict=state.strict_ingress.as_mut().unwrap();
+                            if strict.admit_eligible(key,work){
+                                strict.admission_attempts+=1;
+                                let idx=state.sparse.as_ref().and_then(|sp|sp.bulk_victim(key,own,udp));
+                                if let Some(idx)=idx{
+                                    victim=udp.remove(idx);
+                                    if victim.is_some(){strict.admit(key,work);}
+                                }else{strict.admission_miss+=1;}
+                            }
+                        }
+                    }
+                    // Historical H3221 remains available on exactly its
+                    // original client scope. B alone does not extend its
+                    // more permissive threshold to a server.
+                    if victim.is_none()&&self.sparse_enabled{
+                        if let Some(sparse)=state.sparse.as_mut(){
+                            if let Some(idx)=sparse.additional_victim(meta,udp){victim=udp.remove(idx);}
+                        }
                     }
                 }
                 if victim.is_none(){state.refused[i]+=1;if meta.h3247_echo(){if let Some(e)=state.echo.as_mut(){e.refused+=1;}}return Err(OfferError::Full)}
@@ -518,7 +650,101 @@ pub(crate) mod mailbox{
             let item=s.ready[h.class as usize].remove(h.index).expect("selected echo remains under same lock");
             self.finish_pop(s,h.class,item)
         }
+        fn h3288_low_head(s:&State<T>,meta:WorkMeta)->Option<[u8;13]>{
+            match meta.class{
+                WorkClass::Elastic=>s.sparse.as_ref()?.h3288_sparse_head(meta),
+                WorkClass::Local if meta.h3247_echo()&&s.echo.as_ref().is_some_and(|e|(1..=4).contains(&e.count))=>meta.h3218_order(),
+                _=>None,
+            }
+        }
+        // Shared selection for all receive entry points. A rejected peek
+        // may account inspection work, but never consumes priority credit,
+        // changes a cursor, removes an item or advances same-flow FIFO.
+        fn h3288_head(&self,s:&mut State<T>)->Option<H3288Head>{
+            self.h3288_pressure(s);
+            if !s.strict_ingress.as_ref()?.active{
+                return if self.echo_enabled{self.echo_head(s).map(H3288Head::Echo)}
+                else{s.turn.choose(s.ready_flags()).map(H3288Head::Ordinary)}
+            }
+            let original=s.turn.choose(s.ready_flags())?;
+            let normal=H3288Head::Ordinary(original);
+            let head=s.front(original)?.meta;
+            let work=Self::actual_work(s);
+            let strict=s.strict_ingress.as_ref().unwrap();
+            // Do not jump an unknown selected packet or a naturally
+            // ready sparse head. Real ordinary traffic keeps its turn.
+            let known=if original==WorkClass::Middle{head.key.is_some()}else{head.h3218_order().is_some()};
+            if !known||Self::h3288_low_head(s,head).is_some()||work<strict.next_service{return Some(normal)}
+            let next_class=strict.next_class;
+            let mut chosen=None;
+            let mut examined=0u64;
+            for offset in 0..2{
+                let class=[WorkClass::Local,WorkClass::Elastic][(next_class+offset)%2];
+                let q=&s.ready[class as usize];
+                let mut seen=[None;32];let mut n=0;
+                // At most 32 per real class. Unknown, fragmented and
+                // structurally uncertain packets are ordering barriers.
+                for (index,item) in q.iter().take(32).enumerate(){
+                    examined+=1;
+                    let Some(k)=item.meta.h3218_order()else{break};
+                    let first=!seen[..n].contains(&Some(k));
+                    seen[n]=Some(k);n+=1;
+                    if !first||(class==original&&index==0){continue}
+                    if Self::h3288_low_head(s,item.meta)==Some(k)&&strict.service_eligible(k,work){
+                        chosen=Some(H3288Head::Promoted{class,index,key:k,legacy_echo:false});break
+                    }
+                }
+                if chosen.is_some(){break}
+            }
+            let strict=s.strict_ingress.as_mut().unwrap();strict.scans+=1;strict.examined+=examined;
+            // The installed H3247 Local echo may be farther back in the
+            // bounded existing queue. Keep that exact same validated
+            // search when Local is naturally selected and the one common
+            // priority work quota is available, rather than stacking an
+            // independent H3247 promotion.
+            if chosen.is_none()&&self.echo_enabled&&original==WorkClass::Local
+                &&s.echo.as_ref().is_some_and(|e|(1..=4).contains(&e.count)){
+                if let Some(h)=self.echo_head(s){
+                    if h.index!=0{
+                        if let Some(item)=s.ready[WorkClass::Local as usize].get(h.index){
+                            if let Some(k)=Self::h3288_low_head(s,item.meta){
+                                if s.strict_ingress.as_ref().unwrap().service_eligible(k,work){
+                                    chosen=Some(H3288Head::Promoted{class:WorkClass::Local,index:h.index,key:k,legacy_echo:true});
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Some(chosen.unwrap_or(normal))
+        }
+        fn h3288_packet<'a>(&self,s:&'a State<T>,head:H3288Head)->Option<&'a T>{
+            match head{
+                H3288Head::Ordinary(c)=>s.front(c).map(|i|&i.packet),
+                H3288Head::Echo(h)=>self.echo_packet(s,h),
+                H3288Head::Promoted{class,index,..}=>s.ready[class as usize].get(index).map(|i|&i.packet),
+            }
+        }
+        fn h3288_pop(&self,s:&mut State<T>,head:H3288Head)->T{
+            match head{
+                H3288Head::Ordinary(c)=>self.pop_selected(s,c),
+                H3288Head::Echo(h)=>self.pop_echo_head(s,h),
+                H3288Head::Promoted{class,index,key,legacy_echo}=>{
+                    let item=s.ready[class as usize].remove(index).expect("strict selected head remains under same lock");
+                    let work=Self::actual_work(s);
+                    s.strict_ingress.as_mut().unwrap().promote(key,class,index,work);
+                    if item.meta.h3247_echo(){
+                        if let Some(e)=s.echo.as_mut(){
+                            e.next_work=s.turn.work()[WorkClass::Local as usize].saturating_add(H3288_WORK_QUOTA);
+                            if legacy_echo{e.promoted+=1;e.max_bypass=e.max_bypass.max(index);}
+                        }
+                    }
+                    self.finish_pop_with_priority(s,class,item,true)
+                },
+            }
+        }
         fn pop(&self,s:&mut State<T>)->Option<T>{
+            if self.strict_ingress{let h=self.h3288_head(s)?;return Some(self.h3288_pop(s,h))}
             if self.echo_enabled{let h=self.echo_head(s)?;return Some(self.pop_echo_head(s,h))}
             let class=s.turn.choose(s.ready_flags())?;
             let i=class as usize;
@@ -558,12 +784,21 @@ pub(crate) mod mailbox{
             self.finish_pop(s,class,item)
         }
         fn finish_pop(&self,s:&mut State<T>,class:WorkClass,item:Item<T>)->T{
+            self.finish_pop_with_priority(s,class,item,false)
+        }
+        fn finish_pop_with_priority(&self,s:&mut State<T>,class:WorkClass,item:Item<T>,expedited:bool)->T{
             let i=class as usize;
             if item.meta.h3247_echo(){if let Some(e)=s.echo.as_mut(){assert!(e.count>0);e.count-=1;e.served+=1;}}
             let elastic_drained=class==WorkClass::Elastic&&s.ready[i].is_empty();
             if let Some(sparse)=s.sparse.as_mut(){sparse.removed(item.meta);if elastic_drained{sparse.idle();}}
             if class==WorkClass::Elastic&&s.ready[i].is_empty(){self.elastic_ready.store(false,Ordering::Relaxed);}
-            s.count-=1;s.served[i]+=1;s.turn.charge(item.meta);
+            s.count-=1;s.served[i]+=1;
+            if expedited{s.turn.charge_promoted(item.meta);}else{
+                s.turn.charge(item.meta);
+                if let Some(strict)=s.strict_ingress.as_mut(){
+                    if strict.active{strict.ordinary_work=strict.ordinary_work.saturating_add(item.meta.cost as u64);}
+                }
+            }
             let state=&mut *s;
             if let Some(m)=state.middle_admission.as_mut(){
                 m.removed(item.meta);
@@ -574,6 +809,7 @@ pub(crate) mod mailbox{
                 if m.active&&m.low(self.capacity,state.count,state.ready[WorkClass::Local as usize].len()){m.clear();}
             }
             if let Some(hint)=&self.count_hint{hint.store(s.count,Ordering::Relaxed);}
+            if self.strict_ingress{self.h3288_pressure(s);}
             item.packet
         }
     }
@@ -610,14 +846,20 @@ pub(crate) mod mailbox{
     pub(crate) fn channel_with_game_tcp_admission<T>(cap:usize,meta:fn(&T)->WorkMeta,elastic_extra:usize)->(WorkTx<T>,WorkRx<T>){
         channel_with_all_options(cap,meta,false,elastic_extra,false,false,false,true,true)
     }
+    pub(crate) fn channel_with_h3288_strict_ingress<T>(cap:usize,meta:fn(&T)->WorkMeta,elastic_extra:usize,sparse_enabled:bool,echo_enabled:bool,middle_admission:bool)->(WorkTx<T>,WorkRx<T>){
+        channel_with_strict_options(cap,meta,false,elastic_extra,false,sparse_enabled,echo_enabled,middle_admission,false,true)
+    }
     fn channel_with_all_options<T>(cap:usize,meta:fn(&T)->WorkMeta,fair:bool,elastic_extra:usize,priority:bool,sparse_enabled:bool,echo_enabled:bool,middle_admission:bool,game_tcp_admission:bool)->(WorkTx<T>,WorkRx<T>){
-        assert!(cap>=8);
+        channel_with_strict_options(cap,meta,fair,elastic_extra,priority,sparse_enabled,echo_enabled,middle_admission,game_tcp_admission,false)
+    }
+    fn channel_with_strict_options<T>(cap:usize,meta:fn(&T)->WorkMeta,fair:bool,elastic_extra:usize,priority:bool,sparse_enabled:bool,echo_enabled:bool,middle_admission:bool,game_tcp_admission:bool,strict_ingress:bool)->(WorkTx<T>,WorkRx<T>){
+        assert!(cap>=8);assert!(!(strict_ingress&&(fair||priority||game_tcp_admission)));
         assert!(!(priority&&echo_enabled));
         assert!(!(middle_admission&&(fair||priority)));
         assert!(elastic_extra<=128);
         let use_hint=std::env::var_os("WBD_H3179_MAILBOX_BATCH").as_deref()==Some(std::ffi::OsStr::new("1"))||std::env::var_os("WBD_H3179_ALL_MIDDLE").as_deref()==Some(std::ffi::OsStr::new("1"));
-        let s=Arc::new(Shared{capacity:cap,elastic_extra,meta,senders:AtomicUsize::new(1),wake:Condvar::new(),elastic_ready:AtomicBool::new(false),count_hint:use_hint.then(||AtomicUsize::new(0)),priority,sparse_enabled,echo_enabled,
-            state:Mutex::new(State{ready:std::array::from_fn(|_|VecDeque::new()),middle_fair:fair.then(MiddleFair::new),count:0,live:true,turn:ServiceTurn::default(),peak:0,admitted:[0;3],served:[0;3],refused:[0;3],evicted:0,prefix_calls:0,prefix_items:0,elastic_extra_peak:0,elastic_extra_offers:0,priority_next:[0;3],priority_scans:0,priority_pops:[0;3],priority_bypass_max:0,sparse:sparse_enabled.then(||SparseAdmission::new(cap+elastic_extra)),echo:echo_enabled.then(EchoReady::default),middle_admission:middle_admission.then(||if game_tcp_admission{MiddleAdmission::game(WorkClass::Middle)}else{MiddleAdmission::default()}),local_admission:game_tcp_admission.then(||MiddleAdmission::game(WorkClass::Local))})});
+        let s=Arc::new(Shared{capacity:cap,elastic_extra,meta,senders:AtomicUsize::new(1),wake:Condvar::new(),elastic_ready:AtomicBool::new(false),count_hint:use_hint.then(||AtomicUsize::new(0)),priority,sparse_enabled,echo_enabled,strict_ingress,
+            state:Mutex::new(State{ready:std::array::from_fn(|_|VecDeque::new()),middle_fair:fair.then(MiddleFair::new),count:0,live:true,turn:ServiceTurn::default(),peak:0,admitted:[0;3],served:[0;3],refused:[0;3],evicted:0,prefix_calls:0,prefix_items:0,elastic_extra_peak:0,elastic_extra_offers:0,priority_next:[0;3],priority_scans:0,priority_pops:[0;3],priority_bypass_max:0,sparse:(sparse_enabled||strict_ingress).then(||SparseAdmission::new(cap+elastic_extra)),echo:(echo_enabled||strict_ingress).then(EchoReady::default),middle_admission:middle_admission.then(||if game_tcp_admission{MiddleAdmission::game(WorkClass::Middle)}else{MiddleAdmission::default()}),local_admission:game_tcp_admission.then(||MiddleAdmission::game(WorkClass::Local)),strict_ingress:strict_ingress.then(H3288StrictIngress::default),cold_replaced:false})});
         (WorkTx::Work(s.clone()),WorkRx::Work(s))
     }
     impl<T> Clone for WorkTx<T>{
@@ -634,9 +876,34 @@ pub(crate) mod mailbox{
         }}
     }
     impl<T> WorkTx<T>{
+        pub(crate) fn h3288_strict_enabled(&self)->bool{
+            matches!(self,Self::Work(s) if s.strict_ingress)
+        }
+        // Called only from protected cold Normal configuration after bind,
+        // before the logical receiver or any producer can be published.
+        pub(crate) fn h3288_rebuild_cold(&self,rx:&WorkRx<T>,meta:fn(&T)->WorkMeta)->Result<Option<(WorkTx<T>,WorkRx<T>)>,()>{
+            let (Self::Work(s),WorkRx::Work(r))=(self,rx)else{return Ok(None)};
+            if !Arc::ptr_eq(s,r){return Err(())}
+            if s.strict_ingress{return Ok(None)}
+            if Arc::strong_count(s)!=2||s.senders.load(Ordering::Acquire)!=1{return Err(())}
+            let mut q=s.state.lock().unwrap();
+            if !q.live||q.count!=0||q.peak!=0||q.admitted!=[0;3]||q.refused!=[0;3]||q.ready.iter().any(|v|!v.is_empty()){return Err(())}
+            if s.priority||q.middle_fair.is_some()||q.local_admission.is_some(){return Ok(None)}
+            let pair=channel_with_h3288_strict_ingress(s.capacity,meta,s.elastic_extra,s.sparse_enabled,s.echo_enabled,q.middle_admission.is_some());
+            q.live=false;q.cold_replaced=true;
+            Ok(Some(pair))
+        }
+        pub(crate) fn h3288_discard_cold(&self,rx:&WorkRx<T>){
+            if let (Self::Work(s),WorkRx::Work(r))=(self,rx){
+                if s.strict_ingress&&Arc::ptr_eq(s,r)&&Arc::strong_count(s)==2&&s.senders.load(Ordering::Acquire)==1{
+                    let mut q=s.state.lock().unwrap();
+                    if q.count==0&&q.peak==0&&q.admitted==[0;3]&&q.refused==[0;3]{q.live=false;q.cold_replaced=true;}
+                }
+            }
+        }
         pub(crate) fn is_work(&self)->bool{matches!(self,Self::Work(_))}
         pub(crate) fn source_meta(&self,ip:&[u8],bytes:usize)->WorkMeta{
-            let mut meta=if matches!(self,Self::Work(s) if s.echo_enabled){WorkMeta::h3247_source(ip)}else if matches!(self,Self::Work(s) if s.priority||s.sparse_enabled){WorkMeta::h3218_source(ip)}else{WorkMeta::source(ip)};
+            let mut meta=if matches!(self,Self::Work(s) if s.echo_enabled||s.strict_ingress){WorkMeta::h3247_source(ip)}else if matches!(self,Self::Work(s) if s.priority||s.sparse_enabled){WorkMeta::h3218_source(ip)}else{WorkMeta::source(ip)};
             meta.cost=1+bytes.div_ceil(1024);meta
         }
         pub(crate) fn offer(&self,meta:WorkMeta,make:impl FnOnce()->T)->Result<(),OfferError>{
@@ -671,6 +938,7 @@ pub(crate) mod mailbox{
         pub(crate) fn try_recv_if(&self,accept:impl FnOnce(&T)->bool)->Option<T>{
             let Self::Work(s)=self else{return None};
             let mut q=s.state.lock().unwrap();
+            if s.strict_ingress{let h=s.h3288_head(&mut q)?;if !accept(s.h3288_packet(&q,h)?){return None}return Some(s.h3288_pop(&mut q,h))}
             if s.echo_enabled{let h=s.echo_head(&mut q)?;if !accept(s.echo_packet(&q,h)?){return None}return Some(s.pop_echo_head(&mut q,h))}
             let class=q.turn.choose(q.ready_flags())?;
             if !accept(&q.front(class)?.packet){return None}
@@ -683,6 +951,11 @@ pub(crate) mod mailbox{
             let Self::Work(s)=self else{return 0};
             let mut q=s.state.lock().unwrap();let start=out.len();q.prefix_calls+=1;
             for _ in 0..max.min(32){
+                if s.strict_ingress{
+                    let Some(h)=s.h3288_head(&mut q)else{break};
+                    let Some(mapped)=s.h3288_packet(&q,h).and_then(&mut map)else{break};
+                    out.push((mapped,s.h3288_pop(&mut q,h)));continue
+                }
                 if s.echo_enabled{
                     let Some(h)=s.echo_head(&mut q)else{break};
                     let Some(mapped)=s.echo_packet(&q,h).and_then(&mut map)else{break};
@@ -713,8 +986,15 @@ pub(crate) mod mailbox{
     impl<T> Drop for WorkRx<T>{
         fn drop(&mut self){if let Self::Work(s)=self{
             let mut q=s.state.lock().unwrap();q.live=false;
+            if q.cold_replaced{return}
             eprintln!("WBD_M0_WORK_CREDIT_STOP capacity={} peak={} admitted={:?} served={:?} refused={:?} udp_evicted={} pending={} work={:?}",
                 s.capacity+s.elastic_extra,q.peak,q.admitted,q.served,q.refused,q.evicted,q.count,q.turn.work());
+            if let Some(strict)=q.strict_ingress.as_ref(){
+                let consistent=q.sparse.as_ref().is_some_and(|sp|sp.consistent(&q.ready[WorkClass::Elastic as usize]));
+                eprintln!("H3288_STRICT_INGRESS_STOP activations={} exits={} active={} scans={} examined={} promoted={:?} max_bypass={} ordinary_work={} admission_attempts={} strict_evicted={} strict_protected={} prevented_sparse_tail={} admission_miss={} consistent={} capacity={}",
+                    strict.activations,strict.exits,strict.active,strict.scans,strict.examined,strict.promoted,strict.max_bypass,strict.ordinary_work,
+                    strict.admission_attempts,strict.strict_evicted,strict.strict_protected,strict.prevented_sparse_tail,strict.admission_miss,consistent,s.capacity+s.elastic_extra);
+            }
             if let Some(sparse)=q.sparse.take(){
                 eprintln!("H3221_SPARSE_UDP_ADMISSION_STOP attempts={} sparse_evictions={} sparse_refused={} peak_known={} peak_flows={} peak_flow={} pending_known={} map_consistent={} invariant_errors={} max_bypass={} protected_sparse_tail={} protected_tail_max_bypass={} active={} activations={} activation_scanned={}",
                     sparse.attempts,sparse.sparse_evictions,sparse.sparse_refused,sparse.peak_known,sparse.peak_flows,sparse.peak_flow,sparse.known,
@@ -899,6 +1179,38 @@ pub(crate) mod mailbox{
             ip
         }
         fn h3221_meta(p:&Vec<u8>)->WorkMeta{WorkMeta::h3218_source(p)}
+        #[test]
+        fn h3288_cold_auth_rebuild_preserves_credit_and_refuses_live_owner(){
+            let (t,r)=channel_with_client_middle_admission(64,h3221_meta,32,true,true);
+            let clone=t.clone();assert!(t.h3288_rebuild_cold(&r,h3221_meta).is_err());drop(clone);
+            let (new_t,new_r)=t.h3288_rebuild_cold(&r,h3221_meta).unwrap().unwrap();
+            assert!(new_t.h3288_strict_enabled());
+            let WorkRx::Work(s)=&new_r else{panic!("mailbox")};
+            assert_eq!((s.capacity,s.elastic_extra,s.sparse_enabled,s.echo_enabled),(64,32,true,true));
+            assert!(s.state.lock().unwrap().middle_admission.is_some());
+            assert!(new_t.try_send(h3221_packet(1,0,1200)).is_ok());
+            // A distinct old cold mailbox with real work cannot be rebuilt.
+            let (t2,r2)=channel(64,h3221_meta);t2.try_send(h3221_packet(1,1,64)).unwrap();
+            assert!(t2.h3288_rebuild_cold(&r2,h3221_meta).is_err());
+        }
+        #[test]
+        fn h3288_pressure_sparse_rescue_preserves_capacity_and_selected_head(){
+            let (t,r)=channel_with_h3288_strict_ingress(64,h3221_meta,0,false,false,false);
+            for n in 0..40{t.try_send(h3221_packet(1,n,1200)).unwrap();}
+            for n in 0..15{t.try_send(h3221_packet(2,n,1200)).unwrap();}
+            t.try_send(h3221_packet(90,90,64)).unwrap();
+            t.try_send(h3221_packet(91,91,64)).unwrap();
+            assert_eq!(r.queued_work(),56);
+            let WorkRx::Work(s)=&r else{panic!("mailbox")};
+            {let q=s.state.lock().unwrap();assert!(q.sparse.as_ref().unwrap().consistent(&q.ready[2]));assert_eq!(q.evicted,1);}
+            let mut out=Vec::new();
+            assert!(r.try_recv_if(|_|false).is_none());
+            assert_eq!(r.try_recv_mapped_prefix(1,|p|Some(p[20]),&mut out),1);
+            assert_eq!(out[0].0,out[0].1[20]);
+            let mut flows=vec![out.pop().unwrap().1];while let Ok(p)=r.try_recv(){flows.push(p);}
+            assert_eq!(flows.len(),56);assert_eq!(flows.iter().filter(|p|p[20]==90||p[20]==91).count(),2);
+            let q=s.state.lock().unwrap();assert_eq!(q.count,0);assert!(q.sparse.as_ref().unwrap().consistent(&q.ready[2]));
+        }
         fn h3221_state(r:&WorkRx<Vec<u8>>)->(u64,u64,u64,usize,bool){
             let WorkRx::Work(owner)=r else{panic!("expected classified mailbox")};
             let state=owner.state.lock().unwrap();

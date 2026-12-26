@@ -3300,9 +3300,29 @@ pub extern "C" fn wbd_m0_embedded_go_client_qos_set(handle:u64,priority:u32,sche
     let Ok(cell)=session(handle)else{return UNKNOWN};
     let Ok(mut e)=cell.lock()else{return BAD_STAGE};
     if e.phase!=PH_ACTIVE||e.workers.is_some()||priority>2||scheduler>1{return INVALID}
+    if let Some(shared)=e.shared_tun.as_ref(){if shared.sender.h3288_strict_enabled()&&scheduler!=1{return BAD_STAGE}}
     e.qos_priority=priority as u8;e.qos_small=scheduler==1;
     if let Some(shared)=e.shared_tun.as_mut(){shared.qos_small=scheduler==1;}
-    OK
+    h3288_configure_normal_ingress(&mut e)
+}
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+fn h3288_configure_normal_ingress(e:&mut Entry)->i32{
+    if !cfg!(target_os="linux")||!e.qos_small||
+        !std::env::var_os("WBD_H3288_INGRESS_QOS").map_or(true,|v|v==std::ffi::OsStr::new("1")){return OK}
+    if h2836_split_ingress()||
+        std::env::var_os("WBD_M0_DUAL_RUST_TCP").as_deref()!=Some(std::ffi::OsStr::new("1"))||
+        ["WBD_H3174_SHARDS","WBD_H3180_FLOW_FAIR","WBD_H3218_UPLINK_PRIORITY","WBD_M0_ARCH_L1","WBD_M0_ARCH_L3","WBD_H3239_LOCAL_RELAY_READY","WBD_H3240_TUN_RX_GSO"]
+            .iter().any(|key|std::env::var_os(key).as_deref()==Some(std::ffi::OsStr::new("1")))||
+        crate::v4_uplink_wire_budget::linux_relay_configured_rate().is_some(){return OK}
+    let Some(shared)=e.shared_tun.as_mut()else{return OK};
+    if shared.sender.h3288_strict_enabled(){return OK}
+    if shared.native_tcp.is_some()||shared.publish_pending||!shared.alive.load(Ordering::Acquire){return BAD_STAGE}
+    let Some(rx)=shared.receiver.as_ref()else{return BAD_STAGE};
+    match shared.sender.h3288_rebuild_cold(rx,ingress_work_meta_client_middle_echo){
+        Ok(Some((tx,rx)))=>{shared.sender=tx;shared.receiver=Some(rx);OK}
+        Ok(None)=>OK,
+        Err(())=>BAD_STAGE,
+    }
 }
 #[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 #[no_mangle]
@@ -4890,10 +4910,12 @@ impl SharedTunSession{
         let existing=router.routes.lock().map_err(|_|BAD_STAGE)?
             .get(&self.ip).and_then(|r|r.native_tcp.clone())
             .filter(|tcp|tcp.epoch==epoch);
+        let inherited=existing.is_some();
         let logical=if let Some(tcp)=existing{
             if tcp.failed()||(tcp.tokenized&&(carrier!="normal"||usize::from(mtu)>M0_SMALL_ARENA_PAYLOAD)){return Err(BAD_STAGE)}
             // Authenticated same epoch and existing protected lease route.
             // No new business owner, receiver or socket on a lane candidate.
+            if let Some(rx)=self.receiver.as_ref(){self.sender.h3288_discard_cold(rx);}
             self.sender=tcp.sender.clone();
             self.receiver.take();
             eprintln!("WBD_DUAL_RUST_TCP_OWNER_ATTACH logical_generation={} generation={} server={} mtu={} carrier={}",tcp.first_generation,self.generation,server,mtu,carrier);
@@ -4926,6 +4948,9 @@ impl SharedTunSession{
                 state:Mutex::new(Some(NativeTcpRun{owner,ingress,middle_ingress,output:VecDeque::new(),
                     ready:NativeTcpOutput::default(),wakeup:None,deferred:None}))})
         };
+        if cfg!(target_os="linux")&&carrier=="normal"&&self.qos_small{
+            eprintln!("H3288_STRICT_INGRESS_START carrier=normal role={} enabled={} generation={} inherited={}",if server{"server"}else{"client"},u8::from(logical.sender.h3288_strict_enabled()),self.generation,inherited);
+        }
         self.native_tcp=Some(Arc::clone(&logical));
         self.business_mtu=server.then_some(mtu);
         Ok(logical)
@@ -6468,7 +6493,7 @@ pub extern "C" fn wbd_m0_embedded_go_shared_tun_bind(
     // its authenticated /32; client uses its one verified default route.
     // Failed worker startup never replaces a healthy old generation.
     drop(router);
-    OK
+    h3288_configure_normal_ingress(&mut e)
 }
 #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 fn original_tun_ingress_worker(
