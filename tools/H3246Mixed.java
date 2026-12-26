@@ -20,15 +20,17 @@ final class H3246Mixed {
     static JSONObject flow(Socket s,boolean up,int idx,long start)throws Exception{
         byte[] a=new byte[16384];for(int i=0;i<a.length;i++)a[i]=(byte)((i*19+idx*37)%251);
         MessageDigest digest=MessageDigest.getInstance("SHA-256");long count=0;long[] bins=new long[SECONDS];InputStream in=s.getInputStream();OutputStream out=s.getOutputStream();
-        if(up){
+        boolean eof=false;String error=null;
+        try{if(up){
             while(ms()<start+SECONDS*1000){out.write(a);digest.update(a);count+=a.length;long b=(ms()-start)/1000;if(b>=0&&b<SECONDS)bins[(int)b]+=a.length;}
             s.shutdownOutput();check(in.read()==75,"no receiver EOF receipt");check(in.read()==-1,"receiver not EOF");
         }else{
             while(true){int n=in.read(a);if(n<0)break;digest.update(a,0,n);count+=n;long b=(ms()-start)/1000;if(b>=0&&b<SECONDS)bins[(int)b]+=n;}
             out.write(75);out.flush();s.shutdownOutput();
         }
-        check(count>0,"empty flow");
-        return new JSONObject().put("flow",idx).put("bytes",count).put("sha256",hex(digest.digest())).put("bins",new JSONArray(bins)).put("eof",true);
+        check(count>0,"empty flow");eof=true;
+        }catch(Exception e){error=e.toString();try{s.close();}catch(Exception ignored){}}
+        return new JSONObject().put("flow",idx).put("bytes",count).put("sha256",hex(digest.digest())).put("bins",new JSONArray(bins)).put("eof",eof).put("error",error==null?JSONObject.NULL:error);
     }
     static JSONObject udp(DatagramSocket s,long start)throws Exception{
         ExecutorService ex=Executors.newSingleThreadExecutor();final Set<Integer> seen=Collections.synchronizedSet(new HashSet<Integer>());
