@@ -20,7 +20,7 @@ jobs:
       WBD_H3147_FEC_VERIFY: '1'
       WBD_H3261_ANDROID_QUAL: '1'
       H3261_EXPECTED_REF: refs/heads/experiment/h3285-health-regression
-      H3261_EXPECTED_WORKFLOW: H3261 harness H3285 Android same-device long Fixed6 paired
+      H3261_EXPECTED_WORKFLOW: H3261 harness H3285 Android first RAW fault diagnostic
       H3261_PLAN: 'normal-fixed4:up:diagnostic'
       H3261_EXPECT_ECHO_CLIENT: '1'
       H3261_EXPECT_ECHO_SERVER: '1'
