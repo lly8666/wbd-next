@@ -107,7 +107,7 @@ jobs:
           trap 'sudo chown -R "$(id -u):$(id -g)" evidence' EXIT
           failed=0
           for mode in $MODES; do
-            case "$mode" in normal|fixed|auto|game2|game2-fec|game4|game4-fec) ;; *) exit 2;; esac
+            case "$mode" in normal|fixed|auto|game2|game2-fec|game4|game4-fec|shared) ;; *) exit 2;; esac
             mkdir -p "evidence/$mode"
             sudo env GITHUB_ACTIONS=true python3 -u tools/h3281_mixed_mtu.py run peer "evidence/$mode" "$PRODUCT_SOURCE" "$mode" "$QUALIFICATION" || failed=1
           done
