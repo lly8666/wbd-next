@@ -8,6 +8,7 @@ PORT=45920
 UDP=45901
 PPS=20
 FLOWS=4
+UP_FLOWS=int(os.environ.get('H3285_WIN_UP_FLOWS','3'))
 
 def write(p,x):p.write_text(json.dumps(x,indent=2)+"\n")
 def until(t):
@@ -43,7 +44,7 @@ def tcp(s,send,start,i):
         return dict(bytes=n,sha256=sha.hexdigest(),bins=bins,eof=True)
     except Exception as e:return dict(bytes=n,sha256=sha.hexdigest(),bins=bins,eof=False,error=repr(e))
     finally:s.close()
-def peer(side,gate,ready,connected):
+def peer(side,gate,ready,connected,up_flows):
     win=side=="windows"; local,remote=(WIN,LIN) if win else (LIN,WIN)
     ud=socket.socket(socket.AF_INET,socket.SOCK_DGRAM);ud.bind((local,UDP));ud.settimeout(.1)
     def listener(p):
@@ -114,7 +115,7 @@ def peer(side,gate,ready,connected):
             return [f.result() for f in fs]
     with cf.ThreadPoolExecutor(max_workers=FLOWS+2) as ex:
         u=ex.submit(udp);sh=ex.submit(short)
-        ts=[ex.submit(tcp,s,(i<3)==win,start,i) for i,s in enumerate(socks)]
+        ts=[ex.submit(tcp,s,(i<up_flows)==win,start,i) for i,s in enumerate(socks)]
         result=dict(start_epoch=time.time()-(time.monotonic()-start),seconds=SECONDS,tcp=[f.result() for f in ts],udp=u.result(),short=sh.result())
     print(json.dumps(result),flush=True)
 def linux_sample(pid,finish,out):
@@ -146,8 +147,8 @@ def run(root,out,server_cmd,unix,w,s):
     try:
         if shape=="weak":netem("arm")
         with lp.open("w") as lf,wp.open("w") as wf,(out/"h3285-ping.log").open("w") as pf:
-            l=sp.Popen(server_cmd("python3","-u",unix(script),"peer","linux",*[unix(x) for x in (gate,ready,connected)]),stdout=lf,stderr=sp.STDOUT)
-            wait_file(ready);p=sp.Popen([sys.executable,"-u",str(script),"peer","windows",*[str(x) for x in (gate,ready,connected)]],stdout=wf,stderr=sp.STDOUT)
+            l=sp.Popen(server_cmd("python3","-u",unix(script),"peer","linux",*[unix(x) for x in (gate,ready,connected)],str(UP_FLOWS)),stdout=lf,stderr=sp.STDOUT)
+            wait_file(ready);p=sp.Popen([sys.executable,"-u",str(script),"peer","windows",*[str(x) for x in (gate,ready,connected)],str(UP_FLOWS)],stdout=wf,stderr=sp.STDOUT)
             wait_file(connected);gate.touch()
             ping=sp.Popen(["ping.exe","-n","110","-w","1000",LIN],stdout=pf,stderr=sp.STDOUT)
             # Sample growing owner logs without touching sockets or debug knobs.
@@ -171,7 +172,7 @@ def run(root,out,server_cmd,unix,w,s):
         short={x["i"] for x in a["short"] if x.get("exact")} & {x["i"] for x in b["short"] if x.get("exact")}
         udp=a["udp"];r=dict(seconds=SECONDS,shape=shape,tcp_exact=exact,short_exact=len(short),short_by_2=sum(x.get("exact") and x["elapsed_s"]<=2 and x["i"] in short for x in a["short"]),short_by_5=sum(x.get("exact") and x["elapsed_s"]<=5 and x["i"] in short for x in a["short"]),
             udp_offered=udp["sent"],udp_echo=len(udp["seen"]),udp_origin=len(b["udp"]["seen"]),udp_p99_ms=udp["p99"],client_pid=w.pid,server_pid=pid,
-            up_mbps=sum(sum(x["bins"][:SECONDS]) for x in b["tcp"][:3])*8/SECONDS/1e6,down_mbps=sum(a["tcp"][3]["bins"][:SECONDS])*8/SECONDS/1e6)
+            up_mbps=sum(sum(x["bins"][:SECONDS]) for x in b["tcp"][:UP_FLOWS])*8/SECONDS/1e6,down_mbps=sum(sum(x["bins"][:SECONDS]) for x in a["tcp"][UP_FLOWS:])*8/SECONDS/1e6)
         write(out/"h3285-receipt.json",r)
         assert len(exact)==FLOWS and all(exact) and len(short)==22 and udp["sent"]>=.95*SECONDS*PPS and set(udp["seen"])<=set(b["udp"]["seen"]) and len(udp["seen"])>0 and not (udp["bad"] or b["udp"]["bad"]),(r,a["short"],b["short"])
         return r
@@ -185,5 +186,5 @@ def run(root,out,server_cmd,unix,w,s):
         try:lmon.wait(timeout=10)
         except sp.TimeoutExpired:lmon.kill();lmon.wait()
 if __name__=="__main__":
-    if sys.argv[1]=="peer":peer(sys.argv[2],*[Path(x) for x in sys.argv[3:]])
+    if sys.argv[1]=="peer":peer(sys.argv[2],*[Path(x) for x in sys.argv[3:6]],int(sys.argv[6]))
     elif sys.argv[1]=="sample":linux_sample(int(sys.argv[2]),*[Path(x) for x in sys.argv[3:]])
