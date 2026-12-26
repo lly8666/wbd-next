@@ -82,7 +82,7 @@ def build_traffic_apk(tmp,package=TRAFFIC_PKG):
     classes.mkdir()
     dex.mkdir()
     run("javac","--release","8","-cp",android,"-d",classes,
-        HERE/"m0_android_root_traffic.java",HERE/"m0_android_root_dns_audit.java",
+        HERE/"m0_android_root_traffic.java",HERE/"H3246Mixed.java",HERE/"m0_android_root_dns_audit.java",
         HERE/"m0_android_root_owned_https.java", HERE/"m0_android_root_dns_v6.java",
         HERE/"m0_android_root_ipv6_privacy.java")
     run(bt/"d8","--min-api","26","--lib",android,"--output",dex,*classes.rglob("*.class"))
@@ -475,6 +475,10 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net,r
             try:
                 phase("ORDINARY_APPLICATION_EXCHANGE")
                 outcome=route_case.exchange(out,lease,inner-28) if route_case else app_exchange(out,lease,inner-28,net,foreground=foreground)
+                h3246_run=(os.environ.get("GITHUB_ACTIONS")=="true" and os.environ.get("GITHUB_REF")=="refs/heads/experiment/h3246-android-unlimited" and os.environ.get("GITHUB_WORKFLOW")=="H3246 actual Android unlimited mixed qualification" and os.environ.get("WBD_ANDROID_ARTIFACT_SOURCE")=="1769f1f27cd1254264ccee7cb06d5440a265211b" and os.environ.get("WBD_H3246_MIXED")=="1")
+                if h3246_run:
+                    from h3246_android_mixed import qualify
+                    qualify(out,lease,net,server,guest_dir,adb=adb,guest=guest,wait_for=wait_for,instrumentation_fields=instrumentation_fields,traffic_class=TRAFFIC_CLASS,origin_ns=ORIGIN)
                 if connected_dns:
                     dns_rules["connected"]=connected_dns.rule_snapshot(out,"connected")
                     connected["connected"]=connected_dns.exchange(out,profile,"connected",net["uid"],lease=lease)
