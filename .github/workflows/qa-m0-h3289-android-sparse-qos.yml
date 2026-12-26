@@ -8,7 +8,7 @@ permissions:
   actions: read
 env:
   PRODUCT_SOURCE: 5c442db82eec378586dc5984f1a8d97c2531e489
-  NATIVE_RUN: 'PENDING_NATIVE_RUN'
+  NATIVE_RUN: '51974544085'
 jobs:
   android-functional:
     if: contains(github.event.head_commit.message, '[h3289-android-qos]')
