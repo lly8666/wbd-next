@@ -5,7 +5,7 @@ on:
       product_source:
         description: Exact full product SHA
         required: true
-        default: '0e9fa72486981273730217dc2af34055183e8489'
+        default: '8e50ea34ecb814081940699e2db336f30029e3bd'
       build_run:
         description: Optional immutable native artifact run ID (empty builds exact product)
         required: false
@@ -17,15 +17,15 @@ on:
       architectures:
         description: JSON array of runner architectures
         required: true
-        default: '["x86_64"]'
-      modes:
-        description: space separated native modes
+        default: '["x86_64","aarch64"]'
+      mode_groups:
+        description: JSON array of groups, each space separated native modes
         required: true
-        default: 'fixed game4-fec'
+        default: '["normal fixed","auto game2","game2-fec game4","game4-fec shared"]'
       qualification:
         description: baseline reports violations, strict rejects them
         required: true
-        default: baseline
+        default: strict
   push:
     branches: [experiment/h3281-mixed-mtu-fixture]
     paths: [.github/workflows/qa-m0-h3281-mixed-mtu.yml]
@@ -33,22 +33,23 @@ permissions:
   contents: read
   actions: read
 env:
-  PRODUCT_SOURCE: ${{ inputs.product_source || '0e9fa72486981273730217dc2af34055183e8489' }}
-  BUILD_RUN: ${{ inputs.build_run || '51921721381' }}
-  BUILD_ARTIFACT: ${{ inputs.artifact_name || 'h3281-baseline-native-ARCH' }}
-  MODES: ${{ inputs.modes || 'fixed game4-fec' }}
-  QUALIFICATION: ${{ inputs.qualification || 'baseline' }}
+  PRODUCT_SOURCE: ${{ inputs.product_source || '8e50ea34ecb814081940699e2db336f30029e3bd' }}
+  BUILD_RUN: ${{ inputs.build_run || '51922619231' }}
+  BUILD_ARTIFACT: ${{ inputs.artifact_name || 'h3281-linux-LABEL-peer' }}
+  QUALIFICATION: ${{ inputs.qualification || 'strict' }}
 jobs:
   real-mixed:
     if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[h3281-run]')
     strategy:
       fail-fast: false
       matrix:
-        arch: ${{ fromJSON(inputs.architectures || '["x86_64"]') }}
+        arch: ${{ fromJSON(inputs.architectures || '["x86_64","aarch64"]') }}
+        group: ${{ fromJSON(inputs.mode_groups || '["normal fixed","auto game2","game2-fec game4","game4-fec shared"]') }}
     runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 45
     env:
       ARCH: ${{ matrix.arch }}
+      MODES: ${{ matrix.group }}
       WBD_PLAN029_LINUX_EXPECTED_ARCH: ${{ matrix.arch }}
       WBD_RUST_TOOLCHAIN: '1.85.1'
       GOTOOLCHAIN: local
@@ -97,8 +98,10 @@ jobs:
           cp peer/{manifest.json,SHA256SUMS} evidence/
           lscpu > evidence/cpu.txt
       - name: Preserve reusable exact native bundle before functional fixture
+        if: env.BUILD_RUN == ''
         run: tar -cf linux-bundle.tar -C peer .
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: env.BUILD_RUN == ''
         with: {name: 'h3281-baseline-native-${{ matrix.arch }}', path: linux-bundle.tar, if-no-files-found: error, retention-days: 14}
       - name: Actual private simultaneous heterogeneous MTU lease qualification
         run: |
@@ -114,4 +117,4 @@ jobs:
           exit "$failed"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
-        with: {name: 'h3281-mixed-${{ matrix.arch }}', path: evidence/, if-no-files-found: error, retention-days: 14}
+        with: {name: 'h3281-mixed-${{ matrix.arch }}-${{ strategy.job-index }}', path: evidence/, if-no-files-found: error, retention-days: 14}
