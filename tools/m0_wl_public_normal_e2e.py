@@ -247,7 +247,14 @@ h3218_weak_qos=(os.name=="nt" and os.environ.get("GITHUB_ACTIONS")=="true" and
     os.environ.get("GITHUB_SHA") in ("2cb0534bb08e278fbe0b8ba8c1168a009f37d845","5affa3e3e91bf5fa45dcee38d70bdc833854957d","06cdcb753ba84a7c8ac528e65808c618f9214468") and
     os.environ.get("WIN_PRODUCT_SOURCE")==os.environ.get("GITHUB_SHA") and
     os.environ.get("LINUX_BINARY_SRC")==os.environ.get("GITHUB_SHA") and not (p029_gui or h2962_gui))
-if windows_qos and not h3218_weak_qos and (os.name!="nt" or os.environ.get("GITHUB_ACTIONS")!="true" or not outer_smoke or
+h3245_unlimited_qos=(os.name=="nt" and os.environ.get("GITHUB_ACTIONS")=="true" and
+    os.environ.get("GITHUB_REF")=="refs/heads/experiment/h3245-win-unlimited" and
+    os.environ.get("GITHUB_WORKFLOW")=="H3245 Windows unlimited routed direction qualification" and
+    os.environ.get("WBD_H3245_UNLIMITED")=="1" and mode in ("normal","fixed","game2","game2-fec","game4","game4-fec") and
+    os.environ.get("GITHUB_SHA")=="1769f1f27cd1254264ccee7cb06d5440a265211b" and
+    os.environ.get("WIN_PRODUCT_SOURCE")==os.environ.get("LINUX_BINARY_SRC")==os.environ.get("GITHUB_SHA") and not (p029_gui or h2962_gui))
+if os.environ.get("WBD_H3245_UNLIMITED")=="1" and not h3245_unlimited_qos:raise RuntimeError("H3245 locked independent routed source only")
+if windows_qos and not h3218_weak_qos and not h3245_unlimited_qos and (os.name!="nt" or os.environ.get("GITHUB_ACTIONS")!="true" or not outer_smoke or
     os.environ.get("GITHUB_REF")!="refs/heads/experiment/m0-dual-rust-tcp" or p029_gui or h2962_gui):
  raise RuntimeError("native Windows QoS is limited to the source-locked original CLI/WinForms qualification fixture")
 p029_gui_padding=os.environ.get("WBD_PLAN029_GUI_PADDING_EFFECTIVE_SCENE")=="1"
@@ -595,7 +602,7 @@ routed_owner=routed_topology=None
 h2975_capture=None
 h2975_audit=os.environ.get('WBD_H2975_WIN_AUDIT')=='1'
 weak_routed=os.environ.get('WBD_H3219_ROUTE_UP')=='1'
-if weak_routed and not (os.environ.get('GITHUB_ACTIONS')=='true' and mode=='fixed' and os.environ.get('WBD_H3217_WEAK_UP')=='1' and not h2975_audit):raise RuntimeError('exclusive routed weak upload qualification only')
+if weak_routed and not (os.environ.get('GITHUB_ACTIONS')=='true' and ((mode=='fixed' and os.environ.get('WBD_H3217_WEAK_UP')=='1') or h3245_unlimited_qos) and not h2975_audit):raise RuntimeError('exclusive routed weak upload qualification only')
 wsl_base=["wsl.exe","-d","Ubuntu","-u","root","--"]
 def server_cmd(*a):
  prefix=["ip","netns","exec",routed_topology["namespace"]] if routed_topology else []
