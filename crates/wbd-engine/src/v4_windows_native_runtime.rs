@@ -1940,6 +1940,11 @@ fn stage_sources(
                      let ready_at=opened_at.map(|_|Instant::now());
                      for mut frame in frames{
                          let sample=opened_at.and_then(|_|sampled_udp(&frame.frame));
+                          if rust_tcp::h3224_trace_enabled(){
+                              if let Some((kind,id,echo_seq))=rust_tcp::h3224_icmp_key(&frame.frame){
+                                  eprintln!("H3224_ICMP stage=win_fec_output kind={} id={} seq={} block={} index={} recovered={} trigger_outer_seq={} wall_ns={} at={:?}",kind,id,echo_seq,frame.block_id,frame.index,u8::from(frame.recovered),seq,trace_wall_ns(),Instant::now());
+                              }
+                          }
                          let accepted=owned_tunnel_dns_reply(&mut frame.frame,tunnel_dns)?&&
                              tcp_rx.deliver_owned(tun,frame.frame)?;
                          if let (Some(id),Some(start),Some(ready))=(sample,opened_at,ready_at){
