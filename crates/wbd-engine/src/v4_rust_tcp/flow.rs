@@ -212,15 +212,21 @@ impl ClientFlow {
         if local{self.local.conn.native_admit(seq,len,now)}else{self.middle.conn.native_admit_at(seq,len,now,edt)}
     }
     pub(crate) fn on_local(&mut self, p: &Packet) -> io::Result<ClientOutput> {
+        self.on_local_limited(p,&mut None)
+    }
+    pub(crate) fn on_local_limited(&mut self,p:&Packet,credit:&mut Option<usize>)->io::Result<ClientOutput>{
         self.begin_turn();let mut out = ClientOutput::default();
         self.local.receive(p, &mut out.local)?;
-        self.drive(&mut out)?;
+        self.drive(&mut out,credit)?;
         Ok(out)
     }
     pub(crate) fn on_middle(&mut self, p: &Packet) -> io::Result<ClientOutput> {
+        self.on_middle_limited(p,&mut None)
+    }
+    pub(crate) fn on_middle_limited(&mut self,p:&Packet,credit:&mut Option<usize>)->io::Result<ClientOutput>{
         let mut out = ClientOutput::default();
         self.receive_middle_ready(p,&mut out)?;
-        self.finish_middle_ready(&mut out)?;
+        self.finish_middle_ready_limited(&mut out,credit)?;
         Ok(out)
     }
     // Receive each TCP segment normally, including immediate ACK/SACK.
@@ -230,13 +236,19 @@ impl ClientFlow {
         self.middle.receive(p,&mut out.tunnel)
     }
     pub(crate) fn finish_middle_ready(&mut self,out:&mut ClientOutput)->io::Result<()>{
-        self.drive(out)
+        self.finish_middle_ready_limited(out,&mut None)
+    }
+    pub(crate) fn finish_middle_ready_limited(&mut self,out:&mut ClientOutput,credit:&mut Option<usize>)->io::Result<()>{
+        self.drive(out,credit)
     }
     pub(crate) fn tick(&mut self, now: Instant) -> io::Result<ClientOutput> {
+        self.tick_limited(now,&mut None)
+    }
+    pub(crate) fn tick_limited(&mut self,now:Instant,credit:&mut Option<usize>)->io::Result<ClientOutput>{
         self.begin_turn();let mut out = ClientOutput::default();
         self.local.tick(now, &mut out.local)?;
         self.middle.tick(now, &mut out.tunnel)?;
-        self.drive(&mut out)?;
+        self.drive(&mut out,credit)?;
         Ok(out)
     }
     pub(crate) fn next_deadline(&self) -> Option<Instant> {
@@ -245,7 +257,7 @@ impl ClientFlow {
     pub(crate) fn finished(&self) -> bool {
         self.local.conn.is_closed() && self.middle.conn.is_closed()
     }
-    fn drive(&mut self, out: &mut ClientOutput) -> io::Result<()> {
+    fn drive(&mut self, out: &mut ClientOutput,credit:&mut Option<usize>) -> io::Result<()> {
         self.drive_due=None;
         let bounded=self.local.conn.native_turn_enabled();
         if self.local.conn.abnormal_end() || self.middle.conn.abnormal_end() {
@@ -265,15 +277,20 @@ impl ClientFlow {
             // leave it until the peer leg accepts them. A ring wraps at
             // most once; the destination capacity is re-read each time.
             let mut budget=if bounded{TURN_BYTES}else{usize::MAX};
+            if up{if let Some(n)=credit.as_ref(){budget=budget.min(*n);}}
             while budget!=0&&from.conn.readable() != 0 && to.conn.relay_send_available() != 0 {
                 let (n, a, b) = transfer(&mut from.conn, &mut to.conn, TURN_BYTES.min(budget));
                 from.append(a, from_out)?;
                 to.append(b, to_out)?;
                 if n == 0 { break }
                 budget-=n;
+                if up{if let Some(left)=credit.as_mut(){*left=left.saturating_sub(n);}}
             }
             if from.conn.readable()==0 { to.conn.note_native_source_dry(); }
-            if bounded&&budget==0&&from.conn.readable()!=0&&to.conn.relay_send_available()!=0{self.drive_due=Some(Instant::now());}
+            if budget==0&&from.conn.readable()!=0&&to.conn.relay_send_available()!=0{
+                let due=if up&&credit.as_ref()==Some(&0){Instant::now()+std::time::Duration::from_millis(2)}else{Instant::now()};
+                if bounded||up&&credit.is_some(){self.drive_due=Some(self.drive_due.map_or(due,|d:Instant|d.min(due)));}
+            }
             if !*fin_forwarded && from.conn.fin_received() &&
                 from.conn.readable() == 0 && to.conn.is_established() {
                 to.close(to_out)?;
