@@ -283,27 +283,78 @@ def aggregate_tcp(flows):
             "errors":[e for x in flows for e in x["errors"]],
             "rx_bytes_per_second":[sum(x["rx_bytes_per_second"][i] for x in flows) for i in range(SECONDS)]}
 
+def icmp_checksum(packet):
+    if len(packet)&1:packet+=b"\x00"
+    total=sum(struct.unpack("!%dH"%(len(packet)//2),packet))
+    while total>>16:total=(total&0xffff)+(total>>16)
+    return (~total)&0xffff
+
+def echo_packet(ident,seq,payload):
+    packet=struct.pack("!BBHHH",8,0,0,ident,seq)+payload
+    return struct.pack("!BBHHH",8,0,icmp_checksum(packet),ident,seq)+payload
+
+def echo_reply_matches(packet,peer,source,destination,ident,seq,payload):
+    # Windows raw IPv4 sockets return the IPv4 header followed by ICMP.
+    if len(packet)<28 or packet[0]>>4!=4 or peer!=destination:return False
+    ihl=(packet[0]&15)*4
+    total=struct.unpack("!H",packet[2:4])[0]
+    if ihl<20 or total!=ihl+8+len(payload) or len(packet)<total or packet[9]!=1:return False
+    if packet[12:16]!=socket.inet_aton(destination) or packet[16:20]!=socket.inet_aton(source):return False
+    if struct.unpack("!H",packet[6:8])[0]&0x3fff:return False
+    body=packet[ihl:total]
+    kind,code,_,r_id,r_seq=struct.unpack("!BBHHH",body[:8])
+    return (kind,code,r_id,r_seq)==(0,0,ident,seq) and body[8:]==payload and icmp_checksum(body)==0
+
 def gateway_ping(seconds,start,output):
+    # One owned administrator raw socket bound to the tunnel address. No
+    # subprocess ping.exe and no host-dependent early timeout. A timeout is
+    # recorded only when the actual monotonic 900ms deadline is reached.
+    assert os.name=="nt" and seconds>0 and seconds<=65535
+    source,destination="10.66.0.2","10.66.0.1"
     samples=[]
-    for i in range(seconds):
-        time.sleep(max(0,start+i-time.monotonic()))
-        ts=time.monotonic();epoch=time.time()
-        try:
-            p=subprocess.run(["ping.exe","-4","-n","1","-w","900","10.66.0.1"],
-                capture_output=True,text=True,errors="replace",timeout=2.0)
-            line=next((l for l in p.stdout.splitlines() if re.search(r"TTL=\d+",l,re.I)),"")
-            m=re.search(r"time([=<])\s*(\d+)ms",line,re.I)
-            success=bool(m) and "10.66.0.1" in line
-            samples.append({"i":i,"offset_s":ts-start,"send_epoch_s":epoch,"end_epoch_s":time.time(),"rtt_ms":int(m[2]) if success else None,
-                            "lt":bool(success and m[1]=="<"),"rc":p.returncode,"raw":p.stdout[-700:]})
-        except subprocess.TimeoutExpired:
-            samples.append({"i":i,"offset_s":ts-start,"send_epoch_s":epoch,"end_epoch_s":time.time(),"rtt_ms":None,"timeout":True})
+    ident=int.from_bytes(os.urandom(2),"big") or 1
+    nonce=os.urandom(16)
+    with socket.socket(socket.AF_INET,socket.SOCK_RAW,socket.IPPROTO_ICMP) as sock:
+        sock.bind((source,0))
+        assert sock.getsockname()[0]==source
+        for i in range(seconds):
+            time.sleep(max(0,start+i-time.monotonic()))
+            seq=i+1
+            payload=nonce+struct.pack("!Q",seq)+os.urandom(8)
+            request=echo_packet(ident,seq,payload)
+            ts=time.monotonic();epoch=time.time()
+            assert sock.sendto(request,(destination,0))==len(request)
+            deadline=ts+.900
+            accepted=None;unmatched=0;early_timeout=0
+            while True:
+                remaining=deadline-time.monotonic()
+                if remaining<=0:break
+                sock.settimeout(remaining)
+                try:
+                    packet,peer=sock.recvfrom(65535)
+                except socket.timeout:
+                    if time.monotonic()<deadline:early_timeout+=1
+                    continue
+                received=time.monotonic()
+                if received>deadline:break
+                if echo_reply_matches(packet,peer[0],source,destination,ident,seq,payload):
+                    accepted=received
+                    break
+                unmatched+=1
+            end=time.monotonic();end_epoch=time.time()
+            if accepted is None:assert end>=deadline,("premature ICMP timeout",i,end-ts)
+            samples.append({"i":i,"id":ident,"seq":seq,"offset_s":ts-start,"send_epoch_s":epoch,
+                            "end_epoch_s":end_epoch,"elapsed_s":end-ts,"deadline_s":.900,
+                            "rtt_ms":(accepted-ts)*1000 if accepted is not None else None,
+                            "lt":bool(accepted is not None and accepted-ts<.001),
+                            "timeout":accepted is None,"unmatched":unmatched,"early_socket_timeouts":early_timeout})
     vals=sorted(x["rtt_ms"] for x in samples if x["rtt_ms"] is not None)
     def percentile(q):
         return vals[max(0,(q*len(vals)+99)//100-1)] if vals else None
     result={"sent":len(samples),"received":len(vals),"loss":len(samples)-len(vals),
             "p50_ms":percentile(50),"p95_ms":percentile(95),"p99_ms":percentile(99),
-            "samples":samples,"source":"10.66.0.2","destination":"10.66.0.1"}
+            "samples":samples,"source":source,"destination":destination,"method":"persistent bound IPv4 raw ICMP",
+            "echo_id":ident,"timeout_ms":900}
     output.write_text(json.dumps(result,indent=2)+"\n")
     return result
 
@@ -574,7 +625,8 @@ def run_mode(root,out,server_cmd,unix,ready,w,s,linux_app4):
                 witness=json.loads((out/"h3220-icmp-clean.json").read_text())
                 req={(r["id"],r["seq"]) for r in witness["requests_parsed"]}
                 replies={(r["id"],r["seq"]) for r in witness["replies_parsed"]}
-                assert ping["received"]==6 and len(req)>=6 and len(req & replies)>=6,(ping,witness)
+                expected={(r["id"],r["seq"]) for r in ping["samples"]}
+                assert ping["received"]==6 and len(expected)==6 and expected<=req and expected<=replies,(ping,witness)
             (out/"h3220-clean-router.json").write_text(json.dumps(clean,indent=2)+"\n")
         receipt={}
         try:
