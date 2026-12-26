@@ -674,6 +674,47 @@ mod tests {
         assert_eq!(advertised(&b.tunnel[0]),1335);
     }
     #[test]
+    fn h3288_origin_credit_only_reads_new_data_and_keeps_reverse_write_fin(){
+        let listener=TcpListener::bind("127.0.0.1:0").unwrap();
+        let SocketAddr::V4(dst)=listener.local_addr().unwrap()else{panic!()};
+        let tuple=Tuple{src:"10.66.0.2:40207".parse().unwrap(),dst};
+        let mut app=Endpoint::new(tuple,1280,CongestionKind::Cubic,false).unwrap();
+        let mut syn=Vec::new();app.open(&mut syn).unwrap();
+        let (mut client,out)=ClientFlow::open(&parse(&syn[0]),1280,1100).unwrap();
+        let (mut server,reverse_syn)=ServerFlow::open(&parse(&out.tunnel[0]),1100).unwrap();
+        let (mut origin,_)=listener.accept().unwrap();
+        origin.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+        let mut scratch=[0;65536];
+        let ready=server.on_socket_ready(false,true,true,&mut scratch).unwrap();
+        let mut q=std::collections::VecDeque::new();
+        q.extend(out.local.into_iter().map(|p|(Leg::Local,p)));
+        q.extend(reverse_syn.into_iter().chain(ready).map(|p|(Leg::Down,p)));
+        pump(&mut app,&mut client,&mut server,q);
+        assert!(server.bulk_origin_eligible());
+        app.conn.begin_native_turn();
+        let request=b"request still reaches origin while down bulk gated";
+        let (n,data)=app.conn.write(request);assert_eq!(n,request.len());
+        let mut wire=Vec::new();app.emit(data,&mut wire).unwrap();
+        pump(&mut app,&mut client,&mut server,wire.into_iter().map(|p|(Leg::App,p)).collect());
+        let reply=b"actual origin payload, then real EOF";
+        origin.write_all(reply).unwrap();origin.shutdown(Shutdown::Write).unwrap();
+        let i=server.interest_with_origin_room(false);assert!(!i.read&&i.write);
+        let mut accepted=0;
+        let packets=server.on_socket_ready_with_origin_room(true,true,false,&mut scratch,0,&mut accepted).unwrap();
+        assert_eq!(accepted,0);assert!(!server.origin_eof);
+        pump(&mut app,&mut client,&mut server,packets.into_iter().map(|p|(Leg::Down,p)).collect());
+        let mut got=vec![0;request.len()];origin.read_exact(&mut got).unwrap();assert_eq!(got,request);
+        assert!(server.interest_with_origin_room(true).read);
+        let packets=server.on_socket_ready_with_origin_room(true,false,false,&mut scratch,7,&mut accepted).unwrap();
+        assert_eq!(accepted,7);assert!(!server.origin_eof);
+        pump(&mut app,&mut client,&mut server,packets.into_iter().map(|p|(Leg::Down,p)).collect());
+        let packets=server.on_socket_ready_with_origin_room(true,false,false,&mut scratch,65536,&mut accepted).unwrap();
+        assert_eq!(accepted,reply.len());assert!(server.origin_eof);
+        pump(&mut app,&mut client,&mut server,packets.into_iter().map(|p|(Leg::Down,p)).collect());
+        let mut got=vec![0;reply.len()];assert_eq!(app.conn.read(&mut got),reply.len());assert_eq!(got,reply);
+        assert!(app.conn.fin_received());assert!(!app.conn.abnormal_end());
+    }
+    #[test]
     fn dual_leg_wire_and_real_nonblocking_origin_bidirectional() {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let SocketAddr::V4(dst) = listener.local_addr().unwrap() else { panic!() };
