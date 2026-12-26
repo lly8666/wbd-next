@@ -1,4 +1,5 @@
 name: H3283 A5 Linux glibc allocator attribution
+# Fix inherited fixture Python syntax and namespace identity cleanup before any native work.
 on:
   push:
     branches: [experiment/h3283-glibc-memory-census]

@@ -190,7 +190,7 @@ def runner(root,out,product,built,mode):
                 try:
                     p={role:sample_proc(procs[role].pid) for role in ("server","client") if role in procs and procs[role].poll() is None}
                     x=dict(monotonic_ns=t,epoch_ns=time.time_ns(),phase=phase,process=p,host_cpu=read("/proc/stat").split("intr")[0],host_mem=pairs(read("/proc/meminfo")),
-                           cgroup=dict(path=str(cg),memory_current=read(cg/"memory.current").strip(),memory_stat=pairs(read(cg/"memory.stat")),memory_events=pairs(read(cg/"memory.events")),cpu=pairs(read(cg/"cpu.stat")))
+                           cgroup=dict(path=str(cg),memory_current=read(cg/"memory.current").strip(),memory_stat=pairs(read(cg/"memory.stat")),memory_events=pairs(read(cg/"memory.events")),cpu=pairs(read(cg/"cpu.stat"))))
                     f.write(json.dumps(x)+"\n")
                 except Exception as e:f.write(json.dumps(dict(monotonic_ns=t,phase=phase,error=repr(e)))+"\n")
                 deadline+=1
@@ -278,8 +278,8 @@ def runner(root,out,product,built,mode):
             if k not in ("server","client") and procs[k].poll() is None:stop(k)
         for k in ("client","server"):
             if k in procs and k not in r["stop"]:r["stop"][k]=stop(k)
-        r["tun_removed"]={n:call(n,"ip","link","show","dev",dev,check=False).returncode!=0 for n,dev in (("s","wbds0"),("c","wbdc0")) if n in created}
-        r["ns_cleanup"]={n:call(None,"ip","netns","del",names[n],check=False).returncode==0 for n in reversed(created)}
+        r["tun_removed"]={n:call(n,"ip","link","show","dev",dev,check=False).returncode!=0 for n,dev in (("s","wbds0"),("c","wbdc0")) if names[n] in created}
+        r["ns_cleanup"]={n:call(None,"ip","netns","del",n,check=False).returncode==0 for n in reversed(created)}
         for l in links:call(None,"ip","link","del",l,check=False)
         secret.cleanup()
         r["native_receipts"]={role:[l for l in log(role).splitlines() if any(k in l for k in ("WORK_CREDIT_STOP","M1_POOL","SOURCE_STOP","IP_MTU_STOP","FEC2_READBACK","FEC_EFFECTIVE","FEC_APPLIED","FEC_COUNTERS","FIXED_REPAIR_STOP","STOP_DRAINED","H3281_LEASE_ROUTE","H3271_MIDDLE_ADMISSION_STOP","M4_COPY_ABANDON"))] for role in ("server","client")}
