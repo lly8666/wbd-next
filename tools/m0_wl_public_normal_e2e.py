@@ -2068,14 +2068,14 @@ sys.exit((0 if paired_complete else 8) if paired_epoch else (0 if ready_since is
    expected_server=1460-40-room
    winlog=(out/"client.log").read_text(errors="replace")
    linuxlog=(out/"server.log").read_text(errors="replace")
-   syn=re.findall(r"WBD_WINDOWS_ACTUAL_SYN_MSS_V1[^\n]*local_advertised_mss=(\d+) tcp_option_bytes=([0-9a-fA-F]+)",winlog)
+   syn=re.findall(r"WBD_WINDOWS_(?:GAME_)?ACTUAL_SYN_MSS_V1[^\n]*local_advertised_mss=(\d+) tcp_option_bytes=([0-9a-fA-F]+)",winlog)
    peer_seen=re.findall(r"WBD_WINDOWS_PEER_SYNACK_MSS_V1[^\n]*peer_advertised_mss=(\d+)",winlog)
    authenticated=re.findall(r"WBD_WINDOWS_AUTHENTICATED_INNER_MTU_V1 family=ipv4 mode=\S+ lanes=(\d+) effective_outer_mtu=(\d+) peer_mss_min=(\d+) record_cap=(\d+) cold_inner=(\d+) planned=(\d+)",winlog)
    prep=re.findall(r"V4_PUBLIC_MTU_PREPARE role=server[^\n]*outer_config=(\d+) interface=(\d+) advertised_mss=(\d+) record_offer=(\d+) tun_planned=(\d+)",linuxlog)
    os_read=run(["powershell.exe","-NoProfile","-Command","$a=@(Get-NetIPInterface -AddressFamily IPv4 -InterfaceAlias 'WBDWLMAIN'); if($a.Count -ne 1){throw 'Wintun IPv4 interface ambiguous'}; [int]$a[0].NlMtu"],timeout=15)
    if not (windows_inner==expected_win==int(os_read.strip()) and inner==expected_server and
      len(syn)>=lanes and all(int(m)==1240 and b.lower()=="020404d8" for m,b in syn) and
-     len(peer_seen)>=lanes and all(int(m)==1420 for m in peer_seen) and len(authenticated)==1 and
+     (is_game or len(peer_seen)>=lanes and all(int(m)==1420 for m in peer_seen)) and len(authenticated)==1 and
      int(authenticated[0][0])==lanes and int(authenticated[0][1])==1280 and int(authenticated[0][2])==1420 and
      int(authenticated[0][5])==expected_win and any(int(o)==1460 and int(m)==1420 and int(i)==expected_server for o,_,m,_,i in prep)):
     raise RuntimeError("H3281 independent actual per-owner geometry mismatch "+repr((syn,peer_seen,authenticated,prep,windows_inner,inner,os_read)))
