@@ -11,7 +11,7 @@ on:
         required: false
         default: ''
       artifact_name:
-        description: Optional native bundle artifact name pattern, replace ARCH with x86_64/aarch64
+        description: Optional native bundle artifact name pattern, replace LABEL with x64/arm64 or ARCH with x86_64/aarch64
         required: false
         default: ''
       architectures:
@@ -78,7 +78,9 @@ jobs:
           set -euo pipefail
           if [[ -n "$BUILD_RUN" ]]; then
             [[ "$BUILD_RUN" =~ ^[0-9]+$ ]] && test -n "$BUILD_ARTIFACT"
+            case "$ARCH" in x86_64) label=x64;;aarch64) label=arm64;;esac
             artifact="${BUILD_ARTIFACT//ARCH/$ARCH}"
+            artifact="${artifact//LABEL/$label}"
             gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN/artifacts" | jq -er --arg a "$artifact" '.artifacts[]|select(.name==$a and .expired==false)|[.id,.digest]|@tsv' > evidence/frozen
             read -r id digest < evidence/frozen
             gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > peer.zip
