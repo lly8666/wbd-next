@@ -16,7 +16,7 @@ import tempfile
 import zipfile
 
 from m0_android_root_fixture import CLIENT4, CLIENT6, ORIGIN, ORIGIN4, SERVER, SERVER4, SERVER6
-from m0_android_root_fixture import SERIAL, adb, call, guest, ns, run, wait_for
+from m0_android_root_fixture import SERIAL, adb, call, guest, ns, run, wait_for, h3254_scope
 from m0_outer_listen_linux import NAME as TLS_NAME, keys
 
 LEASES="10.66.0.128/25"
@@ -384,6 +384,12 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net,r
                  os.environ.get("WBD_ANDROID_ARTIFACT_SOURCE")==os.environ.get("GITHUB_SHA"))
             optimization=["WBD_H3206_CHECKSUM_RX=1","WBD_H3206_CHECKSUM_INNER=1","WBD_H3206_ELASTIC_ALL_SHARED=1","WBD_H3188_ELASTIC_RESERVE=32"] if opt else []
             client_optimization=optimization+(["WBD_H3207_A4_CLIENT=1"] if opt and not game else [])
+            if h3254_scope():
+                arm=os.environ["H3254_ARM"]
+                assert arm in ("default","control")
+                if arm=="control":
+                    flag="WBD_H3188_ELASTIC_RESERVE=0" if game else "WBD_H3247_ECHO_READY=0"
+                    optimization.append(flag);client_optimization.append(flag)
             phase("WAIT_ORIGINAL_SERVER")
             server=subprocess.Popen(["sudo","-n","ip","netns","exec",SERVER,
                 "env","LD_LIBRARY_PATH="+str(linux),*optimization,str(linux/"wbd-v4-server"),
@@ -476,7 +482,7 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net,r
                 phase("ORDINARY_APPLICATION_EXCHANGE")
                 outcome=route_case.exchange(out,lease,inner-28) if route_case else app_exchange(out,lease,inner-28,net,foreground=foreground)
                 h3246_run=(os.environ.get("GITHUB_ACTIONS")=="true" and os.environ.get("GITHUB_REF")=="refs/heads/experiment/h3246-android-unlimited" and os.environ.get("GITHUB_WORKFLOW")=="H3246 actual Android unlimited mixed qualification" and os.environ.get("WBD_ANDROID_ARTIFACT_SOURCE")=="1769f1f27cd1254264ccee7cb06d5440a265211b" and os.environ.get("WBD_H3246_MIXED")=="1")
-                if h3246_run:
+                if h3246_run or h3254_scope():
                     from h3246_android_mixed import qualify
                     qualify(out,lease,net,server,guest_dir,adb=adb,guest=guest,wait_for=wait_for,instrumentation_fields=instrumentation_fields,traffic_class=TRAFFIC_CLASS,origin_ns=ORIGIN)
                 if connected_dns:
