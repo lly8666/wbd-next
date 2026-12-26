@@ -824,7 +824,8 @@ def main():
                                 case,linux,android/"wbd-v4-client",android/"libwbd_engine.so",
                                 device,profile,record["ordinary_app_network"],
                                 bootstrap=fixed_bootstrap if profile=="normal-fixed4" else bootstrap,
-                                outer_mtu=1350 if opts.qualification_group else None,connected_dns=connected_dns)
+                                outer_mtu=1350 if opts.qualification_group else None,connected_dns=connected_dns,
+                                fixed_profile=6 if h3232_frozen_replay() else None)
                         record["active_business_profile"]=None
                     record["business_qualification"]="PASS_SCOPED_STOCK_ROOTED_CLI"
             record.update(adbd_uid_after=2000,status="PASS_SCOPED" if opts.business else "PASS_LINK_ONLY",
