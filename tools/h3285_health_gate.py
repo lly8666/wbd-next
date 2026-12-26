@@ -21,7 +21,8 @@ def report(rows):
             if d.get("kind")=="health":
                 events[role]["due"].append(event)
                 if d.get("outcome")=="Accepted":events[role]["tx"].append(event)
-        elif ("H3285_HEALTH_RX_SEEN " in l or "H3285_HEALTH_RX " in l) and d.get("retire") not in ("1","true") and d.get("kind")!="retire":events[role]["rx"].append(event)
+        elif "H3285_HEALTH_RX_SEEN " in l and int(d.get("count",0))>0:events[role]["rx"].append(event)
+        elif "H3285_HEALTH_RX " in l and d.get("kind") in ("health","health_quality") and int(d.get("received",0))>0 and d.get("source","").startswith("authenticated_unique"):events[role]["rx"].append(event)
         elif "H3285_XDP_TX_STALL " in l:events[role]["stall"].append(event)
     directions={}
     for role,other in (("client","server"),("server","client")):
