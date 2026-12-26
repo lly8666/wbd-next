@@ -176,8 +176,17 @@ def runner(root,out,sha):
         capture("cap-server","s",tun["s"],"ip")
         # Auto-leased /32s need an explicit test route just like the
         # original origin-host fixture; no public route or default change.
+        r["gateway_route_before"]={}
+        r["rp_filter"]={}
         for n,m in (("a","b"),("b","a")):
             call(n,"ip","route","replace",addr[m]+"/32","dev",tun[n])
+            g=call(n,"ip","-j","route","get",GW,check=False)
+            r["gateway_route_before"][n]=dict(rc=g.returncode,stdout=g.stdout,stderr=g.stderr)
+            r["rp_filter"][n]={v:call(n,"sysctl","-n","net.ipv4.conf."+v+".rp_filter",check=False).stdout.strip() for v in ("all","default",tun[n])}
+            # Existing native TUN routes only, no global default or
+            # forwarding/rp_filter bypass. Needed for remote ICMP source.
+            call(n,"ip","route","replace",GW+"/32","dev",tun[n])
+        r["gateway_route_after"]={n:json.loads(call(n,"ip","-j","route","get",GW).stdout) for n in "ab"}
         r["peer_routes"]={n:json.loads(call(n,"ip","-j","route","get",addr[m]).stdout) for n,m in (("a","b"),("b","a"))}
         # Two independent real app-initiated OS TCP sessions, in both
         # directions. Original proxy-generated payload is not substituted.
