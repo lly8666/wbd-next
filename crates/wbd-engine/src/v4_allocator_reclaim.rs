@@ -112,7 +112,11 @@ impl State{
         self.epoch(at).filter(|epoch|Some(*epoch)!=self.attempted)
     }
     fn high(&self,anon:u64)->bool{
-        anon>=FLOOR_KIB&&!self.low_kib.is_some_and(|low|anon.saturating_sub(low)<DELTA_KIB)
+        // True final native retirement may free formerly-live objects
+        // without increasing RSS at all. Give that distinct epoch one
+        // absolute-floor-qualified chance even after a connected-idle trim.
+        anon>=FLOOR_KIB&&(self.owners.is_empty()||
+            !self.low_kib.is_some_and(|low|anon.saturating_sub(low)<DELTA_KIB))
     }
 }
 struct Coordinator{state:Mutex<State>,wake:Condvar}
@@ -261,6 +265,11 @@ mod tests{
         assert_eq!(s.eligible(50_002),None);
         assert!(s.eligible(50_003).is_some());
         assert!(!s.high(FLOOR_KIB-1));assert!(s.high(FLOOR_KIB));
+        s.low_kib=Some(FLOOR_KIB+40*1024);
+        assert!(s.high(FLOOR_KIB)); // retirement releases previously live pages despite flat/falling RSS
+        assert!(!s.high(FLOOR_KIB-1));
+        s.owners.insert(3,vec![Arc::new(Signal::default())]);
+        assert!(!s.high(FLOOR_KIB));
         s.low_kib=Some(FLOOR_KIB);
         assert!(!s.high(FLOOR_KIB+DELTA_KIB-1));assert!(s.high(FLOOR_KIB+DELTA_KIB));
         assert_eq!(parse_kib("Rss: 99 kB\nAnonymous: 33 kB\n","Anonymous:"),Some(33));
