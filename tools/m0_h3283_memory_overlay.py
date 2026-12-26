@@ -33,3 +33,13 @@ inject('finally:\n if game_tcp_owned_routes:',
  if h3283_memory_run is not None:h3283_memory_run.close()
  if game_tcp_owned_routes:''')
 p.write_text(s,encoding="utf-8")
+
+p=Path("tools/m0_wl_public_modes_e2e.py")
+s=p.read_text(encoding="utf-8")
+inject(' if env.get("WBD_H2962_PACKAGED_GUI")=="1":mode_seconds=300',
+''' if env.get("WBD_H3283_WIN_MEMORY")=="1":
+  assert env.get("GITHUB_ACTIONS")=="true" and env.get("GITHUB_REF")=="refs/heads/experiment/h3283-win-memory"
+  assert env.get("GITHUB_SHA")=="5715585dd3c9738f6aac12fa77f8e6893c3c3043"
+  mode_seconds=850
+ if env.get("WBD_H2962_PACKAGED_GUI")=="1":mode_seconds=300''')
+p.write_text(s,encoding="utf-8")
