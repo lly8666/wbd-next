@@ -16,6 +16,7 @@ SCENARIOS={
 # variables. The explicit scenario argv is the data contract; only run_mode's
 # host-side opt-in below can schedule this extra scenario automatically.
 SCENARIOS["weak-up"]=(40,0,192,[("weak-up",0,40,2,1)])
+SCENARIOS["weak-up8"]=(40,0,192,[("weak-up8",0,40,2,1)])
 SCENARIOS["weak-up-cap4"]=(40,4,192,[("weak-up-cap4",0,40,2,1)])
 SCENARIOS["weak-up-pps"]=(40,0,64,[("tcp-only",0,5,0,1),("pps31250",5,15,16,32),("pps62500",15,25,32,32),("pps93750",25,35,48,32),("recovery",35,40,0,1)])
 SCENARIOS["pps64"]=(40,0,64,[
@@ -26,11 +27,14 @@ SCENARIOS["pps64"]=(40,0,64,[
     ("recovery",35,40,0,1),
 ])
 
+def bulk_flows(scenario):
+    return 8 if scenario=="weak-up8" else (4 if scenario.startswith("weak-up") else 1)
+
 def scenario_spec(scenario):
     setup(scenario)
     return {"scenario":scenario,"seconds":SECONDS,"tcp_rate":TCP_RATE,
             "udp_size":SIZE,"max_udp_rate_bps":RATE,"sample_stride":STRIDE,
-            "phases":[list(phase) for phase in PHASES],"tcp_flows":4 if scenario.startswith("weak-up") else 1}
+            "phases":[list(phase) for phase in PHASES],"tcp_flows":bulk_flows(scenario)}
 
 def h3208_windows_process_affinity(proc,out):
     """Constrain ONLY the original test-owned Go+Rust process, not the host."""
@@ -201,7 +205,7 @@ def child(role,direction,local,remote,gate,token,scenario):
     windows=role=="windows"
     sending=(direction=="up")==windows
     listener=None
-    flow_count=4 if scenario.startswith("weak-up") else 1
+    flow_count=bulk_flows(scenario)
     tcp_sockets=[]
     control=None
     identified=scenario.startswith("weak-up")
@@ -574,7 +578,7 @@ def capture_icmp(root,out,server_cmd,unix,ready,tag):
     if os.environ.get("WBD_H3220_WIRE_TEST")!="1":
         yield
         return
-    assert tag in ("clean","idle","load") or os.environ.get("WBD_H3245_UNLIMITED")=="1" and re.fullmatch(r"load-weak-up(?:-pps)?-(?:up|down)",tag)
+    assert tag in ("clean","idle","load") or os.environ.get("WBD_H3245_UNLIMITED")=="1" and re.fullmatch(r"load-weak-up(?:8|-pps)?-(?:up|down)",tag)
     script=root/"tools"/"m0_h2955_wl_mixed.py"
     log=out/("h3220-icmp-"+tag+".log")
     stop=out/("h3220-icmp-"+tag+".stop")
@@ -648,7 +652,7 @@ def _run_mode(root,out,server_cmd,unix,ready,w,s,linux_app4):
     if unlimited or os.environ.get("WBD_H3217_WEAK_UP")=="1":
         assert os.environ.get("GITHUB_ACTIONS")=="true" and (unlimited or mode=="fixed")
         if unlimited:
-            scenarios=["weak-up"] if os.environ.get("WBD_H3245_NO_PROBE")=="1" else ["weak-up","weak-up-pps"]
+            scenarios=["weak-up8" if os.environ.get("WBD_H3273_EIGHT_BULK")=="1" else "weak-up"] if os.environ.get("WBD_H3245_NO_PROBE")=="1" else ["weak-up","weak-up-pps"]
             directions=("up","down") if os.environ["H3245_ORDER"]=="up-first" else ("down","up")
             if os.environ.get("H3245_SINGLE_DIRECTION") in ("up","down"):directions=(os.environ["H3245_SINGLE_DIRECTION"],)
         else:scenarios=["weak-up-cap4" if os.environ.get("WBD_H3219_APP_CAP")=="1" else "weak-up"];directions=("up",)
@@ -686,7 +690,7 @@ def _run_mode(root,out,server_cmd,unix,ready,w,s,linux_app4):
                 ready(lp,"H2947_LOAD_READY",linux,90 if scenario.startswith("weak-up") else 35);ready(wp,"H2947_LOAD_READY",win,90 if scenario.startswith("weak-up") else 35)
                 shorts=[]
                 if short_enabled:
-                    assert scenario=="weak-up"
+                    assert scenario in ("weak-up","weak-up8")
                     so=files.enter_context(short_origin.open("w"));sc=files.enter_context(short_client.open("w"))
                     origin=subprocess.Popen(server_cmd("python3","-u",unix(script),"--short-peer","origin",unix(gate),linux_app4,"10.66.0.2",token),stdout=so,stderr=subprocess.STDOUT)
                     processes.append(origin);shorts.append(origin);ready(short_origin,"SHORT_READY",origin,30)
@@ -716,8 +720,8 @@ def _run_mode(root,out,server_cmd,unix,ready,w,s,linux_app4):
         attempt={"direction":direction,"windows":a,"linux":b,"status":"UNQUALIFIED"}
         (out/("h2955-"+tag+"-attempt.json")).write_text(json.dumps(attempt,indent=2))
         if scenario.startswith("weak-up"):
-            assert len(t["flows"])==len(u["flows"])==4
-            assert [f["flow_id"] for f in t["flows"]]==[f["flow_id"] for f in u["flows"]]==list(range(4))
+            assert len(t["flows"])==len(u["flows"])==bulk_flows(scenario)
+            assert [f["flow_id"] for f in t["flows"]]==[f["flow_id"] for f in u["flows"]]==list(range(bulk_flows(scenario)))
             for sf,rf in zip(t["flows"],u["flows"]):
                 assert sf["sent"]>0 and sf["sent"]==rf["received"] and sf["tx_sha256"]==rf["rx_sha256"]
                 assert sf["rx_end"]==rf["rx_end"]=="eof" and not sf["errors"] and not rf["errors"]
