@@ -5891,6 +5891,9 @@ fn run_shared_tun_reader(router:Arc<SharedTunReader>,recycle_recv:Receiver<Vec<u
     let mut spill=if owned_ingress{vec![0u8;M0_TUN_IPV4_MAX-2048]}else{Vec::new()};
     if owned_ingress{eprintln!("WBD_M0_ARCH_L1 active=1 direct_owned_tun_read=1");}
     let mut pending=HashMap::<[u8;4],PendingSharedTunRoute>::new();
+    let h3240_observe=cfg!(target_os="linux")&&(router.gso_rx_mtu.is_some()||std::env::var_os("WBD_H3240_TUN_RX_OBSERVE").as_deref()==Some(std::ffi::OsStr::new("1")));
+    let h3240_cpu=h3240_observe.then(owner_thread_cpu_ns);
+    let mut h3240_observed=0u64;let mut h3240_valid=0u64;
     // Cold diagnostic opt-in. This worker already owns the verified /32
     // route table: no new per-packet Go bridge, timer, mutex, or unbounded
     // packet cache. All extra accounting is disabled in normal production.
@@ -5947,11 +5950,13 @@ fn run_shared_tun_reader(router:Arc<SharedTunReader>,recycle_recv:Receiver<Vec<u
             Err(TunError::Stopped)=>break,
             Err(_)=>continue,
         };
+        if h3240_observe{h3240_observed+=batch.observed as u64;}
         for i in 0..batch.observed{
             let len=match batch.entry(i){
                 Some(TunReadyEntry::UntrustedIpv4{len}) if len>=20=>len,
                 _=>continue,
             };
+            if h3240_observe{h3240_valid+=1;}
             let mut destination=[0u8;4];
             destination.copy_from_slice(&scratch[i][16..20]);
             let selected=router.routes.lock().ok().and_then(|routes|
@@ -6025,6 +6030,7 @@ fn run_shared_tun_reader(router:Arc<SharedTunReader>,recycle_recv:Receiver<Vec<u
         router.retired_drops.fetch_add(state.discard() as u64,Ordering::Relaxed);
         eprintln!("H3240_TUN_RX_GSO_STOP {:?}",state.stats);
     }
+    if let Some(cpu)=h3240_cpu{eprintln!("H3240_TUN_RX_READER_STOP gso={} logical_observed={} logical_valid={} reader_cpu_ns={}",router.gso_rx_mtu.is_some(),h3240_observed,h3240_valid,owner_thread_cpu_ns().saturating_sub(cpu));}
 }
 #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 #[no_mangle]
