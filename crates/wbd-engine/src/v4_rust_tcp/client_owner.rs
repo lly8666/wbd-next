@@ -27,7 +27,7 @@ impl TcpWireCount{
 
 use super::private_peer::PrivatePeerTcp;
 
-struct Entry{flow:ClientFlow,tuple:Tuple,deadline:Option<Instant>}
+struct Entry{flow:ClientFlow,tuple:Tuple,deadline:Option<Instant>,h3262_last_acked:u64}
 pub(crate) struct LocalRelayPlan{
     id:u64,tuple:Tuple,next:u32,left:usize,received:usize,
 }
@@ -120,7 +120,7 @@ impl ClientOwner{
         let id=self.next_id;self.next_id+=1;
         if self.uplink_observe.is_some(){flow.enable_uplink_observe();}
         self.keys.insert(tuple,id);
-        self.flows.insert(id,Entry{flow,tuple,deadline:None});
+        self.flows.insert(id,Entry{flow,tuple,deadline:None,h3262_last_acked:0});
         self.refresh(id)
     }
     fn refresh(&mut self,id:u64)->io::Result<()>{
@@ -148,6 +148,26 @@ impl ClientOwner{
         }
         if self.uplink_observe.is_some(){self.observe_uplink(Instant::now(),false);}
         Ok(())
+    }
+    // Called only by opt-in Windows Fixed6 owner at quarter-second turns.
+    // Do not scan an unbounded number of flows or log their identities.
+    pub(crate) fn h3262_sample(&mut self)->crate::v4_uplink_wire_budget::AdaptiveSample{
+        use crate::v4_uplink_wire_budget::AdaptiveSample;
+        if self.flows.len()>64{return AdaptiveSample{demand:true,..Default::default()};}
+        let mut s=AdaptiveSample::default();
+        for e in self.flows.values_mut(){
+            let (acked,demand,eligible,elevated)=e.flow.h3262_snapshot();
+            let delta=acked.saturating_sub(e.h3262_last_acked);e.h3262_last_acked=acked;
+            s.acked=s.acked.saturating_add(delta);s.demand|=demand;
+            if eligible&&delta!=0{
+                s.eligible_acked=s.eligible_acked.saturating_add(delta);
+                if let Some(excess)=elevated{s.elevated_acked=s.elevated_acked.saturating_add(delta);s.max_excess_us=s.max_excess_us.max(excess);}
+            }
+        }
+        s
+    }
+    pub(crate) fn h3262_reset_samples(&mut self){
+        for e in self.flows.values_mut(){e.h3262_last_acked=e.flow.h3262_snapshot().0;}
     }
     pub(crate) fn set_uplink_relay_credit(&mut self,credit:Option<usize>){self.uplink_relay_credit=credit;}
     pub(crate) fn uplink_relay_credit(&self)->Option<usize>{self.uplink_relay_credit}
