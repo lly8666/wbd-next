@@ -3492,7 +3492,7 @@ pub extern "C" fn wbd_m0_embedded_go_game_group_shared_tun_bind(
     group:u64,router_handle:u64,
 )->i32{
     let Ok(router)=shared_tun_reader(router_handle)else{return UNKNOWN};
-    if router.stop.load(Ordering::Acquire){return BAD_STAGE}
+    if router.gso_rx_mtu.is_some()||router.stop.load(Ordering::Acquire){return BAD_STAGE}
     let Ok(mut r)=registry().lock()else{return BAD_STAGE};
     let Some(g)=r.game_groups.get_mut(&group)else{return UNKNOWN};
     if g.stopped||g.stopping||g.drivers.is_some()||
@@ -4684,6 +4684,7 @@ impl SharedTunRoute{
 struct SharedTunReader{
     generation:u32,
     tun:Arc<ScopedTunSink>,
+    gso_rx_mtu:Option<usize>,
     // Reserve only on original authenticated server bind. The ONE
     // physical TUN reader is not pinned and never calls the CPU pool.
     cpu_pool:server_cpu::ServerCpuPool,
@@ -5882,10 +5883,17 @@ fn run_shared_tun_reader(router:Arc<SharedTunReader>,recycle_recv:Receiver<Vec<u
     // Existing native nonblocking TUN batch API: at most 8 ready frames,
     // never wait to fill the batch. These kernel receive slots are reused.
     let owned_ingress=std::env::var_os("WBD_M0_ARCH_L1").as_deref()==Some(std::ffi::OsStr::new("1"));
+    #[cfg(target_os="linux")]
+    let mut gso_rx=router.gso_rx_mtu.map(|mtu|wbd_platform::linux_tun_sink::TunRxGso::new(mtu).expect("checked GSO MTU"));
+    #[cfg(target_os="linux")]
+    let mut gso_route:Option<SharedTunRoute>=None;
     let mut scratch:[Vec<u8>;8]=std::array::from_fn(|_|if owned_ingress{Vec::new()}else{vec![0u8;M0_TUN_IPV4_MAX]});
     let mut spill=if owned_ingress{vec![0u8;M0_TUN_IPV4_MAX-2048]}else{Vec::new()};
     if owned_ingress{eprintln!("WBD_M0_ARCH_L1 active=1 direct_owned_tun_read=1");}
     let mut pending=HashMap::<[u8;4],PendingSharedTunRoute>::new();
+    let h3240_observe=cfg!(target_os="linux")&&(router.gso_rx_mtu.is_some()||std::env::var_os("WBD_H3240_TUN_RX_OBSERVE").as_deref()==Some(std::ffi::OsStr::new("1")));
+    let h3240_cpu=h3240_observe.then(owner_thread_cpu_ns);
+    let mut h3240_observed=0u64;let mut h3240_valid=0u64;
     // Cold diagnostic opt-in. This worker already owns the verified /32
     // route table: no new per-packet Go bridge, timer, mutex, or unbounded
     // packet cache. All extra accounting is disabled in normal production.
@@ -5895,6 +5903,8 @@ fn run_shared_tun_reader(router:Arc<SharedTunReader>,recycle_recv:Receiver<Vec<u
     let fd=router.tun.readiness_fd();
     while !router.stop.load(Ordering::Acquire){
         if router.routes.lock().map_or(true,|routes|routes.is_empty()){
+            #[cfg(target_os="linux")]
+            if let Some(state)=gso_rx.as_mut(){router.retired_drops.fetch_add(state.discard() as u64,Ordering::Relaxed);gso_route=None;}
             let old=std::mem::take(&mut pending);
             router.retired_drops.fetch_add(
                 old.values().map(|q|q.packets.len() as u64).sum::<u64>(),Ordering::Relaxed);
@@ -5902,7 +5912,22 @@ fn run_shared_tun_reader(router:Arc<SharedTunReader>,recycle_recv:Receiver<Vec<u
             continue
         }
         router.note_dispatch(flush_shared_tun(&mut pending));
-        if !loop_readiness(fd,&router.stop,if pending.is_empty(){10}else{1}){continue}
+        #[cfg(target_os="linux")]
+        let carrying=if let Some(state)=gso_rx.as_mut(){
+            let active=router.routes.lock().ok().and_then(|r|r.get(&[0u8;4]).cloned()).filter(|r|r.alive.load(Ordering::Acquire)&&r.native_tcp.is_some());
+            if state.pending(){
+                if !active.as_ref().zip(gso_route.as_ref()).is_some_and(|(a,b)|a.generation==b.generation&&Arc::ptr_eq(&a.alive,&b.alive)){
+                    router.retired_drops.fetch_add(state.discard() as u64,Ordering::Relaxed);gso_route=None;continue
+                }
+            }else{
+                gso_route=active;
+                if gso_route.is_none(){thread::sleep(Duration::from_millis(1));continue}
+            }
+            state.pending()
+        }else{false};
+        #[cfg(not(target_os="linux"))]
+        let carrying=false;
+        if !carrying&&!loop_readiness(fd,&router.stop,if pending.is_empty(){10}else{1}){continue}
         let read=if owned_ingress{
             for slot in &mut scratch{
                 if slot.capacity()==0{*slot=recycle_recv.try_recv().unwrap_or_default();}
@@ -5914,18 +5939,37 @@ fn run_shared_tun_reader(router:Arc<SharedTunReader>,recycle_recv:Receiver<Vec<u
                 a.as_mut_slice(),b.as_mut_slice(),c.as_mut_slice(),d.as_mut_slice(),
                 e.as_mut_slice(),f.as_mut_slice(),g.as_mut_slice(),h.as_mut_slice(),
             ];
-            router.tun.read_ready_batch(router.generation,&mut slots)
+            #[cfg(target_os="linux")]
+            {if let Some(state)=gso_rx.as_mut(){router.tun.read_gso_ready_batch(router.generation,&mut slots,state)}
+            else{router.tun.read_ready_batch(router.generation,&mut slots)}}
+            #[cfg(not(target_os="linux"))]
+            {router.tun.read_ready_batch(router.generation,&mut slots)}
         };
         let batch=match read{
             Ok(batch)=>batch,
             Err(TunError::Stopped)=>break,
-            Err(_)=>continue,
+            Err(_)=>{
+                #[cfg(target_os="linux")]
+                if gso_rx.as_ref().is_some_and(|s|s.stats.fatal_offload){
+                    // A scoped opt-in driver incapable of this real kernel
+                    // metadata must not silently discard further skb groups.
+                    // Fail the logical client session and let normal owner
+                    // Stop release the FD. Disable opt-in and cold restart;
+                    // never toggle offload while partial packets are queued.
+                    eprintln!("H3240_TUN_RX_OFFLOAD_FATAL action=stop_shared_owner cold_restart_without_optin_required=1");
+                    if let Some(logical)=gso_route.as_ref().and_then(|r|r.native_tcp.as_ref()){logical.abort();}
+                    router.stop.store(true,Ordering::Release);break
+                }
+                continue
+            },
         };
+        if h3240_observe{h3240_observed+=batch.observed as u64;}
         for i in 0..batch.observed{
             let len=match batch.entry(i){
                 Some(TunReadyEntry::UntrustedIpv4{len}) if len>=20=>len,
                 _=>continue,
             };
+            if h3240_observe{h3240_valid+=1;}
             let mut destination=[0u8;4];
             destination.copy_from_slice(&scratch[i][16..20]);
             let selected=router.routes.lock().ok().and_then(|routes|
@@ -5933,8 +5977,16 @@ fn run_shared_tun_reader(router:Arc<SharedTunReader>,recycle_recv:Receiver<Vec<u
                 .or_else(||routes.get(&[0u8;4]).map(|r|([0u8;4],r.clone()))));
             let Some((key,route))=selected else{
                 router.unrouted.fetch_add(1,Ordering::Relaxed);
+                #[cfg(target_os="linux")]
+                if let Some(state)=gso_rx.as_mut(){router.retired_drops.fetch_add(state.discard() as u64,Ordering::Relaxed);gso_route=None;}
                 continue
             };
+            #[cfg(target_os="linux")]
+            if let Some(state)=gso_rx.as_mut(){
+                if key!=[0u8;4]||!gso_route.as_ref().is_some_and(|old|old.generation==route.generation&&Arc::ptr_eq(&old.alive,&route.alive)&&route.alive.load(Ordering::Acquire)){
+                    router.retired_drops.fetch_add(1+state.discard() as u64,Ordering::Relaxed);gso_route=None;continue
+                }
+            }
             // Only the existing fair-flow identity is borrowed during admission.
             // L1 transfers the buffer already filled by TUN; ordinary frames
             // no longer copy from scratch to an intermediate Vec.
@@ -5986,12 +6038,30 @@ fn run_shared_tun_reader(router:Arc<SharedTunReader>,recycle_recv:Receiver<Vec<u
     }
     let remaining:usize=pending.values().map(|q|q.packets.len()).sum();
     router.retired_drops.fetch_add(remaining as u64,Ordering::Relaxed);
+    #[cfg(target_os="linux")]
+    if let Some(mut state)=gso_rx{
+        router.retired_drops.fetch_add(state.discard() as u64,Ordering::Relaxed);
+        eprintln!("H3240_TUN_RX_GSO_STOP {:?}",state.stats);
+    }
+    if let Some(cpu)=h3240_cpu{eprintln!("H3240_TUN_RX_READER_STOP gso={} logical_observed={} logical_valid={} reader_cpu_ns={}",router.gso_rx_mtu.is_some(),h3240_observed,h3240_valid,owner_thread_cpu_ns().saturating_sub(cpu));}
 }
 #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 #[no_mangle]
 pub unsafe extern "C" fn wbd_m0_embedded_go_shared_tun_open(
     fd:i32,name:*const u8,name_len:usize,out:*mut u64
+)->i32{unsafe{shared_tun_open_impl(fd,name,name_len,out,None)}}
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+#[no_mangle]
+pub unsafe extern "C" fn wbd_m0_embedded_go_shared_tun_open_gso(
+    fd:i32,name:*const u8,name_len:usize,out:*mut u64,max_packet:u32
 )->i32{
+    if !cfg!(target_os="linux")||!(576..=65535).contains(&max_packet)||
+        std::env::var_os("WBD_H3240_TUN_RX_GSO").as_deref()!=Some(std::ffi::OsStr::new("1"))||
+        ["WBD_M0_ARCH_L1","WBD_M0_ARCH_L3"].iter().any(|key|std::env::var_os(key).as_deref()==Some(std::ffi::OsStr::new("1"))){return INVALID}
+    unsafe{shared_tun_open_impl(fd,name,name_len,out,Some(max_packet as usize))}
+}
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+unsafe fn shared_tun_open_impl(fd:i32,name:*const u8,name_len:usize,out:*mut u64,gso_rx_mtu:Option<usize>)->i32{
     if fd<3||name.is_null()||name_len==0||name_len>15||out.is_null(){
         return INVALID
     }
@@ -6007,10 +6077,12 @@ pub unsafe extern "C" fn wbd_m0_embedded_go_shared_tun_open(
     let gen=NEXT.fetch_add(1,Ordering::AcqRel);
     if gen==0||gen==u32::MAX{return FULL}
     let Ok(tun)=ScopedTunSink::from_owned_fd(owned,gen,name)else{return INVALID};
+    #[cfg(target_os="linux")]
+    if gso_rx_mtu.is_some()&&!tun.has_vnet_header(){return INVALID}
     let handle=(u64::from(gen)<<32)|0x5455u64;
     let (recycle_send,recycle_recv)=mpsc::sync_channel::<Vec<u8>>(128);
     let router=Arc::new(SharedTunReader{
-        generation:gen,tun:Arc::new(tun),
+        generation:gen,tun:Arc::new(tun),gso_rx_mtu,
         cpu_pool:server_cpu::ServerCpuPool::current(),
         routes:Mutex::new(HashMap::with_capacity(32)),
         stop:Arc::new(AtomicBool::new(false)),
@@ -6119,6 +6191,7 @@ pub extern "C" fn wbd_m0_embedded_go_shared_tun_bind(
     let Ok(mut e)=cell.lock()else{return BAD_STAGE};
     if e.phase!=PH_ACTIVE||e.workers.is_some()||
        e.shared_tun.is_some(){return BAD_STAGE}
+    if router.gso_rx_mtu.is_some()&&(e.server_side||std::env::var_os("WBD_M0_DUAL_RUST_TCP").as_deref()!=Some(std::ffi::OsStr::new("1"))){return BAD_STAGE}
     #[cfg(feature="fec2_product_record")]
     if e.game_joined{return BAD_STAGE}
     // Rust requires the verified original-Go /32 lease to have been bound
@@ -9531,6 +9604,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
     let raw_fd=raw.readiness_fd();
     let tun_fd=tun.readiness_fd();
     let dual_tcp=std::env::var("WBD_M0_DUAL_RUST_TCP").ok().as_deref()==Some("1");
+    if e.shared_tun.as_ref().and_then(|sh|shared_tun_reader(sh.router).ok()).is_some_and(|r|r.gso_rx_mtu.is_some())&&(!dual_tcp||e.server_side){return BAD_STAGE}
     if e.raw_tx.is_none(){
         let Ok(tx)=e.flow.open_tx(&ifname,ifindex,(handle>>32) as u32,e.server_side) else{return INVALID};
         let Ok(observed)=wbd_platform::linux_packet_preflight::observe_interface_mtu(
@@ -10163,6 +10237,9 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
             let mut pending_peak=0usize;
             let mut local_write_failed=0u64;
             let mut local_gso_groups=0u64;let mut local_gso_segments=0u64;
+            let h3239_relay_ready=!tx_server_side&&std::env::var_os("WBD_H3239_LOCAL_RELAY_READY").as_deref()==Some(std::ffi::OsStr::new("1"))&&std::env::var_os("WBD_H3218_UPLINK_PRIORITY").as_deref()!=Some(std::ffi::OsStr::new("1"));
+            let mut h3239_groups=0u64;let mut h3239_packets=0u64;let mut h3239_bytes=0u64;
+            let mut h3239_drive_saved=0u64;let mut h3239_max=0u64;let mut h3239_no_plan=0u64;let mut h3239_fallback=0u64;
             let local_ready_group=native_round_robin&&!tx_server_side&&std::env::var_os("WBD_M0_LOCAL_READY_GROUP").as_deref()!=Some(std::ffi::OsStr::new("0"));
             // Only the current already-ready ingress turn, never across a
             // readiness wait, timer/service event, another flow or M4 send.
@@ -10656,6 +10733,48 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                             },
                             Some(Ok(OriginalTunIngress::Shared(buf)))=>{
                                 if let Some(owner)=native_tcp_owner.as_mut(){
+                                    // Only a selected contiguous Local DATA prefix. No wait,
+                                    // no new queue, no additional native credit. Receive/ACK
+                                    // and publish each input normally; defer only the relay drive.
+                                    if h3239_relay_ready&&native_ingress_first&&fair_native_turn&&!elastic_turn&&!parallel
+                                        &&split.is_none()&&middle_ingress.is_none()&&deferred_shared.is_none()&&wakeup_shared.is_none()
+                                        &&input_turns<32&&tcp_out.len()<16{
+                                        if let (Some(mut plan),Some(rx))=(owner.local_relay_plan(buf.as_slice()),ingress_recv.as_ref()){
+                                            match owner.local_relay_step(buf.as_slice(),&mut plan){
+                                                Ok(Some((out,mut more)))=>{
+                                                    publish_tcp(owner,out,&mut tcp_out,&mut local_ready,None);
+                                                    let mut count=1u64;
+                                                    if !more{h3239_fallback+=1;}
+                                                    while more&&count<4&&input_turns<32&&tcp_out.len()<16&&!rx.elastic_ready(){
+                                                        let Some(OriginalTunIngress::Shared(next_buf))=rx.try_recv_if(|item|{
+                                                            if let OriginalTunIngress::Shared(b)=item{plan.matches(b.as_slice())}else{false}
+                                                        })else{break};
+                                                        match owner.local_relay_step(next_buf.as_slice(),&mut plan){
+                                                            Ok(Some((out,accepted)))=>{
+                                                                count+=1;input_turns+=1;
+                                                                ingress_turn_peak=ingress_turn_peak.max(input_turns);
+                                                                ingress_with_pending+=u64::from(!tcp_out.is_empty());
+                                                                publish_tcp(owner,out,&mut tcp_out,&mut local_ready,None);
+                                                                more=accepted;
+                                                                if !more{h3239_fallback+=1;}
+                                                            },
+                                                            Ok(None)=>{h3239_fallback+=1;deferred_shared=Some(next_buf);break},
+                                                            Err(_)=>{h3239_fallback+=1;input_turns+=1;ingress_turn_peak=ingress_turn_peak.max(input_turns);stats.tx_error.fetch_add(1,Ordering::Relaxed);break}
+                                                        }
+                                                    }
+                                                    let accepted=plan.received() as u64;
+                                                    match owner.finish_local_relay(plan){
+                                                        Ok(out)=>publish_tcp(owner,out,&mut tcp_out,&mut local_ready,None),
+                                                        Err(_)=>{stats.tx_error.fetch_add(1,Ordering::Relaxed);}
+                                                    }
+                                                    if count>1{h3239_groups+=1;h3239_packets+=count;h3239_bytes+=accepted;h3239_drive_saved+=count-1;h3239_max=h3239_max.max(count);}
+                                                    continue
+                                                },
+                                                Err(_)=>{if let Ok(out)=owner.finish_local_relay(plan){publish_tcp(owner,out,&mut tcp_out,&mut local_ready,None);}h3239_fallback+=1;stats.tx_error.fetch_add(1,Ordering::Relaxed);continue},
+                                                Ok(None)=>{h3239_fallback+=1;}
+                                            }
+                                        }else{h3239_no_plan+=1;}
+                                    }
                                     match owner.local(buf.as_slice()){
                                         Ok(Some(out))=>{publish_tcp(owner,out,&mut tcp_out,&mut local_ready,None);continue},
                                         Ok(None)=>{},
@@ -11389,6 +11508,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
             if split_started{eprintln!("H3154_TCP output_frames={split_work} inputs={split_inputs} pressure_turns={split_pressure_turns} skipped_ready={split_skipped_ready} role_revoked={}",u8::from(split_revoked));}
             if dual_tcp{
                 eprintln!("WBD_M0_WORK_SOURCE_STOP carrier=normal work={:?}",source_turn.work());
+            if h3239_relay_ready{eprintln!("H3239_LOCAL_RELAY_STOP groups={} packets={} accepted_bytes={} drive_saved={} max_prefix={} no_plan={} fallback={}",h3239_groups,h3239_packets,h3239_bytes,h3239_drive_saved,h3239_max,h3239_no_plan,h3239_fallback);}
             if h2836_split_ingress(){eprintln!("WBD_M0_H2836_SPLIT_STOP middle_dequeued={} local_dequeued={} generated_staged={}",split_middle_dequeued,split_local_dequeued,split_generated_staged);}
                 if local_ready_group{eprintln!("WBD_M0_LOCAL_READY_GROUP joins={} flushes={} segments={}",local_ready_joins,local_ready_flushes,local_ready_segments);}
                 if native_m4_clock{eprintln!("WBD_M0_TCP_M4_CLOCK copied={} not_proven_copied={} no_normal_pn={}",native_m4_counts[0],native_m4_counts[1],native_m4_counts[2]);}

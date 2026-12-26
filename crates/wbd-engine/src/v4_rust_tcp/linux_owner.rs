@@ -366,6 +366,13 @@ impl Owner{
     pub(crate) fn local(&mut self,ip:&[u8])->io::Result<Option<ClientOutput>>{
         match self.client.as_mut(){Some(c)=>c.local(ip).map(|x|x.map(Into::into)),None=>Ok(None)}
     }
+    pub(crate) fn local_relay_plan(&self,ip:&[u8])->Option<super::client_owner::LocalRelayPlan>{self.client.as_ref()?.local_relay_plan(ip)}
+    pub(crate) fn local_relay_step(&mut self,ip:&[u8],plan:&mut super::client_owner::LocalRelayPlan)->io::Result<Option<(ClientOutput,bool)>>{
+        match self.client.as_mut(){Some(c)=>c.local_relay_step(ip,plan).map(|x|x.map(|(o,b)|(o.into(),b))),None=>Ok(None)}
+    }
+    pub(crate) fn finish_local_relay(&mut self,plan:super::client_owner::LocalRelayPlan)->io::Result<ClientOutput>{
+        match self.client.as_mut(){Some(c)=>c.finish_local_relay(plan).map(Into::into),None=>Ok(ClientOutput::default())}
+    }
     /// Caller is the same generation's post-authentication LINK path.
     pub(crate) fn middle(&mut self,ip:&[u8])->io::Result<ClientOutput>{
         if let Some(c)=self.client.as_mut(){return c.middle(ip).map(Into::into)}
