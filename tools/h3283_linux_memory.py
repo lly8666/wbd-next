@@ -136,10 +136,10 @@ def map_summary(pid):
         for k,v in row.items():
             if isinstance(v,int):d[k]=d.get(k,0)+v
     return dict(groups=groups,top=sorted(maps,key=lambda x:x.get("Rss",0),reverse=True)[:40])
-def runner(root,out,product,built,mode):
+def runner(root,out,product,built,mode,condition):
     out.mkdir(parents=True,exist_ok=True)
-    assert mode in ("normal","fixed","auto","game4-fec")
-    r=dict(product_source=product,binary_source=built,mode=mode,cycles=[],errors=[],stop={},stage_markers=[],samples_file="samples.jsonl")
+    assert mode in ("normal","fixed","auto","game4-fec") and condition in ("clean","weak") and (condition=="clean" or mode=="fixed")
+    r=dict(product_source=product,binary_source=built,mode=mode,condition=condition,cycles=[],errors=[],stop={},stage_markers=[],samples_file="samples.jsonl")
     procs={};created=[];links=[];secret=tempfile.TemporaryDirectory(prefix="h3283-private-");tmp=P(secret.name)
     tag=secrets.token_hex(3);names={k:"h3283-"+k+"-"+tag for k in "csro"}
     phase="setup";sampler_stop=threading.Event();sampler=None;lease=None
@@ -183,7 +183,7 @@ def runner(root,out,product,built,mode):
                 try:
                     p={role:sample_proc(procs[role].pid) for role in ("server","client") if role in procs and procs[role].poll() is None}
                     x=dict(monotonic_ns=t,epoch_ns=time.time_ns(),phase=phase,process=p,host_cpu=read("/proc/stat").split("intr")[0],host_mem=pairs(read("/proc/meminfo")),
-                           cgroup=dict(path=str(cg),memory_current=read(cg/"memory.current").strip(),memory_stat=pairs(read(cg/"memory.stat")),memory_events=pairs(read(cg/"memory.events")),cpu=pairs(read(cg/"cpu.stat")))
+                           cgroup=dict(path=str(cg),memory_current=read(cg/"memory.current").strip(),memory_stat=pairs(read(cg/"memory.stat")),memory_events=pairs(read(cg/"memory.events")),cpu=pairs(read(cg/"cpu.stat"))))
                     f.write(json.dumps(x)+"\n")
                 except Exception as e:f.write(json.dumps(dict(monotonic_ns=t,phase=phase,error=repr(e)))+"\n")
                 deadline+=1
@@ -198,6 +198,8 @@ def runner(root,out,product,built,mode):
                     p=procs[role];snap[role]=dict(proc=sample_proc(p.pid),mapping=map_summary(p.pid),ss=call(at,"ss","-m","-a","-t","-u",check=False).stdout,
                       gc_lines=[l for l in log(role).splitlines() if re.match(r"gc \d+ @",l)][-20:])
             save(out/(label+"-snapshot.json"),snap)
+        snap_q={dev:json.loads(call("r","tc","-s","-j","qdisc","show","dev",dev).stdout) for dev in ("rc0","rs0")} if "r" in created else {}
+        r.setdefault("stage_qdisc",{})[label]=snap_q
         save(out/"receipt.json",r)
     try:
         for n in names:
@@ -233,6 +235,8 @@ def runner(root,out,product,built,mode):
         r["lease"]=lease;r["pids"]={k:v.pid for k,v in (("server",s),("client",c))};r["starttimes"]={k:proc_stat(f"/proc/{v.pid}/stat")["starttime"] for k,v in (("server",s),("client",c))}
         r["tun_readback"]={n:json.loads(call(n,"ip","-j","link","show","dev",dev).stdout) for n,dev in (("s","wbds0"),("c","wbdc0"))}
         r["route_readback"]=call("s","ip","-4","-o","-N","route","show","exact",lease+"/32").stdout
+        if condition=="weak":
+            for dev in ("rc0","rs0"):call("r","tc","qdisc","replace","dev",dev,"root","netem","delay","200ms","loss","gemodel","7.10714%","25%","90%","0.1%","limit",262144)
         mark("connected-idle");time.sleep(READY_S);mark("connected-idle-end")
         for i in range(1,4):
             gate=now()+3_000_000_000
@@ -271,8 +275,18 @@ def runner(root,out,product,built,mode):
         r["ns_cleanup"]={n:call(None,"ip","netns","del",names[n],check=False).returncode==0 for n in reversed(created)}
         for l in links:call(None,"ip","link","del",l,check=False)
         secret.cleanup()
-        r["native_receipts"]={role:[l for l in log(role).splitlines() if any(k in l for k in ("WORK_CREDIT_STOP","M1_POOL","SOURCE_STOP","IP_MTU_STOP","FEC2_READBACK","FEC_EFFECTIVE","FEC_APPLIED","FEC_COUNTERS","FIXED_REPAIR_STOP","STOP_DRAINED","H3281_LEASE_ROUTE","H3271_MIDDLE_ADMISSION_STOP","M4_COPY_ABANDON"))] for role in ("server","client")}
-        r["qualification"]=r.get("phase")=="complete" and not r["errors"] and len(r["cycles"])==3 and all(all(f["exact"] for f in q["flows"]) and all(u["offer_qualified"] for u in q["udp"].values()) and q["app_returncodes"]==[0,0] for q in r["cycles"]) and r.get("server_same_pid_after") and not r.get("remote_route_after") and all(v==0 for v in r["stop"].values()) and all(r["tun_removed"].values()) and all(r["ns_cleanup"].values())
+        r["native_receipts"]={role:[l for l in log(role).splitlines() if any(k in l for k in ("WORK_CREDIT_STOP","M1_POOL","SOURCE_STOP","IP_MTU_STOP","FEC2_READBACK","FEC_EFFECTIVE","FEC_APPLIED","FEC_COUNTERS","FIXED_REPAIR_STOP","STOP_DRAINED","H3281_LEASE_ROUTE","H3271_MIDDLE_ADMISSION_STOP","M4_COPY_ABANDON","WBD_M0_TCP_OWNER","WBD_M0_TCP_INFO","WBD_M0_TCP_M4_CLOCK","WBD_M0_TCP_PUBLISH","WBD_M0_TCP_INGRESS_SERVICE_STOP"))] for role in ("server","client")}
+        stage_counts={};same_pid=True
+        for line in read(out/"samples.jsonl").splitlines():
+            sample=json.loads(line)
+            for role,p in sample.get("process",{}).items():
+                if not p or not p.get("smaps",{}).get("Rss") or not p.get("smaps",{}).get("Pss"):continue
+                key=sample["phase"]+":"+role;stage_counts[key]=stage_counts.get(key,0)+1
+                if role in r.get("starttimes",{}) and p["stat"]["starttime"]!=r["starttimes"][role]:same_pid=False
+        r["sample_counts"]=stage_counts
+        r["sample_qualification"]=same_pid and stage_counts.get("server-cold:server",0)>=5 and all(stage_counts.get("connected-idle:"+role,0)>=12 for role in ("server","client")) and all(stage_counts.get(f"load-{i}-start:"+role,0)>=20 and stage_counts.get(f"idle-{i}-start:"+role,0)>=30 for i in range(1,4) for role in ("server","client")) and sum(stage_counts.get(k+":server",0) for k in ("remote-idle-start","remote-retire-observed"))>=90
+        r["tcp_native_copy_witness"]={role:any(int(n)>0 for l in r["native_receipts"][role] for n in re.findall(r"WBD_M0_TCP_M4_CLOCK (?:carrier=game )?copied=(\d+)",l)) for role in ("server","client")}
+        r["qualification"]=r["sample_qualification"] and all(r["tcp_native_copy_witness"].values()) and len(r["tun_removed"])==2 and len(r["ns_cleanup"])==4 and r.get("phase")=="complete" and not r["errors"] and len(r["cycles"])==3 and all(all(f["exact"] for f in q["flows"]) and all(u["offer_qualified"] for u in q["udp"].values()) and q["app_returncodes"]==[0,0] for q in r["cycles"]) and r.get("server_same_pid_after") and not r.get("remote_route_after") and all(v==0 for v in r["stop"].values()) and all(r["tun_removed"].values()) and all(r["ns_cleanup"].values())
         save(out/"receipt.json",r)
         print("H3283_RESULT",json.dumps({k:v for k,v in r.items() if k not in ("native_receipts","topology")}),flush=True)
     return 0 if r["qualification"] else 1
@@ -280,4 +294,4 @@ if __name__=="__main__":
     if sys.argv[1]=="app":app(sys.argv[2],sys.argv[3],int(sys.argv[4]),int(sys.argv[5]))
     else:
         assert os.geteuid()==0 and os.environ.get("GITHUB_ACTIONS")=="true"
-        raise SystemExit(runner(P(sys.argv[2]).resolve(),P(sys.argv[3]).resolve(),sys.argv[4],sys.argv[5],sys.argv[6]))
+        raise SystemExit(runner(P(sys.argv[2]).resolve(),P(sys.argv[3]).resolve(),sys.argv[4],sys.argv[5],sys.argv[6],sys.argv[7] if len(sys.argv)>7 else "clean"))
