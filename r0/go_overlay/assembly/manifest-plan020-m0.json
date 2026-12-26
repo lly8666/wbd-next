@@ -2053,7 +2053,7 @@
       "kind": "create",
       "path": "internal/v4productcli/linux.go",
       "overlay_path": "r0/go_overlay/internal/v4productcli/linux.go",
-      "result_blob": "ed21455593e429d6e7b1f4532ee842014bd65dd7"
+      "result_blob": "70ce16dd0dfb65607c0eaca658147b98b9e465e8"
     },
     {
       "kind": "replace",
