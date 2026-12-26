@@ -1,0 +1,124 @@
+name: H3284 actual paired Linux memory reclaim and active-other-lease isolation
+on:
+  push:
+    branches: [experiment/h3284-memory-qualification]
+    paths: [.github/workflows/qa-m0-h3284-memory-qualification.yml]
+permissions:
+  contents: read
+  actions: read
+env:
+  BASE_PRODUCT: '01e342643a977b1f77404994044e3cba8abd5f47'
+  BASE_BINARY: '5715585dd3c9738f6aac12fa77f8e6893c3c3043'
+  BASE_RUN: '51924040223'
+  BASE_ARTIFACT_PREFIX: h3281-linux
+  CANDIDATE_SOURCE: 'PENDING_CANDIDATE_SOURCE'
+  CANDIDATE_RUN: '0'
+  CANDIDATE_ARTIFACT_PREFIX: h3284-linux
+jobs:
+  paired:
+    if: contains(github.event.head_commit.message, '[h3284-run]')
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {arch: x86_64, mode: fixed, condition: weak, order: baseline-first}
+          - {arch: aarch64, mode: fixed, condition: weak, order: candidate-first}
+          - {arch: x86_64, mode: normal, condition: clean, order: candidate-first}
+          - {arch: aarch64, mode: normal, condition: clean, order: baseline-first}
+          - {arch: x86_64, mode: game4-fec, condition: clean, order: baseline-first}
+          - {arch: aarch64, mode: game4-fec, condition: clean, order: candidate-first}
+    runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 38
+    env:
+      ARCH: ${{ matrix.arch }}
+      MODE: ${{ matrix.mode }}
+      CONDITION: ${{ matrix.condition }}
+      ORDER: ${{ matrix.order }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {ref: '${{ github.sha }}', persist-credentials: false, fetch-depth: 0}
+      - name: Immutable artifact and local fixture preflight (no build)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = "$ARCH"
+          [[ "$CANDIDATE_SOURCE" =~ ^[0-9a-f]{40}$ && "$CANDIDATE_RUN" =~ ^[0-9]+$ && "$CANDIDATE_RUN" != 0 ]]
+          git cat-file -e "$BASE_PRODUCT^{commit}"
+          git cat-file -e "$BASE_BINARY^{commit}"
+          git diff --exit-code "$BASE_BINARY" "$BASE_PRODUCT" -- crates r0 Cargo.toml Cargo.lock .cargo rust-toolchain rust-toolchain.toml tools/m0_plan029_linux_dual_native_build.sh tools/m0_linux_glibc231_build.sh tools/m0_install_public_faketcp.py tools/m0_install_public_realityfront_tests.py
+          mkdir -p evidence peer-baseline peer-candidate
+          case "$ARCH" in x86_64) label=x64;; aarch64) label=arm64;; esac
+          fetch() {
+            local role="$1" run="$2" name="$3" source="$4" id digest
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts" | jq -er --arg n "$name" '.artifacts[]|select(.name==$n and .expired==false)|[.id,.digest]|@tsv' > "evidence/$role-frozen"
+            read -r id digest < "evidence/$role-frozen"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$role.zip"
+            echo "${digest#sha256:}  $role.zip" | sha256sum -c -
+            unzip -p "$role.zip" linux-bundle.tar | tar -C "peer-$role" -xf -
+            (cd "peer-$role" && sha256sum -c SHA256SUMS)
+            jq -e --arg s "$source" --arg a "$ARCH" '.source_sha==$s and .architecture==$a and .rust_native_fec_acceleration==true' "peer-$role/manifest.json"
+            cp "peer-$role/manifest.json" "evidence/$role-manifest.json"
+            cp "peer-$role/SHA256SUMS" "evidence/$role-SHA256SUMS"
+          }
+          fetch baseline "$BASE_RUN" "$BASE_ARTIFACT_PREFIX-$label-peer" "$BASE_BINARY"
+          fetch candidate "$CANDIDATE_RUN" "$CANDIDATE_ARTIFACT_PREFIX-$label-peer" "$CANDIDATE_SOURCE"
+          python3 -m py_compile tools/h3284_linux_memory.py tools/h3284_linux_multi_memory.py
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq iproute2 iptables ethtool iputils-ping nftables openssl
+          lscpu > evidence/cpu.txt
+          lscpu -e > evidence/cpu-topology.txt
+          uname -a > evidence/kernel.txt
+          printf '%s\n' "$ORDER" > evidence/order.txt
+          git rev-parse HEAD > evidence/fixture-source.txt
+      - name: Same-host exact paired default business and long connected idle
+        run: |
+          set -euo pipefail
+          trap 'sudo chown -R "$(id -u):$(id -g)" evidence' EXIT
+          if [[ "$ORDER" == baseline-first ]];then roles=(baseline candidate);else roles=(candidate baseline);fi
+          bad=0
+          for role in "${roles[@]}";do
+            if [[ "$role" == baseline ]];then prod="$BASE_PRODUCT";bin="$BASE_BINARY";else prod="$CANDIDATE_SOURCE";bin="$CANDIDATE_SOURCE";fi
+            mkdir -p "evidence/$role"
+            sudo env GITHUB_ACTIONS=true python3 -u tools/h3284_linux_memory.py run "peer-$role" "evidence/$role" "$prod" "$bin" "$MODE" "$CONDITION" "$role" || bad=1
+            sleep 2
+          done
+          exit "$bad"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with: {name: 'h3284-pair-${{ matrix.arch }}-${{ matrix.mode }}-${{ matrix.condition }}', path: evidence/, retention-days: 14, if-no-files-found: error}
+
+  active-other-lease:
+    if: contains(github.event.head_commit.message, '[h3284-run]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 26
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {ref: '${{ github.sha }}', persist-credentials: false}
+      - name: Exact candidate artifact (no build)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$CANDIDATE_SOURCE" =~ ^[0-9a-f]{40}$ && "$CANDIDATE_RUN" =~ ^[0-9]+$ && "$CANDIDATE_RUN" != 0 ]]
+          mkdir -p evidence peer
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CANDIDATE_RUN/artifacts" | jq -er --arg n "$CANDIDATE_ARTIFACT_PREFIX-x64-peer" '.artifacts[]|select(.name==$n and .expired==false)|[.id,.digest]|@tsv' > evidence/frozen
+          read -r id digest < evidence/frozen
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > peer.zip
+          echo "${digest#sha256:}  peer.zip" | sha256sum -c -
+          unzip -p peer.zip linux-bundle.tar | tar -C peer -xf -
+          (cd peer && sha256sum -c SHA256SUMS)
+          jq -e --arg s "$CANDIDATE_SOURCE" '.source_sha==$s and .architecture=="x86_64" and .rust_native_fec_acceleration==true' peer/manifest.json
+          cp peer/{manifest.json,SHA256SUMS} evidence/
+          python3 -m py_compile tools/h3284_linux_memory.py tools/h3284_linux_multi_memory.py
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq iproute2 iptables ethtool iputils-ping nftables openssl
+          lscpu > evidence/cpu.txt
+      - name: Actual two independent leases, A idle and retire while B remains busy
+        run: |
+          set -euo pipefail
+          trap 'sudo chown -R "$(id -u):$(id -g)" evidence' EXIT
+          sudo env GITHUB_ACTIONS=true python3 -u tools/h3284_linux_multi_memory.py peer evidence "$CANDIDATE_SOURCE" "$CANDIDATE_SOURCE"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with: {name: h3284-active-other-lease-x64, path: evidence/, retention-days: 14, if-no-files-found: error}
