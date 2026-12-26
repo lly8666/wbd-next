@@ -509,6 +509,7 @@ def _run_mode(root,out,server_cmd,unix,ready,w,s,linux_app4):
         if unlimited:
             scenarios=["weak-up"] if os.environ.get("WBD_H3245_NO_PROBE")=="1" else ["weak-up","weak-up-pps"]
             directions=("up","down") if os.environ["H3245_ORDER"]=="up-first" else ("down","up")
+            if os.environ.get("H3245_SINGLE_DIRECTION") in ("up","down"):directions=(os.environ["H3245_SINGLE_DIRECTION"],)
         else:scenarios=["weak-up-cap4" if os.environ.get("WBD_H3219_APP_CAP")=="1" else "weak-up"];directions=("up",)
         for scenario in scenarios:
             expected=scenario_spec(scenario)
