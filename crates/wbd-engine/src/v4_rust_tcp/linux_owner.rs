@@ -366,6 +366,13 @@ impl Owner{
     pub(crate) fn local(&mut self,ip:&[u8])->io::Result<Option<ClientOutput>>{
         match self.client.as_mut(){Some(c)=>c.local(ip).map(|x|x.map(Into::into)),None=>Ok(None)}
     }
+    pub(crate) fn local_ready_id(&self,ip:&[u8])->Option<u64>{self.client.as_ref()?.local_ready_id(ip)}
+    pub(crate) fn local_ready_step(&mut self,ip:&[u8],id:u64)->io::Result<Option<ClientOutput>>{
+        match self.client.as_mut(){Some(c)=>c.local_ready_step(ip,id).map(|x|x.map(Into::into)),None=>Ok(None)}
+    }
+    pub(crate) fn finish_local_ready(&mut self,id:u64)->io::Result<()>{
+        if let Some(c)=self.client.as_mut(){c.finish_local_ready(id)?;}Ok(())
+    }
     /// Caller is the same generation's post-authentication LINK path.
     pub(crate) fn middle(&mut self,ip:&[u8])->io::Result<ClientOutput>{
         if let Some(c)=self.client.as_mut(){return c.middle(ip).map(Into::into)}

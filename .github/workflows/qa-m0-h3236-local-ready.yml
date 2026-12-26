@@ -1,0 +1,43 @@
+name: H3236 client local ready prefix unit and native build
+on:
+  push:
+    branches: [experiment/h3236-client-local-ready]
+    paths: [.github/workflows/qa-m0-h3236-local-ready.yml]
+permissions:
+  contents: read
+  actions: read
+env:
+  PRODUCT_SOURCE: ${{ github.sha }}
+jobs:
+  linux-x64-peer:
+    if: contains(github.event.head_commit.message, '[h3236-ready]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      WBD_PLAN029_LINUX_EXPECTED_ARCH: x86_64
+      WBD_RUST_TOOLCHAIN: '1.85.1'
+      GOTOOLCHAIN: local
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {ref: '${{ github.sha }}', persist-credentials: false}
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with: {go-version: '1.23.12', cache: false}
+      - name: Exact current Linux native peer
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq iproute2 iptables ethtool iputils-ping autoconf automake libtool make gcc g++ nasm openssl
+          rustup toolchain install 1.85.1 --profile minimal
+          rustc +1.85.1 --test --edition=2021 crates/wbd-engine/src/v4_ingress_fair.rs -o "$RUNNER_TEMP/h3226-fair-tests"
+          "$RUNNER_TEMP/h3226-fair-tests" --nocapture
+          cargo +1.85.1 test --locked -p wbd-platform --lib h3227_wire_prefix_uncertain_and_shared_session
+          cargo +1.85.1 test --locked -p wbd-engine --lib h3236_ -- --nocapture
+          cargo +1.85.1 test --locked -p wbd-engine --lib v4_rust_tcp::client_owner::tests
+          bash tools/m0_plan029_linux_dual_native_build.sh >linux-build.log 2>&1 || { tail -n 150 linux-build.log; exit 1; }
+          (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS)
+          jq -e --arg sha "$GITHUB_SHA" '.source_sha==$sha and .architecture=="x86_64"' linux-plan029-public-bundle/manifest.json
+          tar -cf linux-bundle.tar -C linux-plan029-public-bundle .
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with: {name: h3236-ready-linux-x64-peer, path: linux-bundle.tar, if-no-files-found: error, retention-days: 14}
+

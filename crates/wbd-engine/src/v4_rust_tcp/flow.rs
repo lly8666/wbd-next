@@ -253,6 +253,7 @@ impl ClientFlow {
             local_rcv_wnd_zero:local.rcv_wnd==0,backlog_longest_ms,credit_blocked_longest_ms})
     }
     pub(crate) fn tuple(&self) -> Tuple { self.middle.tuple }
+    pub(super) fn local_ready_established(&self)->bool{self.local.conn.is_established()&&self.middle.conn.is_established()}
     fn begin_turn(&mut self){self.local.conn.begin_native_turn();self.middle.conn.begin_native_turn();}
     pub(crate) fn middle_edt_rate(&self,seq:u32,len:u32)->Option<(u64,Option<Instant>)>{
         self.middle.conn.native_edt_rate(seq,len)

@@ -10163,6 +10163,8 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
             let mut pending_peak=0usize;
             let mut local_write_failed=0u64;
             let mut local_gso_groups=0u64;let mut local_gso_segments=0u64;
+            let h3236_local_ready=!tx_server_side&&std::env::var_os("WBD_H3236_LOCAL_READY").as_deref()==Some(std::ffi::OsStr::new("1"));
+            let mut h3236_prefixes=0u64;let mut h3236_input_packets=0u64;
             let local_ready_group=native_round_robin&&!tx_server_side&&std::env::var_os("WBD_M0_LOCAL_READY_GROUP").as_deref()!=Some(std::ffi::OsStr::new("0"));
             // Only the current already-ready ingress turn, never across a
             // readiness wait, timer/service event, another flow or M4 send.
@@ -10656,6 +10658,41 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                             },
                             Some(Ok(OriginalTunIngress::Shared(buf)))=>{
                                 if let Some(owner)=native_tcp_owner.as_mut(){
+                                    // No waiting/extra queue. Only share refresh work across a
+                                    // selected consecutive local DATA prefix. Receive, relay drive,
+                                    // ACK generation and actual publish/admit remain per frame.
+                                    if h3236_local_ready&&native_ingress_first&&fair_native_turn&&!elastic_turn&&!parallel
+                                        &&middle_ingress.is_none()&&deferred_shared.is_none()&&wakeup_shared.is_none()
+                                        &&input_turns<32&&tcp_out.len()<16{
+                                        if let (Some(id),Some(rx))=(owner.local_ready_id(buf.as_slice()),ingress_recv.as_ref()){
+                                            match owner.local_ready_step(buf.as_slice(),id){
+                                                Ok(Some(out))=>{
+                                                    publish_tcp(owner,out,&mut tcp_out,&mut local_ready,None);
+                                                    let mut count=1;
+                                                    while count<4&&input_turns<32&&tcp_out.len()<16&&!rx.elastic_ready(){
+                                                        let Some(OriginalTunIngress::Shared(next_buf))=rx.try_recv_if(|item|{
+                                                            if let OriginalTunIngress::Shared(b)=item{owner.local_ready_id(b.as_slice())==Some(id)}else{false}
+                                                        })else{break};
+                                                        match owner.local_ready_step(next_buf.as_slice(),id){
+                                                            Ok(Some(out))=>{
+                                                                count+=1;input_turns+=1;
+                                                                ingress_turn_peak=ingress_turn_peak.max(input_turns);
+                                                                ingress_with_pending+=u64::from(!tcp_out.is_empty());
+                                                                publish_tcp(owner,out,&mut tcp_out,&mut local_ready,None);
+                                                            },
+                                                            Ok(None)=>{deferred_shared=Some(next_buf);break},
+                                                            Err(_)=>{count+=1;input_turns+=1;ingress_turn_peak=ingress_turn_peak.max(input_turns);stats.tx_error.fetch_add(1,Ordering::Relaxed);break}
+                                                        }
+                                                    }
+                                                    if owner.finish_local_ready(id).is_err(){stats.tx_error.fetch_add(1,Ordering::Relaxed);}
+                                                    if count>1{h3236_prefixes+=1;h3236_input_packets+=count;}
+                                                    continue
+                                                },
+                                                Err(_)=>{let _=owner.finish_local_ready(id);stats.tx_error.fetch_add(1,Ordering::Relaxed);continue},
+                                                Ok(None)=>{let _=owner.finish_local_ready(id);}
+                                            }
+                                        }
+                                    }
                                     match owner.local(buf.as_slice()){
                                         Ok(Some(out))=>{publish_tcp(owner,out,&mut tcp_out,&mut local_ready,None);continue},
                                         Ok(None)=>{},
@@ -11389,6 +11426,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
             if split_started{eprintln!("H3154_TCP output_frames={split_work} inputs={split_inputs} pressure_turns={split_pressure_turns} skipped_ready={split_skipped_ready} role_revoked={}",u8::from(split_revoked));}
             if dual_tcp{
                 eprintln!("WBD_M0_WORK_SOURCE_STOP carrier=normal work={:?}",source_turn.work());
+            if h3236_local_ready{eprintln!("H3236_LOCAL_READY_STOP prefixes={} packets={}",h3236_prefixes,h3236_input_packets);}
             if h2836_split_ingress(){eprintln!("WBD_M0_H2836_SPLIT_STOP middle_dequeued={} local_dequeued={} generated_staged={}",split_middle_dequeued,split_local_dequeued,split_generated_staged);}
                 if local_ready_group{eprintln!("WBD_M0_LOCAL_READY_GROUP joins={} flushes={} segments={}",local_ready_joins,local_ready_flushes,local_ready_segments);}
                 if native_m4_clock{eprintln!("WBD_M0_TCP_M4_CLOCK copied={} not_proven_copied={} no_normal_pn={}",native_m4_counts[0],native_m4_counts[1],native_m4_counts[2]);}
