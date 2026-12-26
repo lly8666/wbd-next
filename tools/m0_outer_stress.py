@@ -210,11 +210,16 @@ def impairment(out, prefix, up, down, client, server, profile_override=None):
         assert all(not any(q["kind"] == "netem" for q in qdisc(dev)) for dev, *_ in sides.values())
         yield row
         return
-    assert profile in ("ge20","delay400","h3219-up50-ge20","h3220-up50-ge5")
+    assert profile in ("ge20","delay400","h3219-up50-ge20","h3220-up50-ge5","h3245-unlimited-off","h3245-unlimited-fixed")
     if profile == "delay400":
         assert os.environ.get("WBD_H3058_BROWSER_UPLOAD")=="1"
         args=("delay","200ms")
         row.update(nominal_one_way_delay_ms=200,jitter_ms=0,configured_loss_pct=0)
+    elif profile.startswith("h3245-unlimited-"):
+        assert os.environ.get("WBD_H3245_UNLIMITED")=="1" and os.environ.get("GITHUB_ACTIONS")=="true" and family==4 and (up,down,server)==("l4router0","eth0","10.248.82.2") and not seeded
+        loss=20 if profile.endswith("fixed") else 0
+        row.update(nominal_added_rtt_ms=100,configured_loss_pct=loss,up_rate_mbit=None,down_rate_mbit=None)
+        args=("delay","50ms")+(("loss","gemodel","7.10714%","25%","90%","0.1%") if loss else ())
     elif profile in ("h3219-up50-ge20","h3220-up50-ge5"):
         assert os.environ.get("WBD_H3219_ROUTE_UP")=="1" and os.environ.get("GITHUB_ACTIONS")=="true" and family==4 and (up,down,server)==("l4router0","eth0","10.248.82.2") and not seeded
         if profile=="h3220-up50-ge5":
@@ -263,6 +268,11 @@ def impairment(out, prefix, up, down, client, server, profile_override=None):
             if profile == "delay400":
                 assert spec["delay"] == {"delay": .2, "jitter": 0, "correlation": 0}, spec
                 assert spec["limit"]==262144 and not any(k.startswith("loss") for k in spec), spec
+            elif profile.startswith("h3245-unlimited-"):
+                assert spec["delay"]=={"delay":.05,"jitter":0,"correlation":0} and spec["limit"]==262144 and not spec.get("rate"),spec
+                if profile.endswith("fixed"):
+                    assert all(math.isclose(spec["loss-gemodel"][k],v,abs_tol=1e-6) for k,v in {"p":.0710714,"r":.25,"1-h":.9,"1-k":.001}.items()),spec
+                else:assert not any(k.startswith("loss") for k in spec),spec
             elif profile in ("h3219-up50-ge20","h3220-up50-ge5"):
                 assert spec["delay"]=={"delay":.05,"jitter":0,"correlation":0},spec
                 assert spec["limit"]==(512 if side=="up" else 4096) and spec["rate"]["rate"]==(6250000 if side=="up" else 31250000),spec
