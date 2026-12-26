@@ -4,6 +4,7 @@ No raw packet injection; Linux IP fragmentation/ICMP error queue are native.
 The existing Windows public fixture owns the real tunnel and both processes.
 """
 import errno
+from contextlib import ExitStack, contextmanager
 import hashlib
 import json
 import os
@@ -18,7 +19,8 @@ import subprocess
 import sys
 import time
 
-WIN, LINUX, PORT = "10.66.0.2", "10.66.0.1", 45901
+WIN, LINUX, PORT = "10.66.0.2", "203.0.113.77", 45901
+ORIGIN_GW, ORIGIN_NET = "203.0.113.78", "203.0.113.76/30"
 IP_MTU_DISCOVER, IP_RECVERR, IP_MTU = 10,11,14
 IP_PMTUDISC_DONT, IP_PMTUDISC_DO = 0,2
 SO_EE_ORIGIN_ICMP = 2
@@ -47,7 +49,7 @@ def receiver(token,small,large):
     plan=cases(small,large)
     rows=[]
     with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as sock:
-        sock.bind((WIN,PORT));sock.settimeout(8)
+        sock.bind((WIN,PORT));sock.settimeout(15)
         assert sock.getsockname()==(WIN,PORT)
         print("H3281_WIN_MTU_RECEIVER_READY",flush=True)
         for tag,size in plan:
@@ -119,6 +121,52 @@ def sender_io(token,small,large):
        "df1_oversize_accepted_by_linux_socket":True,"ptb":ptb}
 
 
+def checked(*cmd,timeout=10):
+    return subprocess.check_output([str(x) for x in cmd],text=True,stderr=subprocess.STDOUT,timeout=timeout)
+
+
+@contextmanager
+def owned_origin():
+    """Independent real kernel origin behind scoped WSL server forwarding."""
+    tag=secrets.token_hex(3)
+    ns="h3281-origin-"+tag;dev="h32o"+tag
+    assert not checked("ip","-4","route","show","exact",ORIGIN_NET).strip(),"foreign origin prefix"
+    with ExitStack() as cleanup:
+        checked("ip","netns","add",ns)
+        cleanup.callback(checked,"ip","netns","del",ns)
+        checked("ip","link","add",dev,"type","veth","peer","name","edge0","netns",ns)
+        checked("ip","addr","add",ORIGIN_GW+"/30","dev",dev)
+        checked("ip","link","set",dev,"up")
+        prefix=["ip","netns","exec",ns]
+        checked(*prefix,"ip","link","set","lo","up")
+        checked(*prefix,"ip","addr","add",LINUX+"/30","dev","edge0")
+        checked(*prefix,"ip","link","set","edge0","up")
+        checked(*prefix,"ip","route","add",WIN+"/32","via",ORIGIN_GW,"dev","edge0")
+        for interface in (dev,"wbdwl4"):
+            key="net.ipv4.conf."+interface+".forwarding"
+            old=checked("sysctl","-n",key).strip()
+            assert old in ("0","1")
+            if old!="1":
+                checked("sysctl","-qw",key+"=1")
+                cleanup.callback(checked,"sysctl","-qw",key+"="+old)
+        rules=[
+          ("-i",dev,"-o","wbdwl4","-s",LINUX+"/32","-d",WIN+"/32","-p","udp","--dport",str(PORT)),
+          ("-i","wbdwl4","-o",dev,"-s",WIN+"/32","-d",LINUX+"/32","-p","udp","--sport",str(PORT)),
+          ("-i","wbdwl4","-o",dev,"-d",LINUX+"/32","-p","icmp","--icmp-type","fragmentation-needed"),
+        ]
+        for rule in rules:
+            # Only the generated origin and authenticated test lease, not
+            # arbitrary WSL routing or public network firewall policy.
+            checked("iptables","-I","FORWARD","1",*rule,"-j","ACCEPT")
+            cleanup.callback(checked,"iptables","-D","FORWARD",*rule,"-j","ACCEPT")
+        to=json.loads(checked(*prefix,"ip","-j","route","get",WIN))[0]
+        back=json.loads(checked("ip","-j","route","get",LINUX))[0]
+        tun=json.loads(checked("ip","-j","route","get",WIN))[0]
+        assert to["gateway"]==ORIGIN_GW and to["dev"]=="edge0" and back["dev"]==dev and tun["dev"]=="wbdwl4",(to,back,tun)
+        yield prefix,{"source":LINUX,"gateway":ORIGIN_GW,"origin_route":to,"server_return_route":back,"server_lease_route":tun}
+    assert not checked("ip","-4","route","show","exact",ORIGIN_NET).strip(),"owned origin route remains"
+
+
 def sender(token,small,large):
     # Scoped actual kernel capture on the existing server TUN. No packet
     # injection; only small snaplen private test datagrams, no PCAP artifact.
@@ -132,7 +180,11 @@ def sender(token,small,large):
                 while time.monotonic()<until and p.poll() is None and "listening on" not in err.read_text(errors="replace"):
                     time.sleep(.05)
                 assert p.poll() is None and "listening on" in err.read_text(errors="replace"),"actual TUN capture not ready"
-                result=sender_io(token,small,large)
+                with owned_origin() as (prefix,route):
+                    out=checked(*prefix,sys.executable,"-u",str(Path(__file__).resolve()),"sender-inner",token,small,large,timeout=50)
+                    result=json.loads(out.strip().splitlines()[-1])
+                    result["native_origin_route"]=route
+                result["native_origin_cleanup"]="PASS"
             finally:
                 if p.poll() is None:
                     p.send_signal(signal.SIGINT)
@@ -182,7 +234,7 @@ def qualify(root,out,server_cmd,unix,ready,w,s,small,large):
             receiver_process=subprocess.Popen([sys.executable,"-u",str(tool),"receiver",token,str(small),str(large)],stdout=wf,stderr=subprocess.STDOUT)
             ready(winlog,"H3281_WIN_MTU_RECEIVER_READY",receiver_process,10)
             sender_process=subprocess.Popen(server_cmd("python3","-u",unix(tool),"sender",token,str(small),str(large)),stdout=lf,stderr=subprocess.STDOUT)
-            if sender_process.wait(timeout=40)!=0:raise RuntimeError("real Linux origin DF0/PTB failed: "+linlog.read_text(errors="replace")[-1800:])
+            if sender_process.wait(timeout=65)!=0:raise RuntimeError("real Linux origin DF0/PTB failed: "+linlog.read_text(errors="replace")[-1800:])
             if receiver_process.wait(timeout=12)!=0:raise RuntimeError("real Windows UDP delivery failed: "+winlog.read_text(errors="replace")[-1800:])
         a,b=tail_json(linlog),tail_json(winlog)
         expected=[(tag,n,hashlib.sha256(payload(token,tag,n)).hexdigest()) for tag,n in cases(small,large)]
@@ -191,6 +243,7 @@ def qualify(root,out,server_cmd,unix,ready,w,s,small,large):
         assert all(x["ack_exact"] for x in a["rows"])
         assert b["actual_bound"]==[WIN,PORT] and a["ptb"]["mtu"]==small and a["ptb"]["origin"]==SO_EE_ORIGIN_ICMP
         assert a["capture_kernel_drops"]==0 and a["kernel_tun_df0_1472"]["reassembled_udp_ip_payload_bytes"]==1480
+        assert a["native_origin_cleanup"]=="PASS" and a["native_origin_route"]["source"]==LINUX
         result={"result":"PASS_REAL_NATIVE_DF0_OVERCAP_DF1_PTB","windows_inner":small,"server_inner":large,
                 "linux":a,"windows":b,"df0_1472_exact":True,"df1_lowered_exact":True}
         (out/"h3281-mtu-receipt.json").write_text(json.dumps(result,indent=2))
@@ -205,4 +258,7 @@ def qualify(root,out,server_cmd,unix,ready,w,s,small,large):
 
 if __name__=="__main__":
     role,token,small,large=sys.argv[1:]
-    {"receiver":receiver,"sender":sender}[role](token,int(small),int(large))
+    if role=="sender-inner":
+        print(json.dumps(sender_io(token,int(small),int(large))),flush=True)
+    else:
+        {"receiver":receiver,"sender":sender}[role](token,int(small),int(large))
