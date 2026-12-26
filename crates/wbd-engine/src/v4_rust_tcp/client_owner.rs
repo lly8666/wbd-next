@@ -33,7 +33,7 @@ struct Entry{flow:ClientFlow,tuple:Tuple,deadline:Option<Instant>}
 #[derive(Debug,Default)]
 struct UplinkTotals {
     acked_delta:u64,relay_delta:u64,retired:u64,live:u64,local_backlog:u64,
-    middle_pending:u64,middle_inflight:u64,middle_zero_wnd:u64,local_zero_wnd:u64,
+    middle_pending:u64,middle_inflight:u64,middle_unacked:u64,middle_sacked:u64,middle_zero_wnd:u64,local_zero_wnd:u64,
     app_limited_samples:u64,rate_samples:u64,backlog_longest_ms:u64,credit_blocked_longest_ms:u64,
 }
 impl UplinkTotals {
@@ -47,15 +47,20 @@ impl UplinkTotals {
         self.local_backlog=self.local_backlog.saturating_add(s.local_backlog as u64);
         self.middle_pending=self.middle_pending.saturating_add(s.middle_pending as u64);
         self.middle_inflight=self.middle_inflight.saturating_add(u64::from(s.middle_inflight));
+        self.middle_unacked=self.middle_unacked.saturating_add(u64::from(s.middle_unacked));
+        self.middle_sacked=self.middle_sacked.saturating_add(u64::from(s.middle_sacked));
         self.middle_zero_wnd+=u64::from(s.middle_snd_wnd==0);
         self.local_zero_wnd+=u64::from(s.local_rcv_wnd_zero);
         self.rate_samples+=u64::from(s.middle_rate_app_limited.is_some());
         self.app_limited_samples+=u64::from(s.middle_rate_app_limited==Some(true));
     }
 }
-struct UplinkOwnerObserve{last:Instant,retired:UplinkTotals}
+struct UplinkOwnerObserve{id:u64,last:Instant,retired:UplinkTotals}
 impl UplinkOwnerObserve {
-    fn new(now:Instant)->Self{Self{last:now,retired:Default::default()}}
+    fn new(now:Instant)->Self{
+        static NEXT:std::sync::atomic::AtomicU64=std::sync::atomic::AtomicU64::new(1);
+        Self{id:NEXT.fetch_add(1,std::sync::atomic::Ordering::Relaxed),last:now,retired:Default::default()}
+    }
     fn due(&self,now:Instant)->bool{now.saturating_duration_since(self.last)>=Duration::from_secs(1)}
     fn begin(&mut self,now:Instant)->(u64,UplinkTotals){
         let span=now.saturating_duration_since(self.last).as_millis().min(u128::from(u64::MAX)) as u64;
@@ -102,7 +107,7 @@ impl ClientOwner{
         if e.flow.finished(){
             if let Some(obs)=self.uplink_observe.as_mut(){if let Some(s)=e.flow.uplink_sample(Instant::now()){
                 obs.retired.add(&s,true);
-                eprintln!("H3230_UPLINK_FLOW id={} retired=1 {:?}",id,s);
+                eprintln!("H3230_UPLINK_FLOW owner={} id={} retired=1 {:?}",obs.id,id,s);
             }}
             // Match server retirement readback: a short flow may never
             // survive until the next periodic sample. No new wake or timer.
@@ -112,12 +117,15 @@ impl ClientOwner{
                 e.flow.probe(id,wall_ns);
             }
             if let Some(d)=e.deadline.take(){self.deadlines.remove(&(d,id));}
-            self.keys.remove(&e.tuple);self.flows.remove(&id);return Ok(())
+            self.keys.remove(&e.tuple);self.flows.remove(&id);
+            if self.uplink_observe.is_some(){self.observe_uplink(Instant::now(),false);}
+            return Ok(())
         }
         let next=e.flow.next_deadline();if next!=e.deadline{
             if let Some(d)=e.deadline.take(){self.deadlines.remove(&(d,id));}
             if let Some(d)=next{self.deadlines.insert((d,id));}e.deadline=next;
         }
+        if self.uplink_observe.is_some(){self.observe_uplink(Instant::now(),false);}
         Ok(())
     }
     pub(crate) fn set_uplink_relay_credit(&mut self,credit:Option<usize>){self.uplink_relay_credit=credit;}
@@ -282,7 +290,8 @@ impl ClientOwner{
     }
 
     // No autonomous timer, new wake, packet parse, or all-flow scan on
-    // packet ingress. During an existing service turn, at most ~1Hz.
+    // packet ingress. An opt-in cheap deadline check on existing refresh
+    // or service turns ensures observation even under a full output queue.
     fn observe_uplink(&mut self,now:Instant,final_sample:bool){
         let Some(obs)=self.uplink_observe.as_mut()else{return};
         if !final_sample&&!obs.due(now){return}
@@ -290,10 +299,10 @@ impl ClientOwner{
         for (&id,e) in &mut self.flows{
             if let Some(s)=e.flow.uplink_sample(now){
                 total.add(&s,false);
-                eprintln!("H3230_UPLINK_FLOW id={} retired=0 final={} {:?}",id,final_sample as u8,s);
+                eprintln!("H3230_UPLINK_FLOW owner={} id={} retired=0 final={} {:?}",obs.id,id,final_sample as u8,s);
             }
         }
-        eprintln!("H3230_UPLINK_AGG span_ms={} final={} {:?}",span,final_sample as u8,total);
+        eprintln!("H3230_UPLINK_AGG owner={} span_ms={} final={} {:?}",obs.id,span,final_sample as u8,total);
     }
 
     pub(crate) fn service(&mut self,now:Instant)->io::Result<ClientOutput>{
@@ -348,6 +357,42 @@ mod tests{
         let out=owner.local(&p).unwrap().unwrap();assert_eq!((out.local.len(),out.tunnel.len()),(1,1));
         assert!(owner.flows.get_mut(&1).unwrap().flow.uplink_sample(Instant::now()).is_none());
         owner.observe_uplink(Instant::now(),true);assert!(owner.uplink_observe.is_none());
+    }
+    #[test]
+    fn h3230_real_owner_relay_counts_accepted_credit_not_ingress(){
+        use super::super::pktkit::vtcp::{Conn,ConnConfig};
+        let tuple=Tuple{src:"10.66.0.2:40002".parse().unwrap(),dst:"192.0.2.1:443".parse().unwrap()};
+        let mut owner=ClientOwner::new(1300,1300);
+        owner.uplink_observe=Some(UplinkOwnerObserve::new(Instant::now()));
+        let peer=|t:Tuple|Conn::new(ConnConfig{local_port:t.src.port(),remote_port:t.dst.port(),mss:1200,pacing:false,nodelay:true,..ConnConfig::default()});
+        let mut app=peer(tuple);let mut middle=peer(tuple.reverse());
+        let encode=|t,p|ipv4::encode(t,p,IpEcn::NOT_ECT,1300).unwrap();
+        let opened=owner.local(&encode(tuple,app.connect().remove(0))).unwrap().unwrap();
+        for p in opened.local{
+            for ack in app.handle_segment(&Packet::parse(&p).unwrap().unwrap().segment){
+                owner.local(&encode(tuple,ack)).unwrap();
+            }
+        }
+        let syn=Packet::parse(&opened.tunnel[0]).unwrap().unwrap();
+        for p in middle.accept_syn(&syn.segment){
+            let o=owner.middle(&encode(tuple.reverse(),p)).unwrap();
+            for p in o.tunnel{middle.handle_segment(&Packet::parse(&p).unwrap().unwrap().segment);}
+        }
+        assert!(app.is_established()&&middle.is_established());
+        owner.set_uplink_relay_credit(Some(2000));
+        let bytes=vec![0x59;3600];
+        let (accepted,segments)=app.write(&bytes);
+        assert_eq!(accepted,bytes.len());
+        for p in segments{owner.local(&encode(tuple,p)).unwrap();}
+        let now=Instant::now();
+        let e=owner.flows.get_mut(&1).unwrap();
+        let s=e.flow.uplink_sample(now).unwrap();
+        assert_eq!(s.relay_delta,2000);
+        assert_eq!(s.local_backlog,1600);
+        assert_eq!(s.acked_delta,0);
+        let next=e.flow.uplink_sample(now).unwrap();
+        assert_eq!(next.relay_delta,0);assert_eq!(next.local_backlog,1600);
+        assert_eq!(owner.uplink_relay_credit(),Some(0));
     }
     #[test]
     fn ready_middle_run_delivers_same_flow_without_consuming_following_control(){
