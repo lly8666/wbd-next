@@ -39,11 +39,8 @@ jobs:
           cargo +1.85.1 test --locked -p wbd-engine --lib --features m0_v4_embedded_go,fec2_product_record h3284_ -- --nocapture
           cargo +1.85.1 test --locked -p wbd-engine --lib --features m0_v4_embedded_go,fec2_product_record v4_fec2_live_rx -- --nocapture
           WBD_PRODUCT_RELEASE=1 bash tools/m0_plan029_linux_dual_native_build.sh >linux-build.log 2>&1 || { tail -n 150 linux-build.log; exit 1; }
-          # Final source builder's own release evidence, not a probe binary.
-          printf '%s\n' 'features=m0_v4_embedded_go,fec2_product_record,native_fec_acceleration' >linux-plan029-public-bundle/H3285_RELEASE_FEATURES
-          (cd linux-plan029-public-bundle && sha256sum H3285_RELEASE_FEATURES >>SHA256SUMS)
           (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS)
-          jq -e --arg sha "$GITHUB_SHA" '.source_sha==$sha and .architecture=="x86_64"' linux-plan029-public-bundle/manifest.json
+          jq -e --arg sha "$GITHUB_SHA" '.source_sha==$sha and .architecture=="x86_64" and .production_release==true and .test_probe_exports==false and .rust_features==["m0_v4_embedded_go","fec2_product_record","native_fec_acceleration"]' linux-plan029-public-bundle/manifest.json
           tar -cf linux-bundle.tar -C linux-plan029-public-bundle .
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with: {name: h3285-linux-x64-peer, path: linux-bundle.tar, if-no-files-found: error, retention-days: 14}
@@ -77,11 +74,8 @@ jobs:
           cargo +1.85.1 test --locked -p wbd-engine --lib --features m0_v4_embedded_go,fec2_product_record h3284_ -- --nocapture
           cargo +1.85.1 test --locked -p wbd-engine --lib --features m0_v4_embedded_go,fec2_product_record v4_fec2_live_rx -- --nocapture
           WBD_PRODUCT_RELEASE=1 bash tools/m0_plan029_linux_dual_native_build.sh >linux-build.log 2>&1 || { tail -n 150 linux-build.log; exit 1; }
-          # Final source builder's own release evidence, not a probe binary.
-          printf '%s\n' 'features=m0_v4_embedded_go,fec2_product_record,native_fec_acceleration' >linux-plan029-public-bundle/H3285_RELEASE_FEATURES
-          (cd linux-plan029-public-bundle && sha256sum H3285_RELEASE_FEATURES >>SHA256SUMS)
           (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS)
-          jq -e --arg sha "$GITHUB_SHA" '.source_sha==$sha and .architecture=="aarch64"' linux-plan029-public-bundle/manifest.json
+          jq -e --arg sha "$GITHUB_SHA" '.source_sha==$sha and .architecture=="aarch64" and .production_release==true and .test_probe_exports==false and .rust_features==["m0_v4_embedded_go","fec2_product_record","native_fec_acceleration"]' linux-plan029-public-bundle/manifest.json
           tar -cf linux-bundle.tar -C linux-plan029-public-bundle .
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with: {name: h3285-linux-arm64-peer, path: linux-bundle.tar, if-no-files-found: error, retention-days: 14}
