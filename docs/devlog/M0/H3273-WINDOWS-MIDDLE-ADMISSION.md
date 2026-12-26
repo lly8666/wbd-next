@@ -22,4 +22,36 @@ Symmetric GE20 RTT100ms, Windows Wintun/WinXDP and isolated WSL Linux server. Fo
 
 Server actual H3272 gate activated22/21 times, early13444/9402, invariant0 consistenttrue. Windows FEC pipeline source/repair copied2,069,934/2,588,677 and2,001,581/2,503,178; XDP all published completed, no RX drops. Server raw socket drops0/1342. Win H3273 never reached activation; differences cannot be attributed to the gate, high UP UDP losses remain, so do not default or claim short improvement.
 
-First DOWN arm1 same workflow job160469236630/art17894337978 actual hard business PASS, short80/80/80 P99 1328ms, TCP119.445Mbps, UDP0.238%, ICMP40/40 P99 141ms. H3273 actual carrier windows-fixed, activations0, scanned0, early0, invariant0, consistenttrue, Win peak138, ingress_full0 and pending0. Server H3272 early1339/invariant0. That job stopped in same erroneous carrier guard before arm0; not a paired result. Corrected fixture only commit68ec8705, re-run single same-host DOWN pair, pending. No extra builds. No Game test or default claim.
+First DOWN arm1 same workflow job160469236630/art17894337978 actual hard business PASS, short80/80/80 P99 1328ms, TCP119.445Mbps, UDP0.238%, ICMP40/40 P99 141ms. H3273 actual carrier windows-fixed, activations0, scanned0, early0, invariant0, consistenttrue, Win peak138, ingress_full0 and pending0. Server H3272 early1339/invariant0. That job stopped in same erroneous carrier guard before arm0; not a paired result. Corrected fixture only commit68ec8705, re-run single same-host DOWN pair [51903473617](https://github.com/lly8666/wbd-next/actions/runs/51903473617) job160472109834 artifact17895021054, fully green original hard gates and corrected selector. Order ON→OFF.
+
+| DOWN | OFF | ON |
+|---|---:|---:|
+| short <=2/5/8s out of80 |80/80/80|80/80/80|
+| short P50/P99 ms |266/1438|266/641|
+| TCP window Mbps |149.727|149.470|
+| UDP loss |0.1421%|0.1133%|
+| Ping success/P99 ms |40/40,125|40/40,125|
+| Win ingress peak/full |114/0|174/0|
+| H3273 activations/early |disabled|0/0|
+| Windows process avg logical cores (whole session), max1hz% |0.22614,64.171|0.22226,64.736|
+
+Both Win pending0, XDP published/completed, RX drop0, raw server AF_PACKET drops0. Win FEC source/repair copied223175/280388 and222135/279130. Linux server H3272 early702/2923 and invariant0 consistenttrue. Again H3273 did not activate; short P99 variance cannot be attributed to it.
+
+## One representative Windows Game4 Fixed6 UP
+
+Same package and peer, fixture c9d44caf, [51903748215](https://github.com/lly8666/wbd-next/actions/runs/51903748215) job160472985603 artifact17895281251, full hard gates SUCCESS. Actual Win native startup lanes4 workers1, server real Game group, both FEC pipeline lanes4, owned Game Stop join. Server H3272 is Normal-only and correctly not active; no Normal-specific raw socket witness required. H3273 actual Windows Game carrier windows-game. Order OFF→ON.
+
+| Game4 Fixed6 UP | OFF | ON |
+|---|---:|---:|
+| short <=2/5/8s out of80 |78/79/80|78/79/80|
+| short P50/P99 ms |250/7703|235/7219|
+| TCP window Mbps |80.846|87.843|
+| UDP loss |0.1325%|0.2055%|
+| Ping success/P99 ms |40/40,156|40/40,141|
+| Win ingress peak/full |41/0|38/0|
+| H3273 activations/early |disabled|0/0|
+| Windows process avg logical cores (whole session), max1hz% |0.33657,81.508|0.34309,81.838|
+
+Both Win pending0, actual XDP published/completed 4485139/4564729, RX drops0; Game FEC pipeline fields source_offered491000/519408, repair_copied604560/636109, pressure_turns21343/25073. Existing Game appearances/lanes complicate byte overhead accounting; no changes to FEC policy. Explicitly no H3274 adaptive start.
+
+**Decision:** candidate unit and real native scope qualified as opt-in, but all three paired direction/mode tests exhibited zero Windows Inbox activation and zero full refusals; no evidence for default Windows Normal or Game H3273. Normal Fixed6 UP has persistent UDP loss; Game4 UP has isolated multi-second short transaction tails despite healthy gateway/UDP. Neither symptom attributable to this particular authenticated Middle FIFO. Other modes/directions, physical NIC/public network not tested. Preserve branch experiment; no default production merge, no additional test matrix, no new build.
