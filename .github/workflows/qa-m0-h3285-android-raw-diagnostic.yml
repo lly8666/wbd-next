@@ -55,7 +55,11 @@ jobs:
           s=s.replace(old,'assert profile=="normal-fixed4" and direction=="up" and arm=="diagnostic"',1)
           begin=s.rindex("elif h3261_scope():")
           end=s.index("elif h3246_frozen_replay():",begin)
-          lines=s[begin:end].splitlines(keepends=True)
+          scope=s[begin:end]
+          assert scope.count('os.environ["H3261_ARM"]=arm')==1
+          # Preserve the original actual runtime selector unset/default on every leg; arm is folder/provenance only.
+          scope=scope.replace('os.environ["H3261_ARM"]=arm','os.environ["H3261_ARM"]="default"',1)
+          lines=scope.splitlines(keepends=True)
           needle='case,linux,android/"wbd-v4-client",android/"libwbd_engine.so",'
           hits=[i for i,l in enumerate(lines) if l.strip()==needle]
           assert len(hits)==1,hits
