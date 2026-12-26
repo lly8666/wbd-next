@@ -74,7 +74,7 @@ def origin(direction):
     print("H3246_READY",flush=True)
     with concurrent.futures.ThreadPoolExecutor(max_workers=4) as ex:
         jobs=[ex.submit(flow,i,s) for i,s in enumerate(listeners)];u=ex.submit(udp_echo);sh=ex.submit(short_exchange)
-        result=dict(tcp=[f.result(timeout=220) for f in jobs],udp=u.result(timeout=135),short=sh.result(timeout=25),seconds=SECONDS)
+        result=dict(tcp=[f.result(timeout=220) for f in jobs],udp=u.result(timeout=135),short=sh.result(timeout=25),seconds=SECONDS,gate_monotonic_ns=int(start[0]*1e9))
     for l in listeners:l.close()
     udp.close();print(json.dumps(result),flush=True)
 
@@ -126,7 +126,7 @@ def qualify(out,lease,net,server,guest_dir,*,adb,guest,wait_for,instrumentation_
                             with (out/name).open("rb") as f:
                                 f.seek(positions[name]);data=f.read();cut=data.rfind(b"\n")+1;positions[name]+=cut
                             for line in data[:cut].decode(errors="replace").splitlines():
-                                if "H3285_" in line:events.append(dict(role=name,t=time.monotonic()-start,line=line))
+                                if "H3285_" in line:events.append(dict(role=name,at_ns=time.monotonic_ns(),line=line))
                     except Exception as e:samples.append({"error":repr(e)})
                 snap()
                 def watch():
@@ -143,6 +143,8 @@ def qualify(out,lease,net,server,guest_dir,*,adb,guest,wait_for,instrumentation_
                 (d/"cpu.json").write_text(json.dumps(samples));(d/"h3285-health-events.json").write_text(json.dumps(events))
                 if p.poll() is None:p.terminate();p.wait(timeout=10)
         app=json.loads(obs["h3246_mixed"]);peer=json.loads(path.read_text().splitlines()[-1]);assert app["lease"]==lease
+        for event in events:event["t"]=(event["at_ns"]-peer["gate_monotonic_ns"])/1e9
+        (d/"h3285-health-events.json").write_text(json.dumps(events))
         tcp_exact=len(app["tcp"])==len(peer["tcp"])==2 and all(a["bytes"]==b["bytes"]>0 and a["sha256"]==b["sha256"] and a["eof"] and b["eof"] for a,b in zip(app["tcp"],peer["tcp"]))
         tx,rx=(app["tcp"],peer["tcp"]) if direction=="up" else (peer["tcp"],app["tcp"])
         assert all(len(r["bins"])==SECONDS for r in rx)
