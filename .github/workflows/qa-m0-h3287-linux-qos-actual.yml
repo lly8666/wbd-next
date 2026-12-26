@@ -1,0 +1,85 @@
+name: H3287 Linux exact native QoS actual
+on:
+  push:
+    branches: [experiment/h3287-linux-qos-regression]
+    paths: [.github/workflows/qa-m0-h3287-linux-qos-actual.yml]
+permissions:
+  contents: read
+  actions: read
+env:
+  PRODUCT_SOURCE: 3f55da5a1a6f9b73e65ae6e6cf38f9aefeec72f1
+jobs:
+  actual:
+    if: contains(github.event.head_commit.message, '[h3287-qos-actual]')
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: ubuntu-24.04, arch: x86_64, label: x64-rank-l4, run: '51956423565', name: h3286-hybrid-linux-x64-peer, test: rank, carrier: l4, offer: '620', mode: normal, tcp: '40', udp: '120'}
+          - {runner: ubuntu-24.04-arm, arch: aarch64, label: arm64-rank-l4, run: '51958643201', name: h3287-linux-arm64-peer, test: rank, carrier: l4, offer: '360', mode: normal, tcp: '40', udp: '120'}
+          - {runner: ubuntu-24.04, arch: x86_64, label: x64-rank-raw, run: '51956423565', name: h3286-hybrid-linux-x64-peer, test: rank, carrier: raw, offer: '360', mode: normal, tcp: '40', udp: '120'}
+          - {runner: ubuntu-24.04, arch: x86_64, label: x64-normal-off-scheduler, run: '51956423565', name: h3286-hybrid-linux-x64-peer, test: scheduler, carrier: l4, offer: '360', mode: normal, tcp: '40', udp: '120'}
+          - {runner: ubuntu-24.04-arm, arch: aarch64, label: arm64-normal-fixed6-scheduler, run: '51958643201', name: h3287-linux-arm64-peer, test: scheduler, carrier: l4, offer: '360', mode: fixed, tcp: '20', udp: '60'}
+          - {runner: ubuntu-24.04, arch: x86_64, label: x64-game2-off-scheduler, run: '51956423565', name: h3286-hybrid-linux-x64-peer, test: scheduler, carrier: l4, offer: '360', mode: game2, tcp: '20', udp: '60'}
+          - {runner: ubuntu-24.04-arm, arch: aarch64, label: arm64-game4-fixed6-scheduler, run: '51958643201', name: h3287-linux-arm64-peer, test: scheduler, carrier: l4, offer: '360', mode: game4-fec, tcp: '12', udp: '30'}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    env:
+      MACHINE: ${{ matrix.arch }}
+      TEST_KIND: ${{ matrix.test }}
+      CARRIER: ${{ matrix.carrier }}
+      H3287_MODE: ${{ matrix.mode }}
+      H3287_SCHED_TCP_MBPS: ${{ matrix.tcp }}
+      H3287_SCHED_UDP_MBPS: ${{ matrix.udp }}
+      WBD_LIVE_QOS_L4_OFFER_MBPS: ${{ matrix.offer }}
+      RUNNER_ENVIRONMENT: ${{ runner.environment }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false, fetch-depth: 0}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: ${{ matrix.name }}
+          path: native-artifact
+          run-id: ${{ matrix.run }}
+          github-token: ${{ github.token }}
+      - name: Bind actual exact production binaries and fixture only
+        run: |
+          set -euo pipefail
+          git merge-base --is-ancestor "$PRODUCT_SOURCE" HEAD
+          git diff --quiet "$PRODUCT_SOURCE" HEAD -- crates r0 Cargo.toml Cargo.lock tools/m0_plan029_linux_dual_native_build.sh
+          mkdir linux-plan029-public-bundle result
+          tar -xf native-artifact/linux-bundle.tar -C linux-plan029-public-bundle
+          (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS)
+          jq -e --arg s "$PRODUCT_SOURCE" --arg a "$MACHINE" '.source_sha==$s and .architecture==$a and .production_release==true and .test_probe_exports==false and .rust_features==["m0_v4_embedded_go","fec2_product_record","native_fec_acceleration"]' linux-plan029-public-bundle/manifest.json
+          cp linux-plan029-public-bundle/{manifest.json,SHA256SUMS} result/
+          python3 -m py_compile tools/m0_linux_live_qos.py tools/m0_outer_linux.py tools/m0_outer_qos_ab.py
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq iproute2 iptables ethtool iputils-ping openssl kmod tcpdump
+          lscpu > result/lscpu.txt
+          lscpu -e > result/cpu-topology.txt
+          cat /sys/fs/cgroup/cpu.max > result/cpu-max.txt || true
+      - name: True rank competition or same-runner scheduler A/B
+        run: |
+          set -euo pipefail
+          trap 'sudo chown -R "$(id -u):$(id -g)" result' EXIT
+          base=(GITHUB_ACTIONS=true RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" GITHUB_SHA="$GITHUB_SHA" GITHUB_REF="$GITHUB_REF" GITHUB_RUN_ID="$GITHUB_RUN_ID" WBD_PRODUCT_SOURCE="$PRODUCT_SOURCE")
+          rc=0
+          if [[ "$TEST_KIND" == rank ]]; then
+            sudo env "${base[@]}" WBD_LIVE_QOS_L4_OFFER_MBPS="$WBD_LIVE_QOS_L4_OFFER_MBPS" WBD_LIVE_QOS_NO_CONTEST=1 DUAL_TCP_OUT=result/rank WBD_LIVE_QOS_OUT=result/rank H3287_QOS_DIRECTION=down python3 -u tools/m0_linux_live_qos.py "$CARRIER" || rc=1
+          else
+            for direction in up down; do
+              sudo env "${base[@]}" H3287_MODE="$H3287_MODE" H3287_QOS_DIRECTION="$direction" H3287_SCHED_TCP_MBPS="$H3287_SCHED_TCP_MBPS" H3287_SCHED_UDP_MBPS="$H3287_SCHED_UDP_MBPS" WBD_QOS_AB_OUT="result/$direction" python3 -u tools/m0_outer_qos_ab.py || rc=1
+            done
+          fi
+          exit "$rc"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h3287-${{ matrix.label }}
+          path: |
+            result/**/*.json
+            result/**/*.log
+            result/**/*.txt
+            result/SHA256SUMS
+          if-no-files-found: warn
+          retention-days: 14
