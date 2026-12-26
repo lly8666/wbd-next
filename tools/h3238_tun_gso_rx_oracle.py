@@ -229,6 +229,10 @@ def arm(mode,out):
         for ns in (nsa,nsb):cmd('ip','netns','add',ns);created.append(ns)
         for ns,ip,on in ((nsa,IP_A,mode!='off'),(nsb,IP_B,False)):
             fds.append(create_tun(ns,'wbdgso0',on))
+            # This isolated oracle is IPv4-only, as the product's owned
+            # Linux TUN setup. Do not let IPv6 link-local startup traffic
+            # block the scoped relay or be forwarded to the other namespace.
+            cmd('ip','netns','exec',ns,'sysctl','-q','-w','net.ipv6.conf.wbdgso0.disable_ipv6=1')
             cmd('ip','-n',ns,'addr','add',ip+'/24','dev','wbdgso0')
             cmd('ip','-n',ns,'link','set','dev','wbdgso0','mtu',str(MTU),'up')
             route=cmd('ip','-n',ns,'route','show',capture_output=True,text=True).stdout
@@ -248,7 +252,10 @@ def arm(mode,out):
                         flags,kind,hlen,gsize,start,off=HDR.unpack_from(raw)
                         # Raw oracle accepts only actual owned-kernel IPv4 pair,
                         # expected vnet kinds/flags. Never passes mutated fixtures.
-                        ip=raw[VNET:];require(ip[12:16]==socket.inet_aton(src) and ip[16:20]==socket.inet_aton(dst),'scope')
+                        ip=raw[VNET:]
+                        if ip[0]>>4!=4:
+                            stats[i]['out_of_scope_nonipv4_rejected']+=1;continue
+                        require(ip[12:16]==socket.inet_aton(src) and ip[16:20]==socket.inet_aton(dst),'scope')
                         require(flags in (0,1,2) and kind in (0,1) and ip[9] in PROTOS,'raw shape')
                         stats[i]['reads']+=1;stats[i]['ip_bytes']+=len(ip)
                         stats[i][f'kind_{kind}_flags_{flags}_{PROTOS[ip[9]]}']+=1
@@ -273,7 +280,9 @@ def arm(mode,out):
                         if mode=='normalized':
                             for s in segs:write_all(fds[1-i],ZERO+s)
                         else:write_all(fds[1-i],raw)
-            except BaseException as e:errors.append(repr(e));stop.set()
+            except BaseException as e:
+                errors.append(repr(e));stop.set()
+                print('H3238_RELAY_ERROR '+json.dumps(dict(errors=errors,stats=[dict(s) for s in stats],rejects=[dict(s) for s in rejects],metadata=examples)),flush=True)
         worker=threading.Thread(target=relay);worker.start()
         case=[]
         for n in (1,4):
@@ -284,15 +293,22 @@ def arm(mode,out):
                 deadline=time.monotonic()+5
                 while not ready.exists():
                     assert p.poll() is None and time.monotonic()<deadline;time.sleep(.02)
-                c=cmd('ip','netns','exec',nsa,sys.executable,__file__,'--endpoint','client',str(n),str(port),str(ready),capture_output=True,text=True,timeout=50)
-                so,se=p.communicate(timeout=50);assert p.returncode==0,(so,se)
+                c=subprocess.run(['ip','netns','exec',nsa,sys.executable,__file__,'--endpoint','client',str(n),str(port),str(ready)],capture_output=True,text=True,timeout=50)
+                (out/f'{mode}-{n}-client.log').write_text(c.stdout+c.stderr)
+                assert c.returncode==0,(c.stderr,errors,[dict(s) for s in stats])
+                so,se=p.communicate(timeout=50)
+                (out/f'{mode}-{n}-server.log').write_text(so+se)
+                assert p.returncode==0,(so,se)
                 cj=json.loads(c.stdout);sj=json.loads(so)
                 assert cj==sj,(cj,sj)
                 ping=cmd('ip','netns','exec',nsa,'ping','-n','-c','3','-W','1',IP_B,capture_output=True,text=True,timeout=8)
                 assert '3 received' in ping.stdout,ping.stdout
                 assert not errors,errors;case.append(dict(flows=n,receiver=sj,ping='3/3'))
             finally:
-                if p.poll() is None:p.kill();p.wait()
+                if p.poll() is None:p.kill()
+                so,se=p.communicate(timeout=5)
+                sp=out/f'{mode}-{n}-server.log'
+                if not sp.exists():sp.write_text(so+se)
         stop.set();worker.join(timeout=6);assert not worker.is_alive();assert not errors,errors
         row=dict(mode=mode,offload_requested=[3 if mode!='off' else 0,0],cases=case,directions=[dict(stats[i],segments_per_read=dict(counts[i]),gso_size_hist=dict(sizehist[i]),normalization_rejects=dict(rejects[i])) for i in (0,1)],metadata=examples)
         (out/f'{mode}.json').write_text(json.dumps(row,indent=2));print('H3238_ARM '+json.dumps(row),flush=True);return row
