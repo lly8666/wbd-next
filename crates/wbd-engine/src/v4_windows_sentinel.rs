@@ -14,9 +14,9 @@ const PAYLOAD:usize=32;
 const TIMEOUT_MS:u32=900;
 const IP_REQ_TIMED_OUT:u32=11010;
 #[derive(Clone,Copy,Debug,PartialEq,Eq)] pub(super) enum Outcome{Good,Slow,Timeout,Invalid,Route}
-#[derive(Clone,Copy)] pub(super) struct Sample{pub seq:u64,pub result:Outcome,pub rtt_us:u64,pub baseline_us:u64}
+#[derive(Clone,Copy)] pub(super) struct Sample{pub seq:u64,pub result:Outcome,pub rtt_us:u64,pub baseline_us:u64,pub demand:bool}
 struct Probe{nonce:[u8;PAYLOAD],tag:Option<[u8;4]>,start:Instant,read:bool,copied:bool,authenticated:bool,delivered:bool}
-#[derive(Default)] struct Counts{attempts:u64,read:u64,copied:u64,authenticated:u64,delivered:u64,os_ok:u64,valid:u64,slow:u64,timeout:u64,invalid:u64,route_invalid:u64,calibrated:u64}
+#[derive(Default)] struct Counts{attempts:u64,read:u64,copied:u64,authenticated:u64,delivered:u64,os_ok:u64,valid:u64,slow:u64,timeout:u64,invalid:u64,route_invalid:u64,calibrated:u64,read_wait_us:u64,copy_wait_us:u64,max_read_wait_us:u64,max_copy_wait_us:u64}
 #[derive(Default)] struct State{probe:Option<Probe>,latest:Option<Sample>,counts:Counts}
 pub(super) struct Shared{src:[u8;4],dst:[u8;4],ifindex:u32,demand:AtomicBool,stop:AtomicBool,state:Mutex<State>}
 impl Shared{
@@ -48,7 +48,7 @@ impl Shared{
         let Ok(mut s)=self.state.lock()else{return};
         if let Some(p)=s.probe.as_mut(){
             if !p.read&&ip[28..]==p.nonce{
-                p.tag=Some(ip[24..28].try_into().unwrap());p.read=true;s.counts.read+=1;
+                p.tag=Some(ip[24..28].try_into().unwrap());p.read=true;let age=p.start.elapsed().as_micros().min(u128::from(u64::MAX)) as u64;s.counts.read+=1;s.counts.read_wait_us=s.counts.read_wait_us.saturating_add(age);s.counts.max_read_wait_us=s.counts.max_read_wait_us.max(age);
             }
         }
     }
@@ -57,7 +57,7 @@ impl Shared{
         let Ok(mut s)=self.state.lock()else{return};
         if let Some(p)=s.probe.as_mut(){
             if p.read&&!p.copied&&ip[28..]==p.nonce&&p.tag==Some(ip[24..28].try_into().unwrap()){
-                p.copied=true;s.counts.copied+=1;
+                p.copied=true;let age=p.start.elapsed().as_micros().min(u128::from(u64::MAX)) as u64;s.counts.copied+=1;s.counts.copy_wait_us=s.counts.copy_wait_us.saturating_add(age);s.counts.max_copy_wait_us=s.counts.max_copy_wait_us.max(age);
             }
         }
     }
@@ -78,7 +78,7 @@ impl Shared{
         if let Ok(mut s)=self.state.lock(){
             let seq=s.latest.map_or(1,|p|p.seq.saturating_add(1));
             match outcome{Outcome::Good=>s.counts.valid+=1,Outcome::Slow=>{s.counts.valid+=1;s.counts.slow+=1},Outcome::Timeout=>s.counts.timeout+=1,Outcome::Invalid=>s.counts.invalid+=1,Outcome::Route=>s.counts.route_invalid+=1}
-            s.latest=Some(Sample{seq,result:outcome,rtt_us:rtt,baseline_us:baseline});
+            s.latest=Some(Sample{seq,result:outcome,rtt_us:rtt,baseline_us:baseline,demand:self.demand.load(Ordering::Relaxed)});
         }
     }
 }
@@ -159,7 +159,127 @@ impl Drop for Worker{
         self.shared.stop.store(true,Ordering::Release);
         if let Some(j)=self.join.take(){j.thread().unpark();let _=j.join();}
         if let Ok(s)=self.shared.state.lock(){let c=&s.counts;let b=s.latest.map_or(0,|p|p.baseline_us);
-            eprintln!("H3274_SENTINEL_STOP attempts={} read={} copied={} authenticated={} delivered={} os_ok={} valid={} slow={} timeout={} invalid={} route_invalid={} calibrated={} baseline_us={}",
-                c.attempts,c.read,c.copied,c.authenticated,c.delivered,c.os_ok,c.valid,c.slow,c.timeout,c.invalid,c.route_invalid,c.calibrated,b);}
+            eprintln!("H3274_SENTINEL_STOP attempts={} read={} copied={} authenticated={} delivered={} os_ok={} valid={} slow={} timeout={} invalid={} route_invalid={} calibrated={} baseline_us={} read_wait_us={} copy_wait_us={} max_read_wait_us={} max_copy_wait_us={}",
+                c.attempts,c.read,c.copied,c.authenticated,c.delivered,c.os_ok,c.valid,c.slow,c.timeout,c.invalid,c.route_invalid,c.calibrated,b,c.read_wait_us,c.copy_wait_us,c.max_read_wait_us,c.max_copy_wait_us);}
+    }
+}
+
+#[derive(Default,Clone,Copy)] pub(crate) struct Demand{pub acked:u64,pub bulk:bool}
+const NS:i128=1_000_000_000;
+pub(super) struct Gate{
+    rate:Option<u64>,balance:i128,outstanding:usize,last_sample:u64,last_refill:u64,
+    hist:[(u64,u64);4],pos:usize,len:usize,last_probe:u64,last_valid:u64,bad:u8,seen:u8,good:u8,
+    enters:u64,releases:u64,retreats:u64,probes:u64,good_samples:u64,bad_samples:u64,invalid:u64,
+    acked:u64,accepted:u64,grants:u64,gated:u64,min_rate:u64,max_rate:u64,events:Vec<(u8,u64,u64,u64,u64)>,
+}
+impl Gate{
+    const PERIOD:u64=250_000_000;
+    const MIN:u64=512*1024;
+    pub(super) fn new(now:u64)->Self{
+        Self{rate:None,balance:0,outstanding:0,last_sample:now,last_refill:now,hist:[(0,0);4],pos:0,len:0,last_probe:0,last_valid:0,bad:0,seen:0,good:0,
+            enters:0,releases:0,retreats:0,probes:0,good_samples:0,bad_samples:0,invalid:0,acked:0,accepted:0,grants:0,gated:0,min_rate:0,max_rate:0,events:Vec::with_capacity(8)}
+    }
+    pub(super) fn due(&self,now:u64)->bool{now.saturating_sub(self.last_sample)>=Self::PERIOD}
+    fn burst(rate:u64)->i128{(i128::from(rate)*4_000_000).max(2048*NS)}
+    fn trend(&self)->u64{
+        let (b,t)=self.hist.iter().fold((0u128,0u128),|(b,t),(x,y)|(b+u128::from(*x),t+u128::from(*y)));
+        if self.len<4||t<1_000_000_000{return 0}
+        (b*1_000_000_000/t).min(u128::from(u64::MAX)) as u64
+    }
+    fn change(&mut self,kind:u8,rate:u64,now:u64,trend:u64,rtt:u64){
+        let rate=rate.max(Self::MIN);
+        if self.rate.is_none(){self.enters+=1;self.balance=Self::burst(rate);self.last_refill=now;}
+        else{self.balance=self.balance.min(Self::burst(rate));}
+        if self.rate!=Some(rate){
+            let e=(kind,now/1_000_000,rate,trend,rtt);
+            if self.events.len()<8{self.events.push(e);}else{self.events[7]=e;}
+        }
+        self.rate=Some(rate);self.min_rate=if self.min_rate==0{rate}else{self.min_rate.min(rate)};self.max_rate=self.max_rate.max(rate);
+    }
+    fn release(&mut self){
+        if self.rate.take().is_some(){self.releases+=1;}
+        self.balance=0;self.outstanding=0;self.bad=0;self.seen=0;self.good=0;self.last_valid=0;
+    }
+    pub(super) fn settle(&mut self,remaining:Option<usize>){
+        let used=self.outstanding.saturating_sub(remaining.unwrap_or(0));
+        self.balance=self.balance.saturating_sub(used as i128*NS);self.accepted=self.accepted.saturating_add(used as u64);self.outstanding=0;
+    }
+    pub(super) fn observe(&mut self,now:u64,d:Demand,p:Option<Sample>){
+        let span=now.saturating_sub(self.last_sample);self.last_sample=now;
+        if span<Self::PERIOD{return}
+        self.acked=self.acked.saturating_add(d.acked);
+        if !d.bulk{
+            self.release();self.hist=[(0,0);4];self.pos=0;self.len=0;
+            if let Some(p)=p{self.last_probe=p.seq;}return
+        }
+        if span<=Self::PERIOD*4{self.hist[self.pos]=(d.acked,span);self.pos=(self.pos+1)%4;self.len=(self.len+1).min(4);}
+        else{self.hist=[(0,0);4];self.pos=0;self.len=0;}
+        let trend=self.trend();
+        if let Some(p)=p.filter(|p|p.seq!=self.last_probe){
+            self.last_probe=p.seq;
+            if p.result==Outcome::Route{self.invalid+=1;self.release();return}
+            if !p.demand||p.baseline_us==0||p.result==Outcome::Invalid{self.invalid+=1;}
+            else{
+                self.last_valid=now;
+                let bad=matches!(p.result,Outcome::Slow|Outcome::Timeout);
+                self.bad=((self.bad<<1)|u8::from(bad))&15;self.seen=self.seen.saturating_add(1).min(4);
+                if bad{
+                    self.bad_samples+=1;self.good=0;
+                    if self.seen>=3&&self.bad.count_ones()>=2&&trend!=0{
+                        if let Some(rate)=self.rate{
+                            self.retreats+=1;self.change(2,(rate-rate/5).min(trend-trend/8),now,trend,p.rtt_us);
+                        }else{self.change(1,trend-trend/5,now,trend,p.rtt_us);}
+                        // Don't multiply again solely because old bad bits
+                        // remain in the window; require fresh bad probes.
+                        self.bad=0;self.seen=0;
+                    }
+                }else{
+                    self.good_samples+=1;self.good=self.good.saturating_add(1);
+                    if self.good>=4{
+                        if let Some(rate)=self.rate{self.probes+=1;self.change(3,rate.saturating_add(rate/20),now,trend,p.rtt_us);}
+                        self.good=0;
+                    }
+                }
+            }
+        }
+        // A cap is retained through good probes while real bulk demand
+        // persists, gradually increasing; missing feedback must not lock.
+        if self.rate.is_some()&&now.saturating_sub(self.last_valid)>4_000_000_000{self.release();}
+    }
+    pub(super) fn grant(&mut self,now:u64)->Option<usize>{
+        let rate=self.rate?;let elapsed=now.saturating_sub(self.last_refill);self.last_refill=self.last_refill.max(now);
+        self.balance=self.balance.saturating_add(i128::from(elapsed)*i128::from(rate)).min(Self::burst(rate));
+        let n=usize::try_from((self.balance/NS).max(0)).unwrap_or(usize::MAX).min(32*1024);
+        let n=if n<1300{0}else{n};self.outstanding=n;self.grants+=u64::from(n!=0);self.gated+=u64::from(n==0);Some(n)
+    }
+}
+impl Drop for Gate{
+    fn drop(&mut self){
+        eprintln!("H3274_GATE_STOP entered={} released={} retreats={} probes={} good={} bad={} invalid={} active={} acked={} accepted_payload={} grants={} gated={} outstanding={} minBps={} maxBps={} events={:?}",
+            self.enters,self.releases,self.retreats,self.probes,self.good_samples,self.bad_samples,self.invalid,self.rate.is_some(),self.acked,self.accepted,self.grants,self.gated,self.outstanding,self.min_rate,self.max_rate,self.events);
+    }
+}
+#[cfg(test)]
+mod tests{
+    use super::*;
+    fn probe(seq:u64,result:Outcome)->Sample{Sample{seq,result,rtt_us:180_000,baseline_us:100_000,demand:true}}
+    #[test]
+    fn h3274_gate_needs_bad_ordinary_probes_and_preserves_credit(){
+        let mut g=Gate::new(0);let d=Demand{acked:5_000_000,bulk:true};
+        for i in 1..=4{g.observe(i*Gate::PERIOD,d,Some(probe(i,Outcome::Good)));assert!(g.rate.is_none());}
+        g.observe(5*Gate::PERIOD,d,Some(probe(5,Outcome::Slow)));assert!(g.rate.is_none());
+        g.observe(6*Gate::PERIOD,d,Some(probe(6,Outcome::Timeout)));assert!(g.rate.is_some());
+        let n=g.grant(6*Gate::PERIOD).unwrap();g.settle(Some(n-123));assert_eq!(g.accepted,123);
+        let rate=g.rate.unwrap();
+        for i in 7..=10{g.observe(i*Gate::PERIOD,d,Some(probe(i,Outcome::Good)));}
+        assert!(g.rate.unwrap()>rate);
+        g.observe(11*Gate::PERIOD,d,Some(probe(11,Outcome::Route)));assert!(g.rate.is_none());
+    }
+    #[test]
+    fn h3274_invalid_no_baseline_no_demand_fail_open(){
+        let mut g=Gate::new(0);let d=Demand{acked:5_000_000,bulk:true};
+        for i in 1..=8{let mut p=probe(i,Outcome::Timeout);p.baseline_us=0;g.observe(i*Gate::PERIOD,d,Some(p));assert!(g.rate.is_none());}
+        for i in 9..=12{g.observe(i*Gate::PERIOD,d,Some(probe(i,Outcome::Slow)));}
+        assert!(g.rate.is_some());g.observe(13*Gate::PERIOD,Demand::default(),None);assert!(g.rate.is_none());
     }
 }
