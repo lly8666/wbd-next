@@ -19,7 +19,7 @@ jobs:
       H3273_EXPECTED_WORKFLOW: ${{ github.workflow }}
       H3273_PLAN: 'normal-fixed4:up:control,normal-fixed4:up:default,normal-fixed4:down:default,normal-fixed4:down:control'
       H3273_EXPECT_ECHO_CLIENT: '1'
-      H3273_EXPECT_ECHO_SERVER: '1'
+      H3273_EXPECT_ECHO_SERVER: '0'
       H3273_EXPECT_GAME_RESERVE_CLIENT: '0'
       H3273_EXPECT_GAME_RESERVE_SERVER: '0'
       H3273_ANDROID_ARTIFACT: h3273-android-x64
@@ -49,7 +49,7 @@ jobs:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with: {name: '${{ env.H3273_ANDROID_ARTIFACT }}', path: android-root-native, run-id: 51901433844, github-token: '${{ github.token }}'}
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with: {name: '${{ env.H3273_LINUX_ARTIFACT }}', path: android-root-peer, run-id: '${{ env.BUILD_RUN_ID }}', github-token: '${{ github.token }}'}
+        with: {name: '${{ env.H3273_LINUX_ARTIFACT }}', path: android-root-peer, run-id: 51901638885, github-token: '${{ github.token }}'}
       - name: Stock Android 16 and immutable signed native bytes
         run: |
           set -euo pipefail
@@ -71,7 +71,7 @@ jobs:
           cmp result/product-inputs-{current,replayed}.log
           jq -e --arg s "$WBD_ANDROID_ARTIFACT_SOURCE" '.source_sha==$s' linux-peer/manifest.json
           jq -e --arg s "$WBD_ANDROID_ARTIFACT_SOURCE" '.source_sha==$s' android-root-native/manifest.json
-      - name: Stock Android Native actual two-flow mixed TCP UDP and ICMP both directions
+      - name: Stock Android actual eight-flow TCP short UDP ICMP client admission pressure
         env:
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
         run: |
