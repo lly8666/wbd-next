@@ -17,6 +17,7 @@ COLD_S=10
 RETIRE_S=125
 UDP_SIZE=192
 PPS=1302
+UP_FLOWS=int(os.environ.get("H3285_UP_FLOWS","4"))
 HZ=os.sysconf("SC_CLK_TCK")
 def now():return time.monotonic_ns()
 def save(p,x):p.write_text(json.dumps(x,indent=2)+"\n")
@@ -76,7 +77,7 @@ def app(role,lease,gate,seconds,port_offset=0):
     local=(HOST if role=="origin" else lease);remote=(lease if role=="origin" else HOST)
     def task(i,s=None):
         with (s if s is not None else socket.socket()) as conn:
-            send=(role=="client")== (i<4)
+            send=(role=="client")== (i<UP_FLOWS)
             if role=="client":
                 conn.settimeout(10);conn.bind((lease,0));conn.connect((HOST,PORT+i+port_offset))
             return tcp_io(conn,send,gate,seconds,"h3283:"+str(i))
@@ -335,8 +336,8 @@ def runner(root,out,product,built,mode,condition,variant):
             rows=[json.loads(next(l[len("APP_RESULT "):] for l in log(k).splitlines() if l.startswith("APP_RESULT "))) for k in ("origin-"+str(i),"app-"+str(i))]
             x,y=rows;flows=[]
             for n,(u,v) in enumerate(zip(x["flows"],y["flows"])):
-                tx,rx=(v,u) if n<4 else (u,v)
-                flows.append(dict(flow=n,direction="up" if n<4 else "down",exact=tx["bytes"]==rx["bytes"] and tx["sha256"]==rx["sha256"] and tx["end"]==rx["end"]=="eof" and not tx["errors"] and not rx["errors"],bytes=rx["bytes"],window_bytes=sum(rx["bins"][:LOAD_S]),tail_bytes=rx["bins"][-1],sha256=rx["sha256"],tx_end=tx["end"],rx_end=rx["end"],tx_errors=tx["errors"],rx_errors=rx["errors"],rx_bins=rx["bins"]))
+                tx,rx=(v,u) if n<UP_FLOWS else (u,v)
+                flows.append(dict(flow=n,direction="up" if n<UP_FLOWS else "down",exact=tx["bytes"]==rx["bytes"] and tx["sha256"]==rx["sha256"] and tx["end"]==rx["end"]=="eof" and not tx["errors"] and not rx["errors"],bytes=rx["bytes"],window_bytes=sum(rx["bins"][:LOAD_S]),tail_bytes=rx["bins"][-1],sha256=rx["sha256"],tx_end=tx["end"],rx_end=rx["end"],tx_errors=tx["errors"],rx_errors=rx["errors"],rx_bins=rx["bins"]))
             udp={"up":dict(offered=y["udp"]["offered"],received=x["udp"]["received"],missing=y["udp"]["offered"]-x["udp"]["received"],offer_qualified=y["udp"]["offered"]>=.95*PPS*LOAD_S,latency=x["udp"]["latency"],latency_samples=x["udp"]["latency_samples"]),"down":dict(offered=x["udp"]["offered"],received=y["udp"]["received"],missing=x["udp"]["offered"]-y["udp"]["received"],offer_qualified=x["udp"]["offered"]>=.95*PPS*LOAD_S,latency=y["udp"]["latency"],latency_samples=y["udp"]["latency_samples"])}
             rr=dict(cycle=i,gate_ns=gate,seconds=LOAD_S,flows=flows,udp=udp,app_returncodes=[p.returncode for p in (o,a)],ping=ping_summary(log("ping-load-"+str(i))),tcp_mbps={d:sum(f["window_bytes"] for f in flows if f["direction"]==d)*8/LOAD_S/1e6 for d in ("up","down")})
             r["cycles"].append(rr);mark(f"idle-{i}-start");time.sleep(3);mark(f"idle-{i}-end")
@@ -364,9 +365,10 @@ def runner(root,out,product,built,mode,condition,variant):
         r["sample_qualification"]=len(load)>=95 and all(p["stat"]["starttime"]==r["starttimes"][role] for x in load for role,p in x["process"].items())
         r["load_sample_count"]=len(load)
         r["business_qualification"]=bool(q) and r["sample_qualification"] and not r["errors"] and r.get("phase")=="complete" and all(f["exact"] and f["bytes"]>0 for f in q["flows"]) and all(u["offer_qualified"] and u["received"]>0 for u in q["udp"].values()) and q["app_returncodes"]==[0,0] and len(r.get("loaded_short",[]))==3 and all(x["exact"]==8 for x in r["loaded_short"]) and r["post_idle_short"]["exact"]==8 and (r["cold_warmup_ping"].get("received") or 0)>0 and (q["ping"].get("sent") or 0)>=200 and (q["ping"].get("received") or 0)>0 and (r["post_idle_warmup_ping"].get("received") or 0)>0 and len(r["stop"])==2 and all(v==0 for v in r["stop"].values()) and len(r["tun_removed"])==2 and all(r["tun_removed"].values()) and len(r["ns_cleanup"])==4 and all(r["ns_cleanup"].values())
+        r["load_progress"]={direction:[sum(f["rx_bins"][i] for f in q.get("flows",[]) if f["direction"]==direction) for i in range(LOAD_S)] for direction in ("up","down")}
         r["qualification"]=r["business_qualification"]
         save(out/"receipt.json",r)
-        print("H3285_RESULT",json.dumps({k:v for k,v in r.items() if k not in ("native_receipts","topology")}),flush=True)
+        print("H3285_RESULT",json.dumps({k:r.get(k) for k in ("mode","condition","variant","qualification","errors","load_sample_count","business_qualification","load_progress")}),flush=True)
     return 0 if r["qualification"] else 1
 if __name__=="__main__":
     if sys.argv[1]=="app":app(sys.argv[2],sys.argv[3],int(sys.argv[4]),int(sys.argv[5]),int(sys.argv[6]) if len(sys.argv)>6 else 0)
