@@ -458,6 +458,12 @@ pub(crate) mod mailbox{
         pub(crate) fn elastic_ready(&self)->bool{match self{
             Self::Fifo(_)=>false,Self::Work(s)=>s.elastic_ready.load(Ordering::Relaxed)
         }}
+        // H3250 local source pressure only; never infer a TCP or wire
+        // budget from this snapshot. The original mutex remains authority.
+        pub(crate) fn local_pressure_depth(&self)->Option<(usize,usize)>{
+            let Self::Work(s)=self else{return None};let q=s.state.lock().unwrap();
+            Some((q.ready[WorkClass::Local as usize].len(),q.count))
+        }
         // A snapshot for optional bounded overlap only; a later pop/offer remains authoritative.
         pub(crate) fn queued_work(&self)->usize{match self{
             Self::Fifo(_)=>0,Self::Work(s)=>s.count_hint.as_ref().map_or_else(||s.state.lock().unwrap().count,|h|h.load(Ordering::Relaxed))
