@@ -110,6 +110,10 @@ if outer_mixed_qos and (outer_smoke!="6" or mode!="normal" or not unified_shared
 # H3003's host-only Auto replay retains both original binary SHAs. Only the
 # harness changed and the workflow verifies product-tree identity before use.
 outer_source=os.environ.get("GITHUB_SHA")
+if outer_win_starvation:
+ assert os.environ.get("GITHUB_REF")=="refs/heads/experiment/h3287-windows-qos-real"
+ assert os.environ.get("WIN_PRODUCT_SOURCE")==os.environ.get("LINUX_BINARY_SRC")==os.environ.get("WBD_WL_BINARY_SOURCE")=="3f55da5a1a6f9b73e65ae6e6cf38f9aefeec72f1"
+ outer_source=os.environ["WIN_PRODUCT_SOURCE"]
 h3058_browser=os.environ.get("WBD_H3058_BROWSER_UPLOAD")=="1"
 if h3058_browser:
  assert os.environ["GITHUB_ACTIONS"]=="true" and mode=="fixed" and outer_smoke=="4"
@@ -4070,8 +4074,12 @@ print(json.dumps(result),flush=True)
     (out/"outer-stress.json").write_text(json.dumps(report["outer_stress"],indent=2)+"\n")
    elif outer_win_starvation:
     from m0_outer_win_starvation import run_case as starvation_run_case
+    from m0_h3058_browser_upload import linux_resource_sample,windows_resource_sample
+    def h3287_resources():
+     return {"windows_host":windows_resource_sample(w.pid),
+             "linux_guest":linux_resource_sample(int((out/"linux-server.pid").read_text().strip()),command=wsl_base)}
     report["outer_starvation"]=starvation_run_case(out,server_cmd,unix,
-         "10.66.0.2","10.66.0.1",clean_or_impaired)
+         "10.66.0.2","10.66.0.1",clean_or_impaired,sample_resources=h3287_resources)
    else:
     from m0_outer_stress import run_case
     perf=os.environ.get("WBD_H3072_IPV6_PERF")=="1"

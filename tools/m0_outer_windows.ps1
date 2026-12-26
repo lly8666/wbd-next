@@ -51,7 +51,13 @@ $clientUplink = ($env:WBD_H3111_UPLINK -eq '1' -and $env:GITHUB_REF -eq 'refs/he
     $env:GITHUB_EVENT_NAME -eq 'push' -and $env:WIN_PRODUCT_SOURCE -match '^[a-f0-9]{40}$' -and
     $env:WIN_PRODUCT_SOURCE -eq $env:WBD_WL_BINARY_SOURCE -and ($env:LINUX_BINARY_SRC -eq '0dcc8b0b4e0957bff367bed831cd64d398d15d7a' -or $h3112SamePeer -or $h3113SamePeer -or $h3115Peer -or $h3119Dns) -and
     (("$($env:WBD_WL_NATIVE_OUTER_FAMILY)/$($env:WBD_WL_PUBLIC_MODE)") -in @('4/normal','4/fixed','6/game2','6/game4-fec')) -and !$env:WBD_OUTER_STRESS)
-if ($env:GITHUB_ACTIONS -ne 'true' -or ($env:GITHUB_REF -ne 'refs/heads/experiment/m0-dual-rust-tcp' -and -not ($browser -or $cleanSmoke -or $captureSmoke -or $perfSmoke -or $h3091Dns -or $clientUplink))) {
+$h3287QoS = ($env:GITHUB_REF -eq 'refs/heads/experiment/h3287-windows-qos-real' -and
+    $env:RUNNER_ENVIRONMENT -eq 'github-hosted' -and $env:WBD_OUTER_WIN_STARVATION -eq '1' -and
+    $env:WBD_OUTER_QOS_REPLAY -eq '51958589726' -and $env:WBD_WL_NATIVE_OUTER_FAMILY -eq '6' -and
+    $env:WBD_WL_PUBLIC_MODE -in @('normal','game4-fec') -and
+    $env:WIN_PRODUCT_SOURCE -eq '3f55da5a1a6f9b73e65ae6e6cf38f9aefeec72f1' -and
+    $env:LINUX_BINARY_SRC -eq $env:WIN_PRODUCT_SOURCE -and $env:WBD_WL_BINARY_SOURCE -eq $env:WIN_PRODUCT_SOURCE)
+if ($env:GITHUB_ACTIONS -ne 'true' -or ($env:GITHUB_REF -ne 'refs/heads/experiment/m0-dual-rust-tcp' -and -not ($browser -or $cleanSmoke -or $captureSmoke -or $perfSmoke -or $h3091Dns -or $clientUplink -or $h3287QoS))) {
     throw 'native outer smoke is scoped to the experiment runner'
 }
 $version = $env:WBD_WL_NATIVE_OUTER_FAMILY
@@ -73,7 +79,7 @@ if ($host4.Count -ne 1 -or $creator.Count -ne 1) { throw 'WSL test endpoints amb
 $env:WBD_OUTER_GUEST4 = $guestIP
 $env:WBD_OUTER_HOST4 = [string]$host4[0].IPAddress
 $env:WBD_WL_PUBLIC_MODES = $env:WBD_WL_PUBLIC_MODE
-if($env:WBD_H3072_IPV6_MATRIX -eq '1' -or $clientUplink){
+if($env:WBD_H3072_IPV6_MATRIX -eq '1' -or $clientUplink -or $h3287QoS){
     switch($env:WBD_WL_PUBLIC_MODE){
         'game2' { $env:WBD_M0_ARCH_WIN_GAME='w1q-off'; $env:WBD_WL_GAME2_W1Q_OFF='1' }
         'game2-fec' { $env:WBD_M0_ARCH_WIN_GAME='w1q'; $env:WBD_WL_GAME2_FIXED6_MANUAL_LEASE='1'; $env:WBD_WL_GAME2_FIXED6_NATIVE_ORIGIN_TCP='1' }
