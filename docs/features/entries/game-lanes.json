@@ -57,7 +57,8 @@
     "docs/evidence/M0/20261216-H2960-DELIVERY-RESULT.json",
     "docs/evidence/M0/20261216-H2958-FROZEN-PRACTICAL-RESULT.json",
     "docs/devlog/M0/H3106-ANDROID-PERFORMANCE-RECOVERY.md",
-    "docs/devlog/M0/H3285-NATIVE-HEALTH-PROGRESS-CANDIDATE.md"
+    "docs/devlog/M0/H3285-NATIVE-HEALTH-PROGRESS-CANDIDATE.md",
+    "docs/devlog/M0/H3285-FINAL-RAW-STALL-HEALTH-QUALIFICATION.md"
   ],
   "verification": [
     {
@@ -101,13 +102,21 @@
       "status": "NOT_RUN",
       "source_sha": null,
       "evidence": "docs/devlog/M0/H3285-NATIVE-HEALTH-PROGRESS-CANDIDATE.md"
+    },
+    {
+      "platform": "Windows/Linux Game4 representative",
+      "scope": "Corrected native actual Health TX/peer auth and owned Stop passed. Android long UP and automatic Game RAW lane FD replacement not qualified; witness only.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "628245895acdba15f9af87856b35b434be206618",
+      "evidence": "docs/devlog/M0/H3285-FINAL-RAW-STALL-HEALTH-QUALIFICATION.md"
     }
   ],
   "limitations": [
     "完整历史及旧限制见 docs/devlog/M0/20261216-H2961-FEATURE-CARDS-ARCHIVE-A.json。",
     "H2953/H2958只按实际测试范围定级；物理网络、main集成与所有性能条件不推断通过。",
     "H3106 Android Game2/4 Off/Fixed6 accepts a client-local random keepalive interval (1 to 30 seconds), using the same authenticated clock and existing server timeout.",
-    "H3285 frozen combined product actual business/package qualification is recorded separately; source inspection alone not PASS."
+    "H3285 frozen combined product actual business/package qualification is recorded separately; source inspection alone not PASS.",
+    "H3285 Game RAW stall witness only; no automatic lane FD replacement or sustained Android Game UP claim."
   ],
   "promotion": null
 }

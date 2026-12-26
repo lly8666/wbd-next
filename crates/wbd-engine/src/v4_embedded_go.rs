@@ -1034,6 +1034,8 @@ struct Entry{
     tx_route_revision:u64,
     #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
     raw_tx_lease_mtu:u32,
+    #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+    h3285_raw_recovery:H3285RawRecovery,
     // Generation/epoch-scoped, never wrap into an active fragment ID.
     #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
     next_link_packet_id:u32,
@@ -1366,6 +1368,8 @@ fn prepare_side(cold:&[u8],command:&[u8],server_side:bool)->Result<u64,i32>{
         tx_route_revision:0,
         #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
         raw_tx_lease_mtu:0,
+        #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+        h3285_raw_recovery:H3285RawRecovery::default(),
         #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
         next_link_packet_id:1,
         #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
@@ -6838,7 +6842,7 @@ fn background_raw_once(
     #[cfg(feature="fec2_product_record")]
     sack_negotiated:bool,
     #[cfg(feature="fec2_product_record")]
-    sack_tx:&ScopedRawIpv4Tx,
+    sack_tx:&Mutex<Entry>,
     #[cfg(feature="fec2_product_record")]
     last_sack_tx_ns:&mut u64,
     #[cfg(feature="fec2_product_record")]
@@ -7104,7 +7108,11 @@ fn background_raw_once(
                 let seq=outer.and_then(|own|own.lock().ok().map(|o|
                     o.outer_ack.highest_sent_end() as u32));
                 if let Some(seq32)=seq{
-                    if flow.send_ack(sack_tx,generation,server_side,seq32,ack32,&sacks).is_ok(){
+                    // Resolve the live physical carrier only for an
+                    // actually-due cosmetic ACK. No Entry/outer lock is
+                    // held while borrowing the driver or sending.
+                    let current=sack_tx.lock().ok().and_then(|entry|entry.raw_tx.as_ref().cloned());
+                    if current.is_some_and(|raw|flow.send_ack(&raw,generation,server_side,seq32,ack32,&sacks).is_ok()){
                         *last_sack_tx_ns=now;
                         *last_ack_sent32=ack32;
                     }
@@ -7547,6 +7555,96 @@ fn raw_driver_reopen_on_route_change(
         && observed_mtu>=lease_mtu
 }
 
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+#[derive(Default)]
+struct H3285RawRecovery{
+    attempts:u8,
+    reopened:u8,
+    last_attempt:Option<Instant>,
+}
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+impl H3285RawRecovery{
+    fn can_begin(&self,now:Instant)->bool{
+        // Per authenticated physical generation, not a retry timer.
+        // A leaking kernel must not cause unlimited FD churn.
+        self.attempts<3&&self.last_attempt.is_none_or(|at|now.saturating_duration_since(at)>=Duration::from_secs(10))
+    }
+    fn begin(&mut self,now:Instant)->Option<u8>{
+        if !self.can_begin(now){return None}
+        self.attempts+=1;self.last_attempt=Some(now);Some(self.attempts)
+    }
+}
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+#[test]
+fn h3285_raw_recovery_is_bounded_and_never_retries_old_receipts(){
+    let mut s=H3285RawRecovery::default();let at=Instant::now();
+    assert_eq!(s.begin(at),Some(1));assert_eq!(s.begin(at+Duration::from_secs(9)),None);
+    assert_eq!(s.begin(at+Duration::from_secs(10)),Some(2));
+    assert_eq!(s.begin(at+Duration::from_secs(20)),Some(3));
+    assert_eq!(s.begin(at+Duration::from_secs(60)),None);
+}
+// Only the single native Normal TX owner can replace the already-published
+// physical driver. Reuse the original authenticated owner/tuple and exact
+// route/MTU/MSS budget, not a new TLS/AEAD/PN or a queued record retry.
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+fn h3285_recover_stalled_raw(e:&mut Entry,ifname:&str,ifindex:u32,
+    destination:std::net::IpAddr,event_revision:u64,stop:&AtomicBool){
+    let Some(old)=e.raw_tx.as_ref().filter(|raw|raw.h3285_raw_stall_ready()).cloned()else{return};
+    let Some(cache)=e.tx_route.as_ref()else{return};
+    if cache.ifindex!=ifindex||cache.destination!=destination||cache.route_event_revision!=event_revision
+        ||cache.scoped.observed_interface_mtu!=e.raw_tx_lease_mtu
+        ||old.generation()!=e.generation||!e.flow.tx_matches(&old,e.server_side)||old.outstanding()!=0{return}
+    let Some(route_mtu)=cache.scoped.observed_route_mtu else{return};
+    let expected_record_cap=cache.scoped.frame.record_wire_mtu;
+    let Some(revision)=e.tx_route_revision.checked_add(1)else{return};
+    let now=Instant::now();
+    if !e.h3285_raw_recovery.can_begin(now){return}
+    let Some(confirmed)=old.h3285_raw_stall_confirm()else{return};
+    let Some(attempt)=e.h3285_raw_recovery.begin(now)else{return};
+    let role=if e.server_side{"server"}else{"client"};
+    let generation=e.generation;
+    let old_fd=old.tx_readiness_fd();
+    let old_outq=confirmed.outq_bytes.unwrap_or(-1);
+    let old_sndbuf=confirmed.sndbuf_effective_bytes;
+    let prepared=(||->Result<(Arc<ScopedRawIpv4Tx>,ScopedLinuxBudget,wbd_platform::linux_raw_carrier::RawTxSocketReadback),&'static str>{
+        let snapshot=e.owner.observe_linux_normal_off_route_budget(ifname,ifindex,destination)
+            .map_err(|_|"route_observe_failed")?;
+        if snapshot.observed_ifindex!=ifindex||snapshot.observed_interface_mtu!=e.raw_tx_lease_mtu
+            ||snapshot.observed_route_mtu!=Some(route_mtu)||snapshot.frame.record_wire_mtu!=expected_record_cap{return Err("scope_changed")}
+        let fresh=e.flow.open_tx(ifname,ifindex,generation,e.server_side).map_err(|_|"fresh_open_failed")?
+            .with_wire_ledger(old.wire_ledger());
+        if fresh.uses_l4()||!e.flow.tx_matches(&fresh,e.server_side)
+            ||!fresh.h3285_raw_replacement_route(destination,route_mtu){return Err("fresh_scope_mismatch")}
+        if e.server_side{fresh.configure_client_priority(e.qos_priority).map_err(|_|"priority_failed")?;}
+        let readback=fresh.diagnostic_tx_socket().map_err(|_|"fresh_readback_failed")?;
+        if readback.sndbuf_effective_bytes!=old_sndbuf||readback.outq_bytes!=Some(0)
+            ||!readback.poll_writable||readback.poll_error{return Err("fresh_not_empty_writable")}
+        if stop.load(Ordering::Acquire)||old.outstanding()!=0
+            ||old.h3285_raw_stall_confirm()!=Some(confirmed){return Err("old_progress_or_owner_busy")}
+        // Stop fences actual outstanding synchronous borrowed records.
+        // Kernel-copied skb memory is NOT proved delivered by this drain.
+        // Never cancel, reseal, retransmit or credit old kernel copies.
+        old.begin_stop();
+        if old.stop_until(Instant::now()+Duration::from_millis(20))!=StopResult::Drained{return Err("old_fence_pending")}
+        Ok((Arc::new(fresh),snapshot,readback))
+    })();
+    match prepared{
+        Ok((fresh,snapshot,readback))=>{
+            let new_fd=fresh.tx_readiness_fd();
+            fresh.h3285_raw_mark_replacement();
+            e.raw_tx=Some(fresh);
+            e.tx_route_revision=revision;
+            e.tx_route=Some(WorkerRouteBudget{scoped:snapshot,observed_at:Instant::now(),
+                ifindex,destination,revision,route_event_revision:event_revision});
+            e.counters.route_refresh.fetch_add(1,Ordering::Relaxed);
+            e.h3285_raw_recovery.reopened+=1;
+            eprintln!("H3285_RAW_STALL_RECOVERY generation={} role={} attempt={} result=reopened old_fd={} new_fd={} old_outq={} new_outq={} old_sndbuf={} new_sndbuf={} route_mtu={} old_fence=drained",
+                generation,role,attempt,old_fd,new_fd,old_outq,readback.outq_bytes.unwrap_or(-1),old_sndbuf,readback.sndbuf_effective_bytes,route_mtu);
+        },
+        Err(reason)=>eprintln!("H3285_RAW_STALL_RECOVERY generation={} role={} attempt={} result={} old_fd={} new_fd=-1 old_outq={} new_outq=-1 old_sndbuf={} new_sndbuf=-1 route_mtu={}",
+            generation,role,attempt,reason,old_fd,old_outq,old_sndbuf,route_mtu),
+    }
+}
 #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 const M0_TUN_IPV4_MAX:usize=65_535;
 #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
@@ -8720,6 +8818,9 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
         let flow=e.flow;
         let destination=flow.destination(e.server_side);
         let event=flow.route_event(events);
+        if event.healthy{
+            h3285_recover_stalled_raw(e,ifname,ifindex,destination,event.revision,stop);
+        }
         if let Some(cache)=e.tx_route.as_ref(){
             if wbd_platform::linux_route_events::classify(
                 cache.route_event_revision,event.revision,cache.observed_at.elapsed()
@@ -10346,7 +10447,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
     #[cfg(feature="fec2_product_record")]
     let rx_sack_permitted=e.original_sack_permitted;
     #[cfg(feature="fec2_product_record")]
-    let raw_sack_tx=Arc::clone(e.raw_tx.as_ref().expect("original raw tx opened"));
+    let raw_sack_tx=Arc::clone(&cell);
     #[cfg(feature="fec2_product_record")]
     let rx_health_evidence=e.native_health_evidence.as_ref().map(Arc::clone);
     let generation=e.generation;
@@ -12161,6 +12262,12 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
             }
             mtu_slow.report(generation);
             settle_reuse.report();
+            if let Ok(e)=tx_cell.lock(){
+                if e.raw_tx.as_ref().is_some_and(|raw|!raw.uses_l4()){
+                    eprintln!("H3285_RAW_STALL_RECOVERY_STOP generation={} role={} attempts={} reopened={} route_refresh={}",
+                        generation,if tx_server_side{"server"}else{"client"},e.h3285_raw_recovery.attempts,e.h3285_raw_recovery.reopened,e.counters.route_refresh.load(Ordering::Relaxed));
+                }
+            }
             #[cfg(feature="fec2_product_record")]
             eprintln!("H3285_HEALTH_TX_STOP carrier=normal generation={} role={} accepted={} failed={} blocked={}",generation,
                 if tx_server_side{"server"}else{"client"},stats.h3285_health_tx[0].load(Ordering::Relaxed),

@@ -63,7 +63,8 @@
     "docs/devlog/M0/20261214-M0-H2902-OWNER-QUALIFICATION.md",
     "docs/evidence/M0/20261216-H2960-DELIVERY-RESULT.json",
     "docs/devlog/M0/H3285-NATIVE-HEALTH-PROGRESS-CANDIDATE.md",
-    "docs/devlog/M0/H3285-WINDOWS-CLEAN-ABI-CORRECTION.md"
+    "docs/devlog/M0/H3285-WINDOWS-CLEAN-ABI-CORRECTION.md",
+    "docs/devlog/M0/H3285-FINAL-RAW-STALL-HEALTH-QUALIFICATION.md"
   ],
   "verification": [
     {
@@ -107,6 +108,13 @@
       "status": "FAIL",
       "source_sha": "4cf2d1d3e55f898922994fb534f79262e29547f9",
       "evidence": "docs/devlog/M0/H3285-WINDOWS-CLEAN-ABI-CORRECTION.md"
+    },
+    {
+      "platform": "Windows x64 actual WinXDP corrected release",
+      "scope": "95/95 actual ABI resolution zero test probe; Fixed6 weak + Game4 actual110s TCP/short/Health/Stop passed. Actual zero-credit not induced; tested independent native fault oracle.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "628245895acdba15f9af87856b35b434be206618",
+      "evidence": "docs/devlog/M0/H3285-FINAL-RAW-STALL-HEALTH-QUALIFICATION.md"
     }
   ],
   "limitations": [

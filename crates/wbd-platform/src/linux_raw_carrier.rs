@@ -1115,6 +1115,84 @@ fn h3227_wire_prefix_uncertain_and_shared_session(){
     assert_eq!(isolated.snapshot(),[1,999,0,0]);
 }
 
+// Diagnostic only: exceptional native RAW faults (no hot-path timing).
+#[derive(Default)]
+struct H3285AndroidRawFaultDiag {
+    last:Option<Instant>,
+    first_kernel:bool,
+    first_preflight:bool,
+    first_poison:bool,
+}
+impl H3285AndroidRawFaultDiag {
+    fn should_report(&mut self,now:Instant,kernel:bool,poison:bool)->bool{
+        let first=if kernel{!std::mem::replace(&mut self.first_kernel,true)}
+                  else{!std::mem::replace(&mut self.first_preflight,true)};
+        let first_poison=poison&&!std::mem::replace(&mut self.first_poison,true);
+        if first||first_poison||self.last.is_none_or(|at|now.saturating_duration_since(at)>=Duration::from_secs(1)){
+            self.last=Some(now);true
+        }else{false}
+    }
+}
+#[cfg(test)]
+#[test]
+fn h3285_android_raw_diag_first_kernel_preflight_poison_and_rate_limit(){
+    let mut s=H3285AndroidRawFaultDiag::default();let n=Instant::now();
+    assert!(s.should_report(n,true,false));
+    assert!(!s.should_report(n,true,false));
+    assert!(s.should_report(n,false,false));
+    assert!(s.should_report(n,true,true));
+    assert!(!s.should_report(n,false,true));
+    assert!(!s.should_report(n+Duration::from_millis(999),true,true));
+    assert!(s.should_report(n+Duration::from_secs(1),false,true));
+}
+// H3285: a genuine local RAW write-memory stall, not congestion or
+// a received ACK. Require real zero-copy EAGAIN events, identical high
+// kernel outq and non-writability over a bounded sampling interval.
+const H3285_RAW_STALL_SAMPLE:Duration=Duration::from_millis(100);
+const H3285_RAW_STALL_AGE:Duration=Duration::from_secs(2);
+const H3285_RAW_STALL_MIN_SAMPLES:u32=5;
+#[derive(Default)]
+struct H3285RawStall {
+    sampled_at:Option<Instant>,
+    stagnant_since:Option<Instant>,
+    readback:Option<RawTxSocketReadback>,
+    samples:u32,
+}
+fn h3285_raw_stall_queue(s:RawTxSocketReadback)->bool{
+    s.sndbuf_effective_bytes>0&&!s.poll_writable&&!s.poll_error&&
+        s.outq_bytes.is_some_and(|q|i64::from(q)*10>=i64::from(s.sndbuf_effective_bytes)*9)
+}
+impl H3285RawStall{
+    fn observe(&mut self,now:Instant,readback:Option<RawTxSocketReadback>)->bool{
+        self.sampled_at=Some(now);
+        let Some(s)=readback.filter(|s|h3285_raw_stall_queue(*s)) else{
+            self.stagnant_since=None;self.readback=None;self.samples=0;return false
+        };
+        if self.readback==Some(s){self.samples=self.samples.saturating_add(1);}
+        else{self.readback=Some(s);self.stagnant_since=Some(now);self.samples=1;}
+        self.samples>=H3285_RAW_STALL_MIN_SAMPLES&&self.stagnant_since
+            .is_some_and(|at|now.saturating_duration_since(at)>=H3285_RAW_STALL_AGE)
+    }
+}
+#[cfg(test)]
+#[test]
+fn h3285_raw_stall_requires_real_observations_same_high_queue_and_time(){
+    let start=Instant::now();
+    let full=RawTxSocketReadback{sndbuf_effective_bytes:229376,poll_writable:false,poll_error:false,outq_bytes:Some(230528)};
+    let mut s=H3285RawStall::default();
+    for i in 0..20{assert!(!s.observe(start+Duration::from_millis(i*100),Some(full)))}
+    assert!(s.observe(start+Duration::from_secs(2),Some(full)));
+    let changed=RawTxSocketReadback{outq_bytes:Some(230016),..full};
+    assert!(!s.observe(start+Duration::from_millis(2100),Some(changed)));
+    assert!(!s.observe(start+Duration::from_millis(2200),Some(RawTxSocketReadback{outq_bytes:None,..full})));
+    assert!(!s.observe(start+Duration::from_millis(2300),Some(RawTxSocketReadback{poll_writable:true,..full})));
+    assert!(!s.observe(start+Duration::from_millis(2400),Some(RawTxSocketReadback{poll_error:true,..full})));
+    assert!(!s.observe(start+Duration::from_millis(2500),Some(RawTxSocketReadback{outq_bytes:Some(1024),..full})));
+    assert!(!s.observe(start+Duration::from_secs(5),Some(full)));
+    assert!(!s.observe(start+Duration::from_secs(7),Some(full))); // only two actual failure samples
+    s=H3285RawStall::default(); // actual accepted write resets epoch
+    assert!(!s.observe(start+Duration::from_secs(8),Some(full)));
+}
 pub struct ScopedRawIpv4Tx {
     fd:Option<OwnedFd>,
     ifindex:u32,
@@ -1128,6 +1206,12 @@ pub struct ScopedRawIpv4Tx {
     txtime_submitted:AtomicBool,
     game_fault_reported:AtomicBool,
     h3257_android_off_reobserve:bool,
+    h3285_android_raw_fault:Mutex<H3285AndroidRawFaultDiag>,
+    h3285_raw_stall:Mutex<H3285RawStall>,
+    h3285_raw_stall_active:AtomicBool,
+    h3285_raw_stall_ready:AtomicBool,
+    h3285_raw_recovery_copy_pending:AtomicBool,
+    h3285_raw_txtime_configured:AtomicBool,
     xsk_tx:Option<Mutex<XskEndpoint>>,
     raw_ipv6_route:Option<(Ipv6Addr,Ipv6Addr)>,
     wire_ledger:OnceLock<Arc<ScopedWireLedger>>,
@@ -1198,8 +1282,88 @@ impl ScopedRawIpv4Tx {
             fd,ifindex:actual,ifname:ifname.to_owned(),generation,
             mtu:observed.kernel_mtu as usize,budget,stopped:AtomicBool::new(false),
             borrow:BorrowFence::default(),serialize:Mutex::new(()),txtime_submitted:AtomicBool::new(false),game_fault_reported:AtomicBool::new(false),xsk_tx,raw_ipv6_route,wire_ledger:OnceLock::new(),
+            h3285_android_raw_fault:Mutex::new(H3285AndroidRawFaultDiag::default()),
+            h3285_raw_stall:Mutex::new(H3285RawStall::default()),
+            h3285_raw_stall_active:AtomicBool::new(false),
+            h3285_raw_stall_ready:AtomicBool::new(false),
+            h3285_raw_recovery_copy_pending:AtomicBool::new(false),
+            h3285_raw_txtime_configured:AtomicBool::new(false),
             h3257_android_off_reobserve:cfg!(target_os="android")&&route.is_none()&&raw_ipv6_route.is_none()&&std::env::var_os("WBD_H3257_OFF_PARTIAL_REOBSERVE").map_or(true,|v|v==std::ffi::OsStr::new("1"))
         })
+    }
+    // Called only after exceptional preflight/send result. Ordinary packets
+    // do not touch the diagnostic mutex or read a new clock. A permanent
+    // poison is reported once immediately, even after a pressure sample.
+    fn h3285_android_raw_report(&self,kernel:bool,stage:&str,port:u16,
+        reason:std::fmt::Arguments<'_>,submitted:usize,copied:usize,
+        uncertain:Option<usize>,action:&str){
+        if !cfg!(target_os="android")||self.xsk_tx.is_some(){return}
+        let permanently_invalid=self.budget.is_invalid();
+        let Ok(mut diag)=self.h3285_android_raw_fault.lock() else{return};
+        if !diag.should_report(Instant::now(),kernel,permanently_invalid){return}
+        eprintln!("H3285_ANDROID_RAW_TX_FAULT generation={} port={} ifindex={} family={} kernel={} stage={} reason={} submitted={} copied={} uncertain={:?} action={} permanent_invalid={}",
+            self.generation,port,self.ifindex,if self.raw_ipv6_route.is_some(){6}else{4},kernel,stage,reason,submitted,copied,uncertain,action,permanently_invalid);
+    }
+    fn h3285_raw_recovery_eligible(&self)->bool{
+        self.fd.is_some()&&!self.h3285_raw_txtime_configured.load(Ordering::Relaxed)
+            &&!self.txtime_submitted.load(Ordering::Relaxed)
+    }
+    // Existing serialize guard spans the actual send/copy receipt. Successful
+    // healthy batches do not sample clocks or lock the local stall state.
+    fn h3285_raw_actual_result(&self,port:u16,copied:usize,zero_eagain:bool,authenticated_record:bool){
+        if !self.h3285_raw_recovery_eligible(){return}
+        if copied>0{
+            if self.h3285_raw_stall_active.load(Ordering::Relaxed){
+                if let Ok(mut state)=self.h3285_raw_stall.lock(){*state=H3285RawStall::default();}
+                self.h3285_raw_stall_active.store(false,Ordering::Relaxed);
+                self.h3285_raw_stall_ready.store(false,Ordering::Release);
+            }
+            if authenticated_record&&self.h3285_raw_recovery_copy_pending.load(Ordering::Relaxed){
+                self.h3285_raw_recovery_copy_pending.store(false,Ordering::Relaxed);
+                eprintln!("H3285_RAW_STALL_RECOVERY_COPY generation={} port={} fd={} copied={}",self.generation,port,self.raw_fd(),copied);
+            }
+            return
+        }
+        if !zero_eagain{return}
+        let now=Instant::now();
+        let Ok(mut state)=self.h3285_raw_stall.lock()else{return};
+        self.h3285_raw_stall_active.store(true,Ordering::Relaxed);
+        if state.sampled_at.is_some_and(|at|now.saturating_duration_since(at)<H3285_RAW_STALL_SAMPLE){return}
+        let was_ready=self.h3285_raw_stall_ready.load(Ordering::Relaxed);
+        let ready=state.observe(now,self.diagnostic_tx_socket().ok());
+        self.h3285_raw_stall_ready.store(ready,Ordering::Release);
+        if ready&&!was_ready{
+            eprintln!("H3285_RAW_STALL_DETECTED generation={} port={} fd={} samples={} age_ms={} socket={:?}",self.generation,port,self.raw_fd(),state.samples,state.stagnant_since.map_or(0,|at|now.saturating_duration_since(at).as_millis()),state.readback);
+        }
+    }
+    pub fn h3285_raw_stall_ready(&self)->bool{
+        self.h3285_raw_recovery_eligible()&&self.h3285_raw_stall_ready.load(Ordering::Acquire)&&!self.is_stopping()&&!self.budget.is_invalid()
+    }
+    // Owner verifies authenticated route/MTU and a genuine empty fresh FD
+    // before using this final readback. Preparing a replacement never
+    // mutates or reopens a poisoned path. Only the owner retires the old FD.
+    pub fn h3285_raw_stall_confirm(&self)->Option<RawTxSocketReadback>{
+        if !self.h3285_raw_stall_ready(){return None}
+        let _serial=self.serialize.lock().ok()?;
+        if !self.h3285_raw_stall_ready(){return None}
+        let mut state=self.h3285_raw_stall.lock().ok()?;
+        let latest=self.diagnostic_tx_socket().ok();
+        if latest.is_some()&&latest==state.readback&&latest.is_some_and(h3285_raw_stall_queue){latest}
+        else{let _=state.observe(Instant::now(),latest);self.h3285_raw_stall_ready.store(false,Ordering::Release);None}
+    }
+    // Same cold owner, exact original peer and actual kernel PMTU; the
+    // caller independently verifies the authenticated record/MSS budget.
+    pub fn h3285_raw_replacement_route(&self,destination:IpAddr,route_mtu:u32)->bool{
+        if !self.h3285_raw_recovery_eligible()||self.is_stopping(){return false}
+        let got=match destination{
+            IpAddr::V4(ip) if self.raw_ipv6_route.is_none()=>self.budget.send_budget(ip),
+            IpAddr::V6(ip) if self.raw_ipv6_route.is_some_and(|(_,peer)|peer==ip)=>self.budget.send_budget_ipv6(ip),
+            _=>return false,
+        };
+        got.is_ok_and(|mtu|mtu==route_mtu as usize)
+    }
+    pub fn h3285_raw_mark_replacement(&self){
+        if self.h3285_raw_recovery_eligible(){self.h3285_raw_recovery_copy_pending.store(true,Ordering::Relaxed);}
     }
     /// Actual per-owner L4 egress; no process-level MAC/peer configuration.
     pub fn open_l4(ifname:&str,ifindex:u32,generation:u32,source:Ipv4Addr,peer:Ipv4Addr)
@@ -1301,7 +1465,7 @@ impl ScopedRawIpv4Tx {
         if self.uses_l4(){return Err(RawTxError::UnsupportedOptions)}
         let opt=RawTxtime{clockid:1,flags:0};
         let rc=unsafe{setsockopt(self.raw_fd(),SOL_SOCKET,SO_TXTIME,(&opt as *const RawTxtime).cast(),8)};
-        if rc==0{Ok(())}else{Err(RawTxError::Kernel(errno()))}
+        if rc==0{self.h3285_raw_txtime_configured.store(true,Ordering::Relaxed);Ok(())}else{Err(RawTxError::Kernel(errno()))}
     }
     pub fn txtime_clock()->(Instant,u64){
         let at=Instant::now();let mut t=RawTimespec{sec:0,nsec:0};
@@ -1438,10 +1602,13 @@ impl ScopedRawIpv4Tx {
                 }
                 if recover{self.budget.require_same_scope_reobservation()}else{self.budget.invalidate()}
             }
+            self.h3285_raw_actual_result(tuple.src_port,0,e==11,true);
+            self.h3285_android_raw_report(true,"send-one",tuple.src_port,format_args!("errno={}",e),1,0,(e==4).then_some(0),if game&&matches!(e,100|101|113){"reobserve"}else if matches!(e,90|19|100|101|113){"invalidate"}else{"none"});
             return Err(RawTxError::Kernel(e))
         }
         self.note_wire_one(packet.len(),n as usize);
-        if n as usize!=packet.len(){self.budget.invalidate();return Err(RawTxError::ShortSend)}
+        if n as usize!=packet.len(){self.h3285_raw_actual_result(tuple.src_port,0,false,true);self.budget.invalidate();self.h3285_android_raw_report(true,"send-one",tuple.src_port,format_args!("short={}/{}",n,packet.len()),1,0,Some(0),"invalidate");return Err(RawTxError::ShortSend)}
+        self.h3285_raw_actual_result(tuple.src_port,1,false,true);
         Ok(n as usize)
     }
 }
@@ -2229,9 +2396,10 @@ impl ScopedRawIpv4Tx {
         };
         let mtu=match self.budget.send_budget(dest){
             Ok(m)=>m,
-            Err(BudgetError::Unavailable)=>
-                return raw_batch_failure(0,RawTxError::RouteUnavailable),
-            Err(_)=>return raw_batch_failure(0,RawTxError::RouteStale)
+            Err(err)=>{
+                self.h3285_android_raw_report(false,"batch-budget",tuple.src_port,format_args!("{:?}",err),limit,0,None,"none");
+                return raw_batch_failure(0,if err==BudgetError::Unavailable{RawTxError::RouteUnavailable}else{RawTxError::RouteStale})
+            }
         };
         stage.finish(limit);
         let stage=driver_probe::Scope::new(driver_probe::Stage::Header,limit);
@@ -2243,9 +2411,10 @@ impl ScopedRawIpv4Tx {
             sizes[i]=match ipv4_tcp::build_scatter_header(
                 tuple,presentations[i],&records[i],None,mtu,&mut headers[i]){
                 Ok(n)=>n,
-                Err(ipv4_tcp::PacketError::MtuExceeded{..})=>
-                    return raw_batch_failure(0,RawTxError::PacketExceedsBudget),
-                Err(_)=>return raw_batch_failure(0,RawTxError::InvalidPacket)
+                Err(err)=>{
+                    self.h3285_android_raw_report(false,"batch-header",tuple.src_port,format_args!("{:?}",err),limit,0,None,"none");
+                    return raw_batch_failure(0,if matches!(err,ipv4_tcp::PacketError::MtuExceeded{..}){RawTxError::PacketExceedsBudget}else{RawTxError::InvalidPacket})
+                }
             };
         }
         stage.finish(limit);
@@ -2261,6 +2430,10 @@ impl ScopedRawIpv4Tx {
             stage.finish(out.outcome.accepted_prefix);out
         };
         self.note_wire_batch(records,&sizes,limit,&result.outcome);
+        if self.xsk_tx.is_none()&&txtimes.is_none(){
+            self.h3285_raw_actual_result(tuple.src_port,result.outcome.accepted_prefix,
+                result.signal==KernelSendSignal::Backpressure&&result.outcome.accepted_prefix==0&&result.outcome.uncertain_index.is_none(),true);
+        }
         if txtimes.is_some()&&result.outcome.accepted_prefix>0{self.txtime_submitted.store(true,Ordering::Release);}
         self.finish_scoped_batch(generation,tuple,limit,game,fec,&result);
         result
@@ -2274,6 +2447,9 @@ impl ScopedRawIpv4Tx {
                 eprintln!("WBD_GAME_RAW_FIRST_KERNEL_FAULT generation={} port={} kind=batch signal={:?} submitted={} copied={} uncertain={:?} reobserve={}",generation,tuple.src_port,result.signal,limit,result.outcome.accepted_prefix,result.outcome.uncertain_index,recover);
             }
             if recover{self.budget.require_same_scope_reobservation()}else{self.budget.invalidate()}
+            self.h3285_android_raw_report(true,"batch-syscall",tuple.src_port,format_args!("{:?}",result.signal),limit,result.outcome.accepted_prefix,result.outcome.uncertain_index,if recover{"reobserve"}else{"invalidate"});
+        }else if result.signal!=KernelSendSignal::None{
+            self.h3285_android_raw_report(true,"batch-syscall",tuple.src_port,format_args!("{:?}",result.signal),limit,result.outcome.accepted_prefix,result.outcome.uncertain_index,"none");
         }
     }
 
@@ -2430,6 +2606,9 @@ impl ScopedRawIpv4Tx {
         if n<0{let e=errno();if e==4{if let Some(l)=self.wire_ledger.get(){l.uncertain(packet.len());}}return Err(RawTxError::Kernel(e))}
         self.note_wire_one(packet.len(),n as usize);
         if n as usize!=packet.len(){return Err(RawTxError::ShortSend)}
+        // A real cosmetic copy also demonstrates that this RAW FD can
+        // still enqueue; failed cosmetics never create a stall episode.
+        self.h3285_raw_actual_result(tuple.src_port,1,false,false);
         Ok(n as usize)
     }
 }
@@ -2581,11 +2760,17 @@ impl ScopedRawIpv4Tx {
         if limit==0{return KernelSendReport{outcome:TxBatchOutcome::copied_all(0),signal:KernelSendSignal::None}}
         let dest=Ipv6Addr::from(*tuple.dst_ip);
         if !self.ipv6_route_matches(Ipv6Addr::from(*tuple.src_ip),dest){return raw_batch_failure(0,RawTxError::InvalidScope)}
-        let mtu=match self.budget.send_budget_ipv6(dest){Ok(m)=>m,Err(BudgetError::Unavailable)=>return raw_batch_failure(0,RawTxError::RouteUnavailable),Err(_)=>return raw_batch_failure(0,RawTxError::RouteStale)};
+        let mtu=match self.budget.send_budget_ipv6(dest){Ok(m)=>m,Err(err)=>{
+            self.h3285_android_raw_report(false,"batch-budget",tuple.src_port,format_args!("{:?}",err),limit,0,None,"none");
+            return raw_batch_failure(0,if err==BudgetError::Unavailable{RawTxError::RouteUnavailable}else{RawTxError::RouteStale})
+        }};
         let mut headers=[[0u8;80];MAX_READY_RAW];let mut sizes=[0usize;MAX_READY_RAW];
         for i in 0..limit{
             sizes[i]=match ipv6_tcp::build_scatter_header(tuple,presentations[i],&records[i],None,mtu,&mut headers[i]){
-                Ok(n)=>n,Err(ipv6_tcp::PacketError::MtuExceeded{..})=>return raw_batch_failure(0,RawTxError::PacketExceedsBudget),Err(_)=>return raw_batch_failure(0,RawTxError::InvalidPacket),
+                Ok(n)=>n,Err(err)=>{
+                    self.h3285_android_raw_report(false,"batch-header",tuple.src_port,format_args!("{:?}",err),limit,0,None,"none");
+                    return raw_batch_failure(0,if matches!(err,ipv6_tcp::PacketError::MtuExceeded{..}){RawTxError::PacketExceedsBudget}else{RawTxError::InvalidPacket})
+                },
             };
         }
         let result=if let Some(xsk)=&self.xsk_tx{
@@ -2595,8 +2780,16 @@ impl ScopedRawIpv4Tx {
             linux_batch::submit_scatter_fd(self.raw_fd(),target,&headers,&sizes,records,None)
         };
         self.note_wire_batch(records,&sizes,limit,&result.outcome);
+        if self.xsk_tx.is_none(){
+            self.h3285_raw_actual_result(tuple.src_port,result.outcome.accepted_prefix,
+                result.signal==KernelSendSignal::Backpressure&&result.outcome.accepted_prefix==0&&result.outcome.uncertain_index.is_none(),true);
+        }
         if result.signal.invalidates_path(){
-            if result.signal==KernelSendSignal::RouteUnavailable{self.budget.require_same_scope_reobservation()}else{self.budget.invalidate()}
+            let recover=result.signal==KernelSendSignal::RouteUnavailable;
+            if recover{self.budget.require_same_scope_reobservation()}else{self.budget.invalidate()}
+            self.h3285_android_raw_report(true,"batch-syscall",tuple.src_port,format_args!("{:?}",result.signal),limit,result.outcome.accepted_prefix,result.outcome.uncertain_index,if recover{"reobserve"}else{"invalidate"});
+        }else if result.signal!=KernelSendSignal::None{
+            self.h3285_android_raw_report(true,"batch-syscall",tuple.src_port,format_args!("{:?}",result.signal),limit,result.outcome.accepted_prefix,result.outcome.uncertain_index,"none");
         }
         result
     }
@@ -2624,10 +2817,12 @@ impl ScopedRawIpv4Tx {
             if e==4{if let Some(l)=self.wire_ledger.get(){l.uncertain(packet.len());}}
             if matches!(e,100|101|113){self.budget.require_same_scope_reobservation()}
             else if matches!(e,90|19){self.budget.invalidate()}
+            self.h3285_android_raw_report(true,"ack-ipv6",tuple.src_port,format_args!("errno={}",e),1,0,(e==4).then_some(0),if matches!(e,100|101|113){"reobserve"}else if matches!(e,90|19){"invalidate"}else{"none"});
             return Err(RawTxError::Kernel(e))
         }
         self.note_wire_one(packet.len(),n as usize);
-        if n as usize!=packet.len(){self.budget.invalidate();return Err(RawTxError::ShortSend)}
+        if n as usize!=packet.len(){self.budget.invalidate();self.h3285_android_raw_report(true,"ack-ipv6",tuple.src_port,format_args!("short={}/{}",n,packet.len()),1,0,Some(0),"invalidate");return Err(RawTxError::ShortSend)}
+        self.h3285_raw_actual_result(tuple.src_port,1,false,false);
         Ok(n as usize)
     }
 }

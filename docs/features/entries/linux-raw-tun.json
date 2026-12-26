@@ -16,7 +16,7 @@
     "--tun-fq-maxrate-mbps": "0 (H2586/H2587 frozen selected profile; 600 explicit comparison)",
     "IPv6": "在owned Linux V4 TUN禁用",
     "--tun-txqlen-packets": "2048（只对本进程原始 Go 新建 Linux V4 TUN 生效；显式 500 回退）",
-    "native carrier": "H2963 routed L4 AF_XDP TX; kernel automatic zero-copy when supported, COPY otherwise; actual XDP_OPTIONS readback. No RAW fallback.; H3285 true-credit due control turn, FEC/data unchanged otherwise; clean release without test-only probe ABI.",
+    "native carrier": "H2963 routed L4 AF_XDP TX; kernel automatic zero-copy when supported, COPY otherwise; actual XDP_OPTIONS readback. No RAW fallback.; H3285 true-credit due control turn, FEC/data unchanged otherwise; clean release without test-only probe ABI.; H3285 bounded genuine stalled Normal RAW recovery, never reset L4 ring",
     "local TUN offload": "Linux client ready-only GSO to kernel default ON; kernel-to-Rust GSO explicitly disabled (existing ABI); no change."
   },
   "usage": {
@@ -46,7 +46,8 @@
     "docs/devlog/M0/20261214-M0-H2891-PARALLEL-QUALIFICATION.md",
     "docs/evidence/M0/20261216-H2960-DELIVERY-RESULT.json",
     "docs/evidence/M0/20261216-H2958-FROZEN-PRACTICAL-RESULT.json",
-    "docs/devlog/M0/H3285-NATIVE-HEALTH-PROGRESS-CANDIDATE.md"
+    "docs/devlog/M0/H3285-NATIVE-HEALTH-PROGRESS-CANDIDATE.md",
+    "docs/devlog/M0/H3285-FINAL-RAW-STALL-HEALTH-QUALIFICATION.md"
   ],
   "verification": [
     {
@@ -76,6 +77,13 @@
       "status": "NOT_RUN",
       "source_sha": null,
       "evidence": "docs/devlog/M0/H3285-NATIVE-HEALTH-PROGRESS-CANDIDATE.md"
+    },
+    {
+      "platform": "Linux x64/ARM64 native",
+      "scope": "H3285 actual four 110s candidate legs source4cf2 (L4), exact bulk, short and real health; old weak baseline timeout retained. RAW recovery does not apply to production L4.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "4cf2d1d3e55f898922994fb534f79262e29547f9",
+      "evidence": "docs/devlog/M0/H3285-FINAL-RAW-STALL-HEALTH-QUALIFICATION.md"
     }
   ],
   "limitations": [
