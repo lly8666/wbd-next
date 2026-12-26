@@ -986,7 +986,7 @@ mod ready_refresh_tests{
             p[10..12].copy_from_slice(&(!(s as u16)).to_be_bytes());p
         }
         let own=[10,66,0,2];let peer=[10,67,0,3];
-        let mut o=NativeTcpOwner::new(true,1300,1300,Wake::new().unwrap()).unwrap();
+        let mut o=Owner::new(true,1300,1300,Wake::new().unwrap()).unwrap();
         let good=tail(own,peer);
         assert!(o.middle(&good).is_err());
         o.private_peer=PrivatePeerTcp::new(own.into(),true);
