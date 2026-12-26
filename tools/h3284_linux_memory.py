@@ -334,6 +334,7 @@ def runner(root,out,product,built,mode,condition,variant):
             r["cycles"].append(rr);mark(f"idle-{i}-start");time.sleep(FINAL_IDLE_S if i==3 else IDLE_S);mark(f"idle-{i}-end")
         r["post_idle_warmup_ping"]=ping_now("post-idle-first-ping")
         r["post_idle_short"]=short_window("post-idle",lease)
+        time.sleep(2) # allow final small FEC block to age without changing main idle observation
         mark("client-pre-stop");r["stop"]["client"]=stop("client");mark("remote-idle-start")
         end=time.monotonic()+RETIRE_S
         while time.monotonic()<end:
@@ -363,6 +364,7 @@ def runner(root,out,product,built,mode,condition,variant):
         ox,ax=[json.loads(next(l[len("APP_RESULT "):] for l in log(k).splitlines() if l.startswith("APP_RESULT "))) for k in ("origin-rejoin","app-rejoin")]
         r["rejoin_exact"]=all(a["bytes"]==b["bytes"] and a["sha256"]==b["sha256"] and a["end"]==b["end"]=="eof" and not a["errors"] and not b["errors"] for a,b in zip(ox["flows"],ax["flows"])) and oo.returncode==aa.returncode==0
         r["rejoin_udp"]={"up":dict(offered=ax["udp"]["offered"],received=ox["udp"]["received"]),"down":dict(offered=ox["udp"]["offered"],received=ax["udp"]["received"])}
+        time.sleep(2)
         r["stop"]["client-rejoin"]=stop("client-rejoin")
         r["phase"]="complete"
     except Exception as e:
@@ -380,7 +382,7 @@ def runner(root,out,product,built,mode,condition,variant):
         for t in log_threads:t.join(timeout=3)
         secret.cleanup()
         r["reclaim_events"]={role:[json.loads(l) for l in read(out/(role+"-events.jsonl")).splitlines() if "H3284_MEMORY_RECLAIM " in json.loads(l).get("line","")] for role in ("server","client","client-rejoin")}
-        r["native_receipts"]={role:[l for l in log(role).splitlines() if any(k in l for k in ("WORK_CREDIT_STOP","M1_POOL","SOURCE_STOP","IP_MTU_STOP","FEC2_READBACK","FEC_EFFECTIVE","FEC_APPLIED","FEC_COUNTERS","FIXED_REPAIR_STOP","STOP_DRAINED","H3281_LEASE_ROUTE","H3271_MIDDLE_ADMISSION_STOP","M4_COPY_ABANDON","WBD_M0_TCP_OWNER","WBD_M0_TCP_INFO","WBD_M0_TCP_M4_CLOCK","WBD_M0_TCP_PUBLISH","WBD_M0_TCP_INGRESS_SERVICE_STOP"))] for role in ("server","client")}
+        r["native_receipts"]={role:[l for l in log(role).splitlines() if any(k in l for k in ("WORK_CREDIT_STOP","M1_POOL","SOURCE_STOP","IP_MTU_STOP","FEC2_READBACK","FEC_EFFECTIVE","FEC_APPLIED","FEC_COUNTERS","FIXED_REPAIR_STOP","STOP_DRAINED","H3281_LEASE_ROUTE","H3271_MIDDLE_ADMISSION_STOP","M4_COPY_ABANDON","WBD_M0_TCP_OWNER","WBD_M0_TCP_INFO","WBD_M0_TCP_M4_CLOCK","WBD_M0_TCP_PUBLISH","WBD_M0_TCP_INGRESS_SERVICE_STOP","H3284_FEC_IDLE_STOP"))] for role in ("server","client")}
         stage_counts={};same_pid=True
         for line in read(out/"samples.jsonl").splitlines():
             sample=json.loads(line)
@@ -388,10 +390,47 @@ def runner(root,out,product,built,mode,condition,variant):
                 if not p or not p.get("smaps",{}).get("Rss") or not p.get("smaps",{}).get("Pss"):continue
                 key=sample["phase"]+":"+role;stage_counts[key]=stage_counts.get(key,0)+1
                 if role in r.get("starttimes",{}) and p["stat"]["starttime"]!=r["starttimes"][role]:same_pid=False
+        raw_samples=[json.loads(l) for l in read(out/"samples.jsonl").splitlines()]
+        def rss_med(rows):
+            if not rows:return None
+            return {k:round(stat.median(p["smaps"].get(k,0) for p in rows)/1024,3) for k in ("Rss","Pss","Anonymous")}
+        r["reclaim_analysis"]={}
+        for role in ("server","client"):
+            events=r["reclaim_events"][role]
+            analysis=[]
+            for e in events:
+                t=e["monotonic_ns"];before=[];after=[]
+                for q in raw_samples:
+                    p=q.get("process",{}).get(role)
+                    if p and p.get("smaps",{}).get("Rss"):
+                        if t-6_000_000_000<=q["monotonic_ns"]<=t-850_000_000:before.append(p)
+                        if t+850_000_000<=q["monotonic_ns"]<=t+6_000_000_000:after.append(p)
+                x,y=rss_med(before),rss_med(after)
+                fields=dict(re.findall(r"([a-zA-Z_][a-zA-Z_0-9]*)=([^\s]+)",e["line"]))
+                delta={k:round(x[k]-y[k],3) for k in x} if x and y else None
+                analysis.append(dict(event=e,fields=fields,independent_before=x,independent_after=y,independent_drop_mib=delta,before_samples=len(before),after_samples=len(after)))
+            load_anon=[p["smaps"].get("Anonymous",0)/1024 for q in raw_samples if q.get("phase","").startswith("load-") and (p:=q.get("process",{}).get(role)) and p.get("smaps")]
+            idle_starts={x["phase"]:x["monotonic_ns"] for x in r["stage_markers"] if re.fullmatch(r"idle-[123]-start",x["phase"])}
+            eligible_anon=[p["smaps"].get("Anonymous",0)/1024 for q in raw_samples if q.get("phase") in idle_starts and q["monotonic_ns"]>=idle_starts[q["phase"]]+25_000_000_000 and (p:=q.get("process",{}).get(role)) and p.get("smaps")]
+            peak_anon=max(load_anon) if load_anon else None;eligible_peak=max(eligible_anon) if eligible_anon else None
+            physical=[a for a in analysis if a["independent_drop_mib"] and min(a["independent_drop_mib"]["Rss"],a["independent_drop_mib"]["Pss"])>=16 and a["event"]["phase"].startswith("idle-")]
+            if variant=="baseline":status="baseline_observe"
+            elif condition=="weak" and peak_anon is not None and peak_anon>=32:status="physically_reclaimed" if physical else "weak_highwater_no_measured_16mib_reclaim"
+            elif analysis:status="reclaim_observed"
+            elif eligible_peak is not None and eligible_peak<32:status="no_action_below_idle_threshold"
+            else:status="threshold_eligible_no_reclaim_review"
+            r["reclaim_analysis"][role]=dict(events=analysis,load_anon_peak_mib=peak_anon,eligible_idle_anon_peak_mib=eligible_peak,status=status)
+        r["fec_idle_rows"]={role:[dict(line=l,fields=dict(re.findall(r"([a-zA-Z_][a-zA-Z_0-9]*)=([^\s]+)",l))) for l in log(role).splitlines() if "H3284_FEC_IDLE_STOP " in l] for role in ("server","client","client-rejoin")}
+        cold=[q["process"]["server"] for q in raw_samples if q.get("phase")=="server-cold" and q.get("process",{}).get("server")][-5:]
+        remote=[q["process"]["server"] for q in raw_samples if q.get("phase") in ("remote-retire-observed","remote-idle-start") and q.get("process",{}).get("server")][-5:]
+        r["server_remote_cold_comparison"]=dict(cold=rss_med(cold),remote=rss_med(remote),delta_mib={k:round(rss_med(remote)[k]-rss_med(cold)[k],3) for k in rss_med(cold)} if cold and remote else None)
+        r["memory_qualification"]=variant=="baseline" or all(q["status"] in ("physically_reclaimed","reclaim_observed","no_action_below_idle_threshold") for q in r["reclaim_analysis"].values())
+        r["fec_idle_qualification"]=variant=="baseline" or mode not in ("fixed","game4-fec") or all(any(int(x["fields"].get("retired_blocks",0))>0 and int(x["fields"].get("reclaimed_bytes",0))>0 for x in r["fec_idle_rows"][role]) for role in ("server","client"))
         r["sample_counts"]=stage_counts
         r["sample_qualification"]=same_pid and stage_counts.get("server-cold:server",0)>=5 and all(stage_counts.get("connected-idle:"+role,0)>=12 for role in ("server","client")) and all(stage_counts.get(f"load-{i}-start:"+role,0)>=20 and stage_counts.get(f"idle-{i}-start:"+role,0)>=30 for i in range(1,4) for role in ("server","client")) and all(stage_counts.get("idle-3-start:"+role,0)>=100 for role in ("server","client")) and sum(stage_counts.get(k+":server",0) for k in ("remote-idle-start","remote-retire-observed"))>=90
         r["tcp_native_copy_witness"]={role:any(int(n)>0 for l in r["native_receipts"][role] for n in re.findall(r"WBD_M0_TCP_M4_CLOCK (?:carrier=game )?copied=(\d+)",l)) for role in ("server","client")}
-        r["qualification"]=r["sample_qualification"] and all(r["tcp_native_copy_witness"].values()) and len(r["tun_removed"])==2 and len(r["ns_cleanup"])==4 and r.get("phase")=="complete" and not r["errors"] and len(r["cycles"])==3 and all(all(f["exact"] for f in q["flows"]) and all(u["offer_qualified"] for u in q["udp"].values()) and q["app_returncodes"]==[0,0] for q in r["cycles"]) and r.get("server_same_pid_after") and not r.get("remote_route_after") and r.get("rejoin_exact") and r.get("post_idle_short",{}).get("exact")==8 and r.get("rejoin_short",{}).get("exact")==8 and all(v["received"]>0 for v in r.get("rejoin_udp",{}).values()) and (r.get("cold_warmup_ping",{}).get("received") or 0)>0 and (r.get("post_idle_warmup_ping",{}).get("received") or 0)>0 and (r.get("rejoin_ping",{}).get("received") or 0)>0 and all(v==0 for v in r["stop"].values()) and all(r["tun_removed"].values()) and all(r["ns_cleanup"].values())
+        r["business_qualification"]=r["sample_qualification"] and all(r["tcp_native_copy_witness"].values()) and len(r["tun_removed"])==2 and len(r["ns_cleanup"])==4 and r.get("phase")=="complete" and not r["errors"] and len(r["cycles"])==3 and all(all(f["exact"] for f in q["flows"]) and all(u["offer_qualified"] for u in q["udp"].values()) and q["app_returncodes"]==[0,0] for q in r["cycles"]) and r.get("server_same_pid_after") and not r.get("remote_route_after") and r.get("rejoin_exact") and r.get("post_idle_short",{}).get("exact")==8 and r.get("rejoin_short",{}).get("exact")==8 and all(v["received"]>0 for v in r.get("rejoin_udp",{}).values()) and (r.get("cold_warmup_ping",{}).get("received") or 0)>0 and (r.get("post_idle_warmup_ping",{}).get("received") or 0)>0 and (r.get("rejoin_ping",{}).get("received") or 0)>0 and all(v==0 for v in r["stop"].values()) and all(r["tun_removed"].values()) and all(r["ns_cleanup"].values())
+        r["qualification"]=r["business_qualification"] and r["memory_qualification"] and r["fec_idle_qualification"]
         save(out/"receipt.json",r)
         print("H3284_RESULT",json.dumps({k:v for k,v in r.items() if k not in ("native_receipts","topology")}),flush=True)
     return 0 if r["qualification"] else 1
