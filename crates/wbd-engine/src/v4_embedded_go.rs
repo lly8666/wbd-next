@@ -6399,6 +6399,67 @@ mod stage_probe {
     }
 }
 
+// H3250 local CPU/queue pressure experiment. No external rate/RTT/BBR
+// estimator and no additional queue, timer or control-packet admission gate.
+#[derive(Default)]
+struct LocalPressureRelay{
+    active:bool,high_run:u8,last_copy:Option<u64>,outstanding:usize,
+    activations:u64,releases:u64,active_turns:u64,grants:u64,zero_debt_wait:u64,
+    granted_bytes:u64,used_bytes:u64,peak_local:usize,peak_total:usize,peak_old_output:usize,
+}
+impl LocalPressureRelay{
+    fn settle(&mut self,remaining:Option<usize>){
+        if let Some(n)=remaining{self.used_bytes=self.used_bytes.saturating_add(self.outstanding.saturating_sub(n) as u64);}
+        self.outstanding=0;
+    }
+    fn turn(&mut self,local:usize,total:usize,debt:usize,copied:u64,remaining:Option<usize>,quantum:usize)->Option<usize>{
+        self.settle(remaining);
+        let progress=self.last_copy.is_some_and(|old|copied>old);
+        self.last_copy=Some(copied);
+        self.peak_local=self.peak_local.max(local);self.peak_total=self.peak_total.max(total);self.peak_old_output=self.peak_old_output.max(debt);
+        // Persistent Local ingress only. A high old-output debt plus 1/4
+        // original mailbox is enough; half-full Local itself is genuine
+        // pressure even if the old output was fully copied last turn.
+        let high=local>=512||local>=256&&debt>=16;
+        self.high_run=if high{self.high_run.saturating_add(1)}else{0};
+        if self.active&&local<=64{self.active=false;self.high_run=0;self.releases+=1;}
+        if !self.active&&self.high_run>=2{self.active=true;self.activations+=1;}
+        if !self.active{return None}
+        self.active_turns+=1;
+        // Fresh non-accumulating per-owner-turn grant. Do not self-lock on
+        // a middle inflight/readable gauge: an empty OLD output debt always
+        // receives positive credit; if debt remains, actual M4 progress
+        // authorizes the next grant. Existing due/repair/control untouched.
+        let credit=if debt==0||progress{
+            self.grants+=1;self.granted_bytes=self.granted_bytes.saturating_add(quantum as u64);quantum
+        }else{self.zero_debt_wait+=1;0};
+        self.outstanding=credit;Some(credit)
+    }
+    fn clear(&mut self,remaining:Option<usize>){
+        self.settle(remaining);if self.active{self.releases+=1;}self.active=false;self.high_run=0;self.last_copy=None;
+    }
+    fn report(&self){
+        eprintln!("H3250_LOCAL_PRESSURE_STOP activations={} releases={} active_turns={} grants={} zero_debt_wait={} granted_bytes={} used_bytes={} peak_local={} peak_total={} peak_old_output={} outstanding={}",
+            self.activations,self.releases,self.active_turns,self.grants,self.zero_debt_wait,self.granted_bytes,self.used_bytes,self.peak_local,self.peak_total,self.peak_old_output,self.outstanding);
+    }
+}
+#[cfg(test)]
+#[test]
+fn h3250_local_pressure_hysteresis_actual_progress_no_self_lock(){
+    let mut g=LocalPressureRelay::default();
+    let q=24000;
+    assert_eq!(g.turn(260,800,16,0,None,q),None);
+    assert_eq!(g.turn(260,800,16,1,None,q),Some(q));
+    assert_eq!(g.turn(300,900,16,1,Some(q-200),q),Some(0));
+    assert_eq!(g.turn(300,900,0,1,Some(0),q),Some(q));
+    assert_eq!(g.turn(200,700,12,2,Some(q-400),q),Some(q));
+    assert_eq!(g.turn(64,300,20,2,Some(q),q),None);
+    assert_eq!((g.activations,g.releases,g.used_bytes,g.outstanding),(1,1,600,0));
+    assert_eq!(g.turn(512,1056,0,2,None,q),None);
+    assert_eq!(g.turn(512,1056,0,2,None,q),Some(q));
+    g.clear(Some(q-100));assert!(!g.active);assert_eq!(g.used_bytes,700);
+}
+
 // Bounded M1 arena return servicing inside one authenticated DATA turn.
 // Only Stop/report/quiescence/control paths may drain every outstanding item;
 // an arbitrarily long backlog must not monopolize the per-session TX/RX lock.
@@ -10107,6 +10168,9 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
     #[cfg(not(feature="fec2_product_record"))]
     let relay_fixed=Some(false);
     let relay_config=if e.server_side{None}else{crate::v4_uplink_wire_budget::linux_relay_configured_rate().zip(relay_fixed).and_then(|(rate,fixed)|native_tcp_logical.as_ref().and_then(|l|l.wire_ledger.clone()).map(|ledger|(rate,fixed,ledger)))};
+    let pressure_requested=std::env::var_os("WBD_H3250_LOCAL_PRESSURE").as_deref()==Some(std::ffi::OsStr::new("1"));
+    let pressure_enabled=pressure_requested&&!e.server_side&&native_tcp_logical.is_some()&&crate::v4_uplink_wire_budget::linux_relay_configured_rate().is_none()&&
+        !["WBD_H3239_LOCAL_RELAY_READY","WBD_H3207_A4_CLIENT","WBD_M0_H2836_SPLIT","WBD_M0_ARCH_L3"].iter().any(|key|std::env::var_os(key).as_deref()==Some(std::ffi::OsStr::new("1")));
     let tx_cpu=e.shared_tun.as_ref().and_then(|sh|sh.tx_cpu.clone());
     let Ok(tx)=thread::Builder::new().name("wbd-original-m4-tx".into())
         .spawn(move||{
@@ -10118,6 +10182,10 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
             }else{None};
             if split.is_none(){if let Some(role)=split_role.as_ref(){role.release_helper();}}
             let split_started=split.is_some();
+            let mut pressure_gate=(pressure_enabled&&split.is_none()).then(LocalPressureRelay::default);
+            let pressure_quantum=24usize*usize::from(native_tcp_mtu.saturating_sub(52).max(64));
+            if pressure_gate.is_some(){eprintln!("H3250_LOCAL_PRESSURE_START role=client high=256 emergency=512 low=64 quantum={}",pressure_quantum);}
+            else if pressure_requested&&!tx_server_side{eprintln!("H3250_LOCAL_PRESSURE_EXCLUDED role=client");}
             let mut split_revoked=false;
             let mut split_work=0usize;
             let mut split_inputs=0usize;
@@ -10314,7 +10382,8 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                             }
                         }
                     }else{
-                        if let Some(owner)=native_tcp_owner.take(){
+                        if let Some(mut owner)=native_tcp_owner.take(){
+                        if let Some(gate)=pressure_gate.as_mut(){gate.clear(owner.local_pressure_credit());let _=owner.set_local_pressure_credit(None);}
                         h3197_cache.clear();
                         // Only unsealed local M1 loans are carried over; frozen
                         // records/FEC/repair remain with the retiring carrier.
@@ -10367,6 +10436,13 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                 }
                 if let Some(owner)=native_tcp_owner.as_mut(){
                     owner.refresh_linux_relay_gate();
+                    if let Some(gate)=pressure_gate.as_mut(){
+                        if let Some((local,total))=ingress_recv.as_ref().and_then(|rx|rx.local_pressure_depth()){
+                            let old_output=tcp_out.len()+tx_pending.len()+jumbo_queue.len()+usize::from(active_jumbo.is_some());
+                            let credit=gate.turn(local,total,old_output,stats.tx.load(Ordering::Relaxed),owner.local_pressure_credit(),pressure_quantum);
+                            let _=owner.set_local_pressure_credit(credit);
+                        }else{gate.clear(owner.local_pressure_credit());let _=owner.set_local_pressure_credit(None);}
+                    }
                     if tcp_out.is_empty()&&!native_ingress_first{
                         match {
                             let stage=stage_probe::Scope::new(stage_probe::Stage::Service,0);
@@ -11529,7 +11605,8 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
             if h3192_fence{eprintln!("H3192_FRONT_CLASS inventory_clear={} inventory_partial={} inventory_all_blocked={} eligible_clear={} eligible_partial={} launched_clear={} launched_partial={} fallback_clear={} fallback_partial={}",h3192_front_classes[0],h3192_front_classes[1],h3192_front_classes[2],h3192_front_classes[3],h3192_front_classes[4],h3192_front_classes[5],h3192_front_classes[6],h3192_front_classes[7],h3192_front_classes[8]);}
             if h3187_child{eprintln!("H3187_GATES checked={} flags_or_helper={} no_m1_or_jumbo={} child_state={} queued_unknown={} staged_unknown={} eligible={} launched={} sync_fallback={}",h3187_gates[0],h3187_gates[1],h3187_gates[2],h3187_gates[3],h3187_gates[4],h3187_gates[5],h3187_gates[6],h3187_gates[7],h3187_gates[8]);}
             if let Some(logical)=&native_tcp_logical{
-                if let Some(owner)=native_tcp_owner.take(){
+                if let Some(mut owner)=native_tcp_owner.take(){
+                    if let Some(gate)=pressure_gate.as_mut(){gate.clear(owner.local_pressure_credit());let _=owner.set_local_pressure_credit(None);}
                     if h3171_failed||owner.parallel_poisoned()||logical.failed(){
                         logical.abort();
                         eprintln!("H3171_ACK_OWNER_ABORT generation={} no_logical_handoff=1",generation);
@@ -11550,6 +11627,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                     }
                 }
             }
+            if let Some(gate)=pressure_gate.as_ref(){gate.report();}
             settle_reuse.report();
             stage_probe::report(if tx_server_side{"server"}else{"client"},generation,"tx","stop",owner_thread_cpu_ns().saturating_sub(cpu_origin));
             wbd_platform::linux_raw_carrier::report_driver_profile(if tx_server_side{"server"}else{"client"},generation,"stop",owner_thread_cpu_ns().saturating_sub(cpu_origin));
