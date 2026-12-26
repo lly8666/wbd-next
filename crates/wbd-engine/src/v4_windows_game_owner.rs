@@ -421,6 +421,15 @@ pub(super) fn native_game_wait_deadline(group:&WinGameGroup)->(u64,Option<u64>){
     (now.0,next)
 }
 #[cfg(feature="fec2_product_record")]
+pub(super) fn native_game_rx_idle_due(group:&WinGameGroup)->Result<Option<u64>,i32>{
+    if !group.adapter.has_game_fec(){return Ok(None)}
+    let handle=group.adapter.receiver_handle();
+    let mut rx=handle.lock().map_err(|_|BAD_STAGE)?;
+    // Same clock as receive_fec_group: group.started, not a new epoch.
+    let now=MonoNs(group.started.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64);
+    Ok(rx.maintain_fec_idle(now).map(|due|due.0))
+}
+#[cfg(feature="fec2_product_record")]
 pub(super) fn native_game_source_cap(group:&mut WinGameGroup,baseline:usize)->usize{
     group.adapter.game_fec_source_cap(baseline)
 }

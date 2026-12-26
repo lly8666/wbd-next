@@ -1,0 +1,63 @@
+{
+  "schema_version": 1,
+  "id": "idle-memory-reclaim",
+  "name": "原生空闲后内存归还",
+  "summary": "H3284 candidate: 全进程业务静默且匿名内存高水位时低频归还已释放allocator物理页；FEC RX按原过期时间回收。",
+  "owner": "M0 native runtime / Rust allocator",
+  "stage": "experimental",
+  "development_branch": "experiment/h3284-memory-reclaim-candidate",
+  "available_on": [
+    "experiment/h3284-memory-reclaim-candidate"
+  ],
+  "defaults": {
+    "Linux GNU": "candidate default-on when WBD_H3284_MEMORY_RECLAIM unset; low-frequency process-global quiet/high-water gate, glibc malloc_trim",
+    "Android native API28+": "candidate default-on on same gate, Bionic M_PURGE; API26–27 or unsupported no-op",
+    "Windows": "no process heap purge; underlying FEC idle expiry only",
+    "FEC receive": "original strict >150ms age; existing owner maintenance, no math/wire/profile change"
+  },
+  "usage": {
+    "cli": "No new CLI option; existing native executable uses candidate automatic policy; WBD_H3284_MEMORY_RECLAIM=0 opts out of allocator return only for controlled comparison/rollback.",
+    "config": "No protocol/configuration changes.",
+    "gui": "No new GUI setting; native runtime scope."
+  },
+  "code_refs": [
+    "crates/wbd-engine/src/v4_allocator_reclaim.rs",
+    "crates/wbd-engine/src/v4_android_memory_reclaim.rs",
+    "crates/wbd-engine/src/v4_embedded_go.rs",
+    "crates/wbd-engine/src/v4_game_public_kernel.rs",
+    "crates/wbd-engine/src/v4_fec2_live_rx.rs"
+  ],
+  "doc_refs": [
+    "docs/devlog/M0/H3284-IDLE-MEMORY-RECLAIM-CANDIDATE.md"
+  ],
+  "verification": [
+    {
+      "platform": "Linux x64/ARM64",
+      "scope": "candidate actual same-host memory and business regression; weak Fixed6 and clean modes; active sibling gate",
+      "status": "NOT_RUN",
+      "source_sha": null,
+      "evidence": null
+    },
+    {
+      "platform": "Android x64/ARM64 native",
+      "scope": "candidate API28+ Bionic purge and stock AVD real memory business",
+      "status": "NOT_RUN",
+      "source_sha": null,
+      "evidence": null
+    },
+    {
+      "platform": "Windows x64 native",
+      "scope": "FEC quiet expiration and clean true runtime representative modes; no heap purge",
+      "status": "NOT_RUN",
+      "source_sha": null,
+      "evidence": null
+    }
+  ],
+  "limitations": [
+    "Active high-BDP in-use peak and whole-process hard memory cap are separate from allocator idle residency.",
+    "Do not infer released page amount from allocator API return code, or conflate working set and private commit.",
+    "No main/physical device performance claim, no package promotion until explicit qualification.",
+    "Old Windows all-flow probe-contaminated memory/traffic tests are limited evidence."
+  ],
+  "promotion": null
+}

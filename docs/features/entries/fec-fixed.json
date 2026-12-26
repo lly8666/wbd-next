@@ -11,7 +11,8 @@
     "main",
     "experiment/windows-wiring-arm64-native-parallel-20261028",
     "experiment/m0-dual-rust-tcp",
-    "experiment/m0-win-android-integration-h3085"
+    "experiment/m0-win-android-integration-h3085",
+    "experiment/h3284-memory-reclaim-candidate"
   ],
   "defaults": {
     "mode": "fec-fixed",
@@ -19,7 +20,8 @@
     "production": "FEC OFF",
     "native data path": "Windows WinXDP W1Q / Linux routed L4; steady Rust owner",
     "FEC P2": "H2963 default depth2 for Fixed/Auto and Game Fixed; FEC OFF unchanged; existing WBD_FEC_MAX_PIPELINE lab override retained (Game 0/1 single flight).",
-    "H3154": "Off. Experimental Linux Normal server WBD_H3154=B moves 16 residual Fixed6 rows of full blocks to a second CPU. Requires two allowed CPUs. No public configuration or wire change."
+    "H3154": "Off. Experimental Linux Normal server WBD_H3154=B moves 16 residual Fixed6 rows of full blocks to a second CPU. Requires two allowed CPUs. No public configuration or wire change.",
+    "H3284 RX idle candidate": "Existing strictly >150ms touched-time retirement also driven by original native owner maintenance when no new FEC symbol arrives. No FEC profile/math/repair lifetime change."
   },
   "usage": {
     "cli": "Windows isolated candidate --native-v4-product --lanes 1 --fec-mode fixed --fec-parity 4 --fec.mode fixed --fec.profile light|mild|medium|balanced|high|strong|maximum; original carrier fixed4 separate from Rust FEC2 selection. Fixed profile6 native two-OS functional PASS at precise source4977f; other profiles and real WinForms remain unverified.",
@@ -38,7 +40,8 @@
     "r0/go_overlay/internal/runtimeentry/r0_fec2_product_adapter.go",
     "r0/go_overlay/cmd/wbd-client/m0_native_v4_peer_windows.go",
     "crates/wbd-engine/src/v4_windows_fec2_owner.rs",
-    "crates/wbd-engine/src/h3154_worker.rs"
+    "crates/wbd-engine/src/h3154_worker.rs",
+    "crates/wbd-engine/src/v4_fec2_live_rx.rs"
   ],
   "doc_refs": [
     "docs/devlog/M0/H3141-COMPLETE-REPAIR.md",
@@ -58,7 +61,8 @@
     "docs/evidence/M0/20261207-H2780-NORMAL-FEC-CAPACITY-DEFAULT-RESULT.json",
     "docs/devlog/M0/20261207-M0-H2781-FINAL-NATIVE-AND-INTEGRATION-INVENTORY.md",
     "docs/evidence/M0/20261216-H2960-DELIVERY-RESULT.json",
-    "docs/evidence/M0/20261216-H2958-FROZEN-PRACTICAL-RESULT.json"
+    "docs/evidence/M0/20261216-H2958-FROZEN-PRACTICAL-RESULT.json",
+    "docs/devlog/M0/H3284-IDLE-MEMORY-RECLAIM-CANDIDATE.md"
   ],
   "verification": [
     {
