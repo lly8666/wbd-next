@@ -2,7 +2,7 @@ name: H3281 exact private Normal Game heterogeneous MTU smoke
 on:
   push:
     branches: [experiment/h3281-private-game-mtu-smoke]
-    paths: [.github/workflows/qa-m0-h3281-private-game-mtu.yml]
+    paths: [.github/workflows/qa-m0-h3281-private-game-mtu.yml, tools/h3281_private_game_mtu.py]
 permissions:
   contents: read
   actions: read

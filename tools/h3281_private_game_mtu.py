@@ -174,6 +174,10 @@ def runner(root,out,sha):
         r.update(leases=dict(addr),caps=dict(caps),server_tun_mtu=json.loads(call("s","ip","-j","link","show","dev",tun["s"]).stdout)[0]["mtu"])
         r["forward_active"]=call("s","iptables","-S","FORWARD").stdout
         capture("cap-server","s",tun["s"],"ip")
+        # Auto-leased /32s need an explicit test route just like the
+        # original origin-host fixture; no public route or default change.
+        for n,m in (("a","b"),("b","a")):
+            call(n,"ip","route","replace",addr[m]+"/32","dev",tun[n])
         r["peer_routes"]={n:json.loads(call(n,"ip","-j","route","get",addr[m]).stdout) for n,m in (("a","b"),("b","a"))}
         # Two independent real app-initiated OS TCP sessions, in both
         # directions. Original proxy-generated payload is not substituted.
@@ -221,6 +225,7 @@ def runner(root,out,sha):
                 time.sleep(.25)
             r["stops"]["server"]=stop("server")
             r["forward_after"]=call("s","iptables","-S","FORWARD",check=False).stdout
+            r["final_server_routes"]={n:call("s","ip","-4","-o","-N","route","show","table","main","exact",addr[n]+"/32",check=False).stdout.strip() for n in addr}
         r["tun_removed"]={n:call(n,"ip","link","show","dev",tun[n],check=False).returncode!=0 for n in tun if n in created}
         r["namespace_cleanup"]={n:call(None,"ip","netns","del",ns[n],check=False).returncode==0 for n in reversed(created)}
         for l in links:call(None,"ip","link","del",l,check=False)
@@ -228,7 +233,7 @@ def runner(root,out,sha):
         def exact_owned(x):
             row=x["server_owned_text"].split();pairs=dict(zip(row[1::2],row[2::2]))
             return len(x["server_owned_route"])==1 and row and row[0] in (x["lease"],x["lease"]+"/32") and pairs.get("dev")==tun["s"] and pairs.get("proto")=="242" and pairs.get("scope") in ("link","253") and pairs.get("mtu")==str(min(x["cap"],r["server_tun_mtu"])) and "metric" in pairs
-        r["routes_pass"]=len(r.get("lease_history",[]))==2 and all(exact_owned(x) for x in r["lease_history"]) and r.get("server_route_after_data")=={x["client"]:x["server_owned_text"] for x in r["lease_history"]} and len(r.get("remaining_client_routes",{}))==2 and not any(r["remaining_client_routes"].values()) and all(r.get("peer_routes",{}).get(n,[{}])[0].get("dev")==tun[n] for n in "ab")
+        r["routes_pass"]=len(r.get("lease_history",[]))==2 and all(exact_owned(x) for x in r["lease_history"]) and r.get("server_route_after_data")=={x["client"]:x["server_owned_text"] for x in r["lease_history"]} and len(r.get("final_server_routes",{}))==2 and not any(r["final_server_routes"].values()) and all(r.get("peer_routes",{}).get(n,[{}])[0].get("dev")==tun[n] for n in "ab")
         r["guard_pass"]=r.get("forward_before")=="-P FORWARD DROP\n" and r.get("forward_after")==r.get("forward_before") and any("! -i "+tun["s"] in l and "-o "+tun["s"] in l and "-p tcp" in l and "-j DROP" in l and "wbd-next-peer-" in l for l in r.get("forward_active","").splitlines()) and any("-i "+tun["s"] in l and "-o "+tun["s"] in l and "-s 10.66.0.0/15" in l and "-d 10.66.0.0/15" in l and "-j ACCEPT" in l and "wbd-next-peer-forward-" in l for l in r.get("forward_active","").splitlines())
         r["fec_receipts"]=[l for l in log("b-0").splitlines() if "V4_PUBLIC_GAME_FEC_APPLIED" in l] if (out/"b-0.log").exists() else []
         r["fec_pass"]=any("mode=fixed profile=6" in l and "auth_original_tls=1" in l and "original_M4=1" in l for l in r["fec_receipts"])
