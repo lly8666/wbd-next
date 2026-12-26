@@ -290,7 +290,8 @@ def ranks_witness(server, clients, carrier, ranks, leases):
                              for i,k in enumerate(ranks))
     assert sorted(protected) == expected_leases, (protected,expected_leases)
     opens = re.findall(r"\bWBD_M0_QOS_CARRIER carrier=(l4|raw) generation=(\d+) priority=(\d+)",log(server))
-    assert len({gen for _,gen,_ in opens})==2 and sorted((backend,int(rank)) for backend,_,rank in opens)==sorted(
+    unique=set(opens)
+    assert len(unique)==len({gen for _,gen,_ in unique})==2 and sorted((backend,int(rank)) for backend,_,rank in unique)==sorted(
         (carrier,PRIORITY[k]) for k in ranks), opens
     return {"applied":actual,"authenticated_lease_bindings":protected,"native_carrier":opens}
 
@@ -301,7 +302,10 @@ def stats_l4(server, slots):
     owners = [l for l in text.splitlines() if l.startswith("WBD_M0_ARCH_L4 active=1 ")]
     stopped = re.findall(r"WBD_M0_ARCH_L4_STOP published=(\d+) completed=(\d+) full=(\d+) kicks=(\d+) pending=(\d+)",text)
     assert len(opened)==len(stopped)==1 and f"slots={slots} " in opened[0], (opened,stopped)
-    assert len(owners)==2 and all(any(f" peer={ip} " in l for l in owners) for ip in SRC), owners
+    # Scoped route refresh can reattach the same generation/peer to the unique
+    # shared physical ring. Reject an unexpected peer, not repeated readback.
+    peers={re.search(r"\bpeer=([^\s]+)",line)[1] for line in owners}
+    assert len(owners)>=2 and peers==set(SRC), owners
     ring = dict(zip(("published","completed","full","kicks","pending"),map(int,stopped[0])))
     assert ring["published"]==ring["completed"]>0 and ring["pending"]==0, ring
     lines = [l for l in text.splitlines() if l.startswith("WBD_M0_L4_QOS_STOP ")]
