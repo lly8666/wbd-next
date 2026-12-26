@@ -502,7 +502,7 @@ def measure(idx,variant,certs):
             elif MODE=="auto":assert "mode=auto" in log or "fec-auto" in log,role
             else:assert "mode=off" in log or "mode=normal" in log or "mode=fec-off" in log,role
             row["middle"][role]=app.tcp_last(log,role)
-            assert not row["middle"][role] and "WBD_M0_TCP_PROBE_COST" not in log,role
+            assert not row["middle"][role] and "WBD_M0_TCP_INFO " not in log and "WBD_M0_TCP_PROBE_COST" not in log,role
             row["elastic_reserve"][role]=[l for l in log.splitlines() if "H3188_ELASTIC_RESERVE " in l]
             row["sparse_admission_witness"][role]=[l for l in log.splitlines() if "H3221_SPARSE_UDP_ADMISSION_" in l]
             if role=="client":
