@@ -165,6 +165,9 @@ pub(crate) struct ProtectedScopedOwner {
     epoch: [u8;16],
     rx_wire_limit:usize,
     tx_wire_limit:usize,
+    // Local operator ceiling is TX-only, distinct from the authenticated
+    // directional record receive limits and the live kernel route snapshot.
+    local_tx_outer_mtu:Option<u16>,
     peer_mss:u16,
     peer_mss_advertised:bool,
     next_tx_seq:Option<u64>,
@@ -633,6 +636,27 @@ pub(crate) struct ScopedLinuxBudget {
     route_destination:Option<IpAddr>,
 }
 
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+fn local_tx_connection_mtu(observed:usize,configured:Option<u16>)->usize{
+    observed.min(MAX_CONNECTION_MTU).min(configured.map_or(usize::MAX,usize::from))
+}
+#[cfg(all(test,any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+#[test]
+fn h3281_normal_configured_mtu_is_independent_directional_ceiling(){
+    let make=|configured,route,physical,peer,limit,ipv6|{
+        let input=FrameBudgetInput{connection_mtu:local_tx_connection_mtu(route,configured),
+            local_packet_mtu:physical,ipv4_header_len:if ipv6{40}else{20},tcp_header_len:20,
+            peer_mss:Some(peer),record_wire_limit:limit,fec:FecReservation::FixedOff,game:false};
+        if ipv6{FrameBudget::derive_ipv6(input)}else{FrameBudget::derive(input)}.unwrap().record_wire_mtu
+    };
+    assert_eq!(make(Some(1400),1500,1500,1420,1420,false),1360);
+    assert_eq!(make(Some(1400),1320,1500,1420,1420,false),1280);
+    assert_eq!(make(Some(1400),1500,1300,1420,1420,false),1260);
+    assert_eq!(make(Some(1400),1500,1500,1280,1420,false),1280);
+    assert_eq!(make(Some(1400),1500,1500,1420,1200,false),1200);
+    assert_eq!(make(Some(1400),1500,1500,1400,1400,true),1340);
+    assert_eq!(make(None,1500,1500,1420,1420,false),1420);
+}
 impl ProtectedScopedOwner {
     /// The exact Normal/off first-send observer is allocated only after the
     /// original Go credential-checked TLS/Detach commit. This identity is
@@ -721,7 +745,7 @@ impl ProtectedScopedOwner {
             rx_tx,token,crypto,state:OwnerPhase::Prepared,
             generation:expected.owner_generation,go_lane:expected.go_lane_id,
             epoch:expected.logical_epoch,rx_wire_limit:wire,
-            tx_wire_limit:tx_wire,
+            tx_wire_limit:tx_wire,local_tx_outer_mtu:None,
             peer_mss,peer_mss_advertised,
             next_tx_seq:None,server:expected.server,
             #[cfg(feature="m0_fec2_owner_probe")]
@@ -838,6 +862,24 @@ impl ProtectedScopedOwner {
         Ok(())
     }
 
+    /// Private original-Go cold bind after real protected Detach, before
+    /// starting native TX. A repeated identical bind is harmless; a different
+    /// cap needs a new owner generation. Never alter either receive limit.
+    #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+    pub(crate) fn bind_local_tx_outer_mtu(&mut self,mtu:u16,ipv6:bool)->Result<(),ProtectedCryptoError>{
+        if self.state!=OwnerPhase::Active||!self.rx_tx.detached()||
+            !((if ipv6{1280}else{576})..=1500).contains(&mtu)||
+            self.local_tx_outer_mtu.is_some_and(|old|old!=mtu){
+            return Err(ProtectedCryptoError::Owner)
+        }
+        self.local_tx_outer_mtu=Some(mtu);
+        Ok(())
+    }
+    #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+    fn local_tx_connection_mtu(&self,observed:usize)->usize{
+        local_tx_connection_mtu(observed,self.local_tx_outer_mtu)
+    }
+
     /// Observe the actual Linux kernel's LOCAL interface MTU and bind the
     /// M3 frame budget to this owner's full epoch and generation. Uses the
     /// one protected-session SYN peer MSS already stored at Prepare; there
@@ -855,7 +897,7 @@ impl ProtectedScopedOwner {
             .map_err(|_|ProtectedCryptoError::Owner)?;
         let observed=usize::try_from(kernel.kernel_mtu)
             .map_err(|_|ProtectedCryptoError::Tx)?;
-        let connection_mtu=observed.min(MAX_CONNECTION_MTU);
+        let connection_mtu=self.local_tx_connection_mtu(observed);
         let frame=FrameBudget::derive(FrameBudgetInput{
             connection_mtu,local_packet_mtu:observed,
             ipv4_header_len:20,tcp_header_len:20,
@@ -896,7 +938,7 @@ impl ProtectedScopedOwner {
         let route_mtu=usize::try_from(route.route_mtu)
             .map_err(|_|ProtectedCryptoError::Tx)?;
         let input=FrameBudgetInput{
-            connection_mtu:route_mtu.min(MAX_CONNECTION_MTU),
+            connection_mtu:self.local_tx_connection_mtu(route_mtu),
             local_packet_mtu:usize::try_from(route.interface_mtu)
                 .map_err(|_|ProtectedCryptoError::Tx)?,
             ipv4_header_len:if destination.is_ipv6(){40}else{20},tcp_header_len:20,

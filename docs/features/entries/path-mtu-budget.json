@@ -21,7 +21,8 @@
     "default-1460-inner-golden": "物理不更小时外1460内层Normal1389/FEC Auto1375/Game1373/GameFEC1358 (IPv4/TCP20+20)。",
     "local_syn_mss": "min(外 MTU,物理外 MTU) 扣 IP 和 TCP：IPv4 减 40，IPv6 减 60；不重复扣记录开销。",
     "windows_selected_physical_mtu_event": "H1347 Windows同网卡IPv4物理MTU1500→1280，重认证后Wintun内1389→1209，真UDP/TCP/Stop PASS；原hot同socket FAIL保留。",
-    "default-1460-ipv6-example": "无其他约束时，外层 IPv6 1460 → 记录 1400，内层 Normal 1369 / FEC 1355 / Game 1353 / Game FEC 1338；仅算例。"
+    "default-1460-ipv6-example": "无其他约束时，外层 IPv6 1460 → 记录 1400，内层 Normal 1369 / FEC 1355 / Game 1353 / Game FEC 1338；仅算例。",
+    "h3281_mixed_mtu_candidate": "Candidate: shared Linux server installs one owned per-lease IPv4 /32 MTU on committed generation; actual local configured TX cap remains directional. Normal and Game ordinary over-cap IPv4 preserve the selected carrier/FEC with bounded DF0 re-fragment or DF1 PMTU; not selected until exact candidate business validation."
   },
   "usage": {
     "cli": "Linux --outer-mtu / Windows --mtu 按完整外层 IP 报文配置，不是 TUN/Wintun MTU。",
@@ -50,7 +51,8 @@
     "r0/go_overlay/cmd/wbd-client/m0_native_v4_windows.go",
     "crates/wbd-engine/src/v4_game_lane.rs",
     "r0/go_overlay/internal/windowsclient/native_ipv6_outer_plan_windows.go",
-    "crates/wbd-platform/src/linux_packet_preflight.rs"
+    "crates/wbd-platform/src/linux_packet_preflight.rs",
+    "crates/wbd-engine/src/v4_lease_route_mtu.rs"
   ],
   "doc_refs": [
     "docs/devlog/M0/20261216-H2961-FEATURE-CARDS-ARCHIVE-B.json",
@@ -67,7 +69,8 @@
     "docs/devlog/M0/20261217-M0-H3015-IPV6-DUAL-SMOKE-REBUILD.md",
     "docs/devlog/M0/20261217-M0-H3016-IPV6-EXACT-HANDOFF-LIFECYCLE.md",
     "docs/devlog/M0/20261217-M0-H3017-IPV6-OWNED-STOP-CPU-RECEIPTS.md",
-    "docs/devlog/M0/20261217-M0-H3018-IPV6-DUAL-STACK-ACCEPTANCE.md"
+    "docs/devlog/M0/20261217-M0-H3018-IPV6-DUAL-STACK-ACCEPTANCE.md",
+    "docs/devlog/M0/H3281-MIXED-MTU-CANDIDATE.md"
   ],
   "verification": [
     {
@@ -117,7 +120,8 @@
     "旧记录、精确源及限制完整归档：docs/devlog/M0/20261216-H2961-FEATURE-CARDS-ARCHIVE-B.json。",
     "H2960 GUI实际编译及配置自检不等于所有选项真实网络/物理验证。",
     "H3005 仅受控功能 23+1；外层原生 IPv6、内层 IPv4。非物理网卡、在线切换或性能证明。",
-    "H3014 auto dual candidate derives distinct v4/v6 MSS and native record budgets on one shared Linux TUN MTU; acceptance pending."
+    "H3014 auto dual candidate derives distinct v4/v6 MSS and native record budgets on one shared Linux TUN MTU; acceptance pending.",
+    "H3281 component units are not all-platform end-to-end proof. Established inner TCP flows and same-epoch live path shrink/rekey remain separate; preserve older qualification limitations."
   ],
   "promotion": null
 }

@@ -89,7 +89,7 @@ impl ReturnRx{
 }
 struct Attempt{header:[u8;40],len:usize,at:Instant}
 fn attempt(packet:&[u8],at:Instant)->Option<Attempt>{
-    if packet.len()<40||packet[0]!=0x45||packet[9]!=6{return None}
+    if packet.len()<40||packet[0]!=0x45||packet[9]!=6||u16::from_be_bytes([packet[6],packet[7]])&0xbfff!=0{return None}
     let n=20+usize::from(packet[32]>>4)*4;
     if n>=packet.len()||packet[33]&0x07!=0{return None}
     let mut header=[0;40];header.copy_from_slice(&packet[..40]);
@@ -565,6 +565,13 @@ impl Drop for NormalTcp{
         eprintln!("WBD_DUAL_RUST_TCP_OWNER_STOP generation={} flows_and_sockets_dropped=1 carrier={}",self.generation,self.carrier);
     }
 }
+// This is only the post-authenticated tunnel dispatch selector, not
+// acceptance. Short/nonfirst TCP fragments must still reach the existing
+// leased private-peer predicate (otherwise reject), never bypass it via
+// the ordinary non-TCP Wintun path. Direct-return queue policy is unchanged.
+fn is_tunnel_tcp_ipv4(packet:&[u8])->bool{
+    packet.len()>=20&&packet[0]>>4==4&&packet[9]==6
+}
 #[derive(Default)]
 pub(crate) struct TcpRx{inbox:Option<SharedInbox>,middle:Vec<Vec<u8>>,local:Vec<Attempt>,trace_udp:bool}
 impl TcpRx{
@@ -575,7 +582,7 @@ impl TcpRx{
     // The FEC decoder already owns the delivered frame. Move it into the
     // existing inbox batch instead of making another full payload copy.
     pub(crate) fn deliver_owned(&mut self,tun:&mut WintunTx,packet:Vec<u8>)->Result<bool,i32>{
-        if self.inbox.is_some()&&is_direct_tcp_ipv4(&packet){
+        if self.inbox.is_some()&&is_tunnel_tcp_ipv4(&packet){
             self.middle.push(packet);
             return Ok(true)
         }
@@ -584,7 +591,7 @@ impl TcpRx{
     // Game retains its existing deferred non-TCP Wintun write. Authenticated
     // TCP is handed to the same bounded logical ingress as Normal.
     pub(crate) fn capture_middle(&mut self,packet:&[u8])->bool{
-        if self.inbox.is_some()&&is_direct_tcp_ipv4(packet){
+        if self.inbox.is_some()&&is_tunnel_tcp_ipv4(packet){
             self.middle.push(packet.to_vec());true
         }else{false}
     }
@@ -692,6 +699,14 @@ mod tests{
         assert_eq!(tunnel_write_result(Err(NativeIoError::BufferTooSmall),false),Err(BAD_STAGE));
         assert_eq!(tunnel_write_result(Err(NativeIoError::Driver(6)),true),Err(BAD_STAGE));
         assert_eq!(tunnel_write_result(Err(NativeIoError::InvalidFrame),true),Err(BAD_STAGE));
+    }
+    #[test]
+    fn h3281_short_tunnel_tcp_fragment_still_goes_to_owner(){
+        let mut ip=[0u8;27];ip[0]=0x45;ip[9]=6;ip[7]=3;
+        let (_owner,mut rx)=NormalTcp::new(1389,1).unwrap();
+        assert!(rx.capture_middle(&ip));assert_eq!(rx.middle,[ip.to_vec()]);
+        assert!(!is_direct_tcp_ipv4(&ip));
+        ip[9]=17;assert!(!rx.capture_middle(&ip));
     }
     #[test]
     fn native_receipt_is_data_attempt_not_ack_or_control(){

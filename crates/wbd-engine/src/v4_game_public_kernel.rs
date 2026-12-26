@@ -425,6 +425,9 @@ impl GameKernelOwner{
         let mut tx=Vec::with_capacity(n);
         let mut rx=Vec::with_capacity(n);
         let mut carrier_wire_mtu=usize::MAX;
+        // Cold local configured outer ceiling is TX-only. Every live lane
+        // independently contributes its physical/route/MSS minimum below.
+        let local_tx_outer_mtu=adapter.lock().map_err(|_|())?.local_tx_outer_mtu();
         for i in 0..n{
             let f=flows[i];
             if f.is_ipv6()!=flows[0].is_ipv6(){return Err(())}
@@ -435,7 +438,8 @@ impl GameKernelOwner{
             tx.push(Arc::new(raw));
             let route=observe_outer_route_mtu(ifname,ifindex,f.destination(server)).map_err(|_|())?;
             let input=FrameBudgetInput{
-                connection_mtu:(route.route_mtu as usize).min(MAX_CONNECTION_MTU),
+                connection_mtu:(route.route_mtu as usize).min(MAX_CONNECTION_MTU)
+                    .min(local_tx_outer_mtu.map_or(usize::MAX,usize::from)),
                 local_packet_mtu:route.interface_mtu as usize,
                 ipv4_header_len:if f.is_ipv6(){40}else{20},tcp_header_len:20,peer_mss:Some(peer_mss),
                 record_wire_limit:wbd_codec::record_frame::MAX_WIRE_LEN,
@@ -538,7 +542,9 @@ impl GameKernelOwner{
         let (inner_mtu,rx_owner,fec_enabled,fixed6_depth2,health_origin,health_rx)={
             let mut game=adapter.lock().map_err(|_|())?;
             let (origin,evidence)=game.health_context();
-            (game.business_mtu(carrier_wire_mtu).map_err(|_|())?,game.receiver_handle(),game.has_game_fec(),game.has_game_fixed6_depth_two(),origin,evidence)
+            let business=game.business_mtu(carrier_wire_mtu).map_err(|_|())?;
+            eprintln!("H3281_LOCAL_TX_OUTER_GAME generation={} local_configured={:?} lane_wire_min={} tx_business_mtu={}",generation,local_tx_outer_mtu,carrier_wire_mtu,business);
+            (business,game.receiver_handle(),game.has_game_fec(),game.has_game_fixed6_depth_two(),origin,evidence)
         };
         // Take the ORIGINAL per-lane replay state exactly once, before
         // either TX or RX worker starts. Failed admission cannot create an
@@ -774,12 +780,17 @@ impl GameKernelOwner{
                             OriginalTunIngress::Shared(packet)=>{
                                 let bytes=packet.as_slice();
                                 if bytes.get(9)==Some(&6){
-                                    // Server TCP exits through the actual origin socket, never old TUN TCP.
+                                    // Public TCP still exits through the original proxy.
+                                    // Only the same explicitly authorized private peer
+                                    // raw source may enter ordinary Game business/PMTU.
                                     match native_tcp.local(bytes){
-                                        Ok(Some(out))=>publish_game_tcp(native_tcp,&tx_tun,generation,out,&mut tcp_out,&tx_rejected,&mut local_gso),
-                                        Ok(None)|Err(_)=>{tx_rejected.fetch_add(1,Ordering::Relaxed);}
+                                        Ok(Some(out))=>{
+                                            publish_game_tcp(native_tcp,&tx_tun,generation,out,&mut tcp_out,&tx_rejected,&mut local_gso);
+                                            continue
+                                        },
+                                        Ok(None) if native_tcp.private_local_allowed(bytes)=>{},
+                                        Ok(None)|Err(_)=>{tx_rejected.fetch_add(1,Ordering::Relaxed);continue}
                                     }
-                                    continue
                                 }
                                 if bytes.is_empty(){continue}
                                 if bytes.len()<=inner_mtu{

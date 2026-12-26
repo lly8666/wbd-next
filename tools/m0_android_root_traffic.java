@@ -949,6 +949,9 @@ public final class m0_android_root_traffic extends Instrumentation {
             int salt = Integer.parseInt(args.getString("salt"));
             int max = Integer.parseInt(args.getString("udp_mtu"));
             if (max < 1010 || max > 1432) throw new IllegalArgumentException("unexpected UDP MTU");
+            boolean fragmentDown="true".equals(args.getString("h3281_fragment_down","false"));
+            if (fragmentDown && direct) throw new IllegalArgumentException("fragment test only on tunnel");
+
             ByteArrayOutputStream udpUp = new ByteArrayOutputStream();
             ByteArrayOutputStream udpDown = new ByteArrayOutputStream();
             stage = "udp-open";
@@ -970,7 +973,8 @@ public final class m0_android_root_traffic extends Instrumentation {
                     stage = "udp-recv-" + index;
                     sock.receive(packet);
                     byte[] recv = Arrays.copyOf(packet.getData(), packet.getLength());
-                    if (!Arrays.equals(data(n, salt + 32 + index), recv)) throw new IllegalStateException("UDP hash/bytes");
+                    int downLength=fragmentDown?(index==2 ? max+1 : index==3 ? 1472 : n):n;
+                    if (!Arrays.equals(data(downLength, salt + 32 + index), recv)) throw new IllegalStateException("UDP hash/bytes");
                     udpDown.write(recv);
                     index++;
                     out.putInt("udp_echoes_completed",index);
@@ -978,6 +982,8 @@ public final class m0_android_root_traffic extends Instrumentation {
                 out.putString("udp_up", sha(udpUp.toByteArray()));
                 out.putString("udp_down", sha(udpDown.toByteArray()));
                 out.putString("udp_datagrams", "4");
+                if (fragmentDown) out.putString("h3281_udp_down_sizes","47,512,"+(max+1)+",1472");
+
             }
             stage = "tcp-open";
             try (Socket sock = new Socket()) {

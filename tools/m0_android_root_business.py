@@ -1,6 +1,9 @@
 """Real same-source Android-root CLI + native Linux TLS/RAW/TUN application test."""
 from contextlib import ExitStack, contextmanager
 import hashlib
+import errno
+import struct
+import time
 from ipaddress import ip_address, ip_network
 import json
 import os
@@ -16,7 +19,7 @@ import tempfile
 import zipfile
 
 from m0_android_root_fixture import CLIENT4, CLIENT6, ORIGIN, ORIGIN4, SERVER, SERVER4, SERVER6
-from m0_android_root_fixture import SERIAL, adb, call, guest, ns, run, wait_for, h3261_scope
+from m0_android_root_fixture import SERIAL, adb, call, guest, ns, run, wait_for, h3261_scope, h3281_scope
 from m0_outer_listen_linux import NAME as TLS_NAME, keys
 
 LEASES="10.66.0.128/25"
@@ -101,7 +104,35 @@ def build_traffic_apk(tmp,package=TRAFFIC_PKG):
     return signed
 
 
-def origin_endpoint(salt,mtu,direct=False,alias=False):
+def h3281_origin_ptb(udp,peer,mtu,salt):
+    # Linux-origin real ICMP error queue. A local EMSGSIZE/cache hit alone
+    # is not evidence of a PTB sent by the shared tunnel's router.
+    udp.setsockopt(socket.IPPROTO_IP,11,1)  # IP_RECVERR
+    udp.setsockopt(socket.IPPROTO_IP,10,3)  # IP_PMTUDISC_PROBE: real DF1, ignore stale origin PMTU
+    oversized=data(mtu+1,salt)
+    assert udp.sendto(oversized,peer)==len(oversized)
+    deadline=time.monotonic()+5
+    prior_timeout=udp.gettimeout()
+    udp.setblocking(False)
+    try:
+        while time.monotonic()<deadline:
+            try:
+                payload,ancillary,flags,address=udp.recvmsg(2048,512,socket.MSG_ERRQUEUE|socket.MSG_DONTWAIT)
+            except BlockingIOError:
+                time.sleep(.025)
+                continue
+            for level,kind,detail in ancillary:
+                if level==socket.IPPROTO_IP and kind==11:
+                    ee_errno,origin,typ,code,pad,info,extra=struct.unpack_from("=IBBBBII",detail)
+                    assert (ee_errno,origin,typ,code,info)==(errno.EMSGSIZE,2,3,4,mtu+28),(ee_errno,origin,typ,code,info,peer)
+                    return {"type":typ,"code":code,"origin":origin,"next_hop_mtu":info,"payload":len(oversized)}
+        raise AssertionError("missing originating socket ICMP3/4 PMTU feedback")
+    finally:
+        udp.settimeout(prior_timeout)
+        udp.setsockopt(socket.IPPROTO_IP,11,0)
+        udp.setsockopt(socket.IPPROTO_IP,10,0)  # DF0/DONT
+
+def origin_endpoint(salt,mtu,direct=False,alias=False,fragment_down=False):
     # Only fixture-private addresses; direct control uses the server's owned
     # WLAN-side listener, not the separate through-tunnel business namespace.
     address,expected_peer=(("10.248.79.4" if alias else SERVER4),CLIENT4) if direct else (ORIGIN4,SERVER4)
@@ -115,11 +146,21 @@ def origin_endpoint(salt,mtu,direct=False,alias=False):
         tcp.settimeout(20)
         print("ANDROID_OWNED_ORIGIN_BOUND",flush=True)
         up,down,peers=bytearray(),bytearray(),[]
+        ptb=None
+        if fragment_down:
+            assert not direct and 1010<=mtu<1472
+            udp.setsockopt(socket.IPPROTO_IP,10,0) # IP_PMTUDISC_DONT, actual DF0
         for seq,size in enumerate((47,512,987,mtu)):
             payload,peer=udp.recvfrom(2048)
             assert peer[0]==expected_peer and payload==data(size,salt+seq),(peer,len(payload))
-            reply=data(size,salt+32+seq)
-            assert udp.sendto(reply,peer)==size
+            if fragment_down and seq==3:
+                # First DF0 just over boundary was sent in previous turn;
+                # prove actual feedback before sending the normal 1472-byte
+                # DF0 datagram that the Android kernel must reassemble.
+                ptb=h3281_origin_ptb(udp,peer,mtu,salt+47)
+            reply_size=(mtu+1 if seq==2 else 1472 if seq==3 else size) if fragment_down else size
+            reply=data(reply_size,salt+32+seq)
+            assert udp.sendto(reply,peer)==reply_size
             up.extend(payload)
             down.extend(reply)
             peers.append(peer)
@@ -136,7 +177,7 @@ def origin_endpoint(salt,mtu,direct=False,alias=False):
             sock.sendall(reply)
             sock.shutdown(socket.SHUT_WR)
         print(json.dumps({"udp_up":sha(up),"udp_down":sha(down),"udp_datagrams":"4","udp_peer":peers,
-                          "udp_bytes_each":len(up),"tcp_up":sha(received),"tcp_down":sha(reply),
+                          "udp_bytes_each":len(up),"udp_bytes_down":len(down),"h3281_fragment_down":fragment_down,"h3281_origin_ptb":ptb,"tcp_up":sha(received),"tcp_down":sha(reply),
                           "tcp_eof":"true","tcp_bytes":[len(received),len(reply)],"tcp_peer":peer}),flush=True)
 
 
@@ -170,16 +211,17 @@ def app_exchange(out,lease,mtu,net,*,direct=False,foreground=False,alias=False,t
     uid=net["uid"]
     salt=secrets.randbelow(192)
     namespace,action=(SERVER,"wifi-direct-alias" if alias else "wifi-control") if direct else (ORIGIN,"business")
+    fragment_down=h3281_scope() and not direct
     origin_log=out/"origin.log"
     with origin_log.open("w") as f:
         peer=subprocess.Popen(["sudo","-n","ip","netns","exec",namespace,
-            sys.executable,"-u",str(Path(__file__).resolve()),action,str(salt),str(mtu)],
+            sys.executable,"-u",str(Path(__file__).resolve()),action,str(salt),str(mtu),*(["fragment-down"] if fragment_down else [])],
             stdout=f,stderr=subprocess.STDOUT)
         try:
             wait_for(lambda:"ANDROID_OWNED_ORIGIN_BOUND" in origin_log.read_text(),8,"owned origin did not bind")
             instrument=adb("shell","am","instrument","-w","-r",
                 "-e","phase",action,"-e","lease",lease,"-e","salt",str(salt),
-                "-e","foreground","true" if foreground else "false","-e","udp_mtu",str(mtu),traffic_class,timeout=55)
+                "-e","foreground","true" if foreground else "false","-e","udp_mtu",str(mtu),*(["-e","h3281_fragment_down","true"] if fragment_down else []),traffic_class,timeout=60)
             (out/"android-ordinary-app.log").write_text(instrument)
             # A rejected application call is the first failure, not the later
             # observer timeout. Preserve its source/errno before the cleanup.
@@ -203,6 +245,10 @@ def app_exchange(out,lease,mtu,net,*,direct=False,foreground=False,alias=False,t
     origin=json.loads(origin_log.read_text().splitlines()[-1])
     for field in ("udp_up","udp_down","udp_datagrams","tcp_up","tcp_down","tcp_eof"):
         assert observed[field]==origin[field],(field,observed,origin)
+    if fragment_down:
+        assert origin["h3281_fragment_down"] and origin["h3281_origin_ptb"]["next_hop_mtu"]==mtu+28
+        assert origin["udp_bytes_down"]==47+512+mtu+1+1472
+        assert observed.get("h3281_udp_down_sizes")==f"47,512,{mtu+1},1472",observed
     return {"ordinary_android_uid":int(uid),"android":observed,"origin":origin}
 
 
@@ -298,7 +344,7 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net,r
         # strength experimental CLI. The server remains shared/default MTU.
         server_flags=["--mode","shared"]
         if mode.startswith("game") and fec!="off":
-            fec="fixed1"
+            fec="fixed6" if h3281_scope() else "fixed1"
             flags=["--mode",mode,"--game-fec",fec]
         elif mode=="fec-fixed":
             strength=str(fixed_profile or 1)
@@ -460,6 +506,12 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net,r
             client_mtu,=map(int,re.findall(r"\bmtu (\d+)",alink))
             slink,=json.loads(ns(SERVER,"ip","-j","link","show","dev",SERVER_TUN))
             inner=min(client_mtu,slink["mtu"])
+            if h3281_scope():
+                assert client_mtu<slink["mtu"],(client_mtu,slink)
+                route=ns(SERVER,"ip","-4","route","show","exact",lease+"/32")
+                (out/"h3281-lease-route.log").write_text(route)
+                assert re.search(r"\bdev "+SERVER_TUN+r"\b",route),route
+                assert re.search(r"\bmtu "+str(inner)+r"\b",route),route
             running=(out/"android-root-client.log").read_text()
             if outer_mtu is not None:
                 assert 576<=client_mtu<=outer_mtu-40 and 576<=slink["mtu"]<=1460-40
@@ -651,6 +703,7 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net,r
 
 
 if __name__=="__main__":
-    role,salt,mtu=sys.argv[1:]
+    role,salt,mtu,*opts=sys.argv[1:]
     assert role in ("business","wifi-control","wifi-direct-alias")
-    origin_endpoint(int(salt),int(mtu),role!="business",role=="wifi-direct-alias")
+    assert opts in ([],["fragment-down"]) and (not opts or role=="business")
+    origin_endpoint(int(salt),int(mtu),role!="business",role=="wifi-direct-alias",bool(opts))
