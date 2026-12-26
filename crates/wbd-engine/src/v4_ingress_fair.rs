@@ -574,10 +574,15 @@ pub(crate) mod mailbox{
     pub(crate) fn channel_with_middle_admission<T>(cap:usize,meta:fn(&T)->WorkMeta,elastic_extra:usize,enabled:bool)->(WorkTx<T>,WorkRx<T>){
         channel_with_all_options(cap,meta,false,elastic_extra,false,false,false,enabled)
     }
+    // Same protected Middle FIFO, coexist with existing client Local echo
+    // and Elastic sparse admission. Neither feature owns an extra Middle slot.
+    pub(crate) fn channel_with_client_middle_admission<T>(cap:usize,meta:fn(&T)->WorkMeta,elastic_extra:usize,sparse_enabled:bool,echo_enabled:bool)->(WorkTx<T>,WorkRx<T>){
+        channel_with_all_options(cap,meta,false,elastic_extra,false,sparse_enabled,echo_enabled,true)
+    }
     fn channel_with_all_options<T>(cap:usize,meta:fn(&T)->WorkMeta,fair:bool,elastic_extra:usize,priority:bool,sparse_enabled:bool,echo_enabled:bool,middle_admission:bool)->(WorkTx<T>,WorkRx<T>){
         assert!(cap>=8);
         assert!(!(priority&&echo_enabled));
-        assert!(!(middle_admission&&fair));
+        assert!(!(middle_admission&&(fair||priority)));
         assert!(elastic_extra<=128);
         let use_hint=std::env::var_os("WBD_H3179_MAILBOX_BATCH").as_deref()==Some(std::ffi::OsStr::new("1"))||std::env::var_os("WBD_H3179_ALL_MIDDLE").as_deref()==Some(std::ffi::OsStr::new("1"));
         let s=Arc::new(Shared{capacity:cap,elastic_extra,meta,senders:AtomicUsize::new(1),wake:Condvar::new(),elastic_ready:AtomicBool::new(false),count_hint:use_hint.then(||AtomicUsize::new(0)),priority,sparse_enabled,echo_enabled,
@@ -732,6 +737,40 @@ pub(crate) mod mailbox{
             for n in 100..108{assert_eq!(rx.try_recv().unwrap().1,n);}
             for n in 200..224{assert_eq!(rx.try_recv().unwrap().1,n);}
             assert!(matches!(rx.try_recv(),Err(TryRecvError::Empty)));
+        }
+        #[test]
+        fn h3273_client_middle_echo_and_sparse_share_original_credit_and_order(){
+            fn m(p:&(WorkMeta,u32))->WorkMeta{p.0}
+            fn k(proto:u8,v:u8)->[u8;13]{let mut k=[0;13];k[0]=proto;k[12]=v;k}
+            let (tx,rx)=channel_with_client_middle_admission(128,m,32,true,true);
+            let WorkRx::Work(shared)=&rx else{panic!("mailbox")};
+            let bulk=WorkMeta::packet(WorkClass::Middle,64,Some(k(6,1)));
+            let short=WorkMeta::packet(WorkClass::Middle,64,Some(k(6,2)));
+            for n in 0..80{assert!(tx.try_send((bulk,n)).is_ok());}
+            assert!(matches!(tx.try_send((bulk,80)),Err(TrySendError::Full(_))));
+            for n in 100..108{assert!(tx.try_send((short,n)).is_ok());}
+            let mut udp=WorkMeta::packet(WorkClass::Elastic,64,Some(k(17,1)));udp.h3218_flags=3;
+            for n in 200..232{assert!(tx.try_send((udp,n)).is_ok());}
+            let mut echo=WorkMeta::packet(WorkClass::Local,64,Some(k(1,3)));echo.h3218_flags=7;
+            let local=WorkMeta::packet(WorkClass::Local,64,Some(k(6,4)));
+            assert!(tx.try_send((local,300)).is_ok());assert!(tx.try_send((echo,301)).is_ok());
+            {
+                let q=shared.state.lock().unwrap();let a=q.middle_admission.as_ref().unwrap();
+                assert_eq!(q.count,122);assert_eq!(q.echo.as_ref().unwrap().count,1);
+                assert_eq!(q.elastic_extra_peak,32);assert!(a.consistent(&q.ready[0]));
+                assert!(q.sparse.as_ref().unwrap().consistent(&q.ready[2]));
+            }
+            assert!(rx.try_recv_if(|_|false).is_none());
+            let mut out=Vec::new();rx.try_recv_mapped_prefix(4,|p|Some(p.1),&mut out);
+            let mut received:Vec<(WorkMeta,u32)>=out.into_iter().map(|p|p.1).collect();
+            while let Ok(p)=rx.try_recv(){received.push(p);}
+            assert_eq!(received.len(),122);
+            assert_eq!(received.iter().filter(|p|p.0.class==WorkClass::Middle).map(|p|p.1).collect::<Vec<_>>(),(0..80).chain(100..108).collect::<Vec<_>>());
+            assert_eq!(received.iter().filter(|p|p.0.class==WorkClass::Elastic).map(|p|p.1).collect::<Vec<_>>(),(200..232).collect::<Vec<_>>());
+            let q=shared.state.lock().unwrap();
+            assert_eq!(q.echo.as_ref().unwrap().served,1);assert_eq!(q.echo.as_ref().unwrap().count,0);
+            assert!(q.middle_admission.as_ref().unwrap().consistent(&q.ready[0]));assert!(q.sparse.as_ref().unwrap().consistent(&q.ready[2]));
+            assert_eq!(q.count,0);assert_eq!(q.refused[0],1);assert_eq!(q.evicted,0);
         }
         #[test]
         fn h3271_structural_metadata_and_disabled_gate_do_not_change_old_admission(){
