@@ -110,6 +110,7 @@ if outer_mixed_qos and (outer_smoke!="6" or mode!="normal" or not unified_shared
 # H3003's host-only Auto replay retains both original binary SHAs. Only the
 # harness changed and the workflow verifies product-tree identity before use.
 outer_source=os.environ.get("GITHUB_SHA")
+h3273_pair_source=(os.name=="nt" and os.environ.get("GITHUB_ACTIONS")=="true" and os.environ.get("GITHUB_REF")=="refs/heads/experiment/h3273-win-middle-admission" and os.environ.get("GITHUB_WORKFLOW")=="H3273 Windows same-capacity Middle pressure qualification" and os.environ.get("WBD_H3273_SHORT_TEST")=="1" and os.environ.get("WIN_PRODUCT_SOURCE")==os.environ.get("GITHUB_SHA")=="96470877fce92033daf1f8d24ee398f6f575dd1d" and os.environ.get("LINUX_BINARY_SRC")=="4e636ac16c7acd42bff69dcabeec174f30fc45cc")
 h3058_browser=os.environ.get("WBD_H3058_BROWSER_UPLOAD")=="1"
 if h3058_browser:
  assert os.environ["GITHUB_ACTIONS"]=="true" and mode=="fixed" and outer_smoke=="4"
@@ -181,7 +182,7 @@ if h3111_uplink:
  outer_source=os.environ["WIN_PRODUCT_SOURCE"]
 if outer_smoke and (not unified_shared or outer_smoke not in ("4","6") or
     not os.environ.get("GITHUB_SHA") or
-    any(os.environ.get(k)!=outer_source for k in (("WIN_PRODUCT_SOURCE","WBD_WL_BINARY_SOURCE") if h3091_dns or h3111_uplink else ("WIN_PRODUCT_SOURCE","LINUX_BINARY_SRC","WBD_WL_BINARY_SOURCE")))):
+    any(os.environ.get(k)!=outer_source for k in (("WIN_PRODUCT_SOURCE","WBD_WL_BINARY_SOURCE") if h3091_dns or h3111_uplink or h3273_pair_source else ("WIN_PRODUCT_SOURCE","LINUX_BINARY_SRC","WBD_WL_BINARY_SOURCE")))):
  raise RuntimeError("native outer smoke requires both products from this exact source")
 if unified_shared and (os.environ.get("GITHUB_ACTIONS")!="true" or os.environ.get("WIN_PRODUCT_SOURCE")!=os.environ.get("H2882_WIN_SOURCE","97716f71c9e973c53cbac2bd5834c28668fdb85e") or os.environ.get("LINUX_BINARY_SRC")!=os.environ.get("H2882_LINUX_SOURCE","97716f71c9e973c53cbac2bd5834c28668fdb85e")):
  raise RuntimeError("H2881/H2882 requires exact declared product pair")
@@ -247,7 +248,12 @@ h3218_weak_qos=(os.name=="nt" and os.environ.get("GITHUB_ACTIONS")=="true" and
     os.environ.get("GITHUB_SHA") in ("2cb0534bb08e278fbe0b8ba8c1168a009f37d845","5affa3e3e91bf5fa45dcee38d70bdc833854957d","06cdcb753ba84a7c8ac528e65808c618f9214468") and
     os.environ.get("WIN_PRODUCT_SOURCE")==os.environ.get("GITHUB_SHA") and
     os.environ.get("LINUX_BINARY_SRC")==os.environ.get("GITHUB_SHA") and not (p029_gui or h2962_gui))
-if windows_qos and not h3218_weak_qos and (os.name!="nt" or os.environ.get("GITHUB_ACTIONS")!="true" or not outer_smoke or
+h3245_unlimited_qos=(os.name=="nt" and os.environ.get("GITHUB_ACTIONS")=="true" and
+    h3273_pair_source and
+    os.environ.get("WBD_H3245_UNLIMITED")=="1" and mode in ("normal","fixed","auto","game2","game2-fec","game4","game4-fec") and
+    not (p029_gui or h2962_gui))
+if os.environ.get("WBD_H3245_UNLIMITED")=="1" and not h3245_unlimited_qos:raise RuntimeError("H3245 locked independent routed source only")
+if windows_qos and not h3218_weak_qos and not h3245_unlimited_qos and (os.name!="nt" or os.environ.get("GITHUB_ACTIONS")!="true" or not outer_smoke or
     os.environ.get("GITHUB_REF")!="refs/heads/experiment/m0-dual-rust-tcp" or p029_gui or h2962_gui):
  raise RuntimeError("native Windows QoS is limited to the source-locked original CLI/WinForms qualification fixture")
 p029_gui_padding=os.environ.get("WBD_PLAN029_GUI_PADDING_EFFECTIVE_SCENE")=="1"
@@ -595,7 +601,7 @@ routed_owner=routed_topology=None
 h2975_capture=None
 h2975_audit=os.environ.get('WBD_H2975_WIN_AUDIT')=='1'
 weak_routed=os.environ.get('WBD_H3219_ROUTE_UP')=='1'
-if weak_routed and not (os.environ.get('GITHUB_ACTIONS')=='true' and mode=='fixed' and os.environ.get('WBD_H3217_WEAK_UP')=='1' and not h2975_audit):raise RuntimeError('exclusive routed weak upload qualification only')
+if weak_routed and not (os.environ.get('GITHUB_ACTIONS')=='true' and ((mode=='fixed' and os.environ.get('WBD_H3217_WEAK_UP')=='1') or h3245_unlimited_qos) and not h2975_audit):raise RuntimeError('exclusive routed weak upload qualification only')
 wsl_base=["wsl.exe","-d","Ubuntu","-u","root","--"]
 def server_cmd(*a):
  prefix=["ip","netns","exec",routed_topology["namespace"]] if routed_topology else []
@@ -934,12 +940,13 @@ try:
  # per *actual* source port, before tuple/AEAD. No unfiltered RX fallback,
  # no debug packet capture or new product thread in release defaults.
  server_rx_diag=" WBD_PLAN028_EXTERNAL_STAGE_DIAG=1" if p029_server_rx_diag else ""
+ if os.environ.get("WBD_H3245_PACKET_STATS")=="1":server_rx_diag+=" WBD_M0_RX_PACKET_STATS=1"
  if h2975_capture is not None:server_rx_diag+=" WBD_H2968_TRACE_DIR=\'"+unix(h2975_capture.out/"server")+"\'"
- if os.environ.get("WBD_H2929_DEFAULT_RECOVERY")=="1":
+ if os.environ.get("WBD_H2929_DEFAULT_RECOVERY")=="1" and os.environ.get("WBD_H3245_NO_PROBE")!="1":
   server_rx_diag+=" WBD_M0_ACK_PROBE=2"
  elif os.environ.get("WBD_H2921_RECOVERY")=="1":
   server_rx_diag+=" WBD_M0_MIDDLE_RECOVERY_PROBE=9 WBD_M0_MIDDLE_HEAD_REPAIR=0 WBD_M0_ACK_PROBE=2"
- if os.environ.get("WBD_H2947_WORK_CREDIT")=="1":server_rx_diag+=" WBD_M0_ACK_PROBE_PORT=45902"
+ if os.environ.get("WBD_H2947_WORK_CREDIT")=="1" and os.environ.get("WBD_H3245_NO_PROBE")!="1":server_rx_diag+=" WBD_M0_ACK_PROBE_PORT=45902"
  if udp_down_offer==50:server_rx_diag+=" WBD_SHARED_TUN_ROUTE_DIAG=1"
  game_copy_env=""
  game4_copy=game4_native_origin_tcp and os.environ.get("WBD_WL_GAME4_LINUX_COPY")=="1"
@@ -1019,9 +1026,9 @@ try:
   sock_guest="/run/wbd-plan030-"+os.environ["GITHUB_RUN_ID"]+".sock"
   wsl("install","-m","600",unix(cfg_local),cfg_guest)
   cfg_local.unlink()
-  linux.write_bytes(("#!/bin/sh\nset -eu\necho $$ > '"+result+"/linux-server.pid'\nexec env LD_LIBRARY_PATH='"+server+"' '"+server+"/wbd-v4-server' --manage serve --config '"+cfg_guest+"' --socket '"+sock_guest+"'\n").encode("utf-8"))
+  linux.write_bytes(("#!/bin/sh\nset -eu\necho $$ > '"+result+"/linux-server.pid'\nexec env "+("-u WBD_M0_ACK_PROBE -u WBD_M0_ACK_PROBE_PORT " if os.environ.get("WBD_H3245_NO_PROBE")=="1" else "")+"LD_LIBRARY_PATH='"+server+"' '"+server+"/wbd-v4-server' --manage serve --config '"+cfg_guest+"' --socket '"+sock_guest+"'\n").encode("utf-8"))
  else:
-  linux.write_bytes(("#!/bin/sh\nset -eu\necho $$ > '"+result+"/linux-server.pid'\nexec env LD_LIBRARY_PATH='"+server+"' WBD_WL_RX_TUPLE_DIAG=1"+egress_diag+server_rx_diag+game_copy_env+" '"+server+"/wbd-v4-server' --raw-interface "+("wan0" if routed_topology else "eth0")+" --local-ip "+peer+" --local-port 443 --tun-name wbdwl4 --tun-ipv4 10.66.0.1/24 --server-name wbd-v4.example.test --route-key-hex-file "+route_guest+(" --users-file "+route_guest+".qos-users --manual-client-leases-file "+route_guest+".qos-leases --tunnel-id "+tunnel if outer_mixed_qos else " --username "+user+" --password "+password+" --tunnel-id "+tunnel+(" --manual-client-lease4 10.66.0.2/32" if (unified_shared or plan028_owned_switch or p029_gui_reconnect or p029b_b4 or timed_rotation or game2_manual_lease or game4_native_origin_tcp) else ""))+" --tls-cert '"+result+"/cert.pem' --tls-key '"+result+"/key.pem' --mode "+server_mode+" --outer-repair "+outer_repair+peer_persona+h2441_flags+(" --outer-mtu "+h3216_peer_outer if h3216_peer_outer else " --outer-mtu "+str(configured_mtu) if native_outer in ("1280","1460","1500") else "")+"\n").encode("utf-8"))
+  linux.write_bytes(("#!/bin/sh\nset -eu\necho $$ > '"+result+"/linux-server.pid'\nexec env "+("-u WBD_M0_ACK_PROBE -u WBD_M0_ACK_PROBE_PORT " if os.environ.get("WBD_H3245_NO_PROBE")=="1" else "")+"LD_LIBRARY_PATH='"+server+"' WBD_WL_RX_TUPLE_DIAG=1"+egress_diag+server_rx_diag+game_copy_env+" '"+server+"/wbd-v4-server' --raw-interface "+("wan0" if routed_topology else "eth0")+" --local-ip "+peer+" --local-port 443 --tun-name wbdwl4 --tun-ipv4 10.66.0.1/24 --server-name wbd-v4.example.test --route-key-hex-file "+route_guest+(" --users-file "+route_guest+".qos-users --manual-client-leases-file "+route_guest+".qos-leases --tunnel-id "+tunnel if outer_mixed_qos else " --username "+user+" --password "+password+" --tunnel-id "+tunnel+(" --manual-client-lease4 10.66.0.2/32" if (unified_shared or plan028_owned_switch or p029_gui_reconnect or p029b_b4 or timed_rotation or game2_manual_lease or game4_native_origin_tcp) else ""))+" --tls-cert '"+result+"/cert.pem' --tls-key '"+result+"/key.pem' --mode "+server_mode+" --outer-repair "+outer_repair+peer_persona+h2441_flags+(" --outer-mtu "+h3216_peer_outer if h3216_peer_outer else " --outer-mtu "+str(configured_mtu) if native_outer in ("1280","1460","1500") else "")+"\n").encode("utf-8"))
  log=(out/"server.log").open("w");logs.append(log)
  s=subprocess.Popen(server_cmd("sh",unix(linux)),stdout=log,stderr=subprocess.STDOUT)
  if p029_direct or p029_p1_policy or p029_game4_cn or p029b_b2 or p029b_b4 or p029b_game_case or h3119_dns:
@@ -1258,8 +1265,13 @@ try:
  if h2975_capture is not None:client_env['WBD_H2968_TRACE_DIR']=str(h2975_capture.out/'client')
  if os.environ.get("WBD_H2929_DEFAULT_RECOVERY")=="1":
   assert not any(k in client_env for k in ("WBD_M0_MIDDLE_RECOVERY_PROBE","WBD_M0_MIDDLE_HEAD_REPAIR","WBD_M0_LINUX_PARITY","WBD_M0_MIDDLE_CC"))
-  client_env["WBD_M0_ACK_PROBE"]="2"
-  if os.environ.get("WBD_H2947_WORK_CREDIT")=="1":client_env["WBD_M0_ACK_PROBE_PORT"]="45902"
+  if os.environ.get("WBD_H3245_NO_PROBE")=="1":
+   assert client_env.get("WBD_M0_LINUX_PARITY")!="0"
+   client_env.pop("WBD_M0_ACK_PROBE",None)
+   client_env.pop("WBD_M0_ACK_PROBE_PORT",None)
+  else:
+   client_env["WBD_M0_ACK_PROBE"]="2"
+   if os.environ.get("WBD_H2947_WORK_CREDIT")=="1":client_env["WBD_M0_ACK_PROBE_PORT"]="45902"
   report["recovery_selector"]="unset"
  elif os.environ.get("WBD_H2921_RECOVERY")=="1":
   client_env.update(WBD_M0_MIDDLE_RECOVERY_PROBE="9",WBD_M0_MIDDLE_HEAD_REPAIR="0",WBD_M0_ACK_PROBE="2")
