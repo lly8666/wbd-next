@@ -742,7 +742,10 @@ impl GameKernelOwner{
         };
         let mut lane_openers=lane_openers.into_iter();
         let mtu=u16::try_from(inner_mtu).map_err(|_|())?;
-        let logical=shared.attach_native_tcp(server,epoch,mtu,"game").map_err(|_|())?;
+        let qos_carrier=if n==2{"game2"}else{"game4"};
+        let logical=shared.attach_native_tcp(server,epoch,mtu,"game",qos_carrier).map_err(|_|())?;
+        let tx_sparse_isolation=cfg!(any(target_os="linux",target_os="android"))&&qos_small&&
+            crate::v4_embedded_go::h3288_sparse_isolation_requested()&&logical.sender.bulk_isolation_enabled();
         if let Some(ledger)=&logical.wire_ledger{for scope in &tx{scope.bind_wire_ledger(ledger.clone()).map_err(|_|())?;}}
         let tx_publication=Arc::new(Mutex::new(GameTxPublication::new(tx)));
         let worker_publication=Arc::clone(&tx_publication);
@@ -787,6 +790,9 @@ impl GameKernelOwner{
                 let mut native_tcp:Option<NativeTcpOwner>=None;
                 let mut shared_ingress:Option<WorkRx<OriginalTunIngress>>=None;
                 let mut middle_ingress:Option<WorkRx<OriginalTunIngress>>=None;
+                // One logical group TX owner, not one timer per physical lane.
+                let mut isolation_active=false;
+                let mut isolation_sample_at:Option<Instant>=None;
                 let mut native_pending=NativeTcpOutput::default();
                 let mut tcp_out=VecDeque::<Vec<u8>>::new();
                 let mut qos_sources=Vec::<GameQosSource>::with_capacity(16);
@@ -840,6 +846,11 @@ impl GameKernelOwner{
                                 // Only an actual active Game owner, never a failed
                                 // cold candidate, releases any inherited Normal A4 role.
                                 if let Some(role)=tx_role.as_ref(){role.release_helper();}
+                                if tx_sparse_isolation{
+                                    isolation_active=run.ingress.bulk_isolation_set_active(true);
+                                    if isolation_active{isolation_sample_at=Some(Instant::now());}
+                                    eprintln!("H3288_SPARSE_ISOLATION_OWNER_START generation={} enabled={} carrier={} role={}",generation,u8::from(isolation_active),qos_carrier,if server{"server"}else{"client"});
+                                }
                                 native_tcp=Some(run.owner);
                                 shared_ingress=Some(run.ingress);
                                 middle_ingress=run.middle_ingress;
@@ -850,10 +861,30 @@ impl GameKernelOwner{
                         }
                     }else{
                         if let Some(owner)=native_tcp.take(){
+                        if isolation_active{
+                            if let Some(rx)=shared_ingress.as_ref(){rx.bulk_isolation_set_active(false);}
+                            eprintln!("H3288_SPARSE_ISOLATION_OWNER_STOP generation={} carrier={} role={} reason=handoff",generation,qos_carrier,if server{"server"}else{"client"});
+                            isolation_active=false;isolation_sample_at=None;
+                        }
                         logical.put(generation,NativeTcpRun{owner,ingress:shared_ingress.take().unwrap(),middle_ingress:middle_ingress.take(),
                             output:std::mem::take(&mut tcp_out).into_iter().map(NativeTxFrame::plain).collect(),ready:std::mem::take(&mut native_pending),
                             wakeup:wakeup_shared.take(),deferred:None});
                     }
+                    }
+                    if isolation_active{
+                        let now=Instant::now();
+                        if isolation_sample_at.is_some_and(|at|now>=at){
+                            // Process-wide monotonic origin, also used by
+                            // Normal. Logical mailbox crosses a TLS/carrier
+                            // handoff without a discontinuous sample clock.
+                            if shared_ingress.as_ref().and_then(|r|r.bulk_pressure_snapshot(crate::v4_embedded_go::loop_now().0)).is_some(){
+                                isolation_sample_at=Some(now+Duration::from_millis(100));
+                            }else{
+                                if let Some(rx)=shared_ingress.as_ref(){rx.bulk_isolation_set_active(false);}
+                                isolation_active=false;isolation_sample_at=None;
+                                eprintln!("H3288_SPARSE_ISOLATION_WITNESS_MISSING generation={} carrier={} role={}",generation,qos_carrier,if server{"server"}else{"client"});
+                            }
+                        }
                     }
                     // The original path supervisor admits exactly one
                     // protected cold lane. Rekey within the existing TX
@@ -1587,6 +1618,7 @@ impl GameKernelOwner{
                     let remain=next_due.map_or(10_000_000,|due|due.saturating_sub(start.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64))
                         .min(health.next_deadline().map_or(10_000_000,|due|
                             due.saturating_sub(health_origin.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64)));
+                    let remain=isolation_sample_at.map_or(remain,|d|remain.min(d.saturating_duration_since(Instant::now()).as_nanos().min(u128::from(u64::MAX)) as u64));
                     if tcp_out.is_empty(){
                         let wait=if native_turn||did_business||parity_ready||wakeup_shared.is_some()||!pending_ip_fragments.is_empty(){Duration::ZERO}
                             else{Duration::from_nanos(remain.min(10_000_000))};
@@ -1600,6 +1632,10 @@ impl GameKernelOwner{
                     arena.drain_returns();
                 }
                 if let Some(owner)=native_tcp.take(){
+                        if isolation_active{
+                            if let Some(rx)=shared_ingress.as_ref(){rx.bulk_isolation_set_active(false);}
+                            eprintln!("H3288_SPARSE_ISOLATION_OWNER_STOP generation={} carrier={} role={} reason=stop",generation,qos_carrier,if server{"server"}else{"client"});
+                        }
                         logical.put(generation,NativeTcpRun{owner,ingress:shared_ingress.take().unwrap(),middle_ingress:middle_ingress.take(),
                             output:std::mem::take(&mut tcp_out).into_iter().map(NativeTxFrame::plain).collect(),ready:std::mem::take(&mut native_pending),
                             wakeup:wakeup_shared.take(),deferred:None});
