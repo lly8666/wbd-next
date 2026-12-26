@@ -1,0 +1,12 @@
+# H3283 Windows memory interpretation erratum: full TCP diagnostic probe was active
+
+The historical H3283 Windows fixtures copied the H3282 functionality workflow with `WBD_H2929_DEFAULT_RECOVERY=1`. Despite `WBD_H3245_NO_PROBE=1` also being present, ordinary public functional harness `tools/m0_wl_public_normal_e2e.py` at exact frozen product 5715585d, lines 938–939 and 1260–1263, independently sets `WBD_M0_ACK_PROBE=2` in both the WSL Linux server environment and Windows client child. The H3245 no-probe flag is only used by a different pressure fixture and does not suppress this branch. This diagnostic work is not normal product execution.
+
+Original Game4 Fixed artifact 17904577517 from Action51928064431 independently inspected again: client log contained 2,520 `WBD_M0_TCP_INFO` rows and 49 `WBD_M0_TCP_PROBE_COST` rows; last displayed sample used port=0, sampled=flows=204, elapsed=1229us. Server log contained 125,674 TCP_INFO rows. A cold scope record reports actual WinXDP RX 16,384 slots×2,048, TX 2,048 slots×4,096, and cold RX/TX UMEM handoff. These are fixed driver-backed resources, not blanket freeable process heap. Native Game telemetry does not supply GoHeapAlloc fields; no independent Go/Rust split is available in this artifact.
+
+Consequences:
+- Even the one real first successful load and 60-second idle with Windows PrivateUsage 118.09→142.29MiB is **a diagnostic-on observation**, not a valid default product memory observation. The repeated business failures also cannot be attributed to normal product defaults or a specific root cause without a clean fixture.
+- Future Windows memory/quality verification must explicitly remove H2929 diagnostic control, forbid ACK_PROBE and both TCP_INFO/PROBE_COST markers from both actual process logs, and use verified real traffic with same-process sample windows, bytes/SHA/EOF, bounded idle, and owned Stop.
+- No claim that the diagnostic necessarily caused all memory retention or business failures; its presence is a material uncontrolled factor. Nor does lack of a clean sample prove absence of a real memory problem.
+
+The final earlier single Fixed6 paced job51929585956 was still blocked before native business at WSL image import during review; it inherits the same confounded diagnostic flag. No repeated runner is authorized on this prior fixture. New H3284 work uses a separately controlled fixture and a standalone allocator oracle.
