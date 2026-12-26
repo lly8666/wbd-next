@@ -1,0 +1,88 @@
+# DRAFT ONLY. Copy to .github/workflows/qa-m0-h3289-linux-qos-real.yml only after parent freezes both source and artifact build run.
+name: H3289 exact Linux paired sparse QoS modes and directions
+on:
+  push:
+    branches: [experiment/h3289-linux-qos-fixture]
+    paths: [.github/workflows/qa-m0-h3289-linux-qos-real.yml]
+permissions:
+  contents: read
+  actions: read
+env:
+  PRODUCT_SOURCE: 5c442db82eec378586dc5984f1a8d97c2531e489
+  NATIVE_RUN: '51974544085'
+jobs:
+  paired:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: ubuntu-24.04, arch: x64, machine: x86_64, id: x64-normal-off-up-game2-off-down, mode1: normal, direction1: up, order1: '0,1', mode2: game2, direction2: down, order2: '1,0'}
+          - {runner: ubuntu-24.04-arm, arch: arm64, machine: aarch64, id: arm-normal-fixed-up-game2-off-up, mode1: fixed, direction1: up, order1: '1,0', mode2: game2, direction2: up, order2: '0,1'}
+          - {runner: ubuntu-24.04, arch: x64, machine: x86_64, id: x64-auto-up-game2-fixed-down, mode1: auto, direction1: up, order1: '0,1', mode2: game2-fec, direction2: down, order2: '1,0'}
+          - {runner: ubuntu-24.04-arm, arch: arm64, machine: aarch64, id: arm-auto-down-game2-fixed-up, mode1: auto, direction1: down, order1: '1,0', mode2: game2-fec, direction2: up, order2: '0,1'}
+          - {runner: ubuntu-24.04, arch: x64, machine: x86_64, id: x64-game4-off-up-game4-fixed-down, mode1: game4, direction1: up, order1: '1,0', mode2: game4-fec, direction2: down, order2: '0,1'}
+          - {runner: ubuntu-24.04-arm, arch: arm64, machine: aarch64, id: arm-game4-off-down-game4-fixed-up, mode1: game4, direction1: down, order1: '0,1', mode2: game4-fec, direction2: up, order2: '1,0'}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    env:
+      ARCH: ${{ matrix.arch }}
+      MACHINE: ${{ matrix.machine }}
+      MODE1: ${{ matrix.mode1 }}
+      DIRECTION1: ${{ matrix.direction1 }}
+      ORDER1: ${{ matrix.order1 }}
+      MODE2: ${{ matrix.mode2 }}
+      DIRECTION2: ${{ matrix.direction2 }}
+      ORDER2: ${{ matrix.order2 }}
+      H3288_PRESSURE: '1'
+      H3288_SCHEDULER: small-strict
+      H3288_FLOWS: '4'
+      H3288_LOAD_S: '75'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {ref: '${{ github.sha }}', persist-credentials: false, fetch-depth: 8}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: 'h3289-linux-${{ matrix.arch }}-peer', path: frozen, run-id: '${{ env.NATIVE_RUN }}', github-token: '${{ github.token }}'}
+      - name: Exact release native artifact manifest and no external probe overrides
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = "$MACHINE"
+          printf '%s' "$PRODUCT_SOURCE" | grep -Eq '^[0-9a-f]{40}$'
+          printf '%s' "$NATIVE_RUN" | grep -Eq '^[0-9]+$'
+          mkdir -p linux-plan029-public-bundle evidence
+          tar -xf frozen/linux-bundle.tar -C linux-plan029-public-bundle
+          (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS &&
+           jq -e --arg s "$PRODUCT_SOURCE" --arg m "$MACHINE" '.source_sha==$s and .architecture==$m and .production_release==true and .test_probe_exports==false and (.rust_features|sort)==(["m0_v4_embedded_go","fec2_product_record","native_fec_acceleration"]|sort)' manifest.json)
+          cp linux-plan029-public-bundle/{manifest.json,SHA256SUMS} evidence/
+          python3 -m py_compile tools/h3289_linux_qos_fixture.py
+          if ! command -v nft || ! command -v ethtool || ! command -v iptables || ! command -v tc || ! command -v ping; then
+            sudo apt-get -o Acquire::Retries=1 -o Acquire::https::Timeout=15 update -qq
+            sudo apt-get install -y -qq nftables iproute2 iptables ethtool iputils-ping openssl
+          fi
+          lscpu > evidence/cpu.txt
+          lscpu -e > evidence/cpu-topology.txt
+          { uname -a; nproc; grep -E 'Cpus_allowed_list|Mems_allowed_list' /proc/self/status; cat /sys/fs/cgroup/cpu.max /sys/fs/cgroup/cpuset.cpus.effective 2>/dev/null || true; } > evidence/runner.txt
+          printf '%s\n' "$GITHUB_SHA" "$PRODUCT_SOURCE" "$NATIVE_RUN" "$MODE1/$DIRECTION1/$ORDER1" "$MODE2/$DIRECTION2/$ORDER2" > evidence/sources-and-order.txt
+      - name: Actual same-runner pressure and sparse voice D0/D1, no rate control
+        run: |
+          set -euo pipefail
+          trap 'sudo chown -R "$(id -u):$(id -g)" evidence' EXIT
+          rc=0
+          for n in 1 2; do
+            eval 'mode=$MODE'$n
+            eval 'direction=$DIRECTION'$n
+            eval 'order=$ORDER'$n
+            dest="evidence/$n-$mode-$direction"; mkdir -p "$dest"
+            if ! sudo env GITHUB_ACTIONS=true GITHUB_REF="$GITHUB_REF" GITHUB_RUN_ID="$GITHUB_RUN_ID" GITHUB_SHA="$GITHUB_SHA" H3288_DIRECTION="$direction" H3288_PRESSURE="$H3288_PRESSURE" H3288_SCHEDULER="$H3288_SCHEDULER" H3288_FLOWS="$H3288_FLOWS" H3288_LOAD_S="$H3288_LOAD_S" python3 -u tools/h3289_linux_qos_fixture.py pair linux-plan029-public-bundle "$dest" "$PRODUCT_SOURCE" "$mode" "$order" "$GITHUB_REF" | tee "$dest/qualification.log"; then
+              rc=1
+              # Only continue after this leg actually released its namespaces and native processes.
+              sudo python3 -c 'import pathlib,json,sys; p=pathlib.Path(sys.argv[1]); rows=[json.loads(x.read_text()) for x in p.glob("*/receipt.json")]; assert rows and all(len(r.get("ns_cleanup",{}))==4 and all(r["ns_cleanup"].values()) and "FORCED" not in r.get("stop",{}).values() for r in rows)' "$dest" || exit 1
+            fi
+          done
+          exit "$rc"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h3289-qos-${{ matrix.id }}
+          path: evidence/
+          if-no-files-found: warn
+          retention-days: 14
