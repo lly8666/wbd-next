@@ -1,0 +1,58 @@
+name: H3287 native existing QoS algorithm regression
+on:
+  push:
+    branches: [experiment/h3287-qos-algorithm]
+    paths: [.github/workflows/qa-m0-h3287-qos-algorithm.yml]
+permissions:
+  contents: read
+env:
+  PRODUCT_SOURCE: e6094dd8ffd3281bf969c70dbe8618960a7b8be6
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false, fetch-depth: 2}
+      - name: Exact product original rank, credit, fair/strict and receipt
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git diff --name-only "$PRODUCT_SOURCE" HEAD)" = ".github/workflows/qa-m0-h3287-qos-algorithm.yml"
+          test "$(git rev-parse "$PRODUCT_SOURCE")" = "$PRODUCT_SOURCE"
+          rustup toolchain install 1.85.1 --profile minimal
+          check(){ local pkg="$1"; local filter="$2"; shift 2; echo "H3287 FILTER $pkg $filter"; cargo +1.85.1 test --locked -p "$pkg" --lib "$@" "$filter" -- --nocapture | tee "$RUNNER_TEMP/h3287-test.log"; grep -E 'test result: ok[.] [1-9][0-9]* passed; 0 failed' "$RUNNER_TEMP/h3287-test.log"; }
+          for f in l4_qos h3190_explicit_wide_prefix r1_m4_pack_raw; do check wbd-platform "$f"; done
+          for f in v4_ingress_fair:: h2372_shared_tun_flow_fair h3199_game_flush_audit m0_plan028_game4_fec_shared_tun native_m4_clock game_native_m4_clock m0_fec_native_m4_quanta m0_tx_turn_completion m0_raw_original_owner_kernel_prefix h3285_linux_control h3285_linux_retire h3285_raw_recovery native_attempt_fence_requires_order h3286_; do
+            check wbd-engine "$f" --features m0_v4_embedded_go,fec2_product_record
+          done
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false, fetch-depth: 2}
+      - name: Exact product original W1Q Windows owner and strict/fair receipt
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $changed=git diff --name-only $env:PRODUCT_SOURCE HEAD
+          if($LASTEXITCODE -ne 0 -or ($changed -join ',') -ne '.github/workflows/qa-m0-h3287-qos-algorithm.yml'){throw 'unexpected product diff'}
+          rustup toolchain install 1.85.1 --profile minimal --no-self-update
+          if($LASTEXITCODE -ne 0){throw 'Rust toolchain'}
+          nuget install Microsoft.XDP-for-Windows.Sdk -Version 1.4.0 -OutputDirectory xdp-packages -NonInteractive
+          if($LASTEXITCODE -ne 0){throw 'official XDP SDK unavailable'}
+          $env:WBD_XDP_SDK_INCLUDE=(Get-ChildItem xdp-packages -Recurse -Filter xdpapi.h | Where-Object {$_.Directory.Name -eq 'include'} | Select-Object -First 1).Directory.FullName
+          if(!$env:WBD_XDP_SDK_INCLUDE){throw 'SDK headers unavailable'}
+          Remove-Item Env:WBD_XDP_PRESSURE_LAB -ErrorAction SilentlyContinue
+          Remove-Item Env:WBD_M0_ACK_PROBE -ErrorAction SilentlyContinue
+          $vs=& "${env:ProgramFiles(x86)}/Microsoft Visual Studio/Installer/vswhere.exe" -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          $features='m0_v4_embedded_go,fec2_product_record,winxdp_native_trial'
+          foreach($filter in @('qos_ready_tests','windows_qos_','h3218_single_sparse_head','h3218_carry_preserves','h3273_pressure_map','w2_ready_batch','native_receipt_is_data_attempt_not_ack','native_driver_prefix_never_claims_peer_receipt','native_ack_stops_at_gap','native_ack_survives','game_presentation_ack','game_ack_ledger_copies','h3285_','h3286_')){
+            Write-Host "H3287 FILTER wbd-engine $filter"
+            $cmd='call "'+$vs+'\VC\Auxiliary\Build\vcvars64.bat" && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$features+' '+$filter+' -- --nocapture'
+            $output=cmd.exe /d /s /c $cmd 2>&1
+            $rc=$LASTEXITCODE
+            $output | Out-Host
+            if($rc -ne 0 -or -not ($output | Select-String -Pattern 'test result: ok[.] [1-9][0-9]* passed; 0 failed')){throw "original owner targeted unit failed or zero tests: $filter"}
+          }
