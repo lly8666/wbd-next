@@ -575,7 +575,7 @@ def capture_icmp(root,out,server_cmd,unix,ready,tag):
     if os.environ.get("WBD_H3220_WIRE_TEST")!="1":
         yield
         return
-    assert tag in ("clean","idle","load") or os.environ.get("WBD_H3245_UNLIMITED")=="1" and re.fullmatch(r"load-weak-up(?:-pps)?-(?:up|down)",tag)
+    assert tag in ("clean","idle","load") or os.environ.get("WBD_H3245_UNLIMITED")=="1" and re.fullmatch(r"load-weak-up(?:-pps|-health)?-(?:up|down)",tag)
     script=root/"tools"/"m0_h2955_wl_mixed.py"
     log=out/("h3220-icmp-"+tag+".log")
     stop=out/("h3220-icmp-"+tag+".stop")
