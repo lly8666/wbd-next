@@ -123,6 +123,8 @@ struct WindowsOriginalM2 {
     // Per-lane state, no thread/timer; TX Health deadline not yet activated.
     health:crate::v4_native_health::HealthClock,
     verified_peer_health:bool, // exact original Health hint, not generic authenticated activity
+    health_rx_count:u64,health_quality_rx_count:u64,health_retire_rx_count:u64,
+    health_rx_last_log_ns:Option<u64>,
     retire_notice_due:bool,retire_notice_inflight:bool,
     retire_notice_sent:bool,retire_notice_attempts:u8,
     // Same W168 mature source-only denominator as Linux Fixed; never a
@@ -401,6 +403,7 @@ fn m2_arm_entry(e:&mut Entry,epoch:[u8;16],luid:u64,ifindex:u32)->Result<(),i32>
         health:crate::v4_native_health::HealthClock::new(
             crate::v4_native_health::HealthPolicy::default_connected(),now.0),
         verified_peer_health:false,
+        health_rx_count:0,health_quality_rx_count:0,health_retire_rx_count:0,health_rx_last_log_ns:None,
         retire_notice_due:false,retire_notice_inflight:false,
         retire_notice_sent:false,retire_notice_attempts:0,
         #[cfg(feature="fec2_product_record")]
@@ -940,6 +943,24 @@ fn m2_authenticated_kind1_entry(e:&mut Entry,reverse_pn:u64,
             m.quality_due.push_back((key,now.0.saturating_add(3_000_000_000)));
         }
     }
+    // Actual replay-unique authenticated control passed the existing
+    // policy and parsing checks. Count only a real Health hint (including
+    // accepted Quality coalescing), or separately an authenticated retire.
+    let observed=if control.peer_retire{
+        m.health_retire_rx_count=m.health_retire_rx_count.saturating_add(1);Some("retire")
+    }else if control.peer_idle_ns.is_some(){
+        m.health_rx_count=m.health_rx_count.saturating_add(1);
+        if control.quality||control.low_rate_quality.is_some()||control.low_rate_signal.is_some(){
+            m.health_quality_rx_count=m.health_quality_rx_count.saturating_add(1);Some("health_quality")
+        }else{Some("health")}
+    }else{None};
+    if let Some(kind)=observed{
+        if m.health_rx_last_log_ns.is_none_or(|at|now.0.saturating_sub(at)>=1_000_000_000){
+            m.health_rx_last_log_ns=Some(now.0);
+            eprintln!("H3285_HEALTH_RX carrier=normal generation={} mono_ms={} kind={} received={} quality_received={} retire_received={} source=authenticated_unique_control",
+                e.generation,now.0/1_000_000,kind,m.health_rx_count,m.health_quality_rx_count,m.health_retire_rx_count);
+        }
+    }
     // No legacy Receipt enters this authenticated control path.
     Ok(0)
 }
@@ -1246,6 +1267,8 @@ fn stop(r:&mut Registry,h:u64)->i32{
     if e.device.is_some_and(|d|!d.quiesced){return STOP_INCOMPLETE}
     e.phase=PH_STOPPING;
     if let Some(m)=e.m2.take(){
+        eprintln!("H3285_HEALTH_RX_STOP carrier=normal generation={} received={} quality_received={} retire_received={} source=authenticated_unique_control",
+            e.generation,m.health_rx_count,m.health_quality_rx_count,m.health_retire_rx_count);
         // One sparse joined Stop receipt exposes causal M2 state. No
         // per-packet timers/logging, no dump of keys/PN/ciphertext.
         let d=m.shadow.diagnostic_snapshot();
