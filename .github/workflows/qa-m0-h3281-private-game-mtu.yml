@@ -1,0 +1,49 @@
+name: H3281 exact private Normal Game heterogeneous MTU smoke
+on:
+  push:
+    branches: [experiment/h3281-private-game-mtu-smoke]
+    paths: [.github/workflows/qa-m0-h3281-private-game-mtu.yml]
+permissions:
+  contents: read
+  actions: read
+env:
+  PRODUCT_SOURCE: 8e50ea34ecb814081940699e2db336f30029e3bd
+  BUILD_RUN: '51922619231'
+  BUILD_ARTIFACT: h3281-linux-x64-peer
+jobs:
+  real-private-mixed:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {ref: '${{ github.sha }}', persist-credentials: false}
+      - name: Immutable native artifact and isolated fixture prerequisites
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = x86_64
+          python3 -m py_compile tools/h3281_private_game_mtu.py
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq iproute2 iptables iputils-ping tcpdump openssl
+          mkdir -p evidence peer
+          printf '%s\n' "$PRODUCT_SOURCE" > evidence/PRODUCT_SOURCE
+          printf '%s\n' "$GITHUB_SHA" > evidence/FIXTURE_SOURCE
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN/artifacts" | jq -er --arg a "$BUILD_ARTIFACT" '.artifacts[]|select(.name==$a and .expired==false)|[.id,.digest]|@tsv' > evidence/frozen
+          read -r id digest < evidence/frozen
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > peer.zip
+          echo "${digest#sha256:}  peer.zip" | sha256sum -c -
+          if unzip -Z1 peer.zip | grep -Fxq linux-bundle.tar; then unzip -p peer.zip linux-bundle.tar | tar -C peer -xf -
+          elif unzip -Z1 peer.zip | grep -Fxq peer.tgz; then unzip -p peer.zip peer.tgz | tar -C peer -xzf -
+          else unzip -q peer.zip -d peer; fi
+          (cd peer && sha256sum -c SHA256SUMS)
+          jq -e --arg sha "$PRODUCT_SOURCE" '.source_sha==$sha and .architecture=="x86_64" and .rust_native_fec_acceleration==true' peer/manifest.json
+          cp peer/{manifest.json,SHA256SUMS} evidence/
+      - name: Real authorized private peer TCP and UDP over Normal Off and Game4 Fixed6
+        run: |
+          set -euo pipefail
+          trap 'sudo chown -R "$(id -u):$(id -g)" evidence' EXIT
+          sudo env GITHUB_ACTIONS=true python3 -u tools/h3281_private_game_mtu.py run peer evidence "$PRODUCT_SOURCE"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with: {name: h3281-private-game-x64-receipts, path: evidence/, if-no-files-found: error, retention-days: 14}
