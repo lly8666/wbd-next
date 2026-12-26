@@ -1,0 +1,120 @@
+name: H3273 actual Android Normal short flow pressure qualification
+on:
+  push:
+    branches: [experiment/h3273-android-short]
+    paths: [.github/workflows/qa-m0-h3273-android-short.yml]
+permissions:
+  contents: read
+  actions: read
+env:
+  PRODUCT_SOURCE: 234f54edc3d6e074df072af11d9545946fad3b0e
+jobs:
+  android-functional:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      WBD_H3147_FEC_VERIFY: '1'
+      WBD_H3273_ANDROID_QUAL: '1'
+      H3273_EXPECTED_REF: ${{ github.ref }}
+      H3273_EXPECTED_WORKFLOW: ${{ github.workflow }}
+      H3273_PLAN: 'normal-fixed4:up:control,normal-fixed4:up:default,normal-fixed4:down:default,normal-fixed4:down:control'
+      H3273_EXPECT_ECHO_CLIENT: '1'
+      H3273_EXPECT_ECHO_SERVER: '1'
+      H3273_EXPECT_GAME_RESERVE_CLIENT: '0'
+      H3273_EXPECT_GAME_RESERVE_SERVER: '0'
+      H3273_ANDROID_ARTIFACT: h3273-android-x64
+      H3273_LINUX_ARTIFACT: h3273-linux-x64-peer
+      WBD_H3216_FEC_SETTLE_SECONDS: '35'
+      WBD_ANDROID_ARTIFACT_SOURCE: 234f54edc3d6e074df072af11d9545946fad3b0e
+      WBD_ANDROID_OWNER_PKG: org.wbdnext.rootclient.h3125rxaux
+      WBD_ANDROID_FIXTURE_FOREGROUND: '1'
+      WBD_ANDROID_MODE_CASE: normal-switch-drained
+      WBD_ANDROID_REQUIRE_BUDGET_TRANSITION: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {ref: '${{ github.sha }}', fetch-depth: 32, persist-credentials: false}
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
+        with: {distribution: temurin, java-version: '17'}
+      - name: Wait for exact same-source Linux peer artifact, not full run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for i in $(seq 1 60); do
+            names="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/51901638885/artifacts?per_page=100" --jq '.artifacts[].name')"
+            if grep -qx h3273-linux-x64-peer <<<"$names"; then exit 0; fi
+            sleep 15
+          done
+          exit 1
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: '${{ env.H3273_ANDROID_ARTIFACT }}', path: android-root-native, run-id: 51901433844, github-token: '${{ github.token }}'}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: '${{ env.H3273_LINUX_ARTIFACT }}', path: android-root-peer, run-id: '${{ env.BUILD_RUN_ID }}', github-token: '${{ github.token }}'}
+      - name: Stock Android 16 and immutable signed native bytes
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:?}"
+          "$sdk/cmdline-tools/latest/bin/sdkmanager" --install 'platform-tools' 'emulator' 'platforms;android-35' 'build-tools;35.0.0' 'system-images;android-36;default;x86_64'
+          echo "$sdk/platform-tools" >> "$GITHUB_PATH"
+          test -c /dev/kvm
+          test -c /dev/net/tun
+          if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm; fi
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq iproute2 iptables iputils-ping openssl nftables libpulse0 dnsmasq-base
+          mkdir linux-peer
+          tar -xf android-root-peer/linux-bundle.tar -C linux-peer
+          (cd linux-peer && sha256sum -c SHA256SUMS)
+          (cd android-root-native && sha256sum -c SHA256SUMS)
+          mkdir -p result
+          git ls-tree HEAD -- android/root-app crates r0 Cargo.toml Cargo.lock tools/m0_android_root_native_build.sh tools/m0_plan029_linux_dual_native_build.sh > result/product-inputs-current.log
+          git ls-tree "$WBD_ANDROID_ARTIFACT_SOURCE" -- android/root-app crates r0 Cargo.toml Cargo.lock tools/m0_android_root_native_build.sh tools/m0_plan029_linux_dual_native_build.sh > result/product-inputs-replayed.log
+          cmp result/product-inputs-{current,replayed}.log
+          jq -e --arg s "$WBD_ANDROID_ARTIFACT_SOURCE" '.source_sha==$s' linux-peer/manifest.json
+          jq -e --arg s "$WBD_ANDROID_ARTIFACT_SOURCE" '.source_sha==$s' android-root-native/manifest.json
+      - name: Stock Android Native actual two-flow mixed TCP UDP and ICMP both directions
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: |
+          set -euo pipefail
+          python3 -m py_compile tools/h3246_android_mixed.py tools/m0_android_root_business.py tools/m0_android_root_fixture.py
+          # Direct ordinary-app sockets. No physical rate shaping, and no
+          # experimental native wire budget, GSO, or relay fast-path override.
+          env -u WBD_H3271_MIDDLE_ADMISSION -u WBD_H3257_OFF_PARTIAL_REOBSERVE -u WBD_H3247_ECHO_READY -u WBD_H3188_ELASTIC_RESERVE -u WBD_M0_ACK_PROBE -u WBD_H3221_SPARSE_UDP_ADMISSION -u WBD_H3227_UPLINK_WIRE_MBIT -u WBD_H3220_UPLINK_WIRE_MBIT \
+            python3 -u tools/m0_android_root_fixture.py --business normal-fixed4 --medium wifi --classic-wifi --android-api 36 --android-native android-root-native --linux-native linux-peer --out result
+          python3 - <<'PY'
+          import os,pathlib,json,re
+          root=pathlib.Path("result")
+          for case in os.environ["H3273_PLAN"].split(","):
+              profile,direction,arm=case.split(":")
+              d=root/(profile+"-"+direction+"-"+arm)
+              for role,file in (("client","android-root-client.log"),("server","linux-server.log")):
+                  t=(d/file).read_text()
+                  middle=role=="server" or arm=="default"
+                  starts=[l for l in t.splitlines() if "H3271_MIDDLE_ADMISSION_START" in l]
+                  stops=[l for l in t.splitlines() if "H3271_MIDDLE_ADMISSION_STOP" in l]
+                  if middle: assert starts and stops and all("consistent=true" in l and "invariant_errors=0" in l for l in stops),(case,role,starts,stops)
+                  else: assert not starts and not stops,(case,role)
+                  assert "H3188_ELASTIC_RESERVE base=1024 extra=32 " in t
+                  echo=role=="client"
+                  if echo:
+                      assert "H3247_ECHO_READY_START" in t and "H3247_ECHO_READY_STOP" in t
+                      assert "H3221_SPARSE_UDP_ADMISSION_START" in t and "H3221_SPARSE_UDP_ADMISSION_STOP" in t
+                  else: assert "H3247_ECHO_READY_START" not in t and "H3221_SPARSE_UDP_ADMISSION_START" not in t
+                  assert ("profile=6 pending=false" in t if role=="client" else "mode=fixed profile=6 requested=1 applied=1" in t)
+                  print("H3273_ANDROID_MIDDLE",case,role,starts,stops,flush=True)
+              sel=json.loads((d/"h3273-selector.json").read_text())
+              assert sel["arm"]==arm and sel["client"]==({"WBD_H3271_MIDDLE_ADMISSION":"0"} if arm=="control" else {})
+              assert sel["server_launch"]=={}
+              j=json.loads((d/("h3246-"+direction)/"receipt.json").read_text())
+              assert j["tcp_exact"] and j["ping"]["sent"]>=18 and j["short"]["attempted"]==40 and j["short"]["offer_qualified"]
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h3273-android-real-mixed
+          path: |
+            result/
+          if-no-files-found: warn
+          retention-days: 14
+
+
