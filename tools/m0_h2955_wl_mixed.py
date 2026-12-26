@@ -624,7 +624,9 @@ def _run_mode(root,out,server_cmd,unix,ready,w,s,linux_app4):
 def run_mode(root,out,server_cmd,unix,ready,w,s,linux_app4):
     if os.environ.get("WBD_H3245_UNLIMITED")=="1":
         assert os.name=="nt" and os.environ.get("GITHUB_ACTIONS")=="true" and os.environ.get("WBD_H3219_ROUTE_UP")=="1" and os.environ.get("WBD_H3220_WIRE_TEST")=="1"
-        assert all(os.environ.get(k,"0") in ("","0") for k in ("WBD_H3220_UPLINK_WIRE_MBIT","WBD_H3225_UPLINK_WIRE_MBIT","WBD_H3227_UPLINK_WIRE_MBIT","WBD_H3233_GAME_UPLINK_WIRE_MBIT","WBD_H3219_APP_CAP"))
+        assert all(os.environ.get(k,"0") in ("","0") for k in ("WBD_H3220_UPLINK_WIRE_MBIT","WBD_H3227_UPLINK_WIRE_MBIT","WBD_H3233_GAME_UPLINK_WIRE_MBIT","WBD_H3219_APP_CAP"))
+        assert os.environ.get("GITHUB_REF")=="refs/heads/experiment/h3259-win-fixed-relay600" and os.environ.get("H3245_SINGLE_DIRECTION")=="up" and os.environ.get("WBD_WL_PUBLIC_MODE")=="fixed"
+        assert os.environ.get("WBD_H3225_UPLINK_WIRE_MBIT") in (None,"600")
         from m0_outer_stress import impairment
         topo=json.loads((out/"h3219-topology.json").read_text())
         assert topo["namespace"]=="h228node" and topo["server_interface"]=="wan0"
