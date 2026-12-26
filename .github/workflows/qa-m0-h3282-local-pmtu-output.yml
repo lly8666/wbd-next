@@ -1,0 +1,81 @@
+name: H3282 local PMTU real kernel output
+on:
+  push:
+    branches: [experiment/h3282-local-pmtu-output]
+    paths: [.github/workflows/qa-m0-h3282-local-pmtu-output.yml]
+permissions:
+  contents: read
+jobs:
+  local-pmtu:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {ref: '${{ github.sha }}', persist-credentials: false}
+      - name: Compile only actual platform crate and run units
+        run: |
+          set -euo pipefail
+          rustup toolchain install 1.85.1 --profile minimal
+          cargo +1.85.1 test -p wbd-platform --lib --no-run --message-format=json > "$RUNNER_TEMP/h3282-build.json"
+          exe=$(python3 -c 'import json,sys; print(next(o["executable"] for o in map(json.loads,open(sys.argv[1])) if o.get("reason")=="compiler-artifact" and o.get("executable") and o["target"]["name"]=="wbd_platform"))' "$RUNNER_TEMP/h3282-build.json")
+          echo "H3282_EXE=$exe" >> "$GITHUB_ENV"
+          "$exe" ipv4_fragment --nocapture
+          "$exe" linux_tun_sink --nocapture
+      - name: Real routed origin receives PMTU and smaller packet reaches same TUN
+        run: |
+          set -euo pipefail
+          sudo modprobe tun || true
+          sudo test -c /dev/net/tun
+          s=wbd-pmtu-s-$GITHUB_RUN_ID
+          o=wbd-pmtu-o-$GITHUB_RUN_ID
+          sudo ip netns add "$s"
+          sudo ip netns add "$o"
+          trap 'sudo ip netns del "$s"; sudo ip netns del "$o"' EXIT
+          sudo ip link add h3282s type veth peer name h3282o
+          sudo ip link set h3282s netns "$s"
+          sudo ip link set h3282o netns "$o"
+          sudo ip -n "$s" addr add 10.90.0.1/24 dev h3282s
+          sudo ip -n "$o" addr add 10.90.0.2/24 dev h3282o
+          sudo ip -n "$s" link set h3282s up
+          sudo ip -n "$o" link set h3282o up
+          sudo ip -n "$s" link set lo up
+          sudo ip -n "$o" link set lo up
+          sudo ip netns exec "$s" ip tuntap add dev wbdpmtu0 mode tun
+          sudo ip -n "$s" addr add 10.66.0.1/24 dev wbdpmtu0
+          sudo ip -n "$s" link set wbdpmtu0 mtu 1500 up
+          sudo ip -n "$o" route add 10.66.0.0/24 via 10.90.0.1
+          sudo ip netns exec "$s" sysctl -w net.ipv4.ip_forward=1
+          sudo ip netns exec "$s" sysctl net.ipv4.conf.wbdpmtu0.accept_local net.ipv4.conf.wbdpmtu0.rp_filter
+          sudo ip netns exec "$s" "$H3282_EXE" h3282_real_local_pmtu_output --ignored --nocapture > "$RUNNER_TEMP/h3282-tun.log" 2>&1 &
+          pid=$!
+          for i in $(seq 1 100); do grep -q H3282_TUN_READY "$RUNNER_TEMP/h3282-tun.log" && break; sleep .02; done
+          grep -q H3282_TUN_READY "$RUNNER_TEMP/h3282-tun.log"
+          sudo ip netns exec "$o" python3 - <<'PY'
+          import errno,socket,struct,time
+          IP_RECVERR=11; IP_MTU_DISCOVER=10; IP_PMTUDISC_DO=2; IP_MTU=14
+          for dst in range(2,6):
+              with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as u:
+                  u.setsockopt(socket.IPPROTO_IP,IP_RECVERR,1)
+                  u.setsockopt(socket.IPPROTO_IP,IP_MTU_DISCOVER,IP_PMTUDISC_DO)
+                  u.connect((f"10.66.0.{dst}",54321))
+                  assert u.send(b'x'*1319)==1319
+                  deadline=time.monotonic()+.6
+                  while True:
+                      try:
+                          data,anc,flags,addr=u.recvmsg(2048,512,socket.MSG_ERRQUEUE|socket.MSG_DONTWAIT)
+                          break
+                      except BlockingIOError:
+                          assert time.monotonic()<deadline,"origin did not receive ICMP"
+                          time.sleep(.005)
+                  errs=[struct.unpack("=IBBBBII",v[:16]) for level,typ,v in anc if level==socket.IPPROTO_IP and typ==IP_RECVERR]
+                  assert len(errs)==1,errs
+                  e,origin,typ,code,pad,info,other=errs[0]
+                  assert (e,origin,typ,code,info)==(errno.EMSGSIZE,2,3,4,1195),errs
+                  assert u.getsockopt(socket.IPPROTO_IP,IP_MTU)==1195
+                  assert len(data)>=0 and u.send(b'y'*1167)==1167
+                  print("H3282_ORIGIN_PMTU_RECEIVED",dst,errs,"next_ip_mtu",u.getsockopt(socket.IPPROTO_IP,IP_MTU),flush=True)
+          PY
+          wait "$pid" || { cat "$RUNNER_TEMP/h3282-tun.log"; exit 1; }
+          cat "$RUNNER_TEMP/h3282-tun.log"
+          test "$(grep -c H3282_TUN_CONSUMED_NEXT "$RUNNER_TEMP/h3282-tun.log")" = 4
+          echo H3282_REAL_ORIGIN_4_OF_4_PMTU_PASS
