@@ -57,13 +57,14 @@ def run(root):
     copies=[x for x in raw_events if "H3285_RAW_STALL_RECOVERY_COPY " in x["line"] and x["role"]=="android-root-client.log"]
     proof=[]
     for x in replacements:
+        if x.get("t") is None or not 0<=x["t"]<=110:continue
         f=x["fields"]
         if f.get("result")!="reopened" or f.get("old_fence")!="drained" or not all(k in f for k in ("old_fd","new_fd","generation","old_outq","new_outq")):continue
         def asint(v):
             m=re.search(r"-?\d+",v);return int(m.group()) if m else -1
         old,new=asint(f["old_outq"]),asint(f["new_outq"])
         if old<=0 or not 0<=new<old or f["old_fd"]==f["new_fd"]:continue
-        copy=[y for y in copies if y["t"]>=x["t"]-1 and y["fields"].get("fd")==f["new_fd"] and y["fields"].get("generation")==f["generation"] and asint(y["fields"].get("copied","0"))>0]
+        copy=[y for y in copies if x["t"]-1<=y["t"]<=112 and y["fields"].get("fd")==f["new_fd"] and y["fields"].get("generation")==f["generation"] and asint(y["fields"].get("copied","0"))>0]
         d0=[y for y in detected if y["t"]<=x["t"]+1 and x["t"]-y["t"]<8 and y["fields"].get("fd")==f["old_fd"] and y["fields"].get("generation")==f["generation"] and asint(y["fields"].get("samples","0"))>=5 and asint(y["fields"].get("age_ms","0"))>=2000 and re.search(r"poll_writable:\s*false",y["line"]) and re.search(r"poll_error:\s*false",y["line"])]
         if copy and d0:proof.append(dict(detected=d0[-1],replacement=x,copy=copy[0],observed_gap_s=max(0,copy[0]["t"]-x["t"])))
     changed=[]
@@ -72,9 +73,9 @@ def run(root):
             old=set(z0["owned_raw"]);new=set(z1["owned_raw"])
             if old-new and new-old and any(z0["owned_raw"][k]["tx_bytes"]>0 for k in old-new):
                 changed.append(dict(before=z0,after=z1));break
-    state="actual_recovered" if proof else "not_triggered" if not detected else "trigger_or_copy_unproven"
+    state="actual_recovered" if proof else "not_triggered" if not any(x.get("t") is not None and 0<=x["t"]<=110 for x in detected) else "trigger_or_copy_unproven"
     stop_rows=[kv(l) for l in logs["client"].splitlines() if "H3285_RAW_STALL_RECOVERY_STOP " in l and "role=client" in l]
-    guards["recovery_stop_counter_consistent"]=bool(stop_rows) and all(0<=int(z.get("reopened","-1"))<=int(z.get("attempts","-1"))<=3 for z in stop_rows) and sum(int(z["reopened"]) for z in stop_rows)==sum(x["fields"].get("result")=="reopened" for x in replacements)
+    guards["recovery_stop_counter_consistent"]=bool(stop_rows) and all(0<=int(z.get("reopened","-1"))<=int(z.get("attempts","-1"))<=3 for z in stop_rows) and sum(int(z["reopened"]) for z in stop_rows)==sum("H3285_RAW_STALL_RECOVERY " in l and "result=reopened" in l for l in logs["client"].splitlines())
     guards["actual_safe_fd_recovery"]=state=="actual_recovered"
     linked_changes=[y for y in changed if any(y["before"]["t"]-2<=p["replacement"]["t"]<=y["after"]["t"]+2 for p in proof)]
     guards["independent_raw_inode_transition"]=bool(linked_changes) if proof else False
