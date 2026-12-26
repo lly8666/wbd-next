@@ -353,6 +353,8 @@ jobs:
             result/wl-public/h3285-*.jsonl
             result/wl-public/h3285-*.log
             result/wl-public/h3285-netem-*.txt
+            result/wl-public/wl-n0-netem-before.json
+            result/wl-public/wl-n0-netem-after.json
             result/wl-public/client.log
             result/wl-public/server.log
             result/wl-public/package-manifest.json
@@ -560,6 +562,8 @@ jobs:
             baseline/result/wl-public/h3285-*.jsonl
             baseline/result/wl-public/h3285-*.log
             baseline/result/wl-public/h3285-netem-*.txt
+            baseline/result/wl-public/wl-n0-netem-before.json
+            baseline/result/wl-public/wl-n0-netem-after.json
             baseline/result/wl-public/client.log
             baseline/result/wl-public/server.log
             baseline/result/wl-public/package-manifest.json
