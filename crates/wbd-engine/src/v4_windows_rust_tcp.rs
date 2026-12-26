@@ -95,11 +95,104 @@ fn attempt(packet:&[u8],at:Instant)->Option<Attempt>{
     let mut header=[0;40];header.copy_from_slice(&packet[..40]);
     Some(Attempt{header,len:packet.len(),at})
 }
+const MIDDLE_MARGIN:usize=32;
+const MIDDLE_REPRESENTED:usize=8;
+// Identical structural identity to H3271's authenticated Middle hint.
+// No change to checksum, connection or sequence validation.
+fn middle_key(ip:&[u8])->Option<[u8;13]>{
+    if ip.len()<40||ip[0]!=0x45||ip[9]!=6||
+        usize::from(u16::from_be_bytes([ip[2],ip[3]]))!=ip.len()||
+        u16::from_be_bytes([ip[6],ip[7]])&0xbfff!=0{return None}
+    let h=usize::from(ip[32]>>4)*4;
+    if h<20||20+h>ip.len(){return None}
+    crate::v4_ingress_fair::flow_key(ip)
+}
+#[derive(Default)]
+struct MiddleAdmission{
+    counts:std::collections::HashMap<[u8;13],usize>,
+    active:bool,known:usize,activations:u64,scanned:u64,early:u64,
+    low_occupancy_admitted:u64,peak_known:usize,peak_flows:usize,invariant_errors:u64,
+}
+impl MiddleAdmission{
+    fn activate(&mut self,q:&VecDeque<Vec<u8>>){
+        if self.active||self.invariant_errors!=0{return}
+        self.active=true;self.activations+=1;self.scanned+=q.len() as u64;
+        for p in q{self.inserted(p)}
+    }
+    fn inserted(&mut self,p:&[u8]){
+        if !self.active{return}
+        if let Some(k)=middle_key(p){
+            *self.counts.entry(k).or_insert(0)+=1;self.known+=1;
+            self.peak_known=self.peak_known.max(self.known);
+            self.peak_flows=self.peak_flows.max(self.counts.len());
+        }
+    }
+    fn removed(&mut self,p:&[u8]){
+        if !self.active{return}
+        let Some(k)=middle_key(p)else{return};
+        if let Some(n)=self.counts.get_mut(&k){
+            if *n>0&&self.known>0{
+                *n-=1;self.known-=1;if *n==0{self.counts.remove(&k);}return
+            }
+        }
+        self.invariant_errors+=1;self.clear();
+    }
+    fn clear(&mut self){self.active=false;self.counts.clear();self.known=0;}
+    fn represented(&self,p:&[u8])->Option<bool>{
+        if !self.active||self.invariant_errors!=0{return None}
+        middle_key(p).map(|k|self.counts.get(&k).copied().unwrap_or(0)>=MIDDLE_REPRESENTED)
+    }
+    fn consistent(&self,q:&VecDeque<Vec<u8>>)->bool{
+        if !self.active{return self.counts.is_empty()&&self.known==0&&self.invariant_errors==0}
+        let mut seen=std::collections::HashMap::new();
+        for p in q{if let Some(k)=middle_key(p){*seen.entry(k).or_insert(0usize)+=1;}}
+        seen==self.counts&&self.known==seen.values().sum::<usize>()&&self.invariant_errors==0
+    }
+}
 #[derive(Default)]
 struct Inbox{
     middle:VecDeque<Vec<u8>>,
     local:Vec<Attempt>,
-    dropped:u64,peak:usize,
+    dropped:u64,peak:usize,admission:Option<MiddleAdmission>,
+}
+impl Inbox{
+    fn transfer_middle(&mut self,batch:&mut Vec<Vec<u8>>){
+        let Self{middle,admission,dropped,peak,..}=self;
+        let Some(a)=admission.as_mut()else{
+            let n=batch.len().min(INGRESS_CAP.saturating_sub(middle.len()));
+            *dropped+=(batch.len()-n) as u64;middle.extend(batch.drain(..n));batch.clear();
+            *peak=(*peak).max(middle.len());return
+        };
+        // Original low-pressure batch transfer, no parsing or map allocation.
+        // Activate once, only at the real 992-seat boundary; retain live counts
+        // until the same FIFO drains below half, including all partial turns.
+        if !a.active{
+            let limit=if a.invariant_errors==0{INGRESS_CAP-MIDDLE_MARGIN}else{INGRESS_CAP};
+            let n=batch.len().min(limit.saturating_sub(middle.len()));
+            middle.extend(batch.drain(..n));
+        }
+        for p in batch.drain(..){
+            let near=middle.len()>=INGRESS_CAP-MIDDLE_MARGIN;
+            if near{a.activate(middle);}
+            let represented=if near{a.represented(&p)}else{None};
+            if represented==Some(true){a.early+=1;*dropped+=1;continue}
+            if middle.len()>=INGRESS_CAP{*dropped+=1;continue}
+            if represented==Some(false){a.low_occupancy_admitted+=1;}
+            a.inserted(&p);middle.push_back(p);
+        }
+        *peak=(*peak).max(middle.len());
+    }
+    fn drain_ready(&mut self,ready:&mut VecDeque<Vec<u8>>,n:usize){
+        let Self{middle,admission,..}=self;
+        if let Some(a)=admission.as_mut(){
+            if a.active{
+                for p in middle.drain(..n){a.removed(&p);ready.push_back(p);}
+                if middle.len()<INGRESS_CAP/2{a.clear();}
+                return
+            }
+        }
+        ready.extend(middle.drain(..n));
+    }
 }
 type SharedInbox=Arc<Mutex<Inbox>>;
 
@@ -170,7 +263,9 @@ impl NormalTcp{
         Self::with_carrier(mtu,generation,"windows-normal")
     }
     pub(crate) fn with_carrier(mtu:u16,generation:u64,carrier:&'static str)->Result<(Self,TcpRx),i32>{
-        let inbox=Arc::new(Mutex::new(Inbox::default()));
+        let middle_admission=std::env::var_os("WBD_H3273_WIN_MIDDLE_ADMISSION").as_deref()==Some(std::ffi::OsStr::new("1"));
+        let inbox=Arc::new(Mutex::new(Inbox{admission:middle_admission.then(MiddleAdmission::default),..Inbox::default()}));
+        if middle_admission{eprintln!("H3273_WIN_MIDDLE_ADMISSION_START carrier={} capacity={} margin={} represented={}",carrier,INGRESS_CAP,MIDDLE_MARGIN,MIDDLE_REPRESENTED);}
         let timer=DeadlineTimer::new()?;
         eprintln!("WBD_DUAL_RUST_TCP_OWNER_START generation={} server=false mtu={} carrier={}",generation,mtu,carrier);
         let mut owner=ClientOwner::new(mtu,mtu);
@@ -341,7 +436,7 @@ impl NormalTcp{
             // Reuse all existing ready seats after a partial output-limited
             // turn. FIFO order and the same 32-entry capacity are preserved.
             let n=inq.middle.len().min(INPUT_TURN-self.middle_ready.len());
-            self.middle_ready.extend(inq.middle.drain(..n));
+            inq.drain_ready(&mut self.middle_ready,n);
             (std::mem::take(&mut inq.local),inq.middle.len(),inq.peak,inq.dropped)
         };
         if let Some(a)=self.rx_overlap.as_mut(){a.pump_receipts=receipts.len();}
@@ -437,6 +532,7 @@ impl Drop for NormalTcp{
             eprintln!("WBD_A4_WIN_RX_SEAT_OBS generation={} carrier={} extra_calls={} extra_worked={} pump_full={} pump_service={} residual_turns={} residual_budget_turns={} residual_budget_room_turns={} known_prefix_turns={} known_prefix_packets={} retrospective_clean_before={} retrospective_clean_after={} clean_worked={} pump_local_receipts={} pre_local_receipts={} extra_local_receipts={} extra_middle_net={} extra_middle_refused={} source_local_calls={} source_m4_calls={} actual_rx_ns={} clean_rx_ns={}",
                 self.generation,self.carrier,a.turns,a.worked,a.pump_full,a.pump_service_turns,a.residual_turns,a.remaining_turns,a.room_turns,a.known_prefix_turns,a.known_prefix_packets,a.clean_before,a.clean_after,a.clean_worked,a.pump_local_receipts,a.pre_local_receipts,a.extra_local_receipts,a.extra_middle_net,a.extra_middle_refused,a.source_local_calls,a.source_m4_calls,a.actual_rx_ns,a.clean_rx_ns);
         }
+        if let Some(a)=q.admission.as_ref(){eprintln!("H3273_WIN_MIDDLE_ADMISSION_STOP carrier={} activations={} scanned={} early={} low_occupancy_admitted={} active={} known={} peak_known={} peak_flows={} invariant_errors={} consistent={} ingress_peak={}",self.carrier,a.activations,a.scanned,a.early,a.low_occupancy_admitted,a.active,a.known,a.peak_known,a.peak_flows,a.invariant_errors,a.consistent(&q.middle),q.peak);}
         eprintln!("WBD_WIN_RUST_TCP_STOP generation={} local_attempts={} middle_attempts={} middle_copied={} ingress_full={} parse_errors={} local_peak={} tunnel_peak={} pending_local={} pending_tunnel={} pending_middle={}",
             self.generation,self.local_attempts,self.middle_attempts,self.middle_copied,q.dropped,self.parse_errors,
             self.local_peak,self.tunnel_peak,self.local_ready.len(),self.tunnel_ready.len(),self.middle_ready.len()+q.middle.len());
@@ -481,10 +577,7 @@ impl TcpRx{
     }
     pub(crate) fn trace_udp(&self)->bool{self.trace_udp}
     fn transfer(&mut self,q:&mut Inbox){
-        let n=self.middle.len().min(INGRESS_CAP.saturating_sub(q.middle.len()));
-        let lost=self.middle.len()-n;
-        q.dropped+=lost as u64;q.middle.extend(self.middle.drain(..n));self.middle.clear();
-        q.peak=q.peak.max(q.middle.len());
+        q.transfer_middle(&mut self.middle);
         q.local.append(&mut self.local);
     }
     pub(crate) fn publish(&mut self,wake:&WakeEvent)->Result<(),i32>{
@@ -512,6 +605,41 @@ fn tunnel_write_result(result:Result<(),io::NativeIoError>,dual_tcp:bool)->Resul
 #[cfg(test)]
 mod tests{
     use super::*;
+    #[test]
+    fn h3273_pressure_map_keeps_capacity_fifo_and_exact_default(){
+        fn frame(port:u16,id:u16)->Vec<u8>{
+            let mut p=vec![0u8;40];p[0]=0x45;p[2..4].copy_from_slice(&40u16.to_be_bytes());
+            p[4..6].copy_from_slice(&id.to_be_bytes());p[9]=6;p[12]=10;p[16]=20;
+            p[20..22].copy_from_slice(&port.to_be_bytes());p[22..24].copy_from_slice(&80u16.to_be_bytes());p[32]=0x50;p
+        }
+        let a=|id|frame(5400,id);let b=|id|frame(5401,id);
+        let mut old=Inbox::default();
+        let mut q=Inbox{admission:Some(MiddleAdmission::default()),..Inbox::default()};
+        let base=(0..(INGRESS_CAP-MIDDLE_MARGIN) as u16).map(a).collect::<Vec<_>>();
+        q.transfer_middle(&mut base.clone());old.transfer_middle(&mut base.clone());
+        assert_eq!(q.middle,old.middle);assert!(!q.admission.as_ref().unwrap().active);
+        let incoming=vec![a(1000),b(1001),a(1002),b(1003)];
+        q.transfer_middle(&mut incoming.clone());old.transfer_middle(&mut incoming.clone());
+        assert_eq!(q.middle.len(),INGRESS_CAP-MIDDLE_MARGIN+2);
+        assert_eq!(old.middle.len(),INGRESS_CAP-MIDDLE_MARGIN+4);
+        let stat=q.admission.as_ref().unwrap();
+        assert_eq!((stat.activations,stat.scanned,stat.early,stat.low_occupancy_admitted),(1,992,2,2));
+        assert!(stat.consistent(&q.middle));
+        assert_eq!(q.middle[q.middle.len()-2],b(1001));assert_eq!(q.middle[q.middle.len()-1],b(1003));
+        for i in 0..40u16{q.transfer_middle(&mut vec![frame(6000+i,i)]);}
+        assert_eq!(q.middle.len(),INGRESS_CAP);
+        assert_eq!(q.dropped,12);assert_eq!(q.admission.as_ref().unwrap().activations,1);
+        let mut ready=VecDeque::new();
+        for _ in 0..16{q.drain_ready(&mut ready,32);assert!(q.admission.as_ref().unwrap().consistent(&q.middle));}
+        assert_eq!(q.middle.len(),512);assert!(q.admission.as_ref().unwrap().active);
+        q.drain_ready(&mut ready,32);assert!(!q.admission.as_ref().unwrap().active);
+        assert_eq!(ready.len(),544);
+        assert_eq!(ready.into_iter().collect::<Vec<_>>(),base[..544]);
+        assert!(q.admission.as_ref().unwrap().consistent(&q.middle));
+        let mut bad=a(0);bad[6]=0x20;assert!(middle_key(&bad).is_none());
+        let mut bad=a(0);bad[32]=0x40;assert!(middle_key(&bad).is_none());
+        let mut bad=a(0);bad[3]=39;assert!(middle_key(&bad).is_none());
+    }
     #[test]
     fn w2_ready_batch_preserves_credit_fifo(){
         let q=Arc::new(Mutex::new(ReturnBatch{packets:VecDeque::new(),borrowed:0}));
