@@ -1,0 +1,72 @@
+# DRAFT ONLY. Copy to .github/workflows/qa-m0-h3288-cd-qos-real.yml only after parent freezes both source and artifact build run.
+name: H3288 exact Linux actual four-arm C/D sparse QoS qualification
+on:
+  push:
+    branches: [experiment/h3288-cd-qos-fixture]
+    paths: [.github/workflows/qa-m0-h3288-cd-qos-real.yml]
+permissions:
+  contents: read
+  actions: read
+env:
+  PRODUCT_SOURCE: 9e160010b6f4e5e02b2b38b6a0cce9a3070e0bae
+  NATIVE_RUN: '51968673602'
+jobs:
+  paired:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: ubuntu-24.04-arm, arch: arm64, machine: aarch64, mode: normal, direction: down, order: '11,10,00,01', pressure: '1', scheduler: small-strict, flows: '4', seconds: '75'}
+          - {runner: ubuntu-24.04, arch: x64, machine: x86_64, mode: fixed, direction: down, order: '00,01,11,10', pressure: '1', scheduler: small-strict, flows: '4', seconds: '75'}
+          - {runner: ubuntu-24.04, arch: x64, machine: x86_64, mode: normal, direction: up, order: '11,00', pressure: '0', scheduler: flow-fair, flows: '0', seconds: '35'}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    env:
+      ARCH: ${{ matrix.arch }}
+      MACHINE: ${{ matrix.machine }}
+      MODE: ${{ matrix.mode }}
+      ORDER: ${{ matrix.order }}
+      H3288_DIRECTION: ${{ matrix.direction }}
+      H3288_PRESSURE: ${{ matrix.pressure }}
+      H3288_SCHEDULER: ${{ matrix.scheduler }}
+      H3288_FLOWS: ${{ matrix.flows }}
+      H3288_LOAD_S: ${{ matrix.seconds }}
+      H3288_FLAG_A: WBD_H3288_READY_QOS
+      H3288_FLAG_B: WBD_H3288_INGRESS_QOS
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {ref: '${{ github.sha }}', persist-credentials: false, fetch-depth: 8}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: 'h3288-cd-linux-${{ matrix.arch }}-peer', path: frozen, run-id: '${{ env.NATIVE_RUN }}', github-token: '${{ github.token }}'}
+      - name: Exact release native artifact manifest and no external probe overrides
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = "$MACHINE"
+          printf '%s' "$PRODUCT_SOURCE" | grep -Eq '^[0-9a-f]{40}$'
+          printf '%s' "$NATIVE_RUN" | grep -Eq '^[0-9]+$'
+          mkdir -p linux-plan029-public-bundle evidence
+          tar -xf frozen/linux-bundle.tar -C linux-plan029-public-bundle
+          (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS &&
+           jq -e --arg s "$PRODUCT_SOURCE" --arg m "$MACHINE" '.source_sha==$s and .architecture==$m and .production_release==true and .test_probe_exports==false and (.rust_features|sort)==(["m0_v4_embedded_go","fec2_product_record","native_fec_acceleration"]|sort)' manifest.json)
+          cp linux-plan029-public-bundle/{manifest.json,SHA256SUMS} evidence/
+          python3 -m py_compile tools/h3288_cd_qos_fixture.py
+          if ! command -v nft || ! command -v ethtool || ! command -v iptables || ! command -v tc || ! command -v ping; then
+            sudo apt-get -o Acquire::Retries=1 -o Acquire::https::Timeout=15 update -qq
+            sudo apt-get install -y -qq nftables iproute2 iptables ethtool iputils-ping openssl
+          fi
+          lscpu > evidence/cpu.txt
+          lscpu -e > evidence/cpu-topology.txt
+          { uname -a; nproc; grep -E 'Cpus_allowed_list|Mems_allowed_list' /proc/self/status; cat /sys/fs/cgroup/cpu.max /sys/fs/cgroup/cpuset.cpus.effective 2>/dev/null || true; } > evidence/runner.txt
+          printf '%s\n' "$GITHUB_SHA" "$PRODUCT_SOURCE" "$NATIVE_RUN" "$ORDER" > evidence/sources-and-order.txt
+      - name: Actual same-runner pressure and sparse voice C/D, no rate control
+        run: |
+          set -euo pipefail
+          trap 'sudo chown -R "$(id -u):$(id -g)" evidence' EXIT
+          sudo env GITHUB_ACTIONS=true GITHUB_REF="$GITHUB_REF"             GITHUB_RUN_ID="$GITHUB_RUN_ID" GITHUB_SHA="$GITHUB_SHA"             H3288_DIRECTION="$H3288_DIRECTION" H3288_PRESSURE="$H3288_PRESSURE"             H3288_SCHEDULER="$H3288_SCHEDULER" H3288_FLOWS="$H3288_FLOWS"             H3288_LOAD_S="$H3288_LOAD_S" H3288_FLAG_A="$H3288_FLAG_A" H3288_FLAG_B="$H3288_FLAG_B"             python3 -u tools/h3288_cd_qos_fixture.py pair linux-plan029-public-bundle evidence "$PRODUCT_SOURCE" "$MODE" "$ORDER" "$GITHUB_REF" | tee evidence/qualification.log
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h3288-cd-qos-${{ matrix.arch }}-${{ matrix.mode }}-${{ matrix.direction }}-${{ matrix.scheduler }}
+          path: evidence/
+          if-no-files-found: warn
+          retention-days: 14
