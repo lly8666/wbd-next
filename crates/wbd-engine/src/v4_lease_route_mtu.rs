@@ -18,6 +18,22 @@ trait Ops{
 enum InstallResult{Owned,ForeignSameDevice}
 fn err(msg:&str)->io::Error{io::Error::new(io::ErrorKind::Other,msg)}
 fn dst(ip:[u8;4])->String{format!("{}/32",Ipv4Addr::from(ip))}
+fn valid_lease_ip(ip:[u8;4])->bool{
+    let a=Ipv4Addr::from(ip);
+    !a.is_unspecified()&&!a.is_multicast()&&!a.is_loopback()&&!a.is_link_local()&&!a.is_broadcast()
+}
+// The Go server authenticates and provisions the actual lease inside its
+// configured TUN prefix. Recheck the kernel's owned interface prefix, not
+// an RFC1918 address class (CGNAT and admin-provisioned unicast are valid).
+fn in_owned_prefix(ip:[u8;4],cidr:&str)->bool{
+    let Some((addr,bits))=cidr.split_once('/')else{return false};
+    let (Ok(addr),Ok(bits))=(addr.parse::<Ipv4Addr>(),bits.parse::<u32>())else{return false};
+    if bits==0||bits>32{return false}
+    let host=u32::from(Ipv4Addr::from(ip));let device=u32::from(addr);
+    let mask=u32::MAX<<(32-bits);
+    valid_lease_ip(ip)&&host!=device&&(host&mask)==(device&mask)&&
+        (bits>=31||(host&!mask!=0&&host&!mask!=!mask))
+}
 struct Kernel{dev:String,ifindex:u32}
 impl Kernel{
     fn new(dev:&str)->io::Result<Self>{
@@ -33,6 +49,12 @@ impl Kernel{
     fn device_mtu(&self)->io::Result<u16>{
         self.check()?;
         std::fs::read_to_string(format!("/sys/class/net/{}/mtu",self.dev))?.trim().parse().map_err(|_|err("owned TUN mtu"))
+    }
+    fn verify_lease_prefix(&self,ip:[u8;4])->io::Result<()>{
+        let rows=self.exec(&["-4","-o","addr","show","dev",&self.dev])?;
+        if rows.lines().any(|line|line.split_whitespace().collect::<Vec<_>>()
+            .windows(2).any(|p|p[0]=="inet"&&in_owned_prefix(ip,p[1]))){Ok(())}
+        else{Err(err("authenticated lease outside owned TUN subnet"))}
     }
     fn check(&self)->io::Result<()>{
         if self.ifindex!=0&&Self::read_index(&self.dev)?==self.ifindex{Ok(())}else{Err(err("owned TUN identity changed"))}
@@ -124,7 +146,7 @@ impl<O:Ops> LeaseRoutes<O>{
         }
     }
     fn install(&mut self,ip:[u8;4],generation:u32,mtu:u16)->io::Result<InstallResult>{
-        if ip==[0;4]||!Ipv4Addr::from(ip).is_private()||generation==0||!(576..=1500).contains(&mtu){return Err(err("invalid authenticated lease MTU"))}
+        if !valid_lease_ip(ip)||generation==0||!(576..=1500).contains(&mtu){return Err(err("invalid authenticated lease MTU"))}
         self.cleanup_pending(ip)?;
         let old=self.active.get(&ip).copied();
         if old.is_some_and(|r|r.generation>generation){return Err(err("stale lease route generation"))}
@@ -187,6 +209,7 @@ impl KernelLeaseMtu{
         }
         let routes=self.routes.as_mut().expect("route scope");
         if routes.ops.dev!=dev{return Err(err("shared TUN scope changed"))}
+        routes.ops.verify_lease_prefix(ip)?;
         let effective=mtu.min(routes.ops.device_mtu()?);
         let result=routes.install(ip,generation,effective)?;
         match result{
@@ -291,6 +314,24 @@ mod tests{
         assert!(routes.ops.list(a).unwrap().is_empty()&&routes.ops.list(b).unwrap().is_empty());
         assert_eq!(routes.ops.list(foreign).unwrap(),before);
         routes.ops.exec(&["-4","route","del",&dst(foreign),"dev",&dev,"proto","99","metric","7"]).unwrap();
+    }
+    #[test]
+    fn valid_owned_unicast_not_restricted_to_rfc1918(){
+        let mut m=LeaseRoutes::new(Fake::default(),1234);
+        for a in [[100,64,0,2],[192,0,2,2],[10,66,0,2]]{
+            assert_eq!(m.install(a,1,1200).unwrap(),InstallResult::Owned);
+        }
+        for a in [[0;4],[127,0,0,2],[169,254,0,2],[224,0,0,2],[255;4]]{
+            assert!(m.install(a,1,1200).is_err());
+            assert!(m.ops.list(a).unwrap().is_empty());
+        }
+        assert!(in_owned_prefix([100,64,0,2],"100.64.0.1/24"));
+        assert!(!in_owned_prefix([100,64,0,1],"100.64.0.1/24"));
+        assert!(!in_owned_prefix([100,64,0,0],"100.64.0.1/24"));
+        assert!(!in_owned_prefix([100,64,0,255],"100.64.0.1/24"));
+        assert!(!in_owned_prefix([100,64,1,2],"100.64.0.1/24"));
+        assert!(in_owned_prefix([100,64,0,1],"100.64.0.0/31"));
+        m.close().unwrap();
     }
     #[test]
     fn strict_owned_readback_rejects_gateway_and_wrong_metric(){

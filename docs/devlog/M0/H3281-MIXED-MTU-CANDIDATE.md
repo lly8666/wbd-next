@@ -9,3 +9,6 @@ Component-only evidence: A1 exact `8b3995fbfd3d3ec76f760ab8b097b90798b93820` rou
 ```feature-impact
 {"kind":"updated","ids":["path-mtu-budget"],"reason":"Candidate for generation-owned per-lease shared TUN route MTU, exact native TX configured upper cap and ordinary IPv4 bounded same-mode re-fragment/DF1 PMTU handling; preserve all previous authenticated RX and qualification limits."}
 ```
+
+### First candidate build correction
+Exact source `0fe1e96e46b803cc4952b060762844744d483f5f`, [51922338369](https://github.com/lly8666/wbd-next/actions/runs/51922338369): Linux candidate test compilation failed because new unit used an alias only imported in a different module (E0433); no production compiler defect established. Correct test to native `Owner::new`. A1 audit also identified a newly introduced RFC1918-only restriction not present in the original Go validated lease policy; use valid unicast in the actual already-owned TUN subnet (including CGNAT) and retain exact authenticated/owned route guard. A1 revised module `3974fa897c2e` and A3 revised test `c515731ce35b`; new exact qualification remains required. First candidate Android ARM64 build succeeded; original failed job remains intact. No default selection.

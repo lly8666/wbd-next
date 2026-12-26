@@ -1,4 +1,5 @@
 name: H3281 exact four-platform MTU repair native build
+# Retry: correct test-local type and preserve existing non-RFC1918 authenticated lease configuration.
 on:
   push:
     branches: [experiment/h3281-mixed-mtu-candidate]
