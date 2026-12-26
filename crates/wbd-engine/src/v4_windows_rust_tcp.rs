@@ -449,12 +449,31 @@ impl Drop for NormalTcp{
         eprintln!("WBD_DUAL_RUST_TCP_OWNER_STOP generation={} flows_and_sockets_dropped=1 carrier={}",self.generation,self.carrier);
     }
 }
+pub(crate) fn h3224_icmp_key(ip:&[u8])->Option<(u8,u16,u16)>{
+ if ip.len()<28||ip[0]>>4!=4||ip[9]!=1{return None}
+ let h=usize::from(ip[0]&15)*4;
+ if h<20||ip.len()<h+8||u16::from_be_bytes([ip[6],ip[7]])&0x3fff!=0{return None}
+ let i=&ip[h..];if !matches!(i[0],0|8)||i[1]!=0{return None}
+ Some((i[0],u16::from_be_bytes([i[4],i[5]]),u16::from_be_bytes([i[6],i[7]])))
+}
+pub(crate) fn h3224_trace_enabled()->bool{
+ static ENABLED:std::sync::OnceLock<bool>=std::sync::OnceLock::new();
+ *ENABLED.get_or_init(||std::env::var_os("WBD_H3224_ICMP_TRACE").as_deref()==Some(std::ffi::OsStr::new("1")))
+}
+fn h3224_wall_ns()->u128{std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos()}
+fn h3224_write(tun:&mut WintunTx,packet:&[u8],dual:bool)->Result<bool,i32>{
+    let result=tun.deliver_authenticated(packet);
+    if h3224_trace_enabled(){if let Some((kind,id,seq))=h3224_icmp_key(packet){
+        eprintln!("H3224_ICMP stage=win_wintun kind={} id={} seq={} result={:?} wall_ns={} at={:?}",kind,id,seq,result,h3224_wall_ns(),Instant::now());
+    }}
+    tunnel_write_result(result,dual)
+}
 #[derive(Default)]
 pub(crate) struct TcpRx{inbox:Option<SharedInbox>,middle:Vec<Vec<u8>>,local:Vec<Attempt>,trace_udp:bool}
 impl TcpRx{
     pub(crate) fn deliver(&mut self,tun:&mut WintunTx,packet:&[u8])->Result<bool,i32>{
         if self.capture_middle(packet){return Ok(true)}
-        tunnel_write_result(tun.deliver_authenticated(packet),self.inbox.is_some())
+        h3224_write(tun,packet,self.inbox.is_some())
     }
     // The FEC decoder already owns the delivered frame. Move it into the
     // existing inbox batch instead of making another full payload copy.
@@ -463,7 +482,7 @@ impl TcpRx{
             self.middle.push(packet);
             return Ok(true)
         }
-        tunnel_write_result(tun.deliver_authenticated(&packet),self.inbox.is_some())
+        h3224_write(tun,&packet,self.inbox.is_some())
     }
     // Game retains its existing deferred non-TCP Wintun write. Authenticated
     // TCP is handed to the same bounded logical ingress as Normal.
