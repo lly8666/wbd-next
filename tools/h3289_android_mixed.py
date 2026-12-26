@@ -100,7 +100,9 @@ def origin(direction):
     def worker(sock,i):
         marker,peer=sock.recvfrom(2048);assert marker==bytes([77,88,1,2+i]) and peer[0]==PEER,(marker,peer)
         sock.sendto(marker,peer);gate.wait(timeout=40)
-        return udp_worker(sock,peer,start[0],direction=="down",PPS if i==0 else BULK_PPS,i==0)
+        row=udp_worker(sock,peer,start[0],direction=="down",PPS if i==0 else BULK_PPS,i==0)
+        print("H3289_UDP_TERMINAL "+json.dumps(dict(kind="voice" if i==0 else "bulk",receipt=row)),flush=True)
+        return row
     print("H3246_READY",flush=True)
     with concurrent.futures.ThreadPoolExecutor(max_workers=3) as ex:
         jobs=[ex.submit(flow,i,s) for i,s in enumerate(listeners)]
@@ -173,8 +175,8 @@ def qualify(out,lease,net,server,guest_dir,*,adb,guest,wait_for,instrumentation_
                 (d/"ordinary-app.log").write_text(trace)
                 snap()
                 obs=instrumentation_fields(trace);assert "INSTRUMENTATION_CODE: -1" in trace and obs.get("result")=="PASS" and obs["uid"]==net["uid"],trace[-2000:]
-                assert p.wait(timeout=20)==0,path.read_text()[-2000:]
                 network('after')
+                assert p.wait(timeout=20)==0,path.read_text()[-2000:]
             finally:
                 stop.set()
                 if monitor:monitor.join(15)
