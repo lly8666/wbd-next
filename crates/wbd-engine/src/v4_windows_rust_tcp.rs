@@ -257,13 +257,16 @@ pub(crate) struct NormalTcp{
 pub(crate) fn h3218_uplink_priority()->bool{
     std::env::var_os("WBD_H3218_UPLINK_PRIORITY").as_deref()==Some(std::ffi::OsStr::new("1"))
 }
+fn h3280_middle_admission(carrier:&str,value:Option<&std::ffi::OsStr>)->bool{
+    match value{None=>matches!(carrier,"windows-normal"|"windows-fixed"|"windows-auto"),Some(v)=>v==std::ffi::OsStr::new("1")}
+}
 impl NormalTcp{
     #[cfg(test)]
     pub(crate) fn new(mtu:u16,generation:u64)->Result<(Self,TcpRx),i32>{
         Self::with_carrier(mtu,generation,"windows-normal")
     }
     pub(crate) fn with_carrier(mtu:u16,generation:u64,carrier:&'static str)->Result<(Self,TcpRx),i32>{
-        let middle_admission=std::env::var_os("WBD_H3273_WIN_MIDDLE_ADMISSION").as_deref()==Some(std::ffi::OsStr::new("1"));
+        let middle_admission=h3280_middle_admission(carrier,std::env::var_os("WBD_H3273_WIN_MIDDLE_ADMISSION").as_deref());
         let inbox=Arc::new(Mutex::new(Inbox{admission:middle_admission.then(MiddleAdmission::default),..Inbox::default()}));
         if middle_admission{eprintln!("H3273_WIN_MIDDLE_ADMISSION_START carrier={} capacity={} margin={} represented={}",carrier,INGRESS_CAP,MIDDLE_MARGIN,MIDDLE_REPRESENTED);}
         let timer=DeadlineTimer::new()?;
@@ -620,6 +623,17 @@ fn tunnel_write_result(result:Result<(),io::NativeIoError>,dual_tcp:bool)->Resul
 #[cfg(test)]
 mod tests{
     use super::*;
+    #[test]
+    fn h3280_middle_selector_normal_only(){
+        for carrier in ["windows-normal","windows-fixed","windows-auto"]{
+            assert!(h3280_middle_admission(carrier,None));
+            assert!(!h3280_middle_admission(carrier,Some(std::ffi::OsStr::new("0"))));
+        }
+        for carrier in ["windows-game2","windows-game4","other"]{
+            assert!(!h3280_middle_admission(carrier,None));
+            assert!(h3280_middle_admission(carrier,Some(std::ffi::OsStr::new("1"))));
+        }
+    }
     #[test]
     fn h3273_pressure_map_keeps_capacity_fifo_and_exact_default(){
         fn frame(port:u16,id:u16)->Vec<u8>{
