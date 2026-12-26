@@ -332,8 +332,13 @@ def runner(root,out,sha,mode,strict):
             return True # normal native ready marker; no FEC applied is desired.
         r["fec_pass"]=len(r.get("lease_history",[]))==4 and all(actual_fec(x) for x in r["lease_history"])
         r["fallback_pass"]=not (strict and mode in ("fixed","game4-fec")) or (r.get("foreign_route_survived_stop") and r.get("foreign_fixture_cleanup") and all(x["pass"] for x in r["probe_rows"] if x["phase"].startswith("foreign")) and sum(x["phase"].startswith("foreign") for x in r["probe_rows"])==5)
-        r["fallback_counter_rows"]=[l for l in log("server").splitlines() if ("IP_MTU_STOP" in l or ("FRAGMENT" in l and "STOP" in l))] if (out/"server.log").exists() else []
-        r["qualification_pass"]=r["fixture_complete"] and r["routes_pass"] and r["fec_pass"] and r["fallback_pass"] and not r["violations"] and len(r["tcp"])==3 and all(x["exact"] and x["eof"] for x in r["tcp"])
+        r["fallback_counter_rows"]=[l for l in log("server").splitlines() if ("IP_MTU_STOP" in l or "WBD_GAME_IPV4_MTU_EXCEPTION" in l)] if (out/"server.log").exists() else []
+        fc=r["fallback_counter_rows"]
+        if strict and mode in ("fixed","game4-fec"):
+            df0key,df1key=("df0_packets","df1_sent") if mode=="fixed" else ("df0_ip_fragments","icmp3_code4_kernel_sent")
+            r["fallback_counter_pass"]=any(int(v)>0 for l in fc for v in re.findall(df0key+r"=(\d+)",l)) and any(int(v)>0 for l in fc for v in re.findall(df1key+r"=(\d+)",l))
+        else:r["fallback_counter_pass"]=True
+        r["qualification_pass"]=r["fixture_complete"] and r["routes_pass"] and r["fec_pass"] and r["fallback_pass"] and r["fallback_counter_pass"] and not r["violations"] and len(r["tcp"])==3 and all(x["exact"] and x["eof"] for x in r["tcp"])
         (out/"receipt.json").write_text(json.dumps(r,indent=2))
         print("H3281_RESULT",json.dumps({k:v for k,v in r.items() if k not in ("probe_rows","violations")}),"violations",len(r["violations"]),flush=True)
     return 0 if r["fixture_complete"] and (not strict or r["qualification_pass"]) else 1
