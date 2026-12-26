@@ -3512,7 +3512,8 @@ pub extern "C" fn wbd_m0_embedded_go_game_group_shared_tun_bind(
     let (sender,receiver)=if priority||sparse{
         if priority{eprintln!("H3218_UPLINK_SHARED_PRIORITY_START carrier=game role=client");}
         if sparse{eprintln!("H3221_SPARSE_UDP_ADMISSION_START carrier=game role=client");}
-        work_mailbox::channel_with_uplink_options(inbox_slots,ingress_work_meta_uplink_priority,false,elastic_extra,priority,sparse)
+        if small_carve!=0{eprintln!("H3249_SMALL_CREDIT_START role=client carve={} capacity={}",small_carve,inbox_slots+elastic_extra);}
+        work_mailbox::channel_with_small_credit(inbox_slots,ingress_work_meta_uplink_priority,false,elastic_extra,priority,sparse,small_carve)
     }else if elastic_extra!=0{work_mailbox::channel_with_elastic_reserve(inbox_slots,ingress_work_meta,false,elastic_extra)}else{work_mailbox::channel(inbox_slots,ingress_work_meta)};
     g.shared_tun=Some(SharedTunSession{
         router:router_handle,generation,ip,authenticated_lease:lease,
@@ -6215,7 +6216,9 @@ pub extern "C" fn wbd_m0_embedded_go_shared_tun_bind(
     let elastic_extra=h3206_shared_elastic_reserve(true);
     let priority=!e.server_side&&std::env::var_os("WBD_H3218_UPLINK_PRIORITY").as_deref()==Some(std::ffi::OsStr::new("1"));
     let sparse=!e.server_side&&std::env::var_os("WBD_H3221_SPARSE_UDP_ADMISSION").map_or(cfg!(any(target_os="linux",target_os="android")),|v|v==std::ffi::OsStr::new("1"));
-    let (sender,receiver)=if priority||sparse{
+    // H3249 only the ordinary client source mailbox; server unchanged.
+    let small_carve=if !e.server_side&&inbox_slots>=128&&std::env::var_os("WBD_H3249_SMALL_CREDIT").as_deref()==Some(std::ffi::OsStr::new("1"))&&std::env::var_os("WBD_M0_DUAL_RUST_TCP").as_deref()==Some(std::ffi::OsStr::new("1")){32}else{0};
+    let (sender,receiver)=if priority||sparse||small_carve!=0{
         if priority{eprintln!("H3218_UPLINK_SHARED_PRIORITY_START carrier=normal role=client");}
         if sparse{eprintln!("H3221_SPARSE_UDP_ADMISSION_START carrier=normal role=client");}
         work_mailbox::channel_with_uplink_options(inbox_slots,ingress_work_meta_uplink_priority,false,elastic_extra,priority,sparse)
