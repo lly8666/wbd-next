@@ -1,0 +1,193 @@
+{
+  "source": "a52547adbd734c6e5cb4b3c61571c85d0411ba4c",
+  "run": 51877273368,
+  "artifacts": [
+    {
+      "id": 17884660483,
+      "name": "h3226-default-replay-linux-x64-fixed-pressure"
+    },
+    {
+      "id": 17883069633,
+      "name": "h3226-default-replay-linux-arm64-off-clean"
+    }
+  ],
+  "qualification": "2/2 paired jobs / 4 exact legs; truly unset vs explicit0, server never START; original workflow used old fixture and misclassified expected default START, corrected replay uses exact built bytes",
+  "rows": [
+    {
+      "job": 160388068309,
+      "rows": [
+        {
+          "arm": "0",
+          "source": "a52547adbd734c6e5cb4b3c61571c85d0411ba4c",
+          "ge": 0,
+          "mode": "off",
+          "ok": true,
+          "qualification": "OFFER_AND_SOCKET_QUALIFIED",
+          "tcp_mbps": 20.01032533333333,
+          "tcp_exact": true,
+          "cpu_gib": 197.28190883914226,
+          "cores": [
+            0.37930086511264244,
+            0.8177908772280889
+          ],
+          "udp_loss": 0,
+          "udp_p99": 1.611465,
+          "bulk_loss": 0,
+          "ping": {
+            "sent": 24,
+            "received": 24,
+            "p50": 1.95,
+            "p99": 3.02
+          },
+          "udp_offer": 1.9999946763475054,
+          "bulk_offer_qualified": true,
+          "udp_receiver_drops": 0,
+          "bulk_receiver_drops": 0,
+          "stop_codes": [
+            0,
+            0
+          ],
+          "sparse_witness": {
+            "client": [],
+            "server": []
+          },
+          "rx_qdisc_observed_loss": {
+            "rc0": 0,
+            "rs0": 0
+          }
+        },
+        {
+          "arm": "unset",
+          "source": "a52547adbd734c6e5cb4b3c61571c85d0411ba4c",
+          "ge": 0,
+          "mode": "off",
+          "ok": true,
+          "qualification": "OFFER_AND_SOCKET_QUALIFIED",
+          "tcp_mbps": 20.01032533333333,
+          "tcp_exact": true,
+          "cpu_gib": 196.5890160434357,
+          "cores": [
+            0.377597524325476,
+            0.8154425200646643
+          ],
+          "udp_loss": 0,
+          "udp_p99": 1.16748,
+          "bulk_loss": 0,
+          "ping": {
+            "sent": 24,
+            "received": 24,
+            "p50": 0.367,
+            "p99": 2.78
+          },
+          "udp_offer": 1.9999935983538237,
+          "bulk_offer_qualified": true,
+          "udp_receiver_drops": 0,
+          "bulk_receiver_drops": 0,
+          "stop_codes": [
+            0,
+            0
+          ],
+          "sparse_witness": {
+            "client": [
+              "H3221_SPARSE_UDP_ADMISSION_START carrier=normal role=client",
+              "H3221_SPARSE_UDP_ADMISSION_STOP attempts=0 sparse_evictions=0 sparse_refused=0 peak_known=0 peak_flows=0 peak_flow=0 pending_known=0 map_consistent=true invariant_errors=0 max_bypass=0 protected_sparse_tail=0 protected_tail_max_bypass=0 active=false activations=0 activation_scanned=0"
+            ],
+            "server": []
+          },
+          "rx_qdisc_observed_loss": {
+            "rc0": 0,
+            "rs0": 0
+          }
+        }
+      ]
+    },
+    {
+      "job": 160388068518,
+      "rows": [
+        {
+          "arm": "0",
+          "source": "a52547adbd734c6e5cb4b3c61571c85d0411ba4c",
+          "ge": 20,
+          "mode": "fixed",
+          "ok": true,
+          "qualification": "OFFER_AND_SOCKET_QUALIFIED",
+          "tcp_mbps": 113.4433314,
+          "tcp_exact": true,
+          "cpu_gib": 98.16039200462485,
+          "cores": [
+            0.5806566299007782,
+            0.8909998325588238
+          ],
+          "udp_loss": 46.87518000115201,
+          "udp_p99": 123.570755,
+          "bulk_loss": 60.11994895353466,
+          "ping": {
+            "sent": 40,
+            "received": 40,
+            "p50": 186,
+            "p99": 231
+          },
+          "udp_offer": 1.9999968200847065,
+          "bulk_offer_qualified": true,
+          "udp_receiver_drops": 0,
+          "bulk_receiver_drops": 0,
+          "stop_codes": [
+            0,
+            0
+          ],
+          "sparse_witness": {
+            "client": [],
+            "server": []
+          },
+          "rx_qdisc_observed_loss": {
+            "rc0": 19.88337047545184,
+            "rs0": 20.010815009420156
+          }
+        },
+        {
+          "arm": "unset",
+          "source": "a52547adbd734c6e5cb4b3c61571c85d0411ba4c",
+          "ge": 20,
+          "mode": "fixed",
+          "ok": true,
+          "qualification": "OFFER_AND_SOCKET_QUALIFIED",
+          "tcp_mbps": 112.1979446,
+          "tcp_exact": true,
+          "cpu_gib": 97.33933010631257,
+          "cores": [
+            0.5801571133442848,
+            0.895787797437683
+          ],
+          "udp_loss": 23.481750283201812,
+          "udp_p99": 112.601654,
+          "bulk_loss": 60.63022362340183,
+          "ping": {
+            "sent": 40,
+            "received": 40,
+            "p50": 189,
+            "p99": 283
+          },
+          "udp_offer": 1.9999969496851315,
+          "bulk_offer_qualified": true,
+          "udp_receiver_drops": 0,
+          "bulk_receiver_drops": 0,
+          "stop_codes": [
+            0,
+            0
+          ],
+          "sparse_witness": {
+            "client": [
+              "H3221_SPARSE_UDP_ADMISSION_START carrier=normal role=client",
+              "H3221_SPARSE_UDP_ADMISSION_STOP attempts=3019 sparse_evictions=3019 sparse_refused=0 peak_known=1043 peak_flows=2 peak_flow=1009 pending_known=0 map_consistent=true invariant_errors=0 max_bypass=7 protected_sparse_tail=70251 protected_tail_max_bypass=15 active=false activations=44 activation_scanned=10848"
+            ],
+            "server": []
+          },
+          "rx_qdisc_observed_loss": {
+            "rc0": 20.177037386839753,
+            "rs0": 20.049749642332337
+          }
+        }
+      ]
+    }
+  ]
+}
