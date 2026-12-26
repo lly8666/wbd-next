@@ -157,7 +157,8 @@ def qualify(out,lease,net,server,guest_dir,*,adb,guest,wait_for,instrumentation_
                     except Exception as e:samples.append({"error":repr(e)})
                 def network(label):
                     capture={}
-                    for name,args in [('origin_qdisc',['sudo','-n','ip','netns','exec',origin_ns,'tc','-s','qdisc','show']),('host_qdisc',['tc','-s','qdisc','show'])]:
+                    from m0_android_root_fixture import SERVER
+                    for name,args in [('origin_qdisc',['sudo','-n','ip','netns','exec',origin_ns,'tc','-s','qdisc','show']),('server_qdisc',['sudo','-n','ip','netns','exec',SERVER,'tc','-s','qdisc','show']),('server_link',['sudo','-n','ip','netns','exec',SERVER,'ip','-s','link','show']),('origin_snmp',['sudo','-n','ip','netns','exec',origin_ns,'cat','/proc/net/snmp']),('host_qdisc',['tc','-s','qdisc','show'])]:
                         try:capture[name]=subprocess.check_output(args,text=True,stderr=subprocess.STDOUT,timeout=5)
                         except Exception as e:capture[name]=repr(e)
                     for name,args in [('guest_link',('ip','-s','link','show')),('guest_snmp',('cat','/proc/net/snmp'))]:
