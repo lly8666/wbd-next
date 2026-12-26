@@ -1,0 +1,97 @@
+name: H3226 frozen Android sparse UDP actual qualification
+on:
+  push:
+    branches: [experiment/h3226-sparse-udp]
+    paths: [.github/workflows/qa-m0-h3226-android-frozen.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  android-functional:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 28
+    strategy:
+      fail-fast: false
+      matrix: {case: [normal-fixed-reprobe, normal-auto, normal4-cli]}
+    env:
+      CASE: ${{ matrix.case }}
+      WBD_H3147_FEC_VERIFY: '1'
+      WBD_H3226_ANDROID_QUAL: '1'
+      WBD_ANDROID_ARTIFACT_SOURCE: 35c9852f239c2e6dd78986fae303d86a490a4e53
+      WBD_ANDROID_OWNER_PKG: org.wbdnext.rootclient.h3125rxaux
+      WBD_ANDROID_FIXTURE_FOREGROUND: '1'
+      WBD_ANDROID_MODE_CASE: normal-switch-drained
+      WBD_ANDROID_REQUIRE_BUDGET_TRANSITION: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {ref: '${{ github.sha }}', fetch-depth: 32, persist-credentials: false}
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
+        with: {distribution: temurin, java-version: '17'}
+      - name: Wait only for immutable same-source native artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for i in $(seq 1 40); do
+            names="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/51876179538/artifacts?per_page=100" --jq '.artifacts[].name')"
+            if grep -qx h3226-lazy-candidate-android-native-amd64 <<<"$names" && grep -qx h3226-lazy-candidate-linux-x64-peer <<<"$names"; then exit 0; fi
+            sleep 15
+          done
+          exit 1
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: h3226-lazy-candidate-android-native-amd64, path: android-root-native, run-id: 51876179538, github-token: '${{ github.token }}'}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: h3226-lazy-candidate-linux-x64-peer, path: android-root-peer, run-id: 51876179538, github-token: '${{ github.token }}'}
+      - name: Stock Android 16 and immutable signed native bytes
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:?}"
+          "$sdk/cmdline-tools/latest/bin/sdkmanager" --install 'platform-tools' 'emulator' 'platforms;android-35' 'build-tools;35.0.0' 'system-images;android-36;default;x86_64'
+          echo "$sdk/platform-tools" >> "$GITHUB_PATH"
+          test -c /dev/kvm
+          test -c /dev/net/tun
+          if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm; fi
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq iproute2 iptables iputils-ping openssl nftables libpulse0 dnsmasq-base
+          mkdir linux-peer
+          tar -xf android-root-peer/linux-bundle.tar -C linux-peer
+          (cd linux-peer && sha256sum -c SHA256SUMS)
+          (cd android-root-native && sha256sum -c SHA256SUMS)
+          mkdir -p result
+          git ls-tree HEAD -- android/root-app crates r0 Cargo.toml Cargo.lock tools/m0_android_root_native_build.sh tools/m0_plan029_linux_dual_native_build.sh > result/product-inputs-current.log
+          git ls-tree "$WBD_ANDROID_ARTIFACT_SOURCE" -- android/root-app crates r0 Cargo.toml Cargo.lock tools/m0_android_root_native_build.sh tools/m0_plan029_linux_dual_native_build.sh > result/product-inputs-replayed.log
+          cmp result/product-inputs-{current,replayed}.log
+          jq -e --arg s "$WBD_ANDROID_ARTIFACT_SOURCE" '.source_sha==$s' linux-peer/manifest.json
+          jq -e --arg s "$WBD_ANDROID_ARTIFACT_SOURCE" '.source_sha==$s' android-root-native/manifest.json
+      - name: Real native Normal Off Fixed Auto through stock API36 Android
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: |
+          set -euo pipefail
+          if [[ "$CASE" == normal4-cli ]];then
+            python3 -u tools/m0_android_root_fixture.py --business normal4 --medium wifi --classic-wifi --android-api 36 --android-native android-root-native --linux-native linux-peer --out result
+          else
+            python3 -u tools/m0_android_root_fixture.py --qualification-group "$CASE" --medium wifi --classic-wifi --android-api 36 --android-native android-root-native --linux-native linux-peer --out result
+          fi
+          python3 - <<'PY'
+          import pathlib
+          clients=list(pathlib.Path("result").rglob("android-root-client.log"))
+          assert clients
+          for c in clients:
+              s=c.with_name("linux-server.log")
+              t=c.read_text()
+              assert "H3221_SPARSE_UDP_ADMISSION_START" in t
+              rows=[l for l in t.splitlines() if "H3221_SPARSE_UDP_ADMISSION_STOP" in l]
+              assert rows and all("map_consistent=true" in l and "invariant_errors=0" in l for l in rows)
+              assert "H3221_SPARSE_UDP_ADMISSION_START" not in s.read_text()
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h3226-android-mode-${{ matrix.case }}
+          path: |
+            result/
+          if-no-files-found: warn
+          retention-days: 14
+
+
