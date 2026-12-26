@@ -69,7 +69,9 @@ jobs:
             source="$PRODUCT_SOURCE"
             [[ "$arm" != baseline ]] || source="$BASE_SOURCE"
             sudo env H3285_UP_FLOWS="$H3285_UP_FLOWS" GITHUB_ACTIONS=true python3 -u tools/h3285_linux_health.py run "$arm" "result/$arm" "$source" "$source" "$MODE" "$CONDITION" "$arm" || rc=1
-            if [[ "$arm" == candidate ]]; then sudo python3 tools/h3285_health_gate.py linux "result/$arm" || rc=1; fi
+            if [[ "$arm" == candidate ]]; then
+              if [[ "$MODE" == fixed ]]; then sudo python3 tools/h3285_health_gate.py linux "result/$arm" required || rc=1; else sudo python3 tools/h3285_health_gate.py linux "result/$arm" || rc=1; fi
+            fi
           done
           exit "$rc"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -336,7 +338,7 @@ jobs:
         shell: pwsh
         run: |
           if(Test-Path result/wl-public/h3285-health-events.json){
-            python "$env:RUNNER_TEMP/h3285_health_gate.py" win result/wl-public/h3285-health-events.json
+            if($env:WBD_WL_PUBLIC_MODE -eq "fixed"){ python "$env:RUNNER_TEMP/h3285_health_gate.py" win result/wl-public/h3285-health-events.json required } else { python "$env:RUNNER_TEMP/h3285_health_gate.py" win result/wl-public/h3285-health-events.json }
             if($LASTEXITCODE -ne 0){throw "Health witness parser failed"}
           }
       - name: Candidate actual raw logs and receipt
@@ -647,7 +649,9 @@ jobs:
           # experimental native wire budget, GSO, or relay fast-path override.
           env -u WBD_H3257_OFF_PARTIAL_REOBSERVE -u WBD_H3247_ECHO_READY -u WBD_H3188_ELASTIC_RESERVE -u WBD_M0_ACK_PROBE -u WBD_H3221_SPARSE_UDP_ADMISSION -u WBD_H3227_UPLINK_WIRE_MBIT -u WBD_H3220_UPLINK_WIRE_MBIT \
             python3 -u tools/m0_android_root_fixture.py --business normal4 --business normal-fixed4 --business normal-auto4 --business game4-fixed4 --medium wifi --classic-wifi --android-api 36 --android-native android-root-native --linux-native linux-peer --out result
-          for ev in result/*/h3246-*/h3285-health-events.json; do python3 "$RUNNER_TEMP/h3285_health_gate.py" android "$ev"; done
+          for ev in result/*/h3246-*/h3285-health-events.json; do
+            if [[ "$ev" == *normal-fixed4-up-default* ]]; then python3 "$RUNNER_TEMP/h3285_health_gate.py" android "$ev" required; else python3 "$RUNNER_TEMP/h3285_health_gate.py" android "$ev"; fi
+          done
           python3 - <<'PY'
           import os,pathlib,json
           for case in os.environ["H3261_PLAN"].split(","):
