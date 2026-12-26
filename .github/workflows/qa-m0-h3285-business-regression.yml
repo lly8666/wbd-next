@@ -18,10 +18,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {runner: ubuntu-24.04-arm, arch: arm64, machine: aarch64, mode: fixed, condition: weak, pair: 'yes', up: '8'}
-          - {runner: ubuntu-24.04, arch: x64, machine: x86_64, mode: normal, condition: clean, pair: 'no', up: '4'}
-          - {runner: ubuntu-24.04-arm, arch: arm64, machine: aarch64, mode: auto, condition: clean, pair: 'no', up: '4'}
-          - {runner: ubuntu-24.04, arch: x64, machine: x86_64, mode: game4-fec, condition: clean, pair: 'no', up: '4'}
+          - {runner: ubuntu-24.04-arm, arch: arm64, machine: aarch64, artifact_run: '51942295688', mode: fixed, condition: weak, pair: 'yes', up: '8'}
+          - {runner: ubuntu-24.04, arch: x64, machine: x86_64, artifact_run: '51942194149', mode: normal, condition: clean, pair: 'no', up: '4'}
+          - {runner: ubuntu-24.04-arm, arch: arm64, machine: aarch64, artifact_run: '51942295688', mode: auto, condition: clean, pair: 'no', up: '4'}
+          - {runner: ubuntu-24.04, arch: x64, machine: x86_64, artifact_run: '51942194149', mode: game4-fec, condition: clean, pair: 'no', up: '4'}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 28
     env:
@@ -33,7 +33,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with: {ref: '${{ github.sha }}', persist-credentials: false}
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with: {name: 'h3285-linux-${{ matrix.arch }}-peer', path: candidate-artifact, run-id: '${{ env.NATIVE_RUN }}', github-token: '${{ github.token }}'}
+        with: {name: 'h3285-linux-${{ matrix.arch }}-peer', path: candidate-artifact, run-id: '${{ matrix.artifact_run }}', github-token: '${{ github.token }}'}
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         if: matrix.pair == 'yes'
         with: {name: 'h3284-linux-${{ matrix.arch }}-peer', path: baseline-artifact, run-id: '51933601711', github-token: '${{ github.token }}'}
