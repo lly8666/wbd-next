@@ -90,7 +90,7 @@ fn baseline_value(v:&[(u64,Instant)],now:Instant)->u64{
 fn get_u32(bytes:&[u8],i:usize)->u32{u32::from_ne_bytes(bytes[i..i+4].try_into().unwrap())}
 fn run(shared:Arc<Shared>){
     let h=unsafe{IcmpCreateFile()};
-    if h.is_null()||h as usize==usize::MAX{shared.publish(Outcome::Invalid,0,0);return}
+    if h.is_null()||h as usize==usize::MAX{eprintln!("H3274_SENTINEL_DISABLED reason=icmp_api_handle");shared.publish(Outcome::Invalid,0,0);return}
     let mut idle:Vec<(u64,Instant)>=Vec::with_capacity(4);
     let mut next=Instant::now();
     let cold=next;
@@ -100,10 +100,10 @@ fn run(shared:Arc<Shared>){
         if now<next{thread::park_timeout(next.duration_since(now).min(Duration::from_millis(200)));continue}
         if !shared.route_ok(){
             idle.clear();shared.publish(Outcome::Route,0,0);
-            if route_verified||now.duration_since(cold)>=Duration::from_secs(20){
+            if route_verified||now.duration_since(cold)>=Duration::from_secs(35){
                 eprintln!("H3274_SENTINEL_DISABLED reason=owned_route_unavailable after_verified={}",route_verified);break
             }
-            next=Instant::now()+Duration::from_millis(250);continue
+            next=Instant::now()+Duration::from_secs(1);continue
         }
         if !route_verified{
             route_verified=true;
@@ -132,7 +132,7 @@ fn run(shared:Arc<Shared>){
         let now=Instant::now();
         if let Some(p)=probe{
             let rtt=now.duration_since(p.start).as_micros().min(u128::from(u64::MAX)) as u64;
-            if !route_ok{idle.clear();shared.publish(Outcome::Route,0,0);}
+            if !route_ok{idle.clear();shared.publish(Outcome::Route,0,0);eprintln!("H3274_SENTINEL_DISABLED reason=owned_route_changed_inflight");break}
             else if api_ok&&p.read&&p.copied&&p.authenticated&&p.delivered{
                 if !demand&&!shared.demand.load(Ordering::Relaxed){
                     if idle.len()==4{idle.remove(0);}idle.push((rtt,now));
