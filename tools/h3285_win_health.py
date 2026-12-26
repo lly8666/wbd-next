@@ -129,6 +129,21 @@ def linux_sample(pid,finish,out):
             except OSError as e:row=dict(epoch=time.time(),error=repr(e))
             f.write(json.dumps(row)+"\n");f.flush();time.sleep(1)
 def read_tail(path):return json.loads(path.read_text().splitlines()[-1])
+def windows_host(stop,path):
+    import ctypes
+    class Cpu(ctypes.Structure):
+        _fields_=[("idle",ctypes.c_int64),("kernel",ctypes.c_int64),("user",ctypes.c_int64),("dpc",ctypes.c_int64),("interrupt",ctypes.c_int64),("count",ctypes.c_uint32)]
+    query=ctypes.WinDLL("ntdll").NtQuerySystemInformation
+    query.argtypes=[ctypes.c_uint32,ctypes.c_void_p,ctypes.c_uint32,ctypes.POINTER(ctypes.c_uint32)];query.restype=ctypes.c_long
+    a=(Cpu*(os.cpu_count() or 1))();used=ctypes.c_uint32()
+    with path.open("w",encoding="utf-8") as f:
+        while not stop.is_set():
+            status=query(8,a,ctypes.sizeof(a),ctypes.byref(used))
+            row=dict(epoch=time.time(),status=int(status),cpu_count=os.cpu_count())
+            if status==0:
+                n=used.value//ctypes.sizeof(Cpu)
+                row["cores"]=[dict(idle=x.idle,kernel=x.kernel,user=x.user,dpc=x.dpc,interrupt=x.interrupt,count=x.count) for x in a[:min(len(a),n)]]
+            f.write(json.dumps(row)+"\n");f.flush();stop.wait(1)
 def run(root,out,server_cmd,unix,w,s):
     script=root/"tools"/"h3285_win_health.py"
     gate,ready,connected,finish=[out/("h3285-"+n+".flag") for n in ("gate","ready","connected","finish")]
@@ -138,6 +153,7 @@ def run(root,out,server_cmd,unix,w,s):
     from m0_wl_native_resource_sampler import sample_windows_original_process
     stop=threading.Event()
     wm=threading.Thread(target=sample_windows_original_process,args=(w,out/"h3285-win-cpu.jsonl",stop),daemon=True);wm.start()
+    host=threading.Thread(target=windows_host,args=(stop,out/"h3285-win-host-cpu.jsonl"),daemon=True);host.start()
     shape=os.environ.get("H3285_WIN_SHAPE","clean")
     def netem(action):
         p=sp.run(["wsl.exe","-d","Ubuntu","-u","root","--","python3",unix(root/"tools"/"m0_wl_netem.py"),action,unix(out),"h3217-up50-ge20"],capture_output=True,text=True,timeout=35)
@@ -173,8 +189,12 @@ def run(root,out,server_cmd,unix,w,s):
         udp=a["udp"];r=dict(seconds=SECONDS,shape=shape,tcp_exact=exact,short_exact=len(short),short_by_2=sum(x.get("exact") and x["elapsed_s"]<=2 and x["i"] in short for x in a["short"]),short_by_5=sum(x.get("exact") and x["elapsed_s"]<=5 and x["i"] in short for x in a["short"]),
             udp_offered=udp["sent"],udp_echo=len(udp["seen"]),udp_origin=len(b["udp"]["seen"]),udp_p99_ms=udp["p99"],client_pid=w.pid,server_pid=pid,
             up_mbps=sum(sum(x["bins"][:SECONDS]) for x in b["tcp"][:UP_FLOWS])*8/SECONDS/1e6,down_mbps=sum(sum(x["bins"][:SECONDS]) for x in a["tcp"][UP_FLOWS:])*8/SECONDS/1e6)
+        raw=(out/"h3285-ping.log").read_text(errors="replace")
+        m=re.search(r"Sent\s*=\s*(\d+),\s*Received\s*=\s*(\d+)",raw,re.I)
+        vals=[float(x) for x in re.findall(r"time[=<](\d+)ms",raw,re.I)]
+        r["ping"]={"sent":int(m[1]) if m else None,"received":int(m[2]) if m else None,"sample_count":len(vals),"p99_ms_upper_bound_for_lt1":percentile(vals,.99)}
         write(out/"h3285-receipt.json",r)
-        assert len(exact)==FLOWS and all(exact) and len(short)==22 and udp["sent"]>=.95*SECONDS*PPS and set(udp["seen"])<=set(b["udp"]["seen"]) and len(udp["seen"])>0 and not (udp["bad"] or b["udp"]["bad"]),(r,a["short"],b["short"])
+        assert m and int(m[1])>=105 and int(m[2])>0 and len(exact)==FLOWS and all(exact) and len(short)==22 and udp["sent"]>=.95*SECONDS*PPS and set(udp["seen"])<=set(b["udp"]["seen"]) and len(udp["seen"])>0 and not (udp["bad"] or b["udp"]["bad"]),(r,a["short"],b["short"])
         return r
     finally:
         for child in (l,p,ping):
@@ -182,7 +202,7 @@ def run(root,out,server_cmd,unix,w,s):
         if shape=="weak":
             try:netem("cleanup")
             finally:finish.touch()
-        finish.touch();stop.set();wm.join(5)
+        finish.touch();stop.set();wm.join(5);host.join(5)
         try:lmon.wait(timeout=10)
         except sp.TimeoutExpired:lmon.kill();lmon.wait()
 if __name__=="__main__":
