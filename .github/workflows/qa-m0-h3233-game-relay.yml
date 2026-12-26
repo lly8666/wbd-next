@@ -1,0 +1,112 @@
+name: H3233 Game bounded client relay budget weak uplink
+on:
+  push:
+    branches: [experiment/h3233-game-relay]
+    paths: [.github/workflows/qa-m0-h3233-game-relay.yml]
+permissions:
+  contents: read
+  actions: read
+env:
+  PRODUCT_SOURCE: ${{ github.sha }}
+jobs:
+  linux-x64-peer:
+    if: contains(github.event.head_commit.message, '[h3233-gate]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      WBD_PLAN029_LINUX_EXPECTED_ARCH: x86_64
+      WBD_RUST_TOOLCHAIN: '1.85.1'
+      GOTOOLCHAIN: local
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {ref: '${{ github.sha }}', persist-credentials: false}
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with: {go-version: '1.23.12', cache: false}
+      - name: Exact current Linux native peer
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq iproute2 iptables ethtool iputils-ping autoconf automake libtool make gcc g++ nasm openssl
+          rustup toolchain install 1.85.1 --profile minimal --no-self-update
+          cargo +1.85.1 test --locked -p wbd-engine --lib game_relay_forecast_reserves_for_configured_lanes
+          bash tools/m0_plan029_linux_dual_native_build.sh >linux-build.log 2>&1 || { tail -n 150 linux-build.log; exit 1; }
+          (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS)
+          jq -e --arg sha "$GITHUB_SHA" '.source_sha==$sha and .architecture=="x86_64"' linux-plan029-public-bundle/manifest.json
+          tar -cf linux-bundle.tar -C linux-plan029-public-bundle .
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with: {name: h3233-gate-linux-x64-peer, path: linux-bundle.tar, if-no-files-found: error, retention-days: 14}
+
+  real-admission-observer:
+    needs: [linux-x64-peer]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: ubuntu-24.04, arch: x64, machine: x86_64, mode: game2-fec, order: off-first, ge: 20}
+          - {runner: ubuntu-24.04, arch: x64, machine: x86_64, mode: game4-fec, order: on-first, ge: 20}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 18
+    env:
+      ARCH: ${{ matrix.arch }}
+      MACHINE: ${{ matrix.machine }}
+      MODE: ${{ matrix.mode }}
+      ORDER: ${{ matrix.order }}
+      GE: ${{ matrix.ge }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {ref: '${{ env.PRODUCT_SOURCE }}', persist-credentials: false}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: 'h3233-gate-linux-${{ matrix.arch }}-peer', path: frozen}
+      - name: Verify exact native same source and fixture
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$PRODUCT_SOURCE"
+          python3 -m py_compile tools/h3227_linux_relay_trial.py
+          mkdir -p linux-plan029-public-bundle evidence
+          tar -xf frozen/linux-bundle.tar -C linux-plan029-public-bundle
+          (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS &&
+           jq -e --arg s "$PRODUCT_SOURCE" --arg m "$MACHINE" '.source_sha==$s and .architecture==$m and .build_glibc=="glibc 2.31" and .rust_native_fec_acceleration' manifest.json)
+          cp linux-plan029-public-bundle/{manifest.json,SHA256SUMS} evidence/
+          if ! command -v nft || ! command -v ethtool || ! command -v iptables || ! command -v tc || ! command -v ping; then
+            sudo apt-get -o Acquire::Retries=1 -o Acquire::https::Timeout=15 update -qq
+            sudo apt-get install -y -qq nftables iproute2 iptables ethtool iputils-ping openssl
+          fi
+          lscpu > evidence/cpu.txt
+          lscpu -e > evidence/cpu-topology.txt
+          { uname -a; nproc; grep -E 'Cpus_allowed_list|Mems_allowed_list' /proc/self/status; cat /sys/fs/cgroup/cpu.max /sys/fs/cgroup/cpuset.cpus.effective 2>/dev/null || true; } > evidence/runner.txt
+      - name: Same host weak uplink real TCP UDP and gateway ping with ledger off versus on
+        run: |
+          set -euo pipefail
+          trap 'sudo chown -R "$(id -u):$(id -g)" evidence' EXIT
+          if [[ "$ORDER" == off-first ]];then arms=(0 1);else arms=(1 0);fi
+          if [[ "$MODE" == fixed ]];then reserve=32;all=1;else reserve=default;all=0;fi
+          printf '%s\n' "${arms[@]}" > evidence/order.txt
+          failed=0
+          for arm in "${arms[@]}";do
+            mkdir -p "evidence/$arm"
+            [[ "$arm" == 1 ]] && budget=45 || budget=0
+            sudo env -u WBD_M0_NATIVE_PACE_MBPS -u WBD_M0_BBR1_INITIAL_600M PRODUCT_SOURCE="$PRODUCT_SOURCE" GITHUB_RUN_ID="$GITHUB_RUN_ID" DUAL_TCP_OUT="evidence/$arm" H3218_PACKET_SCHEDULER=flow-fair WBD_H3218_UPLINK_PRIORITY=0 WBD_H3221_SPARSE_UDP_ADMISSION=0 WBD_H3227_WIRE_OBSERVE=1 WBD_H3227_UPLINK_WIRE_MBIT=0 WBD_H3233_GAME_UPLINK_WIRE_MBIT="$budget" H3218_UP_RATE=50 H3218_DOWN_RATE=250 H3218_BULK_UDP_MBPS=0 TRIAL_FLOWS=4 TRIAL_GE="$GE" TRIAL_ORDER=default TRIAL_SERVER_CORES=3 TRIAL_BATCH=0 TRIAL_ALL=0 TRIAL_FAIR=0 TRIAL_DIRECTION=up TRIAL_FEC_MODE="$MODE" TRIAL_RESERVE="$reserve" TRIAL_CHECKSUM=default TRIAL_RX=1 TRIAL_INNER=1 TRIAL_ALL_SHARED="$all" TRIAL_CLIENT_A4=0 H2849_MODE="$MODE" H2831_DIRECTION=up H2947_UDP_MBPS=2 H2947_TCP_MBPS=0 H2953_UDP_SIZE=192 H2953_UDP_BURST=1 python3 -u tools/h3227_linux_relay_trial.py || failed=1
+          done
+          sudo chown -R "$(id -u):$(id -g)" evidence
+          if [[ "$failed" == 0 ]]; then
+            python3 - <<'PY'
+          import pathlib,re,json
+          for arm in [0,1]:
+              root=pathlib.Path('evidence')/str(arm)
+              client=list(root.rglob('client.log'));server=list(root.rglob('server.log'))
+              assert len(client)==len(server)==1,(client,server)
+              pattern=r'H3227_WIRE_STOP carrier=(\S+) generation=(\d+) accepted_packets=(\d+) accepted_l3_bytes=(\d+) uncertain_packets=(\d+) uncertain_l3_bytes=(\d+)'
+              found=re.findall(pattern,client[0].read_text())
+              assert not re.findall(pattern,server[0].read_text())
+              assert len(found)==1 and int(found[0][2])>0 and int(found[0][3])>0,found
+              print('H3227_ACTUAL_SESSION_WIRE',arm,found)
+              gate=re.findall(r'H3227_RELAY_STOP rate_mbit=(\d+) fixed=(\w+) accepted_payload=(\d+) grants=(\d+) gated=(\d+) debt_bytes=(\d+)',client[0].read_text())
+              if arm:assert len(gate)==1 and gate[0][0]=='45' and int(gate[0][2])>0 and int(gate[0][4])>0,gate
+              else:assert not gate,gate
+          PY
+          fi
+          exit "$failed"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with: {name: 'h3233-gate-${{ matrix.arch }}-${{ matrix.mode }}-${{ matrix.ge }}', path: evidence/, if-no-files-found: error, retention-days: 14}

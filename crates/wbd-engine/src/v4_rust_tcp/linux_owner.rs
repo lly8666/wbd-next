@@ -187,7 +187,7 @@ use super::{client_owner::{ClientOwner,TcpWireCount},private_peer::PrivatePeerTc
 // the logical TCP owner during same-mode generation handoff. The real
 // wire charge includes all already-issued traffic, independent of admission.
 struct LinuxRelayGate{
-    rate:u32,fixed:bool,clock:Instant,ledger:Arc<wbd_platform::linux_raw_carrier::ScopedWireLedger>,
+    rate:u32,fixed:bool,lanes:usize,clock:Instant,ledger:Arc<wbd_platform::linux_raw_carrier::ScopedWireLedger>,
     wire:crate::v4_uplink_wire_budget::WireSourceBudget,
     forecast:crate::v4_uplink_wire_budget::RelayForecast,
 }
@@ -195,12 +195,12 @@ impl LinuxRelayGate{
     fn total(ledger:&wbd_platform::linux_raw_carrier::ScopedWireLedger)->u64{
         let s=ledger.snapshot();s[1].saturating_add(s[3])
     }
-    fn new(rate:u32,fixed:bool,ledger:Arc<wbd_platform::linux_raw_carrier::ScopedWireLedger>)->Self{
+    fn new(rate:u32,fixed:bool,lanes:usize,ledger:Arc<wbd_platform::linux_raw_carrier::ScopedWireLedger>)->Self{
         let total=Self::total(&ledger);
         eprintln!("H3227_RELAY_START rate_mbit={} fixed={} initial_l3={}",rate,fixed,total);
-        Self{rate,fixed,clock:Instant::now(),ledger,
+        Self{rate,fixed,lanes,clock:Instant::now(),ledger,
             wire:crate::v4_uplink_wire_budget::WireSourceBudget::new(rate,0,total),
-            forecast:crate::v4_uplink_wire_budget::RelayForecast::new(rate,fixed,0)}
+            forecast:crate::v4_uplink_wire_budget::RelayForecast::new_lanes(rate,fixed,lanes,0)}
     }
     fn refresh(&mut self,client:&mut ClientOwner){
         self.forecast.settle(client.uplink_relay_credit().unwrap_or(0));
@@ -272,13 +272,16 @@ impl Owner{
             parallel_main_ns:0,parallel_helper_ns:0,parallel_join_max_ns:0,parallel_output_peak:0,parallel_distinct_peak:0,budget_turns:0,budget_early:0})
     }
     pub(crate) fn configure_linux_relay_gate(&mut self,config:Option<(u32,bool,Arc<wbd_platform::linux_raw_carrier::ScopedWireLedger>)>){
+        self.configure_linux_relay_gate_lanes(config,1);
+    }
+    pub(crate) fn configure_linux_relay_gate_lanes(&mut self,config:Option<(u32,bool,Arc<wbd_platform::linux_raw_carrier::ScopedWireLedger>)>,lanes:usize){
         let Some(client)=self.client.as_mut()else{return};
         if let (Some(old),Some((rate,fixed,ledger)))=(&self.relay_gate,&config){
-            if old.rate==*rate&&old.fixed==*fixed&&Arc::ptr_eq(&old.ledger,ledger){return}
+            if old.rate==*rate&&old.fixed==*fixed&&old.lanes==lanes&&Arc::ptr_eq(&old.ledger,ledger){return}
         }
         if let Some(mut old)=self.relay_gate.take(){old.finish(client);}
         if let Some((rate,fixed,ledger))=config{
-            let mut gate=LinuxRelayGate::new(rate,fixed,ledger);
+            let mut gate=LinuxRelayGate::new(rate,fixed,lanes,ledger);
             gate.refresh(client);self.relay_gate=Some(gate);
         }else{client.set_uplink_relay_credit(None);}
     }

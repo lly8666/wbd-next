@@ -15,6 +15,9 @@ pub(crate) fn relay_configured_rate()->Option<u32>{
 pub(crate) fn linux_relay_configured_rate()->Option<u32>{
     parse_rate(std::env::var_os("WBD_H3227_UPLINK_WIRE_MBIT").as_deref())
 }
+pub(crate) fn game_relay_configured_rate()->Option<u32>{
+    parse_rate(std::env::var_os("WBD_H3233_GAME_UPLINK_WIRE_MBIT").as_deref())
+}
 pub(crate) const WIRE_BUDGET_ENV:&str="WBD_H3220_UPLINK_WIRE_MBIT";
 
 fn parse_rate(value:Option<&std::ffi::OsStr>)->Option<u32>{
@@ -130,10 +133,14 @@ pub(crate) struct RelayForecast {
 }
 impl RelayForecast{
     pub(crate) fn new(rate_mbit:u32,fixed:bool,now:u64)->Self{
+        Self::new_lanes(rate_mbit,fixed,1,now)
+    }
+    pub(crate) fn new_lanes(rate_mbit:u32,fixed:bool,lanes:usize,now:u64)->Self{
         // Conservative Fixed source envelope, not an exact parity count.
         // Off leaves room for record headers, retransmissions and controls.
         let gross=i128::from(rate_mbit)*125_000;
-        let rate_bytes_sec=if fixed{gross/3}else{gross*4/5};
+        let copies=lanes.max(1) as i128;
+        let rate_bytes_sec=if fixed{gross/(3*copies)}else{gross*4/(5*copies)};
         let burst_fp=(rate_bytes_sec*4_000_000).max(2048*NS_PER_SEC);
         Self{rate_bytes_sec,balance_fp:burst_fp,burst_fp,last_ns:now,outstanding:0,used:0,grants:0,gated:0}
     }
@@ -164,6 +171,16 @@ impl Drop for RelayForecast{
 mod tests{
     use super::*;
     use std::ffi::OsStr;
+    #[test]
+    fn game_relay_forecast_reserves_for_configured_lanes(){
+        let mut two=RelayForecast::new_lanes(45,true,2,0);
+        let mut four=RelayForecast::new_lanes(45,true,4,0);
+        assert_eq!(two.grant(0,0),3750);
+        assert_eq!(four.grant(0,0),2048);
+        assert_eq!(four.grant(1_000_000,40_000),0);
+        let mut off=RelayForecast::new_lanes(45,false,4,0);
+        assert_eq!(off.grant(0,0),4500);
+    }
     #[test]
     fn relay_forecast_gate_and_exact_payload_settle(){
         let mut q=RelayForecast::new(45,true,0);

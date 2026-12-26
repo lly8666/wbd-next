@@ -556,6 +556,10 @@ impl GameKernelOwner{
         let mtu=u16::try_from(inner_mtu).map_err(|_|())?;
         let logical=shared.attach_native_tcp(server,epoch,mtu,"game").map_err(|_|())?;
         if let Some(ledger)=&logical.wire_ledger{for scope in &tx{scope.bind_wire_ledger(ledger.clone()).map_err(|_|())?;}}
+        let game_relay_config=if !server&&cfg!(target_os="linux")&&matches!(n,2|4)&&(!fec_enabled||fixed6_depth2){
+            crate::v4_uplink_wire_budget::game_relay_configured_rate()
+                .and_then(|rate|logical.wire_ledger.as_ref().map(|ledger|(rate,fec_enabled,ledger.clone())))
+        }else{None};
         let native_ingress=(logical.middle_sender.as_ref().unwrap_or(&logical.sender).clone(),Arc::clone(&logical.wake));
         let epoch_clock=Instant::now();
         let lane_activity=Arc::new(GameLaneActivity::new(n,epoch_clock));
@@ -636,9 +640,9 @@ impl GameKernelOwner{
                     if logical.is_active(generation){
                         if native_tcp.is_none(){
                             if let Some(mut run)=logical.take(generation,mtu){
-                                // No Game budget yet: each delayed lane-copy and
-                                // parity liability needs a separately measured contract.
-                                run.owner.configure_linux_relay_gate(None);
+                                // Opt-in experimental forecast only. Pending lane/FEC copies
+                                // retain their original deadlines and bypass the payload gate.
+                                run.owner.configure_linux_relay_gate_lanes(game_relay_config.clone(),n);
                                 // Only an actual active Game owner, never a failed
                                 // cold candidate, releases any inherited Normal A4 role.
                                 if let Some(role)=tx_role.as_ref(){role.release_helper();}
@@ -721,6 +725,7 @@ impl GameKernelOwner{
                     let mut did_business=false;
                     let mut native_turn=false;
                     if let Some(native_tcp)=native_tcp.as_mut(){
+                    native_tcp.refresh_linux_relay_gate();
                     let out=std::mem::take(&mut native_pending);
                     publish_game_tcp(native_tcp,&tx_tun,generation,out,&mut tcp_out,&tx_rejected,&mut local_gso);
                     let mut extra_accepted=0u64;
