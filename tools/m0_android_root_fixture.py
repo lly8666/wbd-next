@@ -815,6 +815,29 @@ def main():
                         from m0_android_root_route_qualification import qualify_routes
                         record["direct_cli_business"]=qualify_routes(opts.out,linux,android,device,
                                                                       record["ordinary_app_network"])
+                    elif h3246_frozen_replay():
+                        errors={}
+                        for profile in opts.business:
+                            for direction in ("up","down"):
+                                tag=profile+"-"+direction
+                                record["active_business_profile"]=tag
+                                case=opts.out/tag
+                                case.mkdir()
+                                os.environ["H3246_DIRECTION"]=direction
+                                try:
+                                    record["direct_cli_business"][tag]=qualified_service(
+                                        case,linux,android/"wbd-v4-client",android/"libwbd_engine.so",
+                                        device,profile,record["ordinary_app_network"],
+                                        outer_mtu=1350,fixed_profile=6 if profile=="normal-fixed4" else None)
+                                except Exception as exc:
+                                    errors[tag]=repr(exc)
+                                    record["direct_cli_business"][tag]={"error":repr(exc)}
+                                    print("H3246_LEG_FAIL",tag,repr(exc),flush=True)
+                                    # No contaminated session may enter the next leg.
+                                    assert "wbdc0" not in guest("ip","-o","link","show") and "wbds0" not in ns(SERVER,"ip","-o","link","show"),errors
+                                finally:
+                                    os.environ.pop("H3246_DIRECTION",None)
+                        assert not errors,errors
                     else:
                         for profile in opts.business:
                             record["active_business_profile"]=profile
