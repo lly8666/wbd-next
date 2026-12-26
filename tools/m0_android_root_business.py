@@ -387,7 +387,7 @@ def qualified_service(out,linux,android_client,android_library,dev,profile,net,r
             h3258_run=(os.environ.get("GITHUB_ACTIONS")=="true" and os.environ.get("GITHUB_REF")=="refs/heads/experiment/h3258-android-fixed6-sndbuf" and os.environ.get("GITHUB_WORKFLOW")=="H3258 Android Fixed6 bounded cold socket comparison" and os.environ.get("WBD_ANDROID_ARTIFACT_SOURCE")=="d406241528144c653fd4d91b1c2e28ca41f44643" and os.environ.get("WBD_H3258_QUAL")=="1")
             if h3258_run:
                 client_optimization.append("WBD_H3256_RAW_BATCH_DIAG=1")
-                assert os.environ["H3258_ARM"] in ("default","control")
+                assert os.environ["H3258_ARM"] in ("raised","control")
                 client_optimization.append("WBD_H3258_RAW_SOCKET_OBSERVE=1")
                 if os.environ["H3258_ARM"]=="raised":client_optimization.append("WBD_H3258_ANDROID_FIXED6_SNDBUF=262144")
             phase("WAIT_ORIGINAL_SERVER")
