@@ -156,12 +156,16 @@ impl ClientOwner{
         if self.flows.len()>64{return AdaptiveSample{demand:true,..Default::default()};}
         let mut s=AdaptiveSample::default();
         for e in self.flows.values_mut(){
-            let (acked,demand,eligible,elevated)=e.flow.h3262_snapshot();
+            let (acked,demand,eligible,queued,elevated)=e.flow.h3262_snapshot();
             let delta=acked.saturating_sub(e.h3262_last_acked);e.h3262_last_acked=acked;
             s.acked=s.acked.saturating_add(delta);s.demand|=demand;
             if eligible&&delta!=0{
                 s.eligible_acked=s.eligible_acked.saturating_add(delta);
                 if let Some(excess)=elevated{s.elevated_acked=s.elevated_acked.saturating_add(delta);s.max_excess_us=s.max_excess_us.max(excess);}
+            }
+            if queued&&delta!=0{
+                s.queued_acked=s.queued_acked.saturating_add(delta);
+                if let Some(excess)=elevated{s.queued_elevated=s.queued_elevated.saturating_add(delta);s.max_excess_us=s.max_excess_us.max(excess);}
             }
         }
         s
