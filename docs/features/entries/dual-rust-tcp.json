@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "dual-rust-tcp",
   "name": "Dual native Rust TCP",
-  "summary": "H3261 candidate echo client, Game reserve, Android Off fresh partial; rate/GSO/relay opt-ins off.",
+  "summary": "H3261 selected echo client, scoped Game reserve, Android Off recovery; other relay/GSO opt-ins.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-dual-rust-tcp",
