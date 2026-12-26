@@ -12,7 +12,8 @@ inject('h3216_peer_outer=os.environ.get("WBD_H3216_PEER_OUTER","")',
 if h3285_health:
  assert os.environ["GITHUB_ACTIONS"]=="true" and os.environ["GITHUB_REF"]=="refs/heads/experiment/h3285-health-regression"
  assert mode in ("normal","fixed","auto","game4-fec") and unified_shared
- assert all(os.environ.get(k)==os.environ["GITHUB_SHA"] for k in ("WIN_PRODUCT_SOURCE","LINUX_BINARY_SRC","WBD_WL_BINARY_SOURCE"))
+ assert all(os.environ.get(k)==os.environ["GITHUB_SHA"] for k in ("WIN_PRODUCT_SOURCE","WBD_WL_BINARY_SOURCE"))
+ assert os.environ["LINUX_BINARY_SRC"]==os.environ["H3285_PEER_SOURCE"]==os.environ["H2882_LINUX_SOURCE"]
 h3216_peer_outer=os.environ.get("WBD_H3216_PEER_OUTER","")''')
 inject(' if h3216_peer_outer:\n  from m0_outer_business import exchange',
 ''' if h3285_health:
