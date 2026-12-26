@@ -1,0 +1,237 @@
+name: H3226 sparse UDP fair admission candidate builds and same host pressure pairs
+on:
+  push:
+    branches: [experiment/h3226-sparse-udp]
+    paths: [.github/workflows/qa-m0-h3226-lazy-build-test.yml]
+permissions:
+  contents: read
+  actions: read
+env:
+  PRODUCT_SOURCE: ${{ github.sha }}
+jobs:
+  linux-x64-peer:
+    if: contains(github.event.head_commit.message, '[h3226-lazy-candidate]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      WBD_PLAN029_LINUX_EXPECTED_ARCH: x86_64
+      WBD_RUST_TOOLCHAIN: '1.85.1'
+      GOTOOLCHAIN: local
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {ref: '${{ github.sha }}', persist-credentials: false}
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with: {go-version: '1.23.12', cache: false}
+      - name: Exact current Linux native peer
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq iproute2 iptables ethtool iputils-ping autoconf automake libtool make gcc g++ nasm openssl
+          rustup toolchain install 1.85.1 --profile minimal
+          rustc +1.85.1 --test --edition=2021 crates/wbd-engine/src/v4_ingress_fair.rs -o "$RUNNER_TEMP/h3226-fair-tests"
+          "$RUNNER_TEMP/h3226-fair-tests" --nocapture
+          bash tools/m0_plan029_linux_dual_native_build.sh >linux-build.log 2>&1 || { tail -n 150 linux-build.log; exit 1; }
+          (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS)
+          jq -e --arg sha "$GITHUB_SHA" '.source_sha==$sha and .architecture=="x86_64"' linux-plan029-public-bundle/manifest.json
+          tar -cf linux-bundle.tar -C linux-plan029-public-bundle .
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with: {name: h3226-lazy-candidate-linux-x64-peer, path: linux-bundle.tar, if-no-files-found: error, retention-days: 14}
+
+  linux-arm64-peer:
+    if: contains(github.event.head_commit.message, '[h3226-lazy-candidate]')
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 40
+    env:
+      WBD_PLAN029_LINUX_EXPECTED_ARCH: aarch64
+      WBD_RUST_TOOLCHAIN: '1.85.1'
+      GOTOOLCHAIN: local
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {ref: '${{ github.sha }}', persist-credentials: false}
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with: {go-version: '1.23.12', cache: false}
+      - name: Exact current ARM64 Linux native peer
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq iproute2 iptables ethtool iputils-ping autoconf automake libtool make gcc g++ openssl
+          rustup toolchain install 1.85.1 --profile minimal
+          rustc +1.85.1 --test --edition=2021 crates/wbd-engine/src/v4_ingress_fair.rs -o "$RUNNER_TEMP/h3226-fair-tests"
+          "$RUNNER_TEMP/h3226-fair-tests" --nocapture
+          bash tools/m0_plan029_linux_dual_native_build.sh >linux-build.log 2>&1 || { tail -n 150 linux-build.log; exit 1; }
+          (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS)
+          jq -e --arg sha "$GITHUB_SHA" '.source_sha==$sha and .architecture=="aarch64"' linux-plan029-public-bundle/manifest.json
+          tar -cf linux-bundle.tar -C linux-plan029-public-bundle .
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with: {name: h3226-lazy-candidate-linux-arm64-peer, path: linux-bundle.tar, if-no-files-found: error, retention-days: 14}
+
+  android:
+    if: contains(github.event.head_commit.message, '[h3226-lazy-candidate]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 34
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64]
+    env:
+      ARCH: ${{ matrix.arch }}
+      LEGACY: a7a82db31fe736ffedee330795a3234d358f1984
+      NDK_VERSION: '27.2.12479018'
+      GOTOOLCHAIN: local
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {ref: '${{ github.sha }}', fetch-depth: 64, persist-credentials: false}
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with: {go-version: '1.23.12', check-latest: false, cache: false}
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
+        with: {distribution: temurin, java-version: '17'}
+      - name: SDK and pinned Go legacy origin
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:?}"
+          "$sdk/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION" 'platforms;android-35' 'build-tools;35.0.0'
+          git init --quiet legacy
+          git -C legacy remote add origin https://github.com/lly8666/wobuzhidao.git
+          git -C legacy fetch --quiet --depth 1 --no-tags origin "$LEGACY"
+          git -C legacy checkout --quiet --detach FETCH_HEAD
+          test "$(git -C legacy rev-parse HEAD)" = "$LEGACY"
+      - name: Unit tests, Android native payload and signed APK
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          sdk="${ANDROID_HOME:?}"
+          mkdir -p "$RUNNER_TEMP/client-java-check"
+          find android/root-app/src -name '*.java' -print0 | xargs -0 javac -encoding UTF-8 -source 8 -target 8 -classpath "$sdk/platforms/android-35/android.jar" -d "$RUNNER_TEMP/client-java-check"
+          case "$ARCH" in
+            amd64) target=x86_64-linux-android;;
+            arm64) target=aarch64-linux-android;;
+          esac
+          if [[ "$ARCH" == amd64 ]]; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq nasm
+            (cd r0/go_overlay/internal/v4productcli/dnsnative && GO111MODULE=off go test -count=1 .)
+            mkdir -p "$RUNNER_TEMP/dns-tests"
+            cp legacy/{go.mod,go.sum} "$RUNNER_TEMP/dns-tests"
+            cp -r r0/go_overlay/internal/v4productcli/{rootjournal,dnsnative} "$RUNNER_TEMP/dns-tests"
+            (cd "$RUNNER_TEMP/dns-tests" && go test -count=1 ./rootjournal)
+          fi
+          rustup toolchain install 1.85.1 --profile minimal
+          rustup target add --toolchain 1.85.1 "$target"
+          WBD_ANDROID_NDK="$sdk/ndk/$NDK_VERSION" WBD_ANDROID_SOURCE_SHA="$GITHUB_SHA"             bash tools/m0_android_root_native_build.sh "$ARCH" legacy payload
+          (cd payload && sha256sum -c SHA256SUMS)
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib, shutil
+          arch=os.environ['ARCH']; src=os.environ['GITHUB_SHA']
+          native=pathlib.Path('payload')
+          original=json.loads((native/'manifest.json').read_text())
+          assert original['source_sha']==src and original['go_arch']==arch
+          isa=original["isa_l"]
+          assert isa["source"]=="c387163fcbca62701d646149564c550c78a4f985" and isa["native_preferred"]
+          assert isa["target"]=={"arm64":"aarch64-linux-android","amd64":"x86_64-linux-android"}[arch]
+          out=pathlib.Path('apk-assets')/f'native-{arch}'
+          out.mkdir(parents=True)
+          artifacts={}
+          for old,new in (('wbd-v4-client',f'wbd-v4-client-{arch}'),('libwbd_engine.so',f'libwbd_engine-{arch}.so')):
+              data=(native/old).read_bytes()
+              digest=hashlib.sha256(data).hexdigest()
+              assert original['sha256'][old]==digest
+              shutil.copyfile(native/old,out/new)
+              artifacts[new]={'sha256':digest,'bytes':len(data)}
+          (out/'SOURCE').write_text(src+'\n')
+          (out/'manifest.json').write_text(json.dumps({'source':src,'go_os':'android',
+            'android_abis':['arm64' if arch=='arm64' else 'x86_64'],'release':False,'artifacts':artifacts}))
+          PY
+          ndk="$sdk/ndk/$NDK_VERSION/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          "$ndk/${target}28-clang" -std=c11 -O2 -Wall -Wextra -Werror -fPIE -pie             -Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384             android/root-app/diagnostic/app_trace.c -o "$RUNNER_TEMP/libwbd_apptrace.so"
+          mkdir dist
+          apk="dist/WBD-Root-0.3216-$ARCH.apk"
+          EXPECTED_SOURCE="$GITHUB_SHA" WBD_ANDROID_APK_MODE=ipv6-cellular-l3-native             WBD_ANDROID_APP_TRACE_BUILD=1 WBD_ANDROID_SYSTEM_DNS_BUILD=1 WBD_ANDROID_ROOT_SYSTEM_BUILD=1 WBD_ANDROID_TETHER_BUILD=26             WBD_ANDROID_ISAL_LICENSE="$PWD/payload/isa-l-LICENSE.txt"             WBD_ANDROID_APP_TRACE_HELPER="$RUNNER_TEMP/libwbd_apptrace.so"             WBD_ANDROID_NATIVE_ASSETS="$PWD/apk-assets" bash android/root-app/ci/build-m0-root-apk.sh "$apk"
+          "$sdk/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$apk" >dist/signature.txt
+          grep -F 'Verified using v3 scheme (APK Signature Scheme v3): true' dist/signature.txt
+          "$sdk/build-tools/35.0.0/aapt2" dump badging "$apk" >dist/badging.txt
+          grep -F "package: name='org.wbdnext.rootclient.h3125rxaux' versionCode='3216' versionName='0.3216'" dist/badging.txt
+          grep -F "minSdkVersion:'28'" dist/badging.txt
+          unzip -t "$apk"
+          unzip -p "$apk" assets/licenses/isa-l-LICENSE.txt | cmp - payload/isa-l-LICENSE.txt
+          "$sdk/build-tools/35.0.0/aapt2" dump resources "$apk" >"$RUNNER_TEMP/client-resources.txt"
+          grep -F 'mipmap/ic_launcher' "$RUNNER_TEMP/client-resources.txt"
+          cp payload/manifest.json dist/source.json
+          (cd dist && sha256sum *.apk > SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: h3226-lazy-candidate-android-${{ matrix.arch }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: h3226-lazy-candidate-android-native-${{ matrix.arch }}
+          path: payload/
+          if-no-files-found: error
+          retention-days: 14
+
+  sparse-admission:
+    needs: [linux-x64-peer, linux-arm64-peer]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: ubuntu-24.04, arch: x64, machine: x86_64, mode: fixed, scenario: pressure, ge: 20, bulk: 60, tcp: 0, size: 192, cores: 3, order: off-first}
+          - {runner: ubuntu-24.04, arch: x64, machine: x86_64, mode: off, scenario: clean, ge: 0, bulk: 40, tcp: 5, size: 128, cores: 2, order: on-first}
+          - {runner: ubuntu-24.04-arm, arch: arm64, machine: aarch64, mode: fixed, scenario: pressure, ge: 20, bulk: 60, tcp: 0, size: 192, cores: 3, order: on-first}
+          - {runner: ubuntu-24.04-arm, arch: arm64, machine: aarch64, mode: off, scenario: clean, ge: 0, bulk: 40, tcp: 5, size: 128, cores: 2, order: off-first}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 18
+    env:
+      ARCH: ${{ matrix.arch }}
+      MACHINE: ${{ matrix.machine }}
+      MODE: ${{ matrix.mode }}
+      ORDER: ${{ matrix.order }}
+      SCENARIO: ${{ matrix.scenario }}
+      GE: ${{ matrix.ge }}
+      BULK: ${{ matrix.bulk }}
+      TCP: ${{ matrix.tcp }}
+      SIZE: ${{ matrix.size }}
+      CORES: ${{ matrix.cores }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {ref: '${{ env.PRODUCT_SOURCE }}', persist-credentials: false}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: 'h3226-lazy-candidate-linux-${{ matrix.arch }}-peer', path: frozen}
+      - name: Verify exact native same source and fixture
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$PRODUCT_SOURCE"
+          python3 -m py_compile tools/h3226_sparse_udp_matrix.py
+          mkdir -p linux-plan029-public-bundle evidence
+          tar -xf frozen/linux-bundle.tar -C linux-plan029-public-bundle
+          (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS &&
+           jq -e --arg s "$PRODUCT_SOURCE" --arg m "$MACHINE" '.source_sha==$s and .architecture==$m and .build_glibc=="glibc 2.31" and .rust_native_fec_acceleration' manifest.json)
+          cp linux-plan029-public-bundle/{manifest.json,SHA256SUMS} evidence/
+          if ! command -v nft || ! command -v ethtool || ! command -v iptables || ! command -v tc || ! command -v ping; then
+            sudo apt-get -o Acquire::Retries=1 -o Acquire::https::Timeout=15 update -qq
+            sudo apt-get install -y -qq nftables iproute2 iptables ethtool iputils-ping openssl
+          fi
+          lscpu > evidence/cpu.txt
+          lscpu -e > evidence/cpu-topology.txt
+          { uname -a; nproc; grep -E 'Cpus_allowed_list|Mems_allowed_list' /proc/self/status; cat /sys/fs/cgroup/cpu.max /sys/fs/cgroup/cpuset.cpus.effective 2>/dev/null || true; } > evidence/runner.txt
+      - name: Same host actual high PPS bulk and separate sparse UDP plus TCP and gateway ping
+        run: |
+          set -euo pipefail
+          trap 'sudo chown -R "$(id -u):$(id -g)" evidence' EXIT
+          if [[ "$ORDER" == off-first ]];then arms=(0 1);else arms=(1 0);fi
+          if [[ "$MODE" != game* ]];then reserve=32;all=1;else reserve=default;all=0;fi
+          printf '%s\n' "${arms[@]}" > evidence/order.txt
+          failed=0
+          for arm in "${arms[@]}";do
+            mkdir -p "evidence/$arm"
+            sudo env -u WBD_M0_NATIVE_PACE_MBPS -u WBD_M0_BBR1_INITIAL_600M PRODUCT_SOURCE="$PRODUCT_SOURCE" GITHUB_RUN_ID="$GITHUB_RUN_ID" DUAL_TCP_OUT="evidence/$arm" H3218_PACKET_SCHEDULER=flow-fair WBD_H3218_UPLINK_PRIORITY=0 WBD_H3221_SPARSE_UDP_ADMISSION="$arm" H3218_UP_RATE=400 H3218_DOWN_RATE=400 H3218_BULK_UDP_MBPS="$BULK" TRIAL_FLOWS=4 TRIAL_GE="$GE" TRIAL_ORDER=default TRIAL_SERVER_CORES="$CORES" TRIAL_BATCH=0 TRIAL_ALL=0 TRIAL_FAIR=0 TRIAL_DIRECTION=up TRIAL_FEC_MODE="$MODE" TRIAL_RESERVE="$reserve" TRIAL_CHECKSUM=default TRIAL_RX=1 TRIAL_INNER=1 TRIAL_ALL_SHARED="$all" TRIAL_CLIENT_A4=0 H2849_MODE="$MODE" H2831_DIRECTION=up H2947_UDP_MBPS=2 H2947_TCP_MBPS="$TCP" H2953_UDP_SIZE="$SIZE" H2953_UDP_BURST=1 python3 -u tools/h3226_sparse_udp_matrix.py || failed=1
+          done
+          sudo chown -R "$(id -u):$(id -g)" evidence
+          exit "$failed"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with: {name: 'h3226-lazy-linux-${{ matrix.arch }}-${{ matrix.mode }}-${{ matrix.scenario }}', path: evidence/, if-no-files-found: error, retention-days: 14}
