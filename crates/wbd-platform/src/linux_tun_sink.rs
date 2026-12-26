@@ -310,7 +310,12 @@ pub struct TunReadyWrites{
 pub struct TunRxGsoStats{
     pub reads:u64,pub gso_reads:u64,pub gso_segments:u64,pub logical_segments:u64,
     pub partial_tcp:u64,pub partial_udp:u64,pub rejected:u64,pub carry_turns:u64,pub retired:u64,pub max_segments:usize,
+    pub rejected_logical_est:u64,pub reject_kinds:[u64;9],pub fatal_offload:bool,
 }
+#[cfg(target_os="linux")]
+#[repr(usize)]
+#[derive(Clone,Copy,Debug)]
+enum TunRxGsoReject{Ipv4Shape,FlagsOrType,CompleteMeta,IpIntegrity,TcpHeader,UdpHeader,PartialProtocol,PartialReceipt,GsoShape}
 #[cfg(target_os="linux")]
 #[derive(Clone,Copy,Debug)]
 struct TunRxGsoFrame{len:usize,ihl:usize,hdr:usize,proto:u8,partial:bool,gsize:usize,count:usize,next:usize}
@@ -335,46 +340,46 @@ impl TunRxGso{
         let n=self.frame.take().map_or(0,|f|f.count-f.next);
         self.stats.retired=self.stats.retired.saturating_add(n as u64);n
     }
-    fn load(&mut self,v:[u8;VNET_LEN],len:usize)->Result<(),TunError>{
-        let bad=||TunError::InvalidPacket;
-        if len>65535||len<20||!ipv4_contract(&self.raw[..len]){return Err(bad())}
+    fn load(&mut self,v:[u8;VNET_LEN],len:usize)->Result<(),TunRxGsoReject>{
+        use TunRxGsoReject as R;
+        if len>65535||len<20||!ipv4_contract(&self.raw[..len]){return Err(R::Ipv4Shape)}
         let ip=&self.raw[..len];let flags=v[0];let typ=v[1];
         let le=|i:usize|usize::from(u16::from_le_bytes([v[i],v[i+1]]));
         let (hlen,gsize,start,off)=(le(2),le(4),le(6),le(8));
         let ihl=usize::from(ip[0]&15)*4;let proto=ip[9];
-        if !matches!(flags,0|1|2)||!matches!(typ,0|1){return Err(bad())}
+        if !matches!(flags,0|1|2)||!matches!(typ,0|1){return Err(R::FlagsOrType)}
         let partial=flags==1;
         // Ordinary complete datagrams retain original parser/forwarding
         // behavior (including non-TCP, IPv4 fragments/large datagrams).
         // DATA_VALID is not used as a validation shortcut.
         if typ==0&&!partial{
-            if gsize!=0||start!=0||off!=0{return Err(bad())}
+            if gsize!=0||start!=0||off!=0{return Err(R::CompleteMeta)}
             self.frame=Some(TunRxGsoFrame{len,ihl,hdr:ihl,proto,partial:false,gsize:0,count:1,next:0});return Ok(())
         }
-        if !partial||h3240_u16(ip,6)&0xbfff!=0||h3240_fold(h3240_sum(&ip[..ihl]))!=65535{return Err(bad())}
+        if !partial||h3240_u16(ip,6)&0xbfff!=0||h3240_fold(h3240_sum(&ip[..ihl]))!=65535{return Err(R::IpIntegrity)}
         let (hdr,check_off)=match proto{
             6=>{
-                if len<ihl+20||h3240_u16(ip,ihl)==0||h3240_u16(ip,ihl+2)==0{return Err(bad())}
+                if len<ihl+20||h3240_u16(ip,ihl)==0||h3240_u16(ip,ihl+2)==0{return Err(R::TcpHeader)}
                 let h=ihl+usize::from(ip[ihl+12]>>4)*4;
-                if h<ihl+20||h>len||ip[ihl+12]&15!=0{return Err(bad())}
+                if h<ihl+20||h>len||ip[ihl+12]&15!=0{return Err(R::TcpHeader)}
                 let mut at=ihl+20;
                 while at<h{
                     let k=ip[at];if k==0{break}if k==1{at+=1;continue}
-                    if at+1>=h{return Err(bad())}
-                    let n=usize::from(ip[at+1]);if n<2||n>h-at{return Err(bad())}at+=n;
+                    if at+1>=h{return Err(R::TcpHeader)}
+                    let n=usize::from(ip[at+1]);if n<2||n>h-at{return Err(R::TcpHeader)}at+=n;
                 }
                 (h,16)
             },
             17=>{
-                if len<ihl+8||usize::from(h3240_u16(ip,ihl+4))!=len-ihl{return Err(bad())}
+                if len<ihl+8||usize::from(h3240_u16(ip,ihl+4))!=len-ihl{return Err(R::UdpHeader)}
                 (ihl+8,6)
             },
-            _=>return Err(bad()),
+            _=>return Err(R::PartialProtocol),
         };
         if start!=ihl||off!=check_off||start+off+2>len||
-            h3240_u16(ip,start+off)!=h3240_fold(h3240_pseudo(ip,ihl)){return Err(bad())}
+            h3240_u16(ip,start+off)!=h3240_fold(h3240_pseudo(ip,ihl)){return Err(R::PartialReceipt)}
         let count=if typ==0{
-            if gsize!=0||(hlen!=0&&hlen!=hdr){return Err(bad())}
+            if gsize!=0||(hlen!=0&&hlen!=hdr){return Err(R::GsoShape)}
             if proto==6{self.stats.partial_tcp+=1}else{self.stats.partial_udp+=1}
             1
         }else{
@@ -382,7 +387,7 @@ impl TunRxGso{
             // PSH/FIN are last only; ordinary ACK/ECE stays in every segment,
             // CWR (if present without ECN GSO metadata) is first only.
             if proto!=6||hlen!=hdr||gsize==0||hdr+gsize>self.max_packet||len<=hdr+gsize||
-                ip[ihl+13]&!(0x10|0x08|0x01|0x40|0x80)!=0||ip[ihl+13]&0x10==0{return Err(bad())}
+                ip[ihl+13]&!(0x10|0x08|0x01|0x40|0x80)!=0||ip[ihl+13]&0x10==0{return Err(R::GsoShape)}
             let n=(len-hdr).div_ceil(gsize);
             // The finite raw carry bounds all possible legal segment counts;
             // eight ready slots per turn, even if a small MSS needs >32.
@@ -390,6 +395,23 @@ impl TunRxGso{
             self.stats.max_segments=self.stats.max_segments.max(n);n
         };
         self.frame=Some(TunRxGsoFrame{len,ihl,hdr,proto,partial,gsize,count,next:0});Ok(())
+    }
+    fn reject(&mut self,v:[u8;VNET_LEN],len:usize,reason:TunRxGsoReject){
+        let le=|i:usize|usize::from(u16::from_le_bytes([v[i],v[i+1]]));
+        let (h,g)=(le(2),le(4));
+        let estimated=if v[1]!=0&&g!=0&&h<len{(len-h).div_ceil(g)}else{1};
+        self.stats.rejected=self.stats.rejected.saturating_add(1);
+        self.stats.reject_kinds[reason as usize]=self.stats.reject_kinds[reason as usize].saturating_add(1);
+        self.stats.rejected_logical_est=self.stats.rejected_logical_est.saturating_add(estimated as u64);
+        // Unrecognized deferred checksum or GSO cannot be normalized
+        // without inventing bytes. Stop this explicit experiment rather
+        // than repeatedly discarding valid kernel skbs. Ordinary complete
+        // malformed datagrams retain the old rejection behavior.
+        self.stats.fatal_offload=v[1]!=0||v[0]&1!=0||!matches!(v[0],0|2);
+        if self.stats.rejected<=3||self.stats.fatal_offload{
+            eprintln!("H3240_TUN_RX_REJECT reason={:?} flags={} gso_type={} hdr_len={} gso_size={} csum_start={} csum_offset={} ip_bytes={} logical_est={} fatal_offload={}",
+                reason,v[0],v[1],h,g,le(6),le(8),len,estimated,self.stats.fatal_offload);
+        }
     }
     fn emit(&mut self,out:&mut [u8])->Result<usize,TunError>{
         let mut f=self.frame.ok_or(TunError::InvalidPacket)?;
@@ -453,11 +475,28 @@ impl ScopedTunSink{
                     }
                 }
                 state.stats.reads+=1;
-                if n<VNET_LEN as isize||state.load(hdr,n as usize-VNET_LEN).is_err(){
-                    state.stats.rejected+=1;out.observed+=1;out.entries[i]=TunReadyEntry::Rejected;continue
+                let len=(n as usize).saturating_sub(VNET_LEN);
+                let accepted=if n<VNET_LEN as isize{Err(TunRxGsoReject::Ipv4Shape)}else{state.load(hdr,len)};
+                if let Err(reason)=accepted{
+                    state.reject(hdr,len,reason);
+                    if state.stats.fatal_offload{
+                        // A fatal partial/GSO failure terminates the logical
+                        // reader before any next skb is consumed. Newly
+                        // emitted but undispatched prefix is retired.
+                        state.stats.retired+=out.entries[..out.observed].iter().filter(|e|matches!(e,TunReadyEntry::UntrustedIpv4{..})).count() as u64;
+                        return Err(TunError::InvalidPacket)
+                    }
+                    out.observed+=1;out.entries[i]=TunReadyEntry::Rejected;continue
                 }
             }
-            let len=state.emit(slot)?;
+            let len=match state.emit(slot){
+                Ok(n)=>n,
+                Err(e)=>{
+                    state.stats.fatal_offload=true;state.discard();
+                    state.stats.retired+=out.entries[..out.observed].iter().filter(|e|matches!(e,TunReadyEntry::UntrustedIpv4{..})).count() as u64;
+                    eprintln!("H3240_TUN_RX_EMIT_FATAL error={:?}",e);return Err(e)
+                }
+            };
             out.observed+=1;out.entries[i]=TunReadyEntry::UntrustedIpv4{len};
         }
         Ok(out)
@@ -475,7 +514,9 @@ fn h3240_complete_partial_gso_with_bounded_carry(){
     let c=!h3240_fold(h3240_sum(&ip[..20]));ip[10..12].copy_from_slice(&c.to_be_bytes());
     let c=h3240_fold(h3240_pseudo(ip,20));ip[36..38].copy_from_slice(&c.to_be_bytes());
     let v=[1,1,40,0,0,1,20,0,16,0];
-    let mut bad=v;bad[8]=15;assert!(s.load(bad,n).is_err());
+    let mut bad=v;bad[8]=15;
+    let reason=s.load(bad,n).err().unwrap();
+    assert!(matches!(reason,TunRxGsoReject::PartialReceipt));
     s.load(v,n).unwrap();
     let mut buf=[0u8;1500];let mut data=Vec::new();
     for i in 0..3{
@@ -520,6 +561,10 @@ fn h3240_complete_partial_gso_with_bounded_carry(){
     s.load([1,0,0,0,0,0,20,0,6,0],31).unwrap();
     let len=s.emit(&mut buf).unwrap();assert_eq!(len,31);
     assert_eq!(h3240_fold(h3240_pseudo(&buf[..len],20)+h3240_sum(&buf[20..len])),65535);
+    s.reject([0,0,0,0,0,0,0,0,0,0],12,TunRxGsoReject::Ipv4Shape);
+    assert!(!s.stats.fatal_offload);
+    s.reject([1,1,40,0,0,1,20,0,16,0],793,TunRxGsoReject::GsoShape);
+    assert!(s.stats.fatal_offload);assert_eq!(s.stats.rejected,2);assert_eq!(s.stats.rejected_logical_est,4);
 }
 
 fn ipv4_contract(packet:&[u8])->bool{
