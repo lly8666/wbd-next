@@ -137,7 +137,7 @@ jobs:
           rustup target add --toolchain 1.85.1 "$target"
           WBD_ANDROID_NDK="$sdk/ndk/$NDK_VERSION" WBD_ANDROID_SOURCE_SHA="$PRODUCT_SOURCE"             bash tools/m0_android_root_native_build.sh "$ARCH" legacy payload
           (cd payload && sha256sum -c SHA256SUMS)
-          jq -e --arg s "$PRODUCT_SOURCE" --arg a "$ARCH" '.source_sha==$s and .go_arch==$a' payload/manifest.json
+          jq -e --arg s "$PRODUCT_SOURCE" --arg a "$ARCH" '.source_sha==$s and .go_arch==$a and .production_release==true and .test_probe_exports==false and .rust_features==["m0_v4_embedded_go","fec2_product_record","native_fec_acceleration"]' payload/manifest.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: h3285-android-${{ matrix.label }}
