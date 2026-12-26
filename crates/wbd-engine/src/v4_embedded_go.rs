@@ -3307,8 +3307,9 @@ pub extern "C" fn wbd_m0_embedded_go_client_qos_set(handle:u64,priority:u32,sche
 }
 #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 fn h3288_configure_bulk_pressure(e:&mut Entry)->i32{
-    if !cfg!(target_os="linux")||!e.server_side||!e.qos_small||
-        std::env::var_os("WBD_H3288_BULK_PRESSURE").as_deref()!=Some(std::ffi::OsStr::new("1")){return OK}
+    let control_requested=std::env::var_os("WBD_H3288_BULK_PRESSURE").as_deref()==Some(std::ffi::OsStr::new("1"));
+    let isolation_requested=std::env::var_os("WBD_H3288_SPARSE_ISOLATION").as_deref()==Some(std::ffi::OsStr::new("1"));
+    if !cfg!(target_os="linux")||!e.server_side||!e.qos_small||!(control_requested||isolation_requested){return OK}
     if h2836_split_ingress()||
         std::env::var_os("WBD_M0_DUAL_RUST_TCP").as_deref()!=Some(std::ffi::OsStr::new("1"))||
         ["WBD_H3174_SHARDS","WBD_H3180_FLOW_FAIR","WBD_H3218_UPLINK_PRIORITY","WBD_M0_ARCH_L1","WBD_M0_ARCH_L3","WBD_H3239_LOCAL_RELAY_READY","WBD_H3240_TUN_RX_GSO"]
@@ -3317,7 +3318,7 @@ fn h3288_configure_bulk_pressure(e:&mut Entry)->i32{
     if shared.sender.bulk_pressure_enabled(){return OK}
     if shared.native_tcp.is_some()||shared.publish_pending||!shared.alive.load(Ordering::Acquire){return BAD_STAGE}
     let Some(rx)=shared.receiver.as_ref()else{return BAD_STAGE};
-    match shared.sender.bulk_pressure_cold(rx,ingress_work_meta_pressure_plain,ingress_work_meta_pressure_middle){
+    match shared.sender.bulk_pressure_cold(rx,ingress_work_meta_pressure_plain,ingress_work_meta_pressure_middle,isolation_requested){
         Ok(Some((tx,rx)))=>{shared.sender=tx;shared.receiver=Some(rx);OK}
         Ok(None)=>OK,Err(())=>BAD_STAGE,
     }
@@ -4959,7 +4960,10 @@ impl SharedTunSession{
                     ready:NativeTcpOutput::default(),wakeup:None,deferred:None}))})
         };
         if cfg!(target_os="linux")&&carrier=="normal"&&server&&self.qos_small{
-            eprintln!("H3288_BULK_PRESSURE_START carrier=normal role=server enabled={} generation={} inherited={}",u8::from(logical.sender.bulk_pressure_enabled()),self.generation,inherited);
+            let request_c=std::env::var_os("WBD_H3288_BULK_PRESSURE").as_deref()==Some(std::ffi::OsStr::new("1"));
+            let request_d=std::env::var_os("WBD_H3288_SPARSE_ISOLATION").as_deref()==Some(std::ffi::OsStr::new("1"));
+            eprintln!("H3288_BULK_PRESSURE_START carrier=normal role=server enabled={} generation={} inherited={} witness={}",u8::from(request_c&&logical.sender.bulk_pressure_enabled()),self.generation,inherited,u8::from(logical.sender.bulk_pressure_enabled()));
+            eprintln!("H3288_SPARSE_ISOLATION_START carrier=normal role=server enabled={} generation={} inherited={}",u8::from(request_d&&logical.sender.bulk_isolation_enabled()),self.generation,inherited);
         }
         self.native_tcp=Some(Arc::clone(&logical));
         self.business_mtu=server.then_some(mtu);
@@ -10798,6 +10802,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
     let tx_ifname=ifname;
     let tx_server_side=e.server_side;
     let tx_bulk_pressure=cfg!(target_os="linux")&&e.server_side&&e.qos_small&&std::env::var_os("WBD_H3288_BULK_PRESSURE").as_deref()==Some(std::ffi::OsStr::new("1"))&&native_tcp_logical.as_ref().is_some_and(|l|l.sender.bulk_pressure_enabled());
+    let tx_sparse_isolation=cfg!(target_os="linux")&&e.server_side&&e.qos_small&&std::env::var_os("WBD_H3288_SPARSE_ISOLATION").as_deref()==Some(std::ffi::OsStr::new("1"))&&native_tcp_logical.as_ref().is_some_and(|l|l.sender.bulk_isolation_enabled());
     // Explicit experiment only. Auto and non-grade6 Fixed require a
     // separate prospective liability contract; never enable silently.
     #[cfg(feature="fec2_product_record")]
@@ -10993,6 +10998,9 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                 assert!(tokens.next().is_none(),"native output token index");
                 pending_peak=pending_peak.max(pending.len());
             };
+            let mut bulk_control_active=false;
+            let mut isolation_active=false;
+            let mut isolation_sample_at:Option<Instant>=None;
             'native_tx: while !stop_tx.load(Ordering::Acquire){
                 // H3160: prior exclusive helper job has settled at this
                 // original boundary. A new primary has priority to its core.
@@ -11007,7 +11015,17 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                             if let Some(mut run)=logical.take(generation,native_tcp_mtu){
                                 applied_flow_mtu=native_tcp_mtu;
                                 run.owner.configure_linux_relay_gate(relay_config.clone());
-                                if tx_bulk_pressure&&run.owner.configure_bulk_pressure(true).is_err(){logical.abort();stats.tx_error.fetch_add(1,Ordering::Relaxed);stop_tx.store(true,Ordering::Release);break 'native_tx}
+                                if tx_bulk_pressure{
+                                    match run.owner.configure_bulk_pressure(true){
+                                        Ok(active)=>bulk_control_active=active,
+                                        Err(_)=>{logical.abort();stats.tx_error.fetch_add(1,Ordering::Relaxed);stop_tx.store(true,Ordering::Release);break 'native_tx}
+                                    }
+                                }
+                                if tx_sparse_isolation{
+                                    isolation_active=run.ingress.bulk_isolation_set_active(true);
+                                    if isolation_active{isolation_sample_at=Some(Instant::now());}
+                                    eprintln!("H3288_SPARSE_ISOLATION_OWNER_START generation={} enabled={}",generation,u8::from(isolation_active));
+                                }
                                 native_tcp_owner=Some(Box::new(run.owner));
                                 ingress_recv=Some(run.ingress);
                                 middle_ingress=run.middle_ingress;
@@ -11019,7 +11037,9 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                         }
                     }else{
                         if let Some(mut owner)=native_tcp_owner.take(){
-                        if tx_bulk_pressure&&owner.configure_bulk_pressure(false).is_err(){logical.abort();stats.tx_error.fetch_add(1,Ordering::Relaxed);stop_tx.store(true,Ordering::Release);break 'native_tx}
+                        if isolation_active{if let Some(rx)=ingress_recv.as_ref(){rx.bulk_isolation_set_active(false);}isolation_sample_at=None;isolation_active=false;}
+                        if bulk_control_active&&owner.configure_bulk_pressure(false).is_err(){logical.abort();stats.tx_error.fetch_add(1,Ordering::Relaxed);stop_tx.store(true,Ordering::Release);break 'native_tx}
+                        bulk_control_active=false;
                         h3197_cache.clear();
                         // Only unsealed local M1 loans are carried over; frozen
                         // records/FEC/repair remain with the retiring carrier.
@@ -11071,14 +11091,34 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                     }
                 }
                 if let Some(owner)=native_tcp_owner.as_mut(){
-                    if tx_bulk_pressure{
+                    if bulk_control_active||isolation_active{
                         let now=Instant::now();
-                        if owner.bulk_pressure_sample_due(now){
+                        // A single real mailbox sample per interval. An
+                        // active C2 owner controls cadence; D-only still
+                        // obtains actual classifications from the same clock.
+                        let due=if bulk_control_active{owner.bulk_pressure_sample_due(now)}
+                            else{isolation_sample_at.is_some_and(|at|now>=at)};
+                        if due{
                             if let Some(s)=ingress_recv.as_ref().and_then(|r|r.bulk_pressure_snapshot(loop_now().0)){
-                                let input=crate::v4_rust_tcp::linux_owner::BulkPressureInput{base_used:s.base_used,base_capacity:s.base_capacity,base_peak_since_snapshot:s.base_peak_since_snapshot,sparse_offered:s.sparse_offered,sparse_served:s.sparse_served,sparse_refused:s.sparse_refused,sparse_evicted:s.sparse_evicted,sparse_demand:s.sparse_demand,pressure_active:s.pressure_active};
-                                if owner.bulk_pressure_update(now,input).is_err(){stats.tx_error.fetch_add(1,Ordering::Relaxed);stop_tx.store(true,Ordering::Release);break 'native_tx}
+                                if isolation_active{isolation_sample_at=Some(now+Duration::from_millis(100));}
+                                if bulk_control_active{
+                                    let input=crate::v4_rust_tcp::linux_owner::BulkPressureInput{base_used:s.base_used,base_capacity:s.base_capacity,base_peak_since_snapshot:s.base_peak_since_snapshot,sparse_offered:s.sparse_offered,sparse_served:s.sparse_served,sparse_refused:s.sparse_refused,sparse_evicted:s.sparse_evicted,sparse_demand:s.sparse_demand,pressure_active:s.pressure_active};
+                                    if owner.bulk_pressure_update(now,input).is_err(){stats.tx_error.fetch_add(1,Ordering::Relaxed);stop_tx.store(true,Ordering::Release);break 'native_tx}
+                                }
+                            }else{
+                                // A real logical receiver is mandatory for
+                                // the witness. Never hold an expired sample
+                                // deadline with absent evidence.
+                                if bulk_control_active{
+                                    if owner.configure_bulk_pressure(false).is_err(){stats.tx_error.fetch_add(1,Ordering::Relaxed);stop_tx.store(true,Ordering::Release);break 'native_tx}
+                                    bulk_control_active=false;
+                                }
+                                if isolation_active{if let Some(rx)=ingress_recv.as_ref(){rx.bulk_isolation_set_active(false);}isolation_active=false;}
+                                isolation_sample_at=None;
+                                eprintln!("H3288_BULK_PRESSURE_WITNESS_MISSING generation={}",generation);
                             }
                         }
+                        if bulk_control_active&&owner.bulk_pressure_service(now).is_err(){stats.tx_error.fetch_add(1,Ordering::Relaxed);stop_tx.store(true,Ordering::Release);break 'native_tx}
                     }
                     owner.refresh_linux_relay_gate();
                     if tcp_out.is_empty()&&!native_ingress_first{
@@ -11986,9 +12026,8 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                             thread::sleep(Duration::from_millis(1));continue
                         }
                         let wait=wait_ns.clamp(1,10_000_000);
-                        let wait=if tx_bulk_pressure{
-                            owner.bulk_pressure_deadline().map_or(wait,|d|wait.min(d.saturating_duration_since(Instant::now()).as_nanos().min(u128::from(u64::MAX)) as u64))
-                        }else{wait};
+                        let deadline=if bulk_control_active{owner.bulk_pressure_deadline()}else{isolation_sample_at};
+                        let wait=deadline.map_or(wait,|d|wait.min(d.saturating_duration_since(Instant::now()).as_nanos().min(u128::from(u64::MAX)) as u64));
                         let input=if let Some(raw)=blocked_raw.as_ref(){Some((raw.tx_readiness_fd(),4))}
                             else if !direct_raw_blocked&&direct_can_wait{direct_tun.as_ref().map(|r|(r.tun.readiness_fd(),1))}
                             else{None};
@@ -12290,7 +12329,8 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
             if h3187_child{eprintln!("H3187_GATES checked={} flags_or_helper={} no_m1_or_jumbo={} child_state={} queued_unknown={} staged_unknown={} eligible={} launched={} sync_fallback={}",h3187_gates[0],h3187_gates[1],h3187_gates[2],h3187_gates[3],h3187_gates[4],h3187_gates[5],h3187_gates[6],h3187_gates[7],h3187_gates[8]);}
             if let Some(logical)=&native_tcp_logical{
                 if let Some(mut owner)=native_tcp_owner.take(){
-                    if h3171_failed||owner.parallel_poisoned()||logical.failed()||(tx_bulk_pressure&&owner.configure_bulk_pressure(false).is_err()){
+                    if isolation_active{if let Some(rx)=ingress_recv.as_ref(){rx.bulk_isolation_set_active(false);}}
+                    if h3171_failed||owner.parallel_poisoned()||logical.failed()||(bulk_control_active&&owner.configure_bulk_pressure(false).is_err()){
                         logical.abort();
                         eprintln!("H3171_ACK_OWNER_ABORT generation={} no_logical_handoff=1",generation);
                         drop(owner);drop(ingress_recv.take());drop(middle_ingress.take());
