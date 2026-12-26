@@ -167,7 +167,7 @@ struct UplinkObservation {
 #[derive(Debug,Default)]
 pub(super) struct UplinkSample {
     pub acked_delta:u64,pub relay_delta:u64,pub local_backlog:usize,
-    pub middle_pending:usize,pub middle_inflight:u32,pub middle_snd_wnd:u32,
+    pub middle_pending:usize,pub middle_inflight:u32,pub middle_unacked:u32,pub middle_sacked:u32,pub middle_snd_wnd:u32,
     pub middle_srtt_us:Option<u64>,pub rack_min_rtt_us:Option<u64>,
     pub middle_rate_app_limited:Option<bool>,pub local_rcv_wnd_zero:bool,
     pub backlog_longest_ms:u64,pub credit_blocked_longest_ms:u64,
@@ -247,7 +247,7 @@ impl ClientFlow {
         let (acked_delta,relay_delta,backlog_longest_ms,credit_blocked_longest_ms)=obs.sample(now,middle.bytes_acked);
         let micros=|d:std::time::Duration|d.as_micros().min(u128::from(u64::MAX)) as u64;
         Some(UplinkSample{acked_delta,relay_delta,local_backlog:local.recv_queued,
-            middle_pending:middle.send_queued,middle_inflight:middle.in_flight,middle_snd_wnd:middle.snd_wnd,
+            middle_pending:middle.send_queued,middle_inflight:middle.in_flight,middle_unacked:middle.unacked,middle_sacked:middle.sacked,middle_snd_wnd:middle.snd_wnd,
             middle_srtt_us:middle.srtt.map(micros),rack_min_rtt_us:middle.min_rtt.map(micros),
             middle_rate_app_limited:middle.delivery_rate.map(|_|middle.delivery_rate_app_limited),
             local_rcv_wnd_zero:local.rcv_wnd==0,backlog_longest_ms,credit_blocked_longest_ms})
