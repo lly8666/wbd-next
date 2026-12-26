@@ -25,7 +25,7 @@ use wbd_platform::ipv4_tcp::{build_bytes,Ipv4Tuple,Presentation};
 #[cfg(test)]
 use wbd_platform::rx_ipv4_tcp::{parse_data_packet,TrustedRx};
 use super::native_runtime::{RxCommand as GameRxCommand,RxStep as GameRxStep,RxOwner as GameRxOwner,WbdWinNativeAttachV1,WbdWinNativeStatsV1,rust_tcp::{NormalTcp,TcpRx,ReturnTx,ReturnRx,return_channel}};
-use super::native_runtime::health_tx::{carrier_wait_ms,HealthPriorityProgress,PriorityOutcome};
+use super::native_runtime::health_tx::{carrier_wait_ms,health_attempt_next_cursor,next_active_health_slot,HealthPriorityProgress,PriorityOutcome};
 const FRAME_CAP:usize=2304;
 #[cfg(feature="winxdp_native_trial")]
 use wbd_platform::{windows_xdp_tx::XdpTx,windows_xdp_rx::XdpRx};
@@ -709,7 +709,7 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
                 #[cfg(not(feature="winxdp_native_trial"))]
                 let health_credit=true;
                 if !health_credit{health_priority.observe(now_health,false,PriorityOutcome::NoCredit);}else{
-                let Some(index)=(0..active.len()).map(|i|(health_slot_cursor+i)%active.len()).find(|&i|active[i])else{return BAD_STAGE};
+                let Some(index)=next_active_health_slot(&active,health_slot_cursor)else{return BAD_STAGE};
                 let mut wire=[0u8;512];
                 let sealed={
                     let mut g=match group.lock(){Ok(g)=>g,Err(_)=>return BAD_STAGE};
@@ -752,7 +752,7 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
                 health_priority.observe(now_health,false,if copied{PriorityOutcome::Accepted}else{PriorityOutcome::NotAccepted});
                 // A real attempted lane (including definitely not-copied)
                 // rotates retry choice; NoCredit never advances the cursor.
-                health_slot_cursor=(index+1)%active.len();
+                health_slot_cursor=health_attempt_next_cursor(index,active.len());
                 if !active.iter().any(|v|*v){return BAD_STAGE}
                 // A genuine failed control copy waits >=1s; fresh DATA and
                 // parity are independent, never blocked behind Health.
