@@ -130,13 +130,7 @@ impl WorkMeta{
     // Already-authenticated Middle only; structure is a scheduling identity,
     // never an alternate checksum, TCP acceptance or sequence-space policy.
     pub(crate) fn h3271_middle(ip:&[u8])->Self{
-        let key=h3218_order_key(ip).filter(|k|k[0]==6);
-        let mut m=Self::packet(WorkClass::Middle,ip.len(),key);
-        if key.is_some(){let tcp=&ip[20..];let flags=tcp[13];let h=usize::from(tcp[12]>>4)*4;
-            // Witness categories are disjoint: SYN, FIN-only, FIN+data, data, pure ACK, other.
-            let kind=if flags&2!=0{0}else if flags&1!=0{if tcp.len()>h{2}else{1}}else if tcp.len()>h{3}else if flags==16{4}else{5};
-            m.h3218_flags=kind<<3;
-        }m
+        Self::packet(WorkClass::Middle,ip.len(),h3218_order_key(ip).filter(|k|k[0]==6))
     }
     pub(crate) fn h3218_source(ip:&[u8])->Self{
         let mut meta=Self::source(ip);
@@ -351,32 +345,6 @@ pub(crate) mod mailbox{
         }
     }
     #[derive(Default)]
-    struct MiddleWitnessFlow{offered:[u64;6],admitted:[u64;6],refused:[u64;6],early:[u64;6],served:[u64;6]}
-    struct MiddleWitness{port:u16,flows:HashMap<[u8;13],MiddleWitnessFlow>,overflow:u64}
-    impl MiddleWitness{
-        fn new(port:u16)->Self{Self{port,flows:HashMap::new(),overflow:0}}
-        fn identity(&self,meta:WorkMeta)->Option<([u8;13],usize)>{
-            let k=MiddleAdmission::key(meta)?;
-            if u16::from_be_bytes([k[9],k[10]])!=self.port&&u16::from_be_bytes([k[11],k[12]])!=self.port{return None}
-            let kind=usize::from(meta.h3218_flags>>3);(kind<6).then_some((k,kind))
-        }
-        fn offer(&mut self,meta:WorkMeta){
-            let Some((k,i))=self.identity(meta)else{return};
-            if !self.flows.contains_key(&k)&&self.flows.len()>=256{self.overflow+=1;return}
-            self.flows.entry(k).or_default().offered[i]+=1;
-        }
-        fn decision(&mut self,meta:WorkMeta,accepted:bool,early:bool){
-            let Some((k,i))=self.identity(meta)else{return};
-            if let Some(f)=self.flows.get_mut(&k){
-                if accepted{f.admitted[i]+=1}else{f.refused[i]+=1;if early{f.early[i]+=1;}}
-            }
-        }
-        fn served(&mut self,meta:WorkMeta){
-            let Some((k,i))=self.identity(meta)else{return};
-            if let Some(f)=self.flows.get_mut(&k){f.served[i]+=1;}
-        }
-    }
-    #[derive(Default)]
     struct EchoReady{
         count:usize,peak:usize,next_work:u64,offered:u64,refused:u64,served:u64,
         scans:u64,examined:u64,scan_cpu_ns:u64,promoted:u64,max_bypass:usize,
@@ -394,7 +362,7 @@ pub(crate) mod mailbox{
         peak:usize,admitted:[u64;3],served:[u64;3],refused:[u64;3],evicted:u64,prefix_calls:u64,prefix_items:u64,
         elastic_extra_peak:usize,elastic_extra_offers:u64,
         priority_next:[u64;3],priority_scans:u64,priority_pops:[u64;3],priority_bypass_max:usize,
-        sparse:Option<SparseAdmission>,echo:Option<EchoReady>,middle_admission:Option<MiddleAdmission>,middle_witness:Option<MiddleWitness>,
+        sparse:Option<SparseAdmission>,echo:Option<EchoReady>,middle_admission:Option<MiddleAdmission>,
     }
     impl<T> State<T>{
         fn class_ready(&self,i:usize)->bool{if i==WorkClass::Middle as usize{if let Some(f)=self.middle_fair.as_ref(){return f.ready()}}!self.ready[i].is_empty()}
@@ -413,7 +381,6 @@ pub(crate) mod mailbox{
         fn offer(&self,meta:WorkMeta,make:impl FnOnce()->T)->Result<(),OfferError>{
             let mut s=self.state.lock().unwrap();
             if !s.live{return Err(OfferError::Disconnected)}
-            if let Some(w)=s.middle_witness.as_mut(){w.offer(meta);}
             if meta.h3247_echo(){if let Some(e)=s.echo.as_mut(){e.offered+=1;}}
             let i=meta.class as usize;
             // A small *dynamic* admission margin for a class which has
@@ -436,7 +403,6 @@ pub(crate) mod mailbox{
                     match m.represented(meta){
                         Some(true)=>{
                             m.early+=1;state.refused[i]+=1;
-                            if let Some(w)=state.middle_witness.as_mut(){w.decision(meta,false,true);}
                             return Err(OfferError::Full)
                         }
                         Some(false)=>middle_small_margin=true,
@@ -472,7 +438,7 @@ pub(crate) mod mailbox{
                         if let Some(idx)=sparse.additional_victim(meta,udp){victim=udp.remove(idx);}
                     }
                 }
-                if victim.is_none(){state.refused[i]+=1;if let Some(w)=state.middle_witness.as_mut(){w.decision(meta,false,false);}if meta.h3247_echo(){if let Some(e)=state.echo.as_mut(){e.refused+=1;}}return Err(OfferError::Full)}
+                if victim.is_none(){state.refused[i]+=1;if meta.h3247_echo(){if let Some(e)=state.echo.as_mut(){e.refused+=1;}}return Err(OfferError::Full)}
                 if let (Some(sparse),Some(old))=(state.sparse.as_mut(),victim.as_ref()){sparse.removed(old.meta);}
                 state.count-=1;state.evicted+=1;
             }
@@ -480,7 +446,6 @@ pub(crate) mod mailbox{
             let first_elastic=meta.class==WorkClass::Elastic&&s.ready[i].is_empty();
             s.push(Item{meta,packet:make()});
             if let Some(m)=s.middle_admission.as_mut(){m.inserted(meta);if middle_small_margin{m.low_occupancy_admitted+=1;}}
-            if let Some(w)=s.middle_witness.as_mut(){w.decision(meta,true,false);}
             if meta.h3247_echo(){if let Some(e)=s.echo.as_mut(){e.count+=1;e.peak=e.peak.max(e.count);}}
             if let Some(sparse)=s.sparse.as_mut(){sparse.inserted(meta);}
             if first_elastic{self.elastic_ready.store(true,Ordering::Relaxed);}
@@ -577,7 +542,6 @@ pub(crate) mod mailbox{
             if let Some(sparse)=s.sparse.as_mut(){sparse.removed(item.meta);if elastic_drained{sparse.idle();}}
             if class==WorkClass::Elastic&&s.ready[i].is_empty(){self.elastic_ready.store(false,Ordering::Relaxed);}
             s.count-=1;s.served[i]+=1;s.turn.charge(item.meta);
-            if let Some(w)=s.middle_witness.as_mut(){w.served(item.meta);}
             let state=&mut *s;
             let low=state.count<=self.capacity/2||state.ready[WorkClass::Middle as usize].len()<self.capacity/4;
             if let Some(m)=state.middle_admission.as_mut(){m.removed(item.meta);if m.active&&low{m.clear();}}
@@ -605,19 +569,19 @@ pub(crate) mod mailbox{
         channel_with_echo_ready(cap,meta,fair,elastic_extra,priority,sparse_enabled,false)
     }
     pub(crate) fn channel_with_echo_ready<T>(cap:usize,meta:fn(&T)->WorkMeta,fair:bool,elastic_extra:usize,priority:bool,sparse_enabled:bool,echo_enabled:bool)->(WorkTx<T>,WorkRx<T>){
-        channel_with_all_options(cap,meta,fair,elastic_extra,priority,sparse_enabled,echo_enabled,false,None)
+        channel_with_all_options(cap,meta,fair,elastic_extra,priority,sparse_enabled,echo_enabled,false)
     }
-    pub(crate) fn channel_with_middle_admission<T>(cap:usize,meta:fn(&T)->WorkMeta,elastic_extra:usize,enabled:bool,witness_port:Option<u16>)->(WorkTx<T>,WorkRx<T>){
-        channel_with_all_options(cap,meta,false,elastic_extra,false,false,false,enabled,witness_port)
+    pub(crate) fn channel_with_middle_admission<T>(cap:usize,meta:fn(&T)->WorkMeta,elastic_extra:usize,enabled:bool)->(WorkTx<T>,WorkRx<T>){
+        channel_with_all_options(cap,meta,false,elastic_extra,false,false,false,enabled)
     }
-    fn channel_with_all_options<T>(cap:usize,meta:fn(&T)->WorkMeta,fair:bool,elastic_extra:usize,priority:bool,sparse_enabled:bool,echo_enabled:bool,middle_admission:bool,witness_port:Option<u16>)->(WorkTx<T>,WorkRx<T>){
+    fn channel_with_all_options<T>(cap:usize,meta:fn(&T)->WorkMeta,fair:bool,elastic_extra:usize,priority:bool,sparse_enabled:bool,echo_enabled:bool,middle_admission:bool)->(WorkTx<T>,WorkRx<T>){
         assert!(cap>=8);
         assert!(!(priority&&echo_enabled));
         assert!(!(middle_admission&&fair));
         assert!(elastic_extra<=128);
         let use_hint=std::env::var_os("WBD_H3179_MAILBOX_BATCH").as_deref()==Some(std::ffi::OsStr::new("1"))||std::env::var_os("WBD_H3179_ALL_MIDDLE").as_deref()==Some(std::ffi::OsStr::new("1"));
         let s=Arc::new(Shared{capacity:cap,elastic_extra,meta,senders:AtomicUsize::new(1),wake:Condvar::new(),elastic_ready:AtomicBool::new(false),count_hint:use_hint.then(||AtomicUsize::new(0)),priority,sparse_enabled,echo_enabled,
-            state:Mutex::new(State{ready:std::array::from_fn(|_|VecDeque::new()),middle_fair:fair.then(MiddleFair::new),count:0,live:true,turn:ServiceTurn::default(),peak:0,admitted:[0;3],served:[0;3],refused:[0;3],evicted:0,prefix_calls:0,prefix_items:0,elastic_extra_peak:0,elastic_extra_offers:0,priority_next:[0;3],priority_scans:0,priority_pops:[0;3],priority_bypass_max:0,sparse:sparse_enabled.then(||SparseAdmission::new(cap+elastic_extra)),echo:echo_enabled.then(EchoReady::default),middle_admission:middle_admission.then(MiddleAdmission::default),middle_witness:witness_port.map(MiddleWitness::new)})});
+            state:Mutex::new(State{ready:std::array::from_fn(|_|VecDeque::new()),middle_fair:fair.then(MiddleFair::new),count:0,live:true,turn:ServiceTurn::default(),peak:0,admitted:[0;3],served:[0;3],refused:[0;3],evicted:0,prefix_calls:0,prefix_items:0,elastic_extra_peak:0,elastic_extra_offers:0,priority_next:[0;3],priority_scans:0,priority_pops:[0;3],priority_bypass_max:0,sparse:sparse_enabled.then(||SparseAdmission::new(cap+elastic_extra)),echo:echo_enabled.then(EchoReady::default),middle_admission:middle_admission.then(MiddleAdmission::default)})});
         (WorkTx::Work(s.clone()),WorkRx::Work(s))
     }
     impl<T> Clone for WorkTx<T>{
@@ -725,10 +689,6 @@ pub(crate) mod mailbox{
                 eprintln!("H3247_ECHO_READY_STOP offered={} refused={} served={} pending={} peak={} scans={} examined={} promoted={} max_bypass={} scan_cpu_ns={} consistent={}",e.offered,e.refused,e.served,e.count,e.peak,e.scans,e.examined,e.promoted,e.max_bypass,e.scan_cpu_ns,observed==e.count&&e.offered==e.refused+e.served+e.count as u64);
             }
             if let Some(m)=q.middle_admission.take(){eprintln!("H3271_MIDDLE_ADMISSION_STOP activations={} scanned={} early={} low_occupancy_admitted={} active={} known={} peak_known={} peak_flows={} invariant_errors={} consistent={}",m.activations,m.scanned,m.early,m.low_occupancy_admitted,m.active,m.known,m.peak_known,m.peak_flows,m.invariant_errors,m.consistent(&q.ready[WorkClass::Middle as usize]));}
-            if let Some(w)=q.middle_witness.take(){
-                eprintln!("H3271_MIDDLE_WITNESS_STOP port={} tuples={} overflow={}",w.port,w.flows.len(),w.overflow);
-                for (k,f) in w.flows{eprintln!("H3271_MIDDLE_WITNESS_TUPLE key={:?} offered={:?} admitted={:?} refused={:?} early={:?} served={:?} consistent={}",k,f.offered,f.admitted,f.refused,f.early,f.served,(0..6).all(|i|f.offered[i]==f.admitted[i]+f.refused[i]&&f.early[i]<=f.refused[i]&&f.served[i]<=f.admitted[i]));}
-            }
             if s.priority{eprintln!("H3218_UPLINK_SHARED_PRIORITY_STOP scans={} pops={:?} max_bypass={}",q.priority_scans,q.priority_pops,q.priority_bypass_max);}
             if s.elastic_extra!=0{eprintln!("H3188_ELASTIC_RESERVE base={} extra={} peak_extra={} protected_offers={}",s.capacity,s.elastic_extra,q.elastic_extra_peak,q.elastic_extra_offers);}
             if let Some(hint)=&s.count_hint{eprintln!("H3179_MAILBOX count_hint=true prefix_calls={} prefix_items={}",q.prefix_calls,q.prefix_items);hint.store(0,Ordering::Relaxed);}
@@ -746,7 +706,7 @@ pub(crate) mod mailbox{
         fn h3271_middle_keeps_capacity_fifo_and_sparse_opportunity(){
             fn m(p:&(Option<[u8;13]>,u32))->WorkMeta{WorkMeta::packet(WorkClass::Middle,64,p.0)}
             fn key(v:u8)->Option<[u8;13]>{let mut k=[0;13];k[0]=6;k[12]=v;Some(k)}
-            let (tx,rx)=channel_with_middle_admission(128,m,32,true,None);
+            let (tx,rx)=channel_with_middle_admission(128,m,32,true);
             let WorkRx::Work(shared)=&rx else{panic!("mailbox")};
             // Old Middle limit=128−16 for missing Local/Elastic; new margin32.
             for n in 0..80{assert!(tx.try_send((key(1),n)).is_ok());}
@@ -774,19 +734,18 @@ pub(crate) mod mailbox{
             assert!(matches!(rx.try_recv(),Err(TryRecvError::Empty)));
         }
         #[test]
-        fn h3271_structural_metadata_and_witness_do_not_change_old_admission(){
+        fn h3271_structural_metadata_and_disabled_gate_do_not_change_old_admission(){
             let mut p=vec![0u8;44];p[0]=0x45;p[2..4].copy_from_slice(&44u16.to_be_bytes());p[9]=6;p[12]=10;p[16]=20;
             p[22..24].copy_from_slice(&16440u16.to_be_bytes());p[32]=0x50;p[33]=0x11;
-            let m=WorkMeta::h3271_middle(&p);assert!(m.key.is_some());assert_eq!(m.h3218_flags>>3,2);
+            let m=WorkMeta::h3271_middle(&p);assert!(m.key.is_some());assert_eq!(m.h3218_flags,0);
             p[6]=0x20;assert!(WorkMeta::h3271_middle(&p).key.is_none());p[6]=0;
-            let (tx,rx)=channel_with_middle_admission(64,|p:&Vec<u8>|WorkMeta::h3271_middle(p),0,false,Some(16440));
-            // With no admission feature, witness alone cannot change old limit.
+            let (tx,rx)=channel_with_middle_admission(64,|p:&Vec<u8>|WorkMeta::h3271_middle(p),0,false);
+            // Disabled admission must preserve old limit even with tuple metadata.
             for _ in 0..56{assert!(tx.try_send(p.clone()).is_ok());}
             assert!(matches!(tx.try_send(p.clone()),Err(TrySendError::Full(_))));
             let WorkRx::Work(shared)=&rx else{panic!("mailbox")};
             assert!(rx.try_recv().is_ok());
-            let q=shared.state.lock().unwrap();let w=q.middle_witness.as_ref().unwrap();
-            let f=w.flows.values().next().unwrap();assert_eq!(f.offered[2],57);assert_eq!(f.admitted[2],56);assert_eq!(f.refused[2],1);assert_eq!(f.served[2],1);assert_eq!(f.early[2],0);
+            let q=shared.state.lock().unwrap();assert!(q.middle_admission.is_none());assert_eq!(q.count,55);assert_eq!(q.refused[0],1);
         }
         fn h3221_packet(flow:u8,seq:u8,bytes:usize)->Vec<u8>{
             let mut ip=vec![0u8;bytes];ip[0]=0x45;ip[2..4].copy_from_slice(&(bytes as u16).to_be_bytes());
