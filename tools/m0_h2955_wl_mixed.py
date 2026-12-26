@@ -16,7 +16,11 @@ SCENARIOS={
 # variables. The explicit scenario argv is the data contract; only run_mode's
 # host-side opt-in below can schedule this extra scenario automatically.
 SCENARIOS["weak-up"]=(40,0,192,[("weak-up",0,40,2,1)])
+# H3263 genuine low offered application load: four independent paced 12M streams.
+# This does NOT add a rate to either external direction.
+SCENARIOS["weak-up-health"]=(40,12,192,[("weak-up-health",0,40,2,1)])
 SCENARIOS["weak-up-cap4"]=(40,4,192,[("weak-up-cap4",0,40,2,1)])
+SCENARIOS["weak-up-pps"]=(40,0,64,[("tcp-only",0,5,0,1),("pps31250",5,15,16,32),("pps62500",15,25,32,32),("pps93750",25,35,48,32),("recovery",35,40,0,1)])
 SCENARIOS["pps64"]=(40,0,64,[
     ("tcp-only",0,5,0,1),
     ("pps31250",5,15,16,32),
@@ -387,12 +391,13 @@ def sample_router_child(gate_path,out_path):
     print("H3220_TC_SAMPLE_COMPLETE",flush=True)
 
 @contextlib.contextmanager
-def sample_router_window(root,out,unix,ready,gate):
+def sample_router_window(root,out,unix,ready,gate,tag=''):
     if os.environ.get("WBD_H3220_WIRE_TEST")!="1":
         yield
         return
     script=root/"tools"/"m0_h2955_wl_mixed.py"
-    log=out/"h3220-router-1hz.log";result=out/"h3220-router-1hz.json"
+    suffix="-"+tag if tag else ""
+    log=out/("h3220-router-1hz"+suffix+".log");result=out/("h3220-router-1hz"+suffix+".json")
     with log.open("w") as f:
         p=subprocess.Popen(["wsl.exe","-d","Ubuntu","-u","root","--","python3","-u",unix(script),
             "--tc-sample",unix(gate),unix(result)],stdout=f,stderr=subprocess.STDOUT)
@@ -431,7 +436,7 @@ def capture_icmp(root,out,server_cmd,unix,ready,tag):
     if os.environ.get("WBD_H3220_WIRE_TEST")!="1":
         yield
         return
-    assert tag in ("clean","idle","load")
+    assert tag in ("clean","idle","load") or os.environ.get("WBD_H3245_UNLIMITED")=="1" and re.fullmatch(r"load-weak-up(?:-pps|-health)?-(?:up|down)",tag)
     script=root/"tools"/"m0_h2955_wl_mixed.py"
     log=out/("h3220-icmp-"+tag+".log")
     stop=out/("h3220-icmp-"+tag+".stop")
@@ -501,12 +506,18 @@ def _run_mode(root,out,server_cmd,unix,ready,w,s,linux_app4):
         if observed!=expected:raise RuntimeError("H3210 host/WSL PPS scenario mismatch")
         (out/"h3210-pps-scenario-readback.json").write_text(json.dumps({"host":expected,"wsl_without_host_gate":observed},indent=2)+"\n")
         print("H3210_PPS_SCENARIO_READBACK "+json.dumps(observed,sort_keys=True),flush=True)
-    if os.environ.get("WBD_H3217_WEAK_UP")=="1":
-        assert mode=="fixed" and os.environ.get("GITHUB_ACTIONS")=="true"
-        scenarios=["weak-up-cap4" if os.environ.get("WBD_H3219_APP_CAP")=="1" else "weak-up"];directions=("up",)
-        expected=scenario_spec(scenarios[0])
-        observed=json.loads(subprocess.check_output(server_cmd("python3","-u",unix(script),"--scenario-probe",scenarios[0]),timeout=20,text=True).splitlines()[-1])
-        assert observed==expected
+    unlimited=os.environ.get("WBD_H3245_UNLIMITED")=="1"
+    if unlimited or os.environ.get("WBD_H3217_WEAK_UP")=="1":
+        assert os.environ.get("GITHUB_ACTIONS")=="true" and (unlimited or mode=="fixed")
+        if unlimited:
+            scenarios=["weak-up-health"] if os.environ.get("H3263_HEALTH")=="1" else (["weak-up"] if os.environ.get("WBD_H3245_NO_PROBE")=="1" else ["weak-up","weak-up-pps"])
+            directions=("up","down") if os.environ["H3245_ORDER"]=="up-first" else ("down","up")
+            if os.environ.get("H3245_SINGLE_DIRECTION") in ("up","down"):directions=(os.environ["H3245_SINGLE_DIRECTION"],)
+        else:scenarios=["weak-up-cap4" if os.environ.get("WBD_H3219_APP_CAP")=="1" else "weak-up"];directions=("up",)
+        for scenario in scenarios:
+            expected=scenario_spec(scenario)
+            observed=json.loads(subprocess.check_output(server_cmd("python3","-u",unix(script),"--scenario-probe",scenario),timeout=20,text=True).splitlines()[-1])
+            assert observed==expected
         route_script="$r=@(Find-NetRoute -RemoteIPAddress '10.66.0.1' | Where-Object {$_.DestinationPrefix}); $a=@(Get-NetIPAddress -AddressFamily IPv4 -InterfaceAlias 'WBDWLMAIN' | Where-Object {$_.IPAddress -eq '10.66.0.2'}); ConvertTo-Json -InputObject @{route=@($r | Select-Object InterfaceAlias,InterfaceIndex); source=@($a | Select-Object IPAddress,InterfaceIndex)} -Depth 3 -Compress"
         routes=json.loads(subprocess.check_output(["powershell.exe","-NoProfile","-NonInteractive","-Command",route_script],timeout=15,text=True))
         route,=routes["route"]; source,=routes["source"]
@@ -533,9 +544,11 @@ def _run_mode(root,out,server_cmd,unix,ready,w,s,linux_app4):
                 processes.append(win)
                 ready(lp,"H2947_LOAD_READY",linux,90 if scenario.startswith("weak-up") else 35);ready(wp,"H2947_LOAD_READY",win,90 if scenario.startswith("weak-up") else 35)
                 if scenario.startswith("weak-up"):
-                    with capture_icmp(root,out,server_cmd,unix,ready,"load"), sample_router_window(root,out,unix,ready,gate), concurrent.futures.ThreadPoolExecutor(max_workers=1) as probe_pool:
+                    cap_tag="load-"+tag if unlimited else "load"
+                    ping_path=out/("h3217-load-ping-"+tag+".json" if unlimited else "h3217-load-ping.json")
+                    with capture_icmp(root,out,server_cmd,unix,ready,cap_tag), sample_router_window(root,out,unix,ready,gate,tag if unlimited else ""), concurrent.futures.ThreadPoolExecutor(max_workers=1) as probe_pool:
                         gate.write_text(token)
-                        ping=probe_pool.submit(gateway_ping,SECONDS,time.monotonic()+.25,out/"h3217-load-ping.json")
+                        ping=probe_pool.submit(gateway_ping,SECONDS,time.monotonic()+.25,ping_path)
                         assert win.wait(timeout=190)==0 and linux.wait(timeout=30)==0
                         ping.result()
                 else:
@@ -583,16 +596,62 @@ def _run_mode(root,out,server_cmd,unix,ready,w,s,linux_app4):
             samples=sorted(v for group in received["sample_oneway_by_local_s"][lo:hi] for v in group)
             p99=samples[(99*len(samples)+99)//100-1] if samples else None
             phases.append({"burst":burst,"sample_oneway_p99_estimate_ms":p99 if clock_valid and p99 is not None and p99>=0 else None,"raw_sample_oneway_p99_ms":p99,"latency_samples":len(samples),"clock_status":clock_status,"clock_bound_ms":bound,"phase":name,"tcp_mbps":tcp,"udp_mbps":udp,"total_mbps":tcp+udp,"udp_offered_mbps":offer,"udp_target_mbps":target,"tcp_zero_seconds":sum(v==0 for v in u["rx_bytes_per_second"][lo:hi]),"offer_qualified":not target or offer>=.95*target})
-        if scenario=="pps64":
+        if scenario in ("pps64","weak-up-pps"):
             for phase in phases:
                 phase["udp_target_pps"]=phase["udp_target_mbps"]*1_000_000/(8*SIZE)
                 phase["udp_actual_offer_pps"]=phase["udp_offered_mbps"]*1_000_000/(8*SIZE)
                 phase["udp_actual_receive_pps"]=phase["udp_mbps"]*1_000_000/(8*SIZE)
         rows.append({"scenario":scenario,"direction":direction,"udp_size":SIZE,"tcp_offer_mbps":TCP_RATE,"tcp_rx_window_bytes":sum(u["rx_bytes_per_second"]),"tcp_rx_tail_bytes":u["received"]-sum(u["rx_bytes_per_second"]),"clock_status":clock_status,"clock_bound_ms":bound,"phases":phases,"windows":a,"linux":b,"missing":missing,"max_missing_run":max_missing,"status":"MEASURED" if all(p["offer_qualified"] for p in phases) else "MEASURED_GENERATOR_LIMITED"})
+        if unlimited:
+            pg=json.loads((out/("h3217-load-ping-"+tag+".json")).read_text())
+            cap=json.loads((out/("h3220-icmp-load-"+tag+".json")).read_text())
+            req={(v["id"],v["seq"]) for v in cap["requests_parsed"]}
+            rep={(v["id"],v["seq"]) for v in cap["replies_parsed"]}
+            ok={(v["id"],v["seq"]) for v in pg["samples"] if v["rtt_ms"] is not None}
+            probes={(v["id"],v["seq"]) for v in pg["samples"]}
+            assert len(probes)==40 and ok<=rep<=req<=probes,(ok,rep,req,probes)
+            assert all(v["elapsed_s"]>=.900 for v in pg["samples"] if v["rtt_ms"] is None)
+            tc=json.loads((out/("h3220-router-1hz-"+tag+".json")).read_text())["samples"]
+            tw={}
+            for side in ("up","down"):
+                a0,b0=tc[0][side],tc[-1][side]
+                tw[side]={k:b0[k]-a0[k] for k in ("bytes","packets","drops")}
+                tw[side]["peak_qlen"]=max(z[side]["qlen"] for z in tc)
+                assert tw[side]["packets"]>100 and tw[side]["peak_qlen"]<262144
+            q=rows[-1]
+            q.update(ping={k:v for k,v in pg.items() if k!="samples"},server_echo={"request":len(req),"reply":len(rep),"app":len(ok),"missing_before_server":len(probes-req),"missing_after_server":len(rep-ok)},window_router=tw)
+            print("H3245_ARM "+json.dumps({"scenario":scenario,"direction":direction,"tcp_window_mbps":q["tcp_rx_window_bytes"]*8/SECONDS/1e6,"tail":q["tcp_rx_tail_bytes"],"udp_offer":offered["sent"],"udp_receive":received["received"],"udp_socket_drops":received.get("receiver_socket_drops"),"udp_p99_clock_status":clock_status,"phases":phases,"ping":q["ping"],"echo":q["server_echo"],"router":tw}),flush=True)
         (out/"h2955-mixed-result.json").write_text(json.dumps(rows,indent=2))
     return {"ramp":[r for r in rows if r["scenario"]=="ramp"],"practical":[r for r in rows if r["scenario"]!="ramp"]}
 
 def run_mode(root,out,server_cmd,unix,ready,w,s,linux_app4):
+    if os.environ.get("WBD_H3245_UNLIMITED")=="1":
+        assert os.name=="nt" and os.environ.get("GITHUB_ACTIONS")=="true" and os.environ.get("WBD_H3219_ROUTE_UP")=="1" and os.environ.get("WBD_H3220_WIRE_TEST")=="1"
+        assert all(os.environ.get(k,"0") in ("","0") for k in ("WBD_H3220_UPLINK_WIRE_MBIT","WBD_H3225_UPLINK_WIRE_MBIT","WBD_H3227_UPLINK_WIRE_MBIT","WBD_H3233_GAME_UPLINK_WIRE_MBIT","WBD_H3219_APP_CAP"))
+        from m0_outer_stress import impairment
+        topo=json.loads((out/"h3219-topology.json").read_text())
+        assert topo["namespace"]=="h228node" and topo["server_interface"]=="wan0"
+        route_cmd="$r=@(Find-NetRoute -RemoteIPAddress '10.248.82.2' | Where-Object {$_.DestinationPrefix}); ConvertTo-Json -InputObject @($r|Select-Object DestinationPrefix,InterfaceIndex,NextHop) -Compress"
+        routes=json.loads(subprocess.check_output(["powershell.exe","-NoProfile","-NonInteractive","-Command",route_cmd],text=True,timeout=15))
+        if isinstance(routes,dict):routes=[routes]
+        assert len(routes)==1 and routes[0]["DestinationPrefix"]=="10.248.82.2/32" and int(routes[0]["InterfaceIndex"])==int(os.environ["WBD_PLAN024_NATIVE_VERIFIED_IFINDEX"]) and routes[0]["NextHop"]==os.environ["WBD_W3_ROUTED_GATEWAY"],routes
+        (out/"h3219-route-post-ready.json").write_text(json.dumps(routes,indent=2)+"\n")
+        with capture_icmp(root,out,server_cmd,unix,ready,"clean"):
+            ping=gateway_ping(6,time.monotonic()+.1,out/"h3220-clean-ping.json")
+        cap=json.loads((out/"h3220-icmp-clean.json").read_text())
+        expected={(p["id"],p["seq"]) for p in ping["samples"]}
+        assert len(expected)==6 and ping["received"]==6 and expected<={(p["id"],p["seq"]) for p in cap["requests_parsed"]} and expected<={(p["id"],p["seq"]) for p in cap["replies_parsed"]},(ping,cap)
+        mode=os.environ["WBD_WL_PUBLIC_MODE"]
+        profile="h3245-unlimited-fixed" if mode in ("fixed","auto") or mode.endswith("-fec") else "h3245-unlimited-off"
+        receipt={}
+        try:
+            with impairment(out,["wsl.exe","-d","Ubuntu","-u","root","--"],"l4router0","eth0",topo["host"],topo["endpoint"],profile_override=profile) as receipt:
+                result=_run_mode(root,out,server_cmd,unix,ready,w,s,linux_app4)
+            assert receipt["restored"] and all(v["packets"]>100 for v in receipt["observed"].values())
+            if profile.endswith("-off"):assert all(v["drops"]==0 for v in receipt["observed"].values()),receipt
+            else:assert all(v["drops"]>0 for v in receipt["observed"].values()),receipt
+            return result
+        finally:(out/"h3219-router-tc.json").write_text(json.dumps(receipt,indent=2)+"\n")
     if os.environ.get("WBD_H3220_WIRE_TEST")=="1":assert os.environ.get("WBD_H3217_WEAK_UP")=="1" and os.environ.get("WBD_H3219_ROUTE_UP")=="1"
     if os.environ.get("WBD_H3217_WEAK_UP")!="1":
         return _run_mode(root,out,server_cmd,unix,ready,w,s,linux_app4)
