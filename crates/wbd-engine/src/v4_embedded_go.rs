@@ -3233,6 +3233,9 @@ pub extern "C" fn wbd_m0_embedded_go_normal_startup_padding_set(
         !matches!(e.protected_features,3|7){
         return BAD_STAGE
     }
+    let ipv6=e.flow.is_ipv6();
+    if e.owner.bind_local_tx_outer_mtu(outer_path_mtu as u16,ipv6).is_err(){return INVALID}
+    eprintln!("H3281_LOCAL_TX_OUTER_NORMAL generation={} configured={} ipv6={}",e.generation,outer_path_mtu,ipv6);
     let Some((_,epoch))=e.owner.normal_firstsend_identity()else{return BAD_STAGE};
     // Same Go TLS epoch and flow can exist on both peers. Separate the
     // client->server and server->client random padding streams without
@@ -3322,6 +3325,7 @@ pub extern "C" fn wbd_m0_embedded_go_game_group_startup_padding_set(
         e.original_identity.logical_epoch,e.server
     );
     let Some(first)=e.flows.first()else{return INVALID};
+    if adapter.bind_local_tx_outer_mtu(outer_path_mtu as u16,first.is_ipv6()).is_err(){return INVALID}
     adapter.set_native_startup_padding_wire(mode,
         directional,(outer_path_mtu as usize).saturating_sub(first.overhead()));
     OK
