@@ -416,7 +416,7 @@ def runner(root,out,product,built,mode,condition,variant):
             physical=[a for a in analysis if a["independent_drop_mib"] and min(a["independent_drop_mib"]["Rss"],a["independent_drop_mib"]["Pss"])>=16 and a["event"]["phase"].startswith("idle-")]
             if variant=="baseline":status="baseline_observe"
             elif condition=="weak" and peak_anon is not None and peak_anon>=32:status="physically_reclaimed" if physical else "weak_highwater_no_measured_16mib_reclaim"
-            elif analysis:status="reclaim_observed"
+            elif analysis:status="reclaim_observed" if any(a["independent_drop_mib"] and min(a["independent_drop_mib"]["Rss"],a["independent_drop_mib"]["Pss"])>1 for a in analysis) else "reclaim_call_no_measured_drop"
             elif eligible_peak is not None and eligible_peak<32:status="no_action_below_idle_threshold"
             else:status="threshold_eligible_no_reclaim_review"
             r["reclaim_analysis"][role]=dict(events=analysis,load_anon_peak_mib=peak_anon,eligible_idle_anon_peak_mib=eligible_peak,status=status)
@@ -424,7 +424,14 @@ def runner(root,out,product,built,mode,condition,variant):
         cold=[q["process"]["server"] for q in raw_samples if q.get("phase")=="server-cold" and q.get("process",{}).get("server")][-5:]
         remote=[q["process"]["server"] for q in raw_samples if q.get("phase") in ("remote-retire-observed","remote-idle-start") and q.get("process",{}).get("server")][-5:]
         r["server_remote_cold_comparison"]=dict(cold=rss_med(cold),remote=rss_med(remote),delta_mib={k:round(rss_med(remote)[k]-rss_med(cold)[k],3) for k in rss_med(cold)} if cold and remote else None)
-        r["memory_qualification"]=variant=="baseline" or all(q["status"] in ("physically_reclaimed","reclaim_observed","no_action_below_idle_threshold") for q in r["reclaim_analysis"].values())
+        r["reclaim_policy"]={role:[l for l in log(role).splitlines() if "H3284_MEMORY_RECLAIM_POLICY " in l] for role in ("server","client","client-rejoin")}
+        policy_ok=all(any(all(k in l for k in ("scope=process","enabled=1","quiet_ms=25000","floor_anon_kib=32768","delta_anon_kib=16384","tick_ms=5000")) for l in ls) for ls in r["reclaim_policy"].values())
+        def valid_event(x):
+            v=x["fields"]
+            try:return v["scope"]=="process" and v["reason"] in ("connected_idle","last_retire") and int(v["busy_owners"])==0 and int(v["anon_before_kib"])>=32768 and int(v["elapsed_us"])>=0 and int(v["result"]) in (0,1) and (int(v["active_owners"])>0 if v["reason"]=="connected_idle" else int(v["active_owners"])==0)
+            except (KeyError,ValueError):return False
+        r["reclaim_policy_valid"]=variant=="baseline" or policy_ok and all(valid_event(x) for q in r["reclaim_analysis"].values() for x in q["events"])
+        r["memory_qualification"]=variant=="baseline" or r["reclaim_policy_valid"] and all(q["status"] in ("physically_reclaimed","reclaim_observed","reclaim_call_no_measured_drop","no_action_below_idle_threshold") for q in r["reclaim_analysis"].values())
         r["fec_idle_qualification"]=variant=="baseline" or mode not in ("fixed","game4-fec") or all(any(int(x["fields"].get("retired_blocks",0))>0 and int(x["fields"].get("reclaimed_bytes",0))>0 for x in r["fec_idle_rows"][role]) for role in ("server","client"))
         r["sample_counts"]=stage_counts
         r["sample_qualification"]=same_pid and stage_counts.get("server-cold:server",0)>=5 and all(stage_counts.get("connected-idle:"+role,0)>=12 for role in ("server","client")) and all(stage_counts.get(f"load-{i}-start:"+role,0)>=20 and stage_counts.get(f"idle-{i}-start:"+role,0)>=30 for i in range(1,4) for role in ("server","client")) and all(stage_counts.get("idle-3-start:"+role,0)>=100 for role in ("server","client")) and sum(stage_counts.get(k+":server",0) for k in ("remote-idle-start","remote-retire-observed"))>=90
