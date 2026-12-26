@@ -111,7 +111,8 @@ def validate_packets(out,r):
         if x["df"] and x["total"]>x["cap"]:
             quotes=[y["icmp_quote"] for y in origins if "icmp_quote" in y and first(y["icmp_quote"])]
             x["icmp_pcap_quotes"]=quotes
-            x["pass"]=x["pass"] and any(q["mtu"]==x["cap"] for q in quotes)
+            x["client_df1_absent"]=not any(first(y) for y in clients[x["client"]])
+            x["pass"]=x["pass"] and x["client_df1_absent"] and any(q["mtu"]==x["cap"] for q in quotes)
         elif not x["df"] and x["total"]>x["cap"]:
             packets=clients[x["client"]];starts=[y for y in packets if first(y)]
             x["client_fragment_proof"]=any(y["mf"] and y["total"]<=x["cap"] and any(z["id"]==y["id"] and z["src"]==y["src"] and z["dst"]==y["dst"] and z["offset"]>0 and z["total"]<=x["cap"] for z in packets) for y in starts)
@@ -184,7 +185,7 @@ def runner(root,out,sha,mode,strict):
         call(n,"ip","route","replace",HOST+"/32","dev",tun[n])
         addr[n]=lease;caps[n]=cap
         route_exact=json.loads(call("s","ip","-j","route","show","exact",lease+"/32").stdout)
-        r.setdefault("lease_history",[]).append(dict(client=n,leg=leg,lease=lease,cap=cap,outer=outer[n],mode=client_modes[n],server_owned_route=route_exact,
+        r.setdefault("lease_history",[]).append(dict(client=n,leg=leg,lease=lease,cap=cap,outer=outer[n],mode=client_modes[n],server_owned_route=route_exact,server_owned_text=call("s","ip","-4","-o","-N","route","show","table","main","exact",lease+"/32").stdout.strip(),
               client_route=json.loads(call(n,"ip","-j","route","get",HOST).stdout),
               server_route=json.loads(call("s","ip","-j","route","get",lease).stdout)))
         start("app-"+key,n,sys.executable,"-u",SELF,"listen",lease);wait("app-"+key,"READY_APP",8)
@@ -234,7 +235,7 @@ def runner(root,out,sha,mode,strict):
         start("server","s",root/"wbd-v4-server","--raw-interface","uplink","--local-ip",under["s"],"--local-port",443,
               "--tun-name",tun["s"],"--tun-ipv4",GW+"/24","--lease-pool","10.66.0.128/25","--users-file",secret/"users.json",
               "--tls-cert",secret/"cert.pem","--tls-key",secret/"key.pem","--outer-mtu",1460,"--full-cone=false",*common,*mode_args(mode))
-        wait("server","V4_PUBLIC_GAME_MULTI_SERVER_READY role=server" if mode.startswith("game") else "V4_PUBLIC_MULTI_SERVER_READY role=server")
+        wait("server","V4_PUBLIC_MIXED_MULTI_SERVER_READY role=server" if mode=="shared" else "V4_PUBLIC_GAME_MULTI_SERVER_READY role=server" if mode.startswith("game") else "V4_PUBLIC_MULTI_SERVER_READY role=server")
         active={n:connect(n,0) for n in "abc"}
         assert len(set(addr.values()))==3 and caps["a"]>caps["b"]>caps["c"],(addr,caps)
         r.update(leases=dict(addr),caps=dict(caps),phase="mixed",server_tun_mtu=json.loads(call("s","ip","-j","link","show","dev",tun["s"]).stdout)[0]["mtu"])
@@ -261,8 +262,11 @@ def runner(root,out,sha,mode,strict):
         old=active["c"];stop("cap-"+old,True);stop("app-"+old)
         r["stops"][old]=stop(old);assert r["stops"][old]==0
         assert call("c","ip","link","show","dev",tun["c"],check=False).returncode!=0
-        time.sleep(.3)
-        r["stopped_c_owned_route"]=json.loads(call("s","ip","-j","route","show","exact",addr["c"]+"/32").stdout)
+        deadline=time.monotonic()+8
+        while True:
+            r["stopped_c_owned_route"]=json.loads(call("s","ip","-j","route","show","exact",addr["c"]+"/32").stdout)
+            if not r["stopped_c_owned_route"] or time.monotonic()>=deadline:break
+            time.sleep(.1)
         r["survivor_routes_stopped"]={n:json.loads(call("s","ip","-j","route","show","exact",addr[n]+"/32").stdout) for n in "ab"}
         batch("c-stopped","ab",("down",),False)
         active["c"]=connect("c",1)
@@ -291,8 +295,21 @@ def runner(root,out,sha,mode,strict):
         tmp.cleanup()
         r["fixture_complete"]=r.get("phase")=="complete" and not r["errors"] and all(v==0 for v in r["stops"].values()) and all(r["tun_removed"].values()) and all(r["namespace_cleanup"].values()) and r.get("all_sessions_ready",False)
         r["violations"]=[x for x in r["probe_rows"] if not x["pass"]]
-        r["routes_pass"]=bool(r.get("lease_history")) and len(r["lease_history"])==4 and all(len(x["server_owned_route"])==1 and x["server_owned_route"][0].get("dev")==tun["s"] and x["server_owned_route"][0].get("metrics",{}).get("mtu",x["server_owned_route"][0].get("mtu"))==x["cap"] for x in r["lease_history"]) and not r.get("stopped_c_owned_route") and r.get("survivor_routes_stopped")==r.get("survivor_routes_rejoined")=={x["client"]:x["server_owned_route"] for x in r["lease_history"] if x["client"] in "ab"} and r.get("server_tun_mtu")==r.get("server_tun_mtu_rejoined")
-        r["qualification_pass"]=r["fixture_complete"] and r["routes_pass"] and not r["violations"] and len(r["tcp"])==3 and all(x["exact"] and x["eof"] for x in r["tcp"])
+        def exact_owned(x):
+            row=x["server_owned_text"].split();pairs=dict(zip(row[1::2],row[2::2]));return len(x["server_owned_route"])==1 and row and row[0] in (x["lease"],x["lease"]+"/32") and pairs.get("dev")==tun["s"] and pairs.get("proto")=="242" and pairs.get("scope") in ("link","253") and pairs.get("mtu")==str(min(x["cap"],r["server_tun_mtu"])) and "metric" in pairs
+        r["routes_pass"]=bool(r.get("lease_history")) and len(r["lease_history"])==4 and all(exact_owned(x) for x in r["lease_history"]) and r["lease_history"][2]["lease"]==r["lease_history"][3]["lease"] and not r.get("stopped_c_owned_route") and r.get("survivor_routes_stopped")==r.get("survivor_routes_rejoined")=={x["client"]:x["server_owned_route"] for x in r["lease_history"] if x["client"] in "ab"} and r.get("server_tun_mtu")==r.get("server_tun_mtu_rejoined")
+        r["fec_receipts"]={}
+        for x in r.get("lease_history",[]):
+            n=x["client"];key=n+"-"+str(x["leg"]);ls=[l for l in log(key).splitlines() if "V4_PUBLIC_GAME_FEC_APPLIED" in l or "V4_PUBLIC_FEC2_READBACK" in l];r["fec_receipts"][key]=ls
+        def actual_fec(x):
+            ls=r["fec_receipts"][x["client"]+"-"+str(x["leg"])]
+            m=x["mode"]
+            if m.startswith("game"):return any("mode="+("fixed profile=6" if m.endswith("-fec") else "off profile=0") in l and "auth_original_tls=1" in l and "original_M4=1" in l for l in ls)
+            if m=="fixed":return bool(ls) and all(k in ls[-1] for k in ("mode=fixed","profile=6","applied=1","pending=false"))
+            if m=="auto":return bool(ls) and "mode=auto" in ls[-1]
+            return True # normal native ready marker; no FEC applied is desired.
+        r["fec_pass"]=len(r.get("lease_history",[]))==4 and all(actual_fec(x) for x in r["lease_history"])
+        r["qualification_pass"]=r["fixture_complete"] and r["routes_pass"] and r["fec_pass"] and not r["violations"] and len(r["tcp"])==3 and all(x["exact"] and x["eof"] for x in r["tcp"])
         (out/"receipt.json").write_text(json.dumps(r,indent=2))
         print("H3281_RESULT",json.dumps({k:v for k,v in r.items() if k not in ("probe_rows","violations")}),"violations",len(r["violations"]),flush=True)
     return 0 if r["fixture_complete"] and (not strict or r["qualification_pass"]) else 1
