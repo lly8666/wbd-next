@@ -37,6 +37,7 @@ jobs:
       WIN_PRODUCT_SOURCE: '3f55da5a1a6f9b73e65ae6e6cf38f9aefeec72f1'
       LINUX_BINARY_SRC: '3f55da5a1a6f9b73e65ae6e6cf38f9aefeec72f1'
       WBD_WL_BINARY_SOURCE: '3f55da5a1a6f9b73e65ae6e6cf38f9aefeec72f1'
+      WBD_OUTER_PRODUCT_SOURCE: '3f55da5a1a6f9b73e65ae6e6cf38f9aefeec72f1'
       H2882_WIN_SOURCE: '3f55da5a1a6f9b73e65ae6e6cf38f9aefeec72f1'
       H2882_LINUX_SOURCE: '3f55da5a1a6f9b73e65ae6e6cf38f9aefeec72f1'
     steps:
