@@ -1,0 +1,66 @@
+name: H3283 same-process Linux memory under repeated load and idle
+on:
+  push:
+    branches: [experiment/h3283-linux-memory]
+    paths: [.github/workflows/qa-m0-h3283-linux-memory.yml]
+permissions:
+  contents: read
+  actions: read
+env:
+  PRODUCT_SOURCE: '01e342643a977b1f77404994044e3cba8abd5f47'
+  BINARY_SOURCE: '5715585dd3c9738f6aac12fa77f8e6893c3c3043'
+  PRODUCT_RUN: '51924040223'
+jobs:
+  memory:
+    if: contains(github.event.head_commit.message, '[h3283-run]')
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86_64, aarch64]
+        mode: [normal, fixed, auto, game4-fec]
+    runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 22
+    env:
+      ARCH: ${{ matrix.arch }}
+      MODE: ${{ matrix.mode }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {ref: '${{ github.sha }}', persist-credentials: false, fetch-depth: 0}
+      - name: Verify exact native artifact and all product inputs unchanged
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = "$ARCH"
+          git cat-file -e "$PRODUCT_SOURCE^{commit}"
+          git cat-file -e "$BINARY_SOURCE^{commit}"
+          mkdir -p evidence peer
+          git diff --name-status "$BINARY_SOURCE" "$PRODUCT_SOURCE" > evidence/product-tree-diff.txt
+          git diff --exit-code "$BINARY_SOURCE" "$PRODUCT_SOURCE" -- crates r0 Cargo.toml Cargo.lock .cargo rust-toolchain rust-toolchain.toml tools/m0_plan029_linux_dual_native_build.sh tools/m0_linux_glibc231_build.sh tools/m0_install_public_faketcp.py tools/m0_install_public_realityfront_tests.py
+          git ls-tree "$PRODUCT_SOURCE" -- crates r0 Cargo.toml Cargo.lock .cargo tools/m0_plan029_linux_dual_native_build.sh tools/m0_linux_glibc231_build.sh > evidence/product-inputs.txt
+          git ls-tree "$BINARY_SOURCE" -- crates r0 Cargo.toml Cargo.lock .cargo tools/m0_plan029_linux_dual_native_build.sh tools/m0_linux_glibc231_build.sh > evidence/binary-inputs.txt
+          cmp evidence/product-inputs.txt evidence/binary-inputs.txt
+          case "$ARCH" in x86_64) label=x64;;aarch64) label=arm64;;esac
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PRODUCT_RUN/artifacts" | jq -er --arg a "h3281-linux-$label-peer" '.artifacts[]|select(.name==$a and .expired==false)|[.id,.digest]|@tsv' > evidence/frozen
+          read -r id digest < evidence/frozen
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > peer.zip
+          echo "${digest#sha256:}  peer.zip" | sha256sum -c -
+          unzip -p peer.zip linux-bundle.tar | tar -C peer -xf -
+          (cd peer && sha256sum -c SHA256SUMS)
+          jq -e --arg sha "$BINARY_SOURCE" --arg a "$ARCH" '.source_sha==$sha and .architecture==$a and .rust_native_fec_acceleration==true' peer/manifest.json
+          cp peer/{manifest.json,SHA256SUMS} evidence/
+          python3 -m py_compile tools/h3283_linux_memory.py
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq iproute2 iptables ethtool iputils-ping nftables openssl
+          lscpu > evidence/cpu.txt
+          lscpu -e > evidence/cpu-topology.txt
+          uname -a > evidence/kernel.txt
+          cat /proc/self/cgroup > evidence/cgroup-before.txt
+      - name: Actual same authenticated lease three repeated mixed load and idle cycles, remote retirement
+        run: |
+          set -euo pipefail
+          trap 'sudo chown -R "$(id -u):$(id -g)" evidence' EXIT
+          sudo env GITHUB_ACTIONS=true python3 -u tools/h3283_linux_memory.py run peer evidence "$PRODUCT_SOURCE" "$BINARY_SOURCE" "$MODE"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with: {name: 'h3283-${{ matrix.arch }}-${{ matrix.mode }}', path: evidence/, if-no-files-found: error, retention-days: 14}
