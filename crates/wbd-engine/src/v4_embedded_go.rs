@@ -10278,6 +10278,8 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                 if last_cpu_sample.elapsed()>=Duration::from_millis(100){
                     let thread_cpu=owner_thread_cpu_ns().saturating_sub(cpu_origin);
                     stats_rx.rx_thread_cpu_ns.store(thread_cpu,Ordering::Relaxed);
+                    #[cfg(feature="fec2_product_record")]
+                    original_rx.maintain_fec2_idle(loop_now());
                     stage_probe::maybe_report(if rx_server_side{"server"}else{"client"},generation,"rx",thread_cpu);
                     last_cpu_sample=Instant::now();
                 }
@@ -10388,6 +10390,8 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                     Err(_)=>{stats_rx.rx_error.fetch_add(1,Ordering::Relaxed);}
                 }
             }
+            #[cfg(feature="fec2_product_record")]
+            original_rx.report_fec2_idle_stop();
             // One numeric-only report on final Stop, never a hot-path log.
             // Bounded high water, age/active eviction, and typed rejected
             // symbols distinguish capacity pressure from genuine codec fail.

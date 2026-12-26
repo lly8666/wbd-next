@@ -401,6 +401,14 @@ pub(crate) struct AuthenticatedNormalKind1{
 #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 impl ProtectedBackgroundRx{
     #[cfg(feature="fec2_product_record")]
+    pub(crate) fn maintain_fec2_idle(&mut self,now:MonoNs){
+        if let Some((blocks,_,_))=self.fec2.as_mut(){blocks.maintain_idle(now);}
+    }
+    #[cfg(feature="fec2_product_record")]
+    pub(crate) fn report_fec2_idle_stop(&self){
+        if let Some((blocks,_,_))=self.fec2.as_ref(){blocks.report_idle_stop();}
+    }
+    #[cfg(feature="fec2_product_record")]
     pub(crate) fn fec2_capacity_report(&self)->
         Option<crate::v4_fec2_live_rx::Fec2RxCapacityReport>{
         self.fec2.as_ref().map(|(blocks,_,_)|blocks.capacity_report())

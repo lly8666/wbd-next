@@ -316,6 +316,13 @@ impl GameReceiveOwner{
             Err((e,_))=>Err(Error::Game(e)),
         }
     }
+    /// Existing owner serialization; all physical lanes share this ONE
+    /// expiry index and compact delivery identity.
+    #[cfg(feature="fec2_product_record")]
+    pub(crate) fn maintain_fec_idle(&mut self,now:MonoNs)->Option<MonoNs>{
+        if self.stopped{return None}
+        self.fec.as_mut().and_then(|fec|fec.maintain_idle(now))
+    }
     /// Native/test stage of shared FEC RX after original lane AEAD/replay.
     /// Production TUN routing is added only with a bounded multi-delivery
     /// acknowledgment contract (not by calling ordinary prepare_receive).

@@ -65,6 +65,7 @@ pub(crate) struct Fec2RxCapacityReport {
     pub rejected_codec:u64,
     pub backend_scalar_decodes:u64,pub backend_native_decodes:u64,
     pub late_complete_repair_skips:u64,
+    pub idle_retired_blocks:u64,pub idle_reclaimed_bytes:u64,
     pub recovery:RecoveryObservation,
 }
 struct LiveBlock {
@@ -156,7 +157,36 @@ impl Fec2LiveRx{
             _=>{}
         }
     }
+    // The next strictly eligible idle maintenance boundary. The original
+    // receive-side policy keeps a block when elapsed <= 150ms. This is the
+    // same touched time and clock; no timer can shorten that horizon.
+    pub(crate) fn next_idle_deadline(&self)->Option<MonoNs>{
+        if self.stopped{return None}
+        self.touched_order.first().map(|(t,_)|
+            MonoNs(t.saturating_add(MAX_BLOCK_AGE_NS).saturating_add(1)))
+    }
+    // Called by existing serialized native owner maintenance; not another
+    // receiver, decoder or packet source. Retire only genuinely aged blocks,
+    // preserving the original compact delivered mask and actual_k identity.
+    pub(crate) fn maintain_idle(&mut self,now:MonoNs)->Option<MonoNs>{
+        if self.next_idle_deadline().is_some_and(|due|due<=now){
+            let (before_count,before_bytes)=(self.blocks.len(),self.stored);
+            self.retire(now);
+            let count=before_count.saturating_sub(self.blocks.len());
+            let bytes=before_bytes.saturating_sub(self.stored);
+            self.capacity_report.idle_retired_blocks=self.capacity_report.idle_retired_blocks.saturating_add(count as u64);
+            self.capacity_report.idle_reclaimed_bytes=self.capacity_report.idle_reclaimed_bytes.saturating_add(bytes as u64);
+        }
+        self.next_idle_deadline()
+    }
+    pub(crate) fn report_idle_stop(&self){
+        eprintln!("H3284_FEC_IDLE_STOP generation={} role={} retired_blocks={} reclaimed_bytes={} remaining_active={} remaining_bytes={}",
+            self.credential.generation,if self.credential.direction_s2c{"client"}else{"server"},
+            self.capacity_report.idle_retired_blocks,self.capacity_report.idle_reclaimed_bytes,
+            self.blocks.len(),self.stored);
+    }
     pub(crate) fn stop(&mut self){
+        if !self.stopped{self.report_idle_stop();}
         self.stopped=true;self.blocks.clear();self.retired.clear();
         self.touched_order.clear();self.stored=0;
     }
@@ -612,6 +642,67 @@ mod tests {
         assert_eq!(rx.consume(epoch(),&mut seal(&mut tx,2,&invalid),
             MonoNs(late+4)),Err(ReceiveError::Invalid));
         rx.stop();
+    }
+    #[test]
+    fn h3284_idle_expiry_keeps_exact_age_and_late_first_arrival(){
+        let suite=RecordSuite::ChaCha20Poly1305;
+        let mut tx=LaneTxCrypto::new_for_suite(keys(),1400,suite).unwrap();
+        let mut rx=Fec2LiveRx::from_original_owner(epoch(),opened(suite),1400).unwrap();
+        assert_eq!(rx.maintain_idle(MonoNs(0)),None);
+        let frames=[vec![0x11u8;128],vec![0x22u8;128],vec![0x33u8;128]];
+        let refs=frames.iter().map(Vec::as_slice).collect::<Vec<_>>();
+        let repair=Rs16::new().encode_owned(7,&refs,fec_v2::Profile::Maximum,
+            0,1,1369,BackendChoice::Scalar).unwrap().0.remove(0);
+        let source=|i:usize|fec_v2::source_owned(7,i as u8,&frames[i],1369).unwrap();
+        assert_eq!(rx.consume(epoch(),&mut seal(&mut tx,2,&source(0)),MonoNs(1)).unwrap().len(),1);
+        assert!(rx.consume(epoch(),&mut seal(&mut tx,3,&repair),MonoNs(2)).unwrap().is_empty());
+        let bytes=rx.stored_bytes();
+        assert!(bytes>0);
+        let boundary=MonoNs(MAX_BLOCK_AGE_NS+2);
+        let due=MonoNs(boundary.0+1);
+        assert_eq!(rx.next_idle_deadline(),Some(due));
+        assert_eq!(rx.maintain_idle(boundary),Some(due));
+        assert_eq!(rx.stored_bytes(),bytes);
+        // No incoming symbol was needed to retire actual allocated payload.
+        assert_eq!(rx.maintain_idle(due),None);
+        assert_eq!(rx.stored_bytes(),0);
+        assert_eq!(rx.active_blocks(),0);
+        assert_eq!(rx.retired[&7],(1,Some(3)));
+        assert_eq!(rx.capacity_report().idle_retired_blocks,1);
+        assert_eq!(rx.capacity_report().idle_reclaimed_bytes,bytes as u64);
+        assert_eq!(rx.maintain_idle(MonoNs(due.0+1_000_000)),None);
+        let out=rx.consume(epoch(),&mut seal(&mut tx,2,&source(1)),MonoNs(due.0+1)).unwrap();
+        assert_eq!(out,vec![FirstDelivery{block_id:7,index:1,recovered:false,frame:frames[1].clone()}]);
+        assert_eq!(rx.consume(epoch(),&mut seal(&mut tx,2,&source(0)),MonoNs(due.0+2)),Err(ReceiveError::Invalid));
+        assert_eq!(rx.consume(epoch(),&mut seal(&mut tx,3,&repair),MonoNs(due.0+3)),Err(ReceiveError::Invalid));
+        assert_eq!(rx.consume(epoch(),&mut seal(&mut tx,2,&source(2)),MonoNs(due.0+4)).unwrap()[0].frame,frames[2]);
+        let invalid=fec_v2::source_owned(7,3,&frames[0],1369).unwrap();
+        assert_eq!(rx.consume(epoch(),&mut seal(&mut tx,2,&invalid),MonoNs(due.0+5)),Err(ReceiveError::Invalid));
+        assert_eq!(rx.next_idle_deadline(),None);
+        // A fresh block re-arms the one-shot wait; Stop clears it.
+        let fresh=fec_v2::source_owned(8,0,&frames[0],1369).unwrap();
+        let at=MonoNs(due.0+6);
+        rx.consume(epoch(),&mut seal(&mut tx,2,&fresh),at).unwrap();
+        assert_eq!(rx.next_idle_deadline(),Some(MonoNs(at.0+MAX_BLOCK_AGE_NS+1)));
+        rx.stop();
+        assert_eq!(rx.maintain_idle(MonoNs(u64::MAX)),None);
+        assert_eq!(rx.stored_bytes(),0);
+    }
+    #[test]
+    fn h3284_idle_expiry_preserves_freshly_touched_block(){
+        let mut rx=Fec2LiveRx::from_authenticated_scope(epoch(),1400).unwrap();
+        let frame=|id,i|fec_v2::source_owned(id,i,&[0x42;128],1369).unwrap();
+        rx.accept_authenticated(epoch(),2,&frame(1,0),MonoNs(10)).unwrap();
+        rx.accept_authenticated(epoch(),2,&frame(2,0),MonoNs(20)).unwrap();
+        rx.accept_authenticated(epoch(),2,&frame(1,1),MonoNs(30)).unwrap();
+        let due=MonoNs(MAX_BLOCK_AGE_NS+21);
+        assert_eq!(rx.next_idle_deadline(),Some(due));
+        assert_eq!(rx.maintain_idle(due),Some(MonoNs(MAX_BLOCK_AGE_NS+31)));
+        assert!(!rx.blocks.contains_key(&2));
+        assert!(rx.blocks.contains_key(&1));
+        assert_eq!(rx.maintain_idle(MonoNs(MAX_BLOCK_AGE_NS+31)),None);
+        assert_eq!(rx.stored_bytes(),0);
+        assert_eq!(rx.capacity_report().idle_retired_blocks,2);
     }
     #[test]
     fn h3140_observation_counts_only_known_shapes_and_existing_retirement(){

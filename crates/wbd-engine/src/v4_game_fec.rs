@@ -292,6 +292,9 @@ impl GameFecRx{
         c.rx_late_complete_repair_skips=rx.late_complete_repair_skips;
         c
     }
+    pub(crate) fn maintain_idle(&mut self,now:MonoNs)->Option<MonoNs>{
+        self.rx.maintain_idle(now)
+    }
     pub(crate) fn receive(&mut self,data:&[u8],now:MonoNs)
         ->Result<Vec<Vec<u8>>,GameError>{
         let Some((&kind,body))=data.split_first() else{

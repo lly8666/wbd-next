@@ -1424,6 +1424,16 @@ impl GameKernelOwner{
                         Ok(data)=>data,
                         Err(wbd_platform::linux_raw_carrier::RawTxError::Kernel(110))=>{
                             rx_err_timeout.fetch_add(1,Ordering::Relaxed);
+                            // Existing 750ms receive timeout: no new polling
+                            // or per-DATA lock. Any idle lane may retire aged
+                            // payload, under the original shared decoder lock.
+                            #[cfg(feature="fec2_product_record")]
+                            if fec_enabled{
+                                if let Ok(mut receiver)=receiver_owner.try_lock(){
+                                    let now=MonoNs(rx_start.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64);
+                                    receiver.maintain_fec_idle(now);
+                                }
+                            }
                             continue
                         },
                         Err(reason)=>{

@@ -1494,8 +1494,12 @@ fn stage_sources(
                  // healthy reverse peer synchronized with an encrypted
                  // old-generation retirement notice BEFORE owned Stop.
                  // No new timer/control carrier or untrusted NPF trigger.
-                 let m=e.m2.as_mut().ok_or(BAD_STAGE)?;
                  let now=m2_clock().0;
+                 // Same owner lock and monotonic clock as authenticated
+                 // Normal RX. No new hot packet lock or separate worker.
+                 #[cfg(feature="fec2_product_record")]
+                 if let Some(rx)=e.fec2_rx.as_mut(){rx.maintain_idle(MonoNs(now));}
+                 let m=e.m2.as_mut().ok_or(BAD_STAGE)?;
                  if m.health.unhealthy(now){
                      if m.health.peer_retired() || m.retire_notice_sent ||
                          m.retire_notice_attempts>=3{
@@ -1777,7 +1781,13 @@ fn stage_sources(
                       .chain(m.health.next_tx_deadline().map(MonoNs))
                       .chain(auto_due).min_by_key(|d|d.0);
                   let receipt_due=None; // PLAN027 no per-record M2 timer
-                  if carrier_blocked{
+                  // RX cache expiry is independent of TX ring capacity.
+                  // Empty RX cache arms no timer; reuse original event wait.
+                  #[cfg(feature="fec2_product_record")]
+                  let rx_idle_due=e.fec2_rx.as_ref().and_then(|rx|rx.next_idle_deadline());
+                  #[cfg(not(feature="fec2_product_record"))]
+                  let rx_idle_due:Option<MonoNs>=None;
+                  let tx_wait=if carrier_blocked{
                       // An expired send deadline cannot make a full ring
                       // ready. Wait for a genuine completion, Direct/Stop,
                       // or the unchanged authenticated 90s peer deadline.
@@ -1786,7 +1796,9 @@ fn stage_sources(
                           .unwrap_or_else(||m.health.attached_age_ns(now.0));
                       let dead=m.health.policy().dead_ns().saturating_sub(age);
                       dead.div_ceil(1_000_000).min(u64::from(u32::MAX-1)) as u32
-                  }else{m2_wake_timeout_ms(now,receipt_due,next)}
+                  }else{m2_wake_timeout_ms(now,receipt_due,next)};
+                  tx_wait.min(rx_idle_due.map_or(u32::MAX,|due|due.0.saturating_sub(now.0)
+                      .div_ceil(1_000_000).max(1).min(u64::from(u32::MAX-1)) as u32))
              };
              // Only non-event UDP overflow and DNS retain <=10ms poll.
              // The ordinary 16 Direct UDP sockets now signal native TX
