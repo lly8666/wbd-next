@@ -206,6 +206,8 @@ const H3303_MIN_RATE:u64=1024*1024;
 const H3303_HISTORY_TTL:u64=30*H3303_EPOCH;
 const H3303_HISTORY_LEN:usize=8;
 const H3303_BURST_NS:i128=4_000_000;
+#[derive(Clone,Copy,Debug,Eq,PartialEq)]
+enum RelayAuthority{Fallback,Peer,External}
 #[derive(Clone,Copy,Debug)]
 struct RelayTrial{before_bp:u32,previous:Option<u64>,until:u64,explorations:u8}
 pub(crate) struct AdaptiveRelay{
@@ -215,6 +217,8 @@ pub(crate) struct AdaptiveRelay{
     quality_good_run:u64,max_consecutive_good:u64,
     rate:Option<u64>, initial_rate:u64,last_initial_rate:u64, prior_first_rate:u64,
     balance_fp:i128, last_ns:u64,outstanding:usize,
+    authority:RelayAuthority,peer_used:u64,peer_grants:u64,peer_gated:u64,
+    peer_switches:u64,peer_releases:u64,peer_rate_updates:u64,peer_min_cap:u64,
     history:[(u64,u64);H3303_HISTORY_LEN],history_next:usize,history_idle:u8,
     mature_rate:u64,trigger_mature_rate:u64,low_valley_protected:u64,
     until:u64, trial:Option<RelayTrial>, high:u8,low:u8,idle:u8,active:u8,
@@ -234,6 +238,8 @@ impl AdaptiveRelay{
             quality_bp:0,last_active_quality_bp:0,quality_active_windows:0,quality_high_windows:0,quality_good_windows:0,
             quality_good_run:0,max_consecutive_good:0,rate:None,initial_rate:0,last_initial_rate:0,prior_first_rate:0,
             balance_fp:0,last_ns:now_ns,outstanding:0,
+            authority:RelayAuthority::Fallback,peer_used:0,peer_grants:0,peer_gated:0,
+            peer_switches:0,peer_releases:0,peer_rate_updates:0,peer_min_cap:0,
             history:[(0,0);H3303_HISTORY_LEN],history_next:0,history_idle:0,mature_rate:0,trigger_mature_rate:0,low_valley_protected:0,
             until:0,trial:None,high:0,low:0,idle:0,active:0,
             used:0,sampled_used:0,windows:0,high_windows:0,pressure_windows:0,triggers:0,reductions:0,
@@ -253,14 +259,19 @@ impl AdaptiveRelay{
         self.balance_fp=self.balance_fp.saturating_add(i128::from(elapsed)*i128::from(rate))
             .min(Self::burst_fp(rate));
     }
-    fn set_cap(&mut self,rate:u64,now:u64){
+    // The sole physical token bucket; a rate change never mints a second
+    // grant. Refill at the prior rate before clamping to the new burst.
+    fn configure_rate(&mut self,rate:u64,now:u64){
         self.refill(now);
         let rate=rate.max(1);
         let burst=Self::burst_fp(rate);
         if self.rate.is_none(){self.balance_fp=burst;self.last_ns=now}
         else{self.balance_fp=self.balance_fp.min(burst);}
         self.rate=Some(rate);
-        self.min_cap=if self.min_cap==0{rate}else{self.min_cap.min(rate)};
+    }
+    fn set_cap(&mut self,rate:u64,now:u64){
+        self.configure_rate(rate,now);
+        let rate=rate.max(1);self.min_cap=if self.min_cap==0{rate}else{self.min_cap.min(rate)};
     }
     fn release(&mut self,now:u64,cooldown:bool){
         if self.rate.take().is_some(){self.releases=self.releases.saturating_add(1)}
@@ -317,9 +328,62 @@ impl AdaptiveRelay{
         if let Some(remaining)=remaining{
             let n=self.outstanding.saturating_sub(remaining);
             self.balance_fp=self.balance_fp.saturating_sub(i128::from(n as u64)*NS_PER_SEC);
-            self.used=self.used.saturating_add(n as u64);
+            // Settle against the authority that issued this grant, before
+            // any switch. Never credit manual/legacy or peer bytes twice.
+            if self.authority==RelayAuthority::Peer{self.peer_used=self.peer_used.saturating_add(n as u64);}
+            else if self.authority==RelayAuthority::Fallback{self.used=self.used.saturating_add(n as u64);}
         }
         self.outstanding=0;
+    }
+    pub(crate) fn peer_used(&self)->u64{self.peer_used}
+    pub(crate) fn peer_selected(&self)->bool{self.authority==RelayAuthority::Peer}
+    /// Select the sole new-DATA relay authority before the next grant.
+    /// Adapter passes a positive peer rate only from a fresh, active,
+    /// authenticated current-owner decision. A brief report gap may have
+    /// service_valid=false while its existing peer cap remains active; the
+    /// controller's expiry, reset, or None withdraws it. Explicit manual,
+    /// wire-budget or sentinel ownership always supersedes both policies.
+    ///
+    /// Caller can settle() first to sample exact peer_used in the peer
+    /// controller, then pass None here: outstanding has already cleared.
+    /// Otherwise pass the previous grant's actual remaining credit here.
+    pub(crate) fn select_authority(&mut self,now:u64,remaining:Option<usize>,peer_rate:Option<u64>,external_preempted:bool){
+        self.settle(remaining);
+        let peer_rate=peer_rate.filter(|&r|r>0);
+        let target=if external_preempted{RelayAuthority::External}
+            else if peer_rate.is_some(){RelayAuthority::Peer}else{RelayAuthority::Fallback};
+        if target==self.authority{
+            if target==RelayAuthority::Peer{
+                let rate=peer_rate.unwrap();
+                if self.rate!=Some(rate){
+                    self.configure_rate(rate,now);
+                    self.peer_rate_updates=self.peer_rate_updates.saturating_add(1);
+                    self.peer_min_cap=if self.peer_min_cap==0{rate}else{self.peer_min_cap.min(rate)};
+                }
+            }
+            return
+        }
+        if self.rate.is_some(){
+            if self.authority==RelayAuthority::Peer{self.peer_releases=self.peer_releases.saturating_add(1);}
+            else if self.authority==RelayAuthority::Fallback{self.releases=self.releases.saturating_add(1);}
+        }
+        // No stale H3303/C4 flight/low-rate history or trial state may train
+        // the fallback while peer service is in charge (or a manual gate is
+        // selected). Re-enter fallback unrestricted with a new sample.
+        self.trial=None;self.initial_rate=0;self.high=0;self.low=0;self.idle=0;self.active=0;
+        self.until=now;self.sample=None;self.sample_ns=now;self.sampled_used=self.used;self.prior_first_rate=0;
+        self.clear_history();
+        if target==RelayAuthority::Peer{
+            let rate=peer_rate.unwrap();
+            // When replacing an already active fallback cap, preserve its
+            // settled balance, limited by the peer burst: not two buckets.
+            self.configure_rate(rate,now);
+            self.peer_switches=self.peer_switches.saturating_add(1);
+            self.peer_min_cap=if self.peer_min_cap==0{rate}else{self.peer_min_cap.min(rate)};
+        }else{
+            self.rate=None;self.balance_fp=0;self.last_ns=now;
+        }
+        self.authority=target;
     }
     pub(crate) fn grant(&mut self,now:u64)->Option<usize>{
         self.rate?;
@@ -327,8 +391,13 @@ impl AdaptiveRelay{
         let n=usize::try_from((self.balance_fp/NS_PER_SEC).max(0)).unwrap_or(usize::MAX).min(32*1024);
         let n=if n<1300{0}else{n};
         self.outstanding=n;
-        self.grants=self.grants.saturating_add(u64::from(n!=0));
-        self.gated=self.gated.saturating_add(u64::from(n==0));
+        if self.authority==RelayAuthority::Peer{
+            self.peer_grants=self.peer_grants.saturating_add(u64::from(n!=0));
+            self.peer_gated=self.peer_gated.saturating_add(u64::from(n==0));
+        }else{
+            self.grants=self.grants.saturating_add(u64::from(n!=0));
+            self.gated=self.gated.saturating_add(u64::from(n==0));
+        }
         Some(n)
     }
     /// Absolute next authorization deadline for an exhausted active credit.
@@ -370,6 +439,12 @@ impl AdaptiveRelay{
     }
     pub(crate) fn observe(&mut self,now:u64,s:AdaptiveSample){
         if !self.due(now){return}
+        if self.authority!=RelayAuthority::Fallback{
+            // Preserve the actual counters for STOP, without allowing the
+            // dormant fallback's ratio, history, or recovery trial to learn
+            // from another authority's constrained workload.
+            self.rebaseline(now,s);return
+        }
         let Some(old)=self.sample else{self.rebaseline(now,s);return};
         let elapsed=now.saturating_sub(self.sample_ns);
         if elapsed>3*H3303_EPOCH||s.fec_strength!=old.fec_strength||Self::replicated_off(s)!=Self::replicated_off(old)||s.first_bytes<old.first_bytes||
@@ -516,8 +591,8 @@ impl AdaptiveRelay{
     }
     pub(crate) fn report(&self,carrier:&str,generation:u64){
         let s=self.sample.unwrap_or_default();
-        eprintln!("H3303_WIN_UPLINK_ADAPTIVE_STOP carrier={} generation={} enabled={} quality_first={} quality_retry_bp={} last_active_quality_bp={} quality_active_windows={} quality_high_windows={} quality_good_windows={} max_consecutive_good={} windows={} high_windows={} pressure_windows={} first_bytes={} retx_bytes={} generated_first_bytes={} generated_retx_bytes={} wire_bytes={} pressure_events={} fec_strength={} game_redundant_lanes={} max_retry_bp={} last_retry_bp={} max_first_rate={} initial_rate={} mature_rate={} trigger_mature_rate={} low_valley_protected={} min_cap={} end_cap={} triggers={} reductions={} improved={} unresponsive={} recoveries={} releases={} unused_releases={} rebases={} accepted_payload={} grants={} gated={}",
-            carrier,generation,self.enabled,self.quality_first,self.quality_bp,self.last_active_quality_bp,self.quality_active_windows,self.quality_high_windows,self.quality_good_windows,self.max_consecutive_good,self.windows,self.high_windows,self.pressure_windows,s.first_bytes,s.retx_bytes,s.generated_first_bytes,s.generated_retx_bytes,s.wire_bytes,s.pressure_events,s.fec_strength,s.game_redundant_lanes,self.max_bp,self.last_bp,self.max_first_rate,self.last_initial_rate,self.mature_rate,self.trigger_mature_rate,self.low_valley_protected,self.min_cap,self.rate.unwrap_or(0),self.triggers,self.reductions,self.improved,self.unresponsive,self.recoveries,self.releases,self.unused_releases,self.rebases,self.used,self.grants,self.gated);
+        eprintln!("H3303_WIN_UPLINK_ADAPTIVE_STOP carrier={} generation={} enabled={} quality_first={} quality_retry_bp={} last_active_quality_bp={} quality_active_windows={} quality_high_windows={} quality_good_windows={} max_consecutive_good={} windows={} high_windows={} pressure_windows={} first_bytes={} retx_bytes={} generated_first_bytes={} generated_retx_bytes={} wire_bytes={} pressure_events={} fec_strength={} game_redundant_lanes={} max_retry_bp={} last_retry_bp={} max_first_rate={} initial_rate={} mature_rate={} trigger_mature_rate={} low_valley_protected={} min_cap={} end_cap={} triggers={} reductions={} improved={} unresponsive={} recoveries={} releases={} unused_releases={} rebases={} accepted_payload={} grants={} gated={} peer_selected={} peer_accepted_payload={} peer_grants={} peer_gated={} peer_switches={} peer_releases={} peer_rate_updates={} peer_min_cap={} peer_end_cap={} external_preempted={}",
+            carrier,generation,self.enabled,self.quality_first,self.quality_bp,self.last_active_quality_bp,self.quality_active_windows,self.quality_high_windows,self.quality_good_windows,self.max_consecutive_good,self.windows,self.high_windows,self.pressure_windows,s.first_bytes,s.retx_bytes,s.generated_first_bytes,s.generated_retx_bytes,s.wire_bytes,s.pressure_events,s.fec_strength,s.game_redundant_lanes,self.max_bp,self.last_bp,self.max_first_rate,self.last_initial_rate,self.mature_rate,self.trigger_mature_rate,self.low_valley_protected,self.min_cap,if self.authority==RelayAuthority::Fallback{self.rate.unwrap_or(0)}else{0},self.triggers,self.reductions,self.improved,self.unresponsive,self.recoveries,self.releases,self.unused_releases,self.rebases,self.used,self.grants,self.gated,self.peer_selected(),self.peer_used,self.peer_grants,self.peer_gated,self.peer_switches,self.peer_releases,self.peer_rate_updates,self.peer_min_cap,if self.peer_selected(){self.rate.unwrap_or(0)}else{0},self.authority==RelayAuthority::External);
     }
 }
 #[cfg(test)]
@@ -866,6 +941,103 @@ mod tests{
         q.observe(6*H3303_EPOCH,h3303_sample(10,20,0,0));
         assert_eq!(q.rebases,1);
         assert_eq!(q.mature_reference(6*H3303_EPOCH),None);
+    }
+
+    #[test]
+    fn h3304_single_ledger_peer_replaces_fallback_and_settles_once(){
+        let mut q=AdaptiveRelay::new_with_quality(true,false,0);
+        // Existing C3 fallback actually active after three mature windows.
+        for n in 0..4{q.observe(n*H3303_EPOCH,h3303_sample(n*20_000_000,n*3_000_000,20,0));}
+        assert_eq!(q.rate,Some(15_000_000));
+        let now=3*H3303_EPOCH;
+        let g=q.grant(now).unwrap();assert!(g>=1300);
+        q.settle(Some(g-1000));
+        assert_eq!(q.used,1000);assert_eq!(q.peer_used(),0);
+        let balance=q.balance_fp;
+        // No second debit and no new fallback/peer burst on the same turn.
+        q.select_authority(now,None,Some(20_000_000),false);
+        assert!(q.peer_selected());assert_eq!(q.rate,Some(20_000_000));
+        assert_eq!(q.balance_fp,balance.min(AdaptiveRelay::burst_fp(20_000_000)));
+        assert_eq!(q.used,1000);assert_eq!(q.peer_used(),0);
+        let pg=q.grant(now).unwrap();assert!(pg>=1300);
+        q.settle(Some(pg-1500));
+        q.select_authority(now,None,Some(20_000_000),false);
+        assert_eq!(q.peer_used(),1500);assert_eq!(q.used,1000);
+        assert_eq!(q.peer_switches,1);assert_eq!(q.peer_grants,1);assert_eq!(q.grants,1);
+    }
+    #[test]
+    fn h3304_peer_rate_update_never_mints_second_burst(){
+        let mut q=AdaptiveRelay::new_with_quality(true,false,0);
+        q.select_authority(0,None,Some(1_000_000),false);
+        assert_eq!(q.grant(0),Some(4000));
+        q.select_authority(0,Some(0),Some(2_000_000),false);
+        assert_eq!(q.peer_used(),4000);assert_eq!(q.peer_rate_updates,1);
+        assert_eq!(q.grant(0),Some(0));
+        assert!(q.next_credit_due_ns(0,Some(0)).is_some());
+        q.select_authority(2_000_000,Some(0),Some(1_000_000),false);
+        assert_eq!(q.peer_rate_updates,2);assert_eq!(q.grant(2_000_000),Some(4000));
+        q.settle(Some(4000));assert_eq!(q.peer_used(),4000);
+        assert_eq!(q.used,0);
+    }
+    #[test]
+    fn h3304_expiry_rekey_rebaselines_fallback_without_peer_contamination(){
+        let mut q=AdaptiveRelay::new_with_quality(true,true,0);
+        q.select_authority(0,None,Some(10_000_000),false);
+        let g=q.grant(0).unwrap();
+        q.settle(Some(g-2000));
+        for n in 0..8{
+            q.observe(n*H3303_EPOCH,h3303_sample(n*20_000_000,n*4_000_000,20,0));
+        }
+        assert_eq!(q.triggers,0);assert_eq!(q.quality_active_windows,0);
+        assert_eq!(q.mature_reference(7*H3303_EPOCH),None);
+        let now=8*H3303_EPOCH;
+        // Peer expiry or rekey invalidation is the same authoritative None.
+        q.select_authority(now,None,None,false);
+        assert!(!q.peer_selected());assert_eq!(q.grant(now),None);
+        assert_eq!(q.peer_used(),2000);assert_eq!(q.used,0);
+        assert_eq!(q.peer_releases,1);assert!(q.due(now));
+        for n in 8..12{
+            q.observe(n*H3303_EPOCH,h3303_sample(n*20_000_000,n*4_000_000,20,0));
+            assert_eq!(q.grant(n*H3303_EPOCH),None);
+        }
+        q.observe(12*H3303_EPOCH,h3303_sample(240_000_000,48_000_000,20,0));
+        assert_eq!(q.rate,Some(15_000_000));assert_eq!(q.triggers,1);
+        // A new authenticated logical scope can select a new peer cap
+        // after prior authorization was explicitly invalidated, keeping
+        // cumulative actual peer use for the same owner's next baseline.
+        q.select_authority(13*H3303_EPOCH,None,Some(11_000_000),false);
+        assert!(q.peer_selected());assert_eq!(q.peer_used(),2000);assert_eq!(q.peer_switches,2);
+    }
+    #[test]
+    fn h3304_manual_preempts_both_peer_and_fallback_without_charging_manual(){
+        let mut q=AdaptiveRelay::new_with_quality(true,true,0);
+        q.select_authority(0,None,Some(5_000_000),false);
+        let g=q.grant(0).unwrap();assert!(g>=1300);
+        q.select_authority(0,Some(g-1000),Some(6_000_000),true);
+        assert!(!q.peer_selected());assert_eq!(q.grant(0),None);
+        assert_eq!(q.peer_used(),1000);assert_eq!(q.used,0);
+        for n in 0..8{
+            q.select_authority(n*H3303_EPOCH,Some(0),Some(6_000_000),true);
+            q.observe(n*H3303_EPOCH,h3303_sample(n*20_000_000,n*4_000_000,20,0));
+            assert_eq!(q.grant(n*H3303_EPOCH),None);
+        }
+        assert_eq!(q.triggers,0);assert_eq!(q.used,0);assert_eq!(q.peer_used(),1000);
+        q.select_authority(8*H3303_EPOCH,None,None,false);
+        assert_eq!(q.grant(8*H3303_EPOCH),None);assert!(q.due(8*H3303_EPOCH));
+        q.select_authority(8*H3303_EPOCH,None,Some(7_000_000),false);
+        assert!(q.peer_selected());assert_eq!(q.peer_switches,2);assert_eq!(q.peer_used(),1000);
+    }
+    #[test]
+    fn h3304_peer_selected_with_observe_only_fallback_never_turns_on_c4(){
+        let mut q=AdaptiveRelay::new_with_quality(false,true,0);
+        q.select_authority(0,None,Some(5_000_000),false);
+        let g=q.grant(0).unwrap();q.settle(Some(g-500));
+        q.select_authority(0,None,None,false);
+        for n in 0..12{
+            q.observe(n*H3303_EPOCH,h3303_sample(n*20_000_000,n*4_000_000,20,0));
+            assert_eq!(q.grant(n*H3303_EPOCH),None);
+        }
+        assert_eq!(q.used,0);assert_eq!(q.peer_used(),500);assert_eq!(q.triggers,0);
     }
     #[test]
     fn relay_forecast_gate_and_exact_payload_settle(){

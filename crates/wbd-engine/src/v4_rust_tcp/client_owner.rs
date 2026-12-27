@@ -8,6 +8,16 @@ use super::{flow::{ClientFlow,ClientOutput,UplinkSample},ipv4::{self,Packet,Tupl
 pub(super) struct TcpWireCount{ack_only:u64,data:u64,data_bytes:u64,psh_data:u64,
     lt256:u64,lt1024:u64,ge1024:u64,control:u64}
 impl TcpWireCount{
+    // Actual parser-valid owner work, not unique TCP progress or origin
+    // socket delivery. The receiver feedback sampler reads these existing
+    // cumulative counters only at an already-completed logical owner turn.
+    #[cfg(all(any(target_os="linux",target_os="android"),any(feature="m0_v4_embedded_go",test)))]
+    pub(super) fn h3304_middle_work(&self)->Option<crate::v4_ingress_fair::peer_service::MiddleWorkSnapshot>{
+        Some(crate::v4_ingress_fair::peer_service::MiddleWorkSnapshot{
+            packets:self.data.checked_add(self.ack_only)?.checked_add(self.control)?,
+            data_packets:self.data,data_bytes:self.data_bytes,
+        })
+    }
     pub(super) fn add(&mut self,fl:u8,n:usize){
         if n!=0{
             self.data+=1;self.data_bytes+=n as u64;
@@ -592,4 +602,16 @@ mod tests{
         assert_eq!(owner.flows.len(),1);
         assert!(owner.next_deadline().is_some());
     }
+}
+
+#[cfg(all(test,any(target_os="linux",target_os="android")))]
+#[test]
+fn h3304_tcp_wire_work_counts_actual_data_not_ack_or_unique_claim(){
+    let mut stats=TcpWireCount::default();
+    stats.add(flags::ACK,100);
+    stats.add(flags::ACK,0);
+    stats.add(flags::SYN,0);
+    stats.add(flags::ACK,100); // repeated DATA is still real owner work
+    let got=stats.h3304_middle_work().unwrap();
+    assert_eq!((got.packets,got.data_packets,got.data_bytes),(4,2,200));
 }

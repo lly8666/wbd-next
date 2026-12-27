@@ -14,6 +14,10 @@ mod h3154_worker;
 mod v4_fixed_stream;
 /// Shared event-driven authenticated Health/dead/FIN/idle clock for both native owners.
 mod v4_native_health;
+mod v4_peer_pressure_wire;
+mod v4_peer_pressure_link;
+#[cfg(any(feature="m0_v4_embedded_go",test))]
+mod v4_peer_service_controller;
 /// M0 one-owner adapter around frozen M1 GameTx/Rx with per-lane AEAD/PN.
 /// Not a public Go product grant until real lanes are bound.
 mod v4_game_lane;

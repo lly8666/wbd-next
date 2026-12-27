@@ -1,0 +1,53 @@
+{
+  "schema_version": 1,
+  "id": "normal-authenticated-peer-service-n1",
+  "name": "Normal authenticated peer service feedback N1 (H3304)",
+  "summary": "Explicit negotiated Health-extension capability and real logical Middle receiver pressure sampled independently of the original Health timer, one sender new-DATA ledger prioritized by actual fresh peer service report; old peer fallback, Normal only.",
+  "owner": "M0",
+  "stage": "experimental",
+  "development_branch": "experiment/m0-h3303-win-uplink-adaptive",
+  "available_on": [
+    "experiment/m0-h3303-win-uplink-adaptive"
+  ],
+  "defaults": {
+    "WBD_H3304_PEER_SERVICE": "unset/0 OFF; explicit1 on both supported Normal peers negotiates, otherwise original behavior."
+  },
+  "usage": {
+    "cli": "Opt-in both supported Normal Windows client and Normal Linux server with WBD_H3304_PEER_SERVICE=1. Existing manual controls retain priority.",
+    "config": "Experimental env only.",
+    "gui": "No new GUI control."
+  },
+  "code_refs": [
+    "crates/wbd-engine/src/v4_peer_pressure_wire.rs",
+    "crates/wbd-engine/src/v4_peer_pressure_link.rs",
+    "crates/wbd-engine/src/v4_peer_service.rs",
+    "crates/wbd-engine/src/v4_peer_service_controller.rs",
+    "crates/wbd-engine/src/v4_ingress_fair.rs",
+    "crates/wbd-engine/src/v4_native_health.rs",
+    "crates/wbd-engine/src/v4_owner_crypto.rs",
+    "crates/wbd-engine/src/v4_embedded_go.rs",
+    "crates/wbd-engine/src/v4_windows_owner.rs",
+    "crates/wbd-engine/src/v4_windows_native_runtime.rs",
+    "crates/wbd-engine/src/v4_windows_rust_tcp.rs",
+    "crates/wbd-engine/src/v4_uplink_wire_budget.rs"
+  ],
+  "doc_refs": [
+    "docs/devlog/M0/H3304-N1-NORMAL-PEER-SERVICE-FEEDBACK-PLAN.md",
+    "docs/devlog/M0/H3304-PEER-CONSUMPTION-ARCHITECTURE.md",
+    "docs/devlog/M0/H3304-R2-WINDOWS-NATIVE-TURN32-RESULT.md"
+  ],
+  "limitations": [
+    "N1 only Normal UP; Game/Android/other clients not connected.",
+    "Control uses already authenticated Health envelope, independent due, bounded compatibility handshake. No packet-level new feedback and source-stage FEC gap not directly reported in N1.",
+    "Initial unit/actual integration still pending, not a performance or compatibility promotion."
+  ],
+  "verification": [
+    {
+      "platform": "Linux server / Windows client",
+      "scope": "First integrated N1 native build and actual negotiation/pressure feedback pending",
+      "status": "IMPLEMENTED_NOT_TESTED",
+      "source_sha": null,
+      "evidence": "docs/devlog/M0/H3304-N1-NORMAL-PEER-SERVICE-FEEDBACK-PLAN.md"
+    }
+  ]
+}

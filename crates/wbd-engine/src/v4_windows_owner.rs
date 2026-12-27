@@ -104,6 +104,10 @@ struct WindowsOriginalM2 {
     // At most one immutable original-M1 kind1 draft is awaiting real NPF send.
     feedback:RxFeedbackState,
     feedback_pending:Option<(Option<FeedbackDraft>,u64,bool)>,
+    // Explicit N1 Normal client only; one negotiated session, one pending
+    // suffix receipt, carried by the original authenticated Health draft.
+    peer_pressure:Option<crate::v4_peer_pressure_link::PeerPressureLink>,
+    peer_pressure_pending:Option<crate::v4_peer_pressure_link::PreparedPressure>,
     // Only four sender-announced Auto windows: no per-record report queue.
     quality_receive:ReceiveWindows,
     quality_due:VecDeque<(WindowKey,u64)>,
@@ -392,7 +396,7 @@ fn m2_arm_entry(e:&mut Entry,epoch:[u8;16],luid:u64,ifindex:u32)->Result<(),i32>
         reverse_authenticated_receipts:0,repair_polls:0,
         repair_preflight_stale:0,repair_quota_rejected:0,
         repair_retry_after_ns:None,repair_burst_deferred:0,
-        feedback,feedback_pending:None,
+        feedback,feedback_pending:None,peer_pressure:None,peer_pressure_pending:None,
         quality_receive,quality_due:VecDeque::with_capacity(4),
         quality_awaiting:None,
         quality_sender:None,quality_history,quality_close_waiting:None,
@@ -520,11 +524,25 @@ fn m2_next_feedback_entry(e:&mut Entry,epoch:[u8;16],luid:u64,
         // modes temporarily retain their existing unmodified repair path.
         let draft:Option<FeedbackDraft>=None;
         let health_due=m.health.tx_due(now.0);
-        if !retire&&draft.is_none()&&!health_due&&quality.is_none()&&signal.is_none(){
+        let negotiation_due=m.peer_pressure.as_ref().is_some_and(|link|
+            link.negotiation_due(u64::from(e.generation),now.0));
+        if !retire&&draft.is_none()&&!health_due&&quality.is_none()&&signal.is_none()&&!negotiation_due{
             return Ok(None)
         }
         (draft,health_due,quality,signal,retire)
     };
+    // First HELLO uses an ordinary due Health. A matched authenticated
+    // response may request one independent control opportunity; retain
+    // retire/Auto signal/quality precedence and do not reset Health on it.
+    let scope_gen=u64::from(e.generation);
+    let mut pressure=if !retire&&signal.is_none()&&quality.is_none(){
+        e.m2.as_mut().and_then(|m|m.peer_pressure.as_mut()).and_then(|link|{
+            if health_due{link.next_health_suffix(scope_gen,now.0)}
+            else{link.prepare_negotiation_response(scope_gen,now.0)}
+        })
+    }else{None};
+    if !retire&&!health_due&&quality.is_none()&&signal.is_none()&&pressure.is_none(){return Ok(None)}
+    let mut pressure_encoded=false;
     let prepared=(||->Result<(usize,u32,u64),i32>{
         // PLAN027: only sparse Quality or authenticated Health controls.
         // Fixed/off must never send per-record bitmap Receipts.
@@ -544,12 +562,20 @@ fn m2_next_feedback_entry(e:&mut Entry,epoch:[u8;16],luid:u64,
             crate::v4_native_health::encode_authenticated_low_rate_quality_live(
                 m.health.local_idle_ns(now.0),report,budget.record_payload_mtu
             ).map_err(|_|INVALID)?
-        }else if health_due{
+        }else if health_due||pressure.is_some(){
             let m=e.m2.as_ref().ok_or(BAD_STAGE)?;
-            crate::v4_native_health::encode_authenticated_health_live(
-                m.health.local_idle_ns(now.0),None,None,
-                budget.record_payload_mtu
-            ).map_err(|_|INVALID)?
+            let idle=m.health.local_idle_ns(now.0);
+            // Optional negotiation may not consume space required by the
+            // original Health. On any encoding failure, send it unchanged.
+            let with_pressure=pressure.as_ref().and_then(|pending|{
+                crate::v4_native_health::encode_authenticated_health_with_suffix_live(
+                    idle,None,None,budget.record_payload_mtu,Some(pending.suffix())).ok()
+            });
+            if let Some(body)=with_pressure{pressure_encoded=true;body}else{
+                if !health_due{return Err(FULL)} // optional response did not fit; no extra Health
+                crate::v4_native_health::encode_authenticated_health_live(
+                    idle,None,None,budget.record_payload_mtu).map_err(|_|INVALID)?
+            }
         }else{
             return Err(BAD_STAGE) // no Receipt-only control fallback
         };
@@ -590,8 +616,14 @@ fn m2_next_feedback_entry(e:&mut Entry,epoch:[u8;16],luid:u64,
         read
     })();
     let m=e.m2.as_mut().ok_or(BAD_STAGE)?;
+    if !pressure_encoded||prepared.is_err(){
+        if let (Some(link),Some(pending))=(m.peer_pressure.as_mut(),pressure.take()){
+            let _=link.on_send_result(scope_gen,pending,false,now.0);
+        }
+    }
     match prepared{
         Ok((n,seq,pn))=>{
+            m.peer_pressure_pending=pressure;
             if retire{m.retire_notice_inflight=true;m.retire_notice_due=false;}
             m.quality_awaiting=quality.map(|(key,_)|key);
             m.quality_signal_awaiting=signal;
@@ -629,6 +661,9 @@ fn m2_finish_feedback_entry(e:&mut Entry,epoch:[u8;16],luid:u64,
     if *expected!=pn{return Err(INVALID)}
     let (draft,_,has_health)=m.feedback_pending.take().ok_or(BAD_STAGE)?;
     let now=m2_clock();
+    if let (Some(link),Some(pending))=(m.peer_pressure.as_mut(),m.peer_pressure_pending.take()){
+        let _=link.on_send_result(u64::from(e.generation),pending,npcap_sent==1,now.0);
+    }
     if m.retire_notice_inflight{
         m.retire_notice_inflight=false;
         m.retire_notice_attempts=m.retire_notice_attempts.saturating_add(1);
@@ -941,6 +976,14 @@ fn m2_authenticated_kind1_entry(e:&mut Entry,reverse_pn:u64,
                 first:RecordPn(signal.first),last:RecordPn(signal.last)};
             if m.quality_due.len()==4{m.quality_due.pop_front();}
             m.quality_due.push_back((key,now.0.saturating_add(3_000_000_000)));
+        }
+    }
+    // The original authenticated current Entry/replay gate has already
+    // passed. An unknown/old/retiring scope cannot publish peer service.
+    // The single latest report stays in the existing Entry owner lock.
+    if !control.peer_retire&&control.peer_idle_ns.is_some(){
+        if let (Some(link),Some(suffix))=(m.peer_pressure.as_mut(),control.peer_pressure_suffix.as_ref()){
+            let _=link.observe_suffix(u64::from(e.generation),suffix,now.0);
         }
     }
     // Actual replay-unique authenticated control passed the existing
@@ -1267,6 +1310,7 @@ fn stop(r:&mut Registry,h:u64)->i32{
     if e.device.is_some_and(|d|!d.quiesced){return STOP_INCOMPLETE}
     e.phase=PH_STOPPING;
     if let Some(m)=e.m2.take(){
+        if let Some(link)=m.peer_pressure.as_ref(){link.report_stop("client","normal",u64::from(e.generation));}
         eprintln!("H3285_HEALTH_RX_STOP carrier=normal generation={} received={} quality_received={} retire_received={} source=authenticated_unique_control",
             e.generation,m.health_rx_count,m.health_quality_rx_count,m.health_retire_rx_count);
         // One sparse joined Stop receipt exposes causal M2 state. No
@@ -3407,6 +3451,38 @@ mod tests {
         assert_eq!(release(&mut r,h),OK);
     }
 
+    #[test]
+    fn h3304_windows_health_suffix_real_driver_receipt_fence(){
+        let mut r=Registry{generation:3304,entries:BTreeMap::new(),game_groups:BTreeMap::new()};
+        let h=allocate(&mut r,&cold(false),&cmd(),false).unwrap();
+        let ep=[2u8;16];
+        assert_eq!(commit(&mut r,h,0,0,500),OK);
+        assert_eq!(bind_wintun(&mut r,h,ep,91,19),OK);
+        assert!(set_path_mtu(&mut r,h,ep,91,19,1400).is_ok());
+        {
+            let mut e=r.entries[&h].lock().unwrap();
+            m2_arm_entry(&mut e,ep,91,19).unwrap();
+            let generation=u64::from(e.generation);
+            let m=e.m2.as_mut().unwrap();
+            m.peer_pressure=crate::v4_peer_pressure_link::PeerPressureLink::new(generation,[17;16]);
+            assert!(m.peer_pressure.is_some());
+            m.health.arm_client_cold_ready(m2_clock().0);
+            let mut buf=[0u8;2048];
+            let (n,_,pn)=m2_next_feedback_entry(&mut e,ep,91,19,&mut buf).unwrap().unwrap();
+            assert!(n>51);
+            assert!(e.m2.as_ref().unwrap().peer_pressure_pending.is_some());
+            assert_eq!(m2_finish_feedback_entry(&mut e,ep,91,19,pn.wrapping_add(1),1),Err(INVALID));
+            assert!(e.m2.as_ref().unwrap().peer_pressure_pending.is_some());
+            assert_eq!(m2_finish_feedback_entry(&mut e,ep,91,19,pn,0),Ok(()));
+            let m=e.m2.as_ref().unwrap();
+            assert!(m.peer_pressure_pending.is_none());
+            assert!(!m.peer_pressure.as_ref().unwrap().active(generation));
+            assert!(m.peer_pressure.as_ref().unwrap().latest_report(generation).is_none());
+        }
+        assert_eq!(quiesce_wintun(&mut r,h,ep,91,19),OK);
+        assert_eq!(stop(&mut r,h),OK);
+        assert_eq!(release(&mut r,h),OK);
+    }
     #[test]
     fn plan027_windows_receives_only_authenticated_old_generation_retire(){
         let mut r=Registry{generation:1991,entries:BTreeMap::new(),game_groups:BTreeMap::new()};
