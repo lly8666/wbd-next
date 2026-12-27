@@ -324,7 +324,7 @@ struct WinAdaptive {
 impl WinAdaptive{
     fn new(enabled:bool,now:u64,carrier:&'static str)->Self{
         Self{relay:AdaptiveRelay::new(enabled,now),carrier,
-            sample:AdaptiveSample{first_bytes:0,retx_bytes:0,wire_bytes:0,pressure_events:0,fec_strength:0},
+            sample:AdaptiveSample{first_bytes:0,retx_bytes:0,wire_bytes:0,pressure_events:0,fec_strength:0,game_redundant_lanes:0},
             generated_first:0,generated_retx:0,noncopy_data:0,wire_retired:0,wire_active:0,grade_known:false}
     }
     // This is generated Middle DATA only, not ACK/control or raw packet
@@ -460,6 +460,10 @@ impl NormalTcp{
     }
     pub(crate) fn h3303_grade(&mut self,strength:u8){
         if let Some(a)=self.adaptive.as_mut(){a.sample.fec_strength=strength;a.grade_known=true;}
+    }
+    // Local native-send eligibility sampled by Game TX, not a peer receipt.
+    pub(crate) fn h3303_game_lanes(&mut self,lanes:u8){
+        if let Some(a)=self.adaptive.as_mut(){a.sample.game_redundant_lanes=lanes;}
     }
     pub(crate) fn h3303_wire(&mut self,bytes:u64){if let Some(a)=self.adaptive.as_mut(){a.wire(bytes);}}
     pub(crate) fn h3303_wire_rotate(&mut self,bytes:u64){if let Some(a)=self.adaptive.as_mut(){a.rotate_wire(bytes);a.grade_known=false;}}
@@ -741,7 +745,7 @@ impl Drop for NormalTcp{
         self.h3274_disable();
         if let Some(a)=self.adaptive.as_mut(){
             a.relay.settle(self.owner.uplink_relay_credit());a.relay.finish(a.sample);a.relay.report(a.carrier,self.generation);
-            eprintln!("H3303_WIN_UPLINK_RECEIPTS carrier={} role=client generation={} generated_first_bytes={} generated_retx_bytes={} actual_first_bytes={} actual_retx_bytes={} data_noncopy={} wire_bytes={} pressure_events={} fec_strength={}",a.carrier,self.generation,a.generated_first,a.generated_retx,a.sample.first_bytes,a.sample.retx_bytes,a.noncopy_data,a.sample.wire_bytes,a.sample.pressure_events,a.sample.fec_strength);
+            eprintln!("H3303_WIN_UPLINK_RECEIPTS carrier={} role=client generation={} generated_first_bytes={} generated_retx_bytes={} actual_first_bytes={} actual_retx_bytes={} data_noncopy={} wire_bytes={} pressure_events={} fec_strength={} game_redundant_lanes={}",a.carrier,self.generation,a.generated_first,a.generated_retx,a.sample.first_bytes,a.sample.retx_bytes,a.noncopy_data,a.sample.wire_bytes,a.sample.pressure_events,a.sample.fec_strength,a.sample.game_redundant_lanes);
         }
         let q=self.inbox.lock().unwrap();
         if let Some(a)=self.rx_overlap.as_ref(){
@@ -1001,6 +1005,7 @@ mod tests{
         assert_eq!((h3303_fec_strength(None),h3303_fec_strength(Some(0)),h3303_fec_strength(Some(6))),(0,2,20));
         let (mut owner,_)=NormalTcp::new(1389,1).unwrap();
         owner.h3303_start(false,0,None);
+        assert_eq!(owner.adaptive.as_ref().unwrap().sample.game_redundant_lanes,0);
         owner.finish_pressure_turn(false,true);
         owner.finish_pressure_turn(true,false);
         assert_eq!(owner.adaptive.as_ref().unwrap().sample.pressure_events,0);

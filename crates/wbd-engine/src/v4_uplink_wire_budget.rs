@@ -183,6 +183,8 @@ pub(crate) struct AdaptiveSample{
     pub(crate) pressure_events:u64,
     /// Actual repair symbols per 16 source symbols, 0 for Off.
     pub(crate) fec_strength:u8,
+    /// Actual currently eligible Game replicas; Normal is always zero.
+    pub(crate) game_redundant_lanes:u8,
 }
 const H3303_EPOCH:u64=1_000_000_000;
 const H3303_FEEDBACK:u64=3*H3303_EPOCH;
@@ -312,18 +314,24 @@ impl AdaptiveRelay{
     fn percent(n:u64,d:u64)->u32{
         u32::try_from(u128::from(n)*10_000/u128::from(d.max(1))).unwrap_or(u32::MAX)
     }
-    fn thresholds(fec:u8)->(u32,u32,bool){
+    fn replicated_off(s:AdaptiveSample)->bool{s.fec_strength==0&&s.game_redundant_lanes>=2}
+    fn thresholds(fec:u8,replicated_off:bool)->(u32,u32,bool){
         // Fixed high grade should repair almost all independent losses;
         // Off/weak FEC must show real local pressure as independent evidence.
         if fec>=16{(500,250,false)}
         else if fec>=8{(900,450,true)}
+        // Game Off already replicates each logical source over several real
+        // lanes. A large residual logical retry is therefore useful evidence
+        // even when local TX credit never reports pressure. Keep all Normal
+        // Off and single-lane/weak-FEC conditions unchanged.
+        else if replicated_off{(1200,600,false)}
         else{(2000,1000,true)}
     }
     pub(crate) fn observe(&mut self,now:u64,s:AdaptiveSample){
         if !self.due(now){return}
         let Some(old)=self.sample else{self.rebaseline(now,s);return};
         let elapsed=now.saturating_sub(self.sample_ns);
-        if elapsed>3*H3303_EPOCH||s.fec_strength!=old.fec_strength||s.first_bytes<old.first_bytes||
+        if elapsed>3*H3303_EPOCH||s.fec_strength!=old.fec_strength||Self::replicated_off(s)!=Self::replicated_off(old)||s.first_bytes<old.first_bytes||
             s.retx_bytes<old.retx_bytes||s.wire_bytes<old.wire_bytes||s.pressure_events<old.pressure_events{
             self.rebases=self.rebases.saturating_add(1);self.release(now,false);self.clear_history();self.rebaseline(now,s);return
         }
@@ -337,7 +345,7 @@ impl AdaptiveRelay{
         self.pressure_windows=self.pressure_windows.saturating_add(u64::from(pressure));
         self.max_first_rate=self.max_first_rate.max(rate);
         if rate>=H3303_MIN_RATE{self.max_bp=self.max_bp.max(bp);self.last_bp=bp;}
-        let (bad,good,need_pressure)=Self::thresholds(s.fec_strength);
+        let (bad,good,need_pressure)=Self::thresholds(s.fec_strength,Self::replicated_off(s));
         let active=rate>=H3303_MIN_RATE;
         let high=active&&bp>=bad&&(!need_pressure||pressure);
         self.high_windows=self.high_windows.saturating_add(u64::from(high));
@@ -442,8 +450,8 @@ impl AdaptiveRelay{
     }
     pub(crate) fn report(&self,carrier:&str,generation:u64){
         let s=self.sample.unwrap_or_default();
-        eprintln!("H3303_WIN_UPLINK_ADAPTIVE_STOP carrier={} generation={} enabled={} windows={} high_windows={} pressure_windows={} first_bytes={} retx_bytes={} wire_bytes={} pressure_events={} fec_strength={} max_retry_bp={} last_retry_bp={} max_first_rate={} initial_rate={} mature_rate={} trigger_mature_rate={} low_valley_protected={} min_cap={} end_cap={} triggers={} reductions={} improved={} unresponsive={} recoveries={} releases={} unused_releases={} rebases={} accepted_payload={} grants={} gated={}",
-            carrier,generation,self.enabled,self.windows,self.high_windows,self.pressure_windows,s.first_bytes,s.retx_bytes,s.wire_bytes,s.pressure_events,s.fec_strength,self.max_bp,self.last_bp,self.max_first_rate,self.last_initial_rate,self.mature_rate,self.trigger_mature_rate,self.low_valley_protected,self.min_cap,self.rate.unwrap_or(0),self.triggers,self.reductions,self.improved,self.unresponsive,self.recoveries,self.releases,self.unused_releases,self.rebases,self.used,self.grants,self.gated);
+        eprintln!("H3303_WIN_UPLINK_ADAPTIVE_STOP carrier={} generation={} enabled={} windows={} high_windows={} pressure_windows={} first_bytes={} retx_bytes={} wire_bytes={} pressure_events={} fec_strength={} game_redundant_lanes={} max_retry_bp={} last_retry_bp={} max_first_rate={} initial_rate={} mature_rate={} trigger_mature_rate={} low_valley_protected={} min_cap={} end_cap={} triggers={} reductions={} improved={} unresponsive={} recoveries={} releases={} unused_releases={} rebases={} accepted_payload={} grants={} gated={}",
+            carrier,generation,self.enabled,self.windows,self.high_windows,self.pressure_windows,s.first_bytes,s.retx_bytes,s.wire_bytes,s.pressure_events,s.fec_strength,s.game_redundant_lanes,self.max_bp,self.last_bp,self.max_first_rate,self.last_initial_rate,self.mature_rate,self.trigger_mature_rate,self.low_valley_protected,self.min_cap,self.rate.unwrap_or(0),self.triggers,self.reductions,self.improved,self.unresponsive,self.recoveries,self.releases,self.unused_releases,self.rebases,self.used,self.grants,self.gated);
     }
 }
 #[cfg(test)]
@@ -452,7 +460,7 @@ mod tests{
     use std::ffi::OsStr;
 
     fn h3303_sample(first:u64,retx:u64,fec:u8,pressure:u64)->AdaptiveSample{
-        AdaptiveSample{first_bytes:first,retx_bytes:retx,wire_bytes:0,pressure_events:pressure,fec_strength:fec}
+        AdaptiveSample{first_bytes:first,retx_bytes:retx,wire_bytes:0,pressure_events:pressure,fec_strength:fec,game_redundant_lanes:0}
     }
     #[test]
     fn h3303_choice_explicit_observe_or_enable(){
@@ -477,6 +485,48 @@ mod tests{
         for n in 0..7{q.observe(n*H3303_EPOCH,h3303_sample(n*20_000_000,n*6_000_000,0,0));assert_eq!(q.grant(n*H3303_EPOCH),None)}
         for n in 7..9{q.observe(n*H3303_EPOCH,h3303_sample(n*20_000_000,n*6_000_000,0,n*10));}
         assert_eq!(q.triggers,1);
+    }
+    fn h3303_game_off_sample(first:u64,retry:u64,lanes:u8)->AdaptiveSample{
+        AdaptiveSample{game_redundant_lanes:lanes,..h3303_sample(first,retry,0,0)}
+    }
+    #[test]
+    fn h3303_game_off_replicas_trigger_without_local_pressure(){
+        for lanes in [0,1,2,4]{
+            let mut q=AdaptiveRelay::new(true,0);
+            for n in 0..4{q.observe(n*H3303_EPOCH,h3303_game_off_sample(n*20_000_000,n*3_000_000,lanes));}
+            assert_eq!(q.rate,if lanes>=2{Some(17_000_000)}else{None});
+            assert_eq!(q.triggers,u64::from(lanes>=2));
+            assert_eq!(q.pressure_windows,0);
+        }
+    }
+    #[test]
+    fn h3303_game_off_nonresponse_releases_and_lane_threshold_rebases(){
+        let mut q=AdaptiveRelay::new(true,0);
+        for n in 0..4{q.observe(n*H3303_EPOCH,h3303_game_off_sample(n*20_000_000,n*3_000_000,2));}
+        assert_eq!(q.rate,Some(17_000_000));
+        for n in 4..7{
+            // Increasing active lane count above two must not reset the
+            // trial. Even if all credit was used, Game Off is allowed no
+            // additional strong-FEC nonlinear exploratory cut.
+            q.used+=17_000_000;
+            q.observe(n*H3303_EPOCH,h3303_game_off_sample(60_000_000+(n-3)*17_000_000,
+                9_000_000+(n-3)*2_550_000,4));
+        }
+        assert_eq!(q.rebases,0);
+        assert_eq!(q.unresponsive,1);
+        assert_eq!(q.reductions,0);
+        assert_eq!(q.grant(6*H3303_EPOCH),None);
+        assert_eq!(q.until,26*H3303_EPOCH);
+        let mut q=AdaptiveRelay::new(true,0);
+        for n in 0..4{q.observe(n*H3303_EPOCH,h3303_game_off_sample(n*20_000_000,n*3_000_000,3));}
+        q.observe(4*H3303_EPOCH,h3303_game_off_sample(77_000_000,11_550_000,2));
+        assert_eq!(q.rebases,0);
+        assert_eq!(q.rate,Some(17_000_000));
+        q.observe(5*H3303_EPOCH,h3303_game_off_sample(94_000_000,14_100_000,1));
+        assert_eq!(q.rebases,1);assert_eq!(q.grant(5*H3303_EPOCH),None);
+        assert_eq!(q.mature_reference(5*H3303_EPOCH),None);
+        for n in 6..10{q.observe(n*H3303_EPOCH,h3303_game_off_sample(94_000_000+(n-5)*20_000_000,14_100_000+(n-5)*3_000_000,1));}
+        assert_eq!(q.rate,None);
     }
     #[test]
     fn h3303_unresponsive_trial_releases_with_cooldown(){

@@ -708,6 +708,12 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
         }
         let mut did_work=direct_progress||rx_work;
         let Some(return_queue)=direct_return.as_ref()else{return BAD_STAGE};
+        if tcp.h3303_sample_due(adaptive_now){
+            // The original TX owner owns this <=4-slot driver eligibility
+            // bitmap; no RX lock or presentation ACK is involved. Retired
+            // local carriers are excluded, promoted carriers rejoin it.
+            tcp.h3303_game_lanes(h3303_game_tx_lanes(&active));
+        }
         tcp.h3303_refresh(adaptive_now);
         match tcp.pump(return_queue,&direct_wake){
             Ok(v)=>did_work|=v,Err(e)=>return e,
@@ -1326,6 +1332,9 @@ fn deliver_game_frames(group:&Arc<Mutex<game::WinGameGroup>>,tun:&mut WintunTx,
 }
 // Per-capture retirement never substitutes a shared Wintun or owner Stop.
 // A real last-lane loss is terminal. No timers or replacement threads.
+fn h3303_game_tx_lanes(active:&[bool])->u8{
+    active.iter().filter(|&&ok|ok).count().min(4) as u8
+}
 fn retire_game_tx_lane(active:&mut [bool],lane:usize)->bool{
     if let Some(slot)=active.get_mut(lane){*slot=false}
     active.iter().any(|&ok|ok)
@@ -2463,9 +2472,13 @@ mod tests{
         let mut active=[true,true,true,true];
         assert!(retire_game_tx_lane(&mut active,0));
         assert_eq!(active,[false,true,true,true]);
+        assert_eq!(h3303_game_tx_lanes(&active),3);
         assert!(retire_game_tx_lane(&mut active,2));
+        assert_eq!(h3303_game_tx_lanes(&active),2);
         assert!(retire_game_tx_lane(&mut active,1));
+        assert_eq!(h3303_game_tx_lanes(&active),1);
         assert!(!retire_game_tx_lane(&mut active,3));
+        assert_eq!(h3303_game_tx_lanes(&active),0);
     }
     #[test]
     fn one_npf_capture_failure_keeps_other_game_lanes_and_stop_wait_live(){
