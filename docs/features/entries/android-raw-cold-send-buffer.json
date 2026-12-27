@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "android-raw-cold-send-buffer",
   "name": "Android native RAW cold socket capacity (H3305C)",
-  "summary": "One existing SO_SNDBUF request at cold actual Android client RAW open, true kernel effective clamp; all shared Normal/Game scope under explicit test, no new feedback controller.",
+  "summary": "C-only Android RAW cold capacity directly improved Normal uplink and copied records, but substantial downlink/Game throughput tradeoffs prevent unconditional default; retain optional scoped candidate.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-h3303-win-uplink-adaptive",
@@ -26,20 +26,22 @@
   "doc_refs": [
     "docs/devlog/M0/H3305C-ANDROID-COLD-RAW-CAPACITY-CANDIDATE.md",
     "docs/devlog/M0/H3305B-RAW-UPLINK-INITIAL-DECISION.md",
-    "docs/devlog/M0/H3305B-ANDROID-UPLINK-ACTUAL-RESULT.md"
+    "docs/devlog/M0/H3305B-ANDROID-UPLINK-ACTUAL-RESULT.md",
+    "docs/devlog/M0/H3305C-ANDROID-RAW-COLD-CAPACITY-ACTUAL-RESULT.md",
+    "docs/devlog/M0/H3305C-RAW-COLD-CAPACITY-DECISION.md"
   ],
   "limitations": [
     "Android emulator test only; actual device capacity/kernel clamps differ.",
     "A1+B not integrated; C-only does not claim exact queue or physical credit.",
-    "One prior A1+C paired result promising; direct central C-only actual qualification pending."
+    "Actual direct Normal UP retry18.26→.424%, source notsent8143→9, throughput+173.6%. Positive-short sampled48→1 but immediate socket pressure readback absent and no definite EAGAIN; don't assert exact cause. Other three mode/direction pairs adverse throughput; do not select unconditional cold default."
   ],
   "verification": [
     {
       "platform": "Android API36 x64 AVD",
-      "scope": "Normal Fixed6 GE20 UP/DOWN and representative Game2 Off/Game4 Fixed6 UP direct C-only paired validation pending",
-      "status": "NOT_RUN",
-      "source_sha": null,
-      "evidence": "docs/devlog/M0/H3305C-ANDROID-COLD-RAW-CAPACITY-CANDIDATE.md"
+      "scope": "Exact f01b... four independent direct C-only pairs, eight TCP exact hash/EOF/owned Stop; actual kernel229376→524288 every observed lane; Normal UP quality/speed improved, Normal DOWN/Game2/4 throughput tradeoff",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "f01b598d954f790d656aa63d130fc63149d0b555",
+      "evidence": "docs/devlog/M0/H3305C-ANDROID-RAW-COLD-CAPACITY-ACTUAL-RESULT.md"
     }
   ],
   "promotion": null
