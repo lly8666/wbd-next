@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "raw-socket-send-opportunity",
   "name": "RAW socket bounded send opportunity (H3305)",
-  "summary": "H3305 audited optional Normal RAW actual sendmmsg prefix/readiness opportunity and unchanged H3285 recovery, real due control and FEC use restricted grant, candidate default off; no fixed bandwidth or descriptor-credit fiction.",
+  "summary": "H3305 optional actual RAW opportunity tested. Android UP fewer noncopies/retries, but severe single confirmed stall backlog tail; DOWN large throughput tradeoff. Linux healthy true RAW no pressure. Candidate remains OFF.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-h3303-win-uplink-adaptive",
@@ -22,20 +22,38 @@
     "crates/wbd-engine/src/v4_embedded_go.rs"
   ],
   "doc_refs": [
-    "docs/devlog/M0/H3305-RAW-SEND-OPPORTUNITY-CANDIDATE.md"
+    "docs/devlog/M0/H3305-RAW-SEND-OPPORTUNITY-CANDIDATE.md",
+    "docs/devlog/M0/H3305-LINUX-RAW-CREDIT-ACTUAL-RESULT.md",
+    "docs/devlog/M0/H3305-ANDROID-RAW-CREDIT-ACTUAL-RESULT.md",
+    "docs/devlog/M0/H3305-RAW-CREDIT-INITIAL-DECISION.md"
   ],
   "limitations": [
     "Not exact descriptor credit or physical completion; Android emulator is not physical device.",
     "No new default, Game not yet qualified.",
-    "Independent audit fixed one-slot P2 repair/actual full-turn utilization before any business. Explicit nonpipeline due repair retains original bounded 4-row quantum; default P2 uses real grant."
+    "Independent audit fixed one-slot P2 repair/actual full-turn utilization before any business. Explicit nonpipeline due repair retains original bounded 4-row quantum; default P2 uses real grant.",
+    "Android UP actual one same-scope 229KiB hard stall per arm; H3305 candidate transferred loss to admission queue backlog (peak1048 of1056) and long tail. Down actual pressure only ~0.19% turns, no causal blanket inference. Linux RAW no pressure."
   ],
   "verification": [
     {
-      "platform": "Linux x64/ARM64 and Android",
-      "scope": "Audited candidate exact source a33c80f0; native two-ISA build and same-source real directional business A/B pending; initial e14d3ffd build only, no business.",
-      "status": "NOT_RUN",
+      "platform": "Linux native x64/ARM64 and Android x64/ARM64",
+      "scope": "Exact H3305 source native production builds plus 6 platform/2 engine new tests, existing health/pair regression",
+      "status": "FUNCTIONAL_PASS",
       "source_sha": "a33c80f0b4b58161bdd3e553d240437fe1a91d72",
-      "evidence": "docs/devlog/M0/H3305-RAW-SEND-OPPORTUNITY-CANDIDATE.md"
+      "evidence": "docs/devlog/M0/H3305-LINUX-RAW-CREDIT-ACTUAL-RESULT.md"
+    },
+    {
+      "platform": "Linux ARM64 true RAW client and L4 reference",
+      "scope": "Six exact single-direction GE20 Fixed6 business arms; no real local RAW capacity limit activated",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "a33c80f0b4b58161bdd3e553d240437fe1a91d72",
+      "evidence": "docs/devlog/M0/H3305-LINUX-RAW-CREDIT-ACTUAL-RESULT.md"
+    },
+    {
+      "platform": "Android API36 x64 AVD (not physical)",
+      "scope": "Four exact isolated outer-only GE20 Fixed6 arms; UP true RAW pressure functional but long-tail regression, DOWN throughput tradeoff, no default",
+      "status": "CAPACITY_LIMITED",
+      "source_sha": "a33c80f0b4b58161bdd3e553d240437fe1a91d72",
+      "evidence": "docs/devlog/M0/H3305-ANDROID-RAW-CREDIT-ACTUAL-RESULT.md"
     }
   ],
   "promotion": null
