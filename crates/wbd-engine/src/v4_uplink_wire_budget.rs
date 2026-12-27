@@ -160,10 +160,372 @@ impl Drop for RelayForecast{
         eprintln!("H3225_UPLINK_RELAY_STOP accepted_payload={} grants={} gated={} outstanding_grant={}",self.used,self.grants,self.gated,self.outstanding);
     }
 }
+
+/// H3303 is a Windows-client owner experiment, not a physical link cap.
+/// Explicit 0 records aggregate observations without restricting new DATA.
+/// Unset or invalid leaves production and the historical manual gates alone.
+pub(crate) fn h3303_mode()->Option<bool>{
+    h3303_choice(std::env::var_os("WBD_H3303_WIN_UPLINK_ADAPTIVE").as_deref())
+}
+fn h3303_choice(value:Option<&std::ffi::OsStr>)->Option<bool>{
+    match value.and_then(|v|v.to_str()){Some("0")=>Some(false),Some("1")=>Some(true),_=>None}
+}
+
+/// Cumulative counters of actual positively copied logical Middle IPv4 DATA.
+/// A Game record is counted on its first positive logical receipt only, not
+/// once per physical lane. Retx excludes delayed Extra. Outer wire bytes are
+/// optional observation only (0 if the carrier lacks an exact byte ledger).
+#[derive(Clone,Copy,Default,Debug)]
+pub(crate) struct AdaptiveSample{
+    pub(crate) first_bytes:u64,
+    pub(crate) retx_bytes:u64,
+    pub(crate) wire_bytes:u64,
+    pub(crate) pressure_events:u64,
+    /// Actual repair symbols per 16 source symbols, 0 for Off.
+    pub(crate) fec_strength:u8,
+}
+const H3303_EPOCH:u64=1_000_000_000;
+const H3303_FEEDBACK:u64=3*H3303_EPOCH;
+const H3303_COOLDOWN:u64=20*H3303_EPOCH;
+const H3303_MIN_RATE:u64=1024*1024;
+const H3303_BURST_NS:i128=4_000_000;
+#[derive(Clone,Copy,Debug)]
+struct RelayTrial{before_bp:u32,previous:Option<u64>,until:u64,explored:bool}
+pub(crate) struct AdaptiveRelay{
+    enabled:bool, sample:Option<AdaptiveSample>, sample_ns:u64,
+    rate:Option<u64>, initial_rate:u64,last_initial_rate:u64, prior_first_rate:u64,
+    balance_fp:i128, last_ns:u64,outstanding:usize,
+    until:u64, trial:Option<RelayTrial>, high:u8,low:u8,idle:u8,active:u8,
+    used:u64,sampled_used:u64, windows:u64, high_windows:u64, pressure_windows:u64,
+    triggers:u64,reductions:u64,improved:u64,unresponsive:u64,recoveries:u64,
+    releases:u64,rebases:u64,unused_releases:u64, grants:u64,gated:u64,
+    max_bp:u32,last_bp:u32,min_cap:u64,max_first_rate:u64,
+}
+impl AdaptiveRelay{
+    pub(crate) fn new(enabled:bool,now_ns:u64)->Self{
+        Self{enabled,sample:None,sample_ns:now_ns,rate:None,initial_rate:0,last_initial_rate:0,prior_first_rate:0,
+            balance_fp:0,last_ns:now_ns,outstanding:0,until:0,trial:None,high:0,low:0,idle:0,active:0,
+            used:0,sampled_used:0,windows:0,high_windows:0,pressure_windows:0,triggers:0,reductions:0,
+            improved:0,unresponsive:0,recoveries:0,releases:0,rebases:0,unused_releases:0,grants:0,gated:0,
+            max_bp:0,last_bp:0,min_cap:0,max_first_rate:0}
+    }
+    pub(crate) fn due(&self,now:u64)->bool{
+        self.sample.is_none()||now.saturating_sub(self.sample_ns)>=H3303_EPOCH
+    }
+    fn burst_fp(rate:u64)->i128{
+        (i128::from(rate)*H3303_BURST_NS).max(2048*NS_PER_SEC)
+    }
+    fn refill(&mut self,now:u64){
+        let Some(rate)=self.rate else{return};
+        let elapsed=now.saturating_sub(self.last_ns);
+        self.last_ns=self.last_ns.max(now);
+        self.balance_fp=self.balance_fp.saturating_add(i128::from(elapsed)*i128::from(rate))
+            .min(Self::burst_fp(rate));
+    }
+    fn set_cap(&mut self,rate:u64,now:u64){
+        self.refill(now);
+        let rate=rate.max(1);
+        let burst=Self::burst_fp(rate);
+        if self.rate.is_none(){self.balance_fp=burst;self.last_ns=now}
+        else{self.balance_fp=self.balance_fp.min(burst);}
+        self.rate=Some(rate);
+        self.min_cap=if self.min_cap==0{rate}else{self.min_cap.min(rate)};
+    }
+    fn release(&mut self,now:u64,cooldown:bool){
+        if self.rate.take().is_some(){self.releases=self.releases.saturating_add(1)}
+        self.trial=None;self.balance_fp=0;self.initial_rate=0;
+        self.high=0;self.low=0;self.idle=0;self.active=0;
+        self.until=if cooldown{now.saturating_add(H3303_COOLDOWN)}else{now};
+    }
+    fn rebaseline(&mut self,now:u64,s:AdaptiveSample){
+        self.sample=Some(s);self.sample_ns=now;self.sampled_used=self.used;
+        self.prior_first_rate=0;
+    }
+    // No flow scans, queues, ACK modifications, per-packet timers, or synthetic
+    // link debt. The same already-existing owner relay credit is settled on
+    // actual accepted application bytes only. An unrestricted grant is None.
+    pub(crate) fn settle(&mut self,remaining:Option<usize>){
+        if let Some(remaining)=remaining{
+            let n=self.outstanding.saturating_sub(remaining);
+            self.balance_fp=self.balance_fp.saturating_sub(i128::from(n as u64)*NS_PER_SEC);
+            self.used=self.used.saturating_add(n as u64);
+        }
+        self.outstanding=0;
+    }
+    pub(crate) fn grant(&mut self,now:u64)->Option<usize>{
+        self.rate?;
+        self.refill(now);
+        let n=usize::try_from((self.balance_fp/NS_PER_SEC).max(0)).unwrap_or(usize::MAX).min(32*1024);
+        let n=if n<1300{0}else{n};
+        self.outstanding=n;
+        self.grants=self.grants.saturating_add(u64::from(n!=0));
+        self.gated=self.gated.saturating_add(u64::from(n==0));
+        Some(n)
+    }
+    /// Absolute next authorization deadline for an exhausted active credit.
+    /// Predict only the refill of actual accepted bytes; never wait on this
+    /// for ACK/repair/control, and never request a busy spin.
+    pub(crate) fn next_credit_due_ns(&self,now:u64,remaining:Option<usize>)->Option<u64>{
+        let rate=self.rate?;
+        let remaining=remaining?;
+        if remaining>=1300{return None}
+        let debit=i128::from(self.outstanding.saturating_sub(remaining) as u64)*NS_PER_SEC;
+        let refill=i128::from(now.saturating_sub(self.last_ns))*i128::from(rate);
+        let balance=self.balance_fp.saturating_sub(debit).saturating_add(refill).min(Self::burst_fp(rate));
+        let deficit=(1300*NS_PER_SEC).saturating_sub(balance).max(0);
+        let per_ns=i128::from(rate);
+        let ns=deficit/per_ns+i128::from(deficit%per_ns!=0);
+        Some(now.saturating_add(u64::try_from(ns).unwrap_or(u64::MAX).clamp(1_000_000,4_000_000)))
+    }
+    /// The final partial epoch contributes exact counters to Stop evidence,
+    /// without driving the feedback state machine or manufacturing a sample.
+    pub(crate) fn finish(&mut self,s:AdaptiveSample){self.sample=Some(s);}
+    fn bps(bytes:u64,elapsed:u64)->u64{
+        u64::try_from(u128::from(bytes)*1_000_000_000/u128::from(elapsed.max(1))).unwrap_or(u64::MAX)
+    }
+    fn percent(n:u64,d:u64)->u32{
+        u32::try_from(u128::from(n)*10_000/u128::from(d.max(1))).unwrap_or(u32::MAX)
+    }
+    fn thresholds(fec:u8)->(u32,u32,bool){
+        // Fixed high grade should repair almost all independent losses;
+        // Off/weak FEC must show real local pressure as independent evidence.
+        if fec>=16{(500,250,false)}
+        else if fec>=8{(900,450,true)}
+        else{(2000,1000,true)}
+    }
+    pub(crate) fn observe(&mut self,now:u64,s:AdaptiveSample){
+        if !self.due(now){return}
+        let Some(old)=self.sample else{self.rebaseline(now,s);return};
+        let elapsed=now.saturating_sub(self.sample_ns);
+        if elapsed>3*H3303_EPOCH||s.fec_strength!=old.fec_strength||s.first_bytes<old.first_bytes||
+            s.retx_bytes<old.retx_bytes||s.wire_bytes<old.wire_bytes||s.pressure_events<old.pressure_events{
+            self.rebases=self.rebases.saturating_add(1);self.release(now,false);self.rebaseline(now,s);return
+        }
+        let first=s.first_bytes-old.first_bytes;let retx=s.retx_bytes-old.retx_bytes;
+        let rate=Self::bps(first,elapsed);
+        let bp=Self::percent(retx,first);
+        let pressure=s.pressure_events-old.pressure_events>=8;
+        let used=Self::bps(self.used.saturating_sub(self.sampled_used),elapsed);
+        self.sample=Some(s);self.sample_ns=now;self.sampled_used=self.used;
+        self.windows=self.windows.saturating_add(1);
+        self.pressure_windows=self.pressure_windows.saturating_add(u64::from(pressure));
+        self.max_first_rate=self.max_first_rate.max(rate);
+        if rate>=H3303_MIN_RATE{self.max_bp=self.max_bp.max(bp);self.last_bp=bp;}
+        let (bad,good,need_pressure)=Self::thresholds(s.fec_strength);
+        let active=rate>=H3303_MIN_RATE;
+        let high=active&&bp>=bad&&(!need_pressure||pressure);
+        self.high_windows=self.high_windows.saturating_add(u64::from(high));
+        self.high=if high{self.high.saturating_add(1)}else{0};
+        self.active=if active{self.active.saturating_add(1)}else{0};
+        self.low=if active&&bp<=good{self.low.saturating_add(1)}else{0};
+        let prior=self.prior_first_rate;
+        self.prior_first_rate=rate;
+        // Observe-only mode performs no token math and never limits traffic.
+        if !self.enabled{return}
+        let Some(cap)=self.rate else{
+            // Avoid basing a long-lived cap on a still-ramping startup sample.
+            let stable_rate=prior>=rate/2&&rate>=prior/2;
+            if now>=self.until&&self.high>=2&&self.active>=2&&stable_rate{
+                self.initial_rate=prior.max(rate);self.last_initial_rate=self.initial_rate;
+                let fraction=if s.fec_strength>=16&&bp>=1000{75}else{85};
+                let cap=self.initial_rate.saturating_mul(fraction)/100;
+                self.set_cap(cap,now);
+                self.triggers=self.triggers.saturating_add(1);
+                self.trial=Some(RelayTrial{before_bp:bp,previous:None,until:now.saturating_add(H3303_FEEDBACK),explored:false});
+                self.high=0;self.low=0;
+            }
+            return
+        };
+        // Do not retain a stale active bucket for a truly idle/underfilled
+        // owner. A full but blocked owner still has real accepted relay use.
+        let idle=rate<cap/2&&used<cap/2;
+        self.idle=if idle{self.idle.saturating_add(1)}else{0};
+        if self.idle>=2{
+            self.unused_releases=self.unused_releases.saturating_add(1);
+            self.release(now,false);return
+        }
+        if let Some(t)=self.trial{
+            // The path may be hundreds of milliseconds RTT. Let old flight
+            // and recovery settle before attributing a change to a new cap.
+            if now<t.until{return}
+            self.trial=None;
+            let response=active&&(bp<=good||bp<=t.before_bp.saturating_sub(t.before_bp/4)||
+                bp.saturating_add(200)<=t.before_bp);
+            if !response{
+                // A saturated high-grade FEC path has a nonlinear capacity
+                // knee: 85% of baseline may still exceed its useful capacity.
+                // Allow just one additional first-trial probe, requiring
+                // actual new-relay use and actual first DATA to fill >=75%
+                // of the cap, continued high retries, and the original
+                // pre-probe baseline. Never do this for Off/weak FEC.
+                if t.previous.is_none()&&!t.explored&&s.fec_strength>=16&&high&&
+                    rate>=cap.saturating_mul(75)/100&&used>=cap.saturating_mul(75)/100{
+                    let next=(cap.saturating_mul(85)/100).max(self.initial_rate.saturating_mul(55)/100);
+                    if next<cap{
+                        self.set_cap(next,now);self.reductions=self.reductions.saturating_add(1);
+                        self.trial=Some(RelayTrial{before_bp:t.before_bp,previous:None,
+                            until:now.saturating_add(H3303_FEEDBACK),explored:true});
+                        self.high=0;self.low=0;
+                        return
+                    }
+                }
+                // Rate-insensitive independent loss: don't repeatedly crush
+                // traffic. Retain only a previously demonstrated useful cap.
+                self.unresponsive=self.unresponsive.saturating_add(1);
+                if let Some(previous)=t.previous{
+                    self.set_cap(previous,now);self.until=now.saturating_add(H3303_COOLDOWN);
+                    self.high=0;
+                }else{self.release(now,true);}
+                return
+            }
+            self.improved=self.improved.saturating_add(1);
+            self.until=now;
+        }
+        if now<self.until{return}
+        if self.low>=2{
+            let next=cap.saturating_mul(110)/100;
+            self.recoveries=self.recoveries.saturating_add(1);
+            if next>=self.initial_rate{self.release(now,false);}
+            else{self.set_cap(next,now);self.until=now.saturating_add(H3303_FEEDBACK);self.low=0;}
+            return
+        }
+        if self.high>=2{
+            // Each further reduction must demonstrate a benefit; the floor
+            // is relative to this owner's mature throughput, never fixed Mbps.
+            let next=(cap.saturating_mul(85)/100).max(self.initial_rate.saturating_mul(55)/100);
+            if next<cap{
+                self.set_cap(next,now);self.reductions=self.reductions.saturating_add(1);
+                self.trial=Some(RelayTrial{before_bp:bp,previous:Some(cap),until:now.saturating_add(H3303_FEEDBACK),explored:false});
+                self.high=0;self.low=0;
+            }else{self.until=now.saturating_add(H3303_COOLDOWN);}
+        }
+    }
+    pub(crate) fn report(&self,carrier:&str,generation:u64){
+        let s=self.sample.unwrap_or_default();
+        eprintln!("H3303_WIN_UPLINK_ADAPTIVE_STOP carrier={} generation={} enabled={} windows={} high_windows={} pressure_windows={} first_bytes={} retx_bytes={} wire_bytes={} pressure_events={} fec_strength={} max_retry_bp={} last_retry_bp={} max_first_rate={} initial_rate={} min_cap={} end_cap={} triggers={} reductions={} improved={} unresponsive={} recoveries={} releases={} unused_releases={} rebases={} accepted_payload={} grants={} gated={}",
+            carrier,generation,self.enabled,self.windows,self.high_windows,self.pressure_windows,s.first_bytes,s.retx_bytes,s.wire_bytes,s.pressure_events,s.fec_strength,self.max_bp,self.last_bp,self.max_first_rate,self.last_initial_rate,self.min_cap,self.rate.unwrap_or(0),self.triggers,self.reductions,self.improved,self.unresponsive,self.recoveries,self.releases,self.unused_releases,self.rebases,self.used,self.grants,self.gated);
+    }
+}
 #[cfg(test)]
 mod tests{
     use super::*;
     use std::ffi::OsStr;
+
+    fn h3303_sample(first:u64,retx:u64,fec:u8,pressure:u64)->AdaptiveSample{
+        AdaptiveSample{first_bytes:first,retx_bytes:retx,wire_bytes:0,pressure_events:pressure,fec_strength:fec}
+    }
+    #[test]
+    fn h3303_choice_explicit_observe_or_enable(){
+        assert_eq!(h3303_choice(None),None);
+        for s in ["","false"," 1","2"]{assert_eq!(h3303_choice(Some(OsStr::new(s))),None)}
+        assert_eq!(h3303_choice(Some(OsStr::new("0"))),Some(false));
+        assert_eq!(h3303_choice(Some(OsStr::new("1"))),Some(true));
+    }
+    #[test]
+    fn h3303_healthy_and_observe_only_never_limit(){
+        for enabled in [false,true]{
+            let mut q=AdaptiveRelay::new(enabled,0);
+            for n in 0..8{q.observe(n*H3303_EPOCH,h3303_sample(n*20_000_000,n*200_000,20,0));assert_eq!(q.grant(n*H3303_EPOCH),None)}
+        }
+        let mut q=AdaptiveRelay::new(false,0);
+        for n in 0..8{q.observe(n*H3303_EPOCH,h3303_sample(n*20_000_000,n*3_000_000,20,n));assert_eq!(q.grant(n*H3303_EPOCH),None)}
+        assert!(q.high_windows>0);assert_eq!(q.triggers,0);
+    }
+    #[test]
+    fn h3303_off_requires_independent_pressure(){
+        let mut q=AdaptiveRelay::new(true,0);
+        for n in 0..7{q.observe(n*H3303_EPOCH,h3303_sample(n*20_000_000,n*6_000_000,0,0));assert_eq!(q.grant(n*H3303_EPOCH),None)}
+        for n in 7..9{q.observe(n*H3303_EPOCH,h3303_sample(n*20_000_000,n*6_000_000,0,n*10));}
+        assert_eq!(q.triggers,1);
+    }
+    #[test]
+    fn h3303_unresponsive_trial_releases_with_cooldown(){
+        let mut q=AdaptiveRelay::new(true,0);
+        for n in 0..3{q.observe(n*H3303_EPOCH,h3303_sample(n*20_000_000,n*1_600_000,20,0));}
+        assert_eq!(q.rate,Some(17_000_000));
+        let g=q.grant(2*H3303_EPOCH).unwrap();assert!(g>0);
+        q.settle(Some(g-1000));assert_eq!(q.used,1000);
+        for n in 3..6{
+            q.observe(n*H3303_EPOCH,h3303_sample(40_000_000+(n-2)*17_000_000,3_200_000+(n-2)*1_360_000,20,0));
+        }
+        assert_eq!(q.unresponsive,1);assert_eq!(q.grant(5*H3303_EPOCH),None);
+        assert_eq!(q.until,25*H3303_EPOCH);
+        for n in 6..14{
+            q.observe(n*H3303_EPOCH,h3303_sample(40_000_000+(n-2)*17_000_000,3_200_000+(n-2)*1_360_000,20,0));
+            assert_eq!(q.grant(n*H3303_EPOCH),None);
+        }
+    }
+    #[test]
+    fn h3303_response_and_healthy_recovery(){
+        let mut q=AdaptiveRelay::new(true,0);
+        for n in 0..3{q.observe(n*H3303_EPOCH,h3303_sample(n*20_000_000,n*1_600_000,20,0));}
+        for n in 3..6{q.observe(n*H3303_EPOCH,h3303_sample(40_000_000+(n-2)*17_000_000,3_200_000+(n-2)*170_000,20,0));}
+        assert_eq!(q.improved,1);assert_eq!(q.rate,Some(18_700_000));
+        for n in 6..9{q.observe(n*H3303_EPOCH,h3303_sample(40_000_000+(n-2)*17_000_000,3_200_000+(n-2)*170_000,20,0));}
+        assert_eq!(q.grant(8*H3303_EPOCH),None);
+        assert_eq!(q.recoveries,2);
+    }
+    #[test]
+    fn h3303_severe_nonlinear_one_bounded_probe(){
+        for responds in [true,false]{
+            let mut q=AdaptiveRelay::new(true,0);
+            for n in 0..3{q.observe(n*H3303_EPOCH,h3303_sample(n*20_000_000,n*3_000_000,20,0));}
+            assert_eq!(q.rate,Some(15_000_000));
+            for n in 3..6{
+                q.used+=15_000_000;
+                q.observe(n*H3303_EPOCH,h3303_sample(40_000_000+(n-2)*15_000_000,
+                    6_000_000+(n-2)*2_250_000,20,0));
+            }
+            assert_eq!(q.rate,Some(12_750_000));
+            assert_eq!(q.reductions,1);
+            assert!(q.trial.unwrap().explored);
+            for n in 6..9{
+                q.used+=12_750_000;
+                let r=if responds{127_500}else{1_912_500};
+                q.observe(n*H3303_EPOCH,h3303_sample(85_000_000+(n-5)*12_750_000,
+                    12_750_000+(n-5)*r,20,0));
+            }
+            assert_eq!(q.reductions,1);
+            if responds{assert_eq!(q.improved,1);assert!(q.rate.is_some());}
+            else{assert_eq!(q.unresponsive,1);assert_eq!(q.grant(8*H3303_EPOCH),None);}
+        }
+    }
+    #[test]
+    fn h3303_startup_jump_does_not_freeze_immature_rate(){
+        let mut q=AdaptiveRelay::new(true,0);
+        for (n,first,retx) in [(0,0,0),(1,2_000_000,300_000),(2,22_000_000,3_300_000)]{
+            q.observe(n*H3303_EPOCH,h3303_sample(first,retx,20,0));
+        }
+        assert_eq!(q.grant(2*H3303_EPOCH),None);
+        q.observe(3*H3303_EPOCH,h3303_sample(42_000_000,6_300_000,20,0));
+        assert_eq!(q.rate,Some(15_000_000));
+    }
+    #[test]
+    fn h3303_credit_deadline_only_active_exhausted(){
+        let mut q=AdaptiveRelay::new(true,0);
+        assert_eq!(q.next_credit_due_ns(0,Some(0)),None);
+        for n in 0..3{q.observe(n*H3303_EPOCH,h3303_sample(n*20_000_000,n*3_000_000,20,0));}
+        let now=2*H3303_EPOCH;
+        let g=q.grant(now).unwrap();
+        assert!(g>=1300);
+        assert_eq!(q.next_credit_due_ns(now,Some(g)),None);
+        assert_eq!(q.next_credit_due_ns(now,None),None);
+        let due=q.next_credit_due_ns(now,Some(0)).unwrap();
+        assert!((now+1_000_000..=now+4_000_000).contains(&due));
+        q.settle(Some(0));assert_eq!(q.used,g as u64);
+        assert!(q.grant(due).is_some());
+    }
+    #[test]
+    fn h3303_idle_profile_change_and_counter_reset_release(){
+        let mut q=AdaptiveRelay::new(true,0);
+        for n in 0..3{q.observe(n*H3303_EPOCH,h3303_sample(n*20_000_000,n*3_000_000,20,0));}
+        assert!(q.grant(2*H3303_EPOCH).is_some());q.settle(Some(32768));
+        q.observe(3*H3303_EPOCH,h3303_sample(40_000_000,6_000_000,20,0));
+        q.observe(4*H3303_EPOCH,h3303_sample(40_000_000,6_000_000,20,0));
+        assert_eq!(q.grant(4*H3303_EPOCH),None);assert_eq!(q.unused_releases,1);
+        q.observe(5*H3303_EPOCH,h3303_sample(10,20,0,0));
+        assert_eq!(q.rebases,1);
+    }
     #[test]
     fn relay_forecast_gate_and_exact_payload_settle(){
         let mut q=RelayForecast::new(45,true,0);

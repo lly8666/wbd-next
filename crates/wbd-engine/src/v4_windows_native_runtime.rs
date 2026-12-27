@@ -1070,7 +1070,7 @@ fn stage_sources(
                          if kind==SourceKind::Retx&&copies.enabled(){copies.enqueue_retrans(p.clone(),now);}
                      }
                  }
-                 t.note_middle(p,at,copied)?;
+                 t.note_middle(p,at,copied,kind,true)?;
              }
          }
      }
@@ -1489,6 +1489,13 @@ fn stage_sources(
      let mut sentinel_worker=if wire_budget.is_none()&&tcp.is_some(){counters.sentinel.as_ref().and_then(|s|sentinel::Worker::start(Arc::clone(s)))}else{None};
      if counters.sentinel.is_some()&&sentinel_worker.is_none(){eprintln!("H3274_SENTINEL_DISABLED reason=worker_start wire_budget={} tcp={}",wire_budget.is_some(),tcp.is_some());}
      if sentinel_worker.is_some(){if let Some(t)=tcp.as_mut(){t.h3274_enable(m2_clock().0);}}
+     if let (Some(mode),Some(t))=(crate::v4_uplink_wire_budget::h3303_mode(),tcp.as_mut()){
+         // Existing explicit manual/legacy policy retains priority. The
+         // new controller never shares or overwrites another relay ledger.
+         if wire_budget.is_some()||sentinel_worker.is_some()||rust_tcp::h3303_legacy_sentinel_requested(){
+             eprintln!("H3303_WIN_UPLINK_EXCLUDED carrier=normal role=client manual_wire={} manual_relay={} sentinel_active={} sentinel_requested={}",wire_budget.is_some(),relay_forecast.is_some(),sentinel_worker.is_some(),rust_tcp::h3303_legacy_sentinel_requested());
+         }else{t.h3303_start(mode,m2_clock().0,None);}
+     }
      let mut copies=if tcp.is_some(){match std::env::var("WBD_H3299_DELAYED_MIDDLE_RETRANS").as_deref(){Ok("1")=>H3299Copies::new(true),Ok("0")=>H3299Copies::observe_only(),_=>H3299Copies::new(false)}}else{H3299Copies::new(false)};
      if copies.observing(){let generation=lane.lock().map_or(0,|e|e.generation);eprintln!("H3299_DELAYED_RETRANS_START carrier=normal role=client enabled={} generation={}",u8::from(copies.enabled()),generation);}
      let rc=(||->i32{
@@ -1557,6 +1564,7 @@ fn stage_sources(
                          // TX publication follows settled old sends. Do not
                          // restart the budget or reread folded root totals.
                          if let Some(w)=wire_budget.as_mut(){w.refresh(&counters);w.rotate();}
+                         if let Some(t)=tcp.as_mut(){if t.h3303_observing(){t.h3303_wire_rotate(wire_accounted_bytes(&counters));}}
                          cfg=p.cfg;lane=p.lane;counters=p.counters;sack_negotiated=p.sack;last_pure_ack=None;
                          if let Some(w)=wire_budget.as_mut(){w.refresh(&counters);}
                      }
@@ -1585,6 +1593,14 @@ fn stage_sources(
                  // old-generation retirement notice BEFORE owned Stop.
                  // No new timer/control carrier or untrusted NPF trigger.
                  let now=m2_clock().0;
+                 if let Some(t)=tcp.as_mut(){if t.h3303_sample_due(now){
+                     #[cfg(feature="fec2_product_record")]
+                     let profile=e.fec2_tx.as_ref().map(|stream|stream.profile_index());
+                     #[cfg(not(feature="fec2_product_record"))]
+                     let profile=None;
+                     t.h3303_grade(rust_tcp::h3303_fec_strength(profile));
+                     t.h3303_wire(wire_accounted_bytes(&counters));
+                 }}
                  // Same owner lock and monotonic clock as authenticated
                  // Normal RX. No new hot packet lock or separate worker.
                  #[cfg(feature="fec2_product_record")]
@@ -1652,6 +1668,7 @@ fn stage_sources(
              let mut work=0;
              let mut direct_progress=false;
              if let Some(t)=tcp.as_mut(){
+                 t.h3303_refresh(priority_now);
                  direct_progress=t.pump(direct_return.as_ref().ok_or(BAD_STAGE)?,&direct_notify)
                      .map_err(|rc|{eprintln!("WBD_WINDOWS_NATIVE_TX_FAILURE stage=tcp_pump rc={rc}");rc})?;
              }
@@ -1923,6 +1940,11 @@ fn stage_sources(
                  if let Some(w)=wire_budget.as_mut(){w.paused_waits+=1;}
                  timeout.min(ms)
              }else{timeout};
+             // An exhausted new-business credit may wake the same owner
+             // earlier; ACK/control/FEC/repair events are never gated.
+             let timeout=if let Some(t)=tcp.as_ref().filter(|t|t.h3303_observing()){
+                 t.h3303_credit_wait_ms(m2_clock().0).map_or(timeout,|ms|timeout.min(ms))
+             }else{timeout};
              // 3 old owner events + 16 existing TCP shards + at most
              // 16 ordinary Direct UDP FD_READ events = 35 (<64 WAIT_ANY).
              // Overflow UDP keeps its old timed scan. No per-flow thread.
@@ -2046,6 +2068,7 @@ fn stage_sources(
          }
      }
      })();
+     if let Some(t)=tcp.as_mut(){if t.h3303_observing(){t.h3303_wire(wire_accounted_bytes(&counters));}}
      if copies.enabled(){if let Some(t)=tcp.as_mut(){t.discard_extra(|n|copies.note_extra_copied(n,false,Instant::now()));}}
      copies.clear();copies.report();
      rc

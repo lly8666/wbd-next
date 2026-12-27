@@ -623,7 +623,7 @@ pub(crate) struct GameKernelOwner{
     tx_lane_switch:SyncSender<TxLaneSwitch>,
     rx_lane_switch:Vec<SyncSender<RxLaneSwitch>>,
     physical_ifname:String,physical_ifindex:u32,qos_priority:u8,
-    physical_generation:u32,server:bool,
+    physical_generation:u32,server:bool,h3303_diag:bool,
     diagnostic_adapter:Arc<Mutex<GameAdapter>>,
     tx_work_sample:Arc<TxDurationSample>,
     tx_shared_burst_extra:Arc<AtomicU64>,
@@ -848,6 +848,7 @@ impl GameKernelOwner{
             eprintln!("H3281_LOCAL_TX_OUTER_GAME generation={} local_configured={:?} lane_wire_min={} tx_business_mtu={}",generation,local_tx_outer_mtu,carrier_wire_mtu,business);
             (business,game.receiver_handle(),game.has_game_fec(),game.has_game_fixed6_depth_two(),origin,evidence)
         };
+        let h3303_diag=crate::v4_embedded_go::h3303_diag_requested(std::env::var_os("WBD_H3303_DIAG").as_deref());
         let rx_batch_request=std::env::var_os("WBD_H3289_GAME_RX_BATCH");
         let rx_batch_explicit=rx_batch_request.as_deref()==Some(std::ffi::OsStr::new("1"));
         let rx_batch_enabled=h3289_game_rx_batch_requested(cfg!(target_os="linux"),server,n,fec_enabled,rx_batch_request.as_deref());
@@ -1877,7 +1878,9 @@ impl GameKernelOwner{
                 let mut reclaim_rx_business=false;
                 let mut tcp_ingress_counts=[0u64;3];
                 let mut health_seen=0u64;
-                let rx_packet_stats=std::env::var_os("WBD_M0_RX_PACKET_STATS").as_deref()==Some(std::ffi::OsStr::new("1"));
+                let rx_packet_stats=h3303_diag||std::env::var_os("WBD_M0_RX_PACKET_STATS").as_deref()==Some(std::ffi::OsStr::new("1"));
+                let initial_outer_family=if flow.is_ipv6(){6}else{4};
+                let mut switched_family=false;
                 let mut rx_fd_incarnation=1u64;
                 let rx_cpu_origin=(rx_packet_stats||rx_batch_explicit).then(crate::v4_embedded_go::owner_thread_cpu_ns);
                 let rx_wall_origin=rx_cpu_origin.map(|_|Instant::now());
@@ -1893,6 +1896,7 @@ impl GameKernelOwner{
                             h3289_report_game_socket_rx(&old,generation,server,i+1,rx_fd_incarnation,"retire");
                             rx_fd_incarnation=rx_fd_incarnation.saturating_add(1);
                         }
+                        if h3303_diag&&flow.is_ipv6()!=change.flow.is_ipv6(){switched_family=true;}
                         flow=change.flow;
                         lane_opener=change.opener;
                         rx_lane_activity.reset_at(i,rx_start.elapsed().as_millis() as u64);
@@ -2215,6 +2219,11 @@ impl GameKernelOwner{
                     }
                 }
                 if rx_packet_stats{h3289_report_game_socket_rx(&raw,generation,server,i+1,rx_fd_incarnation,"stop");}
+                if h3303_diag{
+                    eprintln!("H3303_GAME_RX_LANE_STOP carrier=game role={} generation={} lane={} initial_outer_family={} current_outer_family={} switched_family={} incarnations={} middle_offered={} middle_full={} middle_closed={}",
+                        if server{"server"}else{"client"},generation,i+1,initial_outer_family,if flow.is_ipv6(){6}else{4},u8::from(switched_family),rx_fd_incarnation,
+                        tcp_ingress_counts[0],tcp_ingress_counts[1],tcp_ingress_counts[2]);
+                }
                 if let (Some(cpu),Some(wall))=(rx_cpu_origin,rx_wall_origin){
                     let (calls,observed,data,acks,rejected,truncated,skipped,empty,peak,pending)=rx_batch.as_ref()
                         .map_or((0,0,0,0,0,0,0,0,0,0),|b|(b.calls,b.observed,b.data,b.acks,b.rejected,b.truncated,b.skipped_acks,b.empty,b.peak,b.pending_count()+b.abandoned_selected));
@@ -2242,7 +2251,7 @@ impl GameKernelOwner{
             outer_repeated_copy_sent,outer_first_wire_bytes,
             outer_repair_wire_bytes,tx_lane_switch,rx_lane_switch,
             physical_ifname:ifname.to_string(),physical_ifindex:ifindex,qos_priority,
-            physical_generation:generation,server,
+            physical_generation:generation,server,h3303_diag,
             diagnostic_adapter:adapter,tx_work_sample,tx_shared_burst_extra,
             cold_group_committed,peer_health_evidence:health_rx,lane_activity,
             reclaim_registration:Some(reclaim_registration)})
@@ -2365,6 +2374,31 @@ impl GameKernelOwner{
                 eprintln!("M0_GAME_M4_COPY_ABANDON_REASONS capacity_evicted={:?} deadline_expired={:?} dispatch_pressure={:?} admission_mtu_skipped={:?} admission_queue_skipped={:?} abandoned_total={:?} stop_canceled={}",
                     c.capacity_evicted,c.deadline_expired,c.dispatch_pressure,
                     c.mtu_skipped,c.queue_skipped,c.abandoned,c.stop_canceled);
+            }
+        }
+        // Explicit cold read of the shared logical receive owner after all
+        // lane workers have joined. FEC's existing counters are logical
+        // candidates; they are not raw lane appearances or Middle admission.
+        #[cfg(feature="fec2_product_record")]
+        if self.h3303_diag{
+            let role=if self.server{"server"}else{"client"};
+            match self.diagnostic_adapter.lock(){
+                Ok(game)=>{
+                    let rx=game.game_fec_rx_counters();
+                    let fec_enabled=game.has_game_fec();
+                    // A missing expected shared RX snapshot is not zero.
+                    if fec_enabled&&rx.is_none(){
+                        eprintln!("H3303_GAME_FEC_RX_STOP carrier=game role={} generation={} lanes={} fec_enabled=1 unavailable=1",role,self.physical_generation,self.rx.len());
+                    }else{
+                        let rx=rx.unwrap_or_default();
+                        eprintln!("H3303_GAME_FEC_RX_STOP carrier=game role={} generation={} lanes={} fec_enabled={} unavailable=0 systematic_candidate={} recovered_candidate={} decoder_failed={} rx_invalid={} rx_conflict={} rx_capacity={} rx_codec={} rx_state={} rx_frame={} rx_native_decodes={} rx_scalar_decodes={} late_complete_repair_skips={}",
+                            role,self.physical_generation,self.rx.len(),u8::from(fec_enabled),
+                            rx.source_first_candidate,rx.recovered_candidate,rx.failed,rx.rx_invalid,rx.rx_conflict,
+                            rx.rx_capacity,rx.rx_codec,rx.rx_state,rx.rx_frame,rx.rx_native_decodes,
+                            rx.rx_scalar_decodes,rx.rx_late_complete_repair_skips);
+                    }
+                }
+                Err(_)=>eprintln!("H3303_GAME_FEC_RX_STOP carrier=game role={} generation={} lanes={} unavailable=1",role,self.physical_generation,self.rx.len()),
             }
         }
         // Readback reflects ACTUAL finished native RS16 calls, not just a

@@ -4715,6 +4715,48 @@ struct LoopCounts {
     #[cfg(feature="m0_v4_probe")]
     debug_jumbo_paused:AtomicBool,
 }
+// H3303 cold aggregate only: reuse the already accumulated owner counters.
+// Explicit "1" enables; unset, "0", any other value are inactive.
+pub(crate) fn h3303_diag_requested(value:Option<&std::ffi::OsStr>)->bool{
+    value==Some(std::ffi::OsStr::new("1"))
+}
+#[cfg(feature="fec2_product_record")]
+fn h3303_normal_rx_fields(chain:[u64;16],fec:[u64;11],ip:[u64;8])->String{
+    use std::fmt::Write;
+    let mut s=String::new();
+    for (name,value) in [
+        (["kernel_observed","tuple_candidate","normal_unique","normal_late_unique",
+          "normal_completed","tun_delivered","pending","normal_malformed",
+          "normal_discarded","failed","open_duplicate","open_retired",
+          "open_invalid","normal_udp_delivered","normal_tcp_delivered","normal_other_delivered"].as_slice(),chain.as_slice()),
+        (["source_seen","source_accepted","parity_seen","parity_accepted",
+          "systematic_candidate","recovered_candidate","systematic_tun","recovered_tun",
+          "tun_failed","decoder_rejected","admission_disabled"].as_slice(),fec.as_slice()),
+        (["tun_sys_udp","tun_rec_udp","tun_sys_tcp","tun_rec_tcp","tun_other_ip",
+          "tun_tcp_ack_only","tun_tcp_data","tun_tcp_other"].as_slice(),ip.as_slice()),
+    ].into_iter().flat_map(|(names,values)|names.iter().zip(values)){
+        let _=write!(&mut s," {}={}",name,value);
+    }
+    s
+}
+#[cfg(all(test,feature="fec2_product_record"))]
+#[test]
+fn h3303_normal_rx_stop_fields_and_explicit_gate(){
+    assert!(!h3303_diag_requested(None));
+    for bad in ["0","true","01",""]{
+        assert!(!h3303_diag_requested(Some(std::ffi::OsStr::new(bad))));
+    }
+    assert!(h3303_diag_requested(Some(std::ffi::OsStr::new("1"))));
+    let fields=h3303_normal_rx_fields(std::array::from_fn(|i|i as u64),
+        std::array::from_fn(|i|16+i as u64),std::array::from_fn(|i|27+i as u64));
+    assert_eq!(fields.split_whitespace().count(),35);
+    assert!(fields.contains(" kernel_observed=0 tuple_candidate=1 "));
+    assert!(fields.contains(" open_invalid=12 normal_udp_delivered=13 "));
+    assert!(fields.contains(" source_seen=16 source_accepted=17 parity_seen=18 parity_accepted=19 "));
+    assert!(fields.contains(" systematic_candidate=20 recovered_candidate=21 "));
+    assert!(fields.contains(" admission_disabled=26 tun_sys_udp=27 "));
+    assert!(fields.ends_with(" tun_tcp_ack_only=32 tun_tcp_data=33 tun_tcp_other=34"));
+}
 // Small packet storage recycles after the original per-generation M1 loan
 // has copied it. A full recycler drops the buffer; it never waits on TX.
 #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
@@ -10683,6 +10725,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
     #[cfg(feature="fec2_product_record")]
     let egress_diag=std::env::var("WBD_FEC_EGRESS_DIAG")
         .ok().as_deref()==Some("1");
+    let h3303_diag=h3303_diag_requested(std::env::var_os("WBD_H3303_DIAG").as_deref());
     let shutdown=Arc::new(AtomicBool::new(false));
     let stats=Arc::clone(&e.counters);
     #[cfg(feature="fec2_product_record")]
@@ -10913,6 +10956,16 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
             }
             #[cfg(feature="fec2_product_record")]
             original_rx.report_fec2_idle_stop();
+            #[cfg(feature="fec2_product_record")]
+            if h3303_diag{
+                let loads=|v:&AtomicU64|v.load(Ordering::Relaxed);
+                let fields=h3303_normal_rx_fields(stats_rx.rx_chain.each_ref().map(loads),
+                    stats_rx.fec_rx.each_ref().map(loads),stats_rx.fec_rx_ip.each_ref().map(loads));
+                eprintln!("H3303_RX_STAGE_STOP carrier=normal role={} generation={} client_port={} outer_family={} fec_enabled={}{} middle_offered={} middle_full={} middle_closed={} cpu_ns={}",
+                    if rx_server_side{"server"}else{"client"},generation,rx_flow.client_port,
+                    if rx_flow.is_ipv6(){6}else{4},u8::from(fec_ingress_on),fields,
+                    middle_offered,middle_full,middle_closed,owner_thread_cpu_ns().saturating_sub(cpu_origin));
+            }
             // One numeric-only report on final Stop, never a hot-path log.
             // Bounded high water, age/active eviction, and typed rejected
             // symbols distinguish capacity pressure from genuine codec fail.
@@ -10939,7 +10992,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                 eprintln!("WBD_M0_CLIENT_RX_DRAIN enabled={} skipped_polls={} packets={} full_batches={} empty={}",client_rx_drain,rx_drain_skipped_polls,rx_drain_packets,rx_drain_full,rx_drain_empty);
                 // Fixture-only boundary receipt, once at existing RX Stop.
                 // It is not a delivery/controller input or periodic monitor.
-                if std::env::var_os("WBD_M0_RX_PACKET_STATS").as_deref()==Some(std::ffi::OsStr::new("1")){
+                if h3303_diag||std::env::var_os("WBD_M0_RX_PACKET_STATS").as_deref()==Some(std::ffi::OsStr::new("1")){
                     match raw_for_rx.diagnostic_packet_rx_counts(){
                         Ok((packets,drops))=>eprintln!("WBD_M0_RAW_RX_PACKET_STATS packets={} drops={}",packets,drops),
                         Err(e)=>eprintln!("WBD_M0_RAW_RX_PACKET_STATS unavailable={:?}",e),

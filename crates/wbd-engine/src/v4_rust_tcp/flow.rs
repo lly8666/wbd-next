@@ -55,6 +55,10 @@ impl Endpoint {
         let quantum_mss=if middle&&parity&&std::env::var_os("WBD_M0_NATIVE_PACE_QUANTUM8").as_deref()==Some(std::ffi::OsStr::new("1")){8}else{32};
         if quantum_mss==8{eprintln!("WBD_M0_TCP_PACE_QUANTUM mss=8");}
         let retrans_experiment=cfg!(any(target_os="linux",target_os="android",target_os="windows"))&&middle&&h3299_marker_choice(middle,true,std::env::var_os("WBD_H3299_DELAYED_MIDDLE_RETRANS").as_deref());
+        // The aggregate Windows uplink controller needs the same exact DATA retry
+        // provenance, independently of the delayed-copy experiment. No H3299 log
+        // or extra transmission is enabled by this mark-only observation.
+        let uplink_retry_marks=cfg!(target_os="windows")&&middle&&crate::v4_uplink_wire_budget::h3303_mode().is_some();
         let conn = Conn::new(ConnConfig {
             local_addr: Some(SocketAddr::V4(tuple.src)),
             remote_addr: Some(SocketAddr::V4(tuple.dst)),
@@ -92,7 +96,7 @@ impl Endpoint {
             // carrier, FEC, direction and platform. Historical OFF/numbered
             // selectors and head-only experiments use frozen source binaries.
             middle_recovery: middle && parity && matches!(cc,CongestionKind::Bbr1),
-            middle_retrans_marks:retrans_experiment,
+            middle_retrans_marks:retrans_experiment||uplink_retry_marks,
             middle_retrans_log:retrans_experiment,
             rack_keep_reo_window:middle&&parity&&std::env::var_os("WBD_M0_RACK_KEEP_WINDOW").as_deref()==Some(std::ffi::OsStr::new("1")),
             native_pace_quantum_mss:quantum_mss,

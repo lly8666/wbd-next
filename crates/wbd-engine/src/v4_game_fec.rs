@@ -370,6 +370,14 @@ impl GameFecRx{
         // Read before the original Stop; do not retire active blocks,
         // synthesize missing symbols or change the existing RX lifecycle.
         let c=self.rx.capacity_report();
+        #[cfg(all(feature="m0_v4_embedded_go",any(target_os="linux",target_os="android")))]
+        if crate::v4_embedded_go::h3303_diag_requested(std::env::var_os("WBD_H3303_DIAG").as_deref()){
+            eprintln!("H3303_GAME_FEC_RX_CAP_STOP carrier=game role={} generation={} peak_active={} peak_bytes={} pressure_evicted={} age_evicted={} reorder_evicted={} invalid_retired={} refused_bytes={} reject_invalid={} reject_capacity={} reject_conflict={} reject_codec={} active_limit={}",
+                if self.scope.direction_s2c{"client"}else{"server"},self.scope.generation,
+                c.peak_active,c.peak_stored_bytes,c.evicted_pressure,c.evicted_age,c.evicted_reorder,
+                c.invalid_retired,c.refused_bytes,c.rejected_invalid,c.rejected_capacity,c.rejected_conflict,
+                c.rejected_codec,c.active_limit);
+        }
         if c.recovery.enabled{
             let r=c.recovery;
             eprintln!("H3203_GAME_FEC_RECOVERY role={} generation={} full_blocks={} full_missing={} partial_blocks={} partial_symbols={} partial_missing={} unknown_k_blocks={} active_at_snapshot={} non_age_full_missing={} recovered_symbols={} decode_age_bins={:?} pressure_complete={} pressure_incomplete={} pressure_unknown={} pressure_full_missing={} peak_active={} peak_bytes={} pressure_evicted={} age_evicted={} reorder_evicted={} invalid_retired={} refused_bytes={} reject_invalid={} reject_capacity={} reject_conflict={} reject_codec={} active_limit={} rx_state={} rx_frame={}",
