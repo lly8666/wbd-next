@@ -6,8 +6,6 @@ use super::*;
 use crate::v4_rust_tcp::{client_owner::ClientOwner,ClientOutput,windows_direct_owner::DirectOwner};
 use crate::v4_ingress_fair::{ServiceTurn,WorkClass,WorkMeta};
 use crate::v4_uplink_wire_budget::{AdaptiveRelay,AdaptiveSample};
-use crate::v4_peer_service_controller::{PeerServiceScope,PeerServiceReport,LocalServiceSample,PeerServiceController};
-use crate::v4_peer_pressure_link::AcceptedReport;
 use crate::v4_rust_tcp::delayed_retrans::{SourceKind,PairTx,PairRx,pair_tagged};
 use crate::v4_rust_tcp::private_peer::PrivatePeerTcp;
 
@@ -314,40 +312,8 @@ pub(crate) fn h3303_fec_strength(profile:Option<u8>)->u8{
 pub(crate) fn h3303_legacy_sentinel_requested()->bool{
     std::env::var_os("WBD_H3274_SENTINEL_GATE").as_deref()==Some(std::ffi::OsStr::new("1"))
 }
-struct WinPeerService{
-    scope:PeerServiceScope,
-    controller:PeerServiceController,
-    latest:Option<AcceptedReport>,
-    last_seen:Option<u64>,
-}
-impl WinPeerService{
-    fn new(scope:PeerServiceScope,now:u64)->Self{
-        Self{scope,controller:PeerServiceController::new(scope,now),latest:None,last_seen:None}
-    }
-    fn accept_latest(&mut self,report:AcceptedReport){
-        if self.last_seen.is_none_or(|seq|report.seq>seq){
-            self.last_seen=Some(report.seq);self.latest=Some(report);
-        }
-    }
-    fn reset(&mut self,scope:PeerServiceScope,now:u64){
-        self.scope=scope;self.controller.reset_scope(scope,now);
-        self.last_seen=None;self.latest=None;
-    }
-    fn take_report(&mut self)->Option<(u64,PeerServiceReport)>{
-        let report=self.latest.take()?;
-        let m=report.metrics;
-        Some((report.received_at_ns,PeerServiceReport{
-            scope:self.scope,seq:report.seq,consumed_work:m.consumed_work,
-            completed_bytes:m.completed_bytes,queued:m.queued,capacity:m.capacity,
-            refused_delta:m.refused_delta,observed_peak_depth:m.observed_peak_depth,
-            sample_ms:m.sample_ms,oldest_age_lower_bound_ms:(m.oldest_age_lower_bound_ms!=u16::MAX).then_some(m.oldest_age_lower_bound_ms),
-            demand:m.demand,
-        }))
-    }
-}
 struct WinAdaptive {
     relay:AdaptiveRelay,
-    peer:Option<WinPeerService>,
     carrier:&'static str,
     sample:AdaptiveSample,
     generated_first:u64,generated_retx:u64,
@@ -357,7 +323,7 @@ struct WinAdaptive {
 }
 impl WinAdaptive{
     fn new(enabled:bool,now:u64,carrier:&'static str)->Self{
-        Self{relay:AdaptiveRelay::new(enabled,now),peer:None,carrier,
+        Self{relay:AdaptiveRelay::new(enabled,now),carrier,
             sample:AdaptiveSample{first_bytes:0,retx_bytes:0,generated_first_bytes:0,generated_retx_bytes:0,wire_bytes:0,pressure_events:0,fec_strength:0,game_redundant_lanes:0},
             generated_first:0,generated_retx:0,noncopy_data:0,wire_retired:0,wire_active:0,grade_known:false}
     }
@@ -497,34 +463,6 @@ impl NormalTcp{
         self.adaptive=Some(WinAdaptive::new(enabled,now,carrier));
         eprintln!("H3303_WIN_UPLINK_START carrier={} role=client generation={} enabled={}",carrier,self.generation,u8::from(enabled));
     }
-    pub(crate) fn h3304_start(&mut self,scope:PeerServiceScope,now:u64){
-        // An explicit H3304 experiment still observes retry provenance when
-        // the local H3303 selector is observe-only or was not selected.
-        if self.adaptive.is_none(){
-            self.owner.h3303_enable_retry_marks();
-            self.adaptive=Some(WinAdaptive::new(false,now,self.carrier));
-        }
-        self.adaptive.as_mut().unwrap().peer=Some(WinPeerService::new(scope,now));
-        eprintln!("H3304_WIN_PEER_SERVICE_START carrier=normal role=client generation={}",scope.generation);
-    }
-    pub(crate) fn h3304_observing(&self)->bool{
-        self.adaptive.as_ref().is_some_and(|a|a.peer.is_some())
-    }
-    pub(crate) fn h3304_reset(&mut self,scope:PeerServiceScope,now:u64){
-        if let Some(a)=self.adaptive.as_mut(){if let Some(peer)=a.peer.as_mut(){
-            // Old-generation credit is settled once, invalidated before the
-            // next TCP pump and never inherited as new peer authority.
-            a.relay.settle(self.owner.uplink_relay_credit());
-            peer.reset(scope,now);
-            a.relay.select_authority(now,None,None,false);
-            self.owner.set_uplink_relay_credit(None);
-        }}
-    }
-    pub(crate) fn h3304_latest(&mut self,scope:PeerServiceScope,report:AcceptedReport){
-        if let Some(peer)=self.adaptive.as_mut().and_then(|a|a.peer.as_mut()){
-            if peer.scope==scope{peer.accept_latest(report);}
-        }
-    }
     pub(crate) fn h3303_observing(&self)->bool{self.adaptive.is_some()}
     pub(crate) fn h3303_sample_due(&self,now:u64)->bool{
         self.adaptive.as_ref().is_some_and(|a|!a.grade_known||a.relay.due(now))
@@ -542,22 +480,6 @@ impl NormalTcp{
         let Some(a)=self.adaptive.as_mut()else{return;};
         let old=self.owner.uplink_relay_credit();
         a.relay.settle(old);
-        if let Some(peer)=a.peer.as_mut(){
-            // Every retained report is already authenticated, same-generation
-            // and strictly increasing. Use its local receive time, not the
-            // polling time, for the freshness fence. No flow-table scan.
-            if let Some((received_at,report))=peer.take_report(){
-                let local=LocalServiceSample{actual_first_bytes:a.sample.first_bytes,
-                    generated_retx_bytes:a.generated_retx,credit_used_bytes:a.relay.peer_used(),
-                    demand:!self.tunnel_ready.is_empty(),rtt_ns:None};
-                let _=peer.controller.observe(received_at,report,local);
-            }
-            let decision=peer.controller.decision(now);
-            let peer_rate=if decision.fresh&&decision.active{decision.rate}else{None};
-            // Settle above charged the previously granted authority exactly
-            // once. The same ledger now chooses one authority, never two caps.
-            a.relay.select_authority(now,None,peer_rate,false);
-        }
         if a.relay.due(now){let sample=a.snapshot();a.relay.observe(now,sample);}
         let next=a.relay.grant(now);
         if old!=next{self.owner.set_uplink_relay_credit(next);}
@@ -832,11 +754,6 @@ impl Drop for NormalTcp{
         self.h3274_disable();
         if let Some(a)=self.adaptive.as_mut(){
             a.relay.settle(self.owner.uplink_relay_credit());let sample=a.snapshot();a.relay.finish(sample);a.relay.report(a.carrier,self.generation);
-            if let Some(peer)=a.peer.as_ref(){
-                let s=peer.controller.stats();
-                eprintln!("H3304_WIN_PEER_SERVICE_STOP carrier=normal role=client generation={} accepted={} wrong_scope={} stale_or_duplicate={} invalid={} gaps={} rebases={} pressure_reports={} healthy_reports={} work_reports={} triggers={} reductions={} recoveries={} improved={} no_response={} unused_releases={} stale_releases={} releases={} min_cap={} last_peer_rate={} last_local_rate={} last_pressure_score={} last_initial_rate={} peer_selected={} peer_accepted_payload={}",
-                    peer.scope.generation,s.accepted,s.wrong_scope,s.stale_or_duplicate,s.invalid,s.gaps,s.rebases,s.pressure_reports,s.healthy_reports,s.work_reports,s.triggers,s.reductions,s.recoveries,s.improved,s.no_response,s.unused_releases,s.stale_releases,s.releases,s.min_cap,s.last_peer_rate,s.last_local_rate,s.last_pressure_score,s.last_initial_rate,u8::from(a.relay.peer_selected()),a.relay.peer_used());
-            }
             eprintln!("H3303_WIN_UPLINK_RECEIPTS carrier={} role=client generation={} generated_first_bytes={} generated_retx_bytes={} actual_first_bytes={} actual_retx_bytes={} data_noncopy={} wire_bytes={} pressure_events={} fec_strength={} game_redundant_lanes={}",a.carrier,self.generation,a.generated_first,a.generated_retx,a.sample.first_bytes,a.sample.retx_bytes,a.noncopy_data,a.sample.wire_bytes,a.sample.pressure_events,a.sample.fec_strength,a.sample.game_redundant_lanes);
         }
         let q=self.inbox.lock().unwrap();
@@ -1116,34 +1033,6 @@ mod tests{
         owner.h3303_refresh(0);
         assert_eq!(owner.uplink_relay_credit(),None);
         assert_eq!(owner.h3303_credit_wait_ms(0),None);
-    }
-    #[test]
-    fn h3304_windows_peer_latest_scope_and_rekey_fence(){
-        use crate::v4_peer_pressure_wire::PeerPressureReport;
-        let old=PeerServiceScope{logical_epoch:[4;16],generation:7};
-        let new=PeerServiceScope{logical_epoch:[5;16],generation:8};
-        let metrics=PeerPressureReport{consumed_work:500,completed_bytes:Some(100_000),
-            queued:12,capacity:1024,refused_delta:2,observed_peak_depth:20,sample_ms:200,
-            oldest_age_lower_bound_ms:u16::MAX,demand:true};
-        let report=|seq|AcceptedReport{seq,metrics,received_at_ns:250_000_000};
-        let (mut owner,_)=NormalTcp::new(1389,1).unwrap();
-        owner.h3304_start(old,0);
-        owner.h3304_latest(new,report(99)); // not current authenticated Entry
-        assert!(owner.adaptive.as_ref().unwrap().peer.as_ref().unwrap().latest.is_none());
-        owner.h3304_latest(old,report(3));owner.h3304_latest(old,report(2));
-        owner.h3304_latest(old,report(3));
-        let peer=owner.adaptive.as_mut().unwrap().peer.as_mut().unwrap();
-        let (received,sample)=peer.take_report().unwrap();
-        assert_eq!((received,sample.seq),(250_000_000,3));
-        assert_eq!(sample.scope.generation,old.generation);
-        assert_eq!(sample.scope.logical_epoch,old.logical_epoch);
-        assert_eq!(sample.oldest_age_lower_bound_ms,None);
-        assert!(peer.take_report().is_none());
-        owner.h3304_reset(new,300_000_000);
-        owner.h3304_latest(old,report(4));owner.h3304_latest(new,report(1));
-        let peer=owner.adaptive.as_ref().unwrap().peer.as_ref().unwrap();
-        assert_eq!(peer.last_seen,Some(1));
-        assert_eq!(owner.uplink_relay_credit(),None);
     }
     #[test]
     fn h3302_windows_private_raw_marker_is_not_decoded_or_suppressed(){

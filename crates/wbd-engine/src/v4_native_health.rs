@@ -530,9 +530,6 @@ pub(crate) struct AuthenticatedControl {
     pub(crate) receipt:Option<wbd_codec::Receipt>,
     pub(crate) peer_retire:bool,
     pub(crate) peer_idle_ns:Option<u64>,
-    // Optional typed/raw suffix from the already authenticated LegacyHealth
-    // padding envelope; no authority until a current owner negotiates it.
-    pub(crate) peer_pressure_suffix:Option<crate::v4_peer_pressure_link::PressureSuffix>,
     pub(crate) quality:bool,
     /// Parsed only from an already-authenticated kind1 control envelope.
     /// A wire body alone never becomes an Auto sample or liveness authority.
@@ -544,7 +541,7 @@ pub(crate) fn parse_authenticated_control(wire:&[u8])
     use wbd_codec::{ControlTlv,CodecError};
     let items=wbd_codec::decode_control(wire,512)?;
     if items.is_empty(){return Err(CodecError::InvalidLength)}
-    let mut out=AuthenticatedControl{receipt:None,peer_retire:false,peer_idle_ns:None,peer_pressure_suffix:None,quality:false,low_rate_quality:None,low_rate_signal:None};
+    let mut out=AuthenticatedControl{receipt:None,peer_retire:false,peer_idle_ns:None,quality:false,low_rate_quality:None,low_rate_signal:None};
     for item in items{
         match item{
             ControlTlv::Receipt(r)=>{
@@ -556,9 +553,6 @@ pub(crate) fn parse_authenticated_control(wire:&[u8])
                     out.peer_idle_ns.is_some(){return Err(CodecError::InvalidLength)}
                 let mut ns=[0u8;8];ns.copy_from_slice(&bytes[2..10]);
                 out.peer_idle_ns=Some(u64::from_be_bytes(ns));
-                // Existing first ten bytes and accepted length are exactly
-                // unchanged. Malformed/new suffix never invalidates Health.
-                out.peer_pressure_suffix=crate::v4_peer_pressure_link::PressureSuffix::from_raw(&bytes[10..]);
             },
             ControlTlv::LegacyQuality(bytes)=>{
                 // Opaque legacy quality is NOT a verified loss/Auto sample.
@@ -582,10 +576,6 @@ pub(crate) fn parse_authenticated_control(wire:&[u8])
             },
         }
     }
-    // N1 accepts the suffix only in an ordinary Health envelope. Existing
-    // Auto signals, Quality, retired Receipt, and retirement keep their
-    // original policy and cannot accidentally activate peer-service.
-    if out.receipt.is_some()||out.quality||out.peer_retire{out.peer_pressure_suffix=None;}
     Ok(out)
 }
 pub(crate) fn encode_authenticated_health(idle_ns:u64,
@@ -657,58 +647,6 @@ pub(crate) fn encode_authenticated_health_live(idle_ns:u64,
 )->Result<Vec<u8>,wbd_codec::CodecError>{
     encode_authenticated_health_budgeted(
         idle_ns,receipt,quality,payload_budget,padding_max())
-}
-
-/// Optional N1 ordinary Health suffix. With None, call the exact historic
-/// encoder including its padding entropy. With Some, the negotiated bytes
-/// occupy the original opaque suffix budget; no extra padding is appended.
-/// An optional suffix miss returns an error, not a silent Health-only result.
-/// Caller settles optional receipt false and uses plain Health only when
-/// original ordinary Health was independently due.
-pub(crate) fn encode_authenticated_health_with_suffix_live(idle_ns:u64,
-    receipt:Option<&wbd_codec::Receipt>,quality:Option<&[u8]>,payload_budget:usize,
-    suffix:Option<&crate::v4_peer_pressure_link::PressureSuffix>,
-)->Result<Vec<u8>,wbd_codec::CodecError>{
-    let Some(suffix)=suffix else{
-        return encode_authenticated_health_live(idle_ns,receipt,quality,payload_budget)
-    };
-    if receipt.is_some()||quality.is_some()||!suffix.is_well_formed()||
-        suffix.as_slice().len()>MAX_CONTROL_PADDING{
-        return Err(wbd_codec::CodecError::InvalidLength)
-    }
-    let mut bytes=Vec::with_capacity(10+suffix.as_slice().len());
-    bytes.extend_from_slice(&[1,0]);bytes.extend_from_slice(&idle_ns.to_be_bytes());
-    bytes.extend_from_slice(suffix.as_slice());
-    wbd_codec::encode_control(&[wbd_codec::ControlTlv::LegacyHealth(bytes)],payload_budget.min(512))
-}
-
-#[cfg(test)]
-mod h3304_health_suffix_tests{
-    use super::*;
-    use wbd_codec::ControlTlv;
-    #[test]
-    fn h3304_optional_suffix_preserves_legacy_health_and_retire(){
-        let mut link=crate::v4_peer_pressure_link::PeerPressureLink::new(7,[3;16]).unwrap();
-        let prepared=link.next_health_suffix(7,1).unwrap();
-        let suffix=prepared.suffix();
-        let encoded=encode_authenticated_health_with_suffix_live(42,None,None,512,Some(suffix)).unwrap();
-        let parsed=parse_authenticated_control(&encoded).unwrap();
-        assert_eq!(parsed.peer_idle_ns,Some(42));assert!(!parsed.quality&&!parsed.peer_retire);
-        assert_eq!(parsed.peer_pressure_suffix,Some(*suffix));
-        assert!(encode_authenticated_health_with_suffix_live(42,None,None,49,Some(suffix)).is_err());
-        assert!(encode_authenticated_health_with_suffix_live(42,None,Some(&[4,1,0,0]),512,Some(suffix)).is_err());
-        let mut old=vec![1,0];old.extend_from_slice(&42u64.to_be_bytes());
-        old.extend_from_slice(suffix.as_slice());old[21]=1; // malformed extension reserved bit
-        let body=wbd_codec::encode_control(&[ControlTlv::LegacyHealth(old.clone())],512).unwrap();
-        let parsed=parse_authenticated_control(&body).unwrap();
-        assert_eq!(parsed.peer_idle_ns,Some(42));assert!(!parsed.peer_retire);
-        assert!(!parsed.peer_pressure_suffix.unwrap().is_well_formed());
-        let body=wbd_codec::encode_control(&[ControlTlv::LegacyHealth(old),
-            ControlTlv::LegacyQuality(vec![4,1,0,0])],512).unwrap();
-        let parsed=parse_authenticated_control(&body).unwrap();
-        assert_eq!(parsed.peer_idle_ns,Some(42));assert!(parsed.peer_retire);
-        assert!(parsed.peer_pressure_suffix.is_none());
-    }
 }
 
 #[cfg(test)]

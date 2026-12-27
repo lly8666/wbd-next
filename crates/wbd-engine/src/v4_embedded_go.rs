@@ -962,15 +962,6 @@ struct Entry{
     incoming_peer_persona:PacketPersona,
     #[cfg(feature="fec2_product_record")]
     feedback_queued:Option<(Option<wbd_recovery::FeedbackDraft>,u64,bool)>,
-    // Per-authenticated Normal carrier, never shared across rekey. RX
-    // touches the link only for an actual AEAD-unique extension; TX only
-    // on existing health/control or its existing 100ms owner sample.
-    #[cfg(feature="fec2_product_record")]
-    h3304_peer:Option<Arc<Mutex<crate::v4_peer_pressure_link::PeerPressureLink>>>,
-    #[cfg(feature="fec2_product_record")]
-    h3304_control_at:Option<u64>,
-    #[cfg(feature="fec2_product_record")]
-    h3304_prepared:Option<crate::v4_peer_pressure_link::PreparedPressure>,
     #[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),
         any(target_arch="x86_64",target_arch="aarch64"),
         any(target_env="gnu",target_env="musl",target_os="android")))]
@@ -1320,12 +1311,6 @@ fn prepare_side(cold:&[u8],command:&[u8],server_side:bool)->Result<u64,i32>{
         incoming_peer_persona:PacketPersona::Legacy,
         #[cfg(feature="fec2_product_record")]
         feedback_queued:None,
-        #[cfg(feature="fec2_product_record")]
-        h3304_peer:None,
-        #[cfg(feature="fec2_product_record")]
-        h3304_control_at:None,
-        #[cfg(feature="fec2_product_record")]
-        h3304_prepared:None,
         #[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),
             any(target_arch="x86_64",target_arch="aarch64"),
             any(target_env="gnu",target_env="musl",target_os="android")))]
@@ -2947,16 +2932,6 @@ fn stop(handle:u64)->i32{
     let Ok(mut e)=cell.lock()else{return BAD_STAGE};
     if e.phase==PH_STOPPED{return OK}
     if e.phase!=PH_ACTIVE&&e.phase!=PH_STOPPING{return BAD_STAGE}
-    #[cfg(all(feature="fec2_product_record",any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
-    {
-        // Both actual workers are joined above; no outstanding M4 loan
-        // can now report positive copy. Settle any prepared extension false.
-        if let Some(p)=e.h3304_prepared.take(){h3304_settle(&mut e,p,false,loop_now());}
-        if let Some(peer)=e.h3304_peer.take(){
-            if let Ok(link)=peer.lock(){link.report_stop(if e.server_side{"server"}else{"client"},"normal",u64::from(e.generation));}
-        }
-        e.h3304_control_at=None;
-    }
     // Stop the REAL M4 raw driver and TUN sink before quiescing original
     // M1 owner. Both were opened on the same verified generation, never
     // inferred from cold248. A live in-flight kernel borrow must stay held.
@@ -7145,8 +7120,6 @@ fn background_raw_once(
     outer:Option<&Arc<Mutex<OriginalOuterRepair>>>,
     #[cfg(feature="fec2_product_record")]
     activity:Option<&Arc<crate::v4_native_health::AuthenticatedActivity>>,
-    #[cfg(feature="fec2_product_record")]
-    h3304_peer:Option<&Arc<Mutex<crate::v4_peer_pressure_link::PeerPressureLink>>>,
 )->Result<u32,i32>{
     // The SAME original Go credential-derived AEAD+PN opener and M3 LINK
     // table are now owned by RX, not re-initialized or cloned. RX never
@@ -7265,32 +7238,6 @@ fn background_raw_once(
             continue
         }
         #[cfg(feature="fec2_product_record")]
-        let h3304_pressure_report=if receipt.authenticated_control{
-            if let (Some(link),Some(suffix))=(h3304_peer,receipt.peer_pressure_suffix.as_ref()){
-                // Actual opened, unique, current-generation control only.
-                // Existing Entry -> peer lock order also used by TX; never
-                // lock either for ordinary DATA/ACK/FEC arrivals here.
-                let mut report=false;
-                let mut wake=None;
-                if let Ok(mut e)=sack_tx.lock(){
-                    if e.generation==generation&&e.phase==PH_ACTIVE&&
-                        e.h3304_peer.as_ref().is_some_and(|p|Arc::ptr_eq(p,link)){
-                        if let Ok(mut l)=link.lock(){
-                            let g=u64::from(generation);
-                            report=l.observe_suffix(g,suffix,when.0).is_some()&&suffix.is_report();
-                            e.h3304_control_at=h3304_cached_due(&l,g);
-                            if e.h3304_control_at.is_some_and(|at|at<=when.0){
-                                wake=e.shared_tun.as_ref().and_then(|s|s.native_tcp.as_ref())
-                                    .map(|tcp|Arc::clone(&tcp.wake));
-                            }
-                        }
-                    }
-                }
-                if let Some(wake)=wake{wake.signal();}
-                report
-            }else{false}
-        }else{false};
-        #[cfg(feature="fec2_product_record")]
         if receipt.authenticated_link>0||receipt.authenticated_control{
             // Only an authenticated later interval gives a genuine reason
             // for another cumulative ACK when SACK was not negotiated.
@@ -7340,9 +7287,7 @@ fn background_raw_once(
             }
             if let Some(idle)=receipt.authenticated_health_hint{
                 peer_idle_hint=Some((when.0,idle));
-                // Report-only still proves authenticated liveness and idle
-                // hint, but is not a new ordinary Health diagnostic event.
-                health_seen+=u64::from(!h3304_pressure_report);
+                health_seen+=1;
             }
             if receipt.authenticated_peer_retire&&receipt.authenticated_control{
                 peer_retire_at=peer_retire_at.max(when.0);
@@ -7566,121 +7511,6 @@ fn h3285_linux_retire_requires_fresh_evidence_and_commits_definite_copy(){
     h.on_authenticated_peer_retire(dead.0);
     assert_eq!(h3285_retire_action(&h,dead,false,false,0),H3285Retire::StopPeer);
 }
-#[cfg(feature="fec2_product_record")]
-fn h3304_pressure_metrics(sample:crate::v4_ingress_fair::peer_service::PeerServiceSample)
-    ->Option<crate::v4_peer_pressure_wire::PeerPressureReport>{
-    use crate::v4_peer_pressure_wire::PeerPressureReport;
-    Some(PeerPressureReport{
-        consumed_work:sample.current.service_work,
-        // Missing/reset evidence breaks the remote cumulative baseline.
-        completed_bytes:sample.owner_delta.and(sample.owner_current).map(|o|o.data_bytes),
-        demand:sample.demand,
-        queued:u16::try_from(sample.current.depth).ok()?,
-        capacity:u16::try_from(sample.current.base_capacity).ok()?,
-        refused_delta:sample.delta.refused.min(u64::from(u16::MAX)) as u16,
-        observed_peak_depth:u16::try_from(sample.observed_peak_depth).ok()?,
-        sample_ms:u16::try_from(sample.elapsed_ns/1_000_000).ok()?,
-        oldest_age_lower_bound_ms:sample.oldest_age_lower_bound_ns.map_or(u16::MAX,
-            |ns|(ns/1_000_000).min(u64::from(u16::MAX-1)) as u16),
-    })
-}
-#[cfg(all(test,feature="fec2_product_record"))]
-#[test]
-fn h3304_receiver_metrics_owner_reset_and_bounded_age(){
-    use crate::v4_ingress_fair::peer_service::*;
-    let mut s=PeerServiceSampler::default();
-    let scope=PeerServiceScope{logical_epoch:[5;16],generation:1};s.activate(scope);
-    fn q(a:u64,b:u64,r:u64)->MiddlePressureSnapshot{
-        MiddlePressureSnapshot{admitted:a,served:b,refused:r,early_refused:r,
-            depth:(a-b) as usize,base_depth:(a-b) as usize,base_capacity:128,middle_limit:112,service_work:b*2}
-    }
-    s.observe(scope,0,Some(q(10,5,0)),Some(MiddleWorkSnapshot{packets:5,data_packets:5,data_bytes:500}));
-    let SampleOutcome::Sample(first)=s.observe(scope,100_000_000,Some(q(20,8,3)),Some(MiddleWorkSnapshot{packets:8,data_packets:8,data_bytes:800}))else{panic!("sample")};
-    let a=h3304_pressure_metrics(first).unwrap();
-    assert_eq!((a.consumed_work,a.completed_bytes,a.queued,a.capacity,a.refused_delta,a.sample_ms,a.oldest_age_lower_bound_ms),(16,Some(800),12,128,3,100,100));
-    let SampleOutcome::Sample(reset)=s.observe(scope,200_000_000,Some(q(30,15,4)),Some(MiddleWorkSnapshot{packets:1,data_packets:1,data_bytes:100}))else{panic!("sample")};
-    let b=h3304_pressure_metrics(reset).unwrap();
-    assert_eq!(b.completed_bytes,None);
-    assert_eq!(b.oldest_age_lower_bound_ms,u16::MAX);
-    assert_eq!(b.refused_delta,1);
-}
-#[cfg(feature="fec2_product_record")]
-fn h3304_cached_due(link:&crate::v4_peer_pressure_link::PeerPressureLink,generation:u64)->Option<u64>{
-    link.next_negotiation_due_ns(generation).into_iter().chain(link.next_report_due_ns(generation)).min()
-}
-#[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
-fn h3304_sample_server(e:&mut Entry,logical:&NativeTcpLogical,owner:&NativeTcpOwner,
-    rx:&WorkRx<OriginalTunIngress>,sampler:&mut crate::v4_ingress_fair::peer_service::PeerServiceSampler){
-    use crate::v4_ingress_fair::peer_service::{PeerServiceScope,SampleOutcome};
-    if !e.server_side||!logical.is_active(e.generation)||e.phase!=PH_ACTIVE{return}
-    let Some(peer)=e.h3304_peer.as_ref()else{return};
-    let Ok(mut link)=peer.lock()else{e.h3304_control_at=None;return};
-    let generation=u64::from(e.generation);
-    // A received genuine negotiation can make a reply due before active;
-    // no mailbox sampling or report until the capability is confirmed.
-    if link.active(generation){
-        let scope=PeerServiceScope{logical_epoch:logical.epoch,generation:e.generation};
-        sampler.activate(scope);
-        // Timestamp the actual snapshot endpoint, not the later wire
-        // preparation/copy opportunity. Reports may compress or skip
-        // samples; cumulative refusal and work stay on this same clock.
-        let queue=rx.middle_pressure_snapshot();
-        let work=owner.h3304_middle_work();
-        let sample_end_ns=loop_now().0;
-        match sampler.observe(scope,sample_end_ns,queue,work){
-            SampleOutcome::Sample(sample)=>{
-                if let Some(metrics)=h3304_pressure_metrics(sample){
-                    if !link.publish_sample_with_refused_total(generation,sample_end_ns,metrics,sample.current.refused){
-                        link.invalidate_sample(generation);
-                    }
-                }else{link.invalidate_sample(generation);}
-            },
-            SampleOutcome::Baseline(_)|SampleOutcome::Unsupported|SampleOutcome::InvalidSnapshot=>{
-                // Invalid/reset never masquerades as a contiguous interval.
-                // The link discards unsent stale measurements and marks
-                // the next actual copied report discontinuous.
-                link.invalidate_sample(generation);
-            },
-            SampleOutcome::NotDue|SampleOutcome::StaleScope=>{},
-        }
-    }
-    e.h3304_control_at=h3304_cached_due(&link,generation);
-}
-#[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
-fn h3304_report_due(e:&Entry,now:MonoNs)->bool{
-    // Cached by sample/control receipt; no peer mutex on ordinary TX turns.
-    e.feedback_queued.is_none()&&e.h3304_control_at.is_some_and(|d|d<=now.0)&&
-        e.phase==PH_ACTIVE&&e.shared_tun.as_ref().and_then(|s|s.native_tcp.as_ref())
-            .is_some_and(|logical|logical.is_active(e.generation))
-}
-#[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
-fn h3304_report_deadline(e:&Entry)->Option<MonoNs>{
-    let due=e.h3304_control_at?;
-    if e.feedback_queued.is_none()&&e.phase==PH_ACTIVE&&
-        e.shared_tun.as_ref().and_then(|s|s.native_tcp.as_ref()).is_some_and(|l|l.is_active(e.generation)){
-        Some(MonoNs(due))
-    }else{None}
-}
-#[cfg(feature="fec2_product_record")]
-fn h3304_prepare(e:&mut Entry,now:MonoNs,ordinary_health:bool)
-    ->Option<crate::v4_peer_pressure_link::PreparedPressure>{
-    let peer=e.h3304_peer.as_ref()?;
-    let Ok(mut link)=peer.lock()else{e.h3304_control_at=None;return None};
-    let generation=u64::from(e.generation);
-    let prepared=if ordinary_health{link.next_health_suffix(generation,now.0)}
-        else{link.prepare_negotiation_response(generation,now.0).or_else(||link.prepare_report(generation,now.0))};
-    e.h3304_control_at=h3304_cached_due(&link,generation);
-    prepared
-}
-#[cfg(feature="fec2_product_record")]
-fn h3304_settle(e:&mut Entry,prepared:crate::v4_peer_pressure_link::PreparedPressure,copied:bool,now:MonoNs){
-    let Some(peer)=e.h3304_peer.as_ref()else{return};
-    if let Ok(mut link)=peer.lock(){
-        let generation=u64::from(e.generation);
-        let _=link.on_send_result(generation,prepared,copied,now.0);
-        e.h3304_control_at=h3304_cached_due(&link,generation);
-    }else{e.h3304_control_at=None}
-}
 #[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 fn stage_original_reverse_feedback(e:&mut Entry,now:MonoNs,turn:FirstSendTurn)->Result<bool,i32>{
     if e.feedback_queued.is_some(){return Ok(false)}
@@ -7707,18 +7537,9 @@ fn stage_original_reverse_feedback(e:&mut Entry,now:MonoNs,turn:FirstSendTurn)->
     let now=loop_now();
     let health_due=e.native_health.as_ref().is_some_and(|h|h.tx_due(now.0)
         &&now.0>=e.native_retire_retry_not_before_ns);
-    let ordinary_control=retire||health_due||quality.is_some()||signal.is_some();
-    // Ordinary native retire, Auto quality and Health retain priority.
-    // Initial capability HELLO rides an already-due ordinary Health only.
-    // Standalone response requires matching authenticated peer negotiation;
-    // standalone report requires full confirmed negotiation and a sample.
-    let mut prepared=if health_due&&!retire&&quality.is_none()&&signal.is_none(){
-        h3304_prepare(e,now,true)
-    }else if !ordinary_control&&h3304_report_due(e,now){
-        h3304_prepare(e,now,false)
-    }else{None};
-    if !ordinary_control&&draft.is_none()&&prepared.is_none(){return Ok(false)}
-    let pressure_only=!ordinary_control&&prepared.is_some();
+    if !retire&&draft.is_none()&&!health_due&&quality.is_none()&&signal.is_none(){
+        return Ok(false)
+    }
     // Recheck immediately before encoding/AEAD, after optional quality
     // work. A recovered generation must not emit a stale unsent notice.
     if retire&&h3285_refresh_retire(e)!=H3285Retire::Notice{return Ok(false)}
@@ -7738,19 +7559,10 @@ fn stage_original_reverse_feedback(e:&mut Entry,now:MonoNs,turn:FirstSendTurn)->
             crate::v4_native_health::encode_authenticated_low_rate_quality_live(
                 idle,report,budget.record_payload_mtu
             ).map_err(|_|INVALID)?
-        }else if health_due||pressure_only{
-            let body=if let Some(p)=prepared.as_ref(){
-                crate::v4_native_health::encode_authenticated_health_with_suffix_live(
-                    idle,None,None,budget.record_payload_mtu,Some(p.suffix())).ok()
-            }else{None};
-            if let Some(body)=body{body}else{
-                // Optional extension did not fit real MTU. Never emit
-                // unsolicited plain Health for a standalone extension.
-                if let Some(p)=prepared.take(){h3304_settle(e,p,false,now);}
-                if pressure_only{return Err(FULL)}
-                crate::v4_native_health::encode_authenticated_health_live(
-                    idle,None,None,budget.record_payload_mtu).map_err(|_|INVALID)?
-            }
+        }else if health_due{
+            crate::v4_native_health::encode_authenticated_health_live(
+                idle,None,None,budget.record_payload_mtu
+            ).map_err(|_|INVALID)?
         }else{
             return Err(BAD_STAGE) // no Receipt-only fallback
         };
@@ -7765,14 +7577,11 @@ fn stage_original_reverse_feedback(e:&mut Entry,now:MonoNs,turn:FirstSendTurn)->
             if retire{e.native_retire_notice_inflight=true;e.native_retire_notice_due=false;}
             e.quality_report_queued=quality.map(|(key,_)|key);
             e.quality_signal_queued=signal;
-            e.h3304_prepared=prepared;
             e.feedback_queued=Some((draft,pn,health_due||
                 quality.is_some()||signal.is_some()));
             Ok(true)
         },
         Err(err)=>{
-            if let Some(p)=prepared.take(){h3304_settle(e,p,false,now);}
-            if pressure_only{return Ok(false)} // no ordinary Health/data failure
             if retire{
                 e.native_retire_notice_due=false;
                 e.native_retire_notice_attempts=e.native_retire_notice_attempts.saturating_add(1);
@@ -8838,7 +8647,6 @@ fn h3202_control_clear(e:&Entry,now:MonoNs)->bool{
     #[cfg(feature="fec2_product_record")]
     {
         if e.feedback_queued.is_some()||e.native_retire_notice_due||e.native_retire_notice_inflight||e.native_retire_notice_sent||
-            h3304_report_due(e,now)||
             e.native_health.as_ref().is_some_and(|h|h.tx_due(now.0))||
             e.quality_tx.as_ref().is_some_and(|tx|tx.due(now)){return false}
         // No blocking diagnostic acquisition or consumption of control data.
@@ -9252,7 +9060,7 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
                 e.rx_feedback.as_ref().is_some_and(|f|
                     f.lock().ok().and_then(|rx|rx.next_deadline())
                     .is_some_and(|d|d.0<=loop_now().0)) ||
-                h3285_control_urgent(&e,loop_now())||(e.h3304_control_at.is_some()&&h3304_report_due(&e,loop_now()))||
+                h3285_control_urgent(&e,loop_now())||
                 e.quality_rx.as_ref().is_some_and(|q|
                     q.lock().ok().and_then(|rx|rx.next_deadline())
                     .is_some_and(|d|d<=loop_now())));
@@ -9346,7 +9154,7 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
         let mut actual_turn=None;
         let mut first_batch=None;
         #[cfg(feature="fec2_product_record")]
-        let control_only=if h3285_control_priority(carrier_slots,h3285_control_urgent(e,loop_now())||(e.h3304_control_at.is_some()&&h3304_report_due(e,loop_now()))){
+        let control_only=if h3285_control_priority(carrier_slots,h3285_control_urgent(e,loop_now())){
             // Recheck real physical credit just before sealing, including a
             // cold/retiring carrier without an assigned native TCP owner.
             let raw=e.raw_tx.as_ref().ok_or(BAD_STAGE)?;
@@ -10130,9 +9938,6 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
             // M1 age eviction or no driver: no authenticated peer receipt.
             wbd_recovery::FeedbackSendResult::NotSent
         };
-        if let Some(p)=e.h3304_prepared.take(){
-            h3304_settle(e,p,matches!(status,wbd_recovery::FeedbackSendResult::Accepted),loop_now());
-        }
         let retire=e.native_retire_notice_inflight;
         if has_health||retire{
             let accepted=matches!(status,wbd_recovery::FeedbackSendResult::Accepted);
@@ -10873,17 +10678,6 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
         e.native_health_evidence=Some(Arc::new(
             crate::v4_native_health::AuthenticatedActivity::default()));
     }
-    // First H3304 product scope: Normal Linux server receiver with a
-    // native shared logical TCP owner. Other endpoints remain unchanged;
-    // the explicitly enabled peer must also negotiate on the real link.
-    #[cfg(feature="fec2_product_record")]
-    if cfg!(target_os="linux")&&e.server_side&&native_tcp_logical.is_some()&&
-        !h2836_split_ingress()&&e.native_health.is_some(){
-        e.h3304_peer=crate::v4_peer_pressure_link::PeerPressureLink::new_if_enabled(u64::from(e.generation))
-            .map(|link|Arc::new(Mutex::new(link)));
-    }
-    #[cfg(feature="fec2_product_record")]
-    let rx_h3304_peer=e.h3304_peer.clone();
     let normal=match e.normal.take(){Some(n)=>n,None=>return BAD_STAGE};
     let mut original_rx=match e.owner.detach_background_rx(normal){
         Ok(rx)=>rx,
@@ -11130,9 +10924,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                     #[cfg(feature="fec2_product_record")]
                     original_outer_rx.as_ref(),
                     #[cfg(feature="fec2_product_record")]
-                    rx_health_evidence.as_ref(),
-                    #[cfg(feature="fec2_product_record")]
-                    rx_h3304_peer.as_ref()
+                    rx_health_evidence.as_ref()
                 );
                 if admitted_this_batch>1{
                     if let Some(tcp)=&native_tcp_rx{tcp.wake.signal();}
@@ -11255,8 +11047,6 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
     let diag_ifname=ifname.clone();
     let tx_ifname=ifname;
     let tx_server_side=e.server_side;
-    #[cfg(feature="fec2_product_record")]
-    let tx_h3304_enabled=e.h3304_peer.is_some();
     let tx_sparse_isolation=cfg!(any(target_os="linux",target_os="android"))&&e.qos_small&&h3288_sparse_isolation_requested()&&native_tcp_logical.as_ref().is_some_and(|l|l.sender.bulk_isolation_enabled());
     // Explicit experiment only. Auto and non-grade6 Fixed require a
     // separate prospective liability contract; never enable silently.
@@ -11299,8 +11089,6 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
             let mut split_frames=Vec::<Vec<u8>>::new();
             let cpu_origin=owner_thread_cpu_ns();
             let mut last_cpu_sample=Instant::now();
-            #[cfg(feature="fec2_product_record")]
-            let mut h3304_sampler=crate::v4_ingress_fair::peer_service::PeerServiceSampler::default();
             #[cfg(feature="fec2_product_record")]
             let mut last_egress_diag=Instant::now();
             #[cfg(feature="fec2_product_record")]
@@ -12243,8 +12031,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                         stats.tx_error.fetch_add(1,Ordering::Relaxed);break 'native_tx
                     }
                 }
-                let owner_sample_due=last_cpu_sample.elapsed()>=Duration::from_millis(100);
-                if owner_sample_due{
+                if last_cpu_sample.elapsed()>=Duration::from_millis(100){
                     let thread_cpu=owner_thread_cpu_ns().saturating_sub(cpu_origin);
                     stats.tx_thread_cpu_ns.store(thread_cpu,Ordering::Relaxed);
                     stage_probe::maybe_report(if tx_server_side{"server"}else{"client"},generation,"tx",thread_cpu);
@@ -12267,16 +12054,6 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                             s.immediate_parity());
                         let fec_deadline=e.fec2_live_tx.as_ref()
                             .and_then(|s|s.next_deadline());
-                        // Existing owner completion and 100ms sample,
-                        // using this already-acquired Entry lock. No new
-                        // Entry lock or code on the disabled packet path.
-                        if tx_h3304_enabled&&owner_sample_due&&tx_server_side&&!child_m4_borrowed&&middle_ingress.is_none(){
-                            if let (Some(logical),Some(owner),Some(rx))=(native_tcp_logical.as_ref(),native_tcp_owner.as_ref(),ingress_recv.as_ref()){
-                                if logical.is_active(generation){
-                                    h3304_sample_server(e,logical,owner,rx,&mut h3304_sampler);
-                                }
-                            }
-                        }
                         // Same owner/timer, no extra Entry lock or per-packet atomic.
                         if reclaim_tx.due(now.0){
                             let work=source_turn.work();
@@ -12315,7 +12092,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                             .and_then(|tx|tx.next_close_deadline());
                         let earliest=fec_deadline.into_iter()
                             .chain(feedback_deadline).chain(low_due).chain(low_next)
-                            .chain(low_close).chain(quality_deadline).chain(h3304_report_deadline(e))
+                            .chain(low_close).chain(quality_deadline)
                             .chain(e.native_health.as_ref()
                                 .and_then(|h|h.next_tx_deadline()).map(|d|MonoNs(d.max(e.native_retire_retry_not_before_ns))))
                             .min_by_key(|x|x.0);
@@ -12355,7 +12132,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                             e.rx_feedback.as_ref().is_some_and(|f|
                                 f.lock().ok().and_then(|rx|rx.next_deadline())
                                 .is_some_and(|d|d<=now)) ||
-                            h3285_control_urgent(e,now)||h3304_report_due(e,now)||
+                            h3285_control_urgent(e,now)||
                             e.quality_rx.as_ref().is_some_and(|q|
                                 q.lock().ok().and_then(|rx|rx.next_deadline())
                                 .is_some_and(|d|d<=now)));

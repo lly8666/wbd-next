@@ -520,6 +520,57 @@ fn log_health_terminal(m:&WindowsOriginalM2,now:u64)->i32{
  #[derive(Clone,Copy,Debug,Default,Eq,PartialEq)]
  struct StageWork{tunnel:usize,captured:usize,direct:usize,tcp:usize}
  impl StageWork{fn quantum_full(self)->bool{self.captured==BATCH||self.tunnel==BATCH}}
+ // H3304 R2: a work-conserving Normal TX turn bounds actual M4 business
+ // copies (fresh source + FEC repair) to 32. Existing independent Health,
+ // M2 control and presentation ACK opportunities are not charged to that
+ // budget: clean native scope has at most five such copies per turn.
+ // No clock, sleep, packet pacing, new lock or change to physical ring.
+ #[derive(Default)]
+ struct Turn32Stats{
+     turns:u64,business_turns:u64,mixed:u64,due:u64,control:u64,
+     max_business:usize,max_control:usize,max_total:usize,
+     exhausted:u64,refreshes:u64,deadline_caps:u64,violations:u64,
+ }
+ struct Turn32<'a>{
+     stats:Option<&'a mut Turn32Stats>,mixed:usize,due:usize,control:usize,
+     refreshes:u64,deadline_caps:u64,
+ }
+ impl<'a> Turn32<'a>{
+     fn new(stats:Option<&'a mut Turn32Stats>)->Self{
+         Self{stats,mixed:0,due:0,control:0,refreshes:0,deadline_caps:0}
+     }
+     fn enabled(&self)->bool{self.stats.is_some()}
+     fn slots(&self)->Option<usize>{self.enabled().then(||32usize.saturating_sub(self.mixed+self.due))}
+     fn can_parity(&self)->bool{self.slots().is_none_or(|n|n>=4)}
+     fn mixed(&mut self,n:usize)->Result<(),i32>{
+         if self.enabled(){self.mixed+=n;if self.mixed+self.due>32{return Err(BAD_STAGE)}}
+         Ok(())
+     }
+     fn due(&mut self,n:usize)->Result<(),i32>{
+         if self.enabled(){self.due+=n;
+             if self.mixed+self.due>32{return Err(BAD_STAGE)}}
+         Ok(())
+     }
+     fn control(&mut self,n:usize)->Result<(),i32>{
+         if self.enabled(){self.control+=n;if self.control>5{return Err(BAD_STAGE)}}
+         Ok(())
+     }
+     fn refresh(&mut self,old:usize,new:usize){if self.enabled()&&old!=new{self.refreshes+=1;}}
+     fn deadline_cap(&mut self){if self.enabled(){self.deadline_caps+=1;}}
+ }
+ impl Drop for Turn32<'_>{
+     fn drop(&mut self){
+         let Some(s)=self.stats.as_deref_mut()else{return};
+         let business=self.mixed+self.due;
+         s.turns+=1;s.business_turns+=u64::from(business!=0);
+         s.mixed+=self.mixed as u64;s.due+=self.due as u64;s.control+=self.control as u64;
+         s.max_business=s.max_business.max(business);s.max_control=s.max_control.max(self.control);
+         s.max_total=s.max_total.max(business+self.control);
+         s.exhausted+=u64::from(business==32);s.refreshes+=self.refreshes;s.deadline_caps+=self.deadline_caps;
+         s.violations+=u64::from(business>32||self.control>5);
+     }
+ }
+ struct StageReceipt{work:StageWork,copied:usize,next_source_cap:usize}
  // Only the NPF comparator needs the existing final-frame scratch slab.
 // B writes the identical frame layout into registered UMEM chunks.
 #[cfg(not(feature="winxdp_tx_trial"))]
@@ -650,8 +701,8 @@ fn stage_sources(
      split:&mut Option<NativeSplitWorker>,now_ms:u64,
      sources:&mut [[u8;MAX_IPV4];BATCH],frames:&mut SourceFrames,
      cipher_outside_lock:bool,tcp:&mut Option<NormalTcp>,pipeline:bool,source_cap:usize,wire_cap:Option<usize>,trace_source:bool,
-     ready_scheduler:&mut NativeReadyScheduler,copies:&mut H3299Copies,
- )->Result<StageWork,i32>{
+     ready_scheduler:&mut NativeReadyScheduler,copies:&mut H3299Copies,turn_slots:Option<usize>,
+ )->Result<StageReceipt,i32>{
      // One bounded Wintun drain, ONE Entry lock to seal ALL ready sources,
      // ONE NPF ready-only queue and ONE lock to settle real driver receipts.
      // No Vec, Go call, thread pool or shared registry lookup per packet.
@@ -668,11 +719,15 @@ fn stage_sources(
      // Only the Tunnel subset may enter the existing M3/FEC/AEAD seal.
      // Direct never queues behind an old large Tunnel batch or vice versa.
      #[cfg(feature="winxdp_tx_trial")]
-     let credit=npf.credit(BATCH).map_err(|_|BAD_STAGE)?;
+     let physical_credit=npf.credit(BATCH).map_err(|_|BAD_STAGE)?;
      #[cfg(not(feature="winxdp_tx_trial"))]
-     let credit=BATCH;
+     let physical_credit=BATCH;
+     let credit=physical_credit.min(turn_slots.unwrap_or(usize::MAX));
      let (admitted,wire_binding)=wire_source_admission(credit,source_cap,wire_cap);
-     let credit_limited=credit<source_cap.min(BATCH);
+     // A turn accounting cap is NOT physical driver scarcity; do not
+     // pass artificial credit pressure into the existing source shedding.
+     let turn_binding=turn_slots.is_some_and(|n|n<physical_credit);
+     let credit_limited=physical_credit<source_cap.min(BATCH);
      let mut pressure_overflow=false;
      // No Wintun loan is consumed without a physical descriptor. Use
      // even a single ready credit; never wait to assemble a full batch.
@@ -681,7 +736,7 @@ fn stage_sources(
      let mut pressure_scratch=[0u8;MAX_IPV4];
      loop {
          let room=count<admitted;
-         if !room&&(wire_binding||admitted==0||captured==BATCH||
+         if !room&&(wire_binding||turn_binding||admitted==0||captured==BATCH||
              !(tcp_consumed>0||generated[..count].iter().any(Option::is_some))||
              !tcp.as_ref().is_some_and(|t|t.pressure_scan_allowed(count))){break}
          if counters.stopping.load(Ordering::Acquire){break}
@@ -785,7 +840,7 @@ fn stage_sources(
          }
      }
      if let Some(t)=tcp.as_mut(){t.finish_pressure_turn(pressure_overflow,credit_limited);}
-     if count==0{return Ok(StageWork{tunnel:0,captured,direct,tcp:tcp_consumed})}
+     if count==0{return Ok(StageReceipt{work:StageWork{tunnel:0,captured,direct,tcp:tcp_consumed},copied:0,next_source_cap:source_cap})}
      let source=|i:usize|generated[i].as_deref().unwrap_or(&sources[i][..source_len[i]]);
      #[cfg(not(feature="winxdp_tx_trial"))]
      let mut batch=NpfSourceBatch{tx:npf,frames};
@@ -981,6 +1036,8 @@ fn stage_sources(
      if result.accepted_prefix>0{
          counters.ack_sent.store(ack,Ordering::Release);
      }
+     #[allow(unused_mut)]
+     let mut next_source_cap=source_cap;
      {
          let mut e=lock_owner(lane,counters,LockDirection::Tx)?;
          let settled_native_off=if let Some((loan,keep_pending))=deferred_loan{
@@ -1037,6 +1094,16 @@ fn stage_sources(
              let stream=e.fec2_tx.as_mut().ok_or(BAD_STAGE)?;
              stream.observe_pipeline_copy(&kinds[..result.accepted_prefix]);
              stream.settle_pipeline(&proofs[..proof_count]).map_err(|_|BAD_STAGE)?;
+             // Already holding the genuine positive-copy settlement lock.
+             // Refresh the second stage from actual current repair state,
+             // including blocks opened/closed during the preceding stage.
+             if let Some(slots)=turn_slots{
+                 let room=slots.saturating_sub(result.accepted_prefix).min(BATCH);
+                 next_source_cap=if room==0{0}else if stream.pipeline_has_work()||
+                     stream.next_deadline().is_some_and(|d|d.0<=now_ms.saturating_mul(1_000_000)){
+                     stream.pipeline_source_cap_for_slots(room).max(1)
+                 }else{room};
+             }
              let m=e.m2.as_mut().ok_or(BAD_STAGE)?;
              m.fec_copied_parity=m.fec_copied_parity.saturating_add(copied_parity);
              if copied_parity>0&&m.outer_repair_enabled{
@@ -1075,7 +1142,7 @@ fn stage_sources(
          }
      }
      if result.error.is_some()||native_tx_failed(npf){return Err(BAD_STAGE)}
-     Ok(StageWork{tunnel:count,captured,direct,tcp:tcp_consumed})
+     Ok(StageReceipt{work:StageWork{tunnel:count,captured,direct,tcp:tcp_consumed},copied:result.accepted_prefix,next_source_cap})
  }
 
  // Only the existing FixedStream owns actual-k parity and block close.
@@ -1085,11 +1152,11 @@ fn stage_sources(
  fn send_fixed_parity(
      cfg:&NormalConfig,lane:&Arc<Mutex<Entry>>,
      npf:&mut NativeTx,counters:&Counters,ip_id:&mut u16,deadline_only:bool,
- )->Result<bool,i32>{
+ )->Result<(bool,usize),i32>{
      // The original FixedStream consumes a whole <=4-row quantum when
      // polled. Do not consume its PN/row if carrier admission is unavailable.
      #[cfg(feature="winxdp_tx_trial")]
-     if npf.credit(4).map_err(|_|BAD_STAGE)?<4{return Ok(false)}
+     if npf.credit(4).map_err(|_|BAD_STAGE)?<4{return Ok((false,0))}
      let (batch,copied_prefix_start)={
          let mut e=lock_owner(lane,counters,LockDirection::Tx)?;
          let first=e.owner.next_original_record_seq();
@@ -1098,7 +1165,7 @@ fn stage_sources(
          )?,first)
      };
      let count=batch.count as usize;
-     if count==0{return Ok(false)}
+     if count==0{return Ok((false,0))}
      let mut lengths=[0usize;4];
      let ack=counters.ack.load(Ordering::Acquire);
      #[cfg(not(feature="winxdp_tx_trial"))]
@@ -1169,7 +1236,7 @@ fn stage_sources(
          }
      }
      if outcome.error.is_some()||native_tx_failed(npf){return Err(BAD_STAGE)}
-     Ok(true)
+     Ok((true,copied as usize))
  }
  #[inline]
  fn native_control_credit(npf:&mut NativeTx)->Result<bool,i32>{
@@ -1226,14 +1293,14 @@ fn stage_sources(
  fn send_control(
      cfg:&NormalConfig,lane:&Arc<Mutex<Entry>>,
      npf:&mut NativeTx,counters:&Counters,ip_id:&mut u16,
- )->Result<bool,i32>{
-     if !native_control_credit(npf)?{return Ok(false)}
+ )->Result<(bool,usize),i32>{
+     if !native_control_credit(npf)?{return Ok((false,0))}
      if let Some((accepted,retire))=send_feedback_control(cfg,lane,npf,counters,ip_id)?{
          if accepted&&retire{
              let e=lock_owner(lane,counters,LockDirection::Tx)?;
              return Err(log_health_terminal(e.m2.as_ref().ok_or(BAD_STAGE)?,m2_clock().0))
          }
-         return Ok(true)
+         return Ok((true,usize::from(accepted)))
      }
      let mut wire=[0u8;MAX_IPV4];
      let ack=counters.ack.load(Ordering::Acquire);
@@ -1259,9 +1326,9 @@ fn stage_sources(
          m2_complete_repair_entry(&mut e,cfg.epoch,cfg.luid,cfg.ifindex,
              pn,kernel)?;
          if outcome.error.is_some()||native_tx_failed(npf){return Err(BAD_STAGE)}
-         return Ok(true)
+         return Ok((true,usize::from(kernel==1)))
      }
-     Ok(false)
+     Ok((false,0))
  }
  fn send_presentation_ack(cfg:&NormalConfig,
      npf:&mut NativeTx,counters:&Counters,ip_id:&mut u16,
@@ -1467,16 +1534,6 @@ fn stage_sources(
  // Cap is estimated from the negotiated physical L3 MTU plus Ethernet
  // header; actual raw frame bytes (not this estimate) settle the budget.
  fn wire_frame_est(path_mtu:u32)->usize{(path_mtu as usize).saturating_add(14).clamp(1,MAX_LINK)}
- // This cold helper is called only after explicit Normal N1 selection.
- fn h3304_peer_scope(e:&Entry)->crate::v4_peer_service_controller::PeerServiceScope{
-     crate::v4_peer_service_controller::PeerServiceScope{logical_epoch:e.authenticated_epoch,generation:e.generation}
- }
- fn h3304_open_peer_link(e:&mut Entry)->bool{
-     if e.role_server||e.game_group.is_some(){return false}
-     let Some(m)=e.m2.as_mut()else{return false};
-     m.peer_pressure=crate::v4_peer_pressure_link::PeerPressureLink::new_if_enabled(u64::from(e.generation));
-     m.peer_pressure.is_some()
- }
  fn tx_loop(mut cfg:NormalConfig,mut lane:Arc<Mutex<Entry>>,
      mut tun:WintunRx,mut npf:NativeTx,stop:Arc<WakeEvent>,
      notify:Arc<WakeEvent>,mut counters:Arc<Counters>,fixed:bool,auto:bool,
@@ -1506,20 +1563,16 @@ fn stage_sources(
              eprintln!("H3303_WIN_UPLINK_EXCLUDED carrier=normal role=client manual_wire={} manual_relay={} sentinel_active={} sentinel_requested={}",wire_budget.is_some(),relay_forecast.is_some(),sentinel_worker.is_some(),rust_tcp::h3303_legacy_sentinel_requested());
          }else{t.h3303_start(mode,m2_clock().0,None);}
      }
-     // Explicit N1 only. Manual cap/legacy sentinel keep full precedence;
-     // excluded owners do not even negotiate peer-service capability.
-     let h3304_requested=std::env::var_os("WBD_H3304_PEER_SERVICE").as_deref()==Some(std::ffi::OsStr::new("1"));
-     if h3304_requested{
-         if wire_budget.is_some()||sentinel_worker.is_some()||rust_tcp::h3303_legacy_sentinel_requested(){
-             eprintln!("H3304_WIN_PEER_SERVICE_EXCLUDED carrier=normal role=client reason=manual_or_sentinel");
-         }else if let Some(t)=tcp.as_mut(){
-             let mut e=match lock_owner(&lane,&counters,LockDirection::Tx){Ok(e)=>e,Err(rc)=>return rc};
-             if h3304_open_peer_link(&mut e){t.h3304_start(h3304_peer_scope(&e),m2_clock().0);}
-             else{eprintln!("H3304_WIN_PEER_SERVICE_EXCLUDED carrier=normal role=client reason=no_link");}
-         }
-     }
      let mut copies=if tcp.is_some(){match std::env::var("WBD_H3299_DELAYED_MIDDLE_RETRANS").as_deref(){Ok("1")=>H3299Copies::new(true),Ok("0")=>H3299Copies::observe_only(),_=>H3299Copies::new(false)}}else{H3299Copies::new(false)};
      if copies.observing(){let generation=lane.lock().map_or(0,|e|e.generation);eprintln!("H3299_DELAYED_RETRANS_START carrier=normal role=client enabled={} generation={}",u8::from(copies.enabled()),generation);}
+     let turn32_requested=std::env::var_os("WBD_H3304_WIN_NATIVE_TURN32").as_deref()==Some(std::ffi::OsStr::new("1"));
+     // The verified budget excludes the special legacy pressure-lab mode
+     // that can intentionally generate a pre-stage presentation ACK.
+     if turn32_requested&&(!cfg!(feature="winxdp_tx_trial")||option_env!("WBD_XDP_PRESSURE_LAB")==Some("1")){
+         eprintln!("H3304_WIN_NATIVE_TURN32_UNSUPPORTED");return BAD_STAGE
+     }
+     let mut turn32_stats=Turn32Stats::default();
+     if turn32_requested{eprintln!("H3304_WIN_NATIVE_TURN32_START carrier=normal business_cap=32 independent_control_cap=5 total_cap=37");}
      let rc=(||->i32{
      let mut ready_scheduler=NativeReadyScheduler::new("normal",cfg.small_strict);
      let mut health_priority=HealthPriorityProgress::new("normal");
@@ -1588,13 +1641,6 @@ fn stage_sources(
                          if let Some(w)=wire_budget.as_mut(){w.refresh(&counters);w.rotate();}
                          if let Some(t)=tcp.as_mut(){if t.h3303_observing(){t.h3303_wire_rotate(wire_accounted_bytes(&counters));}}
                          cfg=p.cfg;lane=p.lane;counters=p.counters;sack_negotiated=p.sack;last_pure_ack=None;
-                         if let Some(t)=tcp.as_mut().filter(|t|t.h3304_observing()){
-                             // New Entry, new nonce/handshake and local auth
-                             // scope. Old RX retirement cannot steer this TX.
-                             let mut e=match lock_owner(&lane,&counters,LockDirection::Tx){Ok(e)=>e,Err(rc)=>return rc};
-                             t.h3304_reset(h3304_peer_scope(&e),m2_clock().0);
-                             let _=h3304_open_peer_link(&mut e);
-                         }
                          if let Some(w)=wire_budget.as_mut(){w.refresh(&counters);}
                      }
                      progress
@@ -1605,6 +1651,7 @@ fn stage_sources(
          #[cfg(not(feature="winxdp_native_trial"))]
          let rotation_progress=false;
          let result=(||->Result<bool,i32>{
+             let mut turn32=Turn32::new(turn32_requested.then_some(&mut turn32_stats));
              let mut pipeline=false;
              let mut source_cap=BATCH;
              let mut terminal_rx_checked=false;
@@ -1622,6 +1669,20 @@ fn stage_sources(
                  // old-generation retirement notice BEFORE owned Stop.
                  // No new timer/control carrier or untrusted NPF trigger.
                  let now=m2_clock().0;
+                 #[cfg(feature="fec2_product_record")]
+                 if turn32.enabled()&&fixed{
+                     // Like Linux, keep source-first ordering. A due open
+                     // close may exist before the first explicit flight:
+                     // reserve proportional mixed repair room even then,
+                     // without sending parity before fresh business.
+                     if let Some(s)=e.fec2_tx.as_ref().filter(|s|s.pipeline_enabled()&&
+                         s.next_deadline().is_some_and(|d|d.0<=now)){
+                         let cap=s.pipeline_source_cap_for_slots(BATCH).max(1);
+                         if cap<source_cap{
+                             turn32.refresh(source_cap,cap);turn32.deadline_cap();source_cap=cap;
+                         }
+                     }
+                 }
                  if let Some(t)=tcp.as_mut(){if t.h3303_sample_due(now){
                      #[cfg(feature="fec2_product_record")]
                      let profile=e.fec2_tx.as_ref().map(|stream|stream.profile_index());
@@ -1630,12 +1691,6 @@ fn stage_sources(
                      t.h3303_grade(rust_tcp::h3303_fec_strength(profile));
                      t.h3303_wire(wire_accounted_bytes(&counters));
                  }}
-                 if let Some(t)=tcp.as_mut().filter(|t|t.h3304_observing()){
-                     if let Some(report)=e.m2.as_ref().and_then(|m|m.peer_pressure.as_ref())
-                         .and_then(|link|link.latest_report(u64::from(e.generation))){
-                         t.h3304_latest(h3304_peer_scope(&e),report);
-                     }
-                 }
                  // Same owner lock and monotonic clock as authenticated
                  // Normal RX. No new hot packet lock or separate worker.
                  #[cfg(feature="fec2_product_record")]
@@ -1672,7 +1727,7 @@ fn stage_sources(
              if priority_due{
                  let (outcome,actual_retire)=if native_control_credit(&mut npf)?{
                      match send_feedback_control(&cfg,&lane,&mut npf,&counters,&mut ip_id)?{
-                         Some((true,retire))=>{early_control=true;(PriorityOutcome::Accepted,retire)},
+                         Some((true,retire))=>{turn32.control(1)?;early_control=true;(PriorityOutcome::Accepted,retire)},
                          Some((false,retire))=>{early_control=true;(PriorityOutcome::NotAccepted,retire)},
                          None=>(PriorityOutcome::NoFeedback,priority_retire),
                      }
@@ -1784,14 +1839,19 @@ fn stage_sources(
                              last_pure_ack=Some(Instant::now());
                              work+=1;
                          }
-                         early_control=send_control(&cfg,&lane,&mut npf,&counters,&mut ip_id)?;
+                         let (sent,copied)=send_control(&cfg,&lane,&mut npf,&counters,&mut ip_id)?;
+                         early_control=sent;turn32.control(copied)?;
                          #[cfg(feature="fec2_product_record")]
-                         if fixed{early_parity=send_fixed_parity(&cfg,&lane,&mut npf,&counters,&mut ip_id,true)?;}
+                         if fixed{
+                             let (sent,copied)=send_fixed_parity(&cfg,&lane,&mut npf,&counters,&mut ip_id,true)?;
+                             early_parity=sent;turn32.due(copied)?;
+                         }
                      }
                  }
              }
              for _ in 0..RX_WAKE_BATCH/BATCH {
                  if counters.stopping.load(Ordering::Acquire){return Ok(true)}
+                 if turn32.slots()==Some(0){break}
                  let wire_cap=if relay_forecast.is_some(){None}else if let Some(w)=wire_budget.as_mut(){
                      w.refresh(&counters);
                      let cap=w.cap(source_cap,wire_frame_est(cfg.path_mtu));
@@ -1801,14 +1861,18 @@ fn stage_sources(
                  let staged=stage_sources(&cfg,&lane,&mut tun,&mut npf,
                      &counters,&mut ip_id,fixed,&mut split,now_ms,
                      &mut sources,&mut frames,lab_cipher_outside_lock,&mut tcp,pipeline,source_cap,wire_cap,trace_source,
-                     &mut ready_scheduler,&mut copies)
+                     &mut ready_scheduler,&mut copies,turn32.slots())
                      .map_err(|rc|{eprintln!("WBD_WINDOWS_NATIVE_TX_FAILURE stage=source rc={rc}");rc})?;
+                 turn32.mixed(staged.copied)?;
+                 let refreshed=staged.next_source_cap;
+                 let staged=staged.work;
                  work+=staged.tunnel;
                  direct_progress|=staged.direct>0||staged.tcp>0;
                  // Exact exhaustion is a conservative next-turn hint.
                  source_still_ready|=staged.quantum_full()||tcp.as_ref().is_some_and(|t|t.has_pressure_deferred());
                  let pipeline_full=pipeline&&staged.tunnel==source_cap;
                  source_still_ready|=pipeline_full;
+                 if turn32.enabled(){turn32.refresh(source_cap,refreshed);source_cap=refreshed;}
                  if !staged.quantum_full()&&!pipeline_full{break}
              }
              // W1Q: an actual full RX batch is evidence of remaining
@@ -1844,8 +1908,14 @@ fn stage_sources(
                  // idle opportunity. Busy turns retain the old deadline.
                  let deadline_only=!early_idle_parity||still_ready||source_still_ready||wire_stage_blocked;
                  for _ in 0..(10-usize::from(early_parity)){
-                     if !send_fixed_parity(&cfg,&lane,&mut npf,&counters,&mut ip_id,deadline_only)
-                         .map_err(|rc|{eprintln!("WBD_WINDOWS_NATIVE_TX_FAILURE stage=parity rc={rc}");rc})?{break}
+                     // An incomplete four-row budget is not real carrier
+                     // starvation: end this turn, immediately revisit due
+                     // work next turn, preserve original proof settlement.
+                     if !turn32.can_parity(){break}
+                     let (did,copied)=send_fixed_parity(&cfg,&lane,&mut npf,&counters,&mut ip_id,deadline_only)
+                         .map_err(|rc|{eprintln!("WBD_WINDOWS_NATIVE_TX_FAILURE stage=parity rc={rc}");rc})?;
+                     turn32.due(copied)?;
+                     if !did{break}
                      sent=true;
                  }
                  sent
@@ -1858,8 +1928,10 @@ fn stage_sources(
              let mut control=early_control;
              for _ in 0..(4-usize::from(early_control)) {
                  if counters.stopping.load(Ordering::Acquire){break}
-                 if !send_control(&cfg,&lane,&mut npf,&counters,&mut ip_id)
-                     .map_err(|rc|{eprintln!("WBD_WINDOWS_NATIVE_TX_FAILURE stage=control rc={rc}");rc})?{break}
+                 let (sent,copied)=send_control(&cfg,&lane,&mut npf,&counters,&mut ip_id)
+                     .map_err(|rc|{eprintln!("WBD_WINDOWS_NATIVE_TX_FAILURE stage=control rc={rc}");rc})?;
+                 turn32.control(copied)?;
+                 if !sent{break}
                  control=true;
              }
              #[cfg(feature="fec2_product_record")]
@@ -1886,6 +1958,7 @@ fn stage_sources(
                  if ack_credit{
                  send_presentation_ack(&cfg,&mut npf,&counters,&mut ip_id,
                      sack_negotiated)?;
+                 turn32.control(1)?;
                  last_pure_ack=Some(Instant::now());
                  return Ok(false)
                  }
@@ -1939,8 +2012,7 @@ fn stage_sources(
                   let next=repair_due.into_iter().chain(quality_due)
                       .chain(receive_due).chain(fec_due)
                       .chain(m.health.next_tx_deadline().map(MonoNs))
-                      .chain(auto_due).chain(m.peer_pressure.as_ref().and_then(|link|
-                          link.next_negotiation_due_ns(u64::from(e.generation))).map(MonoNs)).min_by_key(|d|d.0);
+                      .chain(auto_due).min_by_key(|d|d.0);
                   let receipt_due=None; // PLAN027 no per-record M2 timer
                   // RX cache expiry is independent of TX ring capacity.
                   // Empty RX cache arms no timer; reuse original event wait.
@@ -2104,6 +2176,11 @@ fn stage_sources(
          }
      }
      })();
+     if turn32_requested{
+         let s=&turn32_stats;
+         eprintln!("H3304_WIN_NATIVE_TURN32_STOP carrier=normal business_cap=32 independent_control_cap=5 total_cap=37 turns={} business_turns={} mixed_copied={} due_copied={} control_copied={} max_business={} max_control={} max_total={} exhausted={} refreshes={} deadline_caps={} violations={} rc={}",
+             s.turns,s.business_turns,s.mixed,s.due,s.control,s.max_business,s.max_control,s.max_total,s.exhausted,s.refreshes,s.deadline_caps,s.violations,rc);
+     }
      if let Some(t)=tcp.as_mut(){if t.h3303_observing(){t.h3303_wire(wire_accounted_bytes(&counters));}}
      if copies.enabled(){if let Some(t)=tcp.as_mut(){t.discard_extra(|n|copies.note_extra_copied(n,false,Instant::now()));}}
      copies.clear();copies.report();
@@ -3560,6 +3637,28 @@ fn stage_sources(
              Some(MonoNs(55_000_100)),Some(MonoNs(4_000_100))),4);
          assert_eq!(m2_wake_timeout_ms(MonoNs(0),None,
              Some(MonoNs(u64::MAX))),u32::MAX-1);
+     }
+     #[test]
+     fn h3304_turn32_exact_copied_slots_controls_and_next_turn(){
+         let mut stats=Turn32Stats::default();
+         {
+             let mut turn=Turn32::new(Some(&mut stats));
+             assert_eq!(turn.slots(),Some(32));turn.mixed(16).unwrap();
+             turn.refresh(16,5);turn.deadline_cap();turn.due(4).unwrap();
+             turn.mixed(9).unwrap();assert_eq!(turn.slots(),Some(3));
+             assert!(!turn.can_parity());turn.control(5).unwrap();
+             turn.mixed(3).unwrap();assert_eq!(turn.slots(),Some(0));
+         }
+         {
+             let mut turn=Turn32::new(Some(&mut stats));
+             assert_eq!(turn.slots(),Some(32));assert!(turn.can_parity());
+             turn.due(4).unwrap();
+         }
+         assert_eq!((stats.max_business,stats.max_control,stats.max_total),(32,5,37));
+         assert_eq!((stats.mixed,stats.due,stats.control,stats.exhausted,stats.violations),(28,8,5,1,0));
+         assert_eq!((stats.refreshes,stats.deadline_caps),(1,1));
+         let mut disabled=Turn32::new(None);assert_eq!(disabled.slots(),None);
+         assert!(disabled.can_parity());disabled.mixed(77).unwrap();disabled.control(9).unwrap();
      }
      #[test]
      fn plan027_h884_burst_paced_candidate_never_spins_on_old_shadow_wake(){

@@ -477,14 +477,6 @@ impl Owner{
             entry.flow.probe(id,wall_ns);
         }
     }
-    #[cfg(any(feature="m0_v4_embedded_go",test))]
-    pub(crate) fn h3304_middle_work(&self)->Option<crate::v4_ingress_fair::peer_service::MiddleWorkSnapshot>{
-        // H3304 first scope only the ordinary server owner. Do not
-        // claim the root shard counter covers a separately borrowed child
-        // or the endpoint's Local/CUBIC work.
-        if self.client.is_some()||self.secondary.is_some(){return None}
-        self.middle_in.h3304_middle_work()
-    }
     pub(crate) fn finish_middle_turn(&mut self)->io::Result<()>{
         if let Some(shard)=self.secondary.as_mut(){shard.finish_middle_turn()?;}
         if let Some(id)=self.pending_refresh{self.refresh(id)?;}Ok(())

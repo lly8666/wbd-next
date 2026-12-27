@@ -353,9 +353,6 @@ pub(crate) struct BackgroundRxReceipt{
     // Exact post-AEAD+replay M3 control only, not business or TCP ACK.
     pub(crate) authenticated_control:bool,
     pub(crate) authenticated_health_hint:Option<u64>,
-    // Box only recognized authenticated control suffixes, not the normal
-    // per-DATA receipt: preserve the small hot-path receipt footprint.
-    pub(crate) peer_pressure_suffix:Option<Box<crate::v4_peer_pressure_link::PressureSuffix>>,
     pub(crate) authenticated_peer_retire:bool,
     #[cfg(feature="fec2_product_record")]
     pub(crate) quality_signal:Option<crate::v4_native_health::QualityWindowSignal>,
@@ -582,7 +579,6 @@ impl ProtectedBackgroundRx{
                 Ok(control)=>{
                     receipt.authenticated_control=true;
                     receipt.authenticated_health_hint=control.peer_idle_ns;
-                    receipt.peer_pressure_suffix=control.peer_pressure_suffix.map(Box::new);
                     receipt.authenticated_peer_retire=control.peer_retire;
                     #[cfg(feature="fec2_product_record")]
                     {receipt.quality_signal=control.low_rate_signal;
