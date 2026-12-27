@@ -914,9 +914,16 @@ pub struct Conn {
     rcv_adv: Option<u32>,
     // Experimental receiver-side Middle pressure; sampled by the native owner only.
     h3300_rx_cap: Option<u32>,
-    h3300_rx_sample: Option<(Instant,u64,u64)>,
+    h3300_rx_sample: Option<(Instant,u64,u64,u64,u64)>,
     h3300_rx_high_seen: bool,
     h3300_rx_idle_since: Option<Instant>,
+    h3300_tx_cap: Option<u32>,
+    h3300_tx_idle_since: Option<Instant>,
+    h3300_rx_caps: [u32;3],
+    h3300_tx_caps: [u32;3],
+    h3300_epochs: u64,
+    h3300_high_epochs:u64,
+    h3300_last_rtt_us:u64,
 
     /// Text that came in the peer's SYN, held until ESTABLISHED (RFC 9293
     /// §3.10.7.2-3): before the handshake completes, the SYN may come from
@@ -1162,6 +1169,13 @@ impl Conn {
             h3300_rx_sample: None,
             h3300_rx_high_seen: false,
             h3300_rx_idle_since: None,
+            h3300_tx_cap:None,
+            h3300_tx_idle_since:None,
+            h3300_rx_caps:[0;3],
+            h3300_tx_caps:[0;3],
+            h3300_epochs:0,
+            h3300_high_epochs:0,
+            h3300_last_rtt_us:0,
             syn_data: Vec::new(),
             syn_data_end: None,
             irs: 0,
@@ -2329,49 +2343,87 @@ impl Conn {
         let rtt=self.rto.srtt();
         if rtt.is_zero(){Duration::from_millis(200)}else{rtt.clamp(Duration::from_millis(20),Duration::from_secs(2))}
     }
+    // Existing caps move at most 1/16 per high-pressure RTT, and only
+    // on active bulk data. Even when the measured BDP is above this cap,
+    // probe downward slightly (1/32) to share the local bottleneck.
+    fn h3300_duplex_cap(old:Option<u32>,active:bool,high:bool,bdp:u32,
+        floor:u32,mss:u32,max:u32)->Option<u32>{
+        if high&&active {
+            let target=bdp.max(floor);
+            Some(old.map_or(target,|old| {
+                let lower=old.saturating_sub(old/16).max(floor);
+                let upper=old.saturating_sub(old/32).max(floor);
+                target.clamp(lower,upper)
+            }))
+        }else if !high{
+            old.and_then(|old|{
+                let next=old.saturating_add((old/8).max(mss.saturating_mul(16)));
+                (next<max).then_some(next)
+            })
+        }else{old}
+    }
+    #[inline]
+    fn h3300_new_data_room(&self)->u32{
+        self.h3300_tx_cap.map_or(u32::MAX,|cap|cap.saturating_sub(self.in_flight()))
+    }
+    fn h3300_cap_sample(history:&mut [u32;3],cap:Option<u32>){
+        if let Some(v)=cap{
+            if history[0]==0{history[0]=v;history[1]=v;}
+            history[1]=history[1].min(v);
+            history[2]=v;
+        }
+    }
     pub(crate) fn h3300_rx_pressure_sample(&mut self,now:Instant,high:bool)->bool {
         let received=self.stats.bytes_received;
         let data_segs=self.stats.data_segs_in as u64;
+        // Exclude logical retransmission bytes from original-data supply.
+        // score.rate().delivered() is real ACK/SACK delivery, not an offer.
+        let first=self.stats.bytes_sent.saturating_sub(self.stats.bytes_retrans);
+        let delivered=self.score.rate().delivered();
         self.h3300_rx_high_seen|=high;
-        let Some((prev_at,prev_bytes,prev_data_segs))=self.h3300_rx_sample else {
-            self.h3300_rx_sample=Some((now,received,data_segs));return false;
+        let Some((prev_at,prev_bytes,prev_data_segs,prev_first,prev_delivered))=self.h3300_rx_sample else {
+            self.h3300_rx_sample=Some((now,received,data_segs,first,delivered));return false;
         };
         let span=now.saturating_duration_since(prev_at);
         let rtt=self.h3300_rx_feedback_rtt();
-        // Polling can be frequent, but do not adjust again before feedback
-        // from the old window could have returned. Remember high pressure
-        // even when the last poll in this epoch observes a short respite.
-        if span<rtt.max(Duration::from_millis(100)){return self.h3300_rx_cap.is_some()}
+        if span<rtt.max(Duration::from_millis(100)){return self.h3300_rx_cap.is_some()||self.h3300_tx_cap.is_some()}
         let high=std::mem::take(&mut self.h3300_rx_high_seen);
-        self.h3300_rx_sample=Some((now,received,data_segs));
+        self.h3300_rx_sample=Some((now,received,data_segs,first,delivered));
+        self.h3300_epochs+=1;
+        self.h3300_high_epochs+=u64::from(high);
+        self.h3300_last_rtt_us=rtt.as_micros() as u64;
         let delta=received.saturating_sub(prev_bytes);
+        let first_delta=first.saturating_sub(prev_first);
+        let delivered_delta=delivered.saturating_sub(prev_delivered);
         if delta==0&&data_segs==prev_data_segs {
             let idle=*self.h3300_rx_idle_since.get_or_insert(prev_at);
             if !high&&now.saturating_duration_since(idle)>=Duration::from_secs(2){self.h3300_rx_cap=None;}
         }else{self.h3300_rx_idle_since=None;}
-        if self.state!=State::Established{return self.h3300_rx_cap.is_some()}
+        // No clearing the TX cap just because a loss hole has stopped
+        // delivery: both pending and unacknowledged must really be empty.
+        let tx_quiet=first_delta==0&&delivered_delta==0&&self.send_buf.as_ref()
+            .is_some_and(|s|s.pending()==0&&s.unacked()==0);
+        if tx_quiet{
+            let idle=*self.h3300_tx_idle_since.get_or_insert(prev_at);
+            if now.saturating_duration_since(idle)>=Duration::from_secs(2){self.h3300_tx_cap=None;}
+        }else{self.h3300_tx_idle_since=None;}
+        if self.state!=State::Established{return self.h3300_rx_cap.is_some()||self.h3300_tx_cap.is_some()}
         let mss=u32::from(self.mss).max(1);
         let floor=mss.saturating_mul(128);
-        // At least 512KiB life and 64 actual MSS in the last epoch: a short
-        // request or control-only flow cannot acquire the bulk cap.
-        if high&&received>=512*1024&&delta>=u64::from(mss)*64 {
-            let target=(u128::from(delta)*rtt.as_nanos()*9/(span.as_nanos()*10))
-                .min(u128::from(u32::MAX)) as u32;
-            let target=target.max(floor);
-            // Initial BDP is measured, subsequent reductions are bounded to
-            // 12.5% per RTT. A burst of short/poor samples cannot ratchet the
-            // cap down several times before any feedback takes effect.
-            self.h3300_rx_cap=Some(self.h3300_rx_cap.map_or(target,|old|
-                old.min(target).max(old.saturating_sub(old/8))));
-        }else if !high {
-            // Probe upward gradually without emitting a separate ACK.
-            if let Some(old)=self.h3300_rx_cap {
-                let next=old.saturating_add((old/8).max(mss*16));
-                let max=self.cfg.recv_max().min(u32::MAX as usize) as u32;
-                self.h3300_rx_cap=(next<max).then_some(next);
-            }
-        }
-        self.h3300_rx_cap.is_some()
+        let bdp=|bytes:u64|(u128::from(bytes)*rtt.as_nanos()/span.as_nanos()).min(u128::from(u32::MAX)) as u32;
+        let active_rx=received>=512*1024&&delta>=u64::from(mss)*64;
+        let supply=first_delta.max(delivered_delta);
+        let active_tx=first>=512*1024&&supply>=u64::from(mss)*64;
+        self.h3300_rx_cap=Self::h3300_duplex_cap(self.h3300_rx_cap,active_rx,high,bdp(delta),
+            floor,mss,self.cfg.recv_max().min(u32::MAX as usize) as u32);
+        // New DATA flight only; use the larger of generated first DATA
+        // and observed ACK/SACK delivery to avoid a false low initial cap
+        // on the RTT when ACK feedback was delayed or compressed.
+        self.h3300_tx_cap=Self::h3300_duplex_cap(self.h3300_tx_cap,active_tx,high,bdp(supply),
+            floor,mss,self.cfg.send_max().min(u32::MAX as usize) as u32);
+        Self::h3300_cap_sample(&mut self.h3300_rx_caps,self.h3300_rx_cap);
+        Self::h3300_cap_sample(&mut self.h3300_tx_caps,self.h3300_tx_cap);
+        self.h3300_rx_cap.is_some()||self.h3300_tx_cap.is_some()
     }
 
     /// Receive window to advertise, in bytes.
@@ -5332,8 +5384,14 @@ impl Conn {
             if cc_room == 0 || rcv_room == 0 {
                 break;
             }
-            let avail = cc_room.min(rcv_room) as usize;
-            if let Some((n, mtu)) = self.probe_due(&opts, room, pending, cc_room, rcv_room) {
+            // H3300-C2 local owner pressure: cap NEW DATA flight only.
+            // Loss repair above and TLP/RTO/FIN/ACK paths stay unchanged.
+            // Count pending native DATA in original pipe, do not introduce
+            // another pacing timer or a cwnd/BBR state mutation.
+            let policy_room=self.h3300_new_data_room();
+            if (policy_room as usize)<pending.min(room){break}
+            let avail = cc_room.min(rcv_room).min(policy_room) as usize;
+            if let Some((n, mtu)) = self.probe_due(&opts, room, pending, cc_room.min(policy_room), rcv_room) {
                 if !self.pace_ready() {
                     self.pace_wait();
                     break;
@@ -6723,6 +6781,10 @@ fn wall_clock() -> Instant {
 
 impl Drop for Conn {
     fn drop(&mut self) {
+        if self.h3300_rx_sample.is_some(){
+            eprintln!("H3300_C2_CAP_STOP src={} dst={} epochs={} high_epochs={} last_rtt_us={} rx_first_min_last={:?} tx_first_min_last={:?} active_rx={} active_tx={}",
+                self.cfg.local_port,self.cfg.remote_port,self.h3300_epochs,self.h3300_high_epochs,self.h3300_last_rtt_us,self.h3300_rx_caps,self.h3300_tx_caps,self.h3300_rx_cap.is_some(),self.h3300_tx_cap.is_some());
+        }
         if self.cfg.middle_retrans_log {
             eprintln!("H3299_MIDDLE_TCP_STOP src={} dst={} state={:?} bytes_sent={} bytes_retrans={} total_retrans={} timeouts={} recoveries={} dsack_dups={} undos={} region_waves={}",
                 self.cfg.local_port,self.cfg.remote_port,self.state,self.stats.bytes_sent,self.stats.bytes_retrans,self.stats.total_retrans,self.stats.timeouts,self.stats.recoveries,self.stats.dsack_dups,self.stats.undos,self.recovery_region_counts[0]);
@@ -6845,9 +6907,128 @@ mod tests {
         c.h3300_rx_pressure_sample(now+epoch/2,true);
         assert_eq!(c.h3300_rx_cap,Some(old));
         c.h3300_rx_pressure_sample(now+epoch,false);
-        assert_eq!(c.h3300_rx_cap,Some(old-old/8));
+        assert_eq!(c.h3300_rx_cap,Some(old-old/16));
         c.h3300_rx_pressure_sample(now+epoch+epoch/2,false);
-        assert_eq!(c.h3300_rx_cap,Some(old-old/8));
+        assert_eq!(c.h3300_rx_cap,Some(old-old/16));
+    }
+
+    #[test]
+    fn h3300_c2_new_flight_cap_preserves_retransmission() {
+        let (mut c,_)=established(31002);
+        c.h3300_tx_cap=Some(u32::from(c.mss));
+        let (_,out)=c.write(&[7;3000]);
+        assert_eq!(out.len(),1);
+        let first=parse(&out[0]);
+        assert_eq!(first.payload.len(),c.mss as usize);
+        assert!(c.send_buf.as_ref().unwrap().pending()>0);
+        assert!(c.score.mark_head_lost());
+        c.retransmit_lost();
+        let retry=c.take_outgoing();
+        assert_eq!(retry.len(),1);
+        let retry=parse(&retry[0]);
+        assert_eq!(retry.seq,first.seq);
+        assert_eq!(retry.payload,first.payload);
+    }
+    #[test]
+    fn h3300_c2_pipe_counts_native_pending_but_not_sacked_or_lost() {
+        let (mut c,_)=established(31004);
+        let seq=c.send_buf.as_ref().unwrap().una();
+        let now=c.now;
+        let mss=u32::from(c.mss);
+        c.score=Scoreboard::new(seq,now);
+        c.score.on_send(seq,mss,false,now,0);
+        c.score.reserve_native(seq.wrapping_add(mss),mss,now,0);
+        c.score.on_send(seq.wrapping_add(2*mss),mss,false,now,0);
+        c.h3300_tx_cap=Some(3*mss);
+        assert_eq!(c.h3300_new_data_room(),0);
+        c.score.begin_ack();
+        c.score.sack(&[SackBlock{left:seq.wrapping_add(2*mss),right:seq.wrapping_add(3*mss)}],now,None);
+        assert_eq!(c.h3300_new_data_room(),mss);
+        assert!(c.score.mark_head_lost());
+        assert_eq!(c.score.native_pending(),mss);
+        assert_eq!(c.h3300_new_data_room(),2*mss);
+        c.h3300_tx_cap=None;
+        assert_eq!(c.h3300_new_data_room(),u32::MAX);
+    }
+    #[test]
+    fn h3300_c2_original_windows_and_ack_progress_still_apply() {
+        let (mut c,mut peer)=established(31005);
+        let mss=u32::from(c.mss);
+        c.h3300_tx_cap=Some(mss);
+        let (_,first)=c.write(&[8;3000]);
+        assert_eq!(first.len(),1);
+        let acks=deliver(&mut peer,&first);
+        let mut next=deliver(&mut c,&acks);
+        if next.is_empty(){next=deliver(&mut c,&delack_expired(&mut peer));}
+        assert_eq!(next.len(),1,"ACK resumes flight without a new timer");
+        c.h3300_tx_cap=None;
+        let acks=deliver(&mut peer,&next);
+        let mut last=deliver(&mut c,&acks);
+        if last.is_empty(){last=deliver(&mut c,&delack_expired(&mut peer));}
+        assert!(!last.is_empty(),"normal ACK resumes after cap removed");
+        let (mut c,_)=established(31006);
+        c.h3300_tx_cap=Some(u32::MAX);
+        c.snd_wnd=mss;
+        let (_,out)=c.write(&[1;3000]);
+        assert_eq!(out.len(),1,"peer receive window still authoritative");
+        let (mut c,_)=established(31007);
+        c.h3300_tx_cap=Some(u32::MAX);
+        c.cc.set_cwnd(mss);
+        let (_,out)=c.write(&[1;3000]);
+        assert_eq!(out.len(),1,"CC cwnd still authoritative");
+    }
+    #[test]
+    fn h3300_c2_cap_preserves_fin_rto_and_tlp() {
+        let (mut client,mut server)=established(31008);
+        client.h3300_tx_cap=Some(7);
+        let (_,lost_data)=client.write(b"payload");
+        let lost_fin=client.close();
+        assert_eq!(lost_data.len()+lost_fin.len(),2,"FIN is not new DATA");
+        let retx=fire_rto(&mut client);
+        assert_eq!(retx.len(),1);
+        assert_eq!(parse(&retx[0]).payload,b"payload");
+        let acks=deliver(&mut server,&retx);
+        deliver(&mut client,&acks);
+        let retx=fire_rto(&mut client);
+        assert_eq!(retx.len(),1);
+        assert!(parse(&retx[0]).has_flag(flags::FIN));
+        let acks=deliver(&mut server,&retx);
+        assert!(server.fin_received());
+        deliver(&mut client,&acks);
+        assert_eq!(client.state(),State::FinWait2);
+        let rtt=Duration::from_millis(100);
+        let (mut client,_)=rtt_pair(big,31009,rtt);
+        let (_,segs)=client.write(&[2;30_000]);
+        assert_eq!(segs.len(),10);
+        let next=parse(&segs[9]).seq+1000;
+        client.h3300_tx_cap=Some(1000);
+        assert_eq!(client.h3300_new_data_room(),0);
+        advance(client.pto_deadline.unwrap().saturating_duration_since(test_now()));
+        let probe=tick_due(&mut client);
+        assert_eq!(seqs(&probe),vec![next],"TLP retains its original probe rule");
+        assert!(client.rto_deadline.is_some());
+    }
+
+    #[test]
+    fn h3300_c2_duplex_caps_independently_qualify_bulk() {
+        let (_,mut c)=established(31003);
+        let now=Instant::now();
+        let epoch=c.h3300_rx_feedback_rtt().max(Duration::from_millis(100));
+        c.h3300_rx_pressure_sample(now,true);
+        c.stats.bytes_received=256*1024;
+        c.stats.bytes_sent=1024*1024+300;
+        c.stats.bytes_retrans=300;
+        assert!(c.h3300_rx_pressure_sample(now+epoch,true));
+        assert!(c.h3300_rx_cap.is_none(),"short receive direction not capped");
+        let old=c.h3300_tx_cap.unwrap();
+        c.stats.bytes_sent+=u64::from(c.mss)*64;
+        c.h3300_rx_pressure_sample(now+epoch+epoch/2,true);
+        assert_eq!(c.h3300_tx_cap,Some(old));
+        c.h3300_rx_pressure_sample(now+epoch*2,false);
+        let floor=u32::from(c.mss)*128;
+        let next=c.h3300_tx_cap.unwrap();
+        assert!(next>=old-old/16&&next<=old&&next>=floor);
+        assert!(c.h3300_rx_cap.is_none());
     }
 
     fn parse(bytes: &[u8]) -> Segment {

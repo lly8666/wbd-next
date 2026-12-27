@@ -1261,12 +1261,12 @@ pub(crate) mod mailbox{
         // A snapshot for optional bounded overlap only; a later pop/offer remains authoritative.
         // Low-frequency Normal owner pressure sample: do not inspect per-packet
         // or add any separate counter on the authenticated receive hot path.
-        pub(crate) fn h3300_middle_pressure(&self)->Option<(usize,usize,u64)>{
+        pub(crate) fn h3300_middle_pressure(&self)->Option<(usize,usize,u64,u64)>{
             let Self::Work(s)=self else{return None};
             let q=s.state.lock().ok()?;
             if q.middle_fair.is_some(){return None}
             let i=WorkClass::Middle as usize;
-            Some((q.ready[i].len(),s.capacity,q.refused[i]))
+            Some((q.ready[i].len(),s.capacity,q.refused[i],q.admitted[i]))
         }
         pub(crate) fn queued_work(&self)->usize{match self{
             Self::Fifo(_)=>0,Self::Work(s)=>s.count_hint.as_ref().map_or_else(||s.state.lock().unwrap().count,|h|h.load(Ordering::Relaxed))

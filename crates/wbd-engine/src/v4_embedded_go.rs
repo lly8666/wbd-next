@@ -11021,10 +11021,10 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
             let h3300_rx_pressure=cfg!(target_os="linux")&&copy_scope&&fair_native_turn&&
                 std::env::var_os("WBD_H3300_RX_PRESSURE").as_deref()==Some(std::ffi::OsStr::new("1"));
             let mut h3300_next_rx_sample=Instant::now();
-            let mut h3300_last_middle_refused=None::<u64>;
+            let mut h3300_last_middle_counts=None::<(u64,u64)>;
             let mut h3300_rx_samples=0u64;let mut h3300_rx_high=0u64;
             let mut h3300_rx_active=0usize;let mut h3300_rx_active_peak=0usize;let mut h3300_rx_depth_peak=0usize;
-            let mut h3300_rx_refused_delta=0u64;
+            let mut h3300_rx_refused_delta=0u64;let mut h3300_rx_admitted_delta=0u64;
             if h3300_rx_pressure{eprintln!("H3300_RX_PRESSURE_START carrier=normal role={} generation={}",if tx_server_side{"server"}else{"client"},generation);}
             // Same selected bounded ingress-first policy on both Linux endpoints.
             // Finish already-generated output, then give authenticated ingress
@@ -11167,10 +11167,15 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                     if now>=h3300_next_rx_sample{
                         h3300_next_rx_sample=now+Duration::from_millis(100);
                         if let (Some(owner),Some(rx))=(native_tcp_owner.as_mut(),ingress_recv.as_ref()){
-                            if let Some((depth,cap,refused))=rx.h3300_middle_pressure(){
-                                let delta=h3300_last_middle_refused.replace(refused).map_or(0,|prev|refused.saturating_sub(prev));
+                            if let Some((depth,cap,refused,admitted))=rx.h3300_middle_pressure(){
+                                let (delta,accepted)=h3300_last_middle_counts.replace((refused,admitted))
+                                    .map_or((0,0),|(r,a)|(refused.saturating_sub(r),admitted.saturating_sub(a)));
                                 h3300_rx_refused_delta=h3300_rx_refused_delta.saturating_add(delta);
-                                let high=delta!=0||depth>=cap/2;
+                                h3300_rx_admitted_delta=h3300_rx_admitted_delta.saturating_add(accepted);
+                                // Ignore isolated tail refusals, but react to a genuine
+                                // >0.5% pressure epoch or already high Middle occupancy.
+                                let high=(delta>=8&&delta.saturating_mul(200)>delta.saturating_add(accepted))
+                                    ||depth>=cap.saturating_mul(3)/4;
                                 h3300_rx_samples+=1;h3300_rx_high+=u64::from(high);
                                 h3300_rx_depth_peak=h3300_rx_depth_peak.max(depth);
                                 h3300_rx_active=owner.h3300_rx_pressure_sample(now,high);
@@ -12438,7 +12443,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                     generation,middle_dequeued,middle_dwell_samples,middle_dwell_total_us,middle_dwell_max_us);
                 eprintln!("WBD_M0_TCP_PUBLISH calls={} local_batch_max={} middle_batch_max={} pending_peak={} local_write_failed={} ingress_first={} ingress_turn_peak={} ingress_with_pending={} admission_drain_before_service={} ingress_first_service_turns={}",publish_calls,local_batch_max,middle_batch_max,pending_peak,local_write_failed,fair_native_turn,ingress_turn_peak,ingress_with_pending,native_round_robin,ingress_first_service_turns);
             }
-            if h3300_rx_pressure{eprintln!("H3300_RX_PRESSURE_STOP role={} generation={} samples={} high_samples={} peak_middle={} refusal_delta={} active_peak={} last_active={}",if tx_server_side{"server"}else{"client"},generation,h3300_rx_samples,h3300_rx_high,h3300_rx_depth_peak,h3300_rx_refused_delta,h3300_rx_active_peak,h3300_rx_active);}
+            if h3300_rx_pressure{eprintln!("H3300_RX_PRESSURE_STOP role={} generation={} samples={} high_samples={} peak_middle={} refusal_delta={} admitted_delta={} active_peak={} last_active={}",if tx_server_side{"server"}else{"client"},generation,h3300_rx_samples,h3300_rx_high,h3300_rx_depth_peak,h3300_rx_refused_delta,h3300_rx_admitted_delta,h3300_rx_active_peak,h3300_rx_active);}
             if h3193_wide{eprintln!("H3193_WIDE_FIXED6 encoded_gt32_turns={} encoded_in_gt32_turns={} copied_gt32_turns={} copied_in_gt32_turns={} pending_peak={} fec_encoded_gt32_turns={} fec_encoded_source={} fec_encoded_repair={} fec_copied_gt32_turns={} fec_copied_source={} fec_copied_repair={} control_only_gt32_turns={}",
                 h3193_encoded,h3193_records,h3190_turns,h3190_copied,h3190_pending_peak,h3193_fec_wide[0],h3193_fec_wide[1],h3193_fec_wide[2],h3193_fec_wide[3],h3193_fec_wide[4],h3193_fec_wide[5],h3193_control_only_wide);}
             if h3190_wide{eprintln!("H3190_WIDE_OFF copied_gt32_turns={} copied_in_gt32_turns={} ready_gt32_turns={} pending_peak={}",h3190_turns,h3190_copied,h3190_ready_wide,h3190_pending_peak);}
