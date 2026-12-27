@@ -448,9 +448,19 @@ def runner(root,out,product,built,mode,condition,variant):
     r["pair"]=PAIR
     r["rate_mode"]=RATE_MODE
     r["actual_single_direction_bulk"]=DIRECTION
-    assert PAIR in ("retx","fallback")
+    assert PAIR in ("retx","fallback","compat")
+    server_root=root
+    if PAIR=="compat":
+        server_root=P(os.environ["H3302_COMPAT_PEER_DIR"]).resolve()
+        old_source=os.environ["H3302_COMPAT_PEER_SOURCE"]
+        old=json.loads((server_root/"manifest.json").read_text())
+        assert re.fullmatch(r"[0-9a-f]{40}",old_source) and old["source_sha"]==old_source and old["architecture"]=="aarch64" and old["production_release"] and old["test_probe_exports"] is False
+        assert set(old["rust_features"])=={"m0_v4_embedded_go","fec2_product_record","native_fec_acceleration"}
+        for name,digest in old["sha256"].items():assert hashlib.sha256((server_root/name).read_bytes()).hexdigest()==digest,name
+        r["legacy_server_source"]=old_source
+    r["endpoint_binary_source"]={"client":built,"server":r.get("legacy_server_source",built)}
     for role in ("client","server"):
-        r["expected_flags"][role][RETRANS_FLAG]=variant
+        r["expected_flags"][role][RETRANS_FLAG]="0" if PAIR=="compat" and role=="server" else variant
     
     procs={};created=[];links=[];secret=tempfile.TemporaryDirectory(prefix="h3283-private-");tmp=P(secret.name)
     tag=secrets.token_hex(3);names={k:"h3283-"+k+"-"+tag for k in "csro"}
@@ -459,6 +469,7 @@ def runner(root,out,product,built,mode,condition,variant):
     # Standard Go runtime GC observation only; no GOGC, GOMEMLIMIT, forced GC
     # or allocator trim. gctrace shows Go live bytes when an actual GC occurs.
     native_env={role:{**env,**r['expected_flags'][role]} for role in ('client','server')}
+    native_env['server']['LD_LIBRARY_PATH']=str(server_root)
     masks=cpu_masks(variant);r["cpu_masks"]=masks
     cgline=next((l.split(":",2)[2] for l in read("/proc/self/cgroup").splitlines() if l.startswith("0::")),"/")
     cg=P("/sys/fs/cgroup")/cgline.lstrip("/")
@@ -561,9 +572,9 @@ def runner(root,out,product,built,mode,condition,variant):
         (tmp/"users.json").write_text(json.dumps({"memory":secrets.token_hex(20)}));(tmp/"users.json").chmod(0o600)
         (tmp/"pw").write_text(json.loads((tmp/"users.json").read_text())["memory"]);(tmp/"pw").chmod(0o600)
         call("s","openssl","req","-x509","-newkey","rsa:2048","-sha256","-days","1","-nodes","-keyout",tmp/"key.pem","-out",tmp/"cert.pem","-subj","/CN=h3283.example.test","-addext","subjectAltName=DNS:h3283.example.test")
-        call("s",root/"wbd-v4-server","--init-route-key-file",tmp/"route.hex")
+        call("s",server_root/"wbd-v4-server","--init-route-key-file",tmp/"route.hex")
         common=["--server-name","h3283.example.test","--route-key-hex-file",tmp/"route.hex","--outer-mtu",1460,"--mode",{"normal":"normal","fixed":"fec-fixed","auto":"fec-auto","game2":"game2","game2-fec":"game2","game4":"game4","game4-fec":"game4"}[mode]]+(["--fec-profile","6"] if mode=="fixed" else ["--game-fec","fixed6" if mode.endswith("-fec") else "off"] if mode.startswith("game") else [])
-        s=start("server","s",root/"wbd-v4-server","--raw-interface","wan0","--local-ip","10.25.1.2","--local-port",443,"--tun-name","wbds0","--tun-ipv4","10.66.0.1/24","--lease-pool","10.66.0.128/25","--users-file",tmp/"users.json","--tls-cert",tmp/"cert.pem","--tls-key",tmp/"key.pem","--full-cone=false",*common,native=True)
+        s=start("server","s",server_root/"wbd-v4-server","--raw-interface","wan0","--local-ip","10.25.1.2","--local-port",443,"--tun-name","wbds0","--tun-ipv4","10.66.0.1/24","--lease-pool","10.66.0.128/25","--users-file",tmp/"users.json","--tls-cert",tmp/"cert.pem","--tls-key",tmp/"key.pem","--full-cone=false",*common,native=True)
         wait("server","V4_PUBLIC_GAME_MULTI_SERVER_READY role=server" if mode.startswith("game") else "V4_PUBLIC_MULTI_SERVER_READY role=server")
         sampler=threading.Thread(target=samples,daemon=True);sampler.start()
         mark("server-cold");time.sleep(1)
@@ -797,11 +808,11 @@ def runner(root,out,product,built,mode,condition,variant):
         def retx_fields(line):
             vals=dict(re.findall(r"(\w+)=([^\s]+)",line))
             return {k:int(v) if v.isdecimal() else v for k,v in vals.items()}
-        def receipt_valid(x):
+        def receipt_valid(x,expected_variant):
             required=("original_copied","original_copied_inner_bytes","retx_copied","retx_copied_inner_bytes","retained","retained_bytes","scheduled","scheduled_bytes","pending","pending_capacity_bytes","pending_inner_bytes","cap_blocked","cap_blocked_bytes","dispatched","dispatched_inner_bytes","receipts","receipt_inner_bytes","actual_copied","actual_copied_inner_bytes","not_copied","not_copied_inner_bytes","cleared","cleared_bytes","peak","peak_capacity_bytes","min_dispatch_delay_us","max_dispatch_delay_us","sum_dispatch_delay_us")
             if not all(isinstance(x.get(k),int) and x[k]>=0 for k in required):return False
             if not all(x.get(k)=="true" for k in ("retained_consistent","scheduled_consistent","receipt_consistent")):return False
-            if x.get("enabled")!=str(variant=="1").lower():return False
+            if x.get("enabled")!=str(expected_variant=="1").lower():return False
             n=x["dispatched"];lo=x["min_dispatch_delay_us"];hi=x["max_dispatch_delay_us"];total=x["sum_dispatch_delay_us"]
             if n:
                 if not(20000<=lo<=hi and lo*n<=total<=hi*n):return False
@@ -810,7 +821,7 @@ def runner(root,out,product,built,mode,condition,variant):
             if not(x["retained"]==x["scheduled"]+x["cap_blocked"] and x["retained_bytes"]==x["scheduled_bytes"]+x["cap_blocked_bytes"]):return False
             if not(x["scheduled"]==n+x["cleared"]+x["pending"] and x["scheduled_bytes"]==x["dispatched_inner_bytes"]+x["cleared_bytes"]+x["pending_inner_bytes"]):return False
             if not(x["receipts"]<=n and x["receipt_inner_bytes"]<=x["dispatched_inner_bytes"] and x["receipts"]==x["actual_copied"]+x["not_copied"] and x["receipt_inner_bytes"]==x["actual_copied_inner_bytes"]+x["not_copied_inner_bytes"]):return False
-            if variant=="0" and any(x[k] for k in required if k not in ("original_copied","original_copied_inner_bytes","retx_copied","retx_copied_inner_bytes")):return False
+            if expected_variant=="0" and any(x[k] for k in required if k not in ("original_copied","original_copied_inner_bytes","retx_copied","retx_copied_inner_bytes")):return False
             return True
         for role in ("server","client"):
             rows=log(role).splitlines()
@@ -818,8 +829,8 @@ def runner(root,out,product,built,mode,condition,variant):
             stops=[retx_fields(l) for l in rows if "H3299_DELAYED_RETRANS_STOP " in l]
             logical=[retx_fields(l) for l in rows if "H3299_MIDDLE_TCP_STOP " in l]
             carrier=mode.split("-")[0] if mode.startswith("game") else "normal"
-            scope=bool(starts and stops) and len(starts)==len(stops) and all(x.get("carrier")==carrier and x.get("role")==role and x.get("enabled")==int(variant) for x in starts)
-            valid=scope and all(receipt_valid(x) for x in stops)
+            scope=bool(starts and stops) and len(starts)==len(stops) and all(x.get("carrier")==carrier and x.get("role")==role and x.get("enabled")==int(r["expected_flags"][role][RETRANS_FLAG]) for x in starts)
+            valid=scope and all(receipt_valid(x,r["expected_flags"][role][RETRANS_FLAG]) for x in stops)
             logical_keys=("bytes_sent","bytes_retrans","total_retrans","timeouts","recoveries","dsack_dups","undos","region_waves")
             logical_ok=bool(logical) and all(all(isinstance(x.get(k),int) for k in logical_keys) for x in logical)
             sums={k:sum(x[k] for x in logical) for k in logical_keys} if logical_ok else {}
@@ -834,10 +845,11 @@ def runner(root,out,product,built,mode,condition,variant):
             tx_keys=("marked","refused","exhausted","next_id")
             rx_keys=("decoded","invalid","admitted","suppressed","rejected","tracked","capacity_fail_open","expired","recommit","live","peak","limit","ttl_ms")
             def numeric(x,keys):return all(isinstance(x.get(k),int) and x[k]>=0 for k in keys)
-            tx_expected=variant=="1" and r["retrans_witness"][role]["copied_sums"]["retx_copied"]>0
+            role_variant=r["expected_flags"][role][RETRANS_FLAG]
+            tx_expected=role_variant=="1" and r["retrans_witness"][role]["copied_sums"]["retx_copied"]>0
             carrier=mode.split("-")[0] if mode.startswith("game") else "normal"
             def owner_scope(x):return x.get("role") in (None,"unknown",role) and x.get("carrier") in (None,"unknown",carrier)
-            tx_valid=(bool(tx) or not tx_expected) and all(owner_scope(x) and numeric(x,tx_keys) and x["exhausted"]==0 and (variant=="1" or x["marked"]==0) for x in tx)
+            tx_valid=(bool(tx) or not tx_expected) and all(owner_scope(x) and numeric(x,tx_keys) and x["exhausted"]==0 and (role_variant=="1" or x["marked"]==0) for x in tx)
             rx_valid=all(owner_scope(x) and numeric(x,rx_keys) and x.get("consistent")=="true" and x["decoded"]==x["admitted"]+x["suppressed"]+x["rejected"] and x["tracked"]==x["expired"]+x["live"] and x["recommit"]==0 and x["invalid"]==0 and x["live"]<=x["peak"]<=x["limit"] and x["ttl_ms"]>0 and (variant=="1" or x["decoded"]==0) for x in rx)
             tx_sums={k:sum(x.get(k,0) for x in tx) for k in ("marked","refused","exhausted")}
             rx_sums={k:sum(x.get(k,0) for x in rx) for k in rx_keys if k not in ("limit","ttl_ms","peak")}
@@ -846,8 +858,9 @@ def runner(root,out,product,built,mode,condition,variant):
             w=r["h3302_pair_witness"][role];p=r["h3302_pair_witness"][peer]
             actual_copy=r["retrans_witness"][peer]["copied_sums"]["actual_copied"]
             w["peer_actual_backup_copied"]=actual_copy
-            w["pair_exercise"]=("DISABLED" if variant=="0" else "SUPPRESSION_OBSERVED" if w["rx_sums"]["suppressed"] else "NO_DUAL_DELIVERY_WITNESS" if actual_copy and w["rx_sums"]["decoded"] else "NOT_EXERCISED")
+            w["pair_exercise"]=("LEGACY_PEER_NO_DEDUP" if PAIR=="compat" and role=="server" else "DISABLED" if variant=="0" else "SUPPRESSION_OBSERVED" if w["rx_sums"]["suppressed"] else "NO_DUAL_DELIVERY_WITNESS" if actual_copy and w["rx_sums"]["decoded"] else "NOT_EXERCISED")
         r["h3302_pair_receipt_qualified"]=all(w["tx_valid"] and w["rx_valid"] for w in r["h3302_pair_witness"].values())
+        if PAIR=="compat":r["legacy_pair_exercised"]=bool(r["h3302_pair_witness"]["client"]["tx_sums"]["marked"] and r["retrans_witness"]["client"]["copied_sums"]["actual_copied"])
         r["middle_gate_actual"]={role:[l for l in log(role).splitlines() if "H3271_MIDDLE_ADMISSION_START" in l or "H3271_MIDDLE_ADMISSION_STOP" in l] for role in ("client","server")}
         r["middle_gate_qualified"]=all(bool(r["middle_gate_actual"][role]) for role in ("client","server"))
         r["local_ack_witness"]={role:[l for l in log(role).splitlines() if "H3301_" in l or "WBD_DUAL_TCP_WIRE" in l or "WBD_M0_TCP_PUBLISH" in l or "WBD_M0_LOCAL" in l or "TUN_WRITE" in l] for role in ("client","server")}
@@ -890,8 +903,8 @@ if __name__=="__main__":
         expected_ref=sys.argv[7]
         assert os.environ.get("GITHUB_REF")==expected_ref and expected_ref=="refs/heads/experiment/m0-h3302-dualcore-pair-retrans"
         assert re.fullmatch(r"[0-9a-f]{40}",source)
-        assert PAIR in ("retx","fallback")
-        assert order in (["0","1"],["1","0"])
+        assert PAIR in ("retx","fallback","compat")
+        assert (PAIR=="compat" and order==["1"] and DIRECTION=="up" and mode=="fixed") or (PAIR!="compat" and order in (["0","1"],["1","0"]))
         assert (mode,GE) in (("normal",5),("fixed",20),("auto",20),("game2",5),("game4",5),("game2-fec",20),("game4-fec",20)) and DIRECTION in ("up","down") and SCHED=="flow-fair" and PRESSURE and FLOWS==4 and LOAD_S==120
         assert D_FLAG=="WBD_H3288_SPARSE_ISOLATION"
         m=json.loads((root/"manifest.json").read_text())
@@ -932,4 +945,4 @@ if __name__=="__main__":
                 per_flow.append({"flow":a["flow"],"actual":offer,"within_2pct":min(offer)>=.98*max(offer) if max(offer) else False})
             fixed_offer_match={"per_flow":per_flow,"formed":all(x.get("fixed_offer_qualification",{}).get("formed",False) for x in completed) and len(per_flow)==FLOWS and all(x["within_2pct"] for x in per_flow)}
         save(out/"pair-summary.json",{"fixed_offer_match":fixed_offer_match,"rate_mode":RATE_MODE,"pair":PAIR,"source":source,"mode":mode,"direction":DIRECTION,"scheduler":SCHED,"pressure":PRESSURE,"order":order,"results":results,"actual_offer_match":offer_match,"capacity_match":capacity_match,"game_rx_witness_by_arm":[x.get("game_rx_witness",{}) for x in all_arms],"retrans_witness_by_arm":[x.get("retrans_witness",{}) for x in all_arms],"pair_witness_by_arm":[x.get("h3302_pair_witness",{}) for x in all_arms],"affinity_exact":affinity_exact,"dual_independent_qualified":all(x.get("dual_independent_qualified",False) for x in all_arms),"ge":GE,"no_retry_for_unformed_pressure":True})
-        raise SystemExit(0 if len(results)==len(order) and all(x["rc"]==0 for x in results) and capacity_exact and affinity_exact else 1)
+        raise SystemExit(0 if len(results)==len(order) and all(x["rc"]==0 for x in results) and (PAIR=="compat" or (capacity_exact and affinity_exact)) else 1)
