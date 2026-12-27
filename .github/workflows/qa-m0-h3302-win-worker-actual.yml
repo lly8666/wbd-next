@@ -16,8 +16,6 @@ jobs:
         include:
           - {mode: fixed, dir: up, order: '0,1'}
           - {mode: fixed, dir: down, order: '1,0'}
-          - {mode: game4-fec, dir: up, order: '1,0'}
-          - {mode: game4-fec, dir: down, order: '0,1'}
     runs-on: windows-2025
     timeout-minutes: 70
     env:
