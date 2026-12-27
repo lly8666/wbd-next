@@ -7,7 +7,7 @@ permissions:
   contents: read
   actions: read
 env:
-  PRODUCT_SOURCE: 9d442cbf5d58ac3107e46535bc1bf8507d8dec75
+  PRODUCT_SOURCE: b3db5d33b3b17fe809064f7a39750a9c12d14a14
 jobs:
   windows-x64:
     if: contains(github.event.head_commit.message, '[h3303-win-native-build]')
@@ -104,6 +104,9 @@ jobs:
             if(!(Select-String -Path xdp-build/h3303-win-unit.log -Pattern ("test .*::"+$test+" \.\.\. ok") -Quiet)){throw "strict H3303 unit test absent: $test"}
           }
           if(!(Select-String -Path xdp-build/h3303-win-unit.log -Pattern 'test result: ok\. ([1-9][0-9]*) passed; 0 failed' -Quiet)){throw 'H3303 unit pass count absent'}
+          $r2='call "'+$vs+'\VC\Auxiliary\Build\vcvars64.bat" && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$releaseFeatures+' h3304_turn32_exact_copied_slots_controls_and_next_turn'
+          cmd.exe /d /s /c $r2 2>&1 | Tee-Object -FilePath xdp-build/h3304-r2-unit.log
+          if($LASTEXITCODE -ne 0 -or !(Select-String -Path xdp-build/h3304-r2-unit.log -Pattern 'test .*::h3304_turn32_exact_copied_slots_controls_and_next_turn \.\.\. ok' -Quiet)){throw 'R2 actual seat accounting native test absent'}
           $cmd='call "'+$vs+'\VC\Auxiliary\Build\vcvars64.bat" && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$releaseFeatures+' h3289_win_game_source && cargo +1.85.1 build --locked -p wbd-engine --release --features '+$releaseFeatures+' && dumpbin /exports target\release\wbd_engine.dll > xdp-build\dll-exports.txt && copy /Y target\release\wbd_engine.dll xdp-build\wbd_engine.dll'
           cmd.exe /d /s /c $cmd
           if($LASTEXITCODE -ne 0){throw 'native Windows family test or release build failed'}
@@ -270,6 +273,7 @@ jobs:
           path: |
             xdp-build/h3299-win-provenance.log
             xdp-build/h3303-win-unit.log
+            xdp-build/h3304-r2-unit.log
             xdp-build/h3302-go-worker.log
             delivery/gui-test-result.json
             delivery/uplink-chooser.json
