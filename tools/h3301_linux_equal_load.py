@@ -26,9 +26,10 @@ GE=int(os.environ.get('H3299_GE','20'))
 RETRANS_FLAG='WBD_H3299_DELAYED_MIDDLE_RETRANS'
 RATE_MODE=os.environ.get('H3301_RATE_MODE','fixed')
 assert RATE_MODE in ('fixed','unlimited')
-TCP_FIXED_UP_BPS=60_000_000
-TCP_FIXED_DOWN_BPS=95_000_000
+TCP_FIXED_UP_BPS=int(os.environ.get('H3301_FIXED_UP_BPS','60000000'))
+TCP_FIXED_DOWN_BPS=int(os.environ.get('H3301_FIXED_DOWN_BPS','95000000'))
 TCP_PACE_NS=4_000_000
+assert all(b>0 and b*TCP_PACE_NS%8_000_000_000==0 and b*TCP_PACE_NS//8_000_000_000<=65536 for b in (TCP_FIXED_UP_BPS,TCP_FIXED_DOWN_BPS))
 A_FLAG=os.environ.get('H3288_FLAG_A','WBD_H3288_READY_QOS')
 B_FLAG=os.environ.get('H3288_FLAG_B','WBD_H3288_INGRESS_QOS')
 C_FLAG="WBD_H3288_BULK_PRESSURE"
@@ -40,11 +41,21 @@ def now():return time.monotonic_ns()
 def save(p,x):p.write_text(json.dumps(x,indent=2)+"\n")
 def sleep_until(t):
     while now()<t:time.sleep(min(.02,max(0,(t-now())/1e9)))
+def pacing_distribution(samples):
+    if not samples:return {"count":0}
+    edges_ms=(.1,.25,.5,1,2,4,8,20,50,100,250,500,1000)
+    # Cumulative counts are intentionally cheap and computed after the load.
+    ordered=sorted(samples)
+    import bisect
+    return {"count":len(samples),"sum_ms":sum(samples)/1e6,**percentiles(samples),
+            "le_ms":{str(e):bisect.bisect_right(ordered,int(e*1e6)) for e in edges_ms}}
 def tcp_io(s,send,gate,seconds,token,target_bps=0):
     block=hashlib.shake_256(token.encode()).digest(65536)
     sha=hashlib.sha256();total=0;errors=[];end="none";bins=[0]*(seconds+1)
     s.settimeout(TCP_TIMEOUT_S);sleep_until(gate)
     last=gate;max_gap=0;pace_sent_ticks=0;pace_missed_ticks=0;max_sendall_ns=0;target_bytes=0
+    wake_lateness=[];sleep_overshoot=[];sendall_ns=[];miss_sendall=miss_other=0
+    previous_send_start=previous_send_end=None
     try:
         if send:
             deadline=gate+seconds*1_000_000_000
@@ -60,18 +71,37 @@ def tcp_io(s,send,gate,seconds,token,target_bps=0):
                 packet=block[:quantum]
                 i=0
                 while i<ticks:
-                    sleep_until(gate+i*TCP_PACE_NS)
+                    scheduled=gate+i*TCP_PACE_NS
+                    before_sleep=now()
+                    sleep_until(scheduled)
                     stamp=now()
-                    if stamp>=deadline:
-                        pace_missed_ticks+=ticks-i;break
-                    elapsed_tick=min(ticks-1,(stamp-gate)//TCP_PACE_NS)
-                    if elapsed_tick>i:
-                        pace_missed_ticks+=elapsed_tick-i;i=elapsed_tick
+                    wake_lateness.append(max(0,stamp-scheduled))
+                    if before_sleep<scheduled:
+                        sleep_overshoot.append(max(0,stamp-scheduled))
+                    elapsed_tick=min(ticks,(stamp-gate)//TCP_PACE_NS)
+                    skipped=elapsed_tick-i
+                    if skipped>0:
+                        # Exact classification of missed scheduled instants that
+                        # fell inside the previous sendall wall interval; others
+                        # include setup/processing and OS wake lateness, not a
+                        # claim that all were OS scheduling or network time.
+                        within=0
+                        if previous_send_start is not None:
+                            lo=max(i,(previous_send_start-gate+TCP_PACE_NS-1)//TCP_PACE_NS)
+                            hi=min(elapsed_tick,(previous_send_end-gate+TCP_PACE_NS-1)//TCP_PACE_NS)
+                            within=max(0,hi-lo)
+                        pace_missed_ticks+=skipped
+                        miss_sendall+=within;miss_other+=skipped-within
+                        i=elapsed_tick
+                    if i>=ticks:break
                     s.sendall(packet);finished=now();max_sendall_ns=max(max_sendall_ns,finished-stamp)
+                    sendall_ns.append(finished-stamp)
+                    previous_send_start,previous_send_end=stamp,finished
                     sha.update(packet);total+=len(packet);pace_sent_ticks+=1
                     k=min(seconds,max(0,int((finished-gate)/1e9)));bins[k]+=len(packet)
                     i+=1
                 assert pace_sent_ticks+pace_missed_ticks==ticks
+                assert miss_sendall+miss_other==pace_missed_ticks and len(sendall_ns)==pace_sent_ticks
             else:
                 while now()<deadline:
                     s.sendall(block);sha.update(block);total+=len(block)
@@ -87,7 +117,8 @@ def tcp_io(s,send,gate,seconds,token,target_bps=0):
                 sha.update(b);total+=len(b);k=min(seconds,max(0,int((stamp-gate)/1e9)));bins[k]+=len(b)
             s.shutdown(socket.SHUT_WR)
     except OSError as e:errors.append(repr(e))
-    return dict(bytes=total,sha256=sha.hexdigest(),bins=bins,end=end,errors=errors,send=send,max_gap_ms=max_gap/1e6,target_bps=target_bps if send else 0,target_bytes=target_bytes,pace_sent_ticks=pace_sent_ticks,pace_missed_ticks=pace_missed_ticks,max_sendall_ms=max_sendall_ns/1e6)
+    return dict(bytes=total,sha256=sha.hexdigest(),bins=bins,end=end,errors=errors,send=send,max_gap_ms=max_gap/1e6,target_bps=target_bps if send else 0,target_bytes=target_bytes,pace_sent_ticks=pace_sent_ticks,pace_missed_ticks=pace_missed_ticks,max_sendall_ms=max_sendall_ns/1e6,
+        pacing_diagnostic={"wake_lateness":pacing_distribution(wake_lateness),"sleep_overshoot":pacing_distribution(sleep_overshoot),"sendall_wall":pacing_distribution(sendall_ns),"missed_inside_previous_sendall":miss_sendall,"missed_outside_previous_sendall":miss_other})
 def percentiles(samples):
     if not samples:return {}
     a=sorted(samples)
@@ -441,6 +472,7 @@ def runner(root,out,product,built,mode,condition,variant):
     r=dict(product_source=product,binary_source=built,mode=mode,condition=condition,ge=GE,variant=variant,direction=DIRECTION,scheduler=SCHED,pressure=PRESSURE,cycles=[],errors=[],stop={},stage_markers=[],samples_file="samples.jsonl",clock=clock_receipt(),expected_flags={role:{D_FLAG:"0",PACKET_STATS:"1",RX_FLAG:"1",RETRANS_FLAG:"0"} for role in ("client","server")})
     r["pair"]=PAIR
     r["rate_mode"]=RATE_MODE
+    r["fixed_target_bps_per_flow"]={"up":TCP_FIXED_UP_BPS,"down":TCP_FIXED_DOWN_BPS}
     if PAIR=="d":
         r["expected_flags"]["client"]["WBD_H3301_LOCAL_ACK"]=variant
         r["expected_flags"]["server"]["WBD_H3301_LOCAL_ACK"]="0"
@@ -634,7 +666,7 @@ def runner(root,out,product,built,mode,condition,variant):
                 assert tx["send"] and not rx["send"]
                 target_bps=(TCP_FIXED_UP_BPS if n<UP_FLOWS else TCP_FIXED_DOWN_BPS) if RATE_MODE=="fixed" else 0
                 assert tx["target_bps"]==target_bps
-                flows.append(dict(flow=n,target_bps=target_bps,target_bytes=tx["target_bytes"],tx_bytes=tx["bytes"],tx_window_bytes=sum(tx["bins"][:LOAD_S]),tx_tail_bytes=tx["bins"][-1],tx_bins=tx["bins"],pace_sent_ticks=tx["pace_sent_ticks"],pace_missed_ticks=tx["pace_missed_ticks"],max_sendall_ms=tx["max_sendall_ms"],direction="up" if n<UP_FLOWS else "down",exact=tx["bytes"]==rx["bytes"] and tx["sha256"]==rx["sha256"] and tx["end"]==rx["end"]=="eof" and not tx["errors"] and not rx["errors"],bytes=rx["bytes"],window_bytes=sum(rx["bins"][:LOAD_S]),tail_bytes=rx["bins"][-1],sha256=rx["sha256"],tx_end=tx["end"],rx_end=rx["end"],tx_errors=tx["errors"],rx_errors=rx["errors"],rx_bins=rx["bins"],max_gap_ms=rx["max_gap_ms"],zero_receive_seconds=sum(v==0 for v in rx["bins"][:LOAD_S])))
+                flows.append(dict(flow=n,target_bps=target_bps,target_bytes=tx["target_bytes"],tx_bytes=tx["bytes"],tx_window_bytes=sum(tx["bins"][:LOAD_S]),tx_tail_bytes=tx["bins"][-1],tx_bins=tx["bins"],pace_sent_ticks=tx["pace_sent_ticks"],pace_missed_ticks=tx["pace_missed_ticks"],max_sendall_ms=tx["max_sendall_ms"],pacing_diagnostic=tx["pacing_diagnostic"],direction="up" if n<UP_FLOWS else "down",exact=tx["bytes"]==rx["bytes"] and tx["sha256"]==rx["sha256"] and tx["end"]==rx["end"]=="eof" and not tx["errors"] and not rx["errors"],bytes=rx["bytes"],window_bytes=sum(rx["bins"][:LOAD_S]),tail_bytes=rx["bins"][-1],sha256=rx["sha256"],tx_end=tx["end"],rx_end=rx["end"],tx_errors=tx["errors"],rx_errors=rx["errors"],rx_bins=rx["bins"],max_gap_ms=rx["max_gap_ms"],zero_receive_seconds=sum(v==0 for v in rx["bins"][:LOAD_S])))
         udps={}
         for label,*_ in specs:
             a,b=[json.loads(next(l[len("UDP_RESULT "):] for l in log(label+"-"+role).splitlines() if l.startswith("UDP_RESULT "))) for role in ("origin","client")]
@@ -831,7 +863,7 @@ def runner(root,out,product,built,mode,condition,variant):
                 bins=flow["tx_bins"][5:LOAD_S-5]
                 mid_ok=sum(.93*expected_sec<=b<=1.07*expected_sec for b in bins)
                 window=flow["tx_window_bytes"]
-                r["fixed_offer_qualification"]["flows"].append({"flow":flow["flow"],"target_bytes":target,"actual_formal":window,"within_2pct":.98*target<=window<=1.02*target,"steady_bins_within_7pct":mid_ok,"steady_bins":len(bins),"pace_missed_ticks":flow["pace_missed_ticks"],"max_sendall_ms":flow["max_sendall_ms"],"tx_mbps":window*8/LOAD_S/1e6})
+                r["fixed_offer_qualification"]["flows"].append({"flow":flow["flow"],"target_bytes":target,"actual_formal":window,"within_2pct":.98*target<=window<=1.02*target,"steady_bins_within_7pct":mid_ok,"steady_bins":len(bins),"pace_missed_ticks":flow["pace_missed_ticks"],"max_sendall_ms":flow["max_sendall_ms"],"pacing_diagnostic":flow["pacing_diagnostic"],"tx_mbps":window*8/LOAD_S/1e6})
             r["fixed_offer_qualification"]["formed"]=len(r["fixed_offer_qualification"]["flows"])==FLOWS and all(x["within_2pct"] and x["steady_bins_within_7pct"]>=.95*x["steady_bins"] for x in r["fixed_offer_qualification"]["flows"])
         # A delivered business workload can be valid even if a fixed OFFER failed to form;
         # keep that quality separate and disallow a paired equal-load efficiency assertion.
