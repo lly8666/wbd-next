@@ -16,8 +16,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {runner: ubuntu-24.04, arch: x64, machine: x86_64, mode: fixed, ge: '20', order: '0,1', pair: c, id: x64-c3-a}
-          - {runner: ubuntu-24.04, arch: x64, machine: x86_64, mode: fixed, ge: '20', order: '1,0', pair: c, id: x64-c3-b}
+          - {runner: ubuntu-24.04-arm, arch: arm64, machine: aarch64, mode: fixed, ge: '20', order: '0,1', pair: c, id: arm-c3-a}
+          - {runner: ubuntu-24.04-arm, arch: arm64, machine: aarch64, mode: fixed, ge: '20', order: '1,0', pair: c, id: arm-c3-b}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     env:
