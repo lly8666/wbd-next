@@ -4975,17 +4975,18 @@ fn h3296_fair_admission_selected_scope_and_override(){
 }
 #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 fn h3297_fair_elastic_service_requested(linux:bool,server:bool,normal:bool,qos_small:bool,fair_admission:bool,value:Option<&std::ffi::OsStr>)->bool{
-    // Selected only on the measured ordinary Linux Normal server scope.
-    // The explicit experiment switch remains confined to that same scope.
-    linux&&server&&normal&&!qos_small&&fair_admission&&value.map_or(true,|v|v==std::ffi::OsStr::new("1"))
+    // Keep the measured ordinary Linux Normal server default. Explicit one
+    // permits native Linux/Android Normal owners on either endpoint for
+    // independent uplink qualification; A and ordinary QoS remain mandatory.
+    normal&&!qos_small&&fair_admission&&value.map_or(linux&&server,|v|v==std::ffi::OsStr::new("1"))
 }
 #[cfg(all(test,any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 #[test]
 fn h3297_fair_elastic_service_selected_scope_and_override(){
     for linux in [false,true]{for server in [false,true]{for normal in [false,true]{for qos_small in [false,true]{for fair_admission in [false,true]{
-        let expected=linux&&server&&normal&&!qos_small&&fair_admission;
-        assert_eq!(h3297_fair_elastic_service_requested(linux,server,normal,qos_small,fair_admission,None),expected);
-        assert_eq!(h3297_fair_elastic_service_requested(linux,server,normal,qos_small,fair_admission,Some(std::ffi::OsStr::new("1"))),expected);
+        let eligible=normal&&!qos_small&&fair_admission;
+        assert_eq!(h3297_fair_elastic_service_requested(linux,server,normal,qos_small,fair_admission,None),linux&&server&&eligible);
+        assert_eq!(h3297_fair_elastic_service_requested(linux,server,normal,qos_small,fair_admission,Some(std::ffi::OsStr::new("1"))),eligible);
         for value in ["0","false","off","","invalid"]{
             assert!(!h3297_fair_elastic_service_requested(linux,server,normal,qos_small,fair_admission,Some(std::ffi::OsStr::new(value))));
         }
@@ -5026,7 +5027,7 @@ impl SharedTunSession{
                 self.sender.h3296_fair_admission_enabled(),std::env::var_os("WBD_H3297_FAIR_ELASTIC_SERVICE").as_deref()){
                 let rx=self.receiver.as_ref().ok_or(BAD_STAGE)?;
                 if self.sender.h3297_enable_service_cold(rx).map_err(|_|BAD_STAGE)?{
-                    eprintln!("H3297_FAIR_ELASTIC_SERVICE_START carrier=normal role=server generation={}",self.generation);
+                    eprintln!("H3297_FAIR_ELASTIC_SERVICE_START carrier=normal role={} generation={}",if server{"server"}else{"client"},self.generation);
                 }
             }
             let wake=NativeTcpWake::new().map_err(|_|INVALID)?;
