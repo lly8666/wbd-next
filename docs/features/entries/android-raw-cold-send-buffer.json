@@ -10,7 +10,8 @@
     "experiment/m0-h3303-win-uplink-adaptive"
   ],
   "defaults": {
-    "WBD_H3305_RAW_SNDBUF": "unset/0 OFF (0 observes); 1 Android client actual RAW cold 1MiB request, effective kernel cap. No global sysctl."
+    "WBD_H3305_RAW_SNDBUF": "unset/0 OFF (0 observes); 1 Android client actual RAW cold 1MiB request, effective kernel cap. No global sysctl.",
+    "WBD_H3305_RAW_SNDBUF_ADAPT": "unset/0 OFF; explicit1 Android Normal client RAW one actual local pressure-witnessed socket increase with cold C off"
   },
   "usage": {
     "cli": "Native environment explicit qualifier only; ordinary product unchanged.",
@@ -28,7 +29,8 @@
     "docs/devlog/M0/H3305B-RAW-UPLINK-INITIAL-DECISION.md",
     "docs/devlog/M0/H3305B-ANDROID-UPLINK-ACTUAL-RESULT.md",
     "docs/devlog/M0/H3305C-ANDROID-RAW-COLD-CAPACITY-ACTUAL-RESULT.md",
-    "docs/devlog/M0/H3305C-RAW-COLD-CAPACITY-DECISION.md"
+    "docs/devlog/M0/H3305C-RAW-COLD-CAPACITY-DECISION.md",
+    "docs/devlog/M0/H3305D-ANDROID-RAW-PRESSURE-ADAPT-CANDIDATE.md"
   ],
   "limitations": [
     "Android emulator test only; actual device capacity/kernel clamps differ.",
@@ -42,6 +44,13 @@
       "status": "FUNCTIONAL_PASS",
       "source_sha": "f01b598d954f790d656aa63d130fc63149d0b555",
       "evidence": "docs/devlog/M0/H3305C-ANDROID-RAW-COLD-CAPACITY-ACTUAL-RESULT.md"
+    },
+    {
+      "platform": "Android API36 x64 AVD",
+      "scope": "Two independent actual Normal Fixed6 UP direct D-only pairs pending",
+      "status": "NOT_RUN",
+      "source_sha": null,
+      "evidence": "docs/devlog/M0/H3305D-ANDROID-RAW-PRESSURE-ADAPT-CANDIDATE.md"
     }
   ],
   "promotion": null

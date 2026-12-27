@@ -1040,6 +1040,8 @@ struct Entry{
     raw_tx_lease_mtu:u32,
     #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
     h3285_raw_recovery:H3285RawRecovery,
+    #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+    h3305_sndbuf_adapt:H3305SndbufAdapt,
     // Generation/epoch-scoped, never wrap into an active fragment ID.
     #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
     next_link_packet_id:u32,
@@ -1374,6 +1376,8 @@ fn prepare_side(cold:&[u8],command:&[u8],server_side:bool)->Result<u64,i32>{
         raw_tx_lease_mtu:0,
         #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
         h3285_raw_recovery:H3285RawRecovery::default(),
+        #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+        h3305_sndbuf_adapt:H3305SndbufAdapt::default(),
         #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
         next_link_packet_id:1,
         #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
@@ -7822,6 +7826,117 @@ fn raw_driver_reopen_on_route_change(
 
 #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 #[derive(Default)]
+struct H3305SndbufAdapt{
+    last_probe:Option<Instant>,probes:u64,qualified:u64,attempted:bool,effective:i32,
+}
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+#[derive(Clone,Copy,Debug,Eq,PartialEq)]
+enum H3305SndbufTrigger{ZeroEagain,Partial}
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+impl H3305SndbufTrigger{
+    fn name(self)->&'static str{match self{Self::ZeroEagain=>"zero_eagain",Self::Partial=>"partial"}}
+}
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+fn h3305_sndbuf_trigger(signal:wbd_platform::linux_batch::KernelSendSignal,copied:usize,ready:usize,uncertain:bool)->Option<H3305SndbufTrigger>{
+    use wbd_platform::linux_batch::KernelSendSignal as S;
+    if uncertain||ready==0||copied>=ready{return None}
+    match signal{
+        S::Backpressure if copied==0=>Some(H3305SndbufTrigger::ZeroEagain),
+        S::PartialErrnoUnavailable if copied>0=>Some(H3305SndbufTrigger::Partial),
+        _=>None,
+    }
+}
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+fn h3305_sndbuf_pressure(trigger:H3305SndbufTrigger,s:wbd_platform::linux_raw_carrier::RawTxSocketReadback)->bool{
+    !s.poll_error&&match trigger{
+        H3305SndbufTrigger::ZeroEagain=>true,
+        H3305SndbufTrigger::Partial=>!s.poll_writable||s.outq_bytes.is_some_and(|n|
+            n>=0&&2i64*i64::from(n)>=i64::from(s.sndbuf_effective_bytes)),
+    }
+}
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+fn h3305_sndbuf_small(before:i32)->bool{before>0&&before<=262_144}
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+fn h3305_sndbuf_current(e:&Entry,raw:&Arc<ScopedRawIpv4Tx>)->bool{
+    e.phase==PH_ACTIVE&&!e.server_side&&e.generation==raw.generation()&&
+        e.raw_tx.as_ref().is_some_and(|r|Arc::ptr_eq(r,raw))
+}
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+fn h3305_sndbuf_after_report(cell:&Mutex<Entry>,raw:&Arc<ScopedRawIpv4Tx>,stop:&AtomicBool,
+    report:&wbd_platform::linux_batch::KernelSendReport,ready:usize){
+    if stop.load(Ordering::Acquire)||!raw.h3305_raw_sndbuf_adapt_eligible(){return}
+    let copied=report.outcome.accepted_prefix;
+    let Some(trigger)=h3305_sndbuf_trigger(report.signal,copied,ready,report.outcome.uncertain_index.is_some())else{return};
+    let now=Instant::now();
+    let (generation,family,port)={
+        let Ok(mut e)=cell.lock()else{return};
+        if !h3305_sndbuf_current(&e,raw)||e.h3305_sndbuf_adapt.attempted{return}
+        let state=&mut e.h3305_sndbuf_adapt;
+        if state.last_probe.is_some_and(|t|now.saturating_duration_since(t)<Duration::from_millis(100)){return}
+        state.last_probe=Some(now);state.probes+=1;
+        (e.generation,if e.flow.is_ipv6(){6}else{4},e.flow.client_port)
+    };
+    let readback=raw.diagnostic_tx_socket().ok();
+    let before=readback.map_or(-1,|s|s.sndbuf_effective_bytes);
+    let pressure=readback.is_some_and(|s|h3305_sndbuf_pressure(trigger,s));
+    let eligible=pressure&&h3305_sndbuf_small(before)&&raw.h3305_raw_sndbuf_adapt_eligible()&&!stop.load(Ordering::Acquire);
+    eprintln!("H3305_RAW_SNDBUF_ADAPT_SAMPLE generation={} role=client family={} port={} fd={} trigger={} submitted={} copied={} before_effective={} outq={} writable={} poll_error={} pressure={} eligible={}",
+        generation,family,port,raw.tx_readiness_fd(),trigger.name(),ready,copied,before,
+        readback.and_then(|s|s.outq_bytes).unwrap_or(-1),readback.map_or(-1,|s|if s.poll_writable{1}else{0}),readback.map_or(-1,|s|if s.poll_error{1}else{0}),u8::from(pressure),u8::from(eligible));
+    if !eligible{return}
+    {
+        let Ok(mut e)=cell.lock()else{return};
+        if stop.load(Ordering::Acquire)||!h3305_sndbuf_current(&e,raw)||e.h3305_sndbuf_adapt.attempted{return}
+        e.h3305_sndbuf_adapt.qualified+=1;e.h3305_sndbuf_adapt.attempted=true;
+    }
+    // No Entry lock is held during the actual owner-serialized socket
+    // option/readback. The original report/PN settlement remains untouched.
+    let result=raw.adapt_confirmed_raw_tx_backpressure();
+    let actual_before=result.as_ref().ok().map_or(before,|(b,_)|b.sndbuf_effective_bytes);
+    let after=result.as_ref().ok().map_or_else(||raw.diagnostic_tx_socket().ok().map_or(-1,|s|s.sndbuf_effective_bytes),
+        |(_,a)|a.sndbuf_effective_bytes);
+    let increased=result.is_ok()&&h3305_sndbuf_small(actual_before)&&after>actual_before;
+    if increased{
+        if let Ok(mut e)=cell.lock(){
+            if e.generation==generation&&e.raw_tx.as_ref().is_some_and(|r|Arc::ptr_eq(r,raw)){e.h3305_sndbuf_adapt.effective=after;}
+        }
+    }
+    eprintln!("H3305_RAW_SNDBUF_ADAPT_RESULT generation={} role=client family={} port={} fd={} trigger={} before_effective={} after_effective={} increased={} apply_ok={}",
+        generation,family,port,raw.tx_readiness_fd(),trigger.name(),actual_before,after,u8::from(increased),u8::from(result.is_ok()&&after>0));
+}
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+fn h3305_sndbuf_reapply(raw:&mut ScopedRawIpv4Tx,generation:u32,expected:i32,reason:&str)->bool{
+    let actual=raw.configure_cold_tx_sndbuf(1_048_576);
+    let after=actual.as_ref().ok().map_or(-1,|s|s.sndbuf_effective_bytes);
+    let ok=actual.is_ok()&&expected>0&&after==expected;
+    eprintln!("H3305_RAW_SNDBUF_ADAPT_REOPEN generation={} role=client fd={} reason={} requested=1048576 expected_effective={} after_effective={} apply_ok={}",
+        generation,raw.tx_readiness_fd(),reason,expected,after,u8::from(ok));
+    ok
+}
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+#[cfg(test)]
+#[test]
+fn h3305_sndbuf_requires_real_short_and_independent_pressure(){
+    use wbd_platform::linux_batch::KernelSendSignal as S;
+    use wbd_platform::linux_raw_carrier::RawTxSocketReadback;
+    assert_eq!(h3305_sndbuf_trigger(S::Backpressure,0,4,false),Some(H3305SndbufTrigger::ZeroEagain));
+    assert_eq!(h3305_sndbuf_trigger(S::PartialErrnoUnavailable,1,4,false),Some(H3305SndbufTrigger::Partial));
+    assert_eq!(h3305_sndbuf_trigger(S::PartialErrnoUnavailable,0,4,false),None);
+    assert_eq!(h3305_sndbuf_trigger(S::PartialErrnoUnavailable,1,4,true),None);
+    assert_eq!(h3305_sndbuf_trigger(S::RouteUnavailable,0,4,false),None);
+    assert_eq!(h3305_sndbuf_trigger(S::MtuExceeded,0,4,false),None);
+    assert_eq!(h3305_sndbuf_trigger(S::None,4,4,false),None);
+    assert!(!h3305_sndbuf_small(-1));assert!(h3305_sndbuf_small(229376));
+    assert!(h3305_sndbuf_small(262144));assert!(!h3305_sndbuf_small(262145));
+    let sample=RawTxSocketReadback{sndbuf_effective_bytes:229376,poll_writable:true,poll_error:false,outq_bytes:Some(1)};
+    assert!(h3305_sndbuf_pressure(H3305SndbufTrigger::ZeroEagain,sample));
+    assert!(!h3305_sndbuf_pressure(H3305SndbufTrigger::Partial,sample));
+    assert!(h3305_sndbuf_pressure(H3305SndbufTrigger::Partial,RawTxSocketReadback{outq_bytes:Some(114688),..sample}));
+    assert!(h3305_sndbuf_pressure(H3305SndbufTrigger::Partial,RawTxSocketReadback{poll_writable:false,..sample}));
+    assert!(!h3305_sndbuf_pressure(H3305SndbufTrigger::Partial,RawTxSocketReadback{poll_error:true,poll_writable:false,..sample}));
+}
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+#[derive(Default)]
 struct H3285RawRecovery{
     attempts:u8,
     reopened:u8,
@@ -7876,11 +7991,12 @@ fn h3285_recover_stalled_raw(e:&mut Entry,ifname:&str,ifindex:u32,
             .map_err(|_|"route_observe_failed")?;
         if snapshot.observed_ifindex!=ifindex||snapshot.observed_interface_mtu!=e.raw_tx_lease_mtu
             ||snapshot.observed_route_mtu!=Some(route_mtu)||snapshot.frame.record_wire_mtu!=expected_record_cap{return Err("scope_changed")}
-        let fresh=e.flow.open_tx_with_reason(ifname,ifindex,generation,e.server_side,"stall_reopen").map_err(|_|"fresh_open_failed")?
+        let mut fresh=e.flow.open_tx_with_reason(ifname,ifindex,generation,e.server_side,"stall_reopen").map_err(|_|"fresh_open_failed")?
             .with_wire_ledger(old.wire_ledger());
         if fresh.uses_l4()||!e.flow.tx_matches(&fresh,e.server_side)
             ||!fresh.h3285_raw_replacement_route(destination,route_mtu){return Err("fresh_scope_mismatch")}
         if e.server_side{fresh.configure_client_priority(e.qos_priority).map_err(|_|"priority_failed")?;}
+        if e.h3305_sndbuf_adapt.effective>0&&!h3305_sndbuf_reapply(&mut fresh,generation,old_sndbuf,"stall_reopen"){return Err("adapt_effective_mismatch")}
         let readback=fresh.diagnostic_tx_socket().map_err(|_|"fresh_readback_failed")?;
         if readback.sndbuf_effective_bytes!=old_sndbuf||readback.outq_bytes!=Some(0)
             ||!readback.poll_writable||readback.poll_error{return Err("fresh_not_empty_writable")}
@@ -8832,7 +8948,7 @@ fn h3281_normal_raw_fragments_allocate_before_changing_original(){
 #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
     stop:&Arc<AtomicBool>,ifindex:u32,ifname:&str,tx_storage:&mut Vec<TxDispatch>,
-    tx_storage_extra:&mut Vec<TxDispatch>,dedicated_ingress:bool,
+    tx_storage_extra:&mut Vec<TxDispatch>,dedicated_ingress:bool,h3305_sndbuf_adapt_on:bool,
     pending:&mut Vec<(crate::memory::UniqueBuffer,usize,Option<AttemptToken>,bool,SourceKind)>,
     prefetched:&mut Vec<crate::memory::UniqueBuffer>,
     ready_records:&mut Vec<crate::memory::FrozenRecord>,
@@ -9118,9 +9234,13 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
             );
             if must_reopen{
                 let old=e.raw_tx.as_ref().ok_or(BAD_STAGE)?;
-                let fresh=flow.open_tx_with_reason(ifname,ifindex,e.generation,e.server_side,"route_reopen").map_err(|_|INVALID)?
+                let mut fresh=flow.open_tx_with_reason(ifname,ifindex,e.generation,e.server_side,"route_reopen").map_err(|_|INVALID)?
                     .with_wire_ledger(old.wire_ledger());
                 if e.server_side{fresh.configure_client_priority(e.qos_priority).map_err(|_|INVALID)?;}
+                if e.h3305_sndbuf_adapt.effective>0&&!fresh.uses_l4(){
+                    let expected=old.diagnostic_tx_socket().map_err(|_|INVALID)?.sndbuf_effective_bytes;
+                    if !h3305_sndbuf_reapply(&mut fresh,e.generation,expected,"route_reopen"){return Err(INVALID)}
+                }
                 // One unique active TX loop: no asynchronous kernel data
                 // loan may remain when the old FD is retired. Failure keeps
                 // the owner fail-closed, never drops a live borrowed slab.
@@ -9798,6 +9918,7 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
         Some(report)
     };
     stage.finish(report.as_ref().map_or(0,|r|r.outcome.accepted_prefix.min(admitted)));
+    if h3305_sndbuf_adapt_on{if let Some(r)=report.as_ref(){h3305_sndbuf_after_report(cell,&raw,stop,r,admitted);}}
     let stage=stage_probe::Scope::new(stage_probe::Stage::TxSettle,admitted);
     let pn_index=ReadyPnIndex::new(actual_firstsend,settle_reuse.enabled);
     settle_reuse.observe(&pn_index);
@@ -11129,6 +11250,9 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
             let mut direct_buffers:[Vec<u8>;4]=std::array::from_fn(|_|if direct_tun.is_some(){vec![0;M0_TUN_IPV4_MAX]}else{Vec::new()});
             let mut direct_loans=Vec::<crate::memory::UniqueBuffer>::with_capacity(if direct_tun.is_some(){4}else{0});
             let mut direct_raw_blocked=false;
+            let h3305_sndbuf_adapt_mode=std::env::var_os("WBD_H3305_RAW_SNDBUF_ADAPT").and_then(|s|match s.to_str(){Some("0")=>Some(false),Some("1")=>Some(true),_=>None});
+            let h3305_sndbuf_adapt_on=cfg!(target_os="android")&&!tx_server_side&&h3305_sndbuf_adapt_mode==Some(true)&&
+                std::env::var_os("WBD_H3305_RAW_SNDBUF").as_deref()!=Some(std::ffi::OsStr::new("1"));
             // Each L4 sender has one TX owner. Apply the existing opt-in
             // credit before M1/FEC admission on server downlink as on client uplink.
             let xsk_credit_enabled=dual_tcp&&std::env::var_os("WBD_M0_ARCH_L7").as_deref()==Some(std::ffi::OsStr::new("1"));
@@ -12361,7 +12485,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                     let mut p1=H3197Turn{cpu:p1_cpu.as_ref(),cache:&mut h3197_cache,stats:&mut h3197_stats,service:&mut p1_service,deferred:p1_deferred_service,fatal:false,allow_driver:p1_driver_allowed,allow_fixed:h3198_fixed};
                     let result=background_tun_once(
                     &tx_cell,&tun,&stop_tx,ifindex,&tx_ifname,&mut tx_storage,&mut tx_storage_extra,
-                    split_ingress,&mut tx_pending,&mut tx_prefetched,
+                    split_ingress,h3305_sndbuf_adapt_on,&mut tx_pending,&mut tx_prefetched,
                     &mut tx_records,&mut tx_presentations,
                     &mut tx_actual_firstsend,&mut settle_reuse,&tx_events,&mut jumbo_read,&mut jumbo_queue,&mut active_jumbo,&mut mtu_slow,
                     native_m4_clock,native_tcp_logical.as_ref().is_some_and(|l|l.tokenized),&mut token_fault,&mut native_clock_receipts,copies.enabled(),native_tcp_logical.as_deref(),
@@ -12601,6 +12725,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
             mtu_slow.report(generation);
             settle_reuse.report();
             if let Ok(e)=tx_cell.lock(){
+                if let Some(on)=h3305_sndbuf_adapt_mode{let s=&e.h3305_sndbuf_adapt;eprintln!("H3305_RAW_SNDBUF_ADAPT_STOP generation={} role={} enabled={} probes={} qualified={} attempted={} increased={} effective={}",generation,if tx_server_side{"server"}else{"client"},u8::from(on),s.probes,s.qualified,u8::from(s.attempted),u8::from(s.effective>0),s.effective);}
                 if e.raw_tx.as_ref().is_some_and(|raw|!raw.uses_l4()){
                     eprintln!("H3285_RAW_STALL_RECOVERY_STOP generation={} role={} attempts={} reopened={} route_refresh={}",
                         generation,if tx_server_side{"server"}else{"client"},e.h3285_raw_recovery.attempts,e.h3285_raw_recovery.reopened,e.counters.route_refresh.load(Ordering::Relaxed));

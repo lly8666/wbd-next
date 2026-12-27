@@ -1511,14 +1511,22 @@ impl ScopedRawIpv4Tx {
     {
         set_cold_tx_send_buffer(self.fd.as_ref().ok_or(RawTxError::UnsupportedOptions)?.as_raw_fd(),requested)
     }
-    /// Called once by the exact original M4 TX worker on repeated actual
-    /// EAGAIN only; never touches other sockets and never retransmits PN.
+    /// Cold scope check for a live Android RAW buffer adaptation. Exclude
+    /// L4, EDT, invalidated paths and Stop, without touching a socket.
+    pub fn h3305_raw_sndbuf_adapt_eligible(&self)->bool{
+        self.h3285_raw_recovery_eligible()&&!self.is_stopping()&&!self.budget.is_invalid()
+    }
+    /// Original sole M4 TX owner must have observed definite EAGAIN or a
+    /// positive short send with independently confirmed write pressure.
+    /// Never touches other sockets and never retransmits PN.
     pub fn adapt_confirmed_raw_tx_backpressure(&self)
         ->Result<(RawTxSocketReadback,RawTxSocketReadback),RawTxError>
     {
         if self.is_stopping(){return Err(RawTxError::Stopped)}
+        if !self.h3305_raw_sndbuf_adapt_eligible(){return Err(RawTxError::UnsupportedOptions)}
         let _guard=self.serialize.lock().map_err(|_|RawTxError::InvalidInterface)?;
         if self.is_stopping(){return Err(RawTxError::Stopped)}
+        if !self.h3305_raw_sndbuf_adapt_eligible(){return Err(RawTxError::UnsupportedOptions)}
         grow_tx_socket_after_confirmed_eagain(self.fd.as_ref().ok_or(RawTxError::UnsupportedOptions)?.as_raw_fd())
     }
     pub fn generation(&self)->u32{self.generation}
