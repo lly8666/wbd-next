@@ -64,13 +64,24 @@ impl PrivatePeerTcp {
             .is_some_and(|(src,dst)|dst==own&&src!=own&&Self::in_lan(src)))
     }
 
-    // Before interpreting a private Middle-pair marker, exclude the
-    // ordinary authorized private TCP passthrough. Only a tagged-looking
-    // candidate calls this parser; ordinary ingress stays unchanged.
+    // Before interpreting a private Middle-pair marker, only exclude
+    // anything with the already authorized raw-private address geometry.
+    // This is NOT packet acceptance: a malformed/truncated TCP frame with
+    // those endpoints must remain untouched for the original full parser
+    // (and its checksum/fragment/authorization checks). No full payload
+    // checksum or clone is needed merely to decline speculative dedup.
+    // Ordinary unmarked ingress does not call this helper.
     pub(crate) fn pair_passthrough(self, packet:&[u8], server:bool)->bool{
-        if self.0.is_none(){return false}
-        Packet::parse(packet).ok().flatten().is_some_and(|packet|
-            if server{self.from_client(&packet)}else{self.to_client(&packet)})
+        let Some(own)=self.0 else{return false};
+        if packet.len()<20||packet[0]>>4!=4||packet[9]!=6{return false}
+        let src=Ipv4Addr::new(packet[12],packet[13],packet[14],packet[15]);
+        let dst=Ipv4Addr::new(packet[16],packet[17],packet[18],packet[19]);
+        if server{src==own&&dst!=own&&Self::in_lan(dst)}
+        else{dst==own&&src!=own&&Self::in_lan(src)}
+    }
+    #[cfg(test)]
+    pub(crate) fn pair_test_private(lease:[u8;4])->Self{
+        Self::new(lease.into(),true)
     }
 
     /// Exact validated source and a different address in the dedicated /15.
@@ -107,6 +118,43 @@ mod tests {
             seq: 18, flags: flags::SYN, ..Segment::default() };
         Packet::parse(&ipv4::encode(tuple, segment.marshal(), IpEcn::NOT_ECT, 1300).unwrap())
             .unwrap().unwrap()
+    }
+
+    #[test]
+    fn h3302_pair_private_exclusion_is_cheap_and_conservative(){
+        fn wire(src:&str,dst:&str)->Vec<u8>{
+            let tuple=Tuple{src:src.parse().unwrap(),dst:dst.parse().unwrap()};
+            let seg=Segment{src_port:tuple.src.port(),dst_port:tuple.dst.port(),seq:12,
+                flags:flags::ACK,payload:vec![1,2,3],..Default::default()};
+            ipv4::encode(tuple,seg.marshal(),IpEcn::NOT_ECT,1300).unwrap()
+        }
+        let own=[10,66,0,2];
+        let p=PrivatePeerTcp::pair_test_private(own);
+        let out=wire("10.66.0.2:41000","10.67.0.3:443");
+        let inc=wire("10.67.0.3:443","10.66.0.2:41000");
+        assert!(p.pair_passthrough(&out,true));assert!(!p.pair_passthrough(&out,false));
+        assert!(p.pair_passthrough(&inc,false));assert!(!p.pair_passthrough(&inc,true));
+        assert!(p.from_client(&Packet::parse(&out).unwrap().unwrap()));
+        assert!(p.to_client(&Packet::parse(&inc).unwrap().unwrap()));
+        assert!(!PrivatePeerTcp::default().pair_passthrough(&out,true));
+        assert!(!PrivatePeerTcp::pair_test_private([192,0,2,1]).pair_passthrough(&out,true));
+        for frame in [
+            wire("10.66.0.2:41000","192.0.2.1:443"),
+            wire("10.66.0.4:41000","10.67.0.3:443"),
+            wire("10.66.0.2:41000","10.66.0.2:443"),
+            wire("10.66.0.2:41000","10.67.255.255:443"),
+            wire("10.66.0.2:41000","10.66.0.0:443"),
+        ]{assert!(!p.pair_passthrough(&frame,true));}
+        // These are address exclusions, not acceptance. Old parser must
+        // reject bad checksum, short TCP header or bad IPv4 geometry.
+        let mut bad=out.clone();*bad.last_mut().unwrap()^=1;
+        assert!(p.pair_passthrough(&bad,true));assert!(Packet::parse(&bad).is_err());
+        assert!(p.pair_passthrough(&out[..20],true));assert!(Packet::parse(&out[..20]).is_err());
+        assert!(!p.pair_passthrough(&out[..19],true));
+        bad=out.clone();bad[0]=0x44;
+        assert!(p.pair_passthrough(&bad,true));assert!(Packet::parse(&bad).is_err());
+        bad=out.clone();bad[0]=0x65;assert!(!p.pair_passthrough(&bad,true));
+        bad=out.clone();bad[9]=17;assert!(!p.pair_passthrough(&bad,true));
     }
 
     #[test]

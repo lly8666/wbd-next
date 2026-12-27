@@ -6,6 +6,7 @@ use super::*;
 use crate::v4_rust_tcp::{client_owner::ClientOwner,ClientOutput,windows_direct_owner::DirectOwner};
 use crate::v4_ingress_fair::{ServiceTurn,WorkClass,WorkMeta};
 use crate::v4_rust_tcp::delayed_retrans::{SourceKind,PairTx,PairRx,pair_tagged};
+use crate::v4_rust_tcp::private_peer::PrivatePeerTcp;
 
 const INGRESS_CAP:usize=1024;
 const LOCAL_SOFT:usize=256;
@@ -167,6 +168,7 @@ struct Inbox{
     local:Vec<Attempt>,
     dropped:u64,peak:usize,admission:Option<MiddleAdmission>,
     pairs:WinPairInbox,
+    private:PrivatePeerTcp,
 }
 impl Inbox{
     fn transfer_middle(&mut self,batch:&mut Vec<Vec<u8>>){
@@ -204,12 +206,16 @@ impl Inbox{
     fn transfer_paired_middle(&mut self,batch:&mut Vec<Vec<u8>>){
         // Called only under SharedInbox's existing lock. Same-direction IDs
         // persist across a logical owner rekey, but a new Inbox has no table.
-        let Self{middle,admission,dropped,peak,pairs,..}=self;
-        let pairs=pairs.rx.get_or_insert_with(PairRx::new);
+        let Self{middle,admission,dropped,peak,pairs,private,..}=self;
         let now=Instant::now();
         for mut p in batch.drain(..){
-            let key=if pair_tagged(&p){pairs.decode(&mut p)}else{None};
-            if key.is_some_and(|k|pairs.seen(k,now)){continue}
+            // The same authenticated private-LAN policy is installed at
+            // cold bind as in ClientOwner. Raw passthrough TCP may happen
+            // to look like a pair; its bytes must remain entirely untouched.
+            let key=if pair_tagged(&p)&&!private.pair_passthrough(&p,false){
+                pairs.rx.get_or_insert_with(PairRx::new).decode(&mut p)
+            }else{None};
+            if key.is_some_and(|k|pairs.rx.as_mut().unwrap().seen(k,now)){continue}
             let mut rejected=false;
             if let Some(a)=admission.as_mut(){
                 let near=middle.len()>=INGRESS_CAP-MIDDLE_MARGIN;
@@ -224,13 +230,13 @@ impl Inbox{
             }else if middle.len()>=INGRESS_CAP{rejected=true;}
             if rejected{
                 *dropped+=1;
-                if key.is_some(){pairs.reject();}
+                if key.is_some(){pairs.rx.as_mut().unwrap().reject();}
                 continue
             }
             // Only this successful, non-evictable native push records
             // consumption. A rejected first arrival leaves its copy eligible.
             middle.push_back(p);
-            if let Some(key)=key{pairs.commit(key,now);}
+            if let Some(key)=key{pairs.rx.as_mut().unwrap().commit(key,now);}
         }
         *peak=(*peak).max(middle.len());
     }
@@ -356,8 +362,14 @@ impl NormalTcp{
     }
     pub(crate) fn bind_private_peer(&mut self,lease:Option<[u8;4]>){
         if let Some(ip)=lease{
-            self.owner.set_private_peer(crate::v4_rust_tcp::private_peer::PrivatePeerTcp::configured(ip));
+            self.bind_private_peer_policy(PrivatePeerTcp::configured(ip));
         }
+    }
+    fn bind_private_peer_policy(&mut self,policy:PrivatePeerTcp){
+        // Cold attach, before either worker can consume traffic. Install
+        // one identical policy in the TCP consumer and the shared admission.
+        self.inbox.lock().expect("cold Windows native private inbox").private=policy;
+        self.owner.set_private_peer(policy);
     }
     fn output(&mut self,out:ClientOutput){
         self.local_ready.extend(out.local);
@@ -875,6 +887,50 @@ mod tests{
         assert_eq!(owner.h3218_carry_promoted,1);
         assert_eq!(owner.pop_tunnel().unwrap().len(),1400);
         assert_eq!(owner.source_turn.work(),[3,0,2]);
+    }
+    #[test]
+    fn h3302_windows_private_raw_marker_is_not_decoded_or_suppressed(){
+        use crate::v4_rust_tcp::delayed_retrans::pair_test_packet;
+        // Produce a checksum-valid packet addressed to the real leased
+        // private host, with the same marker shape as generated retries.
+        fn checksum(bytes:&[u8])->u16{
+            let mut words=bytes.chunks_exact(2);
+            let mut sum=words.by_ref().map(|w|u32::from(u16::from_be_bytes([w[0],w[1]]))).sum::<u32>();
+            if let Some(&v)=words.remainder().first(){sum+=u32::from(v)<<8;}
+            while sum>>16!=0{sum=(sum&0xffff)+(sum>>16)}
+            !(sum as u16)
+        }
+        let own=[10,66,0,2];
+        let mut raw=pair_test_packet(b"ordinary private raw data");
+        raw[12..16].copy_from_slice(&[10,67,0,3]);
+        raw[16..20].copy_from_slice(&own);
+        raw[10..12].fill(0);
+        let check=checksum(&raw[..20]);raw[10..12].copy_from_slice(&check.to_be_bytes());
+        raw[36..38].fill(0);
+        let mut pseudo=raw[12..20].to_vec();pseudo.extend_from_slice(&[0,6]);
+        pseudo.extend_from_slice(&((raw.len()-20) as u16).to_be_bytes());
+        pseudo.extend_from_slice(&raw[20..]);
+        let check=checksum(&pseudo);raw[36..38].copy_from_slice(&check.to_be_bytes());
+        assert!(PairTx::new().mark(&mut raw));assert!(pair_tagged(&raw));
+        let (mut owner,mut rx)=NormalTcp::new(1389,1).unwrap();
+        let policy=PrivatePeerTcp::pair_test_private(own);
+        assert!(policy.pair_passthrough(&raw,false));
+        owner.bind_private_peer_policy(policy);
+        // Even two byte-identical marked-looking private packets are
+        // independently admitted, neither stripped nor pair committed.
+        assert!(rx.capture_middle(&raw));assert!(rx.capture_middle(&raw));
+        {
+            let inbox=Arc::clone(&owner.inbox);
+            let mut q=inbox.lock().unwrap();
+            rx.transfer(&mut q);
+            assert_eq!(q.dropped,0);
+            assert_eq!(q.middle,VecDeque::from([raw.clone(),raw.clone()]));
+            q.drain_ready(&mut owner.middle_ready,2);
+        }
+        for _ in 0..2{
+            let p=owner.middle_ready.pop_front().unwrap();
+            assert_eq!(owner.owner.middle(&p).unwrap().local,[raw.clone()]);
+        }
     }
     #[test]
     fn h3302_windows_pair_real_admission_before_commit(){
