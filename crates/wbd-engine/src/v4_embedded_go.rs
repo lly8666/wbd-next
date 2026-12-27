@@ -7866,6 +7866,35 @@ fn h3285_raw_recovery_is_bounded_and_never_retries_old_receipts(){
 // physical driver. Reuse the original authenticated owner/tuple and exact
 // route/MTU/MSS budget, not a new TLS/AEAD/PN or a queued record retry.
 #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+fn h3305_raw_sndbuf_cold(raw:&mut ScopedRawIpv4Tx,generation:u32,server:bool,reason:&str){
+    if server||raw.uses_l4(){return}
+    let mode=std::env::var_os("WBD_H3305_RAW_SNDBUF").and_then(|s|match s.to_str(){Some("0")=>Some(false),Some("1")=>Some(true),_=>None});
+    let Some(on)=mode else{return};
+    let before=raw.diagnostic_tx_socket().ok().map_or(-1,|s|s.sndbuf_effective_bytes);
+    // Linux doubles the requested SO_SNDBUF and may clamp it. Never
+    // shrink an already >=2MiB socket or an unknown starting capacity.
+    let (after,applied)=if on&&before>0&&before<2_097_152{
+        match raw.configure_cold_tx_sndbuf(1_048_576){
+            Ok(state)=>(Ok(state),true),Err(_)=>(raw.diagnostic_tx_socket(),false)
+        }
+    }else{(raw.diagnostic_tx_socket(),!on)};
+    let after_effective=after.as_ref().ok().map_or(-1,|s|s.sndbuf_effective_bytes);
+    eprintln!("H3305_RAW_SNDBUF_COLD generation={} role=client fd={} reason={} enabled={} requested={} before_effective={} after_effective={} apply_ok={}",generation,raw.tx_readiness_fd(),reason,u8::from(on),if on{1_048_576}else{0},before,after_effective,u8::from(applied&&before>0&&after_effective>0));
+}
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+fn h3305_raw_relay_quota(source_slots:usize,pending:usize,mtu:u16)->usize{
+    source_slots.saturating_sub(pending).saturating_mul(usize::from(mtu).saturating_sub(40))
+}
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android"),test))]
+#[test]
+fn h3305_raw_relay_quota_is_fresh_payload_only(){
+    assert_eq!(h3305_raw_relay_quota(0,0,1380),0);
+    assert_eq!(h3305_raw_relay_quota(4,1,1380),4020);
+    assert_eq!(h3305_raw_relay_quota(4,4,1380),0);
+    assert_eq!(h3305_raw_relay_quota(4,7,1380),0);
+    assert_eq!(h3305_raw_relay_quota(1,0,20),0);
+}
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 fn h3305_report_raw_fd(raw:&ScopedRawIpv4Tx,generation:u32,server:bool,reason:&str){
     if let Some(s)=raw.h3305_raw_credit_stats(){
         eprintln!("H3305_RAW_FD_STOP generation={} role={} fd={} reason={} attempted={} copied={} partial={} zero_eagain={} limited={} blocked={} min_grant={} readiness_checks={} writable_reopens={} grows={} error_probes={} end_limit={} blocked_now={}",generation,if server{"server"}else{"client"},raw.tx_readiness_fd(),reason,s.attempted,s.copied,s.partial,s.zero_eagain,s.limited,s.blocked,s.min_grant,s.readiness_checks,s.writable_reopens,s.grows,s.error_probes,s.end_limit,u8::from(s.blocked_now));
@@ -7896,11 +7925,12 @@ fn h3285_recover_stalled_raw(e:&mut Entry,ifname:&str,ifindex:u32,
             .map_err(|_|"route_observe_failed")?;
         if snapshot.observed_ifindex!=ifindex||snapshot.observed_interface_mtu!=e.raw_tx_lease_mtu
             ||snapshot.observed_route_mtu!=Some(route_mtu)||snapshot.frame.record_wire_mtu!=expected_record_cap{return Err("scope_changed")}
-        let fresh=e.flow.open_tx(ifname,ifindex,generation,e.server_side).map_err(|_|"fresh_open_failed")?
+        let mut fresh=e.flow.open_tx(ifname,ifindex,generation,e.server_side).map_err(|_|"fresh_open_failed")?
             .with_wire_ledger(old.wire_ledger());
         if fresh.uses_l4()||!e.flow.tx_matches(&fresh,e.server_side)
             ||!fresh.h3285_raw_replacement_route(destination,route_mtu){return Err("fresh_scope_mismatch")}
         if e.server_side{fresh.configure_client_priority(e.qos_priority).map_err(|_|"priority_failed")?;}
+        h3305_raw_sndbuf_cold(&mut fresh,generation,e.server_side,"stall_reopen");
         let readback=fresh.diagnostic_tx_socket().map_err(|_|"fresh_readback_failed")?;
         if readback.sndbuf_effective_bytes!=old_sndbuf||readback.outq_bytes!=Some(0)
             ||!readback.poll_writable||readback.poll_error{return Err("fresh_not_empty_writable")}
@@ -9161,9 +9191,10 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
             );
             if must_reopen{
                 let old=e.raw_tx.as_ref().ok_or(BAD_STAGE)?;
-                let fresh=flow.open_tx(ifname,ifindex,e.generation,e.server_side).map_err(|_|INVALID)?
+                let mut fresh=flow.open_tx(ifname,ifindex,e.generation,e.server_side).map_err(|_|INVALID)?
                     .with_wire_ledger(old.wire_ledger());
                 if e.server_side{fresh.configure_client_priority(e.qos_priority).map_err(|_|INVALID)?;}
+                h3305_raw_sndbuf_cold(&mut fresh,e.generation,e.server_side,"route_reopen");
                 // One unique active TX loop: no asynchronous kernel data
                 // loan may remain when the old FD is retired. Failure keeps
                 // the owner fail-closed, never drops a live borrowed slab.
@@ -10570,10 +10601,11 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
     let dual_tcp=std::env::var("WBD_M0_DUAL_RUST_TCP").ok().as_deref()==Some("1");
     if e.shared_tun.as_ref().and_then(|sh|shared_tun_reader(sh.router).ok()).is_some_and(|r|r.gso_rx_mtu.is_some())&&(!dual_tcp||e.server_side){return BAD_STAGE}
     if e.raw_tx.is_none(){
-        let Ok(tx)=e.flow.open_tx(&ifname,ifindex,(handle>>32) as u32,e.server_side) else{return INVALID};
+        let Ok(mut tx)=e.flow.open_tx(&ifname,ifindex,(handle>>32) as u32,e.server_side) else{return INVALID};
         let Ok(observed)=wbd_platform::linux_packet_preflight::observe_interface_mtu(
             &ifname,ifindex) else{return INVALID};
         e.raw_tx_lease_mtu=observed.kernel_mtu;
+        h3305_raw_sndbuf_cold(&mut tx,(handle>>32) as u32,e.server_side,"initial");
         e.raw_tx=Some(Arc::new(tx));
     }
     if e.raw_tx_lease_mtu==0{return BAD_STAGE}
@@ -11190,6 +11222,12 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
             let mut raw_credit_actual=[0u64;4]; // actual turns, submitted, copied, pressure
             let mut raw_credit_min=32usize;
             let mut raw_nonpipeline_floor=0u64;
+            let raw_relay_mode=std::env::var_os("WBD_H3305_RAW_RELAY").and_then(|s|match s.to_str(){Some("0")=>Some(false),Some("1")=>Some(true),_=>None});
+            let raw_relay_requested=raw_relay_mode==Some(true)&&raw_credit_mode==Some(true)&&!tx_server_side&&relay_config.is_none();
+            let mut raw_relay_active=false;
+            let mut raw_relay_eligible=false;
+            let mut raw_relay_issued=None::<usize>;
+            let mut raw_relay_stats=[0u64;5]; // limited, zero, granted, accepted payload, carry
             // Each L4 sender has one TX owner. Apply the existing opt-in
             // credit before M1/FEC admission on server downlink as on client uplink.
             let xsk_credit_enabled=dual_tcp&&std::env::var_os("WBD_M0_ARCH_L7").as_deref()==Some(std::ffi::OsStr::new("1"));
@@ -11340,7 +11378,11 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                             }
                         }
                     }else{
-                        if let Some(owner)=native_tcp_owner.take(){
+                        if let Some(mut owner)=native_tcp_owner.take(){
+                        if let Some(issued)=raw_relay_issued.take(){
+                            if let Some(Some(left))=owner.h3305_raw_relay_credit(None){raw_relay_stats[3]+=issued.saturating_sub(left) as u64;}
+                        }
+                        raw_relay_active=false;
                         if isolation_active{if let Some(rx)=ingress_recv.as_ref(){rx.bulk_isolation_set_active(false);}
                             eprintln!("H3288_SPARSE_ISOLATION_OWNER_STOP generation={} carrier=normal role={} reason=handoff",generation,if tx_server_side{"server"}else{"client"});
                             isolation_sample_at=None;isolation_active=false;}
@@ -11455,6 +11497,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                 // A RAW socket is not an XSK ring: this is a readiness-derived
                 // bounded opportunity, not reserved descriptor or peer credit.
                 // Preserve the exact original path for unset/0 and L4.
+                let mut raw_relay_source_slots=0usize;
                 let raw_grant=if raw_credit_mode==Some(true){
                     let mut e=match tx_cell.lock(){Ok(e)=>e,Err(_)=>break};
                     let Some(raw)=e.raw_tx.as_ref().cloned()else{break};
@@ -11492,11 +11535,49 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                                 g.slots=4;raw_nonpipeline_floor+=1;
                             }
                         }
+                        if raw_relay_requested{
+                            if let Some(g)=grant.as_ref(){
+                                raw_relay_eligible=true;
+                                // Budget prospective fresh Local relay only;
+                                // already accepted native packets remain debt.
+                                if !g.error_probe&&g.slots>0&&(g.slots<32||raw_relay_active){
+                                    raw_relay_source_slots=g.slots.min(32);
+                                    #[cfg(feature="fec2_product_record")]
+                                    if h3285_control_urgent(&e,loop_now()){
+                                        raw_relay_source_slots=0;
+                                    }else if fec_ingress_on&&(e.fixed_pending.is_some()||e.fixed_applied.is_some()){
+                                        let now=loop_now();let slots=raw_relay_source_slots;
+                                        let stream=e.fec2_live_tx.as_ref();
+                                        let due=stream.is_some_and(|st|st.immediate_parity()||st.next_deadline().is_some_and(|d|d<=now));
+                                        let base=if let Some(st)=stream.filter(|st|st.pipeline_has_work()){
+                                            let cap=st.pipeline_source_cap_for_slots(if slots<32{slots}else{31});
+                                            if slots<32&&due{cap}else{cap.max(1)}
+                                        }else if slots<=4&&due&&stream.is_some_and(|st|!st.pipeline_enabled()){0}
+                                        else{original_fec_tx_data_cap(true,stream.is_some_and(|st|st.immediate_parity()),stream.and_then(|st|st.next_deadline()),now)};
+                                        raw_relay_source_slots=slots.min(base);
+                                    }
+                                }
+                            }
+                        }
                         grant
                     }
                 }else{None};
                 let raw_error_probe=raw_grant.as_ref().is_some_and(|g|g.error_probe);
                 let raw_pressure=raw_grant.as_ref().is_some_and(|g|g.slots<32);
+                if raw_relay_requested{
+                    let output_debt=tcp_out.len()+tx_pending.len()+jumbo_queue.len()+usize::from(active_jumbo.is_some());
+                    raw_relay_active=raw_grant.is_some()&&(raw_pressure||raw_error_probe||raw_relay_active&&output_debt>8);
+                    if raw_relay_active||raw_relay_issued.is_some(){
+                        if let Some(owner)=native_tcp_owner.as_mut(){
+                            let quota=raw_relay_active.then(||h3305_raw_relay_quota(raw_relay_source_slots,output_debt,applied_flow_mtu));
+                            if let Some(previous)=owner.h3305_raw_relay_credit(quota){
+                                if let (Some(issued),Some(left))=(raw_relay_issued.take(),previous){raw_relay_stats[3]+=issued.saturating_sub(left) as u64;}
+                                if let Some(n)=quota{raw_relay_stats[0]+=1;raw_relay_stats[1]+=u64::from(n==0);raw_relay_stats[2]+=n as u64;}
+                                raw_relay_issued=quota;
+                            }
+                        }
+                    }
+                }
                 let (carrier_slots,credit_fd)=if let Some(g)=raw_grant.as_ref(){
                     let seats=g.slots.min(32);
                     raw_credit_turns[0]+=1;raw_credit_turns[1]+=u64::from(seats<32);
@@ -11550,6 +11631,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                     let mut input_empty=false;
                     let mut native_service_done=false;
                     let mut staged_tcp=0usize;
+                    let mut raw_carry_this_turn=false;
                     let mut elastic_turn=ingress_recv.as_ref().is_some_and(|r|r.elastic_ready());
                     loop {
                         let stage_full=tx_pending.len()+jumbo_queue.len()>=source_stage_slots ||
@@ -11559,6 +11641,8 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                         // native input when no more unsealed M1 staging fits.
                         // Existing output watermark still bounds generation.
                         let raw_input_only=h3305_native_input_only(stage_full,raw_pressure,native_tcp_owner.is_some(),tcp_out.len());
+                        let raw_carry_allowed=raw_input_only&&raw_relay_active&&!raw_error_probe&&!raw_carry_this_turn&&
+                            tx_pending.len()+jumbo_queue.len()+usize::from(active_jumbo.is_some())<4;
                         if stage_full&&!raw_input_only{break}
                         // Existing owner queue only. Give already-ready ingress a
                         // bounded chance before staging more generated output.
@@ -11655,14 +11739,14 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                             // shared FIFO or consume UDP into a new holding queue.
                             let native_input=|item:&OriginalTunIngress|match item{
                                 OriginalTunIngress::MiddleTcp(..)=>true,
-                                OriginalTunIngress::Shared(b)=>!tx_server_side&&b.as_slice().get(9)==Some(&6),
+                                OriginalTunIngress::Shared(b)=>!tx_server_side&&(raw_carry_allowed||b.as_slice().get(9)==Some(&6)),
                                 _=>false,
                             };
                             let picked=if let Some(middle)=middle_ingress.as_ref(){
                                 // Dedicated lab FIFO contains only Middle.
                                 match middle.try_recv(){Ok(v)=>{prefer_middle=false;split_middle_dequeued+=1;prefer_generated=true;Some(v)},Err(_)=>None}
                             }else if let Some(buf)=deferred_shared.as_ref(){
-                                if !tx_server_side&&buf.as_slice().get(9)==Some(&6){deferred_shared.take().map(OriginalTunIngress::Shared)}else{None}
+                                if !tx_server_side&&(raw_carry_allowed||buf.as_slice().get(9)==Some(&6)){deferred_shared.take().map(OriginalTunIngress::Shared)}else{None}
                             }else if let Some(item)=wakeup_shared.as_ref(){
                                 if native_input(item){wakeup_shared.take()}else{None}
                             }else{ingress_recv.as_ref().and_then(|r|r.try_recv_if(native_input))};
@@ -11906,12 +11990,13 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                                         Err(_)=>{stats.tx_error.fetch_add(1,Ordering::Relaxed);continue}
                                     }
                                 }
-                                if raw_input_only{deferred_shared=Some(buf);break}
+                                if raw_input_only&&!raw_carry_allowed{deferred_shared=Some(buf);break}
                                 if buf.len()>M0_SMALL_ARENA_PAYLOAD{
                                     let meta=WorkMeta::source(buf.as_slice());
                                     elastic_turn|=meta.class==WorkClass::Elastic;
                                     source_turn.charge(meta);
                                     jumbo_queue.push_back(buf.into_vec());
+                                    if raw_input_only{raw_carry_this_turn=true;raw_relay_stats[4]+=1;}
                                 }else{
                                     let loan={
                                         let Ok(mut owner)=tx_cell.lock()else{break};
@@ -11934,6 +12019,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                                     source_turn.charge(meta);
                                             slab.writable()[14..14+n].copy_from_slice(buf.as_slice());
                                             tx_pending.push((slab,n,None,true,SourceKind::Other));
+                                            if raw_input_only{raw_carry_this_turn=true;raw_relay_stats[4]+=1;}
                                         },
                                         Err(_)=>{deferred_shared=Some(buf);break}
                                     }
@@ -12713,7 +12799,10 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
             if h3192_fence{eprintln!("H3192_FRONT_CLASS inventory_clear={} inventory_partial={} inventory_all_blocked={} eligible_clear={} eligible_partial={} launched_clear={} launched_partial={} fallback_clear={} fallback_partial={}",h3192_front_classes[0],h3192_front_classes[1],h3192_front_classes[2],h3192_front_classes[3],h3192_front_classes[4],h3192_front_classes[5],h3192_front_classes[6],h3192_front_classes[7],h3192_front_classes[8]);}
             if h3187_child{eprintln!("H3187_GATES checked={} flags_or_helper={} no_m1_or_jumbo={} child_state={} queued_unknown={} staged_unknown={} eligible={} launched={} sync_fallback={}",h3187_gates[0],h3187_gates[1],h3187_gates[2],h3187_gates[3],h3187_gates[4],h3187_gates[5],h3187_gates[6],h3187_gates[7],h3187_gates[8]);}
             if let Some(logical)=&native_tcp_logical{
-                if let Some(owner)=native_tcp_owner.take(){
+                if let Some(mut owner)=native_tcp_owner.take(){
+                    if let Some(issued)=raw_relay_issued.take(){
+                        if let Some(Some(left))=owner.h3305_raw_relay_credit(None){raw_relay_stats[3]+=issued.saturating_sub(left) as u64;}
+                    }
                     if isolation_active{if let Some(rx)=ingress_recv.as_ref(){rx.bulk_isolation_set_active(false);}
                         eprintln!("H3288_SPARSE_ISOLATION_OWNER_STOP generation={} carrier=normal role={} reason=stop",generation,if tx_server_side{"server"}else{"client"});}
                     if h3171_failed||owner.parallel_poisoned()||logical.failed(){
@@ -12740,6 +12829,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                 tcp_out.retain(|f|{if f.kind==SourceKind::Extra{copies.note_extra_copied(f.len(),false,Instant::now());false}else{true}});
                 tx_pending.retain(|(_,n,_,_,kind)|{if *kind==SourceKind::Extra{copies.note_extra_copied(*n,false,Instant::now());false}else{true}});
             }
+            if let Some(on)=raw_relay_mode{eprintln!("H3305_RAW_RELAY_STOP generation={} role={} enabled={} eligible={} limited_turns={} zero_turns={} granted_bytes={} accepted_bytes={} carry_packets={}",generation,if tx_server_side{"server"}else{"client"},u8::from(on),u8::from(raw_relay_eligible),raw_relay_stats[0],raw_relay_stats[1],raw_relay_stats[2],raw_relay_stats[3],raw_relay_stats[4]);}
             copies.clear();copies.report();
             mtu_slow.report(generation);
             settle_reuse.report();
