@@ -2411,7 +2411,15 @@ impl Conn {
         }
     }
     pub(crate) fn h3300_rx_pressure_sample(&mut self,now:Instant,high:bool)->bool {
-        let received=self.stats.bytes_received;
+        // ConnStats.bytes_received counts only slices that arrived in-order.
+        // It omits OFO insertion and the bytes later released by merge_ooo.
+        // Under FEC reordering that undercounts a receiving flow by an order
+        // of magnitude. Use the exact existing autotune witness: consumed +
+        // contiguous + disjoint retained OFO payload, not duplicate offers.
+        // Pruning is not negative supply; require a new high-water mark
+        // rather than counting the same bytes again after a renege.
+        let retained=self.recv_buf.as_ref().map_or(0,|rb|rb.retained_progress());
+        let received=retained.max(self.h3300_rx_sample.map_or(0,|(_,prev,_,_,_)|prev));
         let data_segs=self.stats.data_segs_in as u64;
         // Exclude logical retransmission bytes from original-data supply.
         // score.rate().delivered() is real ACK/SACK delivery, not an offer.
@@ -6958,6 +6966,33 @@ mod tests {
         assert_eq!(c.h3300_rx_cap,Some(old-old/16));
         c.h3300_rx_pressure_sample(now+epoch+epoch/2,false);
         assert_eq!(c.h3300_rx_cap,Some(old-old/16));
+    }
+
+    #[test]
+    fn h3300_c4_receiver_bdp_counts_retained_ofo_once() {
+        let (_,mut c)=established(31009);
+        let now=Instant::now();
+        let epoch=c.h3300_rx_feedback_rtt().max(Duration::from_millis(100));
+        c.h3300_rx_pressure_sample(now,false);
+        let seq=c.recv_buf.as_ref().unwrap().nxt();
+        // Out-of-order retention returns zero in-order bytes, but is
+        // real receive service and contributes to the pressure BDP.
+        assert_eq!(c.recv_buf.as_mut().unwrap().insert(seq.wrapping_add(100),&vec![7;4096]),0);
+        assert_eq!(c.stats.bytes_received,0);
+        let retained=c.recv_buf.as_ref().unwrap().retained_progress();
+        assert_eq!(retained,4096);
+        c.h3300_rx_pressure_sample(now+epoch,false);
+        assert_eq!(c.h3300_rx_mature.primary,4096);
+        // A duplicate must not grow the estimate.
+        assert_eq!(c.recv_buf.as_mut().unwrap().insert(seq.wrapping_add(100),&vec![7;4096]),0);
+        c.h3300_rx_pressure_sample(now+epoch*2,false);
+        assert_eq!(c.h3300_rx_mature.primary,4096);
+        // Filling the head releases the OFO range; only the missing 100
+        // bytes are new. Already retained 4096 cannot be counted twice.
+        assert_eq!(c.recv_buf.as_mut().unwrap().insert(seq,&vec![8;100]),100);
+        assert_eq!(c.recv_buf.as_ref().unwrap().retained_progress(),4196);
+        c.h3300_rx_pressure_sample(now+epoch*3,false);
+        assert_eq!(c.h3300_rx_mature.primary,4196);
     }
 
     #[test]
