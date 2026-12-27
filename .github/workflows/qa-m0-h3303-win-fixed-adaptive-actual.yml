@@ -1,5 +1,5 @@
-# H3303 fixture-only regex correction; same immutable released product and paired matrix.
 name: H3303 Windows Fixed6 adaptive actual
+# C2 rate-maturity candidate: same four matched runners, two single-flow replications.
 on:
   push:
     branches: [experiment/m0-h3303-win-uplink-adaptive]
@@ -8,24 +8,24 @@ permissions:
   contents: read
   actions: read
 env:
-  PRODUCT_SOURCE: 45a70cca7475dbcf1397faeff133d9adfcf42a66
+  PRODUCT_SOURCE: 9b4192080fea36dda3d5b733523b1e57a431af5a
 jobs:
   windows-fixed-adaptive:
     strategy:
       fail-fast: false
       matrix:
         include:
-          - {mode: fixed, family: '6', flows: '2', stress: ge20, order: '0,1', rep: v6a}
-          - {mode: fixed, family: '6', flows: '2', stress: ge20, order: '1,0', rep: v6b}
-          - {mode: fixed, family: '4', flows: '2', stress: ge20, order: '0,1', rep: v4}
-          - {mode: fixed, family: '6', flows: '1', stress: ge20, order: '1,0', rep: single}
+          - {mode: fixed, family: '6', flows: '1', stress: ge20, order: '0,1', rep: single-a}
+          - {mode: fixed, family: '6', flows: '1', stress: ge20, order: '1,0', rep: single-b}
+          - {mode: fixed, family: '6', flows: '2', stress: ge20, order: '0,1', rep: v6}
+          - {mode: fixed, family: '4', flows: '2', stress: ge20, order: '1,0', rep: v4}
     runs-on: windows-2025
     timeout-minutes: 70
     env:
       GH_TOKEN: ${{ github.token }}
-      PACKAGE_RUN: '52098009111'
-      NATIVE_RUN: '52098009138'
-      H3285_PEER_SOURCE: '45a70cca7475dbcf1397faeff133d9adfcf42a66'
+      PACKAGE_RUN: '52101317008'
+      NATIVE_RUN: '52101316964'
+      H3285_PEER_SOURCE: '9b4192080fea36dda3d5b733523b1e57a431af5a'
       PYTHONUTF8: '1'
       WBD_WL_PUBLIC_MODE: '${{ matrix.mode }}'
       WBD_WL_NATIVE_OUTER_FAMILY: '${{ matrix.family }}'
@@ -45,12 +45,12 @@ jobs:
       H3303_WIN_FLOWS: '${{ matrix.flows }}'
       H3302_WIN_SCENARIO: adaptive
       H3302_WIN_ORDER: '${{ matrix.order }}'
-      WIN_PRODUCT_SOURCE: '45a70cca7475dbcf1397faeff133d9adfcf42a66'
-      LINUX_BINARY_SRC: '45a70cca7475dbcf1397faeff133d9adfcf42a66'
-      WBD_WL_BINARY_SOURCE: '45a70cca7475dbcf1397faeff133d9adfcf42a66'
-      WBD_OUTER_PRODUCT_SOURCE: '45a70cca7475dbcf1397faeff133d9adfcf42a66'
-      H2882_WIN_SOURCE: '45a70cca7475dbcf1397faeff133d9adfcf42a66'
-      H2882_LINUX_SOURCE: '45a70cca7475dbcf1397faeff133d9adfcf42a66'
+      WIN_PRODUCT_SOURCE: '9b4192080fea36dda3d5b733523b1e57a431af5a'
+      LINUX_BINARY_SRC: '9b4192080fea36dda3d5b733523b1e57a431af5a'
+      WBD_WL_BINARY_SOURCE: '9b4192080fea36dda3d5b733523b1e57a431af5a'
+      WBD_OUTER_PRODUCT_SOURCE: '9b4192080fea36dda3d5b733523b1e57a431af5a'
+      H2882_WIN_SOURCE: '9b4192080fea36dda3d5b733523b1e57a431af5a'
+      H2882_LINUX_SOURCE: '9b4192080fea36dda3d5b733523b1e57a431af5a'
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with: {ref: '${{ github.sha }}', persist-credentials: false, fetch-depth: 0}
