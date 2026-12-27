@@ -7,7 +7,7 @@ permissions:
   contents: read
   actions: read
 env:
-  PRODUCT_SOURCE: 3ba7e57501dc953a611864b197941186cf551eec
+  PRODUCT_SOURCE: 9d442cbf5d58ac3107e46535bc1bf8507d8dec75
 jobs:
   linux-peer:
     if: contains(github.event.head_commit.message, '[h3303-native-build]')
@@ -36,7 +36,7 @@ jobs:
           sudo apt-get install -y -qq iproute2 iptables ethtool iputils-ping autoconf automake libtool make gcc g++ nasm openssl
           rustup toolchain install 1.85.1 --profile minimal
           cargo +1.85.1 test --locked -p wbd-engine --lib --features m0_v4_embedded_go,fec2_product_record h3303_ | tee h3303-unit.log
-          for test in h3303_choice_explicit_observe_or_enable h3303_healthy_and_observe_only_never_limit h3303_off_requires_independent_pressure h3303_unresponsive_trial_releases_with_cooldown h3303_response_and_healthy_recovery h3303_credit_deadline_only_active_exhausted h3303_idle_profile_change_and_counter_reset_release h3303_severe_nonlinear_one_bounded_probe h3303_startup_jump_does_not_freeze_immature_rate h3303_normal_rx_stop_fields_and_explicit_gate h3303_mature_low_valley_and_retrigger_keep_unrestricted_reference h3303_mature_history_expires_and_true_idle_relearns h3303_game_off_replicas_trigger_without_local_pressure h3303_game_off_nonresponse_releases_and_lane_threshold_rebases h3303_quality_bytes_weighted_and_isolated_burst_not_triggered h3303_quality_proven_reductions_and_slow_recovery h3303_quality_no_response_max_three_trials_then_release h3303_quality_floor_relative_only_with_proven_improvement h3303_quality_uses_generated_ratio_but_actual_rate_maturity h3303_quality_non_strong_identical_and_profile_reset; do
+          for test in h3303_choice_explicit_observe_or_enable h3303_healthy_and_observe_only_never_limit h3303_off_requires_independent_pressure h3303_unresponsive_trial_releases_with_cooldown h3303_response_and_healthy_recovery h3303_credit_deadline_only_active_exhausted h3303_idle_profile_change_and_counter_reset_release h3303_severe_nonlinear_one_bounded_probe h3303_startup_jump_does_not_freeze_immature_rate h3303_normal_rx_stop_fields_and_explicit_gate h3303_mature_low_valley_and_retrigger_keep_unrestricted_reference h3303_mature_history_expires_and_true_idle_relearns h3303_game_off_replicas_trigger_without_local_pressure h3303_game_off_nonresponse_releases_and_lane_threshold_rebases h3303_quality_bytes_weighted_and_isolated_burst_not_triggered h3303_quality_proven_reductions_and_slow_recovery h3303_quality_no_response_max_three_trials_then_release h3303_quality_floor_relative_only_with_proven_improvement h3303_quality_uses_generated_ratio_but_actual_rate_maturity h3303_quality_non_strong_identical_and_profile_reset h3303_retry_mark_choice_requires_windows_middle_and_selected_owner; do
             grep -E "test .*::${test} \.\.\. ok" h3303-unit.log
           done
           grep -Eq 'test result: ok\. ([1-9][0-9]*) passed; 0 failed' h3303-unit.log
