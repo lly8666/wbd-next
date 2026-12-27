@@ -161,15 +161,22 @@ impl Drop for RelayForecast{
     }
 }
 
-/// H3303 is a Windows-client owner experiment, not a physical link cap.
-/// Explicit 0 records aggregate observations without restricting new DATA.
-/// Unset or invalid leaves production and the historical manual gates alone.
-pub(crate) fn h3303_mode()->Option<bool>{
-    h3303_choice(std::env::var_os("WBD_H3303_WIN_UPLINK_ADAPTIVE").as_deref())
+/// H3303 Windows-client aggregate new-data relay, not a physical link cap.
+/// Explicit 0 observes without restricting new DATA; 1 enables all carriers.
+/// Unset selects only the actual-qualified cold carrier policy; malformed
+/// explicit values retain the old path. Historical manual gates keep priority.
+pub(crate) fn h3303_mode(default_enabled:bool)->Option<bool>{
+    h3303_choice(std::env::var_os("WBD_H3303_WIN_UPLINK_ADAPTIVE").as_deref(),default_enabled)
 }
-fn h3303_choice(value:Option<&std::ffi::OsStr>)->Option<bool>{
-    match value.and_then(|v|v.to_str()){Some("0")=>Some(false),Some("1")=>Some(true),_=>None}
+fn h3303_choice(value:Option<&std::ffi::OsStr>,default_enabled:bool)->Option<bool>{
+    match value{
+        None=>default_enabled.then_some(true),
+        Some(v)=>match v.to_str(){Some("0")=>Some(false),Some("1")=>Some(true),_=>None},
+    }
 }
+/// FEC Game2 passed repeat actual UP qualification; Game Off and Game4
+/// showed unacceptable throughput/quality tradeoffs and stay opt-in.
+pub(crate) fn h3303_default_game(lanes:usize,fec_enabled:bool)->bool{lanes==2&&fec_enabled}
 
 /// Cumulative counters of actual positively copied logical Middle IPv4 DATA.
 /// A Game record is counted on its first positive logical receipt only, not
@@ -523,10 +530,15 @@ mod tests{
     }
     #[test]
     fn h3303_choice_explicit_observe_or_enable(){
-        assert_eq!(h3303_choice(None),None);
-        for s in ["","false"," 1","2"]{assert_eq!(h3303_choice(Some(OsStr::new(s))),None)}
-        assert_eq!(h3303_choice(Some(OsStr::new("0"))),Some(false));
-        assert_eq!(h3303_choice(Some(OsStr::new("1"))),Some(true));
+        assert_eq!(h3303_choice(None,false),None);
+        assert_eq!(h3303_choice(None,true),Some(true));
+        for selected in [false,true]{
+            for s in ["","false"," 1","2"]{assert_eq!(h3303_choice(Some(OsStr::new(s)),selected),None)}
+            assert_eq!(h3303_choice(Some(OsStr::new("0")),selected),Some(false));
+            assert_eq!(h3303_choice(Some(OsStr::new("1")),selected),Some(true));
+        }
+        assert!(h3303_default_game(2,true));
+        for (lanes,fec) in [(2,false),(4,false),(4,true),(1,true)]{assert!(!h3303_default_game(lanes,fec));}
     }
     #[test]
     fn h3303_healthy_and_observe_only_never_limit(){

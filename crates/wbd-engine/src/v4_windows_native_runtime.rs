@@ -1489,7 +1489,7 @@ fn stage_sources(
      let mut sentinel_worker=if wire_budget.is_none()&&tcp.is_some(){counters.sentinel.as_ref().and_then(|s|sentinel::Worker::start(Arc::clone(s)))}else{None};
      if counters.sentinel.is_some()&&sentinel_worker.is_none(){eprintln!("H3274_SENTINEL_DISABLED reason=worker_start wire_budget={} tcp={}",wire_budget.is_some(),tcp.is_some());}
      if sentinel_worker.is_some(){if let Some(t)=tcp.as_mut(){t.h3274_enable(m2_clock().0);}}
-     if let (Some(mode),Some(t))=(crate::v4_uplink_wire_budget::h3303_mode(),tcp.as_mut()){
+     if let (Some(mode),Some(t))=(crate::v4_uplink_wire_budget::h3303_mode(true),tcp.as_mut()){
          // Existing explicit manual/legacy policy retains priority. The
          // new controller never shares or overwrites another relay ledger.
          if wire_budget.is_some()||sentinel_worker.is_some()||rust_tcp::h3303_legacy_sentinel_requested(){

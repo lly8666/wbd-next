@@ -618,7 +618,7 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
         let (origin,evidence)=game::native_game_health_context(&g);
         (origin,evidence,game::native_game_adaptive_strength(&g))
     };
-    if let Some(mode)=crate::v4_uplink_wire_budget::h3303_mode(){
+    if let Some(mode)=crate::v4_uplink_wire_budget::h3303_mode(crate::v4_uplink_wire_budget::h3303_default_game(lanes.len(),cfg.fec==1)){
         let carrier=if lanes.len()==4{"windows-game4"}else{"windows-game2"};
         let manual_wire=crate::v4_uplink_wire_budget::configured_rate().is_some();
         let manual_relay=crate::v4_uplink_wire_budget::relay_configured_rate().is_some();
