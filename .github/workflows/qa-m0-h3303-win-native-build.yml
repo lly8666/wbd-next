@@ -7,7 +7,7 @@ permissions:
   contents: read
   actions: read
 env:
-  PRODUCT_SOURCE: 45a70cca7475dbcf1397faeff133d9adfcf42a66
+  PRODUCT_SOURCE: 9b4192080fea36dda3d5b733523b1e57a431af5a
 jobs:
   windows-x64:
     if: contains(github.event.head_commit.message, '[h3303-win-native-build]')
@@ -100,7 +100,7 @@ jobs:
           $h3303='call "'+$vs+'\VC\Auxiliary\Build\vcvars64.bat" && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$releaseFeatures+' h3303_'
           cmd.exe /d /s /c $h3303 2>&1 | Tee-Object -FilePath xdp-build/h3303-win-unit.log
           if($LASTEXITCODE -ne 0){throw 'H3303 native unit failed'}
-          foreach($test in @('h3303_choice_explicit_observe_or_enable','h3303_healthy_and_observe_only_never_limit','h3303_off_requires_independent_pressure','h3303_unresponsive_trial_releases_with_cooldown','h3303_response_and_healthy_recovery','h3303_credit_deadline_only_active_exhausted','h3303_idle_profile_change_and_counter_reset_release','h3303_severe_nonlinear_one_bounded_probe','h3303_startup_jump_does_not_freeze_immature_rate','h3303_windows_exact_source_receipts_and_pressure')){
+          foreach($test in @('h3303_choice_explicit_observe_or_enable','h3303_healthy_and_observe_only_never_limit','h3303_off_requires_independent_pressure','h3303_unresponsive_trial_releases_with_cooldown','h3303_response_and_healthy_recovery','h3303_credit_deadline_only_active_exhausted','h3303_idle_profile_change_and_counter_reset_release','h3303_severe_nonlinear_one_bounded_probe','h3303_startup_jump_does_not_freeze_immature_rate','h3303_windows_exact_source_receipts_and_pressure','h3303_mature_low_valley_and_retrigger_keep_unrestricted_reference','h3303_mature_history_expires_and_true_idle_relearns')){
             if(!(Select-String -Path xdp-build/h3303-win-unit.log -Pattern ("test .*::"+$test+" \.\.\. ok") -Quiet)){throw "strict H3303 unit test absent: $test"}
           }
           if(!(Select-String -Path xdp-build/h3303-win-unit.log -Pattern 'test result: ok\. ([1-9][0-9]*) passed; 0 failed' -Quiet)){throw 'H3303 unit pass count absent'}
