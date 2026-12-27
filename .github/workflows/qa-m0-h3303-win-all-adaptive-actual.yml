@@ -1,4 +1,5 @@
 name: H3303 Windows all-mode adaptive actual
+# C3 shared maturity + guarded Game Off feedback qualification, six unchanged scope pairs.
 on:
   push:
     branches: [experiment/m0-h3303-win-uplink-adaptive]
@@ -7,7 +8,7 @@ permissions:
   contents: read
   actions: read
 env:
-  PRODUCT_SOURCE: 45a70cca7475dbcf1397faeff133d9adfcf42a66
+  PRODUCT_SOURCE: f30d8436f2f1ed5b2b21c478d3840aa12a3e45a8
 jobs:
   windows-all-adaptive:
     strategy:
@@ -25,9 +26,9 @@ jobs:
     timeout-minutes: 70
     env:
       GH_TOKEN: ${{ github.token }}
-      PACKAGE_RUN: '52098009111'
-      NATIVE_RUN: '52098009138'
-      H3285_PEER_SOURCE: '45a70cca7475dbcf1397faeff133d9adfcf42a66'
+      PACKAGE_RUN: '52102095915'
+      NATIVE_RUN: '52102095901'
+      H3285_PEER_SOURCE: 'f30d8436f2f1ed5b2b21c478d3840aa12a3e45a8'
       PYTHONUTF8: '1'
       WBD_WL_PUBLIC_MODE: '${{ matrix.mode }}'
       WBD_WL_NATIVE_OUTER_FAMILY: '${{ matrix.family }}'
@@ -47,12 +48,12 @@ jobs:
       H3303_WIN_FLOWS: '${{ matrix.flows }}'
       H3302_WIN_SCENARIO: adaptive
       H3302_WIN_ORDER: '${{ matrix.order }}'
-      WIN_PRODUCT_SOURCE: '45a70cca7475dbcf1397faeff133d9adfcf42a66'
-      LINUX_BINARY_SRC: '45a70cca7475dbcf1397faeff133d9adfcf42a66'
-      WBD_WL_BINARY_SOURCE: '45a70cca7475dbcf1397faeff133d9adfcf42a66'
-      WBD_OUTER_PRODUCT_SOURCE: '45a70cca7475dbcf1397faeff133d9adfcf42a66'
-      H2882_WIN_SOURCE: '45a70cca7475dbcf1397faeff133d9adfcf42a66'
-      H2882_LINUX_SOURCE: '45a70cca7475dbcf1397faeff133d9adfcf42a66'
+      WIN_PRODUCT_SOURCE: 'f30d8436f2f1ed5b2b21c478d3840aa12a3e45a8'
+      LINUX_BINARY_SRC: 'f30d8436f2f1ed5b2b21c478d3840aa12a3e45a8'
+      WBD_WL_BINARY_SOURCE: 'f30d8436f2f1ed5b2b21c478d3840aa12a3e45a8'
+      WBD_OUTER_PRODUCT_SOURCE: 'f30d8436f2f1ed5b2b21c478d3840aa12a3e45a8'
+      H2882_WIN_SOURCE: 'f30d8436f2f1ed5b2b21c478d3840aa12a3e45a8'
+      H2882_LINUX_SOURCE: 'f30d8436f2f1ed5b2b21c478d3840aa12a3e45a8'
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with: {ref: '${{ github.sha }}', persist-credentials: false, fetch-depth: 0}
