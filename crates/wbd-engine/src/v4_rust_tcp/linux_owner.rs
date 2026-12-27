@@ -299,16 +299,6 @@ impl Owner{
     pub(crate) fn refresh_linux_relay_gate(&mut self){
         if let (Some(gate),Some(client))=(self.relay_gate.as_mut(),self.client.as_mut()){gate.refresh(client);}
     }
-    // A carrier turn may cap ONLY the existing client-side fresh relay.
-    // A configured historical wire-rate controller retains sole ownership
-    // of its grant/settlement. Outer M4 capacity is not TCP ACK credit.
-    pub(crate) fn h3305_raw_relay_credit(&mut self,credit:Option<usize>)->Option<Option<usize>>{
-        if self.relay_gate.is_some(){return None}
-        let client=self.client.as_mut()?;
-        let previous=client.uplink_relay_credit();
-        client.set_uplink_relay_credit(credit);
-        Some(previous)
-    }
     // Cold attach only, for authenticated Normal Linux server. Both lanes
     // keep this same logical epoch across physical generation handoff.
     pub(crate) fn enable_attempt_tokens(&mut self,epoch:[u8;16]){
@@ -1461,19 +1451,4 @@ fn ownership_transfer_refreshes_new_flow_budget_without_rebuilding_owner(){
         assert_eq!(owner.ep.as_raw_fd(),ep);
         assert_eq!(owner.client.is_none(),server);
     }
-}
-
-#[cfg(test)]
-#[test]
-fn h3305_raw_relay_never_overwrites_explicit_wire_gate(){
-    let mut owner=Owner::new(false,1380,1380,Wake::new().unwrap()).unwrap();
-    assert_eq!(owner.h3305_raw_relay_credit(Some(0)),Some(None));
-    assert_eq!(owner.h3305_raw_relay_credit(Some(1024)),Some(Some(0)));
-    assert_eq!(owner.h3305_raw_relay_credit(None),Some(Some(1024)));
-    owner.configure_linux_relay_gate(Some((100,false,Arc::new(wbd_platform::linux_raw_carrier::ScopedWireLedger::default()))));
-    let before=owner.client.as_ref().unwrap().uplink_relay_credit();
-    assert_eq!(owner.h3305_raw_relay_credit(Some(0)),None);
-    assert_eq!(owner.client.as_ref().unwrap().uplink_relay_credit(),before);
-    let mut server=Owner::new(true,1380,1380,Wake::new().unwrap()).unwrap();
-    assert_eq!(server.h3305_raw_relay_credit(Some(0)),None);
 }

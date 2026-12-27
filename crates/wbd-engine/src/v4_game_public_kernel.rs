@@ -339,8 +339,8 @@ struct GameTxLaneApplied{
 // Cold or exceptional construction only. Preserve the original physical
 // owner scope, socket class, shared wire ledger and all Game crypto/FEC.
 fn h3286_game_fresh_tx(old:&ScopedRawIpv4Tx,flow:GoFlow,server:bool,ifname:&str,
-    ifindex:u32,generation:u32,qos_priority:u8)->Result<Arc<ScopedRawIpv4Tx>,()>{
-    let raw=flow.open_tx(ifname,ifindex,generation,server).map_err(|_|())?
+    ifindex:u32,generation:u32,qos_priority:u8,reason:&str)->Result<Arc<ScopedRawIpv4Tx>,()>{
+    let raw=flow.open_tx_with_reason(ifname,ifindex,generation,server,reason).map_err(|_|())?
         .with_wire_ledger(old.wire_ledger());
     if server{raw.configure_client_priority(qos_priority).map_err(|_|())?;}
     Ok(Arc::new(raw))
@@ -369,7 +369,7 @@ fn h3286_game_recover_lane(lane:&mut TxLane,slot:usize,publication:&Mutex<GameTx
         let observed=h3286_game_route(lane.flow,server,ifname,ifindex,peer_mss,local_tx_outer_mtu)
             .map_err(|_|"route_observe_failed")?;
         if observed!=scope{return Err("scope_changed")}
-        let fresh=h3286_game_fresh_tx(&old,lane.flow,server,ifname,ifindex,generation,qos_priority)
+        let fresh=h3286_game_fresh_tx(&old,lane.flow,server,ifname,ifindex,generation,qos_priority,"game_stall_reopen")
             .map_err(|_|"fresh_open_failed")?;
         if fresh.uses_l4()||!lane.flow.tx_matches(&fresh,server)
             ||!fresh.h3285_raw_replacement_route(scope.destination,scope.route_mtu){return Err("fresh_scope_mismatch")}
@@ -741,7 +741,7 @@ impl GameKernelOwner{
             if f.is_ipv6()!=flows[0].is_ipv6(){return Err(())}
             // Each authenticated lane owns its actual route, sharing the
             // existing per-interface COPY ring and per-generation checks.
-            let raw=f.open_tx(ifname,ifindex,generation,server).map_err(|_|())?;
+            let raw=f.open_tx_with_reason(ifname,ifindex,generation,server,"game_initial").map_err(|_|())?;
             if server{raw.configure_client_priority(qos_priority).map_err(|_|())?;}
             tx.push(Arc::new(raw));
             let route=h3286_game_route(f,server,ifname,ifindex,peer_mss,local_tx_outer_mtu)?;
@@ -1037,7 +1037,7 @@ impl GameKernelOwner{
                                 &&(old.uses_l4()||same_addresses);
                             let mut candidate=change.raw.as_ref().cloned();
                             if !current_matches&&candidate.is_none(){
-                                candidate=Some(h3286_game_fresh_tx(&old,change.flow,server,&tx_ifname,ifindex,generation,qos_priority)?);
+                                candidate=Some(h3286_game_fresh_tx(&old,change.flow,server,&tx_ifname,ifindex,generation,qos_priority,"game_lane_rekey")?);
                             }
                             let fresh_matches=candidate.as_ref().is_some_and(|raw|
                                 raw.generation()==generation&&raw.h3286_raw_scope_reusable()&&change.flow.tx_matches(raw,server)&&!Arc::ptr_eq(raw,&old));
@@ -2276,7 +2276,7 @@ impl GameKernelOwner{
         let current=self.tx.lock().map_err(|_|())?.current.get(slot).cloned().ok_or(())?;
         let new_tx=if current.h3286_raw_scope_reusable()&&flow.tx_matches(&current,self.server){None}
         else{Some(h3286_game_fresh_tx(&current,flow,self.server,&self.physical_ifname,
-            self.physical_ifindex,self.physical_generation,self.qos_priority)?)};
+            self.physical_ifindex,self.physical_generation,self.qos_priority,"game_lane_rekey")?)};
         drop(current);
         let (tx_ack,tx_done)=mpsc::sync_channel(1);
         self.tx_lane_switch.try_send(TxLaneSwitch{

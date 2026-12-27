@@ -2,17 +2,15 @@
   "schema_version": 1,
   "id": "raw-socket-send-opportunity",
   "name": "RAW socket bounded send opportunity (H3305)",
-  "summary": "H3305 A1 RAW opportunity reduced noncopy but transferred backlog, B relay rejected, C real Android cold send buffer distinctly promising; all original experimental selectors remain default off; direct C-only product qualification planned.",
+  "summary": "Retired H3305 A1/B opportunity/relay architecture after direction-specific tradeoffs; exact experiment history preserved. C-only scoped Android RAW cold capacity is separate.",
   "owner": "M0",
-  "stage": "experimental",
+  "stage": "retired",
   "development_branch": "experiment/m0-h3303-win-uplink-adaptive",
-  "available_on": [
-    "experiment/m0-h3303-win-uplink-adaptive"
-  ],
+  "available_on": [],
   "defaults": {
-    "WBD_H3305_RAW_CREDIT": "unset OFF; explicit 0 observe baseline; 1 real RAW-only candidate, Normal Off/Fixed/Auto; Linux routed L4 unchanged",
-    "WBD_H3305_RAW_RELAY": "unset/0 OFF; explicit1 only alongside true RAW credit1 client candidate",
-    "WBD_H3305_RAW_SNDBUF": "unset/0 OFF; explicit1 cold real RAW Normal client requested 1MiB, actual kernel effective scoped; not global"
+    "WBD_H3305_RAW_CREDIT": "Historical exact experiment only; not current product.",
+    "WBD_H3305_RAW_RELAY": "Historical exact experiment only; not current product.",
+    "WBD_H3305_RAW_SNDBUF": "Historical H3305B C was A1+buffer; C-only feature investigated independently."
   },
   "usage": {
     "cli": "Environment selector for exact native qualification; no public GUI toggle.",
@@ -20,9 +18,9 @@
     "gui": "Not exposed."
   },
   "code_refs": [
-    "crates/wbd-platform/src/linux_raw_carrier.rs",
-    "crates/wbd-engine/src/v4_embedded_go.rs",
-    "crates/wbd-engine/src/v4_rust_tcp/linux_owner.rs"
+    "https://github.com/lly8666/wbd-next/blob/a1cfe0825966eac07308808fa15601035a2e37f4/crates/wbd-platform/src/linux_raw_carrier.rs",
+    "https://github.com/lly8666/wbd-next/blob/a1cfe0825966eac07308808fa15601035a2e37f4/crates/wbd-engine/src/v4_embedded_go.rs",
+    "https://github.com/lly8666/wbd-next/blob/a1cfe0825966eac07308808fa15601035a2e37f4/crates/wbd-engine/src/v4_rust_tcp/linux_owner.rs"
   ],
   "doc_refs": [
     "docs/devlog/M0/H3305-RAW-SEND-OPPORTUNITY-CANDIDATE.md",
@@ -38,7 +36,8 @@
     "No new default, Game not yet qualified.",
     "Independent audit fixed one-slot P2 repair/actual full-turn utilization before any business. Explicit nonpipeline due repair retains original bounded 4-row quantum; default P2 uses real grant.",
     "Android UP actual one same-scope 229KiB hard stall per arm; H3305 candidate transferred loss to admission queue backlog (peak1048 of1056) and long tail. Down actual pressure only ~0.19% turns, no causal blanket inference. Linux RAW no pressure.",
-    "B relative to A1 throughput−21%, retry4.17→16.15%, both3 true hard stalls; no selection. C relative to A1 effective229376→524288B, TCP+75.8%, logical1.918→.576%, actual zero pressure, voice P99 17.4s→438ms, one AVD pair only; direct C-only validation needed."
+    "B relative to A1 throughput−21%, retry4.17→16.15%, both3 true hard stalls; no selection. C relative to A1 effective229376→524288B, TCP+75.8%, logical1.918→.576%, actual zero pressure, voice P99 17.4s→438ms, one AVD pair only; direct C-only validation needed.",
+    "Latest scratch returns to central product runtime plus C-only; A1/B not integrated."
   ],
   "verification": [
     {
