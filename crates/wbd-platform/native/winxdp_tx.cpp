@@ -21,18 +21,6 @@ namespace {
 // 32 fresh + 40 parity + 4 controls + 1 ACK = 77. Power-of-two
 // ceil(1022+77)=2048, not a substitute for completion credit.
 constexpr UINT32 Slots=2048, Chunk=4096, Batch=16;
-// H3303 physical-ring experiment only. Resolve once before socket/UMEM
-// creation. No source, FEC, credit or completion policy is changed.
-UINT32 configured_product_tx_slots(UINT32 fallback){
-    char raw[16]{};
-    const DWORD n=GetEnvironmentVariableA("WBD_H3303_WIN_TX_RING_SLOTS",raw,sizeof(raw));
-    if(!n||(n==1&&raw[0]=='0'))return fallback;
-    if(n==2&&!std::strcmp(raw,"32"))return 32;
-    if(n==2&&!std::strcmp(raw,"64"))return 64;
-    if(n==4&&!std::strcmp(raw,"2048"))return Slots;
-    std::fprintf(stderr,"WBD_H3303_XDP_TX_RING_INVALID supported=0,32,64,2048 length=%lu\n",(unsigned long)n);
-    return 0;
-}
 #ifdef WBD_XDP_PRESSURE_LAB
 // Test DLL only. Resolve cold knobs once, no getenv or clock on each frame.
 UINT32 lab_value(const char* name,UINT32 fallback,UINT32 a,UINT32 b,UINT32 c){
@@ -167,17 +155,6 @@ static TxOwner* open_tx(DWORD ifindex,UINT32 slots,XSK_BIND_FLAGS mode,HRESULT* 
     status=XskActivate(o->socket,XSK_ACTIVATE_FLAG_NONE);if(FAILED(status))goto fail;
     status=XskGetSockopt(o->socket,XSK_SOCKOPT_RING_INFO,&info,&size);if(FAILED(status))goto fail;
     XskRingInitialize(&o->tx,&info.Tx);XskRingInitialize(&o->completion,&info.Completion);
-    // The small-ring arm must prove the actual SDK ring sizes; never run
-    // a nominal32 comparison against an obscured or rounded larger ring.
-    if(slots==32||slots==64){
-        if(o->tx.Size!=slots||o->completion.Size!=slots){
-            std::fprintf(stderr,"WBD_H3303_XDP_TX_RING_READBACK_MISMATCH requested=%u tx_size=%u completion_size=%u\n",
-                slots,o->tx.Size,o->completion.Size);
-            status=E_FAIL;goto fail;
-        }
-        std::fprintf(stderr,"WBD_H3303_XDP_TX_RING_READY requested=%u tx_size=%u completion_size=%u umem_frames=%u umem_bytes=%llu\n",
-            slots,o->tx.Size,o->completion.Size,slots,UINT64(slots)*Chunk);
-    }
     for(UINT32 i=0;i<slots;++i)o->free_chunks[i]=UINT64(i)*Chunk;
     o->free_count=slots;
 #ifdef WBD_XDP_PRESSURE_LAB
@@ -192,11 +169,9 @@ fail:
     *result=status;close_owner(o);return nullptr;
 }
 extern "C" void* wbd_xdp_tx_open_index(DWORD ifindex){
-    const UINT32 slots=configured_product_tx_slots(Slots);
-    if(!slots)return nullptr;
     HRESULT status;
-    auto* o=open_tx(ifindex,slots,XSK_BIND_FLAG_GENERIC,&status);
-    if(o)std::fprintf(stderr,"WBD_XDP_TX_READY ifindex=%lu queue=0 slots=%u chunk=%u provider=generic\n",ifindex,slots,Chunk);
+    auto* o=open_tx(ifindex,Slots,XSK_BIND_FLAG_GENERIC,&status);
+    if(o)std::fprintf(stderr,"WBD_XDP_TX_READY ifindex=%lu queue=0 slots=%u chunk=%u provider=generic\n",ifindex,Slots,Chunk);
     else std::fprintf(stderr,"WBD_XDP_TX_OPEN_FAILED ifindex=%lu hr=0x%08lx\n",ifindex,(unsigned long)status);
     return o;
 }
@@ -337,10 +312,6 @@ extern "C" void wbd_xdp_tx_report(void* raw){
     std::fprintf(stderr,"WBD_XDP_TX_RECLAIM_LAB enabled=%u calls=%llu batches=%llu early=%llu reclaim_pokes=%llu publish_mode=%u\n",o->early_reclaim?1u:0u,o->reclaim_calls,o->reclaim_batches,o->early_reclaims,o->reclaim_pokes,o->publish_reclaim?1u:0u);
     std::fprintf(stderr,"WBD_XDP_TX_LAB slots=%u samples=%llu peak_pending_sampled=%u peak_unreclaimed_sampled=%u credit_calls=%llu zero_credit=%llu partial_credit=%llu\n",o->slots,o->samples,o->peak_pending,o->peak_unreclaimed,o->credit_calls,o->zero_credit,o->partial_credit);
 #endif
-    if(o->tx.Size==32||o->tx.Size==64){
-        std::fprintf(stderr,"WBD_H3303_XDP_TX_RING_STOP tx_size=%u completion_size=%u free_frames=%u published=%llu completed_before_close=%llu\n",
-            o->tx.Size,o->completion.Size,o->free_count,o->published,o->completed);
-    }
     XSK_STATISTICS stats{};UINT32 size=sizeof(stats);
     HRESULT hr=XskGetSockopt(o->socket,XSK_SOCKOPT_STATISTICS,&stats,&size);
     std::fprintf(stderr,"WBD_XDP_TX_STOP published=%llu completed_before_close=%llu pokes=%llu invalid=%llu stats_hr=0x%08lx credit_limited=%llu completion_waits=%llu\n",o->published,o->completed,o->pokes,stats.TxInvalidDescriptors,(unsigned long)hr,o->credit_limited,o->completion_waits);
@@ -718,8 +689,6 @@ static int open_carrier(DWORD index,const UINT16* ports,UINT32 count,BOOL udp,vo
 #ifdef WBD_XDP_PRESSURE_LAB
     if(!udp)tx_slots=lab_value("WBD_XDP_LAB_TX",Slots,1024,2048,2048);
 #endif
-    // Independent of the pressure-lab build; no impact on DNS TX/RX.
-    if(!udp){tx_slots=configured_product_tx_slots(tx_slots);if(!tx_slots)return 0;}
     // Native when the actual interface supports both paths; Generic for
     // ordinary NIC/vEthernet. Never switch one half of an established pair.
     for(UINT32 attempt=0;attempt<2;++attempt){

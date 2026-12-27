@@ -324,7 +324,7 @@ struct WinAdaptive {
 impl WinAdaptive{
     fn new(enabled:bool,now:u64,carrier:&'static str)->Self{
         Self{relay:AdaptiveRelay::new(enabled,now),carrier,
-            sample:AdaptiveSample{first_bytes:0,retx_bytes:0,wire_bytes:0,pressure_events:0,fec_strength:0,game_redundant_lanes:0},
+            sample:AdaptiveSample{first_bytes:0,retx_bytes:0,generated_first_bytes:0,generated_retx_bytes:0,wire_bytes:0,pressure_events:0,fec_strength:0,game_redundant_lanes:0},
             generated_first:0,generated_retx:0,noncopy_data:0,wire_retired:0,wire_active:0,grade_known:false}
     }
     // This is generated Middle DATA only, not ACK/control or raw packet
@@ -342,6 +342,12 @@ impl WinAdaptive{
         if !copied{self.noncopy_data=self.noncopy_data.saturating_add(1);if attempted{self.sample.pressure_events=self.sample.pressure_events.saturating_add(1);}return}
         match kind{SourceKind::Original=>self.sample.first_bytes=self.sample.first_bytes.saturating_add(n),
             SourceKind::Retx=>self.sample.retx_bytes=self.sample.retx_bytes.saturating_add(n),_=>{}}
+    }
+    // Observe the existing logical generation counters only at epoch/Stop.
+    // Actual positive carrier receipts remain a separate numerator/denominator.
+    fn snapshot(&self)->AdaptiveSample{
+        AdaptiveSample{generated_first_bytes:self.generated_first,
+            generated_retx_bytes:self.generated_retx,..self.sample}
     }
     fn wire(&mut self,bytes:u64){
         self.wire_active=self.wire_active.max(bytes);
@@ -471,7 +477,7 @@ impl NormalTcp{
         let Some(a)=self.adaptive.as_mut()else{return;};
         let old=self.owner.uplink_relay_credit();
         a.relay.settle(old);
-        if a.relay.due(now){a.relay.observe(now,a.sample);}
+        if a.relay.due(now){let sample=a.snapshot();a.relay.observe(now,sample);}
         let next=a.relay.grant(now);
         if old!=next{self.owner.set_uplink_relay_credit(next);}
     }
@@ -744,7 +750,7 @@ impl Drop for NormalTcp{
         else if self.retrans_pair_observe{PairTx::new().report_for(self.carrier,"client",self.generation);}
         self.h3274_disable();
         if let Some(a)=self.adaptive.as_mut(){
-            a.relay.settle(self.owner.uplink_relay_credit());a.relay.finish(a.sample);a.relay.report(a.carrier,self.generation);
+            a.relay.settle(self.owner.uplink_relay_credit());let sample=a.snapshot();a.relay.finish(sample);a.relay.report(a.carrier,self.generation);
             eprintln!("H3303_WIN_UPLINK_RECEIPTS carrier={} role=client generation={} generated_first_bytes={} generated_retx_bytes={} actual_first_bytes={} actual_retx_bytes={} data_noncopy={} wire_bytes={} pressure_events={} fec_strength={} game_redundant_lanes={}",a.carrier,self.generation,a.generated_first,a.generated_retx,a.sample.first_bytes,a.sample.retx_bytes,a.noncopy_data,a.sample.wire_bytes,a.sample.pressure_events,a.sample.fec_strength,a.sample.game_redundant_lanes);
         }
         let q=self.inbox.lock().unwrap();
@@ -1000,6 +1006,14 @@ mod tests{
         assert_eq!(a.sample.pressure_events,0);
         a.receipt(SourceKind::Retx,n,false,true); // actual native miss
         assert_eq!((a.sample.first_bytes,a.sample.retx_bytes,a.noncopy_data,a.sample.pressure_events),(n,n,2,1));
+        // Logical generation can precede a positive receipt or be refused.
+        // Keep the two populations independent across repeated snapshots.
+        a.generated(SourceKind::Original,&p);a.generated(SourceKind::Retx,&p);a.generated(SourceKind::Retx,&p);
+        for _ in 0..2{
+            let snap=a.snapshot();
+            assert_eq!((snap.generated_first_bytes,snap.generated_retx_bytes),(n*2,n*3));
+            assert_eq!((snap.first_bytes,snap.retx_bytes),(n,n));
+        }
         a.wire(100);a.rotate_wire(150);a.wire(25);
         assert_eq!(a.sample.wire_bytes,175);
         assert_eq!((h3303_fec_strength(None),h3303_fec_strength(Some(0)),h3303_fec_strength(Some(6))),(0,2,20));
