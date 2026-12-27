@@ -207,7 +207,80 @@ pub(crate) mod mailbox{
     use std::{collections::{VecDeque,HashMap},sync::{Arc,Mutex,Condvar,atomic::{AtomicBool,AtomicUsize,Ordering},mpsc::{self,TrySendError,TryRecvError,RecvTimeoutError}},time::Duration};
     #[derive(Clone,Copy,Debug,Eq,PartialEq)]
     pub(crate) enum OfferError{Full,Disconnected}
-    struct Item<T>{meta:WorkMeta,packet:T}
+    // H3296 diagnostic-only branch. Never merge these fields into the
+    // product selection; enable explicitly in both paired experiment arms.
+    const AGE_BUCKETS:usize=281;
+    #[derive(Clone,Copy)]
+    struct AgeStamp{at:std::time::Instant,stratum:usize,flow:Option<usize>}
+    struct AgeHist{admitted:u64,served:u64,evicted:u64,hist:Box<[u64;AGE_BUCKETS]>}
+    impl AgeHist{
+        fn new()->Self{Self{admitted:0,served:0,evicted:0,hist:Box::new([0;AGE_BUCKETS])}}
+        fn bucket(us:u64)->usize{
+            if us<10_000{(us/100) as usize}
+            else if us<100_000{100+((us-10_000)/1_000) as usize}
+            else if us<1_000_000{190+((us-100_000)/10_000) as usize}
+            else{280}
+        }
+        fn upper(i:usize)->u64{
+            match i{0..=99=>(i as u64+1)*100,100..=189=>10_000+(i as u64-99)*1_000,
+                190..=279=>100_000+(i as u64-189)*10_000,_=>u64::MAX}
+        }
+        fn observe(&mut self,us:u64){self.served+=1;self.hist[Self::bucket(us)]+=1;}
+        fn percentile(&self,p:u64)->u64{
+            if self.served==0{return 0}
+            let target=self.served.saturating_mul(p).div_ceil(100);
+            let mut sum=0;for (i,n) in self.hist.iter().enumerate(){sum+=n;if sum>=target{return Self::upper(i)}}
+            u64::MAX
+        }
+        fn pending(&self)->u64{self.admitted.saturating_sub(self.served.saturating_add(self.evicted))}
+        fn report(&self,kind:&str,id:u64,seen:u64){
+            eprintln!("H3296_QUEUE_AGE_STOP kind={} id={} admitted_seen={} sample_admitted={} sample_served={} sample_evicted={} sample_pending={} p50_upper_us={} p95_upper_us={} p99_upper_us={} overflow_ge_1s={}",
+                kind,id,seen,self.admitted,self.served,self.evicted,self.pending(),self.percentile(50),self.percentile(95),self.percentile(99),self.hist[280]);
+        }
+    }
+    struct AgeFlow{key:[u8;13],hist:AgeHist}
+    struct QueueAge{
+        strata:[AgeHist;8],seen:[u64;8],rng:[u64;8],flows:[Option<AgeFlow>;16],untracked:u64,
+    }
+    impl QueueAge{
+        fn new()->Self{Self{strata:std::array::from_fn(|_|AgeHist::new()),seen:[0;8],
+            rng:std::array::from_fn(|i|0x9e3779b97f4a7c15u64.wrapping_mul(i as u64+1)),flows:std::array::from_fn(|_|None),untracked:0}}
+        // Indices 0/1 Middle, 2/3 Local, 4/5 Elastic UDP meta tuple,
+        // 6/7 Elastic unknown. Odd is >=75% original base capacity at
+        // admission (before any same-capacity victim replacement).
+        fn admit(&mut self,meta:WorkMeta,pressure:bool)->Option<AgeStamp>{
+            let key=if meta.class==WorkClass::Elastic{meta.key.filter(|k|k[0]==17)}else{None};
+            let class=match meta.class{WorkClass::Middle=>0,WorkClass::Local=>1,WorkClass::Elastic=>if key.is_some(){2}else{3}};
+            let i=class*2+usize::from(pressure);self.seen[i]+=1;
+            let r=&mut self.rng[i];*r^=*r<<13;*r^=*r>>7;*r^=*r<<17;
+            if *r&127!=0{return None}
+            self.strata[i].admitted+=1;
+            let flow=key.and_then(|k|{
+                let pos=self.flows.iter().position(|v|v.as_ref().is_some_and(|f|f.key==k))
+                    .or_else(||self.flows.iter().position(Option::is_none));
+                let Some(p)=pos else{self.untracked+=1;return None};
+                let f=self.flows[p].get_or_insert_with(||AgeFlow{key:k,hist:AgeHist::new()});
+                f.hist.admitted+=1;Some(p)
+            });
+            Some(AgeStamp{at:std::time::Instant::now(),stratum:i,flow})
+        }
+        fn finish(&mut self,stamp:Option<AgeStamp>,evicted:bool){
+            let Some(stamp)=stamp else{return};
+            let us=if evicted{0}else{stamp.at.elapsed().as_micros().min(u128::from(u64::MAX)) as u64};
+            let h=&mut self.strata[stamp.stratum];if evicted{h.evicted+=1}else{h.observe(us)}
+            if let Some(i)=stamp.flow{let h=&mut self.flows[i].as_mut().unwrap().hist;if evicted{h.evicted+=1}else{h.observe(us)}}
+        }
+        fn report(&self){
+            for (i,h) in self.strata.iter().enumerate(){h.report("stratum",i as u64,self.seen[i]);}
+            for f in self.flows.iter().flatten(){
+                // FNV-1a tuple ID; raw addresses/ports are not logged.
+                let id=f.key.iter().fold(0xcbf29ce484222325u64,|h,b|(h^u64::from(*b)).wrapping_mul(0x100000001b3));
+                f.hist.report("udp_meta_flow",id,0);
+            }
+            eprintln!("H3296_QUEUE_AGE_SUMMARY sample_ratio=128 pressure_pct=75 flow_sample_untracked={}",self.untracked);
+        }
+    }
+    struct Item<T>{meta:WorkMeta,packet:T,age:Option<AgeStamp>}
     // Same global admission slots, no added lane capacity. One active
     // tuple occurrence in the round-robin ring. FIFO within each tuple;
     // unknown/fragment identity shares one conservative FIFO.
@@ -529,7 +602,7 @@ pub(crate) mod mailbox{
         elastic_extra_peak:usize,elastic_extra_offers:u64,
         priority_next:[u64;3],priority_scans:u64,priority_pops:[u64;3],priority_bypass_max:usize,
         sparse:Option<SparseAdmission>,echo:Option<EchoReady>,middle_admission:Option<MiddleAdmission>,local_admission:Option<MiddleAdmission>,
-        bulk_pressure:Option<BulkPressure>,isolation:Option<SparseIsolation<T>>,cold_replaced:bool,
+        bulk_pressure:Option<BulkPressure>,isolation:Option<SparseIsolation<T>>,cold_replaced:bool,age:Option<Box<QueueAge>>,
     }
     impl<T> State<T>{
         fn elastic_len(&self)->usize{self.ready[2].len()+self.isolation.as_ref().map_or(0,|d|d.ready.len())}
@@ -740,11 +813,17 @@ pub(crate) mod mailbox{
                 if let (Some(sparse),Some(old))=(state.sparse.as_mut(),victim.as_ref()){sparse.removed(old.meta);}
                 if let (Some(p),Some(old))=(state.bulk_pressure.as_mut(),victim.as_ref()){p.event(old.meta,2);}
                 if let Some(old)=victim.as_ref(){state.removed_ordinary_elastic(old.meta);}
+                if let (Some(age),Some(old))=(state.age.as_mut(),victim.as_ref()){age.finish(old.age,true);}
                 state.count-=1;state.evicted+=1;
             }
             let empty=s.count==0;
             let first_elastic=meta.class==WorkClass::Elastic&&s.elastic_len()==0;
-            s.push(Item{meta,packet:make()},isolated);
+            let age=if s.age.is_some(){
+                let base_before=s.count+usize::from(victim.is_some())-used_extra;
+                let pressure=base_before.saturating_mul(4)>=self.capacity.saturating_mul(3);
+                s.age.as_mut().unwrap().admit(meta,pressure)
+            }else{None};
+            s.push(Item{meta,packet:make(),age},isolated);
             let gate=match meta.class{WorkClass::Middle=>s.middle_admission.as_mut(),WorkClass::Local=>s.local_admission.as_mut(),WorkClass::Elastic=>None};
             if let Some(m)=gate{m.inserted(meta);if tcp_small_margin{m.low_occupancy_admitted+=1;}}
             if meta.h3247_echo(){if let Some(e)=s.echo.as_mut(){e.count+=1;e.peak=e.peak.max(e.count);}}
@@ -843,6 +922,7 @@ pub(crate) mod mailbox{
             let elastic_drained=class==WorkClass::Elastic&&s.elastic_len()==0;
             if let Some(sparse)=s.sparse.as_mut(){sparse.removed(item.meta);if elastic_drained{sparse.idle();}}
             if elastic_drained{self.elastic_ready.store(false,Ordering::Relaxed);}
+            if let Some(age)=s.age.as_mut(){age.finish(item.age,false);}
             s.count-=1;s.served[i]+=1;s.turn.charge(item.meta);
             if let Some(p)=s.bulk_pressure.as_mut(){p.event(item.meta,3);}
             let state=&mut *s;
@@ -908,7 +988,7 @@ pub(crate) mod mailbox{
         assert!(elastic_extra<=128);
         let use_hint=std::env::var_os("WBD_H3179_MAILBOX_BATCH").as_deref()==Some(std::ffi::OsStr::new("1"))||std::env::var_os("WBD_H3179_ALL_MIDDLE").as_deref()==Some(std::ffi::OsStr::new("1"));
         let s=Arc::new(Shared{capacity:cap,elastic_extra,meta,bulk_input_ip,senders:AtomicUsize::new(1),wake:Condvar::new(),elastic_ready:AtomicBool::new(false),count_hint:use_hint.then(||AtomicUsize::new(0)),priority,sparse_enabled,echo_enabled,bulk_pressure,
-            state:Mutex::new(State{ready:std::array::from_fn(|_|VecDeque::new()),middle_fair:fair.then(MiddleFair::new),count:0,live:true,turn:ServiceTurn::default(),peak:0,admitted:[0;3],served:[0;3],refused:[0;3],evicted:0,prefix_calls:0,prefix_items:0,elastic_extra_peak:0,elastic_extra_offers:0,priority_next:[0;3],priority_scans:0,priority_pops:[0;3],priority_bypass_max:0,sparse:sparse_enabled.then(||SparseAdmission::new(cap+elastic_extra)),echo:echo_enabled.then(EchoReady::default),middle_admission:middle_admission.then(||if game_tcp_admission{MiddleAdmission::game(WorkClass::Middle)}else{MiddleAdmission::default()}),local_admission:game_tcp_admission.then(||MiddleAdmission::game(WorkClass::Local)),bulk_pressure:bulk_pressure.then(BulkPressure::default),isolation:isolation.then(||SparseIsolation::new(cap,elastic_extra)),cold_replaced:false})});
+            state:Mutex::new(State{ready:std::array::from_fn(|_|VecDeque::new()),middle_fair:fair.then(MiddleFair::new),count:0,live:true,turn:ServiceTurn::default(),peak:0,admitted:[0;3],served:[0;3],refused:[0;3],evicted:0,prefix_calls:0,prefix_items:0,elastic_extra_peak:0,elastic_extra_offers:0,priority_next:[0;3],priority_scans:0,priority_pops:[0;3],priority_bypass_max:0,sparse:sparse_enabled.then(||SparseAdmission::new(cap+elastic_extra)),echo:echo_enabled.then(EchoReady::default),middle_admission:middle_admission.then(||if game_tcp_admission{MiddleAdmission::game(WorkClass::Middle)}else{MiddleAdmission::default()}),local_admission:game_tcp_admission.then(||MiddleAdmission::game(WorkClass::Local)),bulk_pressure:bulk_pressure.then(BulkPressure::default),isolation:isolation.then(||SparseIsolation::new(cap,elastic_extra)),cold_replaced:false,age:(std::env::var_os("WBD_H3296_QUEUE_AGE").as_deref()==Some(std::ffi::OsStr::new("1"))).then(||Box::new(QueueAge::new()))})});
         (WorkTx::Work(s.clone()),WorkRx::Work(s))
     }
     impl<T> Clone for WorkTx<T>{
@@ -1055,6 +1135,7 @@ pub(crate) mod mailbox{
     impl<T> Drop for WorkRx<T>{
         fn drop(&mut self){if let Self::Work(s)=self{
             let mut q=s.state.lock().unwrap();q.live=false;if q.cold_replaced{return}
+            if let Some(age)=q.age.as_ref(){age.report();}
             if let Some(p)=q.bulk_pressure.as_ref(){eprintln!("H3288_BULK_PRESSURE_STOP activations={} qualified_windows={} sparse_offered={} sparse_served={} sparse_refused={} sparse_evicted={} unknown_candidates={}",p.activations,p.qualified_windows,p.totals[0],p.totals[1],p.totals[2],p.totals[3],p.unknown_candidates);}
             if let Some(d)=q.isolation.as_ref(){
                 let consistent=q.count==q.ready.iter().map(|x|x.len()).sum::<usize>()+d.ready.len()
@@ -1096,6 +1177,20 @@ pub(crate) mod mailbox{
     mod tests{
         use super::*;
         fn meta(v:&(WorkClass,u32))->WorkMeta{WorkMeta::packet(v.0,1200,None)}
+        #[test]
+        fn h3296_queue_age_sample_receipts_and_quantile_bounds(){
+            let mut h=AgeHist::new();
+            for us in [0,99,100,9999,10_000,99_999,100_000,999_999,1_000_000]{h.observe(us)}
+            assert_eq!(h.percentile(50),11_000);assert_eq!(h.percentile(95),u64::MAX);
+            assert_eq!(h.hist[280],1);
+            let (tx,rx)=channel(16,meta);
+            let WorkRx::Work(shared)=&rx else{panic!("mailbox")};
+            shared.state.lock().unwrap().age=Some(Box::new(QueueAge::new()));
+            for n in 0..4096{tx.try_send((WorkClass::Local,n)).unwrap();assert_eq!(rx.try_recv().unwrap(),(WorkClass::Local,n));}
+            let q=shared.state.lock().unwrap();let a=q.age.as_ref().unwrap();
+            assert_eq!(a.seen[2],4096);let h=&a.strata[2];assert!(h.admitted>0);assert_eq!(h.admitted,h.served);
+            assert_eq!(h.hist.iter().sum::<u64>(),h.served);assert_eq!(h.pending(),0);
+        }
         #[test]
         fn h3276_game_two_class_live_occupancy_preserves_original_credits_and_fifo(){
             fn key(v:u8)->[u8;13]{let mut k=[0;13];k[0]=6;k[12]=v;k}
