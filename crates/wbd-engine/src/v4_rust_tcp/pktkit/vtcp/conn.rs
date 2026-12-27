@@ -6994,24 +6994,27 @@ mod tests {
         c.h3300_rx_pressure_sample(now,false);
         let seq=c.recv_buf.as_ref().unwrap().nxt();
         let initial=c.recv_buf.as_ref().unwrap().retained_progress();
+        // The test peer advertises a small window initially, so leave room
+        // for the 100-byte hole and keep the entire OFO source in-window.
+        assert!(c.recv_buf.as_ref().unwrap().window()>=1124);
         // Out-of-order retention returns zero in-order bytes, but is
         // real receive service and contributes to the pressure BDP.
-        assert_eq!(c.recv_buf.as_mut().unwrap().insert(seq.wrapping_add(100),&vec![7;4096]),0);
+        assert_eq!(c.recv_buf.as_mut().unwrap().insert(seq.wrapping_add(100),&vec![7;1024]),0);
         assert_eq!(c.stats.bytes_received,0);
         let retained=c.recv_buf.as_ref().unwrap().retained_progress();
-        assert_eq!(retained,initial+4096);
+        assert_eq!(retained,initial+1024);
         c.h3300_rx_pressure_sample(now+epoch,false);
-        assert_eq!(c.h3300_rx_mature.primary,4096);
+        assert_eq!(c.h3300_rx_mature.primary,1024);
         // A duplicate must not grow the estimate.
-        assert_eq!(c.recv_buf.as_mut().unwrap().insert(seq.wrapping_add(100),&vec![7;4096]),0);
+        assert_eq!(c.recv_buf.as_mut().unwrap().insert(seq.wrapping_add(100),&vec![7;1024]),0);
         c.h3300_rx_pressure_sample(now+epoch*2,false);
-        assert_eq!(c.h3300_rx_mature.primary,4096);
+        assert_eq!(c.h3300_rx_mature.primary,1024);
         // Filling the head releases the OFO range; only the missing 100
-        // bytes are new. Already retained 4096 cannot be counted twice.
+        // bytes are new. Already retained 1024 cannot be counted twice.
         assert_eq!(c.recv_buf.as_mut().unwrap().insert(seq,&vec![8;100]),100);
-        assert_eq!(c.recv_buf.as_ref().unwrap().retained_progress(),initial+4196);
+        assert_eq!(c.recv_buf.as_ref().unwrap().retained_progress(),initial+1124);
         c.h3300_rx_pressure_sample(now+epoch*3,false);
-        assert_eq!(c.h3300_rx_mature.primary,4196);
+        assert_eq!(c.h3300_rx_mature.primary,1124);
     }
 
     #[test]
