@@ -80,12 +80,12 @@ jobs:
             echo baseline_and_candidate_same_known_blackhole_fail > h3299-comparison.status
             skip=(--skip a_black_hole_costs_no_window)
           fi
-          cargo +1.85.1 test --locked -p wbd-engine --lib --features m0_v4_embedded_go,fec2_product_record h3301_ -- --nocapture 2>&1 | tee h3301-conn-unit.log
+          cargo +1.85.1 test --locked -p wbd-engine --lib --features m0_v4_embedded_go,fec2_product_record h3301_ -- --test-threads=1 2>&1 | tee h3301-conn-unit.log
           for test in h3301_observe_preserves_ack2_and_counts_actual_generation h3301_local_contiguous_pair_ack_after_read h3301_local_single_tail_unchanged_and_pair_timer_fallback h3301_third_data_or_gap_forces_immediate_ack h3301_small_window_reopen_is_not_suppressed; do
             grep -E "test .*::${test} \.\.\. ok" h3301-conn-unit.log
           done
           grep -Eq 'test result: ok\. ([5-9]|[1-9][0-9]+) passed; 0 failed' h3301-conn-unit.log
-          cargo +1.85.1 test --locked -p wbd-platform --lib h3301_counts_actual_writev_and_gso_not_logical_ack_batches -- --nocapture 2>&1 | tee h3301-platform-unit.log
+          cargo +1.85.1 test --locked -p wbd-platform --lib h3301_counts_actual_writev_and_gso_not_logical_ack_batches -- --test-threads=1 2>&1 | tee h3301-platform-unit.log
           grep -E 'test .*::h3301_counts_actual_writev_and_gso_not_logical_ack_batches \.\.\. ok' h3301-platform-unit.log
           cargo +1.85.1 test --locked -p wbd-engine --lib --features m0_v4_embedded_go,fec2_product_record h3299_ -- --nocapture | tee h3299-unit.log
           for test in h3299_delayed_retrans_due_and_real_budget_no_self_recharge h3299_delayed_retrans_bounded_expire_idle_and_clear h3299_delayed_retrans_disabled_and_capacity_not_len h3299_middle_retry_rto_marks_once_and_no_control_or_probe h3299_middle_retry_rack_timer_marks_before_rto h3299_middle_retry_fast_and_sack_marks_exact_indices h3299_middle_marker_cold_explicit_only h3299_endpoint_retry_index_offset_and_drain h3299_owner_output_retry_merge_offsets; do
