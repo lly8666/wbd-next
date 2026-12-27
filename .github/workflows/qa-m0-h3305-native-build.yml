@@ -1,0 +1,63 @@
+name: H3305 exact native Linux x64 and ARM64 release
+on:
+  push:
+    branches: [experiment/m0-h3303-win-uplink-adaptive]
+    paths: [.github/workflows/qa-m0-h3305-native-build.yml]
+permissions:
+  contents: read
+  actions: read
+env:
+  PRODUCT_SOURCE: e14d3ffde474fd0ad4c341eaaf03fc995c411071
+jobs:
+  linux-peer:
+    if: contains(github.event.head_commit.message, '[h3305-native-build]')
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: ubuntu-24.04, arch: x86_64, label: x64}
+          - {runner: ubuntu-24.04-arm, arch: aarch64, label: arm64}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    env:
+      WBD_PLAN029_LINUX_EXPECTED_ARCH: ${{ matrix.arch }}
+      WBD_RUST_TOOLCHAIN: '1.85.1'
+      GOTOOLCHAIN: local
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {ref: '${{ env.PRODUCT_SOURCE }}', persist-credentials: false}
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with: {go-version: '1.23.12', cache: false}
+      - name: Exact final candidate targeted regression, core units and production peer
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$PRODUCT_SOURCE"
+          export GITHUB_SHA="$PRODUCT_SOURCE"
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq iproute2 iptables ethtool iputils-ping autoconf automake libtool make gcc g++ nasm openssl
+          rustup toolchain install 1.85.1 --profile minimal
+          cargo +1.85.1 test --locked -p wbd-platform --lib h3305_ | tee h3305-platform-unit.log
+          grep -Eq 'test result: ok\. ([1-9][0-9]*) passed; 0 failed' h3305-platform-unit.log
+          cargo +1.85.1 test --locked -p wbd-platform --lib h3285_ | tee h3305-platform-stall.log
+          grep -Eq 'test result: ok\. ([1-9][0-9]*) passed; 0 failed' h3305-platform-stall.log
+          cargo +1.85.1 test --locked -p wbd-engine --lib --features m0_v4_embedded_go,fec2_product_record h3305_ | tee h3305-engine-unit.log
+          grep -Eq 'test result: ok\. ([1-9][0-9]*) passed; 0 failed' h3305-engine-unit.log
+          cargo +1.85.1 test --locked -p wbd-engine --lib --features m0_v4_embedded_go,fec2_product_record h3285_ | tee h3305-engine-health.log
+          grep -Eq 'test result: ok\. ([1-9][0-9]*) passed; 0 failed' h3305-engine-health.log
+          cargo +1.85.1 test --locked -p wbd-engine --lib --features m0_v4_embedded_go,fec2_product_record h3302_ | tee h3305-engine-pair.log
+          grep -Eq 'test result: ok\. ([1-9][0-9]*) passed; 0 failed' h3305-engine-pair.log
+          WBD_PRODUCT_RELEASE=1 bash tools/m0_plan029_linux_dual_native_build.sh >linux-build.log 2>&1 || { tail -n 150 linux-build.log; exit 1; }
+          (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS)
+          jq -e --arg sha "$GITHUB_SHA" --arg arch "$WBD_PLAN029_LINUX_EXPECTED_ARCH" '.source_sha==$sha and .architecture==$arch and .production_release==true and .test_probe_exports==false and .rust_features==["m0_v4_embedded_go","fec2_product_record","native_fec_acceleration"]' linux-plan029-public-bundle/manifest.json
+          tar -cf linux-bundle.tar -C linux-plan029-public-bundle .
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with: {name: 'h3305-native-linux-${{ matrix.label }}-peer', path: linux-bundle.tar, if-no-files-found: error, retention-days: 14}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h3305-native-unit-${{ matrix.label }}
+          path: |
+            h3305-*
+            linux-build.log
+          if-no-files-found: warn
+          retention-days: 14
