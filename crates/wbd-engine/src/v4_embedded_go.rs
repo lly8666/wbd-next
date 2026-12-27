@@ -4957,6 +4957,23 @@ impl Drop for NativeTcpLogical{
     }
 }
 #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+fn h3296_fair_admission_requested(linux:bool,server:bool,qos_small:bool,value:Option<&std::ffi::OsStr>)->bool{
+    // Selected only on measured ordinary Linux server shared sources.
+    // Explicit one retains the optional native client experiment.
+    !qos_small&&value.map_or(linux&&server,|v|v==std::ffi::OsStr::new("1"))
+}
+#[cfg(all(test,any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+#[test]
+fn h3296_fair_admission_selected_scope_and_override(){
+    for linux in [false,true]{for server in [false,true]{for qos_small in [false,true]{
+        assert_eq!(h3296_fair_admission_requested(linux,server,qos_small,None),linux&&server&&!qos_small);
+        assert_eq!(h3296_fair_admission_requested(linux,server,qos_small,Some(std::ffi::OsStr::new("1"))),!qos_small);
+        for value in ["0","false","off","","invalid"]{
+            assert!(!h3296_fair_admission_requested(linux,server,qos_small,Some(std::ffi::OsStr::new(value))));
+        }
+    }}}
+}
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 impl SharedTunSession{
     pub(crate) fn attach_native_tcp(&mut self,server:bool,epoch:[u8;16],mtu:u16,carrier:&'static str,qos_carrier:&'static str)
         ->Result<Arc<NativeTcpLogical>,i32>{
@@ -4975,6 +4992,18 @@ impl SharedTunSession{
             eprintln!("WBD_DUAL_RUST_TCP_OWNER_ATTACH logical_generation={} generation={} server={} mtu={} carrier={}",tcp.first_generation,self.generation,server,mtu,carrier);
             tcp
         }else{
+            // Actual authenticated fresh logical owner only. An inherited
+            // owner keeps its existing admission policy until retirement.
+            if h3296_fair_admission_requested(cfg!(target_os="linux"),server,self.qos_small,std::env::var_os("WBD_H3296_FAIR_ADMISSION").as_deref())&&
+                !h2836_split_ingress()&&
+                !["WBD_H3174_SHARDS","WBD_H3180_FLOW_FAIR","WBD_H3218_UPLINK_PRIORITY","WBD_M0_ARCH_L1","WBD_M0_ARCH_L3","WBD_H3239_LOCAL_RELAY_READY","WBD_H3240_TUN_RX_GSO"]
+                    .iter().any(|key|std::env::var_os(key).as_deref()==Some(std::ffi::OsStr::new("1"))){
+                let rx=self.receiver.as_ref().ok_or(BAD_STAGE)?;
+                if let Some((tx,rx))=self.sender.h3296_fair_admission_cold(rx,ingress_work_pressure_ip).map_err(|_|BAD_STAGE)?{
+                    self.sender=tx;self.receiver=Some(rx);
+                    eprintln!("H3296_FAIR_ADMISSION_START carrier={} role={} generation={}",qos_carrier,if server{"server"}else{"client"},self.generation);
+                }
+            }
             let wake=NativeTcpWake::new().map_err(|_|INVALID)?;
             let mut owner=NativeTcpOwner::new(server,mtu,mtu,Arc::clone(&wake)).map_err(|_|INVALID)?;
             if carrier=="normal"{owner.enable_normal_shards_if_configured().map_err(|_|INVALID)?;}
