@@ -941,7 +941,7 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
                         continue
                     }
                     if let Err(e)=tcp.note_middle(&p,at,copied){return e}
-                    if copied{
+                    if copied&&p.len()>=40&&p[0]==0x45&&p[9]==6&&u16::from_be_bytes([p[6],p[7]])&0xbfff==0&&20+usize::from(p[32]>>4)*4<p.len()&&p[33]&0x07==0{
                         if let Some(now)=copied_at{
                             copies.record_original_copied(kind,p.len(),now);
                             if copies.enabled()&&kind==SourceKind::Retx{copies.enqueue_retrans(p,now);}
