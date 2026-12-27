@@ -652,6 +652,58 @@ impl ConnConfig {
     }
 }
 
+// Direction-specific sustained BDP witness; lifetime maxima survive an
+// actual idle reset so the Stop receipt describes the pressure run.
+#[derive(Default)]
+struct H3300Maturity{
+    epochs:u64,primary:u64,secondary:u64,peak:u32,low_epochs:u8,
+    max_epochs:u64,max_primary:u64,max_secondary:u64,max_mature_peak:u32,
+}
+impl H3300Maturity{
+    fn idle(&mut self){
+        self.epochs=0;self.primary=0;self.secondary=0;self.peak=0;self.low_epochs=0;
+    }
+    fn observe(&mut self,primary:u64,secondary:u64,active:bool,bdp:u32,uncapped:bool){
+        self.primary=self.primary.saturating_add(primary);
+        self.secondary=self.secondary.saturating_add(secondary);
+        self.max_primary=self.max_primary.max(self.primary);
+        self.max_secondary=self.max_secondary.max(self.secondary);
+        if active{
+            self.epochs=self.epochs.saturating_add(1);
+            self.max_epochs=self.max_epochs.max(self.epochs);
+            // Freeze the sustained reference while a cap is in force.
+            // A cap-limited low sample cannot redefine the target.
+            if uncapped{self.peak=self.peak.max(bdp);}
+        }
+        if self.mature(){self.max_mature_peak=self.max_mature_peak.max(self.peak);}
+    }
+    fn mature(&self)->bool{
+        self.epochs>=6&&self.primary.max(self.secondary)>=8*1024*1024
+    }
+    fn cap(&mut self,old:Option<u32>,active:bool,high:bool,bdp:u32,mss:u32,max:u32)->Option<u32>{
+        if high{self.low_epochs=0;}else if old.is_some(){self.low_epochs=self.low_epochs.saturating_add(1);}else{self.low_epochs=0;}
+        if !self.mature(){return old}
+        if high&&active{
+            // First cap uses the peak accepted/generated/delivered BDP
+            // across the >=6 active epochs, NOT this one startup sample.
+            // Preserve at least two thirds of that reference while active.
+            let floor=mss.saturating_mul(128).max(((u64::from(self.peak)*2)/3) as u32).min(max);
+            let start=self.peak.max(floor).min(max);
+            Some(old.map_or(start,|old|{
+                let lower=old.saturating_sub(old/16).max(floor).min(max);
+                let upper=old.saturating_sub(old/32).max(floor).min(max);
+                bdp.max(floor).min(max).clamp(lower,upper)
+            }))
+        }else if !high{
+            old.and_then(|old|{
+                let next=old.saturating_add((old/8).max(mss.saturating_mul(16)));
+                let recovered=self.low_epochs>=3&&u64::from(next)*4>=u64::from(self.peak)*5;
+                (next<max&&!recovered).then_some(next)
+            })
+        }else{old}
+    }
+}
+
 /// A virtual TCP connection.
 ///
 /// `Conn` is single-threaded; if you need to share it across threads, wrap it
@@ -919,6 +971,8 @@ pub struct Conn {
     h3300_rx_idle_since: Option<Instant>,
     h3300_tx_cap: Option<u32>,
     h3300_tx_idle_since: Option<Instant>,
+    h3300_rx_mature:H3300Maturity,
+    h3300_tx_mature:H3300Maturity,
     h3300_rx_caps: [u32;3],
     h3300_tx_caps: [u32;3],
     h3300_epochs: u64,
@@ -1171,6 +1225,8 @@ impl Conn {
             h3300_rx_idle_since: None,
             h3300_tx_cap:None,
             h3300_tx_idle_since:None,
+            h3300_rx_mature:H3300Maturity::default(),
+            h3300_tx_mature:H3300Maturity::default(),
             h3300_rx_caps:[0;3],
             h3300_tx_caps:[0;3],
             h3300_epochs:0,
@@ -2343,25 +2399,6 @@ impl Conn {
         let rtt=self.rto.srtt();
         if rtt.is_zero(){Duration::from_millis(200)}else{rtt.clamp(Duration::from_millis(20),Duration::from_secs(2))}
     }
-    // Existing caps move at most 1/16 per high-pressure RTT, and only
-    // on active bulk data. Even when the measured BDP is above this cap,
-    // probe downward slightly (1/32) to share the local bottleneck.
-    fn h3300_duplex_cap(old:Option<u32>,active:bool,high:bool,bdp:u32,
-        floor:u32,mss:u32,max:u32)->Option<u32>{
-        if high&&active {
-            let target=bdp.max(floor);
-            Some(old.map_or(target,|old| {
-                let lower=old.saturating_sub(old/16).max(floor);
-                let upper=old.saturating_sub(old/32).max(floor);
-                target.clamp(lower,upper)
-            }))
-        }else if !high{
-            old.and_then(|old|{
-                let next=old.saturating_add((old/8).max(mss.saturating_mul(16)));
-                (next<max).then_some(next)
-            })
-        }else{old}
-    }
     #[inline]
     fn h3300_new_data_room(&self)->u32{
         self.h3300_tx_cap.map_or(u32::MAX,|cap|cap.saturating_sub(self.in_flight()))
@@ -2395,9 +2432,9 @@ impl Conn {
         let delta=received.saturating_sub(prev_bytes);
         let first_delta=first.saturating_sub(prev_first);
         let delivered_delta=delivered.saturating_sub(prev_delivered);
-        if delta==0&&data_segs==prev_data_segs {
+        if delta==0&&data_segs==prev_data_segs&&self.recv_buf.as_ref().is_some_and(|r|!r.has_ooo()&&r.readable()==0) {
             let idle=*self.h3300_rx_idle_since.get_or_insert(prev_at);
-            if !high&&now.saturating_duration_since(idle)>=Duration::from_secs(2){self.h3300_rx_cap=None;}
+            if now.saturating_duration_since(idle)>=Duration::from_secs(2){self.h3300_rx_cap=None;self.h3300_rx_mature.idle();}
         }else{self.h3300_rx_idle_since=None;}
         // No clearing the TX cap just because a loss hole has stopped
         // delivery: both pending and unacknowledged must really be empty.
@@ -2405,22 +2442,23 @@ impl Conn {
             .is_some_and(|s|s.pending()==0&&s.unacked()==0);
         if tx_quiet{
             let idle=*self.h3300_tx_idle_since.get_or_insert(prev_at);
-            if now.saturating_duration_since(idle)>=Duration::from_secs(2){self.h3300_tx_cap=None;}
+            if now.saturating_duration_since(idle)>=Duration::from_secs(2){self.h3300_tx_cap=None;self.h3300_tx_mature.idle();}
         }else{self.h3300_tx_idle_since=None;}
         if self.state!=State::Established{return self.h3300_rx_cap.is_some()||self.h3300_tx_cap.is_some()}
         let mss=u32::from(self.mss).max(1);
-        let floor=mss.saturating_mul(128);
         let bdp=|bytes:u64|(u128::from(bytes)*rtt.as_nanos()/span.as_nanos()).min(u128::from(u32::MAX)) as u32;
-        let active_rx=received>=512*1024&&delta>=u64::from(mss)*64;
+        let active_rx=delta>=u64::from(mss)*64;
         let supply=first_delta.max(delivered_delta);
-        let active_tx=first>=512*1024&&supply>=u64::from(mss)*64;
-        self.h3300_rx_cap=Self::h3300_duplex_cap(self.h3300_rx_cap,active_rx,high,bdp(delta),
-            floor,mss,self.cfg.recv_max().min(u32::MAX as usize) as u32);
-        // New DATA flight only; use the larger of generated first DATA
-        // and observed ACK/SACK delivery to avoid a false low initial cap
-        // on the RTT when ACK feedback was delayed or compressed.
-        self.h3300_tx_cap=Self::h3300_duplex_cap(self.h3300_tx_cap,active_tx,high,bdp(supply),
-            floor,mss,self.cfg.send_max().min(u32::MAX as usize) as u32);
+        let active_tx=supply>=u64::from(mss)*64;
+        self.h3300_rx_mature.observe(delta,0,active_rx,bdp(delta),self.h3300_rx_cap.is_none());
+        self.h3300_tx_mature.observe(first_delta,delivered_delta,active_tx,bdp(supply),self.h3300_tx_cap.is_none());
+        self.h3300_rx_cap=self.h3300_rx_mature.cap(self.h3300_rx_cap,active_rx,high,bdp(delta),
+            mss,self.cfg.recv_max().min(u32::MAX as usize) as u32);
+        // New DATA flight only. Keep generated originals and peer unique
+        // ACK/SACK delivery as separate byte counters; use the larger for
+        // BDP so one compressed or delayed ACK epoch does not define it.
+        self.h3300_tx_cap=self.h3300_tx_mature.cap(self.h3300_tx_cap,active_tx,high,bdp(supply),
+            mss,self.cfg.send_max().min(u32::MAX as usize) as u32);
         Self::h3300_cap_sample(&mut self.h3300_rx_caps,self.h3300_rx_cap);
         Self::h3300_cap_sample(&mut self.h3300_tx_caps,self.h3300_tx_cap);
         self.h3300_rx_cap.is_some()||self.h3300_tx_cap.is_some()
@@ -6782,8 +6820,10 @@ fn wall_clock() -> Instant {
 impl Drop for Conn {
     fn drop(&mut self) {
         if self.h3300_rx_sample.is_some(){
-            eprintln!("H3300_C2_CAP_STOP src={} dst={} epochs={} high_epochs={} last_rtt_us={} rx_first_min_last={:?} tx_first_min_last={:?} active_rx={} active_tx={}",
-                self.cfg.local_port,self.cfg.remote_port,self.h3300_epochs,self.h3300_high_epochs,self.h3300_last_rtt_us,self.h3300_rx_caps,self.h3300_tx_caps,self.h3300_rx_cap.is_some(),self.h3300_tx_cap.is_some());
+            eprintln!("H3300_C3_CAP_STOP src={} dst={} epochs={} high_epochs={} last_rtt_us={} rx_first_min_last={:?} tx_first_min_last={:?} active_rx={} active_tx={} rx_active_epochs={} rx_unique_bytes={} rx_mature_peak_bdp={} tx_active_epochs={} tx_first_bytes={} tx_delivered_bytes={} tx_mature_peak_bdp={} rx_max_active_epochs={} rx_max_unique_bytes={} rx_max_mature_peak={} tx_max_active_epochs={} tx_max_first_bytes={} tx_max_delivered_bytes={} tx_max_mature_peak={}",
+                self.cfg.local_port,self.cfg.remote_port,self.h3300_epochs,self.h3300_high_epochs,self.h3300_last_rtt_us,self.h3300_rx_caps,self.h3300_tx_caps,self.h3300_rx_cap.is_some(),self.h3300_tx_cap.is_some(),
+                self.h3300_rx_mature.epochs,self.h3300_rx_mature.primary,if self.h3300_rx_mature.mature(){self.h3300_rx_mature.peak}else{0},self.h3300_tx_mature.epochs,self.h3300_tx_mature.primary,self.h3300_tx_mature.secondary,if self.h3300_tx_mature.mature(){self.h3300_tx_mature.peak}else{0},
+                self.h3300_rx_mature.max_epochs,self.h3300_rx_mature.max_primary,self.h3300_rx_mature.max_mature_peak,self.h3300_tx_mature.max_epochs,self.h3300_tx_mature.max_primary,self.h3300_tx_mature.max_secondary,self.h3300_tx_mature.max_mature_peak);
         }
         if self.cfg.middle_retrans_log {
             eprintln!("H3299_MIDDLE_TCP_STOP src={} dst={} state={:?} bytes_sent={} bytes_retrans={} total_retrans={} timeouts={} recoveries={} dsack_dups={} undos={} region_waves={}",
@@ -6873,36 +6913,44 @@ mod tests {
     #[test]
     fn h3300_pressure_future_edge_only_and_short_flow_excluded() {
         let (_,mut c)=established(31000);
+        c.cfg.autotune=true;
+        c.cfg.recv_buf_max=64*1024*1024;
         let now=Instant::now();
         let epoch=c.h3300_rx_feedback_rtt().max(Duration::from_millis(100));
         c.h3300_rx_pressure_sample(now,true);
-        c.stats.bytes_received=256*1024;
-        assert!(!c.h3300_rx_pressure_sample(now+epoch,true));
-        c.stats.bytes_received=1024*1024;
-        // Pressure is remembered across an incomplete RTT; a low sample
-        // at epoch end must not erase the earlier signal.
-        assert!(!c.h3300_rx_pressure_sample(now+epoch+epoch/2,true));
-        assert!(c.h3300_rx_pressure_sample(now+epoch*2,false));
+        for i in 1..=5{
+            c.stats.bytes_received+=2*1024*1024;
+            assert!(!c.h3300_rx_pressure_sample(now+epoch*i,true),"no premature cap");
+        }
+        c.stats.bytes_received+=2*1024*1024;
+        // Sticky pressure within the sixth epoch survives a lower final poll.
+        assert!(!c.h3300_rx_pressure_sample(now+epoch*5+epoch/2,true));
+        assert!(c.h3300_rx_pressure_sample(now+epoch*6,false));
         let original=c.h3300_rx_cap.take();
         let before=c.rcv_wnd_bytes();
         c.h3300_rx_cap=Some(1);
         assert_eq!(c.rcv_wnd_bytes(),before,"old advertised edge remains granted");
         c.h3300_rx_cap=original;
         let old=c.h3300_rx_cap.unwrap();
-        c.h3300_rx_pressure_sample(now+epoch*2+epoch/2,false);
+        c.h3300_rx_pressure_sample(now+epoch*6+epoch/2,false);
         assert_eq!(c.h3300_rx_cap,Some(old),"no increase inside RTT");
-        c.h3300_rx_pressure_sample(now+epoch*3,false);
+        c.h3300_rx_pressure_sample(now+epoch*7,false);
         assert!(c.h3300_rx_cap.is_none_or(|cap|cap>old));
     }
     #[test]
     fn h3300_pressure_cap_changes_at_most_once_per_rtt_and_bounded_reduction() {
         let (_,mut c)=established(31001);
+        c.cfg.autotune=true;
+        c.cfg.recv_buf_max=64*1024*1024;
         let now=Instant::now();
         let epoch=c.h3300_rx_feedback_rtt().max(Duration::from_millis(100));
         c.stats.bytes_received=1024*1024;
         c.h3300_rx_pressure_sample(now,true);
         let old=16*1024*1024;
         c.h3300_rx_cap=Some(old);
+        c.h3300_rx_mature.epochs=6;
+        c.h3300_rx_mature.primary=16*1024*1024;
+        c.h3300_rx_mature.peak=old;
         c.stats.bytes_received+=u64::from(c.mss)*64;
         c.h3300_rx_pressure_sample(now+epoch/2,true);
         assert_eq!(c.h3300_rx_cap,Some(old));
@@ -6910,6 +6958,39 @@ mod tests {
         assert_eq!(c.h3300_rx_cap,Some(old-old/16));
         c.h3300_rx_pressure_sample(now+epoch+epoch/2,false);
         assert_eq!(c.h3300_rx_cap,Some(old-old/16));
+    }
+
+    #[test]
+    fn h3300_c3_mature_peak_not_startup_low_sample_and_recover_idle() {
+        let mut m=H3300Maturity::default();
+        let mib=1024*1024u32;
+        for i in 0..6{
+            let bdp=if i==0{4*mib}else{mib};
+            m.observe(u64::from(bdp),0,true,bdp,true);
+            let cap=m.cap(None,true,true,bdp,1000,64*mib);
+            assert_eq!(cap,if i<5{None}else{Some(4*mib)});
+        }
+        let mut cap=Some(4*mib);
+        for _ in 0..30{
+            // Even if pressure persists, do not let a cap-limited sample
+            // redefine the peak or push past the mature reference floor.
+            m.observe(u64::from(mib/8),0,true,mib/8,false);
+            cap=m.cap(cap,true,true,mib/8,1000,64*mib);
+        }
+        assert_eq!(cap,Some((u64::from(4*mib)*2/3) as u32));
+        assert_eq!(m.peak,4*mib);
+        for _ in 0..20{cap=m.cap(cap,true,false,mib,1000,64*mib);}
+        assert_eq!(cap,None);
+        assert_eq!(m.max_mature_peak,4*mib);
+        m.idle();
+        assert!(!m.mature());assert_eq!(m.peak,0);assert_eq!(m.primary,0);assert_eq!(m.max_mature_peak,4*mib);
+    }
+    #[test]
+    fn h3300_c3_floor_never_exceeds_config_max(){
+        let mut m=H3300Maturity::default();
+        for _ in 0..6{m.observe(4*1024*1024,0,true,4*1024*1024,true);}
+        assert_eq!(m.cap(None,true,true,1,1460,4096),Some(4096));
+        assert_eq!(m.cap(Some(4096),true,true,1,1460,4096),Some(4096));
     }
 
     #[test]
@@ -7010,25 +7091,37 @@ mod tests {
     }
 
     #[test]
-    fn h3300_c2_duplex_caps_independently_qualify_bulk() {
+    fn h3300_c3_duplex_caps_independently_qualify_bulk() {
         let (_,mut c)=established(31003);
+        c.cfg.autotune=true;
+        c.cfg.send_buf_max=64*1024*1024;
         let now=Instant::now();
         let epoch=c.h3300_rx_feedback_rtt().max(Duration::from_millis(100));
         c.h3300_rx_pressure_sample(now,true);
         c.stats.bytes_received=256*1024;
-        c.stats.bytes_sent=1024*1024+300;
         c.stats.bytes_retrans=300;
-        assert!(c.h3300_rx_pressure_sample(now+epoch,true));
-        assert!(c.h3300_rx_cap.is_none(),"short receive direction not capped");
+        c.stats.bytes_sent=300;
+        for i in 1..=6{
+            c.stats.bytes_sent+=2*1024*1024;
+            assert_eq!(c.h3300_rx_pressure_sample(now+epoch*i,true),i==6);
+            assert!(c.h3300_rx_cap.is_none(),"short receive direction not capped");
+        }
+        assert_eq!(c.h3300_tx_mature.primary,12*1024*1024);
+        assert_eq!(c.h3300_tx_mature.secondary,0,"generated originals are not peer receipts");
         let old=c.h3300_tx_cap.unwrap();
         c.stats.bytes_sent+=u64::from(c.mss)*64;
-        c.h3300_rx_pressure_sample(now+epoch+epoch/2,true);
+        c.h3300_rx_pressure_sample(now+epoch*6+epoch/2,true);
         assert_eq!(c.h3300_tx_cap,Some(old));
-        c.h3300_rx_pressure_sample(now+epoch*2,false);
-        let floor=u32::from(c.mss)*128;
+        c.h3300_rx_pressure_sample(now+epoch*7,false);
         let next=c.h3300_tx_cap.unwrap();
-        assert!(next>=old-old/16&&next<=old&&next>=floor);
+        assert!(next>=old-old/16&&next<=old);
         assert!(c.h3300_rx_cap.is_none());
+        // Existing send/receive buffers are genuinely empty in this
+        // synthetic counter-only sample: a real idle period clears maturity.
+        c.h3300_rx_pressure_sample(now+epoch*7+Duration::from_secs(3),true);
+        assert!(c.h3300_tx_cap.is_none());
+        assert_eq!(c.h3300_tx_mature.epochs,0);
+        assert!(c.h3300_tx_mature.max_epochs>=6);
     }
 
     fn parse(bytes: &[u8]) -> Segment {
