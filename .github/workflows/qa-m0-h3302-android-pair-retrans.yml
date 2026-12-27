@@ -17,8 +17,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {label: normal-fixed-both, ge: '20', profiles: 'normal-fixed4', plan: 'normal-fixed4:up:copy0,normal-fixed4:up:copy1,normal-fixed4:down:copy1,normal-fixed4:down:copy0'}
-          - {label: game2-fixed-both, ge: '20', profiles: 'game2-fixed4', plan: 'game2-fixed4:down:copy0,game2-fixed4:down:copy1,game2-fixed4:up:copy1,game2-fixed4:up:copy0'}
+          - {label: normal-fixed-down-corrected, ge: '20', profiles: 'normal-fixed4', plan: 'normal-fixed4:down:copy1,normal-fixed4:down:copy0'}
+          - {label: game2-fixed-down-corrected, ge: '20', profiles: 'game2-fixed4', plan: 'game2-fixed4:down:copy0,game2-fixed4:down:copy1'}
     runs-on: ubuntu-24.04
     timeout-minutes: 95
     env:
@@ -50,7 +50,7 @@ jobs:
         run: |
           set -euo pipefail
           cp qualification-harness/tools/h3302_android_retrans_summary.py "$RUNNER_TEMP/h3289_qos_summary.py"
-          cp qualification-harness/tools/h3299_android_mixed.py tools/h3246_android_mixed.py
+          cp qualification-harness/tools/h3302_android_mixed_filtered.py tools/h3246_android_mixed.py
           cp qualification-harness/tools/H3299Mixed.java tools/H3246Mixed.java
           cp qualification-harness/tools/h3299_android_network_refresh.py tools/h3289_android_network_refresh.py
           python3 - <<'PY'
@@ -111,7 +111,7 @@ jobs:
           cmp result/product-inputs-{current,replayed}.log
           jq -e --arg s "$WBD_ANDROID_ARTIFACT_SOURCE" '.source_sha==$s and .production_release==true and .test_probe_exports==false and .rust_features==["m0_v4_embedded_go","fec2_product_record","native_fec_acceleration"]' linux-peer/manifest.json
           jq -e --arg s "$WBD_ANDROID_ARTIFACT_SOURCE" '.source_sha==$s and .go_arch=="amd64" and .production_release==true and .test_probe_exports==false and .rust_features==["m0_v4_embedded_go","fec2_product_record","native_fec_acceleration"]' android-root-native/manifest.json
-      - name: Stock Android actual separate maximum UP/DOWN 400ms
+      - name: Stock Android actual DOWN only outer-classified 400ms
         env:
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
         run: |

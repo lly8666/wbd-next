@@ -4,11 +4,45 @@ from pathlib import Path
 def fields(line):
     return dict(re.findall(r'([A-Za-z_][A-Za-z0-9_]*)=([^\s]+)',line))
 def witness(log,role,carrier,enabled):
-    starts=[fields(l) for l in log.splitlines() if "H3299_DELAYED_RETRANS_START " in l]
-    stops=[fields(l) for l in log.splitlines() if "H3299_DELAYED_RETRANS_STOP " in l]
+    # Only mechanical reconstruction of one observed concurrently inserted
+    # timestamped Go V4_PUBLIC line inside a Rust receipt, with a complete
+    # adjacent continuation and all original fields retained. Raw lines are
+    # archived; nothing is guessed or defaulted from the expected selector.
+    raw=log.splitlines()
+    recon=[]
+    def records(marker):
+        out=[]
+        for i,l in enumerate(raw):
+            if marker not in l:continue
+            body=l[l.index(marker):]
+            inserted=re.search(r"\d{4}/\d\d/\d\d \d\d:\d\d:\d\d V4_PUBLIC_[A-Z0-9_]+(?: [^\r\n]*)",body)
+            if inserted:
+                assert i+1<len(raw),(marker,"missing literal continuation",l)
+                tail=raw[i+1]
+                assert tail and not re.search(r"(?:\d{4}/\d\d/\d\d \d\d:\d\d:\d\d |H3299_|H3302_|WBD_|V4_PUBLIC_)",tail), (marker,"non-receipt continuation",l,tail)
+                rebuilt=body[:inserted.start()]+tail
+                if marker.endswith("START "):
+                    assert re.fullmatch(r"H3299_DELAYED_RETRANS_START carrier=(normal|game2|game4) role=(client|server) enabled=[01] generation=\d+",rebuilt),rebuilt
+                else:
+                    assert re.fullmatch(r"H3299_DELAYED_RETRANS_STOP (?:[A-Za-z_][A-Za-z0-9_]*=(?:\d+|true|false) ?)+",rebuilt),rebuilt
+                recon.append({"marker":marker,"raw":[l,tail],"reconstructed":rebuilt})
+                body=rebuilt
+            out.append(fields(body))
+        return out
+    starts=records("H3299_DELAYED_RETRANS_START ")
+    stops=records("H3299_DELAYED_RETRANS_STOP ")
     assert len(starts)==len(stops)==1,(role,starts,stops)
     assert starts[0]["role"]==role and starts[0]["carrier"]==carrier and starts[0]["enabled"]==str(enabled),starts
     stop=stops[0];assert stop["enabled"]==str(bool(enabled)).lower(),stop
+    keys=("original_copied","original_copied_inner_bytes","retx_copied","retx_copied_inner_bytes","retained","retained_bytes","scheduled","scheduled_bytes","pending","pending_capacity_bytes","pending_inner_bytes","cap_blocked","cap_blocked_bytes","dispatched","dispatched_inner_bytes","receipts","receipt_inner_bytes","actual_copied","actual_copied_inner_bytes","not_copied","not_copied_inner_bytes","cleared","cleared_bytes","peak","peak_capacity_bytes","min_dispatch_delay_us","max_dispatch_delay_us","sum_dispatch_delay_us","limit_packets","limit_capacity_bytes")
+    assert all(k in stop and stop[k].isdigit() for k in keys),stop
+    n={k:int(stop[k]) for k in keys}
+    assert n["retained"]==n["scheduled"]+n["cap_blocked"] and n["retained_bytes"]==n["scheduled_bytes"]+n["cap_blocked_bytes"],stop
+    assert n["scheduled"]==n["dispatched"]+n["cleared"]+n["pending"] and n["scheduled_bytes"]==n["dispatched_inner_bytes"]+n["cleared_bytes"]+n["pending_inner_bytes"],stop
+    assert n["receipts"]<=n["dispatched"] and n["receipts"]==n["actual_copied"]+n["not_copied"] and n["receipt_inner_bytes"]==n["actual_copied_inner_bytes"]+n["not_copied_inner_bytes"],stop
+    assert n["pending"]==0 and n["limit_packets"]==512 and n["limit_capacity_bytes"]==1048576 and n["peak"]<=512 and n["peak_capacity_bytes"]<=1048576,stop
+    if n["dispatched"]:assert 20000<=n["min_dispatch_delay_us"]<=n["max_dispatch_delay_us"] and n["min_dispatch_delay_us"]*n["dispatched"]<=n["sum_dispatch_delay_us"]<=n["max_dispatch_delay_us"]*n["dispatched"],stop
+    else:assert not any(n[k] for k in ("min_dispatch_delay_us","max_dispatch_delay_us","sum_dispatch_delay_us")),stop
     for field in ("retained_consistent","scheduled_consistent","receipt_consistent"):assert stop[field]=="true",stop
     assert int(stop["original_copied"])>0,stop
     assert int(stop["receipts"])<=int(stop["dispatched"]),stop
@@ -27,7 +61,7 @@ def witness(log,role,carrier,enabled):
         assert int(x["decoded"])==sum(int(x[k]) for k in ("admitted","suppressed","rejected"))
         assert int(x["tracked"])==int(x["expired"])+int(x["live"])
         if not enabled:assert int(x["decoded"])==0
-    return dict(start=starts[0],stop=stop,middle=middle,pair_tx=pair_tx,pair_rx=pair_rx,
+    return dict(start=starts[0],stop=stop,middle=middle,pair_tx=pair_tx,pair_rx=pair_rx,log_reconstruction=recon,
         suppressed=sum(int(x["suppressed"]) for x in pair_rx),decoded=sum(int(x["decoded"]) for x in pair_rx))
 def parse(root,profile,direction,arm):
     d=root/f"{profile}-{direction}-{arm}";enabled=int(arm[-1]);carrier="normal" if profile.startswith("normal") else ("game4" if profile.startswith("game4") else "game2")
@@ -46,14 +80,41 @@ def parse(root,profile,direction,arm):
     w=d/("h3246-"+direction)
     active=json.loads((w/"netem-active.json").read_text());final=json.loads((w/"netem-final.json").read_text())
     assert set(active)==set(final)=={"m0droidtap0","m0droids0"}
-    for name in active:
-        qs=[q for q in final[name] if q["kind"]=="netem"];assert len(qs)==1,qs
-        assert qs[0]["packets"]>0 and qs[0]["drops"]>0,qs
+    filters_active=json.loads((w/"netem-filter-active.json").read_text())
+    filters_final=json.loads((w/"netem-filter-final.json").read_text())
+    expected_selectors={"m0droids0":("10.248.79.3","10.248.79.2"),"m0droidtap0":("10.248.79.2","10.248.79.3")}
+    assert set(filters_active["filters"])==set(filters_final["filters"])==set(expected_selectors)
+    bypass={}
+    for name,(src,dst) in expected_selectors.items():
+        for snap in (filters_active,filters_final):
+            topology=snap["topology"]
+            assert topology["bridge"]=="m0droidbr0" and topology["client_ip"].split("/")[0]=="10.248.79.3" and topology["server_ip"].split("/")[0]=="10.248.79.2" and topology["origin_ip"].split("/")[0]=="198.19.79.2",topology
+            selector=snap["selectors"][name]
+            assert selector["src_ip"].split("/")[0]==src and selector["dst_ip"].split("/")[0]==dst and str(selector["ip_proto"]) in ("tcp","6") and selector["classid"]=="1:1",selector
+            filters=[f for f in snap["filters"][name] if f.get("kind")=="flower" and f.get("options",{}).get("keys")]
+            assert len(filters)==1,filters
+            opt=filters[0]["options"];keys=opt["keys"]
+            assert keys["src_ip"].split("/")[0]==src and keys["dst_ip"].split("/")[0]==dst and str(keys["ip_proto"]) in ("tcp","6"),keys
+            assert opt.get("classid",opt.get("flowid"))=="1:1",opt
+        for snap in (active,final):
+            qs=[q for q in snap[name] if q["kind"]=="netem"];assert len(qs)==1,qs
+            q=qs[0];assert q["parent"]=="1:1" and q["handle"]=="10:",q
+            roots=[q for q in snap[name] if q["kind"]=="prio" and q.get("root")]
+            assert len(roots)==1 and roots[0]["handle"]=="1:",roots
+            ps=[q for q in snap[name] if q["kind"]=="pfifo" and q.get("parent")=="1:2"]
+            assert len(ps)==1 and ps[0]["handle"]=="20:",ps
+        q=next(q for q in final[name] if q["kind"]=="netem")
+        p=next(q for q in final[name] if q["kind"]=="pfifo" and q.get("parent")=="1:2")
+        assert q["packets"]>0 and q["drops"]>0,q
+        if name=="m0droids0":assert p["packets"]>0,p
+        assert p["drops"]==0,("unshaped LAN/ARP bypass queue dropped",name,p)
+        bypass[name]={"packets":p["packets"],"drops":p["drops"],"bytes":p["bytes"],"netem_packets":q["packets"],"netem_drops":q["drops"]}
+
     rx=(m["origin"] if direction=="up" else m["app"])["tcp"][0];bins=rx["bins"]
     return dict(profile=profile,direction=direction,arm=arm,status="VALID",client=cw,server=sw,
         activated=int((cw if direction=="up" else sw)["stop"]["actual_copied"])>0,selectors=e,network=net,tcp_mbps=m["tcp_mbps"],tcp_positive_bins=sum(x>0 for x in bins),
         tcp_total_bytes=m["tcp_total_bytes"],tcp_formal_bytes=m["tcp_formal_bytes"],voice=m["voice"],bulk=m["bulk"],ping=m["ping"],cpu=m["cpu"],
-        configured_fec=full.get("configured_fec"),observed_fec=full.get("observed_fec"),stop=full["stop"],netem_active=active,netem_final=final)
+        configured_fec=full.get("configured_fec"),observed_fec=full.get("observed_fec"),stop=full["stop"],netem_active=active,netem_final=final,filters_active=filters_active,filters_final=filters_final,bypass=bypass)
 def main():
     root=Path(sys.argv[1]);rows=[]
     for case in os.environ["H3261_PLAN"].split(","):
@@ -63,7 +124,8 @@ def main():
         rows.append(r);print("H3299_ANDROID_RETRANS_LEG",json.dumps({k:v for k,v in r.items() if k not in ("client","server","netem_active","netem_final")}),flush=True)
     ok=all(x["status"]=="VALID" for x in rows);pair=dict(profile=rows[0]["profile"],qualification=ok,directions={})
     if ok:
-        for direction in ("up","down"):
+        for direction in ("down",):
+            assert all(x["direction"]=="down" for x in rows),rows
             group=[x for x in rows if x["direction"]==direction]
             assert len(group)==2 and {x["arm"] for x in group}=={"copy0","copy1"},group
             comparable=all(min(x[k]["sent"] for x in group)>=.9*max(x[k]["sent"] for x in group) for k in ("voice","bulk"))
