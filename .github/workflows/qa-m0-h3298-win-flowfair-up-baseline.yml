@@ -277,7 +277,6 @@ jobs:
     timeout-minutes: 70
     env:
       GH_TOKEN: ${{ github.token }}
-      RUNNER_ENVIRONMENT: ${{ runner.environment }}
       PACKAGE_RUN: '${{ github.run_id }}'
       NATIVE_RUN: '52041865583'
       H3285_PEER_SOURCE: '0be845f30a2a7ad0a0badbfdd8efd096e8a922f6'
@@ -305,6 +304,8 @@ jobs:
         with: {ref: '${{ github.sha }}', persist-credentials: false, fetch-depth: 0}
       - name: Only fixture paths differ from exact product, no probes
         shell: pwsh
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
         run: |
           $ErrorActionPreference='Stop'
           $diff=@(git diff --name-only $env:PRODUCT_SOURCE HEAD)
