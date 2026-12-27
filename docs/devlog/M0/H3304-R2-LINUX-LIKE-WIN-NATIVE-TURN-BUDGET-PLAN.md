@@ -1,0 +1,9 @@
+# H3304 R2: isolate Linux-like native Windows physical-work budget
+
+R1 physical 32-slot ring was rejected. This is an independent experiment with the original 2048-slot driver TX and completion ring, not an assumed wire burst limit. Windows Normal currently stages up to 77 physical records in one native owner turn. Linux normally shares 32 actual carrier seats between source, repair and M2 feedback, while optional wide path checks actual credit. Candidate R2 similarly bounds fresh+repair to 32 actual positive-copy M4 seats, retains independent existing at-most-five control/ACK opportunities (total cap 37, NOT strict Linux 32 total), normal Health and due repair opportunities and source-first settlement, refreshes the second source-stage cap after the first actual FEC settlement. No fixed delay/rate, additional packet timer/lock/thread, fake completion, forced read, new protocol or ring resizing. Next active owner turn can immediately repeat; must measure true effect, not infer physical wire spacing from turn count.
+
+`WBD_H3304_WIN_NATIVE_TURN32=1` explicit on clean WinXDP Normal only; unset/0 retain exact old path. R2 actual planned 3 same-runner pairs Normal Fixed6 IPv6 crossed/IPv4 two TCP 60s unrestricted UP GE20/400ms. H3303 adaptive=0 and H3299=0 both; verify actual original2048 ring/provider + budget STOP true copied seats and original business exact. Only Windows runtime source differs from the known exact Linux final source `9d442cbf5d58ac3107e46535bc1bf8507d8dec75`. Not default, not tested at plan timestamp. H3304 direct receiver modules proved pure unit but intentionally not included in this isolated R2 product tree.
+
+```feature-impact
+{"kind":"updated","ids":["windows-native-turn32-experiment"],"reason":"Explicit isolated Win Normal native whole-turn work budget/real-capacity refresh experiment, default disabled; no peer feedback runtime wiring or physical ring sizing change."}
+```

@@ -1,0 +1,40 @@
+{
+  "schema_version": 1,
+  "id": "windows-native-turn32-experiment",
+  "name": "Windows Normal native whole-turn physical budget R2 (H3304 experimental)",
+  "summary": "Explicit isolated Windows Normal 32 source+repair business physical M4 seats and existing <=5 independent control/ACK seats; refresh FEC source capacity after real settlement, no physical ring change.",
+  "owner": "M0",
+  "stage": "experimental",
+  "development_branch": "experiment/m0-h3303-win-uplink-adaptive",
+  "available_on": [
+    "experiment/m0-h3303-win-uplink-adaptive"
+  ],
+  "defaults": {
+    "WBD_H3304_WIN_NATIVE_TURN32": "unset/0 OFF; explicit1 experiment for clean WinXDP Normal."
+  },
+  "usage": {
+    "cli": "Explicit WBD_H3304_WIN_NATIVE_TURN32=1; use paired same-runner business proof.",
+    "config": "No configuration schema or protocol changes.",
+    "gui": "No control."
+  },
+  "code_refs": [
+    "crates/wbd-engine/src/v4_windows_native_runtime.rs"
+  ],
+  "doc_refs": [
+    "docs/devlog/M0/H3304-R2-LINUX-LIKE-WIN-NATIVE-TURN-BUDGET-PLAN.md",
+    "docs/devlog/M0/H3304-PEER-CONSUMPTION-ARCHITECTURE.md"
+  ],
+  "limitations": [
+    "Business32 + independent control5 total37, not strict Linux32 or physical ring32; next turn can immediately run.",
+    "Not a physical wire pacing proof or remote consumption feedback; actual tests pending."
+  ],
+  "verification": [
+    {
+      "platform": "Windows x64",
+      "scope": "Isolated R2 native build and real matched Normal UP pending",
+      "status": "IMPLEMENTED_NOT_TESTED",
+      "source_sha": null,
+      "evidence": "docs/devlog/M0/H3304-R2-LINUX-LIKE-WIN-NATIVE-TURN-BUDGET-PLAN.md"
+    }
+  ]
+}
