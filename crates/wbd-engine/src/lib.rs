@@ -23,6 +23,11 @@ mod v4_game_lane;
 mod v4_ingress_fair;
 #[cfg(any(feature="m0_v4_embedded_go",test))]
 mod v4_uplink_wire_budget;
+// H3304 prepared pure protocol/controller modules: no production wiring.
+#[cfg(test)]
+mod v4_peer_pressure_wire;
+#[cfg(test)]
+mod v4_peer_service_controller;
 #[cfg(feature="fec2_product_record")]
 mod v4_presentation_ack;
 #[cfg(feature="fec2_product_record")]

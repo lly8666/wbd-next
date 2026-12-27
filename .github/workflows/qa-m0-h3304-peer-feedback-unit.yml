@@ -1,0 +1,32 @@
+name: H3304 pure peer service feedback unit
+on:
+  push:
+    branches: [experiment/m0-h3303-win-uplink-adaptive]
+    paths: [.github/workflows/qa-m0-h3304-peer-feedback-unit.yml]
+permissions:
+  contents: read
+jobs:
+  peer-service-units:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {ref: '${{ github.sha }}', persist-credentials: false}
+      - name: Pure typed receiver, sender and negotiated wire unit proofs
+        shell: bash
+        run: |
+          set -euo pipefail
+          rustup toolchain install 1.85.1 --profile minimal
+          cargo +1.85.1 test --locked -p wbd-engine --lib --features m0_v4_embedded_go,fec2_product_record h3304_ | tee h3304-peer-service.log
+          cargo +1.85.1 test --locked -p wbd-engine --lib --features m0_v4_embedded_go,fec2_product_record v4_peer_pressure_wire::tests | tee h3304-peer-wire.log
+          grep -E 'test result: ok\. 16 passed; 0 failed' h3304-peer-service.log
+          grep -E 'test result: ok\. 8 passed; 0 failed' h3304-peer-wire.log
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h3304-pure-peer-service-unit
+          path: |
+            h3304-peer-service.log
+            h3304-peer-wire.log
+          if-no-files-found: warn
+          retention-days: 14

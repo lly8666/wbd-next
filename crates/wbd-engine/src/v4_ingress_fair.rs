@@ -201,6 +201,10 @@ pub(crate) struct BulkPressureSnapshot{
     pub sparse_offered:u64,pub sparse_served:u64,pub sparse_refused:u64,pub sparse_evicted:u64,
     pub sparse_demand:bool,pub pressure_active:bool,
 }
+// H3304: pure sampling logic; callers provide the clock and active scope.
+#[cfg(all(any(target_os="linux",target_os="android"),any(feature="m0_v4_embedded_go",test)))]
+#[path="v4_peer_service.rs"]
+pub(crate) mod peer_service;
 #[cfg(all(any(target_os="linux",target_os="android"),any(feature="m0_v4_embedded_go",test)))]
 pub(crate) mod mailbox{
     use super::*;
@@ -1229,6 +1233,31 @@ pub(crate) mod mailbox{
         }}
     }
     impl<T> WorkRx<T>{
+        /// H3304: one read-only, coherent, O(1) snapshot at a caller-selected
+        /// completed owner turn. No new producer-side counters, locks, scans
+        /// or clocks. Middle work cannot be evicted; only never-processed
+        /// Elastic may be evicted by original admission.
+        pub(crate) fn middle_pressure_snapshot(&self)->Option<peer_service::MiddlePressureSnapshot>{
+            let Self::Work(s)=self else{return None};
+            let q=s.state.lock().ok()?;
+            if !q.live||q.cold_replaced{return None}
+            let i=WorkClass::Middle as usize;
+            let admitted=q.admitted[i];
+            let served=q.served[i];
+            let depth=usize::try_from(admitted.checked_sub(served)?).ok()?;
+            let refused=q.refused[i];
+            let early_refused=q.middle_admission.as_ref().map_or(0,|m|m.early);
+            let elastic_extra=q.elastic_len().min(s.elastic_extra);
+            let base_depth=q.count.checked_sub(elastic_extra)?;
+            let reserve=(s.capacity/16).clamp(1,8);
+            let missing=(0..3).filter(|&j|j!=i&&!q.class_ready(j)).count();
+            let middle_limit=s.capacity.saturating_sub(reserve*missing).max(1);
+            let snapshot=peer_service::MiddlePressureSnapshot{
+                admitted,served,refused,early_refused,depth,base_depth,
+                base_capacity:s.capacity,middle_limit,service_work:q.turn.work()[i],
+            };
+            snapshot.valid().then_some(snapshot)
+        }
         pub(crate) fn bulk_pressure_snapshot(&self,now_ns:u64)->Option<BulkPressureSnapshot>{
             let Self::Work(s)=self else{return None};if !s.bulk_pressure{return None}
             let mut q=s.state.lock().unwrap();let elastic=q.elastic_len();let base=q.count.saturating_sub(elastic.min(s.elastic_extra));
@@ -1423,6 +1452,48 @@ pub(crate) mod mailbox{
             p[9]=1;assert!(WorkMeta::h3276_game_source(&p).key.is_none());
             p[9]=17;assert_eq!(WorkMeta::h3276_game_source(&p).key,WorkMeta::source(&p).key);
             assert_eq!(WorkMeta::h3276_game_source(&p).class,WorkClass::Elastic);
+        }
+        #[test]
+        fn h3304_middle_pressure_snapshot_real_early_hard_and_shared_producers(){
+            fn m(p:&(Option<[u8;13]>,u32))->WorkMeta{WorkMeta::packet(WorkClass::Middle,64,p.0)}
+            fn key(v:u8)->Option<[u8;13]>{let mut k=[0;13];k[0]=6;k[12]=v;Some(k)}
+            let (tx,rx)=channel_with_middle_admission(128,m,32,true);
+            // Like two authenticated Game lanes or overlapping carrier RX
+            // incarnations: both use ONE logical sender and counter ledger.
+            let lane2=tx.clone();
+            let cold=rx.middle_pressure_snapshot().unwrap();
+            assert_eq!((cold.depth,cold.base_depth,cold.base_capacity,cold.middle_limit),(0,0,128,112));
+            for n in 0..80{assert!(tx.try_send((key(1),n)).is_ok());}
+            assert!(matches!(lane2.try_send((key(1),80)),Err(TrySendError::Full(_))));
+            for n in 100..108{assert!(lane2.try_send((key(2),n)).is_ok());}
+            assert!(matches!(tx.try_send((key(2),108)),Err(TrySendError::Full(_))));
+            for n in 200..224{assert!(lane2.try_send((None,n)).is_ok());}
+            assert!(matches!(lane2.try_send((None,224)),Err(TrySendError::Full(_))));
+            let full=rx.middle_pressure_snapshot().unwrap();
+            assert_eq!((full.admitted,full.served,full.refused,full.early_refused),(112,0,3,2));
+            assert_eq!((full.depth,full.base_depth,full.base_capacity,full.middle_limit),(112,112,128,112));
+            assert_eq!(full.hard_refused(),Some(1));
+            let (again_tx,again_rx)=fifo::<(Option<[u8;13]>,u32)>(128);
+            assert!(again_tx.try_send((key(3),0)).is_ok());
+            assert!(again_rx.middle_pressure_snapshot().is_none());
+            let mut prefix=Vec::new();
+            assert_eq!(rx.try_recv_mapped_prefix(8,|p|Some(p.1),&mut prefix),8);
+            let after=rx.middle_pressure_snapshot().unwrap();
+            assert_eq!((after.admitted,after.served,after.depth,after.service_work),(112,8,104,16));
+            while rx.try_recv().is_ok(){}
+            let empty=rx.middle_pressure_snapshot().unwrap();
+            assert_eq!((empty.depth,empty.admitted,empty.served,empty.refused,empty.early_refused),(0,112,112,3,2));
+        }
+        #[test]
+        fn h3304_middle_pressure_snapshot_does_not_charge_elastic_extra(){
+            fn m(p:&(WorkClass,u32))->WorkMeta{WorkMeta::packet(p.0,64,None)}
+            let (tx,rx)=channel_with_elastic_reserve(64,m,false,32);
+            for n in 0..32{assert!(tx.try_send((WorkClass::Elastic,n)).is_ok());}
+            let a=rx.middle_pressure_snapshot().unwrap();
+            assert_eq!((a.depth,a.base_depth,a.base_capacity,a.middle_limit),(0,0,64,60));
+            for n in 0..4{assert!(tx.try_send((WorkClass::Middle,n)).is_ok());}
+            let b=rx.middle_pressure_snapshot().unwrap();
+            assert_eq!((b.depth,b.base_depth,b.base_capacity,b.middle_limit),(4,4,64,60));
         }
         #[test]
         fn h3271_middle_keeps_capacity_fifo_and_sparse_opportunity(){
