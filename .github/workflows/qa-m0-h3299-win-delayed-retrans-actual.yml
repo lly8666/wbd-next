@@ -18,7 +18,6 @@ jobs:
     timeout-minutes: 70
     env:
       GH_TOKEN: ${{ github.token }}
-      RUNNER_ENVIRONMENT: ${{ runner.environment }}
       PACKAGE_RUN: '52052142823'
       NATIVE_RUN: '52052142823'
       H3285_PEER_SOURCE: 'a854de6547c311d3a0f3aabc355973eb901605a0'
@@ -46,6 +45,8 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with: {ref: '${{ github.sha }}', persist-credentials: false, fetch-depth: 0}
       - name: Only fixture paths differ from exact product, no probes
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
         shell: pwsh
         run: |
           $ErrorActionPreference='Stop'
