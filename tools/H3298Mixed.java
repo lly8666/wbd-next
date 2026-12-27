@@ -51,7 +51,7 @@ final class H3246Mixed {
             check(d.getLength()==size,"bad udp len");ByteBuffer q=ByteBuffer.wrap(arr);
             int seq=q.getInt();long ns=q.getLong();
             check(seq>=0&&seq<total,"bad udp seq");
-            for(int k=12;k<PAYLOAD;k++)check(arr[k]==(byte)((seq+k)%251),"udp payload mismatch");
+            for(int k=12;k<size;k++)check(arr[k]==(byte)((seq+k)%251),"udp payload mismatch");
             if(!result.seen.get(seq)){
                 result.seen.set(seq);
                 if(send)result.rtt.add((System.nanoTime()-ns)/1000000.0);
@@ -61,7 +61,7 @@ final class H3246Mixed {
         }
         return result;
     }
-    static JSONObject udp(DatagramSocket s,long start,int pps,boolean send,boolean echo)throws Exception{
+    static JSONObject udp(DatagramSocket s,long start,int pps,boolean send,boolean echo,int size)throws Exception{
         int sent=0,lateOver=0;long lateMax=0;int[] txBins=new int[SECONDS];
         UdpRx r;
         if(send){
