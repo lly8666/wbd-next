@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "normal-authenticated-peer-service-n1",
   "name": "Normal authenticated peer service feedback N1 (H3304)",
-  "summary": "Explicit negotiated Health-extension capability and real logical Middle receiver pressure sampled independently of the original Health timer, one sender new-DATA ledger prioritized by actual fresh peer service report; old peer fallback, Normal only.",
+  "summary": "Explicit negotiated Health-extension capability and real logical Middle receiver pressure sampled independently of the original Health timer, one sender new-DATA ledger prioritized by actual fresh peer service report; old peer fallback, Normal only. Timing and cumulative counters align to actual positively copied sampler snapshots.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-h3303-win-uplink-adaptive",
@@ -34,12 +34,14 @@
   "doc_refs": [
     "docs/devlog/M0/H3304-N1-NORMAL-PEER-SERVICE-FEEDBACK-PLAN.md",
     "docs/devlog/M0/H3304-PEER-CONSUMPTION-ARCHITECTURE.md",
-    "docs/devlog/M0/H3304-R2-WINDOWS-NATIVE-TURN32-RESULT.md"
+    "docs/devlog/M0/H3304-R2-WINDOWS-NATIVE-TURN32-RESULT.md",
+    "docs/devlog/M0/H3304-N1-ACTUAL-REPORT-INTERVAL-CORRECTION.md"
   ],
   "limitations": [
     "N1 only Normal UP; Game/Android/other clients not connected.",
     "Control uses already authenticated Health envelope, independent due, bounded compatibility handshake. No packet-level new feedback and source-stage FEC gap not directly reported in N1.",
-    "Initial unit/actual integration still pending, not a performance or compatibility promotion."
+    "Initial unit/actual integration still pending, not a performance or compatibility promotion.",
+    "Initial draft report cadence vs sampler interval mismatch was corrected before actual traffic; no old draft business result."
   ],
   "verification": [
     {

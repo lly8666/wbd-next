@@ -7610,7 +7610,7 @@ fn h3304_cached_due(link:&crate::v4_peer_pressure_link::PeerPressureLink,generat
 }
 #[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 fn h3304_sample_server(e:&mut Entry,logical:&NativeTcpLogical,owner:&NativeTcpOwner,
-    rx:&WorkRx<OriginalTunIngress>,sampler:&mut crate::v4_ingress_fair::peer_service::PeerServiceSampler,now:MonoNs){
+    rx:&WorkRx<OriginalTunIngress>,sampler:&mut crate::v4_ingress_fair::peer_service::PeerServiceSampler){
     use crate::v4_ingress_fair::peer_service::{PeerServiceScope,SampleOutcome};
     if !e.server_side||!logical.is_active(e.generation)||e.phase!=PH_ACTIVE{return}
     let Some(peer)=e.h3304_peer.as_ref()else{return};
@@ -7621,9 +7621,27 @@ fn h3304_sample_server(e:&mut Entry,logical:&NativeTcpLogical,owner:&NativeTcpOw
     if link.active(generation){
         let scope=PeerServiceScope{logical_epoch:logical.epoch,generation:e.generation};
         sampler.activate(scope);
-        if let SampleOutcome::Sample(sample)=sampler.observe(scope,now.0,
-            rx.middle_pressure_snapshot(),owner.h3304_middle_work()){
-            if let Some(metrics)=h3304_pressure_metrics(sample){link.publish_sample(generation,now.0,metrics);}
+        // Timestamp the actual snapshot endpoint, not the later wire
+        // preparation/copy opportunity. Reports may compress or skip
+        // samples; cumulative refusal and work stay on this same clock.
+        let queue=rx.middle_pressure_snapshot();
+        let work=owner.h3304_middle_work();
+        let sample_end_ns=loop_now().0;
+        match sampler.observe(scope,sample_end_ns,queue,work){
+            SampleOutcome::Sample(sample)=>{
+                if let Some(metrics)=h3304_pressure_metrics(sample){
+                    if !link.publish_sample_with_refused_total(generation,sample_end_ns,metrics,sample.current.refused){
+                        link.invalidate_sample(generation);
+                    }
+                }else{link.invalidate_sample(generation);}
+            },
+            SampleOutcome::Baseline(_)|SampleOutcome::Unsupported|SampleOutcome::InvalidSnapshot=>{
+                // Invalid/reset never masquerades as a contiguous interval.
+                // The link discards unsent stale measurements and marks
+                // the next actual copied report discontinuous.
+                link.invalidate_sample(generation);
+            },
+            SampleOutcome::NotDue|SampleOutcome::StaleScope=>{},
         }
     }
     e.h3304_control_at=h3304_cached_due(&link,generation);
@@ -12255,7 +12273,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                         if tx_h3304_enabled&&owner_sample_due&&tx_server_side&&!child_m4_borrowed&&middle_ingress.is_none(){
                             if let (Some(logical),Some(owner),Some(rx))=(native_tcp_logical.as_ref(),native_tcp_owner.as_ref(),ingress_recv.as_ref()){
                                 if logical.is_active(generation){
-                                    h3304_sample_server(e,logical,owner,rx,&mut h3304_sampler,now);
+                                    h3304_sample_server(e,logical,owner,rx,&mut h3304_sampler);
                                 }
                             }
                         }

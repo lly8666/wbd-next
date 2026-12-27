@@ -50,7 +50,7 @@ struct Stats{
     copied_hello:u64,copied_echo:u64,copied_confirm:u64,neg_not_copied:u64,
     reports_prepared:u64,reports_copied:u64,reports_not_copied:u64,
     reports_accepted:u64,neg_received:u64,independent_neg_prepared:u64,ignored:u64,malformed:u64,
-    stale_samples:u64,invalid_samples:u64,
+    stale_samples:u64,invalid_samples:u64,interval_rebases:u64,
     neg_started_ns:Option<u64>,active_at_ns:Option<u64>,
     first_report_copied_ns:Option<u64>,first_report_accepted_ns:Option<u64>,
     last_busy_report_ns:Option<u64>,busy_report_gaps:u64,busy_report_gap_min_ns:u64,busy_report_gap_max_ns:u64,
@@ -60,6 +60,14 @@ struct Stats{
 /// controls; TX publishes a sample at its already-bounded sampling cadence.
 /// An Arc/owner mutex around this small state is used ONLY for control
 /// records/low-frequency sampling, never ordinary source/DATA processing.
+#[derive(Clone,Copy)]
+struct SampleSnapshot {
+    at:u64,
+    metrics:PeerPressureReport,
+    refused_total:u64,
+    byte_epoch:u64,
+    interval_epoch:u64,
+}
 pub(crate) struct PeerPressureLink{
     generation:u64,
     negotiation:Negotiation,
@@ -69,8 +77,12 @@ pub(crate) struct PeerPressureLink{
     response_due_ns:Option<u64>,
     active_response_sent:bool,
     latest:Option<AcceptedReport>,
-    local_sample:Option<(u64,PeerPressureReport)>,
-    last_sample_at:Option<u64>,
+    local_sample:Option<SampleSnapshot>,
+    pending_sample:Option<SampleSnapshot>,
+    last_copied_sample:Option<SampleSnapshot>,
+    last_input:Option<SampleSnapshot>,
+    byte_epoch:u64,
+    interval_epoch:u64,
     advertised_busy:bool,
     next_report_ns:u64,
     active_ever:bool,
@@ -80,7 +92,8 @@ impl PeerPressureLink{
     pub(crate) fn new(generation:u64,nonce:Nonce)->Option<Self>{
         Some(Self{generation,negotiation:Negotiation::new(generation,nonce)?,
             pending:None,pending_active_reply:false,peer_neg_seen:false,response_due_ns:None,
-            active_response_sent:false,latest:None,local_sample:None,last_sample_at:None,
+            active_response_sent:false,latest:None,local_sample:None,pending_sample:None,
+            last_copied_sample:None,last_input:None,byte_epoch:0,interval_epoch:0,
             advertised_busy:false,next_report_ns:0,active_ever:false,stats:Stats::default()})
     }
     /// Cold caller only, Normal owner path only. Existing crypto entropy
@@ -187,19 +200,47 @@ impl PeerPressureLink{
     /// Keep only the newest bounded sample. Old peer/no demand never starts
     /// standalone reports. Following a copied busy sample, allow one real
     /// idle release sample. No synthetic repeat of stale work counters.
+    /// Compatibility entry for contiguous sampler deltas. Production can
+    /// supply the full cumulative mailbox refusal snapshot below.
     pub(crate) fn publish_sample(&mut self,generation:u64,now_ns:u64,metrics:PeerPressureReport)->bool{
-        if generation!=self.generation||self.last_sample_at.is_some_and(|old|now_ns<=old)
+        let total=self.last_input.map_or(0,|s|s.refused_total)
+            .saturating_add(u64::from(metrics.refused_delta));
+        self.publish_sample_with_refused_total(generation,now_ns,metrics,total)
+    }
+    /// A sampler baseline reset/unsupported/invalid read is not service.
+    /// Do not drop an exact in-flight record: its genuine settlement owns
+    /// its frozen snapshot, while subsequent reports rebaseline.
+    pub(crate) fn invalidate_sample(&mut self,generation:u64){
+        if generation!=self.generation{return}
+        self.local_sample=None;
+        self.interval_epoch=self.interval_epoch.saturating_add(1);
+        self.byte_epoch=self.byte_epoch.saturating_add(1);
+    }
+    pub(crate) fn publish_sample_with_refused_total(&mut self,generation:u64,now_ns:u64,
+        metrics:PeerPressureReport,refused_total:u64)->bool{
+        if generation!=self.generation||self.last_input.is_some_and(|old|now_ns<=old.at)
             ||(Message::Report{echo:[1;16],seq:1,metrics}).encode().is_none(){
             self.stats.invalid_samples+=1;return false
         }
-        self.last_sample_at=Some(now_ns);
+        // Any unobserved byte interval invalidates the cumulative byte
+        // comparison across that interval, even if it is skipped by TX.
+        if metrics.completed_bytes.is_none()||self.last_input.is_some_and(|old|
+            matches!((metrics.completed_bytes,old.metrics.completed_bytes),
+            (Some(new),Some(prior)) if new<prior)){
+            self.byte_epoch=self.byte_epoch.saturating_add(1);
+        }
+        let snap=SampleSnapshot{at:now_ns,metrics,refused_total,byte_epoch:self.byte_epoch,interval_epoch:self.interval_epoch};
+        self.last_input=Some(snap);
         let busy=metrics.demand||metrics.queued!=0||metrics.refused_delta!=0;
-        self.local_sample=if busy||self.advertised_busy{Some((now_ns,metrics))}else{None};
+        // Pending copied-busy may need an idle release even if the newest
+        // sample arrived between prepare and settle.
+        let pending_busy=self.pending_sample.is_some_and(|s|s.metrics.demand||s.metrics.queued!=0||s.metrics.refused_delta!=0);
+        self.local_sample=if busy||self.advertised_busy||pending_busy{Some(snap)}else{None};
         true
     }
     pub(crate) fn next_report_due_ns(&self,generation:u64)->Option<u64>{
         if self.active(generation)&&self.pending.is_none(){
-            self.local_sample.map(|(at,_)|at.max(self.next_report_ns))
+            self.local_sample.map(|s|s.at.max(self.next_report_ns))
         }else{None}
     }
     pub(crate) fn report_due(&self,generation:u64,now_ns:u64)->bool{
@@ -210,13 +251,39 @@ impl PeerPressureLink{
     /// Max cadence 5/s, no queued reports, stale sample left unsent.
     pub(crate) fn prepare_report(&mut self,generation:u64,now_ns:u64)->Option<PreparedPressure>{
         if !self.report_due(generation,now_ns){return None}
-        let (at,metrics)=self.local_sample.take()?;
-        if now_ns.saturating_sub(at)>MAX_SAMPLE_AGE_NS{
+        let sample=self.local_sample.take()?;
+        if now_ns.saturating_sub(sample.at)>MAX_SAMPLE_AGE_NS{
             self.stats.stale_samples+=1;return None
+        }
+        let mut metrics=sample.metrics;
+        if let Some(prior)=self.last_copied_sample{
+            // Snapshot endpoint time, never driver submission/receipt time.
+            // Round up to milliseconds, so quantisation cannot inflate rate.
+            let elapsed_ms=sample.at.saturating_sub(prior.at).saturating_add(999_999)/1_000_000;
+            let refusal_delta=sample.refused_total.checked_sub(prior.refused_total);
+            if metrics.consumed_work<prior.metrics.consumed_work{
+                // The wire rejects cumulative work rollback for the same
+                // challenge. Let old service credit expire; no forged reset.
+                self.stats.invalid_samples+=1;return None
+            }
+            if !(1..=10_000).contains(&elapsed_ms)||refusal_delta.is_none()
+                ||sample.interval_epoch!=prior.interval_epoch{
+                // An unrepresentable/rolled-back interval cannot masquerade
+                // as a short service sample. Deliberately leave a report
+                // sequence gap, so the receiver rebaselines.
+                self.negotiation.next_report(generation,metrics)?;
+                self.stats.interval_rebases+=1;
+                metrics.completed_bytes=None;
+            }else{
+                metrics.sample_ms=elapsed_ms as u16;
+                metrics.refused_delta=refusal_delta.unwrap().min(u64::from(u16::MAX)) as u16;
+                if sample.byte_epoch!=prior.byte_epoch{metrics.completed_bytes=None;}
+            }
         }
         let message=self.negotiation.next_report(generation,metrics)?;
         let prepared=PreparedPressure::new(message)?;
         self.pending=Some(prepared);
+        self.pending_sample=Some(sample);
         self.stats.reports_prepared+=1;
         Some(prepared)
     }
@@ -228,10 +295,12 @@ impl PeerPressureLink{
         if generation!=self.generation||self.pending!=Some(prepared){return false}
         if prepared.is_report(){
             self.pending=None;
+            let snapshot=self.pending_sample.take();
             // Rate bound applies even to a failed opportunity; next actual
             // fresh sample will supersede it, never retry an old snapshot.
             self.next_report_ns=now_ns.saturating_add(REPORT_INTERVAL_NS);
             if copied{
+                self.last_copied_sample=snapshot;
                 self.stats.reports_copied+=1;
                 if self.stats.first_report_copied_ns.is_none(){self.stats.first_report_copied_ns=Some(now_ns);}
                 if let Message::Report{metrics,..}=prepared.message{
@@ -279,11 +348,11 @@ impl PeerPressureLink{
     pub(crate) fn report_stop(&self,role:&str,carrier:&str,generation:u64){
         let s=&self.stats;
         let age=|first:Option<u64>,last:Option<u64>|first.zip(last).map_or(0,|(a,b)|b.saturating_sub(a)/1_000_000);
-        eprintln!("H3304_PEER_SERVICE_LINK_STOP role={} carrier={} generation={} active={} active_ever={} hello_prepared={} echo_prepared={} confirm_prepared={} hello_copied={} echo_copied={} confirm_copied={} neg_not_copied={} neg_received={} reports_prepared={} reports_copied={} reports_not_copied={} reports_accepted={} last_seq={} independent_neg_prepared={} ignored={} malformed={} stale_samples={} invalid_samples={} pending={} negotiation_to_active_ms={} active_to_first_report_copy_ms={} active_to_first_report_rx_ms={} busy_report_gaps={} busy_report_min_gap_ms={} busy_report_max_gap_ms={} busy_report_over250ms={}",
+        eprintln!("H3304_PEER_SERVICE_LINK_STOP role={} carrier={} generation={} active={} active_ever={} hello_prepared={} echo_prepared={} confirm_prepared={} hello_copied={} echo_copied={} confirm_copied={} neg_not_copied={} neg_received={} reports_prepared={} reports_copied={} reports_not_copied={} reports_accepted={} last_seq={} independent_neg_prepared={} ignored={} malformed={} stale_samples={} invalid_samples={} interval_rebases={} pending={} negotiation_to_active_ms={} active_to_first_report_copy_ms={} active_to_first_report_rx_ms={} busy_report_gaps={} busy_report_min_gap_ms={} busy_report_max_gap_ms={} busy_report_over250ms={}",
             role,carrier,generation,self.active(generation),self.active_ever,
             s.prepared_hello,s.prepared_echo,s.prepared_confirm,s.copied_hello,s.copied_echo,s.copied_confirm,
             s.neg_not_copied,s.neg_received,s.reports_prepared,s.reports_copied,s.reports_not_copied,s.reports_accepted,
-            self.latest.map_or(0,|r|r.seq),s.independent_neg_prepared,s.ignored,s.malformed,s.stale_samples,s.invalid_samples,self.pending.is_some(),
+            self.latest.map_or(0,|r|r.seq),s.independent_neg_prepared,s.ignored,s.malformed,s.stale_samples,s.invalid_samples,s.interval_rebases,self.pending.is_some(),
             age(s.neg_started_ns,s.active_at_ns),age(s.active_at_ns,s.first_report_copied_ns),
             age(s.active_at_ns,s.first_report_accepted_ns),s.busy_report_gaps,
             s.busy_report_gap_min_ns/1_000_000,s.busy_report_gap_max_ns/1_000_000,s.busy_report_gap_over_250ms);
@@ -333,6 +402,52 @@ mod tests{
         assert!(b.on_send_result(8,msg,true,50+REPORT_INTERVAL_NS));
         assert!(b.publish_sample(8,100+REPORT_INTERVAL_NS,sample(13,false)));
         assert_eq!(b.next_report_due_ns(8),None);
+    }
+    #[test]
+    fn h3304_link_report_uses_copied_snapshot_interval_and_refusals(){
+        let mut a=PeerPressureLink::new(1,[9;16]).unwrap();
+        let mut b=PeerPressureLink::new(2,[8;16]).unwrap();
+        health(&mut a,&mut b,1,2,10);health(&mut b,&mut a,2,1,20);
+        health(&mut a,&mut b,1,2,30);health(&mut b,&mut a,2,1,40);
+        let ms=|n:u64|n*1_000_000;
+        assert!(b.publish_sample_with_refused_total(2,ms(100),sample(10,true),5));
+        let first=b.prepare_report(2,ms(100)).unwrap();
+        assert!(b.on_send_result(2,first,true,ms(101)));
+        assert_eq!(a.observe_suffix(1,first.suffix(),ms(101)).unwrap().seq,1);
+        assert!(b.publish_sample_with_refused_total(2,ms(200),sample(20,true),8));
+        assert!(b.publish_sample_with_refused_total(2,ms(300),sample(30,true),11));
+        let second=b.prepare_report(2,ms(301)).unwrap();
+        // New snapshot arrives while M4 is outstanding. Do not lose it
+        // or advance baseline unless the exact second send is copied.
+        assert!(b.publish_sample_with_refused_total(2,ms(400),sample(40,true),13));
+        assert!(b.on_send_result(2,second,false,ms(401)));
+        assert!(b.publish_sample_with_refused_total(2,ms(500),sample(50,true),17));
+        assert!(b.publish_sample_with_refused_total(2,ms(600),sample(60,true),18));
+        let third=b.prepare_report(2,ms(601)).unwrap();
+        let Message::Report{metrics,seq,..}=third.message else{panic!("report")};
+        assert_eq!(seq,3);assert_eq!(metrics.sample_ms,500);assert_eq!(metrics.refused_delta,13);
+        assert!(b.on_send_result(2,third,true,ms(601)));
+        assert_eq!(a.observe_suffix(1,third.suffix(),ms(601)).unwrap().seq,3);
+        assert!(b.publish_sample_with_refused_total(2,ms(700),sample(70,true),20));
+        assert!(b.publish_sample_with_refused_total(2,ms(800),sample(80,true),21));
+        let next=b.prepare_report(2,ms(801)).unwrap();
+        let Message::Report{metrics,..}=next.message else{panic!("report")};
+        assert_eq!(metrics.sample_ms,200);assert_eq!(metrics.refused_delta,3);
+        assert!(b.on_send_result(2,next,true,ms(801)));
+        assert!(b.publish_sample_with_refused_total(2,ms(900),sample(90,false),21));
+        assert!(b.publish_sample_with_refused_total(2,ms(1000),sample(90,false),21));
+        let release=b.prepare_report(2,ms(1001)).unwrap();
+        let Message::Report{metrics,..}=release.message else{panic!("report")};
+        assert_eq!(metrics.sample_ms,200);assert_eq!(metrics.refused_delta,0);assert!(!metrics.demand);
+        assert!(b.on_send_result(2,release,true,ms(1001)));
+        assert!(b.publish_sample_with_refused_total(2,ms(1100),sample(90,false),21));
+        assert!(b.next_report_due_ns(2).is_none());
+        // Missing/rebased sample and long elapsed must not fake a short rate.
+        b.invalidate_sample(2);
+        assert!(b.publish_sample_with_refused_total(2,ms(12000),sample(100,true),22));
+        let rebase=b.prepare_report(2,ms(12000)).unwrap();
+        let Message::Report{metrics,seq,..}=rebase.message else{panic!("report")};
+        assert_eq!(seq,7);assert_eq!(metrics.completed_bytes,None);
     }
     #[test]
     fn h3304_link_current_peer_responses_do_not_wait_for_next_health(){
