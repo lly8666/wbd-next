@@ -306,6 +306,7 @@ pub(crate) struct NormalTcp{
     owner:ClientOwner,h3274_gate:Option<super::sentinel::Gate>,direct:Option<DirectOwner>,mtu:u16,inbox:SharedInbox,
     middle_ready:VecDeque<Vec<u8>>,local_ready:VecDeque<Vec<u8>>,tunnel_ready:VecDeque<WinTunnelFrame>,
     retrans_pairs:Option<PairTx>,
+    retrans_pair_observe:bool,
     source_turn:ServiceTurn,pressure_deferred:Option<Vec<u8>>,pressure_udp_drops:u64,pressure_scans:u64,
     pressure_rounds:crate::v4_ingress_fair::PressureRounds,pressure_deferrals:u64,pressure_qualified_turns:u64,
     h3218_priority:bool,h3218_carry_promoted:u64,
@@ -351,7 +352,7 @@ impl NormalTcp{
         eprintln!("WBD_H3067_LOCAL_MSS_POLICY aligned={} carrier={}",align,carrier);
         Ok((Self{owner,h3274_gate:None,direct:None,mtu,inbox:Arc::clone(&inbox),
             middle_ready:VecDeque::new(),local_ready:VecDeque::new(),tunnel_ready:VecDeque::new(),
-            retrans_pairs:pair_enable.then(PairTx::new),
+            retrans_pairs:pair_enable.then(PairTx::new),retrans_pair_observe:pair_observe,
             source_turn:ServiceTurn::default(),pressure_deferred:None,pressure_udp_drops:0,pressure_scans:0,
             pressure_rounds:crate::v4_ingress_fair::PressureRounds::default(),pressure_deferrals:0,pressure_qualified_turns:0,
             h3218_priority:h3218_uplink_priority(),h3218_carry_promoted:0,
@@ -652,6 +653,12 @@ impl NormalTcp{
 }
 impl Drop for NormalTcp{
     fn drop(&mut self){
+        // Same cold selector as the RX table. Explicit0 observes a zero
+        // TX pair count without allocating or marking any live packet;
+        // explicit1 reports the actual logical owner generator at Stop.
+        // Do not consult mutable process environment on worker teardown.
+        if let Some(pairs)=self.retrans_pairs.as_ref(){pairs.report_for(self.carrier,"client",self.generation);}
+        else if self.retrans_pair_observe{PairTx::new().report_for(self.carrier,"client",self.generation);}
         self.h3274_disable();
         let q=self.inbox.lock().unwrap();
         if let Some(a)=self.rx_overlap.as_ref(){
