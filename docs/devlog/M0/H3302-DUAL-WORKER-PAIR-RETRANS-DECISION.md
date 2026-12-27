@@ -57,3 +57,14 @@ Linux 53 actual arms, 212/212 long TCP hashes/EOF and 424/424 short transactions
 Initial product be597b4 validated Linux two arches and Android two architectures, 9 shared/Linux targeted tests; Windows first native workflow YAML/PowerShell fixture failed before any jobs, next failed original assembly guard (old five exact blob expectations), corrected active manifest guards without relaxing checks. Windows 6074044 release succeeded. Final6e1903b5 audited authorized private scope across platforms (changes from initial only active manifest, private helper, Windows private inbox), Linux 52088929164, Android 52088929230, Win 52088929148 all green, 10 shared/Linux tests and actual Windows worker/private tests. Final Windows cold telemetry-only5c5b0752 release52091398902 green (14 H3302 native unit tests passed, prior Windows worker/private ABI tests, packaged real GUI and source-verified release). Existing pre-existing synthetic black-hole test failure matched historical frozen baseline; retained named recovery, credit, checksum, native business and no-probe release checks. No business test executed on failed native build, or initial wrong GE5 pre-start guard. Actual invalid fixture results were retained and reinterpreted only when independently supported; no hidden favorable sample selection.
 
 The attempted missing Game4 UP pair ended after a real valid product A0 with a wrapper failure and a deterministically incompatible unchanged post-business same-source fixture guard (inner traceback truncated); its separate sustained cadence flag was also false, with original records retained; **no qualified same-runner Game4 UP A/B**. Close rather than chase fixture gates, redo broad matrices, or compare different runners. No packaging delivery asked for this task. Further sender default selection, particularly Normal Off, should use user quality preference and targeted Windows/Android Off and saturation replication, not blanket all modes. No new experimental gateway bandwidth limit, protocol/security change, client affinity bind, or other product default.
+
+```feature-impact
+{
+  "kind": "updated",
+  "ids": [
+    "windows-native-dual-worker",
+    "middle-delayed-retrans-pair"
+  ],
+  "reason": "Windows native default worker architecture and the optional authenticated delayed Middle retransmission pair are explicitly scoped experimental product changes; actual behavior, defaults and verification limitations are recorded."
+}
+```

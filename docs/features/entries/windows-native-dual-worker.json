@@ -1,0 +1,59 @@
+{
+  "schema_version": 1,
+  "id": "windows-native-dual-worker",
+  "name": "Windows native independent RX/TX workers (H3302)",
+  "summary": "Default independent RX owner and TX Middle state-machine/source owner when at least two logical CPUs are available; Windows Normal and Game, original shared-worker fallback and no forced affinity.",
+  "owner": "M0",
+  "stage": "experimental",
+  "development_branch": "experiment/m0-h3302-dualcore-pair-retrans",
+  "available_on": [
+    "experiment/m0-win-android-integration-h3085",
+    "experiment/m0-h3302-dualcore-pair-retrans"
+  ],
+  "defaults": {
+    "WBD_H3302_WIN_DUAL_WORKER": "unset: 2 workers when >=2 available logical CPU, 1 worker for single logical CPU or failed reversible spawn; explicit 0 keeps old W1Q"
+  },
+  "usage": {
+    "cli": "Native client uses default worker selection; WBD_H3302_WIN_DUAL_WORKER=0 diagnostic rollback.",
+    "config": "No new product config key.",
+    "gui": "No new control; original GUI/packaged driver interfaces remain."
+  },
+  "code_refs": [
+    "crates/wbd-engine/src/v4_windows_native_runtime.rs",
+    "crates/wbd-engine/src/v4_windows_game_native_runtime.rs",
+    "r0/go_overlay/internal/realityfront/bridge_v4_windows_native_io.go",
+    "r0/go_overlay/internal/realityfront/bridge_v4_windows_game_native_io.go"
+  ],
+  "doc_refs": [
+    "docs/devlog/M0/H3302-DUAL-WORKER-PAIR-RETRANS-DECISION.md",
+    "docs/devlog/M0/H3302-WINDOWS-DUAL-WORKER-ACTUAL.md"
+  ],
+  "limitations": [
+    "WSL hosted AMD runner had 2 virtual cores / 4 logical CPUs; actual distinct workers and CPU were witnessed, not simultaneous independent physical-core occupancy.",
+    "Windows Normal throughput was near flat and Game4 single-direction decreased ~4–5%; Normal UP some UDP/retry/CPU degradation. Not a universal performance promotion.",
+    "Physical Windows production host and every cipher/FEC grade/lifecycle permutation NOT_RUN. Linux/Android already independent RX/TX threads and require no new affinity setting."
+  ],
+  "verification": [
+    {
+      "platform": "Windows x64",
+      "scope": "4 real same-runner independent direction pairs Normal Fixed6 and Game4 Fixed6, 8 arms, 16 TCP exact, real worker TIDs/CPU/Stop",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "6e1903b56f54b501f3bf1eff98864f7293191fd0",
+      "evidence": "docs/devlog/M0/H3302-WINDOWS-DUAL-WORKER-ACTUAL.md"
+    },
+    {
+      "platform": "Windows x64",
+      "scope": "production native binaries and new worker/PairTx Stop tests, ABI assembly, GUI self-test on final diagnostic-only source",
+      "status": "BUILD_PASS",
+      "source_sha": "5c5b0752ba4af3c32759fcf94d1b94d57da01bee",
+      "evidence": "https://github.com/lly8666/wbd-next/actions/runs/52091398902"
+    },
+    {
+      "platform": "Windows physical",
+      "scope": "independent physical NIC/real user machine and all cipher/FEC grade combinations",
+      "status": "NOT_RUN",
+      "source_sha": null,
+      "evidence": "docs/devlog/M0/H3302-DUAL-WORKER-PAIR-RETRANS-DECISION.md"
+    }
+  ]
+}

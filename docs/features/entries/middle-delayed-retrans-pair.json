@@ -1,0 +1,119 @@
+{
+  "schema_version": 1,
+  "id": "middle-delayed-retrans-pair",
+  "name": "Optional paired delayed Middle TCP data retry (H3302)",
+  "summary": "One logical data retransmission identity shared by immediate original and 20ms backup; normally authenticated with independent outer PN/FEC and dedup at real successful Middle mailbox entry. Existing delayed FIFO and default OFF sender.",
+  "owner": "M0",
+  "stage": "experimental",
+  "development_branch": "experiment/m0-h3302-dualcore-pair-retrans",
+  "available_on": [
+    "experiment/m0-win-android-integration-h3085",
+    "experiment/m0-h3302-dualcore-pair-retrans"
+  ],
+  "defaults": {
+    "WBD_H3299_DELAYED_MIDDLE_RETRANS": "unset OFF; 0 observe/no extra; 1 revised paired delayed copy; receiver recognizes valid private markers regardless of local sender selector"
+  },
+  "usage": {
+    "cli": "Native env WBD_H3299_DELAYED_MIDDLE_RETRANS=1 on sending endpoint; receiver supporting new marker suppresses only accepted logical pair.",
+    "config": "No new config schema, no fixed 10% extra budget.",
+    "gui": "No new GUI toggle; experimental environment selector only."
+  },
+  "code_refs": [
+    "crates/wbd-engine/src/v4_rust_tcp/delayed_retrans.rs",
+    "crates/wbd-engine/src/v4_rust_tcp/ipv4.rs",
+    "crates/wbd-engine/src/v4_rust_tcp/private_peer.rs",
+    "crates/wbd-engine/src/v4_embedded_go.rs",
+    "crates/wbd-engine/src/v4_game_public_kernel.rs",
+    "crates/wbd-engine/src/v4_windows_rust_tcp.rs"
+  ],
+  "doc_refs": [
+    "docs/devlog/M0/H3302-DUAL-WORKER-PAIR-RETRANS-DECISION.md",
+    "docs/devlog/M0/H3302-LINUX-NORMAL-SINGLE-DIRECTION-RESULT.md",
+    "docs/devlog/M0/H3302-LINUX-GAME-SINGLE-DIRECTION-RESULT.md",
+    "docs/devlog/M0/H3302-LEGACY-PEER-ACTUAL-RESULT.md",
+    "docs/devlog/M0/H3302-WINDOWS-DUAL-WORKER-ACTUAL.md",
+    "docs/devlog/M0/H3302-WINDOWS-PAIR-RETRANS-ACTUAL.md",
+    "docs/devlog/M0/H3302-WINDOWS-GAME4-UP-FINAL.md",
+    "docs/devlog/M0/H3302-ANDROID-CORRECTED-DOWN-RESULT.md",
+    "docs/devlog/M0/H3302-ANDROID-ORIGINAL-BRIDGE-RESULT.md"
+  ],
+  "limitations": [
+    "Sender default disabled: Off Linux throughput increased in sampled pairs but with some short-flow/UDP tradeoffs; high FEC/Game/Android/Windows performance not consistently improved.",
+    "Existing 512 packet/1MiB delay FIFO can discard only extra; TTL2s/32768 accepted-pair entries; capacity/expiry fail open; actual send proof required, no per ordinary packet table lock/fingerprint/allocation.",
+    "Old peer accepts ordinary TCP and may retain ordinary duplicate ACK/DSACK; it does not run new dedup.",
+    "Windows Game4 UP qualified matched comparison NOT formed; Fixed UP actual negative but sender receipt omission in original artifacts; Android stock emulator not physical phone and original bridge DOWN external limitation corrected separately.",
+    "Outer authenticated transport, record MTU, FEC, independent logical retries and private raw validation remain; no blanket performance promotion."
+  ],
+  "verification": [
+    {
+      "platform": "Linux x64/ARM64",
+      "scope": "Normal Off/Fixed6/Auto actual separate max UP/DOWN plus ARM single core, 28 actual arms, distinct cores only where qualified",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "be597b4383564d63e7b1d5e967deba1b9b9968e7",
+      "evidence": "docs/devlog/M0/H3302-LINUX-NORMAL-SINGLE-DIRECTION-RESULT.md"
+    },
+    {
+      "platform": "Linux x64/ARM64",
+      "scope": "Game2/4 Off/Fixed6 24 actual separate arms; saved independent raw reconstruction; original two erroneous Normal-only fixture gates retained",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "6e1903b56f54b501f3bf1eff98864f7293191fd0",
+      "evidence": "docs/devlog/M0/H3302-LINUX-GAME-SINGLE-DIRECTION-RESULT.md"
+    },
+    {
+      "platform": "Linux ARM64 legacy peer",
+      "scope": "New marked UP to old real peer with actual 537 copies and exact TCP/Stop",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "6e1903b56f54b501f3bf1eff98864f7293191fd0",
+      "evidence": "docs/devlog/M0/H3302-LEGACY-PEER-ACTUAL-RESULT.md"
+    },
+    {
+      "platform": "Android API36 emulator",
+      "scope": "Original actual UP on Normal/Game2 Fixed6, exact business; external origin-limited Down not performance qualification",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "6e1903b56f54b501f3bf1eff98864f7293191fd0",
+      "evidence": "docs/devlog/M0/H3302-ANDROID-ORIGINAL-BRIDGE-RESULT.md"
+    },
+    {
+      "platform": "Android API36 emulator",
+      "scope": "Corrected outer-only GE20 isolated Down Normal/Game2 Fixed6 four arms, exact real business and pair",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "6e1903b56f54b501f3bf1eff98864f7293191fd0",
+      "evidence": "docs/devlog/M0/H3302-ANDROID-CORRECTED-DOWN-RESULT.md"
+    },
+    {
+      "platform": "Windows x64",
+      "scope": "Default two workers; genuine complete Normal Fixed6 and Game4 Fixed6 DOWN sender pair receipts and business",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "6e1903b56f54b501f3bf1eff98864f7293191fd0",
+      "evidence": "docs/devlog/M0/H3302-WINDOWS-PAIR-RETRANS-ACTUAL.md"
+    },
+    {
+      "platform": "Windows x64",
+      "scope": "Normal Fixed6 UP original both business arms complete but missing sender telemetry; negative quality tradeoff",
+      "status": "CAPACITY_LIMITED",
+      "source_sha": "6e1903b56f54b501f3bf1eff98864f7293191fd0",
+      "evidence": "docs/devlog/M0/H3302-WINDOWS-PAIR-RETRANS-ACTUAL.md"
+    },
+    {
+      "platform": "Windows x64",
+      "scope": "Game4 Fixed6 UP matched pair not formed due wrapper/telemetry and separate offer cadence limitation; do not compare separate runners",
+      "status": "NOT_RUN",
+      "source_sha": "5c5b0752ba4af3c32759fcf94d1b94d57da01bee",
+      "evidence": "docs/devlog/M0/H3302-WINDOWS-GAME4-UP-FINAL.md"
+    },
+    {
+      "platform": "Windows x64",
+      "scope": "final diagnostic-only release and shared tagged/actual mailbox/private worker unit validation",
+      "status": "BUILD_PASS",
+      "source_sha": "5c5b0752ba4af3c32759fcf94d1b94d57da01bee",
+      "evidence": "https://github.com/lly8666/wbd-next/actions/runs/52091398902"
+    },
+    {
+      "platform": "Android physical / Windows physical",
+      "scope": "physical device and all possible FEC/MTU configs",
+      "status": "NOT_RUN",
+      "source_sha": null,
+      "evidence": "docs/devlog/M0/H3302-DUAL-WORKER-PAIR-RETRANS-DECISION.md"
+    }
+  ]
+}
