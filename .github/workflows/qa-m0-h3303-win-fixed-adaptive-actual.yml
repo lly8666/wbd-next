@@ -1,3 +1,4 @@
+# H3303 fixture-only regex correction; same immutable released product and paired matrix.
 name: H3303 Windows Fixed6 adaptive actual
 on:
   push:
