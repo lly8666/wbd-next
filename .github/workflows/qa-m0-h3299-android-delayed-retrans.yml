@@ -1,0 +1,140 @@
+name: H3261 harness H3299 Android delayed Middle retrans weak link
+on:
+  push:
+    branches: [experiment/m0-h3299-delayed-middle-retrans]
+    paths: [.github/workflows/qa-m0-h3299-android-delayed-retrans.yml]
+permissions:
+  contents: read
+  actions: read
+env:
+  PRODUCT_SOURCE: a854de6547c311d3a0f3aabc355973eb901605a0
+  NATIVE_RUN: '52052142823'
+jobs:
+  android-functional:
+    if: contains(github.event.head_commit.message, '[h3299-android-retrans]')
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {label: normal-off-up, ge: '5', profiles: 'normal4', plan: 'normal4:up:copy0,normal4:up:copy1'}
+          - {label: game2-fixed-up, ge: '20', profiles: 'game2-fixed4', plan: 'game2-fixed4:up:copy0,game2-fixed4:up:copy1'}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      WBD_H3147_FEC_VERIFY: '1'
+      WBD_H3261_ANDROID_QUAL: '1'
+      H3261_EXPECTED_REF: refs/heads/experiment/m0-h3299-delayed-middle-retrans
+      H3261_EXPECTED_WORKFLOW: H3261 harness H3299 Android delayed Middle retrans weak link
+      H3299_GE: '${{ matrix.ge }}'
+      H3261_PLAN: '${{ matrix.plan }}'
+      H3287_PROFILES: '${{ matrix.profiles }}'
+      H3261_EXPECT_ECHO_CLIENT: '1'
+      H3261_EXPECT_ECHO_SERVER: '1'
+      H3261_EXPECT_GAME_RESERVE_CLIENT: '0'
+      H3261_EXPECT_GAME_RESERVE_SERVER: '0'
+      H3261_ANDROID_ARTIFACT: h3299-cross-android-x64
+      H3261_LINUX_ARTIFACT: h3299-cross-linux-x64-peer
+      WBD_H3216_FEC_SETTLE_SECONDS: '35'
+      
+      WBD_ANDROID_OWNER_PKG: org.wbdnext.rootclient.h3125rxaux
+      WBD_ANDROID_FIXTURE_FOREGROUND: '1'
+      WBD_ANDROID_MODE_CASE: normal-switch-drained
+      WBD_ANDROID_REQUIRE_BUDGET_TRANSITION: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {ref: '${{ env.PRODUCT_SOURCE }}', fetch-depth: 32, persist-credentials: false}
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {ref: '${{ github.sha }}', path: qualification-harness, persist-credentials: false}
+      - name: Only fixture overlays
+        run: |
+          set -euo pipefail
+          cp qualification-harness/tools/h3299_android_retrans_summary.py "$RUNNER_TEMP/h3289_qos_summary.py"
+          cp qualification-harness/tools/h3299_android_mixed.py tools/h3246_android_mixed.py
+          cp qualification-harness/tools/H3299Mixed.java tools/H3246Mixed.java
+          cp qualification-harness/tools/h3299_android_network_refresh.py tools/h3289_android_network_refresh.py
+          python3 - <<'PY'
+          from pathlib import Path
+          def change(p,old,new,n=1):
+              s=p.read_text()
+              assert s.count(old)==n,(p,old,s.count(old))
+              p.write_text(s.replace(old,new,1))
+          p=Path("tools/m0_android_root_fixture.py")
+          old='assert opts.business and all(p in ("normal4","normal-fixed4","normal-auto4","game4-off4") for p in opts.business)'
+          change(p,old,old.replace('"game4-off4"','"game4-off4","game2-off4","game2-fixed4","game4-fixed4"'),2)
+          change(p,'arm in ("default","echo0","raw0")','arm in ("copy0","copy1")')
+          change(p,"    adb(\"root\")\n    try:\n        wait_for_owned_adbd(\"0\",before)","    # ADB may report a closed transport while the verified emulator's\n    # stock adbd is actually restarting. Require the real intended UID,\n    # and retry only this explicit transient before any product starts.\n    for attempt in range(2):\n        try:\n            adb(\"root\")\n            break\n        except RuntimeError as exc:\n            if \"unable to connect for root: closed\" not in str(exc):\n                raise\n            try:\n                wait_for_owned_adbd(\"0\",before)\n                break\n            except TimeoutError:\n                if attempt==1:\n                    raise\n                wait_for_owned_adbd(\"2000\",before)\n    try:\n        wait_for_owned_adbd(\"0\",before)")
+          change(p,'                                record["direct_cli_business"][tag]=qualified_service(\n                                    case,linux,android/"wbd-v4-client",android/"libwbd_engine.so",\n                                    device,profile,record["ordinary_app_network"],',
+                 '                                from h3289_android_network_refresh import refresh_network\n                                current_net=refresh_network(case,record["ordinary_app_network"],device,opts.medium)\n                                record["direct_cli_business"][tag]=qualified_service(\n                                    case,linux,android/"wbd-v4-client",android/"libwbd_engine.so",\n                                    device,profile,current_net,')
+          p=Path("tools/m0_android_root_business.py")
+          change(p,'            fec="fixed1"','            fec="fixed6"')
+          change(p,'    qos=["--client-priority","high","--packet-scheduler","small-strict"] if profile=="normal6" else []',
+                 '    qos=["--client-priority","high","--packet-scheduler","flow-fair"] if h3261_scope() else (["--client-priority","high","--packet-scheduler","small-strict"] if profile=="normal6" else [])')
+          change(p,'                assert arm in ("default","echo0","raw0")',
+                 '                assert arm in ("copy0","copy1")\n                optimization.extend(["WBD_H3299_DELAYED_MIDDLE_RETRANS=0","WBD_M0_RX_PACKET_STATS=1"]);client_optimization.extend(["WBD_H3299_DELAYED_MIDDLE_RETRANS="+arm[-1],"WBD_M0_RX_PACKET_STATS=1"])')
+          change(p,'selected_keys=("WBD_H3247_ECHO_READY",','selected_keys=("WBD_H3299_DELAYED_MIDDLE_RETRANS","WBD_M0_RX_PACKET_STATS","WBD_H3288_SPARSE_ISOLATION","WBD_H3288_BULK_PRESSURE","WBD_H3247_ECHO_READY",')
+          change(p,'expected=({"WBD_H3247_ECHO_READY":"0"} if arm=="echo0" else {"WBD_H3257_OFF_PARTIAL_REOBSERVE":"0"} if arm=="raw0" else {})',
+                 'expected={"WBD_H3299_DELAYED_MIDDLE_RETRANS":arm[-1],"WBD_M0_RX_PACKET_STATS":"1"}')
+          change(p,'assert server_selected==({"WBD_H3247_ECHO_READY":"0"} if arm=="echo0" else {}),(arm,server_selected)',
+                 'server_expected=dict(expected,WBD_H3299_DELAYED_MIDDLE_RETRANS="0")\n                assert server_selected==server_expected,(arm,server_selected)\n                from h3246_android_mixed import exact_server_pid\n                server_pid=exact_server_pid(server.pid)\n                rawenv=subprocess.check_output(["sudo","-n","cat",f"/proc/{server_pid}/environ"])\n                actual_server={k:v for k,v in (x.decode().split("=",1) for x in rawenv.split(b"\\0") if b"=" in x) if k in selected_keys}\n                assert actual_server==server_expected,(arm,actual_server)')
+          change(p,'client=observed,server_launch=server_selected,keys=list(selected_keys)', 'client=observed,server_launch=server_selected,server_pid=server_pid,server_actual=actual_server,keys=list(selected_keys)')
+          change(p,"            if qos:\n                assert \"WBD_CLIENT_QOS_APPLIED server=false priority=2 small=true carrier=normal\" in cls\n                assert \"WBD_CLIENT_QOS_APPLIED server=true priority=2 small=true carrier=normal\" in sls","            if h3261_scope():\n                strict=False\n                small=str(strict).lower()\n                carrier=mode if game else \"normal\"\n                assert f\"WBD_CLIENT_QOS_APPLIED server=false priority=2 small={small} carrier={carrier}\" in cls\n                assert f\"WBD_CLIENT_QOS_APPLIED server=true priority=2 small={small} carrier={carrier}\" in sls\n                if not game: assert re.search(r\"V4_PUBLIC_CLIENT_QOS_AUTHENTICATED role=server[^\\n]+priority=2 scheduler=0\\b\",sls)\n            elif qos:\n                assert \"WBD_CLIENT_QOS_APPLIED server=false priority=2 small=true carrier=normal\" in cls\n                assert \"WBD_CLIENT_QOS_APPLIED server=true priority=2 small=true carrier=normal\" in sls")
+          PY
+          rm -rf qualification-harness
+          git status --porcelain
+          python3 -m py_compile tools/h3246_android_mixed.py tools/m0_android_root_fixture.py
+          echo "WBD_ANDROID_ARTIFACT_SOURCE=$PRODUCT_SOURCE" >>"$GITHUB_ENV"
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
+        with: {distribution: temurin, java-version: '17'}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: '${{ env.H3261_ANDROID_ARTIFACT }}', path: android-root-native, run-id: '${{ env.NATIVE_RUN }}', github-token: '${{ github.token }}'}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: '${{ env.H3261_LINUX_ARTIFACT }}', path: android-root-peer, run-id: '${{ env.NATIVE_RUN }}', github-token: '${{ github.token }}'}
+      - name: Stock Android 16 and immutable signed native bytes
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:?}"
+          "$sdk/cmdline-tools/latest/bin/sdkmanager" --install 'platform-tools' 'emulator' 'platforms;android-35' 'build-tools;35.0.0' 'system-images;android-36;default;x86_64'
+          echo "$sdk/platform-tools" >> "$GITHUB_PATH"
+          test -c /dev/kvm
+          test -c /dev/net/tun
+          if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm; fi
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq iproute2 iptables iputils-ping openssl nftables libpulse0 dnsmasq-base
+          mkdir linux-peer
+          tar -xf android-root-peer/linux-bundle.tar -C linux-peer
+          (cd linux-peer && sha256sum -c SHA256SUMS)
+          (cd android-root-native && sha256sum -c SHA256SUMS)
+          mkdir -p result
+          git ls-tree HEAD -- android/root-app crates r0 Cargo.toml Cargo.lock tools/m0_android_root_native_build.sh tools/m0_plan029_linux_dual_native_build.sh > result/product-inputs-current.log
+          git ls-tree "$WBD_ANDROID_ARTIFACT_SOURCE" -- android/root-app crates r0 Cargo.toml Cargo.lock tools/m0_android_root_native_build.sh tools/m0_plan029_linux_dual_native_build.sh > result/product-inputs-replayed.log
+          cmp result/product-inputs-{current,replayed}.log
+          jq -e --arg s "$WBD_ANDROID_ARTIFACT_SOURCE" '.source_sha==$s and .production_release==true and .test_probe_exports==false and .rust_features==["m0_v4_embedded_go","fec2_product_record","native_fec_acceleration"]' linux-peer/manifest.json
+          jq -e --arg s "$WBD_ANDROID_ARTIFACT_SOURCE" '.source_sha==$s and .go_arch=="amd64" and .production_release==true and .test_probe_exports==false and .rust_features==["m0_v4_embedded_go","fec2_product_record","native_fec_acceleration"]' android-root-native/manifest.json
+      - name: Stock Android actual weak GE5 or GE20 400ms uplink
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: |
+          set -euo pipefail
+          python3 -m py_compile tools/h3246_android_mixed.py tools/m0_android_root_business.py tools/m0_android_root_fixture.py
+          # Direct ordinary-app sockets. No physical rate shaping, and no
+          # experimental native wire budget, GSO, or relay fast-path override.
+          rc=0
+          args=()
+          IFS=, read -ra profiles <<< "$H3287_PROFILES"
+          for profile in "${profiles[@]}"; do args+=(--business "$profile"); done
+          env -u WBD_H3299_DELAYED_MIDDLE_RETRANS -u WBD_H3289_GAME_RX_BATCH -u WBD_M0_RX_PACKET_STATS -u WBD_H3288_SPARSE_ISOLATION -u WBD_H3288_BULK_PRESSURE -u WBD_H3257_OFF_PARTIAL_REOBSERVE -u WBD_H3247_ECHO_READY -u WBD_H3188_ELASTIC_RESERVE -u WBD_M0_ACK_PROBE -u WBD_H3221_SPARSE_UDP_ADMISSION -u WBD_H3227_UPLINK_WIRE_MBIT -u WBD_H3220_UPLINK_WIRE_MBIT \
+            GITHUB_SHA="$PRODUCT_SOURCE" python3 -u tools/m0_android_root_fixture.py "${args[@]}" --medium wifi --classic-wifi --android-api 36 --android-native android-root-native --linux-native linux-peer --out result || rc=1
+          python3 "$RUNNER_TEMP/h3289_qos_summary.py" result || rc=1
+          exit "$rc"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h3299-android-retrans-${{ matrix.label }}
+          path: |
+            result/
+          if-no-files-found: warn
+          retention-days: 14
+
+
+
+# Immutable qualified native artifacts; H3299 weak link uplink pairs.
