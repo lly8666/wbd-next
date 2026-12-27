@@ -7,7 +7,7 @@ permissions:
   contents: read
   actions: read
 env:
-  PRODUCT_SOURCE: be597b4383564d63e7b1d5e967deba1b9b9968e7
+  PRODUCT_SOURCE: 6e1903b56f54b501f3bf1eff98864f7293191fd0
   BASELINE_SOURCE: cdf42e1aa58e758cbf3ac7007d157d0a46c06e95
 jobs:
   linux-peer:
@@ -92,7 +92,7 @@ jobs:
           cargo +1.85.1 test --locked -p wbd-engine --lib --features m0_v4_embedded_go,fec2_product_record v4_ingress_fair::mailbox::tests | tee h3299-mailbox.log
           grep -Eq 'test result: ok\. ([3-9][0-9]|[1-9][0-9][0-9]+) passed; 0 failed' h3299-mailbox.log
           cargo +1.85.1 test --locked -p wbd-engine --lib --features m0_v4_embedded_go,fec2_product_record h3302_ | tee h3302-unit.log
-          for test in h3302_pair_wire_exact_length_legacy_valid_and_restored h3302_pair_admission_rejection_reverse_arrival_and_independent_retry h3302_pair_mismatch_invalid_and_id_exhaustion_fail_open h3302_pair_table_bounded_expiry_and_fail_open h3302_pair_delayed_queue_keeps_marked_bytes_and_rejects_unmarked h3302_pair_lane_prelock_time_cannot_disorder_expiry h3302_pair_checksum_negative_zero_edges_restore_exactly h3302_middle_pair_real_mailbox_rejection_then_race h3302_private_peer_pair_guard_uses_exact_existing_policy; do
+          for test in h3302_pair_wire_exact_length_legacy_valid_and_restored h3302_pair_admission_rejection_reverse_arrival_and_independent_retry h3302_pair_mismatch_invalid_and_id_exhaustion_fail_open h3302_pair_table_bounded_expiry_and_fail_open h3302_pair_delayed_queue_keeps_marked_bytes_and_rejects_unmarked h3302_pair_lane_prelock_time_cannot_disorder_expiry h3302_pair_checksum_negative_zero_edges_restore_exactly h3302_middle_pair_real_mailbox_rejection_then_race h3302_private_peer_pair_guard_uses_exact_existing_policy h3302_pair_private_exclusion_is_cheap_and_conservative; do
             grep -E "test .*::${test} \.\.\. ok" h3302-unit.log
           done
           grep -Eq 'test result: ok\. ([1-9][0-9]*) passed; 0 failed' h3302-unit.log
