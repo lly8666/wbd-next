@@ -5,6 +5,8 @@ mod ipv4;
 mod flow;
 #[cfg(any(target_os="linux",target_os="android"))]
 pub(crate) mod native_attempt_fence;
+#[cfg(any(target_os="linux",target_os="android"))]
+pub(crate) mod delayed_retrans;
 #[cfg(all(target_os="linux",feature="m0_v4_probe"))]
 pub(crate) mod head_trace;
 pub(crate) mod client_owner;
@@ -95,12 +97,14 @@ pub(crate) fn m0_trace_seq(seq:u32)->bool{
 pub(crate) struct Segments {
     pub(crate) packets: Vec<Vec<u8>>,
     pub(crate) ecn: Vec<IpEcn>,
+    pub(crate) retrans: Vec<usize>,
 }
 
 impl Segments {
-    fn from_conn(conn: &Conn, packets: Vec<Vec<u8>>) -> Self {
+    fn from_conn(conn: &mut Conn, packets: Vec<Vec<u8>>) -> Self {
         let ecn = conn.ecn_marks(&packets);
-        Self { packets, ecn }
+        let retrans = conn.take_retrans_marks(&packets);
+        Self { packets, ecn, retrans }
     }
 }
 

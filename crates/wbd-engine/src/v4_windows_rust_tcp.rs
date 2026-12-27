@@ -407,7 +407,7 @@ impl NormalTcp{
         }
         let d=self.direct.as_mut().unwrap();
         match d.local(ip){
-            Ok(local)=>self.output(ClientOutput{local,tunnel:Vec::new()}),
+            Ok(local)=>self.output(ClientOutput{local,tunnel:Vec::new(),..Default::default()}),
             Err(_)=>self.parse_errors+=1,
         }
         Ok(())
@@ -498,7 +498,7 @@ impl NormalTcp{
             if let Some(d)=self.direct.as_mut(){
                 let (local,ready)=d.service(Instant::now()).map_err(|_|BAD_STAGE)?;
                 progressed|=ready||!local.is_empty();
-                self.output(ClientOutput{local,tunnel:Vec::new()});
+                self.output(ClientOutput{local,tunnel:Vec::new(),..Default::default()});
             }
         }
         progressed|=self.flush_local(send,wake)?;

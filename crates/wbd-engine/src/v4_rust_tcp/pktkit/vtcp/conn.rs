@@ -478,6 +478,9 @@ pub struct ConnConfig {
     pub(crate) native_owner_turn: bool,
     /// One integrated Middle BBR1 recovery policy; OFF is the original TCP control.
     pub(crate) middle_recovery: bool,
+    /// H3299 local-only precise Middle DATA retry marks, enabled at cold construction.
+    pub(crate) middle_retrans_marks: bool,
+    pub(crate) middle_retrans_log: bool,
     /// Lab comparison: keep the RFC 8985 reordering window instead of its zero shortcut.
     pub(crate) rack_keep_reo_window: bool,
     /// Opt-in M0 behavior-alignment profile; not a claim of Linux equivalence.
@@ -597,6 +600,8 @@ impl Default for ConnConfig {
             bbr_initial_pacing_rate:None,
             native_owner_turn: false,
             middle_recovery: false,
+            middle_retrans_marks: false,
+            middle_retrans_log: false,
             rack_keep_reo_window: false,
             linux_parity: false,
             ecn: EcnMode::default(),
@@ -962,6 +967,8 @@ pub struct Conn {
     /// those of the segments last drained (see `ecn_marks`).
     outgoing_ecn: Vec<IpEcn>,
     last_marks: Vec<IpEcn>,
+    outgoing_retrans: Vec<usize>,
+    last_retrans: Vec<usize>,
 
     /// TCP Fast Open (RFC 7413).
     tfo: FastOpen,
@@ -1168,6 +1175,8 @@ impl Conn {
             outgoing: Vec::new(),
             outgoing_ecn: Vec::new(),
             last_marks: Vec::new(),
+            outgoing_retrans: Vec::new(),
+            last_retrans: Vec::new(),
             tfo: FastOpen::default(),
             ecn: Ecn::default(),
             rx_ecn: IpEcn::NOT_ECT,
@@ -1738,6 +1747,7 @@ impl Conn {
     /// Drain any queued outgoing segments.
     pub fn take_outgoing(&mut self) -> Vec<Vec<u8>> {
         self.last_marks = std::mem::take(&mut self.outgoing_ecn);
+        self.last_retrans = std::mem::take(&mut self.outgoing_retrans);
         std::mem::take(&mut self.outgoing)
     }
 
@@ -1752,6 +1762,14 @@ impl Conn {
         } else {
             vec![IpEcn::NOT_ECT; segs.len()]
         }
+    }
+
+    /// Exact sparse indices from the immediately preceding drain. No sequence
+    /// inference or allocation for ordinary first-send/control-only batches.
+    pub(crate) fn take_retrans_marks(&mut self,segs:&[Vec<u8>])->Vec<usize>{
+        let marks=std::mem::take(&mut self.last_retrans);
+        debug_assert!(marks.iter().all(|&i|i<self.last_marks.len()));
+        if self.last_marks.len()==segs.len(){marks}else{Vec::new()}
     }
 
     // --- Active / passive open --------------------------------------------
@@ -5042,6 +5060,11 @@ impl Conn {
         self.add_options(&mut seg);
         self.prepare_seg(&mut seg,!fin);
         let payload=if fin{&[][..]}else{self.send_buf.as_ref().unwrap().data_at(seq,payload_len)};
+        // The sole DATA retry generation point. A zero window makes even
+        // an RTO resend a probe; never mark probe/control or first-send DATA.
+        if self.cfg.middle_retrans_marks && !fin && self.snd_wnd!=0 {
+            self.outgoing_retrans.push(self.outgoing.len());
+        }
         self.outgoing.push(seg.marshal_payload(payload));
         let tsval = self.ts_now();
         #[cfg(all(target_os="linux",feature="m0_v4_probe"))]
@@ -5682,9 +5705,11 @@ impl Conn {
         // still reading, and the peer was free to take its time.
         if self.fin_wait2_deadline().is_some_and(|d| now >= d) {
             let rst = self.abort();
+            let base=self.outgoing.len();
             self.outgoing.extend(rst);
             let marks = std::mem::take(&mut self.last_marks);
             self.outgoing_ecn.extend(marks);
+            self.outgoing_retrans.extend(std::mem::take(&mut self.last_retrans).into_iter().map(|i|base+i));
         }
         // Keepalive.
         if self.keepalive_deadline.is_some_and(|d| now >= d)
@@ -6632,6 +6657,10 @@ fn wall_clock() -> Instant {
 
 impl Drop for Conn {
     fn drop(&mut self) {
+        if self.cfg.middle_retrans_log {
+            eprintln!("H3299_MIDDLE_TCP_STOP src={} dst={} state={:?} bytes_sent={} bytes_retrans={} total_retrans={} timeouts={} recoveries={} dsack_dups={} undos={} region_waves={}",
+                self.cfg.local_port,self.cfg.remote_port,self.state,self.stats.bytes_sent,self.stats.bytes_retrans,self.stats.total_retrans,self.stats.timeouts,self.stats.recoveries,self.stats.dsack_dups,self.stats.undos,self.recovery_region_counts[0]);
+        }
         self.release_budget(self.grown);
     }
 }
@@ -6741,6 +6770,99 @@ mod tests {
         // Server processes the ACK, becomes ESTABLISHED.
         let _ = server.handle_segment(&ack);
         assert_eq!(server.state(), State::Established);
+    }
+
+    #[test]
+    fn h3299_middle_retry_rto_marks_once_and_no_control_or_probe(){
+        let (mut c,mut peer)=established(41076);
+        c.cfg.middle_retrans_marks=true;
+        let (_,first)=c.write(b"only once in generation accounting");
+        assert_eq!(first.len(),1);
+        assert!(c.take_retrans_marks(&first).is_empty());
+        let before=c.stats.total_retrans;
+        let before_bytes=c.stats.bytes_retrans;
+        let retry=fire_rto(&mut c);
+        assert_eq!(retry.len(),1);
+        assert_eq!(parse(&first[0]).seq,parse(&retry[0]).seq);
+        assert_eq!(c.take_retrans_marks(&retry),vec![0]);
+        assert!(c.take_retrans_marks(&retry).is_empty());
+        assert_eq!(c.stats.total_retrans,before+1);
+        assert_eq!(c.stats.bytes_retrans,before_bytes+parse(&retry[0]).payload.len() as u64);
+        let acks=deliver(&mut peer,&retry);
+        deliver(&mut c,&acks);
+        let mut acks=delack_expired(&mut peer);
+        deliver(&mut c,&acks);
+        acks.clear();
+        let fin=c.close();
+        assert!(c.take_retrans_marks(&fin).is_empty());
+        let retry=fire_rto(&mut c);
+        assert!(retry.iter().all(|p|parse(p).has_flag(flags::FIN)));
+        assert!(c.take_retrans_marks(&retry).is_empty());
+
+        let (mut c,_)=established(41077);
+        c.cfg.middle_retrans_marks=true;
+        let (_,first)=c.write(b"window probe");
+        assert!(c.take_retrans_marks(&first).is_empty());
+        c.snd_wnd=0;
+        let retry=fire_rto(&mut c);
+        assert!(!retry.is_empty());
+        assert!(c.take_retrans_marks(&retry).is_empty());
+    }
+
+    #[test]
+    fn h3299_middle_retry_rack_timer_marks_before_rto(){
+        let rtt=Duration::from_millis(100);
+        let (mut c,mut peer)=rtt_pair(big,41080,rtt);
+        c.cfg.middle_retrans_marks=true;
+        let (_,first)=c.write(&[8;10_000]);
+        assert!(c.take_retrans_marks(&first).is_empty());
+        advance(rtt/2);
+        let dups=deliver(&mut peer,&first[1..3]);
+        advance(rtt/2);
+        assert!(deliver(&mut c,&dups).is_empty());
+        let due=c.reo_deadline.expect("reordering timer");
+        advance(due.saturating_duration_since(test_now())+Duration::from_millis(1));
+        let before=c.stats.total_retrans;
+        let out=c.tick();
+        let marks=c.take_retrans_marks(&out);
+        assert!(!marks.is_empty());
+        assert_eq!(parse(&out[marks[0]]).seq,parse(&first[0]).seq);
+        assert_eq!(marks.len() as u64,u64::from(c.stats.total_retrans-before));
+        assert_eq!(c.retries,0);
+        assert!(c.take_retrans_marks(&out).is_empty());
+    }
+
+    #[test]
+    fn h3299_middle_retry_fast_and_sack_marks_exact_indices(){
+        for sack in [false,true]{
+            let conf=|local,remote|{
+                let mut x=cfg(local,remote);
+                x.mss=1000;x.send_buf_size=1<<16;x.recv_buf_size=1<<16;x.enable_sack=sack;
+                x.middle_retrans_marks=true;x
+            };
+            let mut c=Conn::new(conf(41078+u16::from(sack),80));
+            let mut peer=Conn::new(conf(80,41078+u16::from(sack)));
+            drive_handshake(&mut c,&mut peer);
+            let (_,first)=c.write(&[7;10_000]);
+            assert_eq!(first.len(),10);
+            assert!(c.take_retrans_marks(&first).is_empty());
+            let lost=[parse(&first[1]).seq,parse(&first[4]).seq];
+            let arrived:Vec<_>=first.iter().enumerate().filter(|(i,_)|*i!=1&&*i!=4).map(|(_,p)|p.clone()).collect();
+            let acks=deliver(&mut peer,&arrived);
+            let mut marked=Vec::new();
+            let mut count=0;
+            for ack in acks{
+                let pre=c.stats.total_retrans;
+                let out=c.handle_segment(&parse(&ack));
+                let marks=c.take_retrans_marks(&out);
+                assert_eq!(marks.len() as u64,u64::from(c.stats.total_retrans-pre));
+                for i in marks {marked.push(parse(&out[i]).seq);count+=1;}
+                assert!(c.take_retrans_marks(&out).is_empty());
+            }
+            assert!(marked.contains(&lost[0]));
+            if sack{assert!(marked.contains(&lost[1]));}
+            assert_eq!(u64::from(c.stats.total_retrans),count);
+        }
     }
 
     #[test]

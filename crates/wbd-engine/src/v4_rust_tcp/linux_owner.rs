@@ -61,22 +61,33 @@ impl Wake{
     }
 }
 // Linux-native owner output carries a sparse, local-only token at its exact
-// generated tunnel index. The shared portable ClientOutput is unchanged.
+// generated tunnel index. Retrans marks are local to the same output index.
 #[derive(Default)]
 pub(crate) struct OwnerOutput {
     pub(crate) local:Vec<Vec<u8>>, pub(crate) tunnel:Vec<Vec<u8>>,
     pub(crate) tokens:Vec<(usize,AttemptToken)>,
+    pub(crate) retrans:Vec<usize>,
 }
 type ClientOutput=OwnerOutput;
 impl From<FlowOutput> for OwnerOutput{
-    fn from(o:FlowOutput)->Self{Self{local:o.local,tunnel:o.tunnel,tokens:Vec::new()}}
+    fn from(o:FlowOutput)->Self{Self{local:o.local,tunnel:o.tunnel,tokens:Vec::new(),retrans:o.retrans}}
 }
 impl OwnerOutput{
     fn append(&mut self,mut other:Self){
         let base=self.tunnel.len();
         self.tokens.extend(other.tokens.drain(..).map(|(i,t)|(base+i,t)));
+        self.retrans.extend(other.retrans.drain(..).map(|i|base+i));
         self.tunnel.append(&mut other.tunnel);self.local.append(&mut other.local);
     }
+}
+#[cfg(test)]
+#[test]
+fn h3299_owner_output_retry_merge_offsets(){
+    let mut root=OwnerOutput::from(FlowOutput{local:Vec::new(),tunnel:vec![vec![0],vec![1]],retrans:vec![1]});
+    root.append(OwnerOutput{tunnel:vec![vec![2],vec![3],vec![4]],retrans:vec![0,2],..Default::default()});
+    root.append(OwnerOutput{tunnel:vec![vec![5]],..Default::default()});
+    assert_eq!(root.retrans,vec![1,2,4]);
+    assert_eq!(root.tunnel.len(),6);
 }
 struct Entry{flow:ServerFlow,tuple:Tuple,deadline:Option<Instant>,interest:u32,
     identity:Option<FlowIdentity>,next_attempt:u64,pending_attempts:VecDeque<AttemptToken>}
@@ -100,6 +111,9 @@ impl Entry{
                 out.tokens.push((base+i,token));
             }
         }
+        let retrans=self.flow.take_retrans();
+        debug_assert!(retrans.iter().all(|&i|i<packets.len()));
+        out.retrans.extend(retrans.into_iter().map(|i|base+i));
         out.tunnel.extend(packets);Ok(())
     }
 }
