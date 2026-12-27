@@ -75,6 +75,8 @@ const IPPROTO_TCP:c_int=6;
 const POLLIN:i16=1;
 const POLLOUT:i16=4;
 const POLLERR:i16=8;
+const POLLHUP:i16=16;
+const POLLNVAL:i16=32;
 #[repr(C)]
 struct PollFd{fd:c_int,events:i16,revents:i16}
 const IPPROTO_IP:c_int=0;
@@ -1193,6 +1195,273 @@ fn h3285_raw_stall_requires_real_observations_same_high_queue_and_time(){
     s=H3285RawStall::default(); // actual accepted write resets epoch
     assert!(!s.observe(start+Duration::from_secs(8),Some(full)));
 }
+
+// H3305: a bounded RAW *opportunity*, not an exact socket descriptor/CQ
+// reservation. BQL/TSQ-inspired feedback uses only real kernel copy results;
+// RAW has no authoritative per-record completion counter. No buffer growth,
+// new queue, worker, extra syscall on the healthy path, or PN reuse.
+const H3305_RAW_RECHECK:Duration=Duration::from_millis(1);
+const H3305_MAX_SLOTS:u8=32;
+#[derive(Clone,Copy,Debug,Eq,PartialEq)]
+struct H3305RawCreditState{limit:u8,blocked:bool,full:u8}
+#[derive(Clone,Copy,Debug,Eq,PartialEq)]
+enum H3305RawCreditEvent{None,Zero,Partial,Grow,Progress}
+impl H3305RawCreditState{
+    fn healthy()->Self{Self{limit:H3305_MAX_SLOTS,blocked:false,full:0}}
+    fn encode(self)->u64{u64::from(self.limit)|(u64::from(self.blocked)<<8)|(u64::from(self.full)<<16)}
+    fn decode(value:u64)->Option<Self>{
+        let limit=(value&255) as u8;
+        if limit==0{return None}
+        Some(Self{limit,blocked:value&(1<<8)!=0,full:((value>>16)&255) as u8})
+    }
+    fn result(&mut self,attempted:usize,copied:usize,zero_eagain:bool,positive_partial:bool,full_copy:bool)->H3305RawCreditEvent{
+        if attempted==0||copied>attempted{return H3305RawCreditEvent::None}
+        if zero_eagain&&copied==0{
+            self.blocked=true;self.full=0;
+            self.limit=(self.limit/2).clamp(1,4);
+            return H3305RawCreditEvent::Zero
+        }
+        if positive_partial&&copied>0&&copied<attempted{
+            // A positive prefix is proof only of those copies; errno of
+            // the suffix is unknown. Lower the next bounded opportunity,
+            // preserve mandatory same-scope route observation elsewhere.
+            self.limit=(copied.min(usize::from(self.limit)) as u8).max(1);
+            self.blocked=false;self.full=0;
+            return H3305RawCreditEvent::Partial
+        }
+        if full_copy&&copied==attempted{
+            if self.blocked{
+                self.blocked=false;self.full=0;
+                return H3305RawCreditEvent::Progress
+            }
+            // Ramp only on successful *full offered opportunities*.
+            // Small unrelated control packets cannot enlarge a bulk quota.
+            if self.limit<H3305_MAX_SLOTS&&attempted>=usize::from(self.limit){
+                self.full=self.full.saturating_add(1);
+                if self.full>=3{
+                    self.limit=self.limit.saturating_mul(2).min(H3305_MAX_SLOTS);
+                    self.full=0;return H3305RawCreditEvent::Grow
+                }
+            }
+        }
+        H3305RawCreditEvent::None
+    }
+    fn writable(&mut self)->bool{
+        let was=self.blocked;
+        if was{self.blocked=false;self.full=0;}
+        was
+    }
+}
+#[derive(Clone,Copy,Debug)]
+pub struct H3305RawCredit{
+    pub slots:usize,
+    /// In the blocked case, an actual FD to wait for POLLOUT. A throttled
+    /// re-check omits the level-triggered FD to avoid spin until recheck_at.
+    pub readiness_fd:Option<i32>,
+    pub recheck_at:Option<Instant>,
+    /// Actual POLLERR, not writable capacity. One existing pending/due
+    /// record may probe the real M4 error path; never read fresh TUN.
+    pub error_probe:bool,
+}
+#[derive(Clone,Copy,Debug)]
+pub struct H3305RawCreditStats{
+    pub attempted:u64,pub copied:u64,pub partial:u64,pub zero_eagain:u64,
+    pub limited:u64,pub blocked:u64,pub min_grant:u64,pub readiness_checks:u64,
+    pub writable_reopens:u64,pub grows:u64,pub error_probes:u64,pub end_limit:u64,pub blocked_now:bool,
+}
+#[derive(Default)]
+struct H3305RawPollTimes{last:Option<Instant>,error_probe:Option<Instant>}
+struct H3305RawCreditInner{
+    // Zero is disabled. The owner explicitly enables this only for an
+    // eligible RAW FD. All writes are serialized by the original TX lock;
+    // ordinary ready-budget observation is just a relaxed atomic read.
+    state:AtomicU64,
+    poll_at:Mutex<H3305RawPollTimes>,
+    attempted:AtomicU64,copied:AtomicU64,partial:AtomicU64,zero_eagain:AtomicU64,
+    limited:AtomicU64,blocked:AtomicU64,min_grant:AtomicU64,readiness_checks:AtomicU64,
+    writable_reopens:AtomicU64,grows:AtomicU64,error_probes:AtomicU64,
+}
+impl Default for H3305RawCreditInner{
+    fn default()->Self{
+        Self{state:AtomicU64::new(0),poll_at:Mutex::new(H3305RawPollTimes::default()),attempted:AtomicU64::new(0),
+            copied:AtomicU64::new(0),partial:AtomicU64::new(0),zero_eagain:AtomicU64::new(0),
+            limited:AtomicU64::new(0),blocked:AtomicU64::new(0),min_grant:AtomicU64::new(32),
+            readiness_checks:AtomicU64::new(0),writable_reopens:AtomicU64::new(0),grows:AtomicU64::new(0),error_probes:AtomicU64::new(0)}
+    }
+}
+impl H3305RawCreditInner{
+    fn state(&self)->Option<H3305RawCreditState>{H3305RawCreditState::decode(self.state.load(Ordering::Relaxed))}
+    fn store(&self,s:H3305RawCreditState){self.state.store(s.encode(),Ordering::Relaxed);}
+    fn result(&self,attempted:usize,copied:usize,zero:bool,partial:bool,full:bool){
+        let Some(mut s)=self.state()else{return};
+        if attempted==0||copied>attempted{return}
+        self.attempted.fetch_add(attempted as u64,Ordering::Relaxed);
+        self.copied.fetch_add(copied as u64,Ordering::Relaxed);
+        let old=s;
+        match s.result(attempted,copied,zero,partial,full){
+            H3305RawCreditEvent::Zero=>{self.zero_eagain.fetch_add(1,Ordering::Relaxed);},
+            H3305RawCreditEvent::Partial=>{self.partial.fetch_add(1,Ordering::Relaxed);},
+            H3305RawCreditEvent::Grow=>{self.grows.fetch_add(1,Ordering::Relaxed);},
+            H3305RawCreditEvent::Progress=>{self.writable_reopens.fetch_add(1,Ordering::Relaxed);},
+            H3305RawCreditEvent::None=>{},
+        }
+        if s!=old{self.store(s);}
+    }
+    fn batch_result(&self,attempted:usize,result:&KernelSendReport){
+        if attempted==0||matches!(result.signal,KernelSendSignal::PreflightRejected|KernelSendSignal::Stopping){return}
+        let copied=result.outcome.accepted_prefix;
+        let definite=result.outcome.uncertain_index.is_none();
+        self.result(attempted,copied,
+            definite&&copied==0&&result.signal==KernelSendSignal::Backpressure,
+            definite&&copied>0&&copied<attempted&&matches!(result.signal,
+                KernelSendSignal::PartialErrnoUnavailable|KernelSendSignal::Backpressure),
+            definite&&copied==attempted&&result.signal==KernelSendSignal::None&&result.outcome.error.is_none());
+    }
+    fn offer(&self,slots:usize,readiness_fd:Option<i32>,recheck_at:Option<Instant>)->H3305RawCredit{
+        if slots<usize::from(H3305_MAX_SLOTS){
+            self.limited.fetch_add(1,Ordering::Relaxed);
+            self.min_grant.fetch_min(slots as u64,Ordering::Relaxed);
+        }
+        if slots==0{self.blocked.fetch_add(1,Ordering::Relaxed);}
+        H3305RawCredit{slots,readiness_fd,recheck_at,error_probe:false}
+    }
+    fn error_probe(&self,now:Instant,times:&mut H3305RawPollTimes)->H3305RawCredit{
+        if let Some(at)=times.error_probe{
+            let next=at+H3285_RAW_STALL_SAMPLE;
+            if now<next{return self.offer(0,None,Some(next));}
+        }
+        times.error_probe=Some(now);
+        self.error_probes.fetch_add(1,Ordering::Relaxed);
+        let mut probe=self.offer(1,None,Some(now+H3285_RAW_STALL_SAMPLE));probe.error_probe=true;probe
+    }
+    fn stats(&self)->Option<H3305RawCreditStats>{
+        let s=self.state()?;
+        Some(H3305RawCreditStats{attempted:self.attempted.load(Ordering::Relaxed),
+            copied:self.copied.load(Ordering::Relaxed),partial:self.partial.load(Ordering::Relaxed),
+            zero_eagain:self.zero_eagain.load(Ordering::Relaxed),limited:self.limited.load(Ordering::Relaxed),
+            blocked:self.blocked.load(Ordering::Relaxed),min_grant:self.min_grant.load(Ordering::Relaxed),
+            readiness_checks:self.readiness_checks.load(Ordering::Relaxed),writable_reopens:self.writable_reopens.load(Ordering::Relaxed),
+            grows:self.grows.load(Ordering::Relaxed),error_probes:self.error_probes.load(Ordering::Relaxed),end_limit:u64::from(s.limit),blocked_now:s.blocked})
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn h3305_raw_credit_healthy_and_real_stall_recovery_ramp(){
+    let mut s=H3305RawCreditState::healthy();
+    assert_eq!(H3305RawCreditState::decode(0),None);
+    assert_eq!(H3305RawCreditState::decode(s.encode()),Some(s));
+    for _ in 0..8{assert_eq!(s.result(32,32,false,false,true),H3305RawCreditEvent::None);}
+    assert_eq!(s.limit,32);assert!(!s.blocked);
+    assert_eq!(s.result(32,0,true,false,false),H3305RawCreditEvent::Zero);
+    assert!(s.blocked);assert_eq!(s.limit,4);
+    assert_eq!(s.result(1,0,false,false,false),H3305RawCreditEvent::None);
+    assert!(s.blocked);assert!(s.writable());assert!(!s.blocked);
+    for _ in 0..8{s.result(1,1,false,false,true);}
+    assert_eq!(s.limit,4); // isolated controls cannot grow this offer
+    for limit in [4,8,16]{
+        assert_eq!(s.limit,limit);
+        for _ in 0..3{s.result(usize::from(limit),usize::from(limit),false,false,true);}
+    }
+    assert_eq!(s.limit,32);
+}
+#[cfg(test)]
+#[test]
+fn h3305_raw_credit_report_classifies_only_definite_capacity_events(){
+    use KernelSendSignal as S;
+    let inner=H3305RawCreditInner::default();
+    let report=|n,uncertain,signal|KernelSendReport{
+        outcome:TxBatchOutcome{accepted_prefix:n,uncertain_index:uncertain,error:Some(TxError::IoFailed)},signal};
+    inner.batch_result(32,&report(6,None,S::PartialErrnoUnavailable));
+    assert!(inner.stats().is_none()); // disabled instrument
+    inner.store(H3305RawCreditState::healthy());
+    inner.batch_result(32,&report(6,None,S::PartialErrnoUnavailable));
+    let s=inner.state().unwrap();assert_eq!(s.limit,6);assert!(!s.blocked);
+    for signal in [S::MtuExceeded,S::RouteUnavailable,S::DeviceUnavailable,S::Interrupted,S::OtherErrno(105)]{
+        inner.batch_result(6,&report(0,Some(0),signal));assert_eq!(inner.state(),Some(s));
+    }
+    inner.batch_result(6,&report(0,Some(0),S::Backpressure));assert_eq!(inner.state(),Some(s));
+    let before=inner.stats().unwrap().attempted;
+    inner.batch_result(6,&report(0,None,S::PreflightRejected));assert_eq!(inner.stats().unwrap().attempted,before);
+    inner.batch_result(6,&report(0,None,S::Backpressure));
+    assert!(inner.state().unwrap().blocked);
+    assert_eq!(inner.stats().unwrap().copied,6);
+    assert_eq!(inner.stats().unwrap().partial,1);
+    assert_eq!(inner.stats().unwrap().zero_eagain,1);
+}
+#[cfg(test)]
+#[test]
+fn h3305_raw_credit_offer_stats_and_minimum_no_fabricated_copy(){
+    let inner=H3305RawCreditInner::default();
+    inner.store(H3305RawCreditState::healthy());
+    let _=inner.offer(32,None,None);let _=inner.offer(8,None,None);
+    let _=inner.offer(0,Some(3),None);
+    let stats=inner.stats().unwrap();
+    assert_eq!((stats.attempted,stats.copied,stats.limited,stats.blocked,stats.min_grant),(0,0,2,1,0));
+    assert_eq!(stats.end_limit,32);
+}
+#[cfg(test)]
+#[test]
+fn h3305_raw_credit_prior_real_eagain_still_qualifies_h3285_samples(){
+    let inner=H3305RawCreditInner::default();
+    inner.store(H3305RawCreditState::healthy());
+    inner.result(32,0,true,false,false); // one actual EAGAIN starts episode
+    let start=Instant::now();
+    let full=RawTxSocketReadback{sndbuf_effective_bytes:229376,poll_writable:false,poll_error:false,outq_bytes:Some(230528)};
+    let mut stall=H3285RawStall::default();
+    for i in 0..20{
+        // Read-only observations from the same blocked FD; do not invent
+        // another successful or failed M4 send while waiting for readiness.
+        assert!(!stall.observe(start+Duration::from_millis(i*100),Some(full)));
+        assert!(inner.state().unwrap().blocked);
+    }
+    assert!(stall.observe(start+Duration::from_secs(2),Some(full)));
+    assert_eq!(inner.stats().unwrap().zero_eagain,1);
+    assert_eq!(inner.stats().unwrap().copied,0);
+}
+#[cfg(test)]
+#[test]
+fn h3305_raw_credit_real_kernel_eagain_and_pollout(){
+    use std::os::unix::net::UnixDatagram;
+    let (tx,rx)=UnixDatagram::pair().unwrap();
+    tx.set_nonblocking(true).unwrap();rx.set_nonblocking(true).unwrap();
+    let frame=[0u8;512];
+    let mut sends=0u32;
+    for _ in 0..65536{
+        match tx.send(&frame){
+            Ok(n)=>{assert_eq!(n,frame.len());sends+=1;},
+            Err(e)=>{assert_eq!(e.raw_os_error(),Some(11));break;}
+        }
+    }
+    assert!(sends>0&&sends<65536);
+    let mut s=H3305RawCreditState::healthy();
+    s.result(1,0,true,false,false);assert!(s.blocked);
+    let mut p=PollFd{fd:tx.as_raw_fd(),events:POLLOUT,revents:0};
+    let n=unsafe{poll(&mut p,1,0)};assert!(n>=0);
+    // Kernel readiness is a hint, not a guarantee of another message.
+    // Do not require its immediate post-EAGAIN bit to be false on every OS.
+    let mut got=[0u8;512];let mut drained=0;
+    loop{match rx.recv(&mut got){Ok(n)=>{assert_eq!(n,frame.len());drained+=1;},Err(e)=>{assert_eq!(e.raw_os_error(),Some(11));break;}}}
+    assert_eq!(drained,sends);
+    p.revents=0;let n=unsafe{poll(&mut p,1,100)};assert!(n>0&&p.revents&POLLOUT!=0);
+    assert!(s.writable());assert_eq!(s.limit,4);assert!(!s.blocked);
+}
+#[cfg(test)]
+#[test]
+fn h3305_raw_credit_error_probe_is_bounded_not_writable(){
+    let inner=H3305RawCreditInner::default();
+    inner.store(H3305RawCreditState::healthy());
+    inner.result(32,0,true,false,false);
+    let mut times=H3305RawPollTimes::default();let now=Instant::now();
+    let probe=inner.error_probe(now,&mut times);
+    assert_eq!(probe.slots,1);assert!(probe.error_probe);
+    assert!(inner.state().unwrap().blocked);
+    let wait=inner.error_probe(now+Duration::from_millis(99),&mut times);
+    assert_eq!(wait.slots,0);assert!(!wait.error_probe);assert_eq!(wait.readiness_fd,None);
+    assert!(inner.error_probe(now+Duration::from_millis(100),&mut times).error_probe);
+    assert_eq!(inner.stats().unwrap().error_probes,2);assert_eq!(inner.stats().unwrap().copied,0);
+    assert!(inner.state().unwrap().blocked);
+}
 pub struct ScopedRawIpv4Tx {
     fd:Option<OwnedFd>,
     ifindex:u32,
@@ -1212,6 +1481,7 @@ pub struct ScopedRawIpv4Tx {
     h3285_raw_stall_ready:AtomicBool,
     h3285_raw_recovery_copy_pending:AtomicBool,
     h3285_raw_txtime_configured:AtomicBool,
+    h3305_raw_credit:H3305RawCreditInner,
     xsk_tx:Option<Mutex<XskEndpoint>>,
     raw_ipv6_route:Option<(Ipv6Addr,Ipv6Addr)>,
     wire_ledger:OnceLock<Arc<ScopedWireLedger>>,
@@ -1288,6 +1558,7 @@ impl ScopedRawIpv4Tx {
             h3285_raw_stall_ready:AtomicBool::new(false),
             h3285_raw_recovery_copy_pending:AtomicBool::new(false),
             h3285_raw_txtime_configured:AtomicBool::new(false),
+            h3305_raw_credit:H3305RawCreditInner::default(),
             h3257_android_off_reobserve:cfg!(target_os="android")&&route.is_none()&&raw_ipv6_route.is_none()&&std::env::var_os("WBD_H3257_OFF_PARTIAL_REOBSERVE").map_or(true,|v|v==std::ffi::OsStr::new("1"))
         })
     }
@@ -1329,11 +1600,108 @@ impl ScopedRawIpv4Tx {
         let Ok(mut state)=self.h3285_raw_stall.lock()else{return};
         self.h3285_raw_stall_active.store(true,Ordering::Relaxed);
         if state.sampled_at.is_some_and(|at|now.saturating_duration_since(at)<H3285_RAW_STALL_SAMPLE){return}
+        self.h3285_raw_observe_sample(port,now,&mut state,self.diagnostic_tx_socket().ok());
+    }
+    // Both a real EAGAIN and a subsequent active blocked-FD observation
+    // use exactly the same unchanged H3285 queue/age/sample predicate.
+    fn h3285_raw_observe_sample(&self,port:u16,now:Instant,state:&mut H3285RawStall,readback:Option<RawTxSocketReadback>){
         let was_ready=self.h3285_raw_stall_ready.load(Ordering::Relaxed);
-        let ready=state.observe(now,self.diagnostic_tx_socket().ok());
+        let ready=state.observe(now,readback);
         self.h3285_raw_stall_ready.store(ready,Ordering::Release);
         if ready&&!was_ready{
             eprintln!("H3285_RAW_STALL_DETECTED generation={} port={} fd={} samples={} age_ms={} socket={:?}",self.generation,port,self.raw_fd(),state.samples,state.stagnant_since.map_or(0,|at|now.saturating_duration_since(at).as_millis()),state.readback);
+        }
+    }
+
+    /// Cold exact owner opt-in only; no environment lookup in the platform.
+    /// A replacement RAW FD or new owner independently enables its own state.
+    pub fn h3305_enable_raw_credit(&self)->bool{
+        if !self.h3285_raw_recovery_eligible()||self.is_stopping()||self.budget.is_invalid(){return false}
+        let _=self.h3305_raw_credit.state.compare_exchange(0,H3305RawCreditState::healthy().encode(),
+            Ordering::Relaxed,Ordering::Relaxed);
+        self.h3305_raw_credit_enabled()
+    }
+    pub fn h3305_raw_credit_enabled(&self)->bool{
+        self.h3305_raw_credit.state().is_some()&&self.h3285_raw_recovery_eligible()
+    }
+    pub fn h3305_raw_credit_stats(&self)->Option<H3305RawCreditStats>{self.h3305_raw_credit.stats()}
+    /// Native owner turn, before source sealing. Only the actual synchronous
+    /// driver report or a real POLLOUT observation can release a blocked
+    /// software opportunity. This is not a kernel capacity reservation.
+    pub fn h3305_raw_credit(&self,now:Instant,port:u16)->Result<Option<H3305RawCredit>,RawTxError>{
+        if !self.h3305_raw_credit_enabled(){return Ok(None)}
+        if self.is_stopping(){return Err(RawTxError::Stopped)}
+        let inner=&self.h3305_raw_credit;
+        let Some(s)=inner.state()else{return Ok(None)};
+        if !s.blocked{return Ok(Some(inner.offer(usize::from(s.limit),None,None)))}
+        // Pressure-only existing TX serialization: a concurrent genuine
+        // positive copy must not be overwritten by a stale blocked sample.
+        let _serial=self.serialize.lock().map_err(|_|RawTxError::InvalidInterface)?;
+        if self.is_stopping(){return Err(RawTxError::Stopped)}
+        let Some(mut s)=inner.state()else{return Ok(None)};
+        if !s.blocked{return Ok(Some(inner.offer(usize::from(s.limit),None,None)))}
+        let mut checked=inner.poll_at.lock().map_err(|_|RawTxError::InvalidInterface)?;
+        if let Some(at)=checked.error_probe{
+            let next=at+H3285_RAW_STALL_SAMPLE;
+            if now<next{return Ok(Some(inner.offer(0,None,Some(next))))}
+        }
+        if let Some(at)=checked.last{
+            let next=at+H3305_RAW_RECHECK;
+            if now<next{return Ok(Some(inner.offer(0,None,Some(next))))}
+        }
+        checked.last=Some(now);
+        inner.readiness_checks.fetch_add(1,Ordering::Relaxed);
+        let mut observed=None;
+        // No fabricated EAGAIN. This observation is only allowed while an
+        // earlier actual authenticated RAW 0-copy EAGAIN marked H3285 active.
+        // Keep its original 100ms readback interval and same-high >=2s/5
+        // predicate even though new application sources no longer hammer it.
+        if self.h3285_raw_stall_active.load(Ordering::Relaxed){
+            let mut stall=self.h3285_raw_stall.lock().map_err(|_|RawTxError::InvalidInterface)?;
+            if stall.sampled_at.map_or(true,|at|now.saturating_duration_since(at)>=H3285_RAW_STALL_SAMPLE){
+                let readback=self.diagnostic_tx_socket().ok();
+                self.h3285_raw_observe_sample(port,now,&mut stall,readback);
+                observed=readback.map(|r|(r.poll_writable,r.poll_error));
+            }
+        }
+        let (writable,poll_error)=if let Some(pair)=observed{pair}else{
+            let mut p=PollFd{fd:self.raw_fd(),events:POLLOUT,revents:0};
+            let n=unsafe{poll(&mut p,1,0)};
+            if n<0{return Err(RawTxError::Kernel(errno()))}
+            if n>0&&p.revents&(POLLHUP|POLLNVAL)!=0{return Err(RawTxError::InvalidInterface)}
+            (n>0&&p.revents&POLLOUT!=0,n>0&&p.revents&POLLERR!=0)
+        };
+        if poll_error{
+            // POLLERR is not writable credit or a send errno. Permit at
+            // most one actual M4 fault probe of already-admitted/due work
+            // per 100ms, no fresh TUN, to preserve the typed errno path.
+            // Until its real result the state remains blocked.
+            return Ok(Some(inner.error_probe(now,&mut checked)))
+        }
+        if writable{
+            if s.writable(){
+                inner.store(s);inner.writable_reopens.fetch_add(1,Ordering::Relaxed);
+            }
+            return Ok(Some(inner.offer(usize::from(s.limit),None,None)))
+        }
+        Ok(Some(inner.offer(0,Some(self.raw_fd()),Some(now+H3305_RAW_RECHECK))))
+    }
+    fn h3305_raw_batch_result(&self,attempted:usize,result:&KernelSendReport){
+        if self.h3305_raw_credit_enabled(){self.h3305_raw_credit.batch_result(attempted,result);}
+    }
+    fn h3305_raw_single_result(&self,copied:bool,zero_eagain:bool){
+        if self.h3305_raw_credit_enabled(){
+            // Real single-record EAGAIN still blocks, but isolated single
+            // copies only prove progress, never grow a bulk quota.
+            self.h3305_raw_credit.result(1,usize::from(copied),zero_eagain,false,false);
+            if copied{self.h3305_raw_cosmetic_progress();}
+        }
+    }
+    fn h3305_raw_cosmetic_progress(&self){
+        if !self.h3305_raw_credit_enabled(){return}
+        let inner=&self.h3305_raw_credit;
+        if let Some(mut s)=inner.state(){
+            if s.writable(){inner.store(s);inner.writable_reopens.fetch_add(1,Ordering::Relaxed);}
         }
     }
     /// Cold Game authenticated scope selection only. A permanently
@@ -1608,12 +1976,14 @@ impl ScopedRawIpv4Tx {
                 }
                 if recover{self.budget.require_same_scope_reobservation()}else{self.budget.invalidate()}
             }
+            if !game{self.h3305_raw_single_result(false,e==11);}
             self.h3285_raw_actual_result(tuple.src_port,0,e==11,true);
             self.h3285_android_raw_report(true,"send-one",tuple.src_port,format_args!("errno={}",e),1,0,(e==4).then_some(0),if game&&matches!(e,100|101|113){"reobserve"}else if matches!(e,90|19|100|101|113){"invalidate"}else{"none"});
             return Err(RawTxError::Kernel(e))
         }
         self.note_wire_one(packet.len(),n as usize);
-        if n as usize!=packet.len(){self.h3285_raw_actual_result(tuple.src_port,0,false,true);self.budget.invalidate();self.h3285_android_raw_report(true,"send-one",tuple.src_port,format_args!("short={}/{}",n,packet.len()),1,0,Some(0),"invalidate");return Err(RawTxError::ShortSend)}
+        if n as usize!=packet.len(){if !game{self.h3305_raw_single_result(false,false);}self.h3285_raw_actual_result(tuple.src_port,0,false,true);self.budget.invalidate();self.h3285_android_raw_report(true,"send-one",tuple.src_port,format_args!("short={}/{}",n,packet.len()),1,0,Some(0),"invalidate");return Err(RawTxError::ShortSend)}
+        if !game{self.h3305_raw_single_result(true,false);}
         self.h3285_raw_actual_result(tuple.src_port,1,false,true);
         Ok(n as usize)
     }
@@ -2437,6 +2807,7 @@ impl ScopedRawIpv4Tx {
         };
         self.note_wire_batch(records,&sizes,limit,&result.outcome);
         if self.xsk_tx.is_none()&&txtimes.is_none(){
+            if !game{self.h3305_raw_batch_result(limit,&result);}
             self.h3285_raw_actual_result(tuple.src_port,result.outcome.accepted_prefix,
                 result.signal==KernelSendSignal::Backpressure&&result.outcome.accepted_prefix==0&&result.outcome.uncertain_index.is_none(),true);
         }
@@ -2614,6 +2985,7 @@ impl ScopedRawIpv4Tx {
         if n as usize!=packet.len(){return Err(RawTxError::ShortSend)}
         // A real cosmetic copy also demonstrates that this RAW FD can
         // still enqueue; failed cosmetics never create a stall episode.
+        self.h3305_raw_cosmetic_progress();
         self.h3285_raw_actual_result(tuple.src_port,1,false,false);
         Ok(n as usize)
     }
@@ -2787,6 +3159,7 @@ impl ScopedRawIpv4Tx {
         };
         self.note_wire_batch(records,&sizes,limit,&result.outcome);
         if self.xsk_tx.is_none(){
+            self.h3305_raw_batch_result(limit,&result);
             self.h3285_raw_actual_result(tuple.src_port,result.outcome.accepted_prefix,
                 result.signal==KernelSendSignal::Backpressure&&result.outcome.accepted_prefix==0&&result.outcome.uncertain_index.is_none(),true);
         }
@@ -2828,6 +3201,7 @@ impl ScopedRawIpv4Tx {
         }
         self.note_wire_one(packet.len(),n as usize);
         if n as usize!=packet.len(){self.budget.invalidate();self.h3285_android_raw_report(true,"ack-ipv6",tuple.src_port,format_args!("short={}/{}",n,packet.len()),1,0,Some(0),"invalidate");return Err(RawTxError::ShortSend)}
+        self.h3305_raw_cosmetic_progress();
         self.h3285_raw_actual_result(tuple.src_port,1,false,false);
         Ok(n as usize)
     }

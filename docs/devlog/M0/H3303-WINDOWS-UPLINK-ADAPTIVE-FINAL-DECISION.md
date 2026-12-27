@@ -1,5 +1,7 @@
 # H3303 Windows 单向上行重传、真实消纳压力、自适应与物理发送环最终收口
 
+> 2026-12-27后续选择更新：用户明确质量优先并停止复杂架构，最后C4+R2额外收益不稳定。见 [H3304最终C4冷默认决定](H3304-C4-NORMAL-QUALITY-DEFAULT-DECISION.md)：Win Normal Fixed/Auto在实际强FEC≥16时默认走C4质量策略，显式QUALITY=0回普通C3；Game2 FEC保持普通C3，Game4/Off不额外默认。原下述C4显式选择是H3303 initial decision历史，已由仅Normal高FEC冷选择更新；R2/N1/N2不进入中央产品。
+
 2026-12-27 UTC. 研发分支 `experiment/m0-h3303-win-uplink-adaptive`。原产品基线 `77d6522af5eaa78ecb18fa4fac893211680cc9c4`，最终选定产品源码 `9d442cbf5d58ac3107e46535bc1bf8507d8dec75`。中央集成仅复制十个实际产品源码 blob 与证据/功能卡，不复制试验夹具或 R1 小环 C++。H3304 会话级接收消纳反馈为下一项独立架构工作，本报告不将其算作已交付。
 
 ## 结论与默认策略

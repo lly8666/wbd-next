@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "id": "raw-socket-send-opportunity",
+  "name": "RAW socket bounded send opportunity (H3305)",
+  "summary": "Actual sendmmsg prefix and readiness based constrained Normal RAW turn; no fixed bandwidth or descriptor-credit fiction; candidate default off.",
+  "owner": "M0",
+  "stage": "experimental",
+  "development_branch": "experiment/m0-h3303-win-uplink-adaptive",
+  "available_on": [
+    "experiment/m0-h3303-win-uplink-adaptive"
+  ],
+  "defaults": {
+    "WBD_H3305_RAW_CREDIT": "unset OFF; explicit 0 observe baseline; 1 real RAW-only candidate, Normal Off/Fixed/Auto; Linux routed L4 unchanged"
+  },
+  "usage": {
+    "cli": "Environment selector for exact native qualification; no public GUI toggle.",
+    "config": "No new config or fixed Mbps.",
+    "gui": "Not exposed."
+  },
+  "code_refs": [
+    "crates/wbd-platform/src/linux_raw_carrier.rs",
+    "crates/wbd-engine/src/v4_embedded_go.rs"
+  ],
+  "doc_refs": [
+    "docs/devlog/M0/H3305-RAW-SEND-OPPORTUNITY-CANDIDATE.md"
+  ],
+  "limitations": [
+    "Not exact descriptor credit or physical completion; Android emulator is not physical device.",
+    "No new default, Game not yet qualified."
+  ],
+  "verification": [
+    {
+      "platform": "Linux x64/ARM64 and Android",
+      "scope": "H3305 candidate native units and actual directional business same-source A/B; pending",
+      "status": "NOT_RUN",
+      "source_sha": null,
+      "evidence": "docs/devlog/M0/H3305-RAW-SEND-OPPORTUNITY-CANDIDATE.md"
+    }
+  ],
+  "promotion": null
+}

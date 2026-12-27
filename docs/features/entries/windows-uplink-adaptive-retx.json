@@ -52,7 +52,8 @@
     "Windows Actions physical host/WSL may cause measurable non-product veth/softnet loss and CPU contention; physical device and every FEC grade, all directions/modes not fully qualified.",
     "Normal Fixed/Auto and Game2 FEC actual improvements do not uniformly match historical downlink retry rates; Game Off and Game4 quality/cost not selected as defaults. C4 whole-run logical retry still 1.076–2.739% after 180s, despite sustained good intervals and lower absolute Win CPU.",
     "No claim 32-slot ring selected, no actual H3304 protocol traffic, no new package delivery requested.",
-    "Final C4+R2 exact paired comparison showed inconsistent incremental benefit; physical turn-budget R2 not integrated. Final C4 cold quality selection follows explicit C4 measured 60s/180s evidence, no new algorithm or full matrix after selector."
+    "Final C4+R2 exact paired comparison showed inconsistent incremental benefit; physical turn-budget R2 not integrated. Final C4 cold quality selection follows explicit C4 measured 60s/180s evidence, no new algorithm or full matrix after selector.",
+    "N1 experiment was not integrated: one IPv6 link successful but no peer cap exercised, IPv4 startup failure with no paired baseline; user stopped N2 complex protocol. No R2 or peer-service wire code in selected central product."
   ],
   "verification": [
     {
@@ -117,6 +118,13 @@
       "status": "FAIL",
       "source_sha": "b3db5d33b3b17fe809064f7a39750a9c12d14a14",
       "evidence": "docs/devlog/M0/H3304-C4-PLUS-R2-FINAL-ACTUAL-RESULT.md"
+    },
+    {
+      "platform": "Windows x64",
+      "scope": "Final Normal high-FEC C4 cold default selection and explicit0 override, 22 H3303 tests + 2 Game regressions and ABI95 native release",
+      "status": "BUILD_PASS",
+      "source_sha": "cadc07745e17a9992d65ed583d9c0c46a11f65bb",
+      "evidence": "https://github.com/lly8666/wbd-next/actions/runs/52118628985"
     }
   ]
 }
