@@ -1,3 +1,4 @@
+# H3304: underfilled trial release semantics, no production wiring.
 name: H3304 pure peer service feedback unit
 on:
   push:

@@ -280,7 +280,13 @@ impl PeerServiceController{
         };
         let underfill=local_first<cap/2&&local_used<cap/2;
         self.unused_ns=if underfill{self.unused_ns.saturating_add(elapsed)}else{0};
-        if self.unused_ns>=self.period().saturating_mul(2){
+        // At a trial's assessment deadline, a full observation period of
+        // genuine underfill is already conclusive: the trial was not used,
+        // not evidence of a rate-insensitive path. Outside a trial retain
+        // the longer two-period release rule. No unnecessary 20s cooldown
+        // when an application simply stopped producing fresh traffic.
+        let unused_trial=self.trial.is_some_and(|t|now>=t.until)&&self.unused_ns>=self.period();
+        if unused_trial||self.unused_ns>=self.period().saturating_mul(2){
             self.stats.unused_releases=self.stats.unused_releases.saturating_add(1);
             self.release(now,false);return self.decision(now)
         }
@@ -438,6 +444,7 @@ mod tests{
         for _ in 0..9{s.step(true,0,20_000_000);}
         assert!(s.controller.cap.is_none());
         assert_eq!(s.controller.stats.unused_releases,1);
+        assert_eq!(s.controller.stats.no_response,0);
         for _ in 0..12{assert_eq!(s.step(true,0,20_000_000).rate,None);}
         assert_eq!(s.controller.stats.triggers,1);
     }
