@@ -14,6 +14,7 @@ use std::sync::mpsc::{self,Receiver,SyncSender};
 // overflowed despite bounded 4-source drain while FEC parity was polled.
 // The native TUN reader already reads up to eight packets per batch.
 const GAME4_FEC_SHARED_TUN_MAX_SOURCES_PER_TURN:usize=8;
+use crate::v4_rust_tcp::delayed_retrans::{SourceKind,H3299Copies};
 use crate::v4_embedded_go::{OriginalTunIngress,NativeM4Clock,NativeTcpRun,NativeTxFrame,SharedTunSession,SharedTunPacket};
 use crate::v4_ingress_fair::{ServiceTurn,WorkClass,WorkMeta,mailbox::{WorkTx,WorkRx}};
 use wbd_codec::path_budget::{FrameBudget,FrameBudgetInput,FecReservation,MAX_CONNECTION_MTU};
@@ -454,7 +455,7 @@ struct RxRejectReasons {
 }
 enum GameQosSource {
     Shared(SharedTunPacket,usize),
-    Tcp(Vec<u8>),
+    Tcp(NativeTxFrame),
 }
 impl GameQosSource {
     fn ip(&self)->&[u8]{match self{Self::Shared(p,_)=>p.as_slice(),Self::Tcp(p)=>p}}
@@ -511,7 +512,7 @@ impl GameSeatAudit{
         if self.sources.len()>=32{self.capacity_skips+=1;return}
         self.sources.push(GameSeatSource{key,kind,events:event,offered:false,id:None,ambiguous:false,physical:[0;2]});
     }
-    fn middle(&mut self,ip:&[u8],qos:&[GameQosSource],tcp:&VecDeque<Vec<u8>>,fragments:&VecDeque<Vec<u8>>)->u8{
+    fn middle(&mut self,ip:&[u8],qos:&[GameQosSource],tcp:&VecDeque<NativeTxFrame>,fragments:&VecDeque<Vec<u8>>)->u8{
         let clock=Self::clock();
         self.middle_events+=1;
         if self.event_count>=8{self.capacity_skips+=1;self.cost(clock);return 0}
@@ -673,7 +674,7 @@ fn w103_game_outer_off_blocks_reused_logical_ids_but_keeps_new_parity(){
 // All Linux Game TCP uses the same per-flow owner. Local ready output
 // uses the existing TUN GSO contract; Middle DATA stays independently ready.
 fn publish_game_tcp(owner:&mut NativeTcpOwner,tun:&ScopedTunSink,generation:u32,
-    out:NativeTcpOutput,pending:&mut VecDeque<Vec<u8>>,rejected:&AtomicU64,
+    out:NativeTcpOutput,pending:&mut VecDeque<NativeTxFrame>,rejected:&AtomicU64,
     gso:&mut (u64,u64)){
     for frames in out.local.chunks(32){
         match tun.write_native_ipv4_ready(generation,frames){
@@ -692,7 +693,11 @@ fn publish_game_tcp(owner:&mut NativeTcpOwner,tun:&ScopedTunSink,generation:u32,
             }
         }
     }
-    pending.extend(out.tunnel);
+    let mut retrans=out.retrans.into_iter().peekable();
+    pending.extend(out.tunnel.into_iter().enumerate().map(|(i,frame)|{
+        let kind=if retrans.peek()==Some(&i){retrans.next();SourceKind::Retx}else{SourceKind::Original};
+        NativeTxFrame::with_kind(frame,kind)
+    }));
 }
 fn game_tcp_ingress(input:&(WorkTx<OriginalTunIngress>,Arc<NativeTcpWake>),frame:&[u8],counts:&mut [u64;3])->Option<bool>{
     if frame.get(9)!=Some(&6){return None}
@@ -914,7 +919,7 @@ impl GameKernelOwner{
                 let mut isolation_active=false;
                 let mut isolation_sample_at:Option<Instant>=None;
                 let mut native_pending=NativeTcpOutput::default();
-                let mut tcp_out=VecDeque::<Vec<u8>>::new();
+                let mut tcp_out=VecDeque::<NativeTxFrame>::new();
                 let mut qos_sources=Vec::<GameQosSource>::with_capacity(16);
                 let mut qos_ready_turns=0u64;
                 let mut qos_active=false;
@@ -927,6 +932,8 @@ impl GameKernelOwner{
                 let mut source_rejected=0u64;
                 let mut native_clocks=Vec::<(LogicalPacketId,NativeM4Clock)>::with_capacity(GAME4_FEC_SHARED_TUN_MAX_SOURCES_PER_TURN);
                 let mut native_m4_counts=[0u64;3];
+                let mut copies=if cfg!(target_os="linux")||(cfg!(target_os="android")&&!server){match std::env::var("WBD_H3299_DELAYED_MIDDLE_RETRANS").as_deref(){Ok("1")=>H3299Copies::new(true),Ok("0")=>H3299Copies::observe_only(),_=>H3299Copies::new(false)}}else{H3299Copies::new(false)};
+                if copies.observing(){eprintln!("H3299_DELAYED_RETRANS_START carrier=game{} role={} enabled={} generation={}",n,if server{"server"}else{"client"},u8::from(copies.enabled()),generation);}
                 // Bounded local PMTU feedback: <=20 messages per 1s window,
                 // no per-flow timer/retry/extra worker. Usually Linux returns
                 // EMSGSIZE before a DF1 datagram enters this TUN owner.
@@ -974,7 +981,7 @@ impl GameKernelOwner{
                                 native_tcp=Some(run.owner);
                                 shared_ingress=Some(run.ingress);
                                 middle_ingress=run.middle_ingress;
-                                tcp_out=run.output.into_iter().map(|f|{assert!(f.token.is_none(),"Game cannot borrow tokenized Normal output");f.bytes}).collect();
+                                tcp_out=run.output.into_iter().map(|f|{assert!(f.token.is_none(),"Game cannot borrow tokenized Normal output");f}).collect();
                                 native_pending=run.ready;
                                 wakeup_shared=run.wakeup.or_else(||run.deferred.map(OriginalTunIngress::Shared));
                             }
@@ -986,8 +993,10 @@ impl GameKernelOwner{
                             eprintln!("H3288_SPARSE_ISOLATION_OWNER_STOP generation={} carrier={} role={} reason=handoff",generation,qos_carrier,if server{"server"}else{"client"});
                             isolation_active=false;isolation_sample_at=None;
                         }
+                        tcp_out.retain(|f|{if f.kind==SourceKind::Extra{copies.note_extra_copied(f.len(),false,Instant::now());false}else{true}});
+                        copies.clear();
                         logical.put(generation,NativeTcpRun{owner,ingress:shared_ingress.take().unwrap(),middle_ingress:middle_ingress.take(),
-                            output:std::mem::take(&mut tcp_out).into_iter().map(NativeTxFrame::plain).collect(),ready:std::mem::take(&mut native_pending),
+                            output:std::mem::take(&mut tcp_out),ready:std::mem::take(&mut native_pending),
                             wakeup:wakeup_shared.take(),deferred:None});
                     }
                     }
@@ -1217,6 +1226,7 @@ impl GameKernelOwner{
                     if let Some(native_tcp)=native_tcp.as_mut(){
                     let out=std::mem::take(&mut native_pending);
                     publish_game_tcp(native_tcp,&tx_tun,generation,out,&mut tcp_out,&tx_rejected,&mut local_gso);
+                    if copies.enabled(){let now=Instant::now();while let Some(bytes)=copies.take_due(now){tcp_out.push_back(NativeTxFrame::with_kind(bytes,SourceKind::Extra));}}
                     let mut extra_accepted=0u64;
                     let mut generated_this_turn=0;
                     let mut elastic_turn=shared_ingress.as_ref().is_some_and(|r|r.elastic_ready());
@@ -1349,11 +1359,17 @@ impl GameKernelOwner{
                         let offered=game.offer(&frame,due);
                         if let Some(a)=a4_seat.as_mut(){a.offer(&frame,offered.as_ref().ok().copied());}
                         match offered{Ok(id)=>{
-                                did_business=true;source_admitted+=1;
-                                if let Some(clock)=NativeM4Clock::from_inner(&frame,at){native_clocks.push((id,clock));}
+                                if frame.kind!=SourceKind::Extra{did_business=true;source_admitted+=1;}
+                                if let Some(mut clock)=NativeM4Clock::from_inner(&frame,at){
+                                    clock.kind=frame.kind;
+                                    if copies.enabled()&&frame.kind==SourceKind::Retx{clock.retained_plain=Some(frame.bytes.clone());}
+                                    native_clocks.push((id,clock));
+                                }else if frame.kind==SourceKind::Extra{copies.note_extra_copied(frame.len(),false,at);}
                             },
                             Err(_)=>{
-                                source_rejected+=1;tx_fail.offer.fetch_add(1,Ordering::Relaxed);tx_rejected.fetch_add(1,Ordering::Relaxed);
+                                tx_fail.offer.fetch_add(1,Ordering::Relaxed);tx_rejected.fetch_add(1,Ordering::Relaxed);
+                                if frame.kind==SourceKind::Extra{copies.note_extra_copied(frame.len(),false,at);continue;}
+                                source_rejected+=1;
                                 if let Some(clock)=NativeM4Clock::from_inner(&frame,at){
                                     native_m4_counts[2]+=1;
                                     if native_tcp.admit_header(false,&clock.header,clock.len,clock.at).is_err(){tx_rejected.fetch_add(1,Ordering::Relaxed);}
@@ -1647,7 +1663,10 @@ impl GameKernelOwner{
                     // Same Normal attempt settlement, outside the Game adapter lock.
                     // A source not staged this turn retains its local offer attempt;
                     // this is counted separately, not claimed as copied.
-                    for (_,clock) in native_clocks.drain(..){
+                    let copy_receipt_now=copies.observing().then(Instant::now);
+                    for (_,mut clock) in native_clocks.drain(..){
+                        if clock.kind==SourceKind::Extra{copies.note_extra_copied(clock.len,clock.copied,copy_receipt_now.unwrap());continue;}
+                        if clock.copied{if let Some(at)=copy_receipt_now{copies.record_original_copied(clock.kind,clock.len,at);if let Some(bytes)=clock.retained_plain.take(){copies.enqueue_retrans(bytes,at);}}}
                         native_m4_counts[if clock.copied{0}else if clock.attempted(){1}else{2}]+=1;
                         if let Some(owner)=native_tcp.as_mut(){if owner.admit_header(false,&clock.header,clock.len,clock.at).is_err(){tx_rejected.fetch_add(1,Ordering::Relaxed);}}
                     }
@@ -1739,6 +1758,7 @@ impl GameKernelOwner{
                         .min(health.next_deadline().map_or(10_000_000,|due|
                             due.saturating_sub(health_origin.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64)));
                     let remain=isolation_sample_at.map_or(remain,|d|remain.min(d.saturating_duration_since(Instant::now()).as_nanos().min(u128::from(u64::MAX)) as u64));
+                    let remain=if copies.enabled(){let at=Instant::now();copies.next_wake(at).map_or(remain,|d|remain.min(d.saturating_duration_since(at).as_nanos().min(u128::from(u64::MAX)) as u64))}else{remain};
                     if tcp_out.is_empty(){
                         let wait=if native_turn||did_business||parity_ready||wakeup_shared.is_some()||!pending_ip_fragments.is_empty(){Duration::ZERO}
                             else{Duration::from_nanos(remain.min(10_000_000))};
@@ -1756,10 +1776,14 @@ impl GameKernelOwner{
                             if let Some(rx)=shared_ingress.as_ref(){rx.bulk_isolation_set_active(false);}
                             eprintln!("H3288_SPARSE_ISOLATION_OWNER_STOP generation={} carrier={} role={} reason=stop",generation,qos_carrier,if server{"server"}else{"client"});
                         }
+                        tcp_out.retain(|f|{if f.kind==SourceKind::Extra{copies.note_extra_copied(f.len(),false,Instant::now());false}else{true}});
+                        copies.clear();
                         logical.put(generation,NativeTcpRun{owner,ingress:shared_ingress.take().unwrap(),middle_ingress:middle_ingress.take(),
-                            output:std::mem::take(&mut tcp_out).into_iter().map(NativeTxFrame::plain).collect(),ready:std::mem::take(&mut native_pending),
+                            output:std::mem::take(&mut tcp_out),ready:std::mem::take(&mut native_pending),
                             wakeup:wakeup_shared.take(),deferred:None});
                     }
+                if copies.enabled(){tcp_out.retain(|f|{if f.kind==SourceKind::Extra{copies.note_extra_copied(f.len(),false,Instant::now());false}else{true}});}
+                copies.clear();copies.report();
                 if let Some(a)=a4_seat.as_ref(){a.report(server,generation,n,fec_enabled);}
                 if h3203_observe{for (index,a) in fixed_group_audit.iter().enumerate(){
                     eprintln!("H3203_GAME_GROUP server={} generation={} mode=game{} profile=6 depth=2 enabled={} phase={} attempts={} groups={} fallback={} original_calls={} actual_calls={} error_lanes={} group_error_lanes={} uncertain_lanes={} physical_unknown_source_repair={:?} group_physical_unknown_source_repair={:?} actual_repair_logical={} group_actual_repair_logical={}",server,generation,n,h3203_group,if index==0{"source_flush"}else{"parity_flush"},a.attempts,a.groups,a.attempts-a.groups,a.original_calls,a.actual_calls,a.error_lanes,a.group_error_lanes,a.uncertain_lanes,a.copied,a.group_copied,a.repair_logical,a.group_repair_logical);

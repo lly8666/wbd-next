@@ -13,6 +13,7 @@ use std::time::{Instant,Duration};
 use crate::v4_windows_native_split::{NativeSplitWorker,NativeDecision,NativeReverse,ColdSplitSourceV1};
 use crate::v4_windows_native_dns_tunnel::TunnelDnsMap;
 use crate::v4_client_startup_padding::StartupMode;
+use crate::v4_rust_tcp::delayed_retrans::{H3299Copies,SourceKind};
 use std::thread::{self,JoinHandle};
 use crate::v4_native_health::{HealthClock,HealthPolicy,ControlDue,GameLaneActivity};
 use wbd_platform::windows_native_io::{
@@ -574,6 +575,11 @@ fn game_client_health_clock(at:u64)->HealthClock{
 }
 #[path="v4_windows_game_sparse_pressure.rs"]
 mod sparse_pressure;
+// Report once on every exit, including early failure and Stop.
+struct GameDelayedCopies(H3299Copies);
+impl Drop for GameDelayedCopies{
+    fn drop(&mut self){self.0.clear();self.0.report();}
+}
 fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
     group:Arc<Mutex<game::WinGameGroup>>,
     outer:Arc<Mutex<outer::GameOuter>>,
@@ -586,6 +592,11 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
     split_clock:Instant,mut tcp:NormalTcp,rx:&mut GameRxOwner,small_strict:bool,
     #[cfg(feature="winxdp_native_trial")] cold_candidate:Option<Arc<GameColdCandidate>>,
 )->i32{
+    let mut delayed=GameDelayedCopies(match std::env::var("WBD_H3299_DELAYED_MIDDLE_RETRANS").ok().as_deref(){
+        Some("1")=>H3299Copies::new(true),Some("0")=>H3299Copies::observe_only(),_=>H3299Copies::new(false),
+    });
+    let copies=&mut delayed.0;
+    if copies.observing(){eprintln!("H3299_DELAYED_RETRANS_START carrier=game{} role=client enabled={} generation={}",lanes.len(),u8::from(copies.enabled()),cfg.group);}
     let mut id=1u16;
     let mut ready_scheduler=super::native_runtime::NativeReadyScheduler::new("game",small_strict);
     let mut sparse=sparse_pressure::enabled(small_strict,cfg.fec==1,lanes.len(),
@@ -623,8 +634,14 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
         if let Some(candidate)=cold_candidate.as_ref(){
             if let Err(e)=candidate.send_one(&mut npf){return e}
             if let Err(e)=candidate.send_probe(&cfg.first,&mut npf,&mut id){return e}
+            let owners:[u64;4]=if copies.enabled(){std::array::from_fn(|i|lanes.get(i).map_or(0,|l|l.owner))}else{[0;4]};
             if let Err(e)=candidate.promote_tx(&cfg,&mut lanes,&group,&outer,&c,&mut active,
                 &mut ack_last_ns,&mut ack_future_sent,&direct_wake){return e}
+            if copies.enabled()&&lanes.iter().enumerate().any(|(i,l)|owners[i]!=l.owner){
+                copies.clear();
+                let at=Instant::now();
+                tcp.discard_extra(|n|copies.note_extra_copied(n,false,at));
+            }
         }
         // PLAN029: ONE original Game TX classifies already-copied Wintun
         // frames before GameAdapter staging. Direct sockets and DNS use
@@ -677,6 +694,12 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
         let Some(return_queue)=direct_return.as_ref()else{return BAD_STAGE};
         match tcp.pump(return_queue,&direct_wake){
             Ok(v)=>did_work|=v,Err(e)=>return e,
+        }
+        // Due plaintext joins the existing generated-source FIFO. No extra
+        // rate/driver-seat test and no second Middle admission.
+        if copies.enabled()&&copies.pending()!=0{
+            let at=Instant::now();
+            while let Some(p)=copies.take_due(at){tcp.append_extra(p);did_work=true;}
         }
         // Only unique AEAD-opened inbound Game records/Health refresh
         // the live peer deadline. Raw presentation ACK cannot.
@@ -782,6 +805,7 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
         let mut lengths=[0usize;BATCH];
         let mut count=0usize;
         let mut generated:[Option<Vec<u8>>;BATCH]=std::array::from_fn(|_|None);
+        let mut kinds=[SourceKind::Other;BATCH];
         let mut captured=0usize;
         let mut tcp_consumed=0usize;
         let mut pressure_scratch=[0u8;MAX_IPV4];
@@ -807,8 +831,8 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
                 lengths[count]=len;count+=1;continue
             }}
             if room&&(captured==BATCH||!tcp.source_local_first(count)){
-                if let Some(p)=tcp.pop_tunnel(){
-                    lengths[count]=p.len();generated[count]=Some(p);count+=1;continue
+                if let Some((p,kind))=tcp.pop_tunnel_tagged(){
+                    lengths[count]=p.len();kinds[count]=kind;generated[count]=Some(p);count+=1;continue
                 }
             }
             if captured==BATCH||!tcp.can_accept()||tcp.settle_before_local(count){break}
@@ -869,8 +893,8 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
                 Ok(ReadResult::NoPacket|ReadResult::EndOfStream)=>{
                     pressure_overflow=false; // drained capture queue
                     pressure_drained=true;
-                    if room{if let Some(p)=tcp.pop_tunnel(){
-                        lengths[count]=p.len();generated[count]=Some(p);count+=1;continue
+                    if room{if let Some((p,kind))=tcp.pop_tunnel_tagged(){
+                        lengths[count]=p.len();kinds[count]=kind;generated[count]=Some(p);count+=1;continue
                     }}
                     break
                 },
@@ -902,15 +926,27 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
             if accepted<count{c.rejected.fetch_add((count-accepted) as u64,Ordering::Relaxed);}
             let mut clocks:Vec<(u64,Option<(Instant,bool)>)>=ids[..count].iter().enumerate()
                 .filter_map(|(i,id)|if generated[order[i]].is_some(){id.map(|id|(id,None))}else{None}).collect();
-            tcp.note_batch(generated.iter().filter(|p|p.is_some()).count());
+            tcp.note_batch(generated.iter().zip(kinds.iter()).filter(|(p,k)|p.is_some()&&**k!=SourceKind::Extra).count());
             if let Err(rc)=send_records(cfg.group,&cfg.first,&group,&outer,&lanes,&mut npf,
                 &c,rows,&mut id,&mut active,"offer",lab_batch,&mut clocks){return rc}
             // Same Linux logical-attempt convention: actual M4 copy if
             // staged now; an unstaged/rejected offer is NOT claimed copied.
+            let copied_at=copies.observing().then(Instant::now);
             for i in 0..count{
-                if let Some(p)=generated[order[i]].as_ref(){
+                if let Some(p)=generated[order[i]].take(){
+                    let kind=kinds[order[i]];
                     let (at,copied)=ids[i].and_then(|id|clocks.iter().find(|(key,_)|*key==id).and_then(|(_,stamp)|*stamp)).unwrap_or((offered_at,false));
-                    if let Err(e)=tcp.note_middle(p,at,copied){return e}
+                    if kind==SourceKind::Extra{
+                        if let Some(now)=copied_at{copies.note_extra_copied(p.len(),copied,now);}
+                        continue
+                    }
+                    if let Err(e)=tcp.note_middle(&p,at,copied){return e}
+                    if copied&&p.len()>=40&&p[0]==0x45&&p[9]==6&&u16::from_be_bytes([p[6],p[7]])&0xbfff==0&&20+usize::from(p[32]>>4)*4<p.len()&&p[33]&0x07==0{
+                        if let Some(now)=copied_at{
+                            copies.record_original_copied(kind,p.len(),now);
+                            if copies.enabled()&&kind==SourceKind::Retx{copies.enqueue_retrans(p,now);}
+                        }
+                    }
                 }
             }
             if accepted>0{health.on_local_business(health_origin.elapsed().as_nanos()
@@ -1051,6 +1087,15 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
         }else{timeout};
         let timeout=if let Some(due)=split.as_ref().and_then(|s|s.next_tcp_cleanup_due_ms()){
             timeout.min(due.saturating_sub(now_ms).max(1).min(u64::from(u32::MAX)) as u32)
+        }else{timeout};
+        let timeout=if copies.enabled()&&copies.pending()!=0{
+            let now=Instant::now();
+            match copies.next_wake(now){
+                Some(due)=>timeout.min(due.saturating_duration_since(now).as_nanos()
+                    .div_ceil(1_000_000).max(1).min(u128::from(u32::MAX-1)) as u32),
+                // Delay expired during this turn: next iteration drains it.
+                None=>continue,
+            }
         }else{timeout};
         // Stop remains absolute first. 3 existing events + <=16 TCP shards
         // + <=16 Direct UDP socket FD_READ handles (<64 WAIT_ANY).

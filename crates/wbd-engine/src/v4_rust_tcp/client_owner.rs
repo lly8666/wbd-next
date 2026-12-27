@@ -385,7 +385,9 @@ impl ClientOwner{
         let due:Vec<_>=self.deadlines.range(..=(now,u64::MAX)).take(32).copied().collect();
         for (_,id) in due{
             let Some(e)=self.flows.get_mut(&id)else{continue};
-            let o=e.flow.tick_limited(now,&mut self.uplink_relay_credit)?;out.local.extend(o.local);out.tunnel.extend(o.tunnel);self.refresh(id)?;
+            let o=e.flow.tick_limited(now,&mut self.uplink_relay_credit)?;
+            let base=out.tunnel.len();out.retrans.extend(o.retrans.into_iter().map(|i|base+i));
+            out.local.extend(o.local);out.tunnel.extend(o.tunnel);self.refresh(id)?;
             if self.parity&&out.tunnel.len()+out.local.len()>=64{break;}
         }
         self.local_out.output(&out.local);self.middle_out.output(&out.tunnel);

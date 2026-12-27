@@ -5,6 +5,7 @@
 use super::*;
 use crate::v4_rust_tcp::{client_owner::ClientOwner,ClientOutput,windows_direct_owner::DirectOwner};
 use crate::v4_ingress_fair::{ServiceTurn,WorkClass,WorkMeta};
+use crate::v4_rust_tcp::delayed_retrans::SourceKind;
 
 const INGRESS_CAP:usize=1024;
 const LOCAL_SOFT:usize=256;
@@ -241,9 +242,12 @@ struct RxOverlapAudit{
 pub(crate) struct RxOverlapStamp{
     at:Instant,inq_middle:usize,inq_local:usize,inq_dropped:u64,clean_before:bool,
 }
+// Provenance stays with the existing ready frame until its actual carrier
+// receipt. Only DATA retry marks emitted by the common Middle core qualify.
+struct WinTunnelFrame{bytes:Vec<u8>,kind:SourceKind}
 pub(crate) struct NormalTcp{
     owner:ClientOwner,h3274_gate:Option<super::sentinel::Gate>,direct:Option<DirectOwner>,mtu:u16,inbox:SharedInbox,
-    middle_ready:VecDeque<Vec<u8>>,local_ready:VecDeque<Vec<u8>>,tunnel_ready:VecDeque<Vec<u8>>,
+    middle_ready:VecDeque<Vec<u8>>,local_ready:VecDeque<Vec<u8>>,tunnel_ready:VecDeque<WinTunnelFrame>,
     source_turn:ServiceTurn,pressure_deferred:Option<Vec<u8>>,pressure_udp_drops:u64,pressure_scans:u64,
     pressure_rounds:crate::v4_ingress_fair::PressureRounds,pressure_deferrals:u64,pressure_qualified_turns:u64,
     h3218_priority:bool,h3218_carry_promoted:u64,
@@ -299,7 +303,13 @@ impl NormalTcp{
         }
     }
     fn output(&mut self,out:ClientOutput){
-        self.local_ready.extend(out.local);self.tunnel_ready.extend(out.tunnel);
+        self.local_ready.extend(out.local);
+        let mut retrans=out.retrans.into_iter().peekable();
+        for (i,bytes) in out.tunnel.into_iter().enumerate(){
+            let kind=if retrans.peek()==Some(&i){retrans.next();SourceKind::Retx}else{SourceKind::Original};
+            self.tunnel_ready.push_back(WinTunnelFrame{bytes,kind});
+        }
+        assert!(retrans.next().is_none(),"Windows native retrans output index");
         self.local_peak=self.local_peak.max(self.local_ready.len());
         self.tunnel_peak=self.tunnel_peak.max(self.tunnel_ready.len());
     }
@@ -327,9 +337,22 @@ impl NormalTcp{
         self.can_accept()&&!self.settle_before_local(staged)&&
             self.source_turn.choose([!self.tunnel_ready.is_empty(),false,true])==Some(WorkClass::Elastic)
     }
-    pub(crate) fn pop_tunnel(&mut self)->Option<Vec<u8>>{
+    pub(crate) fn pop_tunnel_tagged(&mut self)->Option<(Vec<u8>,SourceKind)>{
         let p=self.tunnel_ready.pop_front()?;
-        self.source_turn.charge(WorkMeta::packet(WorkClass::Middle,p.len(),None));Some(p)
+        self.source_turn.charge(WorkMeta::packet(WorkClass::Middle,p.bytes.len(),None));
+        Some((p.bytes,p.kind))
+    }
+    // Historical test/call compatibility. Actual H3299 carrier paths must
+    // consume the tagged API, never erase an Extra's receipt provenance.
+    pub(crate) fn pop_tunnel(&mut self)->Option<Vec<u8>>{
+        self.pop_tunnel_tagged().map(|(bytes,kind)|{assert_ne!(kind,SourceKind::Extra);bytes})
+    }
+    pub(crate) fn append_extra(&mut self,bytes:Vec<u8>){
+        self.tunnel_ready.push_back(WinTunnelFrame{bytes,kind:SourceKind::Extra});
+        self.tunnel_peak=self.tunnel_peak.max(self.tunnel_ready.len());
+    }
+    pub(crate) fn discard_extra(&mut self,mut report:impl FnMut(usize)){
+        self.tunnel_ready.retain(|p|if p.kind==SourceKind::Extra{report(p.bytes.len());false}else{true});
     }
     pub(crate) fn note_elastic_source(&mut self,ip:&[u8]){
         self.source_turn.charge(WorkMeta::packet(WorkClass::Elastic,ip.len(),None));
@@ -407,7 +430,7 @@ impl NormalTcp{
         }
         let d=self.direct.as_mut().unwrap();
         match d.local(ip){
-            Ok(local)=>self.output(ClientOutput{local,tunnel:Vec::new()}),
+            Ok(local)=>self.output(ClientOutput{local,tunnel:Vec::new(),..Default::default()}),
             Err(_)=>self.parse_errors+=1,
         }
         Ok(())
@@ -498,7 +521,7 @@ impl NormalTcp{
             if let Some(d)=self.direct.as_mut(){
                 let (local,ready)=d.service(Instant::now()).map_err(|_|BAD_STAGE)?;
                 progressed|=ready||!local.is_empty();
-                self.output(ClientOutput{local,tunnel:Vec::new()});
+                self.output(ClientOutput{local,tunnel:Vec::new(),..Default::default()});
             }
         }
         progressed|=self.flush_local(send,wake)?;
@@ -779,7 +802,7 @@ mod tests{
         let (mut owner,_)=NormalTcp::new(1389,1).unwrap();
         owner.h3218_priority=true;
         owner.pressure_deferred=Some(echo.clone());
-        owner.tunnel_ready.push_back(vec![0;1400]);
+        owner.tunnel_ready.push_back(WinTunnelFrame{bytes:vec![0;1400],kind:SourceKind::Original});
         assert!(owner.take_priority_deferred(0,false).is_none());
         assert!(owner.take_priority_deferred(1,true).is_none());
         owner.local_ready.resize(LOCAL_SOFT,vec![]);
@@ -794,6 +817,30 @@ mod tests{
         assert_eq!(owner.h3218_carry_promoted,1);
         assert_eq!(owner.pop_tunnel().unwrap().len(),1400);
         assert_eq!(owner.source_turn.work(),[3,0,2]);
+    }
+    #[test]
+    fn h3299_windows_generated_provenance_fifo_and_retire(){
+        let (mut owner,_)=NormalTcp::new(1389,1).unwrap();
+        owner.output(ClientOutput{local:vec![vec![9]],tunnel:vec![vec![0],vec![1],vec![2]],retrans:vec![1]});
+        owner.append_extra(vec![3]);
+        owner.output(ClientOutput{tunnel:vec![vec![4]],retrans:vec![0],..Default::default()});
+        assert_eq!(owner.local_ready.pop_front(),Some(vec![9]));
+        assert_eq!(owner.pop_tunnel_tagged(),Some((vec![0],SourceKind::Original)));
+        assert_eq!(owner.pop_tunnel_tagged(),Some((vec![1],SourceKind::Retx)));
+        assert_eq!(owner.pop_tunnel_tagged(),Some((vec![2],SourceKind::Original)));
+        assert_eq!(owner.pop_tunnel_tagged(),Some((vec![3],SourceKind::Extra)));
+        assert_eq!(owner.pop_tunnel_tagged(),Some((vec![4],SourceKind::Retx)));
+        assert!(owner.pop_tunnel_tagged().is_none());
+        owner.output(ClientOutput{tunnel:vec![vec![5]],..Default::default()});
+        owner.append_extra(vec![6;13]);
+        owner.output(ClientOutput{tunnel:vec![vec![7]],retrans:vec![0],..Default::default()});
+        owner.append_extra(vec![8;25]);
+        let mut discarded=Vec::new();
+        owner.discard_extra(|len|discarded.push(len));
+        assert_eq!(discarded,vec![13,25]);
+        assert_eq!(owner.pop_tunnel_tagged(),Some((vec![5],SourceKind::Original)));
+        assert_eq!(owner.pop_tunnel_tagged(),Some((vec![7],SourceKind::Retx)));
+        assert!(owner.pop_tunnel_tagged().is_none());
     }
     #[test]
     fn native_one_shot_timer_signals_real_deadline(){

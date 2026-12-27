@@ -13,6 +13,7 @@
  #[path="v4_windows_rust_tcp.rs"]
  pub(super) mod rust_tcp;
  use self::rust_tcp::{NormalTcp,TcpRx,ReturnTx,ReturnRx,return_channel};
+ use crate::v4_rust_tcp::delayed_retrans::{SourceKind,H3299Copies};
  #[path="v4_windows_sentinel.rs"]
  mod sentinel;
  use crate::v4_client_startup_padding::StartupMode;
@@ -635,7 +636,7 @@ fn stage_sources(
      split:&mut Option<NativeSplitWorker>,now_ms:u64,
      sources:&mut [[u8;MAX_IPV4];BATCH],frames:&mut SourceFrames,
      cipher_outside_lock:bool,tcp:&mut Option<NormalTcp>,pipeline:bool,source_cap:usize,wire_cap:Option<usize>,trace_source:bool,
-     ready_scheduler:&mut NativeReadyScheduler,
+     ready_scheduler:&mut NativeReadyScheduler,copies:&mut H3299Copies,
  )->Result<StageWork,i32>{
      // One bounded Wintun drain, ONE Entry lock to seal ALL ready sources,
      // ONE NPF ready-only queue and ONE lock to settle real driver receipts.
@@ -644,6 +645,7 @@ fn stage_sources(
      let mut source_len=[0usize;BATCH];
      let mut source_sample=[None;BATCH];
      let mut generated:[Option<Vec<u8>>;BATCH]=std::array::from_fn(|_|None);
+     let mut generated_kind=[SourceKind::Other;BATCH];
      let mut count=0;
      let mut captured=0usize;
      let mut direct=0usize;
@@ -676,8 +678,8 @@ fn stage_sources(
                  source_len[count]=len;count+=1;continue
              }}
              if room&&(captured==BATCH||!t.source_local_first(count)){
-                 if let Some(p)=t.pop_tunnel(){
-                     source_len[count]=p.len();generated[count]=Some(p);count+=1;
+                 if let Some((p,kind))=t.pop_tunnel_tagged(){
+                     source_len[count]=p.len();generated[count]=Some(p);generated_kind[count]=kind;count+=1;
                      if count==BATCH{break}
                      continue
                  }
@@ -748,8 +750,8 @@ fn stage_sources(
              },
              Ok(ReadResult::NoPacket|ReadResult::EndOfStream)=>{
                  pressure_overflow=false; // drained capture queue, no sustained overflow
-                 if room{if let Some(p)=tcp.as_mut().and_then(|t|t.pop_tunnel()){
-                     source_len[count]=p.len();generated[count]=Some(p);count+=1;continue
+                 if room{if let Some((p,kind))=tcp.as_mut().and_then(|t|t.pop_tunnel_tagged()){
+                     source_len[count]=p.len();generated[count]=Some(p);generated_kind[count]=kind;count+=1;continue
                  }}
                  break
              },
@@ -1039,9 +1041,23 @@ fn stage_sources(
      }
      if let Some(p)=counters.sentinel.as_ref(){for (i,&j) in order[..count].iter().enumerate(){if source_slots[i]<result.accepted_prefix{p.copy(source(j));}}}
      if let (Some(t),Some(at))=(tcp.as_mut(),attempt_at){
-         t.note_batch(generated.iter().filter(|p|p.is_some()).count());
+         t.note_batch(if copies.enabled(){generated.iter().zip(generated_kind.iter()).filter(|(p,k)|p.is_some()&&**k!=SourceKind::Extra).count()}else{generated.iter().filter(|p|p.is_some()).count()});
+         let copy_at=copies.observing().then(Instant::now);
          for (i,&j) in order[..count].iter().enumerate(){
-             if let Some(p)=generated[j].as_ref(){t.note_middle(p,at,source_slots[i]<result.accepted_prefix)?;}
+             if let Some(p)=generated[j].as_ref(){
+                 let copied=source_slots[i]<result.accepted_prefix;
+                 let kind=generated_kind[j];
+                 if kind==SourceKind::Extra{if let Some(now)=copy_at{copies.note_extra_copied(p.len(),copied,now);}continue;}
+                 // Same exact DATA predicate as NormalTcp's own logical M4 receipt.
+                 if let Some(now)=copy_at{
+                     if copied&&p.len()>=40&&p[0]==0x45&&p[9]==6&&u16::from_be_bytes([p[6],p[7]])&0xbfff==0&&
+                         20+usize::from(p[32]>>4)*4<p.len()&&p[33]&0x07==0{
+                         copies.record_original_copied(kind,p.len(),now);
+                         if kind==SourceKind::Retx&&copies.enabled(){copies.enqueue_retrans(p.clone(),now);}
+                     }
+                 }
+                 t.note_middle(p,at,copied)?;
+             }
          }
      }
      if result.error.is_some()||native_tx_failed(npf){return Err(BAD_STAGE)}
@@ -1459,6 +1475,9 @@ fn stage_sources(
      let mut sentinel_worker=if wire_budget.is_none()&&tcp.is_some(){counters.sentinel.as_ref().and_then(|s|sentinel::Worker::start(Arc::clone(s)))}else{None};
      if counters.sentinel.is_some()&&sentinel_worker.is_none(){eprintln!("H3274_SENTINEL_DISABLED reason=worker_start wire_budget={} tcp={}",wire_budget.is_some(),tcp.is_some());}
      if sentinel_worker.is_some(){if let Some(t)=tcp.as_mut(){t.h3274_enable(m2_clock().0);}}
+     let mut copies=if tcp.is_some(){match std::env::var("WBD_H3299_DELAYED_MIDDLE_RETRANS").as_deref(){Ok("1")=>H3299Copies::new(true),Ok("0")=>H3299Copies::observe_only(),_=>H3299Copies::new(false)}}else{H3299Copies::new(false)};
+     if copies.observing(){let generation=lane.lock().map_or(0,|e|e.generation);eprintln!("H3299_DELAYED_RETRANS_START carrier=normal role=client enabled={} generation={}",u8::from(copies.enabled()),generation);}
+     let rc=(||->i32{
      let mut ready_scheduler=NativeReadyScheduler::new("normal",cfg.small_strict);
      let mut health_priority=HealthPriorityProgress::new("normal");
      let trace_source=std::env::var("WBD_M0_ARCH_UDP_TRACE").ok().as_deref()==Some("1");
@@ -1519,6 +1538,7 @@ fn stage_sources(
              match r.tx_turn(&mut npf,&mut ip_id,&direct_notify){
                  Ok((next,progress))=>{
                      if let Some(p)=next{
+                         if copies.enabled(){if let Some(t)=tcp.as_mut(){t.discard_extra(|n|copies.note_extra_copied(n,false,Instant::now()));}copies.clear();}
                          if sentinel_worker.is_some(){if let Some(t)=tcp.as_mut(){t.h3274_disable();}drop(sentinel_worker.take());}
                          // TX publication follows settled old sends. Do not
                          // restart the budget or reread folded root totals.
@@ -1621,6 +1641,7 @@ fn stage_sources(
                  direct_progress=t.pump(direct_return.as_ref().ok_or(BAD_STAGE)?,&direct_notify)
                      .map_err(|rc|{eprintln!("WBD_WINDOWS_NATIVE_TX_FAILURE stage=tcp_pump rc={rc}");rc})?;
              }
+             if copies.enabled(){if let Some(t)=tcp.as_mut(){let now=Instant::now();while let Some(bytes)=copies.take_due(now){t.append_extra(bytes);}}}
              let mut still_ready=false;
              let mut source_still_ready=false;
              let mut wire_stage_blocked=false;
@@ -1714,7 +1735,7 @@ fn stage_sources(
                  let staged=stage_sources(&cfg,&lane,&mut tun,&mut npf,
                      &counters,&mut ip_id,fixed,&mut split,now_ms,
                      &mut sources,&mut frames,lab_cipher_outside_lock,&mut tcp,pipeline,source_cap,wire_cap,trace_source,
-                     &mut ready_scheduler)
+                     &mut ready_scheduler,&mut copies)
                      .map_err(|rc|{eprintln!("WBD_WINDOWS_NATIVE_TX_FAILURE stage=source rc={rc}");rc})?;
                  work+=staged.tunnel;
                  direct_progress|=staged.direct>0||staged.tcp>0;
@@ -1961,6 +1982,13 @@ fn stage_sources(
                  RxStep::Armed(count)=>n+=count,_=>unreachable!(),
              }
              let timeout=timeout.min(rx_wait);
+             let timeout=if copies.enabled(){
+                 let now=Instant::now();
+                 let mut due=false;
+                 if let Some(t)=tcp.as_mut(){while let Some(bytes)=copies.take_due(now){t.append_extra(bytes);due=true;}}
+                 if due{return Ok(false)}
+                 copies.next_wake(now).map_or(timeout,|d|timeout.min(d.saturating_duration_since(now).as_nanos().div_ceil(1_000_000).max(1).min(u128::from(u32::MAX-1)) as u32))
+             }else{timeout};
              match io::wait_ready(&ordered[..n],timeout){
                  Ok(WaitResult::Ready(index)) if index>=rx_begin=>{
                      rx(RxCommand::Signaled(index-rx_begin),&mut [])?;
@@ -2003,6 +2031,10 @@ fn stage_sources(
              Err(code)=>return code,
          }
      }
+     })();
+     if copies.enabled(){if let Some(t)=tcp.as_mut(){t.discard_extra(|n|copies.note_extra_copied(n,false,Instant::now()));}}
+     copies.clear();copies.report();
+     rc
  }
  /// The fast path performs NO DNS map lookup and NO mutex for all DATA
  /// except a UDP response with source port 53. Only actual authenticated

@@ -9,11 +9,24 @@ use super::pktkit::vtcp::{Conn, ConnConfig, CongestionKind, MtuProbing};
 // Linux comparison, ACK2, SACK compression, actual native send grants.
 const TURN_BYTES: usize = 64 * 1024;
 type Packets = Vec<Vec<u8>>;
+fn h3299_marker_choice(middle:bool,eligible_platform:bool,value:Option<&std::ffi::OsStr>)->bool{
+    middle&&eligible_platform&&matches!(value.and_then(|v|v.to_str()),Some("0"|"1"))
+}
+#[cfg(test)]
+#[test]
+fn h3299_middle_marker_cold_explicit_only(){
+    use std::ffi::OsStr;
+    for v in [None,Some(OsStr::new("")),Some(OsStr::new("off")),Some(OsStr::new("2")),Some(OsStr::new(" 1"))]{assert!(!h3299_marker_choice(true,true,v));}
+    for v in [Some(OsStr::new("0")),Some(OsStr::new("1"))]{assert!(h3299_marker_choice(true,true,v));assert!(!h3299_marker_choice(false,true,v));assert!(!h3299_marker_choice(true,false,v));}
+}
 
 struct Endpoint {
     tuple: Tuple,
     mtu: u16,
     conn: Conn,
+    // Exact indices in the caller's current output vector, drained before
+    // it crosses a flow/owner boundary. Empty/disabled makes no allocation.
+    retrans: Vec<usize>,
 }
 impl Endpoint {
     fn new(tuple: Tuple, mtu: u16, cc: CongestionKind, middle: bool) -> io::Result<Self> {
@@ -41,6 +54,7 @@ impl Endpoint {
         let ack_probe=crate::v4_rust_tcp::m0_ack_probe_mode();
         let quantum_mss=if middle&&parity&&std::env::var_os("WBD_M0_NATIVE_PACE_QUANTUM8").as_deref()==Some(std::ffi::OsStr::new("1")){8}else{32};
         if quantum_mss==8{eprintln!("WBD_M0_TCP_PACE_QUANTUM mss=8");}
+        let retrans_experiment=cfg!(any(target_os="linux",target_os="android",target_os="windows"))&&middle&&h3299_marker_choice(middle,true,std::env::var_os("WBD_H3299_DELAYED_MIDDLE_RETRANS").as_deref());
         let conn = Conn::new(ConnConfig {
             local_addr: Some(SocketAddr::V4(tuple.src)),
             remote_addr: Some(SocketAddr::V4(tuple.dst)),
@@ -78,6 +92,8 @@ impl Endpoint {
             // carrier, FEC, direction and platform. Historical OFF/numbered
             // selectors and head-only experiments use frozen source binaries.
             middle_recovery: middle && parity && matches!(cc,CongestionKind::Bbr1),
+            middle_retrans_marks:retrans_experiment,
+            middle_retrans_log:retrans_experiment,
             rack_keep_reo_window:middle&&parity&&std::env::var_os("WBD_M0_RACK_KEEP_WINDOW").as_deref()==Some(std::ffi::OsStr::new("1")),
             native_pace_quantum_mss:quantum_mss,
             native_feedback_mode:if middle&&parity&&matches!(cc,CongestionKind::Bbr1|CongestionKind::Bbr){
@@ -107,16 +123,27 @@ impl Endpoint {
             mtu_probing: MtuProbing::Off,
             ..ConnConfig::default()
         });
-        Ok(Self { tuple, mtu, conn })
+        Ok(Self { tuple, mtu, conn, retrans:Vec::new() })
     }
-    fn append(&self, segments: Segments, out: &mut Packets) -> io::Result<()> {
-        for (tcp, ecn) in segments.packets.into_iter().zip(segments.ecn) {
-            out.push(ipv4::encode(self.tuple, tcp, ecn, self.mtu)?);
+    fn append(&mut self, segments: Segments, out: &mut Packets) -> io::Result<()> {
+        if segments.retrans.is_empty(){
+            for (tcp, ecn) in segments.packets.into_iter().zip(segments.ecn) {
+                out.push(ipv4::encode(self.tuple, tcp, ecn, self.mtu)?);
+            }
+        }else{
+            let base=out.len();
+            let mut marks=segments.retrans.into_iter().peekable();
+            for (i,(tcp,ecn)) in segments.packets.into_iter().zip(segments.ecn).enumerate(){
+                out.push(ipv4::encode(self.tuple,tcp,ecn,self.mtu)?);
+                if marks.peek()==Some(&i){self.retrans.push(base+i);marks.next();}
+            }
+            debug_assert!(marks.next().is_none());
         }
         Ok(())
     }
-    fn emit(&self, packets: Vec<Vec<u8>>, out: &mut Packets) -> io::Result<()> {
-        self.append(Segments::from_conn(&self.conn, packets), out)
+    fn emit(&mut self, packets: Vec<Vec<u8>>, out: &mut Packets) -> io::Result<()> {
+        let segments=Segments::from_conn(&mut self.conn,packets);
+        self.append(segments,out)
     }
     fn open(&mut self, out: &mut Packets) -> io::Result<()> {
         let p = self.conn.connect();
@@ -151,10 +178,25 @@ impl Endpoint {
     fn deadline(&self) -> Option<Instant> { self.conn.next_deadline() }
 }
 
+#[cfg(test)]
+#[test]
+fn h3299_endpoint_retry_index_offset_and_drain(){
+    use super::pktkit::vtcp::{Segment,ecn::IpEcn};
+    let tuple=Tuple{src:"10.66.0.2:40001".parse().unwrap(),dst:"127.0.0.1:80".parse().unwrap()};
+    let mut endpoint=Endpoint::new(tuple,1280,CongestionKind::Cubic,false).unwrap();
+    let seg=Segment{src_port:40001,dst_port:80,seq:15,flags:super::pktkit::vtcp::segment::flags::ACK,payload:vec![1,2],..Default::default()}.marshal();
+    let mut out=vec![vec![9]];
+    endpoint.append(Segments{packets:vec![seg.clone(),seg.clone(),seg],ecn:vec![IpEcn::NOT_ECT;3],retrans:vec![1]},&mut out).unwrap();
+    assert_eq!(out.len(),4);
+    assert_eq!(std::mem::take(&mut endpoint.retrans),vec![2]);
+    assert!(endpoint.retrans.is_empty());
+}
+
 #[derive(Default)]
 pub(crate) struct ClientOutput {
     pub(crate) local: Packets,
     pub(crate) tunnel: Packets,
+    pub(crate) retrans: Vec<usize>,
 }
 
 // H3230 telemetry only: one optional per-flow record, updated at the
@@ -236,6 +278,7 @@ impl ClientFlow {
         let mut out = ClientOutput::default();
         flow.local.accept(syn, &mut out.local)?;
         flow.middle.open(&mut out.tunnel)?;
+        out.retrans.append(&mut flow.middle.retrans);
         Ok((flow, out))
     }
     pub(crate) fn probe(&self, id:u64, wall_ns:u128) {
@@ -313,7 +356,9 @@ impl ClientFlow {
     // Only the relay read is moved to the end of the already-ready run.
     pub(crate) fn receive_middle_ready(&mut self,p:&Packet,out:&mut ClientOutput)->io::Result<()>{
         self.begin_turn();
-        self.middle.receive(p,&mut out.tunnel)
+        let result=self.middle.receive(p,&mut out.tunnel);
+        out.retrans.append(&mut self.middle.retrans);
+        result
     }
     pub(crate) fn finish_middle_ready(&mut self,out:&mut ClientOutput)->io::Result<()>{
         self.finish_middle_ready_limited(out,&mut None)
@@ -327,7 +372,9 @@ impl ClientFlow {
     pub(crate) fn tick_limited(&mut self,now:Instant,credit:&mut Option<usize>)->io::Result<ClientOutput>{
         self.begin_turn();let mut out = ClientOutput::default();
         self.local.tick(now, &mut out.local)?;
-        self.middle.tick(now, &mut out.tunnel)?;
+        let result=self.middle.tick(now, &mut out.tunnel);
+        out.retrans.append(&mut self.middle.retrans);
+        result?;
         self.drive(&mut out,credit)?;
         Ok(out)
     }
@@ -341,6 +388,11 @@ impl ClientFlow {
         self.local.conn.is_closed() && self.middle.conn.is_closed()
     }
     fn drive(&mut self, out: &mut ClientOutput,credit:&mut Option<usize>) -> io::Result<()> {
+        let result=self.drive_inner(out,credit);
+        out.retrans.append(&mut self.middle.retrans);
+        result
+    }
+    fn drive_inner(&mut self, out: &mut ClientOutput,credit:&mut Option<usize>) -> io::Result<()> {
         self.drive_due=None;
         if let Some(obs)=self.h3239_observe.as_mut(){obs[0]+=1;}
         let bounded=self.local.conn.native_turn_enabled();
@@ -472,7 +524,9 @@ impl ServerFlow {
     }
     pub(crate) fn admit(&mut self,seq:u32,len:u32,now:Instant)->bool{self.admit_at(seq,len,now,None)}
     pub(crate) fn admit_at(&mut self,seq:u32,len:u32,now:Instant,edt:Option<Instant>)->bool{self.middle.conn.native_admit_at(seq,len,now,edt)}
+    pub(crate) fn take_retrans(&mut self)->Vec<usize>{std::mem::take(&mut self.middle.retrans)}
     pub(crate) fn on_packet(&mut self, p: &Packet) -> io::Result<Packets> {
+        self.middle.retrans.clear();
         if self.ack_drain{self.middle.conn.begin_native_ack_turn(&p.segment);}else{self.middle.conn.begin_native_turn();}
         let mut out = Vec::new();
         self.middle.receive(p, &mut out)?;
@@ -502,6 +556,7 @@ impl ServerFlow {
         Ok(out)
     }
     pub(crate) fn tick(&mut self, now: Instant) -> io::Result<Packets> {
+        self.middle.retrans.clear();
         self.middle.conn.begin_native_turn();let mut out = Vec::new();
         self.middle.tick(now, &mut out)?;
         self.finish_write(&mut out)?;
@@ -525,6 +580,7 @@ impl ServerFlow {
     pub(crate) fn on_socket_ready(
         &mut self, readable: bool, writable: bool, error_ready: bool, scratch: &mut [u8],
     ) -> io::Result<Packets> {
+        self.middle.retrans.clear();
         self.middle.conn.begin_native_turn();let mut out = Vec::new();
         if self.middle.conn.is_closed() { return Ok(out) }
         // Linux epoll reports EPOLLERR independently of its interest mask.
