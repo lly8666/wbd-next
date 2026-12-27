@@ -177,6 +177,12 @@ fn h3303_choice(value:Option<&std::ffi::OsStr>,default_enabled:bool)->Option<boo
 /// FEC Game2 passed repeat actual UP qualification; Game Off and Game4
 /// showed unacceptable throughput/quality tradeoffs and stay opt-in.
 pub(crate) fn h3303_default_game(lanes:usize,fec_enabled:bool)->bool{lanes==2&&fec_enabled}
+/// The selected quality-first policy is a cold Normal Fixed/Auto preference.
+/// Its controller still uses ordinary C3 behavior below actual strength 16.
+/// Game keeps the previous selection; explicit 0 is the conservative rollback.
+fn h3303_quality_choice(carrier:&str,value:Option<&std::ffi::OsStr>)->bool{
+    value.map_or(matches!(carrier,"windows-fixed"|"windows-auto"),|v|v==std::ffi::OsStr::new("1"))
+}
 
 /// Cumulative counters of actual positively copied logical Middle IPv4 DATA.
 /// A Game record is counted on its first positive logical receipt only, not
@@ -224,8 +230,9 @@ pub(crate) struct AdaptiveRelay{
     max_bp:u32,last_bp:u32,min_cap:u64,max_first_rate:u64,
 }
 impl AdaptiveRelay{
-    pub(crate) fn new(enabled:bool,now_ns:u64)->Self{
-        let quality=std::env::var_os("WBD_H3303_WIN_UPLINK_QUALITY").as_deref()==Some(std::ffi::OsStr::new("1"));
+    pub(crate) fn new(enabled:bool,now_ns:u64)->Self{Self::new_for_carrier(enabled,now_ns,"windows-unbound")}
+    pub(crate) fn new_for_carrier(enabled:bool,now_ns:u64,carrier:&str)->Self{
+        let quality=h3303_quality_choice(carrier,std::env::var_os("WBD_H3303_WIN_UPLINK_QUALITY").as_deref());
         Self::new_with_quality(enabled,quality,now_ns)
     }
     fn new_with_quality(enabled:bool,quality:bool,now_ns:u64)->Self{
@@ -539,6 +546,23 @@ mod tests{
         }
         assert!(h3303_default_game(2,true));
         for (lanes,fec) in [(2,false),(4,false),(4,true),(1,true)]{assert!(!h3303_default_game(lanes,fec));}
+    }
+    #[test]
+    fn h3303_quality_default_only_normal_fec_carriers_and_explicit_override(){
+        use std::ffi::OsStr;
+        for carrier in ["windows-fixed","windows-auto"]{
+            assert!(h3303_quality_choice(carrier,None));
+            assert!(!h3303_quality_choice(carrier,Some(OsStr::new("0"))));
+            assert!(!h3303_quality_choice(carrier,Some(OsStr::new("false"))));
+        }
+        for carrier in ["windows-normal","windows-game2","windows-game4","windows-unbound"]{
+            assert!(!h3303_quality_choice(carrier,None));
+            assert!(h3303_quality_choice(carrier,Some(OsStr::new("1"))));
+        }
+        let off=AdaptiveRelay::new_with_quality(false,true,0);
+        assert!(!off.quality_first);
+        // Explicit quality selection is still only active for actual strong FEC.
+        assert!(AdaptiveRelay::new_with_quality(true,true,0).quality_first);
     }
     #[test]
     fn h3303_healthy_and_observe_only_never_limit(){
