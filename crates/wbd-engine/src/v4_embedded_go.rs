@@ -4975,6 +4975,18 @@ impl SharedTunSession{
             eprintln!("WBD_DUAL_RUST_TCP_OWNER_ATTACH logical_generation={} generation={} server={} mtu={} carrier={}",tcp.first_generation,self.generation,server,mtu,carrier);
             tcp
         }else{
+            // Actual authenticated fresh logical owner only. An inherited
+            // owner keeps its existing admission policy until retirement.
+            if !self.qos_small&&std::env::var_os("WBD_H3296_FAIR_ADMISSION").as_deref()==Some(std::ffi::OsStr::new("1"))&&
+                !h2836_split_ingress()&&
+                !["WBD_H3174_SHARDS","WBD_H3180_FLOW_FAIR","WBD_H3218_UPLINK_PRIORITY","WBD_M0_ARCH_L1","WBD_M0_ARCH_L3","WBD_H3239_LOCAL_RELAY_READY","WBD_H3240_TUN_RX_GSO"]
+                    .iter().any(|key|std::env::var_os(key).as_deref()==Some(std::ffi::OsStr::new("1"))){
+                let rx=self.receiver.as_ref().ok_or(BAD_STAGE)?;
+                if let Some((tx,rx))=self.sender.h3296_fair_admission_cold(rx,ingress_work_pressure_ip).map_err(|_|BAD_STAGE)?{
+                    self.sender=tx;self.receiver=Some(rx);
+                    eprintln!("H3296_FAIR_ADMISSION_START carrier={} role={} generation={}",qos_carrier,if server{"server"}else{"client"},self.generation);
+                }
+            }
             let wake=NativeTcpWake::new().map_err(|_|INVALID)?;
             let mut owner=NativeTcpOwner::new(server,mtu,mtu,Arc::clone(&wake)).map_err(|_|INVALID)?;
             if carrier=="normal"{owner.enable_normal_shards_if_configured().map_err(|_|INVALID)?;}
