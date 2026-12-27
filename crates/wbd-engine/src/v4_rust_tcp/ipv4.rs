@@ -46,6 +46,15 @@ fn tcp_sum(src: Ipv4Addr, dst: Ipv4Addr, tcp: &[u8]) -> u64 {
     sum(&src.octets()) + sum(&dst.octets()) + 6 + tcp.len() as u64 + sum(tcp)
 }
 
+/// Only used after strict private Middle pair geometry check. The normal
+/// Packet parser remains authoritative for the first admitted DATA.
+pub(super) fn pair_checksums_valid(ip:&[u8])->bool{
+    if ip.len()<40||ip[0]!=0x45||checksum(sum(&ip[..20]))!=0{return false}
+    let src=Ipv4Addr::new(ip[12],ip[13],ip[14],ip[15]);
+    let dst=Ipv4Addr::new(ip[16],ip[17],ip[18],ip[19]);
+    checksum(tcp_sum(src,dst,&ip[20..]))==0
+}
+
 impl Packet {
     /// Non-TCP IPv4 stays on the existing business path. A malformed TCP
     /// datagram is not a flow event. IP fragmentation is handled outside

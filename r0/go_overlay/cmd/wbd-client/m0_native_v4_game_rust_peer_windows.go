@@ -3,7 +3,7 @@ package main
 
 // Original Game2/4 TLS authentication remains Go cold-control only;
 // all steady lane Npcap + single Wintun GameAdapter traffic moves to
-// one WinXDP Rust W1Q worker. No packet pump, fallback or new FEC codec.
+// the WinXDP Rust native owners (duplex workers when available). No Go packet pump or new FEC codec.
 import(
  "context"
  "encoding/json"

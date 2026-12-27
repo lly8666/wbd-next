@@ -36,3 +36,11 @@ func TestNativeFixedAutoV2PreservesOriginalV1Layout(t *testing.T) {
         t.Fatalf("native V2 fields are not a 16-byte cold wrapper")
     }
 }
+
+func TestNativeWorkerCountAllowsOneOrTwoOnly(t *testing.T) {
+    for _, n := range []uint32{0,1,2,3,4,32} {
+        if got,want := validWindowsNativeWorkerCount(n), n == 1 || n == 2; got != want {
+            t.Fatalf("workers=%d accepted=%v want=%v",n,got,want)
+        }
+    }
+}

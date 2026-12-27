@@ -2,7 +2,7 @@
 package realityfront
 
 // One original signed Windows Wintun and 2/4 independent original-Go TLS
-// captures; the original WinXDP W1Q owner drives all steady RX and TX.
+// captures; the original WinXDP native owners drive all steady RX and TX.
 import(
  "context"
  "runtime"
@@ -136,7 +136,7 @@ func(g *V4WindowsAuthenticatedGameGroup) NativeGameIOStats(
  if err!=nil{return v,err}
  err=winOwnerCall(proc,uintptr(g.joined),uintptr(unsafe.Pointer(&v)))
  runtime.KeepAlive(&v)
- if err!=nil||v.Version!=1||v.Size!=uint32(unsafe.Sizeof(v))||v.Workers!=1{
+ if err!=nil||v.Version!=1||v.Size!=uint32(unsafe.Sizeof(v))||!validWindowsNativeWorkerCount(v.Workers){
   return v,errV4WindowsOwner
  }
  return v,nil

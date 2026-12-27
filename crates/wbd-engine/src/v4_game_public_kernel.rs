@@ -15,11 +15,11 @@ use std::sync::mpsc::{self,Receiver,SyncSender};
 // The native TUN reader already reads up to eight packets per batch.
 const GAME4_FEC_SHARED_TUN_MAX_SOURCES_PER_TURN:usize=8;
 use crate::v4_rust_tcp::delayed_retrans::{SourceKind,H3299Copies};
-use crate::v4_embedded_go::{OriginalTunIngress,NativeM4Clock,NativeTcpRun,NativeTxFrame,SharedTunSession,SharedTunPacket};
-use crate::v4_ingress_fair::{ServiceTurn,WorkClass,WorkMeta,mailbox::{WorkTx,WorkRx}};
+use crate::v4_embedded_go::{OriginalTunIngress,NativeM4Clock,NativeTcpRun,NativeTxFrame,SharedTunSession,SharedTunPacket,NativeTcpLogical,NativeMiddleOffer};
+use crate::v4_ingress_fair::{ServiceTurn,WorkClass,WorkMeta,mailbox::WorkRx};
 use wbd_codec::path_budget::{FrameBudget,FrameBudgetInput,FecReservation,MAX_CONNECTION_MTU};
 use wbd_platform::linux_packet_preflight::observe_outer_route_mtu;
-use crate::v4_rust_tcp::{linux_owner::{Owner as NativeTcpOwner,Wake as NativeTcpWake,OwnerOutput as NativeTcpOutput}};
+use crate::v4_rust_tcp::{linux_owner::{Owner as NativeTcpOwner,OwnerOutput as NativeTcpOutput}};
 use std::time::{Instant,Duration};
 use crate::v4_game_lane::{GameAdapter,GameLaneOpener,OriginalGameLaneRekey,Error as GameAdapterError};
 use crate::v4_game_cosmetic_outer::CosmeticOuter;
@@ -699,15 +699,16 @@ fn publish_game_tcp(owner:&mut NativeTcpOwner,tun:&ScopedTunSink,generation:u32,
         NativeTxFrame::with_kind(frame,kind)
     }));
 }
-fn game_tcp_ingress(input:&(WorkTx<OriginalTunIngress>,Arc<NativeTcpWake>),frame:&[u8],counts:&mut [u64;3])->Option<bool>{
+fn game_tcp_ingress(input:&NativeTcpLogical,frame:&[u8],counts:&mut [u64;3])->Option<NativeMiddleOffer>{
     if frame.get(9)!=Some(&6){return None}
-    counts[0]+=1;
-    let accepted=match input.0.try_send(OriginalTunIngress::MiddleTcp(frame.to_vec(),None)){
-        Ok(())=>{input.1.signal();true},
-        Err(mpsc::TrySendError::Full(_))=>{counts[1]+=1;false},
-        Err(mpsc::TrySendError::Disconnected(_))=>{counts[2]+=1;false},
-    };
-    Some(accepted)
+    let disposition=input.offer_middle(frame.to_vec(),None);
+    match disposition{
+        NativeMiddleOffer::Accepted=>{counts[0]+=1;input.wake.signal();},
+        NativeMiddleOffer::Suppressed=>{},
+        NativeMiddleOffer::Full=>{counts[0]+=1;counts[1]+=1;},
+        NativeMiddleOffer::Closed=>{counts[0]+=1;counts[2]+=1;},
+    }
+    Some(disposition)
 }
 impl GameKernelOwner{
     pub(crate) fn start(
@@ -875,7 +876,7 @@ impl GameKernelOwner{
         let tx_publication=Arc::new(Mutex::new(GameTxPublication::new(tx)));
         let worker_publication=Arc::clone(&tx_publication);
         let tx_ifname=ifname.to_owned();
-        let native_ingress=(logical.middle_sender.as_ref().unwrap_or(&logical.sender).clone(),Arc::clone(&logical.wake));
+        let native_ingress=Arc::clone(&logical);
         let epoch_clock=Instant::now();
         let lane_activity=Arc::new(GameLaneActivity::new(n,epoch_clock));
         let tx_health_rx=Arc::clone(&health_rx);
@@ -1340,7 +1341,7 @@ impl GameKernelOwner{
                         qos_ready_turns+=1;
                     }
                     for source in qos_sources.drain(..){
-                        let frame=match source{
+                        let mut frame=match source{
                             GameQosSource::Tcp(frame)=>frame,
                             GameQosSource::Shared(packet,turn)=>{
                                 observed_offers+=1;
@@ -1356,13 +1357,18 @@ impl GameKernelOwner{
                         };
                         let at=Instant::now();
                         let due=MonoNs(at.duration_since(start).as_nanos().min(u128::from(u64::MAX)) as u64);
+                        // Preserve the ordinary local attempt header while
+                        // the true protected source carries its pair ID.
+                        let clock=NativeM4Clock::from_inner(&frame,at);
+                        let marked=copies.enabled()&&frame.kind==SourceKind::Retx&&
+                            logical.mark_pair_retrans(&mut frame.bytes);
                         let offered=game.offer(&frame,due);
                         if let Some(a)=a4_seat.as_mut(){a.offer(&frame,offered.as_ref().ok().copied());}
                         match offered{Ok(id)=>{
                                 if frame.kind!=SourceKind::Extra{did_business=true;source_admitted+=1;}
-                                if let Some(mut clock)=NativeM4Clock::from_inner(&frame,at){
+                                if let Some(mut clock)=clock{
                                     clock.kind=frame.kind;
-                                    if copies.enabled()&&frame.kind==SourceKind::Retx{clock.retained_plain=Some(frame.bytes.clone());}
+                                    if marked{clock.retained_plain=Some(frame.bytes.clone());}
                                     native_clocks.push((id,clock));
                                 }else if frame.kind==SourceKind::Extra{copies.note_extra_copied(frame.len(),false,at);}
                             },
@@ -1370,7 +1376,7 @@ impl GameKernelOwner{
                                 tx_fail.offer.fetch_add(1,Ordering::Relaxed);tx_rejected.fetch_add(1,Ordering::Relaxed);
                                 if frame.kind==SourceKind::Extra{copies.note_extra_copied(frame.len(),false,at);continue;}
                                 source_rejected+=1;
-                                if let Some(clock)=NativeM4Clock::from_inner(&frame,at){
+                                if let Some(clock)=clock{
                                     native_m4_counts[2]+=1;
                                     if native_tcp.admit_header(false,&clock.header,clock.len,clock.at).is_err(){tx_rejected.fetch_add(1,Ordering::Relaxed);}
                                 }
@@ -2078,8 +2084,8 @@ impl GameKernelOwner{
                                 for frame in batch.frames(){
                                     // Independently admitted TCP can be lost at the bounded inbox.
                                     // Retire the decoded logical symbol, not the entire TCP/Game owner.
-                                    if let Some(accepted)=game_tcp_ingress(&native_input,frame,&mut tcp_ingress_counts){
-                                        if !accepted{recv_rejected.fetch_add(1,Ordering::Relaxed);}
+                                    if let Some(disposition)=game_tcp_ingress(&native_input,frame,&mut tcp_ingress_counts){
+                                        if matches!(disposition,NativeMiddleOffer::Full|NativeMiddleOffer::Closed){recv_rejected.fetch_add(1,Ordering::Relaxed);}
                                         continue
                                     }
                                     if rx_tun.write_authenticated_ipv4(generation,frame).is_ok(){
@@ -2156,7 +2162,11 @@ impl GameKernelOwner{
                                 classified.scope.fetch_add(1,Ordering::Relaxed);
                             }
                             let native=if source_allowed{game_tcp_ingress(&native_input,prepared.payload(),&mut tcp_ingress_counts)}else{None};
-                            let written=source_allowed && native.unwrap_or_else(||rx_tun.write_authenticated_ipv4(generation,prepared.payload()).is_ok());
+                            // The second authenticated pair consumes its
+                            // Game reservation but never a second TCP slot.
+                            let written=source_allowed && native.map_or_else(
+                                ||rx_tun.write_authenticated_ipv4(generation,prepared.payload()).is_ok(),
+                                |v|matches!(v,NativeMiddleOffer::Accepted|NativeMiddleOffer::Suppressed));
                             let finished=match receiver_owner.lock(){
                                 Ok(mut rx)=>rx.finish_receive(prepared,written),
                                 Err(_)=>{

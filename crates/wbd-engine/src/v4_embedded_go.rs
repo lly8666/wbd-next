@@ -16,7 +16,9 @@ use std::collections::{BTreeMap,VecDeque};
 #[cfg(any(target_os="linux",target_os="android"))]
 use std::collections::HashMap;
 #[cfg(any(target_os="linux",target_os="android"))]
-use crate::v4_rust_tcp::delayed_retrans::{SourceKind,H3299Copies};
+use crate::v4_rust_tcp::delayed_retrans::{SourceKind,H3299Copies,PairTx,PairRx,pair_tagged};
+#[cfg(any(target_os="linux",target_os="android"))]
+use crate::v4_owner_crypto::NativeTcpIngressDisposition;
 #[cfg(any(target_os="linux",target_os="android"))]
 use crate::v4_rust_tcp::{linux_owner::{Owner as NativeTcpOwner,Wake as NativeTcpWake,OwnerHelperJob,OwnerHelperReply,start_owner_helper,OwnerOutput as NativeTcpOutput},native_attempt_fence::AttemptToken};
 #[cfg(any(target_os="linux",target_os="android"))]
@@ -4905,10 +4907,85 @@ pub(crate) struct NativeTcpLogical{
     pub(crate) sender:WorkTx<OriginalTunIngress>,
     pub(crate) middle_sender:Option<WorkTx<OriginalTunIngress>>,
     state:Mutex<Option<NativeTcpRun>>,
+    // Same authenticated logical owner owns these across overlapping
+    // crypto/carrier generations. Only actual Retx and marked RX lock.
+    pair_tx:Mutex<PairTx>,pair_rx:Mutex<PairRx>,
+    pair_private:crate::v4_rust_tcp::private_peer::PrivatePeerTcp,pair_server:bool,
     pub(crate) wire_ledger:Option<Arc<wbd_platform::linux_raw_carrier::ScopedWireLedger>>,
 }
 #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+#[derive(Debug,Clone,Copy,Eq,PartialEq)]
+pub(crate) enum NativeMiddleOffer{Accepted,Suppressed,Full,Closed}
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+fn h3302_offer_middle(sender:&WorkTx<OriginalTunIngress>,pairs:&Mutex<PairRx>,
+    private:crate::v4_rust_tcp::private_peer::PrivatePeerTcp,server:bool,
+    mut bytes:Vec<u8>,at:Option<Instant>)->NativeMiddleOffer{
+    let offer=|bytes|match sender.try_send(OriginalTunIngress::MiddleTcp(bytes,at)){
+        Ok(())=>NativeMiddleOffer::Accepted,
+        Err(TrySendError::Full(_))=>NativeMiddleOffer::Full,
+        Err(TrySendError::Disconnected(_))=>NativeMiddleOffer::Closed,
+    };
+    if pair_tagged(&bytes)&&!private.pair_passthrough(&bytes,server){
+        // One shared lock across Game lanes and same-owner rekey RX. The
+        // queue result and committed pair identity cannot interleave.
+        let mut pairs=pairs.lock().unwrap();
+        if let Some(key)=pairs.decode(&mut bytes){
+            let now=Instant::now();
+            if pairs.seen(key,now){return NativeMiddleOffer::Suppressed}
+            let result=offer(bytes);
+            if result==NativeMiddleOffer::Accepted{pairs.commit(key,now);}
+            else{pairs.reject();}
+            return result
+        }
+    }
+    offer(bytes)
+}
+#[cfg(all(test,any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+#[test]
+fn h3302_middle_pair_real_mailbox_rejection_then_race(){
+    use crate::v4_rust_tcp::delayed_retrans::pair_test_packet;
+    let original=pair_test_packet(b"exact middle payload");
+    let mut tx=PairTx::new();
+    let mut marked=original.clone();
+    assert!(tx.mark(&mut marked));
+    let (sender,receiver)=work_mailbox::fifo(1);
+    let pairs=Mutex::new(PairRx::new());
+    let private=crate::v4_rust_tcp::private_peer::PrivatePeerTcp::default();
+    assert!(sender.try_send(OriginalTunIngress::MiddleTcp(original.clone(),None)).is_ok());
+    // Attempt refused before enqueue: not committed as pair delivery.
+    assert_eq!(h3302_offer_middle(&sender,&pairs,private,true,marked.clone(),None),NativeMiddleOffer::Full);
+    assert!(receiver.try_recv().is_ok());
+    // Two concurrent Game lanes on the same native inbox. The first
+    // accepted copy restores the exact original TCP/IP bytes; the second
+    // consumes no slot even though the actual queue is now full.
+    let results=std::thread::scope(|threads|{
+        let a=threads.spawn(||h3302_offer_middle(&sender,&pairs,private,true,marked.clone(),None));
+        let b=threads.spawn(||h3302_offer_middle(&sender,&pairs,private,true,marked.clone(),None));
+        [a.join().unwrap(),b.join().unwrap()]
+    });
+    assert!(results.contains(&NativeMiddleOffer::Accepted));
+    assert!(results.contains(&NativeMiddleOffer::Suppressed));
+    let Ok(OriginalTunIngress::MiddleTcp(frame,_))=receiver.try_recv()else{panic!("actual mailbox missing pair")};
+    assert_eq!(frame,original);
+    assert!(receiver.try_recv().is_err());
+    let mut independent=original.clone();
+    assert!(tx.mark(&mut independent));
+    assert_ne!(independent,marked);
+    assert_eq!(h3302_offer_middle(&sender,&pairs,private,true,independent,None),NativeMiddleOffer::Accepted);
+    let Ok(OriginalTunIngress::MiddleTcp(frame,_))=receiver.try_recv()else{panic!("independent retrans missing")};
+    assert_eq!(frame,original);
+    assert!(receiver.try_recv().is_err());
+}
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 impl NativeTcpLogical{
+    pub(crate) fn mark_pair_retrans(&self,ip:&mut [u8])->bool{
+        !self.pair_private.pair_passthrough(ip,!self.pair_server)&&
+            self.pair_tx.lock().unwrap().mark(ip)
+    }
+    pub(crate) fn offer_middle(&self,bytes:Vec<u8>,at:Option<Instant>)->NativeMiddleOffer{
+        h3302_offer_middle(self.middle_sender.as_ref().unwrap_or(&self.sender),&self.pair_rx,
+            self.pair_private,self.pair_server,bytes,at)
+    }
     pub(crate) fn is_active(&self,generation:u32)->bool{
         !self.failed.load(Ordering::Acquire)&&self.active.load(Ordering::Acquire)==generation
     }
@@ -4956,6 +5033,13 @@ impl Drop for NativeTcpLogical{
         // candidate rejection or retiring physical incarnation.
         self.state.get_mut().unwrap().take();
         if let Some(ledger)=&self.wire_ledger{ledger.report(self.carrier,self.first_generation);}
+        let explicit=matches!(std::env::var_os("WBD_H3299_DELAYED_MIDDLE_RETRANS").as_deref(),Some(v)
+            if v==std::ffi::OsStr::new("0")||v==std::ffi::OsStr::new("1"));
+        let role=if self.pair_server{"server"}else{"client"};
+        let tx=self.pair_tx.get_mut().unwrap();
+        if explicit||tx.has_activity(){tx.report_for(self.carrier,role,u64::from(self.first_generation));}
+        let rx=self.pair_rx.get_mut().unwrap();
+        if explicit||rx.has_activity(){rx.report_for(self.carrier,role,u64::from(self.first_generation));}
         eprintln!("WBD_DUAL_RUST_TCP_OWNER_STOP generation={} flows_and_sockets_dropped=1 carrier={}",self.first_generation,self.carrier);
     }
 }
@@ -5056,6 +5140,8 @@ impl SharedTunSession{
             eprintln!("WBD_DUAL_RUST_TCP_OWNER_START generation={} server={} mtu={} carrier={}",self.generation,server,mtu,carrier);
             Arc::new(NativeTcpLogical{epoch,first_generation:self.generation,carrier,tokenized,
                 active:AtomicU32::new(0),failed:AtomicBool::new(false),wake,sender:self.sender.clone(),middle_sender,
+                pair_tx:Mutex::new(PairTx::new()),pair_rx:Mutex::new(PairRx::new()),
+                pair_private:crate::v4_rust_tcp::private_peer::PrivatePeerTcp::configured(self.authenticated_lease),pair_server:server,
                 wire_ledger:if server{None}else{wbd_platform::linux_raw_carrier::ScopedWireLedger::enabled().or_else(||crate::v4_uplink_wire_budget::linux_relay_configured_rate().map(|_|Arc::new(wbd_platform::linux_raw_carrier::ScopedWireLedger::default())))},
                 state:Mutex::new(Some(NativeTcpRun{owner,ingress,middle_ingress,output:VecDeque::new(),
                     ready:NativeTcpOutput::default(),wakeup:None,deferred:None}))})
@@ -6970,7 +7056,7 @@ fn background_raw_once(
     rx_pending:&mut Vec<crate::memory::UniqueBuffer>,
     // Actual kernel receive count and would-block, not delivered IP count.
     raw_batch_receipt:&mut (usize,bool),
-    mut native_tcp:Option<&mut dyn FnMut(Vec<u8>)->bool>,
+    mut native_tcp:Option<&mut dyn FnMut(Vec<u8>)->NativeTcpIngressDisposition>,
     mature:&Arc<Mutex<NormalFirstSendM2>>,
     #[cfg(feature="fec2_product_record")]
     fec_stats:&LoopCounts,
@@ -7099,7 +7185,7 @@ fn background_raw_once(
         let stage=stage_probe::Scope::new(stage_probe::Stage::RxConsume,1);
         let receipt=owner.consume_original(
             slab,len,tun,when,authenticated_client_ip,
-            native_tcp.as_mut().map(|f| &mut **f as &mut dyn FnMut(Vec<u8>)->bool));
+            native_tcp.as_mut().map(|f| &mut **f as &mut dyn FnMut(Vec<u8>)->NativeTcpIngressDisposition));
         stage.finish((receipt.delivered+receipt.native_tcp_admitted) as usize);
         // Do not let a replay-unique, AEAD-valid but retired WBC4
         // Receipt share a frame with Health/Quality and then update
@@ -7166,7 +7252,7 @@ fn background_raw_once(
                 retire_seen+=1;
             }
         }
-        pending_valid |=receipt.pending>0 || receipt.native_tcp_admitted>0;
+        pending_valid |=receipt.pending>0 || receipt.native_tcp_admitted>0 || receipt.native_tcp_suppressed>0;
         invalid_seen |=receipt.invalid>0 || receipt.failed>0;
         // The one unique authenticated M3 opener is the ONLY input to
         // first-delivery M2 feedback. Raw tuple/seq, FEC parity guess or
@@ -8715,7 +8801,7 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
     jumbo_read:&mut [u8],jumbo_queue:&mut VecDeque<Vec<u8>>,
     active_jumbo:&mut Option<PendingOriginalJumbo>,
     mtu_slow:&mut NormalIpMtuSlow,
-    native_m4_clock:bool,tokenized:bool,token_fault:&mut bool,native_clock_receipts:&mut Vec<NativeM4Clock>,retain_retrans:bool,
+    native_m4_clock:bool,tokenized:bool,token_fault:&mut bool,native_clock_receipts:&mut Vec<NativeM4Clock>,retain_retrans:bool,pair_logical:Option<&NativeTcpLogical>,
     mut child_driver_window:Option<&mut Option<(Instant,Instant,usize)>>,
     mut p1:Option<&mut H3197Turn<'_>>,carrier_slots:usize,wide_off_enabled:bool,wide_fixed_enabled:bool,
     wide_fec_counts:&mut [usize;5],mut next_obs:Option<&mut H3202TurnObs>,
@@ -9207,7 +9293,10 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
                 let r=r.or_else(||NativeM4Clock::from_ack_witness(ip,started));
                 r.map(|mut r|{
                     r.token=token;r.kind=kind;
-                    if retain_retrans&&kind==SourceKind::Retx{r.retained_plain=Some(ip.to_vec());}
+                    if retain_retrans&&kind==SourceKind::Retx&&pair_logical.is_some_and(|tcp|
+                        tcp.mark_pair_retrans(&mut slab.writable()[14..14+n])){
+                        r.retained_plain=Some(slab.writable()[14..14+n].to_vec());
+                    }
                     let i=native_clock_receipts.len();native_clock_receipts.push(r);i
                 })
             }else{None};
@@ -10423,7 +10512,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
         let Some(sh)=e.shared_tun.as_ref()else{return BAD_STAGE};
         match shared_tun_reader(sh.router){Ok(r)=>Some(r),Err(rc)=>return rc}
     }else{None};
-    let native_tcp_rx=native_tcp_logical.as_ref().map(|tcp|(tcp.middle_sender.as_ref().unwrap_or(&tcp.sender).clone(),Arc::clone(&tcp.wake)));
+    let native_tcp_rx=native_tcp_logical.clone();
     let mut native_tcp_owner:Option<Box<NativeTcpOwner>>=None;
     // Build the independent RX arena and move the exact protected opener
     // only after both original raw/TUN devices have been installed. Never
@@ -10734,22 +10823,27 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                 // the consumer may have cleared the eventfd meanwhile.
                 // No batching delay, no extra queue or change to admission.
                 let mut admitted_this_batch=0usize;
-                let mut native_tcp_input=|bytes:Vec<u8>|->bool{
-                    let Some((sender,wake))=&native_tcp_rx else{return false};
+                let mut native_tcp_input=|bytes:Vec<u8>|->NativeTcpIngressDisposition{
+                    let Some(tcp)=&native_tcp_rx else{return NativeTcpIngressDisposition::Rejected};
                     middle_offered+=1;
                     let at=(middle_diag&&middle_offered&127==0).then(Instant::now);
                     #[cfg(all(target_os="linux",feature="m0_v4_probe"))]
                     let witness=crate::v4_rust_tcp::head_trace::ingress(&bytes);
                     let stage=stage_probe::Scope::new(stage_probe::Stage::RxOffer,1);
-                    let admitted=match sender.try_send(OriginalTunIngress::MiddleTcp(bytes,at)){
-                        Ok(())=>{
-                            if admitted_this_batch==0{wake.signal();}
+                    let disposition=match tcp.offer_middle(bytes,at){
+                        NativeMiddleOffer::Accepted=>{
+                            if admitted_this_batch==0{tcp.wake.signal();}
                             admitted_this_batch+=1;
-                            true
+                            NativeTcpIngressDisposition::Accepted
                         },
-                        Err(TrySendError::Full(_))=>{middle_full+=1;false},
-                        Err(TrySendError::Disconnected(_))=>{middle_closed+=1;false},
+                        NativeMiddleOffer::Suppressed=>{
+                            middle_offered-=1;
+                            NativeTcpIngressDisposition::Suppressed
+                        },
+                        NativeMiddleOffer::Full=>{middle_full+=1;NativeTcpIngressDisposition::Rejected},
+                        NativeMiddleOffer::Closed=>{middle_closed+=1;NativeTcpIngressDisposition::Rejected},
                     };
+                    let admitted=disposition==NativeTcpIngressDisposition::Accepted;
                     stage.finish(usize::from(admitted));
                     #[cfg(all(target_os="linux",feature="m0_v4_probe"))]
                     if let Some(w)=witness{w.record(admitted);}
@@ -10760,7 +10854,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                                 generation,now,middle_offered,middle_full,middle_closed);
                         }
                     }
-                    admitted
+                    disposition
                 };
                 let result=background_raw_once(
                     &mut original_rx,&mut rx_arena,&mut rx_anchor,
@@ -10790,7 +10884,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                     rx_health_evidence.as_ref()
                 );
                 if admitted_this_batch>1{
-                    if let Some((_,wake))=&native_tcp_rx{wake.signal();}
+                    if let Some(tcp)=&native_tcp_rx{tcp.wake.signal();}
                 }
                 #[cfg(feature="fec2_product_record")]
                 if let Some(t)=processing_started{
@@ -12217,7 +12311,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                     split_ingress,&mut tx_pending,&mut tx_prefetched,
                     &mut tx_records,&mut tx_presentations,
                     &mut tx_actual_firstsend,&mut settle_reuse,&tx_events,&mut jumbo_read,&mut jumbo_queue,&mut active_jumbo,&mut mtu_slow,
-                    native_m4_clock,native_tcp_logical.as_ref().is_some_and(|l|l.tokenized),&mut token_fault,&mut native_clock_receipts,copies.enabled(),
+                    native_m4_clock,native_tcp_logical.as_ref().is_some_and(|l|l.tokenized),&mut token_fault,&mut native_clock_receipts,copies.enabled(),native_tcp_logical.as_deref(),
                     if child_m4_borrowed{Some(&mut child_driver_window)}else{None},if p1_active{Some(&mut p1)}else{None},carrier_slots,h3190_wide,h3193_wide,&mut wide_fec_counts,if h3202_stable{Some(&mut h3202_turn)}else{None},
                     #[cfg(feature="fec2_product_record")]
                     &stats,

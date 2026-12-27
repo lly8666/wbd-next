@@ -40,7 +40,7 @@ type V4WindowsNativeWorkerStatsV1 struct {
 }
 // The native V2 wrapper changes the operating mode without touching the
 // proven 192-byte V1 device/identity handoff. Exactly one of Fixed or Auto
-// uses the same WinXDP W1Q owner; Game needs multi-lane attachment.
+// uses the same WinXDP native owner; Game needs multi-lane attachment.
 type V4WindowsNativeIOV2 struct {
     Version,Size uint32
     Mode,Reserved uint32
@@ -109,6 +109,9 @@ func(s *V4WindowsAuthenticatedClientOwner) OfferNativeEarly(
     runtime.KeepAlive(wire)
     return err
 }
+// Native workers are an observed runtime resource, not a protocol version:
+// H3302 supports the original single owner or independent RX and TX.
+func validWindowsNativeWorkerCount(n uint32) bool { return n == 1 || n == 2 }
 func(s *V4WindowsAuthenticatedClientOwner) NativeIOStats(
     ctx context.Context,
 )(V4WindowsNativeWorkerStatsV1,error){
@@ -122,7 +125,7 @@ func(s *V4WindowsAuthenticatedClientOwner) NativeIOStats(
     runtime.KeepAlive(&state)
     if err!=nil{return state,err}
     if state.Version!=1||state.Size!=uint32(unsafe.Sizeof(state))||
-       state.Workers!=1{return state,errV4WindowsOwner}
+       !validWindowsNativeWorkerCount(state.Workers){return state,errV4WindowsOwner}
     return state,nil
 }
 // The active original M1/Rust Auto actor is the sole grade authority.

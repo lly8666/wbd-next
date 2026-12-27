@@ -48,8 +48,21 @@ use wbd_platform::ipv4_tcp::{SackRange32 as WireSack,PacketPersona};
  extern "system" {
      fn GetCurrentThread() -> *mut c_void;
      fn GetCurrentThreadId() -> u32;
+     fn GetCurrentProcess() -> *mut c_void;
+     fn GetProcessAffinityMask(process:*mut c_void,process_mask:*mut usize,system_mask:*mut usize)->i32;
+     fn GetCurrentProcessorNumber()->u32;
+     fn GetThreadTimes(thread:*mut c_void,creation:*mut FileTime,exit:*mut FileTime,kernel:*mut FileTime,user:*mut FileTime)->i32;
      fn SetThreadDescription(thread:*mut c_void, description:*const u16) -> i32;
  }
+ #[repr(C)]
+ #[derive(Default)]
+ struct FileTime{low:u32,high:u32}
+ impl FileTime{fn ticks(&self)->u64{(u64::from(self.high)<<32)|u64::from(self.low)}}
+ pub(super) fn native_thread_cpu_100ns()->u64{
+     let(mut c,mut e,mut k,mut u)=(FileTime::default(),FileTime::default(),FileTime::default(),FileTime::default());
+     if unsafe{GetThreadTimes(GetCurrentThread(),&mut c,&mut e,&mut k,&mut u)}!=0{k.ticks().saturating_add(u.ticks())}else{0}
+ }
+ pub(super) fn native_processor()->u32{unsafe{GetCurrentProcessorNumber()}}
  const NATIVE_TX_WIDE:[u16;14]=[
      119,98,100,45,110,97,116,105,118,101,45,116,120,0
  ];
@@ -252,6 +265,7 @@ fn log_health_terminal(m:&WindowsOriginalM2,now:u64)->i32{
      pure_ack_outer_bytes:AtomicU64,
      repair_packets:AtomicU64,
      worker_error:AtomicI32,
+     workers:AtomicU32,
      ack:AtomicU32,
      ack_sent:AtomicU32,
      sack_frame:Mutex<([WireSack;4],usize)>,
@@ -276,7 +290,7 @@ fn log_health_terminal(m:&WindowsOriginalM2,now:u64)->i32{
              repair_uncertain_bytes:AtomicU64::new(0),
              pure_ack_outer_bytes:AtomicU64::new(0),
              repair_packets:AtomicU64::new(0),
-             worker_error:AtomicI32::new(0),ack:AtomicU32::new(ack),
+             worker_error:AtomicI32::new(0),workers:AtomicU32::new(1),ack:AtomicU32::new(ack),
              ack_sent:AtomicU32::new(ack),
              sack_frame:Mutex::new(([WireSack{start:0,end:0};4],0)),
              sack_rev:AtomicU32::new(0),
@@ -294,7 +308,7 @@ fn log_health_terminal(m:&WindowsOriginalM2,now:u64)->i32{
              tx_after_rx:self.tx_after_rx.load(Ordering::Relaxed),
              rejected:self.rejected.load(Ordering::Relaxed),
              worker_error:self.worker_error.load(Ordering::Acquire),
-             workers:1,
+             workers:self.workers.load(Ordering::Acquire),
          }
      }
  }
@@ -2160,6 +2174,188 @@ fn stage_sources(
  pub(super) enum RxCommand{Drive,Arm,Signaled(usize),Stop}
  pub(super) enum RxStep{Stop,Progress{worked:bool,wait_ms:u32,full:bool},Armed(usize),Signaled}
  pub(super) type RxOwner=Box<dyn FnMut(RxCommand,&mut [usize])->Result<RxStep,i32>+Send>;
+ // H3302: owner stays exclusively on one thread. No extra packet queue;
+ // only the existing ready/wake sources move from TX wait to RX wait.
+ fn dual_worker_choice(configured:Option<&std::ffi::OsStr>,allowed:usize)->bool{
+     allowed>=2&&configured.unwrap_or_else(||std::ffi::OsStr::new("1"))==std::ffi::OsStr::new("1")
+ }
+ fn available_worker_cpus()->usize{
+     let(mut process,mut system)=(0usize,0usize);
+     // Conservative for multi-group/unknown restrictions. Never change the
+     // caller process/thread affinity or enable a CPU outside its allowance.
+     if unsafe{GetProcessAffinityMask(GetCurrentProcess(),&mut process,&mut system)}==0||process==0{return 1}
+     let parallel=thread::available_parallelism().map_or(1,|n|n.get());
+     (process.count_ones() as usize).min(parallel)
+ }
+  pub(super) struct ParallelRx {
+     requested_stop:Arc<AtomicBool>,wake:Arc<WakeEvent>,worker:Option<JoinHandle<i32>>,
+     pub(super) tid:u32,
+ }
+ impl ParallelRx{
+     fn stop_join(&mut self)->i32{
+         self.requested_stop.store(true,Ordering::Release);
+         let _=self.wake.wake();
+         self.worker.take().map_or(OK,|t|t.join().unwrap_or(STOP_INCOMPLETE))
+     }
+     pub(super) fn finish(mut self)->i32{self.stop_join()}
+ }
+ impl Drop for ParallelRx{fn drop(&mut self){if self.worker.is_some(){let _=self.stop_join();}}}
+ fn drive_rx_worker(owner:&mut RxOwner,stop:&AtomicBool,work:&mut u64)->i32{
+     let mut handles=[0usize;io::MAX_WAIT_HANDLES];
+     loop{
+         if stop.load(Ordering::Acquire){return OK}
+         match owner(RxCommand::Drive,&mut []){
+             Ok(RxStep::Stop)=>return OK,
+             Err(rc)=>return rc,
+             Ok(RxStep::Progress{worked,full,wait_ms})=>{
+                 if worked{
+                     if *work==0{eprintln!("H3302_WIN_RX_FIRST_WORK tid={} processor={}",unsafe{GetCurrentThreadId()},native_processor());}
+                     *work=work.saturating_add(1);
+                 }
+                 // A full/working turn can have more ready work. A truly
+                 // idle turn uses precisely the original RX deadline/event set.
+                 if worked||full{continue}
+                 let count=match owner(RxCommand::Arm,&mut handles){
+                     Ok(RxStep::Armed(n)) if n>0&&n<=handles.len()=>n,
+                     Err(rc)=>return rc,
+                     _=>return BAD_STAGE,
+                 };
+                 if stop.load(Ordering::Acquire){return OK}
+                 match io::wait_ready(&handles[..count],wait_ms){
+                     Ok(WaitResult::Ready(i))=>match owner(RxCommand::Signaled(i),&mut []){
+                         Ok(RxStep::Signaled)=>{},
+                         Err(rc)=>return rc,
+                         _=>return BAD_STAGE,
+                     },
+                     Ok(WaitResult::Timeout)=>{},
+                     Err(_)=>return BAD_STAGE,
+                 }
+             },
+             Ok(_)=>return BAD_STAGE,
+         }
+     }
+ }
+ pub(super) fn start_parallel_rx(owner:RxOwner,rx_wake:Arc<WakeEvent>,tx_wake:Arc<WakeEvent>,carrier:&'static str)->(RxOwner,Option<ParallelRx>){
+     let allowed=available_worker_cpus();
+     if !dual_worker_choice(std::env::var_os("WBD_H3302_WIN_DUAL_WORKER").as_deref(),allowed){
+         eprintln!("H3302_WIN_RX_POLICY carrier={carrier} workers=1 allowed={allowed} reason=selector_or_cpu");
+         return (owner,None)
+     }
+     // Retain the original owner until thread creation actually succeeds.
+     // No capture/Wintun loan is lost on reversible OS spawn failure.
+     let slot=Arc::new(Mutex::new(Some(owner)));
+     let start_slot=Arc::clone(&slot);
+     let requested_stop=Arc::new(AtomicBool::new(false));
+     let worker_stop=Arc::clone(&requested_stop);
+     let status=Arc::new(AtomicI32::new(OK));
+     let terminal=Arc::new(AtomicBool::new(false));
+     let worker_status=Arc::clone(&status);
+     let worker_terminal=Arc::clone(&terminal);
+     let worker_wake=Arc::clone(&rx_wake);
+     let (ready_tx,ready_rx)=sync_channel(1);
+     let worker=thread::Builder::new().name("wbd-native-rx".into()).spawn(move||{
+         set_native_thread_name(&[119,98,100,45,110,97,116,105,118,101,45,114,120,0]);
+         let tid=unsafe{GetCurrentThreadId()};
+         let start_cpu=native_thread_cpu_100ns();
+         eprintln!("H3302_WIN_RX_WORKER_START carrier={carrier} tid={tid} processor={} allowed={allowed}",native_processor());
+         eprintln!("WBD_WINDOWS_RUST_NATIVE_WORKER_TID role=RX tid={tid}");
+         let mut owner=start_slot.lock().unwrap_or_else(|e|e.into_inner()).take().expect("exclusive RX owner");
+         let _=ready_tx.send(tid);
+         let mut work=0u64;
+         let rc=std::panic::catch_unwind(std::panic::AssertUnwindSafe(||drive_rx_worker(&mut owner,&worker_stop,&mut work))).unwrap_or(STOP_INCOMPLETE);
+         worker_status.store(rc,Ordering::Relaxed);
+         worker_terminal.store(true,Ordering::Release);
+         let _=tx_wake.wake();
+         // Game's terminal deferred FEC cleanup belongs AFTER the final TX
+         // turn. Keep the RX owner alive until TX/supervisor authorizes Stop.
+         while !worker_stop.load(Ordering::Acquire){
+             if io::wait_ready(&[worker_wake.handle()],IDLE_WAIT).is_err(){thread::sleep(Duration::from_millis(10));}
+         }
+         let stop_rc=match owner(RxCommand::Stop,&mut []){
+             Ok(RxStep::Stop)=>OK,Err(rc)=>rc,_=>BAD_STAGE,
+         };
+         let final_rc=if rc==OK{stop_rc}else{rc};
+         eprintln!("H3302_WIN_RX_WORKER_STOP carrier={carrier} tid={tid} processor={} work_turns={work} cpu_100ns={} rc={final_rc}",
+             native_processor(),native_thread_cpu_100ns().saturating_sub(start_cpu));
+         final_rc
+     });
+     let worker=match worker{
+         Ok(t)=>t,
+         Err(e)=>{
+             eprintln!("H3302_WIN_RX_POLICY carrier={carrier} workers=1 allowed={allowed} reason=spawn_failed error={e}");
+             return (slot.lock().unwrap_or_else(|e|e.into_inner()).take().expect("unstarted RX owner"),None)
+         },
+     };
+     // Worker sends its TID at entry before any actual receive. It cannot
+     // give the capture back to TX once entered; unexpected startup exit
+     // therefore propagates a terminal result instead of unsafe retry.
+     let tid=match ready_rx.recv(){Ok(tid)=>tid,Err(_)=>{
+         status.store(STOP_INCOMPLETE,Ordering::Relaxed);
+         terminal.store(true,Ordering::Release);0
+     }};
+     let shim:RxOwner=Box::new(move|cmd,_|{
+         match cmd{
+             RxCommand::Drive=>if terminal.load(Ordering::Acquire){
+                 match status.load(Ordering::Relaxed){OK=>Ok(RxStep::Stop),rc=>Err(rc)}
+             }else{Ok(RxStep::Progress{worked:false,full:false,wait_ms:IDLE_WAIT})},
+             RxCommand::Arm=>Ok(RxStep::Armed(0)),
+             RxCommand::Signaled(_)=>Err(BAD_STAGE),
+             RxCommand::Stop=>Ok(RxStep::Stop),
+         }
+     });
+     (shim,Some(ParallelRx{requested_stop,wake:rx_wake,worker:Some(worker),tid}))
+ }
+ #[cfg(test)]
+ #[test]
+ fn h3302_worker_choice_preserves_single_cpu_and_explicit_rollback(){
+     use std::ffi::OsStr;
+     assert!(!dual_worker_choice(None,1));
+     assert!(!dual_worker_choice(Some(OsStr::new("1")),1));
+     assert!(dual_worker_choice(None,2));
+     assert!(dual_worker_choice(Some(OsStr::new("1")),2));
+     assert!(!dual_worker_choice(Some(OsStr::new("0")),64));
+     assert!(!dual_worker_choice(Some(OsStr::new("invalid")),64));
+ }
+ #[cfg(test)]
+ #[test]
+ fn h3302_independent_driver_waits_actual_rx_event_and_preserves_drive_order(){
+     let wake=Arc::new(WakeEvent::new_auto().unwrap());
+     let owner_wake=Arc::clone(&wake);
+     let (armed_tx,armed_rx)=sync_channel(1);
+     let worker=thread::spawn(move||{
+         let mut state=0u32;
+         let mut owner:RxOwner=Box::new(move|cmd,handles|{
+             match cmd{
+                 RxCommand::Drive if state==0=>{
+                     state=1;Ok(RxStep::Progress{worked:true,full:true,wait_ms:IDLE_WAIT})
+                 },
+                 RxCommand::Drive if state==1=>Ok(RxStep::Progress{worked:false,full:false,wait_ms:IDLE_WAIT}),
+                 RxCommand::Arm if state==1=>{
+                     handles[0]=owner_wake.handle();armed_tx.send(()).unwrap();Ok(RxStep::Armed(1))
+                 },
+                 RxCommand::Signaled(0) if state==1=>{state=2;Ok(RxStep::Signaled)},
+                 RxCommand::Drive if state==2=>Ok(RxStep::Stop),
+                 _=>Err(BAD_STAGE),
+             }
+         });
+         let mut work=0;
+         let rc=drive_rx_worker(&mut owner,&AtomicBool::new(false),&mut work);
+         (rc,work)
+     });
+     armed_rx.recv_timeout(Duration::from_secs(3)).unwrap();
+     wake.wake().unwrap();
+     assert_eq!(worker.join().unwrap(),(OK,1));
+ }
+ #[cfg(test)]
+ #[test]
+ fn h3302_independent_driver_propagates_terminal_rx_error(){
+     let mut owner:RxOwner=Box::new(|cmd,_|match cmd{
+         RxCommand::Drive=>Err(AUTHENTICATED_PEER_DEAD),_=>Err(BAD_STAGE)
+     });
+     let mut work=0;
+     assert_eq!(drive_rx_worker(&mut owner,&AtomicBool::new(false),&mut work),AUTHENTICATED_PEER_DEAD);
+     assert_eq!(work,0);
+ }
  fn make_rx_owner(mut cfg:NormalConfig,mut lane:Arc<Mutex<Entry>>,
      mut tun:WintunTx,mut npf:NativeRx,
      tx_notify:Arc<WakeEvent>,early_notify:Arc<WakeEvent>,
@@ -2788,14 +2984,22 @@ fn stage_sources(
          #[cfg(feature="winxdp_native_trial")] rx_rotation){
          Ok(rx)=>rx,Err(rc)=>return rc,
      };
-     eprintln!("WBD_M0_ARCH_WIN_OWNER mode=w1q single_bidirectional_worker=1");
      let tx_lane=Arc::clone(&lane);let tx_stop=Arc::clone(&stop);
      let tx_notify=Arc::clone(&notify);let tx_counters=Arc::clone(&counters);
      let rx_notify_for_tx=Arc::clone(&rx_notify);
      let tx=normal_tx_thread(thread::Builder::new().name("wbd-native-tx".into()).spawn(move||{
          set_native_thread_name(&NATIVE_TX_WIDE);
-         eprintln!("WBD_WINDOWS_RUST_NATIVE_WORKER_TID role=TX tid={}",unsafe{GetCurrentThreadId()});
-         eprintln!("WBD_WINDOWS_RUST_NATIVE_WORKER_TID role=RX tid={}",unsafe{GetCurrentThreadId()});
+         let tx_tid=unsafe{GetCurrentThreadId()};
+         let tx_cpu_start=native_thread_cpu_100ns();
+         eprintln!("WBD_WINDOWS_RUST_NATIVE_WORKER_TID role=TX tid={tx_tid}");
+         let (rx_owner,rx_worker)=start_parallel_rx(rx_owner,Arc::clone(&rx_notify_for_tx),Arc::clone(&tx_notify),"normal");
+         if let Some(worker)=rx_worker.as_ref(){
+             tx_counters.workers.store(2,Ordering::Release);
+             eprintln!("WBD_M0_ARCH_WIN_OWNER mode=w2q single_bidirectional_worker=0 rx_tid={} tx_tid={tx_tid}",worker.tid);
+         }else{
+             eprintln!("WBD_M0_ARCH_WIN_OWNER mode=w1q single_bidirectional_worker=1");
+             eprintln!("WBD_WINDOWS_RUST_NATIVE_WORKER_TID role=RX tid={tx_tid}");
+         }
          if tcp.is_some(){crate::v4_rust_tcp::monitor::begin();}
          native_ready_scheduler_receipt("normal",config.small_strict);
          let rc=tx_loop(config,tx_lane,wtx,sender,Arc::clone(&tx_stop),tx_notify,
@@ -2803,6 +3007,8 @@ fn stage_sources(
              split,direct_sender,Arc::clone(&rx_notify_for_tx),
              tcp_receiver,tcp,rx_owner,
              #[cfg(feature="winxdp_native_trial")] tx_rotation);
+         let rc=if let Some(worker)=rx_worker{let rx_rc=worker.finish();if rc==OK{rx_rc}else{rc}}else{rc};
+         eprintln!("H3302_WIN_TX_WORKER_STOP carrier=normal tid={tx_tid} processor={} cpu_100ns={} rc={rc}",native_processor(),native_thread_cpu_100ns().saturating_sub(tx_cpu_start));
          if rc!=OK{
              eprintln!("WBD_WINDOWS_NATIVE_WORKER_FAILURE role=TX rc={}",rc);
              tx_counters.worker_error.store(rc,Ordering::Release);
@@ -2893,9 +3099,12 @@ fn stage_sources(
      let guard=match active().lock(){Ok(v)=>v,Err(_)=>return BAD_STAGE};
      let Some(session)=guard.get(&h)else{return UNKNOWN};
      #[cfg(feature="winxdp_native_trial")]
-     let snapshot=session.rotation.as_ref().map_or_else(||session.counters.snapshot(),|r|r.snapshot());
+     let mut snapshot=session.rotation.as_ref().map_or_else(||session.counters.snapshot(),|r|r.snapshot());
      #[cfg(not(feature="winxdp_native_trial"))]
-     let snapshot=session.counters.snapshot();
+     let mut snapshot=session.counters.snapshot();
+     // Current rotation counters may be newly created; the logical native
+     // duplex worker count belongs to the root session, not a path epoch.
+     snapshot.workers=session.counters.workers.load(Ordering::Acquire);
      unsafe{out.write(snapshot)};
      OK
  }

@@ -5,7 +5,7 @@
 use super::*;
 use crate::v4_rust_tcp::{client_owner::ClientOwner,ClientOutput,windows_direct_owner::DirectOwner};
 use crate::v4_ingress_fair::{ServiceTurn,WorkClass,WorkMeta};
-use crate::v4_rust_tcp::delayed_retrans::SourceKind;
+use crate::v4_rust_tcp::delayed_retrans::{SourceKind,PairTx,PairRx,pair_tagged};
 
 const INGRESS_CAP:usize=1024;
 const LOCAL_SOFT:usize=256;
@@ -150,14 +150,32 @@ impl MiddleAdmission{
         seen==self.counts&&self.known==seen.values().sum::<usize>()&&self.invariant_errors==0
     }
 }
+// The actual Normal owner handle or Game group is the stable logical
+// generation label already used by NormalTcp through its carrier rekeys.
+struct WinPairInbox{rx:Option<PairRx>,carrier:&'static str,generation:u64}
+impl Default for WinPairInbox{
+    fn default()->Self{Self{rx:None,carrier:"windows-unbound",generation:0}}
+}
+impl Drop for WinPairInbox{
+    fn drop(&mut self){
+        if let Some(pairs)=self.rx.as_ref(){pairs.report_for(self.carrier,"client",self.generation);}
+    }
+}
 #[derive(Default)]
 struct Inbox{
     middle:VecDeque<Vec<u8>>,
     local:Vec<Attempt>,
     dropped:u64,peak:usize,admission:Option<MiddleAdmission>,
+    pairs:WinPairInbox,
 }
 impl Inbox{
     fn transfer_middle(&mut self,batch:&mut Vec<Vec<u8>>){
+        // A captured TCP frame is only staged; never commit a pair at
+        // capture_middle/deliver_owned because the mailbox can still refuse it.
+        // Plain batches retain the existing low-pressure fast transfer.
+        if batch.iter().any(|p|pair_tagged(p)){
+            self.transfer_paired_middle(batch);return
+        }
         let Self{middle,admission,dropped,peak,..}=self;
         let Some(a)=admission.as_mut()else{
             let n=batch.len().min(INGRESS_CAP.saturating_sub(middle.len()));
@@ -180,6 +198,39 @@ impl Inbox{
             if middle.len()>=INGRESS_CAP{*dropped+=1;continue}
             if represented==Some(false){a.low_occupancy_admitted+=1;}
             a.inserted(&p);middle.push_back(p);
+        }
+        *peak=(*peak).max(middle.len());
+    }
+    fn transfer_paired_middle(&mut self,batch:&mut Vec<Vec<u8>>){
+        // Called only under SharedInbox's existing lock. Same-direction IDs
+        // persist across a logical owner rekey, but a new Inbox has no table.
+        let Self{middle,admission,dropped,peak,pairs,..}=self;
+        let pairs=pairs.rx.get_or_insert_with(PairRx::new);
+        let now=Instant::now();
+        for mut p in batch.drain(..){
+            let key=if pair_tagged(&p){pairs.decode(&mut p)}else{None};
+            if key.is_some_and(|k|pairs.seen(k,now)){continue}
+            let mut rejected=false;
+            if let Some(a)=admission.as_mut(){
+                let near=middle.len()>=INGRESS_CAP-MIDDLE_MARGIN;
+                if near{a.activate(middle);}
+                let represented=if near{a.represented(&p)}else{None};
+                if represented==Some(true){a.early+=1;rejected=true;}
+                else if middle.len()>=INGRESS_CAP{rejected=true;}
+                else{
+                    if represented==Some(false){a.low_occupancy_admitted+=1;}
+                    a.inserted(&p);
+                }
+            }else if middle.len()>=INGRESS_CAP{rejected=true;}
+            if rejected{
+                *dropped+=1;
+                if key.is_some(){pairs.reject();}
+                continue
+            }
+            // Only this successful, non-evictable native push records
+            // consumption. A rejected first arrival leaves its copy eligible.
+            middle.push_back(p);
+            if let Some(key)=key{pairs.commit(key,now);}
         }
         *peak=(*peak).max(middle.len());
     }
@@ -248,6 +299,7 @@ struct WinTunnelFrame{bytes:Vec<u8>,kind:SourceKind}
 pub(crate) struct NormalTcp{
     owner:ClientOwner,h3274_gate:Option<super::sentinel::Gate>,direct:Option<DirectOwner>,mtu:u16,inbox:SharedInbox,
     middle_ready:VecDeque<Vec<u8>>,local_ready:VecDeque<Vec<u8>>,tunnel_ready:VecDeque<WinTunnelFrame>,
+    retrans_pairs:Option<PairTx>,
     source_turn:ServiceTurn,pressure_deferred:Option<Vec<u8>>,pressure_udp_drops:u64,pressure_scans:u64,
     pressure_rounds:crate::v4_ingress_fair::PressureRounds,pressure_deferrals:u64,pressure_qualified_turns:u64,
     h3218_priority:bool,h3218_carry_promoted:u64,
@@ -271,7 +323,10 @@ impl NormalTcp{
     }
     pub(crate) fn with_carrier(mtu:u16,generation:u64,carrier:&'static str)->Result<(Self,TcpRx),i32>{
         let middle_admission=h3280_middle_admission(carrier,std::env::var_os("WBD_H3273_WIN_MIDDLE_ADMISSION").as_deref());
-        let inbox=Arc::new(Mutex::new(Inbox{admission:middle_admission.then(MiddleAdmission::default),..Inbox::default()}));
+        let pair_mode=std::env::var_os("WBD_H3299_DELAYED_MIDDLE_RETRANS");
+        let pair_observe=pair_mode.as_deref().is_some_and(|v|v==std::ffi::OsStr::new("0")||v==std::ffi::OsStr::new("1"));
+        let pair_enable=pair_mode.as_deref()==Some(std::ffi::OsStr::new("1"));
+        let inbox=Arc::new(Mutex::new(Inbox{admission:middle_admission.then(MiddleAdmission::default),pairs:WinPairInbox{rx:pair_observe.then(PairRx::new),carrier,generation},..Inbox::default()}));
         if middle_admission{eprintln!("H3273_WIN_MIDDLE_ADMISSION_START carrier={} capacity={} margin={} represented={}",carrier,INGRESS_CAP,MIDDLE_MARGIN,MIDDLE_REPRESENTED);}
         let timer=DeadlineTimer::new()?;
         eprintln!("WBD_DUAL_RUST_TCP_OWNER_START generation={} server=false mtu={} carrier={}",generation,mtu,carrier);
@@ -289,7 +344,9 @@ impl NormalTcp{
         }else{None};
         eprintln!("WBD_H3067_LOCAL_MSS_POLICY aligned={} carrier={}",align,carrier);
         Ok((Self{owner,h3274_gate:None,direct:None,mtu,inbox:Arc::clone(&inbox),
-            middle_ready:VecDeque::new(),local_ready:VecDeque::new(),tunnel_ready:VecDeque::new(),source_turn:ServiceTurn::default(),pressure_deferred:None,pressure_udp_drops:0,pressure_scans:0,
+            middle_ready:VecDeque::new(),local_ready:VecDeque::new(),tunnel_ready:VecDeque::new(),
+            retrans_pairs:pair_enable.then(PairTx::new),
+            source_turn:ServiceTurn::default(),pressure_deferred:None,pressure_udp_drops:0,pressure_scans:0,
             pressure_rounds:crate::v4_ingress_fair::PressureRounds::default(),pressure_deferrals:0,pressure_qualified_turns:0,
             h3218_priority:h3218_uplink_priority(),h3218_carry_promoted:0,
             timer,generation,carrier,local_attempts:0,middle_attempts:0,middle_copied:0,parse_errors:0,
@@ -305,8 +362,9 @@ impl NormalTcp{
     fn output(&mut self,out:ClientOutput){
         self.local_ready.extend(out.local);
         let mut retrans=out.retrans.into_iter().peekable();
-        for (i,bytes) in out.tunnel.into_iter().enumerate(){
+        for (i,mut bytes) in out.tunnel.into_iter().enumerate(){
             let kind=if retrans.peek()==Some(&i){retrans.next();SourceKind::Retx}else{SourceKind::Original};
+            if kind==SourceKind::Retx{if let Some(pairs)=self.retrans_pairs.as_mut(){let _=pairs.mark(&mut bytes);}}
             self.tunnel_ready.push_back(WinTunnelFrame{bytes,kind});
         }
         assert!(retrans.next().is_none(),"Windows native retrans output index");
@@ -817,6 +875,50 @@ mod tests{
         assert_eq!(owner.h3218_carry_promoted,1);
         assert_eq!(owner.pop_tunnel().unwrap().len(),1400);
         assert_eq!(owner.source_turn.work(),[3,0,2]);
+    }
+    #[test]
+    fn h3302_windows_pair_real_admission_before_commit(){
+        use crate::v4_rust_tcp::delayed_retrans::pair_test_packet;
+        let normal=pair_test_packet(b"real Middle retry");
+        let (mut owner,_rx)=NormalTcp::new(1389,1).unwrap();
+        // No process-wide env mutation; explicit cold-equivalent selector.
+        owner.retrans_pairs=Some(PairTx::new());
+        owner.output(ClientOutput{tunnel:vec![normal.clone(),normal.clone()],retrans:vec![1],..Default::default()});
+        let (ordinary,kind)=owner.pop_tunnel_tagged().unwrap();
+        assert_eq!((ordinary,kind),(normal.clone(),SourceKind::Original));
+        let (first,kind)=owner.pop_tunnel_tagged().unwrap();
+        assert_eq!(kind,SourceKind::Retx);assert!(pair_tagged(&first));
+        let extra=first.clone();
+        // The exact same ordinary sequence generated as an INDEPENDENT
+        // retry must receive a distinct pair ID, not a seq-only identity.
+        owner.output(ClientOutput{tunnel:vec![normal.clone()],retrans:vec![0],..Default::default()});
+        let (independent,_)=owner.pop_tunnel_tagged().unwrap();
+        assert!(pair_tagged(&independent));assert_ne!(first,independent);
+        for admission in [false,true]{
+            let mut q=Inbox{admission:admission.then(MiddleAdmission::default),..Inbox::default()};
+            if admission{
+                // Same represented tuple near the 992 seat threshold: real
+                // early rejection, even though the packet is valid and tagged.
+                q.transfer_middle(&mut vec![normal.clone();INGRESS_CAP-MIDDLE_MARGIN]);
+            }else{
+                q.transfer_middle(&mut vec![normal.clone();INGRESS_CAP]);
+            }
+            let before=q.middle.len();
+            q.transfer_middle(&mut vec![first.clone()]);
+            assert_eq!(q.middle.len(),before);assert_eq!(q.dropped,1);
+            // No pair commit at refusal: the other copy must still repair.
+            let mut drained=VecDeque::new();
+            q.drain_ready(&mut drained,before);
+            q.transfer_middle(&mut vec![extra.clone()]);
+            assert_eq!(q.middle.len(),1);assert_eq!(q.middle.front(),Some(&normal));
+            q.transfer_middle(&mut vec![first.clone(),independent.clone(),independent.clone()]);
+            assert_eq!(q.dropped,1);
+            assert_eq!(q.middle,VecDeque::from([normal.clone(),normal.clone()]));
+            // A genuine new logical owner never inherits any old pair table.
+            let mut fresh=Inbox::default();
+            fresh.transfer_middle(&mut vec![first.clone()]);
+            assert_eq!(fresh.middle.front(),Some(&normal));
+        }
     }
     #[test]
     fn h3299_windows_generated_provenance_fifo_and_retire(){

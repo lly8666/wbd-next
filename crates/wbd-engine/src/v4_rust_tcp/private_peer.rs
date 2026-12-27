@@ -64,6 +64,15 @@ impl PrivatePeerTcp {
             .is_some_and(|(src,dst)|dst==own&&src!=own&&Self::in_lan(src)))
     }
 
+    // Before interpreting a private Middle-pair marker, exclude the
+    // ordinary authorized private TCP passthrough. Only a tagged-looking
+    // candidate calls this parser; ordinary ingress stays unchanged.
+    pub(crate) fn pair_passthrough(self, packet:&[u8], server:bool)->bool{
+        if self.0.is_none(){return false}
+        Packet::parse(packet).ok().flatten().is_some_and(|packet|
+            if server{self.from_client(&packet)}else{self.to_client(&packet)})
+    }
+
     /// Exact validated source and a different address in the dedicated /15.
     /// The caller already validated the full IPv4/TCP packet.
     pub(super) fn from_client(self, packet: &Packet) -> bool {
@@ -167,6 +176,20 @@ mod tests {
         assert!(disabled.middle(&tail).is_err());assert!(disabled.local(&first).is_err());
     }
 
+    #[test]
+    fn h3302_private_peer_pair_guard_uses_exact_existing_policy(){
+        let own="10.66.53.72".parse::<Ipv4Addr>().unwrap();
+        let policy=PrivatePeerTcp::new(own,true);
+        let a=syn("10.66.53.72:41000","10.67.0.42:8080");
+        let b=syn("10.67.0.42:8080","10.66.53.72:41000");
+        let unrelated=syn("10.67.0.42:8080","10.66.53.73:41000");
+        let wire=|p:&Packet|ipv4::encode(p.tuple,p.segment.marshal(),IpEcn::NOT_ECT,1300).unwrap();
+        assert!(policy.pair_passthrough(&wire(&a),true));
+        assert!(policy.pair_passthrough(&wire(&b),false));
+        assert!(!policy.pair_passthrough(&wire(&a),false));
+        assert!(!policy.pair_passthrough(&wire(&unrelated),false));
+        assert!(!PrivatePeerTcp::new(own,false).pair_passthrough(&wire(&a),true));
+    }
     #[test]
     fn only_explicit_private_peer_packets_to_and_from_the_leased_host() {
         let own = "10.66.53.72".parse().unwrap();

@@ -111,7 +111,7 @@ struct LaneConfig{
 }
 struct GameCounters{
     lane_activity:GameLaneActivity,
-    stop:AtomicBool,err:AtomicI32,tx:AtomicU64,
+    stop:AtomicBool,err:AtomicI32,workers:AtomicU32,tx:AtomicU64,
     rx:AtomicU64,after:AtomicU64,rejected:AtomicU64,
     ack:[AtomicU32;4],ack_sent:[AtomicU32;4],tx_seq:[AtomicU32;4],
     authenticated_future:[AtomicU32;4],
@@ -124,7 +124,7 @@ struct GameCounters{
 }
 impl GameCounters{
     fn new(lanes:&[LaneConfig],clock:Instant)->Self{
-        Self{lane_activity:GameLaneActivity::new(lanes.len(),clock),stop:AtomicBool::new(false),err:AtomicI32::new(0),
+        Self{lane_activity:GameLaneActivity::new(lanes.len(),clock),stop:AtomicBool::new(false),err:AtomicI32::new(0),workers:AtomicU32::new(1),
             tx:AtomicU64::new(0),rx:AtomicU64::new(0),
             after:AtomicU64::new(0),rejected:AtomicU64::new(0),
             ack:std::array::from_fn(|i|AtomicU32::new(lanes.get(i).map_or(0,|x|x.rx_seq))),
@@ -1969,20 +1969,31 @@ fn start_game_native(cfg:WbdWinGameNativeAttachV3,
     let tx=match thread::Builder::new().name("wbd-game-native-tx".into()).spawn(move||{
         crate::v4_rust_tcp::monitor::begin();
         let rc=(||{
-            let mut rx=match make_rx(){Ok(v)=>v,Err(rc)=>return rc};
+            let rx=match make_rx(){Ok(v)=>v,Err(rc)=>return rc};
             let tid=unsafe{GetCurrentThreadId()};
+            let tx_cpu_start=super::native_runtime::native_thread_cpu_100ns();
+            let (mut rx,rx_worker)=super::native_runtime::start_parallel_rx(rx,Arc::clone(&direct_wake),Arc::clone(&tx_notify),"game");
+            eprintln!("WBD_WINDOWS_RUST_NATIVE_WORKER_TID role=TX tid={tid}");
+            let (mode,single,rx_tid)=if let Some(worker)=rx_worker.as_ref(){
+                tx_counters.workers.store(2,Ordering::Release);("w2q",0,worker.tid)
+            }else{
+                eprintln!("WBD_WINDOWS_RUST_NATIVE_WORKER_TID role=RX tid={tid}");
+                ("w1q",1,tid)
+            };
             // One write to the shared Go/Rust stderr, as for L4 Stop.
-            let line=format!("WBD_M0_ARCH_WIN_GAME_OWNER mode=w1q lanes={} single_bidirectional_worker=1 rx_tid={tid} tx_tid={tid}\n",cfg.lanes);
+            let line=format!("WBD_M0_ARCH_WIN_GAME_OWNER mode={mode} lanes={} single_bidirectional_worker={single} rx_tid={rx_tid} tx_tid={tid}\n",cfg.lanes);
             let _=std::io::Write::write_all(&mut std::io::stderr().lock(),line.as_bytes());
             super::native_runtime::native_ready_scheduler_receipt("game",small_strict);
             let rc=tx_loop(cfg,tx_lanes,tx_group,tx_outer,tun_rx,senders,
                 Arc::clone(&tx_stop),tx_notify,Arc::clone(&tx_counters),
                 split,direct_sender,direct_wake,tcp_receiver,tx_clock,tcp,&mut rx,small_strict,
                 #[cfg(feature="winxdp_native_trial")] tx_candidate);
-            let rx_rc=match rx(GameRxCommand::Stop,&mut []){
+            let rx_rc=if let Some(worker)=rx_worker{worker.finish()}else{match rx(GameRxCommand::Stop,&mut []){
                 Ok(GameRxStep::Stop)=>OK,Err(e)=>e,_=>unreachable!(),
-            };
-            if rc==OK{rx_rc}else{rc}
+            }};
+            let rc=if rc==OK{rx_rc}else{rc};
+            eprintln!("H3302_WIN_TX_WORKER_STOP carrier=game tid={tid} processor={} cpu_100ns={} rc={rc}",super::native_runtime::native_processor(),super::native_runtime::native_thread_cpu_100ns().saturating_sub(tx_cpu_start));
+            rc
         })();
         crate::v4_rust_tcp::monitor::finish();
         if rc!=OK{
@@ -2188,7 +2199,7 @@ pub unsafe extern "C" fn wbd_m0_win_game_native_v3_stats(
     if out.is_null(){return INVALID}
     let map=match sessions().lock(){Ok(v)=>v,Err(_)=>return BAD_STAGE};
     let Some(s)=map.get(&h)else{return UNKNOWN};
-    unsafe{out.write(s.counters.snapshot(1))};OK
+    unsafe{out.write(s.counters.snapshot(s.counters.workers.load(Ordering::Acquire)))};OK
 }
 #[no_mangle]
 pub unsafe extern "C" fn wbd_m0_win_game_native_stale_lanes(h:u64,out:*mut u32)->i32{

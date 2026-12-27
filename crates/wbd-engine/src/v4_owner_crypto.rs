@@ -313,12 +313,18 @@ pub(crate) struct ProtectedBackgroundRx{
     )>,
 }
 #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+#[derive(Debug,Clone,Copy,Eq,PartialEq)]
+pub(crate) enum NativeTcpIngressDisposition{Accepted,Suppressed,Rejected}
+#[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 #[derive(Debug,Default)]
 pub(crate) struct BackgroundRxReceipt{
     pub(crate) authenticated_link:u32,
     pub(crate) delivered:u32,
     // Accepted into the generation's native TCP input, not a TUN write or application receipt.
     pub(crate) native_tcp_admitted:u32,
+    // An authenticated redundant pair is consumed without pretending a
+    // second mailbox admission or counting a local rejection as FEC loss.
+    pub(crate) native_tcp_suppressed:u32,
     pub(crate) pending:u32,
     pub(crate) invalid:u32,
     pub(crate) failed:u32,
@@ -443,7 +449,7 @@ impl ProtectedBackgroundRx{
     pub(crate) fn consume_original(&mut self,mut slab:UniqueBuffer,
         len:usize,tun:&ScopedTunSink,now:MonoNs,
         authenticated_client_ip:Option<[u8;4]>,
-        mut native_tcp:Option<&mut dyn FnMut(Vec<u8>)->bool>,
+        mut native_tcp:Option<&mut dyn FnMut(Vec<u8>)->NativeTcpIngressDisposition>,
     )->BackgroundRxReceipt{
         let mut receipt=BackgroundRxReceipt::default();
         if tun.generation()!=self.generation||tun.is_stopping()
@@ -524,14 +530,17 @@ impl ProtectedBackgroundRx{
                                             u16::from_be_bytes([tcp[2],tcp[3]]),std::time::Instant::now()))
                                     })
                                 }else{None};
-                                let admitted=consume(first.frame);
+                                let disposition=consume(first.frame);
                                 #[cfg(feature="m0_v4_probe")]
                                 if let Some((seq,len,src,dst,at))=sample{
                                     eprintln!("WBD_M0_FEC_SAMPLE event=handoff seq={} len={} src={} dst={} at={:?} block={} index={} recovered={} admitted={}",
-                                        seq,len,src,dst,at,first.block_id,first.index,first.recovered,admitted);
+                                        seq,len,src,dst,at,first.block_id,first.index,first.recovered,disposition==NativeTcpIngressDisposition::Accepted);
                                 }
-                                if admitted{receipt.native_tcp_admitted+=1;}
-                                else{receipt.failed+=1;}
+                                match disposition{
+                                    NativeTcpIngressDisposition::Accepted=>receipt.native_tcp_admitted+=1,
+                                    NativeTcpIngressDisposition::Suppressed=>receipt.native_tcp_suppressed+=1,
+                                    NativeTcpIngressDisposition::Rejected=>receipt.failed+=1,
+                                }
                                 continue
                             }
                         }
@@ -599,8 +608,11 @@ impl ProtectedBackgroundRx{
                 }
                 if business.get(9)==Some(&6){
                     if let Some(consume)=native_tcp.as_deref_mut(){
-                        if consume(business.to_vec()){receipt.native_tcp_admitted+=1}
-                        else{receipt.failed+=1}
+                        match consume(business.to_vec()){
+                            NativeTcpIngressDisposition::Accepted=>receipt.native_tcp_admitted+=1,
+                            NativeTcpIngressDisposition::Suppressed=>receipt.native_tcp_suppressed+=1,
+                            NativeTcpIngressDisposition::Rejected=>receipt.failed+=1,
+                        }
                         return
                     }
                 }

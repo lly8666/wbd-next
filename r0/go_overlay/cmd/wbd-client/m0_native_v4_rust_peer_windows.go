@@ -2,7 +2,7 @@
 package main
 
 // PLAN026: Normal/off product peer. Original Go stays in TLS and OS setup;
-// two Rust workers own every steady Wintun/NPF read, seal, open and send.
+// Rust native owners handle every steady Wintun/NPF read, seal, open and send.
 import (
  "context"
  "errors"
