@@ -240,17 +240,20 @@ pub(crate) mod mailbox{
     }
     struct AgeFlow{key:[u8;13],hist:AgeHist}
     struct QueueAge{
-        strata:[AgeHist;8],seen:[u64;8],rng:[u64;8],flows:[Option<AgeFlow>;16],untracked:u64,
+        strata:[AgeHist;10],seen:[u64;10],rng:[u64;10],flows:[Option<AgeFlow>;16],untracked:u64,
+        refusals:u64,refusal_samples:u64,refusal_incoming_known:u64,refusal_incoming_live:u64,refusal_low_live:u64,
+        refusal_largest:u64,refusal_elastic:u64,refusal_base:u64,refusal_unknown:u64,refusal_largest_ratio_bp_max:u64,
     }
     impl QueueAge{
-        fn new()->Self{Self{strata:std::array::from_fn(|_|AgeHist::new()),seen:[0;8],
-            rng:std::array::from_fn(|i|0x9e3779b97f4a7c15u64.wrapping_mul(i as u64+1)),flows:std::array::from_fn(|_|None),untracked:0}}
-        // Indices 0/1 Middle, 2/3 Local, 4/5 Elastic UDP meta tuple,
-        // 6/7 Elastic unknown. Odd is >=75% original base capacity at
+        fn new()->Self{Self{strata:std::array::from_fn(|_|AgeHist::new()),seen:[0;10],
+            rng:std::array::from_fn(|i|0x9e3779b97f4a7c15u64.wrapping_mul(i as u64+1)),flows:std::array::from_fn(|_|None),untracked:0,refusals:0,refusal_samples:0,refusal_incoming_known:0,refusal_incoming_live:0,refusal_low_live:0,refusal_largest:0,refusal_elastic:0,refusal_base:0,refusal_unknown:0,refusal_largest_ratio_bp_max:0}}
+        // Indices 0/1 Middle, 2/3 Local, 4/5 Elastic UDP meta tuple
+        // with work cost<=2 (<=1024 bytes), 6/7 >2, 8/9 Elastic unknown.
+        // Odd is >=75% original base capacity at
         // admission (before any same-capacity victim replacement).
         fn admit(&mut self,meta:WorkMeta,pressure:bool)->Option<AgeStamp>{
             let key=if meta.class==WorkClass::Elastic{meta.key.filter(|k|k[0]==17)}else{None};
-            let class=match meta.class{WorkClass::Middle=>0,WorkClass::Local=>1,WorkClass::Elastic=>if key.is_some(){2}else{3}};
+            let class=match meta.class{WorkClass::Middle=>0,WorkClass::Local=>1,WorkClass::Elastic=>if key.is_some(){if meta.cost<=2{2}else{3}}else{4}};
             let i=class*2+usize::from(pressure);self.seen[i]+=1;
             let r=&mut self.rng[i];*r^=*r<<13;*r^=*r>>7;*r^=*r<<17;
             if *r&127!=0{return None}
@@ -270,7 +273,32 @@ pub(crate) mod mailbox{
             let h=&mut self.strata[stamp.stratum];if evicted{h.evicted+=1}else{h.observe(us)}
             if let Some(i)=stamp.flow{let h=&mut self.flows[i].as_mut().unwrap().hist;if evicted{h.evicted+=1}else{h.observe(us)}}
         }
+        fn refused<T>(&mut self,meta:WorkMeta,udp:&VecDeque<Item<T>>,protected:Option<&VecDeque<Item<T>>>,base:usize){
+            if meta.class!=WorkClass::Elastic{return}
+            self.refusals+=1;
+            // One inventory snapshot per 1024 real Full refusals.
+            if self.refusals&1023!=0{return}
+            let mut counts:HashMap<[u8;13],usize>=HashMap::new();let mut unknown=0;
+            let elastic=udp.len()+protected.map_or(0,VecDeque::len);
+            for item in udp.iter().chain(protected.into_iter().flat_map(|p|p.iter())){
+                if let Some(k)=item.meta.key.filter(|k|k[0]==17){*counts.entry(k).or_insert(0)+=1;}
+                else{unknown+=1;}
+            }
+            self.refusal_samples+=1;
+            if let Some(k)=meta.key.filter(|k|k[0]==17){
+                let own=counts.get(&k).copied().unwrap_or(0);
+                self.refusal_incoming_known+=1;self.refusal_incoming_live+=own as u64;
+                self.refusal_low_live+=u64::from(own<=1);
+            }
+            let largest=counts.values().copied().max().unwrap_or(0) as u64;
+            self.refusal_largest+=largest;
+            self.refusal_elastic+=elastic as u64;self.refusal_base+=base as u64;
+            self.refusal_unknown+=unknown;
+            self.refusal_largest_ratio_bp_max=self.refusal_largest_ratio_bp_max.max(largest*10_000/(elastic.max(1) as u64));
+        }
         fn report(&self){
+            eprintln!("H3296_QUEUE_AGE_REFUSAL_STOP elastic_full_seen={} interval=1024 snapshots={} incoming_known_samples={} incoming_live_sum={} incoming_live_le1_samples={} largest_known_live_sum={} elastic_sum={} base_sum={} unknown_sum={} largest_share_bp_max={}",
+                self.refusals,self.refusal_samples,self.refusal_incoming_known,self.refusal_incoming_live,self.refusal_low_live,self.refusal_largest,self.refusal_elastic,self.refusal_base,self.refusal_unknown,self.refusal_largest_ratio_bp_max);
             for (i,h) in self.strata.iter().enumerate(){h.report("stratum",i as u64,self.seen[i]);}
             for f in self.flows.iter().flatten(){
                 // FNV-1a tuple ID; raw addresses/ports are not logged.
@@ -809,7 +837,7 @@ pub(crate) mod mailbox{
                         if let Some(idx)=sparse.additional_victim(meta,udp){victim=udp.remove(idx);}
                     }
                 }
-                if victim.is_none(){if isolated{state.isolation.as_mut().unwrap().refused+=1;}if let Some(p)=state.bulk_pressure.as_mut(){p.event(meta,1);}state.refused[i]+=1;if meta.h3247_echo(){if let Some(e)=state.echo.as_mut(){e.refused+=1;}}return Err(OfferError::Full)}
+                if victim.is_none(){if let Some(age)=state.age.as_mut(){age.refused(meta,udp,state.isolation.as_ref().map(|d|&d.ready),state.count.saturating_sub(used_extra));}if isolated{state.isolation.as_mut().unwrap().refused+=1;}if let Some(p)=state.bulk_pressure.as_mut(){p.event(meta,1);}state.refused[i]+=1;if meta.h3247_echo(){if let Some(e)=state.echo.as_mut(){e.refused+=1;}}return Err(OfferError::Full)}
                 if let (Some(sparse),Some(old))=(state.sparse.as_mut(),victim.as_ref()){sparse.removed(old.meta);}
                 if let (Some(p),Some(old))=(state.bulk_pressure.as_mut(),victim.as_ref()){p.event(old.meta,2);}
                 if let Some(old)=victim.as_ref(){state.removed_ordinary_elastic(old.meta);}
@@ -1190,6 +1218,10 @@ pub(crate) mod mailbox{
             let q=shared.state.lock().unwrap();let a=q.age.as_ref().unwrap();
             assert_eq!(a.seen[2],4096);let h=&a.strata[2];assert!(h.admitted>0);assert_eq!(h.admitted,h.served);
             assert_eq!(h.hist.iter().sum::<u64>(),h.served);assert_eq!(h.pending(),0);
+            let mut a=QueueAge::new();a.strata[4].admitted=3;
+            let stamp=Some(AgeStamp{at:std::time::Instant::now(),stratum:4,flow:None});
+            a.finish(stamp,true);a.finish(stamp,false);
+            assert_eq!((a.strata[4].served,a.strata[4].evicted,a.strata[4].pending()),(1,1,1));
         }
         #[test]
         fn h3276_game_two_class_live_occupancy_preserves_original_credits_and_fifo(){
