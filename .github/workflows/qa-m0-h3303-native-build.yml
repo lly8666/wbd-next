@@ -7,7 +7,7 @@ permissions:
   contents: read
   actions: read
 env:
-  PRODUCT_SOURCE: 25e0f565144b437e8302c27ae314c872442d8899
+  PRODUCT_SOURCE: 3ba7e57501dc953a611864b197941186cf551eec
 jobs:
   linux-peer:
     if: contains(github.event.head_commit.message, '[h3303-native-build]')
