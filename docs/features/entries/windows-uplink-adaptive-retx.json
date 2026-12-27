@@ -1,0 +1,112 @@
+{
+  "schema_version": 1,
+  "id": "windows-uplink-adaptive-retx",
+  "name": "Windows uplink adaptive new-DATA relay (H3303)",
+  "summary": "Bounded aggregate Windows Middle new DATA feedback from real copied and generated retry counters, work-conserving healthy path, mature actual rate and optional strong-FEC quality-first. No additional transport thread or per-packet scan; ACK/control/FEC repair/UDP independent.",
+  "owner": "M0",
+  "stage": "experimental",
+  "development_branch": "experiment/m0-h3303-win-uplink-adaptive",
+  "available_on": [
+    "experiment/m0-win-android-integration-h3085",
+    "experiment/m0-h3303-win-uplink-adaptive"
+  ],
+  "defaults": {
+    "WBD_H3303_WIN_UPLINK_ADAPTIVE": "unset selected Normal Off/Fixed/Auto and Game2 FEC; Game2/4 Off and Game4 FEC default OFF. Explicit 0 observe only, 1 all available carriers; explicit historical manual policy wins.",
+    "WBD_H3303_WIN_UPLINK_QUALITY": "unset OFF; 1 with adaptive=1 enables experimental strong FEC quality-first feedback; not blanket promoted.",
+    "WBD_H3303_DIAG": "unset OFF; explicit1 cold Linux stage witness only.",
+    "WBD_H3303_WIN_TX_RING_SLOTS": "R1 only, not integrated; released WinXDP remains 2048."
+  },
+  "usage": {
+    "cli": "Optional env WBD_H3303_WIN_UPLINK_ADAPTIVE=0/1, WBD_H3303_WIN_UPLINK_QUALITY=1 for experimental strong-FEC quality, WBD_H3303_DIAG=1 cold peer proof.",
+    "config": "No new public configuration key or wire protocol field.",
+    "gui": "No new GUI toggle."
+  },
+  "code_refs": [
+    "crates/wbd-engine/src/v4_embedded_go.rs",
+    "crates/wbd-engine/src/v4_game_fec.rs",
+    "crates/wbd-engine/src/v4_game_public_kernel.rs",
+    "crates/wbd-engine/src/v4_rust_tcp/client_owner.rs",
+    "crates/wbd-engine/src/v4_rust_tcp/flow.rs",
+    "crates/wbd-engine/src/v4_uplink_wire_budget.rs",
+    "crates/wbd-engine/src/v4_windows_game_native_runtime.rs",
+    "crates/wbd-engine/src/v4_windows_game_owner.rs",
+    "crates/wbd-engine/src/v4_windows_native_runtime.rs",
+    "crates/wbd-engine/src/v4_windows_rust_tcp.rs"
+  ],
+  "doc_refs": [
+    "docs/devlog/M0/H3303-WINDOWS-UPLINK-ADAPTIVE-FINAL-DECISION.md",
+    "docs/devlog/M0/H3303-WINDOWS-FIXED6-UPLINK-RETRANSMIT-FORENSIC.md",
+    "docs/devlog/M0/H3303-INITIAL-INDEPENDENT-UPLINK-FORENSICS.md",
+    "docs/devlog/M0/H3303-WINDOWS-FIXED6-ADAPTIVE-PAIRED-RESULT.md",
+    "docs/devlog/M0/H3303-C1-WINDOWS-ALL-MODE-ADAPTIVE-RESULT.md",
+    "docs/devlog/M0/H3303-C2-FIXED6-MATURITY-AND-HEALTHY-RESULT.md",
+    "docs/devlog/M0/H3303-C3-ALL-MODE-MATURITY-RESULT.md",
+    "docs/devlog/M0/H3303-R1-PHYSICAL-WIN-TX-RING-RESULT.md",
+    "docs/devlog/M0/H3303-C4-QUALITY-FIRST-60S-RESULT.md",
+    "docs/devlog/M0/H3303-C4-QUALITY-FIRST-180S-STEADY-RESULT.md"
+  ],
+  "limitations": [
+    "True direct peer session-level service-pressure feedback is not implemented by H3303; H3304 separate work.",
+    "Windows Actions physical host/WSL may cause measurable non-product veth/softnet loss and CPU contention; physical device and every FEC grade, all directions/modes not fully qualified.",
+    "Normal Fixed/Auto and Game2 FEC actual improvements do not uniformly match historical downlink retry rates; Game Off and Game4 quality/cost not selected as defaults. C4 whole-run logical retry still 1.076–2.739% after 180s, despite sustained good intervals and lower absolute Win CPU.",
+    "No claim 32-slot ring selected, no actual H3304 protocol traffic, no new package delivery requested."
+  ],
+  "verification": [
+    {
+      "platform": "Windows x64 WSL peer",
+      "scope": "C1 actual Fixed and all-mode pairs, exact SHA/EOF and stage evidence",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "45a70cca7475dbcf1397faeff133d9adfcf42a66",
+      "evidence": "docs/devlog/M0/H3303-WINDOWS-FIXED6-ADAPTIVE-PAIRED-RESULT.md"
+    },
+    {
+      "platform": "Windows x64 WSL peer",
+      "scope": "C2 four Fixed6 pairs and genuine clean unset vs enabled",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "9b4192080fea36dda3d5b733523b1e57a431af5a",
+      "evidence": "docs/devlog/M0/H3303-C2-FIXED6-MATURITY-AND-HEALTHY-RESULT.md"
+    },
+    {
+      "platform": "Windows x64 WSL peer",
+      "scope": "C3 six other uplink modes, explicit scope and negative Game results",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "f30d8436f2f1ed5b2b21c478d3840aa12a3e45a8",
+      "evidence": "docs/devlog/M0/H3303-C3-ALL-MODE-MATURITY-RESULT.md"
+    },
+    {
+      "platform": "Windows x64 WSL peer",
+      "scope": "R1 32 physical ring performance selection inconsistent and added waits; experiment not selected",
+      "status": "FAIL",
+      "source_sha": "7a610620d43022c925537779a2c0340eec190a58",
+      "evidence": "docs/devlog/M0/H3303-R1-PHYSICAL-WIN-TX-RING-RESULT.md"
+    },
+    {
+      "platform": "Windows x64 WSL peer",
+      "scope": "C4 energy and quality 180s exact two Normal Fixed6 pairs; sustained historical downlink target not fully achieved",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "25e0f565144b437e8302c27ae314c872442d8899",
+      "evidence": "docs/devlog/M0/H3303-C4-QUALITY-FIRST-180S-STEADY-RESULT.md"
+    },
+    {
+      "platform": "Windows x64",
+      "scope": "Final cold selection, owner retry mark, no-probe production native DLL and package ABI95",
+      "status": "BUILD_PASS",
+      "source_sha": "9d442cbf5d58ac3107e46535bc1bf8507d8dec75",
+      "evidence": "https://github.com/lly8666/wbd-next/actions/runs/52108111376"
+    },
+    {
+      "platform": "Linux x64",
+      "scope": "Final owner-selected unit and clean native peer release",
+      "status": "BUILD_PASS",
+      "source_sha": "9d442cbf5d58ac3107e46535bc1bf8507d8dec75",
+      "evidence": "https://github.com/lly8666/wbd-next/actions/runs/52108111383"
+    },
+    {
+      "platform": "Windows physical host/independent physical Linux peer",
+      "scope": "Direct real physical NIC and all profile permutations",
+      "status": "NOT_RUN",
+      "source_sha": null,
+      "evidence": "docs/devlog/M0/H3303-WINDOWS-UPLINK-ADAPTIVE-FINAL-DECISION.md"
+    }
+  ]
+}

@@ -613,10 +613,25 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
     let mut active=vec![true;lanes.len()];
     let mut ack_last_ns=[0u64;4];
     let mut ack_future_sent=[0u32;4];
-    let (health_origin,health_evidence)={
+    let (health_origin,health_evidence,adaptive_strength)={
         let g=match group.lock(){Ok(g)=>g,Err(_)=>return BAD_STAGE};
-        game::native_game_health_context(&g)
+        let (origin,evidence)=game::native_game_health_context(&g);
+        (origin,evidence,game::native_game_adaptive_strength(&g))
     };
+    if let Some(mode)=crate::v4_uplink_wire_budget::h3303_mode(crate::v4_uplink_wire_budget::h3303_default_game(lanes.len(),cfg.fec==1)){
+        let carrier=if lanes.len()==4{"windows-game4"}else{"windows-game2"};
+        let manual_wire=crate::v4_uplink_wire_budget::configured_rate().is_some();
+        let manual_relay=crate::v4_uplink_wire_budget::relay_configured_rate().is_some();
+        let sentinel=super::native_runtime::rust_tcp::h3303_legacy_sentinel_requested();
+        // The legacy selectors remain explicit and take precedence; no
+        // new automatic gate when a caller requested another policy.
+        if manual_wire||manual_relay||sentinel{
+            eprintln!("H3303_WIN_UPLINK_EXCLUDED carrier={} role=client manual_wire_requested={} manual_relay_requested={} sentinel_requested={}",carrier,manual_wire,manual_relay,sentinel);
+        }else{
+            tcp.h3303_start(mode,split_clock.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64,Some(carrier));
+            tcp.h3303_grade(adaptive_strength);
+        }
+    }
     let mut health=game_client_health_clock(
         health_origin.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64);
     let mut health_slot_cursor=0usize;
@@ -646,7 +661,8 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
         // PLAN029: ONE original Game TX classifies already-copied Wintun
         // frames before GameAdapter staging. Direct sockets and DNS use
         // the same NativeSplitWorker as Normal; Game FEC/PN never sees Direct.
-        let now_ms=split_clock.elapsed().as_millis().min(u128::from(u64::MAX)) as u64;
+        let adaptive_now=split_clock.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64;
+        let now_ms=adaptive_now/1_000_000;
         let mut direct_progress=false;
         if let (Some(actor),Some(commands))=(split.as_mut(),tcp_control.as_ref()){
             match commands.try_recv(){
@@ -692,6 +708,13 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
         }
         let mut did_work=direct_progress||rx_work;
         let Some(return_queue)=direct_return.as_ref()else{return BAD_STAGE};
+        if tcp.h3303_sample_due(adaptive_now){
+            // The original TX owner owns this <=4-slot driver eligibility
+            // bitmap; no RX lock or presentation ACK is involved. Retired
+            // local carriers are excluded, promoted carriers rejoin it.
+            tcp.h3303_game_lanes(h3303_game_tx_lanes(&active));
+        }
+        tcp.h3303_refresh(adaptive_now);
         match tcp.pump(return_queue,&direct_wake){
             Ok(v)=>did_work|=v,Err(e)=>return e,
         }
@@ -935,12 +958,13 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
             for i in 0..count{
                 if let Some(p)=generated[order[i]].take(){
                     let kind=kinds[order[i]];
-                    let (at,copied)=ids[i].and_then(|id|clocks.iter().find(|(key,_)|*key==id).and_then(|(_,stamp)|*stamp)).unwrap_or((offered_at,false));
+                    let attempt=ids[i].and_then(|id|clocks.iter().find(|(key,_)|*key==id).and_then(|(_,stamp)|*stamp));
+                    let (at,copied)=attempt.unwrap_or((offered_at,false));
                     if kind==SourceKind::Extra{
                         if let Some(now)=copied_at{copies.note_extra_copied(p.len(),copied,now);}
                         continue
                     }
-                    if let Err(e)=tcp.note_middle(&p,at,copied){return e}
+                    if let Err(e)=tcp.note_middle(&p,at,copied,kind,attempt.is_some()){return e}
                     if copied&&p.len()>=40&&p[0]==0x45&&p[9]==6&&u16::from_be_bytes([p[6],p[7]])&0xbfff==0&&20+usize::from(p[32]>>4)*4<p.len()&&p[33]&0x07==0{
                         if let Some(now)=copied_at{
                             copies.record_original_copied(kind,p.len(),now);
@@ -1087,6 +1111,10 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
         }else{timeout};
         let timeout=if let Some(due)=split.as_ref().and_then(|s|s.next_tcp_cleanup_due_ms()){
             timeout.min(due.saturating_sub(now_ms).max(1).min(u64::from(u32::MAX)) as u32)
+        }else{timeout};
+        let timeout=if tcp.h3303_observing(){
+            let now=split_clock.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64;
+            tcp.h3303_credit_wait_ms(now).map_or(timeout,|ms|timeout.min(ms))
         }else{timeout};
         let timeout=if copies.enabled()&&copies.pending()!=0{
             let now=Instant::now();
@@ -1304,6 +1332,9 @@ fn deliver_game_frames(group:&Arc<Mutex<game::WinGameGroup>>,tun:&mut WintunTx,
 }
 // Per-capture retirement never substitutes a shared Wintun or owner Stop.
 // A real last-lane loss is terminal. No timers or replacement threads.
+fn h3303_game_tx_lanes(active:&[bool])->u8{
+    active.iter().filter(|&&ok|ok).count().min(4) as u8
+}
 fn retire_game_tx_lane(active:&mut [bool],lane:usize)->bool{
     if let Some(slot)=active.get_mut(lane){*slot=false}
     active.iter().any(|&ok|ok)
@@ -2441,9 +2472,13 @@ mod tests{
         let mut active=[true,true,true,true];
         assert!(retire_game_tx_lane(&mut active,0));
         assert_eq!(active,[false,true,true,true]);
+        assert_eq!(h3303_game_tx_lanes(&active),3);
         assert!(retire_game_tx_lane(&mut active,2));
+        assert_eq!(h3303_game_tx_lanes(&active),2);
         assert!(retire_game_tx_lane(&mut active,1));
+        assert_eq!(h3303_game_tx_lanes(&active),1);
         assert!(!retire_game_tx_lane(&mut active,3));
+        assert_eq!(h3303_game_tx_lanes(&active),0);
     }
     #[test]
     fn one_npf_capture_failure_keeps_other_game_lanes_and_stop_wait_live(){

@@ -5,6 +5,7 @@
 use super::*;
 use crate::v4_rust_tcp::{client_owner::ClientOwner,ClientOutput,windows_direct_owner::DirectOwner};
 use crate::v4_ingress_fair::{ServiceTurn,WorkClass,WorkMeta};
+use crate::v4_uplink_wire_budget::{AdaptiveRelay,AdaptiveSample};
 use crate::v4_rust_tcp::delayed_retrans::{SourceKind,PairTx,PairRx,pair_tagged};
 use crate::v4_rust_tcp::private_peer::PrivatePeerTcp;
 
@@ -302,11 +303,66 @@ pub(crate) struct RxOverlapStamp{
 // Provenance stays with the existing ready frame until its actual carrier
 // receipt. Only DATA retry marks emitted by the common Middle core qualify.
 struct WinTunnelFrame{bytes:Vec<u8>,kind:SourceKind}
+
+// The carrier supplies exactly its own positive logical source receipt and
+// current installed FEC grade. No scan of live TCP flows or wire guesses.
+pub(crate) fn h3303_fec_strength(profile:Option<u8>)->u8{
+    profile.and_then(|p|[2,4,6,8,12,16,20].get(p as usize).copied()).unwrap_or(0)
+}
+pub(crate) fn h3303_legacy_sentinel_requested()->bool{
+    std::env::var_os("WBD_H3274_SENTINEL_GATE").as_deref()==Some(std::ffi::OsStr::new("1"))
+}
+struct WinAdaptive {
+    relay:AdaptiveRelay,
+    carrier:&'static str,
+    sample:AdaptiveSample,
+    generated_first:u64,generated_retx:u64,
+    noncopy_data:u64,
+    wire_retired:u64,wire_active:u64,
+    grade_known:bool,
+}
+impl WinAdaptive{
+    fn new(enabled:bool,now:u64,carrier:&'static str)->Self{
+        Self{relay:AdaptiveRelay::new(enabled,now),carrier,
+            sample:AdaptiveSample{first_bytes:0,retx_bytes:0,generated_first_bytes:0,generated_retx_bytes:0,wire_bytes:0,pressure_events:0,fec_strength:0,game_redundant_lanes:0},
+            generated_first:0,generated_retx:0,noncopy_data:0,wire_retired:0,wire_active:0,grade_known:false}
+    }
+    // This is generated Middle DATA only, not ACK/control or raw packet
+    // ingress. The exact positive M4 sample is accounted separately.
+    fn generated(&mut self,kind:SourceKind,ip:&[u8]){
+        if ip.len()<40||ip[0]!=0x45||ip[9]!=6||u16::from_be_bytes([ip[6],ip[7]])&0xbfff!=0{return}
+        let h=20+usize::from(ip[32]>>4)*4;
+        if h>=ip.len()||ip[33]&0x07!=0{return}
+        let n=(ip.len()-h) as u64;
+        match kind{SourceKind::Original=>self.generated_first=self.generated_first.saturating_add(n),
+            SourceKind::Retx=>self.generated_retx=self.generated_retx.saturating_add(n),_=>{}}
+    }
+    fn receipt(&mut self,kind:SourceKind,n:u64,copied:bool,attempted:bool){
+        if !matches!(kind,SourceKind::Original|SourceKind::Retx){return}
+        if !copied{self.noncopy_data=self.noncopy_data.saturating_add(1);if attempted{self.sample.pressure_events=self.sample.pressure_events.saturating_add(1);}return}
+        match kind{SourceKind::Original=>self.sample.first_bytes=self.sample.first_bytes.saturating_add(n),
+            SourceKind::Retx=>self.sample.retx_bytes=self.sample.retx_bytes.saturating_add(n),_=>{}}
+    }
+    // Observe the existing logical generation counters only at epoch/Stop.
+    // Actual positive carrier receipts remain a separate numerator/denominator.
+    fn snapshot(&self)->AdaptiveSample{
+        AdaptiveSample{generated_first_bytes:self.generated_first,
+            generated_retx_bytes:self.generated_retx,..self.sample}
+    }
+    fn wire(&mut self,bytes:u64){
+        self.wire_active=self.wire_active.max(bytes);
+        self.sample.wire_bytes=self.wire_retired.saturating_add(self.wire_active);
+    }
+    fn rotate_wire(&mut self,bytes:u64){
+        self.wire(bytes);self.wire_retired=self.sample.wire_bytes;self.wire_active=0;
+    }
+}
 pub(crate) struct NormalTcp{
     owner:ClientOwner,h3274_gate:Option<super::sentinel::Gate>,direct:Option<DirectOwner>,mtu:u16,inbox:SharedInbox,
     middle_ready:VecDeque<Vec<u8>>,local_ready:VecDeque<Vec<u8>>,tunnel_ready:VecDeque<WinTunnelFrame>,
     retrans_pairs:Option<PairTx>,
     retrans_pair_observe:bool,
+    adaptive:Option<WinAdaptive>,
     source_turn:ServiceTurn,pressure_deferred:Option<Vec<u8>>,pressure_udp_drops:u64,pressure_scans:u64,
     pressure_rounds:crate::v4_ingress_fair::PressureRounds,pressure_deferrals:u64,pressure_qualified_turns:u64,
     h3218_priority:bool,h3218_carry_promoted:u64,
@@ -352,7 +408,7 @@ impl NormalTcp{
         eprintln!("WBD_H3067_LOCAL_MSS_POLICY aligned={} carrier={}",align,carrier);
         Ok((Self{owner,h3274_gate:None,direct:None,mtu,inbox:Arc::clone(&inbox),
             middle_ready:VecDeque::new(),local_ready:VecDeque::new(),tunnel_ready:VecDeque::new(),
-            retrans_pairs:pair_enable.then(PairTx::new),retrans_pair_observe:pair_observe,
+            retrans_pairs:pair_enable.then(PairTx::new),retrans_pair_observe:pair_observe,adaptive:None,
             source_turn:ServiceTurn::default(),pressure_deferred:None,pressure_udp_drops:0,pressure_scans:0,
             pressure_rounds:crate::v4_ingress_fair::PressureRounds::default(),pressure_deferrals:0,pressure_qualified_turns:0,
             h3218_priority:h3218_uplink_priority(),h3218_carry_promoted:0,
@@ -377,6 +433,7 @@ impl NormalTcp{
         let mut retrans=out.retrans.into_iter().peekable();
         for (i,mut bytes) in out.tunnel.into_iter().enumerate(){
             let kind=if retrans.peek()==Some(&i){retrans.next();SourceKind::Retx}else{SourceKind::Original};
+            if let Some(adaptive)=self.adaptive.as_mut(){adaptive.generated(kind,&bytes);}
             if kind==SourceKind::Retx{if let Some(pairs)=self.retrans_pairs.as_mut(){let _=pairs.mark(&mut bytes);}}
             self.tunnel_ready.push_back(WinTunnelFrame{bytes,kind});
         }
@@ -397,6 +454,39 @@ impl NormalTcp{
     }
     pub(crate) fn h3274_disable(&mut self){
         if let Some(mut g)=self.h3274_gate.take(){g.settle(self.owner.uplink_relay_credit());self.owner.set_uplink_relay_credit(None);}
+    }
+    pub(crate) fn h3303_start(&mut self,enabled:bool,now:u64,carrier:Option<&'static str>){
+        let carrier=carrier.unwrap_or(self.carrier);
+        // Both explicit observe-only and the selected controller need exact
+        // Middle DATA retry provenance. Excluded owners never enter here.
+        self.owner.h3303_enable_retry_marks();
+        self.adaptive=Some(WinAdaptive::new(enabled,now,carrier));
+        eprintln!("H3303_WIN_UPLINK_START carrier={} role=client generation={} enabled={}",carrier,self.generation,u8::from(enabled));
+    }
+    pub(crate) fn h3303_observing(&self)->bool{self.adaptive.is_some()}
+    pub(crate) fn h3303_sample_due(&self,now:u64)->bool{
+        self.adaptive.as_ref().is_some_and(|a|!a.grade_known||a.relay.due(now))
+    }
+    pub(crate) fn h3303_grade(&mut self,strength:u8){
+        if let Some(a)=self.adaptive.as_mut(){a.sample.fec_strength=strength;a.grade_known=true;}
+    }
+    // Local native-send eligibility sampled by Game TX, not a peer receipt.
+    pub(crate) fn h3303_game_lanes(&mut self,lanes:u8){
+        if let Some(a)=self.adaptive.as_mut(){a.sample.game_redundant_lanes=lanes;}
+    }
+    pub(crate) fn h3303_wire(&mut self,bytes:u64){if let Some(a)=self.adaptive.as_mut(){a.wire(bytes);}}
+    pub(crate) fn h3303_wire_rotate(&mut self,bytes:u64){if let Some(a)=self.adaptive.as_mut(){a.rotate_wire(bytes);a.grade_known=false;}}
+    pub(crate) fn h3303_refresh(&mut self,now:u64){
+        let Some(a)=self.adaptive.as_mut()else{return;};
+        let old=self.owner.uplink_relay_credit();
+        a.relay.settle(old);
+        if a.relay.due(now){let sample=a.snapshot();a.relay.observe(now,sample);}
+        let next=a.relay.grant(now);
+        if old!=next{self.owner.set_uplink_relay_credit(next);}
+    }
+    pub(crate) fn h3303_credit_wait_ms(&self,now:u64)->Option<u32>{
+        self.adaptive.as_ref()?.relay.next_credit_due_ns(now,self.owner.uplink_relay_credit())
+            .map(|d|d.saturating_sub(now).div_ceil(1_000_000).clamp(1,u32::MAX as u64) as u32)
     }
     pub(crate) fn set_uplink_relay_credit(&mut self,credit:Option<usize>){self.owner.set_uplink_relay_credit(credit);}
     pub(crate) fn uplink_relay_credit(&self)->Option<usize>{self.owner.uplink_relay_credit()}
@@ -462,6 +552,7 @@ impl NormalTcp{
     pub(crate) fn take_pressure_deferred(&mut self)->Option<Vec<u8>>{self.pressure_deferred.take()}
     pub(crate) fn has_pressure_deferred(&self)->bool{self.pressure_deferred.is_some()}
     pub(crate) fn finish_pressure_turn(&mut self,overflow:bool,credit_limited:bool){
+        if overflow&&credit_limited{if let Some(a)=self.adaptive.as_mut(){a.sample.pressure_events=a.sample.pressure_events.saturating_add(1);}}
         if overflow&&self.pressure_rounds.shedding(credit_limited){self.pressure_qualified_turns+=1;}
         self.pressure_rounds.finish(overflow,credit_limited);
     }
@@ -519,7 +610,7 @@ impl NormalTcp{
             self.middle_batch_max=self.middle_batch_max.max(n);
         }
     }
-    pub(crate) fn note_middle(&mut self,ip:&[u8],at:Instant,copied:bool)->Result<(),i32>{
+    pub(crate) fn note_middle(&mut self,ip:&[u8],at:Instant,copied:bool,kind:SourceKind,attempted:bool)->Result<(),i32>{
         if let Some(a)=self.rx_overlap.as_mut(){a.source_m4+=1;}
         // Generated inner ACK records have no DATA admission receipt. Count
         // actual attempts separately so a core-generated ACK is not confused
@@ -537,6 +628,7 @@ impl NormalTcp{
         }
         if let Some(a)=attempt(ip,at){
             self.middle_attempts+=1;self.middle_copied+=u64::from(copied);
+            if let Some(adaptive)=self.adaptive.as_mut(){let h=20+usize::from(a.header[32]>>4)*4;adaptive.receipt(kind,(a.len-h) as u64,copied,attempted);}
             if let Some((port,buckets,bytes))=self.mss_probe.as_mut() {
                 if copied&&u16::from_be_bytes([ip[22],ip[23]])==*port{
                     let payload=ip.len()-20-usize::from(ip[32]>>4)*4;
@@ -660,6 +752,10 @@ impl Drop for NormalTcp{
         if let Some(pairs)=self.retrans_pairs.as_ref(){pairs.report_for(self.carrier,"client",self.generation);}
         else if self.retrans_pair_observe{PairTx::new().report_for(self.carrier,"client",self.generation);}
         self.h3274_disable();
+        if let Some(a)=self.adaptive.as_mut(){
+            a.relay.settle(self.owner.uplink_relay_credit());let sample=a.snapshot();a.relay.finish(sample);a.relay.report(a.carrier,self.generation);
+            eprintln!("H3303_WIN_UPLINK_RECEIPTS carrier={} role=client generation={} generated_first_bytes={} generated_retx_bytes={} actual_first_bytes={} actual_retx_bytes={} data_noncopy={} wire_bytes={} pressure_events={} fec_strength={} game_redundant_lanes={}",a.carrier,self.generation,a.generated_first,a.generated_retx,a.sample.first_bytes,a.sample.retx_bytes,a.noncopy_data,a.sample.wire_bytes,a.sample.pressure_events,a.sample.fec_strength,a.sample.game_redundant_lanes);
+        }
         let q=self.inbox.lock().unwrap();
         if let Some(a)=self.rx_overlap.as_ref(){
             eprintln!("WBD_A4_WIN_RX_SEAT_OBS generation={} carrier={} extra_calls={} extra_worked={} pump_full={} pump_service={} residual_turns={} residual_budget_turns={} residual_budget_room_turns={} known_prefix_turns={} known_prefix_packets={} retrospective_clean_before={} retrospective_clean_after={} clean_worked={} pump_local_receipts={} pre_local_receipts={} extra_local_receipts={} extra_middle_net={} extra_middle_refused={} source_local_calls={} source_m4_calls={} actual_rx_ns={} clean_rx_ns={}",
@@ -894,6 +990,49 @@ mod tests{
         assert_eq!(owner.h3218_carry_promoted,1);
         assert_eq!(owner.pop_tunnel().unwrap().len(),1400);
         assert_eq!(owner.source_turn.work(),[3,0,2]);
+    }
+    #[test]
+    fn h3303_windows_exact_source_receipts_and_pressure(){
+        use crate::v4_rust_tcp::delayed_retrans::pair_test_packet;
+        let p=pair_test_packet(b"Middle payload");
+        let n=14u64;
+        let mut a=WinAdaptive::new(false,0,"windows-fixed");
+        a.generated(SourceKind::Original,&p);a.generated(SourceKind::Retx,&p);
+        a.generated(SourceKind::Extra,&p);
+        let h=20+usize::from(p[32]>>4)*4;
+        a.generated(SourceKind::Original,&p[..h]); // ACK-only
+        assert_eq!((a.generated_first,a.generated_retx),(n,n));
+        a.receipt(SourceKind::Original,n,true,true);
+        a.receipt(SourceKind::Retx,n,true,true);
+        a.receipt(SourceKind::Extra,n,true,true);
+        a.receipt(SourceKind::Retx,n,false,false); // no same-turn receipt, not stress
+        assert_eq!(a.sample.pressure_events,0);
+        a.receipt(SourceKind::Retx,n,false,true); // actual native miss
+        assert_eq!((a.sample.first_bytes,a.sample.retx_bytes,a.noncopy_data,a.sample.pressure_events),(n,n,2,1));
+        // Logical generation can precede a positive receipt or be refused.
+        // Keep the two populations independent across repeated snapshots.
+        a.generated(SourceKind::Original,&p);a.generated(SourceKind::Retx,&p);a.generated(SourceKind::Retx,&p);
+        for _ in 0..2{
+            let snap=a.snapshot();
+            assert_eq!((snap.generated_first_bytes,snap.generated_retx_bytes),(n*2,n*3));
+            assert_eq!((snap.first_bytes,snap.retx_bytes),(n,n));
+        }
+        a.wire(100);a.rotate_wire(150);a.wire(25);
+        assert_eq!(a.sample.wire_bytes,175);
+        assert_eq!((h3303_fec_strength(None),h3303_fec_strength(Some(0)),h3303_fec_strength(Some(6))),(0,2,20));
+        let (mut owner,_)=NormalTcp::new(1389,1).unwrap();
+        assert!(!owner.owner.h3303_retry_marks_selected());
+        owner.h3303_start(false,0,None);
+        assert!(owner.owner.h3303_retry_marks_selected());
+        assert_eq!(owner.adaptive.as_ref().unwrap().sample.game_redundant_lanes,0);
+        owner.finish_pressure_turn(false,true);
+        owner.finish_pressure_turn(true,false);
+        assert_eq!(owner.adaptive.as_ref().unwrap().sample.pressure_events,0);
+        owner.finish_pressure_turn(true,true);
+        assert_eq!(owner.adaptive.as_ref().unwrap().sample.pressure_events,1);
+        owner.h3303_refresh(0);
+        assert_eq!(owner.uplink_relay_credit(),None);
+        assert_eq!(owner.h3303_credit_wait_ms(0),None);
     }
     #[test]
     fn h3302_windows_private_raw_marker_is_not_decoded_or_suppressed(){

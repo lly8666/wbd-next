@@ -57,6 +57,8 @@ pub(super) struct WinGameGroup {
     source_capacity_zero:u64,
     #[cfg(feature="fec2_product_record")]
     source_refused:[u64;4],
+    #[cfg(feature="fec2_product_record")]
+    adaptive_fec_strength:u8,
 }
 #[repr(C)]
 #[derive(Clone,Copy)]
@@ -145,6 +147,8 @@ pub(super) fn join(
         source_capacity_zero:0,
         #[cfg(feature="fec2_product_record")]
         source_refused:[0;4],
+        #[cfg(feature="fec2_product_record")]
+        adaptive_fec_strength:0,
     })));
     Ok(group)
 }
@@ -231,7 +235,8 @@ pub(super) fn enable_fec(r:&Registry,h:u64,profile:u8)->i32{
     }
     let server=game.role_server;
     match game.adapter.enable_game_fec(profile,server){
-        Ok(())=>OK,
+        // Set only after the actual authenticated FEC owner was installed.
+        Ok(())=>{game.adaptive_fec_strength=super::native_runtime::rust_tcp::h3303_fec_strength(Some(profile));OK},
         Err(_)=>BAD_STAGE,
     }
 }
@@ -479,6 +484,8 @@ pub(super) fn native_game_source_credit(group:&mut WinGameGroup)->usize{
 pub(super) fn native_game_has_fec(group:&WinGameGroup)->bool{
     group.adapter.has_game_fec()
 }
+#[cfg(feature="fec2_product_record")]
+pub(super) fn native_game_adaptive_strength(group:&WinGameGroup)->u8{group.adaptive_fec_strength}
 // Same default as Linux; configure the original owner before workers start.
 pub(super) fn native_game_configure_copy_schedule(group:&mut WinGameGroup)->Result<(),i32>{
     if group.lanes.len()==4 {
