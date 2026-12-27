@@ -224,7 +224,7 @@ def tcp_app(role,lease,gatefile,token):
             send=(role=="client")== (i<UP_FLOWS)
             if role=="client":
                 conn.settimeout(35);conn.bind((lease,0));conn.connect((HOST,PORT+i))
-            print(f"TCP_CONNECTED {i}",flush=True)
+            os.write(1,(f"TCP_CONNECTED {i}\n").encode("ascii"))
             gatepath=P(gatefile);end=time.monotonic()+100
             while not gatepath.exists():
                 assert time.monotonic()<end,"TCP gate absent"
@@ -549,7 +549,7 @@ def runner(root,out,product,built,mode,condition,variant):
             # Connections are established by real applications before any formal
             # traffic. Early origin accept/readiness is not counted as delivery.
             ready_deadline=time.monotonic()+45
-            while not all(len(set(re.findall(r"^TCP_CONNECTED (\d+)$",log(key),re.M)))==FLOWS for key in ("tcp-origin","tcp-client")):
+            while not all(set(re.findall(r"TCP_CONNECTED (\d+)",log(key)))=={str(i) for i in range(FLOWS)} for key in ("tcp-origin","tcp-client")):
                 if any(procs[key].poll() is not None for key in ("tcp-origin","tcp-client")):raise RuntimeError("TCP exited before load gate")
                 if time.monotonic()>=ready_deadline:raise RuntimeError("TCP readiness timeout")
                 time.sleep(.1)
