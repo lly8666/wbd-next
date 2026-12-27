@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "raw-socket-send-opportunity",
   "name": "RAW socket bounded send opportunity (H3305)",
-  "summary": "H3305 optional actual RAW opportunity tested. Android UP fewer noncopies/retries, but severe single confirmed stall backlog tail; DOWN large throughput tradeoff. Linux healthy true RAW no pressure. Candidate remains OFF.",
+  "summary": "H3305 A1 RAW opportunity reduced noncopy but transferred backlog, B relay rejected, C real Android cold send buffer distinctly promising; all original experimental selectors remain default off; direct C-only product qualification planned.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-h3303-win-uplink-adaptive",
@@ -29,13 +29,16 @@
     "docs/devlog/M0/H3305-LINUX-RAW-CREDIT-ACTUAL-RESULT.md",
     "docs/devlog/M0/H3305-ANDROID-RAW-CREDIT-ACTUAL-RESULT.md",
     "docs/devlog/M0/H3305-RAW-CREDIT-INITIAL-DECISION.md",
-    "docs/devlog/M0/H3305B-RAW-UPLINK-PRODUCER-CAPACITY-CANDIDATE.md"
+    "docs/devlog/M0/H3305B-RAW-UPLINK-PRODUCER-CAPACITY-CANDIDATE.md",
+    "docs/devlog/M0/H3305B-ANDROID-UPLINK-ACTUAL-RESULT.md",
+    "docs/devlog/M0/H3305B-RAW-UPLINK-INITIAL-DECISION.md"
   ],
   "limitations": [
     "Not exact descriptor credit or physical completion; Android emulator is not physical device.",
     "No new default, Game not yet qualified.",
     "Independent audit fixed one-slot P2 repair/actual full-turn utilization before any business. Explicit nonpipeline due repair retains original bounded 4-row quantum; default P2 uses real grant.",
-    "Android UP actual one same-scope 229KiB hard stall per arm; H3305 candidate transferred loss to admission queue backlog (peak1048 of1056) and long tail. Down actual pressure only ~0.19% turns, no causal blanket inference. Linux RAW no pressure."
+    "Android UP actual one same-scope 229KiB hard stall per arm; H3305 candidate transferred loss to admission queue backlog (peak1048 of1056) and long tail. Down actual pressure only ~0.19% turns, no causal blanket inference. Linux RAW no pressure.",
+    "B relative to A1 throughput−21%, retry4.17→16.15%, both3 true hard stalls; no selection. C relative to A1 effective229376→524288B, TCP+75.8%, logical1.918→.576%, actual zero pressure, voice P99 17.4s→438ms, one AVD pair only; direct C-only validation needed."
   ],
   "verification": [
     {
@@ -61,10 +64,10 @@
     },
     {
       "platform": "Android API36 x64 AVD",
-      "scope": "H3305B separate actual relay and cold buffer A1-matched uplink follow-ups; pending",
-      "status": "NOT_RUN",
-      "source_sha": null,
-      "evidence": "docs/devlog/M0/H3305B-RAW-UPLINK-PRODUCER-CAPACITY-CANDIDATE.md"
+      "scope": "H3305B separate A1 vs B relay and A1 vs C cold buffer 4 actual UP arms; B rejected, C actual increase and allcopy/stall elimination in one matched pair",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "a1cfe0825966eac07308808fa15601035a2e37f4",
+      "evidence": "docs/devlog/M0/H3305B-ANDROID-UPLINK-ACTUAL-RESULT.md"
     }
   ],
   "promotion": null
