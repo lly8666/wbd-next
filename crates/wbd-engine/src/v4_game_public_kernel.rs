@@ -932,7 +932,7 @@ impl GameKernelOwner{
                 let mut source_rejected=0u64;
                 let mut native_clocks=Vec::<(LogicalPacketId,NativeM4Clock)>::with_capacity(GAME4_FEC_SHARED_TUN_MAX_SOURCES_PER_TURN);
                 let mut native_m4_counts=[0u64;3];
-                let mut copies=if cfg!(target_os="linux"){match std::env::var("WBD_H3299_DELAYED_MIDDLE_RETRANS").as_deref(){Ok("1")=>H3299Copies::new(true),Ok("0")=>H3299Copies::observe_only(),_=>H3299Copies::new(false)}}else{H3299Copies::new(false)};
+                let mut copies=if cfg!(target_os="linux")||(cfg!(target_os="android")&&!server){match std::env::var("WBD_H3299_DELAYED_MIDDLE_RETRANS").as_deref(){Ok("1")=>H3299Copies::new(true),Ok("0")=>H3299Copies::observe_only(),_=>H3299Copies::new(false)}}else{H3299Copies::new(false)};
                 if copies.observing(){eprintln!("H3299_DELAYED_RETRANS_START carrier=game{} role={} enabled={} generation={}",n,if server{"server"}else{"client"},u8::from(copies.enabled()),generation);}
                 // Bounded local PMTU feedback: <=20 messages per 1s window,
                 // no per-flow timer/retry/extra worker. Usually Linux returns

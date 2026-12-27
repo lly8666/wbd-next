@@ -9,8 +9,8 @@ use super::pktkit::vtcp::{Conn, ConnConfig, CongestionKind, MtuProbing};
 // Linux comparison, ACK2, SACK compression, actual native send grants.
 const TURN_BYTES: usize = 64 * 1024;
 type Packets = Vec<Vec<u8>>;
-fn h3299_marker_choice(middle:bool,linux:bool,value:Option<&std::ffi::OsStr>)->bool{
-    middle&&linux&&matches!(value.and_then(|v|v.to_str()),Some("0"|"1"))
+fn h3299_marker_choice(middle:bool,eligible_platform:bool,value:Option<&std::ffi::OsStr>)->bool{
+    middle&&eligible_platform&&matches!(value.and_then(|v|v.to_str()),Some("0"|"1"))
 }
 #[cfg(test)]
 #[test]
@@ -54,7 +54,7 @@ impl Endpoint {
         let ack_probe=crate::v4_rust_tcp::m0_ack_probe_mode();
         let quantum_mss=if middle&&parity&&std::env::var_os("WBD_M0_NATIVE_PACE_QUANTUM8").as_deref()==Some(std::ffi::OsStr::new("1")){8}else{32};
         if quantum_mss==8{eprintln!("WBD_M0_TCP_PACE_QUANTUM mss=8");}
-        let retrans_experiment=cfg!(target_os="linux")&&middle&&h3299_marker_choice(middle,true,std::env::var_os("WBD_H3299_DELAYED_MIDDLE_RETRANS").as_deref());
+        let retrans_experiment=cfg!(any(target_os="linux",target_os="android",target_os="windows"))&&middle&&h3299_marker_choice(middle,true,std::env::var_os("WBD_H3299_DELAYED_MIDDLE_RETRANS").as_deref());
         let conn = Conn::new(ConnConfig {
             local_addr: Some(SocketAddr::V4(tuple.src)),
             remote_addr: Some(SocketAddr::V4(tuple.dst)),

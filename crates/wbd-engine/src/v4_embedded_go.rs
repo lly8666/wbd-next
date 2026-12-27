@@ -11013,7 +11013,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                 std::env::var_os("WBD_M0_CLIENT_INGRESS_FIRST").as_deref()!=Some(std::ffi::OsStr::new("0"))
             };
             let native_m4_clock=native_round_robin&&std::env::var_os("WBD_M0_NATIVE_M4_CLOCK").as_deref()!=Some(std::ffi::OsStr::new("0"));
-            let copy_scope=cfg!(target_os="linux")&&native_m4_clock&&!h3174_shards&&native_tcp_logical.as_ref().is_some_and(|l|!l.tokenized);
+            let copy_scope=(cfg!(target_os="linux")||(cfg!(target_os="android")&&!tx_server_side))&&native_m4_clock&&!h3174_shards&&native_tcp_logical.as_ref().is_some_and(|l|!l.tokenized);
             let mut copies=if copy_scope{match std::env::var_os("WBD_H3299_DELAYED_MIDDLE_RETRANS").as_deref(){Some(v) if v==std::ffi::OsStr::new("1")=>H3299Copies::new(true),Some(v) if v==std::ffi::OsStr::new("0")=>H3299Copies::observe_only(),_=>H3299Copies::new(false)}}else{H3299Copies::new(false)};
             if copies.observing(){eprintln!("H3299_DELAYED_RETRANS_START carrier=normal role={} enabled={} generation={}",if tx_server_side{"server"}else{"client"},u8::from(copies.enabled()),generation);}
             // Same selected bounded ingress-first policy on both Linux endpoints.
