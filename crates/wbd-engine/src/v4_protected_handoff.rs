@@ -63,6 +63,21 @@ mod native_linux {
     use wbd_platform::linux_route_events::{RouteEvents,RouteEventSnapshot};
     use wbd_platform::ipv4_tcp::{Presentation,SackRange32};
     use wbd_types::buffer_contract::FrozenRecordHandle;
+    #[cfg(any(target_os="android",test))]
+    fn h3305_android_raw_sndbuf_request(on:bool,before:i32)->Option<i32>{
+        (on&&before>0&&before<2_097_152).then_some(1_048_576)
+    }
+    #[cfg(test)]
+    #[test]
+    fn h3305_android_raw_sndbuf_cold_scope_no_unknown_or_large_shrink(){
+        assert_eq!(h3305_android_raw_sndbuf_request(false,229376),None);
+        assert_eq!(h3305_android_raw_sndbuf_request(true,-1),None);
+        assert_eq!(h3305_android_raw_sndbuf_request(true,0),None);
+        assert_eq!(h3305_android_raw_sndbuf_request(true,229376),Some(1_048_576));
+        assert_eq!(h3305_android_raw_sndbuf_request(true,2_097_151),Some(1_048_576));
+        assert_eq!(h3305_android_raw_sndbuf_request(true,2_097_152),None);
+        assert_eq!(h3305_android_raw_sndbuf_request(true,4_194_304),None);
+    }
     impl GoFlow {
         pub(crate) fn route_event(&self,events:&RouteEvents)->RouteEventSnapshot{
             if self.is_ipv6(){events.snapshot_ipv6()}else{events.snapshot()}
@@ -76,15 +91,70 @@ mod native_linux {
         }
         pub(crate) fn open_tx(&self,ifname:&str,index:u32,generation:u32,server:bool)
             ->Result<ScopedRawIpv4Tx,RawTxError>{
+            self.open_tx_with_reason(ifname,index,generation,server,"initial")
+        }
+        /// Common unpublished TX socket path, Normal and Game, IPv4 and IPv6.
+        /// The optional cold Android buffer change does not enable RAW credit,
+        /// make a send receipt or change global socket/kernel configuration.
+        pub(crate) fn open_tx_with_reason(&self,ifname:&str,index:u32,generation:u32,server:bool,_reason:&str)
+            ->Result<ScopedRawIpv4Tx,RawTxError>{
             #[cfg(target_os="android")]
             {
-                if self.is_ipv6(){
-                    let t=self.ipv6_tuple(server);
-                    return ScopedRawIpv4Tx::open_android_raw_ipv6(
-                        ifname,index,generation,(*t.src_ip).into(),(*t.dst_ip).into())
+                let open=||{
+                    if self.is_ipv6(){
+                        let t=self.ipv6_tuple(server);
+                        ScopedRawIpv4Tx::open_android_raw_ipv6(
+                            ifname,index,generation,(*t.src_ip).into(),(*t.dst_ip).into())
+                    }else{
+                        // Android does not presume a device exposes Linux XSK.
+                        ScopedRawIpv4Tx::open(ifname,index,generation)
+                    }
+                };
+                let mut raw=open()?;
+                let mode=std::env::var_os("WBD_H3305_RAW_SNDBUF").and_then(|s|match s.to_str(){
+                    Some("0")=>Some(false),Some("1")=>Some(true),_=>None
+                });
+                let Some(on)=mode.filter(|_|!server&&!raw.uses_l4()) else{return Ok(raw)};
+                let before=raw.diagnostic_tx_socket().ok().map_or(-1,|s|s.sndbuf_effective_bytes);
+                let request=h3305_android_raw_sndbuf_request(on,before);
+                let (mut after,mut apply_ok,mut result)=if let Some(requested)=request{
+                    match raw.configure_cold_tx_sndbuf(requested){
+                        Ok(s)=>(s.sndbuf_effective_bytes,true,"adjusted"),
+                        Err(_)=>(raw.diagnostic_tx_socket().ok().map_or(-1,|s|s.sndbuf_effective_bytes),
+                            false,"set_or_readback_failed")
+                    }
+                }else if !on{
+                    (before,before>0,"disabled")
+                }else if before>=2_097_152{
+                    (before,true,"already_large")
+                }else{
+                    (before,false,"unknown_before")
+                };
+                let adjusted=after;
+                if request.is_some()&&after>0&&after<before{
+                    // Kernel caps can make setsockopt reduce a larger default.
+                    // Discard only this unpublished FD; don't try to set an
+                    // effective readback (Linux doubles requested SO_SNDBUF).
+                    let discarded_fd=raw.tx_readiness_fd();
+                    drop(raw);
+                    raw=match open(){
+                        Ok(fd)=>fd,
+                        Err(e)=>{
+                            eprintln!("H3305_RAW_SNDBUF_COLD generation={} role=client fd={} reason={} enabled=1 requested=1048576 before_effective={} after_effective=-1 apply_ok=0 family={} port={} attempted=1 adjusted_effective={} result=clamped_shrink_fallback_open_failed",
+                                generation,discarded_fd,_reason,before,if self.is_ipv6(){6}else{4},self.client_port,adjusted);
+                            return Err(e)
+                        }
+                    };
+                    after=raw.diagnostic_tx_socket().ok().map_or(-1,|s|s.sndbuf_effective_bytes);
+                    apply_ok=false;result="clamped_shrink_fallback";
+                }else if request.is_some()&&apply_ok&&after==before{
+                    result="no_real_grow";
                 }
-                // Android does not presume a device exposes Linux XSK.
-                return ScopedRawIpv4Tx::open(ifname,index,generation)
+                eprintln!("H3305_RAW_SNDBUF_COLD generation={} role=client fd={} reason={} enabled={} requested={} before_effective={} after_effective={} apply_ok={} family={} port={} attempted={} adjusted_effective={} result={}",
+                    generation,raw.tx_readiness_fd(),_reason,u8::from(on),if on{1_048_576}else{0},before,after,
+                    u8::from(apply_ok&&after>0),if self.is_ipv6(){6}else{4},self.client_port,
+                    u8::from(request.is_some()),adjusted,result);
+                return Ok(raw)
             }
             #[cfg(not(target_os="android"))]
             if self.is_ipv6(){

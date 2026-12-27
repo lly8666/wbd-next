@@ -1,0 +1,11 @@
+# H3305D — one pressure-witnessed Android RAW capacity adjustment
+
+H3305C direct cold Normal UP from central strongly improved7.832→21.424Mbps and logical18.2612→.4244%, M4 TCP not-proven8084→9; Normal DOWN and Game2/4 had material throughput tradeoffs. Do not default unconditional cold C. No A1/B software controller remains in current runtime. A0 direct UP raw fault sampling48 all positive-short/PartialErrnoUnavailable, no explicit EAGAIN/outq/readiness witness; therefore never classify positive-short itself as pressure.
+
+D is small optional `WBD_H3305_RAW_SNDBUF_ADAPT=1` only current Android Normal client actual RAW (cold C off), reuses existing per-socket one-time capped adjustment, not a new continuous congestion controller: real typed zero Backpressure or positive-prefix short M4, plus actual socket readback (no unknown capacity; partial needs non-error and actual high write memory or nonwritable). Only small effective raw send buffers considered, no SO_SNDBUFFORCE/global sysctl. Bound pressure readback to low frequency and one adjustment per authenticated owner. Actual before/after determines whether capacity grew. Same authenticated route/MTU/generation fresh FD must use the same requested amount if previous actual grew, existing H3285 actual effective equality/empty/writable/old fence remains, no old ciphertext/replay/PN or FEC changes. L4, Windows, Game, healthy/unset paths untouched, no new persistent timer or fixed Mbps. If actual write-memory witness never appears, cannot call experiment effective; if capacity real increase but quality worsens, no default.
+
+Two independent same-host Android stock API36 x64 AVD Normal Fixed6 single-direction UP 60s pair old default D0 vs D1, opposite order, corrected outer-only GE20/400ms, cold C0 both, no A1/B. Exact source production x64 Android/Linux peer, truthful copied/noncopy/FEC source repair/actual raw socket readback, queue, RTT/loss, CPU runner saturation, SHA/EOF and Stop. No more broad matrix, no physical inference.
+
+```feature-impact
+{"kind":"updated","ids":["android-raw-cold-send-buffer"],"reason":"Optional one pressure-witnessed actual RAW socket capacity adjustment; avoids unconditional cold increase in healthy/downlink/Game scope."}
+```
