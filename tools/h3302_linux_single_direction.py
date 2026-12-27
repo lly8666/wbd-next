@@ -864,7 +864,20 @@ def runner(root,out,product,built,mode,condition,variant):
         r["h3302_pair_receipt_qualified"]=all(w["tx_valid"] and w["rx_valid"] for w in r["h3302_pair_witness"].values())
         if PAIR=="compat":r["legacy_pair_exercised"]=bool(r["h3302_pair_witness"]["client"]["tx_sums"]["marked"] and r["retrans_witness"]["client"]["copied_sums"]["actual_copied"])
         r["middle_gate_actual"]={role:[l for l in log(role).splitlines() if "H3271_MIDDLE_ADMISSION_START" in l or "H3271_MIDDLE_ADMISSION_STOP" in l] for role in ("client","server")}
-        r["middle_gate_qualified"]=all(bool(r["middle_gate_actual"][role]) for role in ("client","server"))
+        if mode.startswith("game"):
+            # H3271 is Normal-only. The real Game mailbox credit ownership
+            # is witnessed by conserved admitted/served/evicted at Stop.
+            r["game_work_credit_actual"]={role:[l for l in log(role).splitlines() if "WBD_M0_WORK_CREDIT_STOP " in l] for role in ("client","server")}
+            def game_credit_valid(line):
+                m=re.search(r"capacity=(\d+) peak=(\d+) admitted=\[(.*?)\] served=\[(.*?)\] refused=\[(.*?)\] udp_evicted=(\d+) pending=(\d+)",line)
+                if not m:return False
+                a=[int(n) for n in m[3].split(",")];s=[int(n) for n in m[4].split(",")]
+                return len(a)==len(s)==3 and int(m[1])>0 and int(m[2])<=int(m[1]) and int(m[7])==0 and a[0]==s[0] and a[1]==s[1] and a[2]-s[2]==int(m[6])
+            r["middle_gate_qualified"]=all(bool(ls) and all(game_credit_valid(l) for l in ls) for ls in r["game_work_credit_actual"].values())
+            r["middle_gate_scope"]="game_work_credit_not_normal_h3271"
+        else:
+            r["middle_gate_qualified"]=all(bool(r["middle_gate_actual"][role]) for role in ("client","server"))
+            r["middle_gate_scope"]="normal_h3271"
         r["local_ack_witness"]={role:[l for l in log(role).splitlines() if "H3301_" in l or "WBD_DUAL_TCP_WIRE" in l or "WBD_M0_TCP_PUBLISH" in l or "WBD_M0_LOCAL" in l or "TUN_WRITE" in l] for role in ("client","server")}
         r["retrans_qualified"]=all(w["copy_receipt_qualified"] and w["logical_qualified"] for w in r["retrans_witness"].values())
         r["load_progress"]={d:[sum(f["rx_bins"][i] for f in q.get("flows",[]) if f["direction"]==d) for i in range(LOAD_S)] for d in ("up","down")}

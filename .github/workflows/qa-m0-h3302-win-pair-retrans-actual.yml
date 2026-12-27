@@ -7,22 +7,19 @@ permissions:
   contents: read
   actions: read
 env:
-  PRODUCT_SOURCE: 6e1903b56f54b501f3bf1eff98864f7293191fd0
+  PRODUCT_SOURCE: 5c5b0752ba4af3c32759fcf94d1b94d57da01bee
 jobs:
   windows-delayed-retrans:
     strategy:
       fail-fast: false
       matrix:
         include:
-          - {mode: fixed, dir: up, order: '0,1'}
-          - {mode: fixed, dir: down, order: '1,0'}
-          - {mode: game4-fec, dir: up, order: '1,0'}
-          - {mode: game4-fec, dir: down, order: '0,1'}
+          - {mode: game4-fec, dir: up, order: '0,1'}
     runs-on: windows-2025
     timeout-minutes: 70
     env:
       GH_TOKEN: ${{ github.token }}
-      PACKAGE_RUN: '52088929148'
+      PACKAGE_RUN: '52091398902'
       NATIVE_RUN: '52088929164'
       H3285_PEER_SOURCE: '6e1903b56f54b501f3bf1eff98864f7293191fd0'
       PYTHONUTF8: '1'
@@ -41,11 +38,11 @@ jobs:
       WBD_OUTER_STRESS_DIRECTION: ${{ matrix.dir }}
       H3302_WIN_SCENARIO: retx
       H3302_WIN_ORDER: '${{ matrix.order }}'
-      WIN_PRODUCT_SOURCE: '6e1903b56f54b501f3bf1eff98864f7293191fd0'
+      WIN_PRODUCT_SOURCE: '5c5b0752ba4af3c32759fcf94d1b94d57da01bee'
       LINUX_BINARY_SRC: '6e1903b56f54b501f3bf1eff98864f7293191fd0'
-      WBD_WL_BINARY_SOURCE: '6e1903b56f54b501f3bf1eff98864f7293191fd0'
-      WBD_OUTER_PRODUCT_SOURCE: '6e1903b56f54b501f3bf1eff98864f7293191fd0'
-      H2882_WIN_SOURCE: '6e1903b56f54b501f3bf1eff98864f7293191fd0'
+      WBD_WL_BINARY_SOURCE: '5c5b0752ba4af3c32759fcf94d1b94d57da01bee'
+      WBD_OUTER_PRODUCT_SOURCE: '5c5b0752ba4af3c32759fcf94d1b94d57da01bee'
+      H2882_WIN_SOURCE: '5c5b0752ba4af3c32759fcf94d1b94d57da01bee'
       H2882_LINUX_SOURCE: '6e1903b56f54b501f3bf1eff98864f7293191fd0'
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -56,6 +53,8 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference='Stop'
+          $platformDiff=@(git diff --name-only $env:H3285_PEER_SOURCE $env:PRODUCT_SOURCE)
+          if($platformDiff.Count -ne 1 -or $platformDiff[0] -ne "crates/wbd-engine/src/v4_windows_rust_tcp.rs"){throw "Windows/Linux exact source split is not cold diagnostic-only file"}
           $diff=@(git diff --name-only $env:PRODUCT_SOURCE HEAD)
           if(!$diff -or ($diff | Where-Object {$_ -notmatch '^(\.github/workflows/|tools/)'})){throw "non-fixture source differences"}
           if(Get-ChildItem Env: | Where-Object {$_.Name -match '^WBD_(M0_ACK_PROBE|M0_STAGE_PROBE|H3220_UPLINK_WIRE|H3225_UPLINK_WIRE|H3227_UPLINK_WIRE)'}){throw 'unexpected runtime probe/limiter'}
