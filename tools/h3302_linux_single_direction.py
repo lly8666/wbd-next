@@ -848,7 +848,9 @@ def runner(root,out,product,built,mode,condition,variant):
             role_variant=r["expected_flags"][role][RETRANS_FLAG]
             tx_expected=role_variant=="1" and r["retrans_witness"][role]["copied_sums"]["retx_copied"]>0
             carrier=mode.split("-")[0] if mode.startswith("game") else "normal"
-            def owner_scope(x):return x.get("role") in (None,"unknown",role) and x.get("carrier") in (None,"unknown",carrier)
+            # H3302 Game shares one logical owner across 2/4 lanes; new receipt deliberately labels carrier=game while H3299 counts game2/game4.
+            pair_carrier="game" if mode.startswith("game") else "normal"
+            def owner_scope(x):return x.get("role") in (None,"unknown",role) and x.get("carrier") in (None,"unknown",pair_carrier)
             tx_valid=(bool(tx) or not tx_expected) and all(owner_scope(x) and numeric(x,tx_keys) and x["exhausted"]==0 and (role_variant=="1" or x["marked"]==0) for x in tx)
             rx_valid=all(owner_scope(x) and numeric(x,rx_keys) and x.get("consistent")=="true" and x["decoded"]==x["admitted"]+x["suppressed"]+x["rejected"] and x["tracked"]==x["expired"]+x["live"] and x["recommit"]==0 and x["invalid"]==0 and x["live"]<=x["peak"]<=x["limit"] and x["ttl_ms"]>0 and (variant=="1" or x["decoded"]==0) for x in rx)
             tx_sums={k:sum(x.get(k,0) for x in tx) for k in ("marked","refused","exhausted")}
