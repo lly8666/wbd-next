@@ -11044,6 +11044,11 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
             let mut middle_batch_max=0usize;
             let mut pending_peak=0usize;
             let mut local_write_failed=0u64;
+            let mut h3301_local_write=(!tx_server_side&&dual_tcp&&cfg!(target_os="linux")&&
+                matches!(std::env::var_os("WBD_H3301_LOCAL_ACK").as_deref(),Some(v)
+                    if v==std::ffi::OsStr::new("0")||v==std::ffi::OsStr::new("1")))
+                .then(wbd_platform::linux_tun_sink::TunLocalWriteStats::default);
+            if h3301_local_write.is_some(){eprintln!("H3301_LOCAL_ACK_TUN_START generation={}",generation);}
             let mut local_gso_groups=0u64;let mut local_gso_segments=0u64;
             let h3239_relay_ready=!tx_server_side&&std::env::var_os("WBD_H3239_LOCAL_RELAY_READY").as_deref()==Some(std::ffi::OsStr::new("1"))&&std::env::var_os("WBD_H3218_UPLINK_PRIORITY").as_deref()!=Some(std::ffi::OsStr::new("1"));
             let mut h3239_groups=0u64;let mut h3239_packets=0u64;let mut h3239_bytes=0u64;
@@ -11063,7 +11068,10 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                 let mut write_local=|frames:&[Vec<u8>]|{
                 for frames in frames.chunks(32){
                     if native_round_robin&&frames.len()>1{
-                        if let Ok((attempts,failed,groups,segments))=tun.write_native_ipv4_ready(generation,frames){
+                        let result=if let Some(obs)=h3301_local_write.as_mut(){
+                            tun.write_native_ipv4_ready_observed(generation,frames,obs)
+                        }else{tun.write_native_ipv4_ready(generation,frames)};
+                        if let Ok((attempts,failed,groups,segments))=result{
                             local_gso_groups+=groups as u64;local_gso_segments+=segments as u64;
                             local_write_failed+=failed as u64;
                             if failed!=0{stats.tx_error.fetch_add(failed as u64,Ordering::Relaxed);}
@@ -11073,7 +11081,10 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                     }
                     for frame in frames{
                         let attempted=if native_round_robin&&frame.len()>40&&frame.len()>20+usize::from(frame[32]>>4)*4{Some(Instant::now())}else{None};
-                        if tun.write_authenticated_ipv4(generation,frame).is_err(){local_write_failed+=1;stats.tx_error.fetch_add(1,Ordering::Relaxed);}
+                        let written=if let Some(obs)=h3301_local_write.as_mut(){
+                            tun.write_authenticated_ipv4_observed(generation,frame,obs)
+                        }else{tun.write_authenticated_ipv4(generation,frame)};
+                        if written.is_err(){local_write_failed+=1;stats.tx_error.fetch_add(1,Ordering::Relaxed);}
                         if let Some(attempted)=attempted{if owner.admit(true,frame,attempted).is_err(){stats.tx_error.fetch_add(1,Ordering::Relaxed);}}
                     }
                 }
@@ -12400,6 +12411,12 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
             if direct_ready_first{eprintln!("WBD_M0_ARCH_L6_STOP reads_with_generated_output={}",direct_with_output);}
             if xsk_credit_enabled{eprintln!("WBD_M0_ARCH_L7_STOP min_credit={} limited_turns={} zero_turns={} ring_wait={} cq_wait={} source_limited={}",credit_min,credit_limited,credit_zero,credit_ring_wait,credit_cq_wait,credit_source_limited);}
             if split_started{eprintln!("H3154_TCP output_frames={split_work} inputs={split_inputs} pressure_turns={split_pressure_turns} skipped_ready={split_skipped_ready} role_revoked={}",u8::from(split_revoked));}
+            if let Some(obs)=h3301_local_write.as_ref(){
+                let owner_cpu=owner_thread_cpu_ns().saturating_sub(cpu_origin);
+                let (cal_cpu_samples,cal_cpu_ns,cal_wall_ns)=obs.calibration();
+                eprintln!("H3301_LOCAL_ACK_TUN_STOP generation={} owner_cpu_ns={} cal_cpu_samples={} cal_cpu_ns={} cal_wall_samples=256 cal_wall_ns={} stats={:?}",
+                    generation,owner_cpu,cal_cpu_samples,cal_cpu_ns,cal_wall_ns,obs);
+            }
             if dual_tcp{
                 eprintln!("WBD_M0_WORK_SOURCE_STOP carrier=normal work={:?}",source_turn.work());
             if h3239_relay_ready{eprintln!("H3239_LOCAL_RELAY_STOP groups={} packets={} accepted_bytes={} drive_saved={} max_prefix={} no_plan={} fallback={}",h3239_groups,h3239_packets,h3239_bytes,h3239_drive_saved,h3239_max,h3239_no_plan,h3239_fallback);}

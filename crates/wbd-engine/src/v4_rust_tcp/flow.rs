@@ -75,6 +75,13 @@ impl Endpoint {
                 }
             }else{0},
             middle_ack2_linux: middle && parity && selected("WBD_M0_ACK2_LINUX",true),
+            h3301_local_ack: if cfg!(target_os="linux") && !middle && parity && matches!(cc,CongestionKind::Cubic) {
+                match std::env::var_os("WBD_H3301_LOCAL_ACK").as_deref() {
+                    Some(v) if v==std::ffi::OsStr::new("0")=>1,
+                    Some(v) if v==std::ffi::OsStr::new("1")=>2,
+                    _=>0,
+                }
+            }else{0},
             // Explicit lab OFF must override parity for middle only.
             // Unset retains the selected branch defaults; local unchanged.
             middle_sack_compress: if middle {

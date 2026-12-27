@@ -68,6 +68,83 @@ pub enum TunError {
     InvalidScope,Stopped,InvalidFd,InvalidName,WrongMode,
     InvalidPacket,TooLarge,Kernel(i32),ShortWrite,TimedOut,
 }
+/// H3301 opt-in local TUN write syscall accounting. Kernel work later on
+/// another CPU is not part of this native owner thread CPU measurement.
+#[derive(Debug,Default)]
+pub struct TunLocalWriteStats{
+    ack_only:TunLocalWriteCategory,
+    data_single:TunLocalWriteCategory,
+    data_gso:TunLocalWriteCategory,
+    other:TunLocalWriteCategory,
+}
+#[derive(Debug,Default)]
+struct TunLocalWriteCategory{
+    calls:u64,write_calls:u64,writev_calls:u64,logical_frames:u64,successful_calls:u64,successful_frames:u64,
+    samples:u64,cpu_samples:u64,cpu_ns:u64,wall_ns:u64,
+}
+#[derive(Clone,Copy)]
+enum TunLocalWriteClass{Ack,Data,Gso,Other}
+#[repr(C)]
+struct H3301Timespec{sec:i64,nsec:i64}
+unsafe extern "C"{fn clock_gettime(clockid:i32,tp:*mut H3301Timespec)->i32;}
+fn h3301_thread_cpu_ns()->Option<u64>{
+    let mut t=H3301Timespec{sec:0,nsec:0};
+    if unsafe{clock_gettime(3,&mut t)}!=0||t.sec<0||t.nsec<0{return None}
+    Some((t.sec as u64).saturating_mul(1_000_000_000).saturating_add(t.nsec as u64))
+}
+fn h3301_write_class(p:&[u8])->TunLocalWriteClass{
+    if !ipv4_contract(p)||p[9]!=6||u16::from_be_bytes([p[6],p[7]])&0xbfff!=0{return TunLocalWriteClass::Other}
+    let ihl=usize::from(p[0]&15)*4;
+    let tcp=&p[ihl..];
+    if tcp.len()<20{return TunLocalWriteClass::Other}
+    let h=usize::from(tcp[12]>>4)*4;
+    if h<20||h>tcp.len(){return TunLocalWriteClass::Other}
+    if tcp.len()>h{TunLocalWriteClass::Data}
+    else if tcp[13]&0x10!=0&&tcp[13]&0x07==0{TunLocalWriteClass::Ack}
+    else{TunLocalWriteClass::Other}
+}
+struct H3301WriteSample{wall:Instant,cpu:Option<u64>}
+impl TunLocalWriteStats{
+    fn category(&mut self,class:TunLocalWriteClass)->&mut TunLocalWriteCategory{
+        match class{TunLocalWriteClass::Ack=>&mut self.ack_only,TunLocalWriteClass::Data=>&mut self.data_single,
+            TunLocalWriteClass::Gso=>&mut self.data_gso,TunLocalWriteClass::Other=>&mut self.other}
+    }
+    fn start(&mut self,class:TunLocalWriteClass,frames:usize,vectored:bool)->Option<H3301WriteSample>{
+        let c=self.category(class);
+        let n=c.calls;
+        c.calls+=1;c.logical_frames+=frames as u64;
+        if vectored{c.writev_calls+=1}else{c.write_calls+=1;}
+        // Vary the sample position in each 256-call block to avoid
+        // periodic burst aliasing, with no random state or allocation.
+        if n&255!=((n>>8).wrapping_mul(0x9e3779b97f4a7c15)>>56){return None}
+        Some(H3301WriteSample{wall:Instant::now(),cpu:h3301_thread_cpu_ns()})
+    }
+    fn finish(&mut self,class:TunLocalWriteClass,frames:usize,success:bool,sample:Option<H3301WriteSample>){
+        let c=self.category(class);
+        if success{c.successful_calls+=1;c.successful_frames+=frames as u64;}
+        if let Some(sample)=sample{
+            let cpu=h3301_thread_cpu_ns();
+            c.samples+=1;c.wall_ns=c.wall_ns.saturating_add(sample.wall.elapsed().as_nanos().min(u64::MAX as u128) as u64);
+            if let (Some(first),Some(last))=(sample.cpu,cpu){
+                c.cpu_samples+=1;c.cpu_ns=c.cpu_ns.saturating_add(last.saturating_sub(first));
+            }
+        }
+    }
+    /// Same clock pair without a TUN call, to label the timer overhead.
+    pub fn calibration(&self)->(u64,u64,u64){
+        let(mut count,mut cpu_ns,mut wall_ns)=(0u64,0u64,0u64);
+        for _ in 0..256{
+            let wall=Instant::now();
+            let first=h3301_thread_cpu_ns();
+            std::hint::black_box(());
+            let last=h3301_thread_cpu_ns();
+            wall_ns+=wall.elapsed().as_nanos().min(u64::MAX as u128) as u64;
+            if let (Some(a),Some(b))=(first,last){count+=1;cpu_ns+=b.saturating_sub(a);}
+        }
+        (count,cpu_ns,wall_ns)
+    }
+}
+
 pub struct ScopedTunSink {
     fd:OwnedFd,
     generation:u32,
@@ -272,6 +349,14 @@ impl ScopedTunSink {
     /// This method cannot be used to authenticate its packet argument.
     pub fn write_authenticated_ipv4(&self,generation:u32,packet:&[u8])
         ->Result<usize,TunError>{
+        self.write_authenticated_ipv4_impl(generation,packet,None)
+    }
+    pub fn write_authenticated_ipv4_observed(&self,generation:u32,packet:&[u8],stats:&mut TunLocalWriteStats)
+        ->Result<usize,TunError>{
+        self.write_authenticated_ipv4_impl(generation,packet,Some(stats))
+    }
+    fn write_authenticated_ipv4_impl(&self,generation:u32,packet:&[u8],mut stats:Option<&mut TunLocalWriteStats>)
+        ->Result<usize,TunError>{
         if generation!=self.generation{return Err(TunError::InvalidScope)}
         if !self.started.load(Ordering::Acquire){return Err(TunError::Stopped)}
         if packet.len()<20 || packet.len()>65535{return Err(TunError::InvalidPacket)}
@@ -288,10 +373,13 @@ impl ScopedTunSink {
         let _serialized=self.serialized.lock().map_err(|_|TunError::InvalidFd)?;
         // SAFETY: fd is owned for the guard lifetime and packet slice
         // remains valid until the synchronous kernel call returns.
+        let class=if stats.is_some(){h3301_write_class(packet)}else{TunLocalWriteClass::Other};
+        let sample=stats.as_deref_mut().and_then(|s|s.start(class,1,self.vnet));
         let n=self.write_datagram(packet);
-        if n<0 {
-            return Err(TunError::Kernel(io::Error::last_os_error().raw_os_error().unwrap_or(5)))
-        }
+        // Read errno before the optional sample-end clock syscall.
+        let errno=if n<0{Some(io::Error::last_os_error().raw_os_error().unwrap_or(5))}else{None};
+        if let Some(s)=stats{s.finish(class,1,n==packet.len() as isize,sample);}
+        if let Some(errno)=errno{return Err(TunError::Kernel(errno))}
         if n as usize!=packet.len(){return Err(TunError::ShortWrite)}
         Ok(n as usize)
     }
@@ -705,6 +793,14 @@ impl ScopedTunSink{
     /// TCP alone owns recovery. No packet is retried by the TUN layer.
     pub fn write_native_ipv4_ready(&self,generation:u32,frames:&[Vec<u8>])
         ->Result<([Option<Instant>;MAX_READY_TUN],usize,usize,usize),TunError>{
+        self.write_native_ipv4_ready_impl(generation,frames,None)
+    }
+    pub fn write_native_ipv4_ready_observed(&self,generation:u32,frames:&[Vec<u8>],stats:&mut TunLocalWriteStats)
+        ->Result<([Option<Instant>;MAX_READY_TUN],usize,usize,usize),TunError>{
+        self.write_native_ipv4_ready_impl(generation,frames,Some(stats))
+    }
+    fn write_native_ipv4_ready_impl(&self,generation:u32,frames:&[Vec<u8>],mut stats:Option<&mut TunLocalWriteStats>)
+        ->Result<([Option<Instant>;MAX_READY_TUN],usize,usize,usize),TunError>{
         if generation!=self.generation{return Err(TunError::InvalidScope)}
         if !self.started.load(Ordering::Acquire){return Err(TunError::Stopped)}
         if frames.len()>MAX_READY_TUN{return Err(TunError::TooLarge)}
@@ -723,16 +819,23 @@ impl ScopedTunSink{
                     for (j,p) in frames[i..i+count].iter().enumerate(){iov[j+2]=IoVec::bytes(&p[h..]);}
                     let at=Instant::now();
                     attempts[i..i+count].fill(Some(at));
+                    let sample=stats.as_deref_mut().and_then(|s|s.start(TunLocalWriteClass::Gso,count,true));
                     let n=unsafe{writev(self.fd.as_raw_fd(),iov.as_ptr(),(count+2) as i32)};
-                    if n==(len+VNET_LEN) as isize{groups+=1;segments+=count;}else{failed+=count;}
+                    let success=n==(len+VNET_LEN) as isize;
+                    if let Some(s)=stats.as_deref_mut(){s.finish(TunLocalWriteClass::Gso,count,success,sample);}
+                    if success{groups+=1;segments+=count;}else{failed+=count;}
                     i+=count;continue
                 }
             }
             let frame=&frames[i];
             if !ipv4_contract(frame){failed+=1;i+=1;continue}
             if frame.len()>40&&frame[9]==6&&frame.len()>20+usize::from(frame[32]>>4)*4{attempts[i]=Some(Instant::now());}
+            let class=if stats.is_some(){h3301_write_class(frame)}else{TunLocalWriteClass::Other};
+            let sample=stats.as_deref_mut().and_then(|s|s.start(class,1,self.vnet));
             let n=self.write_datagram(frame);
-            if n!=frame.len() as isize{failed+=1;}
+            let success=n==frame.len() as isize;
+            if let Some(s)=stats.as_deref_mut(){s.finish(class,1,success,sample);}
+            if !success{failed+=1;}
             i+=1;
         }
         Ok((attempts,failed,groups,segments))
@@ -858,6 +961,46 @@ impl ScopedTunSink{
 #[cfg(test)]
 mod ready_tests {
     use super::*;
+    #[test]
+    fn h3301_counts_actual_writev_and_gso_not_logical_ack_batches(){
+        // Private construction solely for a real unprivileged datagram
+        // syscall test. No TUN privilege, no production fd validation bypass.
+        use std::os::unix::net::UnixDatagram;
+        let (tx,rx)=UnixDatagram::pair().unwrap();
+        let tun=ScopedTunSink{fd:tx.into(),generation:7,name:"test".into(),
+            fence:BorrowFence::default(),serialized:Mutex::new(()),
+            started:AtomicBool::new(true),vnet:true};
+        let frame=|seq:u32,n:usize,flags:u8|{
+            let mut p=vec![0u8;40+n];p[0]=0x45;p[2..4].copy_from_slice(&((40+n) as u16).to_be_bytes());
+            p[6]=0x40;p[8]=64;p[9]=6;p[12..20].copy_from_slice(&[10,0,0,1,10,0,0,2]);
+            p[20..24].copy_from_slice(&[1,2,3,4]);p[24..28].copy_from_slice(&seq.to_be_bytes());
+            p[32]=0x50;p[33]=flags;p
+        };
+        let ack=frame(0,0,0x10);let data=frame(0,1000,0x18);let next=frame(1000,1000,0x18);
+        let fin=frame(0,0,0x11);
+        let mut obs=TunLocalWriteStats::default();
+        // Two payload-free ACKs remain two actual writes; then one GSO write
+        // represents two data frames; the FIN is still independent.
+        let (_,failed,groups,segments)=tun.write_native_ipv4_ready_observed(7,
+            &[ack.clone(),ack.clone(),data.clone(),next,fin],&mut obs).unwrap();
+        assert_eq!((failed,groups,segments),(0,1,2));
+        assert_eq!(tun.write_authenticated_ipv4_observed(7,&ack,&mut obs),Ok(40));
+        assert_eq!(tun.write_authenticated_ipv4_observed(7,&data,&mut obs),Ok(1040));
+        assert_eq!(tun.write_authenticated_ipv4_observed(8,&ack,&mut obs),Err(TunError::InvalidScope));
+        assert_eq!(obs.ack_only.calls,3);assert_eq!(obs.ack_only.successful_frames,3);
+        assert_eq!(obs.data_gso.calls,1);assert_eq!(obs.data_gso.logical_frames,2);
+        assert_eq!(obs.data_gso.successful_frames,2);assert_eq!(obs.data_single.calls,1);
+        assert_eq!(obs.other.calls,1);
+        assert_eq!(obs.ack_only.writev_calls,3);assert_eq!(obs.data_single.writev_calls,1);
+        let mut buf=[0u8;4096];
+        for size in [50,50,2050,50,50,1050]{assert_eq!(rx.recv(&mut buf).unwrap(),size);}
+        // Failed syscall counted exactly once, and errno is still EPIPE/
+        // ECONNREFUSED/etc from the write, not the diagnostic sample clock.
+        drop(rx);
+        assert!(matches!(tun.write_authenticated_ipv4_observed(7,&ack,&mut obs),Err(TunError::Kernel(_))));
+        assert_eq!(obs.ack_only.calls,4);assert_eq!(obs.ack_only.successful_calls,3);
+        assert_eq!(obs.data_gso.samples,1);
+    }
     #[test]
     fn native_gso_only_contiguous_equal_headers_and_payloads(){
         let frame=|seq:u32|{let mut p=vec![0u8;1040];p[0]=0x45;p[2..4].copy_from_slice(&1040u16.to_be_bytes());p[6]=0x40;p[8]=64;p[9]=6;p[12..20].copy_from_slice(&[10,0,0,1,10,0,0,2]);p[20..24].copy_from_slice(&[1,2,3,4]);p[24..28].copy_from_slice(&seq.to_be_bytes());p[32]=0x50;p[33]=0x18;p};

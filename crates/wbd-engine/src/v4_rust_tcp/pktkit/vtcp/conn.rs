@@ -454,6 +454,8 @@ pub struct ConnConfig {
     /// Explicit paired Middle steady in-order ACK ratio (0 preserves original).
     pub(crate) middle_ack_ratio: u32,
     pub(crate) middle_ack2_linux: bool,
+    /// H3301: 0 original, 1 observe only, 2 Local cumulative ACK trial.
+    pub(crate) h3301_local_ack: u8,
     /// Experimental SACK compression on paired middle TCP only.
     pub(crate) middle_sack_compress: bool,
     pub(crate) middle_sack_rotate: bool,
@@ -585,6 +587,7 @@ impl Default for ConnConfig {
             middle_ack_three: false,
             middle_ack_ratio: 0,
             middle_ack2_linux: false,
+            h3301_local_ack: 0,
             middle_sack_compress: false,
             middle_sack_rotate: false,
             middle_sack_sample: false,
@@ -854,6 +857,7 @@ pub struct Conn {
     m0_ack2: [u64;8],
     // Diagnostic cause counts: immediate, quick, cumulative, timer, drained, window.
     m0_ack_causes: [u64; 6],
+    h3301_local_ack: Option<Box<LocalAckObservation>>,
 
     // Buffer auto-tuning.
     /// Where buffer growth is drawn from, process-wide.
@@ -1009,6 +1013,19 @@ impl std::fmt::Debug for Conn {
     }
 }
 
+#[derive(Default)]
+struct LocalAckObservation {
+    pure: u64,
+    piggyback: u64,
+    control: u64,
+    opportunities: u64,
+    deferred: u64,
+    relay_acks: u64,
+    timer_acks: u64,
+    settled: u64,
+    pending: bool,
+}
+
 impl Conn {
     /// A connection in CLOSED, configured by `cfg`. Open it with
     /// [`connect`](Self::connect) or [`accept_syn`](Self::accept_syn).
@@ -1131,6 +1148,7 @@ impl Conn {
             #[cfg(feature="m0_v4_probe")]
             m0_ack2: [0;8],
             m0_ack_causes: [0; 6],
+            h3301_local_ack: (cfg.h3301_local_ack != 0).then(||Box::new(LocalAckObservation::default())),
             budget: &autotune::GLOBAL,
             budget_share: None,
             grown: 0,
@@ -2409,6 +2427,16 @@ impl Conn {
                 let shift=if seg.has_flag(flags::SYN)||!self.wscale_ok{0}else{self.rcv_wnd_shift};
                 self.ack_last_wnd=u32::from(seg.window)<<shift;
             }
+            if let Some(obs)=self.h3301_local_ack.as_mut(){
+                // Count actual assembled ACKs, not delayed-ACK intentions.
+                // ACK+ECN flags are still pure unless control or payload is present.
+                if has_payload {obs.piggyback+=1;}
+                else if seg.has_flag(flags::SYN)||seg.has_flag(flags::FIN)||seg.has_flag(flags::RST){obs.control+=1;}
+                else {obs.pure+=1;}
+                if obs.pending{obs.pending=false;obs.settled+=1;}
+                let shift=if seg.has_flag(flags::SYN)||!self.wscale_ok{0}else{self.rcv_wnd_shift};
+                self.ack_last_wnd=u32::from(seg.window)<<shift;
+            }
             self.last_ack_sent = Some(seg.ack);
             // Advance the cursor only for an actual assembled segment,
             // never for segment_options() previews used in MSS calculation.
@@ -3398,7 +3426,9 @@ impl Conn {
             }
         }
         if need_ack && !(sack_only && self.defer_sack_ack()) {
-            self.ack_data(ack_now);
+            if self.h3301_local_ack.is_none() || !self.h3301_local_cumulative(seg,ack_now) {
+                self.ack_data(ack_now);
+            }
         }
         self.take_outgoing()
     }
@@ -3542,6 +3572,36 @@ impl Conn {
     /// request's ACK ride on its answer.
     fn middle_ack_ratio(&self)->u32{
         if self.cfg.middle_ack_ratio!=0{self.cfg.middle_ack_ratio}else if self.cfg.middle_ack_three{3}else{2}
+    }
+
+    /// Reuse the Linux receive-window predicate only on a healthy Local
+    /// established DATA pair. If the advertised window would contract,
+    /// let the immediately following relay read supply a cumulative ACK
+    /// and restored window together. Never wait for a third packet beyond
+    /// the original deadline; a 1ms maximum fallback uses that same timer.
+    /// No ACK has been assembled at this point; do not delete feedback.
+    fn h3301_local_cumulative(&mut self,seg:&Segment,now:bool)->bool{
+        if now || self.state!=State::Established || self.cfg.middle_ack2_linux
+            || self.quick_acks!=0 || self.pingpong || self.ack_pushed
+            || self.sack_ack_pending!=0 || self.sack_tail_due || self.dsack_out.is_some()
+            || !matches!(seg.flags,0x10|0x18) || self.rcv_mss==0
+            || seg.payload.len()!=self.rcv_mss as usize{return false;}
+        let Some(rb)=self.recv_buf.as_ref() else{return false;};
+        if rb.has_ooo() || rb.readable()==0{return false;}
+        let Some(last)=self.last_ack_sent else{return false;};
+        let unacked=rb.nxt().wrapping_sub(last);
+        if unacked<=self.rcv_mss || unacked>self.rcv_mss.saturating_mul(2){return false;}
+        let Some(due)=self.delack_deadline else{return false;};
+        if due<=self.now{return false;}
+        let wnd=self.rcv_wnd_bytes();
+        if wnd<self.rcv_mss.saturating_mul(4)||wnd>=self.ack_last_wnd{return false;}
+        let Some(obs)=self.h3301_local_ack.as_mut() else{return false;};
+        if obs.pending{return false;}
+        obs.opportunities+=1;
+        if self.cfg.h3301_local_ack!=2{return false;}
+        obs.pending=true;obs.deferred+=1;
+        self.delack_deadline=Some(due.min(self.now+Duration::from_millis(1)));
+        true
     }
 
     fn ack_data(&mut self, now: bool) {
@@ -5736,6 +5796,7 @@ impl Conn {
             }
             self.pingpong = false;
             self.m0_ack_causes[3] += 1;
+            if let Some(obs)=self.h3301_local_ack.as_mut(){if obs.pending{obs.timer_acks+=1;}}
             #[cfg(feature="m0_v4_probe")]
             if self.sack_tail_due { self.m0_sack_merge[6]+=1; }
             if self.sack_ack_pending>0 {
@@ -6392,14 +6453,19 @@ impl Conn {
                 let unacked=self.last_ack_sent.map_or(0,|a|nxt.wrapping_sub(a));
                 unacked>self.rcv_mss || ((self.ack_pushed2||(self.ack_pushed&&!self.pingpong))&&rb.readable()==0)
             }else{self.ack_pushed&&!self.pingpong&&rb.readable()==0};
+        let h3301_relay=self.h3301_local_ack.as_ref().is_some_and(|obs|obs.pending)
+            && self.delack_deadline.is_some()
+            && self.last_ack_sent.is_some_and(|a|nxt.wrapping_sub(a)>self.rcv_mss)
+            && (rb.readable()==0 || open>=self.ack_last_wnd);
         if n > 0
-            && (drained || (open > remaining && open >= remaining.saturating_mul(2)))
+            && (drained || h3301_relay || (open > remaining && open >= remaining.saturating_mul(2)))
             && matches!(
                 self.state,
                 State::Established | State::FinWait1 | State::FinWait2
             )
         {
-            self.m0_ack_causes[if drained {4} else {5}] += 1;
+            self.m0_ack_causes[if drained || h3301_relay {4} else {5}] += 1;
+            if let Some(obs)=self.h3301_local_ack.as_mut(){if obs.pending{obs.relay_acks+=1;}}
             self.queue_ack();
         }
     }
@@ -6660,6 +6726,12 @@ impl Drop for Conn {
         if self.cfg.middle_retrans_log {
             eprintln!("H3299_MIDDLE_TCP_STOP src={} dst={} state={:?} bytes_sent={} bytes_retrans={} total_retrans={} timeouts={} recoveries={} dsack_dups={} undos={} region_waves={}",
                 self.cfg.local_port,self.cfg.remote_port,self.state,self.stats.bytes_sent,self.stats.bytes_retrans,self.stats.total_retrans,self.stats.timeouts,self.stats.recoveries,self.stats.dsack_dups,self.stats.undos,self.recovery_region_counts[0]);
+        }
+        if let Some(obs)=self.h3301_local_ack.as_ref(){
+            let classified:u64=self.m0_ack_causes.iter().sum();
+            eprintln!("H3301_LOCAL_ACK_STOP src={} dst={} mode={} data_in={} pure={} piggyback={} control={} immediate={} quick={} cumulative={} timer={} drained={} window={} other_pure={} opportunities={} deferred={} relay_acks={} timer_acks={} settled={} pending={}",
+                self.cfg.local_port,self.cfg.remote_port,self.cfg.h3301_local_ack-1,self.stats.data_segs_in,obs.pure,obs.piggyback,obs.control,
+                self.m0_ack_causes[0],self.m0_ack_causes[1],self.m0_ack_causes[2],self.m0_ack_causes[3],self.m0_ack_causes[4],self.m0_ack_causes[5],obs.pure.saturating_sub(classified),obs.opportunities,obs.deferred,obs.relay_acks,obs.timer_acks,obs.settled,u8::from(obs.pending));
         }
         self.release_budget(self.grown);
     }
@@ -12064,6 +12136,104 @@ mod tests {
         let late = delack_expired(&mut server);
         assert_eq!(acks_in(&late), [end(&segs[4])]);
         assert_eq!(server.delack_deadline, None);
+    }
+
+    fn h3301_observe(c:&mut Conn,mode:u8){
+        c.cfg.h3301_local_ack=mode;
+        c.h3301_local_ack=Some(Box::new(LocalAckObservation::default()));
+        c.ack_last_wnd=c.rcv_wnd_bytes();
+    }
+
+    #[test]
+    fn h3301_observe_preserves_ack2_and_counts_actual_generation(){
+        let (_client,mut server,segs)=delack_pair(40740,3);
+        h3301_observe(&mut server,1);
+        assert!(deliver(&mut server,&segs[..1]).is_empty());
+        assert_eq!(deliver(&mut server,&segs[1..2]).len(),1);
+        assert!(deliver(&mut server,&segs[2..]).is_empty());
+        assert_eq!(delack_expired(&mut server).len(),1);
+        let obs=server.h3301_local_ack.as_ref().unwrap();
+        assert_eq!(obs.pure,2);
+        assert_eq!(obs.deferred,0);
+        assert!(!obs.pending);
+    }
+
+    #[test]
+    fn h3301_local_contiguous_pair_ack_after_read(){
+        let (_client,mut server,segs)=delack_pair(40741,3);
+        h3301_observe(&mut server,2);
+        assert!(deliver(&mut server,&segs[..1]).is_empty());
+        let original=server.delack_deadline.unwrap();
+        assert!(deliver(&mut server,&segs[1..2]).is_empty());
+        let due=server.delack_deadline.unwrap();
+        assert!(due<=original && due<=server.now+Duration::from_millis(1));
+        assert_eq!(server.h3301_local_ack.as_ref().unwrap().deferred,1);
+        let mut got=[0u8;2000];
+        assert_eq!(server.read(&mut got),2000);
+        let acks=server.take_outgoing();
+        assert_eq!(acks_in(&acks),[server.recv_buf.as_ref().unwrap().nxt()]);
+        assert_eq!(server.delack_deadline,None);
+        let obs=server.h3301_local_ack.as_ref().unwrap();
+        assert_eq!((obs.pure,obs.relay_acks,obs.settled),(1,1,1));
+        assert!(!obs.pending);
+    }
+
+    #[test]
+    fn h3301_local_single_tail_unchanged_and_pair_timer_fallback(){
+        let (_client,mut server,segs)=delack_pair(40742,2);
+        h3301_observe(&mut server,2);
+        assert!(deliver(&mut server,&segs[..1]).is_empty());
+        assert_eq!(server.delack_deadline,Some(server.now+DELAYED_ACK));
+        assert_eq!(server.h3301_local_ack.as_ref().unwrap().deferred,0);
+        assert!(deliver(&mut server,&segs[1..]).is_empty());
+        let due=server.delack_deadline.unwrap();
+        assert!(due<=server.now+Duration::from_millis(1));
+        assert_eq!(server.next_deadline(),Some(due));
+        let ack=delack_expired(&mut server);
+        assert_eq!(acks_in(&ack),[server.recv_buf.as_ref().unwrap().nxt()]);
+        let obs=server.h3301_local_ack.as_ref().unwrap();
+        assert_eq!((obs.pure,obs.timer_acks,obs.settled),(1,1,1));
+        assert!(!obs.pending);
+    }
+
+    #[test]
+    fn h3301_third_data_or_gap_forces_immediate_ack(){
+        let (_client,mut server,segs)=delack_pair(40743,4);
+        h3301_observe(&mut server,2);
+        assert!(deliver(&mut server,&segs[..2]).is_empty());
+        let ack=deliver(&mut server,&segs[2..3]);
+        assert_eq!(acks_in(&ack),[server.recv_buf.as_ref().unwrap().nxt()]);
+        assert!(!server.h3301_local_ack.as_ref().unwrap().pending);
+        let (_client,mut server,segs)=delack_pair(40744,3);
+        h3301_observe(&mut server,2);
+        let gap=deliver(&mut server,&segs[1..2]);
+        assert_eq!(gap.len(),1);
+        assert_eq!(parse(&gap[0]).ack,parse(&segs[0]).seq);
+        let fill=deliver(&mut server,&segs[..1]);
+        assert_eq!(fill.len(),1);
+        assert_eq!(server.h3301_local_ack.as_ref().unwrap().deferred,0);
+    }
+
+    #[test]
+    fn h3301_small_window_reopen_is_not_suppressed(){
+        let mut client=Conn::new(cfg(40745,80));let mut server=Conn::new(cfg(80,40745));
+        drive_handshake(&mut client,&mut server);
+        h3301_observe(&mut server,2);
+        let payload=vec![0x5a;4096];let (n,wire)=client.write(&payload);assert_eq!(n,payload.len());
+        let mut replies=deliver(&mut server,&wire);
+        for _ in 0..8{
+            if server.readable()==4096{break}
+            advance(Duration::from_millis(200));replies.extend(server.tick());
+            let mut more=Vec::new();
+            for p in replies.drain(..){more.extend(client.handle_segment(&parse(&p)));}
+            replies.extend(deliver(&mut server,&more));
+        }
+        assert_eq!(server.readable(),4096);assert_eq!(server.rcv_wnd_bytes(),0);
+        assert_eq!(server.h3301_local_ack.as_ref().unwrap().deferred,0);
+        let mut copied=vec![0u8;4096];assert_eq!(server.read(&mut copied),4096);assert_eq!(copied,payload);
+        let acks=server.take_outgoing();
+        assert!(acks.iter().any(|p|parse(p).window>0));
+        assert_eq!(server.rcv_wnd_bytes()>0,true);
     }
 
     #[test]
