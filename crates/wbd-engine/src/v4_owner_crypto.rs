@@ -311,6 +311,8 @@ pub(crate) struct ProtectedBackgroundRx{
         crate::v4_fec2_live_rx::VerifiedReceiveEpoch,
         std::sync::Arc<std::sync::atomic::AtomicBool>,
     )>,
+    #[cfg(feature="fec2_product_record")]
+    fec2_ready_reuse:Option<Vec<crate::v4_fec2_live_rx::FirstDelivery>>,
 }
 #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 #[derive(Debug,Default)]
@@ -406,7 +408,12 @@ impl ProtectedBackgroundRx{
     }
     #[cfg(feature="fec2_product_record")]
     pub(crate) fn report_fec2_idle_stop(&self){
-        if let Some((blocks,_,_))=self.fec2.as_ref(){blocks.report_idle_stop();}
+        if let Some((blocks,_,_))=self.fec2.as_ref(){
+            blocks.report_idle_stop();
+            if let Some(ready)=self.fec2_ready_reuse.as_ref(){
+                eprintln!("H3300_FEC_RX_REUSE_STOP capacity={} pending={}",ready.capacity(),ready.len());
+            }
+        }
     }
     #[cfg(feature="fec2_product_record")]
     pub(crate) fn fec2_capacity_report(&self)->
@@ -435,6 +442,7 @@ impl ProtectedBackgroundRx{
         }
         eprintln!("WBD_FEC_PRODUCT_RX mode=normal active_limit={}",blocks.capacity_report().active_limit);
         self.fec2=Some((blocks,exact,admit));
+        if self.fec2_ready_reuse.is_some(){eprintln!("H3300_FEC_RX_REUSE_START generation={}",self.generation);}
         Ok(())
     }
     // The ONE moved original replay bitmap and original M3 LINK table.
@@ -497,12 +505,17 @@ impl ProtectedBackgroundRx{
             if opened.kind==2{
                 receipt.quality_source_pn=Some(opened.pn);
             }
-            match blocks.accept_authenticated(*exact,opened.kind,opened.payload,now){
-                Ok(deliveries)=>{
+            // Optional reuse of the existing decoder output container only.
+            // Each current source still delivers synchronously, before the
+            // next AEAD/PN. No additional queue, policy or delayed receipt.
+            let reuse=self.fec2_ready_reuse.is_some();
+            let mut deliveries=self.fec2_ready_reuse.take().unwrap_or_default();
+            match blocks.accept_authenticated_into(*exact,opened.kind,opened.payload,now,&mut deliveries){
+                Ok(())=>{
                     if opened.kind==2{receipt.fec_rx[1]+=1}else{receipt.fec_rx[3]+=1}
                     receipt.authenticated_data_pn=Some(opened.pn);
                     if deliveries.is_empty(){receipt.pending=1}
-                    for first in deliveries{
+                    for first in deliveries.drain(..){
                         if first.recovered{receipt.fec_rx[5]+=1}else{receipt.fec_rx[4]+=1}
                         if !crate::v4_session_address::admitted_client_source(&first.frame,authenticated_client_ip){
                             receipt.fec_rx[8]+=1;receipt.failed+=1;continue
@@ -555,6 +568,7 @@ impl ProtectedBackgroundRx{
                     receipt.fec_rx[9]+=1;
                 },
             }
+            if reuse{self.fec2_ready_reuse=Some(deliveries);}
             return receipt
         }
         if opened.kind==wbd_codec::record_frame::AUTHENTICATED_HEALTH_KIND{
@@ -709,6 +723,9 @@ impl ProtectedScopedOwner {
             rx,normal,generation:self.generation,
             #[cfg(feature="fec2_product_record")]
             fec2:None,
+            #[cfg(feature="fec2_product_record")]
+            fec2_ready_reuse:(std::env::var_os("WBD_H3300_FEC_RX_REUSE").as_deref()==Some(std::ffi::OsStr::new("1")))
+                .then(Vec::new),
         })
     }
     pub(crate) fn prepare_from_protected_go(

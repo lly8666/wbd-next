@@ -274,6 +274,23 @@ impl Fec2LiveRx{
     pub(crate) fn accept_authenticated(&mut self,scope:VerifiedReceiveEpoch,
         kind:u8,payload:&[u8],now:MonoNs)
         ->Result<Vec<FirstDelivery>,ReceiveError>{
+        let mut output=Vec::new();
+        self.accept_authenticated_into(scope,kind,payload,now,&mut output)?;
+        Ok(output)
+    }
+    /// Reuse an owner's ready delivery vector without deferring any delivery.
+    /// On every error, no partial delivery escapes (same as the owned return).
+    pub(crate) fn accept_authenticated_into(&mut self,scope:VerifiedReceiveEpoch,
+        kind:u8,payload:&[u8],now:MonoNs,output:&mut Vec<FirstDelivery>)
+        ->Result<(),ReceiveError>{
+        output.clear();
+        let result=self.accept_authenticated_into_inner(scope,kind,payload,now,output);
+        if result.is_err(){output.clear();}
+        result
+    }
+    fn accept_authenticated_into_inner(&mut self,scope:VerifiedReceiveEpoch,
+        kind:u8,payload:&[u8],now:MonoNs,output:&mut Vec<FirstDelivery>)
+        ->Result<(),ReceiveError>{
         if self.stopped{return Err(ReceiveError::Stopped)}
         if scope!=self.credential{return Err(ReceiveError::Authorization)}
         let (id,index,kind,body,k)=match kind{
@@ -304,8 +321,9 @@ impl Fec2LiveRx{
             if kind==2 && *delivered & (1u16<<index)==0 &&
                 !actual_k.is_some_and(|k|index>=k){
                 *delivered|=1u16<<index;
-                return Ok(vec![FirstDelivery{block_id:id,index,
-                    recovered:false,frame:body.to_vec()}])
+                output.push(FirstDelivery{block_id:id,index,
+                    recovered:false,frame:body.to_vec()});
+                return Ok(())
             }
             self.capacity_report.invalid_retired+=1;
             return Err(ReceiveError::Invalid)
@@ -344,7 +362,7 @@ impl Fec2LiveRx{
                         previous.sources.iter().skip(actual_k as usize).all(Option::is_none){
                         self.blocks.get_mut(&id).unwrap().observed_k=Some(actual_k);
                     }
-                    return Ok(Vec::new())
+                    return Ok(())
                 }
             }
         }
@@ -372,7 +390,6 @@ impl Fec2LiveRx{
         let b=self.blocks.entry(id).or_insert_with(||LiveBlock::new(now));
         b.touched=now;
         self.touched_order.insert((now.0,id));
-        let mut output=Vec::new();
         if kind==2{
             let index=index as usize;
             if b.sources[index].is_some()||(b.delivered & (1u16<<index))!=0||
@@ -449,7 +466,7 @@ impl Fec2LiveRx{
             .max(self.blocks.len() as u64);
         self.capacity_report.peak_stored_bytes=self.capacity_report.peak_stored_bytes
             .max(self.stored as u64);
-        Ok(output)
+        Ok(())
     }
 }
 
@@ -572,6 +589,39 @@ mod tests {
             MonoNs(MAX_BLOCK_AGE_NS+4)).unwrap().len(),1);
         rx.stop();
         assert_eq!(rx.stored_bytes(),0);
+    }
+    #[test]
+    fn h3300_fec_rx_reuses_ready_delivery_storage_and_preserves_receipts(){
+        let mut old=Fec2LiveRx::from_authenticated_scope(epoch(),1400).unwrap();
+        let mut reuse=Fec2LiveRx::from_authenticated_scope(epoch(),1400).unwrap();
+        let mut ready=Vec::with_capacity(fec_v2::MAX_K);
+        let ptr=ready.as_ptr();
+        let frames=[vec![0x11u8;128],vec![0x22u8;125],
+                    vec![0x33u8;130],vec![0x44u8;127]];
+        let refs=frames.iter().map(Vec::as_slice).collect::<Vec<_>>();
+        let source=|i:usize|fec_v2::source_owned(7,i as u8,&frames[i],1369).unwrap();
+        let row=|r|Rs16::new().encode_owned(7,&refs,fec_v2::Profile::Maximum,
+            r,1,1369,BackendChoice::Scalar).unwrap().0.remove(0);
+        let inputs=[(2,source(0)),(2,source(2)),(2,source(2)),
+                    (3,row(3)),(3,row(3)),(3,row(1)),(2,source(1)),(3,row(0))];
+        for (i,(kind,payload)) in inputs.iter().enumerate(){
+            let now=MonoNs(i as u64+1);
+            let expected=old.accept_authenticated(epoch(),*kind,payload,now);
+            let actual=reuse.accept_authenticated_into(epoch(),*kind,payload,now,&mut ready);
+            match expected{
+                Ok(deliveries)=>{assert_eq!(actual,Ok(()));assert_eq!(ready,deliveries);},
+                Err(e)=>{assert_eq!(actual,Err(e));assert!(ready.is_empty());}
+            }
+            assert_eq!(ready.as_ptr(),ptr);
+        }
+        assert_eq!(reuse.blocks[&7].delivered,old.blocks[&7].delivered);
+        assert_eq!(reuse.stored_bytes(),old.stored_bytes());
+        let late=source(0);
+        old.stop();reuse.stop();
+        assert_eq!(reuse.accept_authenticated_into(epoch(),2,&late,MonoNs(99),&mut ready),
+            Err(ReceiveError::Stopped));
+        assert!(ready.is_empty());
+        assert_eq!(ready.as_ptr(),ptr);
     }
     #[test]
     fn m0_fec2_live_rx_fixed_slots_noncontiguous_rows_recover_once(){

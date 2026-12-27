@@ -11046,6 +11046,11 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
             let mut local_write_failed=0u64;
             let mut local_gso_groups=0u64;let mut local_gso_segments=0u64;
             let h3239_relay_ready=!tx_server_side&&std::env::var_os("WBD_H3239_LOCAL_RELAY_READY").as_deref()==Some(std::ffi::OsStr::new("1"))&&std::env::var_os("WBD_H3218_UPLINK_PRIORITY").as_deref()!=Some(std::ffi::OsStr::new("1"));
+            let h3300_client_middle_ready=!tx_server_side&&native_ingress_first&&fair_native_turn
+                &&std::env::var_os("WBD_H3300_CLIENT_MIDDLE_READY_BATCH").as_deref()==Some(std::ffi::OsStr::new("1"));
+            let mut h3300_prefix=Vec::<((),OriginalTunIngress)>::with_capacity(if h3300_client_middle_ready{8}else{0});
+            let mut h3300_ready=VecDeque::with_capacity(if h3300_client_middle_ready{8}else{0});
+            let mut h3300_groups=0u64;let mut h3300_packets=0u64;let mut h3300_max=0usize;
             let mut h3239_groups=0u64;let mut h3239_packets=0u64;let mut h3239_bytes=0u64;
             let mut h3239_drive_saved=0u64;let mut h3239_max=0u64;let mut h3239_no_plan=0u64;let mut h3239_fallback=0u64;
             let local_ready_group=native_round_robin&&!tx_server_side&&std::env::var_os("WBD_M0_LOCAL_READY_GROUP").as_deref()!=Some(std::ffi::OsStr::new("0"));
@@ -11563,6 +11568,45 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                                                 }
                                                 continue
                                             }
+                                        }
+                                    }
+                                }
+                                // Fair mailbox selects every head. Existing ready same-flow DATA only.
+                                if h3300_client_middle_ready&&!parallel&&!elastic_turn&&split.is_none()
+                                    &&middle_ingress.is_none()&&deferred_shared.is_none()&&wakeup_shared.is_none()
+                                    &&input_turns<32&&tcp_out.len()<16&&owner.client_middle_ready_eligible(&frame){
+                                    if let (Some(key),Some(rx))=(native_ready_data_key(&frame),ingress_recv.as_ref()){
+                                        let cap=7usize.min(32-input_turns);
+                                        let prefix_stage=stage_probe::Scope::new(stage_probe::Stage::QueuePrefix,cap);
+                                        let n=rx.try_recv_mapped_prefix(cap,|item|{
+                                            if let OriginalTunIngress::MiddleTcp(f,_)=item{
+                                                if native_ready_data_key(f)==Some(key){return Some(())}
+                                            }None
+                                        },&mut h3300_prefix);
+                                        prefix_stage.finish(n);
+                                        if n!=0{
+                                            h3300_ready.push_back(frame);
+                                            for (_,item) in h3300_prefix.drain(..){
+                                                let OriginalTunIngress::MiddleTcp(f,at)=item else{unreachable!("selected Middle prefix")};
+                                                h3300_ready.push_back(f);
+                                                input_turns+=1;middle_dequeued+=1;
+                                                ingress_turn_peak=ingress_turn_peak.max(input_turns);
+                                                ingress_with_pending+=u64::from(!tcp_out.is_empty());
+                                                if let Some(at)=at{
+                                                    let us=Instant::now().saturating_duration_since(at).as_micros() as u64;
+                                                    middle_dwell_samples+=1;middle_dwell_total_us=middle_dwell_total_us.saturating_add(us);
+                                                    middle_dwell_max_us=middle_dwell_max_us.max(us);
+                                                }
+                                            }
+                                            h3300_groups+=1;h3300_packets+=1+n as u64;h3300_max=h3300_max.max(1+n);
+                                            let middle_stage=stage_probe::Scope::new(stage_probe::Stage::MiddleBatch,1+n);
+                                            let (out,consumed,errors)=owner.client_middle_ready_run(&mut h3300_ready);
+                                            middle_stage.finish(out.local.len()+out.tunnel.len());
+                                            debug_assert_eq!(consumed,1+n);
+                                            debug_assert!(h3300_ready.is_empty());
+                                            if errors!=0{stats.tx_error.fetch_add(errors,Ordering::Relaxed);}
+                                            publish_tcp(owner,out,&mut tcp_out,&mut local_ready,group);
+                                            continue
                                         }
                                     }
                                 }
@@ -12409,6 +12453,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                 if local_gso_groups!=0||std::env::var_os("WBD_M0_LOCAL_TUN_GSO").as_deref()==Some(std::ffi::OsStr::new("1")){eprintln!("WBD_M0_LOCAL_TUN_GSO groups={} segments={}",local_gso_groups,local_gso_segments);}
                 eprintln!("WBD_M0_TCP_INGRESS_SERVICE_STOP generation={} dequeued={} samples={} dwell_total_us={} dwell_max_us={}",
                     generation,middle_dequeued,middle_dwell_samples,middle_dwell_total_us,middle_dwell_max_us);
+                if h3300_client_middle_ready{eprintln!("H3300_CLIENT_MIDDLE_READY_STOP groups={} packets={} max={} drive_saved={}",h3300_groups,h3300_packets,h3300_max,h3300_packets.saturating_sub(h3300_groups));}
                 eprintln!("WBD_M0_TCP_PUBLISH calls={} local_batch_max={} middle_batch_max={} pending_peak={} local_write_failed={} ingress_first={} ingress_turn_peak={} ingress_with_pending={} admission_drain_before_service={} ingress_first_service_turns={}",publish_calls,local_batch_max,middle_batch_max,pending_peak,local_write_failed,fair_native_turn,ingress_turn_peak,ingress_with_pending,native_round_robin,ingress_first_service_turns);
             }
             if h3193_wide{eprintln!("H3193_WIDE_FIXED6 encoded_gt32_turns={} encoded_in_gt32_turns={} copied_gt32_turns={} copied_in_gt32_turns={} pending_peak={} fec_encoded_gt32_turns={} fec_encoded_source={} fec_encoded_repair={} fec_copied_gt32_turns={} fec_copied_source={} fec_copied_repair={} control_only_gt32_turns={}",
