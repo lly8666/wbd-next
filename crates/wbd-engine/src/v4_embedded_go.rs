@@ -4958,15 +4958,15 @@ impl Drop for NativeTcpLogical{
 }
 #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 fn h3296_fair_admission_requested(linux:bool,server:bool,qos_small:bool,value:Option<&std::ffi::OsStr>)->bool{
-    // Selected only on measured ordinary Linux server shared sources.
-    // Explicit one retains the optional native client experiment.
-    !qos_small&&value.map_or(linux&&server,|v|v==std::ffi::OsStr::new("1"))
+    // Selected for ordinary Linux shared sources and Android native clients.
+    // Explicit one remains the native experiment override.
+    !qos_small&&value.map_or((linux||!server),|v|v==std::ffi::OsStr::new("1"))
 }
 #[cfg(all(test,any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 #[test]
 fn h3296_fair_admission_selected_scope_and_override(){
     for linux in [false,true]{for server in [false,true]{for qos_small in [false,true]{
-        assert_eq!(h3296_fair_admission_requested(linux,server,qos_small,None),linux&&server&&!qos_small);
+        assert_eq!(h3296_fair_admission_requested(linux,server,qos_small,None),(linux||!server)&&!qos_small);
         assert_eq!(h3296_fair_admission_requested(linux,server,qos_small,Some(std::ffi::OsStr::new("1"))),!qos_small);
         for value in ["0","false","off","","invalid"]{
             assert!(!h3296_fair_admission_requested(linux,server,qos_small,Some(std::ffi::OsStr::new(value))));

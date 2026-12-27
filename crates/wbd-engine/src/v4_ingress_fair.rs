@@ -207,128 +207,7 @@ pub(crate) mod mailbox{
     use std::{collections::{VecDeque,HashMap},sync::{Arc,Mutex,Condvar,atomic::{AtomicBool,AtomicUsize,Ordering},mpsc::{self,TrySendError,TryRecvError,RecvTimeoutError}},time::Duration};
     #[derive(Clone,Copy,Debug,Eq,PartialEq)]
     pub(crate) enum OfferError{Full,Disconnected}
-    // H3296 diagnostic-only branch. Never merge these fields into the
-    // product selection; enable explicitly in both paired experiment arms.
-    const AGE_BUCKETS:usize=281;
-    #[derive(Clone,Copy)]
-    struct AgeStamp{at:std::time::Instant,stratum:usize,flow:Option<usize>}
-    struct AgeHist{admitted:u64,served:u64,evicted:u64,hist:Box<[u64;AGE_BUCKETS]>}
-    impl AgeHist{
-        fn new()->Self{Self{admitted:0,served:0,evicted:0,hist:Box::new([0;AGE_BUCKETS])}}
-        fn bucket(us:u64)->usize{
-            if us<10_000{(us/100) as usize}
-            else if us<100_000{100+((us-10_000)/1_000) as usize}
-            else if us<1_000_000{190+((us-100_000)/10_000) as usize}
-            else{280}
-        }
-        fn upper(i:usize)->u64{
-            match i{0..=99=>(i as u64+1)*100,100..=189=>10_000+(i as u64-99)*1_000,
-                190..=279=>100_000+(i as u64-189)*10_000,_=>u64::MAX}
-        }
-        fn observe(&mut self,us:u64){self.served+=1;self.hist[Self::bucket(us)]+=1;}
-        fn percentile(&self,p:u64)->u64{
-            if self.served==0{return 0}
-            let target=self.served.saturating_mul(p).div_ceil(100);
-            let mut sum=0;for (i,n) in self.hist.iter().enumerate(){sum+=n;if sum>=target{return Self::upper(i)}}
-            u64::MAX
-        }
-        fn pending(&self)->u64{self.admitted.saturating_sub(self.served.saturating_add(self.evicted))}
-        fn report(&self,kind:&str,id:u64,seen:u64,actual_pending:u64){
-            eprintln!("H3296_QUEUE_AGE_STOP kind={} id={} admitted_seen={} sample_admitted={} sample_served={} sample_evicted={} sample_pending={} sample_pending_inferred={} pending_consistent={} p50_upper_us={} p95_upper_us={} p99_upper_us={} overflow_ge_1s={}",
-                kind,id,seen,self.admitted,self.served,self.evicted,actual_pending,self.pending(),self.pending()==actual_pending,self.percentile(50),self.percentile(95),self.percentile(99),self.hist[280]);
-        }
-    }
-    struct AgeFlow{key:[u8;13],hist:AgeHist}
-    struct QueueAge{
-        strata:[AgeHist;10],seen:[u64;10],rng:[u64;10],flows:[Option<AgeFlow>;16],untracked:u64,
-        refusals:u64,refusal_samples:u64,refusal_incoming_known:u64,refusal_incoming_live:u64,refusal_low_live:u64,
-        refusal_largest:u64,refusal_elastic:u64,refusal_base:u64,refusal_unknown:u64,refusal_largest_ratio_bp_max:u64,
-    }
-    impl QueueAge{
-        fn new()->Self{Self{strata:std::array::from_fn(|_|AgeHist::new()),seen:[0;10],
-            rng:std::array::from_fn(|i|0x9e3779b97f4a7c15u64.wrapping_mul(i as u64+1)),flows:std::array::from_fn(|_|None),untracked:0,refusals:0,refusal_samples:0,refusal_incoming_known:0,refusal_incoming_live:0,refusal_low_live:0,refusal_largest:0,refusal_elastic:0,refusal_base:0,refusal_unknown:0,refusal_largest_ratio_bp_max:0}}
-        // Indices 0/1 Middle, 2/3 Local, 4/5 Elastic UDP meta tuple
-        // with work cost<=2 (<=1024 bytes), 6/7 >2, 8/9 Elastic unknown.
-        // Odd is >=75% original base capacity at
-        // admission (before any same-capacity victim replacement).
-        fn admit(&mut self,meta:WorkMeta,pressure:bool)->Option<AgeStamp>{
-            let key=if meta.class==WorkClass::Elastic{meta.key.filter(|k|k[0]==17)}else{None};
-            let class=match meta.class{WorkClass::Middle=>0,WorkClass::Local=>1,WorkClass::Elastic=>if key.is_some(){if meta.cost<=2{2}else{3}}else{4}};
-            let i=class*2+usize::from(pressure);self.seen[i]+=1;
-            let r=&mut self.rng[i];*r^=*r<<13;*r^=*r>>7;*r^=*r<<17;
-            if *r&127!=0{return None}
-            self.strata[i].admitted+=1;
-            let flow=key.and_then(|k|{
-                let pos=self.flows.iter().position(|v|v.as_ref().is_some_and(|f|f.key==k))
-                    .or_else(||self.flows.iter().position(Option::is_none));
-                let Some(p)=pos else{self.untracked+=1;return None};
-                let f=self.flows[p].get_or_insert_with(||AgeFlow{key:k,hist:AgeHist::new()});
-                f.hist.admitted+=1;Some(p)
-            });
-            Some(AgeStamp{at:std::time::Instant::now(),stratum:i,flow})
-        }
-        fn finish(&mut self,stamp:Option<AgeStamp>,evicted:bool){
-            let Some(stamp)=stamp else{return};
-            let us=if evicted{0}else{stamp.at.elapsed().as_micros().min(u128::from(u64::MAX)) as u64};
-            let h=&mut self.strata[stamp.stratum];if evicted{h.evicted+=1}else{h.observe(us)}
-            if let Some(i)=stamp.flow{let h=&mut self.flows[i].as_mut().unwrap().hist;if evicted{h.evicted+=1}else{h.observe(us)}}
-        }
-        fn refused<T>(&mut self,meta:WorkMeta,udp:&ReadyQueue<T>,protected:Option<&VecDeque<Item<T>>>,base:usize){
-            if meta.class!=WorkClass::Elastic{return}
-            self.refusals+=1;
-            // One inventory snapshot per 1024 real Full refusals.
-            if self.refusals&1023!=0{return}
-            let mut counts:HashMap<[u8;13],usize>=HashMap::new();let mut unknown=0;
-            let elastic=udp.len()+protected.map_or(0,VecDeque::len);
-            for item in udp.iter().chain(protected.into_iter().flat_map(|p|p.iter())){
-                if let Some(k)=item.meta.key.filter(|k|k[0]==17){*counts.entry(k).or_insert(0)+=1;}
-                else{unknown+=1;}
-            }
-            self.refusal_samples+=1;
-            if let Some(k)=meta.key.filter(|k|k[0]==17){
-                let own=counts.get(&k).copied().unwrap_or(0);
-                self.refusal_incoming_known+=1;self.refusal_incoming_live+=own as u64;
-                self.refusal_low_live+=u64::from(own<=1);
-            }
-            let largest=counts.values().copied().max().unwrap_or(0) as u64;
-            self.refusal_largest+=largest;
-            self.refusal_elastic+=elastic as u64;self.refusal_base+=base as u64;
-            self.refusal_unknown+=unknown;
-            self.refusal_largest_ratio_bp_max=self.refusal_largest_ratio_bp_max.max(largest*10_000/(elastic.max(1) as u64));
-        }
-        fn report(&self,pending:&AgePending){
-            eprintln!("H3296_QUEUE_AGE_REFUSAL_STOP elastic_full_seen={} interval=1024 snapshots={} incoming_known_samples={} incoming_live_sum={} incoming_live_le1_samples={} largest_known_live_sum={} elastic_sum={} base_sum={} unknown_sum={} largest_share_bp_max={}",
-                self.refusals,self.refusal_samples,self.refusal_incoming_known,self.refusal_incoming_live,self.refusal_low_live,self.refusal_largest,self.refusal_elastic,self.refusal_base,self.refusal_unknown,self.refusal_largest_ratio_bp_max);
-            for (i,h) in self.strata.iter().enumerate(){h.report("stratum",i as u64,self.seen[i],pending.strata[i]);}
-            for (i,flow) in self.flows.iter().enumerate(){let Some(f)=flow else{continue};
-                // FNV-1a tuple ID; raw addresses/ports are not logged.
-                let id=f.key.iter().fold(0xcbf29ce484222325u64,|h,b|(h^u64::from(*b)).wrapping_mul(0x100000001b3));
-                f.hist.report("udp_meta_flow",id,0,pending.flows[i]);
-            }
-            eprintln!("H3296_QUEUE_AGE_SUMMARY sample_ratio=128 pressure_pct=75 flow_sample_untracked={} inventory_items={} inventory_expected={} inventory_consistent={}",self.untracked,pending.items,pending.expected,pending.items==pending.expected);
-        }
-    }
-    #[derive(Default)]
-    struct AgePending{strata:[u64;10],flows:[u64;16],items:usize,expected:usize}
-    impl AgePending{
-        fn observe<T>(&mut self,item:&Item<T>){
-            self.items+=1;
-            if let Some(stamp)=item.age{
-                self.strata[stamp.stratum]+=1;
-                if let Some(i)=stamp.flow{self.flows[i]+=1;}
-            }
-        }
-        fn capture<T>(q:&State<T>)->Self{
-            let mut p=Self{expected:q.count,..Self::default()};
-            // ReadyQueue::iter visits actual global arena or FIFO, never
-            // both. MiddleFair and D isolation carry separate live items.
-            for r in &q.ready{for item in r.iter(){p.observe(item)}}
-            if let Some(f)=q.middle_fair.as_ref(){for list in f.flows.values(){for item in list{p.observe(item)}}}
-            if let Some(d)=q.isolation.as_ref(){for item in &d.ready{p.observe(item)}}
-            p
-        }
-    }
-    struct Item<T>{meta:WorkMeta,packet:T,age:Option<AgeStamp>}
+    struct Item<T>{meta:WorkMeta,packet:T}
 
     // H3297: one payload inventory. FIFO mode is exactly the old VecDeque.
     // Pressure mode uses fixed-capacity reusable slots, a global admission
@@ -874,7 +753,7 @@ pub(crate) mod mailbox{
         elastic_extra_peak:usize,elastic_extra_offers:u64,
         priority_next:[u64;3],priority_scans:u64,priority_pops:[u64;3],priority_bypass_max:usize,
         sparse:Option<SparseAdmission>,echo:Option<EchoReady>,middle_admission:Option<MiddleAdmission>,local_admission:Option<MiddleAdmission>,
-        bulk_pressure:Option<BulkPressure>,isolation:Option<SparseIsolation<T>>,cold_replaced:bool,age:Option<Box<QueueAge>>,
+        bulk_pressure:Option<BulkPressure>,isolation:Option<SparseIsolation<T>>,cold_replaced:bool,
     }
     impl<T> State<T>{
         fn elastic_len(&self)->usize{self.ready[2].len()+self.isolation.as_ref().map_or(0,|d|d.ready.len())}
@@ -1086,21 +965,15 @@ pub(crate) mod mailbox{
                         if let Some(idx)=sparse.additional_victim(meta,udp){victim=udp.remove(idx);}
                     }
                 }
-                if victim.is_none(){if let Some(age)=state.age.as_mut(){age.refused(meta,udp,state.isolation.as_ref().map(|d|&d.ready),state.count.saturating_sub(used_extra));}if isolated{state.isolation.as_mut().unwrap().refused+=1;}if let Some(p)=state.bulk_pressure.as_mut(){p.event(meta,1);}state.refused[i]+=1;if meta.h3247_echo(){if let Some(e)=state.echo.as_mut(){e.refused+=1;}}return Err(OfferError::Full)}
+                if victim.is_none(){if isolated{state.isolation.as_mut().unwrap().refused+=1;}if let Some(p)=state.bulk_pressure.as_mut(){p.event(meta,1);}state.refused[i]+=1;if meta.h3247_echo(){if let Some(e)=state.echo.as_mut(){e.refused+=1;}}return Err(OfferError::Full)}
                 if let (Some(sparse),Some(old))=(state.sparse.as_mut(),victim.as_ref()){sparse.removed(old.meta);}
                 if let (Some(p),Some(old))=(state.bulk_pressure.as_mut(),victim.as_ref()){p.event(old.meta,2);}
                 if let Some(old)=victim.as_ref(){state.removed_ordinary_elastic(old.meta);}
-                if let (Some(age),Some(old))=(state.age.as_mut(),victim.as_ref()){age.finish(old.age,true);}
                 state.count-=1;state.evicted+=1;
             }
             let empty=s.count==0;
             let first_elastic=meta.class==WorkClass::Elastic&&s.elastic_len()==0;
-            let age=if s.age.is_some(){
-                let base_before=s.count+usize::from(victim.is_some())-used_extra;
-                let pressure=base_before.saturating_mul(4)>=self.capacity.saturating_mul(3);
-                s.age.as_mut().unwrap().admit(meta,pressure)
-            }else{None};
-            s.push(Item{meta,packet:make(),age},isolated);
+            s.push(Item{meta,packet:make()},isolated);
             let gate=match meta.class{WorkClass::Middle=>s.middle_admission.as_mut(),WorkClass::Local=>s.local_admission.as_mut(),WorkClass::Elastic=>None};
             if let Some(m)=gate{m.inserted(meta);if tcp_small_margin{m.low_occupancy_admitted+=1;}}
             if meta.h3247_echo(){if let Some(e)=s.echo.as_mut(){e.count+=1;e.peak=e.peak.max(e.count);}}
@@ -1204,7 +1077,6 @@ pub(crate) mod mailbox{
             let elastic_drained=class==WorkClass::Elastic&&s.elastic_len()==0;
             if let Some(sparse)=s.sparse.as_mut(){sparse.removed(item.meta);if elastic_drained{sparse.idle();}}
             if elastic_drained{self.elastic_ready.store(false,Ordering::Relaxed);}
-            if let Some(age)=s.age.as_mut(){age.finish(item.age,false);}
             s.count-=1;s.served[i]+=1;s.turn.charge(item.meta);
             if let Some(p)=s.bulk_pressure.as_mut(){p.event(item.meta,3);}
             let state=&mut *s;
@@ -1271,7 +1143,7 @@ pub(crate) mod mailbox{
         assert!(elastic_extra<=128);
         let use_hint=std::env::var_os("WBD_H3179_MAILBOX_BATCH").as_deref()==Some(std::ffi::OsStr::new("1"))||std::env::var_os("WBD_H3179_ALL_MIDDLE").as_deref()==Some(std::ffi::OsStr::new("1"));
         let s=Arc::new(Shared{capacity:cap,elastic_extra,meta,bulk_input_ip,senders:AtomicUsize::new(1),wake:Condvar::new(),elastic_ready:AtomicBool::new(false),count_hint:use_hint.then(||AtomicUsize::new(0)),priority,sparse_enabled,echo_enabled,bulk_pressure,flow_fair_admission,
-            state:Mutex::new(State{ready:std::array::from_fn(|_|ReadyQueue::new()),middle_fair:fair.then(MiddleFair::new),count:0,live:true,turn:ServiceTurn::default(),peak:0,admitted:[0;3],served:[0;3],refused:[0;3],evicted:0,prefix_calls:0,prefix_items:0,elastic_extra_peak:0,elastic_extra_offers:0,priority_next:[0;3],priority_scans:0,priority_pops:[0;3],priority_bypass_max:0,sparse:(sparse_enabled||flow_fair_admission).then(||{let mut s=SparseAdmission::new(cap+elastic_extra);s.fair=flow_fair_admission;s}),echo:echo_enabled.then(EchoReady::default),middle_admission:middle_admission.then(||if game_tcp_admission{MiddleAdmission::game(WorkClass::Middle)}else{MiddleAdmission::default()}),local_admission:game_tcp_admission.then(||MiddleAdmission::game(WorkClass::Local)),bulk_pressure:bulk_pressure.then(BulkPressure::default),isolation:isolation.then(||SparseIsolation::new(cap,elastic_extra)),cold_replaced:false,age:(std::env::var_os("WBD_H3296_QUEUE_AGE").as_deref()==Some(std::ffi::OsStr::new("1"))).then(||Box::new(QueueAge::new()))})});
+            state:Mutex::new(State{ready:std::array::from_fn(|_|ReadyQueue::new()),middle_fair:fair.then(MiddleFair::new),count:0,live:true,turn:ServiceTurn::default(),peak:0,admitted:[0;3],served:[0;3],refused:[0;3],evicted:0,prefix_calls:0,prefix_items:0,elastic_extra_peak:0,elastic_extra_offers:0,priority_next:[0;3],priority_scans:0,priority_pops:[0;3],priority_bypass_max:0,sparse:(sparse_enabled||flow_fair_admission).then(||{let mut s=SparseAdmission::new(cap+elastic_extra);s.fair=flow_fair_admission;s}),echo:echo_enabled.then(EchoReady::default),middle_admission:middle_admission.then(||if game_tcp_admission{MiddleAdmission::game(WorkClass::Middle)}else{MiddleAdmission::default()}),local_admission:game_tcp_admission.then(||MiddleAdmission::game(WorkClass::Local)),bulk_pressure:bulk_pressure.then(BulkPressure::default),isolation:isolation.then(||SparseIsolation::new(cap,elastic_extra)),cold_replaced:false})});
         (WorkTx::Work(s.clone()),WorkRx::Work(s))
     }
     impl<T> Clone for WorkTx<T>{
@@ -1438,7 +1310,6 @@ pub(crate) mod mailbox{
     impl<T> Drop for WorkRx<T>{
         fn drop(&mut self){if let Self::Work(s)=self{
             let mut q=s.state.lock().unwrap();q.live=false;if q.cold_replaced{return}
-            let age_pending=q.age.as_ref().map(|_|AgePending::capture(&q));
             if q.ready[2].cap!=0{let r=&q.ready[2];eprintln!("H3297_FAIR_ELASTIC_SERVICE_STOP activations={} barriers={} served={} pending={} consistent={}",r.activations,r.blocks,r.served,r.len(),r.consistent()&&q.count==q.ready.iter().map(|x|x.len()).sum::<usize>()&&q.admitted.iter().sum::<u64>()==q.served.iter().sum::<u64>()+q.evicted+q.count as u64);}
             if let Some(p)=q.bulk_pressure.as_ref(){eprintln!("H3288_BULK_PRESSURE_STOP activations={} qualified_windows={} sparse_offered={} sparse_served={} sparse_refused={} sparse_evicted={} unknown_candidates={}",p.activations,p.qualified_windows,p.totals[0],p.totals[1],p.totals[2],p.totals[3],p.unknown_candidates);}
             if let Some(d)=q.isolation.as_ref(){
@@ -1475,7 +1346,6 @@ pub(crate) mod mailbox{
             for list in &mut q.ready{list.clear();}
             if let Some(d)=q.isolation.as_mut(){d.ready.clear();}
             q.count=0;s.elastic_ready.store(false,Ordering::Relaxed);
-            if let (Some(age),Some(pending))=(q.age.as_ref(),age_pending.as_ref()){age.report(pending);}
         }}
     }
 
@@ -1483,62 +1353,6 @@ pub(crate) mod mailbox{
     mod tests{
         use super::*;
         fn meta(v:&(WorkClass,u32))->WorkMeta{WorkMeta::packet(v.0,1200,None)}
-        #[test]
-        fn h3296_queue_age_sample_receipts_and_quantile_bounds(){
-            let mut h=AgeHist::new();
-            for us in [0,99,100,9999,10_000,99_999,100_000,999_999,1_000_000]{h.observe(us)}
-            assert_eq!(h.percentile(50),11_000);assert_eq!(h.percentile(95),u64::MAX);
-            assert_eq!(h.hist[280],1);
-            let (tx,rx)=channel(16,meta);
-            let WorkRx::Work(shared)=&rx else{panic!("mailbox")};
-            shared.state.lock().unwrap().age=Some(Box::new(QueueAge::new()));
-            for n in 0..4096{tx.try_send((WorkClass::Local,n)).unwrap();assert_eq!(rx.try_recv().unwrap(),(WorkClass::Local,n));}
-            let q=shared.state.lock().unwrap();let a=q.age.as_ref().unwrap();
-            assert_eq!(a.seen[2],4096);let h=&a.strata[2];assert!(h.admitted>0);assert_eq!(h.admitted,h.served);
-            assert_eq!(h.hist.iter().sum::<u64>(),h.served);assert_eq!(h.pending(),0);
-            let mut a=QueueAge::new();a.strata[4].admitted=3;
-            let stamp=Some(AgeStamp{at:std::time::Instant::now(),stratum:4,flow:None});
-            a.finish(stamp,true);a.finish(stamp,false);
-            assert_eq!((a.strata[4].served,a.strata[4].evicted,a.strata[4].pending()),(1,1,1));
-        }
-        #[test]
-        fn h3297_queue_age_arena_migration_preserves_stamp_and_pending(){
-            let (t0,r0)=channel(64,|p:&Vec<u8>|WorkMeta::source(p));
-            fn ip(p:&Vec<u8>)->Option<&[u8]>{Some(p.as_slice())}
-            let (t,r)=t0.h3296_fair_admission_cold(&r0,ip).unwrap().unwrap();
-            assert!(t.h3297_enable_service_cold(&r).unwrap());
-            let WorkRx::Work(shared)=&r else{panic!("work mailbox")};
-            let stamp=AgeStamp{at:std::time::Instant::now(),stratum:4,flow:None};
-            {
-                let mut q=shared.state.lock().unwrap();
-                q.age=Some(Box::new(QueueAge::new()));
-                // Seed a marked item after its ordinary admission and
-                // before activation; next real admissions do the migration.
-            }
-            t.try_send(h3221_packet(1,0,64)).unwrap();
-            {
-                let mut q=shared.state.lock().unwrap();
-                assert!(q.ready[2].arena.is_none());
-                // Direct test fixture stamp; no production override.
-                let p=q.ready[2].fifo.front_mut().unwrap();
-                assert!(p.age.is_none());p.age=Some(stamp);
-                q.age.as_mut().unwrap().strata[4].admitted+=1;
-            }
-            for n in 1..40{t.try_send(h3221_packet(1,n,64)).unwrap();}
-            for n in 0..16{t.try_send(h3221_packet(2,n,64)).unwrap();}
-            t.try_send(h3221_packet(3,0,64)).unwrap();
-            {
-                let q=shared.state.lock().unwrap();assert!(q.ready[2].arena.is_some());
-                let actual=q.ready[2].iter().find(|p|p.packet[20]==1&&p.packet[28]==0).unwrap().age.unwrap();
-                assert_eq!(actual.at,stamp.at);assert_eq!(actual.stratum,stamp.stratum);
-                let p=AgePending::capture(&q);assert_eq!(p.items,p.expected);
-                for (i,h) in q.age.as_ref().unwrap().strata.iter().enumerate(){assert_eq!(h.pending(),p.strata[i]);}
-            }
-            while r.try_recv().is_ok(){}
-            let q=shared.state.lock().unwrap();
-            let p=AgePending::capture(&q);assert_eq!((p.items,p.expected),(0,0));
-            for (i,h) in q.age.as_ref().unwrap().strata.iter().enumerate(){assert_eq!(h.pending(),p.strata[i]);}
-        }
         #[test]
         fn h3276_game_two_class_live_occupancy_preserves_original_credits_and_fifo(){
             fn key(v:u8)->[u8;13]{let mut k=[0;13];k[0]=6;k[12]=v;k}
@@ -1905,7 +1719,7 @@ pub(crate) mod mailbox{
         #[test]
         fn h3297_arena_drr_global_tail_and_unknown_epoch(){
             fn item(flow:u8,seq:u8,n:usize)->Item<Vec<u8>>{
-                let packet=h3221_packet(flow,seq,n);let meta=WorkMeta::h3218_source(&packet);Item{meta,packet,age:None}
+                let packet=h3221_packet(flow,seq,n);let meta=WorkMeta::h3218_source(&packet);Item{meta,packet}
             }
             let mut q=ReadyQueue::new();q.cap=64;
             for n in 0..24{q.push_back(item(1,n,1200));}
