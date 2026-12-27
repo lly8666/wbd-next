@@ -261,7 +261,6 @@ impl ClientOwner{
     // Observation-only conservative candidate shape. This is not a
     // packet acceptance or actual helper gate: the original parser remains
     // authoritative. An ordinary exact tuple must already belong to this owner.
-    #[cfg(any(target_os="windows",test))]
     pub(crate) fn observe_known_middle_shape(&self,ip:&[u8])->bool{
         if ip.len()<40||ip[0]!=0x45||ip[9]!=6||
             usize::from(u16::from_be_bytes([ip[2],ip[3]]))!=ip.len()||

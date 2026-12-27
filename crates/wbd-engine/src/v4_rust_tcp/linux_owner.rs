@@ -396,6 +396,13 @@ impl Owner{
     pub(crate) fn finish_local_relay(&mut self,plan:super::client_owner::LocalRelayPlan)->io::Result<ClientOutput>{
         match self.client.as_mut(){Some(c)=>c.finish_local_relay(plan).map(Into::into),None=>Ok(ClientOutput::default())}
     }
+    pub(crate) fn client_middle_ready_eligible(&self,ip:&[u8])->bool{
+        self.client.as_ref().is_some_and(|c|c.observe_known_middle_shape(ip))
+    }
+    pub(crate) fn client_middle_ready_run(&mut self,ready:&mut VecDeque<Vec<u8>>)->(ClientOutput,usize,u64){
+        let (out,n,errors)=self.client.as_mut().expect("client-ready scope").middle_ready_run(ready,8,usize::MAX);
+        (out.into(),n,errors)
+    }
     /// Caller is the same generation's post-authentication LINK path.
     pub(crate) fn middle(&mut self,ip:&[u8])->io::Result<ClientOutput>{
         if let Some(c)=self.client.as_mut(){return c.middle(ip).map(Into::into)}
