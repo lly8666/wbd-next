@@ -8249,9 +8249,23 @@ fn original_fixed_stage_source(e:&mut Entry,
     Ok(accepted.source_enqueued)
 }
 #[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+fn h3305_parity_slots(remaining:usize,reserve_control:bool)->usize{remaining.saturating_sub(usize::from(reserve_control))}
+#[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android"),test))]
+#[test]
+fn h3305_last_raw_seat_is_real_parity_opportunity(){
+    assert_eq!(h3305_parity_slots(0,false),0);
+    assert_eq!(h3305_parity_slots(1,false),1);
+    assert_eq!(h3305_parity_slots(4,false)/4,1);
+    assert_eq!(1+h3305_parity_slots(3,false),4);
+    assert_eq!(1+h3305_parity_slots(3,true),3);
+    assert_eq!(h3305_parity_slots(1,true),0);
+    assert_eq!(h3305_parity_slots(4,true)/4,0);
+    assert_eq!(h3305_parity_slots(32,true),31);
+}
+#[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 fn original_fixed_stage_due(e:&mut Entry,
     budget:wbd_codec::path_budget::FrameBudget,now:MonoNs,turn:FirstSendTurn,
-    remaining_kernel_slots:usize,pipeline_rows:Option<usize>)->Result<usize,i32>{
+    remaining_kernel_slots:usize,pipeline_rows:Option<usize>,reserve_control:bool)->Result<usize,i32>{
     use crate::v4_fixed_stream::DriverProof;
     let Some(mut stream)=e.fec2_live_tx.take()else{return Ok(0)};
     let (_,epoch)=e.owner.normal_firstsend_identity().ok_or(BAD_STAGE)?;
@@ -8261,12 +8275,14 @@ fn original_fixed_stage_due(e:&mut Entry,
     let active_rev=stream.revision();
     let prior_rev=stream.prior_parity_revision();
     // The original M4 sendmmsg has at most 32 records TOTAL. Never reserve
-    // parity before fresh DATA. Leave one slot for real reverse M2 feedback;
-    // do not stage a 4-row native quantum that cannot fit. A Maximum k16/r20
+    // parity before fresh DATA. The original turn leaves one feedback slot;
+    // a restricted RAW turn has already tried the actual control first and
+    // need not leave an empty seat. Never stage a quantum that cannot fit. A Maximum k16/r20
     // job now needs only one M4 definite-prefix settlement when all 20 rows
     // fit, rather than 3 separate settlements at high traffic.
     // Every ISA-L call is still a bounded <=4-row quantum.
-    let quanta=(remaining_kernel_slots.saturating_sub(1)/4).min(5);
+    let slots=h3305_parity_slots(remaining_kernel_slots,reserve_control);
+    let quanta=(slots/4).min(5);
     let mut stage=|parity:&[u8],_block:u64,row:u8,revision:wbd_types::ConfigRevision|{
         if (revision!=active_rev && Some(revision)!=prior_rev)
             ||!original_public_fixed_row_allowed(row){
@@ -8299,7 +8315,6 @@ fn original_fixed_stage_due(e:&mut Entry,
         }
     };
     let result=if stream.pipeline_enabled(){
-        let slots=remaining_kernel_slots.saturating_sub(1);
         stream.poll_pipeline_rows(now,pipeline_rows.unwrap_or(slots).min(slots),
             pipeline_rows.is_none(),&mut stage)
     }else{stream.poll_parity_quanta(now,quanta,&mut stage)};
@@ -8343,7 +8358,7 @@ fn h3193_stage_due(e:&mut Entry,budget:wbd_codec::path_budget::FrameBudget,now:M
     // 32-slot M1 queue. A NotSent callback consumes a row, not a pause.
     let total=slots.saturating_sub(1);
     let mut remaining=pipeline_rows.unwrap_or(total).min(total);
-    if remaining==0{return original_fixed_stage_due(e,budget,now,turn,slots,pipeline_rows)}
+    if remaining==0{return original_fixed_stage_due(e,budget,now,turn,slots,pipeline_rows,true)}
     let mut emitted=0;
     while remaining!=0{
         let staged=e.fec2_staged_pns.len();
@@ -8360,7 +8375,7 @@ fn h3193_stage_due(e:&mut Entry,budget:wbd_codec::path_budget::FrameBudget,now:M
         let count=remaining.min(boundary.saturating_sub(staged));
         if count==0{break}
         // Re-evaluate actual deadlines on each natural call (no extension).
-        let n=original_fixed_stage_due(e,budget,loop_now(),turn,count+1,pipeline_rows.map(|_|count))?;
+        let n=original_fixed_stage_due(e,budget,loop_now(),turn,count+1,pipeline_rows.map(|_|count),true)?;
         emitted+=n;remaining=remaining.saturating_sub(n);
         if n<count{break}
     }
@@ -8924,9 +8939,15 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
         let read_cap:usize=if requested_wide{64}else{32};
         #[cfg(feature="fec2_product_record")]
         let read_cap=if carrier_slots<32&&fec_ingress_on{
-            let slots=carrier_slots.saturating_sub(1);
-            if let Some(st)=e.fec2_live_tx.as_ref().filter(|st|st.pipeline_has_work()){
-                read_cap.min(st.pipeline_source_cap_for_slots(slots).max(1)).min(carrier_slots)
+            let raw_restricted=e.raw_tx.as_ref().is_some_and(|r|r.h3305_raw_credit_enabled());
+            let slots=h3305_parity_slots(carrier_slots,!raw_restricted);
+            let stream=e.fec2_live_tx.as_ref();
+            let parity_due=raw_restricted&&{let now=loop_now();stream.is_some_and(|st|st.immediate_parity()||st.next_deadline().is_some_and(|d|d<=now))};
+            if let Some(st)=stream.filter(|st|st.pipeline_has_work()){
+                let cap=st.pipeline_source_cap_for_slots(slots);
+                read_cap.min(if raw_restricted&&parity_due{cap}else{cap.max(1)}).min(carrier_slots)
+            }else if raw_restricted&&parity_due&&stream.is_some_and(|st|!st.pipeline_enabled())&&slots<=4{
+                0
             }else{read_cap.min(slots.max(1)).min(carrier_slots)}
         }else{read_cap.min(carrier_slots)};
         #[cfg(not(feature="fec2_product_record"))]
@@ -9178,7 +9199,9 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
         let mut actual_turn=None;
         let mut first_batch=None;
         #[cfg(feature="fec2_product_record")]
-        let control_only=if h3285_control_priority(carrier_slots,h3285_control_urgent(e,loop_now())){
+        let raw_restricted=carrier_slots<32&&e.raw_tx.as_ref().is_some_and(|r|r.h3305_raw_credit_enabled());
+        #[cfg(feature="fec2_product_record")]
+        let control_only=if h3285_control_priority(carrier_slots,raw_restricted||h3285_control_urgent(e,loop_now())){
             // Recheck real physical credit just before sealing, including a
             // cold/retiring carrier without an assigned native TCP owner.
             let raw=e.raw_tx.as_ref().ok_or(BAD_STAGE)?;
@@ -9421,7 +9444,7 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
                             let before=e.fec2_staged_pns.len();
                             let stage=stage_probe::Scope::new(stage_probe::Stage::FecDue,quota);
                             let due=if fixed_wide{h3193_stage_due(e,budget,loop_now(),turn,slots,Some(quota),&mut first_batch,tx_storage_extra,&mut fixed_wide_stopped)}
-                                else{original_fixed_stage_due(e,budget,loop_now(),turn,slots,Some(quota))};
+                                else{original_fixed_stage_due(e,budget,loop_now(),turn,slots,Some(quota),!raw_restricted)};
                             if due.is_err(){failed=true;if fixed_wide{fixed_wide_stopped=true;}}
                             stage.finish(e.fec2_staged_pns.len().saturating_sub(before));
                             accepted+=e.fec2_staged_pns.len().saturating_sub(before);
@@ -9558,7 +9581,7 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
             if !fixed_wide_stopped{
                 let slots=carrier_slots.saturating_sub(accepted);
                 let due=if fixed_wide{h3193_stage_due(e,budget,loop_now(),turn,slots,fill.then_some(usize::MAX),&mut first_batch,tx_storage_extra,&mut fixed_wide_stopped)}
-                    else{original_fixed_stage_due(e,budget,loop_now(),turn,slots,fill.then_some(usize::MAX))};
+                    else{original_fixed_stage_due(e,budget,loop_now(),turn,slots,fill.then_some(usize::MAX),!raw_restricted)};
                 if due.is_err(){failed=true;if fixed_wide{fixed_wide_stopped=true;}}
             }
             if fixed_wide_stopped&&first_batch.is_none()&&accepted<32{carrier_slots=32;}
@@ -11166,6 +11189,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
             let mut raw_credit_turns=[0u64;5]; // active, limited, zero, blocked input, blocked wait
             let mut raw_credit_actual=[0u64;4]; // actual turns, submitted, copied, pressure
             let mut raw_credit_min=32usize;
+            let mut raw_nonpipeline_floor=0u64;
             // Each L4 sender has one TX owner. Apply the existing opt-in
             // credit before M1/FEC admission on server downlink as on client uplink.
             let xsk_credit_enabled=dual_tcp&&std::env::var_os("WBD_M0_ARCH_L7").as_deref()==Some(std::ffi::OsStr::new("1"));
@@ -11454,6 +11478,18 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                                         };
                                     }else{grant=None;}
                                 }
+                            }
+                        }
+                        // The legacy nonpipeline codec emits indivisible
+                        // <=4-row quanta. A real positive writable RAW
+                        // opportunity can host one original quantum, not
+                        // a fabricated partial row or a zero/error probe.
+                        #[cfg(feature="fec2_product_record")]
+                        if let Some(g)=grant.as_mut().filter(|g|!g.error_probe&&g.slots>0&&g.slots<4){
+                            let now=loop_now();
+                            if e.fec2_live_tx.as_ref().is_some_and(|st|!st.pipeline_enabled()&&
+                                (st.immediate_parity()||st.next_deadline().is_some_and(|d|d<=now))){
+                                g.slots=4;raw_nonpipeline_floor+=1;
                             }
                         }
                         grant
@@ -12649,7 +12685,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                 let _=slice_start;
             }
             active_jumbo.take();
-            if let Some(on)=raw_credit_mode{eprintln!("H3305_RAW_ENGINE_STOP generation={} role={} enabled={} active_turns={} limited_turns={} zero_turns={} blocked_native_inputs={} waits={} min_slots={} actual_turns={} submitted={} copied={} backpressure={}",generation,if tx_server_side{"server"}else{"client"},u8::from(on),raw_credit_turns[0],raw_credit_turns[1],raw_credit_turns[2],raw_credit_turns[3],raw_credit_turns[4],raw_credit_min,raw_credit_actual[0],raw_credit_actual[1],raw_credit_actual[2],raw_credit_actual[3]);}
+            if let Some(on)=raw_credit_mode{eprintln!("H3305_RAW_ENGINE_STOP generation={} role={} enabled={} active_turns={} limited_turns={} zero_turns={} blocked_native_inputs={} waits={} min_slots={} nonpipeline_floor_turns={} actual_turns={} submitted={} copied={} backpressure={}",generation,if tx_server_side{"server"}else{"client"},u8::from(on),raw_credit_turns[0],raw_credit_turns[1],raw_credit_turns[2],raw_credit_turns[3],raw_credit_turns[4],raw_credit_min,raw_nonpipeline_floor,raw_credit_actual[0],raw_credit_actual[1],raw_credit_actual[2],raw_credit_actual[3]);}
             if direct_tun.is_some(){eprintln!("WBD_M0_ARCH_L3_STOP reads={} turns={} no_credit={} sole_source_reader=1",direct_reads,direct_turns,direct_no_credit);}
             if direct_ready_first{eprintln!("WBD_M0_ARCH_L6_STOP reads_with_generated_output={}",direct_with_output);}
             if xsk_credit_enabled{eprintln!("WBD_M0_ARCH_L7_STOP min_credit={} limited_turns={} zero_turns={} ring_wait={} cq_wait={} source_limited={}",credit_min,credit_limited,credit_zero,credit_ring_wait,credit_cq_wait,credit_source_limited);}

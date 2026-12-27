@@ -1617,6 +1617,9 @@ impl ScopedRawIpv4Tx {
     /// A replacement RAW FD or new owner independently enables its own state.
     pub fn h3305_enable_raw_credit(&self)->bool{
         if !self.h3285_raw_recovery_eligible()||self.is_stopping()||self.budget.is_invalid(){return false}
+        // Ordinary owner turns may re-announce the same FD. Only the cold
+        // transition from disabled needs a locked atomic compare/exchange.
+        if self.h3305_raw_credit_enabled(){return true}
         let _=self.h3305_raw_credit.state.compare_exchange(0,H3305RawCreditState::healthy().encode(),
             Ordering::Relaxed,Ordering::Relaxed);
         self.h3305_raw_credit_enabled()
@@ -1667,7 +1670,13 @@ impl ScopedRawIpv4Tx {
         let (writable,poll_error)=if let Some(pair)=observed{pair}else{
             let mut p=PollFd{fd:self.raw_fd(),events:POLLOUT,revents:0};
             let n=unsafe{poll(&mut p,1,0)};
-            if n<0{return Err(RawTxError::Kernel(errno()))}
+            if n<0{
+                let e=errno();
+                // Interrupted readiness observation is not a carrier fault
+                // or writable credit. Keep the existing blocked opportunity.
+                if e==4{return Ok(Some(inner.offer(0,None,Some(now+H3305_RAW_RECHECK))))}
+                return Err(RawTxError::Kernel(e))
+            }
             if n>0&&p.revents&(POLLHUP|POLLNVAL)!=0{return Err(RawTxError::InvalidInterface)}
             (n>0&&p.revents&POLLOUT!=0,n>0&&p.revents&POLLERR!=0)
         };
