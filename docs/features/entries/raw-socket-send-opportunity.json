@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "raw-socket-send-opportunity",
   "name": "RAW socket bounded send opportunity (H3305)",
-  "summary": "Actual sendmmsg prefix and readiness based constrained Normal RAW turn; no fixed bandwidth or descriptor-credit fiction; candidate default off.",
+  "summary": "H3305 audited optional Normal RAW actual sendmmsg prefix/readiness opportunity and unchanged H3285 recovery, real due control and FEC use restricted grant, candidate default off; no fixed bandwidth or descriptor-credit fiction.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-h3303-win-uplink-adaptive",
@@ -26,14 +26,15 @@
   ],
   "limitations": [
     "Not exact descriptor credit or physical completion; Android emulator is not physical device.",
-    "No new default, Game not yet qualified."
+    "No new default, Game not yet qualified.",
+    "Independent audit fixed one-slot P2 repair/actual full-turn utilization before any business. Explicit nonpipeline due repair retains original bounded 4-row quantum; default P2 uses real grant."
   ],
   "verification": [
     {
       "platform": "Linux x64/ARM64 and Android",
-      "scope": "H3305 candidate native units and actual directional business same-source A/B; pending",
+      "scope": "Audited candidate exact source a33c80f0; native two-ISA build and same-source real directional business A/B pending; initial e14d3ffd build only, no business.",
       "status": "NOT_RUN",
-      "source_sha": null,
+      "source_sha": "a33c80f0b4b58161bdd3e553d240437fe1a91d72",
       "evidence": "docs/devlog/M0/H3305-RAW-SEND-OPPORTUNITY-CANDIDATE.md"
     }
   ],

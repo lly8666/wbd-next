@@ -17,3 +17,7 @@ Exact source Linux native x64/ARM64 and Android x64/ARM64 no-probe product build
 ```feature-impact
 {"kind":"updated","ids":["raw-socket-send-opportunity"],"reason":"Optional actual RAW-only send opportunity and backpressure candidate. Shared production AF_XDP and Windows unaffected; real paired qualification pending."}
 ```
+
+## Audited source and exact actual fixture
+
+Source `a33c80f0b4b58161bdd3e553d240437fe1a91d72`: independent review corrected FEC last-seat starvation and soft opportunity growth when no actual reverse control is due; P2 uses true remaining slots, explicit nonpipeline may retain its original bounded repair quantum after positive RAW opportunity, never zero/error. Healthy idempotent enable avoids repeated CAS, EINTR poll rechecks without resetting transport. Native builds 52126342577, 52126342563. Second catalog check declaration was not accompanied by a changed card in that push; this fixture/doc-only update changes the card, with native product code unchanged. Original failed governance receipts retained, no business executed on the initial candidate.
