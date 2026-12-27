@@ -1,5 +1,5 @@
-# Only zero-business arms from readiness-marker fixture failure; exact same native artifacts.
-name: H3299 pure FIFO readiness fixture-only correction Off and Auto
+# Sole Fixed6 matched pair: initial ON valid, OFF never reached measurement due fixture marker.
+name: H3299 Fixed6 source same-host pair after readiness fixture correction
 on:
   push:
     branches: [experiment/m0-h3299-delayed-middle-retrans]
@@ -16,8 +16,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {runner: ubuntu-24.04, arch: x64, machine: x86_64, mode: normal, ge: '5', order: '0,1'}
-          - {runner: ubuntu-24.04-arm, arch: arm64, machine: aarch64, mode: auto, ge: '20', order: '0,1'}
+          - {runner: ubuntu-24.04, arch: x64, machine: x86_64, mode: fixed, ge: '20', order: '0,1'}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     env:
