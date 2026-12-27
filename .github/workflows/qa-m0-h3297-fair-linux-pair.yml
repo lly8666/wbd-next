@@ -1,0 +1,69 @@
+# One independent same-host Normal pair; no rebuild.
+name: H3297 B Normal fair service same-host qualification
+on:
+  push:
+    branches: [experiment/h3297-fair-linux-pair]
+    paths: [.github/workflows/qa-m0-h3297-fair-linux-pair.yml]
+permissions:
+  contents: read
+  actions: read
+env:
+  PRODUCT_SOURCE: bd07c0eb021923ac52dafa49ff96e4ed414dbfcb
+  NATIVE_RUN: '52036635485'
+jobs:
+  paired:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: ubuntu-24.04, arch: x64, machine: x86_64, mode: fixed, direction: down, order: '0,1'}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    env:
+      ARCH: ${{ matrix.arch }}
+      MACHINE: ${{ matrix.machine }}
+      MODE: ${{ matrix.mode }}
+      DIRECTION: ${{ matrix.direction }}
+      ORDER: ${{ matrix.order }}
+      H3288_PRESSURE: '1'
+      H3288_SCHEDULER: flow-fair
+      H3288_FLOWS: '4'
+      H3288_LOAD_S: '75'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {ref: '${{ github.sha }}', persist-credentials: false, fetch-depth: 8}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: 'h3297-linux-x64-peer', path: frozen, run-id: '${{ env.NATIVE_RUN }}', github-token: '${{ github.token }}'}
+      - name: Exact release native artifact manifest and no external probe overrides
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = "$MACHINE"
+          printf '%s' "$PRODUCT_SOURCE" | grep -Eq '^[0-9a-f]{40}$'
+          printf '%s' "$NATIVE_RUN" | grep -Eq '^[0-9]+$'
+          mkdir -p linux-plan029-public-bundle evidence
+          tar -xf frozen/linux-bundle.tar -C linux-plan029-public-bundle
+          (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS &&
+           jq -e --arg s "$PRODUCT_SOURCE" --arg m "$MACHINE" '.source_sha==$s and .architecture==$m and .production_release==true and .test_probe_exports==false and (.rust_features|sort)==(["m0_v4_embedded_go","fec2_product_record","native_fec_acceleration"]|sort)' manifest.json)
+          cp linux-plan029-public-bundle/{manifest.json,SHA256SUMS} evidence/
+          python3 -m py_compile tools/h3297_fair_linux_pair.py
+          if ! command -v nft || ! command -v ethtool || ! command -v iptables || ! command -v tc || ! command -v ping; then
+            sudo apt-get -o Acquire::Retries=1 -o Acquire::https::Timeout=15 update -qq
+            sudo apt-get install -y -qq nftables iproute2 iptables ethtool iputils-ping openssl
+          fi
+          lscpu > evidence/cpu.txt
+          lscpu -e > evidence/cpu-topology.txt
+          { uname -a; nproc; grep -E 'Cpus_allowed_list|Mems_allowed_list' /proc/self/status; cat /sys/fs/cgroup/cpu.max /sys/fs/cgroup/cpuset.cpus.effective 2>/dev/null || true; } > evidence/runner.txt
+          printf '%s\n' "$GITHUB_SHA" "$PRODUCT_SOURCE" "$NATIVE_RUN" "$MODE/$DIRECTION/$ORDER; ordinary flow-fair D0 both; fair admission A1 server both, B service server 0/1; age1 both; RX1 both" > evidence/sources-and-order.txt
+      - name: Actual ordinary same-host fair admission comparison
+        run: |
+          set -euo pipefail
+          trap 'sudo chown -R "$(id -u):$(id -g)" evidence' EXIT
+          mkdir -p evidence/$MODE-$DIRECTION
+          sudo env GITHUB_ACTIONS=true GITHUB_REF="$GITHUB_REF" GITHUB_RUN_ID="$GITHUB_RUN_ID" GITHUB_SHA="$GITHUB_SHA" H3288_DIRECTION="$DIRECTION" H3288_PRESSURE="$H3288_PRESSURE" H3288_SCHEDULER="$H3288_SCHEDULER" H3288_FLOWS="$H3288_FLOWS" H3288_LOAD_S="$H3288_LOAD_S" python3 -u tools/h3297_fair_linux_pair.py pair linux-plan029-public-bundle evidence/$MODE-$DIRECTION "$PRODUCT_SOURCE" "$MODE" "$ORDER" "$GITHUB_REF" | tee evidence/$MODE-$DIRECTION/qualification.log
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h3297-fair-${{ matrix.arch }}-${{ matrix.mode }}-${{ matrix.direction }}
+          path: evidence/
+          if-no-files-found: warn
+          retention-days: 14
