@@ -7837,6 +7837,25 @@ impl H3305SndbufTrigger{
     fn name(self)->&'static str{match self{Self::ZeroEagain=>"zero_eagain",Self::Partial=>"partial"}}
 }
 #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+fn h3305_sndbuf_adapt_selected(android:bool,server:bool,explicit:Option<bool>,cold:bool)->bool{
+    // This selector is reached only by the Normal original TX owner.
+    // Actual RAW/non-EDT/current-scope proof is still required at M4.
+    android&&!server&&explicit.unwrap_or(true)&&!cold
+}
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android"),test))]
+#[test]
+fn h3305_sndbuf_adapt_default_is_android_normal_client_only(){
+    assert!(h3305_sndbuf_adapt_selected(true,false,None,false));
+    assert!(h3305_sndbuf_adapt_selected(true,false,Some(true),false));
+    assert!(!h3305_sndbuf_adapt_selected(true,false,Some(false),false));
+    assert!(!h3305_sndbuf_adapt_selected(true,false,None,true));
+    assert!(!h3305_sndbuf_adapt_selected(true,false,Some(true),true));
+    for explicit in [None,Some(false),Some(true)]{
+        assert!(!h3305_sndbuf_adapt_selected(false,false,explicit,false));
+        assert!(!h3305_sndbuf_adapt_selected(true,true,explicit,false));
+    }
+}
+#[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 fn h3305_sndbuf_trigger(signal:wbd_platform::linux_batch::KernelSendSignal,copied:usize,ready:usize,uncertain:bool)->Option<H3305SndbufTrigger>{
     use wbd_platform::linux_batch::KernelSendSignal as S;
     if uncertain||ready==0||copied>=ready{return None}
@@ -7864,9 +7883,9 @@ fn h3305_sndbuf_current(e:&Entry,raw:&Arc<ScopedRawIpv4Tx>)->bool{
 #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 fn h3305_sndbuf_after_report(cell:&Mutex<Entry>,raw:&Arc<ScopedRawIpv4Tx>,stop:&AtomicBool,
     report:&wbd_platform::linux_batch::KernelSendReport,ready:usize){
-    if stop.load(Ordering::Acquire)||!raw.h3305_raw_sndbuf_adapt_eligible(){return}
     let copied=report.outcome.accepted_prefix;
     let Some(trigger)=h3305_sndbuf_trigger(report.signal,copied,ready,report.outcome.uncertain_index.is_some())else{return};
+    if stop.load(Ordering::Acquire)||!raw.h3305_raw_sndbuf_adapt_eligible(){return}
     let now=Instant::now();
     let (generation,family,port)={
         let Ok(mut e)=cell.lock()else{return};
@@ -11251,8 +11270,8 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
             let mut direct_loans=Vec::<crate::memory::UniqueBuffer>::with_capacity(if direct_tun.is_some(){4}else{0});
             let mut direct_raw_blocked=false;
             let h3305_sndbuf_adapt_mode=std::env::var_os("WBD_H3305_RAW_SNDBUF_ADAPT").and_then(|s|match s.to_str(){Some("0")=>Some(false),Some("1")=>Some(true),_=>None});
-            let h3305_sndbuf_adapt_on=cfg!(target_os="android")&&!tx_server_side&&h3305_sndbuf_adapt_mode==Some(true)&&
-                std::env::var_os("WBD_H3305_RAW_SNDBUF").as_deref()!=Some(std::ffi::OsStr::new("1"));
+            let h3305_sndbuf_adapt_on=h3305_sndbuf_adapt_selected(cfg!(target_os="android"),tx_server_side,h3305_sndbuf_adapt_mode,
+                std::env::var_os("WBD_H3305_RAW_SNDBUF").as_deref()==Some(std::ffi::OsStr::new("1")));
             // Each L4 sender has one TX owner. Apply the existing opt-in
             // credit before M1/FEC admission on server downlink as on client uplink.
             let xsk_credit_enabled=dual_tcp&&std::env::var_os("WBD_M0_ARCH_L7").as_deref()==Some(std::ffi::OsStr::new("1"));
