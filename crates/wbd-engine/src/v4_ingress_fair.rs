@@ -208,6 +208,225 @@ pub(crate) mod mailbox{
     #[derive(Clone,Copy,Debug,Eq,PartialEq)]
     pub(crate) enum OfferError{Full,Disconnected}
     struct Item<T>{meta:WorkMeta,packet:T}
+
+    // H3297: one payload inventory. FIFO mode is exactly the old VecDeque.
+    // Pressure mode uses fixed-capacity reusable slots, a global admission
+    // list and per-flow FIFO/ring links. IDs are internal to the lock.
+    type ElasticKey=[u8;13];
+    const FAIR_QUANTUM:usize=4;
+    struct FairNode<T>{item:Item<T>,prev:Option<usize>,next:Option<usize>,
+        flow_prev:Option<usize>,flow_next:Option<usize>,key:Option<ElasticKey>}
+    struct FairFlow{head:usize,tail:usize,credit:usize,started:bool,prev:ElasticKey,next:ElasticKey}
+    struct ElasticArena<T>{slots:Vec<Option<FairNode<T>>>,free:Vec<usize>,cap:usize,len:usize,
+        head:Option<usize>,tail:Option<usize>,flows:HashMap<ElasticKey,FairFlow>,active:Option<ElasticKey>,
+        scheduling:bool}
+    impl<T> ElasticArena<T>{
+        #[inline]
+        fn new(cap:usize)->Self{Self{slots:Vec::new(),free:Vec::new(),cap,len:0,head:None,tail:None,
+            flows:HashMap::new(),active:None,scheduling:true}}
+        #[inline]
+        fn key(meta:WorkMeta)->Option<ElasticKey>{
+            if meta.cost<=FAIR_QUANTUM{SparseAdmission::key(meta)}else{None}
+        }
+        #[inline]
+        fn node(&self,id:usize)->&FairNode<T>{self.slots[id].as_ref().unwrap()}
+        #[inline]
+        fn node_mut(&mut self,id:usize)->&mut FairNode<T>{self.slots[id].as_mut().unwrap()}
+        #[inline]
+        fn push(&mut self,item:Item<T>){
+            let key=Self::key(item.meta);if key.is_none(){self.scheduling=false;}
+            let id=if let Some(id)=self.free.pop(){id}else{assert!(self.slots.len()<self.cap);self.slots.push(None);self.slots.len()-1};
+            let flow_prev=key.and_then(|k|self.flows.get(&k).map(|f|f.tail));
+            self.slots[id]=Some(FairNode{item,prev:self.tail,next:None,flow_prev,flow_next:None,key});
+            if let Some(t)=self.tail{self.node_mut(t).next=Some(id);}else{self.head=Some(id);}
+            self.tail=Some(id);self.len+=1;
+            if let Some(k)=key{
+                if let Some(t)=flow_prev{
+                    self.node_mut(t).flow_next=Some(id);self.flows.get_mut(&k).unwrap().tail=id;
+                }else if let Some(h)=self.active{
+                    let t=self.flows[&h].prev;
+                    self.flows.insert(k,FairFlow{head:id,tail:id,credit:0,started:false,prev:t,next:h});
+                    self.flows.get_mut(&t).unwrap().next=k;
+                    self.flows.get_mut(&h).unwrap().prev=k;
+                }else{
+                    self.flows.insert(k,FairFlow{head:id,tail:id,credit:0,started:false,prev:k,next:k});
+                    self.active=Some(k);
+                }
+            }
+        }
+        #[inline]
+        fn id_at(&self,i:usize)->Option<usize>{
+            if i>=self.len{return None}
+            if i<self.len/2{
+                let mut p=self.head;for _ in 0..i{p=self.node(p?).next;}p
+            }else{
+                let mut p=self.tail;for _ in i+1..self.len{p=self.node(p?).prev;}p
+            }
+        }
+        #[inline]
+        fn remove(&mut self,id:usize)->Item<T>{
+            let n=self.slots[id].take().unwrap();
+            if let Some(p)=n.prev{self.node_mut(p).next=n.next;}else{self.head=n.next;}
+            if let Some(p)=n.next{self.node_mut(p).prev=n.prev;}else{self.tail=n.prev;}
+            if let Some(k)=n.key{
+                if let Some(p)=n.flow_prev{self.node_mut(p).flow_next=n.flow_next;}
+                if let Some(p)=n.flow_next{self.node_mut(p).flow_prev=n.flow_prev;}
+                if n.flow_prev.is_none()&&n.flow_next.is_none(){
+                    let f=self.flows.remove(&k).unwrap();
+                    if f.next==k{self.active=None;}else{
+                        self.flows.get_mut(&f.prev).unwrap().next=f.next;
+                        self.flows.get_mut(&f.next).unwrap().prev=f.prev;
+                        if self.active==Some(k){self.active=Some(f.next);}
+                    }
+                }else{
+                    let f=self.flows.get_mut(&k).unwrap();
+                    if n.flow_prev.is_none(){f.head=n.flow_next.unwrap();}
+                    if n.flow_next.is_none(){f.tail=n.flow_prev.unwrap();}
+                }
+            }
+            self.free.push(id);self.len-=1;n.item
+        }
+        // No turn credit changes during peek. A new visit can always pay
+        // its head because eligible packet cost is <= one quantum.
+        #[inline]
+        fn service_id(&self)->Option<usize>{
+            if !self.scheduling||self.flows.len()<2{return self.head}
+            let f=&self.flows[&self.active?];Some(f.head)
+        }
+        #[inline]
+        fn serve(&mut self)->Option<Item<T>>{
+            let id=self.service_id()?;
+            if !self.scheduling||self.flows.len()<2{
+                // No competition: do not accumulate credit for future flows.
+                if let Some(k)=self.active{let f=self.flows.get_mut(&k).unwrap();f.credit=0;f.started=false;}
+                return Some(self.remove(id))
+            }
+            let k=self.active.unwrap();let cost=self.node(id).item.meta.cost;
+            {let f=self.flows.get_mut(&k).unwrap();if !f.started{f.credit+=FAIR_QUANTUM;f.started=true;}
+                assert!(f.credit>=cost);f.credit-=cost;}
+            let item=self.remove(id);
+            if let Some(f)=self.flows.get(&k){
+                let next_cost=self.node(f.head).item.meta.cost;
+                if f.credit<next_cost{
+                    let next=f.next;self.flows.get_mut(&k).unwrap().started=false;self.active=Some(next);
+                }
+            }
+            Some(item)
+        }
+        #[inline]
+        fn iter(&self)->ArenaIter<'_,T>{ArenaIter{a:self,front:self.head,back:self.tail,left:self.len}}
+        #[inline]
+        fn consistent(&self)->bool{
+            if self.len>self.cap||self.slots.len()!=self.len+self.free.len(){return false}
+            let mut seen=std::collections::HashSet::new();let mut p=self.head;let mut prev=None;
+            while let Some(i)=p{
+                if !seen.insert(i)||self.slots.get(i).and_then(Option::as_ref).is_none(){return false}
+                let n=self.node(i);if n.prev!=prev{return false}prev=Some(i);p=n.next;
+            }
+            if seen.len()!=self.len||prev!=self.tail{return false}
+            let mut free=std::collections::HashSet::new();
+            if self.free.iter().any(|&i|!free.insert(i)||self.slots.get(i).is_none_or(Option::is_some)){return false}
+            let mut flows_seen=std::collections::HashSet::new();let mut known=std::collections::HashSet::new();
+            if let Some(start)=self.active{
+                let mut k=start;
+                loop{
+                    if !flows_seen.insert(k){if k!=start{return false}break}
+                    let Some(f)=self.flows.get(&k)else{return false};
+                    if self.flows.get(&f.next).is_none_or(|x|x.prev!=k){return false}
+                    let mut p=Some(f.head);let mut prev=None;
+                    while let Some(i)=p{
+                        if !seen.contains(&i)||!known.insert(i){return false}
+                        let n=self.node(i);if n.key!=Some(k)||n.flow_prev!=prev{return false}prev=Some(i);p=n.flow_next;
+                    }
+                    if prev!=Some(f.tail){return false}k=f.next;
+                }
+            }
+            flows_seen.len()==self.flows.len()&&seen.iter().all(|&i|known.contains(&i)==self.node(i).key.is_some())
+        }
+    }
+    struct ArenaIter<'a,T>{a:&'a ElasticArena<T>,front:Option<usize>,back:Option<usize>,left:usize}
+    impl<'a,T> Clone for ArenaIter<'a,T>{fn clone(&self)->Self{Self{a:self.a,front:self.front,back:self.back,left:self.left}}}
+    impl<'a,T> Iterator for ArenaIter<'a,T>{type Item=&'a Item<T>;
+        #[inline]
+        fn next(&mut self)->Option<Self::Item>{if self.left==0{return None}let n=self.a.node(self.front?);self.front=n.next;self.left-=1;Some(&n.item)}
+        #[inline]
+        fn size_hint(&self)->(usize,Option<usize>){(self.left,Some(self.left))}
+    }
+    impl<'a,T> DoubleEndedIterator for ArenaIter<'a,T>{
+        #[inline]
+        fn next_back(&mut self)->Option<Self::Item>{if self.left==0{return None}let n=self.a.node(self.back?);self.back=n.prev;self.left-=1;Some(&n.item)}
+    }
+    impl<T> ExactSizeIterator for ArenaIter<'_,T>{}
+    enum ReadyIter<'a,T>{Fifo(std::collections::vec_deque::Iter<'a,Item<T>>),Arena(ArenaIter<'a,T>)}
+    impl<'a,T> Clone for ReadyIter<'a,T>{fn clone(&self)->Self{match self{Self::Fifo(i)=>Self::Fifo(i.clone()),Self::Arena(i)=>Self::Arena(i.clone())}}}
+    impl<'a,T> Iterator for ReadyIter<'a,T>{type Item=&'a Item<T>;fn next(&mut self)->Option<Self::Item>{match self{Self::Fifo(i)=>i.next(),Self::Arena(i)=>i.next()}}
+        #[inline]
+        fn size_hint(&self)->(usize,Option<usize>){match self{Self::Fifo(i)=>i.size_hint(),Self::Arena(i)=>i.size_hint()}}
+    }
+    impl<T> DoubleEndedIterator for ReadyIter<'_,T>{fn next_back(&mut self)->Option<Self::Item>{match self{Self::Fifo(i)=>i.next_back(),Self::Arena(i)=>i.next_back()}}}
+    impl<T> ExactSizeIterator for ReadyIter<'_,T>{}
+    struct ReadyQueue<T>{fifo:VecDeque<Item<T>>,arena:Option<Box<ElasticArena<T>>>,cap:usize,barrier:bool,activations:u64,blocks:u64,served:u64}
+    impl<T> ReadyQueue<T>{
+        #[inline]
+        fn new()->Self{Self{fifo:VecDeque::new(),arena:None,cap:0,barrier:false,activations:0,blocks:0,served:0}}
+        #[inline]
+        fn len(&self)->usize{self.arena.as_ref().map_or(self.fifo.len(),|a|a.len)}
+        #[inline]
+        fn is_empty(&self)->bool{self.len()==0}
+        #[inline]
+        fn iter(&self)->ReadyIter<'_,T>{match self.arena.as_ref(){Some(a)=>ReadyIter::Arena(a.iter()),None=>ReadyIter::Fifo(self.fifo.iter())}}
+        #[inline]
+        fn get(&self,i:usize)->Option<&Item<T>>{match self.arena.as_ref(){Some(a)=>a.id_at(i).map(|id|&a.node(id).item),None=>self.fifo.get(i)}}
+        #[inline]
+        fn front(&self)->Option<&Item<T>>{self.get(0)}
+        #[inline]
+        fn back(&self)->Option<&Item<T>>{self.len().checked_sub(1).and_then(|i|self.get(i))}
+        #[inline]
+        fn push_front(&mut self,item:Item<T>){assert!(self.arena.is_none());self.fifo.push_front(item)}
+        #[inline]
+        fn push_back(&mut self,item:Item<T>){
+            if self.cap!=0&&ElasticArena::<T>::key(item.meta).is_none()&&!self.barrier{
+                self.barrier=true;self.blocks+=1;
+            }
+            if let Some(a)=self.arena.as_mut(){a.push(item)}else{self.fifo.push_back(item)}
+        }
+        #[inline]
+        fn remove(&mut self,i:usize)->Option<Item<T>>{
+            if self.cap==0{return self.fifo.remove(i)}
+            let p=match self.arena.as_mut(){Some(a)=>a.id_at(i).map(|id|a.remove(id)),None=>self.fifo.remove(i)};
+            self.drained();p
+        }
+        #[inline]
+        fn pop_front(&mut self)->Option<Item<T>>{if self.cap==0{return self.fifo.pop_front()}self.remove(0)}
+        #[inline]
+        fn pop_back(&mut self)->Option<Item<T>>{if self.cap==0{return self.fifo.pop_back()}let i=self.len().checked_sub(1)?;self.remove(i)}
+        #[inline]
+        fn drained(&mut self){if self.is_empty(){self.arena=None;self.barrier=false;}}
+        #[inline]
+        fn maybe_activate(&mut self,pressure:bool,known:usize,flows:usize){
+            if self.cap==0||self.arena.is_some()||self.barrier||!pressure||flows<2||known!=self.fifo.len(){return}
+            // Only verified <=Q items are eligible; a barrier on admission
+            // prevents future scans/migration attempts until actual drain.
+            let mut a=ElasticArena::new(self.cap);
+            for p in std::mem::take(&mut self.fifo){a.push(p);}
+            self.arena=Some(Box::new(a));self.activations+=1;
+        }
+        #[inline]
+        fn service_front(&self)->Option<&Item<T>>{
+            match self.arena.as_ref(){Some(a)=>a.service_id().map(|id|&a.node(id).item),None=>self.fifo.front()}
+        }
+        #[inline]
+        fn service_pop(&mut self)->Option<Item<T>>{
+            if self.cap==0{return self.fifo.pop_front()}
+            let p=match self.arena.as_mut(){Some(a)=>{let fair=a.scheduling&&a.flows.len()>=2;let p=a.serve();if fair&&p.is_some(){self.served+=1;}p},None=>self.fifo.pop_front()};
+            self.drained();p
+        }
+        #[inline]
+        fn consistent(&self)->bool{self.arena.as_ref().map_or(true,|a|self.fifo.is_empty()&&a.consistent())}
+    }
+    impl<'a,T> IntoIterator for &'a ReadyQueue<T>{type Item=&'a Item<T>;type IntoIter=ReadyIter<'a,T>;fn into_iter(self)->Self::IntoIter{self.iter()}}
+    impl<T> std::ops::Index<usize> for ReadyQueue<T>{type Output=Item<T>;fn index(&self,i:usize)->&Self::Output{self.get(i).unwrap()}}
+
     // Same global admission slots, no added lane capacity. One active
     // tuple occurrence in the round-robin ring. FIFO within each tuple;
     // unknown/fragment identity shares one conservative FIFO.
@@ -246,7 +465,7 @@ pub(crate) mod mailbox{
         // Build exact occupancy once, immediately before the first existing
         // admission-pressure decision. Under normal load there are no hash
         // operations. Stay active until the original Elastic queue empties.
-        fn activate<T>(&mut self,udp:&VecDeque<Item<T>>,protected:Option<&VecDeque<Item<T>>>){
+        fn activate<T>(&mut self,udp:&ReadyQueue<T>,protected:Option<&VecDeque<Item<T>>>){
             if self.active{return}
             self.active=true;self.activations+=1;self.activation_scanned+=(udp.len()+protected.map_or(0,VecDeque::len)) as u64;
             if self.counts.capacity()<self.capacity{self.counts.reserve(self.capacity);}
@@ -275,7 +494,7 @@ pub(crate) mod mailbox{
             // original admission still runs unchanged.
             self.invariant_errors+=1;
         }
-        fn additional_victim<T>(&mut self,meta:WorkMeta,udp:&VecDeque<Item<T>>)->Option<usize>{
+        fn additional_victim<T>(&mut self,meta:WorkMeta,udp:&ReadyQueue<T>)->Option<usize>{
             if self.invariant_errors!=0||(!self.fair&&!meta.h3218_small()){return None}
             let incoming=Self::key(meta)?;
             let own=self.counts.get(&incoming).copied().unwrap_or(0);
@@ -287,7 +506,7 @@ pub(crate) mod mailbox{
             }else{self.sparse_refused+=1;}
             best
         }
-        fn bulk_victim<T>(&self,protected:[u8;13],own:usize,udp:&VecDeque<Item<T>>)->Option<usize>{
+        fn bulk_victim<T>(&self,protected:[u8;13],own:usize,udp:&ReadyQueue<T>)->Option<usize>{
             // Even the combined occupancy of all other verified tuples
             // cannot qualify a tail victim. Exact same candidate decision.
             if self.fair&&self.known.saturating_sub(own)<own.saturating_add(2).max(8){return None}
@@ -306,7 +525,7 @@ pub(crate) mod mailbox{
         // Called ONLY after the original non-Elastic rule has authorized
         // one UDP eviction. Admission never changes: we may choose a
         // different UDP flow tail, or fall straight back to pop_back().
-        fn protected_tail_victim<T>(&mut self,udp:&VecDeque<Item<T>>)->Option<usize>{
+        fn protected_tail_victim<T>(&mut self,udp:&ReadyQueue<T>)->Option<usize>{
             if self.invariant_errors!=0{return None}
             let meta=udp.back()?.meta;
             if !self.fair&&!meta.h3218_small(){return None}
@@ -318,8 +537,8 @@ pub(crate) mod mailbox{
             self.protected_tail_max_bypass=self.protected_tail_max_bypass.max(udp.len()-1-best);
             Some(best)
         }
-        fn consistent<T>(&self,udp:&VecDeque<Item<T>>)->bool{self.consistent_with(udp,None)}
-        fn consistent_with<T>(&self,udp:&VecDeque<Item<T>>,protected:Option<&VecDeque<Item<T>>>)->bool{
+        fn consistent<T>(&self,udp:&ReadyQueue<T>)->bool{self.consistent_with(udp,None)}
+        fn consistent_with<T>(&self,udp:&ReadyQueue<T>,protected:Option<&VecDeque<Item<T>>>)->bool{
             if !self.active{return self.known==0&&self.counts.is_empty()&&self.invariant_errors==0}
             let mut observed=HashMap::new();
             for item in udp.iter().chain(protected.into_iter().flat_map(|q|q.iter())){if let Some(k)=Self::key(item.meta){*observed.entry(k).or_insert(0usize)+=1;}}
@@ -341,7 +560,7 @@ pub(crate) mod mailbox{
         fn game(class:WorkClass)->Self{Self{game_class:Some(class),..Self::default()}}
         fn class(&self)->WorkClass{self.game_class.unwrap_or(WorkClass::Middle)}
         fn key(&self,meta:WorkMeta)->Option<[u8;13]>{if meta.class==self.class(){meta.key.filter(|k|k[0]==6)}else{None}}
-        fn activate<T>(&mut self,q:&VecDeque<Item<T>>){
+        fn activate<T>(&mut self,q:&ReadyQueue<T>){
             if self.active||self.invariant_errors!=0{return}
             self.active=true;self.activations+=1;self.scanned+=q.len() as u64;
             for item in q{self.inserted(item.meta);}
@@ -374,14 +593,14 @@ pub(crate) mod mailbox{
             let k=self.key(meta)?;
             Some(self.counts.get(&k).copied().unwrap_or(0)>=MIDDLE_REPRESENTED)
         }
-        fn consistent<T>(&self,q:&VecDeque<Item<T>>)->bool{
+        fn consistent<T>(&self,q:&ReadyQueue<T>)->bool{
             if !self.active{return self.counts.is_empty()&&self.known==0&&self.invariant_errors==0}
             let mut observed=HashMap::new();
             for p in q{if let Some(k)=self.key(p.meta){*observed.entry(k).or_insert(0usize)+=1;}}
             observed==self.counts&&self.known==observed.values().sum::<usize>()&&self.invariant_errors==0
         }
     }
-    fn log_h3276_game_tcp_stop<T>(m:&MiddleAdmission,q:&VecDeque<Item<T>>){
+    fn log_h3276_game_tcp_stop<T>(m:&MiddleAdmission,q:&ReadyQueue<T>){
         eprintln!("H3276_GAME_TCP_ADMISSION_STOP class={:?} activations={} scanned={} early={} low_occupancy_admitted={} active={} known={} peak_known={} peak_flows={} invariant_errors={} consistent={}",m.class(),m.activations,m.scanned,m.early,m.low_occupancy_admitted,m.active,m.known,m.peak_known,m.peak_flows,m.invariant_errors,m.consistent(q));
     }
     #[derive(Default)]
@@ -421,7 +640,7 @@ pub(crate) mod mailbox{
         fn key(meta:WorkMeta)->Option<[u8;13]>{
             if meta.class!=WorkClass::Elastic{return None}meta.h3218_order().filter(|k|k[0]==17)
         }
-        fn offer<T>(&mut self,meta:WorkMeta,queue:&VecDeque<Item<T>>)->Option<usize>{
+        fn offer<T>(&mut self,meta:WorkMeta,queue:&ReadyQueue<T>)->Option<usize>{
             if !self.active&&self.keys.iter().all(Option::is_none){return None}
             let Some(key)=Self::key(meta)else{return None};
             let mut idx=self.keys.iter().position(|p|p.is_some_and(|p|p.key==key));
@@ -511,7 +730,7 @@ pub(crate) mod mailbox{
             debug_assert!(self.ready.len()<self.cap);
             self.ready.push_back(item);self.admitted+=1;self.peak=self.peak.max(self.ready.len());
         }
-        fn demote_key(&mut self,key:[u8;13],ordinary:&mut VecDeque<Item<T>>){
+        fn demote_key(&mut self,key:[u8;13],ordinary:&mut ReadyQueue<T>){
             // Move from the tail to ordinary FRONT so the original per-flow
             // FIFO is intact; no later same-key ordinary packet may exist.
             let n=self.ready.len();
@@ -521,13 +740,13 @@ pub(crate) mod mailbox{
                 else{self.ready.push_front(item);}
             }
         }
-        fn demote_all(&mut self,ordinary:&mut VecDeque<Item<T>>){
+        fn demote_all(&mut self,ordinary:&mut ReadyQueue<T>){
             while let Some(item)=self.ready.pop_back(){ordinary.push_front(item);self.demoted+=1;}
             self.next_service=0;
         }
     }
     struct State<T>{
-        ready:[VecDeque<Item<T>>;3],middle_fair:Option<MiddleFair<T>>,count:usize,live:bool,turn:ServiceTurn,
+        ready:[ReadyQueue<T>;3],middle_fair:Option<MiddleFair<T>>,count:usize,live:bool,turn:ServiceTurn,
         peak:usize,admitted:[u64;3],served:[u64;3],refused:[u64;3],evicted:u64,prefix_calls:u64,prefix_items:u64,
         elastic_extra_peak:usize,elastic_extra_offers:u64,
         priority_next:[u64;3],priority_scans:u64,priority_pops:[u64;3],priority_bypass_max:usize,
@@ -545,6 +764,7 @@ pub(crate) mod mailbox{
                     if d.should_service(self.ready[2].is_empty(),self.turn.work()[2]){return d.ready.front()}
                 }
             }
+            if class==WorkClass::Elastic{return self.ready[2].service_front()}
             self.ready[class as usize].front()
         }
         fn push(&mut self,item:Item<T>,isolated:bool){
@@ -574,7 +794,7 @@ pub(crate) mod mailbox{
                     if d.should_service(empty,work){return d.pop(empty,work)}
                 }
             }
-            let p=self.ready[class as usize].pop_front()?;
+            let p=if class==WorkClass::Elastic{self.ready[2].service_pop()?}else{self.ready[class as usize].pop_front()?};
             if class==WorkClass::Elastic{self.removed_ordinary_elastic(p.meta);}
             Some(p)
         }
@@ -758,6 +978,11 @@ pub(crate) mod mailbox{
             if let Some(sparse)=s.sparse.as_mut(){sparse.inserted(meta);}
             if first_elastic{self.elastic_ready.store(true,Ordering::Relaxed);}
             s.count+=1;s.peak=s.peak.max(s.count);s.admitted[i]+=1;
+            if i==2&&s.ready[2].cap!=0{
+                let pressure=s.count.saturating_sub(s.elastic_len().min(self.elastic_extra))>=limit;
+                let (known,flows)=s.sparse.as_ref().filter(|sp|sp.active&&sp.invariant_errors==0).map_or((0,0),|sp|(sp.known,sp.counts.len()));
+                s.ready[2].maybe_activate(pressure,known,flows);
+            }
             if let Some(p)=s.bulk_pressure.as_mut(){p.event(meta,0);}if self.bulk_pressure{self.observe_bulk_pressure(&mut s);}
             if protected{s.elastic_extra_offers+=1;}
             if self.elastic_extra!=0{s.elastic_extra_peak=s.elastic_extra_peak.max(s.elastic_len().min(self.elastic_extra));}
@@ -916,7 +1141,7 @@ pub(crate) mod mailbox{
         assert!(elastic_extra<=128);
         let use_hint=std::env::var_os("WBD_H3179_MAILBOX_BATCH").as_deref()==Some(std::ffi::OsStr::new("1"))||std::env::var_os("WBD_H3179_ALL_MIDDLE").as_deref()==Some(std::ffi::OsStr::new("1"));
         let s=Arc::new(Shared{capacity:cap,elastic_extra,meta,bulk_input_ip,senders:AtomicUsize::new(1),wake:Condvar::new(),elastic_ready:AtomicBool::new(false),count_hint:use_hint.then(||AtomicUsize::new(0)),priority,sparse_enabled,echo_enabled,bulk_pressure,flow_fair_admission,
-            state:Mutex::new(State{ready:std::array::from_fn(|_|VecDeque::new()),middle_fair:fair.then(MiddleFair::new),count:0,live:true,turn:ServiceTurn::default(),peak:0,admitted:[0;3],served:[0;3],refused:[0;3],evicted:0,prefix_calls:0,prefix_items:0,elastic_extra_peak:0,elastic_extra_offers:0,priority_next:[0;3],priority_scans:0,priority_pops:[0;3],priority_bypass_max:0,sparse:(sparse_enabled||flow_fair_admission).then(||{let mut s=SparseAdmission::new(cap+elastic_extra);s.fair=flow_fair_admission;s}),echo:echo_enabled.then(EchoReady::default),middle_admission:middle_admission.then(||if game_tcp_admission{MiddleAdmission::game(WorkClass::Middle)}else{MiddleAdmission::default()}),local_admission:game_tcp_admission.then(||MiddleAdmission::game(WorkClass::Local)),bulk_pressure:bulk_pressure.then(BulkPressure::default),isolation:isolation.then(||SparseIsolation::new(cap,elastic_extra)),cold_replaced:false})});
+            state:Mutex::new(State{ready:std::array::from_fn(|_|ReadyQueue::new()),middle_fair:fair.then(MiddleFair::new),count:0,live:true,turn:ServiceTurn::default(),peak:0,admitted:[0;3],served:[0;3],refused:[0;3],evicted:0,prefix_calls:0,prefix_items:0,elastic_extra_peak:0,elastic_extra_offers:0,priority_next:[0;3],priority_scans:0,priority_pops:[0;3],priority_bypass_max:0,sparse:(sparse_enabled||flow_fair_admission).then(||{let mut s=SparseAdmission::new(cap+elastic_extra);s.fair=flow_fair_admission;s}),echo:echo_enabled.then(EchoReady::default),middle_admission:middle_admission.then(||if game_tcp_admission{MiddleAdmission::game(WorkClass::Middle)}else{MiddleAdmission::default()}),local_admission:game_tcp_admission.then(||MiddleAdmission::game(WorkClass::Local)),bulk_pressure:bulk_pressure.then(BulkPressure::default),isolation:isolation.then(||SparseIsolation::new(cap,elastic_extra)),cold_replaced:false})});
         (WorkTx::Work(s.clone()),WorkRx::Work(s))
     }
     impl<T> Clone for WorkTx<T>{
@@ -961,6 +1186,14 @@ pub(crate) mod mailbox{
             if s.priority||q.middle_fair.is_some(){return Ok(None)}
             let pair=channel_with_isolation_input(s.capacity,s.meta,false,s.elastic_extra,false,s.sparse_enabled,s.echo_enabled,q.middle_admission.is_some(),q.local_admission.is_some(),false,false,Some(source_ip),true);
             q.live=false;q.cold_replaced=true;Ok(Some(pair))
+        }
+        pub(crate) fn h3297_enable_service_cold(&self,rx:&WorkRx<T>)->Result<bool,()>{
+            let (Self::Work(s),WorkRx::Work(r))=(self,rx)else{return Ok(false)};
+            if !s.flow_fair_admission{return Ok(false)}
+            if !Arc::ptr_eq(s,r)||Arc::strong_count(s)!=2||s.senders.load(Ordering::Acquire)!=1{return Err(())}
+            let mut q=s.state.lock().unwrap();
+            if !q.live||q.count!=0||q.peak!=0||q.admitted!=[0;3]||q.refused!=[0;3]||q.ready.iter().any(|v|!v.is_empty()){return Err(())}
+            q.ready[2].cap=s.capacity+s.elastic_extra;Ok(true)
         }
         pub(crate) fn bulk_pressure_discard_cold(&self,rx:&WorkRx<T>){
             if let (Self::Work(s),WorkRx::Work(r))=(self,rx){
@@ -1075,6 +1308,7 @@ pub(crate) mod mailbox{
     impl<T> Drop for WorkRx<T>{
         fn drop(&mut self){if let Self::Work(s)=self{
             let mut q=s.state.lock().unwrap();q.live=false;if q.cold_replaced{return}
+            if q.ready[2].cap!=0{let r=&q.ready[2];eprintln!("H3297_FAIR_ELASTIC_SERVICE_STOP activations={} barriers={} served={} pending={} consistent={}",r.activations,r.blocks,r.served,r.len(),r.consistent()&&q.count==q.ready.iter().map(|x|x.len()).sum::<usize>()&&q.admitted.iter().sum::<u64>()==q.served.iter().sum::<u64>()+q.evicted+q.count as u64);}
             if let Some(p)=q.bulk_pressure.as_ref(){eprintln!("H3288_BULK_PRESSURE_STOP activations={} qualified_windows={} sparse_offered={} sparse_served={} sparse_refused={} sparse_evicted={} unknown_candidates={}",p.activations,p.qualified_windows,p.totals[0],p.totals[1],p.totals[2],p.totals[3],p.unknown_candidates);}
             if let Some(d)=q.isolation.as_ref(){
                 let consistent=q.count==q.ready.iter().map(|x|x.len()).sum::<usize>()+d.ready.len()
@@ -1478,6 +1712,58 @@ pub(crate) mod mailbox{
             assert_eq!(q.admitted.iter().sum::<u64>(),q.served.iter().sum::<u64>()+q.evicted);
             assert_eq!(d.admitted+d.migrated,d.served+d.demoted);
             assert_eq!(d.invariant_errors,0);
+        }
+
+        #[test]
+        fn h3297_arena_drr_global_tail_and_unknown_epoch(){
+            fn item(flow:u8,seq:u8,n:usize)->Item<Vec<u8>>{
+                let packet=h3221_packet(flow,seq,n);let meta=WorkMeta::h3218_source(&packet);Item{meta,packet}
+            }
+            let mut q=ReadyQueue::new();q.cap=64;
+            for n in 0..24{q.push_back(item(1,n,1200));}
+            q.maybe_activate(true,24,1);assert!(q.arena.is_none());
+            for n in 0..24{q.push_back(item(2,n,64));}
+            q.maybe_activate(false,48,2);assert!(q.arena.is_none());
+            q.maybe_activate(true,48,2);assert!(q.consistent());assert_eq!(q.activations,1);
+            assert_eq!(q.service_front().unwrap().packet[20],1);
+            assert_eq!(q.service_front().unwrap().packet[20],1);
+            let mut work=[0usize;3];let mut next=[0u8;3];
+            for _ in 0..16{let p=q.service_pop().unwrap();let k=p.packet[20] as usize;
+                assert_eq!(p.packet[28],next[k]);next[k]+=1;work[k]+=p.meta.cost;assert!(q.consistent());}
+            assert!(work[1].abs_diff(work[2])<=FAIR_QUANTUM*2);
+            // The original admission-order tail and indexed tail victim are
+            // still independent of the DRR selection cursor.
+            assert_eq!(q.back().unwrap().packet[28],23);
+            let victim=q.remove(q.len()-2).unwrap();assert_eq!((victim.packet[20],victim.packet[28]),(2,22));assert!(q.consistent());
+            let mut unknown=item(3,0,64);unknown.meta=WorkMeta::packet(WorkClass::Elastic,64,None);
+            q.push_back(unknown);assert_eq!(q.blocks,1);
+            let order=q.iter().map(|p|(p.packet[20],p.packet[28])).collect::<Vec<_>>();
+            let mut observed=Vec::new();while let Some(p)=q.service_pop(){observed.push((p.packet[20],p.packet[28]));assert!(q.consistent());}
+            assert_eq!(observed,order);assert!(q.arena.is_none());assert!(!q.barrier);
+            q.push_back(item(4,0,64));assert_eq!(q.service_pop().unwrap().packet[20],4);
+        }
+        #[test]
+        fn h3297_actual_workmailbox_pressure_peek_atomic_and_accounting(){
+            fn ip(p:&Vec<u8>)->Option<&[u8]>{Some(p.as_slice())}
+            let (t0,r0)=channel(64,|p:&Vec<u8>|WorkMeta::source(p));
+            let (t,r)=t0.h3296_fair_admission_cold(&r0,ip).unwrap().unwrap();
+            assert!(t.h3297_enable_service_cold(&r).unwrap());
+            for n in 0..40{t.try_send(h3221_packet(1,n,1200)).unwrap();}
+            for n in 0..16{t.try_send(h3221_packet(2,n,64)).unwrap();}
+            t.try_send(h3221_packet(3,0,64)).unwrap();
+            let WorkRx::Work(shared)=&r else{panic!("mailbox")};
+            {let st=shared.state.lock().unwrap();assert_eq!(st.ready[2].activations,1);assert!(st.ready[2].consistent());}
+            let mut head=None;
+            assert!(r.try_recv_if(|p|{head=Some((p[20],p[28]));false}).is_none());
+            let mut out=Vec::<((),Vec<u8>)>::new();
+            assert_eq!(r.try_recv_mapped_prefix(8,|_|None,&mut out),0);
+            let p=r.try_recv().unwrap();assert_eq!(Some((p[20],p[28])),head);
+            let mut seen=Vec::new();for _ in 0..8{seen.push(r.try_recv().unwrap()[20]);}
+            assert!(seen.contains(&2)&&seen.contains(&3));
+            {let st=shared.state.lock().unwrap();assert!(st.ready[2].consistent());assert!(st.sparse.as_ref().unwrap().consistent(&st.ready[2]));
+                assert_eq!(st.admitted.iter().sum::<u64>(),st.served.iter().sum::<u64>()+st.evicted+st.count as u64);}
+            while r.try_recv().is_ok(){}
+            let st=shared.state.lock().unwrap();assert_eq!(st.count,0);assert!(st.ready[2].arena.is_none());assert!(st.sparse.as_ref().unwrap().consistent(&st.ready[2]));
         }
         #[test]
         fn h3296_fair_admission_all_sizes_pressure_only_fifo(){

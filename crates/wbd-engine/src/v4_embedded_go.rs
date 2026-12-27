@@ -5004,6 +5004,13 @@ impl SharedTunSession{
                     eprintln!("H3296_FAIR_ADMISSION_START carrier={} role={} generation={}",qos_carrier,if server{"server"}else{"client"},self.generation);
                 }
             }
+            if cfg!(target_os="linux")&&server&&carrier=="normal"&&!self.qos_small&&self.sender.h3296_fair_admission_enabled()&&
+                std::env::var_os("WBD_H3297_FAIR_ELASTIC_SERVICE").as_deref()==Some(std::ffi::OsStr::new("1")){
+                let rx=self.receiver.as_ref().ok_or(BAD_STAGE)?;
+                if self.sender.h3297_enable_service_cold(rx).map_err(|_|BAD_STAGE)?{
+                    eprintln!("H3297_FAIR_ELASTIC_SERVICE_START carrier=normal role=server generation={}",self.generation);
+                }
+            }
             let wake=NativeTcpWake::new().map_err(|_|INVALID)?;
             let mut owner=NativeTcpOwner::new(server,mtu,mtu,Arc::clone(&wake)).map_err(|_|INVALID)?;
             if carrier=="normal"{owner.enable_normal_shards_if_configured().map_err(|_|INVALID)?;}
