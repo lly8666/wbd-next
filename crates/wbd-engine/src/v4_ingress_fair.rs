@@ -401,6 +401,8 @@ pub(crate) mod mailbox{
         #[inline]
         fn pop_back(&mut self)->Option<Item<T>>{if self.cap==0{return self.fifo.pop_back()}let i=self.len().checked_sub(1)?;self.remove(i)}
         #[inline]
+        fn clear(&mut self){self.fifo.clear();self.arena=None;self.barrier=false;}
+        #[inline]
         fn drained(&mut self){if self.is_empty(){self.arena=None;self.barrier=false;}}
         #[inline]
         fn maybe_activate(&mut self,pressure:bool,known:usize,flows:usize){
