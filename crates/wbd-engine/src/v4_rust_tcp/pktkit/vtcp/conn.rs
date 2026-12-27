@@ -6918,6 +6918,20 @@ mod tests {
         }
     }
 
+    // Feed actual contiguous retained data, then consume it, without
+    // allocating a full multi-MiB fixture or forging ConnStats counters.
+    fn h3300_test_receive_and_drain(c:&mut Conn,mut n:usize){
+        let data=[0x5au8;16*1024];
+        while n!=0{
+            let rb=c.recv_buf.as_mut().unwrap();
+            let len=n.min(data.len()).min(rb.window() as usize);
+            assert!(len>0);
+            assert_eq!(rb.insert(rb.nxt(),&data[..len]),len);
+            rb.consume(len);
+            n-=len;
+        }
+    }
+
     #[test]
     fn h3300_pressure_future_edge_only_and_short_flow_excluded() {
         let (_,mut c)=established(31000);
@@ -6927,14 +6941,17 @@ mod tests {
         let epoch=c.h3300_rx_feedback_rtt().max(Duration::from_millis(100));
         c.h3300_rx_pressure_sample(now,true);
         for i in 1..=5{
-            c.stats.bytes_received+=2*1024*1024;
+            h3300_test_receive_and_drain(&mut c,2*1024*1024);
             assert!(!c.h3300_rx_pressure_sample(now+epoch*i,true),"no premature cap");
         }
-        c.stats.bytes_received+=2*1024*1024;
+        h3300_test_receive_and_drain(&mut c,2*1024*1024);
         // Sticky pressure within the sixth epoch survives a lower final poll.
         assert!(!c.h3300_rx_pressure_sample(now+epoch*5+epoch/2,true));
         assert!(c.h3300_rx_pressure_sample(now+epoch*6,false));
         let original=c.h3300_rx_cap.take();
+        // Send the real current window advertisement before verifying
+        // that a subsequent tiny policy ceiling cannot revoke its edge.
+        c.queue_ack();
         let before=c.rcv_wnd_bytes();
         c.h3300_rx_cap=Some(1);
         assert_eq!(c.rcv_wnd_bytes(),before,"old advertised edge remains granted");
@@ -6952,14 +6969,15 @@ mod tests {
         c.cfg.recv_buf_max=64*1024*1024;
         let now=Instant::now();
         let epoch=c.h3300_rx_feedback_rtt().max(Duration::from_millis(100));
-        c.stats.bytes_received=1024*1024;
+        h3300_test_receive_and_drain(&mut c,1024*1024);
         c.h3300_rx_pressure_sample(now,true);
         let old=16*1024*1024;
         c.h3300_rx_cap=Some(old);
         c.h3300_rx_mature.epochs=6;
         c.h3300_rx_mature.primary=16*1024*1024;
         c.h3300_rx_mature.peak=old;
-        c.stats.bytes_received+=u64::from(c.mss)*64;
+        let incoming=usize::from(c.mss)*64;
+        h3300_test_receive_and_drain(&mut c,incoming);
         c.h3300_rx_pressure_sample(now+epoch/2,true);
         assert_eq!(c.h3300_rx_cap,Some(old));
         c.h3300_rx_pressure_sample(now+epoch,false);
@@ -6975,12 +6993,13 @@ mod tests {
         let epoch=c.h3300_rx_feedback_rtt().max(Duration::from_millis(100));
         c.h3300_rx_pressure_sample(now,false);
         let seq=c.recv_buf.as_ref().unwrap().nxt();
+        let initial=c.recv_buf.as_ref().unwrap().retained_progress();
         // Out-of-order retention returns zero in-order bytes, but is
         // real receive service and contributes to the pressure BDP.
         assert_eq!(c.recv_buf.as_mut().unwrap().insert(seq.wrapping_add(100),&vec![7;4096]),0);
         assert_eq!(c.stats.bytes_received,0);
         let retained=c.recv_buf.as_ref().unwrap().retained_progress();
-        assert_eq!(retained,4096);
+        assert_eq!(retained,initial+4096);
         c.h3300_rx_pressure_sample(now+epoch,false);
         assert_eq!(c.h3300_rx_mature.primary,4096);
         // A duplicate must not grow the estimate.
@@ -6990,7 +7009,7 @@ mod tests {
         // Filling the head releases the OFO range; only the missing 100
         // bytes are new. Already retained 4096 cannot be counted twice.
         assert_eq!(c.recv_buf.as_mut().unwrap().insert(seq,&vec![8;100]),100);
-        assert_eq!(c.recv_buf.as_ref().unwrap().retained_progress(),4196);
+        assert_eq!(c.recv_buf.as_ref().unwrap().retained_progress(),initial+4196);
         c.h3300_rx_pressure_sample(now+epoch*3,false);
         assert_eq!(c.h3300_rx_mature.primary,4196);
     }
@@ -7133,7 +7152,7 @@ mod tests {
         let now=Instant::now();
         let epoch=c.h3300_rx_feedback_rtt().max(Duration::from_millis(100));
         c.h3300_rx_pressure_sample(now,true);
-        c.stats.bytes_received=256*1024;
+        h3300_test_receive_and_drain(&mut c,256*1024);
         c.stats.bytes_retrans=300;
         c.stats.bytes_sent=300;
         for i in 1..=6{
