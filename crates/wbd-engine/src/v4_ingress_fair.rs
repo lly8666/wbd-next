@@ -288,6 +288,9 @@ pub(crate) mod mailbox{
             best
         }
         fn bulk_victim<T>(&self,protected:[u8;13],own:usize,udp:&VecDeque<Item<T>>)->Option<usize>{
+            // Even the combined occupancy of all other verified tuples
+            // cannot qualify a tail victim. Exact same candidate decision.
+            if self.fair&&self.known.saturating_sub(own)<own.saturating_add(2).max(8){return None}
             let mut best=None;let mut best_count=0;
             // Newest-to-oldest. The first visited member of a selected flow
             // is its LAST live item (even with VecDeque wraparound), so only
@@ -1492,6 +1495,7 @@ pub(crate) mod mailbox{
                 assert_eq!(r.queued_work(),56);
                 let mut fragment=h3221_packet(92,92,size);fragment[6]=0x20;
                 assert!(t.try_send(fragment).is_err());
+                // Dominant reoffer also exercises the exact no-victim bound.
                 assert!(t.try_send(h3221_packet(1,100,64)).is_err());
                 let mut got=Vec::new();while let Ok(p)=r.try_recv(){got.push((p[20],p[28]));}
                 let expected=(0..39).map(|n|(1,n)).chain((0..15).map(|n|(2,n))).chain([(90,90),(91,91)]).collect::<Vec<_>>();
