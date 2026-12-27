@@ -196,6 +196,18 @@ impl GameTx {
         limit.min(self.free.len()).min(self.limits.logical_bytes.saturating_sub(self.used)/max_bytes)
             .min(lanes)
     }
+    // H3299 optional source cannot evict any previously scheduled copy, even
+    // in Game4 stagger. Recheck immediately before offering the shadow.
+    #[cfg(any(target_os="linux",target_os="android"))]
+    pub(crate) fn shadow_source_credit(&self,limit:usize,max_bytes:usize,max_wire:usize)->usize{
+        if self.stopped||max_bytes==0||max_wire==0{return 0}
+        let lanes=self.lanes.iter().filter(|l|l.active).map(|l|{
+            if l.info.mss<max_wire{return 0}
+            self.limits.lane_slots.saturating_sub(l.q.len())
+                .min(self.limits.lane_bytes.saturating_sub(l.bytes)/max_wire)
+        }).min().unwrap_or(0);
+        limit.min(self.free.len()).min(self.limits.logical_bytes.saturating_sub(self.used)/max_bytes).min(lanes)
+    }
     pub fn in_use(&self)->(usize,usize){
         (self.limits.jobs-self.free.len(),self.used)
     }

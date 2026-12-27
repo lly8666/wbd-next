@@ -9074,15 +9074,16 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
         }
         // Preserve the exact old scheduler's 32-source domains. In a
         // wide turn the second already-ready prefix is scheduled separately.
-        if pending.len()<=32{
-            // Exact previous scheduling path for the old batch.
-            if crate::v4_ingress_fair::schedule_ready(pending,e.qos_small,|p|{
+        let original_count=pending.len()-usize::from(pending.last().is_some_and(|p|p.4==SourceKind::Extra));
+        if original_count<=32{
+            // Exact previous scheduling path for the original batch; shadow cannot reorder ahead.
+            if crate::v4_ingress_fair::schedule_ready(&mut pending[..original_count],e.qos_small,|p|{
                 let n=p.1;crate::v4_ingress_fair::QosReady::from_ip(&p.0.writable()[14..14+n])
             }){e.qos_ready_turns+=1;}
         }else{
             // An explicit wide turn or the still-owned suffix of a prior
             // wide staging turn. If fallback, leave the suffix untouched.
-            let count=if carrier_slots>32{pending.len()}else{32};
+            let count=if carrier_slots>32{original_count}else{32};
             for chunk in pending[..count].chunks_mut(32){
                 if crate::v4_ingress_fair::schedule_ready(chunk,e.qos_small,|p|{
                     let n=p.1;crate::v4_ingress_fair::QosReady::from_ip(&p.0.writable()[14..14+n])
@@ -11991,7 +11992,11 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                 };
                 #[cfg(not(feature="fec2_product_record"))]
                 let (wait_ns,initial_due)=(10_000_000,false);
-                if let Some(extra)=shadow_loan.take(){source_turn.charge(WorkMeta::packet(WorkClass::Middle,extra.1,None));tx_pending.push(extra);}
+                if let Some(extra)=shadow_loan.take(){
+                    // Direct staging may have consumed the reserved seat or produced a jumbo. Original traffic wins.
+                    if tx_pending.len()<=source_stage_slots&&jumbo_queue.is_empty()&&active_jumbo.is_none(){source_turn.charge(WorkMeta::packet(WorkClass::Middle,extra.1,None));tx_pending.push(extra);}
+                    else{copies.note_extra_copied(extra.1,false,Instant::now());}
+                }
                 let wait_ns=if copies.enabled(){let now=Instant::now();copies.next_wake(now).map_or(wait_ns,|d|wait_ns.min(d.saturating_duration_since(now).as_nanos().min(u128::from(u64::MAX)) as u64))}else{wait_ns};
                 let tun_ready=if split_ingress {
                     !tx_pending.is_empty()||!jumbo_queue.is_empty()

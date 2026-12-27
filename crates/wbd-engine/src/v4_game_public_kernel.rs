@@ -1244,7 +1244,7 @@ impl GameKernelOwner{
                         2*GAME4_FEC_SHARED_TUN_MAX_SOURCES_PER_TURN
                     };
                     let max_sources=game.game_fec_source_cap(max_sources);
-                    let extra_shadow=if copies.enabled()&&copies.pending()!=0&&max_sources>=2{copies.take_due(Instant::now())}else{None};
+                    let extra_shadow=if copies.enabled()&&copies.pending()!=0&&pending_ip_fragments.is_empty()&&max_sources>=2&&game.linux_delayed_retrans_source_credit(max_sources)>=2{copies.take_due(Instant::now())}else{None};
                     let max_sources=max_sources-usize::from(extra_shadow.is_some());
                     macro_rules! stage_generated{()=>{{
                         let frame=tcp_out.pop_front().expect("selected TCP source");
@@ -1360,6 +1360,8 @@ impl GameKernelOwner{
                         };
                         let at=Instant::now();
                         let due=MonoNs(at.duration_since(start).as_nanos().min(u128::from(u64::MAX)) as u64);
+                        // Recheck after all original offers. Extra must never trigger existing Game4 oldest-copy eviction.
+                        if frame.kind==SourceKind::Extra&&(!pending_ip_fragments.is_empty()||game.linux_delayed_retrans_source_credit(2)<2){copies.note_extra_copied(frame.len(),false,at);continue;}
                         let offered=game.offer(&frame,due);
                         if let Some(a)=a4_seat.as_mut(){a.offer(&frame,offered.as_ref().ok().copied());}
                         match offered{Ok(id)=>{

@@ -746,6 +746,17 @@ impl GameAdapter{
         if self.tx.staggered(){return actual}
         self.tx.fresh_source_credit(self.arena.source_credit(actual),max_bytes,max_wire)
     }
+    // Linux H3299 only: no change to the original source scheduler/admission.
+    // RAW cannot promise descriptor completion; certify the free FEC/source pools
+    // and the current logical/all-active-lane queues before an extra offer.
+    #[cfg(any(target_os="linux",target_os="android"))]
+    pub(crate) fn linux_delayed_retrans_source_credit(&mut self,baseline:usize)->usize{
+        #[cfg(feature="fec2_product_record")]
+        let baseline=self.fec.as_mut().map_or(baseline,|fec|fec.available_source_credit(baseline));
+        let actual=self.arena.source_credit(baseline);
+        let max_bytes=self.inner_mtu.saturating_add(16);
+        self.tx.shadow_source_credit(actual,max_bytes,max_bytes.saturating_add(31))
+    }
     pub(crate) fn has_game_fec(&self)->bool{
         #[cfg(feature="fec2_product_record")]
         {self.fec.is_some()}
