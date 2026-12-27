@@ -96,11 +96,13 @@ pub(crate) struct ClientOwner{
     probe_next:Option<Instant>,probe_port:Option<u16>,parity:bool,align_plain_syn:bool,
     private_peer:PrivatePeerTcp,
     uplink_relay_credit:Option<usize>,
+    // Cold per-owner selection; inspected only while opening a new flow.
+    h3303_retry_marks:bool,
     uplink_observe:Option<UplinkOwnerObserve>,
 }
 impl ClientOwner{
     pub(crate) fn new(local_mtu:u16,middle_mtu:u16)->Self{
-        Self{local_mtu,middle_mtu,next_id:1,uplink_relay_credit:None,
+        Self{local_mtu,middle_mtu,next_id:1,uplink_relay_credit:None,h3303_retry_marks:false,
             uplink_observe:(std::env::var_os("WBD_H3230_UPLINK_OBSERVE").as_deref()==Some(std::ffi::OsStr::new("1"))).then(||UplinkOwnerObserve::new(Instant::now())),align_plain_syn:false,private_peer:PrivatePeerTcp::default(),keys:HashMap::new(),flows:HashMap::new(),
             deadlines:BTreeSet::new(),parse_scratch:Segment::default(),
             local_in:Default::default(),local_out:Default::default(),middle_in:Default::default(),middle_out:Default::default(),
@@ -116,6 +118,13 @@ impl ClientOwner{
     }
     #[cfg(target_os="windows")]
     pub(crate) fn align_plain_local_syn(&mut self,enable:bool){self.align_plain_syn=enable;}
+    #[cfg(target_os="windows")]
+    pub(crate) fn h3303_enable_retry_marks(&mut self){
+        debug_assert!(self.flows.is_empty(),"H3303 selection must precede flow creation");
+        self.h3303_retry_marks=true;
+    }
+    #[cfg(all(test,target_os="windows"))]
+    pub(crate) fn h3303_retry_marks_selected(&self)->bool{self.h3303_retry_marks}
     fn insert(&mut self,tuple:Tuple,mut flow:ClientFlow)->io::Result<()>{
         let id=self.next_id;self.next_id+=1;
         if self.uplink_observe.is_some(){flow.enable_uplink_observe();}
@@ -181,7 +190,7 @@ impl ClientOwner{
             let f=&mut self.flows.get_mut(&id).unwrap().flow;
             out=f.on_local_limited(&p,&mut self.uplink_relay_credit)?;self.refresh(id)?;
         }else if p.initial_syn(){
-            let (f,o)=ClientFlow::open_with_local_mss_alignment(&p,self.local_mtu,self.middle_mtu,self.align_plain_syn)?;
+            let (f,o)=ClientFlow::open_with_owner_retry_marks(&p,self.local_mtu,self.middle_mtu,self.align_plain_syn,self.h3303_retry_marks)?;
             self.insert(p.tuple,f)?;out=o;
         }else if !p.segment.has_flag(flags::RST){
             if self.parity&&self.probe_next.is_some(){crate::v4_rust_tcp::probe_record!("WBD_M0_TCP_RESET_NO_FLOW leg=local tuple={:?} flags={} seq={} ack={}",v0=p.tuple,v1=p.segment.flags,v2=p.segment.seq,v3=p.segment.ack);}

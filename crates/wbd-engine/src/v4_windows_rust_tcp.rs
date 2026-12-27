@@ -457,6 +457,9 @@ impl NormalTcp{
     }
     pub(crate) fn h3303_start(&mut self,enabled:bool,now:u64,carrier:Option<&'static str>){
         let carrier=carrier.unwrap_or(self.carrier);
+        // Both explicit observe-only and the selected controller need exact
+        // Middle DATA retry provenance. Excluded owners never enter here.
+        self.owner.h3303_enable_retry_marks();
         self.adaptive=Some(WinAdaptive::new(enabled,now,carrier));
         eprintln!("H3303_WIN_UPLINK_START carrier={} role=client generation={} enabled={}",carrier,self.generation,u8::from(enabled));
     }
@@ -1018,7 +1021,9 @@ mod tests{
         assert_eq!(a.sample.wire_bytes,175);
         assert_eq!((h3303_fec_strength(None),h3303_fec_strength(Some(0)),h3303_fec_strength(Some(6))),(0,2,20));
         let (mut owner,_)=NormalTcp::new(1389,1).unwrap();
+        assert!(!owner.owner.h3303_retry_marks_selected());
         owner.h3303_start(false,0,None);
+        assert!(owner.owner.h3303_retry_marks_selected());
         assert_eq!(owner.adaptive.as_ref().unwrap().sample.game_redundant_lanes,0);
         owner.finish_pressure_turn(false,true);
         owner.finish_pressure_turn(true,false);

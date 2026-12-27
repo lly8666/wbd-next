@@ -20,6 +20,20 @@ fn h3299_middle_marker_cold_explicit_only(){
     for v in [Some(OsStr::new("0")),Some(OsStr::new("1"))]{assert!(h3299_marker_choice(true,true,v));assert!(!h3299_marker_choice(false,true,v));assert!(!h3299_marker_choice(true,false,v));}
 }
 
+// Only a cold Windows client owner that actually started H3303 requests
+// extra DATA retry provenance. Neither a platform default nor a process
+// environment value alone selects marking for an excluded owner.
+fn h3303_marker_choice(windows:bool,middle:bool,owner_observing:bool)->bool{
+    windows&&middle&&owner_observing
+}
+#[test]
+fn h3303_retry_mark_choice_requires_windows_middle_and_selected_owner(){
+    assert!(h3303_marker_choice(true,true,true));
+    assert!(!h3303_marker_choice(true,true,false)); // excluded owner
+    assert!(!h3303_marker_choice(true,false,true)); // Local leg
+    assert!(!h3303_marker_choice(false,true,true)); // non-Windows
+}
+
 struct Endpoint {
     tuple: Tuple,
     mtu: u16,
@@ -30,9 +44,9 @@ struct Endpoint {
 }
 impl Endpoint {
     fn new(tuple: Tuple, mtu: u16, cc: CongestionKind, middle: bool) -> io::Result<Self> {
-        Self::with_syn_mss(tuple,mtu,cc,middle,None)
+        Self::with_syn_mss(tuple,mtu,cc,middle,None,false)
     }
-    fn with_syn_mss(tuple:Tuple,mtu:u16,cc:CongestionKind,middle:bool,syn_advertised_mss:Option<u16>)->io::Result<Self>{
+    fn with_syn_mss(tuple:Tuple,mtu:u16,cc:CongestionKind,middle:bool,syn_advertised_mss:Option<u16>,owner_uplink_marks:bool)->io::Result<Self>{
         // IPv4/TCP options are subtracted from the MSS by pktkit itself.
         let mss = mtu.checked_sub(40).filter(|&v| v >= 64)
             .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "inner TCP MTU"))?;
@@ -58,7 +72,7 @@ impl Endpoint {
         // The aggregate Windows uplink controller needs the same exact DATA retry
         // provenance, independently of the delayed-copy experiment. No H3299 log
         // or extra transmission is enabled by this mark-only observation.
-        let uplink_retry_marks=cfg!(target_os="windows")&&middle&&crate::v4_uplink_wire_budget::h3303_mode().is_some();
+        let uplink_retry_marks=h3303_marker_choice(cfg!(target_os="windows"),middle,owner_uplink_marks);
         let conn = Conn::new(ConnConfig {
             local_addr: Some(SocketAddr::V4(tuple.src)),
             remote_addr: Some(SocketAddr::V4(tuple.dst)),
@@ -262,6 +276,11 @@ impl ClientFlow {
     pub(crate) fn open_with_local_mss_alignment(syn:&Packet,local_mtu:u16,middle_mtu:u16,
         align_plain_syn:bool)->io::Result<(Self,ClientOutput)>
     {
+        Self::open_with_owner_retry_marks(syn,local_mtu,middle_mtu,align_plain_syn,false)
+    }
+    pub(super) fn open_with_owner_retry_marks(syn:&Packet,local_mtu:u16,middle_mtu:u16,
+        align_plain_syn:bool,owner_uplink_marks:bool)->io::Result<(Self,ClientOutput)>
+    {
         if !syn.initial_syn() {
             return Err(io::Error::new(io::ErrorKind::InvalidInput, "TCP open requires SYN"));
         }
@@ -273,8 +292,8 @@ impl ClientFlow {
                 .filter(|mss|*mss>=super::pktkit::vtcp::options::MIN_MSS)
         } else {None};
         let mut flow = Self {
-            local: Endpoint::with_syn_mss(syn.tuple.reverse(),local_mtu,CongestionKind::Cubic,false,cap)?,
-            middle: Endpoint::new(syn.tuple, middle_mtu, CongestionKind::Bbr, true)?,
+            local: Endpoint::with_syn_mss(syn.tuple.reverse(),local_mtu,CongestionKind::Cubic,false,cap,false)?,
+            middle: Endpoint::with_syn_mss(syn.tuple,middle_mtu,CongestionKind::Bbr,true,None,owner_uplink_marks)?,
             local_fin_forwarded: false,
             middle_fin_forwarded: false,
             drive_due:None,uplink_observe:None,h3239_observe:(std::env::var_os("WBD_H3239_RELAY_OBSERVE").as_deref()==Some(std::ffi::OsStr::new("1"))).then_some([0;4]),
