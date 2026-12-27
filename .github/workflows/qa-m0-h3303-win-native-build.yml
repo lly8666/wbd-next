@@ -7,7 +7,7 @@ permissions:
   contents: read
   actions: read
 env:
-  PRODUCT_SOURCE: 8e489fd428e14124a4acc367d085bcbb9ad64414
+  PRODUCT_SOURCE: c477e4c168dad5e7c5f11e8415dda885a080cffd
 jobs:
   windows-x64:
     if: contains(github.event.head_commit.message, '[h3303-win-native-build]')
@@ -107,7 +107,7 @@ jobs:
           $n1='call "'+$vs+'\VC\Auxiliary\Build\vcvars64.bat" && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$releaseFeatures+' h3304_'
           cmd.exe /d /s /c $n1 2>&1 | Tee-Object -FilePath xdp-build/h3304-n1-unit.log
           if($LASTEXITCODE -ne 0){throw 'H3304 integrated unit failed'}
-          foreach($test in @('h3304_link_old_peer_never_gets_standalone_feedback','h3304_link_current_peer_responses_do_not_wait_for_next_health','h3304_link_negotiates_then_reports_rate_and_idle_release','h3304_single_ledger_peer_replaces_fallback_and_settles_once','h3304_manual_preempts_both_peer_and_fallback_without_charging_manual','h3304_peer_selected_with_observe_only_fallback_never_turns_on_c4','h3304_healthy_underfilled_peer_never_becomes_capacity','h3304_actual_unused_credit_releases_without_retriggering','h3304_sampler_conservation_early_vs_hard_and_work','h3304_optional_suffix_preserves_legacy_health_and_retire','h3304_windows_health_suffix_real_driver_receipt_fence','h3304_windows_peer_latest_scope_and_rekey_fence')){
+          foreach($test in @('h3304_link_old_peer_never_gets_standalone_feedback','h3304_link_current_peer_responses_do_not_wait_for_next_health','h3304_link_negotiates_then_reports_rate_and_idle_release','h3304_single_ledger_peer_replaces_fallback_and_settles_once','h3304_manual_preempts_both_peer_and_fallback_without_charging_manual','h3304_peer_selected_with_observe_only_fallback_never_turns_on_c4','h3304_healthy_underfilled_peer_never_becomes_capacity','h3304_actual_unused_credit_releases_without_retriggering','h3304_optional_suffix_preserves_legacy_health_and_retire','h3304_windows_health_suffix_real_driver_receipt_fence','h3304_windows_peer_latest_scope_and_rekey_fence','h3304_link_report_uses_copied_snapshot_interval_and_refusals')){
             if(!(Select-String -Path xdp-build/h3304-n1-unit.log -Pattern ("test .*::"+$test+" \.\.\. ok") -Quiet)){throw "strict H3304 test absent: $test"}
           }
           $wire='call "'+$vs+'\VC\Auxiliary\Build\vcvars64.bat" && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$releaseFeatures+' v4_peer_pressure_wire::tests'

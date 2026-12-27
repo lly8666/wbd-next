@@ -7,7 +7,7 @@ permissions:
   contents: read
   actions: read
 env:
-  PRODUCT_SOURCE: 8e489fd428e14124a4acc367d085bcbb9ad64414
+  PRODUCT_SOURCE: c477e4c168dad5e7c5f11e8415dda885a080cffd
 jobs:
   linux-peer:
     if: contains(github.event.head_commit.message, '[h3303-native-build]')
@@ -42,7 +42,7 @@ jobs:
           grep -Eq 'test result: ok\. ([1-9][0-9]*) passed; 0 failed' h3303-unit.log
           cargo +1.85.1 test --locked -p wbd-engine --lib --features m0_v4_embedded_go,fec2_product_record h3304_ | tee h3304-unit.log
           cargo +1.85.1 test --locked -p wbd-engine --lib --features m0_v4_embedded_go,fec2_product_record v4_peer_pressure_wire::tests | tee h3304-wire.log
-          for test in h3304_link_old_peer_never_gets_standalone_feedback h3304_link_current_peer_responses_do_not_wait_for_next_health h3304_link_negotiates_then_reports_rate_and_idle_release h3304_single_ledger_peer_replaces_fallback_and_settles_once h3304_manual_preempts_both_peer_and_fallback_without_charging_manual h3304_peer_selected_with_observe_only_fallback_never_turns_on_c4 h3304_healthy_underfilled_peer_never_becomes_capacity h3304_actual_unused_credit_releases_without_retriggering h3304_sampler_conservation_early_vs_hard_and_work h3304_optional_suffix_preserves_legacy_health_and_retire h3304_receiver_metrics_owner_reset_and_bounded_age; do
+          for test in h3304_link_old_peer_never_gets_standalone_feedback h3304_link_current_peer_responses_do_not_wait_for_next_health h3304_link_negotiates_then_reports_rate_and_idle_release h3304_single_ledger_peer_replaces_fallback_and_settles_once h3304_manual_preempts_both_peer_and_fallback_without_charging_manual h3304_peer_selected_with_observe_only_fallback_never_turns_on_c4 h3304_healthy_underfilled_peer_never_becomes_capacity h3304_actual_unused_credit_releases_without_retriggering h3304_sampler_conservation_early_vs_hard_and_work h3304_optional_suffix_preserves_legacy_health_and_retire h3304_receiver_metrics_owner_reset_and_bounded_age h3304_link_report_uses_copied_snapshot_interval_and_refusals; do
             grep -E "test .*::${test} \.\.\. ok" h3304-unit.log
           done
           grep -Eq 'test result: ok\. ([1-9][0-9]*) passed; 0 failed' h3304-unit.log
@@ -59,6 +59,7 @@ jobs:
           name: h3303-native-unit-${{ matrix.label }}
           path: |
             h3303-*
+            h3304-*
             linux-build.log
           if-no-files-found: warn
           retention-days: 14
