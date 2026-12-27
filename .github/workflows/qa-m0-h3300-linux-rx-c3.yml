@@ -1,0 +1,85 @@
+# H3300 Fixed6 causal gate/CPU matched comparisons
+name: H3300 C3 Fixed6 actual same-host mature-cap comparison
+on:
+  push:
+    branches: [experiment/m0-h3300-normal-rx-pressure]
+    paths: [.github/workflows/qa-m0-h3300-linux-rx-c3.yml]
+permissions:
+  contents: read
+  actions: read
+env:
+  PRODUCT_SOURCE: 5c41ee6eab1021f3866500f88b4e168e3ff5132e
+  NATIVE_RUN: '52069055717'
+jobs:
+  paired:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: ubuntu-24.04, arch: x64, machine: x86_64, mode: fixed, ge: '20', order: '0,1', pair: c, id: x64-c3-a}
+          - {runner: ubuntu-24.04, arch: x64, machine: x86_64, mode: fixed, ge: '20', order: '1,0', pair: c, id: x64-c3-b}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    env:
+      H3300_PAIR: ${{ matrix.pair }}
+      ARCH: ${{ matrix.arch }}
+      MACHINE: ${{ matrix.machine }}
+      MODE: ${{ matrix.mode }}
+      DIRECTION: mixed
+      GE: ${{ matrix.ge }}
+      ORDER: ${{ matrix.order }}
+      H3288_PRESSURE: '1'
+      H3288_SCHEDULER: flow-fair
+      H3288_FLOWS: '4'
+      H3288_LOAD_S: '120'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {ref: '${{ github.sha }}', persist-credentials: false, fetch-depth: 8}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: 'h3300-c3-linux-${{ matrix.arch }}-peer', path: frozen, run-id: '${{ env.NATIVE_RUN }}', github-token: '${{ github.token }}'}
+      - name: Exact release native artifact manifest and no external probe overrides
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = "$MACHINE"
+          printf '%s' "$PRODUCT_SOURCE" | grep -Eq '^[0-9a-f]{40}$'
+          printf '%s' "$NATIVE_RUN" | grep -Eq '^[0-9]+$'
+          mkdir -p linux-plan029-public-bundle evidence
+          tar -xf frozen/linux-bundle.tar -C linux-plan029-public-bundle
+          (cd linux-plan029-public-bundle && sha256sum -c SHA256SUMS &&
+           jq -e --arg s "$PRODUCT_SOURCE" --arg m "$MACHINE" '.source_sha==$s and .architecture==$m and .production_release==true and .test_probe_exports==false and (.rust_features|sort)==(["m0_v4_embedded_go","fec2_product_record","native_fec_acceleration"]|sort)' manifest.json)
+          cp linux-plan029-public-bundle/{manifest.json,SHA256SUMS} evidence/
+          python3 -m py_compile tools/h3300_linux_rx_c3.py
+          if ! command -v nft || ! command -v ethtool || ! command -v iptables || ! command -v tc || ! command -v ping; then
+            sudo apt-get -o Acquire::Retries=1 -o Acquire::https::Timeout=15 update -qq
+            sudo apt-get install -y -qq nftables iproute2 iptables ethtool iputils-ping openssl
+          fi
+          lscpu > evidence/cpu.txt
+          lscpu -e > evidence/cpu-topology.txt
+          { uname -a; nproc; grep -E 'Cpus_allowed_list|Mems_allowed_list' /proc/self/status; cat /sys/fs/cgroup/cpu.max /sys/fs/cgroup/cpuset.cpus.effective 2>/dev/null || true; } > evidence/runner.txt
+          printf '%s\n' "$GITHUB_SHA" "$PRODUCT_SOURCE" "$NATIVE_RUN" "$MODE/$DIRECTION/$ORDER GE$GE; original auth/defaults both; retrans gate 0 both; RX1 both; H3300 $H3300_PAIR" > evidence/sources-and-order.txt
+      - name: Actual 400ms GE same-host C3 mature-cap candidate comparison
+        run: |
+          set -euo pipefail
+          trap 'sudo chown -R "$(id -u):$(id -g)" evidence' EXIT
+          run_pair() {
+            local mode="$1" ge="$2" order="$3"
+            mkdir -p "evidence/$mode-ge$ge"
+            sudo env GITHUB_ACTIONS=true GITHUB_REF="$GITHUB_REF" GITHUB_RUN_ID="$GITHUB_RUN_ID" GITHUB_SHA="$GITHUB_SHA" H3300_PAIR="$H3300_PAIR" H3299_GE="$ge" H3288_DIRECTION="$DIRECTION" H3288_PRESSURE="$H3288_PRESSURE" H3288_SCHEDULER="$H3288_SCHEDULER" H3288_FLOWS="$H3288_FLOWS" H3288_LOAD_S="$H3288_LOAD_S" python3 -u tools/h3300_linux_rx_c3.py pair linux-plan029-public-bundle "evidence/$mode-ge$ge" "$PRODUCT_SOURCE" "$mode" "$order" "$GITHUB_REF" | tee "evidence/$mode-ge$ge/qualification.log"
+          }
+          if [[ "$MODE" == game-pairs ]]; then
+            result=0
+            run_pair game2 5 '1,0' || result=1
+            # Do not launch the second independent mode over an uncleaned run.
+            python3 -c 'import json,pathlib; p=pathlib.Path("evidence/game2-ge5"); rows=[json.loads(x.read_text()) for x in p.glob("*/receipt.json")]; assert len(rows)==2 and all(len(r.get("ns_cleanup",{}))==4 and all(r["ns_cleanup"].values()) and "FORCED" not in r.get("stop",{}).values() for r in rows)'
+            run_pair game4-fec 20 '0,1' || result=1
+            exit "$result"
+          else
+            run_pair "$MODE" "$GE" "$ORDER"
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h3300-${{ matrix.id }}
+          path: evidence/
+          if-no-files-found: warn
+          retention-days: 14
