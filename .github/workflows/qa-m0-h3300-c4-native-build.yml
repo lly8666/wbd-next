@@ -7,7 +7,7 @@ permissions:
   contents: read
   actions: read
 env:
-  PRODUCT_SOURCE: cf9e9b8a539305c8cd3eafa4aff7f430b595300c
+  PRODUCT_SOURCE: cba0e8e6bdcd8df673c006b85af4e2bc68c9143a
   BASELINE_SOURCE: cdf42e1aa58e758cbf3ac7007d157d0a46c06e95
 jobs:
   linux-peer:
