@@ -323,7 +323,7 @@ struct WinAdaptive {
 }
 impl WinAdaptive{
     fn new(enabled:bool,now:u64,carrier:&'static str)->Self{
-        Self{relay:AdaptiveRelay::new(enabled,now),carrier,
+        Self{relay:AdaptiveRelay::new_for_carrier(enabled,now,carrier),carrier,
             sample:AdaptiveSample{first_bytes:0,retx_bytes:0,generated_first_bytes:0,generated_retx_bytes:0,wire_bytes:0,pressure_events:0,fec_strength:0,game_redundant_lanes:0},
             generated_first:0,generated_retx:0,noncopy_data:0,wire_retired:0,wire_active:0,grade_known:false}
     }

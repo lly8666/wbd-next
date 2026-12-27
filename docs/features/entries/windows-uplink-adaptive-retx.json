@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "windows-uplink-adaptive-retx",
   "name": "Windows uplink adaptive new-DATA relay (H3303)",
-  "summary": "Bounded aggregate Windows Middle new DATA feedback from real copied and generated retry counters, work-conserving healthy path, mature actual rate and optional strong-FEC quality-first. No additional transport thread or per-packet scan; ACK/control/FEC repair/UDP independent.",
+  "summary": "Bounded aggregate Windows Middle new DATA feedback from real copied and generated retry counters, work-conserving healthy path, mature actual rate and optional strong-FEC quality-first. No additional transport thread or per-packet scan; ACK/control/FEC repair/UDP independent. Final cold selection prefers C4 quality-first on Normal strong FEC; no R2 or N1/N2 protocol.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-h3303-win-uplink-adaptive",
@@ -12,7 +12,7 @@
   ],
   "defaults": {
     "WBD_H3303_WIN_UPLINK_ADAPTIVE": "unset selected Normal Off/Fixed/Auto and Game2 FEC; Game2/4 Off and Game4 FEC default OFF. Explicit 0 observe only, 1 all available carriers; explicit historical manual policy wins.",
-    "WBD_H3303_WIN_UPLINK_QUALITY": "unset OFF; 1 with adaptive=1 enables experimental strong FEC quality-first feedback; not blanket promoted.",
+    "WBD_H3303_WIN_UPLINK_QUALITY": "unset ON only selected Windows Normal Fixed/Auto carriers; quality logic acts only actual strong FEC (repair strength >=16), lower grades ordinary policy unchanged. Explicit 0 rolls back to ordinary C3, 1 explicitly opts wherever adaptive is enabled.",
     "WBD_H3303_DIAG": "unset OFF; explicit1 cold Linux stage witness only.",
     "WBD_H3303_WIN_TX_RING_SLOTS": "R1 only, not integrated; released WinXDP remains 2048."
   },
@@ -43,13 +43,17 @@
     "docs/devlog/M0/H3303-C3-ALL-MODE-MATURITY-RESULT.md",
     "docs/devlog/M0/H3303-R1-PHYSICAL-WIN-TX-RING-RESULT.md",
     "docs/devlog/M0/H3303-C4-QUALITY-FIRST-60S-RESULT.md",
-    "docs/devlog/M0/H3303-C4-QUALITY-FIRST-180S-STEADY-RESULT.md"
+    "docs/devlog/M0/H3303-C4-QUALITY-FIRST-180S-STEADY-RESULT.md",
+    "docs/devlog/M0/H3304-C4-NORMAL-QUALITY-DEFAULT-DECISION.md",
+    "docs/devlog/M0/H3304-C4-PLUS-R2-FINAL-ACTUAL-RESULT.md"
   ],
   "limitations": [
     "True direct peer session-level service-pressure feedback is not implemented by H3303; H3304 separate work.",
     "Windows Actions physical host/WSL may cause measurable non-product veth/softnet loss and CPU contention; physical device and every FEC grade, all directions/modes not fully qualified.",
     "Normal Fixed/Auto and Game2 FEC actual improvements do not uniformly match historical downlink retry rates; Game Off and Game4 quality/cost not selected as defaults. C4 whole-run logical retry still 1.076–2.739% after 180s, despite sustained good intervals and lower absolute Win CPU.",
-    "No claim 32-slot ring selected, no actual H3304 protocol traffic, no new package delivery requested."
+    "No claim 32-slot ring selected, no actual H3304 protocol traffic, no new package delivery requested.",
+    "Final C4+R2 exact paired comparison showed inconsistent incremental benefit; physical turn-budget R2 not integrated. Final C4 cold quality selection follows explicit C4 measured 60s/180s evidence, no new algorithm or full matrix after selector.",
+    "N1 experiment was not integrated: one IPv6 link successful but no peer cap exercised, IPv4 startup failure with no paired baseline; user stopped N2 complex protocol. No R2 or peer-service wire code in selected central product."
   ],
   "verification": [
     {
@@ -107,6 +111,20 @@
       "status": "NOT_RUN",
       "source_sha": null,
       "evidence": "docs/devlog/M0/H3303-WINDOWS-UPLINK-ADAPTIVE-FINAL-DECISION.md"
+    },
+    {
+      "platform": "Windows x64",
+      "scope": "Incremental C4 vs C4+R2 real two pairs; combined R2 not selected",
+      "status": "FAIL",
+      "source_sha": "b3db5d33b3b17fe809064f7a39750a9c12d14a14",
+      "evidence": "docs/devlog/M0/H3304-C4-PLUS-R2-FINAL-ACTUAL-RESULT.md"
+    },
+    {
+      "platform": "Windows x64",
+      "scope": "Final Normal high-FEC C4 cold default selection and explicit0 override, 22 H3303 tests + 2 Game regressions and ABI95 native release",
+      "status": "BUILD_PASS",
+      "source_sha": "cadc07745e17a9992d65ed583d9c0c46a11f65bb",
+      "evidence": "https://github.com/lly8666/wbd-next/actions/runs/52118628985"
     }
   ]
 }
