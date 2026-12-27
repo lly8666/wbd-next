@@ -993,6 +993,7 @@ impl GameKernelOwner{
                             eprintln!("H3288_SPARSE_ISOLATION_OWNER_STOP generation={} carrier={} role={} reason=handoff",generation,qos_carrier,if server{"server"}else{"client"});
                             isolation_active=false;isolation_sample_at=None;
                         }
+                        tcp_out.retain(|f|{if f.kind==SourceKind::Extra{copies.note_extra_copied(f.len(),false,Instant::now());false}else{true}});
                         copies.clear();
                         logical.put(generation,NativeTcpRun{owner,ingress:shared_ingress.take().unwrap(),middle_ingress:middle_ingress.take(),
                             output:std::mem::take(&mut tcp_out),ready:std::mem::take(&mut native_pending),
@@ -1225,6 +1226,7 @@ impl GameKernelOwner{
                     if let Some(native_tcp)=native_tcp.as_mut(){
                     let out=std::mem::take(&mut native_pending);
                     publish_game_tcp(native_tcp,&tx_tun,generation,out,&mut tcp_out,&tx_rejected,&mut local_gso);
+                    if copies.enabled(){let now=Instant::now();while let Some(bytes)=copies.take_due(now){tcp_out.push_back(NativeTxFrame::with_kind(bytes,SourceKind::Extra));}}
                     let mut extra_accepted=0u64;
                     let mut generated_this_turn=0;
                     let mut elastic_turn=shared_ingress.as_ref().is_some_and(|r|r.elastic_ready());
@@ -1244,8 +1246,6 @@ impl GameKernelOwner{
                         2*GAME4_FEC_SHARED_TUN_MAX_SOURCES_PER_TURN
                     };
                     let max_sources=game.game_fec_source_cap(max_sources);
-                    let extra_shadow=if copies.enabled()&&copies.pending()!=0&&pending_ip_fragments.is_empty()&&max_sources>=2&&game.linux_delayed_retrans_source_credit(max_sources)>=2{copies.take_due(Instant::now())}else{None};
-                    let max_sources=max_sources-usize::from(extra_shadow.is_some());
                     macro_rules! stage_generated{()=>{{
                         let frame=tcp_out.pop_front().expect("selected TCP source");
                         source_turn.charge(WorkMeta::packet(WorkClass::Middle,frame.len(),None));
@@ -1339,10 +1339,6 @@ impl GameKernelOwner{
                         crate::v4_ingress_fair::QosReady::from_ip(p.ip())){
                         qos_ready_turns+=1;
                     }
-                    if let Some(bytes)=extra_shadow{
-                        source_turn.charge(WorkMeta::packet(WorkClass::Middle,bytes.len(),None));
-                        qos_sources.push(GameQosSource::Tcp(NativeTxFrame::with_kind(bytes,SourceKind::Extra)));
-                    }
                     for source in qos_sources.drain(..){
                         let frame=match source{
                             GameQosSource::Tcp(frame)=>frame,
@@ -1360,8 +1356,6 @@ impl GameKernelOwner{
                         };
                         let at=Instant::now();
                         let due=MonoNs(at.duration_since(start).as_nanos().min(u128::from(u64::MAX)) as u64);
-                        // Recheck after all original offers. Extra must never trigger existing Game4 oldest-copy eviction.
-                        if frame.kind==SourceKind::Extra&&(!pending_ip_fragments.is_empty()||game.linux_delayed_retrans_source_credit(2)<2){copies.note_extra_copied(frame.len(),false,at);continue;}
                         let offered=game.offer(&frame,due);
                         if let Some(a)=a4_seat.as_mut(){a.offer(&frame,offered.as_ref().ok().copied());}
                         match offered{Ok(id)=>{
@@ -1782,11 +1776,13 @@ impl GameKernelOwner{
                             if let Some(rx)=shared_ingress.as_ref(){rx.bulk_isolation_set_active(false);}
                             eprintln!("H3288_SPARSE_ISOLATION_OWNER_STOP generation={} carrier={} role={} reason=stop",generation,qos_carrier,if server{"server"}else{"client"});
                         }
+                        tcp_out.retain(|f|{if f.kind==SourceKind::Extra{copies.note_extra_copied(f.len(),false,Instant::now());false}else{true}});
                         copies.clear();
                         logical.put(generation,NativeTcpRun{owner,ingress:shared_ingress.take().unwrap(),middle_ingress:middle_ingress.take(),
                             output:std::mem::take(&mut tcp_out),ready:std::mem::take(&mut native_pending),
                             wakeup:wakeup_shared.take(),deferred:None});
                     }
+                if copies.enabled(){tcp_out.retain(|f|{if f.kind==SourceKind::Extra{copies.note_extra_copied(f.len(),false,Instant::now());false}else{true}});}
                 copies.clear();copies.report();
                 if let Some(a)=a4_seat.as_ref(){a.report(server,generation,n,fec_enabled);}
                 if h3203_observe{for (index,a) in fixed_group_audit.iter().enumerate(){

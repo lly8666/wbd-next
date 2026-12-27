@@ -9074,16 +9074,15 @@ fn background_tun_once(cell:&Mutex<Entry>,tun:&ScopedTunSink,
         }
         // Preserve the exact old scheduler's 32-source domains. In a
         // wide turn the second already-ready prefix is scheduled separately.
-        let original_count=pending.len()-usize::from(pending.last().is_some_and(|p|p.4==SourceKind::Extra));
-        if original_count<=32{
-            // Exact previous scheduling path for the original batch; shadow cannot reorder ahead.
-            if crate::v4_ingress_fair::schedule_ready(&mut pending[..original_count],e.qos_small,|p|{
+        if pending.len()<=32{
+            // Exact previous scheduling path for the old batch.
+            if crate::v4_ingress_fair::schedule_ready(pending,e.qos_small,|p|{
                 let n=p.1;crate::v4_ingress_fair::QosReady::from_ip(&p.0.writable()[14..14+n])
             }){e.qos_ready_turns+=1;}
         }else{
             // An explicit wide turn or the still-owned suffix of a prior
             // wide staging turn. If fallback, leave the suffix untouched.
-            let count=if carrier_slots>32{original_count}else{32};
+            let count=if carrier_slots>32{pending.len()}else{32};
             for chunk in pending[..count].chunks_mut(32){
                 if crate::v4_ingress_fair::schedule_ready(chunk,e.qos_small,|p|{
                     let n=p.1;crate::v4_ingress_fair::QosReady::from_ip(&p.0.writable()[14..14+n])
@@ -11145,7 +11144,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                             if kind==SourceKind::Extra{copies.note_extra_copied(n,false,Instant::now());}else{output.push_back(NativeTxFrame{bytes:slab.writable()[14..14+n].to_vec(),token,raw_tun,kind});}
                         }
                         output.extend(jumbo_queue.drain(..).map(NativeTxFrame::plain));
-                        output.append(&mut tcp_out);
+                        for frame in tcp_out.drain(..){if frame.kind==SourceKind::Extra{copies.note_extra_copied(frame.len(),false,Instant::now());}else{output.push_back(frame);}}
                         copies.clear();tx_prefetched.clear();
                         logical.put(generation,NativeTcpRun{owner:*owner,ingress:ingress_recv.take().unwrap(),middle_ingress:middle_ingress.take(),
                             output,ready:NativeTcpOutput{local:std::mem::take(&mut local_ready),..Default::default()},
@@ -11247,46 +11246,10 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                 }else{(32,None)};
                 // Fixed6 needs at most 28 raw sources in a 63-slot ratio;
                 // the other existing ready records are actual staged repair.
-                let mut source_stage_slots=if fixed_wide_ready&&carrier_slots>32{28}else{carrier_slots};
-                let mut shadow_loan=None;
-                if copies.enabled(){
-                    // Extra work cannot survive a previous unaccepted source turn.
-                    tx_pending.retain(|(_,n,_,_,kind)|{if *kind==SourceKind::Extra{copies.note_extra_copied(*n,false,Instant::now());false}else{true}});
-                    if copies.pending()!=0&&native_tcp_owner.is_some()&&jumbo_queue.is_empty()&&active_jumbo.is_none()&&source_stage_slots.saturating_sub(tx_pending.len())>=2{
-                        let mut shadow_stage_cap=source_stage_slots;
-                        let loan=tx_cell.lock().ok().and_then(|mut e|{
-                            if e.phase!=PH_ACTIVE{return None}
-                            #[cfg(feature="fec2_product_record")]
-                            if fec_ingress_on{
-                                let now=loop_now();
-                                if h3285_control_urgent(&e,now){return None}
-                                let stream=e.fec2_live_tx.as_ref();
-                                let mut actual=if fixed_wide_ready&&carrier_slots>32{stream.map_or(0,|st|st.pipeline_source_cap_for_slots(63))}
-                                    else if let Some(st)=stream.filter(|st|st.pipeline_has_work()){st.pipeline_source_cap()}
-                                    else{original_fec_tx_data_cap(true,stream.is_some_and(|st|st.immediate_parity()),stream.and_then(|st|st.next_deadline()),now)};
-                                if carrier_slots<32{
-                                    let slots=carrier_slots.saturating_sub(1);
-                                    actual=actual.min(stream.filter(|st|st.pipeline_has_work()).map_or(slots.max(1),|st|st.pipeline_source_cap_for_slots(slots).max(1)));
-                                }
-                                shadow_stage_cap=shadow_stage_cap.min(actual.min(carrier_slots));
-                                if shadow_stage_cap.saturating_sub(tx_pending.len())<2{return None}
-                            }
-                            if let Some(slab)=tx_prefetched.pop(){return Some(slab)}
-                            #[cfg(feature="fec2_product_record")]
-                            let floor=if e.rx_feedback.is_some()&&e.fixed_pending.is_none()&&e.fixed_applied.is_none(){M0_NORMAL_FEEDBACK_SLAB_RESERVE}else{0};
-                            #[cfg(not(feature="fec2_product_record"))]
-                            let floor=0;
-                            e.arena.allocate_preserving(floor).ok()
-                        });
-                        if let Some(mut slab)=loan{
-                            if let Some(bytes)=copies.take_due(Instant::now()){
-                                let n=bytes.len();
-                                if n<=M0_SMALL_ARENA_PAYLOAD&&n<=slab.writable().len().saturating_sub(14){
-                                    slab.writable()[14..14+n].copy_from_slice(&bytes);shadow_loan=Some((slab,n,None,false,SourceKind::Extra));source_stage_slots=shadow_stage_cap-1;
-                                }else{copies.note_extra_copied(n,false,Instant::now());}
-                            }
-                        }
-                    }
+                let source_stage_slots=if fixed_wide_ready&&carrier_slots>32{28}else{carrier_slots};
+                if copies.enabled()&&native_tcp_owner.is_some(){
+                    let now=Instant::now();
+                    while let Some(bytes)=copies.take_due(now){tcp_out.push_back(NativeTxFrame::with_kind(bytes,SourceKind::Extra));}
                 }
                 let mut tcp_input_exhausted=false;
                 let mut child_m4_borrowed=false;
@@ -11992,11 +11955,6 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                 };
                 #[cfg(not(feature="fec2_product_record"))]
                 let (wait_ns,initial_due)=(10_000_000,false);
-                if let Some(extra)=shadow_loan.take(){
-                    // Direct staging may have consumed the reserved seat or produced a jumbo. Original traffic wins.
-                    if tx_pending.len()<=source_stage_slots&&jumbo_queue.is_empty()&&active_jumbo.is_none(){source_turn.charge(WorkMeta::packet(WorkClass::Middle,extra.1,None));tx_pending.push(extra);}
-                    else{copies.note_extra_copied(extra.1,false,Instant::now());}
-                }
                 let wait_ns=if copies.enabled(){let now=Instant::now();copies.next_wake(now).map_or(wait_ns,|d|wait_ns.min(d.saturating_duration_since(now).as_nanos().min(u128::from(u64::MAX)) as u64))}else{wait_ns};
                 let tun_ready=if split_ingress {
                     !tx_pending.is_empty()||!jumbo_queue.is_empty()
@@ -12480,13 +12438,17 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                             if kind==SourceKind::Extra{copies.note_extra_copied(n,false,Instant::now());}else{output.push_back(NativeTxFrame{bytes:slab.writable()[14..14+n].to_vec(),token,raw_tun,kind});}
                         }
                         output.extend(jumbo_queue.drain(..).map(NativeTxFrame::plain));
-                        output.append(&mut tcp_out);
+                        for frame in tcp_out.drain(..){if frame.kind==SourceKind::Extra{copies.note_extra_copied(frame.len(),false,Instant::now());}else{output.push_back(frame);}}
                         copies.clear();tx_prefetched.clear();
                         logical.put(generation,NativeTcpRun{owner:*owner,ingress:ingress_recv.take().unwrap(),middle_ingress:middle_ingress.take(),
                             output,ready:NativeTcpOutput{local:std::mem::take(&mut local_ready),..Default::default()},
                             wakeup:wakeup_shared.take(),deferred:deferred_shared.take()});
                     }
                 }
+            }
+            if copies.enabled(){
+                tcp_out.retain(|f|{if f.kind==SourceKind::Extra{copies.note_extra_copied(f.len(),false,Instant::now());false}else{true}});
+                tx_pending.retain(|(_,n,_,_,kind)|{if *kind==SourceKind::Extra{copies.note_extra_copied(*n,false,Instant::now());false}else{true}});
             }
             copies.clear();copies.report();
             mtu_slow.report(generation);

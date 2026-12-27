@@ -102,7 +102,7 @@ impl GameFecTx{
         }
         allowed
     }
-    #[cfg(any(target_os="windows",target_os="linux",target_os="android",test))]
+    #[cfg(any(target_os="windows",test))]
     pub(crate) fn available_source_credit(&mut self,limit:usize)->usize{
         self.source_arena.source_credit(limit)
     }
