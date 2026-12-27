@@ -912,6 +912,11 @@ pub struct Conn {
     // Right edge of the receive window as last advertised (RCV.NXT +
     // RCV.WND), once an ACK has carried one.
     rcv_adv: Option<u32>,
+    // Experimental receiver-side Middle pressure; sampled by the native owner only.
+    h3300_rx_cap: Option<u32>,
+    h3300_rx_sample: Option<(Instant,u64,u64)>,
+    h3300_rx_high_seen: bool,
+    h3300_rx_idle_since: Option<Instant>,
 
     /// Text that came in the peer's SYN, held until ESTABLISHED (RFC 9293
     /// §3.10.7.2-3): before the handshake completes, the SYN may come from
@@ -1153,6 +1158,10 @@ impl Conn {
             dsack_out: None,
             snd_wl: None,
             rcv_adv: None,
+            h3300_rx_cap: None,
+            h3300_rx_sample: None,
+            h3300_rx_high_seen: false,
+            h3300_rx_idle_since: None,
             syn_data: Vec::new(),
             syn_data_end: None,
             irs: 0,
@@ -2313,12 +2322,69 @@ impl Conn {
         (self.mss as usize).min(half.max(1)) as u32
     }
 
+    /// One sample per owner epoch, only called on eligible Middle conns.
+    /// Rate reflects unique accepted receive bytes, not offered bytes/retries.
+    /// Limit future window growth, never revoke bytes already granted.
+    fn h3300_rx_feedback_rtt(&self)->Duration {
+        let rtt=self.rto.srtt();
+        if rtt.is_zero(){Duration::from_millis(200)}else{rtt.clamp(Duration::from_millis(20),Duration::from_secs(2))}
+    }
+    pub(crate) fn h3300_rx_pressure_sample(&mut self,now:Instant,high:bool)->bool {
+        let received=self.stats.bytes_received;
+        let data_segs=self.stats.data_segs_in as u64;
+        self.h3300_rx_high_seen|=high;
+        let Some((prev_at,prev_bytes,prev_data_segs))=self.h3300_rx_sample else {
+            self.h3300_rx_sample=Some((now,received,data_segs));return false;
+        };
+        let span=now.saturating_duration_since(prev_at);
+        let rtt=self.h3300_rx_feedback_rtt();
+        // Polling can be frequent, but do not adjust again before feedback
+        // from the old window could have returned. Remember high pressure
+        // even when the last poll in this epoch observes a short respite.
+        if span<rtt.max(Duration::from_millis(100)){return self.h3300_rx_cap.is_some()}
+        let high=std::mem::take(&mut self.h3300_rx_high_seen);
+        self.h3300_rx_sample=Some((now,received,data_segs));
+        let delta=received.saturating_sub(prev_bytes);
+        if delta==0&&data_segs==prev_data_segs {
+            let idle=*self.h3300_rx_idle_since.get_or_insert(prev_at);
+            if !high&&now.saturating_duration_since(idle)>=Duration::from_secs(2){self.h3300_rx_cap=None;}
+        }else{self.h3300_rx_idle_since=None;}
+        if self.state!=State::Established{return self.h3300_rx_cap.is_some()}
+        let mss=u32::from(self.mss).max(1);
+        let floor=mss.saturating_mul(128);
+        // At least 512KiB life and 64 actual MSS in the last epoch: a short
+        // request or control-only flow cannot acquire the bulk cap.
+        if high&&received>=512*1024&&delta>=u64::from(mss)*64 {
+            let target=(u128::from(delta)*rtt.as_nanos()*9/(span.as_nanos()*10))
+                .min(u128::from(u32::MAX)) as u32;
+            let target=target.max(floor);
+            // Initial BDP is measured, subsequent reductions are bounded to
+            // 12.5% per RTT. A burst of short/poor samples cannot ratchet the
+            // cap down several times before any feedback takes effect.
+            self.h3300_rx_cap=Some(self.h3300_rx_cap.map_or(target,|old|
+                old.min(target).max(old.saturating_sub(old/8))));
+        }else if !high {
+            // Probe upward gradually without emitting a separate ACK.
+            if let Some(old)=self.h3300_rx_cap {
+                let next=old.saturating_add((old/8).max(mss*16));
+                let max=self.cfg.recv_max().min(u32::MAX as usize) as u32;
+                self.h3300_rx_cap=(next<max).then_some(next);
+            }
+        }
+        self.h3300_rx_cap.is_some()
+    }
+
     /// Receive window to advertise, in bytes.
     fn rcv_wnd_bytes(&self) -> u32 {
         let Some(rb) = self.recv_buf.as_ref() else {
             return self.cfg.recv_buf_size as u32;
         };
-        let avail = rb.window();
+        let real_avail=rb.window();
+        let avail=if let Some(cap)=self.h3300_rx_cap {
+            let already_granted=self.rcv_adv.filter(|&adv|seq_after(adv,rb.nxt()))
+                .map_or(0,|adv|adv.wrapping_sub(rb.nxt()));
+            real_avail.min(cap.max(already_granted))
+        }else{real_avail};
         let thresh = self.sws_thresh();
         // Receiver SWS avoidance (RFC 9293 §3.8.6.2.2): move the right edge
         // only in steps of at least `thresh`, and not back: a shrinking
@@ -6740,6 +6806,48 @@ mod tests {
             pacing: false,
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn h3300_pressure_future_edge_only_and_short_flow_excluded() {
+        let (_,mut c)=established(31000);
+        let now=Instant::now();
+        let epoch=c.h3300_rx_feedback_rtt().max(Duration::from_millis(100));
+        c.h3300_rx_pressure_sample(now,true);
+        c.stats.bytes_received=256*1024;
+        assert!(!c.h3300_rx_pressure_sample(now+epoch,true));
+        c.stats.bytes_received=1024*1024;
+        // Pressure is remembered across an incomplete RTT; a low sample
+        // at epoch end must not erase the earlier signal.
+        assert!(!c.h3300_rx_pressure_sample(now+epoch+epoch/2,true));
+        assert!(c.h3300_rx_pressure_sample(now+epoch*2,false));
+        let original=c.h3300_rx_cap.take();
+        let before=c.rcv_wnd_bytes();
+        c.h3300_rx_cap=Some(1);
+        assert_eq!(c.rcv_wnd_bytes(),before,"old advertised edge remains granted");
+        c.h3300_rx_cap=original;
+        let old=c.h3300_rx_cap.unwrap();
+        c.h3300_rx_pressure_sample(now+epoch*2+epoch/2,false);
+        assert_eq!(c.h3300_rx_cap,Some(old),"no increase inside RTT");
+        c.h3300_rx_pressure_sample(now+epoch*3,false);
+        assert!(c.h3300_rx_cap.is_none_or(|cap|cap>old));
+    }
+    #[test]
+    fn h3300_pressure_cap_changes_at_most_once_per_rtt_and_bounded_reduction() {
+        let (_,mut c)=established(31001);
+        let now=Instant::now();
+        let epoch=c.h3300_rx_feedback_rtt().max(Duration::from_millis(100));
+        c.stats.bytes_received=1024*1024;
+        c.h3300_rx_pressure_sample(now,true);
+        let old=16*1024*1024;
+        c.h3300_rx_cap=Some(old);
+        c.stats.bytes_received+=u64::from(c.mss)*64;
+        c.h3300_rx_pressure_sample(now+epoch/2,true);
+        assert_eq!(c.h3300_rx_cap,Some(old));
+        c.h3300_rx_pressure_sample(now+epoch,false);
+        assert_eq!(c.h3300_rx_cap,Some(old-old/8));
+        c.h3300_rx_pressure_sample(now+epoch+epoch/2,false);
+        assert_eq!(c.h3300_rx_cap,Some(old-old/8));
     }
 
     fn parse(bytes: &[u8]) -> Segment {

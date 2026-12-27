@@ -251,6 +251,7 @@ pub(crate) struct ClientFlow {
     h3239_observe:Option<[u64;4]>,
 }
 impl ClientFlow {
+    pub(crate) fn h3300_rx_pressure_sample(&mut self,now:Instant,high:bool)->bool{self.middle.conn.h3300_rx_pressure_sample(now,high)}
     #[cfg(test)]
     pub(crate) fn open(syn:&Packet,local_mtu:u16,middle_mtu:u16)->io::Result<(Self,ClientOutput)>{
         Self::open_with_local_mss_alignment(syn,local_mtu,middle_mtu,false)
@@ -468,6 +469,7 @@ pub(crate) struct Interest {
     pub(crate) write: bool,
 }
 impl ServerFlow {
+    pub(crate) fn h3300_rx_pressure_sample(&mut self,now:Instant,high:bool)->bool{self.middle.conn.h3300_rx_pressure_sample(now,high)}
     /// Only called for an authenticated, lease-admitted SYN and allowed
     /// original destination. Linux opens the nonblocking origin socket
     /// while the middle handshake proceeds; no thread or blocking Dial.

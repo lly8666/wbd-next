@@ -99,6 +99,10 @@ pub(crate) struct ClientOwner{
     uplink_observe:Option<UplinkOwnerObserve>,
 }
 impl ClientOwner{
+    #[cfg(any(target_os="linux",target_os="android"))]
+    pub(crate) fn h3300_rx_pressure_sample(&mut self,now:Instant,high:bool)->usize{
+        self.flows.values_mut().map(|e|usize::from(e.flow.h3300_rx_pressure_sample(now,high))).sum()
+    }
     pub(crate) fn new(local_mtu:u16,middle_mtu:u16)->Self{
         Self{local_mtu,middle_mtu,next_id:1,uplink_relay_credit:None,
             uplink_observe:(std::env::var_os("WBD_H3230_UPLINK_OBSERVE").as_deref()==Some(std::ffi::OsStr::new("1"))).then(||UplinkOwnerObserve::new(Instant::now())),align_plain_syn:false,private_peer:PrivatePeerTcp::default(),keys:HashMap::new(),flows:HashMap::new(),

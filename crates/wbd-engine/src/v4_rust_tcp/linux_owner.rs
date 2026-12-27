@@ -254,6 +254,10 @@ pub(crate) struct Owner{
     parallel_main_ns:u64,parallel_helper_ns:u64,parallel_join_max_ns:u64,parallel_output_peak:usize,parallel_distinct_peak:usize,budget_turns:u64,budget_early:u64,
 }
 impl Owner{
+    pub(crate) fn h3300_rx_pressure_sample(&mut self,now:Instant,high:bool)->usize{
+        if let Some(c)=self.client.as_mut(){return c.h3300_rx_pressure_sample(now,high)}
+        self.flows.values_mut().map(|e|usize::from(e.flow.h3300_rx_pressure_sample(now,high))).sum()
+    }
     pub(crate) fn new(server:bool,local_mtu:u16,middle_mtu:u16,wake:Arc<Wake>)->io::Result<Self>{
         Self::new_lane(server,local_mtu,middle_mtu,wake)
     }
