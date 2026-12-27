@@ -7,7 +7,7 @@ permissions:
   contents: read
   actions: read
 env:
-  PRODUCT_SOURCE: b3db5d33b3b17fe809064f7a39750a9c12d14a14
+  PRODUCT_SOURCE: 8e489fd428e14124a4acc367d085bcbb9ad64414
 jobs:
   windows-x64:
     if: contains(github.event.head_commit.message, '[h3303-win-native-build]')
@@ -104,9 +104,15 @@ jobs:
             if(!(Select-String -Path xdp-build/h3303-win-unit.log -Pattern ("test .*::"+$test+" \.\.\. ok") -Quiet)){throw "strict H3303 unit test absent: $test"}
           }
           if(!(Select-String -Path xdp-build/h3303-win-unit.log -Pattern 'test result: ok\. ([1-9][0-9]*) passed; 0 failed' -Quiet)){throw 'H3303 unit pass count absent'}
-          $r2='call "'+$vs+'\VC\Auxiliary\Build\vcvars64.bat" && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$releaseFeatures+' h3304_turn32_exact_copied_slots_controls_and_next_turn'
-          cmd.exe /d /s /c $r2 2>&1 | Tee-Object -FilePath xdp-build/h3304-r2-unit.log
-          if($LASTEXITCODE -ne 0 -or !(Select-String -Path xdp-build/h3304-r2-unit.log -Pattern 'test .*::h3304_turn32_exact_copied_slots_controls_and_next_turn \.\.\. ok' -Quiet)){throw 'R2 actual seat accounting native test absent'}
+          $n1='call "'+$vs+'\VC\Auxiliary\Build\vcvars64.bat" && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$releaseFeatures+' h3304_'
+          cmd.exe /d /s /c $n1 2>&1 | Tee-Object -FilePath xdp-build/h3304-n1-unit.log
+          if($LASTEXITCODE -ne 0){throw 'H3304 integrated unit failed'}
+          foreach($test in @('h3304_link_old_peer_never_gets_standalone_feedback','h3304_link_current_peer_responses_do_not_wait_for_next_health','h3304_link_negotiates_then_reports_rate_and_idle_release','h3304_single_ledger_peer_replaces_fallback_and_settles_once','h3304_manual_preempts_both_peer_and_fallback_without_charging_manual','h3304_peer_selected_with_observe_only_fallback_never_turns_on_c4','h3304_healthy_underfilled_peer_never_becomes_capacity','h3304_actual_unused_credit_releases_without_retriggering','h3304_sampler_conservation_early_vs_hard_and_work','h3304_optional_suffix_preserves_legacy_health_and_retire','h3304_windows_health_suffix_real_driver_receipt_fence','h3304_windows_peer_latest_scope_and_rekey_fence')){
+            if(!(Select-String -Path xdp-build/h3304-n1-unit.log -Pattern ("test .*::"+$test+" \.\.\. ok") -Quiet)){throw "strict H3304 test absent: $test"}
+          }
+          $wire='call "'+$vs+'\VC\Auxiliary\Build\vcvars64.bat" && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$releaseFeatures+' v4_peer_pressure_wire::tests'
+          cmd.exe /d /s /c $wire 2>&1 | Tee-Object -FilePath xdp-build/h3304-wire.log
+          if($LASTEXITCODE -ne 0 -or !(Select-String -Path xdp-build/h3304-wire.log -Pattern 'test result: ok\. 8 passed; 0 failed' -Quiet)){throw 'H3304 wire unit absent/fail'}
           $cmd='call "'+$vs+'\VC\Auxiliary\Build\vcvars64.bat" && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$releaseFeatures+' h3289_win_game_source && cargo +1.85.1 build --locked -p wbd-engine --release --features '+$releaseFeatures+' && dumpbin /exports target\release\wbd_engine.dll > xdp-build\dll-exports.txt && copy /Y target\release\wbd_engine.dll xdp-build\wbd_engine.dll'
           cmd.exe /d /s /c $cmd
           if($LASTEXITCODE -ne 0){throw 'native Windows family test or release build failed'}
@@ -273,7 +279,8 @@ jobs:
           path: |
             xdp-build/h3299-win-provenance.log
             xdp-build/h3303-win-unit.log
-            xdp-build/h3304-r2-unit.log
+            xdp-build/h3304-n1-unit.log
+            xdp-build/h3304-wire.log
             xdp-build/h3302-go-worker.log
             delivery/gui-test-result.json
             delivery/uplink-chooser.json
