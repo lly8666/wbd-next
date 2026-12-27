@@ -1,5 +1,5 @@
-# Sole Fixed6 matched pair: initial ON valid, OFF never reached measurement due fixture marker.
-name: H3299 Fixed6 source same-host pair after readiness fixture correction
+# Sole Game job: both Game2 arms failed readiness only; Game4 ON valid preserved, missing OFF needs matched pair.
+name: H3299 Game2 and Game4 complete same-host pairs after readiness marker fix
 on:
   push:
     branches: [experiment/m0-h3299-delayed-middle-retrans]
@@ -16,7 +16,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {runner: ubuntu-24.04, arch: x64, machine: x86_64, mode: fixed, ge: '20', order: '0,1'}
+          - {runner: ubuntu-24.04, arch: x64, machine: x86_64, mode: game-pairs, ge: '5', order: '1,0'}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     env:
