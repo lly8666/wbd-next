@@ -23,7 +23,7 @@
 namespace {
 constexpr size_t Chunk=4096, TxMax=16, RxMax=32, PortMax=16;
 constexpr UINT64 RecvOnly=4, SendOnly=8;
-constexpr UINT32 Outbound=1u<<17, IPv6=1u<<20, IPChecksum=1u<<21, TCPChecksum=1u<<22;
+constexpr UINT32 Outbound=1u<<17, IPv6=1u<<20, IPChecksum=1u<<21, TCPChecksum=1u<<22, UDPChecksum=1u<<23;
 struct alignas(8) Address {
     INT64 timestamp;
     UINT32 flags, reserved;
@@ -314,7 +314,11 @@ struct Tx {
         return -1;
     }
     Address address() const{
-        Address a{};a.flags=Outbound|TCPChecksum|(scope->family==6?IPv6:IPChecksum);
+        // Our validated packets are TCP only and built with the applicable
+        // IP/TCP checksums complete. The absent IPv6 IP and UDP checksums
+        // also need their skip bits set: WinDivert 2.2 otherwise invokes its
+        // packet parser/checksum helper even for an absent protocol.
+        Address a{};a.flags=Outbound|IPChecksum|TCPChecksum|UDPChecksum|(scope->family==6?IPv6:0);
         a.network.ifindex=scope->index;return a;
     }
     int cold_write(const uint8_t* p,size_t n){
