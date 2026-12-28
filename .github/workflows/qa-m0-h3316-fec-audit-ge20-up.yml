@@ -1,0 +1,252 @@
+name: H3310 final Windows native backend comparison
+# One actual representative unset downlink; exact immediate server default scope.
+on:
+  push:
+    branches: [experiment/m0-h3310-windivert]
+    paths: [.github/workflows/qa-m0-h3316-fec-audit-ge20-up.yml]
+permissions:
+  contents: read
+  actions: read
+env:
+  PRODUCT_SOURCE: f4c3c243dcf3db69056d7bebb64dd4e5cecb61a4
+jobs:
+  windows-final:
+    if: contains(github.event.head_commit.message, '[h3316-fec-audit-up]')
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {mode: fixed, grade: '0', family: '6', flows: '2', stress: ge20, order: '1,0', rep: 'off', backend: paired, direction: up, seconds: '35'}
+          - {mode: fixed, grade: '1', family: '6', flows: '2', stress: ge20, order: '0,1', rep: 'off', backend: paired, direction: up, seconds: '35'}
+          - {mode: fixed, grade: '2', family: '6', flows: '2', stress: ge20, order: '1,0', rep: 'off', backend: paired, direction: up, seconds: '35'}
+          - {mode: fixed, grade: '3', family: '6', flows: '2', stress: ge20, order: '0,1', rep: 'off', backend: paired, direction: up, seconds: '35'}
+          - {mode: fixed, grade: '4', family: '6', flows: '2', stress: ge20, order: '1,0', rep: 'off', backend: paired, direction: up, seconds: '35'}
+          - {mode: fixed, grade: '5', family: '6', flows: '2', stress: ge20, order: '0,1', rep: 'off', backend: paired, direction: up, seconds: '35'}
+          - {mode: fixed, grade: '6', family: '6', flows: '2', stress: ge20, order: '1,0', rep: 'off', backend: paired, direction: up, seconds: '35'}
+          - {mode: auto, grade: '5', family: '6', flows: '2', stress: ge20, order: '0,1', rep: 'off', backend: paired, direction: up, seconds: '35'}
+          - {mode: game2-fec, grade: '0', family: '6', flows: '2', stress: ge20, order: '1,0', rep: 'off', backend: paired, direction: up, seconds: '35'}
+          - {mode: game2-fec, grade: '1', family: '6', flows: '2', stress: ge20, order: '0,1', rep: 'off', backend: paired, direction: up, seconds: '35'}
+          - {mode: game2-fec, grade: '2', family: '6', flows: '2', stress: ge20, order: '1,0', rep: 'off', backend: paired, direction: up, seconds: '35'}
+          - {mode: game2-fec, grade: '3', family: '6', flows: '2', stress: ge20, order: '0,1', rep: 'off', backend: paired, direction: up, seconds: '35'}
+          - {mode: game2-fec, grade: '4', family: '6', flows: '2', stress: ge20, order: '1,0', rep: 'off', backend: paired, direction: up, seconds: '35'}
+          - {mode: game2-fec, grade: '5', family: '6', flows: '2', stress: ge20, order: '0,1', rep: 'off', backend: paired, direction: up, seconds: '35'}
+          - {mode: game2-fec, grade: '6', family: '6', flows: '2', stress: ge20, order: '1,0', rep: 'off', backend: paired, direction: up, seconds: '35'}
+          - {mode: game4-fec, grade: '0', family: '6', flows: '2', stress: ge20, order: '0,1', rep: 'off', backend: paired, direction: up, seconds: '35'}
+          - {mode: game4-fec, grade: '1', family: '6', flows: '2', stress: ge20, order: '1,0', rep: 'off', backend: paired, direction: up, seconds: '35'}
+          - {mode: game4-fec, grade: '2', family: '6', flows: '2', stress: ge20, order: '0,1', rep: 'off', backend: paired, direction: up, seconds: '35'}
+          - {mode: game4-fec, grade: '3', family: '6', flows: '2', stress: ge20, order: '1,0', rep: 'off', backend: paired, direction: up, seconds: '35'}
+          - {mode: game4-fec, grade: '4', family: '6', flows: '2', stress: ge20, order: '0,1', rep: 'off', backend: paired, direction: up, seconds: '35'}
+          - {mode: game4-fec, grade: '5', family: '6', flows: '2', stress: ge20, order: '1,0', rep: 'off', backend: paired, direction: up, seconds: '35'}
+          - {mode: game4-fec, grade: '6', family: '6', flows: '2', stress: ge20, order: '0,1', rep: 'off', backend: paired, direction: up, seconds: '35'}
+      max-parallel: 8
+    runs-on: windows-2025
+    timeout-minutes: 70
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PACKAGE_RUN: '52314091460'
+      NATIVE_RUN: '52224407970'
+      H3285_PEER_SOURCE: '485a7ee3f6d3c3f3b6e5fb13a97a1f7b134f486b'
+      PYTHONUTF8: '1'
+      WBD_WL_PUBLIC_MODE: '${{ matrix.mode }}'
+      WBD_WL_NATIVE_OUTER_FAMILY: '${{ matrix.family }}'
+      WBD_WL_NATIVE_OUTER_MTU_REQUEST: default1460
+      WBD_WL_TUN_MTU: '1460'
+      WBD_PLAN029_NATIVE_V3_TRIAL: '0'
+      WBD_H2881_UNIFIED_SHARED: '1'
+      WBD_CLIENT_PRIORITY: high
+      WBD_PACKET_SCHEDULER: flow-fair
+      WBD_OUTER_WIN_STARVATION: '1'
+      WBD_OUTER_QOS_REPLAY: '${{ github.run_id }}'
+      WBD_OUTER_STRESS: '${{ matrix.stress }}'
+      WBD_H3299_WIN_PAIR: '1'
+      WBD_OUTER_STRESS_DIRECTION: '${{ matrix.direction }}'
+      H3310_EXPECT_BACKEND: '${{ matrix.backend }}'
+      H3310_FORMAL_SECONDS: '${{ matrix.seconds }}'
+      WBD_H3303_DIAG: '1'
+      H3303_WIN_FLOWS: '${{ matrix.flows }}'
+      H3302_WIN_SCENARIO: retx-default-down
+      H3302_WIN_ORDER: '${{ matrix.order }}'
+      H3316_FEC_GRADE: '${{ matrix.grade }}'
+      WIN_PRODUCT_SOURCE: 'f4c3c243dcf3db69056d7bebb64dd4e5cecb61a4'
+      LINUX_BINARY_SRC: '485a7ee3f6d3c3f3b6e5fb13a97a1f7b134f486b'
+      WBD_WL_BINARY_SOURCE: 'f4c3c243dcf3db69056d7bebb64dd4e5cecb61a4'
+      WBD_OUTER_PRODUCT_SOURCE: 'f4c3c243dcf3db69056d7bebb64dd4e5cecb61a4'
+      H2882_WIN_SOURCE: 'f4c3c243dcf3db69056d7bebb64dd4e5cecb61a4'
+      H2882_LINUX_SOURCE: '485a7ee3f6d3c3f3b6e5fb13a97a1f7b134f486b'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {ref: '${{ github.sha }}', persist-credentials: false, fetch-depth: 0}
+      - name: Only fixture paths differ from exact product, no probes
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          if($env:H3285_PEER_SOURCE -cne '485a7ee3f6d3c3f3b6e5fb13a97a1f7b134f486b' -or $env:PRODUCT_SOURCE -cne 'f4c3c243dcf3db69056d7bebb64dd4e5cecb61a4'){throw 'unexpected independently pinned server/client'}
+          # The independently pinned existing H3308 server is intentionally not
+          # rebuilt. Verify H3310's product delta from central H3309 is Windows-scoped.
+          $measurementDiff=@(git diff --name-only 367c3d2dced685db0ff49c5c634b80ba9884dba0 $env:PRODUCT_SOURCE | Where-Object {$_ -notmatch '^(\.github/workflows/|tools/|docs/)'})
+          $measurementAllowed=@('crates/wbd-engine/src/v4_game_fec.rs','crates/wbd-engine/src/v4_windows_game_owner.rs')
+          if($measurementDiff.Count -ne 2 -or @($measurementDiff | Where-Object {$_ -notin $measurementAllowed}).Count -ne 0){throw 'measurement build includes unexpected runtime changes'}
+          # The scratch checkout is fixture-only; exact immutable compiled artifacts below never use its product files.
+          $headAllowed=@('crates/wbd-engine/src/runtime/fec2_owner.rs','crates/wbd-engine/src/runtime/fec2_owner_tests.rs','crates/wbd-engine/src/v4_game_fec.rs','crates/wbd-engine/src/v4_game_lane.rs','crates/wbd-engine/src/v4_uplink_wire_budget.rs','crates/wbd-engine/src/v4_windows_game_native_runtime.rs','crates/wbd-engine/src/v4_windows_game_owner.rs','crates/wbd-engine/src/v4_windows_rust_tcp.rs')
+          $diff=@(git diff --name-only $env:PRODUCT_SOURCE HEAD)
+          if(!$diff -or @($diff | Where-Object {$_ -notmatch '^(\.github/workflows/|tools/|docs/)' -and $_ -notin $headAllowed}).Count -ne 0){throw "unexpected fixture checkout differences: $diff"}
+          if(Get-ChildItem Env: | Where-Object {$_.Name -match '^WBD_(M0_ACK_PROBE|M0_STAGE_PROBE|H3220_UPLINK_WIRE|H3225_UPLINK_WIRE|H3227_UPLINK_WIRE)'}){throw 'unexpected runtime probe/limiter'}
+          python tools/h3316_win_fec_grade_audit_fixture_overlay.py
+          if($LASTEXITCODE -ne 0){throw 'exact fixture overlay failed'}
+          python -m py_compile tools/m0_outer_win_starvation.py tools/m0_wl_public_normal_e2e.py tools/m0_outer_windows.py tools/m0_outer_stress.py
+          if($LASTEXITCODE -ne 0){throw 'fixture syntax'}
+          Get-CimInstance Win32_Processor | ConvertTo-Json -Depth 2 | Set-Content runner-cpu.json
+      - name: WSL stage 1 - bounded distro inventory
+        id: wsl_inventory
+        shell: pwsh
+        timeout-minutes: 2
+        run: |
+          $ErrorActionPreference='Stop'
+          New-Item -ItemType Directory -Force result,h2442-out | Out-Null
+          Write-Output 'H2476_WSL_INVENTORY_START'
+          $known=((& python tools/m0_wl_windows_bounded_cmd.py 30 wsl.exe --list --quiet 2>&1 | Out-String) -replace '[\x00]','')
+          $rc=$LASTEXITCODE
+          $known | Set-Content result/h2476-distro-list.txt
+          if($rc -ne 0){throw 'real WSL2 distro query unavailable'}
+          $need=($known -notmatch '(?im)^\s*Ubuntu\s*$')
+          "needs_import=$($need.ToString().ToLowerInvariant())" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          Write-Output "H2476_WSL_INVENTORY_DONE needs_import=$need"
+      - name: WSL stage 2 - official pinned image download
+        if: ${{ steps.wsl_inventory.outputs.needs_import == 'true' }}
+        shell: pwsh
+        timeout-minutes: 4
+        run: |
+          $ErrorActionPreference='Stop'
+          $img=Join-Path $env:RUNNER_TEMP 'ubuntu-24.04.5-wsl-amd64.tar'
+          Write-Output 'H2476_WSL_DOWNLOAD_START'
+          & python tools/m0_wl_windows_bounded_cmd.py 190 curl.exe --fail --location --connect-timeout 20 --max-time 180 --output $img 'https://releases.ubuntu.com/noble/ubuntu-24.04.5-wsl-amd64.wsl'
+          if($LASTEXITCODE -ne 0){throw 'Ubuntu pinned download failed'}
+          if((Get-FileHash $img -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'bb415d824822c4b878125729af451a5d18fb13d1cf5cbed9a7393ad64ac6039e'){throw 'Ubuntu real image checksum mismatch'}
+          Write-Output 'H2476_WSL_DOWNLOAD_HASH_PASS'
+      - name: WSL stage 3 - file-backed import with one owned retry
+        if: ${{ steps.wsl_inventory.outputs.needs_import == 'true' }}
+        shell: pwsh
+        timeout-minutes: 6
+        run: |
+          $ErrorActionPreference='Stop'
+          python -u tools/m0_h2476_import_wsl.py
+          if($LASTEXITCODE -ne 0){throw 'real Ubuntu WSL2 import failed'}
+      - name: WSL stage 4 - bounded guest network startup
+        shell: pwsh
+        timeout-minutes: 2
+        run: |
+          $ErrorActionPreference='Stop'
+          Write-Output 'H2476_WSL_BOOT_START'
+          $lines=(& python tools/m0_wl_windows_bounded_cmd.py 35 wsl.exe -d Ubuntu -u root --exec ip -4 -o addr show dev eth0 2>&1 | Out-String)
+          $rc=$LASTEXITCODE
+          $lines | Set-Content result/h2476-guest-network.txt
+          if($rc -ne 0){throw 'real independent Linux eth0 unavailable'}
+          $m=[regex]::Match($lines,'\binet\s+(\d{1,3}(?:\.\d{1,3}){3})/')
+          if(-not $m.Success){throw 'real Linux guest does not have its own IPv4'}
+          $ip=$m.Groups[1].Value
+          if($ip -match '^(127\.|0\.)'){throw 'guest source is not a networked Linux kernel'}
+          $ip | Set-Content -Encoding ascii result/h1706-ubuntu-guest-ip.txt
+          Write-Output "H2476_WSL_BOOT_DONE ip=$ip"
+      - name: Prepare real WSL kernel tools
+        shell: pwsh
+        timeout-minutes: 5
+        run: |
+          & python tools/m0_wl_windows_bounded_cmd.py 210 wsl.exe -d Ubuntu -u root --exec sh -c 'command -v iptables && command -v openssl && command -v python3 && command -v tc && command -v modprobe && command -v sudo || (apt-get update -qq && apt-get install -y -qq iproute2 iptables openssl python3 kmod sudo)'
+          if($LASTEXITCODE -ne 0){throw 'WSL prerequisites unavailable'}
+          & python tools/m0_wl_windows_bounded_cmd.py 120 wsl.exe -d Ubuntu -u root --exec sh -c 'command -v tcpdump && command -v ethtool || (apt-get update -qq && apt-get install -y -qq tcpdump ethtool)'
+          if($LASTEXITCODE -ne 0){throw 'H2480 ethtool/tcpdump prerequisites unavailable'}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: h3310-native-win-x64, path: xdp-build, run-id: '${{ env.PACKAGE_RUN }}', github-token: '${{ github.token }}'}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: h3308-native-linux-x64-peer, path: linux-build, run-id: '${{ env.NATIVE_RUN }}', github-token: '${{ github.token }}'}
+      - name: Exact no-probe Linux artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir linux-product
+          tar -xf linux-build/linux-bundle.tar -C linux-product
+          (cd linux-product && sha256sum -c SHA256SUMS)
+          python -c 'import json,os; d=json.load(open("linux-product/manifest.json")); assert d["source_sha"]==os.environ["H3285_PEER_SOURCE"] and d["production_release"] and not d["test_probe_exports"] and d["rust_features"]==["m0_v4_embedded_go","fec2_product_record","native_fec_acceleration"]'
+      - name: Extract final portable package and run the real bundled installer
+        shell: pwsh
+        timeout-minutes: 10
+        run: |
+          $ErrorActionPreference='Stop'
+          if(Get-Service npcap -ErrorAction SilentlyContinue){throw 'runner already has Npcap; no clean XDP-only proof'}
+          $dir=Join-Path $PWD 'result/wl-public'
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          Expand-Archive xdp-build/WBD-Windows-x64-H3310WinXDP-WinDivert.zip $dir -Force
+          $native=Get-Content xdp-build/native-dll-manifest.json -Raw | ConvertFrom-Json
+          if($native.source_sha -ne $env:PRODUCT_SOURCE -or $native.lab -ne $false -or $native.probe_features -ne $false -or $native.features -cne 'm0_v4_embedded_go,fec2_product_record,native_fec_acceleration,winxdp_native_trial'){throw 'actual released DLL feature/source mismatch'}
+          if((Get-FileHash "$dir/wbd_engine.dll").Hash.ToLowerInvariant() -cne $native.dll){throw 'actual released DLL does not match native manifest'}
+          Copy-Item xdp-build/native-dll-manifest.json result/wl-public/h3285-native-dll-manifest.json
+          Copy-Item xdp-build/native-dll-manifest.json result/wl-public/current-dll-manifest.json
+          Copy-Item xdp-build/native-go-manifest.json result/wl-public/timer-go-manifest.json
+          if(!(Test-Path xdp-build/abi-closure.json)){throw "actual release ABI closure receipt missing"}
+          Copy-Item xdp-build/abi-closure.json result/wl-public/h3285-abi-closure.json
+          $abi=Get-Content xdp-build/abi-closure.json -Raw | ConvertFrom-Json
+          if($abi.dll_sha256 -cne $native.dll -or $abi.required_count -lt 99 -or $abi.get_proc_address_resolved -ne $abi.required_count -or $abi.forbidden_test_exports -ne 0){throw 'ABI closure mismatch'}
+          $m=Get-Content "$dir/package-manifest.json" -Raw | ConvertFrom-Json -AsHashtable
+          if($m.source_sha -ne $env:PRODUCT_SOURCE){throw 'package source mismatch'}
+          foreach($key in $m.files.Keys){
+            if((Get-FileHash (Join-Path $dir $key)).Hash.ToLowerInvariant() -ne $m.files[$key]){throw "package bytes mismatch: $key"}
+          }
+          if(!($m.windivert.optional) -or $m.windivert.version -cne '2.2.2'){throw 'optional exact WinDivert package receipt absent'}
+          if((Get-AuthenticodeSignature "$dir/drivers/windivert/WinDivert64.sys").Status -cne 'Valid'){throw 'stock kernel driver signature failed'}
+          if((Get-AuthenticodeSignature "$dir/drivers/windivert/WinDivert.dll").Status -cne 'NotSigned'){throw 'stock user DLL signature state changed'}
+          $p=Start-Process "$dir/WBD.exe" -ArgumentList '--install-drivers' -WorkingDirectory $dir -Wait -PassThru
+          Get-Content "$dir/driver-install-result.txt"
+          if($p.ExitCode -ne 0){throw 'bundled GUI driver setup failed'}
+          Copy-Item "$dir/driver-install-result.txt" result/driver-first-install.txt
+          $p=Start-Process "$dir/WBD.exe" -ArgumentList '--install-drivers' -WorkingDirectory $dir -Wait -PassThru
+          Get-Content "$dir/driver-install-result.txt"
+          if($p.ExitCode -ne 0){throw 'bundled driver repeat setup failed'}
+          Copy-Item "$dir/driver-install-result.txt" result/driver-repeat-install.txt
+          # Original test harness expects the historical filename; same bytes.
+          Copy-Item "$dir/wbd-client.exe" "$dir/wbd-client-embedded.exe"
+          if($env:WBD_WL_PUBLIC_MODE -eq 'gui'){
+            # Exercise actual compiled original GUI controls and original Go check-config.
+            $p=Start-Process "$dir/WBD.exe" -ArgumentList '--self-test' -WorkingDirectory $dir -Wait -PassThru
+            $v=Get-Content "$dir/gui-test-result.json" -Raw | ConvertFrom-Json
+            Write-Output ('GUI_RECEIPT_STATUS='+$v.result+' checks='+@($v.checks).Count+' exit='+$p.ExitCode)
+            if($p.ExitCode -ne 0 -or $v.result -ne 'PASS'){
+              Write-Output ($v | ConvertTo-Json -Depth 5 -Compress)
+              throw 'actual WinForms self-test failed'
+            }
+          }
+          if(Get-Service npcap -ErrorAction SilentlyContinue){throw 'unexpected Npcap dependency'}
+      - name: Original CLI actual same-runner backend pair or short mode scope
+        shell: pwsh
+        timeout-minutes: 30
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: |
+          $ErrorActionPreference='Stop'
+          [ordered]@{product=$env:PRODUCT_SOURCE;peer=$env:H3285_PEER_SOURCE;workflow=$env:GITHUB_SHA;peer_run=$env:NATIVE_RUN;package_run=$env:PACKAGE_RUN;case=$env:H3310_EXPECT_BACKEND;grade=$env:H3316_FEC_GRADE;stress=$env:WBD_OUTER_STRESS;order=$env:H3302_WIN_ORDER;seconds=$env:H3310_FORMAL_SECONDS;direction=$env:WBD_OUTER_STRESS_DIRECTION} | ConvertTo-Json | Set-Content result/source-binding.json
+          if($env:H3310_EXPECT_BACKEND -notin @('paired','divert')){throw 'unknown fixture case'}
+          Remove-Item Env:WBD_WINDOWS_CARRIER -ErrorAction SilentlyContinue
+          python -u tools/m0_outer_win_starvation.py paired
+          if($LASTEXITCODE -ne 0){throw 'original real QoS fixture failed; retain evidence'}
+      - name: Curated actual QoS evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: h3316-fec-audit-${{ matrix.stress }}-${{ matrix.mode }}-grade${{ matrix.grade }}-${{ matrix.direction }}
+          path: |
+            result/outer-win-starvation/
+            result/source-binding.json
+            result/driver-first-install.txt
+            result/driver-repeat-install.txt
+            runner-cpu.json
+          if-no-files-found: warn
+          retention-days: 14
+
+# H3299 exact source-bound fixture only; same-host arms 0/1.
+
+# Retry only before formal release; preserve actual fixture failure site.
+
+# Exact archived WSL child ARM_ORDER default fixed; last one-arm scope proof.
+
+# One retry of pre-business fixture title mismatch, no previous native traffic.
