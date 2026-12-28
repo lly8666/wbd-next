@@ -209,3 +209,5 @@ jobs:
           retention-days: 14
 
 # H3299 exact source-bound fixture only; same-host arms 0/1.
+
+# Retry only before formal release; preserve actual fixture failure site.
