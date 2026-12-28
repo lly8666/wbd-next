@@ -329,9 +329,15 @@ impl AdaptiveRelay{
         self.outstanding=0;
     }
     pub(crate) fn grant(&mut self,now:u64)->Option<usize>{
-        self.rate?;
+        self.grant_with_limit(now,None)
+    }
+    // Additional external source allowance, recorded as the actual grant
+    // rather than truncating an already-issued larger token authorization.
+    pub(crate) fn grant_with_limit(&mut self,now:u64,limit:Option<usize>)->Option<usize>{
+        if self.rate.is_none(){return limit}
         self.refill(now);
-        let n=usize::try_from((self.balance_fp/NS_PER_SEC).max(0)).unwrap_or(usize::MAX).min(32*1024);
+        let n=usize::try_from((self.balance_fp/NS_PER_SEC).max(0)).unwrap_or(usize::MAX).min(32*1024)
+            .min(limit.unwrap_or(usize::MAX));
         let n=if n<1300{0}else{n};
         self.outstanding=n;
         self.grants=self.grants.saturating_add(u64::from(n!=0));
@@ -532,6 +538,18 @@ mod tests{
     use super::*;
     use std::ffi::OsStr;
 
+    #[test]
+    fn h3314_adaptive_grant_limit_debits_only_real_bytes(){
+        let mut q=AdaptiveRelay::new_with_quality(true,false,0);
+        assert_eq!(q.grant_with_limit(0,Some(4096)),Some(4096));
+        q.settle(Some(0));assert_eq!(q.used,0); // no active token controller
+        q.set_cap(10_000_000,0);
+        assert_eq!(q.grant_with_limit(0,Some(4096)),Some(4096));
+        assert_eq!(q.outstanding,4096);
+        q.settle(Some(1024));assert_eq!(q.used,3072);assert_eq!(q.outstanding,0);
+        assert_eq!(q.grant_with_limit(1,Some(0)),Some(0));
+        q.settle(Some(0));assert_eq!(q.used,3072);
+    }
     fn h3303_sample(first:u64,retx:u64,fec:u8,pressure:u64)->AdaptiveSample{
         AdaptiveSample{first_bytes:first,retx_bytes:retx,generated_first_bytes:first,generated_retx_bytes:retx,wire_bytes:0,pressure_events:pressure,fec_strength:fec,game_redundant_lanes:0}
     }

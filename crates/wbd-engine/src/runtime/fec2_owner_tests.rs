@@ -314,3 +314,24 @@ fn r1_fec2_f2_sched_sparse_rate_minimum_not_long_maximum() {
     drain(&mut o,t.deadline.0);
     o.stop();a.stop();assert!(a.quiesced());
 }
+
+#[test]
+fn h3314_queued_rows_conserved_close_take_expiry_stop(){
+    let mut o=Fec2Owner::new(FecMode::Game,Profile::Maximum,ConfigRevision(1),
+        Limits{pending_bytes:PENDING_BYTES_DEFAULT,pending_jobs:64,max_frame:1536}).unwrap();
+    let mut a=arena(941,128,1536);
+    assert_eq!(o.full_repair_rows(),20);assert_eq!(o.queued_parity_rows(),0);
+    push(&mut o,&mut a,1024,0);
+    assert_eq!(o.provisional_repair_rows(),usize::from(Profile::Maximum.redundancy(1)));
+    for i in 1..16{push(&mut o,&mut a,1024,i);}
+    assert_eq!(o.queued_parity_rows(),20);assert_eq!(o.provisional_repair_rows(),0);
+    let job=o.take_parity(MonoNs(16)).unwrap().unwrap();
+    assert_eq!(o.queued_parity_rows(),0);assert_eq!(job.r,20);
+    o.finish_parity(job,4,true);
+    for i in 20..36{push(&mut o,&mut a,1024,i);}
+    assert_eq!(o.queued_parity_rows(),20);
+    assert!(o.take_parity(MonoNs(6_000_000)).unwrap().is_none());
+    assert_eq!(o.queued_parity_rows(),0);assert_eq!(o.report().classes[2].expired_jobs,1);
+    for i in 6_000_001..6_000_017{push(&mut o,&mut a,1024,i);}
+    assert_eq!(o.queued_parity_rows(),20);o.stop();assert_eq!(o.queued_parity_rows(),0);
+}

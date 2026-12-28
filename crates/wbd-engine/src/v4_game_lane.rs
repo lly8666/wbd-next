@@ -750,6 +750,10 @@ impl GameAdapter{
     pub(crate) fn game_fec_repair_debt(&self)->(usize,usize){
         self.fec.as_ref().map_or((0,0),|fec|fec.repair_debt())
     }
+    #[cfg(all(feature="fec2_product_record",any(target_os="windows",test)))]
+    pub(crate) fn game_fec_repair_rows(&self)->crate::v4_game_fec::GameRepairRows{
+        self.fec.as_ref().map_or_else(Default::default,|fec|fec.repair_rows())
+    }
     pub(crate) fn has_game_fec(&self)->bool{
         #[cfg(feature="fec2_product_record")]
         {self.fec.is_some()}

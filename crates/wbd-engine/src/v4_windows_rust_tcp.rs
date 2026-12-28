@@ -498,6 +498,20 @@ impl NormalTcp{
         let next=if paused{Some(0)}else{a.relay.grant(now)};
         if old!=next{self.owner.set_uplink_relay_credit(next);}
     }
+    pub(crate) fn h3314_refresh_relay(&mut self,now:u64,limit:Option<usize>,was_limited:bool)->Option<usize>{
+        let old=self.owner.uplink_relay_credit();
+        let Some(a)=self.adaptive.as_mut()else{
+            if limit.is_some()||was_limited{
+                if old!=limit{self.owner.set_uplink_relay_credit(limit);}
+            }
+            return self.owner.uplink_relay_credit()
+        };
+        a.relay.settle(old);
+        if a.relay.due(now){let sample=a.snapshot();a.relay.observe(now,sample);}
+        let next=if limit==Some(0){Some(0)}else{a.relay.grant_with_limit(now,limit)};
+        if old!=next{self.owner.set_uplink_relay_credit(next);}
+        next
+    }
     pub(crate) fn h3303_credit_wait_ms(&self,now:u64)->Option<u32>{
         self.adaptive.as_ref()?.relay.next_credit_due_ns(now,self.owner.uplink_relay_credit())
             .map(|d|d.saturating_sub(now).div_ceil(1_000_000).clamp(1,u32::MAX as u64) as u32)
@@ -932,6 +946,16 @@ mod tests{
         assert!(rx.capture_middle(&ip));assert_eq!(rx.middle,[ip.to_vec()]);
         assert!(!is_direct_tcp_ipv4(&ip));
         ip[9]=17;assert!(!rx.capture_middle(&ip));
+    }
+    #[test]
+    fn h3314_relay_limit_restores_unrestricted_game4(){
+        let (mut owner,_)=NormalTcp::new(1389,1).unwrap();
+        assert_eq!(owner.h3314_refresh_relay(0,None,false),None);
+        assert_eq!(owner.h3314_refresh_relay(1,Some(2048),false),Some(2048));
+        assert_eq!(owner.uplink_relay_credit(),Some(2048));
+        assert_eq!(owner.h3314_refresh_relay(2,Some(0),true),Some(0));
+        assert_eq!(owner.h3314_refresh_relay(3,None,true),None);
+        assert_eq!(owner.uplink_relay_credit(),None);
     }
     #[test]
     fn h3312_repair_pause_only_owns_its_zero_grant(){
