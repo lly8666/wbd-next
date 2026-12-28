@@ -7,7 +7,7 @@ permissions:
   contents: read
   actions: read
 env:
-  PRODUCT_SOURCE: e46e86c914e0833dbabba5461513b5b8f9203194
+  PRODUCT_SOURCE: 6209fd0613ede3366989737233e1008058401061
 jobs:
   windows-x64:
     if: contains(github.event.head_commit.message, '[h3310-win-native-build]')
@@ -112,10 +112,10 @@ jobs:
             if(!(Select-String -Path xdp-build/h3303-win-unit.log -Pattern ("test .*::"+$test+" \.\.\. ok") -Quiet)){throw "strict H3303 unit test absent: $test"}
           }
           if(!(Select-String -Path xdp-build/h3303-win-unit.log -Pattern 'test result: ok\. ([1-9][0-9]*) passed; 0 failed' -Quiet)){throw 'H3303 unit pass count absent'}
-          $h3310engine='call "'+$vs+'\VC\Auxiliary\Build\vcvars64.bat" && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$releaseFeatures+' no_partial_windivert_batch_can_invent_record_receipts && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$releaseFeatures+' native_go_rust_c_abi_is_200'
+          $h3310engine='call "'+$vs+'\VC\Auxiliary\Build\vcvars64.bat" && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$releaseFeatures+' no_partial_windivert_batch_can_invent_record_receipts && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$releaseFeatures+' native_go_rust_c_abi_is_200 && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$releaseFeatures+' win_ipv6_protected_flow_same_low_words_lane_and_ack'
           cmd.exe /d /s /c $h3310engine 2>&1 | Tee-Object -FilePath xdp-build/h3310-engine-contract.log
           if($LASTEXITCODE -ne 0){throw 'H3310 Rust carrier contract tests failed'}
-          foreach($anchor in @('no_partial_windivert_batch_can_invent_record_receipts','native_go_rust_c_abi_is_200')){
+          foreach($anchor in @('no_partial_windivert_batch_can_invent_record_receipts','native_go_rust_c_abi_is_200','win_ipv6_protected_flow_same_low_words_lane_and_ack')){
             if(!(Select-String -Path xdp-build/h3310-engine-contract.log -Pattern ('test .*::'+$anchor+'.* \.\.\. ok') -Quiet)){throw "H3310 actual engine contract absent: $anchor"}
           }
           $h3310platform='call "'+$vs+'\VC\Auxiliary\Build\vcvars64.bat" && cargo +1.85.1 test --locked -p wbd-platform --lib --features winxdp_native_trial h3310_divert_'
@@ -274,10 +274,11 @@ jobs:
           $v=Get-Content "$expanded/gui-test-result.json" -Raw | ConvertFrom-Json
           Copy-Item "$expanded/gui-test-result.json" (Join-Path $out 'gui-test-result.json')
           Write-Output ('GUI self-test exit='+$proc.ExitCode+' source='+$v.source_sha+' result='+$v.result+' checks='+@($v.checks).Count)
-          if($proc.ExitCode -ne 0 -or $v.source_sha -cne $s -or $v.result -cne 'PASS' -or @($v.checks).Count -lt 463){
+          if($proc.ExitCode -ne 0 -or $v.source_sha -cne $s -or $v.result -cne 'PASS' -or @($v.checks).Count -lt 477){
             Get-Content "$expanded/gui-test-result.json" -Raw | Write-Output
             throw 'bundled Windows GUI self-test did not pass'
           }
+          foreach($check in @('H3310 missing legacy carrier defaults XDP','H3310 explicit XDP overrides inherited compatible backend','H3310 visible dual carrier selector defaults XDP','H3310 WinDivert choice persisted','H3310 actual child launch gets explicit WinDivert env','H3310 WinDivert choice independent of unavailable XDP','H3310 missing WinDivert components fail without XDP fallback','H3310 explicit XDP retains its existing driver readiness gate','H3310 invalid saved carrier refused')){if(!(($v.checks|ConvertTo-Json -Compress).Contains($check))){throw "missing H3310 GUI carrier self-test $check"}}
           $probeProof=Join-Path $out 'uplink-chooser.json'
           $probe=Start-Process (Join-Path $expanded 'WBD-Uplink-Setup.exe') -WorkingDirectory $expanded -ArgumentList '--self-test' -Wait -PassThru -RedirectStandardOutput $probeProof
           $chooser=Get-Content $probeProof -Raw | ConvertFrom-Json
