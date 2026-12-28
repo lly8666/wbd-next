@@ -11,5 +11,5 @@ User requested the source-backed Android Game parity candidates suggested after 
 Scratch flags only: `WBD_H3306_ANDROID_GAME_RESERVE=1`, `WBD_H3306_ANDROID_GAME_TCP_ADMISSION=1`, `WBD_H3306_GAME_RAW_SNDBUF_ADAPT=1`. Exact Android x64 and Linux x64 no-probe build manifests verified per candidate. No new ARM product build because central runtime byte-identical; no package requested. Stop all experiments after qualification.
 
 ```feature-impact
-{"kind":"added","ids":["android-game-raw-parity-experiment"],"reason":"Record controlled A/B/D Android Game parity candidates and exact verified tradeoffs; scratch only and NO central runtime or defaults changed."}
+{"kind":"updated","ids":["android-game-raw-parity-experiment"],"reason":"Record controlled A/B/D Android Game parity candidates and exact verified tradeoffs; scratch only and NO central runtime or defaults changed."}
 ```
