@@ -205,7 +205,32 @@ fn stopped_group(r:&mut Registry,h:u64)->i32{
     let (_,evidence)=game.adapter.health_context();
     eprintln!("H3285_HEALTH_RX_STOP carrier=game generation={} received={} quality_received=0 retire_received=0 source=authenticated_unique_kind0",
         game.generation,evidence.windows_game_health_received());
+    // Snapshot outstanding work before Stop cancels it; do not count open
+    // source groups as missing planned repair rows. Stop finalizes flight
+    // M4 receipts, so per-class r_sent is read only after it returns.
+    #[cfg(feature="fec2_product_record")]
+    let fec_before=game.adapter.game_fec_counters().map(|(_,owner)|owner);
+    #[cfg(feature="fec2_product_record")]
+    let fec_rx=game.adapter.game_fec_rx_counters();
     game.adapter.stop();
+    #[cfg(feature="fec2_product_record")]
+    if let (Some(before),Some((tx,owner)))=(fec_before,game.adapter.game_fec_counters()){
+        let role=if game.role_server{"server"}else{"client"};
+        let rx=fec_rx.unwrap_or_default();
+        for (class,st) in ["Small","Medium","Mtu"].into_iter().zip(owner.classes.iter()){
+            eprintln!("H3316_WIN_GAME_FEC_CLASS_STOP role={} generation={} lanes={} class={} accepted={} source_not_ready={} closed={} full={} partial={} k_hist={:?} r_planned={} r_sent={} expired_jobs={} pressure_jobs={} pressure_sources={} unknown_capacity={} age_max_ns={}",
+                role,game.generation,game.lanes.len(),class,st.accepted,st.source_not_ready,
+                st.closed,st.full,st.partial,st.k_hist,st.r_planned,st.r_sent,st.expired_jobs,
+                st.pressure_jobs,st.pressure_sources,st.unknown_capacity,st.age_max_ns);
+        }
+        eprintln!("H3316_WIN_GAME_FEC_ROWS_STOP role={} generation={} lanes={} planned={} generated={} offered={} copied={} sent={} source_offered={} expired_flights={} failed={} stop_open_bytes={} stop_queued_jobs={} stop_outstanding_jobs={} rx_source_candidate={} rx_recovered_candidate={} rx_invalid={} rx_conflict={} rx_capacity={} rx_codec={} rx_state={} rx_frame={} rx_late_complete_repair_skips={}",
+            role,game.generation,game.lanes.len(),
+            owner.classes.iter().map(|st|st.r_planned).sum::<u64>(),tx.parity_generated,
+            tx.parity_offered,tx.parity_kernel_copied,owner.classes.iter().map(|st|st.r_sent).sum::<u64>(),
+            tx.source_offered,tx.expired,tx.failed,before.open_bytes,before.queued_jobs,before.outstanding_jobs,
+            rx.source_first_candidate,rx.recovered_candidate,rx.rx_invalid,rx.rx_conflict,rx.rx_capacity,
+            rx.rx_codec,rx.rx_state,rx.rx_frame,rx.rx_late_complete_repair_skips);
+    }
     for lane in &game.lanes{
         let Ok(mut e)=lane.lock()else{return STOP_INCOMPLETE};
         e.game_group=None;

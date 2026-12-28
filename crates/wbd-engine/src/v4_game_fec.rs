@@ -31,6 +31,9 @@ pub(crate) struct GameFecCounters{
     pub rx_invalid:u64,pub rx_conflict:u64,pub rx_capacity:u64,
     pub rx_codec:u64,pub rx_state:u64,pub rx_frame:u64,
     pub tx_native_quanta:u64,pub tx_scalar_quanta:u64,
+    // Actual successful math quantum row count; never infer rows from calls.
+    #[cfg(target_os="windows")]
+    pub parity_generated:u64,
     pub rx_native_decodes:u64,pub rx_scalar_decodes:u64,
     pub rx_late_complete_repair_skips:u64,
     pub pressure_turns:u64,pub pressure_reserved_sources:u64,
@@ -219,6 +222,8 @@ impl GameFecTx{
             &self.rs,self.budget,self.backend,
             &mut self.repair_scratch
         ).map_err(|_|GameError::Invalid)? else{return Ok(0)};
+        #[cfg(target_os="windows")]
+        {self.counters.parity_generated+=count as u64;}
         match used{
             BackendUsed::NativeIsaL=>self.counters.tx_native_quanta+=1,
             BackendUsed::Scalar=>self.counters.tx_scalar_quanta+=1,
