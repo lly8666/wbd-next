@@ -1,0 +1,92 @@
+name: H3310 official WinDivert signed driver loopback qualification
+on:
+  push:
+    branches: [experiment/m0-h3310-windivert]
+    paths: [.github/workflows/qa-m0-h3310-windivert-driver.yml]
+permissions:
+  contents: read
+jobs:
+  signed-driver:
+    if: contains(github.event.head_commit.message, '[h3310-driver-probe]')
+    runs-on: windows-2025
+    timeout-minutes: 12
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Fetch exact official WinDivert 2.2.2 x64 and verify stock driver signature
+        shell: pwsh
+        timeout-minutes: 4
+        run: |
+          $ErrorActionPreference='Stop'
+          New-Item -ItemType Directory -Force evidence,upstream | Out-Null
+          $release='https://github.com/basil00/WinDivert/releases/download/v2.2.2/WinDivert-2.2.2-A.zip'
+          $source='https://github.com/basil00/WinDivert/archive/1789526ecfb9ff5397c94f9f54c1a3dc2fb60440.zip'
+          Invoke-WebRequest -UseBasicParsing -Uri $release -OutFile upstream/WinDivert-2.2.2-A.zip -TimeoutSec 80
+          Invoke-WebRequest -UseBasicParsing -Uri $source -OutFile upstream/WinDivert-2.2.2-Source.zip -TimeoutSec 80
+          Expand-Archive upstream/WinDivert-2.2.2-A.zip upstream/bin
+          Expand-Archive upstream/WinDivert-2.2.2-Source.zip upstream/src
+          $driver=@(Get-ChildItem upstream/bin -Recurse -File -Filter WinDivert64.sys | Where-Object {$_.Directory.Name -ceq 'x64'})
+          if($driver.Count -ne 1){throw 'official x64 driver absent or ambiguous'}
+          $root=$driver[0].Directory.FullName
+          $header=@(Get-ChildItem upstream/bin -Recurse -File -Filter windivert.h)
+          if($header.Count -ne 1){throw 'official release header absent or ambiguous'}
+          $sdk=$header[0].Directory.FullName
+          foreach($f in @('WinDivert.dll','WinDivert.lib','WinDivert64.sys')){
+            if(!(Test-Path (Join-Path $root $f) -PathType Leaf)){throw "official x64 package component missing: $f"}
+          }
+          $srcRoot=@(Get-ChildItem upstream/src -Directory)
+          if($srcRoot.Count -ne 1 -or !(Test-Path (Join-Path $srcRoot[0].FullName 'LICENSE')) -or (Get-Content (Join-Path $srcRoot[0].FullName 'VERSION') -Raw).Trim() -cne '2.2.2'){throw 'official pinned source/license absent'}
+          Copy-Item (Join-Path $srcRoot[0].FullName 'LICENSE') evidence/WinDivert-LICENSE.txt
+          $sig=Get-AuthenticodeSignature $driver[0].FullName
+          $dllSig=Get-AuthenticodeSignature (Join-Path $root 'WinDivert.dll')
+          $receipt=[ordered]@{release=$release;source=$source;version='2.2.2';source_commit='1789526ecfb9ff5397c94f9f54c1a3dc2fb60440';sha256=[ordered]@{};driver_signature=[ordered]@{status=[string]$sig.Status;subject=$sig.SignerCertificate.Subject;issuer=$sig.SignerCertificate.Issuer;thumbprint=$sig.SignerCertificate.Thumbprint};dll_signature=[ordered]@{status=[string]$dllSig.Status;subject=$dllSig.SignerCertificate.Subject;thumbprint=$dllSig.SignerCertificate.Thumbprint}}
+          foreach($f in @('WinDivert-2.2.2-A.zip','WinDivert-2.2.2-Source.zip')){$receipt.sha256[$f]=(Get-FileHash (Join-Path upstream $f) -Algorithm SHA256).Hash.ToLowerInvariant()}
+          foreach($f in @('WinDivert.dll','WinDivert.lib','WinDivert64.sys')){$receipt.sha256[$f]=(Get-FileHash (Join-Path $root $f) -Algorithm SHA256).Hash.ToLowerInvariant()}
+          $receipt.sha256['windivert.h']=(Get-FileHash $header[0].FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          $receipt.sha256['LICENSE']=(Get-FileHash evidence/WinDivert-LICENSE.txt -Algorithm SHA256).Hash.ToLowerInvariant()
+          $receipt | ConvertTo-Json -Depth 6 | Set-Content evidence/official-release-receipt.json
+          Write-Output ('H3310_OFFICIAL_RELEASE_RECEIPT '+($receipt|ConvertTo-Json -Depth 6 -Compress))
+          if($sig.Status -cne 'Valid'){throw "official WinDivert x64 driver signature not valid: $($sig.Status)"}
+          if($dllSig.Status -notin @('Valid','NotSigned')){throw "unexpected official DLL signature status: $($dllSig.Status)"}
+          $old=@(Get-CimInstance Win32_SystemDriver | Where-Object {$_.Name -match '^WinDivert'})
+          $old | ConvertTo-Json -Depth 3 | Set-Content evidence/driver-before.json
+          if($old.Count -ne 0){throw 'preexisting WinDivert driver instance: clean proof not available'}
+          try {Get-MpComputerStatus | Select-Object AMServiceEnabled,AntivirusEnabled,RealTimeProtectionEnabled,AntivirusSignatureVersion | ConvertTo-Json | Set-Content evidence/defender-before.json} catch {Write-Output 'Defender status not readable; no protection changed'}
+          "WINDIVERT_SDK_INCLUDE=$sdk" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "WINDIVERT_RUNTIME_X64=$root" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Build x64 native bounded real UDP loopback driver probe
+        shell: pwsh
+        timeout-minutes: 4
+        run: |
+          $ErrorActionPreference='Stop'
+          $base=[Environment]::GetEnvironmentVariable('ProgramFiles(x86)')
+          $vs=& "$base/Microsoft Visual Studio/Installer/vswhere.exe" -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | Select-Object -First 1
+          if(!$vs){throw 'native MSVC unavailable'}
+          $src=(Resolve-Path tools/h3310_windivert_driver_probe.cpp).Path
+          $out=Join-Path $env:WINDIVERT_RUNTIME_X64 'h3310_windivert_driver_probe.exe'
+          $cmd='call "'+$vs+'\VC\Auxiliary\Build\vcvars64.bat" && cl /nologo /std:c++17 /EHsc /O2 /W4 /I"'+$env:WINDIVERT_SDK_INCLUDE+'" "'+$src+'" /Fe:"'+$out+'" /link /LIBPATH:"'+$env:WINDIVERT_RUNTIME_X64+'" WinDivert.lib ws2_32.lib'
+          & cmd.exe /d /s /c $cmd 2>&1 | Tee-Object evidence/native-build.log
+          if($LASTEXITCODE -ne 0 -or !(Test-Path $out)){throw 'native driver probe compile failed'}
+      - name: Open signed stock driver, capture and inject exact own loopback packet
+        shell: pwsh
+        timeout-minutes: 3
+        run: |
+          $ErrorActionPreference='Stop'
+          $exe=Join-Path $env:WINDIVERT_RUNTIME_X64 'h3310_windivert_driver_probe.exe'
+          try {
+            & $exe 2>&1 | Tee-Object evidence/real-driver-probe.log
+            if($LASTEXITCODE -ne 0 -or !(Select-String evidence/real-driver-probe.log -SimpleMatch 'H3310_DRIVER_LOOPBACK_PASS real_recv=1 real_send=1 exact_payload=1 stop=1 physical_nic=NOT_RUN' -Quiet)){throw 'real driver load/capture/inject proof failed'}
+          } finally {
+            Get-CimInstance Win32_SystemDriver | Where-Object {$_.Name -match '^WinDivert'} | Select-Object Name,State,PathName,StartMode | ConvertTo-Json | Set-Content evidence/driver-after.json
+            try {Get-MpComputerStatus | Select-Object AMServiceEnabled,AntivirusEnabled,RealTimeProtectionEnabled,AntivirusSignatureVersion | ConvertTo-Json | Set-Content evidence/defender-after.json} catch {Write-Output 'Defender status not readable; no protection changed'}
+          }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h3310-official-windivert-driver-evidence
+          path: evidence/
+          if-no-files-found: warn
+          retention-days: 30
