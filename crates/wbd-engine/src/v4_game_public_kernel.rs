@@ -283,10 +283,61 @@ impl GameRawRecovery{
         self.attempts+=1;self.last_attempt=Some(now);Some(self.attempts)
     }
 }
+#[derive(Default)]
+struct GameSndbufAdapt{last_probe:Option<Instant>,probes:u64,attempted:bool,effective:i32}
+impl GameSndbufAdapt{
+    fn probe(&mut self,now:Instant)->bool{
+        if self.attempted||self.last_probe.is_some_and(|at|now.saturating_duration_since(at)<Duration::from_millis(100)){return false}
+        self.last_probe=Some(now);self.probes+=1;true
+    }
+}
+fn h3306_game_sndbuf_selected(android:bool,server:bool,raw:bool,explicit:bool,cold:bool)->bool{
+    android&&!server&&raw&&explicit&&!cold
+}
+#[cfg(test)]
+#[test]
+fn h3306_game_sndbuf_scope_and_per_lane_probe_bound(){
+    assert!(h3306_game_sndbuf_selected(true,false,true,true,false));
+    assert!(!h3306_game_sndbuf_selected(true,false,true,false,false));
+    assert!(!h3306_game_sndbuf_selected(true,false,true,true,true));
+    assert!(!h3306_game_sndbuf_selected(false,false,true,true,false));
+    assert!(!h3306_game_sndbuf_selected(true,true,true,true,false));
+    assert!(!h3306_game_sndbuf_selected(true,false,false,true,false));
+    let at=Instant::now();let mut a=GameSndbufAdapt::default();let mut b=GameSndbufAdapt::default();
+    assert!(a.probe(at));assert!(!a.probe(at+Duration::from_millis(99)));assert!(b.probe(at));
+    assert!(a.probe(at+Duration::from_millis(100)));a.attempted=true;a.effective=524288;
+    assert!(!a.probe(at+Duration::from_secs(1)));assert!(b.probe(at+Duration::from_secs(1)));
+    assert_eq!(a.effective,524288);assert_eq!(b.effective,0);
+}
 struct TxLane{
     key:LaneKey,flow:GoFlow,seq:u64,raw:Arc<ScopedRawIpv4Tx>,
     last_initial_id:Option<u64>,
-    raw_route:Option<GameRawRoute>,raw_recovery:GameRawRecovery,
+    raw_route:Option<GameRawRoute>,raw_recovery:GameRawRecovery,sndbuf_adapt:GameSndbufAdapt,
+}
+// Sole original TX owner, following a genuine current-lane M4 report.
+fn h3306_game_sndbuf_after_report(lane:&mut TxLane,slot:usize,generation:u32,
+    report:&wbd_platform::linux_batch::KernelSendReport,ready:usize,still_active:impl Fn()->bool){
+    use crate::v4_embedded_go::{h3305_sndbuf_trigger,h3305_sndbuf_pressure,h3305_sndbuf_small};
+    let copied=report.outcome.accepted_prefix;
+    let Some(trigger)=h3305_sndbuf_trigger(report.signal,copied,ready,report.outcome.uncertain_index.is_some())else{return};
+    let raw=&lane.raw;
+    if raw.generation()!=generation||!still_active()||!raw.h3305_raw_sndbuf_adapt_eligible()||!lane.sndbuf_adapt.probe(Instant::now()){return}
+    let sample=raw.diagnostic_tx_socket().ok();
+    let before=sample.map_or(-1,|s|s.sndbuf_effective_bytes);
+    let pressure=sample.is_some_and(|s|h3305_sndbuf_pressure(trigger,s));
+    let eligible=pressure&&h3305_sndbuf_small(before)&&still_active()&&raw.h3305_raw_sndbuf_adapt_eligible();
+    eprintln!("H3306_GAME_RAW_SNDBUF_ADAPT_SAMPLE generation={} role=client lane={} family={} port={} fd={} trigger={} submitted={} copied={} before_effective={} outq={} writable={} poll_error={} pressure={} eligible={}",
+        generation,slot+1,if lane.flow.is_ipv6(){6}else{4},lane.flow.client_port,raw.tx_readiness_fd(),trigger.name(),ready,copied,before,
+        sample.and_then(|s|s.outq_bytes).unwrap_or(-1),sample.map_or(-1,|s|if s.poll_writable{1}else{0}),sample.map_or(-1,|s|if s.poll_error{1}else{0}),u8::from(pressure),u8::from(eligible));
+    if !eligible{return}
+    lane.sndbuf_adapt.attempted=true;
+    let result=raw.adapt_confirmed_raw_tx_backpressure();
+    let actual_before=result.as_ref().ok().map_or(before,|(b,_)|b.sndbuf_effective_bytes);
+    let after=result.as_ref().ok().map_or_else(||raw.diagnostic_tx_socket().ok().map_or(-1,|s|s.sndbuf_effective_bytes),|(_,a)|a.sndbuf_effective_bytes);
+    let increased=result.is_ok()&&h3305_sndbuf_small(actual_before)&&after>actual_before;
+    if increased{lane.sndbuf_adapt.effective=after;}
+    eprintln!("H3306_GAME_RAW_SNDBUF_ADAPT_RESULT generation={} role=client lane={} family={} port={} fd={} trigger={} before_effective={} after_effective={} increased={} apply_ok={}",
+        generation,slot+1,if lane.flow.is_ipv6(){6}else{4},lane.flow.client_port,raw.tx_readiness_fd(),trigger.name(),actual_before,after,u8::from(increased),u8::from(result.is_ok()&&after>0));
 }
 #[derive(Clone,Copy,Debug,Eq,PartialEq)]
 enum GameTxRekeyChoice{KeepCurrent,UseFresh}
@@ -369,10 +420,21 @@ fn h3286_game_recover_lane(lane:&mut TxLane,slot:usize,publication:&Mutex<GameTx
         let observed=h3286_game_route(lane.flow,server,ifname,ifindex,peer_mss,local_tx_outer_mtu)
             .map_err(|_|"route_observe_failed")?;
         if observed!=scope{return Err("scope_changed")}
-        let fresh=h3286_game_fresh_tx(&old,lane.flow,server,ifname,ifindex,generation,qos_priority,"game_stall_reopen")
+        let mut fresh=h3286_game_fresh_tx(&old,lane.flow,server,ifname,ifindex,generation,qos_priority,"game_stall_reopen")
             .map_err(|_|"fresh_open_failed")?;
         if fresh.uses_l4()||!lane.flow.tx_matches(&fresh,server)
             ||!fresh.h3285_raw_replacement_route(scope.destination,scope.route_mtu){return Err("fresh_scope_mismatch")}
+        // Reapply only proven successful capacity growth for this owner;
+        // keep the original effective-equality, empty/writable and fence guards.
+        if lane.sndbuf_adapt.effective>0{
+            if lane.sndbuf_adapt.effective!=old_sndbuf{return Err("old_adapted_capacity_changed")}
+            let owned=Arc::get_mut(&mut fresh).ok_or("fresh_not_unique")?;
+            let actual=owned.configure_cold_tx_sndbuf(1_048_576);
+            let after=actual.as_ref().ok().map_or(-1,|s|s.sndbuf_effective_bytes);
+            eprintln!("H3306_GAME_RAW_SNDBUF_ADAPT_REOPEN generation={} role={} lane={} fd={} requested=1048576 expected_effective={} after_effective={} apply_ok={}",
+                generation,role,slot+1,owned.tx_readiness_fd(),old_sndbuf,after,u8::from(actual.is_ok()&&after==old_sndbuf));
+            if actual.is_err()||after!=old_sndbuf{return Err("fresh_adapted_capacity_mismatch")}
+        }
         let readback=fresh.diagnostic_tx_socket().map_err(|_|"fresh_readback_failed")?;
         if readback.sndbuf_effective_bytes!=old_sndbuf||readback.outq_bytes!=Some(0)
             ||!readback.poll_writable||readback.poll_error{return Err("fresh_not_empty_writable")}
@@ -750,6 +812,9 @@ impl GameKernelOwner{
             rx.push(Arc::new(f.open_rx(ifname,ifindex,generation,server).map_err(|_|())?));
         }
         let game_raw_recovery=!tx[0].uses_l4();
+        let game_sndbuf_adapt=h3306_game_sndbuf_selected(cfg!(target_os="android"),server,game_raw_recovery,
+            std::env::var_os("WBD_H3306_GAME_RAW_SNDBUF_ADAPT").as_deref()==Some(std::ffi::OsStr::new("1")),
+            std::env::var_os("WBD_H3305_RAW_SNDBUF").as_deref()==Some(std::ffi::OsStr::new("1")));
         let qos_l4_mixed=server.then(||tx[0].xsk_qos_contended_flag()).flatten();
         let line=format!("WBD_CLIENT_QOS_APPLIED server={} priority={} small={} carrier=game{} backend={}\n",server,qos_priority,qos_small,n,if tx[0].uses_l4(){"l4"}else{"raw"});
         let _=std::io::Write::write_all(&mut std::io::stderr().lock(),line.as_bytes());
@@ -790,7 +855,7 @@ impl GameKernelOwner{
                 flow:flows[i],seq:seqs[i],raw:Arc::clone(&tx[i]),
                 last_initial_id:None,
                 raw_route:(!tx[i].uses_l4()).then_some(lane_routes[i]),
-                raw_recovery:GameRawRecovery::default(),
+                raw_recovery:GameRawRecovery::default(),sndbuf_adapt:GameSndbufAdapt::default(),
             });
         }
         // Per-lane original outer ACK observed only AFTER real AEAD opened
@@ -1070,7 +1135,7 @@ impl GameKernelOwner{
                                 let Some(retired)=published.replace(slot,&old,Arc::clone(&next),true)else{
                                     tx_stop.store(true,Ordering::Release);return Err(())
                                 };
-                                lane.raw=next;Some(retired)
+                                lane.raw=next;lane.sndbuf_adapt=GameSndbufAdapt::default();Some(retired)
                             }else{None};
                             // Actual protected rekey retains its original
                             // AEAD, presentation, sequence and Health switch.
@@ -1527,6 +1592,10 @@ impl GameKernelOwner{
                                     f.ipv4_tuple(server),presentations.as_slice())
                             };
                             let copied=report.outcome.accepted_prefix.min(records.len());
+                            if game_sndbuf_adapt{
+                                h3306_game_sndbuf_after_report(item,index,generation,&report,records.len(),
+                                    ||!tx_stop.load(Ordering::Acquire)&&shared_alive.load(Ordering::Acquire)&&logical.is_active(generation));
+                            }
                             if let Some(a)=a4_seat.as_mut(){a.copied(ids.as_slice(),copied,parity_phase);}
                             if h3203_observe{
                                 let err=report.outcome.error.is_some()||report.signal!=KernelSendSignal::None;
@@ -1808,6 +1877,10 @@ impl GameKernelOwner{
                     let _=std::io::Write::write_all(&mut std::io::stderr().lock(),line.as_bytes());
                 }
                 for (slot,lane) in lanes.iter().enumerate(){
+                    if game_sndbuf_adapt{
+                        let a=&lane.sndbuf_adapt;
+                        eprintln!("H3306_GAME_RAW_SNDBUF_ADAPT_STOP generation={} role=client lane={} probes={} attempted={} effective={}",generation,slot+1,a.probes,u8::from(a.attempted),a.effective);
+                    }
                     if !lane.raw.uses_l4(){
                         eprintln!("H3286_GAME_RAW_STALL_RECOVERY_STOP generation={} role={} lane={} attempts={} reopened={}",
                             generation,if server{"server"}else{"client"},slot+1,lane.raw_recovery.attempts,lane.raw_recovery.reopened);
