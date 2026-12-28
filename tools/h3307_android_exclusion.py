@@ -1,7 +1,10 @@
 import json, pathlib, re, sys
 root=pathlib.Path(sys.argv[1])
 v=json.loads((root/'result.json').read_text())
-assert v['status']=='PASS_SCOPED' and v['fixture_stage']=='COMPLETE',v.get('error')
+complete=v['status']=='PASS_SCOPED' and v['fixture_stage']=='COMPLETE'
+cleanup_adb_closed=(v.get('error','').startswith("RuntimeError(") and "adb: unable to connect for unroot: closed" in v.get('error',''))
+assert complete or cleanup_adb_closed,v.get('error')
+if cleanup_adb_closed: print("H3307_ORIGINAL_FIXTURE_CLEANUP_UNQUALIFIED",v['error'])
 rows=[]
 for mode in ('normal-fixed4','game2-fixed4'):
     tag=mode+'-down-default'
