@@ -436,6 +436,11 @@ fn send_records(group:u64,cfg:&WbdWinNativeAttachV1,
             let outcome=if active[idx]{
                 let mut result=match npf.reserve(count){
                     Ok(mut batch)=>{
+                        if cfg.is_l3(){
+                            let offset=carrier::staging_offset(&lanes[idx].flow,true);
+                            let layout:[usize;BATCH]=std::array::from_fn(|i|selected[i].map_or(0,|r|offset+r.length as usize));
+                            batch.prepare_lengths(&layout[..count]).map_err(|_|BAD_STAGE)?;
+                        }
                         for i in 0..count{
                             let r=selected[i].unwrap();seqs[i]=seq;
                             lengths[i]=wire_frame(cfg,&lanes[idx],seq,ack,&r.wire[..r.length as usize],
@@ -2443,6 +2448,10 @@ mod tests{
         let tx=carrier::Tx{flow:&flow,source_mac:src_mac,next_hop_mac:dst_mac,mtu:1500,l3:false};
         let packet=tx.frame(0x11223344,0x55667788,9,carrier::Payload::Ack(&[]),&mut bytes).unwrap();
         assert_eq!(packet.len(),54); // 14 Ethernet + 20 IPv4 + 20 TCP
+        let mut ip_only=[0u8;40];
+        let ip=carrier::Tx{l3:true,..tx}.frame(0x11223344,0x55667788,9,
+            carrier::Payload::Ack(&[]),&mut ip_only).unwrap();
+        assert_eq!(ip,&packet[carrier::L2..]);
         assert_eq!(&packet[0..6],&dst_mac);
         assert_eq!(&packet[6..12],&src_mac);
         assert_eq!(&packet[12..14],&[0x08,0x00]);

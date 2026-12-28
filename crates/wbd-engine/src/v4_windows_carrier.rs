@@ -218,7 +218,7 @@ mod tests{
         let frame=tx.frame(791,500,0,Payload::InPlace(1400),&mut scratch).unwrap();
         assert_eq!(frame.len(),1474);
         let mut direct=[0x91u8;1536];
-        let l3=Tx{l3:true,..tx}.frame(791,500,0,Payload::InPlace(1400),&mut direct).unwrap();
+        let l3=Tx{l3:true,..tx}.frame(791,500,0,Payload::InPlace(1400),&mut direct[..1460]).unwrap();
         assert_eq!(l3,&frame[L2..]);
         assert_eq!(wire_len(l3.len(),true),frame.len());
         assert_eq!(staging_offset(&flow,true),60);

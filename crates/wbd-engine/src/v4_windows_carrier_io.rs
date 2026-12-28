@@ -49,6 +49,11 @@ impl WinTx {
     }
 }
 impl WinTxBatch<'_>{
+    // M1 already knows the final record length. WinDivert can write into
+    // the packed SendEx slab once; XDP's original UMEM layout needs none.
+    pub(super) fn prepare_lengths(&mut self,lengths:&[usize])->Result<(),TxError>{
+        match self{Self::Xdp(_)=>Ok(()),Self::Divert(d)=>d.prepare_lengths(lengths)}
+    }
     #[inline]
     pub(super) fn frame(&mut self,i:usize)->&mut [u8]{
         match self{Self::Xdp(x)=>x.frame(i),Self::Divert(d)=>d.frame(i)}

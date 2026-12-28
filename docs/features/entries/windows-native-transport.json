@@ -158,6 +158,20 @@
       "status": "FUNCTIONAL_PASS",
       "source_sha": "f6d33874c718f9b9b0cf3af0e4b13d5cba895a55",
       "evidence": "docs/devlog/M0/H3309-WINXDP-EXISTING-SINGLE-RX-COMPAT-DECISION.md"
+    },
+    {
+      "platform": "Windows x64 hosted no-probe native",
+      "scope": "H3310 initial explicit WinDivert source e46 exact Go/Rust/ABI99/GUI468 compile+package; physical NIC pending.",
+      "status": "BUILD_PASS",
+      "source_sha": "e46e86c914e0833dbabba5461513b5b8f9203194",
+      "evidence": "docs/devlog/M0/H3310-WINDIVERT-COMPAT-CANDIDATE.md"
+    },
+    {
+      "platform": "Windows x64 WinDivert/WSL2 IPv4 Normal Off",
+      "scope": "H3310 initial actual 35s DOWN 168.96Mbps, 2 exact TCP SHA/EOF, full owned Stop, real driver RX/TX, uncertainty0. Workflow red only after full business due old XDP-only log assertion. Physical AX200 pending.",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "e46e86c914e0833dbabba5461513b5b8f9203194",
+      "evidence": "docs/devlog/M0/H3310-WINDIVERT-COMPAT-CANDIDATE.md"
     }
   ],
   "limitations": [

@@ -915,7 +915,12 @@ fn stage_sources(
              // frames. No wait for additional records, no new queue.
              #[cfg(feature="fec2_product_record")]
              {
-                 let loan=v3_drain_mixed_loan(&mut e,turn,&meta[..total],
+                 #[cfg(feature="winxdp_native_trial")]
+                  if cfg.is_l3(){
+                      let lengths:[usize;BATCH]=std::array::from_fn(|i|record_offset+meta[i].2);
+                      batch.prepare_lengths(&lengths[..total]).map_err(|_|BAD_STAGE)?;
+                  }
+                  let loan=v3_drain_mixed_loan(&mut e,turn,&meta[..total],
                      |i|kinds[i]==2,|i,wire|{
                          batch.frame(i)[record_offset..record_offset+wire.len()]
                              .copy_from_slice(wire);
@@ -948,7 +953,12 @@ fn stage_sources(
              // The original checked M1 batch remains immutable and holds
              // its generation ledger through copy and driver submission.
              // Preserve pending original ciphertext for repair when enabled.
-             let loan=v3_drain_source_loan(&mut e,now,&meta[..count],keep_pending,|i,wire|{
+             #[cfg(feature="winxdp_native_trial")]
+              if cfg.is_l3(){
+                  let lengths:[usize;BATCH]=std::array::from_fn(|i|record_offset+meta[i].2);
+                  batch.prepare_lengths(&lengths[..count]).map_err(|_|BAD_STAGE)?;
+              }
+              let loan=v3_drain_source_loan(&mut e,now,&meta[..count],keep_pending,|i,wire|{
                  if !cipher_outside_lock{
                      batch.frame(i)[record_offset..record_offset+wire.len()]
                          .copy_from_slice(wire);
@@ -977,7 +987,7 @@ fn stage_sources(
          let (_,seq,used)=meta[i];
          let frame=batch.frame(i);
          lens[i]=cfg.tx(&cfg.flow).frame(seq,ack,*ip_id,
-             carrier::Payload::InPlace(used),&mut frame[..MAX_LINK])?.len();
+             carrier::Payload::InPlace(used),frame)?.len();
          *ip_id=ip_id.wrapping_add(1);
      }
      let (_,last_seq,last_used)=meta[total-1];
@@ -1134,7 +1144,13 @@ fn stage_sources(
      #[cfg(feature="winxdp_tx_trial")]
      let outcome=match npf.reserve(count){
          Ok(mut loan)=>{
-             for (i,row) in batch.rows[..count].iter().enumerate(){
+              #[cfg(feature="winxdp_native_trial")]
+              if cfg.is_l3(){
+                  let offset=carrier::staging_offset(&cfg.flow,true);
+                  let layout:[usize;4]=std::array::from_fn(|i|offset+batch.rows[i].used as usize);
+                  loan.prepare_lengths(&layout[..count]).map_err(|_|BAD_STAGE)?;
+              }
+              for (i,row) in batch.rows[..count].iter().enumerate(){
                  lengths[i]=packet_frame(cfg,row.seq,ack,&row.wire[..row.used as usize],
                      *ip_id,loan.frame(i))?.len();
                  *ip_id=ip_id.wrapping_add(1);
