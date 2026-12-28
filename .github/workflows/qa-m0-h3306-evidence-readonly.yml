@@ -1,0 +1,49 @@
+name: H3306 offline admission evidence extraction
+on:
+  push:
+    branches: [experiment/m0-h3303-win-uplink-adaptive]
+    paths: [.github/workflows/qa-m0-h3306-evidence-readonly.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  extract:
+    if: contains(github.event.head_commit.message, '[h3306-evidence-readonly]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {pattern: 'h3306-android-game-admission-*', path: pairs, run-id: '52205115205', github-token: '${{ github.token }}'}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: 'h3306-android-game-admission-sdk-retry-game4-fixed-admission', path: retry, run-id: '52205421281', github-token: '${{ github.token }}'}
+      - name: Extract existing immutable receipts (no business or fixture execution)
+        run: |
+          python3 - <<'PY'
+          import json,re
+          from pathlib import Path
+          for root in (Path("pairs"),Path("retry")):
+              for verdict in root.rglob("h3306-android-game-admission-verdict.json"):
+                  payload=json.loads(verdict.read_text())
+                  for row in payload["rows"]:
+                      arm=row["arm"]; profile=row["profile"]
+                      d=verdict.parent/f"{profile}-{row['direction']}-{arm}"
+                      log=(d/"android-root-client.log").read_text(errors="replace")
+                      selected=[]
+                      for line in log.splitlines():
+                          if re.search(r"H3188_ELASTIC_RESERVE|H3276_GAME_TCP_ADMISSION_STOP|H3296_FAIR_ADMISSION_STOP|WBD_M0_WORK_CREDIT_STOP|H3306_ANDROID_GAME_ADMISSION_START|RAW_STALL|RAW_SEND|RAW_TX|GAME_.*(?:STOP|RECEIPT)|FEC_MAX_PIPELINE|FIXED_REPAIR_STOP|M4_.*STOP",line):
+                              if len(line)<3000:selected.append(line)
+                      samples=json.loads((d/("h3246-"+row["direction"])/"cpu.json").read_text())
+                      usable=[s for s in samples if "host_cores" in s and "guest_cores" in s]
+                      cores={}
+                      for k in ("host_cores","guest_cores"):
+                          pc={}
+                          for a,b in zip(usable,usable[1:]):
+                              for c,x in b[k].items():
+                                  if c not in a[k]:continue
+                                  diff=[y-z for y,z in zip(x,a[k][c])]
+                                  total=sum(diff)
+                                  if total<=0 or min(diff)<0:continue
+                                  pc.setdefault(c,[]).append(100*(total-diff[3]-diff[4])/total)
+                          cores[k]={c:{"n":len(v),"mean":sum(v)/len(v),"p95":sorted(v)[int((len(v)-1)*.95)],"ge95":sum(i>=95 for i in v),"max":max(v)} for c,v in pc.items()}
+                      print("H3306_EXTRACT",json.dumps(dict(profile=profile,arm=arm,source=str(verdict),cpu=cores,tcp=row["tcp_mbps"],log=selected)),flush=True)
+          PY
