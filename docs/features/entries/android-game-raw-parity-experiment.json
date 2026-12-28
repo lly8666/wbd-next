@@ -1,0 +1,53 @@
+{
+  "schema_version": 1,
+  "id": "android-game-raw-parity-experiment",
+  "name": "Android Game RAW parity candidates (H3306)",
+  "summary": "A reserve32, B Game4 Fixed source admission, D per-lane actual RAW pressure growth investigated; no central runtime/default promotion.",
+  "owner": "M0",
+  "stage": "experimental",
+  "development_branch": "experiment/m0-h3303-win-uplink-adaptive",
+  "available_on": [
+    "experiment/m0-h3303-win-uplink-adaptive"
+  ],
+  "defaults": {
+    "WBD_H3306_ANDROID_GAME_RESERVE": "Scratch only, OFF; 1 opt-in Android Game2 Off/FEC and Game4 actual Fixed client.",
+    "WBD_H3306_ANDROID_GAME_TCP_ADMISSION": "Scratch only, OFF; 1 opt-in Android Game4 actual Fixed client, original guard.",
+    "WBD_H3306_GAME_RAW_SNDBUF_ADAPT": "Scratch only, OFF; 1 opt-in Android Game2/4 real RAW client, cold disabled. No central product selector."
+  },
+  "usage": {
+    "cli": "Exact native fixture env only; not a public option.",
+    "config": "No new config.",
+    "gui": "Not exposed."
+  },
+  "code_refs": [
+    "https://github.com/lly8666/wbd-next/blob/b3a38a2d2b8e75024e5ebe0cc0e9bfec4f289f2a/crates/wbd-engine/src/v4_embedded_go.rs",
+    "https://github.com/lly8666/wbd-next/blob/b951ef33374cfd332b6f88eeed9944523558c0ae/crates/wbd-engine/src/v4_game_public_kernel.rs"
+  ],
+  "doc_refs": [
+    "docs/devlog/M0/H3306-ANDROID-GAME-ADMISSION-ACTUAL-RESULT.md",
+    "docs/devlog/M0/H3306D-ANDROID-GAME-RAW-PRESSURE-ACTUAL-RESULT.md",
+    "docs/devlog/M0/H3306-ANDROID-GAME-RAW-PARITY-DECISION.md"
+  ],
+  "limitations": [
+    "API36 x64 AVD; physical handset, downlink and IPv6 not qualified.",
+    "A/B quality and fairness effects mixed, unit CPU/throughput tradeoffs, no central default.",
+    "D verified actual per-lane effective buffer growth, not global speed claim; late activation/CPU saturation confounding, no default or actual re-open witness."
+  ],
+  "verification": [
+    {
+      "platform": "Android API36 x64 AVD, Linux x64 peer",
+      "scope": "Exact A/B five real same-host pairs, 12 exact SHA/EOF, no selected default",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "b3a38a2d2b8e75024e5ebe0cc0e9bfec4f289f2a",
+      "evidence": "docs/devlog/M0/H3306-ANDROID-GAME-ADMISSION-ACTUAL-RESULT.md"
+    },
+    {
+      "platform": "Android API36 x64 AVD, Linux x64 peer",
+      "scope": "Exact D four real same-host pairs, eight exact SHA/EOF/Stop, actual growth in 11 lanes, no selected default",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "b951ef33374cfd332b6f88eeed9944523558c0ae",
+      "evidence": "docs/devlog/M0/H3306D-ANDROID-GAME-RAW-PRESSURE-ACTUAL-RESULT.md"
+    }
+  ],
+  "promotion": null
+}
