@@ -117,6 +117,7 @@ def h3307_patch(name,s):
                 assert summary["formal_receive_bins_valid"] and summary["direct_underlay_unshaped"]["received"]>0,summary
                 row["h3307_quality_evidence"]=summary
                 print("H3308_WIN_DEFAULT_DOWN_RESULT "+json.dumps(summary,separators=(",",":")),flush=True)''')
+        exact('ARM_ORDER = tuple(os.environ.get("H3302_WIN_ORDER","0,1").split(","))','ARM_ORDER = tuple(os.environ.get("H3302_WIN_ORDER","1").split(","))')
         exact('assert set(ARM_ORDER)=={"0","1"} and len(ARM_ORDER)==2','assert ARM_ORDER==("1",)')
         q=s.index("            assert len(arms)==2")
         r=s.index("    except Exception as exc:",q)
