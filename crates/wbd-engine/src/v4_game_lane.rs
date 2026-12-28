@@ -751,6 +751,14 @@ impl GameAdapter{
         self.fec.as_ref().map_or((0,0),|fec|fec.repair_debt())
     }
     #[cfg(all(feature="fec2_product_record",any(target_os="windows",test)))]
+    pub(crate) fn enable_game_repair_feedback(&mut self){
+        if let Some(fec)=self.fec.as_mut(){fec.enable_repair_feedback();}
+    }
+    #[cfg(all(feature="fec2_product_record",any(target_os="windows",test)))]
+    pub(crate) fn game_repair_feedback_counters(&self)->(u64,u64,u64){
+        self.fec.as_ref().map_or((0,0,0),|fec|fec.repair_feedback_counters())
+    }
+    #[cfg(all(feature="fec2_product_record",any(target_os="windows",test)))]
     pub(crate) fn game_fec_repair_rows(&self)->crate::v4_game_fec::GameRepairRows{
         self.fec.as_ref().map_or_else(Default::default,|fec|fec.repair_rows())
     }

@@ -50,6 +50,8 @@ pub(crate) struct GameFecTx{
     repair_scratch:[Vec<u8>;MAX_BATCH_ROWS],
     source_arena:Arena,flights:[Option<Flight>;2],depth:usize,cursor:usize,peak_flights:usize,
     budget:usize,lanes:usize,backend:BackendChoice,counters:GameFecCounters,
+    #[cfg(any(target_os="windows",test))]
+    feedback_source_bytes:Option<u64>,
 }
 impl GameFecTx{
     pub(crate) fn is_maximum_depth_two(&self)->bool{
@@ -86,7 +88,9 @@ impl GameFecTx{
             repair_scratch:std::array::from_fn(|_|Vec::new()),
             source_arena,flights:std::array::from_fn(|_|None),depth,cursor:0,peak_flights:0,budget,lanes,
             backend:selected_game_fec_backend(),
-            counters:GameFecCounters::default()})
+            counters:GameFecCounters::default(),
+            #[cfg(any(target_os="windows",test))]
+            feedback_source_bytes:None})
     }
     /// Same bounded backlog rule as Normal, applied to the existing
     /// logical-source admission budget, not a physical lane or copy quota.
@@ -112,6 +116,13 @@ impl GameFecTx{
         let busy=self.flights[..self.depth].iter().flatten().filter(|f|
             f.prepared.remaining_rows()>0||f.rows.iter().any(|(_,credited)|!*credited)).count();
         (self.owner.queued_parity_jobs(),busy)
+    }
+    #[cfg(any(target_os="windows",test))]
+    pub(crate) fn enable_repair_feedback(&mut self){self.feedback_source_bytes=Some(0);}
+    #[cfg(any(target_os="windows",test))]
+    pub(crate) fn repair_feedback_counters(&self)->(u64,u64,u64){
+        let planned=self.owner.report().classes.iter().map(|c|c.r_planned).sum();
+        (planned,self.counters.parity_kernel_copied,self.feedback_source_bytes.unwrap_or(0))
     }
     #[cfg(any(target_os="windows",test))]
     pub(crate) fn repair_rows(&self)->GameRepairRows{
@@ -199,6 +210,8 @@ impl GameFecTx{
         }
         let Some(id)=ready else{return Err(bad.unwrap_or(GameError::Capacity))};
         self.counters.source_offered+=1;
+        #[cfg(any(target_os="windows",test))]
+        if let Some(bytes)=self.feedback_source_bytes.as_mut(){*bytes=bytes.saturating_add(frame.len() as u64);}
         Ok(id)
     }
     /// At most one 4-row SIMD quantum per call; never wait for a second group,

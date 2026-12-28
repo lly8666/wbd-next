@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "game-fixed-fec",
   "name": "Game内层固定FEC2",
-  "summary": "H2953当前原生产品：统一双端Rust TCP恢复、公平调度、Windows W1Q与Linux routed L4；Game2/4显式Fixed，Auto不支持；H2958 Game4 FEC日常混合UDP缺失11865→8361，仍有残留。 H3313 group-fill audited and unselected; runtime unchanged. H3314 Divert Game real repair-row service candidate, default unselected.",
+  "summary": "H2953当前原生产品：统一双端Rust TCP恢复、公平调度、Windows W1Q与Linux routed L4；Game2/4显式Fixed，Auto不支持；H2958 Game4 FEC日常混合UDP缺失11865→8361，仍有残留。 H3313 group-fill audited and unselected; runtime unchanged. H3314 row service/H3315 expiry feedback candidates, defaults unselected.",
   "owner": "M0/M3 + FEC实验",
   "stage": "experimental",
   "development_branch": "experiment/fec-network-tuning",
@@ -70,7 +70,8 @@
     "docs/devlog/M0/H3298-SELECTED-NATIVE-UPLINK-FAIR.md",
     "docs/devlog/M0/H3299-DELAYED-MIDDLE-RETRANS-QUALIFICATION.md",
     "docs/devlog/M0/H3313-FEC-MTU-GROUP-FILL.md",
-    "docs/devlog/M0/H3314-WINDIVERT-GAME-REPAIR-ROWS.md"
+    "docs/devlog/M0/H3314-WINDIVERT-GAME-REPAIR-ROWS.md",
+    "docs/devlog/M0/H3315-WINDIVERT-GAME-REPAIR-FEEDBACK.md"
   ],
   "verification": [
     {

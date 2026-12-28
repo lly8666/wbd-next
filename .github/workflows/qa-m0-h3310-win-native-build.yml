@@ -7,10 +7,10 @@ permissions:
   contents: read
   actions: read
 env:
-  PRODUCT_SOURCE: 05dfc9f13baa73d3cb282b5301145f1810e3f6c2
+  PRODUCT_SOURCE: da2c582f45273a88ea19a417966ac497fb2c2c12
 jobs:
   windows-x64:
-    if: contains(github.event.head_commit.message, '[h3314-native-build]')
+    if: contains(github.event.head_commit.message, '[h3315-native-build]')
     runs-on: windows-2025
     timeout-minutes: 45
     env:
@@ -143,6 +143,9 @@ jobs:
           $h3314='call "'+$vs+'\VC\Auxiliary\Build\vcvars64.bat" && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$releaseFeatures+' h3314_'
           cmd.exe /d /s /c $h3314 2>&1 | Tee-Object -FilePath xdp-build/h3314-rows-unit.log
           if($LASTEXITCODE -ne 0 -or !(Select-String -Path xdp-build/h3314-rows-unit.log -Pattern 'test result: ok\. ([1-9][0-9]*) passed; 0 failed' -Quiet)){throw 'H3314 actual repair-row service tests failed or absent'}
+          $h3315='call "'+$vs+'\VC\Auxiliary\Build\vcvars64.bat" && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$releaseFeatures+' h3315_'
+          cmd.exe /d /s /c $h3315 2>&1 | Tee-Object -FilePath xdp-build/h3315-feedback-unit.log
+          if($LASTEXITCODE -ne 0 -or !(Select-String -Path xdp-build/h3315-feedback-unit.log -Pattern 'test result: ok\. ([1-9][0-9]*) passed; 0 failed' -Quiet)){throw 'H3315 actual repair resolution/feedback tests failed or absent'}
           $cmd='call "'+$vs+'\VC\Auxiliary\Build\vcvars64.bat" && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$releaseFeatures+' h3289_win_game_source && cargo +1.85.1 build --locked -p wbd-engine --release --features '+$releaseFeatures+' && dumpbin /exports target\release\wbd_engine.dll > xdp-build\dll-exports.txt && copy /Y target\release\wbd_engine.dll xdp-build\wbd_engine.dll'
           cmd.exe /d /s /c $cmd
           if($LASTEXITCODE -ne 0){throw 'native Windows family test or release build failed'}
@@ -324,6 +327,7 @@ jobs:
             xdp-build/h3312-debt-unit.log
             xdp-build/h3312b-hysteresis-unit.log
             xdp-build/h3314-rows-unit.log
+            xdp-build/h3315-feedback-unit.log
             xdp-build/h3302-go-worker.log
             delivery/gui-test-result.json
             delivery/uplink-chooser.json
