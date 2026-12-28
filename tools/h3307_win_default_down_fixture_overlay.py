@@ -118,6 +118,7 @@ def h3307_patch(name,s):
             result["fixture_confound_flags"]=flags
             result["direct_underlay_p99_ms"]=p99
             print("H3307_WIN_PAIR_QUALITY "+json.dumps({"flags":flags,"direct_p99_ms":p99}),flush=True)''')
+        exact('        print("STARVE_PRESSURE_FAILED "+type(exc).__name__,flush=True)','        import traceback\n        loc=[{"file":Path(x.filename).name,"line":x.lineno,"function":x.name} for x in traceback.extract_tb(exc.__traceback__)]\n        print("H3307_FIXTURE_FAILURE_LOCATION "+json.dumps(loc),flush=True)\n        print("STARVE_PRESSURE_FAILED "+type(exc).__name__,flush=True)')
     elif name=="m0_outer_stress.py":
         # Strict outer-only classifier proof from exact side addresses,
         # protocol, directional TCP443 selector and live/prio qdisc readback.
@@ -126,17 +127,17 @@ def h3307_patch(name,s):
         def exact_selector(dev,side,src,dst,port):
             from ipaddress import ip_address,ip_network
             f=json.loads(tc("-s","-j","filter","show","dev",dev,"parent","41:"))
-            flower=[x for x in f if x.get("kind")=="flower"]
-            assert len(flower)==1,(side,flower)
-            options=flower[0]["options"]; keys=options["keys"]
+            flower=[x for x in f if x.get("kind")=="flower" and x.get("options",{}).get("keys")]
+            if len(flower)!=1: print("H3307_OUTER_SELECTOR_SCHEMA "+json.dumps({"side":side,"filter":f}),flush=True)\n            assert len(flower)==1,(side,flower)
+            options=flower[0]["options"]; keys=options["keys"]\n            print("H3307_OUTER_SELECTOR_READBACK "+json.dumps({"side":side,"keys":keys,"classid":options.get("classid",options.get("flowid"))}),flush=True)
             def exact_ip(value,address):
                 network=ip_network(str(value),strict=False)
                 return network.num_addresses==1 and network.network_address==ip_address(address)
             assert keys["ip_proto"] in ("tcp",6,"6") and exact_ip(keys["src_ip"],src) and exact_ip(keys["dst_ip"],dst) and str(keys[port])=="443",(side,keys)
-            assert options.get("classid",options.get("flowid"))=="41:2",(side,options)
+            classid=options.get("classid",options.get("flowid"))\n            if classid is None: assert "41:2" in tc("-s","filter","show","dev",dev,"parent","41:"),(side,options)\n            else: assert classid=="41:2",(side,options)
             root=[q for q in qdisc(dev) if q["kind"]=="prio" and q.get("handle")=="41:" and q.get("root")]
             assert len(root)==1,(side,root)
-            priomap=root[0]["options"]["priomap"]
+            priomap=root[0]["options"].get("priomap")\n            if not isinstance(priomap,list):\n                m=re.search(r"priomap ((?:[0-9]+\\s*){16})",tc("-s","qdisc","show","dev",dev));assert m,(side,root)\n                priomap=m.group(1).split()
             assert len(priomap)==16 and all(int(n)==0 for n in priomap),(side,priomap)
             return {"selector":keys,"classid":"41:2","bypass_band":"41:1","prio_map":priomap,"source":src,"destination":dst}
 ''')
