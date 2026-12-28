@@ -18,6 +18,7 @@
 #include <memory>
 #include <string>
 #include <algorithm>
+#include <utility>
 
 namespace {
 constexpr size_t Chunk=4096, TxMax=16, RxMax=32, PortMax=16;
@@ -63,7 +64,14 @@ struct Api {
         send=reinterpret_cast<SendEx>(GetProcAddress(dll,"WinDivertSendEx"));
         close=reinterpret_cast<Close>(GetProcAddress(dll,"WinDivertClose"));
         get=reinterpret_cast<GetParam>(GetProcAddress(dll,"WinDivertGetParam"));
-        return open&&recv&&send&&close&&get;
+        if(!(open&&recv&&send&&close&&get))return false;
+        // Official DLL uses per-OS-thread TLS events. Unloading it on each
+        // handshake generation can strand events on persistent Go threads.
+        // Pin the verified module for process lifetime; native handles and
+        // all per-generation buffers still close normally.
+        HMODULE pinned=nullptr;
+        return GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS|GET_MODULE_HANDLE_EX_FLAG_PIN,
+            reinterpret_cast<LPCWSTR>(dll),&pinned)!=FALSE;
     }
 };
 struct Scope {
@@ -73,6 +81,7 @@ struct Scope {
     UINT16 peerPort{};
     std::array<std::atomic<UINT16>,PortMax> ports{};
     std::atomic<bool> fatal{false};
+    uint64_t rxReceived{},rxBytes{},rxBatches{}; // RX owner only
     Scope(){for(auto& p:ports)p.store(0,std::memory_order_relaxed);}
     bool has(UINT16 p) const {
         if(!p)return false;
@@ -173,7 +182,7 @@ struct RxLane {
         if(!event)return false;
         auto filter=exact_filter(*scope,p);
         h=scope->api.open(filter.c_str(),0,0,RecvOnly);
-        if(h==INVALID_HANDLE_VALUE)return false;
+        if(h==INVALID_HANDLE_VALUE){fprintf(stderr,"WBD_DIVERT_RX_OPEN_FAILED port=%u error=%lu\n",unsigned(p),(unsigned long)GetLastError());return false;}
         UINT64 major=0,minor=0;
         // WinDivert param VERSION_MAJOR=3, VERSION_MINOR=4.
         if(!scope->api.get(h,3,&major)||!scope->api.get(h,4,&minor)||major!=2||minor!=2)return false;
@@ -217,13 +226,14 @@ struct RxLane {
             frames[i]={packets.data()+off,len};off+=len;
         }
         if(off!=received){scope->fail("recv-batch-tail",ERROR_INVALID_DATA);return false;}
-        count=n;return true;
+        count=n;++scope->rxBatches;scope->rxReceived+=n;scope->rxBytes+=received;return true;
     }
 };
 struct Rx {
     std::shared_ptr<Scope> scope;
     std::array<std::unique_ptr<RxLane>,PortMax> lanes{};
     size_t next{}, borrowed{}, loanLane{};
+    uint64_t borrowedTotal{},releasedTotal{},waits{};
     explicit Rx(std::shared_ptr<Scope> s):scope(std::move(s)){}
     bool add(UINT16 p){
         if(!p||borrowed||scope->has(p))return false;
@@ -254,13 +264,13 @@ struct Rx {
             }
             borrowed=std::min(max,l->count-l->first);loanLane=i;
             memcpy(out,l->frames.data()+l->first,borrowed*sizeof(Frame));
-            next=(i+1)%lanes.size();return int(borrowed);
+            borrowedTotal+=borrowed;next=(i+1)%lanes.size();return int(borrowed);
         }
         return 0;
     }
     bool release(){
         if(!borrowed)return false;
-        auto& l=lanes[loanLane];l->first+=borrowed;borrowed=0;
+        auto& l=lanes[loanLane];l->first+=borrowed;releasedTotal+=borrowed;borrowed=0;
         if(l->first==l->count){
             l->first=l->count=0;
             return l->arm();
@@ -284,19 +294,21 @@ struct Tx {
     std::array<std::array<uint8_t,Chunk>,TxMax> slots{};
     std::array<uint8_t,TxMax*Chunk> packed{};
     std::array<Address,TxMax> addresses{};
+    uint64_t copiedTotal{},copiedBytes{},calls{},uncertain{},uncertainCalls{};
     explicit Tx(std::shared_ptr<Scope> s):scope(std::move(s)){}
     ~Tx(){if(h!=INVALID_HANDLE_VALUE)scope->api.close(h);}
     bool open(){
         h=scope->api.open("false",0,0,SendOnly);
-        if(h==INVALID_HANDLE_VALUE)return false;
+        if(h==INVALID_HANDLE_VALUE){fprintf(stderr,"WBD_DIVERT_TX_OPEN_FAILED error=%lu\n",(unsigned long)GetLastError());return false;}
         UINT64 major=0,minor=0;
         return scope->api.get(h,3,&major)&&scope->api.get(h,4,&minor)&&major==2&&minor==2;
     }
     // 1 = copied all; 0 = no syscall attempted; -1 = whole batch uncertain.
     int submit(const uint8_t* data,size_t len,const Address* addr,size_t count){
-        UINT copied=0;
+        UINT copied=0;++calls;
         BOOL ok=scope->api.send(h,data,UINT(len),&copied,0,addr,UINT(count*sizeof(Address)),nullptr);
-        if(ok&&copied==len)return 1;
+        if(ok&&copied==len){copiedTotal+=count;copiedBytes+=len;return 1;}
+        uncertain+=count;++uncertainCalls;
         DWORD error=ok?ERROR_WRITE_FAULT:GetLastError();
         scope->fail("send-uncertain-all",error);
         return -1;
@@ -361,7 +373,7 @@ extern "C" int wbd_divert_rx_cold_read(void* raw,uint8_t* dst,size_t cap){
         std::array<uintptr_t,PortMax> ids{};std::array<HANDLE,PortMax> h{};
         int c=r->events(ids.data(),ids.size());if(c<=0)return -1;
         for(int i=0;i<c;++i)h[i]=reinterpret_cast<HANDLE>(ids[i]);
-        DWORD result=WaitForMultipleObjects(DWORD(c),h.data(),FALSE,50);
+        ++r->waits;DWORD result=WaitForMultipleObjects(DWORD(c),h.data(),FALSE,50);
         if(result==WAIT_TIMEOUT)return 0;
         if(result>=WAIT_OBJECT_0+DWORD(c))return -1;
         n=r->borrow(&f,1);
@@ -389,5 +401,18 @@ extern "C" int wbd_divert_tx_failed(void* raw){
 extern "C" int wbd_divert_tx_cold_write(void* raw,const uint8_t* bytes,size_t len){
     auto* t=static_cast<Tx*>(raw);return t&&t->cold_write(bytes,len)==1;
 }
-extern "C" void wbd_divert_rx_close(void* raw){delete static_cast<Rx*>(raw);}
-extern "C" void wbd_divert_tx_close(void* raw){delete static_cast<Tx*>(raw);}
+extern "C" void wbd_divert_rx_close(void* raw){
+    auto* r=static_cast<Rx*>(raw);if(!r)return;
+    fprintf(stderr,"WBD_DIVERT_RX_STOP received=%llu batches=%llu borrowed=%llu released=%llu received_bytes=%llu waits=%llu\n",
+        (unsigned long long)r->scope->rxReceived,(unsigned long long)r->scope->rxBatches,
+        (unsigned long long)r->borrowedTotal,(unsigned long long)r->releasedTotal,
+        (unsigned long long)r->scope->rxBytes,(unsigned long long)r->waits);
+    delete r;
+}
+extern "C" void wbd_divert_tx_close(void* raw){
+    auto* t=static_cast<Tx*>(raw);if(!t)return;
+    fprintf(stderr,"WBD_DIVERT_TX_STOP copied=%llu copied_bytes=%llu calls=%llu uncertain=%llu uncertain_calls=%llu\n",
+        (unsigned long long)t->copiedTotal,(unsigned long long)t->copiedBytes,
+        (unsigned long long)t->calls,(unsigned long long)t->uncertain,(unsigned long long)t->uncertainCalls);
+    delete t;
+}
