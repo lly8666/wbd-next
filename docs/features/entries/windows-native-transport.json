@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "windows-native-transport",
   "name": "Windows WinXDP/Wintun 原生传输",
-  "summary": "H2953 WinXDP/Wintun W1Q单双向owner、双端统一TCP恢复、公平调度；H2958代表模式48/48实际业务与6/6 Stop、无主动UDP丢弃。H2960完整包和驱动安装通过。 H3309 scoped existing single RX queue compatibility selected by user, no needless RSS table read/modify on reported0/1. H3310/H3310B selectable Windows L3 WinDivert compatibility (stock signed driver), actual native mode coverage and selected shared Game ready batching; WinXDP remains default, physical AX200 pending. H3311 repair-delivery audit completed; no new default.",
+  "summary": "H2953 WinXDP/Wintun W1Q单双向owner、双端统一TCP恢复、公平调度；H2958代表模式48/48实际业务与6/6 Stop、无主动UDP丢弃。H2960完整包和驱动安装通过。 H3309 scoped existing single RX queue compatibility selected by user, no needless RSS table read/modify on reported0/1. H3310/H3310B selectable Windows L3 WinDivert compatibility (stock signed driver), actual native mode coverage and selected shared Game ready batching; WinXDP remains default, physical AX200 pending. H3311/H3312B repair audit/candidate completed; no new default.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-winxdp",
@@ -85,7 +85,8 @@
     "docs/devlog/M0/H3310B-WINDIVERT-SHARED-GAME-READY-CANDIDATE.md",
     "docs/devlog/M0/H3310-WINDIVERT-BACKEND-ACTUAL-RESULT.md",
     "docs/devlog/M0/H3310B-WINDIVERT-COMPAT-FINAL-DECISION.md",
-    "docs/devlog/M0/H3311-WINDIVERT-GAME-FEC-REPAIR-AUDIT.md"
+    "docs/devlog/M0/H3311-WINDIVERT-GAME-FEC-REPAIR-AUDIT.md",
+    "docs/devlog/M0/H3312-WINDIVERT-GAME-REPAIR-DEBT.md"
   ],
   "verification": [
     {
