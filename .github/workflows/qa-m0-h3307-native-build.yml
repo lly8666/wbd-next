@@ -43,7 +43,7 @@ jobs:
           cargo +1.85.1 test --locked -p wbd-engine --lib --features m0_v4_embedded_go,fec2_product_record h3305_ | tee h3307-engine-unit.log
           grep -Eq 'test result: ok\. ([1-9][0-9]*) passed; 0 failed' h3307-engine-unit.log
           cargo +1.85.1 test --locked -p wbd-engine --lib --features m0_v4_embedded_go,fec2_product_record h3307_ | tee h3307-engine-h3307-unit.log
-          grep -Eq 'test result: ok\. ([1-9][0-9]*) passed; 0 failed' h3307-engine-h3306-unit.log
+          grep -Eq 'test result: ok\. ([1-9][0-9]*) passed; 0 failed' h3307-engine-h3307-unit.log
           cargo +1.85.1 test --locked -p wbd-engine --lib --features m0_v4_embedded_go,fec2_product_record h3286_ | tee h3307-engine-h3286-unit.log
           grep -Eq 'test result: ok\. ([1-9][0-9]*) passed; 0 failed' h3307-engine-h3286-unit.log
           cargo +1.85.1 test --locked -p wbd-engine --lib --features m0_v4_embedded_go,fec2_product_record h3285_ | tee h3307-engine-health.log
