@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "id": "middle-delayed-retrans-pair",
-  "name": "Paired delayed Middle TCP retry, directional default (H3307)",
-  "summary": "One logical retry with actual first copy and 20ms backup, post-FEC real-admission receive dedup. H3307 user-requested Linux both directions and Windows DOWN defaults, Android/Win UP unset OFF; exact verified mode/direction and explicit CPU/QoS tradeoffs.",
+  "name": "Paired delayed Middle retry default except Windows UP (H3308)",
+  "summary": "User-directed H3308 simplification: Linux native all modes both directions, Android all modes both directions, Windows all downlink; Windows local UP sender remains OFF. No peer preference transfer. Original actual retry provenance and receiver dedup unchanged.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-h3302-dualcore-pair-retrans",
@@ -12,11 +12,10 @@
     "experiment/m0-h3303-win-uplink-adaptive"
   ],
   "defaults": {
-    "WBD_H3299_DELAYED_MIDDLE_RETRANS": "unset Linux native client ON; Linux server ON only after current authenticated peer requests downlink; Android and Windows local sender OFF. 0 observe/off local; 1 explicit opt-in on supported owner. Receive dedup independent.",
-    "WBD_H3307_DOWNLINK_PAIR": "Linux/Windows native client downlink receive preference unset/1 ON, explicit0/invalid OFF; Android does not request. Sender explicit0 server overrides; use existing authenticated Health only."
+    "WBD_H3299_DELAYED_MIDDLE_RETRANS": "unset all supported Linux native server/client and Android native client senders ON, Windows local sender OFF. Explicit0 disables local sending (observe only), 1 opts in; receiver dedup independent."
   },
   "usage": {
-    "cli": "Native environment explicit rollback WBD_H3299_DELAYED_MIDDLE_RETRANS=0 on sender or WBD_H3307_DOWNLINK_PAIR=0 on Linux/Win client to avoid requesting server default down; no GUI/config schema.",
+    "cli": "No peer preference or new configuration. Sender-local existing WBD_H3299_DELAYED_MIDDLE_RETRANS=0 disables delayed extra; explicit1 enables on supported owner.",
     "config": "No new config schema, no fixed 10% extra budget.",
     "gui": "No new GUI toggle; experimental environment selector only."
   },
@@ -49,7 +48,11 @@
     "docs/devlog/M0/H3307-WINDOWS-DIRECTIONAL-PAIR-ACTUAL-RESULT.md",
     "docs/devlog/M0/H3307-ANDROID-EXPLICIT-PAIR-RESULT.md",
     "docs/devlog/M0/H3307-ANDROID-DOWNLINK-EXCLUSION-RESULT.md",
-    "docs/devlog/M0/H3307-DIRECTIONAL-PAIR-DEFAULT-DECISION.md"
+    "docs/devlog/M0/H3307-DIRECTIONAL-PAIR-DEFAULT-DECISION.md",
+    "docs/devlog/M0/H3308-ANDROID-DEFAULT-AND-APK-RESULT.md",
+    "docs/devlog/M0/H3308-LINUX-DIRECT-DEFAULT-SMOKE.md",
+    "docs/devlog/M0/H3308-WINDOWS-IMMEDIATE-DEFAULT-ACTUAL-RESULT.md",
+    "docs/devlog/M0/H3308-ALL-SENDER-DEFAULT-DECISION.md"
   ],
   "limitations": [
     "H3302 sender historically default disabled. H3307 user-directed broad Linux and Win DOWN defaults selected despite disclosed direction-dependent speed/CPU/UDP tails; not unconditional performance gain.",
@@ -59,7 +62,9 @@
     "Outer authenticated transport, record MTU, FEC, independent logical retries and private raw validation remain; no blanket performance promotion.",
     "H3307 previous source selected policy but no actual default retry marks: cancelled 52212385455, fixed exact actual owner mark configuration; no eligible performance evidence from original.",
     "Current same-source Linux all mode×arch positive actual copied backup; Windows all modes DOWN valid, Game2 Off throughput−9.8% clean controls, Game4 Off generator cadence confounded. Android and Win UP explicit representative tests mixed; neither default expanded.",
-    "Only representative Fixed6 and Auto actual grade; physical Android handset not tested; AVD/WSL/core variation isolated where possible, residual confounds flagged. Old-version testing explicitly excluded by user."
+    "Only representative Fixed6 and Auto actual grade; physical Android handset not tested; AVD/WSL/core variation isolated where possible, residual confounds flagged. Old-version testing explicitly excluded by user.",
+    "H3308 expressly supersedes H3307 directional preference; no over-wire config/Health marker or peer platform discrimination. Four exact former Health/crypto/Game/Win owner files restored byte-identical. H3307 directional performance is historical; Android mixed performance and Win Game2 Off down adverse retained, user chose broad defaults.",
+    "H3308 direct-default actual scope representative only (Linux2 modes/pairs by direction, Android4 modes both directions, Win Normal Off DOWN). H3307 prior full Linux/Win DOWN matrices retained, no repeated A/B/old-version testing; Win actual scope report terminal fixture serialization red after true complete business."
   ],
   "verification": [
     {
@@ -159,6 +164,27 @@
       "status": "FUNCTIONAL_PASS",
       "source_sha": "6937f0cdcaa8727b5673cfe0061c1b6019c81061",
       "evidence": "docs/devlog/M0/H3307-ANDROID-DOWNLINK-EXCLUSION-RESULT.md"
+    },
+    {
+      "platform": "Linux x64/ARM64",
+      "scope": "H3308 4 real unset direct sender scope arms, 16 exact TCP and32 short; both roles direct START1, actual extra/dedup, no H3307 preference",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "485a7ee3f6d3c3f3b6e5fb13a97a1f7b134f486b",
+      "evidence": "docs/devlog/M0/H3308-LINUX-DIRECT-DEFAULT-SMOKE.md"
+    },
+    {
+      "platform": "Android API36 x64 AVD, x64/ARM64 no-probe builds",
+      "scope": "H3308 8 real unset direct default arms across Normal Off/Fixed6 and Game2/4 Fixed6, positive extra/dedup, exact app SHA/EOF & Stop; signed ARM64 0.3308 APK exact embedded payload",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "485a7ee3f6d3c3f3b6e5fb13a97a1f7b134f486b",
+      "evidence": "docs/devlog/M0/H3308-ANDROID-DEFAULT-AND-APK-RESULT.md"
+    },
+    {
+      "platform": "Windows x64",
+      "scope": "H3308 Normal Off DOWN genuine unset 60s real business, server immediate actual extra/Win RX suppression, Windows UP off, no preference; original action final summary serialization failed after complete result, exact native ABI and real data retained",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "485a7ee3f6d3c3f3b6e5fb13a97a1f7b134f486b",
+      "evidence": "docs/devlog/M0/H3308-WINDOWS-IMMEDIATE-DEFAULT-ACTUAL-RESULT.md"
     }
   ]
 }
