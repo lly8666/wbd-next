@@ -98,27 +98,41 @@ struct Open {
 #[derive(Default)]
 struct Rate {
     window_start: Option<MonoNs>, count: u64, lambda_q16: Option<u64>,
+    // Reuse the existing non-overlapping 250ms samples; no extra clock.
+    previous_raw_q16:Option<u64>, latest_raw_q16:Option<u64>,
 }
 impl Rate {
-    fn accepted(&mut self, at: MonoNs) {
+    fn accepted(&mut self, at: MonoNs)->bool {
         let Some(start) = self.window_start else {
             self.window_start = Some(at);
             self.count = 1;
-            return;
+            return false;
         };
-        if at.0 < start.0 { return; }
+        if at.0 < start.0 { return false; }
         self.count = self.count.saturating_add(1);
         let dt = at.0 - start.0;
         if dt >= RATE_SAMPLE_NS {
             let sample = ((self.count as u128 * 1_000_000_000u128 * 65_536) / dt as u128)
                 .min(u64::MAX as u128) as u64;
+            self.previous_raw_q16=self.latest_raw_q16;
+            self.latest_raw_q16=Some(sample);
             self.lambda_q16 = Some(match self.lambda_q16 {
                 Some(old) => ((old as u128 * 3 + sample as u128) / 4) as u64,
                 None => sample,
             });
             self.window_start = Some(at);
             self.count = 0;
-        }
+            true
+        }else{false}
+    }
+    // One MTU group needs 15 inter-arrival gaps; use a conservative
+    // 16-gap lower threshold. Two alternating groups need 30. Require
+    // both real non-overlapping windows and their existing EWMA in-band.
+    fn stable_single_mtu_band(&self,cap:u64)->bool{
+        let unit=1_000_000_000u128*65_536;
+        let in_band=|q:u64|{let scaled=u128::from(q)*u128::from(cap);scaled>=16*unit&&scaled<30*unit};
+        self.previous_raw_q16.is_some_and(in_band)&&self.latest_raw_q16.is_some_and(in_band)&&
+            self.lambda_q16.is_some_and(in_band)
     }
 }
 #[derive(Default)]
@@ -161,6 +175,8 @@ pub struct Fec2Owner {
     limits: Limits, rtt_ns: Option<u64>, last_rtt_at: Option<MonoNs>,
     next_block: u64, open: [Option<Open>;6], open_bytes: usize,
     interleave_depth:usize, class_turn:[usize;3],
+    mtu_group_fill:bool,mtu_want_single:bool,mtu_single_open:bool,mtu_depth_switches:u64,
+    mtu_single_blocks:u64,mtu_dual_blocks:u64,
     dense_full_repair_profile:Option<Profile>, trimmed_full_mtu_blocks:u64,
     normal_repair_lifetime_ns:u64,
     rate: [Rate;3], pending: VecDeque<ParityJob>,
@@ -174,6 +190,8 @@ impl Fec2Owner {
             mode, profile, revision, limits, rtt_ns: None, last_rtt_at: None,
             next_block: 1, open: std::array::from_fn(|_| None),
             interleave_depth:1,class_turn:[0;3],
+            mtu_group_fill:Self::mtu_group_fill_selected(std::env::var_os("WBD_H3313_FEC_MTU_GROUP_FILL").as_deref()),
+            mtu_want_single:false,mtu_single_open:false,mtu_depth_switches:0,mtu_single_blocks:0,mtu_dual_blocks:0,
             dense_full_repair_profile:None,trimmed_full_mtu_blocks:0,
             normal_repair_lifetime_ns:10_000_000,
             open_bytes: 0, rate: std::array::from_fn(|_| Rate::default()),
@@ -181,6 +199,15 @@ impl Fec2Owner {
             ledger: Arc::new(Charge::default()),
             stats: [ClassStats::default();3], stopping: false, last_clock: MonoNs(0)
         })
+    }
+    fn mtu_group_fill_selected(value:Option<&std::ffi::OsStr>)->bool{
+        value==Some(std::ffi::OsStr::new("1"))
+    }
+    // Recompute only at an existing MTU rate sample, a trusted RTT
+    // refresh, or cold/revision configuration; no per-source u128 work.
+    fn refresh_mtu_want_single(&mut self){
+        self.mtu_want_single=self.mtu_group_fill&&self.interleave_depth==2&&
+            self.rate[Class::Mtu.index()].stable_single_mtu_band(self.cap_ns());
     }
     fn clock(&mut self, now: MonoNs) -> Result<(), FecError> {
         if self.stopping { return Err(FecError::Stopped); }
@@ -196,6 +223,7 @@ impl Fec2Owner {
         if self.last_rtt_at.is_some_and(|at| now.0 - at.0 < RTT_REFRESH_NS) { return Ok(false); }
         self.rtt_ns = samples_ns.iter().filter_map(|x| *x).filter(|x| *x > 0).min();
         self.last_rtt_at = Some(now);
+        if self.mtu_group_fill{self.refresh_mtu_want_single();}
         Ok(true)
     }
     fn cap_ns(&self) -> u64 {
@@ -224,6 +252,8 @@ impl Fec2Owner {
         debug_assert!(matches!(depth,1|2)&&self.open.iter().all(Option::is_none));
         self.interleave_depth=depth;
         self.class_turn=[0;3];
+        self.mtu_single_open=false;
+        if self.mtu_group_fill{self.refresh_mtu_want_single();}
     }
     // One startup-only policy. M1 keeps the source assignment and the
     // selected Fixed6 profile; only completed MTU-class blocks may use
@@ -362,7 +392,44 @@ impl Fec2Owner {
         for slot in 0..self.open.len(){self.close_slot(slot,now,false);}
         self.mode=mode;self.profile=profile;self.revision=revision;
         self.limits.max_frame=max_frame;
+        if self.mtu_group_fill{self.refresh_mtu_want_single();}
         Ok(())
+    }
+    fn source_slot(&mut self,class:Class,now:MonoNs)->usize{
+        let idx=class.index();
+        let first=idx*2;
+        let mut slot=first+self.class_turn[idx];
+        // Default and non-MTU owners retain the exact round-robin path.
+        if !self.mtu_group_fill||class!=Class::Mtu||self.interleave_depth!=2{
+            self.class_turn[idx]=(self.class_turn[idx]+1)%self.interleave_depth;
+            if self.open[slot].as_ref().is_some_and(|b|now.0>=b.deadline.0){
+                self.close_slot(slot,now,false);
+            }
+            return slot
+        }
+        let want_single=self.mtu_want_single;
+        if self.open[slot].as_ref().is_some_and(|b|now.0>=b.deadline.0){
+            self.close_slot(slot,now,false);
+        }
+        // While converging P2 -> single, never reopen an empty slot while
+        // the peer slot is still open. New sources finish that original
+        // block using its unchanged deadline/index; no in-flight migration.
+        if want_single&&!self.mtu_single_open&&self.open[slot].is_none(){
+            let other=first+(1-(slot-first));
+            if self.open[other].as_ref().is_some_and(|b|now.0>=b.deadline.0){
+                self.close_slot(other,now,false);
+            }
+            if self.open[other].is_some(){slot=other;}
+        }
+        if self.open[first].is_none()&&self.open[first+1].is_none()&&
+            self.mtu_single_open!=want_single{
+            self.mtu_single_open=want_single;
+            self.mtu_depth_switches+=1;
+            slot=first;
+        }
+        let depth=if self.mtu_single_open{1}else{2};
+        self.class_turn[idx]=(slot-first+1)%depth;
+        slot
     }
     /// Only synchronous producer-side first-ready: the callback may seal
     /// once PER qualified lane, or hand a fully sealed source to TxOwner.
@@ -384,14 +451,11 @@ impl Fec2Owner {
         }
         let class=Class::of(valid.len());
         let idx=class.index();
-        let slot=idx*2+self.class_turn[idx];
-        self.class_turn[idx]=(self.class_turn[idx]+1)%self.interleave_depth;
         // The first accepted source updates its own class-rate snapshot BEFORE
         // choosing an absolute deadline for the new block.
-        self.rate[idx].accepted(now);
-        if self.open[slot].as_ref().is_some_and(|b|now.0>=b.deadline.0) {
-            self.close_slot(slot,now,false);
-        }
+        let sampled=self.rate[idx].accepted(now);
+        if sampled&&self.mtu_group_fill&&class==Class::Mtu{self.refresh_mtu_want_single();}
+        let slot=self.source_slot(class,now);
         if self.open[slot].is_none() {
             let id=match self.new_id() {Ok(id)=>id,Err(e)=>return Err((e,buffer))};
             self.open[slot]=Some(Open {
@@ -401,6 +465,9 @@ impl Fec2Owner {
                 sources:Vec::with_capacity(SOURCE_MAX),charge:JOB_OVERHEAD
             });
             self.open_bytes+=JOB_OVERHEAD;
+            if class==Class::Mtu&&self.interleave_depth==2{
+                if self.mtu_single_open{self.mtu_single_blocks+=1}else{self.mtu_dual_blocks+=1}
+            }
         }
         let charge=buffer.writable().len().saturating_add(SOURCE_OVERHEAD);
         // Admission pressure must be decided BEFORE publishing the source
@@ -466,6 +533,21 @@ impl Fec2Owner {
     }
     pub fn stop(&mut self) {
         if self.stopping{return;}
+        // A cold report from the existing owner, after callers settle
+        // their active parity flights, before pending/open work is freed.
+        if self.mode!=FecMode::Off{
+            let r=self.report();
+            for class in [Class::Small,Class::Medium,Class::Mtu]{
+                let idx=class.index();let c=r.classes[idx];let rate=&self.rate[idx];
+                let open_sources=self.open[idx*2..idx*2+2].iter().flatten().map(|b|b.sources.len()).sum::<usize>();
+                eprintln!("H3313_FEC_GROUP_STOP mode={:?} class={:?} fill_enabled={} configured_depth={} effective_mtu_depth={} mtu_single_blocks={} mtu_dual_blocks={} mtu_switches={} accepted={} closed={} full={} partial={} k_hist={:?} r_planned={} r_sent={} pressure_sources={} pressure_jobs={} expired_jobs={} source_not_ready={} age_max_ns={} lambda_q16={} raw_latest_q16={} raw_prior_q16={} cap_ns={} open_sources={} open_bytes={} pending_jobs={} outstanding_jobs={}",
+                    self.mode,class,u8::from(self.mtu_group_fill),self.interleave_depth,if self.mtu_single_open{1}else{self.interleave_depth},
+                    self.mtu_single_blocks,self.mtu_dual_blocks,self.mtu_depth_switches,c.accepted,c.closed,c.full,c.partial,c.k_hist,
+                    c.r_planned,c.r_sent,c.pressure_sources,c.pressure_jobs,c.expired_jobs,c.source_not_ready,c.age_max_ns,
+                    rate.lambda_q16.unwrap_or(0),rate.latest_raw_q16.unwrap_or(0),rate.previous_raw_q16.unwrap_or(0),
+                    self.cap_ns(),open_sources,r.open_bytes,r.queued_jobs,r.outstanding_jobs);
+            }
+        }
         self.stopping=true;
         self.open=std::array::from_fn(|_|None);
         self.open_bytes=0;

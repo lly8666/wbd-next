@@ -314,3 +314,117 @@ fn r1_fec2_f2_sched_sparse_rate_minimum_not_long_maximum() {
     drain(&mut o,t.deadline.0);
     o.stop();a.stop();assert!(a.quiesced());
 }
+
+#[test]
+fn h3313_mtu_group_fill_exact_selector_and_rate_band(){
+    use std::ffi::OsStr;
+    assert!(!Fec2Owner::mtu_group_fill_selected(None));
+    for v in ["0","true","","01"," 1"]{assert!(!Fec2Owner::mtu_group_fill_selected(Some(OsStr::new(v))))}
+    assert!(Fec2Owner::mtu_group_fill_selected(Some(OsStr::new("1"))));
+    let rate=|pps:u64|Rate{lambda_q16:Some(pps*65_536),previous_raw_q16:Some(pps*65_536),
+        latest_raw_q16:Some(pps*65_536),..Default::default()};
+    for pps in [0,1875,1999,3750,6000]{assert!(!rate(pps).stable_single_mtu_band(8_000_000))}
+    for pps in [2000,3000,3749]{assert!(rate(pps).stable_single_mtu_band(8_000_000))}
+    assert!(!rate(999).stable_single_mtu_band(16_000_000));
+    assert!(rate(1000).stable_single_mtu_band(16_000_000));
+    assert!(!rate(1875).stable_single_mtu_band(16_000_000));
+    let mut r=rate(3000);r.previous_raw_q16=None;
+    assert!(!r.stable_single_mtu_band(8_000_000));
+    r.previous_raw_q16=Some(6000*65_536);
+    assert!(!r.stable_single_mtu_band(8_000_000));
+    r.previous_raw_q16=Some(3000*65_536);r.lambda_q16=Some(6000*65_536);
+    assert!(!r.stable_single_mtu_band(8_000_000));
+}
+#[test]
+fn h3313_mtu_group_fill_preserves_old_deadline_and_finishes_other_slot(){
+    let mut o=owner(FecMode::Game,PENDING_BYTES_DEFAULT);
+    o.mtu_group_fill=true;o.set_interleave_depth(2);
+    let mut a=arena(933,128,1536);
+    let first=push(&mut o,&mut a,1024,0).ticket.unwrap();
+    let second=push(&mut o,&mut a,1024,1_000_000).ticket.unwrap();
+    assert_ne!(first.block_id,second.block_id);
+    assert_eq!((first.deadline.0,second.deadline.0),(3_000_000,4_000_000));
+    // Candidate becomes eligible while both existing slots are populated.
+    let r=&mut o.rate[Class::Mtu.index()];
+    r.lambda_q16=Some(3000*65_536);r.previous_raw_q16=r.lambda_q16;r.latest_raw_q16=r.lambda_q16;
+    o.refresh_mtu_want_single();
+    let tail=push(&mut o,&mut a,1024,3_100_000).ticket.unwrap();
+    assert_eq!((tail.block_id,tail.index,tail.deadline),(second.block_id,1,second.deadline));
+    assert!(!o.mtu_single_open);assert!(o.open[4].is_none());
+    let tail=push(&mut o,&mut a,1024,3_200_000).ticket.unwrap();
+    assert_eq!((tail.block_id,tail.index,tail.deadline),(second.block_id,2,second.deadline));
+    let fresh=push(&mut o,&mut a,1024,4_000_000).ticket.unwrap();
+    assert!(o.mtu_single_open);assert_eq!(o.mtu_depth_switches,1);
+    assert_ne!(fresh.block_id,second.block_id);
+    assert_eq!(fresh.deadline.0,12_000_000);
+    assert_eq!(o.interleave_depth,2); // two repair-flight configuration remains
+    assert!(o.open[5].is_none());
+}
+#[test]
+fn h3313_mtu_group_fill_continuous_real_windows_and_recovery(){
+    let mut o=owner(FecMode::Game,PENDING_BYTES_DEFAULT);
+    o.mtu_group_fill=true;o.set_interleave_depth(2);
+    let mut a=arena(934,128,1536);
+    let mut now=0;
+    for i in 0..2000{
+        push(&mut o,&mut a,1024,now);
+        if now<500_000_000{assert!(!o.mtu_single_open)}
+        if i%64==0{assert!(o.open[4].is_some()||o.open[5].is_some()||o.report().classes[2].closed>0);}
+        drain(&mut o,now);now+=333_333;
+    }
+    assert!(o.mtu_single_open);assert!(o.mtu_single_blocks>0);
+    assert!(o.report().classes[2].full>0);assert_eq!(o.interleave_depth,2);
+    assert!(o.rate[2].stable_single_mtu_band(8_000_000));
+    // Actual high-rate windows move outside the P1-only band. The
+    // existing single block is completed, then original P2 reopens.
+    for _ in 0..3500{
+        push(&mut o,&mut a,1024,now);drain(&mut o,now);now+=166_666;
+    }
+    assert!(!o.mtu_single_open);assert!(o.mtu_depth_switches>=2);
+    assert!(o.mtu_dual_blocks>0);
+}
+#[test]
+fn h3313_mtu_group_fill_off_and_small_medium_unchanged(){
+    let mut off=owner(FecMode::Game,PENDING_BYTES_DEFAULT);
+    let mut enabled=owner(FecMode::Game,PENDING_BYTES_DEFAULT);
+    off.mtu_group_fill=false;enabled.mtu_group_fill=true;
+    off.set_interleave_depth(2);enabled.set_interleave_depth(2);
+    for o in [&mut off,&mut enabled]{
+        for r in &mut o.rate{
+            r.lambda_q16=Some(3000*65_536);r.previous_raw_q16=r.lambda_q16;r.latest_raw_q16=r.lambda_q16;
+        }
+        o.refresh_mtu_want_single();
+    }
+    let mut a=arena(935,128,1536);let mut b=arena(936,128,1536);
+    for (i,n) in [64,400,64,400,64,400].into_iter().enumerate(){
+        let t0=push(&mut off,&mut a,n,i as u64).ticket.unwrap();
+        let t1=push(&mut enabled,&mut b,n,i as u64).ticket.unwrap();
+        assert_eq!((t0.block_id,t0.index,t0.deadline),(t1.block_id,t1.index,t1.deadline));
+    }
+    let plain0=push(&mut off,&mut a,1024,10).ticket.unwrap();
+    let plain1=push(&mut off,&mut a,1024,11).ticket.unwrap();
+    assert_ne!(plain0.block_id,plain1.block_id);assert_eq!(plain0.deadline.0,8_000_010);
+    let active0=push(&mut enabled,&mut b,1024,10).ticket.unwrap();
+    let active1=push(&mut enabled,&mut b,1024,11).ticket.unwrap();
+    assert_eq!(active0.deadline,plain0.deadline);
+    assert_eq!(active1.block_id,active0.block_id);assert_eq!(active1.index,1);
+    assert_eq!(enabled.interleave_depth,2);
+}
+
+#[test]
+fn h3313_mtu_group_fill_cached_rate_and_trusted_rtt_refresh(){
+    let mut o=owner(FecMode::Game,PENDING_BYTES_DEFAULT);
+    o.mtu_group_fill=true;o.set_interleave_depth(2);
+    let r=&mut o.rate[Class::Mtu.index()];
+    r.lambda_q16=Some(3000*65_536);r.previous_raw_q16=r.lambda_q16;r.latest_raw_q16=r.lambda_q16;
+    o.refresh_mtu_want_single();
+    assert!(o.mtu_want_single); // 8ms startup cap, stable 3000pps
+    assert!(o.trusted_rtt(&[Some(600_000_000)],MonoNs(0)).unwrap());
+    assert!(!o.mtu_want_single); // 12ms cap: P2 can now fill
+    assert!(!o.trusted_rtt(&[None],MonoNs(1_000_000)).unwrap());
+    assert!(!o.mtu_want_single); // rate-limited non-update
+    assert!(o.trusted_rtt(&[None],MonoNs(2_000_000_000)).unwrap());
+    assert!(o.mtu_want_single);
+    o.mtu_group_fill=false;o.refresh_mtu_want_single();
+    assert!(!o.mtu_want_single);
+}
