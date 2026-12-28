@@ -94,8 +94,51 @@ def h3307_patch(name,s):
                          "udp":{k:{m:row[k].get(m) for m in ("accepted_packets","missing_packets","duplicates","socket_drops")} for k in UDP},
                          "voice":{k:row[k]["phases"]["pressure"] for k in VOICE},
                          "cpu":row.get("resources"),"win_per_core":{k:{"peak":max(v),"ge95":sum(i>=95 for i in v),"n":len(v)} for k,v in cpu.items()},
-                         "pair":row["delayed_retrans"],"scope":row["h3307_pair_select"]}
+                         "pair":row["delayed_retrans"],"scope":row["h3307_pair_select"],
+                         "outer_only":row["clean_underlay"]["h3307_outer_only"],
+                         "formal_receive_bins_valid":len(row["tcp"]["received_per_second_bytes"])==SECONDS and sum(row["tcp"]["received_per_second_bytes"])==row["tcp"]["business_bytes"],
+                         "offer_qualified":{k:row[k]["sustained_offer_70pct"] for k in UDP},
+                         "direct_underlay_unshaped":row["direct"]["phases"]["pressure"]}
+                assert summary["formal_receive_bins_valid"] and summary["direct_underlay_unshaped"]["received"]>0,summary
+                row["h3307_quality_evidence"]=summary
                 print("H3307_WIN_DEFAULT_DOWN_RESULT "+json.dumps(summary,separators=(",",":")),flush=True)''')
+        exact('            assert len(arms)==2','''            assert len(arms)==2
+            qa,qb=(x["h3307_quality_evidence"] for x in arms)
+            direct=[z["direct_underlay_unshaped"] for z in (qa,qb)]
+            p99=[z["rtt"].get("p99_ms") for z in direct]
+            flags=[]
+            if not all(all(x["offer_qualified"].values()) for x in (qa,qb)):flags.append("udp_generator_cadence")
+            if any(x is None for x in p99) or max(p99,default=0)>=100 or abs(p99[0]-p99[1])>=20:flags.append("direct_underlay_rtt")
+            if any(z["missing"]>0 or z["echo_missing"]>0 for z in direct):flags.append("direct_underlay_loss")
+            if any(any(c["ge95"]>=3 for c in x["win_per_core"].values()) for x in (qa,qb)):flags.append("windows_core_pressure")
+            if any(any(y["busy_intervals_ge95"]>=3 for y in (x.get("cpu") or {}).get("planes",{}).values()) for x in (qa,qb)):flags.append("runner_pressure")
+            result["fixture_confound_flags"]=flags
+            result["direct_underlay_p99_ms"]=p99
+            print("H3307_WIN_PAIR_QUALITY "+json.dumps({"flags":flags,"direct_p99_ms":p99}),flush=True)''')
+    elif name=="m0_outer_stress.py":
+        # Strict outer-only classifier proof from exact side addresses,
+        # protocol, directional TCP443 selector and live/prio qdisc readback.
+        exact('        before, filters = {}, {}','''        before, filters = {}, {}
+        row["h3307_outer_only"]={}
+        def exact_selector(dev,side,src,dst,port):
+            from ipaddress import ip_address,ip_network
+            f=json.loads(tc("-s","-j","filter","show","dev",dev,"parent","41:"))
+            flower=[x for x in f if x.get("kind")=="flower"]
+            assert len(flower)==1,(side,flower)
+            options=flower[0]["options"]; keys=options["keys"]
+            def exact_ip(value,address):
+                network=ip_network(str(value),strict=False)
+                return network.num_addresses==1 and network.network_address==ip_address(address)
+            assert keys["ip_proto"] in ("tcp",6,"6") and exact_ip(keys["src_ip"],src) and exact_ip(keys["dst_ip"],dst) and str(keys[port])=="443",(side,keys)
+            assert options.get("classid",options.get("flowid"))=="41:2",(side,options)
+            root=[q for q in qdisc(dev) if q["kind"]=="prio" and q.get("handle")=="41:" and q.get("root")]
+            assert len(root)==1,(side,root)
+            priomap=root[0]["options"]["priomap"]
+            assert len(priomap)==16 and all(int(n)==0 for n in priomap),(side,priomap)
+            return {"selector":keys,"classid":"41:2","bypass_band":"41:1","prio_map":priomap,"source":src,"destination":dst}
+''')
+        exact('            before[side] = netem(dev)','            row["h3307_outer_only"][side]={"before":exact_selector(dev,side,src,dst,port)}\n            before[side] = netem(dev)')
+        exact('            row["after"] = after','            row["after"] = after\n            for side,(dev,src,dst,port) in sides.items():row["h3307_outer_only"][side]["after"]=exact_selector(dev,side,src,dst,port)')
     elif name=="m0_wl_public_normal_e2e.py":
         exact("""exec env LD_LIBRARY_PATH='"+server+"' WBD_WL_RX_TUPLE_DIAG=1""", """exec env "+("-u WBD_H3299_DELAYED_MIDDLE_RETRANS " if os.environ.get("WBD_H3299_DELAYED_MIDDLE_RETRANS") is None else "WBD_H3299_DELAYED_MIDDLE_RETRANS=0 ")+"LD_LIBRARY_PATH='"+server+"' WBD_WL_RX_TUPLE_DIAG=1""")
         exact(' WBD_H3299_DELAYED_MIDDLE_RETRANS="+os.environ["WBD_H3299_DELAYED_MIDDLE_RETRANS"]+" WBD_M0_RX_PACKET_STATS=1',' WBD_M0_RX_PACKET_STATS=1')
