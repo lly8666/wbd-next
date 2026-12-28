@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "game-fixed-fec",
   "name": "Game内层固定FEC2",
-  "summary": "H2953当前原生产品：统一双端Rust TCP恢复、公平调度、Windows W1Q与Linux routed L4；Game2/4显式Fixed，Auto不支持；H2958 Game4 FEC日常混合UDP缺失11865→8361，仍有残留。 H3313 group-fill audited and unselected; runtime unchanged. H3314/H3315 actual Game FEC repair candidates archived, defaults unchanged.",
+  "summary": "H2953当前原生产品：统一双端Rust TCP恢复、公平调度、Windows W1Q与Linux routed L4；Game2/4显式Fixed，Auto不支持；H2958 Game4 FEC日常混合UDP缺失11865→8361，仍有残留。 H3313 group-fill audited and unselected; runtime unchanged. H3314/H3315 actual Game FEC repair candidates archived, defaults unchanged. H3316 measured Windows both backends all seven grades: Normal repairs effectively complete; WinDivert Game2/4 material row deficits, WinXDP Game under pressure sometimes less than complete; audit only.",
   "owner": "M0/M3 + FEC实验",
   "stage": "experimental",
   "development_branch": "experiment/fec-network-tuning",
@@ -71,7 +71,8 @@
     "docs/devlog/M0/H3299-DELAYED-MIDDLE-RETRANS-QUALIFICATION.md",
     "docs/devlog/M0/H3313-FEC-MTU-GROUP-FILL.md",
     "docs/devlog/M0/H3314-WINDIVERT-GAME-REPAIR-ROWS.md",
-    "docs/devlog/M0/H3315-WINDIVERT-GAME-REPAIR-FEEDBACK.md"
+    "docs/devlog/M0/H3315-WINDIVERT-GAME-REPAIR-FEEDBACK.md",
+    "docs/devlog/M0/H3316-WINDOWS-ALL-GRADE-FEC-REPAIR-AUDIT.md"
   ],
   "verification": [
     {
@@ -162,7 +163,8 @@
   "limitations": [
     "完整历史及旧限制见 docs/devlog/M0/20261216-H2961-FEATURE-CARDS-ARCHIVE-A.json。",
     "H2953/H2958只按实际测试范围定级；物理网络、main集成与所有性能条件不推断通过。",
-    "H2963 new defaults and Game two-flight candidate NOT_RUN at commit; actual native modes, P2 copied rows and Linux XDP_OPTIONS require new-source evidence. Physical zero-copy unverified. docs/devlog/M0/20261216-M0-H2963-P2-ZEROCOPY-DEFAULT.md"
+    "H2963 new defaults and Game two-flight candidate NOT_RUN at commit; actual native modes, P2 copied rows and Linux XDP_OPTIONS require new-source evidence. Physical zero-copy unverified. docs/devlog/M0/20261216-M0-H2963-P2-ZEROCOPY-DEFAULT.md",
+    "H3316 all-grade actual measurement (no default change): two independent Windows backends, clean/GE20 UP; WinDivert Game2 chiefly missing generation, Game4 additionally missing timely logical copy; WinXDP high-grade residual. Linux Game4 DOWN representative actual repair shortfall. See H3316 exact raw and qualification limits."
   ],
   "promotion": null
 }
