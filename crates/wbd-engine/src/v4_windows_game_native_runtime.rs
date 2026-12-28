@@ -56,6 +56,11 @@ fn game_source_limit(credit:usize,lanes:usize,fec:bool)->usize{
 }
 // Same cold-control status as the original Normal native owner.
 const AUTHENTICATED_PEER_DEAD:i32=6;
+// Linux Game FEC services up to four ready SIMD quanta after one source turn.
+// Initially scope the same bounded continuation to synchronous WinDivert.
+fn game_due_quantum_limit(l3:bool,fec:bool)->usize{
+    if l3&&fec{4}else{1}
+}
 // An idle Game2/4 tunnel has no periodic TX timer. Only real Game4/FEC
 // deadlines, Npcap-derived ACK wake, new Wintun sources or Stop wake TX.
 fn game_wait_timeout_ms(now_ns:u64,next_due_ns:Option<u64>)->u32{
@@ -1077,26 +1082,34 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
                     _=>unreachable!(),
                 }
         }
-        // Game parity already runs early: after the bounded source turn,
-        // poll closed inner FEC groups at the current time with real credit.
-        // Do not gate it on late expiry or pending staggered sibling copies.
-        // Sparse groups retain their existing encoder close deadline.
-        #[cfg(feature="winxdp_native_trial")]
-        let due_credit=match npf.credit(32){Ok(n)=>n,Err(_)=>return BAD_STAGE};
-        #[cfg(not(feature="winxdp_native_trial"))]
-        let due_credit=32;
-        let due=if due_credit>0{match group.lock(){
-            Ok(mut g)=>game::native_game_due(&mut g,cfg.group,due_credit),
-            Err(_)=>{eprintln!("M0_PLAN026_GAME_NATIVE_FIRST_ERROR role=TX stage=due_lock");return BAD_STAGE},
-        }}else{Ok(Vec::new())};
-        match due{
-            Ok(rows) if !rows.is_empty()=>{
-                if let Err(rc)=send_records(cfg.group,&cfg.first,&group,&outer,&lanes,
-                    &mut npf,&c,rows,&mut id,&mut active,"due",lab_batch,&mut []){eprintln!("M0_PLAN026_GAME_NATIVE_FIRST_ERROR role=TX stage=due_send_records rc={rc}");return rc}
-                did_work=true;
-            },
-            Err(rc)=>{eprintln!("M0_PLAN026_GAME_NATIVE_FIRST_ERROR role=TX stage=game_native_due rc={rc}");return rc},
-            _=>{},
+        // Preserve the original first post-source due turn (including
+        // delayed Game4 copies). On Divert FEC only, continue for at most
+        // three further genuinely ready FEC SIMD quanta after each real
+        // synchronous M4 settlement, matching the mature Linux bound.
+        for quantum in 0..game_due_quantum_limit(cfg.first.is_l3(),cfg.fec==1){
+            if quantum!=0&&c.stop.load(Ordering::Acquire){break}
+            #[cfg(feature="winxdp_native_trial")]
+            let due_credit=match npf.credit(32){Ok(n)=>n,Err(_)=>return BAD_STAGE};
+            #[cfg(not(feature="winxdp_native_trial"))]
+            let due_credit=32;
+            if due_credit==0{break}
+            let due=match group.lock(){
+                Ok(mut g)=>if quantum==0{
+                    game::native_game_due(&mut g,cfg.group,due_credit)
+                }else{
+                    game::native_game_fec_due_ready(&mut g,cfg.group,due_credit)
+                },
+                Err(_)=>{eprintln!("M0_PLAN026_GAME_NATIVE_FIRST_ERROR role=TX stage=due_lock");return BAD_STAGE},
+            };
+            match due{
+                Ok(rows) if !rows.is_empty()=>{
+                    if let Err(rc)=send_records(cfg.group,&cfg.first,&group,&outer,&lanes,
+                        &mut npf,&c,rows,&mut id,&mut active,"due",lab_batch,&mut []){eprintln!("M0_PLAN026_GAME_NATIVE_FIRST_ERROR role=TX stage=due_send_records rc={rc}");return rc}
+                    did_work=true;
+                },
+                Err(rc)=>{eprintln!("M0_PLAN026_GAME_NATIVE_FIRST_ERROR role=TX stage=game_native_due rc={rc}");return rc},
+                _=>break,
+            }
         }
         // Exactly one Normal M2 opportunity per owner turn, using the
         // original same-lane Game ciphertext/PN and original TCP Seq.
@@ -2400,6 +2413,13 @@ pub extern "C" fn wbd_m0_win_game_native_v3_stop(h:u64)->i32{
 #[cfg(test)]
 mod tests{
     use super::*;
+    #[test]
+    fn h3311c_due_quantum_limit_divert_fec_only(){
+        assert_eq!(game_due_quantum_limit(false,false),1);
+        assert_eq!(game_due_quantum_limit(false,true),1);
+        assert_eq!(game_due_quantum_limit(true,false),1);
+        assert_eq!(game_due_quantum_limit(true,true),4);
+    }
     #[test]
     fn rust_tcp_game4_off_physical_source_credit(){
         assert_eq!(game_source_limit(0,4,false),0);
