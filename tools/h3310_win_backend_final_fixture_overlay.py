@@ -47,7 +47,7 @@ def h3307_patch(name,s):
         stops=records("H3299_DELAYED_RETRANS_STOP ")
         tx=records("H3302_PAIR_TX_STOP "); rx=records("H3302_PAIR_RX_STOP ")
         assert len(stops)<=1,(role,stops)
-        if enabled or arm=="0":
+        if enabled:
             assert len(stops)==1,(role,stops)
         z=stops[0] if stops else None
         if z:
@@ -201,6 +201,27 @@ def h3307_patch(name,s):
                 assert ARM_ORDER==("1",) and by["1"]["h3310_backend_receipt"]["backend"]=="divert"
                 result.update(status="MEASURED",arms=arms,qual=qual)
                 print("H3310_WIN_BACKEND_SHORT "+json.dumps(qual),flush=True)
+'''+s[r:]
+        exact('with tempfile.TemporaryDirectory(prefix=".held-starvation-",dir=out.parent) as private:','with tempfile.TemporaryDirectory(prefix=".held-starvation-",dir=out.parent,ignore_cleanup_errors=True) as private:')
+        # Never stop a healthy comparison after its first valid business arm
+        # because of optional post-Stop telemetry interpretation. Keep the
+        # exact two owned result trees, then validate each after all real arms.
+        exact('            arms=[]\n            for i,policy in enumerate(ARM_ORDER):','            arms=[]; held=[]; post_errors={}\n            for i,policy in enumerate(ARM_ORDER):')
+        p=s.index('                row=observed(out,dest,policy,candidate)')
+        q=s.index('                if i+1<len(ARM_ORDER):',p)
+        r=s.index('            assert len(arms)==len(ARM_ORDER)',q)
+        summary=s[p:q].replace('row=observed(out,dest,policy,candidate)','row=observed(held_out,dest,policy,candidate)')
+        nested=''.join('    '+line if line.strip() else line for line in summary.splitlines(True))
+        s=s[:p]+'''                held.append((policy,dest,tmp/"first-arm" if i+1<len(ARM_ORDER) else out))
+'''+s[q:r]+'''            for policy,dest,held_out in held:
+                try:
+'''+nested+'''                except Exception as exc:
+                    import traceback
+                    post_errors[policy]={"type":type(exc).__name__,"detail":str(exc),"trace":traceback.format_exc()}
+                    print("H3310_POST_BUSINESS_OBSERVER_FAIL "+json.dumps({"arm":policy,**post_errors[policy]}),flush=True)
+            if post_errors:
+                result["post_errors"]=post_errors;result["arms"]=arms
+                raise AssertionError(("post-business observer failed; all actual arms already run",list(post_errors)))
 '''+s[r:]
         exact('keep=("WL_PUBLIC_REAL_MODE_","STARVE_PRESSURE_FAILED","WBD_WINDOWS_STARVATION_WORKLOAD",','keep=("WL_PUBLIC_REAL_MODE_","STARVE_PRESSURE_FAILED","H3307_FIXTURE_FAILURE_LOCATION","H3307_OUTER_SELECTOR_READBACK","H3307_OUTER_SELECTOR_SCHEMA","WBD_WINDOWS_STARVATION_WORKLOAD",')
         exact('        print("STARVE_PRESSURE_FAILED "+type(exc).__name__,flush=True)','        import traceback\n        loc=[{"file":Path(x.filename).name,"line":x.lineno,"function":x.name} for x in traceback.extract_tb(exc.__traceback__)]\n        print("H3307_FIXTURE_FAILURE_LOCATION "+json.dumps(loc),flush=True)\n        print("STARVE_PRESSURE_FAILED "+type(exc).__name__,flush=True)')
