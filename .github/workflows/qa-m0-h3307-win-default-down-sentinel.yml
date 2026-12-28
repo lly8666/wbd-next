@@ -209,3 +209,5 @@ jobs:
           retention-days: 14
 
 # H3299 exact source-bound fixture only; same-host arms 0/1.
+
+# Fixture readback metadata-only row correction; no product or workload modification.
