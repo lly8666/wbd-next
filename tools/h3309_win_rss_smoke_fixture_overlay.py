@@ -5,7 +5,7 @@ SOURCE=os.environ["PRODUCT_SOURCE"];PEER_SOURCE=os.environ["H3285_PEER_SOURCE"]
 BRANCH="refs/heads/experiment/m0-h3303-win-uplink-adaptive"
 assert re.fullmatch(r"[0-9a-f]{40}",SOURCE) and re.fullmatch(r"[0-9a-f]{40}",PEER_SOURCE)
 assert os.environ["GITHUB_ACTIONS"]=="true" and os.environ["RUNNER_ENVIRONMENT"]=="github-hosted"
-assert os.environ["GITHUB_REF"]==BRANCH and os.environ["GITHUB_WORKFLOW"]=="H3308 Windows immediate sender default down"
+assert os.environ["GITHUB_REF"]==BRANCH and os.environ["GITHUB_WORKFLOW"]=="H3309 Windows native RSS compatibility hosted regression"
 assert all(os.environ[k]==SOURCE for k in ("PRODUCT_SOURCE","WIN_PRODUCT_SOURCE","WBD_WL_BINARY_SOURCE","H2882_WIN_SOURCE","WBD_OUTER_PRODUCT_SOURCE"))
 assert all(os.environ[k]==PEER_SOURCE for k in ("LINUX_BINARY_SRC","H2882_LINUX_SOURCE","H3285_PEER_SOURCE"))
 assert os.environ["WBD_OUTER_QOS_REPLAY"]==os.environ["GITHUB_RUN_ID"] and os.environ["WBD_H3299_WIN_PAIR"]=="1"
