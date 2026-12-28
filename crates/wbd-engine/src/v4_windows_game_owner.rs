@@ -31,9 +31,13 @@ struct H3312RepairDebt{
 }
 #[cfg(feature="fec2_product_record")]
 impl H3312RepairDebt{
+    fn should_pause(&self,queued:usize,busy:usize)->bool{
+        let debt=queued.saturating_add(busy);
+        self.pause_enabled&&(debt>=2||(self.paused&&debt!=0))
+    }
     fn observe(&mut self,queued:usize,busy:usize)->(bool,bool){
         let was=self.paused;
-        self.paused=self.pause_enabled&&queued.saturating_add(busy)>=2;
+        self.paused=self.should_pause(queued,busy);
         self.turns+=1;self.paused_turns+=u64::from(self.paused);
         self.entries+=u64::from(!was&&self.paused);
         self.exits+=u64::from(was&&!self.paused);
@@ -53,7 +57,7 @@ pub(super) fn native_game_sample_repair_debt(group:&mut WinGameGroup)->(bool,boo
 #[cfg(feature="fec2_product_record")]
 pub(super) fn native_game_repair_debt_now(group:&WinGameGroup)->bool{
     let (queued,busy)=group.adapter.game_fec_repair_debt();
-    group.h3312_repair.as_ref().is_some_and(|d|d.pause_enabled&&queued.saturating_add(busy)>=2)
+    group.h3312_repair.as_ref().is_some_and(|d|d.should_pause(queued,busy))
 }
 pub(super) struct WinGameGroup {
     adapter:GameAdapter,
@@ -1417,10 +1421,27 @@ mod tests{
         assert_eq!(d.observe(0,1),(false,false));
         assert_eq!(d.observe(1,1),(true,false));
         assert_eq!(d.observe(2,0),(true,true));
-        assert_eq!(d.observe(0,1),(false,true));
-        assert_eq!((d.turns,d.paused_turns,d.entries,d.exits),(4,2,1,1));
+        // Keep the already-owned zero relay grant until every real
+        // closed-job/unfinished-flight debt is settled or expired.
+        assert_eq!(d.observe(0,1),(true,true));
+        assert_eq!(d.observe(0,0),(false,true));
+        assert_eq!(d.observe(0,1),(false,false));
+        assert_eq!((d.turns,d.paused_turns,d.entries,d.exits),(6,3,1,1));
         let mut manual=H3312RepairDebt::default();
         assert_eq!(manual.observe(5,2),(false,false));assert_eq!(manual.paused_turns,0);
+    }
+    #[test]
+    fn h3312b_repair_debt_no_work_predicate_matches_observation(){
+        let mut d=H3312RepairDebt{pause_enabled:true,..Default::default()};
+        assert!(!d.should_pause(0,1));assert!(d.should_pause(1,1));
+        d.observe(1,1);
+        // The idle wait uses this exact predicate without mutating counters.
+        assert!(d.should_pause(0,1));assert!(!d.should_pause(0,0));
+        assert_eq!((d.turns,d.paused_turns),(1,1));
+        d.observe(0,0);
+        assert!(!d.should_pause(1,0));
+        let manual=H3312RepairDebt{paused:true,..Default::default()};
+        assert!(!manual.should_pause(5,2));
     }
     #[test]
     fn h3311c_extra_game_due_requires_actual_fec_and_settled_stage(){
