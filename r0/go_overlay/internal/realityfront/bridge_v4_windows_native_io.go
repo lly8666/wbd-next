@@ -31,6 +31,7 @@ type V4WindowsNativeIOV1 struct {
     RXCapture,TXCapture,WintunSession,WintunReadEvent uintptr
     Npcap V4WindowsNpcapNativeFnsV1
     Wintun V4WindowsWintunNativeFnsV1
+    CarrierKind uint64 // 0 WinXDP, 1 WinDivert
 }
 type V4WindowsNativeWorkerStatsV1 struct {
     Version,Size uint32
@@ -39,7 +40,7 @@ type V4WindowsNativeWorkerStatsV1 struct {
     Workers uint32
 }
 // The native V2 wrapper changes the operating mode without touching the
-// proven 192-byte V1 device/identity handoff. Exactly one of Fixed or Auto
+// original V1 device/identity handoff. Exactly one of Fixed or Auto
 // uses the same WinXDP native owner; Game needs multi-lane attachment.
 type V4WindowsNativeIOV2 struct {
     Version,Size uint32

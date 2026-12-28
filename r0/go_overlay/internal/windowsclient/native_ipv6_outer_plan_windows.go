@@ -20,6 +20,23 @@ func BuildNativeOuterNetworkPlan(cfg Config, peer netip.Addr, extraDNS4 ...netip
 	return n4AddDedicatedDNS4(plan, extraDNS4)
 }
 
+// Explicit L3 carrier needs a physical host escape before the IPv6 capture
+// halves. Reuse the route-stage WAL; an existing OS-best /128 is not owned.
+func BuildNativeDivertNetworkPlan(cfg Config,peer netip.Addr,nextHop netip.Addr,extraDNS4 ...netip.Addr)(NetworkPlan,error){
+ plan,err:=buildNativeOuterNetworkPlan(cfg,peer)
+ if err!=nil{return NetworkPlan{},err}
+ if peer.Is6()&&nextHop.IsValid(){
+  key:=NativeRouteKey{Prefix:plan.UnderlayRoute.Prefix,Interface:plan.Physical.InterfaceIndex,NextHop:nextHop,Metric:5}
+  if !n4DivertIPv6EscapeKey(key){return NetworkPlan{},ErrNetworkPlan}
+  plan.UnderlayRoute.NextHop=nextHop
+ }
+ return n4AddDedicatedDNS4(plan,extraDNS4)
+}
+func n4DivertIPv6EscapeKey(key NativeRouteKey)bool{
+ p,a:=key.Prefix,key.NextHop
+ return key.Interface!=0&&nativeIPv6Host(p.Addr())&&p.Bits()==128&&key.Metric==5&&
+  a.Is6()&&!a.Is4In6()&&a.Zone()==""&&(a.IsUnspecified()||nativeIPv6Host(a)||a.IsLinkLocalUnicast())
+}
 func buildNativeOuterNetworkPlan(cfg Config, peer netip.Addr) (NetworkPlan, error) {
 	if peer.Is4() {
 		cfg.Server4 = peer
@@ -88,6 +105,11 @@ func n4NoWFPCompactBaseRouteKeys(plan NetworkPlan, idx uint32) ([]NativeRouteKey
 		return nil, ErrNetworkPlan
 	}
 	keys := make([]NativeRouteKey, 0, 4)
+ if u.NextHop.IsValid(){
+  key:=NativeRouteKey{Prefix:u.Prefix,Interface:u.InterfaceIndex,NextHop:u.NextHop,Metric:5}
+  if !n4DivertIPv6EscapeKey(key){return nil,ErrNetworkPlan}
+  keys=append(keys,key)
+ }
 	for _, r := range plan.CaptureRoutes {
 		if r.Kind != "capture" || r.InterfaceIndex != 0 || r.AdapterAlias != plan.AdapterAlias {
 			return nil, ErrNetworkPlan
@@ -133,7 +155,14 @@ func n4NoWFPValidateRouteBatch(keys []NativeRouteKey, idx uint32) error {
 		}
 		keys = keys[:n-2]
 	}
-	var err error
+	// Physical IPv6 /128 can exist only as key zero before the original
+ // capture sequence, and must not name the owned Wintun.
+ if len(keys)>0&&keys[0].Prefix.Addr().Is6(){
+  if idx==0||keys[0].Interface==idx||!n4DivertIPv6EscapeKey(keys[0]){return ErrNetworkPlan}
+  keys=keys[1:]
+  if len(keys)<3||keys[0].Prefix!=netip.MustParsePrefix("0.0.0.0/1"){return ErrNetworkPlan}
+ }
+ var err error
 	keys, err = n4SeparateDedicatedDNSKeys(keys, idx)
 	if err != nil {
 		return err

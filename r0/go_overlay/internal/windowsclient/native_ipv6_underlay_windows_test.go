@@ -161,3 +161,33 @@ func TestIPv6WindowsOriginalPhysicalDNSAPreferenceAndAAAANoFallback(t *testing.T
 		t.Fatalf("negative A/AAAA: %v calls=%s", err, calls)
 	}
 }
+
+func TestH3310DivertIPv6HostEscapeWAL(t *testing.T){
+ id:=n4TestConcreteNativeIdentity()
+ cfg:=Config{AdapterAlias:"WBD",StatePath:filepath.Join(t.TempDir(),"state.json"),
+  Lease4:netip.MustParsePrefix("10.66.0.2/32"),TunnelMTU:1369,
+  Physical:PhysicalPath{InterfaceIndex:14},DNSServers4:[]netip.Addr{netip.MustParseAddr("1.1.1.1")}}
+ peer,gateway:=netip.MustParseAddr("fd42:3::7"),netip.MustParseAddr("fe80::1")
+ plan,err:=BuildNativeDivertNetworkPlan(cfg,peer,gateway)
+ if err!=nil{t.Fatal(err)}
+ keys,err:=n4NoWFPCompactRouteKeys(plan,id.WintunIndex)
+ if err!=nil||len(keys)!=4||keys[0].Prefix!=netip.PrefixFrom(peer,128)||keys[0].Interface!=cfg.Physical.InterfaceIndex||keys[0].NextHop!=gateway{
+  t.Fatalf("physical host escape before capture: %v %v",keys,err)
+ }
+ keys,err=n4NoWFPWithSyntheticTCPKey(keys,plan,netip.MustParseAddr("198.19.42.10"))
+ if err!=nil{t.Fatal(err)}
+ keys,err=n4NoWFPAppendIPv6Capture(keys,id.WintunIndex)
+ if err!=nil||len(keys)!=7{t.Fatalf("route batch: %v %v",keys,err)}
+ row,err:=n4NoWFPIPv6RouteRow(keys[0])
+ if err!=nil||row.Index!=cfg.Physical.InterfaceIndex||n4IPv6Address(row.NextHop)!=gateway||row.NextHop.Data[5]!=cfg.Physical.InterfaceIndex{t.Fatalf("native scoped host escape: %v %v",row,err)}
+ bad:=append([]NativeRouteKey(nil),keys...);bad[0].Interface=id.WintunIndex
+ if n4NoWFPValidateRouteBatch(bad,id.WintunIndex)==nil{t.Fatal("host escape accepted on Wintun")}
+ bad=append([]NativeRouteKey(nil),keys...);bad[0],bad[1]=bad[1],bad[0]
+ if n4NoWFPValidateRouteBatch(bad,id.WintunIndex)==nil{t.Fatal("unordered host escape accepted")}
+ backend:=p029NewJournalRouteBackend()
+ ctx:=context.Background();path:=cfg.StatePath+".routes"
+ if err=n4NoWFPApplyRoutes(ctx,path,id,keys,backend);err!=nil{t.Fatal(err)}
+ if err=n4NoWFPRecoverRoutes(ctx,path,id,keys,backend);err!=nil||backend.removes!=len(keys)||len(backend.present)!=0{
+  t.Fatalf("exact route WAL cleanup %v removes=%d",err,backend.removes)
+ }
+}

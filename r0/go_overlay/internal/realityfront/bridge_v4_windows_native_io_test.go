@@ -11,7 +11,8 @@ func TestNativeV1ABIHasStablePointerTables(t *testing.T) {
         t.Fatal("Rust NativeFn ABI changed")
     }
     var v V4WindowsNativeIOV1
-    if unsafe.Sizeof(v)!=192 ||
+    if unsafe.Sizeof(v)!=200 ||
+       unsafe.Offsetof(v.CarrierKind)!=192 ||
        unsafe.Offsetof(v.RXCapture)!=80 ||
        unsafe.Offsetof(v.Npcap)!=112 ||
        unsafe.Offsetof(v.Wintun)!=160 {

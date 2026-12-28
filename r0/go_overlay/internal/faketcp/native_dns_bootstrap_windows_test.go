@@ -177,3 +177,27 @@ func TestPhysicalServerAAAAUsesExactQnameAndNativeAddresses(t *testing.T){
  wire,err=msg.Pack();if err!=nil{t.Fatal(err)}
  if _,ok,tc=physicalDNSAddressAnswerPayload(wire,99,name,dnsmessage.TypeAAAA);ok||!tc{t.Fatal("wrong truncated AAAA handling")}
 }
+
+func TestH3310DivertColdIPCodecNoMAC(t *testing.T){
+ for _,v6:=range []bool{false,true}{
+  f:=NpcapFlow{LocalPort:52000,PeerPort:443}
+  if v6{f.LocalIP6=netip.MustParseAddr("fd42::2").As16();f.PeerIP6=netip.MustParseAddr("fd42::1").As16()
+  }else{f.LocalIP=[4]byte{192,0,2,2};f.PeerIP=[4]byte{192,0,2,1}}
+  cfg:=NpcapConfig{Flow:f,Generation:1,Persona:PacketPersonaWindows11}
+  ep:=&XdpEndpoint{carrierKind:1}
+  outbound:=Segment{SrcIP:f.LocalIP,DstIP:f.PeerIP,SrcIP6:f.LocalIP6,DstIP6:f.PeerIP6,SrcPort:f.LocalPort,DstPort:f.PeerPort,Flags:FlagSYN,Seq:7,Window:65535}
+  packet,raw,err:=ep.encodeOutbound(outbound,cfg,9)
+  if err!=nil||len(packet)!=len(raw)||raw[0]>>4!=map[bool]byte{false:4,true:6}[v6]{t.Fatalf("L3 cold output %v %v",v6,err)}
+  inbound:=Segment{SrcIP:f.PeerIP,DstIP:f.LocalIP,SrcIP6:f.PeerIP6,DstIP6:f.LocalIP6,SrcPort:f.PeerPort,DstPort:f.LocalPort,Flags:FlagSYN|FlagACK,Seq:9,Ack:8,Window:65535}
+  p:=MarshalSegment(inbound,10,cfg.Persona)
+  seg,owned,ok,err:=ep.decodeInbound(p,f)
+  if err!=nil||!ok||seg.Seq!=9||len(owned)!=len(p){t.Fatalf("L3 cold input %v %v %v",v6,ok,err)}
+  if _,_,ok,_:=ep.decodeInbound(packet,f);ok{t.Fatal("outbound reflected as inbound")}
+  inbound.SrcPort++
+  if _,_,ok,_:=ep.decodeInbound(MarshalSegment(inbound,10,cfg.Persona),f);ok{t.Fatal("foreign peer port accepted")}
+ }
+ c:=PhysicalDNSConfig{Layer3:true,InterfaceIndex:19,Source4:netip.MustParseAddr("192.0.2.2"),Resolver4:netip.MustParseAddr("192.0.2.1")}
+ if !c.valid(){t.Fatal("valid L3 DNS unexpectedly requires MAC")}
+ c.Layer3=false
+ if c.valid(){t.Fatal("L2 DNS no longer requires MAC")}
+}

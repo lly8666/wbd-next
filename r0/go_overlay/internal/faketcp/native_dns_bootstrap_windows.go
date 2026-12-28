@@ -35,11 +35,12 @@ type PhysicalDNSConfig struct {
  // Actual cold-selected physical NIC, never the owned Wintun interface.
  // Required only for the TCP branch after a validated UDP TC=1.
  InterfaceIndex uint32
+ Layer3 bool // explicitly selected WinDivert cold DNS uses a bound ordinary socket
 }
 
 func (c PhysicalDNSConfig) valid() bool {
  return c.InterfaceIndex!=0 &&
-  c.SourceMAC!=([6]byte{}) && c.NextHopMAC!=([6]byte{}) &&
+  (c.Layer3||(c.SourceMAC!=([6]byte{}) && c.NextHopMAC!=([6]byte{}))) &&
   c.Source4.Is4() && !c.Source4.IsUnspecified() &&
   c.Resolver4.Is4() && !c.Resolver4.IsUnspecified() &&
   !c.Resolver4.IsMulticast() && c.Source4!=c.Resolver4
@@ -259,6 +260,7 @@ func lookupPhysicalServerAddress(ctx context.Context,c PhysicalDNSConfig,host st
   Questions:[]dnsmessage.Question{{Name:name,Type:qtype,Class:dnsmessage.ClassINET}},
  }).Pack()
  if e!=nil{return nil,e}
+ if c.Layer3{return physicalBootstrapUDPBound(ctx,c,query,id,name,qtype)}
  frame,e:=physicalDNSFrame(c,port,query,id)
  if e!=nil{return nil,e}
 
@@ -281,4 +283,38 @@ func lookupPhysicalServerAddress(ctx context.Context,c PhysicalDNSConfig,host st
   return ips,nil
  }
  return nil,fmt.Errorf("%w: bounded physical %v query timeout",ErrPhysicalDNS,qtype)
+}
+
+// The resolver remains the sole configured IPv4 address. Connect verifies
+// remote datagram identity; source and IP_UNICAST_IF bind the actual NIC.
+// Only a validated matching truncated answer grants same-resolver TCP.
+func physicalBootstrapUDPBound(ctx context.Context,c PhysicalDNSConfig,query []byte,id uint16,name dnsmessage.Name,qtype dnsmessage.Type)([]netip.Addr,error){
+ if !c.Layer3||!c.valid(){return nil,ErrPhysicalDNS}
+ udpCtx,cancel:=context.WithTimeout(ctx,1500*time.Millisecond);defer cancel()
+ src:=c.Source4.As4()
+ d:=net.Dialer{LocalAddr:&net.UDPAddr{IP:net.IP(src[:])},
+  Control:func(network,address string,raw syscall.RawConn)error{
+   var sockErr error
+   if err:=raw.Control(func(fd uintptr){
+    sockErr=syscall.SetsockoptInt(syscall.Handle(fd),syscall.IPPROTO_IP,31,int(bits.ReverseBytes32(c.InterfaceIndex)))
+   });err!=nil{return err}
+   return sockErr
+  }}
+ conn,err:=d.DialContext(udpCtx,"udp4",net.JoinHostPort(c.Resolver4.String(),"53"))
+ if err!=nil{return nil,fmt.Errorf("%w: bound physical UDP dial: %v",ErrPhysicalDNS,err)}
+ defer conn.Close()
+ if actual,ok:=conn.LocalAddr().(*net.UDPAddr);!ok||!actual.IP.Equal(net.IP(src[:])){
+  return nil,fmt.Errorf("%w: bound physical UDP source changed",ErrPhysicalDNS)
+ }
+ if deadline,ok:=udpCtx.Deadline();ok{if err=conn.SetDeadline(deadline);err!=nil{return nil,err}}
+ if n,e:=conn.Write(query);e!=nil||n!=len(query){return nil,fmt.Errorf("%w: bound physical UDP write: %v",ErrPhysicalDNS,e)}
+ var response [2048]byte
+ for{
+  n,e:=conn.Read(response[:]);if e!=nil{return nil,fmt.Errorf("%w: bound physical UDP response: %v",ErrPhysicalDNS,e)}
+  ips,ok,truncated:=physicalDNSAddressAnswerPayload(response[:n],id,name,qtype)
+  if truncated{_ = conn.Close();return physicalBootstrapTCPAddressSameEndpoint(ctx,c,query,id,name,qtype)}
+  if !ok{continue}
+  if len(ips)==0{return nil,fmt.Errorf("%w: no usable %v answer",ErrPhysicalDNS,qtype)}
+  return ips,nil
+ }
 }

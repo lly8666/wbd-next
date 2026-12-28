@@ -72,11 +72,12 @@ func n4RecoverStoppedPhysicalRoute(ctx context.Context, id N4UnifiedIdentity, r 
 	if key.Interface == id.WintunIndex {
 		return nil
 	}
-	if key.Interface == 0 || !key.Prefix.Addr().Is4() || key.Prefix.Bits() != 32 ||
-		!key.NextHop.Is4() || key.NextHop.IsUnspecified() || key.Metric != 5 {
+	valid4:=key.Interface!=0&&key.Prefix.Addr().Is4()&&key.Prefix.Bits()==32&&
+  key.NextHop.Is4()&&!key.NextHop.IsUnspecified()&&key.Metric==5
+ if !valid4&&!n4DivertIPv6EscapeKey(key){
 		return ErrN4JournalConflict
 	}
-	backend := N4WindowsRouteBackend{}
+	backend := n4NoWFPNativeRouteBackend{}
 	present, exact, e := backend.Lookup(ctx, key)
 	// An adapter index can cease to exist across a reboot. Validate the
 	// interface independently instead of guessing from a failed lookup.
