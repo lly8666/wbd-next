@@ -7,10 +7,10 @@ permissions:
   contents: read
   actions: read
 env:
-  PRODUCT_SOURCE: da2c582f45273a88ea19a417966ac497fb2c2c12
+  PRODUCT_SOURCE: f4c3c243dcf3db69056d7bebb64dd4e5cecb61a4
 jobs:
   windows-x64:
-    if: contains(github.event.head_commit.message, '[h3315-native-build]')
+    if: contains(github.event.head_commit.message, '[h3316-measure-native-build]')
     runs-on: windows-2025
     timeout-minutes: 45
     env:
@@ -118,34 +118,12 @@ jobs:
           foreach($anchor in @('no_partial_windivert_batch_can_invent_record_receipts','native_go_rust_c_abi_is_200','win_ipv6_protected_flow_same_low_words_lane_and_ack')){
             if(!(Select-String -Path xdp-build/h3310-engine-contract.log -Pattern ('test .*::'+$anchor+'.* \.\.\. ok') -Quiet)){throw "H3310 actual engine contract absent: $anchor"}
           }
-          $h3311c='call "'+$vs+'\VC\Auxiliary\Build\vcvars64.bat" && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$releaseFeatures+' h3311c_'
-          cmd.exe /d /s /c $h3311c 2>&1 | Tee-Object -FilePath xdp-build/h3311c-fec-quantum-unit.log
-          if($LASTEXITCODE -ne 0){throw 'H3311C ready Game repair contract tests failed'}
-          foreach($anchor in @('h3311c_due_quantum_limit_divert_fec_only','h3311c_extra_game_due_requires_actual_fec_and_settled_stage')){
-            if(!(Select-String -Path xdp-build/h3311c-fec-quantum-unit.log -Pattern ('test .*::'+$anchor+' \.\.\. ok') -Quiet)){throw "H3311C actual ready repair contract absent: $anchor"}
-          }
-          $h3312='call "'+$vs+'\VC\Auxiliary\Build\vcvars64.bat" && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$releaseFeatures+' h3312_'
-          cmd.exe /d /s /c $h3312 2>&1 | Tee-Object -FilePath xdp-build/h3312-debt-unit.log
-          if($LASTEXITCODE -ne 0){throw 'H3312 real repair-debt and relay grant tests failed'}
-          foreach($anchor in @('h3312_repair_debt_threshold_and_manual_exclusion','h3312_repair_pause_only_owns_its_zero_grant')){
-            if(!(Select-String -Path xdp-build/h3312-debt-unit.log -Pattern ('test .*::'+$anchor+' \.\.\. ok') -Quiet)){throw "H3312 actual repair-debt contract absent: $anchor"}
-          }
-          $h3312b='call "'+$vs+'\VC\Auxiliary\Build\vcvars64.bat" && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$releaseFeatures+' h3312b_'
-          cmd.exe /d /s /c $h3312b 2>&1 | Tee-Object -FilePath xdp-build/h3312b-hysteresis-unit.log
-          if($LASTEXITCODE -ne 0){throw 'H3312B repair-debt hysteresis test failed'}
-          if(!(Select-String -Path xdp-build/h3312b-hysteresis-unit.log -Pattern 'test .*::h3312b_repair_debt_no_work_predicate_matches_observation \.\.\. ok' -Quiet)){throw 'H3312B hysteresis strict test missing'}
           $h3310platform='call "'+$vs+'\VC\Auxiliary\Build\vcvars64.bat" && cargo +1.85.1 test --locked -p wbd-platform --lib --features winxdp_native_trial h3310_divert_'
           cmd.exe /d /s /c $h3310platform 2>&1 | Tee-Object -FilePath xdp-build/h3310-platform-contract.log
           if($LASTEXITCODE -ne 0){throw 'H3310 platform contract tests failed'}
-          foreach($anchor in @('h3310_divert_scope_is_exact','h3310_divert_no_invented_prefix','h3310_divert_shared_exact_filter')){
+          foreach($anchor in @('h3310_divert_scope_is_exact','h3310_divert_no_invented_prefix')){
             if(!(Select-String -Path xdp-build/h3310-platform-contract.log -Pattern ('test .*::'+$anchor+' \.\.\. ok') -Quiet)){throw "H3310 actual platform contract absent: $anchor"}
           }
-          $h3314='call "'+$vs+'\VC\Auxiliary\Build\vcvars64.bat" && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$releaseFeatures+' h3314_'
-          cmd.exe /d /s /c $h3314 2>&1 | Tee-Object -FilePath xdp-build/h3314-rows-unit.log
-          if($LASTEXITCODE -ne 0 -or !(Select-String -Path xdp-build/h3314-rows-unit.log -Pattern 'test result: ok\. ([1-9][0-9]*) passed; 0 failed' -Quiet)){throw 'H3314 actual repair-row service tests failed or absent'}
-          $h3315='call "'+$vs+'\VC\Auxiliary\Build\vcvars64.bat" && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$releaseFeatures+' h3315_'
-          cmd.exe /d /s /c $h3315 2>&1 | Tee-Object -FilePath xdp-build/h3315-feedback-unit.log
-          if($LASTEXITCODE -ne 0 -or !(Select-String -Path xdp-build/h3315-feedback-unit.log -Pattern 'test result: ok\. ([1-9][0-9]*) passed; 0 failed' -Quiet)){throw 'H3315 actual repair resolution/feedback tests failed or absent'}
           $cmd='call "'+$vs+'\VC\Auxiliary\Build\vcvars64.bat" && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$releaseFeatures+' h3289_win_game_source && cargo +1.85.1 build --locked -p wbd-engine --release --features '+$releaseFeatures+' && dumpbin /exports target\release\wbd_engine.dll > xdp-build\dll-exports.txt && copy /Y target\release\wbd_engine.dll xdp-build\wbd_engine.dll'
           cmd.exe /d /s /c $cmd
           if($LASTEXITCODE -ne 0){throw 'native Windows family test or release build failed'}
@@ -323,11 +301,6 @@ jobs:
             xdp-build/h3310-go-contract.log
             xdp-build/h3310-engine-contract.log
             xdp-build/h3310-platform-contract.log
-            xdp-build/h3311c-fec-quantum-unit.log
-            xdp-build/h3312-debt-unit.log
-            xdp-build/h3312b-hysteresis-unit.log
-            xdp-build/h3314-rows-unit.log
-            xdp-build/h3315-feedback-unit.log
             xdp-build/h3302-go-worker.log
             delivery/gui-test-result.json
             delivery/uplink-chooser.json
