@@ -1,7 +1,7 @@
 // H3310: scoped WinDivert 2.2 NETWORK L3 carrier. No link-layer shim.
 // The API ABI below is the public WinDivert 2.2 ABI (windivert.h, v2.2.2).
 // Dynamic loading avoids an import-library/SDK dependency. Distribution
-// supplies the pinned, signed DLL and driver beside the application.
+// supplies the pinned official DLL and signed kernel driver beside the application.
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <winsock2.h>
@@ -325,14 +325,28 @@ struct Tx {
         if(scope->fatal||!p||!n||!valid_tx(*scope,p,n))return 0;
         auto a=address();return submit(p,n,&a,1);
     }
+    bool prepare(const size_t* lengths,size_t count,uint8_t** frames){
+        if(scope->fatal||!lengths||count>TxMax||!frames)return false;
+        size_t used=0;
+        for(size_t i=0;i<count;++i){
+            size_t len=lengths[i];
+            if(!len||len>Chunk||len>packed.size()-used)return false;
+            frames[i]=packed.data()+used;used+=len;
+        }
+        return true;
+    }
+    template<bool Direct>
     int staged(const size_t* lengths,size_t count){
         if(scope->fatal||!lengths||count>TxMax)return 0;
         if(!count)return 1;
         size_t used=0;
         for(size_t i=0;i<count;++i){
-            size_t len=lengths[i];const auto* p=slots[i].data();
-            if(!len||len>Chunk||!valid_tx(*scope,p,len))return 0;
-            memcpy(packed.data()+used,p,len);used+=len;addresses[i]=address();
+            size_t len=lengths[i];
+            if(!len||len>Chunk||len>packed.size()-used)return 0;
+            const uint8_t* p=Direct?packed.data()+used:slots[i].data();
+            if(!valid_tx(*scope,p,len))return 0;
+            if constexpr(!Direct)memcpy(packed.data()+used,p,len);
+            used+=len;addresses[i]=address();
         }
         return submit(packed.data(),used,addresses.data(),count);
     }
@@ -397,7 +411,16 @@ extern "C" int wbd_divert_tx_reserve(void* raw,size_t count,uint8_t** frames){
     for(size_t i=0;i<count;++i)frames[i]=t->slots[i].data();return 1;
 }
 extern "C" int wbd_divert_tx_submit(void* raw,const size_t* lengths,size_t count){
-    auto* t=static_cast<Tx*>(raw);return t?t->staged(lengths,count):0;
+    auto* t=static_cast<Tx*>(raw);return t?t->staged<false>(lengths,count):0;
+}
+extern "C" int wbd_divert_tx_prepare(void* raw,const size_t* lengths,size_t count,uint8_t** frames){
+    auto* t=static_cast<Tx*>(raw);return t&&t->prepare(lengths,count,frames);
+}
+extern "C" int wbd_divert_tx_submit_packed(void* raw,const size_t* lengths,size_t count){
+    auto* t=static_cast<Tx*>(raw);return t?t->staged<true>(lengths,count):0;
+}
+extern "C" int wbd_divert_tx_send_one(void* raw,const uint8_t* bytes,size_t len){
+    auto* t=static_cast<Tx*>(raw);return t?t->cold_write(bytes,len):0;
 }
 extern "C" int wbd_divert_tx_failed(void* raw){
     auto* t=static_cast<Tx*>(raw);return !t||t->scope->fatal;

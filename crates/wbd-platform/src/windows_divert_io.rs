@@ -24,6 +24,9 @@ extern "C"{
     fn wbd_divert_tx_credit(raw:*mut c_void,wanted:usize)->i32;
     fn wbd_divert_tx_reserve(raw:*mut c_void,count:usize,frames:*mut *mut u8)->i32;
     fn wbd_divert_tx_submit(raw:*mut c_void,lengths:*const usize,count:usize)->i32;
+    fn wbd_divert_tx_prepare(raw:*mut c_void,lengths:*const usize,count:usize,frames:*mut *mut u8)->i32;
+    fn wbd_divert_tx_submit_packed(raw:*mut c_void,lengths:*const usize,count:usize)->i32;
+    fn wbd_divert_tx_send_one(raw:*mut c_void,bytes:*const u8,len:usize)->i32;
     fn wbd_divert_tx_failed(raw:*mut c_void)->i32;
     fn wbd_divert_tx_cold_write(raw:*mut c_void,bytes:*const u8,len:usize)->i32;
     fn wbd_divert_rx_close(raw:*mut c_void);
@@ -171,28 +174,59 @@ impl DivertTx{
         if unsafe{wbd_divert_tx_reserve(self.owner.as_ptr(),count,frames.as_mut_ptr())}==0{
             self.failed=true;return Err(TxError::IoFailed)
         }
-        Ok(DivertBatch{tx:self,frames,count})
+        Ok(DivertBatch{tx:self,frames,count,prepared:None,touched:false})
     }
     pub fn send_batch(&mut self,packets:&[&[u8]])->DivertSendOutcome{
-        if packets.iter().any(|p|p.is_empty()||p.len()>CHUNK){return DivertSendOutcome::NotAttempted}
-        let Ok(mut batch)=self.reserve(packets.len()) else{return DivertSendOutcome::NotAttempted};
-        let mut lengths=[0usize;TX_BATCH];
-        for (i,p) in packets.iter().enumerate(){
-            batch.frame(i)[..p.len()].copy_from_slice(p);lengths[i]=p.len();
+        if packets.len()>TX_BATCH||packets.iter().any(|p|p.is_empty()||p.len()>CHUNK){return DivertSendOutcome::NotAttempted}
+        if self.failed{return DivertSendOutcome::NotAttempted}
+        if packets.len()==1{
+            let packet=packets[0];
+            let result=send_outcome(unsafe{wbd_divert_tx_send_one(self.owner.as_ptr(),packet.as_ptr(),packet.len())},1);
+            if matches!(result,DivertSendOutcome::UncertainAll(_)){self.failed=true;}
+            return result
         }
-        batch.submit(&lengths[..packets.len()])
+        let mut lengths=[0usize;TX_BATCH];
+        for (i,p) in packets.iter().enumerate(){lengths[i]=p.len();}
+        let lengths=&lengths[..packets.len()];
+        let Ok(mut batch)=self.reserve(packets.len()) else{return DivertSendOutcome::NotAttempted};
+        if batch.prepare_lengths(lengths).is_err(){return DivertSendOutcome::NotAttempted}
+        for (i,p) in packets.iter().enumerate(){batch.frame(i).copy_from_slice(p);}
+        batch.submit(lengths)
     }
 }
-/// Unpublished staging seats. Submit packs only those real lengths and calls
-/// SendEx once. Dropping a loan has no kernel side effect.
-pub struct DivertBatch<'a>{tx:&'a mut DivertTx,frames:[*mut u8;TX_BATCH],count:usize}
+/// Unpublished staging seats. The optional exact-length preparation writes
+/// directly into the SendEx packed buffer; ordinary callers retain fixed
+/// slots. Dropping either loan has no kernel side effect.
+pub struct DivertBatch<'a>{tx:&'a mut DivertTx,frames:[*mut u8;TX_BATCH],count:usize,prepared:Option<[usize;TX_BATCH]>,touched:bool}
 impl DivertBatch<'_>{
+    /// Must be called before first mutable frame access. Each frame then has
+    /// precisely its declared capacity and submit must use the same lengths.
+    pub fn prepare_lengths(&mut self,lengths:&[usize])->Result<(),TxError>{
+        if self.touched||self.prepared.is_some()||lengths.len()>self.count||
+            lengths.iter().any(|&n|n==0||n>CHUNK){return Err(TxError::IoFailed)}
+        let mut sizes=[0usize;TX_BATCH];
+        sizes[..lengths.len()].copy_from_slice(lengths);
+        if unsafe{wbd_divert_tx_prepare(self.tx.owner.as_ptr(),lengths.as_ptr(),lengths.len(),self.frames.as_mut_ptr())}==0{
+            return Err(TxError::IoFailed)
+        }
+        self.count=lengths.len();self.prepared=Some(sizes);Ok(())
+    }
     #[inline] pub fn frame(&mut self,i:usize)->&mut[u8]{
-        unsafe{slice::from_raw_parts_mut(self.frames[..self.count][i],CHUNK)}
+        self.touched=true;
+        let slot=self.frames[..self.count][i];
+        let size=self.prepared.as_ref().map_or(CHUNK,|sizes|sizes[i]);
+        unsafe{slice::from_raw_parts_mut(slot,size)}
     }
     pub fn submit(self,lengths:&[usize])->DivertSendOutcome{
         if lengths.len()>self.count||lengths.iter().any(|&n|n==0||n>CHUNK){return DivertSendOutcome::NotAttempted}
-        let outcome=send_outcome(unsafe{wbd_divert_tx_submit(self.tx.owner.as_ptr(),lengths.as_ptr(),lengths.len())},lengths.len());
+        let rc=match self.prepared.as_ref(){
+            Some(sizes)=>{
+                if lengths!=&sizes[..self.count]{return DivertSendOutcome::NotAttempted}
+                unsafe{wbd_divert_tx_submit_packed(self.tx.owner.as_ptr(),lengths.as_ptr(),lengths.len())}
+            },
+            None=>unsafe{wbd_divert_tx_submit(self.tx.owner.as_ptr(),lengths.as_ptr(),lengths.len())},
+        };
+        let outcome=send_outcome(rc,lengths.len());
         if matches!(outcome,DivertSendOutcome::UncertainAll(_)){self.tx.failed=true;}
         outcome
     }
