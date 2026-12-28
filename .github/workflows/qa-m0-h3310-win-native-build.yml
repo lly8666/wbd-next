@@ -7,7 +7,7 @@ permissions:
   contents: read
   actions: read
 env:
-  PRODUCT_SOURCE: 2ff5f8b99d3bb1ff68d29b45b60388b4eba65b72
+  PRODUCT_SOURCE: eb8d73c1b6d9376cfc07626df3b890752d31d68b
 jobs:
   windows-x64:
     if: contains(github.event.head_commit.message, '[h3310-win-native-build]')
@@ -123,6 +123,12 @@ jobs:
           if($LASTEXITCODE -ne 0){throw 'H3311 owned Game receive contract tests failed'}
           foreach($anchor in @('h3311_game_owned_middle_preserves_fifo_and_non_tcp_frame','h3311_game_owned_middle_full_mailbox_does_not_commit_pair')){
             if(!(Select-String -Path xdp-build/h3311-owned-middle-unit.log -Pattern ('test .*::'+$anchor+' \.\.\. ok') -Quiet)){throw "H3311 actual Game ownership contract absent: $anchor"}
+          }
+          $h3311c='call "'+$vs+'\VC\Auxiliary\Build\vcvars64.bat" && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$releaseFeatures+' h3311c_'
+          cmd.exe /d /s /c $h3311c 2>&1 | Tee-Object -FilePath xdp-build/h3311c-fec-quantum-unit.log
+          if($LASTEXITCODE -ne 0){throw 'H3311C ready Game repair contract tests failed'}
+          foreach($anchor in @('h3311c_due_quantum_limit_divert_fec_only','h3311c_extra_game_due_requires_actual_fec_and_settled_stage')){
+            if(!(Select-String -Path xdp-build/h3311c-fec-quantum-unit.log -Pattern ('test .*::'+$anchor+' \.\.\. ok') -Quiet)){throw "H3311C actual ready repair contract absent: $anchor"}
           }
           $h3310platform='call "'+$vs+'\VC\Auxiliary\Build\vcvars64.bat" && cargo +1.85.1 test --locked -p wbd-platform --lib --features winxdp_native_trial h3310_divert_'
           cmd.exe /d /s /c $h3310platform 2>&1 | Tee-Object -FilePath xdp-build/h3310-platform-contract.log
@@ -308,6 +314,7 @@ jobs:
             xdp-build/h3310-engine-contract.log
             xdp-build/h3310-platform-contract.log
             xdp-build/h3311-owned-middle-unit.log
+            xdp-build/h3311c-fec-quantum-unit.log
             xdp-build/h3302-go-worker.log
             delivery/gui-test-result.json
             delivery/uplink-chooser.json
