@@ -79,13 +79,13 @@ struct Scope {
     UINT32 index{}; int family{};
     std::array<uint8_t,16> local{},peer{};
     UINT16 peerPort{};
-    std::array<std::atomic<UINT16>,PortMax> ports{};
+    std::array<UINT16,PortMax> ports{};
+    size_t portCount{}; // immutable after cold open; shared by RX and TX
     std::atomic<bool> fatal{false};
     uint64_t rxReceived{},rxBytes{},rxBatches{}; // RX owner only
-    Scope(){for(auto& p:ports)p.store(0,std::memory_order_relaxed);}
     bool has(UINT16 p) const {
         if(!p)return false;
-        for(auto &v:ports)if(v.load(std::memory_order_acquire)==p)return true;
+        for(size_t i=0;i<portCount;++i)if(ports[i]==p)return true;
         return false;
     }
     bool route_matches() const {
@@ -136,24 +136,8 @@ static bool valid_tx(const Scope& s,const uint8_t* p,size_t len){
     UINT16 sport=UINT16((UINT16(p[off])<<8)|p[off+1]),dport=UINT16((UINT16(p[off+2])<<8)|p[off+3]);
     return s.has(sport)&&dport==s.peerPort;
 }
-static std::string addr_text(const std::array<uint8_t,16>& a,int family){
-    // Expanded numeric IPv6 spelling avoids any scope-id/string ambiguity.
-    char buf[64]{};
-    if(family==4)snprintf(buf,sizeof(buf),"%u.%u.%u.%u",a[0],a[1],a[2],a[3]);
-    else snprintf(buf,sizeof(buf),"%x:%x:%x:%x:%x:%x:%x:%x",
-        (a[0]<<8)|a[1],(a[2]<<8)|a[3],(a[4]<<8)|a[5],(a[6]<<8)|a[7],
-        (a[8]<<8)|a[9],(a[10]<<8)|a[11],(a[12]<<8)|a[13],(a[14]<<8)|a[15]);
-    return buf;
-}
-static std::string exact_filter(const Scope& s,UINT16 p){
-    const char* ip=s.family==4?"ip":"ipv6";
-    return std::string("inbound and !loopback and ifIdx == ")+std::to_string(s.index)+
-        " and "+ip+" and tcp and "+ip+".SrcAddr == "+addr_text(s.peer,s.family)+
-        " and "+ip+".DstAddr == "+addr_text(s.local,s.family)+
-        " and tcp.SrcPort == "+std::to_string(s.peerPort)+" and tcp.DstPort == "+std::to_string(p);
-}
 struct Frame { const uint8_t* data; size_t len; };
-struct RxLane {
+struct Rx {
     std::shared_ptr<Scope> scope;
     HANDLE h{INVALID_HANDLE_VALUE}, event{};
     OVERLAPPED ov{};
@@ -164,9 +148,10 @@ struct RxLane {
     std::array<Frame,RxMax> frames{};
     size_t first{}, count{};
     bool pending{}, complete{};
-    UINT16 port{};
-    explicit RxLane(std::shared_ptr<Scope> s):scope(std::move(s)){}
-    ~RxLane(){
+    size_t borrowed{};
+    uint64_t borrowedTotal{},releasedTotal{},waits{};
+    explicit Rx(std::shared_ptr<Scope> s):scope(std::move(s)){}
+    ~Rx(){
         if(h!=INVALID_HANDLE_VALUE){
             if(pending){
                 // The buffer and OVERLAPPED must remain alive through cancel.
@@ -177,12 +162,11 @@ struct RxLane {
         }
         if(event)CloseHandle(event);
     }
-    bool open(UINT16 p){
-        port=p;event=CreateEventW(nullptr,TRUE,FALSE,nullptr);
+    bool open(const char* filter){
+        event=CreateEventW(nullptr,TRUE,FALSE,nullptr);
         if(!event)return false;
-        auto filter=exact_filter(*scope,p);
-        h=scope->api.open(filter.c_str(),0,0,RecvOnly);
-        if(h==INVALID_HANDLE_VALUE){fprintf(stderr,"WBD_DIVERT_RX_OPEN_FAILED port=%u error=%lu\n",unsigned(p),(unsigned long)GetLastError());return false;}
+        h=scope->api.open(filter,0,0,RecvOnly);
+        if(h==INVALID_HANDLE_VALUE){fprintf(stderr,"WBD_DIVERT_RX_OPEN_FAILED ports=%zu error=%lu\n",scope->portCount,(unsigned long)GetLastError());return false;}
         UINT64 major=0,minor=0;
         // WinDivert param VERSION_MAJOR=3, VERSION_MINOR=4.
         if(!scope->api.get(h,3,&major)||!scope->api.get(h,4,&minor)||major!=2||minor!=2)return false;
@@ -228,64 +212,30 @@ struct RxLane {
         if(off!=received){scope->fail("recv-batch-tail",ERROR_INVALID_DATA);return false;}
         count=n;++scope->rxBatches;scope->rxReceived+=n;scope->rxBytes+=received;return true;
     }
-};
-struct Rx {
-    std::shared_ptr<Scope> scope;
-    std::array<std::unique_ptr<RxLane>,PortMax> lanes{};
-    size_t next{}, borrowed{}, loanLane{};
-    uint64_t borrowedTotal{},releasedTotal{},waits{};
-    explicit Rx(std::shared_ptr<Scope> s):scope(std::move(s)){}
-    bool add(UINT16 p){
-        if(!p||borrowed||scope->has(p))return false;
-        for(size_t i=0;i<lanes.size();++i)if(!lanes[i]){
-            auto lane=std::make_unique<RxLane>(scope);
-            if(!lane->open(p))return false;
-            lanes[i]=std::move(lane);scope->ports[i].store(p,std::memory_order_release);return true;
-        }
-        return false;
-    }
-    bool remove(UINT16 p){
-        if(!p||borrowed)return false;
-        size_t active=0;for(auto& lane:lanes)if(lane)++active;
-        if(active<=1)return false;
-        for(size_t i=0;i<lanes.size();++i)if(lanes[i]&&lanes[i]->port==p){
-            scope->ports[i].store(0,std::memory_order_release);lanes[i].reset();return true;
-        }
-        return false;
-    }
     int borrow(Frame* out,size_t max){
         if(scope->fatal||borrowed||!out||!max||max>RxMax)return -1;
-        for(size_t j=0;j<lanes.size();++j){
-            size_t i=(next+j)%lanes.size();auto& l=lanes[i];if(!l)continue;
-            if(!l->collect())return -1;
-            if(l->first==l->count){
-                if(!l->arm()||!l->collect())return -1;
-                if(l->first==l->count)continue;
-            }
-            borrowed=std::min(max,l->count-l->first);loanLane=i;
-            memcpy(out,l->frames.data()+l->first,borrowed*sizeof(Frame));
-            borrowedTotal+=borrowed;next=(i+1)%lanes.size();return int(borrowed);
-        }
-        return 0;
+        if(!collect())return -1;
+        // Open and final release already arm the sole pending request.
+        // When no batch is ready, the existing event is the wait source.
+        if(first==count)return 0;
+        borrowed=std::min(max,count-first);
+        memcpy(out,frames.data()+first,borrowed*sizeof(Frame));
+        borrowedTotal+=borrowed;return int(borrowed);
     }
     bool release(){
         if(!borrowed)return false;
-        auto& l=lanes[loanLane];l->first+=borrowed;releasedTotal+=borrowed;borrowed=0;
-        if(l->first==l->count){
-            l->first=l->count=0;
-            return l->arm();
+        first+=borrowed;releasedTotal+=borrowed;borrowed=0;
+        if(first==count){
+            first=count=0;
+            return arm();
         }
         return true;
     }
     int events(uintptr_t* out,size_t capacity){
-        if(scope->fatal||borrowed||!out)return -1;
-        size_t n=0;
-        for(auto& l:lanes)if(l){
-            if(n>=capacity||!l->arm())return -1;
-            // Completed batch still has this manual event signaled.
-            out[n++]=reinterpret_cast<uintptr_t>(l->event);
-        }
-        return int(n);
+        if(scope->fatal||borrowed||!out||!capacity||!arm())return -1;
+        // A ready batch leaves the manual event signaled until release.
+        out[0]=reinterpret_cast<uintptr_t>(event);
+        return 1;
     }
 };
 struct Tx {
@@ -353,28 +303,30 @@ struct Tx {
 };
 }
 extern "C" int wbd_divert_open(uint32_t index,int family,const uint8_t* local,const uint8_t* peer,
-    uint16_t peer_port,const uint16_t* ports,size_t count,void** handles){
-    if(!index||(family!=4&&family!=6)||!local||!peer||!peer_port||!ports||!count||count>PortMax||!handles)return 0;
+    uint16_t peer_port,const uint16_t* ports,size_t count,const char* filter,void** handles){
+    if(!index||(family!=4&&family!=6)||!local||!peer||!peer_port||!ports||!count||count>PortMax||!filter||!handles)return 0;
     handles[0]=handles[1]=nullptr;
     try{
         auto s=std::make_shared<Scope>();s->index=index;s->family=family;s->peerPort=peer_port;
         size_t alen=family==4?4:16;
         memcpy(s->local.data(),local,alen);memcpy(s->peer.data(),peer,alen);
+        for(size_t i=0;i<count;++i){
+            if(!ports[i]||s->has(ports[i]))return 0;
+            s->ports[s->portCount++]=ports[i];
+        }
         if(!s->route_matches()){
             fprintf(stderr,"WBD_DIVERT_OPEN_ROUTE_MISMATCH ifindex=%u family=%d\n",index,family);return 0;
         }
         if(!s->api.load()){fprintf(stderr,"WBD_DIVERT_DLL_OPEN_ERROR error=%lu\n",(unsigned long)GetLastError());return 0;}
         auto rx=std::make_unique<Rx>(s);auto tx=std::make_unique<Tx>(s);
-        if(!tx->open())return 0;
-        for(size_t i=0;i<count;++i)if(!rx->add(ports[i]))return 0;
+        if(!tx->open()||!rx->open(filter))return 0;
         handles[0]=rx.release();handles[1]=tx.release();
-        fprintf(stderr,"WBD_DIVERT_OPEN ifindex=%u family=%d lanes=%zu\n",index,family,count);return 1;
+        fprintf(stderr,"WBD_DIVERT_OPEN ifindex=%u family=%d lanes=%zu rx_handles=1\n",index,family,count);return 1;
     }catch(...){return 0;}
 }
-extern "C" int wbd_divert_rx_change_port(void* raw,uint16_t port,int add){
-    auto* r=static_cast<Rx*>(raw);if(!r||r->scope->fatal)return 0;
-    try{return add?r->add(port):r->remove(port);}catch(...){return 0;}
-}
+// The shared filter has immutable port membership. Existing callers must
+// retire and reopen the whole generation (no in-place MBB on this carrier).
+extern "C" int wbd_divert_rx_change_port(void*,uint16_t,int){return 0;}
 extern "C" int wbd_divert_rx_borrow(void* raw,Frame* out,size_t max){
     auto* r=static_cast<Rx*>(raw);return r?r->borrow(out,max):-1;
 }
@@ -388,12 +340,11 @@ extern "C" int wbd_divert_rx_cold_read(void* raw,uint8_t* dst,size_t cap){
     auto* r=static_cast<Rx*>(raw);if(!r||!dst)return -1;
     Frame f{};int n=r->borrow(&f,1);
     if(n==0){
-        std::array<uintptr_t,PortMax> ids{};std::array<HANDLE,PortMax> h{};
-        int c=r->events(ids.data(),ids.size());if(c<=0)return -1;
-        for(int i=0;i<c;++i)h[i]=reinterpret_cast<HANDLE>(ids[i]);
-        ++r->waits;DWORD result=WaitForMultipleObjects(DWORD(c),h.data(),FALSE,50);
+        uintptr_t id{};
+        if(r->events(&id,1)!=1)return -1;
+        ++r->waits;DWORD result=WaitForSingleObject(reinterpret_cast<HANDLE>(id),50);
         if(result==WAIT_TIMEOUT)return 0;
-        if(result>=WAIT_OBJECT_0+DWORD(c))return -1;
+        if(result!=WAIT_OBJECT_0)return -1;
         n=r->borrow(&f,1);
     }
     if(n<=0)return n;

@@ -1,7 +1,7 @@
 //! H3310 Native WinDivert L3 carrier. A cold Go handshake lends two separate
 //! native owners to the original RX/TX workers. The cold endpoint must keep
 //! both alive until Stop/join. No WinDivert calls from Go during that loan.
-use std::{ffi::c_void,net::IpAddr,ptr::NonNull,slice};
+use std::{ffi::{c_char,c_void,CString},net::IpAddr,ptr::NonNull,slice};
 use crate::TxError;
 use crate::windows_native_io::{wait_ready,WaitResult};
 
@@ -15,7 +15,7 @@ const MAX_PORTS:usize=16;
 struct Frame{data:*const u8,len:usize}
 extern "C"{
     fn wbd_divert_open(index:u32,family:i32,local:*const u8,peer:*const u8,peer_port:u16,
-        ports:*const u16,count:usize,handles:*mut *mut c_void)->i32;
+        ports:*const u16,count:usize,filter:*const c_char,handles:*mut *mut c_void)->i32;
     fn wbd_divert_rx_change_port(raw:*mut c_void,port:u16,add:i32)->i32;
     fn wbd_divert_rx_borrow(raw:*mut c_void,out:*mut Frame,max:usize)->i32;
     fn wbd_divert_rx_release(raw:*mut c_void)->i32;
@@ -51,16 +51,38 @@ fn scope_bytes(index:u32,local:IpAddr,peer:IpAddr,peer_port:u16,ports:&[u16])
     };
     Ok((family,a,b))
 }
+// Keep the original expanded IPv6 spelling as well as the same single-lane
+// filter. For Game, OR only the immutable destination-port membership;
+// the peer, source port, family, inbound and interface clauses still apply
+// to every lane. Built only in cold open and directly unit tested.
+fn filter_addr(ip:IpAddr)->String{
+    match ip{
+        IpAddr::V4(v)=>v.to_string(),
+        IpAddr::V6(v)=>{let [a,b,c,d,e,f,g,h]=v.segments();format!("{a:x}:{b:x}:{c:x}:{d:x}:{e:x}:{f:x}:{g:x}:{h:x}")},
+    }
+}
+fn exact_filter(index:u32,local:IpAddr,peer:IpAddr,peer_port:u16,ports:&[u16])->String{
+    let ip=if local.is_ipv4(){"ip"}else{"ipv6"};
+    let mut filter=format!("inbound and !loopback and ifIdx == {index} and {ip} and tcp and {ip}.SrcAddr == {} and {ip}.DstAddr == {} and tcp.SrcPort == {peer_port} and ",filter_addr(peer),filter_addr(local));
+    if ports.len()>1{filter.push('(');}
+    for (i,port) in ports.iter().enumerate(){
+        if i!=0{filter.push_str(" or ");}
+        filter.push_str(&format!("tcp.DstPort == {port}"));
+    }
+    if ports.len()>1{filter.push(')');}
+    filter
+}
 pub fn cold_open(index:u32,local:IpAddr,peer:IpAddr,peer_port:u16,ports:&[u16])->Result<(usize,usize),TxError>{
     let (family,a,b)=scope_bytes(index,local,peer,peer_port,ports)?;
+    let filter=CString::new(exact_filter(index,local,peer,peer_port,ports)).map_err(|_|TxError::IoFailed)?;
     let mut handles=[std::ptr::null_mut();2];
-    if unsafe{wbd_divert_open(index,family,a.as_ptr(),b.as_ptr(),peer_port,ports.as_ptr(),ports.len(),handles.as_mut_ptr())}==0{
+    if unsafe{wbd_divert_open(index,family,a.as_ptr(),b.as_ptr(),peer_port,ports.as_ptr(),ports.len(),filter.as_ptr(),handles.as_mut_ptr())}==0{
         return Err(TxError::IoFailed)
     }
     Ok((handles[0] as usize,handles[1] as usize))
 }
-/// Exact lane change, only while RX/TX ownership/borrow/wait set is quiesced.
-/// Never use concurrently with a worker or an outstanding RX batch.
+/// Unsupported for immutable shared WinDivert port membership. Keep the
+/// cold ABI, but callers must retire and reopen the whole generation.
 pub unsafe fn cold_change_port(raw:usize,port:u16,add:bool)->Result<(),TxError>{
     if unsafe{wbd_divert_rx_change_port(raw as *mut c_void,port,add as i32)}==0{Err(TxError::IoFailed)}else{Ok(())}
 }
@@ -106,11 +128,9 @@ impl DivertRx{
         let mut count=unsafe{wbd_divert_rx_borrow(self.owner.as_ptr(),frames.as_mut_ptr(),RX_BATCH)};
         if count<0{self.failed=true;return Err(TxError::IoFailed)}
         if count==0{
-            let mut handles=[0usize;crate::windows_native_io::MAX_WAIT_HANDLES];
-            handles[0]=stop;
-            let n=self.arm_events(&mut handles[1..MAX_PORTS+1])?;
-            handles[n+1]=early;
-            match wait_ready(&handles[..n+2],wait_ms){
+            let mut handles=[stop,0,early];
+            if self.arm_events(&mut handles[1..2])?!=1{return Err(TxError::IoFailed)}
+            match wait_ready(&handles,wait_ms){
                 Ok(WaitResult::Ready(0))=>return Ok(DivertRxTurn::Stop),
                 Ok(WaitResult::Timeout)=>return Ok(DivertRxTurn::Idle),
                 Ok(WaitResult::Ready(_))=>{},
@@ -124,7 +144,7 @@ impl DivertRx{
     }
 }
 pub enum DivertRxTurn<'a>{Ready(DivertRxBatch<'a>),Stop,Idle}
-/// Native packed receive bytes stay in the completed per-lane buffer until
+/// Native packed receive bytes stay in the completed shared buffer until
 /// this exclusive loan drops. Frames are raw IPv4/IPv6 slices, never Ethernet.
 pub struct DivertRxBatch<'a>{owner:&'a mut DivertRx,frames:[Frame;RX_BATCH],count:usize}
 impl DivertRxBatch<'_>{
@@ -244,6 +264,20 @@ mod tests{
         assert!(scope_bytes(7,a,b,443,&[0]).is_err());
         assert!(scope_bytes(7,a,b,0,&[1]).is_err());
         assert!(scope_bytes(0,a,b,443,&[1]).is_err());
+    }
+    #[test] fn h3310_divert_shared_exact_filter(){
+        let a:IpAddr="192.0.2.1".parse().unwrap();
+        let b:IpAddr="198.51.100.2".parse().unwrap();
+        let base="inbound and !loopback and ifIdx == 7 and ip and tcp and ip.SrcAddr == 198.51.100.2 and ip.DstAddr == 192.0.2.1 and tcp.SrcPort == 443 and ";
+        assert_eq!(exact_filter(7,a,b,443,&[41523]),format!("{base}tcp.DstPort == 41523"));
+        assert_eq!(exact_filter(7,a,b,443,&[41523,41524]),format!("{base}(tcp.DstPort == 41523 or tcp.DstPort == 41524)"));
+        assert_eq!(exact_filter(7,a,b,443,&[41523,41524,41525,41526]),format!("{base}(tcp.DstPort == 41523 or tcp.DstPort == 41524 or tcp.DstPort == 41525 or tcp.DstPort == 41526)"));
+        let a:IpAddr="2001:db8::1".parse().unwrap();
+        let b:IpAddr="2001:db8:1::2".parse().unwrap();
+        assert_eq!(exact_filter(11,a,b,8443,&[50500]),
+            "inbound and !loopback and ifIdx == 11 and ipv6 and tcp and ipv6.SrcAddr == 2001:db8:1:0:0:0:0:2 and ipv6.DstAddr == 2001:db8:0:0:0:0:0:1 and tcp.SrcPort == 8443 and tcp.DstPort == 50500");
+        assert_eq!(exact_filter(11,a,b,8443,&[50500,50501]),
+            "inbound and !loopback and ifIdx == 11 and ipv6 and tcp and ipv6.SrcAddr == 2001:db8:1:0:0:0:0:2 and ipv6.DstAddr == 2001:db8:0:0:0:0:0:1 and tcp.SrcPort == 8443 and (tcp.DstPort == 50500 or tcp.DstPort == 50501)");
     }
     #[test] fn h3310_divert_no_invented_prefix(){
         assert_eq!(send_outcome(1,16),DivertSendOutcome::CopiedAll(16));
