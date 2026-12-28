@@ -102,11 +102,21 @@ pub(super) fn native_game_enable_row_repair(group:&mut WinGameGroup,enabled:bool
         full_rows:group.adapter.game_fec_repair_rows().full,..Default::default()});
 }
 #[cfg(feature="fec2_product_record")]
-pub(super) fn native_game_sample_row_repair(group:&mut WinGameGroup)->(Option<usize>,usize){
+pub(super) fn native_game_sample_row_repair(group:&mut WinGameGroup,now:u64,remaining:Option<usize>)->(Option<usize>,Option<usize>,usize){
     let r=group.adapter.game_fec_repair_rows();
-    let Some(state)=group.h3314_rows.as_mut()else{return (None,0)};
+    let Some(state)=group.h3314_rows.as_mut()else{return (None,None,0)};
     state.turns+=1;state.peak(r);
-    (state.relay_limit(H3314RepairRows::live(r)),state.pre_budget(r))
+    let live=H3314RepairRows::live(r);
+    let row_limit=state.relay_limit(live);let pre=state.pre_budget(r);
+    let feedback_limit=if let Some(f)=group.h3315_feedback.as_mut().filter(|f|f.enabled){
+        f.settle(remaining);
+        if f.due(now){
+            let (planned,copied,source)=group.adapter.game_repair_feedback_counters();
+            f.observe(now,planned,copied,source,live,r.full);
+        }
+        f.limit(now)
+    }else{None};
+    (row_limit,feedback_limit,pre)
 }
 #[cfg(feature="fec2_product_record")]
 pub(super) fn native_game_row_grant(group:&mut WinGameGroup,limit:Option<usize>,actual:Option<usize>){
@@ -115,6 +125,7 @@ pub(super) fn native_game_row_grant(group:&mut WinGameGroup,limit:Option<usize>,
         s.relay_zero_turns+=u64::from(limit.is_some()&&actual==Some(0));
         s.relay_granted_bytes+=actual.unwrap_or(0) as u64;
     }
+    if let Some(f)=group.h3315_feedback.as_mut().filter(|f|f.enabled){f.grant(actual);}
 }
 #[cfg(feature="fec2_product_record")]
 pub(super) fn native_game_row_relay_limit(group:&WinGameGroup)->Option<usize>{
@@ -133,6 +144,124 @@ pub(super) fn native_game_row_post_budget(group:&mut WinGameGroup,pre:usize)->us
     let r=group.adapter.game_fec_repair_rows();
     let Some(s)=group.h3314_rows.as_mut()else{return 1};
     s.peak(r);s.post_budget(r,pre)
+}
+#[cfg(feature="fec2_product_record")]
+const H3315_SAMPLE_NS:u64=1_000_000_000;
+#[cfg(feature="fec2_product_record")]
+#[derive(Clone,Copy)]
+struct H3315Sample{at:u64,planned:u64,copied:u64,source:u64,live:u64,used:u64}
+#[cfg(feature="fec2_product_record")]
+#[derive(Default)]
+struct H3315Feedback{
+    enabled:bool,last:Option<H3315Sample>,rate:Option<u64>,balance:i128,last_refill:u64,outstanding:usize,
+    windows:u64,active_windows:u64,bad_windows:u64,healthy_windows:u64,idle_windows:u64,invalid_windows:u64,
+    resolved_rows:u64,copied_rows:u64,missing_rows:u64,activates:u64,reduces:u64,increases:u64,releases:u64,
+    cap_min_bps:u64,cap_max_bps:u64,granted_bytes:u64,used_bytes:u64,healthy_run:u8,idle_run:u8,
+}
+#[cfg(feature="fec2_product_record")]
+impl H3315Feedback{
+    fn due(&self,now:u64)->bool{self.last.is_none_or(|s|now.saturating_sub(s.at)>=H3315_SAMPLE_NS)}
+    fn burst(rate:u64)->i128{(i128::from(rate)*4_000_000).max(1300*1_000_000_000)}
+    fn refill(&mut self,now:u64){
+        if let Some(rate)=self.rate{
+            let dt=now.saturating_sub(self.last_refill);
+            self.balance=self.balance.saturating_add(i128::from(dt)*i128::from(rate)).min(Self::burst(rate));
+            self.last_refill=self.last_refill.max(now);
+        }
+    }
+    fn set_rate(&mut self,rate:u64,now:u64){
+        self.refill(now);
+        let rate=rate.max(1300);
+        if self.rate.is_none(){self.balance=Self::burst(rate);self.last_refill=now;}
+        else{self.balance=self.balance.min(Self::burst(rate));}
+        self.rate=Some(rate);
+        self.cap_min_bps=if self.cap_min_bps==0{rate}else{self.cap_min_bps.min(rate)};
+        self.cap_max_bps=self.cap_max_bps.max(rate);
+    }
+    fn release(&mut self){
+        if self.rate.take().is_some(){self.releases+=1;}
+        self.balance=0;self.outstanding=0;self.healthy_run=0;self.idle_run=0;
+    }
+    fn settle(&mut self,remaining:Option<usize>){
+        if let Some(left)=remaining{
+            let used=self.outstanding.saturating_sub(left) as u64;
+            self.balance=self.balance.saturating_sub(i128::from(used)*1_000_000_000);
+            self.used_bytes=self.used_bytes.saturating_add(used);
+        }
+        self.outstanding=0;
+    }
+    fn observe(&mut self,now:u64,planned:u64,copied:u64,source:u64,live:usize,full:usize){
+        let current=H3315Sample{at:now,planned,copied,source,live:live as u64,used:self.used_bytes};
+        let Some(old)=self.last.replace(current)else{return};
+        let dt=now.saturating_sub(old.at).max(1);
+        self.windows+=1;self.active_windows+=u64::from(self.rate.is_some());
+        let Some(plan)=planned.checked_sub(old.planned)else{self.invalid_windows+=1;self.healthy_run=0;self.idle_run=0;return};
+        let Some(good)=copied.checked_sub(old.copied)else{self.invalid_windows+=1;self.healthy_run=0;self.idle_run=0;return};
+        let Some(src)=source.checked_sub(old.source)else{self.invalid_windows+=1;self.healthy_run=0;self.idle_run=0;return};
+        let Some(used)=self.used_bytes.checked_sub(old.used)else{self.invalid_windows+=1;self.healthy_run=0;self.idle_run=0;return};
+        let Some(resolved)=plan.checked_add(old.live).and_then(|n|n.checked_sub(current.live))else{self.invalid_windows+=1;self.healthy_run=0;self.idle_run=0;return};
+        if good>resolved{self.invalid_windows+=1;self.healthy_run=0;self.idle_run=0;return}
+        let missing=resolved-good;
+        self.resolved_rows+=resolved;self.copied_rows+=good;self.missing_rows+=missing;
+        if src==0&&used==0{
+            self.idle_windows+=1;self.idle_run=self.idle_run.saturating_add(1);
+            self.healthy_run=0;
+            if self.idle_run>=2{self.release();}
+            return
+        }
+        self.idle_run=0;
+        if src==0||resolved<(full.max(1) as u64){self.healthy_run=0;return}
+        let source_rate=((u128::from(src)*1_000_000_000/u128::from(dt)).min(u128::from(u64::MAX))) as u64;
+        if u128::from(missing)*100>=u128::from(resolved)*5{
+            self.bad_windows+=1;self.healthy_run=0;
+            let proposal=((u128::from(source_rate)*u128::from(good)/u128::from(resolved)).min(u128::from(u64::MAX))) as u64;
+            if let Some(rate)=self.rate{
+                let next=proposal.min(rate).max(rate.saturating_mul(85)/100).max(1300);
+                if next<rate{self.set_rate(next,now);self.reduces+=1;}
+            }else{self.set_rate(proposal,now);self.activates+=1;}
+        }else if u128::from(missing)*100<=u128::from(resolved)*2{
+            self.healthy_windows+=1;self.healthy_run=self.healthy_run.saturating_add(1);
+            if let Some(rate)=self.rate{
+                let used_rate=(u128::from(used)*1_000_000_000/u128::from(dt)).min(u128::from(u64::MAX)) as u64;
+                if self.healthy_run>=3&&used_rate<rate/2&&source_rate<rate/2{self.release();}
+                else{self.set_rate(rate.saturating_add((rate/20).max(1)),now);self.increases+=1;}
+            }
+        }else{self.healthy_run=0;}
+    }
+    fn limit(&mut self,now:u64)->Option<usize>{
+        self.rate?;self.refill(now);
+        let n=usize::try_from((self.balance/1_000_000_000).max(0)).unwrap_or(usize::MAX).min(32*1024);
+        Some(if n<1300{0}else{n})
+    }
+    fn grant(&mut self,actual:Option<usize>){
+        if self.rate.is_some(){
+            self.outstanding=actual.unwrap_or(0);
+            self.granted_bytes=self.granted_bytes.saturating_add(self.outstanding as u64);
+        }
+    }
+    fn wait_ms(&self,now:u64,remaining:Option<usize>,row_limit:Option<usize>)->Option<u32>{
+        let rate=self.rate?;
+        let sample=self.last.map_or(now,|s|s.at.saturating_add(H3315_SAMPLE_NS));
+        let sample_wait=sample.saturating_sub(now).div_ceil(1_000_000).max(1).min(u64::from(u32::MAX)) as u32;
+        if row_limit==Some(0)||remaining.is_none_or(|n|n>=1300){return Some(sample_wait)}
+        let used=self.outstanding.saturating_sub(remaining.unwrap_or(0)) as u64;
+        let available=self.balance.saturating_sub(i128::from(used)*1_000_000_000)
+            .saturating_add(i128::from(now.saturating_sub(self.last_refill))*i128::from(rate)).min(Self::burst(rate));
+        let need=(1300*1_000_000_000i128).saturating_sub(available).max(0);
+        if need==0{return Some(sample_wait)} // another authority, not feedback, is limiting
+        let ns=need/i128::from(rate)+i128::from(need%i128::from(rate)!=0);
+        let wait=(u64::try_from(ns).unwrap_or(u64::MAX).div_ceil(1_000_000)).max(1).min(u64::from(u32::MAX)) as u32;
+        Some(sample_wait.min(wait))
+    }
+}
+#[cfg(feature="fec2_product_record")]
+pub(super) fn native_game_enable_repair_feedback(group:&mut WinGameGroup,enabled:bool){
+    group.h3315_feedback=Some(H3315Feedback{enabled,..Default::default()});
+    if enabled{group.adapter.enable_game_repair_feedback();}
+}
+#[cfg(feature="fec2_product_record")]
+pub(super) fn native_game_repair_feedback_wait(group:&WinGameGroup,now:u64,remaining:Option<usize>,row_limit:Option<usize>)->Option<u32>{
+    group.h3315_feedback.as_ref()?.wait_ms(now,remaining,row_limit)
 }
 pub(super) struct WinGameGroup {
     adapter:GameAdapter,
@@ -175,6 +304,8 @@ pub(super) struct WinGameGroup {
     h3312_repair:Option<H3312RepairDebt>,
     #[cfg(feature="fec2_product_record")]
     h3314_rows:Option<H3314RepairRows>,
+    #[cfg(feature="fec2_product_record")]
+    h3315_feedback:Option<H3315Feedback>,
 }
 #[repr(C)]
 #[derive(Clone,Copy)]
@@ -269,6 +400,8 @@ pub(super) fn join(
         h3312_repair:None,
         #[cfg(feature="fec2_product_record")]
         h3314_rows:None,
+        #[cfg(feature="fec2_product_record")]
+        h3315_feedback:None,
     })));
     Ok(group)
 }
@@ -350,6 +483,13 @@ fn stopped_group(r:&mut Registry,h:u64)->i32{
                 c.iter().map(|v|v.r_planned).sum::<u64>(),tx.parity_generated,tx.parity_offered,tx.parity_kernel_copied,
                 c.iter().map(|v|v.pressure_sources).sum::<u64>(),c.iter().map(|v|v.pressure_jobs).sum::<u64>(),c.iter().map(|v|v.expired_jobs).sum::<u64>(),tx.expired);
         }
+    }
+    #[cfg(feature="fec2_product_record")]
+    if let Some(f)=game.h3315_feedback.as_ref(){
+        let (_,_,source)=game.adapter.game_repair_feedback_counters();
+        eprintln!("H3315_DIVERT_GAME_REPAIR_FEEDBACK_STOP enabled={} lanes={} generation={} windows={} active_windows={} bad_windows={} healthy_windows={} idle_windows={} invalid_windows={} resolved_rows={} copied_rows={} missing_rows={} activates={} reduces={} increases={} releases={} cap_min_bytes_sec={} cap_max_bytes_sec={} cap_end_bytes_sec={} granted_bytes={} used_bytes={} outstanding_at_stop={} source_bytes={}",
+            u8::from(f.enabled),game.lanes.len(),game.generation,f.windows,f.active_windows,f.bad_windows,f.healthy_windows,f.idle_windows,f.invalid_windows,
+            f.resolved_rows,f.copied_rows,f.missing_rows,f.activates,f.reduces,f.increases,f.releases,f.cap_min_bps,f.cap_max_bps,f.rate.unwrap_or(0),f.granted_bytes,f.used_bytes,f.outstanding,source);
     }
     for lane in &game.lanes{
         let Ok(mut e)=lane.lock()else{return STOP_INCOMPLETE};
@@ -1532,6 +1672,54 @@ mod tests{
             assert!(r.game_groups.is_empty());
             assert_eq!(PRODUCT_APPLIED,0);
         }
+    }
+    #[test]
+    fn h3315_feedback_expiry_is_not_repayment_and_invalid_is_excluded(){
+        let mut f=H3315Feedback{enabled:true,..Default::default()};
+        f.observe(0,100,80,0,20,20);
+        f.observe(H3315_SAMPLE_NS,100,80,1_000_000,0,20);
+        assert_eq!((f.resolved_rows,f.copied_rows,f.missing_rows),(20,0,20));
+        assert_eq!(f.activates,1);assert!(f.rate.is_some());
+        // Claimed positive copies beyond resolved work are inconsistent,
+        // not manufactured successful rows. Keep last valid cold totals.
+        f.observe(2*H3315_SAMPLE_NS,100,81,2_000_000,0,20);
+        assert_eq!(f.invalid_windows,1);
+        assert_eq!((f.resolved_rows,f.copied_rows,f.missing_rows),(20,0,20));
+        f.observe(3*H3315_SAMPLE_NS,120,101,3_000_000,0,20);
+        assert_eq!((f.resolved_rows,f.copied_rows,f.missing_rows),(40,20,20));
+        assert_eq!(f.resolved_rows,f.copied_rows+f.missing_rows);
+    }
+    #[test]
+    fn h3315_feedback_rate_reduces_and_recovers_without_blind_release(){
+        let mut f=H3315Feedback{enabled:true,..Default::default()};
+        f.observe(0,0,0,0,0,20);
+        f.observe(H3315_SAMPLE_NS,100,80,1_000_000,0,20);
+        assert_eq!(f.rate,Some(800_000));assert_eq!(f.activates,1);
+        f.observe(2*H3315_SAMPLE_NS,200,140,2_000_000,0,20);
+        assert_eq!(f.rate,Some(680_000));assert_eq!(f.reduces,1); // 15% bound
+        for n in 3..=5{
+            f.observe(n*H3315_SAMPLE_NS,100*n,140+100*(n-2),1_000_000*n,0,20);
+        }
+        assert!(f.rate.unwrap()>680_000);assert_eq!(f.increases,3);assert_eq!(f.releases,0);
+        f.observe(6*H3315_SAMPLE_NS,500,440,5_000_000,0,20);
+        f.observe(7*H3315_SAMPLE_NS,500,440,5_000_000,0,20);
+        assert_eq!(f.rate,None);assert_eq!(f.releases,1);
+    }
+    #[test]
+    fn h3315_feedback_settles_actual_capped_grant_and_idle_wait(){
+        let mut f=H3315Feedback{enabled:true,..Default::default()};
+        assert_eq!(f.limit(0),None);assert!(!f.enabled||f.rate.is_none());
+        f.set_rate(1_000_000,0);
+        assert_eq!(f.limit(0),Some(4000));
+        // A tighter real row/H3303 allowance is the only authorization
+        // recorded, never the larger available feedback token balance.
+        f.grant(Some(2048));f.settle(Some(1024));
+        assert_eq!((f.granted_bytes,f.used_bytes,f.outstanding),(2048,1024,0));
+        let next=f.limit(0).unwrap();assert_eq!(next,2976);
+        f.grant(Some(next));f.settle(Some(0));assert_eq!(f.limit(0),Some(0));
+        assert_eq!(f.used_bytes,f.granted_bytes-1024);
+        assert!(f.wait_ms(0,Some(0),None).is_some_and(|ms|ms>0));
+        assert!(f.limit(2_000_000).unwrap()>0);
     }
     #[test]
     fn h3314_row_budget_actual_debt_full_grade_and_low_grade(){

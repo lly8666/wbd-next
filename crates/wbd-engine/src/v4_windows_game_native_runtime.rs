@@ -59,6 +59,9 @@ const AUTHENTICATED_PEER_DEAD:i32=6;
 // Linux Game FEC services up to four ready SIMD quanta after one source turn.
 // WinDivert may use the same four total quanta, prioritizing existing
 // real repair work before the fresh source turn when ready.
+fn h3315_feedback_selected(value:Option<&std::ffi::OsStr>)->bool{
+    value==Some(std::ffi::OsStr::new("1"))
+}
 fn h3314_row_selected(divert_fec:bool,value:Option<&std::ffi::OsStr>)->bool{
     divert_fec&&value==Some(std::ffi::OsStr::new("1"))
 }
@@ -711,6 +714,8 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
     };
     let divert_fec=cfg.first.is_l3()&&cfg.fec==1;
     let row_mode=divert_fec&&h3314_row_selected(divert_fec,std::env::var_os("WBD_H3314_DIVERT_GAME_REPAIR_ROWS").as_deref());
+    let feedback_scope=row_mode&&lanes.len()==4;
+    let feedback_requested=feedback_scope&&h3315_feedback_selected(std::env::var_os("WBD_H3315_DIVERT_GAME_REPAIR_LOSS_FEEDBACK").as_deref());
     let mut row_was_limited=false;
     let adaptive_mode=crate::v4_uplink_wire_budget::h3303_mode(crate::v4_uplink_wire_budget::h3303_default_game(lanes.len(),cfg.fec==1));
     let (manual_wire,manual_relay,sentinel)=if divert_fec||adaptive_mode.is_some(){
@@ -735,6 +740,7 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
                 let gate=!manual_wire&&!manual_relay&&!sentinel;
                 game::native_game_enable_repair_debt(&mut g,!row_mode&&gate);
                 game::native_game_enable_row_repair(&mut g,row_mode,gate);
+                if feedback_scope{game::native_game_enable_repair_feedback(&mut g,feedback_requested&&gate);}
             },
             Err(_)=>return BAD_STAGE,
         }
@@ -823,13 +829,18 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
         }
         let mut row_limit=None;let mut row_actual_grant=None;let mut row_pre_budget=0usize;
         let repair_paused=if row_mode{
-            (row_limit,row_pre_budget)=match group.lock(){
-                Ok(mut g)=>game::native_game_sample_row_repair(&mut g),
+            let feedback_limit;
+            (row_limit,feedback_limit,row_pre_budget)=match group.lock(){
+                Ok(mut g)=>game::native_game_sample_row_repair(&mut g,adaptive_now,tcp.uplink_relay_credit()),
                 Err(_)=>return BAD_STAGE,
             };
-            row_actual_grant=tcp.h3314_refresh_relay(adaptive_now,row_limit,row_was_limited);
-            row_was_limited=row_limit.is_some();
-            row_limit==Some(0)
+            let limit=match (row_limit,feedback_limit){
+                (Some(a),Some(b))=>Some(a.min(b)),
+                (a,b)=>a.or(b),
+            };
+            row_actual_grant=tcp.h3314_refresh_relay(adaptive_now,limit,row_was_limited);
+            row_was_limited=limit.is_some();
+            limit==Some(0)
         }else if divert_fec{
             let (paused,was_paused)=match group.lock(){
                 Ok(mut g)=>game::native_game_sample_repair_debt(&mut g),
@@ -1286,8 +1297,12 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
                 let m=match outer.lock(){Ok(v)=>v,Err(_)=>return BAD_STAGE};
                 game_wait_timeout_ms(m2_clock().0,m.next_deadline())
             };
+            let feedback_wait=if feedback_requested{
+                let at=split_clock.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64;
+                game::native_game_repair_feedback_wait(&group,at,tcp.uplink_relay_credit(),row_limit).unwrap_or(u32::MAX)
+            }else{u32::MAX};
             carrier_wait_ms(game_timeout.min(health_wait).min(outer_wait),carrier_credit==0)
-                .min(game_wait_timeout_ms(now,rx_idle_due))
+                .min(game_wait_timeout_ms(now,rx_idle_due)).min(feedback_wait)
         };
         let timeout=if split.as_ref().is_some_and(|s|s.needs_10ms_poll()){
             timeout.min(10)
@@ -2500,6 +2515,13 @@ pub extern "C" fn wbd_m0_win_game_native_v3_stop(h:u64)->i32{
 #[cfg(test)]
 mod tests{
     use super::*;
+    #[test]
+    fn h3315_feedback_selector_defaults_off(){
+        use std::ffi::OsStr;
+        assert!(!h3315_feedback_selected(None));
+        for value in ["0","true","","01"]{assert!(!h3315_feedback_selected(Some(OsStr::new(value))))}
+        assert!(h3315_feedback_selected(Some(OsStr::new("1"))));
+    }
     #[test]
     fn h3314_row_selector_exact_divert_fec_only(){
         use std::ffi::OsStr;
