@@ -148,6 +148,8 @@ pub(super) fn native_game_row_post_budget(group:&mut WinGameGroup,pre:usize)->us
 #[cfg(feature="fec2_product_record")]
 const H3315_SAMPLE_NS:u64=1_000_000_000;
 #[cfg(feature="fec2_product_record")]
+const H3315_MIN_RATE:u64=16*1300; // one MTU source group per sample
+#[cfg(feature="fec2_product_record")]
 #[derive(Clone,Copy)]
 struct H3315Sample{at:u64,planned:u64,copied:u64,source:u64,live:u64,used:u64}
 #[cfg(feature="fec2_product_record")]
@@ -156,7 +158,7 @@ struct H3315Feedback{
     enabled:bool,last:Option<H3315Sample>,rate:Option<u64>,balance:i128,last_refill:u64,outstanding:usize,
     windows:u64,active_windows:u64,bad_windows:u64,healthy_windows:u64,idle_windows:u64,invalid_windows:u64,
     resolved_rows:u64,copied_rows:u64,missing_rows:u64,activates:u64,reduces:u64,increases:u64,releases:u64,
-    cap_min_bps:u64,cap_max_bps:u64,granted_bytes:u64,used_bytes:u64,healthy_run:u8,idle_run:u8,
+    cap_min_bps:u64,cap_max_bps:u64,granted_bytes:u64,used_bytes:u64,healthy_run:u8,idle_run:u8,sparse_run:u8,
 }
 #[cfg(feature="fec2_product_record")]
 impl H3315Feedback{
@@ -171,7 +173,7 @@ impl H3315Feedback{
     }
     fn set_rate(&mut self,rate:u64,now:u64){
         self.refill(now);
-        let rate=rate.max(1300);
+        let rate=rate.max(H3315_MIN_RATE);
         if self.rate.is_none(){self.balance=Self::burst(rate);self.last_refill=now;}
         else{self.balance=self.balance.min(Self::burst(rate));}
         self.rate=Some(rate);
@@ -180,7 +182,7 @@ impl H3315Feedback{
     }
     fn release(&mut self){
         if self.rate.take().is_some(){self.releases+=1;}
-        self.balance=0;self.outstanding=0;self.healthy_run=0;self.idle_run=0;
+        self.balance=0;self.outstanding=0;self.healthy_run=0;self.idle_run=0;self.sparse_run=0;
     }
     fn settle(&mut self,remaining:Option<usize>){
         if let Some(left)=remaining{
@@ -195,34 +197,48 @@ impl H3315Feedback{
         let Some(old)=self.last.replace(current)else{return};
         let dt=now.saturating_sub(old.at).max(1);
         self.windows+=1;self.active_windows+=u64::from(self.rate.is_some());
-        let Some(plan)=planned.checked_sub(old.planned)else{self.invalid_windows+=1;self.healthy_run=0;self.idle_run=0;return};
-        let Some(good)=copied.checked_sub(old.copied)else{self.invalid_windows+=1;self.healthy_run=0;self.idle_run=0;return};
-        let Some(src)=source.checked_sub(old.source)else{self.invalid_windows+=1;self.healthy_run=0;self.idle_run=0;return};
-        let Some(used)=self.used_bytes.checked_sub(old.used)else{self.invalid_windows+=1;self.healthy_run=0;self.idle_run=0;return};
-        let Some(resolved)=plan.checked_add(old.live).and_then(|n|n.checked_sub(current.live))else{self.invalid_windows+=1;self.healthy_run=0;self.idle_run=0;return};
-        if good>resolved{self.invalid_windows+=1;self.healthy_run=0;self.idle_run=0;return}
+        let Some(plan)=planned.checked_sub(old.planned)else{self.invalid_windows+=1;self.healthy_run=0;self.idle_run=0;self.sparse_run=0;return};
+        let Some(good)=copied.checked_sub(old.copied)else{self.invalid_windows+=1;self.healthy_run=0;self.idle_run=0;self.sparse_run=0;return};
+        let Some(src)=source.checked_sub(old.source)else{self.invalid_windows+=1;self.healthy_run=0;self.idle_run=0;self.sparse_run=0;return};
+        let Some(used)=self.used_bytes.checked_sub(old.used)else{self.invalid_windows+=1;self.healthy_run=0;self.idle_run=0;self.sparse_run=0;return};
+        let Some(resolved)=plan.checked_add(old.live).and_then(|n|n.checked_sub(current.live))else{self.invalid_windows+=1;self.healthy_run=0;self.idle_run=0;self.sparse_run=0;return};
+        if good>resolved{self.invalid_windows+=1;self.healthy_run=0;self.idle_run=0;self.sparse_run=0;return}
         let missing=resolved-good;
         self.resolved_rows+=resolved;self.copied_rows+=good;self.missing_rows+=missing;
         if src==0&&used==0{
             self.idle_windows+=1;self.idle_run=self.idle_run.saturating_add(1);
-            self.healthy_run=0;
+            self.healthy_run=0;self.sparse_run=0;
             if self.idle_run>=2{self.release();}
             return
         }
         self.idle_run=0;
-        if src==0||resolved<(full.max(1) as u64){self.healthy_run=0;return}
         let source_rate=((u128::from(src)*1_000_000_000/u128::from(dt)).min(u128::from(u64::MAX))) as u64;
+        let used_rate=(u128::from(used)*1_000_000_000/u128::from(dt)).min(u128::from(u64::MAX)) as u64;
+        if src==0||resolved<(full.max(1) as u64){
+            self.healthy_run=0;
+            if let Some(rate)=self.rate{
+                self.sparse_run=self.sparse_run.saturating_add(1);
+                // Sparse windows are not evidence of either actual loss or
+                // healthy service. Escape sampling starvation gradually.
+                if self.sparse_run>=3{
+                    self.sparse_run=0;
+                    if used_rate<rate/2&&source_rate<rate/2{self.release();}
+                    else{self.set_rate(rate.saturating_add((rate/20).max(1)),now);self.increases+=1;}
+                }
+            }
+            return
+        }
+        self.sparse_run=0;
         if u128::from(missing)*100>=u128::from(resolved)*5{
             self.bad_windows+=1;self.healthy_run=0;
             let proposal=((u128::from(source_rate)*u128::from(good)/u128::from(resolved)).min(u128::from(u64::MAX))) as u64;
             if let Some(rate)=self.rate{
-                let next=proposal.min(rate).max(rate.saturating_mul(85)/100).max(1300);
+                let next=proposal.min(rate).max(rate.saturating_mul(85)/100).max(H3315_MIN_RATE);
                 if next<rate{self.set_rate(next,now);self.reduces+=1;}
-            }else{self.set_rate(proposal,now);self.activates+=1;}
+            }else{self.set_rate(proposal.max(source_rate/4),now);self.activates+=1;}
         }else if u128::from(missing)*100<=u128::from(resolved)*2{
             self.healthy_windows+=1;self.healthy_run=self.healthy_run.saturating_add(1);
             if let Some(rate)=self.rate{
-                let used_rate=(u128::from(used)*1_000_000_000/u128::from(dt)).min(u128::from(u64::MAX)) as u64;
                 if self.healthy_run>=3&&used_rate<rate/2&&source_rate<rate/2{self.release();}
                 else{self.set_rate(rate.saturating_add((rate/20).max(1)),now);self.increases+=1;}
             }
@@ -1704,6 +1720,29 @@ mod tests{
         f.observe(6*H3315_SAMPLE_NS,500,440,5_000_000,0,20);
         f.observe(7*H3315_SAMPLE_NS,500,440,5_000_000,0,20);
         assert_eq!(f.rate,None);assert_eq!(f.releases,1);
+    }
+    #[test]
+    fn h3315_feedback_zero_copy_and_sparse_windows_recover(){
+        let mut f=H3315Feedback{enabled:true,..Default::default()};
+        f.observe(0,0,0,0,0,20);
+        f.observe(H3315_SAMPLE_NS,20,0,1_000_000,0,20);
+        assert_eq!(f.rate,Some(250_000)); // zero copy is not a 1-MSS/s lock
+        // Real low-usage, nonidle, insufficient-row samples eventually release.
+        for n in 2..=4{
+            f.observe(n*H3315_SAMPLE_NS,20+4*(n-1),4*(n-1),1_000_000+1300*(n-1),0,20);
+        }
+        assert_eq!(f.rate,None);assert_eq!(f.releases,1);
+        let mut g=H3315Feedback{enabled:true,..Default::default()};
+        g.observe(0,0,0,0,0,20);
+        g.observe(H3315_SAMPLE_NS,20,0,10_000,0,20);
+        assert_eq!(g.rate,Some(H3315_MIN_RATE));
+        // Sparse samples with actual demand recover gradually rather than
+        // declaring healthy and lifting a still-exercised cap.
+        for n in 2..=4{
+            g.observe(n*H3315_SAMPLE_NS,20+4*(n-1),4*(n-1),10_000+H3315_MIN_RATE*(n-1),0,20);
+        }
+        assert_eq!(g.rate,Some(H3315_MIN_RATE+H3315_MIN_RATE/20));
+        assert_eq!(g.releases,0);assert_eq!(g.increases,1);
     }
     #[test]
     fn h3315_feedback_settles_actual_capped_grant_and_idle_wait(){
