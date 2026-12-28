@@ -1,0 +1,104 @@
+name: H3306D offline immutable actual receipt and CPU audit only
+on:
+  push:
+    branches: [experiment/m0-h3303-win-uplink-adaptive]
+    paths: [.github/workflows/qa-m0-h3306d-offline-receipts.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  offline:
+    if: contains(github.event.head_commit.message, '[h3306d-offline-receipts]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {profile: game2-off4, label: game2-off, plan: 'game2-off4:up:base,game2-off4:up:adapt'}
+          - {profile: game2-fixed4, label: game2-fixed, plan: 'game2-fixed4:up:adapt,game2-fixed4:up:base'}
+          - {profile: game4-off4, label: game4-off, plan: 'game4-off4:up:base,game4-off4:up:adapt'}
+          - {profile: game4-fixed4, label: game4-fixed, plan: 'game4-fixed4:up:adapt,game4-fixed4:up:base'}
+    env:
+      H3306D_RESERVE: '0'
+      H3306D_ADMISSION: '0'
+      H3261_PLAN: '${{ matrix.plan }}'
+      PROFILE: '${{ matrix.profile }}'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {ref: '99ea29b311ac3d91928a921f88fc8f3f464140ed', persist-credentials: false}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: 'h3306d-android-game-raw-sndbuf-${{ matrix.label }}', path: raw, run-id: '52206070133', github-token: '${{ github.token }}'}
+      - name: Receipt audit only, no product binaries, network or AVD
+        run: |
+          set -euo pipefail
+          cp -a raw working
+          PYTHONPATH=tools python3 - <<'PY'
+          import os,json,re,statistics
+          from pathlib import Path
+          import h3306d_android_game_raw_sndbuf_summary as d
+          profile=os.environ["PROFILE"]
+          carrier="game4" if "game4" in profile else "game2"
+          root=Path("working")
+          raw=Path("raw")
+          def normalize(log):
+              lines=log.splitlines()
+              rebuilt=[]
+              go=re.compile(r"^\d{4}/\d\d/\d\d \d\d:\d\d:\d\d V4_PUBLIC_[A-Z0-9_]+(?: [^\r\n]*)$")
+              for i,l in enumerate(lines):
+                  if "H3299_DELAYED_RETRANS_START " not in l and "H3299_DELAYED_RETRANS_STOP " not in l:continue
+                  m=re.search(r"\d{4}/\d\d/\d\d \d\d:\d\d:\d\d V4_PUBLIC_[A-Z0-9_]+(?: [^\r\n]*)",l)
+                  if not m:continue
+                  j=i+1
+                  while j<len(lines) and j<=i+8 and go.fullmatch(lines[j]):j+=1
+                  if j>=len(lines) or j>i+8:continue
+                  marker="H3299_DELAYED_RETRANS_START " if "H3299_DELAYED_RETRANS_START " in l else "H3299_DELAYED_RETRANS_STOP "
+                  candidate=l[l.index(marker):m.start()]+lines[j]
+                  pattern=r"H3299_DELAYED_RETRANS_START carrier=(normal|game2|game4) role=(client|server) enabled=[01] generation=\d+" if "START" in marker else r"H3299_DELAYED_RETRANS_STOP (?:[A-Za-z_][A-Za-z0-9_]*=(?:\d+|true|false) ?)+"
+                  if not re.fullmatch(pattern,candidate):
+                      print("UNRESOLVED_RAW_CONT",json.dumps(dict(marker=marker,lines=lines[i:min(j+5,len(lines))])),flush=True);continue
+                  print("MECHANICAL_LOG_RECEIPT",json.dumps(dict(marker=marker,raw=lines[i:j+1],reconstructed=candidate)),flush=True)
+                  rebuilt.append((i,j,candidate))
+              for i,j,c in rebuilt:
+                  lines[i]=c;lines[j]=""
+              return "\n".join(lines)
+          def core_summary(path):
+              data=json.loads(path.read_text())
+              ans={}
+              for role in ("host_cores","guest_cores"):
+                  vals=[];by={}
+                  for a,b in zip(data,data[1:]):
+                      if role not in a or role not in b:continue
+                      for key,x in a[role].items():
+                          if key not in b[role]:continue
+                          y=b[role][key];ds=[v-u for v,u in zip(y,x)]
+                          total=sum(ds)
+                          if total<=0 or len(ds)<5:continue
+                          pct=100*(total-ds[3]-ds[4])/total
+                          vals.append(pct);by.setdefault(key,[]).append(pct)
+                  ans[role]=dict(peak=max(vals,default=0),samples_ge95=sum(x>=95 for x in vals),sample_count=len(vals),per_core={k:dict(peak=max(v),ge95=sum(x>=95 for x in v),count=len(v),longest_consecutive_ge95=max([len(p) for p in "".join("1" if x>=95 else "0" for x in v).split("0")],default=0)) for k,v in by.items()})
+              return ans
+          for arm in ("base","adapt"):
+              tag=profile+"-up-"+arm
+              p=raw/tag;w=root/tag
+              client=(p/"android-root-client.log").read_text(errors="replace");server=(p/"linux-server.log").read_text(errors="replace")
+              (w/"android-root-client.log").write_text(normalize(client))
+              (w/"linux-server.log").write_text(normalize(server))
+              q=p/"h3246-up"
+              m=json.loads((q/"receipt.json").read_text())
+              full=json.loads((raw/"result.json").read_text())["direct_cli_business"][tag]
+              clock=json.loads((q/"h3306d-live-clock.json").read_text())
+              stats=d.adapt_receipt(client,server,carrier,arm=="adapt",d.base.sndbuf_receipt(client,server,carrier,False))
+              peer=m["origin"]["tcp"][0]
+              first=sum(int(x["bytes_sent"])-int(x["bytes_retrans"]) for x in d.records(client,"H3299_MIDDLE_TCP_STOP "))
+              retry=sum(int(x["bytes_retrans"]) for x in d.records(client,"H3299_MIDDLE_TCP_STOP "))
+              growth=[]
+              for event in clock["events"]:
+                  if "H3306_GAME_RAW_SNDBUF_ADAPT_RESULT " in event["raw"]:
+                      growth.append(dict(raw=event["raw"],host_observed_s=(event["host_observed_ns"]-clock["release"])/1e9,previous_observed_s=(event["previous_host_observed_ns"]-clock["release"])/1e9 if event["previous_host_observed_ns"] is not None else None))
+              print("H3306D_OFFLINE_EVIDENCE",json.dumps(dict(profile=profile,arm=arm,tcp_exact=m["tcp_exact"],app_tcp=m["app"]["tcp"],origin_tcp=m["origin"]["tcp"],owned_stop=full["stop"],tcp_mbps=m["tcp_mbps"],formal_bytes=m["tcp_formal_bytes"],voice=m["voice"]["loss_pct"],voice_p99=m["voice"]["echo_rtt_ms"]["99"],bulk=m["bulk"]["loss_pct"],ping=[m["ping"][k] for k in ("sent","received","p99")],cpu=m["cpu"],client_cpu_per_gib=m["cpu"]["client_ticks"]/100*2**30/m["tcp_formal_bytes"],core_summary=core_summary(q/"cpu.json"),logical_first=first,logical_retx=retry,logical_retry_pct=100*retry/first if first else None,raw_tx=d.records(client,"M0_GAME_M4_TX_REJECT_BREAKDOWN "),native_m4=d.records(client,"WBD_M0_TCP_M4_CLOCK carrier=game "),state=stats["state"],samples=stats["samples"],results=stats["results"],reopens=stats["reopens"],stops=stats["stops"],growth_clock=growth)),flush=True)
+          PY
+          python3 tools/h3306d_android_game_raw_sndbuf_summary.py working
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with: {name: 'h3306d-offline-${{ matrix.label }}', path: 'working/h3306d-android-game-raw-sndbuf-verdict.json', if-no-files-found: warn, retention-days: 14}
