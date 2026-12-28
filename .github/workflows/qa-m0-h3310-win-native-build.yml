@@ -7,7 +7,7 @@ permissions:
   contents: read
   actions: read
 env:
-  PRODUCT_SOURCE: 6209fd0613ede3366989737233e1008058401061
+  PRODUCT_SOURCE: 367c3d2dced685db0ff49c5c634b80ba9884dba0
 jobs:
   windows-x64:
     if: contains(github.event.head_commit.message, '[h3310-win-native-build]')
@@ -121,7 +121,7 @@ jobs:
           $h3310platform='call "'+$vs+'\VC\Auxiliary\Build\vcvars64.bat" && cargo +1.85.1 test --locked -p wbd-platform --lib --features winxdp_native_trial h3310_divert_'
           cmd.exe /d /s /c $h3310platform 2>&1 | Tee-Object -FilePath xdp-build/h3310-platform-contract.log
           if($LASTEXITCODE -ne 0){throw 'H3310 platform contract tests failed'}
-          foreach($anchor in @('h3310_divert_scope_is_exact','h3310_divert_no_invented_prefix')){
+          foreach($anchor in @('h3310_divert_scope_is_exact','h3310_divert_no_invented_prefix','h3310_divert_shared_exact_filter')){
             if(!(Select-String -Path xdp-build/h3310-platform-contract.log -Pattern ('test .*::'+$anchor+' \.\.\. ok') -Quiet)){throw "H3310 actual platform contract absent: $anchor"}
           }
           $cmd='call "'+$vs+'\VC\Auxiliary\Build\vcvars64.bat" && cargo +1.85.1 test --locked -p wbd-engine --lib --features '+$releaseFeatures+' h3289_win_game_source && cargo +1.85.1 build --locked -p wbd-engine --release --features '+$releaseFeatures+' && dumpbin /exports target\release\wbd_engine.dll > xdp-build\dll-exports.txt && copy /Y target\release\wbd_engine.dll xdp-build\wbd_engine.dll'
