@@ -1764,6 +1764,14 @@ impl Conn {
         }
     }
 
+    /// Cold native owner policy only; exact retransmission provenance and
+    /// existing Stop counters, never a new retransmission decision.
+    #[cfg(any(target_os="linux",target_os="android",test))]
+    pub(crate) fn h3307_set_middle_pair_observe(&mut self,enabled:bool){
+        self.cfg.middle_retrans_marks=enabled;
+        self.cfg.middle_retrans_log=enabled;
+    }
+
     /// Exact sparse indices from the immediately preceding drain. No sequence
     /// inference or allocation for ordinary first-send/control-only batches.
     pub(crate) fn take_retrans_marks(&mut self,segs:&[Vec<u8>])->Vec<usize>{
@@ -6770,6 +6778,30 @@ mod tests {
         // Server processes the ACK, becomes ESTABLISHED.
         let _ = server.handle_segment(&ack);
         assert_eq!(server.state(), State::Established);
+    }
+
+    #[test]
+    fn h3307_owner_retrans_provenance_activation_actual_retry(){
+        let (mut c,_peer)=established(41075);
+        // Default ConnConfig has neither experiment bit. Enable from the
+        // authenticated owner after flow construction, before next retry.
+        assert!(!c.cfg.middle_retrans_marks&&!c.cfg.middle_retrans_log);
+        let (_,first)=c.write(b"owner activation after first send");
+        assert!(c.take_retrans_marks(&first).is_empty());
+        let pending_retry=fire_rto(&mut c);
+        assert!(!pending_retry.is_empty());
+        assert!(c.take_retrans_marks(&pending_retry).is_empty());
+        c.h3307_set_middle_pair_observe(true);
+        let retry=fire_rto(&mut c);
+        assert_eq!(retry.len(),1);
+        assert_eq!(parse(&first[0]).seq,parse(&retry[0]).seq);
+        assert_eq!(c.take_retrans_marks(&retry),vec![0]);
+        assert!(c.cfg.middle_retrans_log);
+        c.h3307_set_middle_pair_observe(false);
+        let retry2=fire_rto(&mut c);
+        assert!(!retry2.is_empty());
+        assert!(c.take_retrans_marks(&retry2).is_empty());
+        assert!(!c.cfg.middle_retrans_log);
     }
 
     #[test]

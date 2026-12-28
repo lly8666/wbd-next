@@ -1,20 +1,22 @@
 {
   "schema_version": 1,
   "id": "middle-delayed-retrans-pair",
-  "name": "Optional paired delayed Middle TCP data retry (H3302)",
-  "summary": "One logical data retransmission identity shared by immediate original and 20ms backup; normally authenticated with independent outer PN/FEC and dedup at real successful Middle mailbox entry. Existing delayed FIFO and default OFF sender.",
+  "name": "Paired delayed Middle TCP retry, directional default (H3307)",
+  "summary": "One logical retry with actual first copy and 20ms backup, post-FEC real-admission receive dedup. H3307 user-requested Linux both directions and Windows DOWN defaults, Android/Win UP unset OFF; exact verified mode/direction and explicit CPU/QoS tradeoffs.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-h3302-dualcore-pair-retrans",
   "available_on": [
     "experiment/m0-win-android-integration-h3085",
-    "experiment/m0-h3302-dualcore-pair-retrans"
+    "experiment/m0-h3302-dualcore-pair-retrans",
+    "experiment/m0-h3303-win-uplink-adaptive"
   ],
   "defaults": {
-    "WBD_H3299_DELAYED_MIDDLE_RETRANS": "unset OFF; 0 observe/no extra; 1 revised paired delayed copy; receiver recognizes valid private markers regardless of local sender selector"
+    "WBD_H3299_DELAYED_MIDDLE_RETRANS": "unset Linux native client ON; Linux server ON only after current authenticated peer requests downlink; Android and Windows local sender OFF. 0 observe/off local; 1 explicit opt-in on supported owner. Receive dedup independent.",
+    "WBD_H3307_DOWNLINK_PAIR": "Linux/Windows native client downlink receive preference unset/1 ON, explicit0/invalid OFF; Android does not request. Sender explicit0 server overrides; use existing authenticated Health only."
   },
   "usage": {
-    "cli": "Native env WBD_H3299_DELAYED_MIDDLE_RETRANS=1 on sending endpoint; receiver supporting new marker suppresses only accepted logical pair.",
+    "cli": "Native environment explicit rollback WBD_H3299_DELAYED_MIDDLE_RETRANS=0 on sender or WBD_H3307_DOWNLINK_PAIR=0 on Linux/Win client to avoid requesting server default down; no GUI/config schema.",
     "config": "No new config schema, no fixed 10% extra budget.",
     "gui": "No new GUI toggle; experimental environment selector only."
   },
@@ -24,7 +26,14 @@
     "crates/wbd-engine/src/v4_rust_tcp/private_peer.rs",
     "crates/wbd-engine/src/v4_embedded_go.rs",
     "crates/wbd-engine/src/v4_game_public_kernel.rs",
-    "crates/wbd-engine/src/v4_windows_rust_tcp.rs"
+    "crates/wbd-engine/src/v4_windows_rust_tcp.rs",
+    "crates/wbd-engine/src/v4_native_health.rs",
+    "crates/wbd-engine/src/v4_owner_crypto.rs",
+    "crates/wbd-engine/src/v4_game_lane.rs",
+    "crates/wbd-engine/src/v4_rust_tcp/pktkit/vtcp/conn.rs",
+    "crates/wbd-engine/src/v4_rust_tcp/linux_owner.rs",
+    "crates/wbd-engine/src/v4_rust_tcp/flow.rs",
+    "crates/wbd-engine/src/v4_rust_tcp/client_owner.rs"
   ],
   "doc_refs": [
     "docs/devlog/M0/H3302-DUAL-WORKER-PAIR-RETRANS-DECISION.md",
@@ -35,14 +44,22 @@
     "docs/devlog/M0/H3302-WINDOWS-PAIR-RETRANS-ACTUAL.md",
     "docs/devlog/M0/H3302-WINDOWS-GAME4-UP-FINAL.md",
     "docs/devlog/M0/H3302-ANDROID-CORRECTED-DOWN-RESULT.md",
-    "docs/devlog/M0/H3302-ANDROID-ORIGINAL-BRIDGE-RESULT.md"
+    "docs/devlog/M0/H3302-ANDROID-ORIGINAL-BRIDGE-RESULT.md",
+    "docs/devlog/M0/H3307-LINUX-ALL-MODE-DEFAULT-ACTUAL-RESULT.md",
+    "docs/devlog/M0/H3307-WINDOWS-DIRECTIONAL-PAIR-ACTUAL-RESULT.md",
+    "docs/devlog/M0/H3307-ANDROID-EXPLICIT-PAIR-RESULT.md",
+    "docs/devlog/M0/H3307-ANDROID-DOWNLINK-EXCLUSION-RESULT.md",
+    "docs/devlog/M0/H3307-DIRECTIONAL-PAIR-DEFAULT-DECISION.md"
   ],
   "limitations": [
-    "Sender default disabled: Off Linux throughput increased in sampled pairs but with some short-flow/UDP tradeoffs; high FEC/Game/Android/Windows performance not consistently improved.",
+    "H3302 sender historically default disabled. H3307 user-directed broad Linux and Win DOWN defaults selected despite disclosed direction-dependent speed/CPU/UDP tails; not unconditional performance gain.",
     "Existing 512 packet/1MiB delay FIFO can discard only extra; TTL2s/32768 accepted-pair entries; capacity/expiry fail open; actual send proof required, no per ordinary packet table lock/fingerprint/allocation.",
     "Old peer accepts ordinary TCP and may retain ordinary duplicate ACK/DSACK; it does not run new dedup.",
     "Windows Game4 UP qualified matched comparison NOT formed; Fixed UP actual negative but sender receipt omission in original artifacts; Android stock emulator not physical phone and original bridge DOWN external limitation corrected separately.",
-    "Outer authenticated transport, record MTU, FEC, independent logical retries and private raw validation remain; no blanket performance promotion."
+    "Outer authenticated transport, record MTU, FEC, independent logical retries and private raw validation remain; no blanket performance promotion.",
+    "H3307 previous source selected policy but no actual default retry marks: cancelled 52212385455, fixed exact actual owner mark configuration; no eligible performance evidence from original.",
+    "Current same-source Linux all mode×arch positive actual copied backup; Windows all modes DOWN valid, Game2 Off throughput−9.8% clean controls, Game4 Off generator cadence confounded. Android and Win UP explicit representative tests mixed; neither default expanded.",
+    "Only representative Fixed6 and Auto actual grade; physical Android handset not tested; AVD/WSL/core variation isolated where possible, residual confounds flagged. Old-version testing explicitly excluded by user."
   ],
   "verification": [
     {
@@ -114,6 +131,34 @@
       "status": "NOT_RUN",
       "source_sha": null,
       "evidence": "docs/devlog/M0/H3302-DUAL-WORKER-PAIR-RETRANS-DECISION.md"
+    },
+    {
+      "platform": "Linux x64/ARM64",
+      "scope": "H3307 exact 28 directional pairs/56 arms, 224 exact bulk, 28/28 real sender backups, user-directed defaults",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "6937f0cdcaa8727b5673cfe0061c1b6019c81061",
+      "evidence": "docs/devlog/M0/H3307-LINUX-ALL-MODE-DEFAULT-ACTUAL-RESULT.md"
+    },
+    {
+      "platform": "Windows x64 and Linux x64 peer",
+      "scope": "H3307 7 genuine unset DOWN pairs server-only selection plus 4 explicit UP pairs, all22 arms/44 exact bulk, no UP default",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "6937f0cdcaa8727b5673cfe0061c1b6019c81061",
+      "evidence": "docs/devlog/M0/H3307-WINDOWS-DIRECTIONAL-PAIR-ACTUAL-RESULT.md"
+    },
+    {
+      "platform": "Android API36 x64 AVD",
+      "scope": "H3307 8 explicit UP/DOWN pairs16 arms, actual copy/dedup and fixture validation; no Android default",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "6937f0cdcaa8727b5673cfe0061c1b6019c81061",
+      "evidence": "docs/devlog/M0/H3307-ANDROID-EXPLICIT-PAIR-RESULT.md"
+    },
+    {
+      "platform": "Android API36 x64 AVD / Android x64+ARM64 native",
+      "scope": "H3307 two actual new/new default-unset exclusion sessions, exact bytes/EOF/native Stop, offline original ADB final cleanup limitation retained; no old test",
+      "status": "FUNCTIONAL_PASS",
+      "source_sha": "6937f0cdcaa8727b5673cfe0061c1b6019c81061",
+      "evidence": "docs/devlog/M0/H3307-ANDROID-DOWNLINK-EXCLUSION-RESULT.md"
     }
   ]
 }

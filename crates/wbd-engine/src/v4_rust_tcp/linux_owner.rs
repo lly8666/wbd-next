@@ -232,7 +232,7 @@ impl LinuxRelayGate{
     }
 }
 pub(crate) struct Owner{
-    relay_gate:Option<LinuxRelayGate>,
+    relay_gate:Option<LinuxRelayGate>,h3307_pair_observing:bool,
     client:Option<ClientOwner>,middle_mtu:u16,private_peer:PrivatePeerTcp,
     ep:OwnedFd,wake:Arc<Wake>,next_id:u64,
     keys:HashMap<Tuple,u64>,flows:HashMap<u64,Entry>,
@@ -276,7 +276,7 @@ impl Owner{
         change(ep.as_raw_fd(),1,wake.fd.as_raw_fd(),0,IN)?;
         let parallel_ack=server&&std::env::var_os("WBD_H3171_ACK_PARALLEL").as_deref()==Some(std::ffi::OsStr::new("1"));
         let budget=server&&std::env::var_os("WBD_H3171_BUDGET").as_deref()==Some(std::ffi::OsStr::new("1"));
-        Ok(Self{relay_gate:None,client:(!server).then(||ClientOwner::new(local_mtu,middle_mtu)),middle_mtu,private_peer:PrivatePeerTcp::default(),ep,wake,next_id:1,keys:HashMap::new(),
+        Ok(Self{relay_gate:None,h3307_pair_observing:false,client:(!server).then(||ClientOwner::new(local_mtu,middle_mtu)),middle_mtu,private_peer:PrivatePeerTcp::default(),ep,wake,next_id:1,keys:HashMap::new(),
             flows:HashMap::new(),deadlines:BTreeSet::new(),scratch:vec![0;65536],
             local_in:Default::default(),local_out:Default::default(),middle_in:Default::default(),middle_out:Default::default(),
             probe_next:crate::v4_rust_tcp::m0_ack_probe_enabled().then(Instant::now),
@@ -337,7 +337,16 @@ impl Owner{
         if let Some(client)=self.client.as_mut(){client.set_new_flow_mtu(mtu,mtu);}
         Some(previous)
     }
-    fn insert(&mut self,tuple:Tuple,flow:ServerFlow)->io::Result<()>{
+    // Native Linux sender selection only; update existing flows once and
+    // future flows at insertion. No per packet lookup or peer policy guess.
+    pub(crate) fn h3307_set_pair_observe(&mut self,enabled:bool){
+        if self.h3307_pair_observing==enabled{return}
+        self.h3307_pair_observing=enabled;
+        if let Some(client)=self.client.as_mut(){client.h3307_set_pair_observe(enabled);}
+        for entry in self.flows.values_mut(){entry.flow.h3307_set_pair_observe(enabled);}
+    }
+    fn insert(&mut self,tuple:Tuple,mut flow:ServerFlow)->io::Result<()>{
+        if self.h3307_pair_observing{flow.h3307_set_pair_observe(true);}
         let id=self.next_id;self.next_id+=self.id_stride;
         self.keys.insert(tuple,id);
         self.flows.insert(id,Entry{flow,tuple,deadline:None,interest:0,identity:self.token_epoch.map(|epoch|FlowIdentity{epoch,shard:self.shard_index,incarnation:id}),next_attempt:1,pending_attempts:VecDeque::new()});

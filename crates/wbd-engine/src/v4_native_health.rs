@@ -8,6 +8,15 @@
 const SECOND_NS:u64=1_000_000_000;
 const MIN_RETRY_NS:u64=SECOND_NS;
 const MAX_CONTROL_PADDING:usize=64;
+// Existing encrypted Health has an explicitly opaque suffix (0..64 bytes).
+// Exact versioned 24-byte prefix, not a new wire kind or a changed idle value.
+// Old random padding matches with probability 2^-192.
+const H3307_PAIR_DOWN_MARKER:[u8;24]=[0x57,0x42,0x44,0x50,0x01,0x01,0x6d,0xc4,0x39,0xef,0x22,0xb8,0x17,0x54,0xa6,0x9e,0x8f,0x31,0xda,0x42,0x0c,0xf1,0x75,0x9b];
+pub(crate) fn h3307_downlink_pair_requested(server:bool)->bool{
+    // The requesting client policy is separate from its own UP sender.
+    !server&&cfg!(any(target_os="linux",target_os="windows"))&&
+        std::env::var_os("WBD_H3307_DOWNLINK_PAIR").as_deref().map_or(true,|v|v==std::ffi::OsStr::new("1"))
+}
 use std::sync::OnceLock;
 
 // Per-slot authenticated activity. One existing 15s Health sequence visits
@@ -165,6 +174,9 @@ impl HealthClock {
             peer_retired:false,disconnected:false}
     }
     pub(crate) fn policy(&self)->HealthPolicy{self.policy}
+    // Cold owner only: advance the first existing Health opportunity, no
+    // extra burst, retry cadence or changes to liveness evidence.
+    pub(crate) fn h3307_arm_initial_pair_down_request(&mut self,at:u64){self.next_health=at;self.retry_not_before=at;}
     pub(crate) fn on_authenticated_control(&mut self,at:u64){
         if at>=self.attached_at {
             self.last_authenticated=Some(self.last_authenticated.map_or(at,|old|old.max(at)));
@@ -327,12 +339,16 @@ pub(crate) struct AuthenticatedActivity {
     hint_at_ns:std::sync::atomic::AtomicU64,
     hint_idle_ns:std::sync::atomic::AtomicU64,
     peer_retire_at:std::sync::atomic::AtomicU64,
+    peer_wants_pair_down:std::sync::atomic::AtomicBool,
     #[cfg(target_os="windows")]
     mapped_win_game_health_rx:std::sync::atomic::AtomicU64,
     #[cfg(target_os="windows")]
     mapped_win_game_health_log_at:std::sync::atomic::AtomicU64,
 }
 impl AuthenticatedActivity {
+    // Caller must have admitted a unique, authenticated native Health.
+    pub(crate) fn record_peer_wants_pair_down(&self){self.peer_wants_pair_down.store(true,std::sync::atomic::Ordering::Release);}
+    pub(crate) fn peer_wants_pair_down(&self)->bool{self.peer_wants_pair_down.load(std::sync::atomic::Ordering::Acquire)}
     // Only Windows Game's replay-unique authenticated kind0 parser calls
     // this; ordinary DATA/ACK activity never changes these counters.
     #[cfg(target_os="windows")]
@@ -530,6 +546,7 @@ pub(crate) struct AuthenticatedControl {
     pub(crate) receipt:Option<wbd_codec::Receipt>,
     pub(crate) peer_retire:bool,
     pub(crate) peer_idle_ns:Option<u64>,
+    pub(crate) peer_wants_pair_down:bool,
     pub(crate) quality:bool,
     /// Parsed only from an already-authenticated kind1 control envelope.
     /// A wire body alone never becomes an Auto sample or liveness authority.
@@ -541,7 +558,7 @@ pub(crate) fn parse_authenticated_control(wire:&[u8])
     use wbd_codec::{ControlTlv,CodecError};
     let items=wbd_codec::decode_control(wire,512)?;
     if items.is_empty(){return Err(CodecError::InvalidLength)}
-    let mut out=AuthenticatedControl{receipt:None,peer_retire:false,peer_idle_ns:None,quality:false,low_rate_quality:None,low_rate_signal:None};
+    let mut out=AuthenticatedControl{receipt:None,peer_retire:false,peer_idle_ns:None,peer_wants_pair_down:false,quality:false,low_rate_quality:None,low_rate_signal:None};
     for item in items{
         match item{
             ControlTlv::Receipt(r)=>{
@@ -553,6 +570,7 @@ pub(crate) fn parse_authenticated_control(wire:&[u8])
                     out.peer_idle_ns.is_some(){return Err(CodecError::InvalidLength)}
                 let mut ns=[0u8;8];ns.copy_from_slice(&bytes[2..10]);
                 out.peer_idle_ns=Some(u64::from_be_bytes(ns));
+                out.peer_wants_pair_down=bytes[10..].starts_with(&H3307_PAIR_DOWN_MARKER);
             },
             ControlTlv::LegacyQuality(bytes)=>{
                 // Opaque legacy quality is NOT a verified loss/Auto sample.
@@ -576,6 +594,8 @@ pub(crate) fn parse_authenticated_control(wire:&[u8])
             },
         }
     }
+    // A retire notice is never permission to extend the sender policy.
+    if out.peer_retire{out.peer_wants_pair_down=false;}
     Ok(out)
 }
 pub(crate) fn encode_authenticated_health(idle_ns:u64,
@@ -590,6 +610,9 @@ pub(crate) fn encode_authenticated_health_budgeted(idle_ns:u64,
     receipt:Option<&wbd_codec::Receipt>,quality:Option<&[u8]>,
     payload_budget:usize,max_padding:usize,
 )->Result<Vec<u8>,wbd_codec::CodecError>{
+    encode_authenticated_health_budgeted_pair(idle_ns,receipt,quality,payload_budget,max_padding,false)
+}
+fn encode_authenticated_health_budgeted_pair(idle_ns:u64,receipt:Option<&wbd_codec::Receipt>,quality:Option<&[u8]>,payload_budget:usize,max_padding:usize,request:bool)->Result<Vec<u8>,wbd_codec::CodecError>{
     let budget=payload_budget.min(512);
     let mut tlvs=Vec::with_capacity(3);
     if let Some(r)=receipt{tlvs.push(wbd_codec::ControlTlv::Receipt(r.clone()))}
@@ -602,8 +625,13 @@ pub(crate) fn encode_authenticated_health_budgeted(idle_ns:u64,
         tlvs.push(wbd_codec::ControlTlv::LegacyQuality(q.to_vec()));
     }
     let initial=wbd_codec::encode_control(&tlvs,budget)?;
-    let remaining=budget.saturating_sub(initial.len());
-    let maximum=remaining.min(max_padding).min(MAX_CONTROL_PADDING);
+    let mut remaining=budget.saturating_sub(initial.len());
+    let marker_len=if request&&remaining>=H3307_PAIR_DOWN_MARKER.len(){
+        bytes.extend_from_slice(&H3307_PAIR_DOWN_MARKER);
+        remaining-=H3307_PAIR_DOWN_MARKER.len();
+        H3307_PAIR_DOWN_MARKER.len()
+    }else{0};
+    let maximum=remaining.min(max_padding).min(MAX_CONTROL_PADDING-marker_len);
     if let Some(count)=control_random_below(maximum as u64+1){
         if count>0 {
             let mut suffix=vec![0u8;count as usize];
@@ -614,15 +642,27 @@ pub(crate) fn encode_authenticated_health_budgeted(idle_ns:u64,
             }
         }
     }
+    if marker_len!=0{
+        tlvs[health_index]=wbd_codec::ControlTlv::LegacyHealth(bytes);
+        return wbd_codec::encode_control(&tlvs,budget)
+    }
     Ok(initial)
+}
+pub(crate) fn encode_authenticated_health_live_with_pair_down(idle_ns:u64,receipt:Option<&wbd_codec::Receipt>,quality:Option<&[u8]>,payload_budget:usize,request:bool)->Result<Vec<u8>,wbd_codec::CodecError>{
+    encode_authenticated_health_budgeted_pair(idle_ns,receipt,quality,payload_budget,padding_max(),request)
 }
 /// Send a PLAN027 quality summary with the SAME encrypted Health idle hint.
 /// Caller chooses the low-rate schedule and passes genuine matched counts.
 pub(crate) fn encode_authenticated_low_rate_quality_live(idle_ns:u64,
     report:&wbd_recovery::LowRateQualityWire,payload_budget:usize,
 )->Result<Vec<u8>,wbd_codec::CodecError>{
+    encode_authenticated_low_rate_quality_live_with_pair_down(idle_ns,report,payload_budget,false)
+}
+pub(crate) fn encode_authenticated_low_rate_quality_live_with_pair_down(idle_ns:u64,
+    report:&wbd_recovery::LowRateQualityWire,payload_budget:usize,request:bool,
+)->Result<Vec<u8>,wbd_codec::CodecError>{
     let body=report.encode().map_err(|_|wbd_codec::CodecError::InvalidLength)?;
-    encode_authenticated_health_live(idle_ns,None,Some(&body),payload_budget)
+    encode_authenticated_health_live_with_pair_down(idle_ns,None,Some(&body),payload_budget,request)
 }
 
 /// Only an actual Rust authenticated Health-dead owner may seal this
@@ -637,8 +677,13 @@ pub(crate) fn encode_authenticated_retire_live(idle_ns:u64,payload_budget:usize)
 pub(crate) fn encode_authenticated_low_rate_signal_live(idle_ns:u64,
     signal:QualityWindowSignal,payload_budget:usize,
 )->Result<Vec<u8>,wbd_codec::CodecError>{
+    encode_authenticated_low_rate_signal_live_with_pair_down(idle_ns,signal,payload_budget,false)
+}
+pub(crate) fn encode_authenticated_low_rate_signal_live_with_pair_down(idle_ns:u64,
+    signal:QualityWindowSignal,payload_budget:usize,request:bool,
+)->Result<Vec<u8>,wbd_codec::CodecError>{
     let body=signal.encode()?;
-    encode_authenticated_health_live(idle_ns,None,Some(&body),payload_budget)
+    encode_authenticated_health_live_with_pair_down(idle_ns,None,Some(&body),payload_budget,request)
 }
 
 pub(crate) fn encode_authenticated_health_live(idle_ns:u64,
@@ -1069,4 +1114,56 @@ fn explicit_keepalive_range_bounds_initial_and_committed_sends(){
     assert!(HealthPolicy::with_range(7*s,3*s,30*s,None).is_none());
     assert!(HealthPolicy::with_range(3*s,7*s,20*s,None).is_none());
     assert_eq!(HealthClock::new(HealthPolicy::default_connected(),10*s).next_health,25*s);
+}
+
+#[cfg(test)]
+#[test]
+fn h3307_health_pair_marker_preserves_existing_codec_and_budget(){
+    let idle=123456789;
+    let old=encode_authenticated_health_budgeted(idle,None,None,512,0).unwrap();
+    let marked=encode_authenticated_health_budgeted_pair(idle,None,None,512,0,true).unwrap();
+    let decoded=parse_authenticated_control(&marked).unwrap();
+    assert!(decoded.peer_wants_pair_down);assert_eq!(decoded.peer_idle_ns,Some(idle));assert!(!decoded.quality);
+    let legacy=wbd_codec::decode_control(&marked,512).unwrap();
+    assert_eq!(legacy.len(),1);
+    match &legacy[0]{wbd_codec::ControlTlv::LegacyHealth(bytes)=>{
+        assert!((10..=74).contains(&bytes.len()));assert_eq!(&bytes[..2],&[1,0]);assert_eq!(&bytes[2..10],&idle.to_be_bytes());
+    },_=>panic!("old Health kind/shape changed")}
+    let mut short=vec![1,0];short.extend_from_slice(&idle.to_be_bytes());short.extend_from_slice(&H3307_PAIR_DOWN_MARKER[..23]);
+    let short=wbd_codec::encode_control(&[wbd_codec::ControlTlv::LegacyHealth(short)],512).unwrap();
+    assert!(!parse_authenticated_control(&short).unwrap().peer_wants_pair_down);
+    assert!(!parse_authenticated_control(&old).unwrap().peer_wants_pair_down);
+    assert_eq!(encode_authenticated_health_budgeted_pair(idle,None,None,old.len(),0,true).unwrap(),old);
+    let mut body=vec![1,0];body.extend_from_slice(&idle.to_be_bytes());body.extend_from_slice(&H3307_PAIR_DOWN_MARKER);body[12]^=1;
+    let damaged=wbd_codec::encode_control(&[wbd_codec::ControlTlv::LegacyHealth(body)],512).unwrap();
+    assert!(!parse_authenticated_control(&damaged).unwrap().peer_wants_pair_down);
+    let retire=encode_authenticated_health_budgeted_pair(idle,None,Some(&[4,1,0,0]),512,0,true).unwrap();
+    assert!(!parse_authenticated_control(&retire).unwrap().peer_wants_pair_down);
+    let activity=AuthenticatedActivity::default();assert!(!activity.peer_wants_pair_down());activity.record_peer_wants_pair_down();assert!(activity.peer_wants_pair_down());
+    assert!(!AuthenticatedActivity::default().peer_wants_pair_down());assert!(!h3307_downlink_pair_requested(true));
+}
+
+#[cfg(test)]
+#[test]
+fn h3307_initial_pair_request_only_advances_one_existing_health(){
+    let at=2_000_000_000;let mut h=HealthClock::new(HealthPolicy::default_connected(),at);
+    assert!(!h.tx_due(at));h.h3307_arm_initial_pair_down_request(at);assert!(h.tx_due(at));
+    assert_eq!(h.last_authenticated_age_ns(at),None);
+    h.on_health_send_result(at,true);assert!(!h.tx_due(at));assert!(!h.cold_receipts_pending());
+    assert!(h.next_tx_deadline().unwrap()>=at+13*SECOND_NS);
+}
+
+#[cfg(test)]
+#[test]
+fn h3307_merged_health_marker_preserves_real_low_rate_quality_and_signal(){
+    let report=wbd_recovery::LowRateQualityWire{id:5,first:90,last:99,
+        first_sent:10,received_unique:8,possibly_repaired:1,
+        mature:true,complete:true,capacity_limited:false};
+    let signal=QualityWindowSignal{kind:QualitySignalKind::Start,id:42,first:100,last:109,
+        first_sent:0,complete:false,capacity_limited:false};
+    let quality=parse_authenticated_control(&encode_authenticated_low_rate_quality_live_with_pair_down(77,&report,512,true).unwrap()).unwrap();
+    assert_eq!(quality.low_rate_quality,Some(report));assert!(quality.peer_wants_pair_down);assert_eq!(quality.peer_idle_ns,Some(77));
+    let event=parse_authenticated_control(&encode_authenticated_low_rate_signal_live_with_pair_down(88,signal,512,true).unwrap()).unwrap();
+    assert_eq!(event.low_rate_signal,Some(signal));assert!(event.peer_wants_pair_down);assert_eq!(event.peer_idle_ns,Some(88));
+    assert!(!parse_authenticated_control(&encode_authenticated_low_rate_signal_live(88,signal,512).unwrap()).unwrap().peer_wants_pair_down);
 }

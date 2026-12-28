@@ -209,6 +209,18 @@ pub(crate) struct H3299Copies{
     state:Option<State>,allow_extra:bool,
 }
 impl H3299Copies{
+    /// Cold sender-policy choice. A missing override follows the product
+    /// scope; explicit 0 observes originals without creating extra copies.
+    /// Invalid values remain fail-off and unsupported owners are unchanged.
+    pub(crate) fn selected(scope:bool,default_on:bool,mode:Option<&std::ffi::OsStr>)->Self{
+        if !scope{return Self::new(false)}
+        match mode{
+            Some(v) if v==std::ffi::OsStr::new("1")=>Self::new(true),
+            Some(v) if v==std::ffi::OsStr::new("0")=>Self::observe_only(),
+            None=>Self::new(default_on),
+            _=>Self::new(false),
+        }
+    }
     pub(crate) fn new(enabled:bool)->Self{
         // VecDeque::new has no backing allocation. Disabled has no state.
         Self{state:enabled.then(State::default),allow_extra:enabled}
@@ -381,6 +393,20 @@ mod tests{
         assert_eq!(c.next_wake(later),None);
         assert_eq!(c.state.as_ref().unwrap().counts.cleared,PACKETS as u64);
         assert_eq!(c.state.as_ref().unwrap().counts.dispatch,1);
+    }
+    #[test]
+    fn h3307_delayed_sender_cold_default_and_explicit_override(){
+        use std::ffi::OsStr;
+        for scope in [false,true]{for default_on in [false,true]{
+            for mode in [None,Some("0"),Some("1"),Some("invalid"),Some("")]{
+                let c=H3299Copies::selected(scope,default_on,mode.map(OsStr::new));
+                let on=scope&&match mode{None=>default_on,Some("1")=>true,_=>false};
+                let observing=on||scope&&mode==Some("0");
+                assert_eq!(c.enabled(),on);
+                assert_eq!(c.observing(),observing);
+                assert_eq!(c.pending(),0);
+            }
+        }}
     }
     #[test]
     fn h3299_delayed_retrans_disabled_and_capacity_not_len(){

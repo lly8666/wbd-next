@@ -934,8 +934,13 @@ impl GameKernelOwner{
                 let mut source_rejected=0u64;
                 let mut native_clocks=Vec::<(LogicalPacketId,NativeM4Clock)>::with_capacity(GAME4_FEC_SHARED_TUN_MAX_SOURCES_PER_TURN);
                 let mut native_m4_counts=[0u64;3];
-                let mut copies=if cfg!(target_os="linux")||(cfg!(target_os="android")&&!server){match std::env::var("WBD_H3299_DELAYED_MIDDLE_RETRANS").as_deref(){Ok("1")=>H3299Copies::new(true),Ok("0")=>H3299Copies::observe_only(),_=>H3299Copies::new(false)}}else{H3299Copies::new(false)};
-                if copies.observing(){eprintln!("H3299_DELAYED_RETRANS_START carrier=game{} role={} enabled={} generation={}",n,if server{"server"}else{"client"},u8::from(copies.enabled()),generation);}
+                let pair_scope=cfg!(target_os="linux")||(cfg!(target_os="android")&&!server);
+                let pair_mode=std::env::var_os("WBD_H3299_DELAYED_MIDDLE_RETRANS");
+                let mut copies=H3299Copies::selected(pair_scope,cfg!(target_os="linux")&&!server,pair_mode.as_deref());
+                let pair_waiting=pair_scope&&cfg!(target_os="linux")&&server&&pair_mode.is_none();
+                let mut pair_pending=pair_waiting;
+                if pair_pending{eprintln!("H3307_PAIR_DOWN_PENDING carrier=game{} generation={} role=server",n,generation);}
+                if copies.observing(){logical.observe_pair_sender();eprintln!("H3299_DELAYED_RETRANS_START carrier=game{} role={} enabled={} generation={}",n,if server{"server"}else{"client"},u8::from(copies.enabled()),generation);}
                 // Bounded local PMTU feedback: <=20 messages per 1s window,
                 // no per-flow timer/retry/extra worker. Usually Linux returns
                 // EMSGSIZE before a DF1 datagram enters this TUN owner.
@@ -972,6 +977,7 @@ impl GameKernelOwner{
                                 // No Game budget yet: each delayed lane-copy and
                                 // parity liability needs a separately measured contract.
                                 run.owner.configure_linux_relay_gate(None);
+                                if cfg!(target_os="linux")&&pair_mode.is_none(){run.owner.h3307_set_pair_observe(copies.observing());}
                                 // Only an actual active Game owner, never a failed
                                 // cold candidate, releases any inherited Normal A4 role.
                                 if let Some(role)=tx_role.as_ref(){role.release_helper();}
@@ -1123,6 +1129,14 @@ impl GameKernelOwner{
                     // consider the original low-frequency Health before business
                     // and parity can consume the last real carrier descriptor.
                     tx_health_rx.absorb(&mut health);
+                    if pair_pending&&tx_health_rx.peer_wants_pair_down()&&logical.is_active(generation){
+                        pair_pending=false;
+                        copies=H3299Copies::new(true);
+                        if let Some(owner)=native_tcp.as_mut(){owner.h3307_set_pair_observe(true);}
+                        logical.observe_pair_sender();
+                        eprintln!("H3307_PAIR_DOWN_ACCEPT carrier=game{} generation={} role=server",n,generation);
+                        eprintln!("H3299_DELAYED_RETRANS_START carrier=game{} role=server enabled=1 generation={}",n,generation);
+                    }
                     let health_now=health_origin.elapsed().as_nanos()
                         .min(u128::from(u64::MAX)) as u64;
                     // Do not send an early "Ready" from a local TLS lane.
@@ -1790,6 +1804,7 @@ impl GameKernelOwner{
                             wakeup:wakeup_shared.take(),deferred:None});
                     }
                 if copies.enabled(){tcp_out.retain(|f|{if f.kind==SourceKind::Extra{copies.note_extra_copied(f.len(),false,Instant::now());false}else{true}});}
+                if pair_waiting{eprintln!("H3307_PAIR_DOWN_FINAL carrier=game{} generation={} role=server accepted={} enabled={}",n,generation,u8::from(!pair_pending),u8::from(copies.enabled()));}
                 copies.clear();copies.report();
                 if let Some(a)=a4_seat.as_ref(){a.report(server,generation,n,fec_enabled);}
                 if h3203_observe{for (index,a) in fixed_group_audit.iter().enumerate(){

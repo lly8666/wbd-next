@@ -10,7 +10,7 @@ use crate::v4_game_fec::{GameFecTx,GameFecRx,GameFecCounters};
 use crate::v4_fec2_live_rx::VerifiedReceiveEpoch;
 use std::sync::{Arc,Mutex};
 use std::time::Instant;
-use crate::v4_native_health::{AuthenticatedActivity,parse_authenticated_control,encode_authenticated_health_live};
+use crate::v4_native_health::{AuthenticatedActivity,parse_authenticated_control,encode_authenticated_health_live_with_pair_down,h3307_downlink_pair_requested};
 use crate::cold_v4::UntrustedColdV4;
 use wbd_types::TunnelKey;
 use crate::runtime::game_shared::{
@@ -44,6 +44,7 @@ pub(crate) struct WindowsGameLaneCandidate{
     probe_pending:Option<u64>,
     probe_copied:bool,
     peer_authenticated:bool,
+    pair_down_request:bool,
 }
 #[cfg(any(target_os="windows",test))]
 impl WindowsGameLaneCandidate{
@@ -52,8 +53,8 @@ impl WindowsGameLaneCandidate{
     pub(crate) fn seal_probe(&mut self,idle_ns:u64,wire:&mut [u8])
         ->Result<(u64,usize),Error>{
         if self.probe_pending.is_some(){return Err(Error::Invalid)}
-        let body=encode_authenticated_health_live(idle_ns,None,None,
-            wire.len().saturating_sub(31)).map_err(|_|Error::Invalid)?;
+        let body=encode_authenticated_health_live_with_pair_down(idle_ns,None,None,
+            wire.len().saturating_sub(31),self.pair_down_request).map_err(|_|Error::Invalid)?;
         if 14+body.len()>wire.len(){return Err(Error::Invalid)}
         wire[14..14+body.len()].copy_from_slice(&body);
         let (pn,len)=self.rekey.tx.seal_in_place(0,wire,body.len(),0)
@@ -115,6 +116,7 @@ fn read_game_health(wire:&[u8],now:u64,evidence:&AuthenticatedActivity)
     let idle=value.peer_idle_ns.ok_or(Error::Invalid)?;
     if value.receipt.is_some()||value.quality{return Err(Error::Invalid)}
     evidence.record_batch(now,0,Some((now,idle)));
+    if value.peer_wants_pair_down{evidence.record_peer_wants_pair_down();}
     #[cfg(target_os="windows")]
     if !value.peer_retire{evidence.record_windows_game_health(now);}
     Ok(())
@@ -408,6 +410,7 @@ pub struct GameAdapter{
     #[cfg(any(target_os="windows",any(target_os="linux",target_os="android"),test))]
     startup_pad_last_gc_ms:u64,
     health_origin:Instant,health:Arc<AuthenticatedActivity>,
+    pair_down_request:bool,
     #[cfg(feature="fec2_product_record")]
     fec:Option<GameFecTx>,
 }
@@ -484,7 +487,7 @@ impl GameAdapter{
             startup_pad_wire_limit:0,
             #[cfg(any(target_os="windows",any(target_os="linux",target_os="android"),test))]
             startup_pad_last_gc_ms:0,
-            health_origin,health,
+            health_origin,health,pair_down_request:false,
             #[cfg(feature="fec2_product_record")]
             fec:None})
     }
@@ -560,7 +563,9 @@ impl GameAdapter{
             direction:FlowDirection::Tx
         };
         let rx_scope=GameScope{direction:FlowDirection::Rx,..tx_scope};
-        Self::new(tx_scope,rx_scope,material,suite)
+        let mut adapter=Self::new(tx_scope,rx_scope,material,suite)?;
+        adapter.pair_down_request=h3307_downlink_pair_requested(server);
+        Ok(adapter)
     }
     /// An existing ORIGINAL TLS/M1 committed single lane may be renewed
     /// without a new GameAdapter or per-lane GameRx/FEC duplicate authority.
@@ -631,7 +636,7 @@ impl GameAdapter{
     )->Result<WindowsGameLaneCandidate,Error>{
         let rekey=self.prepare_original_game_lane_rekey(cold,server)?;
         Ok(WindowsGameLaneCandidate{rekey,probe_pending:None,
-            probe_copied:false,peer_authenticated:false})
+            probe_copied:false,peer_authenticated:false,pair_down_request:self.pair_down_request})
     }
     /// At the existing TX/RX work boundary, replace only this slot.
     /// Old RX replay state is MOVED to a retiring tuple owner; the
@@ -720,8 +725,8 @@ impl GameAdapter{
         // Limit only outgoing Health padding for the Linux cold carrier.
         let wire_cap=wire.len().min(self.native_tx_record_wire_mtu.unwrap_or(usize::MAX));
         let wire=&mut wire[..wire_cap];
-        let body=encode_authenticated_health_live(idle_ns,None,None,
-            wire.len().saturating_sub(31)).map_err(|_|Error::Invalid)?;
+        let body=encode_authenticated_health_live_with_pair_down(idle_ns,None,None,
+            wire.len().saturating_sub(31),self.pair_down_request).map_err(|_|Error::Invalid)?;
         if 14+body.len()>wire.len(){return Err(Error::Invalid)}
         wire[14..14+body.len()].copy_from_slice(&body);
         self.lanes[idx].tx.seal_in_place(0,wire,body.len(),0)
@@ -2070,4 +2075,14 @@ mod tests{
         assert_eq!(cases,2);
     }
 
+}
+
+#[cfg(test)]
+#[test]
+fn h3307_game_authenticated_health_marker_is_pure_health(){
+    let wire=crate::v4_native_health::encode_authenticated_health_live_with_pair_down(123,None,None,512,true).unwrap();
+    let activity=AuthenticatedActivity::default();
+    assert!(read_game_health(&wire,1,&activity).is_ok());
+    assert!(activity.has_verified_peer_health());assert!(activity.peer_wants_pair_down());
+    assert!(!AuthenticatedActivity::default().peer_wants_pair_down());
 }

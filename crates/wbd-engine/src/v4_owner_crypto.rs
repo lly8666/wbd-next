@@ -354,6 +354,7 @@ pub(crate) struct BackgroundRxReceipt{
     pub(crate) authenticated_control:bool,
     pub(crate) authenticated_health_hint:Option<u64>,
     pub(crate) authenticated_peer_retire:bool,
+    pub(crate) authenticated_peer_wants_pair_down:bool,
     #[cfg(feature="fec2_product_record")]
     pub(crate) quality_signal:Option<crate::v4_native_health::QualityWindowSignal>,
     #[cfg(feature="fec2_product_record")]
@@ -580,6 +581,7 @@ impl ProtectedBackgroundRx{
                     receipt.authenticated_control=true;
                     receipt.authenticated_health_hint=control.peer_idle_ns;
                     receipt.authenticated_peer_retire=control.peer_retire;
+                    receipt.authenticated_peer_wants_pair_down=control.peer_wants_pair_down;
                     #[cfg(feature="fec2_product_record")]
                     {receipt.quality_signal=control.low_rate_signal;
                      receipt.quality_report=control.low_rate_quality;}
