@@ -879,7 +879,17 @@ def runner(root,out,product,built,mode,condition,variant):
         else:
             selection=not any(sw.values())
         r["h3307_selection_qualified"]=selection
-        r["retrans_qualified"]=selection and all(w["copy_receipt_qualified"] and w["logical_qualified"] for w in r["retrans_witness"].values())
+        sender="client" if DIRECTION=="up" else "server"
+        sw=r["retrans_witness"][sender]; peer="server" if sender=="client" else "client"
+        srows=[x for x in sw["logical_connections"] if x.get("src") in range(18480,18484) or x.get("dst") in range(18480,18484)]
+        logical_retries=sum(x.get("total_retrans",0) for x in srows)
+        copied_retry=sw["copied_sums"]["retx_copied"];extra=sw["copied_sums"]["actual_copied"]
+        # No fake positive witness required for truly idle/high FEC with zero
+        # logical retransmissions. But an actual logical retry must exercise
+        # source marking and actual M4 copied backup under this GE workload.
+        exercise=(variant=="0" or logical_retries==0 or (copied_retry>0 and extra>0 and r["h3302_pair_witness"][sender]["tx_sums"]["marked"]>0 and r["h3302_pair_witness"][peer]["rx_sums"]["decoded"]>0))
+        r["h3307_actual_retry_witness"]=dict(logical_retries=logical_retries,copied_retry=copied_retry,actual_extra=extra,qualified=exercise)
+        r["retrans_qualified"]=selection and exercise and all(w["copy_receipt_qualified"] and w["logical_qualified"] for w in r["retrans_witness"].values())
         r["load_progress"]={d:[sum(f["rx_bins"][i] for f in q.get("flows",[]) if f["direction"]==d) for i in range(LOAD_S)] for d in ("up","down")}
         integrity=bool(q) and len(q["flows"])==FLOWS and all(f["exact"] and f["bytes"]>0 and f["direction"]==DIRECTION for f in q["flows"])
         business=bool(q) and all(v["received"]>0 and v["accepted"]>0 for v in q["udp"].values()) and all(v in (0,1) if k=="ping-load" else v==0 for k,v in q["app_returncodes"].items()) and (r["cold_warmup_ping"].get("received") or 0)>0 and (r["post_idle_warmup_ping"].get("received") or 0)>0
