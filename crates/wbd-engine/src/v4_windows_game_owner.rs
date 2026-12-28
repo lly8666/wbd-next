@@ -1430,7 +1430,7 @@ mod tests{
                 assert!(!rows.is_empty());
                 for row in rows{
                     let flow=r.entries[&hs[row.lane as usize-1]].lock().unwrap().flow;
-                    let tx=carrier::Tx{flow:&flow,source_mac:[2;6],next_hop_mac:[4;6],mtu:1280};
+                    let tx=carrier::Tx{flow:&flow,source_mac:[2;6],next_hop_mac:[4;6],mtu:1280,l3:false};
                     let mut out=[0u8;1536];
                     let frame=tx.frame(500,500,0,carrier::Payload::Record(
                         &row.wire[..row.length as usize]),&mut out).unwrap();

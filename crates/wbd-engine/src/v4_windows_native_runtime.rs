@@ -25,12 +25,14 @@
  };
  #[cfg(not(feature="winxdp_tx_trial"))]
 use wbd_platform::windows_native_io::NpcapTx as NativeTx;
-#[cfg(feature="winxdp_tx_trial")]
+#[cfg(all(feature="winxdp_tx_trial",not(feature="winxdp_native_trial")))]
 use wbd_platform::windows_xdp_tx::XdpTx as NativeTx;
+#[cfg(feature="winxdp_native_trial")]
+use super::carrier_io::WinTx as NativeTx;
 #[cfg(not(feature="winxdp_native_trial"))]
 use wbd_platform::windows_native_io::NpcapRx as NativeRx;
 #[cfg(feature="winxdp_native_trial")]
-use wbd_platform::windows_xdp_rx::XdpRx as NativeRx;
+use super::carrier_io::WinRx as NativeRx;
 use wbd_platform::ipv4_tcp::{SackRange32 as WireSack,PacketPersona};
  use wbd_platform::rx_ipv4_tcp::extend_seq32;
  #[cfg(feature="winxdp_native_trial")]
@@ -205,8 +207,10 @@ fn log_health_terminal(m:&WindowsOriginalM2,now:u64)->i32{
      #[cfg(feature="winxdp_native_trial")]
      pub npcap:[usize;6],
      pub wintun:WintunFns,
+     // Explicit same-package cold selector. 0=XDP, 1=WinDivert L3.
+     pub carrier_kind:u64,
  }
- // The stable 192-byte Go ABI carries devices, not a second copy of
+ // The Go ABI carries devices, not a second copy of
  // IPv6 addresses. Pin the protected tuple to both native halves at attach.
  #[derive(Clone,Copy)]
  struct NormalConfig{
@@ -222,8 +226,12 @@ fn log_health_terminal(m:&WindowsOriginalM2,now:u64)->i32{
      #[inline]
      pub(super) fn tx<'a>(&self,flow:&'a GoFlow)->carrier::Tx<'a>{
          carrier::Tx{flow,mtu:self.path_mtu as usize,
-             source_mac:self.source_mac,next_hop_mac:self.next_hop_mac}
+             source_mac:self.source_mac,next_hop_mac:self.next_hop_mac,l3:self.is_l3()}
      }
+     #[inline]
+     pub(super) fn is_l3(&self)->bool{self.carrier_kind==1}
+     #[inline]
+     pub(super) fn physical_len(&self,len:usize)->usize{carrier::wire_len(len,self.is_l3())}
  }
  #[cfg(feature="winxdp_native_trial")]
  impl WbdWinNativeAttachV1{
@@ -536,6 +544,13 @@ impl NpfSourceBatch<'_>{
     }
 }
 #[inline]
+fn native_send_batch(tx:&mut NativeTx,frames:&[&[u8]])->Result<wbd_platform::TxBatchOutcome,i32>{
+    #[cfg(feature="winxdp_native_trial")]
+    {tx.send_batch(frames).map_err(|_|BAD_STAGE)}
+    #[cfg(not(feature="winxdp_native_trial"))]
+    {Ok(tx.send_batch(frames))}
+}
+#[inline]
 fn native_tx_failed(_tx:&NativeTx)->bool{
     #[cfg(feature="winxdp_tx_trial")]
     { _tx.failed() }
@@ -655,7 +670,7 @@ fn stage_sources(
      // One bounded Wintun drain, ONE Entry lock to seal ALL ready sources,
      // ONE NPF ready-only queue and ONE lock to settle real driver receipts.
      // No Vec, Go call, thread pool or shared registry lookup per packet.
-     let record_offset=carrier::record_offset(&cfg.flow);
+     let record_offset=carrier::staging_offset(&cfg.flow,cfg.is_l3());
      let mut source_len=[0usize;BATCH];
      let mut source_sample=[None;BATCH];
      let mut generated:[Option<Vec<u8>>;BATCH]=std::array::from_fn(|_|None);
@@ -969,6 +984,8 @@ fn stage_sources(
      counters.tx_seq.store(last_seq.wrapping_add(last_used as u32),Ordering::Release);
      let attempt_at=tcp.as_ref().map(|_|Instant::now());
      let result=batch.submit(&lens[..total]);
+     #[cfg(feature="winxdp_native_trial")]
+     let result=result.map_err(|_|BAD_STAGE)?;
      if trace_source{
          let at=trace_wall_ns();
          for i in 0..count{
@@ -1017,7 +1034,7 @@ fn stage_sources(
                  }
              }
              if status==1{
-                 fresh_bytes+=lens[i] as u64;
+                 fresh_bytes+=cfg.physical_len(lens[i]) as u64;
                  counters.tx_copied.fetch_add(1,Ordering::Relaxed);
                  // Never count an M1 proposal on failed or partially
                  // accepted Npcap prefix. No shadow/repair double count.
@@ -1124,7 +1141,10 @@ fn stage_sources(
              }
              let last=&batch.rows[count-1];
              counters.tx_seq.store(last.seq.wrapping_add(last.used),Ordering::Release);
-             loan.submit(&lengths[..count])
+             let outcome=loan.submit(&lengths[..count]);
+              #[cfg(feature="winxdp_native_trial")]
+              let outcome=outcome.map_err(|_|BAD_STAGE)?;
+              outcome
          },
          Err(e)=>wbd_platform::TxBatchOutcome{accepted_prefix:0,uncertain_index:None,error:Some(e)},
      };
@@ -1135,7 +1155,7 @@ fn stage_sources(
              1=>{
                  copied+=1;
                  counters.tx_copied.fetch_add(1,Ordering::Relaxed);
-                 counters.fresh_outer_bytes.fetch_add(lengths[i] as u64,Ordering::Relaxed);
+                 counters.fresh_outer_bytes.fetch_add(cfg.physical_len(lengths[i]) as u64,Ordering::Relaxed);
              },
              2=>uncertain+=1,
              _=>{},
@@ -1209,11 +1229,11 @@ fn stage_sources(
              &wire[..used],*ip_id,&mut frame)?;
          *ip_id=ip_id.wrapping_add(1);
          counters.tx_seq.store(seq.wrapping_add(used as u32),Ordering::Release);
-         let outcome=npf.send_batch(&[raw]);
+         let outcome=native_send_batch(npf,&[raw])?;
          let accepted=kernel_result(outcome,1,0)?==1;
          if accepted{
              counters.ack_sent.store(ack,Ordering::Release);
-             counters.feedback_outer_bytes.fetch_add(raw.len() as u64,Ordering::Relaxed);
+             counters.feedback_outer_bytes.fetch_add(cfg.physical_len(raw.len()) as u64,Ordering::Relaxed);
          }
          let mut e=lock_owner(lane,counters,LockDirection::Tx)?;
          m2_finish_feedback_entry(&mut e,cfg.epoch,cfg.luid,cfg.ifindex,
@@ -1246,14 +1266,14 @@ fn stage_sources(
          let raw=packet_frame(cfg,seq,ack,
              &wire[..used],*ip_id,&mut frame)?;
          *ip_id=ip_id.wrapping_add(1);
-         let outcome=npf.send_batch(&[raw]);
+         let outcome=native_send_batch(npf,&[raw])?;
          let kernel=kernel_result(outcome,1,0)?;
          if kernel==1{
              counters.ack_sent.store(ack,Ordering::Release);
-             counters.repair_outer_bytes.fetch_add(raw.len() as u64,Ordering::Relaxed);
+             counters.repair_outer_bytes.fetch_add(cfg.physical_len(raw.len()) as u64,Ordering::Relaxed);
              counters.repair_packets.fetch_add(1,Ordering::Relaxed);
          }else if kernel==2{
-             counters.repair_uncertain_bytes.fetch_add(raw.len() as u64,Ordering::Relaxed);
+             counters.repair_uncertain_bytes.fetch_add(cfg.physical_len(raw.len()) as u64,Ordering::Relaxed);
          }
          let mut e=lock_owner(lane,counters,LockDirection::Tx)?;
          m2_complete_repair_entry(&mut e,cfg.epoch,cfg.luid,cfg.ifindex,
@@ -1278,11 +1298,11 @@ fn stage_sources(
      let raw=cfg.tx(&cfg.flow).frame(counters.tx_seq.load(Ordering::Acquire),
          ack,*ip_id,carrier::Payload::Ack(&blocks[..count]),&mut frame)?;
      *ip_id=ip_id.wrapping_add(1);
-     let outcome=npf.send_batch(&[raw]);
+     let outcome=native_send_batch(npf,&[raw])?;
      if kernel_result(outcome,1,0)?!=1{return Err(BAD_STAGE)}
      counters.ack_sent.store(ack,Ordering::Release);
      counters.sack_sent_rev.store(rev,Ordering::Release);
-     counters.pure_ack_outer_bytes.fetch_add(raw.len() as u64,Ordering::Relaxed);
+     counters.pure_ack_outer_bytes.fetch_add(cfg.physical_len(raw.len()) as u64,Ordering::Relaxed);
      if native_tx_failed(npf){return Err(BAD_STAGE)}
      Ok(())
  }
@@ -2555,7 +2575,7 @@ fn stage_sources(
              };
              #[cfg(feature="winxdp_native_trial")]
              let frame_bytes=batch.frame(_i);
-             let Some(packet)=carrier::ethernet(&cfg.flow,frame_bytes)else{continue};
+             let Some(packet)=carrier::ip_packet(&cfg.flow,frame_bytes,cfg.is_l3())else{continue};
              #[cfg(feature="winxdp_native_trial")]
              if let Some(r)=rotation.as_ref(){
                  match rotation_rx.other(r,cfg.local_port,packet,frame_bytes,&mut tun,&mut plain,&tx_notify,tunnel_dns.as_ref(),&mut tcp_rx){
@@ -2684,10 +2704,10 @@ fn stage_sources(
      assert_eq!(size_of::<ColdSplitSourceV1>(),104);
      assert_eq!(offset_of!(ColdSplitSourceV1,cn),56);
      assert_eq!(offset_of!(ColdSplitSourceV1,domains),88);
-     assert_eq!(size_of::<WbdWinNativeAttachV1>(),192);
-     assert_eq!(size_of::<WbdWinNativeAttachV2>(),208);
-     assert_eq!(offset_of!(WbdWinNativeAttachV3,split),216);
-     assert_eq!(size_of::<WbdWinNativeAttachV3>(),320);
+     assert_eq!(size_of::<WbdWinNativeAttachV1>(),200);
+     assert_eq!(size_of::<WbdWinNativeAttachV2>(),216);
+     assert_eq!(offset_of!(WbdWinNativeAttachV3,split),224);
+     assert_eq!(size_of::<WbdWinNativeAttachV3>(),328);
      assert_eq!(offset_of!(ColdSplitSourceV1,tcp_synthetic4),96);
      assert_eq!(offset_of!(ColdSplitSourceV1,tcp_owned),100);
  }
@@ -2880,7 +2900,9 @@ fn stage_sources(
      if config.version!=1||config.size as usize!=std::mem::size_of::<WbdWinNativeAttachV1>()
          ||config.owner==0||config.local_port==0||config.peer_port==0
          ||config.rx_capture==0||config.tx_capture==0||config.wintun_session==0
-         ||config.wintun_read_event==0{return INVALID}
+         ||config.wintun_read_event==0||config.carrier_kind>1{return INVALID}
+     #[cfg(not(feature="winxdp_native_trial"))]
+     if config.carrier_kind!=0{return INVALID}
      let lane=match lookup(config.owner){Ok(v)=>v,Err(code)=>return code};
      let flow={
          let mut e=match lane.lock(){Ok(v)=>v,Err(_)=>return BAD_STAGE};
@@ -2903,6 +2925,7 @@ fn stage_sources(
          if let Err(code)=configure_native_auto(&mut e,auto_policy){return code}
          e.flow
      };
+     eprintln!("H3310_WINDOWS_NATIVE_CARRIER kind={} mode={} ipv6={}",if config.is_l3(){"divert"}else{"xdp"},if fixed{"fixed_or_auto"}else{"off"},u8::from(flow.is_ipv6()));
      let config=NormalConfig{attach:config,flow,small_strict};
      let (wtx,wrx)=match unsafe{io::split_borrowed_wintun(
          config.wintun_session,config.wintun_read_event,config.wintun)}{
@@ -2918,7 +2941,7 @@ fn stage_sources(
      #[cfg(feature="winxdp_native_trial")]
      if config.npcap != [0;6]{return INVALID}
      #[cfg(feature="winxdp_native_trial")]
-     let capture=match unsafe{NativeRx::from_cold(config.rx_capture)}{
+     let capture=match unsafe{NativeRx::from_cold(config.rx_capture,config.carrier_kind)}{
          Ok(v)=>v,Err(_)=>return INVALID
      };
      #[cfg(not(feature="winxdp_tx_trial"))]
@@ -2932,7 +2955,7 @@ fn stage_sources(
          Ok(v)=>v,Err(_)=>return BAD_STAGE
      };
      #[cfg(feature="winxdp_native_trial")]
-     let sender=match unsafe{NativeTx::from_cold(config.tx_capture)}{
+     let sender=match unsafe{NativeTx::from_cold(config.tx_capture,config.carrier_kind)}{
          Ok(v)=>v,Err(_)=>return INVALID
      };
      let stop=match WakeEvent::new(){Ok(v)=>Arc::new(v),Err(_)=>return BAD_STAGE};
@@ -2952,7 +2975,7 @@ fn stage_sources(
      }
      let counters=Arc::new(counter_state);
      #[cfg(feature="winxdp_native_trial")]
-     let rotation=if unsafe{wbd_platform::windows_xdp_rx::is_rotatable(config.rx_capture)}{
+     let rotation=if !config.is_l3()&&unsafe{wbd_platform::windows_xdp_rx::is_rotatable(config.rx_capture)}{
          Some(Arc::new(rotation::NormalRotation::new(rotation::NormalPath{cfg:config,lane:Arc::clone(&lane),
              counters:Arc::clone(&counters),sack:sack_negotiated},fixed,auto_policy)))
      }else{None};
@@ -3574,12 +3597,13 @@ fn stage_sources(
          assert!(counters.stopping.load(Ordering::Acquire));
      }
      #[test]
-     fn native_go_rust_c_abi_is_192_bytes_and_fixed_offsets(){
+     fn native_go_rust_c_abi_is_200_bytes_and_fixed_offsets(){
          use std::mem::{offset_of,size_of};
-         assert_eq!(size_of::<WbdWinNativeAttachV1>(),192);
+         assert_eq!(size_of::<WbdWinNativeAttachV1>(),200);
          assert_eq!(offset_of!(WbdWinNativeAttachV1,rx_capture),80);
          assert_eq!(offset_of!(WbdWinNativeAttachV1,npcap),112);
          assert_eq!(offset_of!(WbdWinNativeAttachV1,wintun),160);
+         assert_eq!(offset_of!(WbdWinNativeAttachV1,carrier_kind),192);
          assert_eq!(size_of::<WbdWinNativeStatsV1>(),48);
          assert_eq!(size_of::<NpcapFns>(),6*size_of::<usize>());
          assert_eq!(size_of::<WintunFns>(),4*size_of::<usize>());
@@ -3588,7 +3612,7 @@ fn stage_sources(
      fn fixed_v2_attach_is_versioned_and_does_not_change_v1_abi(){
          assert_eq!(std::mem::size_of::<WbdWinNativeAttachV2>(),
              std::mem::size_of::<WbdWinNativeAttachV1>()+16);
-         assert_eq!(std::mem::size_of::<WbdWinNativeAttachV1>(),192);
+         assert_eq!(std::mem::size_of::<WbdWinNativeAttachV1>(),200);
      }
      #[test]
      fn native_ack_stops_at_gap_and_merges_verified_ranges_only(){
@@ -3692,3 +3716,40 @@ pub unsafe extern "C" fn wbd_m0_win_xdp_change_port(rx:usize,port:u16,add:u32)->
 #[cfg(feature="winxdp_native_trial")]
 #[no_mangle]
 pub extern "C" fn wbd_m0_win_xdp_driver_status()->i32{wbd_platform::windows_xdp_rx::driver_status()}
+
+// WinDivert uses IP-only native buffers, separate cold exports from XDP.
+#[cfg(feature="winxdp_native_trial")]
+#[no_mangle]
+pub unsafe extern "C" fn wbd_m0_win_divert_open(index:u32,family:u32,local:*const u8,peer:*const u8,
+    peer_port:u16,ports:*const u16,count:u32,handles:*mut usize)->i32{
+    use std::net::{IpAddr,Ipv4Addr,Ipv6Addr};
+    if local.is_null()||peer.is_null()||ports.is_null()||handles.is_null()||index==0||
+        peer_port==0||!matches!(count,1|2|4){return INVALID}
+    let (local,peer)=match family{
+        4=>(IpAddr::V4(Ipv4Addr::from(unsafe{*(local as *const [u8;4])})),
+            IpAddr::V4(Ipv4Addr::from(unsafe{*(peer as *const [u8;4])}))),
+        6=>(IpAddr::V6(Ipv6Addr::from(unsafe{*(local as *const [u8;16])})),
+            IpAddr::V6(Ipv6Addr::from(unsafe{*(peer as *const [u8;16])}))),
+        _=>return INVALID,
+    };
+    let ports=unsafe{std::slice::from_raw_parts(ports,count as usize)};
+    match wbd_platform::windows_divert_io::cold_open(index,local,peer,peer_port,ports){
+        Ok((rx,tx))=>{unsafe{handles.write(rx);handles.add(1).write(tx)};0},
+        Err(_)=>BAD_STAGE,
+    }
+}
+#[cfg(feature="winxdp_native_trial")]
+#[no_mangle]
+pub unsafe extern "C" fn wbd_m0_win_divert_read(rx:usize,dst:*mut u8,cap:usize)->i32{
+    unsafe{wbd_platform::windows_divert_io::cold_read(rx,dst,cap)}
+}
+#[cfg(feature="winxdp_native_trial")]
+#[no_mangle]
+pub unsafe extern "C" fn wbd_m0_win_divert_write(tx:usize,src:*const u8,len:usize)->i32{
+    unsafe{wbd_platform::windows_divert_io::cold_write(tx,src,len)}
+}
+#[cfg(feature="winxdp_native_trial")]
+#[no_mangle]
+pub unsafe extern "C" fn wbd_m0_win_divert_close(rx:usize,tx:usize)->i32{
+    unsafe{wbd_platform::windows_divert_io::close_after_join(rx,tx)};0
+}

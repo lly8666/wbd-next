@@ -8,6 +8,7 @@ use wbd_platform::rx_ipv4_tcp::{self,RxError,UnauthenticatedAck,UnauthenticatedD
 use wbd_platform::windows_native_io as io;
 
 pub(super) const L2:usize=14;
+// Host-side frame layout only; the wire budget retains the physical L2 cost.
 
 /// V1's address fields stay byte-identical for IPv4. For IPv6 the only
 /// valid V1 encoding is both fields zero; the full pair is in WBGH.
@@ -37,8 +38,25 @@ pub(super) fn record_offset(flow:&GoFlow)->usize {
 }
 
 #[inline]
+pub(super) fn staging_offset(flow:&GoFlow,l3:bool)->usize {
+    record_offset(flow)-if l3{L2}else{0}
+}
+
+#[inline]
+pub(super) fn wire_len(host_len:usize,l3:bool)->usize {
+    host_len+if l3{L2}else{0}
+}
+
+#[inline]
 pub(super) fn ethernet<'a>(flow:&GoFlow,frame:&'a [u8])->Option<&'a [u8]> {
     if flow.is_ipv6(){io::ethernet_ipv6(frame)}else{io::ethernet_ipv4(frame)}
+}
+
+#[inline]
+pub(super) fn ip_packet<'a>(flow:&GoFlow,frame:&'a [u8],l3:bool)->Option<&'a [u8]>{
+    if !l3{return ethernet(flow,frame)}
+    let version=if flow.is_ipv6(){6}else{4};
+    (frame.first().copied()?>>4==version).then_some(frame)
 }
 
 // A port is only a fast mailbox/lane index. Both full addresses and
@@ -92,12 +110,14 @@ pub(super) struct Tx<'a>{
     pub source_mac:[u8;6],
     pub next_hop_mac:[u8;6],
     pub mtu:usize,
+    pub l3:bool,
 }
 impl Tx<'_>{
     #[inline]
     pub(super) fn frame<'b>(self,seq:u32,ack:u32,ip_id:u16,payload:Payload<'_>,
         out:&'b mut [u8])->Result<&'b [u8],i32>{
-        let ip=out.get_mut(L2..).ok_or(INVALID)?;
+        let header=if self.l3{0}else{L2};
+        let ip=out.get_mut(header..).ok_or(INVALID)?;
         let p=Presentation{ack32:ack,advertised_window:65535,ip_id,persona:PacketPersona::Windows11};
         let (kind,n)=if self.flow.is_ipv6(){
             let t=self.flow.ipv6_tuple(false);
@@ -116,10 +136,12 @@ impl Tx<'_>{
             }.map_err(|_|INVALID)?;
             (0x0800u16,bytes.len())
         };
-        out[..6].copy_from_slice(&self.next_hop_mac);
-        out[6..12].copy_from_slice(&self.source_mac);
-        out[12..L2].copy_from_slice(&kind.to_be_bytes());
-        Ok(&out[..L2+n])
+        if !self.l3{
+            out[..6].copy_from_slice(&self.next_hop_mac);
+            out[6..12].copy_from_slice(&self.source_mac);
+            out[12..L2].copy_from_slice(&kind.to_be_bytes());
+        }
+        Ok(&out[..header+n])
     }
 }
 
@@ -190,11 +212,17 @@ mod tests{
         assert_eq!(record_offset(&flow),74);
         let reverse=GoFlow{client_ip6:flow.server_ip6,server_ip6:flow.client_ip6,
             client_port:flow.server_port,server_port:flow.client_port,..flow};
-        let tx=Tx{flow:&flow,source_mac:[2;6],next_hop_mac:[4;6],mtu:1460};
+        let tx=Tx{flow:&flow,source_mac:[2;6],next_hop_mac:[4;6],mtu:1460,l3:false};
         let rx=Rx::new(&reverse,1460,PacketPersona::Windows11);
         let mut scratch=[0x91u8;1536];
         let frame=tx.frame(791,500,0,Payload::InPlace(1400),&mut scratch).unwrap();
         assert_eq!(frame.len(),1474);
+        let mut direct=[0x91u8;1536];
+        let l3=Tx{l3:true,..tx}.frame(791,500,0,Payload::InPlace(1400),&mut direct).unwrap();
+        assert_eq!(l3,&frame[L2..]);
+        assert_eq!(wire_len(l3.len(),true),frame.len());
+        assert_eq!(staging_offset(&flow,true),60);
+        assert_eq!(ip_packet(&flow,l3,true),Some(l3));
         assert!(candidate_frame(&flow,41001,frame,true));
         assert!(!candidate_frame(&flow,41002,frame,true));
         assert!(candidate_frame(&reverse,443,frame,false));

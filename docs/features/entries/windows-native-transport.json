@@ -167,7 +167,8 @@
     "H2963 new defaults and Game two-flight candidate NOT_RUN at commit; actual native modes, P2 copied rows and Linux XDP_OPTIONS require new-source evidence. Physical zero-copy unverified. docs/devlog/M0/20261216-M0-H2963-P2-ZEROCOPY-DEFAULT.md",
     "H3285 frozen combined product actual business/package qualification is recorded separately; source inspection alone not PASS.",
     "H3293 user-selected H3290 all Game Off/Fixed default, actual H3290 A/B Game2 Fixed6 only; Win Normal original small-strict unchanged in this round.",
-    "H3309 user USB/RNDIS generic DNS queues=1 succeeded; TCP RSS query unsupported prevented startup. Native compile/ABI and package PASS, physical phone tether single-queue actual unverified; no new Hyper-V switch or driver modifications."
+    "H3309 user USB/RNDIS generic DNS queues=1 succeeded; TCP RSS query unsupported prevented startup. Native compile/ABI and package PASS, physical phone tether single-queue actual unverified; no new Hyper-V switch or driver modifications.",
+    "H3310 optional Windows L3 WinDivert candidate: separate cold backend and true IP-only native batches; no default change, actual integrated business and physical AX200 qualification pending; native ABI same-package recompiled."
   ],
   "promotion": null,
   "legacy_branch_reason": "旧M4/集成分支为冻结历史；M0现只在main接线和验收，旧SOURCE原始证据均保留。",

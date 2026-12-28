@@ -29,13 +29,13 @@ use super::native_runtime::{RxCommand as GameRxCommand,RxStep as GameRxStep,RxOw
 use super::native_runtime::health_tx::{carrier_wait_ms,health_attempt_next_cursor,next_active_health_slot,HealthPriorityProgress,PriorityOutcome};
 const FRAME_CAP:usize=2304;
 #[cfg(feature="winxdp_native_trial")]
-use wbd_platform::{windows_xdp_tx::XdpTx,windows_xdp_rx::XdpRx};
+use super::carrier_io::{WinTx,WinRx};
 #[cfg(feature="winxdp_native_trial")]
-type GameTx=XdpTx;
+type GameTx=WinTx;
 #[cfg(not(feature="winxdp_native_trial"))]
 type GameTx=Vec<NpcapTx>;
 #[cfg(feature="winxdp_native_trial")]
-type GameRx=XdpRx;
+type GameRx=WinRx;
 #[cfg(not(feature="winxdp_native_trial"))]
 type GameRx=Vec<NpcapRx>;
 #[cfg(feature="winxdp_native_trial")]
@@ -221,7 +221,7 @@ impl GameColdCandidate {
         let (pn,n)=p.prepared.crypto.seal_probe(0,&mut wire).map_err(|_|BAD_STAGE)?;
         let bytes=wire_frame(cfg,&p.lane,p.lane.tx_seq,p.ack.ack(),&wire[..n],*id,&mut frame)?;
         *id=id.wrapping_add(1);
-        let outcome=send_lane(npf,p.prepared.slot(),&[bytes]);
+        let outcome=send_lane(npf,p.prepared.slot(),&[bytes])?;
         let copied=outcome.accepted_prefix==1&&outcome.uncertain_index.is_none();
         p.prepared.crypto.probe_result(pn,copied).map_err(|_|BAD_STAGE)?;
         if copied{p.lane.tx_seq=p.lane.tx_seq.wrapping_add(n as u32);p.probe_sent=true;
@@ -290,7 +290,9 @@ fn configs(c:&WbdWinGameNativeAttachV3)->Result<(Arc<Mutex<game::WinGameGroup>>,
         c.first.version!=1||
         c.first.size as usize!=std::mem::size_of::<WbdWinNativeAttachV1>()||
         c.first.wintun_session==0||c.first.wintun_read_event==0||
-        c.first.luid==0||c.first.ifindex==0{return Err(INVALID)}
+        c.first.luid==0||c.first.ifindex==0||c.first.carrier_kind>1{return Err(INVALID)}
+    #[cfg(not(feature="winxdp_native_trial"))]
+    if c.first.carrier_kind!=0{return Err(INVALID)}
     let extra=&c.extra[..c.lanes as usize-1];
     let owners=std::iter::once(c.first.owner).chain(extra.iter().map(|x|x.owner)).collect::<Vec<_>>();
     let (group,flows)=game::native_game_group(c.group,c.first.epoch,c.first.luid,
@@ -320,13 +322,13 @@ fn configs(c:&WbdWinGameNativeAttachV3)->Result<(Arc<Mutex<game::WinGameGroup>>,
     Ok((group,a))
 }
 #[inline]
-fn send_lane(npf:&mut GameTx,_lane:usize,frames:&[&[u8]])->wbd_platform::TxBatchOutcome{
+fn send_lane(npf:&mut GameTx,_lane:usize,frames:&[&[u8]])->Result<wbd_platform::TxBatchOutcome,i32>{
     #[cfg(not(feature="winxdp_native_trial"))]
-    {npf[_lane].send_batch(frames)}
+    {Ok(npf[_lane].send_batch(frames))}
     #[cfg(feature="winxdp_native_trial")]
-    {let mut result=npf.send_batch(frames);
+    {let mut result=npf.send_batch(frames).map_err(|_|BAD_STAGE)?;
      if npf.failed(){result.error=Some(wbd_platform::TxError::IoFailed)}
-     result}
+     Ok(result)}
 }
 #[inline]
 fn retire_tx_carrier(active:&mut [bool],lane:usize){
@@ -427,7 +429,7 @@ fn send_records(group:u64,cfg:&WbdWinNativeAttachV1,
                         *ip_id=ip_id.wrapping_add(1);seq=seq.wrapping_add(r.length);
                     }
                     let ready:[&[u8];BATCH]=std::array::from_fn(|i|&frames[i][..lengths[i]]);
-                    Some(send_lane(npf,idx,&ready[..count]))
+                    Some(send_lane(npf,idx,&ready[..count])?)
                 }else{None}
             };
             #[cfg(feature="winxdp_native_trial")]
@@ -440,7 +442,7 @@ fn send_records(group:u64,cfg:&WbdWinNativeAttachV1,
                                 *ip_id,batch.frame(i)).map_err(|rc|game_send_failure(c,"wire_frame",rc,r,cfg,origin))?.len();
                             *ip_id=ip_id.wrapping_add(1);seq=seq.wrapping_add(r.length);
                         }
-                        batch.submit(&lengths[..count])
+                        batch.submit(&lengths[..count]).map_err(|_|BAD_STAGE)?
                     },
                     Err(e)=>wbd_platform::TxBatchOutcome{accepted_prefix:0,uncertain_index:None,error:Some(e)},
                 };
@@ -549,7 +551,7 @@ fn send_ack(cfg:&WbdWinNativeAttachV1,lanes:&[LaneConfig],
         let frame=cfg.tx(&l.flow).frame(c.tx_seq[i].load(Ordering::Acquire),ack,*ip_id,
             carrier::Payload::Ack(sacks),&mut scratch)?;
         *ip_id=ip_id.wrapping_add(1);
-        let status=send_lane(npf,i,&[frame]);
+        let status=send_lane(npf,i,&[frame])?;
         if status.accepted_prefix==1{
             c.ack_sent[i].store(ack,Ordering::Release);
             future_sent[i]=future;
@@ -775,7 +777,7 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
                             &wire[..n],id,&mut scratch){
                             Ok(frame)=>{
                                 id=id.wrapping_add(1);
-                                let result=send_lane(&mut npf,index,&[frame]);
+                                let result=match send_lane(&mut npf,index,&[frame]){Ok(v)=>v,Err(rc)=>return rc};
                                 let copied=result.accepted_prefix==1;
                                 if copied{
                                     // Health consumes real TCP sequence
@@ -1036,7 +1038,7 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
                 Ok(v)=>v,Err(e)=>return e,
             };
             id=id.wrapping_add(1);
-            let outcome=send_lane(&mut npf,index,&[frame]);
+            let outcome=match send_lane(&mut npf,index,&[frame]){Ok(v)=>v,Err(rc)=>return rc};
             let copied=outcome.accepted_prefix==1;
             let sent=if copied{1}else if outcome.uncertain_index.is_some(){2}else{0};
             let rc=match outer.lock(){Ok(mut m)=>m.complete(index,pn,sent),Err(_)=>Err(BAD_STAGE)};
@@ -1798,7 +1800,7 @@ fn make_game_rx_owner(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
                     full=batch.len()==GAME_XDP_RX_QUANTUM;
                     for j in 0..batch.len(){
                         if c.stop.load(Ordering::Acquire){return Ok(GameRxStep::Stop)}
-                        let Some(ip)=carrier::ethernet(&lanes[0].flow,batch.frame(j))else{continue};
+                        let Some(ip)=carrier::ip_packet(&lanes[0].flow,batch.frame(j),cfg.first.is_l3())else{continue};
                         // Contiguous original Game destination ports index the
                         // lane directly; original parser still verifies its tuple.
                         let Some(port)=carrier::destination_port(ip)else{continue};
@@ -1901,6 +1903,7 @@ fn windows_qos_game_v5_cold_options_keep_padding_and_strict_separate(){
 fn start_game_native(cfg:WbdWinGameNativeAttachV3,
     mut split:Option<NativeSplitWorker>,padding_mode:StartupMode,small_strict:bool)->i32{
     let (group,lanes)=match configs(&cfg){Ok(v)=>v,Err(e)=>return e};
+    eprintln!("H3310_WINDOWS_NATIVE_CARRIER kind={} mode=game{} fec={} ipv6={}",if cfg.first.is_l3(){"divert"}else{"xdp"},cfg.lanes,cfg.fec,u8::from(lanes[0].flow.is_ipv6()));
     if split.as_ref().is_some_and(|s|!s.valid_for_outer(lanes[0].flow.is_ipv6())){return INVALID}
     {
         let mut g=match group.lock(){Ok(v)=>v,Err(_)=>return BAD_STAGE};
@@ -1933,8 +1936,8 @@ fn start_game_native(cfg:WbdWinGameNativeAttachV3,
     };
     #[cfg(feature="winxdp_native_trial")]
     let (captures,senders)={
-        let rx=match unsafe{XdpRx::from_cold(lanes[0].rx_capture)}{Ok(v)=>v,Err(_)=>return BAD_STAGE};
-        let tx=match unsafe{XdpTx::from_cold(lanes[0].tx_capture)}{Ok(v)=>v,Err(_)=>return BAD_STAGE};
+        let rx=match unsafe{WinRx::from_cold(lanes[0].rx_capture,cfg.first.carrier_kind)}{Ok(v)=>v,Err(_)=>return BAD_STAGE};
+        let tx=match unsafe{WinTx::from_cold(lanes[0].tx_capture,cfg.first.carrier_kind)}{Ok(v)=>v,Err(_)=>return BAD_STAGE};
         (rx,tx)
     };
     let stop=match WakeEvent::new(){Ok(v)=>Arc::new(v),Err(_)=>return BAD_STAGE};
@@ -1971,7 +1974,7 @@ fn start_game_native(cfg:WbdWinGameNativeAttachV3,
         Ok(v)=>v.repair_enabled,Err(_)=>return BAD_STAGE,
     };
     #[cfg(feature="winxdp_native_trial")]
-    let cold_candidate=if unsafe{wbd_platform::windows_xdp_rx::is_rotatable(lanes[0].rx_capture)}{
+    let cold_candidate=if !cfg.first.is_l3()&&unsafe{wbd_platform::windows_xdp_rx::is_rotatable(lanes[0].rx_capture)}{
         Some(Arc::new(GameColdCandidate::new(lanes[0].rx_capture,&lanes)))
     }else{None};
     #[cfg(feature="winxdp_native_trial")]
@@ -2437,7 +2440,7 @@ mod tests{
         let dst_mac=[0,0x15,0x5d,0xc5,0x4c,0x29];
         let mut bytes=[0u8;FRAME_CAP];
         let flow=game_flow(src,dst);
-        let tx=carrier::Tx{flow:&flow,source_mac:src_mac,next_hop_mac:dst_mac,mtu:1500};
+        let tx=carrier::Tx{flow:&flow,source_mac:src_mac,next_hop_mac:dst_mac,mtu:1500,l3:false};
         let packet=tx.frame(0x11223344,0x55667788,9,carrier::Payload::Ack(&[]),&mut bytes).unwrap();
         assert_eq!(packet.len(),54); // 14 Ethernet + 20 IPv4 + 20 TCP
         assert_eq!(&packet[0..6],&dst_mac);
@@ -2462,7 +2465,7 @@ mod tests{
         let src=[172,18,80,1];let dst=[172,18,95,17];
         let mut bytes=[0xa5;FRAME_CAP];
         let flow=game_flow(src,dst);
-        let tx=carrier::Tx{flow:&flow,source_mac:[1;6],next_hop_mac:[2;6],mtu:39};
+        let tx=carrier::Tx{flow:&flow,source_mac:[1;6],next_hop_mac:[2;6],mtu:39,l3:false};
         let result=tx.frame(1,1,1,carrier::Payload::Ack(&[]),&mut bytes);
         assert_eq!(result,Err(INVALID));
         assert!(bytes.iter().all(|&x|x==0xa5));

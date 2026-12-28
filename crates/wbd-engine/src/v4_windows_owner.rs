@@ -29,6 +29,9 @@ use crate::v4_protected_handoff::{GoFlow,PrivateGoV4Handoff,handoff_len_valid};
 use crate::v4_protected_handoff::HANDOFF_V1_LEN;
 #[path = "v4_windows_carrier.rs"]
 mod carrier;
+#[cfg(feature="winxdp_native_trial")]
+#[path = "v4_windows_carrier_io.rs"]
+mod carrier_io;
 use crate::v4_owner_crypto::ProtectedScopedOwner;
 use crate::memory::{Arena,FrozenRecord};
 use crate::runtime::early_rx::EarlyAccepted;
@@ -2651,7 +2654,7 @@ mod tests {
                 assert_eq!(budget.outer_mtu,1474);
                 (e.flow,used,seq)
             };
-            let tx=carrier::Tx{flow:&flow,source_mac:[2;6],next_hop_mac:[4;6],mtu:1460};
+            let tx=carrier::Tx{flow:&flow,source_mac:[2;6],next_hop_mac:[4;6],mtu:1460,l3:false};
             let mut scratch=[0u8;1536];
             let frame=tx.frame(seq,500,0,carrier::Payload::Record(&wire[..used]),&mut scratch).unwrap();
             assert_eq!(frame.len(),frame_len);
