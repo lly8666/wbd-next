@@ -1,0 +1,9 @@
+# H3307 directional paired-retransmission default candidate
+
+User requested Linux all platforms and modes, both directions, and Windows all modes DOWN. Preserve the existing H3302 sender/tags/20ms FIFO/actual receipt and receive dedup. Android and Windows UP not expanded. Use existing scratch branch, unrelated H3306 runtime reverted exactly to central selected code; H3306 experimental commits retained.
+
+Because original TLS extension and Go→Rust command are strict, no existing platform bit is reused or added. Linux/Windows client advertises a receiving preference in the already-authenticated, old-parser-opaque bounded Health suffix, including merged real Auto signal/quality. No peer OS inference, no unauthenticated control, no change to TLS/AEAD/PN/FEC/quality/Health expiry. Preference is current native owner scoped, no server acceptance before unique verified M3 Health. The existing Health cadence is unchanged; Windows Normal advances its first existing opportunity only. Legacy client sends no preference, new server stays OFF; old server ignores valid suffix. New Linux client sender unset ON, new Windows client sender unset OFF; explicit 0 observes/disables local sender and server override, explicit 1 uses original supported sender opt-in. Optional receiver preference `WBD_H3307_DOWNLINK_PAIR=0` on Linux/Windows vetoes requesting server, invalid values fail off; Android never requests default. No dynamic controller, no per-ordinary-packet new lookup. H3307 pending/accept/final logs record actual selection; actual sender Start/Stop only when enabled or observe0. Require real native and paired regression evidence before central selection.
+
+```feature-impact
+{"kind":"updated","ids":["middle-delayed-retrans-pair"],"reason":"H3307 scratch-only requested role/direction default selection using existing authenticated Health; production central not changed before validation."}
+```

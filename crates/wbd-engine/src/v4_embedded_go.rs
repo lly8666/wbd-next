@@ -4955,7 +4955,7 @@ pub(crate) struct NativeTcpLogical{
     state:Mutex<Option<NativeTcpRun>>,
     // Same authenticated logical owner owns these across overlapping
     // crypto/carrier generations. Only actual Retx and marked RX lock.
-    pair_tx:Mutex<PairTx>,pair_rx:Mutex<PairRx>,
+    pair_tx:Mutex<PairTx>,pair_rx:Mutex<PairRx>,pair_observing:AtomicBool,
     pair_private:crate::v4_rust_tcp::private_peer::PrivatePeerTcp,pair_server:bool,
     pub(crate) wire_ledger:Option<Arc<wbd_platform::linux_raw_carrier::ScopedWireLedger>>,
 }
@@ -5024,6 +5024,8 @@ fn h3302_middle_pair_real_mailbox_rejection_then_race(){
 }
 #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 impl NativeTcpLogical{
+    // Cold selector/peer-request transition only; exact zero-copy Stop proof.
+    pub(crate) fn observe_pair_sender(&self){self.pair_observing.store(true,Ordering::Relaxed);}
     pub(crate) fn mark_pair_retrans(&self,ip:&mut [u8])->bool{
         !self.pair_private.pair_passthrough(ip,!self.pair_server)&&
             self.pair_tx.lock().unwrap().mark(ip)
@@ -5083,9 +5085,10 @@ impl Drop for NativeTcpLogical{
             if v==std::ffi::OsStr::new("0")||v==std::ffi::OsStr::new("1"));
         let role=if self.pair_server{"server"}else{"client"};
         let tx=self.pair_tx.get_mut().unwrap();
-        if explicit||tx.has_activity(){tx.report_for(self.carrier,role,u64::from(self.first_generation));}
+        let observe=explicit||self.pair_observing.load(Ordering::Relaxed);
+        if observe||tx.has_activity(){tx.report_for(self.carrier,role,u64::from(self.first_generation));}
         let rx=self.pair_rx.get_mut().unwrap();
-        if explicit||rx.has_activity(){rx.report_for(self.carrier,role,u64::from(self.first_generation));}
+        if observe||rx.has_activity(){rx.report_for(self.carrier,role,u64::from(self.first_generation));}
         eprintln!("WBD_DUAL_RUST_TCP_OWNER_STOP generation={} flows_and_sockets_dropped=1 carrier={}",self.first_generation,self.carrier);
     }
 }
@@ -5186,7 +5189,7 @@ impl SharedTunSession{
             eprintln!("WBD_DUAL_RUST_TCP_OWNER_START generation={} server={} mtu={} carrier={}",self.generation,server,mtu,carrier);
             Arc::new(NativeTcpLogical{epoch,first_generation:self.generation,carrier,tokenized,
                 active:AtomicU32::new(0),failed:AtomicBool::new(false),wake,sender:self.sender.clone(),middle_sender,
-                pair_tx:Mutex::new(PairTx::new()),pair_rx:Mutex::new(PairRx::new()),
+                pair_tx:Mutex::new(PairTx::new()),pair_rx:Mutex::new(PairRx::new()),pair_observing:AtomicBool::new(false),
                 pair_private:crate::v4_rust_tcp::private_peer::PrivatePeerTcp::configured(self.authenticated_lease),pair_server:server,
                 wire_ledger:if server{None}else{wbd_platform::linux_raw_carrier::ScopedWireLedger::enabled().or_else(||crate::v4_uplink_wire_budget::linux_relay_configured_rate().map(|_|Arc::new(wbd_platform::linux_raw_carrier::ScopedWireLedger::default())))},
                 state:Mutex::new(Some(NativeTcpRun{owner,ingress,middle_ingress,output:VecDeque::new(),
@@ -7292,6 +7295,10 @@ fn background_raw_once(
             if let Some(idle)=receipt.authenticated_health_hint{
                 peer_idle_hint=Some((when.0,idle));
                 health_seen+=1;
+                // This receipt comes only from the real unique AEAD opener.
+                if server_side&&receipt.authenticated_control&&receipt.authenticated_peer_wants_pair_down{
+                    if let Some(activity)=activity{activity.record_peer_wants_pair_down();}
+                }
             }
             if receipt.authenticated_peer_retire&&receipt.authenticated_control{
                 peer_retire_at=peer_retire_at.max(when.0);
@@ -7552,20 +7559,21 @@ fn stage_original_reverse_feedback(e:&mut Entry,now:MonoNs,turn:FirstSendTurn)->
         let budget=e.tx_route.as_ref().ok_or(BAD_STAGE)?.scoped.frame;
         let idle=e.native_health.as_ref().ok_or(BAD_STAGE)?
             .local_idle_ns(now.0);
+        let pair_down=crate::v4_native_health::h3307_downlink_pair_requested(e.server_side);
         let tlv=if retire{
             crate::v4_native_health::encode_authenticated_retire_live(
                 idle,budget.record_payload_mtu).map_err(|_|INVALID)?
         }else if let Some(signal)=signal{
-            crate::v4_native_health::encode_authenticated_low_rate_signal_live(
-                idle,signal,budget.record_payload_mtu
+            crate::v4_native_health::encode_authenticated_low_rate_signal_live_with_pair_down(
+                idle,signal,budget.record_payload_mtu,pair_down
             ).map_err(|_|INVALID)?
         }else if let Some((_,report))=quality.as_ref(){
-            crate::v4_native_health::encode_authenticated_low_rate_quality_live(
-                idle,report,budget.record_payload_mtu
+            crate::v4_native_health::encode_authenticated_low_rate_quality_live_with_pair_down(
+                idle,report,budget.record_payload_mtu,pair_down
             ).map_err(|_|INVALID)?
         }else if health_due{
-            crate::v4_native_health::encode_authenticated_health_live(
-                idle,None,None,budget.record_payload_mtu
+            crate::v4_native_health::encode_authenticated_health_live_with_pair_down(
+                idle,None,None,budget.record_payload_mtu,pair_down
             ).map_err(|_|INVALID)?
         }else{
             return Err(BAD_STAGE) // no Receipt-only fallback
@@ -11187,6 +11195,8 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
     let diag_ifname=ifname.clone();
     let tx_ifname=ifname;
     let tx_server_side=e.server_side;
+    #[cfg(feature="fec2_product_record")]
+    let tx_pair_evidence=e.native_health_evidence.as_ref().map(Arc::clone);
     let tx_sparse_isolation=cfg!(any(target_os="linux",target_os="android"))&&e.qos_small&&h3288_sparse_isolation_requested()&&native_tcp_logical.as_ref().is_some_and(|l|l.sender.bulk_isolation_enabled());
     // Explicit experiment only. Auto and non-grade6 Fixed require a
     // separate prospective liability contract; never enable silently.
@@ -11304,8 +11314,18 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
             };
             let native_m4_clock=native_round_robin&&std::env::var_os("WBD_M0_NATIVE_M4_CLOCK").as_deref()!=Some(std::ffi::OsStr::new("0"));
             let copy_scope=(cfg!(target_os="linux")||(cfg!(target_os="android")&&!tx_server_side))&&native_m4_clock&&!h3174_shards&&native_tcp_logical.as_ref().is_some_and(|l|!l.tokenized);
-            let mut copies=if copy_scope{match std::env::var_os("WBD_H3299_DELAYED_MIDDLE_RETRANS").as_deref(){Some(v) if v==std::ffi::OsStr::new("1")=>H3299Copies::new(true),Some(v) if v==std::ffi::OsStr::new("0")=>H3299Copies::observe_only(),_=>H3299Copies::new(false)}}else{H3299Copies::new(false)};
-            if copies.observing(){eprintln!("H3299_DELAYED_RETRANS_START carrier=normal role={} enabled={} generation={}",if tx_server_side{"server"}else{"client"},u8::from(copies.enabled()),generation);}
+            let pair_mode=std::env::var_os("WBD_H3299_DELAYED_MIDDLE_RETRANS");
+            let mut copies=H3299Copies::selected(copy_scope,cfg!(target_os="linux")&&!tx_server_side,pair_mode.as_deref());
+            #[cfg(feature="fec2_product_record")]
+            let pair_waiting=copy_scope&&cfg!(target_os="linux")&&tx_server_side&&pair_mode.is_none()&&tx_pair_evidence.is_some();
+            #[cfg(feature="fec2_product_record")]
+            let mut pair_pending=pair_waiting;
+            #[cfg(feature="fec2_product_record")]
+            if pair_pending{eprintln!("H3307_PAIR_DOWN_PENDING carrier=normal generation={} role=server",generation);}
+            if copies.observing(){
+                if let Some(logical)=&native_tcp_logical{logical.observe_pair_sender();}
+                eprintln!("H3299_DELAYED_RETRANS_START carrier=normal role={} enabled={} generation={}",if tx_server_side{"server"}else{"client"},u8::from(copies.enabled()),generation);
+            }
             // Same selected bounded ingress-first policy on both Linux endpoints.
             // Finish already-generated output, then give authenticated ingress
             // its existing bounded turn before servicing due TCP/origin work.
@@ -11394,6 +11414,15 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
             let mut isolation_active=false;
             let mut isolation_sample_at:Option<Instant>=None;
             'native_tx: while !stop_tx.load(Ordering::Acquire){
+                #[cfg(feature="fec2_product_record")]
+                if pair_pending&&tx_pair_evidence.as_ref().is_some_and(|e|e.peer_wants_pair_down())&&
+                    native_tcp_logical.as_ref().is_some_and(|l|l.is_active(generation)){
+                    pair_pending=false;
+                    copies=H3299Copies::new(true);
+                    if let Some(logical)=&native_tcp_logical{logical.observe_pair_sender();}
+                    eprintln!("H3307_PAIR_DOWN_ACCEPT carrier=normal generation={} role=server",generation);
+                    eprintln!("H3299_DELAYED_RETRANS_START carrier=normal role=server enabled=1 generation={}",generation);
+                }
                 // H3160: prior exclusive helper job has settled at this
                 // original boundary. A new primary has priority to its core.
                 if split.is_some()&&split_role.as_ref().is_some_and(|role|!role.helper_permitted()){
@@ -12740,6 +12769,8 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                 tcp_out.retain(|f|{if f.kind==SourceKind::Extra{copies.note_extra_copied(f.len(),false,Instant::now());false}else{true}});
                 tx_pending.retain(|(_,n,_,_,kind)|{if *kind==SourceKind::Extra{copies.note_extra_copied(*n,false,Instant::now());false}else{true}});
             }
+            #[cfg(feature="fec2_product_record")]
+            if pair_waiting{eprintln!("H3307_PAIR_DOWN_FINAL carrier=normal generation={} role=server accepted={} enabled={}",generation,u8::from(!pair_pending),u8::from(copies.enabled()));}
             copies.clear();copies.report();
             mtu_slow.report(generation);
             settle_reuse.report();
