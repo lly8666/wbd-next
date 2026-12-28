@@ -102,6 +102,14 @@ impl GameFecTx{
         }
         allowed
     }
+    // Cold-selected WinDivert Game FEC pacing samples real closed jobs
+    // and flights with unfinished work, never open groups or line guesses.
+    #[cfg(any(target_os="windows",test))]
+    pub(crate) fn repair_debt(&self)->(usize,usize){
+        let busy=self.flights[..self.depth].iter().flatten().filter(|f|
+            f.prepared.remaining_rows()>0||f.rows.iter().any(|(_,credited)|!*credited)).count();
+        (self.owner.queued_parity_jobs(),busy)
+    }
     #[cfg(any(target_os="windows",test))]
     pub(crate) fn available_source_credit(&mut self,limit:usize)->usize{
         self.source_arena.source_credit(limit)

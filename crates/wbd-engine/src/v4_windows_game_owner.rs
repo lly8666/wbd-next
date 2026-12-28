@@ -22,6 +22,39 @@ pub(super) fn native_game_seal_health(group:&mut WinGameGroup,slot:u32,
     idle_ns:u64,wire:&mut [u8])->Result<(u64,usize),i32>{
     group.adapter.seal_native_health(slot,idle_ns,wire).map_err(|_|BAD_STAGE)
 }
+#[cfg(feature="fec2_product_record")]
+#[derive(Default)]
+struct H3312RepairDebt{
+    pause_enabled:bool,paused:bool,turns:u64,paused_turns:u64,
+    entries:u64,exits:u64,max_queued:usize,max_busy:usize,
+    pre_quanta:u64,pre_staged:u64,
+}
+#[cfg(feature="fec2_product_record")]
+impl H3312RepairDebt{
+    fn observe(&mut self,queued:usize,busy:usize)->(bool,bool){
+        let was=self.paused;
+        self.paused=self.pause_enabled&&queued.saturating_add(busy)>=2;
+        self.turns+=1;self.paused_turns+=u64::from(self.paused);
+        self.entries+=u64::from(!was&&self.paused);
+        self.exits+=u64::from(was&&!self.paused);
+        self.max_queued=self.max_queued.max(queued);self.max_busy=self.max_busy.max(busy);
+        (self.paused,was)
+    }
+}
+#[cfg(feature="fec2_product_record")]
+pub(super) fn native_game_enable_repair_debt(group:&mut WinGameGroup,pause_enabled:bool){
+    group.h3312_repair=Some(H3312RepairDebt{pause_enabled,..Default::default()});
+}
+#[cfg(feature="fec2_product_record")]
+pub(super) fn native_game_sample_repair_debt(group:&mut WinGameGroup)->(bool,bool){
+    let (queued,busy)=group.adapter.game_fec_repair_debt();
+    group.h3312_repair.as_mut().map_or((false,false),|d|d.observe(queued,busy))
+}
+#[cfg(feature="fec2_product_record")]
+pub(super) fn native_game_repair_debt_now(group:&WinGameGroup)->bool{
+    let (queued,busy)=group.adapter.game_fec_repair_debt();
+    group.h3312_repair.as_ref().is_some_and(|d|d.pause_enabled&&queued.saturating_add(busy)>=2)
+}
 pub(super) struct WinGameGroup {
     adapter:GameAdapter,
     handles:Vec<u64>,
@@ -59,6 +92,8 @@ pub(super) struct WinGameGroup {
     source_refused:[u64;4],
     #[cfg(feature="fec2_product_record")]
     adaptive_fec_strength:u8,
+    #[cfg(feature="fec2_product_record")]
+    h3312_repair:Option<H3312RepairDebt>,
 }
 #[repr(C)]
 #[derive(Clone,Copy)]
@@ -149,6 +184,8 @@ pub(super) fn join(
         source_refused:[0;4],
         #[cfg(feature="fec2_product_record")]
         adaptive_fec_strength:0,
+        #[cfg(feature="fec2_product_record")]
+        h3312_repair:None,
     })));
     Ok(group)
 }
@@ -205,7 +242,21 @@ fn stopped_group(r:&mut Registry,h:u64)->i32{
     let (_,evidence)=game.adapter.health_context();
     eprintln!("H3285_HEALTH_RX_STOP carrier=game generation={} received={} quality_received=0 retire_received=0 source=authenticated_unique_kind0",
         game.generation,evidence.windows_game_health_received());
+    #[cfg(feature="fec2_product_record")]
+    let repair_before_stop=game.h3312_repair.as_ref().and_then(|_|game.adapter.game_fec_counters().map(|(_,r)|(r.queued_jobs,r.outstanding_jobs)));
     game.adapter.stop();
+    #[cfg(feature="fec2_product_record")]
+    if let (Some(debt),Some((queued,outstanding)))=(game.h3312_repair.as_ref(),repair_before_stop){
+      if let Some((tx,owner))=game.adapter.game_fec_counters(){
+        let c=&owner.classes;
+        eprintln!("H3312_DIVERT_GAME_REPAIR_STOP lanes={} generation={} pause_enabled={} turns={} paused_turns={} pause_entries={} pause_exits={} max_queued={} max_busy={} pre_quanta={} pre_staged={} r_planned={} r_sent={} parity_offered={} parity_kernel_copied={} pressure_sources={} pressure_jobs={} queued_expired_jobs={} flight_expired={} queued_at_stop={} outstanding_at_stop={}",
+            game.lanes.len(),game.generation,u8::from(debt.pause_enabled),debt.turns,debt.paused_turns,debt.entries,debt.exits,
+            debt.max_queued,debt.max_busy,debt.pre_quanta,debt.pre_staged,
+            c.iter().map(|v|v.r_planned).sum::<u64>(),c.iter().map(|v|v.r_sent).sum::<u64>(),
+            tx.parity_offered,tx.parity_kernel_copied,c.iter().map(|v|v.pressure_sources).sum::<u64>(),
+            c.iter().map(|v|v.pressure_jobs).sum::<u64>(),c.iter().map(|v|v.expired_jobs).sum::<u64>(),tx.expired,queued,outstanding);
+      }
+    }
     for lane in &game.lanes{
         let Ok(mut e)=lane.lock()else{return STOP_INCOMPLETE};
         e.game_group=None;
@@ -453,14 +504,37 @@ pub(super) fn native_game_due(
 pub(super) fn native_game_fec_due_ready(
     group:&mut WinGameGroup,h:u64,capacity:usize,
 )->Result<Vec<WbdWindowsGameRecordV4>,i32>{
+    Ok(native_game_fec_due_counted(group,h,capacity)?.unwrap_or_default())
+}
+#[cfg(feature="fec2_product_record")]
+fn native_game_fec_due_counted(
+    group:&mut WinGameGroup,h:u64,capacity:usize,
+)->Result<Option<Vec<WbdWindowsGameRecordV4>>,i32>{
     if capacity==0||capacity>32{return Err(INVALID)}
-    if !group.staged.is_empty(){return Ok(Vec::new())}
+    if !group.staged.is_empty(){return Ok(None)}
     let now=game_monotonic_now(group);
     if !group.adapter.game_fec_next_due_ns(now).is_some_and(|due|due<=now.0){
-        return Ok(Vec::new())
+        return Ok(None)
     }
     // Revalidate the original lane scope and refresh clock inside poll.
-    game_fec_poll_group_inner(group,h,capacity,true)
+    game_fec_poll_group_inner(group,h,capacity,true).map(Some)
+}
+#[cfg(feature="fec2_product_record")]
+pub(super) fn native_game_fec_due_pre(
+    group:&mut WinGameGroup,h:u64,capacity:usize,paused_first:bool,
+)->Result<Option<Vec<WbdWindowsGameRecordV4>>,i32>{
+    // A real debt pause can include active repair rows waiting for their
+    // first native copy. The first pre-turn may therefore use the existing
+    // ordinary due path if an actual queued Game copy is already due.
+    // Subsequent pre-turns must have genuine FEC math-ready work.
+    let rows=if paused_first&&group.staged.is_empty()&&
+        group.adapter.game4_next_due_ns().is_some_and(|due|due<=game_monotonic_now(group).0){
+        game_fec_poll_group(group,h,capacity).map(Some)?
+    }else{native_game_fec_due_counted(group,h,capacity)?};
+    if let (Some(rows),Some(debt))=(rows.as_ref(),group.h3312_repair.as_mut()){
+        debt.pre_quanta+=1;debt.pre_staged+=rows.len() as u64;
+    }
+    Ok(rows)
 }
 // Reuse the exact original Game4 stagger and GameFec partial-close clocks.
 // These monotonic deadlines share the same group.started epoch as native_due;
@@ -1336,6 +1410,17 @@ mod tests{
             assert!(r.game_groups.is_empty());
             assert_eq!(PRODUCT_APPLIED,0);
         }
+    }
+    #[test]
+    fn h3312_repair_debt_threshold_and_manual_exclusion(){
+        let mut d=H3312RepairDebt{pause_enabled:true,..Default::default()};
+        assert_eq!(d.observe(0,1),(false,false));
+        assert_eq!(d.observe(1,1),(true,false));
+        assert_eq!(d.observe(2,0),(true,true));
+        assert_eq!(d.observe(0,1),(false,true));
+        assert_eq!((d.turns,d.paused_turns,d.entries,d.exits),(4,2,1,1));
+        let mut manual=H3312RepairDebt::default();
+        assert_eq!(manual.observe(5,2),(false,false));assert_eq!(manual.paused_turns,0);
     }
     #[test]
     fn h3311c_extra_game_due_requires_actual_fec_and_settled_stage(){
