@@ -1,0 +1,9 @@
+# H3309 default existing-single-RX WinXDP compatibility candidate
+
+User supplied latest Windows USB hotspot log: native unavailable 0x80070490; Generic UDP physical DNS XDP succeeds, RX queues=1; same ifindex19 TCP carrier fails RSS_GET_BEFORE 0x80070016. Current central e2141e916b9c9bd36def9dcdc71450e825e2e4ed TCP forces RSS Get/Set even already single queue. Historical [H3056 single-queue candidate](https://github.com/lly8666/wbd-next/blob/4aed96d3d861bb8eb34c6f951056fc33af6b29e9/crates/wbd-platform/native/winxdp_tx.cpp#L497-L513) implemented exactly the missing cold bypass but was not integrated; do not copy its other UDP policy. Official WinXDP v1.4.0 [generic RSS initialization](https://github.com/microsoft/xdp-for-windows/blob/v1.4.0/src/xdplwf/rss.c#L372-L466) and [RSS Get](https://github.com/microsoft/xdp-for-windows/blob/v1.4.0/src/xdplwf/offloadrss.c#L478-L532) support implicit single queue without mutable RSS parameters. No new virtual switch or driver modification.
+
+Default only after successful XdpRssGetCapabilities explicit1 or official implicit0 normalized1 and current TCP single policy: existing queue0 unchanged, skip XdpRssGet/Set; actual XSK bind, real program attach and port/rotation/Stop unchanged. Failed capabilities or actual bind/attach still fail; all >1 actual queues preserve original exact mapping/readback requirement, no guessed queue. UDP DNS retains !udp selection. Compile-time assertions guard0/1, multi2/16 and UDP false. Cold raw/normalized queue count and SINGLE_RSS_EXISTING logs. User explicitly approved default experiment application and requested latest Windows package. Native build and exact packaging required; physical phone USB remains user validation.
+
+```feature-impact
+{"kind":"updated","ids":["windows-native-transport"],"reason":"Restore scoped H3056 existing single/no-RSS WinXDP cold compatibility to current native carrier without changing multi-queue, DNS, driver or security."}
+```
