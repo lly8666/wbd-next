@@ -214,7 +214,7 @@ jobs:
             $env:H3302_WIN_ORDER='1'
             [ordered]@{tag=$tag;product=$source;peer=$peer;workflow=$env:GITHUB_SHA;peer_run=$env:NATIVE_RUN;package_run=$armRun;formal_seconds=$env:H3310_FORMAL_SECONDS;mode=$env:WBD_WL_PUBLIC_MODE;order=$tags} | ConvertTo-Json | Set-Content (Join-Path $dest 'source-binding.json')
             Write-Output "H3311_OWNED_RX_ARM_BEGIN tag=$tag product=$source package_run=$armRun"
-            python tools/h3310_win_shared_filter_fixture_overlay.py
+            python tools/h3311_win_divert_game_owned_fixture_overlay.py
             if($LASTEXITCODE -ne 0){throw 'exact arm fixture overlay failed'}
             python -m py_compile tools/m0_outer_win_starvation.py tools/m0_wl_public_normal_e2e.py tools/m0_outer_windows.py tools/m0_outer_stress.py
             if($LASTEXITCODE -ne 0){throw 'arm fixture syntax'}
@@ -251,7 +251,8 @@ jobs:
         with:
           name: h3311-win-game-owned-down-${{ matrix.mode }}-${{ matrix.backend }}-${{ matrix.family }}-${{ matrix.direction }}
           path: |
-            result/shared-filter-evidence/
+            result/owned-rx-evidence/
+            result/outer-win-starvation/
             runner-cpu.json
           if-no-files-found: warn
           retention-days: 14
