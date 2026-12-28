@@ -121,10 +121,12 @@ func runM0NativeV4WindowsGame(
   cfg.Flow=faketcp.NpcapFlow(flow)
   flows=append(flows,flow);cfgs=append(cfgs,cfg)
  }
+ divert:=m0WindowsDivertSelected()
  openGame:=faketcp.OpenXdpRotatableGameEndpoint
+ if divert{openGame=faketcp.OpenDivertGameEndpoint}
  xdp,available,err:=openGame(filepath.Join(windowsExecutableDir(),"wbd_engine.dll"),physicalIfIndex,cfgs)
  if err!=nil{return err}
- if !available{return fmt.Errorf("WinXDP Game entry missing from wbd_engine.dll")}
+ if !available{return fmt.Errorf("selected Windows Game carrier entry missing from wbd_engine.dll: divert=%t",divert)}
  shared=xdp
  for i,flow:=range flows{
   var seed [4]byte
@@ -356,6 +358,10 @@ func runM0NativeV4WindowsGame(
  if err!=nil{return errors.Join(err,stop())}
  fmt.Println("M0_GAME_COLD_STAGE OS_APPLY_DONE")
  if !receipt.AllNativeOSApplied{return errors.Join(windowsclient.ErrN4NativeGuard,stop())}
+ if divert{
+  route,e:=windowsclient.SelectDivertPhysicalRoute(o.ServerIP,o.AdapterAlias,physicalIfIndex)
+  if e!=nil||route.Source!=localIP{return errors.Join(fmt.Errorf("WinDivert Game physical route changed after owned Apply: %v",e),windowsclient.ErrN4NativeGuard,stop())}
+ }
  fmt.Println("M0_GAME_COLD_STAGE LIVE_RECEIPT_ENTER")
  live,err:=product.LiveReceipt(ctx)
  if err==nil{fmt.Println("M0_GAME_COLD_STAGE LIVE_RECEIPT_DONE")}
@@ -430,6 +436,7 @@ outer:
   case <-ctx.Done():break outer
   case <-rotation:
    if ctx.Err()!=nil{break outer}
+   if divert{runtimeErr=m0WindowsTimedRotationDue();break outer}
    fmt.Printf("WBD_WINDOWS_TIMER_ROTATION_DUE scope=game_slot unix_ms=%d\n",time.Now().UnixMilli())
    if retireCh!=nil{rotation=nil;continue}
    if e:=rotateSelected(slot);e!=nil{runtimeErr=e;break outer}
@@ -466,6 +473,12 @@ outer:
     for i:=0;i<count;i++{
      if mask&(1<<i)==0||now.Before(repairAfter[i]){continue}
      fmt.Printf("WBD_WINDOWS_GAME_LANE_REBUILD_DUE lane=%d authenticated_stale=1\n",i+1)
+     if divert{
+      // No mixed-driver or XDP-only candidate state. A genuinely stale
+      // lane authorizes a complete joined Stop and real fresh Game TLS.
+      fmt.Println("WBD_DIVERT_GAME_LANE_STALE scope=full_generation")
+      runtimeErr=m0WindowsTimedRotationDue();break outer
+     }
      e=rotateSelected(i)
      repairAfter[i]=time.Now().Add(30*time.Second)
      if e!=nil{runtimeErr=e;break outer}

@@ -142,3 +142,20 @@ func physicalServerCandidates(ctx context.Context,cfg faketcp.PhysicalDNSConfig,
  if err6==nil&&len(ips)>0{return ips,nil}
  return nil,errors.Join(ErrServerBootstrapDNS,err4,err6)
 }
+
+// Authentication hostname resolution for the explicit L3 transport uses
+// the same DNS policy and answer parser without acquiring WinXDP or MAC.
+func ResolveServerFromDivertUplink(ctx context.Context,host,alias string,resolver netip.Addr,uplink uint32)(PhysicalServerResolution,error){
+ if ctx==nil||ctx.Err()!=nil||host==""||alias==""||!resolver.Is4()||
+  !resolver.IsGlobalUnicast()||resolver.IsLoopback()||resolver.IsLinkLocalUnicast(){
+  return PhysicalServerResolution{},ErrServerBootstrapDNS
+ }
+ route,err:=SelectDivertPhysicalRoute(resolver,alias,uplink)
+ if err!=nil{return PhysicalServerResolution{},fmt.Errorf("%w: dns.direct %s: %v",ErrServerBootstrapDNS,resolver,err)}
+ cfg:=faketcp.PhysicalDNSConfig{Layer3:true,Source4:route.Source,Resolver4:resolver,InterfaceIndex:route.InterfaceIndex}
+ lookup,cancel:=context.WithTimeout(ctx,5*time.Second);defer cancel()
+ ips,err:=physicalServerCandidates(lookup,cfg,host,faketcp.LookupPhysicalServerA,faketcp.LookupPhysicalServerAAAA)
+ if err!=nil{return PhysicalServerResolution{},fmt.Errorf("%w: %s via single dns.direct %s: %v",ErrServerBootstrapDNS,host,resolver,err)}
+ return PhysicalServerResolution{Selected:ips[0],Candidates:ips,Resolver4:resolver,
+  PhysicalSource4:route.Source,PhysicalIfIndex:route.InterfaceIndex,QueriedAt:time.Now()},nil
+}

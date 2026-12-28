@@ -42,6 +42,14 @@ $source[1]=$derivedMain
 # Auto and Game2/Game4 as well as Normal/off. Retain strict mode grammar and
 # all other per-mode validation; remove ONLY this obsolete extra prohibition.
 $portableText=[IO.File]::ReadAllText($source[0],[Text.Encoding]::UTF8)
+# H3310 GUI-only machine choice: no new Go protocol/profile key.
+$carrierSetting='        public bool DriverNoticeAccepted { get; set; }'
+$carrierChild='            info.EnvironmentVariables.Remove("WBD_QUALIFICATION_CPU_PROFILE");'
+foreach($anchor in @($carrierSetting,$carrierChild)){
+ if(([regex]::Matches($portableText,[regex]::Escape($anchor))).Count -ne 1){throw 'H3310 carrier GUI donor anchor drift'}
+}
+$portableText=$portableText.Replace($carrierSetting,$carrierSetting+"`n"+'        public string WindowsCarrier { get; set; }')
+$portableText=$portableText.Replace($carrierChild,$carrierChild+"`n"+'            WindowsCarrierSelection.Configure(store,info);')
 $legacyPadGuard='(?m)^\s*if\(mode!=""&&mode!="off"&&\(nativeMode!="off"\|\|lanes!=1\)\)\r?\n\s*throw new InvalidDataException\("新流启动填充当前仅支持 Normal \+ FEC关闭。"\);'
 if(([regex]::Matches($portableText,$legacyPadGuard)).Count -ne 1){
  throw 'H2204 GUI obsolete single-mode padding gate donor drift'
@@ -49,14 +57,18 @@ if(([regex]::Matches($portableText,$legacyPadGuard)).Count -ne 1){
 $portableText=[regex]::Replace($portableText,$legacyPadGuard,
  '                // H2202 strict TLS v2: the authenticated session owns padding mode.')
 # Replace driver detection; no obsolete NPF DLL or service readback.
-$portableText=$portableText.Replace('public bool Npcap, Wintun, Admin, ClientBusy;', 'public bool WinXdp, Wintun, Admin, ClientBusy;').Replace('public string NpcapVersion;', 'public string WinXdpVersion;').Replace('"Npcap：" + (Npcap ? NpcapVersion : "未安装或不可加载")','"WinXDP：" + (WinXdp ? WinXdpVersion : "未安装或 API 不可用")')
+$portableText=$portableText.Replace('public bool Npcap, Wintun, Admin, ClientBusy;', 'public bool WinXdp, WinDivertPackaged, Wintun, Admin, ClientBusy;').Replace('public string NpcapVersion;', 'public string WinXdpVersion;').Replace('"Npcap：" + (Npcap ? NpcapVersion : "未安装或不可加载")','"WinXDP：" + (WinXdp ? WinXdpVersion : "未安装或 API 不可用")')
 $portableText=[regex]::Replace($portableText,'(?m)^\s*\[UnmanagedFunctionPointer\(CallingConvention.Cdecl\)\] delegate IntPtr PcapVersion\(\);\r?\n\s*public const string Download = "https://npcap.com/#download";\r?\n','')
 $portableText=[regex]::Replace($portableText,'(?s)            string dll = Path.Combine\(Environment.GetFolderPath\(Environment.SpecialFolder.System\), "Npcap", "wpcap.dll"\);.*?            return d;',@'
             int status=DriverSetup.WinXdpStatus(store.Root);
             d.WinXdp=status==0;
             d.WinXdpVersion="1.4 API 就绪";
+            d.WinDivertPackaged=WindowsCarrierSelection.HasDivertFiles(store);
             return d;
 '@)
+$carrierDescription='"  ·  Wintun DLL："'
+if(([regex]::Matches($portableText,[regex]::Escape($carrierDescription))).Count -ne 1){throw 'H3310 driver status description anchor drift'}
+$portableText=$portableText.Replace($carrierDescription,'"  ·  WinDivert：" + (WinDivertPackaged ? "随包组件存在，连接时加载" : "组件缺失") + "  ·  Wintun DLL："')
 $portableText=[regex]::Replace($portableText,'(?m)^\s*public static void OpenDownload\(\) \{.*?\}\s*$','')
 $portableText=[regex]::Replace($portableText,'(?m)^\s*\[DllImport\("kernel32.dll"[^\r\n]*\)\] static extern (?:IntPtr LoadLibraryEx|bool FreeLibrary|IntPtr GetProcAddress)\([^\r\n]*\);\r?\n','')
 # H2960 exact current native Normal/Game owned Stop receipts.
@@ -147,7 +159,10 @@ if(([regex]::Matches($sourceText,[regex]::Escape($oldDriverNote))).Count -ne 1){
  throw 'H2204 original driver help note drift'
 }
 $sourceText=$sourceText.Replace($oldDriverNote,$newDriverNote)
-$sourceText=$sourceText.Replace('安装 Npcap → 重新检测','安装 WinXDP 与 Wintun → 重新检测').Replace('无需安装无线监听支持；','').Replace('if (!d.Npcap) throw new InvalidOperationException("Npcap 未就绪。请到“便携与驱动”页打开官网下载并安装，再点击重新检测。");','if (!d.WinXdp) throw new InvalidOperationException("WinXDP 未就绪。请到“便携与驱动”页安装随包驱动，再点击重新检测。");')
+$sourceText=$sourceText.Replace('安装 Npcap → 重新检测','安装 WinXDP 与 Wintun → 重新检测').Replace('无需安装无线监听支持；','')
+$carrierGate='if (!d.Npcap) throw new InvalidOperationException("Npcap 未就绪。请到“便携与驱动”页打开官网下载并安装，再点击重新检测。");'
+if(([regex]::Matches($sourceText,[regex]::Escape($carrierGate))).Count -ne 1){throw 'H3310 carrier-specific readiness gate donor drift'}
+$sourceText=$sourceText.Replace($carrierGate,'WindowsCarrierSelection.RequireReady(store,d);')
 $entryAnchor='                if (args.Length > 0 && args[0] == "--self-test") return GuiTests.Run(root);'
 $entry=@'
                 if(args.Length==1&&args[0]=="--install-drivers"){
@@ -359,6 +374,42 @@ $tests=$tests.Replace($oldExpect,'Convert.ToString(p.Values["startup-padding"])=
 $testStart='                var store = new PortableStore(root);'
 if(([regex]::Matches($tests,[regex]::Escape($testStart))).Count -ne 1){throw 'H2204 driver test setup drift'}
 $driverNegatives=@'
+                // Explicit compatible carrier is a host UI preference; default
+                // XDP survives old profile migration and environment overrides.
+                string savedCarrier=store.Book.WindowsCarrier;
+                try {
+                    store.Book.WindowsCarrier=null;
+                    Assert(WindowsCarrierSelection.Read(store)=="xdp","H3310 missing legacy carrier defaults XDP");
+                    var inherited=new ProcessStartInfo(store.InRoot("wbd-client.exe")){UseShellExecute=false};
+                    inherited.EnvironmentVariables["WBD_WINDOWS_CARRIER"]="divert";
+                    WindowsCarrierSelection.Configure(store,inherited);
+                    Assert(inherited.EnvironmentVariables["WBD_WINDOWS_CARRIER"]=="xdp","H3310 explicit XDP overrides inherited compatible backend");
+                    using(var carrierForm=new MainForm(store,new FakeSession(),()=>new DependencyState())){
+                        var selector=carrierForm.Controls.Find("WindowsCarrierSelector",true).Single() as ComboBox;
+                        Assert(selector!=null&&selector.Items.Count==2&&selector.SelectedIndex==0,"H3310 visible dual carrier selector defaults XDP");
+                        selector.SelectedIndex=1;
+                        var carrierReopened=new PortableStore(store.Root);
+                        Assert(WindowsCarrierSelection.Read(carrierReopened)=="divert","H3310 WinDivert choice persisted");
+                        using(var carrierSession=new ClientSession(carrierReopened)){
+                            var infoMethod=typeof(ClientSession).GetMethod("Info",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic);
+                            var child=(ProcessStartInfo)infoMethod.Invoke(carrierSession,new object[]{"--native-v4-product"});
+                            Assert(child.EnvironmentVariables["WBD_WINDOWS_CARRIER"]=="divert","H3310 actual child launch gets explicit WinDivert env");
+                        }
+                        WindowsCarrierSelection.RequireReady(store,new DependencyState{WinXdp=false,WinDivertPackaged=true});
+                        Assert(true,"H3310 WinDivert choice independent of unavailable XDP");
+                        bool missingDivert=false;
+                        try{WindowsCarrierSelection.RequireReady(store,new DependencyState{WinXdp=true,WinDivertPackaged=false});}catch(InvalidOperationException){missingDivert=true;}
+                        Assert(missingDivert,"H3310 missing WinDivert components fail without XDP fallback");
+                        selector.SelectedIndex=0;
+                        bool missingXdp=false;
+                        try{WindowsCarrierSelection.RequireReady(store,new DependencyState{WinXdp=false,WinDivertPackaged=true});}catch(InvalidOperationException){missingXdp=true;}
+                        Assert(missingXdp,"H3310 explicit XDP retains its existing driver readiness gate");
+                    }
+                    store.Book.WindowsCarrier="unknown";
+                    bool badCarrier=false;
+                    try{WindowsCarrierSelection.Read(store);}catch(InvalidDataException){badCarrier=true;}
+                    Assert(badCarrier,"H3310 invalid saved carrier refused");
+                }finally{store.Book.WindowsCarrier=savedCarrier;store.Save();}
                 Assert(ClientSession.IsOwnedNativeStop("WBD_WINDOWS_NATIVE_DISCONNECTED_V1 wal_restored=1 rust_stopped=1"),"H2960 Normal owned Stop receipt");
                 foreach(int lanes in new[]{2,4}) {
                     Assert(ClientSession.IsOwnedNativeStop("WBD_WINDOWS_GAME_NATIVE_DISCONNECTED lanes="+lanes+" wal_restored=1 rust_stopped=1"),"H2960 Game owned Stop receipt "+lanes);

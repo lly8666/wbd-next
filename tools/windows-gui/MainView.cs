@@ -5,6 +5,41 @@ using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
 namespace Wbd.Gui {
+    // A host-local application choice, not a protocol/route profile entry.
+    // The absent setting migrates to WinXDP. Only the explicit saved choice
+    // reaches the child environment; parent process overrides are ignored.
+    internal static class WindowsCarrierSelection {
+        internal const string Xdp="xdp", Divert="divert";
+        internal static string Read(PortableStore store) {
+            string value=store.Book.WindowsCarrier;
+            if(String.IsNullOrEmpty(value))return Xdp;
+            if(value!=Xdp&&value!=Divert)throw new System.IO.InvalidDataException("传输后端记录无效，请重新选择 WinXDP 或 WinDivert。");
+            return value;
+        }
+        internal static void Save(PortableStore store,string value) {
+            if(value!=Xdp&&value!=Divert)throw new ArgumentException("不支持的 Windows 传输后端。");
+            string old=store.Book.WindowsCarrier;
+            store.Book.WindowsCarrier=value;
+            try{store.Save();}catch{store.Book.WindowsCarrier=old;throw;}
+        }
+        internal static bool HasDivertFiles(PortableStore store) {
+            return System.IO.File.Exists(store.InRoot("drivers/windivert/WinDivert.dll"))&&
+                System.IO.File.Exists(store.InRoot("drivers/windivert/WinDivert64.sys"));
+        }
+        internal static void Configure(PortableStore store,System.Diagnostics.ProcessStartInfo info) {
+            info.EnvironmentVariables["WBD_WINDOWS_CARRIER"]=Read(store);
+        }
+        internal static void RequireReady(PortableStore store,DependencyState d) {
+            if(Read(store)==Divert) {
+                // Packaging presence is not driver health or connectivity.
+                // Native cold open owns actual load and error reporting.
+                if(!d.WinDivertPackaged)throw new InvalidOperationException("缺少 WinDivert 兼容组件，请完整解压包含兼容模式的客户端。");
+            }else if(!d.WinXdp) {
+                throw new InvalidOperationException("WinXDP 未就绪。请到「便携与驱动」页安装随包驱动，再重新检测，或选用 WinDivert 兼容模式。");
+            }
+        }
+    }
+
     public sealed partial class MainForm {
         readonly Label ipPreview = new Label { Name="IpPolicyPreview", AutoSize=true,
             ForeColor=Color.FromArgb(16,103,92), Margin=new Padding(0,4,0,9) };
@@ -260,9 +295,38 @@ namespace Wbd.Gui {
             AddWide(fields,ipListButtons);
             RoutedField(fields,"direct-flow-hard");
             AddWide(fields,Heading("网络出口"));
+            AddRow(fields,"传输后端",BuildWindowsCarrierSelector(),"WinXDP 默认；WinDivert 用于网卡兼容。断开后切换，不修改 Windows 默认路由或网卡。");
             RoutedField(fields,"adapter");
             if(uplink!=null)AddWide(fields,uplink);
             AddWide(fields,Note("可连接 IPv6 服务器；隧道传输 IPv4 应用流量。"));
+        }
+
+        Control BuildWindowsCarrierSelector() {
+            var box=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList,Dock=DockStyle.Fill,
+                Name="WindowsCarrierSelector"};
+            box.Items.AddRange(new object[]{"WinXDP（默认）","WinDivert（兼容）"});
+            bool restoring=false;
+            Action restore=()=>{
+                restoring=true;
+                try{box.SelectedIndex=WindowsCarrierSelection.Read(store)==WindowsCarrierSelection.Divert?1:0;}
+                catch(System.IO.InvalidDataException){box.SelectedIndex=-1;}
+                finally{restoring=false;}
+            };
+            restore();
+            box.SelectedIndexChanged+=(sender,e)=>{
+                if(restoring||box.SelectedIndex<0)return;
+                Try(()=>{
+                    if(busy||session.Active||connectedId!=null){
+                        restore();
+                        throw new InvalidOperationException("请先断开 WBD，再切换传输后端。");
+                    }
+                    try {
+                        WindowsCarrierSelection.Save(store,box.SelectedIndex==1?WindowsCarrierSelection.Divert:WindowsCarrierSelection.Xdp);
+                    }catch {restore();throw;}
+                    Enqueue("已保存传输后端："+box.SelectedItem+"，下次连接生效。");
+                });
+            };
+            return box;
         }
 
         void BuildDnsPage(TableLayoutPanel fields) {

@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicBool,AtomicU32,Ordering};
 use std::sync::mpsc::{sync_channel,SyncSender};
 use std::time::Duration;
 use wbd_platform::windows_native_io::WakeEvent;
-use wbd_platform::windows_xdp_tx::XdpTx;
+use super::carrier_io::WinTx;
 const FRAME_CAP:usize=2304;
 const EARLY_CAP:usize=256;
 pub(super) struct NativeColdPort{
@@ -76,7 +76,7 @@ impl NativeColdPort{
             .map_err(|_|BAD_STAGE)?;
         self.port.store(u32::from(port),Ordering::Release);Ok(())
     }
-    pub(super) fn send_one(&self,npf:&mut XdpTx)->Result<(),i32>{
+    pub(super) fn send_one(&self,npf:&mut WinTx)->Result<(),i32>{
         if !self.tx_pending.load(Ordering::Acquire){return Ok(())}
         let mut tx=self.tx.lock().map_err(|_|BAD_STAGE)?;
         let Some((port,frame,reply))=tx.take()else{
@@ -84,7 +84,7 @@ impl NativeColdPort{
         };
         self.tx_pending.store(false,Ordering::Release);
         if self.port.load(Ordering::Acquire)!=u32::from(port){let _=reply.send(-1);return Ok(())}
-        let result=npf.send_batch(&[&frame]);
+        let result=npf.send_batch(&[&frame]).map_err(|_|BAD_STAGE)?;
         let _=reply.send(if result.accepted_prefix==1&&result.uncertain_index.is_none(){1}else{-1});
         // No TX credit is a cold candidate miss, not a sibling failure.
         if npf.failed()||result.error.is_some_and(|e|e!=wbd_platform::TxError::WouldBlock){return Err(BAD_STAGE)}

@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
+	"strings"
 	"syscall"
 	"unsafe"
 
@@ -209,8 +210,9 @@ type n4NoWFPNativeRouteBackend struct{ N4WindowsRouteBackend }
 
 func n4NoWFPIPv6RouteRow(key NativeRouteKey) (n4ForwardRow, error) {
 	var row n4ForwardRow
-	if key.Interface==0||key.NextHop!=netip.IPv6Unspecified()||key.Metric!=5||
-		(key.Prefix!=n4IPv6CaptureHalves[0]&&key.Prefix!=n4IPv6CaptureHalves[1]){
+	capture:=key.NextHop==netip.IPv6Unspecified()&&key.Metric==5&&
+		(key.Prefix==n4IPv6CaptureHalves[0]||key.Prefix==n4IPv6CaptureHalves[1])
+	if key.Interface==0||(!capture&&!n4DivertIPv6EscapeKey(key)){
 		return row,ErrNetworkPlan
 	}
 	if err:=n4RouteInitialize.Find();err!=nil{return row,err}
@@ -263,4 +265,53 @@ func(b n4NoWFPNativeRouteBackend) RemoveOwned(ctx context.Context,key NativeRout
 	row,err:=n4NoWFPIPv6RouteRow(key)
 	if err!=nil{return err}
 	return (N4NativeRouteAPI{}).DeleteOwned(&row)
+}
+
+// Divert injects at L3. Unlike WinXDP, its outbound interface is chosen
+// by Windows routing; an explicit selection MUST agree with actual OS
+// best route and source. No Ethernet MAC, neighbor solicitation, adapter
+// GUID conversion or second physical probe target is required.
+type DivertPhysicalRoute struct {
+ InterfaceIndex uint32
+ Source,NextHop,Peer netip.Addr
+ HostRoute bool
+}
+func SelectDivertPhysicalRoute(peer netip.Addr,alias string,uplink uint32)(DivertPhysicalRoute,error){
+ var zero DivertPhysicalRoute
+ if (!peer.Is4()&&!nativeIPv6Host(peer))||!peer.IsGlobalUnicast()||peer.IsLoopback()||peer.IsLinkLocalUnicast(){
+  return zero,ErrPhysicalUnderlay
+ }
+ dest:=n4NativeRouteIPv4(peer)
+ if peer.Is6(){dest=n4IPv6Sockaddr(peer,0)}
+ var index uint32
+ rc,_,_:=n4BestInterfaceEx.Call(uintptr(unsafe.Pointer(&dest)),uintptr(unsafe.Pointer(&index)))
+ if rc!=0||index==0{return zero,fmt.Errorf("WinDivert GetBestInterfaceEx peer=%s status=%d",peer,rc)}
+ var row n4ForwardRow
+ var source n4SockaddrInet
+ rc,_,_=n4BestRoute2.Call(0,uintptr(index),0,uintptr(unsafe.Pointer(&dest)),0,
+  uintptr(unsafe.Pointer(&row)),uintptr(unsafe.Pointer(&source)))
+ if rc!=0{return zero,fmt.Errorf("WinDivert GetBestRoute2 peer=%s: %w",peer,syscall.Errno(rc))}
+ if row.Index!=index||row.Loopback!=0{return zero,ErrPhysicalUnderlay}
+ if uplink!=0&&row.Index!=uplink{return zero,fmt.Errorf("WinDivert selected uplink ifindex=%d differs from Windows actual route ifindex=%d peer=%s; choose Windows automatic or correct the physical route",uplink,row.Index,peer)}
+ iface,err:=net.InterfaceByIndex(int(row.Index))
+ if err!=nil{return zero,err}
+ if iface.Flags&net.FlagUp==0||iface.Flags&net.FlagLoopback!=0||strings.EqualFold(iface.Name,alias){
+  return zero,fmt.Errorf("WinDivert peer=%s actual physical route unavailable ifindex=%d",peer,row.Index)
+ }
+ local,next:=n4ReadSockaddrIPv4(&source),n4ReadSockaddrIPv4(&row.NextHop)
+ if peer.Is6(){local,next=n4IPv6Address(source),n4IPv6Address(row.NextHop)}
+ if !local.IsValid()||!local.IsGlobalUnicast()||local.IsLoopback()||local.IsLinkLocalUnicast()||
+  local==peer||!next.IsValid()||next==local{return zero,ErrPhysicalUnderlay}
+ // The original IPv4 WAL uses the peer itself as the on-link next hop.
+ // IPv6 exact host route can keep the real unspecified on-link marker.
+ if peer.Is4()&&next.IsUnspecified(){next=peer}
+ return DivertPhysicalRoute{InterfaceIndex:row.Index,Source:local,NextHop:next,Peer:peer,HostRoute:row.Destination.Bits==uint8(peer.BitLen())},nil
+}
+func(r DivertPhysicalRoute) ColdConfig(local,remote uint16)faketcp.NpcapConfig{
+ cfg:=faketcp.NpcapConfig{
+  Generation:1,Persona:faketcp.PacketPersonaWindows11,
+  Flow:faketcp.NpcapFlow{LocalPort:local,PeerPort:remote}}
+ if r.Peer.Is6(){cfg.Flow.LocalIP6=r.Source.As16();cfg.Flow.PeerIP6=r.Peer.As16()
+ }else{cfg.Flow.LocalIP=r.Source.As4();cfg.Flow.PeerIP=r.Peer.As4()}
+ return cfg
 }

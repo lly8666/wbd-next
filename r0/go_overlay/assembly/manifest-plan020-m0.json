@@ -1715,7 +1715,7 @@
       "kind": "create",
       "path": "cmd/wbd-client/m0_native_v4_windows.go",
       "overlay_path": "r0/go_overlay/cmd/wbd-client/m0_native_v4_windows.go",
-      "result_blob": "d7997bab6577203513481afc38855198b8d3c3e3"
+      "result_blob": "f1bc28a25531a1dc48dfb7dbc3456753f2a9ff1e"
     },
     {
       "kind": "create",
@@ -1793,7 +1793,7 @@
       "kind": "create",
       "path": "cmd/wbd-client/m0_native_v4_game_windows.go",
       "overlay_path": "r0/go_overlay/cmd/wbd-client/m0_native_v4_game_windows.go",
-      "result_blob": "d5febd0b29eb322f629c8f47d6e3f3cf62096ef9"
+      "result_blob": "f12c7aec57382a26199c0ddf9603eecf5cd0d265"
     },
     {
       "kind": "create",
@@ -1877,13 +1877,13 @@
       "kind": "create",
       "path": "internal/realityfront/bridge_v4_windows_native_io.go",
       "overlay_path": "r0/go_overlay/internal/realityfront/bridge_v4_windows_native_io.go",
-      "result_blob": "99e9c20ebbf2d01f22263293fc612164a4a896d8"
+      "result_blob": "947cee9adb1f5ad520ce0920ad8740bd11182774"
     },
     {
       "kind": "create",
       "path": "internal/realityfront/bridge_v4_windows_native_io_test.go",
       "overlay_path": "r0/go_overlay/internal/realityfront/bridge_v4_windows_native_io_test.go",
-      "result_blob": "a7e8d48bf41dd2ab96c8407e46f6beb5206795fb"
+      "result_blob": "2713277efc7c3e0569cf5317468439ac7f8f14a0"
     },
     {
       "kind": "create",
@@ -1895,7 +1895,7 @@
       "kind": "create",
       "path": "cmd/wbd-client/m0_native_v4_rust_peer_windows.go",
       "overlay_path": "r0/go_overlay/cmd/wbd-client/m0_native_v4_rust_peer_windows.go",
-      "result_blob": "3a6c323963ce65228d4b356dd16a0db1e0ad5a01"
+      "result_blob": "4a7c595f30f94cd926609d4e9431b301cda6d61d"
     },
     {
       "kind": "create",
@@ -1907,7 +1907,7 @@
       "kind": "create",
       "path": "cmd/wbd-client/m0_native_v4_game_rust_peer_windows.go",
       "overlay_path": "r0/go_overlay/cmd/wbd-client/m0_native_v4_game_rust_peer_windows.go",
-      "result_blob": "c163b485a5b7619a0c53a1c5a8d0f8ad5adc44d4"
+      "result_blob": "72f45127149bc9b69cdd52ffc3a7977c2f05489a"
     },
     {
       "kind": "create",
@@ -2152,13 +2152,13 @@
       "kind": "create",
       "path": "internal/faketcp/native_dns_bootstrap_windows.go",
       "overlay_path": "r0/go_overlay/internal/faketcp/native_dns_bootstrap_windows.go",
-      "result_blob": "aed8cfb19ea864db88a61d229e31e168bc5fa96e"
+      "result_blob": "11196afb1ac4d353a87bb5f3b3d6fe2f13db5b40"
     },
     {
       "kind": "create",
       "path": "internal/faketcp/native_dns_bootstrap_windows_test.go",
       "overlay_path": "r0/go_overlay/internal/faketcp/native_dns_bootstrap_windows_test.go",
-      "result_blob": "fff32ede35d5c6a82a1dc46a05309830290fb281"
+      "result_blob": "7c2f6cee85ca9feabe59dc72d27e6af7b435b433"
     },
     {
       "kind": "create",
@@ -2176,7 +2176,7 @@
       "kind": "create",
       "path": "internal/windowsclient/native_bootstrap_dns_windows.go",
       "overlay_path": "r0/go_overlay/internal/windowsclient/native_bootstrap_dns_windows.go",
-      "result_blob": "d1a67659716429106025e7f1378de0324bc7cdd6"
+      "result_blob": "336cdbd75a36b7775515387e037e0aeaf7d56e66"
     },
     {
       "kind": "create",
@@ -2416,7 +2416,7 @@
       "kind": "create",
       "path": "internal/windowsclient/native_plan029_persisted_recover_windows.go",
       "overlay_path": "r0/go_overlay/internal/windowsclient/native_plan029_persisted_recover_windows.go",
-      "result_blob": "5a4cc4ada4998c18e1d0345e2daa380ce2136ae7"
+      "result_blob": "65100253f46c8012e5567208270ab001a372edc8"
     },
     {
       "kind": "create",
@@ -2456,25 +2456,25 @@
       "kind": "create",
       "path": "internal/faketcp/xdp_native_windows.go",
       "overlay_path": "r0/go_overlay/internal/faketcp/xdp_native_windows.go",
-      "result_blob": "a855ffd5e6209b09d4d2da4a38e7db25fd7ee685"
+      "result_blob": "9d41383678b55842da40b051ab37500beaf8fa84"
     },
     {
       "kind": "create",
       "path": "internal/windowsclient/native_ipv6_outer_plan_windows.go",
       "overlay_path": "r0/go_overlay/internal/windowsclient/native_ipv6_outer_plan_windows.go",
-      "result_blob": "8daca0fe00577d1cc1e46add4ddd1f973d483b5b"
+      "result_blob": "06fca03d08596d590e35e816199b4b81b4ddb205"
     },
     {
       "kind": "create",
       "path": "internal/windowsclient/native_ipv6_underlay_windows.go",
       "overlay_path": "r0/go_overlay/internal/windowsclient/native_ipv6_underlay_windows.go",
-      "result_blob": "1b8f3ad77e2b2816ac9403c743ed44827230a266"
+      "result_blob": "ba28ef9d1de93553d7f3d93ef7a91de4e0bc0c6c"
     },
     {
       "kind": "create",
       "path": "internal/windowsclient/native_ipv6_underlay_windows_test.go",
       "overlay_path": "r0/go_overlay/internal/windowsclient/native_ipv6_underlay_windows_test.go",
-      "result_blob": "ca36d6ff73292c7f44d1ff4b832d7d7bbf2db61c"
+      "result_blob": "7beb995753b02a19d1484e8b895e2f2c233dcb21"
     },
     {
       "kind": "create",

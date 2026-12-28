@@ -165,6 +165,7 @@ func m0WindowsTimedRotationDue()error{
 type m0WindowsPhysicalPath struct{
  ifindex uint32
  source4 netip.Addr
+ nextHop4 netip.Addr // only L3 needs Windows next hop in selected path identity
  route6 windowsclient.IPv6PhysicalRoute
  physicalMTU uint32 // OS-selected underlay NIC, never inner Wintun
 }
@@ -297,10 +298,21 @@ func m0WindowsPhysicalIPv6WithoutWintun(peer netip.Addr,tunAlias string)(m0Windo
  return best,nil
 }
 
+func m0WindowsDivertSelected()bool{return os.Getenv("WBD_WINDOWS_CARRIER")=="divert"}
 func m0WindowsSelectedPhysicalPath(peer netip.Addr,tunAlias,uplinkGUID string)(m0WindowsPhysicalPath,error){
  var zero m0WindowsPhysicalPath
  uplink,err:=windowsclient.WindowsUplinkIndex(uplinkGUID)
  if err!=nil{return zero,err}
+ if m0WindowsDivertSelected(){
+  route,e:=windowsclient.SelectDivertPhysicalRoute(peer,tunAlias,uplink)
+  if e!=nil{return zero,e}
+  mtu,e:=m0WindowsPhysicalNLMTU(route.InterfaceIndex,peer.Is6())
+  if e!=nil{return zero,e}
+  p:=m0WindowsPhysicalPath{ifindex:route.InterfaceIndex,physicalMTU:mtu}
+  if peer.Is6(){p.route6=windowsclient.IPv6PhysicalRoute{InterfaceIndex:route.InterfaceIndex,Source:route.Source,NextHop:route.NextHop,Peer:peer}
+  }else{p.source4=route.Source;p.nextHop4=route.NextHop}
+  return p,nil
+ }
  if peer.Is6(){
   var route windowsclient.IPv6PhysicalRoute
   if uplink!=0{
@@ -506,7 +518,7 @@ func watchM0WindowsOriginalPhysicalPath(
      fmt.Printf("WBD_WINDOWS_NATIVE_IPV4_NLMTU_LIVENESS_SAMPLE ifindex=%d current_mtu=%d observed_mtu=%d observed_source4=%s error=%t source=GetIpInterfaceEntry_1Hz\n",
       current.ifindex,current.physicalMTU,next.physicalMTU,next.source4,e!=nil)
     }
-    if m0WindowsPhysicalPathLivenessChanged(current,next,e){
+    if (m0WindowsDivertSelected()&&e!=nil)||m0WindowsPhysicalPathLivenessChanged(current,next,e){
      // A sampled MTU delta does not authorize a path: arm the SAME
      // bounded coalescer and re-read the complete selected OS path.
      pending.push(time.Now())
@@ -524,6 +536,13 @@ func watchM0WindowsOriginalPhysicalPath(
     os.Getenv("GITHUB_ACTIONS")=="true"{
     fmt.Printf("WBD_WINDOWS_NATIVE_IPV4_NLMTU_EVENT_RECHECK ifindex=%d old_mtu=%d new_mtu=%d error=%t source=GetIpInterfaceEntry\n",
      current.ifindex,current.physicalMTU,next.physicalMTU,e!=nil)
+   }
+   if m0WindowsDivertSelected()&&e!=nil{
+    // L3 cannot ignore an unavailable/mismatched best route: drain the
+    // authenticated generation; do not let injection follow Wintun.
+    fmt.Printf("WBD_DIVERT_PHYSICAL_PATH_LOST error=%v\n",e)
+    select{case changed<-struct{}{}:default:}
+    return
    }
    if e!=nil||next==current{continue}
    current=next
@@ -632,6 +651,9 @@ func m0WindowsPrivatePeerMode(o m0NativeV4Options, explicitEnv bool)(string,erro
  return "auto",nil
 }
 func runM0NativeV4Windows(o m0NativeV4Options)error{
+ carrier:=os.Getenv("WBD_WINDOWS_CARRIER")
+ if carrier!=""&&carrier!="xdp"&&carrier!="divert"{return fmt.Errorf("unknown WBD_WINDOWS_CARRIER %q; use xdp or divert",carrier)}
+ if carrier=="divert"{fmt.Println("WBD_WINDOWS_CARRIER_SELECTED carrier=divert explicit=1 layer3=1")}else{fmt.Println("WBD_WINDOWS_CARRIER_SELECTED carrier=xdp layer2=1")}
  peerTCP,err:=m0WindowsPrivatePeerMode(o,os.Getenv("WBD_PRIVATE_PEER_TCP")=="1");if err!=nil{return err}
  if err:=os.Setenv("WBD_PRIVATE_PEER_TCP",peerTCP);err!=nil{return err}
  if err:=m0WindowsValidateRotation(o.RotateMin,o.RotateMax);err!=nil{return err}
@@ -684,18 +706,21 @@ func runM0NativeV4Windows(o m0NativeV4Options)error{
  coldRetries:=0
  for generation:=uint64(1);;{
   if ctx.Err()!=nil{return nil}
-  if stopPathWatch==nil||o.ServerHost!=""{
+  if stopPathWatch==nil||o.ServerHost!=""||m0WindowsDivertSelected(){
    if stopPathWatch!=nil{stopPathWatch();stopPathWatch=nil}
    if o.ServerHost!=""{
     uplink,e:=windowsclient.WindowsUplinkIndex(o.OuterUplinkGUID)
     if e!=nil{return e}
-    resolved,e:=windowsclient.ResolveServerFromPhysicalUplink(ctx,o.ServerHost,o.AdapterAlias,o.DirectDNS4,uplink)
+    resolve:=windowsclient.ResolveServerFromPhysicalUplink
+    dnsSource:="physical_WinXDP_dns"
+    if m0WindowsDivertSelected(){resolve=windowsclient.ResolveServerFromDivertUplink;dnsSource="physical_bound_socket_dns"}
+    resolved,e:=resolve(ctx,o.ServerHost,o.AdapterAlias,o.DirectDNS4,uplink)
     if e!=nil{return fmt.Errorf("PLAN029 physical DNS server address: %w",e)}
     o.ServerIP=resolved.Selected
     version,qtype:=4,"A"
     if o.ServerIP.Is6(){version,qtype=6,"AAAA"}
-    fmt.Printf("WBD_PLAN029_BOOTSTRAP_DNS_SELECTED generation=%d host=%s selected%d=%s physical_source4=%s physical_ifindex=%d resolver4=%s candidates=%d source=physical_WinXDP_dns_%s\n",
-     generation,o.ServerHost,version,o.ServerIP,resolved.PhysicalSource4,resolved.PhysicalIfIndex,resolved.Resolver4,len(resolved.Candidates),qtype)
+    fmt.Printf("WBD_PLAN029_BOOTSTRAP_DNS_SELECTED generation=%d host=%s selected%d=%s physical_source4=%s physical_ifindex=%d resolver4=%s candidates=%d source=%s_%s\n",
+     generation,o.ServerHost,version,o.ServerIP,resolved.PhysicalSource4,resolved.PhysicalIfIndex,resolved.Resolver4,len(resolved.Candidates),dnsSource,qtype)
    }
    var e error
    pathChanged,stopPathWatch,e=watchM0WindowsOriginalPhysicalPath(ctx,o.ServerIP,o.AdapterAlias,o.OuterUplinkGUID)
@@ -783,6 +808,7 @@ func runM0NativeV4WindowsGeneration(ctx context.Context,o m0NativeV4Options,
  // The selected outer family is fixed for this generation, including
  // same-interface lane renewal. Only exact Stop allows DNS to reselect.
  ipv6:=o.ServerIP.Is6()
+ divert:=m0WindowsDivertSelected()
  selected,err:=m0WindowsSelectedPhysicalPath(o.ServerIP,o.AdapterAlias,o.OuterUplinkGUID)
  if err!=nil{return err}
  physical:=selected.physicalMTU
@@ -800,14 +826,21 @@ func runM0NativeV4WindowsGeneration(ctx context.Context,o m0NativeV4Options,
   // No made-up IPv4 peer, route or Direct source on IPv6-only networks.
   directSource=netip.IPv4Unspecified()
   if m0WindowsEffectiveRouteMode(o)!="all"&&!useSystemSplitDNS{
-   directSource,directIndex,err=windowsclient.SelectDirectIPv4SourceOnInterface(o.DirectDNS4,o.AdapterAlias,uplink)
-   if err!=nil{return err}
+   if divert{
+    route,e:=windowsclient.SelectDivertPhysicalRoute(o.DirectDNS4,o.AdapterAlias,uplink);if e!=nil{return e}
+    directSource,directIndex=route.Source,route.InterfaceIndex
+   }else{
+    directSource,directIndex,err=windowsclient.SelectDirectIPv4SourceOnInterface(o.DirectDNS4,o.AdapterAlias,uplink)
+    if err!=nil{return err}
+   }
   }
  }else{
-  underlay,err=windowsclient.DiscoverPhysicalUnderlayOnInterface(o.ServerIP,0,uplink)
-  if err!=nil{return err}
-  if selected.ifindex!=underlay.InterfaceIndex||selected.source4!=underlay.Source4{
-   return windowsclient.ErrN4NativeGuard
+  if !divert{
+   underlay,err=windowsclient.DiscoverPhysicalUnderlayOnInterface(o.ServerIP,0,uplink)
+   if err!=nil{return err}
+   if selected.ifindex!=underlay.InterfaceIndex||selected.source4!=underlay.Source4{
+    return windowsclient.ErrN4NativeGuard
+   }
   }
   fmt.Printf("WBD_WINDOWS_COLD_PHYSICAL_IPV4_NLMTU_READBACK generation=%d ifindex=%d source4=%s physical_mtu=%d source=Win32_GetIpInterfaceEntry\n",
    generation,selected.ifindex,selected.source4,physical)
@@ -848,7 +881,16 @@ func runM0NativeV4WindowsGeneration(ctx context.Context,o m0NativeV4Options,
  fmt.Printf("WBD_WINDOWS_COLD_TLS_CLIENT_PORT generation=%d configured_port=%d source_port=%d original_peer_port=%d same_ip_reauth_safe_tuple=%t lanes=%d\n",
   generation,o.SourcePort,coldSourcePort,o.ServerPort,coldSourcePort!=o.SourcePort,gameLanes)
  var ncfg faketcp.NpcapConfig
- if ipv6{
+ var divertIPv6Escape netip.Addr
+ if divert{
+  route,e:=windowsclient.SelectDivertPhysicalRoute(o.ServerIP,o.AdapterAlias,selected.ifindex)
+  if e!=nil{return e}
+  if ipv6{
+   if route.Source!=selected.route6.Source||route.NextHop!=selected.route6.NextHop{return windowsclient.ErrN4NativeGuard}
+   if !route.HostRoute{divertIPv6Escape=route.NextHop}
+  }else if route.Source!=selected.source4||route.NextHop!=selected.nextHop4{return windowsclient.ErrN4NativeGuard}
+  ncfg=route.ColdConfig(coldSourcePort,o.ServerPort)
+ }else if ipv6{
   ncfg,err=selected.route6.NpcapConfig(coldSourcePort,o.ServerPort)
  }else{
   ncfg,err=underlay.NpcapConfig(coldSourcePort,o.ServerPort,1,faketcp.PacketPersonaWindows11)
@@ -861,7 +903,7 @@ func runM0NativeV4WindowsGeneration(ctx context.Context,o m0NativeV4Options,
  // that self resolution, and only when peer/interface/source all match.
  // Original production discovery remains the default outside that scope.
  guestMAC:=""
- if !ipv6{guestMAC=os.Getenv("WBD_PLAN024_NATIVE_VERIFIED_GUEST_MAC")}
+ if !ipv6&&!divert{guestMAC=os.Getenv("WBD_PLAN024_NATIVE_VERIFIED_GUEST_MAC")}
  ownedGuestOnLink:=false
  if guestMAC!=""{
   idx,parseErr:=strconv.ParseUint(os.Getenv("WBD_PLAN024_NATIVE_VERIFIED_IFINDEX"),10,32)
@@ -934,7 +976,8 @@ func runM0NativeV4WindowsGeneration(ctx context.Context,o m0NativeV4Options,
   fmt.Printf("WBD_PLAN024_NATIVE_ORIGINAL_NPCAP_NEXT_HOP_BOUND ifindex=%d guest_ip=%s mac=%s source=verified_WSL2_eth0\\n",idx,guestIP,guestMAC)
  }
  physicalPath:=windowsclient.PhysicalPath{InterfaceIndex:selected.ifindex}
- if !ipv6{
+ if !ipv6&&divert{physicalPath.NextHop4=selected.nextHop4
+ }else if !ipv6{
   physicalPath,err=underlay.PhysicalPath()
   if err!=nil{return err}
   // Only a verified guest can correct the host-self next hop for /32.
@@ -942,6 +985,10 @@ func runM0NativeV4WindowsGeneration(ctx context.Context,o m0NativeV4Options,
    physicalPath.NextHop4=o.ServerIP
    fmt.Printf("WBD_PLAN024_NATIVE_WSL_PUBLIC_OS_ROUTE_GUEST_NEXT_HOP scope=verified_guest_ethernet guest=%s ifindex=%d\n",o.ServerIP,physicalPath.InterfaceIndex)
   }
+ }
+ buildPlan:=func(cfg windowsclient.Config,peer netip.Addr,extra ...netip.Addr)(windowsclient.NetworkPlan,error){
+  if divert{return windowsclient.BuildNativeDivertNetworkPlan(cfg,peer,divertIPv6Escape,extra...)}
+  return windowsclient.BuildNativeOuterNetworkPlan(cfg,peer,extra...)
  }
  if o.Mode==m0WinModeGame2||o.Mode==m0WinModeGame4{
   planForGame:=func(verifiedLease netip.Prefix,inner uint32)(windowsclient.NetworkPlan,error){
@@ -953,7 +1000,7 @@ func runM0NativeV4WindowsGeneration(ctx context.Context,o m0NativeV4Options,
     businessDirect=append([]netip.Prefix(nil),o.Direct4...)
     businessBypass=append([]netip.Prefix(nil),o.Bypass4...)
    }
-   return windowsclient.BuildNativeOuterNetworkPlan(windowsclient.Config{
+   return buildPlan(windowsclient.Config{
     AdapterAlias:o.AdapterAlias,TunnelMTU:inner,
     Lease4:verifiedLease,Physical:physicalPath,
     DNSServers4:append([]netip.Addr(nil),o.DNSServers4...),
@@ -965,13 +1012,15 @@ func runM0NativeV4WindowsGeneration(ctx context.Context,o m0NativeV4Options,
   o.SourcePort=coldSourcePort
   return runM0NativeV4WindowsGame(ctx,o,ncfg,cold,physical,selected.ifindex,directSource,directIndex,planForGame,pathChanged,applied)
  }
- // The Windows product uses the XDP carrier exclusively.
- normalMBB:=o.RotateMin>0
+ // WinDivert starts only when explicitly selected; full-generation
+ // scheduled renewal joins/cleans before a fresh cold carrier/TLS.
+ normalMBB:=o.RotateMin>0&&!divert
  openEndpoint:=faketcp.OpenXdpEndpoint
  if normalMBB{openEndpoint=faketcp.OpenXdpRotatableEndpoint}
+ if divert{openEndpoint=faketcp.OpenDivertEndpoint}
  endpoint,available,err:=openEndpoint(filepath.Join(windowsExecutableDir(),"wbd_engine.dll"),selected.ifindex,ncfg)
  if err!=nil{return err}
- if !available{return fmt.Errorf("WinXDP runtime entry missing from wbd_engine.dll")}
+ if !available{return fmt.Errorf("selected Windows carrier runtime entry missing from wbd_engine.dll: divert=%t",divert)}
  defer endpoint.Close()
  flow:=faketcp.ClientFlow(ncfg.Flow)
  var seed [4]byte
@@ -1222,7 +1271,7 @@ func runM0NativeV4WindowsGeneration(ctx context.Context,o m0NativeV4Options,
   businessDirect=append([]netip.Prefix(nil),o.Direct4...)
   businessBypass=append([]netip.Prefix(nil),o.Bypass4...)
  }
- plan,e:=windowsclient.BuildNativeOuterNetworkPlan(windowsclient.Config{
+ plan,e:=buildPlan(windowsclient.Config{
   AdapterAlias:o.AdapterAlias,TunnelMTU:o.TunnelMTU,
   Lease4:o.Lease4,Physical:physicalPath,
   DNSServers4:append([]netip.Addr(nil),o.DNSServers4...),
@@ -1303,6 +1352,10 @@ func runM0NativeV4WindowsGeneration(ctx context.Context,o m0NativeV4Options,
  receipt,e:=product.Apply(ctx)
  if e!=nil{return errors.Join(e,cleanup())}
  if !receipt.AllNativeOSApplied{return errors.Join(windowsclient.ErrN4NativeGuard,cleanup())}
+ if divert{
+  latest,e:=m0WindowsSelectedPhysicalPath(o.ServerIP,o.AdapterAlias,o.OuterUplinkGUID)
+  if e!=nil||latest!=selected{return errors.Join(fmt.Errorf("WinDivert physical route changed after owned Apply: %v",e),windowsclient.ErrN4NativeGuard,cleanup())}
+ }
  observed,e:=product.LiveReceipt(ctx)
  if e!=nil||!observed.AllNativeOSApplied{
   return errors.Join(e,windowsclient.ErrN4NativeGuard,cleanup())

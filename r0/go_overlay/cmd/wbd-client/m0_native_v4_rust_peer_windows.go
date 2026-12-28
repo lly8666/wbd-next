@@ -119,6 +119,7 @@ func(p *m0WinRustNativePeer) BindNativeRing(ctx context.Context,
   LocalIP:p.flow.LocalIP,PeerIP:p.flow.PeerIP,
   LocalPort:p.flow.LocalPort,PeerPort:p.flow.PeerPort,
   SourceMAC:p.cfg.SourceMAC,NextHopMAC:p.cfg.NextHopMAC,
+  CarrierKind:p.endpoint.CarrierKind(),
   RXCapture:rxHandle,TXCapture:txHandle,
   WintunSession:native.Session,WintunReadEvent:native.ReadEvent,
   Wintun:realityfront.V4WindowsWintunNativeFnsV1{

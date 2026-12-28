@@ -1,6 +1,7 @@
 use std::{env,path::PathBuf,process::Command};
 fn main(){
     println!("cargo:rerun-if-changed=native/winxdp_tx.cpp");
+    println!("cargo:rerun-if-changed=native/windivert_io.cpp");
     println!("cargo:rerun-if-changed=native/winxdp_tx_stall.hpp");
     println!("cargo:rerun-if-env-changed=WBD_XDP_SDK_INCLUDE");
     println!("cargo:rerun-if-env-changed=WBD_XDP_PRESSURE_LAB");
@@ -29,4 +30,16 @@ fn main(){
     println!("cargo:rustc-link-search=native={}",out.display());
     for l in ["ntdll","onecore","iphlpapi","ws2_32"]{println!("cargo:rustc-link-lib={l}")}
     println!("cargo:rustc-link-lib=static=wbd_xdp_tx");
+    if env::var_os("CARGO_FEATURE_WINXDP_NATIVE_TRIAL").is_some(){
+        let object=out.join("wbd_divert_io.obj");
+        let library=out.join("wbd_divert_io.lib");
+        let ok=Command::new("cl.exe").args(["/nologo","/c","/O2","/MD","/std:c++17","/EHsc"])
+            .arg(format!("/Fo{}",object.display())).arg("native/windivert_io.cpp")
+            .status().expect("MSVC WinDivert adapter");
+        assert!(ok.success(),"WinDivert adapter build");
+        let ok=Command::new("lib.exe").arg("/nologo").arg(format!("/OUT:{}",library.display()))
+            .arg(object).status().expect("MSVC WinDivert archive");
+        assert!(ok.success(),"WinDivert adapter archive");
+        println!("cargo:rustc-link-lib=static=wbd_divert_io");
+    }
 }

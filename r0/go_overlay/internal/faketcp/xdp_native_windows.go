@@ -23,6 +23,7 @@ type XdpEndpoint struct {
  ipID uint16
  gameIDs [4]uint16
  gameCfgs []NpcapConfig
+ carrierKind uint64 // 0 WinXDP/Ethernet, 1 WinDivert/IP
 }
 
 // The production DLL must export this WinXDP cold entry.
@@ -53,12 +54,10 @@ func(e *XdpEndpoint) ReadSegment(generation uint64)(Segment,[]byte,error){
  defer e.gate.end()
  var frame [4096]byte
  for !e.gate.isClosed(){
-  rc,_,_:=e.read.Call(e.handles[0],uintptr(unsafe.Pointer(&frame[0])),uintptr(len(frame)))
-  runtime.KeepAlive(&frame)
-  n:=int32(rc)
-  if n<0{return Segment{},nil,fmt.Errorf("WinXDP cold read rc=%d",n)}
+  n,readErr:=e.readRaw(frame[:])
+  if readErr!=nil{return Segment{},nil,readErr}
   if n==0{continue}
-  seg,packet,ok,err:=decodeNpcapInbound(frame[:int(n)],e.cfg.Flow)
+  seg,packet,ok,err:=e.decodeInbound(frame[:n],e.cfg.Flow)
   if err!=nil{return Segment{},nil,err}
   if ok{return seg,packet,nil}
  }
@@ -68,13 +67,10 @@ func(e *XdpEndpoint) WriteSegment(generation uint64,seg Segment)([]byte,error){
  if err:=e.gate.begin(generation);err!=nil{return nil,err}
  defer e.gate.end()
  e.sendMu.Lock();defer e.sendMu.Unlock()
- packet,frame,err:=encodeNpcapOutbound(seg,e.cfg,e.ipID)
+ packet,frame,err:=e.encodeOutbound(seg,e.cfg,e.ipID)
  if err!=nil{return nil,err}
  e.ipID++
- rc,_,_:=e.write.Call(e.handles[1],uintptr(unsafe.Pointer(&frame[0])),uintptr(len(frame)))
- runtime.KeepAlive(frame)
- if int32(rc)!=1{return nil,fmt.Errorf("WinXDP cold write rc=%d",int32(rc))}
- return packet,nil
+ return packet,e.writeRaw(frame)
 }
 func(e *XdpEndpoint) TakeNative(generation uint64)([2]uintptr,error){
  if generation!=e.cfg.Generation{return [2]uintptr{},ErrNpcapStaleGeneration}
@@ -82,7 +78,7 @@ func(e *XdpEndpoint) TakeNative(generation uint64)([2]uintptr,error){
  e.gate.wait()
  // RX's bounded synchronous wait and all TX calls are joined. Nothing
  // reopens the program/socket or drains pending frames in a second reader.
- fmt.Println("WBD_XDP_COLD_HANDOFF same_rx_tx_umem=1")
+ if e.carrierKind==1{fmt.Println("WBD_DIVERT_COLD_HANDOFF same_rx_tx_handles=1")}else{fmt.Println("WBD_XDP_COLD_HANDOFF same_rx_tx_umem=1")}
  return e.handles,nil
 }
 func(e *XdpEndpoint) Close()error{
@@ -191,7 +187,7 @@ func(e *XdpEndpoint) ReadGameSegmentUntil(stop <-chan struct{})(int,Segment,erro
   if err!=nil{return 0,Segment{},err}
   if n==0{continue}
   for i,cfg:=range e.gameCfgs{
-   seg,_,ok,err:=decodeNpcapInbound(frame[:n],cfg.Flow)
+   seg,_,ok,err:=e.decodeInbound(frame[:n],cfg.Flow)
    if err!=nil{return 0,Segment{},err}
    if ok{return i,seg,nil}
   }
@@ -202,7 +198,7 @@ func(e *XdpEndpoint) WriteGameSegment(i int,seg Segment)([]byte,error){
  if err:=e.gate.begin(1);err!=nil{return nil,err}
  defer e.gate.end()
  e.sendMu.Lock();defer e.sendMu.Unlock()
- packet,frame,err:=encodeNpcapOutbound(seg,e.gameCfgs[i],e.gameIDs[i])
+ packet,frame,err:=e.encodeOutbound(seg,e.gameCfgs[i],e.gameIDs[i])
  if err!=nil{return nil,err}
  e.gameIDs[i]++
  return packet,e.writeRaw(frame)
@@ -210,13 +206,14 @@ func(e *XdpEndpoint) WriteGameSegment(i int,seg Segment)([]byte,error){
 func(e *XdpEndpoint) readRaw(frame []byte)(int,error){
  rc,_,_:=e.read.Call(e.handles[0],uintptr(unsafe.Pointer(&frame[0])),uintptr(len(frame)))
  runtime.KeepAlive(frame)
- if int32(rc)<0{return 0,fmt.Errorf("WinXDP cold read rc=%d",int32(rc))}
- return int(int32(rc)),nil
+ n:=int32(rc)
+ if n<0||int(n)>len(frame){return 0,fmt.Errorf("%s cold read rc=%d",e.carrierName(),n)}
+ return int(n),nil
 }
 func(e *XdpEndpoint) writeRaw(frame []byte)error{
  rc,_,_:=e.write.Call(e.handles[1],uintptr(unsafe.Pointer(&frame[0])),uintptr(len(frame)))
  runtime.KeepAlive(frame)
- if int32(rc)!=1{return fmt.Errorf("WinXDP cold write rc=%d",int32(rc))}
+ if int32(rc)!=1{return fmt.Errorf("%s cold write rc=%d",e.carrierName(),int32(rc))}
  return nil
 }
 
@@ -284,4 +281,72 @@ func(c *XdpGameCandidate) Close()error{
  rc,_,_:=c.port.Call(uintptr(c.group),uintptr(c.cfg.Flow.LocalPort),0)
  if rc!=0{return fmt.Errorf("WinXDP candidate port retirement rc=%d",rc)}
  return nil
+}
+
+// CarrierKind is attached only during the real authenticated Rust handoff.
+// The selected transport is immutable for this generation.
+func(e *XdpEndpoint) CarrierKind()uint64{return e.carrierKind}
+func(e *XdpEndpoint) carrierName()string{
+ if e.carrierKind==1{return "WinDivert"};return "WinXDP"
+}
+func(e *XdpEndpoint) decodeInbound(raw []byte,flow NpcapFlow)(Segment,[]byte,bool,error){
+ if e.carrierKind==0{return decodeNpcapInbound(raw,flow)}
+ if !flow.matchesPacket(raw,true){return Segment{},nil,false,nil}
+ owned:=append([]byte(nil),raw...)
+ seg,err:=ParseOuterTCP(owned)
+ if err!=nil{return Segment{},nil,false,err}
+ if !flow.matchesSegment(seg,true){return Segment{},nil,false,ErrNpcapConfig}
+ return seg,owned,true,nil
+}
+func(e *XdpEndpoint) encodeOutbound(seg Segment,cfg NpcapConfig,ipID uint16)([]byte,[]byte,error){
+ if e.carrierKind==0{return encodeNpcapOutbound(seg,cfg,ipID)}
+ if cfg.Generation==0||cfg.Flow.Validate()!=nil||!cfg.Flow.matchesSegment(seg,false){return nil,nil,ErrNpcapOutboundFlow}
+ packet:=MarshalSegment(seg,ipID,cfg.Persona)
+ if !cfg.Flow.matchesPacket(packet,false){return nil,nil,ErrNpcapOutboundFlow}
+ return packet,packet,nil
+}
+func OpenDivertEndpoint(path string,index uint32,cfg NpcapConfig)(*XdpEndpoint,bool,error){
+ return openDivertPortSet(path,index,[]NpcapConfig{cfg})
+}
+func OpenDivertGameEndpoint(path string,index uint32,cfgs []NpcapConfig)(*XdpEndpoint,bool,error){
+ if len(cfgs)!=2&&len(cfgs)!=4{return nil,true,fmt.Errorf("WinDivert Game requires two or four lanes")}
+ return openDivertPortSet(path,index,cfgs)
+}
+func openDivertPortSet(path string,index uint32,cfgs []NpcapConfig)(*XdpEndpoint,bool,error){
+ if index==0||len(cfgs)==0{return nil,true,ErrNpcapConfig}
+ first:=cfgs[0]
+ ports:=make([]uint16,len(cfgs))
+ for i,cfg:=range cfgs{
+  f:=cfg.Flow
+  if cfg.Generation==0||f.Validate()!=nil||cfg.Generation!=first.Generation||
+   f.LocalIP!=first.Flow.LocalIP||f.PeerIP!=first.Flow.PeerIP||f.LocalIP6!=first.Flow.LocalIP6||
+   f.PeerIP6!=first.Flow.PeerIP6||f.PeerPort!=first.Flow.PeerPort{return nil,true,ErrNpcapConfig}
+  ports[i]=f.LocalPort
+  for j:=0;j<i;j++{if ports[j]==ports[i]{return nil,true,ErrNpcapConfig}}
+ }
+ dll,err:=syscall.LoadDLL(path);if err!=nil{return nil,false,err}
+ open,err:=dll.FindProc("wbd_m0_win_divert_open")
+ if err!=nil{_ = dll.Release();return nil,false,nil}
+ read,err:=dll.FindProc("wbd_m0_win_divert_read")
+ if err!=nil{_ = dll.Release();return nil,true,err}
+ write,err:=dll.FindProc("wbd_m0_win_divert_write")
+ if err!=nil{_ = dll.Release();return nil,true,err}
+ closeProc,err:=dll.FindProc("wbd_m0_win_divert_close")
+ if err!=nil{_ = dll.Release();return nil,true,err}
+ e:=&XdpEndpoint{cfg:first,dll:dll,read:read,write:write,close:closeProc,
+  gate:newNpcapCallGate(first.Generation),ipID:1,carrierKind:1}
+ if len(cfgs)>1{e.gameCfgs=cfgs;for i:=range cfgs{e.gameIDs[i]=1}}
+ f:=first.Flow
+ family:=uintptr(4);local,peer:=f.LocalIP[:],f.PeerIP[:]
+ if f.IsIPv6(){family=6;local,peer=f.LocalIP6[:],f.PeerIP6[:]}
+ rc,_,_:=open.Call(uintptr(index),family,uintptr(unsafe.Pointer(&local[0])),
+  uintptr(unsafe.Pointer(&peer[0])),uintptr(f.PeerPort),uintptr(unsafe.Pointer(&ports[0])),
+  uintptr(len(ports)),uintptr(unsafe.Pointer(&e.handles[0])))
+ runtime.KeepAlive(local);runtime.KeepAlive(peer);runtime.KeepAlive(ports);runtime.KeepAlive(e)
+ if int32(rc)!=0{_ = dll.Release();return nil,true,fmt.Errorf("WinDivert ports open rc=%d",int32(rc))}
+ if e.handles[0]==0||e.handles[1]==0{
+  e.close.Call(e.handles[0],e.handles[1]);_ = dll.Release();return nil,true,ErrNpcapConfig
+ }
+ fmt.Printf("WBD_DIVERT_COLD_OWNER_READY ifindex=%d family=%d ports=%d\n",index,family,len(ports))
+ return e,true,nil
 }
