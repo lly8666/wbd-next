@@ -488,6 +488,17 @@ static SOCKET reserve_port(UINT16 port,BOOL udp){
     }
     return p;
 }
+// A successful queue inventory of zero denotes the official implicit queue0.
+// No RSS steering is required when TCP already has exactly one real RX queue.
+static constexpr bool existing_single_rx_queue(bool single,UINT32 reported){
+    return single&&reported<=1;
+}
+static_assert(existing_single_rx_queue(true,0)&&existing_single_rx_queue(true,1),
+    "implicit/explicit queue0 needs no RSS steering");
+static_assert(!existing_single_rx_queue(true,2)&&!existing_single_rx_queue(true,16),
+    "multi-queue TCP still requires RSS mapping");
+static_assert(!existing_single_rx_queue(false,0)&&!existing_single_rx_queue(false,1),
+    "DNS retains its existing queue policy");
 static RxOwner* open_rx(DWORD index,const UINT16* ports,UINT32 port_count,BOOL udp,XSK_BIND_FLAGS mode,HRESULT* result,const UINT8* rotate_ip,bool ipv6){
     auto* o=static_cast<RxOwner*>(HeapAlloc(GetProcessHeap(),HEAP_ZERO_MEMORY,sizeof(RxOwner)));
     if(!o){*result=E_OUTOFMEMORY;return nullptr;}
@@ -541,12 +552,17 @@ static RxOwner* open_rx(DWORD index,const UINT16* ports,UINT32 port_count,BOOL u
     hr=XdpRssGetCapabilities(adapter,&caps,&capSize);
     if(FAILED(hr)){CloseHandle(adapter);adapter=nullptr;goto fail;}
     o->count=caps.NumberOfReceiveQueues?caps.NumberOfReceiveQueues:1;
+    std::fprintf(stderr,"WBD_XDP_RX_QUEUE_CAP ifindex=%lu reported=%u normalized=%u udp=%u\n",
+        (unsigned long)index,unsigned(caps.NumberOfReceiveQueues),unsigned(o->count),udp?1u:0u);
     // Official v1.4 RSS disable is not implemented. Retain hash/key
     // and table length, map all entries to one existing processor.
     // Generic assigns the single processor to queue0. Native physical
     // NIC qualification is separate; do not silently omit RSS queues
     // without the actual table change and readback.
-    if(inspect_mapping){
+    if(existing_single_rx_queue(single,caps.NumberOfReceiveQueues)){
+        o->single=true;
+        std::fprintf(stderr,"WBD_XDP_SINGLE_RSS_EXISTING queues=1 udp=%u\n",udp?1u:0u);
+    }else if(inspect_mapping){
         alignas(XDP_RSS_CONFIGURATION) unsigned char buf[4096]{};
         auto* cfg=reinterpret_cast<XDP_RSS_CONFIGURATION*>(buf);
         UINT32 bytes=sizeof(buf);
