@@ -134,6 +134,7 @@ def h3307_patch(name,s):
                 single_unset_owner_scope=True)
             print("H3308_WIN_UNSET_QUALITY "+json.dumps({"flags":flags,"direct_p99_ms":p99}),flush=True)
 '''+s[r:]
+        exact('keep=("WL_PUBLIC_REAL_MODE_","STARVE_PRESSURE_FAILED","WBD_WINDOWS_STARVATION_WORKLOAD",','keep=("WL_PUBLIC_REAL_MODE_","STARVE_PRESSURE_FAILED","H3307_FIXTURE_FAILURE_LOCATION","H3307_OUTER_SELECTOR_READBACK","H3307_OUTER_SELECTOR_SCHEMA","WBD_WINDOWS_STARVATION_WORKLOAD",')
         exact('        print("STARVE_PRESSURE_FAILED "+type(exc).__name__,flush=True)','        import traceback\n        loc=[{"file":Path(x.filename).name,"line":x.lineno,"function":x.name} for x in traceback.extract_tb(exc.__traceback__)]\n        print("H3307_FIXTURE_FAILURE_LOCATION "+json.dumps(loc),flush=True)\n        print("STARVE_PRESSURE_FAILED "+type(exc).__name__,flush=True)')
     elif name=="m0_outer_stress.py":
         # Strict outer-only classifier proof from exact side addresses,
