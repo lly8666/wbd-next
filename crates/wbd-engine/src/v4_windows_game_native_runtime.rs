@@ -1364,8 +1364,8 @@ fn deliver_game_frames(group:&Arc<Mutex<game::WinGameGroup>>,tun:&mut WintunTx,
     let mut copied=0u32;
     let mut failed=false;
     let mut backpressure=false;
-    for frame in &frames{
-        if tcp_rx.capture_middle(frame){copied+=1;c.rx.fetch_add(1,Ordering::Release);continue}
+    for frame in &mut frames{
+        if tcp_rx.capture_middle_owned(frame){copied+=1;c.rx.fetch_add(1,Ordering::Release);continue}
         match tun.deliver_authenticated(frame){
             Ok(())=>{copied+=1;c.rx.fetch_add(1,Ordering::Release);},
             Err(NativeIoError::BufferTooSmall)=>{
@@ -1436,10 +1436,11 @@ fn flush_deferred_fec(
     for (i,slot) in deferred.iter_mut().enumerate(){
         let Some(row)=slot.as_mut()else{continue};
         while (row.copied as usize)<row.frames.len(){
-            if tcp_rx.capture_middle(&row.frames[row.copied as usize]){
+            let at=row.copied as usize;
+            if tcp_rx.capture_middle_owned(&mut row.frames[at]){
                 row.copied+=1;c.rx.fetch_add(1,Ordering::Release);continue
             }
-            match tun.deliver_authenticated(&row.frames[row.copied as usize]){
+            match tun.deliver_authenticated(&row.frames[at]){
                 Ok(())=>{
                     row.copied+=1;
                     c.rx.fetch_add(1,Ordering::Release);
