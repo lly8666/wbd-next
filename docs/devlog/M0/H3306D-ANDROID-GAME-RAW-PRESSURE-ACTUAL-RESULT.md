@@ -1,0 +1,24 @@
+# H3306D Android Game genuine-pressure sender capacity: actual qualification
+
+Scratch candidate source `b951ef33374cfd332b6f88eeed9944523558c0ae`; no-probe native x64 Android [52204506103](https://github.com/lly8666/wbd-next/actions/runs/52204506103) and Linux x64 peer [52204510532](https://github.com/lly8666/wbd-next/actions/runs/52204510532) both passed scoped H3306/H3286 and production manifest checks. No ARM native build selected. The candidate is explicit `WBD_H3306_GAME_RAW_SNDBUF_ADAPT=1` Android real RAW Game2/4 client only; cold expansion, A/B admission, H3299 copies and previous rejected RAW A1/B all off on both legs. No Linux/Win/server changes.
+
+Actual run [52206070133](https://github.com/lly8666/wbd-next/actions/runs/52206070133) four independent same-host stock API36 x64 AVD paired 60s unlimited single TCP UP with 100pps/200pps UDP, ping and outer-only 400ms GE5/GE20. Two original jobs green, Game4 x2 actual business completed but strict H3299 start parser failed on concurrent Go stderr insertion. Immutable-artifact-only audits [52206945078](https://github.com/lly8666/wbd-next/actions/runs/52206945078) and [52207079739](https://github.com/lly8666/wbd-next/actions/runs/52207079739) recovered literal continuations, retaining original Go lines and reconstructing exact complete H3299 start regex; all 4 pairs passed the same full verifier without product/business rerun. Eight arms exact matching app/origin bytes and SHA256, full EOF, both native reader joined/owned TUN removed. Original Action overall remains failure due interleaved log parser; offline Game4 Fixed pair success and Game4 Off literal continuation-only success, not a replacement live test.
+
+## Actual base → D
+
+| Mode | TCP Mbps | Logical internal retransmission % | Client RAW rejected / backpressure | Actual M4 not-proven copied | Voice loss % / RTT p99 ms | Bulk loss % | Ping replies / p99 ms | Client CPU seconds per formal GiB |
+|---|---:|---:|---:|---:|---|---:|---|---:|
+| Game2 Off GE5 | 26.894→43.738 | 1.1753→1.1090 | 136→10 / 56→7 | 14→0 | 2.667→2.283 / 832.11→830.62 | 2.708→2.483 | 58→57 of 60 / 823→827 | 61.54→49.16 |
+| Game2 Fixed6 GE20 | 45.012→27.799 | 2.2748→0.0653 | 39665→4 / 36600→2 | 7858→0 | 1.533→0.400 / 418.23→417.19 | 1.542→0.458 | 60→60 / 430→825 | 111.00→125.35 |
+| Game4 Off GE5 | 71.742→62.045 | 0.9938→0.6628 | 571→16 / 345→0 | 189→1 | 0→0.0167 / 541.75→462.89 | 0.025→0.025 | 60→60 / 1075→469 | 72.66→79.79 |
+| Game4 Fixed6 GE20 | 19.138→28.174 | 0.18985→0.58786 | 258→33 / 75→4 | 5→0 | 0.0167→0.3167 / 495.72→575.39 | 0.0333→0.350 | 60→59 / 524→593 | 327.44→247.32 |
+
+Actual each successful grow `SO_SNDBUF` effective 229376→524288 bytes. The independent exact typed zero EAGAIN or positive partial receipt and high write memory/nonwritable witness appeared on 2/2, 2/2, 3/4, 4/4 lanes respectively; no D reopens, so reapply actual mechanism not exercised (unit/source fenced). No invented source credits, no changed FEC or TCP receipts. Zero growth on all baseline and server.
+
+### Time and CPU limits
+
+Existing fixture 2s CPU sample timestamp captured incremental client log host observation intervals relative to actual outer netem release (not exact guest emission timestamp). Game2 Off successful lane2 grow observed 42.84–44.87s, lane1 44.87–46.91s; formal first 30s TCP 2.629→3.212Mbps, second 51.159→84.264Mbps. Baseline host/guest no ≥95% samples, D only two isolated per-core intervals each, no sustained CPU saturation; cannot causally assign pre-growth improvement or whole-window speed to D. Game2 Fixed grow 36.46–38.51 and 38.51–40.57; first half 45.907→4.349Mbps, second 44.117→51.249Mbps. Baseline guest one core ≥95% eight consecutive samples, D max four; startup/runner saturation divergence. Game4 Off grows 35.00–37.07,39.15–41.22,51.56–53.62s. Game4 Fixed 1.78–3.84 twice,10.14–12.19,12.19–14.29s. Both Game4 pairs severe host/guest saturation intermittently with max four sequential samples per-core ≥95%. Whole-case speed or quality delta cannot be solely attributed to buffer policy. Source receipt confirms pressure and effective growth, not causal global throughput.
+
+### Decision
+
+Per-lane capacity witness is robust and local RAW not-proven-copy reduction across all modes is real. Throughput, tail latency, unit CPU and logical retransmission do not uniformly improve. Game2 Off promising but only one late-growth pair, insufficient for mode default; Game2 Fixed significant whole-case throughput drop/ping p99 worse; Game4 Off speed/unit cost trade-off; Game4 Fixed worse voice/internal retransmission while CPU-saturated. Recommend keep optional candidate OFF on all Game modes. No other real tests after this verification. Preserve previously selected Android Normal D, existing Game per-lane recovery, and common Linux/Android RAW architecture.
