@@ -405,47 +405,9 @@ pub(super) fn offer_records_native(
     let capacity=group.handles.len();
     offer_group(group,h,ipv4,capacity)
 }
-// GameTx's processed count includes expired/failed refs which do not use
-// any real native stage seat. Only after exhausting the original budget,
-// reuse the still-empty seats once; never retry the consumed ref.
-#[cfg(feature="fec2_product_record")]
-fn reclaim_stage_credit(credit:usize,processed:usize,staged:usize)->usize{
-    if credit<=32&&processed==credit{credit.saturating_sub(staged)}else{0}
-}
-#[cfg(feature="fec2_product_record")]
-fn stage_game_native_once(adapter:&mut GameAdapter,now:MonoNs,credit:usize,
-    out:&mut Vec<WbdWindowsGameRecordV4>,pads:&mut Vec<u16>,
-)->usize{
-    adapter.stage_for_windows_native_with_credit(now,credit,|lane,id,pn,wire,pad|{
-        if let Some(record)=game_record(lane,id,pn,wire){
-            out.push(record);pads.push(pad as u16);true
-        }else{false}
-    })
-}
-#[cfg(feature="fec2_product_record")]
-fn stage_game_native_batch(game:&mut WinGameGroup,now:MonoNs,credit:usize,
-    reserve:usize,reuse_discarded_credit:bool,
-)->Vec<WbdWindowsGameRecordV4>{
-    let mut out=Vec::with_capacity(reserve);
-    let mut pads=Vec::with_capacity(reserve);
-    let processed=stage_game_native_once(&mut game.adapter,now,credit,&mut out,&mut pads);
-    // Divert Game4 only. Same real stage timestamp, same FIFO, at most
-    // twice the original processed budget and never >credit staged records.
-    // One set of actual M4 receipts settles the entire staged batch.
-    if reuse_discarded_credit&&game.handles.len()==4{
-        let remaining=reclaim_stage_credit(credit,processed,out.len());
-        if remaining!=0{
-            stage_game_native_once(&mut game.adapter,now,remaining,&mut out,&mut pads);
-        }
-    }
-    game.staged.extend(out.iter().zip(pads).map(|(r,pad)|WinGameStagedRecord{
-        lane:r.lane,id:r.logical_id,pn:r.pn,pad,
-    }));
-    out
-}
 #[cfg(feature="fec2_product_record")]
 pub(super) fn native_game_offer_batch(
-    group:&mut WinGameGroup,h:u64,frames:&[&[u8]],credit:usize,ids:&mut [Option<u64>],reuse_discarded_credit:bool,
+    group:&mut WinGameGroup,h:u64,frames:&[&[u8]],credit:usize,ids:&mut [Option<u64>],
 )->Result<(Vec<WbdWindowsGameRecordV4>,usize),i32>{
     let cap=game_effective_payload_mtu(group,h)?;
     if !group.staged.is_empty(){return Err(BAD_STAGE)}
@@ -466,21 +428,30 @@ pub(super) fn native_game_offer_batch(
         }
     }
     let now=game_monotonic_now(group);
-    let out=stage_game_native_batch(group,MonoNs(now.0.saturating_add(1)),credit,32,reuse_discarded_credit);
+    let mut out=Vec::with_capacity(32);
+    let mut pads=Vec::with_capacity(32);
+    let _=group.adapter.stage_for_windows_native_with_credit(MonoNs(now.0.saturating_add(1)),credit,|lane,id,pn,wire,pad|{
+        if let Some(record)=game_record(lane,id,pn,wire){
+            out.push(record);pads.push(pad as u16);true
+        }else{false}
+    });
+    group.staged.extend(out.iter().zip(pads).map(|(r,pad)|WinGameStagedRecord{
+        lane:r.lane,id:r.logical_id,pn:r.pn,pad,
+    }));
     Ok((out,accepted))
 }
 #[cfg(feature="fec2_product_record")]
 pub(super) fn native_game_due(
-    group:&mut WinGameGroup,h:u64,capacity:usize,reuse_discarded_credit:bool,
+    group:&mut WinGameGroup,h:u64,capacity:usize,
 )->Result<Vec<WbdWindowsGameRecordV4>,i32>{
-    game_fec_poll_group_inner(group,h,capacity,false,reuse_discarded_credit)
+    game_fec_poll_group(group,h,capacity)
 }
 /// Additional WinDivert-only quantum: an actual FEC work deadline, never
 /// the separate Game4 stagger deadline. Called with the same group lock
 /// as the first due turn and only after the prior M4 result is settled.
 #[cfg(feature="fec2_product_record")]
 pub(super) fn native_game_fec_due_ready(
-    group:&mut WinGameGroup,h:u64,capacity:usize,reuse_discarded_credit:bool,
+    group:&mut WinGameGroup,h:u64,capacity:usize,
 )->Result<Vec<WbdWindowsGameRecordV4>,i32>{
     if capacity==0||capacity>32{return Err(INVALID)}
     if !group.staged.is_empty(){return Ok(Vec::new())}
@@ -489,7 +460,7 @@ pub(super) fn native_game_fec_due_ready(
         return Ok(Vec::new())
     }
     // Revalidate the original lane scope and refresh clock inside poll.
-    game_fec_poll_group_inner(group,h,capacity,true,reuse_discarded_credit)
+    game_fec_poll_group_inner(group,h,capacity,true)
 }
 // Reuse the exact original Game4 stagger and GameFec partial-close clocks.
 // These monotonic deadlines share the same group.started epoch as native_due;
@@ -653,11 +624,11 @@ fn offer_group(
 pub(super) fn game_fec_poll_group(
     game:&mut WinGameGroup,h:u64,capacity:usize,
 )->Result<Vec<WbdWindowsGameRecordV4>,i32>{
-    game_fec_poll_group_inner(game,h,capacity,false,false)
+    game_fec_poll_group_inner(game,h,capacity,false)
 }
 #[cfg(feature="fec2_product_record")]
 fn game_fec_poll_group_inner(
-    game:&mut WinGameGroup,h:u64,capacity:usize,fec_ready_only:bool,reuse_discarded_credit:bool,
+    game:&mut WinGameGroup,h:u64,capacity:usize,fec_ready_only:bool,
 )->Result<Vec<WbdWindowsGameRecordV4>,i32>{
     if capacity==0||capacity>32{
         return Err(INVALID)
@@ -676,7 +647,18 @@ fn game_fec_poll_group_inner(
         // additional FEC quantum with no newly generated repair rows.
         if fec_ready_only&&generated==0{return Ok(Vec::new())}
     }else if fec_ready_only{return Ok(Vec::new())}
-    Ok(stage_game_native_batch(game,MonoNs(now.0.saturating_add(1)),capacity,capacity,reuse_discarded_credit))
+    let mut out=Vec::with_capacity(capacity);
+    let mut pads=Vec::with_capacity(capacity);
+    let _=game.adapter.stage_for_windows_native_with_credit(
+        MonoNs(now.0.saturating_add(1)),capacity,|lane,id,pn,wire,pad|{
+            if let Some(record)=game_record(lane,id,pn,wire){
+                out.push(record);pads.push(pad as u16);true
+            }else{false}
+        });
+    game.staged.extend(out.iter().zip(pads).map(|(r,pad)|WinGameStagedRecord{
+        lane:r.lane,id:r.logical_id,pn:r.pn,pad,
+    }));
+    Ok(out)
 }
 #[cfg(feature="fec2_product_record")]
 pub(super) fn game_m4_result_group(game:&mut WinGameGroup,h:u64,lane:u32,
@@ -1356,49 +1338,6 @@ mod tests{
         }
     }
     #[test]
-    fn h3311d_reclaim_stage_credit_only_on_exhausted_partial_stage(){
-        assert_eq!(reclaim_stage_credit(32,32,0),32);
-        assert_eq!(reclaim_stage_credit(32,32,20),12);
-        assert_eq!(reclaim_stage_credit(32,31,20),0);
-        assert_eq!(reclaim_stage_credit(32,32,32),0);
-        assert_eq!(reclaim_stage_credit(16,16,3),13);
-        assert_eq!(reclaim_stage_credit(0,0,0),0);
-        assert_eq!(reclaim_stage_credit(33,33,0),0);
-    }
-    #[test]
-    fn h3311d_game4_expired_refs_reuse_only_empty_real_stage_seats(){
-        for reuse in [false,true]{
-            let mut r=Registry{generation:79,entries:BTreeMap::new(),game_groups:BTreeMap::new()};
-            let hs=setup(&mut r,4,false);
-            let h=join(&mut r,&hs,false).unwrap();
-            let g=r.game_groups[&h].clone();
-            let mut q=g.lock().unwrap();
-            native_game_configure_copy_schedule(&mut q).unwrap();
-            let mut frame=[0u8;40];frame[0]=0x45;frame[2..4].copy_from_slice(&40u16.to_be_bytes());frame[8]=64;frame[9]=17;
-            // Exactly 32 old ready refs (16 logical jobs, 0/+4ms copies)
-            // are >5ms after-due at 12ms. +50/+140ms siblings stay queued.
-            // Two fresh first copies are due behind the expired lane heads.
-            for _ in 0..16{q.adapter.offer(&frame,MonoNs(1_000_000)).unwrap();}
-            let a=q.adapter.offer(&frame,MonoNs(12_000_000)).unwrap().0;
-            let b=q.adapter.offer(&frame,MonoNs(12_000_000)).unwrap().0;
-            let stage_at=MonoNs(12_000_001);
-            let mut rows=stage_game_native_batch(&mut q,stage_at,32,32,reuse);
-            assert_eq!(q.adapter.game4_copy_schedule().unwrap().deadline_expired,[16,16,0,0]);
-            if !reuse{
-                assert!(rows.is_empty());assert!(q.staged.is_empty());
-                // Original behavior requires a separate next stage turn.
-                rows=stage_game_native_batch(&mut q,stage_at,32,32,false);
-            }
-            assert_eq!(rows.iter().map(|r|r.logical_id).collect::<Vec<_>>(),vec![a,b]);
-            assert_eq!(q.staged.len(),2);
-            assert_eq!(rows[0].lane,rows[1].lane);
-            assert_ne!(rows[0].pn,rows[1].pn);
-            for row in &rows{assert_eq!(game_m4_result_group(&mut q,h,row.lane,row.logical_id,row.pn,true),OK)}
-            assert!(q.staged.is_empty());
-            assert_eq!(q.adapter.game4_copy_schedule().unwrap().deadline_expired,[16,16,0,0]);
-        }
-    }
-    #[test]
     fn h3311c_extra_game_due_requires_actual_fec_and_settled_stage(){
         let mut frame=[0u8;40];frame[0]=0x45;frame[2..4].copy_from_slice(&40u16.to_be_bytes());frame[8]=64;frame[9]=17;
         // Game4 Off can have an already-due stagger lane but must NEVER
@@ -1414,7 +1353,7 @@ mod tests{
             for row in &first{assert_eq!(game_m4_result_group(&mut q,h,row.lane,row.logical_id,row.pn,true),OK)}
             let due=q.adapter.game4_next_due_ns().unwrap();
             q.started=std::time::Instant::now()-std::time::Duration::from_nanos(due+1_000_000);
-            assert!(native_game_fec_due_ready(&mut q,h,32,false).unwrap().is_empty());
+            assert!(native_game_fec_due_ready(&mut q,h,32).unwrap().is_empty());
             assert_eq!(q.adapter.game4_next_due_ns(),Some(due));
         }
         // A genuine Game FEC owner with no work is idle; source rows
@@ -1426,21 +1365,21 @@ mod tests{
         let g=r.game_groups[&h].clone();
         {
             let mut q=g.lock().unwrap();
-            assert!(native_game_fec_due_ready(&mut q,h,32,false).unwrap().is_empty());
+            assert!(native_game_fec_due_ready(&mut q,h,32).unwrap().is_empty());
         }
         let first=offer_records(&r,h,&frame,2).unwrap();
         let mut q=g.lock().unwrap();
         assert!(!first.is_empty());
-        assert!(native_game_fec_due_ready(&mut q,h,32,false).unwrap().is_empty());
+        assert!(native_game_fec_due_ready(&mut q,h,32).unwrap().is_empty());
         for row in &first{assert_eq!(game_m4_result_group(&mut q,h,row.lane,row.logical_id,row.pn,true),OK)}
         q.started-=std::time::Duration::from_millis(12);
         let before=q.adapter.game_fec_counters().unwrap().0;
-        let due=native_game_fec_due_ready(&mut q,h,32,false).unwrap();
+        let due=native_game_fec_due_ready(&mut q,h,32).unwrap();
         assert!(!due.is_empty());
         let staged=q.adapter.game_fec_counters().unwrap().0;
         assert!(staged.parity_offered>before.parity_offered);
         assert_eq!(staged.parity_kernel_copied,before.parity_kernel_copied);
-        assert!(native_game_fec_due_ready(&mut q,h,32,false).unwrap().is_empty());
+        assert!(native_game_fec_due_ready(&mut q,h,32).unwrap().is_empty());
         for row in &due{assert_eq!(game_m4_result_group(&mut q,h,row.lane,row.logical_id,row.pn,true),OK)}
         assert!(q.adapter.game_fec_counters().unwrap().0.parity_kernel_copied>staged.parity_kernel_copied);
     }

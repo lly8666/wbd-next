@@ -806,15 +806,6 @@ impl TcpRx{
             self.middle.push(packet.to_vec());true
         }else{false}
     }
-    // Game's decoder/deferred batch already owns these bytes. Move a TCP
-    // frame into the original pending mailbox batch; a non-TCP frame stays
-    // untouched for Wintun or same-lane retry. This is staging, NOT Inbox
-    // admission: transfer_middle still owns capacity and pair commit.
-    pub(crate) fn capture_middle_owned(&mut self,packet:&mut Vec<u8>)->bool{
-        if self.inbox.is_some()&&is_tunnel_tcp_ipv4(packet){
-            self.middle.push(std::mem::take(packet));true
-        }else{false}
-    }
     pub(crate) fn local_attempt(&mut self,packet:&[u8],at:Instant){
         if self.inbox.is_some(){
             if let Some(a)=attempt(packet,at){self.local.push(a)}
@@ -927,44 +918,6 @@ mod tests{
         assert!(rx.capture_middle(&ip));assert_eq!(rx.middle,[ip.to_vec()]);
         assert!(!is_direct_tcp_ipv4(&ip));
         ip[9]=17;assert!(!rx.capture_middle(&ip));
-    }
-    #[test]
-    fn h3311_game_owned_middle_preserves_fifo_and_non_tcp_frame(){
-        let inbox=Arc::new(Mutex::new(Inbox::default()));
-        let mut rx=TcpRx{inbox:Some(inbox.clone()),..Default::default()};
-        let mut first=vec![0u8;40];first[0]=0x45;first[9]=6;first[20]=1;
-        let mut udp=first.clone();udp[9]=17;
-        let mut last=first.clone();last[20]=2;
-        let expected=vec![first.clone(),last.clone()];let udp_copy=udp.clone();
-        let first_ptr=first.as_ptr();let last_ptr=last.as_ptr();let udp_ptr=udp.as_ptr();
-        assert!(rx.capture_middle_owned(&mut first));assert!(first.is_empty());
-        // A non-TCP frame may be deferred; its original bytes are still live.
-        assert!(!rx.capture_middle_owned(&mut udp));assert_eq!(udp,udp_copy);assert_eq!(udp.as_ptr(),udp_ptr);
-        assert!(rx.capture_middle_owned(&mut last));assert!(last.is_empty());
-        assert_eq!(rx.middle[0].as_ptr(),first_ptr);assert_eq!(rx.middle[1].as_ptr(),last_ptr);
-        let mut q=inbox.lock().unwrap();rx.transfer(&mut q);
-        assert_eq!(q.middle,VecDeque::from(expected));
-        assert_eq!(q.middle[0].as_ptr(),first_ptr);assert_eq!(q.middle[1].as_ptr(),last_ptr);
-    }
-    #[test]
-    fn h3311_game_owned_middle_full_mailbox_does_not_commit_pair(){
-        use crate::v4_rust_tcp::delayed_retrans::pair_test_packet;
-        let ordinary=pair_test_packet(b"owned Game Middle retry");
-        let mut first=ordinary.clone();assert!(PairTx::new().mark(&mut first));
-        let mut backup=first.clone();let mut dup=first.clone();
-        let inbox=Arc::new(Mutex::new(Inbox::default()));
-        let mut rx=TcpRx{inbox:Some(inbox.clone()),..Default::default()};
-        let mut q=inbox.lock().unwrap();
-        q.transfer_middle(&mut vec![ordinary.clone();INGRESS_CAP]);
-        assert!(rx.capture_middle_owned(&mut first));assert!(first.is_empty());
-        // Ownership stays in the pending mailbox batch until real admission.
-        assert_eq!(rx.middle.len(),1);assert_eq!(q.dropped,0);
-        rx.transfer(&mut q);assert_eq!(q.middle.len(),INGRESS_CAP);assert_eq!(q.dropped,1);
-        let mut drained=VecDeque::new();
-        q.drain_ready(&mut drained,INGRESS_CAP);
-        assert!(rx.capture_middle_owned(&mut backup));assert!(rx.capture_middle_owned(&mut dup));
-        rx.transfer(&mut q);
-        assert_eq!(q.middle,VecDeque::from([ordinary]));assert_eq!(q.dropped,1);
     }
     #[test]
     fn native_receipt_is_data_attempt_not_ack_or_control(){

@@ -57,9 +57,10 @@ fn game_source_limit(credit:usize,lanes:usize,fec:bool)->usize{
 // Same cold-control status as the original Normal native owner.
 const AUTHENTICATED_PEER_DEAD:i32=6;
 // Linux Game FEC services up to four ready SIMD quanta after one source turn.
-// Initially scope the same bounded continuation to synchronous WinDivert.
+// WinDivert uses one additional genuinely ready quantum to balance timely
+// repair delivery against CPU and throughput cost.
 fn game_due_quantum_limit(l3:bool,fec:bool)->usize{
-    if l3&&fec{4}else{1}
+    if l3&&fec{2}else{1}
 }
 // An idle Game2/4 tunnel has no periodic TX timer. Only real Game4/FEC
 // deadlines, Npcap-derived ACK wake, new Wintun sources or Stop wake TX.
@@ -686,7 +687,6 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
     if copies.observing(){eprintln!("H3299_DELAYED_RETRANS_START carrier=game{} role=client enabled={} generation={}",lanes.len(),u8::from(copies.enabled()),cfg.group);}
     let mut id=1u16;
     let mut ready_scheduler=super::native_runtime::NativeReadyScheduler::new("game",small_strict);
-    let reuse_discarded_credit=cfg.first.is_l3()&&lanes.len()==4;
     let mut sparse=sparse_pressure::enabled(small_strict,cfg.fec==1,lanes.len(),
         std::env::var_os("WBD_H3290_WIN_GAME_SPARSE_PRESSURE").as_deref())
         .then(sparse_pressure::SparsePressure::default);
@@ -1029,7 +1029,7 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
             let mut ids=[None;BATCH];
             let offered_at=Instant::now();
             let (rows,accepted)=match group.lock(){
-                Ok(mut g)=>match game::native_game_offer_batch(&mut g,cfg.group,&ready[..count],source_credit,&mut ids[..count],reuse_discarded_credit){
+                Ok(mut g)=>match game::native_game_offer_batch(&mut g,cfg.group,&ready[..count],source_credit,&mut ids[..count]){
                     Ok(v)=>v,Err(e)=>return e
                 },
                 Err(_)=>return BAD_STAGE,
@@ -1084,9 +1084,9 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
                 }
         }
         // Preserve the original first post-source due turn (including
-        // delayed Game4 copies). On Divert FEC only, continue for at most
-        // three further genuinely ready FEC SIMD quanta after each real
-        // synchronous M4 settlement, matching the mature Linux bound.
+        // delayed Game4 copies). On Divert FEC only, allow one further
+        // genuinely ready FEC SIMD quantum after real synchronous M4
+        // settlement, using a smaller bound than the mature Linux path.
         for quantum in 0..game_due_quantum_limit(cfg.first.is_l3(),cfg.fec==1){
             if quantum!=0&&c.stop.load(Ordering::Acquire){break}
             #[cfg(feature="winxdp_native_trial")]
@@ -1096,9 +1096,9 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
             if due_credit==0{break}
             let due=match group.lock(){
                 Ok(mut g)=>if quantum==0{
-                    game::native_game_due(&mut g,cfg.group,due_credit,reuse_discarded_credit)
+                    game::native_game_due(&mut g,cfg.group,due_credit)
                 }else{
-                    game::native_game_fec_due_ready(&mut g,cfg.group,due_credit,reuse_discarded_credit)
+                    game::native_game_fec_due_ready(&mut g,cfg.group,due_credit)
                 },
                 Err(_)=>{eprintln!("M0_PLAN026_GAME_NATIVE_FIRST_ERROR role=TX stage=due_lock");return BAD_STAGE},
             };
@@ -1378,8 +1378,8 @@ fn deliver_game_frames(group:&Arc<Mutex<game::WinGameGroup>>,tun:&mut WintunTx,
     let mut copied=0u32;
     let mut failed=false;
     let mut backpressure=false;
-    for frame in &mut frames{
-        if tcp_rx.capture_middle_owned(frame){copied+=1;c.rx.fetch_add(1,Ordering::Release);continue}
+    for frame in &frames{
+        if tcp_rx.capture_middle(frame){copied+=1;c.rx.fetch_add(1,Ordering::Release);continue}
         match tun.deliver_authenticated(frame){
             Ok(())=>{copied+=1;c.rx.fetch_add(1,Ordering::Release);},
             Err(NativeIoError::BufferTooSmall)=>{
@@ -1450,11 +1450,10 @@ fn flush_deferred_fec(
     for (i,slot) in deferred.iter_mut().enumerate(){
         let Some(row)=slot.as_mut()else{continue};
         while (row.copied as usize)<row.frames.len(){
-            let at=row.copied as usize;
-            if tcp_rx.capture_middle_owned(&mut row.frames[at]){
+            if tcp_rx.capture_middle(&row.frames[row.copied as usize]){
                 row.copied+=1;c.rx.fetch_add(1,Ordering::Release);continue
             }
-            match tun.deliver_authenticated(&row.frames[at]){
+            match tun.deliver_authenticated(&row.frames[row.copied as usize]){
                 Ok(())=>{
                     row.copied+=1;
                     c.rx.fetch_add(1,Ordering::Release);
@@ -2419,7 +2418,7 @@ mod tests{
         assert_eq!(game_due_quantum_limit(false,false),1);
         assert_eq!(game_due_quantum_limit(false,true),1);
         assert_eq!(game_due_quantum_limit(true,false),1);
-        assert_eq!(game_due_quantum_limit(true,true),4);
+        assert_eq!(game_due_quantum_limit(true,true),2);
     }
     #[test]
     fn rust_tcp_game4_off_physical_source_credit(){
