@@ -163,7 +163,9 @@ pub struct Fec2Owner {
     interleave_depth:usize, class_turn:[usize;3],
     dense_full_repair_profile:Option<Profile>, trimmed_full_mtu_blocks:u64,
     normal_repair_lifetime_ns:u64,
-    rate: [Rate;3], pending: VecDeque<ParityJob>,queued_rows:usize,
+    rate: [Rate;3], pending: VecDeque<ParityJob>,
+    #[cfg(any(target_os="windows",test))]
+    queued_rows:usize,
     ledger: Arc<Charge>, stats: [ClassStats;3],
     stopping: bool, last_clock: MonoNs,
 }
@@ -177,7 +179,9 @@ impl Fec2Owner {
             dense_full_repair_profile:None,trimmed_full_mtu_blocks:0,
             normal_repair_lifetime_ns:10_000_000,
             open_bytes: 0, rate: std::array::from_fn(|_| Rate::default()),
-            pending: VecDeque::with_capacity(limits.pending_jobs),queued_rows:0,
+            pending: VecDeque::with_capacity(limits.pending_jobs),
+            #[cfg(any(target_os="windows",test))]
+            queued_rows:0,
             ledger: Arc::new(Charge::default()),
             stats: [ClassStats::default();3], stopping: false, last_clock: MonoNs(0)
         })
@@ -271,7 +275,8 @@ impl Fec2Owner {
     fn expire(&mut self, now: MonoNs) {
         while self.pending.front().is_some_and(|j| now.0 > j.expire_at.0) {
             let job = self.pending.pop_front().unwrap();
-            self.queued_rows-=usize::from(job.r);
+            #[cfg(any(target_os="windows",test))]
+            {self.queued_rows-=usize::from(job.r);}
             self.stats[job.class.index()].expired_jobs += 1;
         }
     }
@@ -307,7 +312,8 @@ impl Fec2Owner {
         self.ledger.bytes.fetch_add(open.charge, Ordering::AcqRel);
         self.ledger.jobs.fetch_add(1, Ordering::AcqRel);
         let age = match self.mode { FecMode::Game => 5_000_000, _ => self.normal_repair_lifetime_ns };
-        self.queued_rows+=usize::from(r);
+        #[cfg(any(target_os="windows",test))]
+        {self.queued_rows+=usize::from(r);}
         self.pending.push_back(ParityJob {
             block_id: open.block_id, class, first: open.first,
             closed_at: now, expire_at: MonoNs(now.0.saturating_add(age)),
@@ -467,6 +473,7 @@ impl Fec2Owner {
         self.clock(now)?;
         self.expire(now);
         let job=self.pending.pop_front();
+        #[cfg(any(target_os="windows",test))]
         if let Some(j)=job.as_ref(){self.queued_rows-=usize::from(j.r);}
         Ok(job)
     }
@@ -483,7 +490,9 @@ impl Fec2Owner {
         self.stopping=true;
         self.open=std::array::from_fn(|_|None);
         self.open_bytes=0;
-        self.pending.clear();self.queued_rows=0;
+        self.pending.clear();
+        #[cfg(any(target_os="windows",test))]
+        {self.queued_rows=0;}
         // External ParityJob and any separately sealed driver loans still
         // own their slabs. No timeout can force them back into the arena.
     }

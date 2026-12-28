@@ -23,7 +23,9 @@ use wbd_types::buffer_contract::UniqueSealable;
 
 #[derive(Clone,Copy,Debug,Default)]
 pub(crate) struct GameFecCounters{
-    pub source_offered:u64,pub parity_offered:u64,pub parity_generated:u64,
+    pub source_offered:u64,pub parity_offered:u64,
+    #[cfg(any(target_os="windows",test))]
+    pub parity_generated:u64,
     pub parity_kernel_copied:u64,pub recovered_candidate:u64,
     pub source_first_candidate:u64,pub expired:u64,pub failed:u64,
     // RX FEC decoder error classes are AFTER original lane AEAD/PN and
@@ -251,7 +253,8 @@ impl GameFecTx{
             &self.rs,self.budget,self.backend,
             &mut self.repair_scratch
         ).map_err(|_|GameError::Invalid)? else{return Ok(0)};
-        self.counters.parity_generated+=count as u64;
+        #[cfg(any(target_os="windows",test))]
+        {self.counters.parity_generated+=count as u64;}
         match used{
             BackendUsed::NativeIsaL=>self.counters.tx_native_quanta+=1,
             BackendUsed::Scalar=>self.counters.tx_scalar_quanta+=1,
