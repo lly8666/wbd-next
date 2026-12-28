@@ -211,3 +211,5 @@ jobs:
 # H3299 exact source-bound fixture only; same-host arms 0/1.
 
 # Retry only before formal release; preserve actual fixture failure site.
+
+# Exact archived WSL child ARM_ORDER default fixed; last one-arm scope proof.
