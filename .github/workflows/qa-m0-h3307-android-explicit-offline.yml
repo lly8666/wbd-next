@@ -1,0 +1,26 @@
+name: H3307 Android explicit saved evidence aggregation
+on:
+  push:
+    branches: [experiment/m0-h3303-win-uplink-adaptive]
+    paths: [.github/workflows/qa-m0-h3307-android-explicit-offline.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  inspect:
+    if: contains(github.event.head_commit.message, '[h3307-android-explicit-offline]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {ref: '${{ github.sha }}', persist-credentials: false}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {pattern: h3307-android-explicit-*, path: archived, run-id: '52219286198', github-token: '${{ github.token }}'}
+      - name: Verify archived actual receipt files only; no product execution
+        run: python3 tools/h3307_android_explicit_aggregate.py archived
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: h3307-android-explicit-combined-receipts
+          path: archived/combined-receipts.json
+          if-no-files-found: error
