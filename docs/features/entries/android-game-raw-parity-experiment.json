@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "android-game-raw-parity-experiment",
   "name": "Android Game RAW parity candidates (H3306)",
-  "summary": "A reserve32, B Game4 Fixed source admission, D per-lane actual RAW pressure growth investigated; no central runtime/default promotion.",
+  "summary": "Nine independent actual pairs, 18 qualified arms and 20 exact TCP flows: A reserve32, B Game4 Fixed source admission, D per-lane actual RAW pressure growth investigated; no central runtime/default promotion.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-h3303-win-uplink-adaptive",
