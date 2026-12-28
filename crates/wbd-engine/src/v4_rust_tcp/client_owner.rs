@@ -98,11 +98,15 @@ pub(crate) struct ClientOwner{
     uplink_relay_credit:Option<usize>,
     // Cold per-owner selection; inspected only while opening a new flow.
     h3303_retry_marks:bool,
+    #[cfg(any(target_os="linux",target_os="android"))]
+    h3307_pair_observing:bool,
     uplink_observe:Option<UplinkOwnerObserve>,
 }
 impl ClientOwner{
     pub(crate) fn new(local_mtu:u16,middle_mtu:u16)->Self{
         Self{local_mtu,middle_mtu,next_id:1,uplink_relay_credit:None,h3303_retry_marks:false,
+            #[cfg(any(target_os="linux",target_os="android"))]
+            h3307_pair_observing:false,
             uplink_observe:(std::env::var_os("WBD_H3230_UPLINK_OBSERVE").as_deref()==Some(std::ffi::OsStr::new("1"))).then(||UplinkOwnerObserve::new(Instant::now())),align_plain_syn:false,private_peer:PrivatePeerTcp::default(),keys:HashMap::new(),flows:HashMap::new(),
             deadlines:BTreeSet::new(),parse_scratch:Segment::default(),
             local_in:Default::default(),local_out:Default::default(),middle_in:Default::default(),middle_out:Default::default(),
@@ -125,7 +129,15 @@ impl ClientOwner{
     }
     #[cfg(all(test,target_os="windows"))]
     pub(crate) fn h3303_retry_marks_selected(&self)->bool{self.h3303_retry_marks}
+    #[cfg(any(target_os="linux",target_os="android"))]
+    pub(super) fn h3307_set_pair_observe(&mut self,enabled:bool){
+        if self.h3307_pair_observing==enabled{return}
+        self.h3307_pair_observing=enabled;
+        for entry in self.flows.values_mut(){entry.flow.h3307_set_pair_observe(enabled);}
+    }
     fn insert(&mut self,tuple:Tuple,mut flow:ClientFlow)->io::Result<()>{
+        #[cfg(any(target_os="linux",target_os="android"))]
+        if self.h3307_pair_observing{flow.h3307_set_pair_observe(true);}
         let id=self.next_id;self.next_id+=1;
         if self.uplink_observe.is_some(){flow.enable_uplink_observe();}
         self.keys.insert(tuple,id);

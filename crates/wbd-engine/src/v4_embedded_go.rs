@@ -11419,6 +11419,7 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                     native_tcp_logical.as_ref().is_some_and(|l|l.is_active(generation)){
                     pair_pending=false;
                     copies=H3299Copies::new(true);
+                    if let Some(owner)=native_tcp_owner.as_mut(){owner.h3307_set_pair_observe(true);}
                     if let Some(logical)=&native_tcp_logical{logical.observe_pair_sender();}
                     eprintln!("H3307_PAIR_DOWN_ACCEPT carrier=normal generation={} role=server",generation);
                     eprintln!("H3299_DELAYED_RETRANS_START carrier=normal role=server enabled=1 generation={}",generation);
@@ -11436,6 +11437,8 @@ fn start_loop(handle:u64,ifindex:u32)->i32{
                             if let Some(mut run)=logical.take(generation,native_tcp_mtu){
                                 applied_flow_mtu=native_tcp_mtu;
                                 run.owner.configure_linux_relay_gate(relay_config.clone());
+                                // Existing explicit0/1 and H3303 marks are independent.
+                                if cfg!(target_os="linux")&&pair_mode.is_none(){run.owner.h3307_set_pair_observe(copies.observing());}
                                 if tx_sparse_isolation{
                                     isolation_active=run.ingress.bulk_isolation_set_active(true);
                                     if isolation_active{isolation_sample_at=Some(Instant::now());}

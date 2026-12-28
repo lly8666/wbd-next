@@ -977,6 +977,7 @@ impl GameKernelOwner{
                                 // No Game budget yet: each delayed lane-copy and
                                 // parity liability needs a separately measured contract.
                                 run.owner.configure_linux_relay_gate(None);
+                                if cfg!(target_os="linux")&&pair_mode.is_none(){run.owner.h3307_set_pair_observe(copies.observing());}
                                 // Only an actual active Game owner, never a failed
                                 // cold candidate, releases any inherited Normal A4 role.
                                 if let Some(role)=tx_role.as_ref(){role.release_helper();}
@@ -1131,6 +1132,7 @@ impl GameKernelOwner{
                     if pair_pending&&tx_health_rx.peer_wants_pair_down()&&logical.is_active(generation){
                         pair_pending=false;
                         copies=H3299Copies::new(true);
+                        if let Some(owner)=native_tcp.as_mut(){owner.h3307_set_pair_observe(true);}
                         logical.observe_pair_sender();
                         eprintln!("H3307_PAIR_DOWN_ACCEPT carrier=game{} generation={} role=server",n,generation);
                         eprintln!("H3299_DELAYED_RETRANS_START carrier=game{} role=server enabled=1 generation={}",n,generation);

@@ -304,6 +304,10 @@ impl ClientFlow {
         out.retrans.append(&mut flow.middle.retrans);
         Ok((flow, out))
     }
+    #[cfg(any(target_os="linux",target_os="android"))]
+    pub(super) fn h3307_set_pair_observe(&mut self,enabled:bool){
+        self.middle.conn.h3307_set_middle_pair_observe(enabled);
+    }
     pub(crate) fn probe(&self, id:u64, wall_ns:u128) {
         self.local.conn.m0_probe("client-local",id,wall_ns);
         self.middle.conn.m0_probe("client-middle",id,wall_ns);
@@ -526,6 +530,10 @@ impl ServerFlow {
         middle.accept(syn, &mut out)?;
         let ack_drain=middle_leg&&middle.conn.native_turn_enabled()&&std::env::var_os("WBD_M0_SERVER_ACK_DRAIN").as_deref()==Some(std::ffi::OsStr::new("1"));
         Ok((Self { middle, stream, connected, origin_eof: false, origin_write_closed: false,ack_drain }, out))
+    }
+    #[cfg(any(target_os="linux",target_os="android"))]
+    pub(super) fn h3307_set_pair_observe(&mut self,enabled:bool){
+        self.middle.conn.h3307_set_middle_pair_observe(enabled);
     }
     pub(crate) fn probe(&self, id:u64, wall_ns:u128) {
         self.middle.conn.m0_probe("server-middle",id,wall_ns);

@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "middle-delayed-retrans-pair",
   "name": "Optional paired delayed Middle TCP data retry (H3302)",
-  "summary": "One logical data retransmission identity shared by immediate original and 20ms backup; normally authenticated with independent outer PN/FEC and dedup at real successful Middle mailbox entry. Existing delayed FIFO and default OFF sender. H3307 directional default candidate in scratch; central remains H3302 optional pending actual qualification.",
+  "summary": "One logical data retransmission identity shared by immediate original and 20ms backup; normally authenticated with independent outer PN/FEC and dedup at real successful Middle mailbox entry. Existing delayed FIFO and default OFF sender. H3307 directional default candidate in scratch; central remains H3302 optional pending actual qualification. Actual 61aaa0a default source had missing Endpoint provenance; corrected actual owner-scoped activation candidate, archived run not eligible for performance.",
   "owner": "M0",
   "stage": "experimental",
   "development_branch": "experiment/m0-h3302-dualcore-pair-retrans",
@@ -46,7 +46,8 @@
     "Old peer accepts ordinary TCP and may retain ordinary duplicate ACK/DSACK; it does not run new dedup.",
     "Windows Game4 UP qualified matched comparison NOT formed; Fixed UP actual negative but sender receipt omission in original artifacts; Android stock emulator not physical phone and original bridge DOWN external limitation corrected separately.",
     "Outer authenticated transport, record MTU, FEC, independent logical retries and private raw validation remain; no blanket performance promotion.",
-    "H3307 candidate in scratch only until actual direction/mode validation; first default server copy after authenticated request, legacy/no request stays OFF; no new TLS field or periodic schedule."
+    "H3307 candidate in scratch only until actual direction/mode validation; first default server copy after authenticated request, legacy/no request stays OFF; no new TLS field or periodic schedule.",
+    "First default source selected server role but produced no marked retry/extra due separate explicit-only Conn marker switch. Cancelled 52212385455; fixed by actual owner-level existing/future Endpoint activation, require real M4 extra qualification. Old-version compatibility tests not requested."
   ],
   "verification": [
     {
