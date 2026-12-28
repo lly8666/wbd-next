@@ -1,0 +1,32 @@
+name: H3308 Win preformal immutable artifact audit
+on:
+  push:
+    branches: [experiment/m0-h3303-win-uplink-adaptive]
+    paths: [.github/workflows/qa-m0-h3308-win-preformal-audit.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  artifact-only:
+    if: contains(github.event.head_commit.message, '[h3308-win-preformal-audit]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: h3308-win-default-down-normal-off
+          path: archive
+          run-id: '52225866808'
+          github-token: ${{ github.token }}
+      - name: Read archived redacted endpoint only, no native binaries
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import json
+          files=list(Path("archive").rglob("outer-starve-tcp0-server.log"))
+          assert len(files)==1,files
+          text=files[0].read_text(errors="replace")
+          print("H3308_ARCHIVED_ENDPOINT_ORACLE",json.dumps({"has_tcp_bound":"STARVE_TCP_BOUND" in text,"has_order_assertion":'assert ARM_ORDER==("1",)' in text,"has_assertion_error":"AssertionError" in text,"traceback":[l for l in text.splitlines() if "line " in l and "File " in l or "assert ARM_ORDER" in l or l=="AssertionError"]}))
+          for p in Path("archive").rglob("outer-starvation.json"):
+              d=json.loads(p.read_text());print("H3308_ARCHIVED_WORKLOAD",json.dumps({k:d.get(k) for k in ("status","error_class","tcp","small","bulk")}))
+          PY
