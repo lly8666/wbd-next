@@ -3599,29 +3599,22 @@ pub extern "C" fn wbd_m0_embedded_go_game_group_shared_tun_bind(
     let generation=(group>>32) as u32;
     let inbox_slots=shared_tun_product_inbox_slots();
     eprintln!("M0_PLAN029_NATIVE_INBOX_BOUND role={} generation={} slots={} probe_only=0 flow_fair=1",if g.server{"server"}else{"client"},generation,inbox_slots);
-    // Cold opt-in parity A/B for Android Game only. Read actual installed
-    // authenticated FEC for eligible Game4 clients, never the requested
-    // profile or environment; preserve Linux product selection.
-    let android_reserve=cfg!(target_os="android")&&std::env::var_os("WBD_H3306_ANDROID_GAME_RESERVE").as_deref()==Some(std::ffi::OsStr::new("1"));
-    let android_tcp=cfg!(target_os="android")&&std::env::var_os("WBD_H3306_ANDROID_GAME_TCP_ADMISSION").as_deref()==Some(std::ffi::OsStr::new("1"));
-    let actual_game_fec=if (cfg!(target_os="linux")||android_reserve||android_tcp)&&!g.server&&g.handles.len()==4{
+    // The authenticated Game FEC adapter is installed before this cold bind.
+    // Only inspect it for the Linux Game4 client; no data-path mutex or
+    // requested/env profile inference. Game4 Off keeps the original 128.
+    let actual_game_fec=if cfg!(target_os="linux")&&!g.server&&g.handles.len()==4{
         let Ok(adapter)=g.adapter.lock()else{return BAD_STAGE};
         adapter.has_game_fec()
     }else{false};
-    let (android_reserve_selected,android_tcp_selected)=h3306_android_game_selection(g.handles.len(),g.server,cfg!(target_os="android"),actual_game_fec,android_reserve,android_tcp);
-    let elastic_extra=h3206_shared_elastic_reserve(h3254_game_shared_default(g.handles.len(),g.server,cfg!(target_os="linux"),actual_game_fec)||android_reserve_selected);
+    let elastic_extra=h3206_shared_elastic_reserve(h3254_game_shared_default(g.handles.len(),g.server,cfg!(target_os="linux"),actual_game_fec));
     let priority=!g.server&&std::env::var_os("WBD_H3218_UPLINK_PRIORITY").as_deref()==Some(std::ffi::OsStr::new("1"));
     let sparse=!g.server&&std::env::var_os("WBD_H3221_SPARSE_UDP_ADMISSION").as_deref()==Some(std::ffi::OsStr::new("1"));
     // H3277 cold actual-FEC Game4 client default, explicit1 experiment. The existing authenticated
     // logical owner keeps its mailbox through an epoch handoff; don't
     // recreate it, borrow a server seat or alter Game lane/FEC scheduling.
-    let game_tcp_admission=!g.server&&!priority&&!sparse&&
-        ((cfg!(target_os="linux")&&h3277_game_tcp_admission_requested(g.handles.len(),actual_game_fec,std::env::var_os("WBD_H3276_GAME_TCP_ADMISSION").as_deref()))||android_tcp_selected)&&
+    let game_tcp_admission=cfg!(target_os="linux")&&!g.server&&!priority&&!sparse&&
+        h3277_game_tcp_admission_requested(g.handles.len(),actual_game_fec,std::env::var_os("WBD_H3276_GAME_TCP_ADMISSION").as_deref())&&
         std::env::var_os("WBD_M0_DUAL_RUST_TCP").as_deref()==Some(std::ffi::OsStr::new("1"));
-    if android_reserve||android_tcp{
-        eprintln!("H3306_ANDROID_GAME_ADMISSION_START generation={} lanes={} actual_fec={} reserve_requested={} reserve_selected={} elastic_extra={} tcp_requested={} tcp_selected={} tcp_active={}",
-            generation,g.handles.len(),actual_game_fec,android_reserve,android_reserve_selected,elastic_extra,android_tcp,android_tcp_selected,game_tcp_admission);
-    }
     let (sender,receiver)=if game_tcp_admission{
         eprintln!("H3276_GAME_TCP_ADMISSION_START carrier=game role=client margin=8 represented=8 min_class=32");
         work_mailbox::channel_with_game_tcp_admission(inbox_slots,ingress_work_meta_game_tcp_admission,elastic_extra)
@@ -6602,25 +6595,6 @@ fn h3277_game_tcp_admission_default_scope_and_escape(){
 fn h3254_game_shared_default(lanes:usize,server:bool,linux:bool,actual_game_fec:bool)->bool{
     linux&&(lanes==2||lanes==4&&!server&&actual_game_fec)
 }
-#[cfg(all(feature="fec2_product_record",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
-fn h3306_android_game_selection(lanes:usize,server:bool,android:bool,actual_game_fec:bool,reserve_requested:bool,tcp_requested:bool)->(bool,bool){
-    let fixed4=lanes==4&&actual_game_fec;
-    let eligible=android&&!server;
-    (eligible&&reserve_requested&&(lanes==2||fixed4),eligible&&tcp_requested&&fixed4)
-}
-#[cfg(all(test,feature="fec2_product_record",any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
-#[test]
-fn h3306_android_game_independent_selection_and_rollback(){
-    for android in [false,true]{for server in [false,true]{for lanes in [1,2,3,4]{
-        for actual_fec in [false,true]{for reserve in [false,true]{for tcp in [false,true]{
-            let (r,t)=h3306_android_game_selection(lanes,server,android,actual_fec,reserve,tcp);
-            assert_eq!(r,android&&!server&&reserve&&(lanes==2||(lanes==4&&actual_fec)));
-            assert_eq!(t,android&&!server&&tcp&&lanes==4&&actual_fec);
-            assert_eq!(h3212_elastic_scope(r,android,false,None),if r{32}else{0});
-            assert_eq!(h3212_elastic_scope(r,android,false,Some(std::ffi::OsStr::new("0"))),0);
-        }}}
-    }}}
-}
 #[cfg(test)]
 #[test]
 fn h3254_game_reserve_role_lane_and_platform_scope(){
@@ -7857,10 +7831,10 @@ struct H3305SndbufAdapt{
 }
 #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 #[derive(Clone,Copy,Debug,Eq,PartialEq)]
-pub(crate) enum H3305SndbufTrigger{ZeroEagain,Partial}
+enum H3305SndbufTrigger{ZeroEagain,Partial}
 #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 impl H3305SndbufTrigger{
-    pub(crate) fn name(self)->&'static str{match self{Self::ZeroEagain=>"zero_eagain",Self::Partial=>"partial"}}
+    fn name(self)->&'static str{match self{Self::ZeroEagain=>"zero_eagain",Self::Partial=>"partial"}}
 }
 #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 fn h3305_sndbuf_adapt_selected(android:bool,server:bool,explicit:Option<bool>,cold:bool)->bool{
@@ -7882,7 +7856,7 @@ fn h3305_sndbuf_adapt_default_is_android_normal_client_only(){
     }
 }
 #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
-pub(crate) fn h3305_sndbuf_trigger(signal:wbd_platform::linux_batch::KernelSendSignal,copied:usize,ready:usize,uncertain:bool)->Option<H3305SndbufTrigger>{
+fn h3305_sndbuf_trigger(signal:wbd_platform::linux_batch::KernelSendSignal,copied:usize,ready:usize,uncertain:bool)->Option<H3305SndbufTrigger>{
     use wbd_platform::linux_batch::KernelSendSignal as S;
     if uncertain||ready==0||copied>=ready{return None}
     match signal{
@@ -7892,7 +7866,7 @@ pub(crate) fn h3305_sndbuf_trigger(signal:wbd_platform::linux_batch::KernelSendS
     }
 }
 #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
-pub(crate) fn h3305_sndbuf_pressure(trigger:H3305SndbufTrigger,s:wbd_platform::linux_raw_carrier::RawTxSocketReadback)->bool{
+fn h3305_sndbuf_pressure(trigger:H3305SndbufTrigger,s:wbd_platform::linux_raw_carrier::RawTxSocketReadback)->bool{
     !s.poll_error&&match trigger{
         H3305SndbufTrigger::ZeroEagain=>true,
         H3305SndbufTrigger::Partial=>!s.poll_writable||s.outq_bytes.is_some_and(|n|
@@ -7900,7 +7874,7 @@ pub(crate) fn h3305_sndbuf_pressure(trigger:H3305SndbufTrigger,s:wbd_platform::l
     }
 }
 #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
-pub(crate) fn h3305_sndbuf_small(before:i32)->bool{before>0&&before<=262_144}
+fn h3305_sndbuf_small(before:i32)->bool{before>0&&before<=262_144}
 #[cfg(all(any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
 fn h3305_sndbuf_current(e:&Entry,raw:&Arc<ScopedRawIpv4Tx>)->bool{
     e.phase==PH_ACTIVE&&!e.server_side&&e.generation==raw.generation()&&
