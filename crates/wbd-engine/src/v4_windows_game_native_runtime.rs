@@ -56,6 +56,15 @@ fn game_source_limit(credit:usize,lanes:usize,fec:bool)->usize{
 }
 // Same cold-control status as the original Normal native owner.
 const AUTHENTICATED_PEER_DEAD:i32=6;
+// Linux Game FEC services up to four ready SIMD quanta after one source turn.
+// WinDivert may use the same four total quanta, prioritizing existing
+// real repair work before the fresh source turn when ready.
+fn h3314_row_selected(divert_fec:bool,value:Option<&std::ffi::OsStr>)->bool{
+    divert_fec&&value==Some(std::ffi::OsStr::new("1"))
+}
+fn game_due_quantum_limit(l3:bool,fec:bool)->usize{
+    if l3&&fec{4}else{1}
+}
 // An idle Game2/4 tunnel has no periodic TX timer. Only real Game4/FEC
 // deadlines, Npcap-derived ACK wake, new Wintun sources or Stop wake TX.
 fn game_wait_timeout_ms(now_ns:u64,next_due_ns:Option<u64>)->u32{
@@ -700,11 +709,17 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
         let (origin,evidence)=game::native_game_health_context(&g);
         (origin,evidence,game::native_game_adaptive_strength(&g))
     };
-    if let Some(mode)=crate::v4_uplink_wire_budget::h3303_mode(crate::v4_uplink_wire_budget::h3303_default_game(lanes.len(),cfg.fec==1)){
+    let divert_fec=cfg.first.is_l3()&&cfg.fec==1;
+    let row_mode=divert_fec&&h3314_row_selected(divert_fec,std::env::var_os("WBD_H3314_DIVERT_GAME_REPAIR_ROWS").as_deref());
+    let mut row_was_limited=false;
+    let adaptive_mode=crate::v4_uplink_wire_budget::h3303_mode(crate::v4_uplink_wire_budget::h3303_default_game(lanes.len(),cfg.fec==1));
+    let (manual_wire,manual_relay,sentinel)=if divert_fec||adaptive_mode.is_some(){
+        (crate::v4_uplink_wire_budget::configured_rate().is_some(),
+         crate::v4_uplink_wire_budget::relay_configured_rate().is_some(),
+         super::native_runtime::rust_tcp::h3303_legacy_sentinel_requested())
+    }else{(false,false,false)};
+    if let Some(mode)=adaptive_mode{
         let carrier=if lanes.len()==4{"windows-game4"}else{"windows-game2"};
-        let manual_wire=crate::v4_uplink_wire_budget::configured_rate().is_some();
-        let manual_relay=crate::v4_uplink_wire_budget::relay_configured_rate().is_some();
-        let sentinel=super::native_runtime::rust_tcp::h3303_legacy_sentinel_requested();
         // The legacy selectors remain explicit and take precedence; no
         // new automatic gate when a caller requested another policy.
         if manual_wire||manual_relay||sentinel{
@@ -712,6 +727,16 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
         }else{
             tcp.h3303_start(mode,split_clock.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64,Some(carrier));
             tcp.h3303_grade(adaptive_strength);
+        }
+    }
+    if divert_fec{
+        match group.lock(){
+            Ok(mut g)=>{
+                let gate=!manual_wire&&!manual_relay&&!sentinel;
+                game::native_game_enable_repair_debt(&mut g,!row_mode&&gate);
+                game::native_game_enable_row_repair(&mut g,row_mode,gate);
+            },
+            Err(_)=>return BAD_STAGE,
         }
     }
     let mut health=game_client_health_clock(
@@ -796,7 +821,26 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
             // local carriers are excluded, promoted carriers rejoin it.
             tcp.h3303_game_lanes(h3303_game_tx_lanes(&active));
         }
-        tcp.h3303_refresh(adaptive_now);
+        let mut row_limit=None;let mut row_actual_grant=None;let mut row_pre_budget=0usize;
+        let repair_paused=if row_mode{
+            (row_limit,row_pre_budget)=match group.lock(){
+                Ok(mut g)=>game::native_game_sample_row_repair(&mut g),
+                Err(_)=>return BAD_STAGE,
+            };
+            row_actual_grant=tcp.h3314_refresh_relay(adaptive_now,row_limit,row_was_limited);
+            row_was_limited=row_limit.is_some();
+            row_limit==Some(0)
+        }else if divert_fec{
+            let (paused,was_paused)=match group.lock(){
+                Ok(mut g)=>game::native_game_sample_repair_debt(&mut g),
+                Err(_)=>return BAD_STAGE,
+            };
+            tcp.h3303_refresh_with_repair_pause(adaptive_now,paused,was_paused);
+            paused
+        }else{
+            tcp.h3303_refresh(adaptive_now);
+            false
+        };
         match tcp.pump(return_queue,&direct_wake){
             Ok(v)=>did_work|=v,Err(e)=>return e,
         }
@@ -892,6 +936,32 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
             },
             ControlDue::None=>health_priority.not_due(now_health),
         }
+        // Previous closed FEC work competes with a fresh source turn on
+        // a 5ms repair lifetime. Service up to three genuine ready quanta
+        // after the original Health priority, leaving at least one original
+        // post-source due turn for newly closed blocks. No stagger-only
+        // work gets an extra pre-source poll.
+        let mut pre_repair_quanta=0usize;
+        if divert_fec{
+            for _ in 0..(if row_mode{row_pre_budget}else{3}){
+                if c.stop.load(Ordering::Acquire){return OK}
+                #[cfg(feature="winxdp_native_trial")]
+                let credit=match npf.credit(32){Ok(n)=>n,Err(_)=>return BAD_STAGE};
+                #[cfg(not(feature="winxdp_native_trial"))]
+                let credit=32;
+                if credit==0{break}
+                let rows=match group.lock(){
+                    Ok(mut g)=>if row_mode{game::native_game_row_due(&mut g,cfg.group,credit,false,true)}else{game::native_game_fec_due_pre(&mut g,cfg.group,credit,repair_paused&&pre_repair_quanta==0)},
+                    Err(_)=>return BAD_STAGE,
+                };
+                let rows=match rows{Ok(Some(v))=>v,Ok(None)=>break,Err(rc)=>return rc};
+                pre_repair_quanta+=1;
+                if rows.is_empty(){if row_mode{continue}else{break}}
+                if let Err(rc)=send_records(cfg.group,&cfg.first,&group,&outer,&lanes,
+                    &mut npf,&c,rows,&mut id,&mut active,"due",lab_batch,&mut []){return rc}
+                did_work=true;
+            }
+        }
         // Credit caps the existing 32-ready dispatch BEFORE dequeue.
         // With a single available descriptor fresh DATA can still proceed.
         #[cfg(feature="winxdp_native_trial")]
@@ -899,10 +969,22 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
         #[cfg(not(feature="winxdp_native_trial"))]
         let source_credit=32;
         let source_limit=game_source_limit(source_credit,lanes.len(),cfg.fec==1);
-        let source_limit=if cfg.fec==1{
-            match group.lock(){Ok(mut g)=>game::native_game_source_cap(&mut g,source_limit),Err(_)=>return BAD_STAGE}
-        }else{source_limit};
-        let credit_limited=source_limit<game_source_limit(32,lanes.len(),cfg.fec==1);
+        let (source_limit,base_source_limit)=if cfg.fec==1{
+            match group.lock(){
+                Ok(mut g)=>{
+                    let base=game::native_game_source_cap(&mut g,source_limit);
+                    let cap=if row_mode{
+                        game::native_game_row_grant(&mut g,row_limit,row_actual_grant);
+                        game::native_game_row_source_cap(&mut g,base)
+                    }else{base};
+                    (cap,base)
+                },
+                Err(_)=>return BAD_STAGE
+            }
+        }else{(source_limit,source_limit)};
+        // Row pacing is real repair work, not simulated physical credit.
+        // Preserve the existing sparse/ordinary physical-pressure decision.
+        let credit_limited=base_source_limit<game_source_limit(32,lanes.len(),cfg.fec==1);
         if let Some(s)=sparse.as_mut(){s.begin(now_ms,credit_limited,source_limit);}
         let mut pressure_overflow=false;
         let mut pressure_drained=false;
@@ -1077,26 +1159,40 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
                     _=>unreachable!(),
                 }
         }
-        // Game parity already runs early: after the bounded source turn,
-        // poll closed inner FEC groups at the current time with real credit.
-        // Do not gate it on late expiry or pending staggered sibling copies.
-        // Sparse groups retain their existing encoder close deadline.
-        #[cfg(feature="winxdp_native_trial")]
-        let due_credit=match npf.credit(32){Ok(n)=>n,Err(_)=>return BAD_STAGE};
-        #[cfg(not(feature="winxdp_native_trial"))]
-        let due_credit=32;
-        let due=if due_credit>0{match group.lock(){
-            Ok(mut g)=>game::native_game_due(&mut g,cfg.group,due_credit),
-            Err(_)=>{eprintln!("M0_PLAN026_GAME_NATIVE_FIRST_ERROR role=TX stage=due_lock");return BAD_STAGE},
-        }}else{Ok(Vec::new())};
-        match due{
-            Ok(rows) if !rows.is_empty()=>{
-                if let Err(rc)=send_records(cfg.group,&cfg.first,&group,&outer,&lanes,
-                    &mut npf,&c,rows,&mut id,&mut active,"due",lab_batch,&mut []){eprintln!("M0_PLAN026_GAME_NATIVE_FIRST_ERROR role=TX stage=due_send_records rc={rc}");return rc}
-                did_work=true;
-            },
-            Err(rc)=>{eprintln!("M0_PLAN026_GAME_NATIVE_FIRST_ERROR role=TX stage=game_native_due rc={rc}");return rc},
-            _=>{},
+        // Preserve the original first post-source due turn (including
+        // delayed Game4 copies). Divert FEC can use the remaining portion
+        // of the same total four-quanta budget; a real M4 settlement always
+        // precedes each additional ready-only quantum.
+        let post_repair_budget=if row_mode{
+            match group.lock(){Ok(mut g)=>game::native_game_row_post_budget(&mut g,pre_repair_quanta),Err(_)=>return BAD_STAGE}
+        }else{game_due_quantum_limit(cfg.first.is_l3(),cfg.fec==1).saturating_sub(pre_repair_quanta)};
+        for quantum in 0..post_repair_budget{
+            if quantum!=0&&c.stop.load(Ordering::Acquire){break}
+            #[cfg(feature="winxdp_native_trial")]
+            let due_credit=match npf.credit(32){Ok(n)=>n,Err(_)=>return BAD_STAGE};
+            #[cfg(not(feature="winxdp_native_trial"))]
+            let due_credit=32;
+            if due_credit==0{break}
+            let due=match group.lock(){
+                Ok(mut g)=>if row_mode{
+                    game::native_game_row_due(&mut g,cfg.group,due_credit,quantum==0,false)
+                }else if quantum==0{
+                    game::native_game_due(&mut g,cfg.group,due_credit).map(Some)
+                }else{
+                    game::native_game_fec_due_ready(&mut g,cfg.group,due_credit).map(Some)
+                },
+                Err(_)=>{eprintln!("M0_PLAN026_GAME_NATIVE_FIRST_ERROR role=TX stage=due_lock");return BAD_STAGE},
+            };
+            match due{
+                Ok(Some(rows)) if !rows.is_empty()=>{
+                    if let Err(rc)=send_records(cfg.group,&cfg.first,&group,&outer,&lanes,
+                        &mut npf,&c,rows,&mut id,&mut active,"due",lab_batch,&mut []){eprintln!("M0_PLAN026_GAME_NATIVE_FIRST_ERROR role=TX stage=due_send_records rc={rc}");return rc}
+                    did_work=true;
+                },
+                Err(rc)=>{eprintln!("M0_PLAN026_GAME_NATIVE_FIRST_ERROR role=TX stage=game_native_due rc={rc}");return rc},
+                Ok(Some(_)) if row_mode=>continue,
+                _=>break,
+            }
         }
         // Exactly one Normal M2 opportunity per owner turn, using the
         // original same-lane Game ciphertext/PN and original TCP Seq.
@@ -1166,6 +1262,11 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
         }else{false};
         let timeout={
             let group=match group.lock(){Ok(g)=>g,Err(_)=>return BAD_STAGE};
+            // Expiry can clear the debt without a copied repair row. Do
+            // not park with the old zero relay grant once debt is gone.
+            if row_mode{
+                if row_limit!=game::native_game_row_relay_limit(&group){continue}
+            }else if repair_paused&&!game::native_game_repair_debt_now(&group){continue}
             let (now,due)=game::native_game_wait_deadline(&group);
             // One shared RX cache, even across 2/4 lanes. Original idle
             // wait only, no new DATA-path lock or permanent timer.
@@ -1194,7 +1295,7 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
         let timeout=if let Some(due)=split.as_ref().and_then(|s|s.next_tcp_cleanup_due_ms()){
             timeout.min(due.saturating_sub(now_ms).max(1).min(u64::from(u32::MAX)) as u32)
         }else{timeout};
-        let timeout=if tcp.h3303_observing(){
+        let timeout=if tcp.h3303_observing()&&!repair_paused{
             let now=split_clock.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64;
             tcp.h3303_credit_wait_ms(now).map_or(timeout,|ms|timeout.min(ms))
         }else{timeout};
@@ -2399,6 +2500,21 @@ pub extern "C" fn wbd_m0_win_game_native_v3_stop(h:u64)->i32{
 #[cfg(test)]
 mod tests{
     use super::*;
+    #[test]
+    fn h3314_row_selector_exact_divert_fec_only(){
+        use std::ffi::OsStr;
+        assert!(!h3314_row_selected(true,None));
+        for value in ["0","true","","01"]{assert!(!h3314_row_selected(true,Some(OsStr::new(value))))}
+        assert!(h3314_row_selected(true,Some(OsStr::new("1"))));
+        assert!(!h3314_row_selected(false,Some(OsStr::new("1"))));
+    }
+    #[test]
+    fn h3311c_due_quantum_limit_divert_fec_only(){
+        assert_eq!(game_due_quantum_limit(false,false),1);
+        assert_eq!(game_due_quantum_limit(false,true),1);
+        assert_eq!(game_due_quantum_limit(true,false),1);
+        assert_eq!(game_due_quantum_limit(true,true),4);
+    }
     #[test]
     fn rust_tcp_game4_off_physical_source_credit(){
         assert_eq!(game_source_limit(0,4,false),0);
