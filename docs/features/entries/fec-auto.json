@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "fec-auto",
   "name": "Normal 自动FEC2",
-  "summary": "H2953当前原生产品：统一双端Rust TCP恢复、公平调度、Windows W1Q与Linux routed L4；Normal Auto，原有档位/策略保持；H2953运行覆盖，不将H2958三模式对照外推至Auto。",
+  "summary": "H2953当前原生产品：统一双端Rust TCP恢复、公平调度、Windows W1Q与Linux routed L4；Normal Auto，原有档位/策略保持；H2953运行覆盖，不将H2958三模式对照外推至Auto。 H3313 group-fill audited and unselected; runtime unchanged.",
   "owner": "M0/M2/M3 + FEC实验",
   "stage": "experimental",
   "development_branch": "experiment/fec-network-tuning",
@@ -49,7 +49,8 @@
     "docs/devlog/M0/20261207-M0-H2781-FINAL-NATIVE-AND-INTEGRATION-INVENTORY.md",
     "docs/evidence/M0/20261216-H2960-DELIVERY-RESULT.json",
     "docs/evidence/M0/20261216-H2958-FROZEN-PRACTICAL-RESULT.json",
-    "docs/devlog/M0/H3284-FINAL-LINUX-WINDOWS-MEMORY-RESULT.md"
+    "docs/devlog/M0/H3284-FINAL-LINUX-WINDOWS-MEMORY-RESULT.md",
+    "docs/devlog/M0/H3313-FEC-MTU-GROUP-FILL.md"
   ],
   "verification": [
     {
