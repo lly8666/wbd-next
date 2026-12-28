@@ -8,24 +8,24 @@ permissions:
   contents: read
   actions: read
 env:
-  PRODUCT_SOURCE: 05dfc9f13baa73d3cb282b5301145f1810e3f6c2
+  PRODUCT_SOURCE: da2c582f45273a88ea19a417966ac497fb2c2c12
 jobs:
   windows-fec-up:
-    if: contains(github.event.head_commit.message, '[h3314-win-divert-game-rows-up]')
+    if: contains(github.event.head_commit.message, '[h3315-win-divert-game-feedback-up]')
     strategy:
       fail-fast: false
       matrix:
         include:
-          - {mode: game2-fec, family: '6', flows: '2', stress: ge20, order: 'rows,base', rep: 'off', backend: pair, direction: up, seconds: '60'}
-          - {mode: game4-fec, family: '6', flows: '2', stress: ge20, order: 'base,rows', rep: 'off', backend: pair, direction: up, seconds: '60'}
+          - {mode: game4-fec, family: '6', flows: '2', stress: ge20, trial: ba, order: 'feedback,base', rep: 'off', backend: pair, direction: up, seconds: '60'}
+          - {mode: game4-fec, family: '6', flows: '2', stress: ge20, trial: ab, order: 'base,feedback', rep: 'off', backend: pair, direction: up, seconds: '60'}
       max-parallel: 2
     runs-on: windows-2025
     timeout-minutes: 70
     env:
       GH_TOKEN: ${{ github.token }}
-      PACKAGE_RUN: '52304223870'
-      OLD_PACKAGE_RUN: '52304223870'
-      OLD_PRODUCT_SOURCE: '05dfc9f13baa73d3cb282b5301145f1810e3f6c2'
+      PACKAGE_RUN: '52308893829'
+      OLD_PACKAGE_RUN: '52308893829'
+      OLD_PRODUCT_SOURCE: 'da2c582f45273a88ea19a417966ac497fb2c2c12'
       NATIVE_RUN: '52224407970'
       H3285_PEER_SOURCE: '485a7ee3f6d3c3f3b6e5fb13a97a1f7b134f486b'
       PYTHONUTF8: '1'
@@ -48,11 +48,11 @@ jobs:
       H3303_WIN_FLOWS: '${{ matrix.flows }}'
       H3302_WIN_SCENARIO: retx-default-down
       H3302_WIN_ORDER: '${{ matrix.order }}'
-      WIN_PRODUCT_SOURCE: '05dfc9f13baa73d3cb282b5301145f1810e3f6c2'
+      WIN_PRODUCT_SOURCE: 'da2c582f45273a88ea19a417966ac497fb2c2c12'
       LINUX_BINARY_SRC: '485a7ee3f6d3c3f3b6e5fb13a97a1f7b134f486b'
-      WBD_WL_BINARY_SOURCE: '05dfc9f13baa73d3cb282b5301145f1810e3f6c2'
-      WBD_OUTER_PRODUCT_SOURCE: '05dfc9f13baa73d3cb282b5301145f1810e3f6c2'
-      H2882_WIN_SOURCE: '05dfc9f13baa73d3cb282b5301145f1810e3f6c2'
+      WBD_WL_BINARY_SOURCE: 'da2c582f45273a88ea19a417966ac497fb2c2c12'
+      WBD_OUTER_PRODUCT_SOURCE: 'da2c582f45273a88ea19a417966ac497fb2c2c12'
+      H2882_WIN_SOURCE: 'da2c582f45273a88ea19a417966ac497fb2c2c12'
       H2882_LINUX_SOURCE: '485a7ee3f6d3c3f3b6e5fb13a97a1f7b134f486b'
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -63,8 +63,8 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference='Stop'
-          if($env:H3285_PEER_SOURCE -cne '485a7ee3f6d3c3f3b6e5fb13a97a1f7b134f486b' -or $env:OLD_PRODUCT_SOURCE -cne '05dfc9f13baa73d3cb282b5301145f1810e3f6c2' -or $env:PRODUCT_SOURCE -cne '05dfc9f13baa73d3cb282b5301145f1810e3f6c2'){throw 'source split mismatch'}
-          if($env:PRODUCT_SOURCE -notmatch '^[0-9a-f]{40}$' -or $env:PACKAGE_RUN -notmatch '^\d+$' -or $env:NATIVE_RUN -notmatch '^\d+$'){throw 'H3314 immutable source/build pins not filled'}
+          if($env:H3285_PEER_SOURCE -cne '485a7ee3f6d3c3f3b6e5fb13a97a1f7b134f486b' -or $env:OLD_PRODUCT_SOURCE -cne 'da2c582f45273a88ea19a417966ac497fb2c2c12' -or $env:PRODUCT_SOURCE -cne 'da2c582f45273a88ea19a417966ac497fb2c2c12'){throw 'source split mismatch'}
+          if($env:PRODUCT_SOURCE -notmatch '^[0-9a-f]{40}$' -or $env:PACKAGE_RUN -notmatch '^\d+$' -or $env:NATIVE_RUN -notmatch '^\d+$'){throw 'H3315 immutable source/build pins not filled'}
           $diff=@(git diff --name-only $env:PRODUCT_SOURCE HEAD)
           # An independent C SIMD experiment may already be in checkout HEAD.
           # No HEAD product file is compiled or loaded by this qualification.
@@ -183,7 +183,7 @@ jobs:
             return $dir
           }
           $tags=@($env:H3302_WIN_ORDER.Split(','))
-          if($case -ne 'pair' -or $env:WBD_OUTER_STRESS_DIRECTION -ne 'up' -or $tags.Count -ne 2 -or $tags -notcontains 'base' -or $tags -notcontains 'rows'){throw 'unexpected ready parity A/B scope'}
+          if($case -ne 'pair' -or $env:WBD_OUTER_STRESS_DIRECTION -ne 'up' -or $tags.Count -ne 2 -or $tags -notcontains 'base' -or $tags -notcontains 'feedback'){throw 'unexpected ready parity A/B scope'}
           $installed=$false
           $postErrors=@()
           foreach($tag in $tags){
@@ -205,9 +205,10 @@ jobs:
             $env:H3310_EXPECT_BACKEND='divert'
             Remove-Item Env:WBD_WINDOWS_CARRIER -ErrorAction SilentlyContinue
             $env:H3302_WIN_ORDER='1'
-            $env:WBD_H3314_DIVERT_GAME_REPAIR_ROWS=if($tag -eq 'base'){'0'}else{'1'}
-            [ordered]@{tag=$tag;repair_rows=$env:WBD_H3314_DIVERT_GAME_REPAIR_ROWS;product=$source;peer=$peer;workflow=$env:GITHUB_SHA;peer_run=$env:NATIVE_RUN;package_run=$armRun;formal_seconds=$env:H3310_FORMAL_SECONDS;mode=$env:WBD_WL_PUBLIC_MODE;order=$tags} | ConvertTo-Json | Set-Content (Join-Path $dest 'source-binding.json')
-            Write-Output "H3314_ROWS_ARM_BEGIN tag=$tag product=$source package_run=$armRun"
+            $env:WBD_H3314_DIVERT_GAME_REPAIR_ROWS='1'
+            $env:WBD_H3315_DIVERT_GAME_REPAIR_LOSS_FEEDBACK=if($tag -eq 'base'){'0'}else{'1'}
+            [ordered]@{tag=$tag;repair_rows=$env:WBD_H3314_DIVERT_GAME_REPAIR_ROWS;repair_feedback=$env:WBD_H3315_DIVERT_GAME_REPAIR_LOSS_FEEDBACK;product=$source;peer=$peer;workflow=$env:GITHUB_SHA;peer_run=$env:NATIVE_RUN;package_run=$armRun;formal_seconds=$env:H3310_FORMAL_SECONDS;mode=$env:WBD_WL_PUBLIC_MODE;order=$tags} | ConvertTo-Json | Set-Content (Join-Path $dest 'source-binding.json')
+            Write-Output "H3315_FEEDBACK_ARM_BEGIN tag=$tag product=$source package_run=$armRun"
             python tools/h3311c_win_divert_game_fec_fixture_overlay.py
             if($LASTEXITCODE -ne 0){throw 'exact arm fixture overlay failed'}
             python -m py_compile tools/m0_outer_win_starvation.py tools/m0_wl_public_normal_e2e.py tools/m0_outer_windows.py tools/m0_outer_stress.py
@@ -235,15 +236,15 @@ jobs:
             # Preserve that immutable first directory on the disposable runner;
             # no service removal, protection disable, or deletion of loaded SYS.
             Move-Item -LiteralPath $dir -Destination (Join-Path $PWD ("result/held-"+$tag+"-private"))
-            if($rc -ne 0){$postErrors+=$tag;Write-Output "H3314_ROWS_ARM_OBSERVER_ERROR tag=$tag actual_business_pass=1"}
-            Write-Output "H3314_ROWS_ARM_DONE tag=$tag actual_business=PASS owned_stop=PASS mbps=$($w.tcp.business_mbps)"
+            if($rc -ne 0){$postErrors+=$tag;Write-Output "H3315_FEEDBACK_ARM_OBSERVER_ERROR tag=$tag actual_business_pass=1"}
+            Write-Output "H3315_FEEDBACK_ARM_DONE tag=$tag actual_business=PASS owned_stop=PASS mbps=$($w.tcp.business_mbps)"
           }
           if($postErrors.Count -ne 0){throw "post-observation errors after completed real arms: $postErrors"}
       - name: Curated actual QoS evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: h3314-win-divert-game-rows-up-${{ matrix.mode }}-${{ matrix.backend }}-${{ matrix.family }}-${{ matrix.direction }}
+          name: h3315-win-divert-game-feedback-up-${{ matrix.mode }}-${{ matrix.trial }}-${{ matrix.backend }}-${{ matrix.family }}-${{ matrix.direction }}
           path: |
             result/fec-quantum-evidence/
             result/outer-win-starvation/
