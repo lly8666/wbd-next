@@ -182,7 +182,8 @@
     "H3285 frozen combined product actual business/package qualification is recorded separately; source inspection alone not PASS.",
     "H3293 user-selected H3290 all Game Off/Fixed default, actual H3290 A/B Game2 Fixed6 only; Win Normal original small-strict unchanged in this round.",
     "H3309 user USB/RNDIS generic DNS queues=1 succeeded; TCP RSS query unsupported prevented startup. Native compile/ABI and package PASS, physical phone tether single-queue actual unverified; no new Hyper-V switch or driver modifications.",
-    "H3310 optional Windows L3 WinDivert candidate: separate cold backend and true IP-only native batches; no default change, actual integrated business and physical AX200 qualification pending; native ABI same-package recompiled."
+    "H3310 optional Windows L3 WinDivert candidate: separate cold backend and true IP-only native batches; no default change, actual integrated business and physical AX200 qualification pending; native ABI same-package recompiled.",
+    "H3310B exact port-set single RX handle and same-ready mixed Game TX batch are experimental compatibility optimizations; Game4 comparative evidence pending."
   ],
   "promotion": null,
   "legacy_branch_reason": "旧M4/集成分支为冻结历史；M0现只在main接线和验收，旧SOURCE原始证据均保留。",

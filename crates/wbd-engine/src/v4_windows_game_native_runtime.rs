@@ -379,6 +379,76 @@ fn settle_game_row_original(group:u64,cfg:&WbdWinNativeAttachV1,
     }
     Ok(())
 }
+// WinDivert's shared NETWORK send handle takes packed IP datagrams from
+// every lane. Keep the original lane ordering, but don't spend an IOCTL and
+// the M4/outer locks on each small lane-specific ready subset. No wait or
+// second staging queue: only the records already returned by the Game owner.
+#[cfg(feature="winxdp_native_trial")]
+fn send_divert_game_ready(group:u64,cfg:&WbdWinNativeAttachV1,
+    owner:&Arc<Mutex<game::WinGameGroup>>,outer:&Arc<Mutex<outer::GameOuter>>,
+    lanes:&[LaneConfig],npf:&mut GameTx,c:&GameCounters,
+    records:&[game::WbdWindowsGameRecordV4],ip_id:&mut u16,origin:&str,
+    clocks:&mut [(u64,Option<(Instant,bool)>)],
+)->Result<(),i32>{
+    // Exactly the same lane-major order as the original loop. Batches can
+    // span lane boundaries; every lane's own FIFO/sequence stays unchanged.
+    let mut next=(0..lanes.len()).flat_map(|idx|
+        records.iter().filter(move|r|r.lane as usize==idx+1));
+    loop{
+        let mut selected:[Option<&game::WbdWindowsGameRecordV4>;BATCH]=[None;BATCH];
+        let mut count=0;
+        for slot in &mut selected{
+            if let Some(row)=next.next(){*slot=Some(row);count+=1;}else{break}
+        }
+        if count==0{break}
+        let mut seq:[u32;4]=std::array::from_fn(|i|c.tx_seq[i].load(Ordering::Acquire));
+        let ack:[u32;4]=std::array::from_fn(|i|c.ack[i].load(Ordering::Acquire));
+        let mut seqs=[0u32;BATCH];
+        let offset=carrier::staging_offset(&lanes[0].flow,true);
+        let layout:[usize;BATCH]=std::array::from_fn(|i|selected[i].map_or(0,|r|offset+r.length as usize));
+        let mut batch=npf.reserve(count).map_err(|_|BAD_STAGE)?;
+        batch.prepare_lengths(&layout[..count]).map_err(|_|BAD_STAGE)?;
+        let attempt_at=Instant::now();
+        for i in 0..count{
+            let r=selected[i].unwrap();
+            let idx=r.lane as usize-1;
+            seqs[i]=seq[idx];
+            let n=wire_frame(cfg,&lanes[idx],seq[idx],ack[idx],&r.wire[..r.length as usize],
+                *ip_id,batch.frame(i))?.len();
+            if n!=layout[i]{return Err(BAD_STAGE)}
+            *ip_id=ip_id.wrapping_add(1);
+            seq[idx]=seq[idx].wrapping_add(r.length);
+        }
+        // WinDivert success is all or unknown; unknown returns fatal even
+        // if its driver supplied a processed-byte count. Never forge prefix.
+        let outcome=batch.submit(&layout[..count]).map_err(|_|BAD_STAGE)?;
+        if outcome.accepted_prefix!=count||outcome.uncertain_index.is_some()||outcome.error.is_some()||npf.failed(){
+            return Err(BAD_STAGE)
+        }
+        {
+            let mut g=owner.lock().map_err(|_|BAD_STAGE)?;
+            game::native_game_m4_result_batch(&mut g,group,&selected[..count],count)
+                .map_err(|(i,rc)|game_send_failure(c,"m4_divert_batch_receipt",rc,selected[i].unwrap(),cfg,origin))?;
+        }
+        {
+            let mut m=outer.lock().map_err(|_|BAD_STAGE)?;
+            for i in 0..count{
+                let r=selected[i].unwrap();
+                let idx=r.lane as usize-1;
+                m.on_firstsend(idx,r.pn,seqs[i],&r.wire[..r.length as usize])
+                    .map_err(|rc|game_send_failure(c,"on_firstsend_divert_batch",rc,r,cfg,origin))?;
+                c.tx_seq[idx].fetch_add(r.length,Ordering::Release);
+                c.ack_sent[idx].store(ack[idx],Ordering::Release);
+                if let Some((_,stamp))=clocks.iter_mut().find(|(key,_)|*key==r.logical_id){
+                    if stamp.is_none()||!stamp.is_some_and(|(_,ok)|ok){*stamp=Some((attempt_at,true));}
+                }
+            }
+            c.tx.fetch_add(count as u64,Ordering::Relaxed);
+            if c.rx.load(Ordering::Acquire)>0{c.after.fetch_add(count as u64,Ordering::Relaxed);}
+        }
+    }
+    Ok(())
+}
 fn send_records(group:u64,cfg:&WbdWinNativeAttachV1,
     owner:&Arc<Mutex<game::WinGameGroup>>,
     outer:&Arc<Mutex<outer::GameOuter>>,
@@ -401,6 +471,11 @@ fn send_records(group:u64,cfg:&WbdWinNativeAttachV1,
         if r.length<32||r.length>1536{
             return Err(game_send_failure(c,"cipher_length",INVALID,r,cfg,origin))
         }
+    }
+    #[cfg(feature="winxdp_native_trial")]
+    if cfg.is_l3()&&active.iter().all(|&v|v){
+        send_divert_game_ready(group,cfg,owner,outer,lanes,npf,c,&records,ip_id,origin,clocks)?;
+        return Ok(total)
     }
     // Preserve order within each original physical lane; all input rows
     // are already ready. No waiting for another lane or future FEC row.
