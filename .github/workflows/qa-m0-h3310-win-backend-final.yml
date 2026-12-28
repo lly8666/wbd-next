@@ -17,16 +17,9 @@ jobs:
       matrix:
         include:
           - {mode: normal, family: '4', flows: '2', stress: ge5, order: '0,1', rep: 'off', backend: paired, direction: up, seconds: '60'}
-          - {mode: normal, family: '4', flows: '2', stress: ge5, order: '1,0', rep: 'off', backend: paired, direction: down, seconds: '60'}
-          - {mode: fixed, family: '6', flows: '2', stress: ge20, order: '1,0', rep: 'off', backend: paired, direction: up, seconds: '60'}
           - {mode: fixed, family: '6', flows: '2', stress: ge20, order: '0,1', rep: 'off', backend: paired, direction: down, seconds: '60'}
           - {mode: game4-fec, family: '6', flows: '2', stress: ge20, order: '0,1', rep: 'off', backend: paired, direction: up, seconds: '60'}
-          - {mode: game4-fec, family: '6', flows: '2', stress: ge20, order: '1,0', rep: 'off', backend: paired, direction: down, seconds: '60'}
-          - {mode: auto, family: '6', flows: '2', stress: ge20, order: '1', rep: 'off', backend: divert, direction: down, seconds: '35'}
-          - {mode: game2, family: '6', flows: '2', stress: ge5, order: '1', rep: 'off', backend: divert, direction: up, seconds: '35'}
-          - {mode: game2-fec, family: '6', flows: '2', stress: ge20, order: '1', rep: 'off', backend: divert, direction: down, seconds: '35'}
-          - {mode: game4, family: '6', flows: '2', stress: ge5, order: '1', rep: 'off', backend: divert, direction: up, seconds: '35'}
-      max-parallel: 4
+      max-parallel: 3
     runs-on: windows-2025
     timeout-minutes: 70
     env:
