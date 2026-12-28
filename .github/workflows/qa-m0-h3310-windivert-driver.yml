@@ -78,7 +78,7 @@ jobs:
           $exe=Join-Path $env:WINDIVERT_RUNTIME_X64 'h3310_windivert_driver_probe.exe'
           try {
             & $exe 2>&1 | Tee-Object evidence/real-driver-probe.log
-            if($LASTEXITCODE -ne 0 -or !(Select-String evidence/real-driver-probe.log -SimpleMatch 'H3310_DRIVER_LOOPBACK_PASS real_recv=1 real_send=1 exact_payload=1 stop=1 physical_nic=NOT_RUN' -Quiet)){throw 'real driver load/capture/inject proof failed'}
+            if($LASTEXITCODE -ne 0 -or !(Select-String -Path evidence/real-driver-probe.log -SimpleMatch -Pattern 'H3310_DRIVER_LOOPBACK_PASS real_recv=1 real_send=1 exact_payload=1 stop=1 physical_nic=NOT_RUN' -Quiet)){throw 'real driver load/capture/inject proof failed'}
           } finally {
             Get-CimInstance Win32_SystemDriver | Where-Object {$_.Name -match '^WinDivert'} | Select-Object Name,State,PathName,StartMode | ConvertTo-Json | Set-Content evidence/driver-after.json
             try {Get-MpComputerStatus | Select-Object AMServiceEnabled,AntivirusEnabled,RealTimeProtectionEnabled,AntivirusSignatureVersion | ConvertTo-Json | Set-Content evidence/defender-after.json} catch {Write-Output 'Defender status not readable; no protection changed'}
