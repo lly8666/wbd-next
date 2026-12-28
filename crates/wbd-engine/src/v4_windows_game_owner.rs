@@ -77,13 +77,19 @@ impl H3314RepairRows{
         self.peak_uncredited_rows=self.peak_uncredited_rows.max(r.uncredited);
         self.peak_provisional_rows=self.peak_provisional_rows.max(r.provisional);
     }
+    // One normal modest SIMD quantum is the minimum scheduling debt
+    // ceiling. Light's actual two-row plan does not require a zero relay
+    // grant just because one full Light group is outstanding.
+    fn gate_rows(&self)->usize{self.full_rows.max(4)}
     fn relay_limit(&self,live:usize)->Option<usize>{
         if !self.gate_enabled||live==0||self.full_rows==0{return None}
-        Some(32*1024*self.full_rows.saturating_sub(live)/self.full_rows)
+        let rows=self.gate_rows();
+        Some(32*1024*rows.saturating_sub(live)/rows)
     }
     fn source_cap(&self,live:usize,base:usize)->usize{
         if !self.gate_enabled||live==0||self.full_rows==0||base==0{return base}
-        (base*self.full_rows.saturating_sub(live)/self.full_rows).max(base.min(4))
+        let rows=self.gate_rows();
+        (base*rows.saturating_sub(live)/rows).max(base.min(4))
     }
     fn total_cap(&self)->usize{(2*self.full_rows.div_ceil(4).max(1)).max(4)}
     fn pre_budget(&self,r:crate::v4_game_fec::GameRepairRows)->usize{
@@ -476,7 +482,30 @@ fn stopped_group(r:&mut Registry,h:u64)->i32{
         game.generation,evidence.windows_game_health_received());
     #[cfg(feature="fec2_product_record")]
     let repair_before_stop=game.h3312_repair.as_ref().and_then(|_|game.adapter.game_fec_counters().map(|(_,r)|(r.queued_jobs,r.outstanding_jobs)));
+    // Retain H3316 cold class/row evidence on both Windows carriers.
+    #[cfg(feature="fec2_product_record")]
+    let fec_before=game.adapter.game_fec_counters().map(|(_,owner)|owner);
+    #[cfg(feature="fec2_product_record")]
+    let fec_rx=game.adapter.game_fec_rx_counters();
     game.adapter.stop();
+    #[cfg(feature="fec2_product_record")]
+    if let (Some(before),Some((tx,owner)))=(fec_before,game.adapter.game_fec_counters()){
+        let role=if game.role_server{"server"}else{"client"};
+        let rx=fec_rx.unwrap_or_default();
+        for (class,st) in ["Small","Medium","Mtu"].into_iter().zip(owner.classes.iter()){
+            eprintln!("H3316_WIN_GAME_FEC_CLASS_STOP role={} generation={} lanes={} class={} accepted={} source_not_ready={} closed={} full={} partial={} k_hist={:?} r_planned={} r_sent={} expired_jobs={} pressure_jobs={} pressure_sources={} unknown_capacity={} age_max_ns={}",
+                role,game.generation,game.lanes.len(),class,st.accepted,st.source_not_ready,
+                st.closed,st.full,st.partial,st.k_hist,st.r_planned,st.r_sent,st.expired_jobs,
+                st.pressure_jobs,st.pressure_sources,st.unknown_capacity,st.age_max_ns);
+        }
+        eprintln!("H3316_WIN_GAME_FEC_ROWS_STOP role={} generation={} lanes={} planned={} generated={} offered={} copied={} sent={} source_offered={} expired_flights={} failed={} stop_open_bytes={} stop_queued_jobs={} stop_outstanding_jobs={} rx_source_candidate={} rx_recovered_candidate={} rx_invalid={} rx_conflict={} rx_capacity={} rx_codec={} rx_state={} rx_frame={} rx_late_complete_repair_skips={}",
+            role,game.generation,game.lanes.len(),
+            owner.classes.iter().map(|st|st.r_planned).sum::<u64>(),tx.parity_generated,
+            tx.parity_offered,tx.parity_kernel_copied,owner.classes.iter().map(|st|st.r_sent).sum::<u64>(),
+            tx.source_offered,tx.expired,tx.failed,before.open_bytes,before.queued_jobs,before.outstanding_jobs,
+            rx.source_first_candidate,rx.recovered_candidate,rx.rx_invalid,rx.rx_conflict,rx.rx_capacity,
+            rx.rx_codec,rx.rx_state,rx.rx_frame,rx.rx_late_complete_repair_skips);
+    }
     #[cfg(feature="fec2_product_record")]
     if let (Some(debt),Some((queued,outstanding)))=(game.h3312_repair.as_ref(),repair_before_stop){
       if let Some((tx,owner))=game.adapter.game_fec_counters(){
@@ -1722,6 +1751,23 @@ mod tests{
         assert_eq!(f.rate,None);assert_eq!(f.releases,1);
     }
     #[test]
+    fn h3317_feedback_healthy_all_actual_fixed_grades_no_rate_cap(){
+        for full in [2usize,4,6,8,12,16,20]{
+            let mut f=H3315Feedback{enabled:true,..Default::default()};
+            f.observe(0,0,0,0,0,full);
+            f.observe(H3315_SAMPLE_NS,100,99,1_000_000,0,full);
+            assert_eq!(f.limit(H3315_SAMPLE_NS),None);
+            assert_eq!(f.activates,0);
+            // A truly resolved short/sparse job sample below the full
+            // group is not enough evidence to start a rate cap.
+            f.observe(2*H3315_SAMPLE_NS,100+(full-1) as u64,99,2_000_000,0,full);
+            assert_eq!(f.rate,None);
+            f.observe(3*H3315_SAMPLE_NS,100+(full-1) as u64+full as u64,99,3_000_000,0,full);
+            assert!(f.rate.is_some());assert_eq!(f.activates,1);
+            assert_eq!(f.resolved_rows,f.copied_rows+f.missing_rows);
+        }
+    }
+    #[test]
     fn h3315_feedback_zero_copy_and_sparse_windows_recover(){
         let mut f=H3315Feedback{enabled:true,..Default::default()};
         f.observe(0,0,0,0,0,20);
@@ -1778,6 +1824,15 @@ mod tests{
         assert_eq!(s.source_cap(20,1),1);assert_eq!(s.source_cap(20,0),0);
         let low=H3314RepairRows{full_rows:2,gate_enabled:true,..Default::default()};
         assert_eq!(low.total_cap(),4);assert_eq!(low.pre_budget(debt),3);assert_eq!(low.post_budget(debt,3),1);
+        assert_eq!(low.gate_rows(),4);assert_eq!(low.relay_limit(2),Some(16*1024));
+        assert_eq!(low.source_cap(2,32),16);assert_eq!(low.relay_limit(4),Some(0));
+        for full in [2usize,4,6,8,12,16,20]{
+            let all=H3314RepairRows{full_rows:full,gate_enabled:true,..Default::default()};
+            assert_eq!(all.total_cap(),(2*full.div_ceil(4)).max(4));
+            assert_eq!(all.gate_rows(),full.max(4));assert_eq!(all.relay_limit(0),None);
+            assert_eq!(all.relay_limit(full.max(4)),Some(0));
+            assert_eq!(all.source_cap(full.max(4),32),4);
+        }
         let off=H3314RepairRows{full_rows:20,..Default::default()};
         assert_eq!(off.relay_limit(40),None);assert_eq!(off.source_cap(40,32),32);
     }

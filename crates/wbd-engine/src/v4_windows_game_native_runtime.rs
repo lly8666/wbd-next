@@ -59,11 +59,17 @@ const AUTHENTICATED_PEER_DEAD:i32=6;
 // Linux Game FEC services up to four ready SIMD quanta after one source turn.
 // WinDivert may use the same four total quanta, prioritizing existing
 // real repair work before the fresh source turn when ready.
+// Candidate: all genuine WinDivert fixed Game profiles use actual row
+// scheduling and loss feedback by default. Exact 0 retains the historical
+// B/row-only comparison; other carriers and Game Off cannot activate them.
+fn h3315_feedback_scope(row_mode:bool,lanes:usize)->bool{
+    row_mode&&matches!(lanes,2|4)
+}
 fn h3315_feedback_selected(value:Option<&std::ffi::OsStr>)->bool{
-    value==Some(std::ffi::OsStr::new("1"))
+    value.is_none_or(|v|v==std::ffi::OsStr::new("1"))
 }
 fn h3314_row_selected(divert_fec:bool,value:Option<&std::ffi::OsStr>)->bool{
-    divert_fec&&value==Some(std::ffi::OsStr::new("1"))
+    divert_fec&&value.is_none_or(|v|v==std::ffi::OsStr::new("1"))
 }
 fn game_due_quantum_limit(l3:bool,fec:bool)->usize{
     if l3&&fec{4}else{1}
@@ -714,7 +720,7 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
     };
     let divert_fec=cfg.first.is_l3()&&cfg.fec==1;
     let row_mode=divert_fec&&h3314_row_selected(divert_fec,std::env::var_os("WBD_H3314_DIVERT_GAME_REPAIR_ROWS").as_deref());
-    let feedback_scope=row_mode&&lanes.len()==4;
+    let feedback_scope=h3315_feedback_scope(row_mode,lanes.len());
     let feedback_requested=feedback_scope&&h3315_feedback_selected(std::env::var_os("WBD_H3315_DIVERT_GAME_REPAIR_LOSS_FEEDBACK").as_deref());
     let mut row_was_limited=false;
     let adaptive_mode=crate::v4_uplink_wire_budget::h3303_mode(crate::v4_uplink_wire_budget::h3303_default_game(lanes.len(),cfg.fec==1));
@@ -2516,16 +2522,23 @@ pub extern "C" fn wbd_m0_win_game_native_v3_stop(h:u64)->i32{
 mod tests{
     use super::*;
     #[test]
-    fn h3315_feedback_selector_defaults_off(){
+    fn h3317_feedback_default_all_divert_fixed_game_profiles(){
         use std::ffi::OsStr;
-        assert!(!h3315_feedback_selected(None));
+        assert!(h3315_feedback_selected(None));
         for value in ["0","true","","01"]{assert!(!h3315_feedback_selected(Some(OsStr::new(value))))}
         assert!(h3315_feedback_selected(Some(OsStr::new("1"))));
+        for lanes in [2,4]{
+            assert!(h3315_feedback_scope(true,lanes));
+            assert!(!h3315_feedback_scope(false,lanes));
+        }
+        assert!(!h3315_feedback_scope(true,1));
+        assert!(!h3315_feedback_scope(true,3));
     }
     #[test]
     fn h3314_row_selector_exact_divert_fec_only(){
         use std::ffi::OsStr;
-        assert!(!h3314_row_selected(true,None));
+        assert!(h3314_row_selected(true,None));
+        assert!(!h3314_row_selected(false,None));
         for value in ["0","true","","01"]{assert!(!h3314_row_selected(true,Some(OsStr::new(value))))}
         assert!(h3314_row_selected(true,Some(OsStr::new("1"))));
         assert!(!h3314_row_selected(false,Some(OsStr::new("1"))));
