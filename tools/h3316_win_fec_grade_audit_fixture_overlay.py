@@ -228,7 +228,7 @@ def h3307_patch(name,s):
                 row["h3307_quality_evidence"]=summary
                 print("H3310_WIN_BACKEND_ACTUAL_RESULT "+json.dumps(summary,separators=(",",":")),flush=True)''')
         exact('ARM_ORDER = tuple(os.environ.get("H3302_WIN_ORDER","0,1").split(","))','ARM_ORDER = tuple(os.environ.get("H3302_WIN_ORDER","1").split(","))')
-        exact('assert set(ARM_ORDER)=={"0","1"} and len(ARM_ORDER)==2','assert ARM_ORDER==("1",) or (set(ARM_ORDER)=={"0","1"} and len(ARM_ORDER)==2)')
+        exact('assert set(ARM_ORDER)=={"0","1"} and len(ARM_ORDER)==2','assert ARM_ORDER in (("0",),("1",)) or (set(ARM_ORDER)=={"0","1"} and len(ARM_ORDER)==2)')
         exact('role, flow, lease, origin, gate, token, bitmap, mode, direction, count, direct_host, direct_peer = args','global SECONDS\n    role, flow, lease, origin, gate, token, bitmap, mode, direction, count, direct_host, direct_peer, formal_seconds = args\n    SECONDS=int(formal_seconds);assert SECONDS in (35,60)')
         exact('str(len(TCP_FLOWS)),*direct)','str(len(TCP_FLOWS)),*direct,str(SECONDS))')
         exact('len(sys.argv)==14 and sys.argv[1]=="endpoint"','len(sys.argv)==15 and sys.argv[1]=="endpoint"')
@@ -261,7 +261,7 @@ def h3307_patch(name,s):
                 print("H3310_WIN_BACKEND_PAIR "+json.dumps(summary,separators=(",",":")),flush=True)
                 result.update(status="MEASURED",arms=arms,pair=summary)
             else:
-                assert ARM_ORDER==("1",) and by["1"]["h3310_backend_receipt"]["backend"]=="divert"
+                assert len(ARM_ORDER)==1 and by[ARM_ORDER[0]]["h3310_backend_receipt"]["backend"]==("xdp" if ARM_ORDER[0]=="0" else "divert")
                 result.update(status="MEASURED",arms=arms,qual=qual)
                 print("H3310_WIN_BACKEND_SHORT "+json.dumps(qual),flush=True)
 '''+s[r:]
@@ -353,6 +353,16 @@ for name,ops in v["patches"].items():
         audit_exact('if work["scenario"]=="healthy-overhead":','if underlay["profile"]=="clean":')
         audit_exact('"outer_only":row["clean_underlay"]["h3307_outer_only"]','"outer_only":row["clean_underlay"].get("h3307_outer_only",{"profile":"clean","root_before":row["clean_underlay"]["root_before"]})')
         audit_exact('if policy=="0":env.pop("WBD_WINDOWS_CARRIER",None)','if policy=="0":env["WBD_WINDOWS_CARRIER"]="xdp"')
+        if kind=="normal":
+            audit_exact('    assert "WBD_WINDOWS_FEC2_INSTALLED mode=fec-fixed profile=6" in c and "V4_PUBLIC_PER_CLIENT_NORMAL_FEC_READY mode=fixed profile=6" in s','    assert f"WBD_WINDOWS_FEC2_INSTALLED mode=fec-fixed profile={os.environ[\'H3316_FEC_GRADE\']}" in c and f"V4_PUBLIC_PER_CLIENT_NORMAL_FEC_READY mode=fixed profile={os.environ[\'H3316_FEC_GRADE\']}" in s')
+        else:
+            audit_exact('profile={6 if fixed else 0} auth_original_tls=1 original_M4=1','profile={int(os.environ[\'H3316_FEC_GRADE\']) if fixed else 0} auth_original_tls=1 original_M4=1')
+
+    elif name=="m0_outer_stress.py":
+        # Windows-owned gate file may transiently deny a concurrent reader.
+        # Retry only PermissionError within the original deadline; skew and
+        # gate epoch checks remain unchanged and still reject late releases.
+        audit_exact('    epoch_ns = int(path.read_text())','    while True:\n        try:\n            epoch_ns = int(path.read_text());break\n        except PermissionError:\n            if time.monotonic()>=deadline:raise\n            time.sleep(.01)')
     if name.endswith(".py"):compile(s,name,"exec")
     Path("tools",name).write_text(s,encoding="utf-8",newline="\n")
 # Exact source split remains valid for the optional H3302 baseline; common
