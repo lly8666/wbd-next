@@ -31,6 +31,9 @@ pub(crate) struct GameFecCounters{
     pub rx_invalid:u64,pub rx_conflict:u64,pub rx_capacity:u64,
     pub rx_codec:u64,pub rx_state:u64,pub rx_frame:u64,
     pub tx_native_quanta:u64,pub tx_scalar_quanta:u64,
+    // H3317 audit: successful math rows, before any logical offer result.
+    #[cfg(any(target_os="linux",target_os="android"))]
+    pub parity_generated:u64,
     pub rx_native_decodes:u64,pub rx_scalar_decodes:u64,
     pub rx_late_complete_repair_skips:u64,
     pub pressure_turns:u64,pub pressure_reserved_sources:u64,
@@ -219,6 +222,8 @@ impl GameFecTx{
             &self.rs,self.budget,self.backend,
             &mut self.repair_scratch
         ).map_err(|_|GameError::Invalid)? else{return Ok(0)};
+        #[cfg(any(target_os="linux",target_os="android"))]
+        {self.counters.parity_generated+=count as u64;}
         match used{
             BackendUsed::NativeIsaL=>self.counters.tx_native_quanta+=1,
             BackendUsed::Scalar=>self.counters.tx_scalar_quanta+=1,
@@ -439,12 +444,47 @@ fn h3147_game_all_profiles_graded_pressure_is_local_and_bounded(){
             assert_eq!(tx.source_cap(16),16);
             assert_eq!(tx.counters().parity_kernel_copied,6*r as u64);
             assert_eq!(tx.counters().parity_offered,6*r as u64);
+            #[cfg(any(target_os="linux",target_os="android"))]
+            assert_eq!(tx.counters().parity_generated,6*r as u64);
             assert_eq!(tx.owner_report().charged_bytes,0);
             tx.stop();
             let rx=GameFecRx::new(profile,scope,1353).unwrap();
             assert_eq!(rx.rx.capacity_report().active_limit,896);
         }
     }
+}
+
+// Successful math output remains true even when the next layer refuses it.
+#[cfg(all(test,any(target_os="linux",target_os="android")))]
+#[test]
+fn h3317_generated_rows_are_not_logical_offers_or_driver_copies(){
+    let scope=VerifiedReceiveEpoch{generation:9,epoch:[9;16],negotiated_features:7,direction_s2c:true};
+    let mut tx=GameFecTx::new(6,scope,1353,2,2).unwrap();
+    let mut id=0u64;
+    for i in 0..16{
+        tx.offer(&[7;1200],MonoNs(i*10_000),|_|{
+            id+=1;Ok(LogicalPacketId(id))
+        }).unwrap();
+    }
+    // Interleave depth two: create another 16 symbols to close both blocks.
+    for i in 16..32{
+        tx.offer(&[7;1200],MonoNs(i*10_000),|_|{
+            id+=1;Ok(LogicalPacketId(id))
+        }).unwrap();
+    }
+    let planned=tx.owner_report().classes[2].r_planned;
+    assert_eq!(planned,40);
+    let generated=tx.poll(MonoNs(1_000_000),false,|_|Err(GameError::Capacity)).unwrap();
+    assert_eq!(generated,4);
+    assert_eq!(tx.counters().parity_generated,generated as u64);
+    assert_eq!(tx.counters().parity_offered,0);
+    assert_eq!(tx.counters().parity_kernel_copied,0);
+    tx.stop();
+    let report=tx.owner_report();
+    assert_eq!(report.classes[2].r_planned,planned);
+    assert_eq!(report.classes[2].r_sent,0);
+    assert_eq!(report.queued_jobs,0);
+    assert_eq!(report.outstanding_jobs,0);
 }
 
 #[cfg(test)]

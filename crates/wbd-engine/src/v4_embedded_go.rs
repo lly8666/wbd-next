@@ -3663,9 +3663,33 @@ pub extern "C" fn wbd_m0_embedded_go_game_group_stop(group:u64)->i32{
         }
     }
     let Ok(mut game)=adapter.lock()else{return STOP_INCOMPLETE};
-    game.stop();drop(game);
+    // H3317: owner already drained and locked, capture live Stop backlog
+    // separately from expiry and read sent only after flight settlement.
+    #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+    let fec_before=game.game_fec_counters().map(|(_,owner)|owner);
+    game.stop();
+    #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+    let fec_after=game.game_fec_counters();
+    drop(game);
     let Ok(mut r)=registry().lock()else{return BAD_STAGE};
     let Some(e)=r.game_groups.get_mut(&group)else{return UNKNOWN};
+    #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
+    if let (Some(before),Some((tx,owner)))=(fec_before,fec_after){
+        let role=if e.server{"server"}else{"client"};
+        for (class,st) in ["Small","Medium","Mtu"].into_iter().zip(owner.classes.iter()){
+            eprintln!("H3317_GAME_FEC_CLASS_STOP role={} group={} lanes={} class={} accepted={} source_not_ready={} closed={} full={} partial={} k_hist={:?} r_planned={} r_sent={} expired_jobs={} pressure_jobs={} pressure_sources={} unknown_capacity={} age_max_ns={}",
+                role,group,e.handles.len(),class,st.accepted,st.source_not_ready,
+                st.closed,st.full,st.partial,st.k_hist,st.r_planned,st.r_sent,
+                st.expired_jobs,st.pressure_jobs,st.pressure_sources,st.unknown_capacity,st.age_max_ns);
+        }
+        eprintln!("H3317_GAME_FEC_ROWS_STOP role={} group={} lanes={} planned={} generated={} offered={} copied={} sent={} source_offered={} expired_flights={} failed={} source_arena_refused={} source_owner_refused={} source_submit_refused={} stop_open_bytes={} stop_charged_bytes={} stop_queued_jobs={} stop_outstanding_jobs={} stop_flight_jobs={} final_charged_bytes={} final_outstanding_jobs={}",
+            role,group,e.handles.len(),owner.classes.iter().map(|st|st.r_planned).sum::<u64>(),
+            tx.parity_generated,tx.parity_offered,tx.parity_kernel_copied,
+            owner.classes.iter().map(|st|st.r_sent).sum::<u64>(),tx.source_offered,tx.expired,tx.failed,
+            tx.source_arena_refused,tx.source_owner_refused,tx.source_submit_refused,
+            before.open_bytes,before.charged_bytes,before.queued_jobs,before.outstanding_jobs,
+            before.outstanding_jobs.saturating_sub(before.queued_jobs),owner.charged_bytes,owner.outstanding_jobs);
+    }
     #[cfg(all(any(target_os="linux",target_os="android"),any(target_arch="x86_64",target_arch="aarch64"),any(target_env="gnu",target_env="musl",target_os="android")))]
     if let Some(sh)=e.shared_tun.as_mut(){sh.native_tcp.take();sh.tx_cpu.take();}
     e.stopped=true;e.stopping=false;OK
