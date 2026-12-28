@@ -686,6 +686,7 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
     if copies.observing(){eprintln!("H3299_DELAYED_RETRANS_START carrier=game{} role=client enabled={} generation={}",lanes.len(),u8::from(copies.enabled()),cfg.group);}
     let mut id=1u16;
     let mut ready_scheduler=super::native_runtime::NativeReadyScheduler::new("game",small_strict);
+    let reuse_discarded_credit=cfg.first.is_l3()&&lanes.len()==4;
     let mut sparse=sparse_pressure::enabled(small_strict,cfg.fec==1,lanes.len(),
         std::env::var_os("WBD_H3290_WIN_GAME_SPARSE_PRESSURE").as_deref())
         .then(sparse_pressure::SparsePressure::default);
@@ -1028,7 +1029,7 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
             let mut ids=[None;BATCH];
             let offered_at=Instant::now();
             let (rows,accepted)=match group.lock(){
-                Ok(mut g)=>match game::native_game_offer_batch(&mut g,cfg.group,&ready[..count],source_credit,&mut ids[..count]){
+                Ok(mut g)=>match game::native_game_offer_batch(&mut g,cfg.group,&ready[..count],source_credit,&mut ids[..count],reuse_discarded_credit){
                     Ok(v)=>v,Err(e)=>return e
                 },
                 Err(_)=>return BAD_STAGE,
@@ -1095,9 +1096,9 @@ fn tx_loop(cfg:WbdWinGameNativeAttachV3,mut lanes:Vec<LaneConfig>,
             if due_credit==0{break}
             let due=match group.lock(){
                 Ok(mut g)=>if quantum==0{
-                    game::native_game_due(&mut g,cfg.group,due_credit)
+                    game::native_game_due(&mut g,cfg.group,due_credit,reuse_discarded_credit)
                 }else{
-                    game::native_game_fec_due_ready(&mut g,cfg.group,due_credit)
+                    game::native_game_fec_due_ready(&mut g,cfg.group,due_credit,reuse_discarded_credit)
                 },
                 Err(_)=>{eprintln!("M0_PLAN026_GAME_NATIVE_FIRST_ERROR role=TX stage=due_lock");return BAD_STAGE},
             };
